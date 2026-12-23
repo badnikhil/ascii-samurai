@@ -1,0 +1,190 @@
+#include "hero_sword.h"
+
+#include <math.h>
+#include <string.h>
+
+#include "fnv.h"
+#include "glide.h"
+#include "hero_sword_hold.h"
+
+/* A key is answered at once: what she did before begins to go over into the new move with this
+ * speed already, in its whole ways per gather_s. */
+#define PRESS_KICK 1.2f
+
+#define LEAST_JERK_PEAK \
+    1.875f /* a way of least jerk is so much faster at its middle than on average */
+
+/* From the ground up: in a cut each part of her starts and ends its turn after the one below it, as
+ * shares of the cut's time. */
+static const float CUT_FROM[SWORD_CHANNELS] = {
+    [SWORD_ARM] = 0.10f, [SWORD_REACH] = 0.10f, [SWORD_BLADE] = 0.16f, [SWORD_CHEST] = 0.06f
+};
+static const float CUT_TO[SWORD_CHANNELS] = { 0.95f, 0.95f, 1.0f, 0.62f, 0.80f, 0.8f, 0.8f,
+                                              0.8f,  1,     1,    1,     1,     1 };
+
+static void note_keys(HeroSword *sword, const Input *in);
+static SwordMoveId wished(const HeroSword *sword);
+static void begin(HeroSword *sword, SwordMoveId id, float kick);
+static bool may_break_off(const HeroSword *sword);
+static SwordMoveId after(const HeroSword *sword, bool running);
+static void posture(const SwordMove *move, float time_s, float *out_channel);
+static bool is_angle(int32_t channel);
+
+void hero_sword_put_on(HeroSword *sword, const Skeleton *body) {
+    memset(sword, 0, sizeof *sword);
+    sword->gather_s = SWORD_MOVES[MOVE_SHEATHED].gather_s;
+    posture(&SWORD_MOVES[MOVE_SHEATHED], 0, sword->channel);
+    hero_sword_lay_in(sword, body);
+}
+
+void hero_sword_step(HeroSword *sword, const Input *in, bool running, float dt_s) {
+    note_keys(sword, in);
+    sword->begun = false;
+    const SwordMoveId by_itself = after(sword, running);
+    if (sword->wish != WISH_NONE && may_break_off(sword)) {
+        begin(sword, wished(sword), PRESS_KICK);
+        sword->wish = WISH_NONE;
+    } else if (by_itself != sword->move) {
+        begin(sword, by_itself, 0);
+    }
+    sword->time_s += dt_s;
+
+    const SwordMove *move = &SWORD_MOVES[sword->move];
+    float channel[SWORD_CHANNELS];
+    posture(move, sword->time_s, channel);
+    for (int32_t i = 0; i < SWORD_CHANNELS; i++) {
+        if (i > SWORD_BLADE) { /* the first three place the free sword: hero_sword_hold.c */
+            channel[i] +=
+                hero_sword_left_over(sword, sword->left_over[i], sword->left_over_rate[i]);
+        }
+        sword->rate[i] = (channel[i] - sword->channel[i]) / dt_s;
+        sword->channel[i] = channel[i];
+    }
+}
+
+/* she sets off at once and comes to rest softly */
+float hero_sword_step_forward(const HeroSword *sword) {
+    const float step_s = SWORD_MOVES[sword->move].step_s;
+    return step_s > 0 ? clampf(1 - sword->time_s / step_s, 0, 1) : 0;
+}
+
+HeroStance hero_sword_stance(const HeroSword *sword) {
+    const float *channel = sword->channel;
+    return (HeroStance){ .pelvis_rad = channel[SWORD_PELVIS],
+                         .chest_rad = channel[SWORD_CHEST],
+                         .lean = channel[SWORD_LEAN],
+                         .sink_m = channel[SWORD_SINK],
+                         .split_m = channel[SWORD_SPLIT],
+                         .steady = clampf(channel[SWORD_RIGHT], 0, 1) };
+}
+
+float hero_sword_left_over(const HeroSword *sword, float at_first, float rate) {
+    const float part = (sword->time_s - sword->began_s) / sword->gather_s;
+    const Glide from = { at_first, rate * sword->gather_s, 0 };
+    return part < 1 ? glide_axis(from, 0, 0, part).at : 0;
+}
+
+/* field by field; the sweep and the trail follow from the rest and her joints */
+uint32_t hero_sword_hash(const HeroSword *s) {
+    const uint8_t flags = (uint8_t)(s->wish | s->move << 2);
+    const Vec3 ways[] = { s->held.base,
+                          s->held.axes.fwd,
+                          s->held.axes.up,
+                          s->way,
+                          s->way_rate,
+                          s->turn,
+                          s->turn_rate,
+                          s->held_before.base,
+                          s->sweep.tip,
+                          s->sweep.prev_tip,
+                          s->held_before.axes.fwd,
+                          s->held_before.axes.up };
+    uint32_t hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, &flags, sizeof flags);
+    const float times[] = { s->time_s, s->began_s, s->gather_s };
+    hash = fnv1a_bytes(hash, times, sizeof times);
+    hash = fnv1a_bytes(hash, s->channel, sizeof s->channel);
+    hash = fnv1a_bytes(hash, s->rate, sizeof s->rate);
+    hash = fnv1a_bytes(hash, s->left_over, sizeof s->left_over);
+    hash = fnv1a_bytes(hash, s->left_over_rate, sizeof s->left_over_rate);
+    return fnv1a_bytes(hash, ways, sizeof ways);
+}
+
+static void note_keys(HeroSword *sword, const Input *in) {
+    const bool away = sword->move == MOVE_SHAKE_OFF || sword->move == MOVE_SHEATHE ||
+                      sword->move == MOVE_SHEATHED;
+    if (in->pressed[ACT_ATTACK]) {
+        sword->wish = WISH_CUT;
+    } else if (in->pressed[ACT_SHEATHE] && !away) {
+        sword->wish = WISH_SHEATHE;
+    }
+}
+
+static SwordMoveId wished(const HeroSword *sword) {
+    const SwordMove *now = &SWORD_MOVES[sword->move];
+    if (sword->wish == WISH_SHEATHE) {
+        return MOVE_SHAKE_OFF;
+    }
+    /* the point has not found the mouth yet: no need to draw */
+    const bool still_out = sword->move == MOVE_SHEATHE && sword->time_s < now->keys[1].at_s;
+    return still_out ? MOVE_FALLING_CUT : now->next;
+}
+
+/* What she does now is not cut off: its distance from the new move, with the speed it has, dies
+ * away along the way of least jerk (Bollo 2018 calls it inertialization). */
+static void begin(HeroSword *sword, SwordMoveId id, float kick) {
+    const SwordMove *move = &SWORD_MOVES[id];
+    float first[SWORD_CHANNELS];
+    posture(move, 0, first);
+    sword->gather_s = fmaxf(move->gather_s, LEAST_JERK_PEAK * hero_sword_turn_s(sword, id));
+    sword->began_s = sword->time_s = move->gather_s - sword->gather_s;
+    sword->kick = kick / sword->gather_s;
+    for (int32_t i = 0; i < SWORD_CHANNELS; i++) {
+        sword->left_over[i] = sword->channel[i] - first[i];
+        sword->left_over_rate[i] = sword->rate[i] - sword->kick * sword->left_over[i];
+    }
+    sword->move = id;
+    sword->begun = true;
+}
+
+/* a cut under way is finished before the next thing, and a sword is drawn whole */
+static bool may_break_off(const HeroSword *sword) {
+    const SwordMove *move = &SWORD_MOVES[sword->move];
+    if (move->cut_key == 0) {
+        return sword->move != MOVE_DRAW;
+    }
+    const bool only_gathers = sword->time_s < move->keys[move->cut_key - 1].at_s;
+    return sword->time_s >= move->keys[move->cut_key].at_s ||
+           (only_gathers && sword->wish == WISH_SHEATHE);
+}
+
+/* what comes by itself */
+static SwordMoveId after(const HeroSword *sword, bool running) {
+    const SwordMove *move = &SWORD_MOVES[sword->move];
+    const SwordMoveId then = sword->time_s >= move->over_s ? move->then : sword->move;
+    if (then == MOVE_GUARD || then == MOVE_CARRY) {
+        return running ? MOVE_CARRY : MOVE_GUARD;
+    }
+    return then;
+}
+
+/* the move's own channels at a time: from key to key along the way of least jerk */
+static void posture(const SwordMove *move, float time_s, float *out_channel) {
+    int32_t to = 1;
+    while (to < move->count && time_s >= move->keys[to].at_s) {
+        to++;
+    }
+    const SwordKey *a = &move->keys[to - 1], *b = to < move->count ? &move->keys[to] : a;
+    const float part = b == a ? 0 : (time_s - a->at_s) / (b->at_s - a->at_s);
+    const bool cuts = to == move->cut_key;
+    for (int32_t i = 0; i < SWORD_CHANNELS; i++) {
+        const float from = cuts ? CUT_FROM[i] : 0, end = cuts ? CUT_TO[i] : 1;
+        const float s = clampf((part - from) / (end - from), 0, 1);
+        const float at = glide_axis((Glide){ a->channel[i], 0, 0 }, b->channel[i], 0, s).at;
+        out_channel[i] = is_angle(i) ? at * RAD_PER_DEG : at;
+    }
+}
+
+static bool is_angle(int32_t channel) {
+    return channel == SWORD_ARM || channel == SWORD_BLADE || channel == SWORD_PELVIS ||
+           channel == SWORD_CHEST;
+}

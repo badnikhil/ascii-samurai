@@ -39,13 +39,6 @@ const BodyRod BODY_RODS[] = {
     { BY(JOINT_WAIST, TURNS_WITH_CHEST, 0.102f, 0.014f, 0.150f),
       BY(JOINT_WAIST, TURNS_WITH_CHEST, 0.080f, -0.046f, 0.010f),
       0.012f, 0.012f, STUFF_COLLAR, false },
-    /* in the sash at her left hip, the hilt forward and up */
-    { BY(JOINT_PELVIS, TURNS_WITH_PELVIS, 0.10f, 0.150f, 0.185f),
-      BY(JOINT_PELVIS, TURNS_WITH_PELVIS, -0.45f, 0.235f, -0.250f),
-      0.020f, 0.014f, STUFF_SHEATH, false },
-    { BY(JOINT_PELVIS, TURNS_WITH_PELVIS, 0.28f, 0.100f, 0.340f),
-      BY(JOINT_PELVIS, TURNS_WITH_PELVIS, 0.10f, 0.150f, 0.185f),
-      0.018f, 0.018f, STUFF_HILT, false },
 };
 const int32_t BODY_ROD_COUNT = sizeof BODY_RODS / sizeof BODY_RODS[0];
 

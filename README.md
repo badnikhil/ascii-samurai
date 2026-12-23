@@ -45,8 +45,8 @@ screen, and S is towards you.
 | W A S D / arrows | left stick, d-pad | walk north / west / south / east | `move_north` `move_west` `move_south` `move_east` |
 | Shift | right trigger | run while held; tapped twice and held: sprint | `run` |
 | Space | A | jump | `jump` |
-| J | X | attack (no use yet) | `attack` |
-| K | Y | sheathe (no use yet) | `sheathe` |
+| J | X | draw the sword and cut; again for the next cut | `attack` |
+| K | Y | shake the blood off the blade and put it away | `sheathe` |
 | E | B | interact (no use yet) | `interact` |
 | F | right shoulder | throw a stone the way you last walked; hold for up to a second to throw harder | `throw` |
 | C | left shoulder | crouch while held (no use yet) | `crouch` |
@@ -122,6 +122,15 @@ stop and turn.
 Her ponytail and its ribbon, the hanging sleeves, the ends of her sash and her pleated hakama are cloth and hair with
 weight: they swing on when she stops, stream and flutter in the wind, billow when she comes down from a jump and stay
 outside her body. The drawing of her is still a simple one; her face and finer clothes come later.
+
+J draws her katana and cuts with it in one motion, level from her left to her right. The blade stays out, and each
+further press gives the next cut: down across the body with half a step forward, then up again. While she runs J is
+a rising cut that does not slow her. K flicks the blood off the blade and slides it slowly back into the sheath. The
+hips turn first, then the shoulders, the arms and the blade; the tip reaches some 23 m/s against her body and leaves an arc
+of light. Nothing is cut by it yet. The full panel (F1) shows the fastest the tip was in the last cut.
+
+`src/hero_sword_moves.c` is the table of the moves, `src/hero_sword.c` plays it, `src/hero_sword_hold.c` puts the
+sword in the world and her hands on it, and `src/hero_sword_draw.c` draws the sword and the arc.
 
 `./game --scene hero` is level ground at noon in a wind to watch her on (with `--debug`, keys 1 to 4 change the wind),
 `./game --scene bones` the same with her skeleton instead of her body, the left arm and leg in red. Z twice shows her

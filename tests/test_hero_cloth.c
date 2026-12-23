@@ -104,6 +104,22 @@ TEST_F(Dancer, nothing_goes_through_her_or_tears) {
     CHECK_INT(faults.legs_out, 0);
 }
 
+/* draw cut, falling cut, rising cut, sheathed again: her hands go at up to 9 m/s, and the sleeves
+ * hang on them */
+TEST_F(Dancer, a_cut_does_not_pull_the_sleeves_through_her) {
+    Faults faults = { 0 };
+    dance(fixture, 1, (Vec2){ 0, 0 });
+    for (int32_t i = 0; i < 6 * SIM_HZ; i++) {
+        fixture->input.pressed[ACT_ATTACK] = i < 3 * SIM_HZ && i % SIM_HZ == 0;
+        fixture->input.pressed[ACT_SHEATHE] = i == 3 * SIM_HZ;
+        dance(fixture, SIM_DT_S, (Vec2){ 0, 0 });
+        look(fixture, &faults);
+    }
+    CHECK_NEAR(faults.inside_m, 0, 0.001);
+    CHECK_NEAR(faults.stretch, 0, 0.08);
+    CHECK_INT(faults.legs_out, 0);
+}
+
 /* on a slope the ground is higher under one side of the hem than under her feet */
 TEST_F(Dancer, nothing_hangs_into_the_ground) {
     ground_plane(&fixture->sim, 0.6f, 60, 0);

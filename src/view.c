@@ -6,6 +6,7 @@
 
 #include "fnv.h"
 #include "hero_draw.h"
+#include "hero_sword_draw.h"
 #include "sim.h"
 #include "view_side.h"
 #include "view_topdown.h"
@@ -181,11 +182,15 @@ void view_draw_hero(const ViewScene *scene, const ViewFrame *frame, ViewOut *out
         return;
     }
     const ViewFrame hers = view_hero_frame(frame);
+    const HeroGait *gait = &scene->sim->gait;
+    const HeroSword *sword = &scene->sim->sword;
     if (scene->debug_layers & DEBUG_LAYER_BONES) {
-        hero_draw_bones(&scene->sim->gait, &hers, &out->hero);
+        hero_draw_bones(gait, sword, &hers, &out->hero);
     } else {
-        hero_draw(&scene->sim->gait, &scene->sim->outfit, &hers, &out->hero);
+        const HeroFigure her = { gait, &scene->sim->outfit, sword };
+        hero_draw(&her, &hers, &out->hero);
     }
+    sword_trail_draw(sword, &hers, &out->hero);
 }
 
 static void draw_frame(ViewKind kind, const ViewScene *scene, const ViewFrame *frame,

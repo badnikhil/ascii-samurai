@@ -37,6 +37,7 @@
 /*  7 hero body */
 #include "hero_cloth.h"
 #include "hero_gait.h"
+#include "hero_sword.h"
 /*  8 vegetation */
 #include "grass.h"
 #include "ground.h"
@@ -105,6 +106,7 @@ typedef struct Sim {
     Stones stones;
     /*  7 hero body */
     HeroGait gait;    /* her joints; follows the hero entity, zeroed without one */
+    HeroSword sword;  /* the same */
     HeroCloth outfit; /* her hair and clothes; the same */
     /*  8 vegetation */
     GroundGrid ground; /* the 0.25 m grid; ahead of the first system that keeps its fields on it */

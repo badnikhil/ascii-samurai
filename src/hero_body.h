@@ -21,10 +21,12 @@ typedef enum { /* what a part is */
                STUFF_HAIR,   /* on the head */
                STUFF_TAIL,   /* the ponytail: whoever lets it swing leaves these rods out */
                STUFF_SASH,   /* and the ribbon */
-               STUFF_SHEATH, /* the sword in it: the same */
+               STUFF_SHEATH, /* the sword's parts are not in the table: hero_sword.h has them */
                STUFF_HILT,
                STUFF_COLLAR,
                STUFF_HAKAMA, /* only as cloth */
+               STUFF_GUARD,
+               STUFF_BLADE,
                STUFF_COUNT
 } BodyStuff;
 
