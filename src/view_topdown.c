@@ -3,6 +3,8 @@
 #include <float.h>
 #include <math.h>
 
+#include "sim.h"
+
 /* A system that draws itself here includes its header under its slot, the same slots as in the
  * layer list below. */
 /*  0 terrain */

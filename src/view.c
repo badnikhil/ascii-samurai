@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "sim.h"
 #include "view_side.h"
 #include "view_topdown.h"
 

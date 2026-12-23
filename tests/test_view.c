@@ -2,6 +2,7 @@
 
 #include <math.h>
 
+#include "sim.h"
 #include "view.h"
 
 #define SEED 1

@@ -11,9 +11,11 @@
 #include <stdint.h>
 
 #include "grid.h"
-#include "sim.h"
 #include "vec.h"
 #include "view_kind.h"
+#include "world.h"
+
+struct Sim; /* not its header: a system's header, which sim.h includes, includes this one */
 
 #define FINE_SCALE 2  /* the figure grid is this many times finer than the world grid */
 #define HEIGHT_ROWS 5 /* scratch of the top-down ground pass: 3 sample rows, 2 rows of posts */
@@ -36,7 +38,7 @@ typedef struct {
 } Camera;
 
 typedef struct { /* what a view sees for one display frame */
-    const Sim *sim;
+    const struct Sim *sim;
     const Camera *camera;
     float alpha; /* 0..1 between the previous and the current sim step */
     Vec3 focus;  /* the point the picture is about (the hero), already interpolated */
