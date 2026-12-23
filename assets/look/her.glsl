@@ -59,13 +59,14 @@ float glyph_ink(float glyph, vec2 at, vec2 dx, vec2 dy) {
     return ink * 0.25;
 }
 // Which sign for so much light; stroke: the one that runs along a fold here, 0 where there is none. White cloth in
-// the light is calm: a few thin signs that fall with it. In the shade and in the folds they stand close.
+// the light is calm: a few thin signs that fall with it. In the shade they are heavier, and none lies across: rows of x and = read as knitting.
 float glyph_for(float light, float stroke, uint seed) {
     const float THIN[8] = float[](92.0, 15.0, 92.0, 26.0, 60.0, 92.0, 7.0, 0.0); // | / | : \ | ' and nothing
+    const float FALLING[8] = float[](1.0, 92.0, 76.0, 73.0, 15.0, 60.0, 8.0, 9.0); // ! | l i / \\ ( )
     bool is_hair = vStuff == HAIR || vStuff == TAIL;
     if (stroke > 0.0) return stroke;
     if (is_hair && light < 0.6) return 92.0;
-    if (is_cloth() && light > 0.62) return THIN[hash_u(seed) & 7u];
+    if (is_cloth()) return light > 0.62 ? THIN[hash_u(seed) & 7u] : FALLING[hash_u(seed) & 7u];
     if (is_smooth()) return ramp_pick(2, light * 0.55, unit(seed) - 0.5).x; // lacquer, steel and skin: fine signs
     vec3 pick = ramp_pick(is_hair ? 1 : 0, light * 0.95, unit(seed) * 3.0 - 1.5);
     return pick.z < 0.5 ? pick.x : pick.y;
