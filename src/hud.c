@@ -33,8 +33,8 @@ static const Rgb VALUE = { 225, 228, 236 };
 static const Rgb LEGEND = { 120, 125, 140 };
 static const Cell PLATE = { GLYPH_PLATE, 0, 0, 0 };
 static const char *LEGEND_TEXT =
-    "WASD move   Shift run   Space jump   F throw   J cut, with C low   "
-    "K sheathe   V view   Z zoom   M map   F1 hud   F11 fullscreen   "
+    "WASD move   Shift run   Space jump   F throw   J cut   K sheathe   "
+    "C+J low cut   V view   Z zoom   M map   F1 hud   F11 fullscreen   "
     "Esc menu";
 
 typedef struct { /* where the full panel is being drawn */
