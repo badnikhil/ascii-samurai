@@ -171,7 +171,7 @@ StarTime star_time_at(const SimClock *clock, const SkyLight *light) {
     return (StarTime){ celestial_sidereal_angle_rad(clock_calendar_day(clock), longitude),
                        (double)clock->step / SIM_HZ,
                        stars_limiting_magnitude(light->sky_lux) +
-                           2.5f * log10f(fmaxf(sky_light_open_part(light), CLOUDS_LET_THROUGH)) };
+                           2.5f * log10f(fmaxf(sky_light_disc_seen(light), CLOUDS_LET_THROUGH)) };
 }
 
 float stars_limiting_magnitude(float sky_lux) {

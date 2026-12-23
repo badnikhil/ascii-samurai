@@ -38,7 +38,6 @@ typedef struct {       /* one cell of a disc */
 static void draw_air(const SkyLight *light, SkyFrame sky, const ViewFrame *frame, SkyAir *air);
 static Vec2 disc_corner(ScreenPos middle);
 static void draw_sun(const SkyLight *light, SkyAir *air);
-static float disc_seen(const SkyLight *light);
 static void draw_moon(const SkyLight *light, Vec2 lit_toward, SkyAir *out);
 static DiscCell disc_cell(int32_t index, Vec2 lit_toward, float phase_rad);
 static float moon_albedo(int32_t index);
@@ -94,7 +93,7 @@ static Vec2 disc_corner(ScreenPos middle) {
 
 static void draw_sun(const SkyLight *light, SkyAir *air) {
     const float strength =
-        disc_seen(light) * lerpf(SUN_LOW, 1, clampf(light->sun_lux / SUN_FULL_LUX, 0, 1));
+        sky_light_disc_seen(light) * lerpf(SUN_LOW, 1, clampf(light->sun_lux / SUN_FULL_LUX, 0, 1));
     const Rgbf shown = rgbf_scaled(light->sun_rgb, strength / light->sun_rgb.r); /* red is most */
     for (int32_t i = 0; i < SKY_PATCH_COLS * SKY_PATCH_ROWS; i++) {
         const DiscCell cell = disc_cell(i, (Vec2){ 1, 0 }, 0);
@@ -103,16 +102,10 @@ static void draw_sun(const SkyLight *light, SkyAir *air) {
     }
 }
 
-/* Clouds hide a disc sooner than they take its light: what still comes through is spread out. */
-static float disc_seen(const SkyLight *light) {
-    const float open = sky_light_open_part(light);
-    return open * open;
-}
-
 static void draw_moon(const SkyLight *light, Vec2 lit_toward, SkyAir *out) {
     const float sky_luminance = light->sky_lux / PI_F;
     const float full = moon_illuminated_fraction(light->moon_phase_rad), dark = 1 - full;
-    const float found = disc_seen(light) *
+    const float found = sky_light_disc_seen(light) *
                         clampf((full - MOON_FIRST_SEEN) / (MOON_WELL_SEEN - MOON_FIRST_SEEN), 0, 1);
     const float altitude_rad = celestial_altitude_rad(light->moon_dir);
     const Rgbf hue = washed_out(sky_light_hue_from(altitude_rad));

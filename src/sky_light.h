@@ -31,6 +31,12 @@ SkyLight sky_light_under_clouds(const SkyLight *clear, float cloud_cover);
 static inline float sky_light_open_part(const SkyLight *light) {
     return 1 - light->cloud_cover * light->cloud_cover;
 }
+/* 0..1: how much is seen of the disc of the sun or the moon, or of a star. Clouds hide them sooner
+ * than they take their light: what still comes through is spread out. */
+static inline float sky_light_disc_seen(const SkyLight *light) {
+    const float open = sky_light_open_part(light);
+    return open * open;
+}
 
 /* The way of light down through a clear sky from this altitude: the part that arrives, 0..1, and
  * what is left of the colour of white light, luminance 1. */
