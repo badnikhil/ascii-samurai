@@ -17,8 +17,7 @@ void scene_init(Scene *s, uint32_t seed, ViewKind view, float cells_per_metre) {
     world_init(&s->world, seed);
     Vec3 start = { MARKER_START_X_M, MARKER_START_Y_M, 0 };
     s->marker = world_add_entity(&s->world, start, MARKER_RADIUS_M, MARKER_HEIGHT_M);
-    Vec2 look_at = { MARKER_START_X_M, MARKER_START_Y_M };
-    s->camera = (Camera){ look_at, look_at, cells_per_metre };
+    s->camera = (Camera){ start, start, cells_per_metre };
     s->base_cells_per_metre = cells_per_metre;
     s->view = view;
     s->zoom = 0;
@@ -42,12 +41,14 @@ void scene_apply_input(Scene *s, const Input *in) {
 void scene_step(Scene *s) {
     world_step(&s->world, SIM_DT_S);
     const Entity *m = &s->world.ents[s->marker];
-    camera_follow(&s->camera, (Vec2){ m->pos.x, m->pos.y }, SIM_DT_S);
+    float ground_m = terrain_height(&s->world.terrain, m->pos.x, m->pos.y);
+    camera_follow(&s->camera, (Vec3){ m->pos.x, m->pos.y, ground_m }, SIM_DT_S);
 }
 
 void scene_draw(const Scene *s, float alpha, ViewOut *out) {
-    ViewScene scene = { &s->world, &s->camera, alpha };
-    view_draw(view_of(s->view), &scene, out);
+    Vec3 focus = entity_at(&s->world.ents[s->marker], alpha);
+    ViewScene scene = { &s->world, &s->camera, alpha, focus };
+    view_draw(s->view, &scene, out);
 }
 
 void scene_script(Input *in, uint32_t step) {

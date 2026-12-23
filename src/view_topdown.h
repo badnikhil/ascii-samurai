@@ -4,5 +4,8 @@
 #define VIEW_TOPDOWN_H
 #include "view.h"
 
-void view_topdown_draw(const ViewScene *scene, ViewOut *out);
+#define OBLIQUE_Z 0.7f /* a metre of height rises this many metres of depth up the screen */
+
+void view_topdown_frame(ViewFrame *frame, Vec3 look_at);
+void view_topdown_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out);
 #endif

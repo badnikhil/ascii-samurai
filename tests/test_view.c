@@ -23,15 +23,15 @@ static int32_t test_view_centres_marker(void) {
     World w;
     world_init(&w, 1);
     world_add_entity(&w, (Vec3){ 20, 20, 0 }, 0.3f, 1.7f);
-    Camera c = { { 20, 20 }, { 20, 20 }, 8 };
-    ViewScene scene = { &w, &c, 1.0f };
+    Camera c = { { 20, 20, 0 }, { 20, 20, 0 }, 8 };
+    ViewScene scene = { &w, &c, 1.0f, { 20, 20, 0 } };
     ViewOut out;
     if (!view_out_init(&out, 40, 20)) {
         CHECK(false, "view_out_init");
         return failures;
     }
     for (int32_t v = 0; v < VIEW_KIND_COUNT; v++) {
-        view_draw(view_of((ViewKind)v), &scene, &out);
+        view_draw((ViewKind)v, &scene, &out);
         int32_t lit = 0, ground = 0;
         int64_t col_sum = 0;
         for (int32_t i = 0; i < out.fine.cols * out.fine.rows; i++) {

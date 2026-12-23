@@ -2,87 +2,68 @@
 
 #include <math.h>
 
-#define HORIZON_FRACTION 0.72f     /* screen row of z = 0 as a fraction of the height */
 #define SLOPE_GLYPH_THRESHOLD 0.3f /* metres of rise per metre before the surface shows / or \ */
-#define DEPTH_FADE_M                                                           \
-    20.0f /* an entity this far from the camera plane draws at half brightness \
-           */
 
 static const Rgb UNDERGROUND_DARK = { 30, 32, 30 };
 static const Rgb UNDERGROUND_LIGHT = { 44, 48, 44 };
 static const Rgb SURFACE = { 120, 140, 120 };
 
-typedef struct {
-    float cpm, rpm, origin_col;
-    float cam_y; /* the depth plane the ground cross-section is cut at */
-    int32_t horizon_row;
-} Projection;
-
-static Projection projection_of(const ViewScene *scene, const Grid *g, Vec2 *out_scroll);
-static void draw_ground(const ViewScene *scene, const Projection *p, Grid *g);
-static void draw_column(const Projection *p, Grid *g, int32_t col, float x, float height,
-                        float slope);
-static void draw_entities_far_to_near(const ViewScene *scene, const Projection *p, Grid *fine);
+static void draw_ground(const Terrain *t, const ViewFrame *f, Grid *g);
+static void draw_column(const ViewFrame *f, Grid *g, CellPos surface, char glyph);
+static void draw_entities_far_to_near(const World *w, const ViewFrame *f, Grid *fine);
 static void sort_by_depth(const Entity *ents, int32_t n, float alpha, int32_t *out_order);
 static char surface_glyph(float slope);
 
-void view_side_draw(const ViewScene *scene, ViewOut *out) {
-    Projection p = projection_of(scene, &out->world, &out->scroll);
-    draw_ground(scene, &p, &out->world);
-    draw_entities_far_to_near(scene, &p, &out->fine);
+void view_side_frame(ViewFrame *f, Vec3 look_at) {
+    GridSnap row = grid_snap(-look_at.z * f->rpm);
+    f->origin_row = row.cell - (int32_t)((float)f->rows * HORIZON_FRACTION);
+    f->scroll.y = row.scroll;
+    f->origin.y = 0;
+    f->origin.z = -(float)f->origin_row / f->rpm;
+    f->row_per_y_m = 0;
+    f->row_per_z_m = f->rpm;
+    f->depth_per_z_m = 0;
+    f->slab_near_y_m = f->focus.y - SLAB_NEAR_M;
+    f->slab_far_y_m = f->focus.y + SLAB_FAR_M;
 }
 
-static Projection projection_of(const ViewScene *scene, const Grid *g, Vec2 *out_scroll) {
-    Projection p;
-    p.cpm = scene->camera->cells_per_metre;
-    p.rpm = p.cpm / CELL_ASPECT;
-    Vec2 cam = camera_at(scene->camera, scene->alpha);
-    float cam_col = cam.x * p.cpm;
-    p.origin_col = floorf(cam_col) - (float)(g->cols / 2);
-    p.cam_y = cam.y;
-    p.horizon_row = (int32_t)((float)g->rows * HORIZON_FRACTION);
-    *out_scroll = (Vec2){ cam_col - floorf(cam_col), 0 };
-    return p;
+/* the layer list: one line per system that draws in this view */
+void view_side_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out) {
+    draw_ground(&scene->world->terrain, frame, &out->world);
+    draw_entities_far_to_near(scene->world, frame, &out->fine);
 }
 
-static void draw_ground(const ViewScene *scene, const Projection *p, Grid *g) {
-    const Terrain *t = &scene->world->terrain;
+/* the terrain cross-section, cut at the focus */
+static void draw_ground(const Terrain *t, const ViewFrame *f, Grid *g) {
+    float y = f->focus.y;
     for (int32_t col = 0; col < g->cols; col++) {
-        float x = (p->origin_col + (float)col + 0.5f) / p->cpm;
-        float height = terrain_height(t, x, p->cam_y);
-        float slope = terrain_height(t, x + 0.5f, p->cam_y) - terrain_height(t, x - 0.5f, p->cam_y);
-        draw_column(p, g, col, x, height, slope);
+        float x = view_column_x(f, col);
+        float slope = terrain_height(t, x + 0.5f, y) - terrain_height(t, x - 0.5f, y);
+        ScreenPos surface = view_project(f, (Vec3){ x, y, terrain_height(t, x, y) });
+        draw_column(f, g, (CellPos){ col, floor_to_int(surface.row) }, surface_glyph(slope));
     }
 }
 
-/* the surface cell, then the cross-section below it down to the bottom of the
- * screen */
-static void draw_column(const Projection *p, Grid *g, int32_t col, float x, float height,
-                        float slope) {
-    int32_t surface_row = p->horizon_row - (int32_t)floorf(height * p->rpm);
-    grid_put(g, (CellPos){ col, surface_row }, cell_of(surface_glyph(slope), SURFACE));
-    for (int32_t row = surface_row + 1; row < g->rows; row++) {
-        float depth_m = (float)(row - surface_row) / p->rpm;
-        bool light = terrain_checker_light(x, depth_m);
+/* the surface cell, then the cross-section below it down to the bottom of the screen */
+static void draw_column(const ViewFrame *f, Grid *g, CellPos surface, char glyph) {
+    float x = view_column_x(f, surface.col);
+    grid_put(g, surface, cell_of(glyph, SURFACE));
+    for (int32_t row = surface.row + 1; row < g->rows; row++) {
+        float below_surface_m = (float)(row - surface.row) / f->rpm;
+        bool light = terrain_checker_light(x, below_surface_m);
         Cell cell = light ? cell_of(':', UNDERGROUND_LIGHT) : cell_of('.', UNDERGROUND_DARK);
-        grid_put(g, (CellPos){ col, row }, cell);
+        grid_put(g, (CellPos){ surface.col, row }, cell);
     }
 }
 
-static void draw_entities_far_to_near(const ViewScene *scene, const Projection *p, Grid *fine) {
-    const World *w = scene->world;
+static void draw_entities_far_to_near(const World *w, const ViewFrame *f, Grid *fine) {
     int32_t order[MAX_ENTITIES];
-    sort_by_depth(w->ents, w->nents, scene->alpha, order);
+    sort_by_depth(w->ents, w->nents, f->alpha, order);
     for (int32_t k = 0; k < w->nents; k++) {
         const Entity *e = &w->ents[order[k]];
-        Vec3 at = entity_at(e, scene->alpha);
-        float col = at.x * p->cpm - p->origin_col, row = (float)p->horizon_row - at.z * p->rpm;
-        float fade = 1 / (1 + fabsf(at.y - p->cam_y) / DEPTH_FADE_M);
-        FigureBox box = { { col * FINE_SCALE, row * FINE_SCALE },
-                          e->radius_m * 2 * p->cpm * FINE_SCALE,
-                          e->height_m * p->rpm * FINE_SCALE,
-                          fade };
-        draw_figure_box(fine, box);
+        Vec3 at = entity_at(e, f->alpha);
+        float fade = 1 / (1 + fabsf(at.y - f->focus.y) / SLAB_FADE_M);
+        draw_figure_box(fine, f, (FigureBox){ at, e->radius_m, e->height_m, fade });
     }
 }
 
