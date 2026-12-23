@@ -7,6 +7,8 @@
 #include "view.h"
 #include "view_grounds.h"
 
+#include <string.h>
+
 #define SCREEN_COLS 120
 #define SCREEN_ROWS 60
 #define CPM 16.0f
@@ -77,6 +79,20 @@ TEST_F(Picture, slow_blade_leaves_nothing) {
     CHECK_INT(ink(&fixture->out.hero), 0);
 }
 
+/* in her 2 x 4 pixel characters these are empty: they would only wipe out the grass behind */
+TEST_F(Picture, arc_has_no_glyph_without_ink) {
+    const Grid *grid = &fixture->out.hero;
+    swing(&fixture->sword, ARC_STEP_RAD, 21);
+    sword_trail_draw(&fixture->sword, &fixture->hers, &fixture->out.hero);
+    int32_t empty = 0;
+    for (int32_t i = 0; i < grid->cols * grid->rows; i++) {
+        const bool taken = grid->depth_m[i] < DEPTH_FAR_M;
+        empty += taken && strchr(" .'`,:;-", grid->cells[i].glyph + GLYPH_FIRST) != NULL;
+    }
+    CHECK(ink(grid) > 0);
+    CHECK_INT(empty, 0);
+}
+
 /* light is no body: things behind it still show, and it makes no holes in her */
 TEST_F(Picture, arc_is_neither_solid_nor_a_hole_in_what_is) {
     Grid *grid = &fixture->out.hero;
@@ -92,7 +108,7 @@ TEST_F(Picture, arc_is_neither_solid_nor_a_hole_in_what_is) {
         const bool lit = grid->cells[i].glyph != GLYPH_NONE && grid->cells[i].b != 9;
         solid += i % 2 == 1 && (grid->flags[i] & CELL_SOLID);
         bright += i % 2 == 0 && lit;
-        faint += i % 2 == 0 && lit && grid->cells[i].b < 0.65f * 255;
+        faint += i % 2 == 0 && lit && grid->cells[i].b < 0.9f * 255;
     }
     CHECK(bright > 0);
     CHECK_INT(faint, 0);

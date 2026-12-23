@@ -14,14 +14,16 @@
 #define CURVE_M 0.019f /* how far the middle of the blade lies off the line from guard to tip */
 #define BLADE_PIECES 4
 
-/* The arc is bright for a tip this fast and nothing below; it fades within TRAIL_S. */
+/* The arc is bright for a tip this fast and nothing below; it fades within TRAIL_STEPS steps. */
 #define TRAIL_FROM_MPS 10.0f
 #define TRAIL_FULL_MPS 17.0f
 #define TRAIL_STEPS 8.0f
 #define TRAIL_ROOT 0.42f /* the part of the blade nearer to the guard leaves none */
 #define TRAIL_SPACING_CELLS 0.7f
-#define TRAIL_FAINTEST 0.06f
-#define TRAIL_COVERS 0.5f /* a fainter glyph would be a dark hole in her or in the blade */
+/* glyph_density gives '~' from here on; all before it are empty at 2 x 4 pixels, and an empty glyph
+ * still wipes out the grass behind it */
+#define TRAIL_FAINTEST 0.54f
+#define TRAIL_COVERS 0.9f /* a fainter glyph would be a dark hole in her or in the blade */
 
 static const Rgb TRAIL_COLOUR = { 226, 240, 255 };
 
