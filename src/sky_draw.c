@@ -14,9 +14,10 @@
 #define SUN_FULL_LUX 108000.0f /* at noon in June */
 
 /* Luminances in cd/m2, to compare with the sky's own light, which lies in front of the moon by day.
- * A full moon is about 2500; the earth lights the dark part of a new one 10 000 times less. */
+ * The sunlit moon has 2500 (Wikipedia, "Orders of magnitude (luminance)"). At new moon a full
+ * earth, 13 times larger there and 3 to 4 times whiter than the moon is here, gives it 15 lux. */
 #define MOON_LUMINANCE 2500.0f
-#define EARTHSHINE_LUMINANCE 0.25f
+#define EARTHSHINE_LUMINANCE 0.5f
 #define EARTHSHINE_SHOWN 0.3f /* linear, on the thinnest moon of a dark night */
 #define MOON_SEA_ALBEDO 0.5f  /* its dark plains, of the bright lands round them */
 static const Rgbf MOON = { 1, 0.92f, 0.76f };
