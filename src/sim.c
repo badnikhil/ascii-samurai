@@ -5,6 +5,8 @@
 
 #include "fnv.h"
 #include "grass_bodies.h"
+#include "grass_cut.h"
+#include "grass_growth.h"
 #include "grass_trail.h"
 #include "grass_wind.h"
 #include "hero_distance.h"
@@ -24,6 +26,7 @@ enum { HERO_GRASS_PARTS = SIDE_COUNT + 1, HERO_TREADS = 2 * SIDE_COUNT };
 #define HERO_RUNS_ABOVE_MPS 2.0f
 #define LEG_AHEAD_S 0.5f /* a step of hers: so far ahead she has not trodden yet */
 #define ON_TERRAIN_M 0.01f
+#define BLADE_RESTS_MPS 0.1f /* slower than this it pushes no grass */
 /* What rolls bends the shoots in its way flat. Per square metre and metre of their length that is
  * 10 J (their weight, 0.7 kg, and their frequency, 1 Hz, estimated): for a stone of 10 cm and
  * 1.4 kg a drag of 0.07 of its weight. */
@@ -39,6 +42,8 @@ static float grass_before(const Grass *grass, const Entity *hero);
 static void hero_carry_body(Sim *sim);
 static SurfaceQuery surface_by_grass(const Grass *grass, SurfaceProps out_lawns[GRASS_LENGTHS]);
 static void bodies_touch_grass(Sim *sim);
+static void blade_meets_grass(Sim *sim);
+static BladeCut way_of_blade(const SwordSweep *sweep);
 static void hero_parts_in_grass(const Skeleton *body, BodyProxy out_parts[HERO_GRASS_PARTS]);
 static BodyProxy post_of(Vec3 before, Vec3 now, float radius_m);
 static bool stands_on_terrain(const Sim *sim, const Entity *e);
@@ -101,6 +106,9 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     /* 12 fire */
     /* 13 objects */
     /* 14 particles */
+    if (!clippings_init(&sim->clippings)) {
+        goto fail;
+    }
     /* 15 light sources */
     return true;
 fail:
@@ -112,6 +120,7 @@ fail:
 void sim_shutdown(Sim *sim) {
     /* 15 light sources */
     /* 14 particles */
+    clippings_shutdown(&sim->clippings);
     /* 13 objects */
     /* 12 fire */
     /* 11 ground */
@@ -201,15 +210,18 @@ void sim_step(Sim *sim, const Input *in) {
     /*  8 vegetation */
     ground_step(&sim->ground, activity_centre(sim), &sim->clock);
     grass_step_trail(&sim->grass, &sim->clock);
+    grass_step_growth(&sim->grass, &sim->clock);
     grass_step_wind(&sim->grass, &sim->wind);
     grass_step(&sim->grass, SIM_DT_S);
     bodies_touch_grass(sim);
+    blade_meets_grass(sim);
     /*  9 precipitation */
     /* 10 water */
     /* 11 ground */
     /* 12 fire */
     /* 13 objects */
     /* 14 particles */
+    clippings_step(&sim->clippings, &sim->wind, &sim->terrain, SIM_DT_S);
     /* 15 light sources */
 }
 
@@ -240,27 +252,21 @@ uint32_t sim_hash(const Sim *sim) {
         /*  4 wind field */
         wind_hash(&sim->wind),
         /*  5 agents decide */
-        (uint32_t)sim->hero_entity,
-        hero_hash(&sim->hero),
+        (uint32_t)sim->hero_entity, hero_hash(&sim->hero),
         /*  6 bodies */
-        colliders_hash(&sim->colliders),
-        world_hash(&sim->world),
-        bodies_hash(&sim->bodies),
-        (uint32_t)sim->hero_body,
-        stones_hash(&sim->stones),
+        colliders_hash(&sim->colliders), world_hash(&sim->world), bodies_hash(&sim->bodies),
+        (uint32_t)sim->hero_body, stones_hash(&sim->stones),
         /*  7 hero body */
-        hero_gait_hash(&sim->gait),
-        hero_sword_hash(&sim->sword),
-        hero_cloth_hash(&sim->outfit),
+        hero_gait_hash(&sim->gait), hero_sword_hash(&sim->sword), hero_cloth_hash(&sim->outfit),
         /*  8 vegetation */
-        ground_hash(&sim->ground),
-        grass_hash(&sim->grass),
+        ground_hash(&sim->ground), grass_hash(&sim->grass),
         /*  9 precipitation */
         /* 10 water */
         /* 11 ground */
         /* 12 fire */
         /* 13 objects */
         /* 14 particles */
+        clippings_hash(&sim->clippings),
         /* 15 light sources */
     };
     return fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts);
@@ -385,6 +391,33 @@ static void bodies_touch_grass(Sim *sim) {
     touch.body_count = (int32_t)(others - bodies) +
                        bodies_proxies(&sim->bodies, others, GRASS_MAX_OBSTACLES, sim->hero_body);
     grass_step_bodies(&sim->grass, &touch, SIM_DT_S);
+}
+
+/* In a blow the sword knows its way itself; on any other way, out of the sheath, it only pushes. */
+static void blade_meets_grass(Sim *sim) {
+    HeroSword *sword = &sim->sword;
+    const bool is_out = sim->hero_entity != SIM_NO_HERO && sword->move != MOVE_SHEATHED &&
+                        sword->move != MOVE_DRAW && sword->move != MOVE_SHEATHE;
+    BladeCut pushes = { 0 };
+    if (is_out && sword->cut.count == 0 && sword->sweep.tip_mps > BLADE_RESTS_MPS) {
+        pushes = way_of_blade(&sword->sweep);
+    }
+    grass_step_cuts(&sim->grass, sword->cut.count > 0 ? &sword->cut : &pushes, &sim->terrain,
+                    &sim->clippings);
+}
+
+static BladeCut way_of_blade(const SwordSweep *sweep) {
+    const float per_s = 1 / SIM_DT_S;
+    BladeWay way = { .edge_from = sweep->edge,
+                     .edge_to = sweep->edge,
+                     .vel_base = vec3_scale(vec3_sub(sweep->base, sweep->prev_base), per_s),
+                     .vel_tip = vec3_scale(vec3_sub(sweep->tip, sweep->prev_tip), per_s),
+                     .dt_s = SIM_DT_S };
+    blade_way_through(&way, &(BladeLine){ sweep->prev_base, sweep->prev_tip },
+                      &(BladeLine){ sweep->base, sweep->tip });
+    BladeCut cut;
+    cut_along(&cut, &way);
+    return cut;
 }
 
 /* Upright posts: each leg through the middle of its shank, and the hips from half way down the
