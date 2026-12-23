@@ -14,6 +14,14 @@
 #define NO_CONTACT (-1.0f)
 #define STILL_ENOUGH_MPS 1e-3f /* a gain per step: 0.06 m/s^2, a slope of 0.35 degrees */
 
+/* After every step of the sanitizer build, not of the game: one body that is not a number spoils
+ * all it touches, and nothing else would say so. */
+#ifdef __OPTIMIZE__
+#define CHECKS_EVERY_STATE false
+#else
+#define CHECKS_EVERY_STATE true
+#endif
+
 typedef struct { /* the most a body can move in a part of the step */
     float duration_s, distance_m;
 } Reach;
@@ -23,6 +31,7 @@ typedef struct { /* a flight's gap to the ground at two times, open at the first
     float open_s, closed_s, open_m, closed_m;
 } Bracket;
 
+static bool every_state_is_finite(const Bodies *b);
 STEP_INLINE bool body_step(const StepContext *ctx, BodyId id);
 static void step_in_company(const StepContext *ctx, BodyId id, float left_s);
 static BodyState after_advance(const StepContext *ctx, BodyId id, float duration_s,
@@ -69,6 +78,20 @@ void bodies_step(Bodies *b, const BodySurroundings *around, float dt_s) {
         }
     }
     b->awake_count = still_awake;
+    if (CHECKS_EVERY_STATE) {
+        assert(every_state_is_finite(b));
+    }
+}
+
+static bool every_state_is_finite(const Bodies *b) {
+    float sum = 0;
+    for (BodyId id = 0; id < b->slot_end; id++) {
+        if (b->flags[id] & BODY_ALIVE) { /* not a number or infinite in any makes it so in all */
+            sum += 0 * (b->pos_x[id] + b->pos_y[id] + b->pos_z[id] + b->vel_x[id] + b->vel_y[id] +
+                        b->vel_z[id] + b->spin_x[id] + b->spin_y[id] + b->spin_z[id]);
+        }
+    }
+    return sum == 0;
 }
 
 /* false when the body went to sleep and leaves the awake list */

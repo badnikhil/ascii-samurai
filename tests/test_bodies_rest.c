@@ -13,6 +13,8 @@
 
 static float gap_between(const Bodies *b, BodyId one, BodyId other);
 static float deepest_overlap_m(const Yard *yard);
+static BodyId add_walker(Yard *yard, Vec3 at);
+static void run_with_walker(Yard *yard, BodyId walker, float east_mps, int32_t steps);
 static float pyramid_top_after_5_s(Yard *yard, float friction);
 static void rain_into_a_pen(Yard *yard, uint32_t seed);
 
@@ -213,6 +215,74 @@ TEST_F(Yard, the_past_of_the_search_grid_does_not_matter) {
     CHECK_INT(hashes[1], hashes[0]);
 }
 
+/* Neither the sleeper nor the one that is carried gives way, so no push can be worked out between
+ * them. From every distance at which they touch. */
+TEST_F(Yard, a_stone_can_sleep_against_a_body_that_is_carried) {
+    Bodies *b = &fixture->base.bodies;
+    BodyId walker = add_walker(fixture, (Vec3){ 20, 20, 0.3f });
+    for (int32_t i = 0; i < 12; i++) {
+        /* at her feet the two round ends touch on a slant: 0.35 apart, 0.25 of it upwards */
+        float out_m = sqrtf(0.35f * 0.35f - 0.25f * 0.25f) + 1e-4f * (float)(i - 2);
+        BodyId stone = throw_stone(fixture, (Vec3){ 20 + out_m, 20, R }, (Vec3){ 0, 0, 0 });
+        run_with_walker(fixture, walker, 0, 2 * SIM_HZ);
+        CHECK(b->flags[stone] & BODY_ASLEEP);
+        CHECK(isfinite(b->pos_x[stone]) && isfinite(b->vel_x[stone]));
+        run_with_walker(fixture, walker, 3, 10);
+        CHECK(b->vel_x[stone] > 1);
+        bodies_remove(b, stone);
+    }
+}
+
+/* 184 stones rolled at her on short grass, eight at a time, so slowly that they stop at her feet;
+ * then she walks through them. (A game of four minutes had spoilt some in every second try.) */
+TEST_F(Yard, stones_that_stop_at_her_feet_stay_stones) {
+    Bodies *b = &fixture->base.bodies;
+    fixture->base.props = SURFACE_SHORT_GRASS;
+    BodyId walker = add_walker(fixture, (Vec3){ 20, 20, 0.3f });
+    int32_t at_her_feet = 0, spoilt = 0;
+    for (int32_t rolled = 0; rolled < 184;) {
+        BodyId ids[8];
+        int32_t count = 0;
+        for (; count < 8 && rolled < 184; count++, rolled++) {
+            float angle = TAU_F * (float)count / 8, mps = 1.1f + 0.001f * (float)rolled;
+            Vec3 from = { 20 + 0.8f * cosf(angle), 20 + 0.8f * sinf(angle), R };
+            ids[count] =
+                throw_stone(fixture, from, (Vec3){ -mps * cosf(angle), -mps * sinf(angle), 0 });
+        }
+        run_with_walker(fixture, walker, 0, 3 * SIM_HZ);
+        for (int32_t i = 0; i < count; i++) {
+            at_her_feet += hypotf(b->pos_x[ids[i]] - 20, b->pos_y[ids[i]] - 20) < 0.3f;
+        }
+        run_with_walker(fixture, walker, 3, SIM_HZ / 2);
+        for (int32_t i = 0; i < count; i++) {
+            Vec3 at = position(b, ids[i]);
+            spoilt += !(fabsf(at.x - 20) < 9 && fabsf(at.y - 20) < 9 && at.z > R - 1e-3f);
+            bodies_remove(b, ids[i]);
+        }
+    }
+    CHECK(at_her_feet > 150);
+    CHECK_INT(spoilt, 0);
+}
+
+/* at 3 cm a second, slower than what counts as sleep */
+TEST_F(Yard, a_body_carried_ever_so_slowly_pushes_a_sleeper_along) {
+    Bodies *b = &fixture->base.bodies;
+    BodySpawn walker = body_spawn_sphere((Vec3){ 20, 20, R }, R, 55);
+    walker.kinematic = true;
+    BodyId id = bodies_add(b, &walker);
+    BodyId stone = throw_stone(fixture, (Vec3){ 20.11f, 20, R }, (Vec3){ 0, 0, 0 });
+    run(fixture, SIM_HZ);
+    REQUIRE(b->flags[stone] & BODY_ASLEEP);
+    const float each_step_m = 0.03f * SIM_DT_S;
+    for (int32_t i = 0; i < 10 * SIM_HZ; i++) {
+        float x = 20 + each_step_m * (float)i;
+        bodies_carry(b, id, (Vec3){ x, 20, R }, (Vec3){ x + each_step_m, 20, R }, SIM_DT_S);
+        run(fixture, 1);
+    }
+    CHECK(gap_between(b, id, stone) > -OVERLAP_LIMIT_M);
+    CHECK(position(b, stone).x > 20.39f);
+}
+
 /* what a contact carried decides where the next step starts from, so the hash has to know it */
 TEST_F(Yard, hash_sees_the_height_of_a_capsule_and_a_load_on_a_contact) {
     Bodies *b = &fixture->base.bodies;
@@ -248,6 +318,26 @@ static float deepest_overlap_m(const Yard *yard) {
         }
     }
     return deepest_m;
+}
+
+/* the hero's capsule, carried */
+static BodyId add_walker(Yard *yard, Vec3 at) {
+    BodySpawn walker = body_spawn_sphere(at, 0.3f, 55);
+    walker.height_m = 1.7f;
+    walker.restitution = 0.1f;
+    walker.friction = 0.5f;
+    walker.kinematic = true;
+    return bodies_add(&yard->base.bodies, &walker);
+}
+
+/* from (20, 20) */
+static void run_with_walker(Yard *yard, BodyId walker, float east_mps, int32_t steps) {
+    for (int32_t i = 0; i < steps; i++) {
+        float x = 20 + east_mps * SIM_DT_S * (float)i;
+        Vec3 from = { x, 20, 0.3f }, to = { x + east_mps * SIM_DT_S, 20, 0.3f };
+        bodies_carry(&yard->base.bodies, walker, from, to, SIM_DT_S);
+        run(yard, 1);
+    }
 }
 
 static float pyramid_top_after_5_s(Yard *yard, float friction) {

@@ -81,7 +81,8 @@ static void list_neighbours(const StepContext *ctx, BodyId id) {
     Bodies *b = ctx->bodies;
     b->flags[id] |= BODY_SEARCHED;
     const int32_t first_pair = b->meetings->pair_count, first_woken = b->awake_count;
-    bool moves = speed_of(b, id) > BODIES_SLEEP_SPEED_MPS;
+    /* what is carried never sleeps, so for it no speed is too low */
+    bool moves = speed_of(b, id) > (b->flags[id] & BODY_KINEMATIC ? 0 : BODIES_SLEEP_SPEED_MPS);
     CellWalk walk = cell_walk(&b->near, b->near.boxes[id]);
     for (BodyId other; (other = cell_walk_next(&walk)) != CELL_GRID_NONE;) {
         if ((b->flags[other] & BODY_SEARCHED) || !can_meet(ctx, id, other)) {

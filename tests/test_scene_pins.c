@@ -1,7 +1,10 @@
 /* scene pins, through its keys: what its legend promises does happen; and how props are drawn */
 #include "check.h"
 
+#include <math.h>
+
 #include "colliders_draw.h"
+#include "rng.h"
 #include "scene.h"
 
 #define CELLS_PER_METRE 16.0f
@@ -14,6 +17,7 @@ typedef struct {
 static bool pins_setup(Pins *fixture);
 static void pins_teardown(Pins *fixture);
 static void press_and_run(Pins *pins, int32_t key, int32_t steps);
+static int32_t stones_out_of_place(const Sim *sim);
 static int32_t inked_cells(const Grid *g);
 
 FIXTURE(Pins, pins_setup, pins_teardown)
@@ -46,6 +50,35 @@ TEST_F(Pins, the_stones_in_the_pen_and_the_pyramid_come_to_rest) {
     /* ten balls in three layers: the top one is two layers of sqrt(8/3) radii up */
     float top_m = sim->bodies.pos_z[sim->stones.ids[29]];
     CHECK_NEAR(top_m, STONE_RADIUS_M * (1 + 2 * 1.63299f), 1e-3);
+}
+
+/* a quarter of a minute twice, in which she walks, stands, jumps and throws at random among the
+ * scene's own stones: none sinks, flies off or ends up nowhere */
+TEST_F(Pins, no_stone_is_lost_in_a_game_played_at_random) {
+    Rng rng;
+    rng_seed(&rng, 5);
+    int32_t lost = 0;
+    for (int32_t game = 0; game < 2; game++) {
+        press_and_run(fixture, 2 + game % 2, 1);
+        Input in = input_neutral();
+        for (int32_t i = 0; i < 15 * SIM_HZ; i++) {
+            bool changes = rng_unit(&rng) < 0.05f;
+            float angle = TAU_F * rng_unit(&rng);
+            if (changes) {
+                bool stands = rng_unit(&rng) < 0.4f;
+                in.aim = (Vec2){ cosf(angle), sinf(angle) };
+                in.move = stands ? (Vec2){ 0, 0 } : in.aim;
+                in.held[ACT_RUN] = rng_unit(&rng) < 0.3f;
+            }
+            in.throw_charge_s = rng_unit(&rng);
+            in.released[ACT_THROW] = rng_unit(&rng) < 0.03f;
+            in.pressed[ACT_JUMP] = rng_unit(&rng) < 0.01f;
+            scene_step(&fixture->scene, &in);
+            lost += stones_out_of_place(&fixture->scene.sim);
+        }
+    }
+    CHECK(fixture->scene.sim.stones.thrown > 50);
+    CHECK_INT(lost, 0);
 }
 
 /* a wall 2 m long to the north and one post, both 1 m high, from above and from the side */
@@ -99,6 +132,17 @@ static void press_and_run(Pins *pins, int32_t key, int32_t steps) {
         scene_step(&pins->scene, &in);
         in = input_neutral();
     }
+}
+
+/* a position that is not a number is out of place too */
+static int32_t stones_out_of_place(const Sim *sim) {
+    int32_t out = 0;
+    for (int32_t i = 0; i < sim->stones.thrown && i < STONES_MAX; i++) {
+        Vec3 at = bodies_pos_at(&sim->bodies, sim->stones.ids[i], 1);
+        bool is_near = fabsf(at.x) < 300 && fabsf(at.y) < 300;
+        out += !(is_near && at.z > STONE_RADIUS_M - 1e-3f && at.z < 20);
+    }
+    return out;
 }
 
 static int32_t inked_cells(const Grid *g) {

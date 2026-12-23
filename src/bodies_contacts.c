@@ -25,6 +25,7 @@ static void touch_colliders(const StepContext *ctx, BodyId id);
 static void touch_ground(const StepContext *ctx);
 static void add_touch(const StepContext *ctx, Touch touch);
 static void involve(Bodies *b, int32_t mover);
+static bool gives_way(const Bodies *b, int32_t mover);
 static Load load_of(const Touch *t);
 static void start_from_last_step(BodyMeetings *m, Touch *t);
 static void keep_for_next_step(BodyMeetings *m);
@@ -147,9 +148,13 @@ Touch contact_with_ground(const StepContext *ctx, BodyId id) {
                     .is_ground = true };
 }
 
+/* nothing between two that both hold: a sleeper against her, or against the world */
 static void add_touch(const StepContext *ctx, Touch touch) {
     Bodies *b = ctx->bodies;
     BodyMeetings *m = b->meetings;
+    if (!gives_way(b, touch.a) && !gives_way(b, touch.b)) {
+        return;
+    }
     if (m->touch_count == m->touch_capacity) {
         b->dropped_meetings++;
         return;
@@ -170,9 +175,12 @@ static void involve(Bodies *b, int32_t mover) {
 }
 
 /* a sleeper holds like the ground until something wakes it */
+static bool gives_way(const Bodies *b, int32_t mover) {
+    return mover != b->capacity && !(b->flags[mover] & (BODY_KINEMATIC | BODY_ASLEEP));
+}
+
 Mover mover_of(const Bodies *b, BodyId id) {
-    bool gives_way = !(b->flags[id] & (BODY_KINEMATIC | BODY_ASLEEP));
-    float r = b->radius_m[id], inv_mass = gives_way ? 1 / b->mass_kg[id] : 0;
+    float r = b->radius_m[id], inv_mass = gives_way(b, id) ? 1 / b->mass_kg[id] : 0;
     return (Mover){ .vel = velocity_of(b, id),
                     .spin = { b->spin_x[id], b->spin_y[id], b->spin_z[id] },
                     .inv_mass = inv_mass,
@@ -256,6 +264,7 @@ static float press(BodyMeetings *m, Touch *t) {
     const Mover *a = &m->movers[t->a], *b = &m->movers[t->b];
     Vec3 arm_turn = vec3_add(vec3_scale(a->spin, -a->radius_m), vec3_scale(b->spin, -b->radius_m));
     Vec3 slip = vec3_add(vec3_sub(a->vel, b->vel), vec3_cross(arm_turn, t->normal));
+    assert(a->inv_mass + b->inv_mass > 0);
     float inv_mass = a->inv_mass + b->inv_mass, away_mps = vec3_dot(slip, t->normal);
     slip = vec3_sub(slip, vec3_scale(t->normal, away_mps));
     float slip_give = inv_mass + a->inv_inertia * a->radius_m * a->radius_m +
