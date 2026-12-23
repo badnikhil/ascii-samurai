@@ -148,7 +148,7 @@ static struct {
     bool query_ready[QUERY_FRAMES];
     float gpu_ms;
     Pass glyph_pass;
-    char renderer[NAME_CHARS], renderer_short[SHORT_NAME_CHARS], version[SHORT_NAME_CHARS];
+    char renderer_short[SHORT_NAME_CHARS], version[SHORT_NAME_CHARS];
 } R;
 
 static bool load_functions(GlrProcLoader load);
@@ -300,10 +300,6 @@ bool glr_read_ppm(const char *path) {
     return ok;
 }
 
-const char *glr_renderer(void) {
-    return R.renderer;
-}
-
 const char *glr_renderer_short(void) {
     return R.renderer_short;
 }
@@ -371,7 +367,6 @@ static void read_names(void) {
     const char *version = (const char *)glGetString(GL_VERSION);
     renderer = renderer ? renderer : "unknown renderer";
     version = version ? version : "unknown";
-    snprintf(R.renderer, sizeof R.renderer, "%s | GL %s", renderer, version);
     size_t name_len = strcspn(renderer, "(");
     while (name_len > 0 && renderer[name_len - 1] == ' ') {
         name_len--;

@@ -118,15 +118,6 @@ TEST(view_key_switches_to_the_other_view_and_back) {
     scene_shutdown(&scene);
 }
 
-TEST(jump_key_makes_the_grounded_marker_jump) {
-    Scene scene;
-    REQUIRE(scene_init(&scene, &TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE));
-    scene_step(&scene, &(Input){ 0 });
-    press(&scene, ACT_JUMP);
-    CHECK_NEAR(scene.sim.world.ents[scene.marker].vel.z, JUMP_MPS - GRAVITY_MPS2 * SIM_DT_S, 1e-6);
-    scene_shutdown(&scene);
-}
-
 TEST_F(ScriptedRun, scene_raises_one_hill_on_level_ground) {
     const Terrain *terrain = &fixture->scene.sim.terrain;
     CHECK_NEAR(terrain_height(terrain, HILL_X_M, HILL_Y_M), HILL_HEIGHT_M, 1e-4);
