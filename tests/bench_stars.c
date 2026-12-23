@@ -3,11 +3,11 @@
 #include "scene.h"
 #include "settings.h"
 
-#define STARS_BUDGET_US 40
-#define NEW_MOON_DAY 172
+#define STARS_BUDGET_US 120
+#define FULLEST_SKY_DAY 290 /* no moon, and the Milky Way across the whole screen */
+#define FULLEST_SKY_HOUR 23
 
-/* midnight without a moon, when every star there is shows */
-BENCH(stars_draw_side, "stars_draw_side (moonless midnight)", BENCH_PART, STARS_BUDGET_US) {
+BENCH(stars_draw_side, "stars_draw_side (fullest sky of the year)", BENCH_PART, STARS_BUDGET_US) {
     Settings settings;
     Scene scene;
     ViewOut out;
@@ -18,7 +18,7 @@ BENCH(stars_draw_side, "stars_draw_side (moonless midnight)", BENCH_PART, STARS_
     if (!scene_init(&scene, &config)) {
         return; /* timed nothing: the run fails */
     }
-    scene_start_at(&scene, NEW_MOON_DAY, 0);
+    scene_start_at(&scene, FULLEST_SKY_DAY, FULLEST_SKY_HOUR * CLOCK_HOUR_S);
     if (view_out_init(&out, settings.fb_w / settings.cell_w, settings.fb_h / settings.cell_h)) {
         const ViewScene seen = { .sim = &scene.sim, .camera = &scene.camera, .alpha = 1 };
         const ViewFrame frame = view_frame_make(VIEW_SIDE, &seen, &out.world);

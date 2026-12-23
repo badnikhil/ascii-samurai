@@ -74,6 +74,7 @@ static void draw_hud(App *app);
 static bool parse_hud_mode(const char *name, HudMode *out_mode);
 static void record_frame_stats(App *app);
 static int run_headless(App *app);
+static uint32_t picture_hash(const ViewOut *out);
 static void print_sim_summary(const Sim *sim);
 static int run_window(App *app);
 static void window_frame(App *app, double elapsed_s);
@@ -451,16 +452,20 @@ static int run_headless(App *app) {
             }
         }
     }
-    uint32_t hash = grid_hash(&app->out.world) ^ (grid_hash(&app->out.fine) * 31u) ^
-                    (grid_hash(&app->out.sky) * 961u);
     printf("%d steps in %.2f s: cpu step %.3f ms, draw %.3f ms; grid hash %08x\n", a->frames,
-           platform_seconds() - t0, sum_step / a->frames, sum_draw / a->frames, hash);
+           platform_seconds() - t0, sum_step / a->frames, sum_draw / a->frames,
+           picture_hash(&app->out));
     print_sim_summary(&app->scene.sim);
     if (need_gl) {
         glr_shutdown();
         platform_close();
     }
     return 0;
+}
+
+/* all three grids of the view's last frame */
+static uint32_t picture_hash(const ViewOut *out) {
+    return grid_hash(&out->world) ^ (grid_hash(&out->fine) * 31u) ^ (grid_hash(&out->sky) * 961u);
 }
 
 /* the same seed and frame count print the same line in either view: the sim knows no view */
