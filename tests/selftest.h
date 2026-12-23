@@ -13,5 +13,7 @@ int bench_run(const Settings *s);
 int32_t test_core_run(void);              /* rng, settings, grid: tests/test_core.c */
 int32_t test_world_run(void);             /* tests/test_world.c */
 int32_t test_view_run(const Settings *s); /* both views + scene determinism: tests/test_view.c */
+int32_t test_ground_run(void);            /* tests/test_ground.c */
+void bench_ground_run(void);              /* the ground grid's bench lines: tests/bench_ground.c */
 int32_t test_gl_run(void); /* atlas file layout + the glyph pass picture: tests/test_gl.c */
 #endif
