@@ -29,6 +29,9 @@
 #define SKY_STEPS 72 /* SKY_STEPS_X * SKY_STEPS_Y, a plain number for the shader's text */
 #define SKY_PLACES 4
 #define SKY_DIAGONAL 128 /* above every glyph; GLYPH_REACHED stays apart */
+#if GLYPH_COUNT > SKY_DIAGONAL - 1 /* the last one with the bit added must not be GLYPH_REACHED */
+#error "the glyph numbers do not leave SKY_DIAGONAL free"
+#endif
 /* sky only: no glyph of its own, but a neighbour's lies over the cell */
 #define GLYPH_REACHED 255
 
