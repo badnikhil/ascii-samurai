@@ -5,14 +5,16 @@
 #define DAY_GRADE 7.5f    /* luminance of GlrGrade.light at noon */
 #define LEVEL_POWER 0.50f /* of the grade: a full moon is a third of a day */
 #define DIRECT_POWER 0.75f
-#define DIRECT_PART 1.60f /* of level light: a surface that faces the sun */
+#define DIRECT_PART 2.30f /* of level light: a surface that faces the sun */
 #define SKY_PART 0.26f
 #define HUE_KEPT 0.55f /* of the colours of the light; the rest is white */
 #define NIGHT_BLUE_R 0.62f
 #define NIGHT_BLUE_B 1.55f
-#define AIR_LEVEL 0.045f /* the air at the horizon, on the same scale: the picture is dark */
+#define AIR_LEVEL 0.045f /* the air at the horizon at night and at dusk, on the same scale */
 #define GLOW_LEVEL 0.13f /* of a sun on the horizon */
 #define ZENITH_LEVEL 0.006f
+#define DAY_SUN_Z 0.42f /* the sun this high (sine): the sky is as blue as it gets */
+static const Rgbf DAY_HORIZON = { 0.300f, 0.440f, 0.560f }, DAY_ZENITH = { 0.030f, 0.105f, 0.330f };
 
 static Rgbf towards_white(Rgbf hue, float kept);
 
@@ -40,8 +42,9 @@ LookLight look_light(const SkyLight *sky, const Eye *eye, NightMode night) {
     const float low = clampf(1 - fabsf(sky->sun_dir.z) / 0.30f, 0, 1); /* dawn and dusk */
     const Rgbf ember = { 2.6f, 0.80f, 0.22f };
     light.glow = rgbf_scaled(ember, GLOW_LEVEL * low * level * grade.colour);
-    light.horizon = rgbf_scaled(above, AIR_LEVEL * level);
-    light.zenith = rgbf_scaled(above, ZENITH_LEVEL * level);
+    const float blue = level * clampf(sky->sun_dir.z / DAY_SUN_Z, 0, 1);
+    light.horizon = rgbf_mixed(rgbf_scaled(above, AIR_LEVEL * level), DAY_HORIZON, blue);
+    light.zenith = rgbf_mixed(rgbf_scaled(above, ZENITH_LEVEL * level), DAY_ZENITH, blue);
     return light;
 }
 

@@ -46,6 +46,7 @@ void main() {
     float edge = (has(RIM) ? pow(1.0 - clamp(facing, 0.0, 1.0), 1.5) : 0.0) * smoothstep(-0.6, 0.2, dot(aNormal, to_light.xyz)) * (0.05 + 2.4 * behind);
     vec3 seen = mix(colour, hue * 0.55, 0.55) * light + (colour * 0.5 + 0.25) * direct.rgb * edge;
     level += edge * 0.8;
+    level = pow(max(level, 0.0), 0.72); // more letters for the shade
     bool is_skin = stuff == FACE || stuff == SKIN;
     float step_out = 0.004;
     float jitter = unit(aSeed) * 0.7 - 0.35;

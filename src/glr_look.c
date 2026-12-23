@@ -86,7 +86,7 @@ typedef struct { /* blades of the tiles between two distances from the camera */
     int32_t blades; /* on a tile */
 } GrassRing;
 static const GrassRing GRASS_RINGS[] = {
-    { 9, 900 }, { 20, 420 }, { 42, 150 }, { 80, 56 }, { 150, 18 }
+    { 9, 1100 }, { 20, 620 }, { 42, 260 }, { 80, 100 }, { 150, 32 }
 };
 #define GRASS_RING_COUNT ((int32_t)(sizeof GRASS_RINGS / sizeof GRASS_RINGS[0]))
 

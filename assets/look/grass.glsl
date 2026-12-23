@@ -55,7 +55,7 @@ void main() {
     vec3 look = normalize(uPass == 0 ? eye.xyz - a : to_light.xyz);
     vec3 side = normalize(cross(way, look));
     float px = far / screen.z;
-    float wide = max(0.0135 * (0.8 + 0.5 * tall) * (1.15 - 0.22 * float(part)), 3.0 * px) * uWide;
+    float wide = max(0.0095 * (0.8 + 0.5 * tall) * (1.15 - 0.22 * float(part)), 2.4 * px) * uWide;
     if (uPass != 0) wide = 0.012;
     bool is_tip = part == PARTS - 1;
     // the white heads of the tall grass, and what is a flower in the turf
@@ -63,7 +63,7 @@ void main() {
     // they stand in drifts
     vec2 drift_at = (xy + origin.xy) / 6.0;
     float drift = 0.5 + 0.25 * sin(drift_at.x * 1.9 + 1.3 * sin(drift_at.y * 1.1)) + 0.25 * sin(drift_at.y * 2.3 + 1.7 * sin(drift_at.x * 0.7));
-    bool is_head = has(FLOWERS) && is_tip && head < 0.085 * pow(drift, 5.0) + 0.002 && uPass == 0;
+    bool is_head = has(FLOWERS) && is_tip && head < 0.055 * pow(drift, 5.0) + 0.002 && uPass == 0;
 
     const vec2 CORNER[6] = vec2[](vec2(-1, 0), vec2(1, 0), vec2(1, 1), vec2(-1, 0), vec2(1, 1), vec2(-1, 1));
     vec2 c = CORNER[corner];
@@ -87,7 +87,7 @@ void main() {
     float lit = lit_at(a + vec3(0.0, 0.0, 0.05), vec3(0.0, 0.0, 1.0));
     float open = contact_at(a, vec3(0.0, 0.0, 1.0));
     // a bent blade shows its broad side to the sky, and light shines through it from behind
-    float sheen = 0.45 + 1.15 * smoothstep(0.15, 1.05, length(lean));
+    float sheen = 0.34 + 1.45 * smoothstep(0.15, 1.05, length(lean));
     float through = 0.5 * pow(max(dot(normalize(a - eye.xyz), to_light.xyz), 0.0), 3.0);
     float up_ = max(to_light.z, 0.12);
     vec3 light = direct.rgb * lit * (0.35 + 0.65 * up_) * (sheen + through) + sky.rgb * (0.45 + 0.4 * sheen);

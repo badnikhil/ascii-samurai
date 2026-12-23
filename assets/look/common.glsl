@@ -99,8 +99,9 @@ vec3 haze(vec3 colour, vec3 pos) {
     if (!has(HAZE)) return colour;
     vec3 way = pos - eye.xyz;
     float far = length(way);
-    float thick = 1.0 - exp(-pow(far / 340.0, 1.15));
-    return mix(colour, sky_colour(vec3(way.xy / far, 0.0)), thick);
+    float thick = 1.0 - exp(-pow(far / 260.0, 1.15));
+    // the far land stays darker than the sky, so that its edge is seen
+    return mix(colour, sky_colour(vec3(way.xy / far, 0.0)) * vec3(0.34, 0.42, 0.52), thick);
 }
 
 vec2 wind_at(vec2 xy) {

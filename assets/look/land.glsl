@@ -54,7 +54,8 @@ void main() {
     float far = length(vPos - eye.xyz);
     vec3 way = (eye.xyz - vPos) / far;
     // a letter of 9 x 18 pixels where the land faces the eye, in steps of two
-    float want = 17.0 * far / screen.z;
+    // seen flat, a row is squeezed: larger ones there
+    float want = 15.0 * far / screen.z / sqrt(max(dot(way, normal_at(vPos.xy, 2.0)), 0.12));
     float size = exp2(ceil(log2(want / 0.06))) * 0.06;
     vec2 abs_xy = vPos.xy + mod(origin.xy, 1024.0);
     vec2 cell_m = has(SURFACE) ? vec2(0.55, 1.0) * size : vec2(1.0);
@@ -77,14 +78,14 @@ void main() {
         float lean = lean_of_wind(length(wind_at(centre)) * 0.62);
         wave = 0.75 + 0.75 * lean;
     }
-    vec3 glyph = ramp_pick(3, level * (0.55 + 0.35 * grain) * wave, grain * 3.0 - 1.5);
-    if (unit(hash_u(seed ^ 21u)) < 0.30) glyph = vec3(0.0); // gaps, or it looks woven
+    vec3 glyph = ramp_pick(3, level * 0.62 * wave, (unit(hash_at(ivec2(floor(cell / vec2(5.0, 2.0))), 5u)) + grain) * 2.4 - 2.4);
+    if (unit(hash_u(seed ^ 21u)) < 0.10) glyph = vec3(0.0); // gaps, or it looks woven
     float ink = has(LETTERS) ? ink_of(glyph, vec2(at.x, 1.0 - at.y)) : 0.0;
     vec3 seen = colour * light * wave * mix(1.0, 0.55, grassy);
     vec3 mass = has(FILL) ? seen * 0.06 : vec3(0.0);
     // tiny in the distance: what is left of the letters is their mean
     float flat_ = smoothstep(0.35, 0.08, dot(way, normal)) * 0.6;
-    vec3 out_ = mix(mass, seen * (0.75 + 0.9 * grain), mix(ink, 0.22, flat_));
+    vec3 out_ = mix(mass, seen * (0.62 + 0.25 * grain), mix(ink, 0.22, flat_));
     outColour = vec4(haze(out_, vPos), 1.0);
 }
 #endif

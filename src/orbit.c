@@ -1,20 +1,21 @@
 #include "orbit.h"
 
 #define START_YAW_RAD (PI_F / 2)
-#define START_PITCH_RAD 0.42f /* 24 degrees */
+#define START_PITCH_RAD 0.21f /* 12 degrees */
 #define PITCH_MIN_RAD -0.35f  /* from below, into the sky */
 #define PITCH_MAX_RAD 1.40f
 #define NEAREST_M 1.6f
 #define FARTHEST_M 40.0f
 #define PER_CLICK 1.12f     /* the wheel changes the distance by this ratio */
-#define LOOK_HEIGHT_M 1.02f /* over her feet: her sash */
+#define LOOK_HEIGHT_M 1.05f /* over her feet: her sash */
+#define ASIDE 0.11f          /* she stands this part of the distance left of the middle */
 #define FOLLOW_PER_S 16.0f
 #define FOLLOW_UP_PER_S 5.0f /* slower: steps and bumps do not shake the picture */
 #define ZOOM_PER_S 7.0f
 #define CLEAR_OF_GROUND_M 0.30f
 #define SIGHT_SAMPLES 12 /* between her and the camera */
 
-static const float STAGES_M[ORBIT_DISTANCES] = { 5.0f, 11.0f, 2.8f };
+static const float STAGES_M[ORBIT_DISTANCES] = { 4.7f, 11.0f, 2.8f };
 
 static void turn(Orbit *orbit, Vec2 by_rad);
 static void spring_step(float *value, float *rate, float target, float omega_per_s, float dt_s);
@@ -71,8 +72,11 @@ OrbitView orbit_view(const Orbit *orbit, const Terrain *terrain, float alpha) {
     const float yaw = lerpf(orbit->prev_yaw_rad, orbit->yaw_rad, alpha);
     const float pitch = lerpf(orbit->prev_pitch_rad, orbit->pitch_rad, alpha);
     const Vec3 fwd = { cosf(yaw) * cosf(pitch), sinf(yaw) * cosf(pitch), -sinf(pitch) };
+    const float distance_m = lerpf(orbit->prev_distance_m, orbit->distance_m, alpha);
+    target.x += sinf(yaw) * ASIDE * distance_m; /* both go to the right before the land is asked */
+    target.y -= cosf(yaw) * ASIDE * distance_m;
     OrbitView view;
-    view.eye = vec3_sub(target, vec3_scale(fwd, lerpf(orbit->prev_distance_m, orbit->distance_m, alpha)));
+    view.eye = vec3_sub(target, vec3_scale(fwd, distance_m));
     view.eye.z += lift_over_ground(terrain, target, view.eye);
     view.fwd = vec3_norm(vec3_sub(target, view.eye));
     view.right = vec3_norm(vec3_cross(view.fwd, (Vec3){ 0, 0, 1 }));

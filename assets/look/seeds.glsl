@@ -22,7 +22,12 @@ void main() {
     vec3 pos = vec3(xy, height_at(xy) + up_);
     float far = length(pos - eye.xyz);
     float show_ = smoothstep(2.0, 7.0, speed) * step(unit(most ^ 3u), smoothstep(1.0, 10.0, speed));
-    float size = max(0.02, 4.0 * far / screen.z) * (show_ > 0.0 && far > 1.0 ? 1.0 : 0.0);
+    // small, not close to the eye, and never between the eye and her
+    vec3 to_her = her.xyz + vec3(0.0, 0.0, 0.9) - eye.xyz;
+    float along_her = dot(pos - eye.xyz, normalize(to_her));
+    float beside = length(pos - eye.xyz - normalize(to_her) * along_her);
+    bool is_over_her = along_her < length(to_her) + 0.5 && beside < 1.1 * along_her / length(to_her) + 0.1;
+    float size = max(0.010, 3.0 * far / screen.z) * (show_ > 0.0 && far > 3.0 && !is_over_her ? 1.0 : 0.0);
     bool is_straw = (more & 3u) == 0u;
     vec3 along = right.xyz, over = up.xyz;
     pos += (along * corner.x * 0.62 + over * corner.y) * size;
