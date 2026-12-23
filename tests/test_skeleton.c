@@ -62,6 +62,15 @@ TEST(axes_of_someone_leaning_stay_square) {
     CHECK_NEAR(vec3_len(axes.up), 1, EPS);
 }
 
+/* turned from east to north in a step: half way through it she looks north-east */
+TEST(head_turns_between_two_steps) {
+    Skeleton body = { .head = body_axes((Vec3){ 0, 0, 1 }, 0, 0) };
+    skeleton_begin_step(&body);
+    body.head = body_axes((Vec3){ 0, 0, 1 }, PI_F / 2, 0);
+    check_vec(skeleton_head_at(&body, 0.5f).fwd, (Vec3){ sqrtf(0.5f), sqrtf(0.5f), 0 });
+    check_vec(skeleton_head_at(&body, 0).fwd, (Vec3){ 1, 0, 0 });
+}
+
 /* Winter's thigh is 0.100 of the body with its centre at 0.433 of its length, the shank 0.0465
  * at 0.433: a knee moved by 1 m moves the whole by 0.100 * 0.433 + 0.0465 * 0.567 */
 TEST(com_moves_by_the_share_of_the_part_that_moves) {

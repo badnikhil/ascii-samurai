@@ -360,6 +360,9 @@ TEST_F(Walker, she_runs_on_out_of_a_running_jump) {
         jump(fixture, run);
         const Foot *foot = fixture->gait.foot;
         CHECK(foot[SIDE_LEFT].planted != foot[SIDE_RIGHT].planted);
+        const int32_t first = foot[SIDE_LEFT].planted ? SIDE_LEFT : SIDE_RIGHT;
+        move_for(fixture, run, 8); /* its stance has just begun: it carries her for 0.18 s */
+        CHECK(foot[first].planted);
         for (int32_t i = 0; i < SIM_HZ; i++) {
             move_on(fixture, run);
             const float ahead_m = fmaxf(joint(fixture, JOINT_ANKLE, SIDE_LEFT).x,

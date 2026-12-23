@@ -31,6 +31,14 @@ TEST_F(Standing, parts_she_has_twice_are_mirrored) {
             pairs++;
         }
     }
+    for (int32_t i = 0; i < BODY_OVAL_COUNT; i++) { /* these stand beside a joint in the middle */
+        if (BODY_OVALS[i].twice) {
+            const Vec3 left = body_point(&pose, &BODY_OVALS[i].middle, SIDE_LEFT);
+            const Vec3 right = body_point(&pose, &BODY_OVALS[i].middle, SIDE_RIGHT);
+            CHECK(left.x < 10 - 0.05f);
+            CHECK_NEAR(right.x - 10, 10 - left.x, 1e-4);
+        }
+    }
     CHECK(pairs >= 8); /* two of the arm, one of the hand, three of the leg, two of the foot */
 }
 

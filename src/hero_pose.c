@@ -11,7 +11,7 @@
 #define PELVIS_SWAY_M 0.02f /* to each side, over the leg that carries */
 #define VAULT_SHARE 0.7f    /* of a stiff-legged pendulum's rise and fall: knee and ankle give */
 #define LONGEST_WALK_STEP_M 0.82f /* where she starts to run; longer ones are a runner's */
-#define WALK_KNEE_GIVE_M 0.003f   /* a walking knee is never quite straight */
+#define WALK_KNEE_GIVE_M 0.005f   /* a walking knee is never quite straight */
 #define RUN_LOWER_M 0.065f        /* the hips as a running foot comes down, against standing */
 /* The chest turns and tilts the other way, so the head stays level. */
 #define CHEST_YAW_RAD (6 * DEG)
@@ -122,8 +122,7 @@ static float vault_m(float step_m) {
  * against the moment the foot comes down (step_phase 0) and leaves (contact). */
 static float bounce_m(float step_phase, Stride stride) {
     const float step_s = 0.5f / stride.rate_hz;
-    /* on the way from a walk, while both feet are still down at times, she does not fly yet */
-    const float contact_s = fminf(stride.duty / stride.rate_hz, step_s);
+    const float contact_s = stride.duty / stride.rate_hz;
     const float flight_s = step_s - contact_s;
     const float t = step_phase * step_s;
     const float leave_mps = 0.5f * GRAVITY_MPS2 * flight_s;

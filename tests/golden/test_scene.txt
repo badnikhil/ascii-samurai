@@ -1,2 +1,2 @@
-topdown_after_300_steps 0b026595
-side_after_300_steps 96940ce7
+topdown_after_300_steps af039af3
+side_after_300_steps e049c59e

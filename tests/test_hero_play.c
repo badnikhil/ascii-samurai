@@ -17,6 +17,7 @@
 typedef struct {  /* what moves her */
     bool at_once; /* every new speed within one step, or as fast as she can push */
     bool jumps;
+    float most_mps; /* she is not asked to go faster */
 } Mover;
 
 typedef struct {
@@ -28,8 +29,9 @@ typedef struct {
     float keys_for_s; /* how long the keys stay as they are */
 } Play;
 
+static const Mover WALKER = { false, false, 1.35f };
 static const Mover MOVERS[] = {
-    { true, false }, { false, false }, { true, true }, { false, true }
+    { true, false, 9 }, { false, false, 9 }, { true, true, 9 }, { false, true, 9 }
 };
 enum { MOVER_COUNT = sizeof MOVERS / sizeof MOVERS[0] };
 
@@ -83,6 +85,35 @@ TEST_F(Play, hips_stay_up_and_a_foot_near_them) {
     }
     CHECK_INT(low, 0);
     CHECK(trailing < PLAY_STEPS / 2000);
+}
+
+/* A walker has a foot on the ground. Only when she is turned back in the middle of a step she may
+ * have to let go of it, and then catches herself with the other within a sixth of a second. */
+TEST_F(Play, a_walker_keeps_a_foot_on_the_ground) {
+    int32_t none = 0, longest = 0, now = 0;
+    for (int32_t step = 0; step < PLAY_STEPS; step++) {
+        play_a_step(fixture, WALKER);
+        const Foot *foot = fixture->gait.foot;
+        now = foot[SIDE_LEFT].planted || foot[SIDE_RIGHT].planted ? 0 : now + 1;
+        longest = now > longest ? now : longest;
+        none += now > 0;
+    }
+    CHECK(longest <= SIM_HZ / 6);
+    CHECK(none < PLAY_STEPS / 100);
+}
+
+/* nor does a foot on its way go through the ground */
+TEST_F(Play, no_foot_goes_below_the_ground) {
+    float lowest_m = 0;
+    for (int32_t step = 0; step < PLAY_STEPS; step++) {
+        play_a_step(fixture, MOVERS[2]);
+        const Vec3 *joint = fixture->gait.body.joint;
+        for (int32_t side = 0; side < SIDE_COUNT; side++) {
+            lowest_m = fminf(lowest_m, joint[JOINT_BALL + side].z);
+            lowest_m = fminf(lowest_m, joint[JOINT_ANKLE + side].z);
+        }
+    }
+    CHECK_NEAR(lowest_m, 0, 0.002);
 }
 
 /* a key turns it by up to 180 degrees at once */
@@ -187,7 +218,7 @@ static void play_a_step(Play *p, Mover mover) {
 static void press_other_keys(Play *p, Mover mover) {
     static const float SPEEDS_MPS[] = { 0, 1.35f, 1.35f, 1.35f, 4.5f, 4.5f, 4.5f, 6.5f };
     HeroMotion *m = &p->motion;
-    const float speed_mps = SPEEDS_MPS[rng_u32(&p->rng) % 8];
+    const float speed_mps = fminf(SPEEDS_MPS[rng_u32(&p->rng) % 8], mover.most_mps);
     const float way_rad = (float)(rng_u32(&p->rng) % 8) * PI_F / 4;
     Vec2 way = { cosf(way_rad), sinf(way_rad) };
     const Vec2 to_middle = { MAP_POSTS / 2.0f - m->pos.x, MAP_POSTS / 2.0f - m->pos.y };

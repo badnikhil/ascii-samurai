@@ -6,7 +6,7 @@
 
 /* how much of its stance the foot is ahead of the hips; walking less than half because the leg is
  * longer at its end, with the heel up */
-#define WALK_STANCE_AHEAD 0.37f
+#define WALK_STANCE_AHEAD 0.33f
 #define RUN_STANCE_AHEAD 0.28f
 
 /* where the feet go: from the middle line, and the toes outwards */
@@ -33,11 +33,13 @@
 #define WALK_LIFT_M 0.035f
 #define RUN_LIFT_S 0.035f /* metres per m/s: the faster she runs the more she folds her leg */
 #define RUN_LIFT_MAX_M 0.20f
-#define ARRIVAL_SHARE 0.35f   /* of the body's speed the foot still has as it comes down */
-#define FOOT_MAX_MPS 17.0f    /* a sprinter's swinging foot, over the ground */
-#define SINK_MAX_M 0.14f      /* a foot that needs the hips lower than that is not waited for */
-#define SINK_AHEAD_S 0.25f    /* so long before a foot comes down the hips start to sink for it */
-#define SWING_MIN_S 0.07f     /* no foot is put down again sooner than this after it is lifted */
+#define ARRIVAL_SHARE 0.35f /* of the body's speed the foot still has as it comes down */
+#define FOOT_MAX_MPS 17.0f  /* a sprinter's swinging foot, over the ground */
+#define SINK_MAX_M 0.14f    /* a foot that needs the hips lower than that is not waited for */
+#define SINK_AHEAD_S 0.25f  /* so long before a foot comes down the hips start to sink for it */
+#define SWING_MIN_S 0.07f   /* no foot is put down again sooner than this after it is lifted */
+#define CATCH_S 0.15f       /* but so long is a whole swing of one that has to catch her */
+#define TOES_STRAINED_RAD (-1.1f) /* no walk of its own puts a foot up on its ball like that */
 #define OVERDUE_SWING 0.9f    /* so far on its way a foot comes down though its time has jumped */
 #define LANDING_SINK_M 0.08f  /* a step is not longer than the leg reaches with the hips so low */
 #define SET_DOWN_ROUNDS 3     /* on level ground one is enough */
@@ -137,13 +139,18 @@ static float foot_phase(const HeroGait *gait, int32_t side) {
     return phase - floorf(phase);
 }
 
-/* A foot that had to leave the ground early does not wait in the air for its turn: it takes no
- * longer than any other step and is down before. One that left late takes its time and is down
- * after. */
+/* As its heel strikes; a foot that left the ground late takes its time and is down after that. A
+ * walker whose other foot is about to let go or has done so catches herself with this one. */
 static float time_to_strike(const HeroGait *gait, const GaitStep *now, int32_t side) {
-    const float whole_swing = (1 - now->stride.duty) * (1 - gait->foot[side].swing);
-    const float left_s = fminf(1 - foot_phase(gait, side), whole_swing) / now->stride.rate_hz;
-    return fmaxf(left_s, (1 - gait->foot[side].swing) * SWING_MIN_S);
+    const Foot *foot = &gait->foot[side], *other = &gait->foot[1 - side];
+    const float swing_left = 1 - foot->swing;
+    const float left_s = (1 - foot_phase(gait, side)) / now->stride.rate_hz;
+    const bool falls =
+        other->planted ? other->pitch_rad < TOES_STRAINED_RAD : other->swing <= foot->swing;
+    if (falls && gait->run < 0.5f) {
+        return fminf(left_s, swing_left * CATCH_S);
+    }
+    return fmaxf(left_s, swing_left * SWING_MIN_S);
 }
 
 Side hero_leading_side(const HeroGait *gait) {
