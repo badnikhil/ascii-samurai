@@ -92,5 +92,5 @@ const SwordMove SWORD_MOVES[MOVE_COUNT] = {
                        .over_s = 0.88f, .then = MOVE_SHEATHED, .next = MOVE_DRAW },
     [MOVE_LOW_CUT] = { "low cut", KEYS(LOW_CUT), .cut_key = 2, .from_deg = 0, .gather_s = 0.40f,
                        .over_s = 0.74f, .then = MOVE_GUARD, .next = MOVE_FALLING_CUT,
-                       .reach = { 0.62f, 0.36f, 0.44f }, .hands_low_m = 0.44f, .point_low = 0.20f },
+                       .reach = { 0.62f, 0.36f, 0.44f }, .hands_low_m = 0.49f, .point_low = 0.17f },
 };

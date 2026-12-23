@@ -4,7 +4,7 @@
 
 #include "glr_gl.h"
 
-#define VERTICES_PER_PIECE (6 * 8) /* LETTERS in clippings.glsl */
+#define VERTICES_PER_PIECE (6 * 8) /* MOST in clippings.glsl */
 
 static struct {
     GLuint pieces, vao;
