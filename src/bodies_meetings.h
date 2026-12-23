@@ -16,7 +16,8 @@ typedef struct { /* two bodies near enough to meet in this step */
     BodyId a, b;
     float hit_s; /* the time in the step at which they do, or NEVER */
     bool is_stale;
-    bool rests; /* the contact lasts and its push is known: they do not hit each other */
+    bool rests; /* the contact lasts, so they do not hit each other until one of them turns, ... */
+    float rests_since_s; /* ... which is looked for from this time of the step on */
 } Pair;
 
 typedef struct { /* what an impulse needs to know of a body; all 0 = the world, which never moves */

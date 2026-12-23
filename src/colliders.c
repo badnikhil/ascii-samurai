@@ -54,6 +54,7 @@ ColliderId colliders_add(Colliders *c, const Shape *shape, const SurfaceProps *s
     }
     c->items[id] = (Collider){ .shape = *shape, .surface = *surface, .alive = true };
     c->count++;
+    c->changes++;
     return id;
 }
 
@@ -71,6 +72,7 @@ void colliders_remove(Colliders *c, ColliderId id) {
     c->items[id].alive = false;
     c->free_ids[c->free_count++] = id;
     c->count--;
+    c->changes++;
 }
 
 int32_t colliders_query_circle(const Colliders *c, Vec2 at, float radius_m, ColliderId *out,
@@ -105,8 +107,9 @@ bool colliders_sweep(const Colliders *c, const ShapePath *path, float shaft_m, C
         Shape shape = shape_lowered(c->items[id].shape, shaft_m);
         Vec3 normal;
         float share = shape_sweep(&shape, path, &normal);
+        bool starts_inside = share == 0 && shape_gap(&shape, path->from).gap_m < 0;
         bool nearer = share < out->share || (share == out->share && id < out->id);
-        if (share <= 1 && nearer) {
+        if (share <= 1 && nearer && !starts_inside) {
             *out = (ColliderHit){ id, share, normal };
         }
     }
@@ -117,6 +120,7 @@ bool colliders_sweep(const Colliders *c, const ShapePath *path, float shaft_m, C
 uint32_t colliders_hash(const Colliders *c) {
     uint32_t hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, &c->capacity, sizeof c->capacity);
     hash = fnv1a_bytes(hash, &c->id_end, sizeof c->id_end);
+    hash = fnv1a_bytes(hash, &c->changes, sizeof c->changes);
     hash = fnv1a_bytes(hash, c->free_ids, (size_t)c->free_count * sizeof *c->free_ids);
     for (ColliderId id = 0; id < c->id_end; id++) {
         if (c->items[id].alive) {

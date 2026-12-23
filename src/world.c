@@ -7,19 +7,18 @@
 
 #define STEP_DOWN_MAX_M 0.1f /* a grounded entity follows ground that drops this much in a step */
 #define STEP_UP_MAX_M 0.1f   /* ... and steps onto what is no higher than this */
+#define HEAD_SLACK_M 1e-3f   /* a head this far in a ceiling is still under it */
 #define TOUCHING_M 1e-4f     /* overlaps smaller than this are contact */
 #define NEAR_COLLIDERS_MAX 16
 #define GO_AROUND_ROUNDS 4
 
-typedef struct {
-    const Terrain *terrain;
-    const Colliders *colliders;
-} EntityGround;
+typedef struct { /* above and below her where she stands */
+    float floor_m, ceiling_m;
+} Room;
 
-static void entity_step(Entity *e, const EntityGround *on, float dt_s);
-static void entity_go_around(Entity *e, const Colliders *colliders);
+static void entity_move_sideways(Entity *e, const EntitySurroundings *around, float dt_s);
 static bool is_beside(const Entity *e, const Shape *s);
-static float floor_under(const Entity *e, const EntityGround *on);
+static Room room_for(const Entity *e, const EntitySurroundings *around);
 static uint32_t entity_hash(uint32_t hash, const Entity *e);
 
 void world_init(World *w, uint32_t seed) {
@@ -38,7 +37,7 @@ int32_t world_add_entity(World *w, Vec3 pos, float radius_m, float height_m) {
 
 void world_step(World *w, const Terrain *terrain, const Colliders *colliders, float dt_s) {
     for (int32_t i = 0; i < w->nents; i++) {
-        entity_step(&w->ents[i], &(EntityGround){ terrain, colliders }, dt_s);
+        entity_step(&w->ents[i], &(EntitySurroundings){ terrain, colliders }, dt_s);
     }
     w->step++;
 }
@@ -82,27 +81,42 @@ void entity_place(Entity *e, Vec3 feet) {
     e->vel = (Vec3){ 0 };
 }
 
-static void entity_step(Entity *e, const EntityGround *on, float dt_s) {
-    const Terrain *t = on->terrain;
+void entity_step(Entity *e, const EntitySurroundings *around, float dt_s) {
     e->prev = e->pos;
     e->vel.z -= GRAVITY_MPS2 * dt_s;
-    e->pos.x = clampf(e->pos.x + e->vel.x * dt_s, 0, t->last_x_m);
-    e->pos.y = clampf(e->pos.y + e->vel.y * dt_s, 0, t->last_y_m);
-    entity_go_around(e, on->colliders);
-    float ground = floor_under(e, on);
+    entity_move_sideways(e, around, dt_s);
+    Room room = room_for(e, around);
     e->pos.z += e->vel.z * dt_s;
-    bool follows_ground = e->grounded && e->pos.z - ground <= STEP_DOWN_MAX_M;
-    e->grounded = e->pos.z <= ground || follows_ground;
+    if (e->pos.z + e->height_m > room.ceiling_m) {
+        e->pos.z = room.ceiling_m - e->height_m;
+        e->vel.z = fminf(e->vel.z, 0);
+    }
+    bool follows_ground = e->grounded && e->pos.z - room.floor_m <= STEP_DOWN_MAX_M;
+    e->grounded = e->pos.z <= room.floor_m || follows_ground;
     if (e->grounded) {
-        e->pos.z = ground;
+        e->pos.z = room.floor_m;
         e->vel.z = 0;
     }
 }
 
-/* Out of every collider she would stand in, straight away from its surface: what is left of the
- * step goes along it, and the velocity too. Several rounds, because the way out of one may lead
- * into the next. An entity moves less than its radius in a step, so it cannot jump over one. */
-static void entity_go_around(Entity *e, const Colliders *colliders) {
+/* Around what stands there. Where she does not fit, because the way round leads off the map or the
+ * ground rises under a low roof, she stays where she was. */
+static void entity_move_sideways(Entity *e, const EntitySurroundings *around, float dt_s) {
+    const Terrain *t = around->terrain;
+    e->pos.x = clampf(e->pos.x + e->vel.x * dt_s, 0, t->last_x_m);
+    e->pos.y = clampf(e->pos.y + e->vel.y * dt_s, 0, t->last_y_m);
+    entity_go_around(e, around->colliders);
+    bool on_map =
+        e->pos.x >= 0 && e->pos.x <= t->last_x_m && e->pos.y >= 0 && e->pos.y <= t->last_y_m;
+    Room room = room_for(e, around);
+    if (!on_map || room.ceiling_m - room.floor_m < e->height_m - HEAD_SLACK_M) {
+        e->pos.x = e->prev.x;
+        e->pos.y = e->prev.y;
+        e->vel.x = e->vel.y = 0;
+    }
+}
+
+void entity_go_around(Entity *e, const Colliders *colliders) {
     ColliderId near[NEAR_COLLIDERS_MAX];
     int32_t count = colliders_query_circle(colliders, (Vec2){ e->pos.x, e->pos.y }, e->radius_m,
                                            near, NEAR_COLLIDERS_MAX);
@@ -128,23 +142,35 @@ static float top_of(const Shape *s) {
     return s->z1 + (s->round_ends ? s->radius_m : 0);
 }
 
-/* not above her head and too high to step on */
-static bool is_beside(const Entity *e, const Shape *s) {
-    float bottom_m = s->z0 - (s->round_ends ? s->radius_m : 0);
-    return top_of(s) > e->pos.z + STEP_UP_MAX_M && bottom_m < e->pos.z + e->height_m;
+static float underside_of(const Shape *s) {
+    return s->z0 - (s->round_ends ? s->radius_m : 0);
 }
 
-/* the terrain, or the top of a collider under her feet */
-static float floor_under(const Entity *e, const EntityGround *on) {
-    float floor_m = terrain_height(on->terrain, e->pos.x, e->pos.y);
+/* not over her head and too high to step on */
+static bool is_beside(const Entity *e, const Shape *s) {
+    return top_of(s) > e->pos.z + STEP_UP_MAX_M &&
+           underside_of(s) < e->pos.z + e->height_m - HEAD_SLACK_M;
+}
+
+/* The floor is the terrain or the top of a collider under her feet, the ceiling the lowest
+ * underside over her head. */
+static Room room_for(const Entity *e, const EntitySurroundings *around) {
+    Room room = { terrain_height(around->terrain, e->pos.x, e->pos.y), INFINITY };
     ColliderId near[NEAR_COLLIDERS_MAX];
-    int32_t count = colliders_query_circle(on->colliders, (Vec2){ e->pos.x, e->pos.y }, e->radius_m,
-                                           near, NEAR_COLLIDERS_MAX);
+    int32_t count = colliders_query_circle(around->colliders, (Vec2){ e->pos.x, e->pos.y },
+                                           e->radius_m, near, NEAR_COLLIDERS_MAX);
     for (int32_t i = 0; i < count; i++) {
-        float top_m = top_of(&colliders_get(on->colliders, near[i])->shape);
-        floor_m = top_m <= e->pos.z + STEP_UP_MAX_M ? fmaxf(floor_m, top_m) : floor_m;
+        const Shape *s = &colliders_get(around->colliders, near[i])->shape;
+        if (is_beside(e, s)) {
+            continue;
+        }
+        if (top_of(s) <= e->pos.z + STEP_UP_MAX_M) {
+            room.floor_m = fmaxf(room.floor_m, top_of(s));
+        } else {
+            room.ceiling_m = fminf(room.ceiling_m, underside_of(s));
+        }
     }
-    return floor_m;
+    return room;
 }
 
 /* field by field: the bytes after `grounded` are padding */

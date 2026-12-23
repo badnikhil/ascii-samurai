@@ -100,6 +100,19 @@ TEST_F(Field, sweep_ignores_what_it_leaves_or_slides_along) {
     CHECK(!colliders_sweep(&fixture->colliders, &short_of, 0, &hit));
 }
 
+/* out through the top, the farthest way, although the nearest is down; and from just outside in */
+TEST_F(Field, sweep_lets_out_what_starts_inside) {
+    Shape wall = shape_wall((Vec3){ 10, 10, 0 }, (Vec2){ 3, 0.5f }, 2);
+    colliders_add(&fixture->colliders, &wall, &WOOD);
+    ColliderHit hit;
+    ShapePath out = { { 10, 10, 0.1f }, { 0, 0, 5 }, 0.1f };
+    ShapePath deeper = { { 10, 10.55f, 1 },
+                         { 0, -1, 0 },
+                         0.1f }; /* its rim is in, not its middle */
+    CHECK(!colliders_sweep(&fixture->colliders, &out, 0, &hit));
+    CHECK(colliders_sweep(&fixture->colliders, &deeper, 0, &hit));
+}
+
 /* an upright capsule 1.7 m tall passes under a beam at 2 m, not under one at 1.6 m */
 TEST_F(Field, a_capsule_hits_what_only_its_head_reaches) {
     Shape beam = shape_wall((Vec3){ 10, 10, 1.6f }, (Vec2){ 0.1f, 3 }, 0.2f);
@@ -361,7 +374,8 @@ static ColliderHit brute_sweep(const Colliders *c, const ShapePath *path, float 
         Shape shape = shape_lowered(c->items[id].shape, shaft_m);
         Vec3 normal;
         float share = shape_sweep(&shape, path, &normal);
-        if (c->items[id].alive && share < first.share) {
+        bool starts_inside = share == 0 && shape_gap(&shape, path->from).gap_m < 0;
+        if (c->items[id].alive && share < first.share && !starts_inside) {
             first = (ColliderHit){ id, share, normal };
         }
     }

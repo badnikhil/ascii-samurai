@@ -22,6 +22,7 @@
 
 static void touch_neighbours(const StepContext *ctx);
 static void touch_colliders(const StepContext *ctx, BodyId id);
+static ShapeGap way_out(const StepContext *ctx, BodyId id, const Shape *collider);
 static void touch_ground(const StepContext *ctx);
 static void add_touch(const StepContext *ctx, Touch touch);
 static void involve(Bodies *b, int32_t mover);
@@ -106,9 +107,7 @@ static void touch_colliders(const StepContext *ctx, BodyId id) {
     CellWalk walk = cell_walk(&ctx->colliders->grid, cell_span(x - r, y - r, x + r, y + r));
     for (ColliderId other; (other = cell_walk_next(&walk)) != CELL_GRID_NONE;) {
         const Collider *collider = colliders_get(ctx->colliders, other);
-        Shape shape = shape_lowered(collider->shape, b->shaft_m[id]);
-        ShapeGap at = shape_gap(&shape, (Vec3){ x, y, b->pos_z[id] });
-        at.gap_m -= b->radius_m[id];
+        ShapeGap at = way_out(ctx, id, &collider->shape);
         if (at.gap_m <= BODIES_TOUCH_M &&
             -vec3_dot(velocity_of(b, id), at.normal) <= BODIES_REST_SPEED_MPS) {
             add_touch(ctx, (Touch){ .a = id,
@@ -120,6 +119,24 @@ static void touch_colliders(const StepContext *ctx, BodyId id) {
                                     .rolling_resistance = collider->surface.rolling_resistance });
         }
     }
+}
+
+/* The gap, and the nearest way out for a body deep inside, which is where a new collider may find
+ * it: not downwards when there is no room for it between the collider and the ground. */
+static ShapeGap way_out(const StepContext *ctx, BodyId id, const Shape *collider) {
+    const Bodies *b = ctx->bodies;
+    Vec3 at = { b->pos_x[id], b->pos_y[id], b->pos_z[id] };
+    float r = b->radius_m[id];
+    Shape shape = shape_lowered(*collider, b->shaft_m[id]);
+    ShapeGap out = shape_gap(&shape, at);
+    bool is_deep = out.gap_m < (1 - OVERLAP_ASLEEP_RADII) * r;
+    if (is_deep && out.normal.z < 0 &&
+        shape.z0 - 2 * r < terrain_height(ctx->terrain, at.x, at.y)) {
+        shape = shape_lowered(shape, COLLIDER_MAX_SIZE_M);
+        out = shape_gap(&shape, at);
+    }
+    out.gap_m -= r;
+    return out;
 }
 
 static void touch_ground(const StepContext *ctx) {
@@ -344,7 +361,8 @@ static void mend_overlaps(const StepContext *ctx) {
             if (way_m > 0) {
                 shift(ctx, both[k], vec3_scale(t->normal, k == 0 ? way_m : -way_m));
             }
-            mover->squeezed |= overlap_m > OVERLAP_ASLEEP_RADII * mover->radius_m;
+            mover->squeezed |=
+                mover->radius_m > 0 && overlap_m > OVERLAP_ASLEEP_RADII * mover->radius_m;
         }
     }
     make_room(ctx);
@@ -352,11 +370,10 @@ static void mend_overlaps(const StepContext *ctx) {
 
 /* what is squeezed stays awake, and so does all that touches it, or it could not get out */
 static void make_room(const StepContext *ctx) {
-    const Bodies *b = ctx->bodies;
-    const BodyMeetings *m = b->meetings;
+    const BodyMeetings *m = ctx->bodies->meetings;
     for (int32_t i = 0; i < m->touch_count; i++) {
         int32_t one = m->touches[i].a, other = m->touches[i].b;
-        if (other != b->capacity && (m->movers[one].squeezed || m->movers[other].squeezed)) {
+        if (m->movers[one].squeezed || m->movers[other].squeezed) {
             keep_awake(ctx, one);
             keep_awake(ctx, other);
         }
@@ -366,6 +383,9 @@ static void make_room(const StepContext *ctx) {
 /* a sleeper that is woken here has no part in this step's pushes, so it sits the step out */
 static void keep_awake(const StepContext *ctx, int32_t mover) {
     Bodies *b = ctx->bodies;
+    if (mover == b->capacity) {
+        return;
+    }
     if (b->flags[mover] & BODY_ASLEEP) {
         body_wake(b, mover);
         body_mark_met(b, mover);
@@ -374,7 +394,8 @@ static void keep_awake(const StepContext *ctx, int32_t mover) {
     b->still_s[mover] = 0;
 }
 
-/* never into or through a collider: what is left of the way then goes along it */
+/* never into or through a collider: what is left of the way then goes along it.
+ * Never under the ground either. */
 static void shift(const StepContext *ctx, BodyId id, Vec3 by) {
     Bodies *b = ctx->bodies;
     for (int32_t leg = 0; leg < MENDING_LEGS; leg++) {
@@ -387,11 +408,16 @@ static void shift(const StepContext *ctx, BodyId id, Vec3 by) {
         b->pos_y[id] += way.y;
         b->pos_z[id] += way.z;
         if (!is_stopped) {
-            return;
+            break;
         }
         by = vec3_sub(by, way);
         by = vec3_sub(by, vec3_scale(hit.normal, vec3_dot(by, hit.normal)));
     }
+    float on_ground_m = terrain_height(ctx->terrain, b->pos_x[id], b->pos_y[id]) + b->radius_m[id];
+    if (b->pos_z[id] > on_ground_m + OVERLAP_KEPT_M) { /* lifted off it */
+        b->flags[id] &= (uint8_t)~BODY_GROUNDED;
+    }
+    b->pos_z[id] = fmaxf(b->pos_z[id], on_ground_m);
 }
 
 void mover_store(Bodies *b, BodyId id, const Mover *mover) {

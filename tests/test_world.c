@@ -347,6 +347,75 @@ TEST_F(Ground, a_jumper_lands_on_a_low_block_and_walks_off_it) {
     CHECK(walker->pos.x > 15);
 }
 
+/* A roof of 6 m x 4 m at 2 m, and she is 1.7: jumping on the spot, and walking in with a jump, she
+ * bumps her head and is not moved aside. In no step does she go farther than she walks. */
+TEST_F(Ground, a_jump_under_a_roof_ends_at_the_roof) {
+    stand(fixture, shape_wall((Vec3){ 13, FLAT_Y_M, 2 }, (Vec2){ 3, 2 }, 0.2f));
+    for (int32_t i = 0; i < 40; i++) {
+        float start_x = i == 0 ? 13 : 8.5f + 0.03f * (float)i;
+        Entity *walker = add_marker(&fixture->world, (Vec3){ start_x, FLAT_Y_M + 0.3f, 0 });
+        float highest_m = 0, farthest_m = 0;
+        for (int32_t k = 0; k < SIM_HZ; k++) {
+            entity_set_walk(walker, (Vec2){ i == 0 ? 0 : 1, 0 }, WALK_MPS);
+            if (k % 20 == 5) {
+                entity_jump(walker);
+            }
+            step_times(fixture, 1);
+            bool is_under = walker->pos.x > 10 + RADIUS_M;
+            highest_m = is_under ? fmaxf(highest_m, walker->pos.z) : highest_m;
+            farthest_m = fmaxf(farthest_m, fabsf(walker->pos.x - walker->prev.x));
+            farthest_m = fmaxf(farthest_m, fabsf(walker->pos.y - walker->prev.y));
+        }
+        CHECK(highest_m <= 2 - HEIGHT_M + EPS_M);
+        CHECK(farthest_m <= WALK_MPS * SIM_DT_S + EPS_M);
+        CHECK(i > 0 || highest_m > 0.29f);
+        fixture->world.nents = 0;
+    }
+}
+
+/* the ground rises one in four under a level roof: she stops where there is no room for her head */
+TEST_F(Ground, a_walker_stops_where_the_ground_rises_to_the_roof) {
+    for (int32_t i = 0; i < POSTS_X * POSTS_Y; i++) {
+        fixture->terrain.height[i] = 0.25f * (float)(i % POSTS_X);
+    }
+    stand(fixture, shape_wall((Vec3){ 13, FLAT_Y_M, 5 }, (Vec2){ 6, 2 }, 0.2f));
+    Entity *walker = add_marker(&fixture->world, (Vec3){ 8, FLAT_Y_M, 2 });
+    for (int32_t i = 0; i < 4 * SIM_HZ; i++) {
+        entity_set_walk(walker, (Vec2){ 1, 0 }, WALK_MPS);
+        step_times(fixture, 1);
+        CHECK(fabsf(walker->pos.x - walker->prev.x) <= WALK_MPS * SIM_DT_S + EPS_M);
+    }
+    CHECK_NEAR(walker->pos.x, (5 - HEIGHT_M) / 0.25f, WALK_MPS * SIM_DT_S + EPS_M);
+}
+
+/* a post 0.4 m from the edge of the map: the way round it on that side leads off the map */
+TEST_F(Ground, the_way_around_a_post_does_not_lead_off_the_map) {
+    stand(fixture, shape_post((Vec3){ 0.4f, FLAT_Y_M, 0 }, 0.15f, 2));
+    Entity *walker = add_marker(&fixture->world, (Vec3){ 0.2f, FLAT_Y_M - 2, 0 });
+    for (int32_t i = 0; i < 3 * SIM_HZ; i++) {
+        entity_set_walk(walker, (Vec2){ -0.2f, 1 }, WALK_MPS);
+        step_times(fixture, 1);
+        CHECK(walker->pos.x >= 0);
+    }
+}
+
+/* an animal is no entity of the World: it keeps its own and steps it */
+TEST_F(Ground, an_entity_of_ones_own_walks_around_posts_too) {
+    stand(fixture, shape_post((Vec3){ 13, FLAT_Y_M, 0 }, 0.15f, 2));
+    const Vec3 start = { FLAT_X_M, FLAT_Y_M + 0.1f, 0 };
+    Entity deer = { .pos = start, .prev = start, .radius_m = 0.25f, .height_m = 0.9f };
+    const EntitySurroundings around = { &fixture->terrain, &fixture->colliders };
+    float nearest_m = INFINITY;
+    for (int32_t i = 0; i < 2 * SIM_HZ; i++) {
+        entity_set_walk(&deer, (Vec2){ 1, 0 }, WALK_MPS);
+        entity_step(&deer, &around, SIM_DT_S);
+        nearest_m = fminf(nearest_m, hypotf(deer.pos.x - 13, deer.pos.y - FLAT_Y_M) - 0.4f);
+    }
+    CHECK_NEAR(nearest_m, 0, EPS_M);
+    CHECK(deer.pos.x > 15);
+    CHECK(deer.grounded);
+}
+
 TEST_F(Ground, hash_ignores_padding_and_unused_slots) {
     World *dirty = &fixture->world, clean;
     world_init(&clean, SEED);

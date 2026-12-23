@@ -88,7 +88,7 @@ static void list_neighbours(const StepContext *ctx, BodyId id) {
         if ((b->flags[other] & BODY_SEARCHED) || !can_meet(ctx, id, other)) {
             continue;
         }
-        add_pair(b, first_pair, (Pair){ id, other, NEVER, false, false });
+        add_pair(b, first_pair, (Pair){ id, other, NEVER, false, false, 0 });
         if (moves) {
             wake_if_touching(b, id, other);
         }
@@ -185,7 +185,7 @@ static void list_new_neighbours(const StepContext *ctx, BodyId id) {
     CellWalk walk = cell_walk(&b->near, b->near.boxes[id]);
     for (BodyId other; (other = cell_walk_next(&walk)) != CELL_GRID_NONE;) {
         if (can_meet(ctx, id, other) && !is_listed(b->meetings, id, other)) {
-            add_pair(b, first_pair, (Pair){ id, other, NEVER, false, false });
+            add_pair(b, first_pair, (Pair){ id, other, NEVER, false, false, 0 });
         }
     }
 }

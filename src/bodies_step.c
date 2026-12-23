@@ -31,6 +31,7 @@ typedef struct { /* a flight's gap to the ground at two times, open at the first
     float open_s, closed_s, open_m, closed_m;
 } Bracket;
 
+static void wake_all(Bodies *b);
 static bool every_state_is_finite(const Bodies *b);
 STEP_INLINE bool body_step(const StepContext *ctx, BodyId id);
 static void step_in_company(const StepContext *ctx, BodyId id, float left_s);
@@ -67,6 +68,10 @@ void bodies_step(Bodies *b, const BodySurroundings *around, float dt_s) {
     StepContext ctx = { b, around->terrain, around->surface,
                         any_collider ? around->colliders : NULL, dt_s };
     b->impact_count = 0;
+    if (around->colliders && around->colliders->changes != b->seen_changes) {
+        b->seen_changes = around->colliders->changes;
+        wake_all(b);
+    }
     if (any_collider || (b->meet && b->count > 1)) {
         bodies_meet(&ctx);
     }
@@ -80,6 +85,16 @@ void bodies_step(Bodies *b, const BodySurroundings *around, float dt_s) {
     b->awake_count = still_awake;
     if (CHECKS_EVERY_STATE) {
         assert(every_state_is_finite(b));
+    }
+}
+
+/* ponytail: all, not only those near the change; look near it when colliders come and go for
+ * minutes on end (a burning grove) and many stones lie about */
+static void wake_all(Bodies *b) {
+    for (BodyId id = 0; id < b->slot_end; id++) {
+        if (b->flags[id] & BODY_ASLEEP) {
+            body_wake(b, id);
+        }
     }
 }
 

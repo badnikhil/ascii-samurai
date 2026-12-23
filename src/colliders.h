@@ -3,8 +3,8 @@
  * hero walks around it. All shapes stand upright, walls run east-west or north-south.
  *
  * Nothing here is stepped: adding and removing keeps the search grid current, so every question
- * sees the change at once. After removing one, call bodies_wake_near where it stood, or what
- * slept against it hangs in the air. */
+ * sees the change at once. Bodies that sleep wake in the next step after any change, so nothing
+ * hangs in the air where something was taken away, or sleeps inside something new. */
 #ifndef COLLIDERS_H
 #define COLLIDERS_H
 #include <stdbool.h>
@@ -37,6 +37,7 @@ typedef struct {
     int32_t capacity, count, free_count;
     int32_t id_end;       /* one past the highest id ever used: the range to scan for `alive` */
     int32_t dropped_adds; /* refused because there was no room */
+    uint32_t changes;     /* adds and removals so far: how the bodies notice one */
 } Colliders;
 
 typedef struct { /* where a moving ball or upright capsule first touches something */
@@ -61,9 +62,9 @@ void colliders_remove(Colliders *c, ColliderId id);
 int32_t colliders_query_circle(const Colliders *c, Vec2 at, float radius_m, ColliderId *out,
                                int32_t max);
 /* The first thing in the way of a ball of path->radius_m, or of an upright capsule whose lower
- * end follows the path and which is shaft_m longer; radius 0 is a line of sight. False when the
- * way is clear.
- * ponytail: looks at every cell of the path's rectangle; a sight line of 100 m across the
+ * end follows the path and which is shaft_m longer; radius 0 is a line of sight. A collider in
+ * which the path starts does not count: nothing keeps a body from leaving it. False when the way is
+ * clear. ponytail: looks at every cell of the path's rectangle; a sight line of 100 m across the
  * diagonal is 1300 cells. Walk only the cells along the line when many long ones are asked. */
 bool colliders_sweep(const Colliders *c, const ShapePath *path, float shaft_m, ColliderHit *out);
 uint32_t colliders_hash(const Colliders *c);

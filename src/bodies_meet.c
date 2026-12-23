@@ -2,9 +2,8 @@
  * order:
  *
  * 1. Neighbours: bodies_neighbours.c.
- * 2. Hard contacts: two that touch and approach faster than BODIES_REST_SPEED_MPS collide.
- * 3. Contacts that last, also those with colliders: bodies_contacts.c.
- * 4. Meetings on the way. Each body's own step says where it will go; the earliest crossing of
+ * 2. Contacts that last, also those with colliders: bodies_contacts.c.
+ * 3. Meetings on the way. Each body's own step says where it will go; the earliest crossing of
  *    two ways is taken first: both are stepped to that time, collide, and look around anew. */
 #include <stdlib.h>
 
@@ -15,18 +14,15 @@
 #define TOUCHES_PER_BODY 12
 #define CELLS_PER_BODY 4
 #define SPARE_CELLS 256
-#define MAX_CHAIN 16        /* rounds of hard contacts: how far a blow runs at one instant */
-#define MAX_HITS_PER_PAIR 4 /* in one step, on average */
+#define MAX_HITS_PER_PAIR 8 /* in one step, on average, ... */
+#define SPARE_HITS 64 /* ... and these: a pebble between a boulder and the ground is hit often */
+#define HAIR_S 1e-5f
 #define NONE (-1)
 
-static void collide_touching(const StepContext *ctx);
 static void collide(const StepContext *ctx, Pair pair, Vec3 normal, float now_s);
 static Touch impact_of(const Bodies *b, const Pair *pair, Vec3 normal);
-static void lean(Bodies *b, const Touch *t);
-static float give_of(const Bodies *b, BodyId id, Vec3 way);
-static void add_push(Bodies *b, BodyId id, Vec3 push_mps2);
-static Vec3 accel_of(const Bodies *b, BodyId id);
 static void collide_on_the_way(const StepContext *ctx);
+static void end_rests_that_turned(BodyMeetings *m, const Pair *hit);
 static void refresh_hit_times(const StepContext *ctx);
 static float hit_time_s(const StepContext *ctx, const Pair *pair);
 static float next_turn_s(const BodyPath *path, float after_s);
@@ -107,28 +103,10 @@ void bodies_meet(const StepContext *ctx) {
     }
     if (b->meet && b->count > 1) {
         neighbours_list(ctx);
-        collide_touching(ctx);
     }
     contacts_settle(ctx);
     if (m->pair_count > 0) {
         collide_on_the_way(ctx);
-    }
-}
-
-static void collide_touching(const StepContext *ctx) {
-    const Bodies *b = ctx->bodies;
-    const BodyMeetings *m = b->meetings;
-    bool passed_on = true;
-    for (int32_t round = 0; round < MAX_CHAIN && passed_on; round++) {
-        passed_on = false;
-        for (int32_t i = 0; i < m->pair_count; i++) {
-            ShapeGap at = pair_gap(b, m->pairs[i].a, m->pairs[i].b);
-            if (at.gap_m <= BODIES_TOUCH_M &&
-                approach_mps(b, &m->pairs[i], at.normal) > BODIES_REST_SPEED_MPS) {
-                collide(ctx, m->pairs[i], at.normal, 0);
-                passed_on = true;
-            }
-        }
     }
 }
 
@@ -158,9 +136,6 @@ static void collide(const StepContext *ctx, Pair pair, Vec3 normal, float now_s)
     }
     neighbours_rouse(ctx, pair.a, now_s);
     neighbours_rouse(ctx, pair.b, now_s);
-    if (touches[0].away_mps == 0) {
-        lean(b, &touches[0]);
-    }
 }
 
 static Touch impact_of(const Bodies *b, const Pair *pair, Vec3 normal) {
@@ -174,39 +149,6 @@ static Touch impact_of(const Bodies *b, const Pair *pair, Vec3 normal) {
                     .away_mps = rebound_mps > BODIES_REST_SPEED_MPS ? rebound_mps : 0 };
 }
 
-/* two that did not bounce lie against each other for the rest of the step: what would draw them
- * into each other is taken up by a push */
-static void lean(Bodies *b, const Touch *t) {
-    float give_a = give_of(b, t->a, t->normal);
-    float give_b = give_of(b, t->b, vec3_scale(t->normal, -1));
-    float closing_mps2 = -vec3_dot(vec3_sub(accel_of(b, t->a), accel_of(b, t->b)), t->normal);
-    if (closing_mps2 > 0 && give_a + give_b > 0) {
-        Vec3 push_n = vec3_scale(t->normal, closing_mps2 / (give_a + give_b));
-        add_push(b, t->a, vec3_scale(push_n, give_a));
-        add_push(b, t->b, vec3_scale(push_n, -give_b));
-    }
-}
-
-/* the inverse of the mass that resists a push that way; the ground behind it takes all of it */
-static float give_of(const Bodies *b, BodyId id, Vec3 way) {
-    return bodies_is_grounded(b, id) && way.z < 0 ? 0 : b->meetings->movers[id].inv_mass;
-}
-
-static void add_push(Bodies *b, BodyId id, Vec3 push_mps2) {
-    b->push_x[id] += push_mps2.x;
-    b->push_y[id] += push_mps2.y;
-    b->push_z[id] += push_mps2.z;
-}
-
-/* of a body that has met another in this step */
-static Vec3 accel_of(const Bodies *b, BodyId id) {
-    if (b->flags[id] & BODY_KINEMATIC) {
-        return (Vec3){ 0, 0, 0 };
-    }
-    float fall_mps2 = bodies_is_grounded(b, id) ? 0 : GRAVITY_MPS2;
-    return (Vec3){ b->push_x[id], b->push_y[id], b->push_z[id] - fall_mps2 };
-}
-
 static void collide_on_the_way(const StepContext *ctx) {
     Bodies *b = ctx->bodies;
     BodyMeetings *m = b->meetings;
@@ -214,7 +156,7 @@ static void collide_on_the_way(const StepContext *ctx) {
         m->paths[m->pairs[i].a].count = m->paths[m->pairs[i].b].count = 0;
     }
     refresh_hit_times(ctx);
-    for (int32_t hits = 0; hits < MAX_HITS_PER_PAIR * m->pair_count; hits++) {
+    for (int32_t hits = 0; hits < MAX_HITS_PER_PAIR * m->pair_count + SPARE_HITS; hits++) {
         int32_t next = 0;
         for (int32_t i = 1; i < m->pair_count; i++) {
             next = m->pairs[i].hit_s < m->pairs[next].hit_s ? i : next;
@@ -225,15 +167,22 @@ static void collide_on_the_way(const StepContext *ctx) {
         }
         step_until(ctx, pair.a, pair.hit_s);
         step_until(ctx, pair.b, pair.hit_s);
+        end_rests_that_turned(m, &pair);
         ShapeGap at = pair_gap(b, pair.a, pair.b);
         float closing_mps = approach_mps(b, &pair, at.normal);
-        bool meets = at.gap_m <= BODIES_TOUCH_M && closing_mps > 0;
+        bool touches = at.gap_m <= BODIES_TOUCH_M, meets = touches && closing_mps > 0;
+        if (touches && !meets) {
+            /* one of them is about to bounce off the ground into the other: let it */
+            step_until(ctx, pair.a, fminf(pair.hit_s + HAIR_S, ctx->dt_s));
+            step_until(ctx, pair.b, fminf(pair.hit_s + HAIR_S, ctx->dt_s));
+        }
         if (meets) {
             collide(ctx, pair, at.normal, pair.hit_s);
         }
-        /* a soft contact lasts, until another blow sets one of the two going */
+        /* a soft contact lasts, until another blow or the ground sets one of the two going */
         bool is_blow = meets && closing_mps > BODIES_REST_SPEED_MPS;
-        m->pairs[next].rests = true;
+        m->pairs[next].rests = meets || !touches;
+        m->pairs[next].rests_since_s = pair.hit_s;
         for (int32_t i = 0; i < m->pair_count && is_blow; i++) {
             Pair *p = &m->pairs[i];
             bool was_struck = p->a == pair.a || p->a == pair.b || p->b == pair.a || p->b == pair.b;
@@ -243,6 +192,19 @@ static void collide_on_the_way(const StepContext *ctx) {
         refresh_hit_times(ctx);
     }
     b->dropped_meetings++;
+}
+
+/* the two of `hit` were stepped to its time: where that took one of them round a corner, off the
+ * ground or a collider, what it rested against may be in its way now */
+static void end_rests_that_turned(BodyMeetings *m, const Pair *hit) {
+    const BodyId both[] = { hit->a, hit->b };
+    for (int32_t i = 0; i < m->pair_count; i++) {
+        Pair *p = &m->pairs[i];
+        for (int32_t k = 0; k < 2 && p->rests; k++) {
+            bool is_in_it = p->a == both[k] || p->b == both[k];
+            p->rests = !is_in_it || next_turn_s(&m->paths[both[k]], p->rests_since_s) >= hit->hit_s;
+        }
+    }
 }
 
 /* for the pairs in which the path of one is out of date (count 0) */
@@ -262,12 +224,15 @@ static void refresh_hit_times(const StepContext *ctx) {
 
 /* both ways are straight between the times at which one of the two turns */
 static float hit_time_s(const StepContext *ctx, const Pair *pair) {
-    if (pair->rests) {
-        return NEVER;
-    }
+
     const BodyPath *path = path_of(ctx, pair->a), *other = path_of(ctx, pair->b);
     Shape shape = pair_shape(ctx->bodies, pair->a, pair->b);
     float from_s = fmaxf(path->at_s[0], other->at_s[0]);
+    if (pair->rests) {
+        float turns_s =
+            fminf(next_turn_s(path, pair->rests_since_s), next_turn_s(other, pair->rests_since_s));
+        from_s = fmaxf(from_s, turns_s);
+    }
     Vec3 from = vec3_sub(path_at(path, from_s), path_at(other, from_s));
     while (from_s < ctx->dt_s) {
         float to_s = fminf(next_turn_s(path, from_s), next_turn_s(other, from_s));

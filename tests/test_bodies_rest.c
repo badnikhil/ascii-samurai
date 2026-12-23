@@ -1,5 +1,5 @@
-/* bodies at rest on and against colliders and each other: what stands, what falls, what wakes, and
- * no energy from nothing */
+/* bodies at rest on and against colliders and each other: what stands, what falls, and no
+ * energy from nothing */
 #include <math.h>
 #include <stdio.h>
 
@@ -8,14 +8,15 @@
 #include "rng.h"
 
 #define RAIN 100
-#define OVERLAP_LIMIT_M 2.5e-3f /* a twentieth of a radius */
-#define HEAP_PEN_M 0.6f         /* half its width */
+#define HEAP_PEN_M 0.6f /* half its width */
 
-static float gap_between(const Bodies *b, BodyId one, BodyId other);
+typedef struct {
+    int32_t of[3];
+} BodyOrder;
+
 static float deepest_overlap_m(const Yard *yard);
-static BodyId add_walker(Yard *yard, Vec3 at);
-static void run_with_walker(Yard *yard, BodyId walker, float east_mps, int32_t steps);
 static float pyramid_top_after_5_s(Yard *yard, float friction);
+static float pyramid_of(Yard *yard, float friction, BodyOrder order);
 static void rain_into_a_pen(Yard *yard, uint32_t seed);
 
 /* a pool whose bodies do not meet still meets the colliders */
@@ -78,6 +79,59 @@ TEST_F(Yard, a_stone_pushed_against_a_wall_stays_out_of_it) {
     CHECK(deepest_m < 1e-3f);
 }
 
+/* On wood, away from the edges, with the contact lasting all the way. The coefficients are the
+ * wood's: friction mu 0.4, rolling resistance c 0.02. */
+TEST_F(Yard, on_a_wooden_top_a_ball_rolls_and_a_block_slides_as_far_as_worked_out) {
+    const float g = GRAVITY_MPS2, mu = SURFACE_WOOD.friction, c = SURFACE_WOOD.rolling_resistance;
+    stand(fixture, shape_wall((Vec3){ 22, 20, 0 }, (Vec2){ 3, 3 }, 1), &SURFACE_WOOD);
+    Bodies *b = &fixture->base.bodies;
+    BodySpawn ball = body_spawn_sphere((Vec3){ 20, 20, 1 + R }, R, MASS_KG), block = ball;
+    ball.vel_mps.x = 0.5f;
+    ball.spin_rad_s.y = 0.5f / R;
+    block.pos.y += 1;
+    block.height_m = 4 * R;
+    block.vel_mps.x = 2;
+    BodySpawn top = ball;
+    top.pos.y -= 1;
+    top.vel_mps.x = 0;
+    top.spin_rad_s = (Vec3){ 0, 0, 20 };
+    BodyId rolls = bodies_add(b, &ball), slides = bodies_add(b, &block),
+           turns = bodies_add(b, &top);
+    run(fixture, SIM_HZ / 2);
+    /* a disc of friction of radius c R under it: 2/3 mu m g c R against 2/5 m R^2 */
+    CHECK_NEAR(b->spin_z[turns], 20 - 5.0f / 3 * mu * g * c / R * 0.5f, 0.05);
+    run(fixture, 8 * SIM_HZ);
+    CHECK_REL(position(b, rolls).x - 20, 0.7f * 0.5f * 0.5f / (c * g), 0.01);
+    CHECK_REL(position(b, slides).x - 20, 2 * 2 / (2 * mu * g), 0.01);
+    CHECK_INT(b->awake_count, 0);
+}
+
+/* the contact is taken up while there is still a gap, and the gap closes */
+TEST_F(Yard, a_stone_set_down_a_hair_above_a_block_comes_to_lie_on_it) {
+    stand(fixture, shape_wall((Vec3){ 20, 20, 0 }, (Vec2){ 1, 1 }, 1), &SURFACE_WOOD);
+    BodyId id = throw_stone(fixture, (Vec3){ 20, 20, 1 + R + 8e-4f }, (Vec3){ 0, 0, 0 });
+    run(fixture, SIM_HZ);
+    CHECK_NEAR(position(&fixture->base.bodies, id).z, 1 + R, SHAPE_SINK_M);
+}
+
+/* The relaxation is short, and good enough only because it goes on from the last step: a column of
+ * six, and twenty times the weight on two others. More than that it does not hold: bodies.h. */
+TEST_F(Yard, a_column_of_six_and_a_heavy_ball_on_two_light_ones_stand) {
+    for (int32_t i = 0; i < 6; i++) {
+        throw_stone(fixture, (Vec3){ 20, 20, R + 2 * R * (float)i }, (Vec3){ 0, 0, 0 });
+        if (i < 3) {
+            BodySpawn ball =
+                body_spawn_sphere((Vec3){ 21, 20, R + 2 * R * (float)i }, R, i < 2 ? 1 : 20);
+            ball.restitution = 0.5f;
+            bodies_add(&fixture->base.bodies, &ball);
+        }
+    }
+    run(fixture, 3 * SIM_HZ);
+    CHECK_INT(fixture->base.bodies.awake_count, 0);
+    CHECK_NEAR(position(&fixture->base.bodies, 8).z, 11 * R, 3e-3);
+    CHECK_NEAR(position(&fixture->base.bodies, 5).z, 5 * R, 4e-3);
+}
+
 TEST_F(Yard, a_column_of_three_stands_and_sleeps) {
     for (int32_t i = 0; i < 3; i++) {
         throw_stone(fixture, (Vec3){ 20, 20, R + 2 * R * (float)i }, (Vec3){ 0, 0, 0 });
@@ -94,6 +148,18 @@ TEST_F(Yard, three_balls_stand_when_friction_beats_the_tangent_of_15_degrees) {
     const float standing_m = R + R * sqrtf(3);
     CHECK_NEAR(pyramid_top_after_5_s(fixture, 0.25f), R, 1e-3);
     CHECK_NEAR(pyramid_top_after_5_s(fixture, 0.28f), standing_m, 1e-3);
+    /* the same three with the top one first, and with the top one in a slot used before: which of
+     * two is the first in a contact must not matter */
+    CHECK_NEAR(pyramid_of(fixture, 0.25f, (BodyOrder){ { 2, 0, 1 } }), R, 1e-3);
+    CHECK_NEAR(pyramid_of(fixture, 0.28f, (BodyOrder){ { 2, 0, 1 } }), standing_m, 1e-3);
+    BodyId low_slot = throw_stone(fixture, (Vec3){ 50, 50, R }, (Vec3){ 0, 0, 0 });
+    BodyId held[2] = { throw_stone(fixture, (Vec3){ 51, 50, R }, (Vec3){ 0, 0, 0 }),
+                       throw_stone(fixture, (Vec3){ 52, 50, R }, (Vec3){ 0, 0, 0 }) };
+    bodies_remove(&fixture->base.bodies, low_slot);
+    bodies_remove(&fixture->base.bodies, held[0]);
+    bodies_remove(&fixture->base.bodies, held[1]); /* reused last in, first out: 2, 1, 0 */
+    CHECK_NEAR(pyramid_of(fixture, 0.25f, (BodyOrder){ { 0, 1, 2 } }), R, 1e-3);
+    CHECK_NEAR(pyramid_of(fixture, 0.28f, (BodyOrder){ { 0, 1, 2 } }), standing_m, 1e-3);
 }
 
 /* A hundred stones rain into a pen: in every step the energy may rise by no more than what mends
@@ -127,51 +193,33 @@ TEST_F(Yard, a_heap_settles_without_energy_from_nothing) {
         RAIN, (double)deepest_overlap_m(fixture), most_gained);
 }
 
-/* put into the gap between a wall and a sleeping stone, three centimetres too narrow for it: it
- * cannot give way, so the sleeper has to wake and make room */
-TEST_F(Yard, a_stone_squeezed_against_a_wall_makes_the_sleeper_give_way) {
-    stand(fixture, shape_wall((Vec3){ 19.9f, 20, 0 }, (Vec2){ 0.1f, 2 }, 1), &SURFACE_WOOD);
-    BodyId sleeper = throw_stone(fixture, (Vec3){ 20.12f, 20, R }, (Vec3){ 0, 0, 0 });
-    run(fixture, SIM_HZ);
-    REQUIRE(fixture->base.bodies.flags[sleeper] & BODY_ASLEEP);
-    BodyId squeezed = throw_stone(fixture, (Vec3){ 20.05f, 20, R }, (Vec3){ 0, 0, 0 });
-    run(fixture, 2 * SIM_HZ);
-    CHECK_INT(fixture->base.bodies.awake_count, 0);
-    CHECK(gap_between(&fixture->base.bodies, sleeper, squeezed) > -OVERLAP_LIMIT_M);
-    CHECK(position(&fixture->base.bodies, squeezed).x > 20.05f - 1e-3f);
-}
-
-TEST_F(Yard, a_blow_wakes_a_sleeper_and_what_lies_on_it) {
-    BodyId low = throw_stone(fixture, (Vec3){ 20, 20, R }, (Vec3){ 0, 0, 0 });
-    BodyId top = throw_stone(fixture, (Vec3){ 20, 20, 3 * R }, (Vec3){ 0, 0, 0 });
-    run(fixture, 2 * SIM_HZ);
-    REQUIRE(fixture->base.bodies.awake_count == 0);
-    throw_stone(fixture, (Vec3){ 19, 20, 0.055f }, (Vec3){ 15, 0, 0 });
-    run(fixture, 10);
-    const Bodies *b = &fixture->base.bodies;
-    CHECK(velocity(b, low).x > 5);
-    CHECK(!(b->flags[top] & BODY_ASLEEP));
-    run(fixture, 10 * SIM_HZ);
-    CHECK_NEAR(position(b, top).z, R, 1e-3);
-}
-
-TEST_F(Yard, taking_away_the_support_wakes_what_lay_on_it) {
-    ColliderId block =
-        stand(fixture, shape_wall((Vec3){ 20, 20, 0 }, (Vec2){ 1, 1 }, 1), &SURFACE_WOOD);
-    BodyId low = throw_stone(fixture, (Vec3){ 20, 20, 1 + R }, (Vec3){ 0, 0, 0 });
-    BodyId top = throw_stone(fixture, (Vec3){ 20, 20, 1 + 3 * R }, (Vec3){ 0, 0, 0 });
-    run(fixture, 2 * SIM_HZ);
+/* Stones of 3 to 8 cm, up to 19 times each other's mass. On landing none may swallow another. */
+TEST_F(Yard, a_heap_of_unequal_stones_does_not_swallow_the_small_ones) {
+    rain_into_a_pen(fixture, 1);
     Bodies *b = &fixture->base.bodies;
-    REQUIRE(b->awake_count == 0);
-    bodies_remove(b, low);
-    run(fixture, 60);
-    CHECK_NEAR(position(b, top).z, 1 + R, 0.02);
-    run(fixture, 2 * SIM_HZ);
-    REQUIRE(b->awake_count == 0);
-    colliders_remove(&fixture->colliders, block);
-    bodies_wake_near(b, (Vec2){ 20, 20 }, 2);
-    run(fixture, 2 * SIM_HZ);
-    CHECK_NEAR(position(b, top).z, R, 1e-3);
+    Rng rng;
+    rng_seed(&rng, 9);
+    for (BodyId id = RAIN / 2; id < RAIN; id++) {
+        bodies_remove(b, id);
+    }
+    for (BodyId id = 0; id < RAIN / 2; id++) {
+        Vec3 at = position(b, id);
+        bodies_remove(b, id);
+        at.z = 0.3f + 0.17f * (float)(id / 25);
+        float radius_m = 0.03f + 0.05f * rng_unit(&rng);
+        BodySpawn stone = body_spawn_sphere(at, radius_m, 11200 * radius_m * radius_m * radius_m);
+        stone.restitution = 0.8f;
+        stone.friction = 0.65f;
+        bodies_add(b, &stone);
+    }
+    float deepest = 0;
+    for (int32_t i = 0; i < 5 * SIM_HZ; i++) {
+        run(fixture, 1);
+        deepest = fmaxf(deepest, deepest_overlap_m(fixture) / 0.03f);
+    }
+    CHECK(deepest < 0.3f);
+    CHECK_INT(b->awake_count, 0);
+    CHECK_INT(b->dropped_meetings, 0);
 }
 
 TEST_F(Yard, the_same_heap_ends_in_the_same_state) {
@@ -215,74 +263,6 @@ TEST_F(Yard, the_past_of_the_search_grid_does_not_matter) {
     CHECK_INT(hashes[1], hashes[0]);
 }
 
-/* Neither the sleeper nor the one that is carried gives way, so no push can be worked out between
- * them. From every distance at which they touch. */
-TEST_F(Yard, a_stone_can_sleep_against_a_body_that_is_carried) {
-    Bodies *b = &fixture->base.bodies;
-    BodyId walker = add_walker(fixture, (Vec3){ 20, 20, 0.3f });
-    for (int32_t i = 0; i < 12; i++) {
-        /* at her feet the two round ends touch on a slant: 0.35 apart, 0.25 of it upwards */
-        float out_m = sqrtf(0.35f * 0.35f - 0.25f * 0.25f) + 1e-4f * (float)(i - 2);
-        BodyId stone = throw_stone(fixture, (Vec3){ 20 + out_m, 20, R }, (Vec3){ 0, 0, 0 });
-        run_with_walker(fixture, walker, 0, 2 * SIM_HZ);
-        CHECK(b->flags[stone] & BODY_ASLEEP);
-        CHECK(isfinite(b->pos_x[stone]) && isfinite(b->vel_x[stone]));
-        run_with_walker(fixture, walker, 3, 10);
-        CHECK(b->vel_x[stone] > 1);
-        bodies_remove(b, stone);
-    }
-}
-
-/* 184 stones rolled at her on short grass, eight at a time, so slowly that they stop at her feet;
- * then she walks through them. (A game of four minutes had spoilt some in every second try.) */
-TEST_F(Yard, stones_that_stop_at_her_feet_stay_stones) {
-    Bodies *b = &fixture->base.bodies;
-    fixture->base.props = SURFACE_SHORT_GRASS;
-    BodyId walker = add_walker(fixture, (Vec3){ 20, 20, 0.3f });
-    int32_t at_her_feet = 0, spoilt = 0;
-    for (int32_t rolled = 0; rolled < 184;) {
-        BodyId ids[8];
-        int32_t count = 0;
-        for (; count < 8 && rolled < 184; count++, rolled++) {
-            float angle = TAU_F * (float)count / 8, mps = 1.1f + 0.001f * (float)rolled;
-            Vec3 from = { 20 + 0.8f * cosf(angle), 20 + 0.8f * sinf(angle), R };
-            ids[count] =
-                throw_stone(fixture, from, (Vec3){ -mps * cosf(angle), -mps * sinf(angle), 0 });
-        }
-        run_with_walker(fixture, walker, 0, 3 * SIM_HZ);
-        for (int32_t i = 0; i < count; i++) {
-            at_her_feet += hypotf(b->pos_x[ids[i]] - 20, b->pos_y[ids[i]] - 20) < 0.3f;
-        }
-        run_with_walker(fixture, walker, 3, SIM_HZ / 2);
-        for (int32_t i = 0; i < count; i++) {
-            Vec3 at = position(b, ids[i]);
-            spoilt += !(fabsf(at.x - 20) < 9 && fabsf(at.y - 20) < 9 && at.z > R - 1e-3f);
-            bodies_remove(b, ids[i]);
-        }
-    }
-    CHECK(at_her_feet > 150);
-    CHECK_INT(spoilt, 0);
-}
-
-/* at 3 cm a second, slower than what counts as sleep */
-TEST_F(Yard, a_body_carried_ever_so_slowly_pushes_a_sleeper_along) {
-    Bodies *b = &fixture->base.bodies;
-    BodySpawn walker = body_spawn_sphere((Vec3){ 20, 20, R }, R, 55);
-    walker.kinematic = true;
-    BodyId id = bodies_add(b, &walker);
-    BodyId stone = throw_stone(fixture, (Vec3){ 20.11f, 20, R }, (Vec3){ 0, 0, 0 });
-    run(fixture, SIM_HZ);
-    REQUIRE(b->flags[stone] & BODY_ASLEEP);
-    const float each_step_m = 0.03f * SIM_DT_S;
-    for (int32_t i = 0; i < 10 * SIM_HZ; i++) {
-        float x = 20 + each_step_m * (float)i;
-        bodies_carry(b, id, (Vec3){ x, 20, R }, (Vec3){ x + each_step_m, 20, R }, SIM_DT_S);
-        run(fixture, 1);
-    }
-    CHECK(gap_between(b, id, stone) > -OVERLAP_LIMIT_M);
-    CHECK(position(b, stone).x > 20.39f);
-}
-
 /* what a contact carried decides where the next step starts from, so the hash has to know it */
 TEST_F(Yard, hash_sees_the_height_of_a_capsule_and_a_load_on_a_contact) {
     Bodies *b = &fixture->base.bodies;
@@ -304,11 +284,6 @@ TEST_F(Yard, hash_sees_the_height_of_a_capsule_and_a_load_on_a_contact) {
     }
 }
 
-static float gap_between(const Bodies *b, BodyId one, BodyId other) {
-    return vec3_len(vec3_sub(position(b, one), position(b, other))) - b->radius_m[one] -
-           b->radius_m[other];
-}
-
 static float deepest_overlap_m(const Yard *yard) {
     const Bodies *b = &yard->base.bodies;
     float deepest_m = 0;
@@ -320,33 +295,19 @@ static float deepest_overlap_m(const Yard *yard) {
     return deepest_m;
 }
 
-/* the hero's capsule, carried */
-static BodyId add_walker(Yard *yard, Vec3 at) {
-    BodySpawn walker = body_spawn_sphere(at, 0.3f, 55);
-    walker.height_m = 1.7f;
-    walker.restitution = 0.1f;
-    walker.friction = 0.5f;
-    walker.kinematic = true;
-    return bodies_add(&yard->base.bodies, &walker);
-}
-
-/* from (20, 20) */
-static void run_with_walker(Yard *yard, BodyId walker, float east_mps, int32_t steps) {
-    for (int32_t i = 0; i < steps; i++) {
-        float x = 20 + east_mps * SIM_DT_S * (float)i;
-        Vec3 from = { x, 20, 0.3f }, to = { x + east_mps * SIM_DT_S, 20, 0.3f };
-        bodies_carry(&yard->base.bodies, walker, from, to, SIM_DT_S);
-        run(yard, 1);
-    }
-}
-
 static float pyramid_top_after_5_s(Yard *yard, float friction) {
+    return pyramid_of(yard, friction, (BodyOrder){ { 0, 1, 2 } });
+}
+
+/* 0 and 1 are the lower ones, 2 the top; added in the order given */
+static float pyramid_of(Yard *yard, float friction, BodyOrder order) {
     const Vec3 at[] = { { 20 - R, 20, R }, { 20 + R, 20, R }, { 20, 20, R + R * sqrtf(3) } };
     yard->base.props = (SurfaceProps){ .friction = 1, .restitution = 0, .rolling_resistance = 0 };
     BodyId ids[3];
     for (int32_t i = 0; i < 3; i++) {
-        ids[i] = throw_stone(yard, at[i], (Vec3){ 0, 0, 0 });
-        yard->base.bodies.friction[ids[i]] = friction;
+        int32_t which = order.of[i];
+        ids[which] = throw_stone(yard, at[which], (Vec3){ 0, 0, 0 });
+        yard->base.bodies.friction[ids[which]] = friction;
     }
     run(yard, 5 * SIM_HZ);
     float top_m = position(&yard->base.bodies, ids[2]).z;

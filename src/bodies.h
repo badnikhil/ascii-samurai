@@ -16,6 +16,9 @@
  * Bodies meet each other at the time their paths cross; a path is straight
  * within a step, so two that meet just after one of them bounced may do so a
  * step late.
+ * Bodies that lie on each other hold up to about 20 times their own mass. Above
+ * that the light ones give way: at 60 times by a fifth of their radius, at 100
+ * they are pushed through each other. Make a boulder on pebbles a collider.
  *
  * State is one flat array per field; other modules may read the arrays and
  * change a body only through the functions below. */
@@ -135,6 +138,7 @@ typedef struct {
     float air_density_kgm3;
     GroundImpact impacts[BODIES_IMPACT_CAPACITY]; /* this step's, cleared by the next step */
     int32_t impact_count, dropped_impacts;
+    uint32_t seen_changes;    /* of the colliders, when they were last stepped among them */
     int32_t dropped_meetings; /* neighbours left out because a list was full */
     bool meet;
 } Bodies;
@@ -161,8 +165,8 @@ bool bodies_set_velocity(Bodies *b, BodyId id, Vec3 vel_mps);
 
 /* a kinematic body goes from `from` to `to` in the next step, and what it meets feels that speed */
 void bodies_carry(Bodies *b, BodyId id, Vec3 from, Vec3 to, float dt_s);
-/* wakes all that sleeps within radius_m of `at`, at any height: for whoever takes away a collider
- */
+/* wakes all that sleeps within radius_m of `at`, at any height: for whoever takes away
+ * what it may lie on. Not needed for a collider: the bodies notice that themselves. */
 void bodies_wake_near(Bodies *b, Vec2 at, float radius_m);
 
 Vec3 bodies_pos_at(const Bodies *b, BodyId id, float alpha); /* alpha 0 = previous step, 1 = now */

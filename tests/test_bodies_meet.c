@@ -104,6 +104,71 @@ TEST_F(Yard, every_collision_keeps_the_momentum_and_adds_no_energy) {
            most_gained);
 }
 
+/* Head-on at 5 m/s with 3 m/s across, e 0.5, mu 0.1 against 0.9: the lesser holds, so the blow of
+ * (1 + e) u / 2 per kilogram drags 0.1 of itself across: 0.375 m/s, taken from one and given to the
+ * other, and it turns both the same way, by 2.5 / R of that. */
+TEST_F(Yard, a_blow_across_drags_and_turns_both_by_the_lesser_friction) {
+    BodySpawn one = body_spawn_sphere((Vec3){ 20, 20, HIGH_M }, R, 1), other = one;
+    one.vel_mps = (Vec3){ 5, 3, 0 };
+    one.friction = 0.9f;
+    one.restitution = 0.5f;
+    other.pos.x += 2 * R + 0.02f;
+    other.pos.y += 0.012f; /* where the first has got to by then */
+    other.friction = 0.1f;
+    BodyId a = bodies_add(&fixture->base.bodies, &one);
+    BodyId b = bodies_add(&fixture->base.bodies, &other);
+    run(fixture, 1);
+    const Bodies *bodies = &fixture->base.bodies;
+    CHECK_NEAR(velocity(bodies, a).y, 3 - 0.375, 0.01);
+    CHECK_NEAR(velocity(bodies, b).y, 0.375, 0.01);
+    CHECK_REL(bodies->spin_z[a], -2.5f * 0.375f / R, 0.02);
+    CHECK_REL(bodies->spin_z[b], -2.5f * 0.375f / R, 0.02);
+}
+
+/* The one below lies on the ground, so it cannot give way: the falling one comes back with all of
+ * e, not with the part it would get from a free one. */
+TEST_F(Yard, a_stone_dropped_on_a_stone_that_lies_there_bounces_as_off_the_ground) {
+    BodyId low = add_elastic(fixture, (Vec3){ 20, 20, R }, (Vec3){ 0, 0, 0 });
+    BodyId top = add_elastic(fixture, (Vec3){ 20, 20, 3 * R + 0.05f }, (Vec3){ 0, 0, -4 });
+    fixture->base.bodies.restitution[top] = 0.8f;
+    run(fixture, 1);
+    float hits_at_s = 0.0123f; /* 0.05 m at 4 m/s and falling */
+    float hit_mps = 4 + GRAVITY_MPS2 * hits_at_s;
+    CHECK_NEAR(velocity(&fixture->base.bodies, top).z,
+               0.8f * hit_mps - GRAVITY_MPS2 * (SIM_DT_S - hits_at_s), 0.01);
+    CHECK_NEAR(position(&fixture->base.bodies, low).z, R, 0);
+}
+
+/* A pebble of 0.4 kg under a ball of 5.5 kg that comes down at 2.5 m/s. It is hammered between the
+ * ball and the ground many times in a step; the ball must not get into it. */
+TEST_F(Yard, a_pebble_between_a_ball_and_the_ground_keeps_the_ball_out) {
+    BodySpawn pebble = body_spawn_sphere((Vec3){ 20.014f, 20.015f, 0.0436f }, 0.033f, 0.42f);
+    BodySpawn ball = body_spawn_sphere((Vec3){ 20, 20, 0.1634f }, 0.079f, 5.49f);
+    pebble.vel_mps.z = 0.52f;
+    ball.vel_mps.z = -2.45f;
+    pebble.restitution = ball.restitution = 0.8f;
+    pebble.friction = ball.friction = 0.65f;
+    BodyId a = bodies_add(&fixture->base.bodies, &pebble);
+    BodyId b = bodies_add(&fixture->base.bodies, &ball);
+    float deepest_m = 0;
+    for (int32_t i = 0; i < 30; i++) {
+        run(fixture, 1);
+        deepest_m = fmaxf(deepest_m, -gap_between(&fixture->base.bodies, a, b));
+    }
+    CHECK(deepest_m < 0.1f * 0.033f);
+}
+
+/* It lies on a thin post and is knocked off it at 20 m/s: from then on nothing holds it up. */
+TEST_F(Yard, a_stone_knocked_off_its_support_falls_at_once) {
+    stand(fixture, shape_post((Vec3){ 20, 20, 0 }, 0.01f, 5), &FRICTIONLESS);
+    BodyId id = add_elastic(fixture, (Vec3){ 20, 20, 5 + R }, (Vec3){ 0, 0, 0 });
+    run(fixture, 3);
+    add_elastic(fixture, (Vec3){ 20 - 2 * R - 1e-3f, 20, 5 + R }, (Vec3){ 20, 0, 0 });
+    run(fixture, 1);
+    CHECK_REL(velocity(&fixture->base.bodies, id).x, 20, 1e-3);
+    CHECK_NEAR(velocity(&fixture->base.bodies, id).z, -GRAVITY_MPS2 * SIM_DT_S, 0.01);
+}
+
 /* five in a row, touching, struck by a sixth: the last one leaves with all the speed */
 TEST_F(Yard, a_blow_runs_through_a_row_of_touching_balls) {
     BodyId first = add_elastic(fixture, (Vec3){ 20, 20, HIGH_M }, (Vec3){ 0, 0, 0 });
@@ -144,8 +209,12 @@ TEST_F(Yard, a_bounce_off_a_wall_follows_restitution_and_friction) {
         { { 0.1f, 0.5f, 0 },
           each_way_mps * (1 - 0.1f * 1.5f),
           2.5f * 0.1f * 1.5f * each_way_mps / R },
+        /* with rolling resistance c, 5/7 of c (1 + e) 7.07 less */
+        { { 1.0f, 0.5f, 0.05f },
+          each_way_mps * 5 / 7 * (1 - 0.05f * 1.5f),
+          each_way_mps * 5 / 7 * (1 - 0.05f * 1.5f) / R },
     };
-    for (int32_t i = 0; i < 2; i++) {
+    for (int32_t i = 0; i < 3; i++) {
         float x = 20 + 10 * (float)i;
         stand(fixture, shape_wall((Vec3){ x, 22, 0 }, (Vec2){ 4, 0.1f }, 100), &cases[i].wall);
         BodyId id = throw_stone(fixture, (Vec3){ x, 21.7f, HIGH_M },

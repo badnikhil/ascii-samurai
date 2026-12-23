@@ -108,6 +108,11 @@ void sim_place_hero(Sim *sim, Vec2 at_m) {
     if (sim->hero_entity == SIM_NO_HERO) {
         return;
     }
+    if (sim->hero_body != BODY_NONE) { /* what lies on her or against her stays behind */
+        const Vec3 from = bodies_pos_at(&sim->bodies, sim->hero_body, 1);
+        bodies_wake_near(&sim->bodies, (Vec2){ from.x, from.y },
+                         sim->bodies.radius_m[sim->hero_body] + BODIES_TOUCH_M);
+    }
     Vec3 feet = { at_m.x, at_m.y, terrain_height(&sim->terrain, at_m.x, at_m.y) };
     entity_place(&sim->world.ents[sim->hero_entity], feet);
 }

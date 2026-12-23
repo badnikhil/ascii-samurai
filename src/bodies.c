@@ -150,6 +150,7 @@ uint32_t bodies_hash(const Bodies *b) {
     uint32_t hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, &b->capacity, sizeof b->capacity);
     hash = fnv1a_bytes(hash, &b->slot_end, sizeof b->slot_end);
     hash = fnv1a_bytes(hash, &b->air_density_kgm3, sizeof b->air_density_kgm3);
+    hash = fnv1a_bytes(hash, &b->seen_changes, sizeof b->seen_changes);
     hash = fnv1a_bytes(hash, b->awake, (size_t)b->awake_count * sizeof *b->awake);
     hash = fnv1a_bytes(hash, b->free_slots, (size_t)b->free_count * sizeof *b->free_slots);
     for (BodyId id = 0; id < b->slot_end; id++) {

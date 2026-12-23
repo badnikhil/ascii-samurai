@@ -168,6 +168,38 @@ TEST_F(SmallSims, the_body_the_stones_meet_is_where_the_hero_is) {
     CHECK_NEAR(sim->bodies.vel_x[sim->hero_body], 0, 0);
 }
 
+/* A stone turning at 20 rad/s hits her chest: her friction, 0.5, is ample to stop the slip of 1
+ * m/s, so the ball leaves sideways at 2/7 of it, less what rolling resistance takes. Without
+ * friction it would come straight back. */
+TEST_F(SmallSims, a_turning_stone_glances_off_her_clothes) {
+    Sim *sim = &fixture->sim;
+    add_hero_on_flat_ground(sim);
+    const Vec3 at_chest = { FLAT_X_M - 0.5f, FLAT_Y_M, 1.2f };
+    REQUIRE(stones_add(&sim->stones, &sim->bodies, at_chest, (Vec3){ 9, 0, 0 }));
+    const BodyId stone = sim->stones.ids[0];
+    sim->bodies.spin_z[stone] = 20;
+    step_n(sim, &(Input){ 0 }, 2);
+    const float grips_mps = 20 * STONE_RADIUS_M * 2 / 7;
+    CHECK(fabsf(sim->bodies.vel_y[stone]) > 0.7f * grips_mps);
+    CHECK(fabsf(sim->bodies.vel_y[stone]) <= grips_mps);
+}
+
+/* a stone asleep on her head does not stay in the air when a place key takes her away */
+TEST_F(SmallSims, what_lay_on_the_hero_falls_when_she_is_placed_elsewhere) {
+    Sim *sim = &fixture->sim;
+    add_hero_on_flat_ground(sim);
+    sim_step(sim, &(Input){ 0 });
+    const Vec3 on_head = { FLAT_X_M, FLAT_Y_M, BODY_HEIGHT_M + STONE_RADIUS_M };
+    REQUIRE(stones_add(&sim->stones, &sim->bodies, on_head, (Vec3){ 0, 0, 0 }));
+    const BodyId stone = sim->stones.ids[0];
+    step_n(sim, &(Input){ 0 }, 2 * SIM_HZ);
+    REQUIRE(sim->bodies.flags[stone] & BODY_ASLEEP);
+    REQUIRE(sim->bodies.pos_z[stone] > BODY_HEIGHT_M);
+    sim_place_hero(sim, (Vec2){ 5, 5 });
+    step_n(sim, &(Input){ 0 }, 2 * SIM_HZ);
+    CHECK_NEAR(sim->bodies.pos_z[stone], STONE_RADIUS_M, 1e-4);
+}
+
 TEST_F(SmallSims, a_post_stops_the_hero_and_her_throw) {
     Sim *sim = &fixture->sim;
     const Entity *hero = &sim->world.ents[add_hero_on_flat_ground(sim)];

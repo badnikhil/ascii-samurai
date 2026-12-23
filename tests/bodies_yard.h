@@ -7,6 +7,7 @@
 #define R 0.05f /* the stones of these tests */
 #define MASS_KG 1.4f
 #define POOL 256
+#define OVERLAP_LIMIT_M 2.5e-3f /* a twentieth of a radius */
 
 typedef struct {
     BodiesFixture base; /* its pool is one whose bodies meet */
@@ -61,6 +62,11 @@ static inline Vec3 velocity(const Bodies *b, BodyId id) {
 
 static inline Vec3 position(const Bodies *b, BodyId id) {
     return bodies_pos_at(b, id, 1);
+}
+
+static inline float gap_between(const Bodies *b, BodyId one, BodyId other) {
+    return vec3_len(vec3_sub(position(b, one), position(b, other))) - b->radius_m[one] -
+           b->radius_m[other];
 }
 
 static inline double energy_of_all_j(const Bodies *b) {
