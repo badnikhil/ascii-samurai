@@ -23,6 +23,7 @@
 #define WATER_VISCOSITY_PAS 1.0e-3f
 #define M_PER_MM 1e-3f
 
+#define FALLING_MAX (RAIN_DROPS_MAX - 256) /* the rest are drips */
 #define FILL_S 2.5f   /* so long it takes until the first drops of a new rain are all there */
 #define BLOWN_EVERY 4 /* steps: a drop asks for the wind that often */
 /* by eye: a strong wind takes the drops along less than it would, or the rain of a storm (16 m/s)
@@ -39,6 +40,8 @@
 #define SIDE_M 0.4f /* a drop so far below the top of something has hit its side */
 #define COLLIDERS_NEAR_MAX 512
 #define NOTHING_M -1e9f
+#define DRIP_MM 5.0f /* what hangs on an edge falls when it is so large */
+#define DRIP_BEGINS_MPS 0.3f
 
 typedef struct {
     int32_t ix0, iy0, ix1, iy1; /* cells of the world, the last ones not included */
@@ -62,6 +65,7 @@ static void fall(Rain *rain, float dt_s);
 static void wrap_and_land(Rain *rain, const RainAround *around, int32_t wanted);
 static bool comes_down(const Rain *rain, int32_t drop, int32_t cell);
 static void land(Rain *rain, int32_t drop, int32_t cell);
+static void drip(Rain *rain, const WindField *wind);
 static void remove_drop(Rain *rain, int32_t drop);
 static void put_new_drop(Rain *rain, const WindField *wind, int32_t drop);
 static void fill_air(Rain *rain, const WindField *wind, int32_t wanted);
@@ -104,6 +108,7 @@ void rain_step(Rain *rain, const RainAround *around, float dt_s) {
     blow(rain, around->wind, dt_s);
     fall(rain, dt_s);
     wrap_and_land(rain, around, wanted);
+    drip(rain, around->wind);
     const int32_t most = rain->count + (int32_t)ceilf((float)wanted * dt_s / FILL_S);
     while (rain->count < wanted && rain->count < most) {
         put_new_drop(rain, around->wind, rain->count++);
@@ -120,7 +125,7 @@ static float falling_mm_h(const Atmosphere *air) {
 static int32_t drops_wanted(float rate_mm_h) {
     const float box_m3 = RAIN_BOX_M * RAIN_BOX_M * RAIN_HIGH_M;
     const float drops = rain_drops_per_m3(rate_mm_h) * box_m3 / RAIN_THINNED;
-    return drops < RAIN_DROPS_MAX ? (int32_t)drops : RAIN_DROPS_MAX;
+    return drops < FALLING_MAX ? (int32_t)drops : FALLING_MAX;
 }
 
 float rain_fall_mps(float diameter_mm) {
@@ -245,7 +250,7 @@ static void map_cover(Rain *rain, const RainCover *cover, CellRange cells) {
             if (top_m > rain->cover_m[cell] && !(cover->is_round && vec2_len(part) > 1)) {
                 rain->cover_m[cell] = top_m;
                 rain->cover_under_m[cell] = top_m - cover->thick_m;
-                rain->cover_surface[cell] = (uint8_t)cover->surface;
+                rain->cover_id[cell] = (uint8_t)(cover - rain->covers);
             }
         }
     }
@@ -283,6 +288,10 @@ static void blow(Rain *rain, const WindField *wind, float dt_s) {
         const float taken = fminf(BLOWN_EVERY * dt_s * GRAVITY_MPS2 / rain->fall_mps[i], 1);
         rain->east_mps[i] += (air.x - rain->east_mps[i]) * taken;
         rain->north_mps[i] += (air.y - rain->north_mps[i]) * taken;
+        if (rain->diameter_mm[i] == DRIP_MM) { /* it falls from rest */
+            const float faster_mps = rain->fall_mps[i] + BLOWN_EVERY * dt_s * GRAVITY_MPS2;
+            rain->fall_mps[i] = fminf(faster_mps, rain_fall_mps(DRIP_MM));
+        }
     }
     const Vec2 middle =
         cell_middle(rain->first_ix + RAIN_CELLS / 2, rain->first_iy + RAIN_CELLS / 2);
@@ -356,6 +365,7 @@ static bool comes_down(const Rain *rain, int32_t drop, int32_t cell) {
 }
 
 static void land(Rain *rain, int32_t drop, int32_t cell) {
+    RainCover *cover = &rain->covers[rain->cover_id[cell]];
     const float z = rain->z_m[drop];
     const bool on_floor = z <= rain->floor_m[cell];
     const float top_m = on_floor ? rain->floor_m[cell] : rain->cover_m[cell];
@@ -364,9 +374,33 @@ static void land(Rain *rain, int32_t drop, int32_t cell) {
         .at = { rain->x_m[drop], rain->y_m[drop], z > top_m - SIDE_M ? top_m : z },
         .diameter_mm = d_mm,
         .step = rain->step,
-        .surface = on_floor ? rain->floor_surface[cell] : rain->cover_surface[cell],
+        .surface = on_floor ? rain->floor_surface[cell] : (uint8_t)cover->surface,
         .has_crown = rain_has_crown(d_mm, rain->fall_mps[drop]),
     };
+    if (!on_floor && cover->surface == RAIN_ON_ROOF) {
+        cover->held_mm3 += d_mm * d_mm * d_mm;
+    }
+}
+
+/* One drop at a time falls off the lower edge of a roof, somewhere along it. ponytail: the edges
+ * run east-west, as the walls do. */
+static void drip(Rain *rain, const WindField *wind) {
+    for (int32_t i = 0; i < rain->cover_count; i++) {
+        RainCover *roof = &rain->covers[i];
+        while (roof->held_mm3 >= DRIP_MM * DRIP_MM * DRIP_MM && rain->count < RAIN_DROPS_MAX) {
+            const float down_m = roof->rise.y > 0 ? -roof->half_m.y : roof->half_m.y;
+            const float along = 2 * rng_unit(&rain->rng) - 1;
+            const int32_t drop = rain->count++;
+            roof->held_mm3 -= DRIP_MM * DRIP_MM * DRIP_MM;
+            put_new_drop(rain, wind, drop);
+            rain->x_m[drop] = roof->at.x + along * roof->half_m.x;
+            rain->y_m[drop] = roof->at.y + down_m * (1 + RAIN_CELL_M / roof->half_m.y);
+            rain->z_m[drop] = roof->top_m + down_m * roof->rise.y - roof->thick_m;
+            rain->diameter_mm[drop] = DRIP_MM;
+            rain->east_mps[drop] = rain->north_mps[drop] = 0;
+            rain->fall_mps[drop] = DRIP_BEGINS_MPS;
+        }
+    }
 }
 
 static void remove_drop(Rain *rain, int32_t drop) {
@@ -488,6 +522,9 @@ uint32_t rain_hash(const Rain *rain) {
                                     rain->diameter_mm };
     for (size_t i = 0; i < sizeof fields / sizeof fields[0]; i++) {
         hash = fnv1a_bytes(hash, fields[i], drops);
+    }
+    for (int32_t i = 0; i < rain->cover_count; i++) {
+        hash = fnv1a_bytes(hash, &rain->covers[i].held_mm3, sizeof rain->covers[i].held_mm3);
     }
     return hash;
 }

@@ -58,11 +58,11 @@ static void add_covers(Sim *sim, float ground_m) {
     const Vec2 slope = { 0.5f * (LANE_HOUSE_EAST_M - LANE_HOUSE_WEST_M) + 0.75f,
                          0.5f * (ridge_y - LANE_HOUSE_SOUTH_M + 0.55f) };
     static const RainCover CROWN[] = {
-        { { 0.3f, 0.25f }, { 0.9f, 0.7f }, 3.75f, 0.9f, { 0, 0 }, true, RAIN_ON_LEAVES },
-        { { 1.15f, -0.15f }, { 0.75f, 0.75f }, 3.1f, 0.4f, { 0, 0 }, true, RAIN_ON_LEAVES },
-        { { -1.25f, -0.1f }, { 0.85f, 0.85f }, 2.6f, 0.4f, { 0, 0 }, true, RAIN_ON_LEAVES },
-        { { 0.6f, 0 }, { 0.85f, 1.4f }, 2.65f, 0.5f, { 0, 0 }, true, RAIN_ON_LEAVES },
-        { { -1.35f, -0.1f }, { 0.75f, 1.4f }, 2.05f, 0.4f, { 0, 0 }, true, RAIN_ON_LEAVES },
+        { { 0.3f, 0.25f }, { 0.9f, 0.7f }, 3.75f, 0.9f, { 0, 0 }, true, RAIN_ON_LEAVES, 0 },
+        { { 1.15f, -0.15f }, { 0.75f, 0.75f }, 3.1f, 0.4f, { 0, 0 }, true, RAIN_ON_LEAVES, 0 },
+        { { -1.25f, -0.1f }, { 0.85f, 0.85f }, 2.6f, 0.4f, { 0, 0 }, true, RAIN_ON_LEAVES, 0 },
+        { { 0.6f, 0 }, { 0.85f, 1.4f }, 2.65f, 0.5f, { 0, 0 }, true, RAIN_ON_LEAVES, 0 },
+        { { -1.35f, -0.1f }, { 0.75f, 1.4f }, 2.05f, 0.4f, { 0, 0 }, true, RAIN_ON_LEAVES, 0 },
     };
     for (int32_t side = -1; side <= 1; side += 2) {
         const RainCover roof = { { at.x + middle_x, at.y + ridge_y + (float)side * slope.y },
@@ -71,9 +71,19 @@ static void add_covers(Sim *sim, float ground_m) {
                                  0.35f,
                                  { 0, (float)-side * 0.8f / slope.y },
                                  false,
-                                 RAIN_ON_ROOF };
+                                 RAIN_ON_ROOF,
+                                 0 };
         (void)rain_add_cover(&sim->rain, &roof);
     }
+    const RainCover veranda = { { at.x + middle_x, at.y + LANE_HOUSE_SOUTH_M - LANE_DECK_M / 2 },
+                                { slope.x - 0.75f, LANE_DECK_M / 2 },
+                                ground_m + 0.45f,
+                                0.1f,
+                                { 0, 0 },
+                                false,
+                                RAIN_ON_SOLID,
+                                0 };
+    (void)rain_add_cover(&sim->rain, &veranda);
     for (size_t i = 0; i < sizeof CROWN / sizeof CROWN[0]; i++) {
         RainCover cushion = CROWN[i];
         cushion.at.x += at.x + LANE_PINE_M.x;

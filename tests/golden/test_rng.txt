@@ -22,3 +22,6 @@ stars_draw_2 22777ba4
 atmosphere_seed 68d1ae2e
 atmosphere_draw_1 1de46abe
 atmosphere_draw_2 86cfbe07
+rain_seed a009245a
+rain_draw_1 55481a9d
+rain_draw_2 9569a390

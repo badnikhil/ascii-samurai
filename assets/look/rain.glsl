@@ -28,7 +28,7 @@ const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1
 
 // The light that water throws back: a little of the sky, and of a lamp near by as much as it gives.
 vec3 light_in_water(vec3 pos) {
-    vec3 hour = mix(vec3(0.46, 0.58, 0.80), vec3(0.74, 0.84, 0.95), lit_rgb.w);
+    vec3 hour = mix(vec3(0.46, 0.58, 0.80), vec3(0.92, 0.98, 1.05), lit_rgb.w);
     float sum = 0.0;
     for (int i = 0; i < counts.z; i++) {
         vec3 way = lamps[i].xyz - pos;
@@ -68,8 +68,8 @@ void drop() {
         }
         pos -= speed * (float(nth) * 0.85 * tall_px / max(length(way) * px_per_m, 1.0));
     }
-    float near = clamp(20.0 / far, 0.55, 1.4);
-    vColour = vec4(light_in_water(pos), min(near * mix(0.5, 1.1, strong) * (nth == 0 ? 1.0 : 0.6), 1.0));
+    float near = clamp(21.0 / far, 0.6, 1.5);
+    vColour = vec4(light_in_water(pos), min(near * mix(0.6, 1.1, strong) * (nth == 0 ? 1.0 : 0.6), 1.0));
     put_letter(pos, tall_px, turn, 0.0);
 }
 void splash() {
@@ -78,7 +78,7 @@ void splash() {
     vec3 pos = aLanding.xyz - origin.xyz;
     uint seed = hash_u(aStep * 7919u + uint(gl_InstanceID)), own = hash_u(seed + uint(nth) * 101u);
     bool is_pond = pond_at(pos.xy) < 0.98 && aSurface.x == 0u;
-    float letter_m = 0.11, strong = smoothstep(0.5, 3.0, aLanding.w);
+    float letter_m = 0.13, strong = smoothstep(0.5, 3.0, aLanding.w);
     if (is_pond || aSurface.x == 4u) { // a ring runs out over the water, a quarter of a metre in a second
         float lives = mix(0.45, 1.0, strong), part = age / lives;
         const float LETTERS[8] = float[](CLOSE, BACKSLASH, DASH, SLASH, OPEN, BACKSLASH, DASH, SLASH);
@@ -95,7 +95,7 @@ void splash() {
     vec4 tuft = tuft_at(pos.xy, vec2(0.0));
     if (aSurface.x == 0u) pos.z += tuft.g * 2.55 * step(0.1, tuft.r) * mix(0.4, 0.95, unit(seed));
     bool bursts = aSurface.y == 1u;
-    float lives = bursts ? mix(0.20, 0.34, strong) : 0.12, part = age / lives;
+    float lives = bursts ? mix(0.24, 0.40, strong) : 0.12, part = age / lives;
     if (part >= 1.0 || age < 0.0 || nth > (bursts ? 5 : 0)) return;
     if (nth == 0) { // where it struck: a spot that opens
         vGlyph = !bursts ? DOT : part < 0.35 ? RING : TILDE;
@@ -106,7 +106,7 @@ void splash() {
         pos.z += max(speed * 0.95 * age - 4.905 * age * age, 0.0);
         vGlyph = part < 0.5 ? QUOTE : (own & 1u) == 0u ? DOT : COMMA;
     }
-    vColour = vec4(light_in_water(pos), (1.0 - part * part) * mix(0.55, 1.0, strong));
+    vColour = vec4(light_in_water(pos), (1.0 - part * part) * mix(0.75, 1.0, strong));
     put_letter(pos, max(letter_m * screen.z / length(pos - eye.xyz), 9.0), 0.0, 0.05);
 }
 void main() {

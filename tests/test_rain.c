@@ -196,6 +196,33 @@ TEST_F(Yard, nothing_falls_under_a_roof_and_wind_moves_the_dry_patch) {
     CHECK(rain_rate_at(rain, roof.at) > 1);
 }
 
+/* a sloping roof, no wind: what it catches comes down in a row before its lower edge */
+TEST_F(Yard, roof_drips_from_its_lower_edge_what_it_has_caught) {
+    RainCover roof = flat_roof();
+    roof.rise.y = 0.5f;
+    Rain *rain = &fixture->rain;
+    REQUIRE(rain_add_cover(rain, &roof));
+    fixture->air.rain_rate_mm_h = 20;
+    double caught_mm3 = 0, dripped_mm3 = 0;
+    for (int32_t i = 0; i < 1200; i++) {
+        uint32_t from = rain->landed;
+        step_n(fixture, rain, 1);
+        for (; from != rain->landed; from++) {
+            const RainLanding *landing = &rain->landings[from % RAIN_LANDINGS];
+            const double d = landing->diameter_mm;
+            if (landing->surface == RAIN_ON_ROOF) {
+                caught_mm3 += d * d * d;
+            } else if (landing->diameter_mm == 5) {
+                dripped_mm3 += d * d * d;
+                CHECK_NEAR(landing->at.y, roof.at.y - 2, 0.35);
+                CHECK_NEAR(landing->at.x, roof.at.x, 2.01);
+            }
+        }
+    }
+    CHECK(caught_mm3 > 2000);
+    CHECK_REL(dripped_mm3, caught_mm3, 0.15); /* the last ones hang or are on their way */
+}
+
 TEST_F(Yard, rain_is_thicker_in_some_places_and_right_on_average) {
     fixture->air.rain_rate_mm_h = 10;
     step_n(fixture, &fixture->rain, 1);
@@ -325,6 +352,7 @@ TEST_F(Yard, same_seed_gives_the_same_drops) {
     step_n(fixture, &fixture->rain, SETTLE_STEPS);
     step_n(fixture, &fixture->other, SETTLE_STEPS);
     CHECK_INT(rain_hash(&fixture->rain), rain_hash(&fixture->other));
+    CHECK_GOLDEN("two_seconds_of_10_mm_h", rain_hash(&fixture->rain));
     rain_init(&fixture->other, SEED + 1);
     step_n(fixture, &fixture->other, SETTLE_STEPS);
     CHECK(rain_hash(&fixture->rain) != rain_hash(&fixture->other));
@@ -357,6 +385,13 @@ TEST(in_the_lane_the_house_and_the_pine_keep_the_rain_off) {
     CHECK(under_eaves.roof > 50);
     CHECK(under_eaves.leaves > 5);
     CHECK_INT(under_eaves.ground_in, 0);
+    int32_t inside = 0; /* behind the edge of the eaves and below the roof */
+    for (int32_t i = 0; i < scene.sim.rain.count; i++) {
+        const float x = scene.sim.rain.x_m[i] - lane.x, y = scene.sim.rain.y_m[i] - lane.y;
+        inside += x > LANE_HOUSE_WEST_M && x < LANE_HOUSE_EAST_M && y > 2.5f && y < 7 &&
+                  scene.sim.rain.z_m[i] < 2.5f;
+    }
+    CHECK_INT(inside, 0);
     CHECK(rain_rate_at(&scene.sim.rain, lane) > 0);
     CHECK_NEAR(rain_rate_at(&scene.sim.rain, (Vec2){ lane.x + 4.7f, lane.y + 0.7f }), 0, 0);
     scene_shutdown(&scene);
@@ -427,5 +462,5 @@ static Counted count_landings(const Rain *rain, Vec2 low, Vec2 high) {
 
 /* 4 m by 4 m, 3 m high */
 static RainCover flat_roof(void) {
-    return (RainCover){ { 66, 65 }, { 2, 2 }, 3.2f, 0.2f, { 0, 0 }, false, RAIN_ON_ROOF };
+    return (RainCover){ { 66, 65 }, { 2, 2 }, 3.2f, 0.2f, { 0, 0 }, false, RAIN_ON_ROOF, 0 };
 }

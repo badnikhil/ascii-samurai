@@ -6,6 +6,7 @@
  *
  * A drop lands on the ground, on the sea, on the solid things (colliders) and on covers: roofs and
  * crowns, which keep it off what is below them. Whoever builds one adds it with rain_add_cover.
+ * What a roof catches drips from its lower edge.
  *
  * For readers: rain_rate_at (how hard it rains on a spot, 0 under a roof), and `landings`: the last
  * drops that came down, with where, when, how big and on what. */
@@ -27,9 +28,9 @@
 #define RAIN_DROPS_MAX 8192
 #define RAIN_LANDINGS 4096 /* a power of two: a second of a downpour */
 #define RAIN_COVERS_MAX 32
-#define RAIN_LEAST_MM 0.5f /* nobody sees a smaller one fall */
-#define RAIN_MOST_MM 6.0f  /* larger ones break up */
-#define RAIN_THINNED 450.0f
+#define RAIN_LEAST_MM 0.5f  /* nobody sees a smaller one fall */
+#define RAIN_MOST_MM 6.0f   /* larger ones break up */
+#define RAIN_THINNED 520.0f /* above 20 mm/h only the drops grow, not their number */
 
 typedef enum {
     RAIN_ON_GROUND,
@@ -45,6 +46,7 @@ typedef struct { /* a roof's slope or a cushion of leaves: a plate over a rectan
     Vec2 rise;            /* of the upper side, metres per metre east and north */
     bool is_round;
     RainSurface surface;
+    float held_mm3; /* on a roof: what has landed and not yet dripped, times pi / 6 */
 } RainCover;
 
 typedef struct {
@@ -82,7 +84,8 @@ typedef struct {
     float highest_m[RAIN_CELLS * RAIN_CELLS]; /* of the two below */
     float floor_m[RAIN_CELLS * RAIN_CELLS];
     float cover_m[RAIN_CELLS * RAIN_CELLS], cover_under_m[RAIN_CELLS * RAIN_CELLS];
-    uint8_t floor_surface[RAIN_CELLS * RAIN_CELLS], cover_surface[RAIN_CELLS * RAIN_CELLS];
+    uint8_t floor_surface[RAIN_CELLS * RAIN_CELLS],
+        cover_id[RAIN_CELLS * RAIN_CELLS]; /* into covers */
 
     Vec2 drift_m; /* how far the curtains have gone */
     Vec2 slant;   /* metres aside for each metre down, of a middling drop near her */
