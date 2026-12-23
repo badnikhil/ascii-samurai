@@ -16,7 +16,7 @@
 #define HILL_HEIGHT_M 2.5f
 #define FAR_FROM_THE_HILL_M 10.0f
 
-static const SimConfig TEST_CONFIG = { .seed = 1 };
+static const SceneConfig TEST_CONFIG = { .sim = { .seed = 1 }, .cells_per_metre = CELLS_PER_METRE };
 
 typedef struct {
     Settings settings;
@@ -28,7 +28,7 @@ static bool scripted_run_setup(ScriptedRun *fixture);
 static void scripted_run_teardown(ScriptedRun *fixture);
 static void run_script(Scene *scene, int32_t steps);
 static uint32_t grids_hash_after_the_script(ScriptedRun *run, ViewKind view);
-static SimConfig config_of(const Settings *settings);
+static SceneConfig config_of(const Settings *settings, ViewKind view);
 static void press(Scene *scene, Action action);
 
 FIXTURE(ScriptedRun, scripted_run_setup, scripted_run_teardown)
@@ -62,6 +62,20 @@ TEST_F(ScriptedRun, same_script_twice_gives_the_same_grids) {
     }
 }
 
+/* what is drawn before the first step, at any alpha */
+TEST(new_scene_shows_the_hero_and_the_camera_at_rest_at_its_first_place) {
+    Scene scene;
+    REQUIRE(scene_init(&scene, &TEST_CONFIG));
+    const Entity *marker = &scene.sim.world.ents[scene.marker];
+    CHECK_NEAR(marker->pos.x, 48.0, 0.0);
+    CHECK_NEAR(marker->prev.x, 48.0, 0.0);
+    CHECK_NEAR(marker->prev.y, 64.0, 0.0);
+    CHECK_NEAR(scene.camera.look_at.x, 48.0, 0.0);
+    CHECK_NEAR(scene.camera.prev_look_at.x, 48.0, 0.0);
+    CHECK_NEAR(scene.camera.prev_look_at.y, 64.0, 0.0);
+    scene_shutdown(&scene);
+}
+
 /* step 300 is on the northward leg: the marker is 0.1 m further north than one step before */
 TEST_F(ScriptedRun, side_section_is_cut_where_the_marker_is_between_two_steps) {
     Scene *scene = &fixture->scene;
@@ -78,7 +92,7 @@ TEST_F(ScriptedRun, side_section_is_cut_where_the_marker_is_between_two_steps) {
 /* from the default: wide first, then close, then back */
 TEST(zoom_key_cycles_default_wide_close) {
     Scene scene;
-    REQUIRE(scene_init(&scene, &TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE));
+    REQUIRE(scene_init(&scene, &TEST_CONFIG));
     CHECK_NEAR(scene.camera.cells_per_metre, CELLS_PER_METRE, 0.0);
     press(&scene, ACT_ZOOM);
     CHECK_NEAR(scene.camera.cells_per_metre, CELLS_PER_METRE / 2, 0.0);
@@ -91,7 +105,7 @@ TEST(zoom_key_cycles_default_wide_close) {
 
 TEST(view_key_switches_to_the_other_view_and_back) {
     Scene scene;
-    REQUIRE(scene_init(&scene, &TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE));
+    REQUIRE(scene_init(&scene, &TEST_CONFIG));
     press(&scene, ACT_VIEW);
     CHECK_INT(scene.view, VIEW_SIDE);
     press(&scene, ACT_VIEW);
@@ -108,7 +122,7 @@ TEST_F(ScriptedRun, scene_raises_one_hill_on_level_ground) {
 /* bright from the first frame on, and the scene's own view and the setting count */
 TEST(grade_is_the_scenes_light_as_its_eye_sees_it) {
     Scene scene;
-    REQUIRE(scene_init(&scene, &TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE));
+    REQUIRE(scene_init(&scene, &TEST_CONFIG));
     const GlrGrade morning = scene_grade(&scene, NIGHT_DARK);
     CHECK_NEAR(rgbf_luminance(morning.light), 6.8f, 0.2f); /* 06:00, 18 klux, adapted */
     CHECK_NEAR(morning.air.b, morning.matter.b, 0.0);
@@ -124,7 +138,7 @@ TEST(grade_is_the_scenes_light_as_its_eye_sees_it) {
 /* the start is no change of light; an hour that jumps in play is one, and the eye then follows */
 TEST(eye_starts_used_to_the_light_and_follows_it_in_play) {
     Scene scene;
-    REQUIRE(scene_init(&scene, &TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE));
+    REQUIRE(scene_init(&scene, &TEST_CONFIG));
     scene_start_at(&scene, 172, 0);
     CHECK_NEAR(scene.eye.adapted_ln_lux, eye_used_to(sim_sky(&scene.sim)).adapted_ln_lux, 1e-6f);
     sim_set_calendar(&scene.sim, 172, 12 * CLOCK_HOUR_S);
@@ -139,7 +153,7 @@ TEST(script_presses_no_key_but_the_jump) {
     Input input = { 0 };
     int32_t other_presses = 0;
     for (uint32_t step = 0; step < 4 * SCRIPT_STEPS; step++) {
-        scene_script(&input, step);
+        scene_at(0)->script(&input, step);
         for (int32_t action = 0; action < ACT_COUNT; action++) {
             other_presses += action != ACT_JUMP && input.pressed[action];
         }
@@ -150,8 +164,8 @@ TEST(script_presses_no_key_but_the_jump) {
 static bool scripted_run_setup(ScriptedRun *fixture) {
     Settings *settings = &fixture->settings;
     settings_defaults(settings); /* never settings.cfg: that file is the owner's */
-    SimConfig config = config_of(settings);
-    return scene_init(&fixture->scene, &config, settings->view, settings->cells_per_metre) &&
+    SceneConfig config = config_of(settings, settings->view);
+    return scene_init(&fixture->scene, &config) &&
            view_out_init(&fixture->out, settings->fb_w / settings->cell_w,
                          settings->fb_h / settings->cell_h);
 }
@@ -164,7 +178,7 @@ static void scripted_run_teardown(ScriptedRun *fixture) {
 static void run_script(Scene *scene, int32_t steps) {
     Input input = { 0 };
     for (int32_t i = 0; i < steps; i++) {
-        scene_script(&input, sim_step_count(&scene->sim));
+        scene_script(scene, &input);
         scene_step(scene, &input);
     }
 }
@@ -172,9 +186,9 @@ static void run_script(Scene *scene, int32_t steps) {
 /* a fresh scene each time, so the result depends on the seed and the script alone */
 static uint32_t grids_hash_after_the_script(ScriptedRun *run, ViewKind view) {
     const Settings *settings = &run->settings;
-    SimConfig config = config_of(settings);
+    SceneConfig config = config_of(settings, view);
     scene_shutdown(&run->scene);
-    if (!CHECK(scene_init(&run->scene, &config, view, settings->cells_per_metre))) {
+    if (!CHECK(scene_init(&run->scene, &config))) {
         return 0;
     }
     run_script(&run->scene, SCRIPT_STEPS);
@@ -182,8 +196,8 @@ static uint32_t grids_hash_after_the_script(ScriptedRun *run, ViewKind view) {
     return grid_hash(&run->out.world) ^ (grid_hash(&run->out.fine) * 31u);
 }
 
-static SimConfig config_of(const Settings *settings) {
-    return (SimConfig){ .seed = settings->seed };
+static SceneConfig config_of(const Settings *settings, ViewKind view) {
+    return (SceneConfig){ NULL, { .seed = settings->seed }, view, settings->cells_per_metre };
 }
 
 static void press(Scene *scene, Action action) {
@@ -194,7 +208,7 @@ static void press(Scene *scene, Action action) {
 
 TEST(new_zoom_is_shown_as_chosen_and_z_starts_from_it) {
     Scene scene;
-    REQUIRE(scene_init(&scene, &TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE));
+    REQUIRE(scene_init(&scene, &TEST_CONFIG));
     press(&scene, ACT_ZOOM);
     scene_set_display(&scene, VIEW_SIDE, CELLS_PER_METRE / 2); /* only the view is new */
     CHECK_INT(scene.view, VIEW_SIDE);

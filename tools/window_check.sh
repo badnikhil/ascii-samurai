@@ -15,7 +15,7 @@ for seconds in 2 5 15; do
     status=0
     env -u DISPLAY -u WAYLAND_DISPLAY SDL_VIDEODRIVER=offscreen \
         timeout --preserve-status -k 5 -s INT $seconds \
-        "$game" --windowed --record run.script > out.txt 2>&1 || status=$?
+        "$game" --scene flat --windowed --record run.script > out.txt 2>&1 || status=$?
     if grep -Eq '^(SDL init|SDL window|GL context):' out.txt; then
         echo "window check SKIPPED, no offscreen window here: $(tail -n 1 out.txt)"
         exit 0

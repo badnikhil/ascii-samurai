@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "debug_pace.h"
 #include "hud.h"
 #include "input.h"
 #include "menu.h"
@@ -19,6 +20,7 @@ typedef struct {
     HudMode hud;
     Menu menu;
     Timestep clock;
+    DebugPace pace;
 } Ui;
 
 /* After the platform fed this frame's keys: acts on them and returns the simulation steps to run

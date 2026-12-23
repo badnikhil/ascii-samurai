@@ -93,6 +93,14 @@ void sim_set_hero(Sim *sim, int32_t entity) {
     sim->hero_entity = is_entity ? entity : SIM_NO_HERO;
 }
 
+void sim_place_hero(Sim *sim, Vec2 at_m) {
+    if (sim->hero_entity == SIM_NO_HERO) {
+        return;
+    }
+    Vec3 feet = { at_m.x, at_m.y, terrain_height(&sim->terrain, at_m.x, at_m.y) };
+    entity_place(&sim->world.ents[sim->hero_entity], feet);
+}
+
 /* The order is the contract between systems: a system reads what ran earlier in the same step,
  * or the previous step's values of what runs later. The terrain (0) has no step. Camera follow
  * (16) is view state: the caller steps it after sim_step. */

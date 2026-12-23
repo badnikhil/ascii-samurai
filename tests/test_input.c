@@ -578,7 +578,7 @@ TEST(move_keys_mean_the_same_in_both_views) {
         InputState *state = default_state();
         REQUIRE(state != NULL);
         Scene scene;
-        REQUIRE(scene_init(&scene, &(SimConfig){ .seed = 1 }, (ViewKind)view, 8.0f));
+        REQUIRE(scene_init(&scene, &(SceneConfig){ NULL, { .seed = 1 }, (ViewKind)view, 8.0f }));
         Vec3 north = marker_walk(&scene, state, KEY_W), east = marker_walk(&scene, state, KEY_D);
         Vec3 south = marker_walk(&scene, state, KEY_S), west = marker_walk(&scene, state, KEY_A);
         CHECK(north.y > WALKED_AT_LEAST_M);
@@ -665,7 +665,7 @@ static LoopTally run_loop(double display_hz, double duration_s, KeyScript script
     }
     input_record_to(state, &tape);
     static Scene scene;
-    CHECK(scene_init(&scene, &(SimConfig){ .seed = 1 }, VIEW_TOPDOWN, 8.0f));
+    CHECK(scene_init(&scene, &(SceneConfig){ NULL, { .seed = 1 }, VIEW_TOPDOWN, 8.0f }));
     const double frame_s = 1.0 / display_hz;
     Timestep clock = { 0 };
     int32_t next_event = 0;

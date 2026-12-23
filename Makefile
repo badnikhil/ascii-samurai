@@ -47,6 +47,13 @@ ifneq ($(STRAY),)
 $(error $(STRAY): not built. A test file is tests/test_<module>.c or tests/gl_<module>.c, a \
         bench file tests/bench_<module>.c, directly in tests/)
 endif
+# A scene without its row in scene_list.c could never be started: a merge may drop one. Stop.
+SCENES   = $(patsubst scene_%,%,$(shell sed -n 's/^const SceneDef \(scene_[a-z0-9_]*\).*/\1/p' src/*.c))
+LISTED   = $(shell sed -n 's/^ *SCENE(\([a-z0-9_]*\)).*/\1/p' src/scene_list.c)
+UNLISTED = $(filter-out $(LISTED),$(SCENES))
+ifneq ($(UNLISTED),)
+$(error scene $(UNLISTED): no row in src/scene_list.c)
+endif
 ifneq ($(filter -%,$(ONLY)),)
 $(error ONLY=$(ONLY): ONLY is a part of a test or bench name, not an option)
 endif
@@ -115,7 +122,7 @@ atlas:
 test: debug-test release-test harness-check build/release/test-headless game game-debug
 	@mkdir -p build/default-settings
 	@ln -sfn ../../assets build/default-settings/assets
-	cd build/default-settings && $(RUN) ../../game-debug --headless --frames 120
+	cd build/default-settings && $(RUN) ../../game-debug --scene flat --headless --frames 120
 	$(RUN) sh tools/replay_check.sh ./game-debug
 	$(RUN) sh tools/window_check.sh ./game
 	@echo "test ok$(if $(ONLY), (ONLY=$(ONLY): a part of the suite))"

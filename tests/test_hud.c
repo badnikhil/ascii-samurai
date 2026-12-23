@@ -1,5 +1,6 @@
 #include "check.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "hud.h"
@@ -28,6 +29,7 @@ static void panel_teardown(Panel *fixture);
 static bool same_rgb(Rgb a, Rgb b);
 static int32_t count_glyph(const Grid *grid, uint8_t glyph);
 static bool has_text(const Grid *grid, const char *text);
+static bool has_text_in_row(const Grid *grid, int32_t row, const char *text);
 
 FIXTURE(Panel, panel_setup, panel_teardown)
 
@@ -139,11 +141,39 @@ TEST_F(Panel, full_panel_puts_the_key_legend_on_the_bottom_row) {
 
 TEST_F(Panel, full_panel_shows_the_calendar_and_the_light_at_any_size) {
     hud_draw(&fixture->grid, HUD_FULL, &fixture->stats, &fixture->info);
-    CHECK(has_text(&fixture->grid, "21:05"));
+    CHECK(has_text(&fixture->grid, "core"));
+    CHECK(has_text(&fixture->grid, "slow motion"));
+    CHECK(has_text(&fixture->grid, "21:05:30 x600"));
+    CHECK(has_text(&fixture->grid, "-12.3 deg"));
+    CHECK(has_text(&fixture->grid, "45.6 deg"));
+    CHECK(has_text(&fixture->grid, "50 %"));
     CHECK(has_text(&fixture->grid, "186"));
     CHECK(has_text(&fixture->grid, "105800 lux"));
     CHECK(has_text(&fixture->grid, "15.5 lux"));
     CHECK(has_text(&fixture->grid, "0.0231 lux"));
+}
+
+/* the last row of text stands on the border, and none hangs below it */
+TEST_F(Panel, full_panel_is_as_high_as_its_text) {
+    const Grid *grid = &fixture->grid;
+    hud_draw(&fixture->grid, HUD_FULL, &fixture->stats, &fixture->info);
+    const int32_t border_row = hud_panel_end_row(grid) - 1;
+    CHECK(has_text_in_row(grid, border_row - 1, "moon lit"));
+    int32_t ink_below = 0;
+    for (int32_t col = 0; col < grid->cols; col++) {
+        ink_below += grid->cells[col + (border_row + 1) * grid->cols].glyph != GLYPH_NONE;
+    }
+    CHECK_INT(ink_below, 0);
+}
+
+TEST_F(Panel, debug_keys_stand_above_the_legend_only_when_given) {
+    const int32_t legend_row = fixture->grid.rows - 1;
+    hud_draw(&fixture->grid, HUD_FULL, &fixture->stats, &fixture->info);
+    CHECK(has_text_in_row(&fixture->grid, legend_row, "WASD"));
+    CHECK(!has_text(&fixture->grid, "F5 start"));
+    snprintf(fixture->info.key_lines[1], HUD_KEY_LINE_CHARS, "F5 start");
+    hud_draw(&fixture->grid, HUD_FULL, &fixture->stats, &fixture->info);
+    CHECK(has_text_in_row(&fixture->grid, legend_row - 1, "F5 start"));
 }
 
 TEST_F(Panel, compact_line_sits_top_right_without_a_panel) {
@@ -174,7 +204,7 @@ TEST_F(Panel, grid_smaller_than_the_panel_is_drawn_clipped) {
 TEST_F(Panel, drawing_the_hud_leaves_the_world_grids_alone) {
     Scene scene;
     ViewOut out;
-    REQUIRE(scene_init(&scene, &(SimConfig){ .seed = 7 }, VIEW_TOPDOWN, 8));
+    REQUIRE(scene_init(&scene, &(SceneConfig){ NULL, { .seed = 7 }, VIEW_TOPDOWN, 8 }));
     if (CHECK(view_out_init(&out, 40, 20))) {
         scene_draw(&scene, 1.0f, &out);
         uint32_t before = grid_hash(&out.world) ^ grid_hash(&out.fine);
@@ -199,8 +229,14 @@ static bool panel_setup(Panel *fixture) {
                                .seed = 7,
                                .sim_time_s = 5,
                                .entities = 1,
+                               .scene_name = "core",
+                               .pace = "slow motion",
                                .time = { 21, 5, 30 },
                                .day_of_year = 186,
+                               .time_scale = 600,
+                               .sun_height_deg = -12.34f,
+                               .moon_height_deg = 45.6f,
+                               .moon_lit = 0.5f,
                                .sun_lux = 105800,
                                .sky_lux = 15.53f,
                                .moon_lux = 0.0231f };
@@ -238,4 +274,9 @@ static bool has_text(const Grid *grid, const char *text) {
         }
     }
     return false;
+}
+
+static bool has_text_in_row(const Grid *grid, int32_t row, const char *text) {
+    const Grid one_row = { .cols = grid->cols, .rows = 1, .cells = grid->cells + row * grid->cols };
+    return has_text(&one_row, text);
 }

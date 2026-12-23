@@ -35,6 +35,7 @@ uint32_t world_hash(const World *w); /* the live entities, the rng state, the st
 void entity_set_walk(Entity *e, Vec2 direction, float speed_mps); /* direction is normalised */
 /* takes the speed that leads off the map from an entity at its edge */
 void entity_stop_at_edge(Entity *e, const Terrain *terrain);
-void entity_jump(Entity *e); /* only when grounded */
+void entity_jump(Entity *e);             /* only when grounded */
+void entity_place(Entity *e, Vec3 feet); /* there at once, at rest */
 
 #endif

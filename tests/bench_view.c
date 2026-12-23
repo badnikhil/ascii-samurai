@@ -28,8 +28,10 @@ static void time_clear_and_resolve(Bench *bench, InkFn ink) {
     Scene scene;
     ViewOut out;
     settings_defaults(&settings);
-    SimConfig config = { .seed = settings.seed };
-    if (!scene_init(&scene, &config, VIEW_TOPDOWN, settings.cells_per_metre)) {
+    SceneConfig config = {
+        NULL, { .seed = settings.seed }, VIEW_TOPDOWN, settings.cells_per_metre
+    };
+    if (!scene_init(&scene, &config)) {
         return; /* timed nothing: the run fails */
     }
     if (view_out_init(&out, settings.fb_w / settings.cell_w, settings.fb_h / settings.cell_h)) {

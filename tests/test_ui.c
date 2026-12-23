@@ -57,6 +57,29 @@ TEST_F(Game, open_menu_stops_the_world_and_resume_skips_nothing) {
     CHECK_INT(frame(fixture), 1);
 }
 
+/* ] would move the clock and run a step, P would leave the world paused behind the menu */
+TEST_F(Game, debug_keys_do_nothing_while_the_menu_is_open) {
+    tap(fixture, KEY_ESCAPE);
+    uint32_t hash = sim_hash(&fixture->scene.sim);
+    tap(fixture, KEY_RBRACKET);
+    tap(fixture, KEY_PERIOD);
+    tap(fixture, KEY_P);
+    CHECK_INT(sim_hash(&fixture->scene.sim), hash);
+    key_down(fixture, KEY_ESCAPE);
+    CHECK_INT(frame(fixture), 1);
+    CHECK_NEAR(clock_hour(sim_clock(&fixture->scene.sim)), 6, 0.01);
+}
+
+TEST_F(Game, debug_pause_stands_still_until_p_and_steps_once_on_the_step_key) {
+    tap(fixture, KEY_P);
+    CHECK_INT(frame(fixture), 0);
+    uint32_t step = sim_step_count(&fixture->scene.sim);
+    tap(fixture, KEY_PERIOD);
+    CHECK_INT(sim_step_count(&fixture->scene.sim), step + 1);
+    tap(fixture, KEY_P);
+    CHECK_INT(frame(fixture), 1);
+}
+
 TEST_F(Game, world_is_dimmed_only_behind_the_menu) {
     CHECK_NEAR(ui_world_dim(&fixture->ui), 0.0f, 0.0);
     tap(fixture, KEY_ESCAPE);
@@ -261,10 +284,10 @@ static bool game_setup(Game *fixture) {
     settings_defaults(&fixture->ui.settings);
     fixture->path = test_tmp_path("settings.cfg");
     fixture->ui.settings_path = fixture->path;
-    SimConfig config = { .seed = 1 };
     const Settings *s = &fixture->ui.settings;
+    SceneConfig config = { NULL, { .seed = 1 }, s->view, s->cells_per_metre };
     return new_input(fixture) && write_text(fixture->path, OLD_FILE) &&
-           scene_init(&fixture->scene, &config, s->view, s->cells_per_metre);
+           scene_init(&fixture->scene, &config);
 }
 
 static void game_teardown(Game *fixture) {

@@ -13,6 +13,8 @@
 #define HUD_BUDGET_MS 4.0f /* the whole-frame CPU budget the bar and colours judge against */
 #define HUD_SPARK_LEVELS 8 /* block glyphs ▁..█ */
 #define HUD_BAR_W 28       /* cells in the work bar */
+#define HUD_KEY_LINES 2    /* the debug keys, above the legend */
+#define HUD_KEY_LINE_CHARS 160
 
 typedef enum { HUD_OFF, HUD_COMPACT, HUD_FULL, HUD_MODE_COUNT } HudMode;
 
@@ -33,9 +35,14 @@ typedef struct { /* what the panel shows that is not a timing */
     uint32_t step, seed;
     float sim_time_s;
     int32_t entities;
+    const char *scene_name, *pace;
     ClockTime time;
     int32_t day_of_year;
-    float sun_lux, sky_lux, moon_lux; /* each on level ground */
+    float time_scale;                                  /* calendar seconds per second */
+    float sun_lux, sky_lux, moon_lux;                  /* each on level ground */
+    float sun_height_deg, moon_height_deg;             /* above the horizon */
+    float moon_lit;                                    /* 0 new .. 1 full */
+    char key_lines[HUD_KEY_LINES][HUD_KEY_LINE_CHARS]; /* "" is no line */
 } HudInfo;
 
 extern const Rgb HUD_GOOD, HUD_WARN, HUD_BAD;

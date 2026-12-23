@@ -43,7 +43,9 @@ typedef struct { /* where the full panel is being drawn */
 static void ema(float *mean, float sample, float k);
 static void draw_full(Grid *g, const HudStats *s, const HudInfo *info);
 static void draw_compact(Grid *g, const HudStats *s, const HudInfo *info);
-static void draw_legend(Grid *g);
+static void sky_rows(Panel *p, const HudInfo *info);
+static void draw_legend(Grid *g, const HudInfo *info);
+static void key_line(Grid *g, int32_t row, const char *text);
 static void plate_rows(Grid *g, int32_t col, int32_t row, int32_t w, int32_t h);
 static void border(Grid *g, int32_t col, int32_t row, int32_t w, int32_t h, const char *title);
 static void heading(Panel *p, const char *title);
@@ -99,7 +101,7 @@ void hud_draw(Grid *g, HudMode mode, const HudStats *s, const HudInfo *info) {
         draw_compact(g, s, info);
     } else if (mode == HUD_FULL) {
         draw_full(g, s, info);
-        draw_legend(g);
+        draw_legend(g, info);
     }
 }
 
@@ -158,7 +160,7 @@ static void ema(float *mean, float sample, float k) {
 
 static void draw_full(Grid *g, const HudStats *s, const HudInfo *info) {
     char v1[TEXT_CHARS], v2[TEXT_CHARS];
-    const int32_t rows = 21;
+    const int32_t rows = 22;
     plate_rows(g, PANEL_COL, PANEL_ROW, PANEL_W, rows);
     border(g, PANEL_COL, PANEL_ROW, PANEL_W, rows, "F1 DEBUG");
     Panel p = { g, PANEL_ROW + 1 };
@@ -194,14 +196,25 @@ static void draw_full(Grid *g, const HudStats *s, const HudInfo *info) {
     snprintf(v1, sizeof v1, "%d", info->entities);
     snprintf(v2, sizeof v2, "%u", info->seed);
     pair_row(&p, "entities", v1, VALUE, "seed", v2, VALUE);
-    snprintf(v1, sizeof v1, "%02d:%02d", info->time.hour, info->time.minute);
+    pair_row(&p, "scene", info->scene_name, VALUE, "pace", info->pace, VALUE);
+    snprintf(v1, sizeof v1, "%02d:%02d:%02d x%.0f", info->time.hour, info->time.minute,
+             info->time.second, (double)info->time_scale);
     snprintf(v2, sizeof v2, "%d", info->day_of_year);
     pair_row(&p, "clock", v1, VALUE, "day", v2, VALUE);
-    fmt_lux(v1, sizeof v1, info->sun_lux);
+    sky_rows(&p, info);
+}
+
+/* how high the sun and the moon stand and what each gives; below the horizon it is minus */
+static void sky_rows(Panel *p, const HudInfo *info) {
+    char v1[TEXT_CHARS], v2[TEXT_CHARS], lux[TEXT_CHARS / 2];
+    fmt_lux(lux, sizeof lux, info->sun_lux);
+    snprintf(v1, sizeof v1, "%.1f deg %s", (double)info->sun_height_deg, lux);
     fmt_lux(v2, sizeof v2, info->sky_lux);
-    pair_row(&p, "sun", v1, VALUE, "sky", v2, VALUE);
-    fmt_lux(v1, sizeof v1, info->moon_lux);
-    pair_row(&p, "moon", v1, VALUE, "", "", VALUE);
+    pair_row(p, "sun", v1, VALUE, "sky", v2, VALUE);
+    fmt_lux(lux, sizeof lux, info->moon_lux);
+    snprintf(v1, sizeof v1, "%.1f deg %s", (double)info->moon_height_deg, lux);
+    snprintf(v2, sizeof v2, "%.0f %%", 100 * (double)info->moon_lit);
+    pair_row(p, "moon", v1, VALUE, "moon lit", v2, VALUE);
 }
 
 static void draw_compact(Grid *g, const HudStats *s, const HudInfo *info) {
@@ -215,11 +228,21 @@ static void draw_compact(Grid *g, const HudStats *s, const HudInfo *info) {
                hud_frame_colour(s->frame_ms, info->display_period_ms));
 }
 
-static void draw_legend(Grid *g) {
-    int32_t len = (int32_t)strlen(LEGEND_TEXT), row = g->rows - 1;
-    int32_t col = (g->cols - len) / 2;
+/* the game's keys on the bottom row, the debug keys above them */
+static void draw_legend(Grid *g, const HudInfo *info) {
+    int32_t row = g->rows - 1;
+    key_line(g, row, LEGEND_TEXT);
+    for (int32_t i = HUD_KEY_LINES - 1; i >= 0; i--) {
+        if (info->key_lines[i][0]) {
+            key_line(g, --row, info->key_lines[i]);
+        }
+    }
+}
+
+static void key_line(Grid *g, int32_t row, const char *text) {
+    int32_t len = (int32_t)strlen(text), col = (g->cols - len) / 2;
     plate_rows(g, col - 1, row, len + 2, 1);
-    grid_text(g, (CellPos){ col, row }, LEGEND_TEXT, LEGEND);
+    grid_text(g, (CellPos){ col, row }, text, LEGEND);
 }
 
 static void plate_rows(Grid *g, int32_t col, int32_t row, int32_t w, int32_t h) {
@@ -315,12 +338,15 @@ static void spark_row(Panel *p, const HudStats *s) {
 }
 
 static void text_right(Grid *g, int32_t end_col, int32_t row, const char *text, Rgb colour) {
+    if (!text) { /* a HudInfo that leaves a name out shows an empty value */
+        return;
+    }
     grid_text(g, (CellPos){ end_col - (int32_t)strlen(text), row }, text, colour);
 }
 
 /* three figures from a noon of 100000 to a night of 0.001 */
 static void fmt_lux(char *out, size_t n, float lux) {
-    int decimals = lux >= 100 ? 0 : lux >= 1 ? 1 : 4;
+    int decimals = lux >= 100 || lux <= 0 ? 0 : lux >= 1 ? 1 : 4;
     snprintf(out, n, "%.*f lux", decimals, (double)lux);
 }
 

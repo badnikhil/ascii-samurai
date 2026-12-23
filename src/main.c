@@ -12,6 +12,7 @@
 #include "input_script.h"
 #include "platform.h"
 #include "scene.h"
+#include "scene_panel.h"
 #include "settings.h"
 #include "stopwatch.h"
 #include "ui.h"
@@ -29,6 +30,8 @@
 
 typedef struct {
     bool headless;
+    bool debug;            /* the debug keys work */
+    const SceneDef *scene; /* NULL: the default */
     int32_t frames;
     int32_t almanac_day; /* --almanac: print that day's sun and moon and exit; 0 = not asked */
     int32_t start_day;   /* --start: the calendar day and hour the world begins at; 0 = not asked */
@@ -56,6 +59,7 @@ static bool parse_args(App *app, int argc, char **argv);
 static bool parse_value_arg(App *app, const char *key, const char *value);
 static bool parse_dump(Args *a, const char *spec);
 static bool parse_start(Args *a, const char *spec);
+static bool parse_scene(Args *a, const char *name);
 static void use_baked_cell_size(Settings *s);
 static bool app_init(App *app);
 static void app_free(App *app);
@@ -74,7 +78,7 @@ static void print_sim_summary(const Sim *sim);
 static int run_window(App *app);
 static void window_frame(App *app, double elapsed_s);
 static bool parse_menu_screen(const char *name, MenuScreen *out_screen);
-static void usage(void);
+static void usage(FILE *out);
 
 int main(int argc, char **argv) {
     App *app = calloc(1, sizeof *app);
@@ -86,7 +90,7 @@ int main(int argc, char **argv) {
     settings_load(&app->ui.settings, SETTINGS_PATH, stderr); /* a bad line warns; the game starts */
     app->ui.settings_path = SETTINGS_PATH;
     if (!parse_args(app, argc, argv)) {
-        usage();
+        usage(stderr);
         free(app);
         return 2;
     }
@@ -115,6 +119,7 @@ static bool parse_args(App *app, int argc, char **argv) {
             a->headless = true;
         } else if (!strcmp(key, "--debug")) {
             app->ui.hud = HUD_FULL;
+            a->debug = true;
         } else if (!strcmp(key, "--windowed")) {
             s->fullscreen = false;
         } else if (value && parse_value_arg(app, key, value)) {
@@ -151,6 +156,9 @@ static bool parse_value_arg(App *app, const char *key, const char *value) {
         long day = strtol(value, &end, 10);
         a->almanac_day = (int32_t)day;
         return *end == '\0' && day >= 1 && day <= ALMANAC_LAST_DAY;
+    }
+    if (!strcmp(key, "--scene")) {
+        return parse_scene(a, value);
     }
     if (!strcmp(key, "--start")) {
         return parse_start(a, value);
@@ -193,6 +201,14 @@ static bool parse_start(Args *a, const char *spec) {
     return end != hour_text && *end == '\0' && a->start_hour >= 0 && a->start_hour < 24;
 }
 
+static bool parse_scene(Args *a, const char *name) {
+    a->scene = scene_find(name);
+    if (!a->scene) {
+        fprintf(stderr, "main: there is no scene \"%s\"\n", name);
+    }
+    return a->scene != NULL;
+}
+
 /* Glyphs exist for a few cell sizes only; with any other one the game starts at the default. */
 static void use_baked_cell_size(Settings *s) {
     if (atlas_is_baked(s->cell_w, s->cell_h) &&
@@ -222,7 +238,11 @@ static bool app_init(App *app) {
     if (!view_out_init(&app->out, s->fb_w / s->cell_w, s->fb_h / s->cell_h)) {
         goto fail;
     }
-    app->input = input_create(&s->input);
+    InputConfig keys = s->input;
+    if (!app->args.debug) {
+        input_config_drop_debug_keys(&keys);
+    }
+    app->input = input_create(&keys);
     if (!app->input) {
         goto fail;
     }
@@ -251,11 +271,14 @@ static bool app_init(App *app) {
         goto fail;
     }
     hud_stats_init(&app->stats);
-    SimConfig sim_config = { .seed = s->seed };
-    if (!scene_init(&app->scene, &sim_config, s->view, s->cells_per_metre)) {
+    SceneConfig scene_config = { .def = app->args.scene,
+                                 .sim = { .seed = s->seed },
+                                 .view = s->view,
+                                 .cells_per_metre = s->cells_per_metre };
+    if (!scene_init(&app->scene, &scene_config)) {
         goto fail;
     }
-    if (app->args.start_day) {
+    if (app->args.start_day) { /* wins over the day and hour of the scene */
         scene_start_at(&app->scene, app->args.start_day, app->args.start_hour * CLOCK_HOUR_S);
     }
     return true;
@@ -312,11 +335,11 @@ static void app_run_steps(App *app, int32_t steps) {
     app->ms_step = (platform_seconds() - t0) * MS_PER_S / steps;
 }
 
-/* a headless step without --play: the scene's own script stands in for the keys */
+/* a headless step without --play */
 static void app_step_built_in_script(App *app) {
     double t0 = platform_seconds();
     Input in;
-    scene_script(&in, sim_step_count(&app->scene.sim));
+    scene_script(&app->scene, &in);
     if (app->args.record_path) {
         input_script_append(&app->script, &in);
     }
@@ -355,24 +378,16 @@ static void app_submit(App *app) {
 }
 
 static void draw_hud(App *app) {
-    const Scene *s = &app->scene;
-    const SkyLight *sky = sim_sky(&s->sim);
     HudInfo info = { .renderer = glr_renderer_short(),
                      .gl_version = glr_gl_version(),
-                     .view_name = view_of(s->view)->name,
                      .display_period_ms = (float)MS_PER_S / (float)platform_display_hz(),
-                     .cols_per_m = s->camera.cells_per_metre,
-                     .cam_x_m = s->camera.look_at.x,
-                     .cam_y_m = s->camera.look_at.y,
-                     .step = sim_step_count(&s->sim),
-                     .seed = sim_seed(&s->sim),
-                     .sim_time_s = (float)sim_time_s(&s->sim),
-                     .entities = s->sim.world.nents,
-                     .time = clock_time_of_day(sim_clock(&s->sim)),
-                     .day_of_year = sim_clock(&s->sim)->day_of_year,
-                     .sun_lux = sky->sun_lux * fmaxf(sky->sun_dir.z, 0),
-                     .sky_lux = sky->sky_lux,
-                     .moon_lux = sky->moon_lux * fmaxf(sky->moon_dir.z, 0) };
+                     .pace = debug_pace_name(&app->ui.pace) };
+    if (app->ui.hud == HUD_FULL) {
+        scene_panel_info(&app->scene, &info);
+        if (app->args.debug) {
+            scene_panel_keys(app->scene.def, &info);
+        }
+    }
     hud_draw(&app->hud, app->ui.hud, &app->stats, &info);
 }
 
@@ -491,17 +506,22 @@ static bool parse_menu_screen(const char *name, MenuScreen *out_screen) {
     return true;
 }
 
-static void usage(void) {
+static void usage(FILE *out) {
     fprintf(
-        stderr,
-        "usage: game [--windowed] [--hud off|compact|full] [--view topdown|side] [--seed N]\n"
-        "            [--debug]   short for --hud full\n"
+        out,
+        "usage: game [--scene NAME] [--windowed] [--hud off|compact|full]\n"
+        "            [--view topdown|side] [--seed N]\n"
+        "            [--debug]   the F1 panel, and the debug keys work\n"
         "            [--headless --frames N --dump <frame>:<still.ppm> ...]\n"
         "            [--menu main|settings]   start with the pause menu open (for stills)\n"
         "            [--start DAY:HOUR]   the world begins on day 1..365 at that hour: 186:23.5\n"
         "            [--night dark|readable]\n"
         "            [--almanac DAY]   the sun and the moon through day 1..365 as a table\n"
         "            [--record <input.script> | --play <input.script>]\n"
-        "settings: %s (key=value)\n",
+        "settings: %s (key=value)\n"
+        "scenes:\n",
         SETTINGS_PATH);
+    for (int32_t i = 0; i < scene_count(); i++) {
+        fprintf(out, "    %-10s %s\n", scene_at(i)->name, scene_at(i)->summary);
+    }
 }
