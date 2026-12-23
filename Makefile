@@ -36,7 +36,7 @@ RUN     = nice -n 19
 #   tests/gl_<module>.c     tests that need SDL or open the hidden GL window
 #   tests/bench_<module>.c  bench lines
 ENGINE   = $(filter-out src/main.c, $(wildcard src/*.c))
-HEADLESS = $(filter-out src/platform.c src/glr.c, $(ENGINE))
+HEADLESS = $(filter-out src/platform.c src/glr%.c, $(ENGINE))
 TESTS    = $(wildcard tests/test_*.c)
 GL_TESTS = $(wildcard tests/gl_*.c)
 BENCHES  = $(wildcard tests/bench_*.c)
@@ -82,7 +82,7 @@ build/debug/test: $(call objects,debug,tests/check.c $(TESTS) $(GL_TESTS) $(ENGI
 	$(CC) $(DEBUG) -o $@ $^ $(LDLIBS)
 
 # Linking this is the check: the headless tests and the modules they cover must build
-# without platform.c, glr.c and SDL.
+# without platform.c, glr*.c and SDL.
 build/release/test-headless: $(call objects,release,tests/check.c $(TESTS) $(HEADLESS))
 	$(CC) $(RELEASE) -o $@ $^ -lm
 
