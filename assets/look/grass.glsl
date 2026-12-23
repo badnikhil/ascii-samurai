@@ -18,7 +18,9 @@ void main() {
     vec2 xy = aTile - origin.xy + TILE_M * vec2(unit(seed), unit(more));
     vec2 near_uv = (xy - awake.xy) / awake.zw;
     bool is_near = all(greaterThan(near_uv, vec2(0.002))) && all(lessThan(near_uv, vec2(0.998)));
-    vec4 tuft = is_near ? texture(uTuftNear, near_uv) : texture(uTuftMap, (xy - map.xy) / map.zw);
+    // of a cell close by, not always its own: the fields end in tufts and not along the cells' edges
+    vec2 aside = (vec2(unit(hash_u(seed ^ 0x31u)), unit(hash_u(seed ^ 0x32u))) - 0.5) * 0.6;
+    vec4 tuft = is_near ? texture(uTuftNear, near_uv + aside / awake.zw) : texture(uTuftMap, (xy + aside - map.xy) / map.zw);
     float pick = unit(most);
     if (pick > tuft.r * 1.05 || tuft.g < 0.012) return;
     vec3 root = vec3(xy, height_at(xy));
@@ -71,7 +73,7 @@ void main() {
     vAt = vec2(c.x * 0.5 + 0.5, 1.0 - c.y);
     vGlyph = 92.0;
     if (is_head) {
-        float r = max(0.017, 3.6 * px);
+        float r = min(max(0.014, 3.4 * px), 9.0 * px);
         pos = a + way * seg + (side * c.x + cross(look, side) * (c.y * 2.0 - 1.0)) * r;
         vGlyph = (more & 3u) == 0u ? 10.0 : 79.0;
     }

@@ -93,7 +93,7 @@ vec3 sky_colour(vec3 way) {
     vec2 to_glow = to_sun.xy / max(length(to_sun.xy), 1e-4);
     float round_ = 0.5 + 0.5 * dot(way.xy / max(length(way.xy), 1e-4), to_glow);
     vec3 glow = glow_rgb.rgb * (pow(round_, 5.0) * exp(-7.0 * up) + 0.22 * round_ * exp(-3.0 * up));
-    return mix(horizon.rgb, zenith.rgb, 1.0 - exp(-4.5 * up)) + glow;
+    return mix(horizon.rgb, zenith.rgb, 1.0 - exp(-6.0 * up)) + glow;
 }
 vec3 haze(vec3 colour, vec3 pos) {
     if (!has(HAZE)) return colour;

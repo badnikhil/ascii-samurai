@@ -14,7 +14,7 @@
 #define GLOW_LEVEL 0.13f /* of a sun on the horizon */
 #define ZENITH_LEVEL 0.006f
 #define DAY_SUN_Z 0.42f /* the sun this high (sine): the sky is as blue as it gets */
-static const Rgbf DAY_HORIZON = { 0.300f, 0.440f, 0.560f }, DAY_ZENITH = { 0.030f, 0.105f, 0.330f };
+static const Rgbf DAY_HORIZON = { 0.210f, 0.400f, 0.620f }, DAY_ZENITH = { 0.010f, 0.070f, 0.330f };
 
 static Rgbf towards_white(Rgbf hue, float kept);
 
