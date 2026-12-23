@@ -705,7 +705,8 @@ TEST(hero_hash_sees_every_part_of_her) {
                              &hero.walked_m,      &hero.bow_to.x,     &hero.bow_to.y,
                              &hero.vel_mps.x,     &hero.vel_mps.y,    &hero.accel_mps2.x,
                              &hero.accel_mps2.y,  &hero.facing_rad,   &hero.heading_rad,
-                             &hero.turn_radps };
+                             &hero.turn_radps,    &hero.wants_mps.x,  &hero.wants_mps.y,
+                             &hero.strives.x,     &hero.strives.y };
     uint32_t hash = hero_hash(&hero);
     for (size_t i = 0; i < sizeof parts / sizeof parts[0]; i++) {
         *parts[i] += 1;

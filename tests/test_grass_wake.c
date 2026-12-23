@@ -6,6 +6,7 @@
 
 #include "clock.h"
 #include "grass_wake.h"
+#include "hash.h"
 
 #define LEG_RADIUS_M 0.06f
 #define WALK_MPS 1.35f
@@ -81,6 +82,51 @@ TEST(wake_is_beside_the_cells_that_it_can_reach) {
     CHECK(grass_wakes_beside(&wake, (GroundCell){ -12, 0 }, 1) == 0);
     CHECK(grass_wakes_beside(&wake, (GroundCell){ 18, 0 }, 1) == 1);
     CHECK(grass_wakes_beside(&wake, (GroundCell){ 28, 0 }, 1) == 0);
+}
+
+/* What lies still has been in one place only, however long it lies there: asking every blade about
+ * every step of it is what made stones in the grass slow. */
+TEST(body_that_lies_still_has_a_path_of_one_place) {
+    static Grass grass;
+    memset(&grass, 0, sizeof grass);
+    leg_goes_on(&grass, (Vec2){ 2.9f, 1 });
+    leg_goes_on(&grass, (Vec2){ 3, 1 });
+    CHECK_INT(grass_wake_of(&grass, 0, 0).steps, 2);
+    for (int32_t i = 0; i < GRASS_PATH_STEPS; i++) {
+        leg_goes_on(&grass, (Vec2){ 3, 1 });
+    }
+    CHECK_INT(grass_wake_of(&grass, 0, 0).steps, 1);
+}
+
+/* Blades of every length round a path that turns: one that is said to be out of reach is not bent
+ * by any step of it, and one next to the path is in reach. */
+TEST(wake_out_of_reach_bends_no_blade) {
+    static Grass grass;
+    memset(&grass, 0, sizeof grass);
+    for (int32_t i = 0; i < 20; i++) {
+        leg_goes_on(&grass, (Vec2){ 0.05f * (float)i, 0.02f * (float)(i * i % 13) });
+    }
+    const GrassWake wakes[2] = { { .now.radius_m = -100 }, grass_wake_of(&grass, 0, 0) };
+    int32_t out_of_reach = 0, bent = 0, wrong = 0;
+    for (int32_t i = 0; i < 20000; i++) {
+        const Vec2 lean = { hash_unit(i, 0, 1) - 0.5f, hash_unit(i, 0, 2) - 0.5f };
+        const GrassRod rod = { { 5 * hash_unit(i, 0, 3) - 2, 5 * hash_unit(i, 0, 4) - 2 },
+                               0.1f + hash_unit(i, 0, 5),
+                               lean,
+                               lean };
+        const Vec2 in_wake = grass_lean_in_wake(&wakes[1], &rod, LENGTH_M);
+        const Vec2 beside = grass_lean_beside(&rod, &wakes[1].now);
+        const bool is_bent =
+            in_wake.x != lean.x || in_wake.y != lean.y || beside.x != lean.x || beside.y != lean.y;
+        const uint64_t in_reach = grass_wakes_in_reach(wakes, &rod, 2);
+        bent += is_bent;
+        out_of_reach += in_reach == 0;
+        wrong += (is_bent && in_reach != 2) || in_reach > 2;
+    }
+    printf("    of 20000 blades %d are bent, %d are out of reach\n", bent, out_of_reach);
+    CHECK(bent > 100);
+    CHECK(out_of_reach > 8000);
+    CHECK_INT(wrong, 0);
 }
 
 /* the one obstacle of the grass, a step later */

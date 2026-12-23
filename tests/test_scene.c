@@ -31,6 +31,7 @@ static void scripted_run_teardown(ScriptedRun *fixture);
 static void run_script(Scene *scene, int32_t steps);
 static uint32_t grids_hash_after_the_script(ScriptedRun *run, ViewKind view);
 static SceneConfig config_of(const Settings *settings, ViewKind view);
+static CellPos only_block(const Grid *grid);
 static void press(Scene *scene, Action action);
 
 FIXTURE(ScriptedRun, scripted_run_setup, scripted_run_teardown)
@@ -179,20 +180,79 @@ TEST(grade_is_the_scenes_light_as_its_eye_sees_it) {
     scene_shutdown(&scene);
 }
 
-/* one map, whichever view it was opened from */
-TEST(the_map_has_the_colours_of_the_view_from_above) {
+/* the light of noon and no shadows, from whichever view and at whatever hour it is opened */
+TEST(the_map_is_as_easy_to_read_at_midnight_as_at_noon) {
     Scene scene;
     REQUIRE(scene_init(&scene, &(SceneConfig){ NULL, { .seed = 1 }, VIEW_TOPDOWN, 16.0f }));
+    ViewOut out;
+    REQUIRE(view_out_init(&out, 320, 90));
     scene_start_at(&scene, 172, 12 * CLOCK_HOUR_S);
     const GlrGrade from_above = scene_grade(&scene, NIGHT_DARK);
-    scene.view = VIEW_SIDE;
-    const GlrGrade from_the_side = scene_grade(&scene, NIGHT_DARK);
-    scene.map = true;
-    const GlrGrade map = scene_grade(&scene, NIGHT_DARK);
-    CHECK_NEAR(map.air.b, from_above.air.b, 0);
-    CHECK_NEAR(map.air.r, from_above.air.r, 0);
-    CHECK(from_the_side.air.b != from_above.air.b);
+    for (int32_t hour = 0; hour < 24; hour += 6) {
+        scene_start_at(&scene, 172, hour * CLOCK_HOUR_S);
+        scene.view = hour % 12 == 0 ? VIEW_SIDE : VIEW_TOPDOWN;
+        scene.map = true;
+        const GlrGrade map = scene_grade(&scene, NIGHT_DARK);
+        CHECK_REL(map.light.g, from_above.light.g, 0.03);
+        CHECK_REL(map.air.g, from_above.air.g, 0.03);
+        CHECK_NEAR(map.colour, 1, 0);
+        scene_draw(&scene, 1, &out);
+        CHECK(!out.shadows.on);
+        scene.map = false;
+        scene_draw(&scene, 1, &out);
+        CHECK(out.shadows.on || hour == 0);
+    }
+    view_out_free(&out);
     scene_shutdown(&scene);
+}
+
+/* Level ground 126 m deep on 90 rows. The block is where she is at any moment, the frame round it
+ * half of the time; at the very edge the rest of it is left out. */
+TEST(a_blinking_mark_shows_on_the_map_where_she_is) {
+    Scene scene;
+    REQUIRE(scene_init(&scene, &(SceneConfig){ scene_find("flat"), { .seed = 1 }, VIEW_SIDE, 16 }));
+    ViewOut out;
+    REQUIRE(view_out_init(&out, 320, 90));
+    scene.map = true;
+    static const Vec2 PLACES[] = { { 40, 90 }, { 100, 21 }, { 64, 1.5f } };
+    for (int32_t i = 0; i < 3; i++) {
+        sim_place_hero(&scene.sim, PLACES[i]);
+        const float middle_m = scene.sim.terrain.last_x_m / 2, cpm = 180 / (2 * middle_m);
+        int32_t framed = 0;
+        for (int32_t step = 0; step < SIM_HZ; step++) {
+            scene.sim.clock.step = (uint32_t)step;
+            scene_draw(&scene, 1, &out);
+            const CellPos at = only_block(&out.world);
+            CHECK_NEAR((float)at.col + 0.5f, 160 + (PLACES[i].x - middle_m) * cpm, 1);
+            CHECK_NEAR((float)at.row + 0.5f, 45 - (PLACES[i].y - middle_m) * cpm / 2, 1);
+            const int32_t index = at.col + at.row * out.world.cols;
+            const Cell *her = &out.world.cells[index];
+            CHECK(her->r > 200 && her->g < 100);
+            CHECK(out.world.flags[index] & CELL_EMISSIVE);
+            framed += her[2].glyph == GLYPH_BOX_V && her[-2].glyph == GLYPH_BOX_V &&
+                      her[-2 - out.world.cols].glyph == GLYPH_BOX_TL;
+        }
+        CHECK_INT(framed, SIM_HZ / 2);
+    }
+    scene.map = false;
+    scene_draw(&scene, 1, &out);
+    CHECK_INT(only_block(&out.world).col, -1);
+    view_out_free(&out);
+    scene_shutdown(&scene);
+}
+
+/* column -1 if there is none, or more than one */
+static CellPos only_block(const Grid *grid) {
+    CellPos at = { -1, -1 };
+    for (int32_t i = 0; i < grid->cols * grid->rows; i++) {
+        if (grid->cells[i].glyph == GLYPH_BLOCK_8) {
+            if (at.row >= 0) {
+                return (CellPos){ -1, -1 };
+            }
+            at = (CellPos){ i % grid->cols, i / grid->cols };
+        }
+    }
+    return at;
 }
 
 /* the start is no change of light; an hour that jumps in play is one, and the eye then follows */

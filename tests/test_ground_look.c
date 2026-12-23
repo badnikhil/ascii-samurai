@@ -2,6 +2,7 @@
 #include "check.h"
 
 #include <math.h>
+#include <stdio.h>
 
 #include "rgbf.h"
 #include "view.h"
@@ -14,10 +15,11 @@
 static const LookLattice FINE = { 1 / CPM, CELL_ASPECT / CPM, { 0, 0 } };
 
 typedef struct { /* a plane, in a row of cells and its neighbours */
-    float height_m[3][COLS + 2], stream_root_m[COLS];
+    float height_m[3][COLS + 2], rise_north[COLS], rise_east[COLS], stream_root_m[COLS];
 } Plane;
 
 static void lay_plane(Plane *plane, LookSpan span, Vec2 rise, float at_origin_m);
+static LookRelief relief_of(const Plane *plane);
 static void looks_of(const Plane *plane, float sea_level_m, LookSpan span, LookCode *out_codes);
 static int32_t paper_kind(LookCode code);
 static int32_t mark_of(LookCode code);
@@ -95,8 +97,7 @@ TEST(cracks_do_not_depend_on_the_row_that_was_drawn_before) {
         Plane plane;
         LookCode in_order[COLS], alone[COLS];
         lay_plane(&plane, span, (Vec2){ 0.9f, 0 }, 0);
-        const LookRelief relief = { plane.height_m[0], plane.height_m[1], plane.height_m[2],
-                                    plane.stream_root_m };
+        const LookRelief relief = relief_of(&plane);
         ground_look_row(&FINE, TERRAIN_NO_SEA, span, &relief, &going_north, in_order);
         looks_of(&plane, TERRAIN_NO_SEA, span, alone);
         for (int32_t i = 0; i < COLS; i++) {
@@ -128,6 +129,98 @@ TEST(height_lines_stand_every_half_metre_of_height) {
     CHECK(lines > 400); /* of 800: the noise breaks them up */
     CHECK_INT(elsewhere, 0);
     CHECK_INT(others, 0);
+}
+
+/* A rise of 8 cm a metre is level to the eye: lines on it would tell nothing. */
+TEST(level_earth_has_no_height_lines) {
+    int32_t lines = 0;
+    for (int32_t row = -900; row < -700; row++) {
+        const LookSpan span = { 1600, row, COLS, 1 };
+        Plane plane;
+        LookCode codes[COLS];
+        lay_plane(&plane, span, (Vec2){ 0.06f, 0.05f }, 0);
+        looks_of(&plane, TERRAIN_NO_SEA, span, codes);
+        for (int32_t i = 0; i < COLS; i++) {
+            lines += mark_of(codes[i]) >= MARK_CONTOUR;
+        }
+    }
+    CHECK_INT(lines, 0);
+}
+
+/* Level ground and a steep hillside meet along a line of posts, once to the east of it and once to
+ * the north. The rock begins there, but not along a straight line. */
+TEST(border_of_the_rock_is_not_as_straight_as_the_posts) {
+    for (int32_t is_north = 0; is_north < 2; is_north++) {
+        static Sim sim;
+        ground_level(&sim, 5);
+        Terrain *t = &sim.terrain;
+        for (int32_t i = 0; i < t->posts_x * t->posts_y; i++) {
+            const int32_t past = (is_north ? i / t->posts_x : i % t->posts_x) - 60;
+            t->height[i] = 5 + 1.2f * (float)(past > 0 ? past : 0);
+        }
+        terrain_update_height_bounds(t);
+        ViewOut out;
+        REQUIRE(view_out_init(&out, 320, 90));
+        const Vec3 at = { 60, 60 - 5 * OBLIQUE_Z, 5 };
+        const Camera camera = { at, at, CPM };
+        const ViewScene scene = { .sim = &sim, .camera = &camera, .alpha = 1, .focus = at };
+        view_draw(VIEW_TOPDOWN, &scene, &out);
+        const GroundSheet *sheet = &out.ground_sheet;
+        const float m_per_cell = is_north ? CELL_ASPECT / CPM : 1 / CPM;
+        const int32_t post = is_north ? -(int32_t)(60 / m_per_cell) : (int32_t)(60 / m_per_cell);
+        const int32_t first = is_north ? sheet->known.col0 : sheet->known.row0;
+        const int32_t reach = (int32_t)(1 / m_per_cell);
+        int32_t rock[2 * COLS] = { 0 }, lines = 0, straight = 0;
+        double sum = 0;
+        for (; lines < (is_north ? 2 * COLS : 80); lines++) {
+            for (int32_t k = -reach; k < reach; k++) { /* rows go south */
+                const int32_t across = post + k, along = first + lines;
+                const int32_t index = is_north ? ground_sheet_index(sheet, along, across)
+                                               : ground_sheet_index(sheet, across, along);
+                rock[lines] += paper_kind(sheet->code[index]) == GROUND_ROCK;
+            }
+            sum += (rock[lines] - reach) * (double)m_per_cell;
+            straight += lines > 0 && rock[lines] == rock[lines - 1];
+        }
+        printf("    %s: rock begins %.2f m past the post, as in the line before in %d of %d\n",
+               is_north ? "north" : "east", -sum / lines, straight, lines);
+        CHECK_NEAR(sum / lines, 0, 0.15);
+        CHECK(straight < lines * 9 / 10);
+        view_out_free(&out);
+    }
+}
+
+/* South of y = 60 it is level; from there to y = 61 furrows 0.9 m deep begin that run north, so
+ * half way between the posts of a row it gets steeper to the east with every cell. Three quarters
+ * of the way up it is steep enough for rock. */
+TEST(slope_to_the_east_grows_from_one_row_of_posts_to_the_next) {
+    static Sim sim;
+    ground_level(&sim, 5);
+    Terrain *t = &sim.terrain;
+    for (int32_t i = 0; i < t->posts_x * t->posts_y; i++) {
+        t->height[i] = 5 + (i / t->posts_x > 60 && i % t->posts_x % 2 ? 0.9f : 0);
+    }
+    terrain_update_height_bounds(t);
+    ViewOut out;
+    REQUIRE(view_out_init(&out, 320, 90));
+    const Vec3 at = { 60, 60 - 5 * OBLIQUE_Z, 5 };
+    const Camera camera = { at, at, CPM };
+    const ViewScene scene = { .sim = &sim, .camera = &camera, .alpha = 1, .focus = at };
+    view_draw(VIEW_TOPDOWN, &scene, &out);
+    const GroundSheet *sheet = &out.ground_sheet;
+    int32_t rock = 0, places = 0;
+    for (int32_t x = 52; x < 68; x++) {
+        const int32_t col = (int32_t)(((float)x + 0.5f) * CPM);
+        const int32_t row = -(int32_t)(60.8f * CPM / CELL_ASPECT) - 1;
+        for (int32_t i = -2; i < 2; i++) {
+            const LookCode code = sheet->code[ground_sheet_index(sheet, col + i, row)];
+            rock += paper_kind(code) == GROUND_ROCK;
+            places++;
+        }
+    }
+    printf("    rock in %d of %d places\n", rock, places);
+    CHECK(rock > places * 3 / 4);
+    view_out_free(&out);
 }
 
 /* Up a column of level sand every ripple begins once, in half a metre or 4 rows: the marks go from
@@ -191,13 +284,19 @@ static void lay_plane(Plane *plane, LookSpan span, Vec2 rise, float at_origin_m)
         plane->height_m[i / (COLS + 2)][i % (COLS + 2)] = at_origin_m + rise.x * x + rise.y * y;
     }
     for (int32_t i = 0; i < COLS; i++) {
+        plane->rise_north[i] = rise.y;
+        plane->rise_east[i] = rise.x;
         plane->stream_root_m[i] = 0;
     }
 }
 
+static LookRelief relief_of(const Plane *plane) {
+    return (LookRelief){ plane->height_m[0], plane->height_m[1], plane->height_m[2],
+                         plane->rise_north,  plane->rise_east,   plane->stream_root_m };
+}
+
 static void looks_of(const Plane *plane, float sea_level_m, LookSpan span, LookCode *out_codes) {
-    const LookRelief relief = { plane->height_m[0], plane->height_m[1], plane->height_m[2],
-                                plane->stream_root_m };
+    const LookRelief relief = relief_of(plane);
     LookMemory memory = { .row = INT32_MIN };
     ground_look_row(&FINE, sea_level_m, span, &relief, &memory, out_codes);
 }

@@ -33,6 +33,16 @@
 /* Walking through light brush takes 1.2 times the work of a road, through heavy brush 1.5 times
  * (Pandolf, Givoni and Goldman 1977). Taken for grass of 0.4 and 1 m. */
 #define GRASS_WORK_PER_M 0.5f
+/* She feels the ground over the length of a step, not in one point: the slope of the terrain jumps
+ * at every post, and she would climb the one side of it and slide down the other for ever. */
+#define FOOTING_M 0.25f /* each way */
+#define CLIMBS                                                                        \
+    0.96f /* she tries no slope steeper than this part of the steepest that holds her \
+           */
+/* Held up: she makes no more than this part of the speed she wants ... */
+#define FREE_SHARE 0.7f
+#define HELD_MPS 0.5f /* ... and is slower than this */
+#define STRIVE_EASE_S 0.2f
 #define ON_TERRAIN_M 0.01f /* higher above it than this she stands on something, which is level */
 #define FELT_SHIFT_M 1e-3f /* being moved by less than this alone is not felt */
 #define HERO_RESTITUTION 0.1f /* flesh and cloth hardly throw a stone back; not measured */
@@ -47,11 +57,15 @@ typedef struct { /* the ground under her */
     Vec2 slope;  /* rise over run to the east and to the north */
     Vec2 pull;   /* what gravity does to her sideways without friction, m/s^2 */
     float grip_mps2;
+    Vec2 ahead;        /* the slope a step ahead of her, on the way of the keys */
+    float holds;       /* the steepest slope that does */
     float pace_factor; /* what the grass leaves of her pace */
 } Foothold;
 
-static Foothold foothold_at(const Entity *body, const HeroFooting *footing);
-static Vec2 velocity_wanted(Hero *hero, const Input *in, const Foothold *foothold, float dt_s);
+static Foothold foothold_at(const Entity *body, const HeroFooting *footing, Vec2 way);
+static Vec2 slope_felt(const Terrain *t, Vec2 at);
+static Vec2 velocity_wanted(Vec2 move, float pace_mps, const Foothold *foothold);
+static Vec2 along_the_rock(Vec2 move, const Foothold *foothold);
 static Vec2 way_wanted(Hero *hero, const Input *in);
 static bool is_behind(const Hero *hero, Vec2 way);
 static float stopping_way_m(float speed_mps);
@@ -62,6 +76,7 @@ static Vec2 steered(Hero *hero, Vec2 vel, Vec2 wanted);
 static Vec2 side_of_bow(const Hero *hero, Vec2 vel, Vec2 key);
 static float left_of(float gap, Closing how, float dt_s);
 static void turn(Hero *hero, Vec2 vel, Vec2 wanted, float dt_s);
+static Vec2 held_up(const Hero *hero, bool grounded);
 static Vec2 at_most(Vec2 v, float limit);
 static Vec3 body_at(const Entity *hero, Vec3 feet);
 
@@ -82,13 +97,16 @@ void hero_take_step(Hero *hero, Vec2 way) {
 
 void hero_step_control(Hero *hero, Entity *body, const Input *in, const HeroFooting *footing) {
     const float dt_s = footing->dt_s;
-    const Foothold foothold = foothold_at(body, footing);
-    const Vec2 wanted = velocity_wanted(hero, in, &foothold, dt_s);
+    const Vec2 move = way_wanted(hero, in);
+    const Foothold foothold = foothold_at(body, footing, vec2_norm(move));
+    const float pace_mps = pace_wanted(hero, in, dt_s);
+    const Vec2 wanted = velocity_wanted(along_the_rock(move, &foothold), pace_mps, &foothold);
+    hero->wants_mps = velocity_wanted(move, pace_mps, &foothold);
     hero->turn_radps = 0;
     if (body->grounded) {
         const Vec2 had = { body->vel.x, body->vel.y };
         const Vec2 vel = pushed(had, steered(hero, had, wanted), &foothold, dt_s);
-        turn(hero, vel, wanted, dt_s);
+        turn(hero, vel, hero->wants_mps, dt_s);
         body->vel.x = vel.x;
         body->vel.y = vel.y;
     }
@@ -106,6 +124,21 @@ void hero_note_motion(Hero *hero, const Entity *body, float dt_s) {
     hero->vel_mps = vel_mps;
     const float speed_mps = vec2_len(vel_mps);
     hero->walked_m = speed_mps > 0 ? hero->walked_m + speed_mps * dt_s : 0;
+    hero->strives =
+        vec2_lerp(hero->strives, held_up(hero, body->grounded), 1 - expf(-dt_s / STRIVE_EASE_S));
+}
+
+/* What she is held back by just now, of length 0 to 1. Who only sets out is on the way to the
+ * speed she wants; who is held neither has it nor comes nearer to it. */
+static Vec2 held_up(const Hero *hero, bool grounded) {
+    const float wants_mps = vec2_len(hero->wants_mps), speed_mps = vec2_len(hero->vel_mps);
+    if (!grounded || wants_mps == 0) {
+        return (Vec2){ 0, 0 };
+    }
+    const Vec2 way = vec2_scale(hero->wants_mps, 1 / wants_mps);
+    const Vec2 soon = vec2_add(hero->vel_mps, vec2_scale(hero->accel_mps2, RUN_EASE_S));
+    const float has = clampf(vec2_dot(soon, way) / (FREE_SHARE * wants_mps), 0, 1);
+    return vec2_scale(way, (1 - has) * fmaxf(1 - speed_mps / HELD_MPS, 0));
 }
 
 HeroMotion hero_motion(const Hero *hero, const Entity *body) {
@@ -115,7 +148,8 @@ HeroMotion hero_motion(const Hero *hero, const Entity *body) {
                          .grounded = body->grounded,
                          .accel_mps2 = hero->accel_mps2,
                          .heading_rad = hero->heading_rad,
-                         .turn_radps = hero->turn_radps };
+                         .turn_radps = hero->turn_radps,
+                         .strives = hero->strives };
 }
 
 uint32_t hero_hash(const Hero *hero) {
@@ -125,7 +159,8 @@ uint32_t hero_hash(const Hero *hero) {
                             hero->walked_m,      hero->bow_to.x,     hero->bow_to.y,
                             hero->vel_mps.x,     hero->vel_mps.y,    hero->accel_mps2.x,
                             hero->accel_mps2.y,  hero->facing_rad,   hero->heading_rad,
-                            hero->turn_radps };
+                            hero->turn_radps,    hero->wants_mps.x,  hero->wants_mps.y,
+                            hero->strives.x,     hero->strives.y };
     const uint8_t flags = (uint8_t)(hero->sprints | hero->bows << 1 | hero->faces_on << 2);
     return fnv1a_bytes(fnv1a_bytes(FNV1A_OFFSET_BASIS, state, sizeof state), &flags, sizeof flags);
 }
@@ -140,23 +175,47 @@ float hero_grass_factor(float grass_m) {
     return 1 / sqrtf(1 + GRASS_WORK_PER_M * grass_m);
 }
 
-static Foothold foothold_at(const Entity *body, const HeroFooting *footing) {
-    const TerrainSample ground = terrain_sample(footing->terrain, body->pos.x, body->pos.y);
-    const bool on_terrain = body->pos.z <= (float)ground.height_m + ON_TERRAIN_M;
-    const Vec2 slope = on_terrain ? (Vec2){ ground.slope_x, ground.slope_y } : (Vec2){ 0, 0 };
+static Foothold foothold_at(const Entity *body, const HeroFooting *footing, Vec2 way) {
+    const Terrain *t = footing->terrain;
+    const Vec2 at = { body->pos.x, body->pos.y };
+    const bool on_terrain = body->pos.z <= terrain_height(t, at.x, at.y) + ON_TERRAIN_M;
+    const Vec2 level = { 0, 0 };
+    const Vec2 slope = on_terrain ? slope_felt(t, at) : level;
+    const Vec2 ahead = on_terrain ? slope_felt(t, vec2_add(at, vec2_scale(way, FOOTING_M))) : level;
     const SurfaceQuery *q = footing->surface;
-    const float friction = q->materials[surface_material_at(q, body->pos.x, body->pos.y)].friction;
+    const float friction = q->materials[surface_material_at(q, at.x, at.y)].friction;
     const float upright_sq = 1 / (1 + vec2_dot(slope, slope)); /* cos^2 of the slope's angle */
-    return (Foothold){ slope, vec2_scale(slope, -GRAVITY_MPS2 * upright_sq),
-                       friction * GRAVITY_MPS2 * sqrtf(upright_sq),
-                       hero_grass_factor(footing->grass_m) };
+    return (Foothold){ .slope = slope,
+                       .pull = vec2_scale(slope, -GRAVITY_MPS2 * upright_sq),
+                       .grip_mps2 = friction * GRAVITY_MPS2 * sqrtf(upright_sq),
+                       .ahead = ahead,
+                       .holds = friction,
+                       .pace_factor = hero_grass_factor(footing->grass_m) };
 }
 
-static Vec2 velocity_wanted(Hero *hero, const Input *in, const Foothold *foothold, float dt_s) {
-    const Vec2 move = way_wanted(hero, in), way = vec2_norm(move);
-    const float full = fminf(vec2_len(move), 1); /* a stick pushed half way: half the pace */
-    const float pace_mps = foothold->pace_factor * pace_wanted(hero, in, dt_s);
-    return vec2_scale(way, full * pace_mps * hero_slope_factor(vec2_dot(foothold->slope, way)));
+static Vec2 slope_felt(const Terrain *t, Vec2 at) {
+    const float east = terrain_height(t, at.x + FOOTING_M, at.y);
+    const float west = terrain_height(t, at.x - FOOTING_M, at.y);
+    const float north = terrain_height(t, at.x, at.y + FOOTING_M);
+    const float south = terrain_height(t, at.x, at.y - FOOTING_M);
+    return vec2_scale((Vec2){ east - west, north - south }, 1 / (2 * FOOTING_M));
+}
+
+/* `move` as long as the stick is pushed: half way is half the pace */
+static Vec2 velocity_wanted(Vec2 move, float pace_mps, const Foothold *foothold) {
+    const Vec2 way = vec2_norm(move);
+    const float full = fminf(vec2_len(move), 1);
+    const float slope_factor = hero_slope_factor(vec2_dot(foothold->slope, way));
+    return vec2_scale(way, full * foothold->pace_factor * pace_mps * slope_factor);
+}
+
+/* What is too steep for her a step ahead takes the part of her way that leads up into it, as a wall
+ * would. */
+static Vec2 along_the_rock(Vec2 move, const Foothold *foothold) {
+    const Vec2 up = vec2_norm(foothold->ahead);
+    const float into = vec2_dot(move, up);
+    const bool climbs = vec2_len(foothold->ahead) <= CLIMBS * foothold->holds;
+    return climbs || into <= 0 ? move : vec2_sub(move, vec2_scale(up, into));
 }
 
 /* The key's, or without one that of the step she has begun, until she has to stop for its end.

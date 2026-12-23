@@ -28,7 +28,6 @@ static const struct {
     Rgb edge, fill;
 } FIGURE_COLOURS[FIGURE_STUFF_COUNT] = {
     [FIGURE_PERSON] = { { 235, 60, 60 }, { 235, 235, 240 } },
-    [FIGURE_STONE] = { { 150, 155, 165 }, { 205, 210, 220 } },
     [FIGURE_WOOD] = { { 120, 78, 44 }, { 176, 124, 74 } },
 };
 

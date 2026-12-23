@@ -33,7 +33,12 @@
 #define RUN_EASE_S 0.15f
 #define SPEED_EASE_S 0.10f
 #define PUSH_EASE_S 0.08f
-#define PUSH_MAX_MPS2 7.0f /* what shoes on dry ground hold, a friction of 0.7 */
+#define PUSH_MAX_MPS2 7.0f  /* what shoes on dry ground hold, a friction of 0.7 */
+#define CREEP_MPS 0.35f     /* slower than this no stride of hers carries her on */
+#define CREEP_AHEAD_S 0.25f /* and will be slower than that so much later */
+#define CLIMB_EASE_S 0.25f
+#define CLIMB_FULL_MPS 0.15f /* from here on she bends to a slope as far as it asks */
+#define CLIMB_FELT_M 0.5f    /* the slope before her is the rise over this way */
 #define LOOK_MAX_RAD (PI_F / 4)
 #define LOOK_EASE_S 0.08f
 #define LOOK_MAX_RADPS 6.0f /* on top of the body's */
@@ -48,6 +53,8 @@
 static void track_motion(HeroGait *gait, const GaitStep *now);
 static float gait_change_mps(void);
 static Vec2 push_felt(HeroGait *gait, const GaitStep *now);
+static bool creeps(const HeroMotion *motion);
+static float climb_before(const HeroGait *gait, const GaitStep *now);
 static void turn_to_face(HeroGait *gait, const GaitStep *now);
 static float closer(float gap, float ease_s, float most, float dt_s);
 static Stride stride_at(float speed_mps, float run);
@@ -63,7 +70,7 @@ void hero_gait_stand(HeroGait *gait, const HeroMotion *motion, const Terrain *te
     gait->heading_rad = motion->heading_rad;
     gait->facing_rad = motion->facing_rad;
     const Stride none = stride_at(0, 0);
-    GaitStep now = { motion, terrain, 0, 0, none, none };
+    GaitStep now = { motion, terrain, 0, 0, true, none, none };
     hero_pose_trunk(gait, motion->pos, none);
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         hero_foot_stand(gait, &now, side);
@@ -81,7 +88,8 @@ void hero_gait_step(HeroGait *gait, const HeroMotion *motion, const Terrain *ter
     GaitStep now = { .motion = motion,
                      .terrain = terrain,
                      .dt_s = dt_s,
-                     .speed_mps = vec2_len((Vec2){ motion->vel.x, motion->vel.y }) };
+                     .speed_mps = vec2_len((Vec2){ motion->vel.x, motion->vel.y }),
+                     .creeps = creeps(motion) };
     track_motion(gait, &now);
     now.stride = quick_enough_to_turn(stride_at(now.speed_mps, gait->run), motion->turn_radps);
     /* she does not bounce slower than at the slowest run, or she would fall for longer and deeper
@@ -113,7 +121,7 @@ uint32_t hero_gait_hash(const HeroGait *gait) {
     const float state[] = { gait->phase,   gait->heading_rad, gait->facing_rad, gait->look_rad,
                             gait->run,     gait->vigour,      gait->vel.x,      gait->vel.y,
                             gait->accel.x, gait->accel.y,     gait->sink_m,     gait->sink_mps,
-                            gait->hips_m };
+                            gait->hips_m,  gait->strives.x,   gait->strives.y,  gait->climb };
     const uint8_t flags = (uint8_t)(gait->running | gait->airborne << 1);
     hash = fnv1a_bytes(hash, state, sizeof state);
     return fnv1a_bytes(hash, &flags, sizeof flags);
@@ -130,6 +138,27 @@ static void track_motion(HeroGait *gait, const GaitStep *now) {
     gait->vigour =
         eased(gait->vigour, fminf(now->speed_mps / FULL_WALK_MPS, 1), dt_s / VIGOUR_EASE_S);
     turn_to_face(gait, now);
+    gait->strives = now->motion->strives;
+    gait->climb = eased(gait->climb, climb_before(gait, now), dt_s / CLIMB_EASE_S);
+}
+
+/* Who sets out or comes to a stop is slow too, but not for long: her stride goes on. */
+static bool creeps(const HeroMotion *motion) {
+    const Vec2 vel = { motion->vel.x, motion->vel.y };
+    const Vec2 soon = vec2_add(vel, vec2_scale(motion->accel_mps2, CREEP_AHEAD_S));
+    const float speed_mps = vec2_len(vel);
+    return speed_mps < HERO_STILL_MPS || (speed_mps < CREEP_MPS && vec2_len(soon) < CREEP_MPS);
+}
+
+static float climb_before(const HeroGait *gait, const GaitStep *now) {
+    const HeroMotion *m = now->motion;
+    const Vec2 fwd = { cosf(gait->heading_rad), sinf(gait->heading_rad) };
+    const float forward_mps = fmaxf(fwd.x * m->vel.x + fwd.y * m->vel.y, 0);
+    const float effort = fminf(forward_mps / CLIMB_FULL_MPS + vec2_len(m->strives), 1);
+    const float rise_m = terrain_height(now->terrain, m->pos.x + fwd.x * CLIMB_FELT_M,
+                                        m->pos.y + fwd.y * CLIMB_FELT_M) -
+                         terrain_height(now->terrain, m->pos.x, m->pos.y);
+    return m->grounded ? effort * clampf(rise_m / CLIMB_FELT_M, 0, 1) : 0;
 }
 
 static float gait_change_mps(void) {
@@ -186,15 +215,15 @@ static Stride quick_enough_to_turn(Stride stride, float turn_radps) {
  * her weight, whenever she comes down.
  * Standing with both feet in place, the stride waits just before a foot leaves the ground, so that
  * the first step starts at once: with the foot further back on her way. Hips and arms still swing
- * with the stride while her vigour dies away, so it goes there the slower the more they do. */
+ * with the stride while her vigour dies away, so it goes there the slower the more they do.
+ * Creeping it is the same: the next step is due when her body has left a foot behind. */
 static void advance_phase(HeroGait *gait, const GaitStep *now) {
-    const bool still = now->speed_mps < HERO_STILL_MPS;
     if (!now->motion->grounded) {
         const float strike = hero_leading_side(gait) == SIDE_LEFT ? 0 : 0.5f;
         ease_phase(gait, strike, 1 - expf(-now->dt_s / HANG_EASE_S));
         return;
     }
-    if (still && hero_foot_is_home(gait, now, SIDE_LEFT) &&
+    if (now->creeps && hero_foot_is_home(gait, now, SIDE_LEFT) &&
         hero_foot_is_home(gait, now, SIDE_RIGHT)) {
         Vec3 apart = vec3_sub(gait->foot[SIDE_LEFT].sole, gait->foot[SIDE_RIGHT].sole);
         Vec2 way = { cosf(gait->facing_rad), sinf(gait->facing_rad) };
