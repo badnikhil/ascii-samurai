@@ -705,7 +705,11 @@ static bool build_glyph_source(char *out_src, size_t n, const GlrFrame *layout) 
 }
 
 GLuint glr_program_create(const char *fragment_src) {
-    GLuint vs = compile(GL_VERTEX_SHADER, VERTEX_SRC);
+    return glr_program_link(VERTEX_SRC, fragment_src);
+}
+
+GLuint glr_program_link(const char *vertex_src, const char *fragment_src) {
+    GLuint vs = compile(GL_VERTEX_SHADER, vertex_src);
     GLuint fs = compile(GL_FRAGMENT_SHADER, fragment_src);
     if (!vs || !fs) {
         return 0;

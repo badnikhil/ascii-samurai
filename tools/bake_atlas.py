@@ -13,7 +13,8 @@ from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "assets")
 MONO = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"
-SIZES = ((2, 4), (3, 6), (4, 8), (6, 12), (12, 24))   # the hero, figures, the hero at 12x24, world cells, HUD text
+SIZES = ((2, 4), (3, 6), (4, 8), (6, 12), (12, 24), (24, 48))
+# the hero, figures, the hero at 12x24, world cells, HUD text, letters of the 3D picture
 GLYPHS = [chr(c) for c in range(32, 127)] + list("\u2500\u2502\u250c\u2510\u2514\u2518") + \
          [chr(c) for c in range(0x2581, 0x2589)] + ["stroke |", "stroke /", "stroke \\", "paper"]
 #        ─ │ ┌ ┐ └ ┘ then ▁ ▂ ▃ ▄ ▅ ▆ ▇ █ then | / \ heavy and joined, no ink

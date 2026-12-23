@@ -1,0 +1,37 @@
+// the body under the letters: dark, and it hides what is behind it
+#ifdef VERTEX
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec2 aPlace;
+layout(location = 3) in uint aStuff;
+uniform int uPass; // 0 the picture, 1 + n shadow map n, 3 the outline
+out vec3 vPos, vNormal;
+out vec2 vPlace;
+flat out int vStuff;
+void main() {
+    vPos = aPos; vNormal = aNormal; vPlace = aPlace; vStuff = int(aStuff);
+    if (uPass == 1 || uPass == 2) {
+        gl_Position = to_shadow[uPass - 1] * vec4(aPos, 1.0);
+        return;
+    }
+    float grow = uPass == 3 ? 0.0025 * length(aPos - eye.xyz) + 0.004 : 0.0;
+    gl_Position = to_screen * vec4(aPos + aNormal * grow, 1.0);
+}
+#else
+in vec3 vPos, vNormal;
+in vec2 vPlace;
+flat in int vStuff;
+uniform int uPass;
+out vec4 outColour;
+void main() {
+    if (uPass == 3) { outColour = vec4(0.0, 0.0, 0.0, 1.0); return; }
+    if (uPass != 0) { outColour = vec4(1.0); return; }
+    vec3 normal = normalize(vNormal), to_eye = normalize(eye.xyz - vPos);
+    if (dot(normal, to_eye) < 0.0) normal = -normal;
+    float open = contact_at(vPos, normal) * 0.5 + 0.5;
+    vec3 light = light_on(vPos, normal, open);
+    vec3 colour = stuff_colour(vStuff, vPlace);
+    float mass = vStuff == FACE || vStuff == SKIN ? 0.62 : 0.26;
+    outColour = vec4(haze(colour * light * (has(FILL) ? mass : 0.0), vPos), 1.0);
+}
+#endif

@@ -1,0 +1,49 @@
+#include "look_scene.h"
+
+/* The one place that turns lux into the light of the picture. Real light spans a hundred million to
+ * one and a real shadow at noon keeps a seventh; both are pressed together as an eye does it. */
+#define DAY_GRADE 7.5f    /* luminance of GlrGrade.light at noon */
+#define LEVEL_POWER 0.50f /* of the grade: a full moon is a third of a day */
+#define DIRECT_POWER 0.75f
+#define DIRECT_PART 1.30f /* of level light: a surface that faces the sun */
+#define SKY_PART 0.36f
+#define HUE_KEPT 0.55f /* of the colours of the light; the rest is white */
+#define NIGHT_BLUE_R 0.62f
+#define NIGHT_BLUE_B 1.55f
+#define AIR_LEVEL 0.16f /* the air at the horizon, on the same scale: the picture is dark */
+#define ZENITH_LEVEL 0.045f
+
+static Rgbf towards_white(Rgbf hue, float kept);
+
+LookLight look_light(const SkyLight *sky, const Eye *eye, NightMode night) {
+    const GlrGrade grade = eye_grade(eye, sky, night, VIEW_TOPDOWN);
+    const SkyShade shade = sky_light_shade(sky);
+    const bool is_sun = shade.to_light.x == sky->sun_dir.x && shade.to_light.y == sky->sun_dir.y;
+    const float level = powf(rgbf_luminance(grade.light) / DAY_GRADE, LEVEL_POWER);
+    const float direct = powf(clampf(shade.direct, 0, 1), DIRECT_POWER);
+    const Rgbf from = towards_white(is_sun ? sky->sun_rgb : sky->moon_rgb, HUE_KEPT);
+    Rgbf above = towards_white(sky->sky_rgb, HUE_KEPT);
+    Rgbf moonlight = from;
+    if (!is_sun) { /* what the eye makes of it: blue-grey */
+        moonlight = rgbf_hue((Rgbf){ NIGHT_BLUE_R, 0.85f, NIGHT_BLUE_B });
+        above = rgbf_hue((Rgbf){ 0.45f, 0.7f, 1.9f });
+    }
+    LookLight light = { .to_light = shade.to_light,
+                        .to_sun = sky->sun_dir,
+                        .to_moon = sky->moon_dir,
+                        .day = grade.colour };
+    light.direct = rgbf_scaled(is_sun ? from : moonlight, DIRECT_PART * level * direct);
+    light.sky = rgbf_scaled(above, SKY_PART * level * (1.6f - 0.6f * direct));
+    light.shaded = clampf(direct * 1.5f, 0, 1);
+    const float low = clampf(1 - fabsf(sky->sun_dir.z) / 0.30f, 0, 1); /* dawn and dusk */
+    const Rgbf glow = { 1.9f, 0.85f, 0.42f };
+    light.horizon = rgbf_scaled(
+        rgbf_add(rgbf_scaled(above, 1 - 0.75f * low), rgbf_scaled(glow, 0.75f * low * grade.colour)),
+        AIR_LEVEL * level);
+    light.zenith = rgbf_scaled(above, ZENITH_LEVEL * level);
+    return light;
+}
+
+static Rgbf towards_white(Rgbf hue, float kept) {
+    return (Rgbf){ lerpf(1, hue.r, kept), lerpf(1, hue.g, kept), lerpf(1, hue.b, kept) };
+}

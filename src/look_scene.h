@@ -1,0 +1,85 @@
+/* look_scene: everything the 3D picture of one display frame needs, collected from the sim: the
+ * camera, the light, her mesh, the solid things, the grass and the wind round her. It is plain
+ * data; glr_look draws it. The sim never knows. */
+#ifndef LOOK_SCENE_H
+#define LOOK_SCENE_H
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "eye.h"
+#include "grass.h"
+#include "look_tricks.h"
+#include "mat4.h"
+#include "orbit.h"
+#include "rgbf.h"
+#include "solid_mesh.h"
+#include "wind.h"
+
+struct Sim;
+
+/* The light as the picture shows it: a surface of albedo 1 that faces `to_light` gets direct +
+ * its share of sky, and 1 is a bright day. */
+typedef struct {
+    Vec3 to_light; /* the sun, or the moon when it is the stronger */
+    Rgbf direct, sky;
+    Rgbf horizon, zenith; /* colours of the air */
+    Vec3 to_sun, to_moon;
+    float day;    /* 0 night .. 1 day: how much of the colours the eye sees */
+    float shaded; /* 0..1: how much of the direct light casts a shadow worth drawing */
+} LookLight;
+LookLight look_light(const SkyLight *sky, const Eye *eye, NightMode night);
+
+#define LOOK_TILE_M 2
+#define LOOK_TILES_MAX 6000
+#define LOOK_SPHERES 16
+
+typedef struct { /* one cell of the grass, as the shader reads it */
+    uint8_t cover, length_cm, species, lying;
+} LookTuft;
+
+typedef struct {
+    int32_t cols, rows; /* one tuft for each metre of the land, for the far grass */
+    LookTuft *map;      /* owned */
+    uint32_t map_hash;  /* Grass.fields_hash that it was made from */
+    GroundRect awake;
+    LookTuft *near; /* owned: the awake cells, GROUND_ACTIVE_COLS to a row */
+    Vec4 *lean;     /* owned, the same cells: how the tufts lean, and which way the lying ones lie */
+} LookGrass;
+
+typedef struct { /* a square of ground with blades on it, in sight */
+    float x, y;  /* its south-west corner, whole metres in the world */
+} LookTile;
+
+typedef struct {
+    OrbitView camera;
+    Mat4 to_screen;
+    Vec3 origin; /* all places are counted from here: whole metres near her */
+    Vec3 her;    /* her feet */
+    bool has_her;
+    LookLight light;
+    SolidMesh hero, things;
+    const Terrain *terrain;
+    LookGrass grass;
+    LookTile *tiles; /* owned; the nearest first */
+    int32_t tile_count;
+    Vec4 spheres[LOOK_SPHERES]; /* what darkens the ground it stands on; w: radius */
+    int32_t sphere_count;
+    Vec2 wind_first_m;                       /* node 0 */
+    Vec2 wind[WIND_NODES * WIND_NODES];      /* m/s at 10 m */
+    Vec2 wind_mean_mps;
+    float time_s;                            /* of the sim, for waves and seeds */
+    uint32_t tricks_off;                     /* LOOK_ bits */
+} LookScene;
+
+MUST_CHECK bool look_scene_init(LookScene *look);
+void look_scene_shutdown(LookScene *look);
+
+typedef struct {
+    const struct Sim *sim;
+    const Orbit *orbit;
+    const Eye *eye;
+    NightMode night;
+    float alpha, aspect;
+} LookFrom;
+void look_scene_collect(LookScene *look, const LookFrom *from);
+#endif

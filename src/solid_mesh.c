@@ -1,0 +1,146 @@
+#include "solid_mesh.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+
+#include "hash.h"
+
+static Vec3 net_point(const MeshNet *net, int32_t col, int32_t row);
+static Vec3 normal_at(const MeshNet *net, int32_t col, int32_t row);
+static int32_t clamp_row(const MeshNet *net, int32_t row);
+
+bool mesh_init(SolidMesh *mesh, int32_t vertices, int32_t indices, int32_t letters) {
+    *mesh = (SolidMesh){ .vertex_max = vertices, .index_max = indices, .letter_max = letters };
+    mesh->vertices = malloc((size_t)vertices * sizeof *mesh->vertices);
+    mesh->indices = malloc((size_t)indices * sizeof *mesh->indices);
+    mesh->letters = malloc((size_t)letters * sizeof *mesh->letters);
+    if (!mesh->vertices || !mesh->indices || !mesh->letters) {
+        fprintf(stderr, "mesh: cannot allocate %d vertices\n", vertices);
+        mesh_shutdown(mesh);
+        return false;
+    }
+    return true;
+}
+
+void mesh_shutdown(SolidMesh *mesh) {
+    free(mesh->vertices);
+    free(mesh->indices);
+    free(mesh->letters);
+    *mesh = (SolidMesh){ 0 };
+}
+
+void mesh_clear(SolidMesh *mesh) {
+    mesh->vertex_count = mesh->index_count = mesh->letter_count = mesh->left_out = 0;
+}
+
+void mesh_add_net(SolidMesh *mesh, const MeshNet *net) {
+    const int32_t cols = net->cols + net->closed; /* the seam's points twice: `place` jumps there */
+    const int32_t quads = (cols - 1) * (net->rows - 1);
+    if (mesh->vertex_count + cols * net->rows > mesh->vertex_max ||
+        mesh->index_count + quads * 6 > mesh->index_max) {
+        mesh->left_out++;
+        return;
+    }
+    const uint32_t first = (uint32_t)mesh->vertex_count;
+    for (int32_t row = 0; row < net->rows; row++) {
+        for (int32_t col = 0; col < cols; col++) {
+            const Vec2 place = { (float)col / (float)(cols - 1),
+                                 (float)row / (float)(net->rows - 1) };
+            mesh->vertices[mesh->vertex_count++] = (MeshVertex){
+                net_point(net, col, row), normal_at(net, col, row), place, net->stuff, { 0 }
+            };
+        }
+    }
+    uint32_t *index = mesh->indices + mesh->index_count;
+    for (int32_t row = 0; row + 1 < net->rows; row++) {
+        for (int32_t col = 0; col + 1 < cols; col++) {
+            const uint32_t a = first + (uint32_t)(col + row * cols), b = a + 1;
+            const uint32_t c = a + (uint32_t)cols, d = c + 1;
+            const uint32_t two[6] = { a, c, b, b, c, d };
+            for (int32_t i = 0; i < 6; i++) {
+                *index++ = two[i];
+            }
+        }
+    }
+    mesh->index_count += quads * 6;
+}
+
+/* Every other row starts half a letter further on, like bricks: columns of letters would read as
+ * stripes. */
+void mesh_add_letters(SolidMesh *mesh, const MeshNet *net, Vec2 cell_m) {
+    const int32_t cols = 1 + (int32_t)(net->size_m.x / cell_m.x);
+    const int32_t rows = 1 + (int32_t)(net->size_m.y / cell_m.y);
+    if (mesh->letter_count + cols * rows > mesh->letter_max) {
+        mesh->left_out++;
+        return;
+    }
+    const float du = 0.5f / (float)net->cols, dv = 0.5f / (float)net->rows;
+    const Vec2 half_m = { 0.5f * net->size_m.x / (float)cols, 0.5f * net->size_m.y / (float)rows };
+    for (int32_t row = 0; row < rows; row++) {
+        for (int32_t col = 0; col < cols; col++) {
+            const float half = net->closed ? 0.5f * (float)(row & 1) : 0.0f;
+            const float u = ((float)col + 0.5f + half) / (float)cols;
+            const float v = ((float)row + 0.5f) / (float)rows;
+            const Vec3 across =
+                vec3_sub(mesh_net_at(net, u + du, v), mesh_net_at(net, u - du, v));
+            const Vec3 down = vec3_sub(mesh_net_at(net, u, v + dv), mesh_net_at(net, u, v - dv));
+            mesh->letters[mesh->letter_count++] = (MeshLetter){
+                .pos = mesh_net_at(net, u, v),
+                .normal = vec3_norm(vec3_cross(down, across)),
+                .grain = vec3_norm(down),
+                .half_m = half_m,
+                .place = { u, v },
+                .seed = hash2_u32(col, row, net->seed),
+                .stuff = net->stuff,
+            };
+        }
+    }
+}
+
+void mesh_net_round(const MeshRing *rings, int32_t ring_count, int32_t cols, Vec3 *out_points) {
+    for (int32_t row = 0; row < ring_count; row++) {
+        const MeshRing *ring = &rings[row];
+        for (int32_t col = 0; col < cols; col++) {
+            const float turn = TAU_F * (float)col / (float)cols;
+            *out_points++ =
+                vec3_add(ring->middle, vec3_add(vec3_scale(ring->right, cosf(turn)),
+                                                vec3_scale(ring->ahead, sinf(turn))));
+        }
+    }
+}
+
+Vec3 mesh_net_at(const MeshNet *net, float u, float v) {
+    const float x = u * (float)(net->closed ? net->cols : net->cols - 1);
+    const float y = clampf(v, 0, 1) * (float)(net->rows - 1);
+    const int32_t col = floor_to_i32(x), row = floor_to_i32(y);
+    const float along = x - (float)col;
+    const Vec3 above = vec3_lerp(net_point(net, col, row), net_point(net, col + 1, row), along);
+    const Vec3 below =
+        vec3_lerp(net_point(net, col, row + 1), net_point(net, col + 1, row + 1), along);
+    return vec3_lerp(above, below, y - (float)row);
+}
+
+static Vec3 net_point(const MeshNet *net, int32_t col, int32_t row) {
+    if (net->closed) {
+        col = (col + net->cols) % net->cols;
+    } else {
+        col = col < 0 ? 0 : col >= net->cols ? net->cols - 1 : col;
+    }
+    return net->points[col + clamp_row(net, row) * net->cols];
+}
+
+static int32_t clamp_row(const MeshNet *net, int32_t row) {
+    return row < 0 ? 0 : row >= net->rows ? net->rows - 1 : row;
+}
+
+/* From the neighbours. Where a row is drawn together to one point, as at the ends of an egg, the
+ * next row that is not says which way is across. */
+static Vec3 normal_at(const MeshNet *net, int32_t col, int32_t row) {
+    const Vec3 down = vec3_sub(net_point(net, col, row + 1), net_point(net, col, row - 1));
+    Vec3 across = vec3_sub(net_point(net, col + 1, row), net_point(net, col - 1, row));
+    if (vec3_dot(across, across) < 1e-10f) {
+        const int32_t inner = row == 0 ? 1 : net->rows - 2;
+        across = vec3_sub(net_point(net, col + 1, inner), net_point(net, col - 1, inner));
+    }
+    return vec3_norm(vec3_cross(down, across));
+}

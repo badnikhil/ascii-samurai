@@ -1,0 +1,81 @@
+// letters that lie in a surface: one light for each, narrow where the surface turns away
+#ifdef VERTEX
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec3 aGrain;
+layout(location = 3) in vec2 aHalf;
+layout(location = 4) in vec2 aPlace;
+layout(location = 5) in uint aSeed;
+layout(location = 6) in uint aStuff;
+uniform int uSheet; // -1 the deep one, 0 the letters, 1 the lights
+out vec2 vAt;
+flat out vec4 vColour;
+flat out float vGlyph;
+int ramp_of(int stuff) {
+    if (stuff == HAIR || stuff == TAIL || stuff == HAKAMA || stuff == WOOD) return 1;
+    if (stuff == SKIN || stuff == FACE) return 2;
+    return 0;
+}
+void main() {
+    const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
+    vec2 corner = CORNER[gl_VertexID % 6];
+    int stuff = int(aStuff);
+    vec3 way = eye.xyz - aPos;
+    float far = length(way), facing = dot(aNormal, way) / far;
+    vec3 across = normalize(cross(aGrain, aNormal));
+    // farther off, a quarter of the letters at twice the size, so that they stay letters
+    float tall_px = 2.0 * aHalf.y * screen.z / far;
+    float size = 1.0;
+    uint kind = aSeed & 15u;
+    float coarse = smoothstep(9.0, 5.0, tall_px);
+    if (kind < 4u) size = 1.0 + coarse;
+    else size = 1.0 - coarse;
+    vec3 colour = stuff_colour(stuff, aPlace);
+    float open = contact_at(aPos, aNormal) * 0.5 + 0.5;
+    vec3 light = light_on(aPos + aNormal * 0.01, aNormal, open);
+    float level = luminance(light) / max(luminance(direct.rgb + sky.rgb), 1e-4);
+    vec3 half_way = normalize(to_light.xyz + way / far);
+    float gloss = stuff == BLADE || stuff == GUARD || stuff == SHEATH ? 40.0 : stuff == HAIR || stuff == TAIL ? 18.0 : 0.0;
+    float shine = gloss > 0.0 ? pow(max(dot(aNormal, half_way), 0.0), gloss) * luminance(direct.rgb) : 0.0;
+    float rim = has(RIM) ? pow(1.0 - clamp(facing, 0.0, 1.0), 3.0) : 0.0;
+    vec3 seen = colour * light;
+    float step_out = 0.004;
+    float jitter = unit(aSeed) * 1.2 - 0.6;
+    if (uSheet < 0) {
+        seen *= 0.42;
+        level = level * 0.55 + 0.12;
+        step_out = 0.0015;
+        size *= 1.15;
+    } else if (uSheet == 0) {
+        seen = seen * (1.05 + 0.5 * rim) + sky.rgb * rim * 0.30 + direct.rgb * shine * 0.4;
+    } else {
+        float bright = max(level * 1.15 - 0.62, 0.0) * 1.3 + shine + rim * 0.55 * (0.35 + level);
+        if (bright < 0.16 || unit(hash_u(aSeed)) > 0.25 + bright) size = 0.0;
+        seen = (colour * 0.72 + 0.28) * light * (1.1 + bright) + direct.rgb * shine * 0.8 + sky.rgb * rim * 0.5;
+        level = 0.25 + bright * 0.6;
+        step_out = stuff == FACE || stuff == SKIN ? 0.005 : 0.017;
+        size *= 0.8;
+    }
+    if (stuff == FACE && uSheet > 0) size = 0.0;
+    if (facing < 0.02) size = 0.0;
+    vGlyph = ramp_pick(ramp_of(stuff), level, jitter);
+    vColour = vec4(haze(seen, aPos), 1.0);
+    vec3 pos = aPos + aNormal * step_out;
+    // the deep sheet is shifted by half a letter: it shows between the others
+    if (uSheet < 0) pos += across * aHalf.x + aGrain * aHalf.y * 0.6;
+    pos += (across * corner.x * aHalf.x + aGrain * corner.y * aHalf.y) * size * 1.08;
+    vAt = corner * 0.5 + 0.5;
+    gl_Position = to_screen * vec4(pos, 1.0);
+    gl_Position.z -= 0.0002 * gl_Position.w / far;
+}
+#else
+in vec2 vAt;
+flat in vec4 vColour;
+flat in float vGlyph;
+out vec4 outColour;
+void main() {
+    float ink = ink_at(vGlyph, vAt);
+    if (ink < 0.03) discard;
+    outColour = vec4(vColour.rgb, ink);
+}
+#endif

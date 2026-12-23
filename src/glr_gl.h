@@ -55,7 +55,37 @@
                                                                   glGetQueryObjectui64v)           \
                                                                     X(PFNGLDELETEQUERIESPROC,      \
                                                                       glDeleteQueries)             \
-    X(PFNGLGENERATEMIPMAPPROC, glGenerateMipmap)
+    X(PFNGLGENERATEMIPMAPPROC, glGenerateMipmap)                                                   \
+    X(PFNGLENABLEPROC, glEnable)                                                                   \
+    X(PFNGLDISABLEPROC, glDisable)                                                                 \
+    X(PFNGLDEPTHFUNCPROC, glDepthFunc)                                                             \
+    X(PFNGLDEPTHMASKPROC, glDepthMask)                                                             \
+    X(PFNGLCULLFACEPROC, glCullFace)                                                               \
+    X(PFNGLBLENDFUNCPROC, glBlendFunc)                                                             \
+    X(PFNGLPOLYGONOFFSETPROC, glPolygonOffset)                                                     \
+    X(PFNGLDRAWBUFFERPROC, glDrawBuffer)                                                           \
+    X(PFNGLREADBUFFERPROC, glReadBuffer)                                                           \
+    X(PFNGLGENBUFFERSPROC, glGenBuffers)                                                           \
+    X(PFNGLBINDBUFFERPROC, glBindBuffer)                                                           \
+    X(PFNGLBUFFERDATAPROC, glBufferData)                                                           \
+    X(PFNGLDELETEBUFFERSPROC, glDeleteBuffers)                                                     \
+    X(PFNGLBINDBUFFERBASEPROC, glBindBufferBase)                                                   \
+    X(PFNGLGETUNIFORMBLOCKINDEXPROC, glGetUniformBlockIndex)                                       \
+    X(PFNGLUNIFORMBLOCKBINDINGPROC, glUniformBlockBinding)                                         \
+    X(PFNGLVERTEXATTRIBPOINTERPROC, glVertexAttribPointer)                                         \
+    X(PFNGLVERTEXATTRIBIPOINTERPROC, glVertexAttribIPointer)                                       \
+    X(PFNGLENABLEVERTEXATTRIBARRAYPROC, glEnableVertexAttribArray)                                 \
+    X(PFNGLVERTEXATTRIBDIVISORPROC, glVertexAttribDivisor)                                         \
+    X(PFNGLDRAWELEMENTSPROC, glDrawElements)                                                       \
+    X(PFNGLDRAWARRAYSINSTANCEDPROC, glDrawArraysInstanced)                                         \
+    X(PFNGLTEXIMAGE3DPROC, glTexImage3D)                                                           \
+    X(PFNGLTEXSUBIMAGE3DPROC, glTexSubImage3D)                                                     \
+    X(PFNGLGENRENDERBUFFERSPROC, glGenRenderbuffers)                                               \
+    X(PFNGLBINDRENDERBUFFERPROC, glBindRenderbuffer)                                               \
+    X(PFNGLRENDERBUFFERSTORAGEMULTISAMPLEPROC, glRenderbufferStorageMultisample)                   \
+    X(PFNGLFRAMEBUFFERRENDERBUFFERPROC, glFramebufferRenderbuffer)                                 \
+    X(PFNGLDELETERENDERBUFFERSPROC, glDeleteRenderbuffers)                                         \
+    X(PFNGLBLITFRAMEBUFFERPROC, glBlitFramebuffer)
 /* clang-format on */
 
 /* hidden: a driver's library must never take one of them for its own function */
@@ -70,5 +100,6 @@ GL_FUNCS(DECLARE_GL)
 bool glr_texture_create(GLuint *out_tex, int32_t unit);
 /* 0, with a message, when the source does not compile or link */
 GLuint glr_program_create(const char *fragment_src);
+GLuint glr_program_link(const char *vertex_src, const char *fragment_src);
 bool glr_gl_ok(const char *stage);
 #endif
