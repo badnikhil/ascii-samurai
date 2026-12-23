@@ -54,7 +54,7 @@ BENCH(hero_sword_step, "hero_sword, all of its step", BENCH_PART, SWORD_BUDGET_U
         bench_begin(bench);
         hero_sword_step(&sword, &in, false, SIM_DT_S);
         gait.stance = hero_sword_stance(&sword);
-        hero_sword_hold(&sword, &gait.body, SIM_DT_S);
+        hero_sword_hold(&sword, &gait.body, &ground, SIM_DT_S);
         bench_end(bench);
     }
     terrain_shutdown(&ground);
