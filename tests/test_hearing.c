@@ -32,6 +32,7 @@ static bool walk_setup(Walk *fixture);
 static void walk_teardown(Walk *fixture);
 static void step(Walk *walk, Vec2 move, bool runs);
 static StepsHeard go(Walk *walk, Vec2 move, bool runs, int32_t steps);
+static StepsHeard go_by(Walk *walk, const Input *in);
 static float wind_pa(const Walk *walk);
 static float mean_wind_pa(Walk *walk, float mps);
 static float mean_rustle_pa(Walk *walk, Vec2 move, int32_t steps);
@@ -85,13 +86,17 @@ TEST_F(Walk, run_is_louder_than_a_walk_and_a_jump_louder_than_both) {
     CHECK(go(fixture, REST, false, SECONDS(2)).loudest_pa > 1.5f * run_pa);
 }
 
-/* also the ones after a jump, whose legs are not yet back in their stride */
+/* also the ones after a jump, when the leg is not yet back in its stride */
 TEST_F(Walk, every_landing_can_be_heard) {
-    for (int32_t i = 0; i < 4; i++) {
-        go(fixture, EAST, true, SECONDS(1));
-        entity_jump(&fixture->sim.world.ents[fixture->sim.hero_entity]);
-        CHECK(go(fixture, EAST, true, SECONDS(2)).softest_pa > 0.001f); /* 34 dB */
+    int32_t landings = 0;
+    for (int32_t i = 0; i < SECONDS(15); i++) {
+        Input in;
+        scene_core_walk(&in, (uint32_t)i); /* walks, runs, jumps */
+        const StepsHeard heard = go_by(fixture, &in);
+        landings += heard.landings;
+        CHECK(heard.sounds == 0 || heard.softest_pa > 0.0006f); /* 30 dB */
     }
+    CHECK(landings > 20);
 }
 
 /* down a slope of 42 degrees, where no feet hold */
@@ -276,34 +281,43 @@ static void walk_teardown(Walk *fixture) {
 }
 
 static void step(Walk *walk, Vec2 move, bool runs) {
-    Input in = input_neutral();
-    in.move = move;
-    in.held[ACT_RUN] = runs;
-    sim_step(&walk->sim, &in);
-    hearing_step(&walk->hearing, &(HearingFrom){ &walk->sim, EAST, NULL }, &walk->heard);
+    go(walk, move, runs, 1);
 }
 
 static StepsHeard go(Walk *walk, Vec2 move, bool runs, int32_t steps) {
     StepsHeard all = { .softest_pa = INFINITY };
+    Input in = input_neutral();
+    in.move = move;
+    in.held[ACT_RUN] = runs;
     for (int32_t i = 0; i < steps; i++) {
-        bool was_down[SIDE_COUNT];
-        for (int32_t side = 0; side < SIDE_COUNT; side++) {
-            was_down[side] = walk->sim.gait.foot[side].planted;
-        }
-        step(walk, move, runs);
-        for (int32_t side = 0; side < SIDE_COUNT; side++) {
-            all.landings += walk->sim.gait.foot[side].planted && !was_down[side];
-        }
-        all.sounds += walk->heard.strike_count;
-        for (int32_t k = 0; k < walk->heard.strike_count; k++) {
-            const SoundStrike *strike = &walk->heard.strikes[k];
-            const float pa = strike->tone_pa + strike->noise_pa;
-            all.loudest_pa = fmaxf(all.loudest_pa, pa);
-            all.softest_pa = fminf(all.softest_pa, pa);
-            all.brightest_hz = fmaxf(all.brightest_hz, strike->noise.high_hz);
-        }
+        const StepsHeard one = go_by(walk, &in);
+        all.landings += one.landings;
+        all.sounds += one.sounds;
+        all.loudest_pa = fmaxf(all.loudest_pa, one.loudest_pa);
+        all.softest_pa = fminf(all.softest_pa, one.softest_pa);
+        all.brightest_hz = fmaxf(all.brightest_hz, one.brightest_hz);
     }
     return all;
+}
+
+/* one step of the simulation */
+static StepsHeard go_by(Walk *walk, const Input *in) {
+    const Foot *foot = walk->sim.gait.foot;
+    const bool was_down[SIDE_COUNT] = { foot[0].planted, foot[1].planted };
+    sim_step(&walk->sim, in);
+    hearing_step(&walk->hearing, &(HearingFrom){ &walk->sim, EAST, NULL }, &walk->heard);
+    StepsHeard heard = { .sounds = walk->heard.strike_count, .softest_pa = INFINITY };
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
+        heard.landings += foot[side].planted && !was_down[side];
+    }
+    for (int32_t i = 0; i < walk->heard.strike_count; i++) {
+        const SoundStrike *strike = &walk->heard.strikes[i];
+        const float pa = strike->tone_pa + strike->noise_pa;
+        heard.loudest_pa = fmaxf(heard.loudest_pa, pa);
+        heard.softest_pa = fminf(heard.softest_pa, pa);
+        heard.brightest_hz = fmaxf(heard.brightest_hz, strike->noise.high_hz);
+    }
+    return heard;
 }
 
 static float wind_pa(const Walk *walk) {

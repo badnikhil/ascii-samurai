@@ -6,9 +6,9 @@
 #include "vec.h"
 
 #define DT_S (1.0f / SOUND_HZ)
-/* The pressure of a full sample at full volume: about the loudest a gale gets. Taste: it sets how
- * loud the whole game is on a speaker. */
-#define FULL_SCALE_PA 0.35f
+/* The pressure of a full sample at full volume, 77 dB. TASTE: it sets how loud the whole game is on
+ * a speaker. A gale and the landing after a jump come near it; harder blows are bent. */
+#define FULL_SCALE_PA 0.15f
 /* beds and filters are worked out anew so often; in between the levels glide */
 #define TICK_SAMPLES 64
 #define TICK_S (TICK_SAMPLES * DT_S)

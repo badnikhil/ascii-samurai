@@ -8,7 +8,7 @@
 #include "vec.h"
 
 #define SEED 11u
-#define FULL_PA 0.35f /* what the mixer makes a full sample of */
+#define FULL_PA 0.15f /* what the mixer makes a full sample of */
 #define BLOCK 480     /* frames */
 #define SECOND SOUND_HZ
 #define WAY_TOO_LOUD_PA 50.0f
@@ -62,17 +62,17 @@ TEST(bed_has_the_pressure_that_was_asked_for) {
                                          { 1500, 7000, 3000 } };
     for (int32_t i = 0; i < 3; i++) {
         start_silent();
-        SoundStep step = low_noise(0.03f);
+        SoundStep step = low_noise(0.1f * FULL_PA);
         step.bed[SOUND_BED_WIND].noise = NOISES[i];
         CHECK(sound_post(&sound, &step));
         listen(SECOND);
-        CHECK_REL(listen(4 * SECOND).rms, 0.03f / FULL_PA, 0.15);
+        CHECK_REL(listen(4 * SECOND).rms, 0.1f, 0.15);
     }
 }
 
 TEST(wind_that_stops_or_starts_at_once_does_not_click) {
     start_silent();
-    const SoundStep loud = low_noise(0.1f), none = low_noise(0);
+    const SoundStep loud = low_noise(0.3f * FULL_PA), none = low_noise(0);
     CHECK(sound_post(&sound, &loud));
     listen(SECOND / 2);
     const float by_itself = listen(4 * SECOND).jump;
@@ -88,15 +88,18 @@ TEST(wind_that_stops_or_starts_at_once_does_not_click) {
 /* a sine of this height moves by at most height * tau * f / rate from one sample to the next */
 TEST(strike_begins_and_ends_without_a_click) {
     start_silent();
-    const SoundStep step = one_tone(100, 0.2f);
+    const SoundStep nothing = { .loudness = 1 }; /* the fade from 0 would hide it */
+    CHECK(sound_post(&sound, &nothing));
+    listen(SECOND);
+    const SoundStep step = one_tone(100, 0.5f * FULL_PA);
     CHECK(sound_post(&sound, &step));
-    const float steepest = 0.2f / FULL_PA * TAU_F * 100 / SOUND_HZ;
+    const float steepest = 0.5f * TAU_F * 100 / SOUND_HZ;
     CHECK(listen(SECOND).jump < 1.05f * steepest);
 }
 
 TEST(tone_has_its_pitch) {
     start_silent();
-    SoundStep step = one_tone(1000, 0.2f);
+    SoundStep step = one_tone(1000, 0.5f * FULL_PA);
     step.strikes[0].tone_fade_s = 10;
     CHECK(sound_post(&sound, &step));
     CHECK_NEAR(listen(SECOND).crossings, 2000, 2);
@@ -104,7 +107,7 @@ TEST(tone_has_its_pitch) {
 
 TEST(higher_corners_sound_higher) {
     start_silent();
-    SoundStep step = low_noise(0.03f);
+    SoundStep step = low_noise(0.1f * FULL_PA);
     CHECK(sound_post(&sound, &step));
     const int32_t low = listen(SECOND).crossings;
     step.bed[SOUND_BED_WIND].noise = (SoundNoise){ 3000, 8000, SOUND_HZ };
@@ -115,7 +118,7 @@ TEST(higher_corners_sound_higher) {
 
 TEST(delayed_strike_waits_that_long) {
     start_silent();
-    SoundStep step = one_tone(1000, 0.2f);
+    SoundStep step = one_tone(1000, 0.5f * FULL_PA);
     step.strikes[0].delay_s = 0.1f;
     CHECK(sound_post(&sound, &step));
     CHECK_NEAR(listen(SECOND / 10).peak, 0, 0.0);
@@ -124,7 +127,7 @@ TEST(delayed_strike_waits_that_long) {
 
 TEST(strike_too_many_is_dropped_and_counted) {
     start_silent();
-    SoundStep step = one_tone(100, 0.01f);
+    SoundStep step = one_tone(100, 0.01f * FULL_PA);
     while (step.strike_count < SOUND_STEP_STRIKES) {
         step.strikes[step.strike_count++] = step.strikes[0];
     }
@@ -157,8 +160,8 @@ TEST(post_is_refused_while_nobody_mixes) {
 
 TEST(samples_do_not_depend_on_how_the_card_asks_for_them) {
     static float whole[2 * SECOND], parts[2 * SECOND];
-    SoundStep step = one_tone(300, 0.1f);
-    step.bed[SOUND_BED_WIND] = low_noise(0.05f).bed[SOUND_BED_WIND];
+    SoundStep step = one_tone(300, 0.3f * FULL_PA);
+    step.bed[SOUND_BED_WIND] = low_noise(0.1f * FULL_PA).bed[SOUND_BED_WIND];
     start_silent();
     CHECK(sound_post(&sound, &step));
     sound_mix(&sound, whole, SECOND);

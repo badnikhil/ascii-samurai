@@ -10,9 +10,9 @@
 #define WIND_CORNER_HZ 300.0f
 /* no speaker of a laptop or a phone goes lower, and it would eat the room of what is heard */
 #define WIND_LOWEST_HZ 35.0f
-/* TASTE: so much of it is let through, -24 dB. One stops noticing the rush at one's own ears; at
+/* TASTE: so much of it is let through, -30 dB. One stops noticing the rush at one's own ears; at
  * its true level nothing else could be heard in a breeze. */
-#define WIND_NOTICED 0.063f
+#define WIND_NOTICED 0.032f
 /* In a cross wind the ear in the lee is the loud one: the air breaks away from the head there. How
  * much louder is an assumption, 6 dB between the two. */
 #define WIND_LEE_PART 0.33f
