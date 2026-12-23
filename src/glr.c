@@ -79,8 +79,9 @@ static const char *GLYPH_HEAD =
     "out vec4 outColour;\n"
     /* The middle of the pixel that a place is in. When a layer is scrolled by half a pixel, all its
      * lookups lie on the border between two pixels, and rounding chose one of them, or a column of
-     * the next glyph, anew for each: single frames flashed. The hair decides for all of them. */
-    "vec2 pixel_of(vec2 place) { return floor(place + 1.0 / 128.0) + 0.5; }\n"
+     * the next glyph, anew for each: single frames flashed. The hair decides for all of them; it is
+     * no multiple of 1/128, the steps in which the picture scrolls far from the world's corner. */
+    "vec2 pixel_of(vec2 place) { return floor(place + 0.003) + 0.5; }\n"
     /* the noise of one step in 255 hides the steps of a slow change on large dark areas */
     "void shade(inout vec4 col) {\n"
     "  vec3 earth = paper.a > 0.0 ? paper.rgb * uLight.rgb : uMatter.rgb;\n"
@@ -228,6 +229,7 @@ static const char *GLYPH_MAIN_OPEN =
     "void main() {\n"
     "  vec2 px = vec2((gl_FragCoord.x - uViewport.x) * uFb.x / uViewport.z,\n"
     "                 (uViewport.y + uViewport.w - gl_FragCoord.y) * uFb.y / uViewport.w);\n"
+    "  px = floor(px * 64.0 + 0.5) / 64.0;\n" /* the division is a hair off */
     "  vec4 col = vec4(0.0);\n"
     "  if (uShade.a > 0.0) {\n"
     "    vec2 at = pixel_of(px + uScroll0) / uCell0 * " GLSL_INT(GLR_SUNLIT_SCALE) ".0;\n"
