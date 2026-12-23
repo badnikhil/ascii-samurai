@@ -9,7 +9,7 @@
 #define HILL_HEIGHT_M 2.5f
 #define HILL_RADIUS_M 3.0f
 
-static const Vec2 HILL_CENTRE_M = { 8, 8 };
+static const Vec2 HILL_CENTRE_M = { 6, 9 }; /* x and y differ: a swapped axis shows */
 
 static int32_t test_new_terrain_is_flat_at_the_asked_size(void);
 static int32_t test_init_refuses_fewer_than_two_posts(void);
@@ -55,6 +55,9 @@ static int32_t test_init_refuses_fewer_than_two_posts(void) {
     Terrain t;
     bool made = terrain_init(&t, 1, 8);
     CHECK(!made && t.height == NULL, "one post along x is refused and nothing is held");
+    terrain_shutdown(&t);
+    made = terrain_init(&t, 8, 1);
+    CHECK(!made && t.height == NULL, "one post along y is refused too");
     terrain_shutdown(&t);
     made = terrain_init(&t, TERRAIN_MIN_POSTS, TERRAIN_MIN_POSTS);
     CHECK(made, "two posts per axis is the smallest terrain");
@@ -128,14 +131,15 @@ static int32_t test_hill_peaks_at_its_centre_and_falls_off(void) {
         return failures;
     }
     terrain_add_hill(&t, HILL_CENTRE_M, HILL_HEIGHT_M, HILL_RADIUS_M);
-    CHECK(fabsf(terrain_height(&t, 8, 8) - HILL_HEIGHT_M) < EPS,
+    const float x = HILL_CENTRE_M.x, y = HILL_CENTRE_M.y;
+    CHECK(fabsf(terrain_height(&t, x, y) - HILL_HEIGHT_M) < EPS,
           "the hill is its height at the centre");
     float one_radius_out = HILL_HEIGHT_M * expf(-0.5f);
-    CHECK(fabsf(terrain_height(&t, 8 + HILL_RADIUS_M, 8) - one_radius_out) < EPS,
+    CHECK(fabsf(terrain_height(&t, x + HILL_RADIUS_M, y) - one_radius_out) < EPS,
           "one radius east it is exp(-1/2) of the height");
-    CHECK(fabsf(terrain_height(&t, 8, 8 - HILL_RADIUS_M) - one_radius_out) < EPS,
+    CHECK(fabsf(terrain_height(&t, x, y - HILL_RADIUS_M) - one_radius_out) < EPS,
           "and the same one radius south");
-    CHECK(terrain_height(&t, 0, 0) < 0.01f, "far from the hill the ground is level");
+    CHECK(terrain_height(&t, 16, 0) < 0.01f, "far from the hill the ground is level");
     terrain_shutdown(&t);
     return failures;
 }
@@ -149,7 +153,7 @@ static int32_t test_hills_add_up(void) {
     }
     terrain_add_hill(&t, HILL_CENTRE_M, HILL_HEIGHT_M, HILL_RADIUS_M);
     terrain_add_hill(&t, HILL_CENTRE_M, HILL_HEIGHT_M, HILL_RADIUS_M);
-    CHECK(fabsf(terrain_height(&t, 8, 8) - 2 * HILL_HEIGHT_M) < EPS,
+    CHECK(fabsf(terrain_height(&t, HILL_CENTRE_M.x, HILL_CENTRE_M.y) - 2 * HILL_HEIGHT_M) < EPS,
           "a second hill adds to the first");
     terrain_shutdown(&t);
     return failures;

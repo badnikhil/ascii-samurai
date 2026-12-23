@@ -16,7 +16,7 @@
 #define HILL_HEIGHT_M 2.0f
 #define HILL_RADIUS_M 3.0f
 
-static const Vec2 HILL_CENTRE_M = { 8, 8 };
+static const Vec2 HILL_CENTRE_M = { 6, 9 };
 
 static int32_t test_gravity_lands_on_terrain(const Terrain *flat);
 static int32_t test_a_body_dropped_on_a_hill_rests_at_its_height(void);
@@ -156,8 +156,20 @@ static int32_t test_world_hash_sees_each_kind_of_state(const Terrain *flat) {
     world_init(&w, flat, 3);
     world_add_entity(&w, (Vec3){ 10, 10, 0 }, 0.3f, 1.7f);
     uint32_t before = world_hash(&w);
+    w.ents[0].pos.x = nextafterf(w.ents[0].pos.x, 0);
+    CHECK(world_hash(&w) != before, "the hash sees one bit of an entity's position");
+    before = world_hash(&w);
+    w.ents[0].prev.y = nextafterf(w.ents[0].prev.y, 0);
+    CHECK(world_hash(&w) != before, "the hash sees one bit of its previous position");
+    before = world_hash(&w);
     w.ents[0].vel.x = nextafterf(w.ents[0].vel.x, 1);
-    CHECK(world_hash(&w) != before, "the hash sees one bit of an entity's velocity");
+    CHECK(world_hash(&w) != before, "the hash sees one bit of its velocity");
+    before = world_hash(&w);
+    w.ents[0].radius_m += 0.1f;
+    CHECK(world_hash(&w) != before, "the hash sees its radius");
+    before = world_hash(&w);
+    w.ents[0].height_m += 0.1f;
+    CHECK(world_hash(&w) != before, "the hash sees its height");
     before = world_hash(&w);
     w.ents[0].grounded = !w.ents[0].grounded;
     CHECK(world_hash(&w) != before, "the hash sees the grounded flag");

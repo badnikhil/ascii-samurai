@@ -9,11 +9,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "grid.h"
+#include "must_check.h"
 #include "vec.h"
 
-#define TERRAIN_MIN_POSTS \
-    2 /* per axis: the sampler reads a post and its east and north neighbours */
+/* per axis: the sampler reads a post and its east and north neighbours */
+#define TERRAIN_MIN_POSTS 2
 /* The sampler clamps to this far inside the post count: one post spacing plus a millimetre, so the
  * cell it interpolates in always has an east and a north edge. */
 #define TERRAIN_EDGE_INSET_M 1.001f
@@ -41,9 +41,9 @@ static inline float terrain_height(const Terrain *t, float x, float y) {
     float fx = x - (float)ix, fy = y - (float)iy;
     const float *h = t->height + ix + iy * t->posts_x;
     const float *h_next_row = h + t->posts_x;
-    float north = h[0] + (h[1] - h[0]) * fx;
-    float south = h_next_row[0] + (h_next_row[1] - h_next_row[0]) * fx;
-    return north + (south - north) * fy;
+    float south = h[0] + (h[1] - h[0]) * fx;
+    float north = h_next_row[0] + (h_next_row[1] - h_next_row[0]) * fx;
+    return south + (north - south) * fy;
 }
 
 static inline bool terrain_checker_light(float x, float y) { /* 1 m squares, alternating */
