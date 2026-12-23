@@ -8,6 +8,7 @@
 
 #define NS_PER_S INT64_C(1000000000)
 #define US_PER_NS 1e-3
+#define MS_PER_S 1e3
 
 typedef struct {
     int64_t start_ns;

@@ -38,7 +38,8 @@ static void handle_toggles(Ui *ui, const InputState *input) {
 
 static void handle_menu(Ui *ui, InputState *input, Scene *scene) {
     bool was_open = menu_is_open(&ui->menu);
-    ui->settings.view = scene->view; /* V may have switched it */
+    ui->settings.view = scene->view; /* V and Z may have changed what is shown */
+    ui->settings.cells_per_metre = scene->camera.cells_per_metre;
     Key key;
     for (int32_t nth = 0; (key = input_frame_key(input, nth)) != KEY_NONE; nth++) {
         MenuKey menu_key = menu_key_of(ui, key);

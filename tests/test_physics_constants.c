@@ -2,7 +2,6 @@
 
 #include "check.h"
 #include "physics_constants.h"
-#include "world.h"
 
 #define STANDARD_ATMOSPHERE_PA 101325.0f
 #define DIATOMIC_HEAT_RATIO 1.4f

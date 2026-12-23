@@ -3,7 +3,7 @@
 An open-world ASCII sandbox written in C. A samurai walks a living world made of text: wind, grass, rain,
 water and fire are simulated on a grid and drawn as glyphs. No objectives.
 
-## Engine core (this branch)
+## How it works
 
 Every frame is a grid of cells (one glyph index and one colour each) computed from a simulation that lives
 in SI world space (x east, y north, z up, metres, 60 Hz fixed step, seeded). Two projections draw the same
@@ -29,7 +29,8 @@ works with a warning). Run everything from the repo root.
 
 `settings.cfg` (key=value) holds the framebuffer size, cell size, cells per metre, fullscreen, the start
 view, the seed, how nights look (`night=dark|readable`), the feature toggles (`combat=0`) and the key
-bindings. Command-line flags override it for one run.
+bindings. Command-line flags override it for one run. It is your own file: git ignores it, and there is
+none until you change something in the pause menu's settings (see "Settings file").
 
 ## Keys
 
@@ -48,7 +49,7 @@ screen, and S is towards you.
 | C | left shoulder | crouch while held (no use yet) | `crouch` |
 | X | left stick click | sit (no use yet) | `sit` |
 | V | Back | switch view: top-down / side | `view` |
-| Z | right stick click | zoom, cycling 16 (default, 20 m across) -> 8 (wide, 40 m) -> 32 (close) -> 16 cells per metre | `zoom` |
+| Z | right stick click | zoom, cycling the zoom from the settings (20 m across by default) -> twice as wide -> twice as close -> back | `zoom` |
 | F1 | | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) | `debug_hud` |
 | F11 | | toggle fullscreen | `fullscreen` |
 | Esc | Start | pause menu | `pause` |
@@ -75,15 +76,6 @@ Settings lists the options with their values; Left / Right or A / D changes one.
 at once, a new world seed "needs restart". Leaving the screen writes the values changed there into `settings.cfg` as
 it is at that moment. All other lines stay as they are, also ones you edited while the game was running, and
 `--windowed`, `--view`, `--night` and `--seed` stay one-run flags. If the file cannot be written, the menu says "Not saved".
-
-## The ground grid layer (with the debug HUD)
-
-Everything that lives on the ground will be stored on one 0.25 m grid in 4 m tiles. Only the 64 m x 48 m
-around the marker is stepped; a tile outside it sleeps and is brought up to date in one go when it wakes.
-`./game --windowed --debug` shows this: the dotted lattice is the awake tiles, and the marker leaves an
-amber trail that fades over about 20 s. The trail has no seam where a slept tile meets one that stayed
-awake. The two lines under the HUD panel give the awake rectangle in metres (it moves in 4 m jumps), the
-number of tiles woken so far and how long the last one had slept (a game minute is a second of play).
 
 ## Test, bench, stills
 
@@ -167,4 +159,10 @@ warning with the file and the line, and that key takes its default:
 
 On/off keys take `1`/`0`, `true`/`false`, `yes`/`no` or `on`/`off`. Out-of-range numbers are rejected, not
 clamped. A key set twice takes its last line (with a warning). A missing key, or no file at all, means the
-defaults. `make atlas` bakes glyphs for 6x12 and 12x24 cells; any other cell size starts the game at 6x12.
+defaults.
+
+The first change in the pause menu's settings writes the file, with every key, what it allows and its default
+in a comment above it. To start one by hand, write only the lines you want to change, for example
+`cells_per_metre=12`.
+
+`make atlas` bakes glyphs for 6x12 and 12x24 cells; any other cell size starts the game at 6x12.

@@ -61,7 +61,7 @@ void scene_step(Scene *s, const Input *in) {
 
 void scene_set_display(Scene *s, ViewKind view, float cells_per_metre) {
     s->view = view;
-    if (s->base_cells_per_metre != cells_per_metre) {
+    if (s->camera.cells_per_metre != cells_per_metre) {
         s->zoom = 0;
         s->base_cells_per_metre = cells_per_metre;
         s->camera.cells_per_metre = cells_per_metre;
