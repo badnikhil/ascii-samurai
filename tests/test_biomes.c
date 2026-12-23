@@ -3,7 +3,9 @@
 #include "check.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "sim.h"
 
@@ -26,6 +28,7 @@ typedef struct {         /* the way from the village to every post that a path l
 typedef struct {
     Terrain terrain;
     Biomes biomes;
+    float *natural_m; /* the heights that terrain_generate made */
 } Island;
 
 static bool island_make(Island *island, uint32_t seed);
@@ -34,6 +37,11 @@ static const Island *default_island(void);
 static void check_promises(const Island *island);
 static void check_shapes(const Island *island);
 static void check_places(const Island *island);
+static void check_beds(const Island *island);
+static bool is_by_river(const Terrain *t, int32_t post, float aside_m);
+static bool has_left_the_river(const Terrain *t, int32_t post);
+static bool goes_on_down(const Terrain *t, int32_t post);
+static void check_pond(const Island *island);
 static bool follows_the_shape(const Terrain *t, int32_t post, Biome biome);
 static void reach_from(const Island *island, Vec2 start_m, Reach *reach);
 static bool is_walkable(Biome biome);
@@ -102,7 +110,9 @@ TEST(water_at_rest_stands_at_the_level_of_the_sea_or_the_pond) {
     const Vec2 pond_m = biomes->places[PLACE_POND].at_m, ford_m = biomes->places[PLACE_FORD].at_m;
     CHECK_NEAR(biomes_water_level_m(biomes, t, pond_m), biomes->pond_level_m, 0);
     CHECK_INT(biomes_at(biomes, ford_m.x, ford_m.y), BIOME_RIVER);
-    CHECK_NEAR(biomes_water_level_m(biomes, t, ford_m), terrain_height(t, ford_m.x, ford_m.y), 0);
+    const float deep_m =
+        biomes_water_level_m(biomes, t, ford_m) - terrain_height(t, ford_m.x, ford_m.y);
+    CHECK(deep_m >= 0.2f && deep_m <= 0.6f);
 }
 
 /* The real one, with her legs and what stops them, along the paths of the map to all places. */
@@ -123,12 +133,16 @@ TEST(she_can_walk_to_every_place) {
 }
 
 static bool island_make(Island *island, uint32_t seed) {
-    *island = (Island){ 0 };
-    return terrain_generate(&island->terrain, seed) &&
-           biomes_make(&island->biomes, &island->terrain, &(PlacesConfig){ seed, HOME_M });
+    *island = (Island){ .natural_m = malloc(POSTS * sizeof *island->natural_m) };
+    if (!island->natural_m || !terrain_generate(&island->terrain, seed)) {
+        return false;
+    }
+    memcpy(island->natural_m, island->terrain.height, POSTS * sizeof *island->natural_m);
+    return biomes_make(&island->biomes, &island->terrain, &(PlacesConfig){ seed, HOME_M });
 }
 
 static void island_free(Island *island) {
+    free(island->natural_m);
     biomes_free(&island->biomes);
     terrain_shutdown(&island->terrain);
 }
@@ -145,28 +159,141 @@ static const Island *default_island(void) {
 static void check_promises(const Island *island) {
     check_shapes(island);
     check_places(island);
+    check_beds(island);
+    check_pond(island);
+}
+
+/* Only beds and their banks were changed, and only downwards. The water of a river ends at its
+ * banks, and its bed always goes on lower down. */
+static void check_beds(const Island *island) {
+    const Terrain *t = &island->terrain;
+    const Vec2 pond_m = island->biomes.places[PLACE_POND].at_m;
+    int32_t raised = 0, elsewhere = 0, cut = 0, spills = 0, stuck = 0;
+    float deepest_m = 0;
+    double sum_m = 0;
+    for (int32_t post = 0; post < POSTS; post++) {
+        const float cut_m = island->natural_m[post] - t->height[post];
+        const float water_m = river_level_m(t, point_of(post));
+        const bool on_edge = post % ISLAND_POSTS % (ISLAND_POSTS - 1) == 0 ||
+                             post / ISLAND_POSTS % (ISLAND_POSTS - 1) == 0;
+        raised += cut_m < 0;
+        if (cut_m != 0 && vec2_len(vec2_sub(point_of(post), pond_m)) > 28) {
+            elsewhere += !is_by_river(t, post, 4);
+            cut++;
+            sum_m += (double)cut_m;
+            deepest_m = fmaxf(deepest_m, cut_m);
+        }
+        if (on_edge || t->height[post] < t->sea_level_m) {
+            continue;
+        }
+        spills += t->height[post] < water_m && has_left_the_river(t, post);
+        stuck += terrain_post_root_m(t, post) >= RIVER_ROOT_M && !goes_on_down(t, post);
+    }
+    printf("    rivers: %d posts cut by %.2f m on average, %.2f at most\n", cut, sum_m / cut,
+           (double)deepest_m);
+    CHECK_INT(raised, 0);
+    CHECK_INT(elsewhere, 0);
+    CHECK_INT(spills, 0);
+    CHECK_INT(stuck, 0);
+    CHECK(deepest_m < 1.6f);
+}
+
+/* within the water of a river at its usual depth, and so many metres more */
+static bool is_by_river(const Terrain *t, int32_t post, float aside_m) {
+    enum { REACH = 9 };
+    for (int32_t i = 0; i < (2 * REACH + 1) * (2 * REACH + 1); i++) {
+        const int32_t x = post % ISLAND_POSTS + i % (2 * REACH + 1) - REACH;
+        const int32_t y = post / ISLAND_POSTS + i / (2 * REACH + 1) - REACH;
+        if (x < 0 || y < 0 || x >= ISLAND_POSTS || y >= ISLAND_POSTS) {
+            continue;
+        }
+        const int32_t near = x + y * ISLAND_POSTS;
+        const float root_m = terrain_post_root_m(t, near);
+        const float to_m = vec2_len(vec2_sub(point_of(near), point_of(post)));
+        if (root_m >= RIVER_ROOT_M && to_m <= river_half_width_m(root_m) + aside_m) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* 1 m beyond where the water should end, and next to water that is not */
+static bool has_left_the_river(const Terrain *t, int32_t post) {
+    if (is_by_river(t, post, 1)) {
+        return false;
+    }
+    for (int32_t i = 0; i < 9; i++) {
+        const int32_t next = post + i % 3 - 1 + (i / 3 - 1) * ISLAND_POSTS;
+        if (t->height[next] < river_level_m(t, point_of(next)) && is_by_river(t, next, 1)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool goes_on_down(const Terrain *t, int32_t post) {
+    for (int32_t i = 0; i < 9; i++) {
+        const int32_t next = post + i % 3 - 1 + (i / 3 - 1) * ISLAND_POSTS;
+        if (t->height[next] < t->height[post] && t->catchment[next] >= t->catchment[post]) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Water poured in until it stands as high as the freeboard allows does not get away, it is deep in
+ * the middle, and the shore is gentle. */
+static void check_pond(const Island *island) {
+    const Terrain *t = &island->terrain;
+    const NamedPlace *pond = &island->biomes.places[PLACE_POND];
+    const float level_m = island->biomes.pond_level_m, brim_m = level_m + POND_FREEBOARD_M - 1e-4f;
+    static bool is_wet[POSTS];
+    static int32_t queue[POSTS];
+    memset(is_wet, 0, sizeof is_wet);
+    int32_t first = 0, end = 0;
+    queue[end++] = post_of(pond->at_m);
+    is_wet[queue[0]] = true;
+    int32_t far = 0, area = 0, dry = 0;
+    float steepest = 0;
+    while (first < end && far == 0) {
+        const int32_t post = queue[first++];
+        far += vec2_len(vec2_sub(point_of(post), pond->at_m)) > pond->radius_m + 6;
+        area += t->height[post] < level_m;
+        steepest = fmaxf(steepest, terrain_post_slope(t, post % ISLAND_POSTS, post / ISLAND_POSTS));
+        for (int32_t i = 0; i < 9; i++) {
+            const int32_t next = post + i % 3 - 1 + (i / 3 - 1) * ISLAND_POSTS;
+            if (!is_wet[next] && t->height[next] < brim_m) {
+                is_wet[next] = true;
+                queue[end++] = next;
+            }
+        }
+    }
+    for (int32_t post = 0; post < POSTS; post++) {
+        dry += island->biomes.biome[post] == BIOME_POND &&
+               !(is_wet[post] && t->height[post] < level_m);
+    }
+    const float deep_m = level_m - terrain_height(t, pond->at_m.x, pond->at_m.y);
+    printf("    pond: level %.2f m, %.2f m deep, %d m2, steepest shore %.2f\n", (double)level_m,
+           (double)deep_m, area, (double)steepest);
+    CHECK_INT(far, 0);
+    CHECK_INT(dry, 0);
+    CHECK(deep_m > 0.8f && deep_m < 1.3f);
+    CHECK(area > 500);
+    CHECK(steepest < 0.5f);
 }
 
 /* every post is of a known kind, each kind of country has its share, and where the shape of the
  * land decides, the map says what ground_material_at does */
 static void check_shapes(const Island *island) {
     int32_t posts[BIOME_COUNT] = { 0 }, against_shape = 0, land = 0;
-    float lowest_shore_m = INFINITY;
     for (int32_t post = 0; post < POSTS; post++) {
         const Biome biome = (Biome)island->biomes.biome[post];
         REQUIRE(biome < BIOME_COUNT);
         posts[biome]++;
         land += biome != BIOME_SEA;
         against_shape += !follows_the_shape(&island->terrain, post, biome);
-        const bool on_edge = post % ISLAND_POSTS == 0 || post < ISLAND_POSTS;
-        if (!on_edge && biome != BIOME_POND &&
-            (island->biomes.biome[post - 1] == BIOME_POND ||
-             island->biomes.biome[post - ISLAND_POSTS] == BIOME_POND)) {
-            lowest_shore_m = fminf(lowest_shore_m, island->terrain.height[post]);
-        }
     }
     CHECK_INT(against_shape, 0);
-    CHECK(island->biomes.pond_level_m < lowest_shore_m);
     static const Biome COUNTRY[] = { BIOME_MEADOW,  BIOME_BEACH,  BIOME_ROCK,
                                      BIOME_WETLAND, BIOME_FOREST, BIOME_BAMBOO };
     for (size_t i = 0; i < sizeof COUNTRY / sizeof COUNTRY[0]; i++) {
@@ -189,7 +316,7 @@ static bool follows_the_shape(const Terrain *t, int32_t post, Biome biome) {
         return slope > GROUND_ROCK_SLOPE && biome == BIOME_ROCK;
     }
     const bool has_bed = terrain_post_root_m(t, post) >= RIVER_ROOT_M / 2;
-    if (has_bed) {
+    if (has_bed && biome != BIOME_POND) { /* which may cover a brook */
         return biome == BIOME_BROOK || biome == BIOME_RIVER;
     }
     return biome != BIOME_BROOK && (biome != BIOME_BEACH || above_sea_m < GROUND_SHORE_M);

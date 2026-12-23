@@ -4,8 +4,7 @@
 #define BIOME_PLACES_H
 #include "footways.h"
 #include "land_survey.h"
-
-#define POND_RADIUS_M 16.0f
+#include "water_beds.h"
 
 /* Saves know the places by their number: a new one goes to the end. */
 typedef enum {

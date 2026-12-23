@@ -14,7 +14,6 @@
 #define SHORE_SIZE_M 20.0f
 #define BEACH_REACH_M 42.0f /* from the sea; low ground farther in is a marsh, not sand */
 #define PATH_RADIUS_M 1.1f
-#define POND_FREEBOARD_M 0.05f /* the full pond stays so far below its lowest shore */
 
 enum { SALT_WOOD = 11, SALT_GROVE, SALT_EDGE, SALT_SHORE };
 
@@ -47,7 +46,6 @@ static void lay_paths(Biomes *biomes, const PlaceWays *ways, Vec2 home_m);
 static void lay_line(Biomes *biomes, const Footways *ways, Vec2 to_m);
 static void stamp(Biomes *biomes, Vec2 at_m, float radius_m, Biome biome);
 static bool can_become(Biome old, Biome now);
-static float lowest_shore_m(const Biomes *biomes, const Terrain *t);
 static uint32_t hash_all(const Biomes *biomes);
 
 const uint8_t BIOME_GROUND[BIOME_COUNT] = {
@@ -59,7 +57,7 @@ const uint8_t BIOME_GROUND[BIOME_COUNT] = {
     [BIOME_VILLAGE] = GROUND_TRODDEN, [BIOME_BROOK] = GROUND_EARTH, /* the water says where */
 };
 
-bool biomes_make(Biomes *biomes, const Terrain *t, const PlacesConfig *config) {
+bool biomes_make(Biomes *biomes, Terrain *t, const PlacesConfig *config) {
     const size_t posts = (size_t)t->posts_x * (size_t)t->posts_y;
     *biomes = (Biomes){ .posts_x = t->posts_x,
                         .posts_y = t->posts_y,
@@ -74,9 +72,12 @@ bool biomes_make(Biomes *biomes, const Terrain *t, const PlacesConfig *config) {
     }
     moisture_map(t, biomes->moisture);
     if (!land_survey_init(&survey, t, biomes->moisture) ||
-        !places_choose(&survey, config, &ways, biomes->places)) {
+        !places_choose(&survey, config, &ways, biomes->places) || !water_beds_cut_rivers(t)) {
         goto done;
     }
+    const PondSite pond = { biomes->places[PLACE_POND].at_m, config->seed };
+    biomes->pond_level_m = water_beds_dig_pond(t, &pond);
+    terrain_update_height_bounds(t);
     const Country country = { t, &survey, biomes->places, config->home_m, config->seed };
     classify(biomes, &country);
     widen_rivers(biomes, t);
@@ -84,7 +85,6 @@ bool biomes_make(Biomes *biomes, const Terrain *t, const PlacesConfig *config) {
         goto done;
     }
     lay_paths(biomes, &ways, config->home_m);
-    biomes->pond_level_m = lowest_shore_m(biomes, t) - POND_FREEBOARD_M;
     biomes->hash = hash_all(biomes);
     is_made = true;
 done:
@@ -109,7 +109,7 @@ uint32_t biomes_hash(const Biomes *biomes) {
 float biomes_water_level_m(const Biomes *biomes, const Terrain *t, Vec2 at_m) {
     const Biome biome = biomes_at(biomes, at_m.x, at_m.y);
     return biome == BIOME_POND    ? biomes->pond_level_m
-           : biome == BIOME_RIVER ? terrain_height(t, at_m.x, at_m.y)
+           : biome == BIOME_RIVER ? river_level_m(t, at_m)
                                   : t->sea_level_m;
 }
 
@@ -132,10 +132,14 @@ static Biome biome_of(const Country *country, int32_t x, int32_t y) {
     if (terrain_post_slope(t, x, y) > GROUND_ROCK_SLOPE) {
         return BIOME_ROCK;
     }
+    const Vec2 at_m = { (float)x, (float)y };
+    const PondSite pond = { country->places[PLACE_POND].at_m, country->seed };
+    if (pond_inside_m(&pond, at_m) > 0) {
+        return BIOME_POND;
+    }
     if (root_m >= RIVER_ROOT_M / 2) {
         return root_m >= RIVER_ROOT_M ? BIOME_RIVER : BIOME_BROOK;
     }
-    const Vec2 at_m = { (float)x, (float)y };
     const float uneven =
         noise2(at_m.x / SHORE_SIZE_M, at_m.y / SHORE_SIZE_M, country->seed + SALT_SHORE) - 0.5f;
     const float reach_m = BEACH_REACH_M + SHORE_SIZE_M * uneven;
@@ -170,11 +174,7 @@ static Habitat habitat_at(const Country *country, Vec2 at_m) {
 
 /* The weights and limits from here on are chosen by eye, on the maps of some twenty seeds. */
 static Biome growth_of(const Habitat *h) {
-    const float pond_m = h->to_pond_m + 7 * h->edge;
-    if (pond_m < POND_RADIUS_M) {
-        return BIOME_POND;
-    }
-    if (pond_m < POND_RADIUS_M + 7 || wetland_score(h) > 0.45f) {
+    if (h->to_pond_m + 7 * h->edge < POND_RADIUS_M + 7 || wetland_score(h) > 0.45f) {
         return BIOME_WETLAND;
     }
     if (h->to_village_m + 14 * h->edge < 36) {
@@ -218,18 +218,13 @@ static float within(float distance_m, float from_m, float to_m) {
     return 1 - clampf((distance_m - from_m) / (to_m - from_m), 0, 1);
 }
 
-/* the more water, the wider the bed */
+/* as wide as their water */
 static void widen_rivers(Biomes *biomes, const Terrain *t) {
-    static const struct {
-        float root_m, radius_m;
-    } WIDTHS[] = { { 100, 1.5f }, { 173, 2.5f } }; /* from 1 hectare and from 3 on */
     for (int32_t post = 0; post < biomes->posts_x * biomes->posts_y; post++) {
         const float root_m = terrain_post_root_m(t, post);
         const Vec2 at_m = { (float)(post % biomes->posts_x), (float)(post / biomes->posts_x) };
-        for (int32_t i = 0; i < 2 && root_m >= WIDTHS[i].root_m; i++) {
-            if (t->height[post] >= t->sea_level_m) {
-                stamp(biomes, at_m, WIDTHS[i].radius_m, BIOME_RIVER);
-            }
+        if (root_m >= RIVER_ROOT_M && t->height[post] >= t->sea_level_m) {
+            stamp(biomes, at_m, river_half_width_m(root_m), BIOME_RIVER);
         }
     }
 }
@@ -290,24 +285,6 @@ static bool can_become(Biome old, Biome now) {
     const bool washes_off =
         old == BIOME_BEACH || old == BIOME_RIVER || old == BIOME_POND || old == BIOME_BROOK;
     return !stays && !(now == BIOME_PATH && washes_off);
-}
-
-/* the lowest of the posts next to the pond */
-static float lowest_shore_m(const Biomes *biomes, const Terrain *t) {
-    float lowest_m = INFINITY;
-    for (int32_t y = 1; y < biomes->posts_y - 1; y++) {
-        for (int32_t x = 1; x < biomes->posts_x - 1; x++) {
-            const int32_t post = x + y * biomes->posts_x;
-            const uint8_t *at = biomes->biome + post;
-            const bool by_pond = at[-1] == BIOME_POND || at[1] == BIOME_POND ||
-                                 at[-biomes->posts_x] == BIOME_POND ||
-                                 at[biomes->posts_x] == BIOME_POND;
-            if (*at != BIOME_POND && by_pond) {
-                lowest_m = fminf(lowest_m, t->height[post]);
-            }
-        }
-    }
-    return lowest_m;
 }
 
 static uint32_t hash_all(const Biomes *biomes) {

@@ -23,7 +23,7 @@ typedef struct {
     uint8_t *biome;           /* a Biome for each post of the terrain, in the same order */
     uint8_t *moisture;        /* see moisture_map; / MOISTURE_STEPS */
     NamedPlace places[PLACE_COUNT];
-    float pond_level_m; /* the surface of the pond when it is full: just under its lowest shore */
+    float pond_level_m; /* the surface of the pond when it is full */
     uint32_t hash;      /* of all of the above, as biomes_make left it */
 } Biomes;
 
@@ -32,18 +32,19 @@ typedef struct { /* the ground and what is on it, for those who draw or plant it
     const Biomes *biomes; /* a zeroed one where there is no map */
 } MappedLand;
 
-/* False (with a message) when the memory is not there, and then nothing is held. */
-MUST_CHECK bool biomes_make(Biomes *biomes, const Terrain *t, const PlacesConfig *config);
+/* Chooses the places on the land as it is, digs the pond and the beds of the rivers into it (see
+ * water_beds.h), then says what everything is: so call it once, on new land. False (with a message)
+ * when the memory is not there, and then nothing is held. */
+MUST_CHECK bool biomes_make(Biomes *biomes, Terrain *t, const PlacesConfig *config);
 void biomes_free(Biomes *biomes); /* safe on a zeroed one */
 uint32_t biomes_hash(const Biomes *biomes);
 
 /* what lies on the ground there, for ground_material_at */
 extern const uint8_t BIOME_GROUND[BIOME_COUNT]; /* a GroundMaterial each */
 
-/* The height at which the water stands when nothing moves it: of the sea, of the full pond, and the
- * bed itself in a river, which is as deep as whoever makes it flow says. Anywhere else the
- * sea level, which is below the ground. So depth = this - the height of the ground, where that is
- * above 0. The pond has no bowl yet: its ground lies above its level, and it is dry. */
+/* The height at which the water stands when nothing moves it: of the sea, of the full pond and of
+ * the rivers at their usual depth. Anywhere else the sea level, which is below the ground. So
+ * depth = this - the height of the ground, where that is above 0. No water is there yet. */
 float biomes_water_level_m(const Biomes *biomes, const Terrain *t, Vec2 at_m);
 
 /* the post nearest to a point, which may lie outside the map */
