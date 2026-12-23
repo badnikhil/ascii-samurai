@@ -11,7 +11,7 @@
 #define GLYPH_ASCII_COUNT 95 /* glyph index = character code - GLYPH_FIRST */
 #define GLYPH_FIRST 32
 #define GLYPH_NONE 0    /* the space glyph: the cell stays black (transparent in an overlay) */
-#define GLYPH_PLATE 255 /* overlay only: no ink, the layer darkens what is under it */
+#define GLYPH_PLATE 255 /* overlay only: no ink (its colour is not used), just the plate */
 
 /* baked after ASCII by tools/bake_atlas.py, in this order */
 enum {
@@ -43,7 +43,8 @@ typedef struct {
 MUST_CHECK bool grid_init(Grid *g, int32_t cols, int32_t rows);
 void grid_free(Grid *g);
 void grid_clear(Grid *g);
-void grid_text(Grid *g, CellPos at, const char *text, Rgb colour); /* clipped at the right edge */
+/* clipped at the right edge; a space leaves its cell as it is, so text can sit on a plate */
+void grid_text(Grid *g, CellPos at, const char *text, Rgb colour);
 uint32_t grid_hash(const Grid *g); /* FNV-1a: the determinism check */
 
 static inline Cell cell_glyph(uint8_t glyph, Rgb colour) {

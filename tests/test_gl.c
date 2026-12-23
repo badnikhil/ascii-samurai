@@ -27,6 +27,7 @@ typedef struct {
 static const Rgb INK = { 10, 20, 30 };
 
 static int32_t test_atlas_file_round_trip(void);
+static int32_t test_only_baked_cell_sizes_have_an_atlas(void);
 static int32_t test_gl_glyph_lights_its_cell(void);
 static bool display_available(void);
 static bool write_test_atlas(const Atlas *a);
@@ -37,7 +38,8 @@ static int32_t check_ink_lands_in_its_cell(const Atlas *world, const Atlas *fine
                                            const ViewOut *out);
 
 int32_t test_gl_run(void) {
-    return test_atlas_file_round_trip() + test_gl_glyph_lights_its_cell();
+    return test_atlas_file_round_trip() + test_only_baked_cell_sizes_have_an_atlas() +
+           test_gl_glyph_lights_its_cell();
 }
 
 /* the atlas file layout the baker writes and the loader reads: a boundary
@@ -61,6 +63,14 @@ static int32_t test_atlas_file_round_trip(void) {
     }
     atlas_free(&written);
     atlas_free(&read);
+    return failures;
+}
+
+static int32_t test_only_baked_cell_sizes_have_an_atlas(void) {
+    int32_t failures = 0;
+    CHECK(atlas_is_baked(6, 12) && atlas_is_baked(3, 6), "the default cell and its half");
+    CHECK(!atlas_is_baked(8, 12) && !atlas_is_baked(12, 12),
+          "sizes the settings allow without one");
     return failures;
 }
 
