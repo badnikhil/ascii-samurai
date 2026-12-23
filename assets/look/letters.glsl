@@ -10,7 +10,7 @@ layout(location = 6) in uint aStuff;
 uniform int uSheet; // -1 the deep one, 0 the letters, 1 the lights
 out vec2 vAt;
 flat out vec4 vColour;
-flat out float vGlyph;
+flat out vec3 vGlyph;
 int ramp_of(int stuff) {
     if (stuff == HAIR || stuff == TAIL) return 1;
     if (stuff == SKIN || stuff == FACE) return 2;
@@ -81,10 +81,10 @@ void main() {
 #else
 in vec2 vAt;
 flat in vec4 vColour;
-flat in float vGlyph;
+flat in vec3 vGlyph;
 out vec4 outColour;
 void main() {
-    float ink = ink_at(vGlyph, vAt);
+    float ink = ink_of(vGlyph, vAt);
     if (ink < 0.03) discard;
     outColour = vec4(vColour.rgb, ink);
 }

@@ -11,7 +11,7 @@
 
 #define HERO_VERTICES 24000
 #define HERO_INDICES 130000
-#define HERO_LETTERS 24000
+#define HERO_LETTERS 60000
 #define THING_VERTICES 60000
 #define THING_INDICES 300000
 #define THING_LETTERS 60000
@@ -19,6 +19,9 @@
 #define NEAR_CELLS (GROUND_ACTIVE_COLS * GROUND_ACTIVE_ROWS)
 #define GRASS_REACH_M 150.0f
 #define TILE_TALL_M 3.0f /* a tile counts as in sight when this is: for hills and blades */
+#define HERO_ROW_M 0.042f     /* a row of letters on her clothes, as hero_mesh.c makes them */
+#define ROWS_OF_PICTURE 108.0f /* as many would fill the picture: 10 pixels of 1080 */
+#define LETTERS_GROW_M 3.0f    /* nearer than this they look larger */
 #define THING_LETTER_M 0.075f
 #define STONE_LETTER_M 0.022f
 #define PROP_STUFF (STUFF_FACE + 1)
@@ -28,6 +31,7 @@
 #define CELLS_PER_M 4 /* 1 / GROUND_CELL_M */
 
 static void collect_her(LookScene *look, const LookFrom *from);
+static float letter_scale(const LookScene *look);
 static void collect_things(LookScene *look, const LookFrom *from);
 static void collect_stones(LookScene *look, const LookFrom *from);
 static void add_shape(LookScene *look, const Shape *shape);
@@ -95,6 +99,7 @@ static void collect_her(LookScene *look, const LookFrom *from) {
         return;
     }
     look->her = entity_at(&sim->world.ents[sim->hero_entity], from->alpha);
+    mesh_scale_letters(&look->hero, letter_scale(look));
     const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword };
     hero_mesh_add(&look->hero, &her, look->origin, from->alpha);
     const BodyPose pose = body_pose_at(&sim->gait.body, from->alpha);
@@ -103,6 +108,12 @@ static void collect_her(LookScene *look, const LookFrom *from) {
         add_sphere(look, pose.joint[joint_of(JOINT_KNEE, (Side)side)], 0.16f);
     }
     add_sphere(look, pose.joint[JOINT_PELVIS], 0.24f);
+}
+
+static float letter_scale(const LookScene *look) {
+    const float far_m = vec3_len(vec3_sub(look->her, look->camera.eye));
+    const float picture_m = 2 * ORBIT_HALF_VIEW * fmaxf(far_m, LETTERS_GROW_M);
+    return picture_m / ROWS_OF_PICTURE / HERO_ROW_M;
 }
 
 static void collect_things(LookScene *look, const LookFrom *from) {
