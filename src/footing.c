@@ -9,15 +9,19 @@
 #define STREAM_BLEND 0.4f
 
 static bool stands_on_a_thing(const Sim *sim, FootingKind *out_kind);
-static FootingKind kind_of_surface(const SurfaceProps *surface);
 static FootingKind kind_of_ground(const Terrain *terrain, Vec3 sole);
 static float grass_at(const Grass *grass, Vec3 sole);
 
 Footing footing_of_hero(const Sim *sim, Vec3 sole) {
     Footing footing = { 0 };
-    if (!stands_on_a_thing(sim, &footing.kind)) {
-        footing.kind = kind_of_ground(&sim->terrain, sole);
-        footing.grass_m = footing.kind == FOOTING_WATER ? 0 : grass_at(&sim->grass, sole);
+    return stands_on_a_thing(sim, &footing.kind) ? footing : footing_of_ground(sim, NULL, sole);
+}
+
+Footing footing_of_ground(const Sim *sim, PavedAt paved_at, Vec3 at) {
+    Footing footing = { 0 };
+    if (!paved_at || !paved_at((Vec2){ at.x, at.y }, &footing.kind)) {
+        footing.kind = kind_of_ground(&sim->terrain, at);
+        footing.grass_m = footing.kind == FOOTING_WATER ? 0 : grass_at(&sim->grass, at);
     }
     return footing;
 }
@@ -35,7 +39,7 @@ static bool stands_on_a_thing(const Sim *sim, FootingKind *out_kind) {
         const Collider *thing = colliders_get(&sim->colliders, near[i]);
         const float top_m = thing->shape.z1 + (thing->shape.round_ends ? thing->shape.radius_m : 0);
         if (fabsf(top_m - at.z) < ON_TERRAIN_M) {
-            *out_kind = kind_of_surface(&thing->surface);
+            *out_kind = footing_of_surface(&thing->surface);
             return true;
         }
     }
@@ -43,7 +47,7 @@ static bool stands_on_a_thing(const Sim *sim, FootingKind *out_kind) {
 }
 
 /* A surface has numbers and no name: only wood can be cut, and only stone throws back so much. */
-static FootingKind kind_of_surface(const SurfaceProps *surface) {
+FootingKind footing_of_surface(const SurfaceProps *surface) {
     if (surface->cut_j_per_m2 > 0) {
         return FOOTING_WOOD;
     }

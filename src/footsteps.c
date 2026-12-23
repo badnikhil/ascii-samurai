@@ -1,6 +1,7 @@
 #include "footsteps.h"
 
 #include "physics_constants.h"
+#include "struck.h"
 
 /* The part of her mass that stops with the foot when the heel comes down first, and when the ball
  * does: 6.8 and 1.7 % (Lieberman et al. 2010, Nature 463:531). */
@@ -13,36 +14,22 @@
 #define FLAT_RAD 0.01f
 #define DULLER_PER_GRASS_M 8.0f /* grass between the sole and the ground */
 #define GRASS_FULL_M 0.4f       /* more under a sole sounds no louder */
-/* TASTE: from a tiptoe to the landing after a jump her steps have 6 parts in 10 of their true range
- * in dB, or whoever turns the sound up for the one is hit by the other. 1 is the true range. */
-#define RANGE_POWER 0.6f
-/* a harder blow is a shorter one: the time of a contact goes with v^(-1/5) (Hertz) */
-#define SHORTER_POWER 0.2f
-#define VARIES_PITCH 0.12f /* each way */
-#define VARIES_LEVEL 0.25f
-#define VARIES_FADE 0.2f
 /* scraping */
 #define SCRAPE_EVERY_STEPS 2
 #define SCRAPE_RISE_S 0.02f
 #define SCRAPE_FADE_S 0.045f
 #define SCRAPE_FROM_MPS 0.3f
-#define SCRAPE_TABLE_MPS 1.0f /* the levels of the table hold for a foot that slides this fast */
+#define SCRAPE_TABLE_MPS 3.0f /* the levels of the table hold for a foot that slides this fast */
 #define SCRAPE_MAX_MPS 5.0f
 #define GRIP_USED_UP 0.98f
 
-typedef struct { /* what a walker's heel sounds like at 1 m */
-    float tone_hz, tone_fade_s, tone_db;
-    float rise_s, noise_fade_s, noise_db;
-    SoundNoise noise;
-} StepSound;
-
-/* Levels in dB re 20 uPa, at the peak of a step, for soles of straw. TASTE, all of them, and
- * waiting for a person's ear: no measured steps by kind of ground were found, only 40 to 65 dB
- * quoted for steps indoors, without saying how it was measured. The tone is the thud of the ground
- * or the board under the heel; the noise is what crumbles, crunches or splashes.
- * It has to carry the step: small speakers play nothing below 200 Hz. */
+/* What a walker's heel sounds like, at the peak of the step, for soles of straw. TASTE, all of
+ * them, and waiting for a person's ear: no measured steps by kind of ground were found, only 40 to
+ * 65 dB quoted for steps indoors, without saying how it was measured. The tone is the thud of the
+ * ground or the board under the heel; the noise is what crumbles, crunches or splashes. It has to
+ * carry the step: small speakers play nothing below 200 Hz. */
 /* clang-format off */
-static const StepSound SOUND_OF[FOOTING_KINDS] = {
+static const StruckSound SOUND_OF[FOOTING_KINDS] = {
     [FOOTING_SOIL]     = {  72, 0.035f, 62, 0.002f, 0.030f, 67, {  300,  3000,  9000 } },
     [FOOTING_SAND]     = {  58, 0.030f, 54, 0.012f, 0.075f, 64, {  600,  5200, 20000 } },
     [FOOTING_WET_SAND] = {  78, 0.030f, 60, 0.006f, 0.050f, 65, {  300,  3000, 12000 } },
@@ -52,7 +39,7 @@ static const StepSound SOUND_OF[FOOTING_KINDS] = {
     /* the tone of a bubble of 6 mm, 3.26 m/s over its radius (Minnaert) */
     [FOOTING_WATER]    = { 540, 0.028f, 60, 0.016f, 0.140f, 67, {  450,  5200,  2500 } },
 };
-static const StepSound SOUND_OF_GRASS =
+static const StruckSound SOUND_OF_GRASS =
                          {   0, 0.010f,  0, 0.012f, 0.070f, 64, { 1300,  6800,  2600 } };
 /* clang-format on */
 
@@ -68,12 +55,9 @@ static float landing_mps(const Footsteps *steps, const Sim *sim, int32_t side);
 static Tread tread_at(const Sim *sim, PavedAt paved_at, Vec3 at, float hardness);
 static float hardness_of(float mass_share, float speed_mps);
 static void add_tread(Footsteps *steps, const Tread *tread, const Ears *ears, SoundStep *out);
-static SoundStrike strike_of(Footsteps *steps, const StepSound *sound, float hardness);
-static float varied(Footsteps *steps, float by);
 static void hear_scraping(Footsteps *steps, const Sim *sim, PavedAt paved_at, const Ears *ears,
                           SoundStep *out);
 static bool her_feet_slip(const Sim *sim, const HeroMotion *motion);
-static float pascals(float level_db);
 
 void footsteps_init(Footsteps *steps, const Sim *sim) {
     *steps = (Footsteps){ 0 };
@@ -144,38 +128,16 @@ static void add_tread(Footsteps *steps, const Tread *tread, const Ears *ears, So
     const float grass_m = tread->footing.grass_m;
     SoundStrike *ground = sound_step_add(out);
     if (ground) {
-        *ground = strike_of(steps, &SOUND_OF[tread->footing.kind], tread->hardness);
+        *ground = struck(&steps->rng, &SOUND_OF[tread->footing.kind], tread->hardness);
         ground->noise_pa /= 1 + DULLER_PER_GRASS_M * grass_m;
         ears_place(ears, tread->at, ground);
     }
     SoundStrike *grass = grass_m > 0 ? sound_step_add(out) : NULL;
     if (grass) {
-        *grass = strike_of(steps, &SOUND_OF_GRASS, tread->hardness);
+        *grass = struck(&steps->rng, &SOUND_OF_GRASS, tread->hardness);
         grass->noise_pa *= sqrtf(fminf(grass_m / GRASS_FULL_M, 1));
         ears_place(ears, tread->at, grass);
     }
-}
-
-static SoundStrike strike_of(Footsteps *steps, const StepSound *sound, float hardness) {
-    const float shorter = powf(fmaxf(hardness, 0.01f), SHORTER_POWER);
-    const float level = powf(hardness, RANGE_POWER) * varied(steps, VARIES_LEVEL);
-    const float pitch = varied(steps, VARIES_PITCH);
-    SoundNoise noise = sound->noise;
-    noise.low_hz *= pitch;
-    noise.high_hz *= pitch * shorter;
-    return (SoundStrike){
-        .rise_s = sound->rise_s / shorter,
-        .tone_pa = sound->tone_db > 0 ? sqrtf(2) * level * pascals(sound->tone_db) : 0,
-        .tone_hz = sound->tone_hz * varied(steps, VARIES_PITCH),
-        .tone_fade_s = sound->tone_fade_s,
-        .noise_pa = level * pascals(sound->noise_db),
-        .noise_fade_s = sound->noise_fade_s * varied(steps, VARIES_FADE),
-        .noise = noise,
-    };
-}
-
-static float varied(Footsteps *steps, float by) {
-    return 1 + rng_range(&steps->rng, -by, by);
 }
 
 /* A row of short scrapes that run into each other, each a little different: a foot that slips
@@ -214,8 +176,4 @@ static bool her_feet_slip(const Sim *sim, const HeroMotion *motion) {
     const float effort = sqrtf(vec2_dot(push, push) + rise * rise);
     const float grip = SURFACE_SHORT_GRASS.friction * GRAVITY_MPS2 * sqrtf(upright_sq);
     return effort >= GRIP_USED_UP * grip;
-}
-
-static float pascals(float level_db) {
-    return 20e-6f * powf(10, level_db / 20);
 }
