@@ -38,11 +38,10 @@ typedef struct {
     float stretch[SOW_COLS], patch[SOW_COLS], clump[SOW_COLS]; /* 0..1 */
 } Habitat;
 
-/* Zoysia: culms to 0.2 m (Flora of Taiwan), 15 000 standing tillers per m^2 where it is grazed.
- * Imperata: 0.9 m in June (Kii-Oshima), up to 729 tillers per m^2 (Kuju-Aso). */
+/* Zoysia: culms to 0.2 m (Flora of Taiwan). Imperata: 0.9 m in June (Kii-Oshima). */
 const GrassSpeciesRow GRASS_SPECIES[GRASS_SPECIES_COUNT] = {
-    [GRASS_ZOYSIA] = { 0.05f, 0.20f, 15000.0f },
-    [GRASS_IMPERATA] = { 0.40f, 0.90f, 700.0f },
+    [GRASS_ZOYSIA] = { 0.05f, 0.20f },
+    [GRASS_IMPERATA] = { 0.40f, 0.90f },
 };
 
 static Habitat habitat_of(uint32_t seed, GroundCell west);

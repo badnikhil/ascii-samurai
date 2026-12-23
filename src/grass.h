@@ -11,7 +11,7 @@
  * grass_step. The single blades that are drawn come from grass_blade.h. */
 #ifndef GRASS_H
 #define GRASS_H
-#include <math.h>
+#include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -20,8 +20,9 @@
 #include "terrain.h"
 #include "vec.h"
 
-/* Frequency times length of an uncut shoot, m/s. Cereals, which are about as tall as Imperata, sway
- * at 0.6 to 0.9 Hz when plucked and at 1.37 Hz on average in a field; 0.8 is 1.1 Hz at 0.7 m. */
+/* Frequency times length of an uncut shoot, m/s. Crops about as tall as Imperata sway at 0.6 to
+ * 0.9 Hz (barley, wheat, plucked), 1.05 Hz (alfalfa, 0.69 m) and 2.5 Hz (wheat, 0.68 m); 0.8 gives
+ * 1.2 Hz at 0.68 m. */
 #define GRASS_SWAY_MPS 0.8f
 /* short stubble is stiffer than this, but a 1/60 s step follows no faster sway */
 #define GRASS_MAX_HZ 6.0f
@@ -39,7 +40,6 @@ typedef enum {
 
 typedef struct {
     float min_length_m, max_length_m; /* full-grown shoots, from the poorest to the best spot */
-    float shoots_per_m2;              /* under full cover: what the wind pushes on */
 } GrassSpeciesRow;
 
 typedef struct {
@@ -48,16 +48,18 @@ typedef struct {
     /* owned ground fields, 4 bytes per cell in all; a bare cell is 0 in each */
     uint8_t *species;       /* GrassSpecies */
     uint8_t *cover;         /* share of the cell under grass, 255 = all of it */
-    uint8_t *length_cm;     /* of the shoots as they stand */
+    uint8_t *length_cm;     /* of the longest shoots as they stand */
     uint8_t *max_length_cm; /* full-grown at this spot */
     uint32_t sown_hash;     /* of the four fields as grass_sow left them */
     bool is_sown;           /* false: bare ground everywhere, and no step to take */
     /* the sway of the active rect: owned, GROUND_ACTIVE_COLS * GROUND_ACTIVE_ROWS floats each,
      * the rect's south-west cell first; index with grass_sway_index */
     GroundRect sway_rect;
-    float *lean_x, *lean_y;     /* rad */
-    float *rate_x, *rate_y;     /* rad/s */
-    float *target_x, *target_y; /* rad, at most GRASS_MAX_LEAN_RAD long */
+    float *lean_x, *lean_y; /* rad */
+    float *rate_x, *rate_y; /* rad/s */
+    /* rad; whoever writes a target keeps it within GRASS_MAX_LEAN_RAD: a tuft that is held in the
+     * ground never comes to rest */
+    float *target_x, *target_y;
     float *scratch;
 } Grass;
 
@@ -91,6 +93,7 @@ static inline float grass_frequency_rad_s(float length_m, float max_length_m) {
 
 /* cell must be in grass->sway_rect */
 static inline int32_t grass_sway_index(const Grass *grass, GroundCell cell) {
+    assert(ground_rect_contains(grass->sway_rect, cell));
     return (cell.ix - grass->sway_rect.ix0) + (cell.iy - grass->sway_rect.iy0) * GROUND_ACTIVE_COLS;
 }
 
@@ -102,17 +105,5 @@ static inline GrassSway grass_sway_at(const Grass *grass, GroundCell cell) {
     int32_t i = grass_sway_index(grass, cell);
     return (GrassSway){ { grass->lean_x[i], grass->lean_y[i] },
                         { grass->rate_x[i], grass->rate_y[i] } };
-}
-
-/* how high the tuft under pos reaches as it leans now; 0 on bare ground */
-static inline float grass_height_at(const Grass *grass, Vec2 pos) {
-    Vec2 lean = grass_sway_at(grass, ground_cell_of(pos)).lean_rad;
-    float length_m = (float)grass->length_cm[ground_index_at(grass->grid, pos)] * GRASS_M_PER_CM;
-    return length_m * cosf(vec2_len(lean));
-}
-
-/* share of the ground under grass, 0..1 */
-static inline float grass_cover_at(const Grass *grass, Vec2 pos) {
-    return (float)grass->cover[ground_index_at(grass->grid, pos)] / 255.0f;
 }
 #endif

@@ -18,6 +18,7 @@
  * neither starts at the world's corner */
 static const GroundRect LAWN = { 128, 96, 192, 144 };
 static const GroundRect MEADOW = { 32, 16, 288, 304 };
+static const GrassShoots UNCUT = { .full_length_m = 0.5f, .length_m = 0.5f, .max_lag_s = 0.1f };
 static const Vec2 FOCUS = { 40.0f, 30.0f }; /* active rect x 8..72 m, y 8..56 m */
 static const GroundCell PROBE = { 163, 121 };
 static const GroundCell FIRST_AWAKE = { 32, 121 }; /* on the west edge of the active rect */
@@ -127,10 +128,13 @@ TEST_F(Lawn, no_tuft_bends_below_the_ground) {
     grass_pluck(&fixture->grass, (Vec2){ -1.0f, -1.0f });
     grass_set_target(&fixture->grass, (Vec2){ 1.0f, 1.0f });
     float furthest = 0;
-    for (int32_t i = 0; i < 120; i++) {
+    int32_t stops = 0;
+    for (int32_t i = 0; i < 40; i++) {
         step(fixture, FOCUS, 1);
+        stops += vec2_len(grass_sway_at(&fixture->grass, PROBE).rate_rad_s) == 0;
         furthest = fmaxf(furthest, vec2_len(grass_sway_at(&fixture->grass, PROBE).lean_rad));
     }
+    CHECK(stops > 0);        /* the ground takes its speed */
     CHECK(furthest > 1.42f); /* it does get there: undisturbed it would overshoot to 2.5 */
     CHECK(furthest <= GRASS_MAX_LEAN_RAD);
 }
@@ -193,20 +197,6 @@ TEST_F(Meadow, sleeping_grass_stands_still) {
         grass_sway_at(&fixture->grass, (GroundCell){ FIRST_AWAKE.ix - 1, FIRST_AWAKE.iy });
     CHECK_NEAR(edge.lean_rad.x, 0.5f, 0);
     CHECK_NEAR(beyond.lean_rad.x, 0, 0);
-}
-
-/* what others ask */
-
-TEST_F(Lawn, height_is_what_the_lean_leaves_of_the_length) {
-    const Vec2 pos = ground_cell_centre(PROBE);
-    CHECK_NEAR(grass_height_at(&fixture->grass, pos), 0.5, 1e-6);
-    grass_pluck(&fixture->grass, (Vec2){ 0.6f, 0.8f }); /* 1 rad */
-    CHECK_NEAR(grass_height_at(&fixture->grass, pos), 0.5 * 0.5403023, 1e-6);
-}
-
-TEST_F(Lawn, cover_is_a_share_of_the_cell) {
-    fixture->grass.cover[ground_index(&fixture->grid, PROBE.ix, PROBE.iy)] = 51;
-    CHECK_NEAR(grass_cover_at(&fixture->grass, ground_cell_centre(PROBE)), 0.2, 1e-6);
 }
 
 /* the meadow */
@@ -311,9 +301,9 @@ TEST_F(Meadow, hash_sees_what_was_sown_outside_the_active_rect) {
 /* single blades */
 
 TEST(blade_is_the_same_whenever_it_is_asked_for_and_no_two_are_alike) {
-    const GrassBlade a = grass_blade(SEED, PROBE, 0, 0.5f),
-                     again = grass_blade(SEED, PROBE, 0, 0.5f);
-    const GrassBlade next = grass_blade(SEED, PROBE, 1, 0.5f);
+    const GrassBlade a = grass_blade(SEED, PROBE, 0, UNCUT),
+                     again = grass_blade(SEED, PROBE, 0, UNCUT);
+    const GrassBlade next = grass_blade(SEED, PROBE, 1, UNCUT);
     CHECK_NEAR(a.foot_m.x, again.foot_m.x, 0);
     CHECK_NEAR(a.tone, again.tone, 0);
     CHECK(a.foot_m.x != next.foot_m.x);
@@ -326,7 +316,7 @@ TEST(blades_stand_in_their_cell_and_fill_the_range_of_every_property) {
     for (int32_t ix = -100; ix < 100; ix++) {
         for (int32_t nth = 0; nth < GRASS_CELL_BLADES; nth++) {
             const GroundCell cell = { ix, 3 - ix };
-            const GrassBlade b = grass_blade(SEED, cell, nth, 0.5f);
+            const GrassBlade b = grass_blade(SEED, cell, nth, UNCUT);
             const float seen[6] = { b.foot_m.x * 4 - (float)cell.ix,
                                     b.foot_m.y * 4 - (float)cell.iy,
                                     b.length_m,
@@ -339,11 +329,45 @@ TEST(blades_stand_in_their_cell_and_fill_the_range_of_every_property) {
             }
         }
     }
-    const float from[6] = { 0, 0, 0.30f, 0, 0, 0 }, to[6] = { 1, 1, 0.55f, 1, 1, 0.12f };
+    const float from[6] = { 0, 0, 0.30f, 0, 0, 0 }, to[6] = { 1, 1, 0.50f, 1, 1, 0.1f };
     for (int32_t i = 0; i < 6; i++) {
         const float slack = (to[i] - from[i]) * 0.02f;
         CHECK_NEAR(least[i], from[i] + slack / 2, slack);
         CHECK_NEAR(most[i], to[i] - slack / 2, slack);
+    }
+}
+
+TEST(cut_takes_the_tops_and_leaves_the_shorter_blades) {
+    const GrassShoots cut = { .full_length_m = 0.5f, .length_m = 0.35f };
+    int32_t cut_blades = 0;
+    for (int32_t ix = 0; ix < 200; ix++) {
+        const GroundCell cell = { ix, 0 };
+        const float before_m = grass_blade(SEED, cell, 0, UNCUT).length_m;
+        const float after_m = grass_blade(SEED, cell, 0, cut).length_m;
+        CHECK_NEAR(after_m, fminf(before_m, 0.35f), 0);
+        cut_blades += before_m > 0.35f;
+    }
+    CHECK_NEAR(cut_blades, 150, 25); /* lengths are even from 0.3 to 0.5 m: three quarters */
+}
+
+/* after a pluck of 30 degrees; a blade droops by up to 0.36 rad of its own each way, taken off here
+ */
+TEST_F(Lawn, no_blade_swings_much_further_than_its_tuft) {
+    static const uint8_t LENGTHS_CM[] = { 5, 10, 20, 40, 90 };
+    for (size_t i = 0; i < sizeof LENGTHS_CM; i++) {
+        plant_evenly(&fixture->grass, LENGTHS_CM[i], LENGTHS_CM[i]);
+        grass_pluck(&fixture->grass, (Vec2){ 0.5236f, 0 });
+        const float length_m = (float)LENGTHS_CM[i] / 100;
+        GrassBlade latest = { .length_m = 1 };
+        latest.lag_s = grass_shoots(length_m, length_m).max_lag_s;
+        CHECK(latest.lag_s > 0.01f);
+        float furthest = 0;
+        for (int32_t k = 0; k < 60; k++) {
+            step(fixture, FOCUS, 1);
+            const GrassTip tip = grass_blade_tip(&latest, grass_sway_at(&fixture->grass, PROBE), 0);
+            furthest = fmaxf(furthest, fabsf(tip.east));
+        }
+        CHECK(furthest < sinf(0.5236f * 1.15f));
     }
 }
 

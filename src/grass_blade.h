@@ -12,11 +12,17 @@
 
 #define GRASS_CELL_BLADES 6 /* under full cover: each stands for the shoots around it */
 #define GRASS_BLADE_SALT 0x67726173u
-#define GRASS_BLADE_SHORTEST 0.6f /* of the tuft's length */
-#define GRASS_BLADE_LONGEST 1.1f
+#define GRASS_BLADE_SHORTEST 0.6f   /* of the tuft's full-grown length; the longest has all of it */
 #define GRASS_BLADE_FAN_RAD 0.20f   /* lean outwards of a blade at the edge of its cell */
 #define GRASS_BLADE_STRAY_RAD 0.30f /* and in any direction */
 #define GRASS_BLADE_MAX_LAG_S 0.12f /* behind the tuft's sway: a tuft is no rigid brush */
+#define GRASS_BLADE_MAX_LAG_RAD 0.5f /* of the swing: short grass swings faster than any 0.12 s */
+
+typedef struct {         /* what the blades of a tuft have in common */
+    float full_length_m; /* full-grown */
+    float length_m;      /* what a cut or the growth so far has left; no blade is longer */
+    float max_lag_s;
+} GrassShoots;
 
 typedef struct {
     Vec2 foot_m;
@@ -36,24 +42,34 @@ static inline float grass_byte(uint32_t bits, int32_t nth) {
     return (float)(int32_t)(bits >> (8 * nth) & 0xff) * (1.0f / 255.0f);
 }
 
-/* blade `nth` of a tuft whose shoots are length_m long */
-static inline GrassBlade grass_blade(uint32_t seed, GroundCell cell, int32_t nth, float length_m) {
+static inline GrassShoots grass_shoots(float length_m, float full_length_m) {
+    const float in_step_s =
+        GRASS_BLADE_MAX_LAG_RAD / grass_frequency_rad_s(length_m, full_length_m);
+    const float max_lag_s = in_step_s < GRASS_BLADE_MAX_LAG_S ? in_step_s : GRASS_BLADE_MAX_LAG_S;
+    return (GrassShoots){ full_length_m, length_m, max_lag_s };
+}
+
+/* Blade `nth` of a tuft. A cut takes the tops of the blades that reach over it and leaves the
+ * shorter ones as they are. */
+static inline GrassBlade grass_blade(uint32_t seed, GroundCell cell, int32_t nth,
+                                     GrassShoots shoots) {
     const uint32_t place = hash2_u32(cell.ix, cell.iy, seed + GRASS_BLADE_SALT + (uint32_t)nth);
     const uint32_t looks = hash_u32(place ^ GRASS_BLADE_SALT);
     const float east = grass_byte(place, 0), north = grass_byte(place, 1);
     const float stray_east = grass_byte(place, 2) - 0.5f, stray_north = grass_byte(place, 3) - 0.5f;
+    const float grown_m =
+        shoots.full_length_m * lerpf(GRASS_BLADE_SHORTEST, 1, grass_byte(looks, 0));
     return (GrassBlade){
         .foot_m = { ((float)cell.ix + east) * GROUND_CELL_M,
                     ((float)cell.iy + north) * GROUND_CELL_M },
-        .length_m =
-            length_m * lerpf(GRASS_BLADE_SHORTEST, GRASS_BLADE_LONGEST, grass_byte(looks, 0)),
+        .length_m = grown_m < shoots.length_m ? grown_m : shoots.length_m,
         .rest_lean_rad = { (east - 0.5f) * 2 * GRASS_BLADE_FAN_RAD +
                                stray_east * 2 * GRASS_BLADE_STRAY_RAD,
                            (north - 0.5f) * 2 * GRASS_BLADE_FAN_RAD +
                                stray_north * 2 * GRASS_BLADE_STRAY_RAD },
         .width = grass_byte(looks, 1),
         .tone = grass_byte(looks, 2),
-        .lag_s = grass_byte(looks, 3) * GRASS_BLADE_MAX_LAG_S,
+        .lag_s = grass_byte(looks, 3) * shoots.max_lag_s,
     };
 }
 
