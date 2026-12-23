@@ -98,6 +98,17 @@ menu is open no debug key works. A scene may begin on a day and hour of its own;
 
 The Makefile finds the file and stops if a scene has no row; `make test` runs every scene in the list.
 
+## Camera
+
+The camera goes with her: while she runs she stands a little back from the middle, so more of what lies
+ahead shows, and when she stops she eases back to it. `look_ahead=10` is how far, in % of the screen (0 to
+20; 0 keeps her in the middle); the settings screen has it too. A jump does not move the picture, and in the
+side view the horizon passes over bumps instead of following them. Z glides to the next zoom. V leaves her
+where she is on the screen; then the picture slides until she is at her place in the new view.
+
+She is drawn on a grid of her own that moves with her (`ViewOut.hero`), so neither she nor the ground shakes
+on the screen at any display rate. The camera is no part of the simulation.
+
 ## Pause menu
 
 Esc stops the world where it is and opens Resume / Settings / Quit. Up / Down or W / S moves, Enter or Space

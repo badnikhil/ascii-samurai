@@ -96,9 +96,14 @@ typedef struct {
     float m_per_col, z_per_row_m; /* the inverses view_unproject needs */
 } ViewFrame;
 
+typedef struct { /* inclusive, in cells; empty when right < left */
+    int32_t left, top, right, bottom;
+} CellRect;
+
 typedef struct {        /* what a view produces; owned storage, init/free pair */
     Grid world, fine;   /* world has one spare column and row for the sub-cell scroll */
     Grid hero;          /* cells like fine's, but it moves with the hero: see view_hero_frame */
+    CellRect hero_ink;  /* the part of the hero grid that may hold anything */
     float *height_rows; /* HEIGHT_ROWS * world.cols floats of scratch */
     int32_t *top_rows;  /* world.cols of scratch: the highest row each column has filled */
     int32_t *x_cells;   /* world.cols of scratch: the whole metres of each column's x */

@@ -56,6 +56,11 @@ TEST_F(Window, escape_stops_and_dims_the_world_and_shows_the_menu) {
     glr_shutdown();
 }
 
+/* not only from the first frame of the window loop, so that stills have it too */
+TEST_F(Window, game_starts_with_the_look_ahead_of_the_settings) {
+    CHECK_NEAR(fixture->app->scene.camera.look_ahead, 0.10f, 1e-6f);
+}
+
 TEST_F(Window, f11_and_the_setting_switch_the_window) {
     App *app = fixture->app;
     REQUIRE(open_renderer(app, WINDOW_SHOWN));

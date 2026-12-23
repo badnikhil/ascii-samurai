@@ -1,0 +1,349 @@
+#include "check.h"
+
+#include <math.h>
+
+#include "camera.h"
+#include "scene.h"
+#include "view_grounds.h"
+
+#define RUN_MPS 6.0f
+#define FOLLOW_PER_S 6.0f /* the follow spring; 1 % of the way is left after 1.1 s */
+#define GROUND_PER_S 4.0f
+#define CPM 16.0f
+#define SCREEN_W_C 320.0f /* columns: 20 m */
+#define SCREEN_H_C 180.0f /* 90 rows, two columns high each: 11.25 m */
+#define SCREEN_W_M (SCREEN_W_C / CPM)
+#define SCREEN_H_M (SCREEN_H_C / CPM)
+#define LOOK_AHEAD 0.1f
+#define LONG_STEPS (3 * SIM_HZ)
+#define EPS_M 1e-3f
+#define SCREEN_COLS 320
+#define SCREEN_ROWS 90
+#define EPS_CELLS 0.02f
+
+typedef struct { /* a rig that follows a body moved by hand */
+    CameraRig rig;
+    Entity hero;
+    const Terrain *terrain;
+    ViewKind view;
+} Walk;
+
+typedef struct { /* the game's scene, driven by keys */
+    Scene scene;
+    ViewOut out;
+    Input input;
+} Play;
+
+typedef struct { /* cells from the screen's top-left corner, with the scroll taken off */
+    float left, bottom;
+} OnScreen;
+
+static Walk walk_on(const Terrain *terrain, ViewKind view, Vec2 at_m);
+static void go(Walk *w, Vec2 vel_mps, int32_t steps);
+static Vec3 ahead_of_her(const Walk *w);
+static Camera seen_by(const Walk *w);
+static bool play_setup(Play *fixture);
+static void play_teardown(Play *fixture);
+static void play(Play *p, int32_t steps);
+static void press(Play *p, Action action);
+static OnScreen hero_on_screen(Play *p, float alpha);
+static void check_stands_still_on_the_screen(Play *p, Vec2 direction);
+
+FIXTURE(Play, play_setup, play_teardown)
+
+TEST(camera_at_rest_looks_at_her_feet) {
+    Walk w = walk_on(&level_ground()->terrain, VIEW_TOPDOWN, (Vec2){ 60, 50 });
+    go(&w, (Vec2){ 0, 0 }, 10);
+    CHECK_NEAR(seen_by(&w).look_at.x, 60, 0.0);
+    CHECK_NEAR(seen_by(&w).look_at.y, 50, 0.0);
+}
+
+TEST(running_shows_a_tenth_of_the_screen_more_of_what_lies_ahead) {
+    Walk w = walk_on(&level_ground()->terrain, VIEW_TOPDOWN, (Vec2){ 60, 20 });
+    go(&w, (Vec2){ -RUN_MPS, 0 }, LONG_STEPS);
+    CHECK_NEAR(ahead_of_her(&w).x, -LOOK_AHEAD * SCREEN_W_M, EPS_M);
+    CHECK_NEAR(ahead_of_her(&w).y, 0, EPS_M);
+    go(&w, (Vec2){ 0, RUN_MPS }, LONG_STEPS);
+    CHECK_NEAR(ahead_of_her(&w).x, 0, EPS_M);
+    CHECK_NEAR(ahead_of_her(&w).y, LOOK_AHEAD * SCREEN_H_M, EPS_M);
+}
+
+TEST(walking_looks_ahead_in_proportion_and_a_sprint_no_farther_than_a_run) {
+    Walk w = walk_on(&level_ground()->terrain, VIEW_TOPDOWN, (Vec2){ 20, 20 });
+    go(&w, (Vec2){ RUN_MPS / 4, 0 }, LONG_STEPS);
+    CHECK_NEAR(ahead_of_her(&w).x, LOOK_AHEAD * SCREEN_W_M / 4, EPS_M);
+    go(&w, (Vec2){ RUN_MPS * 2, 0 }, LONG_STEPS);
+    CHECK_NEAR(ahead_of_her(&w).x, LOOK_AHEAD * SCREEN_W_M, EPS_M);
+}
+
+/* Both springs have the closed form of critical damping. From a run of speed v with the full
+ * look-ahead L, t after the stop: L (1 + w t) e^(-w t) of the look-ahead, and v t e^(-w t) that
+ * the camera runs on because it cannot stop at once. */
+TEST(after_a_stop_the_camera_eases_back_as_the_formula_says) {
+    Walk w = walk_on(&level_ground()->terrain, VIEW_TOPDOWN, (Vec2){ 20, 20 });
+    go(&w, (Vec2){ RUN_MPS, 0 }, LONG_STEPS);
+    int32_t swung_past = 0;
+    for (int32_t step = 1; step <= LONG_STEPS; step++) {
+        go(&w, (Vec2){ 0, 0 }, 1);
+        float wt = FOLLOW_PER_S * (float)step * SIM_DT_S;
+        float expected_m =
+            (LOOK_AHEAD * SCREEN_W_M * (1 + wt) + RUN_MPS * (float)step * SIM_DT_S) * expf(-wt);
+        CHECK_NEAR(ahead_of_her(&w).x, expected_m, EPS_M);
+        swung_past += ahead_of_her(&w).x < -EPS_M;
+    }
+    CHECK_INT(swung_past, 0);
+}
+
+/* the ground must not start or stop with a jerk: its speed changes a little per step */
+TEST(camera_speed_never_jumps_when_she_starts_turns_or_stops) {
+    Walk w = walk_on(&level_ground()->terrain, VIEW_TOPDOWN, (Vec2){ 40, 20 });
+    static const float SPEEDS_MPS[] = { RUN_MPS, -RUN_MPS, 0 };
+    float speed_mps = 0, biggest_change_mps = 0;
+    for (int32_t leg = 0; leg < 3; leg++) {
+        for (int32_t step = 0; step < SIM_HZ; step++) {
+            float before_m = seen_by(&w).look_at.x;
+            go(&w, (Vec2){ SPEEDS_MPS[leg], 0 }, 1);
+            float now_mps = (seen_by(&w).look_at.x - before_m) * SIM_HZ;
+            biggest_change_mps = fmaxf(biggest_change_mps, fabsf(now_mps - speed_mps));
+            speed_mps = now_mps;
+        }
+    }
+    CHECK(biggest_change_mps < RUN_MPS); /* a camera nailed to her: 2 x RUN_MPS on the turn */
+}
+
+TEST(running_against_the_edge_of_the_world_is_standing_still) {
+    Walk w = walk_on(&level_ground()->terrain, VIEW_TOPDOWN, (Vec2){ 0, 20 });
+    for (int32_t i = 0; i < SIM_HZ; i++) {
+        w.hero.vel.x = -RUN_MPS; /* she wants to, but her place does not change */
+        w.hero.prev = w.hero.pos;
+        camera_step(&w.rig, w.view, w.terrain, &w.hero);
+    }
+    CHECK_NEAR(ahead_of_her(&w).x, 0, 0.0);
+}
+
+TEST(jump_on_level_ground_does_not_move_the_picture) {
+    for (int32_t view = 0; view < VIEW_KIND_COUNT; view++) {
+        Walk w = walk_on(&level_ground()->terrain, (ViewKind)view, (Vec2){ 60, 50 });
+        w.hero.pos.z = 0.8f;
+        go(&w, (Vec2){ 0, 0 }, 10);
+        CHECK_NEAR(seen_by(&w).look_at.y, 50, 0.0);
+        CHECK_NEAR(seen_by(&w).look_at.z, 0, 0.0);
+    }
+}
+
+/* she climbs 3 m a second; a spring that only trailed her would be 1.5 m behind */
+TEST(steady_climb_keeps_her_on_her_row) {
+    static Sim plane;
+    ground_plane(&plane, 0.5f, 0, 0);
+    Walk w = walk_on(&plane.terrain, VIEW_SIDE, (Vec2){ 20, 50 });
+    go(&w, (Vec2){ RUN_MPS, 0 }, LONG_STEPS);
+    CHECK_NEAR(ahead_of_her(&w).z, 0, 0.05f);
+}
+
+/* Ground that rises and falls 0.4 m every 4 m. A run meets it 1.5 times a second; a critically
+ * damped spring passes 1 / (1 + (2 pi 1.5 / w)^2) of that. */
+TEST(bumps_pass_under_a_level_camera) {
+    static Sim bumps;
+    ground_level(&bumps, 0);
+    for (int32_t i = 0; i < bumps.terrain.posts_x * bumps.terrain.posts_y; i++) {
+        static const float HEIGHT_M[4] = { 0, 0.4f, 0, -0.4f };
+        bumps.terrain.height[i] = HEIGHT_M[i % bumps.terrain.posts_x % 4];
+    }
+    Walk w = walk_on(&bumps.terrain, VIEW_SIDE, (Vec2){ 20, 50 });
+    go(&w, (Vec2){ RUN_MPS, 0 }, LONG_STEPS);
+    float highest_m = 0;
+    for (int32_t step = 0; step < SIM_HZ; step++) {
+        go(&w, (Vec2){ RUN_MPS, 0 }, 1);
+        highest_m = fmaxf(highest_m, seen_by(&w).look_at.z);
+    }
+    float ratio = TAU_F * RUN_MPS / 4 / GROUND_PER_S;
+    CHECK_NEAR(highest_m, 0.4f / (1 + ratio * ratio), 0.015f); /* the ground is zigzag, not sine */
+}
+
+/* over a 100 m cliff and back: a fifth of the picture off her row at most */
+TEST(cliff_and_fall_leave_her_in_the_picture) {
+    static Sim cliff;
+    ground_cliff(&cliff, 60, 25);
+    for (int32_t view = 0; view < VIEW_KIND_COUNT; view++) {
+        Walk w = walk_on(&cliff.terrain, (ViewKind)view, (Vec2){ 50, 55 });
+        for (int32_t step = 0; step < LONG_STEPS; step++) {
+            go(&w, (Vec2){ 0, step < LONG_STEPS / 2 ? RUN_MPS : -RUN_MPS }, 1);
+            CHECK(fabsf(seen_by(&w).look_at.z - w.hero.pos.z) <= 0.2f * SCREEN_H_M + EPS_M);
+        }
+    }
+}
+
+/* equal ratios in equal times: from 16 to 4 is half way at 8 */
+TEST(zoom_glides_and_arrives_exactly) {
+    Walk w = walk_on(&level_ground()->terrain, VIEW_TOPDOWN, (Vec2){ 60, 50 });
+    camera_glide_to_zoom(&w.rig, CPM / 4);
+    int32_t steps = (int32_t)(CAMERA_ZOOM_GLIDE_S * SIM_HZ), not_wider = 0;
+    for (int32_t i = 1; i <= steps; i++) {
+        float before = seen_by(&w).cells_per_metre;
+        go(&w, (Vec2){ 0, 0 }, 1);
+        not_wider += !(seen_by(&w).cells_per_metre < before);
+        if (i == steps / 2) {
+            CHECK_NEAR(seen_by(&w).cells_per_metre, CPM / 2, 1e-4f);
+        }
+    }
+    CHECK_INT(not_wider, 0);
+    CHECK_NEAR(seen_by(&w).cells_per_metre, CPM / 4, 0.0);
+    go(&w, (Vec2){ 0, 0 }, 5);
+    CHECK_NEAR(seen_by(&w).cells_per_metre, CPM / 4, 0.0);
+}
+
+/* The menu stops the steps, so what it changes cannot glide. */
+TEST(cut_shows_the_new_zoom_and_view_without_a_step) {
+    Walk w = walk_on(&level_ground()->terrain, VIEW_TOPDOWN, (Vec2){ 60, 50 });
+    camera_glide_to_zoom(&w.rig, CPM * 2);
+    w.view = VIEW_SIDE;
+    go(&w, (Vec2){ 0, 0 }, 1);
+    camera_cut_to(&w.rig, VIEW_TOPDOWN, CPM / 2);
+    w.view = VIEW_TOPDOWN;
+    CHECK_NEAR(seen_by(&w).cells_per_metre, CPM / 2, 0.0);
+    CHECK_NEAR(seen_by(&w).look_at.y, 50, 0.0);
+    go(&w, (Vec2){ 0, 0 }, 1);
+    CHECK_NEAR(seen_by(&w).cells_per_metre, CPM / 2, 0.0);
+    CHECK_NEAR(seen_by(&w).look_at.y, 50, 0.0);
+}
+
+/* 144 frames a second fall anywhere between two steps; she used to hop by up to 2 cells */
+TEST_F(Play, she_stands_still_on_the_screen_while_she_runs) {
+    static const Vec2 DIRECTIONS[] = { { 1, 0 }, { 0, 1 }, { -0.6f, -0.8f } };
+    for (int32_t view = 0; view < VIEW_KIND_COUNT; view++) {
+        fixture->scene.view = (ViewKind)view;
+        for (int32_t i = 0; i < 3; i++) {
+            check_stands_still_on_the_screen(fixture, DIRECTIONS[i]);
+        }
+    }
+}
+
+/* V in the middle of a run: the first picture of the new view, and the end of the glide */
+TEST_F(Play, view_switch_leaves_her_where_she_is_and_then_glides_to_her_row) {
+    fixture->input.move = (Vec2){ 1, 0 };
+    fixture->input.held[ACT_RUN] = true;
+    play(fixture, LONG_STEPS);
+    OnScreen before = hero_on_screen(fixture, 1);
+    press(fixture, ACT_VIEW);
+    CHECK_INT(fixture->scene.view, VIEW_SIDE);
+    OnScreen at_once = hero_on_screen(fixture, 0);
+    CHECK_NEAR(at_once.left, before.left, 0.5f);
+    CHECK_NEAR(at_once.bottom, before.bottom, 0.5f);
+    play(fixture, LONG_STEPS);
+    OnScreen after = hero_on_screen(fixture, 1);
+    CHECK_NEAR(after.left, before.left, EPS_CELLS);
+    /* from half way down to 0.72 of the way, in whole rows, 2 fine cells each */
+    CHECK_NEAR(after.bottom - before.bottom, FINE_SCALE * (0.72f - 0.5f) * SCREEN_ROWS, 2);
+}
+
+/* the cells of the ground stay where they are on the screen, only what they show changes */
+TEST_F(Play, zoom_glide_does_not_shake_the_cells_of_the_ground) {
+    play(fixture, 10);
+    press(fixture, ACT_ZOOM);
+    scene_draw(&fixture->scene, 0, &fixture->out);
+    Vec2 scroll = fixture->out.scroll;
+    for (int32_t step = 0; step < SIM_HZ / 2; step++) {
+        scene_draw(&fixture->scene, 0.5f, &fixture->out);
+        CHECK_NEAR(fixture->out.scroll.x, scroll.x, EPS_CELLS);
+        CHECK_NEAR(fixture->out.scroll.y, scroll.y, EPS_CELLS);
+        play(fixture, 1);
+    }
+    CHECK_NEAR(fixture->scene.camera.now.cells_per_metre, CPM / 2, 0.0);
+}
+
+/* the ground she stands on, seen through the gliding zoom, is the ground under her feet */
+TEST_F(Play, zoom_glide_keeps_her_feet_on_their_spot_of_the_screen) {
+    play(fixture, 10);
+    OnScreen before = hero_on_screen(fixture, 1);
+    press(fixture, ACT_ZOOM);
+    for (int32_t step = 0; step < SIM_HZ / 2; step++) {
+        CHECK_NEAR(hero_on_screen(fixture, 0.5f).bottom, before.bottom, EPS_CELLS);
+        play(fixture, 1);
+    }
+}
+
+static Walk walk_on(const Terrain *terrain, ViewKind view, Vec2 at_m) {
+    Vec3 feet = { at_m.x, at_m.y, terrain_height(terrain, at_m.x, at_m.y) };
+    Walk w = { .hero = { .pos = feet, .prev = feet }, .terrain = terrain, .view = view };
+    w.rig.cells_per_metre = CPM;
+    w.rig.look_ahead = LOOK_AHEAD;
+    camera_come_to_rest(&w.rig, view, feet.z);
+    return w;
+}
+
+static void go(Walk *w, Vec2 vel_mps, int32_t steps) {
+    for (int32_t i = 0; i < steps; i++) {
+        Entity *e = &w->hero;
+        float above_ground_m = e->pos.z - terrain_height(w->terrain, e->pos.x, e->pos.y);
+        e->prev = e->pos;
+        e->pos.x += vel_mps.x * SIM_DT_S;
+        e->pos.y += vel_mps.y * SIM_DT_S;
+        e->pos.z = terrain_height(w->terrain, e->pos.x, e->pos.y) + above_ground_m;
+        camera_step(&w->rig, w->view, w->terrain, e);
+    }
+}
+
+/* metres from her feet to the point the camera looks at */
+static Vec3 ahead_of_her(const Walk *w) {
+    return vec3_sub(seen_by(w).look_at, w->hero.pos);
+}
+
+static Camera seen_by(const Walk *w) {
+    return camera_view(&w->rig, &(CameraShot){ w->view, 1, w->hero.pos, SCREEN_W_C, SCREEN_H_C });
+}
+
+static bool play_setup(Play *fixture) {
+    SceneConfig config = { scene_find("flat"), { .seed = 1 }, VIEW_TOPDOWN, CPM };
+    if (!scene_init(&fixture->scene, &config)) {
+        return false;
+    }
+    scene_set_look_ahead(&fixture->scene, 10);
+    fixture->input = input_neutral();
+    return view_out_init(&fixture->out, SCREEN_COLS, SCREEN_ROWS);
+}
+
+static void play_teardown(Play *fixture) {
+    view_out_free(&fixture->out);
+    scene_shutdown(&fixture->scene);
+}
+
+static void play(Play *p, int32_t steps) {
+    for (int32_t i = 0; i < steps; i++) {
+        scene_step(&p->scene, &p->input);
+    }
+}
+
+static void press(Play *p, Action action) {
+    p->input.pressed[action] = true;
+    play(p, 1);
+    p->input.pressed[action] = false;
+}
+
+static OnScreen hero_on_screen(Play *p, float alpha) {
+    const Grid *g = &p->out.hero;
+    int32_t left = g->cols, bottom = -1;
+    scene_draw(&p->scene, alpha, &p->out);
+    for (int32_t i = 0; i < g->cols * g->rows; i++) {
+        if (g->cells[i].glyph != GLYPH_NONE) {
+            left = i % g->cols < left ? i % g->cols : left;
+            bottom = i / g->cols;
+        }
+    }
+    CHECK(bottom >= 0);
+    return (OnScreen){ (float)left - p->out.hero_scroll.x * FINE_SCALE,
+                       (float)bottom - p->out.hero_scroll.y * FINE_SCALE };
+}
+
+static void check_stands_still_on_the_screen(Play *p, Vec2 direction) {
+    p->input.move = direction;
+    p->input.held[ACT_RUN] = true;
+    play(p, LONG_STEPS);
+    OnScreen first = hero_on_screen(p, 0);
+    for (int32_t frame = 0; frame < 48; frame++) {
+        float at_step = (float)frame * SIM_HZ / 144;
+        play(p, frame > 0 && fmodf(at_step, 1) < SIM_HZ / 144.0f);
+        OnScreen now = hero_on_screen(p, fmodf(at_step, 1));
+        CHECK_NEAR(now.left, first.left, EPS_CELLS);
+        CHECK_NEAR(now.bottom, first.bottom, EPS_CELLS);
+    }
+}

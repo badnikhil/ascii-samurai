@@ -215,6 +215,16 @@ TEST_F(Game, zoom_view_and_fullscreen_change_at_once) {
     CHECK_INT(fixture->scene.view, VIEW_SIDE);
 }
 
+TEST_F(Game, look_ahead_changes_at_once) {
+    open_settings(fixture);
+    CHECK_NEAR(fixture->scene.camera.look_ahead, 0.10f, 1e-6f);
+    for (int32_t row = row_of("cells_per_metre"); row < row_of("look_ahead"); row++) {
+        tap(fixture, KEY_DOWN);
+    }
+    tap(fixture, KEY_RIGHT);
+    CHECK_NEAR(fixture->scene.camera.look_ahead, 0.15f, 1e-6f);
+}
+
 TEST_F(Game, menu_shows_the_view_that_v_chose) {
     tap(fixture, KEY_V);
     open_settings(fixture);
