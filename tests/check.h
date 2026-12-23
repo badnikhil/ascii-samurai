@@ -6,11 +6,11 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#define CHECK(cond, msg)                                                       \
-  do {                                                                         \
-    if (!(cond)) {                                                             \
-      printf("FAIL: %s (%s:%d)\n", msg, __FILE__, __LINE__);                   \
-      failures++;                                                              \
-    }                                                                          \
-  } while (0)
+#define CHECK(cond, msg)                                           \
+    do {                                                           \
+        if (!(cond)) {                                             \
+            printf("FAIL: %s (%s:%d)\n", msg, __FILE__, __LINE__); \
+            failures++;                                            \
+        }                                                          \
+    } while (0)
 #endif

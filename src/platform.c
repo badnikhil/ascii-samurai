@@ -25,162 +25,148 @@ static SDL_Rect window_rect(PlatformConfig config);
 static Uint32 window_flags(WindowMode mode);
 static SDL_GLContext make_context(int major, int minor);
 static Action action_of(SDL_Keycode key);
-static float axis(const Uint8 *keys, SDL_Scancode plus_a, SDL_Scancode plus_b,
-                  SDL_Scancode minus_a, SDL_Scancode minus_b);
+static float axis(const Uint8 *keys, SDL_Scancode plus_a, SDL_Scancode plus_b, SDL_Scancode minus_a,
+                  SDL_Scancode minus_b);
 
 bool platform_open(PlatformConfig config) {
-  if (SDL_Init(SDL_INIT_VIDEO) != 0) {
-    fprintf(stderr, "SDL init: %s\n", SDL_GetError());
-    return false;
-  }
-  SDL_Rect r = window_rect(config);
-  window = SDL_CreateWindow(WINDOW_TITLE, r.x, r.y, r.w, r.h,
-                            window_flags(config.mode));
-  if (!window) {
-    fprintf(stderr, "SDL window: %s\n", SDL_GetError());
-    return false;
-  }
-  context = make_context(GL_MAJOR_WANTED, GL_MINOR_WANTED);
-  if (!context) {
-    fprintf(stderr,
-            "GL %d.%d unavailable (%s); falling back to %d.%d, compute shaders "
-            "will be off\n",
-            GL_MAJOR_WANTED, GL_MINOR_WANTED, SDL_GetError(), GL_MAJOR_FALLBACK,
-            GL_MINOR_FALLBACK);
-    context = make_context(GL_MAJOR_FALLBACK, GL_MINOR_FALLBACK);
-  }
-  if (!context) {
-    fprintf(stderr, "GL context: %s\n", SDL_GetError());
-    return false;
-  }
-  SDL_GL_SetSwapInterval(config.mode == WINDOW_HIDDEN ? SWAP_IMMEDIATE
-                                                      : SWAP_VSYNC);
-  fullscreen = config.mode == WINDOW_FULLSCREEN;
-  return true;
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+        fprintf(stderr, "SDL init: %s\n", SDL_GetError());
+        return false;
+    }
+    SDL_Rect r = window_rect(config);
+    window = SDL_CreateWindow(WINDOW_TITLE, r.x, r.y, r.w, r.h, window_flags(config.mode));
+    if (!window) {
+        fprintf(stderr, "SDL window: %s\n", SDL_GetError());
+        return false;
+    }
+    context = make_context(GL_MAJOR_WANTED, GL_MINOR_WANTED);
+    if (!context) {
+        fprintf(stderr,
+                "GL %d.%d unavailable (%s); falling back to %d.%d, compute shaders "
+                "will be off\n",
+                GL_MAJOR_WANTED, GL_MINOR_WANTED, SDL_GetError(), GL_MAJOR_FALLBACK,
+                GL_MINOR_FALLBACK);
+        context = make_context(GL_MAJOR_FALLBACK, GL_MINOR_FALLBACK);
+    }
+    if (!context) {
+        fprintf(stderr, "GL context: %s\n", SDL_GetError());
+        return false;
+    }
+    SDL_GL_SetSwapInterval(config.mode == WINDOW_HIDDEN ? SWAP_IMMEDIATE : SWAP_VSYNC);
+    fullscreen = config.mode == WINDOW_FULLSCREEN;
+    return true;
 }
 
-void *platform_gl_proc(const char *name) { return SDL_GL_GetProcAddress(name); }
+void *platform_gl_proc(const char *name) {
+    return SDL_GL_GetProcAddress(name);
+}
 
 void platform_poll(Input *in) {
-  for (int32_t i = 0; i < ACT_COUNT; i++) {
-    in->pressed[i] = false;
-  }
-  SDL_Event e;
-  while (SDL_PollEvent(&e)) {
-    if (e.type == SDL_QUIT) {
-      in->pressed[ACT_QUIT] = true;
-    } else if (e.type == SDL_KEYDOWN && !e.key.repeat) {
-      Action a = action_of(e.key.keysym.sym);
-      if (a != ACT_COUNT) {
-        in->pressed[a] = true;
-      }
+    for (int32_t i = 0; i < ACT_COUNT; i++) {
+        in->pressed[i] = false;
     }
-  }
-  const Uint8 *keys = SDL_GetKeyboardState(NULL);
-  in->move.x = axis(keys, SDL_SCANCODE_D, SDL_SCANCODE_RIGHT, SDL_SCANCODE_A,
-                    SDL_SCANCODE_LEFT);
-  in->move.y = axis(keys, SDL_SCANCODE_W, SDL_SCANCODE_UP, SDL_SCANCODE_S,
-                    SDL_SCANCODE_DOWN); /* w = north */
-  in->run = keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT];
+    SDL_Event e;
+    while (SDL_PollEvent(&e)) {
+        if (e.type == SDL_QUIT) {
+            in->pressed[ACT_QUIT] = true;
+        } else if (e.type == SDL_KEYDOWN && !e.key.repeat) {
+            Action a = action_of(e.key.keysym.sym);
+            if (a != ACT_COUNT) {
+                in->pressed[a] = true;
+            }
+        }
+    }
+    const Uint8 *keys = SDL_GetKeyboardState(NULL);
+    in->move.x = axis(keys, SDL_SCANCODE_D, SDL_SCANCODE_RIGHT, SDL_SCANCODE_A, SDL_SCANCODE_LEFT);
+    in->move.y = axis(keys, SDL_SCANCODE_W, SDL_SCANCODE_UP, SDL_SCANCODE_S,
+                      SDL_SCANCODE_DOWN); /* w = north */
+    in->run = keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT];
 }
 
 void platform_drawable_size(int32_t *out_w, int32_t *out_h) {
-  int w, h;
-  SDL_GL_GetDrawableSize(window, &w, &h);
-  *out_w = w;
-  *out_h = h;
+    int w, h;
+    SDL_GL_GetDrawableSize(window, &w, &h);
+    *out_w = w;
+    *out_h = h;
 }
 
-void platform_swap(void) { SDL_GL_SwapWindow(window); }
+void platform_swap(void) {
+    SDL_GL_SwapWindow(window);
+}
 
 void platform_toggle_fullscreen(void) {
-  fullscreen = !fullscreen;
-  SDL_SetWindowFullscreen(window,
-                          fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+    fullscreen = !fullscreen;
+    SDL_SetWindowFullscreen(window, fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
 }
 
 void platform_close(void) {
-  if (context) {
-    SDL_GL_DeleteContext(context);
-  }
-  if (window) {
-    SDL_DestroyWindow(window);
-  }
-  SDL_Quit();
+    if (context) {
+        SDL_GL_DeleteContext(context);
+    }
+    if (window) {
+        SDL_DestroyWindow(window);
+    }
+    SDL_Quit();
 }
 
 double platform_seconds(void) {
-  struct timespec ts;
-  clock_gettime(CLOCK_MONOTONIC, &ts);
-  return (double)ts.tv_sec + (double)ts.tv_nsec * NS_PER_S;
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + (double)ts.tv_nsec * NS_PER_S;
 }
 
 /* a hidden window is exactly the framebuffer size; a shown one fits the usable
  * desktop at the fb aspect */
 static SDL_Rect window_rect(PlatformConfig config) {
-  SDL_Rect r = {SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, config.fb_w,
-                config.fb_h};
-  if (config.mode == WINDOW_HIDDEN) {
+    SDL_Rect r = { SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, config.fb_w, config.fb_h };
+    if (config.mode == WINDOW_HIDDEN) {
+        return r;
+    }
+    SDL_Rect usable;
+    SDL_GetDisplayUsableBounds(0, &usable);
+    r.h = usable.h - WINDOW_MARGIN_PX;
+    r.w = r.h * config.fb_w / config.fb_h;
+    if (r.w > usable.w - WINDOW_MARGIN_PX) {
+        r.w = usable.w - WINDOW_MARGIN_PX;
+        r.h = r.w * config.fb_h / config.fb_w;
+    }
     return r;
-  }
-  SDL_Rect usable;
-  SDL_GetDisplayUsableBounds(0, &usable);
-  r.h = usable.h - WINDOW_MARGIN_PX;
-  r.w = r.h * config.fb_w / config.fb_h;
-  if (r.w > usable.w - WINDOW_MARGIN_PX) {
-    r.w = usable.w - WINDOW_MARGIN_PX;
-    r.h = r.w * config.fb_h / config.fb_w;
-  }
-  return r;
 }
 
 static Uint32 window_flags(WindowMode mode) {
-  switch (mode) {
-  case WINDOW_SHOWN:
-    return SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE;
-  case WINDOW_FULLSCREEN:
-    return SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE |
-           SDL_WINDOW_FULLSCREEN_DESKTOP;
-  case WINDOW_HIDDEN:
-    return SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN;
-  }
-  return SDL_WINDOW_OPENGL;
+    switch (mode) {
+    case WINDOW_SHOWN: return SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE;
+    case WINDOW_FULLSCREEN:
+        return SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_FULLSCREEN_DESKTOP;
+    case WINDOW_HIDDEN: return SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN;
+    }
+    return SDL_WINDOW_OPENGL;
 }
 
 static SDL_GLContext make_context(int major, int minor) {
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, major);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, minor);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-  return SDL_GL_CreateContext(window);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, major);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, minor);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    return SDL_GL_CreateContext(window);
 }
 
 static Action action_of(SDL_Keycode key) {
-  switch (key) {
-  case SDLK_j:
-  case SDLK_SPACE:
-    return ACT_PRIMARY;
-  case SDLK_k:
-    return ACT_SECONDARY;
-  case SDLK_v:
-    return ACT_VIEW;
-  case SDLK_z:
-    return ACT_ZOOM;
-  case SDLK_F1:
-    return ACT_DEBUG;
-  case SDLK_F12:
-    return ACT_SCREENSHOT;
-  case SDLK_F11:
-    return ACT_FULLSCREEN;
-  case SDLK_ESCAPE:
-    return ACT_QUIT;
-  default:
-    return ACT_COUNT;
-  }
+    switch (key) {
+    case SDLK_j:
+    case SDLK_SPACE: return ACT_PRIMARY;
+    case SDLK_k: return ACT_SECONDARY;
+    case SDLK_v: return ACT_VIEW;
+    case SDLK_z: return ACT_ZOOM;
+    case SDLK_F1: return ACT_DEBUG;
+    case SDLK_F12: return ACT_SCREENSHOT;
+    case SDLK_F11: return ACT_FULLSCREEN;
+    case SDLK_ESCAPE: return ACT_QUIT;
+    default: return ACT_COUNT;
+    }
 }
 
-static float axis(const Uint8 *keys, SDL_Scancode plus_a, SDL_Scancode plus_b,
-                  SDL_Scancode minus_a, SDL_Scancode minus_b) {
-  int plus = keys[plus_a] || keys[plus_b],
-      minus = keys[minus_a] || keys[minus_b];
-  return (float)(plus - minus);
+static float axis(const Uint8 *keys, SDL_Scancode plus_a, SDL_Scancode plus_b, SDL_Scancode minus_a,
+                  SDL_Scancode minus_b) {
+    int plus = keys[plus_a] || keys[plus_b], minus = keys[minus_a] || keys[minus_b];
+    return (float)(plus - minus);
 }
