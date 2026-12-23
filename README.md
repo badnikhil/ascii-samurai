@@ -26,6 +26,7 @@ works with a warning). Run everything from the repo root.
     make run-igpu   # the same on the Radeon iGPU
     ./game --windowed --hud full       # a window with the full debug HUD
     ./game --view side                 # start in the side view
+    ./game --view world                # start in the 3D view
     ./game --scene pins --debug        # posts, a pen and a pyramid: stones that collide (keys 1 to 4)
     ./game --scene core --debug        # a named scene with the debug HUD and the debug keys on;
                                        # an unknown name prints the list of scenes
@@ -37,8 +38,8 @@ none until you change something in the pause menu's settings (see "Settings file
 
 ## Keys
 
-Movement is in world directions in both views: W is always north. In the side view that is into the
-screen, and S is towards you.
+In the two flat views movement is in world directions: W is always north. In the side view that is into the
+screen, and S is towards you. In the 3D view W is away from the camera, whichever way you turned it.
 
 | Key | Gamepad | Action | `settings.cfg` name |
 |---|---|---|---|
@@ -51,7 +52,9 @@ screen, and S is towards you.
 | F | right shoulder | throw a stone the way you last walked; hold for up to a second to throw harder | `throw` |
 | C | left shoulder | crouch while held (no use yet) | `crouch` |
 | X | left stick click | sit (no use yet) | `sit` |
-| V | Back | switch view: top-down / side | `view` |
+| V | Back | switch view: top-down / side / 3D | `view` |
+| Mouse, or Q and R | | 3D view: turn the camera round her | `look_left` `look_right` |
+| Mouse wheel | | 3D view: nearer, farther (Z has three distances) | |
 | Z | right stick click | zoom, cycling the zoom from the settings (20 m across by default) -> twice as wide -> twice as close -> back | `zoom` |
 | M | | map: the whole island from above, and back; a height line every 10 m; a red mark with a blinking frame shows where she is; always in the light of noon | `map` |
 | F1 | | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) | `debug_hud` |
@@ -111,6 +114,22 @@ screen while she is on the ground; then the picture slides until she is at her p
 
 She is drawn on a grid of her own that moves with her (`ViewOut.hero`), so neither she nor the ground shakes
 on the screen at any display rate. The camera is no part of the simulation.
+
+## The 3D view
+
+The third view (V, or `--view world`) shows the same world in perspective. Everything in it is made of characters
+that lie on real surfaces: they turn away at the edge of a sleeve, move with the cloth and are picked by the light
+that falls on them. Sun and moon throw shadows, grass included.
+
+| Option | Meaning |
+|---|---|
+| `--detail auto\|full\|light` | work for the graphics card; `auto` picks `light` on graphics built into a processor. Also `detail=` in `settings.cfg` |
+| `--orbit YAW:PITCH:DISTANCE` | hold the camera there: degrees and metres |
+| `--turn DEGREES` | with `--orbit`: go round her, degrees a second |
+| `--look-off NAME[,NAME...]` | leave out parts of the picture, to see what each does; a wrong name lists them |
+| `--film FILE` | with `--headless`: write every frame to FILE as PPM pictures, for example a pipe to ffmpeg |
+
+The shaders are in `assets/look/` and are read when the game starts.
 
 ## The samurai
 
@@ -192,10 +211,11 @@ each; with `--debug` their keys 1 to 4 do something, and F1 hides the panel.
 Esc stops the world where it is and opens Resume / Settings / Quit. Up / Down or W / S moves, Enter or Space
 selects, Esc goes back one level (from the menu itself: resume).
 
-Settings lists the options with their values; Left / Right or A / D changes one. Zoom, fullscreen, view and nights change
-at once, a new world seed "needs restart". Leaving the screen writes the values changed there into `settings.cfg` as
-it is at that moment. All other lines stay as they are, also ones you edited while the game was running, and
-`--windowed`, `--view`, `--night` and `--seed` stay one-run flags. If the file cannot be written, the menu says "Not saved".
+Settings lists the options with their values; Left / Right or A / D changes one. Zoom, fullscreen, view, nights and
+rain change at once, a new world seed "needs restart". Leaving the screen writes the values changed there into
+`settings.cfg` as it is at that moment. All other lines stay as they are, also ones you edited while the game was
+running, and `--windowed`, `--view`, `--night` and `--seed` stay one-run flags. If the file cannot be written, the
+menu says "Not saved".
 
 ## Test, bench, stills
 
@@ -255,7 +275,7 @@ local solar time (the sun is due south at 12:00:00), and the moon is new at 00:0
 ## Daylight, twilight and moonlight
 
 `src/sky_light.c` turns the places of the sun and the moon into light on the ground, in lux and with its
-colour, for a clear sky: 121 000 lux at noon in June, 400 at sunset, 3.4 half an hour later, up to 0.2 under
+colour; under a clear sky 121 000 lux at noon in June, 400 at sunset, 3.4 half an hour later, up to 0.2 under
 a full moon and 0.001 without one. `src/eye.c` turns that into what a person would see, and the renderer
 lights every drawn cell with it. What stands in the way of the sun or the moon is the next section.
 
@@ -263,12 +283,35 @@ lights every drawn cell with it. What stands in the way of the sun or the moon i
   and to the light in about one. Colours fade in moonlight; red goes first.
 - `night=readable`: never darker than a bright dusk, and no waiting. The simulation is the same.
 
-    ./game --start 172:18.5    # day 172 at 18:30; sunset follows in three quarters of a real minute
-    ./game --start 187:0       # full moon, midnight
-    ./game --start 172:0       # no moon
-    ./game --start 172:0 --night readable
+On the island it may be cloudy at any of these hours; the scene `meadow` is always clear:
+
+    ./game --scene meadow --start 172:18.5    # day 172 at 18:30; sunset follows in three quarters of a real minute
+    ./game --scene meadow --start 187:0       # full moon, midnight
+    ./game --scene meadow --start 172:0       # no moon
+    ./game --scene meadow --start 172:0 --night readable
 
 The full F1 panel shows the clock, the day, and the lux from sun, sky and moon on level ground.
+
+## Weather
+
+`src/atmosphere.c` holds the slow state of the air over the whole island: temperature, dew point, cloud cover, rain
+rate, how far one sees, and the mean wind. Every hour of the calendar has one of seven regimes, from clear to storm.
+The seed fixes them all, so the same hour has the same weather whether you played up to it or set the clock to it. The
+odds in `src/climate.c` are fitted to the normals of Kyoto (Japan Meteorological Agency, 1991 to 2020): 1523 mm of
+rain a year on 105 days, 4.8 C in January and 28.5 C in August. Rain falls softer than there and storms come more
+often, so that half of all new games in summer meet a storm within five hours of play. A new game always opens on a
+fair morning: its first twelve hours are never worse than fair. An hour before it rains out of an open sky the clouds
+close and the wind rises and turns to the south-east. Below 2 C the rain counts as sleet, below 0.5 C as snow. Many
+clear nights, most of them in October and November, end calm and at the dew point, where fog will lie. Clouds take the
+sun and the shadows first, then make the day grey, and hide the stars at night. Rain is a number so far: no drops are
+drawn, and clouds have no shapes.
+
+    ./game --scene weather --debug                # the figures at the top; keys 1 to 4: worse weather, better,
+    ./game --scene weather --debug --view side    # just before a rain, let it change by itself
+
+`rain=100` in `settings.cfg` (also in the settings screen) is how often it clouds over and rains, in percent of Kyoto:
+0 never, 200 at most. Only the island has weather from the start; the other scenes begin on a clear day with a wind of
+3.9 m/s.
 
 ## Shadows
 
@@ -315,9 +358,9 @@ is therefore folded over onto the northern one: they rise on the right, climb as
 set on the left, high in June and low in December. `src/sky_dome.c` holds the colours, `src/sky_draw.c` the sun
 and the moon, `src/sky_air.h` what the renderer gets.
 
-    ./game --view side --start 172:4.5     # the glow before sunrise
-    ./game --view side --start 175:18.5    # sunset with a thin moon, then stars
-    ./game --view side --start 187:20      # the full moon comes up
+    ./game --scene meadow --view side --start 172:4.5     # the glow before sunrise
+    ./game --scene meadow --view side --start 175:18.5    # sunset with a thin moon, then stars
+    ./game --scene meadow --view side --start 187:20      # the full moon comes up
 
 ## Settings file
 

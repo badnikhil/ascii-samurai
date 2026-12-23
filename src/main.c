@@ -43,9 +43,9 @@ typedef struct {
     const char *record_path, *play_path; /* input scripts; at most one of the two */
     bool has_orbit;                      /* --orbit: the world view's camera, held where it is */
     float yaw_deg, pitch_deg, distance_m;
-    float turn_deg_per_s;    /* --turn: and it goes round her */
-    uint32_t tricks_off;     /* --look-off */
-    const char *film_path;   /* --film: every frame, one PPM after the other */
+    float turn_deg_per_s;  /* --turn: and it goes round her */
+    uint32_t tricks_off;   /* --look-off */
+    const char *film_path; /* --film: every frame, one PPM after the other */
 } Args;
 
 typedef struct {
@@ -69,6 +69,7 @@ static bool parse_dump(Args *a, const char *spec);
 static bool parse_start(Args *a, const char *spec);
 static bool parse_scene(Args *a, const char *name);
 static bool parse_orbit(Args *a, const char *spec);
+static bool parse_tricks(Args *a, const char *names);
 static void hold_orbit(App *app, int32_t frame);
 static bool film_frame(FILE *film);
 static void use_baked_cell_size(Settings *s);
@@ -189,7 +190,7 @@ static bool parse_value_arg(App *app, const char *key, const char *value) {
         return true;
     }
     if (!strcmp(key, "--look-off")) {
-        return look_tricks_parse(value, &a->tricks_off);
+        return parse_tricks(a, value);
     }
     if (!strcmp(key, "--film")) {
         a->film_path = value;
@@ -206,10 +207,21 @@ static bool parse_value_arg(App *app, const char *key, const char *value) {
     return false;
 }
 
+static bool parse_tricks(Args *a, const char *names) {
+    if (look_tricks_parse(names, &a->tricks_off)) {
+        return true;
+    }
+    fprintf(stderr, "--look-off %s: the names are", names);
+    for (int32_t i = 0; i < LOOK_TRICK_COUNT; i++) {
+        fprintf(stderr, " %s", look_trick_name(i));
+    }
+    fputc('\n', stderr);
+    return false;
+}
+
 /* "<yaw>:<pitch>:<distance>": degrees counter-clockwise from east, degrees down, metres */
 static bool parse_orbit(Args *a, const char *spec) {
-    a->has_orbit =
-        sscanf(spec, "%f:%f:%f", &a->yaw_deg, &a->pitch_deg, &a->distance_m) == 3;
+    a->has_orbit = sscanf(spec, "%f:%f:%f", &a->yaw_deg, &a->pitch_deg, &a->distance_m) == 3;
     return a->has_orbit && a->distance_m > 0;
 }
 
@@ -317,7 +329,7 @@ static bool app_init(App *app) {
     app->look.tricks_off = app->args.tricks_off;
     hud_stats_init(&app->stats);
     SceneConfig scene_config = { .def = app->args.scene,
-                                 .sim = { .seed = s->seed },
+                                 .sim = { .seed = s->seed, .rain_pct = s->rain_pct },
                                  .view = s->view,
                                  .cells_per_metre = s->cells_per_metre };
     if (!scene_init(&app->scene, &scene_config)) {
@@ -418,8 +430,9 @@ static void app_draw(App *app, float alpha) {
     scene_draw(&app->scene, alpha, &app->out);
     if (scene_is_world_view(&app->scene)) {
         const Settings *s = &app->ui.settings;
-        const LookFrom from = { &app->scene.sim, &app->scene.orbit, &app->scene.eye, s->night,
-                                alpha, (float)s->fb_w / (float)s->fb_h };
+        const LookFrom from = { &app->scene.sim, &app->scene.orbit,
+                                &app->scene.eye, s->night,
+                                alpha,           (float)s->fb_w / (float)s->fb_h };
         look_scene_collect(&app->look, &from);
     }
     draw_hud(app);
@@ -448,6 +461,9 @@ static void draw_hud(App *app) {
     hud_draw(&app->hud, app->ui.hud, &app->stats, &info);
     if (app->scene.def->debug_layers & DEBUG_LAYER_WIND) {
         scene_panel_wind_line(&app->scene, &app->hud);
+    }
+    if (app->scene.def->debug_layers & DEBUG_LAYER_WEATHER) {
+        scene_panel_weather_line(&app->scene, &app->hud);
     }
 }
 

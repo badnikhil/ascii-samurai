@@ -18,8 +18,8 @@
 #define THING_REACH_M 120.0f /* solid things farther from her than this are not drawn */
 #define NEAR_CELLS (GROUND_ACTIVE_COLS * GROUND_ACTIVE_ROWS)
 #define GRASS_REACH_M 150.0f
-#define TILE_TALL_M 3.0f /* a tile counts as in sight when this is: for hills and blades */
-#define HERO_ROW_M 0.042f     /* a row of letters on her clothes, as hero_mesh.c makes them */
+#define TILE_TALL_M 3.0f       /* a tile counts as in sight when this is: for hills and blades */
+#define HERO_ROW_M 0.042f      /* a row of letters on her clothes, as hero_mesh.c makes them */
 #define ROWS_OF_PICTURE 108.0f /* as many would fill the picture: 10 pixels of 1080 */
 #define LETTERS_GROW_M 3.0f    /* nearer than this they look larger */
 #define THING_LETTER_M 0.075f
@@ -79,7 +79,8 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->origin = (Vec3){ floorf(about.x), floorf(about.y), floorf(about.z) };
     look->to_screen = orbit_matrix(&look->camera, look->origin, from->aspect);
     look->light = look_light(sim_sky(sim), from->eye, from->night);
-    look->time_s = (float)fmod(sim_time_s(sim) + ((double)from->alpha - 1) * (double)SIM_DT_S, 3600);
+    look->time_s =
+        (float)fmod(sim_time_s(sim) + ((double)from->alpha - 1) * (double)SIM_DT_S, 3600);
     look->sphere_count = 0;
     mesh_clear(&look->hero);
     mesh_clear(&look->things);
@@ -140,8 +141,7 @@ static void collect_stones(LookScene *look, const LookFrom *from) {
 
 static void add_shape(LookScene *look, const Shape *shape) {
     if (shape->round_ends) {
-        add_ball(look, (Vec3){ shape->at.x, shape->at.y, shape->z0 }, shape->radius_m,
-                 STONE_STUFF);
+        add_ball(look, (Vec3){ shape->at.x, shape->at.y, shape->z0 }, shape->radius_m, STONE_STUFF);
         add_sphere(look, (Vec3){ shape->at.x, shape->at.y, shape->z0 }, shape->radius_m);
         return;
     }
@@ -162,7 +162,8 @@ static void add_shape(LookScene *look, const Shape *shape) {
     mesh_net_round(rings, 4, BALL_COLS, points);
     /* the lids apart from the wall: a normal has no middle way between them */
     for (int32_t part = 0; part < 3; part++) {
-        const MeshNet net = { points + part * BALL_COLS, BALL_COLS, 2, true, PROP_STUFF, MESH_KEPT + (uint32_t)part };
+        const MeshNet net = { points + part * BALL_COLS, BALL_COLS, 2, true, PROP_STUFF,
+                              MESH_KEPT + (uint32_t)part };
         mesh_add_net(&look->things, &net);
         mesh_add_letters(&look->things, &net, (Vec2){ THING_LETTER_M * 0.6f, THING_LETTER_M });
     }
@@ -180,8 +181,9 @@ static void add_wall(LookScene *look, const Shape *shape) {
         const Vec2 a = { middle.x + CORNERS[i].x * half.x, middle.y + CORNERS[i].y * half.y };
         const Vec2 b = { middle.x + CORNERS[i + 1].x * half.x,
                          middle.y + CORNERS[i + 1].y * half.y };
-        const Vec3 side[4] = { { a.x, a.y, top }, { b.x, b.y, top }, { a.x, a.y, foot },
-                               { b.x, b.y, foot } };
+        const Vec3 side[4] = {
+            { a.x, a.y, top }, { b.x, b.y, top }, { a.x, a.y, foot }, { b.x, b.y, foot }
+        };
         const MeshNet net = { side, 2, 2, false, PROP_STUFF, MESH_KEPT + (uint32_t)i };
         mesh_add_net(&look->things, &net);
         mesh_add_letters(&look->things, &net, letter);
@@ -215,8 +217,8 @@ static void add_ball(LookScene *look, Vec3 centre, float radius_m, uint8_t stuff
 
 static void add_sphere(LookScene *look, Vec3 at, float radius_m) {
     if (look->sphere_count < LOOK_SPHERES) {
-        look->spheres[look->sphere_count++] = (Vec4){ at.x - look->origin.x, at.y - look->origin.y,
-                                                      at.z - look->origin.z, radius_m };
+        look->spheres[look->sphere_count++] =
+            (Vec4){ at.x - look->origin.x, at.y - look->origin.y, at.z - look->origin.z, radius_m };
     }
 }
 
@@ -236,11 +238,10 @@ static void collect_grass(LookGrass *out, const Grass *grass, float alpha) {
     for (int32_t iy = rect.iy0; iy < rect.iy1; iy++) {
         for (int32_t ix = rect.ix0; ix < rect.ix1; ix++) {
             const int32_t cell = ground_index(grid, ix, iy);
-            const int32_t to =
-                ix - out->awake.ix0 + (iy - out->awake.iy0) * GROUND_ACTIVE_COLS;
+            const int32_t to = ix - out->awake.ix0 + (iy - out->awake.iy0) * GROUND_ACTIVE_COLS;
             out->near[to] = tuft_at(grass, cell);
-            const Vec2 way = grass->lying[cell] ? grass_way(grass->lying_way[cell])
-                                                : (Vec2){ 0, 0 };
+            const Vec2 way =
+                grass->lying[cell] ? grass_way(grass->lying_way[cell]) : (Vec2){ 0, 0 };
             out->lean[to] = (Vec4){ grass->lean_x[to] - back_s * grass->rate_x[to],
                                     grass->lean_y[to] - back_s * grass->rate_y[to], way.x, way.y };
         }
@@ -294,14 +295,14 @@ static void collect_tiles(LookScene *look) {
             const Vec3 middle = { x, y, terrain_height(look->terrain, x, y) + 0.5f };
             if (look->tile_count < LOOK_TILES_MAX && is_in_sight(look, middle, TILE_TALL_M)) {
                 look->tiles[look->tile_count++] =
-                    (LookTile){ corner.x - eye.x, corner.y - eye.y };
+                    (LookTile){ x - eye.x, y - eye.y }; /* to sort: from the eye to its middle */
             }
         }
     }
     qsort(look->tiles, (size_t)look->tile_count, sizeof *look->tiles, nearer_first);
     for (int32_t i = 0; i < look->tile_count; i++) {
-        look->tiles[i].x = roundf(look->tiles[i].x + eye.x);
-        look->tiles[i].y = roundf(look->tiles[i].y + eye.y);
+        look->tiles[i].x = roundf(look->tiles[i].x + eye.x - LOOK_TILE_M / 2.0f);
+        look->tiles[i].y = roundf(look->tiles[i].y + eye.y - LOOK_TILE_M / 2.0f);
     }
 }
 
@@ -325,8 +326,8 @@ static void collect_wind(LookScene *look, const WindField *wind) {
         (Vec2){ (float)wind->first_ix * WIND_CELL_M, (float)wind->first_iy * WIND_CELL_M };
     look->wind_mean_mps = wind->mean_mps;
     for (int32_t i = 0; i < WIND_NODES * WIND_NODES; i++) {
-        look->wind[i] = wind_at_ref(
-            wind, look->wind_first_m.x + (float)(i % WIND_NODES) * WIND_CELL_M,
-            look->wind_first_m.y + (float)(i / WIND_NODES) * WIND_CELL_M);
+        look->wind[i] =
+            wind_at_ref(wind, look->wind_first_m.x + (float)(i % WIND_NODES) * WIND_CELL_M,
+                        look->wind_first_m.y + (float)(i / WIND_NODES) * WIND_CELL_M);
     }
 }

@@ -9,9 +9,9 @@
 
 #include "camera.h"
 #include "eye.h"
-#include "orbit.h"
 #include "input.h"
 #include "must_check.h"
+#include "orbit.h"
 #include "scene_list.h"
 #include "sim.h"
 #include "view.h"

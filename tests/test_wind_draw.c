@@ -9,6 +9,8 @@
 #define CPM 16.0f
 #define SEED 7u
 
+static const Vec2 HELD = { 0, 0 }; /* the mean is held, what the weather asks for has no say */
+
 typedef struct {
     WindField wind;
     ViewOut out;
@@ -117,9 +119,9 @@ static ViewFrame draw_wind_over(Picture *picture, ViewKind kind, const Sim *sim,
     ViewScene scene = { sim, &camera, 1.0f, look_at, 0 };
     ViewOut *out = &picture->out;
     ViewFrame frame = view_frame_make(kind, &scene, &out->world);
-    wind_init(&picture->wind, SEED, (Vec2){ 20, 20 }, 0);
+    wind_init(&picture->wind, SEED, (Vec2){ 20, 20 }, HELD);
     wind_set_mean(&picture->wind, mean_mps);
-    wind_step(&picture->wind, (Vec2){ 20, 20 }, 0, 0);
+    wind_step(&picture->wind, (Vec2){ 20, 20 }, HELD, 0);
     grid_clear(&out->world);
     if (kind == VIEW_TOPDOWN) {
         wind_draw_topdown(&picture->wind, &sim->terrain, &frame, out);

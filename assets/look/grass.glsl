@@ -89,7 +89,9 @@ void main() {
     float lit = lit_at(a + vec3(0.0, 0.0, 0.05), vec3(0.0, 0.0, 1.0));
     float open = contact_at(a, vec3(0.0, 0.0, 1.0));
     // a bent blade shows its broad side to the sky, and light shines through it from behind
-    float sheen = 0.34 + 1.45 * smoothstep(0.15, 1.05, length(lean));
+    // and it is the gust that shows, not the wind: in a gale all lie flat, yet one band runs brighter
+    float gust = smoothstep(0.80, 1.35, length(blow) / max(length(wind.zw), 0.5));
+    float sheen = 0.34 + 1.45 * smoothstep(0.15, 1.05, length(lean)) * mix(0.35, 1.25, gust);
     float through = 0.5 * pow(max(dot(normalize(a - eye.xyz), to_light.xyz), 0.0), 3.0);
     float up_ = max(to_light.z, 0.12);
     vec3 light = direct.rgb * lit * (0.35 + 0.65 * up_) * (sheen + through) + sky.rgb * (0.45 + 0.4 * sheen);

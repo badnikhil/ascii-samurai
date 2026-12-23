@@ -92,7 +92,8 @@ static Vec2 disc_corner(ScreenPos middle) {
 }
 
 static void draw_sun(const SkyLight *light, SkyAir *air) {
-    const float strength = lerpf(SUN_LOW, 1, clampf(light->sun_lux / SUN_FULL_LUX, 0, 1));
+    const float strength =
+        sky_light_disc_seen(light) * lerpf(SUN_LOW, 1, clampf(light->sun_lux / SUN_FULL_LUX, 0, 1));
     const Rgbf shown = rgbf_scaled(light->sun_rgb, strength / light->sun_rgb.r); /* red is most */
     for (int32_t i = 0; i < SKY_PATCH_COLS * SKY_PATCH_ROWS; i++) {
         const DiscCell cell = disc_cell(i, (Vec2){ 1, 0 }, 0);
@@ -104,7 +105,8 @@ static void draw_sun(const SkyLight *light, SkyAir *air) {
 static void draw_moon(const SkyLight *light, Vec2 lit_toward, SkyAir *out) {
     const float sky_luminance = light->sky_lux / PI_F;
     const float full = moon_illuminated_fraction(light->moon_phase_rad), dark = 1 - full;
-    const float found = clampf((full - MOON_FIRST_SEEN) / (MOON_WELL_SEEN - MOON_FIRST_SEEN), 0, 1);
+    const float found = sky_light_disc_seen(light) *
+                        clampf((full - MOON_FIRST_SEEN) / (MOON_WELL_SEEN - MOON_FIRST_SEEN), 0, 1);
     const float altitude_rad = celestial_altitude_rad(light->moon_dir);
     const Rgbf hue = washed_out(sky_light_hue_from(altitude_rad));
     const float seen = MOON_LUMINANCE / (MOON_LUMINANCE + sky_luminance);

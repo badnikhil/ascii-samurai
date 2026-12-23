@@ -105,11 +105,13 @@ TEST(zoom_key_cycles_default_wide_close) {
     scene_shutdown(&scene);
 }
 
-TEST(view_key_switches_to_the_other_view_and_back) {
+TEST(view_key_goes_through_all_three_views) {
     Scene scene;
     REQUIRE(scene_init(&scene, &TEST_CONFIG));
     press(&scene, ACT_VIEW);
     CHECK_INT(scene.view, VIEW_SIDE);
+    press(&scene, ACT_VIEW);
+    CHECK_INT(scene.view, VIEW_WORLD);
     press(&scene, ACT_VIEW);
     CHECK_INT(scene.view, VIEW_TOPDOWN);
     scene_shutdown(&scene);
@@ -145,6 +147,7 @@ TEST(on_the_island_she_starts_at_home_on_dry_ground_and_can_walk) {
     CHECK_NEAR(marker->pos.x, ISLAND_HOME_X_M, 0.0);
     CHECK_NEAR(marker->pos.y, ISLAND_HOME_Y_M, 0.0);
     CHECK(marker->pos.z > terrain->sea_level_m + 1);
+    CHECK(!sim_atmosphere(&scene.sim)->is_held); /* the island has weather */
     const Input north = { .move = { 0, 1 }, .aim = { 0, 1 } };
     const int32_t seconds = test_part(60);
     for (int32_t i = 0; i < seconds * SIM_HZ; i++) {

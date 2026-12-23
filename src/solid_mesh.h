@@ -21,7 +21,7 @@ typedef struct { /* as the vertex shader reads it */
 typedef struct { /* a letter on a surface, the same */
     Vec3 pos;
     Vec3 normal;
-    Vec3 grain; /* unit: down the net, the way folds and hair run */
+    Vec3 grain;  /* unit: down the net, the way folds and hair run */
     Vec2 half_m; /* of its cell, across and down */
     Vec2 place;
     uint32_t seed;
@@ -52,7 +52,8 @@ typedef struct {
     int32_t cols, rows;
     bool closed; /* the last column is joined to the first */
     uint8_t stuff;
-    uint32_t seed; /* of its letters; below MESH_KEPT and not 0: the same net again in each picture */
+    uint32_t
+        seed; /* of its letters; below MESH_KEPT and not 0: the same net again in each picture */
 } MeshNet;
 
 #define MESH_NET_POINTS 4096 /* the most a net has */

@@ -8,7 +8,8 @@ layout(std140) uniform Frame {
     vec4 to_light;      // w: how strong the shadows are
     vec4 direct;        // w: 1 day, 0 night
     vec4 sky;
-    vec4 horizon, zenith, glow_rgb;
+    vec4 horizon;       // w: how much of sun, moon and stars the clouds let through
+    vec4 zenith, glow_rgb;
     vec4 to_sun, to_moon;
     vec4 awake;         // the awake grass: its south-west corner from the origin, its size, metres
     vec4 map;           // the same for the whole land
@@ -80,6 +81,10 @@ float contact_at(vec3 pos, vec3 normal) {
     }
     return open;
 }
+// A stage light, not a true one: in the dark she is brighter than the land round her, by day not at all.
+float stage_light(bool is_hers) {
+    return is_hers ? mix(5.0, 1.0, smoothstep(0.25, 1.8, luminance(direct.rgb + sky.rgb))) : 1.0;
+}
 vec3 light_on(vec3 pos, vec3 normal, float open) {
     float facing = max(dot(normal, to_light.xyz), 0.0);
     float lit = facing > 0.0 ? lit_at(pos, normal) : 0.0;
@@ -91,7 +96,8 @@ vec3 light_on(vec3 pos, vec3 normal, float open) {
 vec3 sky_colour(vec3 way) {
     float up = max(way.z, 0.0);
     vec2 to_glow = to_sun.xy / max(length(to_sun.xy), 1e-4);
-    float round_ = 0.5 + 0.5 * dot(way.xy / max(length(way.xy), 1e-4), to_glow);
+    // straight away from the sun it would be a hair below 0, and pow() of that is no number: a black line
+    float round_ = max(0.5 + 0.5 * dot(way.xy / max(length(way.xy), 1e-4), to_glow), 0.0);
     vec3 glow = glow_rgb.rgb * (pow(round_, 5.0) * exp(-7.0 * up) + 0.22 * round_ * exp(-3.0 * up));
     return mix(horizon.rgb, zenith.rgb, 1.0 - exp(-6.0 * up)) + glow;
 }
@@ -118,6 +124,8 @@ float lean_of_wind(float mps) {
 }
 
 // how much of a glyph's cell is ink there; at: 0..1 right and down
+// Never inside an `if` that differs from pixel to pixel: the card takes the size of the letter from
+// the pixels next to this one, which would then have none.
 float ink_at(float glyph, vec2 at) {
     float ink = texture(uGlyphs, vec3(at, glyph)).r;
     float sharp = clamp(fwidth(ink) * 0.7, 0.08, 0.5);

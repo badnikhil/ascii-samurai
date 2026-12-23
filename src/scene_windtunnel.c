@@ -40,7 +40,10 @@ void scene_wind_key(Sim *sim, int32_t key) {
     case KEY_STRONGER: wind_set_mean(wind, vec2_scale(heading, next_stronger_mps(mean_mps))); break;
     case KEY_WEAKER: wind_set_mean(wind, vec2_scale(heading, next_weaker_mps(mean_mps))); break;
     case KEY_TURN: wind_set_mean(wind, vec2_rot(wind->mean_mps, TURN_RAD)); break;
-    case KEY_LET_GO: wind_follow_weather(wind); break;
+    case KEY_LET_GO:
+        atmosphere_release(&sim->atmosphere);
+        wind_follow_weather(wind);
+        break;
     }
 }
 

@@ -25,8 +25,9 @@ typedef struct {
     Rgbf horizon, zenith; /* colours of the air */
     Rgbf glow;            /* and of a low sun in it, round where it stands */
     Vec3 to_sun, to_moon;
-    float day;    /* 0 night .. 1 day: how much of the colours the eye sees */
-    float shaded; /* 0..1: how much of the direct light casts a shadow worth drawing */
+    float disc_seen; /* 0..1, of sun, moon and stars through the clouds */
+    float day;       /* 0 night .. 1 day: how much of the colours the eye sees */
+    float shaded;    /* 0..1: how much of the direct light casts a shadow worth drawing */
 } LookLight;
 LookLight look_light(const SkyLight *sky, const Eye *eye, NightMode night);
 
@@ -44,7 +45,7 @@ typedef struct {
     uint32_t map_hash;  /* Grass.fields_hash that it was made from */
     GroundRect awake;
     LookTuft *near; /* owned: the awake cells, GROUND_ACTIVE_COLS to a row */
-    Vec4 *lean;     /* owned, the same cells: how the tufts lean, and which way the lying ones lie */
+    Vec4 *lean; /* owned, the same cells: how the tufts lean, and which way the lying ones lie */
 } LookGrass;
 
 typedef struct { /* a square of ground with blades on it, in sight */
@@ -65,11 +66,11 @@ typedef struct LookScene {
     int32_t tile_count;
     Vec4 spheres[LOOK_SPHERES]; /* what darkens the ground it stands on; w: radius */
     int32_t sphere_count;
-    Vec2 wind_first_m;                       /* node 0 */
-    Vec2 wind[WIND_NODES * WIND_NODES];      /* m/s at 10 m */
+    Vec2 wind_first_m;                  /* node 0 */
+    Vec2 wind[WIND_NODES * WIND_NODES]; /* m/s at 10 m */
     Vec2 wind_mean_mps;
-    float time_s;                            /* of the sim, for waves and seeds */
-    uint32_t tricks_off;                     /* LOOK_ bits */
+    float time_s;        /* of the sim, for waves and seeds */
+    uint32_t tricks_off; /* LOOK_ bits */
 } LookScene;
 
 MUST_CHECK bool look_scene_init(LookScene *look);
