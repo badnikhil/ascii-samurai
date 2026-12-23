@@ -103,6 +103,10 @@ static const char *GLYPH_HEAD =
     /* set by the layers: is there anything solid here, does the ink on top shine by itself */
     "bool isSolid = false, isEmissive = false;\n"
     "out vec4 outColour;\n"
+    /* The middle of the pixel that a place is in. When a layer is scrolled by half a pixel, all its
+     * lookups lie on the border between two pixels, and rounding chose one of them, or a column of
+     * the next glyph, anew for each: single frames flashed. The hair decides for all of them. */
+    "vec2 pixel_of(vec2 place) { return floor(place + 1.0 / 128.0) + 0.5; }\n"
     /* the noise of one step in 255 hides the steps of a slow change on large dark areas */
     "void shade(inout vec4 col) {\n"
     "  vec3 behind = isSolid ? uMatter.rgb : uAir.rgb;\n"
@@ -127,6 +131,7 @@ static const char *GLYPH_HEAD =
     "void sky(sampler2D state, sampler2D atlas, sampler2D offsets, vec2 grid, vec2 cell,\n"
     "         vec2 px, vec4 col) {\n"
     "  if (isSolid || col.a > 0.0) return;\n"
+    "  px = pixel_of(px);\n" /* it is on a border in a window of half the size */
     "  vec2 home = floor(px / cell);\n"
     "  if (texture(state, (home + 0.5) / grid).r == 0.0) return;\n"
     "  for (int i = 0; i < 9; i++) {\n"
@@ -151,7 +156,7 @@ static const char *GLYPH_HEAD =
     "           vec2 scroll, bool overlay, float keep, vec2 px, inout vec4 col) {\n"
     "  if (overlay) light(col);\n"
     "  col.rgb *= keep;\n"
-    "  vec2 p = px + scroll;\n"
+    "  vec2 p = pixel_of(px + scroll);\n"
     "  vec2 c = floor(p / cell);\n"
     "  vec2 q = (p - c * cell) / cell;\n"
     "  vec4 s = texture(state, (c + 0.5) / grid);\n"
