@@ -5,19 +5,18 @@
 
 #include "fnv.h"
 
-#define HERO_WALK_MPS 3.0f
-#define HERO_RUN_MPS 6.0f
 #define HERO_WADE_DEPTH_M 1.1f /* chest deep: she goes no further into the sea */
 #define WADE_ROUNDS 4
 #define WADE_TOLERANCE_M 0.001f
 #define WADE_MIN_SLOPE_SQ 1e-6f /* level ground: no way back to follow */
 
 static GroundRect ground_extent_of(const Terrain *terrain);
-static void hero_apply_input(World *world, const Terrain *terrain, int32_t hero_entity,
-                             const Input *in);
+static void hero_apply_input(Sim *sim, const Input *in);
 static void stop_at_deep_water(Entity *hero, const Terrain *terrain);
 static void hero_apply_throw(Stones *stones, const World *world, int32_t hero_entity,
                              const Input *in);
+static HeroMotion hero_motion(const Sim *sim);
+static void stand_hero_still(Sim *sim);
 static Vec2 activity_centre(const Sim *sim);
 
 bool sim_init(Sim *sim, const SimConfig *config) {
@@ -30,6 +29,7 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     memset(sim, 0, sizeof *sim);
     sim->seed = config->seed;
     sim->hero_entity = SIM_NO_HERO;
+    sim->hero_pace = (HeroPace){ HERO_WALK_MPS, HERO_RUN_MPS };
     /*  0 terrain */
     bool island = config->ground == SIM_GROUND_ISLAND;
     if (!(island ? terrain_generate(&sim->terrain, config->seed)
@@ -96,6 +96,11 @@ void sim_shutdown(Sim *sim) {
 void sim_set_hero(Sim *sim, int32_t entity) {
     bool is_entity = entity >= 0 && entity < sim->world.nents;
     sim->hero_entity = is_entity ? entity : SIM_NO_HERO;
+    stand_hero_still(sim);
+}
+
+void sim_set_hero_pace(Sim *sim, HeroPace pace) {
+    sim->hero_pace = pace;
 }
 
 void sim_place_hero(Sim *sim, Vec2 at_m) {
@@ -104,6 +109,7 @@ void sim_place_hero(Sim *sim, Vec2 at_m) {
     }
     Vec3 feet = { at_m.x, at_m.y, terrain_height(&sim->terrain, at_m.x, at_m.y) };
     entity_place(&sim->world.ents[sim->hero_entity], feet);
+    stand_hero_still(sim);
 }
 
 /* The order is the contract between systems: a system reads what ran earlier in the same step,
@@ -118,12 +124,16 @@ void sim_step(Sim *sim, const Input *in) {
     /*  4 wind field */
     wind_step(&sim->wind, activity_centre(sim), clock_calendar_day(&sim->clock), SIM_DT_S);
     /*  5 agents decide */
-    hero_apply_input(&sim->world, &sim->terrain, sim->hero_entity, in);
+    hero_apply_input(sim, in);
     hero_apply_throw(&sim->stones, &sim->world, sim->hero_entity, in);
     /*  6 bodies */
     world_step(&sim->world, &sim->terrain, SIM_DT_S);
     stones_step(&sim->stones, &sim->terrain, SIM_DT_S);
     /*  7 hero body */
+    if (sim->hero_entity != SIM_NO_HERO) {
+        const HeroMotion motion = hero_motion(sim);
+        hero_gait_step(&sim->gait, &motion, &sim->terrain, SIM_DT_S);
+    }
     /*  8 vegetation */
     ground_step(&sim->ground, activity_centre(sim), &sim->clock);
     /*  9 precipitation */
@@ -153,10 +163,12 @@ uint32_t sim_hash(const Sim *sim) {
         wind_hash(&sim->wind),
         /*  5 agents decide */
         (uint32_t)sim->hero_entity,
+        fnv1a_bytes(FNV1A_OFFSET_BASIS, &sim->hero_pace, sizeof sim->hero_pace),
         /*  6 bodies */
         world_hash(&sim->world),
         stones_hash(&sim->stones),
         /*  7 hero body */
+        hero_gait_hash(&sim->gait),
         /*  8 vegetation */
         ground_hash(&sim->ground),
         /*  9 precipitation */
@@ -197,15 +209,15 @@ static GroundRect ground_extent_of(const Terrain *terrain) {
     return (GroundRect){ 0, 0, tiles_x * GROUND_TILE_CELLS, tiles_y * GROUND_TILE_CELLS };
 }
 
-static void hero_apply_input(World *world, const Terrain *terrain, int32_t hero_entity,
-                             const Input *in) {
-    if (hero_entity == SIM_NO_HERO) {
+static void hero_apply_input(Sim *sim, const Input *in) {
+    if (sim->hero_entity == SIM_NO_HERO) {
         return;
     }
-    Entity *hero = &world->ents[hero_entity];
-    entity_set_walk(hero, in->move, in->held[ACT_RUN] ? HERO_RUN_MPS : HERO_WALK_MPS);
-    entity_stop_at_edge(hero, terrain);
-    stop_at_deep_water(hero, terrain);
+    Entity *hero = &sim->world.ents[sim->hero_entity];
+    const HeroPace pace = sim->hero_pace;
+    entity_set_walk(hero, in->move, in->held[ACT_RUN] ? pace.run_mps : pace.walk_mps);
+    entity_stop_at_edge(hero, &sim->terrain);
+    stop_at_deep_water(hero, &sim->terrain);
     if (in->pressed[ACT_JUMP]) {
         entity_jump(hero);
     }
@@ -240,6 +252,21 @@ static void hero_apply_throw(Stones *stones, const World *world, int32_t hero_en
     if (hero_entity != SIM_NO_HERO && in->released[ACT_THROW]) {
         stones_throw(stones, &world->ents[hero_entity], in->aim, in->throw_charge_s);
     }
+}
+
+/* all her body knows of whatever moves her */
+static HeroMotion hero_motion(const Sim *sim) {
+    const Entity *hero = &sim->world.ents[sim->hero_entity];
+    return (HeroMotion){ hero->pos, hero->vel, hero->grounded };
+}
+
+static void stand_hero_still(Sim *sim) {
+    if (sim->hero_entity == SIM_NO_HERO) {
+        sim->gait = (HeroGait){ 0 };
+        return;
+    }
+    const HeroMotion motion = hero_motion(sim);
+    hero_gait_stand(&sim->gait, &motion, &sim->terrain, sim->gait.heading_rad);
 }
 
 /* where the systems that work only around the hero do so; without one, the middle of the map */

@@ -78,6 +78,7 @@ void view_side_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out
     draw_entities(scene->sim, frame, out);
     stones_draw_side(&scene->sim->stones, frame, out);
     /*  7 hero body */
+    view_draw_hero(scene, frame, out);
     /*  8 vegetation */
     if (scene->ground_debug) {
         ground_debug_draw_side(scene->ground_debug, &scene->sim->terrain, frame, &out->world);
@@ -174,15 +175,16 @@ static FlaggedCell solid(char glyph, Rgb colour) {
 
 static void draw_entities(const Sim *sim, const ViewFrame *f, ViewOut *out) {
     const World *w = &sim->world;
-    const ViewFrame hero_frame = view_hero_frame(f);
     for (int32_t i = 0; i < w->nents; i++) {
         const Entity *e = &w->ents[i];
-        bool hero = i == sim->hero_entity;
+        if (i == sim->hero_entity) {
+            continue; /* she has a body of her own */
+        }
         Vec3 at = entity_at(e, f->alpha);
         SlabLook look = view_slab_look(f, at, e->height_m);
         if (look.slab != SLAB_OUT) {
             FigureBox box = { at, e->radius_m, e->height_m, look.brightness, look.flags };
-            draw_figure_box(hero ? &out->hero : &out->fine, hero ? &hero_frame : f, box);
+            draw_figure_box(&out->fine, f, box);
         }
     }
 }

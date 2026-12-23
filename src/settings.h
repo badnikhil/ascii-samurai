@@ -23,7 +23,8 @@ typedef struct {
     int32_t look_ahead_pct; /* how far she stands back while running, % of the screen */
     bool fullscreen;
     ViewKind view;
-    NightMode night; /* how dark nights are shown */
+    NightMode night;                   /* how dark nights are shown */
+    float hero_walk_mps, hero_run_mps; /* her speeds without and with the run key */
     uint32_t seed;
     bool combat;       /* optional later feature, off by default ("ask later") */
     InputConfig input; /* the key_<action> lines, which input.c reads, and pad_deadzone */

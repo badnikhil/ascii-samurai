@@ -4,11 +4,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "hero_draw.h"
 #include "sim.h"
 #include "view_side.h"
 #include "view_topdown.h"
 
 #define FIGURE_MIN_CELLS 3
+#define GROUND_LINE_COLS 16 /* a stride of the ground line around her feet */
 #define TOPDOWN_HERO_ROW 0.5f
 /* Where in a cell of her grid the hero's feet are. Not near an edge, or rounding would move her
  * by a cell now and then; and a third of a cell is a whole number of pixels at every cell size
@@ -22,6 +24,7 @@ static const View VIEWS[VIEW_KIND_COUNT] = {
 static const Rgb FIGURE_EDGE = { 235, 60, 60 };
 static const Rgb FIGURE_FILL = { 235, 235, 240 };
 
+static float ground_line_below_m(const Terrain *t, const ViewFrame *f);
 static void draw_frame(ViewKind kind, const ViewScene *scene, const ViewFrame *frame, ViewOut *out);
 static void move_grid(ViewFrame *f, Vec2 cells);
 static CellPos fine_cell_under_hero_cell(const ViewOut *out);
@@ -133,6 +136,36 @@ ViewFrame view_hero_frame(const ViewFrame *frame) {
     move_grid(&hero,
               (Vec2){ (col - HERO_CELL_PART) / FINE_SCALE, (row - HERO_CELL_PART) / FINE_SCALE });
     return hero;
+}
+
+void view_draw_hero(const ViewScene *scene, const ViewFrame *frame, ViewOut *out) {
+    if (scene->sim->hero_entity == SIM_NO_HERO) {
+        return;
+    }
+    ViewFrame hers = view_hero_frame(frame);
+    if (frame->row_per_y_m == 0) { /* the side view */
+        hers.origin.z += ground_line_below_m(&scene->sim->terrain, frame);
+    }
+    if (scene->debug_layers & DEBUG_LAYER_BONES) {
+        hero_draw_bones(&scene->sim->gait, &hers, &out->hero);
+    } else {
+        hero_draw(&scene->sim->gait, &hers, &out->hero);
+    }
+}
+
+/* The side view draws the surface along the bottom edge of the cells its height falls in, up to a
+ * cell too low, and on a slope in steps. She stands on that line: lower by what it is on average
+ * around her, which changes smoothly as she walks. */
+static float ground_line_below_m(const Terrain *t, const ViewFrame *f) {
+    const float first_col = (f->focus.x - f->origin.x) * f->cpm - GROUND_LINE_COLS / 2.0f;
+    float rows = 0;
+    for (int32_t i = 0; i < GROUND_LINE_COLS; i++) {
+        const float x = f->origin.x + (first_col + (float)i) * f->m_per_col;
+        const ScreenPos surface =
+            view_project(f, (Vec3){ x, f->focus.y, terrain_height(t, x, f->focus.y) });
+        rows += 1 - grid_snap(surface.row).scroll;
+    }
+    return rows / GROUND_LINE_COLS / f->rpm;
 }
 
 static void draw_frame(ViewKind kind, const ViewScene *scene, const ViewFrame *frame,

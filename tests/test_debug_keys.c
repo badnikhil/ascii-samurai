@@ -244,13 +244,13 @@ TEST(each_place_key_goes_to_its_own_place_of_the_scene) {
     game_teardown(&game);
 }
 
-/* the step after the key starts from the new place: 0.05 m of walking are on top */
+/* the step after the key starts from the new place: 0.02 m of walking are on top */
 TEST_F(Game, place_key_acts_before_its_step) {
     Input in = input_neutral();
     in.move = (Vec2){ 1, 0 };
     in.pressed[ACT_DEBUG_PLACE_2] = true;
     scene_step(&fixture->scene, &in);
-    CHECK_NEAR(marker_pos(fixture).x, HILL_TOP_X_M + 3.0 / SIM_HZ, 1e-4);
+    CHECK_NEAR(marker_pos(fixture).x, HILL_TOP_X_M + 1.35 / SIM_HZ, 1e-4);
 }
 
 TEST(place_without_a_name_is_no_place) {

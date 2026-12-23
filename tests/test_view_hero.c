@@ -12,9 +12,8 @@
 #define RADIUS_M 0.3f
 #define HEIGHT_M 1.7f
 #define POST_RADIUS_M 0.15f
-#define WIDTH_CELLS 20 /* her box on the hero grid: ceil(2 x 0.3 m x 32), and in the side view */
-#define TALL_CELLS 28  /* ceil(1.7 m x 16) */
-#define SHIFTS 7       /* places of hers within a cell */
+#define POST_CELLS (10 * 20) /* the post from above: ceil(2 x 0.15 m x 32) by 1.7 m x 0.7 x 16 */
+#define SHIFTS 7             /* places of hers within a cell */
 
 typedef struct {
     Sim sim;
@@ -28,6 +27,8 @@ typedef struct {
 static bool stage_setup(Stage *fixture);
 static void stage_teardown(Stage *fixture);
 static Ink draw_pair(Stage *stage, ViewKind kind, Vec3 hero, Vec2 post_offset);
+static int32_t unhidden_ink(Stage *stage, ViewKind kind, Vec3 hero);
+static int32_t lowest_ink(const Grid *grid);
 static int32_t ink_count(const Grid *grid);
 static int32_t world_ink_behind_her(const ViewOut *out);
 
@@ -114,26 +115,28 @@ TEST_F(Stage, nothing_of_her_is_left_where_she_was) {
 }
 
 TEST_F(Stage, hero_is_drawn_whole_and_only_on_her_own_grid) {
-    for (int32_t i = 0; i < SHIFTS; i++) {
-        Vec3 at = { 60 + (float)i * 0.013f, 50 + (float)i * 0.029f, 0 };
-        Ink ink = draw_pair(fixture, VIEW_SIDE, at, (Vec2){ 100, 0 });
-        /* her lowest rows may sink behind the surface line in front of her */
-        CHECK(ink.hero >= WIDTH_CELLS * (TALL_CELLS - 2) && ink.hero <= WIDTH_CELLS * TALL_CELLS);
-        CHECK_INT(ink.others, 0);
+    for (int32_t view = 0; view < VIEW_KIND_COUNT; view++) {
+        for (int32_t i = 0; i < SHIFTS; i++) {
+            Vec3 at = { 60 + (float)i * 0.013f, 50 + (float)i * 0.029f, 0 };
+            Ink ink = draw_pair(fixture, (ViewKind)view, at, (Vec2){ 100, 0 });
+            CHECK_INT(ink.hero, unhidden_ink(fixture, (ViewKind)view, at));
+            CHECK(ink.hero > 100); /* half a square metre of her, over 1 / 32 by 1 / 16 m cells */
+            CHECK_INT(ink.others, 0);
+        }
     }
 }
 
-/* From above both are 20 rows tall, she is 20 columns wide and the post 10. A quarter of a metre
- * north or south is 4 rows, so they share 16 rows of 10 columns. */
+/* half a metre apart, so that no hand of hers reaches past the post */
 TEST_F(Stage, post_in_front_covers_her_and_post_behind_is_covered) {
     for (int32_t i = 0; i < SHIFTS; i++) {
         Vec3 at = { 60 + (float)i * 0.013f, 50, 0 };
-        Ink in_front = draw_pair(fixture, VIEW_TOPDOWN, at, (Vec2){ 0, -0.25f });
-        CHECK_INT(in_front.hero, 20 * 20 - 16 * 10);
-        CHECK_INT(in_front.others, 20 * 10);
-        Ink behind = draw_pair(fixture, VIEW_TOPDOWN, at, (Vec2){ 0, 0.25f });
-        CHECK_INT(behind.hero, 20 * 20);
-        CHECK_INT(behind.others, 20 * 10 - 16 * 10);
+        Ink in_front = draw_pair(fixture, VIEW_TOPDOWN, at, (Vec2){ 0, -0.5f });
+        const int32_t whole = unhidden_ink(fixture, VIEW_TOPDOWN, at);
+        CHECK(in_front.hero < whole - 40);
+        CHECK_INT(in_front.others, POST_CELLS);
+        Ink behind = draw_pair(fixture, VIEW_TOPDOWN, at, (Vec2){ 0, 0.5f });
+        CHECK_INT(behind.hero, whole);
+        CHECK(behind.others < POST_CELLS - 40);
     }
 }
 
@@ -147,20 +150,23 @@ TEST_F(Stage, no_ground_shows_through_her) {
     }
 }
 
-/* half hidden behind the wall she shows as much of herself as any other figure in her place does */
+/* half hidden behind the wall she shows down to the row that any other figure in her place does */
 TEST_F(Stage, wall_hides_as_much_of_her_as_of_an_ordinary_figure) {
     ground_wall(&fixture->sim);
+    const ViewOut *out = &fixture->out;
     for (int32_t i = 0; i < SHIFTS; i++) {
         Vec3 at = { 60, WALL_NORTH_POST + 1.3f + (float)i * 0.029f, 0 };
         Ink ink = draw_pair(fixture, VIEW_TOPDOWN, at, (Vec2){ 100, 0 });
+        CHECK(ink.hero > 0 && ink.hero < unhidden_ink(fixture, VIEW_TOPDOWN, at));
+        draw_pair(fixture, VIEW_TOPDOWN, at, (Vec2){ 100, 0 });
+        float hers = (float)lowest_ink(&out->hero) - out->hero_scroll.y * FINE_SCALE;
         sim_set_hero(&fixture->sim, SIM_NO_HERO);
         Camera camera = { at, at, CPM };
         ViewScene scene = { .sim = &fixture->sim, .camera = &camera, .alpha = 1, .focus = at };
         view_draw(VIEW_TOPDOWN, &scene, &fixture->out);
-        int32_t ordinary = ink_count(&fixture->out.fine);
-        CHECK(ordinary > 0 && ordinary < WIDTH_CELLS * 15);
+        float ordinary = (float)lowest_ink(&out->fine) - out->scroll.y * FINE_SCALE;
         /* the wall's edge falls on whole world cells, two of her rows */
-        CHECK_NEAR((float)ink.hero, (float)ordinary, 2 * WIDTH_CELLS);
+        CHECK_NEAR(hers, ordinary, FINE_SCALE);
     }
 }
 
@@ -186,6 +192,28 @@ static Ink draw_pair(Stage *stage, ViewKind kind, Vec3 hero, Vec2 post_offset) {
     ViewScene scene = { .sim = &stage->sim, .camera = &camera, .alpha = 1, .focus = hero };
     view_draw(kind, &scene, &stage->out);
     return (Ink){ ink_count(&stage->out.hero), ink_count(&stage->out.fine) };
+}
+
+/* her layer alone, with nothing drawn that could hide a part of it */
+static int32_t unhidden_ink(Stage *stage, ViewKind kind, Vec3 hero) {
+    ViewOut *out = &stage->out;
+    Vec3 look_at = { hero.x + 0.02f, hero.y - 0.03f, hero.z };
+    Camera camera = { look_at, look_at, CPM };
+    ViewScene scene = { .sim = &stage->sim, .camera = &camera, .alpha = 1, .focus = hero };
+    ViewFrame frame = view_frame_make(kind, &scene, &out->world);
+    grid_clear(&out->hero);
+    view_draw_hero(&scene, &frame, out);
+    int32_t ink = ink_count(&out->hero);
+    grid_clear(&out->hero);
+    return ink;
+}
+
+static int32_t lowest_ink(const Grid *grid) {
+    int32_t i = grid->cols * grid->rows - 1;
+    while (i > 0 && grid->cells[i].glyph == GLYPH_NONE) {
+        i--;
+    }
+    return i / grid->cols;
 }
 
 static int32_t ink_count(const Grid *grid) {

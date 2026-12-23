@@ -133,6 +133,7 @@ void view_topdown_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *
     draw_entities(scene->sim, frame, out);
     stones_draw_topdown(&scene->sim->stones, frame, out);
     /*  7 hero body */
+    view_draw_hero(scene, frame, out);
     /*  8 vegetation */
     if (scene->ground_debug) {
         ground_debug_draw_topdown(scene->ground_debug, &scene->sim->terrain, frame, &out->world);
@@ -356,11 +357,12 @@ static void draw_ground_row(const GroundPass *pass, int32_t row) {
 
 static void draw_entities(const Sim *sim, const ViewFrame *f, ViewOut *out) {
     const World *w = &sim->world;
-    const ViewFrame hero_frame = view_hero_frame(f);
     for (int32_t i = 0; i < w->nents; i++) {
         const Entity *e = &w->ents[i];
-        bool hero = i == sim->hero_entity;
+        if (i == sim->hero_entity) {
+            continue; /* she has a body of her own */
+        }
         FigureBox box = { entity_at(e, f->alpha), e->radius_m, e->height_m, 1, 0 };
-        draw_figure_box(hero ? &out->hero : &out->fine, hero ? &hero_frame : f, box);
+        draw_figure_box(&out->fine, f, box);
     }
 }

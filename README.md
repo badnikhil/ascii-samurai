@@ -111,6 +111,17 @@ screen while she is on the ground; then the picture slides until she is at her p
 She is drawn on a grid of her own that moves with her (`ViewOut.hero`), so neither she nor the ground shakes
 on the screen at any display rate. The camera is no part of the simulation.
 
+## The samurai
+
+She is 1.65 m tall with the proportions of a grown woman, and walks and runs by the mechanics of real legs: steps
+as long and as quick as her speed asks for, hips that vault over the standing leg when she walks and bounce on it
+when she runs, feet that stay where they are put down until they leave the ground, and a lean into every start,
+stop and turn. `walk_speed=1.35` and `run_speed=4.5` (Shift) are her speeds in m/s; the settings screen has them too.
+What is drawn is her figure in plain clothes; her real clothes, hair and face come later.
+
+`./game --scene hero` is level ground at noon to watch her on, `./game --scene bones` the same with her skeleton
+instead of her body, the left arm and leg in red. Z twice shows her close.
+
 ## The island
 
 The game starts in the scene `island`: one main island about 1 km across, with a few islets she cannot reach, made

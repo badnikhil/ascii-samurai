@@ -1,0 +1,97 @@
+/* skeleton: the 20 joints of a person, her proportions and the geometry every posture shares:
+ * turned body axes, a limb of two bones bent to reach a point, the centre of mass. It knows no gait
+ * and no view. Joints are world positions in metres; `prev` is where they were a step ago, for
+ * render interpolation. */
+#ifndef SKELETON_H
+#define SKELETON_H
+#include <stdint.h>
+
+#include "vec.h"
+
+/* An adult woman. Segment lengths are fractions of the stature (Drillis and Contini 1966, as in
+ * Winter, Biomechanics and Motor Control of Human Movement). */
+#define STATURE_M 1.65f
+#define HIP_HEIGHT_M (0.530f * STATURE_M)
+#define ANKLE_HEIGHT_M (0.039f * STATURE_M)
+#define THIGH_M (0.245f * STATURE_M) /* hip height 0.530 less knee height 0.285 */
+#define SHANK_M (0.246f * STATURE_M) /* knee height 0.285 less ankle height 0.039 */
+#define UPPER_ARM_M (0.186f * STATURE_M)
+#define FOREARM_M (0.146f * STATURE_M)
+#define HAND_M (0.108f * STATURE_M)
+#define SHOULDER_HEIGHT_M (0.818f * STATURE_M)
+#define FOOT_M (0.152f * STATURE_M)
+/* Between the joints, not the outlines: a woman's femoral head lies 88 mm from the midline. */
+#define HALF_HIPS_M 0.088f
+#define HALF_SHOULDERS_M 0.150f
+/* along the sole from the point under the ankle */
+#define HEEL_BACK_M 0.05f
+#define BALL_AHEAD_M 0.125f
+/* the trunk, standing: pelvis at hip height, then up the spine */
+#define WAIST_TO_PELVIS_M 0.255f
+#define WAIST_TO_NECK_M 0.275f
+#define NECK_TO_HEAD_M 0.135f /* to the middle of the skull */
+
+#define SIDES 2
+typedef enum { LEFT, RIGHT } Side;
+
+typedef enum {
+    JOINT_PELVIS, /* midway between the hip joints */
+    JOINT_WAIST,  /* the lowest ribs, where the trunk turns against the pelvis */
+    JOINT_NECK,
+    JOINT_HEAD, /* the middle of the skull */
+    /* pairs, the left one first: joint_of(JOINT_KNEE, RIGHT) */
+    JOINT_SHOULDER,
+    JOINT_ELBOW = JOINT_SHOULDER + SIDES,
+    JOINT_WRIST = JOINT_ELBOW + SIDES,
+    JOINT_HAND = JOINT_WRIST + SIDES, /* the finger tips */
+    JOINT_HIP = JOINT_HAND + SIDES,
+    JOINT_KNEE = JOINT_HIP + SIDES,
+    JOINT_ANKLE = JOINT_KNEE + SIDES,
+    JOINT_BALL = JOINT_ANKLE + SIDES, /* of the foot, on its sole: the toes bend here */
+    JOINT_COUNT = JOINT_BALL + SIDES
+} Joint;
+
+typedef struct { /* unit vectors at right angles */
+    Vec3 fwd, left, up;
+} BodyAxes;
+
+typedef struct {
+    Vec3 joint[JOINT_COUNT], prev[JOINT_COUNT];
+    BodyAxes pelvis, chest, head; /* which way the parts of the trunk face */
+} Skeleton;
+
+typedef struct {
+    float upper_m, lower_m;
+} LimbLengths;
+
+static inline Joint joint_of(Joint left_one, int32_t side) {
+    return (Joint)((int32_t)left_one + side);
+}
+
+/* +1 for the left, -1 for the right: which way along BodyAxes.left */
+static inline float side_sign(int32_t side) {
+    return side == LEFT ? 1.0f : -1.0f;
+}
+
+static inline Vec3 skeleton_joint_at(const Skeleton *s, Joint joint, float alpha) {
+    return vec3_lerp(s->prev[joint], s->joint[joint], alpha);
+}
+
+/* `at` is (forward, left, up) */
+static inline Vec3 body_axes_vector(const BodyAxes *axes, Vec3 at) {
+    return vec3_add(vec3_add(vec3_scale(axes->fwd, at.x), vec3_scale(axes->left, at.y)),
+                    vec3_scale(axes->up, at.z));
+}
+
+/* upright along `up` (need not be a unit vector, not level), facing heading_rad as far as that
+ * allows, then rolled: a positive roll lifts the left side */
+BodyAxes body_axes(Vec3 up, float heading_rad, float roll_rad);
+
+/* Where the middle joint of a limb goes that starts at `root` and reaches `end`, bending towards
+ * `pole` (any length, not along the limb). An end out of reach straightens the limb towards it,
+ * so whoever places the end keeps it within reach if the bones are to keep their lengths. */
+Vec3 limb_middle_joint(Vec3 root, Vec3 end, LimbLengths bones, Vec3 pole);
+
+/* of the present joints, by the mass and the centre of each segment */
+Vec3 skeleton_com(const Skeleton *s);
+#endif

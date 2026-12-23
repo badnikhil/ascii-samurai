@@ -40,6 +40,7 @@ typedef struct {
 
 /* the debug layers a scene can show; a new one takes the next bit */
 #define DEBUG_LAYER_WIND 0x01u
+#define DEBUG_LAYER_BONES 0x02u /* the hero as a skeleton instead of a body */
 
 typedef struct { /* what a view sees for one display frame */
     const struct Sim *sim;
@@ -155,6 +156,8 @@ uint32_t view_out_hash(const ViewOut *out); /* over the cells of all grids */
  * (the scene's focus) instead of the world's, so she glides over the ground like the camera
  * does; on the fine grid she would hop from cell to cell and shake on the screen. */
 ViewFrame view_hero_frame(const ViewFrame *frame);
+/* the hero layer of both views: her body, or its bones where the scene shows them */
+void view_draw_hero(const ViewScene *scene, const ViewFrame *frame, ViewOut *out);
 
 /* After the opaque layers: a figure cell is cleared where the world cell under it is nearer, and
  * a world cell is cleared where figure cells in front of it cover it completely. A cleared cell

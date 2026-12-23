@@ -18,8 +18,8 @@
 #define TILE_MIDDLE_X_M 10.0f /* where the awake ground moves on by a tile */
 #define BODY_RADIUS_M 0.3f
 #define BODY_HEIGHT_M 1.7f
-#define WALK_MPS 3.0f
-#define RUN_MPS 6.0f
+#define WALK_MPS 1.35f
+#define RUN_MPS 4.5f
 #define POSITION_TOLERANCE_M 0.01f
 #define JUMP_TOLERANCE_M 1e-5f
 /* the scene's script from (48, 64): 4 s east at a walk, 4 s north at a run, 2 s west at a walk */
@@ -255,12 +255,18 @@ TEST_F(SmallSims, sim_hash_sees_a_change_in_every_part) {
     /*  5 agents decide */
     sim->hero_entity = SIM_NO_HERO;
     CHECK(hash_moved(sim, &hash));
+    sim->hero_pace.run_mps += 1;
+    CHECK(hash_moved(sim, &hash));
+    sim->hero_pace.walk_mps += 1;
+    CHECK(hash_moved(sim, &hash));
     /*  6 bodies */
     sim->world.ents[hero].pos.x += 1.0f;
     CHECK(hash_moved(sim, &hash));
     sim->stones.thrown++;
     CHECK(hash_moved(sim, &hash));
     /*  7 hero body */
+    sim->gait.phase += 0.1f;
+    CHECK(hash_moved(sim, &hash));
     /*  8 vegetation */
     sim->ground.calendar_day += 1.0;
     CHECK(hash_moved(sim, &hash));
@@ -361,6 +367,7 @@ TEST_F(SmallSims, hero_wades_chest_deep_and_no_further) {
     terrain_update_height_bounds(&sim->terrain);
     sim->terrain.sea_level_m = 0;
     int32_t hero = add_hero_on_flat_ground(sim);
+    sim_set_hero_pace(sim, (HeroPace){ 3, 6 });
     Input east = { .move = { 1, 0 } }, north_east = { .move = { 1, 1 } };
     step_n(sim, &east, 120);
     CHECK_NEAR(sim->world.ents[hero].pos.x, 12.4, 0.01);
@@ -382,6 +389,7 @@ TEST_F(SmallSims, hero_slides_along_deep_water_with_one_key_held) {
     terrain_update_height_bounds(&sim->terrain);
     sim->terrain.sea_level_m = 0;
     int32_t hero = add_hero_on_flat_ground(sim);
+    sim_set_hero_pace(sim, (HeroPace){ 3, 6 });
     Input south = { .move = { 0, -1 } };
     step_n(sim, &south, 170);
     CHECK_NEAR(sim->world.ents[hero].pos.x, FLAT_X_M, 0.03);

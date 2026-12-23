@@ -1,0 +1,59 @@
+/* hero_gait: how she walks and runs. From where her body is and how fast it goes each step, it
+ * works out her 20 joints: the length and rate of her steps, feet that stay where they were put
+ * down while the body travels over them, hips that vault over the leg (walking) or bounce on it
+ * (running), arms against the legs, and a lean into every push and turn.
+ *
+ * It moves nobody. Whoever moves the hero fills a HeroMotion; the gait follows, whatever the
+ * motion does, so the controller can change without a line here. The feet stand on the terrain,
+ * but no balance or grip is worked out. */
+#ifndef HERO_GAIT_H
+#define HERO_GAIT_H
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "skeleton.h"
+#include "terrain.h"
+#include "vec.h"
+
+typedef struct { /* the one thing the gait knows of the body it walks for */
+    Vec3 pos;    /* the point on the ground (or in the air) between her feet */
+    Vec3 vel;
+    bool grounded;
+} HeroMotion;
+
+typedef struct {
+    Vec3 ankle;        /* where it is */
+    float heading_rad; /* which way the toes point */
+    float pitch_rad;   /* above 0 the toes are up and the heel touches, below 0 the heel is up */
+    bool planted;      /* on the ground: then `sole` does not move */
+    bool may_lift;     /* planted, and its stance has begun: it leaves when the stance is over */
+    Vec3 sole;         /* the ground under the ankle when the foot stands flat */
+    /* in the air */
+    Vec3 path, path_vel, path_acc; /* the ankle on its way, without the lift over the ground */
+    float swing;                   /* 0..1 of the way */
+    float lift_pitch_rad;          /* the pitch it left the ground with */
+} Foot;
+
+typedef struct {
+    Skeleton body;
+    Foot foot[SIDES];
+    float phase;       /* 0..1 through the stride: the left heel strikes at 0, the right at 0.5 */
+    float heading_rad; /* which way she faces */
+    float facing_rad;  /* which way she means to go: the head turns there first */
+    bool running;
+    float run;    /* 0 walking .. 1 running, eased */
+    float vigour; /* 0 standing .. 1 a full walk or any run, eased */
+    Vec2 vel;     /* the body's, as fast as she can follow it: see push_felt */
+    Vec2 accel;   /* the push she leans into, m/s^2 */
+    float sink_m; /* how much lower than the gait asks the hips are, so that a planted foot
+                   * stays within reach */
+    bool airborne;
+} HeroGait;
+
+/* standing still at motion->pos, facing heading_rad */
+void hero_gait_stand(HeroGait *gait, const HeroMotion *motion, const Terrain *terrain,
+                     float heading_rad);
+/* one step, after the motion's own */
+void hero_gait_step(HeroGait *gait, const HeroMotion *motion, const Terrain *terrain, float dt_s);
+uint32_t hero_gait_hash(const HeroGait *gait);
+#endif

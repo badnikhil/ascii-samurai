@@ -22,6 +22,8 @@
     /*  5 agents decide */ \
     /*  6 bodies */ \
     /*  7 hero body */ \
+    SCENE(hero) \
+    SCENE(bones) \
     /*  8 vegetation */ \
     /*  9 precipitation */ \
     /* 10 water */ \
