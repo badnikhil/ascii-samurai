@@ -27,6 +27,7 @@
  * speed); past that a faster runner is in the air for longer. */
 #define RUN_CONTACT_MAX_M (0.92f * HIP_HEIGHT_M)
 #define HANG_EASE_S 0.15f   /* in the air her legs come to where they wait for the ground */
+#define REST_EASE_S 0.15f   /* and as she comes to rest, at full vigour */
 #define FULL_WALK_MPS 1.35f /* from here on arms and hips swing fully */
 #define VIGOUR_EASE_S 0.12f
 #define RUN_EASE_S 0.15f
@@ -52,6 +53,7 @@ static float closer(float gap, float ease_s, float most, float dt_s);
 static Stride stride_at(float speed_mps, float run);
 static Stride quick_enough_to_turn(Stride stride, float turn_radps);
 static void advance_phase(HeroGait *gait, const GaitStep *now);
+static void ease_phase(HeroGait *gait, float to, float share);
 static void sink_hips(HeroGait *gait, const GaitStep *now);
 static void hold_hips_down(HeroGait *gait, const GaitStep *now);
 static float eased(float from, float to, float share);
@@ -121,7 +123,9 @@ static void track_motion(HeroGait *gait, const GaitStep *now) {
     const float dt_s = now->dt_s;
     gait->accel = vec2_lerp(gait->accel, push_felt(gait, now), 1 - expf(-dt_s / PUSH_EASE_S));
     const float slack_mps = gait->running ? -GAIT_CHANGE_SLACK_MPS : GAIT_CHANGE_SLACK_MPS;
-    gait->running = now->speed_mps > gait_change_mps() + slack_mps;
+    if (now->motion->grounded) { /* a jumper keeps the gait she jumped with */
+        gait->running = now->speed_mps > gait_change_mps() + slack_mps;
+    }
     gait->run = eased(gait->run, gait->running ? 1 : 0, dt_s / RUN_EASE_S);
     gait->vigour =
         eased(gait->vigour, fminf(now->speed_mps / FULL_WALK_MPS, 1), dt_s / VIGOUR_EASE_S);
@@ -181,14 +185,13 @@ static Stride quick_enough_to_turn(Stride stride, float turn_radps) {
 /* In the air the stride waits as the next foot is about to strike: that one is ahead and will take
  * her weight, whenever she comes down.
  * Standing with both feet in place, the stride waits just before a foot leaves the ground, so that
- * the first step starts at once: with the foot further back on her way. */
+ * the first step starts at once: with the foot further back on her way. Hips and arms still swing
+ * with the stride while her vigour dies away, so it goes there the slower the more they do. */
 static void advance_phase(HeroGait *gait, const GaitStep *now) {
     const bool still = now->speed_mps < HERO_STILL_MPS;
     if (!now->motion->grounded) {
         const float strike = hero_leading_side(gait) == SIDE_LEFT ? 0 : 0.5f;
-        const float to_strike = remainderf(strike - gait->phase, 1);
-        gait->phase += to_strike * (1 - expf(-now->dt_s / HANG_EASE_S));
-        gait->phase -= floorf(gait->phase);
+        ease_phase(gait, strike, 1 - expf(-now->dt_s / HANG_EASE_S));
         return;
     }
     if (still && hero_foot_is_home(gait, now, SIDE_LEFT) &&
@@ -196,12 +199,19 @@ static void advance_phase(HeroGait *gait, const GaitStep *now) {
         Vec3 apart = vec3_sub(gait->foot[SIDE_LEFT].sole, gait->foot[SIDE_RIGHT].sole);
         Vec2 way = { cosf(gait->facing_rad), sinf(gait->facing_rad) };
         bool left_first = apart.x * way.x + apart.y * way.y <= 0;
-        gait->phase = now->stride.duty - (left_first ? 0 : 0.5f);
+        const float wait = now->stride.duty - (left_first ? 0 : 0.5f);
+        ease_phase(gait, wait, 1 - expf(-now->dt_s / (REST_EASE_S * gait->vigour + 1e-6f)));
         gait->foot[SIDE_LEFT].may_lift = gait->foot[SIDE_RIGHT].may_lift = false;
         gait->foot[left_first ? SIDE_LEFT : SIDE_RIGHT].may_lift = true;
         return;
     }
     gait->phase += now->stride.rate_hz * now->dt_s;
+    gait->phase -= floorf(gait->phase);
+}
+
+/* the shorter way round */
+static void ease_phase(HeroGait *gait, float to, float share) {
+    gait->phase += remainderf(to - gait->phase, 1) * share;
     gait->phase -= floorf(gait->phase);
 }
 
