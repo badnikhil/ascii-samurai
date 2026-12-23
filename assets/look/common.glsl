@@ -23,7 +23,7 @@ layout(std140) uniform Frame {
     vec4 wave;          // of the wind in the grass: how far along in the air the origin is, metres; -; lean, rad
     vec4 pond;          // its middle from the origin, half its size; 0: none
     vec4 lit_rgb;       // ground and grass in the light; w: 1 day, 0 night
-    vec4 shade_rgb;     // and out of it
+    vec4 shade_rgb;     // and out of it; w: 1 when the lamps are lit
 };
 uniform sampler2DArray uGlyphs;
 uniform sampler2D uHeight;
@@ -139,10 +139,14 @@ vec3 stage_of(vec3 pos, vec3 normal) {
     return mix(shade_rgb.rgb, lit_rgb.rgb, lit) * open + lamp_light(pos, normal) * mix(0.35, 1.0, open);
 }
 
+// paper by day: pale and warm, dim under the eaves
+vec3 paper_by_day(vec3 stage) { return vec3(0.80, 0.63, 0.40) * (0.42 + 0.34 * stage); }
+float lamps_left() { return mix(0.05, 1.0, shade_rgb.w); }
+
 // She is lit like someone on a stage: by day and by night the brightest thing in the picture.
 vec3 her_light(vec3 pos, vec3 normal, float open) {
     // by day her white stays white, with a breath of the hour
-    vec3 tint = mix(vec3(0.90, 0.98, 1.10), mix(vec3(1.0), lit_rgb.rgb / luminance(lit_rgb.rgb), 0.35) * 1.15, lit_rgb.w);
+    vec3 tint = mix(vec3(0.90, 0.98, 1.10), mix(vec3(1.0), lit_rgb.rgb / luminance(lit_rgb.rgb), 0.30) * 1.55, lit_rgb.w);
     float key = max(dot(normal, to_light.xyz), 0.0) * lit_at(pos, normal) * mix(0.6, 1.0, to_light.w);
     // a lamp of her own over the left shoulder of whoever looks: the camera never turns, nor does it
     float side = max(dot(normal, normalize(cross(right.xyz, fwd.xyz) * 0.55 - right.xyz * 0.75 - fwd.xyz * 0.55)), 0.0);

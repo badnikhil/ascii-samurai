@@ -77,9 +77,10 @@ void main() {
         glyph = float(int[](10, 3, 56, 32)[aSeed & 3u]); // * # X @
     }
     if (stuff == PAPER || stuff == LAMP || stuff == FIRE) { // by day paper and stone, no longer a light
-        vec3 plain = stuff == LAMP ? vec3(0.50, 0.10, 0.05) : vec3(0.46, 0.42, 0.36);
-        seen = mix(seen, plain * stage * (glyph == 92.0 || glyph == 13.0 ? 0.3 : 1.0), 0.9 * lit_rgb.w);
+        bool is_lattice = stuff == PAPER && (glyph == 92.0 || glyph == 13.0);
+        seen = mix(paper_by_day(stage) * (is_lattice ? 0.15 : 0.95), seen, lamps_left());
     }
+    if (stuff == FLAG || stuff == ROCK) seen *= mix(1.0, 0.42, lit_rgb.w); // or they outshine her
     float size = facing < 0.04 ? 0.0 : 1.0;
     vAt = corner * 0.5 + 0.5;
     if (stuff == NEEDLE) {

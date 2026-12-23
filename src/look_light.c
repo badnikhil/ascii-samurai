@@ -23,9 +23,10 @@ static const Rgbf LIT_NIGHT = { 0.75f, 0.92f, 1.00f }, SHADE_NIGHT = { 0.040f, 0
 static const Rgbf LIT_HIGH = { 1.75f, 1.75f, 1.45f }, SHADE_HIGH = { 0.120f, 0.170f, 0.230f };
 static const Rgbf LIT_HALF = { 2.15f, 1.50f, 0.68f }, SHADE_HALF = { 0.060f, 0.120f, 0.240f };
 static const Rgbf LIT_LOW = { 2.20f, 0.86f, 0.30f }, SHADE_LOW = { 0.070f, 0.060f, 0.210f };
-static const Rgbf LIT_GREY = { 0.95f, 1.02f, 1.08f }, SHADE_GREY = { 0.300f, 0.330f, 0.360f };
+static const Rgbf LIT_GREY = { 0.95f, 1.02f, 1.08f }, LIT_DUSK = { 0.50f, 0.56f, 0.80f };
+#define LAMPS_OUT_SUN_Z 0.17f /* people light them when the sun is 10 degrees high */
 
-static void set_stage(LookLight *light, float sun_z, float open);
+static void set_stage(LookLight *light, float sun_z, float sunny);
 static Rgbf by_height(Rgbf high, Rgbf half, Rgbf low, float sun_z);
 static Rgbf towards_white(Rgbf hue, float kept);
 static void cover_with_clouds(LookLight *light, float open);
@@ -59,15 +60,19 @@ LookLight look_light(const SkyLight *sky, const Eye *eye, NightMode night) {
     light.zenith = rgbf_mixed(rgbf_scaled(above, ZENITH_LEVEL * level), DAY_ZENITH, blue);
     light.disc_seen = sky_light_disc_seen(sky);
     cover_with_clouds(&light, sky_light_open_part(sky));
-    set_stage(&light, sky->sun_dir.z, sky_light_open_part(sky));
+    set_stage(&light, sky->sun_dir.z, is_sun ? light.shaded : 0);
     return light;
 }
 
-static void set_stage(LookLight *light, float sun_z, float open) {
+/* `sunny` is how much of the light by day comes straight from the sun. Without it nothing throws a
+ * shadow, so all counts as lit: grey under clouds, dim and blue after sunset. */
+static void set_stage(LookLight *light, float sun_z, float sunny) {
     const Rgbf lit = by_height(LIT_HIGH, LIT_HALF, LIT_LOW, sun_z);
     const Rgbf shade = by_height(SHADE_HIGH, SHADE_HALF, SHADE_LOW, sun_z);
-    light->lit = rgbf_mixed(LIT_NIGHT, rgbf_mixed(LIT_GREY, lit, open), light->day);
-    light->shade = rgbf_mixed(SHADE_NIGHT, rgbf_mixed(SHADE_GREY, shade, open), light->day);
+    const Rgbf sunless = rgbf_mixed(LIT_DUSK, LIT_GREY, clampf(sun_z / 0.30f, 0, 1));
+    light->lit = rgbf_mixed(LIT_NIGHT, rgbf_mixed(sunless, lit, sunny), light->day);
+    light->shade = rgbf_mixed(SHADE_NIGHT, shade, light->day);
+    light->lamps = 1 - clampf(sun_z / LAMPS_OUT_SUN_Z, 0, 1);
 }
 
 /* `sun_z` is the sine of its height; each of the three holds for a while */

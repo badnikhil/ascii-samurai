@@ -72,8 +72,6 @@ static const LookWork FULL = { 4, 1, 1 }, LIGHT = { 2, 0.36f, 1.45f };
 
 typedef enum { PASS_PICTURE, PASS_SHADOW_NEAR, PASS_SHADOW_FAR, PASS_OUTLINE } LookPass;
 
-#define LAMP_LOST_BY_DAY 0.85f
-
 typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out as std140 does */
     Mat4 to_screen, to_shadow[2];
     Vec4 eye, right, up, fwd, origin, her, to_light, direct, sky, horizon, zenith, glow, to_sun,
@@ -501,17 +499,17 @@ static void upload_block(const LookScene *look) {
                           1 / LOOK_GUST_BIN_M };
     memcpy(block.over_mean, gusts->over_mean, sizeof block.over_mean);
     const Vec3 at = vec3_sub(look->set.at, o);
-    const float lamp_left = 1 - LAMP_LOST_BY_DAY * light->day;
     for (int32_t i = 0; i < look->set.lamp_count; i++) {
         const Vec4 lamp = look->set.lamps[i];
-        block.lamps[i] = (Vec4){ at.x + lamp.x, at.y + lamp.y, at.z + lamp.z, lamp.w * lamp_left };
+        block.lamps[i] =
+            (Vec4){ at.x + lamp.x, at.y + lamp.y, at.z + lamp.z, lamp.w * light->lamps };
     }
     const float ahead_m = vec2_dot((Vec2){ look->her.x - o.x, look->her.y - o.y }, gusts->heading);
     block.wave = (Vec4){ look->wave.at_her_m - ahead_m, 0, look->wave.lean_rad, 0 };
     const Vec4 pond = look->set.pond;
     block.pond = (Vec4){ at.x + pond.x, at.y + pond.y, pond.z, pond.w };
     block.lit = vec4_of_light(light->lit, light->day);
-    block.shade = vec4_of_light(light->shade, 0);
+    block.shade = vec4_of_light(light->shade, light->lamps);
     glBindBuffer(GL_UNIFORM_BUFFER, L.frame_buffer);
     glBufferData(GL_UNIFORM_BUFFER, sizeof block, &block, GL_STREAM_DRAW);
 }

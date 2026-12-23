@@ -15,7 +15,7 @@ void main() {
     if (has(GLOW)) {
         vec3 glow = textureLod(uGlow, vUv, 1.5).rgb * 0.22 + textureLod(uGlow, vUv, 3.0).rgb * 0.22
                   + textureLod(uGlow, vUv, 4.5).rgb * 0.18;
-        seen += glow;
+        seen += glow * mix(0.10, 1.0, shade_rgb.w); // a glow belongs to the dark
     }
     vec2 off = (vUv - 0.5) * vec2(1.0, 0.8);
     seen *= 1.0 - 0.45 * dot(off, off);

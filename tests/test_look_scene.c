@@ -47,9 +47,16 @@ TEST_F(Meadow, hour_is_told_by_the_colour_of_the_light) {
     const LookLight evening = look_light(&sky, eye, NIGHT_READABLE);
     CHECK(evening.lit.r / evening.lit.b > 3 * noon.lit.r / noon.lit.b);
     CHECK(rgbf_luminance(evening.lit) > 4 * rgbf_luminance(evening.shade));
-    sky = sky_light_under_clouds(&sky, 1);
-    const LookLight closed = look_light(&sky, eye, NIGHT_READABLE);
+    CHECK_NEAR(noon.lamps, 0, 1e-6f);
+    const SkyLight clouded = sky_light_under_clouds(&sky, 1);
+    const LookLight closed = look_light(&clouded, eye, NIGHT_READABLE);
     CHECK(closed.lit.r < closed.lit.b);
+    sky = *sim_sky(&fixture->scene.sim);
+    sky.sun_dir = (Vec3){ 0.999f, 0, -0.04f }; /* it has set, and the eye still sees colours */
+    sky.sun_lux = 0;
+    const LookLight dusk = look_light(&sky, eye, NIGHT_READABLE);
+    CHECK(rgbf_luminance(dusk.lit) < 0.7f * rgbf_luminance(evening.lit));
+    CHECK_NEAR(dusk.lamps, 1, 1e-6f);
 }
 
 TEST(tricks_are_switched_off_by_name) {

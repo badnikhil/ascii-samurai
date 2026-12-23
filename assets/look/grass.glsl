@@ -59,10 +59,16 @@ void main() {
     lean += splay * 0.42 + 0.16 * (vec2(unit(hash_u(seed ^ 0x55u)), unit(hash_u(seed ^ 0x56u))) - 0.5);
     // trodden: taken from some way off, and not all of them flat, so that the trail frays at its edges,
     // the more the longer ago she went there
-    float fresh = (1.0 - smoothstep(6.0, 10.0, length(xy - her.xy))) * smoothstep(0.25, 0.45, tuft.a);
+    float fresh = 1.0 - smoothstep(6.0, 10.0, length(xy - her.xy));
     vec4 trod = tuft_at(xy, (vec2(unit(hash_u(seed ^ 0x79u)), unit(hash_u(seed ^ 0x7au))) - 0.5) * mix(0.55, 0.36, fresh));
+    fresh *= smoothstep(0.08, 0.20, trod.a); // and not once it has risen
+    vec2 trail = way_of(trod.b * 6.2831853 * 255.0 / 256.0) * 0.45;
+    // and it thins out, with shorter blades that point anywhere, where bare ground ends it
+    float middle_ = smoothstep(0.0, 0.20, min(tuft_at(xy - trail, vec2(0.0)).r, tuft_at(xy + trail, vec2(0.0)).r));
     bool is_down = unit(hash_u(seed ^ 0x77u)) < trod.a * mix(1.3, 2.4, fresh);
-    if (is_down) lean = way_of(trod.b * 6.2831853 * 255.0 / 256.0 + 0.55 * (unit(hash_u(seed ^ 0x78u)) - 0.5)) * mix(0.75, 1.42, sqrt(unit(hash_u(seed ^ 0x7bu))));
+    if (is_down && unit(hash_u(seed ^ 0x7cu)) > mix(0.50, 1.0, middle_)) return;
+    if (is_down) long_ *= mix(0.45 + 0.35 * middle_, 1.0, unit(hash_u(seed ^ 0x7du)));
+    if (is_down) lean = way_of(trod.b * 6.2831853 * 255.0 / 256.0 + mix(1.3, 0.60, middle_) * (unit(hash_u(seed ^ 0x78u)) - 0.5)) * mix(0.75, 1.42, sqrt(unit(hash_u(seed ^ 0x7bu))));
     float off = length(lean);
     vec3 reach = vec3(lean / max(off, 1e-4) * sin(off), cos(off)) * long_;
     vec3 root = vec3(xy, height_at(xy) - 0.01), top = root + reach;
@@ -100,7 +106,7 @@ void main() {
     float hue = patches(at, 0.55) + 0.20 * (unit(hash_u(clump ^ 0xabcu)) - 0.5);
     vec3 colour = hue < 0.42 ? vec3(0.024, 0.165, 0.110) : hue < 0.70 ? vec3(0.030, 0.180, 0.085) : vec3(0.050, 0.215, 0.085);
     if (patches(at + 57.0, 0.83) + 0.12 * unit(clump ^ 0xabdu) > 1.03) colour = vec3(0.205, 0.225, 0.040);
-    if (is_flower) colour = vec3(0.95, 1.05, 1.10);
+    if (is_flower) colour = vec3(0.95, 1.05, 1.10) * mix(1.0, 0.30, lit_rgb.w);
     else colour *= 0.75 + 0.5 * unit(hash_u(clump ^ 9u));
     // few in the light, most in the shade of the others
     float luck = unit(hash_u(seed ^ 0x95u));
@@ -114,8 +120,8 @@ void main() {
         vGlyph = -2.0;
         vec3 half_way = normalize(to_light.xyz + normalize(eye.xyz - root));
         float across_it = 1.0 - pow(dot(reach / long_, half_way), 2.0);
-        float gleam = 1.6 * mix(0.4, 1.0, pow(max(across_it, 0.0), 6.0)) * (0.35 + 0.65 * to_light.w) * mix(1.0, 0.28, lit_rgb.w);
-        colour = colour * 1.3 + vec3(0.10, 0.17, 0.17) * gleam * (luck < 0.50 ? 0.25 : luck < 0.85 ? 0.9 : 2.6);
+        float gleam = 1.6 * mix(0.4, 1.0, pow(max(across_it, 0.0), 6.0)) * (0.35 + 0.65 * to_light.w) * mix(1.0, 0.40, lit_rgb.w);
+        colour = colour * mix(1.3, 0.90, lit_rgb.w) + vec3(0.10, 0.17, 0.17) * gleam * (luck < 0.50 ? 0.25 : luck < 0.85 ? 0.9 : 2.6);
     }
     vec3 light = stage_of(mix(root, top, 0.7), normalize(vec3(0.0, 0.0, 1.0) + to_light.xyz * lit_rgb.w)) * mix(0.30, 1.0, stand_shade(xy, long_ * 0.8));
     vColour = colour * (light * 1.2 + 0.13) * (1.0 + 0.75 * max(crest, 0.0) * min(push * 2.5, 1.0));
