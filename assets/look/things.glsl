@@ -60,7 +60,7 @@ void main() {
     } else if (stuff == NEEDLE) {
         glyph = aPlace.x;
         colour = mix(vec3(0.04, 0.30, 0.25), vec3(0.22, 0.78, 0.62), any * any);
-        colour *= aPlace.y * 2.4;
+        colour *= aPlace.y * 4.6;
     }
     vec3 seen = colour * stage * (0.75 + 0.5 * level);
     if (stuff == TILE || stuff == RIDGE) seen = colour * (0.30 * stage + 0.32 + 0.7 * lamp_light(pos, aNormal));
@@ -83,6 +83,7 @@ void main() {
         bool is_lattice = stuff == PAPER && (glyph == 92.0 || glyph == 13.0);
         seen = mix(paper_by_day(stage) * (is_lattice ? 0.15 : 0.95), seen, lamps_left());
     }
+    if (stuff == NEEDLE) seen *= min(1.0, 0.70 / max(luminance(seen), 1e-3)); // no single needle glows
     if (stuff == FLAG || stuff == ROCK) seen *= mix(1.0, 0.42, lit_rgb.w); // or they outshine her
     bool is_sign = stuff == NEEDLE || stuff == BARK; // it turns to the eye, also to the one in the water
     float size = facing < 0.04 && !is_sign ? 0.0 : 1.0;
