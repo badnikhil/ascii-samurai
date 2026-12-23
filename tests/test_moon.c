@@ -209,9 +209,11 @@ static int32_t test_full_moon_is_opposite_the_sun(void) {
 
 static int32_t test_phase_angle_matches_the_directions(void) {
     int32_t failures = 0;
+    const int32_t samples = 200;
+    const double step_days = 365.0 / samples; /* a year: the sun's speed varies through it */
     double worst_deg = 0.0;
-    for (int32_t sample = 0; sample < 200; sample++) {
-        const double day = NEW_MOON_DAY + sample * 0.31;
+    for (int32_t sample = 0; sample < samples; sample++) {
+        const double day = NEW_MOON_DAY + sample * step_days;
         const double apart_deg =
             angle_between_deg(moon_direction(day, SITE_LATITUDE_RAD), sun_at(day));
         const double phase_deg = fabs((double)moon_phase_angle_rad(day)) / RAD_PER_DEG;
