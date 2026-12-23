@@ -10,6 +10,10 @@
 #define RAIN 100
 #define HEAP_PEN_M 0.6f /* half its width */
 
+static const SurfaceProps FRICTIONLESS = { .friction = 0,
+                                           .restitution = 1,
+                                           .rolling_resistance = 0 };
+
 typedef struct {
     int32_t of[3];
 } BodyOrder;
@@ -131,6 +135,22 @@ TEST_F(Yard, a_column_of_six_and_a_heavy_ball_on_two_light_ones_stand) {
     CHECK_INT(fixture->base.bodies.awake_count, 0);
     CHECK_NEAR(position(&fixture->base.bodies, 8).z, 11 * R, 3e-3);
     CHECK_NEAR(position(&fixture->base.bodies, 5).z, 5 * R, 4e-3);
+}
+
+/* Two set 4 cm into each other at 45 degrees, one of them at a wall of 1 cm. They are moved apart
+ * by a fifth of a radius each in the first step: the one at the wall only along it, by 1 cm /
+ * sqrt 2. */
+TEST_F(Yard, overlap_is_mended_along_a_wall_and_not_into_it) {
+    stand(fixture, shape_wall((Vec3){ 19.995f, 20, 0 }, (Vec2){ 0.005f, 2 }, 3), &FRICTIONLESS);
+    const float each_way_m = (2 * R - 0.04f) / sqrtf(2);
+    BodyId at_wall = add_elastic(fixture, (Vec3){ 20 + R, 20, 2 }, (Vec3){ 0, 0, 0 });
+    BodyId other =
+        add_elastic(fixture, (Vec3){ 20 + R + each_way_m, 20 + each_way_m, 2 }, (Vec3){ 0, 0, 0 });
+    run(fixture, 1);
+    const Bodies *b = &fixture->base.bodies;
+    CHECK_NEAR(position(b, at_wall).x, 20 + R, 2 * SHAPE_SINK_M);
+    CHECK_NEAR(position(b, at_wall).y, 20 - 0.01f / sqrtf(2), 1e-4);
+    CHECK_NEAR(position(b, other).x, 20 + R + each_way_m + 0.01f / sqrtf(2), 1e-4);
 }
 
 TEST_F(Yard, a_column_of_three_stands_and_sleeps) {
