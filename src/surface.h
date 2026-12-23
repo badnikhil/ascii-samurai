@@ -25,6 +25,7 @@ typedef struct {
 extern const SurfaceProps SURFACE_HARD_SOIL;
 extern const SurfaceProps SURFACE_SHORT_GRASS;
 extern const SurfaceProps SURFACE_WOOD;
+extern const SurfaceProps SURFACE_STONE;
 
 /* every point of the world is `props`, which must outlive the query */
 SurfaceQuery surface_uniform(const SurfaceProps *props);

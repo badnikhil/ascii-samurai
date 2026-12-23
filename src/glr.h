@@ -13,6 +13,7 @@
 
 #include "grid.h"
 #include "rgbf.h"
+#include "shadow.h"
 #include "sky_air.h"
 #include "vec.h"
 
@@ -41,6 +42,7 @@ typedef struct {
     Rgbf air;     /* linear: where there is no ink and nothing CELL_SOLID; times SkyAir.light */
     Rgbf matter;  /* linear: around the ink of a CELL_SOLID cell */
     float colour; /* 1 = colours as they are, 0 = what the eye's rods see: blue-grey */
+    Rgbf shade;   /* the part of `light` and `matter` left where the sun or the moon is hidden */
 } GlrGrade;
 
 typedef struct { /* what one glr_draw composites, bottom layer first */
@@ -49,6 +51,8 @@ typedef struct { /* what one glr_draw composites, bottom layer first */
     bool lit; /* false: the cells' own colours on black, `grade` is not read */
     GlrGrade grade;
     const SkyAir *air; /* for the sky layer; NULL: grade.air everywhere */
+    /* of the first three layers: the world, the figures and the hero; NULL: none */
+    const Shadows *shadows;
 } GlrFrame;
 
 static inline void glr_frame_push(GlrFrame *f, const Grid *grid, const Atlas *atlas, Vec2 scroll,

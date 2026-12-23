@@ -250,7 +250,7 @@ local solar time (the sun is due south at 12:00:00), and the moon is new at 00:0
 `src/sky_light.c` turns the places of the sun and the moon into light on the ground, in lux and with its
 colour, for a clear sky: 121 000 lux at noon in June, 400 at sunset, 3.4 half an hour later, up to 0.2 under
 a full moon and 0.001 without one. `src/eye.c` turns that into what a person would see, and the renderer
-lights every drawn cell with it: the same light everywhere, no shadows yet.
+lights every drawn cell with it. What stands in the way of the sun or the moon is the next section.
 
 - `night=dark` (the default): nights are as dark as they are. Eyes get used to the dark in about 20 seconds
   and to the light in about one. Colours fade in moonlight; red goes first.
@@ -262,6 +262,25 @@ lights every drawn cell with it: the same light everywhere, no shadows yet.
     ./game --start 172:0 --night readable
 
 The full F1 panel shows the clock, the day, and the lux from sun, sky and moon on level ground.
+
+## Shadows
+
+Whatever stands in the way of the sun casts a shadow, and at night of the moon, when it is the stronger light:
+the land, everything solid, thrown stones, and she herself, limb by limb, with her hair, her clothes and her
+sword. A shadow takes away the direct light only. The light of the sky stays, so by day a shadow is bluish and
+never black, and under a full moon it is faint. It is as long as the light is low (a post of 2 m throws 3.46 m
+at 30 degrees), sharp at the foot, and softer by 9 mm for every metre from what casts it, because the sun is a
+disc and not a point. In the evening the shadow of a hill fills the valley.
+
+    ./game --scene shadows --debug                # posts, stones, a wall, a hill; keys 1 to 4: sunrise, noon,
+    ./game --scene shadows --debug --view side    # sunset, full moon; F5 to F8: start, grass, under the hill, hill top
+
+In the side view the ground is cut open, so a shadow lies on the line she walks on and sinks a hand's breadth into the
+earth under it. Grass takes shadows but casts none yet.
+
+The graphics card works them out, for every cell of the figure grid, in a small pass before the picture
+(`src/glr_shadow.c`). What casts a shadow is collected each frame in `src/view_shadows.c`; a new thing adds its form with
+`shadow_add_rod` (`src/shadow.h`), and what is a collider needs nothing.
 
 ## Stars
 

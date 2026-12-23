@@ -78,6 +78,18 @@ TEST(eye_measures_the_mean_light_and_passes_its_colour_on) {
     CHECK_REL(grade.matter.r / grade.matter.g, 2.0f * 0.0075f / 0.0070f, 1e-3f);
 }
 
+/* the sky gives a fifth of the light, by day and by night: the eye sees the root of that */
+TEST(shadow_is_lighter_to_the_eye_than_to_a_meter) {
+    SkyLight day = grey_light(1000), night = grey_light(0.004f);
+    day.sun_dir = night.moon_dir = (Vec3){ 1, 0, 0 };
+    day.sun_rgb = night.moon_rgb = (Rgbf){ 1, 1, 1 };
+    day.sun_lux = 8000; /* half of it on the mean surface */
+    night.moon_lux = 0.032f;
+    const Eye eye = { 0 };
+    CHECK_NEAR(eye_grade(&eye, &day, NIGHT_DARK, VIEW_SIDE).shade.g, sqrtf(0.2f), 1e-3f);
+    CHECK_NEAR(eye_grade(&eye, &night, NIGHT_DARK, VIEW_SIDE).shade.g, sqrtf(0.2f), 1e-3f);
+}
+
 TEST(readable_nights_have_a_floor_and_no_waiting) {
     const SkyLight noon = grey_light(NOON_LUX), stars = grey_light(MOONLESS_LUX);
     const Eye eye = eye_used_to(&noon);
@@ -127,7 +139,7 @@ TEST(empty_cells_are_sky_from_the_side_and_ground_from_above) {
     const Eye eye = eye_used_to(&light);
     const GlrGrade side = eye_grade(&eye, &light, NIGHT_DARK, VIEW_SIDE);
     const GlrGrade above = eye_grade(&eye, &light, NIGHT_DARK, VIEW_TOPDOWN);
-    CHECK_REL(side.air.b / side.air.r, 1, 1e-4f); /* the colour is in SkyAir */
+    CHECK_REL(side.air.b / side.air.r, 1, 1e-4f);         /* the colour is in SkyAir */
     CHECK_NEAR(rgbf_luminance(side.air), 0.090f, 0.003f); /* darker than any drawn surface */
     CHECK_NEAR(above.air.r, above.matter.r, 0);
     CHECK_NEAR(above.air.b, above.matter.b, 0);

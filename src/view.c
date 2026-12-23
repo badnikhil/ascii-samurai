@@ -8,6 +8,7 @@
 #include "hero_draw.h"
 #include "hero_sword_draw.h"
 #include "sim.h"
+#include "view_shadows.h"
 #include "view_side.h"
 #include "view_topdown.h"
 
@@ -203,6 +204,7 @@ static void draw_frame(ViewKind kind, const ViewScene *scene, const ViewFrame *f
     grid_clear(&out->sky);
     out->air.horizon = 0;
     VIEWS[kind].draw(scene, frame, out);
+    view_cast_shadows(scene, frame, &out->shadows);
     view_resolve_occlusion(out);
 }
 

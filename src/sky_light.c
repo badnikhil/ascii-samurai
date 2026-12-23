@@ -1,6 +1,7 @@
 #include "sky_light.h"
 
 #include <math.h>
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "celestial.h"
@@ -92,6 +93,20 @@ Rgbf sky_light_mean(const SkyLight *light) {
     const Rgbf direct =
         rgbf_add(rgbf_scaled(light->sun_rgb, sun_lux), rgbf_scaled(light->moon_rgb, moon_lux));
     return rgbf_add(direct, rgbf_scaled(light->sky_rgb, light->sky_lux));
+}
+
+/* The change from the sun to the moon cannot be seen: both are far weaker than the sky then. */
+SkyShade sky_light_shade(const SkyLight *light) {
+    const float sun_lux = light->sun_lux * mean_facing(light->sun_dir);
+    const float moon_lux = light->moon_lux * mean_facing(light->moon_dir);
+    const bool is_sun = sun_lux >= moon_lux;
+    const Rgbf all = sky_light_mean(light);
+    const Rgbf direct =
+        is_sun ? rgbf_scaled(light->sun_rgb, sun_lux) : rgbf_scaled(light->moon_rgb, moon_lux);
+    return (SkyShade){ is_sun ? light->sun_dir : light->moon_dir,
+                       { fmaxf(1 - direct.r / all.r, 0), fmaxf(1 - direct.g / all.g, 0),
+                         fmaxf(1 - direct.b / all.b, 0) },
+                       rgbf_luminance(direct) / rgbf_luminance(all) };
 }
 
 /* The disc sinks behind the horizon over half a degree, so the light does not switch off. */

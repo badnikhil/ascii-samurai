@@ -17,6 +17,11 @@ const SurfaceProps SURFACE_WOOD = { .friction = 0.4f,
                                     .restitution = 0.5f,
                                     .rolling_resistance = 0.02f };
 
+/* granite, as the thrown stones are (stones.c) */
+const SurfaceProps SURFACE_STONE = { .friction = 0.65f,
+                                     .restitution = 0.83f,
+                                     .rolling_resistance = 0.02f };
+
 static const uint8_t UNIFORM_MATERIAL_ID = 0;
 
 SurfaceQuery surface_uniform(const SurfaceProps *props) {
