@@ -25,6 +25,8 @@ void scene_panel_info(const Scene *s, HudInfo *info) {
     info->cols_per_m = s->camera.cells_per_metre;
     info->hero_x_m = sim->world.ents[s->marker].pos.x;
     info->hero_y_m = sim->world.ents[s->marker].pos.y;
+    info->sword_move = SWORD_MOVES[sim->sword.move].name;
+    info->best_tip_mps = sim->sword.best_tip_mps;
     info->step = sim_step_count(sim);
     info->seed = sim_seed(sim);
     info->sim_time_s = (float)sim_time_s(sim);

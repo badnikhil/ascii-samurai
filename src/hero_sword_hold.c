@@ -231,9 +231,12 @@ static void note_sweep(HeroSword *sword, float dt_s) {
 }
 
 float sword_energy_j(Vec3 base_vel, Vec3 tip_vel) {
-    (void)base_vel;
-    (void)tip_vel;
-    return 0;
+    const Vec3 com_vel = vec3_lerp(base_vel, tip_vel, SWORD_BALANCE_M / BLADE_M);
+    const Vec3 diff_vel = vec3_sub(tip_vel, base_vel);
+    const float length_m = BLADE_M + HILT_M;
+    const float inertia = SWORD_MASS_KG * length_m * length_m / 12.0f;
+    const float omega_sq = vec3_dot(diff_vel, diff_vel) / (BLADE_M * BLADE_M);
+    return 0.5f * SWORD_MASS_KG * vec3_dot(com_vel, com_vel) + 0.5f * inertia * omega_sq;
 }
 
 /* The left hand goes from the hilt to the mouth of the sheath and back, round in front of her: the
