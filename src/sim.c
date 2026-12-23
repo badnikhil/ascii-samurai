@@ -333,7 +333,10 @@ static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *su
     const float grass_m = stands_on_terrain(sim, hero) ? grass_before(&sim->grass, hero) : 0;
     const Swordswoman she = { &sim->hero, &sim->sword, hero };
     const EntitySurroundings around = { &sim->terrain, &sim->colliders };
-    const Input hers = hero_keep_distance(&she, &around, in);
+    Input hers = hero_keep_distance(&she, &around, in);
+    if (sim->sword.move == MOVE_LOW_CUT && hero_sword_in_cut(&sim->sword)) {
+        hers.move = (Vec2){ 0, 0 }; /* so low down she cannot walk */
+    }
     hero_step_control(&sim->hero, hero, &hers,
                       &(HeroFooting){ &sim->terrain, surface, SIM_DT_S, grass_m });
     return *hero;

@@ -35,7 +35,7 @@ static const float CUT_TO[SWORD_CHANNELS] = { 0.95f, 0.95f, 1.0f, 0.62f, 0.80f, 
                                               0.8f,  1,     1,    1,     1,     1 };
 
 static void note_keys(HeroSword *sword, const Input *in);
-static SwordMoveId wished(const HeroSword *sword);
+static SwordMoveId wished(const HeroSword *sword, bool running);
 static bool may_break_off(const HeroSword *sword);
 static SwordMoveId after(const HeroSword *sword, bool running);
 static void pay_for_cuts(HeroSword *sword, float dt_s);
@@ -66,8 +66,10 @@ void hero_sword_step(HeroSword *sword, const Input *in, bool running, float dt_s
     }
     const SwordMoveId by_itself = after(sword, running);
     if (sword->wish != WISH_NONE && may_break_off(sword)) {
-        hero_sword_begin(sword, wished(sword), PRESS_KICK);
-        sword->wish = WISH_NONE;
+        hero_sword_begin(sword, wished(sword, running), PRESS_KICK);
+        /* from the sheath she draws first, and then cuts low */
+        const bool draws = sword->move == MOVE_DRAW && sword->wish == WISH_LOW_CUT;
+        sword->wish = draws ? WISH_LOW_CUT : WISH_NONE;
     } else if (by_itself != sword->move) {
         hero_sword_begin(sword, by_itself, 0);
     }
@@ -175,19 +177,22 @@ static void note_keys(HeroSword *sword, const Input *in) {
     const bool away = sword->move == MOVE_SHAKE_OFF || sword->move == MOVE_SHEATHE ||
                       sword->move == MOVE_SHEATHED;
     if (in->pressed[ACT_ATTACK]) {
-        sword->wish = WISH_CUT;
+        sword->wish = in->held[ACT_CROUCH] ? WISH_LOW_CUT : WISH_CUT;
     } else if (in->pressed[ACT_SHEATHE] && !away) {
         sword->wish = WISH_SHEATHE;
     }
 }
 
-static SwordMoveId wished(const HeroSword *sword) {
+static SwordMoveId wished(const HeroSword *sword, bool running) {
     const SwordMove *now = &SWORD_MOVES[sword->move];
     if (sword->wish == WISH_SHEATHE) {
         return MOVE_SHAKE_OFF;
     }
     /* the point has not found the mouth yet: no need to draw */
     const bool still_out = sword->move == MOVE_SHEATHE && sword->time_s < now->keys[1].at_s;
+    if (sword->wish == WISH_LOW_CUT && !running && (still_out || now->next != MOVE_DRAW)) {
+        return MOVE_LOW_CUT;
+    }
     const bool was_stopped = sword->move == MOVE_GUARD && sword->steps_since_strike < STOPPED_STEPS;
     if (sword->blow_is_over || was_stopped) { /* from where the blade is, not round through her */
         const float falling_s = hero_sword_turn_s(sword, MOVE_FALLING_CUT);
@@ -227,7 +232,8 @@ static bool may_break_off(const HeroSword *sword) {
         return true;
     }
     if (move->cut_key == 0) {
-        return sword->move != MOVE_DRAW;
+        const bool is_out = sword->time_s >= move->over_s;
+        return sword->move != MOVE_DRAW || (sword->wish == WISH_LOW_CUT && is_out);
     }
     const bool only_gathers = sword->time_s < move->keys[move->cut_key - 1].at_s;
     return sword->time_s >= move->keys[move->cut_key].at_s ||

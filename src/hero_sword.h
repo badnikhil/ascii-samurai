@@ -55,7 +55,7 @@ typedef struct { /* the sheath: its mouth and the way the blade lies in it */
 } Sheath;
 
 /* the last key, pressed while a cut was under way: it comes after the cut */
-typedef enum { WISH_NONE, WISH_CUT, WISH_SHEATHE } SwordWish;
+typedef enum { WISH_NONE, WISH_CUT, WISH_SHEATHE, WISH_LOW_CUT } SwordWish;
 
 typedef struct { /* what the sword is moved among; without colliders or bodies: NULL */
     const Terrain *terrain;

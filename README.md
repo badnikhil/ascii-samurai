@@ -50,7 +50,7 @@ screen, and S is towards you. In the 3D view W is away from the camera, which al
 | K | Y | shake the blood off the blade and put it away | `sheathe` |
 | E | B | interact (no use yet) | `interact` |
 | F | right shoulder | throw a stone the way you last walked; hold for up to a second to throw harder | `throw` |
-| C | left shoulder | crouch while held (no use yet) | `crouch` |
+| C | left shoulder | hold it and press J: one low level cut, for grass; alone it does nothing yet | `crouch` |
 | X | left stick click | sit (no use yet) | `sit` |
 | V | Back | switch view: top-down / side / 3D | `view` |
 | Mouse wheel | | 3D view: nearer, farther; Z changes between the usual distance and a close one | |

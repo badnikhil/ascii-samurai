@@ -215,9 +215,29 @@ static SwordHold hold_wanted(const HeroSword *sword, const Skeleton *body) {
     const float *channel = sword->channel;
     return move->in_line
                ? hold_in_line(sword, body)
-               : hero_sword_free_hold((SwordPlace){ move->from_deg * RAD_PER_DEG,
+               : hero_sword_move_hold(move,
+                                      (SwordPlace){ move->from_deg * RAD_PER_DEG,
                                                     channel[SWORD_ARM], channel[SWORD_REACH],
-                                                    channel[SWORD_BLADE] + sword->raised_rad });
+                                                    channel[SWORD_BLADE] + sword->raised_rad },
+                                      &body->chest);
+}
+
+SwordHold hero_sword_move_hold(const SwordMove *move, SwordPlace place, const BodyAxes *chest) {
+    SwordHold hold = hero_sword_free_hold(place);
+    if (move->hands_low_m == 0) {
+        return hold;
+    }
+    const Vec3 upright = { 0, 0, 1 };
+    const BodyAxes level = body_axes_from((Vec3){ chest->left.x, chest->left.y, 0 }, upright);
+    const Vec3 blade = hold.axes.fwd, palm = vec3_sub(hold.base, vec3_scale(blade, RIGHT_GRIP_M));
+    const float across = sqrtf(1 - move->point_low * move->point_low);
+    const Vec3 hangs = vec3_sub(vec3_scale(blade, across), vec3_scale(upright, move->point_low));
+    hold.axes = axes_along(hangs, hold.axes.up);
+    const Vec3 low = vec3_sub(palm, vec3_scale(upright, move->hands_low_m));
+    const BodyAxes axes = axes_from_within(&level, &hold.axes);
+    const Vec3 base = vec3_add(low, vec3_scale(hangs, RIGHT_GRIP_M));
+    return (SwordHold){ against(chest, body_axes_vector(&level, base)),
+                        axes_against(chest, &axes) };
 }
 
 SwordHold hero_sword_free_hold(SwordPlace place) {
