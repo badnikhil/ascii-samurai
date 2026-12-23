@@ -5,11 +5,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "celestial.h"
 #include "glr.h"
 #include "platform.h"
 #include "scene.h"
 #include "selftest.h"
 #include "settings.h"
+#include "sun_table.h"
 
 #define SETTINGS_PATH "settings.cfg"
 #define MAX_STEPS_PER_FRAME 4
@@ -27,6 +29,7 @@ static const char *HUD_KEYS = "wasd/arrows walk  shift run  j/space jump  v "
 typedef struct {
     bool headless, test, bench, debug;
     int32_t frames;
+    int32_t sun_day; /* --sun: print that day's sun table and exit; 0 = not asked */
     int32_t ndump, dump_frame[MAX_DUMPS];
     const char *dump_path[MAX_DUMPS];
 } Args;
@@ -72,6 +75,9 @@ int main(int argc, char **argv) {
         rc = selftest_run(&app->settings);
     } else if (app->args.bench) {
         rc = bench_run(&app->settings);
+    } else if (app->args.sun_day) {
+        sun_table_print(stdout, app->args.sun_day, SITE_LATITUDE_RAD);
+        rc = 0;
     } else if (app_init(app)) {
         rc = app->args.headless ? run_headless(app) : run_window(app);
         app_free(app);
@@ -86,8 +92,9 @@ static bool parse_args(App *app, int argc, char **argv) {
     a->frames = 600;
     for (int i = 1; i < argc; i++) {
         const char *key = argv[i], *value = i + 1 < argc ? argv[i + 1] : NULL;
-        bool takes_value = value && (!strcmp(key, "--view") || !strcmp(key, "--frames") ||
-                                     !strcmp(key, "--seed") || !strcmp(key, "--dump"));
+        bool takes_value =
+            value && (!strcmp(key, "--view") || !strcmp(key, "--frames") ||
+                      !strcmp(key, "--seed") || !strcmp(key, "--dump") || !strcmp(key, "--sun"));
         if (!strcmp(key, "--headless")) {
             a->headless = true;
         } else if (!strcmp(key, "--test")) {
@@ -108,6 +115,11 @@ static bool parse_args(App *app, int argc, char **argv) {
             a->frames = atoi(value);
         } else if (takes_value && !strcmp(key, "--seed")) {
             s->seed = (uint32_t)atoi(value);
+        } else if (takes_value && !strcmp(key, "--sun")) {
+            a->sun_day = atoi(value);
+            if (a->sun_day < 1 || a->sun_day > SUN_TABLE_LAST_DAY) {
+                return false;
+            }
         } else if (takes_value && !strcmp(key, "--dump")) {
             if (!parse_dump(a, value)) {
                 return false;
@@ -306,6 +318,7 @@ static void usage(void) {
             "usage: game [--windowed] [--debug] [--view topdown|side] [--seed N]\n"
             "            [--headless --frames N --dump <frame>:<still.ppm> ...] "
             "[--test] [--bench]\n"
+            "            [--sun DAY]   the sun through day 1..365 as a table\n"
             "settings: %s (key=value)\n",
             SETTINGS_PATH);
 }

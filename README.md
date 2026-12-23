@@ -47,3 +47,14 @@ view, the seed and the feature toggles (`combat=0`). Command-line flags override
     ./game --headless --frames 600 --view side --dump 300:build/x.ppm   # any still from the scripted run
 
 Headless simulation needs no display; the GL picture check and the stills open a hidden window.
+
+## Sun
+
+`src/sun.c` gives the sun's direction, altitude, declination, sunrise, sunset and day length for a day of
+the year (1 to 365), a time of day and a latitude; `src/celestial.h` holds the sky geometry it shares with
+the moon and the stars. The site is 35.0 N (Kyoto). The clock is local solar time: the sun is due south at
+12:00:00. Nothing draws the sun yet; until a scene has a clock, check it as a table:
+
+    ./game --sun 172   # 21 June: sunrise 04:44:38 at 60.3 deg, noon altitude 78.4 deg,
+                       # a 2 m post casts 0.41 m toward north, day length 14:30:43
+    ./game --sun 355   # 21 December: noon altitude 31.6 deg, shadow 3.26 m, day length 09:47:54

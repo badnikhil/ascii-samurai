@@ -14,5 +14,5 @@ int32_t test_core_run(void);              /* rng, settings, grid: tests/test_cor
 int32_t test_world_run(void);             /* tests/test_world.c */
 int32_t test_view_run(const Settings *s); /* both views + scene determinism: tests/test_view.c */
 int32_t test_gl_run(void);  /* atlas file layout + the glyph pass picture: tests/test_gl.c */
-int32_t test_sun_run(void); /* sun ephemeris, sky geometry: tests/test_sun.c */
+int32_t test_sun_run(void); /* sun ephemeris, sky geometry, the day table: tests/test_sun.c */
 #endif
