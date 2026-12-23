@@ -30,8 +30,8 @@
 #define PUSH_LEAN_SHARE 0.6f
 #define LEAN_MAX 0.32f
 /* Up a slope she bends forward and her knees; held up she leans in and has her hands before her. */
-#define CLIMB_LEAN_SHARE 0.6f /* of the slope */
-#define CLIMB_LEAN_MAX 0.45f
+#define CLIMB_LEAN_SHARE 0.9f /* of the slope */
+#define CLIMB_LEAN_MAX 0.50f
 #define CLIMB_SINK_M 0.08f /* at a slope of 1 */
 #define STRIVE_LEAN 0.06f  /* no more: a wall is before her breast */
 #define PELVIS_LEAN_SHARE 0.5f
