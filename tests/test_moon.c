@@ -23,7 +23,7 @@
 #define FIRST_QUARTER_MIDNIGHT 178.0 /* day 179: the quarter falls at 09:11 */
 #define FULL_MOON_MIDNIGHT 185.0     /* day 186: the moon is full at 18:22 */
 
-/* The sun at 35 N by the sun module's model: geometric rise and set of its centre. */
+/* That mean sun at 35 N: geometric rise and set of its centre. */
 #define SOLSTICE_SUNRISE_H 4.82
 #define SOLSTICE_SUNSET_H 19.18
 #define FULL_MOON_SUNSET_H 19.14 /* day 186, declination 22.7 deg */
@@ -77,8 +77,9 @@ int32_t test_moon_run(void) {
            test_moonlight_grows_with_altitude_and_stops_at_the_horizon();
 }
 
-/* The sun's direction exactly as the sun module's model gives it (declination from the day of
- * the year, hour angle from the clock): the stand-in until that module is merged. */
+/* A mean sun on a circular orbit, the sun the moon module assumes: declination by the cosine
+ * law of the day of the year, hour angle from the clock. The stand-in for the sun module's
+ * direction until both are in the tree. */
 static Vec3 model_sun_direction(double calendar_day) {
     const double day_number = fmod(calendar_day, 365.0) + 1.0;
     const double declination =

@@ -12,10 +12,12 @@
 #define YEAR_DAYS 365.0
 #define FIRST_YEAR 1
 
-/* The sun, as the sun module models it: declination -23.44 deg * cos(2 pi (N + 10) / 365), which
- * peaks at noon on day 172, and local solar time equal to clock time (no equation of time). */
+/* The sun, as far as the moon needs it: its place on the ecliptic and the clock running on
+ * local solar time (the sun is due south at 12:00, no equation of time).
+ * ponytail: a mean sun on a circular orbit, up to 2.4 deg of longitude from the true sun; ask
+ * the sun module for its ecliptic longitude in sun_longitude_rad once both are in the tree. */
 #define OBLIQUITY_RAD (23.44 * RAD_PER_DEG) /* tilt of the Earth's axis (NASA Earth fact sheet) */
-#define SUMMER_SOLSTICE_DAY 171.5           /* calendar day: noon on day 172 of year 1 */
+#define SUMMER_SOLSTICE_DAY 171.5           /* longitude 90 deg at noon on day 172 of year 1 */
 #define SOLAR_NOON_DAY_FRACTION 0.5
 
 /* The moon's orbit. Draconic month: Chapront-Touze and Chapront (1988) at J2000, like the

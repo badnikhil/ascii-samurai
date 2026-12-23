@@ -11,7 +11,7 @@
 #define MINUTES_PER_DAY 1440
 #define MINUTES_PER_HOUR 60
 
-#define SITE_LATITUDE_RAD (35.0 * RAD_PER_DEG)
+#define ALMANAC_LATITUDE_RAD (35.0 * RAD_PER_DEG)
 #define YEAR 1
 #define FIRST_DAY_OF_YEAR 172 /* the new moon the calendar starts on */
 #define DAYS_LISTED 31
@@ -37,8 +37,8 @@ static void print_day(int32_t day_of_year) {
     const float noon_phase_rad = moon_phase_angle_rad(midnight + 0.5);
     printf("%3d  %-15s  %3.0f %%  ", day_of_year, phase_name(noon_phase_rad),
            100.0 * (double)moon_illuminated_fraction(noon_phase_rad));
-    print_clock(midnight, moon_next_rise_day(midnight, SITE_LATITUDE_RAD));
-    print_clock(midnight, moon_next_set_day(midnight, SITE_LATITUDE_RAD));
+    print_clock(midnight, moon_next_rise_day(midnight, ALMANAC_LATITUDE_RAD));
+    print_clock(midnight, moon_next_set_day(midnight, ALMANAC_LATITUDE_RAD));
     print_culmination(midnight);
 }
 
@@ -49,7 +49,7 @@ static void print_culmination(double midnight) {
         puts("  --        --");
         return;
     }
-    const float sin_altitude = moon_direction(highest_day, SITE_LATITUDE_RAD).z;
+    const float sin_altitude = moon_direction(highest_day, ALMANAC_LATITUDE_RAD).z;
     const float altitude_rad = asinf(sin_altitude);
     const float level_lux =
         moon_illuminance_lux(moon_phase_angle_rad(highest_day), altitude_rad) * sin_altitude;
@@ -73,9 +73,9 @@ static double culmination_in_day(double midnight) {
     const double minute = 1.0 / MINUTES_PER_DAY;
     for (int32_t m = 0; m < MINUTES_PER_DAY; m++) {
         const double day = midnight + m * minute;
-        const float height = moon_direction(day, SITE_LATITUDE_RAD).z;
-        if (height > moon_direction(day - minute, SITE_LATITUDE_RAD).z &&
-            height >= moon_direction(day + minute, SITE_LATITUDE_RAD).z) {
+        const float height = moon_direction(day, ALMANAC_LATITUDE_RAD).z;
+        if (height > moon_direction(day - minute, ALMANAC_LATITUDE_RAD).z &&
+            height >= moon_direction(day + minute, ALMANAC_LATITUDE_RAD).z) {
             return day;
         }
     }

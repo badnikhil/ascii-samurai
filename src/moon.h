@@ -3,8 +3,8 @@
  * latitude: no state, no clock. A mean-motion ephemeris, good to a few degrees:
  * the moon runs round the ecliptic at a constant rate ahead of the sun and
  * swings 5.1 degrees either side of it. Left out: the eccentricity of its orbit
- * (up to 6.3 degrees in longitude, 12 % in distance), parallax (up to 1 degree
- * in altitude), eclipses. */
+ * (up to 6.3 degrees in longitude, 11 % in brightness), parallax (up to 1 degree
+ * in altitude), refraction, eclipses. */
 #ifndef MOON_H
 #define MOON_H
 #include <stdint.h>
