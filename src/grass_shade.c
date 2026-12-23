@@ -8,8 +8,15 @@
 /* flat shoots cover the soil and lie in the light: blades and the gaps between them */
 static const Rgb MAT_COLOUR = { 22, 42, 17 };
 
+typedef struct {
+    float cover; /* share of it under grass, worn or not */
+    float mat;   /* and under shoots that lie */
+} Ground;
+
 static void shade_row(const Grass *grass, const ViewFrame *frame, Grid *world, int32_t row);
-static Cell shaded(Cell ground, float light, float mat);
+static Ground ground_at(const Grass *grass, GroundTaps taps);
+static bool is_any(const uint8_t *field, GroundTaps taps);
+static Cell shaded(Cell cell, Ground ground);
 
 void grass_shade_ground(const Grass *grass, const ViewFrame *frame, Grid *world) {
     if (!grass_has_blades_to_show(grass, frame)) {
@@ -36,22 +43,34 @@ static void shade_row(const Grass *grass, const ViewFrame *frame, Grid *world, i
             continue;
         }
         const GroundTaps taps = ground_taps(grass->grid, pos);
-        const float left = 1 - ground_sample_u8(grass->wear, taps) * (1.0f / UINT8_MAX);
-        const float cover = ground_sample_u8(grass->cover, taps) * left * (1.0f / UINT8_MAX);
-        if (cover > 0) {
-            const float level = ground_sample_u8(grass->lying, taps);
-            const float mat = level >= 1 ? cover * grass_lying_share((uint8_t)level) : 0;
+        const Ground ground = ground_at(grass, taps);
+        if (ground.cover > 0) {
             for (int32_t i = west; i <= east; i++) {
-                world->cells[i] = shaded(world->cells[i], 1 - CANOPY_SHADE * cover, mat);
+                world->cells[i] = shaded(world->cells[i], ground);
             }
         }
     }
 }
 
-static Cell shaded(Cell ground, float light, float mat) {
-    const float bare = light * (1 - mat);
-    return (Cell){ .glyph = ground.glyph,
-                   .r = (uint8_t)((float)ground.r * bare + (float)MAT_COLOUR.r * mat),
-                   .g = (uint8_t)((float)ground.g * bare + (float)MAT_COLOUR.g * mat),
-                   .b = (uint8_t)((float)ground.b * bare + (float)MAT_COLOUR.b * mat) };
+/* PERF: grass from above 1.20 -> 1.15 ms by blending the trail only where there is one. */
+static Ground ground_at(const Grass *grass, GroundTaps taps) {
+    const float cover = ground_sample_u8(grass->cover, taps) * (1.0f / UINT8_MAX);
+    if (!is_any(grass->wear, taps) && !is_any(grass->lying, taps)) {
+        return (Ground){ cover, 0 };
+    }
+    const float left = cover * (1 - ground_sample_u8(grass->wear, taps) * (1.0f / UINT8_MAX));
+    return (Ground){ left,
+                     left * grass_lying_share((uint8_t)ground_sample_u8(grass->lying, taps)) };
+}
+
+static bool is_any(const uint8_t *field, GroundTaps taps) {
+    return (field[taps.sw] | field[taps.se] | field[taps.nw] | field[taps.ne]) != 0;
+}
+
+static Cell shaded(Cell cell, Ground ground) {
+    const float light = (1 - CANOPY_SHADE * ground.cover) * (1 - ground.mat);
+    return (Cell){ .glyph = cell.glyph,
+                   .r = (uint8_t)((float)cell.r * light + (float)MAT_COLOUR.r * ground.mat),
+                   .g = (uint8_t)((float)cell.g * light + (float)MAT_COLOUR.g * ground.mat),
+                   .b = (uint8_t)((float)cell.b * light + (float)MAT_COLOUR.b * ground.mat) };
 }

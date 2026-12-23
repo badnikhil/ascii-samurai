@@ -90,16 +90,16 @@ typedef struct { /* what a draw call reads and writes */
  * per quantity, so that the arithmetic is done for four blades at a time. */
 typedef struct {
     int32_t count, iy;
+    bool has_lying;  /* a trodden tuft is among them */
+    uint64_t beside; /* the obstacles near any of their tufts, a bit each */
     /* add_tuft: from the tuft */
     int32_t ix[BATCH_BLADES], nth[BATCH_BLADES];
     const SpeciesLook *look[BATCH_BLADES];
     float length_m[BATCH_BLADES], full_length_m[BATCH_BLADES];
     float lean_x[BATCH_BLADES], lean_y[BATCH_BLADES], rate_x[BATCH_BLADES], rate_y[BATCH_BLADES];
-    float way_x[BATCH_BLADES], way_y[BATCH_BLADES]; /* unit: which way it lies if it does */
-    float lying[BATCH_BLADES];     /* 0 it sways with its tuft .. 1 it lies on the ground */
-    uint64_t beside[BATCH_BLADES]; /* the obstacles near its tuft, a bit each */
-    /* shape_blades, and bend_around for a blade beside something: the blade's own */
-    float bent_x[BATCH_BLADES], bent_y[BATCH_BLADES]; /* its lean */
+    /* shape_blades, then lay_down and bend_around for the few that they move: the blade's own */
+    float rest_x[BATCH_BLADES], rest_y[BATCH_BLADES]; /* how it leans at rest */
+    float bent_x[BATCH_BLADES], bent_y[BATCH_BLADES]; /* and how now */
     float straight[BATCH_BLADES]; /* 1 a straight line, 0 upright at the foot and curving over */
     float blade_m[BATCH_BLADES];
     float foot_x[BATCH_BLADES], foot_y[BATCH_BLADES];
@@ -133,16 +133,17 @@ static Canvas canvas_of(const Grass *grass, const Terrain *terrain, const ViewFr
                         ViewOut *out);
 static GroundRect cells_in_sight(const Canvas *c);
 static void draw_row(const Canvas *c, GroundRect rect, int32_t iy, float share);
+static void empty_batch(BladeBatch *batch);
 static void count_blades(const Grass *grass, GroundCell west, int32_t cells, float share,
                          int32_t out_counts[ROW_PART]);
 static float share_at_zoom(float cpm);
 static float side_share(const ViewFrame *frame, float y);
 static void add_tuft(const Grass *grass, BladeBatch *batch, GroundCell cell, int32_t count);
-static void lay_down(const Grass *grass, BladeBatch *batch, GroundCell cell, int32_t first);
 static GroundCell nearest_awake(const Grass *grass, GroundCell cell);
 static void draw_batch(const Canvas *c, BladeBatch *batch);
 static void shape_blades(BladeBatch *batch, uint32_t seed, float before_s, float upright_light);
 static inline void set_shape(BladeBatch *batch, int32_t i, Vec2 lean, float upright_light);
+static void lay_down(const Grass *grass, BladeBatch *batch, float upright_light);
 static void bend_around(const Canvas *c, BladeBatch *batch, float upright_light);
 static void stand_on_ground(const Canvas *c, BladeBatch *batch);
 static bool is_side_view(const ViewFrame *f);
@@ -210,7 +211,7 @@ static void draw_row(const Canvas *c, GroundRect rect, int32_t iy, float share) 
     const uint64_t beside_row = grass_obstacles_beside_row(c->grass, iy);
     BladeBatch batch;
     batch.iy = iy;
-    batch.count = 0;
+    empty_batch(&batch);
     for (int32_t west = rect.ix0; west < rect.ix1; west += ROW_PART) {
         const int32_t cells = rect.ix1 - west < ROW_PART ? rect.ix1 - west : ROW_PART;
         int32_t counts[ROW_PART];
@@ -218,19 +219,22 @@ static void draw_row(const Canvas *c, GroundRect rect, int32_t iy, float share) 
         for (int32_t col = 0; col < cells; col++) {
             if (batch.count > BATCH_BLADES - GRASS_CELL_BLADES) {
                 draw_batch(c, &batch);
-                batch.count = 0;
+                empty_batch(&batch);
             }
             if (counts[col] > 0) {
                 const GroundCell cell = { west + col, iy };
-                const uint64_t beside = grass_obstacles_beside(c->grass, cell, beside_row);
+                batch.beside |= grass_obstacles_beside(c->grass, cell, beside_row);
                 add_tuft(c->grass, &batch, cell, counts[col]);
-                for (int32_t i = batch.count - counts[col]; i < batch.count; i++) {
-                    batch.beside[i] = beside;
-                }
             }
         }
     }
     draw_batch(c, &batch);
+}
+
+static void empty_batch(BladeBatch *batch) {
+    batch->count = 0;
+    batch->has_lying = false;
+    batch->beside = 0;
 }
 
 /* The share decides how many blades of a tuft are drawn, always the first ones, and the cell's own
@@ -274,7 +278,7 @@ static float side_share(const ViewFrame *frame, float y) {
 static void add_tuft(const Grass *grass, BladeBatch *batch, GroundCell cell, int32_t count) {
     const int32_t index = ground_index(grass->grid, cell.ix, cell.iy);
     const GrassSway sway = grass_sway_at(grass, nearest_awake(grass, cell));
-    const int32_t first = batch->count;
+    batch->has_lying |= grass->lying[index] > 0;
     for (int32_t nth = 0; nth < count; nth++) {
         const int32_t i = batch->count++;
         batch->ix[i] = cell.ix;
@@ -286,26 +290,6 @@ static void add_tuft(const Grass *grass, BladeBatch *batch, GroundCell cell, int
         batch->lean_y[i] = sway.lean_rad.y;
         batch->rate_x[i] = sway.rate_rad_s.x;
         batch->rate_y[i] = sway.rate_rad_s.y;
-        batch->way_x[i] = batch->way_y[i] = batch->lying[i] = 0;
-    }
-    if (grass->lying[index] > 0) {
-        lay_down(grass, batch, cell, first);
-    }
-}
-
-/* Which blades of a trodden tuft lie: their numbers are spread evenly over 0..1 from a place that
- * is the cell's own, and those below the share that lies are down. */
-static void lay_down(const Grass *grass, BladeBatch *batch, GroundCell cell, int32_t first) {
-    const int32_t index = ground_index(grass->grid, cell.ix, cell.iy);
-    const float share = grass_lying_share(grass->lying[index]) * (1 + RISING_SHARE);
-    const Vec2 way = grass_way(grass->lying_way[index]);
-    const float start = hash_unit(cell.ix, cell.iy, LIES_SALT);
-    for (int32_t i = first; i < batch->count; i++) {
-        const float turn = start + (float)batch->nth[i] * GOLDEN_TURN;
-        const float rank = turn - (float)(int32_t)turn;
-        batch->way_x[i] = way.x;
-        batch->way_y[i] = way.y;
-        batch->lying[i] = clampf((share - rank) / RISING_SHARE, 0, 1);
     }
 }
 
@@ -314,7 +298,12 @@ static void draw_batch(const Canvas *c, BladeBatch *batch) {
     const bool is_side = is_side_view(c->frame);
     const float upright_light = is_side ? SIDE_UPRIGHT_LIGHT : UPRIGHT_LIGHT;
     shape_blades(batch, c->grass->seed, c->before_s, upright_light);
-    bend_around(c, batch, upright_light);
+    if (batch->has_lying) {
+        lay_down(c->grass, batch, upright_light);
+    }
+    if (batch->beside != 0) {
+        bend_around(c, batch, upright_light);
+    }
     stand_on_ground(c, batch);
     if (is_side) {
         stand_in_side_view(c, batch);
@@ -337,18 +326,15 @@ static void shape_blades(BladeBatch *batch, uint32_t seed, float before_s, float
             grass_blade(seed, (GroundCell){ batch->ix[i], iy }, batch->nth[i], shoots);
         const GrassSway sway = { { batch->lean_x[i], batch->lean_y[i] },
                                  { batch->rate_x[i], batch->rate_y[i] } };
-        const Vec2 swaying = grass_blade_lean(&blade, sway, before_s);
-        const Vec2 lies = {
-            batch->way_x[i] * LYING_LEAN_RAD + blade.rest_lean_rad.x * LYING_DISORDER,
-            batch->way_y[i] * LYING_LEAN_RAD + blade.rest_lean_rad.y * LYING_DISORDER
-        };
         batch->foot_x[i] = blade.foot_m.x;
         batch->foot_y[i] = blade.foot_m.y;
         batch->width[i] = blade.width;
         batch->tone[i] = blade.tone;
         batch->blade_m[i] = blade.length_m;
-        batch->straight[i] = batch->lying[i];
-        set_shape(batch, i, vec2_lerp(swaying, lies, batch->lying[i]), upright_light);
+        batch->rest_x[i] = blade.rest_lean_rad.x;
+        batch->rest_y[i] = blade.rest_lean_rad.y;
+        batch->straight[i] = 0;
+        set_shape(batch, i, grass_blade_lean(&blade, sway, before_s), upright_light);
     }
 }
 
@@ -365,12 +351,34 @@ static inline void set_shape(BladeBatch *batch, int32_t i, Vec2 lean, float upri
     batch->brightness[i] = lerpf(DARKEST_BLADE, 1, batch->tone[i]) * light;
 }
 
+/* Which blades of a trodden tuft lie: their numbers are spread evenly over 0..1 from a place that
+ * is the cell's own, and those below the share that lies are down. */
+static void lay_down(const Grass *grass, BladeBatch *batch, float upright_light) {
+    for (int32_t i = 0; i < batch->count; i++) {
+        const int32_t index = ground_index(grass->grid, batch->ix[i], batch->iy);
+        if (grass->lying[index] == 0) {
+            continue;
+        }
+        const float share = grass_lying_share(grass->lying[index]) * (1 + RISING_SHARE);
+        const float turn =
+            hash_unit(batch->ix[i], batch->iy, LIES_SALT) + (float)batch->nth[i] * GOLDEN_TURN;
+        const float rank = turn - (float)(int32_t)turn;
+        const float lying = clampf((share - rank) / RISING_SHARE, 0, 1);
+        const Vec2 rest = { batch->rest_x[i], batch->rest_y[i] };
+        const Vec2 lies = vec2_add(vec2_scale(grass_way(grass->lying_way[index]), LYING_LEAN_RAD),
+                                   vec2_scale(rest, LYING_DISORDER));
+        const Vec2 sways = { batch->bent_x[i], batch->bent_y[i] };
+        batch->straight[i] = lying;
+        set_shape(batch, i, vec2_lerp(sways, lies, lying), upright_light);
+    }
+}
+
 /* The tuft keeps clear of a body as a whole, but its blades stand and lean each in its own way:
  * those that would still pass through one are bent aside singly. A blade with its foot under the
  * body is bent at the foot. */
 static void bend_around(const Canvas *c, BladeBatch *batch, float upright_light) {
     for (int32_t i = 0; i < batch->count; i++) {
-        for (uint64_t left = batch->beside[i]; left != 0; left &= left - 1) {
+        for (uint64_t left = batch->beside; left != 0; left &= left - 1) {
             const GrassObstacle *o = &c->obstacles[__builtin_ctzll(left)];
             const Vec2 lean = { batch->bent_x[i], batch->bent_y[i] };
             const GrassRod rod = {
