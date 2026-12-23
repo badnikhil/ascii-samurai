@@ -5,12 +5,14 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "celestial.h"
 #include "glr.h"
 #include "hud.h"
 #include "platform.h"
 #include "scene.h"
 #include "selftest.h"
 #include "settings.h"
+#include "sun_table.h"
 #include "timestep.h"
 
 #define SETTINGS_PATH "settings.cfg"
@@ -24,6 +26,7 @@ typedef struct {
     bool headless, test, bench;
     HudMode hud;
     int32_t frames;
+    int32_t sun_day; /* --sun: print that day's sun table and exit; 0 = not asked */
     int32_t ndump, dump_frame[MAX_DUMPS];
     const char *dump_path[MAX_DUMPS];
 } Args;
@@ -76,6 +79,9 @@ int main(int argc, char **argv) {
         rc = selftest_run(&app->settings);
     } else if (app->args.bench) {
         rc = bench_run(&app->settings);
+    } else if (app->args.sun_day) {
+        sun_table_print(stdout, app->args.sun_day, SITE_LATITUDE_RAD);
+        rc = 0;
     } else if (app_init(app)) {
         rc = app->args.headless ? run_headless(app) : run_window(app);
         app_free(app);
@@ -124,6 +130,10 @@ static bool parse_value_arg(App *app, const char *key, const char *value) {
     if (!strcmp(key, "--frames")) {
         a->frames = atoi(value);
         return true;
+    }
+    if (!strcmp(key, "--sun")) {
+        a->sun_day = atoi(value);
+        return a->sun_day >= 1 && a->sun_day <= SUN_TABLE_LAST_DAY;
     }
     if (!strcmp(key, "--seed")) {
         s->seed = (uint32_t)atoi(value);
@@ -350,6 +360,7 @@ static void usage(void) {
             "usage: game [--windowed] [--hud off|compact|full] [--view topdown|side] [--seed N]\n"
             "            [--headless --frames N --dump <frame>:<still.ppm> ...] "
             "[--test] [--bench]\n"
+            "            [--sun DAY]   the sun through day 1..365 as a table\n"
             "settings: %s (key=value)\n",
             SETTINGS_PATH);
 }
