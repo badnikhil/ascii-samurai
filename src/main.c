@@ -55,6 +55,7 @@ static void draw_hud(App *app);
 static bool parse_hud_mode(const char *name, HudMode *out_mode);
 static void record_frame_stats(App *app);
 static int run_headless(App *app);
+static void print_sim_summary(const Sim *sim);
 static int run_window(App *app);
 static void handle_toggles(App *app);
 static void usage(void);
@@ -294,11 +295,21 @@ static int run_headless(App *app) {
     uint32_t hash = grid_hash(&app->out.world) ^ (grid_hash(&app->out.fine) * 31u);
     printf("%d steps in %.2f s: cpu step %.3f ms, draw %.3f ms; grid hash %08x\n", a->frames,
            platform_seconds() - t0, sum_step / a->frames, sum_draw / a->frames, hash);
+    print_sim_summary(&app->scene.sim);
     if (need_gl) {
         glr_shutdown();
         platform_close();
     }
     return 0;
+}
+
+/* the same seed and frame count print the same line in either view: the sim knows no view */
+static void print_sim_summary(const Sim *sim) {
+    ClockTime time = clock_time_of_day(&sim->clock);
+    printf("sim: seed %u, step %u, %.2f s simulated, clock %02d:%02d:%02d day %d year %d, "
+           "sim hash %08x\n",
+           sim_seed(sim), sim_step_count(sim), sim_time_s(sim), time.hour, time.minute, time.second,
+           sim->clock.day_of_year, sim->clock.year, sim_hash(sim));
 }
 
 static int run_window(App *app) {
