@@ -140,7 +140,7 @@ static inline bool clear_hidden_fine_cells(Grid fine, CellPos first, float limit
 static inline void clear_cell(Grid g, int32_t i) {
     g.cells[i] = (Cell){ 0 };
     g.depth_m[i] = DEPTH_FAR_M;
-    g.flags[i] = 0;
+    g.flags[i] &= CELL_SOLID; /* what filled the cell still stands behind the thing in front */
 }
 
 WorldRect view_world_rect(const ViewFrame *f, float z_min_m, float z_max_m) {
@@ -177,9 +177,10 @@ void draw_figure_box(Grid *fine, const ViewFrame *frame, FigureBox box) {
     CellRect r = figure_rect(feet, head, box.radius_m * 2 * frame->cpm);
     float rows_tall = (feet.row - head.row) * FINE_SCALE;
     float depth_per_row_m = rows_tall > 0 ? (feet.depth_m - head.depth_m) / rows_tall : 0;
-    FlaggedCell edge = { cell_of('#', rgb_scaled(FIGURE_EDGE, box.brightness)), box.flags };
-    FlaggedCell fill = { cell_of('@', rgb_scaled(FIGURE_FILL, box.brightness)), box.flags };
     bool ghost = (box.flags & CELL_GHOST) != 0;
+    uint8_t flags = ghost ? box.flags : box.flags | CELL_SOLID;
+    FlaggedCell edge = { cell_of('#', rgb_scaled(FIGURE_EDGE, box.brightness)), flags };
+    FlaggedCell fill = { cell_of('@', rgb_scaled(FIGURE_FILL, box.brightness)), flags };
     for (int32_t row = r.top; row <= r.bottom; row++) {
         float rows_above_feet = feet.row * FINE_SCALE - ((float)row + 0.5f);
         float depth_m = feet.depth_m - fmaxf(rows_above_feet, 0) * depth_per_row_m;

@@ -8,13 +8,17 @@
 #define HERO_WALK_MPS 3.0f
 #define HERO_RUN_MPS 6.0f
 #define HERO_WADE_DEPTH_M 1.1f /* chest deep: she goes no further into the sea */
+#define WADE_ROUNDS 4
+#define WADE_TOLERANCE_M 0.001f
+#define WADE_MIN_SLOPE_SQ 1e-6f /* level ground: no way back to follow */
 
 static GroundRect ground_extent_of(const Terrain *terrain);
-static void hero_apply_input(World *world, const Terrain *t, int32_t hero_entity, const Input *in);
-static bool too_deep(const Terrain *t, float x_m, float y_m);
+static void hero_apply_input(World *world, const Terrain *terrain, int32_t hero_entity,
+                             const Input *in);
+static void stop_at_deep_water(Entity *hero, const Terrain *terrain);
 static void hero_apply_throw(Stones *stones, const World *world, int32_t hero_entity,
                              const Input *in);
-static Vec2 ground_focus(const Sim *sim);
+static Vec2 activity_centre(const Sim *sim);
 
 bool sim_init(Sim *sim, const SimConfig *config) {
     return sim_init_with_terrain(sim, config, SIM_TERRAIN_POSTS_X, SIM_TERRAIN_POSTS_Y);
@@ -25,6 +29,7 @@ bool sim_init(Sim *sim, const SimConfig *config) {
 bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, int32_t posts_y) {
     memset(sim, 0, sizeof *sim);
     sim->seed = config->seed;
+    sim->hero_entity = SIM_NO_HERO;
     /*  0 terrain */
     bool island = config->ground == SIM_GROUND_ISLAND;
     if (!(island ? terrain_generate(&sim->terrain, config->seed)
@@ -34,10 +39,12 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     /*  1 clock and calendar */
     clock_init(&sim->clock);
     /*  2 sky */
+    sim->sky = sky_light_at(&sim->clock);
     /*  3 atmosphere, clouds */
     /*  4 wind field */
+    wind_init(&sim->wind, rng_stream_seed(config->seed, RNG_STREAM_WIND), activity_centre(sim),
+              clock_calendar_day(&sim->clock));
     /*  5 agents decide */
-    sim->hero_entity = SIM_NO_HERO;
     /*  6 bodies */
     world_init(&sim->world, config->seed);
     if (!stones_init(&sim->stones)) {
@@ -90,6 +97,14 @@ void sim_set_hero(Sim *sim, int32_t entity) {
     sim->hero_entity = is_entity ? entity : SIM_NO_HERO;
 }
 
+void sim_place_hero(Sim *sim, Vec2 at_m) {
+    if (sim->hero_entity == SIM_NO_HERO) {
+        return;
+    }
+    Vec3 feet = { at_m.x, at_m.y, terrain_height(&sim->terrain, at_m.x, at_m.y) };
+    entity_place(&sim->world.ents[sim->hero_entity], feet);
+}
+
 /* The order is the contract between systems: a system reads what ran earlier in the same step,
  * or the previous step's values of what runs later. The terrain (0) has no step. Camera follow
  * (16) is view state: the caller steps it after sim_step. */
@@ -97,8 +112,10 @@ void sim_step(Sim *sim, const Input *in) {
     /*  1 clock and calendar */
     clock_step(&sim->clock);
     /*  2 sky */
+    sim->sky = sky_light_at(&sim->clock);
     /*  3 atmosphere, clouds */
     /*  4 wind field */
+    wind_step(&sim->wind, activity_centre(sim), clock_calendar_day(&sim->clock), SIM_DT_S);
     /*  5 agents decide */
     hero_apply_input(&sim->world, &sim->terrain, sim->hero_entity, in);
     hero_apply_throw(&sim->stones, &sim->world, sim->hero_entity, in);
@@ -107,7 +124,7 @@ void sim_step(Sim *sim, const Input *in) {
     stones_step(&sim->stones, &sim->terrain, SIM_DT_S);
     /*  7 hero body */
     /*  8 vegetation */
-    ground_step(&sim->ground, ground_focus(sim), &sim->clock);
+    ground_step(&sim->ground, activity_centre(sim), &sim->clock);
     /*  9 precipitation */
     /* 10 water */
     /* 11 ground */
@@ -117,6 +134,11 @@ void sim_step(Sim *sim, const Input *in) {
     /* 15 light sources */
 }
 
+void sim_set_calendar(Sim *sim, int32_t day_of_year, double day_s) {
+    clock_set_calendar(&sim->clock, day_of_year, day_s);
+    sim->sky = sky_light_at(&sim->clock);
+}
+
 uint32_t sim_hash(const Sim *sim) {
     const uint32_t parts[] = {
         sim->seed,
@@ -124,9 +146,10 @@ uint32_t sim_hash(const Sim *sim) {
         terrain_hash(&sim->terrain),
         /*  1 clock and calendar */
         clock_hash(&sim->clock),
-        /*  2 sky */
+        /*  2 sky: worked out from the clock alone */
         /*  3 atmosphere, clouds */
         /*  4 wind field */
+        wind_hash(&sim->wind),
         /*  5 agents decide */
         (uint32_t)sim->hero_entity,
         /*  6 bodies */
@@ -162,6 +185,10 @@ const SimClock *sim_clock(const Sim *sim) {
     return &sim->clock;
 }
 
+const SkyLight *sim_sky(const Sim *sim) {
+    return &sim->sky;
+}
+
 /* a metre per post, from the world origin, rounded up to whole tiles */
 static GroundRect ground_extent_of(const Terrain *terrain) {
     const int32_t tiles_x = (int32_t)ceilf((float)terrain->posts_x * GROUND_TILES_PER_M);
@@ -169,26 +196,41 @@ static GroundRect ground_extent_of(const Terrain *terrain) {
     return (GroundRect){ 0, 0, tiles_x * GROUND_TILE_CELLS, tiles_y * GROUND_TILE_CELLS };
 }
 
-static void hero_apply_input(World *world, const Terrain *t, int32_t hero_entity, const Input *in) {
+static void hero_apply_input(World *world, const Terrain *terrain, int32_t hero_entity,
+                             const Input *in) {
     if (hero_entity == SIM_NO_HERO) {
         return;
     }
     Entity *hero = &world->ents[hero_entity];
     entity_set_walk(hero, in->move, in->held[ACT_RUN] ? HERO_RUN_MPS : HERO_WALK_MPS);
-    /* each axis by itself, so she slides along the deep water instead of sticking to it */
-    if (too_deep(t, hero->pos.x + hero->vel.x * SIM_DT_S, hero->pos.y)) {
-        hero->vel.x = 0;
-    }
-    if (too_deep(t, hero->pos.x + hero->vel.x * SIM_DT_S, hero->pos.y + hero->vel.y * SIM_DT_S)) {
-        hero->vel.y = 0;
-    }
+    entity_stop_at_edge(hero, terrain);
+    stop_at_deep_water(hero, terrain);
     if (in->pressed[ACT_JUMP]) {
         entity_jump(hero);
     }
 }
 
-static bool too_deep(const Terrain *t, float x_m, float y_m) {
-    return terrain_height(t, x_m, y_m) < t->sea_level_m - HERO_WADE_DEPTH_M;
+/* Where the step would end in water too deep to wade, it ends at the nearest point she can stand on
+ * instead, so she slides along a shore that slants away from her and stops where it lies square.
+ * A few rounds, because the bed is not quite a plane. */
+static void stop_at_deep_water(Entity *hero, const Terrain *terrain) {
+    const float speed_sq = hero->vel.x * hero->vel.x + hero->vel.y * hero->vel.y;
+    const float lowest_m = terrain->sea_level_m - HERO_WADE_DEPTH_M;
+    Vec2 vel = { hero->vel.x, hero->vel.y };
+    for (int32_t round = 0; round < WADE_ROUNDS; round++) {
+        TerrainSample bed =
+            terrain_sample(terrain, hero->pos.x + vel.x * SIM_DT_S, hero->pos.y + vel.y * SIM_DT_S);
+        float missing_m = lowest_m - (float)bed.height_m;
+        if (missing_m <= WADE_TOLERANCE_M && vec2_dot(vel, vel) <= speed_sq) {
+            hero->vel.x = vel.x;
+            hero->vel.y = vel.y;
+            return;
+        }
+        Vec2 uphill = { bed.slope_x, bed.slope_y };
+        float slope_sq = fmaxf(vec2_dot(uphill, uphill), WADE_MIN_SLOPE_SQ);
+        vel = vec2_add(vel, vec2_scale(uphill, missing_m / (slope_sq * SIM_DT_S)));
+    }
+    hero->vel.x = hero->vel.y = 0;
 }
 
 /* the stone leaves the hand when the key is let go */
@@ -199,8 +241,8 @@ static void hero_apply_throw(Stones *stones, const World *world, int32_t hero_en
     }
 }
 
-/* the ground around the hero is awake; without one, the middle of the map */
-static Vec2 ground_focus(const Sim *sim) {
+/* where the systems that work only around the hero do so; without one, the middle of the map */
+static Vec2 activity_centre(const Sim *sim) {
     if (sim->hero_entity == SIM_NO_HERO) {
         return (Vec2){ (float)sim->terrain.posts_x * 0.5f, (float)sim->terrain.posts_y * 0.5f };
     }

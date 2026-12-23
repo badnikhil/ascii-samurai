@@ -1,63 +1,43 @@
 #include "scene.h"
 
-#include <math.h>
-
-#define MARKER_START_X_M 48.0f
-#define MARKER_START_Y_M 64.0f
 #define MARKER_RADIUS_M 0.3f
 #define MARKER_HEIGHT_M 1.7f
-#define PROP_COUNT 3
-#define HILL_HEIGHT_M 2.5f
-#define HILL_RADIUS_M 9.0f
-#define SCRIPT_LEG_STEPS \
-    (4 * SIM_HZ) /* the scripted marker turns every 4 s: east, north, west, south */
-#define SCRIPT_JUMP_EVERY_STEPS 90
+#define TIME_SCALE_COUNT 3
 
-/* things to walk behind, placed from the marker's start: x east, y north, radius, height (m) */
-static const struct {
-    Vec2 offset;
-    float radius_m, height_m;
-} PROPS[PROP_COUNT] = {
-    { { 2, 2 }, 0.15f, 2.0f },     /* a post to the north: hides her from the top-down camera */
-    { { -2, -1.5f }, 0.5f, 0.5f }, /* a low block to the south: hides her shins in the side view */
-    { { 4, -1.5f }, 0.15f, 2.0f }, /* a post to the south: a ghost in the side view */
-};
 static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, wide, close */
-static const Vec2 HILL_CENTRE_M = { 64.0f, 64.0f };
-static const Vec2 SCRIPT_DIRECTION[4] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
+/* what the time scale key cycles through: real time, the default, a game day in 2.4 minutes */
+static const float TIME_SCALES[TIME_SCALE_COUNT] = { 1.0f, CLOCK_TIME_SCALE_DEFAULT, 600.0f };
 
 static Camera map_camera(const Terrain *t, int32_t screen_rows);
+static void go_to_place(Scene *s, int32_t place);
 static void apply_view_keys(Scene *s, const Input *in);
+static void apply_debug_keys(Scene *s, const Input *in);
+static void apply_clock_keys(Scene *s, const Input *in);
+static float next_time_scale(float time_scale);
 
-bool scene_init(Scene *s, const SimConfig *config, ViewKind view, float cells_per_metre) {
+bool scene_init(Scene *s, const SceneConfig *config) {
     s->show_ground_debug = false;
     s->ground_debug = (GroundDebug){ 0 };
-    if (!sim_init(&s->sim, config)) {
+    s->def = config->def ? config->def : scene_at(0);
+    SimConfig sim_config = config->sim;
+    sim_config.ground = s->def->ground;
+    if (!sim_init(&s->sim, &sim_config)) {
         return false;
     }
     if (!ground_debug_init(&s->ground_debug, &s->sim.ground)) {
         sim_shutdown(&s->sim);
         return false;
     }
-    Terrain *ground = &s->sim.terrain;
-    Vec2 start_m = { ISLAND_HOME_X_M, ISLAND_HOME_Y_M };
-    if (config->ground == SIM_GROUND_LEVEL) {
-        terrain_add_hill(ground, HILL_CENTRE_M, HILL_HEIGHT_M, HILL_RADIUS_M);
-        start_m = (Vec2){ MARKER_START_X_M, MARKER_START_Y_M };
-    }
-    Vec3 start = { start_m.x, start_m.y, terrain_height(ground, start_m.x, start_m.y) };
-    s->marker = world_add_entity(&s->sim.world, start, MARKER_RADIUS_M, MARKER_HEIGHT_M);
-    for (int32_t i = 0; i < PROP_COUNT; i++) {
-        Vec3 at = { start.x + PROPS[i].offset.x, start.y + PROPS[i].offset.y, 0 };
-        at.z = terrain_height(ground, at.x, at.y);
-        world_add_entity(&s->sim.world, at, PROPS[i].radius_m, PROPS[i].height_m);
-    }
+    s->marker = world_add_entity(&s->sim.world, (Vec3){ 0 }, MARKER_RADIUS_M, MARKER_HEIGHT_M);
     sim_set_hero(&s->sim, s->marker);
-    s->camera = (Camera){ start, start, cells_per_metre };
-    s->base_cells_per_metre = cells_per_metre;
-    s->view = view;
+    s->def->setup(&s->sim);
+    s->camera = (Camera){ .cells_per_metre = config->cells_per_metre };
+    s->base_cells_per_metre = config->cells_per_metre;
+    s->view = config->view;
+    s->eye = eye_used_to(sim_sky(&s->sim));
     s->zoom = 0;
     s->map = false;
+    go_to_place(s, 0);
     return true;
 }
 
@@ -68,10 +48,12 @@ void scene_shutdown(Scene *s) {
 
 void scene_step(Scene *s, const Input *in) {
     apply_view_keys(s, in);
+    apply_debug_keys(s, in);
     sim_step(&s->sim, in);
     const Entity *m = &s->sim.world.ents[s->marker];
     float ground_m = terrain_height(&s->sim.terrain, m->pos.x, m->pos.y);
     camera_follow(&s->camera, (Vec3){ m->pos.x, m->pos.y, ground_m }, SIM_DT_S);
+    eye_step(&s->eye, sim_sky(&s->sim), SIM_DT_S);
     /* also while it is hidden, so that showing the layer never shows a seam */
     ground_debug_stain(&s->ground_debug, (Vec2){ m->pos.x, m->pos.y });
     ground_debug_step(&s->ground_debug, clock_calendar_dt_s(sim_clock(&s->sim)));
@@ -79,7 +61,7 @@ void scene_step(Scene *s, const Input *in) {
 
 void scene_set_display(Scene *s, ViewKind view, float cells_per_metre) {
     s->view = view;
-    if (s->base_cells_per_metre != cells_per_metre) {
+    if (s->camera.cells_per_metre != cells_per_metre) {
         s->zoom = 0;
         s->base_cells_per_metre = cells_per_metre;
         s->camera.cells_per_metre = cells_per_metre;
@@ -94,11 +76,24 @@ void scene_run_steps(Scene *s, InputState *input, int32_t steps) {
     }
 }
 
+void scene_start_at(Scene *s, int32_t day_of_year, double day_s) {
+    sim_set_calendar(&s->sim, day_of_year, day_s);
+    s->eye = eye_used_to(sim_sky(&s->sim));
+}
+
+GlrGrade scene_grade(const Scene *s, NightMode night) {
+    return eye_grade(&s->eye, sim_sky(&s->sim), night, s->view);
+}
+
 void scene_draw(const Scene *s, float alpha, ViewOut *out) {
     Vec3 focus = entity_at(&s->sim.world.ents[s->marker], alpha);
     Camera map = map_camera(&s->sim.terrain, out->world.rows);
-    ViewScene scene = { &s->sim, s->map ? &map : &s->camera, alpha, focus,
-                        s->show_ground_debug && !s->map ? &s->ground_debug : NULL };
+    ViewScene scene = { .sim = &s->sim,
+                        .camera = s->map ? &map : &s->camera,
+                        .alpha = alpha,
+                        .focus = focus,
+                        .ground_debug = s->show_ground_debug && !s->map ? &s->ground_debug : NULL,
+                        .debug_layers = s->map ? 0 : s->def->debug_layers };
     view_draw(s->map ? VIEW_TOPDOWN : s->view, &scene, out);
 }
 
@@ -108,14 +103,18 @@ static Camera map_camera(const Terrain *t, int32_t screen_rows) {
     return (Camera){ middle, middle, (float)(screen_rows * CELL_ASPECT) / t->last_y_m };
 }
 
-void scene_script(Input *in, uint32_t step) {
-    int32_t leg = (int32_t)(step / SCRIPT_LEG_STEPS) % 4;
+void scene_script(const Scene *s, Input *in) {
     *in = input_neutral();
-    in->move = SCRIPT_DIRECTION[leg];
-    in->aim = SCRIPT_DIRECTION[leg];
-    in->held[ACT_RUN] = (leg & 1) != 0;
-    in->pressed[ACT_JUMP] = step % SCRIPT_JUMP_EVERY_STEPS == 0;
-    in->held[ACT_JUMP] = in->pressed[ACT_JUMP];
+    if (s->def->script) {
+        s->def->script(in, sim_step_count(&s->sim));
+    }
+}
+
+/* the camera jumps along, instead of travelling there */
+static void go_to_place(Scene *s, int32_t place) {
+    sim_place_hero(&s->sim, s->def->places[place].at_m);
+    s->camera.look_at = s->sim.world.ents[s->marker].pos;
+    s->camera.prev_look_at = s->camera.look_at;
 }
 
 static void apply_view_keys(Scene *s, const Input *in) {
@@ -129,4 +128,42 @@ static void apply_view_keys(Scene *s, const Input *in) {
         s->zoom = (s->zoom + 1) % ZOOM_STEPS;
         s->camera.cells_per_metre = s->base_cells_per_metre * ZOOM_FACTOR[s->zoom];
     }
+}
+
+/* The debug keys that change the world. They come with a step's Input like any other key, so a
+ * recorded run replays them. Without --debug no key is bound to them. */
+static void apply_debug_keys(Scene *s, const Input *in) {
+    apply_clock_keys(s, in);
+    for (int32_t place = 0; place < SCENE_PLACES; place++) {
+        if (in->pressed[ACT_DEBUG_PLACE_1 + place] && s->def->places[place].name) {
+            go_to_place(s, place);
+        }
+    }
+    for (int32_t key = 0; key < SCENE_KEYS; key++) {
+        if (in->pressed[ACT_DEBUG_SCENE_1 + key] && s->def->key_names[key]) {
+            s->def->on_key(&s->sim, key);
+        }
+    }
+}
+
+static void apply_clock_keys(Scene *s, const Input *in) {
+    SimClock *clock = &s->sim.clock;
+    int32_t hours = in->pressed[ACT_DEBUG_HOUR_FORWARD] - in->pressed[ACT_DEBUG_HOUR_BACK];
+    int32_t days = in->pressed[ACT_DEBUG_DAY_FORWARD] - in->pressed[ACT_DEBUG_DAY_BACK];
+    if (hours != 0 || days != 0) {
+        scene_start_at(s, clock->day_of_year + days, clock->day_s + hours * CLOCK_HOUR_S);
+    }
+    if (in->pressed[ACT_DEBUG_TIME_SCALE]) {
+        clock_set_time_scale(clock, next_time_scale(clock->time_scale));
+    }
+}
+
+/* the next faster one, from the fastest back to the slowest */
+static float next_time_scale(float time_scale) {
+    for (int32_t i = 0; i < TIME_SCALE_COUNT; i++) {
+        if (TIME_SCALES[i] > time_scale) {
+            return TIME_SCALES[i];
+        }
+    }
+    return TIME_SCALES[0];
 }

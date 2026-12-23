@@ -11,6 +11,7 @@
 /*  2 sky */
 /*  3 atmosphere, clouds */
 /*  4 wind field */
+#include "wind_draw.h"
 /*  5 agents decide */
 /*  6 bodies */
 /*  7 hero body */
@@ -39,6 +40,7 @@ static int32_t draw_sea_column(const ViewFrame *f, Grid *g, int32_t col, float s
                                int32_t bed_row);
 static void draw_land_behind(const Terrain *t, const ViewFrame *f, ViewOut *out);
 static void draw_column(const ViewFrame *f, Grid *g, CellPos surface, char glyph);
+static FlaggedCell solid(char glyph, Rgb colour);
 static void draw_entities(const World *w, const ViewFrame *f, Grid *fine);
 static char surface_glyph(float slope);
 
@@ -66,6 +68,9 @@ void view_side_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out
     /*  2 sky */
     /*  3 atmosphere, clouds */
     /*  4 wind field */
+    if (scene->debug_layers & DEBUG_LAYER_WIND) {
+        wind_draw_side(&scene->sim->wind, &scene->sim->terrain, frame, out);
+    }
     /*  5 agents decide */
     /*  6 bodies */
     draw_entities(&scene->sim->world, frame, &out->fine);
@@ -111,8 +116,9 @@ static int32_t draw_sea_column(const ViewFrame *f, Grid *g, int32_t col, float s
     int32_t top = floor_to_i32(surface.row);
     int32_t bottom = bed_row < g->rows ? bed_row : g->rows;
     for (int32_t row = top; row < bottom; row++) {
-        Cell cell = row == top ? cell_of('~', SEA_SURFACE) : cell_of('-', SEA_WATER);
-        grid_put_depth(g, (CellPos){ col, row }, surface.depth_m, cell);
+        FlaggedCell cell =
+            row > top ? solid('-', SEA_WATER) : (FlaggedCell){ cell_of('~', SEA_SURFACE), 0 };
+        grid_put_flagged(g, (CellPos){ col, row }, surface.depth_m, cell);
     }
     return top;
 }
@@ -121,14 +127,15 @@ static int32_t draw_sea_column(const ViewFrame *f, Grid *g, int32_t col, float s
  * it. Between two rows of posts the height is linear in y, so its highest points are at the
  * posts: one sample per metre misses no ridge. Each column remembers the highest land it has
  * met and the highest row it has filled; a cell takes the depth of the first land to reach it.
+ * The filled row itself is written once more: it stays as it is, but now has land behind it.
  * PERF: about 30 rows of posts a frame and most samples are not higher, so that is one float
  * compare before any projection. */
 static void draw_land_behind(const Terrain *t, const ViewFrame *f, ViewOut *out) {
     float *highest_m = out->height_rows;
     for (float y = ceilf(f->focus.y); y <= f->slab_far_y_m; y++) {
         float brightness = view_slab_look(f, (Vec3){ 0, y, 0 }, 0).brightness;
-        Cell dark = cell_of('.', rgb_scaled(BEHIND_DARK, brightness));
-        Cell light = cell_of(':', rgb_scaled(BEHIND_LIGHT, brightness));
+        FlaggedCell dark = solid('.', rgb_scaled(BEHIND_DARK, brightness));
+        FlaggedCell light = solid(':', rgb_scaled(BEHIND_LIGHT, brightness));
         for (int32_t col = 0; col < f->cols; col++) {
             float x = view_column_x(f, col), land_m = terrain_height(t, x, y);
             if (land_m <= highest_m[col]) {
@@ -136,25 +143,30 @@ static void draw_land_behind(const Terrain *t, const ViewFrame *f, ViewOut *out)
             }
             highest_m[col] = land_m;
             int32_t landed = floor_to_i32(view_project(f, (Vec3){ x, y, land_m }).row);
-            Cell cell = terrain_checker_light(x, y) ? light : dark;
-            for (int32_t row = landed < 0 ? 0 : landed; row < out->top_rows[col]; row++) {
-                grid_put_depth(&out->world, (CellPos){ col, row }, y, cell);
+            FlaggedCell cell = terrain_checker_light(x, y) ? light : dark;
+            for (int32_t row = landed < 0 ? 0 : landed; row <= out->top_rows[col]; row++) {
+                grid_put_flagged(&out->world, (CellPos){ col, row }, y, cell);
             }
             out->top_rows[col] = landed < out->top_rows[col] ? landed : out->top_rows[col];
         }
     }
 }
 
-/* the surface cell, then the cross-section below it down to the bottom of the screen */
+/* the surface cell, which has the sky above its line, then the cross-section below it down to the
+ * bottom of the screen */
 static void draw_column(const ViewFrame *f, Grid *g, CellPos surface, char glyph) {
     float x = view_column_x(f, surface.col), depth_m = f->focus.y;
     grid_put_depth(g, surface, depth_m, cell_of(glyph, SURFACE));
     for (int32_t row = surface.row + 1; row < g->rows; row++) {
         float below_surface_m = (float)(row - surface.row) / f->rpm;
         bool light = terrain_checker_light(x, below_surface_m);
-        Cell cell = light ? cell_of(':', UNDERGROUND_LIGHT) : cell_of('.', UNDERGROUND_DARK);
-        grid_put_depth(g, (CellPos){ surface.col, row }, depth_m, cell);
+        FlaggedCell cell = light ? solid(':', UNDERGROUND_LIGHT) : solid('.', UNDERGROUND_DARK);
+        grid_put_flagged(g, (CellPos){ surface.col, row }, depth_m, cell);
     }
+}
+
+static FlaggedCell solid(char glyph, Rgb colour) {
+    return (FlaggedCell){ cell_of(glyph, colour), CELL_SOLID };
 }
 
 static void draw_entities(const World *w, const ViewFrame *f, Grid *fine) {

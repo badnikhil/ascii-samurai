@@ -24,6 +24,18 @@ static float dim_of_the_world(const App *app);
 static bool hud_shows(const App *app, const char *text);
 static bool window_is_fullscreen(void);
 
+static bool restart(App *app, char **argv, int argc);
+static void press_hour_pause_and_place(App *app);
+static void start_at_winter_noon(Sim *sim);
+
+/* a day and hour of its own, a gap in the places and in the keys */
+static const SceneDef WINTER_NOON = {
+    .name = "winter noon",
+    .setup = start_at_winter_noon,
+    .places = { { "start", { 48, 64 } }, { 0 }, { "pond", { 20, 20 } } },
+    .key_names = { NULL, "snow" },
+};
+
 FIXTURE(Window, window_setup, window_teardown)
 
 TEST_F(Window, escape_stops_and_dims_the_world_and_shows_the_menu) {
@@ -104,6 +116,150 @@ TEST(small_picture_gets_the_small_overlay_cells) {
     free(app);
 }
 
+TEST_F(Window, frame_is_lit_by_the_scenes_light_and_the_night_setting) {
+    App *app = fixture->app;
+    CHECK(parse_value_arg(app, "--start", "172:0"));
+    app_free(app);
+    REQUIRE(app_init(app));
+    CHECK_INT(sim_clock(&app->scene.sim)->day_of_year, 172);
+    CHECK_NEAR(clock_hour(sim_clock(&app->scene.sim)), 0, 1e-6f);
+    const GlrFrame dark = app_frame(app);
+    CHECK(dark.lit);
+    CHECK_NEAR(rgbf_luminance(dark.grade.light), 0.5f, 0.02f);
+    CHECK(parse_value_arg(app, "--night", "readable"));
+    CHECK_NEAR(rgbf_luminance(app_frame(app).grade.light), 2, 1e-3f);
+}
+
+/* 35 N, noon at midwinter: 95 klux on a face turned to the sun, half of it on the ground */
+TEST_F(Window, panel_shows_the_light_on_level_ground) {
+    App *app = fixture->app;
+    scene_start_at(&app->scene, 355, 12 * CLOCK_HOUR_S);
+    app->ui.hud = HUD_FULL;
+    draw_hud(app);
+    CHECK(hud_shows(app, "12:00"));
+    CHECK(hud_shows(app, "355"));
+    char lux[32];
+    const SkyLight *sky = sim_sky(&app->scene.sim);
+    CHECK_REL(sky->sun_lux * sky->sun_dir.z, 47200.0f, 0.02f);
+    snprintf(lux, sizeof lux, "%.0f", (double)(sky->sun_lux * sky->sun_dir.z));
+    CHECK(hud_shows(app, lux));
+    snprintf(lux, sizeof lux, "%.0f", (double)sky->sky_lux);
+    CHECK(hud_shows(app, lux));
+}
+
+TEST_F(Window, without_debug_the_debug_keys_do_nothing) {
+    REQUIRE(restart(fixture->app, (char *[]){ "game", "--scene", "core", "--hud", "full" }, 5));
+    press_hour_pause_and_place(fixture->app);
+    CHECK_INT(sim_step_count(&fixture->app->scene.sim), 4);
+    CHECK_NEAR(clock_hour(sim_clock(&fixture->app->scene.sim)), 6, 0.01);
+    CHECK_NEAR(fixture->app->scene.camera.look_at.x, 48, 0.01);
+    CHECK(!hud_shows(fixture->app, "F6"));
+    glr_shutdown();
+}
+
+/* the hour, F6 and P arrive once each, and the frame after P stands still */
+TEST_F(Window, with_debug_they_work_and_the_panel_names_them) {
+    REQUIRE(restart(fixture->app, (char *[]){ "game", "--scene", "core", "--debug" }, 4));
+    press_hour_pause_and_place(fixture->app);
+    CHECK_INT(sim_step_count(&fixture->app->scene.sim), 2);
+    CHECK_NEAR(clock_hour(sim_clock(&fixture->app->scene.sim)), 7, 0.01);
+    CHECK_NEAR(fixture->app->scene.camera.look_at.x, 64, 0.01);
+    CHECK(hud_shows(fixture->app, "PAUSED"));
+    CHECK(hud_shows(fixture->app, "F5 start   F6 hill top   F7 south-west edge"));
+    CHECK(hud_shows(fixture->app, "P pause   . one step"));
+    glr_shutdown();
+}
+
+TEST_F(Window, scene_argument_picks_the_scene) {
+    REQUIRE(restart(fixture->app, (char *[]){ "game", "--scene", "flat", "--hud", "full" }, 5));
+    window_frame(fixture->app, FRAME_S);
+    CHECK_INT(fixture->app->scene.sim.world.nents, 1);
+    CHECK(hud_shows(fixture->app, "flat"));
+    CHECK(!parse_value_arg(fixture->app, "--scene", "nosuch")); /* prints one line */
+    glr_shutdown();
+}
+
+TEST_F(Window, scene_sets_the_day_and_hour_and_the_start_argument_wins) {
+    App *app = fixture->app;
+    app_free(app);
+    app->args.scene = &WINTER_NOON;
+    REQUIRE(app_init(app));
+    CHECK_INT(sim_clock(&app->scene.sim)->day_of_year, 355);
+    CHECK_NEAR(clock_hour(sim_clock(&app->scene.sim)), 12, 1e-6);
+    app_free(app);
+    REQUIRE(parse_value_arg(app, "--start", "80:3"));
+    REQUIRE(app_init(app));
+    CHECK_INT(sim_clock(&app->scene.sim)->day_of_year, 80);
+    CHECK_NEAR(clock_hour(sim_clock(&app->scene.sim)), 3, 1e-6);
+}
+
+/* 21 June, noon, 35 N: 90 - 35 + 23.4 up; the moon is new and stands by the sun. 21 December: 31.6.
+ * Places and keys keep their numbers across a gap. */
+TEST_F(Window, panel_shows_the_heights_of_sun_and_moon_and_the_scenes_own_keys) {
+    App *app = fixture->app;
+    app->ui.hud = HUD_FULL;
+    scene_start_at(&app->scene, 172, 12 * CLOCK_HOUR_S);
+    draw_hud(app);
+    CHECK(hud_shows(app, "78.4 deg"));
+    CHECK(hud_shows(app, "77.5 deg")); /* as --almanac 172 prints it */
+    CHECK(hud_shows(app, "0 %"));
+    CHECK(hud_shows(app, "12:00:00 x60"));
+    scene_start_at(&app->scene, 186, 12 * CLOCK_HOUR_S); /* full moon */
+    draw_hud(app);
+    CHECK(hud_shows(app, "100 %"));
+    scene_start_at(&app->scene, 172, 0); /* 35 - 90 + 23.4 */
+    draw_hud(app);
+    CHECK(hud_shows(app, " -31.6 deg 0 lux"));
+    app_free(app);
+    app->args.scene = &WINTER_NOON;
+    app->args.debug = true;
+    REQUIRE(app_init(app));
+    draw_hud(app);
+    CHECK(hud_shows(app, "31.6 deg"));
+    CHECK(hud_shows(app, "F5 start   F7 pond   2 snow"));
+}
+
+/* the marker's home, on ground that has a sea: not one of the level test grounds */
+TEST_F(Window, game_without_arguments_starts_on_the_island) {
+    App *app = fixture->app;
+    REQUIRE(restart(app, (char *[]){ "game" }, 1));
+    const Sim *sim = &app->scene.sim;
+    CHECK_NEAR(sim->terrain.sea_level_m, 0, 0.0);
+    CHECK_INT(sim->terrain.posts_x, 1024);
+    CHECK(sim->terrain.max_height_m > 30);
+    CHECK_NEAR(sim->world.ents[app->scene.marker].pos.x, ISLAND_HOME_X_M, 0.0);
+    glr_shutdown();
+}
+
+TEST(usage_lists_every_scene) {
+    char text[4096];
+    FILE *file = tmpfile();
+    REQUIRE(file != NULL);
+    usage(file);
+    rewind(file);
+    text[fread(text, 1, sizeof text - 1, file)] = '\0';
+    fclose(file);
+    for (int32_t i = 0; i < scene_count(); i++) {
+        CHECK(strstr(text, scene_at(i)->summary) != NULL);
+    }
+}
+
+TEST(start_argument_is_read_whole) {
+    App *app = new_app();
+    REQUIRE(app);
+    static const char *const REFUSED[] = {
+        "",        "172",    "172:",   "0:3", "366:3", "172:24",
+        "172:nan", "172:-1", "172:3x", "x:3", ":3",    "172:inf"
+    };
+    for (size_t i = 0; i < sizeof REFUSED / sizeof REFUSED[0]; i++) {
+        CHECK(!parse_value_arg(app, "--start", REFUSED[i]));
+    }
+    CHECK(parse_value_arg(app, "--start", "365:23.5"));
+    CHECK_INT(app->args.start_day, 365);
+    CHECK_NEAR(app->args.start_hour, 23.5, 0.0);
+    free(app);
+}
+
 TEST(seed_argument_is_checked_like_the_settings_line) {
     App *app = new_app();
     REQUIRE(app);
@@ -148,6 +304,26 @@ static App *new_app(void) {
     return app;
 }
 
+/* the game started again as from the command line, with its window */
+static bool restart(App *app, char **argv, int argc) {
+    app_free(app);
+    return parse_args(app, argc, argv) && app_init(app) && open_renderer(app, WINDOW_SHOWN);
+}
+
+static void press_hour_pause_and_place(App *app) {
+    static const SDL_Scancode CODES[] = { SDL_SCANCODE_RIGHTBRACKET, SDL_SCANCODE_F6,
+                                          SDL_SCANCODE_P };
+    for (int32_t i = 0; i < 3; i++) {
+        push_key(CODES[i]);
+        window_frame(app, FRAME_S);
+    }
+    window_frame(app, FRAME_S);
+}
+
+static void start_at_winter_noon(Sim *sim) {
+    sim_set_calendar(sim, 355, 12 * CLOCK_HOUR_S);
+}
+
 static void push_key(SDL_Scancode code) {
     SDL_Event event = { .type = SDL_KEYDOWN };
     event.key.keysym.scancode = code;
@@ -161,11 +337,13 @@ static float dim_of_the_world(const App *app) {
     return frame.layers[frame.count - 1].dim_below;
 }
 
+/* a space in the text is a cell of the plate behind it */
 static bool hud_shows(const App *app, const char *text) {
     int32_t cells = app->hud.cols * app->hud.rows, len = (int32_t)strlen(text);
     for (int32_t i = 0; i + len <= cells; i++) {
         int32_t same = 0;
-        while (same < len && app->hud.cells[i + same].glyph == text[same] - GLYPH_FIRST) {
+        while (same < len && app->hud.cells[i + same].glyph ==
+                                 (text[same] == ' ' ? GLYPH_PLATE : text[same] - GLYPH_FIRST)) {
             same++;
         }
         if (same == len) {

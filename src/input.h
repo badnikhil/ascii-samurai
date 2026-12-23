@@ -72,6 +72,23 @@ typedef enum {
     ACT_FULLSCREEN,
     ACT_QUIT,
     ACT_DEBUG_HUD,
+    /* from here to the end: the keys that --debug turns on (input_config_drop_debug_keys) */
+    ACT_DEBUG_PAUSE, /* these two act on the frame loop ... */
+    ACT_DEBUG_SLOW,
+    ACT_DEBUG_STEP, /* ... and from here on each one acts in a step, also while paused */
+    ACT_DEBUG_HOUR_BACK,
+    ACT_DEBUG_HOUR_FORWARD,
+    ACT_DEBUG_DAY_BACK,
+    ACT_DEBUG_DAY_FORWARD,
+    ACT_DEBUG_TIME_SCALE,
+    ACT_DEBUG_PLACE_1, /* the scene's places, SCENE_PLACES of them */
+    ACT_DEBUG_PLACE_2,
+    ACT_DEBUG_PLACE_3,
+    ACT_DEBUG_PLACE_4,
+    ACT_DEBUG_SCENE_1, /* the scene's own keys, SCENE_KEYS of them */
+    ACT_DEBUG_SCENE_2,
+    ACT_DEBUG_SCENE_3,
+    ACT_DEBUG_SCENE_4,
     ACT_COUNT /* also "no action": a key bound to nothing, an unknown name */
 } Action;
 
@@ -106,6 +123,8 @@ typedef struct InputState InputState;
 typedef struct InputScript InputScript;
 
 void input_config_defaults(InputConfig *config);
+/* unbinds every debug key but the HUD's, so a player cannot press one by accident */
+void input_config_drop_debug_keys(InputConfig *config);
 /* the action whose keys the settings.cfg key "key_<action>" sets; ACT_COUNT for any other key */
 Action input_config_action(const char *setting);
 /* one settings.cfg pair: "key_<action>" = "<key>[,<key>...]" or "none". The listed keys
@@ -135,6 +154,10 @@ void input_tap(InputState *state, Action action); /* down and up at once: the wi
  * down counts as held but is never reported as pressed (the Space that chose Resume is no jump, a
  * walk key walks). A key held before the pause and let go in it is still `released`. */
 void input_forget_presses(InputState *state);
+
+/* For an action that went down in this frame: the next step reports it as `pressed`, not the
+ * release of an earlier press that no step has taken yet. For frames with few steps or none. */
+void input_press_next_step(InputState *state, Action action);
 
 /* The keys that went down in this display frame, in their order; KEY_NONE past the last. For the
  * menu, whose keys are fixed: it works whatever the actions are bound to. */

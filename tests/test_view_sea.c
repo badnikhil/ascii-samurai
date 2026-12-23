@@ -70,8 +70,8 @@ TEST(side_sea_fills_from_its_surface_down_to_the_bed) {
 /* wherever she stands on the island, and on the map: no cell of the top-down view stays empty */
 TEST(topdown_island_has_no_holes) {
     static Scene scene;
-    const SimConfig config = { .seed = 7, .ground = SIM_GROUND_ISLAND };
-    REQUIRE(scene_init(&scene, &config, VIEW_TOPDOWN, CPM));
+    const SceneConfig config = { scene_find("island"), { .seed = 7 }, VIEW_TOPDOWN, CPM };
+    REQUIRE(scene_init(&scene, &config));
     ViewOut out;
     REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
     const Terrain *t = &scene.sim.terrain;

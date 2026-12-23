@@ -35,6 +35,8 @@ typedef struct {
     const char *path;
 } ScriptPair;
 
+static const SceneConfig TEST_SCENE = { .sim = { .seed = 1 }, .cells_per_metre = 8.0f };
+
 static bool small_script_setup(SmallScript *fixture);
 static void small_script_teardown(SmallScript *fixture);
 static bool script_pair_setup(ScriptPair *fixture);
@@ -281,7 +283,7 @@ static void scene_run_recording(Scene *scene, InputScript *script) {
     input_config_defaults(&config);
     InputState *state = input_create(&config);
     REQUIRE(state != NULL);
-    REQUIRE(scene_init(scene, &(SimConfig){ .seed = 1 }, VIEW_TOPDOWN, 8.0f));
+    REQUIRE(scene_init(scene, &TEST_SCENE));
     input_record_to(state, script);
     for (uint32_t step = 0; step < REPLAY_STEPS; step++) {
         press_keys_of_step(state, step);
@@ -296,7 +298,7 @@ static void scene_run_replaying(Scene *scene, const InputScript *script) {
     input_config_defaults(&config);
     InputState *state = input_create(&config);
     REQUIRE(state != NULL);
-    REQUIRE(scene_init(scene, &(SimConfig){ .seed = 1 }, VIEW_TOPDOWN, 8.0f));
+    REQUIRE(scene_init(scene, &TEST_SCENE));
     input_play_from(state, script);
     for (uint32_t step = 0; step < REPLAY_STEPS; step += REPLAY_STEPS_PER_FRAME) {
         scene_run_steps(scene, state, REPLAY_STEPS_PER_FRAME);

@@ -1,0 +1,56 @@
+#include "scene_list.h"
+
+#include <string.h>
+
+/* One row per scene: SCENE(wind) stands for `const SceneDef scene_wind` in src/scene_wind.c. A
+ * scene goes directly under the slot of the system it shows, the slots of sim.h, so that two
+ * branches that show different systems merge without touching each other. The slot comments
+ * stay, also when a slot is filled, and every line keeps its backslash; the comment after the
+ * last one ends the list. */
+/* clang-format off */
+#define SCENES(SCENE) \
+    SCENE(core) \
+    SCENE(flat) \
+    /*  0 terrain */ \
+    SCENE(island) \
+    /*  1 clock and calendar */ \
+    /*  2 sky */ \
+    /*  3 atmosphere, clouds */ \
+    /*  4 wind field */ \
+    SCENE(windtunnel) \
+    /*  5 agents decide */ \
+    /*  6 bodies */ \
+    /*  7 hero body */ \
+    /*  8 vegetation */ \
+    /*  9 precipitation */ \
+    /* 10 water */ \
+    /* 11 ground */ \
+    /* 12 fire */ \
+    /* 13 objects */ \
+    /* 14 particles */ \
+    /* 15 light sources */ \
+    /* 16 camera, views */ \
+    /* clang-format on */
+
+#define DECLARE_SCENE(id) extern const SceneDef scene_##id;
+SCENES(DECLARE_SCENE)
+
+#define SCENE_ADDRESS(id) &scene_##id,
+static const SceneDef *const ALL[] = { SCENES(SCENE_ADDRESS) };
+
+int32_t scene_count(void) {
+    return (int32_t)(sizeof ALL / sizeof ALL[0]);
+}
+
+const SceneDef *scene_at(int32_t index) {
+    return ALL[index];
+}
+
+const SceneDef *scene_find(const char *name) {
+    for (int32_t i = 0; i < scene_count(); i++) {
+        if (!strcmp(ALL[i]->name, name)) {
+            return ALL[i];
+        }
+    }
+    return NULL;
+}

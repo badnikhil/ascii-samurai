@@ -78,8 +78,8 @@ static void time_draw(Bench *bench, Scene *scene) {
 }
 
 static bool open_scene(Scene *scene, ViewKind view, float cells_per_metre) {
-    const SimConfig config = { .seed = 7, .ground = SIM_GROUND_ISLAND };
-    return scene_init(scene, &config, view, cells_per_metre);
+    const SceneConfig config = { scene_find("island"), { .seed = 7 }, view, cells_per_metre };
+    return scene_init(scene, &config);
 }
 
 static Vec3 highest_point(const Terrain *t) {
