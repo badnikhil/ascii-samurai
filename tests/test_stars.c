@@ -230,6 +230,21 @@ TEST_F(Night, star_low_in_the_sky_is_dimmer) {
     CHECK(low.cell.g < 0.9f * high.cell.g);
 }
 
+/* a star on the meridian, above the pole, moved up to the top row of the screen */
+TEST_F(Night, star_fades_over_the_last_cell_before_the_edge) {
+    const SkyFrame sky = sky_frame_of(&fixture->frame);
+    float before = 1000;
+    for (float row = 2; row > 0.1f; row -= 0.3f) {
+        const float altitude_deg = 2 * atanf((sky.row - row) / 80) / RAD;
+        const Drawn seen =
+            draw(fixture, sky_of(0, 0, 125 - altitude_deg), (StarTime){ 0, 0, DARK });
+        CHECK_INT(seen.count, 1);
+        CHECK(row > 1.1f ? seen.cell.g > 200 : seen.cell.g < before);
+        before = row > 1.1f ? 255 : seen.cell.g;
+    }
+    CHECK(before < 60);
+}
+
 TEST_F(Night, twinkling_is_slight_overhead_and_strong_near_the_horizon) {
     const float high = brightness_swing(fixture, 60), low = brightness_swing(fixture, 8);
     CHECK(high > 0.002f && high < 0.03f);
@@ -380,8 +395,9 @@ static Drawn draw(Night *night, const Stars *stars, StarTime time) {
         if (cell.glyph != GLYPH_NONE && cell.glyph != GLYPH_REACHED) {
             drawn.count++;
             drawn.cell = cell;
-            drawn.col = (float)(i % sky->cols) + (float)(sky->flags[i] & 15) / SKY_STEPS_X;
-            drawn.row = (float)(i / sky->cols) + (float)(sky->flags[i] >> 4) / SKY_STEPS_Y;
+            const int32_t place = sky->flags[i] / 72, step = sky->flags[i] % 72;
+            drawn.col = (float)(i % sky->cols + (place == 1)) + (float)(step % 6) / 6;
+            drawn.row = (float)(i / sky->cols + (place == 2)) + (float)(step / 6) / 12;
         }
     }
     return drawn;

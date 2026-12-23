@@ -59,7 +59,7 @@ TEST(groups_of_stars_keep_their_shape) {
 TEST_F(Sky, glyph_keeps_its_offset_in_sixths_and_twelfths) {
     sky_put(&fixture->grid, (ScreenPos){ 4.5f, 2.76f, FAR_M }, cell_of('+', WHITE));
     CHECK_INT(cell_at(fixture, 4, 2).glyph, '+' - GLYPH_FIRST);
-    CHECK_INT(fixture->grid.flags[4 + 2 * COLS], 9 << 4 | 3);
+    CHECK_INT(fixture->grid.flags[4 + 2 * COLS], 9 * 6 + 3);
 }
 
 TEST_F(Sky, cells_a_glyph_lies_over_are_marked) {
@@ -72,14 +72,18 @@ TEST_F(Sky, cells_a_glyph_lies_over_are_marked) {
     CHECK_INT(cell_at(fixture, 5, 3).glyph, '*' - GLYPH_FIRST); /* a mark takes no place */
 }
 
-/* the second waits in the cell to the left with a cell more of offset, the third is dropped */
-TEST_F(Sky, second_glyph_of_a_cell_moves_over) {
+/* the second is kept in the cell to the left, the third in the one above, the fourth is dropped */
+TEST_F(Sky, three_glyphs_can_begin_in_one_cell) {
     sky_put(&fixture->grid, (ScreenPos){ 4.0f, 2.0f, FAR_M }, cell_of('*', WHITE));
     sky_put(&fixture->grid, (ScreenPos){ 4.5f, 2.0f, FAR_M }, cell_of('+', WHITE));
-    sky_put(&fixture->grid, (ScreenPos){ 4.2f, 2.0f, FAR_M }, cell_of('.', WHITE));
+    sky_put(&fixture->grid, (ScreenPos){ 4.0f, 2.25f, FAR_M }, cell_of('.', WHITE));
+    sky_put(&fixture->grid, (ScreenPos){ 4.2f, 2.0f, FAR_M }, cell_of('o', WHITE));
     CHECK_INT(cell_at(fixture, 4, 2).glyph, '*' - GLYPH_FIRST);
     CHECK_INT(cell_at(fixture, 3, 2).glyph, '+' - GLYPH_FIRST);
-    CHECK_INT(fixture->grid.flags[3 + 2 * COLS], SKY_STEPS_X + 3);
+    CHECK_INT(fixture->grid.flags[3 + 2 * COLS], 72 + 3);
+    CHECK_INT(cell_at(fixture, 4, 1).glyph, '.' - GLYPH_FIRST);
+    CHECK_INT(fixture->grid.flags[4 + 1 * COLS], 2 * 72 + 3 * 6);
+    CHECK_INT(cell_at(fixture, 3, 1).glyph, GLYPH_NONE);
 }
 
 TEST_F(Sky, nearer_glyph_takes_the_cell) {
@@ -102,6 +106,14 @@ TEST_F(Sky, glyphs_off_the_screen_write_nothing) {
     CHECK_INT(grid_hash(&fixture->grid), empty);
     sky_put(&fixture->grid, (ScreenPos){ cols - 0.1f, rows - 0.1f, FAR_M }, cell_of('*', WHITE));
     CHECK_INT(cell_at(fixture, COLS - 2, ROWS - 2).glyph, '*' - GLYPH_FIRST);
+}
+
+/* no cell to the left of the first column or above the first row */
+TEST_F(Sky, crowded_corner_of_the_screen_keeps_one_glyph) {
+    sky_put(&fixture->grid, (ScreenPos){ 0, 0, FAR_M }, cell_of('*', WHITE));
+    sky_put(&fixture->grid, (ScreenPos){ 0.5f, 0, FAR_M }, cell_of('+', WHITE));
+    CHECK_INT(cell_at(fixture, 0, 0).glyph, '*' - GLYPH_FIRST);
+    CHECK_INT(cell_at(fixture, 1, 0).glyph, GLYPH_REACHED);
 }
 
 static bool sky_setup(Sky *fixture) {

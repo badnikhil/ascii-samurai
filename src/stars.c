@@ -140,6 +140,7 @@ static Rgb star_colour(float magnitude, float decile);
 static SkyTurn sky_turn_at(double sidereal_angle_rad);
 static StarFrame star_frame_of(StarTime time, const ViewFrame *frame);
 static void draw_stars(const Stars *stars, const StarFrame *f, StarRange range, Grid *sky);
+static inline float edge_fade(const StarFrame *f, ScreenPos at);
 static void sight_block(const Stars *stars, const StarFrame *f, StarRange block, Sighted *out);
 static void light_block(const StarFrame *f, Sighted *seen);
 static inline float brightness_above(float magnitudes);
@@ -307,13 +308,22 @@ static void draw_stars(const Stars *stars, const StarFrame *f, StarRange range, 
         for (int32_t i = 0; i < seen.count; i++) {
             if (seen.brightness[i] > 0) {
                 const Vec3 toward = { seen.x[i], seen.y[i], seen.z[i] };
+                const ScreenPos at = sky_project(f->sky, toward, STAR_DEPTH_M);
+                const float shown = seen.brightness[i] * edge_fade(f, at);
                 const Cell look = stars->look[seen.star[i]];
-                const Rgb colour = rgb_scaled((Rgb){ look.r, look.g, look.b }, seen.brightness[i]);
-                sky_put(sky, sky_project(f->sky, toward, STAR_DEPTH_M),
-                        cell_glyph(look.glyph, colour));
+                const Rgb colour = rgb_scaled((Rgb){ look.r, look.g, look.b }, shown);
+                sky_put(sky, at, cell_glyph(look.glyph, colour));
             }
         }
     }
+}
+
+/* A star fades over the last cell before the edge of the screen: whole glyphs come and go there,
+ * and a bright one would pop. */
+static inline float edge_fade(const StarFrame *f, ScreenPos at) {
+    const float from_side = f->sky.col - fabsf(at.col - f->sky.col);
+    const float nearest = from_side < at.row ? from_side : at.row;
+    return clampf(nearest, 0, 1);
 }
 
 /* PERF: turns a block and keeps the quarter on the screen without a branch or a division, then only

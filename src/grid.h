@@ -17,12 +17,15 @@
 #define GLYPH_NONE 0    /* the space glyph: the cell stays black (transparent in an overlay) */
 #define GLYPH_PLATE 255 /* overlay only: no ink (its colour is not used), just the plate */
 
-/* A sky grid (written by sky_put, sky_view.h) has no flags: the byte says where in the cell its
- * glyph begins, in sixths of the width (low four bits) and twelfths of the height (high four), a
- * pixel each in 6x12 cells. So what drifts across the sky glides instead of jumping from cell to
- * cell. */
+/* A sky grid (written by sky_put, sky_view.h) has no flags: the byte says where its glyph begins,
+ * in sixths x of the cell's width and twelfths y of its height, a pixel each in 6x12 cells. So what
+ * drifts across the sky glides instead of jumping from cell to cell. The byte is
+ * place * SKY_STEPS + y * SKY_STEPS_X + x; the place says which cell x and y are in: 0 this one, 1
+ * the one to the right, 2 the one below, so three glyphs can begin in one cell. */
 #define SKY_STEPS_X 6
 #define SKY_STEPS_Y 12
+#define SKY_STEPS 72 /* SKY_STEPS_X * SKY_STEPS_Y, a plain number for the shader's text */
+#define SKY_PLACES 3
 /* sky only: no glyph of its own, but a neighbour's lies over the cell */
 #define GLYPH_REACHED 255
 

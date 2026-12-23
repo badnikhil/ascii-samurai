@@ -308,14 +308,22 @@ TEST_F(Picture, sky_glyph_begins_at_any_pixel_and_does_not_scroll) {
     CHECK_INT(count.lit, CELL_PX);
 }
 
-/* the second one is kept in the cell to the left, and must look as if it were in its own */
-TEST_F(Picture, two_sky_glyphs_of_one_cell_both_show) {
+/* the second and the third are kept in cells beside it, and must look as if they were in their own
+ */
+TEST_F(Picture, three_sky_glyphs_of_one_cell_all_show) {
+    const Rgb third = { 0, 0, 255 };
+    const PixelRect low = { INK_CELL.x0, INK_CELL.y0 + 9, INK_CELL.x1, INK_CELL.y1 + 9 };
     sky_put(&fixture->out.sky, (ScreenPos){ INK_COL, INK_ROW, 1 }, cell_of('#', INK));
-    sky_put(&fixture->out.sky, (ScreenPos){ SKY_COL, SKY_ROW, 1 }, cell_of('#', FINE_INK));
+    sky_put(&fixture->out.sky, (ScreenPos){ SKY_COL, INK_ROW, 1 }, cell_of('#', FINE_INK));
     PixelCount count;
-    REQUIRE(render_and_count(fixture, (Probe){ FINE_INK, SKY_GLYPH }, &count));
+    const PixelRect right = { INK_CELL.x0 + 3, INK_CELL.y0, INK_CELL.x1 + 3, INK_CELL.y1 };
+    REQUIRE(render_and_count(fixture, (Probe){ FINE_INK, right }, &count));
     CHECK_INT(count.inside, CELL_PX);
-    CHECK_INT(count.lit, 2 * CELL_PX - 3 * 9); /* they share 3 x 9 pixels */
+    CHECK_INT(count.lit, CELL_PX + 3 * CELL_H); /* they share half */
+    sky_put(&fixture->out.sky, (ScreenPos){ INK_COL, INK_ROW + 0.75f, 1 }, cell_of('#', third));
+    REQUIRE(render_and_count(fixture, (Probe){ third, low }, &count));
+    CHECK_INT(count.inside, CELL_PX - 6 * 3); /* its first 3 rows are mixed with the others */
+    CHECK_INT(count.outside, 0);
 }
 
 TEST_F(Picture, sky_glyph_adds_its_light_to_the_air) {
