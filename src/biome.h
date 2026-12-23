@@ -8,13 +8,14 @@ typedef enum {
     BIOME_SEA,
     BIOME_BEACH,
     BIOME_ROCK,
-    BIOME_RIVER, /* the bed of a stream */
+    BIOME_RIVER, /* the bed of a stream that always has water */
     BIOME_POND,  /* the bed of a pond */
     BIOME_WETLAND,
     BIOME_FOREST,
     BIOME_BAMBOO,
     BIOME_PATH,
     BIOME_VILLAGE,
+    BIOME_BROOK, /* a bed that has water now and then: a metre of pebbles in the meadow */
     BIOME_COUNT
 } Biome;
 

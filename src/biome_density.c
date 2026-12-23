@@ -46,11 +46,16 @@ const BiomeDensity BIOME_DENSITY[BIOME_COUNT] = {
         .trees_per_m2 = 0.0015f,
         .flowers_per_m2 = 0.5f,
     },
+    [BIOME_BROOK] = {
+        .grass_growth = 1.0f, /* the grass thins out by itself where more water runs */
+        .rocks_per_m2 = 0.25f,
+        .flowers_per_m2 = 0.5f,
+    },
 };
 
 const char *const BIOME_NAMES[BIOME_COUNT] = {
     [BIOME_MEADOW] = "meadow",   [BIOME_SEA] = "sea",         [BIOME_BEACH] = "beach",
     [BIOME_ROCK] = "rock",       [BIOME_RIVER] = "river bed", [BIOME_POND] = "pond bed",
     [BIOME_WETLAND] = "wetland", [BIOME_FOREST] = "forest",   [BIOME_BAMBOO] = "bamboo grove",
-    [BIOME_PATH] = "path",       [BIOME_VILLAGE] = "village",
+    [BIOME_PATH] = "path",       [BIOME_VILLAGE] = "village", [BIOME_BROOK] = "brook",
 };
