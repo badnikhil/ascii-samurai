@@ -1,10 +1,9 @@
-/* bodies on the ground: bounce, rest, friction, rolling, energy across contact,
- * fast bodies, and the grounded flag, each against its textbook value */
+/* bodies on a plane: bounce, rest, friction, rolling and the grounded flag, each
+ * against its textbook value. Ground that bends is in test_bodies_ground.c. */
 #include <math.h>
 #include <stdio.h>
 
 #include "bodies_fixture.h"
-#include "rng.h"
 
 #define PI_F 3.14159265f
 #define DEGREES (PI_F / 180)
@@ -22,18 +21,6 @@
 #define WALKER_HEIGHT_M 1.65f
 #define WALKER_MASS_KG 55.0f
 #define ELASTIC_DRIFT_TOLERANCE 1e-4
-#define THROWN_STONES 32
-#define ENERGY_NOISE_J 1e-4 /* float32 rounding of one step's energy for a 0.3 kg stone */
-#define BULLET_MPS 60.0f    /* 33 radii per step for the stone */
-#define SUNK_TOLERANCE_M 1e-3f
-#define BOWL_CURVATURE_PER_M 0.005f /* a pendulum 200 m long */
-#define BOWL_CENTRE_X_M 64.0f
-#define BOWL_PERIOD_TOLERANCE 0.01
-#define BOWL_ENERGY_LOSS_TOLERANCE 1e-2 /* each 1 m facet edge is a small inelastic kink */
-#define BOWL_ENERGY_GAIN_TOLERANCE 1e-5
-#define ROUGHNESS_M 1.5f  /* random heights a metre apart: slopes to 56 degrees */
-#define CLIFF_EDGE_X_M 30 /* the top ends here; the face reaches the bottom 1 m further east */
-#define CLIFF_HEIGHT_M 2.0f
 
 static const double G_MPS2 = GRAVITY_MPS2;
 static const SurfaceProps ELASTIC_ICE = { .friction = 0,
@@ -46,17 +33,12 @@ static const SurfaceProps HALF_GRIP = { .friction = 0.5f,
 static const SurfaceProps SHORT_GRASS = { .friction = 1,
                                           .restitution = 0,
                                           .rolling_resistance = 0.05f };
-static const SurfaceProps TURF = { .friction = 0.65f,
-                                   .restitution = 0.3f,
-                                   .rolling_resistance = 0.08f };
 
 static BodySpawn ball_on_incline(float rise_per_m);
 static BodySpawn block_on_incline(float rise_per_m);
 static float downhill_speed_after(BodiesFixture *f, const BodySpawn *spawn, int32_t steps);
 static float apex_after_first_bounce(BodiesFixture *f, int32_t rate_hz);
 static bool jump_if_grounded(Bodies *bodies, BodyId id);
-static void shape_bowl(Terrain *t);
-static void shape_cliff(Terrain *t);
 
 TEST_F(BodiesFixture, bounce_height_is_restitution_squared) {
     double ratio = (double)apex_after_first_bounce(fixture, SIM_HZ) / (double)FALL_HEIGHT_M;
@@ -263,79 +245,6 @@ TEST_F(BodiesFixture, a_spinning_ball_lands_rolling) {
            (double)fixture->bodies.vel_x[id], expected_mps);
 }
 
-TEST_F(BodiesFixture, energy_never_increases_on_the_ground) {
-    fixture->props = TURF;
-    fixture_fill_with_air(fixture);
-    fixture_hill(fixture);
-    Rng rng;
-    rng_seed(&rng, 11);
-    double energy_j[THROWN_STONES], worst_gain_j = 0;
-    for (BodyId id = 0; id < THROWN_STONES; id++) {
-        Vec3 from = { 54 + 20 * rng_unit(&rng), 54 + 20 * rng_unit(&rng), 4 + 4 * rng_unit(&rng) };
-        BodySpawn stone = body_spawn_sphere(from, STONE_RADIUS_M, STONE_MASS_KG);
-        stone.vel_mps = (Vec3){ 16 * rng_unit(&rng) - 8, 16 * rng_unit(&rng) - 8, 0 };
-        stone.spin_rad_s = (Vec3){ 60 * rng_unit(&rng) - 30, 60 * rng_unit(&rng) - 30, 0 };
-        energy_j[bodies_add(&fixture->bodies, &stone)] = 0;
-    }
-    for (int32_t i = 0; i <= 30 * SIM_HZ; i++) {
-        for (BodyId id = 0; id < THROWN_STONES; id++) {
-            double now_j = fixture_energy_j(&fixture->bodies, id);
-            worst_gain_j = i > 0 ? fmax(worst_gain_j, now_j - energy_j[id]) : 0;
-            energy_j[id] = now_j;
-        }
-        fixture_run(fixture, 1);
-    }
-    /* no step of 32 stones thrown at the hill gains energy */
-    CHECK(worst_gain_j < ENERGY_NOISE_J);
-    /* and all of them come to rest and sleep within 30 s */
-    CHECK_INT(fixture->bodies.awake_count, 0);
-    printf("  bodies: 32 stones on the hill for 30 s: largest energy gain in a step %.1e J\n",
-           worst_gain_j);
-}
-
-TEST_F(BodiesFixture, a_fast_body_does_not_go_through_the_ground) {
-    fixture_hill(fixture);
-    const Vec3 aims[] = { { 0, 0, -BULLET_MPS }, { BULLET_MPS, 0, 0 }, { 5 * BULLET_MPS, 0, -9 } };
-    float deepest_m = 0;
-    for (int32_t a = 0; a < 3; a++) {
-        Vec3 from = { 50, 64, 1.5f }; /* west of the hill, which rises to 2.5 m at x = 64 */
-        BodySpawn stone = body_spawn_sphere(from, STONE_RADIUS_M, STONE_MASS_KG);
-        stone.vel_mps = aims[a];
-        BodyId id = bodies_add(&fixture->bodies, &stone);
-        for (int32_t i = 0; i < SIM_HZ; i++) {
-            fixture_run(fixture, 1);
-            float ground_z = terrain_height(&fixture->ground, fixture->bodies.pos_x[id],
-                                            fixture->bodies.pos_y[id]);
-            deepest_m = fmaxf(deepest_m, ground_z - (fixture->bodies.pos_z[id] - STONE_RADIUS_M));
-        }
-        bodies_remove(&fixture->bodies, id);
-    }
-    /* a stone at 60 and at 300 m/s (33 and 167 radii per step) never ends a step underground */
-    CHECK(deepest_m < SUNK_TOLERANCE_M);
-    printf("  bodies: stones at 60 and 300 m/s: deepest below the surface %.1e m\n",
-           (double)deepest_m);
-}
-
-/* in a crease or a pit the ground under the body changes slope with every
- * millimetre, which must not feed it energy */
-TEST_F(BodiesFixture, stones_on_rough_ground_come_to_rest) {
-    fixture->props = TURF;
-    fixture_fill_with_air(fixture);
-    Rng rng;
-    rng_seed(&rng, 7);
-    for (int32_t i = 0; i < FIXTURE_POSTS * FIXTURE_POSTS; i++) {
-        fixture->ground.height[i] = ROUGHNESS_M * rng_unit(&rng);
-    }
-    for (int32_t i = 0; i < FIXTURE_CAPACITY; i++) {
-        Vec3 from = { 10 + 100 * rng_unit(&rng), 10 + 100 * rng_unit(&rng), 2 * ROUGHNESS_M };
-        BodySpawn stone = body_spawn_sphere(from, STONE_RADIUS_M, STONE_MASS_KG);
-        bodies_add(&fixture->bodies, &stone);
-    }
-    fixture_run(fixture, 30 * SIM_HZ);
-    /* 64 stones dropped on 1.5 m bumps all sleep within 30 s */
-    CHECK_INT(fixture->bodies.awake_count, 0);
-}
-
 TEST_F(BodiesFixture, a_jump_needs_the_ground) {
     BodySpawn walker = block_on_incline(0);
     walker.radius_m = WALKER_RADIUS_M;
@@ -366,69 +275,6 @@ TEST_F(BodiesFixture, a_jump_needs_the_ground) {
     CHECK(jump_if_grounded(&fixture->bodies, id));
 }
 
-TEST_F(BodiesFixture, a_body_leaves_the_ground_at_an_edge) {
-    fixture->props = ELASTIC_ICE;
-    shape_cliff(&fixture->ground);
-    BodySpawn slider = block_on_incline(0);
-    slider.pos = (Vec3){ CLIFF_EDGE_X_M - 2, FIXTURE_Y_M, CLIFF_HEIGHT_M + BLOCK_RADIUS_M };
-    slider.vel_mps = (Vec3){ 5, 0, 0 };
-    BodyId id = bodies_add(&fixture->bodies, &slider);
-    bool grounded_on_top = true, grounded_in_the_air = false;
-    for (int32_t i = 0; i < SIM_HZ; i++) {
-        fixture_run(fixture, 1);
-        float x = fixture->bodies.pos_x[id];
-        float gap_m = fixture->bodies.pos_z[id] - BLOCK_RADIUS_M -
-                      terrain_height(&fixture->ground, x, FIXTURE_Y_M);
-        bool grounded = bodies_is_grounded(&fixture->bodies, id);
-        bool past_the_face = x > CLIFF_EDGE_X_M + 1 + BLOCK_RADIUS_M;
-        grounded_on_top = grounded_on_top && (x > CLIFF_EDGE_X_M || grounded);
-        grounded_in_the_air = grounded_in_the_air || (past_the_face && gap_m > 0.05f && grounded);
-    }
-    /* sliding along the top it is grounded */
-    CHECK(grounded_on_top);
-    /* falling past the cliff, 5 cm or more above the ground, it is not */
-    CHECK(!grounded_in_the_air);
-    /* and it did go over the edge */
-    CHECK(fixture->bodies.pos_x[id] > CLIFF_EDGE_X_M + 2);
-}
-
-/* a frictionless slider in a parabolic trough z = k x^2 / 2 swings like a
- * pendulum of length 1 / k: period 2 pi / sqrt(g k) for small swings */
-TEST_F(BodiesFixture, a_slider_in_a_bowl_keeps_its_period_and_energy) {
-    fixture->props = ELASTIC_ICE;
-    shape_bowl(&fixture->ground);
-    const float start_m = 20; /* twenty 1 m facets up the side, where the slope is 0.1 */
-    const double curvature = BOWL_CURVATURE_PER_M;
-    BodySpawn slider = block_on_incline(0);
-    slider.pos.x = BOWL_CENTRE_X_M + start_m;
-    slider.pos.z = terrain_height(&fixture->ground, slider.pos.x, FIXTURE_Y_M) + BLOCK_RADIUS_M;
-    BodyId id = bodies_add(&fixture->bodies, &slider);
-    fixture_run(fixture, 1);
-    double start_j = fixture_energy_j(&fixture->bodies, id), lowest = 0, highest = 0;
-    double swing_j = (double)BLOCK_MASS_KG * G_MPS2 * 0.5 * curvature * (double)(start_m * start_m);
-    int32_t steps = 1, swings = 0;
-    const int32_t wanted_swings = 4;
-    while (swings < wanted_swings && steps < 240 * SIM_HZ) {
-        float side_before = fixture->bodies.pos_x[id] - BOWL_CENTRE_X_M;
-        fixture_run(fixture, 1);
-        steps++;
-        swings += side_before < 0 && fixture->bodies.pos_x[id] - BOWL_CENTRE_X_M >= 0;
-        double drift = (fixture_energy_j(&fixture->bodies, id) - start_j) / swing_j;
-        lowest = fmin(lowest, drift);
-        highest = fmax(highest, drift);
-    }
-    double period_s = 2 * (double)PI_F / sqrt(G_MPS2 * curvature);
-    double measured_s = (double)steps / SIM_HZ / (wanted_swings - 0.25);
-    /* it swings with period 2 pi / sqrt(g k) */
-    CHECK_REL(measured_s, period_s, BOWL_PERIOD_TOLERANCE);
-    /* it never gains energy */
-    CHECK(highest < BOWL_ENERGY_GAIN_TOLERANCE);
-    /* and keeps 99 % of it over four swings */
-    CHECK(lowest > -BOWL_ENERGY_LOSS_TOLERANCE);
-    printf("  bodies: slider in a bowl: period %.3f s (%.3f), energy %+.1e to %+.1e of the swing\n",
-           measured_s, period_s, lowest, highest);
-}
-
 /* float32 heights are coarser far from zero; rolling must not care */
 TEST_F(BodiesFixture, a_sphere_rolls_the_same_high_up) {
     fixture->props = GRIPPY;
@@ -450,15 +296,13 @@ TEST_F(BodiesFixture, a_sphere_rolls_the_same_high_up) {
 
 /* a ball resting on a plane that rises `rise_per_m` to the east */
 static BodySpawn ball_on_incline(float rise_per_m) {
-    float up = 1 / sqrtf(1 + rise_per_m * rise_per_m);
-    Vec3 centre = { FIXTURE_X_M, FIXTURE_Y_M, rise_per_m * FIXTURE_X_M + BALL_RADIUS_M / up };
+    Vec3 centre = { FIXTURE_X_M, FIXTURE_Y_M, rise_per_m * FIXTURE_X_M + BALL_RADIUS_M };
     return body_spawn_sphere(centre, BALL_RADIUS_M, BALL_MASS_KG);
 }
 
 /* an upright capsule, which cannot roll: the stand-in for a block */
 static BodySpawn block_on_incline(float rise_per_m) {
-    float up = 1 / sqrtf(1 + rise_per_m * rise_per_m);
-    Vec3 centre = { FIXTURE_X_M, FIXTURE_Y_M, rise_per_m * FIXTURE_X_M + BLOCK_RADIUS_M / up };
+    Vec3 centre = { FIXTURE_X_M, FIXTURE_Y_M, rise_per_m * FIXTURE_X_M + BLOCK_RADIUS_M };
     BodySpawn block = body_spawn_sphere(centre, BLOCK_RADIUS_M, BLOCK_MASS_KG);
     block.height_m = BLOCK_HEIGHT_M;
     block.kind = BODY_KIND_BLOCK;
@@ -492,17 +336,4 @@ static bool jump_if_grounded(Bodies *bodies, BodyId id) {
     }
     bodies_apply_impulse(bodies, id, (Vec3){ 0, 0, bodies->mass_kg[id] * JUMP_MPS });
     return true;
-}
-
-static void shape_bowl(Terrain *t) {
-    for (int32_t i = 0; i < FIXTURE_POSTS * FIXTURE_POSTS; i++) {
-        float from_centre_m = (float)(i % FIXTURE_POSTS) - BOWL_CENTRE_X_M;
-        t->height[i] = 0.5f * BOWL_CURVATURE_PER_M * from_centre_m * from_centre_m;
-    }
-}
-
-static void shape_cliff(Terrain *t) {
-    for (int32_t i = 0; i < FIXTURE_POSTS * FIXTURE_POSTS; i++) {
-        t->height[i] = i % FIXTURE_POSTS <= CLIFF_EDGE_X_M ? CLIFF_HEIGHT_M : 0;
-    }
 }
