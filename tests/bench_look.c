@@ -61,7 +61,7 @@ BENCH(look_submit, "look upload + submit (meadow, walking)", BENCH_PART, SUBMIT_
     walk_close(&walk);
 }
 
-BENCH(look_gpu, "gpu 3D view (meadow, walking)", BENCH_PART, GPU_BUDGET_US) {
+BENCH(look_gpu, "look gpu (meadow, walking)", BENCH_PART, GPU_BUDGET_US) {
     static Walk walk;
     const Input ahead = { .move = { 0, 1 }, .aim = { 0, 1 } };
     if (walk_open(&walk) && walk_open_gl(&walk, bench)) {
