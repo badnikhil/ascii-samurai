@@ -107,7 +107,6 @@ typedef struct {
     float width[BATCH_BLADES], tone[BATCH_BLADES], brightness[BATCH_BLADES];
     /* stand_on_ground, and in the side view stand_in_side_view */
     float ground_m[BATCH_BLADES];
-    float down_rows[BATCH_BLADES]; /* the blade is drawn this many figure rows below its place */
     uint8_t flags[BATCH_BLADES];
     bool is_out[BATCH_BLADES]; /* of the slab: not drawn */
 } BladeBatch;
@@ -389,7 +388,6 @@ static void bend_around(const Canvas *c, BladeBatch *batch, float upright_light)
 static void stand_on_ground(const Canvas *c, BladeBatch *batch) {
     for (int32_t i = 0; i < batch->count; i++) {
         batch->ground_m[i] = terrain_height(c->terrain, batch->foot_x[i], batch->foot_y[i]);
-        batch->down_rows[i] = 0;
         batch->flags[i] = 0;
         batch->is_out[i] = false;
     }
@@ -399,21 +397,16 @@ static bool is_side_view(const ViewFrame *f) {
     return f->row_per_y_m == 0;
 }
 
-/* The side view cuts the ground away in front of her and draws its surface along the bottom edge of
- * the cells that the height in the middle of each column falls in. A blade stands on that line, or
- * there would be sky or earth between them: one behind the cut on the surface of its own ground,
- * one in front of it on the line of the cut. */
+/* The side view cuts the ground away in front of her: a blade there stands on the line of the cut,
+ * not on ground that is not drawn. */
 static void stand_in_side_view(const Canvas *c, BladeBatch *batch) {
     const ViewFrame *f = c->frame;
     for (int32_t i = 0; i < batch->count; i++) {
         const float behind_m = batch->foot_y[i] - f->focus.y;
-        const int32_t col = floor_to_i32((batch->foot_x[i] - f->origin.x) * f->cpm);
-        const Vec3 ground = { view_column_x(f, col), fmaxf(batch->foot_y[i], f->focus.y), 0 };
-        const float ground_m = terrain_height(c->terrain, ground.x, ground.y);
+        const float ground_m =
+            terrain_height(c->terrain, batch->foot_x[i], fmaxf(batch->foot_y[i], f->focus.y));
         const Vec3 foot = { batch->foot_x[i], batch->foot_y[i], ground_m };
-        const float row = view_project(f, foot).row;
         batch->ground_m[i] = ground_m;
-        batch->down_rows[i] = ((float)(floor_to_i32(row) + 1) - row) * FINE_SCALE;
 
         const SlabLook look = view_slab_look(f, foot, batch->tip_up[i]);
         batch->is_out[i] = look.slab == SLAB_OUT;
@@ -435,7 +428,7 @@ static void lay_strokes(StrokeBatch *restrict strokes, const BladeBatch *restric
         const float tip_up = batch->tip_up[i];
         const ScreenPos foot =
             view_project(&f, (Vec3){ batch->foot_x[i], batch->foot_y[i], batch->ground_m[i] });
-        const float col = foot.col * FINE_SCALE, row = foot.row * FINE_SCALE + batch->down_rows[i];
+        const float col = foot.col * FINE_SCALE, row = foot.row * FINE_SCALE;
         const float bend_cols = batch->tip_east[i] * f.cpm * FINE_SCALE;
         const float bend_rows = -batch->tip_north[i] * f.row_per_y_m * FINE_SCALE;
         const float climb_rows = -tip_up * f.row_per_z_m * FINE_SCALE;

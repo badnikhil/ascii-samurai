@@ -3,50 +3,26 @@
 #include "grass_draw.h"
 #include "grass_trail.h"
 
-/* the bare ground's own colour where nothing is drawn (eye.c), and how much of its light the grass
- * over it takes away. The shade is painted in this colour whatever the ground's is: once snow or
- * ash colour the ground, darken what is there instead. */
-static const Rgb SOIL_COLOUR = { 28, 27, 24 };
+/* how much of the light on the ground the grass over it takes away */
 #define CANOPY_SHADE 0.8f
 /* flat shoots cover the soil and lie in the light: blades and the gaps between them */
 static const Rgb MAT_COLOUR = { 22, 42, 17 };
 
-enum { LEVELS = UINT8_MAX + 1 };
-
-typedef struct {         /* by the byte that a field holds */
-    Rgb soil[LEVELS];    /* the shaded soil, by the cover */
-    float share[LEVELS]; /* of the shoots that lie, by the level */
-} Tones;
-
-static Tones tones_make(void);
-static void shade_row(const Grass *grass, const ViewFrame *frame, Grid *world, int32_t row,
-                      const Tones *tones);
-static Rgb blend(Rgb a, Rgb b, float t);
+static void shade_row(const Grass *grass, const ViewFrame *frame, Grid *world, int32_t row);
+static Cell shaded(Cell ground, float light, float mat);
 
 void grass_shade_ground(const Grass *grass, const ViewFrame *frame, Grid *world) {
     if (!grass_has_blades_to_show(grass, frame)) {
         return;
     }
-    const Tones tones = tones_make();
     for (int32_t row = 0; row < world->rows; row++) {
-        shade_row(grass, frame, world, row, &tones);
+        shade_row(grass, frame, world, row);
     }
-}
-
-static Tones tones_make(void) {
-    Tones tones;
-    for (int32_t level = 0; level < LEVELS; level++) {
-        const float light = 1 - CANOPY_SHADE * (float)level / UINT8_MAX;
-        tones.soil[level] = rgb_scaled(SOIL_COLOUR, light);
-        tones.share[level] = grass_lying_share((uint8_t)level);
-    }
-    return tones;
 }
 
 /* One sample for every two cells side by side: together they are as high as they are wide.
  * PERF: 0.30 -> 0.16 ms per frame against a sample for each. */
-static void shade_row(const Grass *grass, const ViewFrame *frame, Grid *world, int32_t row,
-                      const Tones *tones) {
+static void shade_row(const Grass *grass, const ViewFrame *frame, Grid *world, int32_t row) {
     const GroundRect bounds = ground_bounds(grass->grid);
     const int32_t row_start = row * world->cols;
     const int32_t first = -(frame->origin_col & 1); /* the same pairs wherever the picture begins */
@@ -61,17 +37,21 @@ static void shade_row(const Grass *grass, const ViewFrame *frame, Grid *world, i
         }
         const GroundTaps taps = ground_taps(grass->grid, pos);
         const float left = 1 - ground_sample_u8(grass->wear, taps) * (1.0f / UINT8_MAX);
-        const float cover = ground_sample_u8(grass->cover, taps) * left;
-        if (cover >= 1) {
-            const float flat = tones->share[(int32_t)ground_sample_u8(grass->lying, taps)];
-            const Rgb colour =
-                blend(tones->soil[(int32_t)cover], MAT_COLOUR, flat * cover * (1.0f / UINT8_MAX));
-            world->cells[west] = world->cells[east] = cell_glyph(GLYPH_FILL, colour);
+        const float cover = ground_sample_u8(grass->cover, taps) * left * (1.0f / UINT8_MAX);
+        if (cover > 0) {
+            const float level = ground_sample_u8(grass->lying, taps);
+            const float mat = level >= 1 ? cover * grass_lying_share((uint8_t)level) : 0;
+            for (int32_t i = west; i <= east; i++) {
+                world->cells[i] = shaded(world->cells[i], 1 - CANOPY_SHADE * cover, mat);
+            }
         }
     }
 }
 
-static Rgb blend(Rgb a, Rgb b, float t) {
-    return (Rgb){ (uint8_t)lerpf(a.r, b.r, t), (uint8_t)lerpf(a.g, b.g, t),
-                  (uint8_t)lerpf(a.b, b.b, t) };
+static Cell shaded(Cell ground, float light, float mat) {
+    const float bare = light * (1 - mat);
+    return (Cell){ .glyph = ground.glyph,
+                   .r = (uint8_t)((float)ground.r * bare + (float)MAT_COLOUR.r * mat),
+                   .g = (uint8_t)((float)ground.g * bare + (float)MAT_COLOUR.g * mat),
+                   .b = (uint8_t)((float)ground.b * bare + (float)MAT_COLOUR.b * mat) };
 }

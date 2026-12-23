@@ -62,14 +62,21 @@ bool view_out_init(ViewOut *out, int32_t cols, int32_t rows) {
         view_out_free(out);
         return false;
     }
-    out->height_rows = calloc((size_t)HEIGHT_ROWS * (size_t)out->world.cols, sizeof(float));
-    out->top_rows = calloc((size_t)out->world.cols, sizeof(int32_t));
-    out->x_cells = calloc((size_t)out->world.cols, sizeof(int32_t));
-    if (!out->height_rows || !out->top_rows || !out->x_cells) {
+    out->top_rows = calloc((size_t)out->world.cols, sizeof *out->top_rows);
+    out->ground_palette = malloc(sizeof *out->ground_palette);
+    out->behind_palette = malloc(sizeof *out->behind_palette);
+    if (!out->top_rows || !out->ground_palette || !out->behind_palette) {
         fprintf(stderr, "view: cannot allocate the ground pass scratch\n");
         view_out_free(out);
         return false;
     }
+    if (!ground_sheet_init(&out->ground_sheet, out->world.cols) ||
+        !ground_sheet_init(&out->cut_sheet, out->world.cols)) {
+        view_out_free(out);
+        return false;
+    }
+    ground_palette_make(out->ground_palette);
+    ground_behind_make(out->behind_palette);
     return true;
 }
 
@@ -78,12 +85,14 @@ void view_out_free(ViewOut *out) {
     grid_free(&out->fine);
     grid_free(&out->hero);
     grid_free(&out->sky);
-    free(out->height_rows);
+    ground_sheet_free(&out->ground_sheet);
+    ground_sheet_free(&out->cut_sheet);
     free(out->top_rows);
-    free(out->x_cells);
-    out->height_rows = NULL;
+    free(out->ground_palette);
+    free(out->behind_palette);
     out->top_rows = NULL;
-    out->x_cells = NULL;
+    out->ground_palette = NULL;
+    out->behind_palette = NULL;
 }
 
 /* the horizontal half is the same in every view; the table row adds the vertical half */
@@ -301,9 +310,9 @@ static void resolve_row(Grid world, Grid fine, int32_t row) {
             }
             continue;
         }
-        const uint8_t glyph = world.cells[i].glyph;
-        /* a fill is no ink but what shows between the strokes of the figures in front of it */
-        if (glyph != GLYPH_NONE && glyph != GLYPH_FILL) {
+        if (world.flags[i] & CELL_PAPER) {
+            world.cells[i].glyph = GLYPH_PAPER; /* it shows between the strokes in front of it */
+        } else if (world.cells[i].glyph != GLYPH_NONE) {
             clear_cell(world, i);
         }
     }

@@ -151,8 +151,4 @@ static inline float terrain_catchment_m2(const Terrain *t, float x, float y) {
     float root_m = (float)t->catchment[ix + (ptrdiff_t)iy * t->posts_x] / CATCHMENT_STEPS_PER_M;
     return root_m * root_m;
 }
-
-static inline bool terrain_checker_light(float x, float y) { /* 1 m squares, alternating */
-    return ((floor_to_i32(x) + floor_to_i32(y)) & 1) != 0;
-}
 #endif

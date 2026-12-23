@@ -53,7 +53,7 @@ screen, and S is towards you.
 | X | left stick click | sit (no use yet) | `sit` |
 | V | Back | switch view: top-down / side | `view` |
 | Z | right stick click | zoom, cycling the zoom from the settings (20 m across by default) -> twice as wide -> twice as close -> back | `zoom` |
-| M | | map: the whole island from above, and back; the squares are 100 m | `map` |
+| M | | map: the whole island from above, and back; a height line every 10 m | `map` |
 | F1 | | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) | `debug_hud` |
 | F11 | | toggle fullscreen | `fullscreen` |
 | Esc | Start | pause menu | `pause` |
@@ -123,6 +123,14 @@ streams in light blue. `--scene flat` and `--scene core` are small level grounds
 
 `src/terrain_island.c` lays out the coast and the ridge, `src/terrain_erosion.c` cuts the valleys, fills the pits
 and limits the slopes, and `src/terrain.h` answers height, slope, normal and how much land drains through a point.
+
+### What the ground looks like
+
+`src/ground_material.h` holds the one rule for what lies where: earth, sand below 1.2 m, wet sand at the water, rock
+on steep slopes, pebbles in stream beds. `src/ground_palette.c` has the colours and the glyphs of each,
+`src/ground_look.c` the patterns (crumbs, ripples, cracks, height lines, waves, and the soil in the cut of the side
+view), and `src/terrain_draw_topdown.c` and `src/terrain_draw_side.c` put them on the picture. A pattern belongs to a
+place in the world, so `src/ground_sheet.c` keeps it from frame to frame and only works out what comes into sight.
 
 ## Grass, wind and solid things
 

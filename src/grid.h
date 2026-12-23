@@ -28,7 +28,7 @@
 #define SKY_STEPS_Y 12
 #define SKY_STEPS 72 /* SKY_STEPS_X * SKY_STEPS_Y, a plain number for the shader's text */
 #define SKY_PLACES 4
-#define SKY_DIAGONAL 128 /* above every glyph; GLYPH_REACHED stays apart */
+#define SKY_DIAGONAL 128           /* above every glyph; GLYPH_REACHED stays apart */
 #if GLYPH_COUNT > SKY_DIAGONAL - 1 /* the last one with the bit added must not be GLYPH_REACHED */
 #error "the glyph numbers do not leave SKY_DIAGONAL free"
 #endif
@@ -48,7 +48,7 @@ enum {
     GLYPH_STROKE_BAR,                  /* | / \ heavy and from edge to edge: long thin things */
     GLYPH_STROKE_SLASH,
     GLYPH_STROKE_BACKSLASH,
-    GLYPH_FILL /* every pixel of the cell (a full block leaves the font's margin free) */
+    GLYPH_PAPER /* no ink: ground that shows nothing but its paper (CELL_PAPER) */
 };
 
 #define CELL_ASPECT 2.0f /* a cell is twice as tall as wide: rows per metre = cells / 2 */
@@ -68,6 +68,11 @@ enum {
 /* Gives its own light (a flame, a lantern): its colour goes to the screen as it is, at any hour.
  * What shines in the sky is in ViewOut.sky instead, which only adds light. */
 #define CELL_EMISSIVE 0x04
+/* The upper bits: the paper round the ink of a solid cell, as cell_paper(step). 0 is the plain dark
+ * earth. Step n has the ink's own colour at (n / CELL_PAPER_STEPS)^2 of its light. */
+#define CELL_PAPER_SHIFT 3
+#define CELL_PAPER_STEPS 32
+#define CELL_PAPER (0xff & ~((1 << CELL_PAPER_SHIFT) - 1))
 
 typedef struct {
     uint8_t r, g, b;
@@ -110,6 +115,10 @@ static inline Cell cell_of(char ch, Rgb colour) {
     bool printable = ch >= GLYPH_FIRST && ch < GLYPH_FIRST + GLYPH_ASCII_COUNT;
     uint8_t glyph = printable ? (uint8_t)(ch - GLYPH_FIRST) : GLYPH_NONE;
     return (Cell){ glyph, colour.r, colour.g, colour.b };
+}
+
+static inline uint8_t cell_paper(int32_t step) {
+    return (uint8_t)(step << CELL_PAPER_SHIFT);
 }
 
 static inline bool grid_contains(const Grid *g, CellPos at) {
