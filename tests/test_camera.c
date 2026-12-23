@@ -17,6 +17,7 @@
 #define SCREEN_H_M (SCREEN_H_C / CPM)
 #define LOOK_AHEAD 0.1f
 #define LONG_STEPS (3 * SIM_HZ)
+#define STEADY_STEPS (8 * SIM_HZ) /* until she runs at her full speed, to a millimetre a second */
 #define EPS_M 1e-3f
 #define SCREEN_COLS 320
 #define SCREEN_ROWS 90
@@ -271,19 +272,19 @@ TEST_F(Play, picture_moves_evenly_from_frame_to_frame) {
     }
 }
 
-/* up and down a slope of 1 in the side view: the ground's spring moves the picture */
+/* up and down a slope of 0.25 in the side view: the ground's spring moves the picture */
 TEST_F(Play, picture_moves_evenly_on_a_slope) {
     Terrain *t = &fixture->scene.sim.terrain;
     for (int32_t i = 0; i < t->posts_x * t->posts_y; i++) {
-        t->height[i] = clampf((float)(i % t->posts_x) - 50, 0, 8);
+        t->height[i] = clampf(((float)(i % t->posts_x) - 50) / 4, 0, 2);
     }
     terrain_update_height_bounds(t);
     fixture->scene.view = VIEW_SIDE;
     play(fixture, 2 * LONG_STEPS);
     fixture->input.held[ACT_RUN] = true;
     fixture->input.move = (Vec2){ 1, 0 };
-    CHECK(show(fixture, 3).jerk_px < MAX_JERK_PX);
-    CHECK(fixture->scene.sim.world.ents[fixture->scene.marker].pos.z > 7);
+    CHECK(show(fixture, 5).jerk_px < MAX_JERK_PX);
+    CHECK_NEAR(fixture->scene.sim.world.ents[fixture->scene.marker].pos.z, 2, 0.01);
     fixture->input.move = (Vec2){ -1, 0 };
     CHECK(show(fixture, 3).jerk_px < MAX_JERK_PX);
 }
@@ -311,7 +312,7 @@ TEST_F(Play, zoom_moves_a_little_in_every_frame_also_when_z_interrupts_it) {
 TEST_F(Play, view_switch_leaves_her_where_she_is_and_then_glides_to_her_row) {
     fixture->input.move = (Vec2){ 1, 0 };
     fixture->input.held[ACT_RUN] = true;
-    play(fixture, LONG_STEPS);
+    play(fixture, STEADY_STEPS);
     OnScreen before = hero_on_screen(fixture, 1);
     press(fixture, ACT_VIEW);
     CHECK_INT(fixture->scene.view, VIEW_SIDE);
@@ -387,6 +388,7 @@ static bool play_setup(Play *fixture) {
         return false;
     }
     scene_set_look_ahead(&fixture->scene, 10);
+    sim_set_hero_pace(&fixture->scene.sim, (HeroPace){ HERO_WALK_MPS, HERO_RUN_MPS, 0 });
     fixture->input = input_neutral();
     return view_out_init(&fixture->out, SCREEN_COLS, SCREEN_ROWS);
 }
@@ -426,7 +428,7 @@ static OnScreen hero_on_screen(Play *p, float alpha) {
 static void check_stands_still_on_the_screen(Play *p, Vec2 direction) {
     p->input.move = direction;
     p->input.held[ACT_RUN] = true;
-    play(p, LONG_STEPS);
+    play(p, STEADY_STEPS);
     OnScreen first = hero_on_screen(p, 0);
     for (int32_t frame = 0; frame < 48; frame++) {
         float at_step = (float)frame * SIM_HZ / 144;

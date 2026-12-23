@@ -280,6 +280,7 @@ static bool app_init(App *app) {
         goto fail;
     }
     scene_set_look_ahead(&app->scene, s->look_ahead_pct);
+    sim_set_hero_pace(&app->scene.sim, s->hero_pace);
     if (app->args.start_day) { /* wins over the day and hour of the scene */
         scene_start_at(&app->scene, app->args.start_day, app->args.start_hour * CLOCK_HOUR_S);
     }

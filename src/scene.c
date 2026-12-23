@@ -1,7 +1,5 @@
 #include "scene.h"
 
-#define MARKER_RADIUS_M 0.3f
-#define MARKER_HEIGHT_M 1.7f
 #define TIME_SCALE_COUNT 3
 
 static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, wide, close */
@@ -23,7 +21,7 @@ bool scene_init(Scene *s, const SceneConfig *config) {
     if (!sim_init(&s->sim, &sim_config)) {
         return false;
     }
-    s->marker = world_add_entity(&s->sim.world, (Vec3){ 0 }, MARKER_RADIUS_M, MARKER_HEIGHT_M);
+    s->marker = world_add_entity(&s->sim.world, (Vec3){ 0 }, HERO_RADIUS_M, HERO_HEIGHT_M);
     sim_set_hero(&s->sim, s->marker);
     s->def->setup(&s->sim);
     s->camera = (CameraRig){ .cells_per_metre = config->cells_per_metre };

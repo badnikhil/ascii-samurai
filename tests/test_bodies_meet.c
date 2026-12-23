@@ -355,9 +355,10 @@ TEST_F(Yard, a_stone_that_passes_behind_a_post_flies_on) {
     CHECK_NEAR(position(&fixture->base.bodies, id).x, 25, 1e-4);
 }
 
-/* Something carried at 3 m/s, an upright capsule: a stone at rest is knocked away at (1 + e) 3,
- * one thrown at its chest comes back, and nothing slows it down. */
-TEST_F(Yard, a_carried_capsule_knocks_stones_away_and_is_not_moved) {
+/* Something carried at 3 m/s, an upright capsule of 55 kg: a stone of 1.4 kg in its way leaves at
+ * (1 + e) 3 M / (M + m), one over its head is left alone. Of its own speed it keeps
+ * (M - e m) / (M + m); then its owner carries it on. */
+TEST_F(Yard, a_carried_capsule_knocks_stones_away_and_feels_it) {
     Bodies *b = &fixture->base.bodies;
     BodySpawn walker = body_spawn_sphere((Vec3){ 20, 20, 0.3f }, 0.3f, 55);
     walker.height_m = 1.7f;
@@ -366,12 +367,15 @@ TEST_F(Yard, a_carried_capsule_knocks_stones_away_and_is_not_moved) {
     BodyId id = bodies_add(b, &walker);
     BodyId waist = throw_stone(fixture, (Vec3){ 20.5f, 20, 1 }, (Vec3){ 0, 0, 3 });
     BodyId above = throw_stone(fixture, (Vec3){ 20.5f, 20, 1.9f }, (Vec3){ 0, 0, 3 });
+    float slowest_mps = 3;
     for (int32_t i = 0; i < 12; i++) {
         float x = 20 + 3 * SIM_DT_S * (float)i;
         bodies_carry(b, id, (Vec3){ x, 20, 0.3f }, (Vec3){ x + 3 * SIM_DT_S, 20, 0.3f }, SIM_DT_S);
         run(fixture, 1);
+        slowest_mps = fminf(slowest_mps, velocity(b, id).x);
     }
-    CHECK_NEAR(velocity(b, waist).x, 4.5, 1e-3);
+    CHECK_NEAR(velocity(b, waist).x, 4.5f * 55 / (55 + MASS_KG), 1e-3);
+    CHECK_NEAR(slowest_mps, 3 * (55 - 0.5f * MASS_KG) / (55 + MASS_KG), 1e-3);
     CHECK_NEAR(velocity(b, above).x, 0, 0);
     CHECK_NEAR(position(b, id).x, 20.6, 1e-4);
 }

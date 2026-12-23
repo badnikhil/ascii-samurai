@@ -28,6 +28,7 @@
 /*  4 wind field */
 #include "wind.h"
 /*  5 agents decide */
+#include "hero.h"
 /*  6 bodies */
 #include "bodies.h"
 #include "colliders.h"
@@ -93,11 +94,12 @@ typedef struct Sim {
     WindField wind;
     /*  5 agents decide */
     int32_t hero_entity; /* index in world.ents of the body the input drives, or SIM_NO_HERO */
+    Hero hero;           /* what moves that body */
     /*  6 bodies */
     Colliders colliders; /* the solid things that do not move, added by whoever owns them */
     World world;
     Bodies bodies;    /* the one pool: all that moves meets in it */
-    BodyId hero_body; /* the hero as the other bodies feel her: carried along, never pushed */
+    BodyId hero_body; /* the hero as the other bodies feel her: carried along */
     Stones stones;
     /*  7 hero body */
     /*  8 vegetation */
@@ -120,9 +122,10 @@ MUST_CHECK bool sim_init(Sim *sim, const SimConfig *config);
 MUST_CHECK bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x,
                                       int32_t posts_y);
 void sim_shutdown(Sim *sim); /* safe after a failed sim_init and when called twice */
-void sim_set_hero(Sim *sim, int32_t entity); /* an index that is no entity means no hero */
-void sim_place_hero(Sim *sim, Vec2 at_m);    /* onto the ground there, at rest; no hero: nothing */
-void sim_step(Sim *sim, const Input *in);    /* one fixed step of SIM_DT_S */
+void sim_set_hero(Sim *sim, int32_t entity);     /* an index that is no entity means no hero */
+void sim_set_hero_pace(Sim *sim, HeroPace pace); /* HERO_WALK_MPS and so on until then */
+void sim_place_hero(Sim *sim, Vec2 at_m); /* onto the ground there, at rest; no hero: nothing */
+void sim_step(Sim *sim, const Input *in); /* one fixed step of SIM_DT_S */
 /* clock_set_calendar, and the light of that moment with it */
 void sim_set_calendar(Sim *sim, int32_t day_of_year, double day_s);
 
@@ -132,4 +135,5 @@ uint32_t sim_step_count(const Sim *sim);
 double sim_time_s(const Sim *sim);         /* simulated real seconds since sim_init */
 const SimClock *sim_clock(const Sim *sim); /* for the calendar: time of day, day, season, year */
 const SkyLight *sim_sky(const Sim *sim);
+HeroMotion sim_hero_motion(const Sim *sim); /* zeroed without a hero */
 #endif

@@ -7,19 +7,11 @@
 #include "physics_constants.h"
 #include "rng.h"
 
-#define HERO_WALK_MPS 3.0f
-#define HERO_RUN_MPS 6.0f
-#define HERO_MASS_KG 55.0f
-#define HERO_RESTITUTION 0.1f /* flesh and cloth hardly throw a stone back; not measured */
-#define HERO_FRICTION 0.5f
-
 static GroundRect ground_extent_of(const Terrain *terrain);
-static void hero_apply_input(World *world, const Terrain *terrain, int32_t hero_entity,
-                             const Input *in);
 static void hero_apply_throw(Sim *sim, const Input *in);
-static BodyId add_hero_body(Bodies *bodies, const Entity *hero);
-static Vec3 hero_body_at(const Entity *hero, Vec3 feet);
+static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surface);
 static void hero_carry_body(Sim *sim);
+static void hero_end_step(Sim *sim, const Entity *before);
 static Vec2 activity_centre(const Sim *sim);
 
 bool sim_init(Sim *sim, const SimConfig *config) {
@@ -48,6 +40,7 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     wind_init(&sim->wind, rng_stream_seed(config->seed, RNG_STREAM_WIND), activity_centre(sim),
               clock_calendar_day(&sim->clock));
     /*  5 agents decide */
+    hero_init(&sim->hero);
     /*  6 bodies */
     world_init(&sim->world, config->seed);
     sim->hero_body = BODY_NONE;
@@ -109,7 +102,11 @@ void sim_set_hero(Sim *sim, int32_t entity) {
     if (sim->hero_body != BODY_NONE) {
         bodies_remove(&sim->bodies, sim->hero_body);
     }
-    sim->hero_body = is_entity ? add_hero_body(&sim->bodies, &sim->world.ents[entity]) : BODY_NONE;
+    sim->hero_body = is_entity ? hero_body_add(&sim->bodies, &sim->world.ents[entity]) : BODY_NONE;
+}
+
+void sim_set_hero_pace(Sim *sim, HeroPace pace) {
+    sim->hero.pace = pace;
 }
 
 void sim_place_hero(Sim *sim, Vec2 at_m) {
@@ -123,6 +120,8 @@ void sim_place_hero(Sim *sim, Vec2 at_m) {
     }
     Vec3 feet = { at_m.x, at_m.y, terrain_height(&sim->terrain, at_m.x, at_m.y) };
     entity_place(&sim->world.ents[sim->hero_entity], feet);
+    sim->world.ents[sim->hero_entity].grounded = true;
+    hero_stand_still(&sim->hero);
 }
 
 /* The order is the contract between systems: a system reads what ran earlier in the same step,
@@ -137,14 +136,15 @@ void sim_step(Sim *sim, const Input *in) {
     /*  4 wind field */
     wind_step(&sim->wind, activity_centre(sim), clock_calendar_day(&sim->clock), SIM_DT_S);
     /*  5 agents decide */
+    const SurfaceQuery surface = surface_uniform(&SURFACE_SHORT_GRASS);
     hero_apply_throw(sim, in); /* before the new step: with the speed she really has */
-    hero_apply_input(&sim->world, &sim->terrain, sim->hero_entity, in);
+    const Entity hero_before = hero_apply_input(sim, in, &surface);
     /*  6 bodies */
     world_step(&sim->world, &sim->terrain, &sim->colliders, SIM_DT_S);
     hero_carry_body(sim);
-    SurfaceQuery grass = surface_uniform(&SURFACE_SHORT_GRASS);
-    bodies_step(&sim->bodies, &(BodySurroundings){ &sim->terrain, &grass, &sim->colliders },
+    bodies_step(&sim->bodies, &(BodySurroundings){ &sim->terrain, &surface, &sim->colliders },
                 SIM_DT_S);
+    hero_end_step(sim, &hero_before);
     /*  7 hero body */
     /*  8 vegetation */
     ground_step(&sim->ground, activity_centre(sim), &sim->clock);
@@ -176,6 +176,7 @@ uint32_t sim_hash(const Sim *sim) {
         wind_hash(&sim->wind),
         /*  5 agents decide */
         (uint32_t)sim->hero_entity,
+        hero_hash(&sim->hero),
         /*  6 bodies */
         colliders_hash(&sim->colliders),
         world_hash(&sim->world),
@@ -217,6 +218,13 @@ const SkyLight *sim_sky(const Sim *sim) {
     return &sim->sky;
 }
 
+HeroMotion sim_hero_motion(const Sim *sim) {
+    if (sim->hero_entity == SIM_NO_HERO) {
+        return (HeroMotion){ 0 };
+    }
+    return hero_motion(&sim->hero, &sim->world.ents[sim->hero_entity]);
+}
+
 /* a metre per post, from the world origin, rounded up to whole tiles */
 static GroundRect ground_extent_of(const Terrain *terrain) {
     const int32_t tiles_x = (int32_t)ceilf((float)terrain->posts_x * GROUND_TILES_PER_M);
@@ -224,17 +232,14 @@ static GroundRect ground_extent_of(const Terrain *terrain) {
     return (GroundRect){ 0, 0, tiles_x * GROUND_TILE_CELLS, tiles_y * GROUND_TILE_CELLS };
 }
 
-static void hero_apply_input(World *world, const Terrain *terrain, int32_t hero_entity,
-                             const Input *in) {
-    if (hero_entity == SIM_NO_HERO) {
-        return;
+/* she as she sets out on the step; zeroed without a hero */
+static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surface) {
+    if (sim->hero_entity == SIM_NO_HERO) {
+        return (Entity){ 0 };
     }
-    Entity *hero = &world->ents[hero_entity];
-    entity_set_walk(hero, in->move, in->held[ACT_RUN] ? HERO_RUN_MPS : HERO_WALK_MPS);
-    entity_stop_at_edge(hero, terrain);
-    if (in->pressed[ACT_JUMP]) {
-        entity_jump(hero);
-    }
+    Entity *hero = &sim->world.ents[sim->hero_entity];
+    hero_step_control(&sim->hero, hero, in, &(HeroFooting){ &sim->terrain, surface }, SIM_DT_S);
+    return *hero;
 }
 
 /* the stone leaves the hand when the key is let go */
@@ -245,28 +250,22 @@ static void hero_apply_throw(Sim *sim, const Input *in) {
     }
 }
 
-/* BODY_NONE for an entity that is no upright capsule, wider than it is tall: then she meets none */
-static BodyId add_hero_body(Bodies *bodies, const Entity *hero) {
-    BodySpawn body = { .pos = hero_body_at(hero, hero->pos),
-                       .radius_m = hero->radius_m,
-                       .height_m = hero->height_m,
-                       .mass_kg = HERO_MASS_KG,
-                       .restitution = HERO_RESTITUTION,
-                       .friction = HERO_FRICTION,
-                       .kinematic = true };
-    return bodies_add(bodies, &body);
-}
-
-static Vec3 hero_body_at(const Entity *hero, Vec3 feet) {
-    return (Vec3){ feet.x, feet.y, feet.z + hero->radius_m };
-}
-
 static void hero_carry_body(Sim *sim) {
     if (sim->hero_body != BODY_NONE) {
-        const Entity *hero = &sim->world.ents[sim->hero_entity];
-        bodies_carry(&sim->bodies, sim->hero_body, hero_body_at(hero, hero->prev),
-                     hero_body_at(hero, hero->pos), SIM_DT_S);
+        hero_body_carry(&sim->bodies, sim->hero_body, &sim->world.ents[sim->hero_entity], SIM_DT_S);
     }
+}
+
+static void hero_end_step(Sim *sim, const Entity *before) {
+    if (sim->hero_entity == SIM_NO_HERO) {
+        return;
+    }
+    Entity *hero = &sim->world.ents[sim->hero_entity];
+    if (sim->hero_body != BODY_NONE) {
+        const EntitySurroundings around = { &sim->terrain, &sim->colliders };
+        hero_body_feel(&sim->bodies, sim->hero_body, hero, before, &around, SIM_DT_S);
+    }
+    hero_note_motion(&sim->hero, hero, SIM_DT_S);
 }
 
 /* where the systems that work only around the hero do so; without one, the middle of the map */

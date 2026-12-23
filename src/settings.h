@@ -12,6 +12,7 @@
 #include <stdio.h>
 
 #include "grid.h"
+#include "hero_motion.h"
 #include "input.h"
 #include "night_mode.h"
 #include "view_kind.h"
@@ -23,7 +24,8 @@ typedef struct {
     int32_t look_ahead_pct; /* how far she stands back while running, % of the screen */
     bool fullscreen;
     ViewKind view;
-    NightMode night; /* how dark nights are shown */
+    NightMode night;    /* how dark nights are shown */
+    HeroPace hero_pace; /* her speeds on level ground */
     uint32_t seed;
     bool combat;       /* optional later feature, off by default ("ask later") */
     InputConfig input; /* the key_<action> lines, which input.c reads, and pad_deadzone */
