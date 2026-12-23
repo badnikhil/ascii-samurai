@@ -3,5 +3,5 @@
 #include "selftest.h"
 
 int32_t test_math_run(void) {
-    return test_hash_run();
+    return test_hash_run() + test_vec_run();
 }

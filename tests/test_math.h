@@ -4,4 +4,5 @@
 #include <stdint.h>
 
 int32_t test_hash_run(void);
+int32_t test_vec_run(void);
 #endif
