@@ -18,6 +18,7 @@
 #define ALLOWED_CHARS 96          /* "a whole number from A to B", "one of a|b|c" */
 #define FLOAT_ROUND_TRIP_DIGITS 9 /* always enough to read a float back exactly */
 #define FILE_MAX_BYTES (1 << 20)  /* far above any settings file; a bigger one is not read */
+#define WARNINGS_SHOWN_MAX 20     /* a junk file has one problem per line */
 #define SAVE_PATH_CHARS 512
 #define SAVE_TEMP_SUFFIX ".tmp"
 #define CELL_PX_STEP 2 /* view.h FINE_SCALE: the figure grid halves each cell */
@@ -70,7 +71,7 @@ static const SettingRow ROWS[] = {
       .label = "world seed", .min = 0, .max = INT32_MAX,
       .menu = SETTING_RESTART, .menu_step = 1 },
     { "combat",          SETTING_BOOL,  offsetof(Settings, combat),          "0",
-      .label = "combat, a later feature", .menu = SETTING_LOCKED },
+      .label = "combat", .menu = SETTING_LOCKED },
 };
 /* clang-format on */
 enum { ROW_COUNT = sizeof ROWS / sizeof ROWS[0] };
@@ -88,6 +89,12 @@ typedef struct {
     size_t len;
 } Span;
 
+typedef struct { /* a file read whole */
+    char *bytes; /* owned; NULL when there is no file or it cannot be read */
+    size_t len;
+    const char *error; /* why it cannot be read; NULL when it was read or does not exist */
+} FileBytes;
+
 typedef struct {
     Settings *settings;
     const char *name;
@@ -99,11 +106,16 @@ typedef struct {
 
 static int32_t warn_not_read(const char *path, const char *reason, FILE *warnings);
 static bool warn_not_saved(const char *path, const char *reason, FILE *warnings);
-static bool write_file(const Settings *s, const char *path);
+static FileBytes read_file(const char *path);
+static bool write_file(const Settings *s, const FileBytes *old, const char *path);
+static bool write_updated(const Settings *s, Span old, FILE *out);
+static void write_row(const SettingRow *row, const Settings *s, FILE *out);
+static bool holds_default(const SettingRow *row, const Settings *s);
 
 static Span without_byte_order_mark(Span text);
 static Span take_line(Span *rest);
 static void parse_line(Parse *parse, Span line);
+static bool split_line(Span line, Span *out_key, Span *out_value);
 static Span trimmed(Span span);
 static bool is_space(char ch);
 static const SettingRow *row_of(Span key);
@@ -146,29 +158,24 @@ int32_t settings_parse(Settings *s, SettingsText text, FILE *warnings) {
         parse.line_no++;
         parse_line(&parse, trimmed(take_line(&rest)));
     }
+    if (warnings && parse.warnings > WARNINGS_SHOWN_MAX) {
+        fprintf(warnings, "%s: %d more problems like these\n", text.name ? text.name : "settings",
+                parse.warnings - WARNINGS_SHOWN_MAX);
+    }
     return parse.warnings;
 }
 
 int32_t settings_load(Settings *s, const char *path, FILE *warnings) {
-    FILE *file = fopen(path, "rb");
-    if (!file) {
-        return errno == ENOENT ? 0 : warn_not_read(path, strerror(errno), warnings);
+    FileBytes file = read_file(path);
+    if (file.error) {
+        return warn_not_read(path, file.error, warnings);
     }
-    int32_t warning_count;
-    char *bytes = malloc(FILE_MAX_BYTES + 1);
-    size_t len = bytes ? fread(bytes, 1, FILE_MAX_BYTES + 1, file) : 0;
-    if (!bytes) {
-        warning_count = warn_not_read(path, "out of memory", warnings);
-    } else if (ferror(file)) {
-        warning_count = warn_not_read(path, "read error", warnings);
-    } else if (len > FILE_MAX_BYTES) {
-        warning_count = warn_not_read(path, "larger than 1 MiB", warnings);
-    } else {
-        warning_count = settings_parse(s, (SettingsText){ bytes, len, path }, warnings);
+    if (!file.bytes) {
+        return 0;
     }
-    free(bytes);
-    fclose(file);
-    return warning_count;
+    int32_t count = settings_parse(s, (SettingsText){ file.bytes, file.len, path }, warnings);
+    free(file.bytes);
+    return count;
 }
 
 bool settings_parse_line(Settings *s, const char *line) {
@@ -179,12 +186,7 @@ bool settings_write(const Settings *s, FILE *out) {
     assert(s && out);
     fputs(FILE_HEADER, out);
     for (int32_t i = 0; i < ROW_COUNT; i++) {
-        const SettingRow *row = &ROWS[i];
-        char allowed[ALLOWED_CHARS], value[VALUE_CHARS];
-        describe_allowed(row, allowed);
-        format_value(row, (const char *)s + row->offset, value);
-        fprintf(out, "\n# %s (%s; default %s)\n%s=%s\n", row->label, allowed, row->fallback,
-                row->key, value);
+        write_row(&ROWS[i], s, out);
     }
     return fflush(out) == 0 && !ferror(out);
 }
@@ -196,10 +198,16 @@ bool settings_save(const Settings *s, const char *path, FILE *warnings) {
     if (chars < 0 || (size_t)chars >= sizeof temp_path) {
         return warn_not_saved(path, "the path is too long", warnings);
     }
-    if (write_file(s, temp_path) && rename(temp_path, path) == 0) {
+    FileBytes old = read_file(path);
+    if (old.error) { /* replacing it would lose the lines that cannot be seen */
+        return warn_not_saved(path, old.error, warnings);
+    }
+    bool saved = write_file(s, &old, temp_path) && rename(temp_path, path) == 0;
+    const char *reason = strerror(errno);
+    free(old.bytes);
+    if (saved) {
         return true;
     }
-    const char *reason = strerror(errno);
     remove(temp_path);
     return warn_not_saved(path, reason, warnings);
 }
@@ -210,8 +218,13 @@ int32_t settings_row_count(void) {
 
 SettingView settings_view(const Settings *s, int32_t row) {
     assert(s && row >= 0 && row < ROW_COUNT);
+    const void *field = (const char *)s + ROWS[row].offset;
     SettingView view = { ROWS[row].key, ROWS[row].label, ROWS[row].menu, "" };
-    format_value(&ROWS[row], (const char *)s + ROWS[row].offset, view.value);
+    if (ROWS[row].kind == SETTING_BOOL) {
+        strcpy(view.value, *(const unsigned char *)field ? "on" : "off");
+    } else {
+        format_value(&ROWS[row], field, view.value);
+    }
     return view;
 }
 
@@ -228,6 +241,15 @@ bool settings_step(Settings *s, int32_t row_index, int32_t direction) {
     return strcmp(before, after) != 0 && store_value(row, (Span){ after, strlen(after) }, field);
 }
 
+void settings_copy_row(Settings *to, const Settings *from, int32_t row) {
+    assert(to && from && row >= 0 && row < ROW_COUNT);
+    char value[VALUE_CHARS];
+    format_value(&ROWS[row], (const char *)from + ROWS[row].offset, value);
+    if (!store_value(&ROWS[row], (Span){ value, strlen(value) }, (char *)to + ROWS[row].offset)) {
+        assert(!"settings: a stored value is not one its row allows");
+    }
+}
+
 static int32_t warn_not_read(const char *path, const char *reason, FILE *warnings) {
     if (warnings) {
         fprintf(warnings, "%s: %s; no setting was read from it\n", path, reason);
@@ -242,13 +264,80 @@ static bool warn_not_saved(const char *path, const char *reason, FILE *warnings)
     return false;
 }
 
-static bool write_file(const Settings *s, const char *path) {
+static FileBytes read_file(const char *path) {
+    FileBytes read = { 0 };
+    FILE *file = fopen(path, "rb");
+    if (!file) {
+        read.error = errno == ENOENT ? NULL : strerror(errno);
+        return read;
+    }
+    read.bytes = malloc(FILE_MAX_BYTES + 1);
+    if (!read.bytes) {
+        read.error = "out of memory";
+    } else {
+        read.len = fread(read.bytes, 1, FILE_MAX_BYTES + 1, file);
+        read.error = ferror(file)                ? "read error"
+                     : read.len > FILE_MAX_BYTES ? "larger than 1 MiB"
+                                                 : NULL;
+    }
+    fclose(file);
+    if (read.error) {
+        free(read.bytes);
+        read.bytes = NULL;
+    }
+    return read;
+}
+
+static bool write_file(const Settings *s, const FileBytes *old, const char *path) {
     FILE *file = fopen(path, "w");
     if (!file) {
         return false;
     }
-    bool written = settings_write(s, file);
+    bool written = old->bytes ? write_updated(s, (Span){ old->bytes, old->len }, file)
+                              : settings_write(s, file);
     return fclose(file) == 0 && written;
+}
+
+/* The old text with the current values in it. A key set twice keeps its first line only. */
+static bool write_updated(const Settings *s, Span old, FILE *out) {
+    bool in_file[ROW_COUNT] = { false };
+    Span rest = without_byte_order_mark(old);
+    while (rest.len > 0) {
+        Span line = take_line(&rest), key, value;
+        const SettingRow *row = split_line(line, &key, &value) ? row_of(key) : NULL;
+        if (!row) {
+            fwrite(line.at, 1, line.len, out);
+            fputc('\n', out);
+        } else if (!in_file[row - ROWS]) {
+            char text[VALUE_CHARS];
+            format_value(row, (const char *)s + row->offset, text);
+            fprintf(out, "%s=%s%s\n", row->key, text, line.at[line.len - 1] == '\r' ? "\r" : "");
+            in_file[row - ROWS] = true;
+        }
+    }
+    for (int32_t i = 0; i < ROW_COUNT; i++) {
+        if (!in_file[i] && !holds_default(&ROWS[i], s)) {
+            write_row(&ROWS[i], s, out);
+        }
+    }
+    return fflush(out) == 0 && !ferror(out);
+}
+
+static void write_row(const SettingRow *row, const Settings *s, FILE *out) {
+    char allowed[ALLOWED_CHARS], value[VALUE_CHARS];
+    describe_allowed(row, allowed);
+    format_value(row, (const char *)s + row->offset, value);
+    fprintf(out, "\n# %s (%s; default %s)\n%s=%s\n", row->label, allowed, row->fallback, row->key,
+            value);
+}
+
+static bool holds_default(const SettingRow *row, const Settings *s) {
+    Settings defaults;
+    settings_defaults(&defaults);
+    char now[VALUE_CHARS], fallback[VALUE_CHARS];
+    format_value(row, (const char *)s + row->offset, now);
+    format_value(row, (const char *)&defaults + row->offset, fallback);
+    return strcmp(now, fallback) == 0;
 }
 
 static Span without_byte_order_mark(Span text) {
@@ -274,14 +363,11 @@ static void parse_line(Parse *parse, Span line) {
     if (line.len == 0 || line.at[0] == COMMENT_CHAR) {
         return;
     }
-    const char *equals = memchr(line.at, '=', line.len);
-    if (!equals) {
+    Span key, value;
+    if (!split_line(line, &key, &value)) {
         warn(parse, "expected key=value, got \"%s\"; line ignored", quote(line, shown));
         return;
     }
-    size_t key_len = (size_t)(equals - line.at);
-    Span key = trimmed((Span){ line.at, key_len });
-    Span value = trimmed((Span){ equals + 1, line.len - key_len - 1 });
     const SettingRow *row = row_of(key);
     if (!row) {
         warn(parse, "unknown key \"%s\"; line ignored", quote(key, shown));
@@ -289,6 +375,18 @@ static void parse_line(Parse *parse, Span line) {
     }
     warn_if_set_before(parse, row);
     apply_value(parse, row, value);
+}
+
+/* "key = value" into its two trimmed halves; false when there is no '='. */
+static bool split_line(Span line, Span *out_key, Span *out_value) {
+    const char *equals = memchr(line.at, '=', line.len);
+    if (!equals) {
+        return false;
+    }
+    size_t key_len = (size_t)(equals - line.at);
+    *out_key = trimmed((Span){ line.at, key_len });
+    *out_value = trimmed((Span){ equals + 1, line.len - key_len - 1 });
+    return true;
 }
 
 static Span trimmed(Span span) {
@@ -337,7 +435,7 @@ static void apply_value(Parse *parse, const SettingRow *row, Span value) {
 
 static void warn(Parse *parse, const char *format, ...) {
     parse->warnings++;
-    if (!parse->out) {
+    if (!parse->out || parse->warnings > WARNINGS_SHOWN_MAX) {
         return;
     }
     if (parse->name) {
@@ -455,7 +553,8 @@ static bool parse_int(const SettingRow *row, const char *text, void *field) {
 static bool parse_float(const SettingRow *row, const char *text, void *field) {
     char *end;
     double value = strtod(text, &end);
-    bool is_number = end != text && *end == 0 && isfinite(value);
+    bool is_hex = strpbrk(text, "xX") != NULL; /* strtod takes it; the whole numbers do not */
+    bool is_number = end != text && *end == 0 && isfinite(value) && !is_hex;
     if (!is_number || value < row->min || value > row->max) {
         return false;
     }

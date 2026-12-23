@@ -17,6 +17,7 @@ static int32_t test_step_moves_a_number_to_the_next_multiple(void);
 static int32_t test_step_stops_at_the_ends_of_the_range(void);
 static int32_t test_step_leaves_locked_and_file_only_rows(void);
 static int32_t test_every_stepped_value_is_one_the_parser_takes(void);
+static int32_t test_copy_row_copies_that_value_only(void);
 
 static int32_t row_of(const char *key);
 static bool parser_takes(const Settings *s);
@@ -27,7 +28,8 @@ int32_t test_settings_menu_run(void) {
            test_step_moves_a_number_to_the_next_multiple() +
            test_step_stops_at_the_ends_of_the_range() +
            test_step_leaves_locked_and_file_only_rows() +
-           test_every_stepped_value_is_one_the_parser_takes();
+           test_every_stepped_value_is_one_the_parser_takes() +
+           test_copy_row_copies_that_value_only();
 }
 
 static int32_t test_view_shows_label_value_and_menu_kind(void) {
@@ -116,6 +118,16 @@ static int32_t test_every_stepped_value_is_one_the_parser_takes(void) {
         }
     }
     CHECK(all_taken, "whatever the menu steps to can be saved and loaded without a warning");
+    return failures;
+}
+
+static int32_t test_copy_row_copies_that_value_only(void) {
+    int32_t failures = 0;
+    Settings from = default_settings(), to = default_settings();
+    CHECK(apply(&from, "fullscreen=0\ncells_per_metre=12.7\nview=side\nseed=9") == 0, "fixture");
+    settings_copy_row(&to, &from, row_of("cells_per_metre"));
+    CHECK(to.cells_per_metre == 12.7f, "the row's value, exactly");
+    CHECK(to.fullscreen && to.view == VIEW_TOPDOWN && to.seed == 7, "the other rows stay");
     return failures;
 }
 

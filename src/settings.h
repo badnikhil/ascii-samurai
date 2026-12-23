@@ -37,7 +37,7 @@ typedef enum {
 typedef struct { /* one row as a menu shows it */
     const char *key, *label;
     SettingMenu menu;
-    char value[SETTING_VALUE_CHARS];
+    char value[SETTING_VALUE_CHARS]; /* as in the file, but a switch reads "on" or "off" */
 } SettingView;
 
 typedef struct {
@@ -50,8 +50,8 @@ void settings_defaults(Settings *s);
 
 /* Applies every key=value line over `s`. The last line of a key decides it: a
  * value the row allows is stored, anything else stores the default (out of
- * range is rejected, not clamped). Each problem is one line on `warnings`
- * (NULL = keep quiet); returns how many there were. */
+ * range is rejected, not clamped). Each problem is one line on `warnings`, up to a
+ * limit (NULL = keep quiet); returns how many there were. */
 int32_t settings_parse(Settings *s, SettingsText text, FILE *warnings);
 
 /* settings_parse on a file. No file: nothing changes, no warning. */
@@ -65,9 +65,12 @@ MUST_CHECK bool settings_parse_line(Settings *s, const char *line);
  * comment, then key=value. settings_parse reads it back to the same values. */
 MUST_CHECK bool settings_write(const Settings *s, FILE *out);
 
-/* settings_write into `path` through a temporary file, so a failed save leaves
- * the old file as it was. Lines the table has no key for are not carried over.
- * False on failure, with the reason on `warnings` (NULL = keep quiet). */
+/* Brings the file at `path` up to date: a line that sets a key of the table gets the current
+ * value, every other line (comments, keys of other modules) stays as it is, and a key the file
+ * does not have is added if its value is not the default. No file yet: settings_write makes one.
+ * It goes through a temporary file, so a failed save leaves the old one as it was; a link in
+ * place of the file is replaced by a file. False on failure, with the reason on `warnings`
+ * (NULL = keep quiet). */
 MUST_CHECK bool settings_save(const Settings *s, const char *path, FILE *warnings);
 
 /* The rows, for a menu: 0 <= row < settings_row_count(). */
@@ -78,4 +81,6 @@ SettingView settings_view(const Settings *s, int32_t row);
  * and wraps, a number moves to the next multiple of its menu step and stops at the end of its
  * range. A locked or file-only row does not move. Returns whether the value changed. */
 bool settings_step(Settings *s, int32_t row, int32_t direction);
+
+void settings_copy_row(Settings *to, const Settings *from, int32_t row); /* that one value */
 #endif

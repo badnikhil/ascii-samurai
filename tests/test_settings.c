@@ -12,6 +12,7 @@
 #define LINE_CHARS 128
 #define LONG_LINE_CHARS 5000
 #define LONG_TEXT_CHARS (LONG_LINE_CHARS + LINE_CHARS)
+#define JUNK_LINES 1000
 #define WARNING_MAX_CHARS 200 /* however long the offending line is */
 
 static const char *const NOT_WHOLE_NUMBERS[] = { "",    "abc",   "1280x",  "1280.5", "0x500",
@@ -19,10 +20,12 @@ static const char *const NOT_WHOLE_NUMBERS[] = { "",    "abc",   "1280x",  "1280
 static const char *const WHOLE_NUMBERS_OUT_OF_RANGE[] = {
     "319", "7681", "0", "-1920", "2147483648", "99999999999999999999", "-99999999999999999999"
 };
+static const char *const FB_HEIGHTS_OUT_OF_RANGE[] = { "199", "4321", "0" };
+static const char *const CELL_HEIGHTS_OUT_OF_RANGE[] = { "2", "130", "0" };
 static const char *const OFF_THE_CELL_STEP[] = { "7", "13", "63" };
-static const char *const NOT_FINITE_NUMBERS[] = { "nan",  "NaN",      "-nan",  "inf",  "-inf",
-                                                  "INF",  "infinity", "1e999", "",     "abc",
-                                                  "8.5x", "8,5",      "8..5",  "8.5 2" };
+static const char *const NOT_FINITE_NUMBERS[] = { "nan",  "NaN",      "-nan",  "inf",   "-inf",
+                                                  "INF",  "infinity", "1e999", "",      "abc",
+                                                  "8.5x", "8,5",      "8..5",  "8.5 2", "0x8" };
 static const char *const NUMBERS_OUT_OF_RANGE[] = { "0", "0.99", "-8", "64.5", "1e30", "-1e30" };
 static const char *const NOT_BOOLEANS[] = { "", "2", "-1", "maybe", "truee", "o", "1.0", "y" };
 static const char *const NOT_VIEWS[] = { "", "diagonal", "top", "sides", "topdown|side", "1" };
@@ -44,12 +47,15 @@ static int32_t test_unknown_key_warns_and_changes_nothing(void);
 static int32_t test_line_without_equals_warns(void);
 static int32_t test_int_rejects_what_is_not_a_whole_number(void);
 static int32_t test_int_out_of_range_is_rejected_not_clamped(void);
+static int32_t test_heights_out_of_range_are_rejected(void);
 static int32_t test_cell_size_off_the_fine_scale_is_rejected(void);
 static int32_t test_float_rejects_nan_inf_and_junk(void);
 static int32_t test_float_out_of_range_is_rejected_not_clamped(void);
 static int32_t test_bool_rejects_other_words(void);
 static int32_t test_view_rejects_other_words(void);
 static int32_t test_control_bytes_in_a_value_are_rejected(void);
+static int32_t test_longest_value_is_one_below_the_limit(void);
+static int32_t test_junk_file_costs_a_page_of_warnings(void);
 static int32_t test_overlong_value_is_rejected_not_cut(void);
 static int32_t test_owner_example_gives_three_warnings(void);
 static int32_t test_duplicate_key_last_line_wins_with_a_warning(void);
@@ -70,6 +76,8 @@ int32_t test_settings_run(void) {
            test_unknown_key_warns_and_changes_nothing() + test_line_without_equals_warns() +
            test_int_rejects_what_is_not_a_whole_number() +
            test_int_out_of_range_is_rejected_not_clamped() +
+           test_heights_out_of_range_are_rejected() + test_junk_file_costs_a_page_of_warnings() +
+           test_longest_value_is_one_below_the_limit() +
            test_cell_size_off_the_fine_scale_is_rejected() + test_float_rejects_nan_inf_and_junk() +
            test_float_out_of_range_is_rejected_not_clamped() + test_bool_rejects_other_words() +
            test_view_rejects_other_words() + test_control_bytes_in_a_value_are_rejected() +
@@ -252,6 +260,41 @@ static int32_t test_int_rejects_what_is_not_a_whole_number(void) {
 static int32_t test_int_out_of_range_is_rejected_not_clamped(void) {
     return rejects_each("fb_width", "1280", WHOLE_NUMBERS_OUT_OF_RANGE,
                         sizeof WHOLE_NUMBERS_OUT_OF_RANGE / sizeof WHOLE_NUMBERS_OUT_OF_RANGE[0]);
+}
+
+static int32_t test_heights_out_of_range_are_rejected(void) {
+    return rejects_each("fb_height", "720", FB_HEIGHTS_OUT_OF_RANGE,
+                        sizeof FB_HEIGHTS_OUT_OF_RANGE / sizeof FB_HEIGHTS_OUT_OF_RANGE[0]) +
+           rejects_each("cell_height", "24", CELL_HEIGHTS_OUT_OF_RANGE,
+                        sizeof CELL_HEIGHTS_OUT_OF_RANGE / sizeof CELL_HEIGHTS_OUT_OF_RANGE[0]);
+}
+
+static int32_t test_longest_value_is_one_below_the_limit(void) {
+    int32_t failures = 0;
+    Settings s = default_settings();
+    char line[LINE_CHARS + SETTING_VALUE_CHARS];
+    snprintf(line, sizeof line, "seed=%0*d", SETTING_VALUE_CHARS - 1, 5);
+    CHECK(apply(&s, line) == 0 && s.seed == 5, "63 digits, most of them leading zeros");
+    snprintf(line, sizeof line, "seed=%0*d", SETTING_VALUE_CHARS, 5);
+    CHECK(apply(&s, line) == 1 && s.seed == default_settings().seed, "64 characters: rejected");
+    return failures;
+}
+
+static int32_t test_junk_file_costs_a_page_of_warnings(void) {
+    int32_t failures = 0;
+    Settings s = default_settings();
+    char text[2 * JUNK_LINES];
+    for (int32_t i = 0; i < JUNK_LINES; i++) {
+        memcpy(text + 2 * i, "x\n", 2);
+    }
+    Capture warnings;
+    SettingsText named = { text, sizeof text, TEST_NAME };
+    CHECK(apply_capturing(&s, named, &warnings) == JUNK_LINES, "every bad line is counted");
+    CHECK(strstr(warnings.text, TEST_NAME ":20: ") && !strstr(warnings.text, TEST_NAME ":21: "),
+          "the first twenty are shown");
+    CHECK(strstr(warnings.text, TEST_NAME ": 980 more problems like these\n"),
+          "the rest is one line");
+    return failures;
 }
 
 static int32_t test_cell_size_off_the_fine_scale_is_rejected(void) {

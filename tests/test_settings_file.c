@@ -19,6 +19,8 @@
 #define TEST_DIRECTORY "build/test-settings-directory"
 #define TEST_DIRECTORY_TEMP TEST_DIRECTORY ".tmp"
 #define DIRECTORY_NOT_FILE "build"
+#define FULL_DISK "/dev/full" /* every write to it fails with "no space left" */
+#define FILE_TEXT_CHARS 1024
 #define LONG_COMMENT_CHARS 5000
 #define TOO_LARGE_BYTES ((1 << 20) + 1) /* one byte over what settings_load reads */
 #define FUZZ_SEED 2026
@@ -49,6 +51,10 @@ static int32_t test_written_file_carries_label_range_and_default(void);
 static int32_t test_written_float_is_the_shortest_that_reads_back(void);
 static int32_t test_save_writes_a_file_that_loads_back(void);
 static int32_t test_failed_save_reports_and_leaves_no_file(void);
+static int32_t test_save_on_a_full_disk_keeps_the_old_file(void);
+static int32_t test_save_keeps_every_line_that_is_not_its_own(void);
+static int32_t test_save_adds_only_missing_keys_that_were_changed(void);
+static int32_t test_save_does_not_replace_a_file_it_cannot_read(void);
 static int32_t test_load_without_a_file_changes_nothing(void);
 static int32_t test_load_reads_bom_crlf_and_a_long_comment(void);
 static int32_t test_load_warns_when_the_path_cannot_be_read(void);
@@ -57,6 +63,7 @@ static int32_t test_fuzz_always_leaves_allowed_values(void);
 
 static bool write_bytes(const char *path, const char *bytes, size_t len);
 static bool file_exists(const char *path);
+static bool file_holds(const char *path, const char *text);
 static bool holds_allowed_values(const Settings *s);
 static Keys keys_of(const char *written);
 static size_t fuzz_text(Rng *rng, const Keys *keys, char *out);
@@ -68,6 +75,10 @@ int32_t test_settings_file_run(void) {
            test_written_float_is_the_shortest_that_reads_back() +
            test_save_writes_a_file_that_loads_back() +
            test_failed_save_reports_and_leaves_no_file() +
+           test_save_on_a_full_disk_keeps_the_old_file() +
+           test_save_keeps_every_line_that_is_not_its_own() +
+           test_save_adds_only_missing_keys_that_were_changed() +
+           test_save_does_not_replace_a_file_it_cannot_read() +
            test_load_without_a_file_changes_nothing() +
            test_load_reads_bom_crlf_and_a_long_comment() +
            test_load_warns_when_the_path_cannot_be_read() +
@@ -142,6 +153,65 @@ static int32_t test_failed_save_reports_and_leaves_no_file(void) {
                   strlen(TEST_DIRECTORY ": cannot save")) == 0,
           "the reason names the path");
     rmdir(TEST_DIRECTORY);
+    return failures;
+}
+
+static int32_t test_save_on_a_full_disk_keeps_the_old_file(void) {
+    int32_t failures = 0;
+    Settings s = default_settings();
+    CHECK(write_bytes(TEST_FILE, "seed=11\n", strlen("seed=11\n")), "fixture: the old file");
+    CHECK(symlink(FULL_DISK, TEST_FILE_TEMP) == 0, "fixture: no room for the new one");
+    CHECK(!settings_save(&s, TEST_FILE, NULL), "the save reports it");
+    CHECK(file_holds(TEST_FILE, "seed=11\n"), "the old file is as it was");
+    remove(TEST_FILE_TEMP);
+    remove(TEST_FILE);
+    return failures;
+}
+
+static int32_t test_save_keeps_every_line_that_is_not_its_own(void) {
+    int32_t failures = 0;
+    static const char OLD[] = "# my file\r\n\nkey_jump=j\n  seed = 9\nview=side\r\n"
+                              "# seed=1 was nice\npad_deadzone=0.4\nseed=11\nseee=3\njunk";
+    static const char NEW[] = "# my file\r\n\nkey_jump=j\nseed=12\nview=topdown\r\n"
+                              "# seed=1 was nice\npad_deadzone=0.4\nseee=3\njunk\n";
+    Settings s = default_settings();
+    s.seed = 12;
+    CHECK(write_bytes(TEST_FILE, OLD, strlen(OLD)), "fixture file");
+    CHECK(settings_save(&s, TEST_FILE, NULL) && file_holds(TEST_FILE, NEW),
+          "comments, other modules' keys and typos stay in place; a repeated key goes");
+    CHECK(settings_save(&s, TEST_FILE, NULL) && file_holds(TEST_FILE, NEW),
+          "saving again changes nothing");
+    remove(TEST_FILE);
+    return failures;
+}
+
+static int32_t test_save_adds_only_missing_keys_that_were_changed(void) {
+    int32_t failures = 0;
+    Settings s = default_settings();
+    s.fullscreen = false;
+    CHECK(write_bytes(TEST_FILE, "seed=7\n", strlen("seed=7\n")), "fixture file");
+    CHECK(settings_save(&s, TEST_FILE, NULL) &&
+              file_holds(TEST_FILE, "seed=7\n\n# fullscreen (1 or 0 (also true/false, yes/no, "
+                                    "on/off); default 1)\nfullscreen=0\n"),
+          "the short file stays short: one new key, with its comment");
+    remove(TEST_FILE);
+    return failures;
+}
+
+static int32_t test_save_does_not_replace_a_file_it_cannot_read(void) {
+    int32_t failures = 0;
+    Settings s = default_settings();
+    char *text = calloc(TOO_LARGE_BYTES, 1);
+    if (!text) {
+        CHECK(false, "fixture allocation");
+        return failures;
+    }
+    CHECK(write_bytes(TEST_FILE, text, TOO_LARGE_BYTES), "fixture file, too large to read");
+    CHECK(!settings_save(&s, TEST_FILE, NULL) && !file_exists(TEST_FILE_TEMP), "refused");
+    struct stat status;
+    CHECK(stat(TEST_FILE, &status) == 0 && status.st_size == TOO_LARGE_BYTES, "and left alone");
+    remove(TEST_FILE);
+    free(text);
     return failures;
 }
 
@@ -232,6 +302,16 @@ static bool write_bytes(const char *path, const char *bytes, size_t len) {
     }
     bool written = fwrite(bytes, 1, len, file) == len;
     return fclose(file) == 0 && written;
+}
+
+static bool file_holds(const char *path, const char *text) {
+    char bytes[FILE_TEXT_CHARS] = { 0 };
+    FILE *file = fopen(path, "rb");
+    size_t len = file ? fread(bytes, 1, sizeof bytes - 1, file) : 0;
+    if (file) {
+        fclose(file);
+    }
+    return len == strlen(text) && memcmp(bytes, text, len) == 0;
 }
 
 static bool file_exists(const char *path) {

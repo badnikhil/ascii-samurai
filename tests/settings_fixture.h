@@ -7,7 +7,7 @@
 
 #include "settings.h"
 
-#define CAPTURE_CHARS 2048
+#define CAPTURE_CHARS 16384  /* the whole written file, with room for many more rows */
 #define TEST_NAME "test.cfg" /* the file name the captured warnings carry */
 
 typedef struct { /* what a function wrote to a FILE, as a string */
