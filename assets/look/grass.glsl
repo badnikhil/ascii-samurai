@@ -156,7 +156,7 @@ void main() {
     float ink = vGlyph >= 0.0 ? letter : smoothstep(half_ + soft * 0.5, half_ - soft * 0.5, off);
     if (ink < 0.1) discard;
     float tone = vGlyph >= 0.0 ? 1.0 : vGlyph < -1.5 ? 0.55 + 0.75 * up_ : TONE[int(min(up_ * vRise * 4.0, 3.0))];
-    bool is_cut_end = vCut > 0.5 && up_ > 0.86; // light, and no longer green
-    outColour = vec4((is_cut_end ? luminance(vColour) * vec3(2.6, 2.5, 1.5) : vColour * tone), ink);
+    bool is_cut_end = vCut > 0.5 && up_ > 0.72; // light, and no longer green
+    outColour = vec4((is_cut_end ? min(luminance(vColour) * 6.0 + 0.10, 0.9) * vec3(1.0, 0.95, 0.62) : vColour * tone), ink);
 }
 #endif

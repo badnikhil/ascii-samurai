@@ -145,7 +145,8 @@ float hero_sword_kick(const HeroSword *sword, float way_by_rate, float way_sq) {
 
 /* field by field; the sweep and the trail follow from the rest and her joints */
 uint32_t hero_sword_hash(const HeroSword *s) {
-    const uint8_t flags = (uint8_t)(s->wish | s->move << 2 | (s->blow_is_over ? 1 << 7 : 0));
+    const uint8_t flags = (uint8_t)(s->wish | s->move << 2 | (s->mows_back ? 1 << 6 : 0) |
+                                    (s->blow_is_over ? 1 << 7 : 0));
     const Vec3 ways[] = { s->held.base,
                           s->held.axes.fwd,
                           s->held.axes.up,
@@ -191,7 +192,7 @@ static SwordMoveId wished(const HeroSword *sword, bool running) {
     /* the point has not found the mouth yet: no need to draw */
     const bool still_out = sword->move == MOVE_SHEATHE && sword->time_s < now->keys[1].at_s;
     if (sword->wish == WISH_LOW_CUT && !running && (still_out || now->next != MOVE_DRAW)) {
-        return MOVE_LOW_CUT;
+        return sword->mows_back ? MOVE_LOW_RETURN : MOVE_LOW_CUT;
     }
     const bool was_stopped = sword->move == MOVE_GUARD && sword->steps_since_strike < STOPPED_STEPS;
     if (sword->blow_is_over || was_stopped) { /* from where the blade is, not round through her */
@@ -218,6 +219,8 @@ void hero_sword_begin(HeroSword *sword, SwordMoveId id, float kick) {
     }
     memcpy(sword->channel, first, (SWORD_BLADE + 1) * sizeof first[0]); /* the free sword */
     sword->move = id;
+    /* until she does something else with it, low cuts go to and fro */
+    sword->mows_back = id == MOVE_LOW_CUT || (id == MOVE_GUARD && sword->mows_back);
     sword->begun = true;
     sword->pace = 1;
     sword->blow_is_over = false;

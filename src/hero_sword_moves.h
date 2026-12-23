@@ -52,7 +52,8 @@ typedef enum {
     MOVE_RUNNING_CUT,
     MOVE_SHAKE_OFF, /* the blood off the blade */
     MOVE_SHEATHE,
-    MOVE_LOW_CUT, /* level, below her knees */
+    MOVE_LOW_CUT,    /* level, below her knees, from her right */
+    MOVE_LOW_RETURN, /* and back, as one mows */
     MOVE_COUNT
 } SwordMoveId;
 

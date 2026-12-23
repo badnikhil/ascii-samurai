@@ -70,6 +70,7 @@ typedef struct {
     bool begun;     /* in this very step */
     float waited_s; /* for room, in vain */
     SwordWish wish;
+    bool mows_back; /* the next low cut comes from her left */
     /* The move's postures and, dying away, what she did as it began. Angles in radians. */
     float channel[SWORD_CHANNELS], rate[SWORD_CHANNELS];
     float left_over[SWORD_CHANNELS], left_over_rate[SWORD_CHANNELS];

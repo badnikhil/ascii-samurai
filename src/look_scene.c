@@ -324,8 +324,12 @@ static void collect_map(LookGrass *out, const Grass *grass) {
 
 static LookTuft tuft_at(const LookGrass *look, const Grass *grass, int32_t cell) {
     const uint8_t lying = look->lying_share[grass->lying[cell]];
-    return (LookTuft){ grass->cover[cell], grass->length_cm[cell],
-                       lying > 0 ? grass->lying_way[cell] : share_cut(grass, cell), lying };
+    const uint8_t cut = share_cut(grass, cell);
+    const bool is_stubble = cut > UINT8_MAX / 3; /* too short and stiff to be trodden flat */
+    return is_stubble || lying == 0
+               ? (LookTuft){ grass->cover[cell], grass->length_cm[cell], cut, 0 }
+               : (LookTuft){ grass->cover[cell], grass->length_cm[cell], grass->lying_way[cell],
+                             lying };
 }
 
 static uint8_t share_cut(const Grass *grass, int32_t cell) {

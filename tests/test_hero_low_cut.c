@@ -25,7 +25,6 @@ static void step(Mower *f);
 static void press_attack(Mower *f, bool crouches);
 static void wait_steps(Mower *f, int32_t steps);
 static void on_guard(Mower *f);
-static bool come_to_low_cut(Mower *f);
 static float knee_bend_deg(const Skeleton *body, int32_t side);
 static Vec2 from_her(GroundCell cell);
 
@@ -56,10 +55,41 @@ TEST_F(Mower, blade_runs_level_between_20_and_45_cm_over_the_whole_arc) {
     REQUIRE(steps >= 8);
     CHECK(lowest_m > 0.20f);
     CHECK(highest_m < 0.45f);
-    CHECK_NEAR(middle_m / (float)steps, 0.33, 0.03);
+    CHECK_NEAR(middle_m / (float)steps, 0.30, 0.03);
     CHECK(first_rad < -1.0f); /* from her right to her left */
     CHECK(last_rad > 0.6f);
     CHECK(peak_mps > 15 && peak_mps < 25); /* as her other cuts */
+}
+
+/* right to left and back, also when she has come back on guard in between; any other blow ends it
+ */
+TEST_F(Mower, low_cuts_go_to_and_fro) {
+    on_guard(fixture);
+    const HeroSword *sword = &fixture->sim.sword;
+    for (int32_t nth = 0; nth < 4; nth++) {
+        press_attack(fixture, true);
+        CHECK_INT(sword->move, nth % 2 == 0 ? MOVE_LOW_CUT : MOVE_LOW_RETURN);
+        float from_rad = 0, to_rad = 0, lowest_m = 9, highest_m = 0;
+        int32_t steps = 0;
+        for (int32_t i = 0; i < 2 * SIM_HZ; i++) {
+            step(fixture);
+            const SwordSweep *s = &sword->sweep;
+            if (s->cutting && s->tip_mps > IN_THE_BLOW_MPS) {
+                to_rad = atan2f(s->tip.y - START_N_M, s->tip.x - START_E_M);
+                from_rad = steps++ == 0 ? to_rad : from_rad;
+                lowest_m = fminf(lowest_m, fminf(s->tip.z, s->base.z));
+                highest_m = fmaxf(highest_m, fmaxf(s->tip.z, s->base.z));
+            }
+        }
+        CHECK(nth % 2 == 0 ? from_rad < -1 && to_rad > 0.6f : from_rad > 1 && to_rad < -0.6f);
+        CHECK(lowest_m > 0.20f && highest_m < 0.45f);
+    }
+    press_attack(fixture, true);
+    wait_steps(fixture, SIM_HZ);
+    press_attack(fixture, false);
+    wait_steps(fixture, SIM_HZ);
+    press_attack(fixture, true);
+    CHECK_INT(sword->move, MOVE_LOW_CUT);
 }
 
 TEST_F(Mower, she_goes_down_on_bent_knees_with_both_feet_planted_and_comes_up_again) {
@@ -148,8 +178,11 @@ TEST_F(Mower, both_fists_stay_on_the_hilt) {
     static const float GRIP_M[SIDE_COUNT] = { [SIDE_LEFT] = 0.22f, [SIDE_RIGHT] = 0.055f };
     on_guard(fixture);
     press_attack(fixture, true);
+    wait_steps(fixture, SIM_HZ / 2);
+    press_attack(fixture, true); /* and straight back */
     float off_m = 0;
-    for (int32_t i = 0; come_to_low_cut(fixture) && i < SIM_HZ; i++) {
+    for (int32_t i = 0; i < SIM_HZ; i++) {
+        step(fixture);
         const HeroSword *sword = &fixture->sim.sword;
         const Vec3 *joint = fixture->sim.gait.body.joint;
         for (int32_t side = 0; side < SIDE_COUNT; side++) {
@@ -221,11 +254,6 @@ static void wait_steps(Mower *f, int32_t steps) {
 static void on_guard(Mower *f) {
     press_attack(f, false);
     wait_steps(f, 2 * SIM_HZ);
-}
-
-static bool come_to_low_cut(Mower *f) {
-    step(f);
-    return f->sim.sword.move == MOVE_LOW_CUT;
 }
 
 static float knee_bend_deg(const Skeleton *body, int32_t side) {

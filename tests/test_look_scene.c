@@ -105,6 +105,42 @@ TEST_F(Meadow, grass_leans_in_the_picture_as_it_does_in_the_simulation) {
     CHECK(most > 0.05f);
 }
 
+/* of a heap in one place two are shown, of what is in the air every one */
+TEST_F(Meadow, few_of_a_heap_of_cut_tops_are_shown_but_all_that_fly) {
+    Sim *sim = &fixture->scene.sim;
+    Clipping piece = { .at = sim->world.ents[sim->hero_entity].pos,
+                       .way = { 1, 0, 0 },
+                       .length_m = 0.4f };
+    for (int32_t i = 0; i < 20; i++) {
+        piece.is_down = i % 2 == 0;
+        clippings_add(&sim->clippings, &piece);
+    }
+    collect(fixture, &fixture->look);
+    int32_t lying = 0;
+    for (int32_t i = 0; i < fixture->look.clippings.count; i++) {
+        lying += fixture->look.clippings.pieces[i].lies > 0;
+    }
+    CHECK_INT(lying, 2);
+    CHECK_INT(fixture->look.clippings.count, 12);
+}
+
+/* trodden long grass lies, trodden stubble stands: the picture is told how much was cut off */
+TEST_F(Meadow, stubble_is_told_from_grass_that_was_trodden_down) {
+    Grass *grass = &fixture->scene.sim.grass;
+    const GroundRect awake = grass->sway_rect;
+    const int32_t cell = ground_index(grass->grid, awake.ix0 + 9, awake.iy0 + 9);
+    const LookTuft *tuft = &fixture->look.grass.near[9 * GROUND_ACTIVE_COLS + 9];
+    grass->max_length_cm[cell] = 80;
+    grass->length_cm[cell] = 80;
+    grass->lying[cell] = UINT8_MAX;
+    collect(fixture, &fixture->look);
+    CHECK(tuft->lying > 0);
+    grass->length_cm[cell] = 20;
+    collect(fixture, &fixture->look);
+    CHECK_INT(tuft->lying, 0);
+    CHECK_INT(tuft->way, 191); /* three quarters of 255 */
+}
+
 TEST(tricks_are_switched_off_by_name) {
     uint32_t off = 0;
     CHECK(look_tricks_parse("glow", &off) && off == LOOK_GLOW);

@@ -3,6 +3,8 @@
 #define LOOK_CLIPPINGS_H
 #include "clippings.h"
 
+#define LOOK_PILES 4096 /* power of two */
+
 typedef struct { /* as clippings.glsl reads it */
     Vec3 at;     /* its middle, from LookScene.origin */
     Vec3 way;    /* unit, from the cut end to the tip */
@@ -14,6 +16,7 @@ typedef struct { /* as clippings.glsl reads it */
 typedef struct {
     LookPiece *pieces; /* owned */
     int32_t count;
+    uint8_t lying[LOOK_PILES]; /* of those shown, by ground cell: a scratch of collect */
 } LookClippings;
 
 MUST_CHECK bool look_clippings_init(LookClippings *look); /* false: out of memory */

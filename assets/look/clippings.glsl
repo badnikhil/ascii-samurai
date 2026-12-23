@@ -47,13 +47,13 @@ void main() {
     gl_Position = to_screen * vec4(aAt, 1.0);
     gl_Position.xy += off * 2.0 / screen.xy * gl_Position.w;
     // half of a letter that lies would be in the ground
-    gl_Position.z -= nearer_z(0.10 * aState.z, gl_Position.w);
+    gl_Position.z -= nearer_z(0.04 * aState.z, gl_Position.w);
 
-    bool is_cut_end = nth == 0 && kind != 3;
+    bool is_cut_end = nth == 0 && kind != 3 && aState.z == 0.0; // on the ground the stubble has the light ends
     vec3 green = mix(vec3(0.10, 0.30, 0.13), vec3(0.19, 0.36, 0.07), lit_rgb.w);
     vec3 fresh = is_cut_end ? vec3(0.42, 0.52, 0.30) : green * (0.8 + 0.5 * unit(hash_u(seed)));
     vec3 colour = mix(fresh, vec3(0.34, 0.27, 0.11), aState.y);
-    colour *= mix(3.0, 0.65, aState.z); // in the air nothing stands before it
+    colour *= mix(3.0, 0.30, aState.z); // in the air nothing stands before it; on the ground it is in the shade of what stands
     vColour = colour * (stage_of(aAt, vec3(0.0, 0.0, 1.0)) * 1.2 + 0.13);
     vColour *= min(1.0, 0.95 / max(luminance(vColour), 1e-3));
 }
