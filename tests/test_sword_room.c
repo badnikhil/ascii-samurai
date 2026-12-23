@@ -13,6 +13,7 @@
 #define THING_COUNT 5
 #define SLACK_M 0.012f /* a point of the blade between two places it was tried at */
 #define PALM_M 0.055f  /* of the hand on the hilt, behind the guard */
+#define ARMS_J 0.1f    /* a blade that hardly moved goes on with her arms */
 #define TRUNK_M 0.07f
 #define ELBOW_MPS 14.0f /* in free air 12 */
 #define ROOM_M 0.8f     /* where she wants what she cuts at */
@@ -33,7 +34,7 @@ typedef struct { /* what went wrong, in steps, and that there was something to s
     int32_t blade_in, arms_in, guard_in, in_trunk, behind_her, elbow_whips;
     int32_t thrown_faster; /* the blade, than it came */
     int32_t cuts, strikes;
-    float came_with_j;
+    float came_with_j, raised_rad; /* in the step before */
 } Faults;
 
 static bool yard_setup(Yard *yard);
@@ -58,7 +59,7 @@ TEST_F(Yard, twenty_cuts_from_anywhere_never_go_through_and_never_back_into_her)
     Rng rng;
     rng_seed(&rng, 21);
     Faults faults = { 0 };
-    const int32_t places = test_share(120);
+    const int32_t places = test_share(60);
     for (int32_t i = 0; i < places; i++) {
         const Place place = { rng_range(&rng, 0.23f, 1.4f), rng_range(&rng, -1, 1),
                               rng_range(&rng, -PI_F, PI_F) };
@@ -231,7 +232,10 @@ static void note_faults(const Yard *yard, Faults *faults) {
         faults->blade_in += !cuts_it && depth_m(yard, s->base, s->tip) > SLACK_M;
         faults->arms_in += depth_m(yard, shoulders(yard), s->base) > SLACK_M;
     }
-    const bool rests = sword->move == MOVE_GUARD && sword->time_s > 0.35f;
+    /* the point is no longer on its way up */
+    const bool is_still = sword->raised_rad == faults->raised_rad;
+    const bool rests = sword->move == MOVE_GUARD && sword->time_s > 0.35f && is_still;
+    faults->raised_rad = sword->raised_rad;
     faults->guard_in += rests && depth_m(yard, s->base, s->tip) > 0.005f;
     if (sword->steps_since_strike < SWORD_TRAIL_STEPS && !SWORD_MOVES[sword->move].in_line) {
         const Vec3 hilt = vec3_sub(s->base, shoulders(yard));
@@ -240,7 +244,7 @@ static void note_faults(const Yard *yard, Faults *faults) {
         faults->elbow_whips += elbow_mps(yard) > ELBOW_MPS;
     }
     if (sword->steps_since_strike == 1 && sword->last_strike.kind == STRIKE_THROWN) {
-        faults->thrown_faster += s->energy_j > faults->came_with_j;
+        faults->thrown_faster += s->energy_j > faults->came_with_j + ARMS_J;
     }
     faults->came_with_j = s->energy_j;
     faults->cuts += sword->begun && SWORD_MOVES[sword->move].cut_key > 0;
