@@ -118,6 +118,20 @@ static bool open_hidden_renderer(const Atlas *world, const Atlas *fine, const Vi
     return true;
 }
 
+/* draws the grid through the offscreen renderer and checks the read-back pixels */
+static int32_t check_ink_lands_in_its_cell(const ViewOut *out) {
+    int32_t failures = 0;
+    glr_draw(&out->world, &out->fine, (Vec2){ 0, 0 });
+    CHECK(glr_read_ppm(TEST_PPM), "read back to ppm");
+    PixelCount count;
+    CHECK(count_ppm_pixels(TEST_PPM, &count), "ppm header and size");
+    CHECK(count.lit == CELL_PX && count.outside == 0 && count.wrong == 0,
+          "'#' lights exactly its own 6x12 cell in its colour");
+    printf("  gl picture: %s\n", glr_renderer());
+    remove(TEST_PPM);
+    return failures;
+}
+
 static bool write_test_atlas(const Atlas *a) {
     FILE *f = fopen(TEST_ATLAS, "wb");
     if (!f) {
