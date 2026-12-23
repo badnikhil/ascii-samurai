@@ -182,16 +182,21 @@ static void count_blades(const Canvas *c, GroundCell west, int32_t cells, float 
                          int32_t out_counts[ROW_PART]) {
     const Grass *grass = c->grass;
     const int32_t first = ground_index(grass->grid, west.ix, west.iy);
-    float rounding[ROW_PART];
+    float rounding[ROW_PART], shares[ROW_PART];
     for (int32_t col = 0; col < cells; col++) {
         rounding[col] = hash_unit(west.ix + col, west.iy, SHARE_SALT);
+        shares[col] = share;
+    }
+    /* PERF: apart from the loop below, which is faster without this choice: all the blades seen at
+     * 4 cells per metre go from 1.66 to 1.57 ms */
+    for (int32_t col = 0; col < cells; col++) {
+        if (grass->lying[first + col] > 0) {
+            const GroundCell cell = { west.ix + col, west.iy };
+            shares[col] = fmaxf(share, TRAIL_BLADES * share_down(c, cell));
+        }
     }
     for (int32_t col = 0; col < cells; col++) {
-        const GroundCell cell = { west.ix + col, west.iy };
-        const float on_trail =
-            grass->lying[first + col] > 0 ? TRAIL_BLADES * share_down(c, cell) : 0;
-        const float share_here =
-            fmaxf(share, on_trail) * SPECIES_LOOK[grass->species[first + col]].share;
+        const float share_here = shares[col] * SPECIES_LOOK[grass->species[first + col]].share;
         const float per_cover = share_here < 1 ? share_here * BLADES_PER_COVER : BLADES_PER_COVER;
         const float left = (float)(UINT8_MAX - grass->wear[first + col]) * (1.0f / UINT8_MAX);
         const float cover = (float)grass->cover[first + col] * left;

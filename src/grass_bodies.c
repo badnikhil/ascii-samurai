@@ -163,6 +163,9 @@ static Vec2 lean_out_of_the_way(GrassRod rod, const GrassObstacle *o, float dt_s
         GrassObstacle wide = *o;
         wide.radius_m += TUFT_HALF_WIDTH_M;
         const Vec2 way = vec2_sub(grass_lean_beside(&rod, &wide), rod.lean_rad);
+        if (way.x == 0 && way.y == 0) {
+            return rod.lean_rad; /* clear of the wide one is clear of the other */
+        }
         const float give_rad = fminf(GIVES_WAY_PER_STEP * vec2_len(way), turned_by(&wide) * dt_s);
         rod.lean_rad = vec2_add(rod.lean_rad, vec2_scale(vec2_norm(way), give_rad));
     }

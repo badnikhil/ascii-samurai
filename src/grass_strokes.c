@@ -156,8 +156,8 @@ static void draw_stroke(Grid *grid, const BladeBatch *batch, const StrokeBatch *
 /* A piece at this depth is seen in the cell: also through what is thin and stands no more than
  * through_m before it, but not through earth or a stone. */
 static bool is_before(const Grid *grid, int32_t index, float depth_m, float through_m) {
-    const bool is_solid = (grid->flags[index] & CELL_SOLID) != 0;
-    return depth_m - (is_solid ? 0 : through_m) < grid->depth_m[index];
+    return depth_m < grid->depth_m[index] ||
+           (depth_m - through_m < grid->depth_m[index] && (grid->flags[index] & CELL_SOLID) == 0);
 }
 
 static int32_t fixed(float v) {
