@@ -6,7 +6,7 @@
 #include "settings.h"
 
 #define DRAW_ALPHA 0.5f
-#define SCENE_STEP_BUDGET_US 5.0 /* the share of an empty sim step */
+#define SCENE_STEP_BUDGET_US 50.0 /* the shares of an empty sim step, 5, and of the wind, 45 */
 
 static void time_view_draw(Bench *bench, ViewKind view);
 static void advance_script(Scene *scene);
