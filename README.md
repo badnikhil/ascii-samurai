@@ -45,8 +45,8 @@ screen, and S is towards you.
 | W A S D / arrows | left stick, d-pad | walk north / west / south / east | `move_north` `move_west` `move_south` `move_east` |
 | Shift | right trigger | run | `run` |
 | Space | A | jump | `jump` |
-| J | X | attack (no use yet) | `attack` |
-| K | Y | sheathe (no use yet) | `sheathe` |
+| J | X | draw the sword and cut; again for the next cut | `attack` |
+| K | Y | shake the blood off the blade and put it away | `sheathe` |
 | E | B | interact (no use yet) | `interact` |
 | F | right shoulder | throw a stone the way you last walked; hold for up to a second to throw harder | `throw` |
 | C | left shoulder | crouch while held (no use yet) | `crouch` |
@@ -119,6 +119,15 @@ as long and as quick as her speed asks for, hips that vault over the standing le
 when she runs, feet that stay where they are put down until they leave the ground, and a lean into every start,
 stop and turn. `walk_speed=1.35` and `run_speed=4.5` (Shift) are her speeds in m/s; the settings screen has them too.
 What is drawn is her figure in plain clothes; her real clothes, hair and face come later.
+
+J draws her katana and cuts with it in one motion, level from her left to her right. The blade stays out, and each
+further press gives the next cut: down across the body with half a step forward, then up again. While she runs J is
+a rising cut that does not slow her. K flicks the blood off the blade and slides it slowly back into the sheath. The
+hips turn first, then the shoulders, the arms and the blade; the tip reaches some 23 m/s against her body and leaves an arc
+of light. Nothing is cut by it yet. The full panel (F1) shows the fastest the tip was in the last cut.
+
+`src/hero_sword_moves.c` is the table of the moves, `src/hero_sword.c` plays it, `src/hero_sword_hold.c` puts the
+sword in the world and her hands on it, and `src/hero_sword_draw.c` draws the sword and the arc.
 
 `./game --scene hero` is level ground at noon to watch her on, `./game --scene bones` the same with her skeleton
 instead of her body, the left arm and leg in red. Z twice shows her close.
