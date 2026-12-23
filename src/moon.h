@@ -9,16 +9,12 @@
  * 1 degree in altitude), refraction, eclipses. */
 #ifndef MOON_H
 #define MOON_H
-#include <stdint.h>
-
 #include "vec.h"
 
 #define MOON_SYNODIC_MONTH_DAYS 29.530589 /* new moon to new moon */
 
-/* Calendar time as one number: days since 00:00 on day 1 of year 1, in years of
- * 365 days. day_of_year counts from 1, day_s is seconds since local midnight.
- * The moon is new at 00:00 on day 172 of year 1. */
-double moon_calendar_day(int32_t year, int32_t day_of_year, double day_s);
+/* calendar_day below is what clock_calendar_day gives: days since 00:00 on day 1
+ * of year 1. The moon is new at 171.0, 00:00 on day 172. */
 
 /* Unit vector from the site to the moon's centre: x east, y north, z up. z is
  * the sine of the altitude, negative when the moon is down. */
