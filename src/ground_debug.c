@@ -33,14 +33,12 @@ typedef struct { /* one side frame of the layer */
     GroundRect awake; /* the stored part of the active rect */
 } Side;
 
-static void stain_span(float *stain, GroundSpan span, Vec2 centre);
 static void catch_up_stain(void *state, GroundRect tile_rect, float elapsed_calendar_s);
 static void fade_rect(GroundDebug *debug, GroundRect rect, float keep);
 static void fade_row(float *restrict cell, int32_t cols, float keep);
-static GroundRect awake_rect(const GroundDebug *debug);
 static void clip_to_awake(Topdown *t);
 static void draw_stain_topdown(const Topdown *t);
-static void draw_stain_row(const Topdown *t, GroundSpan span, int32_t span_row);
+static void draw_stain_row(const Topdown *t, GroundRect rect, int32_t iy);
 static void draw_stain_cell(const Topdown *t, GroundCell ground, float stain);
 static void draw_north_south_edges(const Topdown *t);
 static void draw_east_west_edges(const Topdown *t);
@@ -87,9 +85,15 @@ void ground_debug_shutdown(GroundDebug *debug) {
 void ground_debug_stain(GroundDebug *debug, Vec2 centre) {
     const float r = GROUND_STAIN_RADIUS_M;
     const Vec2 min = { centre.x - r, centre.y - r }, max = { centre.x + r, centre.y + r };
-    GroundSpans spans = ground_spans(debug->grid, ground_rect_covering(min, max));
-    for (int32_t s = 0; s < spans.count; s++) {
-        stain_span(debug->stain, spans.span[s], centre);
+    const GroundRect rect = ground_clip(debug->grid, ground_rect_covering(min, max));
+    for (int32_t iy = rect.iy0; iy < rect.iy1; iy++) {
+        for (int32_t ix = rect.ix0; ix < rect.ix1; ix++) {
+            Vec2 at = ground_cell_centre((GroundCell){ ix, iy });
+            float dx = at.x - centre.x, dy = at.y - centre.y;
+            if (dx * dx + dy * dy <= r * r) {
+                debug->stain[ground_index(debug->grid, ix, iy)] = 1.0f;
+            }
+        }
     }
 }
 
@@ -103,7 +107,7 @@ void ground_debug_draw_topdown(const GroundDebug *debug, const Terrain *terrain,
                   .terrain = terrain,
                   .frame = frame,
                   .out = out_cells,
-                  .awake = awake_rect(debug),
+                  .awake = ground_clip(debug->grid, debug->grid->active),
                   .m_per_col = 1.0f / frame.cpm,
                   .m_per_row = 1.0f / frame.rpm };
     clip_to_awake(&t);
@@ -116,23 +120,10 @@ void ground_debug_draw_topdown(const GroundDebug *debug, const Terrain *terrain,
 
 void ground_debug_draw_side(const GroundDebug *debug, const Terrain *terrain, GroundSideFrame frame,
                             Grid *out_cells) {
-    const Side s = { debug, terrain, frame, out_cells, awake_rect(debug) };
+    const Side s = { debug, terrain, frame, out_cells,
+                     ground_clip(debug->grid, debug->grid->active) };
     draw_stain_side(&s);
     draw_ticks_side(&s);
-}
-
-static void stain_span(float *stain, GroundSpan span, Vec2 centre) {
-    const float radius_sq = GROUND_STAIN_RADIUS_M * GROUND_STAIN_RADIUS_M;
-    for (int32_t row = 0; row < span.rows; row++) {
-        float *cell = stain + ground_span_row(span, row);
-        for (int32_t col = 0; col < span.cols; col++) {
-            Vec2 at = ground_cell_centre((GroundCell){ span.ix0 + col, span.iy0 + row });
-            float dx = at.x - centre.x, dy = at.y - centre.y;
-            if (dx * dx + dy * dy <= radius_sq) {
-                cell[col] = 1.0f;
-            }
-        }
-    }
 }
 
 /* the closed form of ground_debug_step: n steps of exp(-dt / tau) are exp(-n dt / tau) */
@@ -146,11 +137,10 @@ static void catch_up_stain(void *state, GroundRect tile_rect, float elapsed_cale
 }
 
 static void fade_rect(GroundDebug *debug, GroundRect rect, float keep) {
-    GroundSpans spans = ground_spans(debug->grid, rect);
-    for (int32_t s = 0; s < spans.count; s++) {
-        for (int32_t row = 0; row < spans.span[s].rows; row++) {
-            fade_row(debug->stain + ground_span_row(spans.span[s], row), spans.span[s].cols, keep);
-        }
+    const GroundRect stored = ground_clip(debug->grid, rect);
+    for (int32_t iy = stored.iy0; iy < stored.iy1; iy++) {
+        float *west = debug->stain + ground_index(debug->grid, stored.ix0, iy);
+        fade_row(west, stored.ix1 - stored.ix0, keep);
     }
 }
 
@@ -159,10 +149,6 @@ static void fade_row(float *restrict cell, int32_t cols, float keep) {
         float faded = cell[col] * keep;
         cell[col] = faded > GROUND_STAIN_GONE ? faded : 0.0f;
     }
-}
-
-static GroundRect awake_rect(const GroundDebug *debug) {
-    return ground_rect_intersect(debug->grid->active, ground_bounds(debug->grid));
 }
 
 static void clip_to_awake(Topdown *t) {
@@ -180,19 +166,18 @@ static void draw_stain_topdown(const Topdown *t) {
     }
     Vec2 south_west = topdown_pos(t, t->col0, t->row1 - 1);
     Vec2 north_east = topdown_pos(t, t->col1 - 1, t->row0);
-    GroundSpans spans = ground_spans(t->debug->grid, ground_rect_covering(south_west, north_east));
-    for (int32_t s = 0; s < spans.count; s++) {
-        for (int32_t span_row = 0; span_row < spans.span[s].rows; span_row++) {
-            draw_stain_row(t, spans.span[s], span_row);
-        }
+    const GroundRect seen =
+        ground_clip(t->debug->grid, ground_rect_covering(south_west, north_east));
+    for (int32_t iy = seen.iy0; iy < seen.iy1; iy++) {
+        draw_stain_row(t, seen, iy);
     }
 }
 
-static void draw_stain_row(const Topdown *t, GroundSpan span, int32_t span_row) {
-    const float *stain = t->debug->stain + ground_span_row(span, span_row);
-    for (int32_t i = 0; i < span.cols; i++) {
-        if (stain[i] > 0.0f) {
-            draw_stain_cell(t, (GroundCell){ span.ix0 + i, span.iy0 + span_row }, stain[i]);
+static void draw_stain_row(const Topdown *t, GroundRect rect, int32_t iy) {
+    const float *stain = t->debug->stain + ground_index(t->debug->grid, rect.ix0, iy);
+    for (int32_t ix = rect.ix0; ix < rect.ix1; ix++, stain++) {
+        if (*stain > 0.0f) {
+            draw_stain_cell(t, (GroundCell){ ix, iy }, *stain);
         }
     }
 }

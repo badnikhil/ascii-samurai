@@ -84,22 +84,18 @@ GroundRect ground_active_rect(Vec2 focus) {
     return (GroundRect){ ix0, iy0, ix0 + GROUND_ACTIVE_COLS, iy0 + GROUND_ACTIVE_ROWS };
 }
 
-/* ponytail: the storage is one plain block, so the answer is one span; a streamed (wrapping)
- * window would split the rect at its seams here, up to GROUND_MAX_SPANS, and no caller changes. */
-GroundSpans ground_spans(const GroundGrid *grid, GroundRect rect) {
-    GroundSpans spans = { 0 };
-    const GroundRect stored = ground_rect_intersect(rect, ground_bounds(grid));
-    if (!ground_rect_is_empty(stored)) {
-        spans.span[spans.count++] = (GroundSpan){
-            .first_index = ground_index(grid, stored.ix0, stored.iy0),
-            .stride = grid->cols,
-            .cols = stored.ix1 - stored.ix0,
-            .rows = stored.iy1 - stored.iy0,
-            .ix0 = stored.ix0,
-            .iy0 = stored.iy0,
-        };
+GroundRect ground_clip(const GroundGrid *grid, GroundRect rect) {
+    const GroundRect all = ground_bounds(grid);
+    const GroundRect stored = {
+        rect.ix0 > all.ix0 ? rect.ix0 : all.ix0,
+        rect.iy0 > all.iy0 ? rect.iy0 : all.iy0,
+        rect.ix1 < all.ix1 ? rect.ix1 : all.ix1,
+        rect.iy1 < all.iy1 ? rect.iy1 : all.iy1,
+    };
+    if (stored.ix0 >= stored.ix1 || stored.iy0 >= stored.iy1) {
+        return (GroundRect){ all.ix0, all.iy0, all.ix0, all.iy0 };
     }
-    return spans;
+    return stored;
 }
 
 /* PERF: memset instead of calloc so no page of a field is first touched (and faulted in) inside
@@ -138,10 +134,7 @@ static bool extent_is_valid(GroundRect extent) {
 
 /* rect and the grid are both tile aligned, so the divisions are exact */
 static TileRect stored_tiles_of(const GroundGrid *grid, GroundRect rect) {
-    const GroundRect stored = ground_rect_intersect(rect, ground_bounds(grid));
-    if (ground_rect_is_empty(stored)) {
-        return (TileRect){ 0, 0, 0, 0 };
-    }
+    const GroundRect stored = ground_clip(grid, rect);
     return (TileRect){ (stored.ix0 - grid->origin_ix) / GROUND_TILE_CELLS,
                        (stored.iy0 - grid->origin_iy) / GROUND_TILE_CELLS,
                        (stored.ix1 - grid->origin_ix) / GROUND_TILE_CELLS,

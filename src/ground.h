@@ -10,18 +10,16 @@
  *
  * A system walks a rectangle like this (clipped once, no bounds test per cell):
  *
- *     GroundSpans spans = ground_spans(grid, grid->active);
- *     for (int32_t s = 0; s < spans.count; s++) {
- *         for (int32_t row = 0; row < spans.span[s].rows; row++) {
- *             step_row(field + ground_span_row(spans.span[s], row), spans.span[s].cols);
- *         }
+ *     const GroundRect rect = ground_clip(grid, grid->active);
+ *     for (int32_t iy = rect.iy0; iy < rect.iy1; iy++) {
+ *         step_row(field + ground_index(grid, rect.ix0, iy), rect.ix1 - rect.ix0);
  *     }
  *
  * Write step_row as a plain loop over its cells, with `restrict` on the fields: the Makefile's
  * vectoriser setting turns it into SSE code (make bench, "ground relax" lines).
  *
- * Inside a span the east neighbour is index + 1 and the north neighbour is index + stride; a
- * stencil must not step over a span's edge that way. Everything a loop needs per cell or per
+ * The east neighbour of a cell is index + 1 and the north neighbour is index + cols; a stencil
+ * must not step over the grid's edge that way. Everything a loop needs per cell or per
  * sample is `static inline` below (no cross-file call per cell). */
 #ifndef GROUND_H
 #define GROUND_H
@@ -44,7 +42,6 @@ enum {
     GROUND_ACTIVE_COLS = GROUND_ACTIVE_TILES_X * GROUND_TILE_CELLS,
     GROUND_ACTIVE_ROWS = GROUND_ACTIVE_TILES_Y * GROUND_TILE_CELLS,
     GROUND_MAX_LAYERS = 24,
-    GROUND_MAX_SPANS = 4,         /* a rect that wraps a toroidal window in x and in y */
     GROUND_FIELD_ALIGN_BYTES = 64 /* a cache line */
 };
 
@@ -55,18 +52,6 @@ typedef struct {
 typedef struct {
     int32_t ix0, iy0, ix1, iy1;
 } GroundRect; /* world cells, half-open: [ix0, ix1) x [iy0, iy1) */
-
-typedef struct {
-    int32_t first_index; /* storage index of the span's south-west cell */
-    int32_t stride;      /* storage distance from a cell to its north neighbour */
-    int32_t cols, rows;
-    int32_t ix0, iy0; /* the world cell at first_index */
-} GroundSpan;         /* a block of a rect whose rows are contiguous in storage */
-
-typedef struct {
-    int32_t count;
-    GroundSpan span[GROUND_MAX_SPANS];
-} GroundSpans;
 
 /* Applies a layer's closed-form long-time solution to one tile that slept for
  * elapsed_calendar_s (> 0). Called once per woken tile, never per cell. */
@@ -109,8 +94,8 @@ void ground_step(GroundGrid *grid, Vec2 focus, float calendar_dt_s);
 /* always GROUND_ACTIVE_COLS x GROUND_ACTIVE_ROWS, tile aligned, the focus within 2 m of its centre
  */
 GroundRect ground_active_rect(Vec2 focus);
-/* the part of rect that the grid stores, as blocks; count 0 when they do not overlap */
-GroundSpans ground_spans(const GroundGrid *grid, GroundRect rect);
+/* the part of rect that the grid stores; no cells at all when they do not overlap */
+GroundRect ground_clip(const GroundGrid *grid, GroundRect rect);
 /* cols * rows cells of bytes_per_cell, zeroed, cache-line aligned, every page touched; NULL (and a
  * message) when out of memory. Release with ground_field_free. */
 MUST_CHECK void *ground_field_alloc(const GroundGrid *grid, size_t bytes_per_cell);
@@ -146,7 +131,7 @@ static inline bool ground_contains(const GroundGrid *grid, int32_t ix, int32_t i
     return col >= 0 && row >= 0 && col < grid->cols && row < grid->rows;
 }
 
-/* (ix, iy) must be on the grid: check with ground_contains, or clip a rect with ground_spans */
+/* (ix, iy) must be on the grid: check with ground_contains, or clip a rect with ground_clip */
 static inline int32_t ground_index(const GroundGrid *grid, int32_t ix, int32_t iy) {
     return (ix - grid->origin_ix) + (iy - grid->origin_iy) * grid->cols;
 }
@@ -204,15 +189,6 @@ static inline GroundRect ground_bounds(const GroundGrid *grid) {
                          grid->origin_iy + grid->rows };
 }
 
-static inline bool ground_rect_is_empty(GroundRect rect) {
-    return rect.ix1 <= rect.ix0 || rect.iy1 <= rect.iy0;
-}
-
-static inline GroundRect ground_rect_intersect(GroundRect a, GroundRect b) {
-    return (GroundRect){ a.ix0 > b.ix0 ? a.ix0 : b.ix0, a.iy0 > b.iy0 ? a.iy0 : b.iy0,
-                         a.ix1 < b.ix1 ? a.ix1 : b.ix1, a.iy1 < b.iy1 ? a.iy1 : b.iy1 };
-}
-
 /* every cell that the box from min to max (metres, min <= max) touches */
 static inline GroundRect ground_rect_covering(Vec2 min, Vec2 max) {
     GroundCell first = ground_cell_of(min), last = ground_cell_of(max);
@@ -228,10 +204,5 @@ static inline int32_t ground_tile_index(const GroundGrid *grid, int32_t ix, int3
     int32_t tx = (ix - grid->origin_ix) / GROUND_TILE_CELLS;
     int32_t ty = (iy - grid->origin_iy) / GROUND_TILE_CELLS;
     return tx + ty * grid->tile_cols;
-}
-
-/* storage index of the first (west) cell of a span's row; rows count from the south */
-static inline int32_t ground_span_row(GroundSpan span, int32_t row) {
-    return span.first_index + row * span.stride;
 }
 #endif

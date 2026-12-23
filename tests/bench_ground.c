@@ -230,27 +230,23 @@ static void pass_debug_draw_side(Fixture *fixture) {
 }
 
 static float sum_rect(const GroundGrid *grid, const float *field, GroundRect rect) {
-    GroundSpans spans = ground_spans(grid, rect);
+    const GroundRect stored = ground_clip(grid, rect);
     float sum = 0;
-    for (int32_t s = 0; s < spans.count; s++) {
-        for (int32_t row = 0; row < spans.span[s].rows; row++) {
-            const float *cell = field + ground_span_row(spans.span[s], row);
-            for (int32_t col = 0; col < spans.span[s].cols; col++) {
-                sum += cell[col];
-            }
+    for (int32_t iy = stored.iy0; iy < stored.iy1; iy++) {
+        const float *cell = field + ground_index(grid, stored.ix0, iy);
+        for (int32_t col = 0; col < stored.ix1 - stored.ix0; col++) {
+            sum += cell[col];
         }
     }
     return sum;
 }
 
 static void relax_rect(const GroundGrid *grid, float *field, GroundRect rect) {
-    GroundSpans spans = ground_spans(grid, rect);
-    for (int32_t s = 0; s < spans.count; s++) {
-        for (int32_t row = 0; row < spans.span[s].rows; row++) {
-            float *cell = field + ground_span_row(spans.span[s], row);
-            for (int32_t col = 0; col < spans.span[s].cols; col++) {
-                cell[col] += (1.0f - cell[col]) * RELAX_RATE;
-            }
+    const GroundRect stored = ground_clip(grid, rect);
+    for (int32_t iy = stored.iy0; iy < stored.iy1; iy++) {
+        float *cell = field + ground_index(grid, stored.ix0, iy);
+        for (int32_t col = 0; col < stored.ix1 - stored.ix0; col++) {
+            cell[col] += (1.0f - cell[col]) * RELAX_RATE;
         }
     }
 }

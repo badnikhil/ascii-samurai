@@ -2,7 +2,6 @@
 
 #include <math.h>
 #include <stdio.h>
-#include <string.h>
 
 #include "check.h"
 #include "ground.h"
@@ -33,8 +32,8 @@ static int32_t test_index_at_clamps_to_the_edge_cell(void);
 static int32_t test_rect_covering_holds_both_corners(void);
 static int32_t test_active_rect_has_fixed_size_and_margin(void);
 static int32_t test_active_rect_moves_one_tile_at_a_time(void);
-static int32_t test_spans_cover_the_stored_part_once(void);
-static int32_t test_spans_of_a_rect_off_the_grid_are_empty(void);
+static int32_t test_clip_keeps_the_stored_part(void);
+static int32_t test_clip_off_the_grid_is_empty(void);
 static int32_t test_bilinear_reproduces_a_plane(void);
 static int32_t test_bilinear_clamps_to_the_edge(void);
 static int32_t test_sample_types_agree(void);
@@ -47,8 +46,7 @@ static int32_t test_catch_up_sums_changing_steps(void);
 static int32_t test_unvisited_tile_is_owed_the_time_since_start(void);
 static int32_t test_focus_off_the_grid_wakes_nothing(void);
 static int32_t test_hash_is_repeatable_and_sees_the_path(void);
-static int32_t count_stored_cells(const GroundGrid *grid, GroundRect rect);
-static int32_t mark_spans(const GroundGrid *grid, GroundRect rect, uint8_t *visits);
+static bool same_rect(GroundRect a, GroundRect b);
 static void fill_plane(const GroundGrid *grid, float *field);
 static float plane_at(Vec2 pos);
 static void recorder_catch_up(void *state, GroundRect tile_rect, float elapsed_calendar_s);
@@ -59,8 +57,8 @@ int32_t test_ground_run(void) {
     return test_index_is_a_row_major_bijection() + test_floor_matches_floorf() +
            test_cell_of_and_centre_round_trip() + test_index_at_clamps_to_the_edge_cell() +
            test_rect_covering_holds_both_corners() + test_active_rect_has_fixed_size_and_margin() +
-           test_active_rect_moves_one_tile_at_a_time() + test_spans_cover_the_stored_part_once() +
-           test_spans_of_a_rect_off_the_grid_are_empty() + test_bilinear_reproduces_a_plane() +
+           test_active_rect_moves_one_tile_at_a_time() + test_clip_keeps_the_stored_part() +
+           test_clip_off_the_grid_is_empty() + test_bilinear_reproduces_a_plane() +
            test_bilinear_clamps_to_the_edge() + test_sample_types_agree() +
            test_init_rejects_a_bad_extent() + test_field_is_zeroed_and_aligned() +
            test_layer_limit() + test_active_tile_gets_no_catch_up() +
@@ -193,47 +191,36 @@ static int32_t test_active_rect_moves_one_tile_at_a_time(void) {
     return failures;
 }
 
-static int32_t test_spans_cover_the_stored_part_once(void) {
+static int32_t test_clip_keeps_the_stored_part(void) {
     int32_t failures = 0;
     GroundGrid grid;
-    uint8_t visits[64 * 64] = { 0 };
     if (!ground_init(&grid, OFFSET_EXTENT)) {
         CHECK(false, "ground_init");
         return failures;
     }
-    const GroundRect inside = { -5, 3, 9, 20 };
-    const GroundRect overhanging = { 20, 40, 50, 60 }; /* the north-east corner and beyond */
-    CHECK(mark_spans(&grid, inside, visits) == 14 * 17, "span cells add up to the rect's area");
-    CHECK(mark_spans(&grid, overhanging, visits) == 12 * 8, "an overhanging rect is clipped");
-    bool once = true;
-    for (int32_t iy = OFFSET_EXTENT.iy0; iy < OFFSET_EXTENT.iy1; iy++) {
-        for (int32_t ix = OFFSET_EXTENT.ix0; ix < OFFSET_EXTENT.ix1; ix++) {
-            bool in_inside = ix >= -5 && ix < 9 && iy >= 3 && iy < 20;
-            bool in_overhang = ix >= 20 && iy >= 40;
-            once = once && visits[ground_index(&grid, ix, iy)] == (in_inside || in_overhang);
-        }
-    }
-    CHECK(once, "each cell of the rects is visited once and no other cell is");
-    CHECK(count_stored_cells(&grid, ground_bounds(&grid)) == grid.cols * grid.rows,
-          "the grid's own bounds give the whole field");
-    GroundSpans corner = ground_spans(&grid, ground_active_rect((Vec2){ 9.0f, 13.0f }));
-    CHECK(corner.count == 1 && corner.span[0].cols % GROUND_TILE_CELLS == 0 &&
-              corner.span[0].cols < GROUND_ACTIVE_COLS,
-          "an active rect clipped by the grid still has rows of whole tiles");
+    CHECK(same_rect(ground_clip(&grid, (GroundRect){ -5, 3, 9, 20 }), (GroundRect){ -5, 3, 9, 20 }),
+          "a rect inside the grid is kept as it is");
+    CHECK(same_rect(ground_clip(&grid, (GroundRect){ 20, 40, 50, 60 }),
+                    (GroundRect){ 20, 40, 32, 48 }),
+          "a rect over the north-east corner loses what is beyond it");
+    CHECK(same_rect(ground_clip(&grid, (GroundRect){ -99, -99, -30, 0 }),
+                    (GroundRect){ -32, -16, -30, 0 }),
+          "a rect over the south-west corner loses what is beyond it");
     ground_shutdown(&grid);
     return failures;
 }
 
-static int32_t test_spans_of_a_rect_off_the_grid_are_empty(void) {
+static int32_t test_clip_off_the_grid_is_empty(void) {
     int32_t failures = 0;
     GroundGrid grid;
     if (!ground_init(&grid, OFFSET_EXTENT)) {
         CHECK(false, "ground_init");
         return failures;
     }
-    CHECK(ground_spans(&grid, (GroundRect){ 32, 0, 64, 16 }).count == 0, "a rect beside the grid");
-    CHECK(ground_spans(&grid, (GroundRect){ 4, 4, 4, 9 }).count == 0, "a rect with no width");
-    CHECK(ground_spans(&grid, (GroundRect){ 9, 9, 2, 2 }).count == 0, "an inverted rect");
+    const GroundRect nothing = { -32, -16, -32, -16 }; /* no rows and no columns, at index 0 */
+    CHECK(same_rect(ground_clip(&grid, (GroundRect){ 32, 0, 64, 16 }), nothing), "beside the grid");
+    CHECK(same_rect(ground_clip(&grid, (GroundRect){ 4, 4, 4, 9 }), nothing), "no width");
+    CHECK(same_rect(ground_clip(&grid, (GroundRect){ 9, 9, 2, 2 }), nothing), "inverted");
     ground_shutdown(&grid);
     return failures;
 }
@@ -469,8 +456,7 @@ static int32_t test_focus_off_the_grid_wakes_nothing(void) {
         return failures;
     }
     step_at(&grid, (Vec2){ -500.0f, 900.0f }, 5, EXACT_DT_S);
-    CHECK(recorder.calls == 0 && ground_spans(&grid, grid.active).count == 0,
-          "an active rect that misses the grid has no tiles and no cells");
+    CHECK(recorder.calls == 0, "an active rect that misses the grid has no tiles to wake");
     step_at(&grid, (Vec2){ 0.0f, 0.0f }, 1, EXACT_DT_S);
     CHECK(recorder.calls == GROUND_ACTIVE_TILES_X * GROUND_ACTIVE_TILES_Y / 4,
           "at the world corner only the stored quarter of the rect wakes");
@@ -487,27 +473,8 @@ static int32_t test_hash_is_repeatable_and_sees_the_path(void) {
     return failures;
 }
 
-static int32_t count_stored_cells(const GroundGrid *grid, GroundRect rect) {
-    GroundSpans spans = ground_spans(grid, rect);
-    int32_t cells = 0;
-    for (int32_t s = 0; s < spans.count; s++) {
-        cells += spans.span[s].cols * spans.span[s].rows;
-    }
-    return cells;
-}
-
-/* adds one visit to every cell the spans reach; returns the cells the spans claim */
-static int32_t mark_spans(const GroundGrid *grid, GroundRect rect, uint8_t *visits) {
-    GroundSpans spans = ground_spans(grid, rect);
-    for (int32_t s = 0; s < spans.count; s++) {
-        for (int32_t row = 0; row < spans.span[s].rows; row++) {
-            uint8_t *cell = visits + ground_span_row(spans.span[s], row);
-            for (int32_t col = 0; col < spans.span[s].cols; col++) {
-                cell[col]++;
-            }
-        }
-    }
-    return count_stored_cells(grid, rect);
+static bool same_rect(GroundRect a, GroundRect b) {
+    return a.ix0 == b.ix0 && a.iy0 == b.iy0 && a.ix1 == b.ix1 && a.iy1 == b.iy1;
 }
 
 static void fill_plane(const GroundGrid *grid, float *field) {
@@ -527,7 +494,7 @@ static float plane_at(Vec2 pos) {
 static void recorder_catch_up(void *state, GroundRect tile_rect, float elapsed_calendar_s) {
     Recorder *recorder = state;
     recorder->calls++;
-    if (memcmp(&tile_rect, &recorder->watched, sizeof tile_rect) == 0) {
+    if (same_rect(tile_rect, recorder->watched)) {
         recorder->watched_calls++;
         recorder->watched_elapsed_s = elapsed_calendar_s;
     }
