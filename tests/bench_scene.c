@@ -6,12 +6,12 @@
 #include "settings.h"
 
 #define DRAW_ALPHA 0.5f
-#define SCENE_STEP_BUDGET_US 5.0 /* the share of an empty sim step */
+#define SCENE_STEP_BUDGET_US 10.0 /* an empty sim step 5, the ground grid and its test layer 5 */
 
 static void time_view_draw(Bench *bench, ViewKind view);
 static void advance_script(Scene *scene);
 
-BENCH(scene_step, "scene_step (1 entity + camera)", BENCH_SIM, SCENE_STEP_BUDGET_US) {
+BENCH(scene_step, "scene_step (1 entity + ground grid + camera)", BENCH_SIM, SCENE_STEP_BUDGET_US) {
     Settings settings;
     Scene scene;
     Input input = { 0 };

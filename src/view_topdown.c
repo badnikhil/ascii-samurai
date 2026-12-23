@@ -16,6 +16,7 @@
 /*  6 bodies */
 /*  7 hero body */
 /*  8 vegetation */
+#include "ground_debug.h"
 /*  9 precipitation */
 /* 10 water */
 /* 11 ground */
@@ -93,6 +94,9 @@ void view_topdown_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *
     draw_entities(&scene->sim->world, frame, &out->fine);
     /*  7 hero body */
     /*  8 vegetation */
+    if (scene->ground_debug) {
+        ground_debug_draw_topdown(scene->ground_debug, &scene->sim->terrain, frame, &out->world);
+    }
     /*  9 precipitation */
     /* 10 water */
     /* 11 ground */

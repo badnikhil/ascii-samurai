@@ -29,6 +29,7 @@
 #include "world.h"
 /*  7 hero body */
 /*  8 vegetation */
+#include "ground.h"
 /*  9 precipitation */
 /* 10 water */
 /* 11 ground */
@@ -81,6 +82,7 @@ typedef struct Sim {
     World world;
     /*  7 hero body */
     /*  8 vegetation */
+    GroundGrid ground; /* the 0.25 m grid; ahead of the first system that keeps its fields on it */
     /*  9 precipitation */
     /* 10 water */
     /* 11 ground */

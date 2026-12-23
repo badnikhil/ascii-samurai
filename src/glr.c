@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include <GL/glcorearb.h>
 
@@ -15,10 +16,13 @@
 #define NAME_CHARS 128
 #define SHORT_NAME_CHARS 24
 #define NS_PER_MS 1e-6f
-#define PLATE_KEEP "0.3"  /* how much of the layers below shows through a GLYPH_PLATE cell */
-#define UNITS_PER_LAYER 2 /* a state texture and an atlas texture */
+#define ATLAS_PATH_CHARS 64
+#define PLATE_KEEP "0.3" /* how much of the layers below shows through an overlay's plate */
+#define PLATE_TINT "vec3(6.0, 8.0, 12.0) / 255.0" /* and what the plate adds to it */
+#define UNITS_PER_LAYER 2                         /* a state texture and an atlas texture */
 
 /* only the GL functions this file uses, loaded by name */
+/* clang-format off */
 #define GL_FUNCS(X)                                                                                \
     X(PFNGLGETSTRINGPROC, glGetString)                                                             \
     X(PFNGLGETERRORPROC, glGetError)                                                               \
@@ -63,6 +67,7 @@
                                                                   glGetQueryObjectui64v)           \
                                                                     X(PFNGLDELETEQUERIESPROC,      \
                                                                       glDeleteQueries)
+/* clang-format on */
 
 #define DECLARE_GL(type, name) static type name;
 GL_FUNCS(DECLARE_GL)
@@ -83,8 +88,8 @@ static const char *VERTEX_SRC =
 #define WHITE "8.0"
 
 /* the glyph pass: p = framebuffer pixel (y down); each layer finds its cell, its glyph and the
- * atlas bit, and covers the colour so far where it has ink; a GLYPH_PLATE cell of an overlay
- * layer keeps PLATE_KEEP of what is below it */
+ * atlas bit, and covers the colour so far where it has ink; in an overlay layer every cell that
+ * is not empty first darkens what is below it, so text and GLYPH_PLATE cells make one even plate */
 static const char *GLYPH_HEAD =
     "#version 330 core\n"
     "uniform vec2 uFb;\n"
@@ -93,23 +98,6 @@ static const char *GLYPH_HEAD =
     "uniform vec4 uLight, uAir, uMatter;\n" /* uLight.a: GlrGrade.colour; uAir.a: GlrFrame.lit */
     "bool isMatter = false;\n"
     "out vec4 outColour;\n"
-    "void layer(sampler2D state, sampler2D atlas, vec2 grid, vec2 cell, vec2 scroll,\n"
-    "           bool overlay, vec2 px, inout vec4 col) {\n"
-    "  vec2 p = px + scroll;\n"
-    "  vec2 c = floor(p / cell);\n"
-    "  vec2 q = (p - c * cell) / cell;\n"
-    "  vec4 s = texture(state, (c + 0.5) / grid);\n"
-    "  float g = floor(s.r * 255.0 + 0.5);\n"
-    "  if (overlay && g == 255.0) {\n"
-    "    col.rgb = col.rgb * " PLATE_KEEP " + s.gba;\n"
-    "    return;\n"
-    "  }\n"
-    "  float ink = texture(atlas, vec2((g + q.x) / uGlyphs, q.y)).r;\n"
-    "  float known = step(0.5, g) * step(g, uGlyphs - 1.0);\n"
-    "  isMatter = isMatter || (known > 0.5 && !overlay);\n"
-    "  float hit = known * step(0.5, ink);\n"
-    "  col = mix(col, vec4(s.gba, 1.0), hit);\n"
-    "}\n"
     /* light on what the layers so far drew, once: before the first overlay or at the end. The
      * noise of one step in 255 hides the steps of a slow change on large dark areas */
     "bool isLit = false;\n"
@@ -123,20 +111,38 @@ static const char *GLYPH_HEAD =
     "  float wave = dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715));\n"
     "  float noise = fract(52.9829189 * fract(wave));\n"
     "  col.rgb = pow(seen, vec3(1.0 / 2.2)) + (noise - 0.5) / 255.0;\n"
+    "}\n"
+    "void layer(sampler2D state, sampler2D atlas, vec2 grid, vec2 cell, vec2 scroll,\n"
+    "           bool overlay, float keep, vec2 px, inout vec4 col) {\n"
+    "  if (overlay) light(col);\n"
+    "  col.rgb *= keep;\n"
+    "  vec2 p = px + scroll;\n"
+    "  vec2 c = floor(p / cell);\n"
+    "  vec2 q = (p - c * cell) / cell;\n"
+    "  vec4 s = texture(state, (c + 0.5) / grid);\n"
+    "  float g = floor(s.r * 255.0 + 0.5);\n"
+    "  if (overlay && g > 0.5) {\n"
+    "    col.rgb = col.rgb * " PLATE_KEEP " + " PLATE_TINT ";\n"
+    "  }\n"
+    "  float ink = texture(atlas, vec2((g + q.x) / uGlyphs, q.y)).r;\n"
+    "  float known = step(0.5, g) * step(g, uGlyphs - 1.0);\n"
+    "  isMatter = isMatter || (known > 0.5 && !overlay);\n"
+    "  float hit = known * step(0.5, ink);\n"
+    "  col = mix(col, vec4(s.gba, 1.0), hit);\n"
     "}\n";
 static const char *GLYPH_LAYER_UNIFORMS =
     "uniform sampler2D uState%d, uAtlas%d;\n"
     "uniform vec2 uGrid%d, uCell%d, uScroll%d;\n"
-    "uniform bool uOverlay%d;\n";
+    "uniform bool uOverlay%d;\n"
+    "uniform float uKeep%d;\n";
 static const char *GLYPH_MAIN_OPEN =
     "void main() {\n"
     "  vec2 px = vec2((gl_FragCoord.x - uViewport.x) * uFb.x / uViewport.z,\n"
     "                 (uViewport.y + uViewport.w - gl_FragCoord.y) * uFb.y / uViewport.w);\n"
     "  vec4 col = vec4(0.0);\n";
 static const char *GLYPH_LAYER_CALL =
-    "  if (uOverlay%d) light(col);\n"
     "  layer(uState%d, uAtlas%d, uGrid%d, uCell%d, uScroll%d,\n"
-    "        uOverlay%d, px, col);\n";
+    "        uOverlay%d, uKeep%d, px, col);\n";
 static const char *GLYPH_MAIN_CLOSE =
     "  light(col);\n"
     "  outColour = vec4(col.rgb, 1.0);\n"
@@ -218,6 +224,12 @@ bool atlas_load(Atlas *a, const char *path) {
 
 void atlas_path(int32_t cw, int32_t ch, char *out_path, size_t n) {
     snprintf(out_path, n, "assets/atlas_%dx%d.raw", cw, ch);
+}
+
+bool atlas_is_baked(int32_t cw, int32_t ch) {
+    char path[ATLAS_PATH_CHARS];
+    atlas_path(cw, ch, path, sizeof path);
+    return access(path, R_OK) == 0;
 }
 
 void atlas_free(Atlas *a) {
@@ -506,7 +518,7 @@ static void glyph_pass_bind_layer(const Pass *p, LayerSlot *slot, int32_t i) {
 static bool build_glyph_source(char *out_src, size_t n, int32_t layer_count) {
     size_t at = (size_t)snprintf(out_src, n, "%s", GLYPH_HEAD);
     for (int32_t i = 0; i < layer_count && at < n; i++) {
-        at += (size_t)snprintf(out_src + at, n - at, GLYPH_LAYER_UNIFORMS, i, i, i, i, i, i);
+        at += (size_t)snprintf(out_src + at, n - at, GLYPH_LAYER_UNIFORMS, i, i, i, i, i, i, i);
     }
     at += at < n ? (size_t)snprintf(out_src + at, n - at, "%s", GLYPH_MAIN_OPEN) : 0;
     for (int32_t i = 0; i < layer_count && at < n; i++) {
@@ -605,4 +617,6 @@ static void layer_upload(const LayerSlot *slot, const GlrLayer *layer, int32_t i
     char name[NAME_CHARS];
     snprintf(name, sizeof name, "uOverlay%d", index);
     glUniform1i(glGetUniformLocation(R.glyph_pass.program, name), layer->overlay);
+    snprintf(name, sizeof name, "uKeep%d", index);
+    glUniform1f(glGetUniformLocation(R.glyph_pass.program, name), 1 - layer->dim_below);
 }
