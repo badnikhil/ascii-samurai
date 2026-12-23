@@ -418,6 +418,14 @@ static void open_sky(Picture *fixture) {
     }
 }
 
+/* the renderer takes its atlases once, when it opens */
+static bool reopen_with_new_atlas(Picture *fixture) {
+    hidden_gl_close();
+    const GlrFrame layout = picture_frame(fixture);
+    fixture->gl_open = hidden_gl_open((FramebufferSize){ FB_W, FB_H }, &layout);
+    return fixture->gl_open;
+}
+
 /* one cell of a patch in full light, with its corner at a figure cell and a third */
 static void put_patch_cell(Picture *fixture, int32_t patch, Rgbf light) {
     fixture->out.air.patches[0][patch * SKY_PATCH_COLS] = light;
@@ -466,20 +474,32 @@ TEST_F(Picture, sea_below_the_horizon_mirrors_the_sky) {
     CHECK(far_down.r > 30 && far_down.g < 5);
 }
 
-TEST_F(Picture, glyphs_of_the_sky_stand_out_by_their_grain) {
-    static const Rgb PLAIN = { RED_LIGHT, 0, 0 };
-    make_glyph_solid(&fixture->world, '.');
+/* the first pixel's middle lies two thirds of the way from the first point of the net, black, to
+ * the second: 0.05 * 2 / 3 rolls off to 0.0323, 53.5 of 255 */
+TEST_F(Picture, colours_of_the_air_are_blended_between_the_points_of_the_net) {
     open_sky(fixture);
-    PixelCount none, some;
-    REQUIRE(render_and_count(fixture, (Probe){ PLAIN, SKY_ABOVE }, &none));
-    CHECK(none.lit > 0);
-    Rgb plain, grainy;
+    for (int32_t row = 0; row < SKY_AIR_ROWS; row++) {
+        fixture->out.air.light[row][0] = (Rgbf){ 0, 0, 0 };
+    }
+    Rgb seen;
+    REQUIRE(render_and_read(fixture, (PixelRect){ 0, 0, 1, HORIZON_PX }, &seen));
+    CHECK_NEAR(seen.r, 53, 1.5);
+}
+
+/* '.', which some of the cells have, is a full cell here */
+TEST_F(Picture, glyphs_of_the_sky_stand_out_by_their_grain_above_the_horizon_only) {
+    make_glyph_solid(&fixture->world, '.');
+    REQUIRE(reopen_with_new_atlas(fixture));
+    open_sky(fixture);
+    Rgb plain, grainy, below;
     REQUIRE(render_and_read(fixture, SKY_ABOVE, &plain));
     fixture->out.air.grain = 1;
     REQUIRE(render_and_read(fixture, SKY_ABOVE, &grainy));
-    REQUIRE(render_and_count(fixture, (Probe){ PLAIN, SKY_BELOW }, &some));
+    REQUIRE(render_and_read(fixture, SKY_BELOW, &below));
     CHECK_NEAR(plain.r, RED_LIGHT, 1);
-    CHECK(some.lit > 0);
+    CHECK(grainy.r > RED_LIGHT + 2);
+    CHECK_INT(grainy.g, 0);
+    CHECK_NEAR(below.r, RED_LIGHT, 1);
 }
 
 TEST_F(Picture, patch_of_the_sky_covers_stars_and_later_patches) {
