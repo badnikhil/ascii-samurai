@@ -43,6 +43,14 @@ void scene_step(Scene *s, const Input *in) {
     camera_follow(&s->camera, (Vec2){ m->pos.x, m->pos.y }, SIM_DT_S);
 }
 
+void scene_run_steps(Scene *s, InputState *input, int32_t steps) {
+    for (int32_t i = 0; i < steps; i++) {
+        Input in;
+        input_take_step(input, SIM_DT_S, &in);
+        scene_step(s, &in);
+    }
+}
+
 void scene_draw(const Scene *s, float alpha, ViewOut *out) {
     ViewScene scene = { &s->sim.world, &s->camera, alpha };
     view_draw(view_of(s->view), &scene, out);
@@ -50,12 +58,12 @@ void scene_draw(const Scene *s, float alpha, ViewOut *out) {
 
 void scene_script(Input *in, uint32_t step) {
     int32_t leg = (int32_t)(step / SCRIPT_LEG_STEPS) % 4;
-    for (int32_t i = 0; i < ACT_COUNT; i++) {
-        in->pressed[i] = false;
-    }
+    *in = input_neutral();
     in->move = SCRIPT_DIRECTION[leg];
-    in->run = (leg & 1) != 0;
-    in->pressed[ACT_PRIMARY] = step % SCRIPT_JUMP_EVERY_STEPS == 0;
+    in->aim = SCRIPT_DIRECTION[leg];
+    in->held[ACT_RUN] = (leg & 1) != 0;
+    in->pressed[ACT_JUMP] = step % SCRIPT_JUMP_EVERY_STEPS == 0;
+    in->held[ACT_JUMP] = in->pressed[ACT_JUMP];
 }
 
 static void apply_view_keys(Scene *s, const Input *in) {

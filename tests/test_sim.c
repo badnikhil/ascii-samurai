@@ -79,7 +79,7 @@ TEST_F(SmallSims, hero_walks_and_runs_at_the_input_speed) {
     Input east = { .move = { 1, 0 } };
     step_n(sim, &east, SIM_HZ);
     CHECK_NEAR(hero->pos.x, FLAT_X_M + WALK_MPS, POSITION_TOLERANCE_M);
-    Input north_run = { .move = { 0, 1 }, .run = true };
+    Input north_run = { .move = { 0, 1 }, .held[ACT_RUN] = true };
     step_n(sim, &north_run, SIM_HZ);
     CHECK_NEAR(hero->pos.y, FLAT_Y_M + RUN_MPS, POSITION_TOLERANCE_M);
     CHECK_NEAR(hero->pos.x, FLAT_X_M + WALK_MPS, POSITION_TOLERANCE_M);
@@ -90,7 +90,7 @@ TEST_F(SmallSims, step_with_the_jump_key_already_lifts_the_hero) {
     Sim *sim = &fixture->sim;
     const Entity *hero = &sim->world.ents[add_hero_on_flat_ground(sim)];
     Input idle = { 0 }, jump = { 0 };
-    jump.pressed[ACT_PRIMARY] = true;
+    jump.pressed[ACT_JUMP] = true;
     sim_step(sim, &idle); /* lands: only a grounded body can jump */
     sim_step(sim, &jump);
     CHECK_NEAR(hero->pos.z, (JUMP_MPS - GRAVITY_MPS2 * SIM_DT_S) * SIM_DT_S, JUMP_TOLERANCE_M);
@@ -101,7 +101,7 @@ TEST_F(SmallSims, input_moves_nothing_without_a_hero) {
     Vec3 start = { FLAT_X_M, FLAT_Y_M, 0 };
     int32_t body = world_add_entity(&sim->world, start, BODY_RADIUS_M, BODY_HEIGHT_M);
     Input east_jump = { .move = { 1, 0 } };
-    east_jump.pressed[ACT_PRIMARY] = true;
+    east_jump.pressed[ACT_JUMP] = true;
     step_n(sim, &east_jump, SIM_HZ);
     const Vec3 end = sim->world.ents[body].pos;
     CHECK_NEAR(end.x, start.x, 0.0);
@@ -280,7 +280,7 @@ static uint32_t sim_hash_after_script(int32_t run_at_step) {
     Input in = { 0 };
     for (int32_t i = 0; i < SCRIPT_STEPS; i++) {
         scene_script(&in, sim_step_count(&sim));
-        in.run = in.run || i == run_at_step;
+        in.held[ACT_RUN] = in.held[ACT_RUN] || i == run_at_step;
         sim_step(&sim, &in);
     }
     uint32_t hash = sim_hash(&sim);

@@ -145,8 +145,8 @@ static void hero_apply_input(World *world, int32_t hero_entity, const Input *in)
         return;
     }
     Entity *hero = &world->ents[hero_entity];
-    entity_set_walk(hero, in->move, in->run ? HERO_RUN_MPS : HERO_WALK_MPS);
-    if (in->pressed[ACT_PRIMARY]) {
+    entity_set_walk(hero, in->move, in->held[ACT_RUN] ? HERO_RUN_MPS : HERO_WALK_MPS);
+    if (in->pressed[ACT_JUMP]) {
         entity_jump(hero);
     }
 }

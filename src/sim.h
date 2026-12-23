@@ -14,8 +14,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "input.h"
 #include "must_check.h"
-#include "platform.h"
 /*  0 terrain */
 #include "terrain.h"
 /*  1 clock and calendar */
