@@ -190,8 +190,8 @@ static bool app_init(App *app) {
     if (app->args.play_path && !input_script_load(&app->script, app->args.play_path)) {
         goto fail;
     }
-    /* writes the still empty script now: a path that cannot be written must not cost a session */
-    if (app->args.record_path && !input_script_save(&app->script, app->args.record_path)) {
+    /* a path that cannot be written must stop the game now, not cost a session at its end */
+    if (app->args.record_path && !input_script_touch(app->args.record_path)) {
         goto fail;
     }
     atlas_path(HUD_CELL_W, HUD_CELL_H, path, sizeof path);
@@ -261,7 +261,7 @@ static void app_use_script(App *app) {
 
 static bool save_recording(const App *app) {
     const char *path = app->args.record_path;
-    if (!path) {
+    if (!path || app->script.count == 0) { /* no steps: an older recording there is kept */
         return true;
     }
     if (!input_script_save(&app->script, path)) {

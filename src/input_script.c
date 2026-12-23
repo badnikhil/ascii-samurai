@@ -90,6 +90,16 @@ bool input_script_save(const InputScript *script, const char *path) {
     return true;
 }
 
+bool input_script_touch(const char *path) {
+    FILE *file = fopen(path, "a");
+    if (!file) {
+        fprintf(stderr, "input script: cannot write %s\n", path);
+        return false;
+    }
+    fclose(file);
+    return true;
+}
+
 bool input_script_load(InputScript *script, const char *path) {
     script->count = 0;
     script->dropped = 0;
@@ -190,6 +200,14 @@ static bool read_steps(InputScript *script, FILE *file, const char *path) {
             return false;
         }
         script->count++;
+    }
+    if (ferror(file)) {
+        fprintf(stderr, "%s: read error\n", path);
+        return false;
+    }
+    if (script->count == 0) { /* what a recording cut short at start-up leaves behind */
+        fprintf(stderr, "%s: no steps in it\n", path);
+        return false;
     }
     return true;
 }

@@ -25,6 +25,10 @@ Input input_script_at(const InputScript *script, uint32_t step); /* past the end
  * is not that, or holds a move longer than 1, an aim that is not unit, a negative charge. */
 MUST_CHECK bool input_script_parse_line(const char *line, Input *out);
 MUST_CHECK bool input_script_save(const InputScript *script, const char *path);
-/* replaces the steps; on failure says why on stderr and leaves the script empty */
+/* Before a recording starts: creates `path` if it is not there and leaves an existing file
+ * as it is. False, with the reason on stderr, when the file could not be written later. */
+MUST_CHECK bool input_script_touch(const char *path);
+/* replaces the steps; on failure (a file without steps is one) says why on stderr and
+ * leaves the script empty */
 MUST_CHECK bool input_script_load(InputScript *script, const char *path);
 #endif

@@ -18,6 +18,9 @@
 #define REPLAY_VIEW_STEP 100
 #define REPLAY_ZOOM_STEP 200
 #define VALID_HEADER "ascii-samurai input script 1\n"
+#define UNWRITABLE_SCRIPT_PATH "build/no-such-directory/test-input.script"
+#define READ_BUFFER_CHARS 4096 /* LINE_MAX_CHARS in input_script.c */
+#define NEUTRAL_STEP "0 0 1 0 0"
 
 static int32_t test_saved_script_loads_back_bit_for_bit(void);
 static int32_t test_step_line_names_actions(void);
@@ -25,6 +28,8 @@ static int32_t test_bad_step_lines_are_rejected(void);
 static int32_t test_past_the_end_is_neutral(void);
 static int32_t test_full_script_drops_and_counts(void);
 static int32_t test_broken_files_fail_to_load(void);
+static int32_t test_line_longer_than_the_buffer_fails_the_file(void);
+static int32_t test_touch_keeps_an_existing_recording(void);
 static int32_t test_recorded_run_replays_exactly(void);
 static Input varied_input(Rng *rng);
 static bool inputs_equal(const Input *a, const Input *b);
@@ -37,7 +42,8 @@ int32_t test_input_script_run(void) {
     return test_saved_script_loads_back_bit_for_bit() + test_step_line_names_actions() +
            test_bad_step_lines_are_rejected() + test_past_the_end_is_neutral() +
            test_full_script_drops_and_counts() + test_broken_files_fail_to_load() +
-           test_recorded_run_replays_exactly();
+           test_line_longer_than_the_buffer_fails_the_file() +
+           test_touch_keeps_an_existing_recording() + test_recorded_run_replays_exactly();
 }
 
 static int32_t test_saved_script_loads_back_bit_for_bit(void) {
@@ -128,7 +134,7 @@ static int32_t test_full_script_drops_and_counts(void) {
     return failures;
 }
 
-/* each failed load says why on stderr: four lines naming build/test-input-*.script */
+/* each failed load says why on stderr, naming build/test-input-*.script */
 static int32_t test_broken_files_fail_to_load(void) {
     int32_t failures = 0;
     InputScript script;
@@ -146,6 +152,46 @@ static int32_t test_broken_files_fail_to_load(void) {
     CHECK(!load_text(&script, VALID_HEADER "0 0 1 0 0\n0 0 1 0 0\n0 0 1 0 0\n0 0 1 0 0\n"
                                            "0 0 1 0 0\n"),
           "more steps than the script holds");
+    CHECK(!load_text(&script, VALID_HEADER "# a recording that never got a step\n"),
+          "a file with the header and no step");
+    input_script_shutdown(&script);
+    return failures;
+}
+
+/* The line is cut by the reader exactly where a step would end, and what follows the cut is
+ * a step too: without the length check the file would load as two steps. */
+static int32_t test_line_longer_than_the_buffer_fails_the_file(void) {
+    int32_t failures = 0;
+    InputScript script;
+    if (!input_script_init(&script, SMALL_CAPACITY)) {
+        CHECK(false, "input_script_init");
+        return failures;
+    }
+    static char text[sizeof VALID_HEADER + READ_BUFFER_CHARS + sizeof NEUTRAL_STEP + 1];
+    char *line = text + sprintf(text, "%s%s", VALID_HEADER, NEUTRAL_STEP);
+    size_t padding = READ_BUFFER_CHARS - 1 - strlen(NEUTRAL_STEP);
+    memset(line, ' ', padding);
+    sprintf(line + padding, "%s\n", NEUTRAL_STEP);
+    CHECK(!load_text(&script, text) && script.count == 0, "an over-long line is not two steps");
+    Input in;
+    CHECK(!input_script_parse_line(line - strlen(NEUTRAL_STEP), &in), "nor one step by itself");
+    input_script_shutdown(&script);
+    return failures;
+}
+
+static int32_t test_touch_keeps_an_existing_recording(void) {
+    int32_t failures = 0;
+    InputScript script;
+    if (!input_script_init(&script, SMALL_CAPACITY)) {
+        CHECK(false, "input_script_init");
+        return failures;
+    }
+    CHECK(load_text(&script, VALID_HEADER NEUTRAL_STEP " run\n"), "a recording of one step");
+    CHECK(input_script_touch(BROKEN_SCRIPT_PATH), "touching it succeeds");
+    CHECK(input_script_load(&script, BROKEN_SCRIPT_PATH) && script.count == 1 &&
+              script.steps[0].held[ACT_RUN],
+          "and the step is still in the file");
+    CHECK(!input_script_touch(UNWRITABLE_SCRIPT_PATH), "a path that cannot be written fails");
     input_script_shutdown(&script);
     return failures;
 }
