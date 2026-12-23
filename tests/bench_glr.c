@@ -11,6 +11,7 @@
 #include "hidden_gl.h"
 #include "rng.h"
 #include "settings.h"
+#include "view_layers.h"
 
 #define US_PER_MS 1e3
 #define PATH_CHARS 64
@@ -73,7 +74,9 @@ static bool full_screen_open(FullScreen *screen, Bench *bench) {
         return false;
     }
     ink_every_cell(&screen->out.world);
-    screen->frame = hidden_gl_view_frame(&screen->out, &screen->world, &screen->fine, SCROLL);
+    screen->out.scroll = SCROLL;
+    view_out_push_layers(&screen->out, (ViewAtlases){ &screen->world, &screen->fine },
+                         &screen->frame);
     FramebufferSize size = { settings.fb_w, settings.fb_h };
     screen->gl_open = hidden_gl_open(size, &screen->frame);
     if (!screen->gl_open) {

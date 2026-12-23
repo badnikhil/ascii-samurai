@@ -11,6 +11,7 @@
 #include "scene.h"
 #include "settings.h"
 #include "timestep.h"
+#include "view_layers.h"
 
 #define SETTINGS_PATH "settings.cfg"
 #define MAX_DUMPS 16
@@ -173,13 +174,10 @@ static void app_free(App *app) {
 }
 
 /* the layers glr composites, bottom first: the scrolled world and figure grids, then the HUD
- * overlay. A layer scrolls by a fraction of its own cell, and a figure cell is FINE_SCALE times
- * smaller than a world cell. */
+ * overlay */
 static GlrFrame app_frame(const App *app) {
     GlrFrame f = { 0 };
-    Vec2 fine_scroll = { app->out.scroll.x * FINE_SCALE, app->out.scroll.y * FINE_SCALE };
-    glr_frame_push(&f, &app->out.world, &app->world_atlas, app->out.scroll, false);
-    glr_frame_push(&f, &app->out.fine, &app->fine_atlas, fine_scroll, false);
+    view_out_push_layers(&app->out, (ViewAtlases){ &app->world_atlas, &app->fine_atlas }, &f);
     glr_frame_push(&f, &app->hud, &app->hud_atlas, (Vec2){ 0, 0 }, true);
     return f;
 }

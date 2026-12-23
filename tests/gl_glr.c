@@ -6,6 +6,7 @@
 #include "glr.h"
 #include "hidden_gl.h"
 #include "view.h"
+#include "view_layers.h"
 
 #define FB_W 60 /* a 10 x 3 grid of 6x12 cells */
 #define FB_H 36
@@ -47,7 +48,8 @@ static bool picture_setup(Picture *fixture);
 static void picture_teardown(Picture *fixture);
 static void make_glyph_solid(Atlas *atlas, char glyph);
 static bool write_atlas_file(const char *path, const Atlas *atlas, size_t body_bytes);
-static bool render_and_count(const Picture *picture, Vec2 scroll, Rgb colour, PixelRect rect,
+static GlrFrame picture_frame(const Picture *picture);
+static bool render_and_count(Picture *picture, Vec2 scroll, Rgb colour, PixelRect rect,
                              PixelCount *out_count);
 static bool count_ppm_pixels(const char *path, Rgb colour, PixelRect rect, PixelCount *out_count);
 
@@ -170,8 +172,7 @@ static bool picture_setup(Picture *fixture) {
     }
     make_glyph_solid(&fixture->world, '#');
     make_glyph_solid(&fixture->fine, '#');
-    GlrFrame layout =
-        hidden_gl_view_frame(&fixture->out, &fixture->world, &fixture->fine, (Vec2){ 0, 0 });
+    GlrFrame layout = picture_frame(fixture);
     fixture->gl_open = hidden_gl_open((FramebufferSize){ FB_W, FB_H }, &layout);
     return fixture->gl_open;
 }
@@ -183,6 +184,13 @@ static void picture_teardown(Picture *fixture) {
     view_out_free(&fixture->out);
     atlas_free(&fixture->world);
     atlas_free(&fixture->fine);
+}
+
+/* built by the function the game builds its frame with */
+static GlrFrame picture_frame(const Picture *picture) {
+    GlrFrame frame = { 0 };
+    view_out_push_layers(&picture->out, (ViewAtlases){ &picture->world, &picture->fine }, &frame);
+    return frame;
 }
 
 static void make_glyph_solid(Atlas *atlas, char glyph) {
@@ -203,10 +211,11 @@ static bool write_atlas_file(const char *path, const Atlas *atlas, size_t body_b
 }
 
 /* draws the picture's grids through the offscreen renderer and counts the read-back pixels */
-static bool render_and_count(const Picture *picture, Vec2 scroll, Rgb colour, PixelRect rect,
+static bool render_and_count(Picture *picture, Vec2 scroll, Rgb colour, PixelRect rect,
                              PixelCount *out_count) {
     const char *path = test_tmp_path("picture.ppm");
-    GlrFrame frame = hidden_gl_view_frame(&picture->out, &picture->world, &picture->fine, scroll);
+    picture->out.scroll = scroll;
+    GlrFrame frame = picture_frame(picture);
     glr_draw(&frame);
     return glr_read_ppm(path) && count_ppm_pixels(path, colour, rect, out_count);
 }
