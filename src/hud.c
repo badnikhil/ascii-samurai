@@ -31,8 +31,8 @@ static const Rgb LABEL = { 135, 140, 155 };
 static const Rgb VALUE = { 225, 228, 236 };
 static const Rgb LEGEND = { 120, 125, 140 };
 static const Cell PLATE = { GLYPH_PLATE, 0, 0, 0 };
-static const char *LEGEND_TEXT =
-    "WASD move   Shift run   Space jump   V view   Z zoom   F1 hud   F11 fullscreen   Esc menu";
+static const char *LEGEND_TEXT = "WASD move   Shift run   Space jump   F throw   V view   Z zoom   "
+                                 "F1 hud   F11 fullscreen   Esc menu";
 
 typedef struct { /* where the full panel is being drawn */
     Grid *g;

@@ -26,6 +26,7 @@
 /*  4 wind field */
 /*  5 agents decide */
 /*  6 bodies */
+#include "stones.h"
 #include "world.h"
 /*  7 hero body */
 /*  8 vegetation */
@@ -80,6 +81,7 @@ typedef struct Sim {
     int32_t hero_entity; /* index in world.ents of the body the input drives, or SIM_NO_HERO */
     /*  6 bodies */
     World world;
+    Stones stones;
     /*  7 hero body */
     /*  8 vegetation */
     GroundGrid ground; /* the 0.25 m grid; ahead of the first system that keeps its fields on it */
