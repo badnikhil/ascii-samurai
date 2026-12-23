@@ -24,8 +24,7 @@ BENCH(hud_draw, "hud_draw full panel", BENCH_OFF_FRAME, HUD_DRAW_BUDGET_US) {
                      .sim_time_s = 5,
                      .entities = 1 };
     if (!grid_init(&grid, HUD_COLS, HUD_ROWS)) {
-        bench_skip(bench, "cannot allocate the overlay grid");
-        return;
+        return; /* timed nothing: the run fails */
     }
     hud_stats_init(&stats);
     while (bench_next_frame(bench)) {

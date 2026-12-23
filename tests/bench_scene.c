@@ -41,8 +41,7 @@ static void time_view_draw(Bench *bench, ViewKind view) {
     settings_defaults(&settings);
     scene_init(&scene, settings.seed, view, settings.cells_per_metre);
     if (!view_out_init(&out, settings.fb_w / settings.cell_w, settings.fb_h / settings.cell_h)) {
-        bench_skip(bench, "cannot allocate the grids");
-        return;
+        return; /* timed nothing: the run fails */
     }
     while (bench_next_frame(bench)) {
         advance_script(&scene);

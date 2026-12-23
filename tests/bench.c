@@ -33,9 +33,13 @@ typedef struct {
 } ViewTotal;
 
 static const char *const GROUP_NAME[BENCH_GROUP_COUNT] = {
-    [BENCH_SIM] = "sim",        [BENCH_DRAW_TOPDOWN] = "topdown",
-    [BENCH_DRAW_SIDE] = "side", [BENCH_SUBMIT] = "submit",
-    [BENCH_GPU] = "gpu",        [BENCH_OFF_FRAME] = "off-frame",
+    [BENCH_SIM] = "sim",
+    [BENCH_DRAW_TOPDOWN] = "topdown",
+    [BENCH_DRAW_SIDE] = "side",
+    [BENCH_SUBMIT] = "submit",
+    [BENCH_GPU] = "gpu",
+    [BENCH_PART] = "part",
+    [BENCH_OFF_FRAME] = "off-frame",
 };
 
 static const BenchGroup DRAW_GROUP_OF_VIEW[VIEW_KIND_COUNT] = {
@@ -46,6 +50,7 @@ static const BenchGroup DRAW_GROUP_OF_VIEW[VIEW_KIND_COUNT] = {
 /* File scope: the BENCH lines register here before main, with no context to pass. */
 static Bench *first_bench;
 
+static bool one_line_per_frame_group(void);
 static void print_header(void);
 static bool run_matching(const char *filter, Sums *out_sums);
 static void print_row(const Bench *bench);
@@ -60,6 +65,9 @@ int main(int argc, char **argv) {
     }
     const char *filter = argc == 2 ? argv[1] : NULL;
     Sums sums = { { 0 }, 0, 0 };
+    if (!one_line_per_frame_group()) {
+        return EXIT_USAGE;
+    }
     print_header();
     if (!run_matching(filter, &sums)) {
         return EXIT_USAGE;
@@ -91,6 +99,21 @@ void bench_note(Bench *bench, const char *text) {
     snprintf(bench->note, sizeof bench->note, "%.*s", BENCH_NOTE_CHARS - 1, text);
 }
 
+/* The totals add the frame groups up, so a system with a line of its own in one would be
+ * counted twice: there and inside the whole-step or whole-draw line. The list is sorted by
+ * group, so two lines of one group are neighbours. */
+static bool one_line_per_frame_group(void) {
+    for (const Bench *bench = first_bench; bench && bench->next; bench = bench->next) {
+        const Bench *next = bench->next;
+        if (bench->group == next->group && bench->group < BENCH_PART) {
+            fprintf(stderr, "%s:%d: \"%s\": group %s already has \"%s\"; use BENCH_PART\n",
+                    next->file, next->line, next->name, GROUP_NAME[next->group], bench->name);
+            return false;
+        }
+    }
+    return true;
+}
+
 static void print_header(void) {
     double load = 0;
     FILE *f = fopen("/proc/loadavg", "r");
@@ -107,7 +130,7 @@ static void print_header(void) {
     printf("\n%-44s %-9s %10s %10s %10s\n", "system", "group", "mean ms", "worst ms", "budget ms");
 }
 
-/* false when a line produced no sample or nothing matched: both are mistakes, not results */
+/* false when a line did not time every frame once or nothing matched: mistakes, not results */
 static bool run_matching(const char *filter, Sums *out_sums) {
     for (Bench *bench = first_bench; bench; bench = bench->next) {
         if (filter && !strstr(bench->name, filter)) {
@@ -116,8 +139,9 @@ static bool run_matching(const char *filter, Sums *out_sums) {
         bench->run(bench);
         out_sums->ran++;
         out_sums->skipped += bench->skip_reason != NULL;
-        if (!bench->skip_reason && bench->samples == 0) {
-            printf("%s:%d: bench \"%s\" timed nothing\n", bench->file, bench->line, bench->name);
+        if (!bench->skip_reason && bench->samples != BENCH_MEASURED_FRAMES) {
+            printf("%s:%d: bench \"%s\" timed %d scopes in %d frames\n", bench->file, bench->line,
+                   bench->name, bench->samples, BENCH_MEASURED_FRAMES);
             return false;
         }
         print_row(bench);

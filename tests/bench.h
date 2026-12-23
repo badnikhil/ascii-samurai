@@ -5,7 +5,7 @@
  *
  *     #include "bench.h"
  *
- *     BENCH(grass_step, "grass_step (meadow 64x48 m)", BENCH_SIM, 300) {
+ *     BENCH(grass_step, "grass_step (meadow 64x48 m)", BENCH_PART, 300) {
  *         Meadow meadow = ...;                  build the fixed scene, fixed seed
  *         while (bench_next_frame(bench)) {     warm-up frames, then the measured ones
  *             ...                               untimed: the script, what the system reads
@@ -16,8 +16,24 @@
  *         ...                                   free the scene
  *     }
  *
- * The group says which frame total the line counts towards; the budget is the line's
- * share from its task, in microseconds. One timed scope per frame. */
+ * The budget is the line's share from its task, in microseconds. One timed scope per frame.
+ *
+ * A system's line is a BENCH_PART: it is shown with its budget and not added to the total,
+ * because the whole-step or whole-draw line that calls the system already contains it. The
+ * frame groups hold one line each and make up the total; a second line in one stops the bench.
+ *
+ * The table flags a mean over the line's budget (OVER) and a worst frame more than three times
+ * the mean (SPIKE: something allocated, faulted or was preempted). `make bench` fails when the
+ * default view's total is over 4 ms, or when a line did not time every frame exactly once.
+ *
+ * Work whose result nobody reads is removed by the compiler and times as nothing. When the
+ * timed code is inline and only returns a value, pass the result to bench_keep:
+ *
+ *             bench_begin(bench);
+ *             for (...) { sum += noise2(x, y); }
+ *             bench_keep(&sum);
+ *             bench_end(bench);
+ */
 #ifndef BENCH_H
 #define BENCH_H
 #include <stdbool.h>
@@ -31,11 +47,12 @@
 #define BENCH_NOTE_CHARS 96
 
 typedef enum {
-    BENCH_SIM,          /* per 60 Hz step; in both frame totals */
-    BENCH_DRAW_TOPDOWN, /* per display frame in the top-down view */
-    BENCH_DRAW_SIDE,    /* per display frame in the side view */
+    BENCH_SIM,          /* the whole 60 Hz step; in both frame totals */
+    BENCH_DRAW_TOPDOWN, /* the whole draw of a display frame, top-down view */
+    BENCH_DRAW_SIDE,    /* the same, side view */
     BENCH_SUBMIT,       /* CPU time to hand the grids to the GPU; in both frame totals */
     BENCH_GPU,          /* GPU time, printed beside the CPU total */
+    BENCH_PART,         /* one system inside a whole line above; not added to the total */
     BENCH_OFF_FRAME,    /* not in the frame: start-up work, save and load, micro-benchmarks */
     BENCH_GROUP_COUNT
 } BenchGroup;
@@ -94,5 +111,10 @@ static inline void bench_begin(Bench *bench) {
 
 static inline void bench_end(Bench *bench) {
     bench_sample_us(bench, stopwatch_elapsed_us(bench->scope));
+}
+
+/* the compiler must assume that *result is read here, so the work behind it stays */
+static inline void bench_keep(const void *result) {
+    __asm__ volatile("" : : "r"(result) : "memory");
 }
 #endif

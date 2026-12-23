@@ -59,7 +59,8 @@ BENCH(glr_gpu, "gpu glyph pass (every cell inked)", BENCH_GPU, BENCH_NO_BUDGET) 
     full_screen_close(&screen);
 }
 
-/* on failure the bench line is marked skipped with the reason; close in either case */
+/* Only a missing display skips the line. After any other failure it has timed nothing, which
+ * fails the run. Close in either case. */
 static bool full_screen_open(FullScreen *screen, Bench *bench) {
     Settings settings;
     settings_defaults(&settings);
@@ -70,7 +71,6 @@ static bool full_screen_open(FullScreen *screen, Bench *bench) {
     if (!load_atlases(&settings, &screen->world, &screen->fine) ||
         !view_out_init(&screen->out, settings.fb_w / settings.cell_w,
                        settings.fb_h / settings.cell_h)) {
-        bench_skip(bench, "atlases or grids missing: run make");
         return false;
     }
     ink_every_cell(&screen->out.world);
@@ -79,9 +79,6 @@ static bool full_screen_open(FullScreen *screen, Bench *bench) {
                          &screen->frame);
     FramebufferSize size = { settings.fb_w, settings.fb_h };
     screen->gl_open = hidden_gl_open(size, &screen->frame);
-    if (!screen->gl_open) {
-        bench_skip(bench, "hidden GL window failed");
-    }
     return screen->gl_open;
 }
 
