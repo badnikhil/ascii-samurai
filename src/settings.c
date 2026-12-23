@@ -11,8 +11,8 @@
 
 #define COMMENT_CHAR '#'
 #define WORD_SEPARATOR "|"
-#define VALUE_CHARS 64       /* a value and its NUL: longer text is no value of any row */
-#define QUOTE_SHOWN_CHARS 40 /* of the offending text, in a warning */
+#define VALUE_CHARS SETTING_VALUE_CHARS /* longer text is no value of any row */
+#define QUOTE_SHOWN_CHARS 40            /* of the offending text, in a warning */
 #define QUOTE_CUT_MARK "..."
 #define QUOTE_CHARS (QUOTE_SHOWN_CHARS + sizeof QUOTE_CUT_MARK)
 #define ALLOWED_CHARS 96          /* "a whole number from A to B", "one of a|b|c" */
@@ -37,36 +37,40 @@ typedef struct {
     SettingKind kind;
     size_t offset;        /* of the field inside Settings */
     const char *fallback; /* the default, written as it would be in the file */
-    const char *label;    /* one line: the comment above the key in the saved file */
+    const char *label;    /* its name in the menu and in the saved file's comment */
     double min, max;      /* INT, FLOAT: inclusive; INT stays inside int32_t */
     int32_t step;         /* INT: the value is a multiple of it; 0 = any */
     const char *words;    /* ENUM: "first|second", the value is the word's position */
+    SettingMenu menu;     /* left out = SETTING_FILE_ONLY */
+    double menu_step;     /* INT, FLOAT: what one press left or right moves the value by */
 } SettingRow;
 
 /* clang-format off */
 static const SettingRow ROWS[] = {
     { "fb_width",        SETTING_INT,   offsetof(Settings, fb_w),            "1920",
-      .label = "framebuffer width in pixels", .min = 320, .max = 7680 },
+      .label = "framebuffer width, pixels", .min = 320, .max = 7680,
+      .menu = SETTING_RESTART, .menu_step = 160 },
     { "fb_height",       SETTING_INT,   offsetof(Settings, fb_h),            "1080",
-      .label = "framebuffer height in pixels", .min = 200, .max = 4320 },
+      .label = "framebuffer height, pixels", .min = 200, .max = 4320,
+      .menu = SETTING_RESTART, .menu_step = 90 },
     { "cell_width",      SETTING_INT,   offsetof(Settings, cell_w),          "6",
-      .label = "world cell width in pixels; make atlas bakes 6x12, 12x24 and 24x48 cells",
+      .label = "world cell width, pixels; make atlas bakes 6x12 and 12x24 cells",
       .min = 2, .max = 64, .step = CELL_PX_STEP },
     { "cell_height",     SETTING_INT,   offsetof(Settings, cell_h),          "12",
-      .label = "world cell height in pixels, twice the width",
+      .label = "world cell height, pixels: twice the width",
       .min = 4, .max = 128, .step = CELL_PX_STEP },
     { "cells_per_metre", SETTING_FLOAT, offsetof(Settings, cells_per_metre), "16",
-      .label = "world cells per metre before zoom: the world-to-screen scale",
-      .min = 1, .max = 64 },
+      .label = "zoom, cells per metre", .min = 1, .max = 64,
+      .menu = SETTING_LIVE, .menu_step = 4 },
     { "fullscreen",      SETTING_BOOL,  offsetof(Settings, fullscreen),      "1",
-      .label = "start fullscreen; F11 switches while playing" },
+      .label = "fullscreen", .menu = SETTING_LIVE },
     { "view",            SETTING_ENUM,  offsetof(Settings, view),            "topdown",
-      .label = "the view the game starts in; V switches while playing",
-      .words = "topdown|side" },
+      .label = "view", .words = "topdown|side", .menu = SETTING_LIVE },
     { "seed",            SETTING_INT,   offsetof(Settings, seed),            "7",
-      .label = "world seed: the same seed gives the same world", .min = 0, .max = INT32_MAX },
+      .label = "world seed", .min = 0, .max = INT32_MAX,
+      .menu = SETTING_RESTART, .menu_step = 1 },
     { "combat",          SETTING_BOOL,  offsetof(Settings, combat),          "0",
-      .label = "combat, a later feature: off until asked for" },
+      .label = "combat, a later feature", .menu = SETTING_LOCKED },
 };
 /* clang-format on */
 enum { ROW_COUNT = sizeof ROWS / sizeof ROWS[0] };
@@ -123,6 +127,9 @@ static void format_int(const void *field, char *out);
 static void format_float(const void *field, char *out);
 static void format_enum(const char *words, const void *field, char *out);
 static const char *word_at(const char *words, int32_t position);
+static void step_value(const SettingRow *row, const void *field, int32_t direction, char *out);
+static double stepped_number(const SettingRow *row, double value, int32_t direction);
+static int32_t word_count(const char *words);
 
 void settings_defaults(Settings *s) {
     assert(s);
@@ -195,6 +202,30 @@ bool settings_save(const Settings *s, const char *path, FILE *warnings) {
     const char *reason = strerror(errno);
     remove(temp_path);
     return warn_not_saved(path, reason, warnings);
+}
+
+int32_t settings_row_count(void) {
+    return ROW_COUNT;
+}
+
+SettingView settings_view(const Settings *s, int32_t row) {
+    assert(s && row >= 0 && row < ROW_COUNT);
+    SettingView view = { ROWS[row].key, ROWS[row].label, ROWS[row].menu, "" };
+    format_value(&ROWS[row], (const char *)s + ROWS[row].offset, view.value);
+    return view;
+}
+
+bool settings_step(Settings *s, int32_t row_index, int32_t direction) {
+    assert(s && row_index >= 0 && row_index < ROW_COUNT);
+    const SettingRow *row = &ROWS[row_index];
+    void *field = (char *)s + row->offset;
+    char before[VALUE_CHARS], after[VALUE_CHARS];
+    if (row->menu == SETTING_LOCKED || row->menu == SETTING_FILE_ONLY) {
+        return false;
+    }
+    format_value(row, field, before);
+    step_value(row, field, direction, after);
+    return strcmp(before, after) != 0 && store_value(row, (Span){ after, strlen(after) }, field);
 }
 
 static int32_t warn_not_read(const char *path, const char *reason, FILE *warnings) {
@@ -356,8 +387,8 @@ static bool store_value(const SettingRow *row, Span value, void *field) {
     return parse_value(row, text, field);
 }
 
-/* parse_value, format_value and describe_allowed are the three places that know
- * every kind; no default case, so -Wswitch names a kind that one of them misses. */
+/* parse_value, format_value, describe_allowed and step_value are the four places that
+ * know every kind; no default case, so -Wswitch names a kind that one of them misses. */
 static bool parse_value(const SettingRow *row, const char *text, void *field) {
     switch (row->kind) {
     case SETTING_BOOL: return parse_bool(text, field);
@@ -497,4 +528,47 @@ static const char *word_at(const char *words, int32_t position) {
         word++;
     }
     return word;
+}
+
+/* The row's value one press to the left or right, as text for store_value to check. */
+static void step_value(const SettingRow *row, const void *field, int32_t direction, char *out) {
+    int32_t whole;
+    float number;
+    switch (row->kind) {
+    case SETTING_BOOL: strcpy(out, *(const unsigned char *)field ? "0" : "1"); break;
+    case SETTING_INT:
+        memcpy(&whole, field, sizeof whole);
+        snprintf(out, VALUE_CHARS, "%.0f", stepped_number(row, whole, direction));
+        break;
+    case SETTING_FLOAT:
+        memcpy(&number, field, sizeof number);
+        number = (float)stepped_number(row, (double)number, direction);
+        format_float(&number, out);
+        break;
+    case SETTING_ENUM:
+        memcpy(&whole, field, sizeof whole);
+        whole =
+            (whole + (direction < 0 ? -1 : 1) + word_count(row->words)) % word_count(row->words);
+        format_enum(row->words, &whole, out);
+        break;
+    }
+}
+
+/* The next multiple of the row's menu step on that side of `value`, kept inside the range. */
+static double stepped_number(const SettingRow *row, double value, int32_t direction) {
+    double step = row->menu_step;
+    if (step <= 0) {
+        return value;
+    }
+    double next =
+        direction < 0 ? ceil(value / step) * step - step : floor(value / step) * step + step;
+    return fmin(fmax(next, row->min), row->max);
+}
+
+static int32_t word_count(const char *words) {
+    int32_t count = 1;
+    for (const char *ch = words; *ch; ch++) {
+        count += *ch == WORD_SEPARATOR[0];
+    }
+    return count;
 }

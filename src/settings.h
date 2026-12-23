@@ -24,6 +24,22 @@ typedef struct {
     bool combat; /* optional later feature, off by default ("ask later") */
 } Settings;
 
+#define SETTING_VALUE_CHARS 64 /* a value as text, with its NUL */
+
+/* How the pause menu treats a row. */
+typedef enum {
+    SETTING_FILE_ONLY, /* not in the menu: changed in settings.cfg only */
+    SETTING_LIVE,      /* in the menu; a change shows at once */
+    SETTING_RESTART,   /* in the menu; a change takes effect at the next start */
+    SETTING_LOCKED     /* in the menu, but cannot be changed yet */
+} SettingMenu;
+
+typedef struct { /* one row as a menu shows it */
+    const char *key, *label;
+    SettingMenu menu;
+    char value[SETTING_VALUE_CHARS];
+} SettingView;
+
 typedef struct {
     const char *bytes; /* any bytes, any line length; need not end in a NUL */
     size_t len;
@@ -53,4 +69,13 @@ MUST_CHECK bool settings_write(const Settings *s, FILE *out);
  * the old file as it was. Lines the table has no key for are not carried over.
  * False on failure, with the reason on `warnings` (NULL = keep quiet). */
 MUST_CHECK bool settings_save(const Settings *s, const char *path, FILE *warnings);
+
+/* The rows, for a menu: 0 <= row < settings_row_count(). */
+int32_t settings_row_count(void);
+SettingView settings_view(const Settings *s, int32_t row);
+
+/* Left (direction < 0) or right on a row: a switch flips, a word list moves to its neighbour
+ * and wraps, a number moves to the next multiple of its menu step and stops at the end of its
+ * range. A locked or file-only row does not move. Returns whether the value changed. */
+bool settings_step(Settings *s, int32_t row, int32_t direction);
 #endif

@@ -95,7 +95,7 @@ static int32_t test_written_file_carries_label_range_and_default(void) {
     Settings s = default_settings();
     Capture written;
     CHECK(write_settings(&s, &written) && written.text[0] == '#', "starts with a comment header");
-    CHECK(strstr(written.text, "\n# framebuffer width in pixels (a whole number from 320 to 7680; "
+    CHECK(strstr(written.text, "\n# framebuffer width, pixels (a whole number from 320 to 7680; "
                                "default 1920)\nfb_width=1920\n"),
           "an int row: label, range, default, then key=value");
     CHECK(strstr(written.text, "(one of topdown|side; default topdown)\nview=topdown\n"),
