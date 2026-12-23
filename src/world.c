@@ -64,6 +64,12 @@ void entity_jump(Entity *e) {
     }
 }
 
+void entity_place(Entity *e, Vec3 feet) {
+    e->pos = feet;
+    e->prev = feet;
+    e->vel = (Vec3){ 0 };
+}
+
 static void entity_step(Entity *e, const Terrain *t, float dt_s) {
     e->prev = e->pos;
     e->vel.z -= GRAVITY_MPS2 * dt_s;

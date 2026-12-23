@@ -1,60 +1,39 @@
 #include "scene.h"
 
-#define MARKER_START_X_M 48.0f
-#define MARKER_START_Y_M 64.0f
 #define MARKER_RADIUS_M 0.3f
 #define MARKER_HEIGHT_M 1.7f
-#define PROP_COUNT 3
-#define HELD_WINDS 4
-#define HILL_HEIGHT_M 2.5f
-#define HILL_RADIUS_M 9.0f
-#define SCRIPT_LEG_STEPS \
-    (4 * SIM_HZ) /* the scripted marker turns every 4 s: east, north, west, south */
-#define SCRIPT_JUMP_EVERY_STEPS 90
+#define TIME_SCALE_COUNT 3
 
-/* things to walk behind, placed from the marker's start: x east, y north, radius, height (m) */
-static const struct {
-    Vec2 offset;
-    float radius_m, height_m;
-} PROPS[PROP_COUNT] = {
-    { { 2, 2 }, 0.15f, 2.0f },     /* a post to the north: hides her from the top-down camera */
-    { { -2, -1.5f }, 0.5f, 0.5f }, /* a low block to the south: hides her shins in the side view */
-    { { 4, -1.5f }, 0.15f, 2.0f }, /* a post to the south: a ghost in the side view */
-};
 static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, wide, close */
-/* what the wind speed key holds, one after the other: light air, breeze, strong breeze, gale */
-static const float HELD_WIND_MPS[HELD_WINDS] = { 2, 6, 11, 17 };
-static const Vec2 EAST = { 1, 0 }; /* where a dead calm starts to blow */
-static const Vec2 HILL_CENTRE_M = { 64.0f, 64.0f };
-static const Vec2 SCRIPT_DIRECTION[4] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
+/* what the time scale key cycles through: real time, the default, a game day in 2.4 minutes */
+static const float TIME_SCALES[TIME_SCALE_COUNT] = { 1.0f, CLOCK_TIME_SCALE_DEFAULT, 600.0f };
 
+static void go_to_place(Scene *s, int32_t place);
 static void apply_view_keys(Scene *s, const Input *in);
-static void hold_next_wind_speed(WindField *wind);
+static void apply_debug_keys(Scene *s, const Input *in);
+static void apply_clock_keys(Scene *s, const Input *in);
+static float next_time_scale(float time_scale);
 
-bool scene_init(Scene *s, const SimConfig *config, ViewKind view, float cells_per_metre) {
+bool scene_init(Scene *s, const SceneConfig *config) {
     s->show_ground_debug = false;
     s->ground_debug = (GroundDebug){ 0 };
-    if (!sim_init(&s->sim, config)) {
+    if (!sim_init(&s->sim, &config->sim)) {
         return false;
     }
     if (!ground_debug_init(&s->ground_debug, &s->sim.ground)) {
         sim_shutdown(&s->sim);
         return false;
     }
-    terrain_add_hill(&s->sim.terrain, HILL_CENTRE_M, HILL_HEIGHT_M, HILL_RADIUS_M);
-    Vec3 start = { MARKER_START_X_M, MARKER_START_Y_M, 0 };
-    s->marker = world_add_entity(&s->sim.world, start, MARKER_RADIUS_M, MARKER_HEIGHT_M);
-    for (int32_t i = 0; i < PROP_COUNT; i++) {
-        Vec3 at = { start.x + PROPS[i].offset.x, start.y + PROPS[i].offset.y, 0 };
-        world_add_entity(&s->sim.world, at, PROPS[i].radius_m, PROPS[i].height_m);
-    }
+    s->marker = world_add_entity(&s->sim.world, (Vec3){ 0 }, MARKER_RADIUS_M, MARKER_HEIGHT_M);
     sim_set_hero(&s->sim, s->marker);
-    s->camera = (Camera){ start, start, cells_per_metre };
-    s->base_cells_per_metre = cells_per_metre;
+    s->def = config->def ? config->def : scene_at(0);
+    s->def->setup(&s->sim);
+    s->camera = (Camera){ .cells_per_metre = config->cells_per_metre };
+    s->base_cells_per_metre = config->cells_per_metre;
+    s->view = config->view;
     s->eye = eye_used_to(sim_sky(&s->sim));
-    s->view = view;
     s->zoom = 0;
-    s->debug_layers = 0;
+    go_to_place(s, 0);
     return true;
 }
 
@@ -65,9 +44,7 @@ void scene_shutdown(Scene *s) {
 
 void scene_step(Scene *s, const Input *in) {
     apply_view_keys(s, in);
-    if (in->pressed[ACT_DEBUG_WIND_SPEED]) {
-        hold_next_wind_speed(&s->sim.wind);
-    }
+    apply_debug_keys(s, in);
     sim_step(&s->sim, in);
     const Entity *m = &s->sim.world.ents[s->marker];
     float ground_m = terrain_height(&s->sim.terrain, m->pos.x, m->pos.y);
@@ -108,25 +85,26 @@ void scene_draw(const Scene *s, float alpha, ViewOut *out) {
     Vec3 focus = entity_at(&s->sim.world.ents[s->marker], alpha);
     ViewScene scene = {
         &s->sim,        &s->camera, alpha, focus, s->show_ground_debug ? &s->ground_debug : NULL,
-        s->debug_layers
+        s->def->debug_layers
     };
     view_draw(s->view, &scene, out);
 }
 
-void scene_script(Input *in, uint32_t step) {
-    int32_t leg = (int32_t)(step / SCRIPT_LEG_STEPS) % 4;
+void scene_script(const Scene *s, Input *in) {
     *in = input_neutral();
-    in->move = SCRIPT_DIRECTION[leg];
-    in->aim = SCRIPT_DIRECTION[leg];
-    in->held[ACT_RUN] = (leg & 1) != 0;
-    in->pressed[ACT_JUMP] = step % SCRIPT_JUMP_EVERY_STEPS == 0;
-    in->held[ACT_JUMP] = in->pressed[ACT_JUMP];
+    if (s->def->script) {
+        s->def->script(in, sim_step_count(&s->sim));
+    }
+}
+
+/* the camera jumps along, instead of travelling there */
+static void go_to_place(Scene *s, int32_t place) {
+    sim_place_hero(&s->sim, s->def->places[place].at_m);
+    s->camera.look_at = s->sim.world.ents[s->marker].pos;
+    s->camera.prev_look_at = s->camera.look_at;
 }
 
 static void apply_view_keys(Scene *s, const Input *in) {
-    if (in->pressed[ACT_DEBUG_WIND]) {
-        s->debug_layers ^= DEBUG_LAYER_WIND;
-    }
     if (in->pressed[ACT_VIEW]) {
         s->view = (ViewKind)((s->view + 1) % VIEW_KIND_COUNT);
     }
@@ -136,16 +114,40 @@ static void apply_view_keys(Scene *s, const Input *in) {
     }
 }
 
-/* the next stronger one in the direction it blows now; after the strongest it changes by itself
- * again */
-static void hold_next_wind_speed(WindField *wind) {
-    float mean_mps = vec2_len(wind->mean_mps), held_mps = wind->mean_is_held ? mean_mps : 0;
-    Vec2 heading = mean_mps > 0 ? vec2_norm(wind->mean_mps) : EAST;
-    for (int32_t i = 0; i < HELD_WINDS; i++) {
-        if (HELD_WIND_MPS[i] > held_mps + 0.5f) { /* the length of a held one is rounded */
-            wind_set_mean(wind, vec2_scale(heading, HELD_WIND_MPS[i]));
-            return;
+/* The debug keys that change the world. They come with a step's Input like any other key, so a
+ * recorded run replays them. Without --debug no key is bound to them. */
+static void apply_debug_keys(Scene *s, const Input *in) {
+    apply_clock_keys(s, in);
+    for (int32_t place = 0; place < SCENE_PLACES; place++) {
+        if (in->pressed[ACT_DEBUG_PLACE_1 + place] && s->def->places[place].name) {
+            go_to_place(s, place);
         }
     }
-    wind_follow_weather(wind);
+    for (int32_t key = 0; key < SCENE_KEYS; key++) {
+        if (in->pressed[ACT_DEBUG_SCENE_1 + key] && s->def->key_names[key]) {
+            s->def->on_key(&s->sim, key);
+        }
+    }
+}
+
+static void apply_clock_keys(Scene *s, const Input *in) {
+    SimClock *clock = &s->sim.clock;
+    int32_t hours = in->pressed[ACT_DEBUG_HOUR_FORWARD] - in->pressed[ACT_DEBUG_HOUR_BACK];
+    int32_t days = in->pressed[ACT_DEBUG_DAY_FORWARD] - in->pressed[ACT_DEBUG_DAY_BACK];
+    if (hours != 0 || days != 0) {
+        scene_start_at(s, clock->day_of_year + days, clock->day_s + hours * CLOCK_HOUR_S);
+    }
+    if (in->pressed[ACT_DEBUG_TIME_SCALE]) {
+        clock_set_time_scale(clock, next_time_scale(clock->time_scale));
+    }
+}
+
+/* the next faster one, from the fastest back to the slowest */
+static float next_time_scale(float time_scale) {
+    for (int32_t i = 0; i < TIME_SCALE_COUNT; i++) {
+        if (TIME_SCALES[i] > time_scale) {
+            return TIME_SCALES[i];
+        }
+    }
+    return TIME_SCALES[0];
 }

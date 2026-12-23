@@ -105,6 +105,7 @@ MUST_CHECK bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t
                                       int32_t posts_y);
 void sim_shutdown(Sim *sim); /* safe after a failed sim_init and when called twice */
 void sim_set_hero(Sim *sim, int32_t entity); /* an index that is no entity means no hero */
+void sim_place_hero(Sim *sim, Vec2 at_m);    /* onto the ground there, at rest; no hero: nothing */
 void sim_step(Sim *sim, const Input *in);    /* one fixed step of SIM_DT_S */
 /* clock_set_calendar, and the light of that moment with it */
 void sim_set_calendar(Sim *sim, int32_t day_of_year, double day_s);

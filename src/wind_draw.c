@@ -27,6 +27,7 @@ typedef struct {
 
 static void draw_arrow(const ViewFrame *f, Grid *g, WindArrow arrow);
 static char arrow_head(float dcol, float drow, Vec2 velocity_mps);
+static FlaggedCell self_lit(char glyph, Rgb colour);
 static Rgb speed_colour(float speed_mps);
 
 void wind_draw_topdown(const WindField *wind, const Terrain *terrain, const ViewFrame *frame,
@@ -65,14 +66,20 @@ static void draw_arrow(const ViewFrame *f, Grid *g, WindArrow arrow) {
     int32_t steps = (int32_t)ceilf(fmaxf(fabsf(dcol), fabsf(drow)));
     Rgb colour = speed_colour(vec2_len(arrow.velocity_mps));
     CellPos tip = { floor_to_i32(head.col), floor_to_i32(head.row) };
-    grid_put_depth(g, tip, depth_m, cell_of(arrow_head(dcol, drow, arrow.velocity_mps), colour));
+    grid_put_flagged(g, tip, depth_m, self_lit(arrow_head(dcol, drow, arrow.velocity_mps), colour));
     char line = glyph_direction(dcol, drow);
-    Cell shaft = cell_of(line == '-' ? '=' : line, colour); /* a single line is hard to see */
+    FlaggedCell shaft =
+        self_lit(line == '-' ? '=' : line, colour); /* a single line is hard to see */
     for (int32_t i = 1; i <= steps; i++) {
         float back = (float)i / (float)steps;
         CellPos at = { floor_to_i32(head.col - dcol * back), floor_to_i32(head.row - drow * back) };
-        grid_put_depth(g, at, depth_m, shaft); /* never over the tip: equal depth, first wins */
+        grid_put_flagged(g, at, depth_m, shaft); /* never over the tip: equal depth, first wins */
     }
+}
+
+/* the colours are a scale to read, so daylight and night leave them alone */
+static FlaggedCell self_lit(char glyph, Rgb colour) {
+    return (FlaggedCell){ cell_of(glyph, colour), CELL_EMISSIVE };
 }
 
 static char arrow_head(float dcol, float drow, Vec2 velocity_mps) {

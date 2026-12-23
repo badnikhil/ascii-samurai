@@ -1,0 +1,100 @@
+#include "scene_panel.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "celestial.h"
+#include "moon.h"
+
+#define PLACE_1_F_KEY 5 /* ACT_DEBUG_PLACE_1 is on F5 */
+#define KEY_GAP "   "
+#define GROUND_LINE_CHARS 64
+#define WIND_LINE_CHARS 160
+
+static const char DEBUG_KEYS_TEXT[] =
+    "P pause   . one step   , slow motion   [ ] hour   - = day   T time x1 / x60 / x600";
+static const Rgb GROUND_LINE_COLOUR = { 225, 228, 236 };
+
+static float height_deg(Vec3 direction);
+
+void scene_panel_info(const Scene *s, HudInfo *info) {
+    const Sim *sim = &s->sim;
+    const SimClock *clock = sim_clock(sim);
+    const SkyLight *sky = sim_sky(sim);
+    info->scene_name = s->def->name;
+    info->view_name = view_of(s->view)->name;
+    info->cols_per_m = s->camera.cells_per_metre;
+    info->cam_x_m = s->camera.look_at.x;
+    info->cam_y_m = s->camera.look_at.y;
+    info->step = sim_step_count(sim);
+    info->seed = sim_seed(sim);
+    info->sim_time_s = (float)sim_time_s(sim);
+    info->entities = sim->world.nents;
+    info->time = clock_time_of_day(clock);
+    info->day_of_year = clock->day_of_year;
+    info->time_scale = clock->time_scale;
+    info->sun_lux = sky->sun_lux * fmaxf(sky->sun_dir.z, 0);
+    info->sky_lux = sky->sky_lux;
+    info->moon_lux = sky->moon_lux * fmaxf(sky->moon_dir.z, 0);
+    info->sun_height_deg = height_deg(sky->sun_dir);
+    info->moon_height_deg = height_deg(sky->moon_dir);
+    info->moon_lit = moon_illuminated_fraction(moon_phase_angle_rad(clock_calendar_day(clock)));
+}
+
+/* "F5 start   F6 hill top   1 throw a stone"; what does not fit is cut off */
+void scene_panel_keys(const SceneDef *def, HudInfo *info) {
+    snprintf(info->key_lines[0], HUD_KEY_LINE_CHARS, "%s", DEBUG_KEYS_TEXT);
+    char *line = info->key_lines[1];
+    int32_t used = snprintf(line, HUD_KEY_LINE_CHARS, "F%d %s", PLACE_1_F_KEY, def->places[0].name);
+    for (int32_t i = 1; i < SCENE_PLACES && used < HUD_KEY_LINE_CHARS; i++) {
+        if (def->places[i].name) {
+            used += snprintf(line + used, (size_t)(HUD_KEY_LINE_CHARS - used), KEY_GAP "F%d %s",
+                             PLACE_1_F_KEY + i, def->places[i].name);
+        }
+    }
+    for (int32_t i = 0; i < SCENE_KEYS && used < HUD_KEY_LINE_CHARS; i++) {
+        if (def->key_names[i]) {
+            used += snprintf(line + used, (size_t)(HUD_KEY_LINE_CHARS - used), KEY_GAP "%d %s",
+                             1 + i, def->key_names[i]);
+        }
+    }
+}
+
+void scene_panel_ground_lines(const Scene *s, Grid *hud) {
+    char line[GROUND_LINE_CHARS];
+    const int32_t row = hud_panel_end_row(hud) + 1;
+    const GroundRect active = s->sim.ground.active;
+    const GroundDebug *debug = &s->ground_debug;
+    snprintf(
+        line, sizeof line, "ground active x %.0f..%.0f y %.0f..%.0f m",
+        (double)((float)active.ix0 * GROUND_CELL_M), (double)((float)active.ix1 * GROUND_CELL_M),
+        (double)((float)active.iy0 * GROUND_CELL_M), (double)((float)active.iy1 * GROUND_CELL_M));
+    grid_text(hud, (CellPos){ 1, row }, line, GROUND_LINE_COLOUR);
+    snprintf(line, sizeof line, "tiles woken %d  last slept %.1f game minutes", debug->wake_count,
+             (double)debug->last_slept_s / 60);
+    grid_text(hud, (CellPos){ 1, row + 1 }, line, GROUND_LINE_COLOUR);
+}
+
+void scene_panel_wind_line(const Scene *s, Grid *hud) {
+    static const char *const HEADINGS[] = { "E", "NE", "N", "NW", "W", "SW", "S", "SE" };
+    const WindField *wind = &s->sim.wind;
+    const Vec3 hero = s->sim.world.ents[s->marker].pos;
+    float here_mps = vec2_len(wind_at_ref(wind, hero.x, hero.y));
+    float at_2_m = wind_height_factor(2, WIND_ROUGHNESS_SHORT_GRASS_M);
+    float at_half_m = wind_height_factor(0.5f, WIND_ROUGHNESS_SHORT_GRASS_M);
+    float eighths = atan2f(wind->mean_mps.y, wind->mean_mps.x) / (TAU_F / 8);
+    char line[WIND_LINE_CHARS];
+    snprintf(line, sizeof line,
+             "WIND %.1f m/s to the %s, %s   at her %.1f at 10 m, %.1f at 2 m, %.1f at 0.5 m   "
+             "blue calm, green 6, red 12 m/s",
+             (double)vec2_len(wind->mean_mps), HEADINGS[floor_to_i32(eighths + 0.5f) & 7],
+             wind->mean_is_held ? "held" : "changing", (double)here_mps,
+             (double)(here_mps * at_2_m), (double)(here_mps * at_half_m));
+    int32_t col = (hud->cols - (int32_t)strlen(line)) / 2;
+    grid_text(hud, (CellPos){ col, 0 }, line, HUD_GOOD);
+}
+
+static float height_deg(Vec3 direction) {
+    return celestial_altitude_rad(direction) / (float)CELESTIAL_RAD_PER_DEG;
+}

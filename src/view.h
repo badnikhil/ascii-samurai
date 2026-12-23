@@ -38,7 +38,7 @@ typedef struct {
     float cells_per_metre;
 } Camera;
 
-/* the debug layers a key can show; a new one takes the next bit */
+/* the debug layers a scene can show; a new one takes the next bit */
 #define DEBUG_LAYER_WIND 0x01u
 
 typedef struct { /* what a view sees for one display frame */

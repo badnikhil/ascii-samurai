@@ -1,7 +1,6 @@
-/* the wind arrows in both views, over level ground, and the key that shows them */
+/* the wind arrows in both views */
 #include "check.h"
 
-#include "scene.h"
 #include "view_grounds.h"
 #include "wind_draw.h"
 
@@ -54,6 +53,16 @@ TEST_F(Picture, wind_along_the_line_of_sight_is_x_or_o_from_the_side) {
     CHECK_INT(count_glyph(world, 'x'), 0);
 }
 
+TEST_F(Picture, arrows_keep_their_colours_in_any_light) {
+    const Grid *world = &fixture->out.world;
+    draw_wind(fixture, VIEW_TOPDOWN, (Vec2){ 8, 0 });
+    int32_t lit = 0;
+    for (int32_t i = 0; i < world->cols * world->rows; i++) {
+        lit += world->cells[i].glyph != GLYPH_NONE && !(world->flags[i] & CELL_EMISSIVE);
+    }
+    CHECK_INT(lit, 0);
+}
+
 TEST_F(Picture, light_air_is_blue_and_a_gale_is_red) {
     draw_wind(fixture, VIEW_TOPDOWN, (Vec2){ 1, 0 });
     Rgb calm = average_ink(&fixture->out.world);
@@ -86,28 +95,6 @@ TEST_F(Picture, arrows_grow_with_height_from_the_side) {
     int32_t high = ink_in_rows(&fixture->out.world, high_row, high_row);
     int32_t low = ink_in_rows(&fixture->out.world, low_row, low_row);
     CHECK_NEAR((double)high / low, 1.94, 0.35);
-}
-
-TEST(f2_shows_the_arrows_and_hides_them_again) {
-    Scene scene;
-    ViewOut out;
-    Input idle = input_neutral(), f2 = input_neutral();
-    f2.pressed[ACT_DEBUG_WIND] = true;
-    REQUIRE(scene_init(&scene, &(SimConfig){ .seed = SEED }, VIEW_SIDE, CPM));
-    if (CHECK(view_out_init(&out, COLS, ROWS))) {
-        const int32_t sky_rows = 45; /* above her head and the horizon */
-        scene_step(&scene, &idle);
-        scene_draw(&scene, 1, &out);
-        CHECK_INT(ink_in_rows(&out.world, 0, sky_rows), 0);
-        scene_step(&scene, &f2);
-        scene_draw(&scene, 1, &out);
-        CHECK(ink_in_rows(&out.world, 0, sky_rows) > 0);
-        scene_step(&scene, &f2);
-        scene_draw(&scene, 1, &out);
-        CHECK_INT(ink_in_rows(&out.world, 0, sky_rows), 0);
-    }
-    view_out_free(&out);
-    scene_shutdown(&scene);
 }
 
 static bool picture_setup(Picture *fixture) {

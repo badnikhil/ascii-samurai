@@ -169,6 +169,15 @@ TEST_F(Winds, running_to_and_fro_lays_no_fronts_close_together) {
     CHECK(closest_m > 182); /* 192, less what the two move in the step that brings a front */
 }
 
+/* she is put down 5 km downwind: the next front is not 5 km farther away for that */
+TEST_F(Winds, a_leap_downwind_does_not_put_off_the_next_front) {
+    WindField *wind = &fixture->wind;
+    start_held(wind, SEED, (Vec2){ 8, 0 });
+    step_for(wind, 1, 0.5f);
+    wind_step(wind, (Vec2){ CENTRE_M.x + 5000, CENTRE_M.y }, 0, 0.5f);
+    CHECK(wind->next_front_in_m <= 576);
+}
+
 TEST_F(Winds, more_fronts_than_there_is_room_for_are_left_out) {
     WindField *wind = &fixture->wind;
     start_held(wind, SEED, (Vec2){ 8, 0 });

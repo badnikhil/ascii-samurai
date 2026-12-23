@@ -201,10 +201,10 @@ TEST_F(SmallSims, set_hero_refuses_an_index_that_is_no_entity) {
  * sim: that one changes with every system added, so each system records its own hash. */
 TEST(scripted_run_ends_where_the_script_leads_with_the_golden_bodies) {
     Scene scene;
-    REQUIRE(scene_init(&scene, &TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE));
+    REQUIRE(scene_init(&scene, &(SceneConfig){ NULL, TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE }));
     Input in = { 0 };
     for (int32_t i = 0; i < SCRIPT_STEPS; i++) {
-        scene_script(&in, sim_step_count(&scene.sim));
+        scene_script(&scene, &in);
         scene_step(&scene, &in);
     }
     const Vec3 end = scene.sim.world.ents[scene.marker].pos;
@@ -402,7 +402,7 @@ static uint32_t sim_hash_after_script(int32_t run_at_step) {
     add_hero_on_flat_ground(&sim);
     Input in = { 0 };
     for (int32_t i = 0; i < SCRIPT_STEPS; i++) {
-        scene_script(&in, sim_step_count(&sim));
+        scene_at(0)->script(&in, sim_step_count(&sim));
         in.held[ACT_RUN] = in.held[ACT_RUN] || i == run_at_step;
         sim_step(&sim, &in);
     }
@@ -415,12 +415,12 @@ static uint32_t sim_hash_after_script(int32_t run_at_step) {
 static uint32_t scene_sim_hash_after_script(ViewKind view, int32_t zoom_key_every_steps,
                                             ViewOut *draw_into) {
     Scene scene;
-    if (!CHECK(scene_init(&scene, &TEST_CONFIG, view, CELLS_PER_METRE))) {
+    if (!CHECK(scene_init(&scene, &(SceneConfig){ NULL, TEST_CONFIG, view, CELLS_PER_METRE }))) {
         return 0;
     }
     Input in = { 0 };
     for (int32_t i = 0; i < SCRIPT_STEPS; i++) {
-        scene_script(&in, sim_step_count(&scene.sim));
+        scene_script(&scene, &in);
         in.pressed[ACT_ZOOM] = zoom_key_every_steps && i % zoom_key_every_steps == 0;
         scene_step(&scene, &in);
         if (draw_into) {
