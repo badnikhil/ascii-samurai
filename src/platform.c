@@ -138,6 +138,12 @@ void platform_toggle_fullscreen(void) {
     fullscreen = want;
 }
 
+void platform_set_fullscreen(bool want) {
+    if (want != fullscreen) {
+        platform_toggle_fullscreen();
+    }
+}
+
 void platform_close(void) {
     if (context) {
         SDL_GL_DeleteContext(context);
@@ -203,7 +209,17 @@ static Action action_of(SDL_Keycode key) {
     case SDLK_F1: return ACT_DEBUG;
     case SDLK_F12: return ACT_SCREENSHOT;
     case SDLK_F11: return ACT_FULLSCREEN;
-    case SDLK_ESCAPE: return ACT_QUIT;
+    case SDLK_ESCAPE: return ACT_MENU;
+    case SDLK_w:
+    case SDLK_UP: return ACT_MENU_UP;
+    case SDLK_s:
+    case SDLK_DOWN: return ACT_MENU_DOWN;
+    case SDLK_a:
+    case SDLK_LEFT: return ACT_MENU_LEFT;
+    case SDLK_d:
+    case SDLK_RIGHT: return ACT_MENU_RIGHT;
+    case SDLK_RETURN:
+    case SDLK_KP_ENTER: return ACT_MENU_SELECT;
     default: return ACT_COUNT;
     }
 }

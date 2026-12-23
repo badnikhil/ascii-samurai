@@ -39,6 +39,12 @@ void scene_apply_input(Scene *s, const Input *in) {
     }
 }
 
+void scene_set_display(Scene *s, ViewKind view, float cells_per_metre) {
+    s->view = view;
+    s->base_cells_per_metre = cells_per_metre;
+    s->camera.cells_per_metre = cells_per_metre * ZOOM_FACTOR[s->zoom];
+}
+
 void scene_step(Scene *s) {
     world_step(&s->world, SIM_DT_S);
     const Entity *m = &s->world.ents[s->marker];

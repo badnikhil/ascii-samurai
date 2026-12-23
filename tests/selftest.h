@@ -14,6 +14,7 @@ int32_t test_core_run(void);              /* rng, grid: tests/test_core.c */
 int32_t test_settings_run(void);          /* the parser: tests/test_settings.c */
 int32_t test_settings_file_run(void);     /* write, save, load, fuzz: tests/test_settings_file.c */
 int32_t test_settings_menu_run(void);     /* rows as a menu sees them: tests/test_settings_menu.c */
+int32_t test_menu_run(void);              /* the pause menu: tests/test_menu.c */
 int32_t test_world_run(void);             /* tests/test_world.c */
 int32_t test_view_run(const Settings *s); /* both views + scene determinism: tests/test_view.c */
 int32_t test_gl_run(void);
