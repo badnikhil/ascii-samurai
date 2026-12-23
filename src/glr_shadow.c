@@ -1,6 +1,7 @@
 #include "glr_shadow.h"
 
 #include <assert.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -13,6 +14,7 @@ enum {
     CASTERS_UNIT,
 };
 #define TEXELS_PER_CASTER 2
+#define NO_SEA -1e30f /* a shader need not know infinity */
 
 /* The disc of the sun, like the moon's, is 0.53 degrees wide: so much wider does the soft edge of a
  * shadow get with every metre from what casts it. */
@@ -38,7 +40,7 @@ enum {
 #define HERS_ABOVE_M "2.8"   /* ... and up or down to here */
 #define NOTHING_THERE "1e38" /* DEPTH_FAR_M is more */
 
-    /* clang-format off */
+/* clang-format off */
 static const char *SHADOW_SRC =
     "#version 330 core\n"
     "uniform sampler2D uLand, uWorldDepth, uFigureDepth, uCasters;\n"
@@ -46,7 +48,7 @@ static const char *SHADOW_SRC =
     "uniform vec3 uToLight, uFocus;\n"
     "uniform vec4 uHeroBall;\n"
     "uniform vec2 uPosts;\n"
-    "uniform float uHighest, uCell;\n"
+    "uniform float uHighest, uSeaLevel, uCell;\n"
     "uniform bool uIsCut;\n"
     "uniform int uCount, uHeroCount;\n"
     "out vec4 outSunlit;\n"
@@ -182,8 +184,11 @@ static const char *SHADOW_SRC =
     "  return rod(p, uHeroBall, uHeroBall, flat_y, false) > 0.0;\n"
     "}\n"
     "const vec3 SOLID = vec3(1.0), FLAT = vec3(1.0, 0.0, 1.0);\n"
+    /* The cut through the sea is no wall: what stands in it throws no shadow on it. A shadow goes
+     * through the water and falls on the bed. */
     "float sunlit(vec3 p, bool own) {\n"
     "  float deep = land(p.xy, 0.0) - p.z;\n"
+    "  bool is_open_water = uIsCut && !own && p.z < uSeaLevel && deep < 0.0;\n"
     "  bool on_cut = uIsCut && deep > -" CUT_ABOVE_M " &&\n"
     "                abs(p.y - uFocus.y) < " CUT_BESIDE_M ";\n"
     "  vec3 flat_y = on_cut ? FLAT : SOLID;\n"
@@ -196,7 +201,7 @@ static const char *SHADOW_SRC =
     "  }\n"
     "  p.z += max(deep, 0.0);\n"
     "  float lit = over_land(p);\n"
-    "  if (lit <= 0.0) return 0.0;\n"
+    "  if (lit <= 0.0 || is_open_water) return lit;\n"
     "  float hidden = cover(p, flat_y, uHeroCount, uCount, own);\n"
     "  if (may_be_hers(p, flat_y)) hidden = max(hidden, cover(p, flat_y, 0, uHeroCount, false));\n"
     "  if (on_cut) hidden *= 1.0 - smoothstep(0.0, " SKIN_M ", deep);\n"
@@ -225,7 +230,7 @@ static const char *SHADOW_SRC =
 static struct {
     GLuint program, fbo, sunlit_tex, land_tex, world_depth_tex, figure_depth_tex, casters_tex;
     GLint u_corner, u_per_col, u_per_row, u_per_depth, u_to_light, u_focus, u_hero_ball, u_posts,
-        u_highest, u_cell, u_is_cut, u_count, u_hero_count;
+        u_highest, u_sea_level, u_cell, u_is_cut, u_count, u_hero_count;
     int32_t cols, rows;     /* of the result */
     int32_t land_x, land_y; /* the size of the land texture; 0: there is none yet */
     uint32_t land_hash;     /* and what is in it */
@@ -316,13 +321,13 @@ static void find_uniforms(void) {
         GLint *out;
         const char *name;
     } UNIFORMS[] = {
-        { &S.u_corner, "uCorner" },        { &S.u_per_col, "uPerCol" },
-        { &S.u_per_row, "uPerRow" },       { &S.u_per_depth, "uPerDepth" },
-        { &S.u_to_light, "uToLight" },     { &S.u_focus, "uFocus" },
-        { &S.u_hero_ball, "uHeroBall" },   { &S.u_posts, "uPosts" },
-        { &S.u_highest, "uHighest" },      { &S.u_cell, "uCell" },
-        { &S.u_is_cut, "uIsCut" },         { &S.u_count, "uCount" },
-        { &S.u_hero_count, "uHeroCount" },
+        { &S.u_corner, "uCorner" },      { &S.u_per_col, "uPerCol" },
+        { &S.u_per_row, "uPerRow" },     { &S.u_per_depth, "uPerDepth" },
+        { &S.u_to_light, "uToLight" },   { &S.u_focus, "uFocus" },
+        { &S.u_hero_ball, "uHeroBall" }, { &S.u_posts, "uPosts" },
+        { &S.u_highest, "uHighest" },    { &S.u_sea_level, "uSeaLevel" },
+        { &S.u_cell, "uCell" },          { &S.u_is_cut, "uIsCut" },
+        { &S.u_count, "uCount" },        { &S.u_hero_count, "uHeroCount" },
     };
     for (size_t i = 0; i < sizeof UNIFORMS / sizeof UNIFORMS[0]; i++) {
         *UNIFORMS[i].out = glGetUniformLocation(S.program, UNIFORMS[i].name);
@@ -372,6 +377,7 @@ static void set_uniforms(const Shadows *shadows) {
     glUniform4f(S.u_hero_ball, middle.x, middle.y, middle.z, shadows->hero_radius_m);
     glUniform2f(S.u_posts, (float)shadows->posts_x, (float)shadows->posts_y);
     glUniform1f(S.u_highest, shadows->highest_m);
+    glUniform1f(S.u_sea_level, fmaxf(shadows->sea_level_m, NO_SEA));
     glUniform1f(S.u_cell, shadows->cell_m);
     glUniform1i(S.u_is_cut, shadows->is_cut);
     glUniform1i(S.u_count, shadows->count);

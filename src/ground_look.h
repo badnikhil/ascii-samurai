@@ -73,6 +73,9 @@ void ground_section_sea(const LookLattice *lattice, float wave_s, LookSpan span,
 void ground_section_waves(const LookLattice *lattice, float wave_s, LookSpan span, CutRow row,
                           int32_t *cells);
 
+/* the colour of calm water so deep below the surface, as the paper of its cells shows it */
+Rgb ground_sea_colour(const GroundPalette *palette, float deep_m);
+
 /* the time that ground_look_waves takes, `alpha` between two steps; it starts again every 64 s
  * without a jump in the picture */
 float ground_wave_s(const SimClock *clock, float alpha);

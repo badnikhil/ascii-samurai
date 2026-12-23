@@ -362,6 +362,14 @@ void ground_section_waves(const LookLattice *lattice, float wave_s, LookSpan spa
     }
 }
 
+Rgb ground_sea_colour(const GroundPalette *palette, float deep_m) {
+    const float shade = clampf(deep_m * SEA_SHADES_PER_M, 0, GROUND_SHADES - 1);
+    const FlaggedCell water = palette->cells[look_cell(GROUND_SEA, MARK_CALM_SEA, (int32_t)shade)];
+    const float part = (float)(water.flags >> CELL_PAPER_SHIFT) / CELL_PAPER_STEPS;
+    const Rgb ink = { water.cell.r, water.cell.g, water.cell.b };
+    return rgb_scaled(ink, powf(part, 2 / 2.2f));
+}
+
 static int32_t mark_of(GroundMaterial material, Spot spot) {
     switch (material) {
     case GROUND_EARTH: return earth_mark(spot);

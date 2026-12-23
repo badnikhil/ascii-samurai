@@ -355,6 +355,23 @@ TEST_F(Field, cut_earth_of_the_side_view_is_dark_under_a_thing_and_less_with_dep
     CHECK_NEAR(lit_at(fixture, (Vec3){ 30, 32, -0.03f }), 1, 0.02f);
 }
 
+/* The sea of the side view, 1 m deep over the cut, is no wall to throw a shadow on: only the bed
+ * shows it. What lies above the surface shows it as ever. */
+TEST_F(Field, cut_through_the_sea_shows_no_shadow_but_its_bed_does) {
+    for (int32_t is_sea = 0; is_sea < 2; is_sea++) {
+        look_north(fixture, (Vec3){ 28, 32, 2 }, 0.03125f);
+        light_from(fixture, 45, 90);
+        fixture->shadows->sea_level_m = is_sea ? 1 : -INFINITY;
+        const Shape post = shape_post((Vec3){ 33, 32, 0 }, 0.3f, 1.8f);
+        shadow_add_shape(fixture->shadows, &post);
+        REQUIRE(draw(fixture));
+        const float in_water = lit_at(fixture, (Vec3){ 32.4f, 32, 0.6f });
+        CHECK(is_sea ? in_water > 0.98f : in_water < 0.1f);
+        CHECK(lit_at(fixture, (Vec3){ 32.4f, 32, 1.1f }) < 0.1f);
+        CHECK(lit_at(fixture, (Vec3){ 32.4f, 32, -0.03f }) < 0.1f);
+    }
+}
+
 /* what throws its shadow 8 m beside the line on which the earth is cut is not seen on it, or she
  * would stand in the shadow of every tree in the picture */
 TEST_F(Field, cut_earth_shows_no_shadow_that_falls_far_from_the_line) {
