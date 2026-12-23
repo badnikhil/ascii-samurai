@@ -47,3 +47,15 @@ view, the seed and the feature toggles (`combat=0`). Command-line flags override
     ./game --headless --frames 600 --view side --dump 300:build/x.ppm   # any still from the scripted run
 
 Headless simulation needs no display; the GL picture check and the stills open a hidden window.
+
+## Settings file
+
+`settings.cfg` is read at start-up, and the game starts whatever it holds. A line it cannot use prints one
+warning with the file and the line, and that key takes its default:
+
+    settings.cfg:5: cells_per_metre: "nan" is not a number from 1 to 64; using the default 16
+    settings.cfg:9: unknown key "fulscreen"; line ignored
+
+On/off keys take `1`/`0`, `true`/`false`, `yes`/`no` or `on`/`off`. Out-of-range numbers are rejected, not
+clamped. A key set twice takes its last line (with a warning). A missing key, or no file at all, means the
+defaults.
