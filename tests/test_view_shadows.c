@@ -180,8 +180,9 @@ TEST_F(Standing, shadow_of_a_runner_keeps_its_place_at_her_feet_between_two_step
 
 /* until the sun is down, though hardly anything of it is left then */
 TEST_F(Standing, shadows_last_until_the_sun_touches_the_horizon) {
-    CHECK(cast_at(fixture, SOLSTICE_DAY, 19)->on);
-    CHECK(sim_sky(&fixture->scene.sim)->sun_dir.z < 0.05f);
+    CHECK(cast_at(fixture, SOLSTICE_DAY, 19.14f)->on);
+    CHECK(sim_sky(&fixture->scene.sim)->sun_dir.z < 0.01f);
+    CHECK(!cast_at(fixture, SOLSTICE_DAY, 19.25f)->on);
 }
 
 /* 12 m east of her, outside the picture: only a low sun behind it brings its shadow in */

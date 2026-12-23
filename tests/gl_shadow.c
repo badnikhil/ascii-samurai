@@ -52,6 +52,7 @@ static void light_from(Field *field, float altitude_deg, float azimuth_deg);
 static void add_post(Field *field, Vec2 at, float radius_m, float height_m);
 static void raise_ridge(Field *field);
 static void roughen_land(Field *field);
+static void find_gl(const char *name, void *out_function);
 static bool draw(Field *field);
 static Rgb pixel_at(const Field *field, Vec3 at);
 static Rgb cell_pixel(CellPos cell);
@@ -244,6 +245,21 @@ TEST_F(Field, wall_has_length_and_thickness) {
     }
 }
 
+/* light 30 degrees high: what is highest of her throws its shadow far from the rest of her */
+TEST_F(Field, hers_shades_the_ground_from_the_sole_to_the_crown) {
+    look_down(fixture, (Vec2){ 27, 36 }, 0.05f);
+    light_from(fixture, 30, 90);
+    for (int32_t i = 0; i < 2; i++) {
+        const Vec3 at = { 32, 32, i ? 1.6f : 0.1f };
+        shadow_add_rod(fixture->shadows, at, 0.1f, at, 0.1f);
+    }
+    shadow_end_hero(fixture->shadows);
+    REQUIRE(draw(fixture));
+    CHECK(lit_at(fixture, (Vec3){ 32 - 1.6f / tanf(30 * DEG), 32, 0 }) < 0.1f);
+    CHECK(lit_at(fixture, (Vec3){ 32 - 0.1f / tanf(30 * DEG), 32, 0 }) < 0.1f);
+    CHECK_NEAR(lit_at(fixture, (Vec3){ 32 - 0.85f / tanf(30 * DEG), 32, 0 }), 1, 0.02f);
+}
+
 /* five frames of the game's sun at a time: the edge of the shadow draws back over a place, it does
  * not tremble */
 TEST_F(Field, edge_of_a_ridge_moves_evenly_with_the_sun) {
@@ -313,6 +329,14 @@ TEST_F(Field, shadow_leaves_the_part_of_the_light_that_the_grade_says) {
     CHECK_INT(shaded.b, open.b);
     CHECK_NEAR(shaded.r, open.r * powf(0.25f, 1 / 2.2f), 2);
     CHECK_NEAR(shaded.g, open.g * powf(0.5f, 1 / 2.2f), 2);
+    fixture->grade.colour = 0; /* by night all three are what the rods make of them */
+    REQUIRE(draw(fixture));
+    const Rgb by_night = pixel_at(fixture, (Vec3){ 28, 32, 0 });
+    const Rgb shaded_by_night = pixel_at(fixture, (Vec3){ 32, 32, 0 });
+    const float left = powf(0.033f * 0.25f + 0.765f * 0.5f + 0.202f, 1 / 2.2f);
+    CHECK_NEAR(shaded_by_night.r, by_night.r * left, 2);
+    CHECK_NEAR(shaded_by_night.b, by_night.b * left, 2);
+    fixture->grade.colour = 1;
     fixture->shadows->on = false;
     REQUIRE(draw(fixture));
     CHECK_INT(pixel_at(fixture, (Vec3){ 32, 32, 0 }).r, open.r);
@@ -395,11 +419,35 @@ TEST_F(Field, shadow_scrolls_with_the_ground) {
     CHECK_NEAR(still - first_dark_px(row), 0.9f * CELL_W, 1);
 }
 
+/* OpenGL promises 16 to a program. The panel's layer takes two more than the four here: a sampler
+ * for its cells and one for its atlas. */
+TEST_F(Field, picture_leaves_a_texture_unit_free) {
+    PFNGLGETINTEGERVPROC get_integer;
+    PFNGLGETPROGRAMIVPROC get_program;
+    PFNGLGETACTIVEUNIFORMPROC get_uniform;
+    find_gl("glGetIntegerv", &get_integer);
+    find_gl("glGetProgramiv", &get_program);
+    find_gl("glGetActiveUniform", &get_uniform);
+    REQUIRE(get_integer && get_program && get_uniform);
+    REQUIRE(draw(fixture)); /* its program stays in use */
+    GLint program = 0, uniforms = 0;
+    get_integer(GL_CURRENT_PROGRAM, &program);
+    get_program((GLuint)program, GL_ACTIVE_UNIFORMS, &uniforms);
+    int32_t samplers = 0;
+    for (GLint i = 0; i < uniforms; i++) {
+        char name[64];
+        GLint size = 0;
+        GLenum type = 0;
+        get_uniform((GLuint)program, (GLuint)i, sizeof name, NULL, &size, &type, name);
+        samplers += type == GL_SAMPLER_2D ? size : 0;
+    }
+    CHECK_INT(samplers, 13);
+}
+
 /* every texture of the renderer, the shadows' too: in the same context there is none left */
 TEST_F(Field, shutdown_leaves_no_texture_behind) {
-    GLboolean (*is_texture)(GLuint) = NULL;
-    void *const found = platform_gl_proc("glIsTexture");
-    memcpy(&is_texture, &found, sizeof is_texture); /* ISO C has no cast to a function */
+    PFNGLISTEXTUREPROC is_texture;
+    find_gl("glIsTexture", &is_texture);
     REQUIRE(is_texture != NULL);
     int32_t while_open = 0, after = 0;
     for (GLuint name = 1; name < 100; name++) {
@@ -571,6 +619,12 @@ static Rgb pixel_at(const Field *field, Vec3 at) {
         return (Rgb){ 0, 0, 0 };
     }
     return cell_pixel((CellPos){ col, row });
+}
+
+/* ISO C has no cast from an address to a function */
+static void find_gl(const char *name, void *out_function) {
+    void *const found = platform_gl_proc(name);
+    memcpy(out_function, &found, sizeof found);
 }
 
 /* the middle of a cell of the figure grid */

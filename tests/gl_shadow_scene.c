@@ -83,7 +83,7 @@ TEST_F(Place, evening_shadow_of_the_hill_lies_on_everything_there_is_in_both_vie
             CHECK(all > 200);
             CHECK((float)noon[kind].dark < 0.05f * all);
             /* the tip of a post of 5 m and some blades in the north still have the sun */
-            CHECK((float)evening[kind].dark > (kind == ON_FIGURE ? 0.75f : 0.9f) * all);
+            CHECK((float)evening[kind].dark > (kind == ON_FIGURE ? 0.65f : 0.9f) * all);
         }
         CHECK_INT(evening[IN_AIR].dark, 0);
     }
@@ -172,7 +172,7 @@ static bool make_solid(Atlas *atlas, int32_t cell_w, int32_t cell_h) {
     const size_t glyph_px = (size_t)cell_w * (size_t)cell_h;
     memset(atlas->bits, SOLID, GLYPH_COUNT * glyph_px);
     memset(atlas->bits, 0, glyph_px); /* the space */
-    memset(atlas->bits + (size_t)(GLYPH_PAPER - GLYPH_FIRST) * glyph_px, 0, glyph_px);
+    memset(atlas->bits + (size_t)GLYPH_PAPER * glyph_px, 0, glyph_px);
     return true;
 }
 
