@@ -47,6 +47,7 @@ static void look_down(Field *field, Vec2 west_north, float cell_m);
 static void look_north(Field *field, Vec3 west_top, float cell_m);
 static void light_from(Field *field, float altitude_deg, float azimuth_deg);
 static void add_post(Field *field, Vec2 at, float radius_m, float height_m);
+static void raise_ridge(Field *field);
 static bool draw(Field *field);
 static Rgb pixel_at(const Field *field, Vec3 at);
 static float lit_at(const Field *field, Vec3 at);
@@ -113,13 +114,7 @@ TEST_F(Field, edge_is_soft_in_proportion_to_the_way_from_what_casts_it) {
 
 /* a ridge of 4 m from south to north, and the light 30 degrees high in the west */
 TEST_F(Field, ridge_throws_its_shadow_over_the_valley_behind_it) {
-    for (int32_t y = 0; y < LAND_POSTS; y++) {
-        land_m[y * LAND_POSTS + 20] = 4;
-        land_m[y * LAND_POSTS + 19] = 2;
-        land_m[y * LAND_POSTS + 21] = 2;
-    }
-    fixture->shadows->posts_hash++;
-    fixture->shadows->highest_m = 4;
+    raise_ridge(fixture);
     look_down(fixture, (Vec2){ 16, 36 }, 0.05f);
     light_from(fixture, 30, 270);
     REQUIRE(draw(fixture));
@@ -128,6 +123,27 @@ TEST_F(Field, ridge_throws_its_shadow_over_the_valley_behind_it) {
                20 + 4 / tanf(30 * DEG), 0.3f);
     CHECK_NEAR(lit_at(fixture, (Vec3){ 28, 32, 0 }), 1, 0.02f);
     CHECK_NEAR(lit_at(fixture, (Vec3){ 18.5f, 32, 0 }), 1, 0.02f);
+}
+
+/* five frames of the game's sun at a time: the edge of the shadow draws back over a place, it does
+ * not tremble */
+TEST_F(Field, edge_of_a_ridge_moves_evenly_with_the_sun) {
+    float most = 0, back = 0, first = 0, last = 0;
+    raise_ridge(fixture);
+    look_down(fixture, (Vec2){ 16, 36 }, 0.05f);
+    for (int32_t i = 0; i < 100; i++) {
+        light_from(fixture, 29.2f + 0.02f * (float)i, 270);
+        REQUIRE(draw(fixture));
+        const float now = lit_at(fixture, (Vec3){ 26.9f, 32, 0 });
+        first = i > 0 ? first : now;
+        most = fmaxf(most, i > 0 ? now - last : 0);
+        back = fmaxf(back, i > 0 ? last - now : 0);
+        last = now;
+    }
+    CHECK(first < 0.05f);
+    CHECK(last > 0.95f);
+    CHECK(most < 0.06f);
+    CHECK(back < 0.01f);
 }
 
 /* or the shadow would crawl over the ground when the camera moves */
@@ -304,6 +320,16 @@ static void light_from(Field *field, float altitude_deg, float azimuth_deg) {
 static void add_post(Field *field, Vec2 at, float radius_m, float height_m) {
     const Shape post = shape_post((Vec3){ at.x, at.y, 0 }, radius_m, height_m);
     shadow_add_shape(field->shadows, &post);
+}
+
+/* 4 m high along x = 20, and level ground from 2 m beside it */
+static void raise_ridge(Field *field) {
+    for (int32_t y = 0; y < LAND_POSTS; y++) {
+        land_m[y * LAND_POSTS + 20] = 4;
+        land_m[y * LAND_POSTS + 19] = land_m[y * LAND_POSTS + 21] = 2;
+    }
+    field->shadows->posts_hash++;
+    field->shadows->highest_m = 4;
 }
 
 static bool draw(Field *field) {
