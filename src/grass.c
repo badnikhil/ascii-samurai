@@ -1,9 +1,11 @@
 #include "grass.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "grass_bodies.h"
 #include "grass_wind.h"
 
 /* PERF: built twice, the loader takes the AVX2 copy where the CPU has it; the bits are the same.
@@ -30,13 +32,15 @@ static void sway_row(float *restrict lean_x, float *restrict lean_y, float *rest
                      const uint8_t *restrict length_cm, const uint8_t *restrict max_length_cm,
                      int32_t cols, float dt_s);
 static void fill(float *field, float value);
+static uint64_t hash_treads(uint64_t hash, const Grass *grass);
 static uint64_t hash_words(uint64_t hash, const void *data, size_t bytes);
 static uint32_t folded(uint64_t hash);
 
-bool grass_init(Grass *grass, const GroundGrid *grid, uint32_t seed) {
+bool grass_init(Grass *grass, GroundGrid *grid, uint32_t seed) {
     *grass = (Grass){ .grid = grid, .seed = seed };
-    uint8_t **bytes[] = { &grass->species, &grass->cover, &grass->length_cm,
-                          &grass->max_length_cm };
+    uint8_t **bytes[] = { &grass->species,       &grass->cover, &grass->length_cm,
+                          &grass->max_length_cm, &grass->lying, &grass->lying_way,
+                          &grass->wear };
     for (size_t i = 0; i < sizeof bytes / sizeof bytes[0]; i++) {
         *bytes[i] = ground_field_alloc(grid, sizeof(uint8_t));
         if (!*bytes[i]) {
@@ -54,11 +58,15 @@ bool grass_init(Grass *grass, const GroundGrid *grid, uint32_t seed) {
         fill(*floats[i], 0);
     }
     grass->eddies = malloc(sizeof(GrassEddies));
-    if (!grass->eddies) {
-        fprintf(stderr, "grass: cannot allocate the pattern of eddies\n");
+    grass->trodden = calloc(SWAY_CELLS, sizeof *grass->trodden);
+    if (!grass->eddies || !grass->trodden) {
+        fprintf(stderr, "grass: cannot allocate the eddies and the marks of treads\n");
         goto fail;
     }
     grass_eddies_init(grass->eddies, seed);
+    if (!ground_layer_register(grid, (GroundLayer){ "trail", grass, grass_trail_catch_up })) {
+        goto fail;
+    }
     grass_fields_changed(grass);
     return true;
 fail:
@@ -71,6 +79,9 @@ void grass_shutdown(Grass *grass) {
     ground_field_free(grass->cover);
     ground_field_free(grass->length_cm);
     ground_field_free(grass->max_length_cm);
+    ground_field_free(grass->lying);
+    ground_field_free(grass->lying_way);
+    ground_field_free(grass->wear);
     free(grass->lean_x);
     free(grass->lean_y);
     free(grass->rate_x);
@@ -78,6 +89,7 @@ void grass_shutdown(Grass *grass) {
     free(grass->target_x);
     free(grass->target_y);
     free(grass->air_mps);
+    free(grass->trodden);
     free(grass->scratch);
     free(grass->eddies);
     *grass = (Grass){ 0 };
@@ -118,13 +130,16 @@ void grass_step(Grass *grass, float dt_s) {
     }
 }
 
-/* The four fields where the ground is awake, which is where grass changes, the hash of all of them
- * from when they were sown, and the sway. Not every field cell: they are 64 MB on a 1 km island. */
+/* The fields where the ground is awake, which is where grass changes, the hash of what was sown
+ * everywhere and of every tread since, and the sway. Not every field cell: they are 64 MB on a 1 km
+ * island. */
 uint32_t grass_hash(const Grass *grass) {
-    uint64_t hash = grass->fields_hash;
+    uint64_t hash = (uint64_t)grass->fields_hash << 32 | grass->trail_hash;
+    hash = hash_treads(hash, grass);
     hash = hash_words(hash, &grass->sway_rect, sizeof grass->sway_rect);
-    const uint8_t *fields[] = { grass->species, grass->cover, grass->length_cm,
-                                grass->max_length_cm };
+    const uint8_t *fields[] = { grass->species,       grass->cover, grass->length_cm,
+                                grass->max_length_cm, grass->lying, grass->lying_way,
+                                grass->wear };
     const GroundRect rect = ground_clip(grass->grid, grass->sway_rect);
     for (int32_t iy = rect.iy0; iy < rect.iy1; iy++) {
         const int32_t west = ground_index(grass->grid, rect.ix0, iy);
@@ -166,7 +181,8 @@ static void step_row(const Grass *grass, int32_t iy, GroundRect rect, float dt_s
 }
 
 /* Semi-implicit Euler, the damping taken at the middle of the step: one step shrinks the swing by
- * (1 - h) / (1 + h), h = damping * w * dt, against exp(-2 h) exactly (0.5 % off at 6 Hz).
+ * (1 - h) / (1 + h), h = loss * dt, loss = damping * w, against exp(-2 h) exactly (0.5 % off at
+ * 6 Hz).
  * A tuft that reaches the ground stops there: the lean is mirrored back inside the limit.
  * PERF: grass_step 0.55 -> 0.12 ms vectorised (make bench, 49k tufts, 2026-12-23), which gcc does
  * only with the fields as restrict parameters, not out of a struct, and with -fno-trapping-math. */
@@ -179,8 +195,11 @@ ROW_CLONES static void sway_row(float *restrict lean_x, float *restrict lean_y,
     for (int32_t col = 0; col < cols; col++) {
         const float w = grass_frequency_rad_s((float)length_cm[col] * GRASS_M_PER_CM,
                                               (float)max_length_cm[col] * GRASS_M_PER_CM);
-        const float damping = GRASS_DAMPING + GRASS_DAMPING_PER_MPS * air_mps[col];
-        const float h = damping * w * dt_s, slowed = 1.0f / (1.0f + h);
+        const float rate_sq = rate_x[col] * rate_x[col] + rate_y[col] * rate_y[col];
+        const float wide = GRASS_DRAG_PER_RAD * sqrtf(rate_sq), narrow = GRASS_DAMPING * w;
+        const float loss =
+            (wide > narrow ? wide : narrow) + GRASS_DAMPING_PER_MPS * air_mps[col] * w;
+        const float h = loss * dt_s, slowed = 1.0f / (1.0f + h);
         const float keep = (1.0f - h) * slowed, pull = w * w * dt_s * slowed;
         const float to_x = target_x[col], to_y = target_y[col];
         const float vx = rate_x[col] * keep - (lean_x[col] - to_x) * pull;
@@ -217,6 +236,23 @@ static uint64_t hash_words(uint64_t hash, const void *data, size_t bytes) {
         memcpy(&word, at + i, sizeof word);
         hash = (hash ^ word) * prime;
         hash ^= hash >> 32; /* the multiply only carries upwards */
+    }
+    return hash;
+}
+
+/* What the next step asks of the treads that go on: how much of a cell each has worn already. The
+ * rounding of its wear comes from the step. */
+static uint64_t hash_treads(uint64_t hash, const Grass *grass) {
+    const uint64_t step = grass->step;
+    hash = hash_words(hash, &step, sizeof step);
+    for (int32_t i = 0; i < SWAY_CELLS; i++) {
+        const GrassTrodden *t = &grass->trodden[i];
+        if (t->step != 0 && grass->step - t->step <= 1) {
+            const uint32_t words[] = { (uint32_t)i, t->from_step, t->step, 0 };
+            const float covered[] = { t->covered, 0 }; /* hash_words takes 8 bytes at a time */
+            hash = hash_words(hash, words, sizeof words);
+            hash = hash_words(hash, covered, sizeof covered);
+        }
     }
     return hash;
 }

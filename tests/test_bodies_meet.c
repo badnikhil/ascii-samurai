@@ -391,7 +391,7 @@ TEST_F(Yard, proxies_tell_where_every_body_is_and_how_big) {
     throw_stone(fixture, (Vec3){ 9, 8, 7 }, (Vec3){ 0, 0, 0 });
     bodies_remove(b, gone);
     BodyProxy all[4];
-    CHECK_INT(bodies_proxies(b, all, 4), 2);
+    CHECK_INT(bodies_proxies(b, all, 4, BODY_NONE), 2);
     CHECK_NEAR(all[0].foot.y, 21, 0);
     CHECK_NEAR(all[0].foot.z, 5, 1e-6);
     CHECK_NEAR(all[0].vel_mps.y, 2, 0);
@@ -399,7 +399,7 @@ TEST_F(Yard, proxies_tell_where_every_body_is_and_how_big) {
     CHECK_NEAR(all[0].mass_kg, 55, 0);
     CHECK_NEAR(all[1].foot.z, 7 - R, 1e-6);
     CHECK_NEAR(all[1].height_m, 2 * R, 1e-6);
-    CHECK_INT(bodies_proxies(b, all, 1), 1);
+    CHECK_INT(bodies_proxies(b, all, 1, BODY_NONE), 1);
 }
 
 /* company far away costs a body nothing: its way is the same to the last bit */

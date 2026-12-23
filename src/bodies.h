@@ -173,8 +173,9 @@ void bodies_carry(Bodies *b, BodyId id, Vec3 from, Vec3 to, float dt_s);
 void bodies_wake_near(Bodies *b, Vec2 at, float radius_m);
 
 Vec3 bodies_pos_at(const Bodies *b, BodyId id, float alpha); /* alpha 0 = previous step, 1 = now */
-/* every body in the pool, sleeping ones too; at most `max`. Returns how many it wrote. */
-int32_t bodies_proxies(const Bodies *b, BodyProxy *out, int32_t max);
+/* every body in the pool but `without` (BODY_NONE: all), sleeping ones too; at most `max`. Returns
+ * how many it wrote. */
+int32_t bodies_proxies(const Bodies *b, BodyProxy *out, int32_t max, BodyId without);
 uint32_t bodies_hash(const Bodies *b); /* all that decides the steps and adds to come */
 
 static inline bool bodies_is_grounded(const Bodies *b, BodyId id) {

@@ -1,13 +1,12 @@
 #include "grass_draw.h"
 
-#include <stdlib.h>
-
 #include "clock.h"
 #include "grass_blade.h"
+#include "grass_strokes.h"
+#include "grass_trail.h"
+#include "grass_wake.h"
 #include "hash.h"
 
-#define MIN_CPM 4.0f     /* zoomed out further than this a blade is less than a cell: a map */
-#define TALLEST_M 1.0f   /* no blade reaches further than this from its foot */
 #define SHORTEST_M 1e-3f /* added to a divisor, where a tuft of length 0 would make it 0 */
 #define SHARE_SALT 0x73686172u
 
@@ -39,38 +38,31 @@
 #if BRIGHTEST_COLOUR * LYING_LIGHT_PERCENT > 255 * 100
 #error "a bright blade that lies flat runs over the 255 of a colour"
 #endif
-#define FOOT_BRIGHTNESS 0.45f /* of the tip's: light falls in from above */
-#define BROAD_ABOVE 0.4f      /* blades wider than this are heavy strokes, the others hairs */
-#define FLAT_COLS_PER_2_ROWS 9
 #define BLADES_PER_COVER (GRASS_CELL_BLADES / 255.0f) /* of the 255 steps of the cover */
-#define ROW_PART 256     /* cells of a row that are counted at a time */
-#define BATCH_BLADES 256 /* blades that are worked out at a time */
-#define FIXED_BITS 16    /* positions along a stroke: 1/65536 of a cell */
-#define FULL_SHADE 256   /* shades are fixed point: this is 1 */
-
-/* how much of the light on the ground the grass over it takes away */
-#define CANOPY_SHADE 0.8f
-
-typedef struct {
-    Rgb colour;
-    float share; /* times the share of blades that is drawn */
-} SpeciesLook;
+#define ROW_PART 256 /* cells of a row that are counted at a time */
 
 static const SpeciesLook SPECIES_LOOK[GRASS_SPECIES_COUNT] = {
     [GRASS_ZOYSIA] = { { 76, 158, 62 }, 2 }, /* short, but twenty times the shoots */
     [GRASS_IMPERATA] = { { 88, BRIGHTEST_COLOUR, 66 }, 1 },
 };
 
-/* the glyphs of a piece that climbs one row: 0 a column to the west, 1 straight up, 2 to the east
- */
-typedef uint8_t StrokeGlyphs[3];
-static const StrokeGlyphs HAIR = { '\\' - GLYPH_FIRST, '|' - GLYPH_FIRST, '/' - GLYPH_FIRST };
-static const StrokeGlyphs BROAD = { GLYPH_STROKE_BACKSLASH, GLYPH_STROKE_BAR, GLYPH_STROKE_SLASH };
-/* A flat piece takes the one of two lines from edge to edge that is nearer to it: in the middle of
- * the cell, or on its bottom edge. With one of them alone a meadow pressed flat turns into ruled
- * lines a row apart. */
-static const uint8_t FLAT_MIDDLE = GLYPH_BOX_H, FLAT_LOW = '_' - GLYPH_FIRST;
-#define FLAT_LOW_FROM ((1 << FIXED_BITS) * 2 / 3) /* of a row, half way between the two */
+/* How a shoot lies that was trodden flat, and how much of its own droop it keeps. The shoots of a
+ * tuft rise one after the other, each over the time in which this share of them does. */
+#define LYING_LEAN_RAD 1.3f
+#define LYING_DISORDER 0.5f
+#define RISING_SHARE 0.25f
+#define LIES_SALT 0x6c696573u
+/* A trail lies low between tufts that stand, and those before it would hide it from both views. So
+ * more of its blades are drawn, this many times the share that lies, and the flat ones are seen
+ * through what stands less than this before them. */
+#define TRAIL_BLADES 2.0f
+#define TRAIL_SEEN_THROUGH_M 1.2f
+/* the side view sees a trail edge-on, a hand high under the grass behind it, and shows so many
+ * times more of it down than there is */
+#define SIDE_TRAIL 1.7f
+#define GOLDEN_TURN 0.618034f /* its multiples spread evenly over a turn */
+
+#define KINKED_RAD 0.2f /* a blade that is pushed aside by this is bent at its foot alone */
 
 typedef struct { /* what a draw call reads and writes */
     const Grass *grass;
@@ -78,111 +70,33 @@ typedef struct { /* what a draw call reads and writes */
     const ViewFrame *frame;
     Grid *grid;     /* the figure grid: a blade is a line of its small cells */
     float before_s; /* how long before the state of the sway the picture is */
+    GrassWake wakes[GRASS_MAX_OBSTACLES]; /* of the obstacles */
 } Canvas;
 
-/* The blades of some tufts of one row. They go through the steps of draw_batch together, a field
- * per quantity, so that the arithmetic is done for four blades at a time. */
-typedef struct {
-    int32_t count, iy;
-    /* add_tuft: from the tuft */
-    int32_t ix[BATCH_BLADES], nth[BATCH_BLADES];
-    const SpeciesLook *look[BATCH_BLADES];
-    float length_m[BATCH_BLADES], full_length_m[BATCH_BLADES];
-    float lean_x[BATCH_BLADES], lean_y[BATCH_BLADES], rate_x[BATCH_BLADES], rate_y[BATCH_BLADES];
-    /* shape_blades: the blade's own */
-    float foot_x[BATCH_BLADES], foot_y[BATCH_BLADES];
-    float tip_east[BATCH_BLADES], tip_north[BATCH_BLADES], tip_up[BATCH_BLADES];
-    float width[BATCH_BLADES], brightness[BATCH_BLADES];
-    /* stand_on_ground, and in the side view stand_in_side_view */
-    float ground_m[BATCH_BLADES];
-    uint8_t flags[BATCH_BLADES];
-    bool is_out[BATCH_BLADES]; /* of the slab: not drawn */
-} BladeBatch;
-
-/* The same blades as lines on the figure grid, positions in fixed-point cells. A line leaves its
- * foot upright and curves over: at s = 0 (foot) .. 1 (tip) it has climbed s of its height and gone
- * s * s of its way to the side. It is walked in equal steps of s, so each piece differs from the
- * one before it by the same amount, twice the bend. */
-typedef struct {
-    int32_t pieces[BATCH_BLADES]; /* 0: not in the picture */
-    int32_t col[BATCH_BLADES], row[BATCH_BLADES];
-    int32_t piece_cols[BATCH_BLADES], piece_rows[BATCH_BLADES]; /* the first piece */
-    int32_t bend_cols[BATCH_BLADES], bend_rows[BATCH_BLADES];
-    float depth_m[BATCH_BLADES], piece_depth_m[BATCH_BLADES], bend_depth_m[BATCH_BLADES];
-    int32_t shade_step[BATCH_BLADES];
-} StrokeBatch;
-
-typedef struct { /* cells, in fixed point */
-    int32_t col, row;
-} Fixed2;
-
-static bool has_blades_to_show(const Grass *grass, const ViewFrame *frame);
-static void shade_row(const Grass *grass, const ViewFrame *frame, Grid *world, int32_t row);
 static Canvas canvas_of(const Grass *grass, const Terrain *terrain, const ViewFrame *frame,
                         ViewOut *out);
 static GroundRect cells_in_sight(const Canvas *c);
 static void draw_row(const Canvas *c, GroundRect rect, int32_t iy, float share);
-static void count_blades(const Grass *grass, GroundCell west, int32_t cells, float share,
+static void empty_batch(BladeBatch *batch);
+static void count_blades(const Canvas *c, GroundCell west, int32_t cells, float share,
                          int32_t out_counts[ROW_PART]);
+static float share_down(const Canvas *c, GroundCell cell);
 static float share_at_zoom(float cpm);
 static float side_share(const ViewFrame *frame, float y);
 static void add_tuft(const Grass *grass, BladeBatch *batch, GroundCell cell, int32_t count);
 static GroundCell nearest_awake(const Grass *grass, GroundCell cell);
 static void draw_batch(const Canvas *c, BladeBatch *batch);
 static void shape_blades(BladeBatch *batch, uint32_t seed, float before_s, float upright_light);
+static inline void set_shape(BladeBatch *batch, int32_t i, Vec2 lean, float upright_light);
+static void lay_down(const Canvas *c, BladeBatch *batch, float upright_light);
+static void bend_around(const Canvas *c, BladeBatch *batch, float upright_light);
 static void stand_on_ground(const Canvas *c, BladeBatch *batch);
 static bool is_side_view(const ViewFrame *f);
 static void stand_in_side_view(const Canvas *c, BladeBatch *batch);
-static void lay_strokes(StrokeBatch *restrict strokes, const BladeBatch *restrict batch,
-                        const ViewFrame *frame, const Grid *grid);
-static void draw_stroke(Grid *grid, const BladeBatch *batch, const StrokeBatch *strokes, int32_t i);
-static int32_t fixed(float v);
-static int32_t fixed_floor(int32_t v);
-static uint8_t glyph_of_piece(const uint8_t *glyphs, Fixed2 piece, CellPos step, int32_t row_part);
-static Rgb shaded(Rgb colour, int32_t shade);
-
-void grass_shade_ground(const Grass *grass, const ViewFrame *frame, Grid *world) {
-    if (!has_blades_to_show(grass, frame)) {
-        return;
-    }
-    for (int32_t row = 0; row < world->rows; row++) {
-        shade_row(grass, frame, world, row);
-    }
-}
-
-/* One sample for every two cells side by side: together they are as high as they are wide.
- * PERF: 0.30 -> 0.16 ms per frame against a sample for each. */
-static void shade_row(const Grass *grass, const ViewFrame *frame, Grid *world, int32_t row) {
-    const GroundRect bounds = ground_bounds(grass->grid);
-    const int32_t row_start = row * world->cols;
-    const int32_t first = -(frame->origin_col & 1); /* the same pairs wherever the picture begins */
-    for (int32_t col = first; col < world->cols; col += 2) {
-        const int32_t west = row_start + (col > 0 ? col : 0);
-        const int32_t east = row_start + (col + 1 < world->cols ? col + 1 : col);
-        const ScreenPos middle = { (float)col + 1, (float)row + 0.5f, world->depth_m[west] };
-        const Vec3 at = view_unproject(frame, middle);
-        const Vec2 pos = { at.x, at.y };
-        if (!ground_rect_contains(bounds, ground_cell_of(pos))) {
-            continue;
-        }
-        const int32_t cover =
-            (int32_t)ground_sample_u8(grass->cover, ground_taps(grass->grid, pos));
-        if (cover > 0) {
-            const int32_t light = FULL_SHADE - (int32_t)(CANOPY_SHADE * FULL_SHADE) * cover / 255;
-            Cell *cells = world->cells;
-            const Rgb a = shaded((Rgb){ cells[west].r, cells[west].g, cells[west].b }, light);
-            cells[west] = cell_glyph(cells[west].glyph, a);
-            if (east != west) {
-                const Rgb b = shaded((Rgb){ cells[east].r, cells[east].g, cells[east].b }, light);
-                cells[east] = cell_glyph(cells[east].glyph, b);
-            }
-        }
-    }
-}
 
 void grass_draw_topdown(const Grass *grass, const Terrain *terrain, const ViewFrame *frame,
                         ViewOut *out) {
-    if (!has_blades_to_show(grass, frame)) {
+    if (!grass_has_blades_to_show(grass, frame)) {
         return;
     }
     const Canvas c = canvas_of(grass, terrain, frame, out);
@@ -195,7 +109,7 @@ void grass_draw_topdown(const Grass *grass, const Terrain *terrain, const ViewFr
 
 void grass_draw_side(const Grass *grass, const Terrain *terrain, const ViewFrame *frame,
                      ViewOut *out) {
-    if (!has_blades_to_show(grass, frame)) {
+    if (!grass_has_blades_to_show(grass, frame)) {
         return;
     }
     const Canvas c = canvas_of(grass, terrain, frame, out);
@@ -208,59 +122,95 @@ void grass_draw_side(const Grass *grass, const Terrain *terrain, const ViewFrame
     }
 }
 
-static bool has_blades_to_show(const Grass *grass, const ViewFrame *frame) {
-    return grass->is_sown && frame->cpm >= MIN_CPM;
-}
-
 static Canvas canvas_of(const Grass *grass, const Terrain *terrain, const ViewFrame *frame,
                         ViewOut *out) {
-    return (Canvas){ grass, terrain, frame, &out->fine, (1 - frame->alpha) * SIM_DT_S };
+    Canvas c = { .grass = grass,
+                 .terrain = terrain,
+                 .frame = frame,
+                 .grid = &out->fine,
+                 .before_s = (1 - frame->alpha) * SIM_DT_S };
+    for (int32_t i = 0; i < grass->obstacle_count; i++) {
+        c.wakes[i] = grass_wake_of(grass, i, c.before_s);
+    }
+    return c;
 }
 
 /* every tuft that can reach into the picture */
 static GroundRect cells_in_sight(const Canvas *c) {
-    const HeightRange ground = view_heights_in_sight(c->terrain, c->frame, TALLEST_M);
-    const WorldRect seen = view_world_rect(c->frame, ground.lowest_m, ground.highest_m + TALLEST_M);
-    const Vec2 min = { seen.x0 - TALLEST_M, seen.y0 }, max = { seen.x1 + TALLEST_M, seen.y1 };
+    const HeightRange ground = view_heights_in_sight(c->terrain, c->frame, GRASS_TALLEST_M);
+    const WorldRect seen =
+        view_world_rect(c->frame, ground.lowest_m, ground.highest_m + GRASS_TALLEST_M);
+    const Vec2 min = { seen.x0 - GRASS_TALLEST_M, seen.y0 },
+               max = { seen.x1 + GRASS_TALLEST_M, seen.y1 };
     return ground_clip(c->grass->grid, ground_rect_covering(min, max));
 }
 
 static void draw_row(const Canvas *c, GroundRect rect, int32_t iy, float share) {
+    const uint64_t beside_row = grass_wakes_beside_row(c->wakes, c->grass->obstacle_count, iy);
     BladeBatch batch;
     batch.iy = iy;
-    batch.count = 0;
+    empty_batch(&batch);
     for (int32_t west = rect.ix0; west < rect.ix1; west += ROW_PART) {
         const int32_t cells = rect.ix1 - west < ROW_PART ? rect.ix1 - west : ROW_PART;
         int32_t counts[ROW_PART];
-        count_blades(c->grass, (GroundCell){ west, iy }, cells, share, counts);
+        count_blades(c, (GroundCell){ west, iy }, cells, share, counts);
         for (int32_t col = 0; col < cells; col++) {
             if (batch.count > BATCH_BLADES - GRASS_CELL_BLADES) {
                 draw_batch(c, &batch);
-                batch.count = 0;
+                empty_batch(&batch);
             }
             if (counts[col] > 0) {
-                add_tuft(c->grass, &batch, (GroundCell){ west + col, iy }, counts[col]);
+                const GroundCell cell = { west + col, iy };
+                batch.beside |= grass_wakes_beside(c->wakes, cell, beside_row);
+                add_tuft(c->grass, &batch, cell, counts[col]);
             }
         }
     }
     draw_batch(c, &batch);
 }
 
+static void empty_batch(BladeBatch *batch) {
+    batch->count = 0;
+    batch->has_lying = false;
+    batch->beside = 0;
+}
+
 /* The share decides how many blades of a tuft are drawn, always the first ones, and the cell's own
  * hash rounds it. So a blade does not depend on where the camera is, only on the zoom, and in the
  * side view on how far its row is from the cut. */
-static void count_blades(const Grass *grass, GroundCell west, int32_t cells, float share,
+static void count_blades(const Canvas *c, GroundCell west, int32_t cells, float share,
                          int32_t out_counts[ROW_PART]) {
+    const Grass *grass = c->grass;
     const int32_t first = ground_index(grass->grid, west.ix, west.iy);
-    float rounding[ROW_PART];
+    float rounding[ROW_PART], shares[ROW_PART];
     for (int32_t col = 0; col < cells; col++) {
         rounding[col] = hash_unit(west.ix + col, west.iy, SHARE_SALT);
+        shares[col] = share;
+    }
+    /* PERF: apart from the loop below, which is faster without this choice: all the blades seen at
+     * 4 cells per metre go from 1.66 to 1.57 ms */
+    for (int32_t col = 0; col < cells; col++) {
+        if (grass->lying[first + col] > 0) {
+            const GroundCell cell = { west.ix + col, west.iy };
+            shares[col] = fmaxf(share, TRAIL_BLADES * share_down(c, cell));
+        }
     }
     for (int32_t col = 0; col < cells; col++) {
-        const float share_here = share * SPECIES_LOOK[grass->species[first + col]].share;
+        const float share_here = shares[col] * SPECIES_LOOK[grass->species[first + col]].share;
         const float per_cover = share_here < 1 ? share_here * BLADES_PER_COVER : BLADES_PER_COVER;
-        out_counts[col] = (int32_t)(per_cover * (float)grass->cover[first + col] + rounding[col]);
+        const float left = (float)(UINT8_MAX - grass->wear[first + col]) * (1.0f / UINT8_MAX);
+        const float cover = (float)grass->cover[first + col] * left;
+        out_counts[col] = (int32_t)(per_cover * cover + rounding[col]);
     }
+}
+
+/* how much of a tuft lies in the picture */
+static float share_down(const Canvas *c, GroundCell cell) {
+    const Grass *grass = c->grass;
+    const uint8_t level = grass->lying[ground_index(grass->grid, cell.ix, cell.iy)];
+    const GrassTrodden *mark = &grass->trodden[grass_mark_index(cell)];
+    const float share = grass_share_down(level, mark, grass->step, c->before_s * SIM_HZ);
+    return is_side_view(c->frame) ? SIDE_TRAIL * share : share;
 }
 
 static float share_at_zoom(float cpm) {
@@ -285,6 +235,7 @@ static float side_share(const ViewFrame *frame, float y) {
 static void add_tuft(const Grass *grass, BladeBatch *batch, GroundCell cell, int32_t count) {
     const int32_t index = ground_index(grass->grid, cell.ix, cell.iy);
     const GrassSway sway = grass_sway_at(grass, nearest_awake(grass, cell));
+    batch->has_lying |= grass->lying[index] > 0;
     for (int32_t nth = 0; nth < count; nth++) {
         const int32_t i = batch->count++;
         batch->ix[i] = cell.ix;
@@ -300,19 +251,20 @@ static void add_tuft(const Grass *grass, BladeBatch *batch, GroundCell cell, int
 }
 
 static void draw_batch(const Canvas *c, BladeBatch *batch) {
-    StrokeBatch strokes;
     const bool is_side = is_side_view(c->frame);
-    shape_blades(batch, c->grass->seed, c->before_s, is_side ? SIDE_UPRIGHT_LIGHT : UPRIGHT_LIGHT);
+    const float upright_light = is_side ? SIDE_UPRIGHT_LIGHT : UPRIGHT_LIGHT;
+    shape_blades(batch, c->grass->seed, c->before_s, upright_light);
+    if (batch->has_lying) {
+        lay_down(c, batch, upright_light);
+    }
+    if (batch->beside != 0) {
+        bend_around(c, batch, upright_light);
+    }
     stand_on_ground(c, batch);
     if (is_side) {
         stand_in_side_view(c, batch);
     }
-    lay_strokes(&strokes, batch, c->frame, c->grid);
-    for (int32_t i = 0; i < batch->count; i++) {
-        if (strokes.pieces[i] > 0 && !batch->is_out[i]) {
-            draw_stroke(c->grid, batch, &strokes, i);
-        }
-    }
+    grass_draw_strokes(batch, c->frame, c->grid);
 }
 
 /* PERF: gcc vectorises this loop and the one in lay_strokes. With the walk of draw_stroke in fixed
@@ -325,16 +277,79 @@ static void shape_blades(BladeBatch *batch, uint32_t seed, float before_s, float
             grass_blade(seed, (GroundCell){ batch->ix[i], iy }, batch->nth[i], shoots);
         const GrassSway sway = { { batch->lean_x[i], batch->lean_y[i] },
                                  { batch->rate_x[i], batch->rate_y[i] } };
-        const GrassTip tip = grass_blade_tip(&blade, sway, before_s);
         batch->foot_x[i] = blade.foot_m.x;
         batch->foot_y[i] = blade.foot_m.y;
-        batch->tip_east[i] = tip.east;
-        batch->tip_north[i] = tip.north;
-        batch->tip_up[i] = tip.up;
         batch->width[i] = blade.width;
-        const float upright = tip.up / (blade.length_m + SHORTEST_M);
-        const float light = lerpf(LYING_LIGHT, upright_light, upright * upright);
-        batch->brightness[i] = lerpf(DARKEST_BLADE, 1, blade.tone) * light;
+        batch->tone[i] = blade.tone;
+        batch->blade_m[i] = blade.length_m;
+        batch->rest_x[i] = blade.rest_lean_rad.x;
+        batch->rest_y[i] = blade.rest_lean_rad.y;
+        batch->straight[i] = 0;
+        batch->seen_through_m[i] = 0;
+        set_shape(batch, i, grass_blade_lean(&blade, sway, before_s), upright_light);
+    }
+}
+
+/* where the tip of blade i is that leans like this, and how bright it is */
+static inline void set_shape(BladeBatch *batch, int32_t i, Vec2 lean, float upright_light) {
+    const GrassTip tip = grass_tip(batch->blade_m[i], lean);
+    const float upright = tip.up / (batch->blade_m[i] + SHORTEST_M);
+    const float light = lerpf(LYING_LIGHT, upright_light, upright * upright);
+    batch->bent_x[i] = lean.x;
+    batch->bent_y[i] = lean.y;
+    batch->tip_east[i] = tip.east;
+    batch->tip_north[i] = tip.north;
+    batch->tip_up[i] = tip.up;
+    batch->brightness[i] = lerpf(DARKEST_BLADE, 1, batch->tone[i]) * light;
+}
+
+/* Which blades of a trodden tuft lie: their numbers are spread evenly over 0..1 from a place that
+ * is the cell's own, and those below the share that lies are down. The side view sees the trail
+ * edge-on, a hand high under the grass behind it, and shows more of it down than there is: after
+ * one walk 6 in 10 for 4. */
+static void lay_down(const Canvas *c, BladeBatch *batch, float upright_light) {
+    const Grass *grass = c->grass;
+    for (int32_t i = 0; i < batch->count; i++) {
+        const GroundCell cell = { batch->ix[i], batch->iy };
+        const int32_t index = ground_index(grass->grid, cell.ix, cell.iy);
+        if (grass->lying[index] == 0) {
+            continue;
+        }
+        const float share = share_down(c, cell);
+        const float turn =
+            hash_unit(cell.ix, cell.iy, LIES_SALT) + (float)batch->nth[i] * GOLDEN_TURN;
+        const float rank = turn - (float)(int32_t)turn;
+        const float lying = clampf((share * (1 + RISING_SHARE) - rank) / RISING_SHARE, 0, 1);
+        const Vec2 rest = { batch->rest_x[i], batch->rest_y[i] };
+        const Vec2 lies = vec2_add(vec2_scale(grass_way(grass->lying_way[index]), LYING_LEAN_RAD),
+                                   vec2_scale(rest, LYING_DISORDER));
+        const Vec2 sways = { batch->bent_x[i], batch->bent_y[i] };
+        batch->straight[i] = lying;
+        batch->seen_through_m[i] = lying * TRAIL_SEEN_THROUGH_M;
+        set_shape(batch, i, vec2_lerp(sways, lies, lying), upright_light);
+    }
+}
+
+/* The tuft keeps clear of a body as a whole, but its blades stand and lean each in its own way:
+ * those that would still pass through one are bent aside singly, and swing back singly. A blade
+ * with its foot under the body is bent at the foot. */
+static void bend_around(const Canvas *c, BladeBatch *batch, float upright_light) {
+    for (int32_t i = 0; i < batch->count; i++) {
+        const Vec2 lean = { batch->bent_x[i], batch->bent_y[i] };
+        GrassRod rod = { { batch->foot_x[i], batch->foot_y[i] }, batch->blade_m[i], lean, lean };
+        for (uint64_t left = batch->beside; left != 0; left &= left - 1) {
+            const GrassWake *wake = &c->wakes[__builtin_ctzll(left)];
+            rod.lean_rad = grass_lean_in_wake(wake, &rod, batch->full_length_m[i]);
+        }
+        for (uint64_t left = batch->beside; left != 0; left &= left - 1) {
+            rod.from_rad = rod.lean_rad;
+            rod.lean_rad = grass_lean_beside(&rod, &c->wakes[__builtin_ctzll(left)].now);
+        }
+        if (rod.lean_rad.x != lean.x || rod.lean_rad.y != lean.y) {
+            const float moved_rad = vec2_len(vec2_sub(rod.lean_rad, lean));
+            set_shape(batch, i, rod.lean_rad, upright_light);
+            batch->straight[i] = fmaxf(batch->straight[i], fminf(moved_rad / KINKED_RAD, 1));
+        }
     }
 }
 
@@ -342,7 +357,7 @@ static void stand_on_ground(const Canvas *c, BladeBatch *batch) {
     for (int32_t i = 0; i < batch->count; i++) {
         batch->ground_m[i] = terrain_height(c->terrain, batch->foot_x[i], batch->foot_y[i]);
         batch->flags[i] = 0;
-        batch->is_out[i] = false;
+        batch->is_out[i] = batch->is_mat[i] = false;
     }
 }
 
@@ -363,50 +378,11 @@ static void stand_in_side_view(const Canvas *c, BladeBatch *batch) {
 
         const SlabLook look = view_slab_look(f, foot, batch->tip_up[i]);
         batch->is_out[i] = look.slab == SLAB_OUT;
+        batch->is_mat[i] = batch->seen_through_m[i] > 0;
         batch->flags[i] = look.flags;
         const float faded =
             batch->brightness[i] * look.brightness / (1 + fmaxf(behind_m, 0) / SIDE_FADE_M);
         batch->brightness[i] = fmaxf(faded, SIDE_DARKEST);
-    }
-}
-
-/* So many pieces that none covers more than a row and a column: the bend is steepest at the tip,
- * where the line moves twice as fast to the side as on average. */
-static void lay_strokes(StrokeBatch *restrict strokes, const BladeBatch *restrict batch,
-                        const ViewFrame *frame, const Grid *grid) {
-    const ViewFrame f = *frame;
-    const float grid_cols = (float)grid->cols, grid_rows = (float)grid->rows;
-    const int32_t count = batch->count;
-    for (int32_t i = 0; i < count; i++) {
-        const float tip_up = batch->tip_up[i];
-        const ScreenPos foot =
-            view_project(&f, (Vec3){ batch->foot_x[i], batch->foot_y[i], batch->ground_m[i] });
-        const float col = foot.col * FINE_SCALE, row = foot.row * FINE_SCALE;
-        const float bend_cols = batch->tip_east[i] * f.cpm * FINE_SCALE;
-        const float bend_rows = -batch->tip_north[i] * f.row_per_y_m * FINE_SCALE;
-        const float climb_rows = -tip_up * f.row_per_z_m * FINE_SCALE;
-        const float climb_depth_m = tip_up * f.depth_per_z_m;
-
-        const float rows_at_foot = fabsf(climb_rows), cols = 2 * fabsf(bend_cols);
-        const float rows_at_tip = fabsf(climb_rows + 2 * bend_rows);
-        const float rows = rows_at_foot > rows_at_tip ? rows_at_foot : rows_at_tip;
-        const int32_t pieces = 1 + (int32_t)(rows > cols ? rows : cols);
-        const float per_piece = 1.0f / (float)pieces, per_piece_sq = per_piece * per_piece;
-
-        const float reach_cols = fabsf(bend_cols), reach_rows = rows_at_foot + fabsf(bend_rows);
-        const int32_t is_in_picture = (col + reach_cols >= 0) & (col - reach_cols < grid_cols) &
-                                      (row + reach_rows >= 0) & (row - reach_rows < grid_rows);
-        strokes->pieces[i] = is_in_picture ? pieces : 0;
-        strokes->col[i] = fixed(col);
-        strokes->row[i] = fixed(row);
-        strokes->bend_cols[i] = fixed(bend_cols * per_piece_sq);
-        strokes->bend_rows[i] = fixed(bend_rows * per_piece_sq);
-        strokes->piece_cols[i] = fixed(bend_cols * per_piece_sq);
-        strokes->piece_rows[i] = fixed(climb_rows * per_piece + bend_rows * per_piece_sq);
-        strokes->depth_m[i] = foot.depth_m;
-        strokes->bend_depth_m[i] = batch->tip_north[i] * per_piece_sq;
-        strokes->piece_depth_m[i] = climb_depth_m * per_piece + batch->tip_north[i] * per_piece_sq;
-        strokes->shade_step[i] = (int32_t)((1 - FOOT_BRIGHTNESS) * FULL_SHADE * per_piece);
     }
 }
 
@@ -417,70 +393,4 @@ static GroundCell nearest_awake(const Grass *grass, GroundCell cell) {
     cell.ix = cell.ix < rect.ix0 ? rect.ix0 : cell.ix >= rect.ix1 ? rect.ix1 - 1 : cell.ix;
     cell.iy = cell.iy < rect.iy0 ? rect.iy0 : cell.iy >= rect.iy1 ? rect.iy1 - 1 : cell.iy;
     return cell;
-}
-
-/* One glyph per piece, darker towards the foot. A figure cell takes it when nothing nearer is
- * there. */
-static void draw_stroke(Grid *grid, const BladeBatch *batch, const StrokeBatch *strokes,
-                        int32_t i) {
-    const uint8_t *glyphs = batch->width[i] > BROAD_ABOVE ? BROAD : HAIR;
-    const Rgb colour = rgb_scaled(batch->look[i]->colour, batch->brightness[i]);
-    const uint8_t flags = batch->flags[i];
-    const Fixed2 bend = { strokes->bend_cols[i], strokes->bend_rows[i] };
-    const float bend_depth_m = strokes->bend_depth_m[i];
-    Fixed2 at = { strokes->col[i], strokes->row[i] };
-    Fixed2 piece = { strokes->piece_cols[i], strokes->piece_rows[i] };
-    float piece_depth_m = strokes->piece_depth_m[i];
-    float depth_m = strokes->depth_m[i] + piece_depth_m * 0.5f;
-    int32_t shade = (int32_t)(FOOT_BRIGHTNESS * FULL_SHADE) + strokes->shade_step[i] / 2;
-    for (int32_t left = strokes->pieces[i]; left > 0; left--) {
-        const Fixed2 end = { at.col + piece.col, at.row + piece.row };
-        const Fixed2 middle = { at.col + piece.col / 2, at.row + piece.row / 2 };
-        const CellPos cell = { fixed_floor(middle.col), fixed_floor(middle.row) };
-        const int32_t index = cell.col + cell.row * grid->cols;
-        if (grid_contains(grid, cell) && depth_m < grid->depth_m[index] &&
-            (!(flags & CELL_GHOST) || view_ghost_keeps(cell))) {
-            const CellPos step = { fixed_floor(end.col) - fixed_floor(at.col),
-                                   fixed_floor(end.row) - fixed_floor(at.row) };
-            const int32_t row_part = middle.row & ((1 << FIXED_BITS) - 1);
-            const uint8_t glyph = glyph_of_piece(glyphs, piece, step, row_part);
-            grid->cells[index] = cell_glyph(glyph, shaded(colour, shade));
-            grid->depth_m[index] = depth_m;
-            grid->flags[index] = flags;
-        }
-        at = end;
-        piece.col += 2 * bend.col;
-        piece.row += 2 * bend.row;
-        piece_depth_m += 2 * bend_depth_m;
-        depth_m += piece_depth_m - bend_depth_m;
-        shade += strokes->shade_step[i];
-    }
-}
-
-static int32_t fixed(float v) {
-    return (int32_t)(v * (float)(1 << FIXED_BITS));
-}
-
-/* gcc shifts a negative number arithmetically, so this rounds down on both sides of 0 */
-static int32_t fixed_floor(int32_t v) {
-    return v >> FIXED_BITS;
-}
-
-/* A slight lean is a run of uprights with a slant wherever the line changes column, and one that is
- * nearly flat is a run of flat strokes with a slant wherever it changes row, so it stays joined.
- * piece: what it covers; step: from the cell of its start to the cell of its end; row_part: how far
- * down the cell its middle is, in fixed point. */
-static uint8_t glyph_of_piece(const uint8_t *glyphs, Fixed2 piece, CellPos step, int32_t row_part) {
-    const bool is_flat = 2 * abs(piece.col) > FLAT_COLS_PER_2_ROWS * abs(piece.row);
-    if (is_flat && step.row == 0) {
-        return row_part < FLAT_LOW_FROM ? FLAT_MIDDLE : FLAT_LOW;
-    }
-    const int32_t across = is_flat ? (piece.col > 0 ? 1 : -1) : (step.col > 0) - (step.col < 0);
-    return glyphs[1 + (piece.row > 0 ? -across : across)]; /* row > 0: it bends down */
-}
-
-static Rgb shaded(Rgb colour, int32_t shade) {
-    return (Rgb){ (uint8_t)((uint32_t)(colour.r * shade) / FULL_SHADE),
-                  (uint8_t)((uint32_t)(colour.g * shade) / FULL_SHADE),
-                  (uint8_t)((uint32_t)(colour.b * shade) / FULL_SHADE) };
 }
