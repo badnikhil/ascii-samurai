@@ -41,11 +41,11 @@ static float natural_step_m(float speed_mps);
 
 FIXTURE(Walker, walker_setup, walker_teardown)
 
-/* Alexander 1976: stride = 2.3 l (v^2 / (g l))^0.3, up to 3.1 steps a second */
+/* Alexander 1976: stride = 2.3 l (v^2 / (g l))^0.3, up to 3.1 steps a second. At every speed of the
+ * settings: a rule that is right at a walk may double the steps of a fast walk. */
 TEST_F(Walker, cadence_and_step_length_follow_the_speed) {
-    const float speeds_mps[] = { 1.0f, 1.35f, 3.0f, 4.5f, 6.5f };
-    for (int32_t i = 0; i < 5; i++) {
-        const float v = speeds_mps[i];
+    for (int32_t i = 3; i <= 28; i++) {
+        const float v = 0.25f * (float)i;
         const Stretch seen = watch(fixture, v, 12);
         const float steps_per_s = fminf(v / natural_step_m(v), 3.1f);
         CHECK_REL(seen.steps_per_s, steps_per_s, 0.05);
@@ -121,6 +121,7 @@ TEST_F(Walker, running_has_a_flight_and_a_bounce) {
     const Stretch seen = watch(fixture, 4.5f, 12);
     CHECK_NEAR(seen.com_top_m - seen.com_bottom_m, 0.07, 0.02);
     CHECK_NEAR(seen.airborne, 0.44, 0.06); /* 1 - 2 x duty: 0.80 m of a 2.90 m stride each */
+    CHECK_NEAR(watch(fixture, 6.5f, 12).airborne, 0.60, 0.03);
     CHECK_NEAR(watch(fixture, 1.35f, 6).airborne, 0, 0.0);
 }
 

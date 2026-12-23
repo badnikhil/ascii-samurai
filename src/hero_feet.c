@@ -139,18 +139,22 @@ static float foot_phase(const HeroGait *gait, int32_t side) {
     return phase - floorf(phase);
 }
 
-/* As its heel strikes; a foot that left the ground late takes its time and is down after that. A
- * walker whose other foot is about to let go or has done so catches herself with this one. */
+/* As its heel strikes; a foot that left the ground late takes its time and is down after that. If
+ * it had to leave early, a runner's takes no longer than any other step and is down before. A
+ * walker's waits for its turn, unless the other foot is about to let go or has done so: then it
+ * catches her. */
 static float time_to_strike(const HeroGait *gait, const GaitStep *now, int32_t side) {
     const Foot *foot = &gait->foot[side], *other = &gait->foot[1 - side];
     const float swing_left = 1 - foot->swing;
     const float left_s = (1 - foot_phase(gait, side)) / now->stride.rate_hz;
+    const float whole_s = (1 - now->stride.duty) / now->stride.rate_hz;
     const bool falls =
         other->planted ? other->pitch_rad < TOES_STRAINED_RAD : other->swing <= foot->swing;
     if (falls && gait->run < 0.5f) {
         return fminf(left_s, swing_left * CATCH_S);
     }
-    return fmaxf(left_s, swing_left * SWING_MIN_S);
+    const float longest_s = gait->run < 0.5f ? left_s : swing_left * whole_s;
+    return fmaxf(fminf(left_s, longest_s), swing_left * SWING_MIN_S);
 }
 
 Side hero_leading_side(const HeroGait *gait) {
