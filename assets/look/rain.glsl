@@ -19,7 +19,7 @@ flat out vec4 vColour;
 flat out float vGlyph;
 
 const float QUOTE = 7.0, COMMA = 12.0, DOT = 14.0, SLASH = 15.0, COLON = 26.0, RING = 79.0; // code - 32
-const float BACKSLASH = 60.0, BAR = 92.0, TILDE = 94.0, DASH = 13.0, OPEN = 8.0, CLOSE = 9.0;
+const float BACKSLASH = 60.0, BAR = 92.0, TILDE = 94.0, CLOSE = 9.0;
 const float SLASH_RAD = 0.40;        // how far the atlas's / leans
 const float SHUTTER_S = 0.06;        // a drop is as long as the way it falls in this time
 const float STREAK_FROM_MM = 0.75;
@@ -79,16 +79,15 @@ void splash() {
     uint seed = hash_u(aStep * 7919u + uint(gl_InstanceID)), own = hash_u(seed + uint(nth) * 101u);
     bool is_pond = pond_at(pos.xy) < 0.98 && aSurface.x == 0u;
     float letter_m = 0.13, strong = smoothstep(0.5, 3.0, aLanding.w);
-    if (is_pond || aSurface.x == 4u) { // a ring runs out over the water, a quarter of a metre in a second
+    if (is_pond || aSurface.x == 4u) { // a ring of ) runs out over the water, a quarter of a metre in a second
         float lives = mix(0.45, 1.0, strong), part = age / lives;
-        const float LETTERS[8] = float[](CLOSE, BACKSLASH, DASH, SLASH, OPEN, BACKSLASH, DASH, SLASH);
         if (nth >= 8 || part >= 1.0 || age < 0.0) return;
         if (is_pond) pos.z = water_z();
         float turn = float(nth) * 0.78539816, radius = 0.05 + 0.26 * age;
-        pos.xy += (right.xy * cos(turn) + normalize(fwd.xy) * sin(turn)) * radius;
-        vGlyph = LETTERS[nth];
+        pos.xy += (right.xy * cos(turn) + normalize(fwd.xy) * sin(turn) * 0.8) * radius;
+        vGlyph = CLOSE; // turned along the ring
         vColour = vec4(light_in_water(pos), (1.0 - part) * mix(0.6, 1.0, strong));
-        put_letter(pos, max(0.085 * screen.z / length(pos - eye.xyz), 9.0), 0.0, 0.06);
+        put_letter(pos, max(0.085 * screen.z / length(pos - eye.xyz), 9.0), -turn, 0.06);
         return;
     }
     // among grass it bursts on the blades
