@@ -6,4 +6,5 @@
 int32_t test_hash_run(void);
 int32_t test_vec_run(void);
 int32_t test_rng_run(void);
+int32_t test_noise_run(void);
 #endif
