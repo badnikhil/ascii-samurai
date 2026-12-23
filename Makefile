@@ -1,7 +1,7 @@
 # ascii-samurai engine core. C99 + SDL2 (window, input, GL context) + OpenGL 4.3 core (3.3 fallback).
 #   make          release build (-O2)       make debug       -O0 -g + address/undefined sanitizers
 #   make test     self-checks, both builds  make bench       ms per system against the 4 ms budget
-#   make atlas    bake the glyph atlases    make stills      one PPM per view from a headless run
+#   make atlas    bake the glyph atlases    make stills      PPMs per view and HUD mode, headless
 #   make run      play (per settings.cfg)   make run-nvidia  the same on the RTX 2050 (PRIME offload)
 CC      = gcc
 WARN    = -Wall -Wextra -Werror -Wshadow -Wdouble-promotion
@@ -40,6 +40,8 @@ bench: game
 stills: game
 	nice -n 19 ./game --headless --frames 400 --view topdown --dump 300:build/still-topdown.ppm
 	nice -n 19 ./game --headless --frames 400 --view side --dump 300:build/still-side.ppm
+	nice -n 19 ./game --headless --frames 400 --hud compact --dump 300:build/still-hud-compact.ppm
+	nice -n 19 ./game --headless --frames 400 --hud full --dump 300:build/still-hud-full.ppm
 
 run: game
 	./game

@@ -18,7 +18,7 @@ works with a warning). Run everything from the repo root.
     make            # release build -> ./game (bakes assets/atlas_*.raw on first run)
     make run        # play, fullscreen 1920x1080 per settings.cfg
     make run-nvidia # the same on the RTX 2050 (PRIME offload)
-    ./game --windowed --debug          # a window with the frame-time HUD
+    ./game --windowed --hud full       # a window with the full debug HUD (--debug is the same)
     ./game --view side                 # start in the side view
 
 `settings.cfg` (key=value) holds the framebuffer size, cell size, cells per metre, fullscreen, the start
@@ -34,7 +34,7 @@ view, the seed and the feature toggles (`combat=0`). Command-line flags override
 | K | secondary action (unused yet) |
 | V | switch view: top-down / side |
 | Z | zoom: 8 / 16 / 32 cells per metre |
-| F1 | debug HUD: fps, CPU step / draw / submit ms, GPU ms, GL renderer, marker position |
+| F1 | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) |
 | F11 | toggle fullscreen |
 | Esc | quit |
 
@@ -43,7 +43,8 @@ view, the seed and the feature toggles (`combat=0`). Command-line flags override
     make test       # per-module checks, both views' determinism hash, a GL picture check;
                     # runs under the release build AND the address/undefined sanitizer build
     make bench      # CPU ms per system (mean + worst) and GPU ms per frame against the 4 ms budget
-    make stills     # headless: build/still-topdown.ppm and build/still-side.ppm at step 300
+    make stills     # headless stills at step 300: both views, and the HUD compact / full
+                    # (build/still-topdown.ppm, still-side.ppm, still-hud-compact.ppm, still-hud-full.ppm)
     ./game --headless --frames 600 --view side --dump 300:build/x.ppm   # any still from the scripted run
 
 Headless simulation needs no display; the GL picture check and the stills open a hidden window.

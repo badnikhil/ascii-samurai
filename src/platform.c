@@ -52,11 +52,24 @@ bool platform_open(PlatformConfig config) {
     }
     if (!context) {
         fprintf(stderr, "GL context: %s\n", SDL_GetError());
+        platform_close();
         return false;
     }
-    SDL_GL_SetSwapInterval(config.mode == WINDOW_HIDDEN ? SWAP_IMMEDIATE : SWAP_VSYNC);
+    if (SDL_GL_SetSwapInterval(config.mode == WINDOW_HIDDEN ? SWAP_IMMEDIATE : SWAP_VSYNC) != 0) {
+        fprintf(stderr, "SDL swap interval: %s (continuing without vsync control)\n",
+                SDL_GetError());
+    }
     fullscreen = config.mode == WINDOW_FULLSCREEN;
     return true;
+}
+
+int32_t platform_display_hz(void) {
+    SDL_DisplayMode mode;
+    int display = SDL_GetWindowDisplayIndex(window);
+    if (display < 0 || SDL_GetCurrentDisplayMode(display, &mode) != 0 || mode.refresh_rate <= 0) {
+        return DISPLAY_HZ_FALLBACK;
+    }
+    return mode.refresh_rate;
 }
 
 void *platform_gl_proc(const char *name) {
