@@ -5,8 +5,9 @@
 #include "ground.h"
 
 #define EPS 1e-4
-#define HALF_TILE_M 2.001 /* and the float rounding of a focus on a tile's middle line */
-#define EXACT_DT_S 0.25f  /* a power of two, so sums of it are exact */
+#define HALF_TILE_M 2.001          /* and the float rounding of a focus on a tile's middle line */
+#define ELAPSED_TOLERANCE_S 1e-4   /* of a day number turned back into seconds */
+#define QUARTER_SECOND_STEPS 15.0f /* the time scale at which a step covers 0.25 s of calendar */
 #define ASLEEP_STEPS 600
 #define WALK_STEPS 600 /* a multiple of 3 */
 
@@ -37,16 +38,19 @@ typedef struct { /* a layer that adds up the time each tile of WIDE_EXTENT has b
 } TileTimes;
 
 typedef struct {
+    SimClock clock;
     GroundGrid grid;
     float *plane; /* plane_at of each cell centre */
 } SmallGrid;
 
 typedef struct {
+    SimClock clock; /* a step covers 0.25 s of calendar */
     GroundGrid grid;
     Recorder first, second; /* registered in this order */
 } WatchedGrid;
 
 typedef struct {
+    SimClock clock;
     GroundGrid grid;
     TileTimes first, second;
 } TimedGrid;
@@ -63,8 +67,9 @@ static float plane_at(Vec2 pos);
 static void recorder_catch_up(void *state, GroundRect tile_rect, float elapsed_calendar_s);
 static void tile_times_catch_up(void *state, GroundRect tile_rect, float elapsed_calendar_s);
 static void tile_times_step(TileTimes *times, const GroundGrid *grid, float dt_s);
-static void step_at(GroundGrid *grid, Vec2 focus, int32_t steps, float dt_s);
-static void walk_to_and_back(GroundGrid *grid, Vec2 turn_at);
+static void step_at(WatchedGrid *watched, Vec2 focus, int32_t steps);
+static void set_calendar_on_by(SimClock *clock, double seconds);
+static uint32_t hash_after_a_walk(WatchedGrid *watched, Vec2 turn_at);
 
 FIXTURE(SmallGrid, small_setup, small_teardown)
 FIXTURE(WatchedGrid, watched_setup, watched_teardown)
@@ -247,11 +252,15 @@ TEST(u8_and_i8_fields_sample_like_the_same_floats) {
 
 TEST(init_refuses_an_extent_it_cannot_store) {
     GroundGrid grid;
-    CHECK(!ground_init(&grid, (GroundRect){ 0, 0, 100, 64 }));          /* not whole tiles */
-    CHECK(!ground_init(&grid, (GroundRect){ 8, 0, 72, 64 }));           /* off the tile corners */
-    CHECK(!ground_init(&grid, (GroundRect){ 0, 0, 0, 64 }));            /* empty */
-    CHECK(!ground_init(&grid, (GroundRect){ 0, 0, 1 << 20, 1 << 20 })); /* more than an index */
-    CHECK(!ground_init(&grid, (GroundRect){ 0, 0, 1 << 25, 16 }));      /* past a float's cells */
+    SimClock clock;
+    clock_init(&clock);
+    CHECK(!ground_init(&grid, (GroundRect){ 0, 0, 100, 64 }, &clock)); /* not whole tiles */
+    CHECK(!ground_init(&grid, (GroundRect){ 8, 0, 72, 64 }, &clock));  /* off the tile corners */
+    CHECK(!ground_init(&grid, (GroundRect){ 0, 0, 0, 64 }, &clock));   /* empty */
+    CHECK(!ground_init(&grid, (GroundRect){ 0, 0, 1 << 20, 1 << 20 },
+                       &clock)); /* more than an index */
+    CHECK(
+        !ground_init(&grid, (GroundRect){ 0, 0, 1 << 25, 16 }, &clock)); /* past a float's cells */
 }
 
 TEST_F(SmallGrid, new_field_is_zero_and_starts_on_a_cache_line) {
@@ -281,65 +290,88 @@ TEST_F(SmallGrid, layers_register_up_to_the_limit_of_24) {
     CHECK(!ground_layer_register(&fixture->grid, layer));
 }
 
-TEST_F(WatchedGrid, tile_that_stays_awake_is_never_caught_up) {
-    step_at(&fixture->grid, SOUTH_WEST, ASLEEP_STEPS, EXACT_DT_S);
-    CHECK_INT(fixture->first.calls, 0);
-    CHECK_NEAR(fixture->grid.calendar_s, 150.0, 0); /* 600 steps of 0.25 s */
-}
-
 TEST_F(WatchedGrid, woken_tile_is_caught_up_once_by_all_it_missed_in_every_layer) {
-    step_at(&fixture->grid, SOUTH_WEST, 1, EXACT_DT_S);
-    step_at(&fixture->grid, NORTH_EAST, ASLEEP_STEPS, EXACT_DT_S);
+    step_at(fixture, SOUTH_WEST, 1);
+    step_at(fixture, NORTH_EAST, ASLEEP_STEPS);
     CHECK_INT(fixture->first.watched_calls, 0); /* not while it sleeps */
-    step_at(&fixture->grid, SOUTH_WEST, 3, EXACT_DT_S);
+    step_at(fixture, SOUTH_WEST, 3);
     CHECK_INT(fixture->first.watched_calls, 1);
-    CHECK_NEAR(fixture->first.watched_elapsed_s, 150.0, 0);
+    CHECK_NEAR(fixture->first.watched_elapsed_s, 150.0, ELAPSED_TOLERANCE_S);
     CHECK_INT(fixture->second.watched_calls, 1);
-    CHECK_NEAR(fixture->second.watched_elapsed_s, 150.0, 0);
+    CHECK_NEAR(fixture->second.watched_elapsed_s, 150.0, ELAPSED_TOLERANCE_S);
 }
 
-TEST_F(WatchedGrid, elapsed_is_calendar_time_however_the_steps_were_spread) {
-    step_at(&fixture->grid, SOUTH_WEST, 1, EXACT_DT_S);
-    step_at(&fixture->grid, NORTH_EAST, 10, EXACT_DT_S);
-    step_at(&fixture->grid, NORTH_EAST, 1, 3600.0f); /* the calendar skips an hour */
-    step_at(&fixture->grid, NORTH_EAST, 4, 0.0f);    /* and then stands still */
-    step_at(&fixture->grid, SOUTH_WEST, 1, EXACT_DT_S);
-    CHECK_NEAR(fixture->first.watched_elapsed_s, 3602.5, 0);
+TEST_F(WatchedGrid, elapsed_is_calendar_time_however_it_passed) {
+    step_at(fixture, SOUTH_WEST, 1);
+    step_at(fixture, NORTH_EAST, 10);
+    set_calendar_on_by(&fixture->clock, CLOCK_HOUR_S);
+    clock_set_time_scale(&fixture->clock, 0);
+    step_at(fixture, NORTH_EAST, 4); /* the calendar stands still */
+    clock_set_time_scale(&fixture->clock, QUARTER_SECOND_STEPS);
+    step_at(fixture, SOUTH_WEST, 1);
+    CHECK_NEAR(fixture->first.watched_elapsed_s, 3602.5, ELAPSED_TOLERANCE_S);
+}
+
+TEST_F(WatchedGrid, calendar_set_forward_ages_an_awake_tile_too) {
+    step_at(fixture, SOUTH_WEST, 5);
+    set_calendar_on_by(&fixture->clock, CLOCK_HOUR_S);
+    step_at(fixture, SOUTH_WEST, 5);
+    CHECK_INT(fixture->first.watched_calls, 1);
+    CHECK_NEAR(fixture->first.watched_elapsed_s, CLOCK_HOUR_S, ELAPSED_TOLERANCE_S);
+}
+
+TEST_F(WatchedGrid, calendar_set_back_owes_nothing) {
+    step_at(fixture, SOUTH_WEST, 5);
+    set_calendar_on_by(&fixture->clock, -CLOCK_HOUR_S);
+    step_at(fixture, SOUTH_WEST, 5);
+    CHECK_INT(fixture->first.calls, 0);
+}
+
+/* the start of a step is worked out from its end, so rounding must not look like a sleep */
+TEST_F(WatchedGrid, awake_tile_is_never_caught_up_at_any_time_scale) {
+    const float scales[] = {
+        0.0f, 1.0f, 50.0f, CLOCK_TIME_SCALE_DEFAULT, 5e6f, CLOCK_TIME_SCALE_MAX
+    };
+    for (int32_t i = 0; i < (int32_t)(sizeof scales / sizeof scales[0]); i++) {
+        clock_set_time_scale(&fixture->clock, scales[i]);
+        step_at(fixture, SOUTH_WEST, ASLEEP_STEPS); /* at the largest scale also over new year */
+        CHECK_INT(fixture->first.calls, 0);
+    }
 }
 
 TEST_F(WatchedGrid, tile_never_visited_is_owed_the_time_since_the_start) {
-    step_at(&fixture->grid, NORTH_EAST, 40, EXACT_DT_S);
-    step_at(&fixture->grid, SOUTH_WEST, 1, EXACT_DT_S);
+    step_at(fixture, NORTH_EAST, 40);
+    step_at(fixture, SOUTH_WEST, 1);
     CHECK_INT(fixture->first.watched_calls, 1);
-    CHECK_NEAR(fixture->first.watched_elapsed_s, 10.0, 0);
+    CHECK_NEAR(fixture->first.watched_elapsed_s, 10.0, ELAPSED_TOLERANCE_S);
     CHECK_INT(fixture->first.calls, ACTIVE_TILES);
 }
 
 TEST_F(WatchedGrid, write_catches_up_exactly_the_sleeping_tiles_it_touches) {
     const GroundRect box = { -230, -90, -222, -78 }; /* over the watched tile's north-east corner */
-    step_at(&fixture->grid, SOUTH_WEST, 1, EXACT_DT_S);
-    step_at(&fixture->grid, NORTH_EAST, 100, EXACT_DT_S);
+    step_at(fixture, SOUTH_WEST, 1);
+    step_at(fixture, NORTH_EAST, 100);
     fixture->first.calls = 0; /* the tiles of the north-east rect woke too */
     check_rect(ground_prepare_write(&fixture->grid, box), box);
     CHECK_INT(fixture->first.calls, 4);
     CHECK_INT(fixture->first.watched_calls, 1);
-    CHECK_NEAR(fixture->first.watched_elapsed_s, 25.0, 0);
+    CHECK_NEAR(fixture->first.watched_elapsed_s, 25.0, ELAPSED_TOLERANCE_S);
     ground_prepare_write(&fixture->grid, box); /* a second write in the step finds them current */
     CHECK_INT(fixture->first.calls, 4);
 }
 
 TEST_F(WatchedGrid, tile_written_in_its_sleep_wakes_older_by_the_time_since_the_write) {
-    step_at(&fixture->grid, SOUTH_WEST, 1, EXACT_DT_S);
-    step_at(&fixture->grid, NORTH_EAST, 100, EXACT_DT_S);
+    step_at(fixture, SOUTH_WEST, 1);
+    step_at(fixture, NORTH_EAST, 100);
     ground_prepare_write(&fixture->grid, WATCHED_TILE);
-    step_at(&fixture->grid, NORTH_EAST, 7, EXACT_DT_S);
-    step_at(&fixture->grid, SOUTH_WEST, 1, EXACT_DT_S);
+    step_at(fixture, NORTH_EAST, 7);
+    step_at(fixture, SOUTH_WEST, 1);
     CHECK_INT(fixture->first.watched_calls, 2);
-    CHECK_NEAR(fixture->first.watched_elapsed_s, 1.75, 0);
+    CHECK_NEAR(fixture->first.watched_elapsed_s, 1.75, ELAPSED_TOLERANCE_S);
 }
 
 TEST_F(WatchedGrid, write_to_awake_or_missing_ground_catches_nothing_up) {
-    step_at(&fixture->grid, SOUTH_WEST, 5, EXACT_DT_S);
+    step_at(fixture, SOUTH_WEST, 5);
     check_rect(ground_prepare_write(&fixture->grid, WATCHED_TILE), WATCHED_TILE);
     check_rect(ground_prepare_write(&fixture->grid, (GroundRect){ 256, 0, 300, 40 }),
                (GroundRect){ -256, -128, -256, -128 });
@@ -349,52 +381,52 @@ TEST_F(WatchedGrid, write_to_awake_or_missing_ground_catches_nothing_up) {
 /* The rule behind the wake-ups: steps while awake + catch-ups = the calendar, for each tile and
  * each layer, on any path. The walk crosses the grid and its edges; writes land on the way. */
 TEST_F(TimedGrid, every_tile_is_given_all_the_time_on_any_walk) {
+    SimClock *clock = &fixture->clock;
+    const double start_day = clock_calendar_day(clock);
     for (int32_t step = 0; step < WALK_STEPS; step++) {
         const float turn = (float)step * 0.05f;
         const Vec2 focus = { 70.0f * sinf(turn), 16.0f + 60.0f * cosf(turn * 0.7f) };
-        const float dt_s = (float)(step % 3) * EXACT_DT_S; /* EXACT_DT_S on average */
-        ground_step(&fixture->grid, focus, dt_s);
-        tile_times_step(&fixture->first, &fixture->grid, dt_s);
-        tile_times_step(&fixture->second, &fixture->grid, dt_s);
+        clock_set_time_scale(clock, (float)(step % 3) * CLOCK_TIME_SCALE_DEFAULT);
+        clock_step(clock);
+        ground_step(&fixture->grid, focus, clock);
+        tile_times_step(&fixture->first, &fixture->grid, clock_calendar_dt_s(clock));
+        tile_times_step(&fixture->second, &fixture->grid, clock_calendar_dt_s(clock));
         const int32_t ix = step * 37 % 512 - 256;
         ground_prepare_write(&fixture->grid, (GroundRect){ ix, -ix / 2, ix + 5, 9 - ix / 2 });
     }
     ground_prepare_write(&fixture->grid, ground_bounds(&fixture->grid));
-    const double all_of_it_s = WALK_STEPS * (double)EXACT_DT_S;
-    int32_t wrong_in_first = 0, wrong_in_second = 0;
+    const double all_of_it_s = (clock_calendar_day(clock) - start_day) * CLOCK_DAY_S;
+    CHECK_NEAR(all_of_it_s, WALK_STEPS, ELAPSED_TOLERANCE_S); /* a second a step on average */
+    double worst_first_s = 0, worst_second_s = 0;
     for (int32_t tile = 0; tile < WIDE_TILES; tile++) {
-        wrong_in_first += fixture->first.given_s[tile] != all_of_it_s;
-        wrong_in_second += fixture->second.given_s[tile] != all_of_it_s;
+        worst_first_s = fmax(worst_first_s, fabs(fixture->first.given_s[tile] - all_of_it_s));
+        worst_second_s = fmax(worst_second_s, fabs(fixture->second.given_s[tile] - all_of_it_s));
     }
-    CHECK_INT(wrong_in_first, 0);
-    CHECK_INT(wrong_in_second, 0);
+    CHECK_NEAR(worst_first_s, 0, ELAPSED_TOLERANCE_S);
+    CHECK_NEAR(worst_second_s, 0, ELAPSED_TOLERANCE_S);
     CHECK_INT(fixture->first.strays + fixture->second.strays, 0);
 }
 
 TEST_F(WatchedGrid, focus_off_the_grid_wakes_nothing) {
-    step_at(&fixture->grid, (Vec2){ -500.0f, 900.0f }, 5, EXACT_DT_S);
+    step_at(fixture, (Vec2){ -500.0f, 900.0f }, 5);
     CHECK_INT(fixture->first.calls, 0);
 }
 
 TEST_F(WatchedGrid, focus_on_the_grid_corner_wakes_the_stored_quarter) {
-    step_at(&fixture->grid, (Vec2){ 500.0f, 900.0f }, 5, EXACT_DT_S);
-    step_at(&fixture->grid, (Vec2){ -64.0f, -32.0f }, 1, EXACT_DT_S);
+    step_at(fixture, (Vec2){ 500.0f, 900.0f }, 5);
+    step_at(fixture, (Vec2){ -64.0f, -32.0f }, 1);
     CHECK_INT(fixture->first.calls, ACTIVE_TILES / 4);
 }
 
 TEST_F(WatchedGrid, hash_after_a_walk_is_the_recorded_one) {
-    walk_to_and_back(&fixture->grid, NORTH_EAST);
-    CHECK_GOLDEN("walk_north_east_and_back", ground_hash(&fixture->grid));
+    CHECK_GOLDEN("walk_north_east_and_back", hash_after_a_walk(fixture, NORTH_EAST));
 }
 
 TEST_F(WatchedGrid, hash_depends_on_the_path) {
-    walk_to_and_back(&fixture->grid, NORTH_EAST);
-    const uint32_t north_east = ground_hash(&fixture->grid);
-    GroundGrid other;
-    REQUIRE(ground_init(&other, WIDE_EXTENT));
-    walk_to_and_back(&other, (Vec2){ 32.0f, -8.0f });
-    CHECK(ground_hash(&other) != north_east);
-    ground_shutdown(&other);
+    const uint32_t north_east = hash_after_a_walk(fixture, NORTH_EAST);
+    watched_teardown(fixture);
+    REQUIRE(watched_setup(fixture));
+    CHECK(hash_after_a_walk(fixture, (Vec2){ 32.0f, -8.0f }) != north_east);
 }
 
 TEST_F(WatchedGrid, hash_covers_the_active_rect_the_calendar_and_every_tile_clock) {
@@ -403,16 +435,17 @@ TEST_F(WatchedGrid, hash_covers_the_active_rect_the_calendar_and_every_tile_cloc
     grid->active.ix1++;
     CHECK(ground_hash(grid) != untouched);
     grid->active.ix1--;
-    grid->calendar_s += 1;
+    grid->calendar_day += 1;
     CHECK(ground_hash(grid) != untouched);
-    grid->calendar_s -= 1;
+    grid->calendar_day -= 1;
     CHECK_INT(ground_hash(grid), untouched);
-    grid->tile_current_at_s[WIDE_TILES - 1] = 1;
+    grid->tile_current_day[WIDE_TILES - 1] += 1;
     CHECK(ground_hash(grid) != untouched);
 }
 
 static bool small_setup(SmallGrid *fixture) {
-    if (!ground_init(&fixture->grid, SMALL_EXTENT)) {
+    clock_init(&fixture->clock);
+    if (!ground_init(&fixture->grid, SMALL_EXTENT, &fixture->clock)) {
         return false;
     }
     fixture->plane = ground_field_alloc(&fixture->grid, sizeof *fixture->plane);
@@ -436,7 +469,9 @@ static void small_teardown(SmallGrid *fixture) {
 static bool watched_setup(WatchedGrid *fixture) {
     const GroundLayer first = { "first", &fixture->first, recorder_catch_up };
     const GroundLayer second = { "second", &fixture->second, recorder_catch_up };
-    return ground_init(&fixture->grid, WIDE_EXTENT) &&
+    clock_init(&fixture->clock);
+    clock_set_time_scale(&fixture->clock, QUARTER_SECOND_STEPS);
+    return ground_init(&fixture->grid, WIDE_EXTENT, &fixture->clock) &&
            ground_layer_register(&fixture->grid, first) &&
            ground_layer_register(&fixture->grid, second);
 }
@@ -448,7 +483,8 @@ static void watched_teardown(WatchedGrid *fixture) {
 static bool timed_setup(TimedGrid *fixture) {
     const GroundLayer first = { "first", &fixture->first, tile_times_catch_up };
     const GroundLayer second = { "second", &fixture->second, tile_times_catch_up };
-    return ground_init(&fixture->grid, WIDE_EXTENT) &&
+    clock_init(&fixture->clock);
+    return ground_init(&fixture->grid, WIDE_EXTENT, &fixture->clock) &&
            ground_layer_register(&fixture->grid, first) &&
            ground_layer_register(&fixture->grid, second);
 }
@@ -503,14 +539,20 @@ static void tile_times_step(TileTimes *times, const GroundGrid *grid, float dt_s
     }
 }
 
-static void step_at(GroundGrid *grid, Vec2 focus, int32_t steps, float dt_s) {
+static void step_at(WatchedGrid *watched, Vec2 focus, int32_t steps) {
     for (int32_t i = 0; i < steps; i++) {
-        ground_step(grid, focus, dt_s);
+        clock_step(&watched->clock);
+        ground_step(&watched->grid, focus, &watched->clock);
     }
 }
 
-static void walk_to_and_back(GroundGrid *grid, Vec2 turn_at) {
-    step_at(grid, SOUTH_WEST, 30, EXACT_DT_S);
-    step_at(grid, turn_at, 30, EXACT_DT_S);
-    step_at(grid, SOUTH_WEST, 30, EXACT_DT_S);
+static void set_calendar_on_by(SimClock *clock, double seconds) {
+    clock_set_calendar(clock, clock->day_of_year, clock->day_s + seconds);
+}
+
+static uint32_t hash_after_a_walk(WatchedGrid *watched, Vec2 turn_at) {
+    step_at(watched, SOUTH_WEST, 30);
+    step_at(watched, turn_at, 30);
+    step_at(watched, SOUTH_WEST, 30);
+    return ground_hash(&watched->grid);
 }

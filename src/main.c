@@ -8,8 +8,6 @@
 #include "almanac.h"
 #include "celestial.h"
 #include "glr.h"
-#include "ground.h"
-#include "ground_debug.h"
 #include "hud.h"
 #include "input_script.h"
 #include "platform.h"
@@ -46,8 +44,6 @@ typedef struct {
     ViewOut out;
     Grid hud;
     Scene scene;
-    GroundGrid ground;
-    GroundDebug ground_debug;
     InputState *input;
     InputScript script; /* the steps being recorded or played */
     HudStats stats;
@@ -64,7 +60,6 @@ static GlrFrame app_frame(const App *app);
 static bool open_renderer(App *app, WindowMode mode);
 static void app_run_steps(App *app, int32_t steps);
 static void app_step_built_in_script(App *app);
-static void step_ground(App *app);
 static bool save_recording(const App *app);
 static void app_draw(App *app, float alpha);
 static void app_submit(App *app);
@@ -73,6 +68,7 @@ static void draw_ground_line(App *app);
 static bool parse_hud_mode(const char *name, HudMode *out_mode);
 static void record_frame_stats(App *app);
 static int run_headless(App *app);
+static void print_sim_summary(const Sim *sim);
 static int run_window(App *app);
 static void handle_toggles(App *app);
 static void usage(void);
@@ -217,11 +213,8 @@ static bool app_init(App *app) {
         goto fail;
     }
     hud_stats_init(&app->stats);
-    scene_init(&app->scene, s->seed, s->view, s->cells_per_metre);
-    const GroundRect terrain_cells = { 0, 0, (int32_t)(TERRAIN_W * GROUND_CELLS_PER_M),
-                                       (int32_t)(TERRAIN_H * GROUND_CELLS_PER_M) };
-    if (!ground_init(&app->ground, terrain_cells) ||
-        !ground_debug_init(&app->ground_debug, &app->ground)) {
+    SimConfig sim_config = { .seed = s->seed };
+    if (!scene_init(&app->scene, &sim_config, s->view, s->cells_per_metre)) {
         goto fail;
     }
     return true;
@@ -231,8 +224,7 @@ fail:
 }
 
 static void app_free(App *app) {
-    ground_debug_shutdown(&app->ground_debug);
-    ground_shutdown(&app->ground);
+    scene_shutdown(&app->scene);
     input_script_shutdown(&app->script);
     input_destroy(app->input);
     view_out_free(&app->out);
@@ -272,10 +264,7 @@ static void app_run_steps(App *app, int32_t steps) {
         return;
     }
     double t0 = platform_seconds();
-    for (int32_t i = 0; i < steps; i++) {
-        scene_run_steps(&app->scene, app->input, 1);
-        step_ground(app);
-    }
+    scene_run_steps(&app->scene, app->input, steps);
     app->ms_step = (platform_seconds() - t0) * MS_PER_S / steps;
 }
 
@@ -283,23 +272,12 @@ static void app_run_steps(App *app, int32_t steps) {
 static void app_step_built_in_script(App *app) {
     double t0 = platform_seconds();
     Input in;
-    scene_script(&in, app->scene.world.step);
+    scene_script(&in, sim_step_count(&app->scene.sim));
     if (app->args.record_path) {
         input_script_append(&app->script, &in);
     }
-    scene_apply_input(&app->scene, &in);
-    scene_step(&app->scene);
-    step_ground(app);
+    scene_step(&app->scene, &in);
     app->ms_step = (platform_seconds() - t0) * MS_PER_S;
-}
-
-/* the ground grid follows the marker; the calendar runs at real speed until the sim has a clock */
-static void step_ground(App *app) {
-    const Entity *marker = &app->scene.world.ents[app->scene.marker];
-    const Vec2 focus = { marker->pos.x, marker->pos.y };
-    ground_step(&app->ground, focus, SIM_DT_S);
-    ground_debug_stain(&app->ground_debug, focus);
-    ground_debug_step(&app->ground_debug, SIM_DT_S);
 }
 
 static bool save_recording(const App *app) {
@@ -319,7 +297,7 @@ static bool save_recording(const App *app) {
 
 static void app_draw(App *app, float alpha) {
     double t0 = platform_seconds();
-    app->scene.ground_debug = app->args.hud == HUD_FULL ? &app->ground_debug : NULL;
+    app->scene.show_ground_debug = app->args.hud == HUD_FULL;
     scene_draw(&app->scene, alpha, &app->out);
     draw_hud(app);
     app->ms_draw = (platform_seconds() - t0) * MS_PER_S;
@@ -334,17 +312,12 @@ static void app_submit(App *app) {
 
 static void draw_hud(App *app) {
     const Scene *s = &app->scene;
-    HudInfo info = { glr_renderer_short(),
-                     glr_gl_version(),
-                     view_of(s->view)->name,
-                     (float)MS_PER_S / (float)platform_display_hz(),
-                     s->camera.cells_per_metre,
-                     s->camera.look_at.x,
-                     s->camera.look_at.y,
-                     s->world.step,
-                     app->settings.seed,
-                     (float)s->world.step * SIM_DT_S,
-                     s->world.nents };
+    HudInfo info = { glr_renderer_short(),      glr_gl_version(),
+                     view_of(s->view)->name,    (float)MS_PER_S / (float)platform_display_hz(),
+                     s->camera.cells_per_metre, s->camera.look_at.x,
+                     s->camera.look_at.y,       sim_step_count(&s->sim),
+                     sim_seed(&s->sim),         (float)sim_time_s(&s->sim),
+                     s->sim.world.nents };
     hud_draw(&app->hud, app->args.hud, &app->stats, &info);
     if (app->args.hud == HUD_FULL) {
         draw_ground_line(app);
@@ -353,14 +326,15 @@ static void draw_hud(App *app) {
 
 static void draw_ground_line(App *app) {
     char line[GROUND_LINE_CHARS];
-    const GroundRect active = app->ground.active;
+    const GroundRect active = app->scene.sim.ground.active;
+    const GroundDebug *debug = &app->scene.ground_debug;
     snprintf(
         line, sizeof line, "ground active x %.0f..%.0f y %.0f..%.0f m",
         (double)((float)active.ix0 * GROUND_CELL_M), (double)((float)active.ix1 * GROUND_CELL_M),
         (double)((float)active.iy0 * GROUND_CELL_M), (double)((float)active.iy1 * GROUND_CELL_M));
     grid_text(&app->hud, (CellPos){ 1, GROUND_LINE_ROW }, line, GROUND_LINE_COLOUR);
-    snprintf(line, sizeof line, "tiles woken %d  last slept %.1f s", app->ground_debug.wake_count,
-             (double)app->ground_debug.last_slept_s);
+    snprintf(line, sizeof line, "tiles woken %d  last slept %.1f game minutes", debug->wake_count,
+             (double)debug->last_slept_s / 60);
     grid_text(&app->hud, (CellPos){ 1, GROUND_LINE_ROW + 1 }, line, GROUND_LINE_COLOUR);
 }
 
@@ -420,11 +394,22 @@ static int run_headless(App *app) {
     uint32_t hash = grid_hash(&app->out.world) ^ (grid_hash(&app->out.fine) * 31u);
     printf("%d steps in %.2f s: cpu step %.3f ms, draw %.3f ms; grid hash %08x\n", a->frames,
            platform_seconds() - t0, sum_step / a->frames, sum_draw / a->frames, hash);
+    print_sim_summary(&app->scene.sim);
     if (need_gl) {
         glr_shutdown();
         platform_close();
     }
     return 0;
+}
+
+/* the same seed and frame count print the same line in either view: the sim knows no view */
+static void print_sim_summary(const Sim *sim) {
+    const SimClock *clock = sim_clock(sim);
+    ClockTime time = clock_time_of_day(clock);
+    printf("sim: seed %u, step %u, %.2f s simulated, clock %02d:%02d:%02d day %d year %d, "
+           "sim hash %08x\n",
+           sim_seed(sim), sim_step_count(sim), sim_time_s(sim), time.hour, time.minute, time.second,
+           clock->day_of_year, clock->year, sim_hash(sim));
 }
 
 static int run_window(App *app) {

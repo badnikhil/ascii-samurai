@@ -7,6 +7,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "must_check.h"
+
 #define GLYPH_COUNT 109      /* 95 printable ASCII + the box-drawing and block glyphs below */
 #define GLYPH_ASCII_COUNT 95 /* glyph index = character code - GLYPH_FIRST */
 #define GLYPH_FIRST 32
@@ -24,7 +26,6 @@ enum {
     GLYPH_BLOCK_1,                    /* ▁ one eighth, then ▂ ▃ ▄ ▅ ▆ ▇ */
     GLYPH_BLOCK_8 = GLYPH_BLOCK_1 + 7 /* █ full */
 };
-#define MUST_CHECK __attribute__((warn_unused_result))
 
 typedef struct {
     uint8_t r, g, b;

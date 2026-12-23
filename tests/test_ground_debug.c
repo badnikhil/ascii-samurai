@@ -3,11 +3,11 @@
 #include <math.h>
 
 #include "ground_debug.h"
-#include "world.h"
+#include "terrain.h"
 
-#define SEED 1
-#define STEP_DT_S (1.0f / 60.0f)
-#define ASLEEP_STEPS 600
+#define TERRAIN_POSTS 128
+#define ASLEEP_STEPS 600 /* a step is a second of calendar at the default time scale */
+#define TAU_S 1200.0
 #define FADE_TOLERANCE 1e-3
 #define SCREEN_COLS 320
 #define SCREEN_ROWS 90
@@ -25,9 +25,10 @@ static const Vec2 ON_HILL = { 66.0f, 62.0f };        /* 2.38 m up, and off the t
 static const Vec2 ON_FLAT = { 22.0f, 22.0f };        /* far from the hill; tile edges at 20, 24 m */
 
 typedef struct {
+    Terrain terrain; /* level, with the scene's hill of 2.5 m at (64, 64) */
+    SimClock clock;
     GroundGrid grid;
     GroundDebug debug;
-    World world; /* for its terrain */
     Grid screen;
 } Stage;
 
@@ -54,11 +55,11 @@ TEST_F(Stage, stain_on_a_cell_corner_fills_the_12_cells_within_half_a_metre) {
     CHECK_NEAR(stain_of(fixture, (Vec2){ 10.4f, 10.4f }), 0, 0); /* its centre is 0.53 m away */
 }
 
-TEST_F(Stage, stain_fades_to_one_over_e_in_20_s) {
+TEST_F(Stage, stain_fades_to_one_over_e_in_20_game_minutes) {
     step_at(fixture, FOCUS_WEST, 1);
     ground_debug_stain(&fixture->debug, WAKER);
-    for (int32_t i = 0; i < 20 * 5; i++) {
-        ground_debug_step(&fixture->debug, 1.0f / 5);
+    for (int32_t i = 0; i < 100; i++) {
+        ground_debug_step(&fixture->debug, 12.0f);
     }
     CHECK_NEAR(stain_of(fixture, WAKER), exp(-1), FADE_TOLERANCE);
 }
@@ -67,7 +68,7 @@ TEST_F(Stage, stain_fades_to_one_over_e_in_20_s) {
 TEST_F(Stage, faint_stain_becomes_exactly_zero) {
     step_at(fixture, FOCUS_WEST, 1);
     ground_debug_stain(&fixture->debug, WAKER);
-    ground_debug_step(&fixture->debug, 100.0f * GROUND_STAIN_TAU_S); /* exp(-100) */
+    ground_debug_step(&fixture->debug, 100.0f * 1200.0f); /* exp(-100) */
     CHECK_NEAR(stain_of(fixture, WAKER), 0, 0);
 }
 
@@ -79,8 +80,8 @@ TEST_F(Stage, stain_that_slept_equals_one_that_was_stepped) {
     CHECK_NEAR(stain_of(fixture, SLEEPER), 1, 0); /* a sleeping tile's field is not touched */
     step_at(fixture, FOCUS_WEST, 1);
     CHECK_REL(stain_of(fixture, SLEEPER), stain_of(fixture, WAKER), FADE_TOLERANCE);
-    CHECK_NEAR(stain_of(fixture, SLEEPER), exp(-601.0 / 60 / 20), FADE_TOLERANCE);
-    CHECK_NEAR(fixture->debug.last_slept_s, 10, FADE_TOLERANCE);
+    CHECK_NEAR(stain_of(fixture, SLEEPER), exp(-601.0 / TAU_S), FADE_TOLERANCE);
+    CHECK_NEAR(fixture->debug.last_slept_s, ASLEEP_STEPS, FADE_TOLERANCE);
 }
 
 TEST_F(Stage, stain_laid_on_sleeping_ground_ages_from_when_it_was_laid) {
@@ -91,7 +92,7 @@ TEST_F(Stage, stain_laid_on_sleeping_ground_ages_from_when_it_was_laid) {
     step_at(fixture, FOCUS_EAST, 60);
     step_at(fixture, FOCUS_WEST, 1);
     /* 0.950; aged by the sleep before it was laid as well it would be 0.577 */
-    CHECK_NEAR(stain_of(fixture, SLEEPER), exp(-61.0 / 60 / 20), FADE_TOLERANCE);
+    CHECK_NEAR(stain_of(fixture, SLEEPER), exp(-61.0 / TAU_S), FADE_TOLERANCE);
 }
 
 TEST_F(Stage, topdown_draws_the_tile_edges_and_the_stain) {
@@ -159,8 +160,12 @@ TEST_F(Stage, init_without_a_free_layer_fails_and_shutdown_is_safe_twice) {
 }
 
 static bool stage_setup(Stage *fixture) {
-    world_init(&fixture->world, SEED);
-    return ground_init(&fixture->grid, EXTENT) &&
+    if (!terrain_init(&fixture->terrain, TERRAIN_POSTS, TERRAIN_POSTS)) {
+        return false;
+    }
+    terrain_add_hill(&fixture->terrain, (Vec2){ 64.0f, 64.0f }, 2.5f, 9.0f);
+    clock_init(&fixture->clock);
+    return ground_init(&fixture->grid, EXTENT, &fixture->clock) &&
            ground_debug_init(&fixture->debug, &fixture->grid) &&
            grid_init(&fixture->screen, SCREEN_COLS, SCREEN_ROWS);
 }
@@ -169,12 +174,14 @@ static void stage_teardown(Stage *fixture) {
     grid_free(&fixture->screen);
     ground_debug_shutdown(&fixture->debug);
     ground_shutdown(&fixture->grid);
+    terrain_shutdown(&fixture->terrain);
 }
 
 static void step_at(Stage *stage, Vec2 focus, int32_t steps) {
     for (int32_t i = 0; i < steps; i++) {
-        ground_step(&stage->grid, focus, STEP_DT_S);
-        ground_debug_step(&stage->debug, STEP_DT_S);
+        clock_step(&stage->clock);
+        ground_step(&stage->grid, focus, &stage->clock);
+        ground_debug_step(&stage->debug, clock_calendar_dt_s(&stage->clock));
     }
 }
 
@@ -187,13 +194,13 @@ static void draw_topdown(Stage *stage, Vec2 centre) {
     const GroundTopdownFrame frame = { SCREEN_CPM, SCREEN_RPM, SCREEN_RISE_RPM,
                                        centre.x * SCREEN_CPM - SCREEN_COLS / 2,
                                        -centre.y * SCREEN_RPM - SCREEN_ROWS / 2 };
-    ground_debug_draw_topdown(&stage->debug, &stage->world.terrain, frame, &stage->screen);
+    ground_debug_draw_topdown(&stage->debug, &stage->terrain, frame, &stage->screen);
 }
 
 static void draw_side(Stage *stage, Vec2 centre) {
     const GroundSideFrame frame = { SCREEN_CPM, SCREEN_RPM, centre.x * SCREEN_CPM - SCREEN_COLS / 2,
                                     centre.y, SIDE_HORIZON_ROW };
-    ground_debug_draw_side(&stage->debug, &stage->world.terrain, frame, &stage->screen);
+    ground_debug_draw_side(&stage->debug, &stage->terrain, frame, &stage->screen);
 }
 
 static int32_t glyph_at(const Stage *stage, int32_t col, int32_t row) {

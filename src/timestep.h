@@ -5,8 +5,8 @@
 #define TIMESTEP_H
 #include <stdint.h>
 
-#define SIM_HZ 60
-#define SIM_DT_S (1.0f / SIM_HZ)
+#include "clock.h"
+
 #define MAX_STEPS_PER_FRAME 4
 
 typedef struct {

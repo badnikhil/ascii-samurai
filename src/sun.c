@@ -2,10 +2,9 @@
 
 #include <math.h>
 
-/* The calendar, as the sim clock counts it. */
-#define DAY_S 86400.0
-#define NOON_S (DAY_S / 2.0)
-#define YEAR_DAYS 365.0
+#include "clock.h"
+
+#define NOON_S (CLOCK_DAY_S / 2.0)
 
 /* The Earth's orbit. Eccentricity and longitude of perihelion are those of the Astronomical
  * Almanac's low-precision solar coordinates (R = 1.00014 - 0.01671 cos g; L - g = 282.93 deg
@@ -34,7 +33,7 @@ static double horizon_hour_angle_rad(double declination_rad, double latitude_rad
 
 double sun_ecliptic_longitude_rad(int32_t day_of_year, double day_s) {
     double days_since_perihelion = year_day(day_of_year, day_s) - PERIHELION_YEAR_DAY;
-    double mean_anomaly = CELESTIAL_TAU * days_since_perihelion / YEAR_DAYS;
+    double mean_anomaly = CELESTIAL_TAU * days_since_perihelion / CLOCK_DAYS_PER_YEAR;
     double longitude =
         fmod(mean_anomaly + equation_of_centre_rad(mean_anomaly) + PERIHELION_LONGITUDE_RAD,
              CELESTIAL_TAU);
@@ -42,7 +41,7 @@ double sun_ecliptic_longitude_rad(int32_t day_of_year, double day_s) {
 }
 
 static double year_day(int32_t day_of_year, double day_s) { /* 0 as 1 January begins */
-    return (double)(day_of_year - 1) + day_s / DAY_S;
+    return (double)(day_of_year - 1) + day_s / CLOCK_DAY_S;
 }
 
 /* How far the sun runs ahead of a sun moving at constant speed: Kepler's equation to second
@@ -67,7 +66,7 @@ Vec3 sun_direction(int32_t day_of_year, double day_s, double latitude_rad) {
 }
 
 static double hour_angle_rad(double day_s) { /* one turn per day, 0 at noon */
-    return CELESTIAL_TAU * (day_s - NOON_S) / DAY_S;
+    return CELESTIAL_TAU * (day_s - NOON_S) / CLOCK_DAY_S;
 }
 
 float sun_altitude_rad(int32_t day_of_year, double day_s, double latitude_rad) {
@@ -91,7 +90,7 @@ static double horizon_crossing_s(int32_t day_of_year, double latitude_rad, doubl
     for (int32_t pass = 0; pass < HORIZON_PASSES; pass++) {
         double hour_angle =
             horizon_hour_angle_rad(solar_declination_rad(day_of_year, day_s), latitude_rad);
-        day_s = NOON_S + hour_angle_sign * hour_angle / CELESTIAL_TAU * DAY_S;
+        day_s = NOON_S + hour_angle_sign * hour_angle / CELESTIAL_TAU * CLOCK_DAY_S;
     }
     return day_s;
 }

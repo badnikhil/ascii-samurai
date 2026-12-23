@@ -8,7 +8,9 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#define ALMANAC_LAST_DAY 365 /* days are 1..365 */
+#include "clock.h"
+
+#define ALMANAC_LAST_DAY CLOCK_DAYS_PER_YEAR /* days are 1..365 */
 
 void almanac_print(FILE *out, int32_t day_of_year, double latitude_rad);
 #endif

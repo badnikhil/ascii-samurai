@@ -166,12 +166,13 @@ TEST_F(SmallScript, a_full_disk_fails_the_save) {
 
 TEST_F(ScriptPair, recorded_run_replays_exactly) {
     InputScript *recorded = &fixture->written, *loaded = &fixture->loaded;
-    Scene first, replay;
+    Scene first = { 0 }, replay = { 0 };
     scene_run_recording(&first, recorded);
     CHECK(input_script_save(recorded, fixture->path));
     CHECK(input_script_load(loaded, fixture->path));
     scene_run_replaying(&replay, loaded);
-    const Entity *a = &first.world.ents[first.marker], *b = &replay.world.ents[replay.marker];
+    const Entity *a = &first.sim.world.ents[first.marker],
+                 *b = &replay.sim.world.ents[replay.marker];
     CHECK(!memcmp(&a->pos, &b->pos, sizeof a->pos));
     CHECK(!memcmp(&a->vel, &b->vel, sizeof a->vel));
     CHECK_INT(recorded->count, REPLAY_STEPS);
@@ -181,6 +182,9 @@ TEST_F(ScriptPair, recorded_run_replays_exactly) {
     CHECK_INT(first.zoom, replay.zoom);
     CHECK_INT(first.zoom, 1);
     CHECK_INT(first.view, VIEW_SIDE);
+    CHECK_INT(sim_hash(&replay.sim), sim_hash(&first.sim));
+    scene_shutdown(&first);
+    scene_shutdown(&replay);
 }
 
 static bool small_script_setup(SmallScript *fixture) {
@@ -266,8 +270,8 @@ static void scene_run_recording(Scene *scene, InputScript *script) {
     InputConfig config;
     input_config_defaults(&config);
     InputState *state = input_create(&config);
-    scene_init(scene, 1, VIEW_TOPDOWN, 8.0f);
     REQUIRE(state != NULL);
+    REQUIRE(scene_init(scene, &(SimConfig){ .seed = 1 }, VIEW_TOPDOWN, 8.0f));
     input_record_to(state, script);
     for (uint32_t step = 0; step < REPLAY_STEPS; step++) {
         press_keys_of_step(state, step);
@@ -281,8 +285,8 @@ static void scene_run_replaying(Scene *scene, const InputScript *script) {
     InputConfig config;
     input_config_defaults(&config);
     InputState *state = input_create(&config);
-    scene_init(scene, 1, VIEW_TOPDOWN, 8.0f);
     REQUIRE(state != NULL);
+    REQUIRE(scene_init(scene, &(SimConfig){ .seed = 1 }, VIEW_TOPDOWN, 8.0f));
     input_play_from(state, script);
     for (uint32_t step = 0; step < REPLAY_STEPS; step += REPLAY_STEPS_PER_FRAME) {
         scene_run_steps(scene, state, REPLAY_STEPS_PER_FRAME);

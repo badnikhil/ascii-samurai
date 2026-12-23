@@ -10,6 +10,11 @@ in SI world space (x east, y north, z up, metres, 60 Hz fixed step, seeded). Two
 state: an oblique top-down view and a side view, switched at runtime. One OpenGL 4.3 core pass stamps the
 glyphs from pre-baked 1-bit DejaVu Sans Mono Bold atlases; the CPU never writes pixels in the window path.
 
+The simulation has one root (`src/sim.c`): it owns the state of every system (clock, terrain, bodies) and
+steps them in one fixed order. Physics always integrates real seconds; the calendar runs 60 times faster
+(one game day in 24 real minutes) from 06:00 on the summer solstice through all four seasons. The sim knows
+no view, so its state hash is the same in both views and at every zoom.
+
 ## Build and run
 
 Needs gcc, SDL2 dev (`pkg-config sdl2`), Python 3 with Pillow (bakes the atlases once), OpenGL 4.3 (3.3
@@ -68,7 +73,7 @@ around the marker is stepped; a tile outside it sleeps and is brought up to date
 `./game --windowed --debug` shows this: the dotted lattice is the awake tiles, and the marker leaves an
 amber trail that fades over about 20 s. The trail has no seam where a slept tile meets one that stayed
 awake. The two lines under the HUD panel give the awake rectangle in metres (it moves in 4 m jumps), the
-number of tiles woken so far and how long the last one had slept.
+number of tiles woken so far and how long the last one had slept (a game minute is a second of play).
 
 ## Test, bench, stills
 
@@ -85,6 +90,8 @@ number of tiles woken so far and how long the last one had slept.
     make stills     # headless stills at step 300: both views, and the HUD compact / full
                     # (build/still-topdown.ppm, still-side.ppm, still-hud-compact.ppm, still-hud-full.ppm)
     ./game --headless --frames 600 --view side --dump 300:build/x.ppm   # any still from the scripted run
+    ./game --headless --frames 600     # ends with the sim line: seed, step, calendar, sim hash
+                                       # (identical with --view topdown and --view side)
     ./game --record build/run.script              # play; every step's input is saved on exit
     ./game --headless --frames 600 --play build/run.script   # the same run again, step for step
 

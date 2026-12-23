@@ -5,12 +5,12 @@
 
 #include "celestial.h"
 #include "check.h"
+#include "clock.h"
 #include "moon.h"
 #include "sun.h"
 
 #define PI (CELESTIAL_TAU / 2.0)
 #define RAD_PER_DEG CELESTIAL_RAD_PER_DEG
-#define DAY_S 86400.0
 #define HOUR_S 3600.0
 #define MINUTES_PER_DAY 1440.0
 #define HOURS_PER_DAY 24.0
@@ -35,7 +35,7 @@
 
 /* The sun module's direction at a calendar instant (it carries seconds into days and years). */
 static Vec3 sun_at(double calendar_day) {
-    return sun_direction(1, calendar_day * DAY_S, SITE_LATITUDE_RAD);
+    return sun_direction(1, calendar_day * CLOCK_DAY_S, SITE_LATITUDE_RAD);
 }
 
 /* From the cross and dot products: exact to float rounding at 0 and 180 degrees too. */
@@ -49,7 +49,10 @@ static double angle_between_deg(Vec3 a, Vec3 b) {
 }
 
 static double midnight_before(int32_t day_of_year) {
-    return moon_calendar_day(1, day_of_year, 0.0);
+    SimClock clock;
+    clock_init(&clock);
+    clock_set_calendar(&clock, day_of_year, 0);
+    return clock_calendar_day(&clock);
 }
 
 static double hour_of_day(double calendar_day) {
@@ -87,12 +90,6 @@ static double waxing_half_moon_day(double dark_day, double bright_day) {
         }
     }
     return bright_day;
-}
-
-TEST(calendar_day_counts_from_the_first_midnight) {
-    CHECK_NEAR(moon_calendar_day(1, 1, 0.0), 0.0, 0.0);
-    CHECK_NEAR(moon_calendar_day(1, 172, 21600.0), 171.25, 0.0);
-    CHECK_NEAR(moon_calendar_day(2, 1, 0.0), 365.0, 0.0);
 }
 
 TEST(direction_is_unit_length) {

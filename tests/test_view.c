@@ -9,7 +9,8 @@
 #define SCREEN_ROWS 20
 #define CELLS_PER_METRE 8.0f
 #define ROWS_PER_METRE (CELLS_PER_METRE / CELL_ASPECT)
-#define CAMERA_X_M 20.0f /* level ground, far from the hill */
+#define GROUND_POSTS 64 /* flat, and wider than the stage shows around the camera */
+#define CAMERA_X_M 20.0f
 #define CAMERA_Y_M 20.0f
 #define RADIUS_M 0.3f
 #define HEIGHT_M 1.7f
@@ -20,6 +21,7 @@
 #define EPS_CELLS 1e-3f
 
 typedef struct {
+    Terrain terrain;
     World world;
     Camera camera;
     ViewOut out;
@@ -90,13 +92,12 @@ TEST_F(Stage, side_one_metre_up_is_one_metre_of_rows_higher) {
               (int32_t)(ROWS_PER_METRE * FINE_SCALE));
 }
 
-/* Row 0 is left out: the ground pass does not write it yet (the height tail of the hill
- * pushes it one row up). When that is fixed, start the count at row 0. */
-TEST_F(Stage, topdown_level_ground_has_no_hole_below_the_top_row) {
+/* level ground only: next to a slope the ground pass can still leave the top row unwritten */
+TEST_F(Stage, topdown_level_ground_has_no_hole) {
     draw(fixture, VIEW_TOPDOWN, 1.0f);
     const Grid *world = &fixture->out.world;
     int32_t holes = 0;
-    for (int32_t i = world->cols; i < world->cols * world->rows; i++) {
+    for (int32_t i = 0; i < world->cols * world->rows; i++) {
         holes += world->cells[i].glyph == GLYPH_NONE;
     }
     CHECK_INT(holes, 0);
@@ -233,7 +234,10 @@ TEST(view_table_names_both_views) {
 }
 
 static bool stage_setup(Stage *fixture) {
-    world_init(&fixture->world, SEED);
+    if (!terrain_init(&fixture->terrain, GROUND_POSTS, GROUND_POSTS)) {
+        return false;
+    }
+    world_init(&fixture->world, &fixture->terrain, SEED);
     Vec2 look_at = { CAMERA_X_M, CAMERA_Y_M };
     fixture->camera = (Camera){ look_at, look_at, CELLS_PER_METRE };
     return view_out_init(&fixture->out, SCREEN_COLS, SCREEN_ROWS);
@@ -241,6 +245,7 @@ static bool stage_setup(Stage *fixture) {
 
 static void stage_teardown(Stage *fixture) {
     view_out_free(&fixture->out);
+    terrain_shutdown(&fixture->terrain);
 }
 
 static Entity *add_marker(Stage *stage, Vec3 at) {

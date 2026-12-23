@@ -1,0 +1,109 @@
+/* sim: the composition root of the simulation. One Sim owns the state of every
+ * system, and sim_step calls the systems in one fixed, explicit order: that
+ * list is the record of which system reads which. A system never sees the Sim;
+ * sim.c hands each one only what it reads, as const. The sim knows no view and
+ * no camera, so sim_hash is the same in both views and at every zoom.
+ *
+ * The step order has numbered slots, and every list carries one comment line per
+ * slot: the includes, SimConfig and Sim here; init, shutdown, step and hash
+ * in sim.c. A new system puts its line under its slot's comment in each list, so
+ * two branches that fill different slots merge without touching each other and
+ * in the right order. The comments stay, also when a slot is filled. */
+#ifndef SIM_H
+#define SIM_H
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "input.h"
+#include "must_check.h"
+/*  0 terrain */
+#include "terrain.h"
+/*  1 clock and calendar */
+#include "clock.h"
+/*  2 sky */
+/*  3 atmosphere, clouds */
+/*  4 wind field */
+/*  5 agents decide */
+/*  6 bodies */
+#include "world.h"
+/*  7 hero body */
+/*  8 vegetation */
+#include "ground.h"
+/*  9 precipitation */
+/* 10 water */
+/* 11 ground */
+/* 12 fire */
+/* 13 objects */
+/* 14 particles */
+/* 15 light sources */
+
+#define SIM_NO_HERO (-1)
+/* the stand-in ground: 127 m square, flat until a scene shapes it */
+#define SIM_TERRAIN_POSTS_X 128
+#define SIM_TERRAIN_POSTS_Y 128
+
+/* What the sim is started with. A setting a system needs is one more field here. */
+typedef struct {
+    uint32_t seed; /* the one seed all randomness in the sim derives from */
+    /*  0 terrain */
+    /*  1 clock and calendar */
+    /*  2 sky */
+    /*  3 atmosphere, clouds */
+    /*  4 wind field */
+    /*  5 agents decide */
+    /*  6 bodies */
+    /*  7 hero body */
+    /*  8 vegetation */
+    /*  9 precipitation */
+    /* 10 water */
+    /* 11 ground */
+    /* 12 fire */
+    /* 13 objects */
+    /* 14 particles */
+    /* 15 light sources */
+} SimConfig;
+
+/* Systems hold pointers to their collaborators inside the Sim (the world borrows the terrain), so
+ * a Sim stays where sim_init found it: never copy or move one. */
+typedef struct {
+    uint32_t seed;
+    /*  0 terrain */
+    Terrain terrain; /* owned: allocated by sim_init, freed by sim_shutdown */
+    /*  1 clock and calendar */
+    SimClock clock;
+    /*  2 sky */
+    /*  3 atmosphere, clouds */
+    /*  4 wind field */
+    /*  5 agents decide */
+    int32_t hero_entity; /* index in world.ents of the body the input drives, or SIM_NO_HERO */
+    /*  6 bodies */
+    World world;
+    /*  7 hero body */
+    /*  8 vegetation */
+    GroundGrid ground; /* the 0.25 m grid; ahead of the first system that keeps its fields on it */
+    /*  9 precipitation */
+    /* 10 water */
+    /* 11 ground */
+    /* 12 fire */
+    /* 13 objects */
+    /* 14 particles */
+    /* 15 light sources */
+} Sim;
+
+/* Flat ground and no bodies at step 0. All memory the sim ever uses is obtained here; after a
+ * false return the Sim is zeroed and nothing is held. */
+MUST_CHECK bool sim_init(Sim *sim, const SimConfig *config);
+/* sim_init on ground of another size (a small one keeps a test fast); false for a size that
+ * terrain_init refuses */
+MUST_CHECK bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x,
+                                      int32_t posts_y);
+void sim_shutdown(Sim *sim); /* safe after a failed sim_init and when called twice */
+void sim_set_hero(Sim *sim, int32_t entity); /* an index that is no entity means no hero */
+void sim_step(Sim *sim, const Input *in);    /* one fixed step of SIM_DT_S */
+
+uint32_t sim_hash(const Sim *sim); /* over all sim state; never depends on the view or the camera */
+uint32_t sim_seed(const Sim *sim);
+uint32_t sim_step_count(const Sim *sim);
+double sim_time_s(const Sim *sim);         /* simulated real seconds since sim_init */
+const SimClock *sim_clock(const Sim *sim); /* for the calendar: time of day, day, season, year */
+#endif

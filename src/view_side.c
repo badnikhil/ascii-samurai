@@ -31,7 +31,7 @@ void view_side_draw(const ViewScene *scene, ViewOut *out) {
     draw_ground(scene, &p, &out->world);
     if (scene->ground_debug) {
         GroundSideFrame frame = { p.cpm, p.rpm, p.origin_col, p.cam_y, p.horizon_row };
-        ground_debug_draw_side(scene->ground_debug, &scene->world->terrain, frame, &out->world);
+        ground_debug_draw_side(scene->ground_debug, scene->world->terrain, frame, &out->world);
     }
     draw_entities_far_to_near(scene, &p, &out->fine);
 }
@@ -50,7 +50,7 @@ static Projection projection_of(const ViewScene *scene, const Grid *g, Vec2 *out
 }
 
 static void draw_ground(const ViewScene *scene, const Projection *p, Grid *g) {
-    const Terrain *t = &scene->world->terrain;
+    const Terrain *t = scene->world->terrain;
     for (int32_t col = 0; col < g->cols; col++) {
         float x = (p->origin_col + (float)col + 0.5f) / p->cpm;
         float height = terrain_height(t, x, p->cam_y);

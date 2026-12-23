@@ -7,10 +7,9 @@
 
 #include "ground.h"
 #include "ground_debug.h"
-#include "world.h"
+#include "terrain.h"
 
-#define SEED 1
-#define STEP_DT_S (1.0f / 60.0f)
+#define TERRAIN_POSTS 128
 #define RELAX_RATE 0.01f
 #define SCREEN_COLS 320 /* one sample per cell of the world grid at the default size */
 #define SCREEN_ROWS 90
@@ -29,10 +28,11 @@ enum { FIELD_COLS = 512 };
 static const Vec2 FOCUS = { 64.0f, 64.0f }; /* on the hill, the active rect inside the grid */
 
 typedef struct {
+    Terrain terrain;
+    SimClock clock;
     GroundGrid grid;
     float *field;
     GroundDebug debug;
-    World world; /* for its terrain */
     Grid screen;
 } Stage;
 
@@ -50,8 +50,9 @@ BENCH(ground_step_awake, "ground_step (192 tiles awake)", BENCH_PART, GROUND_STE
     Stage stage;
     if (stage_init(&stage)) {
         while (bench_next_frame(bench)) {
+            clock_step(&stage.clock);
             bench_begin(bench);
-            ground_step(&stage.grid, FOCUS, STEP_DT_S);
+            ground_step(&stage.grid, FOCUS, &stage.clock);
             bench_end(bench);
         }
     }
@@ -64,8 +65,9 @@ BENCH(ground_step_waking, "ground_step (12 tiles wake)", BENCH_PART, GROUND_STEP
     if (stage_init(&stage)) {
         while (bench_next_frame(bench)) {
             const Vec2 focus = { FOCUS.x + (float)(bench->frame % 2) * GROUND_TILE_M, FOCUS.y };
+            clock_step(&stage.clock);
             bench_begin(bench);
-            ground_step(&stage.grid, focus, STEP_DT_S);
+            ground_step(&stage.grid, focus, &stage.clock);
             bench_end(bench);
         }
     }
@@ -78,7 +80,7 @@ BENCH(ground_debug_step, "ground debug stain + fade (49k cells)", BENCH_PART, BE
         while (bench_next_frame(bench)) {
             bench_begin(bench);
             ground_debug_stain(&stage.debug, FOCUS);
-            ground_debug_step(&stage.debug, STEP_DT_S);
+            ground_debug_step(&stage.debug, clock_calendar_dt_s(&stage.clock));
             bench_end(bench);
         }
     }
@@ -95,7 +97,7 @@ BENCH(ground_debug_draw_topdown, "ground debug draw, topdown (30 m trail)", BENC
         lay_trail(&stage);
         while (bench_next_frame(bench)) {
             bench_begin(bench);
-            ground_debug_draw_topdown(&stage.debug, &stage.world.terrain, frame, &stage.screen);
+            ground_debug_draw_topdown(&stage.debug, &stage.terrain, frame, &stage.screen);
             bench_end(bench);
         }
     }
@@ -110,7 +112,7 @@ BENCH(ground_debug_draw_side, "ground debug draw, side", BENCH_OFF_FRAME, DRAW_S
         lay_trail(&stage);
         while (bench_next_frame(bench)) {
             bench_begin(bench);
-            ground_debug_draw_side(&stage.debug, &stage.world.terrain, frame, &stage.screen);
+            ground_debug_draw_side(&stage.debug, &stage.terrain, frame, &stage.screen);
             bench_end(bench);
         }
     }
@@ -182,8 +184,12 @@ BENCH(ground_cell_of_floorf, "ground_cell_of, with floorf", BENCH_OFF_FRAME, BEN
 /* in place: the debug layer keeps pointers into the stage */
 static bool stage_init(Stage *stage) {
     *stage = (Stage){ 0 };
-    world_init(&stage->world, SEED);
-    if (!ground_init(&stage->grid, (GroundRect){ 0, 0, FIELD_COLS, FIELD_COLS }) ||
+    if (!terrain_init(&stage->terrain, TERRAIN_POSTS, TERRAIN_POSTS)) {
+        return false;
+    }
+    terrain_add_hill(&stage->terrain, FOCUS, 2.5f, 9.0f);
+    clock_init(&stage->clock);
+    if (!ground_init(&stage->grid, (GroundRect){ 0, 0, FIELD_COLS, FIELD_COLS }, &stage->clock) ||
         !ground_debug_init(&stage->debug, &stage->grid) ||
         !grid_init(&stage->screen, SCREEN_COLS, SCREEN_ROWS)) {
         return false;
@@ -195,7 +201,7 @@ static bool stage_init(Stage *stage) {
     for (int32_t i = 0; i < FIELD_COLS * FIELD_COLS; i++) {
         stage->field[i] = (float)(i % 97) * 0.01f;
     }
-    ground_step(&stage->grid, FOCUS, STEP_DT_S);
+    ground_step(&stage->grid, FOCUS, &stage->clock);
     return true;
 }
 
@@ -204,13 +210,14 @@ static void stage_free(Stage *stage) {
     grid_free(&stage->screen);
     ground_debug_shutdown(&stage->debug);
     ground_shutdown(&stage->grid);
+    terrain_shutdown(&stage->terrain);
 }
 
 /* what a walk leaves behind: a fading line of stains through the middle of the screen */
 static void lay_trail(Stage *stage) {
     for (float along_m = -TRAIL_M / 2; along_m < TRAIL_M / 2; along_m += TRAIL_STEP_M) {
         ground_debug_stain(&stage->debug, (Vec2){ FOCUS.x + along_m, FOCUS.y + along_m * 0.3f });
-        ground_debug_step(&stage->debug, STEP_DT_S);
+        ground_debug_step(&stage->debug, clock_calendar_dt_s(&stage->clock));
     }
 }
 

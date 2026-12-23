@@ -4,20 +4,22 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define FNV_OFFSET 2166136261u
-#define FNV_PRIME 16777619u
+#include "fnv.h"
+
+/* A tile this little behind is current. A day number in double resolves nanoseconds, and the float
+ * step of the clock is up to 4 ms off its double sum at the largest time scales. */
+#define CURRENT_WITHIN_S 0.01
 
 typedef struct {
     int32_t tx0, ty0, tx1, ty1;
 } TileRect; /* tile indices into the grid's own tile array, half-open */
 
 static bool extent_is_valid(GroundRect extent);
-static void catch_up_tiles(GroundGrid *grid, GroundRect rect, double until_s);
+static void catch_up_tiles(GroundGrid *grid, GroundRect rect, double until_day);
 static TileRect stored_tiles_of(const GroundGrid *grid, GroundRect rect);
 static void catch_up_tile(const GroundGrid *grid, int32_t tx, int32_t ty, float elapsed_s);
-static uint32_t hash_bytes(uint32_t hash, const void *bytes, size_t count);
 
-bool ground_init(GroundGrid *grid, GroundRect extent) {
+bool ground_init(GroundGrid *grid, GroundRect extent, const SimClock *clock) {
     *grid = (GroundGrid){ 0 };
     if (!extent_is_valid(extent)) {
         fprintf(stderr,
@@ -34,16 +36,20 @@ bool ground_init(GroundGrid *grid, GroundRect extent) {
     grid->tile_cols = grid->cols / GROUND_TILE_CELLS;
     grid->tile_rows = grid->rows / GROUND_TILE_CELLS;
     size_t tile_count = (size_t)grid->tile_cols * (size_t)grid->tile_rows;
-    grid->tile_current_at_s = calloc(tile_count, sizeof *grid->tile_current_at_s);
-    if (!grid->tile_current_at_s) {
+    grid->tile_current_day = malloc(tile_count * sizeof *grid->tile_current_day);
+    if (!grid->tile_current_day) {
         fprintf(stderr, "ground: cannot allocate the clocks of %zu tiles\n", tile_count);
         return false;
+    }
+    grid->calendar_day = clock_calendar_day(clock);
+    for (size_t tile = 0; tile < tile_count; tile++) {
+        grid->tile_current_day[tile] = grid->calendar_day;
     }
     return true;
 }
 
 void ground_shutdown(GroundGrid *grid) {
-    free(grid->tile_current_at_s);
+    free(grid->tile_current_day);
     *grid = (GroundGrid){ 0 };
 }
 
@@ -60,12 +66,12 @@ bool ground_layer_register(GroundGrid *grid, GroundLayer layer) {
 
 /* ponytail: no dead band, so a focus that hovers on a tile edge re-wakes one line of tiles per
  * crossing; add one if the HUD ever shows catch-up spikes while standing still. */
-void ground_step(GroundGrid *grid, Vec2 focus, float calendar_dt_s) {
-    /* this step's systems integrate from here on, so a woken tile is owed the time up to here */
-    const double step_start_s = grid->calendar_s;
-    grid->calendar_s += (double)calendar_dt_s;
+void ground_step(GroundGrid *grid, Vec2 focus, const SimClock *clock) {
+    grid->calendar_day = clock_calendar_day(clock);
     grid->active = ground_active_rect(focus);
-    catch_up_tiles(grid, grid->active, step_start_s);
+    /* this step's systems integrate the step itself, so a tile is owed the time up to its start */
+    const double step_days = (double)clock_calendar_dt_s(clock) / CLOCK_DAY_S;
+    catch_up_tiles(grid, grid->active, grid->calendar_day - step_days);
 }
 
 GroundRect ground_active_rect(Vec2 focus) {
@@ -77,7 +83,7 @@ GroundRect ground_active_rect(Vec2 focus) {
 }
 
 GroundRect ground_prepare_write(GroundGrid *grid, GroundRect rect) {
-    catch_up_tiles(grid, rect, grid->calendar_s);
+    catch_up_tiles(grid, rect, grid->calendar_day);
     return ground_clip(grid, rect);
 }
 
@@ -116,9 +122,9 @@ void ground_field_free(void *field) {
  * running hash in ground_step if something wants it every frame. */
 uint32_t ground_hash(const GroundGrid *grid) {
     size_t tile_count = (size_t)grid->tile_cols * (size_t)grid->tile_rows;
-    uint32_t hash = hash_bytes(FNV_OFFSET, &grid->active, sizeof grid->active);
-    hash = hash_bytes(hash, &grid->calendar_s, sizeof grid->calendar_s);
-    return hash_bytes(hash, grid->tile_current_at_s, tile_count * sizeof *grid->tile_current_at_s);
+    uint32_t hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, &grid->active, sizeof grid->active);
+    hash = fnv1a_bytes(hash, &grid->calendar_day, sizeof grid->calendar_day);
+    return fnv1a_bytes(hash, grid->tile_current_day, tile_count * sizeof *grid->tile_current_day);
 }
 
 static bool extent_is_valid(GroundRect extent) {
@@ -130,18 +136,18 @@ static bool extent_is_valid(GroundRect extent) {
     return aligned && cols > 0 && rows > 0 && fits;
 }
 
-/* brings the tiles that rect touches from their own time up to until_s; from here on they count as
- * current for the whole step, which ends at calendar_s */
-static void catch_up_tiles(GroundGrid *grid, GroundRect rect, double until_s) {
+/* brings the tiles that rect touches from their own time up to until_day; from here on they count
+ * as current for the whole step, which ends at calendar_day */
+static void catch_up_tiles(GroundGrid *grid, GroundRect rect, double until_day) {
     const TileRect tiles = stored_tiles_of(grid, rect);
     for (int32_t ty = tiles.ty0; ty < tiles.ty1; ty++) {
-        double *row_current_at_s = grid->tile_current_at_s + ty * grid->tile_cols;
+        double *row_current_day = grid->tile_current_day + ty * grid->tile_cols;
         for (int32_t tx = tiles.tx0; tx < tiles.tx1; tx++) {
-            double elapsed_s = until_s - row_current_at_s[tx];
-            if (elapsed_s > 0.0) {
+            double elapsed_s = (until_day - row_current_day[tx]) * CLOCK_DAY_S;
+            if (elapsed_s > CURRENT_WITHIN_S) {
                 catch_up_tile(grid, tx, ty, (float)elapsed_s);
             }
-            row_current_at_s[tx] = grid->calendar_s;
+            row_current_day[tx] = grid->calendar_day;
         }
     }
 }
@@ -163,12 +169,4 @@ static void catch_up_tile(const GroundGrid *grid, int32_t tx, int32_t ty, float 
     for (int32_t i = 0; i < grid->layer_count; i++) {
         grid->layers[i].catch_up(grid->layers[i].state, tile_rect, elapsed_s);
     }
-}
-
-static uint32_t hash_bytes(uint32_t hash, const void *bytes, size_t count) {
-    const uint8_t *byte = bytes;
-    for (size_t i = 0; i < count; i++) {
-        hash = (hash ^ byte[i]) * FNV_PRIME;
-    }
-    return hash;
 }

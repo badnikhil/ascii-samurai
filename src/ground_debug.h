@@ -9,10 +9,11 @@
 
 #include "grid.h"
 #include "ground.h"
+#include "must_check.h"
+#include "terrain.h"
 #include "vec.h"
-#include "world.h"
 
-#define GROUND_STAIN_TAU_S 20.0f   /* the stain falls to 1/e in this much calendar time */
+#define GROUND_STAIN_TAU_S 1200.0f /* calendar time to 1/e: 20 s of play at the default scale */
 #define GROUND_STAIN_RADIUS_M 0.5f /* of the disc that ground_debug_stain fills */
 #define GROUND_STAIN_GONE 0.002f   /* below this a stain is set to 0: no denormals, ever */
 

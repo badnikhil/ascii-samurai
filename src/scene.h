@@ -1,31 +1,35 @@
-/* scene: the engine-core test scene (the checker ground with one hill and the
- * marker entity), the camera that follows the marker, the input mapping, and a
- * scripted input for headless runs. The app and the self-test both drive it. */
+/* scene: the engine-core test scene (the checker ground, on which it raises one
+ * hill, and the marker entity as the sim's hero), the camera that follows the
+ * marker, the view and zoom keys, the ground grid's debug layer, and a scripted
+ * input for headless runs. The app and the tests both drive it. */
 #ifndef SCENE_H
 #define SCENE_H
+#include <stdbool.h>
 #include <stdint.h>
 
+#include "ground_debug.h"
 #include "input.h"
-#include "timestep.h"
+#include "must_check.h"
+#include "sim.h"
 #include "view.h"
 #include "view_kind.h"
-#include "world.h"
 
 #define ZOOM_STEPS 3
 
 typedef struct {
-    World world;
+    Sim sim;
     Camera camera;
     int32_t marker; /* entity index */
     ViewKind view;
     int32_t zoom; /* index into the zoom factors */
     float base_cells_per_metre;
-    const GroundDebug *ground_debug; /* borrowed; NULL = the ground debug layer is not drawn */
+    GroundDebug ground_debug; /* a layer of sim.ground: the marker's fading trail */
+    bool show_ground_debug;
 } Scene;
 
-void scene_init(Scene *s, uint32_t seed, ViewKind view, float cells_per_metre);
-void scene_apply_input(Scene *s, const Input *in); /* walking, jumping, the view and zoom keys */
-void scene_step(Scene *s);                         /* one SIM_DT_S step */
+MUST_CHECK bool scene_init(Scene *s, const SimConfig *config, ViewKind view, float cells_per_metre);
+void scene_shutdown(Scene *s);
+void scene_step(Scene *s, const Input *in); /* the view and zoom keys, one sim step, the camera */
 /* a display frame's share of the simulation: `steps` steps, each on its own Input from `input` */
 void scene_run_steps(Scene *s, InputState *input, int32_t steps);
 void scene_draw(const Scene *s, float alpha, ViewOut *out);

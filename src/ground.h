@@ -34,7 +34,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "grid.h"
+#include "clock.h"
+#include "must_check.h"
 #include "vec.h"
 
 #define GROUND_CELL_M 0.25f
@@ -63,9 +64,9 @@ typedef struct {
 
 /* Applies a layer's closed-form long-time solution to the cells of one tile that is
  * elapsed_calendar_s (> 0) behind; it writes no cell outside tile_rect. Called once per tile that
- * wakes or is about to be written, never per cell. The time is calendar time and no call is made
- * while the calendar stands still, so a layer that runs on sim time (the sway of grass) should
- * just come to rest here. */
+ * wakes or is about to be written, and for the awake tiles when the calendar was set forward; never
+ * per cell. The time is calendar time and no call is made while the calendar stands still, so a
+ * layer that runs on sim time (the sway of grass) should just come to rest here. */
 typedef void (*GroundCatchUpFn)(void *state, GroundRect tile_rect, float elapsed_calendar_s);
 
 typedef struct {
@@ -78,9 +79,9 @@ typedef struct {
     int32_t origin_ix, origin_iy; /* the world cell at storage index 0 */
     int32_t cols, rows;           /* multiples of GROUND_TILE_CELLS */
     GroundRect active;            /* set by ground_step; may overhang the grid */
-    double calendar_s;            /* calendar time accumulated by ground_step */
+    double calendar_day;          /* clock_calendar_day at the latest ground_step */
     int32_t tile_cols, tile_rows; /* cols, rows / GROUND_TILE_CELLS */
-    double *tile_current_at_s;    /* owned, one per tile: the calendar time its fields stand at */
+    double *tile_current_day;     /* owned, one per tile: the calendar day its fields stand at */
     GroundLayer layers[GROUND_MAX_LAYERS];
     int32_t layer_count;
 } GroundGrid;
@@ -95,15 +96,17 @@ typedef struct {
 } GroundCorners;
 
 /* extent: the world cells the grid stores; non-empty, each edge a multiple of GROUND_TILE_CELLS,
- * at most GROUND_MAX_AXIS_CELLS along an axis and INT32_MAX in all */
-MUST_CHECK bool ground_init(GroundGrid *grid, GroundRect extent);
+ * at most GROUND_MAX_AXIS_CELLS along an axis and INT32_MAX in all. Every tile is current at the
+ * clock's time. */
+MUST_CHECK bool ground_init(GroundGrid *grid, GroundRect extent, const SimClock *clock);
 void ground_shutdown(GroundGrid *grid);
 /* false when GROUND_MAX_LAYERS are registered already or the layer has no catch_up */
 MUST_CHECK bool ground_layer_register(GroundGrid *grid, GroundLayer layer);
-/* Moves the active rect to the focus, lets every layer catch up each tile that wakes, and
- * advances the calendar by calendar_dt_s. Call it before the ground systems of the same step.
- * The focus must be finite. */
-void ground_step(GroundGrid *grid, Vec2 focus, float calendar_dt_s);
+/* Moves the active rect to the focus and lets every layer catch up each tile that wakes. Call it
+ * once per step, after clock_step and before the ground systems, which step the active rect by
+ * clock_calendar_dt_s. After clock_set_calendar every tile is owed the time skipped, awake or not;
+ * a calendar set back owes nothing. The focus must be finite. */
+void ground_step(GroundGrid *grid, Vec2 focus, const SimClock *clock);
 /* always GROUND_ACTIVE_COLS x GROUND_ACTIVE_ROWS, tile aligned, the focus within 2 m of its centre
  */
 GroundRect ground_active_rect(Vec2 focus);
