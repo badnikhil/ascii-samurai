@@ -15,4 +15,5 @@ int32_t test_world_run(void);             /* tests/test_world.c */
 int32_t test_view_run(const Settings *s); /* both views + scene determinism: tests/test_view.c */
 int32_t test_gl_run(void);   /* atlas file layout + the glyph pass picture: tests/test_gl.c */
 int32_t test_math_run(void); /* vec, hash, rng, noise: tests/test_math.c */
+void bench_math(void);       /* ns per call of the math kit: tests/bench_math.c */
 #endif

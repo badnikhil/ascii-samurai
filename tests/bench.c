@@ -35,6 +35,7 @@ int bench_run(const Settings *st) {
            BENCH_WARMUP_FRAMES);
     double total_ms = bench_cpu(st, &out);
     bench_gpu(st, &out);
+    bench_math();
     printf("  total cpu sim + draw (default view)  %.3f ms  (budget %.1f ms)\n", total_ms,
            FRAME_BUDGET_MS);
     view_out_free(&out);
