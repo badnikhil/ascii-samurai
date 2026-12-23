@@ -24,8 +24,10 @@ works with a warning). Run everything from the repo root.
     make run        # play, fullscreen 1920x1080 per settings.cfg, on the RTX 2050 (PRIME offload);
                     # if the NVIDIA context cannot be made it falls back to the Radeon with a warning
     make run-igpu   # the same on the Radeon iGPU
-    ./game --windowed --hud full       # a window with the full debug HUD (--debug is the same)
+    ./game --windowed --hud full       # a window with the full debug HUD
     ./game --view side                 # start in the side view
+    ./game --scene core --debug        # a named scene with the debug HUD and the debug keys on;
+                                       # an unknown name prints the list of scenes
 
 `settings.cfg` (key=value) holds the framebuffer size, cell size, cells per metre, fullscreen, the start
 view, the seed, the feature toggles (`combat=0`) and the key bindings. Command-line flags override it for
@@ -55,6 +57,33 @@ screen, and S is towards you.
 | Esc | | quit | `quit` |
 
 A tap acts once and a held key does not repeat, at any display rate.
+
+### Debug keys
+
+They work only when the game was started with `--debug`; otherwise they are not bound at all. The F1 panel
+shows the scene, the date, the clock and how high the sun and the moon stand, and lists the keys.
+
+| Key | Action | `settings.cfg` name |
+|---|---|---|
+| P | pause, go on | `debug_pause` |
+| . | while paused: one step (1/60 s) | `debug_step` |
+| , | slow motion, a tenth of the speed, on / off | `debug_slow` |
+| [ ] | an hour back / forward | `debug_hour_back` `debug_hour_forward` |
+| - = | a day back / forward | `debug_day_back` `debug_day_forward` |
+| T | time scale of the calendar: 60 (default) -> 600 -> 1 -> 60 | `debug_time_scale` |
+| F5 to F8 | go to the scene's four places | `debug_place_1` to `debug_place_4` |
+| 1 to 4 | the scene's own keys, if it has any | `debug_scene_1` to `debug_scene_4` |
+
+The hour, day, time scale, place and scene keys also work while paused: each press then runs one step. They
+are part of a recording (`--record`), so a played run makes the same jumps, also without `--debug`.
+
+### Adding a scene
+
+1. `src/scene_<name>.c` defines `const SceneDef scene_<name>` (see `src/scene_core.c`; the fields are explained
+   in `src/scene_list.h`).
+2. One row, `SCENE(<name>) \`, in `src/scene_list.c`, directly under the slot of the system it shows.
+
+The Makefile finds the file, and `make test` runs every scene in the list.
 
 To rebind, add `key_<name>=<key>[,<key>...]` lines to `settings.cfg`, for example `key_jump=j,pad_a`.
 The listed keys replace the action's keys, a key taken from another action leaves that action without
@@ -91,7 +120,7 @@ hidden window and are skipped (and say so) without one.
 
 An input script is a text file with one line per 60 Hz step: the move and aim vectors, the throw charge,
 then the actions by name (`run` = held, `+jump` = pressed this step, `-throw` = released this step). The
-same seed, settings and script give the same run: `--play` under `--headless` prints the same grid hash
+same seed, scene, settings and script give the same run: `--play` under `--headless` prints the same grid hash
 as a headless recording made with the same settings, view and `--frames`. Recording holds half an hour
 of play; past the end of a script the played input is neutral.
 

@@ -36,5 +36,6 @@ void world_step(World *w, float dt_s);
 uint32_t world_hash(const World *w); /* the live entities, the rng state, the step */
 void entity_set_walk(Entity *e, Vec2 direction, float speed_mps); /* direction is normalised */
 void entity_jump(Entity *e);                                      /* only when grounded */
+void entity_place(Entity *e, Vec3 feet); /* there at once, at rest; it lands in the next step */
 
 #endif

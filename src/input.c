@@ -48,6 +48,22 @@ static const ActionRow ACTIONS[ACT_COUNT] = {
     [ACT_FULLSCREEN] = { "fullscreen", { KEY_F11 } },
     [ACT_QUIT] = { "quit", { KEY_ESCAPE } },
     [ACT_DEBUG_HUD] = { "debug_hud", { KEY_F1 } },
+    [ACT_DEBUG_PAUSE] = { "debug_pause", { KEY_P } },
+    [ACT_DEBUG_SLOW] = { "debug_slow", { KEY_COMMA } },
+    [ACT_DEBUG_STEP] = { "debug_step", { KEY_PERIOD } },
+    [ACT_DEBUG_HOUR_BACK] = { "debug_hour_back", { KEY_LBRACKET } },
+    [ACT_DEBUG_HOUR_FORWARD] = { "debug_hour_forward", { KEY_RBRACKET } },
+    [ACT_DEBUG_DAY_BACK] = { "debug_day_back", { KEY_MINUS } },
+    [ACT_DEBUG_DAY_FORWARD] = { "debug_day_forward", { KEY_EQUALS } },
+    [ACT_DEBUG_TIME_SCALE] = { "debug_time_scale", { KEY_T } },
+    [ACT_DEBUG_PLACE_1] = { "debug_place_1", { KEY_F5 } },
+    [ACT_DEBUG_PLACE_2] = { "debug_place_2", { KEY_F6 } },
+    [ACT_DEBUG_PLACE_3] = { "debug_place_3", { KEY_F7 } },
+    [ACT_DEBUG_PLACE_4] = { "debug_place_4", { KEY_F8 } },
+    [ACT_DEBUG_SCENE_1] = { "debug_scene_1", { KEY_1 } },
+    [ACT_DEBUG_SCENE_2] = { "debug_scene_2", { KEY_2 } },
+    [ACT_DEBUG_SCENE_3] = { "debug_scene_3", { KEY_3 } },
+    [ACT_DEBUG_SCENE_4] = { "debug_scene_4", { KEY_4 } },
 };
 
 static const char *const KEY_NAME[KEY_COUNT] = {
@@ -105,6 +121,12 @@ void input_config_defaults(InputConfig *config) {
         bind_default_keys(config, (Action)action);
     }
     config->stick_deadzone = STICK_DEADZONE_DEFAULT;
+}
+
+void input_config_drop_debug_keys(InputConfig *config) {
+    for (int32_t action = ACT_DEBUG_PAUSE; action < ACT_COUNT; action++) {
+        unbind_action(config, (Action)action);
+    }
 }
 
 bool input_config_owns(const char *key) {
@@ -225,6 +247,11 @@ void input_forget_taps(InputState *state) {
     for (int32_t action = 0; action < ACT_COUNT; action++) {
         state->pending_edges[action] &= 1;
     }
+}
+
+void input_press_next_step(InputState *state, Action action) {
+    state->step_held[action] = false;
+    state->pending_edges[action] = state->keys_down[action] > 0 ? 1 : 2; /* down, or down and up */
 }
 
 bool input_frame_pressed(const InputState *state, Action action) {

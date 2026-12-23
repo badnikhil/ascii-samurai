@@ -1,0 +1,39 @@
+/* scene_list: the named starting situations `./game --scene <name>` picks from.
+ * A scene is one file, src/scene_<name>.c, that defines `const SceneDef
+ * scene_<name>`, and one row for it in scene_list.c. It says how a fresh Sim is
+ * shaped, which places F5..F8 go to, what the keys 1..4 do and how a headless run
+ * moves the hero. */
+#ifndef SCENE_LIST_H
+#define SCENE_LIST_H
+#include <stdint.h>
+
+#include "input.h"
+#include "sim.h"
+#include "vec.h"
+
+#define SCENE_PLACES 4 /* the actions ACT_DEBUG_PLACE_1.. */
+#define SCENE_KEYS 4   /* the actions ACT_DEBUG_SCENE_1.. */
+
+typedef struct {
+    const char *name; /* where, for the key legend */
+    Vec2 at_m;
+} ScenePlace;
+
+typedef struct {
+    const char *name;    /* what --scene takes */
+    const char *summary; /* one line for the list of scenes */
+    /* Shapes the Sim that sim_init just made, through the systems' public functions only. The
+     * hero is added afterwards, at places[0]. */
+    void (*setup)(Sim *sim);
+    void (*script)(Input *in, uint32_t step); /* a headless run's input; NULL: she stands still */
+    ScenePlace places[SCENE_PLACES];          /* all four; the first is the start */
+    /* key 0..SCENE_KEYS-1 for the keys 1..4, called just before a step; NULL when key_names has
+     * no name */
+    void (*on_key)(Sim *sim, int32_t key);
+    const char *key_names[SCENE_KEYS]; /* what each key does; NULL: nothing */
+} SceneDef;
+
+int32_t scene_count(void);
+const SceneDef *scene_at(int32_t index);      /* 0..scene_count()-1; 0 is the default scene */
+const SceneDef *scene_find(const char *name); /* NULL when there is none */
+#endif

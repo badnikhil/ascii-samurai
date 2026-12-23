@@ -25,6 +25,7 @@ static bool panel_setup(Panel *fixture);
 static void panel_teardown(Panel *fixture);
 static bool same_rgb(Rgb a, Rgb b);
 static int32_t count_glyph(const Grid *grid, uint8_t glyph);
+static bool shows_text(const Grid *grid, const char *text);
 
 FIXTURE(Panel, panel_setup, panel_teardown)
 
@@ -118,6 +119,22 @@ TEST_F(Panel, full_panel_puts_the_key_legend_on_the_bottom_row) {
     CHECK(legend_w_keys > 0);
 }
 
+TEST_F(Panel, full_panel_names_the_scene_the_date_and_the_time) {
+    hud_draw(&fixture->grid, HUD_FULL, &fixture->stats, &fixture->info);
+    CHECK(shows_text(&fixture->grid, "core"));
+    CHECK(shows_text(&fixture->grid, "PAUSED"));
+    CHECK(shows_text(&fixture->grid, "28 Feb (59) y2")); /* 31 + 28 */
+    CHECK(shows_text(&fixture->grid, "01:02:03"));       /* 3600 + 2 * 60 + 3 */
+}
+
+TEST_F(Panel, debug_keys_stand_above_the_legend_only_when_given) {
+    hud_draw(&fixture->grid, HUD_FULL, &fixture->stats, &fixture->info);
+    CHECK(!shows_text(&fixture->grid, "P pause"));
+    fixture->info.key_lines[1] = "P pause";
+    hud_draw(&fixture->grid, HUD_FULL, &fixture->stats, &fixture->info);
+    CHECK(shows_text(&fixture->grid, "P pause"));
+}
+
 TEST_F(Panel, compact_line_sits_top_right_without_a_panel) {
     const Grid *grid = &fixture->grid;
     hud_draw(&fixture->grid, HUD_COMPACT, &fixture->stats, &fixture->info);
@@ -146,7 +163,7 @@ TEST_F(Panel, grid_smaller_than_the_panel_is_drawn_clipped) {
 TEST_F(Panel, drawing_the_hud_leaves_the_world_grids_alone) {
     Scene scene;
     ViewOut out;
-    REQUIRE(scene_init(&scene, &(SimConfig){ .seed = 7 }, VIEW_TOPDOWN, 8));
+    REQUIRE(scene_init(&scene, &(SceneConfig){ NULL, { .seed = 7 }, VIEW_TOPDOWN, 8 }));
     if (CHECK(view_out_init(&out, 40, 20))) {
         scene_draw(&scene, 1.0f, &out);
         uint32_t before = grid_hash(&out.world) ^ grid_hash(&out.fine);
@@ -170,7 +187,13 @@ static bool panel_setup(Panel *fixture) {
                                .step = 300,
                                .seed = 7,
                                .sim_time_s = 5,
-                               .entities = 1 };
+                               .entities = 1,
+                               .scene_name = "core",
+                               .pace = "PAUSED",
+                               .clock = { .day_s = 3723, .day_of_year = 59, .year = 2 },
+                               .sun_altitude_deg = -12.34f,
+                               .moon_altitude_deg = 45.6f,
+                               .moon_lit = 0.5f };
     return grid_init(&fixture->grid, HUD_COLS, HUD_ROWS);
 }
 
@@ -188,4 +211,16 @@ static int32_t count_glyph(const Grid *grid, uint8_t glyph) {
         count += grid->cells[i].glyph == glyph;
     }
     return count;
+}
+
+/* the text stands in one row somewhere */
+static bool shows_text(const Grid *grid, const char *text) {
+    int32_t matched = 0;
+    for (int32_t i = 0; i < grid->cols * grid->rows; i++) {
+        matched = grid->cells[i].glyph == text[matched] - GLYPH_FIRST ? matched + 1 : 0;
+        if (!text[matched]) {
+            return true;
+        }
+    }
+    return false;
 }

@@ -6,12 +6,14 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "clock.h"
 #include "grid.h"
 
 #define HUD_HISTORY 120    /* frames in the sparkline */
 #define HUD_BUDGET_MS 4.0f /* the whole-frame CPU budget the bar and colours judge against */
 #define HUD_SPARK_LEVELS 8 /* block glyphs ▁..█ */
 #define HUD_BAR_W 28       /* cells in the work bar */
+#define HUD_KEY_LINES 2    /* the debug keys, above the legend */
 
 typedef enum { HUD_OFF, HUD_COMPACT, HUD_FULL, HUD_MODE_COUNT } HudMode;
 
@@ -32,6 +34,10 @@ typedef struct { /* what the panel shows that is not a timing */
     uint32_t step, seed;
     float sim_time_s;
     int32_t entities;
+    const char *scene_name, *pace;
+    SimClock clock;
+    float sun_altitude_deg, moon_altitude_deg, moon_lit; /* lit: 0 new .. 1 full */
+    const char *key_lines[HUD_KEY_LINES];                /* NULL: no line */
 } HudInfo;
 
 extern const Rgb HUD_GOOD, HUD_WARN, HUD_BAD;

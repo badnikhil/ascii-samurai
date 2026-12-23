@@ -7,12 +7,15 @@
 
 #include "almanac.h"
 #include "celestial.h"
+#include "debug_pace.h"
 #include "glr.h"
 #include "hud.h"
 #include "input_script.h"
+#include "moon.h"
 #include "platform.h"
 #include "scene.h"
 #include "settings.h"
+#include "sun.h"
 #include "timestep.h"
 #include "view_layers.h"
 
@@ -23,9 +26,16 @@
 #define SCRIPT_MAX_STEPS (30 * 60 * SIM_HZ) /* half an hour of play, about 14 MB */
 #define HUD_CELL_W 12 /* the HUD reads better at the larger atlas size on 1920x1080 */
 #define HUD_CELL_H 24
+#define KEY_LINE_CHARS 160 /* one row of the HUD at 1920x1080 */
+#define PLACE_1_F_KEY 5    /* ACT_DEBUG_PLACE_1 is on F5 */
+
+static const char *const DEBUG_KEYS_TEXT =
+    "P pause   . one step   , slow motion   [ ] hour   - = day   T time x1 / x60 / x600";
 
 typedef struct {
     bool headless;
+    bool debug;            /* the debug keys work */
+    const SceneDef *scene; /* NULL: the default */
     HudMode hud;
     int32_t frames;
     int32_t almanac_day; /* --almanac: print that day's sun and moon and exit; 0 = not asked */
@@ -43,6 +53,8 @@ typedef struct {
     Scene scene;
     InputState *input;
     InputScript script; /* the steps being recorded or played */
+    DebugPace pace;
+    char scene_keys[KEY_LINE_CHARS]; /* the scene's part of the key legend */
     HudStats stats;
     double ms_step, ms_draw, ms_submit;
     double frame_start_s;
@@ -51,6 +63,7 @@ typedef struct {
 static bool parse_args(App *app, int argc, char **argv);
 static bool parse_value_arg(App *app, const char *key, const char *value);
 static bool parse_dump(Args *a, const char *spec);
+static bool parse_scene(const char *name, const SceneDef **out_scene);
 static bool app_init(App *app);
 static void app_free(App *app);
 static GlrFrame app_frame(const App *app);
@@ -61,6 +74,8 @@ static bool save_recording(const App *app);
 static void app_draw(App *app, float alpha);
 static void app_submit(App *app);
 static void draw_hud(App *app);
+static void look_at_sky(HudInfo *info);
+static void write_scene_keys(const SceneDef *def, char out[KEY_LINE_CHARS]);
 static bool parse_hud_mode(const char *name, HudMode *out_mode);
 static void record_frame_stats(App *app);
 static int run_headless(App *app);
@@ -106,6 +121,7 @@ static bool parse_args(App *app, int argc, char **argv) {
             a->headless = true;
         } else if (!strcmp(key, "--debug")) {
             a->hud = HUD_FULL;
+            a->debug = true;
         } else if (!strcmp(key, "--windowed")) {
             s->fullscreen = false;
         } else if (value && parse_value_arg(app, key, value)) {
@@ -129,6 +145,9 @@ static bool parse_value_arg(App *app, const char *key, const char *value) {
     }
     if (!strcmp(key, "--hud")) {
         return parse_hud_mode(value, &a->hud);
+    }
+    if (!strcmp(key, "--scene")) {
+        return parse_scene(value, &a->scene);
     }
     if (!strcmp(key, "--frames")) {
         a->frames = atoi(value);
@@ -169,6 +188,14 @@ static bool parse_dump(Args *a, const char *spec) { /* "<frame>:<path.ppm>" */
     return true;
 }
 
+static bool parse_scene(const char *name, const SceneDef **out_scene) {
+    *out_scene = scene_find(name);
+    if (!*out_scene) {
+        fprintf(stderr, "main: there is no scene \"%s\"\n", name);
+    }
+    return *out_scene != NULL;
+}
+
 static bool app_init(App *app) {
     const Settings *s = &app->settings;
     char path[PATH_CHARS];
@@ -183,7 +210,11 @@ static bool app_init(App *app) {
     if (!view_out_init(&app->out, s->fb_w / s->cell_w, s->fb_h / s->cell_h)) {
         goto fail;
     }
-    app->input = input_create(&s->input);
+    InputConfig keys = s->input;
+    if (!app->args.debug) {
+        input_config_drop_debug_keys(&keys);
+    }
+    app->input = input_create(&keys);
     if (!app->input) {
         goto fail;
     }
@@ -209,10 +240,14 @@ static bool app_init(App *app) {
         goto fail;
     }
     hud_stats_init(&app->stats);
-    SimConfig sim_config = { .seed = s->seed };
-    if (!scene_init(&app->scene, &sim_config, s->view, s->cells_per_metre)) {
+    SceneConfig scene_config = { .def = app->args.scene,
+                                 .sim = { .seed = s->seed },
+                                 .view = s->view,
+                                 .cells_per_metre = s->cells_per_metre };
+    if (!scene_init(&app->scene, &scene_config)) {
         goto fail;
     }
+    write_scene_keys(app->scene.def, app->scene_keys);
     return true;
 fail:
     app_free(app);
@@ -264,11 +299,11 @@ static void app_run_steps(App *app, int32_t steps) {
     app->ms_step = (platform_seconds() - t0) * MS_PER_S / steps;
 }
 
-/* a headless step without --play: the scene's own script stands in for the keys */
+/* a headless step without --play */
 static void app_step_built_in_script(App *app) {
     double t0 = platform_seconds();
     Input in;
-    scene_script(&in, sim_step_count(&app->scene.sim));
+    scene_script(&app->scene, &in);
     if (app->args.record_path) {
         input_script_append(&app->script, &in);
     }
@@ -307,13 +342,57 @@ static void app_submit(App *app) {
 
 static void draw_hud(App *app) {
     const Scene *s = &app->scene;
-    HudInfo info = { glr_renderer_short(),      glr_gl_version(),
-                     view_of(s->view)->name,    (float)MS_PER_S / (float)platform_display_hz(),
-                     s->camera.cells_per_metre, s->camera.look_at.x,
-                     s->camera.look_at.y,       sim_step_count(&s->sim),
-                     sim_seed(&s->sim),         (float)sim_time_s(&s->sim),
-                     s->sim.world.nents };
+    HudInfo info = {
+        .renderer = glr_renderer_short(),
+        .gl_version = glr_gl_version(),
+        .view_name = view_of(s->view)->name,
+        .display_period_ms = (float)MS_PER_S / (float)platform_display_hz(),
+        .cols_per_m = s->camera.cells_per_metre,
+        .cam_x_m = s->camera.look_at.x,
+        .cam_y_m = s->camera.look_at.y,
+        .step = sim_step_count(&s->sim),
+        .seed = sim_seed(&s->sim),
+        .sim_time_s = (float)sim_time_s(&s->sim),
+        .entities = s->sim.world.nents,
+        .scene_name = s->def->name,
+        .pace = debug_pace_name(&app->pace),
+        .clock = *sim_clock(&s->sim),
+    };
+    if (app->args.hud == HUD_FULL) { /* its sines only where they are shown */
+        look_at_sky(&info);
+    }
+    if (app->args.debug) {
+        info.key_lines[0] = DEBUG_KEYS_TEXT;
+        info.key_lines[1] = app->scene_keys;
+    }
     hud_draw(&app->hud, app->args.hud, &app->stats, &info);
+}
+
+/* where the sun and the moon stand at info->clock */
+static void look_at_sky(HudInfo *info) {
+    const SimClock *clock = &info->clock;
+    double day = clock_calendar_day(clock);
+    float sun_rad = sun_altitude_rad(clock->day_of_year, clock->day_s, SITE_LATITUDE_RAD);
+    float moon_rad = celestial_altitude_rad(moon_direction(day, SITE_LATITUDE_RAD));
+    info->sun_altitude_deg = sun_rad / (float)CELESTIAL_RAD_PER_DEG;
+    info->moon_altitude_deg = moon_rad / (float)CELESTIAL_RAD_PER_DEG;
+    info->moon_lit = moon_illuminated_fraction(moon_phase_angle_rad(day));
+}
+
+/* "F5 start   F6 hill top ...   1 throw a stone"; what does not fit is cut off */
+static void write_scene_keys(const SceneDef *def, char out[KEY_LINE_CHARS]) {
+    size_t used = 0;
+    out[0] = '\0';
+    for (int32_t i = 0; i < SCENE_PLACES && used < KEY_LINE_CHARS; i++) {
+        used += (size_t)snprintf(out + used, KEY_LINE_CHARS - used, "%sF%d %s", i ? "   " : "",
+                                 PLACE_1_F_KEY + i, def->places[i].name);
+    }
+    for (int32_t i = 0; i < SCENE_KEYS && used < KEY_LINE_CHARS; i++) {
+        if (def->key_names[i]) {
+            used += (size_t)snprintf(out + used, KEY_LINE_CHARS - used, "   %d %s", 1 + i,
+                                     def->key_names[i]);
+        }
+    }
 }
 
 static bool parse_hud_mode(const char *name, HudMode *out_mode) {
@@ -400,7 +479,7 @@ static int run_window(App *app) {
         platform_poll(app->input);
         handle_toggles(app);
         double now = platform_seconds();
-        int32_t steps = timestep_advance(&clock, now - prev);
+        int32_t steps = debug_pace_steps(&app->pace, app->input, &clock, now - prev);
         prev = now;
         app_run_steps(app, steps);
         app_draw(app, timestep_alpha(&clock));
@@ -427,10 +506,15 @@ static void handle_toggles(App *app) {
 
 static void usage(void) {
     fprintf(stderr,
-            "usage: game [--windowed] [--hud off|compact|full] [--view topdown|side] [--seed N]\n"
+            "usage: game [--scene NAME] [--debug] [--windowed] [--hud off|compact|full]\n"
+            "            [--view topdown|side] [--seed N]\n"
             "            [--headless --frames N --dump <frame>:<still.ppm> ...]\n"
             "            [--almanac DAY]   the sun and the moon through day 1..365 as a table\n"
             "            [--record <input.script> | --play <input.script>]\n"
-            "settings: %s (key=value)\n",
+            "settings: %s (key=value)\n"
+            "scenes:\n",
             SETTINGS_PATH);
+    for (int32_t i = 0; i < scene_count(); i++) {
+        fprintf(stderr, "    %-10s %s\n", scene_at(i)->name, scene_at(i)->summary);
+    }
 }

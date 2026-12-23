@@ -14,7 +14,7 @@
 #define HILL_HEIGHT_M 2.5f
 #define FAR_FROM_THE_HILL_M 10.0f
 
-static const SimConfig TEST_CONFIG = { .seed = 1 };
+static const SceneConfig TEST_CONFIG = { .sim = { .seed = 1 }, .cells_per_metre = CELLS_PER_METRE };
 
 typedef struct {
     Settings settings;
@@ -26,7 +26,7 @@ static bool scripted_run_setup(ScriptedRun *fixture);
 static void scripted_run_teardown(ScriptedRun *fixture);
 static void run_script(Scene *scene, int32_t steps);
 static uint32_t grids_hash_after_the_script(ScriptedRun *run, ViewKind view);
-static SimConfig config_of(const Settings *settings);
+static SceneConfig config_of(const Settings *settings, ViewKind view);
 static void press(Scene *scene, Action action);
 
 FIXTURE(ScriptedRun, scripted_run_setup, scripted_run_teardown)
@@ -63,7 +63,7 @@ TEST_F(ScriptedRun, same_script_twice_gives_the_same_grids) {
 /* from the default: wide first, then close, then back */
 TEST(zoom_key_cycles_default_wide_close) {
     Scene scene;
-    REQUIRE(scene_init(&scene, &TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE));
+    REQUIRE(scene_init(&scene, &TEST_CONFIG));
     CHECK_NEAR(scene.camera.cells_per_metre, CELLS_PER_METRE, 0.0);
     press(&scene, ACT_ZOOM);
     CHECK_NEAR(scene.camera.cells_per_metre, CELLS_PER_METRE / 2, 0.0);
@@ -76,7 +76,7 @@ TEST(zoom_key_cycles_default_wide_close) {
 
 TEST(view_key_switches_to_the_other_view_and_back) {
     Scene scene;
-    REQUIRE(scene_init(&scene, &TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE));
+    REQUIRE(scene_init(&scene, &TEST_CONFIG));
     press(&scene, ACT_VIEW);
     CHECK_INT(scene.view, VIEW_SIDE);
     press(&scene, ACT_VIEW);
@@ -86,7 +86,7 @@ TEST(view_key_switches_to_the_other_view_and_back) {
 
 TEST(jump_key_makes_the_grounded_marker_jump) {
     Scene scene;
-    REQUIRE(scene_init(&scene, &TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE));
+    REQUIRE(scene_init(&scene, &TEST_CONFIG));
     scene_step(&scene, &(Input){ 0 });
     press(&scene, ACT_JUMP);
     CHECK_NEAR(scene.sim.world.ents[scene.marker].vel.z, JUMP_MPS - GRAVITY_MPS2 * SIM_DT_S, 1e-6);
@@ -103,7 +103,7 @@ TEST(script_presses_no_key_but_the_jump) {
     Input input = { 0 };
     int32_t other_presses = 0;
     for (uint32_t step = 0; step < 4 * SCRIPT_STEPS; step++) {
-        scene_script(&input, step);
+        scene_at(0)->script(&input, step);
         for (int32_t action = 0; action < ACT_COUNT; action++) {
             other_presses += action != ACT_JUMP && input.pressed[action];
         }
@@ -114,8 +114,8 @@ TEST(script_presses_no_key_but_the_jump) {
 static bool scripted_run_setup(ScriptedRun *fixture) {
     Settings *settings = &fixture->settings;
     settings_defaults(settings); /* never settings.cfg: that file is the owner's */
-    SimConfig config = config_of(settings);
-    return scene_init(&fixture->scene, &config, settings->view, settings->cells_per_metre) &&
+    SceneConfig config = config_of(settings, settings->view);
+    return scene_init(&fixture->scene, &config) &&
            view_out_init(&fixture->out, settings->fb_w / settings->cell_w,
                          settings->fb_h / settings->cell_h);
 }
@@ -128,7 +128,7 @@ static void scripted_run_teardown(ScriptedRun *fixture) {
 static void run_script(Scene *scene, int32_t steps) {
     Input input = { 0 };
     for (int32_t i = 0; i < steps; i++) {
-        scene_script(&input, sim_step_count(&scene->sim));
+        scene_script(scene, &input);
         scene_step(scene, &input);
     }
 }
@@ -136,9 +136,9 @@ static void run_script(Scene *scene, int32_t steps) {
 /* a fresh scene each time, so the result depends on the seed and the script alone */
 static uint32_t grids_hash_after_the_script(ScriptedRun *run, ViewKind view) {
     const Settings *settings = &run->settings;
-    SimConfig config = config_of(settings);
+    SceneConfig config = config_of(settings, view);
     scene_shutdown(&run->scene);
-    if (!CHECK(scene_init(&run->scene, &config, view, settings->cells_per_metre))) {
+    if (!CHECK(scene_init(&run->scene, &config))) {
         return 0;
     }
     run_script(&run->scene, SCRIPT_STEPS);
@@ -146,8 +146,8 @@ static uint32_t grids_hash_after_the_script(ScriptedRun *run, ViewKind view) {
     return grid_hash(&run->out.world) ^ (grid_hash(&run->out.fine) * 31u);
 }
 
-static SimConfig config_of(const Settings *settings) {
-    return (SimConfig){ .seed = settings->seed };
+static SceneConfig config_of(const Settings *settings, ViewKind view) {
+    return (SceneConfig){ NULL, { .seed = settings->seed }, view, settings->cells_per_metre };
 }
 
 static void press(Scene *scene, Action action) {

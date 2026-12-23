@@ -70,6 +70,23 @@ typedef enum {
     ACT_FULLSCREEN,
     ACT_QUIT,
     ACT_DEBUG_HUD,
+    /* from here to the end: the keys that --debug turns on (input_config_drop_debug_keys) */
+    ACT_DEBUG_PAUSE, /* these two act on the frame loop ... */
+    ACT_DEBUG_SLOW,
+    ACT_DEBUG_STEP, /* ... and from here on each one acts in a step, also while paused */
+    ACT_DEBUG_HOUR_BACK,
+    ACT_DEBUG_HOUR_FORWARD,
+    ACT_DEBUG_DAY_BACK,
+    ACT_DEBUG_DAY_FORWARD,
+    ACT_DEBUG_TIME_SCALE,
+    ACT_DEBUG_PLACE_1, /* the scene's places, SCENE_PLACES of them */
+    ACT_DEBUG_PLACE_2,
+    ACT_DEBUG_PLACE_3,
+    ACT_DEBUG_PLACE_4,
+    ACT_DEBUG_SCENE_1, /* the scene's own keys, SCENE_KEYS of them */
+    ACT_DEBUG_SCENE_2,
+    ACT_DEBUG_SCENE_3,
+    ACT_DEBUG_SCENE_4,
     ACT_COUNT /* also "no action": a key bound to nothing, an unknown name */
 } Action;
 
@@ -104,6 +121,8 @@ typedef struct InputState InputState;
 typedef struct InputScript InputScript;
 
 void input_config_defaults(InputConfig *config);
+/* unbinds every debug key but the HUD's, so a player cannot press one by accident */
+void input_config_drop_debug_keys(InputConfig *config);
 /* true for a settings.cfg key (or a whole "key=value" line) that is this module's to read */
 bool input_config_owns(const char *key);
 /* one settings.cfg pair: "key_<action>" = "<key>[,<key>...]" or "none", or "pad_deadzone".
@@ -133,6 +152,10 @@ void input_tap(InputState *state, Action action); /* down and up at once: the wi
  * after it. A key whose state really changed keeps that one edge: one held before the
  * pause and let go during it is still `released` on the first step after. */
 void input_forget_taps(InputState *state);
+
+/* For an action that went down in this frame of a pause: the next step reports it as `pressed`,
+ * not the release of an earlier press that no step has taken yet. */
+void input_press_next_step(InputState *state, Action action);
 
 /* true in the display frame the action went down. For what must work while no step runs:
  * quit, fullscreen, the HUD, pause. Everything the simulation reads comes from a step. */

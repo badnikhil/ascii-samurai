@@ -42,7 +42,9 @@ typedef struct { /* where the full panel is being drawn */
 static void ema(float *mean, float sample, float k);
 static void draw_full(Grid *g, const HudStats *s, const HudInfo *info);
 static void draw_compact(Grid *g, const HudStats *s, const HudInfo *info);
-static void draw_legend(Grid *g);
+static void date_rows(Panel *p, const HudInfo *info);
+static void draw_legend(Grid *g, const HudInfo *info);
+static void key_line(Grid *g, int32_t row, const char *text);
 static void plate_rows(Grid *g, int32_t col, int32_t row, int32_t w, int32_t h);
 static void border(Grid *g, int32_t col, int32_t row, int32_t w, int32_t h, const char *title);
 static void heading(Panel *p, const char *title);
@@ -97,7 +99,7 @@ void hud_draw(Grid *g, HudMode mode, const HudStats *s, const HudInfo *info) {
         draw_compact(g, s, info);
     } else if (mode == HUD_FULL) {
         draw_full(g, s, info);
-        draw_legend(g);
+        draw_legend(g, info);
     }
 }
 
@@ -138,7 +140,7 @@ static void ema(float *mean, float sample, float k) {
 
 static void draw_full(Grid *g, const HudStats *s, const HudInfo *info) {
     char v1[TEXT_CHARS], v2[TEXT_CHARS];
-    const int32_t rows = 18;
+    const int32_t rows = 21;
     plate_rows(g, PANEL_COL, PANEL_ROW, PANEL_W, rows);
     border(g, PANEL_COL, PANEL_ROW, PANEL_W, rows, "F1 DEBUG");
     Panel p = { g, PANEL_ROW + 1 };
@@ -174,6 +176,26 @@ static void draw_full(Grid *g, const HudStats *s, const HudInfo *info) {
     snprintf(v1, sizeof v1, "%d", info->entities);
     snprintf(v2, sizeof v2, "%u", info->seed);
     pair_row(&p, "entities", v1, VALUE, "seed", v2, VALUE);
+    pair_row(&p, "scene", info->scene_name, VALUE, "pace", info->pace, VALUE);
+    date_rows(&p, info);
+}
+
+/* the calendar, and the sun and the moon it puts in the sky */
+static void date_rows(Panel *p, const HudInfo *info) {
+    static const char *const MONTHS[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                          "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+    char v1[TEXT_CHARS], v2[TEXT_CHARS];
+    ClockDate date = clock_date(&info->clock);
+    ClockTime time = clock_time_of_day(&info->clock);
+    snprintf(v1, sizeof v1, "%d %s (%d) y%d", date.day, MONTHS[date.month - 1],
+             info->clock.day_of_year, info->clock.year);
+    snprintf(v2, sizeof v2, "%02d:%02d:%02d  x%.0f", time.hour, time.minute, time.second,
+             (double)info->clock.time_scale);
+    pair_row(p, "date", v1, VALUE, "clock", v2, VALUE);
+    snprintf(v1, sizeof v1, "%.1f deg", (double)info->sun_altitude_deg);
+    snprintf(v2, sizeof v2, "%.1f deg, %.0f%% lit", (double)info->moon_altitude_deg,
+             100 * (double)info->moon_lit);
+    pair_row(p, "sun", v1, VALUE, "moon", v2, VALUE);
 }
 
 static void draw_compact(Grid *g, const HudStats *s, const HudInfo *info) {
@@ -187,11 +209,21 @@ static void draw_compact(Grid *g, const HudStats *s, const HudInfo *info) {
                hud_frame_colour(s->frame_ms, info->display_period_ms));
 }
 
-static void draw_legend(Grid *g) {
-    int32_t len = (int32_t)strlen(LEGEND_TEXT), row = g->rows - 1;
-    int32_t col = (g->cols - len) / 2;
+/* the game's keys on the bottom row, the debug keys above them */
+static void draw_legend(Grid *g, const HudInfo *info) {
+    int32_t row = g->rows - 1;
+    key_line(g, row, LEGEND_TEXT);
+    for (int32_t i = HUD_KEY_LINES - 1; i >= 0; i--) {
+        if (info->key_lines[i]) {
+            key_line(g, --row, info->key_lines[i]);
+        }
+    }
+}
+
+static void key_line(Grid *g, int32_t row, const char *text) {
+    int32_t len = (int32_t)strlen(text), col = (g->cols - len) / 2;
     plate_rows(g, col - 1, row, len + 2, 1);
-    grid_text(g, (CellPos){ col, row }, LEGEND_TEXT, LEGEND);
+    grid_text(g, (CellPos){ col, row }, text, LEGEND);
 }
 
 static void plate_rows(Grid *g, int32_t col, int32_t row, int32_t w, int32_t h) {
