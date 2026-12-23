@@ -100,11 +100,8 @@ static double calendar_step_s(const SimClock *clock) {
  * direction and in one pass however far the time is out. */
 static void calendar_carry(SimClock *clock) {
     double days_over = floor(clock->day_s / CLOCK_DAY_S);
-    clock->day_s -= days_over * CLOCK_DAY_S;
-    if (clock->day_s < 0) { /* the quotient rounded up to a whole number */
-        clock->day_s += CLOCK_DAY_S;
-        days_over -= 1;
-    }
+    /* a negative too small to divide gives no whole day, and is midnight */
+    clock->day_s = fmax(clock->day_s - days_over * CLOCK_DAY_S, 0);
     if (clock->day_s >= CLOCK_DAY_S) { /* a vanishing negative plus a day rounds to a whole day */
         clock->day_s = 0;
         days_over += 1;

@@ -277,6 +277,8 @@ static int32_t test_set_calendar_keeps_day_s_inside_the_day(void) {
     clock_set_calendar(&clock, 50, -1e-20); /* -1e-20 + 86400 rounds to 86400 exactly */
     CHECK(clock.day_s >= 0 && clock.day_s < CLOCK_DAY_S, "day_s stays in [0, one day)");
     CHECK(clock.day_of_year == 50 && clock.day_s == 0.0, "a vanishing step back is midnight");
+    clock_set_calendar(&clock, 50, nextafter(0, -1)); /* divided by a day it is -0 */
+    CHECK(clock.day_of_year == 50 && clock.day_s == 0.0, "so is the smallest step back there is");
     clock_set_calendar(&clock, 50, 2 * CLOCK_DAY_S + 5.0);
     CHECK(clock.day_of_year == 52 && clock.day_s == 5.0, "two days and 5 s carry two days");
     return failures;
