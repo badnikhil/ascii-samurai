@@ -10,9 +10,9 @@
 #include "input_script.h"
 #include "platform.h"
 #include "scene.h"
-#include "selftest.h"
 #include "settings.h"
 #include "timestep.h"
+#include "view_layers.h"
 
 #define SETTINGS_PATH "settings.cfg"
 #define MAX_DUMPS 16
@@ -23,7 +23,7 @@
 #define HUD_CELL_H 24
 
 typedef struct {
-    bool headless, test, bench;
+    bool headless;
     HudMode hud;
     int32_t frames;
     int32_t ndump, dump_frame[MAX_DUMPS];
@@ -78,11 +78,7 @@ int main(int argc, char **argv) {
         return 2;
     }
     int rc = 1;
-    if (app->args.test) {
-        rc = selftest_run(&app->settings);
-    } else if (app->args.bench) {
-        rc = bench_run(&app->settings);
-    } else if (app_init(app)) {
+    if (app_init(app)) {
         rc = app->args.headless ? run_headless(app) : run_window(app);
         if (!save_recording(app)) {
             rc = 1;
@@ -101,10 +97,6 @@ static bool parse_args(App *app, int argc, char **argv) {
         const char *key = argv[i], *value = i + 1 < argc ? argv[i + 1] : NULL;
         if (!strcmp(key, "--headless")) {
             a->headless = true;
-        } else if (!strcmp(key, "--test")) {
-            a->test = true;
-        } else if (!strcmp(key, "--bench")) {
-            a->bench = true;
         } else if (!strcmp(key, "--debug")) {
             a->hud = HUD_FULL;
         } else if (!strcmp(key, "--windowed")) {
@@ -225,8 +217,7 @@ static void app_free(App *app) {
  * overlay */
 static GlrFrame app_frame(const App *app) {
     GlrFrame f = { 0 };
-    glr_frame_push(&f, &app->out.world, &app->world_atlas, app->out.scroll, false);
-    glr_frame_push(&f, &app->out.fine, &app->fine_atlas, app->out.scroll, false);
+    view_out_push_layers(&app->out, (ViewAtlases){ &app->world_atlas, &app->fine_atlas }, &f);
     glr_frame_push(&f, &app->hud, &app->hud_atlas, (Vec2){ 0, 0 }, true);
     return f;
 }
@@ -415,8 +406,7 @@ static void handle_toggles(App *app) {
 static void usage(void) {
     fprintf(stderr,
             "usage: game [--windowed] [--hud off|compact|full] [--view topdown|side] [--seed N]\n"
-            "            [--headless --frames N --dump <frame>:<still.ppm> ...] "
-            "[--test] [--bench]\n"
+            "            [--headless --frames N --dump <frame>:<still.ppm> ...]\n"
             "            [--record <input.script> | --play <input.script>]\n"
             "settings: %s (key=value)\n",
             SETTINGS_PATH);
