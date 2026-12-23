@@ -29,6 +29,10 @@ static char surface_glyph(float slope);
 void view_side_draw(const ViewScene *scene, ViewOut *out) {
     Projection p = projection_of(scene, &out->world, &out->scroll);
     draw_ground(scene, &p, &out->world);
+    if (scene->ground_debug) {
+        GroundSideFrame frame = { p.cpm, p.rpm, p.origin_col, p.cam_y, p.horizon_row };
+        ground_debug_draw_side(scene->ground_debug, &scene->world->terrain, frame, &out->world);
+    }
     draw_entities_far_to_near(scene, &p, &out->fine);
 }
 

@@ -24,7 +24,7 @@ static int32_t test_view_centres_marker(void) {
     world_init(&w, 1);
     world_add_entity(&w, (Vec3){ 20, 20, 0 }, 0.3f, 1.7f);
     Camera c = { { 20, 20 }, { 20, 20 }, 8 };
-    ViewScene scene = { &w, &c, 1.0f };
+    ViewScene scene = { &w, &c, 1.0f, NULL };
     ViewOut out;
     if (!view_out_init(&out, 40, 20)) {
         CHECK(false, "view_out_init");

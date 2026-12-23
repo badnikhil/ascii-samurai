@@ -22,6 +22,7 @@ void scene_init(Scene *s, uint32_t seed, ViewKind view, float cells_per_metre) {
     s->base_cells_per_metre = cells_per_metre;
     s->view = view;
     s->zoom = 0;
+    s->ground_debug = NULL;
 }
 
 void scene_apply_input(Scene *s, const Input *in) {
@@ -46,7 +47,7 @@ void scene_step(Scene *s) {
 }
 
 void scene_draw(const Scene *s, float alpha, ViewOut *out) {
-    ViewScene scene = { &s->world, &s->camera, alpha };
+    ViewScene scene = { &s->world, &s->camera, alpha, s->ground_debug };
     view_draw(view_of(s->view), &scene, out);
 }
 

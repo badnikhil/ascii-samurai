@@ -6,6 +6,8 @@
 #include <string.h>
 
 #include "glr.h"
+#include "ground.h"
+#include "ground_debug.h"
 #include "platform.h"
 #include "scene.h"
 #include "selftest.h"
@@ -37,6 +39,8 @@ typedef struct {
     Atlas world_atlas, fine_atlas;
     ViewOut out;
     Scene scene;
+    GroundGrid ground;
+    GroundDebug ground_debug;
     Input in;
     double ms_step, ms_draw, ms_submit, fps;
 } App;
@@ -47,6 +51,7 @@ static bool app_init(App *app);
 static void app_free(App *app);
 static bool open_renderer(App *app, WindowMode mode);
 static void app_step(App *app);
+static void step_ground(App *app);
 static void app_draw(App *app, float alpha);
 static void app_submit(App *app);
 static void draw_hud(App *app);
@@ -146,6 +151,12 @@ static bool app_init(App *app) {
         goto fail;
     }
     scene_init(&app->scene, s->seed, s->view, s->cells_per_metre);
+    const GroundRect terrain_cells = { 0, 0, (int32_t)(TERRAIN_W * GROUND_CELLS_PER_M),
+                                       (int32_t)(TERRAIN_H * GROUND_CELLS_PER_M) };
+    if (!ground_init(&app->ground, terrain_cells) ||
+        !ground_debug_init(&app->ground_debug, &app->ground)) {
+        goto fail;
+    }
     return true;
 fail:
     app_free(app);
@@ -153,6 +164,8 @@ fail:
 }
 
 static void app_free(App *app) {
+    ground_debug_shutdown(&app->ground_debug);
+    ground_shutdown(&app->ground);
     view_out_free(&app->out);
     atlas_free(&app->world_atlas);
     atlas_free(&app->fine_atlas);
@@ -185,11 +198,22 @@ static void app_step(App *app) {
     app->in.pressed[ACT_VIEW] = false;
     app->in.pressed[ACT_ZOOM] = false;
     scene_step(&app->scene);
+    step_ground(app);
     app->ms_step = (platform_seconds() - t0) * MS_PER_S;
+}
+
+/* the ground grid follows the marker; the calendar runs at real speed until the sim has a clock */
+static void step_ground(App *app) {
+    const Entity *marker = &app->scene.world.ents[app->scene.marker];
+    const Vec2 focus = { marker->pos.x, marker->pos.y };
+    ground_step(&app->ground, focus, SIM_DT_S);
+    ground_debug_stain(&app->ground_debug, focus);
+    ground_debug_step(&app->ground_debug, SIM_DT_S);
 }
 
 static void app_draw(App *app, float alpha) {
     double t0 = platform_seconds();
+    app->scene.ground_debug = app->args.debug ? &app->ground_debug : NULL;
     scene_draw(&app->scene, alpha, &app->out);
     if (app->args.debug) {
         draw_hud(app);
@@ -219,6 +243,14 @@ static void draw_hud(App *app) {
              s->world.step);
     grid_text(&app->out.world, (CellPos){ 1, 2 }, line, HUD_COLOUR);
     grid_text(&app->out.world, (CellPos){ 1, 3 }, HUD_KEYS, HUD_DIM);
+    const GroundRect active = app->ground.active;
+    snprintf(
+        line, sizeof line,
+        "ground active x %.0f..%.0f y %.0f..%.0f m  tiles woken %d  last slept %.1f s",
+        (double)((float)active.ix0 * GROUND_CELL_M), (double)((float)active.ix1 * GROUND_CELL_M),
+        (double)((float)active.iy0 * GROUND_CELL_M), (double)((float)active.iy1 * GROUND_CELL_M),
+        app->ground_debug.wake_count, (double)app->ground_debug.last_slept_s);
+    grid_text(&app->out.world, (CellPos){ 1, 4 }, line, HUD_COLOUR);
 }
 
 static int run_headless(App *app) {

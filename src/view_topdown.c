@@ -25,6 +25,10 @@ static Rgb shaded(Rgb c, float shade);
 void view_topdown_draw(const ViewScene *scene, ViewOut *out) {
     Projection p = projection_of(scene, &out->world, &out->scroll);
     draw_ground(scene, &p, out);
+    if (scene->ground_debug) {
+        GroundTopdownFrame frame = { p.cpm, p.rpm, p.rpm * OBLIQUE_Z, p.origin_col, p.origin_row };
+        ground_debug_draw_topdown(scene->ground_debug, &scene->world->terrain, frame, &out->world);
+    }
     draw_entities(scene, &p, &out->fine);
 }
 

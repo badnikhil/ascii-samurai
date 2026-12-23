@@ -21,6 +21,7 @@ typedef struct {
     ViewKind view;
     int32_t zoom; /* index into the zoom factors */
     float base_cells_per_metre;
+    const GroundDebug *ground_debug; /* borrowed; NULL = the ground debug layer is not drawn */
 } Scene;
 
 void scene_init(Scene *s, uint32_t seed, ViewKind view, float cells_per_metre);

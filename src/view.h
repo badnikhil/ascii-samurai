@@ -8,6 +8,7 @@
 #include <stdint.h>
 
 #include "grid.h"
+#include "ground_debug.h"
 #include "vec.h"
 #include "view_kind.h"
 #include "world.h"
@@ -24,7 +25,8 @@ typedef struct {
 typedef struct { /* what a view sees for one display frame */
     const World *world;
     const Camera *camera;
-    float alpha; /* 0..1 between the previous and the current sim step */
+    float alpha;                     /* 0..1 between the previous and the current sim step */
+    const GroundDebug *ground_debug; /* borrowed; NULL = the ground debug layer is off */
 } ViewScene;
 
 typedef struct {        /* what a view produces; owned storage, init/free pair */
