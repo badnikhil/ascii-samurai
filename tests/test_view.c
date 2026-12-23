@@ -28,6 +28,7 @@ static const float ZOOM_CPM[ZOOM_STEPS] = { 8, 16, 32 };
 
 static int32_t test_view_centres_marker(void);
 static int32_t test_topdown_ground_has_no_holes(void);
+static int32_t test_side_ground_is_solid_down_to_the_bottom_row(void);
 static int32_t test_topdown_hill_below_the_screen_is_lifted_into_it(void);
 static int32_t test_topdown_level_ground_shows_the_projected_metres(void);
 static int32_t test_topdown_ground_matches_a_fine_march(void);
@@ -44,6 +45,7 @@ static uint32_t scene_hash_after(const Settings *st, ViewKind view, int32_t step
 
 int32_t test_view_run(const Settings *st) {
     return test_view_centres_marker() + test_topdown_ground_has_no_holes() +
+           test_side_ground_is_solid_down_to_the_bottom_row() +
            test_topdown_hill_below_the_screen_is_lifted_into_it() +
            test_topdown_level_ground_shows_the_projected_metres() +
            test_topdown_ground_matches_a_fine_march() +
@@ -111,6 +113,41 @@ static int32_t test_topdown_ground_has_no_holes(void) {
             holes += count_holes(&out.world);
         }
         CHECK(holes == 0, "topdown: no cell is left unwritten");
+    }
+    view_out_free(&out);
+    return failures;
+}
+
+/* side view: from the first land in a column down to the bottom row there is no gap, neither in
+ * the cross-section nor between it and the land that rises further back */
+static int32_t test_side_ground_is_solid_down_to_the_bottom_row(void) {
+    int32_t failures = 0;
+    static const Vec3 SPOTS[] = { { HILL_X_M, HILL_Y_M - 20, 0 },
+                                  { HILL_X_M + 5, HILL_Y_M - 6, 0 },
+                                  { 126.5f, 1, 0 } };
+    World w;
+    world_init(&w, 1);
+    ViewOut out;
+    if (!view_out_init(&out, SCREEN_COLS, SCREEN_ROWS)) {
+        CHECK(false, "view_out_init");
+        return failures;
+    }
+    for (int32_t i = 0; i < ZOOM_STEPS * (int32_t)(sizeof SPOTS / sizeof SPOTS[0]); i++) {
+        Vec3 spot = SPOTS[i / ZOOM_STEPS];
+        spot.z = terrain_height(&w.terrain, spot.x, spot.y);
+        Camera camera = { spot, spot, ZOOM_CPM[i % ZOOM_STEPS] };
+        ViewScene scene = { &w, &camera, 1.0f, spot };
+        view_draw(VIEW_SIDE, &scene, &out);
+        const Cell *cells = out.world.cells;
+        int32_t gaps = 0, last_row = (out.world.rows - 1) * out.world.cols;
+        for (int32_t cell = 0; cell < last_row; cell++) {
+            gaps +=
+                cells[cell].glyph != GLYPH_NONE && cells[cell + out.world.cols].glyph == GLYPH_NONE;
+        }
+        for (int32_t col = 0; col < out.world.cols; col++) {
+            gaps += cells[last_row + col].glyph == GLYPH_NONE;
+        }
+        CHECK(gaps == 0, "side: the ground is solid down to the bottom row");
     }
     view_out_free(&out);
     return failures;

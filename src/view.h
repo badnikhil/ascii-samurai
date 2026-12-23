@@ -15,7 +15,7 @@
 #include "world.h"
 
 #define FINE_SCALE 2  /* the figure grid is this many times finer than the world grid */
-#define HEIGHT_ROWS 5 /* ground-pass scratch: three sample rows and two rows of terrain posts */
+#define HEIGHT_ROWS 5 /* scratch of the top-down ground pass: 3 sample rows, 2 rows of posts */
 
 /* A figure cell is hidden by a world cell only when it is farther by more than this (half a
  * 0.25 m ground cell), so feet win the tie with the ground they stand on. */
