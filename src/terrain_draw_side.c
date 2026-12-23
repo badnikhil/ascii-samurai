@@ -396,11 +396,13 @@ static void rise_to(const SidePass *pass, SideColumns *c, int32_t i, const PostR
     }
     if (top < c->top_row[i]) {
         const float slope = sqrtf(land.to_east * land.to_east + land.to_north * land.to_north);
-        const GroundPlace place = {
-            land.at.z - pass->terrain->sea_level_m,
-            slope + (unit_from_u32(land.key) - 0.5f) * FRAY_SLOPE, 0,
-            BIOME_GROUND[biomes_spot(pass->biomes, (Vec2){ land.at.x, land.at.y }, land.key)]
-        };
+        const float frayed = slope + (unit_from_u32(land.key) - 0.5f) * FRAY_SLOPE;
+        const Vec2 at_m = { land.at.x, land.at.y };
+        /* PERF: rock whatever the map says, so not asked: 0.58 -> 0.47 ms for a picture of rock */
+        const int32_t soil = frayed > GROUND_ROCK_SLOPE
+                                 ? GROUND_EARTH
+                                 : BIOME_GROUND[biomes_spot(pass->biomes, at_m, land.key)];
+        const GroundPlace place = { land.at.z - pass->terrain->sea_level_m, frayed, 0, soil };
         c->paper[i] = far_paper(ground_material_at(place));
         fill_behind(pass, c, i, row, land, top);
         c->top_row[i] = top;
