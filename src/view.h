@@ -46,7 +46,8 @@ typedef struct {
 
 /* the debug layers a scene can show; a new one takes the next bit */
 #define DEBUG_LAYER_WIND 0x01u
-#define DEBUG_LAYER_BONES 0x02u /* the hero as a skeleton instead of a body */
+#define DEBUG_LAYER_BONES 0x02u   /* the hero as a skeleton instead of a body */
+#define DEBUG_LAYER_WEATHER 0x04u /* no drawing: the weather in figures over the picture */
 
 typedef struct { /* what a view sees for one display frame */
     const struct Sim *sim;
