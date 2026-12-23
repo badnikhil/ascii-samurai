@@ -40,7 +40,9 @@ typedef struct {
  * start: a square, walked and run in turn, with a jump every 1.5 s */
 void scene_core_walk(Input *in, uint32_t step);
 
-/* what the keys 1..4 of scene windtunnel do, for any scene that shows something in the wind */
+/* the breeze that scene windtunnel starts with and what its keys 1..4 do, for any scene that shows
+ * something in the wind */
+extern const Vec2 SCENE_START_WIND_MPS;
 void scene_wind_key(Sim *sim, int32_t key);
 #define SCENE_WIND_KEY_NAMES { "stronger wind", "weaker", "turn it", "let it change by itself" }
 

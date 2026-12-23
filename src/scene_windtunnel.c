@@ -8,8 +8,8 @@
 
 /* light air, breeze, strong breeze, gale */
 static const float HELD_WIND_MPS[HELD_WINDS] = { 2, 6, 11, 17 };
-static const Vec2 START_WIND_MPS = { 5.638f, 2.052f }; /* 6 m/s, 20 degrees north of east */
-static const Vec2 EAST = { 1, 0 };                     /* the way a dead calm starts to blow */
+const Vec2 SCENE_START_WIND_MPS = { 5.638f, 2.052f }; /* 6 m/s, 20 degrees north of east */
+static const Vec2 EAST = { 1, 0 };                    /* the way a dead calm starts to blow */
 
 static void setup(Sim *sim);
 static float next_stronger_mps(float mean_mps);
@@ -29,7 +29,7 @@ const SceneDef scene_windtunnel = {
 
 static void setup(Sim *sim) {
     sim_set_calendar(sim, CLOCK_START_DAY_OF_YEAR, CLOCK_NOON_S);
-    wind_set_mean(&sim->wind, START_WIND_MPS);
+    wind_set_mean(&sim->wind, SCENE_START_WIND_MPS);
 }
 
 void scene_wind_key(Sim *sim, int32_t key) {

@@ -72,6 +72,22 @@ TEST_F(Lawn, plucked_tuft_swings_37_percent_past_upright_and_then_14_back) {
     CHECK_NEAR(highest_after / 0.5f, exp(-2 * PI * 0.3 / DAMPED), 0.02);
 }
 
+/* a damping of 0.30 + 0.04 * 5, and of 0.30 for its neighbour in still air */
+TEST_F(Lawn, each_tuft_is_damped_by_the_wind_at_its_own_place) {
+    Grass *grass = &fixture->grass;
+    const int32_t probe = grass_sway_index(grass, PROBE);
+    grass->air_mps[probe] = 5;
+    grass_pluck(grass, (Vec2){ 0.5f, 0 });
+    float windy = 0, calm = 0;
+    for (int32_t i = 0; i < 40; i++) {
+        step(fixture, FOCUS, 1);
+        windy = fminf(windy, grass->lean_x[probe]);
+        calm = fminf(calm, grass->lean_x[probe + 1]);
+    }
+    CHECK_NEAR(windy / -0.5f, exp(-PI * 0.5 / sqrt(1 - 0.25)), 0.02);
+    CHECK_NEAR(calm / -0.5f, exp(-PI * 0.3 / DAMPED), 0.03);
+}
+
 /* 4.6 time constants, where the envelope is at 1 % */
 TEST_F(Lawn, plucked_tuft_is_within_1_percent_after_4_6_time_constants) {
     grass_pluck(&fixture->grass, (Vec2){ 0.5f, 0 });

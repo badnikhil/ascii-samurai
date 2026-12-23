@@ -268,6 +268,18 @@ TEST_F(Lawn, eddies_are_nothing_on_average_and_differ_by_a_tenth_of_the_wind) {
     CHECK_NEAR(extra, 0.1 * (double)eddies->at[PROBE.iy % 64][PROBE.ix % 64], 1e-3);
 }
 
+/* all of the 64 m that are awake, though the pattern is only 16 m wide */
+TEST_F(Field, eddies_shake_every_tuft_of_a_row) {
+    blow_evenly(fixture, (Vec2){ 6, 0 });
+    grass_step_wind(&fixture->grass, &fixture->wind);
+    const GrassEddies *eddies = fixture->grass.eddies;
+    const GroundRect rect = fixture->grass.sway_rect;
+    for (int32_t ix = rect.ix0; ix < rect.ix1; ix++) {
+        const double extra = air(fixture, (GroundCell){ ix, PROBE.iy }) / (6 * SHARE_50_CM) - 1;
+        CHECK_NEAR(extra, 0.1 * (double)eddies->at[PROBE.iy % 64][ix % 64], 1e-3);
+    }
+}
+
 /* 4.25 m east and 1.5 m south of where it was: 17 cells and 6 */
 TEST_F(Lawn, eddies_drift_with_the_air) {
     const GroundCell there = { PROBE.ix + 17, PROBE.iy - 6 };

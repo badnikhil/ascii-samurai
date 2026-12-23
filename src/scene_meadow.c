@@ -7,7 +7,6 @@
 #define HILL_RADIUS_M 9.0f
 
 static const Vec2 HILL_CENTRE_M = { 64.0f, 64.0f };
-static const Vec2 START_WIND_MPS = { 5.638f, 2.052f }; /* 6 m/s, 20 degrees north of east */
 
 static void setup(Sim *sim);
 
@@ -26,5 +25,5 @@ const SceneDef scene_meadow = {
 static void setup(Sim *sim) {
     terrain_add_hill(&sim->terrain, HILL_CENTRE_M, HILL_HEIGHT_M, HILL_RADIUS_M);
     grass_sow(&sim->grass, &sim->terrain);
-    wind_set_mean(&sim->wind, START_WIND_MPS);
+    wind_set_mean(&sim->wind, SCENE_START_WIND_MPS);
 }
