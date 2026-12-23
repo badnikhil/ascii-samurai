@@ -28,10 +28,13 @@
 #define SKY_PATCH_SCALE 2 /* cells to one of the sky grid, each way */
 
 typedef struct {
-    /* these two are one texture: keep them together */
+    /* these three are one texture */
     Rgbf light[SKY_AIR_ROWS][SKY_AIR_COLS]; /* times GlrGrade.air; the top row first */
     /* patch i has the columns from i * SKY_PATCH_COLS on */
     Rgbf patches[SKY_PATCH_ROWS][SKY_AIR_COLS];
+    /* Land on the horizon, from the left to the right edge: r and g are how far down the picture,
+     * 0..1, it begins and ends. It hides what is behind it; r = g: none there. */
+    Rgbf far_land[SKY_AIR_COLS];
     Vec2 patch_at[SKY_PATCHES]; /* top left corners, in their own cells from the picture's */
     float horizon;              /* how far down the picture, 0..1; 0: this view shows no sky */
     float grain; /* how much brighter than the air around them the sky's own glyphs are */

@@ -76,6 +76,11 @@ SkyLight sky_light_from(Vec3 sun_dir, Vec3 moon_dir, float moon_phase_rad) {
     return light;
 }
 
+float sky_light_through_air(float altitude_rad) {
+    const float mass = air_mass(fmaxf(altitude_rad * DEG_PER_RAD, -SUN_RADIUS_DEG));
+    return expf(-CLEAR_SKY_EXTINCTION_PER_AIR_MASS * mass);
+}
+
 Rgbf sky_light_hue_from(float altitude_rad) {
     const float mass = air_mass(fmaxf(altitude_rad * DEG_PER_RAD, -SUN_RADIUS_DEG));
     return rgbf_hue((Rgbf){ expf(RED_OVER_GREEN_PER_AIR_MASS * mass), 1,
@@ -101,8 +106,7 @@ static float sun_lux_at(float altitude_deg) {
     if (risen <= 0) {
         return 0;
     }
-    const float loss = CLEAR_SKY_EXTINCTION_PER_AIR_MASS * air_mass(altitude_deg);
-    return SUN_SPACE_LUX * expf(-loss) * risen;
+    return SUN_SPACE_LUX * sky_light_through_air(altitude_deg / DEG_PER_RAD) * risen;
 }
 
 /* 1 at the zenith, 38 at the horizon; not for altitudes below the disc's last edge */

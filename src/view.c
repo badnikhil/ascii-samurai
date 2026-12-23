@@ -138,9 +138,13 @@ static uint32_t air_hash(const SkyAir *air) {
     if (air->horizon == 0) {
         return 0; /* the rest is of an earlier frame */
     }
-    const uint32_t h = fnv1a_bytes(FNV1A_OFFSET_BASIS, air->light, sizeof air->light);
-    return fnv1a_bytes(fnv1a_bytes(h, air->patches, sizeof air->patches), air->patch_at,
-                       sizeof air->patch_at);
+    uint32_t h = fnv1a_bytes(FNV1A_OFFSET_BASIS, air->light, sizeof air->light);
+    h = fnv1a_bytes(h, air->patches, sizeof air->patches);
+    h = fnv1a_bytes(h, air->far_land, sizeof air->far_land);
+    h = fnv1a_bytes(h, air->patch_at, sizeof air->patch_at);
+    h = fnv1a_bytes(h, &air->horizon, sizeof air->horizon);
+    h = fnv1a_bytes(h, &air->grain, sizeof air->grain);
+    return fnv1a_bytes(h, &air->sea, sizeof air->sea);
 }
 
 ViewFrame view_hero_frame(const ViewFrame *frame) {

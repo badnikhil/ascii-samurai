@@ -455,12 +455,13 @@ TEST_F(Picture, colours_of_the_air_blend_from_its_corners) {
     CHECK_NEAR(left.b, 64, 1);
 }
 
-/* the horizon's own colour goes on below it; the sea shows the sky upside down, and darker */
+/* The horizon's own colour goes on below it. The sea shows the sky upside down, and takes 0.42,
+ * 0.55 and 0.62 of red, green and blue: 0.021, 0.0275 and 0.031 roll off to 43.7, 49.2 and 51.9. */
 TEST_F(Picture, sea_below_the_horizon_mirrors_the_sky) {
     open_sky(fixture);
     for (int32_t col = 0; col < SKY_AIR_COLS; col++) {
         for (int32_t row = SKY_AIR_ROWS * 3 / 4; row < SKY_AIR_ROWS; row++) {
-            fixture->out.air.light[row][col] = (Rgbf){ 0, 1, 0 }; /* low in the sky */
+            fixture->out.air.light[row][col] = (Rgbf){ 1, 1, 1 }; /* low in the sky */
         }
     }
     Rgb haze, sea, far_down;
@@ -469,7 +470,9 @@ TEST_F(Picture, sea_below_the_horizon_mirrors_the_sky) {
     CHECK_NEAR(haze.g, 64, 1);
     fixture->out.air.sea = true;
     REQUIRE(render_and_read(fixture, near, &sea));
-    CHECK(sea.g > 30 && sea.g < 60);
+    CHECK_NEAR(sea.r, 43.2, 1);
+    CHECK_NEAR(sea.g, 48.7, 1);
+    CHECK_NEAR(sea.b, 51.4, 1);
     REQUIRE(render_and_read(fixture, (PixelRect){ 0, FB_H - 3, FB_W, FB_H }, &far_down));
     CHECK(far_down.r > 30 && far_down.g < 5);
 }
@@ -500,6 +503,58 @@ TEST_F(Picture, glyphs_of_the_sky_stand_out_by_their_grain_above_the_horizon_onl
     CHECK(grainy.r > RED_LIGHT + 2);
     CHECK_INT(grainy.g, 0);
     CHECK_NEAR(below.r, RED_LIGHT, 1);
+}
+
+TEST_F(Picture, far_sea_has_waves) {
+    open_sky(fixture);
+    fixture->out.air.sea = true;
+    Rgb calm, waves;
+    REQUIRE(render_and_read(fixture, SKY_BELOW, &calm));
+    make_glyph_solid(&fixture->world, '~');
+    make_glyph_solid(&fixture->world, '-');
+    make_glyph_solid(&fixture->world, '_');
+    REQUIRE(reopen_with_new_atlas(fixture));
+    REQUIRE(render_and_read(fixture, SKY_BELOW, &waves));
+    CHECK(waves.r > calm.r);
+}
+
+TEST_F(Picture, view_without_a_sky_shows_nothing_of_the_last_one) {
+    open_sky(fixture);
+    const PixelRect all = { 0, 0, FB_W, FB_H };
+    Rgb sky, none;
+    REQUIRE(render_and_read(fixture, all, &sky));
+    CHECK_NEAR(sky.g, 0, 1);
+    fixture->out.air.horizon = 0;
+    REQUIRE(render_and_read(fixture, all, &none));
+    CHECK_NEAR(none.r, 64, 1);
+    CHECK_NEAR(none.g, 64, 1);
+}
+
+/* From pixel row 18 to 30, over the horizon at 24. Its colour is three quarters of the matter,
+ * tinted, and a quarter of the horizon's red light: 0.0365, 0.0375 and 0.0225 roll off
+ * to 55.7, 56.4 and 45.0. */
+TEST_F(Picture, far_land_hides_the_sky_the_sea_and_all_in_them) {
+    open_sky(fixture);
+    fixture->grade.matter = (Rgbf){ 0.04f, 0.04f, 0.04f };
+    fixture->out.air.sea = true;
+    for (int32_t col = 0; col < SKY_AIR_COLS; col++) {
+        fixture->out.air.far_land[col] = (Rgbf){ 18.0f / FB_H, 30.0f / FB_H, 0 };
+    }
+    sky_put(&fixture->out.sky, (ScreenPos){ 2, 1, 1 }, cell_of('#', INK)); /* rows 12 to 23 */
+    put_patch_cell(fixture, 0, (Rgbf){ 1, 1, 1 });
+    fixture->out.air.patch_at[0] = (Vec2){ 12, 3 }; /* rows 18 to 23 */
+    Rgb land, star, over, under;
+    REQUIRE(render_and_read(fixture, (PixelRect){ 0, 18, FB_W, 30 }, &land));
+    CHECK_NEAR(land.r, 55.2, 1);
+    CHECK_NEAR(land.g, 55.9, 1);
+    CHECK_NEAR(land.b, 44.5, 1);
+    REQUIRE(render_and_read(fixture, (PixelRect){ 12, 12, 18, 18 }, &star));
+    CHECK_NEAR(star.b, INK.b, 1);
+    REQUIRE(render_and_read(fixture, (PixelRect){ 30, 16, FB_W, 18 }, &over));
+    CHECK_NEAR(over.r, RED_LIGHT, 1);
+    CHECK_NEAR(over.g, 0, 1);
+    REQUIRE(render_and_read(fixture, (PixelRect){ 0, 30, FB_W, 32 }, &under));
+    CHECK_NEAR(under.g, 0, 1);
 }
 
 TEST_F(Picture, patch_of_the_sky_covers_stars_and_later_patches) {

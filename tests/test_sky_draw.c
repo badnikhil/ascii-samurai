@@ -213,6 +213,45 @@ TEST(air_is_brightest_where_the_sun_is_shown) {
     CHECK_REL(air->horizon, HORIZON_ROW / (ROWS - 1.0f), 1e-5f);
 }
 
+/* full moon at midnight, low in the summer's south: its halo stands round the disc on the screen */
+TEST(halo_of_the_moon_is_where_the_moon_is_shown) {
+    const SkyAir *air = air_of(light_at(FULL_MOON_DAY, 0.2));
+    int32_t best = 0;
+    for (int32_t i = 0; i < SKY_AIR_ROWS * SKY_AIR_COLS; i++) {
+        const Rgbf *cells = air->light[0];
+        best = rgbf_luminance(cells[i]) > rgbf_luminance(cells[best]) ? i : best;
+    }
+    const ScreenPos moon = middle_of(air, SKY_PATCH_MOON);
+    CHECK_NEAR(best % SKY_AIR_COLS * 4, moon.col, 4);
+    CHECK_NEAR(best / SKY_AIR_COLS * (HORIZON_ROW / 32.0f), moon.row, 3);
+}
+
+/* the evening of the new moon, 20 hours old: nothing of it. Two evenings later it is there. */
+TEST(moon_within_a_day_of_new_is_not_seen) {
+    float brightest[2] = { 0, 0 };
+    const double evenings[2] = { 172, 174 };
+    for (int32_t e = 0; e < 2; e++) {
+        const SkyAir *air = air_of(light_at((int32_t)evenings[e], 19.7));
+        for (int32_t i = 0; i < SKY_PATCH_COLS * SKY_PATCH_ROWS; i++) {
+            const Rgbf cell =
+                patch_light(air, SKY_PATCH_MOON, i % SKY_PATCH_COLS, i / SKY_PATCH_COLS);
+            brightest[e] = fmaxf(brightest[e], cell.r);
+        }
+    }
+    CHECK_NEAR(brightest[0], 0, 0.0);
+    CHECK(brightest[1] > 0.5f);
+}
+
+/* 0.21 per air mass, 12 of them at 4 degrees and 1.15 at 60: a tenth of the light */
+TEST(light_of_the_earth_on_a_low_moon_is_lost_in_the_air) {
+    SkyLight high = night_with_moon(2.6f), low = high;
+    high.moon_dir = (Vec3){ -0.5f, 0, 0.866f };
+    low.moon_dir = (Vec3){ -0.9976f, 0, 0.0698f };
+    const float seen_high = patch_light(air_of(high), SKY_PATCH_MOON, 10, 2).b;
+    const float seen_low = patch_light(air_of(low), SKY_PATCH_MOON, 10, 2).b;
+    CHECK(seen_low < 0.15f * seen_high && seen_low > 0.05f * seen_high);
+}
+
 TEST(glyphs_of_the_sky_are_gone_before_the_first_star) {
     CHECK(air_of(light_at(SUMMER_DAY, 12))->grain > 0.5f);
     for (double hour = 19; hour < 21; hour += 0.02) {

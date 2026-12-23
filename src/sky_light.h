@@ -22,7 +22,9 @@ SkyLight sky_light_at(const SimClock *clock); /* at SITE_LATITUDE_RAD */
 /* the same for any place of the two; phase as moon_phase_angle_rad gives it */
 SkyLight sky_light_from(Vec3 sun_dir, Vec3 moon_dir, float moon_phase_rad);
 
-/* what is left of white light, luminance 1, on its way down through the air from this altitude */
+/* The way of light down through a clear sky from this altitude: the part that arrives, 0..1, and
+ * what is left of the colour of white light, luminance 1. */
+float sky_light_through_air(float altitude_rad);
 Rgbf sky_light_hue_from(float altitude_rad);
 float sky_light_ground_lux(const SkyLight *light); /* all of it, on level ground */
 /* Lux times colour on a surface of no particular direction: half level ground, half an upright

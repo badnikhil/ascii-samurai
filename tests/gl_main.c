@@ -145,6 +145,18 @@ TEST(printed_hash_covers_every_grid_of_the_picture_and_the_air) {
     before = view_out_hash(&out);
     out.air.patch_at[SKY_PATCH_MOON].x = 1;
     CHECK(view_out_hash(&out) != before);
+    before = view_out_hash(&out);
+    out.air.far_land[7].r = 0.5f;
+    CHECK(view_out_hash(&out) != before);
+    before = view_out_hash(&out);
+    out.air.horizon = 0.6f;
+    CHECK(view_out_hash(&out) != before);
+    before = view_out_hash(&out);
+    out.air.grain = 0.5f;
+    CHECK(view_out_hash(&out) != before);
+    before = view_out_hash(&out);
+    out.air.sea = true;
+    CHECK(view_out_hash(&out) != before);
     view_out_free(&out);
 }
 

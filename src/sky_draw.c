@@ -19,7 +19,10 @@
 #define MOON_LUMINANCE 2500.0f
 #define EARTHSHINE_LUMINANCE 0.5f
 #define EARTHSHINE_SHOWN 0.3f /* linear, on the thinnest moon of a dark night */
-#define MOON_SEA_ALBEDO 0.5f  /* its dark plains, of the bright lands round them */
+/* Nobody sees the moon within a day of new: its lit part, 0..1, one day and 1.3 days after. */
+#define MOON_FIRST_SEEN 0.0115f
+#define MOON_WELL_SEEN 0.02f
+#define MOON_SEA_ALBEDO 0.5f /* its dark plains, of the bright lands round them */
 static const Rgbf MOON = { 1, 0.92f, 0.76f };
 static const Rgbf EARTHSHINE = { 0.35f, 0.45f, 0.65f };
 
@@ -33,7 +36,6 @@ typedef struct {       /* one cell of a disc */
 } DiscCell;
 
 static void draw_air(const SkyLight *light, SkyFrame sky, const ViewFrame *frame, SkyAir *air);
-static Vec3 direction_at(SkyFrame sky, ScreenPos at);
 static Vec2 disc_corner(ScreenPos middle);
 static void draw_sun(const SkyLight *light, SkyAir *air);
 static void draw_moon(const SkyLight *light, Vec2 lit_toward, SkyAir *out);
@@ -61,15 +63,15 @@ ScreenPos sky_body_at(SkyFrame sky, Vec3 toward) {
 }
 
 static void draw_air(const SkyLight *light, SkyFrame sky, const ViewFrame *frame, SkyAir *air) {
-    const SkyDome dome = sky_dome_of(light, direction_at(sky, sky_body_at(sky, light->sun_dir)),
-                                     direction_at(sky, sky_body_at(sky, light->moon_dir)));
+    const SkyDome dome = sky_dome_of(light, sky_direction_at(sky, sky_body_at(sky, light->sun_dir)),
+                                     sky_direction_at(sky, sky_body_at(sky, light->moon_dir)));
     const float cols = (float)(frame->cols - 1) / (SKY_AIR_COLS - 1);
     const float rows = sky.row / (SKY_AIR_ROWS - 1);
     for (int32_t row = 0; row < SKY_AIR_ROWS; row++) {
         float r[SKY_AIR_COLS], g[SKY_AIR_COLS], b[SKY_AIR_COLS];
         for (int32_t col = 0; col < SKY_AIR_COLS; col++) {
             const ScreenPos at = { (float)col * cols, (float)row * rows, 0 };
-            const Rgbf light_there = sky_dome_light(&dome, direction_at(sky, at));
+            const Rgbf light_there = sky_dome_light(&dome, sky_direction_at(sky, at));
             r[col] = light_there.r;
             g[col] = light_there.g;
             b[col] = light_there.b;
@@ -81,14 +83,6 @@ static void draw_air(const SkyLight *light, SkyFrame sky, const ViewFrame *frame
     air->horizon = sky.row / (float)(frame->rows - 1);
     const float day = logf(light->sky_lux / GRAIN_NONE_LUX) / logf(GRAIN_FULL_LUX / GRAIN_NONE_LUX);
     air->grain = GRAIN_BY_DAY * clampf(day, 0, 1);
-}
-
-/* the way back from sky_project */
-static Vec3 direction_at(SkyFrame sky, ScreenPos at) {
-    const float right = (at.col - sky.col) / sky.cols_per_unit;
-    const float up = (sky.row - at.row) * CELL_ASPECT / sky.cols_per_unit;
-    const float north = 2 / (1 + right * right + up * up) - 1;
-    return (Vec3){ right * (1 + north), north, up * (1 + north) };
 }
 
 /* the disc fills its patch */
@@ -109,15 +103,19 @@ static void draw_sun(const SkyLight *light, SkyAir *air) {
 
 static void draw_moon(const SkyLight *light, Vec2 lit_toward, SkyAir *out) {
     const float sky_luminance = light->sky_lux / PI_F;
+    const float full = moon_illuminated_fraction(light->moon_phase_rad), dark = 1 - full;
+    const float found = clampf((full - MOON_FIRST_SEEN) / (MOON_WELL_SEEN - MOON_FIRST_SEEN), 0, 1);
+    const float altitude_rad = celestial_altitude_rad(light->moon_dir);
+    const Rgbf hue = washed_out(sky_light_hue_from(altitude_rad));
     const float seen = MOON_LUMINANCE / (MOON_LUMINANCE + sky_luminance);
-    const Rgbf air = sky_light_hue_from(celestial_altitude_rad(light->moon_dir));
-    const Rgbf sunlit = rgbf_scaled(rgbf_times(MOON, washed_out(air)), seen);
+    const Rgbf sunlit = rgbf_scaled(rgbf_times(MOON, hue), found * seen);
 
-    /* the earth over the moon is as full as the moon is thin, and dims faster than its lit part */
-    const float dark = 1 - moon_illuminated_fraction(light->moon_phase_rad);
-    const float full_earth = dark * dark * dark, luminance = EARTHSHINE_LUMINANCE * full_earth;
-    const float earth_seen = full_earth * luminance / (luminance + sky_luminance);
-    const Rgbf earthlit = rgbf_scaled(EARTHSHINE, EARTHSHINE_SHOWN * earth_seen);
+    /* The earth over the moon is as full as the moon is thin, and dims faster than its lit part. So
+     * faint a light does not get through the long way low down. */
+    const float earth = dark * dark * dark * sky_light_through_air(altitude_rad);
+    const float earth_seen =
+        EARTHSHINE_LUMINANCE * earth / (EARTHSHINE_LUMINANCE * earth + sky_luminance);
+    const Rgbf earthlit = rgbf_scaled(EARTHSHINE, EARTHSHINE_SHOWN * found * earth * earth_seen);
     for (int32_t i = 0; i < SKY_PATCH_COLS * SKY_PATCH_ROWS; i++) {
         const DiscCell cell = disc_cell(i, lit_toward, light->moon_phase_rad);
         const Rgbf mix =
@@ -127,8 +125,8 @@ static void draw_moon(const SkyLight *light, Vec2 lit_toward, SkyAir *out) {
     }
 }
 
-/* A cell that the edge runs through is dimmer: so the rim is round and the thinnest moon an
- * unbroken line. Counts sample points. The line between day and night on the disc is half an
+/* A cell that the edge runs through is dimmer: so the rim is round, and a thin moon a line with few
+ * gaps. Counts sample points. The line between day and night on the disc is half an
  * ellipse: with u towards the sun and v across it, 1 on the rim, a point is lit when u >
  * -cos(phase) sqrt(1 - v^2). */
 static DiscCell disc_cell(int32_t index, Vec2 lit_toward, float phase_rad) {

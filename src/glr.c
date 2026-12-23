@@ -20,7 +20,14 @@
 #define PLATE_KEEP "0.3" /* how much of the layers below shows through an overlay's plate */
 #define PLATE_TINT "vec3(6.0, 8.0, 12.0) / 255.0" /* and what the plate adds to it */
 #define UNITS_PER_LAYER 3                         /* cells, atlas, flags */
-#define AIR_TEXTURE_ROWS (SKY_AIR_ROWS + SKY_PATCH_ROWS)
+/* light, patches and far_land of a SkyAir, one below the other */
+#define AIR_TEXTURE_ROWS (SKY_AIR_ROWS + SKY_PATCH_ROWS + 1)
+typedef char sky_air_begins_with_its_texture
+    [offsetof(SkyAir, patch_at) == sizeof(Rgbf) * AIR_TEXTURE_ROWS * SKY_AIR_COLS ? 1 : -1];
+#define FAR_LAND_TINT "vec3(0.8, 1.25, 0.75)" /* of bare matter: it is overgrown */
+#define FAR_LAND_HAZE "0.25" /* so much of the horizon's light lies before the far land */
+#define FAR_LAND_GRAIN "0.5"
+#define FAR_LAND_GRAIN_GLYPHS "(14, 26, 14, 12, 26)" /* . : . , : */
 #define SEA_TINT "vec3(0.42, 0.55, 0.62)" /* of the sky it mirrors; the rest goes into the water */
 #define SEA_GRAIN "1.1" /* how much brighter its waves are than the water */
 #define GRAIN_ONE_IN "16u" /* so many of this many cells have a glyph: */
@@ -139,16 +146,27 @@ static const char *GLYPH_HEAD =
     "  else col.rgb = pow(min(pow(max(col.rgb, 0.0), vec3(2.2)) + glow, 1.0), vec3(1.0 / 2.2));\n"
     "}\n"
     /* The colour of the sky, and its own glyphs, one for good in some of the cells: only their
-     * brightness changes, with the air's. The sea is the sky upside down, darker, with waves. */
+     * brightness changes, with the air's. The sea is the sky upside down, darker, with waves. The
+     * far land hides both and everything else in the sky. */
     "void open_air(sampler2D atlas, vec2 cell, vec2 px) {\n"
     "  if (uSky.x == 0.0) return;\n"
-    "  bool isBelow = px.y >= uSky.x, isSea = isBelow && uSky.z > 0.0;\n"
-    "  float down = isBelow ? (isSea ? 2.0 * uSky.x - px.y : uSky.x) : px.y;\n"
     "  const vec2 NET = vec2(" GLSL_INT(SKY_AIR_COLS) ", " GLSL_INT(SKY_AIR_ROWS) ");\n"
-    "  vec2 at = vec2(px.x / uFb.x, down / uSky.x) * (NET - 1.0) + 0.5;\n"
-    "  air *= texture(uAirNet, at / vec2(textureSize(uAirNet, 0))).rgb;\n"
-    "  if (isSea) air *= " SEA_TINT ";\n"
-    "  float grain = isSea ? " SEA_GRAIN " : isBelow ? 0.0 : uSky.y;\n"
+    "  vec2 texel = 1.0 / vec2(textureSize(uAirNet, 0));\n"
+    "  float right = px.x / uFb.x * (NET.x - 1.0) + 0.5;\n"
+    "  vec2 land = texture(uAirNet, vec2(right, float(textureSize(uAirNet, 0).y) - 0.5) * texel).rg * uFb.y;\n"
+    "  bool isLand = px.y >= land.x && px.y < land.y;\n"
+    "  bool isBelow = px.y >= uSky.x, isSea = isBelow && uSky.z > 0.0;\n"
+    "  float down = isLand || isBelow && !isSea ? uSky.x : isSea ? 2.0 * uSky.x - px.y : px.y;\n"
+    "  air *= texture(uAirNet, vec2(right, down / uSky.x * (NET.y - 1.0) + 0.5) * texel).rgb;\n"
+    "  float grain = isBelow ? 0.0 : uSky.y;\n"
+    "  if (isLand) {\n"
+    "    isCovered = true;\n"
+    "    air = mix(uMatter.rgb * " FAR_LAND_TINT ", air, " FAR_LAND_HAZE ");\n"
+    "    grain = " FAR_LAND_GRAIN ";\n"
+    "  } else if (isSea) {\n"
+    "    air *= " SEA_TINT ";\n"
+    "    grain = " SEA_GRAIN ";\n"
+    "  }\n"
     "  if (grain == 0.0) return;\n"
     "  vec2 c = floor(px / cell), q = px / cell - c;\n"
     "  uint n = uint(c.x) * 73856093u ^ uint(c.y) * 19349663u;\n"
@@ -156,7 +174,8 @@ static const char *GLYPH_HEAD =
     "  n ^= n >> 16;\n"
     "  int pick = int(n % " GRAIN_ONE_IN ");\n"
     "  if (pick >= " GRAIN_GLYPHS ") return;\n"
-    "  int g = isSea ? int[]" SEA_GRAIN_GLYPHS "[pick] : int[]" SKY_GRAIN_GLYPHS "[pick];\n"
+    "  int g = isLand  ? int[]" FAR_LAND_GRAIN_GLYPHS "[pick]\n"
+    "          : isSea ? int[]" SEA_GRAIN_GLYPHS "[pick] : int[]" SKY_GRAIN_GLYPHS "[pick];\n"
     "  float ink = texture(atlas, vec2((float(g) + q.x) / uGlyphs, q.y)).r;\n"
     "  float strength = float((n >> 8) & 255u) / 255.0;\n"
     "  air *= 1.0 + grain * (0.4 + 0.6 * strength) * step(0.5, ink);\n"
@@ -181,7 +200,7 @@ static const char *GLYPH_HEAD =
     "         vec2 px, vec4 col) {\n"
     "  if (isSolid || col.a > 0.0) return;\n"
     "  open_air(atlas, cell, px);\n"
-    "  patches(cell, px);\n"
+    "  if (!isCovered) patches(cell, px);\n"
     "  if (isCovered) return;\n"
     "  vec2 home = floor(px / cell);\n"
     "  if (texture(state, (home + 0.5) / grid).r == 0.0) return;\n"
@@ -567,7 +586,7 @@ static void air_upload(const SkyAir *air) {
     glActiveTexture(GL_TEXTURE0 + (GLenum)air_unit());
     glBindTexture(GL_TEXTURE_2D, R.air_tex);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, SKY_AIR_COLS, AIR_TEXTURE_ROWS, GL_RGB, GL_FLOAT,
-                    air->light);
+                    air); /* its first rows, see AIR_TEXTURE_ROWS */
 }
 
 static bool texture_create(GLuint *out_tex, int32_t unit) {

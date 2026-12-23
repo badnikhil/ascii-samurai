@@ -194,7 +194,6 @@ TEST(topdown_island_has_no_holes) {
     scene_shutdown(&scene);
 }
 
-/* z = 0 along x = 62 or y = 62, rising by `rise` metres per metre */
 /* the far sea is there where the world has one, and the view from above has no sky */
 TEST(side_view_looks_out_on_the_sea_of_an_island_and_on_none_elsewhere) {
     static Sim sim;
@@ -215,6 +214,7 @@ TEST(side_view_looks_out_on_the_sea_of_an_island_and_on_none_elsewhere) {
     sim_shutdown(&sim);
 }
 
+/* z = 0 along x = 62 or y = 62, rising by `rise` metres per metre */
 static void beach(Sim *sim, Vec2 rise) {
     ground_level(sim, 0);
     Terrain *t = &sim->terrain;
