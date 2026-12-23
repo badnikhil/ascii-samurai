@@ -68,5 +68,13 @@ stick's travel that reads as centred (0 to 0.9).
     make bench      # CPU ms per system (mean + worst) and GPU ms per frame against the 4 ms budget
     make stills     # headless: build/still-topdown.ppm and build/still-side.ppm at step 300
     ./game --headless --frames 600 --view side --dump 300:build/x.ppm   # any still from the scripted run
+    ./game --record build/run.script              # play; every step's input is saved on exit
+    ./game --headless --frames 600 --play build/run.script   # the same run again, step for step
 
 Headless simulation needs no display; the GL picture check and the stills open a hidden window.
+
+An input script is a text file with one line per 60 Hz step: the move and aim vectors, the throw charge,
+then the actions by name (`run` = held, `+jump` = pressed this step, `-throw` = released this step). The
+same seed and the same script give the same run, so `--play` under `--headless` prints the same grid hash
+as the session that was recorded. Recording holds half an hour of play; past the end of a script the
+played input is neutral.

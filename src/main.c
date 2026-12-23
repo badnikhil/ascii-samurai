@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "glr.h"
+#include "input_script.h"
 #include "platform.h"
 #include "scene.h"
 #include "selftest.h"
@@ -18,6 +19,7 @@
 #define HUD_LINE_CHARS 200
 #define PATH_CHARS 64
 #define MS_PER_S 1000.0
+#define SCRIPT_MAX_STEPS (30 * 60 * SIM_HZ) /* half an hour of play, about 14 MB */
 
 static const Rgb HUD_COLOUR = { 160, 160, 170 };
 static const Rgb HUD_DIM = { 110, 110, 120 };
@@ -29,6 +31,7 @@ typedef struct {
     int32_t frames;
     int32_t ndump, dump_frame[MAX_DUMPS];
     const char *dump_path[MAX_DUMPS];
+    const char *record_path, *play_path; /* input scripts; at most one of the two */
 } Args;
 
 typedef struct {
@@ -39,6 +42,7 @@ typedef struct {
     Scene scene;
     InputState *input;
     Input in;
+    InputScript script; /* the steps being recorded or played */
     double ms_step, ms_draw, ms_submit, fps;
 } App;
 
@@ -48,6 +52,8 @@ static bool app_init(App *app);
 static void app_free(App *app);
 static bool open_renderer(App *app, WindowMode mode);
 static void app_step(App *app);
+static void app_use_script(App *app);
+static bool save_recording(const App *app);
 static void app_draw(App *app, float alpha);
 static void app_submit(App *app);
 static void draw_hud(App *app);
@@ -75,6 +81,9 @@ int main(int argc, char **argv) {
         rc = bench_run(&app->settings);
     } else if (app_init(app)) {
         rc = app->args.headless ? run_headless(app) : run_window(app);
+        if (!save_recording(app)) {
+            rc = 1;
+        }
         app_free(app);
     }
     free(app);
@@ -88,7 +97,8 @@ static bool parse_args(App *app, int argc, char **argv) {
     for (int i = 1; i < argc; i++) {
         const char *key = argv[i], *value = i + 1 < argc ? argv[i + 1] : NULL;
         bool takes_value = value && (!strcmp(key, "--view") || !strcmp(key, "--frames") ||
-                                     !strcmp(key, "--seed") || !strcmp(key, "--dump"));
+                                     !strcmp(key, "--seed") || !strcmp(key, "--dump") ||
+                                     !strcmp(key, "--record") || !strcmp(key, "--play"));
         if (!strcmp(key, "--headless")) {
             a->headless = true;
         } else if (!strcmp(key, "--test")) {
@@ -113,12 +123,17 @@ static bool parse_args(App *app, int argc, char **argv) {
             if (!parse_dump(a, value)) {
                 return false;
             }
+        } else if (takes_value && !strcmp(key, "--record")) {
+            a->record_path = value;
+        } else if (takes_value && !strcmp(key, "--play")) {
+            a->play_path = value;
         } else {
             return false;
         }
         i += takes_value;
     }
-    return s->cell_w % FINE_SCALE == 0 && s->cell_h % FINE_SCALE == 0 && s->fb_w > 0 && s->fb_h > 0;
+    return s->cell_w % FINE_SCALE == 0 && s->cell_h % FINE_SCALE == 0 && s->fb_w > 0 &&
+           s->fb_h > 0 && !(a->record_path && a->play_path);
 }
 
 static bool parse_dump(Args *a, const char *spec) { /* "<frame>:<path.ppm>" */
@@ -150,6 +165,17 @@ static bool app_init(App *app) {
     if (!app->input) {
         goto fail;
     }
+    bool scripted = app->args.record_path || app->args.play_path;
+    if (scripted && !input_script_init(&app->script, SCRIPT_MAX_STEPS)) {
+        goto fail;
+    }
+    if (app->args.play_path && !input_script_load(&app->script, app->args.play_path)) {
+        goto fail;
+    }
+    /* writes the still empty script now: a path that cannot be written must not cost a session */
+    if (app->args.record_path && !input_script_save(&app->script, app->args.record_path)) {
+        goto fail;
+    }
     scene_init(&app->scene, s->seed, s->view, s->cells_per_metre);
     return true;
 fail:
@@ -158,6 +184,7 @@ fail:
 }
 
 static void app_free(App *app) {
+    input_script_shutdown(&app->script);
     input_destroy(app->input);
     view_out_free(&app->out);
     atlas_free(&app->world_atlas);
@@ -186,9 +213,34 @@ static bool open_renderer(App *app, WindowMode mode) {
 
 static void app_step(App *app) {
     double t0 = platform_seconds();
+    app_use_script(app);
     scene_apply_input(&app->scene, &app->in);
     scene_step(&app->scene);
     app->ms_step = (platform_seconds() - t0) * MS_PER_S;
+}
+
+/* a script being played replaces the step's input; one being recorded keeps a copy of it */
+static void app_use_script(App *app) {
+    if (app->args.play_path) {
+        app->in = input_script_at(&app->script, app->scene.world.step);
+    } else if (app->args.record_path) {
+        input_script_append(&app->script, &app->in);
+    }
+}
+
+static bool save_recording(const App *app) {
+    const char *path = app->args.record_path;
+    if (!path) {
+        return true;
+    }
+    if (!input_script_save(&app->script, path)) {
+        return false;
+    }
+    printf("recorded %u steps to %s\n", app->script.count, path);
+    if (app->script.dropped) {
+        printf("the script was full: the last %u steps are not in it\n", app->script.dropped);
+    }
+    return true;
 }
 
 static void app_draw(App *app, float alpha) {
@@ -306,6 +358,7 @@ static void usage(void) {
             "usage: game [--windowed] [--debug] [--view topdown|side] [--seed N]\n"
             "            [--headless --frames N --dump <frame>:<still.ppm> ...] "
             "[--test] [--bench]\n"
+            "            [--record <input.script> | --play <input.script>]\n"
             "settings: %s (key=value)\n",
             SETTINGS_PATH);
 }
