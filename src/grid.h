@@ -17,6 +17,15 @@
 #define GLYPH_NONE 0    /* the space glyph: the cell stays black (transparent in an overlay) */
 #define GLYPH_PLATE 255 /* overlay only: no ink (its colour is not used), just the plate */
 
+/* A sky grid (written by sky_put, sky_view.h) has no flags: the byte says where in the cell its
+ * glyph begins, in sixths of the width (low four bits) and twelfths of the height (high four), a
+ * pixel each in 6x12 cells. So what drifts across the sky glides instead of jumping from cell to
+ * cell. */
+#define SKY_STEPS_X 6
+#define SKY_STEPS_Y 12
+/* sky only: no glyph of its own, but a neighbour's lies over the cell */
+#define GLYPH_REACHED 255
+
 /* baked after ASCII by tools/bake_atlas.py, in this order */
 enum {
     GLYPH_BOX_H = GLYPH_ASCII_COUNT,  /* ─ */

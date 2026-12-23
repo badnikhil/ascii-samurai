@@ -5,6 +5,7 @@
 
 #include "glr.h"
 #include "hidden_gl.h"
+#include "sky_view.h"
 #include "view.h"
 #include "view_layers.h"
 
@@ -290,6 +291,58 @@ TEST_F(Picture, overlay_text_keeps_its_colour_in_the_dark) {
     PixelCount count;
     REQUIRE(render_and_count(fixture, (Probe){ FINE_INK, fine_cell }, &count));
     CHECK_INT(count.inside, FINE_PX);
+}
+
+/* half a cell to the right and a quarter down, so the glyph lies over four cells */
+#define SKY_COL (INK_COL + 0.5f)
+#define SKY_ROW (INK_ROW + 0.25f)
+static const PixelRect SKY_GLYPH = { INK_COL * CELL_W + 3, INK_ROW * CELL_H + 3,
+                                     (INK_COL + 1) * CELL_W + 3, (INK_ROW + 1) * CELL_H + 3 };
+
+TEST_F(Picture, sky_glyph_begins_at_any_pixel_and_does_not_scroll) {
+    fixture->out.scroll = (Vec2){ 0.5f, 0.5f };
+    sky_put(&fixture->out.sky, (ScreenPos){ SKY_COL, SKY_ROW, 1 }, cell_of('#', INK));
+    PixelCount count;
+    REQUIRE(render_and_count(fixture, (Probe){ INK, SKY_GLYPH }, &count));
+    CHECK_INT(count.inside, CELL_PX);
+    CHECK_INT(count.lit, CELL_PX);
+}
+
+/* the second one is kept in the cell to the left, and must look as if it were in its own */
+TEST_F(Picture, two_sky_glyphs_of_one_cell_both_show) {
+    sky_put(&fixture->out.sky, (ScreenPos){ INK_COL, INK_ROW, 1 }, cell_of('#', INK));
+    sky_put(&fixture->out.sky, (ScreenPos){ SKY_COL, SKY_ROW, 1 }, cell_of('#', FINE_INK));
+    PixelCount count;
+    REQUIRE(render_and_count(fixture, (Probe){ FINE_INK, SKY_GLYPH }, &count));
+    CHECK_INT(count.inside, CELL_PX);
+    CHECK_INT(count.lit, 2 * CELL_PX - 3 * 9); /* they share 3 x 9 pixels */
+}
+
+TEST_F(Picture, sky_glyph_adds_its_light_to_the_air) {
+    fixture->lit = true;
+    fixture->grade = (GlrGrade){ .air = { 0.2f, 0.2f, 0.2f }, .colour = 1 };
+    Rgb air, glyph;
+    REQUIRE(render_and_read(fixture, SKY_GLYPH, &air));
+    sky_put(&fixture->out.sky, (ScreenPos){ SKY_COL, SKY_ROW, 1 }, cell_of('#', INK));
+    REQUIRE(render_and_read(fixture, SKY_GLYPH, &glyph));
+    CHECK(air.r > 50);
+    CHECK_NEAR(glyph.r - air.r, INK.r, 1);
+    CHECK_NEAR(glyph.g - air.g, INK.g, 1);
+    CHECK_NEAR(glyph.b - air.b, INK.b, 1);
+}
+
+/* earth fills the left of the glyph with a cell that has no ink, a figure inks a part of the rest
+ */
+TEST_F(Picture, sky_glyph_is_hidden_by_solid_cells_and_by_ink) {
+    sky_put(&fixture->out.sky, (ScreenPos){ SKY_COL, SKY_ROW, 1 }, cell_of('#', INK));
+    const CellPos earth = { INK_COL, INK_ROW };
+    const CellPos figure = { (INK_COL + 1) * FINE_SCALE, INK_ROW * FINE_SCALE + 1 };
+    grid_put_flagged(&fixture->out.world, earth, 0, (FlaggedCell){ cell_of(' ', INK), CELL_SOLID });
+    grid_put(&fixture->out.fine, figure, cell_of('#', FINE_INK));
+    PixelCount count;
+    REQUIRE(render_and_count(fixture, (Probe){ INK, SKY_GLYPH }, &count));
+    CHECK_INT(count.inside, CELL_PX - 3 * 9 - 3 * 6);
+    CHECK_INT(count.outside, 0);
 }
 
 static bool picture_setup(Picture *fixture) {

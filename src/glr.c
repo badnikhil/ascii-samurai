@@ -104,11 +104,7 @@ static const char *GLYPH_HEAD =
     "out vec4 outColour;\n"
     /* light on what the layers so far drew, once: before the first overlay or at the end. The
      * noise of one step in 255 hides the steps of a slow change on large dark areas */
-    "bool isLit = false;\n"
-    "void light(inout vec4 col) {\n"
-    "  if (isLit || uAir.a == 0.0) return;\n"
-    "  isLit = true;\n"
-    "  if (isEmissive) return;\n"
+    "void shade(inout vec4 col) {\n"
     "  vec3 behind = isSolid ? uMatter.rgb : uAir.rgb;\n"
     "  vec3 seen = mix(behind, pow(col.rgb, vec3(2.2)) * uLight.rgb, col.a);\n"
     "  seen = mix(dot(seen, " ROD_WEIGHTS ") * " ROD_HUE ", seen, uLight.a);\n"
@@ -116,6 +112,35 @@ static const char *GLYPH_HEAD =
     "  float wave = dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715));\n"
     "  float noise = fract(52.9829189 * fract(wave));\n"
     "  col.rgb = pow(seen, vec3(1.0 / 2.2)) + (noise - 0.5) / 255.0;\n"
+    "}\n"
+    "bool isLit = false;\n"
+    "vec3 glow = vec3(0.0);\n" /* what the sky layer adds to this pixel */
+    "void light(inout vec4 col) {\n"
+    "  if (isLit) return;\n"
+    "  isLit = true;\n"
+    "  if (uAir.a > 0.0 && !isEmissive) shade(col);\n"
+    "  col.rgb += glow;\n"
+    "}\n"
+    /* a glyph of the sky starts anywhere: up to two cells right and one down of the cell that
+     * holds it, so a pixel asks six cells. Where glyphs overlap the brighter one shows */
+    "void sky(sampler2D state, sampler2D atlas, sampler2D offsets, vec2 grid, vec2 cell,\n"
+    "         vec2 px, vec4 col) {\n"
+    "  if (isSolid || col.a > 0.0) return;\n"
+    "  vec2 home = floor(px / cell);\n"
+    "  if (texture(state, (home + 0.5) / grid).r == 0.0) return;\n"
+    "  for (int i = 0; i < 6; i++) {\n"
+    "    vec2 c = home - vec2(i % 3, i / 3);\n"
+    "    if (c.x < 0.0 || c.y < 0.0) continue;\n"
+    "    vec4 s = texture(state, (c + 0.5) / grid);\n"
+    "    float g = floor(s.r * 255.0 + 0.5);\n"
+    "    if (g < 0.5 || g >= uGlyphs) continue;\n"
+    "    int o = int(texture(offsets, (c + 0.5) / grid).r * 255.0 + 0.5);\n"
+    "    vec2 steps = vec2(" GLSL_INT(SKY_STEPS_X) ", " GLSL_INT(SKY_STEPS_Y) ");\n"
+    "    vec2 q = px / cell - c - vec2(o & 15, o >> 4) / steps;\n"
+    "    if (any(lessThan(q, vec2(0.0))) || any(greaterThanEqual(q, vec2(1.0)))) continue;\n"
+    "    float ink = texture(atlas, vec2((g + q.x) / uGlyphs, q.y)).r;\n"
+    "    glow = max(glow, s.gba * step(0.5, ink));\n"
+    "  }\n"
     "}\n"
     "void layer(sampler2D state, sampler2D atlas, sampler2D flags, vec2 grid, vec2 cell,\n"
     "           vec2 scroll, bool overlay, float keep, vec2 px, inout vec4 col) {\n"
@@ -151,6 +176,8 @@ static const char *GLYPH_MAIN_OPEN =
 static const char *GLYPH_LAYER_CALL =
     "  layer(uState%1$d, uAtlas%1$d, uFlags%1$d, uGrid%1$d, uCell%1$d, uScroll%1$d,\n"
     "        uOverlay%1$d, uKeep%1$d, px, col);\n";
+static const char *GLYPH_SKY_CALL =
+    "  sky(uState%1$d, uAtlas%1$d, uFlags%1$d, uGrid%1$d, uCell%1$d, px, col);\n";
 static const char *GLYPH_MAIN_CLOSE =
     "  light(col);\n"
     "  outColour = vec4(col.rgb, 1.0);\n"
@@ -191,9 +218,9 @@ static void read_names(void);
 static bool layer_init(LayerSlot *slot, const GlrLayer *layer, int32_t index);
 static bool texture_create(GLuint *out_tex, int32_t unit);
 static bool atlas_upload(GLuint tex, int32_t unit, const Atlas *a);
-static bool glyph_pass_init(Pass *p, int32_t layer_count);
+static bool glyph_pass_init(Pass *p, const GlrFrame *layout);
 static void glyph_pass_bind_layer(const Pass *p, LayerSlot *slot, int32_t i);
-static bool build_glyph_source(char *out_src, size_t n, int32_t layer_count);
+static bool build_glyph_source(char *out_src, size_t n, const GlrFrame *layout);
 static GLuint compile(GLenum type, const char *src);
 static bool gl_ok(const char *stage);
 static bool fbo_init(void);
@@ -267,7 +294,7 @@ bool glr_init(GlrProcLoader load, GlrConfig config, const GlrFrame *layout) {
             goto fail;
         }
     }
-    if (!glyph_pass_init(&R.glyph_pass, layout->count)) {
+    if (!glyph_pass_init(&R.glyph_pass, layout)) {
         goto fail;
     }
     glGenQueries(QUERY_FRAMES, R.query);
@@ -477,9 +504,9 @@ static bool atlas_upload(GLuint tex, int32_t unit, const Atlas *a) {
     return true;
 }
 
-static bool glyph_pass_init(Pass *p, int32_t layer_count) {
+static bool glyph_pass_init(Pass *p, const GlrFrame *layout) {
     char src[SHADER_SRC_CHARS];
-    if (!build_glyph_source(src, sizeof src, layer_count)) {
+    if (!build_glyph_source(src, sizeof src, layout)) {
         return false;
     }
     GLuint vs = compile(GL_VERTEX_SHADER, VERTEX_SRC), fs = compile(GL_FRAGMENT_SHADER, src);
@@ -507,7 +534,7 @@ static bool glyph_pass_init(Pass *p, int32_t layer_count) {
     p->u_matter = glGetUniformLocation(p->program, "uMatter");
     glUniform2f(glGetUniformLocation(p->program, "uFb"), (float)R.cfg.fb_w, (float)R.cfg.fb_h);
     glUniform1f(glGetUniformLocation(p->program, "uGlyphs"), (float)GLYPH_COUNT);
-    for (int32_t i = 0; i < layer_count; i++) {
+    for (int32_t i = 0; i < layout->count; i++) {
         glyph_pass_bind_layer(p, &R.layer[i], i);
     }
     return gl_ok("glyph pass");
@@ -532,14 +559,15 @@ static void glyph_pass_bind_layer(const Pass *p, LayerSlot *slot, int32_t i) {
 }
 
 /* GLSL 3.30 cannot index sampler arrays dynamically, so the source names each layer's uniforms */
-static bool build_glyph_source(char *out_src, size_t n, int32_t layer_count) {
+static bool build_glyph_source(char *out_src, size_t n, const GlrFrame *layout) {
     size_t at = (size_t)snprintf(out_src, n, "%s", GLYPH_HEAD);
-    for (int32_t i = 0; i < layer_count && at < n; i++) {
+    for (int32_t i = 0; i < layout->count && at < n; i++) {
         at += (size_t)snprintf(out_src + at, n - at, GLYPH_LAYER_UNIFORMS, i);
     }
     at += at < n ? (size_t)snprintf(out_src + at, n - at, "%s", GLYPH_MAIN_OPEN) : 0;
-    for (int32_t i = 0; i < layer_count && at < n; i++) {
-        at += (size_t)snprintf(out_src + at, n - at, GLYPH_LAYER_CALL, i);
+    for (int32_t i = 0; i < layout->count && at < n; i++) {
+        const char *call = layout->layers[i].sky ? GLYPH_SKY_CALL : GLYPH_LAYER_CALL;
+        at += (size_t)snprintf(out_src + at, n - at, call, i);
     }
     at += at < n ? (size_t)snprintf(out_src + at, n - at, "%s", GLYPH_MAIN_CLOSE) : 0;
     if (at >= n) {

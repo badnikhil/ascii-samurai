@@ -278,7 +278,7 @@ static void app_free(App *app) {
     atlas_free(&app->fine_atlas);
 }
 
-/* the layers glr composites, bottom first: the scrolled world and figure grids, then the HUD
+/* the layers glr composites, bottom first: the world, the figures and the sky, then the HUD
  * overlay, which carries the pause menu too and darkens the world while it is open */
 static GlrFrame app_frame(const App *app) {
     GlrFrame f = { 0 };
@@ -452,7 +452,8 @@ static int run_headless(App *app) {
             }
         }
     }
-    uint32_t hash = grid_hash(&app->out.world) ^ (grid_hash(&app->out.fine) * 31u);
+    uint32_t hash = grid_hash(&app->out.world) ^ (grid_hash(&app->out.fine) * 31u) ^
+                    (grid_hash(&app->out.sky) * 961u);
     printf("%d steps in %.2f s: cpu step %.3f ms, draw %.3f ms; grid hash %08x\n", a->frames,
            platform_seconds() - t0, sum_step / a->frames, sum_draw / a->frames, hash);
     print_sim_summary(&app->scene.sim);
