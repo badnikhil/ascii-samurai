@@ -1,4 +1,5 @@
-/* The map of the island is made once, at start-up, after the island. */
+/* The map of the island is made once, at start-up, after the island. Here again and again on the
+ * same land: that digs the beds deeper each time, but takes as long. */
 #include "bench.h"
 
 #include "biomes.h"
