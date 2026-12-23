@@ -91,15 +91,16 @@ void grass_fields_changed(Grass *grass) {
     grass->fields_hash = folded(hash_words(hash, grass->max_length_cm, cells));
 }
 
-/* Tufts that stay in the rect keep their motion; the ones that come in are at rest. It copies
- * 1 MB when the hero has walked 4 m and nothing in every other step. */
+/* Tufts that stay in the rect keep their motion; the ones that come in are at rest. The air is left
+ * where it is: the wind writes it anew before the next grass_step. It copies 1 MB when the hero has
+ * walked 4 m and nothing in every other step. */
 void grass_follow_ground(Grass *grass) {
     const GroundRect from = grass->sway_rect, to = grass->grid->active;
     if (from.ix0 == to.ix0 && from.iy0 == to.iy0 && from.ix1 == to.ix1) {
         return;
     }
-    float **fields[] = { &grass->lean_x,   &grass->lean_y,   &grass->rate_x, &grass->rate_y,
-                         &grass->target_x, &grass->target_y, &grass->air_mps };
+    float **fields[] = { &grass->lean_x, &grass->lean_y,   &grass->rate_x,
+                         &grass->rate_y, &grass->target_x, &grass->target_y };
     for (size_t i = 0; i < sizeof fields / sizeof fields[0]; i++) {
         move_field(fields[i], &grass->scratch, from, to);
     }

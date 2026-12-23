@@ -279,12 +279,15 @@ TEST_F(Lawn, eddies_drift_with_the_air) {
     fixture->wind.drift_y_m -= 1.5;
     grass_step_wind(&fixture->grass, &fixture->wind);
     CHECK_NEAR(air(fixture, there), before, 1e-4);
-    fixture->wind.drift_x_m += 0.125; /* half a cell further */
+    fixture->wind.drift_x_m += 0.125; /* half a cell further each way: between four cells */
+    fixture->wind.drift_y_m -= 0.125;
     grass_step_wind(&fixture->grass, &fixture->wind);
     const GrassEddies *eddies = fixture->grass.eddies;
-    const double west = (double)eddies->at[PROBE.iy % 64][PROBE.ix % 64 - 1];
-    const double here = (double)eddies->at[PROBE.iy % 64][PROBE.ix % 64];
-    CHECK_NEAR(air(fixture, there) / (6 * SHARE_50_CM) - 1, 0.1 * (west + here) / 2, 1e-3);
+    double sum = 0;
+    for (int32_t i = 0; i < 4; i++) {
+        sum += (double)eddies->at[PROBE.iy % 64 + i / 2][PROBE.ix % 64 - i % 2];
+    }
+    CHECK_NEAR(air(fixture, there) / (6 * SHARE_50_CM) - 1, 0.1 * sum / 4, 1e-3);
 }
 
 /* the order of a step */
