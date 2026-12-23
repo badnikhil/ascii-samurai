@@ -393,6 +393,9 @@ static void draw_hud(App *app) {
     if (app->ui.hud == HUD_FULL) {
         scene_panel_ground_lines(&app->scene, &app->hud);
     }
+    if (app->scene.def->debug_layers & DEBUG_LAYER_WIND) {
+        scene_panel_wind_line(&app->scene, &app->hud);
+    }
 }
 
 static bool parse_hud_mode(const char *name, HudMode *out_mode) {

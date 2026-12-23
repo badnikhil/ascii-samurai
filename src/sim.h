@@ -24,6 +24,7 @@
 #include "sky_light.h"
 /*  3 atmosphere, clouds */
 /*  4 wind field */
+#include "wind.h"
 /*  5 agents decide */
 /*  6 bodies */
 #include "bodies.h"
@@ -79,6 +80,7 @@ typedef struct Sim {
     SkyLight sky; /* of the clock's present moment */
     /*  3 atmosphere, clouds */
     /*  4 wind field */
+    WindField wind;
     /*  5 agents decide */
     int32_t hero_entity; /* index in world.ents of the body the input drives, or SIM_NO_HERO */
     /*  6 bodies */

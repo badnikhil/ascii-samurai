@@ -32,6 +32,7 @@ typedef struct {
      * no name */
     void (*on_key)(Sim *sim, int32_t key);
     const char *key_names[SCENE_KEYS]; /* what each key does; NULL: nothing */
+    uint32_t debug_layers; /* DEBUG_LAYER_* bits of view.h: what is drawn besides the world */
 } SceneDef;
 
 /* the script of scene core, for any scene with 12 m of free ground east and 24 m north of its

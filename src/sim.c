@@ -19,7 +19,7 @@ static void hero_apply_throw(Sim *sim, const Input *in);
 static BodyId add_hero_body(Bodies *bodies, const Entity *hero);
 static Vec3 hero_body_at(const Entity *hero, Vec3 feet);
 static void hero_carry_body(Sim *sim);
-static Vec2 ground_focus(const Sim *sim);
+static Vec2 activity_centre(const Sim *sim);
 
 bool sim_init(Sim *sim, const SimConfig *config) {
     return sim_init_with_terrain(sim, config, SIM_TERRAIN_POSTS_X, SIM_TERRAIN_POSTS_Y);
@@ -30,6 +30,7 @@ bool sim_init(Sim *sim, const SimConfig *config) {
 bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, int32_t posts_y) {
     memset(sim, 0, sizeof *sim);
     sim->seed = config->seed;
+    sim->hero_entity = SIM_NO_HERO;
     /*  0 terrain */
     if (!terrain_init(&sim->terrain, posts_x, posts_y)) {
         goto fail;
@@ -40,8 +41,9 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     sim->sky = sky_light_at(&sim->clock);
     /*  3 atmosphere, clouds */
     /*  4 wind field */
+    wind_init(&sim->wind, rng_stream_seed(config->seed, RNG_STREAM_WIND), activity_centre(sim),
+              clock_calendar_day(&sim->clock));
     /*  5 agents decide */
-    sim->hero_entity = SIM_NO_HERO;
     /*  6 bodies */
     world_init(&sim->world, config->seed);
     sim->hero_body = BODY_NONE;
@@ -120,6 +122,7 @@ void sim_step(Sim *sim, const Input *in) {
     sim->sky = sky_light_at(&sim->clock);
     /*  3 atmosphere, clouds */
     /*  4 wind field */
+    wind_step(&sim->wind, activity_centre(sim), clock_calendar_day(&sim->clock), SIM_DT_S);
     /*  5 agents decide */
     hero_apply_input(&sim->world, &sim->terrain, sim->hero_entity, in);
     hero_apply_throw(sim, in);
@@ -131,7 +134,7 @@ void sim_step(Sim *sim, const Input *in) {
                 SIM_DT_S);
     /*  7 hero body */
     /*  8 vegetation */
-    ground_step(&sim->ground, ground_focus(sim), &sim->clock);
+    ground_step(&sim->ground, activity_centre(sim), &sim->clock);
     /*  9 precipitation */
     /* 10 water */
     /* 11 ground */
@@ -156,6 +159,7 @@ uint32_t sim_hash(const Sim *sim) {
         /*  2 sky: worked out from the clock alone */
         /*  3 atmosphere, clouds */
         /*  4 wind field */
+        wind_hash(&sim->wind),
         /*  5 agents decide */
         (uint32_t)sim->hero_entity,
         /*  6 bodies */
@@ -250,8 +254,8 @@ static void hero_carry_body(Sim *sim) {
     }
 }
 
-/* the ground around the hero is awake; without one, the middle of the map */
-static Vec2 ground_focus(const Sim *sim) {
+/* where the systems that work only around the hero do so; without one, the middle of the map */
+static Vec2 activity_centre(const Sim *sim) {
     if (sim->hero_entity == SIM_NO_HERO) {
         return (Vec2){ (float)sim->terrain.posts_x * 0.5f, (float)sim->terrain.posts_y * 0.5f };
     }

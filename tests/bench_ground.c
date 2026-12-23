@@ -192,7 +192,7 @@ static ViewFrame lay_trail_and_look(Stage *stage, ViewKind view) {
     }
     const Vec3 look_at = { FOCUS.x, FOCUS.y, 2.5f };
     const Camera camera = { look_at, look_at, SCREEN_CPM };
-    const ViewScene scene = { &stage->sim, &camera, 1.0f, look_at, &stage->debug };
+    const ViewScene scene = { &stage->sim, &camera, 1.0f, look_at, &stage->debug, 0 };
     grid_clear(&stage->out.world);
     return view_frame_make(view, &scene, &stage->out.world);
 }
