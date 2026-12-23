@@ -174,6 +174,25 @@ TEST_F(SdlInput, unplugging_the_pad_lets_go_and_it_can_return) {
     platform_poll(state);
 }
 
+/* On a real unplug SDL first sends the releases itself, which would hide a platform that does
+ * not. Here the removal arrives alone, with the button and the stick still down. */
+TEST_F(SdlInput, a_removal_without_releases_lets_go_of_the_pad) {
+    InputState *state = fixture->state;
+    VirtualPad virtual_pad = plug_in_pad(state);
+    REQUIRE(virtual_pad.stick != NULL);
+    SDL_JoystickSetVirtualButton(virtual_pad.stick, SDL_CONTROLLER_BUTTON_A, SDL_PRESSED);
+    Input held = poll_with_axis(state, virtual_pad.stick, SDL_CONTROLLER_AXIS_LEFTX, AXIS_FULL);
+    CHECK(held.held[ACT_JUMP]);
+    CHECK(held.move.x > 0.9f);
+    SDL_Event removed = { .type = SDL_CONTROLLERDEVICEREMOVED };
+    removed.cdevice.which = SDL_JoystickInstanceID(virtual_pad.stick);
+    SDL_PushEvent(&removed);
+    Input gone = poll_and_step(state);
+    CHECK(gone.released[ACT_JUMP]);
+    CHECK_NEAR(gone.move.x, 0.0f, 0.0);
+    unplug_pad(virtual_pad);
+}
+
 static bool sdl_input_setup(SdlInput *fixture) {
     InputConfig config;
     input_config_defaults(&config);
