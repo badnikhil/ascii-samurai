@@ -7,6 +7,8 @@
 
 #include <SDL.h>
 
+#include "sound.h"
+
 #define WINDOW_TITLE "ascii-samurai"
 #define WINDOW_MARGIN_PX 60
 #define GL_MAJOR_WANTED 4
@@ -18,6 +20,7 @@
 #define S_PER_NS 1e-9
 #define PAD_AXIS_FULL 32767.0f
 #define DISPLAY_HZ_FALLBACK 60
+#define SOUND_BLOCK_FRAMES 512 /* 11 ms: what a step is late at most */
 #define PRIME_OFFLOAD_VAR "__NV_PRIME_RENDER_OFFLOAD"
 #define PRIME_VENDOR_VAR "__GLX_VENDOR_LIBRARY_NAME"
 
@@ -29,6 +32,8 @@ static bool fullscreen;
 /* ponytail: one gamepad, the first plugged in; a second is ignored until it is plugged in
  * again after the first has gone. Player slots when there is a second player. */
 static SDL_GameController *pad;
+static SDL_AudioDeviceID sound_card; /* 0: none */
+static PlatformHear hear_next;
 
 /* SDL scancodes outside the three runs key_of_scancode handles; the rest are KEY_NONE */
 static const uint8_t KEY_OF_SCANCODE[SDL_NUM_SCANCODES] = {
@@ -79,6 +84,7 @@ static const uint8_t KEY_OF_PAD_BUTTON[SDL_CONTROLLER_BUTTON_MAX] = {
     [SDL_CONTROLLER_BUTTON_DPAD_RIGHT] = KEY_PAD_RIGHT,
 };
 
+static void fill_sound(void *listener, Uint8 *bytes, int byte_count);
 static SDL_Rect window_rect(PlatformConfig config);
 static Uint32 window_flags(WindowMode mode);
 static SDL_GLContext make_context(int major, int minor);
@@ -189,7 +195,37 @@ void platform_set_fullscreen(bool want) {
     }
 }
 
+bool platform_has_focus(void) {
+    return (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0;
+}
+
+void platform_open_sound(PlatformHear hear, void *listener) {
+    const SDL_AudioSpec wanted = { .freq = SOUND_HZ,
+                                   .format = AUDIO_F32SYS,
+                                   .channels = SOUND_CHANNELS,
+                                   .samples = SOUND_BLOCK_FRAMES,
+                                   .callback = fill_sound,
+                                   .userdata = listener };
+    hear_next = hear;
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO) == 0) {
+        sound_card = SDL_OpenAudioDevice(NULL, 0, &wanted, NULL, 0);
+    }
+    if (!sound_card) {
+        fprintf(stderr, "SDL sound: %s; the game goes on without\n", SDL_GetError());
+        return;
+    }
+    SDL_PauseAudioDevice(sound_card, 0);
+}
+
+static void fill_sound(void *listener, Uint8 *bytes, int byte_count) {
+    hear_next(listener, (float *)(void *)bytes, byte_count / (int)(SOUND_CHANNELS * sizeof(float)));
+}
+
 void platform_close(void) {
+    if (sound_card) {
+        SDL_CloseAudioDevice(sound_card);
+        sound_card = 0;
+    }
     if (pad) {
         SDL_GameControllerClose(pad);
         pad = NULL;

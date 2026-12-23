@@ -108,6 +108,59 @@ TEST_F(Window, closing_the_window_ends_the_loop_and_saves) {
     CHECK_NEAR(loaded.cells_per_metre, 12.0f, 0.0);
 }
 
+/* the offscreen window has no focus unless it is given: then a step is heard, paused it is not */
+TEST_F(Window, game_that_is_paused_goes_silent) {
+    App *app = fixture->app;
+    REQUIRE(open_renderer(app, WINDOW_SHOWN));
+    app_run_steps(app, 1);
+    CHECK_NEAR(app->heard.loudness, 0.49f, 1e-6f); /* 70 %, squared */
+    push_key(SDL_SCANCODE_ESCAPE);
+    window_frame(app, FRAME_S);
+    CHECK_NEAR(app->heard.loudness, 0, 0.0);
+    CHECK_INT(app->heard.strike_count, 0);
+    glr_shutdown();
+}
+
+TEST_F(Window, sound_can_be_switched_off) {
+    App *app = fixture->app;
+    app->ui.settings.sound = false;
+    app_run_steps(app, 1);
+    CHECK_NEAR(app->heard.loudness, 0, 0.0);
+}
+
+/* prints one warning */
+TEST_F(Window, game_without_a_sound_card_goes_on) {
+    App *app = fixture->app;
+    SDL_SetHintWithPriority(SDL_HINT_AUDIODRIVER, "there is none", SDL_HINT_OVERRIDE);
+    SDL_Event close = { .type = SDL_QUIT };
+    SDL_PushEvent(&close);
+    CHECK_INT(run_window(app), 0);
+}
+
+TEST_F(Window, sound_card_takes_what_was_posted) {
+    App *app = fixture->app;
+    app_run_steps(app, 1);
+    platform_open_sound(mix_for_card, &app->sound);
+    for (int32_t i = 0; i < 100 && __atomic_load_n(&app->sound.taken, __ATOMIC_ACQUIRE) == 0; i++) {
+        SDL_Delay(10);
+    }
+    platform_close();
+    CHECK_INT(app->sound.taken, 1);
+}
+
+/* the file holds what the settings make of it, a step of the simulation after the other */
+TEST_F(Window, wav_of_a_headless_run_has_its_length) {
+    App *app = fixture->app;
+    app->args.wav_path = test_tmp_path("heard.wav");
+    app->args.frames = 30;
+    CHECK_INT(run_headless(app), 0);
+    FILE *file = fopen(app->args.wav_path, "rb");
+    REQUIRE(file);
+    fseek(file, 0, SEEK_END);
+    CHECK_INT(ftell(file), 44 + 24000 * 4);
+    fclose(file);
+}
+
 /* prints one warning */
 TEST(cell_size_without_glyphs_starts_the_game_at_the_default) {
     App *app = new_app();
@@ -335,6 +388,7 @@ TEST(seed_argument_is_checked_like_the_settings_line) {
 
 static bool window_setup(Window *fixture) {
     SDL_SetHintWithPriority(SDL_HINT_VIDEODRIVER, "offscreen", SDL_HINT_OVERRIDE);
+    SDL_SetHintWithPriority(SDL_HINT_AUDIODRIVER, "dummy", SDL_HINT_OVERRIDE); /* no speaker */
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         test_skip(TEST_SITE("SDL has no offscreen driver here"));
         return false;
