@@ -1,5 +1,7 @@
 #include "check.h"
 
+#include <math.h>
+
 #include <stddef.h>
 
 #include "scene.h"
@@ -94,6 +96,32 @@ TEST_F(SmallSims, step_with_the_jump_key_already_lifts_the_hero) {
     sim_step(sim, &idle); /* lands: only a grounded body can jump */
     sim_step(sim, &jump);
     CHECK_NEAR(hero->pos.z, (JUMP_MPS - GRAVITY_MPS2 * SIM_DT_S) * SIM_DT_S, JUMP_TOLERANCE_M);
+}
+
+/* on the step the key is let go, along the aim and as hard as it was charged */
+TEST_F(SmallSims, letting_go_of_the_throw_key_throws_one_stone) {
+    Sim *sim = &fixture->sim;
+    add_hero_on_flat_ground(sim);
+    Input charging = { .aim = { 0, -1 }, .held[ACT_THROW] = true, .throw_charge_s = 0.5f };
+    charging.pressed[ACT_THROW] = true;
+    sim_step(sim, &charging);
+    CHECK_INT(sim->stones.thrown, 0);
+    Input let_go = { .aim = { 0, -1 }, .throw_charge_s = 1 };
+    let_go.released[ACT_THROW] = true;
+    sim_step(sim, &let_go);
+    CHECK_INT(sim->stones.thrown, 1);
+    const float full_charge_mps = 12;
+    CHECK_NEAR(sim->stones.bodies.vel_y[0], -full_charge_mps / sqrtf(2), 1e-2);
+    CHECK_NEAR(sim->stones.bodies.vel_x[0], 0, 0);
+    /* it already flies on the step it is let go, so what is drawn next has moved */
+    CHECK_NEAR(sim->stones.bodies.pos_y[0], FLAT_Y_M - full_charge_mps / sqrtf(2) * SIM_DT_S, 1e-3);
+}
+
+TEST_F(SmallSims, throw_key_without_a_hero_throws_nothing) {
+    Input let_go = { .aim = { 1, 0 } };
+    let_go.released[ACT_THROW] = true;
+    sim_step(&fixture->sim, &let_go);
+    CHECK_INT(fixture->sim.stones.thrown, 0);
 }
 
 /* also a test of the step order: the hero crosses the middle of a tile in this one step, so with
@@ -211,6 +239,8 @@ TEST_F(SmallSims, sim_hash_sees_a_change_in_every_part) {
     /*  6 bodies */
     sim->world.ents[hero].pos.x += 1.0f;
     CHECK(hash_moved(sim, &hash));
+    sim->stones.thrown++;
+    CHECK(hash_moved(sim, &hash));
     /*  7 hero body */
     /*  8 vegetation */
     sim->ground.calendar_day += 1.0;
@@ -249,6 +279,7 @@ TEST_F(SmallSims, each_seeded_system_hashes_apart_for_two_seeds) {
     /*  5 agents decide */
     /*  6 bodies */
     CHECK(world_hash(&other->world) != world_hash(&sim->world));
+    CHECK_INT(stones_hash(&other->stones), stones_hash(&sim->stones));
     /*  7 hero body */
     /*  8 vegetation */
     CHECK_INT(ground_hash(&other->ground), ground_hash(&sim->ground));
@@ -259,6 +290,20 @@ TEST_F(SmallSims, each_seeded_system_hashes_apart_for_two_seeds) {
     /* 13 objects */
     /* 14 particles */
     /* 15 light sources */
+}
+
+/* day 172 at noon: 105.8 klux of sun on level ground; the light must follow at once */
+TEST_F(SmallSims, setting_the_calendar_sets_the_light_and_a_step_keeps_it_current) {
+    Sim *sim = &fixture->sim;
+    CHECK(sim_sky(sim)->sun_lux > 10000.0f); /* a new sim begins at 06:00, before any step */
+    sim_set_calendar(sim, 172, 12 * CLOCK_HOUR_S);
+    CHECK_REL(sim_sky(sim)->sun_lux * sim_sky(sim)->sun_dir.z, 105800.0f, 0.01f);
+    sim_set_calendar(sim, 172, 18 * CLOCK_HOUR_S);
+    const float at_six = sim_sky(sim)->sun_lux;
+    CHECK(at_six < 60000.0f);
+    const Input idle = input_neutral();
+    sim_step(sim, &idle);
+    CHECK(sim_sky(sim)->sun_lux < at_six);
 }
 
 /* prints the terrain's refusal on stderr: that line in the test output is expected */

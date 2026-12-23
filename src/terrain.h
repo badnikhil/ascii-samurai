@@ -57,6 +57,46 @@ static inline float terrain_height(const Terrain *t, float x, float y) {
     return south + (north - south) * fy;
 }
 
+typedef struct {
+    double height_m; /* double: the difference of two nearby heights must keep its low bits */
+    float slope_x, slope_y; /* dz/dx and dz/dy of the bilinear patch, metres per metre */
+} TerrainSample;
+
+/* Height and gradient at once, for contact. Past the border the ground runs on level in the
+ * direction that left it. */
+static inline TerrainSample terrain_sample(const Terrain *t, float x, float y) {
+    float cx = terrain_clamp(x, t->last_x_m), cy = terrain_clamp(y, t->last_y_m);
+    int32_t ix = (int32_t)cx, iy = (int32_t)cy;
+    float fx = cx - (float)ix, fy = cy - (float)iy;
+    const float *south = t->height + ix + (ptrdiff_t)iy * t->posts_x;
+    const float *north = south + t->posts_x;
+    float rise_south = south[1] - south[0], rise_north = north[1] - north[0];
+    double at_south = (double)south[0] + (double)rise_south * (double)fx;
+    double at_north = (double)north[0] + (double)rise_north * (double)fx;
+    TerrainSample s;
+    s.height_m = at_south + (at_north - at_south) * (double)fy;
+    s.slope_x = cx == x ? rise_south + (rise_north - rise_south) * fy : 0;
+    s.slope_y = cy == y ? (float)(at_north - at_south) : 0;
+    return s;
+}
+
+/* An upper bound of the ground's height within `reach_m` of (x, y) along each axis: the highest
+ * post of the cells that square touches. */
+static inline float terrain_highest_within(const Terrain *t, float x, float y, float reach_m) {
+    int32_t x0 = (int32_t)terrain_clamp(x - reach_m, t->last_x_m);
+    int32_t x1 = (int32_t)terrain_clamp(x + reach_m, t->last_x_m) + 1;
+    int32_t y0 = (int32_t)terrain_clamp(y - reach_m, t->last_y_m);
+    int32_t y1 = (int32_t)terrain_clamp(y + reach_m, t->last_y_m) + 1;
+    float highest = t->height[x0 + (ptrdiff_t)y0 * t->posts_x];
+    for (int32_t iy = y0; iy <= y1; iy++) {
+        const float *row = t->height + (ptrdiff_t)iy * t->posts_x;
+        for (int32_t ix = x0; ix <= x1; ix++) {
+            highest = row[ix] > highest ? row[ix] : highest;
+        }
+    }
+    return highest;
+}
+
 static inline bool terrain_checker_light(float x, float y) { /* 1 m squares, alternating */
     return ((floor_to_i32(x) + floor_to_i32(y)) & 1) != 0;
 }

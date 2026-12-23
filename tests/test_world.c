@@ -21,6 +21,7 @@
 #define HEIGHT_M 1.7f
 #define DROP_M 5.0f
 #define WALK_MPS 3.0f
+#define LEDGE_X_M 8
 
 static const Vec2 HILL_CENTRE_M = { 6, 9 };
 
@@ -35,6 +36,7 @@ static Entity *add_marker(World *world, Vec3 at);
 static void step_times(Ground *ground, int32_t steps);
 static int32_t steps_to_fall(float height_m);
 static bool hash_moved(const World *world, uint32_t *last_hash);
+static void raise_west_of(Terrain *terrain, int32_t x_m, float height_m);
 
 FIXTURE(Ground, ground_setup, ground_teardown)
 
@@ -130,6 +132,53 @@ TEST_F(Ground, jump_is_ignored_before_the_entity_has_landed) {
     Entity *marker = add_marker(world, (Vec3){ FLAT_X_M, FLAT_Y_M, DROP_M });
     entity_jump(marker);
     CHECK_NEAR(marker->vel.z, 0.0, 0.0);
+}
+
+TEST_F(Ground, landing_allows_the_next_jump) {
+    World *world = &fixture->world;
+    Entity *marker = add_marker(world, (Vec3){ FLAT_X_M, FLAT_Y_M, 0 });
+    step_times(fixture, 1);
+    entity_jump(marker);
+    step_times(fixture, SIM_HZ);
+    entity_jump(marker);
+    CHECK_NEAR(marker->vel.z, JUMP_MPS, 0.0);
+}
+
+/* a level ledge, then a drop: only the first step past the edge still follows the ground */
+TEST_F(Ground, entity_that_runs_off_a_ledge_is_not_grounded_in_the_air) {
+    World *world = &fixture->world;
+    raise_west_of(&fixture->terrain, LEDGE_X_M, DROP_M);
+    Entity *marker = add_marker(world, (Vec3){ LEDGE_X_M - 1, FLAT_Y_M, DROP_M });
+    step_times(fixture, 1);
+    CHECK(marker->grounded);
+    entity_set_walk(marker, (Vec2){ 1, 0 }, 10 * WALK_MPS);
+    int32_t airborne_steps = 0, grounded_in_the_air = 0;
+    for (int32_t i = 0; i < SIM_HZ / 4; i++) {
+        world_step(world, &fixture->terrain, SIM_DT_S);
+        bool in_the_air =
+            marker->pos.z > terrain_height(&fixture->terrain, marker->pos.x, FLAT_Y_M) + EPS_M;
+        airborne_steps += in_the_air;
+        grounded_in_the_air += in_the_air && marker->grounded;
+    }
+    CHECK(airborne_steps > 5);
+    CHECK_INT(grounded_in_the_air, 0);
+}
+
+/* 6 m/s down a slope of 0.5: the ground drops 5 cm a step, 36 times what gravity alone does */
+TEST_F(Ground, running_downhill_stays_on_the_ground) {
+    World *world = &fixture->world;
+    for (int32_t i = 0; i < POSTS_X * POSTS_Y; i++) {
+        fixture->terrain.height[i] = -0.5f * (float)(i % POSTS_X);
+    }
+    Entity *marker = add_marker(world, (Vec3){ 4, FLAT_Y_M, -2 });
+    step_times(fixture, 1); /* lands */
+    entity_set_walk(marker, (Vec2){ 1, 0 }, 2 * WALK_MPS);
+    int32_t grounded_steps = 0;
+    for (int32_t i = 0; i < SIM_HZ; i++) {
+        world_step(world, &fixture->terrain, SIM_DT_S);
+        grounded_steps += marker->grounded;
+    }
+    CHECK_INT(grounded_steps, SIM_HZ);
 }
 
 TEST_F(Ground, step_keeps_the_previous_position_for_interpolation) {
@@ -266,4 +315,10 @@ static bool hash_moved(const World *world, uint32_t *last_hash) {
     bool moved = hash != *last_hash;
     *last_hash = hash;
     return moved;
+}
+
+static void raise_west_of(Terrain *terrain, int32_t x_m, float height_m) {
+    for (int32_t i = 0; i < POSTS_X * POSTS_Y; i++) {
+        terrain->height[i] = i % POSTS_X <= x_m ? height_m : 0;
+    }
 }

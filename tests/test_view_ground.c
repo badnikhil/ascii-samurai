@@ -268,6 +268,19 @@ TEST(side_section_is_cut_at_the_focus) {
     int32_t surface = 20 + 15 * out.world.cols;
     CHECK_INT(out.world.cells[surface].glyph, cell_of('_', (Rgb){ 0 }).glyph);
     CHECK_NEAR(out.world.depth_m[surface], 62.0, 0.0);
+    CHECK_INT(out.world.flags[surface], CELL_SOLID); /* the slope behind the line */
+    CHECK_INT(out.world.flags[surface + out.world.cols], CELL_SOLID);
+    view_out_free(&out);
+}
+
+TEST(side_surface_line_of_level_ground_has_the_sky_behind_it) {
+    ViewOut out;
+    REQUIRE(view_out_init(&out, 40, 20));
+    draw_side(level_ground(), (Vec3){ 20, 62, 0 }, 8, &out);
+    const int32_t surface = 20 + 15 * out.world.cols;
+    CHECK_INT(out.world.cells[surface].glyph, cell_of('_', (Rgb){ 0 }).glyph);
+    CHECK_INT(out.world.flags[surface], 0);
+    CHECK_INT(out.world.flags[surface + out.world.cols], CELL_SOLID);
     view_out_free(&out);
 }
 

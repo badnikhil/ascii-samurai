@@ -11,6 +11,7 @@
 #include <stdint.h>
 
 #include "grid.h"
+#include "rgbf.h"
 #include "vec.h"
 
 #define GLR_MAX_LAYERS 4
@@ -28,9 +29,21 @@ typedef struct {
     float dim_below;    /* 0..1: how much darker the layers below this one get, all over */
 } GlrLayer;
 
+/* The light on the world: a layer's colour counts as the surface under white light, is multiplied
+ * by `light` and rolled off towards white, which 8 reaches. Overlay layers and
+ * CELL_EMISSIVE cells are not lit. */
+typedef struct {
+    Rgbf light;   /* linear; 1 shows a dim surface as its cell says */
+    Rgbf air;     /* linear: where there is no ink and nothing CELL_SOLID */
+    Rgbf matter;  /* linear: around the ink of a CELL_SOLID cell */
+    float colour; /* 1 = colours as they are, 0 = what the eye's rods see: blue-grey */
+} GlrGrade;
+
 typedef struct { /* what one glr_draw composites, bottom layer first */
     GlrLayer layers[GLR_MAX_LAYERS];
     int32_t count;
+    bool lit; /* false: the cells' own colours on black, `grade` is not read */
+    GlrGrade grade;
 } GlrFrame;
 
 static inline void glr_frame_push(GlrFrame *f, const Grid *grid, const Atlas *atlas, Vec2 scroll,

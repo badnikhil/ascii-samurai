@@ -13,6 +13,7 @@
 
 #include "grid.h"
 #include "input.h"
+#include "night_mode.h"
 #include "view_kind.h"
 
 typedef struct {
@@ -21,6 +22,7 @@ typedef struct {
     float cells_per_metre;  /* the one world-to-screen scale */
     bool fullscreen;
     ViewKind view;
+    NightMode night; /* how dark nights are shown */
     uint32_t seed;
     bool wind_hold;         /* the mean wind stays at the next two; else it changes by itself */
     float wind_speed_mps;   /* at 10 m */
