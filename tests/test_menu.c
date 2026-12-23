@@ -2,6 +2,7 @@
  * into the overlay grid. What the app does with it: tests/test_ui.c. */
 #include "check.h"
 
+#include <stddef.h>
 #include <string.h>
 
 #include "menu.h"
@@ -245,6 +246,7 @@ TEST(long_values_and_tags_fit_the_panel) {
     int32_t seed = row_with(&overlay, "< 2147483647", line);
     REQUIRE(seed >= 0);
     CHECK(strstr(strstr(line, "2147483647"), " > ") && strstr(line, "needs restart"));
+    ptrdiff_t arrow_col = strstr(strstr(line, "2147483647"), " > ") - line;
     int32_t right_edge = 0;
     for (int32_t col = 0; col < OVERLAY_COLS; col++) {
         if (overlay.cells[seed * OVERLAY_COLS + col].glyph == GLYPH_BOX_V) {
@@ -255,7 +257,8 @@ TEST(long_values_and_tags_fit_the_panel) {
     menu = open_settings_at(&s, "cells_per_metre");
     grid_clear(&overlay);
     menu_draw(&menu, &s, &overlay);
-    CHECK(row_with(&overlay, "< 86.5 m across", line) >= 0 && strstr(line, " >"));
+    REQUIRE(row_with(&overlay, "< 86.5 m across", line) >= 0);
+    CHECK_INT(strstr(strstr(line, "across"), " > ") - line, arrow_col); /* the arrows line up */
     grid_free(&overlay);
 }
 
