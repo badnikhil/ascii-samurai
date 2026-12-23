@@ -2,7 +2,7 @@
  * Coordinates are in lattice cells: divide metres by the feature size first.
  * The scalar forms are inline because many systems sample them per cell; a
  * whole row of a grid goes through the _row forms, which give the same bits
- * about four times faster. Only + - * / and integer maths: the same result on
+ * for an eighth of the time. Only + - * / and integer maths: the same result on
  * every machine, at every optimisation level and vector width, as long as the
  * build never fuses a multiply with an add (-std=c99 keeps -ffp-contract=off)
  * and never uses -ffast-math. */
@@ -26,9 +26,9 @@
 #define FBM_OCTAVE_SHIFT_X 0.6180340f
 #define FBM_OCTAVE_SHIFT_Y 0.7548777f
 
-/* PERF: gcc -O2 leaves a plain `static inline` noise2 out of line: a call per
- * sample and nothing hoisted out of a row loop. Forced in: noise2 11.7 -> 5.1
- * ns, fbm2 x4 57 -> 23 ns (make bench, 2026-12-23). */
+/* PERF: as a plain `static inline`, gcc -O2 leaves noise2 out of line inside
+ * noise2_row: a call per sample, nothing hoisted, nothing vectorised. Forced
+ * in: noise2_row 10.4 -> 1.2 ns a sample (make bench, 2026-12-23). */
 #define NOISE_INLINE static inline __attribute__((always_inline))
 
 typedef struct {

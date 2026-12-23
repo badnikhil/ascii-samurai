@@ -4,8 +4,8 @@
  * constant, so the rows go in blocks of 8 (one AVX2 vector of floats) with a
  * scalar tail; ROW_CLONES builds each function twice and the loader picks the
  * AVX2 copy when the CPU has it, without -march=native in the Makefile.
- * noise2_row 7.3 -> 1.2 ns a sample, fbm2_row x4 46 -> 7.1 ns (make bench,
- * Ryzen 5 5500H, 2026-12-23); the SSE2 copy alone gives 3.4 and 23 ns. */
+ * noise2_row 7.8 -> 1.2 ns a sample, fbm2_row x4 48 -> 7.3 ns (make bench,
+ * Ryzen 5 5500H, 2026-12-23); the baseline copy alone gives 3.4 and 24 ns. */
 #define ROW_BLOCK 8
 #define ROW_CLONES __attribute__((target_clones("avx2", "default")))
 
