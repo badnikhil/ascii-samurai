@@ -102,6 +102,8 @@ TEST_F(SmallSims, her_body_goes_with_the_hero_and_faces_where_she_went) {
     CHECK_NEAR(body->joint[JOINT_PELVIS].y, hero->pos.y, 1e-4);
     step_n(sim, &(Input){ 0 }, 2 * SIM_HZ);
     CHECK_NEAR(body->chest.fwd.y, 1, 0.01);
+    step_n(sim, &(Input){ .move = { -0.01f, 0 } }, SIM_HZ); /* 1 cm/s: a shove, no way to go */
+    CHECK_NEAR(body->chest.fwd.y, 1, 0.01);
     sim_place_hero(sim, (Vec2){ 5, 6 });
     CHECK_NEAR(body->joint[JOINT_ANKLE + SIDE_LEFT].y, 6, 0.2);
     CHECK_NEAR(body->prev[JOINT_HEAD].x, 5, 0.1);

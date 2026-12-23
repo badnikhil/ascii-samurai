@@ -143,7 +143,7 @@ TEST_F(Play, knees_and_elbows_bend_the_right_way) {
                                                   j[JOINT_WRIST + side], back));
         }
     }
-    CHECK(knee_m > 0);
+    CHECK(knee_m > -0.001f); /* a straight leg */
     CHECK(elbow_m > 0.005f);
 }
 
