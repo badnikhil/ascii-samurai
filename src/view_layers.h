@@ -1,4 +1,4 @@
-/* view_layers: a view's two grids as the bottom layers of a glr frame. The one place that knows
+/* view_layers: a view's three grids as the bottom layers of a glr frame. The one place that knows
  * how the view's sub-cell scroll maps to each layer; the app and the picture tests both build
  * their frames here. */
 #ifndef VIEW_LAYERS_H
@@ -10,6 +10,7 @@ typedef struct {
     const Atlas *world, *fine; /* borrowed for as long as the frame is used */
 } ViewAtlases;
 
-/* pushes the world grid, then the figure grid over it; both move by out->scroll on screen */
+/* pushes the world grid, the figure grid over it, and the hero's grid on top; the first two move by
+ * out->scroll on the screen, hers by out->hero_scroll */
 void view_out_push_layers(const ViewOut *out, ViewAtlases atlases, GlrFrame *out_frame);
 #endif

@@ -56,6 +56,59 @@ TEST_F(Stage, hero_frame_moves_the_cells_with_her_and_the_picture_not_at_all) {
     }
 }
 
+/* the world keeps its patterns still under a gliding zoom: its cells keep their names */
+TEST_F(Stage, gliding_frame_has_the_cells_of_the_camera_at_the_end) {
+    Grid grid = { .cols = SCREEN_COLS + 1, .rows = SCREEN_ROWS + 1 };
+    Vec3 at = { 60.3f, 50.7f, 0.1f };
+    for (int32_t view = 0; view < VIEW_KIND_COUNT; view++) {
+        Camera now = { at, at, 11.3f }, end = { at, at, CPM };
+        ViewScene scene = { &fixture->sim, &now, 1, at, NULL, 0 };
+        ViewScene scene_at_the_end = { &fixture->sim, &end, 1, at, NULL, 0 };
+        ViewFrame gliding = view_frame_gliding((ViewKind)view, &scene, &end, &grid);
+        ViewFrame last = view_frame_make((ViewKind)view, &scene_at_the_end, &grid);
+        CHECK_INT(gliding.origin_col, last.origin_col);
+        CHECK_INT(gliding.origin_row, last.origin_row);
+        CHECK_NEAR(gliding.scroll.x, last.scroll.x, 1e-3f);
+        CHECK_NEAR(gliding.scroll.y, last.scroll.y, 1e-3f);
+        ScreenPos glides = view_project(&gliding, at), rests = view_project(&last, at);
+        CHECK_NEAR(glides.col, rests.col, 1e-3f); /* she is where both cameras look */
+        CHECK_NEAR(glides.row, rests.row, 1e-3f);
+        CHECK_NEAR(gliding.cpm, 11.3f, 0.0);
+    }
+}
+
+/* feet and the ground they stand on are at the same depth, give or take: then the feet show */
+TEST_F(Stage, hero_wins_a_near_tie_with_the_world) {
+    ViewOut *out = &fixture->out;
+    CellPos hers = { 10, 10 }, beside = { 14, 10 };
+    Cell ink = cell_of('x', (Rgb){ 9, 9, 9 });
+    grid_put_depth(&out->world, (CellPos){ 5, 5 }, 5, ink);
+    grid_put_depth(&out->world, (CellPos){ 7, 5 }, 5, ink);
+    grid_put_depth(&out->hero, hers, 5 + DEPTH_EPSILON_M * 0.9f, ink);
+    grid_put_depth(&out->hero, beside, 5 + DEPTH_EPSILON_M * 1.1f, ink);
+    view_resolve_occlusion(out);
+    const Cell *cells = out->hero.cells;
+    CHECK_INT(cells[hers.col + hers.row * out->hero.cols].glyph, ink.glyph);
+    CHECK_INT(cells[beside.col + beside.row * out->hero.cols].glyph, GLYPH_NONE);
+}
+
+/* a flag left behind would darken the sky where she was */
+TEST_F(Stage, nothing_of_her_is_left_where_she_was) {
+    draw_pair(fixture, VIEW_SIDE, (Vec3){ 60, 50, 0 }, (Vec2){ 100, 0 });
+    sim_set_hero(&fixture->sim, SIM_NO_HERO);
+    fixture->sim.world.nents = 0;
+    Vec3 at = { 60, 50, 0 };
+    Camera camera = { at, at, CPM };
+    view_draw(VIEW_SIDE, &(ViewScene){ &fixture->sim, &camera, 1, at, NULL, 0 }, &fixture->out);
+    const Grid *hero = &fixture->out.hero;
+    int32_t left_behind = 0;
+    for (int32_t i = 0; i < hero->cols * hero->rows; i++) {
+        left_behind += hero->flags[i] != 0 || hero->depth_m[i] < DEPTH_FAR_M;
+    }
+    CHECK_INT(left_behind, 0);
+    CHECK_INT(ink_count(hero), 0);
+}
+
 TEST_F(Stage, hero_is_drawn_whole_and_only_on_her_own_grid) {
     for (int32_t i = 0; i < SHIFTS; i++) {
         Vec3 at = { 60 + (float)i * 0.013f, 50 + (float)i * 0.029f, 0 };

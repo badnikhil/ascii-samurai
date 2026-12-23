@@ -99,12 +99,20 @@ void view_draw(ViewKind kind, const ViewScene *scene, ViewOut *out) {
 
 void view_draw_gliding(ViewKind kind, const ViewScene *scene, const Camera *grid_camera,
                        ViewOut *out) {
+    ViewFrame frame = view_frame_gliding(kind, scene, grid_camera, &out->world);
+    draw_frame(kind, scene, &frame, out);
+}
+
+ViewFrame view_frame_gliding(ViewKind kind, const ViewScene *scene, const Camera *grid_camera,
+                             const Grid *world_grid) {
     ViewScene at_the_end = *scene;
     at_the_end.camera = grid_camera;
-    Vec2 scroll = view_frame_make(kind, &at_the_end, &out->world).scroll;
-    ViewFrame frame = view_frame_make(kind, scene, &out->world);
-    move_grid(&frame, vec2_sub(frame.scroll, scroll));
-    draw_frame(kind, scene, &frame, out);
+    ViewFrame end = view_frame_make(kind, &at_the_end, world_grid);
+    ViewFrame frame = view_frame_make(kind, scene, world_grid);
+    move_grid(&frame, vec2_sub(frame.scroll, end.scroll));
+    frame.origin_col = end.origin_col;
+    frame.origin_row = end.origin_row;
+    return frame;
 }
 
 uint32_t view_out_hash(const ViewOut *out) {

@@ -4,6 +4,7 @@
 
 #include "camera.h"
 #include "scene.h"
+#include "timestep.h"
 #include "view_grounds.h"
 
 #define RUN_MPS 6.0f
@@ -20,6 +21,9 @@
 #define SCREEN_COLS 320
 #define SCREEN_ROWS 90
 #define EPS_CELLS 0.02f
+#define DISPLAY_HZ 144
+#define CELL_PX 6
+#define MAX_JERK_PX 3.0f
 
 typedef struct { /* a rig that follows a body moved by hand */
     CameraRig rig;
@@ -33,6 +37,12 @@ typedef struct { /* the game's scene, driven by keys */
     ViewOut out;
     Input input;
 } Play;
+
+typedef struct {        /* what a run of display frames showed */
+    float jerk_px;      /* the most the picture's move changed from one frame to the next */
+    float zoom_ratio;   /* the most the zoom changed in one frame, as a ratio above 1 */
+    int32_t zoom_moves; /* frames in which it changed */
+} Shown;
 
 typedef struct { /* cells from the screen's top-left corner, with the scroll taken off */
     float left, bottom;
@@ -48,6 +58,8 @@ static void play(Play *p, int32_t steps);
 static void press(Play *p, Action action);
 static OnScreen hero_on_screen(Play *p, float alpha);
 static void check_stands_still_on_the_screen(Play *p, Vec2 direction);
+static Shown show(Play *p, float seconds);
+static Camera seen_in_play(const Play *p, float alpha);
 
 FIXTURE(Play, play_setup, play_teardown)
 
@@ -202,6 +214,21 @@ TEST(view_switch_while_she_runs_north_gives_the_camera_no_push) {
     CHECK_NEAR(w.rig.now.slip_m.y, 0, 0.0);
 }
 
+/* the same when the settings changed the view: no step ran in between */
+TEST(cut_to_a_view_while_she_runs_north_gives_the_camera_no_push) {
+    static const ViewKind FROM_TO[2][2] = { { VIEW_SIDE, VIEW_TOPDOWN },
+                                            { VIEW_TOPDOWN, VIEW_SIDE } };
+    for (int32_t i = 0; i < 2; i++) {
+        Walk w = walk_on(&level_ground()->terrain, FROM_TO[i][0], (Vec2){ 60, 20 });
+        go(&w, (Vec2){ 0, RUN_MPS }, LONG_STEPS);
+        float slip_m = w.rig.now.slip_m.y;
+        w.view = FROM_TO[i][1];
+        camera_cut_to(&w.rig, w.view, CPM);
+        go(&w, (Vec2){ 0, RUN_MPS }, 1);
+        CHECK_NEAR(w.rig.now.slip_m.y, slip_m, EPS_M);
+    }
+}
+
 /* The menu stops the steps, so what it changes cannot glide. */
 TEST(cut_shows_the_new_zoom_and_view_without_a_step) {
     Walk w = walk_on(&level_ground()->terrain, VIEW_TOPDOWN, (Vec2){ 60, 50 });
@@ -226,6 +253,58 @@ TEST_F(Play, she_stands_still_on_the_screen_while_she_runs) {
             check_stands_still_on_the_screen(fixture, DIRECTIONS[i]);
         }
     }
+}
+
+/* What a display of 144 frames a second gets to see, most frames between two steps. A run is 4 px a
+ * frame. A part of the rig that is not interpolated moves the picture at the steps only: then its
+ * move changes by 4 to 10 px from frame to frame. */
+TEST_F(Play, picture_moves_evenly_from_frame_to_frame) {
+    static const Vec2 LEGS[] = { { 1, 0 }, { -1, 0 }, { 0, 0 }, { 0, 1 }, { 0, 0 } };
+    for (int32_t view = 0; view < VIEW_KIND_COUNT; view++) {
+        fixture->scene.view = (ViewKind)view;
+        play(fixture, LONG_STEPS);
+        for (int32_t leg = 0; leg < 5; leg++) {
+            fixture->input.move = LEGS[leg];
+            fixture->input.held[ACT_RUN] = true;
+            CHECK(show(fixture, 1).jerk_px < MAX_JERK_PX);
+        }
+    }
+}
+
+/* up and down a slope of 1 in the side view: the ground's spring moves the picture */
+TEST_F(Play, picture_moves_evenly_on_a_slope) {
+    Terrain *t = &fixture->scene.sim.terrain;
+    for (int32_t i = 0; i < t->posts_x * t->posts_y; i++) {
+        t->height[i] = clampf((float)(i % t->posts_x) - 50, 0, 8);
+    }
+    terrain_update_height_bounds(t);
+    fixture->scene.view = VIEW_SIDE;
+    play(fixture, 2 * LONG_STEPS);
+    fixture->input.held[ACT_RUN] = true;
+    fixture->input.move = (Vec2){ 1, 0 };
+    CHECK(show(fixture, 3).jerk_px < MAX_JERK_PX);
+    CHECK(fixture->scene.sim.world.ents[fixture->scene.marker].pos.z > 7);
+    fixture->input.move = (Vec2){ -1, 0 };
+    CHECK(show(fixture, 3).jerk_px < MAX_JERK_PX);
+}
+
+/* Z, and Z again 6 steps later: from 16 towards 8, then from there to 32. Eased over 0.3 s no
+ * frame changes the zoom by 6 %, and nearly each of the display's frames changes it. */
+TEST_F(Play, zoom_moves_a_little_in_every_frame_also_when_z_interrupts_it) {
+    play(fixture, 10);
+    float before = seen_in_play(fixture, 1).cells_per_metre;
+    press(fixture, ACT_ZOOM);
+    CHECK_NEAR(seen_in_play(fixture, 0).cells_per_metre, before, 0.0);
+    Shown first = show(fixture, 0.1f);
+    float between = seen_in_play(fixture, 0).cells_per_metre;
+    CHECK(between < CPM && between > CPM / 2);
+    press(fixture, ACT_ZOOM);
+    CHECK_NEAR(seen_in_play(fixture, 0).cells_per_metre / between, 1, 0.06f);
+    Shown second = show(fixture, 0.5f);
+    CHECK(first.zoom_ratio < 1.06f && second.zoom_ratio < 1.06f);
+    CHECK(first.zoom_moves >= 13);  /* of 14 frames */
+    CHECK(second.zoom_moves >= 40); /* 0.3 s are 43 frames */
+    CHECK_NEAR(seen_in_play(fixture, 1).cells_per_metre, 2 * CPM, 0.0);
 }
 
 /* V in the middle of a run: the first picture of the new view, and the end of the glide */
@@ -356,4 +435,32 @@ static void check_stands_still_on_the_screen(Play *p, Vec2 direction) {
         CHECK_NEAR(now.left, first.left, EPS_CELLS);
         CHECK_NEAR(now.bottom, first.bottom, EPS_CELLS);
     }
+}
+
+/* plays on for a while and looks at each of the display's frames, as the frame loop does */
+static Shown show(Play *p, float seconds) {
+    Shown shown = { 0, 1, 0 };
+    Timestep clock = { 0 };
+    Camera last = seen_in_play(p, 0);
+    Vec3 last_move = { 0 };
+    for (int32_t frame = 0; frame < (int32_t)(seconds * DISPLAY_HZ); frame++) {
+        play(p, timestep_advance(&clock, 1.0 / DISPLAY_HZ));
+        Camera now = seen_in_play(p, timestep_alpha(&clock));
+        Vec3 move = vec3_scale(vec3_sub(now.look_at, last.look_at), now.cells_per_metre * CELL_PX);
+        if (frame > 0) {
+            shown.jerk_px = fmaxf(shown.jerk_px, vec3_len(vec3_sub(move, last_move)));
+        }
+        float ratio = now.cells_per_metre / last.cells_per_metre;
+        shown.zoom_ratio = fmaxf(shown.zoom_ratio, fmaxf(ratio, 1 / ratio));
+        shown.zoom_moves += ratio < 1 || ratio > 1;
+        last = now;
+        last_move = move;
+    }
+    return shown;
+}
+
+static Camera seen_in_play(const Play *p, float alpha) {
+    Vec3 feet = entity_at(&p->scene.sim.world.ents[p->scene.marker], alpha);
+    return camera_view(&p->scene.camera,
+                       &(CameraShot){ p->scene.view, alpha, feet, SCREEN_W_C, SCREEN_H_C });
 }

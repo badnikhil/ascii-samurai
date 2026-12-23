@@ -48,19 +48,18 @@ void camera_step(CameraRig *c, ViewKind view, const Terrain *terrain, const Enti
     Vec2 vel = vec2_scale((Vec2){ hero->pos.x - hero->prev.x, hero->pos.y - hero->prev.y }, SIM_HZ);
     float ahead_m = terrain_height(terrain, hero->pos.x + vel.x * GROUND_AHEAD_S,
                                    hero->pos.y + vel.y * GROUND_AHEAD_S);
-    if (view == VIEW_SIDE) {
-        vel.y = 0; /* north is into the screen */
-    }
     CameraPose *now = &c->now, *rate = &c->rate;
     if (view != c->view) {
         now->lift += view_of(view)->hero_row - view_of(c->view)->hero_row;
-        c->vel_mps.y = vel.y;
         c->view = view;
     }
     c->prev = *now;
-    rate->slip_m = vec2_add(rate->slip_m, vec2_sub(vel, c->vel_mps));
+    Vec2 kick_mps = vec2_sub(vel, c->vel_mps), lead = lead_for(vel);
     c->vel_mps = vel;
-    Vec2 lead = lead_for(vel);
+    if (view == VIEW_SIDE) { /* north is into the screen */
+        kick_mps.y = lead.y = 0;
+    }
+    rate->slip_m = vec2_add(rate->slip_m, kick_mps);
     spring_step(&now->slip_m.x, &rate->slip_m.x, 0, FOLLOW_PER_S);
     spring_step(&now->slip_m.y, &rate->slip_m.y, 0, FOLLOW_PER_S);
     spring_step(&now->lead.x, &rate->lead.x, lead.x, FOLLOW_PER_S);

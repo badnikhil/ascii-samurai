@@ -25,7 +25,7 @@ typedef struct { /* the state of one step; a display frame lies between two of t
 
 typedef struct {
     CameraPose now, prev, rate; /* rate: per second; its cells_per_metre is not used */
-    Vec2 vel_mps;               /* hers in the last step, right and up the screen */
+    Vec2 vel_mps;               /* hers in the last step, east and north */
     ViewKind view;              /* the last step's */
     float cells_per_metre;      /* the zoom chosen; now.cells_per_metre glides there */
     float zoom_from;            /* where the glide began */
