@@ -2,6 +2,7 @@
  * view at 1920x1080. */
 #include "bench.h"
 
+#include "grass_bodies.h"
 #include "grass_draw.h"
 #include "grass_fixture.h"
 #include "grass_sow.h"
@@ -16,6 +17,8 @@
 #define DEFAULT_CPM 16.0f
 #define STEP_BUDGET_US 80.0
 #define WIND_BUDGET_US 120.0
+#define BODIES 30
+#define BODIES_BUDGET_US 30.0
 #define TOPDOWN_BUDGET_US 1200.0
 #define ANY_ZOOM_BUDGET_US 1500.0
 #define SIDE_BUDGET_US 400.0
@@ -32,6 +35,7 @@ typedef struct {
 static bool meadow_init(Meadow *meadow);
 static void meadow_free(Meadow *meadow);
 static void time_draw(Bench *bench, ViewKind view, float cells_per_metre);
+static void place_bodies(const Terrain *terrain, BodyProxy bodies[BODIES], int32_t frame);
 
 /* plucked again before it comes to rest, though a tuft at rest costs the same */
 BENCH(grass_step, "grass_step (49k tufts swaying)", BENCH_PART, STEP_BUDGET_US) {
@@ -60,6 +64,28 @@ BENCH(grass_step_wind, "grass_step_wind (49k tufts, gusty 8 m/s)", BENCH_PART, W
             grass_step_wind(&sim->grass, &sim->wind);
             bench_end(bench);
             grass_step(&sim->grass, SIM_DT_S);
+        }
+    }
+    meadow_free(&meadow);
+}
+
+/* one that walks and stones that roll, all within a few metres of each other in tall grass */
+BENCH(grass_step_bodies, "grass_step_bodies (30 bodies)", BENCH_PART, BODIES_BUDGET_US) {
+    Meadow meadow;
+    if (meadow_init(&meadow)) {
+        Sim *sim = &meadow.sim;
+        BodyProxy bodies[BODIES];
+        const GrassTouch touch = { .terrain = &sim->terrain,
+                                   .bodies = bodies,
+                                   .body_count = BODIES };
+        while (bench_next_frame(bench)) {
+            place_bodies(&sim->terrain, bodies, bench->frame);
+            grass_step_wind(&sim->grass, &sim->wind);
+            grass_step(&sim->grass, SIM_DT_S);
+            bench_begin(bench);
+            grass_step_trail(&sim->grass, &sim->clock);
+            grass_step_bodies(&sim->grass, &touch, SIM_DT_S);
+            bench_end(bench);
         }
     }
     meadow_free(&meadow);
@@ -168,4 +194,21 @@ static void time_draw(Bench *bench, ViewKind view, float cells_per_metre) {
         }
     }
     meadow_free(&meadow);
+}
+
+/* each goes round a circle of its own at walking speed */
+static void place_bodies(const Terrain *terrain, BodyProxy bodies[BODIES], int32_t frame) {
+    static const Vec2 TALL_GRASS = { 42, 71 };
+    const float speed_mps = 1.35f;
+    for (int32_t i = 0; i < BODIES; i++) {
+        const float circle_m = 1.0f + 0.2f * (float)i;
+        const float angle = (float)i + (float)frame * SIM_DT_S * speed_mps / circle_m;
+        const Vec2 way = { cosf(angle), sinf(angle) };
+        const Vec2 at = vec2_add(TALL_GRASS, vec2_scale(way, circle_m));
+        bodies[i] = (BodyProxy){ .foot = { at.x, at.y, terrain_height(terrain, at.x, at.y) },
+                                 .vel_mps = { -way.y * speed_mps, way.x * speed_mps, 0 },
+                                 .radius_m = i == 0 ? 0.15f : 0.05f,
+                                 .height_m = i == 0 ? 1.65f : 0.10f,
+                                 .mass_kg = 1.4f };
+    }
 }

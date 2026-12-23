@@ -73,18 +73,23 @@ static inline GrassBlade grass_blade(uint32_t seed, GroundCell cell, int32_t nth
     };
 }
 
-/* Where the tip is, before_s seconds before the state of the sway. The step moves a tuft by its
- * new rate, so going back by the rate is exactly the line between two steps.
- * sin(a) / a and cos(a) are series in a^2 (no root, no libm): within 1e-3 up to 1.6 rad. */
-static inline GrassTip grass_blade_tip(const GrassBlade *blade, GrassSway sway, float before_s) {
+/* How a blade leans before_s seconds before the state of the sway. The step moves a tuft by its
+ * new rate, so going back by the rate is exactly the line between two steps. */
+static inline Vec2 grass_blade_lean(const GrassBlade *blade, GrassSway sway, float before_s) {
     const float back_s = before_s + blade->lag_s;
-    const float x = blade->rest_lean_rad.x + sway.lean_rad.x - sway.rate_rad_s.x * back_s;
-    const float y = blade->rest_lean_rad.y + sway.lean_rad.y - sway.rate_rad_s.y * back_s;
+    return (Vec2){ blade->rest_lean_rad.x + sway.lean_rad.x - sway.rate_rad_s.x * back_s,
+                   blade->rest_lean_rad.y + sway.lean_rad.y - sway.rate_rad_s.y * back_s };
+}
+
+/* Where the tip of a shoot is that leans like this; a lean past the ground ends on it.
+ * sin(a) / a and cos(a) are series in a^2 (no root, no libm): within 1e-3 up to 1.6 rad. */
+static inline GrassTip grass_tip(float length_m, Vec2 lean_rad) {
+    const float x = lean_rad.x, y = lean_rad.y;
     const float limit_sq = GRASS_MAX_LEAN_RAD * GRASS_MAX_LEAN_RAD, lean_sq = x * x + y * y;
     const float fit = lean_sq > limit_sq ? limit_sq / lean_sq : 1.0f;
     const float q = lean_sq * fit * fit;
-    const float across = blade->length_m * fit * (1 - q / 6 * (1 - q / 20 * (1 - q / 42)));
-    const float up = blade->length_m * (1 - q / 2 * (1 - q / 12 * (1 - q / 30 * (1 - q / 56))));
+    const float across = length_m * fit * (1 - q / 6 * (1 - q / 20 * (1 - q / 42)));
+    const float up = length_m * (1 - q / 2 * (1 - q / 12 * (1 - q / 30 * (1 - q / 56))));
     return (GrassTip){ x * across, y * across, up };
 }
 #endif

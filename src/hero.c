@@ -30,6 +30,9 @@
 /* Tobler's hiking function: exp(-3.5 |slope + 0.05|) */
 #define TOBLER_STEEPNESS 3.5f
 #define TOBLER_FASTEST_SLOPE (-0.05f)
+/* Walking through light brush takes 1.2 times the work of a road, through heavy brush 1.5 times
+ * (Pandolf, Givoni and Goldman 1977). Taken for grass of 0.4 and 1 m. */
+#define GRASS_WORK_PER_M 0.5f
 #define ON_TERRAIN_M 0.01f /* higher above it than this she stands on something, which is level */
 #define FELT_SHIFT_M 1e-3f /* being moved by less than this alone is not felt */
 #define HERO_RESTITUTION 0.1f /* flesh and cloth hardly throw a stone back; not measured */
@@ -44,10 +47,11 @@ typedef struct { /* the ground under her */
     Vec2 slope;  /* rise over run to the east and to the north */
     Vec2 pull;   /* what gravity does to her sideways without friction, m/s^2 */
     float grip_mps2;
+    float pace_factor; /* what the grass leaves of her pace */
 } Foothold;
 
 static Foothold foothold_at(const Entity *body, const HeroFooting *footing);
-static Vec2 velocity_wanted(Hero *hero, const Input *in, Vec2 slope, float dt_s);
+static Vec2 velocity_wanted(Hero *hero, const Input *in, const Foothold *foothold, float dt_s);
 static Vec2 way_wanted(Hero *hero, const Input *in);
 static bool is_behind(const Hero *hero, Vec2 way);
 static float stopping_way_m(float speed_mps);
@@ -75,7 +79,7 @@ void hero_stand_still(Hero *hero) {
 void hero_step_control(Hero *hero, Entity *body, const Input *in, const HeroFooting *footing) {
     const float dt_s = footing->dt_s;
     const Foothold foothold = foothold_at(body, footing);
-    const Vec2 wanted = velocity_wanted(hero, in, foothold.slope, dt_s);
+    const Vec2 wanted = velocity_wanted(hero, in, &foothold, dt_s);
     hero->turn_radps = 0;
     if (body->grounded) {
         const Vec2 had = { body->vel.x, body->vel.y };
@@ -126,6 +130,11 @@ float hero_slope_factor(float slope) {
                 (fabsf(slope - TOBLER_FASTEST_SLOPE) - fabsf(TOBLER_FASTEST_SLOPE)));
 }
 
+/* the same power as on a road: it goes with the ground's factor times the square of her speed */
+float hero_grass_factor(float grass_m) {
+    return 1 / sqrtf(1 + GRASS_WORK_PER_M * grass_m);
+}
+
 static Foothold foothold_at(const Entity *body, const HeroFooting *footing) {
     const TerrainSample ground = terrain_sample(footing->terrain, body->pos.x, body->pos.y);
     const bool on_terrain = body->pos.z <= (float)ground.height_m + ON_TERRAIN_M;
@@ -134,14 +143,15 @@ static Foothold foothold_at(const Entity *body, const HeroFooting *footing) {
     const float friction = q->materials[surface_material_at(q, body->pos.x, body->pos.y)].friction;
     const float upright_sq = 1 / (1 + vec2_dot(slope, slope)); /* cos^2 of the slope's angle */
     return (Foothold){ slope, vec2_scale(slope, -GRAVITY_MPS2 * upright_sq),
-                       friction * GRAVITY_MPS2 * sqrtf(upright_sq) };
+                       friction * GRAVITY_MPS2 * sqrtf(upright_sq),
+                       hero_grass_factor(footing->grass_m) };
 }
 
-static Vec2 velocity_wanted(Hero *hero, const Input *in, Vec2 slope, float dt_s) {
+static Vec2 velocity_wanted(Hero *hero, const Input *in, const Foothold *foothold, float dt_s) {
     const Vec2 move = way_wanted(hero, in), way = vec2_norm(move);
     const float full = fminf(vec2_len(move), 1); /* a stick pushed half way: half the pace */
-    const float pace_mps = pace_wanted(hero, in, dt_s);
-    return vec2_scale(way, full * pace_mps * hero_slope_factor(vec2_dot(slope, way)));
+    const float pace_mps = foothold->pace_factor * pace_wanted(hero, in, dt_s);
+    return vec2_scale(way, full * pace_mps * hero_slope_factor(vec2_dot(foothold->slope, way)));
 }
 
 /* The key's, or without one that of the step she has begun, until she has to stop for its end.

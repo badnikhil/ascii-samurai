@@ -175,7 +175,9 @@ place in the world, so `src/ground_sheet.c` keeps it from frame to frame and onl
 
 Grass grows on plains and gentle slopes, not on beaches or rock (`src/grass.h`); a field of gusts drifts over the land
 (`src/wind.h`). Posts, walls and rocks are colliders (`src/colliders.h`): she walks around them, and stones bounce off
-them, off her and off each other, and pile up (`src/bodies.h`). `--scene meadow`, `--scene windtunnel` and
+them, off her and off each other, and pile up (`src/bodies.h`). Grass bends out of the way of her legs and of stones;
+what treads on it lays it flat for some hours, and a line walked again and again wears down to a path
+(`src/grass_bodies.h`). `--scene meadow`, `--scene windtunnel` and
 `--scene pins` show one each; with `--debug` their keys 1 to 4 do something, and F1 hides the panel.
 
 ## Pause menu
