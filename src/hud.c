@@ -146,6 +146,10 @@ int32_t hud_panel_end_row(const Grid *g) {
     return 0;
 }
 
+int32_t hud_panel_end_col(const Grid *g) {
+    return hud_panel_end_row(g) ? PANEL_COL + PANEL_W : 0;
+}
+
 static void ema(float *mean, float sample, float k) {
     *mean += (sample - *mean) * k;
 }

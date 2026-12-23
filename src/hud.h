@@ -54,7 +54,8 @@ int32_t hud_bar_cells(float value_ms, float budget_ms, int32_t width); /* filled
 Rgb hud_budget_colour(float value_ms,
                       float budget_ms); /* green under half, amber under, red over */
 Rgb hud_frame_colour(float frame_ms,
-                     float period_ms); /* green near the period, red past twice it */
+                     float period_ms);    /* green near the period, red past twice it */
 int32_t hud_panel_end_row(const Grid *g); /* the first row under the full panel, 0 without it */
+int32_t hud_panel_end_col(const Grid *g); /* the first column right of it, 0 without it */
 int32_t hud_spark_level(float value_ms, float scale_ms); /* 0 for 0, else 1..HUD_SPARK_LEVELS */
 #endif
