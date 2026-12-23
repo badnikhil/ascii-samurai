@@ -10,7 +10,7 @@
     (4 * SIM_HZ) /* the scripted marker turns every 4 s: east, north, west, south */
 #define SCRIPT_JUMP_EVERY_STEPS 90
 
-static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 2.0f, 4.0f };
+static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, wide, close */
 static const Vec2 HILL_CENTRE_M = { 64.0f, 64.0f };
 static const Vec2 SCRIPT_DIRECTION[4] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
 

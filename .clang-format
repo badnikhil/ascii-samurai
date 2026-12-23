@@ -1,4 +1,4 @@
-# agent-docs/00-code-principles.md section 2.5: 100 columns, 4-space indent, one statement per line, braces attached.
+# Repo style: 100 columns, 4-space indent, one statement per line, braces attached.
 BasedOnStyle: LLVM
 IndentWidth: 4
 ColumnLimit: 100

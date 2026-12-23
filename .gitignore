@@ -8,8 +8,4 @@
 /recordings/
 *.mp4
 *.ppm
-# local-only agent notes
-/agent-docs/
-/CLAUDE.md
-/.claude/
 __pycache__/

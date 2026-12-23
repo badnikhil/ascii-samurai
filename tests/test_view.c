@@ -13,10 +13,12 @@
 
 static int32_t test_view_centres_marker(void);
 static int32_t test_scene_is_deterministic(const Settings *st);
+static int32_t test_zoom_cycles_default_wide_close(void);
 static uint32_t scene_hash_after(const Settings *st, ViewKind view, int32_t steps);
 
 int32_t test_view_run(const Settings *st) {
-    return test_view_centres_marker() + test_scene_is_deterministic(st);
+    return test_view_centres_marker() + test_scene_is_deterministic(st) +
+           test_zoom_cycles_default_wide_close();
 }
 
 static int32_t test_view_centres_marker(void) {
@@ -70,6 +72,26 @@ static int32_t test_scene_is_deterministic(const Settings *st) {
         CHECK(a != 0 && a == b, "same seed + script gives the same grids, with no NaN");
         printf("  %s view: grid hash %08x after %d steps\n", view_of(kind)->name, a, TEST_STEPS);
     }
+    return failures;
+}
+
+/* Z from the default: wide first (zoom out), then close, then back */
+static int32_t test_zoom_cycles_default_wide_close(void) {
+    int32_t failures = 0;
+    Scene s;
+    if (!scene_init(&s, 1, VIEW_TOPDOWN, 16)) {
+        CHECK(false, "scene_init");
+        return failures;
+    }
+    Input in = { 0 };
+    in.pressed[ACT_ZOOM] = true;
+    scene_step(&s, &in);
+    CHECK(fabsf(s.camera.cells_per_metre - 8) < 1e-3f, "first Z zooms out to 8 cells/m");
+    scene_step(&s, &in);
+    CHECK(fabsf(s.camera.cells_per_metre - 32) < 1e-3f, "second Z zooms in to 32");
+    scene_step(&s, &in);
+    CHECK(fabsf(s.camera.cells_per_metre - 16) < 1e-3f, "third Z is back at the default");
+    scene_shutdown(&s);
     return failures;
 }
 

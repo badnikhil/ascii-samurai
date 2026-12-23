@@ -1,8 +1,7 @@
-/* grid: a rectangle of cells, each a glyph index (0 = black) with an RGB
- * colour, row-major. The views write it, the renderer uploads it as one RGBA8
- * texture. grid_put is inline because it is the per-cell write of every view
- * (PERF: topdown ground pass 0.72 -> see bench note in
- * agent-docs/01-design.md). */
+/* grid: a rectangle of cells, each a glyph index (0 = black) with an RGB colour, row-major. The
+ * views write it, the renderer uploads it as one RGBA8 texture. grid_put is inline because it is
+ * the per-cell write of every view (the top-down ground pass went from 0.72 to 0.46 ms when the
+ * per-cell helpers were inlined). */
 #ifndef GRID_H
 #define GRID_H
 #include <stdbool.h>
