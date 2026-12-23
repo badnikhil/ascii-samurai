@@ -53,12 +53,14 @@ static ArmSwing arm_swing_mix(ArmSwing a, ArmSwing b, float t);
  * left leg carries. */
 void hero_pose_trunk(HeroGait *gait, Vec3 at, Stride stride) {
     Skeleton *body = &gait->body;
+    const HeroStance *stance = &gait->stance;
     const float ahead = cosf(TAU_F * gait->phase) * gait->vigour;
     const float over_left = sinf(TAU_F * gait->phase) * gait->vigour;
     const float rest = 1 - gait->vigour;
     const float walk = 1 - gait->run;
     Vec2 facing = { cosf(gait->heading_rad), sinf(gait->heading_rad) };
-    Vec2 lean = vec2_scale(facing, lerpf(WALK_LEAN, RUN_LEAN, gait->run) * gait->vigour);
+    Vec2 lean =
+        vec2_scale(facing, lerpf(WALK_LEAN, RUN_LEAN, gait->run) * gait->vigour + stance->lean);
     lean = vec2_add(lean, vec2_scale(gait->accel, PUSH_LEAN_SHARE / GRAVITY_MPS2));
     float steepness = vec2_len(lean);
     if (steepness > LEAN_MAX) {
@@ -66,11 +68,12 @@ void hero_pose_trunk(HeroGait *gait, Vec3 at, Stride stride) {
     }
 
     float roll = PELVIS_ROLL_RAD * over_left + REST_ROLL_RAD * rest;
-    float yaw = -PELVIS_YAW_RAD * ahead;
+    float yaw = stance->pelvis_rad - PELVIS_YAW_RAD * ahead;
     Vec3 up = { lean.x * PELVIS_LEAN_SHARE, lean.y * PELVIS_LEAN_SHARE, 1 };
     body->pelvis = body_axes(up, gait->heading_rad + yaw, roll);
 
-    float chest_yaw = lerpf(CHEST_YAW_RAD, RUN_CHEST_YAW_RAD, gait->run) * ahead;
+    float chest_yaw = stance->chest_rad + lerpf(CHEST_YAW_RAD, RUN_CHEST_YAW_RAD, gait->run) *
+                                              ahead * (1 - stance->steady);
     float chest_roll = -CHEST_ROLL_RAD * over_left * walk - REST_CHEST_ROLL_RAD * rest;
     body->chest = body_axes((Vec3){ lean.x, lean.y, 1 }, gait->heading_rad + chest_yaw, chest_roll);
 
@@ -78,8 +81,9 @@ void hero_pose_trunk(HeroGait *gait, Vec3 at, Stride stride) {
     body->head = body_axes(head_up, gait->heading_rad + gait->look_rad, 0);
 
     float sway_m = PELVIS_SWAY_M * over_left * walk - REST_SHIFT_M * rest;
-    body->joint[JOINT_PELVIS] = (Vec3){ at.x - facing.y * sway_m, at.y + facing.x * sway_m,
-                                        at.z + hero_pose_hip_height(gait, stride, gait->phase) };
+    float hips_m = hero_pose_hip_height(gait, stride, gait->phase) - stance->sink_m;
+    body->joint[JOINT_PELVIS] =
+        (Vec3){ at.x - facing.y * sway_m, at.y + facing.x * sway_m, at.z + hips_m };
 }
 
 Vec3 hero_pose_hip(const Skeleton *body, int32_t side) {

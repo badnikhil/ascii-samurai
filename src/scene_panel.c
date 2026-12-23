@@ -27,6 +27,8 @@ void scene_panel_info(const Scene *s, HudInfo *info) {
     info->hero_x_m = hero.pos.x;
     info->hero_y_m = hero.pos.y;
     info->hero_mps = hypotf(hero.vel.x, hero.vel.y);
+    info->sword_move = SWORD_MOVES[sim->sword.move].name;
+    info->best_tip_mps = sim->sword.best_tip_mps;
     info->step = sim_step_count(sim);
     info->seed = sim_seed(sim);
     info->sim_time_s = (float)sim_time_s(sim);
