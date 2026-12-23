@@ -1,202 +1,177 @@
-#include "selftest.h"
+#include "check.h"
 
 #include <math.h>
+#include <stddef.h>
 
-#include "check.h"
 #include "terrain.h"
 
-#define EPS 1e-4f
+#define POSTS_X 17
+#define POSTS_Y 14
+#define EPS_M 1e-4
+#define EDGE_TOLERANCE_M (2 * (TERRAIN_EDGE_INSET_M - 1)) /* the inset, on a slope of 1 */
 #define HILL_HEIGHT_M 2.5f
 #define HILL_RADIUS_M 3.0f
 
 static const Vec2 HILL_CENTRE_M = { 6, 9 }; /* x and y differ: a swapped axis shows */
 
-static int32_t test_new_terrain_is_flat_at_the_asked_size(void);
-static int32_t test_init_refuses_fewer_than_two_posts(void);
-static int32_t test_height_is_bilinear_between_posts(void);
-static int32_t test_height_outside_the_ground_is_the_edge_height(void);
-static int32_t test_rows_are_posts_x_apart_on_a_non_square_terrain(void);
-static int32_t test_hill_peaks_at_its_centre_and_falls_off(void);
-static int32_t test_hills_add_up(void);
-static int32_t test_checker_alternates_every_metre(void);
-static int32_t test_terrain_hash_sees_the_size_and_every_post(void);
-static int32_t test_shutdown_twice_is_harmless(void);
+typedef struct {
+    Terrain terrain;
+} Ground;
 
-int32_t test_terrain_run(void) {
-    return test_new_terrain_is_flat_at_the_asked_size() + test_init_refuses_fewer_than_two_posts() +
-           test_height_is_bilinear_between_posts() +
-           test_height_outside_the_ground_is_the_edge_height() +
-           test_rows_are_posts_x_apart_on_a_non_square_terrain() +
-           test_hill_peaks_at_its_centre_and_falls_off() + test_hills_add_up() +
-           test_checker_alternates_every_metre() +
-           test_terrain_hash_sees_the_size_and_every_post() + test_shutdown_twice_is_harmless();
+static bool ground_setup(Ground *fixture);
+static void ground_teardown(Ground *fixture);
+static void raise_hill(Terrain *terrain);
+
+FIXTURE(Ground, ground_setup, ground_teardown)
+
+TEST_F(Ground, new_terrain_is_flat_at_the_asked_size) {
+    const Terrain *terrain = &fixture->terrain;
+    CHECK_INT(terrain->posts_x, POSTS_X);
+    CHECK_INT(terrain->posts_y, POSTS_Y);
+    int32_t raised = 0;
+    for (int32_t i = 0; i < POSTS_X * POSTS_Y; i++) {
+        raised += terrain->height[i] != 0;
+    }
+    CHECK_INT(raised, 0);
 }
 
-static int32_t test_new_terrain_is_flat_at_the_asked_size(void) {
-    int32_t failures = 0;
-    Terrain t;
-    if (!terrain_init(&t, 16, 8)) {
-        CHECK(false, "terrain_init");
-        return failures;
-    }
-    CHECK(t.posts_x == 16 && t.posts_y == 8, "the terrain has the size it was asked for");
-    bool flat = true;
-    for (int32_t i = 0; i < t.posts_x * t.posts_y; i++) {
-        flat = flat && t.height[i] == 0;
-    }
-    CHECK(flat, "a new terrain is flat at z = 0");
-    terrain_shutdown(&t);
-    return failures;
+/* the refusals are printed on stderr: those two lines in the test output are expected */
+TEST(init_refuses_fewer_than_two_posts_and_holds_nothing) {
+    Terrain terrain;
+    CHECK(!terrain_init(&terrain, 1, 8));
+    CHECK(terrain.height == NULL);
+    terrain_shutdown(&terrain);
+    CHECK(!terrain_init(&terrain, 8, 1));
+    CHECK(terrain.height == NULL);
+    terrain_shutdown(&terrain);
 }
 
-/* prints the refusal on stderr: that line in the test output is expected */
-static int32_t test_init_refuses_fewer_than_two_posts(void) {
-    int32_t failures = 0;
-    Terrain t;
-    bool made = terrain_init(&t, 1, 8);
-    CHECK(!made && t.height == NULL, "one post along x is refused and nothing is held");
-    terrain_shutdown(&t);
-    made = terrain_init(&t, 8, 1);
-    CHECK(!made && t.height == NULL, "one post along y is refused too");
-    terrain_shutdown(&t);
-    made = terrain_init(&t, TERRAIN_MIN_POSTS, TERRAIN_MIN_POSTS);
-    CHECK(made, "two posts per axis is the smallest terrain");
-    terrain_shutdown(&t);
-    return failures;
+TEST(two_posts_per_axis_is_the_smallest_terrain) {
+    Terrain terrain;
+    CHECK(terrain_init(&terrain, TERRAIN_MIN_POSTS, TERRAIN_MIN_POSTS));
+    terrain_shutdown(&terrain);
 }
 
-static int32_t test_height_is_bilinear_between_posts(void) {
-    int32_t failures = 0;
-    Terrain t;
-    if (!terrain_init(&t, 3, 3)) {
-        CHECK(false, "terrain_init");
-        return failures;
-    }
-    t.height[0 + 0 * 3] = 0;
-    t.height[1 + 0 * 3] = 1;
-    t.height[0 + 1 * 3] = 2;
-    t.height[1 + 1 * 3] = 3;
-    CHECK(terrain_height(&t, 1, 1) == 3, "on a post the height is the post's");
-    CHECK(fabsf(terrain_height(&t, 0.25f, 0) - 0.25f) < EPS, "a quarter of the way east");
-    CHECK(fabsf(terrain_height(&t, 0, 0.5f) - 1.0f) < EPS, "half way north");
-    CHECK(fabsf(terrain_height(&t, 0.5f, 0.5f) - 1.5f) < EPS,
-          "the cell centre is the mean of four");
-    terrain_shutdown(&t);
-    return failures;
+#ifndef __SANITIZE_ADDRESS__ /* there an impossible size ends the process instead */
+/* 2^64 bytes; prints one line on stderr */
+TEST(init_without_memory_fails_and_holds_nothing) {
+    Terrain terrain;
+    CHECK(!terrain_init(&terrain, INT32_MAX, INT32_MAX));
+    CHECK(terrain.height == NULL);
+    CHECK_INT(terrain.posts_x, 0);
+    terrain_shutdown(&terrain);
+}
+#endif
+
+TEST_F(Ground, height_is_bilinear_between_posts) {
+    Terrain *terrain = &fixture->terrain;
+    terrain->height[1 + 0 * POSTS_X] = 1;
+    terrain->height[0 + 1 * POSTS_X] = 2;
+    terrain->height[1 + 1 * POSTS_X] = 3;
+    CHECK_NEAR(terrain_height(terrain, 1, 1), 3.0, 0.0);
+    CHECK_NEAR(terrain_height(terrain, 0.25f, 0), 0.25, EPS_M);
+    CHECK_NEAR(terrain_height(terrain, 0, 0.5f), 1.0, EPS_M);
+    CHECK_NEAR(terrain_height(terrain, 0.5f, 0.5f), 1.5, EPS_M);
 }
 
-static int32_t test_height_outside_the_ground_is_the_edge_height(void) {
-    int32_t failures = 0;
-    Terrain t;
-    if (!terrain_init(&t, 4, 4)) {
-        CHECK(false, "terrain_init");
-        return failures;
-    }
-    for (int32_t i = 0; i < 16; i++) {
-        t.height[i] = (float)(i % 4); /* height = x: a ramp rising east, 0 to 3 m */
-    }
-    CHECK(terrain_height(&t, -50, 1) == 0, "west of the ground is the west edge");
-    CHECK(fabsf(terrain_height(&t, 1e9f, 1) - 3.0f) < 2 * (TERRAIN_EDGE_INSET_M - 1),
-          "far east of the ground is the east edge, to the millimetre of inset");
-    CHECK(fabsf(terrain_height(&t, 2, -7) - 2.0f) < EPS &&
-              fabsf(terrain_height(&t, 2, 99) - 2.0f) < EPS,
-          "south and north of the ground are the edges too");
-    terrain_shutdown(&t);
-    return failures;
+TEST_F(Ground, height_between_two_posts_on_a_hill_is_their_mean) {
+    const Terrain *terrain = &fixture->terrain;
+    raise_hill(&fixture->terrain);
+    float west_m = terrain_height(terrain, 3, 9);
+    float east_m = terrain_height(terrain, 4, 9);
+    CHECK(east_m - west_m > 0.1f);
+    CHECK_NEAR(terrain_height(terrain, 3.5f, 9), (west_m + east_m) / 2, 1e-5);
 }
 
-static int32_t test_rows_are_posts_x_apart_on_a_non_square_terrain(void) {
-    int32_t failures = 0;
-    Terrain t;
-    if (!terrain_init(&t, 5, 3)) {
-        CHECK(false, "terrain_init");
-        return failures;
+/* height = x + 100 y: every post differs from its neighbours, and the rows are not square */
+TEST_F(Ground, height_outside_the_ground_is_the_height_at_the_edge) {
+    Terrain *terrain = &fixture->terrain;
+    for (int32_t i = 0; i < POSTS_X * POSTS_Y; i++) {
+        terrain->height[i] = (float)(i % POSTS_X) + 100 * (float)(i / POSTS_X);
     }
-    for (int32_t y = 0; y < 3; y++) {
-        for (int32_t x = 0; x < 5; x++) {
-            t.height[x + y * 5] = (float)(x + 10 * y);
+    CHECK_NEAR(terrain_height(terrain, -50, 1), 100.0, 0.0);
+    CHECK_NEAR(terrain_height(terrain, 2, -7), 2.0, 0.0);
+    CHECK_NEAR(terrain_height(terrain, 1e9f, 1), 100 + (POSTS_X - 1), EDGE_TOLERANCE_M);
+    CHECK_NEAR(terrain_height(terrain, 2, 99), 2 + 100 * (POSTS_Y - 1), 100 * EDGE_TOLERANCE_M);
+    CHECK_NEAR(terrain_height(terrain, 1e9f, 1), terrain_height(terrain, terrain->last_x_m, 1),
+               0.0);
+    CHECK_NEAR(terrain_height(terrain, 2, 99), terrain_height(terrain, 2, terrain->last_y_m), 0.0);
+}
+
+TEST_F(Ground, rows_are_posts_x_apart_on_a_non_square_terrain) {
+    Terrain *terrain = &fixture->terrain;
+    for (int32_t y = 0; y < POSTS_Y; y++) {
+        for (int32_t x = 0; x < POSTS_X; x++) {
+            terrain->height[x + y * POSTS_X] = (float)(x + 10 * y);
         }
     }
-    CHECK(terrain_height(&t, 3, 1) == 13, "post (3, 1) of a 5x3 terrain");
-    CHECK(fabsf(terrain_height(&t, 2.5f, 0.5f) - 7.5f) < EPS, "and between its rows");
-    terrain_shutdown(&t);
-    return failures;
+    CHECK_NEAR(terrain_height(terrain, 3, 1), 13.0, 0.0);
+    CHECK_NEAR(terrain_height(terrain, 2.5f, 0.5f), 7.5, EPS_M);
 }
 
-static int32_t test_hill_peaks_at_its_centre_and_falls_off(void) {
-    int32_t failures = 0;
-    Terrain t;
-    if (!terrain_init(&t, 17, 17)) {
-        CHECK(false, "terrain_init");
-        return failures;
-    }
-    terrain_add_hill(&t, HILL_CENTRE_M, HILL_HEIGHT_M, HILL_RADIUS_M);
+TEST_F(Ground, hill_peaks_at_its_centre_and_falls_off) {
+    const Terrain *terrain = &fixture->terrain;
     const float x = HILL_CENTRE_M.x, y = HILL_CENTRE_M.y;
-    CHECK(fabsf(terrain_height(&t, x, y) - HILL_HEIGHT_M) < EPS,
-          "the hill is its height at the centre");
-    float one_radius_out = HILL_HEIGHT_M * expf(-0.5f);
-    CHECK(fabsf(terrain_height(&t, x + HILL_RADIUS_M, y) - one_radius_out) < EPS,
-          "one radius east it is exp(-1/2) of the height");
-    CHECK(fabsf(terrain_height(&t, x, y - HILL_RADIUS_M) - one_radius_out) < EPS,
-          "and the same one radius south");
-    CHECK(terrain_height(&t, 16, 0) < 0.01f, "far from the hill the ground is level");
-    terrain_shutdown(&t);
-    return failures;
+    float one_radius_out_m = HILL_HEIGHT_M * expf(-0.5f);
+    raise_hill(&fixture->terrain);
+    CHECK_NEAR(terrain_height(terrain, x, y), HILL_HEIGHT_M, EPS_M);
+    CHECK_NEAR(terrain_height(terrain, x + HILL_RADIUS_M, y), one_radius_out_m, EPS_M);
+    CHECK_NEAR(terrain_height(terrain, x, y - HILL_RADIUS_M), one_radius_out_m, EPS_M);
+    CHECK_NEAR(terrain_height(terrain, 16, 0), 0.0, 0.01);
 }
 
-static int32_t test_hills_add_up(void) {
-    int32_t failures = 0;
-    Terrain t;
-    if (!terrain_init(&t, 17, 17)) {
-        CHECK(false, "terrain_init");
-        return failures;
+TEST_F(Ground, second_hill_adds_to_the_first) {
+    raise_hill(&fixture->terrain);
+    raise_hill(&fixture->terrain);
+    CHECK_NEAR(terrain_height(&fixture->terrain, HILL_CENTRE_M.x, HILL_CENTRE_M.y),
+               2 * HILL_HEIGHT_M, EPS_M);
+}
+
+TEST(checker_alternates_every_metre_in_both_axes) {
+    CHECK(!terrain_checker_light(0.5f, 0.5f));
+    CHECK(terrain_checker_light(1.5f, 0.5f));
+    CHECK(terrain_checker_light(0.5f, 1.5f));
+    CHECK(!terrain_checker_light(1.5f, 1.5f));
+}
+
+TEST(checker_keeps_alternating_across_zero) {
+    CHECK(terrain_checker_light(-0.5f, 0.5f));
+    CHECK(!terrain_checker_light(-0.5f, -0.5f));
+}
+
+TEST_F(Ground, hash_is_equal_for_equal_terrains_and_sees_the_last_post) {
+    Terrain same;
+    if (CHECK(terrain_init(&same, POSTS_X, POSTS_Y))) {
+        CHECK_INT(terrain_hash(&same), terrain_hash(&fixture->terrain));
+        same.height[POSTS_X * POSTS_Y - 1] = nextafterf(0, 1);
+        CHECK(terrain_hash(&same) != terrain_hash(&fixture->terrain));
     }
-    terrain_add_hill(&t, HILL_CENTRE_M, HILL_HEIGHT_M, HILL_RADIUS_M);
-    terrain_add_hill(&t, HILL_CENTRE_M, HILL_HEIGHT_M, HILL_RADIUS_M);
-    CHECK(fabsf(terrain_height(&t, HILL_CENTRE_M.x, HILL_CENTRE_M.y) - 2 * HILL_HEIGHT_M) < EPS,
-          "a second hill adds to the first");
-    terrain_shutdown(&t);
-    return failures;
+    terrain_shutdown(&same);
 }
 
-static int32_t test_checker_alternates_every_metre(void) {
-    int32_t failures = 0;
-    CHECK(!terrain_checker_light(0.5f, 0.5f) && terrain_checker_light(1.5f, 0.5f),
-          "the checker alternates per metre east");
-    CHECK(terrain_checker_light(0.5f, 1.5f) && !terrain_checker_light(1.5f, 1.5f),
-          "and per metre north");
-    return failures;
-}
-
-static int32_t test_terrain_hash_sees_the_size_and_every_post(void) {
-    int32_t failures = 0;
-    Terrain a, b, turned;
-    bool made = terrain_init(&a, 16, 8);
-    made = terrain_init(&b, 16, 8) && made;
-    made = terrain_init(&turned, 8, 16) && made;
-    if (made) {
-        CHECK(terrain_hash(&a) == terrain_hash(&b), "equal terrains hash equal");
-        CHECK(terrain_hash(&a) != terrain_hash(&turned), "16x8 and 8x16 flat terrains hash apart");
-        b.height[16 * 8 - 1] = nextafterf(0, 1);
-        CHECK(terrain_hash(&a) != terrain_hash(&b), "the hash sees one bit of the last post");
-    } else {
-        CHECK(false, "terrain_init");
+TEST_F(Ground, hash_sees_the_size_of_two_flat_terrains_with_as_many_posts) {
+    Terrain turned;
+    if (CHECK(terrain_init(&turned, POSTS_Y, POSTS_X))) {
+        CHECK(terrain_hash(&turned) != terrain_hash(&fixture->terrain));
     }
-    terrain_shutdown(&a);
-    terrain_shutdown(&b);
     terrain_shutdown(&turned);
-    return failures;
 }
 
-static int32_t test_shutdown_twice_is_harmless(void) {
-    int32_t failures = 0;
-    Terrain t;
-    if (!terrain_init(&t, 4, 4)) {
-        CHECK(false, "terrain_init");
-        return failures;
-    }
-    terrain_shutdown(&t);
-    CHECK(t.height == NULL && t.posts_x == 0, "a shut-down terrain holds nothing");
-    terrain_shutdown(&t);
-    return failures;
+TEST_F(Ground, shutdown_leaves_nothing_and_twice_is_harmless) {
+    terrain_shutdown(&fixture->terrain);
+    CHECK(fixture->terrain.height == NULL);
+    CHECK_INT(fixture->terrain.posts_x, 0);
+    terrain_shutdown(&fixture->terrain);
+}
+
+static bool ground_setup(Ground *fixture) {
+    return terrain_init(&fixture->terrain, POSTS_X, POSTS_Y);
+}
+
+static void ground_teardown(Ground *fixture) {
+    terrain_shutdown(&fixture->terrain);
+}
+
+static void raise_hill(Terrain *terrain) {
+    terrain_add_hill(terrain, HILL_CENTRE_M, HILL_HEIGHT_M, HILL_RADIUS_M);
 }
