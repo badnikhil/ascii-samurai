@@ -18,6 +18,7 @@ typedef struct {
 
 static bool window_setup(Window *fixture);
 static void window_teardown(Window *fixture);
+static App *new_app(void);
 static void push_key(SDL_Scancode code);
 static float dim_of_the_world(const App *app);
 static bool hud_shows(const App *app, const char *text);
@@ -71,16 +72,47 @@ TEST_F(Window, closing_the_window_ends_the_loop_and_saves) {
 }
 
 /* prints one warning */
-TEST(cell_size_without_glyphs_falls_back_to_the_default) {
-    Settings s;
-    settings_defaults(&s);
-    s.cell_w = 8;
-    use_baked_cell_size(&s);
-    CHECK(s.cell_w == 6 && s.cell_h == 12);
-    s.cell_w = 12;
-    s.cell_h = 24;
-    use_baked_cell_size(&s);
-    CHECK(s.cell_w == 12 && s.cell_h == 24);
+TEST(cell_size_without_glyphs_starts_the_game_at_the_default) {
+    App *app = new_app();
+    REQUIRE(app);
+    app->ui.settings.cell_w = 8;
+    if (CHECK(app_init(app))) {
+        CHECK_INT(app->world_atlas.cw, 6);
+        CHECK_INT(app->world_atlas.ch, 12);
+        app_free(app);
+    }
+    app->ui.settings.cell_w = 12;
+    app->ui.settings.cell_h = 24;
+    if (CHECK(app_init(app))) {
+        CHECK_INT(app->world_atlas.cw, 12);
+        app_free(app);
+    }
+    free(app);
+}
+
+/* 640 / 12 columns would cut the menu */
+TEST(small_picture_gets_the_small_overlay_cells) {
+    App *app = new_app();
+    REQUIRE(app);
+    app->ui.settings.fb_w = 640;
+    app->ui.settings.fb_h = 360;
+    if (CHECK(app_init(app))) {
+        CHECK_INT(app->hud.cols, 640 / 6);
+        CHECK_INT(app->hud.rows, 360 / 12);
+        app_free(app);
+    }
+    free(app);
+}
+
+TEST(seed_argument_is_checked_like_the_settings_line) {
+    App *app = new_app();
+    REQUIRE(app);
+    CHECK(parse_value_arg(app, "--seed", "42"));
+    CHECK_INT(app->ui.settings.seed, 42);
+    CHECK(!parse_value_arg(app, "--seed", "3000000000"));
+    CHECK(!parse_value_arg(app, "--seed", "x"));
+    CHECK(!menu_has_unsaved(&app->ui.menu));
+    free(app);
 }
 
 static bool window_setup(Window *fixture) {
@@ -89,13 +121,10 @@ static bool window_setup(Window *fixture) {
         test_skip(TEST_SITE("SDL has no offscreen driver here"));
         return false;
     }
-    fixture->app = calloc(1, sizeof *fixture->app);
+    fixture->app = new_app();
     if (!fixture->app) {
         return false;
     }
-    Settings *s = &fixture->app->ui.settings;
-    settings_defaults(s);
-    s->fullscreen = false;
     fixture->app->ui.settings_path = test_tmp_path("unused.cfg");
     return app_init(fixture->app);
 }
@@ -107,6 +136,16 @@ static void window_teardown(Window *fixture) {
     }
     platform_close();
     SDL_ClearHints(); /* the picture tests need the real video driver */
+}
+
+/* with the default settings, but windowed; not yet started */
+static App *new_app(void) {
+    App *app = calloc(1, sizeof *app);
+    if (app) {
+        settings_defaults(&app->ui.settings);
+        app->ui.settings.fullscreen = false;
+    }
+    return app;
 }
 
 static void push_key(SDL_Scancode code) {

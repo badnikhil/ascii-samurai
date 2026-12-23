@@ -87,7 +87,6 @@ int main(int argc, char **argv) {
         free(app);
         return 2;
     }
-    use_baked_cell_size(&app->ui.settings);
     int rc = 1;
     if (app->args.almanac_day) {
         almanac_print(stdout, app->args.almanac_day, SITE_LATITUDE_RAD);
@@ -189,6 +188,7 @@ static void use_baked_cell_size(Settings *s) {
 }
 
 static bool app_init(App *app) {
+    use_baked_cell_size(&app->ui.settings);
     const Settings *s = &app->ui.settings;
     char path[PATH_CHARS];
     atlas_path(s->cell_w, s->cell_h, path, sizeof path);
