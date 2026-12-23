@@ -25,7 +25,7 @@ RUN     = nice -n 19
 # and adding one never edits this file:
 #   src/<module>.c          the game
 #   tests/test_<module>.c   tests that need neither SDL nor GL
-#   tests/gl_<module>.c     tests that open the hidden GL window
+#   tests/gl_<module>.c     tests that need SDL or open the hidden GL window
 #   tests/bench_<module>.c  bench lines
 ENGINE   = $(filter-out src/main.c, $(wildcard src/*.c))
 HEADLESS = $(filter-out src/platform.c src/glr.c, $(ENGINE))
@@ -106,6 +106,8 @@ atlas:
 # here because some warnings only fire at -O2, and it is the binary that gets played.
 test: debug-test release-test harness-check build/release/test-headless game game-debug
 	$(RUN) ./game-debug --headless --frames 120
+	$(RUN) sh tools/replay_check.sh ./game-debug
+	$(RUN) sh tools/window_check.sh ./game
 	@echo "test ok$(if $(ONLY), (ONLY=$(ONLY): a part of the suite))"
 
 debug-test: build/debug/test

@@ -75,11 +75,11 @@ TEST(view_key_switches_to_the_other_view_and_back) {
     CHECK_INT(scene.view, VIEW_TOPDOWN);
 }
 
-TEST(primary_key_makes_the_grounded_marker_jump) {
+TEST(jump_key_makes_the_grounded_marker_jump) {
     Scene scene;
     scene_init(&scene, 1, VIEW_TOPDOWN, CELLS_PER_METRE);
     scene_step(&scene);
-    press(&scene, ACT_PRIMARY);
+    press(&scene, ACT_JUMP);
     CHECK_NEAR(scene.world.ents[scene.marker].vel.z, JUMP_MPS, 0.0);
 }
 
@@ -89,7 +89,7 @@ TEST(script_presses_no_key_but_the_jump) {
     for (uint32_t step = 0; step < 4 * SCRIPT_STEPS; step++) {
         scene_script(&input, step);
         for (int32_t action = 0; action < ACT_COUNT; action++) {
-            other_presses += action != ACT_PRIMARY && input.pressed[action];
+            other_presses += action != ACT_JUMP && input.pressed[action];
         }
     }
     CHECK_INT(other_presses, 0);

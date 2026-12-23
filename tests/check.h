@@ -1,7 +1,7 @@
 /* check: the test harness, in one header with no dependency.
  *
  * A module's tests are one file, tests/test_<module>.c (tests/gl_<module>.c when they
- * need the GL boundary). `make test` finds the file by its name; nothing else is edited.
+ * need SDL or GL). `make test` finds the file by its name; nothing else is edited.
  *
  *     #include "check.h"
  *
