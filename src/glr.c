@@ -276,6 +276,7 @@ static bool read_header(FILE *f, Atlas *a);
 static void read_names(void);
 static bool layer_init(LayerSlot *slot, const GlrFrame *layout, int32_t index);
 static int32_t atlas_layer(const GlrFrame *layout, int32_t index);
+static bool passes_init(const GlrFrame *layout);
 static int32_t samplers_needed(const GlrFrame *layout);
 static int32_t air_unit(void);
 static bool air_init(void);
@@ -358,29 +359,13 @@ bool glr_init(GlrProcLoader load, GlrConfig config, const GlrFrame *layout) {
     glGenVertexArrays(1, &R.vao);
     glBindVertexArray(R.vao);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    for (int32_t i = 0; i < layout->count; i++) {
-        if (!layer_init(&R.layer[i], layout, i)) {
-            goto fail;
-        }
-    }
-    if (!air_init() || !glyph_pass_init(&R.glyph_pass, layout)) {
-        goto fail;
-    }
-    if (layout->shadows && !glr_shadow_init(layout->layers[0].grid, layout->layers[1].grid)) {
-        goto fail;
-    }
     glGenQueries(QUERY_FRAMES, R.query);
-    if (config.offscreen && !fbo_init()) {
-        goto fail;
-    }
     glClearColor(0, 0, 0, 1);
-    if (!glr_gl_ok("init")) {
-        goto fail;
+    if (!passes_init(layout) || (config.offscreen && !fbo_init()) || !glr_gl_ok("init")) {
+        glr_shutdown();
+        return false;
     }
     return true;
-fail:
-    glr_shutdown();
-    return false;
 }
 
 void glr_set_window(int32_t win_w, int32_t win_h) {
@@ -566,6 +551,16 @@ static int32_t atlas_layer(const GlrFrame *layout, int32_t index) {
         first++;
     }
     return first;
+}
+
+static bool passes_init(const GlrFrame *layout) {
+    for (int32_t i = 0; i < layout->count; i++) {
+        if (!layer_init(&R.layer[i], layout, i)) {
+            return false;
+        }
+    }
+    return air_init() && glyph_pass_init(&R.glyph_pass, layout) &&
+           (!layout->shadows || glr_shadow_init(layout->layers[0].grid, layout->layers[1].grid));
 }
 
 /* by the glyph pass: each layer's, the air and what the shadow pass has drawn */
