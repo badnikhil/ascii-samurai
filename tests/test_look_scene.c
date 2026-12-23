@@ -38,6 +38,20 @@ TEST_F(Meadow, clouds_take_the_blue_out_of_the_sky_and_hide_the_sun) {
     CHECK(closed.zenith.b < clear.zenith.b);
 }
 
+TEST_F(Meadow, hour_is_told_by_the_colour_of_the_light) {
+    const Eye *eye = &fixture->scene.eye;
+    SkyLight sky = *sim_sky(&fixture->scene.sim);
+    sky.sun_dir = (Vec3){ 0.2f, 0, 0.98f };
+    const LookLight noon = look_light(&sky, eye, NIGHT_READABLE);
+    sky.sun_dir = (Vec3){ 0.99f, 0, 0.12f };
+    const LookLight evening = look_light(&sky, eye, NIGHT_READABLE);
+    CHECK(evening.lit.r / evening.lit.b > 3 * noon.lit.r / noon.lit.b);
+    CHECK(rgbf_luminance(evening.lit) > 4 * rgbf_luminance(evening.shade));
+    sky = sky_light_under_clouds(&sky, 1);
+    const LookLight closed = look_light(&sky, eye, NIGHT_READABLE);
+    CHECK(closed.lit.r < closed.lit.b);
+}
+
 TEST(tricks_are_switched_off_by_name) {
     uint32_t off = 0;
     CHECK(look_tricks_parse("glow", &off) && off == LOOK_GLOW);
@@ -110,21 +124,21 @@ TEST_F(Meadow, wave_in_the_grass_moves_with_the_air_and_waits_when_time_stands) 
         scene_step(&fixture->scene, &still);
     }
     collect(fixture, look);
-    const float before = look->wave.at_her;
+    const float before_m = look->wave.at_her_m;
     collect(fixture, look);
-    CHECK(look->wave.at_her == before);
+    CHECK(look->wave.at_her_m == before_m);
     const double from_x_m = wind->drift_x_m, from_y_m = wind->drift_y_m;
-    float passed = 0, last = before;
+    float passed = 0, last = before_m;
     for (int32_t i = 0; i < SIM_HZ * 2; i++) {
         scene_step(&fixture->scene, &still);
         collect(fixture, look);
-        passed += remainderf(last - look->wave.at_her, 1);
-        last = look->wave.at_her;
+        passed += remainderf(last - look->wave.at_her_m, LOOK_AIR_M);
+        last = look->wave.at_her_m;
     }
     const float air_m =
         hypotf((float)(wind->drift_x_m - from_x_m), (float)(wind->drift_y_m - from_y_m));
     CHECK(air_m > 2);
-    CHECK_NEAR(passed * LOOK_WAVE_M, air_m, 0.1f);
+    CHECK_NEAR(passed, air_m, 0.1f);
 }
 
 TEST(set_of_the_lane_is_built_once_and_fits) {

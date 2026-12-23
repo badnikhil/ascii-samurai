@@ -23,6 +23,7 @@ struct Sim;
 typedef struct {
     Vec3 to_light; /* the sun, or the moon when it is the stronger */
     Rgbf direct, sky;
+    Rgbf lit, shade;      /* ground and grass, a picture on black: in the light and out of it */
     Rgbf horizon, zenith; /* colours of the air */
     Rgbf glow;            /* and of a low sun in it, round where it stands */
     Vec3 to_sun, to_moon;
@@ -71,9 +72,9 @@ typedef struct {
 
 /* A wave that runs through the grass with the drifting air of the simulation. The gusts there are
  * 20 to 60 m long and the picture shows 14, so of them alone one never sees where one begins. */
-#define LOOK_WAVE_M 8.0f
+#define LOOK_AIR_M 5376.0f /* its fronts (wave_at in common.glsl) come again after so much air */
 typedef struct {
-    float at_her; /* where in the wave she stands, 0 .. 1 */
+    float at_her_m; /* how far along in the air she stands, 0 .. LOOK_AIR_M */
     float lean_rad;
     double drift_x_m, drift_y_m; /* and the air, when that was worked out */
     Vec2 her_m;

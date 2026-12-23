@@ -76,6 +76,10 @@ void main() {
         seen = mix(vec3(1.0, 0.30, 0.05), vec3(2.0, 1.1, 0.35), any);
         glyph = float(int[](10, 3, 56, 32)[aSeed & 3u]); // * # X @
     }
+    if (stuff == PAPER || stuff == LAMP || stuff == FIRE) { // by day paper and stone, no longer a light
+        vec3 plain = stuff == LAMP ? vec3(0.50, 0.10, 0.05) : vec3(0.46, 0.42, 0.36);
+        seen = mix(seen, plain * stage * (glyph == 92.0 || glyph == 13.0 ? 0.3 : 1.0), 0.9 * lit_rgb.w);
+    }
     float size = facing < 0.04 ? 0.0 : 1.0;
     vAt = corner * 0.5 + 0.5;
     if (stuff == NEEDLE) {

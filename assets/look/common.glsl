@@ -20,8 +20,10 @@ layout(std140) uniform Frame {
     vec4 gusts;         // the way the wind blows; bin 0 along it, from the origin; bins to a metre
     vec4 over_mean[32]; // the wind on lines across that way, against its mean
     vec4 lamps[12];     // from the origin; w: how strong
-    vec4 wave;          // of the wind in the grass: where in it the origin is; waves to a metre; lean, rad
+    vec4 wave;          // of the wind in the grass: how far along in the air the origin is, metres; -; lean, rad
     vec4 pond;          // its middle from the origin, half its size; 0: none
+    vec4 lit_rgb;       // ground and grass in the light; w: 1 day, 0 night
+    vec4 shade_rgb;     // and out of it
 };
 uniform sampler2DArray uGlyphs;
 uniform sampler2D uHeight;
@@ -130,21 +132,17 @@ vec3 seen_from() { return uMirror > 0.0 ? vec3(eye.xy, 2.0 * water_z() - eye.z) 
 float in_water() { return uMirror > 0.0 ? 0.60 : 1.0; }
 
 // The light on the ground and the grass as a picture on black needs it: its colour is that of sun or moon,
-// its strength runs only from shadow to light. Night is told by the colour, not by the dark.
+// its strength runs only from shadow to light. The hour is told by the colour (look_light.c), not by the dark.
 vec3 stage_of(vec3 pos, vec3 normal) {
-    vec3 all_ = direct.rgb + sky.rgb;
-    vec3 tint = mix(vec3(0.80, 0.98, 1.06), all_ / max(luminance(all_), 1e-4), direct.w);
     float lit = lit_at(pos, normal) * clamp(0.35 + 1.1 * dot(normal, to_light.xyz), 0.0, 1.0);
     float open = contact_at(pos, normal);
-    // a night without a moon leaves the light to the lamps
-    float strong = mix(mix(0.92, 0.95, to_light.w), 1.0, direct.w);
-    return tint * mix(0.05, 1.0, lit) * open * strong + lamp_light(pos, normal) * mix(0.35, 1.0, open);
+    return mix(shade_rgb.rgb, lit_rgb.rgb, lit) * open + lamp_light(pos, normal) * mix(0.35, 1.0, open);
 }
 
 // She is lit like someone on a stage: by day and by night the brightest thing in the picture.
 vec3 her_light(vec3 pos, vec3 normal, float open) {
-    vec3 all_ = direct.rgb + sky.rgb;
-    vec3 tint = mix(vec3(0.90, 0.98, 1.10), all_ / max(luminance(all_), 1e-4), direct.w);
+    // by day her white stays white, with a breath of the hour
+    vec3 tint = mix(vec3(0.90, 0.98, 1.10), mix(vec3(1.0), lit_rgb.rgb / luminance(lit_rgb.rgb), 0.35) * 1.15, lit_rgb.w);
     float key = max(dot(normal, to_light.xyz), 0.0) * lit_at(pos, normal) * mix(0.6, 1.0, to_light.w);
     // a lamp of her own over the left shoulder of whoever looks: the camera never turns, nor does it
     float side = max(dot(normal, normalize(cross(right.xyz, fwd.xyz) * 0.55 - right.xyz * 0.75 - fwd.xyz * 0.55)), 0.0);
@@ -188,15 +186,25 @@ float lean_of_wind(float mps) {
     return drag * (1.0 + 3.5 * drag) / (1.0 + 2.5 * drag + 2.43 * drag * drag);
 }
 
-// The wave that runs through the grass with the wind, some metres long: it comes up fast, goes slowly
-// and swings a little past upright. 1 on its crest.
+// The fronts of wind that run through the grass: 0 between them, about 1 on the crest. The air carries
+// them, so a front is a number on the way through it. Each has its own distance to the next (2 to 8 s in
+// the wind of a meadow), its own strength, breadth and edge, and none of them is a whole line. It comes up
+// fast, goes slowly and lets the grass swing a little past upright.
+const float FRONT_M = 21.0; // one in every so many metres of air; LOOK_AIR_M is 256 of them
 float wave_at(vec2 xy) {
-    float aside = dot(xy + origin.xy, vec2(gusts.y, -gusts.x));
-    float bent = 1.5 * sin(aside * 0.19) + 0.8 * sin(aside * 0.47 + 1.0);
-    float u = fract(wave.x + (dot(xy, gusts.xy) + bent) * wave.y);
-    float since = 1.0 - u; // the front, which comes first, has the largest u
-    float rise = smoothstep(0.0, 0.16, since), fall = 1.0 - smoothstep(0.16, 0.62, since);
-    return rise * fall - 0.18 * smoothstep(0.50, 0.68, since) * (1.0 - smoothstep(0.72, 0.95, since));
+    float aside = dot(xy + origin.xy, vec2(gusts.y, -gusts.x)), along = wave.x + dot(xy, gusts.xy), sum = 0.0;
+    int here = int(floor(along / FRONT_M));
+    for (int i = here - 1; i <= here + 1; i++) {
+        uint own = hash_u(uint(i & 255) ^ 0xf407u), more = hash_u(own), most = hash_u(more);
+        float at = (float(i) + 0.5 + 0.66 * (unit(own) - 0.5)) * FRONT_M, turn = 40.0 * unit(hash_u(most));
+        float edge = 2.4 * sin(aside * 0.17 + turn) + 1.2 * sin(aside * 0.43 + 2.1 * turn) + 0.5 * sin(aside * 1.1 + 3.3 * turn);
+        float whole = smoothstep(0.15, 0.55, 0.5 + 0.3 * sin(aside * 0.21 + 5.0 * turn) + 0.2 * sin(aside * 0.57 + 7.0 * turn));
+        float since = (at + edge - along) / mix(4.0, 14.0, unit(more));
+        float rise = smoothstep(0.0, 0.20, since) * (1.0 - smoothstep(0.20, 1.0, since));
+        rise -= 0.15 * smoothstep(0.85, 1.05, since) * (1.0 - smoothstep(1.05, 1.40, since));
+        sum += rise * whole * mix(0.25, 1.30, unit(most));
+    }
+    return min(sum, 1.4);
 }
 // a cell of the grass: cover, length in 2.55 m, the way of what lies, how much lies
 vec4 tuft_at(vec2 xy, vec2 aside) {

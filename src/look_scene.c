@@ -386,8 +386,8 @@ static void move_wave(LookWave *wave, const LookScene *look, const WindField *wi
     const Vec2 air = { (float)(wind->drift_x_m - wave->drift_x_m),
                        (float)(wind->drift_y_m - wave->drift_y_m) };
     const Vec2 through = vec2_sub(vec2_sub(her, wave->her_m), air); /* her way in the air */
-    const float at = wave->at_her + vec2_dot(through, to) / LOOK_WAVE_M;
-    wave->at_her = at - floorf(at);
+    const float at_m = wave->at_her_m + vec2_dot(through, to);
+    wave->at_her_m = at_m - LOOK_AIR_M * floorf(at_m / LOOK_AIR_M);
     wave->lean_rad = WAVE_RAD * fminf(vec2_len(wind->mean_mps) / WAVE_MPS, 1.5f);
     wave->drift_x_m = wind->drift_x_m;
     wave->drift_y_m = wind->drift_y_m;

@@ -17,6 +17,16 @@
 #define DAY_SUN_Z 0.42f   /* the sun this high (sine): the sky is as blue as it gets */
 static const Rgbf DAY_HORIZON = { 0.210f, 0.400f, 0.620f }, DAY_ZENITH = { 0.010f, 0.070f, 0.330f };
 
+/* Ground and grass on black are as strong by night as by day, so their colour tells the hour. The
+ * sun stands high, half high and on the horizon; what lies in shadow has the blue of the sky. */
+static const Rgbf LIT_NIGHT = { 0.75f, 0.92f, 1.00f }, SHADE_NIGHT = { 0.040f, 0.049f, 0.053f };
+static const Rgbf LIT_HIGH = { 1.75f, 1.75f, 1.45f }, SHADE_HIGH = { 0.120f, 0.170f, 0.230f };
+static const Rgbf LIT_HALF = { 2.15f, 1.50f, 0.68f }, SHADE_HALF = { 0.060f, 0.120f, 0.240f };
+static const Rgbf LIT_LOW = { 2.20f, 0.86f, 0.30f }, SHADE_LOW = { 0.070f, 0.060f, 0.210f };
+static const Rgbf LIT_GREY = { 0.95f, 1.02f, 1.08f }, SHADE_GREY = { 0.300f, 0.330f, 0.360f };
+
+static void set_stage(LookLight *light, float sun_z, float open);
+static Rgbf by_height(Rgbf high, Rgbf half, Rgbf low, float sun_z);
 static Rgbf towards_white(Rgbf hue, float kept);
 static void cover_with_clouds(LookLight *light, float open);
 
@@ -49,7 +59,21 @@ LookLight look_light(const SkyLight *sky, const Eye *eye, NightMode night) {
     light.zenith = rgbf_mixed(rgbf_scaled(above, ZENITH_LEVEL * level), DAY_ZENITH, blue);
     light.disc_seen = sky_light_disc_seen(sky);
     cover_with_clouds(&light, sky_light_open_part(sky));
+    set_stage(&light, sky->sun_dir.z, sky_light_open_part(sky));
     return light;
+}
+
+static void set_stage(LookLight *light, float sun_z, float open) {
+    const Rgbf lit = by_height(LIT_HIGH, LIT_HALF, LIT_LOW, sun_z);
+    const Rgbf shade = by_height(SHADE_HIGH, SHADE_HALF, SHADE_LOW, sun_z);
+    light->lit = rgbf_mixed(LIT_NIGHT, rgbf_mixed(LIT_GREY, lit, open), light->day);
+    light->shade = rgbf_mixed(SHADE_NIGHT, rgbf_mixed(SHADE_GREY, shade, open), light->day);
+}
+
+/* `sun_z` is the sine of its height; each of the three holds for a while */
+static Rgbf by_height(Rgbf high, Rgbf half, Rgbf low, float sun_z) {
+    const Rgbf upper = rgbf_mixed(half, high, clampf((sun_z - 0.78f) / 0.14f, 0, 1));
+    return rgbf_mixed(low, upper, clampf((sun_z - 0.18f) / 0.37f, 0, 1));
 }
 
 /* No shapes, only the grey that they make of a sky, a little darker overhead. */

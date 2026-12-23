@@ -50,15 +50,18 @@ void main() {
     vec2 lean = is_near ? texture(uLean, near_uv).xy * 2.0 // LOOK_LEAN_MAX_RAD
                         : blow / max(length(blow), 0.01) * lean_of_wind(length(blow) * 0.62);
     float crest = wave_at(xy);
-    float push = wave.z * (1.0 + 0.7 * clamp(gust_at(xy), -0.8, 1.2)); // stronger in a gust of the simulation
+    float push = wave.z * clamp(0.85 + 0.9 * gust_at(xy), 0.25, 1.9); // as strong as the gust of the simulation there
     lean += gusts.xy * push * crest;
+    lean += splay * 0.10 * wave.z * sin(screen.w * (4.0 + 3.0 * unit(more)) + 6.3 * unit(most)); // it never quite rests
     float bent = length(lean), beside_her = 1.0 - smoothstep(0.35, 0.80, length(xy - her.xy));
     float most_rad = mix(UP_TO_RAD, 0.70, beside_her * her.w);
     lean *= most_rad * tanh(bent / most_rad) / max(bent, 1e-4);
     lean += splay * 0.42 + 0.16 * (vec2(unit(hash_u(seed ^ 0x55u)), unit(hash_u(seed ^ 0x56u))) - 0.5);
-    // trodden: taken from some way off, and not all of them flat, so that the trail frays at its edges
-    vec4 trod = tuft_at(xy, (vec2(unit(hash_u(seed ^ 0x79u)), unit(hash_u(seed ^ 0x7au))) - 0.5) * 0.42);
-    bool is_down = unit(hash_u(seed ^ 0x77u)) < trod.a * 1.3;
+    // trodden: taken from some way off, and not all of them flat, so that the trail frays at its edges,
+    // the more the longer ago she went there
+    float fresh = (1.0 - smoothstep(6.0, 10.0, length(xy - her.xy))) * smoothstep(0.25, 0.45, tuft.a);
+    vec4 trod = tuft_at(xy, (vec2(unit(hash_u(seed ^ 0x79u)), unit(hash_u(seed ^ 0x7au))) - 0.5) * mix(0.55, 0.36, fresh));
+    bool is_down = unit(hash_u(seed ^ 0x77u)) < trod.a * mix(1.3, 2.4, fresh);
     if (is_down) lean = way_of(trod.b * 6.2831853 * 255.0 / 256.0 + 0.55 * (unit(hash_u(seed ^ 0x78u)) - 0.5)) * mix(0.75, 1.42, sqrt(unit(hash_u(seed ^ 0x7bu))));
     float off = length(lean);
     vec3 reach = vec3(lean / max(off, 1e-4) * sin(off), cos(off)) * long_;
@@ -104,16 +107,17 @@ void main() {
     float far_off = 1.0 - close_by(screen.z / foot.w); // there the black is harder and the green paler
     if (!is_flower) {
         colour = mix(colour, luminance(colour) * vec3(0.90, 1.02, 1.12), 0.32 * far_off);
-        colour *= luck < 0.62 ? mix(0.22, 0.12, far_off) : luck < 0.86 ? 0.80 : 2.50;
+        colour = mix(colour, colour.g * vec3(0.62, 1.02, 0.20), 0.62 * lit_rgb.w); // by day the green is fresher
+        colour *= luck < 0.62 ? mix(mix(0.22, 0.12, far_off), 0.36, lit_rgb.w) : luck < 0.86 ? 0.80 : 2.50;
     }
     if (is_down) { // the moon runs along a blade that lies across its light, as along a hair
         vGlyph = -2.0;
         vec3 half_way = normalize(to_light.xyz + normalize(eye.xyz - root));
         float across_it = 1.0 - pow(dot(reach / long_, half_way), 2.0);
-        float gleam = pow(max(across_it, 0.0), 6.0) * (0.35 + 0.65 * to_light.w);
+        float gleam = 1.6 * mix(0.4, 1.0, pow(max(across_it, 0.0), 6.0)) * (0.35 + 0.65 * to_light.w) * mix(1.0, 0.28, lit_rgb.w);
         colour = colour * 1.3 + vec3(0.10, 0.17, 0.17) * gleam * (luck < 0.50 ? 0.25 : luck < 0.85 ? 0.9 : 2.6);
     }
-    vec3 light = stage_of(mix(root, top, 0.7), vec3(0.0, 0.0, 1.0)) * mix(0.30, 1.0, stand_shade(xy, long_ * 0.8));
+    vec3 light = stage_of(mix(root, top, 0.7), normalize(vec3(0.0, 0.0, 1.0) + to_light.xyz * lit_rgb.w)) * mix(0.30, 1.0, stand_shade(xy, long_ * 0.8));
     vColour = colour * (light * 1.2 + 0.13) * (1.0 + 0.75 * max(crest, 0.0) * min(push * 2.5, 1.0));
 }
 #else
