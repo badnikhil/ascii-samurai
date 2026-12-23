@@ -7,6 +7,7 @@
 #define HERO_WALK_MPS 3.0f
 #define HERO_RUN_MPS 6.0f
 
+static Vec2 activity_centre(const Sim *sim);
 static void hero_apply_input(World *world, int32_t hero_entity, const Input *in);
 
 bool sim_init(Sim *sim, const SimConfig *config) {
@@ -18,6 +19,7 @@ bool sim_init(Sim *sim, const SimConfig *config) {
 bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, int32_t posts_y) {
     memset(sim, 0, sizeof *sim);
     sim->seed = config->seed;
+    sim->hero_entity = SIM_NO_HERO;
     /*  0 terrain */
     if (!terrain_init(&sim->terrain, posts_x, posts_y)) {
         goto fail;
@@ -27,8 +29,10 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     /*  2 sky */
     /*  3 atmosphere, clouds */
     /*  4 wind field */
+    WindConfig wind = config->wind;
+    wind.seed = rng_stream_seed(config->seed, RNG_STREAM_WIND);
+    wind_init(&sim->wind, &wind, activity_centre(sim), clock_calendar_day(&sim->clock));
     /*  5 agents decide */
-    sim->hero_entity = SIM_NO_HERO;
     /*  6 bodies */
     world_init(&sim->world, config->seed);
     /*  7 hero body */
@@ -82,6 +86,7 @@ void sim_step(Sim *sim, const Input *in) {
     /*  2 sky */
     /*  3 atmosphere, clouds */
     /*  4 wind field */
+    wind_step(&sim->wind, activity_centre(sim), clock_calendar_day(&sim->clock), SIM_DT_S);
     /*  5 agents decide */
     hero_apply_input(&sim->world, sim->hero_entity, in);
     /*  6 bodies */
@@ -107,6 +112,7 @@ uint32_t sim_hash(const Sim *sim) {
         /*  2 sky */
         /*  3 atmosphere, clouds */
         /*  4 wind field */
+        wind_hash(&sim->wind),
         /*  5 agents decide */
         (uint32_t)sim->hero_entity,
         /*  6 bodies */
@@ -138,6 +144,15 @@ double sim_time_s(const Sim *sim) {
 
 const SimClock *sim_clock(const Sim *sim) {
     return &sim->clock;
+}
+
+/* where the systems that work only around the hero do so: the hero, or the middle of the ground */
+static Vec2 activity_centre(const Sim *sim) {
+    if (sim->hero_entity == SIM_NO_HERO) {
+        return (Vec2){ sim->terrain.last_x_m / 2, sim->terrain.last_y_m / 2 };
+    }
+    Vec3 hero = sim->world.ents[sim->hero_entity].pos;
+    return (Vec2){ hero.x, hero.y };
 }
 
 static void hero_apply_input(World *world, int32_t hero_entity, const Input *in) {

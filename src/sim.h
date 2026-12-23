@@ -23,6 +23,7 @@
 /*  2 sky */
 /*  3 atmosphere, clouds */
 /*  4 wind field */
+#include "wind.h"
 /*  5 agents decide */
 /*  6 bodies */
 #include "world.h"
@@ -49,6 +50,7 @@ typedef struct {
     /*  2 sky */
     /*  3 atmosphere, clouds */
     /*  4 wind field */
+    WindConfig wind; /* its seed is filled in by sim_init, from the one above */
     /*  5 agents decide */
     /*  6 bodies */
     /*  7 hero body */
@@ -73,6 +75,7 @@ typedef struct Sim {
     /*  2 sky */
     /*  3 atmosphere, clouds */
     /*  4 wind field */
+    WindField wind;
     /*  5 agents decide */
     int32_t hero_entity; /* index in world.ents of the body the input drives, or SIM_NO_HERO */
     /*  6 bodies */
