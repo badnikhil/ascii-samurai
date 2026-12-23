@@ -57,7 +57,7 @@ Headless simulation needs no display; the GL picture check and the stills open a
 the year (1 to 365), a time of day and a latitude. `src/moon.c` gives the moon's direction, phase, lit
 fraction, the way its lit edge faces, its light on the ground in lux, and its next rise, culmination and
 set; the moon is placed from the sun's position, so the two always agree. `src/celestial.h` holds the sky
-geometry they share with the stars. The site is 35.0 N (Kyoto). The clock is local solar time: the sun is
+geometry they share. The site is 35.0 N (Kyoto). The clock is local solar time: the sun is
 due south at 12:00:00. The moon is new at 00:00 on day 172 of year 1. Nothing draws the sky yet; until a
 scene has a clock, check it as a table:
 
