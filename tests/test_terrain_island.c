@@ -4,6 +4,7 @@
 #include <math.h>
 #include <stdlib.h>
 
+#include "sim.h"
 #include "terrain_island.h"
 
 #define SEED 7u
@@ -35,6 +36,13 @@ TEST(other_seeds_give_other_islands_of_the_same_kind) {
 
 TEST(the_default_island_has_its_shape) {
     check_shape(island());
+}
+
+TEST(the_sim_is_given_the_island_of_its_seed) {
+    Sim sim;
+    REQUIRE(sim_init(&sim, &(SimConfig){ .seed = SEED, .ground = SIM_GROUND_ISLAND }));
+    CHECK_INT(terrain_hash(&sim.terrain), terrain_hash(island()));
+    sim_shutdown(&sim);
 }
 
 TEST(the_bounds_the_views_rely_on_are_those_of_the_posts) {

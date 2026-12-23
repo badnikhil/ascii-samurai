@@ -27,7 +27,7 @@ static float steepest(HeightGrid grid);
 
 FIXTURE(Land, land_setup, land_teardown)
 
-/* a hollow behind a rim whose lowest gap is 7 m high fills up to 7 m */
+/* a hollow behind a rim with gaps 7 m and 7.5 m high fills up to 7 m */
 TEST_F(Land, a_pit_fills_to_its_lowest_pass) {
     raise_everything(fixture, 3);
     for (int32_t row = 2; row <= 6; row++) {
@@ -37,11 +37,12 @@ TEST_F(Land, a_pit_fills_to_its_lowest_pass) {
         }
     }
     fixture->height_m[AT(8, 4)] = 7;
+    fixture->height_m[AT(3, 4)] = fixture->height_m[AT(5, 2)] = 7.5f;
     drainage_route(&fixture->drainage, fixture->grid);
     for (int32_t col = 4; col <= 7; col++) {
         CHECK_NEAR(fixture->height_m[AT(col, 4)], 7.0, 0.002);
     }
-    CHECK_NEAR(fixture->height_m[AT(3, 4)], 9.0, 0.0);
+    CHECK_NEAR(fixture->height_m[AT(3, 4)], 7.5, 0.0);
     CHECK_NEAR(fixture->height_m[AT(1, 1)], 3.0, 0.002);
 }
 
