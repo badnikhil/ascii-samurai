@@ -1,10 +1,10 @@
-/* sky_light: the light that reaches the ground under a clear sky, in lux and with its colour,
- * from the places of the sun and the moon. The one record that shading, plants, animals and
- * villagers read; it is worked out afresh every step and carries nothing over, so sim_hash
- * covers it through the clock. No clouds, one value for the whole world; what
- * a shadow takes away is in sky_light_shade.
- * Within 30 % of the standard table of daylight down to a sun 12 degrees below the horizon; deeper,
- * the table fades to nothing and starlight is added. */
+/* sky_light: the light that reaches the ground, in lux and with its colour, from the places of the
+ * sun and the moon and the part of the sky that clouds cover. The one record that shading, plants,
+ * animals and villagers read; it is worked out afresh every step and carries nothing over, so
+ * sim_hash covers it through the clock and the atmosphere. One value for the whole world; what a
+ * shadow takes away is in sky_light_shade. A clear sky is within 30 % of the standard table of
+ * daylight down to a sun 12 degrees below the horizon; deeper, the table fades to nothing and
+ * starlight is added. */
 #ifndef SKY_LIGHT_H
 #define SKY_LIGHT_H
 #include "clock.h"
@@ -17,11 +17,20 @@ typedef struct {
     float sky_lux;                   /* on level ground, from the whole sky, stars included */
     Rgbf sun_rgb, sky_rgb, moon_rgb; /* luminance 1 */
     float moon_phase_rad;            /* as moon_phase_angle_rad gives it */
+    float cloud_cover;               /* 0..1; its effect is in all of the above */
 } SkyLight;
 
-SkyLight sky_light_at(const SimClock *clock); /* at SITE_LATITUDE_RAD */
+SkyLight sky_light_at(const SimClock *clock); /* of a clear sky at SITE_LATITUDE_RAD */
 /* the same for any place of the two; phase as moon_phase_angle_rad gives it */
 SkyLight sky_light_from(Vec3 sun_dir, Vec3 moon_dir, float moon_phase_rad);
+
+/* What is left of a clear sky's light under clouds that cover this part of the sky, 0..1: dimmer,
+ * from all of the sky instead of from the sun, and so without its blue. */
+SkyLight sky_light_under_clouds(const SkyLight *clear, float cloud_cover);
+/* the part, 0..1, of the time that the sun, the moon or a star is not behind a cloud */
+static inline float sky_light_open_part(const SkyLight *light) {
+    return 1 - light->cloud_cover * light->cloud_cover;
+}
 
 /* The way of light down through a clear sky from this altitude: the part that arrives, 0..1, and
  * what is left of the colour of white light, luminance 1. */

@@ -133,6 +133,19 @@ TEST(moonless_evening_darkens_without_a_dip_or_a_jump) {
     CHECK_NEAR(before, 0.5f, 0.02f);
 }
 
+/* adapted, at noon: a closed sky takes almost half of the brightness and an eighth of the colour */
+TEST(closed_sky_makes_the_day_dull) {
+    const SkyLight clear = sky_light_from((Vec3){ 0, 0, 1 }, (Vec3){ 0, 0, -1 }, 0);
+    const SkyLight covered = sky_light_under_clouds(&clear, 1);
+    const Eye eye = eye_used_to(&clear), used = eye_used_to(&covered);
+    const GlrGrade sunny = eye_grade(&eye, &clear, NIGHT_DARK, VIEW_TOPDOWN);
+    const GlrGrade dull = eye_grade(&used, &covered, NIGHT_DARK, VIEW_TOPDOWN);
+    const float part = rgbf_luminance(dull.light) / rgbf_luminance(sunny.light);
+    CHECK(part > 0.45f && part < 0.7f);
+    CHECK_NEAR(sunny.colour, 1.0, 0.0);
+    CHECK_NEAR(dull.colour, 0.88, 1e-3);
+}
+
 TEST(empty_cells_are_sky_from_the_side_and_ground_from_above) {
     SkyLight light = grey_light(NOON_LUX);
     light.sky_rgb = rgbf_hue((Rgbf){ 0.5f, 1, 2 });

@@ -2,6 +2,7 @@
 
 #include <math.h>
 #include <stddef.h>
+#include <string.h>
 
 #include "celestial.h"
 #include "sky_light.h"
@@ -155,6 +156,41 @@ TEST(mean_light_counts_level_ground_and_upright_faces_alike) {
     CHECK_NEAR(sky_light_mean(&low).r, 1, 1e-5f);
     CHECK_NEAR(sky_light_mean(&high).r, 1, 1e-5f);
     CHECK_NEAR(sky_light_mean(&slanted).r, 1.4f, 1e-5f);
+}
+
+/* Kasten and Czeplak: a covered sky lets a quarter through, 5/8 of cover 85 %. What a cloud takes
+ * from the sun comes from the sky instead, colour by colour, so the light is no bluer or redder. */
+TEST(clouds_take_the_sun_first_and_leave_a_quarter_of_the_light) {
+    static const struct {
+        float cover, of_all, of_sun;
+    } KNOWN[] = { { 0.5f, 0.929f, 0.697f }, { 0.625f, 0.848f, 0.517f }, { 1, 0.25f, 0 } };
+    const SkyLight clear = moonless(50);
+    for (size_t i = 0; i < sizeof KNOWN / sizeof KNOWN[0]; i++) {
+        const SkyLight light = sky_light_under_clouds(&clear, KNOWN[i].cover);
+        CHECK_REL(sky_light_ground_lux(&light) / sky_light_ground_lux(&clear), KNOWN[i].of_all,
+                  0.005);
+        CHECK_NEAR(light.sun_lux / clear.sun_lux, KNOWN[i].of_sun, 0.002);
+        const float red_of_sun = light.sun_lux * light.sun_dir.z * light.sun_rgb.r;
+        const float clear_red_of_sun = clear.sun_lux * clear.sun_dir.z * clear.sun_rgb.r;
+        CHECK_REL(red_of_sun + light.sky_lux * light.sky_rgb.r,
+                  KNOWN[i].of_all * (clear_red_of_sun + clear.sky_lux * clear.sky_rgb.r), 0.005);
+    }
+}
+
+TEST(open_sky_has_the_light_of_before_to_the_last_bit) {
+    const SkyLight clear = moonlit(30, 20), light = sky_light_under_clouds(&clear, 0);
+    CHECK(!memcmp(&light, &clear, sizeof light));
+    CHECK_NEAR(sky_light_open_part(&light), 1.0, 0.0);
+}
+
+/* grey instead of blue at noon; no shadow is left */
+TEST(covered_sky_is_grey) {
+    const SkyLight clear = moonless(78), covered = sky_light_under_clouds(&clear, 1);
+    CHECK(clear.sky_rgb.b > 2 * clear.sky_rgb.r);
+    CHECK_NEAR(covered.sky_rgb.b / covered.sky_rgb.r, 1.0, 0.25);
+    const SkyShade shade = sky_light_shade(&covered);
+    CHECK_NEAR(shade.direct, 0.0, 1e-4);
+    CHECK_NEAR(shade.left.g, 1.0, 1e-3);
 }
 
 static Vec3 at_altitude(float altitude_deg) {

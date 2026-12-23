@@ -151,6 +151,21 @@ TEST(faintest_star_follows_the_light_of_the_sky) {
     CHECK(stars_limiting_magnitude(15000) < -9);
 }
 
+/* half covered: a star keeps 1 - 0.5^2 = 3/4 of its light, 0.31 magnitudes less */
+TEST(clouds_dim_the_stars_and_a_covered_sky_has_none) {
+    SimClock clock;
+    clock_init(&clock);
+    clock_set_calendar(&clock, 172, 0);
+    const SkyLight clear = sky_light_at(&clock);
+    const SkyLight half = sky_light_under_clouds(&clear, 0.5f);
+    const SkyLight covered = sky_light_under_clouds(&clear, 1);
+    const float limit = star_time_at(&clock, &clear).limiting_magnitude;
+    const float behind_none = stars_limiting_magnitude(half.sky_lux);
+    CHECK_NEAR(star_time_at(&clock, &half).limiting_magnitude, behind_none - 0.312f, 0.01);
+    CHECK(limit > 6);
+    CHECK(star_time_at(&clock, &covered).limiting_magnitude < -5);
+}
+
 /* 35 degrees up is tan(17.5) of the half width */
 TEST_F(Night, pole_star_stands_still_35_degrees_up) {
     const Stars *pole = sky_of(0, 0, 90);

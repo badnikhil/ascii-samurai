@@ -67,6 +67,17 @@ TEST(bright_moon_has_a_halo_and_a_thin_one_none) {
     CHECK_REL(brightness(&by_thin, 40, 180), brightness(&by_thin, 40, 0), 0.05f);
 }
 
+/* an even grey, three times as bright overhead as low down, and no side where the sun is */
+TEST(covered_sky_is_grey_and_the_same_on_every_side) {
+    const Vec3 sun = toward(20, 270), moon = toward(40, 180);
+    const SkyLight clear = sky_light_from(sun, moon, 0), light = sky_light_under_clouds(&clear, 1);
+    const SkyDome sky = sky_dome_of(&light, sun, moon);
+    CHECK_REL(brightness(&sky, 20, 270), brightness(&sky, 20, 90), 1e-3f);
+    CHECK_REL(brightness(&sky, 89, 0), 3 * brightness(&sky, 0, 0), 0.1f);
+    const Rgbf above = sky_dome_light(&sky, toward(80, 0));
+    CHECK_NEAR(above.b / above.r, 1, 0.25f);
+}
+
 /* a step of the clock is at most a quarter of one level of 255 anywhere, or the sky would band */
 TEST(sky_changes_smoothly_through_the_evening) {
     SimClock clock;
