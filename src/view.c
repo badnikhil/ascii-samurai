@@ -113,7 +113,9 @@ static void resolve_row(Grid world, Grid fine, int32_t row) {
         int32_t i = col + row * world.cols;
         CellPos first = { col * FINE_SCALE, row * FINE_SCALE };
         bool covered = clear_hidden_fine_cells(fine, first, world.depth_m[i] + DEPTH_EPSILON_M);
-        if (covered && world.cells[i].glyph != GLYPH_NONE) {
+        const uint8_t glyph = world.cells[i].glyph;
+        /* a fill is no ink but what shows between the strokes of the figures in front of it */
+        if (covered && glyph != GLYPH_NONE && glyph != GLYPH_FILL) {
             clear_cell(world, i);
         }
     }

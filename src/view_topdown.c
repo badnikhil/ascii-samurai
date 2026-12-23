@@ -16,6 +16,7 @@
 /*  6 bodies */
 /*  7 hero body */
 /*  8 vegetation */
+#include "grass_draw.h"
 /*  9 precipitation */
 /* 10 water */
 /* 11 ground */
@@ -84,6 +85,7 @@ void view_topdown_frame(ViewFrame *f, Vec3 look_at) {
 void view_topdown_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out) {
     /*  0 terrain */
     draw_ground(&scene->sim->terrain, frame, out);
+    grass_shade_ground(&scene->sim->grass, frame, &out->world);
     /*  1 clock and calendar */
     /*  2 sky */
     /*  3 atmosphere, clouds */
@@ -94,6 +96,7 @@ void view_topdown_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *
     stones_draw_topdown(&scene->sim->stones, frame, out);
     /*  7 hero body */
     /*  8 vegetation */
+    grass_draw_topdown(&scene->sim->grass, &scene->sim->terrain, frame, out);
     /*  9 precipitation */
     /* 10 water */
     /* 11 ground */

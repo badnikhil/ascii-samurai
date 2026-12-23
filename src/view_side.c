@@ -15,6 +15,7 @@
 /*  6 bodies */
 /*  7 hero body */
 /*  8 vegetation */
+#include "grass_draw.h"
 /*  9 precipitation */
 /* 10 water */
 /* 11 ground */
@@ -66,6 +67,7 @@ void view_side_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out
     stones_draw_side(&scene->sim->stones, frame, out);
     /*  7 hero body */
     /*  8 vegetation */
+    grass_draw_side(&scene->sim->grass, &scene->sim->terrain, frame, out);
     /*  9 precipitation */
     /* 10 water */
     /* 11 ground */

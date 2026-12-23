@@ -62,6 +62,9 @@ static bool render_and_count(const Picture *picture, Probe probe, PixelCount *ou
 static bool render_and_read(const Picture *picture, PixelRect rect, Rgb *out_mean);
 static bool count_ppm_pixels(const char *path, Probe probe, PixelCount *out_count);
 
+static bool is_ink(const Atlas *atlas, uint8_t glyph, CellPos pixel);
+static int32_t ink_in_row(const Atlas *atlas, uint8_t glyph, int32_t row);
+
 FIXTURE(Picture, picture_setup, picture_teardown)
 
 /* the atlas file layout the baker writes and the loader reads: a boundary assumption,
@@ -82,6 +85,29 @@ TEST(atlas_file_round_trips_its_size_and_bits) {
     }
     atlas_free(&written);
     atlas_free(&read);
+}
+
+/* the atlases the game loads: a line of strokes has no gap from one cell to the next, and a fill
+ * covers its whole cell */
+TEST(baked_strokes_reach_both_edges_of_their_cell_and_a_fill_all_of_it) {
+    static const char *const PATHS[] = { "assets/atlas_3x6.raw", "assets/atlas_6x12.raw" };
+    for (int32_t i = 0; i < 2; i++) {
+        Atlas atlas = { 0 };
+        if (CHECK(atlas_load(&atlas, PATHS[i]))) {
+            const int32_t last_row = atlas.ch - 1;
+            CHECK_INT(ink_in_row(&atlas, GLYPH_STROKE_BAR, 0), 2);
+            CHECK_INT(ink_in_row(&atlas, GLYPH_STROKE_BAR, last_row), 2);
+            CHECK(is_ink(&atlas, GLYPH_STROKE_SLASH, (CellPos){ 0, last_row }));
+            CHECK(is_ink(&atlas, GLYPH_STROKE_SLASH, (CellPos){ atlas.cw - 1, 0 }));
+            CHECK(is_ink(&atlas, GLYPH_STROKE_BACKSLASH, (CellPos){ 0, 0 }));
+            CHECK(is_ink(&atlas, GLYPH_STROKE_BACKSLASH, (CellPos){ atlas.cw - 1, last_row }));
+            for (int32_t row = 0; row < atlas.ch; row++) {
+                CHECK(ink_in_row(&atlas, GLYPH_STROKE_SLASH, row) > 0);
+                CHECK_INT(ink_in_row(&atlas, GLYPH_FILL, row), atlas.cw);
+            }
+        }
+        atlas_free(&atlas);
+    }
 }
 
 TEST(atlas_file_cut_short_is_rejected) {
@@ -405,4 +431,16 @@ static bool render_and_read(const Picture *picture, PixelRect rect, Rgb *out_mea
                            (uint8_t)(sum[2] / count) };
     }
     return ok;
+}
+
+static bool is_ink(const Atlas *atlas, uint8_t glyph, CellPos pixel) {
+    return atlas->bits[(glyph * atlas->ch + pixel.row) * atlas->cw + pixel.col] != 0;
+}
+
+static int32_t ink_in_row(const Atlas *atlas, uint8_t glyph, int32_t row) {
+    int32_t inked = 0;
+    for (int32_t col = 0; col < atlas->cw; col++) {
+        inked += is_ink(atlas, glyph, (CellPos){ col, row });
+    }
+    return inked;
 }
