@@ -7,7 +7,7 @@
 #include "timestep.h"
 #include "view_grounds.h"
 
-#define RUN_MPS 6.0f
+#define RUN_MPS HERO_RUN_MPS
 #define FOLLOW_PER_S 6.0f /* the follow spring; 1 % of the way is left after 1.1 s */
 #define GROUND_PER_S 4.0f
 #define CPM 16.0f
@@ -153,8 +153,9 @@ TEST(steady_climb_keeps_her_on_her_row) {
     CHECK_NEAR(ahead_of_her(&w).z, 0, 0.05f);
 }
 
-/* Ground that rises and falls 0.4 m every 4 m. A run meets it 1.5 times a second; a critically
- * damped spring passes 1 / (1 + (2 pi 1.5 / w)^2) of that. */
+/* Ground that rises and falls 0.4 m every 4 m. A run meets it f = 1.1 times a second; a critically
+ * damped spring passes 1 / (1 + (2 pi f / w)^2) of the wave in the zigzag, which is 8 / pi^2 of it.
+ */
 TEST(bumps_pass_under_a_level_camera) {
     static Sim bumps;
     ground_level(&bumps, 0);
@@ -170,7 +171,7 @@ TEST(bumps_pass_under_a_level_camera) {
         highest_m = fmaxf(highest_m, seen_by(&w).look_at.z);
     }
     float ratio = TAU_F * RUN_MPS / 4 / GROUND_PER_S;
-    CHECK_NEAR(highest_m, 0.4f / (1 + ratio * ratio), 0.015f); /* the ground is zigzag, not sine */
+    CHECK_NEAR(highest_m, 0.4f * 8 / (PI_F * PI_F) / (1 + ratio * ratio), 0.005f);
 }
 
 /* over a 100 m cliff and back: a fifth of the picture off her row at most */
@@ -388,7 +389,6 @@ static bool play_setup(Play *fixture) {
         return false;
     }
     scene_set_look_ahead(&fixture->scene, 10);
-    sim_set_hero_pace(&fixture->scene.sim, (HeroPace){ HERO_WALK_MPS, HERO_RUN_MPS, 0 });
     fixture->input = input_neutral();
     return view_out_init(&fixture->out, SCREEN_COLS, SCREEN_ROWS);
 }

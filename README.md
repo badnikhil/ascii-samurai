@@ -43,7 +43,7 @@ screen, and S is towards you.
 | Key | Gamepad | Action | `settings.cfg` name |
 |---|---|---|---|
 | W A S D / arrows | left stick, d-pad | walk north / west / south / east | `move_north` `move_west` `move_south` `move_east` |
-| Shift | right trigger | run; held for two seconds: sprint | `run` |
+| Shift | right trigger | run while held; tapped twice and held: sprint | `run` |
 | Space | A | jump | `jump` |
 | J | X | attack (no use yet) | `attack` |
 | K | Y | sheathe (no use yet) | `sheathe` |
@@ -116,11 +116,12 @@ on the screen at any display rate. The camera is no part of the simulation.
 
 She has the weight of a grown woman, 55 kg, and only what her feet can push against the ground moves her. She answers
 a key in the same step of the simulation (1/60 s), walks after half a second and runs after a second and a half. Let
-go, she stops from a walk in 0.4 s and from a run in 0.9 s. When she is slow she turns on the spot; at a run she has to
-take a bow of about a metre. Uphill she gets slower (half her speed at 10 degrees, a quarter at 20), a slight slope down
-is the fastest, and steep ones she takes with care. Where the ground is steeper than grass holds (33 degrees) she
-slides. In the air nothing pushes her. Stones that hit her push her a little, and what she runs into feels her weight
-and she feels its.
+go, she stops from a walk in 0.4 s and from a run in 0.9 s. A key that is only tapped is one short step of 25 cm; tapped
+towards what is behind her it turns her on the spot. Shift held is a steady run, tapped twice and held a sprint. The
+opposite key first slows a run on its line; held, it takes her round in a bow 1.4 m wide, and at a walk she turns where
+she is. Uphill she gets slower (half her speed at 10 degrees, a quarter at 20), a slight slope down is the fastest, and
+steep ones she takes with care. Where the ground is steeper than grass holds (33 degrees) she slides. In the air
+nothing pushes her. Stones that hit her push her a little, and what she runs into feels her weight and she feels its.
 
 `walk_speed=1.35`, `run_speed=4.5` and `sprint_speed=6.5` are her speeds in m/s; the settings screen has them too, and a
 sprint no faster than the run turns it off. The full panel (F1) shows how fast she goes. `./game --scene slope --debug`

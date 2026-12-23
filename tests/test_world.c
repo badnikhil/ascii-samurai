@@ -162,16 +162,20 @@ TEST_F(Ground, entity_that_runs_off_a_ledge_is_not_grounded_in_the_air) {
     CHECK_INT(grounded_in_the_air, 0);
 }
 
-/* a tenth of a metre thick, and 60 m/s would take her a metre beyond it in one step */
+/* a tenth of a metre thick, and 60 m/s would take them a metre beyond it in one step */
 TEST_F(Ground, nobody_is_thrown_through_a_wall) {
-    stand(fixture, shape_wall((Vec3){ 12, FLAT_Y_M, 0 }, (Vec2){ 0.05f, 3 }, 3));
-    Entity *thrown = add_marker(&fixture->world, (Vec3){ 11, FLAT_Y_M, 0 });
-    for (int32_t i = 0; i < 20; i++) {
-        walk(thrown, (Vec2){ 1, 0 }, 60);
-        step_times(fixture, 1);
-        CHECK(thrown->pos.x - thrown->prev.x <= RADIUS_M + EPS_M);
+    stand(fixture, shape_wall((Vec3){ 12, FLAT_Y_M, 0 }, (Vec2){ 0.05f, 1 }, 3));
+    stand(fixture, shape_wall((Vec3){ 11, FLAT_Y_M + 1, 0 }, (Vec2){ 1, 0.05f }, 3));
+    const Vec2 WAYS[] = { { 1, 0 }, { 0, 1 } };
+    for (int32_t i = 0; i < 2; i++) {
+        Entity *thrown = add_marker(&fixture->world, (Vec3){ 11, FLAT_Y_M, 0 });
+        for (int32_t k = 0; k < 20; k++) {
+            walk(thrown, WAYS[i], 60);
+            step_times(fixture, 1);
+        }
+        CHECK_NEAR(thrown->pos.x, i == 0 ? 11.95f - RADIUS_M : 11, EPS_M);
+        CHECK_NEAR(thrown->pos.y, i == 0 ? FLAT_Y_M : FLAT_Y_M + 0.95f - RADIUS_M, EPS_M);
     }
-    CHECK_NEAR(thrown->pos.x, 11.95f - RADIUS_M, EPS_M);
 }
 
 /* 6 m/s down a slope of 0.5: the ground drops 5 cm a step, 36 times what gravity alone does */
@@ -462,7 +466,7 @@ TEST_F(Ground, a_walk_along_deep_water_does_not_end_before_the_shore_does) {
             fixture->world.nents = 0;
             Entity *walker = add_marker(&fixture->world, (Vec3){ 9, start_y, 0 });
             while (is_well_on_map(walker)) {
-                entity_set_walk(walker, way, speed_mps);
+                walk(walker, way, speed_mps);
                 step_times(fixture, 1);
                 const float went_m =
                     hypotf(walker->pos.x - walker->prev.x, walker->pos.y - walker->prev.y);

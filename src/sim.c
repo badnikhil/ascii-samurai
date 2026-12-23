@@ -238,7 +238,7 @@ static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *su
         return (Entity){ 0 };
     }
     Entity *hero = &sim->world.ents[sim->hero_entity];
-    hero_step_control(&sim->hero, hero, in, &(HeroFooting){ &sim->terrain, surface }, SIM_DT_S);
+    hero_step_control(&sim->hero, hero, in, &(HeroFooting){ &sim->terrain, surface, SIM_DT_S });
     return *hero;
 }
 
@@ -252,7 +252,8 @@ static void hero_apply_throw(Sim *sim, const Input *in) {
 
 static void hero_carry_body(Sim *sim) {
     if (sim->hero_body != BODY_NONE) {
-        hero_body_carry(&sim->bodies, sim->hero_body, &sim->world.ents[sim->hero_entity], SIM_DT_S);
+        const HeroBody body = { &sim->bodies, sim->hero_body };
+        hero_body_carry(body, &sim->world.ents[sim->hero_entity], SIM_DT_S);
     }
 }
 
@@ -262,8 +263,8 @@ static void hero_end_step(Sim *sim, const Entity *before) {
     }
     Entity *hero = &sim->world.ents[sim->hero_entity];
     if (sim->hero_body != BODY_NONE) {
-        const EntitySurroundings around = { &sim->terrain, &sim->colliders };
-        hero_body_feel(&sim->bodies, sim->hero_body, hero, before, &around, SIM_DT_S);
+        const HeroSetOut from = { *before, { &sim->terrain, &sim->colliders }, SIM_DT_S };
+        hero_body_feel((HeroBody){ &sim->bodies, sim->hero_body }, hero, &from);
     }
     hero_note_motion(&sim->hero, hero, SIM_DT_S);
 }

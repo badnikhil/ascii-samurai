@@ -23,10 +23,10 @@
 /* faster than she is, so that the walks are short: at the settled speeds she loses to the slopes */
 #define BRISK_PACE ((HeroPace){ 3, 6, 0 })
 #define JUMP_TOLERANCE_M 1e-5f
-/* the scene's script from (48, 64): 4 s east at a walk, 4 s north at a run that becomes a sprint, 2
+/* the scene's script from (48, 64): 4 s east at a walk, 4 s north at a run, 2
  * s west at a walk. Less what she needs to get going, more what she needs to stop. */
 #define SCRIPT_END_X_M (48.0f + 2 * 1.35f)
-#define SCRIPT_END_Y_M (64.0f + 2 * 4.5f + 2 * 6.5f)
+#define SCRIPT_END_Y_M (64.0f + 4 * 4.5f)
 #define SCRIPT_TOLERANCE_M 3.0f
 #define ZOOM_KEY_EVERY_STEPS 59 /* 11 presses in 600 steps: the run ends two zoom steps in */
 #define CELLS_PER_METRE 8.0f
@@ -580,9 +580,13 @@ TEST_F(SmallSims, a_hero_set_down_in_the_deep_is_not_thrown_ashore) {
     terrain_update_height_bounds(&sim->terrain);
     sim->terrain.sea_level_m = 0;
     const Entity *hero = &sim->world.ents[add_hero_on_flat_ground(sim)];
-    step_n(sim, &(Input){ .move = { 1, 0 } }, 10);
-    CHECK(hero->pos.x < FLAT_X_M);
-    CHECK(hero->pos.x > FLAT_X_M - 0.51f); /* ten steps at 3 m/s are half a metre */
+    float farthest_m = 0;
+    for (int32_t i = 0; i < 10 * SIM_HZ; i++) {
+        sim_step(sim, &(Input){ .move = { 1, 0 } });
+        farthest_m = fmaxf(farthest_m, fabsf(hero->pos.x - hero->prev.x));
+    }
+    CHECK(hero->pos.x < FLAT_X_M - 0.1f);
+    CHECK(farthest_m < HERO_WALK_MPS * SIM_DT_S);
     CHECK_NEAR(hero->pos.y, FLAT_Y_M, 0);
 }
 

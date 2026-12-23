@@ -13,6 +13,7 @@ TEST(slope_places_stand_before_ramps_of_10_20_30_and_40_degrees) {
     Scene scene;
     const SceneConfig config = { scene_find("slope"), { .seed = 1 }, VIEW_TOPDOWN, 16 };
     REQUIRE(scene_init(&scene, &config));
+    CHECK_NEAR(scene.sim.terrain.max_height_m, 15, 0); /* or the view from above leaves holes */
     for (int32_t i = 0; i < SCENE_PLACES; i++) {
         const Vec2 at = scene.def->places[i].at_m;
         CHECK_NEAR(terrain_height(&scene.sim.terrain, at.x, at.y), 0, 0);
