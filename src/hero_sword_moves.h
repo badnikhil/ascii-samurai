@@ -1,0 +1,73 @@
+/* hero_sword_moves: what she can do with the sword, as tables: each move is a few postures and when
+ * she is in them. hero_sword.c runs them.
+ *
+ * How a posture is written down: every cut lies in a plane through the line she faces along. Look
+ * at her from behind, as at a clock: `from_deg` says which side of the dial the cut comes from, 0
+ * her right, 90 above, 180 her left, 270 below. In that plane an angle is counted from straight
+ * ahead towards that side, so a cut always goes from large angles to small ones, and the edge
+ * leads. */
+#ifndef HERO_SWORD_MOVES_H
+#define HERO_SWORD_MOVES_H
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "vec.h"
+
+#define RAD_PER_DEG (PI_F / 180)
+
+typedef enum {
+    /* where the sword is, for the postures of the free sword */
+    SWORD_ARM,   /* degrees in the plane, of the right hand from between the shoulders */
+    SWORD_REACH, /* metres from there to that hand */
+    SWORD_BLADE, /* degrees in the plane, of the blade */
+    /* her trunk, against the way she faces; to the left is above 0 */
+    SWORD_PELVIS, /* degrees */
+    SWORD_CHEST,  /* degrees */
+    SWORD_LEAN,   /* tangent, forward */
+    SWORD_SINK,   /* metres the hips go down */
+    SWORD_SPLIT,  /* metres the right foot is ahead of the left, when she stands */
+    /* her hands: 0 they do what they do in walking, 1 they are there */
+    SWORD_RIGHT,      /* on the hilt below the guard */
+    SWORD_LEFT,       /* on the hilt at its end */
+    SWORD_LEFT_MOUTH, /* the left one on the mouth of the sheath */
+    /* the sheath */
+    SWORD_SHEATH_TURN, /* 0 as she wears it .. 1 drawn back and laid flat */
+    SWORD_OUT,         /* metres of the blade out of it, while the blade is in line with it */
+    SWORD_CHANNELS
+} SwordChannel;
+
+typedef struct {
+    float at_s; /* since the move began */
+    float channel[SWORD_CHANNELS];
+} SwordKey;
+
+typedef enum {
+    MOVE_SHEATHED,
+    MOVE_GUARD, /* the blade before her, both hands: standing and walking */
+    MOVE_CARRY, /* the blade behind her in the right hand: running */
+    MOVE_DRAW,
+    MOVE_DRAW_CUT, /* the draw goes over into it: nukitsuke */
+    MOVE_FALLING_CUT,
+    MOVE_RISING_CUT,
+    MOVE_RUNNING_CUT,
+    MOVE_SHAKE_OFF, /* the blood off the blade */
+    MOVE_SHEATHE,
+    MOVE_COUNT
+} SwordMoveId;
+
+typedef struct {
+    const char *name; /* for the panel */
+    const SwordKey *keys;
+    int32_t count;
+    int32_t cut_key; /* the cut ends in this one; 0: no cut */
+    float from_deg;
+    bool in_line;   /* the blade slides in its sheath */
+    float gather_s; /* what she did before goes over into this in so long */
+    float over_s;   /* so long after it began `then` comes by itself; itself: she stays */
+    SwordMoveId then;
+    SwordMoveId next; /* what the attack key gives after it */
+    float step_s;     /* she steps forward for so long, if she stands */
+} SwordMove;
+
+extern const SwordMove SWORD_MOVES[MOVE_COUNT];
+#endif

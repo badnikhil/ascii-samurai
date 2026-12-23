@@ -1,0 +1,21 @@
+/* hero_sword_draw: what is seen of the sword: its parts, for whoever draws her body, and the bright
+ * arc a fast blade leaves in the air for a moment. */
+#ifndef HERO_SWORD_DRAW_H
+#define HERO_SWORD_DRAW_H
+#include "hero_body.h"
+#include "hero_sword.h"
+#include "view.h"
+
+#define SWORD_RODS 8
+
+typedef struct {
+    Vec3 a, b;
+    float radius_m;
+    BodyStuff stuff;
+} SwordRod;
+
+/* the sheath, the hilt, the guard and as much of the blade as is out; returns how many */
+int32_t hero_sword_rods(const HeroSword *sword, float alpha, SwordRod out_rods[SWORD_RODS]);
+/* on her own grid, after her body */
+void sword_trail_draw(const HeroSword *sword, const ViewFrame *hers, Grid *grid);
+#endif

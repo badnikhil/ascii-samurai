@@ -8,6 +8,7 @@
 #include "view_grounds.h"
 
 #define RUN_MPS HERO_RUN_MPS
+#define FAR_BELOW_M (-1000.0f)
 #define FOLLOW_PER_S 6.0f /* the follow spring; 1 % of the way is left after 1.1 s */
 #define GROUND_PER_S 4.0f
 #define CPM 16.0f
@@ -413,7 +414,7 @@ static void press(Play *p, Action action) {
 }
 
 /* Her limbs swing, so for the picture all of her bones are drawn in the one point that must not
- * shake: where she stands. */
+ * shake: where she stands. Her sword is out of the picture. */
 static OnScreen hero_on_screen(Play *p, float alpha) {
     const Grid *g = &p->out.hero;
     int32_t left = g->cols, bottom = -1;
@@ -423,8 +424,13 @@ static OnScreen hero_on_screen(Play *p, float alpha) {
         body->joint[i] = hero->pos;
         body->prev[i] = hero->prev;
     }
+    HeroSword *sword = &p->scene.sim.sword;
+    const HeroSword worn = *sword;
+    sword->sweep.base.z = sword->sweep.prev_base.z = FAR_BELOW_M;
+    sword->sheath.mouth.z = sword->prev_sheath.mouth.z = FAR_BELOW_M;
     scene_draw(&p->scene, alpha, &p->out);
     *body = walking;
+    *sword = worn;
     for (int32_t i = 0; i < g->cols * g->rows; i++) {
         if (g->cells[i].glyph != GLYPH_NONE) {
             left = i % g->cols < left ? i % g->cols : left;

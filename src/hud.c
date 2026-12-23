@@ -32,8 +32,9 @@ static const Rgb LABEL = { 135, 140, 155 };
 static const Rgb VALUE = { 225, 228, 236 };
 static const Rgb LEGEND = { 120, 125, 140 };
 static const Cell PLATE = { GLYPH_PLATE, 0, 0, 0 };
-static const char *LEGEND_TEXT = "WASD move   Shift run   Space jump   F throw   V view   Z zoom   "
-                                 "M map   F1 hud   F11 fullscreen   Esc menu";
+static const char *LEGEND_TEXT = "WASD move   Shift run   Space jump   F throw   J cut   "
+                                 "K sheathe   V view   Z zoom   M map   F1 hud   F11 fullscreen   "
+                                 "Esc menu";
 
 typedef struct { /* where the full panel is being drawn */
     Grid *g;
@@ -43,6 +44,7 @@ typedef struct { /* where the full panel is being drawn */
 static void ema(float *mean, float sample, float k);
 static void draw_full(Grid *g, const HudStats *s, const HudInfo *info);
 static void draw_compact(Grid *g, const HudStats *s, const HudInfo *info);
+static void world_rows(Panel *p, const HudInfo *info);
 static void sky_rows(Panel *p, const HudInfo *info);
 static void draw_legend(Grid *g, const HudInfo *info);
 static void key_line(Grid *g, int32_t row, const char *text);
@@ -160,7 +162,7 @@ static void ema(float *mean, float sample, float k) {
 
 static void draw_full(Grid *g, const HudStats *s, const HudInfo *info) {
     char v1[TEXT_CHARS], v2[TEXT_CHARS];
-    const int32_t rows = 22;
+    const int32_t rows = 23;
     plate_rows(g, PANEL_COL, PANEL_ROW, PANEL_W, rows);
     border(g, PANEL_COL, PANEL_ROW, PANEL_W, rows, "F1 DEBUG");
     Panel p = { g, PANEL_ROW + 1 };
@@ -190,19 +192,26 @@ static void draw_full(Grid *g, const HudStats *s, const HudInfo *info) {
     snprintf(v1, sizeof v1, "%.1f  %.1f m", (double)info->hero_x_m, (double)info->hero_y_m);
     snprintf(v2, sizeof v2, "%.2f m/s", (double)info->hero_mps);
     pair_row(&p, "she is at", v1, VALUE, "speed", v2, VALUE);
-    heading(&p, "WORLD");
+    snprintf(v2, sizeof v2, "%.1f m/s", (double)info->best_tip_mps);
+    pair_row(&p, "sword", info->sword_move, VALUE, "tip peak", v2, VALUE);
+    world_rows(&p, info);
+}
+
+static void world_rows(Panel *p, const HudInfo *info) {
+    char v1[TEXT_CHARS], v2[TEXT_CHARS];
+    heading(p, "WORLD");
     snprintf(v1, sizeof v1, "%u", info->step);
     snprintf(v2, sizeof v2, "%.1f s", (double)info->sim_time_s);
-    pair_row(&p, "step", v1, VALUE, "sim time", v2, VALUE);
+    pair_row(p, "step", v1, VALUE, "sim time", v2, VALUE);
     snprintf(v1, sizeof v1, "%d", info->entities);
     snprintf(v2, sizeof v2, "%u", info->seed);
-    pair_row(&p, "entities", v1, VALUE, "seed", v2, VALUE);
-    pair_row(&p, "scene", info->scene_name, VALUE, "pace", info->pace, VALUE);
+    pair_row(p, "entities", v1, VALUE, "seed", v2, VALUE);
+    pair_row(p, "scene", info->scene_name, VALUE, "pace", info->pace, VALUE);
     snprintf(v1, sizeof v1, "%02d:%02d:%02d x%.0f", info->time.hour, info->time.minute,
              info->time.second, (double)info->time_scale);
     snprintf(v2, sizeof v2, "%d", info->day_of_year);
-    pair_row(&p, "clock", v1, VALUE, "day", v2, VALUE);
-    sky_rows(&p, info);
+    pair_row(p, "clock", v1, VALUE, "day", v2, VALUE);
+    sky_rows(p, info);
 }
 
 /* how high the sun and the moon stand and what each gives; below the horizon it is minus */

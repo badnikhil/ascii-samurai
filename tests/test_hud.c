@@ -153,6 +153,18 @@ TEST_F(Panel, full_panel_shows_the_calendar_and_the_light_at_any_size) {
     CHECK(has_text(&fixture->grid, "0.0231 lux"));
 }
 
+TEST_F(Panel, full_panel_shows_her_sword_and_the_speed_of_its_tip_in_one_row) {
+    const Grid *grid = &fixture->grid;
+    hud_draw(&fixture->grid, HUD_FULL, &fixture->stats, &fixture->info);
+    int32_t rows = 0;
+    for (int32_t row = 0; row < hud_panel_end_row(grid); row++) {
+        rows += has_text_in_row(grid, row, "sword") && has_text_in_row(grid, row, "rising cut") &&
+                has_text_in_row(grid, row, "tip peak") && has_text_in_row(grid, row, "21.4 m/s");
+    }
+    CHECK_INT(rows, 1);
+    CHECK(has_text_in_row(grid, grid->rows - 1, "J cut   K sheathe"));
+}
+
 /* the last row of text stands on the border, and none hangs below it */
 TEST_F(Panel, full_panel_is_as_high_as_its_text) {
     const Grid *grid = &fixture->grid;
@@ -230,6 +242,8 @@ static bool panel_setup(Panel *fixture) {
                                .cols_per_m = 8,
                                .hero_x_m = 48,
                                .hero_y_m = 64,
+                               .sword_move = "rising cut",
+                               .best_tip_mps = 21.44f,
                                .hero_mps = 1.35f,
                                .step = 300,
                                .seed = 7,
