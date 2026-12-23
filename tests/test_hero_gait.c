@@ -488,7 +488,7 @@ static void check_bone_lengths(const Walker *w) {
         CHECK_NEAR(length_between(w, JOINT_WRIST, side, JOINT_HAND, side), 0.17820, 0.001);
     }
     CHECK_NEAR(length_between(w, JOINT_HIP, SIDE_LEFT, JOINT_HIP, SIDE_RIGHT), 0.176, 0.001);
-    CHECK_NEAR(length_between(w, JOINT_SHOULDER, SIDE_LEFT, JOINT_SHOULDER, SIDE_RIGHT), 0.300,
+    CHECK_NEAR(length_between(w, JOINT_SHOULDER, SIDE_LEFT, JOINT_SHOULDER, SIDE_RIGHT), 0.284,
                0.001);
     CHECK_NEAR(length_between(w, JOINT_PELVIS, SIDE_LEFT, JOINT_WAIST, SIDE_LEFT), 0.255, 0.001);
     CHECK_NEAR(length_between(w, JOINT_WAIST, SIDE_LEFT, JOINT_NECK, SIDE_LEFT), 0.275, 0.001);

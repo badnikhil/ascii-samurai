@@ -21,7 +21,7 @@
 #define SHOULDER_HEIGHT_M (0.818f * STATURE_M)
 /* Between the joints, not the outlines: a woman's femoral head lies 88 mm from the midline. */
 #define HALF_HIPS_M 0.088f
-#define HALF_SHOULDERS_M 0.150f
+#define HALF_SHOULDERS_M 0.142f
 /* along the sole from the point under the ankle */
 #define HEEL_BACK_M 0.05f
 #define BALL_AHEAD_M 0.125f

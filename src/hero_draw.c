@@ -50,7 +50,7 @@ static const TrunkOval PELVIS_OVALS[] = {
 static const TrunkOval CHEST_OVALS[] = {
     { -0.05f, 0.106f, 0.076f, 0.004f }, { 0.02f, 0.112f, 0.080f, 0.006f },
     { 0.09f, 0.124f, 0.088f, 0.008f },  { 0.16f, 0.128f, 0.088f, 0.004f },
-    { 0.22f, 0.112f, 0.070f, 0.000f },  { 0.26f, 0.070f, 0.052f, -0.004f },
+    { 0.21f, 0.098f, 0.070f, 0.000f },  { 0.25f, 0.055f, 0.050f, -0.004f },
 };
 #define OVAL_HALF_UP_M 0.045f
 #define COUNT(array) ((int32_t)(sizeof(array) / sizeof((array)[0])))
@@ -210,7 +210,7 @@ static void draw_curves(const Canvas *canvas, const Pose *pose) {
                      body_axes_vector(&pose->pelvis, (Vec3){ -0.045f, out * 0.070f, -0.01f }));
         draw_oval(canvas, &seat);
     }
-    Oval sash = { .half = { 0.090f, 0.120f, 0.045f }, .axes = &pose->pelvis, .colour = SASH };
+    Oval sash = { .half = { 0.094f, 0.120f, 0.055f }, .axes = &pose->pelvis, .colour = SASH };
     sash.centre = vec3_add(pose->joint[JOINT_PELVIS],
                            body_axes_vector(&pose->pelvis, (Vec3){ 0, 0, 0.175f }));
     draw_oval(canvas, &sash);
@@ -219,12 +219,12 @@ static void draw_curves(const Canvas *canvas, const Pose *pose) {
 static void draw_head(const Canvas *canvas, const Pose *pose) {
     const BodyAxes *head = &pose->head;
     const Vec3 middle = pose->joint[JOINT_HEAD];
-    draw_rod(canvas, pose->joint[JOINT_NECK], middle, (Rod){ 0.050f, 0.046f, SKIN });
-    Oval face = { .half = { 0.086f, 0.068f, 0.104f }, .axes = head, .colour = SKIN };
+    draw_rod(canvas, pose->joint[JOINT_NECK], middle, (Rod){ 0.044f, 0.042f, SKIN });
+    Oval face = { .half = { 0.086f, 0.060f, 0.104f }, .axes = head, .colour = SKIN };
     face.centre = vec3_add(middle, body_axes_vector(head, (Vec3){ 0.018f, 0, -0.012f }));
     draw_oval(canvas, &face);
-    Oval hair = { .half = { 0.090f, 0.082f, 0.100f }, .axes = head, .colour = HAIR };
-    hair.centre = vec3_add(middle, body_axes_vector(head, (Vec3){ -0.032f, 0, 0.018f }));
+    Oval hair = { .half = { 0.090f, 0.094f, 0.112f }, .axes = head, .colour = HAIR };
+    hair.centre = vec3_add(middle, body_axes_vector(head, (Vec3){ -0.030f, 0, 0.006f }));
     draw_oval(canvas, &hair);
 
     static const Vec3 PONYTAIL[] = { { -0.095f, 0, 0.055f },
@@ -267,8 +267,8 @@ static void draw_arm(const Canvas *canvas, const Pose *pose, int32_t side) {
     const Vec3 elbow = pose->joint[joint_of(JOINT_ELBOW, side)];
     const Vec3 wrist = pose->joint[joint_of(JOINT_WRIST, side)];
     const Vec3 hand = pose->joint[joint_of(JOINT_HAND, side)];
-    draw_rod(canvas, pose->joint[JOINT_NECK], shoulder, (Rod){ 0.040f, 0.044f, SHIRT });
-    draw_rod(canvas, shoulder, elbow, (Rod){ 0.045f, 0.037f, SHIRT });
+    draw_rod(canvas, pose->joint[JOINT_NECK], shoulder, (Rod){ 0.036f, 0.038f, SHIRT });
+    draw_rod(canvas, shoulder, elbow, (Rod){ 0.042f, 0.036f, SHIRT });
     draw_rod(canvas, elbow, wrist, (Rod){ 0.036f, 0.027f, SKIN });
     draw_rod(canvas, wrist, vec3_lerp(wrist, hand, 0.75f), (Rod){ 0.030f, 0.024f, SKIN });
 }
