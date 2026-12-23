@@ -173,11 +173,13 @@ static void app_free(App *app) {
 }
 
 /* the layers glr composites, bottom first: the scrolled world and figure grids, then the HUD
- * overlay */
+ * overlay. A layer scrolls by a fraction of its own cell, and a figure cell is FINE_SCALE times
+ * smaller than a world cell. */
 static GlrFrame app_frame(const App *app) {
     GlrFrame f = { 0 };
+    Vec2 fine_scroll = { app->out.scroll.x * FINE_SCALE, app->out.scroll.y * FINE_SCALE };
     glr_frame_push(&f, &app->out.world, &app->world_atlas, app->out.scroll, false);
-    glr_frame_push(&f, &app->out.fine, &app->fine_atlas, app->out.scroll, false);
+    glr_frame_push(&f, &app->out.fine, &app->fine_atlas, fine_scroll, false);
     glr_frame_push(&f, &app->hud, &app->hud_atlas, (Vec2){ 0, 0 }, true);
     return f;
 }
