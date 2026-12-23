@@ -25,8 +25,9 @@ typedef struct {
     Rgbf horizon, zenith; /* colours of the air */
     Rgbf glow;            /* and of a low sun in it, round where it stands */
     Vec3 to_sun, to_moon;
-    float day;    /* 0 night .. 1 day: how much of the colours the eye sees */
-    float shaded; /* 0..1: how much of the direct light casts a shadow worth drawing */
+    float disc_seen; /* 0..1, of sun, moon and stars through the clouds */
+    float day;       /* 0 night .. 1 day: how much of the colours the eye sees */
+    float shaded;    /* 0..1: how much of the direct light casts a shadow worth drawing */
 } LookLight;
 LookLight look_light(const SkyLight *sky, const Eye *eye, NightMode night);
 

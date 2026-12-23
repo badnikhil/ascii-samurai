@@ -460,7 +460,7 @@ static void upload_block(const LookScene *look) {
         .to_light = vec4_of(light->to_light, light->shaded),
         .direct = vec4_of_light(light->direct, light->day),
         .sky = vec4_of_light(light->sky, 0),
-        .horizon = vec4_of_light(light->horizon, 0),
+        .horizon = vec4_of_light(light->horizon, light->disc_seen),
         .zenith = vec4_of_light(light->zenith, 0),
         .glow = vec4_of_light(light->glow, 0),
         .to_sun = vec4_of(light->to_sun, 0),

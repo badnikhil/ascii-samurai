@@ -8,7 +8,8 @@ layout(std140) uniform Frame {
     vec4 to_light;      // w: how strong the shadows are
     vec4 direct;        // w: 1 day, 0 night
     vec4 sky;
-    vec4 horizon, zenith, glow_rgb;
+    vec4 horizon;       // w: how much of sun, moon and stars the clouds let through
+    vec4 zenith, glow_rgb;
     vec4 to_sun, to_moon;
     vec4 awake;         // the awake grass: its south-west corner from the origin, its size, metres
     vec4 map;           // the same for the whole land

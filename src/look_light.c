@@ -13,10 +13,12 @@
 #define AIR_LEVEL 0.045f /* the air at the horizon at night and at dusk, on the same scale */
 #define GLOW_LEVEL 0.13f /* of a sun on the horizon */
 #define ZENITH_LEVEL 0.006f
-#define DAY_SUN_Z 0.42f /* the sun this high (sine): the sky is as blue as it gets */
+#define CLOUD_LEVEL 0.62f /* of the clear sky's middle: an even grey */
+#define DAY_SUN_Z 0.42f   /* the sun this high (sine): the sky is as blue as it gets */
 static const Rgbf DAY_HORIZON = { 0.210f, 0.400f, 0.620f }, DAY_ZENITH = { 0.010f, 0.070f, 0.330f };
 
 static Rgbf towards_white(Rgbf hue, float kept);
+static void cover_with_clouds(LookLight *light, float open);
 
 LookLight look_light(const SkyLight *sky, const Eye *eye, NightMode night) {
     const GlrGrade grade = eye_grade(eye, sky, night, VIEW_TOPDOWN);
@@ -45,7 +47,19 @@ LookLight look_light(const SkyLight *sky, const Eye *eye, NightMode night) {
     const float blue = level * clampf(sky->sun_dir.z / DAY_SUN_Z, 0, 1);
     light.horizon = rgbf_mixed(rgbf_scaled(above, AIR_LEVEL * level), DAY_HORIZON, blue);
     light.zenith = rgbf_mixed(rgbf_scaled(above, ZENITH_LEVEL * level), DAY_ZENITH, blue);
+    light.disc_seen = sky_light_disc_seen(sky);
+    cover_with_clouds(&light, sky_light_open_part(sky));
     return light;
+}
+
+/* No shapes, only the grey that they make of a sky, a little darker overhead. */
+static void cover_with_clouds(LookLight *light, float open) {
+    const float bright =
+        CLOUD_LEVEL * (rgbf_luminance(light->horizon) + rgbf_luminance(light->zenith)) / 2;
+    const Rgbf grey = { 0.94f, 1.00f, 1.10f };
+    light->horizon = rgbf_mixed(rgbf_scaled(grey, 1.25f * bright), light->horizon, open);
+    light->zenith = rgbf_mixed(rgbf_scaled(grey, 0.75f * bright), light->zenith, open);
+    light->glow = rgbf_scaled(light->glow, open);
 }
 
 static Rgbf towards_white(Rgbf hue, float kept) {

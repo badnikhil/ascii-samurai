@@ -24,6 +24,19 @@ static uint32_t mesh_hash(const SolidMesh *mesh);
 
 FIXTURE(Meadow, meadow_setup, meadow_teardown)
 
+TEST_F(Meadow, clouds_take_the_blue_out_of_the_sky_and_hide_the_sun) {
+    const Eye *eye = &fixture->scene.eye;
+    SkyLight sky = *sim_sky(&fixture->scene.sim);
+    const LookLight clear = look_light(&sky, eye, NIGHT_READABLE);
+    sky = sky_light_under_clouds(&sky, 1);
+    const LookLight closed = look_light(&sky, eye, NIGHT_READABLE);
+    CHECK_NEAR(clear.disc_seen, 1, 1e-6f);
+    CHECK_NEAR(closed.disc_seen, 0, 1e-6f);
+    CHECK(clear.zenith.b > 4 * clear.zenith.r);
+    CHECK(closed.zenith.b < 1.3f * closed.zenith.r);
+    CHECK(closed.zenith.b < clear.zenith.b);
+}
+
 TEST(tricks_are_switched_off_by_name) {
     uint32_t off = 0;
     CHECK(look_tricks_parse("glow", &off) && off == LOOK_GLOW);

@@ -34,7 +34,7 @@ void main() {
     float pick = unit(seed);
     float mark = ink_at(float(int[](14, 13, 94, 7, 12)[int(min(pick, 0.30) * 16.0)]), at);
     if (pick < 0.30) seen += base * mark * 1.1;
-    float night = 1.0 - direct.w;
+    float night = (1.0 - direct.w) * horizon.w;
     float star = unit(hash_u(seed));
     float spark = ink_at(star > 0.996 ? 10.0 : star > 0.985 ? 11.0 : 14.0, at);
     if (night > 0.02 && star > 0.965 && way.z > 0.0) {
@@ -43,8 +43,8 @@ void main() {
     }
     float ink = ink_at(float(int[](3, 32, 48, 35)[int(unit(hash_u(seed + 9u)) * 4.0)]), at);
     float body = 0.30 + 0.75 * ink;
-    if (to_sun.z > -0.05) seen += disc(way, to_sun.xyz, 0.028, mix(vec3(4.2, 1.7, 0.55), vec3(5.0, 4.4, 3.2), smoothstep(0.05, 0.45, to_sun.z)) * direct.w) * body;
-    if (to_moon.z > -0.05) seen += disc(way, to_moon.xyz, 0.032, vec3(1.5, 1.6, 1.75) * to_moon.w * moon_lit(way, 0.032)) * body;
+    if (to_sun.z > -0.05) seen += horizon.w * disc(way, to_sun.xyz, 0.028, mix(vec3(4.2, 1.7, 0.55), vec3(5.0, 4.4, 3.2), smoothstep(0.05, 0.45, to_sun.z)) * direct.w) * body;
+    if (to_moon.z > -0.05) seen += horizon.w * disc(way, to_moon.xyz, 0.032, vec3(1.5, 1.6, 1.75) * to_moon.w * moon_lit(way, 0.032)) * body;
     outColour = vec4(way.z < 0.0 ? sky_colour(vec3(way.xy, 0.0)) : seen, 1.0);
 }
 #endif
