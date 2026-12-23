@@ -29,6 +29,11 @@
 #define TRAIL_COVERS 0.9f /* a fainter glyph would be a dark hole in her or in the blade */
 
 static const Rgb TRAIL_COLOUR = { 226, 240, 255 };
+#define SWEEP_SPACING_CELLS 0.7f
+#define SWEEP_OLDEST_LIGHT 0.45f
+#define STRIKE_CROSS_CELLS 2
+static const Rgb SWEEP_COLOUR[2] = { { 70, 220, 255 }, { 255, 190, 60 } };
+static const Rgb STRIKE_COLOUR = { 255, 70, 60 };
 
 typedef struct { /* the blade at a moment, and how much of an arc it leaves there */
     Vec3 root, tip;
@@ -37,9 +42,13 @@ typedef struct { /* the blade at a moment, and how much of an arc it leaves ther
 
 static float steel_out_m(const SwordHold *hold, const Sheath *sheath);
 static Vec3 on_blade(const SwordHold *hold, float along_m);
+static int32_t trail_slot(const HeroSword *sword, int32_t back);
 static TrailEdge trail_edge(const HeroSword *sword, int32_t back, float age);
 static TrailEdge between(const TrailEdge e[4], float t);
 static Vec3 curve_through(Vec3 a, Vec3 b, Vec3 c, Vec3 d, float t);
+static BladeLine blade_before(const HeroSword *sword, int32_t back);
+static void draw_sweep(const ViewFrame *frame, Grid *fine, const CutSweep *sweep, Rgb colour);
+static void draw_strike(const ViewFrame *frame, Grid *fine, Vec3 at_m);
 static bool is_solid(const Grid *grid, CellPos at);
 static void draw_edge(const ViewFrame *hers, Grid *grid, const TrailEdge *edge);
 
@@ -111,9 +120,73 @@ void sword_trail_draw(const HeroSword *sword, const ViewFrame *hers, Grid *grid)
     }
 }
 
+void sword_sweeps_draw(const HeroSword *sword, const ViewFrame *frame, Grid *fine) {
+    for (int32_t back = 0; back + 1 < SWORD_TRAIL_STEPS; back++) {
+        const int32_t slot = trail_slot(sword, back);
+        if (!sword->trail_cuts[slot]) {
+            continue;
+        }
+        const BladeLine from = blade_before(sword, back + 1), to = blade_before(sword, back);
+        BladeWay way = { 0 };
+        BladeCut cut;
+        blade_way_through(&way, &from, &to);
+        cut_along(&cut, &way);
+        const float age = (float)back / (SWORD_TRAIL_STEPS - 1);
+        const Rgb colour = rgb_scaled(SWEEP_COLOUR[slot % 2], lerpf(1, SWEEP_OLDEST_LIGHT, age));
+        for (int32_t i = 0; i < cut.count; i++) {
+            draw_sweep(frame, fine, &cut.sweep[i], colour);
+        }
+    }
+    if (sword->steps_since_strike < SWORD_TRAIL_STEPS) {
+        draw_strike(frame, fine, sword->last_strike.at);
+    }
+}
+
+static BladeLine blade_before(const HeroSword *sword, int32_t back) {
+    const Vec3 *ends = sword->trail[trail_slot(sword, back)];
+    return (BladeLine){ ends[0], ends[1] };
+}
+
+/* a dot in every cell of the sweep: denser than the cells, so a hole in it is a hole in the cut */
+static void draw_sweep(const ViewFrame *frame, Grid *fine, const CutSweep *sweep, Rgb colour) {
+    const float cells_per_m = frame->cpm * FINE_SCALE / SWEEP_SPACING_CELLS;
+    const float base_m = vec3_len(vec3_sub(sweep->to.base, sweep->from.base));
+    const float tip_m = vec3_len(vec3_sub(sweep->to.tip, sweep->from.tip));
+    const int32_t steps = 1 + (int32_t)(fmaxf(base_m, tip_m) * cells_per_m);
+    const int32_t along = 1 + (int32_t)(BLADE_M * cells_per_m);
+    const FlaggedCell dot = { cell_of('+', colour), CELL_EMISSIVE };
+    for (int32_t i = 0; i <= steps; i++) {
+        const float share = (float)i / (float)steps;
+        const Vec3 base = vec3_lerp(sweep->from.base, sweep->to.base, share);
+        const Vec3 tip = vec3_lerp(sweep->from.tip, sweep->to.tip, share);
+        for (int32_t k = 0; k <= along; k++) {
+            const ScreenPos at = view_project(frame, vec3_lerp(base, tip, (float)k / (float)along));
+            const CellPos cell = { floor_to_i32(at.col * FINE_SCALE),
+                                   floor_to_i32(at.row * FINE_SCALE) };
+            grid_put_flagged(fine, cell, at.depth_m, dot);
+        }
+    }
+}
+
+/* over everything: it lies on the surface of what was struck, often behind it */
+static void draw_strike(const ViewFrame *frame, Grid *fine, Vec3 at_m) {
+    const ScreenPos at = view_project(frame, at_m);
+    const CellPos middle = { floor_to_i32(at.col * FINE_SCALE), floor_to_i32(at.row * FINE_SCALE) };
+    const FlaggedCell mark = { cell_of('#', STRIKE_COLOUR), CELL_EMISSIVE };
+    for (int32_t i = -STRIKE_CROSS_CELLS; i <= STRIKE_CROSS_CELLS; i++) {
+        grid_put_flagged(fine, (CellPos){ middle.col + i, middle.row + i / 2 }, -DEPTH_FAR_M, mark);
+        grid_put_flagged(fine, (CellPos){ middle.col + i, middle.row - i / 2 }, -DEPTH_FAR_M, mark);
+    }
+}
+
+/* where in the ring the blade is as it was `back` steps before the newest */
+static int32_t trail_slot(const HeroSword *sword, int32_t back) {
+    return (sword->trail_head - back + SWORD_TRAIL_STEPS) % SWORD_TRAIL_STEPS;
+}
+
 /* the blade as it was `back` steps before the newest, seen `age` steps after */
 static TrailEdge trail_edge(const HeroSword *sword, int32_t back, float age) {
-    const int32_t at = (sword->trail_head - back + SWORD_TRAIL_STEPS) % SWORD_TRAIL_STEPS;
+    const int32_t at = trail_slot(sword, back);
     const float left = clampf(1 - age / TRAIL_STEPS, 0, 1);
     const float fast =
         clampf((sword->trail_mps[at] - TRAIL_FROM_MPS) / (TRAIL_FULL_MPS - TRAIL_FROM_MPS), 0, 1);

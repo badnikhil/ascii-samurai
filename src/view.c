@@ -191,6 +191,9 @@ void view_draw_hero(const ViewScene *scene, const ViewFrame *frame, ViewOut *out
         hero_draw(&her, &hers, &out->hero);
     }
     sword_trail_draw(sword, &hers, &out->hero);
+    if (scene->debug_layers & DEBUG_LAYER_SWEEPS) {
+        sword_sweeps_draw(sword, frame, &out->fine);
+    }
 }
 
 static void draw_frame(ViewKind kind, const ViewScene *scene, const ViewFrame *frame,

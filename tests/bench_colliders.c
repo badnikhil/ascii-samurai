@@ -28,7 +28,7 @@ static void time_crowd(Bench *bench, Crowd crowd);
 static void plant(Colliders *c, int32_t count);
 static void throw_all(Bodies *b, const Crowd *crowd);
 
-static const SurfaceProps WOOD = { 0.4f, 0.5f, 0.02f };
+static const SurfaceProps WOOD = { 0.4f, 0.5f, 0.02f, 0 };
 
 BENCH(crowd_statics, "bodies (200 awake, 2000 statics)", BENCH_PART, BUDGET_US) {
     time_crowd(bench, (Crowd){ STATICS, STONES, true, 60, 44 });

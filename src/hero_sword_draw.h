@@ -18,4 +18,7 @@ typedef struct {
 int32_t hero_sword_rods(const HeroSword *sword, float alpha, SwordRod out_rods[SWORD_RODS]);
 /* on her own grid, after her body */
 void sword_trail_draw(const HeroSword *sword, const ViewFrame *hers, Grid *grid);
+/* For debugging: all that the blade cut over in the steps it remembers, every step in another
+ * colour than the one before, on the grid of the figures; and a cross where it struck something. */
+void sword_sweeps_draw(const HeroSword *sword, const ViewFrame *frame, Grid *fine);
 #endif

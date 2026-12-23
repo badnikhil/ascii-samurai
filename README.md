@@ -127,10 +127,22 @@ J draws her katana and cuts with it in one motion, level from her left to her ri
 further press gives the next cut: down across the body with half a step forward, then up again. While she runs J is
 a rising cut that does not slow her. K flicks the blood off the blade and slides it slowly back into the sheath. The
 hips turn first, then the shoulders, the arms and the blade; the tip reaches some 23 m/s against her body and leaves an arc
-of light. Nothing is cut by it yet. The full panel (F1) shows the fastest the tip was in the last cut.
+of light. The full panel (F1) shows the fastest the tip was in the last cut.
+
+The blade meets solid things. A cut into a thick post goes in as deep as its energy pays for and sticks there; she
+pulls it free after 0.4 s, or at once when she walks away. Stone throws the blade back into her arms, and a loose stone
+flies off with what the blade loses. Too close to what she cuts at she steps back for the cut, and she holds the point
+over what stands before her. Cut things do not fall yet, and grass is not cut yet.
+
+    ./game --scene slash --debug              # F5 to F8: a post, a rock, stones on a wall, grass; key 1 tosses a stone
+                                              # (J right after it), 2 throws one at her, 3 lays the row again
+
+With `--debug` every scene shows for half a second where the blade cut, each step in another colour than the one before,
+and a red cross where it struck something.
 
 `src/hero_sword_moves.c` is the table of the moves, `src/hero_sword.c` plays it, `src/hero_sword_hold.c` puts the
-sword in the world and her hands on it, and `src/hero_sword_draw.c` draws the sword and the arc.
+sword in the world and her hands on it, and `src/hero_sword_draw.c` draws the sword and the arc. `src/blade_strike.c`
+is the blow against solid things, and `src/cut.h` what the blade swept over in a step, for whatever is cut by it.
 
 `./game --scene hero` is level ground at noon in a wind to watch her on (with `--debug`, keys 1 to 4 change the wind),
 `./game --scene bones` the same with her skeleton instead of her body, the left arm and leg in red. Z twice shows her

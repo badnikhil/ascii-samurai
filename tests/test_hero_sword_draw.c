@@ -71,6 +71,21 @@ TEST_F(Picture, steel_never_vanishes_on_its_way_into_the_sheath) {
     CHECK_NEAR(before_m, 0, 1e-6);
 }
 
+TEST_F(Picture, debug_layer_shows_where_the_edge_went_and_what_it_struck) {
+    HeroSword *sword = &fixture->sim.sword;
+    Grid *grid = &fixture->out.hero;
+    sword_sweeps_draw(sword, &fixture->hers, grid);
+    CHECK_INT(ink(grid), 0);
+    press_and_wait(&fixture->sim, ACT_ATTACK, SIM_HZ / 2);
+    sword_sweeps_draw(sword, &fixture->hers, grid);
+    const int32_t swept = ink(grid);
+    CHECK(swept > 100);
+    sword->last_strike.at = (Vec3){ MIDDLE.x - 2, MIDDLE.y, 2 };
+    sword->steps_since_strike = 0;
+    sword_sweeps_draw(sword, &fixture->hers, grid);
+    CHECK(ink(grid) > swept);
+}
+
 /* 1.9 cm off the straight line in the middle, the edge outside */
 TEST_F(Picture, blade_is_curved_with_its_edge_outside) {
     HeroSword *sword = &fixture->sim.sword;

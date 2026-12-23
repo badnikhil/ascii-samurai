@@ -13,6 +13,7 @@ typedef struct {
     float friction;           /* Coulomb coefficient, sliding and static alike */
     float restitution;        /* normal speed after an impact / before it, 0..1 */
     float rolling_resistance; /* resisting torque / (normal force * radius) */
+    float cut_j_per_m2; /* energy a blade needs for each square metre it lays open; 0: it cannot */
 } SurfaceProps;
 
 typedef struct {

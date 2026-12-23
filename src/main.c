@@ -284,6 +284,9 @@ static bool app_init(App *app) {
     if (!scene_init(&app->scene, &scene_config)) {
         goto fail;
     }
+    if (app->args.debug) {
+        app->scene.debug_layers |= DEBUG_LAYER_SWEEPS;
+    }
     scene_set_look_ahead(&app->scene, s->look_ahead_pct);
     sim_set_hero_pace(&app->scene.sim, s->hero_pace);
     if (app->args.start_day) { /* wins over the day and hour of the scene */
@@ -527,7 +530,7 @@ static void usage(FILE *out) {
         out,
         "usage: game [--scene NAME] [--windowed] [--hud off|compact|full]\n"
         "            [--view topdown|side] [--seed N]\n"
-        "            [--debug]   the F1 panel, and the debug keys work\n"
+        "            [--debug]   the F1 panel, the debug keys work, cuts leave their sweep\n"
         "            [--headless --frames N --dump <frame>:<still.ppm> ...]\n"
         "            [--menu main|settings]   start with the pause menu open (for stills)\n"
         "            [--start DAY:HOUR]   the world begins on day 1..365 at that hour: 186:23.5\n"

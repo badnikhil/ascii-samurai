@@ -216,12 +216,12 @@ TEST_F(Yard, a_bounce_off_a_wall_follows_restitution_and_friction) {
         SurfaceProps wall;
         float along_mps, spin_rad_s;
     } cases[] = {
-        { { 1.0f, 0.5f, 0 }, each_way_mps * 5 / 7, each_way_mps * 5 / 7 / R },
-        { { 0.1f, 0.5f, 0 },
+        { { 1.0f, 0.5f, 0, 0 }, each_way_mps * 5 / 7, each_way_mps * 5 / 7 / R },
+        { { 0.1f, 0.5f, 0, 0 },
           each_way_mps * (1 - 0.1f * 1.5f),
           2.5f * 0.1f * 1.5f * each_way_mps / R },
         /* with rolling resistance c, 5/7 of c (1 + e) 7.07 less */
-        { { 1.0f, 0.5f, 0.05f },
+        { { 1.0f, 0.5f, 0.05f, 0 },
           each_way_mps * 5 / 7 * (1 - 0.05f * 1.5f),
           each_way_mps * 5 / 7 * (1 - 0.05f * 1.5f) / R },
     };

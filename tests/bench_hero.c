@@ -46,6 +46,7 @@ BENCH(hero_sword_step, "hero_sword, all of its step", BENCH_PART, SWORD_BUDGET_U
         return; /* timed nothing: the run fails */
     }
     const HeroMotion motion = { .pos = { 50, 50, 0 }, .grounded = true };
+    const SwordSurroundings around = { .terrain = &ground };
     hero_gait_stand(&gait, &motion, &ground);
     hero_sword_put_on(&sword, &gait.body);
     for (int32_t i = 0; bench_next_frame(bench); i++) {
@@ -55,7 +56,7 @@ BENCH(hero_sword_step, "hero_sword, all of its step", BENCH_PART, SWORD_BUDGET_U
         bench_begin(bench);
         hero_sword_step(&sword, &in, false, SIM_DT_S);
         gait.stance = hero_sword_stance(&sword);
-        hero_sword_hold(&sword, &gait.body, &ground, SIM_DT_S);
+        hero_sword_hold(&sword, &gait.body, &around, SIM_DT_S);
         bench_end(bench);
     }
     terrain_shutdown(&ground);
