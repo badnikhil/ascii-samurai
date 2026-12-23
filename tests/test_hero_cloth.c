@@ -81,7 +81,7 @@ TEST_F(Dancer, nothing_goes_through_her_or_tears) {
     CHECK_NEAR(faults.inside_m, 0, 0.001);
     CHECK_NEAR(faults.stretch, 0, 0.08);
     CHECK_NEAR(faults.torn, 0, faults.steps / 50);
-    CHECK_NEAR(faults.legs_out, 0, faults.steps / 8);
+    CHECK_NEAR(faults.legs_out, 0, faults.steps / 10);
 }
 
 TEST_F(Dancer, a_wind_streams_her_hair_and_sleeves_downwind_and_they_flutter) {
@@ -141,7 +141,7 @@ TEST_F(Dancer, the_hakama_opens_when_she_comes_down) {
         up_m = fabsf(hero->vel.z) < 0.4f && hero->pos.z > 0.3f ? hem_m : up_m;
         down_m = hero->vel.z < -2 ? fmaxf(down_m, hem_m) : down_m;
     }
-    CHECK(up_m > 0 && down_m > 1.15f * up_m);
+    CHECK(up_m > 0 && down_m > 1.25f * up_m);
 }
 
 /* any keys at all, in gusts, for a minute */
