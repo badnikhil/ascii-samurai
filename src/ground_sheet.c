@@ -167,7 +167,7 @@ static void work_out_swath(GroundSheet *sheet, const Terrain *t, SheetRect rect)
 
 /* The same bilinear sample as terrain_height, split in two: the two rows of posts around y are
  * resampled along x once and reused by every row of cells between them (4 to 16 of them).
- * PERF: 0.100 ms -> 0.040 ms per frame against calling terrain_height per cell. */
+ * PERF: 0.100 ms -> 0.040 ms for a whole picture against calling terrain_height per cell. */
 static void lay_heights(Swath *swath, int32_t row, float *out_heights) {
     const float y = ground_y(swath, row);
     const int32_t near_post = (int32_t)y;

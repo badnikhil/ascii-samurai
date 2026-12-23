@@ -89,8 +89,8 @@ static void draw_ground_rows(const GroundPass *pass, int32_t nearest, int32_t fa
  * a filled span shows is the southern one.
  * `landed` is truncated, not floored: the two differ only above the grid's top row, and there
  * the row is clamped to 0 either way.
- * PERF: no libm call, float floor or colour maths per cell (a palette lookup instead):
- * 0.160 ms -> 0.075 ms per frame. */
+ * PERF: no libm call, float floor or colour maths per cell (a palette lookup instead): this was
+ * 0.160 ms -> 0.075 ms per frame when the ground was two colours. */
 static void draw_ground_run(const GroundPass *pass, int32_t row, ColumnRun run) {
     const ViewFrame *f = pass->frame;
     const GroundSheet *sheet = pass->sheet;
