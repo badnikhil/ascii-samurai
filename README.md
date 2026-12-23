@@ -69,16 +69,13 @@ stops the build.
 
 ## Sun and moon
 
-`src/sun.c` gives the sun's direction, altitude, declination, sunrise, sunset and day length for a day of
-the year (1 to 365), a time of day and a latitude. `src/moon.c` gives the moon's direction, phase, lit
-fraction, its light on the ground in lux, and its next rise, highest point and set; the moon is placed from the sun's position, so the two always agree. `src/celestial.h` holds the sky
-geometry they share. The site is 35.0 N (Kyoto). The clock is local solar time: the sun is
-due south at 12:00:00. The moon is new at 00:00 on day 172 of year 1. Nothing draws the sky yet; until a
-scene has a clock, check it as a table:
+`src/sun.c` gives the sun's direction, altitude, sunrise, sunset and day length for a day of the year (1 to
+365), a time of day and a latitude. `src/moon.c` gives the moon's direction, phase, lit part, light on the
+ground in lux, and its next rise, highest point and set. The moon is placed from the sun's position, so the
+two agree. `src/celestial.h` holds the sky geometry they share. The site is 35.0 N (Kyoto), the clock is
+local solar time (the sun is due south at 12:00:00), and the moon is new at 00:00 on day 172 of year 1.
 
-    ./game --almanac 172   # 21 June, new moon: sunrise 04:44:38 at 60.3 deg, noon altitude 78.4 deg,
-                           # a 2 m post casts 0.41 m toward north, day length 14:30:43;
-                           # the moon rises at 04:59 and sets at 19:57, with the sun
-    ./game --almanac 179   # first quarter: half lit, highest at 18:20, an hour before sunset
-    ./game --almanac 186   # full moon: rises at 19:15 as the sun sets at 19:13
-    ./game --almanac 355   # 21 December: noon altitude 31.6 deg, shadow 3.26 m, day length 09:47:54
+    ./game --almanac 172   # prints that day's sun and moon and exits. 21 June, new moon: sunrise 04:44:38,
+                           # sun 78.4 deg up at noon, a 2 m post casts 0.41 m, day length 14:30:43
+    ./game --almanac 186   # full moon: it rises at 19:15 as the sun sets at 19:12
+    ./game --almanac 355   # 21 December: sun 31.6 deg up at noon, shadow 3.26 m, day length 09:47:54
