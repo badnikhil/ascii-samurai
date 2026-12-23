@@ -45,6 +45,7 @@ static const ActionRow ACTIONS[ACT_COUNT] = {
     [ACT_MENU] = { "menu", { KEY_TAB, KEY_PAD_START } },
     [ACT_VIEW] = { "view", { KEY_V, KEY_PAD_BACK } },
     [ACT_ZOOM] = { "zoom", { KEY_Z, KEY_PAD_RSTICK } },
+    [ACT_MAP] = { "map", { KEY_M } },
     [ACT_FULLSCREEN] = { "fullscreen", { KEY_F11 } },
     [ACT_QUIT] = { "quit", { KEY_ESCAPE } },
     [ACT_DEBUG_HUD] = { "debug_hud", { KEY_F1 } },

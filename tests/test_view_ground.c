@@ -225,8 +225,8 @@ TEST(topdown_south_slope_is_brighter_than_level_and_north_slope_is_darker) {
     ground_cliff(&ground, 60, -0.3f);
     int32_t facing_north = middle_light_cell(&ground, middle, &out).g;
     int32_t level = middle_light_cell(level_ground(), (Vec3){ 40, 62, 0 }, &out).g;
-    CHECK_NEAR(facing_south, level * 1.105, 2); /* 0.7 per metre of rise over half a metre */
-    CHECK_NEAR(facing_north, level * 0.895, 2);
+    CHECK_NEAR(facing_south, level * 1.42, 2); /* 1.4 times the slope */
+    CHECK_NEAR(facing_north, level * 0.58, 2);
     view_out_free(&out);
 }
 
@@ -283,9 +283,9 @@ TEST(side_land_25_m_behind_is_drawn_at_four_ninths_brightness) {
         if (out.world.depth_m[i] != 65) {
             continue;
         }
-        light += out.world.cells[i].g == 48 * 4 / 9;
-        dark += out.world.cells[i].g == 32 * 4 / 9;
-        other += out.world.cells[i].g != 48 * 4 / 9 && out.world.cells[i].g != 32 * 4 / 9;
+        light += out.world.cells[i].g == 84 * 4 / 9;
+        dark += out.world.cells[i].g == 60 * 4 / 9;
+        other += out.world.cells[i].g != 84 * 4 / 9 && out.world.cells[i].g != 60 * 4 / 9;
     }
     CHECK(light > 0 && dark > 0);
     CHECK_INT(other, 0);

@@ -1,5 +1,5 @@
-/* scene: the engine-core test scene (the checker ground, on which it raises one
- * hill, and the marker entity as the sim's hero), the camera that follows the
+/* scene: the marker entity as the sim's hero with a few things to walk behind, on
+ * the island or on the level test ground, on which it raises one hill, the camera that follows the
  * marker, the view and zoom keys, and a scripted input for headless runs. The
  * app and the tests both drive it. */
 #ifndef SCENE_H
@@ -21,6 +21,7 @@ typedef struct {
     int32_t marker; /* entity index */
     ViewKind view;
     int32_t zoom; /* index into the zoom factors */
+    bool map;     /* the whole ground from above instead of the view around her */
     float base_cells_per_metre;
 } Scene;
 

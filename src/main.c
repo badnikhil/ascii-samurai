@@ -209,7 +209,7 @@ static bool app_init(App *app) {
         goto fail;
     }
     hud_stats_init(&app->stats);
-    SimConfig sim_config = { .seed = s->seed };
+    SimConfig sim_config = { .seed = s->seed, .ground = SIM_GROUND_ISLAND };
     if (!scene_init(&app->scene, &sim_config, s->view, s->cells_per_metre)) {
         goto fail;
     }

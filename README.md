@@ -50,6 +50,7 @@ screen, and S is towards you.
 | Tab | Start | menu (no use yet) | `menu` |
 | V | Back | switch view: top-down / side | `view` |
 | Z | right stick click | zoom, cycling 16 (default, 20 m across) -> 8 (wide, 40 m) -> 32 (close) -> 16 cells per metre | `zoom` |
+| M | | map: the whole island from above, and back; the squares are 100 m | `map` |
 | F1 | | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) | `debug_hud` |
 | F11 | | toggle fullscreen | `fullscreen` |
 | Esc | | quit | `quit` |
@@ -65,6 +66,16 @@ lctrl rctrl lalt ralt up down left right comma period slash semicolon quote lbra
 equals backslash grave`, and on a gamepad `pad_a pad_b pad_x pad_y pad_back pad_start pad_lstick
 pad_rstick pad_lshoulder pad_rshoulder pad_up pad_down pad_left pad_right pad_ltrigger pad_rtrigger`.
 `pad_deadzone=0.24` is the part of the stick's travel that reads as centred (0 to 0.9).
+
+## The island
+
+The ground is one island about 1 km across, made from the seed when the game starts (under a second). The same
+seed gives the same island to the last bit; `--seed N` or `seed=N` in `settings.cfg` gives another one. A ridge
+about 50 m high runs from west to east, rivers have cut valleys down to the sea on both sides, and in the south a
+plain opens on a bay: she starts there. She wades into the sea up to her chest and no further.
+
+`src/terrain_island.c` lays out the coast and the ridge, `src/terrain_erosion.c` cuts the valleys, fills the pits
+and limits the slopes, and `src/terrain.h` answers height, slope, normal and how much land drains through a point.
 
 ## Test, bench, stills
 

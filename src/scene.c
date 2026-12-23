@@ -1,5 +1,7 @@
 #include "scene.h"
 
+#include <math.h>
+
 #define MARKER_START_X_M 48.0f
 #define MARKER_START_Y_M 64.0f
 #define MARKER_RADIUS_M 0.3f
@@ -24,17 +26,24 @@ static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, w
 static const Vec2 HILL_CENTRE_M = { 64.0f, 64.0f };
 static const Vec2 SCRIPT_DIRECTION[4] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
 
+static Camera map_camera(const Terrain *t, int32_t screen_rows);
 static void apply_view_keys(Scene *s, const Input *in);
 
 bool scene_init(Scene *s, const SimConfig *config, ViewKind view, float cells_per_metre) {
     if (!sim_init(&s->sim, config)) {
         return false;
     }
-    terrain_add_hill(&s->sim.terrain, HILL_CENTRE_M, HILL_HEIGHT_M, HILL_RADIUS_M);
-    Vec3 start = { MARKER_START_X_M, MARKER_START_Y_M, 0 };
+    Terrain *ground = &s->sim.terrain;
+    Vec2 start_m = { ISLAND_HOME_X_M, ISLAND_HOME_Y_M };
+    if (config->ground == SIM_GROUND_LEVEL) {
+        terrain_add_hill(ground, HILL_CENTRE_M, HILL_HEIGHT_M, HILL_RADIUS_M);
+        start_m = (Vec2){ MARKER_START_X_M, MARKER_START_Y_M };
+    }
+    Vec3 start = { start_m.x, start_m.y, terrain_height(ground, start_m.x, start_m.y) };
     s->marker = world_add_entity(&s->sim.world, start, MARKER_RADIUS_M, MARKER_HEIGHT_M);
     for (int32_t i = 0; i < PROP_COUNT; i++) {
         Vec3 at = { start.x + PROPS[i].offset.x, start.y + PROPS[i].offset.y, 0 };
+        at.z = terrain_height(ground, at.x, at.y);
         world_add_entity(&s->sim.world, at, PROPS[i].radius_m, PROPS[i].height_m);
     }
     sim_set_hero(&s->sim, s->marker);
@@ -42,6 +51,7 @@ bool scene_init(Scene *s, const SimConfig *config, ViewKind view, float cells_pe
     s->base_cells_per_metre = cells_per_metre;
     s->view = view;
     s->zoom = 0;
+    s->map = false;
     return true;
 }
 
@@ -67,8 +77,15 @@ void scene_run_steps(Scene *s, InputState *input, int32_t steps) {
 
 void scene_draw(const Scene *s, float alpha, ViewOut *out) {
     Vec3 focus = entity_at(&s->sim.world.ents[s->marker], alpha);
-    ViewScene scene = { &s->sim, &s->camera, alpha, focus };
-    view_draw(s->view, &scene, out);
+    Camera map = map_camera(&s->sim.terrain, out->world.rows);
+    ViewScene scene = { &s->sim, s->map ? &map : &s->camera, alpha, focus };
+    view_draw(s->map ? VIEW_TOPDOWN : s->view, &scene, out);
+}
+
+/* over the middle of the ground, so far out that its whole north-south length fits */
+static Camera map_camera(const Terrain *t, int32_t screen_rows) {
+    Vec3 middle = { t->last_x_m / 2, t->last_y_m / 2, 0 };
+    return (Camera){ middle, middle, (float)(screen_rows * CELL_ASPECT) / t->last_y_m };
 }
 
 void scene_script(Input *in, uint32_t step) {
@@ -84,6 +101,9 @@ void scene_script(Input *in, uint32_t step) {
 static void apply_view_keys(Scene *s, const Input *in) {
     if (in->pressed[ACT_VIEW]) {
         s->view = (ViewKind)((s->view + 1) % VIEW_KIND_COUNT);
+    }
+    if (in->pressed[ACT_MAP]) {
+        s->map = !s->map;
     }
     if (in->pressed[ACT_ZOOM]) {
         s->zoom = (s->zoom + 1) % ZOOM_STEPS;

@@ -27,9 +27,15 @@
 
 static const Rgb UNDERGROUND_DARK = { 30, 32, 30 };
 static const Rgb UNDERGROUND_LIGHT = { 44, 48, 44 };
+static const Rgb BEHIND_DARK = { 40, 60, 40 };
+static const Rgb BEHIND_LIGHT = { 58, 84, 54 };
 static const Rgb SURFACE = { 120, 140, 120 };
+static const Rgb SEA_SURFACE = { 120, 190, 220 };
+static const Rgb SEA_WATER = { 34, 84, 124 };
 
 static void draw_ground(const Terrain *t, const ViewFrame *f, ViewOut *out);
+static int32_t draw_sea_column(const ViewFrame *f, Grid *g, int32_t col, float sea_level_m,
+                               int32_t bed_row);
 static void draw_land_behind(const Terrain *t, const ViewFrame *f, ViewOut *out);
 static void draw_column(const ViewFrame *f, Grid *g, CellPos surface, char glyph);
 static void draw_entities(const World *w, const ViewFrame *f, Grid *fine);
@@ -83,10 +89,27 @@ static void draw_ground(const Terrain *t, const ViewFrame *f, ViewOut *out) {
         float surface_m = terrain_height(t, x, y);
         int32_t surface_row = floor_to_i32(view_project(f, (Vec3){ x, y, surface_m }).row);
         draw_column(f, g, (CellPos){ col, surface_row }, surface_glyph(slope));
+        if (surface_m < t->sea_level_m) {
+            surface_m = t->sea_level_m;
+            surface_row = draw_sea_column(f, g, col, surface_m, surface_row);
+        }
         out->top_rows[col] = surface_row < g->rows ? surface_row : g->rows;
         out->height_rows[col] = surface_m;
     }
     draw_land_behind(t, f, out);
+}
+
+/* the water over the sea bed; returns the row of its surface */
+static int32_t draw_sea_column(const ViewFrame *f, Grid *g, int32_t col, float sea_level_m,
+                               int32_t bed_row) {
+    ScreenPos surface = view_project(f, (Vec3){ 0, f->focus.y, sea_level_m });
+    int32_t top = floor_to_i32(surface.row);
+    int32_t bottom = bed_row < g->rows ? bed_row : g->rows;
+    for (int32_t row = top; row < bottom; row++) {
+        Cell cell = row == top ? cell_of('~', SEA_SURFACE) : cell_of('-', SEA_WATER);
+        grid_put_depth(g, (CellPos){ col, row }, surface.depth_m, cell);
+    }
+    return top;
 }
 
 /* The land that rises above the cut further back, near to far, so a hill hides who stands behind
@@ -99,8 +122,8 @@ static void draw_land_behind(const Terrain *t, const ViewFrame *f, ViewOut *out)
     float *highest_m = out->height_rows;
     for (float y = ceilf(f->focus.y); y <= f->slab_far_y_m; y++) {
         float brightness = view_slab_look(f, (Vec3){ 0, y, 0 }, 0).brightness;
-        Cell dark = cell_of('.', rgb_scaled(UNDERGROUND_DARK, brightness));
-        Cell light = cell_of(':', rgb_scaled(UNDERGROUND_LIGHT, brightness));
+        Cell dark = cell_of('.', rgb_scaled(BEHIND_DARK, brightness));
+        Cell light = cell_of(':', rgb_scaled(BEHIND_LIGHT, brightness));
         for (int32_t col = 0; col < f->cols; col++) {
             float x = view_column_x(f, col), land_m = terrain_height(t, x, y);
             if (land_m <= highest_m[col]) {

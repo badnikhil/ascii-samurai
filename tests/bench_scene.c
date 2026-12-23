@@ -1,4 +1,4 @@
-/* The engine-core lines: the scripted test scene at the default settings (1920x1080,
+/* The engine-core lines: the scripted scene on the island at the default settings (1920x1080,
  * 6x12 cells, 8 cells per metre), one sim step and one draw per view. */
 #include "bench.h"
 
@@ -16,7 +16,7 @@ BENCH(scene_step, "scene_step (1 entity + camera)", BENCH_SIM, SCENE_STEP_BUDGET
     Scene scene;
     Input input = { 0 };
     settings_defaults(&settings);
-    SimConfig config = { .seed = settings.seed };
+    SimConfig config = { .seed = settings.seed, .ground = SIM_GROUND_ISLAND };
     if (!scene_init(&scene, &config, settings.view, settings.cells_per_metre)) {
         return; /* timed nothing: the run fails */
     }
@@ -42,7 +42,7 @@ static void time_view_draw(Bench *bench, ViewKind view) {
     Scene scene;
     ViewOut out;
     settings_defaults(&settings);
-    SimConfig config = { .seed = settings.seed };
+    SimConfig config = { .seed = settings.seed, .ground = SIM_GROUND_ISLAND };
     if (!scene_init(&scene, &config, view, settings.cells_per_metre)) {
         return; /* timed nothing: the run fails */
     }

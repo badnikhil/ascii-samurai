@@ -97,6 +97,43 @@ TEST(view_key_switches_to_the_other_view_and_back) {
     scene_shutdown(&scene);
 }
 
+/* the map shows the whole ground whatever the view and the zoom, and closing it brings both back */
+TEST_F(ScriptedRun, map_key_shows_the_whole_ground_and_back) {
+    Scene *scene = &fixture->scene;
+    ViewOut *out = &fixture->out;
+    scene->view = VIEW_SIDE;
+    scene_draw(scene, 1, out);
+    uint32_t before = grid_hash(&out->world);
+    press(scene, ACT_MAP);
+    scene_draw(scene, 1, out);
+    CHECK(grid_hash(&out->world) != before);
+    /* level ground: the first and the last row show its north and its south edge, 126 m apart */
+    float shown_m = out->world.depth_m[0] - out->world.depth_m[out->world.cols * (90 - 1)];
+    CHECK_NEAR(shown_m, 126, 2);
+    press(scene, ACT_MAP);
+    scene_draw(scene, 1, out);
+    CHECK_INT(grid_hash(&out->world), before);
+}
+
+TEST(on_the_island_she_starts_at_home_on_dry_ground_and_can_walk) {
+    Scene scene;
+    const SimConfig config = { .seed = 7, .ground = SIM_GROUND_ISLAND };
+    REQUIRE(scene_init(&scene, &config, VIEW_TOPDOWN, CELLS_PER_METRE));
+    const Entity *marker = &scene.sim.world.ents[scene.marker];
+    const Terrain *terrain = &scene.sim.terrain;
+    CHECK_NEAR(marker->pos.x, ISLAND_HOME_X_M, 0.0);
+    CHECK_NEAR(marker->pos.y, ISLAND_HOME_Y_M, 0.0);
+    CHECK(marker->pos.z > terrain->sea_level_m + 1);
+    const Input north = { .move = { 0, 1 }, .aim = { 0, 1 } };
+    for (int32_t i = 0; i < 60 * SIM_HZ; i++) {
+        scene_step(&scene, &north);
+    }
+    CHECK_NEAR(marker->pos.y, ISLAND_HOME_Y_M + 180, 0.05); /* a minute at 3 m/s */
+    CHECK(marker->pos.z >= terrain_height(terrain, marker->pos.x, marker->pos.y));
+    CHECK(marker->pos.z < terrain_height(terrain, marker->pos.x, marker->pos.y) + 0.5f);
+    scene_shutdown(&scene);
+}
+
 TEST(jump_key_makes_the_grounded_marker_jump) {
     Scene scene;
     REQUIRE(scene_init(&scene, &TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE));
