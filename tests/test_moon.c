@@ -271,30 +271,6 @@ TEST(no_rise_or_set_near_the_pole) {
     CHECK(isnan(moon_next_set_day(NEW_MOON_DAY, near_pole_rad)));
 }
 
-TEST(bright_limb_faces_the_sun) {
-    const double tolerance_rad = 1e-4;
-    const Vec3 moon_south = { 0.0f, -0.8f, 0.6f };
-    const Vec3 sun_under_moon = { 0.0f, -1.0f, 0.0f };
-    const Vec3 sun_over_moon = { 0.0f, 0.0f, 1.0f };
-    const Vec3 sun_west = { -1.0f, 0.0f, 0.0f }; /* to the right of someone facing south */
-    const Vec3 sun_east = { 1.0f, 0.0f, 0.0f };
-    CHECK_NEAR(moon_bright_limb_angle_rad(moon_south, sun_over_moon), 0.0, tolerance_rad);
-    CHECK_NEAR(fabsf(moon_bright_limb_angle_rad(moon_south, sun_under_moon)), PI, tolerance_rad);
-    CHECK_NEAR(moon_bright_limb_angle_rad(moon_south, sun_west), -0.5 * PI, tolerance_rad);
-    CHECK_NEAR(moon_bright_limb_angle_rad(moon_south, sun_east), 0.5 * PI, tolerance_rad);
-    CHECK_NEAR(moon_bright_limb_angle_rad(moon_south, moon_south), 0.0, 0.0); /* sun behind it */
-}
-
-TEST(evening_crescent_is_lit_from_below_right) {
-    const double three_days_old_evening = NEW_MOON_DAY + 3.0 + 20.0 / HOURS_PER_DAY;
-    const Vec3 moon = moon_direction(three_days_old_evening, SITE_LATITUDE_RAD);
-    const float limb_rad = moon_bright_limb_angle_rad(moon, sun_at(three_days_old_evening));
-    CHECK(moon.z > 0.0f); /* up in the west at 20:00 */
-    CHECK(moon.x < 0.0f);
-    CHECK(limb_rad > -(float)PI);
-    CHECK(limb_rad < -(float)(0.5 * PI));
-}
-
 /* 0.32 lux is the most a full moon can give (overhead, at perigee: Kyba, Mohar and Posch 2017);
  * at the moon's mean distance, 1.16 times less light, that is 0.27 lux. */
 TEST(full_moon_overhead_gives_a_quarter_lux) {

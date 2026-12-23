@@ -29,13 +29,6 @@ float moon_phase_angle_rad(double calendar_day);
 /* Lit part of the disc, 0 (new) .. 1 (full). */
 float moon_illuminated_fraction(float phase_angle_rad);
 
-/* Which way the lit edge faces for someone looking at the moon: the angle from
- * straight up to the sun's side of the disc, counter-clockwise positive, in
- * (-pi, pi]. 0 = lit side up, pi/2 = lit side to the left. moon and sun are the
- * unit vectors towards them in world axes; 0 when the sun is exactly in front
- * of or behind the moon. */
-float moon_bright_limb_angle_rad(Vec3 moon, Vec3 sun);
-
 /* Moonlight on a surface facing the moon, at the ground under a clear sky, in
  * lux; on level ground multiply by sin(altitude). 0 when the moon is down. */
 float moon_illuminance_lux(float phase_angle_rad, float altitude_rad);

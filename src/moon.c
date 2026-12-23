@@ -92,15 +92,6 @@ float moon_illuminated_fraction(float phase_angle_rad) {
     return 0.5f * (1.0f + cosf(phase_angle_rad));
 }
 
-/* The sun's direction is split along "up" and "left" across the moon's disc; both parts carry the
- * same factor cos(moon altitude), which the arctangent drops. */
-float moon_bright_limb_angle_rad(Vec3 moon, Vec3 sun) {
-    const float sun_along_moon = sun.x * moon.x + sun.y * moon.y + sun.z * moon.z;
-    const float sun_up = sun.z - moon.z * sun_along_moon;
-    const float sun_left = sun.y * moon.x - sun.x * moon.y;
-    return atan2f(sun_left, sun_up);
-}
-
 float moon_illuminance_lux(float phase_angle_rad, float altitude_rad) {
     if (altitude_rad <= 0.0f) {
         return 0.0f;
