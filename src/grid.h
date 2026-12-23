@@ -11,7 +11,8 @@
 
 #define GLYPH_COUNT 95 /* printable ASCII 32..126 */
 #define GLYPH_FIRST 32
-#define GLYPH_NONE 0 /* the space glyph: the cell stays black */
+#define GLYPH_NONE 0     /* the space glyph: the cell stays black */
+#define CELL_ASPECT 2.0f /* a cell is twice as tall as wide: rows per metre = cells / 2 */
 #define MUST_CHECK __attribute__((warn_unused_result))
 
 /* Depth of a cell nothing was drawn in. Every byte of this float is DEPTH_FAR_BYTE, so the plane

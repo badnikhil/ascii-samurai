@@ -12,9 +12,8 @@
 #include "view_kind.h"
 #include "world.h"
 
-#define CELL_ASPECT 2.0f /* a cell is twice as tall as wide: rows per metre = cells / 2 */
-#define FINE_SCALE 2     /* the figure grid is this many times finer than the world grid */
-#define HEIGHT_ROWS 3    /* ground-pass scratch: the rows above, at and below the one drawn */
+#define FINE_SCALE 2  /* the figure grid is this many times finer than the world grid */
+#define HEIGHT_ROWS 3 /* ground-pass scratch: the rows above, at and below the one drawn */
 
 typedef struct {
     Vec2 look_at, prev_look_at; /* on the ground plane, metres */
