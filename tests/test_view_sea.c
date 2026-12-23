@@ -204,6 +204,8 @@ TEST(side_view_looks_out_on_the_sea_of_an_island_and_on_none_elsewhere) {
     const ViewScene scene = { .sim = &sim, .camera = &camera, .alpha = 1, .focus = { 80, 40, 9 } };
     view_draw(VIEW_SIDE, &scene, &out);
     CHECK(out.air.sea);
+    const Rgbf east = out.air.far_land[SKY_AIR_COLS - 1]; /* the beach rises there */
+    CHECK(east.r < east.g);
     CHECK_NEAR(out.air.horizon * SCREEN_ROWS, floorf((SCREEN_ROWS + 1) * HORIZON_FRACTION), 1e-3f);
     sim.terrain.sea_level_m = TERRAIN_NO_SEA;
     view_draw(VIEW_SIDE, &scene, &out);

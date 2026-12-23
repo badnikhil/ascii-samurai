@@ -62,6 +62,19 @@ TEST(land_across_the_water_stands_on_its_shore) {
     terrain_shutdown(&t);
 }
 
+/* From a hill 20 m high the beach at 148 is the farthest land. Its place, worked back from the
+ * outline, is the same from everywhere: the steps of the search do not show. */
+TEST(shore_stays_where_it_is_while_she_walks) {
+    Terrain t =
+        ground_in_bands(0, (const float[][2]){ { 0, 20 }, { 60, 0.5f }, { 148, -0.5f } }, 3);
+    for (float y = 36; y <= 44; y += 0.5f) {
+        const float row = outline_from(&t, 128, y).far_land[NORTH].r * (ROWS - 1);
+        const float fall = tanf(2 * atanf((row - HORIZON_ROW) / 80));
+        CHECK_NEAR(y + (20 + EYE_M) / fall, 148, 1);
+    }
+    terrain_shutdown(&t);
+}
+
 TEST(open_sea_has_no_land) {
     Terrain t = ground_in_bands(0, (const float[][2]){ { 0, 1 }, { 80, -5 } }, 2);
     const SkyAir air = outline_from(&t, 128, HERS_M);
