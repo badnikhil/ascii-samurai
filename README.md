@@ -200,8 +200,8 @@ first; a full moon leaves about a hundred. They twinkle, more so near the horizo
 meteor falls. Stars are drawn into a grid of their own that does not scroll, placed to the pixel
 (`src/sky_view.h`), and hidden by everything that stands in front. The top-down view shows no sky.
 
-    ./game --start 172:20 --view side     # dusk, no moon: the stars come out within a real minute
-    ./game --start 187:0 --view side      # full moon
+    ./game --scene sky --view side            # dusk without a moon: the first star within ten seconds
+    ./game --scene sky --view side --debug    # keys 1 to 4: dusk, midnight, full moon, winter; T turns the sky faster
 
 ## Settings file
 

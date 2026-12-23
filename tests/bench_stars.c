@@ -12,8 +12,10 @@ BENCH(stars_draw_side, "stars_draw_side (moonless midnight)", BENCH_PART, STARS_
     Scene scene;
     ViewOut out;
     settings_defaults(&settings);
-    const SimConfig config = { .seed = settings.seed };
-    if (!scene_init(&scene, &config, VIEW_SIDE, settings.cells_per_metre)) {
+    const SceneConfig config = { .sim = { .seed = settings.seed },
+                                 .view = VIEW_SIDE,
+                                 .cells_per_metre = settings.cells_per_metre };
+    if (!scene_init(&scene, &config)) {
         return; /* timed nothing: the run fails */
     }
     scene_start_at(&scene, NEW_MOON_DAY, 0);

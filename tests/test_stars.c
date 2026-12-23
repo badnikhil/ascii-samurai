@@ -288,7 +288,10 @@ TEST_F(Night, no_meteor_shows_in_a_bright_sky) {
 TEST(scene_shows_the_stars_in_the_side_view_only) {
     static Scene scene;
     ViewOut out;
-    REQUIRE(scene_init(&scene, &(SimConfig){ .seed = SEED }, VIEW_SIDE, 16));
+    const SceneConfig config = {
+        .def = scene_find("sky"), .sim = { .seed = SEED }, .view = VIEW_SIDE, .cells_per_metre = 16
+    };
+    REQUIRE(scene_init(&scene, &config));
     if (CHECK(view_out_init(&out, COLS, ROWS))) {
         scene_start_at(&scene, NEW_MOON_DAY, 0);
         scene_draw(&scene, 1, &out);
