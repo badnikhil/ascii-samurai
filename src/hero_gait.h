@@ -15,6 +15,8 @@
 #include "terrain.h"
 #include "vec.h"
 
+#define HERO_STILL_MPS 0.05f /* slower than that she stands */
+
 typedef struct { /* the one thing the gait knows of the body it walks for */
     Vec3 pos;    /* the point on the ground (or in the air) between her feet */
     Vec3 vel;
@@ -41,13 +43,15 @@ typedef struct {
     float phase;       /* 0..1 through the stride: the left heel strikes at 0, the right at 0.5 */
     float heading_rad; /* which way she faces */
     float facing_rad;  /* the motion's: where she is turning to */
+    float look_rad;    /* how far the head is turned from there, on its way to facing_rad */
     bool running;
-    float run;    /* 0 walking .. 1 running, eased */
-    float vigour; /* 0 standing .. 1 a full walk or any run, eased */
-    Vec2 vel;     /* the body's, as fast as she can follow it: see push_felt */
-    Vec2 accel;   /* the push she leans into, m/s^2 */
-    float sink_m; /* how much lower than the gait asks the hips are, so that a planted foot
-                   * stays within reach */
+    float run;      /* 0 walking .. 1 running, eased */
+    float vigour;   /* 0 standing .. 1 a full walk or any run, eased */
+    Vec2 vel;       /* the body's, as fast as she can follow it: see push_felt */
+    Vec2 accel;     /* the push she leans into, m/s^2 */
+    float sink_m;   /* how much lower than the gait asks the hips are, for the feet to be reached */
+    float sink_mps; /* and how fast they go down */
+    float hips_m;   /* their height above the motion's pos.z */
     bool airborne;
 } HeroGait;
 

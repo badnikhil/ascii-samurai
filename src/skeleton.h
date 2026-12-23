@@ -56,6 +56,7 @@ typedef struct { /* unit vectors at right angles */
 typedef struct {
     Vec3 joint[JOINT_COUNT], prev[JOINT_COUNT];
     BodyAxes pelvis, chest, head; /* which way the parts of the trunk face */
+    BodyAxes head_prev;           /* the joints do not tell which way it faces */
 } Skeleton;
 
 typedef struct {
@@ -74,6 +75,13 @@ static inline float side_sign(int32_t side) {
 static inline Vec3 skeleton_joint_at(const Skeleton *s, Joint joint, float alpha) {
     return vec3_lerp(s->prev[joint], s->joint[joint], alpha);
 }
+
+/* before the joints of the next step are worked out: the present ones become `prev` */
+void skeleton_begin_step(Skeleton *s);
+/* The way the head faces between two steps, as skeleton_joint_at. */
+BodyAxes skeleton_head_at(const Skeleton *s, float alpha);
+/* square axes with exactly this `left`, and `up` as near as that allows; neither need be a unit */
+BodyAxes body_axes_from(Vec3 left, Vec3 up);
 
 /* `at` is (forward, left, up) */
 static inline Vec3 body_axes_vector(const BodyAxes *axes, Vec3 at) {

@@ -287,7 +287,7 @@ static void hero_carry_body(Sim *sim) {
  * stops. */
 static HeroMotion hero_motion(const Sim *sim) {
     const Entity *hero = &sim->world.ents[sim->hero_entity];
-    const bool goes = hero->vel.x != 0 || hero->vel.y != 0;
+    const bool goes = vec2_len((Vec2){ hero->vel.x, hero->vel.y }) > HERO_STILL_MPS;
     return (HeroMotion){ .pos = hero->pos,
                          .vel = hero->vel,
                          .facing_rad =

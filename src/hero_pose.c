@@ -10,8 +10,9 @@
 #define PELVIS_YAW_RAD (8 * DEG)
 #define PELVIS_SWAY_M 0.02f /* to each side, over the leg that carries */
 #define VAULT_SHARE 0.7f    /* of a stiff-legged pendulum's rise and fall: knee and ankle give */
-#define WALK_KNEE_GIVE_M 0.015f /* a walking knee is never quite straight */
-#define RUN_LOWER_M 0.065f      /* the hips as a running foot comes down, against standing */
+#define LONGEST_WALK_STEP_M 0.82f /* where she starts to run; longer ones are a runner's */
+#define WALK_KNEE_GIVE_M 0.003f   /* a walking knee is never quite straight */
+#define RUN_LOWER_M 0.065f        /* the hips as a running foot comes down, against standing */
 /* The chest turns and tilts the other way, so the head stays level. */
 #define CHEST_YAW_RAD (6 * DEG)
 #define CHEST_ROLL_RAD (3 * DEG)
@@ -20,6 +21,7 @@
 /* standing: her weight on the right leg, the left one eased */
 #define REST_SHIFT_M 0.030f
 #define REST_ROLL_RAD (-4 * DEG)
+#define REST_CHEST_ROLL_RAD (-3 * DEG) /* against it: the shoulders stay nearly level */
 
 #define WALK_LEAN 0.035f /* tangents, forward */
 #define RUN_LEAN 0.14f
@@ -29,7 +31,6 @@
 #define LEAN_MAX 0.32f
 #define PELVIS_LEAN_SHARE 0.5f
 #define HEAD_LEAN_SHARE 0.3f
-#define HEAD_TURN_MAX_RAD (45 * DEG)
 
 typedef struct {
     float shoulder_rad, shoulder_swing_rad; /* the upper arm's middle and swing, forward above 0 */
@@ -41,7 +42,6 @@ static const ArmSwing STAND_ARM = { 0.02f, 0, 0.22f, 0, 0.20f, 0.05f };
 static const ArmSwing WALK_ARM = { -0.10f, 0.40f, 0.22f, 0.36f, 0.19f, 0.10f };
 static const ArmSwing RUN_ARM = { -0.30f, 0.66f, 1.35f, 0.35f, 0.26f, 0.42f };
 
-static float hip_height(const HeroGait *gait, Stride stride);
 static float vault_m(float step_m);
 static float bounce_m(float step_phase, Stride stride);
 static void pose_leg(HeroGait *gait, int32_t side);
@@ -71,17 +71,15 @@ void hero_pose_trunk(HeroGait *gait, Vec3 at, Stride stride) {
     body->pelvis = body_axes(up, gait->heading_rad + yaw, roll);
 
     float chest_yaw = lerpf(CHEST_YAW_RAD, RUN_CHEST_YAW_RAD, gait->run) * ahead;
-    float chest_roll = -CHEST_ROLL_RAD * over_left * walk - 0.8f * REST_ROLL_RAD * rest;
+    float chest_roll = -CHEST_ROLL_RAD * over_left * walk - REST_CHEST_ROLL_RAD * rest;
     body->chest = body_axes((Vec3){ lean.x, lean.y, 1 }, gait->heading_rad + chest_yaw, chest_roll);
 
-    float turn = remainderf(gait->facing_rad - gait->heading_rad, TAU_F);
     Vec3 head_up = { lean.x * HEAD_LEAN_SHARE, lean.y * HEAD_LEAN_SHARE, 1 };
-    body->head = body_axes(
-        head_up, gait->heading_rad + clampf(turn, -HEAD_TURN_MAX_RAD, HEAD_TURN_MAX_RAD), 0);
+    body->head = body_axes(head_up, gait->heading_rad + gait->look_rad, 0);
 
     float sway_m = PELVIS_SWAY_M * over_left * walk - REST_SHIFT_M * rest;
     body->joint[JOINT_PELVIS] = (Vec3){ at.x - facing.y * sway_m, at.y + facing.x * sway_m,
-                                        at.z + hip_height(gait, stride) };
+                                        at.z + hero_pose_hip_height(gait, stride, gait->phase) };
 }
 
 Vec3 hero_pose_hip(const Skeleton *body, int32_t side) {
@@ -102,14 +100,13 @@ void hero_pose_limbs(HeroGait *gait) {
     }
 }
 
-/* above the ground she stands on, before the legs are asked whether they reach */
-static float hip_height(const HeroGait *gait, Stride stride) {
+float hero_pose_hip_height(const HeroGait *gait, Stride stride, float phase) {
     /* 0 as a foot comes down, 0.5 halfway to the next */
-    const float step_phase = 2 * gait->phase - floorf(2 * gait->phase);
+    const float step_phase = 2 * phase - floorf(2 * phase);
     const float mid_stance = stride.duty; /* in steps: half the stance, which is 2 * duty steps */
-    float vault = vault_m(stride.length_m / 2);
+    float vault = vault_m(fminf(stride.length_m / 2, LONGEST_WALK_STEP_M));
     float walk = -WALK_KNEE_GIVE_M - vault * 0.5f * (1 - cosf(TAU_F * (step_phase - mid_stance)));
-    float run = -RUN_LOWER_M + (stride.duty < 0.5f ? bounce_m(step_phase, stride) : 0);
+    float run = -RUN_LOWER_M + bounce_m(step_phase, stride);
     return HIP_HEIGHT_M + lerpf(walk, run, gait->run) * gait->vigour;
 }
 
@@ -125,7 +122,9 @@ static float vault_m(float step_m) {
  * against the moment the foot comes down (step_phase 0) and leaves (contact). */
 static float bounce_m(float step_phase, Stride stride) {
     const float step_s = 0.5f / stride.rate_hz;
-    const float contact_s = stride.duty / stride.rate_hz, flight_s = step_s - contact_s;
+    /* on the way from a walk, while both feet are still down at times, she does not fly yet */
+    const float contact_s = fminf(stride.duty / stride.rate_hz, step_s);
+    const float flight_s = step_s - contact_s;
     const float t = step_phase * step_s;
     const float leave_mps = 0.5f * GRAVITY_MPS2 * flight_s;
     if (t > contact_s) {

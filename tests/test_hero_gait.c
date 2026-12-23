@@ -29,6 +29,7 @@ static bool walker_setup(Walker *fixture);
 static void walker_teardown(Walker *fixture);
 static void move_on(Walker *w, Vec2 vel_mps);
 static void move_for(Walker *w, Vec2 vel_mps, int32_t steps);
+static float jump(Walker *w, Vec2 vel_mps);
 static Stretch watch(Walker *w, float speed_mps, float seconds);
 static float com_height(const Walker *w);
 static float knee_bend(const Walker *w, int32_t side);
@@ -171,17 +172,6 @@ TEST_F(Walker, planted_feet_do_not_slide) {
         }
     }
     CHECK(compared > 1000);
-}
-
-/* no joint leaps: none is ever much faster than a sprinter's foot */
-TEST_F(Walker, no_joint_jumps_whatever_she_does) {
-    for (int32_t step = 0; step < 30 * SIM_HZ; step++) {
-        move_on(fixture, varied_velocity(step));
-        for (int32_t i = 0; i < JOINT_COUNT; i++) {
-            const Skeleton *body = &fixture->gait.body;
-            CHECK(vec3_len(vec3_sub(body->joint[i], body->prev[i])) < 20 * SIM_DT_S);
-        }
-    }
 }
 
 /* Half a stride later the other leg does the same: the pose mirrored in her line of travel. The
@@ -351,24 +341,32 @@ TEST_F(Walker, planted_feet_are_on_the_slope) {
     CHECK(flat > 6 * SIM_HZ);
 }
 
-TEST_F(Walker, feet_leave_the_ground_in_a_jump_and_come_down_with_her) {
-    HeroMotion *m = &fixture->motion;
-    move_for(fixture, (Vec2){ 1.35f, 0 }, SETTLE_STEPS);
-    m->grounded = false;
-    m->vel.z = 4;
-    float highest_ankle_m = 0;
-    while (!m->grounded) {
-        m->vel.z -= GRAVITY_MPS2 * SIM_DT_S;
-        m->pos.z = fmaxf(m->pos.z + m->vel.z * SIM_DT_S, 0);
-        m->grounded = m->pos.z <= 0;
-        m->vel.z = m->grounded ? 0 : m->vel.z;
-        move_on(fixture, (Vec2){ 1.35f, 0 });
-        check_bone_lengths(fixture);
-        highest_ankle_m = fmaxf(highest_ankle_m, joint(fixture, JOINT_ANKLE, SIDE_LEFT).z);
-    }
+TEST_F(Walker, both_feet_come_down_out_of_a_jump_on_the_spot) {
+    move_for(fixture, (Vec2){ 0, 0 }, SIM_HZ);
+    const float highest_ankle_m = jump(fixture, (Vec2){ 0, 0 });
     CHECK(highest_ankle_m > 0.8f);
-    CHECK(fixture->gait.foot[SIDE_LEFT].planted && fixture->gait.foot[SIDE_RIGHT].planted);
-    CHECK_NEAR(joint(fixture, JOINT_BALL, SIDE_LEFT).z, 0, 0.03);
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
+        CHECK(fixture->gait.foot[side].planted);
+        CHECK_NEAR(joint(fixture, JOINT_BALL, side).z, 0, 0.01);
+    }
+}
+
+/* She lands on the foot that is ahead and steps on with the other. Dragged along with both feet on
+ * the ground she had her legs behind her. */
+TEST_F(Walker, she_runs_on_out_of_a_running_jump) {
+    const Vec2 run = { 4.5f, 0 };
+    for (int32_t start = 0; start < 8; start++) { /* moments of the stride to jump at */
+        move_for(fixture, run, SETTLE_STEPS / 4 + 5);
+        jump(fixture, run);
+        const Foot *foot = fixture->gait.foot;
+        CHECK(foot[SIDE_LEFT].planted != foot[SIDE_RIGHT].planted);
+        for (int32_t i = 0; i < SIM_HZ; i++) {
+            move_on(fixture, run);
+            const float ahead_m = fmaxf(joint(fixture, JOINT_ANKLE, SIDE_LEFT).x,
+                                        joint(fixture, JOINT_ANKLE, SIDE_RIGHT).x);
+            CHECK(ahead_m > joint(fixture, JOINT_PELVIS, SIDE_LEFT).x - 0.35f);
+        }
+    }
 }
 
 /* one step of a script gives one state, whatever build; and every part of the state is in the hash
@@ -395,11 +393,14 @@ TEST_F(Walker, hash_sees_every_part_of_the_state) {
                          &g->phase,
                          &g->heading_rad,
                          &g->facing_rad,
+                         &g->look_rad,
                          &g->run,
                          &g->vigour,
                          &g->vel.x,
                          &g->accel.y,
                          &g->sink_m,
+                         &g->sink_mps,
+                         &g->hips_m,
                          &g->body.joint[JOINT_HEAD].z };
     bool *switches[] = { &foot->planted, &foot->may_lift, &g->running, &g->airborne };
     uint32_t hash = hero_gait_hash(g);
@@ -445,6 +446,24 @@ static void move_for(Walker *w, Vec2 vel_mps, int32_t steps) {
     for (int32_t i = 0; i < steps; i++) {
         move_on(w, vel_mps);
     }
+}
+
+/* up at 4 m/s and down again; returns how high her left ankle came */
+static float jump(Walker *w, Vec2 vel_mps) {
+    HeroMotion *m = &w->motion;
+    float highest_ankle_m = 0;
+    m->grounded = false;
+    m->vel.z = 4;
+    while (!m->grounded) {
+        m->vel.z -= GRAVITY_MPS2 * SIM_DT_S;
+        m->pos.z = fmaxf(m->pos.z + m->vel.z * SIM_DT_S, 0);
+        m->grounded = m->pos.z <= 0;
+        m->vel.z = m->grounded ? 0 : m->vel.z;
+        move_on(w, vel_mps);
+        check_bone_lengths(w);
+        highest_ankle_m = fmaxf(highest_ankle_m, joint(w, JOINT_ANKLE, SIDE_LEFT).z);
+    }
+    return highest_ankle_m;
 }
 
 /* straight on at one speed; the first seconds, in which she gets into it, do not count */

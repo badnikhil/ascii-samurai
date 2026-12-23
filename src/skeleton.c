@@ -1,5 +1,7 @@
 #include "skeleton.h"
 
+#include <string.h>
+
 typedef struct {
     Joint from, to;
     float mass; /* fraction of the body */
@@ -23,6 +25,22 @@ enum {
 };
 
 static Vec3 segment_moment(const Skeleton *s, Segment segment, int32_t side);
+
+void skeleton_begin_step(Skeleton *s) {
+    memcpy(s->prev, s->joint, sizeof s->prev);
+    s->head_prev = s->head;
+}
+
+BodyAxes skeleton_head_at(const Skeleton *s, float alpha) {
+    return body_axes_from(vec3_lerp(s->head_prev.left, s->head.left, alpha),
+                          vec3_lerp(s->head_prev.up, s->head.up, alpha));
+}
+
+BodyAxes body_axes_from(Vec3 to_left, Vec3 up) {
+    const Vec3 left = vec3_norm(to_left);
+    const Vec3 fwd = vec3_norm(vec3_cross(left, up));
+    return (BodyAxes){ fwd, left, vec3_cross(fwd, left) };
+}
 
 BodyAxes body_axes(Vec3 up, float heading_rad, float roll_rad) {
     Vec3 spine = vec3_norm(up);

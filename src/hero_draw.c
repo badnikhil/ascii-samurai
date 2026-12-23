@@ -105,7 +105,6 @@ static inline int32_t clip_last(float cell, int32_t count);
 static float light_on(const Canvas *canvas, Vec3 normal, float depth_m);
 static void shade_creases(const Canvas *canvas, Vec3 pelvis);
 static void draw_bones(const Canvas *canvas, const Pose *pose);
-static BodyAxes axes_from(Vec3 to_left, Vec3 up);
 
 static const BodyAxes WORLD_AXES = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
 static const Vec3 TO_LIGHT = { -0.45f, -0.55f, 0.70f }; /* a unit vector, nearly */
@@ -129,26 +128,20 @@ void hero_draw_bones(const HeroGait *gait, const ViewFrame *hers, Grid *grid) {
     draw_bones(&canvas, &pose);
 }
 
-/* The axes come from the joints, so they lie between two steps as those do; only the head has none
- * to show where it faces, and turns slowly enough not to need it. */
+/* The axes of the trunk come from the joints, so they lie between two steps as those do. */
 static Pose pose_between_steps(const HeroGait *gait, float alpha) {
     Pose pose;
     for (int32_t i = 0; i < JOINT_COUNT; i++) {
         pose.joint[i] = skeleton_joint_at(&gait->body, (Joint)i, alpha);
     }
     const Vec3 *j = pose.joint;
-    pose.pelvis = axes_from(vec3_sub(j[JOINT_HIP + SIDE_LEFT], j[JOINT_HIP + SIDE_RIGHT]),
-                            vec3_sub(j[JOINT_WAIST], j[JOINT_PELVIS]));
-    pose.chest = axes_from(vec3_sub(j[JOINT_SHOULDER + SIDE_LEFT], j[JOINT_SHOULDER + SIDE_RIGHT]),
-                           vec3_sub(j[JOINT_NECK], j[JOINT_WAIST]));
-    pose.head = gait->body.head;
+    pose.pelvis = body_axes_from(vec3_sub(j[JOINT_HIP + SIDE_LEFT], j[JOINT_HIP + SIDE_RIGHT]),
+                                 vec3_sub(j[JOINT_WAIST], j[JOINT_PELVIS]));
+    pose.chest =
+        body_axes_from(vec3_sub(j[JOINT_SHOULDER + SIDE_LEFT], j[JOINT_SHOULDER + SIDE_RIGHT]),
+                       vec3_sub(j[JOINT_NECK], j[JOINT_WAIST]));
+    pose.head = skeleton_head_at(&gait->body, alpha);
     return pose;
-}
-
-static BodyAxes axes_from(Vec3 to_left, Vec3 up) {
-    Vec3 left = vec3_norm(to_left);
-    Vec3 fwd = vec3_norm(vec3_cross(left, up));
-    return (BodyAxes){ fwd, left, vec3_cross(fwd, left) };
 }
 
 static Canvas canvas_make(const Pose *pose, const ViewFrame *hers, Grid *grid) {
@@ -256,7 +249,7 @@ static void draw_leg(const Canvas *canvas, const Pose *pose, int32_t side) {
     draw_rod(canvas, knee, calf, (Rod){ 0.050f, 0.054f, LEGGINGS });
     draw_rod(canvas, calf, ankle, (Rod){ 0.054f, 0.034f, LEGGINGS });
     /* the sole's middle line lies above the ball joint, which is on the ground */
-    const Vec3 along = vec3_scale(vec3_sub(ball, ankle), 1);
+    const Vec3 along = vec3_sub(ball, ankle);
     const Vec3 toe = vec3_add(ball, (Vec3){ 0, 0, 0.026f });
     const Vec3 tip = vec3_add(toe, vec3_scale((Vec3){ along.x, along.y, 0 }, 0.4f));
     draw_rod(canvas, ankle, toe, (Rod){ 0.040f, 0.032f, SHOES });
