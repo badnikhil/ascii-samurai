@@ -1,4 +1,4 @@
-/* skeleton: the 20 joints of a person, her proportions and the geometry every posture shares:
+/* skeleton: the 22 joints of a person, her proportions and the geometry every posture shares:
  * turned body axes, a limb of two bones bent to reach a point, the centre of mass. It knows no gait
  * and no view. Joints are world positions in metres; `prev` is where they were a step ago, for
  * render interpolation. */
@@ -18,13 +18,15 @@
 #define UPPER_ARM_M (0.186f * STATURE_M)
 #define FOREARM_M (0.146f * STATURE_M)
 #define HAND_M (0.108f * STATURE_M)
-#define SHOULDER_HEIGHT_M (0.818f * STATURE_M)
+/* the joint; 0.818 of the stature is the top of the shoulder, 4 cm above it */
+#define SHOULDER_HEIGHT_M (0.818f * STATURE_M - 0.040f)
 /* Between the joints, not the outlines: a woman's femoral head lies 88 mm from the midline. */
 #define HALF_HIPS_M 0.088f
 #define HALF_SHOULDERS_M 0.142f
 /* along the sole from the point under the ankle */
 #define HEEL_BACK_M 0.05f
 #define BALL_AHEAD_M 0.125f
+#define TOE_AHEAD_M (0.152f * STATURE_M - HEEL_BACK_M) /* a foot is 0.152 of the stature long */
 /* the trunk, standing: pelvis at hip height, then up the spine */
 #define WAIST_TO_PELVIS_M 0.255f
 #define WAIST_TO_NECK_M 0.275f
@@ -46,7 +48,8 @@ typedef enum {
     JOINT_KNEE = JOINT_HIP + SIDE_COUNT,
     JOINT_ANKLE = JOINT_KNEE + SIDE_COUNT,
     JOINT_BALL = JOINT_ANKLE + SIDE_COUNT, /* of the foot, on its sole: the toes bend here */
-    JOINT_COUNT = JOINT_BALL + SIDE_COUNT
+    JOINT_TOE = JOINT_BALL + SIDE_COUNT, /* the tip of the toes, on the sole */
+    JOINT_COUNT = JOINT_TOE + SIDE_COUNT
 } Joint;
 
 typedef struct { /* unit vectors at right angles */

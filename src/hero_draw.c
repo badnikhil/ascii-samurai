@@ -2,11 +2,12 @@
 
 #include <math.h>
 
-/* Every part is a chain of balls or of ovals close enough together to look like one smooth body. */
+#include "hero_body.h"
+
+/* Every part is a chain of balls or of ovals close enough together to look like one smooth body: a
+ * cell apart, or seen close BALL_SPACING_RADII, which leaves a ripple of 2 % of the radius. */
 #define BALL_SPACING_CELLS 1.0f
-#define BALL_SPACING_RADII                                                                   \
-    0.4f                    /* a ripple of 2 % of the radius; matters when she is seen close \
-                             */
+#define BALL_SPACING_RADII 0.4f
 #define MIN_HALF_ROWS 0.55f /* a rod thinner than a row of cells would vanish between two */
 
 /* A fixed light from the upper left, over the viewer's shoulder, so that her shape is read the same
@@ -25,36 +26,17 @@
  * it: without this the foot behind that line would vanish in the ground it stands on. */
 #define SIDE_DEPTH_SHARE 0.2f
 
-static const Rgb SKIN = { 228, 160, 122 };
-static const Rgb HAIR = { 54, 42, 58 };
-static const Rgb SHIRT = { 236, 230, 218 };
-static const Rgb LEGGINGS = { 74, 88, 180 };
-static const Rgb SASH = { 224, 52, 56 };
-static const Rgb SHOES = { 128, 92, 72 };
-static const Rgb SHEATH = { 122, 44, 52 };
-static const Rgb HILT = { 92, 96, 128 };
+static const Rgb STUFF_COLOURS[STUFF_COUNT] = {
+    [STUFF_SKIN] = { 228, 160, 122 },   [STUFF_SHIRT] = { 236, 230, 218 },
+    [STUFF_SLEEVE] = { 204, 199, 196 }, /* a shade darker, or arm and trunk run together */
+    [STUFF_LEGGINGS] = { 74, 88, 180 }, [STUFF_SHOE] = { 128, 92, 72 },
+    [STUFF_HAIR] = { 54, 42, 58 },      [STUFF_TAIL] = { 54, 42, 58 },
+    [STUFF_SASH] = { 224, 52, 56 },     [STUFF_SHEATH] = { 122, 44, 52 },
+    [STUFF_HILT] = { 92, 96, 128 },
+};
 static const Rgb BONE = { 240, 236, 214 };
-
-/* One oval cross-section of the trunk: how far up the part it belongs to, half widths, how far
- * forward its middle lies. */
-typedef struct {
-    float up_m, half_left_m, half_fwd_m, fwd_m;
-} TrunkOval;
-
-/* up from the hip joints, turning with the pelvis */
-static const TrunkOval PELVIS_OVALS[] = {
-    { -0.06f, 0.135f, 0.090f, -0.005f }, { -0.02f, 0.166f, 0.108f, -0.014f },
-    { 0.03f, 0.170f, 0.112f, -0.016f },  { 0.09f, 0.152f, 0.100f, -0.010f },
-    { 0.16f, 0.118f, 0.080f, 0.000f },   { 0.21f, 0.105f, 0.076f, 0.004f },
-};
-/* up from the waist, turning with the chest */
-static const TrunkOval CHEST_OVALS[] = {
-    { -0.05f, 0.106f, 0.076f, 0.004f }, { 0.02f, 0.112f, 0.080f, 0.006f },
-    { 0.09f, 0.124f, 0.088f, 0.008f },  { 0.16f, 0.128f, 0.088f, 0.004f },
-    { 0.21f, 0.098f, 0.070f, 0.000f },  { 0.25f, 0.055f, 0.050f, -0.004f },
-};
-#define OVAL_HALF_UP_M 0.045f
-#define COUNT(array) ((int32_t)(sizeof(array) / sizeof((array)[0])))
+static const Rgb LEFT_BONE = { 224, 52, 56 };
+static const Rgb RIGHT_BONE = { 74, 88, 180 };
 
 typedef struct { /* half lengths along the axes it is turned with */
     Vec3 centre, half;
@@ -78,24 +60,15 @@ typedef struct {            /* what every part needs */
 } Canvas;
 
 typedef struct {
-    Vec3 joint[JOINT_COUNT];
-    BodyAxes pelvis, chest, head;
-} Pose;
-
-typedef struct {
     float from_m, to_m; /* radius at each end */
     Rgb colour;
 } Rod;
 
-static Canvas canvas_make(const Pose *pose, const ViewFrame *hers, Grid *grid);
-static Pose pose_between_steps(const HeroGait *gait, float alpha);
-static void draw_trunk(const Canvas *canvas, const Pose *pose);
-static void draw_ovals(const Canvas *canvas, const TrunkOval *ovals, int32_t count, Oval base);
-static void draw_curves(const Canvas *canvas, const Pose *pose);
-static void draw_head(const Canvas *canvas, const Pose *pose);
-static void draw_leg(const Canvas *canvas, const Pose *pose, int32_t side);
-static void draw_arm(const Canvas *canvas, const Pose *pose, int32_t side);
-static void draw_sword(const Canvas *canvas, const Pose *pose);
+static Canvas canvas_make(const BodyPose *pose, const ViewFrame *hers, Grid *grid);
+static void draw_stack(const Canvas *canvas, const BodyPose *pose, const BodyStack *stack);
+static void draw_ovals(const Canvas *canvas, const BodyPose *pose);
+static void draw_rods(const Canvas *canvas, const BodyPose *pose);
+static void draw_bones(const Canvas *canvas, const BodyPose *pose);
 static void draw_rod(const Canvas *canvas, Vec3 from, Vec3 to, Rod rod);
 static void draw_oval(const Canvas *canvas, const Oval *oval);
 static inline Vec3 squeezed(const Squeeze *s, Vec3 v);
@@ -104,47 +77,28 @@ static inline int32_t clip_first(float cell);
 static inline int32_t clip_last(float cell, int32_t count);
 static float light_on(const Canvas *canvas, Vec3 normal, float depth_m);
 static void shade_creases(const Canvas *canvas, Vec3 pelvis);
-static void draw_bones(const Canvas *canvas, const Pose *pose);
 
 static const BodyAxes WORLD_AXES = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
 static const Vec3 TO_LIGHT = { -0.45f, -0.55f, 0.70f }; /* a unit vector, nearly */
 
 void hero_draw(const HeroGait *gait, const ViewFrame *hers, Grid *grid) {
-    const Pose pose = pose_between_steps(gait, hers->alpha);
+    const BodyPose pose = body_pose_at(&gait->body, hers->alpha);
     const Canvas canvas = canvas_make(&pose, hers, grid);
-    draw_trunk(&canvas, &pose);
-    draw_head(&canvas, &pose);
-    for (int32_t side = 0; side < SIDE_COUNT; side++) {
-        draw_leg(&canvas, &pose, side);
-        draw_arm(&canvas, &pose, side);
+    for (int32_t i = 0; i < BODY_STACK_COUNT; i++) {
+        draw_stack(&canvas, &pose, &BODY_STACKS[i]);
     }
-    draw_sword(&canvas, &pose);
+    draw_ovals(&canvas, &pose);
+    draw_rods(&canvas, &pose);
     shade_creases(&canvas, pose.joint[JOINT_PELVIS]);
 }
 
 void hero_draw_bones(const HeroGait *gait, const ViewFrame *hers, Grid *grid) {
-    const Pose pose = pose_between_steps(gait, hers->alpha);
+    const BodyPose pose = body_pose_at(&gait->body, hers->alpha);
     const Canvas canvas = canvas_make(&pose, hers, grid);
     draw_bones(&canvas, &pose);
 }
 
-/* The axes of the trunk come from the joints, so they lie between two steps as those do. */
-static Pose pose_between_steps(const HeroGait *gait, float alpha) {
-    Pose pose;
-    for (int32_t i = 0; i < JOINT_COUNT; i++) {
-        pose.joint[i] = skeleton_joint_at(&gait->body, (Joint)i, alpha);
-    }
-    const Vec3 *j = pose.joint;
-    pose.pelvis = body_axes_from(vec3_sub(j[JOINT_HIP + SIDE_LEFT], j[JOINT_HIP + SIDE_RIGHT]),
-                                 vec3_sub(j[JOINT_WAIST], j[JOINT_PELVIS]));
-    pose.chest =
-        body_axes_from(vec3_sub(j[JOINT_SHOULDER + SIDE_LEFT], j[JOINT_SHOULDER + SIDE_RIGHT]),
-                       vec3_sub(j[JOINT_NECK], j[JOINT_WAIST]));
-    pose.head = skeleton_head_at(&gait->body, alpha);
-    return pose;
-}
-
-static Canvas canvas_make(const Pose *pose, const ViewFrame *hers, Grid *grid) {
+static Canvas canvas_make(const BodyPose *pose, const ViewFrame *hers, Grid *grid) {
     Canvas canvas = { .frame = hers, .grid = grid };
     const float cell = 1.0f / FINE_SCALE;
     const Vec3 corner = view_unproject(hers, (ScreenPos){ 0, 0, 0 });
@@ -161,137 +115,66 @@ static Canvas canvas_make(const Pose *pose, const ViewFrame *hers, Grid *grid) {
     return canvas;
 }
 
-static void draw_trunk(const Canvas *canvas, const Pose *pose) {
-    Oval hips = { .centre = pose->joint[JOINT_PELVIS], .axes = &pose->pelvis, .colour = LEGGINGS };
-    Oval chest = { .centre = pose->joint[JOINT_WAIST], .axes = &pose->chest, .colour = SHIRT };
-    draw_ovals(canvas, PELVIS_OVALS, COUNT(PELVIS_OVALS), hips);
-    draw_ovals(canvas, CHEST_OVALS, COUNT(CHEST_OVALS), chest);
-    draw_curves(canvas, pose);
-}
-
-/* from oval to oval, blended, like slices one above the other */
-static void draw_ovals(const Canvas *canvas, const TrunkOval *ovals, int32_t count, Oval base) {
-    const Vec3 foot = base.centre;
-    const float spacing_m = fmaxf(canvas->ball_spacing_m, BALL_SPACING_RADII * OVAL_HALF_UP_M);
-    for (int32_t i = 0; i + 1 < count; i++) {
-        const TrunkOval a = ovals[i], b = ovals[i + 1];
-        const int32_t slices = 1 + (int32_t)((b.up_m - a.up_m) / spacing_m);
-        for (int32_t k = 0; k <= slices; k++) {
-            const float t = (float)k / (float)slices;
+/* from slice to slice, blended, one above the other */
+static void draw_stack(const Canvas *canvas, const BodyPose *pose, const BodyStack *stack) {
+    const BodyAxes *axes = &pose->axes[stack->turn];
+    const Vec3 foot = pose->joint[stack->joint];
+    const float spacing_m =
+        fmaxf(canvas->ball_spacing_m, BALL_SPACING_RADII * BODY_SLICE_HALF_UP_M);
+    Oval oval = { .axes = axes, .colour = STUFF_COLOURS[stack->stuff] };
+    for (int32_t i = 0; i + 1 < stack->count; i++) {
+        const BodySlice a = stack->slices[i], b = stack->slices[i + 1];
+        const int32_t steps = 1 + (int32_t)((b.up_m - a.up_m) / spacing_m);
+        for (int32_t k = 0; k <= steps; k++) {
+            const float t = (float)k / (float)steps;
             const Vec3 at = { lerpf(a.fwd_m, b.fwd_m, t), 0, lerpf(a.up_m, b.up_m, t) };
-            base.centre = vec3_add(foot, body_axes_vector(base.axes, at));
-            base.half = (Vec3){ lerpf(a.half_fwd_m, b.half_fwd_m, t),
-                                lerpf(a.half_left_m, b.half_left_m, t), OVAL_HALF_UP_M };
-            draw_oval(canvas, &base);
+            oval.centre = vec3_add(foot, body_axes_vector(axes, at));
+            oval.half = (Vec3){ lerpf(a.half_fwd_m, b.half_fwd_m, t),
+                                lerpf(a.half_left_m, b.half_left_m, t), BODY_SLICE_HALF_UP_M };
+            draw_oval(canvas, &oval);
         }
     }
 }
 
-/* bust, seat and the sash */
-static void draw_curves(const Canvas *canvas, const Pose *pose) {
-    for (int32_t side = 0; side < SIDE_COUNT; side++) {
-        const float out = side_sign(side);
-        Oval bust = { .half = { 0.058f, 0.060f, 0.060f }, .axes = &pose->chest, .colour = SHIRT };
-        bust.centre =
-            vec3_add(pose->joint[JOINT_WAIST],
-                     body_axes_vector(&pose->chest, (Vec3){ 0.066f, out * 0.058f, 0.115f }));
-        draw_oval(canvas, &bust);
-        Oval seat = { .half = { 0.085f, 0.085f, 0.085f },
-                      .axes = &pose->pelvis,
-                      .colour = LEGGINGS };
-        seat.centre =
-            vec3_add(pose->joint[JOINT_PELVIS],
-                     body_axes_vector(&pose->pelvis, (Vec3){ -0.045f, out * 0.070f, -0.01f }));
-        draw_oval(canvas, &seat);
+static void draw_ovals(const Canvas *canvas, const BodyPose *pose) {
+    for (int32_t i = 0; i < BODY_OVAL_COUNT; i++) {
+        const BodyOval *part = &BODY_OVALS[i];
+        for (int32_t side = 0; side < body_sides(part->twice); side++) {
+            const Oval oval = { .centre = body_point(pose, &part->middle, side),
+                                .half = part->half,
+                                .axes = &pose->axes[part->middle.turn],
+                                .colour = STUFF_COLOURS[part->stuff] };
+            draw_oval(canvas, &oval);
+        }
     }
-    Oval sash = { .half = { 0.094f, 0.120f, 0.055f }, .axes = &pose->pelvis, .colour = SASH };
-    sash.centre = vec3_add(pose->joint[JOINT_PELVIS],
-                           body_axes_vector(&pose->pelvis, (Vec3){ 0, 0, 0.175f }));
-    draw_oval(canvas, &sash);
 }
 
-static void draw_head(const Canvas *canvas, const Pose *pose) {
-    const BodyAxes *head = &pose->head;
-    const Vec3 middle = pose->joint[JOINT_HEAD];
-    draw_rod(canvas, pose->joint[JOINT_NECK], middle, (Rod){ 0.044f, 0.042f, SKIN });
-    Oval face = { .half = { 0.086f, 0.060f, 0.104f }, .axes = head, .colour = SKIN };
-    face.centre = vec3_add(middle, body_axes_vector(head, (Vec3){ 0.018f, 0, -0.012f }));
-    draw_oval(canvas, &face);
-    Oval hair = { .half = { 0.090f, 0.094f, 0.112f }, .axes = head, .colour = HAIR };
-    hair.centre = vec3_add(middle, body_axes_vector(head, (Vec3){ -0.030f, 0, 0.006f }));
-    draw_oval(canvas, &hair);
-
-    static const Vec3 PONYTAIL[] = { { -0.095f, 0, 0.055f },
-                                     { -0.150f, 0, 0.030f },
-                                     { -0.175f, 0, -0.080f },
-                                     { -0.170f, 0, -0.220f },
-                                     { -0.150f, 0, -0.350f } };
-    static const float PONYTAIL_RADIUS_M[] = { 0.026f, 0.036f, 0.040f, 0.032f, 0.012f };
-    for (int32_t i = 0; i + 1 < COUNT(PONYTAIL); i++) {
-        draw_rod(canvas, vec3_add(middle, body_axes_vector(head, PONYTAIL[i])),
-                 vec3_add(middle, body_axes_vector(head, PONYTAIL[i + 1])),
-                 (Rod){ PONYTAIL_RADIUS_M[i], PONYTAIL_RADIUS_M[i + 1], HAIR });
+static void draw_rods(const Canvas *canvas, const BodyPose *pose) {
+    for (int32_t i = 0; i < BODY_ROD_COUNT; i++) {
+        const BodyRod *part = &BODY_RODS[i];
+        const Rod rod = { part->radius_a_m, part->radius_b_m, STUFF_COLOURS[part->stuff] };
+        for (int32_t side = 0; side < body_sides(part->twice); side++) {
+            draw_rod(canvas, body_point(pose, &part->a, side), body_point(pose, &part->b, side),
+                     rod);
+        }
     }
-    Oval ribbon = { .half = { 0.030f, 0.045f, 0.036f }, .axes = head, .colour = SASH };
-    ribbon.centre = vec3_add(middle, body_axes_vector(head, (Vec3){ -0.118f, 0, 0.055f }));
-    draw_oval(canvas, &ribbon);
 }
 
-static void draw_leg(const Canvas *canvas, const Pose *pose, int32_t side) {
-    const Vec3 hip = pose->joint[joint_of(JOINT_HIP, side)];
-    const Vec3 knee = pose->joint[joint_of(JOINT_KNEE, side)];
-    const Vec3 ankle = pose->joint[joint_of(JOINT_ANKLE, side)];
-    const Vec3 ball = pose->joint[joint_of(JOINT_BALL, side)];
-    draw_rod(canvas, hip, knee, (Rod){ 0.088f, 0.052f, LEGGINGS });
-    /* the calf lies behind the bone and is fullest in its upper third */
-    const Vec3 fwd = pose->pelvis.fwd;
-    const Vec3 calf = vec3_add(vec3_lerp(knee, ankle, 0.3f), vec3_scale(fwd, -0.014f));
-    draw_rod(canvas, knee, calf, (Rod){ 0.050f, 0.054f, LEGGINGS });
-    draw_rod(canvas, calf, ankle, (Rod){ 0.054f, 0.034f, LEGGINGS });
-    /* the sole's middle line lies above the ball joint, which is on the ground */
-    const Vec3 along = vec3_sub(ball, ankle);
-    const Vec3 toe = vec3_add(ball, (Vec3){ 0, 0, 0.026f });
-    const Vec3 tip = vec3_add(toe, vec3_scale((Vec3){ along.x, along.y, 0 }, 0.4f));
-    draw_rod(canvas, ankle, toe, (Rod){ 0.040f, 0.032f, SHOES });
-    draw_rod(canvas, toe, tip, (Rod){ 0.032f, 0.024f, SHOES });
-}
-
-static void draw_arm(const Canvas *canvas, const Pose *pose, int32_t side) {
-    const Vec3 shoulder = pose->joint[joint_of(JOINT_SHOULDER, side)];
-    const Vec3 elbow = pose->joint[joint_of(JOINT_ELBOW, side)];
-    const Vec3 wrist = pose->joint[joint_of(JOINT_WRIST, side)];
-    const Vec3 hand = pose->joint[joint_of(JOINT_HAND, side)];
-    draw_rod(canvas, pose->joint[JOINT_NECK], shoulder, (Rod){ 0.036f, 0.038f, SHIRT });
-    draw_rod(canvas, shoulder, elbow, (Rod){ 0.042f, 0.036f, SHIRT });
-    draw_rod(canvas, elbow, wrist, (Rod){ 0.036f, 0.027f, SKIN });
-    draw_rod(canvas, wrist, vec3_lerp(wrist, hand, 0.75f), (Rod){ 0.030f, 0.024f, SKIN });
-}
-
-/* in the sash at her left hip, the hilt forward and up */
-static void draw_sword(const Canvas *canvas, const Pose *pose) {
-    static const Vec3 POMMEL = { 0.28f, 0.100f, 0.340f }, GUARD = { 0.10f, 0.150f, 0.185f },
-                      TIP = { -0.45f, 0.235f, -0.250f };
-    const Vec3 hips = pose->joint[JOINT_PELVIS];
-    const Vec3 pommel = vec3_add(hips, body_axes_vector(&pose->pelvis, POMMEL));
-    const Vec3 guard = vec3_add(hips, body_axes_vector(&pose->pelvis, GUARD));
-    const Vec3 tip = vec3_add(hips, body_axes_vector(&pose->pelvis, TIP));
-    draw_rod(canvas, guard, tip, (Rod){ 0.020f, 0.014f, SHEATH });
-    draw_rod(canvas, pommel, guard, (Rod){ 0.018f, 0.018f, HILT });
-}
-
-static void draw_bones(const Canvas *canvas, const Pose *pose) {
+#define COUNT(array) ((int32_t)(sizeof(array) / sizeof((array)[0])))
+static void draw_bones(const Canvas *canvas, const BodyPose *pose) {
     static const Joint TRUNK[][2] = { { JOINT_PELVIS, JOINT_WAIST },
                                       { JOINT_WAIST, JOINT_NECK },
                                       { JOINT_NECK, JOINT_HEAD } };
     static const Joint LIMB[][2] = { { JOINT_SHOULDER, JOINT_ELBOW }, { JOINT_ELBOW, JOINT_WRIST },
                                      { JOINT_WRIST, JOINT_HAND },     { JOINT_HIP, JOINT_KNEE },
-                                     { JOINT_KNEE, JOINT_ANKLE },     { JOINT_ANKLE, JOINT_BALL } };
+                                     { JOINT_KNEE, JOINT_ANKLE },     { JOINT_ANKLE, JOINT_BALL },
+                                     { JOINT_BALL, JOINT_TOE } };
     const Rod bone = { 0, 0, BONE };
     for (int32_t i = 0; i < COUNT(TRUNK); i++) {
         draw_rod(canvas, pose->joint[TRUNK[i][0]], pose->joint[TRUNK[i][1]], bone);
     }
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
-        const Rod limb = { 0, 0, side == SIDE_LEFT ? SASH : LEGGINGS };
+        const Rod limb = { 0, 0, side == SIDE_LEFT ? LEFT_BONE : RIGHT_BONE };
         for (int32_t i = 0; i < COUNT(LIMB); i++) {
             draw_rod(canvas, pose->joint[joint_of(LIMB[i][0], side)],
                      pose->joint[joint_of(LIMB[i][1], side)], limb);

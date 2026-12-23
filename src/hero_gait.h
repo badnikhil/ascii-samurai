@@ -1,5 +1,5 @@
 /* hero_gait: how she walks and runs. From where her body is and how fast it goes each step, it
- * works out her 20 joints: the length and rate of her steps, feet that stay where they were put
+ * works out her 22 joints: the length and rate of her steps, feet that stay where they were put
  * down while the body travels over them, hips that vault over the leg (walking) or bounce on it
  * (running), arms against the legs, and a lean into every push and turn.
  *

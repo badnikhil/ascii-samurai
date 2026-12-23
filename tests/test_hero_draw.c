@@ -28,6 +28,7 @@ static void portrait_teardown(Portrait *fixture);
 static void draw_her(Portrait *p, ViewKind kind, Vec3 at, uint32_t debug_layers);
 static Box ink_box(const Grid *grid);
 static int32_t ink_cells(const Grid *grid);
+static int32_t cells_to_the_right(const Portrait *p, float height_m);
 static CellPos cell_of_joint(const Portrait *p, Joint joint);
 static float depth_at(const Grid *grid, CellPos at);
 
@@ -81,6 +82,26 @@ TEST_F(Portrait, the_ponytail_hangs_in_front_of_the_back) {
     const Cell cell = grid->cells[back.col + back.row * grid->cols];
     CHECK(cell.r + cell.g + cell.b < 300);
     CHECK_NEAR(depth_at(grid, back), 50 - 0.2f * 0.2f, 0.01); /* a fifth of the distance counts */
+}
+
+/* From the front, arms aside: the outline goes in at the waist and is widest at the hips, with
+ * shoulders about as broad. */
+TEST_F(Portrait, she_has_a_waist_from_the_front) {
+    HeroGait *gait = &fixture->sim.gait;
+    gait->facing_rad = -PI_F / 2;
+    draw_her(fixture, VIEW_SIDE, (Vec3){ 60, 50, 0 }, 0);
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
+        for (int32_t i = JOINT_ELBOW; i <= JOINT_HAND; i += SIDE_COUNT) {
+            gait->body.joint[i + side] = gait->body.joint[JOINT_SHOULDER + side];
+        }
+    }
+    grid_clear(&fixture->out.hero);
+    hero_draw(gait, &fixture->hers, &fixture->out.hero);
+    const int32_t waist = cells_to_the_right(fixture, 1.08f),
+                  hips = cells_to_the_right(fixture, 0.88f);
+    const int32_t shoulders = cells_to_the_right(fixture, 1.31f);
+    CHECK(waist > 1 && waist * 4 <= hips * 3);
+    CHECK(shoulders > waist && shoulders <= hips + 1);
 }
 
 /* the skeleton is thin rods in the same place */
@@ -180,6 +201,21 @@ static int32_t ink_cells(const Grid *grid) {
     int32_t ink = 0;
     for (int32_t i = 0; i < grid->cols * grid->rows; i++) {
         ink += grid->cells[i].glyph != GLYPH_NONE;
+    }
+    return ink;
+}
+
+/* How broad she is on the row that is so high above the ground, from her middle to her right: the
+ * sword is on the left. She looks at the viewer, so her right is on the left. */
+static int32_t cells_to_the_right(const Portrait *p, float height_m) {
+    const Grid *grid = &p->out.hero;
+    const int32_t row =
+        floor_to_i32(view_project(&p->hers, (Vec3){ 60, 50, height_m }).row * FINE_SCALE);
+    const float middle_m = p->sim.gait.body.joint[JOINT_PELVIS].x;
+    int32_t col = floor_to_i32(view_project(&p->hers, (Vec3){ middle_m, 50, 0 }).col * FINE_SCALE);
+    int32_t ink = 0;
+    while (grid->cells[col - ink + row * grid->cols].glyph != GLYPH_NONE) {
+        ink++;
     }
     return ink;
 }

@@ -38,8 +38,8 @@ typedef struct {
     float away, across; /* tangents: the elbow out from the body, the hand in across it */
 } ArmSwing;
 
-static const ArmSwing STAND_ARM = { 0.02f, 0, 0.22f, 0, 0.20f, 0.05f };
-static const ArmSwing WALK_ARM = { -0.10f, 0.40f, 0.22f, 0.36f, 0.19f, 0.10f };
+static const ArmSwing STAND_ARM = { 0.02f, 0, 0.26f, 0, 0.18f, 0.09f };
+static const ArmSwing WALK_ARM = { -0.10f, 0.40f, 0.22f, 0.36f, 0.17f, 0.11f };
 static const ArmSwing RUN_ARM = { -0.30f, 0.66f, 1.35f, 0.35f, 0.26f, 0.42f };
 
 static float vault_m(float step_m);
@@ -140,10 +140,8 @@ static void pose_leg(HeroGait *gait, int32_t side) {
     const Foot *foot = &gait->foot[side];
     Vec3 hip = hero_pose_hip(body, side);
     Vec3 toes = { cosf(foot->heading_rad), sinf(foot->heading_rad), 0 };
-    Vec3 knees_to = vec3_add(toes, body->pelvis.fwd);
-    if (vec3_dot(knees_to, body->pelvis.fwd) < 0.1f) { /* the foot points backwards: she spins */
-        knees_to = body->pelvis.fwd;
-    }
+    /* forwards, a third of the way to where the toes point, even when she spins on that foot */
+    Vec3 knees_to = vec3_add(toes, vec3_scale(body->pelvis.fwd, 2));
     body->joint[joint_of(JOINT_HIP, side)] = hip;
     body->joint[joint_of(JOINT_KNEE, side)] =
         limb_middle_joint(hip, foot->ankle, (LimbLengths){ THIGH_M, SHANK_M }, knees_to);
@@ -152,6 +150,11 @@ static void pose_leg(HeroGait *gait, int32_t side) {
     Vec3 ball = vec3_scale(toes, BALL_AHEAD_M * c + ANKLE_HEIGHT_M * s);
     ball.z = BALL_AHEAD_M * s - ANKLE_HEIGHT_M * c;
     body->joint[joint_of(JOINT_BALL, side)] = vec3_add(foot->ankle, ball);
+    /* the toes are in line with a foot that is toes up, and stay level when the heel rises */
+    Vec3 tip = vec3_scale(toes, foot->pitch_rad > 0 ? c : 1);
+    tip.z = foot->pitch_rad > 0 ? s : 0;
+    body->joint[joint_of(JOINT_TOE, side)] = vec3_add(body->joint[joint_of(JOINT_BALL, side)],
+                                                      vec3_scale(tip, TOE_AHEAD_M - BALL_AHEAD_M));
 }
 
 /* the arm is furthest back when the heel of the same side strikes, and bends as it comes forward */
