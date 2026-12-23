@@ -5,7 +5,8 @@
 #include <string.h>
 #include <unistd.h>
 
-#include <GL/glcorearb.h>
+#include "glr_gl.h"
+#include "glr_shadow.h"
 
 #define ATLAS_MAGIC "ATL1"
 #define ATLAS_HEADER_WORDS 3
@@ -28,66 +29,16 @@ typedef char sky_air_begins_with_its_texture
 #define FAR_LAND_HAZE "0.25" /* so much of the horizon's light lies before the far land */
 #define FAR_LAND_GRAIN "0.5"
 #define FAR_LAND_GRAIN_GLYPHS "(14, 26, 14, 12, 26)" /* . : . , : */
-#define SEA_TINT "vec3(0.42, 0.55, 0.62)" /* of the sky it mirrors; the rest goes into the water */
-#define SEA_GRAIN "1.1" /* how much brighter its waves are than the water */
-#define GRAIN_ONE_IN "16u" /* so many of this many cells have a glyph: */
+#define SEA_TINT "vec3(0.42, 0.55, 0.62)" /* of the sky it mirrors; the rest goes into the water \
+                                           */
+#define SEA_GRAIN "1.1"                   /* how much brighter its waves are than the water */
+#define GRAIN_ONE_IN "16u"                /* so many of this many cells have a glyph: */
 #define GRAIN_GLYPHS "5"
 #define SKY_GRAIN_GLYPHS "(14, 7, 14, 64, 12)"  /* . ' . ` , */
 #define SEA_GRAIN_GLYPHS "(62, 13, 62, 13, 63)" /* ~ - ~ - _ */
 
-/* only the GL functions this file uses, loaded by name */
-/* clang-format off */
-#define GL_FUNCS(X)                                                                                \
-    X(PFNGLGETSTRINGPROC, glGetString)                                                             \
-    X(PFNGLGETERRORPROC, glGetError)                                                               \
-    X(PFNGLGETINTEGERVPROC, glGetIntegerv)                                                         \
-    X(PFNGLVIEWPORTPROC, glViewport)                                                               \
-    X(PFNGLCLEARCOLORPROC, glClearColor)                                                           \
-    X(PFNGLCLEARPROC, glClear)                                                                     \
-    X(PFNGLDRAWARRAYSPROC, glDrawArrays)                                                           \
-    X(PFNGLFINISHPROC, glFinish)                                                                   \
-    X(PFNGLGENTEXTURESPROC, glGenTextures)                                                         \
-    X(PFNGLBINDTEXTUREPROC, glBindTexture)                                                         \
-    X(PFNGLACTIVETEXTUREPROC, glActiveTexture)                                                     \
-    X(PFNGLTEXPARAMETERIPROC, glTexParameteri) X(PFNGLTEXIMAGE2DPROC, glTexImage2D) X(             \
-        PFNGLTEXSUBIMAGE2DPROC, glTexSubImage2D) X(PFNGLPIXELSTOREIPROC, glPixelStorei)            \
-        X(PFNGLDELETETEXTURESPROC, glDeleteTextures) X(PFNGLCREATESHADERPROC, glCreateShader) X(   \
-            PFNGLSHADERSOURCEPROC, glShaderSource) X(PFNGLCOMPILESHADERPROC, glCompileShader)      \
-            X(PFNGLGETSHADERIVPROC, glGetShaderiv) X(                                              \
-                PFNGLGETSHADERINFOLOGPROC,                                                         \
-                glGetShaderInfoLog) X(PFNGLDELETESHADERPROC,                                       \
-                                      glDeleteShader) X(PFNGLCREATEPROGRAMPROC, glCreateProgram)   \
-                X(PFNGLATTACHSHADERPROC, glAttachShader) X(PFNGLLINKPROGRAMPROC, glLinkProgram) X( \
-                    PFNGLGETPROGRAMIVPROC,                                                         \
-                    glGetProgramiv) X(PFNGLGETPROGRAMINFOLOGPROC,                                  \
-                                      glGetProgramInfoLog) X(PFNGLUSEPROGRAMPROC, glUseProgram)    \
-                    X(PFNGLDELETEPROGRAMPROC, glDeleteProgram) X(PFNGLGETUNIFORMLOCATIONPROC,      \
-                                                                 glGetUniformLocation)             \
-                        X(PFNGLUNIFORM1IPROC, glUniform1i) X(PFNGLUNIFORM1FPROC, glUniform1f) X(   \
-                            PFNGLUNIFORM2FPROC, glUniform2f) X(PFNGLUNIFORM4FPROC, glUniform4f)    \
-                            X(PFNGLUNIFORM3FPROC, glUniform3f)                                     \
-                            X(PFNGLUNIFORM2FVPROC, glUniform2fv)                                   \
-                            X(PFNGLGENVERTEXARRAYSPROC,                                            \
-                              glGenVertexArrays) X(PFNGLBINDVERTEXARRAYPROC, glBindVertexArray)    \
-                                X(PFNGLDELETEVERTEXARRAYSPROC, glDeleteVertexArrays) X(            \
-                                    PFNGLGENFRAMEBUFFERSPROC, glGenFramebuffers)                   \
-                                    X(PFNGLBINDFRAMEBUFFERPROC, glBindFramebuffer) X(              \
-                                        PFNGLFRAMEBUFFERTEXTURE2DPROC, glFramebufferTexture2D)     \
-                                        X(PFNGLCHECKFRAMEBUFFERSTATUSPROC,                         \
-                                          glCheckFramebufferStatus)                                \
-                                            X(PFNGLDELETEFRAMEBUFFERSPROC, glDeleteFramebuffers)   \
-                                                X(PFNGLREADPIXELSPROC, glReadPixels)               \
-                                                    X(PFNGLGENQUERIESPROC, glGenQueries)           \
-                                                        X(PFNGLBEGINQUERYPROC, glBeginQuery)       \
-                                                            X(PFNGLENDQUERYPROC, glEndQuery)       \
-                                                                X(PFNGLGETQUERYOBJECTUI64VPROC,    \
-                                                                  glGetQueryObjectui64v)           \
-                                                                    X(PFNGLDELETEQUERIESPROC,      \
-                                                                      glDeleteQueries)
-/* clang-format on */
-
-#define DECLARE_GL(type, name) static type name;
-GL_FUNCS(DECLARE_GL)
+#define DEFINE_GL(type, name) GLR_HIDDEN type name;
+GL_FUNCS(DEFINE_GL)
 
 /* clang-format off */
 static const char *VERTEX_SRC =
@@ -104,9 +55,6 @@ static const char *VERTEX_SRC =
 #define ROD_HUE "vec3(0.74, 1.0, 1.77)"
 #define WHITE "8.0"
 
-#define GLSL_TEXT(token) #token
-#define GLSL_INT(name) GLSL_TEXT(name) /* a number from a header, in the source text */
-
 /* the glyph pass: p = framebuffer pixel (y down); each layer finds its cell, its glyph and the
  * atlas bit, and covers the colour so far where it has ink; in an overlay layer every cell that
  * is not empty first darkens what is below it, so text and GLYPH_PLATE cells make one even plate */
@@ -116,6 +64,8 @@ static const char *GLYPH_HEAD =
     "uniform vec4 uViewport;\n"
     "uniform float uGlyphs;\n"
     "uniform vec4 uLight, uAir, uMatter;\n" /* uLight.a: GlrGrade.colour; uAir.a: GlrFrame.lit */
+    "uniform sampler2D uSunlit;\n" /* glr_shadow.h; a texel is a cell of the figure grid */
+    "uniform vec4 uShade;\n"       /* GlrGrade.shade; a = 1: there are shadows */
     "uniform sampler2D uAirNet;\n"
     "uniform vec3 uSky;\n" /* the horizon in pixels from the top, or 0; SkyAir.grain; is it sea */
     "uniform vec2 uPatchAt[" GLSL_INT(SKY_PATCHES) "];\n" /* in figure cells */
@@ -123,13 +73,17 @@ static const char *GLYPH_HEAD =
     "bool isCovered = false;\n" /* by a patch, from what is farther away in the sky */
     /* set by the layers: is there anything solid here, does the ink on top shine by itself */
     "bool isSolid = false, isEmissive = false;\n"
+    "vec4 sunlit = vec4(1.0);\n" /* how much of the direct light reaches each layer's things */
+    "int inkLayer = 3;\n" /* whose ink is on top; 3: none */
+    "vec3 light_at(float part) { return mix(uShade.rgb, vec3(1.0), part); }\n"
     "vec4 paper = vec4(0.0);\n" /* linear, before the light; a = 1: there is some */
     "out vec4 outColour;\n"
     /* the noise of one step in 255 hides the steps of a slow change on large dark areas */
     "void shade(inout vec4 col) {\n"
     "  vec3 earth = paper.a > 0.0 ? paper.rgb * uLight.rgb : uMatter.rgb;\n"
-    "  vec3 behind = isSolid ? earth : air;\n"
-    "  vec3 seen = mix(behind, pow(col.rgb, vec3(2.2)) * uLight.rgb, col.a);\n"
+    "  vec3 behind = isSolid ? earth * light_at(sunlit[0]) : air;\n"
+    "  vec3 ink = pow(col.rgb, vec3(2.2)) * uLight.rgb * light_at(sunlit[inkLayer]);\n"
+    "  vec3 seen = mix(behind, ink, col.a);\n"
     "  seen = mix(dot(seen, " ROD_WEIGHTS ") * " ROD_HUE ", seen, uLight.a);\n"
     "  seen = min(seen * (1.0 + seen / (" WHITE " * " WHITE ")) / (1.0 + seen), 1.0);\n"
     "  float wave = dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715));\n"
@@ -224,7 +178,11 @@ static const char *GLYPH_HEAD =
     "    glow = max(glow, s.gba * step(0.5, ink));\n"
     "  }\n"
     "}\n"
-    "void layer(sampler2D state, sampler2D atlas, sampler2D flags, vec2 grid, vec2 cell,\n"
+    "int flags_at(sampler2D flags, vec2 grid, vec2 cell, vec2 scroll, vec2 px) {\n"
+    "  vec2 c = floor((px + scroll) / cell);\n"
+    "  return int(texture(flags, (c + 0.5) / grid).r * 255.0 + 0.5);\n"
+    "}\n"
+    "void layer(int index, sampler2D state, sampler2D atlas, int f, vec2 grid, vec2 cell,\n"
     "           vec2 scroll, bool overlay, float keep, vec2 px, inout vec4 col) {\n"
     "  if (overlay) light(col);\n"
     "  col.rgb *= keep;\n"
@@ -239,30 +197,41 @@ static const char *GLYPH_HEAD =
     "  float ink = texture(atlas, vec2((g + q.x) / uGlyphs, q.y)).r;\n"
     "  float known = step(0.5, g) * step(g, uGlyphs - 1.0);\n"
     "  float hit = known * step(0.5, ink);\n"
-    "  int f = int(texture(flags, (c + 0.5) / grid).r * 255.0 + 0.5);\n"
     "  isSolid = isSolid || (f & " GLSL_INT(CELL_SOLID) ") != 0;\n"
     "  int paperStep = f >> " GLSL_INT(CELL_PAPER_SHIFT) ";\n"
     "  if (paperStep > 0) {\n"
     "    float part = float(paperStep) / " GLSL_INT(CELL_PAPER_STEPS) ".0;\n"
     "    paper = vec4(pow(s.gba, vec3(2.2)) * part * part, 1.0);\n"
     "  }\n"
-    "  if (hit > 0.5) isEmissive = (f & " GLSL_INT(CELL_EMISSIVE) ") != 0;\n"
+    "  if (hit > 0.5) {\n"
+    "    isEmissive = (f & " GLSL_INT(CELL_EMISSIVE) ") != 0;\n"
+    "    inkLayer = min(index, 3);\n"
+    "  }\n"
     "  col = mix(col, vec4(s.gba, 1.0), hit);\n"
     "}\n";
 /* %1$d is the layer's index, as often as it is needed */
 static const char *GLYPH_LAYER_UNIFORMS =
-    "uniform sampler2D uState%1$d, uAtlas%1$d, uFlags%1$d;\n"
+    "uniform sampler2D uState%1$d, uAtlas%1$d;\n"
     "uniform vec2 uGrid%1$d, uCell%1$d, uScroll%1$d;\n"
     "uniform bool uOverlay%1$d;\n"
     "uniform float uKeep%1$d;\n";
+static const char *GLYPH_FLAGS_UNIFORM = "uniform sampler2D uFlags%1$d;\n";
 static const char *GLYPH_MAIN_OPEN =
     "void main() {\n"
     "  vec2 px = vec2((gl_FragCoord.x - uViewport.x) * uFb.x / uViewport.z,\n"
     "                 (uViewport.y + uViewport.w - gl_FragCoord.y) * uFb.y / uViewport.w);\n"
-    "  vec4 col = vec4(0.0);\n";
+    "  vec4 col = vec4(0.0);\n"
+    "  if (uShade.a > 0.0) {\n"
+    "    vec2 at = (px + uScroll0) / uCell0 * " GLSL_INT(GLR_SUNLIT_SCALE) ".0;\n"
+    "    sunlit = vec4(texelFetch(uSunlit, ivec2(at), 0).rgb, 1.0);\n"
+    "  }\n";
 static const char *GLYPH_LAYER_CALL =
-    "  layer(uState%1$d, uAtlas%1$d, uFlags%1$d, uGrid%1$d, uCell%1$d, uScroll%1$d,\n"
-    "        uOverlay%1$d, uKeep%1$d, px, col);\n";
+    "  layer(%1$d, uState%1$d, uAtlas%1$d,\n"
+    "        flags_at(uFlags%1$d, uGrid%1$d, uCell%1$d, uScroll%1$d, px),\n"
+    "        uGrid%1$d, uCell%1$d, uScroll%1$d, uOverlay%1$d, uKeep%1$d, px, col);\n";
+static const char *GLYPH_BARE_LAYER_CALL = /* without flags */
+    "  layer(%1$d, uState%1$d, uAtlas%1$d, 0,\n"
+    "        uGrid%1$d, uCell%1$d, uScroll%1$d, uOverlay%1$d, uKeep%1$d, px, col);\n";
 static const char *GLYPH_SKY_CALL =
     "  sky(uState%1$d, uAtlas%1$d, uFlags%1$d, uGrid%1$d, uCell%1$d, px, col);\n";
 static const char *GLYPH_MAIN_CLOSE =
@@ -279,7 +248,7 @@ typedef struct {
 
 typedef struct {
     GLuint program;
-    GLint u_viewport, u_light, u_air, u_matter, u_sky, u_patch_at;
+    GLint u_viewport, u_light, u_air, u_matter, u_shade, u_sky, u_patch_at;
 } Pass;
 
 typedef struct {
@@ -303,16 +272,15 @@ static bool load_functions(GlrProcLoader load);
 static bool read_header(FILE *f, Atlas *a);
 static void read_names(void);
 static bool layer_init(LayerSlot *slot, const GlrLayer *layer, int32_t index);
+static int32_t samplers_needed(const GlrFrame *layout);
 static int32_t air_unit(void);
 static bool air_init(void);
 static void air_upload(const SkyAir *air);
-static bool texture_create(GLuint *out_tex, int32_t unit);
 static bool atlas_upload(GLuint tex, int32_t unit, const Atlas *a);
 static bool glyph_pass_init(Pass *p, const GlrFrame *layout);
 static void glyph_pass_bind_layer(const Pass *p, LayerSlot *slot, int32_t i);
 static bool build_glyph_source(char *out_src, size_t n, const GlrFrame *layout);
 static GLuint compile(GLenum type, const char *src);
-static bool gl_ok(const char *stage);
 static bool fbo_init(void);
 static Viewport letterbox(void);
 static void timer_begin(void);
@@ -375,11 +343,11 @@ bool glr_init(GlrProcLoader load, GlrConfig config, const GlrFrame *layout) {
     if (!load_functions(load)) {
         return false;
     }
-    GLint units = 0; /* OpenGL promises 16, enough for five layers and the air */
-    glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &units);
-    if (air_unit() + 1 > units) {
+    GLint samplers = 0; /* OpenGL promises 16: just enough for the game's five layers */
+    glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &samplers);
+    if (samplers_needed(layout) > samplers) {
         fprintf(stderr, "GL: %d layers need %d textures, this card has %d\n", layout->count,
-                air_unit() + 1, units);
+                samplers_needed(layout), samplers);
         return false;
     }
     read_names();
@@ -394,12 +362,15 @@ bool glr_init(GlrProcLoader load, GlrConfig config, const GlrFrame *layout) {
     if (!air_init() || !glyph_pass_init(&R.glyph_pass, layout)) {
         goto fail;
     }
+    if (layout->shadows && !glr_shadow_init(layout->layers[0].grid, layout->layers[1].grid)) {
+        goto fail;
+    }
     glGenQueries(QUERY_FRAMES, R.query);
     if (config.offscreen && !fbo_init()) {
         goto fail;
     }
     glClearColor(0, 0, 0, 1);
-    if (!gl_ok("init")) {
+    if (!glr_gl_ok("init")) {
         goto fail;
     }
     return true;
@@ -417,6 +388,10 @@ void glr_draw(const GlrFrame *frame) {
     timer_begin();
     for (int32_t i = 0; i < R.layer_count; i++) {
         layer_upload(&R.layer[i], &frame->layers[i], i);
+    }
+    const bool has_shadows = frame->lit && frame->shadows && frame->shadows->on;
+    if (has_shadows) {
+        glr_shadow_draw(frame->shadows, frame->layers[0].grid, frame->layers[1].grid);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, R.cfg.offscreen ? R.fbo : 0);
     glViewport(0, 0, R.cfg.offscreen ? R.cfg.fb_w : R.win_w,
@@ -440,6 +415,8 @@ void glr_draw(const GlrFrame *frame) {
         glUniform3f(R.glyph_pass.u_sky, 0, 0, 0);
     }
     glUniform4f(R.glyph_pass.u_matter, grade->matter.r, grade->matter.g, grade->matter.b, 0);
+    glUniform4f(R.glyph_pass.u_shade, grade->shade.r, grade->shade.g, grade->shade.b,
+                has_shadows ? 1.0f : 0.0f);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     timer_end();
 }
@@ -504,6 +481,7 @@ void glr_shutdown(void) {
         glDeleteTextures(1, &R.layer[i].atlas_tex);
         glDeleteTextures(1, &R.layer[i].flags_tex);
     }
+    glr_shadow_shutdown();
     glDeleteTextures(1, &R.air_tex);
     glDeleteVertexArrays(1, &R.vao);
     memset(&R, 0, sizeof R);
@@ -555,38 +533,48 @@ static bool layer_init(LayerSlot *slot, const GlrLayer *layer, int32_t index) {
     slot->rows = layer->grid->rows;
     slot->cw = layer->atlas->cw;
     slot->ch = layer->atlas->ch;
-    if (!texture_create(&slot->state_tex, unit)) {
+    if (!glr_texture_create(&slot->state_tex, unit)) {
         return false;
     }
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, slot->cols, slot->rows, 0, GL_RGBA, GL_UNSIGNED_BYTE,
                  NULL);
-    if (!texture_create(&slot->atlas_tex, unit + 1) ||
-        !atlas_upload(slot->atlas_tex, unit + 1, layer->atlas) ||
-        !texture_create(&slot->flags_tex, unit + 2)) {
+    if (!glr_texture_create(&slot->atlas_tex, unit + 1) ||
+        !atlas_upload(slot->atlas_tex, unit + 1, layer->atlas)) {
         return false;
     }
-    /* a grid without flags, an overlay, reads one cell with none set */
-    static const uint8_t NO_FLAGS = 0;
-    bool has_flags = layer->grid->flags != NULL;
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, has_flags ? slot->cols : 1, has_flags ? slot->rows : 1, 0,
-                 GL_RED, GL_UNSIGNED_BYTE, has_flags ? layer->grid->flags : &NO_FLAGS);
-    return gl_ok("layer textures");
+    if (layer->grid->flags) {
+        if (!glr_texture_create(&slot->flags_tex, unit + 2)) {
+            return false;
+        }
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, slot->cols, slot->rows, 0, GL_RED, GL_UNSIGNED_BYTE,
+                     layer->grid->flags);
+    }
+    return glr_gl_ok("layer textures");
 }
 
-/* the last unit, after those of the layers */
+/* by the glyph pass: each layer's, the air and what the shadow pass has drawn */
+static int32_t samplers_needed(const GlrFrame *layout) {
+    int32_t samplers = 2;
+    for (int32_t i = 0; i < layout->count; i++) {
+        samplers += layout->layers[i].grid->flags ? UNITS_PER_LAYER : UNITS_PER_LAYER - 1;
+    }
+    return samplers;
+}
+
+/* after those of the layers */
 static int32_t air_unit(void) {
     return R.layer_count * UNITS_PER_LAYER;
 }
 
 static bool air_init(void) {
-    if (!texture_create(&R.air_tex, air_unit())) {
+    if (!glr_texture_create(&R.air_tex, air_unit())) {
         return false;
     }
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB16F, SKY_AIR_COLS, AIR_TEXTURE_ROWS, 0, GL_RGB,
-                 GL_FLOAT, NULL);
-    return gl_ok("air texture");
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB16F, SKY_AIR_COLS, AIR_TEXTURE_ROWS, 0, GL_RGB, GL_FLOAT,
+                 NULL);
+    return glr_gl_ok("air texture");
 }
 
 static void air_upload(const SkyAir *air) {
@@ -596,7 +584,7 @@ static void air_upload(const SkyAir *air) {
                     air); /* its first rows, see AIR_TEXTURE_ROWS */
 }
 
-static bool texture_create(GLuint *out_tex, int32_t unit) {
+bool glr_texture_create(GLuint *out_tex, int32_t unit) {
     glGenTextures(1, out_tex);
     glActiveTexture(GL_TEXTURE0 + (GLenum)unit);
     glBindTexture(GL_TEXTURE_2D, *out_tex);
@@ -633,22 +621,8 @@ static bool glyph_pass_init(Pass *p, const GlrFrame *layout) {
     if (!build_glyph_source(src, sizeof src, layout)) {
         return false;
     }
-    GLuint vs = compile(GL_VERTEX_SHADER, VERTEX_SRC), fs = compile(GL_FRAGMENT_SHADER, src);
-    if (!vs || !fs) {
-        return false;
-    }
-    p->program = glCreateProgram();
-    glAttachShader(p->program, vs);
-    glAttachShader(p->program, fs);
-    glLinkProgram(p->program);
-    glDeleteShader(vs);
-    glDeleteShader(fs);
-    GLint linked;
-    glGetProgramiv(p->program, GL_LINK_STATUS, &linked);
-    if (!linked) {
-        char log[SHADER_LOG_CHARS];
-        glGetProgramInfoLog(p->program, sizeof log, NULL, log);
-        fprintf(stderr, "GL link: %s\n", log);
+    p->program = glr_program_create(src);
+    if (!p->program) {
         return false;
     }
     glUseProgram(p->program);
@@ -656,15 +630,17 @@ static bool glyph_pass_init(Pass *p, const GlrFrame *layout) {
     p->u_light = glGetUniformLocation(p->program, "uLight");
     p->u_air = glGetUniformLocation(p->program, "uAir");
     p->u_matter = glGetUniformLocation(p->program, "uMatter");
+    p->u_shade = glGetUniformLocation(p->program, "uShade");
     p->u_sky = glGetUniformLocation(p->program, "uSky");
     p->u_patch_at = glGetUniformLocation(p->program, "uPatchAt");
     glUniform1i(glGetUniformLocation(p->program, "uAirNet"), air_unit());
+    glUniform1i(glGetUniformLocation(p->program, "uSunlit"), GLR_SUNLIT_UNIT);
     glUniform2f(glGetUniformLocation(p->program, "uFb"), (float)R.cfg.fb_w, (float)R.cfg.fb_h);
     glUniform1f(glGetUniformLocation(p->program, "uGlyphs"), (float)GLYPH_COUNT);
     for (int32_t i = 0; i < layout->count; i++) {
         glyph_pass_bind_layer(p, &R.layer[i], i);
     }
-    return gl_ok("glyph pass");
+    return glr_gl_ok("glyph pass");
 }
 
 /* the per-layer uniforms: texture units, grid and cell size; the scroll location is kept for
@@ -690,10 +666,16 @@ static bool build_glyph_source(char *out_src, size_t n, const GlrFrame *layout) 
     size_t at = (size_t)snprintf(out_src, n, "%s", GLYPH_HEAD);
     for (int32_t i = 0; i < layout->count && at < n; i++) {
         at += (size_t)snprintf(out_src + at, n - at, GLYPH_LAYER_UNIFORMS, i);
+        if (layout->layers[i].grid->flags && at < n) {
+            at += (size_t)snprintf(out_src + at, n - at, GLYPH_FLAGS_UNIFORM, i);
+        }
     }
     at += at < n ? (size_t)snprintf(out_src + at, n - at, "%s", GLYPH_MAIN_OPEN) : 0;
     for (int32_t i = 0; i < layout->count && at < n; i++) {
-        const char *call = layout->layers[i].sky ? GLYPH_SKY_CALL : GLYPH_LAYER_CALL;
+        const GlrLayer *layer = &layout->layers[i];
+        const char *call = layer->sky           ? GLYPH_SKY_CALL
+                           : layer->grid->flags ? GLYPH_LAYER_CALL
+                                                : GLYPH_BARE_LAYER_CALL;
         at += (size_t)snprintf(out_src + at, n - at, call, i);
     }
     at += at < n ? (size_t)snprintf(out_src + at, n - at, "%s", GLYPH_MAIN_CLOSE) : 0;
@@ -702,6 +684,30 @@ static bool build_glyph_source(char *out_src, size_t n, const GlrFrame *layout) 
         return false;
     }
     return true;
+}
+
+GLuint glr_program_create(const char *fragment_src) {
+    GLuint vs = compile(GL_VERTEX_SHADER, VERTEX_SRC);
+    GLuint fs = compile(GL_FRAGMENT_SHADER, fragment_src);
+    if (!vs || !fs) {
+        return 0;
+    }
+    GLuint program = glCreateProgram();
+    glAttachShader(program, vs);
+    glAttachShader(program, fs);
+    glLinkProgram(program);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+    GLint linked;
+    glGetProgramiv(program, GL_LINK_STATUS, &linked);
+    if (!linked) {
+        char log[SHADER_LOG_CHARS];
+        glGetProgramInfoLog(program, sizeof log, NULL, log);
+        fprintf(stderr, "GL link: %s\n", log);
+        glDeleteProgram(program);
+        return 0;
+    }
+    return program;
 }
 
 static GLuint compile(GLenum type, const char *src) {
@@ -720,7 +726,7 @@ static GLuint compile(GLenum type, const char *src) {
     return s;
 }
 
-static bool gl_ok(const char *stage) {
+bool glr_gl_ok(const char *stage) {
     bool ok = true;
     for (GLenum err = glGetError(); err != GL_NO_ERROR; err = glGetError()) {
         fprintf(stderr, "GL: error 0x%x during %s\n", err, stage);
@@ -732,7 +738,7 @@ static bool gl_ok(const char *stage) {
 static bool fbo_init(void) {
     glGenFramebuffers(1, &R.fbo);
     glBindFramebuffer(GL_FRAMEBUFFER, R.fbo);
-    if (!texture_create(&R.fbo_tex, air_unit() + 1)) {
+    if (!glr_texture_create(&R.fbo_tex, air_unit() + 1)) {
         return false;
     }
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, R.cfg.fb_w, R.cfg.fb_h, 0, GL_RGB, GL_UNSIGNED_BYTE,

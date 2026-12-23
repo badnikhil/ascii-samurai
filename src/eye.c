@@ -5,7 +5,7 @@
 /* 95 % of the way after three time constants: 20 s into the dark, 1 s into the light */
 #define DARK_ADAPTATION_TAU_S (20.0f / 3)
 #define LIGHT_ADAPTATION_TAU_S (1.0f / 3)
-#define UNADAPTED_POWER 0.5f /* the part of a change in light that the pupil does not make up */
+#define UNADAPTED_POWER 0.5f    /* the part of a change in light that the pupil does not make up */
 #define UNADAPTED_GAIN_MAX 4.0f /* dazzled, not a white screen, when midnight jumps to noon */
 
 /* Exposure (linear light on the screen per unit of albedo) against lux for an adapted eye: a
@@ -20,6 +20,13 @@
 #define COLOUR_NONE_LUX 0.05f
 #define READABLE_COLOUR_MIN 0.6f
 
+/* An eye that looks into a shadow opens up a little there, and in the dark it tells less of a
+ * difference between bright and dim: the part of the light left in a shadow, to these powers. By
+ * eye: with 1 a shadow is 0.15 of the light at noon and 0.12 under the moon, and reads as a hole.
+ */
+#define SHADE_POWER_DAY 0.8f
+#define SHADE_POWER_NIGHT 0.5f
+
 /* what fills the screen where there is no ink, dark enough that the glyphs stand out */
 #define SKY_BRIGHTNESS 0.012f
 static const Rgbf MATTER_ALBEDO = { 0.0075f, 0.0070f, 0.0055f };
@@ -27,6 +34,7 @@ static const Rgbf MATTER_ALBEDO = { 0.0075f, 0.0070f, 0.0055f };
 static float ln_lux_of(const SkyLight *light);
 static float adapted_exposure(float ln_lux);
 static float colour_seen(float ln_lux);
+static Rgbf shade_seen(const SkyLight *light, float colour);
 
 Eye eye_used_to(const SkyLight *light) {
     return (Eye){ ln_lux_of(light) };
@@ -55,7 +63,14 @@ GlrGrade eye_grade(const Eye *eye, const SkyLight *light, NightMode night, ViewK
                           lit.b * MATTER_ALBEDO.b };
     const float sky = exposure * SKY_BRIGHTNESS;
     const Rgbf air = { sky, sky, sky };
-    return (GlrGrade){ lit, view == VIEW_SIDE ? air : matter, matter, colour };
+    return (GlrGrade){ lit, view == VIEW_SIDE ? air : matter, matter, colour,
+                       shade_seen(light, colour) };
+}
+
+static Rgbf shade_seen(const SkyLight *light, float colour) {
+    const Rgbf left = sky_light_shade(light).left;
+    const float power = lerpf(SHADE_POWER_NIGHT, SHADE_POWER_DAY, colour);
+    return (Rgbf){ powf(left.r, power), powf(left.g, power), powf(left.b, power) };
 }
 
 static float ln_lux_of(const SkyLight *light) {

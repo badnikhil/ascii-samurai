@@ -86,8 +86,10 @@ static bool full_screen_open(FullScreen *screen, Bench *bench) {
                          (ViewAtlases){ &screen->world, &screen->fine, &screen->hero },
                          &screen->frame);
     screen->frame.lit = true;
-    screen->frame.grade =
-        (GlrGrade){ { 8, 8, 8 }, { 0.1f, 0.1f, 0.1f }, { 0.1f, 0.1f, 0.1f }, 0.5f };
+    screen->frame.grade = (GlrGrade){ .light = { 8, 8, 8 },
+                                      .air = { 0.1f, 0.1f, 0.1f },
+                                      .matter = { 0.1f, 0.1f, 0.1f },
+                                      .colour = 0.5f };
     FramebufferSize size = { settings.fb_w, settings.fb_h };
     screen->gl_open = hidden_gl_open(size, &screen->frame);
     return screen->gl_open;
