@@ -388,6 +388,8 @@ TEST_F(SmallSims, sim_hash_sees_a_change_in_every_part) {
     CHECK(hash_moved(sim, &hash));
     /*  2 sky */
     /*  3 atmosphere, clouds */
+    sim->atmosphere.humidity += 0.01f;
+    CHECK(hash_moved(sim, &hash));
     /*  4 wind field */
     sim->wind.drift_x_m += 1;
     CHECK(hash_moved(sim, &hash));
@@ -429,18 +431,32 @@ TEST_F(SmallSims, sim_hash_sees_a_change_in_every_part) {
     /* 15 light sources */
 }
 
-/* a tenth of the way in 2 s: the wind follows the weather of the day with a lag of 20 s */
-TEST_F(SmallSims, wind_follows_the_calendar) {
+/* a tenth of the way in 2 s: the wind follows the weather with a lag of 20 s */
+TEST_F(SmallSims, wind_follows_the_weather) {
     Sim *sim = &fixture->sim;
     Input idle = { 0 };
-    WindField other_day;
-    clock_set_calendar(&sim->clock, 10, CLOCK_START_DAY_S);
-    wind_init(&other_day, sim->wind.seed, (Vec2){ 0, 0 }, clock_calendar_day(&sim->clock));
-    float before_mps = vec2_len(vec2_sub(sim->wind.mean_mps, other_day.mean_mps));
-    REQUIRE(before_mps > 1);
+    clock_set_time_scale(&sim->clock, 0);
+    atmosphere_hold(&sim->atmosphere, REGIME_STORM);
+    sim_set_calendar(sim, CLOCK_START_DAY_OF_YEAR, CLOCK_START_DAY_S);
+    const Vec2 storm_mps = sim_atmosphere(sim)->wind_mean_mps;
+    const float before_mps = vec2_len(vec2_sub(sim->wind.mean_mps, storm_mps));
+    REQUIRE(before_mps > 5);
     step_n(sim, &idle, 2 * SIM_HZ);
-    float after_mps = vec2_len(vec2_sub(sim->wind.mean_mps, other_day.mean_mps));
+    const float after_mps = vec2_len(vec2_sub(sim->wind.mean_mps, storm_mps));
     CHECK_REL(after_mps / before_mps, exp(-0.1), 0.02);
+}
+
+/* a covered sky dims her light in the step in which it covers, and an open one is what it was */
+TEST_F(SmallSims, light_is_that_under_the_clouds) {
+    Sim *sim = &fixture->sim;
+    sim_hold_weather(sim, REGIME_CLEAR);
+    const float clear_lux = sky_light_ground_lux(sim_sky(sim));
+    const SkyLight clear = sky_light_at(sim_clock(sim));
+    CHECK_NEAR(clear_lux, sky_light_ground_lux(&clear), 0.0);
+    sim_hold_weather(sim, REGIME_RAIN);
+    CHECK_REL(sky_light_ground_lux(sim_sky(sim)) / clear_lux, 0.25, 0.01);
+    CHECK_NEAR(sim_sky(sim)->sun_lux, 0.0, 1e-3);
+    CHECK(vec2_len(vec2_sub(sim->wind.mean_mps, sim_atmosphere(sim)->wind_mean_mps)) < 1e-6f);
 }
 
 /* also the test of the wind's place in the step: she moves after it, so it is a step behind her */
@@ -465,6 +481,7 @@ TEST_F(SmallSims, each_seeded_system_hashes_apart_for_two_seeds) {
     /*  2 sky */
     CHECK(other->stars.x[0] != sim->stars.x[0]);
     /*  3 atmosphere, clouds */
+    CHECK(atmosphere_hash(&other->atmosphere) != atmosphere_hash(&sim->atmosphere));
     /*  4 wind field */
     CHECK(wind_hash(&other->wind) != wind_hash(&sim->wind));
     /*  5 agents decide */
@@ -492,6 +509,7 @@ TEST_F(SmallSims, each_seeded_system_hashes_apart_for_two_seeds) {
 /* day 172 at noon: 105.8 klux of sun on level ground; the light must follow at once */
 TEST_F(SmallSims, setting_the_calendar_sets_the_light_and_a_step_keeps_it_current) {
     Sim *sim = &fixture->sim;
+    sim_hold_weather(sim, REGIME_CLEAR);
     CHECK(sim_sky(sim)->sun_lux > 10000.0f); /* a new sim begins at 06:00, before any step */
     sim_set_calendar(sim, 172, 12 * CLOCK_HOUR_S);
     CHECK_REL(sim_sky(sim)->sun_lux * sim_sky(sim)->sun_dir.z, 105800.0f, 0.01f);

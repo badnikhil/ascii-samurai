@@ -136,6 +136,7 @@ static bool place_setup(Place *fixture) {
         !view_out_init(&fixture->out, COLS, ROWS)) {
         return false;
     }
+    sim_hold_weather(&fixture->sim, REGIME_CLEAR);
     scene_find("shadows")->setup(&fixture->sim);
     const int32_t hero =
         world_add_entity(&fixture->sim.world, on_ground(fixture, START), 0.3f, 1.7f);

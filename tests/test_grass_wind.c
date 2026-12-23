@@ -20,6 +20,7 @@ static const GroundRect LAWN = { 128, 96, 192, 144 };
 static const GroundRect FIELD = { 32, 16, 320, 304 };
 static const Vec2 FOCUS = { 40.0f, 30.0f };
 static const GroundCell PROBE = { 163, 121 };
+static const Vec2 HELD = { 0, 0 }; /* the mean is held, what the weather asks for has no say */
 
 typedef struct {
     SimClock clock;
@@ -165,12 +166,12 @@ TEST_F(Lawn, gusts_at_its_own_frequency_swing_grass_most) {
 TEST_F(Field, waves_cross_the_meadow_at_the_speed_of_the_gusts) {
     enum { STEPS = 90 * 60 };
     static float up[STEPS], down[STEPS];
-    wind_init(&fixture->wind, SEED, FOCUS, 0);
+    wind_init(&fixture->wind, SEED, FOCUS, HELD);
     wind_set_mean(&fixture->wind, (Vec2){ 8, 0 });
     const GroundCell downwind = { PROBE.ix + 40, PROBE.iy };
     const int32_t steps = test_part(STEPS);
     for (int32_t i = 0; i < steps; i++) {
-        wind_step(&fixture->wind, FOCUS, 0, SIM_DT_S);
+        wind_step(&fixture->wind, FOCUS, HELD, SIM_DT_S);
         step(fixture, 1);
         up[i] = grass_sway_at(&fixture->grass, PROBE).lean_rad.x;
         down[i] = grass_sway_at(&fixture->grass, downwind).lean_rad.x;
@@ -184,9 +185,9 @@ TEST_F(Field, waves_cross_the_meadow_at_the_speed_of_the_gusts) {
 /* which wind a tuft feels */
 
 TEST_F(Field, tuft_feels_the_wind_over_its_own_cell) {
-    wind_init(&fixture->wind, SEED, FOCUS, 0);
+    wind_init(&fixture->wind, SEED, FOCUS, HELD);
     wind_set_mean(&fixture->wind, (Vec2){ 5, -9 });
-    wind_step(&fixture->wind, FOCUS, 0, 0);
+    wind_step(&fixture->wind, FOCUS, HELD, 0);
     still_eddies(fixture);
     grass_step_wind(&fixture->grass, &fixture->wind);
     const GroundRect rect = ground_clip(&fixture->grid, fixture->grass.sway_rect);
@@ -326,10 +327,10 @@ TEST_F(Field, wind_reaches_a_tuft_in_the_step_in_which_its_ground_wakes) {
 }
 
 TEST_F(Field, grass_after_two_seconds_of_gusts_is_the_recorded_one) {
-    wind_init(&fixture->wind, SEED, FOCUS, 0);
+    wind_init(&fixture->wind, SEED, FOCUS, HELD);
     wind_set_mean(&fixture->wind, (Vec2){ 7, 3 });
     for (int32_t i = 0; i < 120; i++) {
-        wind_step(&fixture->wind, FOCUS, 0, SIM_DT_S);
+        wind_step(&fixture->wind, FOCUS, HELD, SIM_DT_S);
         step(fixture, 1);
     }
     CHECK_GOLDEN("two_seconds_of_gusts", grass_hash(&fixture->grass));
@@ -358,7 +359,7 @@ static bool start(Lawn *lawn, GroundRect extent) {
     plant_evenly(&lawn->grass, 50, 50);
     lawn->grass.is_sown = true;
     ground_step(&lawn->grid, FOCUS, &lawn->clock);
-    wind_init(&lawn->wind, SEED, FOCUS, 0);
+    wind_init(&lawn->wind, SEED, FOCUS, HELD);
     blow_evenly(lawn, (Vec2){ 0, 0 });
     step(lawn, 1);
     return true;

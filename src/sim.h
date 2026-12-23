@@ -25,6 +25,7 @@
 #include "sky_light.h"
 #include "stars.h"
 /*  3 atmosphere, clouds */
+#include "atmosphere.h"
 /*  4 wind field */
 #include "wind.h"
 /*  5 agents decide */
@@ -67,6 +68,7 @@ typedef struct {
     /*  1 clock and calendar */
     /*  2 sky */
     /*  3 atmosphere, clouds */
+    int32_t rain_pct; /* how often it rains, 100 as in Kyoto; 0 also keeps the sky open */
     /*  4 wind field */
     /*  5 agents decide */
     /*  6 bodies */
@@ -90,9 +92,10 @@ typedef struct Sim {
     /*  1 clock and calendar */
     SimClock clock;
     /*  2 sky */
-    SkyLight sky; /* of the clock's present moment */
+    SkyLight sky; /* of the clock's present moment, under the clouds of the atmosphere */
     Stars stars;  /* fixed by the seed; the clock turns them */
     /*  3 atmosphere, clouds */
+    Atmosphere atmosphere;
     /*  4 wind field */
     WindField wind;
     /*  5 agents decide */
@@ -132,8 +135,11 @@ void sim_set_hero(Sim *sim, int32_t entity);     /* an index that is no entity m
 void sim_set_hero_pace(Sim *sim, HeroPace pace); /* HERO_WALK_MPS and so on until then */
 void sim_place_hero(Sim *sim, Vec2 at_m); /* onto the ground there, at rest; no hero: nothing */
 void sim_step(Sim *sim, const Input *in); /* one fixed step of SIM_DT_S */
-/* clock_set_calendar, and the light of that moment with it */
+/* clock_set_calendar, and the weather and the light of that moment with it */
 void sim_set_calendar(Sim *sim, int32_t day_of_year, double day_s);
+/* holds the weather, there at once with its light and wind: for the setup of a scene that needs a
+ * certain sky. atmosphere_hold goes there slowly */
+void sim_hold_weather(Sim *sim, Regime regime);
 
 uint32_t sim_hash(const Sim *sim); /* over all sim state; never depends on the view or the camera */
 uint32_t sim_seed(const Sim *sim);
@@ -141,5 +147,6 @@ uint32_t sim_step_count(const Sim *sim);
 double sim_time_s(const Sim *sim);         /* simulated real seconds since sim_init */
 const SimClock *sim_clock(const Sim *sim); /* for the calendar: time of day, day, season, year */
 const SkyLight *sim_sky(const Sim *sim);
+const Atmosphere *sim_atmosphere(const Sim *sim);
 HeroMotion sim_hero_motion(const Sim *sim); /* zeroed without a hero */
 #endif
