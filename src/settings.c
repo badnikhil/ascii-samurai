@@ -1,101 +1,500 @@
 #include "settings.h"
 
-#include <stdio.h>
+#include <assert.h>
+#include <errno.h>
+#include <float.h>
+#include <math.h>
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
-#define LINE_MAX_CHARS 128
 #define COMMENT_CHAR '#'
+#define WORD_SEPARATOR "|"
+#define VALUE_CHARS 64       /* a value and its NUL: longer text is no value of any row */
+#define QUOTE_SHOWN_CHARS 40 /* of the offending text, in a warning */
+#define QUOTE_CUT_MARK "..."
+#define QUOTE_CHARS (QUOTE_SHOWN_CHARS + sizeof QUOTE_CUT_MARK)
+#define ALLOWED_CHARS 96          /* "a whole number from A to B", "one of a|b|c" */
+#define FLOAT_ROUND_TRIP_DIGITS 9 /* always enough to read a float back exactly */
+#define FILE_MAX_BYTES (1 << 20)  /* far above any settings file; a bigger one is not read */
+#define SAVE_PATH_CHARS 512
+#define SAVE_TEMP_SUFFIX ".tmp"
+#define CELL_PX_STEP 2 /* view.h FINE_SCALE: the figure grid halves each cell */
 
-static void trim_end(char *s);
-static bool apply_key(Settings *s, const char *key, const char *value);
-static bool parse_view(Settings *s, const char *value);
+/* A kind fixes the C type of the row's field. */
+typedef enum {
+    SETTING_BOOL,  /* bool */
+    SETTING_INT,   /* int32_t, or uint32_t for a range that starts at 0 or above */
+    SETTING_FLOAT, /* float */
+    SETTING_ENUM   /* an int-sized enum that counts from 0 */
+} SettingKind;
+
+/* A row gives the first four fields in order and names the rest: every row its
+ * label, a kind its own limits. */
+typedef struct {
+    const char *key;
+    SettingKind kind;
+    size_t offset;        /* of the field inside Settings */
+    const char *fallback; /* the default, written as it would be in the file */
+    const char *label;    /* one line: the comment above the key in the saved file */
+    double min, max;      /* INT, FLOAT: inclusive; INT stays inside int32_t */
+    int32_t step;         /* INT: the value is a multiple of it; 0 = any */
+    const char *words;    /* ENUM: "first|second", the value is the word's position */
+} SettingRow;
+
+/* clang-format off */
+static const SettingRow ROWS[] = {
+    { "fb_width",        SETTING_INT,   offsetof(Settings, fb_w),            "1920",
+      .label = "framebuffer width in pixels", .min = 320, .max = 7680 },
+    { "fb_height",       SETTING_INT,   offsetof(Settings, fb_h),            "1080",
+      .label = "framebuffer height in pixels", .min = 200, .max = 4320 },
+    { "cell_width",      SETTING_INT,   offsetof(Settings, cell_w),          "6",
+      .label = "world cell width in pixels; make atlas bakes 6x12, 12x24 and 24x48 cells",
+      .min = 2, .max = 64, .step = CELL_PX_STEP },
+    { "cell_height",     SETTING_INT,   offsetof(Settings, cell_h),          "12",
+      .label = "world cell height in pixels, twice the width",
+      .min = 4, .max = 128, .step = CELL_PX_STEP },
+    { "cells_per_metre", SETTING_FLOAT, offsetof(Settings, cells_per_metre), "16",
+      .label = "world cells per metre before zoom: the world-to-screen scale",
+      .min = 1, .max = 64 },
+    { "fullscreen",      SETTING_BOOL,  offsetof(Settings, fullscreen),      "1",
+      .label = "start fullscreen; F11 switches while playing" },
+    { "view",            SETTING_ENUM,  offsetof(Settings, view),            "topdown",
+      .label = "the view the game starts in; V switches while playing",
+      .words = "topdown|side" },
+    { "seed",            SETTING_INT,   offsetof(Settings, seed),            "7",
+      .label = "world seed: the same seed gives the same world", .min = 0, .max = INT32_MAX },
+    { "combat",          SETTING_BOOL,  offsetof(Settings, combat),          "0",
+      .label = "combat, a later feature: off until asked for" },
+};
+/* clang-format on */
+enum { ROW_COUNT = sizeof ROWS / sizeof ROWS[0] };
+
+static const char FILE_HEADER[] =
+    "# ascii-samurai settings: key=value, one per line; a line that starts with '#' is a\n"
+    "# comment. A missing key keeps its default. A bad value is reported at start-up and its\n"
+    "# default is used; the game still starts.\n";
+static const char BYTE_ORDER_MARK[] = "\xEF\xBB\xBF";
+static const char TRUE_WORDS[] = "1|true|yes|on";
+static const char FALSE_WORDS[] = "0|false|no|off";
+
+typedef struct {
+    const char *at;
+    size_t len;
+} Span;
+
+typedef struct {
+    Settings *settings;
+    const char *name;
+    FILE *out;
+    int32_t set_on_line[ROW_COUNT]; /* per row: the line that last set it, 0 = none yet */
+    int32_t line_no;
+    int32_t warnings;
+} Parse;
+
+static int32_t warn_not_read(const char *path, const char *reason, FILE *warnings);
+static bool warn_not_saved(const char *path, const char *reason, FILE *warnings);
+static bool write_file(const Settings *s, const char *path);
+
+static Span without_byte_order_mark(Span text);
+static Span take_line(Span *rest);
+static void parse_line(Parse *parse, Span line);
+static Span trimmed(Span span);
+static bool is_space(char ch);
+static const SettingRow *row_of(Span key);
+static void warn_if_set_before(Parse *parse, const SettingRow *row);
+static void apply_value(Parse *parse, const SettingRow *row, Span value);
+static void warn(Parse *parse, const char *format, ...) __attribute__((format(printf, 2, 3)));
+static const char *quote(Span span, char *out);
+static bool is_printable(char ch);
+
+static void store_fallback(const SettingRow *row, void *field);
+static bool store_value(const SettingRow *row, Span value, void *field);
+static bool parse_value(const SettingRow *row, const char *text, void *field);
+static void format_value(const SettingRow *row, const void *field, char *out);
+static void describe_allowed(const SettingRow *row, char *out);
+static bool parse_bool(const char *text, void *field);
+static bool parse_int(const SettingRow *row, const char *text, void *field);
+static bool parse_float(const SettingRow *row, const char *text, void *field);
+static bool parse_enum(const char *words, const char *text, void *field);
+static int32_t word_position(const char *words, const char *text);
+static void format_int(const void *field, char *out);
+static void format_float(const void *field, char *out);
+static void format_enum(const char *words, const void *field, char *out);
+static const char *word_at(const char *words, int32_t position);
 
 void settings_defaults(Settings *s) {
-    *s = (Settings){ .fb_w = 1920,
-                     .fb_h = 1080,
-                     .cell_w = 6,
-                     .cell_h = 12,
-                     .cells_per_metre = 16.0f,
-                     .fullscreen = true,
-                     .view = VIEW_TOPDOWN,
-                     .seed = 7,
-                     .combat = false };
+    assert(s);
+    for (int32_t i = 0; i < ROW_COUNT; i++) {
+        store_fallback(&ROWS[i], (char *)s + ROWS[i].offset);
+    }
+}
+
+int32_t settings_parse(Settings *s, SettingsText text, FILE *warnings) {
+    assert(s);
+    Parse parse = { .settings = s, .name = text.name, .out = warnings };
+    Span rest = without_byte_order_mark((Span){ text.bytes, text.len });
+    while (rest.len > 0) {
+        parse.line_no++;
+        parse_line(&parse, trimmed(take_line(&rest)));
+    }
+    return parse.warnings;
+}
+
+int32_t settings_load(Settings *s, const char *path, FILE *warnings) {
+    FILE *file = fopen(path, "rb");
+    if (!file) {
+        return errno == ENOENT ? 0 : warn_not_read(path, strerror(errno), warnings);
+    }
+    int32_t warning_count;
+    char *bytes = malloc(FILE_MAX_BYTES + 1);
+    size_t len = bytes ? fread(bytes, 1, FILE_MAX_BYTES + 1, file) : 0;
+    if (!bytes) {
+        warning_count = warn_not_read(path, "out of memory", warnings);
+    } else if (ferror(file)) {
+        warning_count = warn_not_read(path, "read error", warnings);
+    } else if (len > FILE_MAX_BYTES) {
+        warning_count = warn_not_read(path, "larger than 1 MiB", warnings);
+    } else {
+        warning_count = settings_parse(s, (SettingsText){ bytes, len, path }, warnings);
+    }
+    free(bytes);
+    fclose(file);
+    return warning_count;
 }
 
 bool settings_parse_line(Settings *s, const char *line) {
-    char buf[LINE_MAX_CHARS];
-    snprintf(buf, sizeof buf, "%s", line);
-    trim_end(buf);
-    if (!buf[0] || buf[0] == COMMENT_CHAR) {
-        return true;
-    }
-    char *equals = strchr(buf, '=');
-    if (!equals) {
-        return false;
-    }
-    *equals = 0;
-    return apply_key(s, buf, equals + 1);
+    return settings_parse(s, (SettingsText){ line, strlen(line), NULL }, stderr) == 0;
 }
 
-bool settings_load(Settings *s, const char *path) {
-    FILE *f = fopen(path, "r");
-    if (!f) {
+bool settings_write(const Settings *s, FILE *out) {
+    assert(s && out);
+    fputs(FILE_HEADER, out);
+    for (int32_t i = 0; i < ROW_COUNT; i++) {
+        const SettingRow *row = &ROWS[i];
+        char allowed[ALLOWED_CHARS], value[VALUE_CHARS];
+        describe_allowed(row, allowed);
+        format_value(row, (const char *)s + row->offset, value);
+        fprintf(out, "\n# %s (%s; default %s)\n%s=%s\n", row->label, allowed, row->fallback,
+                row->key, value);
+    }
+    return fflush(out) == 0 && !ferror(out);
+}
+
+/* ponytail: no fsync before the rename; add one if a power cut ever leaves an empty file. */
+bool settings_save(const Settings *s, const char *path, FILE *warnings) {
+    char temp_path[SAVE_PATH_CHARS];
+    int chars = snprintf(temp_path, sizeof temp_path, "%s" SAVE_TEMP_SUFFIX, path);
+    if (chars < 0 || (size_t)chars >= sizeof temp_path) {
+        return warn_not_saved(path, "the path is too long", warnings);
+    }
+    if (write_file(s, temp_path) && rename(temp_path, path) == 0) {
         return true;
     }
-    char line[LINE_MAX_CHARS];
-    bool ok = true;
-    int32_t line_no = 0;
-    while (fgets(line, sizeof line, f)) {
-        line_no++;
-        if (!settings_parse_line(s, line)) {
-            fprintf(stderr, "%s:%d: bad setting: %s", path, line_no, line);
-            ok = false;
+    const char *reason = strerror(errno);
+    remove(temp_path);
+    return warn_not_saved(path, reason, warnings);
+}
+
+static int32_t warn_not_read(const char *path, const char *reason, FILE *warnings) {
+    if (warnings) {
+        fprintf(warnings, "%s: %s; no setting was read from it\n", path, reason);
+    }
+    return 1;
+}
+
+static bool warn_not_saved(const char *path, const char *reason, FILE *warnings) {
+    if (warnings) {
+        fprintf(warnings, "%s: cannot save the settings (%s)\n", path, reason);
+    }
+    return false;
+}
+
+static bool write_file(const Settings *s, const char *path) {
+    FILE *file = fopen(path, "w");
+    if (!file) {
+        return false;
+    }
+    bool written = settings_write(s, file);
+    return fclose(file) == 0 && written;
+}
+
+static Span without_byte_order_mark(Span text) {
+    size_t mark_len = sizeof BYTE_ORDER_MARK - 1;
+    if (text.len >= mark_len && memcmp(text.at, BYTE_ORDER_MARK, mark_len) == 0) {
+        return (Span){ text.at + mark_len, text.len - mark_len };
+    }
+    return text;
+}
+
+/* The line without its '\n'; a "\r\n" ending loses its '\r' when the line is trimmed. */
+static Span take_line(Span *rest) {
+    const char *newline = memchr(rest->at, '\n', rest->len);
+    size_t line_len = newline ? (size_t)(newline - rest->at) : rest->len;
+    size_t taken = newline ? line_len + 1 : line_len;
+    Span line = { rest->at, line_len };
+    *rest = (Span){ rest->at + taken, rest->len - taken };
+    return line;
+}
+
+static void parse_line(Parse *parse, Span line) {
+    char shown[QUOTE_CHARS];
+    if (line.len == 0 || line.at[0] == COMMENT_CHAR) {
+        return;
+    }
+    const char *equals = memchr(line.at, '=', line.len);
+    if (!equals) {
+        warn(parse, "expected key=value, got \"%s\"; line ignored", quote(line, shown));
+        return;
+    }
+    size_t key_len = (size_t)(equals - line.at);
+    Span key = trimmed((Span){ line.at, key_len });
+    Span value = trimmed((Span){ equals + 1, line.len - key_len - 1 });
+    const SettingRow *row = row_of(key);
+    if (!row) {
+        warn(parse, "unknown key \"%s\"; line ignored", quote(key, shown));
+        return;
+    }
+    warn_if_set_before(parse, row);
+    apply_value(parse, row, value);
+}
+
+static Span trimmed(Span span) {
+    while (span.len > 0 && is_space(span.at[0])) {
+        span.at++;
+        span.len--;
+    }
+    while (span.len > 0 && is_space(span.at[span.len - 1])) {
+        span.len--;
+    }
+    return span;
+}
+
+static bool is_space(char ch) {
+    return ch == ' ' || (ch >= '\t' && ch <= '\r'); /* tab, LF, VT, FF, CR */
+}
+
+static const SettingRow *row_of(Span key) {
+    for (int32_t i = 0; i < ROW_COUNT; i++) {
+        if (strlen(ROWS[i].key) == key.len && memcmp(ROWS[i].key, key.at, key.len) == 0) {
+            return &ROWS[i];
         }
     }
-    fclose(f);
-    return ok;
+    return NULL;
 }
 
-static void trim_end(char *s) {
-    char *end = s + strlen(s);
-    while (end > s && strchr(" \t\r\n", end[-1])) {
-        *--end = 0;
+static void warn_if_set_before(Parse *parse, const SettingRow *row) {
+    int32_t *set_on_line = &parse->set_on_line[row - ROWS];
+    if (*set_on_line) {
+        warn(parse, "%s: already set on line %d; this line wins", row->key, *set_on_line);
+    }
+    *set_on_line = parse->line_no;
+}
+
+static void apply_value(Parse *parse, const SettingRow *row, Span value) {
+    void *field = (char *)parse->settings + row->offset;
+    if (store_value(row, value, field)) {
+        return;
+    }
+    char shown[QUOTE_CHARS], allowed[ALLOWED_CHARS];
+    store_fallback(row, field);
+    describe_allowed(row, allowed);
+    warn(parse, "%s: \"%s\" is not %s; using the default %s", row->key, quote(value, shown),
+         allowed, row->fallback);
+}
+
+static void warn(Parse *parse, const char *format, ...) {
+    parse->warnings++;
+    if (!parse->out) {
+        return;
+    }
+    if (parse->name) {
+        fprintf(parse->out, "%s:%d: ", parse->name, parse->line_no);
+    }
+    va_list args;
+    va_start(args, format);
+    vfprintf(parse->out, format, args);
+    va_end(args);
+    fputc('\n', parse->out);
+}
+
+/* Bounded and printable, so a warning stays one readable line whatever the file holds. */
+static const char *quote(Span span, char *out) {
+    size_t shown = span.len < QUOTE_SHOWN_CHARS ? span.len : QUOTE_SHOWN_CHARS;
+    for (size_t i = 0; i < shown; i++) {
+        out[i] = is_printable(span.at[i]) ? span.at[i] : '?';
+    }
+    strcpy(out + shown, span.len > shown ? QUOTE_CUT_MARK : "");
+    return out;
+}
+
+static bool is_printable(char ch) {
+    return ch >= ' ' && ch <= '~';
+}
+
+static void store_fallback(const SettingRow *row, void *field) {
+    Span fallback = { row->fallback, strlen(row->fallback) };
+    if (!store_value(row, fallback, field)) {
+        assert(!"settings: a row's default is not a value the row allows");
     }
 }
 
-static bool apply_key(Settings *s, const char *key, const char *value) {
-    if (!strcmp(key, "fb_width")) {
-        s->fb_w = atoi(value);
-    } else if (!strcmp(key, "fb_height")) {
-        s->fb_h = atoi(value);
-    } else if (!strcmp(key, "cell_width")) {
-        s->cell_w = atoi(value);
-    } else if (!strcmp(key, "cell_height")) {
-        s->cell_h = atoi(value);
-    } else if (!strcmp(key, "cells_per_metre")) {
-        s->cells_per_metre = (float)atof(value);
-    } else if (!strcmp(key, "fullscreen")) {
-        s->fullscreen = atoi(value) != 0;
-    } else if (!strcmp(key, "seed")) {
-        s->seed = (uint32_t)atoi(value);
-    } else if (!strcmp(key, "combat")) {
-        s->combat = atoi(value) != 0;
-    } else if (!strcmp(key, "view")) {
-        return parse_view(s, value);
-    } else {
+/* The one way a field is written: defaults go through the same checks as the file. */
+static bool store_value(const SettingRow *row, Span value, void *field) {
+    char text[VALUE_CHARS];
+    if (value.len >= sizeof text) {
         return false;
     }
+    for (size_t i = 0; i < value.len; i++) {
+        if (!is_printable(value.at[i])) {
+            return false;
+        }
+    }
+    memcpy(text, value.at, value.len);
+    text[value.len] = 0;
+    return parse_value(row, text, field);
+}
+
+/* parse_value, format_value and describe_allowed are the three places that know
+ * every kind; no default case, so -Wswitch names a kind that one of them misses. */
+static bool parse_value(const SettingRow *row, const char *text, void *field) {
+    switch (row->kind) {
+    case SETTING_BOOL: return parse_bool(text, field);
+    case SETTING_INT: return parse_int(row, text, field);
+    case SETTING_FLOAT: return parse_float(row, text, field);
+    case SETTING_ENUM: return parse_enum(row->words, text, field);
+    }
+    return false;
+}
+
+static void format_value(const SettingRow *row, const void *field, char *out) {
+    switch (row->kind) {
+    case SETTING_BOOL: strcpy(out, *(const unsigned char *)field ? "1" : "0"); break;
+    case SETTING_INT: format_int(field, out); break;
+    case SETTING_FLOAT: format_float(field, out); break;
+    case SETTING_ENUM: format_enum(row->words, field, out); break;
+    }
+}
+
+static void describe_allowed(const SettingRow *row, char *out) {
+    switch (row->kind) {
+    case SETTING_BOOL:
+        snprintf(out, ALLOWED_CHARS, "1 or 0 (also true/false, yes/no, on/off)");
+        break;
+    case SETTING_INT:
+        if (row->step > 1) {
+            snprintf(out, ALLOWED_CHARS, "a multiple of %d from %.0f to %.0f", row->step, row->min,
+                     row->max);
+        } else {
+            snprintf(out, ALLOWED_CHARS, "a whole number from %.0f to %.0f", row->min, row->max);
+        }
+        break;
+    case SETTING_FLOAT:
+        snprintf(out, ALLOWED_CHARS, "a number from %g to %g", row->min, row->max);
+        break;
+    case SETTING_ENUM: snprintf(out, ALLOWED_CHARS, "one of %s", row->words); break;
+    }
+}
+
+static bool parse_bool(const char *text, void *field) {
+    bool on = word_position(TRUE_WORDS, text) >= 0;
+    if (!on && word_position(FALSE_WORDS, text) < 0) {
+        return false;
+    }
+    memcpy(field, &on, sizeof on);
     return true;
 }
 
-static bool parse_view(Settings *s, const char *value) {
-    if (!strcmp(value, "topdown")) {
-        s->view = VIEW_TOPDOWN;
-    } else if (!strcmp(value, "side")) {
-        s->view = VIEW_SIDE;
-    } else {
+/* strtoll saturates on overflow, and a saturated value is outside every row's range. */
+static bool parse_int(const SettingRow *row, const char *text, void *field) {
+    char *end;
+    long long value = strtoll(text, &end, 10);
+    bool is_whole_number = end != text && *end == 0;
+    bool in_range = (double)value >= row->min && (double)value <= row->max;
+    bool on_step = row->step <= 1 || value % row->step == 0;
+    if (!is_whole_number || !in_range || !on_step) {
         return false;
     }
+    int32_t stored = (int32_t)value;
+    memcpy(field, &stored, sizeof stored);
     return true;
+}
+
+static bool parse_float(const SettingRow *row, const char *text, void *field) {
+    char *end;
+    double value = strtod(text, &end);
+    bool is_number = end != text && *end == 0 && isfinite(value);
+    if (!is_number || value < row->min || value > row->max) {
+        return false;
+    }
+    float stored = (float)value;
+    memcpy(field, &stored, sizeof stored);
+    return true;
+}
+
+static bool parse_enum(const char *words, const char *text, void *field) {
+    int32_t position = word_position(words, text);
+    if (position < 0) {
+        return false;
+    }
+    memcpy(field, &position, sizeof position);
+    return true;
+}
+
+/* Where `text` stands in "first|second|third" (letter case ignored), or -1. */
+static int32_t word_position(const char *words, const char *text) {
+    size_t text_len = strlen(text);
+    int32_t position = 0;
+    for (const char *word = words;; position++) {
+        size_t word_len = strcspn(word, WORD_SEPARATOR);
+        if (word_len == text_len && strncasecmp(word, text, word_len) == 0) {
+            return position;
+        }
+        if (!word[word_len]) {
+            return -1;
+        }
+        word += word_len + 1;
+    }
+}
+
+static void format_int(const void *field, char *out) {
+    int32_t stored;
+    memcpy(&stored, field, sizeof stored);
+    snprintf(out, VALUE_CHARS, "%d", stored);
+}
+
+/* The shortest text that reads back as the same float: 0.1, not 0.100000001. */
+static void format_float(const void *field, char *out) {
+    float value;
+    memcpy(&value, field, sizeof value);
+    snprintf(out, VALUE_CHARS, "%.*g", FLT_DIG, (double)value);
+    if (strtof(out, NULL) != value) {
+        snprintf(out, VALUE_CHARS, "%.*g", FLOAT_ROUND_TRIP_DIGITS, (double)value);
+    }
+}
+
+/* A position past the last word is written as its number, which the parser rejects. */
+static void format_enum(const char *words, const void *field, char *out) {
+    int32_t position;
+    memcpy(&position, field, sizeof position);
+    const char *word = position >= 0 ? word_at(words, position) : NULL;
+    if (word) {
+        snprintf(out, VALUE_CHARS, "%.*s", (int)strcspn(word, WORD_SEPARATOR), word);
+    } else {
+        snprintf(out, VALUE_CHARS, "%d", position);
+    }
+}
+
+/* The word at `position` of "first|second|third", or NULL past the last one. */
+static const char *word_at(const char *words, int32_t position) {
+    const char *word = words;
+    for (int32_t i = 0; i < position; i++) {
+        word += strcspn(word, WORD_SEPARATOR);
+        if (!*word) {
+            return NULL;
+        }
+        word++;
+    }
+    return word;
 }

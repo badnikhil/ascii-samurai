@@ -66,7 +66,8 @@ int main(int argc, char **argv) {
         return 1;
     }
     settings_defaults(&app->settings);
-    if (!settings_load(&app->settings, SETTINGS_PATH) || !parse_args(app, argc, argv)) {
+    settings_load(&app->settings, SETTINGS_PATH, stderr); /* a bad line warns; the game starts */
+    if (!parse_args(app, argc, argv)) {
         usage();
         free(app);
         return 2;
