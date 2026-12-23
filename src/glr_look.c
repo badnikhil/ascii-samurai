@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "glr_gl.h"
+#include "hero_mesh.h"
 
 #define SHADER_CHARS 40000
 #define PATH_CHARS 64
@@ -33,7 +34,8 @@
 /* clang-format off */
 #define SHARED_NUMBERS                                                                             \
     SHARED(LOOK_SPHERES) SHARED(LOOK_GUST_BINS) SHARED(LOOK_LAMPS) SHARED(LOOK_FRONT_M)            \
-    SHARED(LOOK_SEED_BOX_M) SHARED(LOOK_LEAN_MAX_RAD) SHARED(ORBIT_NEAR_M)
+    SHARED(LOOK_SEED_BOX_M) SHARED(LOOK_LEAN_MAX_RAD) SHARED(ORBIT_NEAR_M)                         \
+    SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP)
 /* clang-format on */
 
 enum {

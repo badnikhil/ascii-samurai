@@ -48,7 +48,6 @@ static const float STRAND[STRANDS][4] = {
     { 235, 0.026f, 0.84f, 0.0110f }, { 305, 0.038f, 0.93f, 0.0105f },
 };
 /* clang-format on */
-#define PLEAT_STEEP 0.13f /* the share of a pleat that is its short side */
 #define PLEAT_WAIST_M 0.0015f
 #define PLEAT_HEM_M 0.030f
 #define PLEAT_SOFT_M 0.010f /* loose folds at her sides, at the hem */

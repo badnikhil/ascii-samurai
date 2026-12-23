@@ -121,7 +121,7 @@ void main() {
     }
     float near = close_by(px_per_m);
     // cloth: the light lies on it as a whole, the shade is only letters
-    float mass = is_smooth() ? 0.62 : is_cloth() ? mix(mix(0.40, 0.14, near), mix(2.20, 0.95, near), smoothstep(mix(0.25, 0.35, near), mix(0.70, 0.85, near), light.a)) : mix(0.14, 0.50, smoothstep(0.3, 0.9, light.a));
+    float mass = is_smooth() ? 0.62 : is_cloth() ? mix(mix(0.40, 0.14, near), mix(1.75, 0.95, near), smoothstep(mix(0.25, 0.35, near), mix(0.70, 0.85, near), light.a)) : mix(0.14, 0.50, smoothstep(0.3, 0.9, light.a));
     vec3 seen = (has(FILL) ? light.rgb * mass : vec3(0.0));
     // where one colour meets another the border goes straight through the letters
     vec3 other = normalize(sheet.colour + 1e-3) - normalize(light.rgb + 1e-3);

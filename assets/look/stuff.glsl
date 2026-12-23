@@ -14,7 +14,6 @@ vec3 linear(vec3 srgb) { return pow(srgb / 255.0, vec3(2.2)); }
 // this side over it. edge: 0 on its edge, 1 a finger's breadth inside. Two plates of dark lacquer
 // with a line of gold along the edge and the seam (MASK_SEAM in hero_head.c), slits for the eyes, and one red
 // stroke from each inner corner out and up over the brow. No mouth: a mask that shows nothing.
-const float FACE_SQUARE_M = 0.24;
 vec4 mask_paint(vec2 place, float edge) { // a: how much it gleams
     vec2 at = vec2(place.x - 0.5, 0.5 - place.y) * FACE_SQUARE_M, side = vec2(abs(at.x), at.y);
     float soft = clamp(fwidth(at.x), 0.0003, 0.0016);
@@ -43,14 +42,13 @@ float nearer_m(int stuff) { return 0.0; }
 // How open a place on the hakama is: dark in the depth of its pleats. The same pleats as PLEATS in
 // hero_drape.c: five in front, two behind.
 float pleat_open(float turn_deg) {
-    const float STEEP = 0.13;
     float from_front = turn_deg > 180.0 ? turn_deg - 360.0 : turn_deg;
     float out_ = abs(from_front), t = -1.0;
     if (out_ < 12.0) return 1.0 - smoothstep(0.62, 1.0, out_ / 12.0);
     if (out_ < 60.0) t = fract((out_ - 12.0) / 24.0);
     if (out_ > 150.0) t = (180.0 - out_) / 30.0;
     if (t < 0.0) return 0.62;
-    return t < 1.0 - STEEP ? t / (1.0 - STEEP) : (1.0 - t) / STEEP;
+    return t < 1.0 - PLEAT_STEEP ? t / (1.0 - PLEAT_STEEP) : (1.0 - t) / PLEAT_STEEP;
 }
 float fold_open(int stuff, vec2 place) {
     if (stuff == SLEEVE && place.y > 1.0) return 0.45; // the lining
