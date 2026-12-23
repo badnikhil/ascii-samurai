@@ -138,7 +138,7 @@ static bool studio_setup(Studio *fixture, const char *scene) {
     glr_frame_push(&fixture->picture, &fixture->hud, &fixture->atlas, (Vec2){ 0, 0 }, true);
     fixture->picture.look = &fixture->look;
     fixture->gl_open = hidden_gl_open((FramebufferSize){ FB_W, FB_H }, &fixture->picture);
-    return fixture->gl_open;
+    return fixture->gl_open && glr_has_look(); /* else the shaders do not work */
 }
 
 static void studio_teardown(Studio *fixture) {
