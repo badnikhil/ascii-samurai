@@ -1,0 +1,37 @@
+day 175 of year 1 at latitude 35.00 deg north (local solar time)
+
+sunrise     04:44:44  azimuth  60.3 deg NE
+noon        12:00:00  altitude 78.4 deg, declination +23.41 deg
+sunset      19:15:14  azimuth 299.7 deg NW
+day length  14:30:30
+
+moon        waxing crescent, 13 % lit at noon
+moonrise    07:55:45  azimuth  65.0 deg NE
+highest     15:10:46  altitude 74.3 deg, 0.0027 lux on level ground
+moonset     22:18:56  azimuth 292.5 deg NW
+
+time   sun: altitude, azimuth, shadow of a 2 m post      moon: altitude, azimuth
+00:00   -31.6      0.0 N      sun down                          -22.3    319.9 NW
+01:00   -29.9     15.9 N      sun down                          -29.0    332.9 NW
+02:00   -25.0     30.4 NE     sun down                          -33.1    348.0 N
+03:00   -17.7     42.9 NE     sun down                          -34.0      4.2 N
+04:00    -8.5     53.5 NE     sun down                          -31.7     20.0 N
+05:00    +1.9     62.5 NE      59.89 m toward 242.5 deg SW      -26.3     34.3 NE
+06:00   +13.2     70.5 E        8.54 m toward 250.5 deg W       -18.8     46.4 NE
+07:00   +25.0     77.9 E        4.29 m toward 257.9 deg W        -9.5     56.7 NE
+08:00   +37.1     85.5 E        2.64 m toward 265.5 deg W        +0.8     65.6 NE
+09:00   +49.4     94.1 E        1.71 m toward 274.1 deg W       +11.8     73.6 E
+10:00   +61.5    105.9 E        1.09 m toward 285.9 deg W       +23.3     81.2 E
+11:00   +72.6    127.6 SE       0.63 m toward 307.6 deg NW      +35.0     89.1 E
+12:00   +78.4    180.0 S        0.41 m toward   0.0 deg N       +46.8     98.3 E
+13:00   +72.6    232.4 SW       0.63 m toward  52.4 deg NE      +58.2    110.6 E
+14:00   +61.5    254.1 W        1.09 m toward  74.1 deg E       +68.3    131.4 SE
+15:00   +49.4    265.9 W        1.71 m toward  85.9 deg E       +74.2    171.0 S
+16:00   +37.1    274.5 W        2.64 m toward  94.5 deg E       +71.0    216.7 SW
+17:00   +25.0    282.0 W        4.29 m toward 102.0 deg E       +61.8    242.5 SW
+18:00   +13.2    289.5 W        8.55 m toward 109.5 deg E       +50.5    256.8 W
+19:00    +1.9    297.5 NW      60.12 m toward 117.5 deg SE      +38.7    266.7 W
+20:00    -8.5    306.5 NW     sun down                          +26.8    274.8 W
+21:00   -17.7    317.1 NW     sun down                          +15.0    282.3 W
+22:00   -25.0    329.6 NW     sun down                           +3.5    290.0 W
+23:00   -29.9    344.1 N      sun down                           -7.4    298.4 NW
