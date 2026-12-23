@@ -197,7 +197,8 @@ TEST_F(BodiesFixture, flight_does_not_depend_on_the_step_rate) {
         stone.vel_mps = (Vec3){ 3, 4, 2 };
         BodyId id = bodies_add(&fixture->bodies, &stone);
         for (int32_t i = 0; i < STEP_RATES_HZ[r]; i++) {
-            bodies_step(&fixture->bodies, &fixture->ground, &fixture->surface,
+            bodies_step(&fixture->bodies,
+                        &(BodySurroundings){ &fixture->ground, &fixture->surface, NULL },
                         1.0f / (float)STEP_RATES_HZ[r]);
         }
         float miss_x = fixture->bodies.pos_x[id] - (stone.pos.x + 3);

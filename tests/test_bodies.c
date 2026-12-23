@@ -307,7 +307,8 @@ TEST_F(BodiesFixture, an_impact_reports_its_speed_and_energy) {
 
 TEST_F(BodiesFixture, impacts_past_the_list_are_counted) {
     bodies_shutdown(&fixture->bodies);
-    REQUIRE(bodies_init(&fixture->bodies, &(BodiesConfig){ CROWD, VACUUM_KGM3 }));
+    REQUIRE(bodies_init(&fixture->bodies,
+                        &(BodiesConfig){ .capacity = CROWD, .air_density_kgm3 = VACUUM_KGM3 }));
     BodySpawn stone = fixture_stone(1);
     for (int32_t i = 0; i < CROWD; i++) {
         bodies_add(&fixture->bodies, &stone);
@@ -380,7 +381,8 @@ TEST_F(BodiesFixture, a_zero_length_step_changes_nothing) {
     bodies_add(&fixture->bodies, &resting);
     fixture_run(fixture, 3);
     uint32_t before = bodies_hash(&fixture->bodies);
-    bodies_step(&fixture->bodies, &fixture->ground, &fixture->surface, 0);
+    bodies_step(&fixture->bodies, &(BodySurroundings){ &fixture->ground, &fixture->surface, NULL },
+                0);
     /* dt = 0 leaves a flying and a resting body as they were */
     CHECK(bodies_hash(&fixture->bodies) == before);
 }
@@ -388,7 +390,8 @@ TEST_F(BodiesFixture, a_zero_length_step_changes_nothing) {
 /* stones thrown at the engine's hill in air, one shoved and one removed on the way */
 static uint32_t hash_after_script(const Terrain *hill, uint32_t seed, Bodies *out_bodies) {
     SurfaceQuery soil = surface_uniform(&SURFACE_HARD_SOIL);
-    if (!bodies_init(out_bodies, &(BodiesConfig){ FIXTURE_CAPACITY, AIR_DENSITY_KGM3 })) {
+    if (!bodies_init(out_bodies, &(BodiesConfig){ .capacity = FIXTURE_CAPACITY,
+                                                  .air_density_kgm3 = AIR_DENSITY_KGM3 })) {
         return 0;
     }
     Rng rng;
@@ -404,7 +407,7 @@ static uint32_t hash_after_script(const Terrain *hill, uint32_t seed, Bodies *ou
         if (step == SCRIPT_STEPS / 2) {
             bodies_remove(out_bodies, 7);
         }
-        bodies_step(out_bodies, hill, &soil, SIM_DT_S);
+        bodies_step(out_bodies, &(BodySurroundings){ hill, &soil, NULL }, SIM_DT_S);
     }
     return bodies_hash(out_bodies);
 }

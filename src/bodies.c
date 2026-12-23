@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "bodies_internal.h"
 #include "fnv.h"
 
 #define ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
@@ -16,14 +17,15 @@ static bool is_at_most(Vec3 v, float limit);
 static bool spawn_is_physical(const BodySpawn *s);
 static float drag_per_m(const Bodies *b, const BodySpawn *spawn);
 static void write_spawn(Bodies *b, BodyId id, const BodySpawn *spawn);
-static void wake(Bodies *b, BodyId id);
 
 bool bodies_init(Bodies *b, const BodiesConfig *config) {
     assert(b && config);
-    *b = (Bodies){ .capacity = config->capacity, .air_density_kgm3 = config->air_density_kgm3 };
-    if (config->capacity <= 0 || !allocate_arrays(b)) {
+    *b = (Bodies){ .capacity = config->capacity,
+                   .air_density_kgm3 = config->air_density_kgm3,
+                   .meet = config->meet };
+    if (config->capacity <= 0 || !allocate_arrays(b) || !meetings_init(b)) {
         fprintf(stderr, "bodies: cannot allocate a pool of %d bodies\n", config->capacity);
-        b->capacity = 0;
+        bodies_shutdown(b);
         return false;
     }
     return true;
@@ -31,6 +33,7 @@ bool bodies_init(Bodies *b, const BodiesConfig *config) {
 
 void bodies_shutdown(Bodies *b) {
     assert(b);
+    meetings_shutdown(b);
     free(b->storage);
     *b = (Bodies){ 0 };
 }
@@ -70,6 +73,11 @@ void bodies_remove(Bodies *b, BodyId id) {
     }
     b->awake_count = kept;
     b->flags[id] = 0;
+    if (b->meet) {
+        cell_grid_remove(&b->near, id);
+        meetings_forget(b, id);
+        bodies_wake_near(b, (Vec2){ b->pos_x[id], b->pos_y[id] }, b->radius_m[id] + BODIES_TOUCH_M);
+    }
     b->free_slots[b->free_count++] = id;
     b->count--;
 }
@@ -91,8 +99,28 @@ bool bodies_set_velocity(Bodies *b, BodyId id, Vec3 vel_mps) {
     b->vel_x[id] = vel_mps.x;
     b->vel_y[id] = vel_mps.y;
     b->vel_z[id] = vel_mps.z;
-    wake(b, id);
+    body_wake(b, id);
     return true;
+}
+
+void bodies_carry(Bodies *b, BodyId id, Vec3 from, Vec3 to, float dt_s) {
+    assert(b && dt_s > 0 && (b->flags[id] & BODY_KINEMATIC));
+    b->pos_x[id] = from.x;
+    b->pos_y[id] = from.y;
+    b->pos_z[id] = from.z;
+    b->vel_x[id] = (to.x - from.x) / dt_s;
+    b->vel_y[id] = (to.y - from.y) / dt_s;
+    b->vel_z[id] = (to.z - from.z) / dt_s;
+}
+
+/* ponytail: looks at every body; ask the grid when things fall over by the hundred */
+void bodies_wake_near(Bodies *b, Vec2 at, float radius_m) {
+    for (BodyId id = 0; id < b->slot_end; id++) {
+        Vec2 away = { b->pos_x[id] - at.x, b->pos_y[id] - at.y };
+        if ((b->flags[id] & BODY_ASLEEP) && vec2_len(away) <= radius_m + b->radius_m[id]) {
+            body_wake(b, id);
+        }
+    }
 }
 
 Vec3 bodies_pos_at(const Bodies *b, BodyId id, float alpha) {
@@ -102,7 +130,7 @@ Vec3 bodies_pos_at(const Bodies *b, BodyId id, float alpha) {
 }
 
 /* the order of the awake and free lists too: it decides the order of the impacts and which slot
- * the next body gets. Not prev_*: only drawing reads it. */
+ * the next body gets; and what each contact carried. Not prev_*: only drawing reads it. */
 uint32_t bodies_hash(const Bodies *b) {
     uint32_t hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, &b->capacity, sizeof b->capacity);
     hash = fnv1a_bytes(hash, &b->slot_end, sizeof b->slot_end);
@@ -114,7 +142,7 @@ uint32_t bodies_hash(const Bodies *b) {
             hash = body_hash(hash, b, id);
         }
     }
-    return hash;
+    return meetings_hash(hash, b);
 }
 
 /* one block, carved into the arrays: floats, then ints, then bytes, so each
@@ -124,7 +152,8 @@ static bool allocate_arrays(Bodies *b) {
                          &b->prev_y,   &b->prev_z,     &b->vel_x,       &b->vel_y,
                          &b->vel_z,    &b->spin_x,     &b->spin_y,      &b->spin_z,
                          &b->radius_m, &b->drag_per_m, &b->roll_factor, &b->restitution,
-                         &b->friction, &b->still_s,    &b->mass_kg };
+                         &b->friction, &b->still_s,    &b->mass_kg,     &b->push_x,
+                         &b->push_y,   &b->push_z,     &b->spent_s,     &b->shaft_m };
     int32_t **ints[] = { &b->awake, &b->free_slots };
     uint8_t **bytes[] = { &b->flags };
     size_t n = (size_t)b->capacity;
@@ -150,10 +179,10 @@ static bool allocate_arrays(Bodies *b) {
 
 static uint32_t body_hash(uint32_t hash, const Bodies *b, BodyId id) {
     const float state[] = {
-        b->pos_x[id],      b->pos_y[id],       b->pos_z[id],       b->vel_x[id],
-        b->vel_y[id],      b->vel_z[id],       b->spin_x[id],      b->spin_y[id],
-        b->spin_z[id],     b->still_s[id],     b->radius_m[id],    b->mass_kg[id],
-        b->drag_per_m[id], b->roll_factor[id], b->restitution[id], b->friction[id],
+        b->pos_x[id],    b->pos_y[id],   b->pos_z[id],      b->vel_x[id],       b->vel_y[id],
+        b->vel_z[id],    b->spin_x[id],  b->spin_y[id],     b->spin_z[id],      b->still_s[id],
+        b->radius_m[id], b->mass_kg[id], b->drag_per_m[id], b->roll_factor[id], b->restitution[id],
+        b->friction[id], b->shaft_m[id],
     };
     hash = fnv1a_bytes(hash, &id, sizeof id);
     hash = fnv1a_bytes(hash, state, sizeof state);
@@ -203,10 +232,11 @@ static void write_spawn(Bodies *b, BodyId id, const BodySpawn *spawn) {
     b->friction[id] = spawn->friction;
     b->still_s[id] = 0;
     b->mass_kg[id] = spawn->mass_kg;
+    b->shaft_m[id] = can_roll ? 0 : spawn->height_m - 2 * spawn->radius_m;
     b->flags[id] = (uint8_t)(BODY_ALIVE | (spawn->kinematic ? BODY_KINEMATIC : 0));
 }
 
-static void wake(Bodies *b, BodyId id) {
+void body_wake(Bodies *b, BodyId id) {
     b->still_s[id] = 0;
     if (b->flags[id] & BODY_ASLEEP) {
         b->flags[id] &= (uint8_t)~BODY_ASLEEP;

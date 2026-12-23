@@ -21,7 +21,8 @@ static bool stone_box(const Stones *s, BodyId id, float alpha, FigureBox *out);
 
 bool stones_init(Stones *s) {
     *s = (Stones){ 0 };
-    return bodies_init(&s->bodies, &(BodiesConfig){ STONES_MAX, AIR_DENSITY_KGM3 });
+    return bodies_init(&s->bodies, &(BodiesConfig){ .capacity = STONES_MAX,
+                                                    .air_density_kgm3 = AIR_DENSITY_KGM3 });
 }
 
 void stones_shutdown(Stones *s) {
@@ -39,7 +40,7 @@ void stones_throw(Stones *s, const Entity *thrower, Vec2 aim, float charge_s) {
 
 void stones_step(Stones *s, const Terrain *terrain, float dt_s) {
     SurfaceQuery grass = surface_uniform(&SHORT_GRASS);
-    bodies_step(&s->bodies, terrain, &grass, dt_s);
+    bodies_step(&s->bodies, &(BodySurroundings){ terrain, &grass, NULL }, dt_s);
 }
 
 uint32_t stones_hash(const Stones *s) {

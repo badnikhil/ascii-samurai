@@ -89,7 +89,7 @@ static float rebound_speed_mps(BodiesFixture *f, const SurfaceQuery *surface, Bo
     BodyId id = bodies_add(&f->bodies, &stone);
     int32_t steps = 0;
     do { /* step first: the list still holds the impacts of whatever was dropped before */
-        bodies_step(&f->bodies, &f->ground, surface, SIM_DT_S);
+        bodies_step(&f->bodies, &(BodySurroundings){ &f->ground, surface, NULL }, SIM_DT_S);
     } while (f->bodies.impact_count == 0 && ++steps < 2 * SIM_HZ);
     /* the step ended a moment after the impact, a little higher and slower: v0^2 = v^2 + 2 g h */
     float risen_m = f->bodies.pos_z[id] - STONE_RADIUS_M, rising_mps = f->bodies.vel_z[id];

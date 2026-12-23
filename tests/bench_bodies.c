@@ -41,7 +41,8 @@ BENCH(bodies_step, "bodies_step (200 thrown at the hill, 11 s)", BENCH_PART, THR
     Terrain hill = { 0 };
     Bodies bodies = { 0 };
     if (terrain_init(&hill, POSTS, POSTS) &&
-        bodies_init(&bodies, &(BodiesConfig){ THROWN_BODIES, AIR_DENSITY_KGM3 })) {
+        bodies_init(&bodies, &(BodiesConfig){ .capacity = THROWN_BODIES,
+                                              .air_density_kgm3 = AIR_DENSITY_KGM3 })) {
         terrain_add_hill(&hill, (Vec2){ 64, 64 }, 2.5f, 9);
         SurfaceQuery soil = surface_uniform(&SURFACE_HARD_SOIL);
         Rng rng;
@@ -52,7 +53,7 @@ BENCH(bodies_step, "bodies_step (200 thrown at the hill, 11 s)", BENCH_PART, THR
         }
         while (bench_next_frame(bench)) {
             bench_begin(bench);
-            bodies_step(&bodies, &hill, &soil, SIM_DT_S);
+            bodies_step(&bodies, &(BodySurroundings){ &hill, &soil, NULL }, SIM_DT_S);
             bench_end(bench);
         }
         char note[BENCH_NOTE_CHARS];
@@ -91,7 +92,8 @@ static void time_pool(Bench *bench, PoolLine line) {
     Terrain slope = { 0 };
     Bodies pool = { 0 };
     if (terrain_init(&slope, POSTS, POSTS) &&
-        bodies_init(&pool, &(BodiesConfig){ line.bodies, AIR_DENSITY_KGM3 })) {
+        bodies_init(&pool, &(BodiesConfig){ .capacity = line.bodies,
+                                            .air_density_kgm3 = AIR_DENSITY_KGM3 })) {
         bool level = line.state == STATE_ASLEEP; /* they fall asleep during the warm-up */
         for (int32_t i = 0; !level && i < POSTS * POSTS; i++) {
             slope.height[i] = -ROLL_SLOPE * (float)(i % POSTS);
@@ -103,7 +105,7 @@ static void time_pool(Bench *bench, PoolLine line) {
             }
             bench_begin(bench);
             for (int32_t i = 0; i < line.steps_per_frame; i++) {
-                bodies_step(&pool, &slope, &surface, SIM_DT_S);
+                bodies_step(&pool, &(BodySurroundings){ &slope, &surface, NULL }, SIM_DT_S);
             }
             bench_end(bench);
         }

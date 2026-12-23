@@ -1,9 +1,8 @@
 /* bodies: the pool of rigid bodies. Spheres and upright capsules fly under
- * gravity and the drag of still air and meet the terrain with impulses:
- * restitution, Coulomb friction, rolling and rolling resistance, then rest and
- * sleep. Everything is SI. A body's position is the centre of its sphere, or of
- * a capsule's lower cap; it rests with that point radius_m straight above the
- * ground.
+ * gravity and the drag of still air and meet the terrain, the static colliders
+ * and each other with impulses: restitution, Coulomb friction, rolling and
+ * rolling resistance, then rest and sleep. Everything is SI. A body's position is the centre of its
+ * sphere, or of a capsule's lower cap; it rests with that point radius_m straight above the ground.
  *
  * Flight is integrated exactly (a parabola under constant gravity, any step
  * length); drag is applied as its exact solution over each half step, so it is
@@ -13,7 +12,10 @@
  * impact is placed at the time the path crosses the ground, and no body ends a
  * step under it. The path is tested every radius of travel, at most 64 times a
  * step: a body that moves more than 64 radii per step (115 m/s for a 3 cm
- * stone) can miss a ridge its path only grazes.
+ * stone) can miss a ridge its path only grazes. Colliders are never missed.
+ * Bodies meet each other at the time their paths cross; a path is straight
+ * within a step, so two that meet just after one of them bounced may do so a
+ * step late.
  *
  * State is one flat array per field; other modules may read the arrays and
  * change a body only through the functions below. */
@@ -22,6 +24,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "cell_grid.h"
+#include "colliders.h"
 #include "must_check.h"
 #include "surface.h"
 #include "terrain.h"
@@ -33,6 +37,8 @@
 #define BODIES_SLEEP_SPEED_MPS 0.05f
 #define BODIES_SLEEP_AFTER_S 0.5f
 #define SPHERE_DRAG_COEFFICIENT 0.47f
+/* closer than this at the start of a step, two things push on each other for the whole step */
+#define BODIES_TOUCH_M 1e-3f
 /* What the pool takes. Inside these limits no speed, spin or position can overflow. */
 #define BODIES_MAX_SPEED_MPS 1e4f /* of the centre, and of the rim from spin */
 #define BODIES_MAX_COORDINATE_M 1e6f
@@ -44,9 +50,16 @@ typedef int32_t BodyId; /* a slot of the pool; stable until the body is removed 
 
 typedef enum {
     BODY_ALIVE = 1 << 0,
-    BODY_ASLEEP = 1 << 1,    /* at rest and skipped by the step until something wakes it */
-    BODY_KINEMATIC = 1 << 2, /* moved by its owner's velocity: no gravity, drag or contact */
-    BODY_GROUNDED = 1 << 3   /* ended the step resting, sliding or rolling on the ground */
+    BODY_ASLEEP = 1 << 1, /* at rest and skipped by the step until something wakes it */
+    BODY_KINEMATIC = 1
+        << 2,               /* moved by its owner's velocity: nothing stops it, others bounce off */
+    BODY_GROUNDED = 1 << 3, /* ended the step resting, sliding or rolling on the terrain itself;
+                               not set by standing on a collider or on another body */
+    /* only within a step: */
+    BODY_MET = 1 << 4,           /* push and spent_s hold for this step */
+    BODY_NEAR_COLLIDER = 1 << 5, /* its path has to be tested against the colliders */
+    BODY_SEARCHED = 1 << 6,      /* its neighbours are listed */
+    BODY_STEP_FLAGS = BODY_MET | BODY_NEAR_COLLIDER | BODY_SEARCHED
 } BodyFlag;
 
 typedef struct {
@@ -73,7 +86,17 @@ typedef struct { /* a landing hard enough to matter, one per impact */
 typedef struct {
     int32_t capacity;
     float air_density_kgm3; /* 0 = vacuum: no drag */
+    bool meet; /* bodies bounce off and lie on each other; off for a crowd that only meets the
+                  ground and the colliders */
 } BodiesConfig;
+
+typedef struct { /* what does not move, borrowed for a step */
+    const Terrain *terrain;
+    const SurfaceQuery *surface;
+    const Colliders *colliders; /* NULL = none */
+} BodySurroundings;
+
+typedef struct BodyMeetings BodyMeetings; /* scratch of a step, see bodies_meet.c */
 
 typedef struct {
     /* read and written by the step, in this order */
@@ -86,12 +109,19 @@ typedef struct {
     float *roll_factor; /* m r^2 / I: 2.5 for a solid sphere, 0 for a capsule */
     float *restitution, *friction;
     float *still_s; /* time at rest so far, towards sleep */
+    /* only for a body with BODY_MET: what others push it with this step, and how much of the step
+     * it has already moved */
+    float *push_x, *push_y, *push_z; /* m/s^2 */
+    float *spent_s;
     /* read by impacts, views and other modules */
     float *mass_kg;
+    float *shaft_m;      /* from the centre of the lower cap to that of the upper; 0 = sphere */
     int32_t *awake;      /* slots the step visits, awake_count of them, in wake order */
     int32_t *free_slots; /* released slots, free_count of them, reused last-in first-out */
     uint8_t *flags;      /* BodyFlag bits */
     void *storage;       /* the one allocation behind every array above */
+    CellGrid near;       /* where every body is, when they meet each other */
+    BodyMeetings *meetings;
     int32_t capacity;
     int32_t slot_end; /* one past the highest slot ever used: the range to scan for BODY_ALIVE */
     int32_t count, awake_count, free_count;
@@ -99,6 +129,8 @@ typedef struct {
     float air_density_kgm3;
     GroundImpact impacts[BODIES_IMPACT_CAPACITY]; /* this step's, cleared by the next step */
     int32_t impact_count, dropped_impacts;
+    int32_t dropped_meetings; /* neighbours left out because a list was full */
+    bool meet;
 } Bodies;
 
 MUST_CHECK bool bodies_init(Bodies *b, const BodiesConfig *config); /* all memory is taken here */
@@ -114,12 +146,18 @@ BodyId bodies_add(Bodies *b, const BodySpawn *spawn);
 void bodies_remove(Bodies *b, BodyId id);
 
 /* one fixed step: clears the impact list, moves every awake body, refills the list */
-void bodies_step(Bodies *b, const Terrain *terrain, const SurfaceQuery *surface, float dt_s);
+void bodies_step(Bodies *b, const BodySurroundings *around, float dt_s);
 
 /* Both wake the body. False, and nothing changed, when it would then move faster than
  * BODIES_MAX_SPEED_MPS or its speed would not be a number. */
 bool bodies_apply_impulse(Bodies *b, BodyId id, Vec3 impulse_ns); /* at the centre */
 bool bodies_set_velocity(Bodies *b, BodyId id, Vec3 vel_mps);
+
+/* a kinematic body goes from `from` to `to` in the next step, and what it meets feels that speed */
+void bodies_carry(Bodies *b, BodyId id, Vec3 from, Vec3 to, float dt_s);
+/* wakes all that sleeps within radius_m of `at`, at any height: for whoever takes away a collider
+ */
+void bodies_wake_near(Bodies *b, Vec2 at, float radius_m);
 
 Vec3 bodies_pos_at(const Bodies *b, BodyId id, float alpha); /* alpha 0 = previous step, 1 = now */
 uint32_t bodies_hash(const Bodies *b); /* all that decides the steps and adds to come */
