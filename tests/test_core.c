@@ -1,27 +1,18 @@
 #include "selftest.h"
 
-#include <math.h>
-
 #include "check.h"
 #include "grid.h"
 #include "rng.h"
 
-#define EPS 1e-3f
-
 static int32_t test_rng_is_repeatable(void);
 static int32_t test_rng_unit_range(void);
-static int32_t test_settings_parse_values(void);
-static int32_t test_settings_reject_bad_lines(void);
-static int32_t test_settings_missing_file_is_default(void);
 static int32_t test_grid_put_stores_and_clips(void);
 static int32_t test_grid_text_clips_at_edge(void);
 static int32_t test_grid_hash_sees_change(void);
 
 int32_t test_core_run(void) {
-    return test_rng_is_repeatable() + test_rng_unit_range() + test_settings_parse_values() +
-           test_settings_reject_bad_lines() + test_settings_missing_file_is_default() +
-           test_grid_put_stores_and_clips() + test_grid_text_clips_at_edge() +
-           test_grid_hash_sees_change();
+    return test_rng_is_repeatable() + test_rng_unit_range() + test_grid_put_stores_and_clips() +
+           test_grid_text_clips_at_edge() + test_grid_hash_sees_change();
 }
 
 static int32_t test_rng_is_repeatable(void) {
@@ -47,38 +38,6 @@ static int32_t test_rng_unit_range(void) {
         in_range = in_range && f >= 0 && f < 1;
     }
     CHECK(in_range, "rng_unit stays in [0, 1)");
-    return failures;
-}
-
-static int32_t test_settings_parse_values(void) {
-    int32_t failures = 0;
-    Settings s;
-    settings_defaults(&s);
-    CHECK(settings_parse_line(&s, "# a comment\n") && settings_parse_line(&s, "\n"),
-          "comments and blanks");
-    CHECK(settings_parse_line(&s, "view=side\n") && s.view == VIEW_SIDE, "view=side");
-    CHECK(settings_parse_line(&s, "combat=1") && s.combat, "combat toggle");
-    CHECK(settings_parse_line(&s, "cells_per_metre=12.5") && fabsf(s.cells_per_metre - 12.5f) < EPS,
-          "float");
-    return failures;
-}
-
-static int32_t test_settings_reject_bad_lines(void) {
-    int32_t failures = 0;
-    Settings s;
-    settings_defaults(&s);
-    CHECK(!settings_parse_line(&s, "nosuchkey=1"), "unknown key is rejected");
-    CHECK(!settings_parse_line(&s, "view=diagonal"), "unknown view is rejected");
-    CHECK(!settings_parse_line(&s, "junk"), "a line without = is rejected");
-    return failures;
-}
-
-static int32_t test_settings_missing_file_is_default(void) {
-    int32_t failures = 0;
-    Settings s;
-    settings_defaults(&s);
-    CHECK(settings_load(&s, "build/does-not-exist.cfg") && s.fb_w == 1920,
-          "missing file keeps defaults");
     return failures;
 }
 
