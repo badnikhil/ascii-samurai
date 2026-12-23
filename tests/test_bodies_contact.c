@@ -382,7 +382,8 @@ static float apex_after_first_bounce(BodiesFixture *f, int32_t rate_hz) {
     float apex_z = 0;
     bool bounced = false;
     for (int32_t i = 0; i < 2 * rate_hz; i++) {
-        bodies_step(&f->bodies, &f->ground, &f->surface, 1.0f / (float)rate_hz);
+        bodies_step(&f->bodies, &(BodySurroundings){ &f->ground, &f->surface, NULL },
+                    1.0f / (float)rate_hz);
         bounced = bounced || f->bodies.impact_count > 0;
         apex_z = bounced ? fmaxf(apex_z, f->bodies.pos_z[id]) : 0;
     }

@@ -27,7 +27,8 @@ typedef struct { /* how draw_one_figure looks at its figure */
 } Shot;
 
 static const float ZOOM_CPM[ZOOM_STEPS] = { 8, 16, 32 };
-static const FigureBox GHOST_BOX = { { 20.4f, 19, 0 }, 0.3f, 2.0f, GHOST_BRIGHTNESS, CELL_GHOST };
+static const FigureBox GHOST_BOX = { { 20.4f, 19, 0 }, 0.3f,       2.0f,
+                                     GHOST_BRIGHTNESS, CELL_GHOST, FIGURE_PERSON };
 static const Cell INK = { 'x' - GLYPH_FIRST, 9, 9, 9 };
 
 static ViewScene scene_looking_at(const Sim *sim, const Camera *camera, Vec3 focus);
@@ -201,8 +202,9 @@ TEST(figure_depth_runs_from_its_feet_towards_its_head) {
         ViewFrame f = view_frame_make((ViewKind)v, &scene, &out.world);
         ScreenPos feet = view_project(&f, feet_at), head = view_project(&f, head_at);
         grid_clear(&out.fine);
-        draw_figure_box(&out.fine, &f,
-                        (FigureBox){ feet_at, FIGURE_RADIUS_M, FIGURE_HEIGHT_M, 1, 0 });
+        draw_figure_box(
+            &out.fine, &f,
+            (FigureBox){ feet_at, FIGURE_RADIUS_M, FIGURE_HEIGHT_M, 1, 0, FIGURE_PERSON });
         float nearest_m = DEPTH_FAR_M, farthest_m = -DEPTH_FAR_M;
         for (int32_t i = 0; i < out.fine.cols * out.fine.rows; i++) {
             if (out.fine.cells[i].glyph != GLYPH_NONE) {
@@ -222,8 +224,8 @@ TEST(figure_depth_runs_from_its_feet_towards_its_head) {
 TEST(figures_hide_each_other_in_any_draw_order) {
     Camera camera = { { 20, 20, 0 }, { 20, 20, 0 }, 16 };
     ViewScene scene = scene_looking_at(level_ground(), &camera, (Vec3){ 20, 20, 0 });
-    FigureBox near_box = { { 20, 19.5f, 0 }, 0.3f, 1.0f, 1, 0 };
-    FigureBox far_box = { { 20.2f, 20.2f, 0 }, 0.3f, 1.7f, 0.5f, 0 };
+    FigureBox near_box = { { 20, 19.5f, 0 }, 0.3f, 1.0f, 1, 0, FIGURE_PERSON };
+    FigureBox far_box = { { 20.2f, 20.2f, 0 }, 0.3f, 1.7f, 0.5f, 0, FIGURE_PERSON };
     ViewOut a, b;
     REQUIRE(view_out_init(&a, SCREEN_COLS, SCREEN_ROWS));
     if (!CHECK(view_out_init(&b, SCREEN_COLS, SCREEN_ROWS))) {
@@ -630,7 +632,8 @@ static int32_t bare_figure_cells(Shot shot, ViewOut *out) {
     ViewScene scene = scene_looking_at(level_ground(), &camera, feet);
     ViewFrame f = view_frame_make(shot.kind, &scene, &out->world);
     grid_clear(&out->fine);
-    draw_figure_box(&out->fine, &f, (FigureBox){ feet, FIGURE_RADIUS_M, shot.height_m, 1, 0 });
+    draw_figure_box(&out->fine, &f,
+                    (FigureBox){ feet, FIGURE_RADIUS_M, shot.height_m, 1, 0, FIGURE_PERSON });
     return ink_count(&out->fine);
 }
 
