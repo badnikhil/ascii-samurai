@@ -49,7 +49,13 @@ bool settings_load(Settings *s, const char *path) {
     int32_t line_no = 0;
     while (fgets(line, sizeof line, f)) {
         line_no++;
-        if (!settings_parse_line(s, line)) {
+        if (settings_parse_line(s, line)) {
+            continue;
+        }
+        if (input_config_owns(line)) { /* a bad key line never stops the game from starting */
+            fprintf(stderr, "%s:%d: warning: bad key setting, the default is used: %s", path,
+                    line_no, line);
+        } else {
             fprintf(stderr, "%s:%d: bad setting: %s", path, line_no, line);
             ok = false;
         }

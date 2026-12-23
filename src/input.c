@@ -181,6 +181,7 @@ struct InputState {
 
 static bool parse_deadzone(InputConfig *config, const char *value);
 static void unbind_action(InputConfig *config, Action action);
+static void bind_default_keys(InputConfig *config, Action action);
 static bool bind_key_list(InputConfig *config, Action action, const char *list);
 static Key key_from_name(const char *name, size_t name_chars);
 static void action_goes_down(InputState *state, Action action);
@@ -197,14 +198,14 @@ void input_config_defaults(InputConfig *config) {
         config->action_of_key[key] = ACT_COUNT;
     }
     for (int32_t action = 0; action < ACT_COUNT; action++) {
-        for (int32_t slot = 0; slot < ACTION_DEFAULT_KEYS; slot++) {
-            Key key = ACTIONS[action].default_keys[slot];
-            if (key != KEY_NONE) {
-                config->action_of_key[key] = (uint8_t)action;
-            }
-        }
+        bind_default_keys(config, (Action)action);
     }
     config->stick_deadzone = STICK_DEADZONE_DEFAULT;
+}
+
+bool input_config_owns(const char *key) {
+    return !strncmp(key, KEY_SETTING_PREFIX, strlen(KEY_SETTING_PREFIX)) ||
+           !strncmp(key, DEADZONE_SETTING, strlen(DEADZONE_SETTING));
 }
 
 bool input_config_parse(InputConfig *config, const char *key, const char *value) {
@@ -219,13 +220,16 @@ bool input_config_parse(InputConfig *config, const char *key, const char *value)
     if (action == ACT_COUNT) {
         return false;
     }
-    InputConfig rebound = *config; /* built aside, so a bad list leaves `config` as it was */
+    InputConfig rebound = *config; /* built aside: a bad list may have bound its first keys */
     unbind_action(&rebound, action);
-    if (strcmp(value, NO_KEYS_VALUE) != 0 && !bind_key_list(&rebound, action, value)) {
-        return false;
+    bool understood = !strcmp(value, NO_KEYS_VALUE) || bind_key_list(&rebound, action, value);
+    if (understood) {
+        *config = rebound;
+    } else {
+        unbind_action(config, action);
+        bind_default_keys(config, action);
     }
-    *config = rebound;
-    return true;
+    return understood;
 }
 
 void input_config_format_keys(const InputConfig *config, Action action, char *out,
@@ -346,6 +350,7 @@ static bool parse_deadzone(InputConfig *config, const char *value) {
     char *end;
     float deadzone = strtof(value, &end);
     if (end == value || *end || !(deadzone >= 0.0f && deadzone <= STICK_DEADZONE_MAX)) {
+        config->stick_deadzone = STICK_DEADZONE_DEFAULT;
         return false; /* the negated test also rejects NaN */
     }
     config->stick_deadzone = deadzone;
@@ -356,6 +361,15 @@ static void unbind_action(InputConfig *config, Action action) {
     for (int32_t key = 0; key < KEY_COUNT; key++) {
         if (config->action_of_key[key] == action) {
             config->action_of_key[key] = ACT_COUNT;
+        }
+    }
+}
+
+static void bind_default_keys(InputConfig *config, Action action) {
+    for (int32_t slot = 0; slot < ACTION_DEFAULT_KEYS; slot++) {
+        Key key = ACTIONS[action].default_keys[slot];
+        if (key != KEY_NONE) {
+            config->action_of_key[key] = (uint8_t)action;
         }
     }
 }

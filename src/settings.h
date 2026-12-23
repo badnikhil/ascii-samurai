@@ -22,6 +22,8 @@ typedef struct {
 
 void settings_defaults(Settings *s);
 MUST_CHECK bool settings_parse_line(Settings *s,
-                                    const char *line);        /* false on an unknown key or value */
-MUST_CHECK bool settings_load(Settings *s, const char *path); /* missing file: defaults, true */
+                                    const char *line); /* false on an unknown key or value */
+/* a missing file gives the defaults and true; a bad key_ or pad_ line is a warning and its
+ * default, still true */
+MUST_CHECK bool settings_load(Settings *s, const char *path);
 #endif

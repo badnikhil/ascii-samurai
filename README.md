@@ -55,7 +55,8 @@ A tap acts once and a held key does not repeat, at any display rate. The debug k
 
 To rebind, add `key_<name>=<key>[,<key>...]` lines to `settings.cfg`, for example `key_jump=j,pad_a`. The
 listed keys replace the action's keys, a key taken from another action leaves that action without it,
-and `none` leaves an action without keys. Keys are named for their place on a US keyboard: `a`..`z`,
+and `none` leaves an action without keys. A key line that cannot be read prints a warning with
+its line number and that action keeps its default keys; the game still starts. Keys are named for their place on a US keyboard: `a`..`z`,
 `0`..`9`, `f1`..`f12`, `space tab escape enter backspace lshift rshift lctrl rctrl lalt ralt up down left
 right comma period slash semicolon quote lbracket rbracket minus equals backslash grave`, and on a
 gamepad `pad_a pad_b pad_x pad_y pad_back pad_start pad_lstick pad_rstick pad_lshoulder pad_rshoulder

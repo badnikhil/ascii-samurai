@@ -179,9 +179,12 @@ typedef struct {
 typedef struct InputState InputState;
 
 void input_config_defaults(InputConfig *config);
+/* true for a settings.cfg key (or a whole "key=value" line) that is this module's to read */
+bool input_config_owns(const char *key);
 /* one settings.cfg pair: "key_<action>" = "<key>[,<key>...]" or "none", or "pad_deadzone".
  * The listed keys replace the action's keys and are taken from any action that had them.
- * False, with `config` untouched, when the key or the value is not understood. */
+ * False when it is not understood: a bad value puts that action (or the dead zone) back to
+ * its default, an unknown key changes nothing. */
 MUST_CHECK bool input_config_parse(InputConfig *config, const char *key, const char *value);
 /* the value input_config_parse reads back, e.g. "w,up,pad_up"; cut short if `out` is small */
 void input_config_format_keys(const InputConfig *config, Action action, char *out, size_t out_size);

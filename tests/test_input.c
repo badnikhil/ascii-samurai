@@ -1,6 +1,7 @@
 #include "selftest.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -11,6 +12,7 @@
 
 #define EPS 1e-5f
 #define NAME_CHARS 64
+#define KEYS_FILE_PATH "build/test-input-keys.cfg"
 #define TAP_COUNT 100
 #define TAP_FIRST_S 0.05
 #define TAP_EVERY_S 0.137 /* lands the taps on every phase of a 144, 60 or 30 Hz frame */
@@ -45,7 +47,8 @@ static int32_t test_every_action_has_its_own_name(void);
 static int32_t test_default_keys(void);
 static int32_t test_every_key_name_reads_back(void);
 static int32_t test_rebinding_replaces_and_takes_keys(void);
-static int32_t test_bad_binding_is_rejected_whole(void);
+static int32_t test_bad_binding_is_rejected(void);
+static int32_t test_bad_key_list_puts_the_default_keys_back(void);
 static int32_t test_deadzone_setting_is_range_checked(void);
 static int32_t test_key_down_is_pressed_for_one_step(void);
 static int32_t test_key_up_is_released_for_one_step(void);
@@ -71,6 +74,7 @@ static int32_t test_every_press_seen_once_at_60_hz(void);
 static int32_t test_flick_is_pressed_once_and_held(void);
 static int32_t test_held_key_repeats_nothing(void);
 static int32_t test_settings_line_rebinds_a_key(void);
+static int32_t test_bad_key_lines_in_the_file_still_start_the_game(void);
 static int32_t test_move_keys_mean_the_same_in_both_views(void);
 static Vec3 marker_walk(Scene *scene, InputState *state, Key key);
 static InputState *default_state(void);
@@ -84,9 +88,9 @@ static int32_t check_taps_seen_once(double display_hz);
 int32_t test_input_run(void) {
     return test_every_action_has_its_own_name() + test_default_keys() +
            test_every_key_name_reads_back() + test_rebinding_replaces_and_takes_keys() +
-           test_bad_binding_is_rejected_whole() + test_deadzone_setting_is_range_checked() +
-           test_key_down_is_pressed_for_one_step() + test_key_up_is_released_for_one_step() +
-           test_tap_inside_a_step_is_held_for_one() +
+           test_bad_binding_is_rejected() + test_bad_key_list_puts_the_default_keys_back() +
+           test_deadzone_setting_is_range_checked() + test_key_down_is_pressed_for_one_step() +
+           test_key_up_is_released_for_one_step() + test_tap_inside_a_step_is_held_for_one() +
            test_release_and_press_inside_a_step_are_both_seen() + test_key_repeat_adds_no_edge() +
            test_second_key_of_an_action_adds_no_edge() + test_unbound_key_does_nothing() +
            test_stall_keeps_two_taps_and_ends_released() + test_frame_pressed_lasts_one_frame() +
@@ -98,6 +102,7 @@ int32_t test_input_run(void) {
            test_no_press_lost_at_144_hz() + test_no_press_doubled_at_30_hz() +
            test_every_press_seen_once_at_60_hz() + test_flick_is_pressed_once_and_held() +
            test_held_key_repeats_nothing() + test_settings_line_rebinds_a_key() +
+           test_bad_key_lines_in_the_file_still_start_the_game() +
            test_move_keys_mean_the_same_in_both_views();
 }
 
@@ -168,7 +173,7 @@ static int32_t test_rebinding_replaces_and_takes_keys(void) {
     return failures;
 }
 
-static int32_t test_bad_binding_is_rejected_whole(void) {
+static int32_t test_bad_binding_is_rejected(void) {
     int32_t failures = 0;
     InputConfig config, untouched;
     input_config_defaults(&config);
@@ -181,7 +186,23 @@ static int32_t test_bad_binding_is_rejected_whole(void) {
     CHECK(!input_config_parse(&config, "key_jump", ",j"), "leading comma");
     CHECK(!input_config_parse(&config, "key_jump", "J"), "names are lower case");
     CHECK(!input_config_parse(&config, "key_jump", "j,hyperspace"), "one bad key in a list");
-    CHECK(!memcmp(&config, &untouched, sizeof config), "a rejected line changes nothing");
+    CHECK(!memcmp(&config, &untouched, sizeof config), "rejected lines leave the defaults");
+    return failures;
+}
+
+static int32_t test_bad_key_list_puts_the_default_keys_back(void) {
+    int32_t failures = 0;
+    InputConfig config;
+    input_config_defaults(&config);
+    char names[NAME_CHARS];
+    CHECK(input_config_parse(&config, "key_jump", "j"), "a good line rebinds jump to J");
+    CHECK(!input_config_parse(&config, "key_jump", "space,hyperspace"), "a bad line is rejected");
+    input_config_format_keys(&config, ACT_JUMP, names, sizeof names);
+    CHECK(!strcmp(names, "space,pad_a"), "and jump has its default keys again, not J");
+    CHECK(config.action_of_key[KEY_W] == ACT_MOVE_NORTH, "other actions are as they were");
+    CHECK(input_config_parse(&config, "key_attack", "space"), "attack takes Space");
+    CHECK(!input_config_parse(&config, "key_fly", "space"), "an unknown action is rejected");
+    CHECK(config.action_of_key[KEY_SPACE] == ACT_ATTACK, "and takes no key from anyone");
     return failures;
 }
 
@@ -197,7 +218,7 @@ static int32_t test_deadzone_setting_is_range_checked(void) {
     CHECK(!input_config_parse(&config, "pad_deadzone", "nan"), "not a number");
     CHECK(!input_config_parse(&config, "pad_deadzone", "0.2x"), "trailing junk");
     CHECK(!input_config_parse(&config, "pad_deadzone", ""), "empty");
-    CHECK(fabsf(config.stick_deadzone - 0.35f) < EPS, "a rejected value changes nothing");
+    CHECK(fabsf(config.stick_deadzone - 0.24f) < EPS, "a rejected value puts the default back");
     return failures;
 }
 
@@ -541,6 +562,26 @@ static int32_t test_settings_line_rebinds_a_key(void) {
               fabsf(settings.input.stick_deadzone - 0.3f) < EPS,
           "pad_deadzone is a setting");
     CHECK(!settings_parse_line(&settings, "key_jump=hyperspace\n"), "a bad key fails the line");
+    return failures;
+}
+
+/* prints three warnings naming build/test-input-keys.cfg on stderr */
+static int32_t test_bad_key_lines_in_the_file_still_start_the_game(void) {
+    int32_t failures = 0;
+    FILE *file = fopen(KEYS_FILE_PATH, "w");
+    if (!file) {
+        CHECK(false, "cannot write the settings file");
+        return failures;
+    }
+    fputs("view=side\nkey_jump=hyperspace\nkey_fly=f\npad_deadzone=7\nkey_attack=u\n", file);
+    fclose(file);
+    Settings settings;
+    settings_defaults(&settings);
+    CHECK(settings_load(&settings, KEYS_FILE_PATH), "the file loads: the game would start");
+    CHECK(settings.input.action_of_key[KEY_SPACE] == ACT_JUMP, "jump keeps its default key");
+    CHECK(fabsf(settings.input.stick_deadzone - 0.24f) < EPS, "the dead zone keeps its default");
+    CHECK(settings.view == VIEW_SIDE && settings.input.action_of_key[KEY_U] == ACT_ATTACK,
+          "the good lines around the bad ones are applied");
     return failures;
 }
 
