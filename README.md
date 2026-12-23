@@ -29,7 +29,8 @@ works with a warning). Run everything from the repo root.
 
 `settings.cfg` (key=value) holds the framebuffer size, cell size, cells per metre, fullscreen, the start
 view, the seed, the feature toggles (`combat=0`) and the key bindings. Command-line flags override it for
-one run.
+one run. It is your own file: git ignores it, and there is none until you change something in the pause
+menu's settings (see "Settings file").
 
 ## Keys
 
@@ -149,4 +150,10 @@ warning with the file and the line, and that key takes its default:
 
 On/off keys take `1`/`0`, `true`/`false`, `yes`/`no` or `on`/`off`. Out-of-range numbers are rejected, not
 clamped. A key set twice takes its last line (with a warning). A missing key, or no file at all, means the
-defaults. `make atlas` bakes glyphs for 6x12 and 12x24 cells; any other cell size starts the game at 6x12.
+defaults.
+
+The first change in the pause menu's settings writes the file, with every key, what it allows and its default
+in a comment above it. To start one by hand, write only the lines you want to change, for example
+`cells_per_metre=12`.
+
+`make atlas` bakes glyphs for 6x12 and 12x24 cells; any other cell size starts the game at 6x12.

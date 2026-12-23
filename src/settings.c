@@ -84,7 +84,10 @@ typedef char rows_fit_setting_rows[ROW_COUNT <= SETTINGS_ROWS_MAX ? 1 : -1];
 static const char FILE_HEADER[] =
     "# ascii-samurai settings: key=value, one per line; a line that starts with '#' is a\n"
     "# comment. A missing key keeps its default. A bad value is reported at start-up and its\n"
-    "# default is used; the game still starts.\n";
+    "# default is used; the game still starts.\n"
+    "# Keys: key_<action>=<key>[,<key>...] replaces that action's keys, none unbinds it. The\n"
+    "# names are in the README. For example, without the '#':\n"
+    "#key_jump=space,pad_a\n";
 static const char BYTE_ORDER_MARK[] = "\xEF\xBB\xBF";
 static const char TRUE_WORDS[] = "1|true|yes|on";
 static const char FALSE_WORDS[] = "0|false|no|off";
