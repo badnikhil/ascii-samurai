@@ -35,6 +35,7 @@ static NoiseRow bench_row(int32_t row);
 static uint32_t output_bits(void);
 static uint32_t fold_bits(uint32_t hash, const float *values, int32_t count);
 
+/* file scope because a TimedFn takes no argument; one bench, one thread */
 static float points[POINTS][2];
 static float row_out[ROW_SAMPLES];
 static float sink; /* keeps the timed sums alive */

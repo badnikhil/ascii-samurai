@@ -16,6 +16,7 @@ static int32_t test_noise_scene_pans_at_walk_and_run_speed(void);
 static int32_t test_noise_scene_topdown_brightness_is_the_field(void);
 static int32_t test_noise_scene_side_profile_is_the_field(void);
 static int32_t test_noise_scene_draw_is_repeatable_and_seeded(void);
+static int32_t test_noise_scene_caption_names_the_field(void);
 static uint8_t level_of(float value);
 static uint32_t drawn_hash(uint32_t seed, ViewKind view);
 
@@ -23,7 +24,8 @@ int32_t test_noise_scene_run(void) {
     return test_noise_scene_pans_at_walk_and_run_speed() +
            test_noise_scene_topdown_brightness_is_the_field() +
            test_noise_scene_side_profile_is_the_field() +
-           test_noise_scene_draw_is_repeatable_and_seeded();
+           test_noise_scene_draw_is_repeatable_and_seeded() +
+           test_noise_scene_caption_names_the_field();
 }
 
 static int32_t test_noise_scene_pans_at_walk_and_run_speed(void) {
@@ -56,7 +58,7 @@ static int32_t test_noise_scene_topdown_brightness_is_the_field(void) {
     }
     noise_scene_draw(&n, &lens, 1.0f, &out);
     bool matches = true;
-    for (int32_t row = 1; row < out.world.rows; row++) { /* row 0 holds the caption */
+    for (int32_t row = 0; row < out.world.rows; row++) {
         for (int32_t col = 0; col < out.world.cols; col++) {
             Vec2 at = { ((float)(col - out.world.cols / 2) + 0.5f) / CELLS_PER_METRE,
                         -((float)(row - out.world.rows / 2) + 0.5f) * CELL_ASPECT /
@@ -87,7 +89,7 @@ static int32_t test_noise_scene_side_profile_is_the_field(void) {
     for (int32_t col = 0; col < out.world.cols; col++) {
         Vec2 at = { ((float)(col - out.world.cols / 2) + 0.5f) / CELLS_PER_METRE, 0 };
         int32_t inked = 0;
-        for (int32_t row = 1; row < out.world.rows; row++) {
+        for (int32_t row = 0; row < out.world.rows; row++) {
             inked += out.world.cells[col + row * out.world.cols].r != 0;
         }
         /* 12 m at 4 rows per metre for field value 1, on 3 rows of base */
@@ -107,6 +109,23 @@ static int32_t test_noise_scene_draw_is_repeatable_and_seeded(void) {
         CHECK(drawn_hash(SEED, (ViewKind)v) != drawn_hash(SEED + 1, (ViewKind)v),
               "another seed draws another field");
     }
+    return failures;
+}
+
+static int32_t test_noise_scene_caption_names_the_field(void) {
+    int32_t failures = 0;
+    NoiseScene n;
+    noise_scene_init(&n, SEED);
+    Grid g;
+    if (!grid_init(&g, COLS, ROWS)) {
+        CHECK(false, "grid_init");
+        return failures;
+    }
+    noise_scene_draw_caption(&n, &g);
+    const Cell *caption = g.cells + 1 + 4 * g.cols; /* column 1 of row 4, under the HUD lines */
+    CHECK(caption[0].glyph == 'f' - GLYPH_FIRST && caption[3].glyph == '2' - GLYPH_FIRST,
+          "the caption starts with the name of the field, fbm2");
+    grid_free(&g);
     return failures;
 }
 

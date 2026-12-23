@@ -22,6 +22,8 @@ void noise_scene_init(NoiseScene *n, uint32_t seed);
 void noise_scene_step(NoiseScene *n, const Input *in); /* one SIM_DT_S of panning */
 /* `lens` supplies the view kind and the zoom */
 void noise_scene_draw(const NoiseScene *n, const Scene *lens, float alpha, ViewOut *out);
+/* debug overlay: one text line with the position and the distance walked */
+void noise_scene_draw_caption(const NoiseScene *n, Grid *g);
 /* the field value (0..1) the scene shows at a world point */
 float noise_scene_value(const NoiseScene *n, Vec2 at);
 #endif

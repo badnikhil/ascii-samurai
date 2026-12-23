@@ -210,6 +210,9 @@ static void app_draw(App *app, float alpha) {
     }
     if (app->args.debug) {
         draw_hud(app);
+        if (app->args.noise_scene) {
+            noise_scene_draw_caption(&app->noise, &app->out.world);
+        }
     }
     app->ms_draw = (platform_seconds() - t0) * MS_PER_S;
 }
