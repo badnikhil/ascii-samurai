@@ -12,6 +12,7 @@
 #define GAME_MINUTE_S 60.0
 #define FLAT_X_M 10.0f /* a new sim's ground is level at z = 0 */
 #define FLAT_Y_M 11.0f
+#define TILE_MIDDLE_X_M 10.0f /* where the awake ground moves on by a tile */
 #define BODY_RADIUS_M 0.3f
 #define BODY_HEIGHT_M 1.7f
 #define WALK_MPS 3.0f
@@ -93,6 +94,34 @@ TEST_F(SmallSims, step_with_the_jump_key_already_lifts_the_hero) {
     sim_step(sim, &idle); /* lands: only a grounded body can jump */
     sim_step(sim, &jump);
     CHECK_NEAR(hero->pos.z, (JUMP_MPS - GRAVITY_MPS2 * SIM_DT_S) * SIM_DT_S, JUMP_TOLERANCE_M);
+}
+
+/* also a test of the step order: the hero crosses the middle of a tile in this one step, so with
+ * the ground before the clock or the bodies it would be a step behind */
+TEST_F(SmallSims, awake_ground_follows_the_clock_and_the_hero_in_the_same_step) {
+    Sim *sim = &fixture->sim;
+    const Entity *hero = &sim->world.ents[add_hero_on_flat_ground(sim)];
+    sim->world.ents[sim->hero_entity].pos.x = TILE_MIDDLE_X_M - WALK_MPS * SIM_DT_S / 2;
+    const int32_t west_before = ground_active_rect((Vec2){ hero->pos.x, hero->pos.y }).ix0;
+    sim_step(sim, &(Input){ .move = { 1, 0 } });
+    CHECK_INT(sim->ground.active.ix0, west_before + GROUND_TILE_CELLS);
+    CHECK_NEAR(sim->ground.calendar_day, clock_calendar_day(sim_clock(sim)), 0.0);
+}
+
+TEST_F(SmallSims, awake_ground_without_a_hero_is_the_middle_of_the_map) {
+    Sim *sim = &fixture->sim;
+    sim_step(sim, &(Input){ 0 });
+    const GroundRect middle = ground_active_rect((Vec2){ SMALL_POSTS_X / 2, SMALL_POSTS_Y / 2 });
+    CHECK_INT(sim->ground.active.ix0, middle.ix0);
+    CHECK_INT(sim->ground.active.iy0, middle.iy0);
+}
+
+TEST(ground_grid_covers_the_terrain_in_whole_tiles) {
+    Sim sim;
+    REQUIRE(sim_init_with_terrain(&sim, &TEST_CONFIG, 21, 16));
+    CHECK_INT(sim.ground.cols, 24 * 4); /* 21 m need 6 tiles of 4 m */
+    CHECK_INT(sim.ground.rows, 16 * 4);
+    sim_shutdown(&sim);
 }
 
 TEST_F(SmallSims, input_moves_nothing_without_a_hero) {
@@ -183,6 +212,8 @@ TEST_F(SmallSims, sim_hash_sees_a_change_in_every_part) {
     CHECK(hash_moved(sim, &hash));
     /*  7 hero body */
     /*  8 vegetation */
+    sim->ground.calendar_day += 1.0;
+    CHECK(hash_moved(sim, &hash));
     /*  9 precipitation */
     /* 10 water */
     /* 11 ground */
@@ -208,6 +239,7 @@ TEST_F(SmallSims, each_seeded_system_hashes_apart_for_two_seeds) {
     CHECK(world_hash(&other->world) != world_hash(&sim->world));
     /*  7 hero body */
     /*  8 vegetation */
+    CHECK_INT(ground_hash(&other->ground), ground_hash(&sim->ground));
     /*  9 precipitation */
     /* 10 water */
     /* 11 ground */
@@ -223,6 +255,7 @@ TEST(failed_init_leaves_a_zeroed_sim) {
     CHECK(!sim_init_with_terrain(&sim, &TEST_CONFIG, SMALL_POSTS_X, 1));
     CHECK_INT(sim_seed(&sim), 0);
     CHECK(sim.terrain.height == NULL);
+    CHECK(sim.ground.tile_current_day == NULL);
     CHECK_INT(sim.clock.day_of_year, 0);
     sim_shutdown(&sim);
 }
@@ -255,6 +288,7 @@ TEST_F(SmallSims, shutdown_leaves_nothing_and_twice_is_harmless) {
     CHECK_INT(sim->world.nents, 0);
     CHECK_INT(sim_step_count(sim), 0);
     CHECK(sim->terrain.height == NULL);
+    CHECK(sim->ground.tile_current_day == NULL);
     sim_shutdown(sim);
 }
 

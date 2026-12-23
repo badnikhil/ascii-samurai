@@ -29,7 +29,8 @@ TEST(topdown_ground_below_the_sea_level_shows_level_water) {
     REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
     const Vec3 shore = { 40, SHORE_M, 0 };
     const Camera camera = { shore, shore, CPM };
-    view_draw(VIEW_TOPDOWN, &(ViewScene){ &sim, &camera, 1, shore }, &out);
+    view_draw(VIEW_TOPDOWN,
+              &(ViewScene){ .sim = &sim, .camera = &camera, .alpha = 1, .focus = shore }, &out);
     int32_t wrong = 0;
     for (int32_t row = 0; row < SCREEN_ROWS; row++) {
         float depth_m = out.world.depth_m[7 + row * out.world.cols];
@@ -52,7 +53,8 @@ TEST(side_sea_fills_from_its_surface_down_to_the_bed) {
     REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
     const Vec3 shore = { SHORE_M, 40, 0 };
     const Camera camera = { shore, shore, CPM };
-    view_draw(VIEW_SIDE, &(ViewScene){ &sim, &camera, 1, shore }, &out);
+    view_draw(VIEW_SIDE, &(ViewScene){ .sim = &sim, .camera = &camera, .alpha = 1, .focus = shore },
+              &out);
     int32_t surface = 0;
     while (cell_at(&out.world, 56, surface).glyph == GLYPH_NONE) {
         surface++;

@@ -27,6 +27,7 @@
     KEY(F1, "f1") KEY(F2, "f2") KEY(F3, "f3") KEY(F4, "f4") KEY(F5, "f5") KEY(F6, "f6") \
     KEY(F7, "f7") KEY(F8, "f8") KEY(F9, "f9") KEY(F10, "f10") KEY(F11, "f11") KEY(F12, "f12") \
     KEY(SPACE, "space") KEY(TAB, "tab") KEY(ESCAPE, "escape") KEY(ENTER, "enter") \
+    KEY(KP_ENTER, "kp_enter") \
     KEY(BACKSPACE, "backspace") KEY(LSHIFT, "lshift") KEY(RSHIFT, "rshift") KEY(LCTRL, "lctrl") \
     KEY(RCTRL, "rctrl") KEY(LALT, "lalt") KEY(RALT, "ralt") KEY(UP, "up") KEY(DOWN, "down") \
     KEY(LEFT, "left") KEY(RIGHT, "right") KEY(COMMA, "comma") KEY(PERIOD, "period") \
@@ -64,7 +65,7 @@ typedef enum {
     ACT_THROW,
     ACT_CROUCH,
     ACT_SIT,
-    ACT_MENU,
+    ACT_PAUSE,
     ACT_VIEW,
     ACT_ZOOM,
     ACT_MAP,
@@ -105,12 +106,12 @@ typedef struct InputState InputState;
 typedef struct InputScript InputScript;
 
 void input_config_defaults(InputConfig *config);
-/* true for a settings.cfg key (or a whole "key=value" line) that is this module's to read */
-bool input_config_owns(const char *key);
-/* one settings.cfg pair: "key_<action>" = "<key>[,<key>...]" or "none", or "pad_deadzone".
- * The listed keys replace the action's keys and are taken from any action that had them.
- * False when it is not understood: a bad value puts that action (or the dead zone) back to
- * its default, an unknown key changes nothing. */
+/* the action whose keys the settings.cfg key "key_<action>" sets; ACT_COUNT for any other key */
+Action input_config_action(const char *setting);
+/* one settings.cfg pair: "key_<action>" = "<key>[,<key>...]" or "none". The listed keys
+ * replace the action's keys and are taken from any action that had them. False when it is
+ * not understood: a bad list puts that action back to its default keys, an unknown setting
+ * changes nothing. */
 MUST_CHECK bool input_config_parse(InputConfig *config, const char *key, const char *value);
 const char *input_action_name(Action action);
 Action input_action_from_name(const char *name); /* ACT_COUNT when unknown */
@@ -129,12 +130,15 @@ void input_pad_axis(InputState *state, PadAxis axis, float value);
 void input_pad_disconnect(InputState *state);     /* releases the pad's buttons and stick */
 void input_tap(InputState *state, Action action); /* down and up at once: the window's X */
 
-/* For a frame in which the simulation is paused and takes no step: drops every whole tap
- * (a down and its up) that is waiting for a step, so keys tapped during a pause do nothing
- * after it. A key whose state really changed keeps that one edge: one held before the
- * pause and let go during it is still `released` on the first step after. */
-void input_forget_taps(InputState *state);
+/* For the frame that ends a pause, before its steps: what was pressed while no step ran does
+ * nothing any more. Whole taps (a down and its up) are dropped; a key that went down and is still
+ * down counts as held but is never reported as pressed (the Space that chose Resume is no jump, a
+ * walk key walks). A key held before the pause and let go in it is still `released`. */
+void input_forget_presses(InputState *state);
 
+/* The keys that went down in this display frame, in their order; KEY_NONE past the last. For the
+ * menu, whose keys are fixed: it works whatever the actions are bound to. */
+Key input_frame_key(const InputState *state, int32_t nth);
 /* true in the display frame the action went down. For what must work while no step runs:
  * quit, fullscreen, the HUD, pause. Everything the simulation reads comes from a step. */
 bool input_frame_pressed(const InputState *state, Action action);

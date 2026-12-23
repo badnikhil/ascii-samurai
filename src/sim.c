@@ -1,5 +1,6 @@
 #include "sim.h"
 
+#include <math.h>
 #include <string.h>
 
 #include "fnv.h"
@@ -8,8 +9,10 @@
 #define HERO_RUN_MPS 6.0f
 #define HERO_WADE_DEPTH_M 1.1f /* chest deep: she goes no further into the sea */
 
+static GroundRect ground_extent_of(const Terrain *terrain);
 static void hero_apply_input(World *world, const Terrain *t, int32_t hero_entity, const Input *in);
 static bool too_deep(const Terrain *t, float x_m, float y_m);
+static Vec2 ground_focus(const Sim *sim);
 
 bool sim_init(Sim *sim, const SimConfig *config) {
     return sim_init_with_terrain(sim, config, SIM_TERRAIN_POSTS_X, SIM_TERRAIN_POSTS_Y);
@@ -37,6 +40,9 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     world_init(&sim->world, config->seed);
     /*  7 hero body */
     /*  8 vegetation */
+    if (!ground_init(&sim->ground, ground_extent_of(&sim->terrain), &sim->clock)) {
+        goto fail;
+    }
     /*  9 precipitation */
     /* 10 water */
     /* 11 ground */
@@ -60,6 +66,7 @@ void sim_shutdown(Sim *sim) {
     /* 10 water */
     /*  9 precipitation */
     /*  8 vegetation */
+    ground_shutdown(&sim->ground);
     /*  7 hero body */
     /*  6 bodies */
     /*  5 agents decide */
@@ -92,6 +99,7 @@ void sim_step(Sim *sim, const Input *in) {
     world_step(&sim->world, &sim->terrain, SIM_DT_S);
     /*  7 hero body */
     /*  8 vegetation */
+    ground_step(&sim->ground, ground_focus(sim), &sim->clock);
     /*  9 precipitation */
     /* 10 water */
     /* 11 ground */
@@ -117,6 +125,7 @@ uint32_t sim_hash(const Sim *sim) {
         world_hash(&sim->world),
         /*  7 hero body */
         /*  8 vegetation */
+        ground_hash(&sim->ground),
         /*  9 precipitation */
         /* 10 water */
         /* 11 ground */
@@ -144,6 +153,13 @@ const SimClock *sim_clock(const Sim *sim) {
     return &sim->clock;
 }
 
+/* a metre per post, from the world origin, rounded up to whole tiles */
+static GroundRect ground_extent_of(const Terrain *terrain) {
+    const int32_t tiles_x = (int32_t)ceilf((float)terrain->posts_x * GROUND_TILES_PER_M);
+    const int32_t tiles_y = (int32_t)ceilf((float)terrain->posts_y * GROUND_TILES_PER_M);
+    return (GroundRect){ 0, 0, tiles_x * GROUND_TILE_CELLS, tiles_y * GROUND_TILE_CELLS };
+}
+
 static void hero_apply_input(World *world, const Terrain *t, int32_t hero_entity, const Input *in) {
     if (hero_entity == SIM_NO_HERO) {
         return;
@@ -164,4 +180,13 @@ static void hero_apply_input(World *world, const Terrain *t, int32_t hero_entity
 
 static bool too_deep(const Terrain *t, float x_m, float y_m) {
     return terrain_height(t, x_m, y_m) < t->sea_level_m - HERO_WADE_DEPTH_M;
+}
+
+/* the ground around the hero is awake; without one, the middle of the map */
+static Vec2 ground_focus(const Sim *sim) {
+    if (sim->hero_entity == SIM_NO_HERO) {
+        return (Vec2){ (float)sim->terrain.posts_x * 0.5f, (float)sim->terrain.posts_y * 0.5f };
+    }
+    const Vec3 hero = sim->world.ents[sim->hero_entity].pos;
+    return (Vec2){ hero.x, hero.y };
 }
