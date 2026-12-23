@@ -3,6 +3,7 @@
 #include "check.h"
 
 #include <math.h>
+#include <string.h>
 
 #include "hero_body.h"
 #include "hero_sword_draw.h"
@@ -97,14 +98,26 @@ TEST_F(Standing, thing_outside_the_picture_counts_when_its_shadow_reaches_in) {
     CHECK_INT(shapes_in(cast_at(fixture, SOLSTICE_DAY, 6)), 0);
 }
 
-TEST(casters_beyond_the_room_there_is_are_left_out) {
+/* she at 10 m from the focus, then posts at 1, 2, 3 ... m in an order that is not theirs, balls
+ * among them */
+TEST(casters_beyond_the_room_there_is_are_those_farthest_away_and_never_hers) {
+    enum { POSTS = SHADOW_CASTERS_MAX + 40, STRIDE = 7 }; /* 7 does not divide 296 */
     static Shadows shadows;
-    shadows.count = 0;
-    for (int32_t i = 0; i < SHADOW_CASTERS_MAX + 3; i++) {
-        shadow_add_rod(&shadows, (Vec3){ (float)i, 0, 0 }, 1, (Vec3){ 0, 0, 0 }, 1);
+    memset(&shadows, 0, sizeof shadows);
+    shadows.focus = (Vec3){ 100, 50, 0 };
+    shadow_add_rod(&shadows, (Vec3){ 100, 1050, 0 }, 1, (Vec3){ 100, 1050, 1 }, 1);
+    shadow_end_hero(&shadows);
+    for (int32_t i = 0; i < POSTS; i++) {
+        const float away_m = (float)(i * STRIDE % POSTS + 1);
+        const Vec3 at = { 100 - away_m, 50, 0 };
+        const Shape shape = i % 2 ? shape_post(at, 0.1f, 2) : shape_ball(at, 0.1f);
+        shadow_add_shape(&shadows, &shape);
     }
     CHECK_INT(shadows.count, SHADOW_CASTERS_MAX);
-    CHECK_NEAR(shadows.casters[SHADOW_CASTERS_MAX - 1].a[0], SHADOW_CASTERS_MAX - 1, 0);
+    CHECK_NEAR(shadows.casters[0].a[1], 1050, 0);
+    for (int32_t i = 1; i < shadows.count; i++) {
+        CHECK(100 - shadows.casters[i].a[0] <= SHADOW_CASTERS_MAX - 1);
+    }
 }
 
 static bool standing_setup(Standing *fixture) {

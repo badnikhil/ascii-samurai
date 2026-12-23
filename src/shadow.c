@@ -3,6 +3,7 @@
 #include <math.h>
 
 static void add(Shadows *shadows, ShadowCaster caster);
+static float distance2_m2(const Shadows *shadows, const ShadowCaster *caster);
 
 void shadow_add_rod(Shadows *shadows, Vec3 a, float radius_a_m, Vec3 b, float radius_b_m) {
     add(shadows, (ShadowCaster){ { a.x, a.y, a.z, radius_a_m }, { b.x, b.y, b.z, radius_b_m } });
@@ -40,5 +41,26 @@ void shadow_end_hero(Shadows *shadows) {
 static void add(Shadows *shadows, ShadowCaster caster) {
     if (shadows->count < SHADOW_CASTERS_MAX) {
         shadows->casters[shadows->count++] = caster;
+        return;
     }
+    /* ponytail: looks at all of them for each one too many, 0.1 ms for a hundred */
+    float farthest_m2 = distance2_m2(shadows, &caster);
+    ShadowCaster *leaves = &caster;
+    for (int32_t i = shadows->hero_count; i < shadows->count; i++) {
+        const float m2 = distance2_m2(shadows, &shadows->casters[i]);
+        if (m2 > farthest_m2) {
+            farthest_m2 = m2;
+            leaves = &shadows->casters[i];
+        }
+    }
+    *leaves = caster;
+}
+
+/* over the ground, from her feet to the middle of it */
+static float distance2_m2(const Shadows *shadows, const ShadowCaster *caster) {
+    const bool is_shape = caster->b[3] == SHADOW_IS_SHAPE;
+    const float x = is_shape ? caster->a[0] : (caster->a[0] + caster->b[0]) / 2;
+    const float y = is_shape ? caster->a[1] : (caster->a[1] + caster->b[1]) / 2;
+    return (x - shadows->focus.x) * (x - shadows->focus.x) +
+           (y - shadows->focus.y) * (y - shadows->focus.y);
 }

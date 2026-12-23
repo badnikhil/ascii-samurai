@@ -8,11 +8,16 @@
 /* below this part of all the light the sun or the moon draws no shadow that could be seen */
 #define FAINTEST_SHADOW 0.01f
 
+typedef struct { /* the ground in the picture */
+    WorldRect rect;
+    float lowest_m;
+} Ground;
+
 static void cast_land(const Terrain *t, Shadows *out);
 static void lay_out_cells(const ViewFrame *f, Shadows *out);
-static void cast_colliders(const Colliders *c, const WorldRect *seen, Shadows *out);
+static void cast_colliders(const Colliders *c, const Ground *seen, Shadows *out);
 static void cast_stones(const Stones *stones, const Bodies *bodies, float alpha, Shadows *out);
-static WorldRect ground_in_sight(const Terrain *t, const ViewFrame *f);
+static Ground ground_in_sight(const Terrain *t, const ViewFrame *f);
 
 /* Everything of hers comes first. Below it one line per system whose things cast a shadow, under
  * the comment of its slot in the simulation's step order; the comments stay. */
@@ -24,9 +29,9 @@ void view_cast_shadows(const ViewScene *scene, const ViewFrame *frame, Shadows *
         return;
     }
     out->to_light = shade.to_light;
-    out->count = 0;
+    out->count = out->hero_count = 0;
     lay_out_cells(frame, out);
-    const WorldRect seen = ground_in_sight(&sim->terrain, frame);
+    const Ground seen = ground_in_sight(&sim->terrain, frame);
     /*  7 hero body */
     if (sim->hero_entity != SIM_NO_HERO) {
         hero_cast_shadow(&sim->gait.body, frame->alpha, out);
@@ -65,19 +70,20 @@ static void lay_out_cells(const ViewFrame *f, Shadows *out) {
 
 /* ponytail: looks at every collider there is; ask the search grid when a scene has thousands and
  * this shows in the bench */
-static void cast_colliders(const Colliders *c, const WorldRect *seen, Shadows *out) {
+static void cast_colliders(const Colliders *c, const Ground *seen, Shadows *out) {
     const float per_height = 1 / fmaxf(out->to_light.z, 1e-3f);
+    const WorldRect *rect = &seen->rect;
     for (ColliderId id = 0; id < c->id_end; id++) {
         const Shape *s = &c->items[id].shape;
         if (!c->items[id].alive) {
             continue;
         }
-        /* the shadow on level ground lies between the foot and `tip` */
-        const float high_m = (s->z1 - s->z0 + 2 * s->radius_m) * per_height;
+        /* the shadow on the lowest ground in sight ends at `tip`, on higher ground before it */
+        const float high_m = fmaxf(s->z1 + s->radius_m - seen->lowest_m, 0) * per_height;
         const Vec2 tip = { s->at.x - out->to_light.x * high_m, s->at.y - out->to_light.y * high_m };
         const float x_m = s->half_m.x + s->radius_m, y_m = s->half_m.y + s->radius_m;
-        if (fmaxf(s->at.x, tip.x) + x_m > seen->x0 && fminf(s->at.x, tip.x) - x_m < seen->x1 &&
-            fmaxf(s->at.y, tip.y) + y_m > seen->y0 && fminf(s->at.y, tip.y) - y_m < seen->y1) {
+        if (fmaxf(s->at.x, tip.x) + x_m > rect->x0 && fminf(s->at.x, tip.x) - x_m < rect->x1 &&
+            fmaxf(s->at.y, tip.y) + y_m > rect->y0 && fminf(s->at.y, tip.y) - y_m < rect->y1) {
             shadow_add_shape(out, s);
         }
     }
@@ -90,7 +96,7 @@ static void cast_stones(const Stones *stones, const Bodies *bodies, float alpha,
     }
 }
 
-static WorldRect ground_in_sight(const Terrain *t, const ViewFrame *f) {
+static Ground ground_in_sight(const Terrain *t, const ViewFrame *f) {
     const HeightRange heights = view_heights_in_sight(t, f, 0);
-    return view_world_rect(f, heights.lowest_m, heights.highest_m);
+    return (Ground){ view_world_rect(f, heights.lowest_m, heights.highest_m), heights.lowest_m };
 }

@@ -44,7 +44,7 @@ typedef struct {
     bool is_cut;  /* the side view, whose ground ends at focus.y */
 } Shadows;
 
-/* When there is no room the caster is left out. */
+/* When there is no room for all, those nearest to `focus` stay, and everything of hers. */
 void shadow_add_rod(Shadows *shadows, Vec3 a, float radius_a_m, Vec3 b, float radius_b_m);
 void shadow_add_shape(Shadows *shadows, const Shape *shape);
 /* All added so far are the hero's. Everything of hers comes before it: body, clothes, sword. */
