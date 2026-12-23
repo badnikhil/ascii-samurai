@@ -166,7 +166,7 @@ TEST_F(Dancer, the_ponytail_swings_forward_when_she_stops_and_settles) {
         forward_m = fmaxf(forward_m, off_m);
         late_m = i > 5 * SIM_HZ / 2 ? fmaxf(late_m, fabsf(off_m)) : late_m;
     }
-    CHECK(forward_m > 0.01f);
+    CHECK(forward_m > 0.06f);
     CHECK(late_m < 0.05f);
 }
 
