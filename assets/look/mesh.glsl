@@ -6,13 +6,14 @@ layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec2 aPlace;
 layout(location = 3) in uint aStuff;
 layout(location = 4) in vec3 aWeave;
+layout(location = 5) in uint aPart;
 uniform int uPass; // 0 the picture, 1 + n shadow map n, 3 the outline
 uniform vec3 uFrom; // where the mesh lies
 out vec3 vPos, vNormal, vWeave;
 out vec2 vPlace;
-flat out int vStuff;
+flat out int vStuff, vPart;
 void main() {
-    vPos = aPos + uFrom; vNormal = aNormal; vPlace = aPlace; vStuff = int(aStuff); vWeave = aWeave;
+    vPos = aPos + uFrom; vNormal = aNormal; vPlace = aPlace; vStuff = int(aStuff); vWeave = aWeave; vPart = int(aPart);
     if (uPass == 1 || uPass == 2) {
         gl_Position = to_shadow[uPass - 1] * vec4(vPos, 1.0);
         return;
@@ -24,12 +25,14 @@ void main() {
 #else
 in vec3 vPos, vNormal, vWeave;
 in vec2 vPlace;
-flat in int vStuff;
+flat in int vStuff, vPart;
 uniform int uPass;
 out vec4 outColour;
 void main() {
     if (uPass == 3) { outColour = vec4(0.0, 0.0, 0.0, 1.0); return; }
     if (uPass != 0) { outColour = vec4(1.0); return; }
+    float tall_m = LETTER_M * finer_of(vStuff), cols = cols_of(vWeave, tall_m); // hers, in the pond
+    vec2 to_cell = vec2(cols, 1.0 / tall_m), dx = dFdx(vWeave.xy) * to_cell, dy = dFdy(vWeave.xy) * to_cell;
     if (is_thing(vStuff)) { // paper glows a little between its letters
         vec3 fill = vStuff == 21 || vStuff == 22 ? vec3(0.050, 0.011, 0.0012) : vStuff == 23 ? vec3(0.5, 0.16, 0.03) : vec3(0.0009, 0.0010, 0.0018);
         if (vStuff == 21 || vStuff == 22) fill = mix(paper_by_day(stage_of(vPos + vNormal * 0.02, normalize(vNormal))) * 0.42, fill, lamps_left());
@@ -38,12 +41,16 @@ void main() {
         return;
     }
     vec3 normal = normalize(vNormal), to_eye = normalize(seen_from() - vPos);
-    if (dot(normal, to_eye) < 0.0) normal = -normal;
+    bool inside = dot(normal, to_eye) < 0.0;
+    if (inside) normal = -normal;
     float open = contact_at(vPos, normal) * 0.5 + 0.5;
     vec3 light = her_light(vPos, normal, open) * fold_open(vStuff, vPlace);
-    vec3 colour = vStuff >= MASK ? armour_paint(vStuff, vPlace, vWeave).rgb : quiet(vStuff, stuff_colour(vStuff, vPlace));
-    vec3 seen = colour * light * 0.30;
-    if (!has(FILL)) seen = vec3(0.0);
+    vec3 colour = vStuff >= MASK ? armour_paint(vStuff, vPlace, vWeave, inside).rgb : quiet(vStuff, stuff_colour(vStuff, vPlace));
+    float bright = clamp(luminance(light) * 0.6, 0.0, 1.0);
+    vec2 q = letters_at(vWeave, vPart, cols, tall_m), cell = floor(q);
+    float ink = has(LETTERS) ? glyph_ink(glyph_for(vStuff, cell, vPart), q - cell, dx, dy, bright) : 0.0;
+    vec3 seen = colour * light * mix(has(FILL) ? ground_of(vStuff, bright) : 0.0, 1.5, ink);
+    seen *= 0.70 + 0.30 * sin(vPos.z * 31.0 + screen.w * 2.3 + 2.0 * sin(vPos.z * 7.0)); // the ripples break it
     outColour = vec4(seen * in_water(), 1.0);
 }
 #endif

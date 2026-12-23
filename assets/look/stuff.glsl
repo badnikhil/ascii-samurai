@@ -1,4 +1,4 @@
-// what she and things are made of; the numbers are hero_body.h's BodyStuff, then the face, wood, stone
+// what she and things are made of; the numbers are hero_body.h's BodyStuff, then things, then her armour
 const int SKIN = 0, SHIRT = 1, SLEEVE = 2, LEGGINGS = 3, SHOE = 4, HAIR = 5, TAIL = 6, SASH = 7;
 const int SHEATH = 8, HILT = 9, COLLAR = 10, HAKAMA = 11, GUARD = 12, BLADE = 13; // 14 was her bare face
 const int WOOD = 15, STONE = 16, MASK = 28, THROAT = 29, HOOD = 30, UNDER = 31; // from 15 to 27 it is a thing
@@ -12,15 +12,15 @@ vec3 linear(vec3 srgb) { return pow(srgb / 255.0, vec3(2.2)); }
 
 // Her mask, painted in metres from the middle of the skull: x to her left, y up; hero_head.c spreads a square of
 // this side over it. edge: 0 on its edge, 1 a finger's breadth inside. Two plates of dark lacquer
-// with a line of gold along the edge and the seam (MASK_SEAM in hero_head.c), slits for the eyes, and one red
+// with a line of gold along the edge and the seam (MASK_SEAM_UP_M), slits for the eyes, and one red
 // stroke from each inner corner out and up over the brow. No mouth: a mask that shows nothing.
 vec4 mask_paint(vec2 place, float edge) { // a: how much it gleams
     vec2 at = vec2(place.x - 0.5, 0.5 - place.y) * FACE_SQUARE_M, side = vec2(abs(at.x), at.y);
     float soft = clamp(fwidth(at.x), 0.0003, 0.0016);
     const vec3 RED = vec3(0.62, 0.018, 0.022);
     vec4 gold = vec4(linear(vec3(232, 178, 84)), 0.7), black = vec4(0.0);
-    vec4 paint = vec4(linear(vec3(58, 50, 66)), 1.0);
-    float seam = side.y + 0.0470 - 0.55 * max(side.x - 0.014, 0.0);
+    vec4 paint = vec4(linear(vec3(72, 64, 84)), 1.0);
+    float seam = side.y - MASK_SEAM_UP_M - MASK_SEAM_RISE * max(side.x - 0.014, 0.0);
     if (seam < 0.0) paint.rgb = linear(vec3(44, 38, 50));
     // three cuts to breathe through, on each side of the keel
     float cut = abs(fract((side.x - 0.0105) / 0.0075) - 0.5) * 0.0075;
@@ -73,8 +73,9 @@ vec3 stuff_colour(int stuff, vec2 place) {
         colour = linear(STUFF[SHIRT]) * (place.x > 1.85 ? 0.30 : 0.82);
     return colour;
 }
-// Her head and its armour: colour, and how much it gleams. weave: see MeshVertex.
-vec4 armour_paint(int stuff, vec2 place, vec3 weave) {
+// Her head and its armour: colour, and how much it gleams. weave: see MeshVertex; inside: seen from within,
+// where a plate is bare lacquer.
+vec4 armour_paint(int stuff, vec2 place, vec3 weave, bool inside) {
     const vec3 RED = vec3(0.62, 0.018, 0.022);
     vec3 gold = linear(vec3(232, 178, 84)), hood = linear(vec3(40, 40, 62));
     if (stuff == MASK) { // from its rim, metres: MASK_TOP_M and MASK_FOOT_M; beside the ears the rim is 13 mm of the net
@@ -82,6 +83,7 @@ vec4 armour_paint(int stuff, vec2 place, vec3 weave) {
         return mask_paint(place, min(min(weave.x, 1.0 - weave.x) * weave.z - 0.013, min(0.069 - up_m, up_m + 0.115)) / 0.009);
     }
     if (stuff == THROAT) { // pairs of red cord hold each plate to the one above
+        if (inside) return vec4(linear(vec3(44, 38, 50)), 0.2);
         float down = weave.y / 0.0415, pair = abs(abs(fract(weave.x * 5.0) - 0.5) - 0.075);
         vec3 colour = mix(linear(vec3(58, 50, 66)), RED, smoothstep(0.045, 0.025, pair) * step(down, 0.62));
         return vec4(mix(colour, gold, smoothstep(0.76, 0.80, down)), 0.6);
@@ -97,4 +99,41 @@ vec4 armour_paint(int stuff, vec2 place, vec3 weave) {
         return vec4(mix(hood, white, smoothstep(-soft, soft, min(max(open_, max(over_, under_) * step(up_m, 0.470)), 0.505 - up_m))), 0.0);
     }
     return vec4(hood, 0.0);
+}
+
+// HER SIGNS: a dark ground closes her outline and carries the folds, the signs on it carry the light.
+const float LETTER_M = 0.064; // THE size of her letters at the usual distance, USUAL_M away: 9 px of 1080
+const float USUAL_M = 24.0;
+bool is_smooth(int stuff) { return stuff == MASK || stuff == THROAT || stuff == SKIN || stuff == BLADE; }
+bool is_cloth(int stuff) { return stuff == SHIRT || stuff == SLEEVE || stuff == COLLAR || stuff == HAKAMA || stuff == UNDER || stuff == LEGGINGS; }
+float finer_of(int stuff) { return stuff == MASK || stuff == THROAT ? 0.50 : stuff == SKIN ? 0.70 : 1.0; }
+float ground_of(int stuff, float light) { return mix(0.08, stuff == MASK || stuff == THROAT ? 0.55 : 0.34, smoothstep(0.35, 0.95, light)); }
+// on the mask they are fine and quiet: its slits and its seam must show through them
+float ink_of(int stuff, float light) { return stuff == MASK || stuff == THROAT ? 1.9 : mix(1.5, 5.5, smoothstep(0.12, 0.50, light)); }
+// Letters of a row: by how long it is, in powers of two, so that the columns go on where the form gets narrow.
+float cols_of(vec3 weave, float tall_m) { return exp2(max(floor(log2(max(weave.z, 1e-3) / (0.48 * tall_m)) + 0.5), 0.0)); }
+// Each column starts somewhere else: rows in step would read as knitting.
+vec2 letters_at(vec3 weave, int part, float cols, float tall_m) {
+    float across = clamp(weave.x, 0.0, 1.0) * cols;
+    return vec2(across, weave.y / tall_m + unit(hash_u(uint(across) + uint(part) * 977u)));
+}
+// bold: 0 thin .. 1 heavy; light makes a letter heavier, not another one
+float glyph_ink(float glyph, vec2 at, vec2 dx, vec2 dy, float bold) {
+    float ink = 0.0; // four looks into the pixel at a sharper picture of the letter: crisp, and it does not dance
+    for (int i = 0; i < 4; i++) {
+        vec2 off = vec2(i & 1, i >> 1) * 0.5 - 0.25;
+        vec2 in_cell = clamp(at + dx * off.x + dy * off.y, 0.0, 1.0);
+        ink += smoothstep(mix(0.34, 0.04, bold), mix(0.62, 0.30, bold), textureGrad(uGlyphs, vec3(in_cell, glyph), dx * 0.35, dy * 0.35).r);
+    }
+    return ink * 0.25;
+}
+// Which sign stands in a cell: by its place in the cloth and nothing else, so that it stays the same letter while she
+// moves and the light goes over it. What falls has signs that fall with it: rows of x and = read as knitting.
+float glyph_for(int stuff, vec2 cell, int part) {
+    uint seed = hash_at(ivec2(cell) + ivec2(0, part * 512), 77u);
+    const float FALLING[8] = float[](15.0, 60.0, 1.0, 8.0, 9.0, 73.0, 17.0, 92.0); // / \ ! ( ) i 1 |
+    const float SMOOTH[8] = float[](13.0, 29.0, 26.0, 13.0, 29.0, 94.0, 11.0, 13.0); // - = : - = ~ + -
+    const float ROUGH[8] = float[](88.0, 11.0, 29.0, 3.0, 5.0, 10.0, 40.0, 79.0); // x + = # % * H o
+    if (is_cloth(stuff) || stuff == HAIR || stuff == TAIL || stuff == BLADE) return FALLING[seed & 7u];
+    return is_smooth(stuff) || stuff == HOOD ? SMOOTH[seed & 7u] : ROUGH[seed & 7u];
 }

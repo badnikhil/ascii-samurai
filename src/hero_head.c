@@ -78,8 +78,6 @@ static const float HAIRLINE[][2] = {
 #define THROAT_HIGH_M 0.0320f /* one plate */
 #define THROAT_FLARE_M 0.0110f
 #define MASK_JAW_M 0.0090f /* the lower plate lies on the upper one and stands off her jaw */
-#define MASK_SEAM_UP_M (-0.0470f)
-#define MASK_SEAM_RISE 0.55f
 #define CORDS 4
 
 /* the hair combed back over the skull: an egg round this middle */

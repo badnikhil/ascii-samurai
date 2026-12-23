@@ -47,7 +47,8 @@ float tone_of(float facing) {
 void main() {
     float high_m = fold_m();
     vec3 to_eye = normalize(eye.xyz - vPos), geometry = normalize(vNormal);
-    if (dot(geometry, to_eye) < 0.0) geometry = -geometry;
+    bool inside = dot(geometry, to_eye) < 0.0;
+    if (inside) geometry = -geometry;
     vec3 normal = raised(geometry, high_m);
     vec3 up_ = cross(right.xyz, fwd.xyz);
     // a lamp of her own over the left shoulder of whoever looks: the camera never turns, nor does it
@@ -67,7 +68,7 @@ void main() {
     }
     float shine = pow(max(dot(normal, normalize(key + to_eye)), 0.0), 24.0);
     if (vStuff >= MASK) {
-        vec4 paint = armour_paint(vStuff, vPlace, vWeave);
+        vec4 paint = armour_paint(vStuff, vPlace, vWeave, inside);
         colour = paint.rgb;
         gleam = paint.a * (0.75 * shine + 0.25 * pow(max(dot(normal, normalize(key + to_eye)), 0.0), 5.0));
     } else if (vStuff == HAIR || vStuff == TAIL) {
