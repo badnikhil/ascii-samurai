@@ -10,6 +10,7 @@
 #include <GL/glcorearb.h>
 
 #include "glr.h"
+#include "hash.h"
 #include "hidden_gl.h"
 #include "noise.h"
 #include "view_layers.h"
@@ -459,6 +460,34 @@ TEST_F(Field, picture_leaves_a_texture_unit_free) {
         samplers += type == GL_SAMPLER_2D ? size : 0;
     }
     CHECK_INT(samplers, 13);
+}
+
+/* Scrolled by half a pixel, the lookups of a cell's light and of its flags lie on the border
+ * between two cells for the first column and row of each. They must go the same way as its glyph's:
+ * the picture is the one that a scroll a hair beside it gives. */
+TEST_F(Field, scroll_by_half_a_pixel_moves_neither_shadows_nor_flags) {
+    static const float HALF_PX = 0.5f, BESIDE_PX = 0.52f;
+    look_down(fixture, (Vec2){ 28, 34 }, 0.025f);
+    light_from(fixture, 30, 70);
+    roughen_land(fixture);
+    Grid *world = &fixture->out.world;
+    for (int32_t with_flags = 0; with_flags < 2; with_flags++) {
+        for (int32_t i = 0; with_flags && i < world->cols * world->rows; i++) {
+            world->flags[i] = hash_u32((uint32_t)i) & 1 ? CELL_EMISSIVE : 0;
+        }
+        Vec2 *scroll = &fixture->frame.layers[0].scroll_cells;
+        *scroll = (Vec2){ HALF_PX / CELL_W, HALF_PX / CELL_H };
+        REQUIRE(draw(fixture));
+        memcpy(before, pixels, sizeof before);
+        *scroll = (Vec2){ BESIDE_PX / CELL_W, BESIDE_PX / CELL_H };
+        REQUIRE(draw(fixture));
+        int32_t differing = 0;
+        for (size_t i = 0; i < sizeof pixels; i += 3) {
+            differing += memcmp(pixels + i, before + i, 3) != 0;
+        }
+        printf("    %s, flags %d: %d pixels differ\n", glr_renderer_short(), with_flags, differing);
+        CHECK_INT(differing, 0);
+    }
 }
 
 /* every texture of the renderer, the shadows' too: in the same context there is none left */
