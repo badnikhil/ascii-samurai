@@ -7,6 +7,10 @@
 
 #define YEAR_DAYS 365.0
 
+/* Chosen: the four rain rates as drizzle, moderate, heavy and very heavy rain are usually told
+ * apart, wind of force 2 to 7 on the scale of Beaufort. How much warmer and damper than the month
+ * is balanced so that, with the share of the hours that each regime has, the months keep their
+ * normals. */
 const RegimeAir REGIME_AIR[REGIME_COUNT] = {
     [REGIME_CLEAR] = { "clear", 0.0f, 0.0f, 0.0f, 2.5f, 1.0f, -0.12f },
     [REGIME_FAIR] = { "fair", 0.35f, 0.2f, 0.0f, 3.5f, 0.6f, -0.06f },
@@ -53,6 +57,10 @@ typedef struct {
     OddsBy by;
 } RegimeChange;
 
+/* No station publishes such odds. Fitted, with the last three columns of MONTHS, to the agency's
+ * normals of each month: days with 1 mm of rain or more, rain in mm, cloud cover. The days with
+ * more than 10, 30 and 50 mm, which were not fitted, come out right within a third. How long a
+ * regime lasts, 1 over the sum of its odds, is a guess. */
 static const RegimeChange CHANGES[] = {
     { REGIME_CLEAR, REGIME_FAIR, 0.10f, ODDS_ALWAYS },
     { REGIME_FAIR, REGIME_CLEAR, 0.08f, ODDS_ALWAYS },

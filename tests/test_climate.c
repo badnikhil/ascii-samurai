@@ -18,7 +18,7 @@ TEST(year_has_the_normals_of_the_station) {
 }
 
 TEST(middle_of_a_month_has_the_months_own_row) {
-    CHECK_NEAR(climate_on(16.5).temp_c, 4.8, 1e-3);          /* January, 31 days */
+    CHECK_NEAR(climate_on(16.5).temp_c, 4.8, 1e-3);            /* January, 31 days */
     CHECK_NEAR(climate_on(212 + 1 + 15.5).temp_c, 28.5, 1e-3); /* August */
     CHECK_NEAR(climate_on(181 + 1 + 15.5).wet, 0.85, 1e-3);    /* July */
 }
@@ -35,7 +35,8 @@ TEST(year_closes_without_a_step) {
     }
 }
 
-/* an overcast hour in the middle of June: 0.07 an hour that it opens, 0.04 x 0.81 that it drizzles */
+/* an overcast hour in the middle of June: 0.07 an hour that it opens, 0.04 x 0.81 that it drizzles
+ */
 TEST(odds_of_a_change_are_those_of_the_table) {
     const Climate june = climate_on(151 + 1 + 15);
     CHECK_NEAR(odds_from_to(REGIME_OVERCAST, REGIME_FAIR, &june), 0.07, 1e-3);
@@ -51,7 +52,7 @@ TEST(low_draw_makes_it_drier_and_a_high_one_wetter) {
     for (int32_t regime = REGIME_FAIR; regime < REGIME_STORM; regime++) {
         CHECK(climate_next_regime((Regime)regime, &june, 0) < (Regime)regime);
         CHECK(climate_next_regime((Regime)regime, &june, 0.9999f) > (Regime)regime);
-        CHECK_INT(climate_next_regime((Regime)regime, &june, 0.49f), regime);
+        CHECK_INT(climate_next_regime((Regime)regime, &june, 0.52f), regime);
     }
 }
 
