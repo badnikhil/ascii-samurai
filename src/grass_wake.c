@@ -22,13 +22,20 @@ GrassWake grass_wake_of(const Grass *grass, int32_t nth, float before_s) {
         const uint32_t step = (grass->step - (uint32_t)wake.steps) % GRASS_PATH_STEPS;
         if (wake.steps == GRASS_PATH_STEPS || nth >= grass->path_count[step] ||
             vec2_len(vec2_sub(grass->path[step][nth].at_m, place.at_m)) > HOP_M) {
-            return wake;
+            break;
         }
         place = grass->path[step][nth];
     }
+    if (wake.min_m.x == wake.max_m.x && wake.min_m.y == wake.max_m.y) {
+        wake.steps = 1; /* it lies still: the first of equal places is the nearest */
+    }
+    return wake;
 }
 
 Vec2 grass_lean_in_wake(const GrassWake *wake, const GrassRod *rod, float full_length_m) {
+    if (wake->steps == 1) {
+        return rod->lean_rad;
+    }
     const int32_t step = nearest_step(wake, rod->foot_m);
     const float age_s = (float)step * SIM_DT_S - wake->before_s;
     if (step == 0 || age_s >= WAKE_S) {
