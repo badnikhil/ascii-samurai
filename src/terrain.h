@@ -18,12 +18,22 @@
 /* The sampler clamps to this far inside the post count: one post spacing plus a millimetre, so the
  * cell it interpolates in always has an east and a north edge. */
 #define TERRAIN_EDGE_INSET_M 1.001f
+#define TERRAIN_SEA_LEVEL_M 0.0f
+#define TERRAIN_NO_SEA                                                        \
+    (-INFINITY) /* the sea level of ground without a sea: nothing is below it \
+                 */
+/* Catchments are stored as the root of their area in steps of 1/63 m: 1 m^2 to 1 km^2 in 16 bits,
+ * within 2 % at the small end and 0.01 % at the large one. */
+#define CATCHMENT_STEPS_PER_M 63.0f
 
 typedef struct {
     int32_t posts_x, posts_y; /* posts east and north; the ground spans [0, posts - 1] m */
     float last_x_m, last_y_m; /* the largest coordinates sampled: posts - TERRAIN_EDGE_INSET_M */
     float min_height_m, max_height_m; /* the lowest and the highest post */
-    float *height; /* metres, posts_x * posts_y, row-major: height[x + y * posts_x] */
+    float sea_level_m;                /* ground below it is under water, or TERRAIN_NO_SEA */
+    uint32_t posts_hash;              /* of all posts, as terrain_update_height_bounds found them */
+    float *height;       /* metres, posts_x * posts_y, row-major: height[x + y * posts_x] */
+    uint16_t *catchment; /* per post, see terrain_catchment_m2; NULL when nobody routed the water */
 } Terrain;
 
 /* Flat ground at z = 0. Allocates the posts; false (with a message) when a size is below
@@ -32,10 +42,14 @@ MUST_CHECK bool terrain_init(Terrain *t, int32_t posts_x, int32_t posts_y);
 void terrain_shutdown(Terrain *t); /* safe on a zeroed or already shut down Terrain */
 /* adds a Gaussian hill: height_m at the centre, exp(-1/2) of it at radius_m */
 void terrain_add_hill(Terrain *t, Vec2 centre_m, float height_m, float radius_m);
-/* Sets min_height_m and max_height_m from the posts. Whoever writes heights calls it afterwards:
- * the views rely on both, and ground above the maximum leaves holes in the picture. */
+/* room for the catchments, all 0; false (with a message) when the memory is not there */
+MUST_CHECK bool terrain_add_catchments(Terrain *t);
+/* Sets min_height_m, max_height_m and posts_hash from the posts. Whoever writes heights calls it
+ * afterwards: the views rely on the bounds, and ground above the maximum leaves holes in the
+ * picture; terrain_hash does not see the new heights before. */
 void terrain_update_height_bounds(Terrain *t);
-uint32_t terrain_hash(const Terrain *t); /* the size and every post */
+/* the size, the sea level and every post; reads posts_hash, not the posts, so it costs nothing */
+uint32_t terrain_hash(const Terrain *t);
 
 /* A coordinate moved onto the ground, [0, last_m]. NaN gives 0, so no value can make the sampler
  * read outside the posts. */
@@ -55,6 +69,41 @@ static inline float terrain_height(const Terrain *t, float x, float y) {
     float south = h[0] + (h[1] - h[0]) * fx;
     float north = h_next_row[0] + (h_next_row[1] - h_next_row[0]) * fx;
     return south + (north - south) * fy;
+}
+
+/* rise per metre to the east and to the north; level outside the ground */
+static inline Vec2 terrain_gradient(const Terrain *t, float x, float y) {
+    float cx = terrain_clamp(x, t->last_x_m), cy = terrain_clamp(y, t->last_y_m);
+    int32_t ix = (int32_t)cx, iy = (int32_t)cy;
+    float fx = cx - (float)ix, fy = cy - (float)iy;
+    const float *south = t->height + ix + (ptrdiff_t)iy * t->posts_x;
+    const float *north = south + t->posts_x;
+    float to_east = lerpf(south[1] - south[0], north[1] - north[0], fy);
+    float to_north = lerpf(north[0] - south[0], north[1] - south[1], fx);
+    return (Vec2){ cx == x ? to_east : 0, cy == y ? to_north : 0 };
+}
+
+/* unit vector, straight out of the ground */
+static inline Vec3 terrain_normal(const Terrain *t, float x, float y) {
+    Vec2 rise = terrain_gradient(t, x, y);
+    return vec3_norm((Vec3){ -rise.x, -rise.y, 1 });
+}
+
+/* rise over run for someone going in `direction` (a unit vector): above 0 is uphill */
+static inline float terrain_slope(const Terrain *t, float x, float y, Vec2 direction) {
+    return vec2_dot(terrain_gradient(t, x, y), direction);
+}
+
+/* the area whose water runs through the nearest post: large along a valley floor, small on a
+ * ridge. 0 on ground whose water was never routed. */
+static inline float terrain_catchment_m2(const Terrain *t, float x, float y) {
+    if (!t->catchment) {
+        return 0;
+    }
+    int32_t ix = (int32_t)(terrain_clamp(x, t->last_x_m) + 0.5f);
+    int32_t iy = (int32_t)(terrain_clamp(y, t->last_y_m) + 0.5f);
+    float root_m = (float)t->catchment[ix + (ptrdiff_t)iy * t->posts_x] / CATCHMENT_STEPS_PER_M;
+    return root_m * root_m;
 }
 
 static inline bool terrain_checker_light(float x, float y) { /* 1 m squares, alternating */

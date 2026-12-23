@@ -167,6 +167,7 @@ TEST_F(SmallSims, sim_hash_sees_a_change_in_every_part) {
     CHECK(hash_moved(sim, &hash));
     /*  0 terrain */
     sim->terrain.height[0] += 1.0f;
+    terrain_update_height_bounds(&sim->terrain);
     CHECK(hash_moved(sim, &hash));
     /*  1 clock and calendar */
     sim->clock.day_s += 1.0;
@@ -224,6 +225,25 @@ TEST(failed_init_leaves_a_zeroed_sim) {
     CHECK(sim.terrain.height == NULL);
     CHECK_INT(sim.clock.day_of_year, 0);
     sim_shutdown(&sim);
+}
+
+/* A beach that falls 0.25 m per metre to the east, the sea level at its x = 8 line. She stands 1.1
+ * m deep at x = 12.4 and walks on along the shore when she also holds north. */
+TEST_F(SmallSims, hero_wades_chest_deep_and_no_further) {
+    Sim *sim = &fixture->sim;
+    for (int32_t i = 0; i < SMALL_POSTS_X * SMALL_POSTS_Y; i++) {
+        sim->terrain.height[i] = 2 - 0.25f * (float)(i % SMALL_POSTS_X);
+    }
+    terrain_update_height_bounds(&sim->terrain);
+    sim->terrain.sea_level_m = 0;
+    int32_t hero = add_hero_on_flat_ground(sim);
+    Input east = { .move = { 1, 0 } }, north_east = { .move = { 1, 1 } };
+    step_n(sim, &east, 120);
+    CHECK_NEAR(sim->world.ents[hero].pos.x, 12.4, 0.051); /* a step is 0.05 m */
+    CHECK_NEAR(sim->world.ents[hero].pos.y, FLAT_Y_M, 0.0);
+    step_n(sim, &north_east, 60);
+    CHECK_NEAR(sim->world.ents[hero].pos.x, 12.4, 0.051);
+    CHECK(sim->world.ents[hero].pos.y > FLAT_Y_M + 1);
 }
 
 TEST_F(SmallSims, shutdown_leaves_nothing_and_twice_is_harmless) {

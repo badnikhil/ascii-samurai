@@ -6,8 +6,10 @@
 
 #define HERO_WALK_MPS 3.0f
 #define HERO_RUN_MPS 6.0f
+#define HERO_WADE_DEPTH_M 1.1f /* chest deep: she goes no further into the sea */
 
-static void hero_apply_input(World *world, int32_t hero_entity, const Input *in);
+static void hero_apply_input(World *world, const Terrain *t, int32_t hero_entity, const Input *in);
+static bool too_deep(const Terrain *t, float x_m, float y_m);
 
 bool sim_init(Sim *sim, const SimConfig *config) {
     return sim_init_with_terrain(sim, config, SIM_TERRAIN_POSTS_X, SIM_TERRAIN_POSTS_Y);
@@ -19,7 +21,9 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     memset(sim, 0, sizeof *sim);
     sim->seed = config->seed;
     /*  0 terrain */
-    if (!terrain_init(&sim->terrain, posts_x, posts_y)) {
+    bool island = config->ground == SIM_GROUND_ISLAND;
+    if (!(island ? terrain_generate(&sim->terrain, config->seed)
+                 : terrain_init(&sim->terrain, posts_x, posts_y))) {
         goto fail;
     }
     /*  1 clock and calendar */
@@ -83,7 +87,7 @@ void sim_step(Sim *sim, const Input *in) {
     /*  3 atmosphere, clouds */
     /*  4 wind field */
     /*  5 agents decide */
-    hero_apply_input(&sim->world, sim->hero_entity, in);
+    hero_apply_input(&sim->world, &sim->terrain, sim->hero_entity, in);
     /*  6 bodies */
     world_step(&sim->world, &sim->terrain, SIM_DT_S);
     /*  7 hero body */
@@ -140,13 +144,24 @@ const SimClock *sim_clock(const Sim *sim) {
     return &sim->clock;
 }
 
-static void hero_apply_input(World *world, int32_t hero_entity, const Input *in) {
+static void hero_apply_input(World *world, const Terrain *t, int32_t hero_entity, const Input *in) {
     if (hero_entity == SIM_NO_HERO) {
         return;
     }
     Entity *hero = &world->ents[hero_entity];
     entity_set_walk(hero, in->move, in->held[ACT_RUN] ? HERO_RUN_MPS : HERO_WALK_MPS);
+    /* each axis by itself, so she slides along the deep water instead of sticking to it */
+    if (too_deep(t, hero->pos.x + hero->vel.x * SIM_DT_S, hero->pos.y)) {
+        hero->vel.x = 0;
+    }
+    if (too_deep(t, hero->pos.x + hero->vel.x * SIM_DT_S, hero->pos.y + hero->vel.y * SIM_DT_S)) {
+        hero->vel.y = 0;
+    }
     if (in->pressed[ACT_JUMP]) {
         entity_jump(hero);
     }
+}
+
+static bool too_deep(const Terrain *t, float x_m, float y_m) {
+    return terrain_height(t, x_m, y_m) < t->sea_level_m - HERO_WADE_DEPTH_M;
 }
