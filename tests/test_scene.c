@@ -8,7 +8,7 @@
 #define NORTH_LEG_M 6.0f /* ... then runs north at 6 m/s; step 300 is 1 s into that leg */
 #define POSITION_TOLERANCE_M 0.01f
 #define DRAW_ALPHA 0.5f
-#define CELLS_PER_METRE 8.0f
+#define CELLS_PER_METRE 16.0f
 
 typedef struct {
     Settings settings;
@@ -67,14 +67,15 @@ TEST_F(ScriptedRun, the_picture_changes_while_the_script_runs) {
     CHECK(at_the_start != (grid_hash(&fixture->out.fine) ^ grid_hash(&fixture->out.world)));
 }
 
-TEST(zoom_key_cycles_through_8_16_32_cells_per_metre) {
+/* from the default: wide first, then close, then back */
+TEST(zoom_key_cycles_default_wide_close) {
     Scene scene;
     scene_init(&scene, 1, VIEW_TOPDOWN, CELLS_PER_METRE);
     CHECK_NEAR(scene.camera.cells_per_metre, CELLS_PER_METRE, 0.0);
     press(&scene, ACT_ZOOM);
-    CHECK_NEAR(scene.camera.cells_per_metre, 2 * CELLS_PER_METRE, 0.0);
+    CHECK_NEAR(scene.camera.cells_per_metre, CELLS_PER_METRE / 2, 0.0);
     press(&scene, ACT_ZOOM);
-    CHECK_NEAR(scene.camera.cells_per_metre, 4 * CELLS_PER_METRE, 0.0);
+    CHECK_NEAR(scene.camera.cells_per_metre, 2 * CELLS_PER_METRE, 0.0);
     press(&scene, ACT_ZOOM);
     CHECK_NEAR(scene.camera.cells_per_metre, CELLS_PER_METRE, 0.0);
 }

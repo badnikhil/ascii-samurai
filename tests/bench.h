@@ -28,6 +28,7 @@
 #define BENCH_WARMUP_FRAMES 60 /* caches, page faults and the branch predictor settle */
 #define BENCH_MEASURED_FRAMES 600
 #define BENCH_NO_BUDGET 0.0 /* a line whose task has not been given a share yet */
+#define BENCH_NOTE_CHARS 96
 
 typedef enum {
     BENCH_SIM,          /* per 60 Hz step; in both frame totals */
@@ -52,22 +53,27 @@ struct Bench {
     Stopwatch scope;
     double sum_us, worst_us;
     const char *skip_reason;
+    char note[BENCH_NOTE_CHARS]; /* printed after the row */
 };
 
 /* the name is the system's own (grass_step); the generated functions are prefixed, so it
  * cannot collide with the function under test */
-#define BENCH(name, label, group, budget_us)                                                    \
-    static void bench_body_##name(Bench *bench);                                                \
-    static Bench bench_line_##name = {                                                          \
-        label, group, budget_us, bench_body_##name, __FILE__, __LINE__, 0, 0, 0, { 0 }, 0, 0, 0 \
-    };                                                                                          \
-    __attribute__((constructor)) static void bench_register_##name(void) {                      \
-        bench_register(&bench_line_##name);                                                     \
-    }                                                                                           \
-    static void bench_body_##name(Bench *bench)
+#define BENCH(id, label, in_group, share_us)                             \
+    static void bench_body_##id(Bench *bench);                           \
+    static Bench bench_line_##id = { .name = label,                      \
+                                     .group = in_group,                  \
+                                     .budget_us = share_us,              \
+                                     .run = bench_body_##id,             \
+                                     .file = __FILE__,                   \
+                                     .line = __LINE__ };                 \
+    __attribute__((constructor)) static void bench_register_##id(void) { \
+        bench_register(&bench_line_##id);                                \
+    }                                                                    \
+    static void bench_body_##id(Bench *bench)
 
 void bench_register(Bench *bench);
 void bench_skip(Bench *bench, const char *reason); /* the line cannot run here (no display) */
+void bench_note(Bench *bench, const char *text);   /* what it ran on: the GL renderer */
 
 static inline bool bench_next_frame(Bench *bench) {
     return bench->frame++ < BENCH_WARMUP_FRAMES + BENCH_MEASURED_FRAMES;

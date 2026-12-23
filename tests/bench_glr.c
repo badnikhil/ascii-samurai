@@ -1,5 +1,10 @@
 /* The GL lines: the glyph pass at the default settings with ink in every cell, which is
- * its worst case. They need a display for the hidden window and are skipped without one. */
+ * its worst case. They need a display for the hidden window and are skipped without one.
+ *
+ * The submit line waits for the GPU between frames, outside the timed scope. Submitting
+ * frame after frame with no swap fills the driver's queue, and the wait for it lands in
+ * the next submit: 1.5 to 3.5 ms every 7th to 21st frame on the RTX 2050, 0.7 ms every
+ * other frame on the Radeon, on a 0.02 ms upload. The game swaps once per frame. */
 #include "bench.h"
 
 #include "glr.h"
@@ -15,6 +20,7 @@
 typedef struct {
     Atlas world, fine;
     ViewOut out;
+    GlrFrame frame;
     bool gl_open;
 } FullScreen;
 
@@ -30,9 +36,11 @@ BENCH(glr_submit, "glr upload + submit (every cell inked)", BENCH_SUBMIT, BENCH_
     if (full_screen_open(&screen, bench)) {
         while (bench_next_frame(bench)) {
             bench_begin(bench);
-            glr_draw(&screen.out.world, &screen.out.fine, SCROLL);
+            glr_draw(&screen.frame);
             bench_end(bench);
+            glr_finish(); /* untimed: the next frame starts with the GPU idle, as after a swap */
         }
+        bench_note(bench, glr_renderer_short());
     }
     full_screen_close(&screen);
 }
@@ -41,9 +49,11 @@ BENCH(glr_gpu, "gpu glyph pass (every cell inked)", BENCH_GPU, BENCH_NO_BUDGET) 
     FullScreen screen = { 0 };
     if (full_screen_open(&screen, bench)) {
         while (bench_next_frame(bench)) {
-            glr_draw(&screen.out.world, &screen.out.fine, SCROLL);
+            glr_draw(&screen.frame);
+            glr_finish(); /* the timer query of this draw is in before it is read */
             bench_sample_us(bench, (double)glr_gpu_ms() * US_PER_MS);
         }
+        bench_note(bench, glr_renderer_short());
     }
     full_screen_close(&screen);
 }
@@ -63,9 +73,9 @@ static bool full_screen_open(FullScreen *screen, Bench *bench) {
         return false;
     }
     ink_every_cell(&screen->out.world);
-    AtlasPair atlases = { &screen->world, &screen->fine };
+    screen->frame = hidden_gl_view_frame(&screen->out, &screen->world, &screen->fine, SCROLL);
     FramebufferSize size = { settings.fb_w, settings.fb_h };
-    screen->gl_open = hidden_gl_open(size, &screen->out, atlases);
+    screen->gl_open = hidden_gl_open(size, &screen->frame);
     if (!screen->gl_open) {
         bench_skip(bench, "hidden GL window failed");
     }

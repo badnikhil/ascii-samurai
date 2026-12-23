@@ -82,8 +82,13 @@ TEST(non_printable_character_becomes_the_black_glyph) {
     CHECK_INT(cell_of(' ', INK).glyph, GLYPH_NONE);
 }
 
-TEST(last_printable_character_is_the_last_glyph) {
-    CHECK_INT(cell_of('~', INK).glyph, GLYPH_COUNT - 1);
+TEST(printable_ascii_maps_to_its_offset_from_space) {
+    CHECK_INT(cell_of('!', INK).glyph, 1);
+    CHECK_INT(cell_of('~', INK).glyph, GLYPH_ASCII_COUNT - 1);
+}
+
+TEST(character_past_printable_ascii_becomes_the_black_glyph) {
+    CHECK_INT(cell_of((char)('~' + 1), INK).glyph, GLYPH_NONE);
 }
 
 static bool small_grid_setup(SmallGrid *fixture) {

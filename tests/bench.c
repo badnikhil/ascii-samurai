@@ -87,6 +87,10 @@ void bench_skip(Bench *bench, const char *reason) {
     bench->skip_reason = reason;
 }
 
+void bench_note(Bench *bench, const char *text) {
+    snprintf(bench->note, sizeof bench->note, "%.*s", BENCH_NOTE_CHARS - 1, text);
+}
+
 static void print_header(void) {
     double load = 0;
     FILE *f = fopen("/proc/loadavg", "r");
@@ -143,6 +147,9 @@ static void print_row(const Bench *bench) {
     }
     if (bench->worst_us > SPIKE_RATIO * mean && bench->worst_us - mean > SPIKE_FLOOR_US) {
         printf("  SPIKE");
+    }
+    if (bench->note[0]) {
+        printf("  (%s)", bench->note);
     }
     putchar('\n');
 }

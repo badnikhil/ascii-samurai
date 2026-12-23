@@ -142,6 +142,21 @@ TEST_F(Picture, scroll_moves_the_picture_by_a_fraction_of_a_cell) {
     CHECK_INT(count.outside, 0);
 }
 
+/* the figure layer must stay registered with the ground while the camera scrolls */
+TEST_F(Picture, fine_layer_scrolls_by_the_same_pixels_as_the_world_layer) {
+    PixelCount count;
+    Vec2 scroll = { 0.5f, 0.25f };
+    int32_t shift_x = CELL_W / 2, shift_y = CELL_H / 4;
+    PixelRect shifted = { INK_CELL.x0 - shift_x, INK_CELL.y0 - shift_y,
+                          INK_CELL.x0 - shift_x + FINE_W, INK_CELL.y0 - shift_y + FINE_H };
+    grid_put(&fixture->out.fine, (CellPos){ INK_COL * FINE_SCALE, INK_ROW * FINE_SCALE },
+             cell_of('#', FINE_INK));
+    REQUIRE(render_and_count(fixture, scroll, FINE_INK, shifted, &count));
+    CHECK_INT(count.lit, FINE_PX);
+    CHECK_INT(count.inside, FINE_PX);
+    CHECK_INT(count.outside, 0);
+}
+
 static bool picture_setup(Picture *fixture) {
     if (!hidden_gl_display_available()) {
         test_skip(TEST_SITE("no display for the hidden GL window"));
@@ -155,8 +170,9 @@ static bool picture_setup(Picture *fixture) {
     }
     make_glyph_solid(&fixture->world, '#');
     make_glyph_solid(&fixture->fine, '#');
-    AtlasPair atlases = { &fixture->world, &fixture->fine };
-    fixture->gl_open = hidden_gl_open((FramebufferSize){ FB_W, FB_H }, &fixture->out, atlases);
+    GlrFrame layout =
+        hidden_gl_view_frame(&fixture->out, &fixture->world, &fixture->fine, (Vec2){ 0, 0 });
+    fixture->gl_open = hidden_gl_open((FramebufferSize){ FB_W, FB_H }, &layout);
     return fixture->gl_open;
 }
 
@@ -190,7 +206,8 @@ static bool write_atlas_file(const char *path, const Atlas *atlas, size_t body_b
 static bool render_and_count(const Picture *picture, Vec2 scroll, Rgb colour, PixelRect rect,
                              PixelCount *out_count) {
     const char *path = test_tmp_path("picture.ppm");
-    glr_draw(&picture->out.world, &picture->out.fine, scroll);
+    GlrFrame frame = hidden_gl_view_frame(&picture->out, &picture->world, &picture->fine, scroll);
+    glr_draw(&frame);
     return glr_read_ppm(path) && count_ppm_pixels(path, colour, rect, out_count);
 }
 

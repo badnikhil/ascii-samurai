@@ -15,7 +15,7 @@ TEST(defaults_are_the_laptop_screen_and_the_topdown_view) {
     CHECK_INT(settings.fb_h, 1080);
     CHECK_INT(settings.cell_w, 6);
     CHECK_INT(settings.cell_h, 12);
-    CHECK_NEAR(settings.cells_per_metre, 8.0, EPS);
+    CHECK_NEAR(settings.cells_per_metre, 16.0, EPS);
     CHECK_INT(settings.view, VIEW_TOPDOWN);
     CHECK_INT(settings.seed, 7);
     CHECK(settings.fullscreen);
