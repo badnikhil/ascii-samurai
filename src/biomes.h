@@ -42,15 +42,21 @@ uint32_t biomes_hash(const Biomes *biomes);
 /* what lies on the ground there, for ground_material_at */
 extern const uint8_t BIOME_GROUND[BIOME_COUNT]; /* a GroundMaterial each */
 
-/* The height at which the water stands when nothing moves it: of the sea, of the full pond and of
- * the rivers at their usual depth. Anywhere else the sea level, which is below the ground. So
- * depth = this - the height of the ground, where that is above 0. No water is there yet. */
+/* The height at which the water stands when nothing moves it: of the full pond, of the rivers at
+ * their usual depth, else of the sea. No water is there yet.
+ * It goes on for some metres into the banks, where the ground is higher. So whoever draws or fills
+ * water asks at every point, whatever kind of country it is, and lets the ground cut it: depth =
+ * this - the height of the ground, where that is above 0. Going by the kind instead gives a shore
+ * of steps a metre long. Between two posts of a river the level may jump: where it falls steeply,
+ * and by up to some 0.6 m where it meets the sea.
+ * PERF: some 0.2 us a point beside a river and away from it: once for each cell at the start,
+ * never in a frame. */
 float biomes_water_level_m(const Biomes *biomes, const Terrain *t, Vec2 at_m);
 
 /* the post nearest to a point, which may lie outside the map */
 static inline int32_t biomes_post(const Biomes *biomes, float x, float y) {
-    const int32_t col = (int32_t)(clampf(x, 0, (float)(biomes->posts_x - 1)) + 0.5f);
-    const int32_t row = (int32_t)(clampf(y, 0, (float)(biomes->posts_y - 1)) + 0.5f);
+    const int32_t col = (int32_t)(terrain_clamp(x, (float)(biomes->posts_x - 1)) + 0.5f);
+    const int32_t row = (int32_t)(terrain_clamp(y, (float)(biomes->posts_y - 1)) + 0.5f);
     return col + row * biomes->posts_x;
 }
 
@@ -61,7 +67,9 @@ static inline Biome biomes_at(const Biomes *biomes, float x, float y) {
 #define NARROW_BORDER_M 1.0f /* beside what is itself only a few metres wide */
 
 /* The kind of country of a spot smaller than a post, chosen by its own random `bits` from those
- * within half a border: so every border is a band of spots of either kind, not a line. */
+ * within half a border: so every border is a band of spots of either kind, not a line. Right for
+ * grass and leaves; a trunk or a stone also asks biomes_at, or it may stand on a path or in a
+ * river. */
 static inline Biome biomes_spot(const Biomes *biomes, Vec2 at_m, uint32_t bits) {
     if (!biomes->biome) {
         return BIOME_MEADOW;

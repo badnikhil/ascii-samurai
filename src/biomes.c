@@ -107,10 +107,13 @@ uint32_t biomes_hash(const Biomes *biomes) {
 }
 
 float biomes_water_level_m(const Biomes *biomes, const Terrain *t, Vec2 at_m) {
-    const Biome biome = biomes_at(biomes, at_m.x, at_m.y);
-    return biome == BIOME_POND    ? biomes->pond_level_m
-           : biome == BIOME_RIVER ? river_level_m(t, at_m)
-                                  : t->sea_level_m;
+    for (int32_t i = 0; i < 4; i++) { /* the posts round the point: the shore lies between two */
+        const float x = at_m.x + (float)(i % 2) - 0.5f, y = at_m.y + (float)(i / 2) - 0.5f;
+        if (biomes_at(biomes, x, y) == BIOME_POND) {
+            return biomes->pond_level_m;
+        }
+    }
+    return river_level_m(t, at_m);
 }
 
 static void classify(Biomes *biomes, const Country *country) {
