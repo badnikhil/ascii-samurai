@@ -87,7 +87,8 @@ typedef struct {
     int32_t steps_since_strike;
     /* in the world */
     SwordSweep sweep;
-    BladeCut cut; /* what the sweep cuts: its edge and its energy, after what was solid took its share */
+    BladeCut
+        cut; /* what the sweep cuts: its edge and its energy, after what was solid took its share */
     BodyAxes axes, prev_axes;
     Sheath sheath, prev_sheath;
     float best_tip_mps;               /* in the last cut */

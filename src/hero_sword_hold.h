@@ -10,6 +10,8 @@ float hero_sword_left_over(const HeroSword *sword, float at_first, float rate);
 /* how long the free blade turns at full speed to where a move begins; 0 for one in line with the
  * sheath */
 float hero_sword_turn_s(const HeroSword *sword, SwordMoveId id);
+/* the blade is held fast where it is now, until stuck_s is over or she goes away */
+void hero_sword_stick(HeroSword *sword);
 /* the sword where the channels say, at rest: nothing of what was before */
 void hero_sword_lay_in(HeroSword *sword, const Skeleton *body);
 #endif

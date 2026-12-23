@@ -48,11 +48,14 @@ void hero_sword_put_on(HeroSword *sword, const Skeleton *body) {
 void hero_sword_step(HeroSword *sword, const Input *in, bool running, float dt_s) {
     note_keys(sword, in);
     sword->begun = false;
-    if (sword->stuck_s > 0) { /* her trunk waits as it is; her legs do not */
+    pay_for_cuts(sword, dt_s);
+    if (sword->stuck_s > 0) {
         sword->stuck_s = fmaxf(sword->stuck_s - dt_s, 0);
-        sword->blow_is_over = sword->stuck_s == 0;
-        memset(sword->rate, 0, sizeof sword->rate);
-        return;
+        if (sword->stuck_s > 0) { /* her trunk waits as it is; her legs do not */
+            memset(sword->rate, 0, sizeof sword->rate);
+            return;
+        }
+        sword->blow_is_over = true;
     }
     const SwordMoveId by_itself = after(sword, running);
     if (sword->wish != WISH_NONE && may_break_off(sword)) {
@@ -61,7 +64,6 @@ void hero_sword_step(HeroSword *sword, const Input *in, bool running, float dt_s
     } else if (by_itself != sword->move) {
         begin(sword, by_itself, 0);
     }
-    pay_for_cuts(sword, dt_s);
     sword->time_s += dt_s * sword->pace;
 
     const SwordMove *move = &SWORD_MOVES[sword->move];
@@ -193,12 +195,16 @@ static SwordMoveId after(const HeroSword *sword, bool running) {
 }
 
 /* What was cut in the last step took its energy out of the blow, and the speed goes with the root
- * of what is left; her body goes on driving it. */
+ * of what is left; her body goes on driving it. With nothing left the blade is stuck. */
 static void pay_for_cuts(HeroSword *sword, float dt_s) {
     BladeCut *cut = &sword->cut;
     if (cut->claimed_j > 0) {
-        sword->pace *= sqrtf(fmaxf(1 - cut->claimed_j / cut->energy_j, 0));
+        const float left = 1 - cut->claimed_j / cut->energy_j;
         cut->claimed_j = 0;
+        if (left <= 0) {
+            hero_sword_stick(sword);
+        }
+        sword->pace *= sqrtf(fmaxf(left, 0));
     }
     sword->pace = sqrtf(fminf(sword->pace * sword->pace + dt_s / PACE_REGAIN_S, 1));
 }

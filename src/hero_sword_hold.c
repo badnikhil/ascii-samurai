@@ -29,6 +29,9 @@ static const Vec3 EDGE_FLAT = { 0.48f, 0.87f, 0 };
 #define STUCK_S 0.4f
 #define STUCK_GIVES_M 0.25f
 #define STUCK_REACH_M 0.01f
+/* At the end of that she draws it back out of the kerf, the way it went in: 7 cm at 10 m/s^2. */
+#define PULL_S 0.12f
+#define PULL_MPS2 10.0f
 #define LEAST_BLOW_J 0.5f /* a blade slower than that moves nothing */
 #define REACH_ROUNDS 4    /* pulls towards one shoulder, then the other */
 /* the elbows hang down and a little out when the arms are held out in front */
@@ -59,7 +62,7 @@ static void set_in_world(HeroSword *sword, const Skeleton *body);
 static void place(HeroSword *sword, const Skeleton *body, Vec3 base);
 static void lift_off_the_ground(HeroSword *sword, const Skeleton *body, const Terrain *terrain);
 static Vec3 pull_into_reach(const HeroSword *sword, const Skeleton *body, Vec3 base);
-static void stay_stuck(HeroSword *sword, const Skeleton *body);
+static void stay_stuck(HeroSword *sword, const Skeleton *body, float dt_s);
 static void note_held(HeroSword *sword, const Skeleton *body);
 static BladeWay way_of_step(const HeroSword *sword, float dt_s);
 static bool is_in_blow(const HeroSword *sword, float dt_s);
@@ -95,7 +98,7 @@ void hero_sword_hold(HeroSword *sword, Skeleton *body, const SwordSurroundings *
     sword->sweep.prev_base = sword->sweep.base;
     sword->sweep.prev_tip = sword->sweep.tip;
     if (sword->stuck_s > 0) {
-        stay_stuck(sword, body);
+        stay_stuck(sword, body, dt_s);
     } else {
         sword->held.base =
             vec3_add(wanted.base, vec3_left_over(sword, sword->way, sword->way_rate));
@@ -119,6 +122,11 @@ void hero_sword_hold(HeroSword *sword, Skeleton *body, const SwordSurroundings *
     }
     note_trail(sword);
     put_hands(sword, body);
+}
+
+void hero_sword_stick(HeroSword *sword) {
+    sword->stuck_s = STUCK_S;
+    sword->stuck_at = sword->held.base;
 }
 
 float hero_sword_turn_s(const HeroSword *sword, SwordMoveId id) {
@@ -273,7 +281,11 @@ static Vec3 pull_into_reach(const HeroSword *sword, const Skeleton *body, Vec3 b
 }
 
 /* The blade stays where it is in the world, and her hands on it, while she does not go away. */
-static void stay_stuck(HeroSword *sword, const Skeleton *body) {
+static void stay_stuck(HeroSword *sword, const Skeleton *body, float dt_s) {
+    const float pulled_mps = PULL_MPS2 * fmaxf(PULL_S - sword->stuck_s, 0);
+    const Vec3 back = vec3_scale(sword->axes.up, -pulled_mps * dt_s);
+    sword->sweep.base = vec3_add(sword->sweep.base, back);
+    sword->sweep.tip = vec3_add(sword->sweep.tip, back);
     const Vec3 base = sword->sweep.base, reached = pull_into_reach(sword, body, base);
     note_held(sword, body);
     sword->sheath = sheath_now(sword, body);
@@ -349,8 +361,7 @@ static void meet_things(HeroSword *sword, const Skeleton *body, BladeWay *way,
     const Vec3 turned = rotation_between(&sword->held_before.axes, &sword->held.axes);
     set_back(sword, body, way, strike.share);
     if (strike.kind == STRIKE_STUCK) {
-        sword->stuck_s = STUCK_S;
-        sword->stuck_at = sword->held.base;
+        hero_sword_stick(sword);
     } else if (strike.kind == STRIKE_THROWN) {
         const Vec3 base_by = vec3_scale(vec3_sub(strike.vel_base, way->vel_base), way->dt_s);
         const Vec3 tip_by = vec3_scale(vec3_sub(strike.vel_tip, way->vel_tip), way->dt_s);
