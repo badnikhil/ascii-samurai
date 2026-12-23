@@ -34,6 +34,11 @@ typedef struct {
     SheetRect known; /* the cells that are right for `source` */
 } GroundSheet;
 
+/* What a point of the ground is made of, for ground_material_at: the same as the cells of the view
+ * from above get, without the frays of their borders. `bits`: see biomes_spot. For whoever draws
+ * the ground another way; not inline, so not for each cell in each frame. */
+GroundPlace ground_place_at(MappedLand land, Vec2 at_m, uint32_t bits);
+
 MUST_CHECK bool ground_sheet_init(GroundSheet *sheet, int32_t screen_cols);
 void ground_sheet_free(GroundSheet *sheet); /* safe on a zeroed one */
 

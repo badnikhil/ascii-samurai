@@ -55,9 +55,28 @@ static void lay_rise(Swath *swath, int32_t row);
 static void lay_streams(Swath *swath, int32_t row);
 static void lay_soil(Swath *swath, int32_t row);
 static void lay_brooks(const Swath *swath, int32_t post, float *out_brooks);
+static float brook_at(const Terrain *t, int32_t post, float at_x);
 static Blend blend_at(float from_middle);
 static float ground_y(const Swath *swath, int32_t row);
 static float bend_at(float along_m);
+
+GroundPlace ground_place_at(MappedLand land, Vec2 at_m, uint32_t bits) {
+    const Terrain *t = land.terrain;
+    const float x = terrain_clamp(at_m.x, t->last_x_m), y = terrain_clamp(at_m.y, t->last_y_m);
+    const Vec2 rise = { terrain_height(t, x + 0.5f, y) - terrain_height(t, x - 0.5f, y),
+                        terrain_height(t, x, y + 0.5f) - terrain_height(t, x, y - 0.5f) };
+    float root = 0;
+    if (t->catchment) { /* as lay_streams does it */
+        const float bent = y + bend_at(x);
+        const int32_t post = floor_to_i32(bent + 0.5f);
+        const Blend by = blend_at(bent - (float)post);
+        root = by.before * brook_at(t, post - 1, x + bend_at((float)(post - 1))) +
+               by.middle * brook_at(t, post, x + bend_at((float)post)) +
+               by.after * brook_at(t, post + 1, x + bend_at((float)(post + 1)));
+    }
+    return (GroundPlace){ terrain_height(t, x, y) - t->sea_level_m, vec2_len(rise), root * root,
+                          BIOME_GROUND[biomes_spot(land.biomes, at_m, bits)] };
+}
 
 bool ground_sheet_init(GroundSheet *sheet, int32_t screen_cols) {
     *sheet = (GroundSheet){ .cols = 1, .rows = GROUND_SHEET_ROWS };
@@ -322,20 +341,23 @@ static void lay_soil(Swath *swath, int32_t row) {
 }
 
 static void lay_brooks(const Swath *swath, int32_t post, float *out_brooks) {
-    const Terrain *t = swath->terrain;
-    const int32_t row = post < 0 ? 0 : post < t->posts_y ? post : t->posts_y - 1;
-    const uint16_t *catchment = t->catchment + (ptrdiff_t)row * t->posts_x;
     const float bend_m = bend_at((float)post);
     for (int32_t i = 0; i < swath->cols; i++) {
-        const float at_x = look_x(&swath->lattice, swath->col + i * swath->stride) + bend_m;
-        const float x = clampf(at_x, 1, t->last_x_m - 1);
-        const int32_t middle = (int32_t)(x + 0.5f);
-        const Blend by = blend_at(x - (float)middle);
-        const float before = sqrtf(catchment[middle - 1]), at = sqrtf(catchment[middle]);
-        const float after = sqrtf(catchment[middle + 1]);
-        out_brooks[i] =
-            (by.before * before + by.middle * at + by.after * after) * ROOT_OF_CATCHMENT_STEP;
+        const float x = look_x(&swath->lattice, swath->col + i * swath->stride);
+        out_brooks[i] = brook_at(swath->terrain, post, x + bend_m);
     }
+}
+
+/* the 4th root of the catchment, blended over three posts of a row */
+static float brook_at(const Terrain *t, int32_t post, float at_x) {
+    const int32_t row = post < 0 ? 0 : post < t->posts_y ? post : t->posts_y - 1;
+    const uint16_t *catchment = t->catchment + (ptrdiff_t)row * t->posts_x;
+    const float x = clampf(at_x, 1, t->last_x_m - 1);
+    const int32_t middle = (int32_t)(x + 0.5f);
+    const Blend by = blend_at(x - (float)middle);
+    const float before = sqrtf(catchment[middle - 1]), at = sqrtf(catchment[middle]);
+    const float after = sqrtf(catchment[middle + 1]);
+    return (by.before * before + by.middle * at + by.after * after) * ROOT_OF_CATCHMENT_STEP;
 }
 
 /* a quadratic B-spline; from_middle: -0.5 .. 0.5 posts */

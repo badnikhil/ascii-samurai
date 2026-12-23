@@ -120,6 +120,46 @@ TEST(map_shows_the_kind_of_country_that_is_there) {
     scene_shutdown(&scene);
 }
 
+/* Asked point by point the ground is made of what the view from above shows there, but for the
+ * frays of the borders: round the ford, the shrine hill, the wood and the beach. */
+TEST(ground_place_at_a_point_is_that_of_the_picture) {
+    static Sim sim;
+    REQUIRE(sim_init(&sim, &(SimConfig){ .seed = 7, .ground = SIM_GROUND_ISLAND }));
+    GroundSheet sheet;
+    REQUIRE(ground_sheet_init(&sheet, 160));
+    const LookLattice lattice = { 1 / 8.0f, 1 / 4.0f, { 0, 0 } };
+    static const PlaceKind PLACES[] = { PLACE_FORD, PLACE_SHRINE, PLACE_FOREST, PLACE_BEACH };
+    int32_t shown[GROUND_PAPERS] = { 0 }, asked[GROUND_PAPERS] = { 0 }, same = 0, cells = 0;
+    for (size_t i = 0; i < sizeof PLACES / sizeof PLACES[0]; i++) {
+        const Vec2 at_m = sim.biomes.places[PLACES[i]].at_m;
+        const int32_t col = (int32_t)(at_m.x * 8), row = -(int32_t)(at_m.y * 4);
+        const SheetRect rect = { col - 80, row - 60, col + 80, row + 60 };
+        ground_sheet_cover(&sheet, sim_land(&sim), &lattice, rect);
+        for (int32_t k = 0; k < 160 * 120; k++) {
+            const int32_t c = rect.col0 + k % 160, r = rect.row0 + k / 160;
+            const LookCode code = sheet.code[ground_sheet_index(&sheet, c, r)];
+            const Vec2 point_m = { look_x(&lattice, c), look_y(&lattice, r) };
+            const GroundPlace place =
+                ground_place_at(sim_land(&sim), point_m, hash_u32((uint32_t)k));
+            if (code & GROUND_TIDAL) {
+                continue;
+            }
+            const int32_t material = (int32_t)ground_material_at(place);
+            same += material == material_of(code);
+            shown[material_of(code)]++;
+            asked[material]++;
+            cells++;
+        }
+    }
+    printf("    %.3f of the cells agree; pebbles %d and %d\n", (double)same / cells,
+           asked[GROUND_PEBBLES], shown[GROUND_PEBBLES]);
+    CHECK((float)same > 0.85f * (float)cells);
+    CHECK(shown[GROUND_PEBBLES] > 1000);
+    CHECK_REL((double)asked[GROUND_PEBBLES] / shown[GROUND_PEBBLES], 1.0, 0.15);
+    ground_sheet_free(&sheet);
+    sim_shutdown(&sim);
+}
+
 /* ground without a map has nothing to explain */
 TEST(level_ground_has_no_legend) {
     static Scene scene;
