@@ -16,12 +16,15 @@
 #define SPARE_CELLS 256
 #define MAX_HITS_PER_PAIR 8 /* in one step, on average, ... */
 #define SPARE_HITS 64 /* ... and these: a pebble between a boulder and the ground is hit often */
-#define HAIR_S 1e-5f
+#define HAIR_S 3e-4f  /* a landing is placed up to 0.1 mm early: that far at 0.33 m/s */
+#define JAMMED_SHARE 0.9f /* a blow that leaves this much of the closing speed parts nobody */
 #define NONE (-1)
 
 static void collide(const StepContext *ctx, Pair pair, Vec3 normal, float now_s);
 static Touch impact_of(const Bodies *b, const Pair *pair, Vec3 normal);
 static void collide_on_the_way(const StepContext *ctx);
+static bool meet_and_part(const StepContext *ctx, const Pair *pair);
+static void end_rests_of(BodyMeetings *m, const Pair *struck);
 static void refresh_hit_times(const StepContext *ctx);
 static float hit_time_s(const StepContext *ctx, const Pair *pair);
 static float next_turn_s(const BodyPath *path, float after_s);
@@ -166,30 +169,46 @@ static void collide_on_the_way(const StepContext *ctx) {
         }
         step_until(ctx, pair.a, pair.hit_s);
         step_until(ctx, pair.b, pair.hit_s);
-        ShapeGap at = pair_gap(b, pair.a, pair.b);
-        float closing_mps = approach_mps(b, &pair, at.normal);
-        bool touches = at.gap_m <= BODIES_TOUCH_M, meets = touches && closing_mps > 0;
-        if (touches && !meets) {
-            /* one of them is about to bounce off the ground into the other: let it */
-            step_until(ctx, pair.a, fminf(pair.hit_s + HAIR_S, ctx->dt_s));
-            step_until(ctx, pair.b, fminf(pair.hit_s + HAIR_S, ctx->dt_s));
+        bool parts = meet_and_part(ctx, &pair);
+        if (parts) {
+            end_rests_of(m, &pair);
         }
-        if (meets) {
-            collide(ctx, pair, at.normal, pair.hit_s);
-        }
-        /* a soft contact lasts, until another blow or the ground sets one of the two going */
-        bool is_blow = meets && closing_mps > BODIES_REST_SPEED_MPS;
-        m->pairs[next].rests = meets || !touches;
+        m->pairs[next].rests = !parts;
         m->pairs[next].rests_since_s = pair.hit_s;
-        for (int32_t i = 0; i < m->pair_count && is_blow; i++) {
-            Pair *p = &m->pairs[i];
-            bool was_struck = p->a == pair.a || p->a == pair.b || p->b == pair.a || p->b == pair.b;
-            p->rests = p->rests && !was_struck;
-        }
         m->paths[pair.a].count = m->paths[pair.b].count = 0;
         refresh_hit_times(ctx);
     }
     b->dropped_meetings++;
+}
+
+/* The two are where their ways cross. True after a blow: both may hit others in this step, and each
+ * other again. Otherwise they lie against each other until one of them turns: after a soft contact,
+ * or a blow that could not part them because one is jammed, a stone under her foot, say. */
+static bool meet_and_part(const StepContext *ctx, const Pair *pair) {
+    const Bodies *b = ctx->bodies;
+    ShapeGap at = pair_gap(b, pair->a, pair->b);
+    if (at.gap_m > BODIES_TOUCH_M) {
+        return false;
+    }
+    float closing_mps = approach_mps(b, pair, at.normal);
+    if (closing_mps > 0) {
+        collide(ctx, *pair, at.normal, pair->hit_s);
+        bool is_jammed = approach_mps(b, pair, at.normal) > JAMMED_SHARE * closing_mps;
+        return closing_mps > BODIES_REST_SPEED_MPS && !is_jammed;
+    }
+    /* one of them may be about to bounce off the ground into the other: go on by a hair and see */
+    step_until(ctx, pair->a, fminf(pair->hit_s + HAIR_S, ctx->dt_s));
+    step_until(ctx, pair->b, fminf(pair->hit_s + HAIR_S, ctx->dt_s));
+    return approach_mps(b, pair, at.normal) > 0;
+}
+
+static void end_rests_of(BodyMeetings *m, const Pair *struck) {
+    for (int32_t i = 0; i < m->pair_count; i++) {
+        Pair *p = &m->pairs[i];
+        bool was_struck =
+            p->a == struck->a || p->a == struck->b || p->b == struck->a || p->b == struck->b;
+        p->rests = p->rests && !was_struck;
+    }
 }
 
 /* for the pairs in which the path of one is out of date (count 0) */
