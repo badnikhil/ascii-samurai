@@ -1,7 +1,8 @@
 /* hero: what moves her. It turns the keys into a velocity that a person of 55 kg could have: her
  * feet push her over the ground, and no push is stronger than what the ground holds. Starting,
  * stopping, curves, slopes and sliding all follow from that one limit. A key that is only tapped is
- * one short step, or a turn on the spot when it points behind her.
+ * one short step, or a turn on the spot when it points behind her. Rock that her shoes would not
+ * hold on is a wall to her: she goes along it, or stands before it.
  *
  * It says how fast she goes; where that takes her, around posts, along deep water, onto blocks, is
  * entity_step's. In the pool of bodies she is a capsule that is carried along and gives way by her
@@ -34,6 +35,8 @@ typedef struct {
     Vec2 vel_mps;    /* at the end of the last step */
     Vec2 accel_mps2; /* these: see HeroMotion */
     float facing_rad, heading_rad, turn_radps;
+    Vec2 wants_mps; /* what the keys ask of her, before anything bars it */
+    Vec2 strives;   /* see HeroMotion */
 } Hero;
 
 typedef struct { /* what she stands on, borrowed for a step of dt_s */

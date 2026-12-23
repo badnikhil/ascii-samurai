@@ -26,5 +26,7 @@ typedef struct {
     float heading_rad; /* which way her body is turned, on its way to facing_rad; when she is slow
                           it need not be the way she goes */
     float turn_radps;  /* how fast that turns, counter-clockwise positive */
+    Vec2 strives;      /* the way she wants to go and cannot, against a wall or rock too steep for
+                          her: 0 free .. length 1 held for good */
 } HeroMotion;
 #endif

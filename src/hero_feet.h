@@ -10,6 +10,7 @@ typedef struct { /* what one step of the gait works with */
     const HeroMotion *motion;
     const Terrain *terrain;
     float dt_s, speed_mps;
+    bool creeps; /* slower than any walk: she steps only when she has to */
     Stride stride;
     Stride posture; /* the stride her hips move by: of the speed she has felt so far */
 } GaitStep;

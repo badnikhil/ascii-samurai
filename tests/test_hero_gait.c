@@ -405,27 +405,14 @@ TEST_F(Walker, script_of_thirty_seconds_ends_in_the_golden_state) {
 TEST_F(Walker, hash_sees_every_part_of_the_state) {
     HeroGait *g = &fixture->gait;
     Foot *foot = &g->foot[SIDE_RIGHT];
-    float *numbers[] = { &foot->heading_rad,
-                         &foot->pitch_rad,
-                         &foot->swing,
-                         &foot->lift_pitch_rad,
-                         &foot->ankle.x,
-                         &foot->sole.y,
-                         &foot->path.z,
-                         &foot->path_vel.x,
-                         &foot->path_acc.y,
-                         &g->phase,
-                         &g->heading_rad,
-                         &g->facing_rad,
-                         &g->look_rad,
-                         &g->run,
-                         &g->vigour,
-                         &g->vel.x,
-                         &g->accel.y,
-                         &g->sink_m,
-                         &g->sink_mps,
-                         &g->hips_m,
-                         &g->body.joint[JOINT_HEAD].z };
+    float *numbers[] = {
+        &foot->heading_rad, &foot->pitch_rad, &foot->swing,    &foot->lift_pitch_rad,
+        &foot->ankle.x,     &foot->sole.y,    &foot->path.z,   &foot->path_vel.x,
+        &foot->path_acc.y,  &g->phase,        &g->heading_rad, &g->facing_rad,
+        &g->look_rad,       &g->run,          &g->vigour,      &g->vel.x,
+        &g->accel.y,        &g->strives.x,    &g->strives.y,   &g->climb,
+        &g->sink_m,         &g->sink_mps,     &g->hips_m,      &g->body.joint[JOINT_HEAD].z
+    };
     bool *switches[] = { &foot->planted, &foot->may_lift, &g->running, &g->airborne };
     uint32_t hash = hero_gait_hash(g);
     for (size_t i = 0; i < sizeof numbers / sizeof numbers[0]; i++) {

@@ -19,6 +19,8 @@
 #define REST_FOOT_AHEAD_M 0.07f /* the eased left foot, when she stands */
 #define AT_HOME_M 0.05f         /* a foot this near its place need not step to it ... */
 #define AT_HOME_AHEAD_M 0.12f   /* ... nor one that is so much too far ahead or behind */
+#define CREEP_ASIDE_M 0.12f     /* sideways too, as long as she moves at all ... */
+#define CREEP_FROM_MPS 0.01f    /* ... which is this */
 #define AT_HOME_RAD 0.35f
 #define PUSH_MAX_M 0.22f /* a lean moves the feet this far at most against the hips */
 
@@ -115,7 +117,7 @@ void hero_foot_step(HeroGait *gait, const GaitStep *now, int32_t side) {
     }
     const float phase = foot_phase(gait, side);
     const bool stance_over = phase >= now->stride.duty;
-    const bool may_stay = now->speed_mps < HERO_STILL_MPS && hero_foot_is_home(gait, now, side);
+    const bool may_stay = now->creeps && hero_foot_is_home(gait, now, side);
     foot->may_lift = foot->may_lift || !stance_over;
     const bool carries = gait->run < 0.5f && !gait->foot[1 - side].planted;
     if (foot->planted && stance_over && foot->may_lift && !may_stay && !carries) {
@@ -131,11 +133,17 @@ void hero_foot_step(HeroGait *gait, const GaitStep *now, int32_t side) {
 
 bool hero_foot_is_home(const HeroGait *gait, const GaitStep *now, int32_t side) {
     const Foot *foot = &gait->foot[side];
-    Vec3 away = vec3_sub(landing_place(gait, now, side), foot->sole);
+    HeroMotion stands = *now->motion; /* where it would belong if she stopped here and now */
+    stands.vel = (Vec3){ 0, 0, 0 };
+    GaitStep here = *now;
+    here.motion = &stands;
+    here.speed_mps = 0;
+    Vec3 away = vec3_sub(landing_place(gait, &here, side), foot->sole);
     float turned = remainderf(foot->heading_rad - gait->heading_rad, TAU_F);
     const Vec2 fwd = { cosf(gait->heading_rad), sinf(gait->heading_rad) };
     const float ahead = (away.x * fwd.x + away.y * fwd.y) / AT_HOME_AHEAD_M;
-    const float aside = (away.y * fwd.x - away.x * fwd.y) / AT_HOME_M;
+    const float aside_m = now->speed_mps > CREEP_FROM_MPS ? CREEP_ASIDE_M : AT_HOME_M;
+    const float aside = (away.y * fwd.x - away.x * fwd.y) / aside_m;
     return foot->planted && ahead * ahead + aside * aside < 1 &&
            fabsf(turned) < STAND_TOES_OUT_RAD + AT_HOME_RAD;
 }

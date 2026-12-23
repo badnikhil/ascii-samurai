@@ -29,6 +29,11 @@
  * down there; the trunk leans with it, but by less than the line from feet to head. */
 #define PUSH_LEAN_SHARE 0.6f
 #define LEAN_MAX 0.32f
+/* Up a slope she bends forward and her knees; held up she leans in and has her hands before her. */
+#define CLIMB_LEAN_SHARE 0.6f /* of the slope */
+#define CLIMB_LEAN_MAX 0.45f
+#define CLIMB_SINK_M 0.08f /* at a slope of 1 */
+#define STRIVE_LEAN 0.06f  /* no more: a wall is before her breast */
 #define PELVIS_LEAN_SHARE 0.5f
 #define HEAD_LEAN_SHARE 0.3f
 
@@ -40,6 +45,7 @@ typedef struct {
 
 static const ArmSwing STAND_ARM = { 0.02f, 0, 0.26f, 0, 0.18f, 0.09f };
 static const ArmSwing WALK_ARM = { -0.10f, 0.40f, 0.22f, 0.36f, 0.17f, 0.11f };
+static const ArmSwing PUSH_ARM = { -0.80f, 0, 2.60f, 0, 0.17f, 0.05f };
 static const ArmSwing RUN_ARM = { -0.30f, 0.66f, 1.35f, 0.35f, 0.26f, 0.42f };
 
 static float vault_m(float step_m);
@@ -66,6 +72,9 @@ void hero_pose_trunk(HeroGait *gait, Vec3 at, Stride stride) {
     if (steepness > LEAN_MAX) {
         lean = vec2_scale(lean, LEAN_MAX / steepness);
     }
+    lean = vec2_add(lean, vec2_scale(gait->strives, STRIVE_LEAN));
+    lean =
+        vec2_add(lean, vec2_scale(facing, fminf(CLIMB_LEAN_SHARE * gait->climb, CLIMB_LEAN_MAX)));
 
     float roll = PELVIS_ROLL_RAD * over_left + REST_ROLL_RAD * rest;
     float yaw = stance->pelvis_rad - PELVIS_YAW_RAD * ahead;
@@ -81,7 +90,8 @@ void hero_pose_trunk(HeroGait *gait, Vec3 at, Stride stride) {
     body->head = body_axes(head_up, gait->heading_rad + gait->look_rad, 0);
 
     float sway_m = PELVIS_SWAY_M * over_left * walk - REST_SHIFT_M * rest;
-    float hips_m = hero_pose_hip_height(gait, stride, gait->phase) - stance->sink_m;
+    float hips_m = hero_pose_hip_height(gait, stride, gait->phase) - stance->sink_m -
+                   CLIMB_SINK_M * gait->climb;
     body->joint[JOINT_PELVIS] =
         (Vec3){ at.x - facing.y * sway_m, at.y + facing.x * sway_m, at.z + hips_m };
 }
@@ -167,6 +177,7 @@ static void pose_arm(HeroGait *gait, int32_t side) {
     const float out = side_sign(side);
     ArmSwing arm = arm_swing_mix(arm_swing_mix(STAND_ARM, WALK_ARM, gait->vigour), RUN_ARM,
                                  gait->run * gait->vigour);
+    arm = arm_swing_mix(arm, PUSH_ARM, vec2_len(gait->strives));
     const float swing = -out * cosf(TAU_F * gait->phase);
     const float shoulder_rad = arm.shoulder_rad + arm.shoulder_swing_rad * swing;
     const float elbow_rad = arm.elbow_rad + arm.elbow_swing_rad * 0.5f * (1 + swing);

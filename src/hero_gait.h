@@ -53,6 +53,8 @@ typedef struct {
     float vigour;   /* 0 standing .. 1 a full walk or any run, eased */
     Vec2 vel;       /* the body's, as fast as she can follow it: see push_felt */
     Vec2 accel;     /* the push she leans into, m/s^2 */
+    Vec2 strives;   /* the motion's: what holds her up; she leans in with her hands before her */
+    float climb;    /* the rise over run before her while she goes up it or strives to, eased */
     float sink_m;   /* how much lower than the gait asks the hips are, for the feet to be reached */
     float sink_mps; /* and how fast they go down */
     float hips_m;   /* their height above the motion's pos.z */
