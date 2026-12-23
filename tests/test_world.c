@@ -1,202 +1,322 @@
-#include "selftest.h"
+#include "check.h"
 
 #include <math.h>
+#include <stddef.h>
+#include <string.h>
 
-#include "check.h"
-#include "scene.h"
+#include "clock.h"
 #include "world.h"
 
-#define EPS 1e-3f
-#define JUMP_APEX_TOLERANCE_M 0.1f
+#define SEED 1
+#define EPS_M 1e-3f
 #define WALK_TOLERANCE_M 0.01f
-#define SAMPLE_TOLERANCE_M 1e-5
-#define SLOPE_PROBE_M 0.01f
-#define SLOPE_TOLERANCE 1e-3f
-#define CLEARLY_AIRBORNE_M 0.15f
-#define LAUNCH_MPS 60.0f /* off the hill top faster than the ground can be followed */
+#define POSTS_X 24
+#define POSTS_Y 20
+#define FLAT_X_M 10.0f
+#define FLAT_Y_M 11.0f
+#define HILL_HEIGHT_M 2.0f
+#define HILL_RADIUS_M 3.0f
+#define JUNK_BYTE 0xAB
+#define RADIUS_M 0.3f
+#define HEIGHT_M 1.7f
+#define DROP_M 5.0f
+#define WALK_MPS 3.0f
+#define LEDGE_X_M 8
 
-static int32_t test_gravity_lands_on_terrain(void);
-static int32_t test_walk_covers_speed_times_time(void);
-static int32_t test_diagonal_walk_is_normalised(void);
-static int32_t test_jump_apex(void);
-static int32_t test_hill_and_checker(void);
-static int32_t test_second_jump_waits_for_the_landing(void);
-static int32_t test_entity_above_the_ground_is_not_grounded(void);
-static int32_t test_terrain_sample_matches_height_and_slope(void);
-static int32_t test_terrain_is_level_past_the_border(void);
-static int32_t test_highest_within_bounds_the_ground_in_reach(void);
+static const Vec2 HILL_CENTRE_M = { 6, 9 };
 
-int32_t test_world_run(void) {
-    return test_gravity_lands_on_terrain() + test_walk_covers_speed_times_time() +
-           test_diagonal_walk_is_normalised() + test_jump_apex() + test_hill_and_checker() +
-           test_second_jump_waits_for_the_landing() +
-           test_entity_above_the_ground_is_not_grounded() +
-           test_terrain_sample_matches_height_and_slope() +
-           test_terrain_is_level_past_the_border() +
-           test_highest_within_bounds_the_ground_in_reach();
+typedef struct {
+    Terrain terrain; /* flat until a test raises it */
+    World world;
+} Ground;
+
+static bool ground_setup(Ground *fixture);
+static void ground_teardown(Ground *fixture);
+static Entity *add_marker(World *world, Vec3 at);
+static void step_times(World *world, int32_t steps);
+static int32_t steps_to_fall(float height_m);
+static bool hash_moved(const World *world, uint32_t *last_hash);
+static void raise_west_of(Terrain *terrain, int32_t x_m, float height_m);
+
+FIXTURE(Ground, ground_setup, ground_teardown)
+
+TEST(gravity_is_standard_gravity) {
+    CHECK_NEAR(GRAVITY_MPS2, 9.81, 0.005);
 }
 
-static int32_t test_gravity_lands_on_terrain(void) {
-    int32_t failures = 0;
-    World w;
-    world_init(&w, 1);
-    int32_t e = world_add_entity(&w, (Vec3){ 10, 10, 5 }, 0.3f, 1.7f);
-    CHECK(e == 0 && w.nents == 1, "entity added");
-    for (int32_t i = 0; i < 2 * SIM_HZ; i++) { /* a 5 m drop lands in about 1 s */
-        world_step(&w, SIM_DT_S);
-    }
-    float ground = terrain_height(&w.terrain, 10, 10);
-    CHECK(w.ents[0].grounded && fabsf(w.ents[0].pos.z - ground) < EPS, "lands on the terrain");
-    return failures;
+TEST_F(Ground, dropped_entity_comes_to_rest_on_the_terrain) {
+    World *world = &fixture->world;
+    Entity *marker = add_marker(world, (Vec3){ FLAT_X_M, FLAT_Y_M, DROP_M });
+    step_times(world, 2 * SIM_HZ);
+    CHECK(marker->grounded);
+    CHECK_NEAR(marker->pos.z, terrain_height(&fixture->terrain, FLAT_X_M, FLAT_Y_M), EPS_M);
+    CHECK_NEAR(marker->vel.z, 0.0, EPS_M);
 }
 
-static int32_t test_walk_covers_speed_times_time(void) {
-    int32_t failures = 0;
-    World w;
-    world_init(&w, 1);
-    world_add_entity(&w, (Vec3){ 10, 10, 0 }, 0.3f, 1.7f);
-    entity_set_walk(&w.ents[0], (Vec2){ 1, 0 }, 3.0f);
+TEST_F(Ground, entity_dropped_on_a_hill_rests_at_its_height) {
+    terrain_add_hill(&fixture->terrain, HILL_CENTRE_M, HILL_HEIGHT_M, HILL_RADIUS_M);
+    Entity *marker =
+        add_marker(&fixture->world, (Vec3){ HILL_CENTRE_M.x, HILL_CENTRE_M.y, DROP_M });
+    step_times(&fixture->world, 2 * SIM_HZ);
+    CHECK(marker->grounded);
+    CHECK_NEAR(marker->pos.z, HILL_HEIGHT_M, EPS_M);
+}
+
+/* v is updated before z each step, so z_k = h - g dt^2 k (k + 1) / 2: the entity lands on
+ * the first step k where that reaches the ground */
+TEST_F(Ground, drop_lands_on_the_step_the_integrator_predicts) {
+    World *world = &fixture->world;
+    Entity *marker = add_marker(world, (Vec3){ FLAT_X_M, FLAT_Y_M, DROP_M });
+    int32_t landing_step = steps_to_fall(DROP_M);
+    step_times(world, landing_step - 1);
+    CHECK(!marker->grounded);
+    step_times(world, 1);
+    CHECK(marker->grounded);
+    CHECK_NEAR(landing_step * SIM_DT_S, sqrtf(2 * DROP_M / GRAVITY_MPS2), 2 * SIM_DT_S);
+}
+
+TEST_F(Ground, one_second_at_3_mps_moves_3_m) {
+    World *world = &fixture->world;
+    Entity *marker = add_marker(world, (Vec3){ FLAT_X_M, FLAT_Y_M, 0 });
+    entity_set_walk(marker, (Vec2){ 1, 0 }, WALK_MPS);
+    step_times(world, SIM_HZ);
+    CHECK_NEAR(marker->pos.x, FLAT_X_M + WALK_MPS, WALK_TOLERANCE_M);
+    CHECK_NEAR(marker->pos.y, FLAT_Y_M, EPS_M);
+}
+
+TEST(diagonal_walk_is_no_faster_than_the_speed) {
+    Entity marker = { 0 };
+    entity_set_walk(&marker, (Vec2){ 1, 1 }, WALK_MPS);
+    CHECK_NEAR(hypotf(marker.vel.x, marker.vel.y), WALK_MPS, EPS_M);
+}
+
+TEST(half_pressed_direction_walks_at_half_speed) {
+    Entity marker = { 0 };
+    entity_set_walk(&marker, (Vec2){ 0.5f, 0 }, WALK_MPS);
+    CHECK_NEAR(marker.vel.x, 0.5f * WALK_MPS, EPS_M);
+}
+
+/* with v updated before z, the apex is the sum of the rising steps:
+ * dt (k v0 - g dt k (k + 1) / 2) for k = floor(v0 / (g dt)) */
+TEST_F(Ground, jump_apex_matches_the_integrator_closed_form) {
+    World *world = &fixture->world;
+    Entity *marker = add_marker(world, (Vec3){ FLAT_X_M, FLAT_Y_M, 0 });
+    step_times(world, 1);
+    float ground_m = marker->pos.z;
+    entity_jump(marker);
+    float top_m = ground_m;
     for (int32_t i = 0; i < SIM_HZ; i++) {
-        world_step(&w, SIM_DT_S);
+        world_step(world, SIM_DT_S);
+        top_m = fmaxf(top_m, marker->pos.z);
     }
-    CHECK(fabsf(w.ents[0].pos.x - 13.0f) < WALK_TOLERANCE_M, "1 s at 3 m/s moves 3 m");
-    return failures;
+    float rising_steps = floorf(JUMP_MPS / (GRAVITY_MPS2 * SIM_DT_S));
+    float apex_m = SIM_DT_S * (rising_steps * JUMP_MPS -
+                               GRAVITY_MPS2 * SIM_DT_S * rising_steps * (rising_steps + 1) / 2);
+    CHECK_NEAR(top_m - ground_m, apex_m, EPS_M);
 }
 
-static int32_t test_diagonal_walk_is_normalised(void) {
-    int32_t failures = 0;
-    Entity e = { 0 };
-    entity_set_walk(&e, (Vec2){ 1, 1 }, 6.0f);
-    float speed = sqrtf(e.vel.x * e.vel.x + e.vel.y * e.vel.y);
-    CHECK(fabsf(speed - 6.0f) < EPS, "diagonal input does not exceed the speed");
-    return failures;
+TEST_F(Ground, jump_is_ignored_in_the_air) {
+    World *world = &fixture->world;
+    Entity *marker = add_marker(world, (Vec3){ FLAT_X_M, FLAT_Y_M, 0 });
+    step_times(world, 1);
+    entity_jump(marker);
+    step_times(world, 5);
+    float rising_mps = marker->vel.z;
+    entity_jump(marker);
+    CHECK(!marker->grounded);
+    CHECK_NEAR(marker->vel.z, rising_mps, 0.0);
 }
 
-static int32_t test_jump_apex(void) {
-    int32_t failures = 0;
-    World w;
-    world_init(&w, 1);
-    world_add_entity(&w, (Vec3){ 10, 10, 0 }, 0.3f, 1.7f);
-    world_step(&w, SIM_DT_S);
-    entity_jump(&w.ents[0]);
-    float top = 0;
+TEST_F(Ground, jump_is_ignored_before_the_entity_has_landed) {
+    World *world = &fixture->world;
+    Entity *marker = add_marker(world, (Vec3){ FLAT_X_M, FLAT_Y_M, DROP_M });
+    entity_jump(marker);
+    CHECK_NEAR(marker->vel.z, 0.0, 0.0);
+}
+
+TEST_F(Ground, landing_allows_the_next_jump) {
+    World *world = &fixture->world;
+    Entity *marker = add_marker(world, (Vec3){ FLAT_X_M, FLAT_Y_M, 0 });
+    step_times(world, 1);
+    entity_jump(marker);
+    step_times(world, SIM_HZ);
+    entity_jump(marker);
+    CHECK_NEAR(marker->vel.z, JUMP_MPS, 0.0);
+}
+
+/* a level ledge, then a drop: only the first step past the edge still follows the ground */
+TEST_F(Ground, entity_that_runs_off_a_ledge_is_not_grounded_in_the_air) {
+    World *world = &fixture->world;
+    raise_west_of(&fixture->terrain, LEDGE_X_M, DROP_M);
+    Entity *marker = add_marker(world, (Vec3){ LEDGE_X_M - 1, FLAT_Y_M, DROP_M });
+    step_times(world, 1);
+    CHECK(marker->grounded);
+    entity_set_walk(marker, (Vec2){ 1, 0 }, 10 * WALK_MPS);
+    int32_t airborne_steps = 0, grounded_in_the_air = 0;
+    for (int32_t i = 0; i < SIM_HZ / 4; i++) {
+        world_step(world, SIM_DT_S);
+        bool in_the_air =
+            marker->pos.z > terrain_height(&fixture->terrain, marker->pos.x, FLAT_Y_M) + EPS_M;
+        airborne_steps += in_the_air;
+        grounded_in_the_air += in_the_air && marker->grounded;
+    }
+    CHECK(airborne_steps > 5);
+    CHECK_INT(grounded_in_the_air, 0);
+}
+
+/* 6 m/s down a slope of 0.5: the ground drops 5 cm a step, 36 times what gravity alone does */
+TEST_F(Ground, running_downhill_stays_on_the_ground) {
+    World *world = &fixture->world;
+    for (int32_t i = 0; i < POSTS_X * POSTS_Y; i++) {
+        fixture->terrain.height[i] = -0.5f * (float)(i % POSTS_X);
+    }
+    Entity *marker = add_marker(world, (Vec3){ 4, FLAT_Y_M, -2 });
+    step_times(world, 1); /* lands */
+    entity_set_walk(marker, (Vec2){ 1, 0 }, 2 * WALK_MPS);
+    int32_t grounded_steps = 0;
     for (int32_t i = 0; i < SIM_HZ; i++) {
-        world_step(&w, SIM_DT_S);
-        top = fmaxf(top, w.ents[0].pos.z);
+        world_step(world, SIM_DT_S);
+        grounded_steps += marker->grounded;
     }
-    float expected = JUMP_MPS * JUMP_MPS / (2 * GRAVITY_MPS2); /* v^2 / 2g */
-    CHECK(fabsf(top - expected) < JUMP_APEX_TOLERANCE_M, "jump apex is v^2/2g");
-    return failures;
+    CHECK_INT(grounded_steps, SIM_HZ);
 }
 
-static int32_t test_hill_and_checker(void) {
-    int32_t failures = 0;
-    World w;
-    world_init(&w, 1);
-    CHECK(terrain_height(&w.terrain, 64, 64) > 2.0f && terrain_height(&w.terrain, 5, 5) < 0.01f,
-          "one hill");
-    CHECK(!terrain_checker_light(0.5f, 0.5f) && terrain_checker_light(1.5f, 0.5f),
-          "checker alternates per m");
-    return failures;
+TEST_F(Ground, step_keeps_the_previous_position_for_interpolation) {
+    World *world = &fixture->world;
+    Entity *marker = add_marker(world, (Vec3){ FLAT_X_M, FLAT_Y_M, 0 });
+    entity_set_walk(marker, (Vec2){ 1, 0 }, WALK_MPS);
+    step_times(world, 3);
+    float before_x_m = marker->pos.x;
+    step_times(world, 1);
+    CHECK_NEAR(marker->prev.x, before_x_m, 0.0);
+    CHECK_NEAR(marker->pos.x - marker->prev.x, WALK_MPS * SIM_DT_S, 1e-5);
 }
 
-static int32_t test_second_jump_waits_for_the_landing(void) {
-    int32_t failures = 0;
-    World w;
-    world_init(&w, 1);
-    world_add_entity(&w, (Vec3){ 10, 10, 0 }, 0.3f, 1.7f);
-    Entity *e = &w.ents[0];
-    world_step(&w, SIM_DT_S);
-    entity_jump(e);
-    world_step(&w, SIM_DT_S);
-    float rising_mps = e->vel.z;
-    entity_jump(e);
-    CHECK(!e->grounded && e->vel.z == rising_mps, "a jump asked for in the air is refused");
-    for (int32_t i = 0; i < SIM_HZ; i++) {
-        world_step(&w, SIM_DT_S);
-    }
-    entity_jump(e);
-    CHECK(e->vel.z == JUMP_MPS, "after landing the jump is taken again");
-    return failures;
+TEST_F(Ground, step_counter_advances_once_per_step) {
+    World *world = &fixture->world;
+    step_times(world, 7);
+    CHECK_INT(world->step, 7);
 }
 
-static int32_t test_entity_above_the_ground_is_not_grounded(void) {
-    int32_t failures = 0;
-    World w;
-    world_init(&w, 1);
-    world_add_entity(&w, (Vec3){ 64, 64, 0 }, 0.3f, 1.7f);
-    Entity *e = &w.ents[0];
-    for (int32_t i = 0; i < SIM_HZ; i++) { /* land on the hill top */
-        world_step(&w, SIM_DT_S);
-    }
-    CHECK(e->grounded, "standing on the hill top");
-    entity_set_walk(e, (Vec2){ 1, 0 }, LAUNCH_MPS);
-    float highest_m = 0;
-    bool grounded_in_the_air = false;
-    for (int32_t i = 0; i < SIM_HZ / 2; i++) {
-        world_step(&w, SIM_DT_S);
-        float above_m = e->pos.z - terrain_height(&w.terrain, e->pos.x, e->pos.y);
-        highest_m = fmaxf(highest_m, above_m);
-        grounded_in_the_air = grounded_in_the_air || (above_m > CLEARLY_AIRBORNE_M && e->grounded);
-    }
-    CHECK(highest_m > CLEARLY_AIRBORNE_M, "launched off the top it flies clear of the slope");
-    CHECK(!grounded_in_the_air, "and is not grounded while it does");
-    return failures;
+TEST_F(Ground, walking_west_stops_at_the_west_edge) {
+    World *world = &fixture->world;
+    Entity *marker = add_marker(world, (Vec3){ 0.5f, FLAT_Y_M, 0 });
+    entity_set_walk(marker, (Vec2){ -1, 0 }, WALK_MPS);
+    step_times(world, SIM_HZ);
+    CHECK_NEAR(marker->pos.x, 0.0, 0.0);
 }
 
-static int32_t test_terrain_sample_matches_height_and_slope(void) {
-    int32_t failures = 0;
-    World w;
-    world_init(&w, 1);
-    const float x = 58.3f, y = 61.7f; /* on the flank of the hill, inside one cell */
-    TerrainSample s = terrain_sample(&w.terrain, x, y);
-    float east = terrain_height(&w.terrain, x + SLOPE_PROBE_M, y);
-    float west = terrain_height(&w.terrain, x - SLOPE_PROBE_M, y);
-    float north = terrain_height(&w.terrain, x, y + SLOPE_PROBE_M);
-    float south = terrain_height(&w.terrain, x, y - SLOPE_PROBE_M);
-    CHECK(fabs(s.height_m - (double)terrain_height(&w.terrain, x, y)) < SAMPLE_TOLERANCE_M,
-          "the sample's height is terrain_height");
-    CHECK(fabsf(s.slope_x - (east - west) / (2 * SLOPE_PROBE_M)) < SLOPE_TOLERANCE &&
-              fabsf(s.slope_y - (north - south) / (2 * SLOPE_PROBE_M)) < SLOPE_TOLERANCE,
-          "and its slopes are the height differences per metre");
-    CHECK(s.slope_x > 0.05f && s.slope_y > 0.02f, "uphill towards the hill at (64, 64)");
-    return failures;
+TEST_F(Ground, walking_north_east_stops_at_the_last_terrain_post) {
+    World *world = &fixture->world;
+    Entity *marker = add_marker(world, (Vec3){ POSTS_X - 1.5f, POSTS_Y - 1.5f, 0 });
+    entity_set_walk(marker, (Vec2){ 1, 1 }, WALK_MPS);
+    step_times(world, SIM_HZ);
+    CHECK_NEAR(marker->pos.x, POSTS_X - TERRAIN_EDGE_INSET_M, 0.0);
+    CHECK_NEAR(marker->pos.y, POSTS_Y - TERRAIN_EDGE_INSET_M, 0.0);
+    CHECK(marker->grounded);
 }
 
-static int32_t test_terrain_is_level_past_the_border(void) {
-    int32_t failures = 0;
-    World w;
-    world_init(&w, 1);
-    for (int32_t i = 0; i < TERRAIN_W * TERRAIN_H; i++) {
-        w.terrain.height[i] = 0.5f * (float)(i % TERRAIN_W) + 0.25f * (float)(i / TERRAIN_W);
+TEST_F(Ground, full_entity_pool_refuses_one_more) {
+    World *world = &fixture->world;
+    for (int32_t i = 0; i < MAX_ENTITIES; i++) {
+        CHECK_INT(world_add_entity(world, (Vec3){ FLAT_X_M, FLAT_Y_M, 0 }, RADIUS_M, HEIGHT_M), i);
     }
-    TerrainSample inside = terrain_sample(&w.terrain, 10, 10);
-    TerrainSample west = terrain_sample(&w.terrain, -5, 10);
-    TerrainSample north = terrain_sample(&w.terrain, 10, TERRAIN_H + 5);
-    CHECK(inside.slope_x == 0.5f && inside.slope_y == 0.25f, "inside: the slopes of the plane");
-    CHECK(west.slope_x == 0 && west.slope_y == 0.25f && west.height_m == 2.5,
-          "west of the border the ground runs on level to the west");
-    CHECK(north.slope_y == 0 && north.slope_x == 0.5f, "north of it, level to the north");
-    return failures;
+    CHECK_INT(world_add_entity(world, (Vec3){ FLAT_X_M, FLAT_Y_M, 0 }, RADIUS_M, HEIGHT_M), -1);
+    CHECK_INT(world->nents, MAX_ENTITIES);
 }
 
-static int32_t test_highest_within_bounds_the_ground_in_reach(void) {
-    int32_t failures = 0;
-    World w;
-    world_init(&w, 1);
-    Rng rng;
-    rng_seed(&rng, 5);
-    bool bounded = true;
-    for (int32_t i = 0; i < 2000; i++) { /* centres up to 10 m past the border too */
-        float x = 148 * rng_unit(&rng) - 10, y = 148 * rng_unit(&rng) - 10;
-        float reach_m = 3 * rng_unit(&rng);
-        float highest = terrain_highest_within(&w.terrain, x, y, reach_m);
-        float probe_x = x + reach_m * (2 * rng_unit(&rng) - 1);
-        float probe_y = y + reach_m * (2 * rng_unit(&rng) - 1);
-        bounded = bounded && terrain_height(&w.terrain, probe_x, probe_y) <= highest + EPS;
+TEST_F(Ground, equal_worlds_stepped_alike_hash_alike) {
+    World other;
+    world_init(&other, &fixture->terrain, SEED);
+    add_marker(&other, (Vec3){ FLAT_X_M, FLAT_Y_M, DROP_M });
+    add_marker(&fixture->world, (Vec3){ FLAT_X_M, FLAT_Y_M, DROP_M });
+    step_times(&other, SIM_HZ);
+    step_times(&fixture->world, SIM_HZ);
+    CHECK_INT(world_hash(&other), world_hash(&fixture->world));
+}
+
+TEST_F(Ground, hash_sees_every_field_of_an_entity) {
+    World *world = &fixture->world;
+    Entity *marker = add_marker(world, (Vec3){ FLAT_X_M, FLAT_Y_M, 0 });
+    uint32_t hash = world_hash(world);
+    marker->pos.x = nextafterf(marker->pos.x, 0);
+    CHECK(hash_moved(world, &hash));
+    marker->prev.y = nextafterf(marker->prev.y, 0);
+    CHECK(hash_moved(world, &hash));
+    marker->vel.x = nextafterf(marker->vel.x, 1);
+    CHECK(hash_moved(world, &hash));
+    marker->radius_m += 0.1f;
+    CHECK(hash_moved(world, &hash));
+    marker->height_m += 0.1f;
+    CHECK(hash_moved(world, &hash));
+    marker->grounded = !marker->grounded;
+    CHECK(hash_moved(world, &hash));
+}
+
+TEST_F(Ground, hash_sees_a_random_draw_an_added_entity_and_a_step) {
+    World *world = &fixture->world;
+    uint32_t hash = world_hash(world);
+    rng_u32(&world->rng);
+    CHECK(hash_moved(world, &hash));
+    world_add_entity(world, (Vec3){ 0, 0, 0 }, 0, 0); /* all zero, like a free slot */
+    CHECK(hash_moved(world, &hash));
+    world->step++;
+    CHECK(hash_moved(world, &hash));
+}
+
+TEST_F(Ground, hash_ignores_padding_and_unused_slots) {
+    World *dirty = &fixture->world, clean;
+    world_init(&clean, &fixture->terrain, SEED);
+    add_marker(&clean, (Vec3){ 1, 2, 3 });
+    add_marker(dirty, (Vec3){ 1, 2, 3 });
+    size_t fields_end = offsetof(Entity, grounded) + sizeof dirty->ents[0].grounded;
+    memset((uint8_t *)&dirty->ents[0] + fields_end, JUNK_BYTE, sizeof(Entity) - fields_end);
+    memset(&dirty->ents[1], JUNK_BYTE, sizeof dirty->ents - sizeof dirty->ents[0]);
+    CHECK_INT(world_hash(&clean), world_hash(dirty));
+}
+
+static bool ground_setup(Ground *fixture) {
+    if (!terrain_init(&fixture->terrain, POSTS_X, POSTS_Y)) {
+        return false;
     }
-    CHECK(bounded, "no ground within reach is higher than the bound");
-    CHECK(terrain_highest_within(&w.terrain, 60, 64, 1) < w.terrain.height[64 + 64 * TERRAIN_W],
-          "and a hill top out of reach does not count");
-    return failures;
+    world_init(&fixture->world, &fixture->terrain, SEED);
+    return true;
+}
+
+static void ground_teardown(Ground *fixture) {
+    terrain_shutdown(&fixture->terrain);
+}
+
+static Entity *add_marker(World *world, Vec3 at) {
+    int32_t index = world_add_entity(world, at, RADIUS_M, HEIGHT_M);
+    return &world->ents[index];
+}
+
+static void step_times(World *world, int32_t steps) {
+    for (int32_t i = 0; i < steps; i++) {
+        world_step(world, SIM_DT_S);
+    }
+}
+
+static int32_t steps_to_fall(float height_m) {
+    float fallen_m = 0;
+    int32_t steps = 0;
+    while (fallen_m < height_m) {
+        steps++;
+        fallen_m += GRAVITY_MPS2 * SIM_DT_S * SIM_DT_S * (float)steps;
+    }
+    return steps;
+}
+
+static bool hash_moved(const World *world, uint32_t *last_hash) {
+    uint32_t hash = world_hash(world);
+    bool moved = hash != *last_hash;
+    *last_hash = hash;
+    return moved;
+}
+
+static void raise_west_of(Terrain *terrain, int32_t x_m, float height_m) {
+    for (int32_t i = 0; i < POSTS_X * POSTS_Y; i++) {
+        terrain->height[i] = i % POSTS_X <= x_m ? height_m : 0;
+    }
 }

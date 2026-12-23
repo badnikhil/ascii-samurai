@@ -1,38 +1,23 @@
-/* bodies_fixture: what the three bodies test files share. Small worlds built
- * in place (a level plane, an incline), the reference stone of the task (0.3 kg,
- * 3 cm: granite), and the energy a test compares before and after. */
+/* bodies_fixture: what the bodies test files share. A level ground the test
+ * reshapes, an empty pool, the reference stone (0.3 kg, 3 cm: granite), and the
+ * energy a test compares before and after. */
 #ifndef BODIES_FIXTURE_H
 #define BODIES_FIXTURE_H
 #include <math.h>
 #include <stdint.h>
-#include <string.h>
 
 #include "bodies.h"
+#include "check.h"
+#include "clock.h"
+#include "world.h"
 
-#define FIXTURE_HZ 60
-#define FIXTURE_DT_S (1.0f / FIXTURE_HZ)
+#define FIXTURE_POSTS 128 /* per axis */
 #define FIXTURE_CAPACITY 64
 #define FIXTURE_X_M 20.0f /* where tests put things: well inside the terrain */
 #define FIXTURE_Y_M 20.0f
 #define STONE_RADIUS_M 0.03f
 #define STONE_MASS_KG 0.3f
 #define VACUUM_KGM3 0.0f
-
-int32_t test_bodies_flight_run(void);  /* tests/test_bodies_flight.c */
-int32_t test_bodies_contact_run(void); /* tests/test_bodies_contact.c */
-
-static inline void fixture_level(Terrain *t, float height_m) {
-    for (int32_t i = 0; i < TERRAIN_W * TERRAIN_H; i++) {
-        t->height[i] = height_m;
-    }
-}
-
-/* a plane rising east: bilinear interpolation of a linear height is exact */
-static inline void fixture_incline(Terrain *t, float rise_per_m) {
-    for (int32_t i = 0; i < TERRAIN_W * TERRAIN_H; i++) {
-        t->height[i] = rise_per_m * (float)(i % TERRAIN_W);
-    }
-}
 
 typedef struct {
     Terrain ground; /* level at height 0 until the test reshapes it */
@@ -41,25 +26,41 @@ typedef struct {
     Bodies bodies;
 } BodiesFixture;
 
-/* false (already reported) when the pool cannot be allocated; pair with fixture_close */
-static inline bool fixture_open(BodiesFixture *f, SurfaceProps props, float air_density_kgm3) {
-    fixture_level(&f->ground, 0);
-    f->props = props;
-    f->surface = surface_uniform(&f->props);
-    return bodies_init(&f->bodies, &(BodiesConfig){ FIXTURE_CAPACITY, air_density_kgm3 });
+/* hard soil, in a vacuum */
+static inline bool fixture_setup(BodiesFixture *fixture) {
+    fixture->props = SURFACE_HARD_SOIL;
+    fixture->surface = surface_uniform(&fixture->props);
+    return terrain_init(&fixture->ground, FIXTURE_POSTS, FIXTURE_POSTS) &&
+           bodies_init(&fixture->bodies, &(BodiesConfig){ FIXTURE_CAPACITY, VACUUM_KGM3 });
 }
 
-static inline void fixture_close(BodiesFixture *f) {
-    bodies_shutdown(&f->bodies);
+static inline void fixture_teardown(BodiesFixture *fixture) {
+    bodies_shutdown(&fixture->bodies);
+    terrain_shutdown(&fixture->ground);
 }
 
-static inline void fixture_step(BodiesFixture *f) {
-    bodies_step(&f->bodies, &f->ground, &f->surface, FIXTURE_DT_S);
+FIXTURE(BodiesFixture, fixture_setup, fixture_teardown)
+
+/* for the bodies added from now on */
+static inline void fixture_fill_with_air(BodiesFixture *f) {
+    f->bodies.air_density_kgm3 = BODIES_AIR_DENSITY_KGM3;
+}
+
+/* a plane rising east: bilinear interpolation of a linear height is exact */
+static inline void fixture_incline(BodiesFixture *f, float rise_per_m) {
+    for (int32_t i = 0; i < FIXTURE_POSTS * FIXTURE_POSTS; i++) {
+        f->ground.height[i] = rise_per_m * (float)(i % FIXTURE_POSTS);
+    }
+}
+
+/* the hill of the game's scene */
+static inline void fixture_hill(BodiesFixture *f) {
+    terrain_add_hill(&f->ground, (Vec2){ 64, 64 }, 2.5f, 9);
 }
 
 static inline void fixture_run(BodiesFixture *f, int32_t steps) {
     for (int32_t i = 0; i < steps; i++) {
-        fixture_step(f);
+        bodies_step(&f->bodies, &f->ground, &f->surface, SIM_DT_S);
     }
 }
 
@@ -86,13 +87,5 @@ static inline double fixture_energy_j(const Bodies *b, BodyId id) {
     double turning = b->roll_factor[id] > 0 ? 0.5 * rim * rim / (double)b->roll_factor[id] : 0;
     double height = (double)GRAVITY_MPS2 * (double)b->pos_z[id];
     return (double)b->mass_kg[id] * (0.5 * speed * speed + turning + height);
-}
-
-static inline bool fixture_near(double value, double expected, double tolerance) {
-    return fabs(value - expected) <= tolerance; /* false for NaN */
-}
-
-static inline bool fixture_within(double value, double expected, double fraction) {
-    return fabs(value - expected) <= fabs(expected) * fraction;
 }
 #endif

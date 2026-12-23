@@ -4,7 +4,9 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
+
+#include "fnv.h"
+#include "world.h"
 
 #define ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
 #define SOLID_SPHERE_ROLL_FACTOR 2.5f    /* m r^2 / I with I = 2/5 m r^2 */
@@ -13,8 +15,6 @@
 #define MAX_FLIGHTS_PER_STEP 5 /* bounce to bounce; the last one is flown without a ground test */
 #define CLEAR_RADII 4.0f /* a body this many radii above everything in reach cannot touch it */
 #define NO_CONTACT (-1.0f)
-#define FNV_OFFSET 2166136261u
-#define FNV_PRIME 16777619u
 
 typedef struct { /* one body's working copy for the length of its step */
     BodyId id;
@@ -47,7 +47,6 @@ static bool allocate_arrays(Bodies *b);
 static bool spawn_is_physical(const BodySpawn *spawn);
 static void write_spawn(Bodies *b, BodyId id, const BodySpawn *spawn);
 static void wake(Bodies *b, BodyId id);
-static uint32_t hash_bytes(uint32_t hash, const void *bytes, size_t count);
 static bool body_step(const StepContext *ctx, BodyId id);
 static void move_kinematic(Bodies *b, BodyId id, float dt_s);
 static void fall_asleep(Bodies *b, BodyId id);
@@ -201,7 +200,7 @@ Vec3 bodies_pos_at(const Bodies *b, BodyId id, float alpha) {
 }
 
 uint32_t bodies_hash(const Bodies *b) {
-    uint32_t hash = FNV_OFFSET;
+    uint32_t hash = FNV1A_OFFSET_BASIS;
     for (BodyId id = 0; id < b->slot_end; id++) {
         if (!(b->flags[id] & BODY_ALIVE)) {
             continue;
@@ -210,9 +209,9 @@ uint32_t bodies_hash(const Bodies *b) {
             b->pos_x[id], b->pos_y[id],  b->pos_z[id],  b->vel_x[id],  b->vel_y[id],
             b->vel_z[id], b->spin_x[id], b->spin_y[id], b->spin_z[id], b->still_s[id]
         };
-        hash = hash_bytes(hash, &id, sizeof id);
-        hash = hash_bytes(hash, state, sizeof state);
-        hash = hash_bytes(hash, &b->flags[id], sizeof b->flags[id]);
+        hash = fnv1a_bytes(hash, &id, sizeof id);
+        hash = fnv1a_bytes(hash, state, sizeof state);
+        hash = fnv1a_bytes(hash, &b->flags[id], sizeof b->flags[id]);
     }
     return hash;
 }
@@ -296,14 +295,6 @@ static void wake(Bodies *b, BodyId id) {
         b->flags[id] &= (uint8_t)~BODY_ASLEEP;
         b->awake[b->awake_count++] = id;
     }
-}
-
-static uint32_t hash_bytes(uint32_t hash, const void *bytes, size_t count) {
-    const uint8_t *byte = bytes;
-    for (size_t i = 0; i < count; i++) {
-        hash = (hash ^ byte[i]) * FNV_PRIME;
-    }
-    return hash;
 }
 
 /* false when the body went to sleep and leaves the awake list. Drag is split

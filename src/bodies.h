@@ -18,10 +18,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "grid.h"
+#include "must_check.h"
 #include "surface.h"
+#include "terrain.h"
 #include "vec.h"
-#include "world.h"
 
 #define BODIES_DEFAULT_CAPACITY 1024
 #define BODIES_IMPACT_CAPACITY 256

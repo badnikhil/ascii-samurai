@@ -1,0 +1,157 @@
+#include "check.h"
+
+#include "scene.h"
+#include "settings.h"
+
+#define SCRIPT_STEPS 300
+#define EAST_LEG_M 12.0f /* the script walks east for 4 s at 3 m/s ... */
+#define NORTH_LEG_M 6.0f /* ... then runs north at 6 m/s; step 300 is 1 s into that leg */
+#define POSITION_TOLERANCE_M 0.01f
+#define DRAW_ALPHA 0.5f
+#define CELLS_PER_METRE 16.0f
+#define HILL_X_M 64.0f
+#define HILL_Y_M 64.0f
+#define HILL_HEIGHT_M 2.5f
+#define FAR_FROM_THE_HILL_M 10.0f
+
+static const SimConfig TEST_CONFIG = { .seed = 1 };
+
+typedef struct {
+    Settings settings;
+    Scene scene;
+    ViewOut out;
+} ScriptedRun;
+
+static bool scripted_run_setup(ScriptedRun *fixture);
+static void scripted_run_teardown(ScriptedRun *fixture);
+static void run_script(Scene *scene, int32_t steps);
+static uint32_t grids_hash_after_the_script(ScriptedRun *run, ViewKind view);
+static SimConfig config_of(const Settings *settings);
+static void press(Scene *scene, Action action);
+
+FIXTURE(ScriptedRun, scripted_run_setup, scripted_run_teardown)
+
+TEST_F(ScriptedRun, scripted_marker_walks_east_then_runs_north) {
+    Scene *scene = &fixture->scene;
+    Vec3 start = scene->sim.world.ents[scene->marker].pos;
+    run_script(scene, SCRIPT_STEPS);
+    Vec3 end = scene->sim.world.ents[scene->marker].pos;
+    CHECK_NEAR(end.x - start.x, EAST_LEG_M, POSITION_TOLERANCE_M);
+    CHECK_NEAR(end.y - start.y, NORTH_LEG_M, POSITION_TOLERANCE_M);
+    CHECK(end.z >= terrain_height(&scene->sim.terrain, end.x, end.y));
+    CHECK_INT(sim_step_count(&scene->sim), SCRIPT_STEPS);
+}
+
+/* The golden hashes pin the whole picture of the scripted run, in both builds. A change
+ * here means the output changed: decide whether that was meant before `make golden`. */
+TEST_F(ScriptedRun, topdown_grids_match_the_golden_hash) {
+    CHECK_GOLDEN("topdown_after_300_steps", grids_hash_after_the_script(fixture, VIEW_TOPDOWN));
+}
+
+TEST_F(ScriptedRun, side_grids_match_the_golden_hash) {
+    CHECK_GOLDEN("side_after_300_steps", grids_hash_after_the_script(fixture, VIEW_SIDE));
+}
+
+TEST_F(ScriptedRun, same_script_twice_gives_the_same_grids) {
+    for (int32_t view = 0; view < VIEW_KIND_COUNT; view++) {
+        uint32_t first = grids_hash_after_the_script(fixture, (ViewKind)view);
+        uint32_t second = grids_hash_after_the_script(fixture, (ViewKind)view);
+        CHECK_INT(second, first);
+    }
+}
+
+/* from the default: wide first, then close, then back */
+TEST(zoom_key_cycles_default_wide_close) {
+    Scene scene;
+    REQUIRE(scene_init(&scene, &TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE));
+    CHECK_NEAR(scene.camera.cells_per_metre, CELLS_PER_METRE, 0.0);
+    press(&scene, ACT_ZOOM);
+    CHECK_NEAR(scene.camera.cells_per_metre, CELLS_PER_METRE / 2, 0.0);
+    press(&scene, ACT_ZOOM);
+    CHECK_NEAR(scene.camera.cells_per_metre, 2 * CELLS_PER_METRE, 0.0);
+    press(&scene, ACT_ZOOM);
+    CHECK_NEAR(scene.camera.cells_per_metre, CELLS_PER_METRE, 0.0);
+    scene_shutdown(&scene);
+}
+
+TEST(view_key_switches_to_the_other_view_and_back) {
+    Scene scene;
+    REQUIRE(scene_init(&scene, &TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE));
+    press(&scene, ACT_VIEW);
+    CHECK_INT(scene.view, VIEW_SIDE);
+    press(&scene, ACT_VIEW);
+    CHECK_INT(scene.view, VIEW_TOPDOWN);
+    scene_shutdown(&scene);
+}
+
+TEST(jump_key_makes_the_grounded_marker_jump) {
+    Scene scene;
+    REQUIRE(scene_init(&scene, &TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE));
+    scene_step(&scene, &(Input){ 0 });
+    press(&scene, ACT_JUMP);
+    CHECK_NEAR(scene.sim.world.ents[scene.marker].vel.z, JUMP_MPS - GRAVITY_MPS2 * SIM_DT_S, 1e-6);
+    scene_shutdown(&scene);
+}
+
+TEST_F(ScriptedRun, scene_raises_one_hill_on_level_ground) {
+    const Terrain *terrain = &fixture->scene.sim.terrain;
+    CHECK_NEAR(terrain_height(terrain, HILL_X_M, HILL_Y_M), HILL_HEIGHT_M, 1e-4);
+    CHECK_NEAR(terrain_height(terrain, FAR_FROM_THE_HILL_M, FAR_FROM_THE_HILL_M), 0.0, 1e-3);
+}
+
+TEST(script_presses_no_key_but_the_jump) {
+    Input input = { 0 };
+    int32_t other_presses = 0;
+    for (uint32_t step = 0; step < 4 * SCRIPT_STEPS; step++) {
+        scene_script(&input, step);
+        for (int32_t action = 0; action < ACT_COUNT; action++) {
+            other_presses += action != ACT_JUMP && input.pressed[action];
+        }
+    }
+    CHECK_INT(other_presses, 0);
+}
+
+static bool scripted_run_setup(ScriptedRun *fixture) {
+    Settings *settings = &fixture->settings;
+    settings_defaults(settings); /* never settings.cfg: that file is the owner's */
+    SimConfig config = config_of(settings);
+    return scene_init(&fixture->scene, &config, settings->view, settings->cells_per_metre) &&
+           view_out_init(&fixture->out, settings->fb_w / settings->cell_w,
+                         settings->fb_h / settings->cell_h);
+}
+
+static void scripted_run_teardown(ScriptedRun *fixture) {
+    view_out_free(&fixture->out);
+    scene_shutdown(&fixture->scene);
+}
+
+static void run_script(Scene *scene, int32_t steps) {
+    Input input = { 0 };
+    for (int32_t i = 0; i < steps; i++) {
+        scene_script(&input, sim_step_count(&scene->sim));
+        scene_step(scene, &input);
+    }
+}
+
+/* a fresh scene each time, so the result depends on the seed and the script alone */
+static uint32_t grids_hash_after_the_script(ScriptedRun *run, ViewKind view) {
+    const Settings *settings = &run->settings;
+    SimConfig config = config_of(settings);
+    scene_shutdown(&run->scene);
+    if (!CHECK(scene_init(&run->scene, &config, view, settings->cells_per_metre))) {
+        return 0;
+    }
+    run_script(&run->scene, SCRIPT_STEPS);
+    scene_draw(&run->scene, DRAW_ALPHA, &run->out);
+    return grid_hash(&run->out.world) ^ (grid_hash(&run->out.fine) * 31u);
+}
+
+static SimConfig config_of(const Settings *settings) {
+    return (SimConfig){ .seed = settings->seed };
+}
+
+static void press(Scene *scene, Action action) {
+    Input input = { 0 };
+    input.pressed[action] = true;
+    scene_step(scene, &input);
+}
