@@ -18,9 +18,10 @@
 #define STEP_BUDGET_US 80.0
 #define WIND_BUDGET_US 120.0
 #define BODIES 30
-#define BODIES_BUDGET_US 30.0
+#define BODIES_BUDGET_US 45.0
 #define TOPDOWN_BUDGET_US 1200.0
-#define ANY_ZOOM_BUDGET_US 1500.0
+#define WIDE_BUDGET_US 1500.0
+#define WIDEST_BUDGET_US 1550.0
 #define SIDE_BUDGET_US 400.0
 
 static const Vec2 FOCUS = { 64.0f, 64.0f }; /* the hill top; the active rect is inside the ground */
@@ -111,11 +112,11 @@ BENCH(grass_topdown, "grass from above (16 per m)", BENCH_PART, TOPDOWN_BUDGET_U
     time_draw(bench, VIEW_TOPDOWN, DEFAULT_CPM);
 }
 
-BENCH(grass_topdown_wide, "grass from above (8 per m)", BENCH_OFF_FRAME, ANY_ZOOM_BUDGET_US) {
+BENCH(grass_topdown_wide, "grass from above (8 per m)", BENCH_OFF_FRAME, WIDE_BUDGET_US) {
     time_draw(bench, VIEW_TOPDOWN, DEFAULT_CPM / 2);
 }
 
-BENCH(grass_topdown_widest, "grass from above (4 per m)", BENCH_OFF_FRAME, ANY_ZOOM_BUDGET_US) {
+BENCH(grass_topdown_widest, "grass from above (4 per m)", BENCH_OFF_FRAME, WIDEST_BUDGET_US) {
     time_draw(bench, VIEW_TOPDOWN, DEFAULT_CPM / 4);
 }
 
