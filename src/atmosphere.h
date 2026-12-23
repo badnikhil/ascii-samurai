@@ -77,7 +77,7 @@ typedef struct {
     float rain_mm, drying_mm; /* drying as atmosphere_evaporation_mm_h */
 } AtmosphereSum;
 /* What fell and what could dry between two moments of the calendar, for ground that slept or for a
- * clock that was set. It works the weather out hour by hour: 1 us an hour, so 9 ms for a year. A
+ * clock that was set. It works the weather out hour by hour: 2 us an hour, 17 ms for a year. A
  * regime that is held counts as held all the time. 0 when `to_day` is not after `from_day`. */
 AtmosphereSum atmosphere_sum(const Atmosphere *air, double from_day, double to_day);
 uint32_t atmosphere_hash(const Atmosphere *air);
