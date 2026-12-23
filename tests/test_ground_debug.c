@@ -33,6 +33,7 @@ static int32_t test_stain_fills_a_disc(void);
 static int32_t test_stain_fades_to_one_over_e_in_tau(void);
 static int32_t test_faint_stain_becomes_exactly_zero(void);
 static int32_t test_slept_stain_equals_stepped_stain(void);
+static int32_t test_stain_on_sleeping_ground_ages_from_its_own_time(void);
 static int32_t test_topdown_draws_lattice_and_stain(void);
 static int32_t test_topdown_draws_nothing_beyond_the_active_rect(void);
 static int32_t test_side_draws_ticks_and_stain(void);
@@ -48,6 +49,7 @@ static int32_t count_glyph(const Grid *g, char ch);
 int32_t test_ground_debug_run(void) {
     return test_stain_fills_a_disc() + test_stain_fades_to_one_over_e_in_tau() +
            test_faint_stain_becomes_exactly_zero() + test_slept_stain_equals_stepped_stain() +
+           test_stain_on_sleeping_ground_ages_from_its_own_time() +
            test_topdown_draws_lattice_and_stain() +
            test_topdown_draws_nothing_beyond_the_active_rect() + test_side_draws_ticks_and_stain() +
            test_woken_tile_shows_its_sleep_for_a_while();
@@ -125,6 +127,26 @@ static int32_t test_slept_stain_equals_stepped_stain(void) {
         CHECK(fabsf(slept - expected) < FADE_TOLERANCE, "and both equal exp(-t / tau)");
         CHECK(fabsf(f.debug.last_slept_s - ASLEEP_STEPS * STEP_DT_S) < FADE_TOLERANCE,
               "the layer was told it slept 600 steps");
+    }
+    fixture_free(&f);
+    return failures;
+}
+
+static int32_t test_stain_on_sleeping_ground_ages_from_its_own_time(void) {
+    int32_t failures = 0;
+    Fixture f;
+    fixture_init(&f);
+    CHECK(f.ready, "fixture");
+    if (f.ready) {
+        step_at(&f, FOCUS_WEST, 1);
+        step_at(&f, FOCUS_EAST, ASLEEP_STEPS);
+        ground_debug_stain(&f.debug, SLEEPER);
+        CHECK(stain_of(&f, SLEEPER) == 1.0f, "the stain is laid while the tile sleeps");
+        step_at(&f, FOCUS_EAST, 60);
+        step_at(&f, FOCUS_WEST, 1);
+        float expected = expf(-61.0f * STEP_DT_S / GROUND_STAIN_TAU_S); /* 0.950; not 0.577 */
+        CHECK(fabsf(stain_of(&f, SLEEPER) - expected) < FADE_TOLERANCE,
+              "it has faded by the second since it was laid, not by the sleep before that");
     }
     fixture_free(&f);
     return failures;

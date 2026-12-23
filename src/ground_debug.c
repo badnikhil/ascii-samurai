@@ -85,7 +85,7 @@ void ground_debug_shutdown(GroundDebug *debug) {
 void ground_debug_stain(GroundDebug *debug, Vec2 centre) {
     const float r = GROUND_STAIN_RADIUS_M;
     const Vec2 min = { centre.x - r, centre.y - r }, max = { centre.x + r, centre.y + r };
-    const GroundRect rect = ground_clip(debug->grid, ground_rect_covering(min, max));
+    const GroundRect rect = ground_prepare_write(debug->grid, ground_rect_covering(min, max));
     for (int32_t iy = rect.iy0; iy < rect.iy1; iy++) {
         for (int32_t ix = rect.ix0; ix < rect.ix1; ix++) {
             Vec2 at = ground_cell_centre((GroundCell){ ix, iy });

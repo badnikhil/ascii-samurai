@@ -23,11 +23,11 @@ typedef struct {
 } GroundTileNote;
 
 typedef struct {
-    const GroundGrid *grid; /* borrowed */
-    float *stain;           /* owned ground field, 0..1 */
-    GroundTileNote *notes;  /* owned, one per tile */
-    int32_t wake_count;     /* catch-ups so far */
-    float last_slept_s;     /* what the latest catch-up was given */
+    GroundGrid *grid;      /* borrowed */
+    float *stain;          /* owned ground field, 0..1 */
+    GroundTileNote *notes; /* owned, one per tile */
+    int32_t wake_count;    /* catch-ups so far */
+    float last_slept_s;    /* what the latest catch-up was given */
 } GroundDebug;
 
 /* The numbers a view projects with this frame, in world-grid cells:

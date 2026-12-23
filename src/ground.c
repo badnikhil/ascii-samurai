@@ -12,8 +12,9 @@ typedef struct {
 } TileRect; /* tile indices into the grid's own tile array, half-open */
 
 static bool extent_is_valid(GroundRect extent);
+static void catch_up_tiles(GroundGrid *grid, GroundRect rect, double until_s);
 static TileRect stored_tiles_of(const GroundGrid *grid, GroundRect rect);
-static void catch_up_tile(const GroundGrid *grid, int32_t tx, int32_t ty, float asleep_s);
+static void catch_up_tile(const GroundGrid *grid, int32_t tx, int32_t ty, float elapsed_s);
 static uint32_t hash_bytes(uint32_t hash, const void *bytes, size_t count);
 
 bool ground_init(GroundGrid *grid, GroundRect extent) {
@@ -32,8 +33,8 @@ bool ground_init(GroundGrid *grid, GroundRect extent) {
     grid->tile_cols = grid->cols / GROUND_TILE_CELLS;
     grid->tile_rows = grid->rows / GROUND_TILE_CELLS;
     size_t tile_count = (size_t)grid->tile_cols * (size_t)grid->tile_rows;
-    grid->tile_last_active_s = calloc(tile_count, sizeof *grid->tile_last_active_s);
-    if (!grid->tile_last_active_s) {
+    grid->tile_current_at_s = calloc(tile_count, sizeof *grid->tile_current_at_s);
+    if (!grid->tile_current_at_s) {
         fprintf(stderr, "ground: cannot allocate the clocks of %zu tiles\n", tile_count);
         return false;
     }
@@ -41,7 +42,7 @@ bool ground_init(GroundGrid *grid, GroundRect extent) {
 }
 
 void ground_shutdown(GroundGrid *grid) {
-    free(grid->tile_last_active_s);
+    free(grid->tile_current_at_s);
     *grid = (GroundGrid){ 0 };
 }
 
@@ -63,17 +64,7 @@ void ground_step(GroundGrid *grid, Vec2 focus, float calendar_dt_s) {
     const double step_start_s = grid->calendar_s;
     grid->calendar_s += (double)calendar_dt_s;
     grid->active = ground_active_rect(focus);
-    const TileRect tiles = stored_tiles_of(grid, grid->active);
-    for (int32_t ty = tiles.ty0; ty < tiles.ty1; ty++) {
-        double *row_last_active_s = grid->tile_last_active_s + ty * grid->tile_cols;
-        for (int32_t tx = tiles.tx0; tx < tiles.tx1; tx++) {
-            double asleep_s = step_start_s - row_last_active_s[tx];
-            if (asleep_s > 0.0) {
-                catch_up_tile(grid, tx, ty, (float)asleep_s);
-            }
-            row_last_active_s[tx] = grid->calendar_s;
-        }
-    }
+    catch_up_tiles(grid, grid->active, step_start_s);
 }
 
 GroundRect ground_active_rect(Vec2 focus) {
@@ -82,6 +73,11 @@ GroundRect ground_active_rect(Vec2 focus) {
     int32_t ix0 = (centre_tx - GROUND_ACTIVE_TILES_X / 2) * GROUND_TILE_CELLS;
     int32_t iy0 = (centre_ty - GROUND_ACTIVE_TILES_Y / 2) * GROUND_TILE_CELLS;
     return (GroundRect){ ix0, iy0, ix0 + GROUND_ACTIVE_COLS, iy0 + GROUND_ACTIVE_ROWS };
+}
+
+GroundRect ground_prepare_write(GroundGrid *grid, GroundRect rect) {
+    catch_up_tiles(grid, rect, grid->calendar_s);
+    return ground_clip(grid, rect);
 }
 
 GroundRect ground_clip(const GroundGrid *grid, GroundRect rect) {
@@ -121,8 +117,7 @@ uint32_t ground_hash(const GroundGrid *grid) {
     size_t tile_count = (size_t)grid->tile_cols * (size_t)grid->tile_rows;
     uint32_t hash = hash_bytes(FNV_OFFSET, &grid->active, sizeof grid->active);
     hash = hash_bytes(hash, &grid->calendar_s, sizeof grid->calendar_s);
-    return hash_bytes(hash, grid->tile_last_active_s,
-                      tile_count * sizeof *grid->tile_last_active_s);
+    return hash_bytes(hash, grid->tile_current_at_s, tile_count * sizeof *grid->tile_current_at_s);
 }
 
 static bool extent_is_valid(GroundRect extent) {
@@ -132,21 +127,38 @@ static bool extent_is_valid(GroundRect extent) {
     return aligned && cols > 0 && rows > 0 && cols * rows <= INT32_MAX;
 }
 
-/* rect and the grid are both tile aligned, so the divisions are exact */
-static TileRect stored_tiles_of(const GroundGrid *grid, GroundRect rect) {
-    const GroundRect stored = ground_clip(grid, rect);
-    return (TileRect){ (stored.ix0 - grid->origin_ix) / GROUND_TILE_CELLS,
-                       (stored.iy0 - grid->origin_iy) / GROUND_TILE_CELLS,
-                       (stored.ix1 - grid->origin_ix) / GROUND_TILE_CELLS,
-                       (stored.iy1 - grid->origin_iy) / GROUND_TILE_CELLS };
+/* brings the tiles that rect touches from their own time up to until_s; from here on they count as
+ * current for the whole step, which ends at calendar_s */
+static void catch_up_tiles(GroundGrid *grid, GroundRect rect, double until_s) {
+    const TileRect tiles = stored_tiles_of(grid, rect);
+    for (int32_t ty = tiles.ty0; ty < tiles.ty1; ty++) {
+        double *row_current_at_s = grid->tile_current_at_s + ty * grid->tile_cols;
+        for (int32_t tx = tiles.tx0; tx < tiles.tx1; tx++) {
+            double elapsed_s = until_s - row_current_at_s[tx];
+            if (elapsed_s > 0.0) {
+                catch_up_tile(grid, tx, ty, (float)elapsed_s);
+            }
+            row_current_at_s[tx] = grid->calendar_s;
+        }
+    }
 }
 
-static void catch_up_tile(const GroundGrid *grid, int32_t tx, int32_t ty, float asleep_s) {
+/* every stored tile that rect touches */
+static TileRect stored_tiles_of(const GroundGrid *grid, GroundRect rect) {
+    const GroundRect stored = ground_clip(grid, rect);
+    const int32_t round_up = GROUND_TILE_CELLS - 1;
+    return (TileRect){ (stored.ix0 - grid->origin_ix) / GROUND_TILE_CELLS,
+                       (stored.iy0 - grid->origin_iy) / GROUND_TILE_CELLS,
+                       (stored.ix1 - grid->origin_ix + round_up) / GROUND_TILE_CELLS,
+                       (stored.iy1 - grid->origin_iy + round_up) / GROUND_TILE_CELLS };
+}
+
+static void catch_up_tile(const GroundGrid *grid, int32_t tx, int32_t ty, float elapsed_s) {
     int32_t ix0 = grid->origin_ix + tx * GROUND_TILE_CELLS;
     int32_t iy0 = grid->origin_iy + ty * GROUND_TILE_CELLS;
     const GroundRect tile_rect = { ix0, iy0, ix0 + GROUND_TILE_CELLS, iy0 + GROUND_TILE_CELLS };
     for (int32_t i = 0; i < grid->layer_count; i++) {
-        grid->layers[i].catch_up(grid->layers[i].state, tile_rect, asleep_s);
+        grid->layers[i].catch_up(grid->layers[i].state, tile_rect, elapsed_s);
     }
 }
 

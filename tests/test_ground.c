@@ -10,20 +10,28 @@
 #define MARGIN_EPS_M 1e-3f        /* float rounding of the focus at a tile edge */
 #define ACTIVE_MIN_MARGIN_M 22.0f /* half of 48 m less half a tile */
 #define ASLEEP_STEPS 600
+#define WALK_STEPS 600   /* a multiple of 3 */
 #define EXACT_DT_S 0.25f /* a power of two, so sums of it are exact */
 
-/* x 0..128 m, y 0..96 m: room for two active rects that do not touch */
-static const GroundRect WIDE_EXTENT = { 0, 0, 512, 384 };
+/* x -64..64 m, y -32..64 m: room for two active rects that do not touch */
+static const GroundRect WIDE_EXTENT = { -256, -128, 256, 256 };
 static const GroundRect OFFSET_EXTENT = { -32, -16, 32, 48 }; /* straddles the world origin */
-static const Vec2 FOCUS_SOUTH_WEST = { 32.0f, 24.0f };        /* active rect x 0..64 m, y 0..48 m */
-static const Vec2 FOCUS_NORTH_EAST = { 96.0f, 72.0f };        /* active rect x 64..128, y 48..96 */
-static const GroundRect WATCHED_TILE = { 16, 32, 32, 48 };    /* inside the south-west rect only */
+static const Vec2 FOCUS_SOUTH_WEST = { -32.0f, -8.0f }; /* active rect x -64..0, y -32..16 m */
+static const Vec2 FOCUS_NORTH_EAST = { 32.0f, 40.0f };  /* active rect x 0..64, y 16..64 m */
+static const GroundRect WATCHED_TILE = { -240, -96, -224, -80 }; /* in the south-west rect only */
+
+enum { WIDE_TILE_COLS = 32, WIDE_TILE_ROWS = 24, WIDE_TILES = WIDE_TILE_COLS * WIDE_TILE_ROWS };
 
 typedef struct { /* a layer that records the catch-ups of one tile */
     GroundRect watched;
     int32_t calls, watched_calls;
     float watched_elapsed_s;
 } Recorder;
+
+typedef struct { /* a layer that adds up the time each tile of WIDE_EXTENT has been given */
+    double given_s[WIDE_TILES];
+    int32_t strays; /* catch-ups of a rect that is not a tile of the grid */
+} TileTimes;
 
 static int32_t test_index_is_a_row_major_bijection(void);
 static int32_t test_floor_matches_floorf(void);
@@ -44,12 +52,17 @@ static int32_t test_active_tile_gets_no_catch_up(void);
 static int32_t test_sleeping_tile_is_caught_up_once(void);
 static int32_t test_catch_up_sums_changing_steps(void);
 static int32_t test_unvisited_tile_is_owed_the_time_since_start(void);
+static int32_t test_write_brings_a_sleeping_tile_up_to_date(void);
+static int32_t test_write_to_awake_or_missing_ground_catches_nothing_up(void);
+static int32_t test_every_tile_is_given_all_the_time(void);
 static int32_t test_focus_off_the_grid_wakes_nothing(void);
 static int32_t test_hash_is_repeatable_and_sees_the_path(void);
 static bool same_rect(GroundRect a, GroundRect b);
 static void fill_plane(const GroundGrid *grid, float *field);
 static float plane_at(Vec2 pos);
 static void recorder_catch_up(void *state, GroundRect tile_rect, float elapsed_calendar_s);
+static void tile_times_catch_up(void *state, GroundRect tile_rect, float elapsed_calendar_s);
+static void tile_times_step(TileTimes *times, const GroundGrid *grid, float dt_s);
 static void step_at(GroundGrid *grid, Vec2 focus, int32_t steps, float dt_s);
 static uint32_t hash_after_walk(Vec2 turn_at);
 
@@ -64,7 +77,10 @@ int32_t test_ground_run(void) {
            test_layer_limit() + test_active_tile_gets_no_catch_up() +
            test_sleeping_tile_is_caught_up_once() + test_catch_up_sums_changing_steps() +
            test_unvisited_tile_is_owed_the_time_since_start() +
-           test_focus_off_the_grid_wakes_nothing() + test_hash_is_repeatable_and_sees_the_path();
+           test_write_brings_a_sleeping_tile_up_to_date() +
+           test_write_to_awake_or_missing_ground_catches_nothing_up() +
+           test_every_tile_is_given_all_the_time() + test_focus_off_the_grid_wakes_nothing() +
+           test_hash_is_repeatable_and_sees_the_path();
 }
 
 static int32_t test_index_is_a_row_major_bijection(void) {
@@ -198,7 +214,7 @@ static int32_t test_clip_keeps_the_stored_part(void) {
         CHECK(false, "ground_init");
         return failures;
     }
-    CHECK(same_rect(ground_clip(&grid, (GroundRect){ -5, 3, 9, 20 }), (GroundRect){ -5, 3, 9, 20 }),
+    CHECK(same_rect(ground_clip(&grid, (GroundRect){ -5, 3, 9, 40 }), (GroundRect){ -5, 3, 9, 40 }),
           "a rect inside the grid is kept as it is");
     CHECK(same_rect(ground_clip(&grid, (GroundRect){ 20, 40, 50, 60 }),
                     (GroundRect){ 20, 40, 32, 48 }),
@@ -391,8 +407,10 @@ static int32_t test_sleeping_tile_is_caught_up_once(void) {
     int32_t failures = 0;
     GroundGrid grid;
     Recorder recorder = { .watched = WATCHED_TILE };
+    Recorder second = recorder;
     if (!ground_init(&grid, WIDE_EXTENT) ||
-        !ground_layer_register(&grid, (GroundLayer){ "recorder", &recorder, recorder_catch_up })) {
+        !ground_layer_register(&grid, (GroundLayer){ "recorder", &recorder, recorder_catch_up }) ||
+        !ground_layer_register(&grid, (GroundLayer){ "second", &second, recorder_catch_up })) {
         CHECK(false, "fixture");
         return failures;
     }
@@ -403,6 +421,8 @@ static int32_t test_sleeping_tile_is_caught_up_once(void) {
     CHECK(recorder.watched_calls == 1, "a woken tile is caught up exactly once");
     CHECK(recorder.watched_elapsed_s == ASLEEP_STEPS * EXACT_DT_S,
           "600 missed steps of dt are 600 * dt of elapsed time");
+    CHECK(second.watched_calls == 1 && second.watched_elapsed_s == recorder.watched_elapsed_s,
+          "and so is every other layer");
     ground_shutdown(&grid);
     return failures;
 }
@@ -446,6 +466,82 @@ static int32_t test_unvisited_tile_is_owed_the_time_since_start(void) {
     return failures;
 }
 
+static int32_t test_write_brings_a_sleeping_tile_up_to_date(void) {
+    int32_t failures = 0;
+    GroundGrid grid;
+    Recorder recorder = { .watched = WATCHED_TILE };
+    if (!ground_init(&grid, WIDE_EXTENT) ||
+        !ground_layer_register(&grid, (GroundLayer){ "recorder", &recorder, recorder_catch_up })) {
+        CHECK(false, "fixture");
+        return failures;
+    }
+    const GroundRect box = { -230, -90, -222, -78 }; /* over the watched tile's north-east corner */
+    step_at(&grid, FOCUS_SOUTH_WEST, 1, EXACT_DT_S);
+    step_at(&grid, FOCUS_NORTH_EAST, 100, EXACT_DT_S);
+    recorder.calls = 0; /* the tiles of the north-east rect woke too */
+    CHECK(same_rect(ground_prepare_write(&grid, box), box), "the rect to write is on the grid");
+    CHECK(recorder.calls == 4, "the four tiles under the box are caught up, no other");
+    CHECK(recorder.watched_elapsed_s == 100 * EXACT_DT_S, "by all the time they slept so far");
+    ground_prepare_write(&grid, box);
+    CHECK(recorder.calls == 4, "a second write in the same step finds them up to date");
+    step_at(&grid, FOCUS_NORTH_EAST, 7, EXACT_DT_S);
+    step_at(&grid, FOCUS_SOUTH_WEST, 1, EXACT_DT_S);
+    CHECK(recorder.watched_calls == 2 && recorder.watched_elapsed_s == 7 * EXACT_DT_S,
+          "on waking, the written tile ages only by the time since the write");
+    ground_shutdown(&grid);
+    return failures;
+}
+
+static int32_t test_write_to_awake_or_missing_ground_catches_nothing_up(void) {
+    int32_t failures = 0;
+    GroundGrid grid;
+    Recorder recorder = { .watched = WATCHED_TILE };
+    if (!ground_init(&grid, WIDE_EXTENT) ||
+        !ground_layer_register(&grid, (GroundLayer){ "recorder", &recorder, recorder_catch_up })) {
+        CHECK(false, "fixture");
+        return failures;
+    }
+    step_at(&grid, FOCUS_SOUTH_WEST, 5, EXACT_DT_S);
+    ground_prepare_write(&grid, WATCHED_TILE);
+    CHECK(recorder.calls == 0, "an awake tile is up to date");
+    const GroundRect beyond = ground_prepare_write(&grid, (GroundRect){ 256, 0, 300, 40 });
+    CHECK(recorder.calls == 0 && beyond.iy0 == beyond.iy1, "off the grid there is no cell");
+    ground_shutdown(&grid);
+    return failures;
+}
+
+/* The rule behind the wake-ups: steps while awake + catch-ups = the calendar, for each tile and
+ * each layer, on any path. The walk crosses the grid and its edges; writes land on the way. */
+static int32_t test_every_tile_is_given_all_the_time(void) {
+    int32_t failures = 0;
+    GroundGrid grid;
+    TileTimes first = { 0 }, second = { 0 };
+    if (!ground_init(&grid, WIDE_EXTENT) ||
+        !ground_layer_register(&grid, (GroundLayer){ "first", &first, tile_times_catch_up }) ||
+        !ground_layer_register(&grid, (GroundLayer){ "second", &second, tile_times_catch_up })) {
+        CHECK(false, "fixture");
+        return failures;
+    }
+    for (int32_t step = 0; step < WALK_STEPS; step++) {
+        const float turn = (float)step * 0.05f;
+        const float dt_s = (float)(step % 3) * EXACT_DT_S; /* EXACT_DT_S on average */
+        ground_step(&grid, (Vec2){ 70.0f * sinf(turn), 16.0f + 60.0f * cosf(turn * 0.7f) }, dt_s);
+        tile_times_step(&first, &grid, dt_s);
+        tile_times_step(&second, &grid, dt_s);
+        const int32_t ix = step * 37 % 512 - 256;
+        ground_prepare_write(&grid, (GroundRect){ ix, -ix / 2, ix + 5, 9 - ix / 2 });
+    }
+    ground_prepare_write(&grid, ground_bounds(&grid));
+    const double calendar_s = WALK_STEPS * (double)EXACT_DT_S;
+    int32_t wrong = first.strays + second.strays;
+    for (int32_t tile = 0; tile < WIDE_TILES; tile++) {
+        wrong += first.given_s[tile] != calendar_s || second.given_s[tile] != calendar_s;
+    }
+    CHECK(wrong == 0, "awake steps and catch-ups of every tile add up to the calendar");
+    ground_shutdown(&grid);
+    return failures;
+}
+
 static int32_t test_focus_off_the_grid_wakes_nothing(void) {
     int32_t failures = 0;
     GroundGrid grid;
@@ -457,7 +553,7 @@ static int32_t test_focus_off_the_grid_wakes_nothing(void) {
     }
     step_at(&grid, (Vec2){ -500.0f, 900.0f }, 5, EXACT_DT_S);
     CHECK(recorder.calls == 0, "an active rect that misses the grid has no tiles to wake");
-    step_at(&grid, (Vec2){ 0.0f, 0.0f }, 1, EXACT_DT_S);
+    step_at(&grid, (Vec2){ -64.0f, -32.0f }, 1, EXACT_DT_S);
     CHECK(recorder.calls == GROUND_ACTIVE_TILES_X * GROUND_ACTIVE_TILES_Y / 4,
           "at the world corner only the stored quarter of the rect wakes");
     ground_shutdown(&grid);
@@ -467,7 +563,7 @@ static int32_t test_focus_off_the_grid_wakes_nothing(void) {
 static int32_t test_hash_is_repeatable_and_sees_the_path(void) {
     int32_t failures = 0;
     uint32_t first = hash_after_walk(FOCUS_NORTH_EAST), again = hash_after_walk(FOCUS_NORTH_EAST);
-    uint32_t other_path = hash_after_walk((Vec2){ 96.0f, 24.0f });
+    uint32_t other_path = hash_after_walk((Vec2){ 32.0f, -8.0f });
     CHECK(first == again, "the same walk gives the same ground hash");
     CHECK(first != other_path, "a different walk gives a different ground hash");
     return failures;
@@ -497,6 +593,27 @@ static void recorder_catch_up(void *state, GroundRect tile_rect, float elapsed_c
     if (same_rect(tile_rect, recorder->watched)) {
         recorder->watched_calls++;
         recorder->watched_elapsed_s = elapsed_calendar_s;
+    }
+}
+
+static void tile_times_catch_up(void *state, GroundRect tile_rect, float elapsed_calendar_s) {
+    TileTimes *times = state;
+    const int32_t tx = (tile_rect.ix0 + 256) / 16, ty = (tile_rect.iy0 + 128) / 16;
+    if (tile_rect.ix0 < -256 || tx >= WIDE_TILE_COLS || tile_rect.iy0 < -128 ||
+        ty >= WIDE_TILE_ROWS) {
+        times->strays++;
+        return;
+    }
+    times->given_s[tx + ty * WIDE_TILE_COLS] += (double)elapsed_calendar_s;
+}
+
+/* what a system does in a step: the time passes on every awake tile */
+static void tile_times_step(TileTimes *times, const GroundGrid *grid, float dt_s) {
+    const GroundRect awake = ground_clip(grid, grid->active);
+    for (int32_t iy = awake.iy0; iy < awake.iy1; iy += GROUND_TILE_CELLS) {
+        for (int32_t ix = awake.ix0; ix < awake.ix1; ix += GROUND_TILE_CELLS) {
+            tile_times_catch_up(times, (GroundRect){ ix, iy, ix, iy }, dt_s);
+        }
     }
 }
 

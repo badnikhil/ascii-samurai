@@ -18,6 +18,13 @@
  * Write step_row as a plain loop over its cells, with `restrict` on the fields: the Makefile's
  * vectoriser setting turns it into SSE code (make bench, "ground relax" lines).
  *
+ * Only the active rect is stepped, so a write anywhere else (a crater from a far stone, the trail
+ * of a deer) lands on a tile that is behind the calendar, and the tile's next catch_up would age
+ * the new value by the whole sleep. Every write that is not a walk over the active rect therefore
+ * takes its rectangle from ground_prepare_write:
+ *
+ *     const GroundRect rect = ground_prepare_write(grid, ground_rect_covering(min, max));
+ *
  * The east neighbour of a cell is index + 1 and the north neighbour is index + cols; a stencil
  * must not step over the grid's edge that way. Everything a loop needs per cell or per
  * sample is `static inline` below (no cross-file call per cell). */
@@ -53,8 +60,11 @@ typedef struct {
     int32_t ix0, iy0, ix1, iy1;
 } GroundRect; /* world cells, half-open: [ix0, ix1) x [iy0, iy1) */
 
-/* Applies a layer's closed-form long-time solution to one tile that slept for
- * elapsed_calendar_s (> 0). Called once per woken tile, never per cell. */
+/* Applies a layer's closed-form long-time solution to the cells of one tile that is
+ * elapsed_calendar_s (> 0) behind; it writes no cell outside tile_rect. Called once per tile that
+ * wakes or is about to be written, never per cell. The time is calendar time and no call is made
+ * while the calendar stands still, so a layer that runs on sim time (the sway of grass) should
+ * just come to rest here. */
 typedef void (*GroundCatchUpFn)(void *state, GroundRect tile_rect, float elapsed_calendar_s);
 
 typedef struct {
@@ -69,7 +79,7 @@ typedef struct {
     GroundRect active;            /* set by ground_step; may overhang the grid */
     double calendar_s;            /* calendar time accumulated by ground_step */
     int32_t tile_cols, tile_rows; /* cols, rows / GROUND_TILE_CELLS */
-    double *tile_last_active_s;   /* owned, one per tile: calendar_s after its last active step */
+    double *tile_current_at_s;    /* owned, one per tile: the calendar time its fields stand at */
     GroundLayer layers[GROUND_MAX_LAYERS];
     int32_t layer_count;
 } GroundGrid;
@@ -89,11 +99,15 @@ void ground_shutdown(GroundGrid *grid);
 /* false when GROUND_MAX_LAYERS are registered already or the layer has no catch_up */
 MUST_CHECK bool ground_layer_register(GroundGrid *grid, GroundLayer layer);
 /* Moves the active rect to the focus, lets every layer catch up each tile that wakes, and
- * advances the calendar by calendar_dt_s. Call it before the ground systems of the same step. */
+ * advances the calendar by calendar_dt_s. Call it before the ground systems of the same step.
+ * The focus must be finite. */
 void ground_step(GroundGrid *grid, Vec2 focus, float calendar_dt_s);
 /* always GROUND_ACTIVE_COLS x GROUND_ACTIVE_ROWS, tile aligned, the focus within 2 m of its centre
  */
 GroundRect ground_active_rect(Vec2 focus);
+/* The part of rect that the grid stores, after every layer caught up the sleeping tiles it touches:
+ * a value written there now ages from now. The tiles stay asleep; awake ones are left alone. */
+GroundRect ground_prepare_write(GroundGrid *grid, GroundRect rect);
 /* the part of rect that the grid stores; no cells at all when they do not overlap */
 GroundRect ground_clip(const GroundGrid *grid, GroundRect rect);
 /* cols * rows cells of bytes_per_cell, zeroed, cache-line aligned, every page touched; NULL (and a
