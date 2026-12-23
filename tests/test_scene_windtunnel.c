@@ -40,6 +40,7 @@ TEST_F(Scene, key_3_turns_the_wind_an_eighth_to_the_left) {
 TEST_F(Scene, key_4_lets_the_wind_go_and_key_1_holds_it_again) {
     press(fixture, ACT_DEBUG_SCENE_4);
     CHECK(!fixture->sim.wind.mean_is_held);
+    CHECK(!sim_atmosphere(&fixture->sim)->is_held); /* or the wind would not change either */
     press(fixture, ACT_DEBUG_SCENE_1);
     CHECK(fixture->sim.wind.mean_is_held);
 }

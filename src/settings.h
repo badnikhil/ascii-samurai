@@ -27,6 +27,7 @@ typedef struct {
     NightMode night;    /* how dark nights are shown */
     HeroPace hero_pace; /* her speeds on level ground */
     uint32_t seed;
+    int32_t rain_pct;  /* how often it clouds over and rains, 100 = as in Kyoto */
     bool combat;       /* optional later feature, off by default ("ask later") */
     InputConfig input; /* the key_<action> lines, which input.c reads, and pad_deadzone */
 } Settings;

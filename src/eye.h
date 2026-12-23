@@ -1,8 +1,9 @@
 /* eye: how the light of the world looks to someone standing in it, so that a hundred million to
  * one in lux fits on a screen. Eyes adapt to a bright place in about a second and to a dark one in
  * about 20 (real eyes need many minutes); half of any change is made up at once. Even adapted,
- * less light looks darker, and below 3 lux colours fade until the night is blue-grey.
- * State of the picture, not of the sim: the scene steps it beside the camera. */
+ * less light looks darker, a day under clouds also duller, and below 3 lux colours fade until the
+ * night is blue-grey. State of the picture, not of the sim: the scene steps it beside the camera.
+ */
 #ifndef EYE_H
 #define EYE_H
 #include "glr.h"

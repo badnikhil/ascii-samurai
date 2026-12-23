@@ -5,6 +5,7 @@
  * moves the hero. */
 #ifndef SCENE_LIST_H
 #define SCENE_LIST_H
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "input.h"
@@ -23,6 +24,7 @@ typedef struct {
     const char *name;    /* what --scene takes */
     const char *summary; /* one line for the list of scenes */
     SimGround ground;    /* what sim_init makes: level ground (0) or the island of the seed */
+    bool has_weather;    /* the weather of the seed; false: a clear day until a key lets it go */
     /* Shapes the Sim that sim_init just made, through the systems' public functions only (the
      * day and the hour with sim_set_calendar; --start wins over it). The
      * hero is in it already and is put at places[0] afterwards. */

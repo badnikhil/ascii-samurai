@@ -204,10 +204,11 @@ each; with `--debug` their keys 1 to 4 do something, and F1 hides the panel.
 Esc stops the world where it is and opens Resume / Settings / Quit. Up / Down or W / S moves, Enter or Space
 selects, Esc goes back one level (from the menu itself: resume).
 
-Settings lists the options with their values; Left / Right or A / D changes one. Zoom, fullscreen, view and nights change
-at once, a new world seed "needs restart". Leaving the screen writes the values changed there into `settings.cfg` as
-it is at that moment. All other lines stay as they are, also ones you edited while the game was running, and
-`--windowed`, `--view`, `--night` and `--seed` stay one-run flags. If the file cannot be written, the menu says "Not saved".
+Settings lists the options with their values; Left / Right or A / D changes one. Zoom, fullscreen, view, nights and
+rain change at once, a new world seed "needs restart". Leaving the screen writes the values changed there into
+`settings.cfg` as it is at that moment. All other lines stay as they are, also ones you edited while the game was
+running, and `--windowed`, `--view`, `--night` and `--seed` stay one-run flags. If the file cannot be written, the
+menu says "Not saved".
 
 ## Test, bench, stills
 
@@ -267,7 +268,7 @@ local solar time (the sun is due south at 12:00:00), and the moon is new at 00:0
 ## Daylight, twilight and moonlight
 
 `src/sky_light.c` turns the places of the sun and the moon into light on the ground, in lux and with its
-colour, for a clear sky: 121 000 lux at noon in June, 400 at sunset, 3.4 half an hour later, up to 0.2 under
+colour; under a clear sky 121 000 lux at noon in June, 400 at sunset, 3.4 half an hour later, up to 0.2 under
 a full moon and 0.001 without one. `src/eye.c` turns that into what a person would see, and the renderer
 lights every drawn cell with it. What stands in the way of the sun or the moon is the next section.
 
@@ -275,12 +276,35 @@ lights every drawn cell with it. What stands in the way of the sun or the moon i
   and to the light in about one. Colours fade in moonlight; red goes first.
 - `night=readable`: never darker than a bright dusk, and no waiting. The simulation is the same.
 
-    ./game --start 172:18.5    # day 172 at 18:30; sunset follows in three quarters of a real minute
-    ./game --start 187:0       # full moon, midnight
-    ./game --start 172:0       # no moon
-    ./game --start 172:0 --night readable
+On the island it may be cloudy at any of these hours; the scene `meadow` is always clear:
+
+    ./game --scene meadow --start 172:18.5    # day 172 at 18:30; sunset follows in three quarters of a real minute
+    ./game --scene meadow --start 187:0       # full moon, midnight
+    ./game --scene meadow --start 172:0       # no moon
+    ./game --scene meadow --start 172:0 --night readable
 
 The full F1 panel shows the clock, the day, and the lux from sun, sky and moon on level ground.
+
+## Weather
+
+`src/atmosphere.c` holds the slow state of the air over the whole island: temperature, dew point, cloud cover, rain
+rate, how far one sees, and the mean wind. Every hour of the calendar has one of seven regimes, from clear to storm.
+The seed fixes them all, so the same hour has the same weather whether you played up to it or set the clock to it. The
+odds in `src/climate.c` are fitted to the normals of Kyoto (Japan Meteorological Agency, 1991 to 2020): 1523 mm of
+rain a year on 105 days, 4.8 C in January and 28.5 C in August. Rain falls softer than there and storms come more
+often, so that half of all new games in summer meet a storm within five hours of play. A new game always opens on a
+fair morning: its first twelve hours are never worse than fair. An hour before it rains out of an open sky the clouds
+close and the wind rises and turns to the south-east. Below 2 C the rain counts as sleet, below 0.5 C as snow. Many
+clear nights, most of them in October and November, end calm and at the dew point, where fog will lie. Clouds take the
+sun and the shadows first, then make the day grey, and hide the stars at night. Rain is a number so far: no drops are
+drawn, and clouds have no shapes.
+
+    ./game --scene weather --debug                # the figures at the top; keys 1 to 4: worse weather, better,
+    ./game --scene weather --debug --view side    # just before a rain, let it change by itself
+
+`rain=100` in `settings.cfg` (also in the settings screen) is how often it clouds over and rains, in percent of Kyoto:
+0 never, 200 at most. Only the island has weather from the start; the other scenes begin on a clear day with a wind of
+3.9 m/s.
 
 ## Shadows
 
@@ -327,9 +351,9 @@ is therefore folded over onto the northern one: they rise on the right, climb as
 set on the left, high in June and low in December. `src/sky_dome.c` holds the colours, `src/sky_draw.c` the sun
 and the moon, `src/sky_air.h` what the renderer gets.
 
-    ./game --view side --start 172:4.5     # the glow before sunrise
-    ./game --view side --start 175:18.5    # sunset with a thin moon, then stars
-    ./game --view side --start 187:20      # the full moon comes up
+    ./game --scene meadow --view side --start 172:4.5     # the glow before sunrise
+    ./game --scene meadow --view side --start 175:18.5    # sunset with a thin moon, then stars
+    ./game --scene meadow --view side --start 187:20      # the full moon comes up
 
 ## Settings file
 
