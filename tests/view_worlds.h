@@ -54,4 +54,15 @@ static inline void world_init_cliff(World *w, float from_m, float slope) {
     }
     w->terrain.max_height_m = top_m;
 }
+
+/* a plane that climbs to the east (or falls, for a negative slope) and is height_m high at x_m */
+static inline void world_init_plane(World *w, float slope, float x_m, float height_m) {
+    world_init_level(w, 0);
+    for (int32_t i = 0; i < TERRAIN_W * TERRAIN_H; i++) {
+        w->terrain.height[i] = height_m + slope * ((float)(i % TERRAIN_W) - x_m);
+    }
+    float west_m = w->terrain.height[0], east_m = w->terrain.height[TERRAIN_W - 1];
+    w->terrain.min_height_m = fminf(west_m, east_m);
+    w->terrain.max_height_m = fmaxf(west_m, east_m);
+}
 #endif

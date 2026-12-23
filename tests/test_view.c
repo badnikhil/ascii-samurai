@@ -127,6 +127,56 @@ TEST_F(Stage, side_figure_follows_alpha_between_steps) {
     check_figure_follows_alpha(fixture, VIEW_SIDE);
 }
 
+/* The camera moved one metre on every axis in the last step, so half way between it looks at
+ * (20.5, 20.5, 0.5): the marker at (20, 20, 0) is 4 columns left of the middle, and 2 rows for
+ * the half metre north plus 1.4 for the half metre up (row 13.4, fine row 26) below it. */
+TEST_F(Stage, topdown_picture_is_seen_from_the_camera_half_way_between_two_steps) {
+    add_marker(fixture, (Vec3){ 20, 20, 0 });
+    fixture->camera.look_at = (Vec3){ 21, 21, 1 };
+    draw(fixture, VIEW_TOPDOWN, 0.5f);
+    CellBox box = inked_box(&fixture->out.fine);
+    CHECK_INT(box.left, (20 - 4) * 2 - 5);
+    /* the grid starts on a whole row; the scroll holds the rest */
+    CHECK_NEAR((float)box.bottom - 2 * fixture->out.scroll.y, 2 * (10 + 3.4), 1);
+    CHECK_NEAR(fixture->out.scroll.y, 0.6, 1e-3);
+}
+
+/* the same from the side: north does not move the picture, half a metre up is 2 rows */
+TEST_F(Stage, side_picture_is_seen_from_the_camera_half_way_between_two_steps) {
+    add_marker(fixture, (Vec3){ 20, 21, 0 });
+    fixture->camera.look_at = (Vec3){ 21, 21, 1 };
+    draw(fixture, VIEW_SIDE, 0.5f);
+    CellBox box = inked_box(&fixture->out.fine);
+    CHECK_INT(box.left, (20 - 4) * 2 - 5);
+    CHECK_INT(box.bottom, (15 + 2) * 2 - 1);
+}
+
+TEST_F(Stage, scroll_is_the_part_of_a_cell_the_camera_is_past_the_grid) {
+    fixture->camera.look_at = (Vec3){ 20.03125f, 20.0625f, 0 }; /* 160.25 columns, 80.25 rows */
+    fixture->camera.prev_look_at = fixture->camera.look_at;
+    draw(fixture, VIEW_TOPDOWN, 1.0f);
+    CHECK_NEAR(fixture->out.scroll.x, 0.25, 0.0);
+    CHECK_NEAR(fixture->out.scroll.y, 0.75, 0.0); /* rows grow to the south */
+    fixture->camera.look_at.z = fixture->camera.prev_look_at.z = 0.0625f;
+    draw(fixture, VIEW_SIDE, 1.0f);
+    CHECK_NEAR(fixture->out.scroll.x, 0.25, 0.0);
+    CHECK_NEAR(fixture->out.scroll.y, 0.75, 0.0);
+}
+
+/* the slab runs from 3 m in front of the focus to 30 m behind it */
+TEST_F(Stage, side_figure_outside_the_slab_is_not_drawn) {
+    Entity *marker = add_marker(fixture, (Vec3){ CAMERA_X_M, 0, 0 });
+    static const struct {
+        float behind_m;
+        bool drawn;
+    } SPOTS[] = { { -3.5f, false }, { -2.5f, true }, { 29, true }, { 31, false } };
+    for (int32_t i = 0; i < 4; i++) {
+        marker->pos.y = marker->prev.y = CAMERA_Y_M + SPOTS[i].behind_m;
+        draw(fixture, VIEW_SIDE, 1.0f);
+        CHECK_INT(inked_cells(&fixture->out.fine) > 0, SPOTS[i].drawn);
+    }
+}
+
 TEST_F(Stage, topdown_fixed_point_never_jumps_while_the_camera_pans_east) {
     check_fixed_point_never_jumps_while_the_camera_pans_east(fixture, VIEW_TOPDOWN);
 }

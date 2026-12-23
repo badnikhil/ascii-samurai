@@ -49,8 +49,8 @@ TEST(resolve_hides_figure_cells_behind_the_world_cell) {
     grid_put_depth(&out.world, (CellPos){ 2, 1 }, ground_m, INK);
     grid_put_depth(&out.fine, behind, ground_m + 1, INK);
     grid_put_depth(&out.fine, in_front, ground_m - 1, INK);
-    grid_put_depth(&out.fine, tied, ground_m + DEPTH_EPSILON_M * 0.9f, INK);
-    grid_put_depth(&out.fine, just_behind, ground_m + DEPTH_EPSILON_M * 1.1f, INK);
+    grid_put_depth(&out.fine, tied, ground_m + 0.11f, INK);
+    grid_put_depth(&out.fine, just_behind, ground_m + 0.14f, INK);
     view_resolve_occlusion(&out);
     const Grid *fine = &out.fine;
     int32_t cleared = behind.col + behind.row * fine->cols;
@@ -333,6 +333,24 @@ TEST(topdown_wall_hides_a_figure_behind_it_only) {
         /* a figure standing on the wall is whole */
         CHECK_INT(draw_one_figure(&wall, tall, on_top, &out), whole);
     }
+    view_out_free(&out);
+}
+
+/* half in and half out of the picture at its right edge: the last column hides like any other */
+TEST(topdown_wall_hides_a_figure_in_the_last_column) {
+    static World wall;
+    world_init_wall(&wall);
+    ViewOut out;
+    REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
+    Vec3 behind = { 40, WALL_NORTH_POST + 1.3f, 0 };
+    Camera camera = { behind, behind, 8 };
+    camera.look_at.x = camera.prev_look_at.x = behind.x - (float)(SCREEN_COLS / 2) / 8;
+    ViewScene scene = scene_looking_at(&wall, &camera, behind);
+    world_add_entity(&wall, behind, FIGURE_RADIUS_M, LOW_HEIGHT_M);
+    view_draw(VIEW_TOPDOWN, &scene, &out);
+    CHECK_INT(ink_count(&out.fine), 0);
+    ViewFrame f = view_frame_make(VIEW_TOPDOWN, &scene, &out.world);
+    CHECK_INT(floor_to_int(view_project(&f, behind).col), out.world.cols - 1);
     view_out_free(&out);
 }
 

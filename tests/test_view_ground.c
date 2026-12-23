@@ -22,6 +22,8 @@
 static const float ZOOM_CPM[ZOOM_STEPS] = { 8, 16, 32 };
 
 static ViewFrame draw_topdown(const World *w, Vec3 look_at, float cpm, ViewOut *out);
+static void draw_side(const World *w, Vec3 look_at, float cpm, ViewOut *out);
+static Cell middle_light_cell(const World *w, Vec3 look_at, ViewOut *out);
 static int32_t count_holes(const Grid *g);
 static int32_t count_cells_off_the_march(const World *w, const ViewFrame *f, const Grid *g);
 
@@ -193,11 +195,126 @@ TEST(topdown_wall_hides_the_ground_behind_it) {
     view_out_free(&out);
 }
 
+/* a steep face whose foot is on the picture and whose top is above it: the samples that land
+ * above the first row still fill the rows under them */
+TEST(topdown_face_that_leaves_the_picture_at_the_top_has_no_holes) {
+    static World cliff;
+    ViewOut out;
+    REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
+    for (int32_t zoom = 0; zoom < ZOOM_STEPS; zoom++) {
+        float rows_per_m = ZOOM_CPM[zoom] / CELL_ASPECT;
+        world_init_cliff(&cliff, 70, 5);
+        int32_t holes = 0;
+        for (float foot_row = 0; foot_row < 6; foot_row += 0.25f) {
+            float foot_below_the_top_m = foot_row / rows_per_m;
+            float look_at_y_m = 70 + foot_below_the_top_m - SCREEN_ROWS / 2 / rows_per_m;
+            draw_topdown(&cliff, (Vec3){ 40, look_at_y_m, 0 }, ZOOM_CPM[zoom], &out);
+            holes += count_holes(&out.world);
+        }
+        CHECK_INT(holes, 0);
+    }
+    view_out_free(&out);
+}
+
+/* the light comes from the south: ground that rises to the north faces it */
+TEST(topdown_south_slope_is_brighter_than_level_and_north_slope_is_darker) {
+    static World ground;
+    ViewOut out;
+    REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
+    const Vec3 middle = { 40, 62, 0.6f }; /* half way up either slope */
+    world_init_cliff(&ground, 60, 0.3f);
+    int32_t facing_south = middle_light_cell(&ground, middle, &out).g;
+    world_init_cliff(&ground, 60, -0.3f);
+    int32_t facing_north = middle_light_cell(&ground, middle, &out).g;
+    int32_t level = middle_light_cell(level_world(), (Vec3){ 40, 62, 0 }, &out).g;
+    CHECK_NEAR(facing_south, level * 1.105, 2); /* 0.7 per metre of rise over half a metre */
+    CHECK_NEAR(facing_north, level * 0.895, 2);
+    view_out_free(&out);
+}
+
+/* The hill climbs half a metre per metre to the east and is 10 m high at the look-at point. At
+ * 8 cells per metre a column is 1/8 m, so the surface rises a quarter row per column. The middle
+ * column's centre is 1/16 m east of the look-at point. */
+TEST(side_surface_row_and_glyph_follow_the_slope) {
+    static World ground;
+    ViewOut out;
+    REQUIRE(view_out_init(&out, 40, 20)); /* 41 x 21: middle column 20, look-at height on row 15 */
+    static const struct {
+        float slope;
+        int32_t col, row;
+        char glyph;
+    } SURFACE[] = {
+        { 0.5f, 12, 16, '/' },   { 0.5f, 20, 14, '/' },   { 0.5f, 28, 12, '/' },
+        { -0.5f, 12, 13, '\\' }, { -0.5f, 20, 15, '\\' }, { -0.5f, 28, 17, '\\' },
+        { 0.25f, 28, 13, '_' },
+    };
+    for (int32_t i = 0; i < (int32_t)(sizeof SURFACE / sizeof SURFACE[0]); i++) {
+        world_init_plane(&ground, SURFACE[i].slope, 20, 10);
+        draw_side(&ground, (Vec3){ 20, 20, 10 }, 8, &out);
+        const Cell *column = out.world.cells + SURFACE[i].col;
+        CHECK_INT(column[(SURFACE[i].row - 1) * out.world.cols].glyph, GLYPH_NONE);
+        CHECK_INT(column[SURFACE[i].row * out.world.cols].glyph,
+                  cell_of(SURFACE[i].glyph, (Rgb){ 0 }).glyph);
+    }
+    view_out_free(&out);
+}
+
+/* the ground rises a metre per metre to the north and is 2 m high at y = 62: a cut taken in
+ * front of the focus or behind it would put the surface line 4 rows off */
+TEST(side_section_is_cut_at_the_focus) {
+    static World ground;
+    world_init_cliff(&ground, 60, 1);
+    ViewOut out;
+    REQUIRE(view_out_init(&out, 40, 20));
+    draw_side(&ground, (Vec3){ 20, 62, 2 }, 8, &out);
+    int32_t surface = 20 + 15 * out.world.cols;
+    CHECK_INT(out.world.cells[surface].glyph, cell_of('_', (Rgb){ 0 }).glyph);
+    CHECK_NEAR(out.world.depth_m[surface], 62.0, 0.0);
+    view_out_free(&out);
+}
+
+/* A 1 m step 25 m behind the focus: inside the 30 m, and its brightness is 1 / (1 + 25 / 20). */
+TEST(side_land_25_m_behind_is_drawn_at_four_ninths_brightness) {
+    static World ground;
+    world_init_cliff(&ground, 64, 1);
+    ViewOut out;
+    REQUIRE(view_out_init(&out, 40, 20));
+    draw_side(&ground, (Vec3){ 20, 40, 0 }, 8, &out);
+    int32_t light = 0, dark = 0, other = 0;
+    for (int32_t i = 0; i < out.world.cols * out.world.rows; i++) {
+        if (out.world.depth_m[i] != 65) {
+            continue;
+        }
+        light += out.world.cells[i].g == 48 * 4 / 9;
+        dark += out.world.cells[i].g == 32 * 4 / 9;
+        other += out.world.cells[i].g != 48 * 4 / 9 && out.world.cells[i].g != 32 * 4 / 9;
+    }
+    CHECK(light > 0 && dark > 0);
+    CHECK_INT(other, 0);
+    view_out_free(&out);
+}
+
 static ViewFrame draw_topdown(const World *w, Vec3 look_at, float cpm, ViewOut *out) {
     Camera camera = { look_at, look_at, cpm };
     ViewScene scene = { w, &camera, 1.0f, look_at };
     view_draw(VIEW_TOPDOWN, &scene, out);
     return view_frame_make(VIEW_TOPDOWN, &scene, &out->world);
+}
+
+static void draw_side(const World *w, Vec3 look_at, float cpm, ViewOut *out) {
+    Camera camera = { look_at, look_at, cpm };
+    ViewScene scene = { w, &camera, 1.0f, look_at };
+    view_draw(VIEW_SIDE, &scene, out);
+}
+
+/* top-down at 8 cells per metre: the cell of a light checker square nearest right of the middle */
+static Cell middle_light_cell(const World *w, Vec3 look_at, ViewOut *out) {
+    draw_topdown(w, look_at, 8, out);
+    int32_t i = out->world.cols / 2 + out->world.rows / 2 * out->world.cols;
+    while (out->world.cells[i].glyph != cell_of(':', (Rgb){ 0 }).glyph) {
+        i++;
+    }
+    return out->world.cells[i];
 }
 
 static int32_t count_holes(const Grid *g) {
