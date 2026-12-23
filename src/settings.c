@@ -21,6 +21,7 @@ void settings_defaults(Settings *s) {
                      .view = VIEW_TOPDOWN,
                      .seed = 7,
                      .combat = false };
+    input_config_defaults(&s->input);
 }
 
 bool settings_parse_line(Settings *s, const char *line) {
@@ -84,7 +85,7 @@ static bool apply_key(Settings *s, const char *key, const char *value) {
     } else if (!strcmp(key, "view")) {
         return parse_view(s, value);
     } else {
-        return false;
+        return input_config_parse(&s->input, key, value);
     }
     return true;
 }

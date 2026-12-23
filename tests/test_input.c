@@ -6,9 +6,8 @@
 
 #include "check.h"
 #include "input.h"
+#include "scene.h"
 
-#define STEP_HZ 60.0
-#define STEP_S (1.0f / 60.0f)
 #define LOOP_MAX_STEPS_PER_FRAME 4 /* the game loop's clamp (main.c) */
 #define EPS 1e-5f
 #define NAME_CHARS 64
@@ -23,6 +22,8 @@
 #define KEY_REPEAT_EVENTS 32
 #define STALL_TAPS 3
 #define PENDING_TAPS_KEPT 2 /* MAX_PENDING_EDGES / 2 in input.c */
+#define WALK_STEPS SIM_HZ
+#define WALKED_AT_LEAST_M 1.0f
 
 typedef struct {
     double time_s;
@@ -69,6 +70,9 @@ static int32_t test_no_press_doubled_at_30_hz(void);
 static int32_t test_every_press_seen_once_at_60_hz(void);
 static int32_t test_flick_is_pressed_once_and_held(void);
 static int32_t test_held_key_repeats_nothing(void);
+static int32_t test_settings_line_rebinds_a_key(void);
+static int32_t test_move_keys_mean_the_same_in_both_views(void);
+static Vec3 marker_walk(Scene *scene, InputState *state, Key key);
 static InputState *default_state(void);
 static Input take_step(InputState *state);
 static int32_t take_steps_counting_presses(InputState *state, Action action, int32_t steps);
@@ -92,7 +96,8 @@ int32_t test_input_run(void) {
            test_trigger_has_hysteresis() + test_pad_disconnect_releases_only_the_pad() +
            test_no_press_lost_at_144_hz() + test_no_press_doubled_at_30_hz() +
            test_every_press_seen_once_at_60_hz() + test_flick_is_pressed_once_and_held() +
-           test_held_key_repeats_nothing();
+           test_held_key_repeats_nothing() + test_settings_line_rebinds_a_key() +
+           test_move_keys_mean_the_same_in_both_views();
 }
 
 static int32_t test_every_action_has_its_own_name(void) {
@@ -495,7 +500,7 @@ static int32_t test_throw_charge_counts_held_steps(void) {
     CHECK(take_step(state).throw_charge_s == 0.0f, "no charge before the key");
     input_key_down(state, KEY_F);
     Input in = take_step(state);
-    CHECK(fabsf(in.throw_charge_s - STEP_S) < EPS, "one step held is one step of charge");
+    CHECK(fabsf(in.throw_charge_s - SIM_DT_S) < EPS, "one step held is one step of charge");
     for (int32_t i = 1; i < held_steps; i++) {
         in = take_step(state);
     }
@@ -587,8 +592,60 @@ static int32_t test_held_key_repeats_nothing(void) {
     LoopTally tally = run_loop(144.0, HOLD_FROM_S + 2 * HOLD_S, (KeyScript){ events, count });
     CHECK(tally.pressed_steps == 1 && tally.released_steps == 1 && tally.pressed_frames == 1,
           "a key held for a second, auto-repeating, is one press and one release");
-    CHECK(abs(tally.held_steps - (int32_t)(HOLD_S * STEP_HZ)) <= 1, "and is held for 60 steps");
+    CHECK(abs(tally.held_steps - (int32_t)(HOLD_S * SIM_HZ)) <= 1, "and is held for 60 steps");
     return failures;
+}
+
+static int32_t test_settings_line_rebinds_a_key(void) {
+    int32_t failures = 0;
+    Settings settings;
+    settings_defaults(&settings);
+    CHECK(settings.input.action_of_key[KEY_SPACE] == ACT_JUMP, "settings start with the defaults");
+    CHECK(settings_parse_line(&settings, "key_jump=j,space\n") &&
+              settings.input.action_of_key[KEY_J] == ACT_JUMP &&
+              settings.input.action_of_key[KEY_SPACE] == ACT_JUMP,
+          "a key_ line in settings.cfg rebinds");
+    CHECK(settings_parse_line(&settings, "pad_deadzone=0.3\n") &&
+              fabsf(settings.input.stick_deadzone - 0.3f) < EPS,
+          "pad_deadzone is a setting");
+    CHECK(!settings_parse_line(&settings, "key_jump=hyperspace\n"), "a bad key fails the line");
+    return failures;
+}
+
+static int32_t test_move_keys_mean_the_same_in_both_views(void) {
+    int32_t failures = 0;
+    for (int32_t view = 0; view < VIEW_KIND_COUNT; view++) {
+        InputState *state = default_state();
+        if (!state) {
+            CHECK(false, "input_create");
+            return failures;
+        }
+        Scene scene;
+        scene_init(&scene, 1, (ViewKind)view, 8.0f);
+        Vec3 north = marker_walk(&scene, state, KEY_W), east = marker_walk(&scene, state, KEY_D);
+        Vec3 south = marker_walk(&scene, state, KEY_S), west = marker_walk(&scene, state, KEY_A);
+        CHECK(north.y > WALKED_AT_LEAST_M && north.x == 0.0f, "W walks north (+y) only");
+        CHECK(east.x > WALKED_AT_LEAST_M && east.y == 0.0f, "D walks east (+x) only");
+        CHECK(south.y < -WALKED_AT_LEAST_M && south.x == 0.0f, "S walks south only");
+        CHECK(west.x < -WALKED_AT_LEAST_M && west.y == 0.0f, "A walks west only");
+        input_destroy(state);
+    }
+    return failures;
+}
+
+/* holds `key` for a second of steps; returns how far the marker moved */
+static Vec3 marker_walk(Scene *scene, InputState *state, Key key) {
+    const Vec3 from = scene->world.ents[scene->marker].pos;
+    input_key_down(state, key);
+    for (int32_t step = 0; step < WALK_STEPS; step++) {
+        Input in = take_step(state);
+        scene_apply_input(scene, &in);
+        scene_step(scene);
+    }
+    input_key_up(state, key);
+    take_step(state);
+    const Vec3 to = scene->world.ents[scene->marker].pos;
+    return (Vec3){ to.x - from.x, to.y - from.y, to.z - from.z };
 }
 
 static InputState *default_state(void) {
@@ -599,7 +656,7 @@ static InputState *default_state(void) {
 
 static Input take_step(InputState *state) {
     Input in;
-    input_take_step(state, STEP_S, &in);
+    input_take_step(state, SIM_DT_S, &in);
     return in;
 }
 
@@ -630,7 +687,7 @@ static LoopTally run_loop(double display_hz, double duration_s, KeyScript script
     if (!state) {
         return tally;
     }
-    const double step_s = 1.0 / STEP_HZ, frame_s = 1.0 / display_hz;
+    const double step_s = 1.0 / SIM_HZ, frame_s = 1.0 / display_hz;
     double accumulator = 0;
     int32_t next_event = 0;
     for (int32_t frame = 1; frame * frame_s <= duration_s; frame++) {
@@ -666,9 +723,9 @@ static int32_t check_taps_seen_once(double display_hz) {
     KeyEvent events[2 * TAP_COUNT];
     KeyScript taps = { events, fill_taps(events, TAP_HOLD_S) };
     LoopTally tally = run_loop(display_hz, TAP_FIRST_S + TAP_COUNT * TAP_EVERY_S + HOLD_S, taps);
-    CHECK(display_hz <= STEP_HZ || tally.frames_without_step > 0,
+    CHECK(display_hz <= SIM_HZ || tally.frames_without_step > 0,
           "a display faster than the sim has frames with no step (the lost-press case)");
-    CHECK(display_hz >= STEP_HZ || tally.most_steps_in_a_frame >= 2,
+    CHECK(display_hz >= SIM_HZ || tally.most_steps_in_a_frame >= 2,
           "a display slower than the sim has frames with two steps (the doubled-press case)");
     CHECK(tally.pressed_steps == TAP_COUNT, "every key-down is pressed in exactly one step");
     CHECK(tally.released_steps == TAP_COUNT, "every key-up is released in exactly one step");

@@ -5,7 +5,7 @@
 #define SCENE_H
 #include <stdint.h>
 
-#include "platform.h"
+#include "input.h"
 #include "view.h"
 #include "view_kind.h"
 #include "world.h"

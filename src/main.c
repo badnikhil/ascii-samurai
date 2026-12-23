@@ -21,7 +21,7 @@
 
 static const Rgb HUD_COLOUR = { 160, 160, 170 };
 static const Rgb HUD_DIM = { 110, 110, 120 };
-static const char *HUD_KEYS = "wasd/arrows walk  shift run  j/space jump  v "
+static const char *HUD_KEYS = "wasd/arrows walk  shift run  space jump  v "
                               "view  z zoom  f1 hud  f11 fullscreen  esc quit";
 
 typedef struct {
@@ -37,6 +37,7 @@ typedef struct {
     Atlas world_atlas, fine_atlas;
     ViewOut out;
     Scene scene;
+    InputState *input;
     Input in;
     double ms_step, ms_draw, ms_submit, fps;
 } App;
@@ -145,6 +146,10 @@ static bool app_init(App *app) {
     if (!view_out_init(&app->out, s->fb_w / s->cell_w, s->fb_h / s->cell_h)) {
         goto fail;
     }
+    app->input = input_create(&s->input);
+    if (!app->input) {
+        goto fail;
+    }
     scene_init(&app->scene, s->seed, s->view, s->cells_per_metre);
     return true;
 fail:
@@ -153,6 +158,7 @@ fail:
 }
 
 static void app_free(App *app) {
+    input_destroy(app->input);
     view_out_free(&app->out);
     atlas_free(&app->world_atlas);
     atlas_free(&app->fine_atlas);
@@ -181,9 +187,6 @@ static bool open_renderer(App *app, WindowMode mode) {
 static void app_step(App *app) {
     double t0 = platform_seconds();
     scene_apply_input(&app->scene, &app->in);
-    app->in.pressed[ACT_PRIMARY] = false; /* edges are consumed by the first step */
-    app->in.pressed[ACT_VIEW] = false;
-    app->in.pressed[ACT_ZOOM] = false;
     scene_step(&app->scene);
     app->ms_step = (platform_seconds() - t0) * MS_PER_S;
 }
@@ -260,13 +263,14 @@ static int run_window(App *app) {
     const double step_s = SIM_DT_S;
     double prev = platform_seconds(), accumulator = 0, fps_t0 = prev;
     int32_t fps_n = 0;
-    while (!app->in.pressed[ACT_QUIT]) {
-        platform_poll(&app->in);
+    while (!input_frame_pressed(app->input, ACT_QUIT)) {
+        platform_poll(app->input);
         handle_toggles(app);
         double now = platform_seconds();
         accumulator = fmin(accumulator + (now - prev), MAX_STEPS_PER_FRAME * step_s);
         prev = now;
         while (accumulator >= step_s) {
+            input_take_step(app->input, SIM_DT_S, &app->in);
             app_step(app);
             accumulator -= step_s;
         }
@@ -289,15 +293,11 @@ static int run_window(App *app) {
 }
 
 static void handle_toggles(App *app) {
-    if (app->in.pressed[ACT_DEBUG]) {
+    if (input_frame_pressed(app->input, ACT_DEBUG_HUD)) {
         app->args.debug = !app->args.debug;
     }
-    if (app->in.pressed[ACT_FULLSCREEN]) {
+    if (input_frame_pressed(app->input, ACT_FULLSCREEN)) {
         platform_toggle_fullscreen();
-    }
-    if (app->in.pressed[ACT_SCREENSHOT]) {
-        fprintf(stderr, "stills come from the offscreen path: ./game --headless "
-                        "--dump <frame>:still.ppm\n");
     }
 }
 

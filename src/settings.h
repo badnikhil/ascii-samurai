@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "grid.h"
+#include "input.h"
 #include "view_kind.h"
 
 typedef struct {
@@ -15,7 +16,8 @@ typedef struct {
     bool fullscreen;
     ViewKind view;
     uint32_t seed;
-    bool combat; /* optional later feature, off by default ("ask later") */
+    bool combat;       /* optional later feature, off by default ("ask later") */
+    InputConfig input; /* key_<action> and pad_deadzone */
 } Settings;
 
 void settings_defaults(Settings *s);

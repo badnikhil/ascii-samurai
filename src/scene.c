@@ -26,8 +26,8 @@ void scene_init(Scene *s, uint32_t seed, ViewKind view, float cells_per_metre) {
 
 void scene_apply_input(Scene *s, const Input *in) {
     Entity *m = &s->world.ents[s->marker];
-    entity_set_walk(m, in->move, in->run ? RUN_MPS : WALK_MPS);
-    if (in->pressed[ACT_PRIMARY]) {
+    entity_set_walk(m, in->move, in->held[ACT_RUN] ? RUN_MPS : WALK_MPS);
+    if (in->pressed[ACT_JUMP]) {
         entity_jump(m);
     }
     if (in->pressed[ACT_VIEW]) {
@@ -52,10 +52,10 @@ void scene_draw(const Scene *s, float alpha, ViewOut *out) {
 
 void scene_script(Input *in, uint32_t step) {
     int32_t leg = (int32_t)(step / SCRIPT_LEG_STEPS) % 4;
-    for (int32_t i = 0; i < ACT_COUNT; i++) {
-        in->pressed[i] = false;
-    }
+    *in = input_neutral();
     in->move = SCRIPT_DIRECTION[leg];
-    in->run = (leg & 1) != 0;
-    in->pressed[ACT_PRIMARY] = step % SCRIPT_JUMP_EVERY_STEPS == 0;
+    in->aim = SCRIPT_DIRECTION[leg];
+    in->held[ACT_RUN] = (leg & 1) != 0;
+    in->pressed[ACT_JUMP] = step % SCRIPT_JUMP_EVERY_STEPS == 0;
+    in->held[ACT_JUMP] = in->pressed[ACT_JUMP];
 }

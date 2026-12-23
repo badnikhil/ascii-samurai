@@ -22,21 +22,44 @@ works with a warning). Run everything from the repo root.
     ./game --view side                 # start in the side view
 
 `settings.cfg` (key=value) holds the framebuffer size, cell size, cells per metre, fullscreen, the start
-view, the seed and the feature toggles (`combat=0`). Command-line flags override it for one run.
+view, the seed, the feature toggles (`combat=0`) and the key bindings. Command-line flags override it for
+one run.
 
 ## Keys
 
-| Key | Action |
-|---|---|
-| W A S D / arrows | walk (W = north) |
-| Shift | run |
-| J / Space | jump (primary action) |
-| K | secondary action (unused yet) |
-| V | switch view: top-down / side |
-| Z | zoom: 8 / 16 / 32 cells per metre |
-| F1 | debug HUD: fps, CPU step / draw / submit ms, GPU ms, GL renderer, marker position |
-| F11 | toggle fullscreen |
-| Esc | quit |
+Movement is in world directions in both views: W is always north. In the side view that is into the
+screen, and S is towards you.
+
+| Key | Gamepad | Action | `settings.cfg` name |
+|---|---|---|---|
+| W A S D / arrows | left stick, d-pad | walk north / west / south / east | `move_north` `move_west` `move_south` `move_east` |
+| Shift | right trigger | run | `run` |
+| Space | A | jump | `jump` |
+| J | X | attack (no use yet) | `attack` |
+| K | Y | sheathe (no use yet) | `sheathe` |
+| E | B | interact (no use yet) | `interact` |
+| F | right shoulder | throw, hold to charge (no use yet) | `throw` |
+| C | left shoulder | crouch while held (no use yet) | `crouch` |
+| X | left stick click | sit (no use yet) | `sit` |
+| Tab | Start | menu (no use yet) | `menu` |
+| V | Back | switch view: top-down / side | `view` |
+| Z | right stick click | zoom: 8 / 16 / 32 cells per metre | `zoom` |
+| F1 | | debug HUD: fps, CPU step / draw / submit ms, GPU ms, GL renderer, marker position | `debug_hud` |
+| F11 | | toggle fullscreen | `fullscreen` |
+| Esc | | quit | `quit` |
+
+A tap acts once and a held key does not repeat, at any display rate. The debug keys reserved for later
+(`debug_pause` P, `debug_step` period, `debug_hour_back` / `debug_hour_forward` the square brackets,
+`debug_time_scale` T, `debug_teleport_1`..`4` F5..F8, `debug_layer_1`..`9` the digits) do nothing yet.
+
+To rebind, add `key_<name>=<key>[,<key>...]` lines to `settings.cfg`, for example `key_jump=j,pad_a`. The
+listed keys replace the action's keys, a key taken from another action leaves that action without it,
+and `none` leaves an action without keys. Keys are named for their place on a US keyboard: `a`..`z`,
+`0`..`9`, `f1`..`f12`, `space tab escape enter backspace lshift rshift lctrl rctrl lalt ralt up down left
+right comma period slash semicolon quote lbracket rbracket minus equals backslash grave`, and on a
+gamepad `pad_a pad_b pad_x pad_y pad_back pad_start pad_lstick pad_rstick pad_lshoulder pad_rshoulder
+pad_up pad_down pad_left pad_right pad_ltrigger pad_rtrigger`. `pad_deadzone=0.2` is the part of the
+stick's travel that reads as centred (0 to 0.9).
 
 ## Test, bench, stills
 
