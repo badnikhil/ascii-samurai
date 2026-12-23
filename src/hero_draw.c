@@ -16,6 +16,7 @@
 #define RIM_FROM 0.55f /* surfaces turned further away than that darken: it draws the outlines */
 #define RIM_DARK 0.45f
 #define CREASE_DEPTH_M 0.05f /* beside a part this much nearer, what is behind lies in shade */
+#define FIGURE_REACH_M 1.25f /* no part of her is further from her hips on the screen */
 #define CREASE_DARK 0.62f
 #define FAR_DARK_PER_M 1.1f /* the arm and leg on the far side */
 #define FAR_DARK_MOST 0.38f
@@ -400,7 +401,7 @@ static float light_on(const Canvas *canvas, Vec3 normal, float depth_m) {
 static void shade_creases(const Canvas *canvas, Vec3 pelvis) {
     Grid *g = canvas->grid;
     const ScreenPos middle = view_project(canvas->frame, pelvis);
-    const float reach_cells = STATURE_M * canvas->frame->cpm * FINE_SCALE;
+    const float reach_cells = FIGURE_REACH_M * canvas->frame->cpm * FINE_SCALE;
     const int32_t col = floor_to_i32(middle.col * FINE_SCALE);
     const int32_t row = floor_to_i32(middle.row * FINE_SCALE);
     const int32_t cols = (int32_t)reach_cells, rows = (int32_t)(reach_cells / CELL_ASPECT);
