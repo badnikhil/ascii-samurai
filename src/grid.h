@@ -17,6 +17,21 @@
 #define GLYPH_NONE 0    /* the space glyph: the cell stays black (transparent in an overlay) */
 #define GLYPH_PLATE 255 /* overlay only: no ink (its colour is not used), just the plate */
 
+/* A sky grid (written by sky_put, sky_view.h) has no flags: the byte says where its glyph begins,
+ * in sixths x of the cell's width and twelfths y of its height, a pixel each in 6x12 cells. So what
+ * drifts across the sky glides instead of jumping from cell to cell. The byte is
+ * place * SKY_STEPS + y * SKY_STEPS_X + x; the place says which cell x and y are in: 0 this one, 1
+ * the one to the right, 2 the one below. The fourth place, right and below, has no room in the
+ * byte: it is place 0 with SKY_DIAGONAL added to the glyph. So four glyphs can begin in one cell.
+ */
+#define SKY_STEPS_X 6
+#define SKY_STEPS_Y 12
+#define SKY_STEPS 72 /* SKY_STEPS_X * SKY_STEPS_Y, a plain number for the shader's text */
+#define SKY_PLACES 4
+#define SKY_DIAGONAL 128 /* above every glyph; GLYPH_REACHED stays apart */
+/* sky only: no glyph of its own, but a neighbour's lies over the cell */
+#define GLYPH_REACHED 255
+
 /* baked after ASCII by tools/bake_atlas.py, in this order */
 enum {
     GLYPH_BOX_H = GLYPH_ASCII_COUNT,  /* ─ */
@@ -43,8 +58,8 @@ enum {
 /* Earth, a wall, a body: the cell is filled round the ink, so no sky shows through it. It stays
  * so when something thin is drawn in front. */
 #define CELL_SOLID 0x02
-/* Gives its own light (a star, the moon, a flame, a lantern): its colour goes to the screen as
- * it is, at any hour. */
+/* Gives its own light (a flame, a lantern): its colour goes to the screen as it is, at any hour.
+ * What shines in the sky is in ViewOut.sky instead, which only adds light. */
 #define CELL_EMISSIVE 0x04
 
 typedef struct {

@@ -123,6 +123,19 @@ TEST(small_picture_gets_the_small_overlay_cells) {
     free(app);
 }
 
+TEST(printed_hash_covers_every_grid_of_the_picture) {
+    ViewOut out;
+    REQUIRE(view_out_init(&out, 4, 4));
+    Grid *grids[] = { &out.world, &out.fine, &out.hero, &out.sky };
+    uint32_t before = view_out_hash(&out);
+    for (int32_t i = 0; i < 4; i++) {
+        grid_put(grids[i], (CellPos){ 1, 1 }, cell_of('#', (Rgb){ 9, 9, 9 }));
+        CHECK(view_out_hash(&out) != before);
+        before = view_out_hash(&out);
+    }
+    view_out_free(&out);
+}
+
 TEST_F(Window, frame_is_lit_by_the_scenes_light_and_the_night_setting) {
     App *app = fixture->app;
     CHECK(parse_value_arg(app, "--start", "172:0"));

@@ -26,6 +26,7 @@ typedef enum {
     RNG_STREAM_BODIES,
     RNG_STREAM_GRASS,
     RNG_STREAM_HERO,
+    RNG_STREAM_STARS,
     RNG_STREAM_COUNT
 } RngStream;
 

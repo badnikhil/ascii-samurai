@@ -43,6 +43,10 @@ bool view_out_init(ViewOut *out, int32_t cols, int32_t rows) {
     if (!grid_init_with_depth(&out->world, cols + 1, rows + 1)) {
         return false;
     }
+    if (!grid_init_with_depth(&out->sky, cols + 1, rows + 1)) {
+        view_out_free(out);
+        return false;
+    }
     int32_t fine_cols = out->world.cols * FINE_SCALE, fine_rows = out->world.rows * FINE_SCALE;
     if (!grid_init_with_depth(&out->fine, fine_cols, fine_rows) ||
         !grid_init_with_depth(&out->hero, fine_cols, fine_rows)) {
@@ -64,6 +68,7 @@ void view_out_free(ViewOut *out) {
     grid_free(&out->world);
     grid_free(&out->fine);
     grid_free(&out->hero);
+    grid_free(&out->sky);
     free(out->height_rows);
     free(out->top_rows);
     free(out->x_cells);
@@ -116,7 +121,8 @@ ViewFrame view_frame_gliding(ViewKind kind, const ViewScene *scene, const Camera
 }
 
 uint32_t view_out_hash(const ViewOut *out) {
-    return grid_hash(&out->world) ^ (grid_hash(&out->fine) * 31u) ^ (grid_hash(&out->hero) * 961u);
+    return grid_hash(&out->world) ^ (grid_hash(&out->fine) * 31u) ^ (grid_hash(&out->hero) * 961u) ^
+           (grid_hash(&out->sky) * 29791u);
 }
 
 ViewFrame view_hero_frame(const ViewFrame *frame) {
@@ -136,6 +142,7 @@ static void draw_frame(ViewKind kind, const ViewScene *scene, const ViewFrame *f
     grid_clear(&out->world);
     grid_clear(&out->fine);
     clear_box(&out->hero, out->hero_ink);
+    grid_clear(&out->sky);
     VIEWS[kind].draw(scene, frame, out);
     view_resolve_occlusion(out);
 }

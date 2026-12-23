@@ -14,6 +14,7 @@
     /*  0 terrain */ \
     /*  1 clock and calendar */ \
     /*  2 sky */ \
+    SCENE(sky) \
     /*  3 atmosphere, clouds */ \
     /*  4 wind field */ \
     SCENE(windtunnel) \

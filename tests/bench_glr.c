@@ -1,5 +1,6 @@
-/* The GL lines: the glyph pass at the default settings with ink in every cell, which is
- * its worst case. They need a display for the hidden window and are skipped without one.
+/* The GL lines: the glyph pass at the default settings with ink in every cell and
+ * the fullest sky of the year behind it, which is its worst case. They need a display for the
+ * hidden window and are skipped without one.
  *
  * The submit line waits for the GPU between frames, outside the timed scope. Submitting
  * frame after frame with no swap fills the driver's queue, and the wait for it lands in
@@ -11,12 +12,15 @@
 #include "hidden_gl.h"
 #include "rng.h"
 #include "settings.h"
+#include "stars.h"
 #include "view_layers.h"
 
 #define US_PER_MS 1e3
 #define PATH_CHARS 64
 #define FILL_SEED 1
 #define FILL_BRIGHTNESS 200
+#define FULLEST_SKY_DAY 290 /* as in bench_stars.c */
+#define FULLEST_SKY_HOUR 23
 
 typedef struct {
     Atlas world, fine;
@@ -31,8 +35,9 @@ static bool full_screen_open(FullScreen *screen, Bench *bench);
 static void full_screen_close(FullScreen *screen);
 static bool load_atlases(const Settings *settings, Atlas *out_world, Atlas *out_fine);
 static void ink_every_cell(Grid *grid);
+static void fill_sky(ViewOut *out);
 
-BENCH(glr_submit, "glr upload + submit (every cell inked)", BENCH_SUBMIT, BENCH_NO_BUDGET) {
+BENCH(glr_submit, "glr upload + submit (all inked, starry sky)", BENCH_SUBMIT, BENCH_NO_BUDGET) {
     FullScreen screen = { 0 };
     if (full_screen_open(&screen, bench)) {
         while (bench_next_frame(bench)) {
@@ -46,7 +51,7 @@ BENCH(glr_submit, "glr upload + submit (every cell inked)", BENCH_SUBMIT, BENCH_
     full_screen_close(&screen);
 }
 
-BENCH(glr_gpu, "gpu glyph pass (every cell inked)", BENCH_GPU, BENCH_NO_BUDGET) {
+BENCH(glr_gpu, "gpu glyph pass (all inked, starry sky)", BENCH_GPU, BENCH_NO_BUDGET) {
     FullScreen screen = { 0 };
     if (full_screen_open(&screen, bench)) {
         while (bench_next_frame(bench)) {
@@ -74,6 +79,7 @@ static bool full_screen_open(FullScreen *screen, Bench *bench) {
         return false;
     }
     ink_every_cell(&screen->out.world);
+    fill_sky(&screen->out);
     screen->out.scroll = SCROLL;
     view_out_push_layers(&screen->out, (ViewAtlases){ &screen->world, &screen->fine },
                          &screen->frame);
@@ -111,4 +117,15 @@ static void ink_every_cell(Grid *grid) {
         uint8_t glyph = (uint8_t)(1 + rng_u32(&rng) % (GLYPH_COUNT - 1));
         grid->cells[i] = (Cell){ glyph, FILL_BRIGHTNESS, FILL_BRIGHTNESS, FILL_BRIGHTNESS };
     }
+}
+
+static void fill_sky(ViewOut *out) {
+    static Stars stars;
+    SimClock clock;
+    clock_init(&clock);
+    clock_set_calendar(&clock, FULLEST_SKY_DAY, FULLEST_SKY_HOUR * CLOCK_HOUR_S);
+    const SkyLight light = sky_light_at(&clock);
+    const ViewFrame frame = { .cols = out->sky.cols, .rows = out->sky.rows };
+    stars_init(&stars, FILL_SEED);
+    stars_draw_side(&stars, star_time_at(&clock, &light), &frame, out);
 }

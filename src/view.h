@@ -1,10 +1,10 @@
 /* view: a projection is a pure function from world state (+ camera, + interpolation alpha) to the
- * glyph grids: the world, the figures, the hero. Each display frame builds one ViewFrame; every
- * layer of the picture places itself with view_project and can ask where a cell is in the world
- * with view_unproject, so a system draws itself in both views from its own file. In each view file
- * it adds two lines, both under its slot's comment: the include and the call in the layer list.
- * view_of(kind) is the one table that knows every projection; adding one is a new file and a table
- * row. The simulation never knows which view is active. */
+ * glyph grids: the world, the figures, the hero, the sky. Each display frame builds one ViewFrame;
+ * every layer of the picture places itself with view_project and can ask where a cell is in the
+ * world with view_unproject, so a system draws itself in both views from its own file. In each view
+ * file it adds two lines, both under its slot's comment: the include and the call in the layer
+ * list. view_of(kind) is the one table that knows every projection; adding one is a new file and a
+ * table row. The simulation never knows which view is active. */
 #ifndef VIEW_H
 #define VIEW_H
 #include <stdbool.h>
@@ -106,7 +106,8 @@ typedef struct {      /* what a view produces; owned storage, init/free pair */
     Grid hero; /* cells like fine's, but it moves with the hero: see view_hero_frame. Write to it
                 * with a depth (grid_put_depth, grid_put_flagged): what has none is
                 * not found, not hidden and not cleared for the next frame */
-    CellRect hero_ink;  /* the part of the hero grid that may hold anything */
+    CellRect hero_ink; /* the part of the hero grid that may hold anything */
+    Grid sky; /* the size of world, but it never scrolls; written by sky_put (sky_view.h) */
     float *height_rows; /* HEIGHT_ROWS * world.cols floats of scratch */
     int32_t *top_rows;  /* world.cols of scratch: the highest row each column has filled */
     int32_t *x_cells;   /* world.cols of scratch: the whole metres of each column's x */

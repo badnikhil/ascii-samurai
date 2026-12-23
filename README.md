@@ -202,6 +202,19 @@ lights every drawn cell with it: the same light everywhere, no shadows yet.
 
 The full F1 panel shows the clock, the day, and the lux from sun, sky and moon on level ground.
 
+## Stars
+
+The side view looks north, so at night the whole sky turns against the clock around a point 35 degrees up,
+where the pole star would be: stars rise on the right and set on the left, a full turn in 23 h 56 min of game
+time. `src/stars.c` invents the sky from the world seed with the counts, colours and crowding of the real one:
+8768 stars to magnitude 6.5, and a dust of specks for the Milky Way. They come out one by one at dusk, brightest
+first; a full moon leaves about 80. They twinkle, more so near the horizon, and about every three minutes a
+meteor falls. Stars are drawn into a grid of their own that does not scroll, placed to the pixel
+(`src/sky_view.h`), and hidden by everything that stands in front. The top-down view shows no sky.
+
+    ./game --scene sky --view side            # dusk without a moon: the first star within ten seconds
+    ./game --scene sky --view side --debug    # keys 1 to 4: dusk, midnight, full moon, winter; T turns the sky faster
+
 ## Settings file
 
 `settings.cfg` is read at start-up, and the game starts whatever it holds. A line it cannot use prints one
