@@ -18,10 +18,15 @@
 #define THING_REACH_M 120.0f /* solid things farther from her than this are not drawn */
 #define NEAR_CELLS (GROUND_ACTIVE_COLS * GROUND_ACTIVE_ROWS)
 #define GRASS_REACH_M 150.0f
-#define TILE_TALL_M 3.0f       /* a tile counts as in sight when this is: for hills and blades */
-#define HERO_ROW_M 0.042f      /* a row of letters on her clothes, as hero_mesh.c makes them */
-#define ROWS_OF_PICTURE 108.0f /* as many would fill the picture: 10 pixels of 1080 */
-#define LETTERS_GROW_M 3.0f    /* nearer than this they look larger */
+#define TILE_TALL_M 3.0f  /* a tile counts as in sight when this is: for hills and blades */
+#define TILES_PER_M 4     /* they are sorted by quarters of a metre */
+#define TILE_BUCKETS 640  /* more than GRASS_REACH_M has of these */
+#define TILE_DROP_M 60.0f /* so far below the camera or over it is the land it sees */
+#define GUST_CALM_MPS 0.5f
+#define GUST_LEAST_WEIGHT 2.0f
+#define GUST_ACROSS_M 45.0f /* how far to the sides the lines of the gusts are averaged */
+#define LETTERS_GROW_M \
+    7.7f /* her letters are the cloth's; when the picture shows more, they grow */
 #define THING_LETTER_M 0.075f
 #define STONE_LETTER_M 0.022f
 #define PROP_STUFF (STUFF_FACE + 1)
@@ -29,6 +34,12 @@
 #define BALL_COLS 18
 #define BALL_RINGS 10
 #define CELLS_PER_M 4 /* 1 / GROUND_CELL_M */
+
+typedef struct { /* the sides of the picture, to ask what is in it */
+    Vec3 fwd, right, up;
+    float across, over; /* tangents of half the angles of view */
+    float slack_m;      /* a tile is not a point */
+} Sight;
 
 static void collect_her(LookScene *look, const LookFrom *from);
 static float letter_scale(const LookScene *look);
@@ -40,29 +51,36 @@ static void add_ball(LookScene *look, Vec3 centre, float radius_m, uint8_t stuff
 static void add_sphere(LookScene *look, Vec3 at, float radius_m);
 static void collect_grass(LookGrass *out, const Grass *grass, float alpha);
 static void collect_map(LookGrass *out, const Grass *grass);
-static LookTuft tuft_at(const Grass *grass, int32_t cell);
+static LookTuft tuft_at(const LookGrass *look, const Grass *grass, int32_t cell);
+static int16_t lean_code(float rad);
 static void collect_tiles(LookScene *look);
-static bool is_in_sight(const LookScene *look, Vec3 middle, float radius_m);
+static void sort_tiles(LookScene *look, const uint16_t *bucket, int32_t *per_bucket);
+static Sight sight_of(const LookScene *look);
 static void collect_wind(LookScene *look, const WindField *wind);
-static int nearer_first(const void *a, const void *b);
+static void collect_gusts(LookScene *look, Vec2 centre_m);
 
 bool look_scene_init(LookScene *look) {
     memset(look, 0, sizeof *look);
     look->tiles = malloc(LOOK_TILES_MAX * sizeof *look->tiles);
+    look->tiles_found = malloc(LOOK_TILES_MAX * sizeof *look->tiles_found);
     look->grass.near = malloc(NEAR_CELLS * sizeof *look->grass.near);
     look->grass.lean = malloc(NEAR_CELLS * sizeof *look->grass.lean);
-    if (!look->tiles || !look->grass.near || !look->grass.lean ||
+    if (!look->tiles || !look->tiles_found || !look->grass.near || !look->grass.lean ||
         !mesh_init(&look->hero, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
         !mesh_init(&look->things, THING_VERTICES, THING_INDICES, THING_LETTERS)) {
         fprintf(stderr, "look: out of memory\n");
         look_scene_shutdown(look);
         return false;
     }
+    for (int32_t level = 0; level < 256; level++) {
+        look->grass.lying_share[level] = (uint8_t)(255 * grass_lying_share((uint8_t)level));
+    }
     return true;
 }
 
 void look_scene_shutdown(LookScene *look) {
     free(look->tiles);
+    free(look->tiles_found);
     free(look->grass.map);
     free(look->grass.near);
     free(look->grass.lean);
@@ -77,6 +95,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->camera = orbit_view(from->orbit, &sim->terrain, from->alpha);
     const Vec3 about = from->orbit->follow;
     look->origin = (Vec3){ floorf(about.x), floorf(about.y), floorf(about.z) };
+    look->aspect = from->aspect;
     look->to_screen = orbit_matrix(&look->camera, look->origin, from->aspect);
     look->light = look_light(sim_sky(sim), from->eye, from->night);
     look->time_s =
@@ -113,8 +132,7 @@ static void collect_her(LookScene *look, const LookFrom *from) {
 
 static float letter_scale(const LookScene *look) {
     const float far_m = vec3_len(vec3_sub(look->her, look->camera.eye));
-    const float picture_m = 2 * ORBIT_HALF_VIEW * fmaxf(far_m, LETTERS_GROW_M);
-    return picture_m / ROWS_OF_PICTURE / HERO_ROW_M;
+    return fmaxf(2 * ORBIT_HALF_VIEW * far_m / LETTERS_GROW_M, 1);
 }
 
 static void collect_things(LookScene *look, const LookFrom *from) {
@@ -227,25 +245,31 @@ static void collect_grass(LookGrass *out, const Grass *grass, float alpha) {
         collect_map(out, grass);
     }
     out->awake = grass->sway_rect;
-    const GroundGrid *grid = grass->grid;
-    const float back_s = (1 - alpha) * SIM_DT_S;
     memset(out->near, 0, NEAR_CELLS * sizeof *out->near);
     memset(out->lean, 0, NEAR_CELLS * sizeof *out->lean);
     if (!grass->is_sown) {
         return;
     }
-    const GroundRect rect = ground_clip(grid, out->awake);
+    const float back_s = (1 - alpha) * SIM_DT_S;
+    const GroundRect rect = ground_clip(grass->grid, out->awake);
+    const int32_t count = rect.ix1 - rect.ix0;
     for (int32_t iy = rect.iy0; iy < rect.iy1; iy++) {
-        for (int32_t ix = rect.ix0; ix < rect.ix1; ix++) {
-            const int32_t cell = ground_index(grid, ix, iy);
-            const int32_t to = ix - out->awake.ix0 + (iy - out->awake.iy0) * GROUND_ACTIVE_COLS;
-            out->near[to] = tuft_at(grass, cell);
-            const Vec2 way =
-                grass->lying[cell] ? grass_way(grass->lying_way[cell]) : (Vec2){ 0, 0 };
-            out->lean[to] = (Vec4){ grass->lean_x[to] - back_s * grass->rate_x[to],
-                                    grass->lean_y[to] - back_s * grass->rate_y[to], way.x, way.y };
+        const int32_t cell = ground_index(grass->grid, rect.ix0, iy);
+        const int32_t to = rect.ix0 - out->awake.ix0 + (iy - out->awake.iy0) * GROUND_ACTIVE_COLS;
+        for (int32_t i = 0; i < count; i++) {
+            out->near[to + i] = tuft_at(out, grass, cell + i);
+        }
+        for (int32_t i = 0; i < count; i++) {
+            const float x = grass->lean_x[to + i] - back_s * grass->rate_x[to + i];
+            const float y = grass->lean_y[to + i] - back_s * grass->rate_y[to + i];
+            out->lean[to + i] = (LookLean){ lean_code(x), lean_code(y) };
         }
     }
+}
+
+static int16_t lean_code(float rad) {
+    const float part = rad * (1 / LOOK_LEAN_MAX_RAD);
+    return (int16_t)(32767.0f * (part > 1 ? 1 : part < -1 ? -1 : part));
 }
 
 /* one cell of sixteen stands for its metre */
@@ -265,69 +289,121 @@ static void collect_map(LookGrass *out, const Grass *grass) {
     out->map_hash = grass->fields_hash;
     for (int32_t i = 0; i < cols * rows; i++) {
         const int32_t cell = i % cols * CELLS_PER_M + i / cols * CELLS_PER_M * grid->cols;
-        out->map[i] = tuft_at(grass, cell);
+        out->map[i] = tuft_at(out, grass, cell);
     }
 }
 
-static LookTuft tuft_at(const Grass *grass, int32_t cell) {
-    const float lying = grass_lying_share(grass->lying[cell]);
-    return (LookTuft){ grass->cover[cell], grass->length_cm[cell], grass->species[cell],
-                       (uint8_t)(255 * lying) };
+static LookTuft tuft_at(const LookGrass *look, const Grass *grass, int32_t cell) {
+    return (LookTuft){ grass->cover[cell], grass->length_cm[cell], grass->lying_way[cell],
+                       look->lying_share[grass->lying[cell]] };
 }
 
-/* PERF: the squares round the camera out to GRASS_REACH_M, 24 000 of them; only those in sight
- * reach the card. */
+/* PERF: the squares round the camera out to GRASS_REACH_M, 17 700 of them. Its right-hand axis is
+ * level, so most are out of the picture before their height is asked for. */
 static void collect_tiles(LookScene *look) {
+    static uint16_t bucket[LOOK_TILES_MAX];
+    int32_t per_bucket[TILE_BUCKETS + 1] = { 0 };
     const Vec3 eye = look->camera.eye;
+    const Sight sight = sight_of(look);
+    const Terrain *land = look->terrain;
     const int32_t reach = (int32_t)(GRASS_REACH_M / LOOK_TILE_M);
     const int32_t mid_x = floor_to_i32(eye.x / LOOK_TILE_M);
     const int32_t mid_y = floor_to_i32(eye.y / LOOK_TILE_M);
     look->tile_count = 0;
     for (int32_t dy = -reach; dy <= reach; dy++) {
-        for (int32_t dx = -reach; dx <= reach; dx++) {
-            const Vec2 corner = { (float)((mid_x + dx) * LOOK_TILE_M),
-                                  (float)((mid_y + dy) * LOOK_TILE_M) };
-            const float x = corner.x + LOOK_TILE_M / 2.0f, y = corner.y + LOOK_TILE_M / 2.0f;
-            if (corner.x < 0 || corner.y < 0 || x > look->terrain->last_x_m ||
-                y > look->terrain->last_y_m || dx * dx + dy * dy > reach * reach) {
+        const float y = (float)((mid_y + dy) * LOOK_TILE_M) + LOOK_TILE_M / 2.0f;
+        const int32_t half = (int32_t)sqrtf((float)(reach * reach - dy * dy));
+        if (y < 0 || y > land->last_y_m) {
+            continue;
+        }
+        for (int32_t dx = -half; dx <= half; dx++) {
+            const float x = (float)((mid_x + dx) * LOOK_TILE_M) + LOOK_TILE_M / 2.0f;
+            Vec3 way = { x - eye.x, y - eye.y, 0 };
+            const float aside_m = fabsf(vec3_dot(way, sight.right));
+            const float level_m = vec3_dot(way, sight.fwd);
+            if (aside_m > sight.across * (fabsf(level_m) + TILE_DROP_M) + sight.slack_m || x < 0 ||
+                x > land->last_x_m) {
                 continue;
             }
-            const Vec3 middle = { x, y, terrain_height(look->terrain, x, y) + 0.5f };
-            if (look->tile_count < LOOK_TILES_MAX && is_in_sight(look, middle, TILE_TALL_M)) {
-                look->tiles[look->tile_count++] =
-                    (LookTile){ x - eye.x, y - eye.y }; /* to sort: from the eye to its middle */
+            way.z = terrain_height(land, x, y) + 0.5f - eye.z;
+            const float ahead_m = vec3_dot(way, sight.fwd);
+            if (ahead_m < -TILE_TALL_M || aside_m > sight.across * ahead_m + sight.slack_m ||
+                fabsf(vec3_dot(way, sight.up)) > sight.over * ahead_m + sight.slack_m ||
+                look->tile_count == LOOK_TILES_MAX) {
+                continue;
             }
+            const int32_t at = (int32_t)(vec2_len((Vec2){ way.x, way.y }) * TILES_PER_M);
+            bucket[look->tile_count] = (uint16_t)(at < TILE_BUCKETS ? at : TILE_BUCKETS - 1);
+            per_bucket[bucket[look->tile_count] + 1]++;
+            look->tiles_found[look->tile_count++] =
+                (LookTile){ x - LOOK_TILE_M / 2.0f, y - LOOK_TILE_M / 2.0f };
         }
     }
-    qsort(look->tiles, (size_t)look->tile_count, sizeof *look->tiles, nearer_first);
+    sort_tiles(look, bucket, per_bucket);
+}
+
+/* per_bucket[b + 1]: how many tiles bucket b has */
+static void sort_tiles(LookScene *look, const uint16_t *bucket, int32_t *per_bucket) {
+    for (int32_t b = 0; b < TILE_BUCKETS; b++) {
+        per_bucket[b + 1] += per_bucket[b];
+    }
     for (int32_t i = 0; i < look->tile_count; i++) {
-        look->tiles[i].x = roundf(look->tiles[i].x + eye.x - LOOK_TILE_M / 2.0f);
-        look->tiles[i].y = roundf(look->tiles[i].y + eye.y - LOOK_TILE_M / 2.0f);
+        look->tiles[per_bucket[bucket[i]]++] = look->tiles_found[i];
     }
 }
 
-static bool is_in_sight(const LookScene *look, Vec3 middle, float radius_m) {
-    const Vec4 p = mat4_point(&look->to_screen, vec3_sub(middle, look->origin));
-    const float *m = look->to_screen.m;
-    const float per_m_x = sqrtf(m[0] * m[0] + m[4] * m[4] + m[8] * m[8]);
-    const float per_m_y = sqrtf(m[1] * m[1] + m[5] * m[5] + m[9] * m[9]);
-    return p.w > -radius_m && fabsf(p.x) < p.w + radius_m * (per_m_x + 1) &&
-           fabsf(p.y) < p.w + radius_m * (per_m_y + 1);
-}
-
-static int nearer_first(const void *a, const void *b) {
-    const LookTile *p = a, *q = b;
-    const float dp = p->x * p->x + p->y * p->y, dq = q->x * q->x + q->y * q->y;
-    return (dp > dq) - (dp < dq);
+static Sight sight_of(const LookScene *look) {
+    const float over = ORBIT_HALF_VIEW, across = over * look->aspect;
+    return (Sight){ look->camera.fwd,          look->camera.right, look->camera.up, across, over,
+                    TILE_TALL_M * (1 + across) };
 }
 
 static void collect_wind(LookScene *look, const WindField *wind) {
     look->wind_first_m =
         (Vec2){ (float)wind->first_ix * WIND_CELL_M, (float)wind->first_iy * WIND_CELL_M };
     look->wind_mean_mps = wind->mean_mps;
+    for (int32_t iy = 0; iy < WIND_NODES; iy++) {
+        float u[WIND_NODES], v[WIND_NODES];
+        const WindRow row = { look->wind_first_m.x, look->wind_first_m.y + (float)iy * WIND_CELL_M,
+                              WIND_CELL_M, WIND_NODES, 1 };
+        wind_row(wind, row, u, v);
+        for (int32_t ix = 0; ix < WIND_NODES; ix++) {
+            look->wind[ix + iy * WIND_NODES] = (Vec2){ u[ix], v[ix] };
+        }
+    }
+    collect_gusts(look, wind->centre_m);
+}
+
+static void collect_gusts(LookScene *look, Vec2 centre_m) {
+    LookGusts *gusts = &look->gusts;
+    const float mean_mps = vec2_len(look->wind_mean_mps);
+    memset(gusts, 0, sizeof *gusts);
+    if (mean_mps < GUST_CALM_MPS) {
+        return;
+    }
+    const Vec2 to = vec2_scale(look->wind_mean_mps, 1 / mean_mps);
+    gusts->heading = to;
+    gusts->first_m = vec2_dot(centre_m, to) - LOOK_GUST_BINS / 2.0f * LOOK_GUST_BIN_M;
+    float sum[LOOK_GUST_BINS + 1] = { 0 }, weight[LOOK_GUST_BINS + 1] = { 0 };
     for (int32_t i = 0; i < WIND_NODES * WIND_NODES; i++) {
-        look->wind[i] =
-            wind_at_ref(wind, look->wind_first_m.x + (float)(i % WIND_NODES) * WIND_CELL_M,
-                        look->wind_first_m.y + (float)(i / WIND_NODES) * WIND_CELL_M);
+        const Vec2 at = { look->wind_first_m.x + (float)(i % WIND_NODES) * WIND_CELL_M - centre_m.x,
+                          look->wind_first_m.y + (float)(i / WIND_NODES) * WIND_CELL_M -
+                              centre_m.y };
+        const float aside = (at.x * to.y - at.y * to.x) / GUST_ACROSS_M;
+        const float bin = vec2_dot(at, to) / LOOK_GUST_BIN_M + LOOK_GUST_BINS / 2.0f;
+        if (fabsf(aside) >= 1 || bin < 0 || bin >= LOOK_GUST_BINS) {
+            continue;
+        }
+        const float w = (1 - aside * aside) * (1 - aside * aside);
+        const float over = vec2_dot(look->wind[i], to) / mean_mps - 1;
+        const int32_t b = (int32_t)bin;
+        const float part = bin - (float)b; /* shared by two bins, so that nothing jumps */
+        sum[b] += w * (1 - part) * over;
+        weight[b] += w * (1 - part);
+        sum[b + 1] += w * part * over;
+        weight[b + 1] += w * part;
+    }
+    for (int32_t b = 0; b < LOOK_GUST_BINS; b++) {
+        gusts->over_mean[b] = sum[b] / (weight[b] + GUST_LEAST_WEIGHT); /* no jump at the ends */
     }
 }

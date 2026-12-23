@@ -19,6 +19,7 @@
 #include "ui.h"
 #include "view_layers.h"
 
+#define FRAMES_TO_SETTLE 20
 #define SETTINGS_PATH "settings.cfg"
 #define MAX_DUMPS 16
 #define DEG (PI_F / 180)
@@ -87,7 +88,8 @@ static bool parse_hud_mode(const char *name, HudMode *out_mode);
 static void record_frame_stats(App *app);
 static int run_headless(App *app);
 static void print_sim_summary(const Sim *sim);
-static void print_gpu_times(float *ms, int32_t frames);
+static void print_frame_times(float *cpu_ms, float *gpu_ms, float *both, int32_t frames);
+static void print_times(float *ms, int32_t count);
 static int smaller_first(const void *a, const void *b);
 static int run_window(App *app);
 static void window_frame(App *app, double elapsed_s);
@@ -502,10 +504,12 @@ static int run_headless(App *app) {
         fprintf(stderr, "main: cannot write %s\n", a->film_path);
         return 1;
     }
-    float *gpu_ms = calloc((size_t)(a->frames > 0 ? a->frames : 1), sizeof *gpu_ms);
+    const int32_t room = a->frames > 0 ? a->frames : 1;
+    float *gpu_ms = calloc((size_t)room * 3, sizeof *gpu_ms);
     if (!gpu_ms) {
         return 1;
     }
+    float *cpu_ms = gpu_ms + room, *both_ms = cpu_ms + room;
     double t0 = platform_seconds(), sum_step = 0, sum_draw = 0;
     for (int32_t f = 0; f < a->frames; f++) {
         if (a->play_path) {
@@ -524,6 +528,7 @@ static int run_headless(App *app) {
         }
         record_frame_stats(app);
         gpu_ms[f] = glr_gpu_ms();
+        cpu_ms[f] = (float)(app->ms_step + app->ms_draw + app->ms_submit);
         sum_step += app->ms_step;
         sum_draw += app->ms_draw;
         for (int32_t d = 0; d < a->ndump; d++) {
@@ -539,7 +544,7 @@ static int run_headless(App *app) {
            view_out_hash(&app->out));
     print_sim_summary(&app->scene.sim);
     if (need_gl) {
-        print_gpu_times(gpu_ms, a->frames);
+        print_frame_times(cpu_ms, gpu_ms, both_ms, a->frames);
     }
     free(gpu_ms);
     if (film) {
@@ -583,11 +588,29 @@ static void print_sim_summary(const Sim *sim) {
            clock->day_of_year, clock->year, sim_hash(sim));
 }
 
-/* sorts them */
-static void print_gpu_times(float *ms, int32_t frames) {
-    qsort(ms, (size_t)frames, sizeof *ms, smaller_first);
-    printf("gpu on %s: half of the frames within %.2f ms, 99 of 100 within %.2f ms\n",
-           glr_renderer_short(), (double)ms[frames / 2], (double)ms[(frames - 1) * 99 / 100]);
+/* Sorts them. Both together = as if the processor waited for the card, which it does not: the most
+ * a frame can take. The first frames, in which the drivers still set up, do not count. */
+static void print_frame_times(float *cpu_ms, float *gpu_ms, float *both, int32_t frames) {
+    const int32_t skip = frames > 4 * FRAMES_TO_SETTLE ? FRAMES_TO_SETTLE : 0,
+                  count = frames - skip;
+    if (count < 1) {
+        return;
+    }
+    for (int32_t i = skip; i < frames; i++) {
+        both[i] = cpu_ms[i] + gpu_ms[i];
+    }
+    printf("gpu on %s: ", glr_renderer_short());
+    print_times(gpu_ms + skip, count);
+    printf("cpu, step to submit: ");
+    print_times(cpu_ms + skip, count);
+    printf("together: ");
+    print_times(both + skip, count);
+}
+
+static void print_times(float *ms, int32_t count) {
+    qsort(ms, (size_t)count, sizeof *ms, smaller_first);
+    printf("half of the frames within %.2f ms, 99 of 100 within %.2f ms\n", (double)ms[count / 2],
+           (double)ms[(count - 1) * 99 / 100]);
 }
 
 static int smaller_first(const void *a, const void *b) {

@@ -8,7 +8,6 @@
 #define FARTHEST_M 40.0f
 #define PER_CLICK 1.12f     /* the wheel changes the distance by this ratio */
 #define LOOK_HEIGHT_M 1.05f /* over her feet: her sash */
-#define ASIDE 0.11f         /* she stands this part of the distance left of the middle */
 #define FOLLOW_PER_S 16.0f
 #define FOLLOW_UP_PER_S 5.0f /* slower: steps and bumps do not shake the picture */
 #define ZOOM_PER_S 7.0f
@@ -73,8 +72,6 @@ OrbitView orbit_view(const Orbit *orbit, const Terrain *terrain, float alpha) {
     const float pitch = lerpf(orbit->prev_pitch_rad, orbit->pitch_rad, alpha);
     const Vec3 fwd = { cosf(yaw) * cosf(pitch), sinf(yaw) * cosf(pitch), -sinf(pitch) };
     const float distance_m = lerpf(orbit->prev_distance_m, orbit->distance_m, alpha);
-    target.x += sinf(yaw) * ASIDE * distance_m; /* both go to the right before the land is asked */
-    target.y -= cosf(yaw) * ASIDE * distance_m;
     OrbitView view;
     view.eye = vec3_sub(target, vec3_scale(fwd, distance_m));
     view.eye.z += lift_over_ground(terrain, target, view.eye);

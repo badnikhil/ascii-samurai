@@ -17,6 +17,8 @@ layout(std140) uniform Frame {
     vec4 screen;        // width, height, pixels per metre at 1 m, seconds
     vec4 spheres[16];
     ivec4 counts;       // spheres, bits of the tricks that are off
+    vec4 gusts;         // the way the wind blows; bin 0 along it, from the origin; bins to a metre
+    vec4 over_mean[32]; // the wind on lines across that way, against its mean
 };
 uniform sampler2DArray uGlyphs;
 uniform sampler2D uHeight;
@@ -92,6 +94,16 @@ vec3 light_on(vec3 pos, vec3 normal, float open) {
     return direct.rgb * facing * lit + sky.rgb * open * mix(0.35, 1.0, above);
 }
 
+// The light on the ground and the grass as a picture on black needs it: its colour is that of sun or moon,
+// its strength runs only from shadow to light. Night is told by the colour, not by the dark.
+vec3 stage_of(vec3 pos, vec3 normal) {
+    vec3 all_ = direct.rgb + sky.rgb;
+    vec3 tint = mix(vec3(0.80, 0.98, 1.06), all_ / max(luminance(all_), 1e-4), direct.w);
+    float lit = lit_at(pos, normal) * clamp(0.35 + 1.1 * dot(normal, to_light.xyz), 0.0, 1.0);
+    float open = contact_at(pos, normal);
+    return tint * mix(0.05, 1.0, lit) * open * mix(0.85, 1.0, direct.w);
+}
+
 // the glow of a low sun lies round it, along the horizon
 vec3 sky_colour(vec3 way) {
     float up = max(way.z, 0.0);
@@ -116,6 +128,15 @@ vec2 wind_at(vec2 xy) {
     float inside = 1.0 - smoothstep(0.85, 1.0, max(edge.x, edge.y));
     vec2 near = texture(uWind, (at + 0.5) / 80.0).xy;
     return mix(wind.zw, near, inside);
+}
+// A gust as it runs through a meadow, a line across the wind: about 0, near 1 where it blows hardest.
+float gust_at(vec2 xy) {
+    float aside = dot(xy, vec2(gusts.y, -gusts.x)) + dot(origin.xy, vec2(gusts.y, -gusts.x));
+    float bent = 2.6 * sin(aside * 0.11) + 1.3 * sin(aside * 0.29 + 1.0); // no ruler was used
+    float bin = clamp((dot(xy, gusts.xy) + bent - gusts.z) * gusts.w, 0.0, 126.0);
+    int i = int(bin);
+    float here = over_mean[i >> 2][i & 3], next = over_mean[(i + 1) >> 2][(i + 1) & 3];
+    return mix(here, next, fract(bin)) / 0.11;
 }
 // as grass_wind.h
 float lean_of_wind(float mps) {

@@ -7,7 +7,7 @@
 #include "terrain.h"
 #include "vec.h"
 
-#define ORBIT_HALF_VIEW 0.344f /* tangent of half the angle of view, top to bottom: 38 degrees */
+#define ORBIT_HALF_VIEW 0.16f /* tangent of half the angle of view, top to bottom: 18 degrees */
 #define ORBIT_NEAR_M 0.15f
 #define ORBIT_FAR_M 3000.0f
 #define ORBIT_DISTANCES 3 /* the stages of the zoom key */

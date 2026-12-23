@@ -1,118 +1,105 @@
-// blades: chains of three strokes in space, dark at the foot, bright at the tip, bent by the wind
+// Grass as fur: short strokes, all about as long and as thick on the screen, with black between them.
+// Neighbours lean nearly the same way, whole patches swirl, and the wind bends the patches further.
 #ifdef VERTEX
 layout(location = 0) in vec2 aTile;
-uniform int uPass, uBlades;
-uniform float uWide;
-uniform vec2 uThin; // from this blade on they are the ones that fade out, between these distances
-out vec2 vAt;
-out vec3 vColour;
-flat out float vGlyph;
-const int PARTS = 3;
+uniform int uStrokes; // on a tile
+uniform float uLong;  // of a stroke, metres
+out vec2 vAt;         // from the middle of the stroke, in halves of its breadth
+flat out float vReach, vBow, vGlyph;
+flat out vec3 vColour;
 const float TILE_M = 2.0;
+
+// the way the fur is combed: a slow swirl over the land
+vec2 combed(vec2 at) {
+    vec2 bent = at + 1.1 * sin(at.yx * 0.71 + vec2(0.0, 2.0));
+    float turn = 2.4 * sin(bent.x * 0.62 + 1.3 * sin(bent.y * 0.47)) + 1.9 * sin(bent.y * 0.81 + 0.7 * sin(bent.x * 0.93));
+    return vec2(cos(turn), sin(turn)) * (0.34 + 0.16 * sin(at.x * 0.9 - at.y * 0.6));
+}
+// 0..1 in patches of a few metres
+float patches(vec2 at, float per_m) {
+    at *= per_m;
+    return 0.5 + 0.25 * sin(at.x + 1.7 * sin(at.y * 0.63)) + 0.25 * sin(at.y * 1.27 + 1.4 * sin(at.x * 0.77));
+}
 void main() {
-    int blade = gl_VertexID / (PARTS * 6), part = gl_VertexID / 6 % PARTS, corner = gl_VertexID % 6;
+    int corner = gl_VertexID % 6;
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    vAt = vec2(0.0); vColour = vec3(0.0); vGlyph = 0.0;
-    uint seed = hash_at(ivec2(aTile), 1000u + uint(blade));
+    vAt = vec2(0.0); vReach = vBow = vGlyph = 0.0; vColour = vec3(0.0);
+    uint seed = hash_at(ivec2(aTile), 1000u + uint(gl_VertexID / 6));
     uint more = hash_u(seed), most = hash_u(more);
-    vec2 xy = aTile - origin.xy + TILE_M * vec2(unit(seed), unit(more));
+    vec2 xy = aTile - origin.xy + TILE_M * vec2(unit(seed), unit(more)), at = xy + origin.xy;
+
     vec2 near_uv = (xy - awake.xy) / awake.zw;
     bool is_near = all(greaterThan(near_uv, vec2(0.002))) && all(lessThan(near_uv, vec2(0.998)));
     // of a cell close by, not always its own: the fields end in tufts and not along the cells' edges
     vec2 aside = (vec2(unit(hash_u(seed ^ 0x31u)), unit(hash_u(seed ^ 0x32u))) - 0.5) * 0.6;
     vec4 tuft = is_near ? texture(uTuftNear, near_uv + aside / awake.zw) : texture(uTuftMap, (xy + aside - map.xy) / map.zw);
-    float pick = unit(most);
-    if (pick > tuft.r * 1.05 || tuft.g < 0.012) return;
-    vec3 root = vec3(xy, height_at(xy));
-    float far = length(root - eye.xyz);
-    float share = float(blade) / float(uBlades);
-    float grown = 1.0 - smoothstep(0.7, 1.0, share + smoothstep(uThin.x, uThin.y, far) * 0.75);
-    if (grown <= 0.0 || far < 0.9) return;
-    float tall = tuft.g * 2.55 * mix(0.55, 1.12, unit(hash_u(most))) * mix(0.35, 1.0, grown);
+    if (unit(most) > tuft.r * 3.0 || tuft.g < 0.012) return;
 
-    vec2 lean, lies = vec2(0.0);
-    vec2 blow = wind_at(xy);
+    vec2 lean;
     if (is_near) {
-        vec4 sway = texture(uLean, near_uv);
-        lean = sway.xy; lies = sway.zw;
+        lean = texture(uLean, near_uv).xy * 2.0; // LOOK_LEAN_MAX_RAD
     } else {
-        float mps = length(blow) * 0.62;
-        lean = blow / max(length(blow), 0.01) * lean_of_wind(mps);
+        vec2 blow = wind_at(xy);
+        lean = blow / max(length(blow), 0.01) * lean_of_wind(length(blow) * 0.62);
     }
+    float gust = clamp(gust_at(xy), -0.8, 1.6);
     float turn = unit(seed ^ 0x55u) * 6.2831853;
-    vec2 own = vec2(cos(turn), sin(turn)) * mix(0.10, 0.48, unit(more ^ 0x77u));
-    vec2 bend = lean * 1.25 + own;
-    float flat_ = pick < tuft.a * tuft.r ? 1.0 : 0.0;
-    if (flat_ > 0.0) bend = lies * 1.35 + own * 0.6;
-    float angle = min(length(bend), 1.5);
-    vec2 dir = length(bend) > 0.001 ? normalize(bend) : vec2(1.0, 0.0);
+    lean = combed(at) + lean * 1.3 + gusts.xy * gust * 0.45 + 0.34 * unit(more ^ 0x77u) * vec2(cos(turn), sin(turn));
 
-    vec3 a = root, way = vec3(0.0, 0.0, 1.0);
-    float seg = tall / float(PARTS);
-    for (int i = 0; i <= part; i++) {
-        float tilt = angle * (0.35 + 0.65 * float(i + 1) / float(PARTS)) * (flat_ > 0.0 ? 1.0 : 1.15);
-        way = vec3(dir * sin(tilt), cos(tilt));
-        if (i < part) a += way * seg;
+    // tall grass is strokes over one another
+    float storeys = clamp(floor(tuft.g * 2.55 / uLong * 0.8), 1.0, 4.0);
+    float storey = floor(unit(hash_u(most)) * storeys);
+    vec3 way = normalize(vec3(lean, 1.0));
+    vec3 root = vec3(xy, height_at(xy)) + way * uLong * 0.75 * storey;
+
+    vec4 foot = to_screen * vec4(root, 1.0), tip = to_screen * vec4(root + way * 0.1, 1.0);
+    vec2 up_ = (tip.xy / tip.w - foot.xy / foot.w) * screen.xy;
+    up_ = up_ / max(length(up_), 1e-4);
+    vec2 side = vec2(up_.y, -up_.x);
+    float px_per_m = screen.z / foot.w;
+    float thick = max(0.0068 * px_per_m, 0.9); // half of it, pixels
+    float half_long = 0.5 * uLong * px_per_m * (0.82 + 0.36 * unit(hash_u(seed ^ 0x99u)));
+
+    // flowers lie in it: small, few, in drifts
+    float kind = unit(hash_u(seed ^ 0x1234u));
+    bool is_flower = has(FLOWERS) && storey == storeys - 1.0 && kind < 0.030 * pow(patches(at + 31.0, 0.7), 2.0) + 0.002;
+    const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
+    vec2 c = CORNER[corner], off;
+    if (is_flower) {
+        vGlyph = (more & 3u) != 0u ? 10.0 : 79.0;
+        vAt = vec2(c.x * 0.5 + 0.5, 0.5 - c.y * 0.5);
+        off = c * vec2(0.056, 0.092) * px_per_m;
+    } else {
+        vReach = half_long / thick;
+        vBow = (unit(hash_u(seed ^ 0x77u)) - 0.5) * 2.4;
+        vAt = c * vec2(2.6, vReach + 1.5);
+        off = (side * vAt.x + up_ * vAt.y) * thick + up_ * half_long;
     }
-    vec3 look = normalize(uPass == 0 ? eye.xyz - a : to_light.xyz);
-    vec3 side = normalize(cross(way, look));
-    float px = far / screen.z;
-    float wide = max(0.0095 * (0.8 + 0.5 * tall) * (1.15 - 0.22 * float(part)), 2.4 * px) * uWide;
-    if (uPass != 0) wide = 0.012;
-    bool is_tip = part == PARTS - 1;
-    // the white heads of the tall grass, and what is a flower in the turf
-    float head = unit(hash_u(seed ^ 0x1234u));
-    // they stand in drifts
-    vec2 drift_at = (xy + origin.xy) / 6.0;
-    float drift = 0.5 + 0.25 * sin(drift_at.x * 1.9 + 1.3 * sin(drift_at.y * 1.1)) + 0.25 * sin(drift_at.y * 2.3 + 1.7 * sin(drift_at.x * 0.7));
-    bool is_head = has(FLOWERS) && is_tip && head < 0.055 * pow(drift, 5.0) + 0.002 && uPass == 0;
+    gl_Position = foot;
+    gl_Position.xy += off * 2.0 / screen.xy * foot.w;
 
-    const vec2 CORNER[6] = vec2[](vec2(-1, 0), vec2(1, 0), vec2(1, 1), vec2(-1, 0), vec2(1, 1), vec2(-1, 1));
-    vec2 c = CORNER[corner];
-    vec3 pos = a + way * seg * (c.y * 1.12 - 0.06) + side * c.x * wide;
-    vAt = vec2(c.x * 0.5 + 0.5, 1.0 - c.y);
-    vGlyph = 92.0;
-    if (is_head) {
-        float r = min(max(0.014, 3.4 * px), 9.0 * px);
-        pos = a + way * seg + (side * c.x + cross(look, side) * (c.y * 2.0 - 1.0)) * r;
-        vGlyph = (more & 3u) == 0u ? 10.0 : 79.0;
-    }
-    gl_Position = (uPass == 0 ? to_screen : to_shadow[uPass - 1]) * vec4(pos, 1.0);
-    if (uPass != 0) return;
-
-    float along = (float(part) + c.y) / float(PARTS);
-    vec3 young = vec3(0.125, 0.235, 0.030), dry = vec3(0.40, 0.33, 0.085), deep = vec3(0.032, 0.090, 0.026);
-    float hue = unit(seed ^ 0xabcu);
-    float field = unit(hash_at(ivec2(floor((xy + origin.xy) / 2.5)), 9u));
-    vec3 colour = mix(deep, young, smoothstep(0.1, 0.8, hue * 0.7 + field * 0.3));
-    colour = mix(colour, dry, smoothstep(0.80, 0.98, hue * 0.72 + tuft.g * 0.34));
-    float lit = lit_at(a + vec3(0.0, 0.0, 0.05), vec3(0.0, 0.0, 1.0));
-    float open = contact_at(a, vec3(0.0, 0.0, 1.0));
-    // a bent blade shows its broad side to the sky, and light shines through it from behind
-    // and it is the gust that shows, not the wind: in a gale all lie flat, yet one band runs brighter
-    float gust = smoothstep(0.80, 1.35, length(blow) / max(length(wind.zw), 0.5));
-    float sheen = 0.34 + 1.45 * smoothstep(0.15, 1.05, length(lean)) * mix(0.35, 1.25, gust);
-    float through = 0.5 * pow(max(dot(normalize(a - eye.xyz), to_light.xyz), 0.0), 3.0);
-    float up_ = max(to_light.z, 0.12);
-    vec3 light = direct.rgb * lit * (0.35 + 0.65 * up_) * (sheen + through) + sky.rgb * (0.45 + 0.4 * sheen);
-    float height_light = mix(0.03, 1.0, along * along) * mix(0.35, 1.0, open);
-    vec3 seen = colour * light * height_light * 1.9;
-    if (is_tip) seen += vec3(0.75, 0.85, 0.45) * direct.rgb * lit * pow(sheen * 0.62, 4.0) * along * 0.42;
-    if (is_head) seen = (tuft.g > 0.12 ? vec3(0.95, 0.93, 0.80) : hue < 0.5 ? vec3(0.95, 0.75, 0.25) : vec3(0.85, 0.86, 0.95))
-                        * (direct.rgb * lit * 0.9 + sky.rgb);
-    if (flat_ > 0.0) seen *= 0.55;
-    vColour = haze(seen, a);
+    // the colour is the patch's, not the stroke's
+    float hue = patches(at, 0.55) + 0.16 * (unit(seed ^ 0xabcu) - 0.5);
+    vec3 colour = hue < 0.42 ? vec3(0.020, 0.150, 0.092) : hue < 0.70 ? vec3(0.026, 0.165, 0.074) : vec3(0.042, 0.200, 0.080);
+    if (patches(at + 57.0, 0.83) + 0.12 * unit(seed ^ 0xabdu) > 1.03) colour = vec3(0.150, 0.215, 0.058);
+    if (is_flower) colour = vec3(0.95, 1.05, 1.10);
+    float value = (more & 3u) == 0u ? 0.30 : (more & 3u) == 1u ? 1.5 : 0.85;
+    value *= mix(0.62, 1.0, (storey + 1.0) / storeys) * (1.0 + 0.45 * clamp(gust, -0.6, 1.4));
+    vec3 up_way = vec3(0.0, 0.0, 1.0);
+    vColour = colour * value * stage_of(root, up_way);
 }
 #else
 in vec2 vAt;
-in vec3 vColour;
-flat in float vGlyph;
-uniform int uPass;
+flat in float vReach, vBow, vGlyph;
+flat in vec3 vColour;
 out vec4 outColour;
 void main() {
-    if (uPass != 0) { outColour = vec4(1.0); return; }
-    float ink = ink_at(vGlyph, vAt);
-    if (ink < 0.12) discard;
+    float letter = ink_at(vGlyph, vAt);
+    float along = clamp(vAt.y, -vReach, vReach), share = vReach > 0.0 ? along / vReach : 0.0;
+    float off = length(vec2(vAt.x - vBow * (share * share - 0.5), vAt.y - along));
+    float soft = max(fwidth(vAt.x), 0.05);
+    float ink = vGlyph > 0.0 ? letter : smoothstep(1.0 + soft, 1.0 - soft, off);
+    if (ink < 0.1) discard;
     outColour = vec4(vColour, ink);
 }
 #endif

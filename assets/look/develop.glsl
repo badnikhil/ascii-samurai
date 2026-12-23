@@ -19,8 +19,6 @@ void main() {
     }
     vec2 off = (vUv - 0.5) * vec2(1.0, 0.8);
     seen *= 1.0 - 0.75 * dot(off, off);
-    float rods = dot(seen, vec3(0.033, 0.765, 0.202));
-    seen = mix(mix(seen, rods * vec3(0.55, 0.85, 1.75), 0.55), seen, direct.w);
     seen *= 1.25;
     seen = seen * (1.0 + seen / 9.0) / (1.0 + seen * 0.85);
     float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));

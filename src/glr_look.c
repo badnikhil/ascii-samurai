@@ -18,7 +18,10 @@
 #define LETTER_W 24
 #define LETTER_H 48
 #define VERTICES_PER_LETTER 6
-#define VERTICES_PER_BLADE 18
+#define VERTICES_PER_STROKE 6
+#define STROKE_M 0.14f            /* a stroke of grass at the usual distance */
+#define USUAL_PICTURE_M 7.7f      /* what the picture shows there, top to bottom */
+#define STROKES_ON_A_TILE 1050.0f /* there, at full cover */
 #define SEEDS 420
 #define RING_SQUARES 64 /* as in land.glsl */
 #define RINGS 7
@@ -76,20 +79,15 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     Vec4 awake, map, wind, screen;
     Vec4 spheres[LOOK_SPHERES];
     int32_t counts[4];
+    Vec4 gusts;
+    float over_mean[LOOK_GUST_BINS];
 } FrameBlock;
 
 typedef struct { /* a mesh on the card */
     GLuint vertices, indices, letters, mesh_vao, letter_vao;
+    uint32_t *sent; /* owned: the indices there. Hers never change, and they are a third of her */
+    int32_t sent_count, sent_max;
 } MeshBuffers;
-
-typedef struct { /* blades of the tiles between two distances from the camera */
-    float to_m;
-    int32_t blades; /* on a tile */
-} GrassRing;
-static const GrassRing GRASS_RINGS[] = {
-    { 9, 1100 }, { 20, 620 }, { 42, 260 }, { 80, 100 }, { 150, 32 }
-};
-#define GRASS_RING_COUNT ((int32_t)(sizeof GRASS_RINGS / sizeof GRASS_RINGS[0]))
 
 static struct {
     bool is_on;
@@ -120,13 +118,14 @@ static void upload(const LookScene *look, const GlrLayer *text);
 static void upload_block(const LookScene *look);
 static Mat4 shadow_matrix(const LookScene *look, float half_m);
 static void upload_land(const LookScene *look);
-static void upload_mesh(const MeshBuffers *buffers, const SolidMesh *mesh);
+static void upload_mesh(MeshBuffers *buffers, const SolidMesh *mesh);
+static bool is_sent(MeshBuffers *buffers, const SolidMesh *mesh);
 static void draw_shadows(const LookScene *look);
 static void draw_picture(const LookScene *look);
 static void draw_land(const LookScene *look, LookPass pass);
 static void draw_mesh(const MeshBuffers *buffers, const SolidMesh *mesh, LookPass pass);
 static void draw_letters(const LookScene *look, const MeshBuffers *buffers, const SolidMesh *mesh);
-static void draw_grass(const LookScene *look, LookPass pass);
+static void draw_grass(const LookScene *look);
 static void develop(const GlrLayer *text, GlrTarget target);
 static void use(ProgramId id, LookPass pass);
 static GLint place_of(ProgramId id, const char *name);
@@ -186,6 +185,8 @@ void glr_look_shutdown(void) {
     const GLuint vaos[] = { L.empty_vao,       L.grass_vao,       L.hero.mesh_vao,
                             L.hero.letter_vao, L.things.mesh_vao, L.things.letter_vao };
     glDeleteVertexArrays(sizeof vaos / sizeof vaos[0], vaos);
+    free(L.hero.sent);
+    free(L.things.sent);
     memset(&L, 0, sizeof L);
 }
 
@@ -283,8 +284,8 @@ static void textures_init(void) {
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, 0, GL_RGBA,
                  GL_UNSIGNED_BYTE, NULL);
     flat_texture(UNIT_LEAN, GL_NEAREST);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, 0, GL_RGBA,
-                 GL_FLOAT, NULL);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RG16_SNORM, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, 0, GL_RG,
+                 GL_SHORT, NULL);
     flat_texture(UNIT_WIND, GL_LINEAR);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RG32F, WIND_NODES, WIND_NODES, 0, GL_RG, GL_FLOAT, NULL);
     flat_texture(UNIT_CELLS, GL_NEAREST);
@@ -373,6 +374,8 @@ static void buffers_init(void) {
     glGenVertexArrays(1, &L.grass_vao);
     glGenBuffers(1, &L.tiles);
     glBindVertexArray(L.grass_vao);
+    glBindBuffer(GL_ARRAY_BUFFER, L.tiles);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(LookTile), NULL);
     glEnableVertexAttribArray(0);
     glVertexAttribDivisor(0, 1);
     mesh_buffers_init(&L.hero);
@@ -421,8 +424,8 @@ static void upload(const LookScene *look, const GlrLayer *text) {
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, GL_RGBA,
                     GL_UNSIGNED_BYTE, look->grass.near);
     glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_LEAN);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, GL_RGBA,
-                    GL_FLOAT, look->grass.lean);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, GL_RG, GL_SHORT,
+                    look->grass.lean);
     glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_WIND);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, WIND_NODES, WIND_NODES, GL_RG, GL_FLOAT, look->wind);
     glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_CELLS);
@@ -476,6 +479,11 @@ static void upload_block(const LookScene *look) {
         .counts = { look->sphere_count, (int32_t)look->tricks_off, 0, 0 },
     };
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
+    const LookGusts *gusts = &look->gusts;
+    block.gusts = (Vec4){ gusts->heading.x, gusts->heading.y,
+                          gusts->first_m - vec2_dot((Vec2){ o.x, o.y }, gusts->heading),
+                          1 / LOOK_GUST_BIN_M };
+    memcpy(block.over_mean, gusts->over_mean, sizeof block.over_mean);
     glBindBuffer(GL_UNIFORM_BUFFER, L.frame_buffer);
     glBufferData(GL_UNIFORM_BUFFER, sizeof block, &block, GL_STREAM_DRAW);
 }
@@ -516,16 +524,37 @@ static void upload_land(const LookScene *look) {
     }
 }
 
-static void upload_mesh(const MeshBuffers *buffers, const SolidMesh *mesh) {
+static void upload_mesh(MeshBuffers *buffers, const SolidMesh *mesh) {
     glBindVertexArray(buffers->mesh_vao);
     glBindBuffer(GL_ARRAY_BUFFER, buffers->vertices);
     glBufferData(GL_ARRAY_BUFFER, mesh->vertex_count * (GLsizeiptr)sizeof(MeshVertex),
                  mesh->vertices, GL_STREAM_DRAW);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, mesh->index_count * (GLsizeiptr)sizeof(uint32_t),
-                 mesh->indices, GL_STREAM_DRAW);
+    if (!is_sent(buffers, mesh)) {
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, mesh->index_count * (GLsizeiptr)sizeof(uint32_t),
+                     mesh->indices, GL_DYNAMIC_DRAW);
+    }
     glBindBuffer(GL_ARRAY_BUFFER, buffers->letters);
     glBufferData(GL_ARRAY_BUFFER, mesh->letter_count * (GLsizeiptr)sizeof(MeshLetter),
                  mesh->letters, GL_STREAM_DRAW);
+}
+
+/* whether the card has these triangles already; if not, they are noted as sent */
+static bool is_sent(MeshBuffers *buffers, const SolidMesh *mesh) {
+    const size_t size = (size_t)mesh->index_count * sizeof *mesh->indices;
+    if (buffers->sent && buffers->sent_count == mesh->index_count &&
+        memcmp(buffers->sent, mesh->indices, size) == 0) {
+        return true;
+    }
+    if (buffers->sent_max < mesh->index_max) {
+        free(buffers->sent);
+        buffers->sent = malloc((size_t)mesh->index_max * sizeof *buffers->sent);
+        buffers->sent_max = buffers->sent ? mesh->index_max : 0;
+    }
+    if (buffers->sent) { /* without it they are sent every time */
+        memcpy(buffers->sent, mesh->indices, size);
+        buffers->sent_count = mesh->index_count;
+    }
+    return false;
 }
 
 static void draw_shadows(const LookScene *look) {
@@ -540,7 +569,6 @@ static void draw_shadows(const LookScene *look) {
         draw_mesh(&L.things, &look->things, pass);
         if (i == 0) {
             draw_mesh(&L.hero, &look->hero, pass);
-            draw_grass(look, pass);
         }
     }
     glDisable(GL_POLYGON_OFFSET_FILL);
@@ -552,7 +580,7 @@ static void draw_picture(const LookScene *look) {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     draw_mesh(&L.hero, &look->hero, PASS_PICTURE);
     draw_mesh(&L.things, &look->things, PASS_PICTURE);
-    draw_grass(look, PASS_PICTURE);
+    draw_grass(look);
     if (!is_off(look, LOOK_OUTLINE)) {
         glEnable(GL_CULL_FACE);
         glCullFace(GL_FRONT);
@@ -615,45 +643,22 @@ static void draw_letters(const LookScene *look, const MeshBuffers *buffers, cons
     }
 }
 
-/* The tiles come sorted by their distance. The near ones carry hundreds of blades; from ring to
- * ring there are fewer, and the ones that go fade out first. */
-static void draw_grass(const LookScene *look, LookPass pass) {
+/* Short strokes, as many as the picture's scale asks for: nearly as long on the screen close up. */
+static void draw_grass(const LookScene *look) {
     if (is_off(look, LOOK_GRASS)) {
         return;
     }
-    use(PROGRAM_GRASS, pass);
+    const float far_m = vec3_len(vec3_sub(look->camera.eye, look->her));
+    const float picture_m = 2 * ORBIT_HALF_VIEW * far_m;
+    const float long_m = STROKE_M * powf(picture_m / USUAL_PICTURE_M, 0.6f);
+    const float per_tile = STROKES_ON_A_TILE * (STROKE_M / long_m) * (STROKE_M / long_m);
+    const int32_t strokes = (int32_t)(per_tile * L.work->blades);
+    use(PROGRAM_GRASS, PASS_PICTURE);
     glBindVertexArray(L.grass_vao);
-    glBindBuffer(GL_ARRAY_BUFFER, L.tiles);
-    if (pass == PASS_PICTURE) {
-        glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
-    }
-    const Vec3 eye = look->camera.eye;
-    int32_t first = 0;
-    for (int32_t ring = 0; ring < GRASS_RING_COUNT; ring++) {
-        const GrassRing *now = &GRASS_RINGS[ring];
-        int32_t end = first;
-        while (end < look->tile_count) {
-            const float x = look->tiles[end].x + 1 - eye.x, y = look->tiles[end].y + 1 - eye.y;
-            if (x * x + y * y > now->to_m * now->to_m) {
-                break;
-            }
-            end++;
-        }
-        const float from_m = ring > 0 ? GRASS_RINGS[ring - 1].to_m : 0;
-        const int32_t blades = (int32_t)((float)now->blades * L.work->blades);
-        glUniform1i(place_of(PROGRAM_GRASS, "uBlades"), blades);
-        glUniform1f(place_of(PROGRAM_GRASS, "uWide"), L.work->wide);
-        glUniform2f(place_of(PROGRAM_GRASS, "uThin"), from_m, now->to_m);
-        glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(LookTile),
-                              (const void *)((size_t)first * sizeof(LookTile)));
-        if (end > first) {
-            glDrawArraysInstanced(GL_TRIANGLES, 0, blades * VERTICES_PER_BLADE, end - first);
-        }
-        first = end;
-        if (pass != PASS_PICTURE && ring == 0) {
-            break;
-        }
-    }
+    glUniform1i(place_of(PROGRAM_GRASS, "uStrokes"), strokes);
+    glUniform1f(place_of(PROGRAM_GRASS, "uLong"), long_m);
+    glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+    glDrawArraysInstanced(GL_TRIANGLES, 0, strokes * VERTICES_PER_STROKE, look->tile_count);
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
 }
 
