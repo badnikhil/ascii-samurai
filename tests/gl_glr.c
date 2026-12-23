@@ -200,19 +200,67 @@ TEST_F(Picture, stronger_light_is_brighter_and_never_clips) {
     CHECK(before < SOLID);
 }
 
-/* linear 0.05 rolls off to 0.0477, 64 of 255 */
-TEST_F(Picture, empty_cells_show_the_air_and_drawn_cells_the_matter_around_the_ink) {
-    static const Rgbf LINEAR_64 = { 0.05f, 0, 0 }, OTHER = { 0, 0.05f, 0 };
+/* mid grey, 0.2195 of white, in light 1, 0.5 and 0.25: rolled off to 0.1806, 0.0991, 0.0521 */
+TEST_F(Picture, colour_of_the_light_reaches_the_screen) {
     fixture->lit = true;
-    fixture->grade = (GlrGrade){ .air = LINEAR_64, .matter = OTHER, .colour = 1 };
-    grid_put(&fixture->out.world, (CellPos){ INK_COL, INK_ROW }, cell_of('.', WHITE)); /* no ink */
-    Rgb air, matter;
-    REQUIRE(render_and_read(fixture, (PixelRect){ 0, 0, CELL_W, CELL_H }, &air));
-    REQUIRE(render_and_read(fixture, INK_CELL, &matter));
-    CHECK_NEAR(air.r, 64, 1);
-    CHECK_NEAR(air.g, 0, 1);
-    CHECK_NEAR(matter.r, 0, 1);
-    CHECK_NEAR(matter.g, 64, 1);
+    fixture->grade = (GlrGrade){ .light = { 1, 0.5f, 0.25f }, .colour = 1 };
+    grid_put(&fixture->out.world, (CellPos){ INK_COL, INK_ROW },
+             cell_of('#', (Rgb){ 128, 128, 128 }));
+    Rgb seen;
+    REQUIRE(render_and_read(fixture, INK_CELL, &seen));
+    CHECK_NEAR(seen.r, 117, 1);
+    CHECK_NEAR(seen.g, 89, 1);
+    CHECK_NEAR(seen.b, 66, 1);
+}
+
+/* linear 0.05 rolls off to 0.0477, 64 of 255; '.' has no ink in the test's atlas */
+TEST_F(Picture, sky_shows_through_thin_cells_and_not_through_solid_ones) {
+    static const Rgbf RED_64 = { 0.05f, 0, 0 }, GREEN_64 = { 0, 0.05f, 0 };
+    fixture->lit = true;
+    fixture->grade = (GlrGrade){ .air = RED_64, .matter = GREEN_64, .colour = 1 };
+    const FlaggedCell earth = { cell_of('.', WHITE), CELL_SOLID };
+    const CellPos blade = { 0, 0 }, ground = { INK_COL, INK_ROW };
+    grid_put_depth(&fixture->out.world, blade, 1, cell_of('.', WHITE));
+    grid_put_flagged(&fixture->out.world, ground, 1, earth);
+    Rgb thin, empty, solid;
+    REQUIRE(render_and_read(fixture, (PixelRect){ 0, 0, CELL_W, CELL_H }, &thin));
+    REQUIRE(render_and_read(fixture, (PixelRect){ CELL_W, 0, 2 * CELL_W, CELL_H }, &empty));
+    REQUIRE(render_and_read(fixture, INK_CELL, &solid));
+    CHECK_NEAR(thin.r, 64, 1);
+    CHECK_NEAR(thin.g, 0, 1);
+    CHECK_NEAR(empty.r, 64, 1);
+    CHECK_NEAR(solid.r, 0, 1);
+    CHECK_NEAR(solid.g, 64, 1);
+}
+
+/* a lantern in the figure's hand on a night as good as black, and the same cell unlit by itself */
+TEST_F(Picture, emissive_cell_shines_in_its_own_colour_at_night) {
+    fixture->lit = true;
+    fixture->grade = (GlrGrade){ .light = { 0.001f, 0.001f, 0.001f } };
+    PixelRect fine_cell = { INK_CELL.x0, INK_CELL.y0, INK_CELL.x0 + FINE_W, INK_CELL.y0 + FINE_H };
+    const CellPos at = { INK_COL * FINE_SCALE, INK_ROW * FINE_SCALE };
+    const FlaggedCell flame = { cell_of('#', FINE_INK), CELL_EMISSIVE };
+    Rgb seen;
+    grid_put_flagged(&fixture->out.fine, at, 5, flame);
+    REQUIRE(render_and_read(fixture, fine_cell, &seen));
+    CHECK_INT(seen.r, FINE_INK.r);
+    CHECK_INT(seen.g, FINE_INK.g);
+    CHECK_INT(seen.b, FINE_INK.b);
+    grid_put_depth(&fixture->out.fine, at, 1, flame.cell); /* something dark in front of it */
+    REQUIRE(render_and_read(fixture, fine_cell, &seen));
+    CHECK(seen.r < 20);
+}
+
+/* a level halfway between 64 and 65 comes out as a mix of both, not as steps of a flat area */
+TEST_F(Picture, flat_sky_between_two_levels_is_dithered) {
+    fixture->lit = true;
+    fixture->grade = (GlrGrade){ .air = { 0.05104f, 0.05104f, 0.05104f }, .colour = 1 };
+    const PixelRect all = { 0, 0, FB_W, FB_H };
+    PixelCount lower, upper;
+    REQUIRE(render_and_count(fixture, (Probe){ { 64, 64, 64 }, all }, &lower));
+    REQUIRE(render_and_count(fixture, (Probe){ { 65, 65, 65 }, all }, &upper));
+    CHECK_NEAR(lower.inside, FB_W * FB_H / 2, FB_W * FB_H / 10);
+    CHECK_NEAR(upper.inside, FB_W * FB_H / 2, FB_W * FB_H / 10);
 }
 
 TEST_F(Picture, night_eyes_see_red_darker_than_green_and_both_as_blue_grey) {

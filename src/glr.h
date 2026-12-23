@@ -30,11 +30,12 @@ typedef struct {
 } GlrLayer;
 
 /* The light on the world: a layer's colour counts as the surface under white light, is multiplied
- * by `light` and rolled off towards white, which 8 reaches. Overlay layers are not lit. */
+ * by `light` and rolled off towards white, which 8 reaches. Overlay layers and
+ * CELL_EMISSIVE cells are not lit. */
 typedef struct {
     Rgbf light;   /* linear; 1 shows a dim surface as its cell says */
-    Rgbf air;     /* linear: the whole of a cell where no layer has a glyph */
-    Rgbf matter;  /* linear: around the ink of a glyph */
+    Rgbf air;     /* linear: where there is no ink and nothing CELL_SOLID */
+    Rgbf matter;  /* linear: around the ink of a CELL_SOLID cell */
     float colour; /* 1 = colours as they are, 0 = what the eye's rods see: blue-grey */
 } GlrGrade;
 

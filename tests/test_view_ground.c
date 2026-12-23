@@ -268,6 +268,10 @@ TEST(side_section_is_cut_at_the_focus) {
     int32_t surface = 20 + 15 * out.world.cols;
     CHECK_INT(out.world.cells[surface].glyph, cell_of('_', (Rgb){ 0 }).glyph);
     CHECK_NEAR(out.world.depth_m[surface], 62.0, 0.0);
+    /* the sky is above the line, earth below it, also in the land that rises behind */
+
+    CHECK_INT(out.world.flags[20], 0);
+    CHECK_INT(out.world.flags[surface + out.world.cols], CELL_SOLID);
     view_out_free(&out);
 }
 
