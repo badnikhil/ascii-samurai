@@ -105,7 +105,8 @@ MUST_CHECK bool ground_layer_register(GroundGrid *grid, GroundLayer layer);
 /* Moves the active rect to the focus and lets every layer catch up each tile that wakes. Call it
  * once per step, after clock_step and before the ground systems, which step the active rect by
  * clock_calendar_dt_s. After clock_set_calendar every tile is owed the time skipped, awake or not;
- * a calendar set back owes nothing. The focus must be finite. */
+ * when it is set back no time has passed, and the tiles count on from there. The focus must be
+ * finite. */
 void ground_step(GroundGrid *grid, Vec2 focus, const SimClock *clock);
 /* always GROUND_ACTIVE_COLS x GROUND_ACTIVE_ROWS, tile aligned, the focus within 2 m of its centre
  */

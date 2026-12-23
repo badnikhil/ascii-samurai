@@ -15,6 +15,7 @@ typedef struct {
 } TileRect; /* tile indices into the grid's own tile array, half-open */
 
 static bool extent_is_valid(GroundRect extent);
+static void pull_back_tile_clocks(GroundGrid *grid, double to_day);
 static void catch_up_tiles(GroundGrid *grid, GroundRect rect, double until_day);
 static TileRect stored_tiles_of(const GroundGrid *grid, GroundRect rect);
 static void catch_up_tile(const GroundGrid *grid, int32_t tx, int32_t ty, float elapsed_s);
@@ -67,11 +68,16 @@ bool ground_layer_register(GroundGrid *grid, GroundLayer layer) {
 /* ponytail: no dead band, so a focus that hovers on a tile edge re-wakes one line of tiles per
  * crossing; add one if the HUD ever shows catch-up spikes while standing still. */
 void ground_step(GroundGrid *grid, Vec2 focus, const SimClock *clock) {
+    const double last_day = grid->calendar_day;
     grid->calendar_day = clock_calendar_day(clock);
     grid->active = ground_active_rect(focus);
     /* this step's systems integrate the step itself, so a tile is owed the time up to its start */
     const double step_days = (double)clock_calendar_dt_s(clock) / CLOCK_DAY_S;
-    catch_up_tiles(grid, grid->active, grid->calendar_day - step_days);
+    const double start_day = grid->calendar_day - step_days;
+    if (grid->calendar_day < last_day) {
+        pull_back_tile_clocks(grid, start_day);
+    }
+    catch_up_tiles(grid, grid->active, start_day);
 }
 
 GroundRect ground_active_rect(Vec2 focus) {
@@ -129,6 +135,16 @@ static bool extent_is_valid(GroundRect extent) {
     bool fits =
         cols <= GROUND_MAX_AXIS_CELLS && rows <= GROUND_MAX_AXIS_CELLS && cols * rows <= INT32_MAX;
     return aligned && cols > 0 && rows > 0 && fits;
+}
+
+/* The calendar was set back: no tile may stand in the future, or the time from here on would go
+ * uncounted until the calendar has passed its stamp again. */
+static void pull_back_tile_clocks(GroundGrid *grid, double to_day) {
+    for (int32_t tile = 0; tile < grid->tile_cols * grid->tile_rows; tile++) {
+        if (grid->tile_current_day[tile] > to_day) {
+            grid->tile_current_day[tile] = to_day;
+        }
+    }
 }
 
 /* brings the tiles that rect touches from their own time up to until_day; from here on they count

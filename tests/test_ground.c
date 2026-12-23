@@ -310,7 +310,25 @@ TEST_F(WatchedGrid, calendar_set_forward_ages_an_awake_tile_too) {
     CHECK_NEAR(fixture->first.watched_elapsed_s, CLOCK_HOUR_S, ELAPSED_TOLERANCE_S);
 }
 
-TEST_F(WatchedGrid, calendar_set_back_owes_nothing) {
+/* no time passes with the jump itself, and none of the 10 s after it is lost */
+TEST_F(WatchedGrid, sleeping_tile_counts_on_from_a_calendar_that_was_set_back) {
+    step_at(fixture, SOUTH_WEST, 100);
+    set_calendar_on_by(&fixture->clock, -CLOCK_HOUR_S);
+    step_at(fixture, NORTH_EAST, 40);
+    step_at(fixture, SOUTH_WEST, 1);
+    CHECK_INT(fixture->first.watched_calls, 1);
+    CHECK_NEAR(fixture->first.watched_elapsed_s, 10.0, ELAPSED_TOLERANCE_S);
+}
+
+TEST_F(WatchedGrid, calendar_set_back_while_a_tile_sleeps_owes_it_nothing) {
+    step_at(fixture, SOUTH_WEST, 1);
+    step_at(fixture, NORTH_EAST, 100);
+    set_calendar_on_by(&fixture->clock, -CLOCK_HOUR_S);
+    step_at(fixture, SOUTH_WEST, 5);
+    CHECK_INT(fixture->first.watched_calls, 0);
+}
+
+TEST_F(WatchedGrid, calendar_set_back_owes_an_awake_tile_nothing) {
     step_at(fixture, SOUTH_WEST, 5);
     set_calendar_on_by(&fixture->clock, -CLOCK_HOUR_S);
     step_at(fixture, SOUTH_WEST, 5);

@@ -23,7 +23,6 @@
 #define SCRIPT_MAX_STEPS (30 * 60 * SIM_HZ) /* half an hour of play, about 14 MB */
 #define HUD_CELL_W 12 /* the HUD reads better at the larger atlas size on 1920x1080 */
 #define HUD_CELL_H 24
-#define GROUND_LINE_ROW 20 /* HUD rows: under the full panel */
 #define GROUND_LINE_CHARS 64
 static const Rgb GROUND_LINE_COLOUR = { 225, 228, 236 };
 
@@ -64,8 +63,8 @@ static bool save_recording(const App *app);
 static void app_draw(App *app, float alpha);
 static void app_submit(App *app);
 static void draw_hud(App *app);
-static void draw_ground_line(App *app);
 static bool parse_hud_mode(const char *name, HudMode *out_mode);
+static void draw_ground_lines(App *app);
 static void record_frame_stats(App *app);
 static int run_headless(App *app);
 static void print_sim_summary(const Sim *sim);
@@ -300,6 +299,9 @@ static void app_draw(App *app, float alpha) {
     app->scene.show_ground_debug = app->args.hud == HUD_FULL;
     scene_draw(&app->scene, alpha, &app->out);
     draw_hud(app);
+    if (app->scene.show_ground_debug) {
+        draw_ground_lines(app);
+    }
     app->ms_draw = (platform_seconds() - t0) * MS_PER_S;
 }
 
@@ -319,23 +321,6 @@ static void draw_hud(App *app) {
                      sim_seed(&s->sim),         (float)sim_time_s(&s->sim),
                      s->sim.world.nents };
     hud_draw(&app->hud, app->args.hud, &app->stats, &info);
-    if (app->args.hud == HUD_FULL) {
-        draw_ground_line(app);
-    }
-}
-
-static void draw_ground_line(App *app) {
-    char line[GROUND_LINE_CHARS];
-    const GroundRect active = app->scene.sim.ground.active;
-    const GroundDebug *debug = &app->scene.ground_debug;
-    snprintf(
-        line, sizeof line, "ground active x %.0f..%.0f y %.0f..%.0f m",
-        (double)((float)active.ix0 * GROUND_CELL_M), (double)((float)active.ix1 * GROUND_CELL_M),
-        (double)((float)active.iy0 * GROUND_CELL_M), (double)((float)active.iy1 * GROUND_CELL_M));
-    grid_text(&app->hud, (CellPos){ 1, GROUND_LINE_ROW }, line, GROUND_LINE_COLOUR);
-    snprintf(line, sizeof line, "tiles woken %d  last slept %.1f game minutes", debug->wake_count,
-             (double)debug->last_slept_s / 60);
-    grid_text(&app->hud, (CellPos){ 1, GROUND_LINE_ROW + 1 }, line, GROUND_LINE_COLOUR);
 }
 
 static bool parse_hud_mode(const char *name, HudMode *out_mode) {
@@ -349,6 +334,22 @@ static bool parse_hud_mode(const char *name, HudMode *out_mode) {
         return false;
     }
     return true;
+}
+
+/* the ground grid's state, under the F1 panel */
+static void draw_ground_lines(App *app) {
+    char line[GROUND_LINE_CHARS];
+    const int32_t row = hud_panel_end_row(&app->hud) + 1;
+    const GroundRect active = app->scene.sim.ground.active;
+    const GroundDebug *debug = &app->scene.ground_debug;
+    snprintf(
+        line, sizeof line, "ground active x %.0f..%.0f y %.0f..%.0f m",
+        (double)((float)active.ix0 * GROUND_CELL_M), (double)((float)active.ix1 * GROUND_CELL_M),
+        (double)((float)active.iy0 * GROUND_CELL_M), (double)((float)active.iy1 * GROUND_CELL_M));
+    grid_text(&app->hud, (CellPos){ 1, row }, line, GROUND_LINE_COLOUR);
+    snprintf(line, sizeof line, "tiles woken %d  last slept %.1f game minutes", debug->wake_count,
+             (double)debug->last_slept_s / 60);
+    grid_text(&app->hud, (CellPos){ 1, row + 1 }, line, GROUND_LINE_COLOUR);
 }
 
 /* one display frame's timings into the smoothed statistics; the frame time is wall time between
