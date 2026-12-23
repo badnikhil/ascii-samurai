@@ -54,10 +54,8 @@ static void fixture_free(Fixture *fixture);
 static void lay_trail(Fixture *fixture);
 static void time_pass(const Pass *pass, Fixture *fixture);
 static void pass_sum_active(Fixture *fixture);
-static void pass_sum_active_lanes(Fixture *fixture);
 static void pass_sum_field(Fixture *fixture);
 static void pass_relax_active(Fixture *fixture);
-static void pass_relax_active_plain(Fixture *fixture);
 static void pass_relax_field(Fixture *fixture);
 static void pass_sample_screen(Fixture *fixture);
 static void pass_cell_of_screen(Fixture *fixture);
@@ -74,10 +72,8 @@ static void ignore_catch_up(void *state, GroundRect tile_rect, float elapsed_cal
 
 static const Pass PASSES[] = {
     { "ground sum, active rect 49k", ACTIVE_CELLS, "cell", pass_sum_active },
-    { "ground sum, 49k, 16 lanes", ACTIVE_CELLS, "cell", pass_sum_active_lanes },
     { "ground sum, whole field 262k", FIELD_CELLS, "cell", pass_sum_field },
     { "ground relax, active rect 49k", ACTIVE_CELLS, "cell", pass_relax_active },
-    { "ground relax, 49k, plain row loop", ACTIVE_CELLS, "cell", pass_relax_active_plain },
     { "ground relax, whole field 262k", FIELD_CELLS, "cell", pass_relax_field },
     { "ground sample bilinear, 320x90", SCREEN_SAMPLES, "sample", pass_sample_screen },
     { "ground_cell_of, 320x90", SCREEN_SAMPLES, "call", pass_cell_of_screen },
@@ -158,44 +154,12 @@ static void pass_sum_active(Fixture *fixture) {
     fixture->checksum += sum_rect(&fixture->grid, fixture->field, fixture->grid.active);
 }
 
-/* one running sum per column of a tile: the sixteen adds of a chunk do not wait for each other */
-static void pass_sum_active_lanes(Fixture *fixture) {
-    GroundSpans spans = ground_spans(&fixture->grid, fixture->grid.active);
-    float lane[GROUND_TILE_CELLS] = { 0 };
-    for (int32_t s = 0; s < spans.count; s++) {
-        for (int32_t row = 0; row < spans.span[s].rows; row++) {
-            const float *cell = fixture->field + ground_span_row(spans.span[s], row);
-            for (int32_t first = 0; first < spans.span[s].cols; first += GROUND_TILE_CELLS) {
-                for (int32_t i = 0; i < GROUND_TILE_CELLS; i++) {
-                    lane[i] += cell[first + i];
-                }
-            }
-        }
-    }
-    for (int32_t i = 0; i < GROUND_TILE_CELLS; i++) {
-        fixture->checksum += lane[i];
-    }
-}
-
 static void pass_sum_field(Fixture *fixture) {
     fixture->checksum += sum_rect(&fixture->grid, fixture->field, ground_bounds(&fixture->grid));
 }
 
 static void pass_relax_active(Fixture *fixture) {
     relax_rect(&fixture->grid, fixture->field, fixture->grid.active);
-}
-
-/* the row loop a system would write first: its trip count is not known to the compiler */
-static void pass_relax_active_plain(Fixture *fixture) {
-    GroundSpans spans = ground_spans(&fixture->grid, fixture->grid.active);
-    for (int32_t s = 0; s < spans.count; s++) {
-        for (int32_t row = 0; row < spans.span[s].rows; row++) {
-            float *cell = fixture->field + ground_span_row(spans.span[s], row);
-            for (int32_t col = 0; col < spans.span[s].cols; col++) {
-                cell[col] += (1.0f - cell[col]) * RELAX_RATE;
-            }
-        }
-    }
 }
 
 static void pass_relax_field(Fixture *fixture) {
@@ -279,16 +243,13 @@ static float sum_rect(const GroundGrid *grid, const float *field, GroundRect rec
     return sum;
 }
 
-/* rect is tile aligned, so each row is walked in whole tiles (the PERF note in ground.h) */
 static void relax_rect(const GroundGrid *grid, float *field, GroundRect rect) {
     GroundSpans spans = ground_spans(grid, rect);
     for (int32_t s = 0; s < spans.count; s++) {
         for (int32_t row = 0; row < spans.span[s].rows; row++) {
             float *cell = field + ground_span_row(spans.span[s], row);
-            for (int32_t first = 0; first < spans.span[s].cols; first += GROUND_TILE_CELLS) {
-                for (int32_t i = first; i < first + GROUND_TILE_CELLS; i++) {
-                    cell[i] += (1.0f - cell[i]) * RELAX_RATE;
-                }
+            for (int32_t col = 0; col < spans.span[s].cols; col++) {
+                cell[col] += (1.0f - cell[col]) * RELAX_RATE;
             }
         }
     }

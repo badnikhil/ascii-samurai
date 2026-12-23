@@ -17,17 +17,8 @@
  *         }
  *     }
  *
- * PERF: the grid and the active rect are tile aligned, so such a row is a whole number of tiles.
- * Walk it GROUND_TILE_CELLS at a time with a constant inner trip count:
- *
- *     for (int32_t first = 0; first < cols; first += GROUND_TILE_CELLS) {
- *         for (int32_t i = first; i < first + GROUND_TILE_CELLS; i++) { cell[i] *= decay; }
- *     }
- *
- * gcc -O2 vectorises that and leaves a loop over `cols` scalar: 0.50 -> 0.13 ns per cell for a
- * float read-modify-write, 0.72 -> 0.18 for a sum kept in GROUND_TILE_CELLS lanes (make bench,
- * "ground relax" and "ground sum" lines). A rect that is not tile aligned (a body's box) takes
- * the plain loop.
+ * Write step_row as a plain loop over its cells, with `restrict` on the fields: the Makefile's
+ * vectoriser setting turns it into SSE code (make bench, "ground relax" lines).
  *
  * Inside a span the east neighbour is index + 1 and the north neighbour is index + stride; a
  * stencil must not step over a span's edge that way. Everything a loop needs per cell or per

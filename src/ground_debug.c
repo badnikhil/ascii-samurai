@@ -145,7 +145,6 @@ static void catch_up_stain(void *state, GroundRect tile_rect, float elapsed_cale
     fade_rect(debug, tile_rect, expf(-elapsed_calendar_s / GROUND_STAIN_TAU_S));
 }
 
-/* rect must be tile aligned (the active rect, a tile) */
 static void fade_rect(GroundDebug *debug, GroundRect rect, float keep) {
     GroundSpans spans = ground_spans(debug->grid, rect);
     for (int32_t s = 0; s < spans.count; s++) {
@@ -155,13 +154,10 @@ static void fade_rect(GroundDebug *debug, GroundRect rect, float keep) {
     }
 }
 
-/* PERF: whole tiles with a constant inner trip count, so gcc -O2 vectorises it (ground.h) */
 static void fade_row(float *restrict cell, int32_t cols, float keep) {
-    for (int32_t first = 0; first < cols; first += GROUND_TILE_CELLS) {
-        for (int32_t i = first; i < first + GROUND_TILE_CELLS; i++) {
-            float faded = cell[i] * keep;
-            cell[i] = faded > GROUND_STAIN_GONE ? faded : 0.0f;
-        }
+    for (int32_t col = 0; col < cols; col++) {
+        float faded = cell[col] * keep;
+        cell[col] = faded > GROUND_STAIN_GONE ? faded : 0.0f;
     }
 }
 
