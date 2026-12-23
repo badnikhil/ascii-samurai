@@ -28,6 +28,14 @@
 #define RING_CELL_M 0.5f /* of the innermost ring */
 #define FIRST_UNIT 24    /* the flat views keep theirs, below */
 
+/* numbers of the headers that the shaders use too, by the same names */
+#define SHARED(name) "#define " #name " " GLSL_INT(name) "\n"
+/* clang-format off */
+#define SHARED_NUMBERS                                                                             \
+    SHARED(LOOK_SPHERES) SHARED(LOOK_GUST_BINS) SHARED(LOOK_LAMPS) SHARED(LOOK_FRONT_M)            \
+    SHARED(LOOK_SEED_BOX_M) SHARED(LOOK_LEAN_MAX_RAD) SHARED(ORBIT_NEAR_M)
+/* clang-format on */
+
 enum {
     UNIT_GLYPHS,
     UNIT_HEIGHT,
@@ -74,14 +82,13 @@ typedef enum { PASS_PICTURE, PASS_SHADOW_NEAR, PASS_SHADOW_FAR, PASS_OUTLINE } L
 
 typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out as std140 does */
     Mat4 to_screen, to_shadow[2];
-    Vec4 eye, right, up, fwd, origin, her, to_light, direct, sky, horizon, zenith, glow, to_sun,
-        to_moon;
+    Vec4 eye, right, up, fwd, origin, her, to_light, direct, sky, horizon, zenith, glow, to_sun;
     Vec4 awake, map, wind, screen;
     Vec4 spheres[LOOK_SPHERES];
     int32_t counts[4];
     Vec4 gusts;
     float over_mean[LOOK_GUST_BINS];
-    Vec4 lamps[LOOK_LAMPS], wave, pond, lit, shade;
+    Vec4 lamps[LOOK_LAMPS], wave, pond, lit, shade, air;
 } FrameBlock;
 
 typedef struct { /* a mesh on the card */
@@ -106,6 +113,7 @@ static struct {
 } L;
 
 static bool programs_init(void);
+static bool bind_block(GLuint program);
 static bool read_shader(const char *name, char *out, size_t size);
 static GLuint program_from(const char *common, const char *ramp, const char *stuff,
                            const char *body);
@@ -118,6 +126,8 @@ static void mesh_buffers_init(MeshBuffers *buffers);
 static void flat_texture(int32_t unit, GLint filter);
 static void upload(const LookScene *look, const GlrLayer *text);
 static void upload_block(const LookScene *look);
+static void add_wind(FrameBlock *block, const LookScene *look);
+static void add_set(FrameBlock *block, const LookScene *look);
 static Mat4 shadow_matrix(const LookScene *look, float half_m);
 static void upload_land(const LookScene *look);
 static void upload_mesh(MeshBuffers *buffers, const SolidMesh *mesh);
@@ -168,6 +178,7 @@ void glr_look_draw(const LookScene *look, const GlrLayer *text, GlrTarget target
     draw_picture(look);
     glDisable(GL_DEPTH_TEST);
     develop(text, target);
+    glClearColor(0, 0, 0, 1); /* what is beside the flat views */
 }
 
 void glr_look_shutdown(void) {
@@ -217,16 +228,29 @@ static bool programs_init(void) {
             break;
         }
         glUseProgram(L.program[i]);
-        const GLuint block = glGetUniformBlockIndex(L.program[i], "Frame");
-        if (block != GL_INVALID_INDEX) {
-            glUniformBlockBinding(L.program[i], block, 0);
-        }
+        ok = bind_block(L.program[i]);
         for (int32_t unit = 0; unit < UNIT_COUNT; unit++) {
             glUniform1i(glGetUniformLocation(L.program[i], SAMPLERS[unit]), FIRST_UNIT + unit);
         }
     }
     free(text);
     return ok;
+}
+
+static bool bind_block(GLuint program) {
+    const GLuint block = glGetUniformBlockIndex(program, "Frame");
+    if (block == GL_INVALID_INDEX) { /* a program that reads nothing of it */
+        return true;
+    }
+    glUniformBlockBinding(program, block, 0);
+    GLint size = 0;
+    glGetActiveUniformBlockiv(program, block, GL_UNIFORM_BLOCK_DATA_SIZE, &size);
+    if (size != (GLint)sizeof(FrameBlock)) { /* or it would read all that follows wrongly */
+        fprintf(stderr, "look: Frame has %d bytes in common.glsl and %d in glr_look.c\n", size,
+                (int)sizeof(FrameBlock));
+        return false;
+    }
+    return true;
 }
 
 static bool read_shader(const char *name, char *out, size_t size) {
@@ -246,14 +270,16 @@ static bool read_shader(const char *name, char *out, size_t size) {
 
 static GLuint program_from(const char *common, const char *ramp, const char *stuff,
                            const char *body) {
-    const char *stages[2] = { "#version 330 core\n#define VERTEX\n#define fwidth(x) 0.1\n",
-                              "#version 330 core\n" };
+    static const char *const STAGES[2] = {
+        "#version 330 core\n#define VERTEX\n#define fwidth(x) 0.1\n" SHARED_NUMBERS,
+        "#version 330 core\n" SHARED_NUMBERS
+    };
     char *source[2];
     const size_t size = 4 * SHADER_CHARS;
     for (int32_t i = 0; i < 2; i++) {
         source[i] = malloc(size);
         if (source[i]) {
-            snprintf(source[i], size, "%s%s\n%s\n%s\n%s", stages[i], common, ramp, stuff, body);
+            snprintf(source[i], size, "%s%s\n%s\n%s\n%s", STAGES[i], common, ramp, stuff, body);
         }
     }
     const GLuint program = source[0] && source[1] ? glr_program_link(source[0], source[1]) : 0;
@@ -475,12 +501,11 @@ static void upload_block(const LookScene *look) {
         .her = vec4_of(vec3_sub(look->her, o), look->has_her),
         .to_light = vec4_of(light->to_light, light->shaded),
         .direct = vec4_of_light(light->direct, light->day),
-        .sky = vec4_of_light(light->sky, 0),
-        .horizon = vec4_of_light(light->horizon, light->disc_seen),
+        .sky = vec4_of_light(light->sky, light->least),
+        .horizon = vec4_of_light(light->horizon, 0),
         .zenith = vec4_of_light(light->zenith, 0),
         .glow = vec4_of_light(light->glow, 0),
         .to_sun = vec4_of(light->to_sun, 0),
-        .to_moon = vec4_of(light->to_moon, 1 - light->day),
         .awake = { (float)look->grass.awake.ix0 * GROUND_CELL_M - o.x,
                    (float)look->grass.awake.iy0 * GROUND_CELL_M - o.y,
                    GROUND_ACTIVE_COLS * GROUND_CELL_M, GROUND_ACTIVE_ROWS * GROUND_CELL_M },
@@ -491,27 +516,36 @@ static void upload_block(const LookScene *look) {
                     look->time_s },
         .counts = { look->sphere_count, (int32_t)look->tricks_off, look->set.lamp_count,
                     look->dressed_by != NULL },
+        .lit = vec4_of_light(light->lit, light->day),
+        .shade = vec4_of_light(light->shade, light->lamps),
+        .air = { look->air_m.x, look->air_m.y, 0, 0 },
     };
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
-    const LookGusts *gusts = &look->gusts;
-    block.gusts = (Vec4){ gusts->heading.x, gusts->heading.y,
-                          gusts->first_m - vec2_dot((Vec2){ o.x, o.y }, gusts->heading),
-                          1 / LOOK_GUST_BIN_M };
-    memcpy(block.over_mean, gusts->over_mean, sizeof block.over_mean);
-    const Vec3 at = vec3_sub(look->set.at, o);
-    for (int32_t i = 0; i < look->set.lamp_count; i++) {
-        const Vec4 lamp = look->set.lamps[i];
-        block.lamps[i] =
-            (Vec4){ at.x + lamp.x, at.y + lamp.y, at.z + lamp.z, lamp.w * light->lamps };
-    }
-    const float ahead_m = vec2_dot((Vec2){ look->her.x - o.x, look->her.y - o.y }, gusts->heading);
-    block.wave = (Vec4){ look->wave.at_her_m - ahead_m, 0, look->wave.lean_rad, 0 };
-    const Vec4 pond = look->set.pond;
-    block.pond = (Vec4){ at.x + pond.x, at.y + pond.y, pond.z, pond.w };
-    block.lit = vec4_of_light(light->lit, light->day);
-    block.shade = vec4_of_light(light->shade, light->lamps);
+    add_wind(&block, look);
+    add_set(&block, look);
     glBindBuffer(GL_UNIFORM_BUFFER, L.frame_buffer);
     glBufferData(GL_UNIFORM_BUFFER, sizeof block, &block, GL_STREAM_DRAW);
+}
+
+static void add_wind(FrameBlock *block, const LookScene *look) {
+    const LookGusts *gusts = &look->gusts;
+    const Vec2 o = { look->origin.x, look->origin.y };
+    block->gusts = (Vec4){ gusts->heading.x, gusts->heading.y,
+                           gusts->first_m - vec2_dot(o, gusts->heading), 1 / LOOK_GUST_BIN_M };
+    memcpy(block->over_mean, gusts->over_mean, sizeof block->over_mean);
+    const float ahead_m = vec2_dot((Vec2){ look->her.x - o.x, look->her.y - o.y }, gusts->heading);
+    block->wave = (Vec4){ look->wave.at_her_m - ahead_m, 0, look->wave.lean_rad, 0 };
+}
+
+static void add_set(FrameBlock *block, const LookScene *look) {
+    const Vec3 at = vec3_sub(look->set.at, look->origin);
+    for (int32_t i = 0; i < look->set.lamp_count; i++) {
+        const Vec4 lamp = look->set.lamps[i];
+        block->lamps[i] =
+            (Vec4){ at.x + lamp.x, at.y + lamp.y, at.z + lamp.z, lamp.w * look->light.lamps };
+    }
+    const Vec4 pond = look->set.pond;
+    block->pond = (Vec4){ at.x + pond.x, at.y + pond.y, pond.z, pond.w };
 }
 
 /* A box round her as the sun sees it. It moves in whole texels, or the edges of the shadows would

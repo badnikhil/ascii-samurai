@@ -31,8 +31,6 @@ TEST_F(Meadow, clouds_take_the_blue_out_of_the_sky_and_hide_the_sun) {
     const LookLight clear = look_light(&sky, eye, NIGHT_READABLE);
     sky = sky_light_under_clouds(&sky, 1);
     const LookLight closed = look_light(&sky, eye, NIGHT_READABLE);
-    CHECK_NEAR(clear.disc_seen, 1, 1e-6f);
-    CHECK_NEAR(closed.disc_seen, 0, 1e-6f);
     CHECK(clear.zenith.b > 4 * clear.zenith.r);
     CHECK(closed.zenith.b < 1.3f * closed.zenith.r);
     CHECK(closed.zenith.b < clear.zenith.b);
@@ -57,6 +55,54 @@ TEST_F(Meadow, hour_is_told_by_the_colour_of_the_light) {
     const LookLight dusk = look_light(&sky, eye, NIGHT_READABLE);
     CHECK(rgbf_luminance(dusk.lit) < 0.7f * rgbf_luminance(evening.lit));
     CHECK_NEAR(dusk.lamps, 1, 1e-6f);
+}
+
+/* a full moon high in the sky while the sun goes down, a twentieth of a degree at a time */
+TEST_F(Meadow, nothing_flashes_when_the_moon_takes_over_from_the_sun) {
+    const Eye *eye = &fixture->scene.eye;
+    LookLight last = { 0 };
+    int32_t changes = 0;
+    for (int32_t i = 0; i < 160; i++) {
+        const float down = (float)i / 20 * PI_F / 180;
+        const Vec3 sun = { cosf(down), 0, -sinf(down) }, moon = { -0.5f, 0, 0.866f };
+        const SkyLight sky = sky_light_from(sun, moon, 0);
+        const LookLight light = look_light(&sky, eye, NIGHT_DARK);
+        if (i > 0) {
+            CHECK_NEAR(rgbf_luminance(light.sky), rgbf_luminance(last.sky), 0.02f);
+            CHECK_NEAR(light.sky.b, last.sky.b, 0.04f);
+            CHECK_NEAR(rgbf_luminance(light.lit), rgbf_luminance(last.lit), 0.1f);
+        }
+        if (i > 0 && vec3_dot(light.to_light, last.to_light) < 0.9f) {
+            changes++; /* only then may the way of the light jump */
+            CHECK(light.shaded < 0.05f && last.shaded < 0.05f);
+        }
+        last = light;
+    }
+    CHECK_INT(changes, 1);
+}
+
+TEST_F(Meadow, readable_night_keeps_a_share_of_the_light_without_a_moon) {
+    const SkyLight sky = sky_light_from((Vec3){ 0.6f, 0, -0.8f }, (Vec3){ 0, 0.6f, -0.8f }, 0);
+    const Eye eye = eye_used_to(&sky);
+    CHECK_NEAR(look_light(&sky, &eye, NIGHT_DARK).least, 0, 1e-6f);
+    CHECK(look_light(&sky, &eye, NIGHT_READABLE).least > 0.4f);
+    const SkyLight noon = *sim_sky(&fixture->scene.sim);
+    CHECK_NEAR(look_light(&noon, &fixture->scene.eye, NIGHT_READABLE).least, 0, 0.05f);
+}
+
+TEST_F(Meadow, grass_leans_in_the_picture_as_it_does_in_the_simulation) {
+    const Grass *grass = &fixture->scene.sim.grass;
+    collect(fixture, &fixture->look);
+    const LookLean *lean = fixture->look.grass.lean;
+    float most = 0;
+    for (int32_t i = 0; i < GROUND_ACTIVE_COLS * GROUND_ACTIVE_ROWS; i++) {
+        const float shown = (float)lean[i].x * (LOOK_LEAN_MAX_RAD / 32767);
+        const float before = grass->lean_x[i] - grass->rate_x[i] * SIM_DT_S;
+        const float low = fminf(before, grass->lean_x[i]), high = fmaxf(before, grass->lean_x[i]);
+        CHECK(shown > low - 1e-3f && shown < high + 1e-3f);
+        most = fmaxf(most, fabsf(shown));
+    }
+    CHECK(most > 0.05f);
 }
 
 TEST(tricks_are_switched_off_by_name) {
@@ -136,6 +182,7 @@ TEST_F(Meadow, wave_in_the_grass_moves_with_the_air_and_waits_when_time_stands) 
     CHECK(look->wave.at_her_m == before_m);
     const double from_x_m = wind->drift_x_m, from_y_m = wind->drift_y_m;
     float passed = 0, last = before_m;
+    const Vec2 air_from_m = look->air_m;
     for (int32_t i = 0; i < SIM_HZ * 2; i++) {
         scene_step(&fixture->scene, &still);
         collect(fixture, look);
@@ -146,6 +193,9 @@ TEST_F(Meadow, wave_in_the_grass_moves_with_the_air_and_waits_when_time_stands) 
         hypotf((float)(wind->drift_x_m - from_x_m), (float)(wind->drift_y_m - from_y_m));
     CHECK(air_m > 2);
     CHECK_NEAR(passed, air_m, 0.1f);
+    const float again_m = 8 * LOOK_SEED_BOX_M; /* and what floats in it goes as far */
+    CHECK_NEAR(remainderf(look->air_m.x - air_from_m.x, again_m), wind->drift_x_m - from_x_m, 0.1);
+    CHECK_NEAR(remainderf(look->air_m.y - air_from_m.y, again_m), wind->drift_y_m - from_y_m, 0.1);
 }
 
 TEST(set_of_the_lane_is_built_once_and_fits) {
@@ -199,6 +249,26 @@ TEST_F(Meadow, keys_move_her_by_the_screen_and_the_wheel_comes_nearer) {
         input_key_up(keys, WAYS[i].key);
     }
     input_destroy(keys);
+}
+
+TEST_F(Meadow, stone_flies_up_the_screen_when_she_aims_there) {
+    Scene *scene = &fixture->scene;
+    Input in = input_neutral();
+    in.aim = (Vec2){ 0, 1 };
+    in.released[ACT_THROW] = true;
+    in.throw_charge_s = 0.5f;
+    scene_step(scene, &in);
+    const Stones *stones = &scene->sim.stones;
+    REQUIRE(stones->thrown == 1);
+    const Vec3 from = bodies_pos_at(&scene->sim.bodies, stones->ids[0], 1);
+    const Input still = input_neutral();
+    for (int32_t i = 0; i < SIM_HZ / 6; i++) {
+        scene_step(scene, &still);
+    }
+    const Vec3 way = vec3_sub(bodies_pos_at(&scene->sim.bodies, stones->ids[0], 1), from);
+    const OrbitView view = orbit_view(&scene->orbit, &scene->sim.terrain, 1);
+    const Vec2 up = vec2_norm((Vec2){ view.up.x, view.up.y });
+    CHECK(vec2_dot(vec2_norm((Vec2){ way.x, way.y }), up) > 0.98f);
 }
 
 static bool has_tile_at(const LookScene *look, float x, float y) {

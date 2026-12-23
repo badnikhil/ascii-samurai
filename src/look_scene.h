@@ -26,23 +26,23 @@ typedef struct {
     Rgbf lit, shade;      /* ground and grass, a picture on black: in the light and out of it */
     Rgbf horizon, zenith; /* colours of the air */
     Rgbf glow;            /* and of a low sun in it, round where it stands */
-    Vec3 to_sun, to_moon;
-    float disc_seen; /* 0..1, of sun, moon and stars through the clouds */
+    Vec3 to_sun;
     float day;       /* 0 night .. 1 day: how much of the colours the eye sees */
     float lamps;     /* 0 out .. 1 lit */
     float shaded;    /* 0..1: how much of the direct light casts a shadow worth drawing */
+    float least;     /* 0..1: the light that ground and grass always get, for a readable night */
 } LookLight;
 LookLight look_light(const SkyLight *sky, const Eye *eye, NightMode night);
 
 #define LOOK_TILE_M 2
-#define LOOK_TILES_MAX 6000
+#define LOOK_TILES_MAX 4000 /* all within GRASS_REACH_M: some 3 850 */
 #define LOOK_SPHERES 16
 
 typedef struct {                          /* one cell of the grass, as the shader reads it */
     uint8_t cover, length_cm, way, lying; /* way: grass_way_code of the lying ones */
 } LookTuft;
 
-#define LOOK_LEAN_MAX_RAD 2.0f /* of the numbers below; the same in grass.glsl */
+#define LOOK_LEAN_MAX_RAD 2.0f /* of the numbers below */
 typedef struct {               /* how far a tuft leans, 32767 = LOOK_LEAN_MAX_RAD */
     int16_t x, y;
 } LookLean;
@@ -73,13 +73,16 @@ typedef struct {
 
 /* A wave that runs through the grass with the drifting air of the simulation. The gusts there are
  * 20 to 60 m long and the picture shows 14, so of them alone one never sees where one begins. */
-#define LOOK_AIR_M 5376.0f /* its fronts (wave_at in common.glsl) come again after so much air */
+#define LOOK_FRONT_M 21.0f /* a front in every so many metres of air (wave_at in common.glsl) */
+#define LOOK_AIR_M (256 * LOOK_FRONT_M) /* after so many the first one comes again */
 typedef struct {
     float at_her_m; /* how far along in the air she stands, 0 .. LOOK_AIR_M */
     float lean_rad;
     double drift_x_m, drift_y_m; /* and the air, when that was worked out */
     Vec2 her_m;
 } LookWave;
+
+#define LOOK_SEED_BOX_M 26.0f /* the seeds in the air fill a square of this size round her */
 
 typedef struct LookScene {
     OrbitView camera;
@@ -103,6 +106,7 @@ typedef struct LookScene {
     Vec2 wind_mean_mps;
     LookGusts gusts;
     LookWave wave;
+    Vec2 air_m;          /* how far the wind has blown, modulo 8 LOOK_SEED_BOX_M */
     float time_s;        /* of the sim, for waves and seeds */
     uint32_t tricks_off; /* LOOK_ bits */
 } LookScene;

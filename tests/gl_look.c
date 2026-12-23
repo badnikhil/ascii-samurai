@@ -33,17 +33,29 @@ typedef struct {
 /* too large for the stack */
 static uint8_t whole[FB_W * FB_H * 3], other[FB_W * FB_H * 3];
 
-static bool studio_setup(Studio *fixture);
+typedef struct { /* what differs from the scene's own picture */
+    uint32_t tricks_off;
+    bool no_pond;
+    const float *wave_at_m;
+} Change;
+
+static bool meadow_setup(Studio *fixture);
+static bool lane_setup(Studio *fixture);
+static bool studio_setup(Studio *fixture, const char *scene);
 static void studio_teardown(Studio *fixture);
-static bool take(Studio *studio, uint32_t tricks_off, uint8_t *out_px);
+static bool take(Studio *studio, Change change, uint8_t *out_px);
+static bool read_picture(uint8_t *out_px);
 static int32_t pixels_apart(const uint8_t *a, const uint8_t *b);
 
-FIXTURE(Studio, studio_setup, studio_teardown)
+FIXTURE(Studio, meadow_setup, studio_teardown)
+typedef Studio Lane;
+FIXTURE(Lane, lane_setup, studio_teardown)
 
 TEST_F(Studio, same_moment_gives_the_same_picture) {
-    REQUIRE(take(fixture, 0, whole));
-    REQUIRE(take(fixture, LOOK_RIM, other)); /* another one in between leaves no trace */
-    REQUIRE(take(fixture, 0, other));
+    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    REQUIRE(take(fixture, (Change){ .tricks_off = LOOK_RIM },
+                 other)); /* another one in between leaves no trace */
+    REQUIRE(take(fixture, (Change){ 0 }, other));
     CHECK_INT(pixels_apart(whole, other), 0);
     int32_t lit = 0;
     for (int32_t i = 0; i < FB_W * FB_H * 3; i++) {
@@ -53,9 +65,9 @@ TEST_F(Studio, same_moment_gives_the_same_picture) {
 }
 
 TEST_F(Studio, every_trick_can_be_left_out_alone_and_does_something) {
-    REQUIRE(take(fixture, 0, whole));
+    REQUIRE(take(fixture, (Change){ 0 }, whole));
     for (int32_t i = 0; i < LOOK_TRICK_COUNT; i++) {
-        REQUIRE(take(fixture, 1u << i, other));
+        REQUIRE(take(fixture, (Change){ .tricks_off = 1u << i }, other));
         const int32_t apart = pixels_apart(whole, other);
         if (apart == 0) {
             printf("    without %s nothing changes\n", look_trick_name(i));
@@ -64,13 +76,54 @@ TEST_F(Studio, every_trick_can_be_left_out_alone_and_does_something) {
     }
 }
 
-static bool studio_setup(Studio *fixture) {
+/* the fronts of the wind come round again after LOOK_AIR_M: nothing may jump there */
+TEST_F(Studio, wave_looks_the_same_at_both_ends_of_the_air) {
+    const float start_m = 0, end_m = LOOK_AIR_M, elsewhere_m = LOOK_FRONT_M * 1.5f;
+    REQUIRE(take(fixture, (Change){ .wave_at_m = &start_m }, whole));
+    REQUIRE(take(fixture, (Change){ .wave_at_m = &elsewhere_m }, other));
+    const int32_t moved = pixels_apart(whole, other);
+    REQUIRE(take(fixture, (Change){ .wave_at_m = &end_m }, other));
+    CHECK(moved > FB_W * FB_H / 50);
+    CHECK(pixels_apart(whole, other) < moved / 20); /* only what a float rounds */
+}
+
+TEST_F(Studio, flat_picture_is_the_same_before_and_after_the_3d_one) {
+    grid_put(&fixture->hud, (CellPos){ 5, 5 }, cell_glyph('A', (Rgb){ 255, 255, 255 }));
+    fixture->picture.look = NULL;
+    glr_draw(&fixture->picture);
+    REQUIRE(read_picture(whole));
+    fixture->picture.look = &fixture->look;
+    REQUIRE(take(fixture, (Change){ 0 }, other));
+    CHECK(pixels_apart(whole, other) > FB_W * FB_H / 10);
+    fixture->picture.look = NULL;
+    glr_draw(&fixture->picture);
+    REQUIRE(read_picture(other));
+    CHECK_INT(pixels_apart(whole, other), 0);
+}
+
+TEST_F(Lane, picture_in_the_pond_leaves_the_rest_as_it_was) {
+    REQUIRE(take(fixture, (Change){ .no_pond = true }, whole));
+    REQUIRE(take(fixture, (Change){ 0 }, other));
+    CHECK(pixels_apart(whole, other) > 0);
+    REQUIRE(take(fixture, (Change){ .no_pond = true }, other));
+    CHECK_INT(pixels_apart(whole, other), 0);
+}
+
+static bool meadow_setup(Studio *fixture) {
+    return studio_setup(fixture, "meadow");
+}
+
+static bool lane_setup(Studio *fixture) {
+    return studio_setup(fixture, "lane");
+}
+
+static bool studio_setup(Studio *fixture, const char *scene) {
     if (!hidden_gl_display_available()) {
         test_skip(TEST_SITE("no display for the hidden GL window"));
         return false;
     }
     const SceneConfig config = {
-        .def = scene_find("meadow"), .sim = { .seed = 7 }, .view = VIEW_WORLD, .cells_per_metre = 16
+        .def = scene_find(scene), .sim = { .seed = 7 }, .view = VIEW_WORLD, .cells_per_metre = 16
     };
     if (!scene_init(&fixture->scene, &config) || !look_scene_init(&fixture->look) ||
         !atlas_init(&fixture->atlas, CELL_W, CELL_H) ||
@@ -98,14 +151,26 @@ static void studio_teardown(Studio *fixture) {
     scene_shutdown(&fixture->scene);
 }
 
-static bool take(Studio *studio, uint32_t tricks_off, uint8_t *out_px) {
+static bool take(Studio *studio, Change change, uint8_t *out_px) {
     const LookFrom from = {
         &studio->scene.sim, &studio->scene.orbit,    &studio->scene.eye, NIGHT_DARK, 1,
         (float)FB_W / FB_H, studio->scene.def->dress
     };
     look_scene_collect(&studio->look, &from);
-    studio->look.tricks_off = tricks_off;
+    studio->look.tricks_off = change.tricks_off;
+    if (change.wave_at_m) {
+        studio->look.wave.at_her_m = *change.wave_at_m;
+    }
+    const Vec4 pond = studio->look.set.pond;
+    if (change.no_pond) {
+        studio->look.set.pond.z = 0;
+    }
     glr_draw(&studio->picture);
+    studio->look.set.pond = pond;
+    return read_picture(out_px);
+}
+
+static bool read_picture(uint8_t *out_px) {
     FILE *file = tmpfile();
     if (!file) {
         return false;
