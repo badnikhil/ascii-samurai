@@ -12,7 +12,7 @@
 #define RGB_BYTES 3
 #define QUERY_FRAMES 2 /* double-buffered timer queries */
 #define SHADER_LOG_CHARS 1024
-#define SHADER_SRC_CHARS 8192
+#define SHADER_SRC_CHARS 16384
 #define NAME_CHARS 128
 #define SHORT_NAME_CHARS 24
 #define NS_PER_MS 1e-6f
@@ -20,6 +20,20 @@
 #define PLATE_KEEP "0.3" /* how much of the layers below shows through an overlay's plate */
 #define PLATE_TINT "vec3(6.0, 8.0, 12.0) / 255.0" /* and what the plate adds to it */
 #define UNITS_PER_LAYER 3                         /* cells, atlas, flags */
+/* light, patches and far_land of a SkyAir, one below the other */
+#define AIR_TEXTURE_ROWS (SKY_AIR_ROWS + SKY_PATCH_ROWS + 1)
+typedef char sky_air_begins_with_its_texture
+    [offsetof(SkyAir, patch_at) == sizeof(Rgbf) * AIR_TEXTURE_ROWS * SKY_AIR_COLS ? 1 : -1];
+#define FAR_LAND_TINT "vec3(0.8, 1.25, 0.75)" /* of bare matter: it is overgrown */
+#define FAR_LAND_HAZE "0.25" /* so much of the horizon's light lies before the far land */
+#define FAR_LAND_GRAIN "0.5"
+#define FAR_LAND_GRAIN_GLYPHS "(14, 26, 14, 12, 26)" /* . : . , : */
+#define SEA_TINT "vec3(0.42, 0.55, 0.62)" /* of the sky it mirrors; the rest goes into the water */
+#define SEA_GRAIN "1.1" /* how much brighter its waves are than the water */
+#define GRAIN_ONE_IN "16u" /* so many of this many cells have a glyph: */
+#define GRAIN_GLYPHS "5"
+#define SKY_GRAIN_GLYPHS "(14, 7, 14, 64, 12)"  /* . ' . ` , */
+#define SEA_GRAIN_GLYPHS "(62, 13, 62, 13, 63)" /* ~ - ~ - _ */
 
 /* only the GL functions this file uses, loaded by name */
 /* clang-format off */
@@ -51,6 +65,8 @@
                                                                  glGetUniformLocation)             \
                         X(PFNGLUNIFORM1IPROC, glUniform1i) X(PFNGLUNIFORM1FPROC, glUniform1f) X(   \
                             PFNGLUNIFORM2FPROC, glUniform2f) X(PFNGLUNIFORM4FPROC, glUniform4f)    \
+                            X(PFNGLUNIFORM3FPROC, glUniform3f)                                     \
+                            X(PFNGLUNIFORM2FVPROC, glUniform2fv)                                   \
                             X(PFNGLGENVERTEXARRAYSPROC,                                            \
                               glGenVertexArrays) X(PFNGLBINDVERTEXARRAYPROC, glBindVertexArray)    \
                                 X(PFNGLDELETEVERTEXARRAYSPROC, glDeleteVertexArrays) X(            \
@@ -100,12 +116,19 @@ static const char *GLYPH_HEAD =
     "uniform vec4 uViewport;\n"
     "uniform float uGlyphs;\n"
     "uniform vec4 uLight, uAir, uMatter;\n" /* uLight.a: GlrGrade.colour; uAir.a: GlrFrame.lit */
+    "uniform sampler2D uAirNet;\n"
+    "uniform vec3 uSky;\n" /* the horizon in pixels from the top, or 0; SkyAir.grain; is it sea */
+    "uniform vec2 uPatchAt[" GLSL_INT(SKY_PATCHES) "];\n" /* in figure cells */
+    "vec3 air = uAir.rgb;\n" /* behind this pixel */
+    "bool isCovered = false;\n" /* by a patch, from what is farther away in the sky */
     /* set by the layers: is there anything solid here, does the ink on top shine by itself */
     "bool isSolid = false, isEmissive = false;\n"
+    "vec4 paper = vec4(0.0);\n" /* linear, before the light; a = 1: there is some */
     "out vec4 outColour;\n"
     /* the noise of one step in 255 hides the steps of a slow change on large dark areas */
     "void shade(inout vec4 col) {\n"
-    "  vec3 behind = isSolid ? uMatter.rgb : uAir.rgb;\n"
+    "  vec3 earth = paper.a > 0.0 ? paper.rgb * uLight.rgb : uMatter.rgb;\n"
+    "  vec3 behind = isSolid ? earth : air;\n"
     "  vec3 seen = mix(behind, pow(col.rgb, vec3(2.2)) * uLight.rgb, col.a);\n"
     "  seen = mix(dot(seen, " ROD_WEIGHTS ") * " ROD_HUE ", seen, uLight.a);\n"
     "  seen = min(seen * (1.0 + seen / (" WHITE " * " WHITE ")) / (1.0 + seen), 1.0);\n"
@@ -120,13 +143,67 @@ static const char *GLYPH_HEAD =
     "  if (isLit) return;\n"
     "  isLit = true;\n"
     "  if (uAir.a > 0.0 && !isEmissive) shade(col);\n"
-    "  col.rgb += glow;\n"
+    /* a patch shines through the air in front of it: the two add up as light, not as levels */
+    "  if (!isCovered) col.rgb += glow;\n"
+    "  else col.rgb = pow(min(pow(max(col.rgb, 0.0), vec3(2.2)) + glow, 1.0), vec3(1.0 / 2.2));\n"
+    "}\n"
+    /* The colour of the sky, and its own glyphs, one for good in some of the cells: only their
+     * brightness changes, with the air's. The sea is the sky upside down, darker, with waves. The
+     * far land hides both and everything else in the sky. */
+    "void open_air(sampler2D atlas, vec2 cell, vec2 px) {\n"
+    "  if (uSky.x == 0.0) return;\n"
+    "  const vec2 NET = vec2(" GLSL_INT(SKY_AIR_COLS) ", " GLSL_INT(SKY_AIR_ROWS) ");\n"
+    "  vec2 texel = 1.0 / vec2(textureSize(uAirNet, 0));\n"
+    "  float right = px.x / uFb.x * (NET.x - 1.0) + 0.5;\n"
+    "  vec2 land = texture(uAirNet, vec2(right, 1.0 / texel.y - 0.5) * texel).rg * uFb.y;\n"
+    "  bool isLand = px.y >= land.x && px.y < land.y;\n"
+    "  bool isBelow = px.y >= uSky.x, isSea = isBelow && uSky.z > 0.0;\n"
+    "  float down = isLand || isBelow && !isSea ? uSky.x : isSea ? 2.0 * uSky.x - px.y : px.y;\n"
+    "  air *= texture(uAirNet, vec2(right, down / uSky.x * (NET.y - 1.0) + 0.5) * texel).rgb;\n"
+    "  float grain = isBelow ? 0.0 : uSky.y;\n"
+    "  if (isLand) {\n"
+    "    isCovered = true;\n"
+    "    air = mix(uMatter.rgb * " FAR_LAND_TINT ", air, " FAR_LAND_HAZE ");\n"
+    "    grain = " FAR_LAND_GRAIN ";\n"
+    "  } else if (isSea) {\n"
+    "    air *= " SEA_TINT ";\n"
+    "    grain = " SEA_GRAIN ";\n"
+    "  }\n"
+    "  if (grain == 0.0) return;\n"
+    "  vec2 c = floor(px / cell), q = px / cell - c;\n"
+    "  uint n = uint(c.x) * 73856093u ^ uint(c.y) * 19349663u;\n"
+    "  n = (n ^ (n >> 13)) * 1274126177u;\n"
+    "  n ^= n >> 16;\n"
+    "  int pick = int(n % " GRAIN_ONE_IN ");\n"
+    "  if (pick >= " GRAIN_GLYPHS ") return;\n"
+    "  int g = isLand  ? int[]" FAR_LAND_GRAIN_GLYPHS "[pick]\n"
+    "          : isSea ? int[]" SEA_GRAIN_GLYPHS "[pick] : int[]" SKY_GRAIN_GLYPHS "[pick];\n"
+    "  float ink = texture(atlas, vec2((float(g) + q.x) / uGlyphs, q.y)).r;\n"
+    "  float strength = float((n >> 8) & 255u) / 255.0;\n"
+    "  air *= 1.0 + grain * (0.4 + 0.6 * strength) * step(0.5, ink);\n"
+    "}\n"
+    "void patches(vec2 cell, vec2 px) {\n"
+    "  const ivec2 SIZE = ivec2(" GLSL_INT(SKY_PATCH_COLS) ", " GLSL_INT(SKY_PATCH_ROWS) ");\n"
+    "  if (px.y >= uSky.x) return;\n"
+    "  for (int i = 0; i < " GLSL_INT(SKY_PATCHES) "; i++) {\n"
+    "    ivec2 c = ivec2(floor(px * " GLSL_INT(SKY_PATCH_SCALE) ".0 / cell - uPatchAt[i]));\n"
+    "    if (any(lessThan(c, ivec2(0))) || any(greaterThanEqual(c, SIZE))) continue;\n"
+    "    c += ivec2(i * SIZE.x, " GLSL_INT(SKY_AIR_ROWS) ");\n"
+    "    vec3 light = texelFetch(uAirNet, c, 0).rgb;\n"
+    "    if (light.r < 0.0) continue;\n"
+    "    isCovered = true;\n"
+    "    glow = light;\n"
+    "    return;\n"
+    "  }\n"
     "}\n"
     /* a glyph of the sky lies up to two cells right of or below the cell that holds it, so a
      * pixel asks nine cells. Where glyphs overlap the brighter one shows */
     "void sky(sampler2D state, sampler2D atlas, sampler2D offsets, vec2 grid, vec2 cell,\n"
     "         vec2 px, vec4 col) {\n"
     "  if (isSolid || col.a > 0.0) return;\n"
+    "  open_air(atlas, cell, px);\n"
+    "  if (!isCovered) patches(cell, px);\n"
+    "  if (isCovered) return;\n"
     "  vec2 home = floor(px / cell);\n"
     "  if (texture(state, (home + 0.5) / grid).r == 0.0) return;\n"
     "  for (int i = 0; i < 9; i++) {\n"
@@ -164,6 +241,11 @@ static const char *GLYPH_HEAD =
     "  float hit = known * step(0.5, ink);\n"
     "  int f = int(texture(flags, (c + 0.5) / grid).r * 255.0 + 0.5);\n"
     "  isSolid = isSolid || (f & " GLSL_INT(CELL_SOLID) ") != 0;\n"
+    "  int paperStep = f >> " GLSL_INT(CELL_PAPER_SHIFT) ";\n"
+    "  if (paperStep > 0) {\n"
+    "    float part = float(paperStep) / " GLSL_INT(CELL_PAPER_STEPS) ".0;\n"
+    "    paper = vec4(pow(s.gba, vec3(2.2)) * part * part, 1.0);\n"
+    "  }\n"
     "  if (hit > 0.5) isEmissive = (f & " GLSL_INT(CELL_EMISSIVE) ") != 0;\n"
     "  col = mix(col, vec4(s.gba, 1.0), hit);\n"
     "}\n";
@@ -197,7 +279,7 @@ typedef struct {
 
 typedef struct {
     GLuint program;
-    GLint u_viewport, u_light, u_air, u_matter;
+    GLint u_viewport, u_light, u_air, u_matter, u_sky, u_patch_at;
 } Pass;
 
 typedef struct {
@@ -209,7 +291,7 @@ static struct {
     GlrConfig cfg;
     int32_t win_w, win_h, layer_count;
     LayerSlot layer[GLR_MAX_LAYERS];
-    GLuint vao, fbo, fbo_tex, query[QUERY_FRAMES];
+    GLuint vao, fbo, fbo_tex, air_tex, query[QUERY_FRAMES];
     int32_t query_index;
     bool query_ready[QUERY_FRAMES];
     float gpu_ms;
@@ -221,6 +303,9 @@ static bool load_functions(GlrProcLoader load);
 static bool read_header(FILE *f, Atlas *a);
 static void read_names(void);
 static bool layer_init(LayerSlot *slot, const GlrLayer *layer, int32_t index);
+static int32_t air_unit(void);
+static bool air_init(void);
+static void air_upload(const SkyAir *air);
 static bool texture_create(GLuint *out_tex, int32_t unit);
 static bool atlas_upload(GLuint tex, int32_t unit, const Atlas *a);
 static bool glyph_pass_init(Pass *p, const GlrFrame *layout);
@@ -290,11 +375,11 @@ bool glr_init(GlrProcLoader load, GlrConfig config, const GlrFrame *layout) {
     if (!load_functions(load)) {
         return false;
     }
-    GLint units = 0; /* OpenGL promises 16, enough for five layers */
+    GLint units = 0; /* OpenGL promises 16, enough for five layers and the air */
     glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &units);
-    if (layout->count * UNITS_PER_LAYER > units) {
+    if (air_unit() + 1 > units) {
         fprintf(stderr, "GL: %d layers need %d textures, this card has %d\n", layout->count,
-                layout->count * UNITS_PER_LAYER, units);
+                air_unit() + 1, units);
         return false;
     }
     read_names();
@@ -306,7 +391,7 @@ bool glr_init(GlrProcLoader load, GlrConfig config, const GlrFrame *layout) {
             goto fail;
         }
     }
-    if (!glyph_pass_init(&R.glyph_pass, layout)) {
+    if (!air_init() || !glyph_pass_init(&R.glyph_pass, layout)) {
         goto fail;
     }
     glGenQueries(QUERY_FRAMES, R.query);
@@ -346,6 +431,14 @@ void glr_draw(const GlrFrame *frame) {
                 grade->colour);
     glUniform4f(R.glyph_pass.u_air, grade->air.r, grade->air.g, grade->air.b,
                 frame->lit ? 1.0f : 0.0f);
+    const SkyAir *air = frame->air;
+    if (air && air->horizon > 0) {
+        air_upload(air);
+        glUniform3f(R.glyph_pass.u_sky, air->horizon * (float)R.cfg.fb_h, air->grain, air->sea);
+        glUniform2fv(R.glyph_pass.u_patch_at, SKY_PATCHES, &air->patch_at[0].x);
+    } else {
+        glUniform3f(R.glyph_pass.u_sky, 0, 0, 0);
+    }
     glUniform4f(R.glyph_pass.u_matter, grade->matter.r, grade->matter.g, grade->matter.b, 0);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     timer_end();
@@ -411,6 +504,7 @@ void glr_shutdown(void) {
         glDeleteTextures(1, &R.layer[i].atlas_tex);
         glDeleteTextures(1, &R.layer[i].flags_tex);
     }
+    glDeleteTextures(1, &R.air_tex);
     glDeleteVertexArrays(1, &R.vao);
     memset(&R, 0, sizeof R);
 }
@@ -479,6 +573,29 @@ static bool layer_init(LayerSlot *slot, const GlrLayer *layer, int32_t index) {
     return gl_ok("layer textures");
 }
 
+/* the last unit, after those of the layers */
+static int32_t air_unit(void) {
+    return R.layer_count * UNITS_PER_LAYER;
+}
+
+static bool air_init(void) {
+    if (!texture_create(&R.air_tex, air_unit())) {
+        return false;
+    }
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB16F, SKY_AIR_COLS, AIR_TEXTURE_ROWS, 0, GL_RGB,
+                 GL_FLOAT, NULL);
+    return gl_ok("air texture");
+}
+
+static void air_upload(const SkyAir *air) {
+    glActiveTexture(GL_TEXTURE0 + (GLenum)air_unit());
+    glBindTexture(GL_TEXTURE_2D, R.air_tex);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, SKY_AIR_COLS, AIR_TEXTURE_ROWS, GL_RGB, GL_FLOAT,
+                    air); /* its first rows, see AIR_TEXTURE_ROWS */
+}
+
 static bool texture_create(GLuint *out_tex, int32_t unit) {
     glGenTextures(1, out_tex);
     glActiveTexture(GL_TEXTURE0 + (GLenum)unit);
@@ -539,6 +656,9 @@ static bool glyph_pass_init(Pass *p, const GlrFrame *layout) {
     p->u_light = glGetUniformLocation(p->program, "uLight");
     p->u_air = glGetUniformLocation(p->program, "uAir");
     p->u_matter = glGetUniformLocation(p->program, "uMatter");
+    p->u_sky = glGetUniformLocation(p->program, "uSky");
+    p->u_patch_at = glGetUniformLocation(p->program, "uPatchAt");
+    glUniform1i(glGetUniformLocation(p->program, "uAirNet"), air_unit());
     glUniform2f(glGetUniformLocation(p->program, "uFb"), (float)R.cfg.fb_w, (float)R.cfg.fb_h);
     glUniform1f(glGetUniformLocation(p->program, "uGlyphs"), (float)GLYPH_COUNT);
     for (int32_t i = 0; i < layout->count; i++) {
@@ -612,7 +732,7 @@ static bool gl_ok(const char *stage) {
 static bool fbo_init(void) {
     glGenFramebuffers(1, &R.fbo);
     glBindFramebuffer(GL_FRAMEBUFFER, R.fbo);
-    if (!texture_create(&R.fbo_tex, R.layer_count * UNITS_PER_LAYER)) {
+    if (!texture_create(&R.fbo_tex, air_unit() + 1)) {
         return false;
     }
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, R.cfg.fb_w, R.cfg.fb_h, 0, GL_RGB, GL_UNSIGNED_BYTE,

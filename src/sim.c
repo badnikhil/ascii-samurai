@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "fnv.h"
+#include "grass_wind.h"
 #include "physics_constants.h"
 #include "rng.h"
 
@@ -12,6 +13,7 @@ static void hero_apply_throw(Sim *sim, const Input *in);
 static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surface);
 static void hero_carry_body(Sim *sim);
 static void hero_end_step(Sim *sim, const Entity *before);
+static void stand_gait_still(Sim *sim);
 static Vec2 activity_centre(const Sim *sim);
 
 bool sim_init(Sim *sim, const SimConfig *config) {
@@ -103,6 +105,7 @@ void sim_set_hero(Sim *sim, int32_t entity) {
         bodies_remove(&sim->bodies, sim->hero_body);
     }
     sim->hero_body = is_entity ? hero_body_add(&sim->bodies, &sim->world.ents[entity]) : BODY_NONE;
+    stand_gait_still(sim);
 }
 
 void sim_set_hero_pace(Sim *sim, HeroPace pace) {
@@ -122,6 +125,7 @@ void sim_place_hero(Sim *sim, Vec2 at_m) {
     entity_place(&sim->world.ents[sim->hero_entity], feet);
     sim->world.ents[sim->hero_entity].grounded = true;
     hero_stand_still(&sim->hero);
+    stand_gait_still(sim);
 }
 
 /* The order is the contract between systems: a system reads what ran earlier in the same step,
@@ -146,8 +150,13 @@ void sim_step(Sim *sim, const Input *in) {
                 SIM_DT_S);
     hero_end_step(sim, &hero_before);
     /*  7 hero body */
+    if (sim->hero_entity != SIM_NO_HERO) {
+        const HeroMotion motion = sim_hero_motion(sim);
+        hero_gait_step(&sim->gait, &motion, &sim->terrain, SIM_DT_S);
+    }
     /*  8 vegetation */
     ground_step(&sim->ground, activity_centre(sim), &sim->clock);
+    grass_step_wind(&sim->grass, &sim->wind);
     grass_step(&sim->grass, SIM_DT_S);
     /*  9 precipitation */
     /* 10 water */
@@ -184,6 +193,7 @@ uint32_t sim_hash(const Sim *sim) {
         (uint32_t)sim->hero_body,
         stones_hash(&sim->stones),
         /*  7 hero body */
+        hero_gait_hash(&sim->gait),
         /*  8 vegetation */
         ground_hash(&sim->ground),
         grass_hash(&sim->grass),
@@ -267,6 +277,15 @@ static void hero_end_step(Sim *sim, const Entity *before) {
         hero_body_feel((HeroBody){ &sim->bodies, sim->hero_body }, hero, &from);
     }
     hero_note_motion(&sim->hero, hero, SIM_DT_S);
+}
+
+static void stand_gait_still(Sim *sim) {
+    if (sim->hero_entity == SIM_NO_HERO) {
+        sim->gait = (HeroGait){ 0 };
+        return;
+    }
+    const HeroMotion motion = sim_hero_motion(sim);
+    hero_gait_stand(&sim->gait, &motion, &sim->terrain);
 }
 
 /* where the systems that work only around the hero do so; without one, the middle of the map */

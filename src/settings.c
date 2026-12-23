@@ -79,7 +79,7 @@ static const SettingRow ROWS[] = {
     { "run_speed",       SETTING_FLOAT, offsetof(Settings, hero_pace.run_mps),    "4.5",
       .label = "running, m/s", .min = 2.5, .max = 7, .menu = SETTING_LIVE, .menu_step = 0.5 },
     { "sprint_speed",    SETTING_FLOAT, offsetof(Settings, hero_pace.sprint_mps), "6.5",
-      .label = "sprinting, m/s", .min = 2.5, .max = 9, .menu = SETTING_LIVE, .menu_step = 0.5 },
+      .label = "sprinting, m/s", .min = 2.5, .max = 7, .menu = SETTING_LIVE, .menu_step = 0.5 },
     { "seed",            SETTING_INT,   offsetof(Settings, seed),            "7",
       .label = "world seed", .min = 0, .max = INT32_MAX,
       .menu = SETTING_RESTART, .menu_step = 1 },

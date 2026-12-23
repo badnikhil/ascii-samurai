@@ -127,7 +127,7 @@ TEST(empty_cells_are_sky_from_the_side_and_ground_from_above) {
     const Eye eye = eye_used_to(&light);
     const GlrGrade side = eye_grade(&eye, &light, NIGHT_DARK, VIEW_SIDE);
     const GlrGrade above = eye_grade(&eye, &light, NIGHT_DARK, VIEW_TOPDOWN);
-    CHECK_REL(side.air.b / side.air.r, 4, 1e-4f);
+    CHECK_REL(side.air.b / side.air.r, 1, 1e-4f); /* the colour is in SkyAir */
     CHECK_NEAR(rgbf_luminance(side.air), 0.090f, 0.003f); /* darker than any drawn surface */
     CHECK_NEAR(above.air.r, above.matter.r, 0);
     CHECK_NEAR(above.air.b, above.matter.b, 0);

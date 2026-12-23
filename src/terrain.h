@@ -26,6 +26,8 @@
  * within 2 % at the small end and 0.01 % at the large one. */
 #define CATCHMENT_STEPS_PER_M 63.0f
 
+#define TERRAIN_COARSE_M 8 /* from one coarse post to the next */
+
 typedef struct {
     int32_t posts_x, posts_y; /* posts east and north; the ground spans [0, posts - 1] m */
     float last_x_m, last_y_m; /* the largest coordinates sampled: posts - TERRAIN_EDGE_INSET_M */
@@ -34,6 +36,10 @@ typedef struct {
     uint32_t posts_hash;              /* of all posts, as terrain_update_height_bounds found them */
     float *height;       /* metres, posts_x * posts_y, row-major: height[x + y * posts_x] */
     uint16_t *catchment; /* per post, see terrain_catchment_m2; NULL when nobody routed the water */
+    /* The land in large, for looking far: one mean height for each 8 m square, coarse_x * coarse_y,
+     * the first on the ground's south-west corner. */
+    int32_t coarse_x, coarse_y;
+    float *coarse;
 } Terrain;
 
 /* Flat ground at z = 0. Allocates the posts; false (with a message) when a size is below
@@ -44,9 +50,9 @@ void terrain_shutdown(Terrain *t); /* safe on a zeroed or already shut down Terr
 void terrain_add_hill(Terrain *t, Vec2 centre_m, float height_m, float radius_m);
 /* room for the catchments, all 0; false (with a message) when the memory is not there */
 MUST_CHECK bool terrain_add_catchments(Terrain *t);
-/* Sets min_height_m, max_height_m and posts_hash from the posts. Whoever writes heights calls it
- * afterwards: the views rely on the bounds, and ground above the maximum leaves holes in the
- * picture; terrain_hash does not see the new heights before. */
+/* Sets min_height_m, max_height_m, coarse and posts_hash from the posts. Whoever writes heights
+ * calls it afterwards: the views rely on the bounds, and ground above the maximum leaves holes in
+ * the picture; terrain_hash does not see the new heights before. */
 void terrain_update_height_bounds(Terrain *t);
 /* the size, the sea level and every post; reads posts_hash, not the posts, so it costs nothing */
 uint32_t terrain_hash(const Terrain *t);
@@ -69,6 +75,17 @@ static inline float terrain_height(const Terrain *t, float x, float y) {
     float south = h[0] + (h[1] - h[0]) * fx;
     float north = h_next_row[0] + (h_next_row[1] - h_next_row[0]) * fx;
     return south + (north - south) * fy;
+}
+
+/* The same in large and smooth, within a few metres of terrain_height. */
+static inline float terrain_coarse_height(const Terrain *t, float x, float y) {
+    x = terrain_clamp(x, t->last_x_m) / TERRAIN_COARSE_M;
+    y = terrain_clamp(y, t->last_y_m) / TERRAIN_COARSE_M;
+    const int32_t ix = (int32_t)x, iy = (int32_t)y;
+    const float *south = t->coarse + ix + (ptrdiff_t)iy * t->coarse_x, *north = south + t->coarse_x;
+    const float fx = x - (float)ix;
+    const float low = lerpf(south[0], south[1], fx), high = lerpf(north[0], north[1], fx);
+    return lerpf(low, high, y - (float)iy);
 }
 
 typedef struct {
@@ -133,9 +150,5 @@ static inline float terrain_catchment_m2(const Terrain *t, float x, float y) {
     int32_t iy = (int32_t)(terrain_clamp(y, t->last_y_m) + 0.5f);
     float root_m = (float)t->catchment[ix + (ptrdiff_t)iy * t->posts_x] / CATCHMENT_STEPS_PER_M;
     return root_m * root_m;
-}
-
-static inline bool terrain_checker_light(float x, float y) { /* 1 m squares, alternating */
-    return ((floor_to_i32(x) + floor_to_i32(y)) & 1) != 0;
 }
 #endif

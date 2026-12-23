@@ -53,7 +53,7 @@ screen, and S is towards you.
 | X | left stick click | sit (no use yet) | `sit` |
 | V | Back | switch view: top-down / side | `view` |
 | Z | right stick click | zoom, cycling the zoom from the settings (20 m across by default) -> twice as wide -> twice as close -> back | `zoom` |
-| M | | map: the whole island from above, and back; the squares are 100 m | `map` |
+| M | | map: the whole island from above, and back; a height line every 10 m | `map` |
 | F1 | | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) | `debug_hud` |
 | F11 | | toggle fullscreen | `fullscreen` |
 | Esc | Start | pause menu | `pause` |
@@ -112,6 +112,16 @@ screen while she is on the ground; then the picture slides until she is at her p
 She is drawn on a grid of her own that moves with her (`ViewOut.hero`), so neither she nor the ground shakes
 on the screen at any display rate. The camera is no part of the simulation.
 
+## The samurai
+
+She is 1.65 m tall with the proportions of a grown woman, and walks and runs by the mechanics of real legs: steps
+as long and as quick as her speed asks for, hips that vault over the standing leg when she walks and bounce on it
+when she runs, feet that stay where they are put down until they leave the ground, and a lean into every start,
+stop and turn. What is drawn is her figure in plain clothes; her real clothes, hair and face come later.
+
+`./game --scene hero` is level ground at noon to watch her on, `./game --scene bones` the same with her skeleton
+instead of her body, the left arm and leg in red. Z twice shows her close.
+
 ## How she moves
 
 She has the weight of a grown woman, 55 kg, and only what her feet can push against the ground moves her. She answers
@@ -138,6 +148,14 @@ streams in light blue. `--scene flat` and `--scene core` are small level grounds
 
 `src/terrain_island.c` lays out the coast and the ridge, `src/terrain_erosion.c` cuts the valleys, fills the pits
 and limits the slopes, and `src/terrain.h` answers height, slope, normal and how much land drains through a point.
+
+### What the ground looks like
+
+`src/ground_material.h` holds the one rule for what lies where: earth, sand below 1.2 m, wet sand at the water, rock
+on steep slopes, pebbles in stream beds. `src/ground_palette.c` has the colours and the glyphs of each,
+`src/ground_look.c` the patterns (crumbs, ripples, cracks, height lines, waves, and the soil in the cut of the side
+view), and `src/terrain_draw_topdown.c` and `src/terrain_draw_side.c` put them on the picture. A pattern belongs to a
+place in the world, so `src/ground_sheet.c` keeps it from frame to frame and only works out what comes into sight.
 
 ## Grass, wind and solid things
 
@@ -240,6 +258,23 @@ meteor falls. Stars are drawn into a grid of their own that does not scroll, pla
 
     ./game --scene sky --view side            # dusk without a moon: the first star within ten seconds
     ./game --scene sky --view side --debug    # keys 1 to 4: dusk, midnight, full moon, winter; T turns the sky faster
+
+## The sky
+
+The side view shows the sky of the hour: deep blue above and pale at the horizon by day, warm round a low sun,
+and after sunset the shadow of the earth climbing opposite, with a rosy belt over it. The sun has its glow, the
+moon its phase, lit on the side of the sun, its dark plains, and the light of the earth on the dark part while it
+is thin. Both are drawn about ten times their real size, or no phase could be read. The rest of the
+island stands on the horizon as a dim outline, seen from her eyes (`src/far_land.c`), with the sea beyond it.
+
+The view looks north, but the sun and the moon stand in the south at their highest. The southern half of the sky
+is therefore folded over onto the northern one: they rise on the right, climb as high as they do in the world and
+set on the left, high in June and low in December. `src/sky_dome.c` holds the colours, `src/sky_draw.c` the sun
+and the moon, `src/sky_air.h` what the renderer gets.
+
+    ./game --view side --start 172:4.5     # the glow before sunrise
+    ./game --view side --start 175:18.5    # sunset with a thin moon, then stars
+    ./game --view side --start 187:20      # the full moon comes up
 
 ## Settings file
 

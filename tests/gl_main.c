@@ -8,6 +8,7 @@
 
 #include "check.h"
 
+#define SET_RUN_MPS 5.5f /* not the default, so that the settings show */
 #define FRAME_S (1.0001 * (double)SIM_DT_S)
 
 int game_main(int argc, char **argv);
@@ -132,7 +133,7 @@ TEST(small_picture_gets_the_small_overlay_cells) {
     free(app);
 }
 
-TEST(printed_hash_covers_every_grid_of_the_picture) {
+TEST(printed_hash_covers_every_grid_of_the_picture_and_the_air) {
     ViewOut out;
     REQUIRE(view_out_init(&out, 4, 4));
     Grid *grids[] = { &out.world, &out.fine, &out.hero, &out.sky };
@@ -142,6 +143,30 @@ TEST(printed_hash_covers_every_grid_of_the_picture) {
         CHECK(view_out_hash(&out) != before);
         before = view_out_hash(&out);
     }
+    out.air.light[3][4].g = 1; /* no sky in this view yet: nobody sees it */
+    CHECK(view_out_hash(&out) == before);
+    out.air.horizon = 0.7f;
+    before = view_out_hash(&out);
+    out.air.light[3][4].g = 2;
+    CHECK(view_out_hash(&out) != before);
+    before = view_out_hash(&out);
+    out.air.patches[1][2].b = 1;
+    CHECK(view_out_hash(&out) != before);
+    before = view_out_hash(&out);
+    out.air.patch_at[SKY_PATCH_MOON].x = 1;
+    CHECK(view_out_hash(&out) != before);
+    before = view_out_hash(&out);
+    out.air.far_land[7].r = 0.5f;
+    CHECK(view_out_hash(&out) != before);
+    before = view_out_hash(&out);
+    out.air.horizon = 0.6f;
+    CHECK(view_out_hash(&out) != before);
+    before = view_out_hash(&out);
+    out.air.grain = 0.5f;
+    CHECK(view_out_hash(&out) != before);
+    before = view_out_hash(&out);
+    out.air.sea = true;
+    CHECK(view_out_hash(&out) != before);
     view_out_free(&out);
 }
 
@@ -323,11 +348,12 @@ static void window_teardown(Window *fixture) {
     SDL_ClearHints(); /* the picture tests need the real video driver */
 }
 
-/* with the default settings, but windowed; not yet started */
+/* with the default settings, but windowed and with a faster run; not yet started */
 static App *new_app(void) {
     App *app = calloc(1, sizeof *app);
     if (app) {
         settings_defaults(&app->ui.settings);
+        app->ui.settings.hero_pace.run_mps = SET_RUN_MPS;
         app->ui.settings.fullscreen = false;
     }
     return app;

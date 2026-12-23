@@ -12,6 +12,7 @@
 #include "hidden_gl.h"
 #include "rng.h"
 #include "settings.h"
+#include "sky_draw.h"
 #include "stars.h"
 #include "view_layers.h"
 
@@ -23,7 +24,7 @@
 #define FULLEST_SKY_HOUR 23
 
 typedef struct {
-    Atlas world, fine;
+    Atlas world, fine, hero;
     ViewOut out;
     GlrFrame frame;
     bool gl_open;
@@ -33,7 +34,7 @@ static const Vec2 SCROLL = { 0.3f, 0.6f };
 
 static bool full_screen_open(FullScreen *screen, Bench *bench);
 static void full_screen_close(FullScreen *screen);
-static bool load_atlases(const Settings *settings, Atlas *out_world, Atlas *out_fine);
+static bool load_atlases(const Settings *settings, FullScreen *screen);
 static void ink_every_cell(Grid *grid);
 static void fill_sky(ViewOut *out);
 
@@ -73,7 +74,7 @@ static bool full_screen_open(FullScreen *screen, Bench *bench) {
         bench_skip(bench, "no display");
         return false;
     }
-    if (!load_atlases(&settings, &screen->world, &screen->fine) ||
+    if (!load_atlases(&settings, screen) ||
         !view_out_init(&screen->out, settings.fb_w / settings.cell_w,
                        settings.fb_h / settings.cell_h)) {
         return false;
@@ -81,7 +82,8 @@ static bool full_screen_open(FullScreen *screen, Bench *bench) {
     ink_every_cell(&screen->out.world);
     fill_sky(&screen->out);
     screen->out.scroll = SCROLL;
-    view_out_push_layers(&screen->out, (ViewAtlases){ &screen->world, &screen->fine },
+    view_out_push_layers(&screen->out,
+                         (ViewAtlases){ &screen->world, &screen->fine, &screen->hero },
                          &screen->frame);
     screen->frame.lit = true;
     screen->frame.grade =
@@ -98,16 +100,25 @@ static void full_screen_close(FullScreen *screen) {
     view_out_free(&screen->out);
     atlas_free(&screen->world);
     atlas_free(&screen->fine);
+    atlas_free(&screen->hero);
 }
 
-static bool load_atlases(const Settings *settings, Atlas *out_world, Atlas *out_fine) {
-    char path[PATH_CHARS];
-    atlas_path(settings->cell_w, settings->cell_h, path, sizeof path);
-    if (!atlas_load(out_world, path)) {
-        return false;
+static bool load_atlases(const Settings *settings, FullScreen *screen) {
+    const struct {
+        Atlas *atlas;
+        int32_t finer;
+    } sizes[] = { { &screen->world, 1 },
+                  { &screen->fine, FINE_SCALE },
+                  { &screen->hero, HERO_SCALE } };
+    for (int32_t i = 0; i < 3; i++) {
+        char path[PATH_CHARS];
+        atlas_path(settings->cell_w / sizes[i].finer, settings->cell_h / sizes[i].finer, path,
+                   sizeof path);
+        if (!atlas_load(sizes[i].atlas, path)) {
+            return false;
+        }
     }
-    atlas_path(settings->cell_w / FINE_SCALE, settings->cell_h / FINE_SCALE, path, sizeof path);
-    return atlas_load(out_fine, path);
+    return true;
 }
 
 static void ink_every_cell(Grid *grid) {
@@ -126,6 +137,7 @@ static void fill_sky(ViewOut *out) {
     clock_set_calendar(&clock, FULLEST_SKY_DAY, FULLEST_SKY_HOUR * CLOCK_HOUR_S);
     const SkyLight light = sky_light_at(&clock);
     const ViewFrame frame = { .cols = out->sky.cols, .rows = out->sky.rows };
+    sky_draw_side(&light, &frame, out);
     stars_init(&stars, FILL_SEED);
     stars_draw_side(&stars, star_time_at(&clock, &light), &frame, out);
 }

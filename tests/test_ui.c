@@ -231,11 +231,11 @@ TEST_F(Game, her_speeds_change_at_once) {
     for (int32_t row = row_of("cells_per_metre"); row < row_of("walk_speed"); row++) {
         tap(fixture, KEY_DOWN);
     }
-    static const Key CHANGES[] = { KEY_RIGHT, KEY_DOWN, KEY_LEFT, KEY_DOWN, KEY_RIGHT };
-    tap_each(fixture, CHANGES, 5);
+    static const Key CHANGES[] = { KEY_RIGHT, KEY_DOWN, KEY_LEFT, KEY_DOWN, KEY_RIGHT, KEY_RIGHT };
+    tap_each(fixture, CHANGES, 6);
     CHECK_NEAR(pace->walk_mps, 1.5f, 1e-6f);
     CHECK_NEAR(pace->run_mps, 4.0f, 1e-6f);
-    CHECK_NEAR(pace->sprint_mps, 7.0f, 1e-6f);
+    CHECK_NEAR(pace->sprint_mps, 7.0f, 1e-6f); /* and no faster */
 }
 
 TEST_F(Game, menu_shows_the_view_that_v_chose) {

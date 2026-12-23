@@ -6,7 +6,7 @@
 #include "settings.h"
 
 #define DRAW_ALPHA 0.5f
-#define SCENE_STEP_BUDGET_US 200.0 /* clock, bodies and ground grid 5, wind 45, grass 150 */
+#define SCENE_STEP_BUDGET_US 250.0 /* clock, bodies and ground grid 5, wind 45, grass 200 */
 
 static void time_view_draw(Bench *bench, ViewKind view);
 static void advance_script(Scene *scene);

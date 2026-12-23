@@ -4,6 +4,7 @@
 
 #include <stddef.h>
 
+#include "grass_fixture.h"
 #include "grass_sow.h"
 #include "physics_constants.h"
 #include "scene.h"
@@ -91,6 +92,24 @@ TEST_F(SmallSims, hero_walks_and_runs_at_her_pace) {
     step_n(sim, &north_run, 2 * SIM_HZ);
     CHECK_NEAR(hero->vel.y, 3, 0.05);
     CHECK_NEAR(hero->vel.x, 0, 0.02);
+}
+
+/* also the test of the step order: with the gait before the bodies she would be a step behind */
+TEST_F(SmallSims, her_body_goes_with_the_hero_and_faces_where_she_went) {
+    Sim *sim = &fixture->sim;
+    const Entity *hero = &sim->world.ents[add_hero_on_flat_ground(sim)];
+    const Skeleton *body = &sim->gait.body;
+    step_n(sim, &(Input){ .move = { 0, 1 }, .held[ACT_RUN] = true }, SIM_HZ);
+    CHECK_NEAR(body->joint[JOINT_PELVIS].y, hero->pos.y, 1e-4);
+    step_n(sim, &(Input){ 0 }, 2 * SIM_HZ);
+    CHECK_NEAR(body->chest.fwd.y, 1, 0.01);
+    sim->world.ents[sim->hero_entity].vel.x = -1; /* a shove, no way to go */
+    step_n(sim, &(Input){ 0 }, SIM_HZ);
+    CHECK_NEAR(body->chest.fwd.y, 1, 0.01);
+    sim_place_hero(sim, (Vec2){ 5, 6 });
+    CHECK_NEAR(body->joint[JOINT_ANKLE + SIDE_LEFT].y, 6, 0.2);
+    CHECK_NEAR(body->prev[JOINT_HEAD].x, 5, 0.1);
+    CHECK_NEAR(body->chest.fwd.y, 1, 0.01);
 }
 
 /* also the test of the step order: with the bodies before the input the rise comes a step late */
@@ -239,6 +258,17 @@ TEST_F(SmallSims, awake_ground_follows_the_clock_and_the_hero_in_the_same_step) 
     CHECK_NEAR(sim->ground.calendar_day, clock_calendar_day(sim_clock(sim)), 0.0);
 }
 
+/* wind, then the lean it holds, then the sway: grass at rest has moved after one step */
+TEST_F(SmallSims, wind_moves_the_grass_in_the_same_step) {
+    Sim *sim = &fixture->sim;
+    plant_evenly(&sim->grass, 60, 60);
+    sim->grass.is_sown = true;
+    wind_set_mean(&sim->wind, (Vec2){ 9, 0 });
+    sim_step(sim, &(Input){ 0 });
+    const GroundCell middle = { SMALL_POSTS_X * 2, SMALL_POSTS_Y * 2 };
+    CHECK(grass_sway_at(&sim->grass, middle).lean_rad.x > 0);
+}
+
 /* the grass after the ground, or its sway would lag a tile behind the hero */
 TEST_F(SmallSims, sway_of_the_grass_follows_the_awake_ground_in_the_same_step) {
     Sim *sim = &fixture->sim;
@@ -373,6 +403,8 @@ TEST_F(SmallSims, sim_hash_sees_a_change_in_every_part) {
     sim->stones.thrown++;
     CHECK(hash_moved(sim, &hash));
     /*  7 hero body */
+    sim->gait.phase += 0.1f;
+    CHECK(hash_moved(sim, &hash));
     /*  8 vegetation */
     sim->ground.calendar_day += 1.0;
     CHECK(hash_moved(sim, &hash));

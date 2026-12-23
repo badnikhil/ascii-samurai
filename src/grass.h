@@ -6,9 +6,11 @@
  *
  * A tuft is one damped cantilever whose state is the lean of its shoots, the angle between
  * vertical and the line from foot to tip, as a vector (east, north) in radians:
- *     lean'' = -w^2 (lean - target) - 2 GRASS_DAMPING w lean',  w = grass_frequency_rad_s
- * The target is what outside forces hold the tuft at; whoever pushes grass writes it before
- * grass_step. The single blades that are drawn come from grass_blade.h. */
+ *     lean'' = -w^2 (lean - target) - 2 z w lean',  w = grass_frequency_rad_s
+ * with the damping z = GRASS_DAMPING + GRASS_DAMPING_PER_MPS * air. The target is what outside
+ * forces hold the tuft at. Before grass_step the wind writes it anew (grass_wind.h), then whoever
+ * else pushes grass changes what the wind has written. The single blades that are drawn come from
+ * grass_blade.h. */
 #ifndef GRASS_H
 #define GRASS_H
 #include <assert.h>
@@ -28,6 +30,8 @@
 #define GRASS_MIN_HZ 0.3f
 /* of critical. A leaf that swings 30 degrees through still air loses about this much to drag */
 #define GRASS_DAMPING 0.30f
+/* A swing in moving air loses more: linear in the wind that the tuft feels. */
+#define GRASS_DAMPING_PER_MPS 0.04f
 #define GRASS_MAX_LEAN_RAD 1.45f /* the shoot lies on the ground */
 #define GRASS_M_PER_CM 0.01f
 
@@ -36,6 +40,13 @@ typedef enum {
     GRASS_IMPERATA, /* chigaya, Imperata cylindrica: knee to hip high meadow */
     GRASS_SPECIES_COUNT
 } GrassSpecies;
+
+/* The small eddies that the wind field is too coarse for: what they add to the wind at a cell, in
+ * parts of its usual size. Mean 0, spread 1. The pattern repeats every GRASS_EDDY_CELLS. */
+enum { GRASS_EDDY_CELLS = 64 }; /* a power of 2 */
+typedef struct {
+    float at[GRASS_EDDY_CELLS][GRASS_EDDY_CELLS]; /* [iy][ix] */
+} GrassEddies;
 
 typedef struct {
     float min_length_m, max_length_m; /* full-grown shoots, from the poorest to the best spot */
@@ -59,6 +70,8 @@ typedef struct {
     /* rad; whoever writes a target keeps it within GRASS_MAX_LEAN_RAD: a tuft that is held in the
      * ground never comes to rest */
     float *target_x, *target_y;
+    float *air_mps;      /* the wind at the tuft, which damps its sway */
+    GrassEddies *eddies; /* owned; from the seed */
     float *scratch;
 } Grass;
 
@@ -74,10 +87,11 @@ void grass_shutdown(Grass *grass); /* safe on a zeroed Grass and when called twi
 /* For whoever writes tufts outside the active rect (sowing, a cut or a fire far away): works out
  * fields_hash anew, 20 ms on the island. Changes inside the active rect are seen without it. */
 void grass_fields_changed(Grass *grass);
+/* Brings the sway to the active rect: for whoever writes targets, before it does. Does nothing when
+ * it is there already. */
+void grass_follow_ground(Grass *grass);
 /* one step of the sway; call it after ground_step, whose active rect it follows */
 void grass_step(Grass *grass, float dt_s);
-void grass_pluck(Grass *grass, Vec2 lean_rad); /* bends every awake tuft to this lean, at rest */
-void grass_set_target(Grass *grass, Vec2 lean_rad); /* what every awake tuft is held at */
 uint32_t grass_hash(const Grass *grass);
 
 /* The first bending mode of a cantilever goes with thickness / length^2. Shoots of one shape are

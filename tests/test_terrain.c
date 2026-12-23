@@ -161,18 +161,6 @@ TEST_F(Ground, height_bounds_see_the_first_and_the_last_post) {
     CHECK_NEAR(terrain->max_height_m, 7.0, 0.0);
 }
 
-TEST(checker_alternates_every_metre_in_both_axes) {
-    CHECK(!terrain_checker_light(0.5f, 0.5f));
-    CHECK(terrain_checker_light(1.5f, 0.5f));
-    CHECK(terrain_checker_light(0.5f, 1.5f));
-    CHECK(!terrain_checker_light(1.5f, 1.5f));
-}
-
-TEST(checker_keeps_alternating_across_zero) {
-    CHECK(terrain_checker_light(-0.5f, 0.5f));
-    CHECK(!terrain_checker_light(-0.5f, -0.5f));
-}
-
 TEST_F(Ground, hash_is_equal_for_equal_terrains_and_sees_the_last_post) {
     Terrain same;
     if (CHECK(terrain_init(&same, POSTS_X, POSTS_Y))) {
@@ -275,6 +263,22 @@ TEST_F(Ground, highest_within_ignores_what_is_out_of_reach) {
     CHECK_NEAR(
         terrain_highest_within(&fixture->terrain, HILL_CENTRE_M.x - 2.5f, HILL_CENTRE_M.y, 1),
         row[(int32_t)HILL_CENTRE_M.x - 1], 0);
+}
+
+/* a mean over the same distance each way of an even slope is the slope itself */
+TEST(coarse_height_is_the_land_in_large) {
+    Terrain t;
+    REQUIRE(terrain_init(&t, 70, 41));
+    for (int32_t i = 0; i < 70 * 41; i++) {
+        t.height[i] = 0.5f * (float)(i % 70) - 0.25f * (float)(i / 70);
+    }
+    terrain_update_height_bounds(&t);
+    CHECK_NEAR(terrain_coarse_height(&t, 21, 17), 0.5f * 21 - 0.25f * 17, 1e-4f);
+    CHECK_NEAR(terrain_coarse_height(&t, 40, 24), 0.5f * 40 - 0.25f * 24, 1e-4f);
+    /* off the ground the height of its corner, less what the cut squares there miss */
+    CHECK_NEAR(terrain_coarse_height(&t, -100, 500), -0.25f * 40, 2);
+    CHECK_NEAR(terrain_coarse_height(&t, 500, -100), 0.5f * 69, 2);
+    terrain_shutdown(&t);
 }
 
 static bool ground_setup(Ground *fixture) {
