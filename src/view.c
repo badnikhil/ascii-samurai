@@ -184,7 +184,7 @@ void view_draw_hero(const ViewScene *scene, const ViewFrame *frame, ViewOut *out
     if (scene->debug_layers & DEBUG_LAYER_BONES) {
         hero_draw_bones(&scene->sim->gait, &hers, &out->hero);
     } else {
-        hero_draw(&scene->sim->gait, &hers, &out->hero);
+        hero_draw(&scene->sim->gait, &scene->sim->outfit, &hers, &out->hero);
     }
 }
 

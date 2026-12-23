@@ -27,7 +27,8 @@ TEST_F(Scene, keys_1_and_2_step_through_the_held_speeds_and_stop_at_the_ends) {
     CHECK_NEAR(speed_after(fixture, ACT_DEBUG_SCENE_2), 11.0, EPS_MPS);
     CHECK_NEAR(speed_after(fixture, ACT_DEBUG_SCENE_2), 6.0, EPS_MPS);
     CHECK_NEAR(speed_after(fixture, ACT_DEBUG_SCENE_2), 2.0, EPS_MPS);
-    CHECK_NEAR(speed_after(fixture, ACT_DEBUG_SCENE_2), 2.0, EPS_MPS);
+    CHECK_NEAR(speed_after(fixture, ACT_DEBUG_SCENE_2), 0.0, EPS_MPS);
+    CHECK_NEAR(speed_after(fixture, ACT_DEBUG_SCENE_2), 0.0, EPS_MPS);
 }
 
 TEST_F(Scene, key_3_turns_the_wind_an_eighth_to_the_left) {

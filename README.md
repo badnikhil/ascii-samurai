@@ -118,10 +118,14 @@ She is 1.65 m tall with the proportions of a grown woman, and walks and runs by 
 as long and as quick as her speed asks for, hips that vault over the standing leg when she walks and bounce on it
 when she runs, feet that stay where they are put down until they leave the ground, and a lean into every start,
 stop and turn. `walk_speed=1.35` and `run_speed=4.5` (Shift) are her speeds in m/s; the settings screen has them too.
-What is drawn is her figure in plain clothes; her real clothes, hair and face come later.
 
-`./game --scene hero` is level ground at noon to watch her on, `./game --scene bones` the same with her skeleton
-instead of her body, the left arm and leg in red. Z twice shows her close.
+Her ponytail and its ribbon, the hanging sleeves, the ends of her sash and her pleated hakama are cloth and hair with
+weight: they swing on when she stops, stream and flutter in the wind, billow when she comes down from a jump and stay
+outside her body. The drawing of her is still a simple one; her face and finer clothes come later.
+
+`./game --scene hero` is level ground at noon in a wind to watch her on (with `--debug`, keys 1 to 4 change the wind),
+`./game --scene bones` the same with her skeleton instead of her body, the left arm and leg in red. Z twice shows her
+close.
 
 ## The island
 

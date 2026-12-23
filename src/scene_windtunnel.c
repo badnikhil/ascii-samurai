@@ -2,12 +2,12 @@
 #include "scene_list.h"
 #include "view.h"
 
-#define HELD_WINDS 4
+#define HELD_WINDS 5
 #define TURN_RAD (TAU_F / 8)
 #define SPEED_TOLERANCE_MPS 0.5f /* the length of a held wind is rounded */
 
-/* light air, breeze, strong breeze, gale */
-static const float HELD_WIND_MPS[HELD_WINDS] = { 2, 6, 11, 17 };
+/* calm, light air, breeze, strong breeze, gale */
+static const float HELD_WIND_MPS[HELD_WINDS] = { 0, 2, 6, 11, 17 };
 const Vec2 SCENE_START_WIND_MPS = { 5.638f, 2.052f }; /* 6 m/s, 20 degrees north of east */
 static const Vec2 EAST = { 1, 0 };                    /* the way a dead calm starts to blow */
 

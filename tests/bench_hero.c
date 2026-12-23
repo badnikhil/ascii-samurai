@@ -1,10 +1,11 @@
-/* Her gait in the simulation step and her figure in the picture, both walking. */
+/* Her gait, hair and clothes in the simulation step and her figure in the picture. */
 #include "bench.h"
 
 #include "scene.h"
 #include "settings.h"
 
 #define GAIT_BUDGET_US 10
+#define CLOTH_BUDGET_US 40
 #define TOPDOWN_BUDGET_US 350 /* her characters are 2x4 pixels: 2.25 times those of a figure */
 #define SIDE_BUDGET_US 350
 #define CLOSE_BUDGET_US 500 /* twice the zoom: four times the cells */
@@ -26,6 +27,28 @@ BENCH(hero_gait_step, "hero_gait_step", BENCH_PART, GAIT_BUDGET_US) {
         bench_end(bench);
     }
     terrain_shutdown(&ground);
+}
+
+BENCH(hero_step_cloth, "hero_cloth_step (running, 6 m/s wind)", BENCH_PART, CLOTH_BUDGET_US) {
+    Settings settings;
+    Scene scene;
+    settings_defaults(&settings);
+    SceneConfig config = { scene_find("hero"), { .seed = settings.seed }, VIEW_SIDE, 16 };
+    if (!scene_init(&scene, &config)) {
+        return; /* timed nothing: the run fails */
+    }
+    Input east = { .move = { 1, 0 } };
+    east.held[ACT_RUN] = true;
+    HeroCloth outfit = scene.sim.outfit;
+    while (bench_next_frame(bench)) {
+        scene_step(&scene, &east);
+        bench_begin(bench);
+        hero_cloth_step(&outfit, &scene.sim.gait.body, &scene.sim.wind, &scene.sim.terrain,
+                        SIM_DT_S);
+        bench_end(bench);
+    }
+    bench_keep(&outfit);
+    scene_shutdown(&scene);
 }
 
 BENCH(hero_draw_topdown, "hero_draw topdown, 16 cells/m", BENCH_PART, TOPDOWN_BUDGET_US) {

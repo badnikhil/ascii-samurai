@@ -156,6 +156,7 @@ void sim_step(Sim *sim, const Input *in) {
     if (sim->hero_entity != SIM_NO_HERO) {
         const HeroMotion motion = hero_motion(sim);
         hero_gait_step(&sim->gait, &motion, &sim->terrain, SIM_DT_S);
+        hero_cloth_step(&sim->outfit, &sim->gait.body, &sim->wind, &sim->terrain, SIM_DT_S);
     }
     /*  8 vegetation */
     ground_step(&sim->ground, activity_centre(sim), &sim->clock);
@@ -197,6 +198,7 @@ uint32_t sim_hash(const Sim *sim) {
         stones_hash(&sim->stones),
         /*  7 hero body */
         hero_gait_hash(&sim->gait),
+        hero_cloth_hash(&sim->outfit),
         /*  8 vegetation */
         ground_hash(&sim->ground),
         grass_hash(&sim->grass),
@@ -298,10 +300,12 @@ static HeroMotion hero_motion(const Sim *sim) {
 static void stand_hero_still(Sim *sim) {
     if (sim->hero_entity == SIM_NO_HERO) {
         sim->gait = (HeroGait){ 0 };
+        sim->outfit = (HeroCloth){ 0 };
         return;
     }
     const HeroMotion motion = hero_motion(sim);
     hero_gait_stand(&sim->gait, &motion, &sim->terrain);
+    hero_cloth_dress(&sim->outfit, &sim->gait.body);
 }
 
 /* where the systems that work only around the hero do so; without one, the middle of the map */
