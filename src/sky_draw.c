@@ -9,13 +9,17 @@
 #define BODY_SCALE 0.92f /* of the stars' distance from the middle of the horizon */
 #define SAMPLES 4        /* each way in a cell, to find how much of it the disc fills */
 
+/* A low sun is weak enough to keep its colour in the bright air round it. */
+#define SUN_LOW 0.5f
+#define SUN_FULL_LUX 108000.0f /* at noon in June */
+
 /* Luminances in cd/m2, to compare with the sky's own light, which lies in front of the moon by day.
  * A full moon is about 2500; the earth lights the dark part of a new one 10 000 times less. */
 #define MOON_LUMINANCE 2500.0f
 #define EARTHSHINE_LUMINANCE 0.25f
 #define EARTHSHINE_SHOWN 0.3f /* linear, on the thinnest moon of a dark night */
 #define MOON_SEA_ALBEDO 0.5f  /* its dark plains, of the bright lands round them */
-static const Rgbf MOON_BY_NIGHT = { 1, 0.92f, 0.76f }, MOON_BY_DAY = { 0.70f, 0.85f, 1 };
+static const Rgbf MOON = { 1, 0.92f, 0.76f };
 static const Rgbf EARTHSHINE = { 0.35f, 0.45f, 0.65f };
 
 /* The sky's own glyphs stand out by day and are gone before one could be taken for a star. */
@@ -93,7 +97,8 @@ static Vec2 disc_corner(ScreenPos middle) {
 }
 
 static void draw_sun(const SkyLight *light, SkyAir *air) {
-    const Rgbf shown = washed_out(light->sun_rgb);
+    const float strength = lerpf(SUN_LOW, 1, clampf(light->sun_lux / SUN_FULL_LUX, 0, 1));
+    const Rgbf shown = rgbf_scaled(light->sun_rgb, strength / light->sun_rgb.r); /* red is most */
     for (int32_t i = 0; i < SKY_PATCH_COLS * SKY_PATCH_ROWS; i++) {
         const DiscCell cell = disc_cell(i, (Vec2){ 1, 0 }, 0);
         *patch_cell(air, SKY_PATCH_SUN, i) =
@@ -104,10 +109,8 @@ static void draw_sun(const SkyLight *light, SkyAir *air) {
 static void draw_moon(const SkyLight *light, Vec2 lit_toward, SkyAir *out) {
     const float sky_luminance = light->sky_lux / PI_F;
     const float seen = MOON_LUMINANCE / (MOON_LUMINANCE + sky_luminance);
-    const Rgbf colour =
-        rgbf_add(rgbf_scaled(MOON_BY_NIGHT, seen), rgbf_scaled(MOON_BY_DAY, 1 - seen));
     const Rgbf air = sky_light_hue_from(celestial_altitude_rad(light->moon_dir));
-    const Rgbf sunlit = rgbf_scaled(rgbf_times(colour, washed_out(air)), seen);
+    const Rgbf sunlit = rgbf_scaled(rgbf_times(MOON, washed_out(air)), seen);
 
     /* the earth over the moon is as full as the moon is thin, and dims faster than its lit part */
     const float dark = 1 - moon_illuminated_fraction(light->moon_phase_rad);
@@ -153,8 +156,8 @@ static float moon_albedo(int32_t index) {
     static const struct {
         float x, y, radius;
     } SEAS[] = {
-        { 0.35f, -0.40f, 0.30f }, { -0.25f, -0.35f, 0.20f }, { -0.42f, -0.05f, 0.22f },
-        { 0.55f, 0.10f, 0.28f },  { 0.20f, 0.35f, 0.18f },   { -0.72f, -0.20f, 0.10f },
+        { 0.32f, -0.42f, 0.32f },  { 0.62f, 0.02f, 0.26f },  { -0.14f, -0.36f, 0.20f },
+        { -0.44f, -0.12f, 0.24f }, { -0.62f, 0.16f, 0.14f }, { 0.36f, 0.42f, 0.18f },
     };
     const float x = ((float)(index % SKY_PATCH_COLS) + 0.5f) / (SKY_PATCH_COLS / 2.0f) - 1;
     const float y = ((float)(index / SKY_PATCH_COLS) + 0.5f) / (SKY_PATCH_ROWS / 2.0f) - 1;

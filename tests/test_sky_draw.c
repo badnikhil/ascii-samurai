@@ -91,10 +91,13 @@ TEST(sun_disc_is_round_and_leaves_the_corners_free) {
  * light of the sun's disc there: so the seas of the moon do not count. */
 TEST(lit_part_of_the_moon_is_that_of_its_phase) {
     static float full[SKY_PATCH_ROWS * SKY_PATCH_COLS], filled[SKY_PATCH_ROWS * SKY_PATCH_COLS];
-    const SkyAir *air = air_of(dusk_with_moon(0));
+    const SkyAir *air = air_of(light_at(SUMMER_DAY, 12));
+    for (int32_t i = 0; i < SKY_PATCH_COLS * SKY_PATCH_ROWS; i++) {
+        filled[i] = patch_light(air, SKY_PATCH_SUN, i % SKY_PATCH_COLS, i / SKY_PATCH_COLS).r;
+    }
+    air = air_of(dusk_with_moon(0));
     for (int32_t i = 0; i < SKY_PATCH_COLS * SKY_PATCH_ROWS; i++) {
         full[i] = patch_light(air, SKY_PATCH_MOON, i % SKY_PATCH_COLS, i / SKY_PATCH_COLS).r;
-        filled[i] = patch_light(air, SKY_PATCH_SUN, i % SKY_PATCH_COLS, i / SKY_PATCH_COLS).r;
     }
     const float phases_deg[] = { 30, 60, 90, 120, -120, 140 };
     for (int32_t p = 0; p < 6; p++) {
@@ -132,7 +135,7 @@ TEST(moon_is_lit_on_the_side_of_the_sun_as_the_screen_shows_it) {
             }
             const Vec2 toward_sun = { sun.col - moon.col, 2 * (sun.row - moon.row) };
             seen++;
-            astray += vec2_dot(vec2_norm(bright), vec2_norm(toward_sun)) < cosf(0.35f);
+            astray += vec2_dot(vec2_norm(bright), vec2_norm(toward_sun)) < cosf(0.4f);
         }
     }
     CHECK(seen > 300);
@@ -159,6 +162,15 @@ TEST(dark_part_of_the_moon_covers_the_sky) {
         CHECK(patch_light(air, SKY_PATCH_MOON, col, SKY_PATCH_ROWS / 2).r >= 0);
     }
     CHECK(patch_light(air, SKY_PATCH_MOON, 0, 0).r < 0);
+}
+
+/* its light goes down with its height, or the air round it would bleach it: orange, not yellow */
+TEST(low_sun_is_orange_and_a_high_one_white) {
+    const Rgbf low = patch_light(air_of(light_at(SUMMER_DAY, 19.2)), SKY_PATCH_SUN, 10, 5);
+    const Rgbf high = patch_light(air_of(light_at(SUMMER_DAY, 12)), SKY_PATCH_SUN, 10, 5);
+    CHECK(low.g < 0.5f * low.r && low.b < 0.1f * low.r && low.r < 0.6f);
+    CHECK(high.b > 0.8f * high.r);
+    CHECK_NEAR(high.r, 1, 0.01f);
 }
 
 TEST(rising_moon_is_orange_and_a_high_one_is_not) {

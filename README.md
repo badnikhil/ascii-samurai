@@ -228,6 +228,23 @@ meteor falls. Stars are drawn into a grid of their own that does not scroll, pla
     ./game --scene sky --view side            # dusk without a moon: the first star within ten seconds
     ./game --scene sky --view side --debug    # keys 1 to 4: dusk, midnight, full moon, winter; T turns the sky faster
 
+## The sky
+
+The side view shows the sky of the hour: deep blue above and pale at the horizon by day, warm round a low sun,
+and after sunset the shadow of the earth climbing opposite, with a rosy belt over it. The sun has its glow, the
+moon its phase, lit on the side of the sun, its dark plains, and the light of the earth on the dark part while it
+is thin. Both are drawn about seven times their real size, or no phase could be read. From high ground on the
+island the sea reaches to the horizon.
+
+The view looks north, but the sun and the moon stand in the south at their highest. The southern half of the sky
+is therefore folded over onto the northern one: they rise on the right, climb as high as they do in the world and
+set on the left, high in June and low in December. `src/sky_dome.c` holds the colours, `src/sky_draw.c` the sun
+and the moon, `src/sky_air.h` what the renderer gets.
+
+    ./game --view side --start 172:4.5     # the glow before sunrise
+    ./game --view side --start 175:18.5    # sunset with a thin moon, then stars
+    ./game --view side --start 187:20      # the full moon comes up
+
 ## Settings file
 
 `settings.cfg` is read at start-up, and the game starts whatever it holds. A line it cannot use prints one

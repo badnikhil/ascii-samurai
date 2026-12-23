@@ -6,9 +6,9 @@
  *
  * patches: small pictures that stand anywhere in the sky, to the pixel, and cover what is behind
  * them there, the stars and the later patches: the sun, the moon. Their cells are half as wide and
- * high as the sky grid's, one colour each; the air shines in front of them, as the blue of the day
- * does before the moon. The horizon cuts them off. Another thing that has to cover takes the next
- * number. */
+ * high as the sky grid's, one light each, 1 as bright as the screen goes. The light of the air in
+ * front is added: by day the dark part of the moon is as blue as the sky. The horizon cuts them
+ * off. Another thing that has to cover takes the next number. */
 #ifndef SKY_AIR_H
 #define SKY_AIR_H
 #include <stdbool.h>

@@ -134,7 +134,9 @@ static const char *GLYPH_HEAD =
     "  if (isLit) return;\n"
     "  isLit = true;\n"
     "  if (uAir.a > 0.0 && !isEmissive) shade(col);\n"
-    "  col.rgb = isCovered ? max(col.rgb, glow) : col.rgb + glow;\n"
+    /* a patch shines through the air in front of it: the two add up as light, not as levels */
+    "  if (!isCovered) col.rgb += glow;\n"
+    "  else col.rgb = pow(min(pow(max(col.rgb, 0.0), vec3(2.2)) + glow, 1.0), vec3(1.0 / 2.2));\n"
     "}\n"
     /* The colour of the sky, and its own glyphs, one for good in some of the cells: only their
      * brightness changes, with the air's. The sea is the sky upside down, darker, with waves. */
@@ -159,8 +161,6 @@ static const char *GLYPH_HEAD =
     "  float strength = float((n >> 8) & 255u) / 255.0;\n"
     "  air *= 1.0 + grain * (0.4 + 0.6 * strength) * step(0.5, ink);\n"
     "}\n"
-    /* the light of a patch and of the air in front of it do not add up (light() takes the
-     * stronger): they would wash out the colour of a low sun */
     "void patches(vec2 cell, vec2 px) {\n"
     "  const ivec2 SIZE = ivec2(" GLSL_INT(SKY_PATCH_COLS) ", " GLSL_INT(SKY_PATCH_ROWS) ");\n"
     "  if (px.y >= uSky.x) return;\n"
@@ -171,7 +171,7 @@ static const char *GLYPH_HEAD =
     "    vec3 light = texelFetch(uAirNet, c, 0).rgb;\n"
     "    if (light.r < 0.0) continue;\n"
     "    isCovered = true;\n"
-    "    glow = pow(light, vec3(1.0 / 2.2));\n"
+    "    glow = light;\n"
     "    return;\n"
     "  }\n"
     "}\n"
