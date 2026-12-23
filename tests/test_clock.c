@@ -12,6 +12,7 @@
 #define MINUTES_PER_YEAR (CLOCK_DAYS_PER_YEAR * 24 * 60)
 #define YEAR_S (CLOCK_DAYS_PER_YEAR * CLOCK_DAY_S)
 #define SEASONS_PER_YEAR 4
+#define CALENDAR_DAY_EPS 1e-12
 #define REAL_TIME_SCALE 1.0f
 #define REAL_TIME_STEPS_PER_DAY (86400 * SIM_HZ)
 #define REAL_TIME_DAY_TOLERANCE_S 1e-5 /* measured drift over one day of 1/60 s steps: 1.4e-6 s */
@@ -31,6 +32,10 @@ static int32_t test_zero_time_scale_freezes_the_calendar(void);
 static int32_t test_time_scale_is_clamped_to_its_range(void);
 static int32_t test_set_calendar_carries_backward_across_the_year(void);
 static int32_t test_set_calendar_keeps_day_s_inside_the_day(void);
+static int32_t test_set_calendar_carries_years_in_one_call(void);
+static int32_t test_set_calendar_ignores_times_beyond_its_range(void);
+static int32_t test_calendar_day_counts_from_day_1_of_year_1(void);
+static int32_t test_calendar_day_runs_on_across_the_new_year_and_a_jump(void);
 static int32_t test_hour_stays_below_24(void);
 static int32_t test_time_of_day_splits_hours_minutes_seconds(void);
 static int32_t test_clock_hash_sees_every_field(void);
@@ -51,7 +56,11 @@ int32_t test_clock_run(void) {
            test_winter_and_the_calendar_step_carry_across_the_new_year() +
            test_zero_time_scale_freezes_the_calendar() + test_time_scale_is_clamped_to_its_range() +
            test_set_calendar_carries_backward_across_the_year() +
-           test_set_calendar_keeps_day_s_inside_the_day() + test_hour_stays_below_24() +
+           test_set_calendar_keeps_day_s_inside_the_day() +
+           test_set_calendar_carries_years_in_one_call() +
+           test_set_calendar_ignores_times_beyond_its_range() +
+           test_calendar_day_counts_from_day_1_of_year_1() +
+           test_calendar_day_runs_on_across_the_new_year_and_a_jump() + test_hour_stays_below_24() +
            test_time_of_day_splits_hours_minutes_seconds() + test_clock_hash_sees_every_field();
 }
 
@@ -270,6 +279,71 @@ static int32_t test_set_calendar_keeps_day_s_inside_the_day(void) {
     CHECK(clock.day_of_year == 50 && clock.day_s == 0.0, "a vanishing step back is midnight");
     clock_set_calendar(&clock, 50, 2 * CLOCK_DAY_S + 5.0);
     CHECK(clock.day_of_year == 52 && clock.day_s == 5.0, "two days and 5 s carry two days");
+    return failures;
+}
+
+static int32_t test_set_calendar_carries_years_in_one_call(void) {
+    int32_t failures = 0;
+    SimClock clock;
+    clock_init(&clock);
+    clock_set_calendar(&clock, CLOCK_START_DAY_OF_YEAR, 10 * YEAR_S + 5.0);
+    CHECK(clock.year == CLOCK_START_YEAR + 10 && clock.day_of_year == CLOCK_START_DAY_OF_YEAR &&
+              clock.day_s == 5.0,
+          "ten years and 5 s of seconds are ten years on, 00:00:05 of the same day");
+    clock_set_calendar(&clock, CLOCK_START_DAY_OF_YEAR, -3 * YEAR_S + CLOCK_START_DAY_S);
+    CHECK(clock.year == CLOCK_START_YEAR + 7 && clock.day_of_year == CLOCK_START_DAY_OF_YEAR &&
+              clock.day_s == CLOCK_START_DAY_S,
+          "three years of seconds back are three years back");
+    clock_set_calendar(&clock, 3 * CLOCK_DAYS_PER_YEAR + 10, 0);
+    CHECK(clock.year == CLOCK_START_YEAR + 10 && clock.day_of_year == 10,
+          "day 1105 is day 10 three years on");
+    clock_set_calendar(&clock, 1 - CLOCK_DAYS_PER_YEAR, 0);
+    CHECK(clock.year == CLOCK_START_YEAR + 9 && clock.day_of_year == 1,
+          "365 days before day 1 is day 1 of the year before");
+    return failures;
+}
+
+/* each of these would hang or overflow a clock that carried them */
+static int32_t test_set_calendar_ignores_times_beyond_its_range(void) {
+    int32_t failures = 0;
+    const double beyond[] = { 1e300, -1e300, 2 * CLOCK_SET_MAX_S, (double)INFINITY, (double)NAN };
+    SimClock clock;
+    clock_init(&clock);
+    uint32_t start = clock_hash(&clock);
+    for (int32_t i = 0; i < (int32_t)(sizeof beyond / sizeof beyond[0]); i++) {
+        clock_set_calendar(&clock, 1, beyond[i]);
+        CHECK(clock_hash(&clock) == start,
+              "a time beyond the settable range leaves the clock alone");
+    }
+    clock_set_calendar(&clock, 1, CLOCK_SET_MAX_S);
+    CHECK(clock.year == CLOCK_START_YEAR + 1000 && clock.day_of_year == 1 && clock.day_s == 0.0,
+          "the limit itself is 1000 years on, to the second");
+    return failures;
+}
+
+static int32_t test_calendar_day_counts_from_day_1_of_year_1(void) {
+    int32_t failures = 0;
+    SimClock clock;
+    clock_init(&clock);
+    CHECK(clock_calendar_day(&clock) == 171.25,
+          "the start, 06:00 on day 172, is calendar day 171.25");
+    clock_set_calendar(&clock, 1, 0);
+    CHECK(clock_calendar_day(&clock) == 0.0, "00:00 on day 1 of year 1 is calendar day 0");
+    return failures;
+}
+
+static int32_t test_calendar_day_runs_on_across_the_new_year_and_a_jump(void) {
+    int32_t failures = 0;
+    SimClock clock;
+    clock_init(&clock);
+    clock_set_calendar(&clock, CLOCK_DAYS_PER_YEAR, LAST_SECOND_OF_DAY_S);
+    double before = clock_calendar_day(&clock);
+    clock_step(&clock);
+    CHECK(clock_calendar_day(&clock) == 365.0, "the first instant of year 2 is calendar day 365");
+    CHECK(fabs(clock_calendar_day(&clock) - before - 1.0 / CLOCK_DAY_S) < CALENDAR_DAY_EPS,
+          "one second after the last second of year 1");
+    clock_set_calendar(&clock, clock.day_of_year, clock.day_s + 36 * CLOCK_HOUR_S);
+    CHECK(clock_calendar_day(&clock) == 366.5, "a jump of 36 hours moves it a day and a half");
     return failures;
 }
 

@@ -1,6 +1,7 @@
 #include "clock.h"
 
 #include <math.h>
+#include <stdbool.h>
 
 #include "fnv.h"
 
@@ -10,6 +11,7 @@
 
 static double calendar_step_s(const SimClock *clock);
 static void calendar_carry(SimClock *clock);
+static int64_t floor_div(int64_t dividend, int64_t divisor);
 
 void clock_init(SimClock *clock) {
     *clock = (SimClock){
@@ -23,13 +25,18 @@ void clock_init(SimClock *clock) {
 void clock_step(SimClock *clock) {
     clock->step++;
     clock->day_s += calendar_step_s(clock);
-    calendar_carry(clock);
+    if (clock->day_s >= CLOCK_DAY_S) {
+        calendar_carry(clock);
+    }
 }
 
 void clock_set_calendar(SimClock *clock, int32_t day_of_year, double day_s) {
-    clock->day_of_year = day_of_year;
-    clock->day_s = day_s;
-    calendar_carry(clock);
+    bool is_in_range = fabs(day_s) <= CLOCK_SET_MAX_S; /* false for NaN */
+    if (is_in_range) {
+        clock->day_of_year = day_of_year;
+        clock->day_s = day_s;
+        calendar_carry(clock);
+    }
 }
 
 void clock_set_time_scale(SimClock *clock, float time_scale) {
@@ -39,6 +46,12 @@ void clock_set_time_scale(SimClock *clock, float time_scale) {
 
 float clock_calendar_dt_s(const SimClock *clock) {
     return (float)calendar_step_s(clock);
+}
+
+double clock_calendar_day(const SimClock *clock) {
+    double whole_years = clock->year - CLOCK_START_YEAR;
+    double whole_days = whole_years * CLOCK_DAYS_PER_YEAR + clock->day_of_year - 1;
+    return whole_days + clock->day_s / CLOCK_DAY_S;
 }
 
 float clock_hour(const SimClock *clock) {
@@ -83,23 +96,26 @@ static double calendar_step_s(const SimClock *clock) {
     return (double)clock->time_scale / SIM_HZ;
 }
 
-/* Backward first: a tiny negative day_s plus a day rounds to exactly one day, and the forward
- * loop then carries it. One pass per day or year carried. */
+/* Whole days of day_s move into day_of_year and whole years of that into year, in either
+ * direction and in one pass however far the time is out. */
 static void calendar_carry(SimClock *clock) {
-    while (clock->day_s < 0) {
+    double days_over = floor(clock->day_s / CLOCK_DAY_S);
+    clock->day_s -= days_over * CLOCK_DAY_S;
+    if (clock->day_s < 0) { /* the quotient rounded up to a whole number */
         clock->day_s += CLOCK_DAY_S;
-        clock->day_of_year--;
+        days_over -= 1;
     }
-    while (clock->day_s >= CLOCK_DAY_S) {
-        clock->day_s -= CLOCK_DAY_S;
-        clock->day_of_year++;
+    if (clock->day_s >= CLOCK_DAY_S) { /* a vanishing negative plus a day rounds to a whole day */
+        clock->day_s = 0;
+        days_over += 1;
     }
-    while (clock->day_of_year < 1) {
-        clock->day_of_year += CLOCK_DAYS_PER_YEAR;
-        clock->year--;
-    }
-    while (clock->day_of_year > CLOCK_DAYS_PER_YEAR) {
-        clock->day_of_year -= CLOCK_DAYS_PER_YEAR;
-        clock->year++;
-    }
+    int64_t day_index = (int64_t)clock->day_of_year - 1 + (int64_t)days_over; /* 0 is day 1 */
+    int64_t years_over = floor_div(day_index, CLOCK_DAYS_PER_YEAR);
+    clock->day_of_year = (int32_t)(day_index - years_over * CLOCK_DAYS_PER_YEAR) + 1;
+    clock->year += (int32_t)years_over;
+}
+
+/* for a positive divisor; C's own division rounds toward zero */
+static int64_t floor_div(int64_t dividend, int64_t divisor) {
+    return dividend >= 0 ? dividend / divisor : -((divisor - 1 - dividend) / divisor);
 }
