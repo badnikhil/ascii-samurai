@@ -6,8 +6,23 @@ static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, w
 /* what the time scale key cycles through: real time, the default, a game day in 2.4 minutes */
 static const float TIME_SCALES[TIME_SCALE_COUNT] = { 1.0f, CLOCK_TIME_SCALE_DEFAULT, 600.0f };
 
+/* where she is on the map: a block that is always there, and a frame round it that blinks */
+#define MARK_BLINKS_PER_S 1
+#define MARK_FLAGS (CELL_SOLID | CELL_EMISSIVE)
+static const Rgb MARK_COLOUR = { 255, 84, 64 };
+#define MARK_COLS 5
+#define MARK_ROWS 3
+#define FRAME_EDGE GLYPH_BOX_H, GLYPH_BOX_H, GLYPH_BOX_H
+static const uint8_t MARK[MARK_ROWS][MARK_COLS] = {
+    { GLYPH_BOX_TL, FRAME_EDGE, GLYPH_BOX_TR },
+    { GLYPH_BOX_V, GLYPH_NONE, GLYPH_BLOCK_8, GLYPH_NONE, GLYPH_BOX_V },
+    { GLYPH_BOX_BL, FRAME_EDGE, GLYPH_BOX_BR },
+};
+
 static CameraShot shot_of(const Scene *s, float alpha, const Grid *world_grid);
 static Camera map_camera(const Terrain *t, int32_t screen_rows);
+static GlrGrade map_grade(NightMode night);
+static void mark_her_on_map(const ViewScene *scene, ViewOut *out);
 static void go_to_place(Scene *s, int32_t place);
 static void apply_view_keys(Scene *s, const Input *in);
 static void apply_debug_keys(Scene *s, const Input *in);
@@ -76,7 +91,7 @@ void scene_start_at(Scene *s, int32_t day_of_year, double day_s) {
 }
 
 GlrGrade scene_grade(const Scene *s, NightMode night) {
-    return eye_grade(&s->eye, sim_sky(&s->sim), night, s->map ? VIEW_TOPDOWN : s->view);
+    return s->map ? map_grade(night) : eye_grade(&s->eye, sim_sky(&s->sim), night, s->view);
 }
 
 void scene_draw(const Scene *s, float alpha, ViewOut *out) {
@@ -92,6 +107,10 @@ void scene_draw(const Scene *s, float alpha, ViewOut *out) {
                         .focus = shot.hero,
                         .debug_layers = s->map ? 0 : s->def->debug_layers };
     view_draw_gliding(s->map ? VIEW_TOPDOWN : s->view, &scene, &after_zoom, out);
+    if (s->map) {
+        mark_her_on_map(&scene, out);
+        out->shadows.on = false; /* a hill's evening shadow looks like water or rock there */
+    }
 }
 
 /* the grid has a spare column and row that are not on the screen */
@@ -105,6 +124,30 @@ static CameraShot shot_of(const Scene *s, float alpha, const Grid *world_grid) {
 static Camera map_camera(const Terrain *t, int32_t screen_rows) {
     Vec3 middle = { t->last_x_m / 2, t->last_y_m / 2, 0 };
     return (Camera){ middle, middle, (float)(screen_rows * CELL_ASPECT) / t->last_y_m };
+}
+
+/* a map is read by the same light at any hour: the sun overhead */
+static GlrGrade map_grade(NightMode night) {
+    const SkyLight noon = sky_light_from((Vec3){ 0, 0, 1 }, (Vec3){ 0, 0, -1 }, 0);
+    const Eye eye = eye_used_to(&noon);
+    return eye_grade(&eye, &noon, night, VIEW_TOPDOWN);
+}
+
+static void mark_her_on_map(const ViewScene *scene, ViewOut *out) {
+    grid_clear(&out->hero); /* a speck of her over her own mark */
+    const ViewFrame frame = view_frame_make(VIEW_TOPDOWN, scene, &out->world);
+    const ScreenPos her = view_project(&frame, scene->focus);
+    const uint32_t half_blink = SIM_HZ / (2 * MARK_BLINKS_PER_S);
+    const bool has_frame = scene->sim->clock.step / half_blink % 2 == 0;
+    for (int32_t i = 0; i < MARK_ROWS * MARK_COLS; i++) {
+        const uint8_t glyph = MARK[i / MARK_COLS][i % MARK_COLS];
+        const CellPos at = { floor_to_i32(her.col) + i % MARK_COLS - MARK_COLS / 2,
+                             floor_to_i32(her.row) + i / MARK_COLS - MARK_ROWS / 2 };
+        if ((glyph == GLYPH_BLOCK_8 || has_frame) && grid_contains(&out->world, at)) {
+            grid_put(&out->world, at, cell_glyph(glyph, MARK_COLOUR));
+            out->world.flags[at.col + at.row * out->world.cols] = MARK_FLAGS;
+        }
+    }
 }
 
 void scene_script(const Scene *s, Input *in) {
