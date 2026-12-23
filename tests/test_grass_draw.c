@@ -6,6 +6,7 @@
 #include "eye.h"
 #include "grass_blade.h"
 #include "grass_draw.h"
+#include "grass_fixture.h"
 #include "grass_sow.h"
 #include "sim.h"
 #include "view.h"
@@ -48,6 +49,7 @@ static int32_t inked_in_col(const Grid *fine, int32_t col);
 static int32_t inked_in_row(const Grid *fine, int32_t row);
 static int32_t count_glyph(const Grid *grid, uint8_t glyph);
 static int32_t ink_count(const Grid *grid);
+static double mean_green(const Grid *grid);
 static int32_t cells_not_moved_by(const Grid *before, const Grid *after, CellPos moved);
 static int32_t shade_not_moved_by(const Grid *before, const Grid *after, CellPos moved);
 
@@ -102,12 +104,51 @@ TEST_F(Stage, blades_slant_the_way_the_grass_leans) {
     }
 }
 
+/* what makes a gust show from far away; more so from the side, where little grass is seen */
+TEST_F(Stage, bent_grass_catches_more_light_than_upright_grass) {
+    static const struct {
+        ViewKind view;
+        double least, most; /* times as bright */
+    } CASES[] = { { VIEW_TOPDOWN, 1.2, 1.8 }, { VIEW_SIDE, 1.8, 2.6 } };
+    plant_everywhere(fixture, 60);
+    for (int32_t i = 0; i < 2; i++) {
+        grass_pluck(&fixture->sim.grass, (Vec2){ 0, 0 });
+        draw(fixture, CASES[i].view, LOOK_AT, CPM);
+        const double upright = mean_green(&fixture->out.fine);
+        grass_pluck(&fixture->sim.grass, (Vec2){ 1, 0 });
+        draw(fixture, CASES[i].view, LOOK_AT, CPM);
+        const double times = mean_green(&fixture->out.fine) / upright;
+        CHECK(times > CASES[i].least && times < CASES[i].most);
+    }
+}
+
+/* the brightest there is: one part of a colour that ran over 255 would turn a blade magenta */
+TEST_F(Stage, grass_stays_green_however_it_lies) {
+    static const ViewKind VIEWS[] = { VIEW_TOPDOWN, VIEW_SIDE };
+    static const float LEANS[] = { 0, 1, GRASS_MAX_LEAN_RAD };
+    plant_everywhere(fixture, 60);
+    for (int32_t i = 0; i < 6; i++) {
+        grass_pluck(&fixture->sim.grass, (Vec2){ LEANS[i % 3], 0 });
+        draw(fixture, VIEWS[i / 3], LOOK_AT, CPM);
+        const Grid *fine = &fixture->out.fine;
+        int32_t not_green = 0;
+        for (int32_t k = 0; k < fine->cols * fine->rows; k++) {
+            const Cell c = fine->cells[k];
+            not_green += c.glyph != GLYPH_NONE && (c.g <= c.r || c.g <= c.b);
+        }
+        CHECK_INT(not_green, 0);
+    }
+}
+
+/* on both lines of a cell, or the meadow would look ruled */
 TEST_F(Stage, grass_pressed_to_the_ground_is_drawn_flat) {
     plant_everywhere(fixture, 60);
     grass_pluck(&fixture->sim.grass, (Vec2){ GRASS_MAX_LEAN_RAD, 0 });
     draw(fixture, VIEW_SIDE, LOOK_AT, CPM);
-    const int32_t flat = count_glyph(&fixture->out.fine, '_' - GLYPH_FIRST);
-    CHECK(flat > ink_count(&fixture->out.fine) * 7 / 10);
+    const int32_t low = count_glyph(&fixture->out.fine, '_' - GLYPH_FIRST);
+    const int32_t middle = count_glyph(&fixture->out.fine, GLYPH_BOX_H);
+    CHECK(low + middle > ink_count(&fixture->out.fine) * 7 / 10);
+    CHECK(low > ink_count(&fixture->out.fine) / 10 && middle > low);
 }
 
 /* She walks a world cell east or north over the hill and the camera goes with her: every cell of
@@ -639,4 +680,13 @@ static int32_t shade_not_moved_by(const Grid *before, const Grid *after, CellPos
         }
     }
     return differing;
+}
+
+/* of the inked cells */
+static double mean_green(const Grid *grid) {
+    double sum = 0;
+    for (int32_t i = 0; i < grid->cols * grid->rows; i++) {
+        sum += grid->cells[i].glyph != GLYPH_NONE ? grid->cells[i].g : 0;
+    }
+    return sum / ink_count(grid);
 }

@@ -4,6 +4,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "grass_wind.h"
+
+/* PERF: built twice, the loader takes the AVX2 copy where the CPU has it; the bits are the same.
+ * grass_step 0.125 -> 0.062 ms (make bench, 2026-12-23) */
+#define ROW_CLONES __attribute__((target_clones("avx2", "default")))
+
 /* a tuft this close to its target and this slow is put at rest: no denormals, and no last wobble */
 #define STILL_LEAN_RAD 2e-4f
 #define STILL_RATE_RAD_S 1e-3f
@@ -16,13 +22,13 @@ const GrassSpeciesRow GRASS_SPECIES[GRASS_SPECIES_COUNT] = {
     [GRASS_IMPERATA] = { 0.40f, 0.90f },
 };
 
-static void follow_active_rect(Grass *grass);
 static void move_field(float **field, float **scratch, GroundRect from, GroundRect to);
 static void step_row(const Grass *grass, int32_t iy, GroundRect rect, float dt_s);
 static void sway_row(float *restrict lean_x, float *restrict lean_y, float *restrict rate_x,
                      float *restrict rate_y, const float *restrict target_x,
-                     const float *restrict target_y, const uint8_t *restrict length_cm,
-                     const uint8_t *restrict max_length_cm, int32_t cols, float dt_s);
+                     const float *restrict target_y, const float *restrict air_mps,
+                     const uint8_t *restrict length_cm, const uint8_t *restrict max_length_cm,
+                     int32_t cols, float dt_s);
 static void fill(float *field, float value);
 static uint64_t hash_words(uint64_t hash, const void *data, size_t bytes);
 static uint32_t folded(uint64_t hash);
@@ -37,8 +43,8 @@ bool grass_init(Grass *grass, const GroundGrid *grid, uint32_t seed) {
             goto fail;
         }
     }
-    float **floats[] = { &grass->lean_x,   &grass->lean_y,   &grass->rate_x, &grass->rate_y,
-                         &grass->target_x, &grass->target_y, &grass->scratch };
+    float **floats[] = { &grass->lean_x,   &grass->lean_y,   &grass->rate_x,  &grass->rate_y,
+                         &grass->target_x, &grass->target_y, &grass->air_mps, &grass->scratch };
     for (size_t i = 0; i < sizeof floats / sizeof floats[0]; i++) {
         *floats[i] = malloc(SWAY_CELLS * sizeof(float));
         if (!*floats[i]) {
@@ -47,6 +53,12 @@ bool grass_init(Grass *grass, const GroundGrid *grid, uint32_t seed) {
         }
         fill(*floats[i], 0);
     }
+    grass->eddies = malloc(sizeof(GrassEddies));
+    if (!grass->eddies) {
+        fprintf(stderr, "grass: cannot allocate the pattern of eddies\n");
+        goto fail;
+    }
+    grass_eddies_init(grass->eddies, seed);
     grass_fields_changed(grass);
     return true;
 fail:
@@ -65,7 +77,9 @@ void grass_shutdown(Grass *grass) {
     free(grass->rate_y);
     free(grass->target_x);
     free(grass->target_y);
+    free(grass->air_mps);
     free(grass->scratch);
+    free(grass->eddies);
     *grass = (Grass){ 0 };
 }
 
@@ -77,27 +91,31 @@ void grass_fields_changed(Grass *grass) {
     grass->fields_hash = folded(hash_words(hash, grass->max_length_cm, cells));
 }
 
+/* Tufts that stay in the rect keep their motion; the ones that come in are at rest. The air is left
+ * where it is: the wind writes it anew before the next grass_step. It copies 1 MB when the hero has
+ * walked 4 m and nothing in every other step. */
+void grass_follow_ground(Grass *grass) {
+    const GroundRect from = grass->sway_rect, to = grass->grid->active;
+    if (from.ix0 == to.ix0 && from.iy0 == to.iy0 && from.ix1 == to.ix1) {
+        return;
+    }
+    float **fields[] = { &grass->lean_x, &grass->lean_y,   &grass->rate_x,
+                         &grass->rate_y, &grass->target_x, &grass->target_y };
+    for (size_t i = 0; i < sizeof fields / sizeof fields[0]; i++) {
+        move_field(fields[i], &grass->scratch, from, to);
+    }
+    grass->sway_rect = to;
+}
+
 void grass_step(Grass *grass, float dt_s) {
     if (!grass->is_sown) {
         return;
     }
-    follow_active_rect(grass);
+    grass_follow_ground(grass);
     const GroundRect rect = ground_clip(grass->grid, grass->sway_rect);
     for (int32_t iy = rect.iy0; iy < rect.iy1; iy++) {
         step_row(grass, iy, rect, dt_s);
     }
-}
-
-void grass_pluck(Grass *grass, Vec2 lean_rad) {
-    fill(grass->lean_x, lean_rad.x);
-    fill(grass->lean_y, lean_rad.y);
-    fill(grass->rate_x, 0);
-    fill(grass->rate_y, 0);
-}
-
-void grass_set_target(Grass *grass, Vec2 lean_rad) {
-    fill(grass->target_x, lean_rad.x);
-    fill(grass->target_y, lean_rad.y);
 }
 
 /* The four fields where the ground is awake, which is where grass changes, the hash of all of them
@@ -114,27 +132,12 @@ uint32_t grass_hash(const Grass *grass) {
             hash = hash_words(hash, fields[i] + west, (size_t)(rect.ix1 - rect.ix0));
         }
     }
-    const float *sway[] = { grass->lean_x, grass->lean_y,   grass->rate_x,
-                            grass->rate_y, grass->target_x, grass->target_y };
+    const float *sway[] = { grass->lean_x,   grass->lean_y,   grass->rate_x, grass->rate_y,
+                            grass->target_x, grass->target_y, grass->air_mps };
     for (size_t i = 0; i < sizeof sway / sizeof sway[0]; i++) {
         hash = hash_words(hash, sway[i], SWAY_CELLS * sizeof(float));
     }
     return folded(hash);
-}
-
-/* Tufts that stay in the rect keep their motion; the ones that come in are at rest. It copies
- * 1 MB when the hero has walked 4 m and nothing in every other step. */
-static void follow_active_rect(Grass *grass) {
-    const GroundRect from = grass->sway_rect, to = grass->grid->active;
-    if (from.ix0 == to.ix0 && from.iy0 == to.iy0 && from.ix1 == to.ix1) {
-        return;
-    }
-    float **fields[] = { &grass->lean_x, &grass->lean_y,   &grass->rate_x,
-                         &grass->rate_y, &grass->target_x, &grass->target_y };
-    for (size_t i = 0; i < sizeof fields / sizeof fields[0]; i++) {
-        move_field(fields[i], &grass->scratch, from, to);
-    }
-    grass->sway_rect = to;
 }
 
 /* builds the moved field in the scratch, then swaps the two */
@@ -158,7 +161,8 @@ static void step_row(const Grass *grass, int32_t iy, GroundRect rect, float dt_s
     const int32_t awake = grass_sway_index(grass, (GroundCell){ rect.ix0, iy });
     sway_row(grass->lean_x + awake, grass->lean_y + awake, grass->rate_x + awake,
              grass->rate_y + awake, grass->target_x + awake, grass->target_y + awake,
-             grass->length_cm + stored, grass->max_length_cm + stored, rect.ix1 - rect.ix0, dt_s);
+             grass->air_mps + awake, grass->length_cm + stored, grass->max_length_cm + stored,
+             rect.ix1 - rect.ix0, dt_s);
 }
 
 /* Semi-implicit Euler, the damping taken at the middle of the step: one step shrinks the swing by
@@ -166,15 +170,17 @@ static void step_row(const Grass *grass, int32_t iy, GroundRect rect, float dt_s
  * A tuft that reaches the ground stops there: the lean is mirrored back inside the limit.
  * PERF: grass_step 0.55 -> 0.12 ms vectorised (make bench, 49k tufts, 2026-12-23), which gcc does
  * only with the fields as restrict parameters, not out of a struct, and with -fno-trapping-math. */
-static void sway_row(float *restrict lean_x, float *restrict lean_y, float *restrict rate_x,
-                     float *restrict rate_y, const float *restrict target_x,
-                     const float *restrict target_y, const uint8_t *restrict length_cm,
-                     const uint8_t *restrict max_length_cm, int32_t cols, float dt_s) {
+ROW_CLONES static void sway_row(float *restrict lean_x, float *restrict lean_y,
+                                float *restrict rate_x, float *restrict rate_y,
+                                const float *restrict target_x, const float *restrict target_y,
+                                const float *restrict air_mps, const uint8_t *restrict length_cm,
+                                const uint8_t *restrict max_length_cm, int32_t cols, float dt_s) {
     const float limit_sq = GRASS_MAX_LEAN_RAD * GRASS_MAX_LEAN_RAD;
     for (int32_t col = 0; col < cols; col++) {
         const float w = grass_frequency_rad_s((float)length_cm[col] * GRASS_M_PER_CM,
                                               (float)max_length_cm[col] * GRASS_M_PER_CM);
-        const float h = GRASS_DAMPING * w * dt_s, slowed = 1.0f / (1.0f + h);
+        const float damping = GRASS_DAMPING + GRASS_DAMPING_PER_MPS * air_mps[col];
+        const float h = damping * w * dt_s, slowed = 1.0f / (1.0f + h);
         const float keep = (1.0f - h) * slowed, pull = w * w * dt_s * slowed;
         const float to_x = target_x[col], to_y = target_y[col];
         const float vx = rate_x[col] * keep - (lean_x[col] - to_x) * pull;

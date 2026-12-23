@@ -1,22 +1,27 @@
-/* Grass on the 128 m world: the whole active rect sown with a meadow, the wide view at 1920x1080.
- */
+/* Grass on the 128 m world: the whole active rect sown with a meadow in a wind of 8 m/s, the wide
+ * view at 1920x1080. */
 #include "bench.h"
 
 #include "grass_draw.h"
+#include "grass_fixture.h"
 #include "grass_sow.h"
+#include "grass_wind.h"
 #include "sim.h"
 #include "view.h"
 
 #define SEED 7
 #define SCREEN_COLS 320 /* 1920x1080 in 6x12 cells */
 #define SCREEN_ROWS 90
+#define WINDY_STEPS 300 /* the meadow is drawn as the wind has bent it: longer lines, more ink */
 #define DEFAULT_CPM 16.0f
-#define STEP_BUDGET_US 150.0
+#define STEP_BUDGET_US 80.0
+#define WIND_BUDGET_US 120.0
 #define TOPDOWN_BUDGET_US 1200.0
 #define ANY_ZOOM_BUDGET_US 1500.0
 #define SIDE_BUDGET_US 400.0
 
 static const Vec2 FOCUS = { 64.0f, 64.0f }; /* the hill top; the active rect is inside the ground */
+static const Vec2 WIND_MPS = { 7.4f, 3.0f }; /* 8 m/s */
 static const Vec2 PLUCKED = { 0.5f, 0.2f };
 
 typedef struct {
@@ -39,6 +44,22 @@ BENCH(grass_step, "grass_step (49k tufts swaying)", BENCH_PART, STEP_BUDGET_US) 
             bench_begin(bench);
             grass_step(&meadow.sim.grass, SIM_DT_S);
             bench_end(bench);
+        }
+    }
+    meadow_free(&meadow);
+}
+
+/* a strong breeze with its gusts; the wind itself has a line of its own (bench_wind.c) */
+BENCH(grass_step_wind, "grass_step_wind (49k tufts, gusty 8 m/s)", BENCH_PART, WIND_BUDGET_US) {
+    Meadow meadow;
+    if (meadow_init(&meadow)) {
+        Sim *sim = &meadow.sim;
+        while (bench_next_frame(bench)) {
+            wind_step(&sim->wind, FOCUS, 0, SIM_DT_S);
+            bench_begin(bench);
+            grass_step_wind(&sim->grass, &sim->wind);
+            bench_end(bench);
+            grass_step(&sim->grass, SIM_DT_S);
         }
     }
     meadow_free(&meadow);
@@ -109,8 +130,10 @@ static bool meadow_init(Meadow *meadow) {
     }
     terrain_add_hill(&meadow->sim.terrain, FOCUS, 2.5f, 9.0f);
     grass_sow(&meadow->sim.grass, &meadow->sim.terrain);
-    ground_step(&meadow->sim.ground, FOCUS, &meadow->sim.clock);
-    grass_step(&meadow->sim.grass, SIM_DT_S);
+    wind_set_mean(&meadow->sim.wind, WIND_MPS);
+    for (int32_t i = 0; i < WINDY_STEPS; i++) {
+        sim_step(&meadow->sim, &(Input){ 0 });
+    }
     return true;
 }
 

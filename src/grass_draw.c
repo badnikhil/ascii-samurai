@@ -6,8 +6,9 @@
 #include "grass_blade.h"
 #include "hash.h"
 
-#define MIN_CPM 4.0f   /* zoomed out further than this a blade is less than a cell: a map */
-#define TALLEST_M 1.0f /* no blade reaches further than this from its foot */
+#define MIN_CPM 4.0f     /* zoomed out further than this a blade is less than a cell: a map */
+#define TALLEST_M 1.0f   /* no blade reaches further than this from its foot */
+#define SHORTEST_M 1e-3f /* added to a divisor, where a tuft of length 0 would make it 0 */
 #define SHARE_SALT 0x73686172u
 
 /* How many of a tuft's blades are drawn: all of them close up, half at the usual zoom, and fewer
@@ -26,10 +27,21 @@
 #define SIDE_FADE_M 3.0f   /* half brightness at this distance behind the cut */
 #define SIDE_DARKEST 0.25f /* a blade in front of lit earth is no black line */
 
-#define DARKEST_BLADE 0.40f   /* brightness of a blade of tone 0; 1 for tone 1 */
+#define DARKEST_BLADE 0.40f /* brightness of a blade of tone 0; 1 for tone 1 */
+/* The light comes from above, so a blade is as bright as the sky sees it broad: upright it shows
+ * its edge, bent over its whole face. This is what makes a gust visible from far; the side view
+ * shows only a strip of grass and needs more of it. */
+#define UPRIGHT_LIGHT 0.75f
+#define SIDE_UPRIGHT_LIGHT 0.45f
+#define LYING_LIGHT_PERCENT 130
+#define LYING_LIGHT (LYING_LIGHT_PERCENT / 100.0f)
+#define BRIGHTEST_COLOUR 188 /* the largest part of a colour in SPECIES_LOOK */
+#if BRIGHTEST_COLOUR * LYING_LIGHT_PERCENT > 255 * 100
+#error "a bright blade that lies flat runs over the 255 of a colour"
+#endif
 #define FOOT_BRIGHTNESS 0.45f /* of the tip's: light falls in from above */
 #define BROAD_ABOVE 0.4f      /* blades wider than this are heavy strokes, the others hairs */
-#define FLAT_COLS_PER_2_ROWS 5
+#define FLAT_COLS_PER_2_ROWS 9
 #define BLADES_PER_COVER (GRASS_CELL_BLADES / 255.0f) /* of the 255 steps of the cover */
 #define ROW_PART 256     /* cells of a row that are counted at a time */
 #define BATCH_BLADES 256 /* blades that are worked out at a time */
@@ -50,7 +62,7 @@ typedef struct {
 
 static const SpeciesLook SPECIES_LOOK[GRASS_SPECIES_COUNT] = {
     [GRASS_ZOYSIA] = { { 76, 158, 62 }, 2 }, /* short, but twenty times the shoots */
-    [GRASS_IMPERATA] = { { 88, 188, 66 }, 1 },
+    [GRASS_IMPERATA] = { { 88, BRIGHTEST_COLOUR, 66 }, 1 },
 };
 
 /* the glyphs of a piece that climbs one row: 0 a column to the west, 1 straight up, 2 to the east
@@ -58,7 +70,11 @@ static const SpeciesLook SPECIES_LOOK[GRASS_SPECIES_COUNT] = {
 typedef uint8_t StrokeGlyphs[3];
 static const StrokeGlyphs HAIR = { '\\' - GLYPH_FIRST, '|' - GLYPH_FIRST, '/' - GLYPH_FIRST };
 static const StrokeGlyphs BROAD = { GLYPH_STROKE_BACKSLASH, GLYPH_STROKE_BAR, GLYPH_STROKE_SLASH };
-static const uint8_t FLAT_GLYPH = '_' - GLYPH_FIRST; /* its ink spans the cell */
+/* A flat piece takes the one of two lines from edge to edge that is nearer to it: in the middle of
+ * the cell, or on its bottom edge. With one of them alone a meadow pressed flat turns into ruled
+ * lines a row apart. */
+static const uint8_t FLAT_MIDDLE = GLYPH_BOX_H, FLAT_LOW = '_' - GLYPH_FIRST;
+#define FLAT_LOW_FROM ((1 << FIXED_BITS) * 2 / 3) /* of a row, half way between the two */
 
 typedef struct { /* what a draw call reads and writes */
     const Grass *grass;
@@ -119,7 +135,7 @@ static float side_share(const ViewFrame *frame, float y);
 static void add_tuft(const Grass *grass, BladeBatch *batch, GroundCell cell, int32_t count);
 static GroundCell nearest_awake(const Grass *grass, GroundCell cell);
 static void draw_batch(const Canvas *c, BladeBatch *batch);
-static void shape_blades(BladeBatch *batch, uint32_t seed, float before_s);
+static void shape_blades(BladeBatch *batch, uint32_t seed, float before_s, float upright_light);
 static void stand_on_ground(const Canvas *c, BladeBatch *batch);
 static bool is_side_view(const ViewFrame *f);
 static void stand_in_side_view(const Canvas *c, BladeBatch *batch);
@@ -128,7 +144,7 @@ static void lay_strokes(StrokeBatch *restrict strokes, const BladeBatch *restric
 static void draw_stroke(Grid *grid, const BladeBatch *batch, const StrokeBatch *strokes, int32_t i);
 static int32_t fixed(float v);
 static int32_t fixed_floor(int32_t v);
-static uint8_t glyph_of_piece(const uint8_t *glyphs, Fixed2 piece, CellPos step);
+static uint8_t glyph_of_piece(const uint8_t *glyphs, Fixed2 piece, CellPos step, int32_t row_part);
 static Rgb shaded(Rgb colour, int32_t shade);
 
 void grass_shade_ground(const Grass *grass, const ViewFrame *frame, Grid *world) {
@@ -291,9 +307,10 @@ static void add_tuft(const Grass *grass, BladeBatch *batch, GroundCell cell, int
 
 static void draw_batch(const Canvas *c, BladeBatch *batch) {
     StrokeBatch strokes;
-    shape_blades(batch, c->grass->seed, c->before_s);
+    const bool is_side = is_side_view(c->frame);
+    shape_blades(batch, c->grass->seed, c->before_s, is_side ? SIDE_UPRIGHT_LIGHT : UPRIGHT_LIGHT);
     stand_on_ground(c, batch);
-    if (is_side_view(c->frame)) {
+    if (is_side) {
         stand_in_side_view(c, batch);
     }
     lay_strokes(&strokes, batch, c->frame, c->grid);
@@ -306,7 +323,7 @@ static void draw_batch(const Canvas *c, BladeBatch *batch) {
 
 /* PERF: gcc vectorises this loop and the one in lay_strokes. With the walk of draw_stroke in fixed
  * point the blades of a meadow went from 1.25 to 0.57 ms per frame, the picture the same. */
-static void shape_blades(BladeBatch *batch, uint32_t seed, float before_s) {
+static void shape_blades(BladeBatch *batch, uint32_t seed, float before_s, float upright_light) {
     const int32_t count = batch->count, iy = batch->iy;
     for (int32_t i = 0; i < count; i++) {
         const GrassShoots shoots = grass_shoots(batch->length_m[i], batch->full_length_m[i]);
@@ -321,7 +338,9 @@ static void shape_blades(BladeBatch *batch, uint32_t seed, float before_s) {
         batch->tip_north[i] = tip.north;
         batch->tip_up[i] = tip.up;
         batch->width[i] = blade.width;
-        batch->brightness[i] = lerpf(DARKEST_BLADE, 1, blade.tone);
+        const float upright = tip.up / (blade.length_m + SHORTEST_M);
+        const float light = lerpf(LYING_LIGHT, upright_light, upright * upright);
+        batch->brightness[i] = lerpf(DARKEST_BLADE, 1, blade.tone) * light;
     }
 }
 
@@ -428,15 +447,16 @@ static void draw_stroke(Grid *grid, const BladeBatch *batch, const StrokeBatch *
     int32_t shade = (int32_t)(FOOT_BRIGHTNESS * FULL_SHADE) + strokes->shade_step[i] / 2;
     for (int32_t left = strokes->pieces[i]; left > 0; left--) {
         const Fixed2 end = { at.col + piece.col, at.row + piece.row };
-        const CellPos cell = { fixed_floor(at.col + piece.col / 2),
-                               fixed_floor(at.row + piece.row / 2) };
+        const Fixed2 middle = { at.col + piece.col / 2, at.row + piece.row / 2 };
+        const CellPos cell = { fixed_floor(middle.col), fixed_floor(middle.row) };
         const int32_t index = cell.col + cell.row * grid->cols;
         if (grid_contains(grid, cell) && depth_m < grid->depth_m[index] &&
             (!(flags & CELL_GHOST) || view_ghost_keeps(cell))) {
             const CellPos step = { fixed_floor(end.col) - fixed_floor(at.col),
                                    fixed_floor(end.row) - fixed_floor(at.row) };
-            grid->cells[index] =
-                cell_glyph(glyph_of_piece(glyphs, piece, step), shaded(colour, shade));
+            const int32_t row_part = middle.row & ((1 << FIXED_BITS) - 1);
+            const uint8_t glyph = glyph_of_piece(glyphs, piece, step, row_part);
+            grid->cells[index] = cell_glyph(glyph, shaded(colour, shade));
             grid->depth_m[index] = depth_m;
             grid->flags[index] = flags;
         }
@@ -460,11 +480,12 @@ static int32_t fixed_floor(int32_t v) {
 
 /* A slight lean is a run of uprights with a slant wherever the line changes column, and one that is
  * nearly flat is a run of flat strokes with a slant wherever it changes row, so it stays joined.
- * piece: what it covers; step: from the cell of its start to the cell of its end. */
-static uint8_t glyph_of_piece(const uint8_t *glyphs, Fixed2 piece, CellPos step) {
+ * piece: what it covers; step: from the cell of its start to the cell of its end; row_part: how far
+ * down the cell its middle is, in fixed point. */
+static uint8_t glyph_of_piece(const uint8_t *glyphs, Fixed2 piece, CellPos step, int32_t row_part) {
     const bool is_flat = 2 * abs(piece.col) > FLAT_COLS_PER_2_ROWS * abs(piece.row);
     if (is_flat && step.row == 0) {
-        return FLAT_GLYPH;
+        return row_part < FLAT_LOW_FROM ? FLAT_MIDDLE : FLAT_LOW;
     }
     const int32_t across = is_flat ? (piece.col > 0 ? 1 : -1) : (step.col > 0) - (step.col < 0);
     return glyphs[1 + (piece.row > 0 ? -across : across)]; /* row > 0: it bends down */
