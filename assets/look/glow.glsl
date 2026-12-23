@@ -13,6 +13,6 @@ out vec4 outColour;
 void main() {
     vec3 seen = max(texture(uPicture, vUv).rgb, 0.0);
     float level = luminance(seen);
-    outColour = vec4(min(seen * smoothstep(0.42, 1.1, level), 6.0), 1.0);
+    outColour = vec4(min(seen * smoothstep(0.75, 1.7, level), 6.0), 1.0);
 }
 #endif

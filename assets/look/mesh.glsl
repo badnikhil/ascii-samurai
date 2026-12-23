@@ -31,7 +31,7 @@ void main() {
     float open = contact_at(vPos, normal) * 0.5 + 0.5;
     vec3 light = light_on(vPos, normal, open);
     vec3 colour = stuff_colour(vStuff, vPlace);
-    float mass = vStuff == FACE || vStuff == SKIN ? 0.62 : 0.26;
+    float mass = vStuff == FACE || vStuff == SKIN ? 0.60 : 0.055;
     outColour = vec4(haze(colour * light * (has(FILL) ? mass : 0.0), vPos), 1.0);
 }
 #endif

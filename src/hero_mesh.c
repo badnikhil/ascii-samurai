@@ -21,7 +21,7 @@
 static const Vec2 LETTER_M = { 0.0215f, 0.0350f };
 static const Vec2 FINE_LETTER_M = { 0.0150f, 0.0240f }; /* face, hands, collar */
 
-#define PLEAT_DEEP_M 0.020f      /* at the hem */
+#define PLEAT_DEEP_M 0.026f      /* at the hem */
 #define PLEAT_AT_WAIST 0.25f     /* of that */
 #define PLEAT_TURNS_AT 0.72f     /* a knife pleat: a long slope and a short one */
 #define SLEEVE_HALF_THICK_M 0.022f /* the bag of a sleeve, in its middle */
@@ -37,6 +37,10 @@ typedef struct { /* what every part needs */
     float alpha;
     uint32_t next_seed;
 } Tailor;
+
+/* Her legs under the hakama: seen only when it flies up. Slimmer than the cloth takes them for, or
+ * they would come through it. */
+#define LEGS_SLIMMER 0.82f
 
 /* Her hair over the brow and beside her cheeks; not in hero_body.h, whose shapes are what cloth
  * lies against. Places turn with the head: forward, left, up from the middle of the skull. */
@@ -56,6 +60,7 @@ static const struct {
 static void add_trunk(Tailor *t, const BodyStack *stack);
 static void add_ovals(Tailor *t);
 static void add_rods(Tailor *t);
+static float slimmer(BodyStuff stuff);
 static void add_locks(Tailor *t);
 static void add_outfit(Tailor *t, const HeroCloth *outfit);
 static void add_hakama(Tailor *t, const HeroCloth *outfit);
@@ -130,7 +135,8 @@ static void add_ovals(Tailor *t) {
         const BodyOval *part = &BODY_OVALS[i];
         const bool is_face = part->stuff == STUFF_SKIN;
         for (int32_t side = 0; side < body_sides(part->twice); side++) {
-            add_oval(t, body_point(t->pose, &part->middle, side), part->half,
+            add_oval(t, body_point(t->pose, &part->middle, side),
+                     vec3_scale(part->half, slimmer(part->stuff)),
                      &t->pose->axes[part->middle.turn],
                      (uint8_t)(is_face ? STUFF_FACE : part->stuff));
         }
@@ -145,9 +151,14 @@ static void add_rods(Tailor *t) {
         }
         for (int32_t side = 0; side < body_sides(part->twice); side++) {
             add_rod(t, body_point(t->pose, &part->a, side), body_point(t->pose, &part->b, side),
-                    part->radius_a_m, part->radius_b_m, (uint8_t)part->stuff);
+                    part->radius_a_m * slimmer(part->stuff),
+                    part->radius_b_m * slimmer(part->stuff), (uint8_t)part->stuff);
         }
     }
+}
+
+static float slimmer(BodyStuff stuff) {
+    return stuff == STUFF_LEGGINGS ? LEGS_SLIMMER : 1;
 }
 
 static void add_locks(Tailor *t) {

@@ -7,6 +7,8 @@
 
 static Vec3 net_point(const MeshNet *net, int32_t col, int32_t row);
 static Vec3 normal_at(const MeshNet *net, int32_t col, int32_t row);
+static void measure_down(const MeshNet *net, float *out_share);
+static float row_at(const float *share, int32_t rows, float v);
 static int32_t clamp_row(const MeshNet *net, int32_t row);
 
 bool mesh_init(SolidMesh *mesh, int32_t vertices, int32_t indices, int32_t letters) {
@@ -74,13 +76,15 @@ void mesh_add_letters(SolidMesh *mesh, const MeshNet *net, Vec2 cell_m) {
         mesh->left_out++;
         return;
     }
+    float share[MESH_RINGS_MAX];
+    measure_down(net, share);
     const float du = 0.5f / (float)net->cols, dv = 0.5f / (float)net->rows;
     const Vec2 half_m = { 0.5f * net->size_m.x / (float)cols, 0.5f * net->size_m.y / (float)rows };
     for (int32_t row = 0; row < rows; row++) {
         for (int32_t col = 0; col < cols; col++) {
             const float half = net->closed ? 0.5f * (float)(row & 1) : 0.0f;
             const float u = ((float)col + 0.5f + half) / (float)cols;
-            const float v = ((float)row + 0.5f) / (float)rows;
+            const float v = row_at(share, net->rows, ((float)row + 0.5f) / (float)rows);
             const Vec3 across =
                 vec3_sub(mesh_net_at(net, u + du, v), mesh_net_at(net, u - du, v));
             const Vec3 down = vec3_sub(mesh_net_at(net, u, v + dv), mesh_net_at(net, u, v - dv));
@@ -118,6 +122,33 @@ Vec3 mesh_net_at(const MeshNet *net, float u, float v) {
     const Vec3 below =
         vec3_lerp(net_point(net, col, row + 1), net_point(net, col + 1, row + 1), along);
     return vec3_lerp(above, below, y - (float)row);
+}
+
+/* How far down the net each row of points lies, as a share of the whole length: the rows of a pipe
+ * with round ends are close together there, and its letters must not be. */
+static void measure_down(const MeshNet *net, float *out_share) {
+    out_share[0] = 0;
+    for (int32_t row = 1; row < net->rows; row++) {
+        float step_m = 0;
+        for (int32_t col = 0; col < net->cols; col += 1 + net->cols / 4) {
+            step_m += vec3_len(vec3_sub(net_point(net, col, row), net_point(net, col, row - 1)));
+        }
+        out_share[row] = out_share[row - 1] + step_m;
+    }
+    const float whole_m = fmaxf(out_share[net->rows - 1], 1e-9f);
+    for (int32_t row = 1; row < net->rows; row++) {
+        out_share[row] /= whole_m;
+    }
+}
+
+/* the net's own v, 0..1, of the place a share v of its length down */
+static float row_at(const float *share, int32_t rows, float v) {
+    int32_t row = 1;
+    while (row < rows - 1 && share[row] < v) {
+        row++;
+    }
+    const float step = fmaxf(share[row] - share[row - 1], 1e-9f);
+    return ((float)(row - 1) + clampf((v - share[row - 1]) / step, 0, 1)) / (float)(rows - 1);
 }
 
 static Vec3 net_point(const MeshNet *net, int32_t col, int32_t row) {

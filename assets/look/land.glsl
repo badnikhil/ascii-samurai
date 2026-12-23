@@ -73,11 +73,11 @@ void main() {
     }
     float glyph = ramp_pick(3, level * (0.55 + 0.35 * grain) * wave, grain * 3.0 - 1.5);
     float ink = has(LETTERS) ? ink_at(glyph, vec2(at.x, 1.0 - at.y)) : 0.0;
-    vec3 seen = colour * light * wave;
-    vec3 mass = has(FILL) ? seen * 0.30 : vec3(0.0);
+    vec3 seen = colour * light * wave * mix(1.0, 0.55, grassy);
+    vec3 mass = has(FILL) ? seen * 0.06 : vec3(0.0);
     // tiny in the distance: what is left of the letters is their mean
     float flat_ = smoothstep(0.35, 0.08, dot(way, normal)) * 0.6;
-    vec3 out_ = mix(mass, seen * (0.75 + 0.9 * grain), mix(ink, 0.35, flat_));
+    vec3 out_ = mix(mass, seen * (0.75 + 0.9 * grain), mix(ink, 0.22, flat_));
     outColour = vec4(haze(out_, vPos), 1.0);
 }
 #endif

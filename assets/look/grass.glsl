@@ -24,7 +24,7 @@ void main() {
     float far = length(root - eye.xyz);
     float share = float(blade) / float(uBlades);
     float grown = 1.0 - smoothstep(0.7, 1.0, share + smoothstep(uThin.x, uThin.y, far) * 0.75);
-    if (grown <= 0.0) return;
+    if (grown <= 0.0 || far < 0.9) return;
     float tall = tuft.g * 2.55 * mix(0.55, 1.12, unit(hash_u(most))) * mix(0.35, 1.0, grown);
 
     vec2 lean, lies = vec2(0.0);
@@ -54,22 +54,20 @@ void main() {
     vec3 look = normalize(uPass == 0 ? eye.xyz - a : to_light.xyz);
     vec3 side = normalize(cross(way, look));
     float px = far / screen.z;
-    float wide = max(0.017 * (0.8 + 0.5 * tall), 3.4 * px);
+    float wide = max(0.0135 * (0.8 + 0.5 * tall) * (1.15 - 0.22 * float(part)), 3.0 * px);
     if (uPass != 0) wide = 0.012;
     bool is_tip = part == PARTS - 1;
     // the white heads of the tall grass, and what is a flower in the turf
     float head = unit(hash_u(seed ^ 0x1234u));
-    bool is_head = has(FLOWERS) && is_tip && head < (tuft.g > 0.12 ? 0.075 : 0.030) && uPass == 0;
+    bool is_head = has(FLOWERS) && is_tip && head < (tuft.g > 0.12 ? 0.030 : 0.016) && uPass == 0;
 
     const vec2 CORNER[6] = vec2[](vec2(-1, 0), vec2(1, 0), vec2(1, 1), vec2(-1, 0), vec2(1, 1), vec2(-1, 1));
     vec2 c = CORNER[corner];
     vec3 pos = a + way * seg * (c.y * 1.12 - 0.06) + side * c.x * wide;
     vAt = vec2(c.x * 0.5 + 0.5, 1.0 - c.y);
-    //                 l   |   /   )      '   ,   i
-    vGlyph = is_tip ? float(int[](92, 73, 7, 91)[int(more >> 8 & 3u)]) : float(int[](91, 76, 92, 91)[int(more >> 10 & 3u)]);
-    vGlyph = is_tip ? (((more >> 8) & 3u) == 0u ? 73.0 : 92.0) : 92.0;
+    vGlyph = 92.0;
     if (is_head) {
-        float r = max(0.028, 5.0 * px);
+        float r = max(0.019, 4.2 * px);
         pos = a + way * seg + (side * c.x + cross(look, side) * (c.y * 2.0 - 1.0)) * r;
         vGlyph = head < 0.02 ? 79.0 : 10.0;
     }
@@ -77,7 +75,7 @@ void main() {
     if (uPass != 0) return;
 
     float along = (float(part) + c.y) / float(PARTS);
-    vec3 young = vec3(0.095, 0.30, 0.045), dry = vec3(0.44, 0.40, 0.10), deep = vec3(0.022, 0.125, 0.052);
+    vec3 young = vec3(0.125, 0.235, 0.030), dry = vec3(0.40, 0.33, 0.085), deep = vec3(0.032, 0.090, 0.026);
     float hue = unit(seed ^ 0xabcu);
     float field = unit(hash_at(ivec2(floor((xy + origin.xy) / 2.5)), 9u));
     vec3 colour = mix(deep, young, smoothstep(0.1, 0.8, hue * 0.7 + field * 0.3));
@@ -89,7 +87,7 @@ void main() {
     float through = 0.5 * pow(max(dot(normalize(a - eye.xyz), to_light.xyz), 0.0), 3.0);
     float up_ = max(to_light.z, 0.12);
     vec3 light = direct.rgb * lit * (0.35 + 0.65 * up_) * (sheen + through) + sky.rgb * (0.45 + 0.4 * sheen);
-    float height_light = mix(0.05, 1.0, along * along) * mix(0.35, 1.0, open);
+    float height_light = mix(0.03, 1.0, along * along) * mix(0.35, 1.0, open);
     vec3 seen = colour * light * height_light * 1.9;
     if (is_tip) seen += vec3(0.75, 0.85, 0.45) * direct.rgb * lit * pow(sheen * 0.62, 4.0) * along * 0.42;
     if (is_head) seen = (tuft.g > 0.12 ? vec3(0.95, 0.93, 0.80) : hue < 0.5 ? vec3(0.95, 0.75, 0.25) : vec3(0.85, 0.86, 0.95))

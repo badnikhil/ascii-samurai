@@ -10,8 +10,8 @@
 #define HUE_KEPT 0.55f /* of the colours of the light; the rest is white */
 #define NIGHT_BLUE_R 0.62f
 #define NIGHT_BLUE_B 1.55f
-#define AIR_LEVEL 0.16f /* the air at the horizon, on the same scale: the picture is dark */
-#define ZENITH_LEVEL 0.045f
+#define AIR_LEVEL 0.045f /* the air at the horizon, on the same scale: the picture is dark */
+#define ZENITH_LEVEL 0.006f
 
 static Rgbf towards_white(Rgbf hue, float kept);
 
