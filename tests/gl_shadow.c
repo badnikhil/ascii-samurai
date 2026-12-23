@@ -7,8 +7,11 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <GL/glcorearb.h>
+
 #include "glr.h"
 #include "hidden_gl.h"
+#include "noise.h"
 #include "view_layers.h"
 
 #define COLS 160 /* the world grid; its cells are 6x12 px */
@@ -48,8 +51,12 @@ static void look_north(Field *field, Vec3 west_top, float cell_m);
 static void light_from(Field *field, float altitude_deg, float azimuth_deg);
 static void add_post(Field *field, Vec2 at, float radius_m, float height_m);
 static void raise_ridge(Field *field);
+static void roughen_land(Field *field);
 static bool draw(Field *field);
 static Rgb pixel_at(const Field *field, Vec3 at);
+static Rgb cell_pixel(CellPos cell);
+static float lit_of(Rgb pixel);
+static int32_t first_dark_px(int32_t row);
 static float lit_at(const Field *field, Vec3 at);
 static float where_lit(const Field *field, Vec3 from, Vec3 step, float part);
 
@@ -123,6 +130,118 @@ TEST_F(Field, ridge_throws_its_shadow_over_the_valley_behind_it) {
                20 + 4 / tanf(30 * DEG), 0.3f);
     CHECK_NEAR(lit_at(fixture, (Vec3){ 28, 32, 0 }), 1, 0.02f);
     CHECK_NEAR(lit_at(fixture, (Vec3){ 18.5f, 32, 0 }), 1, 0.02f);
+}
+
+/* the same ridge 40 m away, by a light 3 degrees high */
+TEST_F(Field, distant_ridge_still_shades) {
+    raise_ridge(fixture);
+    look_down(fixture, (Vec2){ 52, 36 }, 0.05f);
+    light_from(fixture, 3, 270);
+    REQUIRE(draw(fixture));
+    CHECK(lit_at(fixture, (Vec3){ 59, 32, 0 }) < 0.02f);
+}
+
+/* the land is sent again when it has changed, and not only at the start */
+TEST_F(Field, land_that_rises_throws_a_shadow_from_then_on) {
+    look_down(fixture, (Vec2){ 16, 36 }, 0.05f);
+    light_from(fixture, 30, 270);
+    REQUIRE(draw(fixture));
+    CHECK_NEAR(lit_at(fixture, (Vec3){ 24, 32, 0 }), 1, 0.02f);
+    raise_ridge(fixture);
+    REQUIRE(draw(fixture));
+    CHECK(lit_at(fixture, (Vec3){ 24, 32, 0 }) < 0.02f);
+}
+
+/* from close by to the whole map: cells of 3 cm to 60 cm, the light 12 degrees high */
+TEST_F(Field, level_ground_does_not_shade_itself_at_any_zoom) {
+    static const float CELLS_M[] = { 0.03125f, 0.125f, 0.3f, 0.6f };
+    for (int32_t i = 0; i < 4; i++) {
+        look_down(fixture, (Vec2){ 32 - 40 * CELLS_M[i], 32 + 40 * CELLS_M[i] }, CELLS_M[i]);
+        light_from(fixture, 12, 250);
+        REQUIRE(draw(fixture));
+        CHECK_NEAR(lit_at(fixture, (Vec3){ 32, 32, 0 }), 1, 0.02f);
+    }
+}
+
+/* Slopes that shade themselves under a low sun, one second of the day after the other: no cell
+ * goes on and off. */
+TEST_F(Field, rough_land_does_not_sparkle_while_the_sun_sinks) {
+    enum { FRAMES = 60 };
+    static float last[ROWS * FINE_SCALE][COLS * FINE_SCALE];
+    roughen_land(fixture);
+    float most = 0;
+    int32_t in_shadow = 0;
+    for (int32_t i = 0; i < FRAMES; i++) {
+        look_down(fixture, (Vec2){ 24, 40 }, 0.0625f);
+        light_from(fixture, 8 - 0.004f * (float)i, 290);
+        REQUIRE(draw(fixture));
+        for (int32_t row = 0; row < ROWS * FINE_SCALE; row++) {
+            for (int32_t col = 0; col < COLS * FINE_SCALE; col++) {
+                const float now = lit_of(cell_pixel((CellPos){ col, row }));
+                most = fmaxf(most, i > 0 ? fabsf(now - last[row][col]) : 0);
+                in_shadow += now < 0.1f;
+                last[row][col] = now;
+            }
+        }
+    }
+    const float shaded = (float)in_shadow / (FRAMES * ROWS * COLS * FINE_SCALE * FINE_SCALE);
+    CHECK(shaded > 0.1f && shaded < 0.8f);
+    CHECK(most < 0.15f);
+}
+
+/* as in the game: a cell is twice as deep, north to south, as it is wide */
+TEST_F(Field, thin_slanting_shadow_does_not_break_into_dashes) {
+    look_down(fixture, (Vec2){ 28, 36 }, 0.03125f);
+    fixture->shadows->per_row = (Vec3){ 0, -0.0625f, 0 };
+    light_from(fixture, 90, 0);
+    shadow_add_rod(fixture->shadows, (Vec3){ 29, 31.8f, 1 }, 0.015f, (Vec3){ 33, 32.9f, 1 },
+                   0.015f);
+    REQUIRE(draw(fixture));
+    float darkest = 1, palest = 0;
+    for (int32_t i = 0; i < 100; i++) { /* across the shadow at each place along it */
+        const Vec3 on =
+            vec3_lerp((Vec3){ 29.3f, 31.8825f, 0 }, (Vec3){ 32.7f, 32.8175f, 0 }, (float)i / 99);
+        float least = 1;
+        for (int32_t k = -4; k <= 4; k++) {
+            least = fminf(least, lit_at(fixture, vec3_add(on, (Vec3){ 0, 0.02f * (float)k, 0 })));
+        }
+        darkest = fminf(darkest, least);
+        palest = fmaxf(palest, least);
+    }
+    CHECK(palest - darkest < 0.25f);
+}
+
+/* a post and a rod 2 m over the ground, light 45 degrees high: it is light under them */
+TEST_F(Field, floating_thing_shades_the_ground_only_where_its_shadow_falls) {
+    look_down(fixture, (Vec2){ 28, 36 }, 0.05f);
+    light_from(fixture, 45, 90);
+    const Shape post = shape_post((Vec3){ 34, 33, 2 }, 0.2f, 1);
+    shadow_add_shape(fixture->shadows, &post);
+    shadow_add_rod(fixture->shadows, (Vec3){ 34, 31, 2 }, 0.2f, (Vec3){ 34, 31, 3 }, 0.2f);
+    REQUIRE(draw(fixture));
+    for (float y_m = 31; y_m < 34; y_m += 2) {
+        CHECK_NEAR(lit_at(fixture, (Vec3){ 33, y_m, 0 }), 1, 0.02f);
+        CHECK(lit_at(fixture, (Vec3){ 31.5f, y_m, 0 }) < 0.02f);
+        CHECK_NEAR(lit_at(fixture, (Vec3){ 30.4f, y_m, 0 }), 1, 0.02f);
+    }
+}
+
+/* 2 m from south to north and 0.4 m thick: its shadow to the west is 2 m wide, to the south 0.4 */
+TEST_F(Field, wall_has_length_and_thickness) {
+    for (int32_t i = 0; i < 2; i++) {
+        look_down(fixture, (Vec2){ 28, 36 }, 0.05f);
+        light_from(fixture, 45, i ? 0 : 90);
+        const Shape wall = shape_wall((Vec3){ 32, 32, 0 }, (Vec2){ 0.2f, 1 }, 2);
+        shadow_add_shape(fixture->shadows, &wall);
+        REQUIRE(draw(fixture));
+        const Vec3 behind = i ? (Vec3){ 32, 30.5f, 0 } : (Vec3){ 31.2f, 32, 0 };
+        const Vec3 along = i ? (Vec3){ 0.2f, 0, 0 } : (Vec3){ 0, 1, 0 };
+        for (float side = -1; side < 2; side += 2) {
+            CHECK(lit_at(fixture, vec3_add(behind, vec3_scale(along, 0.7f * side))) < 0.05f);
+            CHECK(lit_at(fixture, vec3_add(behind, vec3_scale(along, side * (i ? 1.5f : 1.1f)))) >
+                  0.95f);
+        }
+    }
 }
 
 /* five frames of the game's sun at a time: the edge of the shadow draws back over a place, it does
@@ -210,6 +329,88 @@ TEST_F(Field, cut_earth_of_the_side_view_is_dark_under_a_thing_and_less_with_dep
     CHECK_NEAR(lit_at(fixture, (Vec3){ 32, 32, -0.18f }), 0.5f, 0.2f);
     CHECK_NEAR(lit_at(fixture, (Vec3){ 32, 32, -0.5f }), 1, 0.02f);
     CHECK_NEAR(lit_at(fixture, (Vec3){ 30, 32, -0.03f }), 1, 0.02f);
+}
+
+/* what throws its shadow 8 m beside the line on which the earth is cut is not seen on it, or she
+ * would stand in the shadow of every tree in the picture */
+TEST_F(Field, cut_earth_shows_no_shadow_that_falls_far_from_the_line) {
+    for (int32_t i = 0; i < 4; i++) {
+        look_north(fixture, (Vec3){ 28, 32, 2 }, 0.03125f);
+        light_from(fixture, 60, 90);
+        const float y_m = i < 2 ? 32 : 40;
+        const Shape post = shape_post((Vec3){ 33, y_m, 0 }, 0.3f, 2);
+        if (i % 2) {
+            shadow_add_shape(fixture->shadows, &post);
+        } else {
+            shadow_add_rod(fixture->shadows, (Vec3){ 33, y_m, 0 }, 0.3f, (Vec3){ 33, y_m, 2 },
+                           0.3f);
+        }
+        REQUIRE(draw(fixture));
+        const float lit = lit_at(fixture, (Vec3){ 32.4f, 32, -0.03f });
+        CHECK(y_m > 32 ? lit > 0.98f : lit < 0.1f);
+    }
+}
+
+/* The side view shows the land behind the cut a row of posts at a time. On a slope of 1 in 2 the
+ * edge of a shadow that runs north-east has to move with every cell upwards. */
+TEST_F(Field, shadow_on_the_slope_behind_the_cut_has_no_steps) {
+    for (int32_t i = 0; i < LAND_POSTS * LAND_POSTS; i++) {
+        land_m[i] = fmaxf((float)(i / LAND_POSTS) - 32, 0) * 0.5f;
+    }
+    fixture->shadows->posts_hash++;
+    fixture->shadows->highest_m = 16;
+    look_north(fixture, (Vec3){ 28, 32, 3 }, 0.03125f);
+    light_from(fixture, 50, 225);
+    Grid *world = &fixture->out.world;
+    for (int32_t i = 0; i < world->cols * world->rows; i++) {
+        const float up_m = 3 - ((float)(i / world->cols) + 0.5f) * 2 * 0.03125f;
+        world->depth_m[i] = up_m > 0 ? 32 + ceilf(up_m * 2) : 32;
+        world->depth_m[i] -= 32; /* counted from the plane through the corner */
+    }
+    /* a wall whose western edge the light passes at x = 26 + (y - 26) */
+    const Shape wall = shape_wall((Vec3){ 36, 26, 0 }, (Vec2){ 10, 0.05f }, 30);
+    shadow_add_shape(fixture->shadows, &wall);
+    REQUIRE(draw(fixture));
+    float edge_m[2];
+    for (int32_t i = 0; i < 2; i++) { /* 0.2 m and 0.8 m north of the same post row */
+        edge_m[i] = 28;
+        const float up_m = i ? 0.9f : 0.6f;
+        while (edge_m[i] < 38 && lit_at(fixture, (Vec3){ edge_m[i], 32, up_m }) > 0.5f) {
+            edge_m[i] += 0.01f;
+        }
+    }
+    CHECK_NEAR(edge_m[1] - edge_m[0], 0.6f, 0.1f);
+}
+
+/* the ground scrolls by parts of a cell and its shadow with it */
+TEST_F(Field, shadow_scrolls_with_the_ground) {
+    look_down(fixture, (Vec2){ 24, 36 }, 0.05f);
+    light_from(fixture, 90, 0);
+    add_post(fixture, (Vec2){ 32, 32 }, 1, 2);
+    REQUIRE(draw(fixture));
+    const int32_t row = 80 * FINE_H + FINE_H / 2; /* y = 32 */
+    const int32_t still = first_dark_px(row);
+    fixture->frame.layers[0].scroll_cells = (Vec2){ 0.9f, 0 };
+    REQUIRE(draw(fixture));
+    CHECK_NEAR(still - first_dark_px(row), 0.9f * CELL_W, 1);
+}
+
+/* every texture of the renderer, the shadows' too: in the same context there is none left */
+TEST_F(Field, shutdown_leaves_no_texture_behind) {
+    GLboolean (*is_texture)(GLuint) = NULL;
+    void *const found = platform_gl_proc("glIsTexture");
+    memcpy(&is_texture, &found, sizeof is_texture); /* ISO C has no cast to a function */
+    REQUIRE(is_texture != NULL);
+    int32_t while_open = 0, after = 0;
+    for (GLuint name = 1; name < 100; name++) {
+        while_open += is_texture(name);
+    }
+    glr_shutdown();
+    for (GLuint name = 1; name < 100; name++) {
+        after += is_texture(name);
+    }
+    CHECK(while_open >= 14 && fixture->gl_open);
+    CHECK_INT(after, 0);
 }
 
 /* her own limbs do not darken her, a wall does */
@@ -332,6 +533,17 @@ static void raise_ridge(Field *field) {
     field->shadows->highest_m = 4;
 }
 
+/* waves of 0.5 m, the way worn hills are rough */
+static void roughen_land(Field *field) {
+    for (int32_t y = 0; y < LAND_POSTS; y++) {
+        for (int32_t x = 0; x < LAND_POSTS; x++) {
+            land_m[y * LAND_POSTS + x] = 2 * noise2((float)x * 0.23f, (float)y * 0.23f, 1);
+        }
+    }
+    field->shadows->posts_hash++;
+    field->shadows->highest_m = 2;
+}
+
 static bool draw(Field *field) {
     field->frame.lit = true;
     field->frame.grade = field->grade;
@@ -358,14 +570,32 @@ static Rgb pixel_at(const Field *field, Vec3 at) {
     if (col < 0 || row < 0 || col >= FB_W / FINE_W || row >= FB_H / FINE_H) {
         return (Rgb){ 0, 0, 0 };
     }
+    return cell_pixel((CellPos){ col, row });
+}
+
+/* the middle of a cell of the figure grid */
+static Rgb cell_pixel(CellPos cell) {
     const uint8_t *p =
-        &pixels[((row * FINE_H + FINE_H / 2) * FB_W + col * FINE_W + FINE_W / 2) * 3];
+        &pixels[((cell.row * FINE_H + FINE_H / 2) * FB_W + cell.col * FINE_W + FINE_W / 2) * 3];
     return (Rgb){ p[0], p[1], p[2] };
 }
 
-/* undoes the display curve and the roll-off x (1 + x / 64) / (1 + x) of white in light x = 1 */
+/* in a row of pixels, from the left; FB_W: none is */
+static int32_t first_dark_px(int32_t row) {
+    int32_t x = 0;
+    while (x < FB_W && pixels[(row * FB_W + x) * 3] > 90) {
+        x++;
+    }
+    return x;
+}
+
 static float lit_at(const Field *field, Vec3 at) {
-    return powf((float)pixel_at(field, at).g / 255, 2.2f) / (65.0f / 128);
+    return lit_of(pixel_at(field, at));
+}
+
+/* undoes the display curve and the roll-off x (1 + x / 64) / (1 + x) of white in light x = 1 */
+static float lit_of(Rgb pixel) {
+    return powf((float)pixel.g / 255, 2.2f) / (65.0f / 128);
 }
 
 /* how far along the steps so much of the light first arrives; -1: nowhere in 2000 steps */
