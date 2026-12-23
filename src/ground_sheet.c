@@ -8,6 +8,7 @@
 
 #define HEIGHT_COLS (GROUND_LOOK_COLS + 2) /* one more on each side, for the slope */
 #define NO_POST INT32_MIN                  /* and no row */
+#define POST_ROWS 4                        /* one south of the near post, two north of it */
 #define BROOK_REACH 2 /* posts south and north of the nearest one: one to blend, one to bend */
 #define BROOK_ROWS (2 * BROOK_REACH + 1)
 #define BEND_SIZE_M 9.0f /* the streams wind a little between the posts they run along */
@@ -20,12 +21,14 @@ typedef struct { /* the ground along some columns, on its way from south to nort
     const Terrain *terrain;
     LookLattice lattice;
     int32_t col, cols, stride; /* the first column worked out, how many, and from one to the next */
-    int32_t near_post;         /* the terrain row of posts[0] */
+    int32_t near_post;         /* the terrain row of posts[1] */
     int32_t brook_post;        /* the terrain row of brooks[BROOK_REACH] */
-    float posts[2][HEIGHT_COLS];                /* heights on two terrain rows */
-    float brooks[BROOK_ROWS][GROUND_LOOK_COLS]; /* 4th roots of the catchments on some of them */
-    float bend_m[GROUND_LOOK_COLS];             /* how far north the streams are moved */
-    float heights[3][HEIGHT_COLS];              /* of three rows of cells */
+    float posts[POST_ROWS][HEIGHT_COLS];          /* heights on some terrain rows, */
+    float post_rise[POST_ROWS][GROUND_LOOK_COLS]; /* and how far they rise over a metre east */
+    float brooks[BROOK_ROWS][GROUND_LOOK_COLS];   /* 4th roots of the catchments on some of them */
+    float bend_m[GROUND_LOOK_COLS];               /* how far north the streams are moved */
+    float heights[3][HEIGHT_COLS];                /* of three rows of cells */
+    float rise_north[GROUND_LOOK_COLS], rise_east[GROUND_LOOK_COLS];
     float stream_root_m[GROUND_LOOK_COLS];
     LookMemory memory;
 } Swath;
@@ -43,7 +46,8 @@ static void work_out_cut(GroundSheet *sheet, SheetRect rect);
 static int32_t stride_of(const LookLattice *lattice);
 static void work_out_swath(GroundSheet *sheet, const Terrain *t, SheetRect rect);
 static void lay_heights(Swath *swath, int32_t row, float *out_heights);
-static void lay_posts(const Swath *swath, int32_t post, float *out_heights);
+static void lay_posts(Swath *swath, int32_t near_post);
+static void lay_rise(Swath *swath, int32_t row);
 static void lay_streams(Swath *swath, int32_t row);
 static void lay_brooks(const Swath *swath, int32_t post, float *out_brooks);
 static Blend blend_at(float from_middle);
@@ -170,9 +174,12 @@ static void work_out_swath(GroundSheet *sheet, const Terrain *t, SheetRect rect)
     lay_heights(&swath, rect.row1, south);
     lay_heights(&swath, rect.row1 - 1, here);
     for (int32_t row = rect.row1 - 1; row >= rect.row0; row--) {
+        lay_rise(&swath, row); /* before the posts go on to the next row */
         lay_heights(&swath, row - 1, north);
         lay_streams(&swath, row);
-        const LookRelief relief = { south, here, north, swath.stream_root_m };
+        const LookRelief relief = { south,           here,
+                                    north,           swath.rise_north,
+                                    swath.rise_east, swath.stream_root_m };
         LookCode codes[GROUND_LOOK_COLS];
         ground_look_row(&swath.lattice, t->sea_level_m,
                         (LookSpan){ swath.col, row, swath.cols, stride }, &relief, &swath.memory,
@@ -195,27 +202,59 @@ static void work_out_swath(GroundSheet *sheet, const Terrain *t, SheetRect rect)
  * PERF: 0.100 ms -> 0.040 ms for a whole picture against calling terrain_height per cell. */
 static void lay_heights(Swath *swath, int32_t row, float *out_heights) {
     const float y = ground_y(swath, row);
-    const int32_t near_post = (int32_t)y;
-    if (near_post != swath->near_post) {
-        /* the rows go north one at a time, so the far posts usually become the near ones */
-        if (near_post == swath->near_post + 1) {
-            memcpy(swath->posts[0], swath->posts[1], sizeof swath->posts[0]);
-        } else {
-            lay_posts(swath, near_post, swath->posts[0]);
-        }
-        lay_posts(swath, near_post + 1, swath->posts[1]);
-        swath->near_post = near_post;
-    }
-    const float along = y - (float)near_post;
+    lay_posts(swath, (int32_t)y);
+    const float along = y - (float)swath->near_post;
     for (int32_t i = 0; i < swath->cols + 2; i++) {
-        out_heights[i] = lerpf(swath->posts[0][i], swath->posts[1][i], along);
+        out_heights[i] = lerpf(swath->posts[1][i], swath->posts[2][i], along);
     }
 }
 
-static void lay_posts(const Swath *swath, int32_t post, float *out_heights) {
-    for (int32_t i = 0; i < swath->cols + 2; i++) {
-        const float x = look_x(&swath->lattice, swath->col + (i - 1) * swath->stride);
-        out_heights[i] = terrain_height(swath->terrain, x, (float)post);
+static void lay_posts(Swath *swath, int32_t near_post) {
+    if (near_post == swath->near_post) {
+        return;
+    }
+    int32_t known = 0;
+    /* the rows go north one at a time, so most of the posts are usually known */
+    if (near_post == swath->near_post + 1) {
+        known = POST_ROWS - 1;
+        memmove(swath->posts[0], swath->posts[1], (size_t)known * sizeof swath->posts[0]);
+        memmove(swath->post_rise[0], swath->post_rise[1],
+                (size_t)known * sizeof swath->post_rise[0]);
+    }
+    for (int32_t k = known; k < POST_ROWS; k++) {
+        const float y = (float)(near_post - 1 + k);
+        for (int32_t i = 0; i < swath->cols + 2; i++) {
+            const float x = look_x(&swath->lattice, swath->col + (i - 1) * swath->stride);
+            swath->posts[k][i] = terrain_height(swath->terrain, x, y);
+        }
+        for (int32_t i = 0; i < swath->cols && !look_is_map(&swath->lattice); i++) {
+            const float x = look_x(&swath->lattice, swath->col + i * swath->stride);
+            swath->post_rise[k][i] = terrain_height(swath->terrain, x + 0.5f, y) -
+                                     terrain_height(swath->terrain, x - 0.5f, y);
+        }
+    }
+    swath->near_post = near_post;
+}
+
+/* From half a metre south to half a metre north, and the same from west to east, like the cut of
+ * the side view. From one cell to the next the slope would jump at every post, and with it the
+ * border of the rock would run straight along them. */
+static void lay_rise(Swath *swath, int32_t row) {
+    if (look_is_map(&swath->lattice)) { /* a cell is wider than that */
+        memset(swath->rise_north, 0, sizeof swath->rise_north);
+        memset(swath->rise_east, 0, sizeof swath->rise_east);
+        return;
+    }
+    const float y = ground_y(swath, row);
+    lay_posts(swath, (int32_t)y);
+    const float along = y - (float)swath->near_post;
+    const int32_t south = along < 0.5f ? 0 : 1; /* the first of the three posts round here */
+    const float part = along < 0.5f ? along + 0.5f : along - 0.5f;
+    float (*posts)[HEIGHT_COLS] = &swath->posts[south];
+    for (int32_t i = 0; i < swath->cols; i++) {
+        swath->rise_north[i] =
+            lerpf(posts[1][i + 1] - posts[0][i + 1], posts[2][i + 1] - posts[1][i + 1], part);
+        swath->rise_east[i] = lerpf(swath->post_rise[1][i], swath->post_rise[2][i], along);
     }
 }
 

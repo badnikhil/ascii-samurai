@@ -53,7 +53,7 @@ screen, and S is towards you.
 | X | left stick click | sit (no use yet) | `sit` |
 | V | Back | switch view: top-down / side | `view` |
 | Z | right stick click | zoom, cycling the zoom from the settings (20 m across by default) -> twice as wide -> twice as close -> back | `zoom` |
-| M | | map: the whole island from above, and back; a height line every 10 m | `map` |
+| M | | map: the whole island from above, and back; a height line every 10 m; a red mark with a blinking frame shows where she is; always in the light of noon | `map` |
 | F1 | | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) | `debug_hud` |
 | F11 | | toggle fullscreen | `fullscreen` |
 | Esc | Start | pause menu | `pause` |
@@ -157,8 +157,10 @@ The game starts in the scene `island`: one main island about 1 km across, with a
 from the seed at the start in about a second, grass included. The same seed gives the same island to the last bit; `--seed N`
 or `seed=N` in `settings.cfg` gives another one. A ridge about 50 m high (38 to 58 m, depending on the seed) runs from
 west to east, rivers have cut valleys down to the sea on both sides, and in the south a plain opens on a bay: she
-starts there. She wades into the sea up to her chest and slides along deeper water. The map (M) draws the larger
-streams in light blue. `--scene flat` and `--scene core` are small level grounds for tests.
+starts there. She wades into the sea up to her chest and slides along deeper water. In the side view the water is in
+front of her: its surface runs across her, and what is below it takes on the colour of the water, more with every metre
+of depth (`src/water_draw.c`). The map (M) draws the larger streams in light blue. `--scene flat` and `--scene core`
+are small level grounds for tests.
 
 `src/terrain_island.c` lays out the coast and the ridge, `src/terrain_erosion.c` cuts the valleys, fills the pits
 and limits the slopes, and `src/terrain.h` answers height, slope, normal and how much land drains through a point.
@@ -166,19 +168,22 @@ and limits the slopes, and `src/terrain.h` answers height, slope, normal and how
 ### What the ground looks like
 
 `src/ground_material.h` holds the one rule for what lies where: earth, sand below 1.2 m, wet sand at the water, rock
-on steep slopes, pebbles in stream beds. `src/ground_palette.c` has the colours and the glyphs of each,
+on steep slopes, pebbles in stream beds. What the ground is made of goes by the slope over one metre round a place, so
+rock has frayed borders and not straight ones. `src/ground_palette.c` has the colours and the glyphs of each,
 `src/ground_look.c` the patterns (crumbs, ripples, cracks, height lines, waves, and the soil in the cut of the side
-view), and `src/terrain_draw_topdown.c` and `src/terrain_draw_side.c` put them on the picture. A pattern belongs to a
-place in the world, so `src/ground_sheet.c` keeps it from frame to frame and only works out what comes into sight.
+view), and `src/terrain_draw_topdown.c` and `src/terrain_draw_side.c` put them on the picture. Away from the map,
+earth shows height lines only where it rises by more than 12 cm a metre. A pattern belongs to a place in the world,
+so `src/ground_sheet.c` keeps it from frame to frame and only works out what comes into sight.
 
 ## Grass, wind and solid things
 
 Grass grows on plains and gentle slopes, not on beaches or rock (`src/grass.h`); a field of gusts drifts over the land
 (`src/wind.h`). Posts, walls and rocks are colliders (`src/colliders.h`): she walks around them, and stones bounce off
-them, off her and off each other, and pile up (`src/bodies.h`). Grass bends out of the way of her legs and of stones;
-what treads on it lays it flat for some hours, and a line walked again and again wears down to a path
-(`src/grass_bodies.h`). `--scene meadow`, `--scene windtunnel` and
-`--scene pins` show one each; with `--debug` their keys 1 to 4 do something, and F1 hides the panel.
+them, off her and off each other, and pile up (`src/bodies.h`). Stones are drawn as round grey balls lit from above,
+the south and the west; the map shows none. Grass bends out of the way of her legs and of stones; what treads on it
+lays it flat for some hours, and a line walked again and again wears down to a path (`src/grass_bodies.h`). A stone at
+rest in the grass costs hardly any drawing time. `--scene meadow`, `--scene windtunnel` and `--scene pins` show one
+each; with `--debug` their keys 1 to 4 do something, and F1 hides the panel.
 
 ## Pause menu
 

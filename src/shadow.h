@@ -30,6 +30,7 @@ typedef struct {
     int32_t posts_x, posts_y;
     uint32_t posts_hash; /* another one: the posts have changed */
     float highest_m;
+    float sea_level_m; /* TERRAIN_NO_SEA: there is none */
 
     ShadowCaster casters[SHADOW_CASTERS_MAX];
     int32_t count, hero_count; /* the first hero_count are hers: they do not darken herself */

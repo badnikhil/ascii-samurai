@@ -54,6 +54,7 @@ static void cast_land(const Terrain *t, Shadows *out) {
     out->posts_y = t->posts_y;
     out->posts_hash = t->posts_hash;
     out->highest_m = t->max_height_m;
+    out->sea_level_m = t->sea_level_m;
 }
 
 /* view_unproject is linear in the column, the row and the depth */

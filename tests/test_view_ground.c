@@ -136,7 +136,7 @@ TEST(topdown_level_ground_shows_the_projected_place) {
     for (int32_t row = 0; row < out.world.rows; row++) {
         const float y = f.origin.y - ((float)row + 0.5f) / f.rpm - PLATEAU_HEIGHT_M * OBLIQUE_Z;
         const LookSpan span = { f.origin_col, floor_to_i32(-y * f.rpm), GROUND_LOOK_COLS, 1 };
-        const LookRelief relief = { level, level, level, no_streams };
+        const LookRelief relief = { level, level, level, no_streams, no_streams, no_streams };
         LookMemory memory = { .row = INT32_MIN };
         LookCode codes[GROUND_LOOK_COLS];
         ground_look_row(&lattice, TERRAIN_NO_SEA, span, &relief, &memory, codes);

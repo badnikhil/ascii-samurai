@@ -134,7 +134,7 @@ typedef struct {
     float hero_row;  /* how far down the screen a camera that looks at her feet shows them, 0..1 */
 } View;
 
-typedef enum { FIGURE_PERSON, FIGURE_STONE, FIGURE_WOOD, FIGURE_STUFF_COUNT } FigureStuff;
+typedef enum { FIGURE_PERSON, FIGURE_WOOD, FIGURE_STUFF_COUNT } FigureStuff;
 
 typedef struct { /* the boxed stand-in for a figure: an upright box standing on its feet */
     Vec3 feet;   /* metres */

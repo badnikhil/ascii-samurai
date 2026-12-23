@@ -35,6 +35,9 @@ typedef struct {
     /* metres; index 0 is one cell, or stride, west of the span, and there is one more to the
      * east */
     const float *south, *here, *north;
+    /* how far the land rises over a metre round each cell of the span: what it is made of goes by
+     * that. Not used on a map */
+    const float *rise_north, *rise_east;
     const float *stream_root_m; /* index 0 is the first of the span */
 } LookRelief;
 
@@ -72,6 +75,9 @@ void ground_section_sea(const LookLattice *lattice, float wave_s, LookSpan span,
                         int32_t *cells);
 void ground_section_waves(const LookLattice *lattice, float wave_s, LookSpan span, CutRow row,
                           int32_t *cells);
+
+/* the colour of calm water so deep below the surface, as the paper of its cells shows it */
+Rgb ground_sea_colour(const GroundPalette *palette, float deep_m);
 
 /* the time that ground_look_waves takes, `alpha` between two steps; it starts again every 64 s
  * without a jump in the picture */

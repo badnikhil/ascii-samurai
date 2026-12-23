@@ -35,4 +35,21 @@ static inline uint64_t grass_wakes_beside(const GrassWake *wakes, GroundCell cel
     }
     return beside;
 }
+
+/* and those among them that can reach the blade itself: its foot is no farther from the way they
+ * took than it is long */
+static inline uint64_t grass_wakes_in_reach(const GrassWake *wakes, const GrassRod *rod,
+                                            uint64_t of_batch) {
+    uint64_t in_reach = 0;
+    for (uint64_t left = of_batch; left != 0; left &= left - 1) {
+        const int32_t i = __builtin_ctzll(left);
+        const GrassWake *wake = &wakes[i];
+        const float reach_m = wake->now.radius_m + rod->length_m;
+        const bool is_near =
+            (rod->foot_m.x > wake->min_m.x - reach_m) & (rod->foot_m.x < wake->max_m.x + reach_m) &
+            (rod->foot_m.y > wake->min_m.y - reach_m) & (rod->foot_m.y < wake->max_m.y + reach_m);
+        in_reach |= (uint64_t)is_near << i;
+    }
+    return in_reach;
+}
 #endif
