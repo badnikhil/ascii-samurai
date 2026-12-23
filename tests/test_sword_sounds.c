@@ -39,6 +39,9 @@ FIXTURE(Fencer, fencer_setup, fencer_teardown)
 
 TEST_F(Fencer, sheathed_sword_is_silent) {
     CHECK_INT(play(fixture, ACT_COUNT, SIM_HZ).count, 0);
+    fixture->sim.sword.sweep.tip_mps = 20; /* however fast she goes */
+    sword_sounds_hear(&fixture->sounds, &fixture->sim, &EARS, &fixture->heard);
+    CHECK_INT(fixture->heard.strike_count, 0);
 }
 
 TEST_F(Fencer, cut_is_heard_and_a_guard_is_not) {

@@ -21,6 +21,7 @@ typedef struct {
 static bool yard_setup(Yard *fixture);
 static void yard_teardown(Yard *fixture);
 static void drop(Yard *y, float up_m);
+static void wall_beside(Yard *y);
 static void play(Yard *y, int32_t steps);
 
 FIXTURE(Yard, yard_setup, yard_teardown)
@@ -84,6 +85,7 @@ TEST_F(Yard, rolling_stone_rumbles_until_it_lies) {
 
 /* it leaves the hand at 12 m/s, and that is no blow; nor is a new stone in an old one's place */
 TEST_F(Yard, throwing_makes_no_sound_of_a_blow) {
+    wall_beside(fixture);
     for (int32_t i = 0; i < 2 * STONES_MAX; i++) {
         CHECK(stones_add(&fixture->sim.stones, &fixture->sim.bodies,
                          (Vec3){ AT_M + 0.3f * (float)(i % 8), AT_M + 0.3f * (float)(i / 8), 20 },
@@ -94,6 +96,7 @@ TEST_F(Yard, throwing_makes_no_sound_of_a_blow) {
 }
 
 TEST_F(Yard, stone_that_the_blade_hit_is_left_to_the_sword) {
+    wall_beside(fixture);
     drop(fixture, 10);
     play(fixture, 1);
     const BodyId id = fixture->sim.stones.ids[0];
@@ -103,6 +106,11 @@ TEST_F(Yard, stone_that_the_blade_hit_is_left_to_the_sword) {
     SoundStep heard = { 0 };
     stone_sounds_hear(&fixture->sounds, &fixture->sim, NULL, &EARS, &heard);
     CHECK_INT(heard.strike_count, 0);
+    /* any other blow is heard */
+    fixture->sim.sword.steps_since_strike = 1;
+    CHECK(bodies_set_velocity(&fixture->sim.bodies, id, (Vec3){ -10, 0, 0 }));
+    stone_sounds_hear(&fixture->sounds, &fixture->sim, NULL, &EARS, &heard);
+    CHECK_INT(heard.strike_count, 1);
 }
 
 static bool yard_setup(Yard *fixture) {
@@ -122,6 +130,12 @@ static void yard_teardown(Yard *fixture) {
 static void drop(Yard *y, float up_m) {
     CHECK(stones_add(&y->sim.stones, &y->sim.bodies, (Vec3){ AT_M, AT_M, up_m }, (Vec3){ 0 }));
     play(y, 1); /* it is new in this step */
+}
+
+/* 15 cm west of where the stones are, and higher than they fly: it could be what they hit */
+static void wall_beside(Yard *y) {
+    const Shape wall = shape_wall((Vec3){ AT_M - 0.65f, AT_M, 0 }, (Vec2){ 0.5f, 3 }, 40);
+    colliders_add(&y->sim.colliders, &wall, &SURFACE_STONE);
 }
 
 static void play(Yard *y, int32_t steps) {
