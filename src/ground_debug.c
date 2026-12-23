@@ -7,7 +7,7 @@
 #define SIDE_TICK_ROWS 2    /* a tile edge is a tick this many rows deep under the surface */
 #define STAIN_MIN_BRIGHTNESS 0.35f
 
-static const Rgb LATTICE_COLOUR = { 60, 100, 110 };
+static const Rgb LATTICE_COLOUR = { 110, 190, 210 };
 static const Rgb STAIN_COLOUR = { 235, 170, 60 };
 static const char STAIN_RAMP[] = ".:-=+*#%@";
 
