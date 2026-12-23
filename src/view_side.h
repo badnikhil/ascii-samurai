@@ -1,4 +1,5 @@
-/* view_side: the orthographic side projection, looking north (x east -> right, z up -> up, y = depth). */
+/* view_side: the orthographic side projection, looking north (x east -> right,
+ * z up -> up, y = depth). */
 #ifndef VIEW_SIDE_H
 #define VIEW_SIDE_H
 #include "view.h"
