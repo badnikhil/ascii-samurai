@@ -72,7 +72,8 @@ static void setup(Sim *sim) {
         Vec3 foot = { START_X_M + PROPS[i].offset_m.x, START_Y_M + PROPS[i].offset_m.y, 0 };
         foot.z = terrain_height(&sim->terrain, foot.x, foot.y);
         const Shape shape = prop_shape(&PROPS[i], foot);
-        colliders_add_prop(&sim->colliders, &shape, &SURFACE_WOOD);
+        colliders_add_prop(&sim->colliders, &shape,
+                           PROPS[i].kind == PROP_BALL ? &SURFACE_STONE : &SURFACE_WOOD);
     }
     sim_set_calendar(sim, SOLSTICE_DAY, START_HOUR * CLOCK_HOUR_S);
 }
@@ -81,11 +82,7 @@ static void clear_grass(Sim *sim, Vec2 min, Vec2 max) {
     const GroundRect rect = ground_prepare_write(&sim->ground, ground_rect_covering(min, max));
     for (int32_t iy = rect.iy0; iy < rect.iy1; iy++) {
         for (int32_t ix = rect.ix0; ix < rect.ix1; ix++) {
-            const int32_t cell = ground_index(&sim->ground, ix, iy);
-            sim->grass.species[cell] = 0;
-            sim->grass.cover[cell] = 0;
-            sim->grass.length_cm[cell] = 0;
-            sim->grass.max_length_cm[cell] = 0;
+            grass_make_bare(&sim->grass, ground_index(&sim->ground, ix, iy));
         }
     }
     grass_fields_changed(&sim->grass);

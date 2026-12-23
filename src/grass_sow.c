@@ -125,7 +125,7 @@ static void lay_pattern(Habitat *habitat, uint32_t seed, GroundCell west) {
 /* habitat: NULL where nothing grows */
 static void sow_cell(Grass *grass, GroundCell cell, const Habitat *habitat, int32_t col) {
     const int32_t i = ground_index(grass->grid, cell.ix, cell.iy);
-    grass->species[i] = grass->cover[i] = grass->length_cm[i] = grass->max_length_cm[i] = 0;
+    grass_make_bare(grass, i);
     if (!habitat || habitat->site[col].growth <= 0) {
         return;
     }

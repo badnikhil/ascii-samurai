@@ -132,6 +132,10 @@ extern const GrassSpeciesRow GRASS_SPECIES[GRASS_SPECIES_COUNT];
  * on. False (with a message) when out of memory or of layers; then nothing is held. */
 MUST_CHECK bool grass_init(Grass *grass, GroundGrid *grid, uint32_t seed);
 void grass_shutdown(Grass *grass); /* safe on a zeroed Grass and when called twice */
+/* no grass in this cell (ground_index) any more */
+static inline void grass_make_bare(Grass *grass, int32_t i) {
+    grass->species[i] = grass->cover[i] = grass->length_cm[i] = grass->max_length_cm[i] = 0;
+}
 /* For whoever writes tufts outside the active rect (sowing, a cut or a fire far away): works out
  * fields_hash anew, 20 ms on the island. Changes inside the active rect are seen without it. */
 void grass_fields_changed(Grass *grass);
