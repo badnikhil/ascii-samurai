@@ -1,17 +1,13 @@
 #include "ground_debug.h"
 
 #include <math.h>
-#include <stdio.h>
-#include <stdlib.h>
 
 #define ROWS_BELOW_SCREEN 8 /* ground rows under the screen that a hill can still lift into it */
 #define EDGE_DOT_CELLS 2    /* a tile edge inks every second cell along its length */
 #define SIDE_TICK_ROWS 2    /* a tile edge is a tick this many rows deep under the surface */
-#define LABEL_CHARS 16
 #define STAIN_MIN_BRIGHTNESS 0.35f
 
 static const Rgb LATTICE_COLOUR = { 60, 100, 110 };
-static const Rgb LABEL_COLOUR = { 150, 210, 220 };
 static const Rgb STAIN_COLOUR = { 235, 170, 60 };
 static const char STAIN_RAMP[] = ".:-=+*#%@";
 
@@ -42,8 +38,6 @@ static void draw_stain_row(const Topdown *t, GroundRect rect, int32_t iy);
 static void draw_stain_cell(const Topdown *t, GroundCell ground, float stain);
 static void draw_north_south_edges(const Topdown *t);
 static void draw_east_west_edges(const Topdown *t);
-static void draw_corners(const Topdown *t);
-static void draw_labels_topdown(const Topdown *t);
 static int32_t first_col_east_of(const Topdown *t, int32_t ix);
 static int32_t first_row_south_of(const Topdown *t, int32_t iy);
 static Vec2 topdown_pos(const Topdown *t, int32_t col, int32_t row);
@@ -53,23 +47,15 @@ static void draw_ticks_side(const Side *s);
 static float side_x(const Side *s, int32_t col);
 static int32_t side_surface_row(const Side *s, float x);
 static float stain_at(const Side *s, Vec2 pos);
-static const GroundTileNote *fresh_note_at(const GroundDebug *debug, GroundCell cell);
-static void draw_label(Grid *out, CellPos at, float slept_s);
 static Cell stain_cell(float stain);
-static int32_t first_dot(int32_t first, float origin);
 static int32_t first_cell_past(float edge);
 static int32_t clamp_i32(int32_t v, int32_t lo, int32_t hi);
 
 bool ground_debug_init(GroundDebug *debug, GroundGrid *grid) {
     *debug = (GroundDebug){ .grid = grid };
-    size_t tile_count = (size_t)grid->tile_cols * (size_t)grid->tile_rows;
     debug->stain = ground_field_alloc(grid, sizeof *debug->stain);
-    debug->notes = calloc(tile_count, sizeof *debug->notes);
-    if (!debug->notes) {
-        fprintf(stderr, "ground_debug: cannot allocate the notes of %zu tiles\n", tile_count);
-    }
     const GroundLayer layer = { "debug stain", debug, catch_up_stain };
-    if (!debug->stain || !debug->notes || !ground_layer_register(grid, layer)) {
+    if (!debug->stain || !ground_layer_register(grid, layer)) {
         ground_debug_shutdown(debug);
         return false;
     }
@@ -78,7 +64,6 @@ bool ground_debug_init(GroundDebug *debug, GroundGrid *grid) {
 
 void ground_debug_shutdown(GroundDebug *debug) {
     ground_field_free(debug->stain);
-    free(debug->notes);
     *debug = (GroundDebug){ 0 };
 }
 
@@ -114,8 +99,6 @@ void ground_debug_draw_topdown(const GroundDebug *debug, const Terrain *terrain,
     draw_stain_topdown(&t);
     draw_north_south_edges(&t);
     draw_east_west_edges(&t);
-    draw_corners(&t);
-    draw_labels_topdown(&t);
 }
 
 void ground_debug_draw_side(const GroundDebug *debug, const Terrain *terrain, GroundSideFrame frame,
@@ -129,8 +112,6 @@ void ground_debug_draw_side(const GroundDebug *debug, const Terrain *terrain, Gr
 /* the closed form of ground_debug_step: n steps of exp(-dt / tau) are exp(-n dt / tau) */
 static void catch_up_stain(void *state, GroundRect tile_rect, float elapsed_calendar_s) {
     GroundDebug *debug = state;
-    int32_t tile = ground_tile_index(debug->grid, tile_rect.ix0, tile_rect.iy0);
-    debug->notes[tile] = (GroundTileNote){ debug->grid->calendar_s, elapsed_calendar_s };
     debug->wake_count++;
     debug->last_slept_s = elapsed_calendar_s;
     fade_rect(debug, tile_rect, expf(-elapsed_calendar_s / GROUND_STAIN_TAU_S));
@@ -205,8 +186,7 @@ static void draw_north_south_edges(const Topdown *t) {
     for (int32_t ix = awake.ix0; ix <= awake.ix1; ix += GROUND_TILE_CELLS) {
         int32_t col = first_col_east_of(t, ix);
         if (col >= t->col0 && col < t->col1) {
-            int32_t first = first_dot(t->row0, t->frame.origin_row);
-            for (int32_t row = first; row < t->row1; row += EDGE_DOT_CELLS) {
+            for (int32_t row = t->row0; row < t->row1; row += EDGE_DOT_CELLS) {
                 grid_put(t->out, lifted(t, (CellPos){ col, row }), edge);
             }
         }
@@ -219,37 +199,8 @@ static void draw_east_west_edges(const Topdown *t) {
     for (int32_t iy = awake.iy0; iy <= awake.iy1; iy += GROUND_TILE_CELLS) {
         int32_t row = first_row_south_of(t, iy);
         if (row >= t->row0 && row < t->row1) {
-            int32_t first = first_dot(t->col0, t->frame.origin_col);
-            for (int32_t col = first; col < t->col1; col += EDGE_DOT_CELLS) {
+            for (int32_t col = t->col0; col < t->col1; col += EDGE_DOT_CELLS) {
                 grid_put(t->out, lifted(t, (CellPos){ col, row }), edge);
-            }
-        }
-    }
-}
-
-static void draw_corners(const Topdown *t) {
-    const GroundRect awake = t->awake;
-    const Cell corner = cell_of('+', LATTICE_COLOUR);
-    for (int32_t iy = awake.iy0; iy <= awake.iy1; iy += GROUND_TILE_CELLS) {
-        for (int32_t ix = awake.ix0; ix <= awake.ix1; ix += GROUND_TILE_CELLS) {
-            CellPos at = { first_col_east_of(t, ix), first_row_south_of(t, iy) };
-            if (at.col >= t->col0 && at.col < t->col1 && at.row >= t->row0 && at.row < t->row1) {
-                grid_put(t->out, lifted(t, at), corner);
-            }
-        }
-    }
-}
-
-/* in the north-west corner of each tile that woke a moment ago */
-static void draw_labels_topdown(const Topdown *t) {
-    const GroundRect awake = t->awake;
-    for (int32_t iy = awake.iy0; iy < awake.iy1; iy += GROUND_TILE_CELLS) {
-        for (int32_t ix = awake.ix0; ix < awake.ix1; ix += GROUND_TILE_CELLS) {
-            const GroundTileNote *note = fresh_note_at(t->debug, (GroundCell){ ix, iy });
-            CellPos at = { first_col_east_of(t, ix) + 1,
-                           first_row_south_of(t, iy + GROUND_TILE_CELLS) + 1 };
-            if (note && at.col >= t->col0 && at.row >= t->row0 && at.row < t->row1) {
-                draw_label(t->out, lifted(t, at), note->slept_s);
             }
         }
     }
@@ -302,10 +253,6 @@ static void draw_ticks_side(const Side *s) {
         for (int32_t depth = 1; depth <= SIDE_TICK_ROWS; depth++) {
             grid_put(s->out, (CellPos){ col, surface_row + depth }, tick);
         }
-        const GroundTileNote *note = fresh_note_at(s->debug, (GroundCell){ ix, slice_iy });
-        if (note) {
-            draw_label(s->out, (CellPos){ col + 1, surface_row + SIDE_TICK_ROWS }, note->slept_s);
-        }
     }
 }
 
@@ -327,22 +274,6 @@ static float stain_at(const Side *s, Vec2 pos) {
     return s->debug->stain[ground_index(s->debug->grid, cell.ix, cell.iy)];
 }
 
-/* the note of the tile holding cell while its sleep label is due, else NULL */
-static const GroundTileNote *fresh_note_at(const GroundDebug *debug, GroundCell cell) {
-    if (!ground_contains(debug->grid, cell.ix, cell.iy)) {
-        return NULL;
-    }
-    const GroundTileNote *note = &debug->notes[ground_tile_index(debug->grid, cell.ix, cell.iy)];
-    bool fresh = debug->grid->calendar_s - note->woke_at_s < (double)GROUND_SLEEP_LABEL_S;
-    return note->slept_s > 0.0f && fresh ? note : NULL;
-}
-
-static void draw_label(Grid *out, CellPos at, float slept_s) {
-    char text[LABEL_CHARS];
-    snprintf(text, sizeof text, "slept %.1fs", (double)slept_s);
-    grid_text(out, at, text, LABEL_COLOUR);
-}
-
 static Cell stain_cell(float stain) {
     const int32_t levels = (int32_t)sizeof STAIN_RAMP - 1;
     int32_t level = clamp_i32((int32_t)(stain * (float)levels), 0, levels - 1);
@@ -351,12 +282,6 @@ static Cell stain_cell(float stain) {
                    (uint8_t)((float)STAIN_COLOUR.g * brightness),
                    (uint8_t)((float)STAIN_COLOUR.b * brightness) };
     return cell_of(STAIN_RAMP[level], colour);
-}
-
-/* first or the cell after it, whichever is an even cell of the world: the dots of an edge stay on
- * the ground when the screen scrolls (origin is the screen's first cell, a whole number) */
-static int32_t first_dot(int32_t first, float origin) {
-    return first + (int32_t)((uint32_t)(first + ground_floor(origin)) % EDGE_DOT_CELLS);
 }
 
 /* the first cell whose centre is at or past edge (cells are 1 wide, centres at + 0.5):

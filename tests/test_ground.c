@@ -163,6 +163,11 @@ static int32_t test_rect_covering_holds_both_corners(void) {
           "the box -0.3..0.6 m by 0.1..0.2 m touches cells -2..2 by 0");
     GroundRect point = ground_rect_covering((Vec2){ 1.0f, 1.0f }, (Vec2){ 1.0f, 1.0f });
     CHECK(point.ix1 - point.ix0 == 1 && point.iy1 - point.iy0 == 1, "a point touches one cell");
+    CHECK(ground_rect_contains(rect, (GroundCell){ -2, 0 }) &&
+              ground_rect_contains(rect, (GroundCell){ 2, 0 }) &&
+              !ground_rect_contains(rect, (GroundCell){ 3, 0 }) &&
+              !ground_rect_contains(rect, (GroundCell){ 2, 1 }),
+          "a rect owns its west and south edges, not its east and north ones");
     return failures;
 }
 

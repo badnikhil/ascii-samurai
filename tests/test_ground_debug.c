@@ -21,6 +21,7 @@ static const Vec2 FOCUS_WEST = { 32.0f, 24.0f };     /* active rect x 0..64 m */
 static const Vec2 FOCUS_EAST = { 48.0f, 24.0f };     /* active rect x 16..80 m */
 static const Vec2 SLEEPER = { 8.0f, 24.0f };         /* awake only with the west focus */
 static const Vec2 WAKER = { 40.0f, 24.0f };          /* awake with both */
+static const Vec2 ON_HILL = { 66.0f, 62.0f };        /* 2.38 m up, and off the tile edges */
 static const Vec2 FLAT_FOCUS = { 22.0f, 22.0f };     /* far from the hill; tile edges at 20, 24 m */
 
 typedef struct {
@@ -37,7 +38,7 @@ static int32_t test_stain_on_sleeping_ground_ages_from_its_own_time(void);
 static int32_t test_topdown_draws_lattice_and_stain(void);
 static int32_t test_topdown_draws_nothing_beyond_the_active_rect(void);
 static int32_t test_side_draws_ticks_and_stain(void);
-static int32_t test_woken_tile_shows_its_sleep_for_a_while(void);
+static int32_t test_layer_lies_on_the_hill(void);
 static void fixture_init(Fixture *fixture);
 static void fixture_free(Fixture *fixture);
 static void step_at(Fixture *fixture, Vec2 focus, int32_t steps);
@@ -52,7 +53,7 @@ int32_t test_ground_debug_run(void) {
            test_stain_on_sleeping_ground_ages_from_its_own_time() +
            test_topdown_draws_lattice_and_stain() +
            test_topdown_draws_nothing_beyond_the_active_rect() + test_side_draws_ticks_and_stain() +
-           test_woken_tile_shows_its_sleep_for_a_while();
+           test_layer_lies_on_the_hill();
 }
 
 static int32_t test_stain_fills_a_disc(void) {
@@ -170,7 +171,6 @@ static int32_t test_topdown_draws_lattice_and_stain(void) {
     ground_debug_draw_topdown(&f.debug, &world.terrain, frame, &out);
     CellPos centre = topdown_cell_of(frame, FLAT_FOCUS);
     CellPos on_edge = topdown_cell_of(frame, (Vec2){ 24.01f, 22.0f });
-    CellPos on_corner = topdown_cell_of(frame, (Vec2){ 24.01f, 23.99f });
     CellPos in_tile = topdown_cell_of(frame, (Vec2){ 26.0f, 26.0f });
     CHECK(out.cells[centre.col + centre.row * out.cols].glyph == cell_of('@', (Rgb){ 0 }).glyph,
           "a fresh stain is the densest ramp glyph under the focus");
@@ -181,12 +181,10 @@ static int32_t test_topdown_draws_lattice_and_stain(void) {
     }
     CHECK(edge_dots >= SCREEN_ROWS / 2 - 6 && edge_dots <= SCREEN_ROWS / 2,
           "the tile edge at x = 24 m is a column of ':' on every second row");
-    CHECK(out.cells[on_corner.col + on_corner.row * out.cols].glyph ==
-              cell_of('+', (Rgb){ 0 }).glyph,
-          "tile corners are '+'");
+    CHECK(count_glyph(&out, '-') == 6 * SCREEN_COLS / 2,
+          "the six tile edges at y = 12..32 m are a '-' on every second column");
     CHECK(out.cells[in_tile.col + in_tile.row * out.cols].glyph == GLYPH_NONE,
           "the inside of a clean tile is left alone");
-    CHECK(count_glyph(&out, '+') == 10 * 6, "a 40 m x 22.5 m screen shows 10 x 6 tile corners");
     grid_free(&out);
     fixture_free(&f);
     return failures;
@@ -247,29 +245,35 @@ static int32_t test_side_draws_ticks_and_stain(void) {
     return failures;
 }
 
-static int32_t test_woken_tile_shows_its_sleep_for_a_while(void) {
+static int32_t test_layer_lies_on_the_hill(void) {
     int32_t failures = 0;
     Fixture f;
     fixture_init(&f);
     World world;
-    Grid out;
+    Grid top, side;
     world_init(&world, 1);
-    if (!f.ready || !grid_init(&out, SCREEN_COLS, SCREEN_ROWS)) {
-        CHECK(false, "fixture");
-        fixture_free(&f);
-        return failures;
+    const bool has_top = grid_init(&top, SCREEN_COLS, SCREEN_ROWS);
+    const bool has_side = grid_init(&side, SCREEN_COLS, SCREEN_ROWS);
+    CHECK(f.ready && has_top && has_side, "fixture");
+    if (f.ready && has_top && has_side) {
+        step_at(&f, ON_HILL, 1);
+        ground_debug_stain(&f.debug, ON_HILL);
+        const GroundTopdownFrame frame = topdown_frame_at(ON_HILL);
+        ground_debug_draw_topdown(&f.debug, &world.terrain, frame, &top);
+        const CellPos flat = topdown_cell_of(frame, ON_HILL);
+        const uint8_t stain = cell_of('@', (Rgb){ 0 }).glyph;
+        CHECK(top.cells[flat.col + (flat.row - 7) * top.cols].glyph == stain &&
+                  top.cells[flat.col + flat.row * top.cols].glyph != stain,
+              "top-down: 2.38 m at 2.8 rows per metre lift the stain into the 7th row up");
+        const GroundSideFrame cut = { SCREEN_CPM, SCREEN_RPM,
+                                      ON_HILL.x * SCREEN_CPM - SCREEN_COLS / 2, ON_HILL.y,
+                                      SIDE_HORIZON_ROW };
+        ground_debug_draw_side(&f.debug, &world.terrain, cut, &side);
+        CHECK(side.cells[SCREEN_COLS / 2 + (SIDE_HORIZON_ROW - 9) * side.cols].glyph == stain,
+              "side: 9.5 rows of hill put the surface 9 rows above the horizon row");
     }
-    GroundTopdownFrame frame = topdown_frame_at(SLEEPER);
-    step_at(&f, FOCUS_WEST, 1);
-    step_at(&f, FOCUS_EAST, ASLEEP_STEPS);
-    step_at(&f, FOCUS_WEST, 1);
-    ground_debug_draw_topdown(&f.debug, &world.terrain, frame, &out);
-    CHECK(count_glyph(&out, 's') > 0, "a tile that just woke is labelled \"slept ...s\"");
-    step_at(&f, FOCUS_WEST, (int32_t)(GROUND_SLEEP_LABEL_S / STEP_DT_S) + 1);
-    grid_clear(&out);
-    ground_debug_draw_topdown(&f.debug, &world.terrain, frame, &out);
-    CHECK(count_glyph(&out, 's') == 0, "the label is gone after GROUND_SLEEP_LABEL_S");
-    grid_free(&out);
+    grid_free(&top);
+    grid_free(&side);
     fixture_free(&f);
     return failures;
 }
