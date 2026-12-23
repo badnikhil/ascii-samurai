@@ -17,6 +17,11 @@
 #define HERO_SOLE_M2 0.022f /* 24 cm by 9 cm */
 #define HERO_RUNS_ABOVE_MPS 2.0f
 #define ON_TERRAIN_M 0.01f
+/* What rolls bends the shoots in its way flat. Per square metre and metre of their length that is
+ * 10 J (their weight, 0.7 kg, and their frequency, 1 Hz, estimated): for a stone of 10 cm and
+ * 1.4 kg a drag of 0.07 of its weight. */
+#define ROLLING_RESISTANCE_PER_M 0.07f
+enum { GRASS_LENGTHS = UINT8_MAX + 1 }; /* the values of the field of lengths, cm */
 
 static GroundRect ground_extent_of(const Terrain *terrain);
 static void hero_apply_input(World *world, const Terrain *terrain, int32_t hero_entity,
@@ -25,6 +30,7 @@ static void hero_apply_throw(Sim *sim, const Input *in);
 static BodyId add_hero_body(Bodies *bodies, const Entity *hero);
 static Vec3 hero_body_at(const Entity *hero, Vec3 feet);
 static void hero_carry_body(Sim *sim);
+static SurfaceQuery surface_by_grass(const Grass *grass, SurfaceProps out_lawns[GRASS_LENGTHS]);
 static void bodies_touch_grass(Sim *sim);
 static bool stands_on_terrain(const Sim *sim, int32_t entity);
 static GrassTread hero_tread(const Entity *hero);
@@ -151,8 +157,9 @@ void sim_step(Sim *sim, const Input *in) {
     /*  6 bodies */
     world_step(&sim->world, &sim->terrain, &sim->colliders, SIM_DT_S);
     hero_carry_body(sim);
-    SurfaceQuery grass = surface_uniform(&SURFACE_SHORT_GRASS);
-    bodies_step(&sim->bodies, &(BodySurroundings){ &sim->terrain, &grass, &sim->colliders },
+    SurfaceProps lawns[GRASS_LENGTHS];
+    const SurfaceQuery ground = surface_by_grass(&sim->grass, lawns);
+    bodies_step(&sim->bodies, &(BodySurroundings){ &sim->terrain, &ground, &sim->colliders },
                 SIM_DT_S);
     /*  7 hero body */
     /*  8 vegetation */
@@ -279,6 +286,17 @@ static void hero_carry_body(Sim *sim) {
         bodies_carry(&sim->bodies, sim->hero_body, hero_body_at(hero, hero->prev),
                      hero_body_at(hero, hero->pos), SIM_DT_S);
     }
+}
+
+/* the ground by the length of its grass: a material for each centimetre */
+static SurfaceQuery surface_by_grass(const Grass *grass, SurfaceProps out_lawns[GRASS_LENGTHS]) {
+    for (int32_t cm = 0; cm < GRASS_LENGTHS; cm++) {
+        out_lawns[cm] = SURFACE_SHORT_GRASS;
+        out_lawns[cm].rolling_resistance += ROLLING_RESISTANCE_PER_M * GRASS_M_PER_CM * (float)cm;
+    }
+    const GroundGrid *grid = grass->grid;
+    return (SurfaceQuery){ out_lawns, grass->length_cm, grid->cols, grid->rows,
+                           GROUND_CELLS_PER_M };
 }
 
 /* The hero is one body on one foot as wide as herself, wherever she is on the ground. Her two legs

@@ -343,10 +343,11 @@ TEST_F(Lawn, forty_treads_make_bare_ground_and_standing_still_is_only_one) {
     CHECK_NEAR(wear(fixture, PROBE), 1, 0.02);
 }
 
-/* a foot that slides over a cell covers a sliver of it first, and wears it by all it covers */
+/* A foot that slides over a cell covers a sliver of it first, and wears it by all it covers: the
+ * cells of the line whole, those beside it by the tenth that 30 cm reach into them. */
 TEST_F(Lawn, twenty_walks_along_a_line_wear_half_of_the_grass_on_it) {
     const Vec2 middle = ground_cell_centre(PROBE);
-    double worn = 0;
+    double worn = 0, worn_beside = 0;
     for (int32_t pass = 0; pass < 20; pass++) {
         GrassTread foot = foot_at((Vec2){ middle.x - 2, middle.y }, 36e3f);
         for (int32_t i = 0; i < 2 * SIM_HZ; i++) {
@@ -356,8 +357,10 @@ TEST_F(Lawn, twenty_walks_along_a_line_wear_half_of_the_grass_on_it) {
     }
     for (int32_t col = -4; col < 4; col++) {
         worn += wear(fixture, (GroundCell){ PROBE.ix + col, PROBE.iy }) / 8;
+        worn_beside += wear(fixture, (GroundCell){ PROBE.ix + col, PROBE.iy + 1 }) / 8;
     }
     CHECK_NEAR(worn, 0.5, 0.02);
+    CHECK_NEAR(worn_beside, 0.05, 0.015);
 }
 
 /* a stone of 5 cm radius covers 10 of the 25 cm of a cell; on a cap of 2 pi r * 1 mm its 1.4 kg

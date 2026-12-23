@@ -6,6 +6,7 @@
 
 #include "grass_fixture.h"
 #include "grass_sow.h"
+#include "grass_trail.h"
 #include "physics_constants.h"
 #include "scene.h"
 #include "sim.h"
@@ -51,6 +52,7 @@ static void step_n(Sim *sim, const Input *in, int32_t steps);
 static uint32_t sim_hash_after_script(int32_t run_at_step);
 static uint32_t scene_sim_hash_after_script(ViewKind view, int32_t zoom_key_every_steps,
                                             ViewOut *draw_into);
+static double most_lying(const Grass *grass);
 
 FIXTURE(SmallSims, small_sims_setup, small_sims_teardown)
 
@@ -596,10 +598,61 @@ TEST_F(SmallSims, shutdown_leaves_nothing_and_twice_is_harmless) {
     sim_shutdown(sim);
 }
 
+/* rolling alone slows it by 5/7 c g: 3.57 m from 2 m/s with the 0.08 of short grass, 2.00 m with
+ * the 0.143 of grass of 90 cm */
+TEST_F(SmallSims, stone_rolls_half_as_far_in_tall_grass) {
+    Sim *sims[] = { &fixture->sim, &fixture->other_seed };
+    double rolled_m[2];
+    plant_evenly(&sims[1]->grass, 90, 90);
+    for (int32_t i = 0; i < 2; i++) {
+        const float r = STONE_RADIUS_M;
+        const BodySpawn stone = { .pos = { FLAT_X_M, FLAT_Y_M, r },
+                                  .vel_mps = { 2, 0, 0 },
+                                  .spin_rad_s = { 0, 2 / r, 0 },
+                                  .radius_m = r,
+                                  .mass_kg = 1.4f,
+                                  .friction = 1 };
+        const BodyId id = bodies_add(&sims[i]->bodies, &stone);
+        step_n(sims[i], &(Input){ 0 }, 5 * SIM_HZ);
+        rolled_m[i] = (double)(bodies_pos_at(&sims[i]->bodies, id, 1).x - FLAT_X_M);
+    }
+    CHECK_NEAR(rolled_m[0], 3.57, 0.05);
+    CHECK_NEAR(rolled_m[1], 2.00, 0.03);
+}
+
+/* a runner's foot presses harder than a walker's; after 6 hours 1 / e of the trail is left */
+TEST_F(SmallSims, her_steps_leave_a_trail_that_rises_again) {
+    Sim *sims[] = { &fixture->sim, &fixture->other_seed };
+    double lying[2];
+    for (int32_t i = 0; i < 2; i++) {
+        Input east = { .move = { 1, 0 } };
+        east.held[ACT_RUN] = i == 1;
+        plant_evenly(&sims[i]->grass, 60, 60);
+        sims[i]->grass.is_sown = true;
+        add_hero_on_flat_ground(sims[i]);
+        step_n(sims[i], &east, SIM_HZ);
+        lying[i] = most_lying(&sims[i]->grass);
+    }
+    CHECK(lying[0] > 0.3 && lying[1] > 1.05 * lying[0]);
+    sim_set_hero(&fixture->sim, SIM_NO_HERO);
+    clock_set_time_scale(&fixture->sim.clock, 3600);
+    step_n(&fixture->sim, &(Input){ 0 }, 6 * 60);
+    CHECK_NEAR(most_lying(&fixture->sim.grass) / lying[0], exp(-1), 0.01);
+}
+
 static bool small_sims_setup(SmallSims *fixture) {
     const SimConfig other_config = { .seed = OTHER_SEED };
     return sim_init_with_terrain(&fixture->sim, &TEST_CONFIG, SMALL_POSTS_X, SMALL_POSTS_Y) &&
            sim_init_with_terrain(&fixture->other_seed, &other_config, SMALL_POSTS_X, SMALL_POSTS_Y);
+}
+
+/* the largest share of a tuft that lies */
+static double most_lying(const Grass *grass) {
+    uint8_t level = 0;
+    for (int32_t i = 0; i < grass->grid->cols * grass->grid->rows; i++) {
+        level = grass->lying[i] > level ? grass->lying[i] : level;
+    }
+    return (double)grass_lying_share(level);
 }
 
 static void small_sims_teardown(SmallSims *fixture) {
