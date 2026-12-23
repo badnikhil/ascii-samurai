@@ -30,6 +30,7 @@ bool scene_init(Scene *s, const SceneConfig *config) {
     s->eye = eye_used_to(sim_sky(&s->sim));
     s->zoom = 0;
     s->map = false;
+    s->debug_layers = s->def->debug_layers;
     go_to_place(s, 0);
     return true;
 }
@@ -90,7 +91,7 @@ void scene_draw(const Scene *s, float alpha, ViewOut *out) {
                         .camera = &camera,
                         .alpha = alpha,
                         .focus = shot.hero,
-                        .debug_layers = s->map ? 0 : s->def->debug_layers };
+                        .debug_layers = s->map ? 0 : s->debug_layers };
     view_draw_gliding(s->map ? VIEW_TOPDOWN : s->view, &scene, &after_zoom, out);
 }
 
