@@ -53,7 +53,7 @@ screen, and S is towards you.
 | X | left stick click | sit (no use yet) | `sit` |
 | V | Back | switch view: top-down / side | `view` |
 | Z | right stick click | zoom, cycling the zoom from the settings (20 m across by default) -> twice as wide -> twice as close -> back | `zoom` |
-| M | | map: the whole island from above, and back; a height line every 10 m; a red mark with a blinking frame shows where she is; always in the light of noon | `map` |
+| M | | map: the whole island from above, and back; what grows where, the paths and nine numbered places, with a legend; a height line every 10 m; a red mark with a blinking frame shows where she is; always in the light of noon | `map` |
 | F1 | | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) | `debug_hud` |
 | F11 | | toggle fullscreen | `fullscreen` |
 | Esc | Start | pause menu | `pause` |
@@ -167,10 +167,20 @@ are small level grounds for tests.
 `src/terrain_island.c` lays out the coast and the ridge, `src/terrain_erosion.c` cuts the valleys, fills the pits
 and limits the slopes, and `src/terrain.h` answers height, slope, normal and how much land drains through a point.
 
+### The map of the island
+
+`src/biomes.h` says for every square metre what it is: meadow, forest, bamboo grove, wetland, beach, rock, river bed,
+pond bed, brook, path or village ground. It is worked out at the start from the land and the seed and never changes. Nine
+places are found on the land as it is (`src/biome_places.h`): the village ground just north of the start, a pond, a
+ford, a beach, a bamboo grove, a hill for a shrine, a wood, a pass over the ridge and the shore north of it. Paths of
+trodden earth lead to all of them (`src/footways.h`), nowhere steeper than 20 degrees. The map (M) shows all this with a legend.
+Trees, bamboo, houses and fresh water are still to come: until then a wood is a floor of leaves, a grove one of pale
+sheaths, and the pond and the rivers are dry beds. How dense each kind will be stands in `src/biome_density.c`.
+
 ### What the ground looks like
 
 `src/ground_material.h` holds the one rule for what lies where: earth, sand below 1.2 m, wet sand at the water, rock
-on steep slopes, pebbles in stream beds. What the ground is made of goes by the slope over one metre round a place, so
+on steep slopes, pebbles in stream beds, and where the shape of the land does not say, what the map of the island has there. What the ground is made of goes by the slope over one metre round a place, so
 rock has frayed borders and not straight ones. `src/ground_palette.c` has the colours and the glyphs of each,
 `src/ground_look.c` the patterns (crumbs, ripples, cracks, height lines, waves, and the soil in the cut of the side
 view), and `src/terrain_draw_topdown.c` and `src/terrain_draw_side.c` put them on the picture. Away from the map,
