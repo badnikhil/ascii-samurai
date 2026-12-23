@@ -16,7 +16,11 @@ static const Vec3 EDGE_FLAT = { 0.48f, 0.87f, 0 };
 #define LEFT_GRIP_M 0.22f
 #define PALM_M (0.5f * HAND_M) /* the middle of the fist from the wrist */
 #define ARM_REACH_M (0.995f * (UPPER_ARM_M + FOREARM_M) + PALM_M)
-#define CHANGE_GRIP_AHEAD_M 0.2f
+/* The blade is not brought faster than this to where a cut begins, its tip at some 12 m/s: a cut
+ * looks fast against that. Rolling the edge over is a turn of the wrists alone. */
+#define SWING_MAX_RADPS 13.0f
+#define TURN_MAX_RADPS 18.0f
+#define HAND_AHEAD_M 0.2f
 #define REACH_ROUNDS 4 /* pulls towards one shoulder, then the other */
 /* the elbows hang down and a little out when the arms are held out in front */
 static const Vec3 ELBOWS_TO = { 0, 0.45f, -1 };
@@ -46,6 +50,7 @@ static void set_in_world(HeroSword *sword, const Skeleton *body);
 static Vec3 pull_into_reach(const HeroSword *sword, const Skeleton *body, Vec3 base);
 static void note_sweep(HeroSword *sword, float dt_s);
 static void put_hands(const HeroSword *sword, Skeleton *body);
+static Vec3 round_her(const BodyAxes *chest, Vec3 from, Vec3 to, float share);
 static void move_arm(Skeleton *body, int32_t side, Grasp grasp);
 static Vec3 elbow_side(const BodyAxes *chest, int32_t side, Vec3 arm);
 
@@ -77,7 +82,7 @@ void hero_sword_hold(HeroSword *sword, Skeleton *body, float dt_s) {
     put_hands(sword, body);
 }
 
-float hero_sword_turn_to(const HeroSword *sword, SwordMoveId id) {
+float hero_sword_turn_s(const HeroSword *sword, SwordMoveId id) {
     const SwordMove *move = &SWORD_MOVES[id];
     if (move->in_line) {
         return 0;
@@ -86,7 +91,10 @@ float hero_sword_turn_to(const HeroSword *sword, SwordMoveId id) {
     const SwordPlace place = { move->from_deg * RAD_PER_DEG, first[SWORD_ARM] * RAD_PER_DEG,
                                first[SWORD_REACH], first[SWORD_BLADE] * RAD_PER_DEG };
     const SwordHold to = free_hold(place);
-    return vec3_len(rotation_between(&sword->held.axes, &to.axes));
+    const BodyAxes *from = &sword->held.axes;
+    const float swing_rad = acosf(clampf(vec3_dot(from->fwd, to.axes.fwd), -1, 1));
+    const float turn_rad = vec3_len(rotation_between(from, &to.axes));
+    return fmaxf(swing_rad / SWING_MAX_RADPS, turn_rad / TURN_MAX_RADPS);
 }
 
 SwordHold hero_sword_at(const HeroSword *sword, float alpha) {
@@ -239,8 +247,6 @@ float sword_energy_j(Vec3 base_vel, Vec3 tip_vel) {
     return 0.5f * SWORD_MASS_KG * vec3_dot(com_vel, com_vel) + 0.5f * inertia * omega_sq;
 }
 
-/* The left hand goes from the hilt to the mouth of the sheath and back, round in front of her: the
- * straight way can lead past her shoulder, and her elbow would have to whip about. */
 static void put_hands(const HeroSword *sword, Skeleton *body) {
     const Vec3 to_tip = sword->axes.fwd, base = sword->sweep.base;
     const Vec3 right = vec3_sub(base, vec3_scale(to_tip, RIGHT_GRIP_M));
@@ -250,11 +256,16 @@ static void put_hands(const HeroSword *sword, Skeleton *body) {
     move_arm(body, SIDE_RIGHT, (Grasp){ right, sword->channel[SWORD_RIGHT] });
     if (on_hilt + on_mouth > 0) {
         const float share = on_mouth / (on_hilt + on_mouth);
-        const Vec3 straight = vec3_lerp(left, sword->sheath.mouth, share);
-        const float ahead_m = CHANGE_GRIP_AHEAD_M * 4 * share * (1 - share);
-        const Vec3 palm = vec3_add(straight, vec3_scale(body->chest.fwd, ahead_m));
+        const Vec3 palm = round_her(&body->chest, left, sword->sheath.mouth, share);
         move_arm(body, SIDE_LEFT, (Grasp){ palm, on_hilt + on_mouth });
     }
+}
+
+/* A hand goes from one place to another round in front of her: the straight way can lead past her
+ * shoulder, and her elbow would have to whip about. */
+static Vec3 round_her(const BodyAxes *chest, Vec3 from, Vec3 to, float share) {
+    const float ahead_m = HAND_AHEAD_M * 4 * share * (1 - share);
+    return vec3_add(vec3_lerp(from, to, share), vec3_scale(chest->fwd, ahead_m));
 }
 
 /* from where the arm is towards the grasp, as far as its weight says */
@@ -270,7 +281,7 @@ static void move_arm(Skeleton *body, int32_t side, Grasp grasp) {
     const Vec3 was_elbow = vec3_sub(joint[JOINT_ELBOW + side], shoulder);
     const Vec3 fist = vec3_norm(vec3_lerp(was_fist, arm, weight));
     const Vec3 there = vec3_sub(grasp.palm, vec3_scale(arm, PALM_M));
-    const Vec3 wrist = vec3_lerp(was, there, weight);
+    const Vec3 wrist = round_her(&body->chest, was, there, weight);
     const Vec3 now = vec3_norm(vec3_sub(wrist, shoulder));
     const Vec3 elbow = vec3_lerp(vec3_norm(was_elbow), elbow_side(&body->chest, side, now), weight);
     joint[JOINT_ELBOW + side] =

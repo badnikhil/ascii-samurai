@@ -11,9 +11,6 @@
  * speed already, in its whole ways per gather_s. */
 #define PRESS_KICK 1.2f
 
-/* The blade is not brought faster than this to where a cut begins, its tip at some 12 m/s: a cut
- * looks fast against that. */
-#define GATHER_MAX_RADPS 13.0f
 #define LEAST_JERK_PEAK \
     1.875f /* a way of least jerk is so much faster at its middle than on average */
 
@@ -138,8 +135,7 @@ static void begin(HeroSword *sword, SwordMoveId id, float kick) {
     const SwordMove *move = &SWORD_MOVES[id];
     float first[SWORD_CHANNELS];
     posture(move, 0, first);
-    sword->gather_s =
-        fmaxf(move->gather_s, LEAST_JERK_PEAK * hero_sword_turn_to(sword, id) / GATHER_MAX_RADPS);
+    sword->gather_s = fmaxf(move->gather_s, LEAST_JERK_PEAK * hero_sword_turn_s(sword, id));
     sword->began_s = sword->time_s = move->gather_s - sword->gather_s;
     sword->kick = kick / sword->gather_s;
     for (int32_t i = 0; i < SWORD_CHANNELS; i++) {
