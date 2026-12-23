@@ -9,9 +9,6 @@
 #define HALF_TURN (CELESTIAL_TAU / 2.0)
 #define DEG_PER_RAD (1.0 / CELESTIAL_RAD_PER_DEG)
 
-/* The clock is local solar time: the sun is due south at 12:00. */
-#define SOLAR_NOON_DAY_FRACTION 0.5
-
 /* The moon's orbit. Draconic month: Chapront-Touze and Chapront (1988) at J2000, like the
  * synodic month in the header; inclination: NASA Moon fact sheet. */
 #define NEW_MOON_DAY 171.0 /* calendar day of a new moon on the node: 00:00, day 172, year 1 */
@@ -51,7 +48,6 @@ typedef double (*Climb)(double calendar_day, double latitude_rad);
 static double elongation_in_longitude_rad(double calendar_day);
 static double ecliptic_latitude_rad(double calendar_day);
 static Equatorial equatorial_of_ecliptic(double longitude_rad, double latitude_rad);
-static double sidereal_angle_rad(double calendar_day, double sun_longitude_rad);
 static float phase_dimming(float phase_angle_rad);
 static float clear_sky_transmission(float altitude_rad);
 static double next_climb_through_zero(double from_day, double latitude_rad, Climb climb);
@@ -67,7 +63,7 @@ Vec3 moon_direction(double calendar_day, double latitude_rad) {
     const double longitude = sun_longitude + elongation_in_longitude_rad(calendar_day);
     const Equatorial moon = equatorial_of_ecliptic(longitude, ecliptic_latitude_rad(calendar_day));
     const double hour_angle =
-        sidereal_angle_rad(calendar_day, sun_longitude) - moon.right_ascension_rad;
+        celestial_sidereal_angle_rad(calendar_day, sun_longitude) - moon.right_ascension_rad;
     return celestial_direction(moon.declination_rad, hour_angle, latitude_rad);
 }
 
@@ -122,12 +118,6 @@ static Equatorial equatorial_of_ecliptic(double longitude_rad, double latitude_r
     const double off_ecliptic = sin(latitude_rad);
     return (Equatorial){ atan2(cos_tilt * to_solstice - sin_tilt * off_ecliptic, to_equinox),
                          asin(sin_tilt * to_solstice + cos_tilt * off_ecliptic) };
-}
-
-/* The right ascension now on the meridian: the sun's, plus the turn since solar noon. */
-static double sidereal_angle_rad(double calendar_day, double sun_longitude_rad) {
-    const Equatorial sun = equatorial_of_ecliptic(sun_longitude_rad, 0.0);
-    return sun.right_ascension_rad + CELESTIAL_TAU * (calendar_day - SOLAR_NOON_DAY_FRACTION);
 }
 
 static float phase_dimming(float phase_angle_rad) {

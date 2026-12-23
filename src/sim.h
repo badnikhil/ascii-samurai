@@ -22,6 +22,7 @@
 #include "clock.h"
 /*  2 sky */
 #include "sky_light.h"
+#include "stars.h"
 /*  3 atmosphere, clouds */
 /*  4 wind field */
 #include "wind.h"
@@ -77,6 +78,7 @@ typedef struct Sim {
     SimClock clock;
     /*  2 sky */
     SkyLight sky; /* of the clock's present moment */
+    Stars stars;  /* fixed by the seed; the clock turns them */
     /*  3 atmosphere, clouds */
     /*  4 wind field */
     WindField wind;

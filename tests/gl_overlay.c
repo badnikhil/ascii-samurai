@@ -75,6 +75,16 @@ static bool overlay_setup(Overlay *fixture) {
     return fixture->gl_open;
 }
 
+/* the shader's text and the card's textures have room for all of them */
+TEST_F(Overlay, renderer_takes_as_many_layers_as_a_frame_holds) {
+    hidden_gl_close();
+    while (fixture->frame.count < GLR_MAX_LAYERS) {
+        glr_frame_push(&fixture->frame, &fixture->overlay, &fixture->atlas, (Vec2){ 0, 0 }, true);
+    }
+    fixture->gl_open = hidden_gl_open((FramebufferSize){ FB_W, FB_H }, &fixture->frame);
+    CHECK(fixture->gl_open);
+}
+
 static void overlay_teardown(Overlay *fixture) {
     if (fixture->gl_open) {
         hidden_gl_close();

@@ -42,6 +42,7 @@ static void time_clear_and_resolve(Bench *bench, InkFn ink) {
             view_resolve_occlusion(&out);
             grid_clear(&out.world);
             grid_clear(&out.fine);
+            grid_clear(&out.sky);
             bench_end(bench);
         }
         view_out_free(&out);
