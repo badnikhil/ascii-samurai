@@ -65,6 +65,12 @@ static inline void ground_plane(Sim *sim, float slope, float x_m, float height_m
     terrain_update_height_bounds(t);
 }
 
+/* what the side view draws of the ground on the figure grid: its lines, and earth under them */
+static inline bool is_ground_on_figure_grid(uint8_t glyph) {
+    return glyph == '_' - GLYPH_FIRST || glyph == GLYPH_PAPER ||
+           (glyph >= GLYPH_STROKE_BAR && glyph <= GLYPH_STROKE_BACKSLASH);
+}
+
 /* the colour round the ink of a cell, linear, as the renderer finds it */
 static inline Rgbf paper_of(const Grid *g, int32_t index) {
     const float part = (float)(g->flags[index] >> CELL_PAPER_SHIFT) / CELL_PAPER_STEPS;

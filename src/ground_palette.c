@@ -98,8 +98,19 @@ static const Look LOOKS[GROUND_PAPERS] = {
 static const Rgbf SEA_DEEP = { 0.0008f, 0.0017f, 0.0042f };
 
 static const Mark BEHIND[BEHIND_MARKS] = {
-    [BEHIND_PLAIN] = PLAIN(0.92f),  [BEHIND_PALE] = PLAIN(1.08f),   [BEHIND_DOT] = { '.', 8, 1 },
-    [BEHIND_TUFT] = { '\'', 8, 1 }, LINE_MARKS(BEHIND_CREST, 5, 1), LINE_MARKS(BEHIND_EDGE, 1, 1),
+    PLAIN(0.55f),
+    PLAIN(0.68f),
+    PLAIN(0.80f),
+    PLAIN(0.90f),
+    PLAIN(1.00f),
+    PLAIN(1.12f),
+    PLAIN(1.25f),
+    PLAIN(1.40f),
+    [BEHIND_DOT] = { '.', 10, 1 },
+    [BEHIND_TUFT] = { '\'', 10, 1 },
+    [BEHIND_PROFILE] = { '_', 11, 1 },
+    [BEHIND_CREST] = { '_', 6, 1 },
+    [BEHIND_EDGE] = { '_', 1, 1 },
 };
 static const Rgbf AIR = { 0.0085f, 0.0110f, 0.0165f }; /* about the clear sky's, see eye.c */
 
@@ -110,7 +121,7 @@ void ground_palette_make(GroundPalette *palette) {
     for (int32_t i = 0; i < GROUND_PAPERS * GROUND_MARKS * GROUND_SHADES; i++) {
         const int32_t shade = i % GROUND_SHADES;
         const Look *look = &LOOKS[i / (GROUND_MARKS * GROUND_SHADES)];
-        const Mark mark = look->marks[i / GROUND_SHADES % GROUND_MARKS];
+        Mark mark = look->marks[i / GROUND_SHADES % GROUND_MARKS];
         Rgbf paper;
         if (look == &LOOKS[GROUND_SEA]) {
             const float up = 1 - (float)shade / (GROUND_SHADES - 1), shallow = up * up;
@@ -118,6 +129,9 @@ void ground_palette_make(GroundPalette *palette) {
         } else {
             const float stops = (float)(shade - GROUND_LEVEL_SHADE) / GROUND_SHADES_PER_STOP;
             paper = rgbf_scaled(look->paper, exp2f(stops));
+            if (stops < 0 && mark.to_ink > 0) { /* in the shade the marks stay as bright */
+                mark.to_ink = (uint8_t)(mark.to_ink * exp2f(stops / 2) + 0.5f);
+            }
         }
         palette->cells[i] = cell_on_paper(rgbf_scaled(paper, mark.paper), mark);
     }
@@ -143,7 +157,7 @@ void ground_behind_make(BehindPalette *palette) {
         const Rgbf seen =
             rgbf_add(rgbf_scaled(LOOKS[paper].paper, left), rgbf_scaled(AIR, 1 - left));
         Mark mark = BEHIND[i % BEHIND_MARKS];
-        if (i % BEHIND_MARKS < BEHIND_EDGE) {
+        if (i % BEHIND_MARKS != BEHIND_EDGE) {
             mark.to_ink = (uint8_t)(mark.to_ink + (1 - left) * AIR_DIMS_INK); /* ink fades too */
         } else {
             const float part = sqrtf(rgbf_luminance(seen) / EDGE_LUMINANCE);

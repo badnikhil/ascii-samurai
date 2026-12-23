@@ -68,9 +68,12 @@ TEST(side_sea_fills_from_its_surface_down_to_the_bed) {
     CHECK(is_glyph(cell_at(&out.world, 79, surface), '~'));
     CHECK(is_water(cell_at(&out.world, 56, surface + 1)));
     CHECK(is_water(cell_at(&out.world, 56, surface + 3)));
-    CHECK(is_glyph(cell_at(&out.world, 56, surface + 4), '\\'));
-    CHECK(out.world.flags[56 + (surface + 4) * out.world.cols] & CELL_SOLID); /* no sky */
     CHECK(!is_water(cell_at(&out.world, 56, surface + 5)));
+    int32_t bed = 0; /* the row of the line, in the middle of that column */
+    while (out.fine.cells[113 + bed * out.fine.cols].glyph == GLYPH_NONE) {
+        bed++;
+    }
+    CHECK_NEAR((float)(bed + 1), (float)(surface + 4) * FINE_SCALE + 0.25f, 0.5);
     CHECK(!is_glyph(cell_at(&out.world, 30, surface), '~'));
     view_out_free(&out);
 }
@@ -201,6 +204,160 @@ TEST(topdown_sea_moves_gently_and_the_land_stands_still) {
     view_out_free(&later);
 }
 
+/* The sea falls by half a metre per metre: 0.022 m of foam, surf to 0.05 m, a bright edge to 0.1 m.
+ * At 64 cells per metre a row is 1/64 m of depth, so all three are seen, in this order. */
+TEST(topdown_water_is_edged_with_foam_surf_and_shallows) {
+    static Sim sim;
+    beach(&sim, (Vec2){ 0, BEACH_SLOPE });
+    ViewOut out;
+    REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
+    const Vec3 shore = { 40, SHORE_M, 0 };
+    const Camera camera = { shore, shore, 64 };
+    view_draw(VIEW_TOPDOWN,
+              &(ViewScene){ .sim = &sim, .camera = &camera, .alpha = 1, .focus = shore }, &out);
+    enum { FOAM, SURF, SHALLOWS, DEEPER, ZONES };
+    int32_t out_of_order = 0, seen[ZONES] = { 0 };
+    for (int32_t col = 0; col < SCREEN_COLS; col++) {
+        int32_t zone_before = FOAM, row = 0;
+        while (!is_water(cell_at(&out.world, col, row))) {
+            row++;
+        }
+        for (; row < SCREEN_ROWS; row++) {
+            const Cell cell = cell_at(&out.world, col, row);
+            const bool is_pale = paper_of(&out.world, col + row * out.world.cols).g > 0.0085f;
+            const int32_t zone = !is_pale               ? DEEPER
+                                 : !is_glyph(cell, '~') ? SHALLOWS
+                                 : cell.r < 200         ? SURF
+                                                        : FOAM;
+            out_of_order += zone < zone_before || zone > zone_before + 1;
+            zone_before = zone;
+            seen[zone]++;
+        }
+    }
+    CHECK_INT(out_of_order, 0);
+    CHECK_NEAR((float)seen[FOAM] / SCREEN_COLS, 0.022 * 64, 1); /* rows */
+    CHECK_NEAR((float)seen[SURF] / SCREEN_COLS, 0.028 * 64, 1);
+    CHECK_NEAR((float)seen[SHALLOWS] / SCREEN_COLS, 0.05 * 64, 1);
+    view_out_free(&out);
+}
+
+/* the edge of the water moves up and down the beach by 0.04 m of height, both ways of the shore */
+TEST(topdown_sea_washes_up_the_sand_and_back) {
+    static Sim sim;
+    beach(&sim, (Vec2){ 0, 0.1f }); /* 0.04 m of height are 0.4 m of beach, or 12.8 rows */
+    ViewOut out;
+    REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
+    const Vec3 shore = { 40, SHORE_M, 0 };
+    const Camera camera = { shore, shore, 64 };
+    int32_t highest = SCREEN_ROWS, lowest = 0;
+    for (int32_t i = 0; i < 16; i++) { /* 8 s are one wave */
+        sim.clock.step = (uint32_t)i * SIM_HZ / 2;
+        view_draw(VIEW_TOPDOWN,
+                  &(ViewScene){ .sim = &sim, .camera = &camera, .alpha = 1, .focus = shore }, &out);
+        int32_t row = SCREEN_ROWS - 1;
+        while (row > 0 && is_water(cell_at(&out.world, 40, row))) {
+            row--;
+        }
+        highest = row < highest ? row : highest;
+        lowest = row > lowest ? row : lowest;
+    }
+    sim.clock.step = 0;
+    CHECK_NEAR(highest, 30 - 13, 3);
+    CHECK_NEAR(lowest, 30 + 13, 3);
+    view_out_free(&out);
+}
+
+/* in the cut of a beach the sand is dry above the water table and dark and wet below it */
+TEST(side_sand_is_wet_below_the_water_table) {
+    static Sim sim;
+    beach(&sim, (Vec2){ 0.02f, 0 }); /* 1 m above the sea 50 m east of the shore */
+    ViewOut out;
+    REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
+    const Vec3 at = { SHORE_M + 50, 40, 1 };
+    const Camera camera = { at, at, 32 };
+    view_draw(VIEW_SIDE, &(ViewScene){ .sim = &sim, .camera = &camera, .alpha = 1, .focus = at },
+              &out);
+    /* the surface is the upper edge of row 43, and 16 rows are a metre */
+    const CellPos size = { SCREEN_COLS, 2 };
+    const Rgbf dry = mean_paper(&out.world, (CellPos){ 0, 45 }, size);
+    const Rgbf wet = mean_paper(&out.world, (CellPos){ 0, 59 }, size);
+    CHECK_REL(dry.r / dry.b, 0.0130 / 0.0046, 0.1);
+    CHECK_REL(wet.r / wet.b, 0.0044 / 0.0030, 0.1);
+    view_out_free(&out);
+}
+
+/* While the zoom glides the cells lie beside whole cells of the world. From above: the sheet's
+ * heights are those of the places the columns show. From the side: a wall behind the cut, 1 m high
+ * at x = 61.5, begins in the column that shows that place. */
+TEST(ground_stays_in_its_place_while_the_zoom_glides) {
+    static Sim sim;
+    ground_level(&sim, 0);
+    Terrain *t = &sim.terrain;
+    for (int32_t i = 0; i < t->posts_x * t->posts_y; i++) {
+        t->height[i] = i % t->posts_x >= 62 && i / t->posts_x >= 50 ? 2 : 0;
+    }
+    terrain_update_height_bounds(t);
+    ViewOut out;
+    REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
+    for (int32_t i = 0; i < 24; i++) {
+        const Vec3 at = { 60 + 0.09f * (float)(i % 5), 45, 0 };
+        const Camera camera = { at, at, 9 + 0.29f * (float)i }, after_zoom = { at, at, 8 };
+        const ViewScene scene = { .sim = &sim, .camera = &camera, .alpha = 1, .focus = at };
+        const ViewFrame top = view_frame_gliding(VIEW_TOPDOWN, &scene, &after_zoom, &out.world);
+        view_draw_gliding(VIEW_TOPDOWN, &scene, &after_zoom, &out);
+        const int32_t row = 0; /* north of the wall's foot */
+        const float y = top.origin.y - 0.5f / top.rpm;
+        for (int32_t col = 0; col < top.cols; col++) {
+            const int32_t cell =
+                ground_sheet_index(&out.ground_sheet, top.origin_col + col, top.origin_row + row);
+            /* only every other column is worked out; the ones between them are blended, which
+             * rounds off the foot and the top of the wall, which climbs 2 m in a metre */
+            CHECK_NEAR(out.ground_sheet.height_m[cell],
+                       terrain_height(t, view_column_x(&top, col), y), 1.01f * top.m_per_col);
+        }
+        const ViewFrame side = view_frame_gliding(VIEW_SIDE, &scene, &after_zoom, &out.world);
+        view_draw_gliding(VIEW_SIDE, &scene, &after_zoom, &out);
+        const int32_t half_way_up = floor_to_i32(view_project(&side, (Vec3){ 0, 0, 1 }).row + 0.5f);
+        int32_t col = 0;
+        while (col < side.cols && out.world.depth_m[col + half_way_up * out.world.cols] > 60) {
+            col++;
+        }
+        const float slack_m = 0.75f / (side.rpm * 2); /* the wall climbs 2 m in a metre */
+        CHECK_NEAR(view_column_x(&side, col), 61.5f + 0.5f * side.m_per_col,
+                   0.5f * side.m_per_col + slack_m);
+    }
+    view_out_free(&out);
+}
+
+/* Streams right up to all four edges: nothing is read outside the ground (the sanitizers would
+ * tell). And the streams are read again when others take their place. */
+TEST(topdown_streams_reach_the_edges_and_change_with_their_catchments) {
+    static Sim sim;
+    ground_level(&sim, 5);
+    Terrain *t = &sim.terrain;
+    REQUIRE(t->catchment || terrain_add_catchments(t));
+    for (int32_t i = 0; i < t->posts_x * t->posts_y; i++) {
+        t->catchment[i] = (uint16_t)(100 * CATCHMENT_STEPS_PER_M);
+    }
+    ViewOut out;
+    REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
+    for (int32_t corner = 0; corner < 4; corner++) {
+        const Vec3 at = { corner % 2 ? t->last_x_m : 0, corner / 2 ? t->last_y_m : 0, 5 };
+        const Camera camera = { at, at, CPM };
+        const ViewScene scene = { .sim = &sim, .camera = &camera, .alpha = 1, .focus = at };
+        view_draw(VIEW_TOPDOWN, &scene, &out);
+        const Rgbf bed = mean_paper(&out.world, (CellPos){ 0, 0 }, (CellPos){ 80, 60 });
+        CHECK_REL(bed.r, bed.b, 0.1); /* grey pebbles everywhere */
+        uint16_t *streams = t->catchment;
+        t->catchment = NULL;
+        view_draw(VIEW_TOPDOWN, &scene, &out);
+        t->catchment = streams;
+        const Rgbf earth = mean_paper(&out.world, (CellPos){ 0, 0 }, (CellPos){ 80, 60 });
+        CHECK(earth.r > 2 * earth.b);
+    }
+    view_out_free(&out);
+}
+
 /* the map draws the streams that the ground pass alone would miss */
 TEST(map_shows_the_streams) {
     static Scene scene;
@@ -288,7 +445,7 @@ static bool is_glyph(Cell cell, char glyph) {
     return cell.glyph == cell_of(glyph, (Rgb){ 0 }).glyph;
 }
 
-/* no sand is bluer than red; the foam is nearly white */
+/* bluer than any rock; the foam is nearly white */
 static bool is_water(Cell cell) {
-    return cell.b > cell.r;
+    return 8 * cell.b > 9 * cell.r;
 }

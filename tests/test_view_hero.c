@@ -188,10 +188,12 @@ static Ink draw_pair(Stage *stage, ViewKind kind, Vec3 hero, Vec2 post_offset) {
     return (Ink){ ink_count(&stage->out.hero), ink_count(&stage->out.fine) };
 }
 
+/* of the figures */
 static int32_t ink_count(const Grid *grid) {
     int32_t ink = 0;
     for (int32_t i = 0; i < grid->cols * grid->rows; i++) {
-        ink += grid->cells[i].glyph != GLYPH_NONE;
+        const uint8_t glyph = grid->cells[i].glyph;
+        ink += glyph != GLYPH_NONE && !is_ground_on_figure_grid(glyph);
     }
     return ink;
 }

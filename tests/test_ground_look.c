@@ -31,8 +31,9 @@ TEST(material_follows_height_slope_and_streams) {
         { { 0.7f, 0.1f, 10 }, GROUND_SAND },  { { 0.1f, 0.1f, 10 }, GROUND_WET_SAND },
         { { -3, 0.1f, 0 }, GROUND_WET_SAND }, { { 20, 0.7f, 10 }, GROUND_ROCK },
         { { 0.1f, 0.7f, 10 }, GROUND_ROCK },  { { 5, 0.1f, 30 }, GROUND_PEBBLES },
+        { { 5, 0.7f, 30 }, GROUND_PEBBLES }, /* a stream has washed its stones over the rock */
     };
-    for (int32_t i = 0; i < 8; i++) {
+    for (int32_t i = 0; i < 9; i++) {
         CHECK_INT(ground_material_at(PLACES[i].place), PLACES[i].material);
     }
 }
@@ -70,7 +71,7 @@ TEST(marks_of_earth_lie_on_one_paper) {
 TEST(looks_do_not_depend_on_where_a_span_begins) {
     int32_t differing = 0;
     for (int32_t row = -5000; row < -4980; row++) {
-        const LookSpan whole = { 7990, row, 100 }, part = { 8033, row, 57 };
+        const LookSpan whole = { 7990, row, 100, 1 }, part = { 8033, row, 57, 1 };
         Plane plane;
         LookCode all[COLS], some[COLS];
         lay_plane(&plane, whole, (Vec2){ 0.62f, 0.1f }, -340); /* rock, earth and streams of 0 */
@@ -90,7 +91,7 @@ TEST(cracks_do_not_depend_on_the_row_that_was_drawn_before) {
     int32_t differing = 0, cracks = 0;
     LookMemory going_north = { .row = INT32_MIN };
     for (int32_t row = -400; row > -500; row--) {
-        const LookSpan span = { 700, row, COLS };
+        const LookSpan span = { 700, row, COLS, 1 };
         Plane plane;
         LookCode in_order[COLS], alone[COLS];
         lay_plane(&plane, span, (Vec2){ 0.9f, 0 }, 0);
@@ -112,7 +113,7 @@ TEST(cracks_do_not_depend_on_the_row_that_was_drawn_before) {
 TEST(height_lines_stand_every_half_metre_of_height) {
     int32_t lines = 0, elsewhere = 0, others = 0;
     for (int32_t row = -900; row < -700; row++) {
-        const LookSpan span = { 1600, row, COLS };
+        const LookSpan span = { 1600, row, COLS, 1 };
         Plane plane;
         LookCode codes[COLS];
         lay_plane(&plane, span, (Vec2){ 0.25f, 0 }, 0);
@@ -135,7 +136,7 @@ TEST(sand_has_two_ripples_a_metre) {
     int32_t begun = 0, pairs = 0;
     LookCode codes[2][COLS];
     for (int32_t row = -1000; row > -3000; row--) {
-        const LookSpan span = { 5000, row, COLS };
+        const LookSpan span = { 5000, row, COLS, 1 };
         Plane plane;
         LookCode *here = codes[row & 1], *south = codes[~row & 1];
         lay_plane(&plane, span, (Vec2){ 0, 0 }, 0.7f);

@@ -7,7 +7,7 @@
 #define GROUND_SHORE_M 1.2f     /* above the sea: up to here it is sand */
 #define GROUND_ROCK_SLOPE 0.6f  /* 31 degrees: no soil stays on it */
 #define GROUND_WET_SAND_M 0.22f /* above the sea: the waves reach it */
-#define GROUND_BED_ROOT_M 20.0f /* of GroundPlace.stream_root_m: the bed of a stream */
+#define GROUND_BED_ROOT_M 14.0f /* of GroundPlace.stream_root_m: the bed of a stream */
 
 typedef enum {
     GROUND_EARTH,

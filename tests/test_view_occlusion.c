@@ -611,10 +611,12 @@ static bool world_ghost_keeps(ViewKind kind, Vec3 look_at, Vec3 p) {
     return view_ghost_keeps(world_cell);
 }
 
+/* of the figures */
 static int32_t ink_count(const Grid *g) {
     int32_t ink = 0;
     for (int32_t i = 0; i < g->cols * g->rows; i++) {
-        ink += g->cells[i].glyph != GLYPH_NONE;
+        const uint8_t glyph = g->cells[i].glyph;
+        ink += glyph != GLYPH_NONE && !is_ground_on_figure_grid(glyph);
     }
     return ink;
 }

@@ -29,7 +29,8 @@ enum {
     MARK_DIM_GRAIN,
     MARK_SHEEN = 1, /* on wet sand */
     MARK_SHELL,
-    MARK_CRACK = 4, /* on rock: a line, after the 4 tones of its blocks */
+    MARK_ROCK = 1,  /* one of 4 tones; on the ground only this one, the shade does the rest */
+    MARK_CRACK = 4, /* on rock: a line */
     MARK_LICHEN = 8,
     MARK_CONTOUR = 12, /* a line */
     MARK_CALM_SEA = 2,
@@ -48,14 +49,14 @@ typedef struct { /* [(paper * GROUND_MARKS + mark) * GROUND_SHADES + shade], the
 
 /* The land behind the cut, paler the farther it is: the air in between is as bright as the sky. */
 #define BEHIND_MAX_M 30 /* as far as it is told apart, a step for each metre */
+#define BEHIND_TONES 8  /* the first marks: only paper, from shade to light */
 enum {
-    BEHIND_PLAIN,
-    BEHIND_PALE,
-    BEHIND_DOT,
+    BEHIND_DOT = BEHIND_TONES,
     BEHIND_TUFT,
-    BEHIND_CREST,    /* four lines, in the same order */
-    BEHIND_EDGE = 8, /* the same, equally bright on every paper: the edge of the cut */
-    BEHIND_MARKS = 12
+    BEHIND_PROFILE, /* these three only for their ink: a line along the land, */
+    BEHIND_CREST,   /* one along its upper edge, */
+    BEHIND_EDGE,    /* and one along the cut, equally bright on every paper */
+    BEHIND_MARKS
 };
 typedef struct {
     FlaggedCell cells[BEHIND_MAX_M + 1][GROUND_PAPERS][BEHIND_MARKS];

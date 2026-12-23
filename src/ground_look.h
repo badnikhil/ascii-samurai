@@ -28,10 +28,12 @@ typedef struct {
 
 typedef struct { /* some cells of one row, west to east */
     int32_t col, row, count;
+    int32_t stride; /* 1; 2: every other cell. Only for ground_look_row and ground_cut_row */
 } LookSpan;
 
 typedef struct {
-    /* metres; index 0 is one cell west of the span, and there is one more to the east */
+    /* metres; index 0 is one cell, or stride, west of the span, and there is one more to the
+     * east */
     const float *south, *here, *north;
     const float *stream_root_m; /* index 0 is the first of the span */
 } LookRelief;

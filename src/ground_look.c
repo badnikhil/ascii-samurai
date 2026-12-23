@@ -12,19 +12,23 @@
 /* The light on a slope, until each cell has its own: from the south, and half as much from the
  * west. A stop is twice the light. */
 #define WEST_LIGHT 0.5f
-#define SUNNY_STOPS 2.4f /* that a slope gains at most, and the steepest loses */
-#define SHADY_STOPS 4.5f
+#define SLOPE_STOPS 2.4f /* that a slope gains or loses at most */
 
-/* Sizes in metres, right for this zoom and closer. Further out every pattern is drawn two, four ..
+/* Sizes in metres, right for this zoom and closer. Further out a pattern is drawn two, four ..
  * times as large, or its details would be smaller than a cell. */
-#define FINE_M_PER_COL (1 / 16.0f)
-#define BROAD_M 1.9f /* the noise that bends the ripples and frays the borders */
-#define BLOCK_M 1.3f /* blocks of rock */
+#define FINE_M_PER_COL (1 / 8.0f)
+#define RIPPLE_M_PER_COL (1 / 16.0f) /* ripples and crumbs are finer than the rest */
+#define BROAD_M 1.9f                 /* the noise that bends the ripples and frays the borders */
+#define BLOCK_M 1.3f                 /* blocks of rock */
 #define RIPPLE_M 0.5f
 #define RIPPLE_SLANT 0.18f /* metres north per metre east */
 #define RIPPLE_BEND 3.2f   /* ripples that lie between the lowest and the highest broad noise */
 #define CONTOUR_M 0.5f     /* from one height line to the next */
 #define MAP_CONTOUR_M 10.0f
+#define ROCK_CONTOUR 4.0f /* times as far apart on rock, which is steep */
+#define HUMP_SHADES 7.0f  /* for a rise of 1 of the noise in a block's length */
+#define HUMP_SHADES_MOST 12.0f
+#define CRACKS_BELOW 0.5f /* of the noise of the ledges */
 
 /* how far the borders between materials wander with the broad noise and scatter from cell to cell
  */
@@ -32,8 +36,8 @@
 #define SCATTER_M 0.05f
 #define FRAY_SLOPE 0.5f
 #define SCATTER_SLOPE 0.1f
-#define BED_NARROWEST 0.4f /* parts of the stream's root */
-#define BED_FRAY 1.2f
+#define BED_NARROWEST 0.6f /* parts of the stream's root */
+#define BED_FRAY 0.8f
 #define BED_SCATTER 0.3f
 
 /* parts of 0 .. 1, thresholds on noise that is 0.5 +- 0.16 */
@@ -60,8 +64,9 @@
 #define WAVE_LOOP_S 64
 #define SWASH_M 0.04f /* the edge of the sea rises and falls by this */
 #define TIDAL_UNITS_PER_M 4096.0f
-#define TIDAL_NOISE_STEPS 1023.0f
-#define TIDAL_HEIGHT_BITS 16
+#define TIDAL_HEIGHT_BITS 16 /* of a tidal code; above them the shade it has when dry .. */
+#define TIDAL_NOISE_SHIFT 22 /* .. and the noise, in 8 bits */
+#define TIDAL_NOISE_MAX 255.0f
 #define SEA_SHADES_PER_M 8.0f
 #define SWAY_SHADES 2.5f /* by which the light in the water moves up and down */
 #define FOAM_M 0.022f    /* water shallower than this */
@@ -86,6 +91,13 @@ enum { SALT_BROAD = 0x67726f31, SALT_LEDGES, SALT_CLEFTS, SALT_GRAIN };
 #define CUT_SCATTER_STEPS 64
 #define GLINT_STEPS 2 /* of the scatter: that share of the water glints */
 
+/* Two noises make the relief of rock: ledges, and what stands across them. On the ground they are
+ * about as long as they are wide; the cut shows a wall, with clefts that run down. */
+static const Vec2 GROUND_BLOCKS_M[2] = { { BLOCK_M * 1.5f, BLOCK_M * 0.9f },
+                                         { BLOCK_M * 0.7f, BLOCK_M * 0.6f } };
+static const Vec2 CUT_BLOCKS_M[2] = { { BLOCK_M * 1.7f, BLOCK_M * 0.6f },
+                                      { BLOCK_M * 0.5f, BLOCK_M * 1.5f } };
+
 typedef struct {     /* what the marks of a material need to know of a cell */
     Vec2 at;         /* metres, over how much the patterns are enlarged */
     float broad;     /* noise, 0..1 */
@@ -100,7 +112,7 @@ typedef struct { /* a span of cells, field by field */
     LookCode tidal[GROUND_LOOK_COLS]; /* 0: dry at any time */
 } Places;
 
-static float pattern_scale(const LookLattice *lattice);
+static float pattern_scale(const LookLattice *lattice, float finest_m_per_col);
 static void lay_noise(Places *places, const LookLattice *lattice, LookSpan span);
 static void judge_places(Places *restrict places, const LookLattice *lattice, float sea_level_m,
                          LookSpan span, const LookRelief *restrict relief);
@@ -113,9 +125,14 @@ static int32_t wet_sand_mark(Spot spot);
 static int32_t subsoil_mark(Spot spot);
 static bool is_below(uint32_t bits, float share);
 static void remember_blocks(LookMemory *memory, const LookLattice *lattice, LookSpan span,
-                            float south_blocks[2][GROUND_LOOK_COLS + 1]);
+                            const Vec2 sizes_m[2], float south_blocks[2][GROUND_LOOK_COLS + 1]);
 static void lay_blocks(float out_blocks[2][GROUND_LOOK_COLS + 1], const LookLattice *lattice,
-                       LookSpan span);
+                       LookSpan span, const Vec2 sizes_m[2]);
+static float hump_shades(const LookMemory *memory, float south_blocks[2][GROUND_LOOK_COLS + 1],
+                         int32_t i, Vec2 cells_per_block);
+static int32_t ground_rock_mark(const LookMemory *memory,
+                                float south_blocks[2][GROUND_LOOK_COLS + 1], int32_t i,
+                                uint32_t chance);
 static int32_t rock_mark(const LookMemory *memory, float south_blocks[2][GROUND_LOOK_COLS + 1],
                          int32_t i, uint32_t chance);
 static int32_t contour_mark(float height, float up_north, float up_east);
@@ -134,10 +151,14 @@ void ground_look_row(const LookLattice *lattice, float sea_level_m, LookSpan spa
     judge_places(&places, lattice, sea_level_m, span, relief);
     float south_blocks[2][GROUND_LOOK_COLS + 1];
     const bool is_map = look_is_map(lattice);
-    const float scale = 1 / pattern_scale(lattice), y = look_y(lattice, span.row) * scale;
-    const float lines_per_m = is_map ? 1 / MAP_CONTOUR_M : scale / CONTOUR_M;
+    const float scale = 1 / pattern_scale(lattice, RIPPLE_M_PER_COL);
+    const float y = look_y(lattice, span.row) * scale;
+    const float lines_per_m =
+        is_map ? 1 / MAP_CONTOUR_M : 1 / (CONTOUR_M * pattern_scale(lattice, FINE_M_PER_COL));
     const float lines_per_row = lines_per_m * lattice->m_per_row;
-    const float lines_per_col = lines_per_m * lattice->m_per_col;
+    const float lines_per_col = lines_per_m * lattice->m_per_col * (float)span.stride;
+    const Vec2 cells_per_block = { BLOCK_M / (lattice->m_per_col * (float)span.stride),
+                                   BLOCK_M / lattice->m_per_row };
     for (int32_t i = 0; i < span.count; i++) {
         if (places.tidal[i]) {
             out_codes[i] =
@@ -145,28 +166,31 @@ void ground_look_row(const LookLattice *lattice, float sea_level_m, LookSpan spa
             continue;
         }
         const GroundMaterial material = (GroundMaterial)places.material[i];
-        const Spot spot = { { look_x(lattice, span.col + i) * scale, y },
+        const Spot spot = { { look_x(lattice, span.col + i * span.stride) * scale, y },
                             places.broad[i],
                             places.chance[i] };
         int32_t paper = (int32_t)material, mark = MARK_PLAIN;
+        float shade = (float)places.shade[i], line_every = 1;
         if (is_map) {
             paper = material == GROUND_EARTH ? GROUND_TURF : paper;
         } else if (material == GROUND_ROCK) {
             if (memory->row != span.row) {
-                remember_blocks(memory, lattice, span, south_blocks);
+                remember_blocks(memory, lattice, span, GROUND_BLOCKS_M, south_blocks);
             }
-            mark = rock_mark(memory, south_blocks, i, spot.chance);
+            mark = ground_rock_mark(memory, south_blocks, i, spot.chance);
+            shade += hump_shades(memory, south_blocks, i, cells_per_block);
+            line_every = ROCK_CONTOUR;
         } else {
             mark = mark_of(material, spot);
         }
-        if (material == GROUND_EARTH ? spot.broad > CONTOURS_ABOVE
-                                     : is_map && material == GROUND_ROCK) {
-            const int32_t line =
-                contour_mark(relief->here[i + 1] * lines_per_m, places.to_north[i] * lines_per_row,
-                             places.to_east[i] * lines_per_col);
+        if (material == GROUND_ROCK || (material == GROUND_EARTH && spot.broad > CONTOURS_ABOVE)) {
+            const int32_t line = contour_mark(relief->here[i + 1] * lines_per_m / line_every,
+                                              places.to_north[i] * lines_per_row / line_every,
+                                              places.to_east[i] * lines_per_col / line_every);
             mark = line ? line : mark;
         }
-        out_codes[i] = (LookCode)look_cell(paper, mark, places.shade[i]);
+        out_codes[i] =
+            (LookCode)look_cell(paper, mark, (int32_t)clampf(shade, 0, GROUND_SHADES - 1));
     }
 }
 
@@ -179,24 +203,25 @@ static int32_t sea_on_map(float above_sea_m) {
     return look_cell(GROUND_SEA, MARK_CALM_SEA, (int32_t)shade);
 }
 
-/* PERF: 16 cells a metre is 1, 8 is 2, so nothing has to be worked out per cell */
-static float pattern_scale(const LookLattice *lattice) {
+/* 1 as long as a cell is not wider than that, then 2, 4 .. */
+static float pattern_scale(const LookLattice *lattice, float finest_m_per_col) {
     float scale = 1;
-    while (scale * FINE_M_PER_COL < lattice->m_per_col * 0.999f) {
+    while (scale * finest_m_per_col < lattice->m_per_col * 0.999f) {
         scale *= 2;
     }
     return scale;
 }
 
 ROW_CLONES static void lay_noise(Places *places, const LookLattice *lattice, LookSpan span) {
-    const float size_m = BROAD_M * pattern_scale(lattice);
+    const float size_m = BROAD_M * pattern_scale(lattice, FINE_M_PER_COL);
     const float x = look_x(lattice, span.col), y = look_y(lattice, span.row);
+    const float m_per_cell = lattice->m_per_col * (float)span.stride;
     noise2_row(places->broad, span.count,
-               (NoiseRow){ x / size_m, y / size_m, lattice->m_per_col / size_m, SALT_BROAD });
+               (NoiseRow){ x / size_m, y / size_m, m_per_cell / size_m, SALT_BROAD });
     const uint32_t row_key = hash_u32((uint32_t)span.row + SALT_GRAIN * HASH_SALT_MUL);
     const bool is_map = look_is_map(lattice);
     for (int32_t i = 0; i < span.count; i++) {
-        const uint32_t bits = hash_u32((uint32_t)(span.col + i) + row_key);
+        const uint32_t bits = hash_u32((uint32_t)(span.col + i * span.stride) + row_key);
         places->chance[i] = bits;
         places->scatter[i] = is_map ? 0 : unit_from_u32(bits << 8) - 0.5f;
         places->broad[i] = is_map ? 0.5f : places->broad[i];
@@ -206,7 +231,8 @@ ROW_CLONES static void lay_noise(Places *places, const LookLattice *lattice, Loo
 ROW_CLONES static void judge_places(Places *restrict places, const LookLattice *lattice,
                                     float sea_level_m, LookSpan span,
                                     const LookRelief *restrict relief) {
-    const float north_per_m = 0.5f / lattice->m_per_row, east_per_m = 0.5f / lattice->m_per_col;
+    const float north_per_m = 0.5f / lattice->m_per_row,
+                east_per_m = 0.5f / (lattice->m_per_col * (float)span.stride);
     const float *south = relief->south, *here = relief->here, *north = relief->north;
     for (int32_t i = 0; i < span.count; i++) {
         const float above_sea_m = here[i + 1] - sea_level_m;
@@ -219,14 +245,16 @@ ROW_CLONES static void judge_places(Places *restrict places, const LookLattice *
                                     relief->stream_root_m[i] * (BED_NARROWEST + BED_FRAY * broad +
                                                                 BED_SCATTER * scatter) };
         const float light = to_north + WEST_LIGHT * to_east;
-        const float stops = (light > 0 ? SUNNY_STOPS : SHADY_STOPS) * light / (1 + fabsf(light));
+        const float stops = SLOPE_STOPS * light / (1 + fabsf(light));
         const float shade = stops * GROUND_SHADES_PER_STOP + GROUND_LEVEL_SHADE + 0.5f + scatter;
+        const int32_t dry_shade = (int32_t)clampf(shade, 0, GROUND_SHADES - 1);
         const float units =
-            clampf((above_sea_m + SWASH_M) * -TIDAL_UNITS_PER_M, 0, (1 << TIDAL_HEIGHT_BITS) - 1);
+            clampf((SWASH_M - above_sea_m) * TIDAL_UNITS_PER_M, 0, (1 << TIDAL_HEIGHT_BITS) - 1);
         const LookCode tidal = GROUND_TIDAL | (uint32_t)(int32_t)units |
-                               (uint32_t)(int32_t)(broad * TIDAL_NOISE_STEPS) << TIDAL_HEIGHT_BITS;
+                               (uint32_t)(int32_t)(broad * TIDAL_NOISE_MAX) << TIDAL_NOISE_SHIFT |
+                               (uint32_t)dry_shade << TIDAL_HEIGHT_BITS;
         places->material[i] = (int32_t)ground_material_at(place);
-        places->shade[i] = (int32_t)clampf(shade, 0, GROUND_SHADES - 1);
+        places->shade[i] = dry_shade;
         places->tidal[i] = above_sea_m < SWASH_M ? tidal : 0;
         places->to_north[i] = to_north;
         places->to_east[i] = to_east;
@@ -238,7 +266,7 @@ void ground_cut_row(const LookLattice *lattice, LookSpan span, LookMemory *memor
     Places places;
     float south_blocks[2][GROUND_LOOK_COLS + 1];
     lay_noise(&places, lattice, span);
-    remember_blocks(memory, lattice, span, south_blocks);
+    remember_blocks(memory, lattice, span, CUT_BLOCKS_M, south_blocks);
     for (int32_t i = 0; i < span.count; i++) {
         const Spot spot = { { 0, 0 }, places.broad[i], places.chance[i] };
         const int32_t is_grain = is_below(spot.chance, DIM_GRAIN_SHARE);
@@ -385,32 +413,59 @@ static bool is_below(uint32_t bits, float share) {
 
 /* works out the blocks of this row, and hands back those of the row south of it */
 static void remember_blocks(LookMemory *memory, const LookLattice *lattice, LookSpan span,
-                            float south_blocks[2][GROUND_LOOK_COLS + 1]) {
-    const LookSpan south = { span.col, span.row + 1, span.count };
+                            const Vec2 sizes_m[2], float south_blocks[2][GROUND_LOOK_COLS + 1]) {
+    const LookSpan south = { span.col, span.row + 1, span.count, span.stride };
     if (memory->row == south.row) {
         memcpy(south_blocks, memory->blocks, sizeof memory->blocks);
     } else {
-        lay_blocks(south_blocks, lattice, south);
+        lay_blocks(south_blocks, lattice, south, sizes_m);
     }
-    lay_blocks(memory->blocks, lattice, span);
+    lay_blocks(memory->blocks, lattice, span, sizes_m);
     memory->row = span.row;
 }
 
-/* Two noises, one drawn out to the east and one to the north: where one of them passes 0.5 runs a
- * crack, so the ledges and the clefts cut the rock into blocks. */
 static void lay_blocks(float out_blocks[2][GROUND_LOOK_COLS + 1], const LookLattice *lattice,
-                       LookSpan span) {
-    static const Vec2 SIZES_M[2] = { { BLOCK_M * 1.7f, BLOCK_M * 0.6f },
-                                     { BLOCK_M * 0.5f, BLOCK_M * 1.5f } };
+                       LookSpan span, const Vec2 sizes_m[2]) {
     const float x = look_x(lattice, span.col), y = look_y(lattice, span.row);
+    const float scale = pattern_scale(lattice, FINE_M_PER_COL);
     for (uint32_t i = 0; i < 2; i++) {
-        const Vec2 size_m = vec2_scale(SIZES_M[i], pattern_scale(lattice));
+        const Vec2 size_m = vec2_scale(sizes_m[i], scale);
         noise2_row(out_blocks[i], span.count + 1,
-                   (NoiseRow){ x / size_m.x, y / size_m.y, lattice->m_per_col / size_m.x,
+                   (NoiseRow){ x / size_m.x, y / size_m.y,
+                               lattice->m_per_col * (float)span.stride / size_m.x,
                                SALT_LEDGES + i });
     }
 }
 
+/* Rock seen from above is rough: its height is how far each noise is from 0.5, so there are humps
+ * with a sharp notch where a noise passes 0.5. They are lit like the slope they lie on, bright
+ * towards the south-west and dark behind. How many shades brighter the cell is. */
+static float hump_shades(const LookMemory *memory, float south_blocks[2][GROUND_LOOK_COLS + 1],
+                         int32_t i, Vec2 cells_per_block) {
+    float light = 0;
+    for (int32_t k = 0; k < 2; k++) {
+        const float here = memory->blocks[k][i], up = here > 0.5f ? 1 : -1;
+        light += up * ((here - south_blocks[k][i]) * cells_per_block.y +
+                       WEST_LIGHT * (memory->blocks[k][i + 1] - here) * cells_per_block.x);
+    }
+    return clampf(light * HUMP_SHADES, -HUMP_SHADES_MOST, HUMP_SHADES_MOST);
+}
+
+/* A crack runs along the notches of the second noise, as far as the first one lies low. */
+static int32_t ground_rock_mark(const LookMemory *memory,
+                                float south_blocks[2][GROUND_LOOK_COLS + 1], int32_t i,
+                                uint32_t chance) {
+    const float here = memory->blocks[1][i], east = memory->blocks[1][i + 1];
+    const float south = south_blocks[1][i];
+    const bool is_high = here > 0.5f;
+    if (memory->blocks[0][i] < CRACKS_BELOW &&
+        (is_high != (east > 0.5f) || is_high != (south > 0.5f))) {
+        return MARK_CRACK + line_mark(here - south, east - here);
+    }
+    return is_below(chance, LICHEN_SHARE) ? MARK_LICHEN : MARK_ROCK;
+}
+
+/* in the cut: a crack where either passes 0.5, and four tones between them */
 static int32_t rock_mark(const LookMemory *memory, float south_blocks[2][GROUND_LOOK_COLS + 1],
                          int32_t i, uint32_t chance) {
     int32_t tone = 0;
@@ -467,13 +522,14 @@ ROW_CLONES void ground_look_waves(const LookLattice *lattice, float wave_s, Look
     if (!(any & GROUND_TIDAL)) {
         return;
     }
-    const float per_scale = 1 / pattern_scale(lattice), loop = wave_s / WAVE_LOOP_S;
+    const float per_scale = 1 / pattern_scale(lattice, FINE_M_PER_COL), loop = wave_s / WAVE_LOOP_S;
     const float y = look_y(lattice, span.row) * per_scale;
     for (int32_t i = 0; i < span.count; i++) {
         const int32_t code = (int32_t)codes[i], units = code & ((1 << TIDAL_HEIGHT_BITS) - 1);
         const float x = look_x(lattice, span.col + i) * per_scale;
         const float noise =
-            (float)((code & (int32_t)~GROUND_TIDAL) >> TIDAL_HEIGHT_BITS) * (1 / TIDAL_NOISE_STEPS);
+            (float)(code >> TIDAL_NOISE_SHIFT & (int32_t)TIDAL_NOISE_MAX) * (1 / TIDAL_NOISE_MAX);
+        const int32_t dry_shade = code >> TIDAL_HEIGHT_BITS & (GROUND_SHADES - 1);
         const float swash = smooth_wave(8 * loop + 0.8f * noise + 0.07f * x);
         const float depth_m = (float)units * (1 / TIDAL_UNITS_PER_M) - SWASH_M * (1 + swash);
 
@@ -493,8 +549,7 @@ ROW_CLONES void ground_look_waves(const LookLattice *lattice, float wave_s, Look
         mark = shallow > 0 ? MARK_EDGE - 1 + shallow : mark;
         const float shade = clampf(depth_m * SEA_SHADES_PER_M, 0, GROUND_SHADES - 1);
         const int32_t sea = look_cell(GROUND_SEA, mark, (int32_t)shade);
-        const int32_t tidal =
-            depth_m > 0 ? sea : look_cell(GROUND_WET_SAND, MARK_PLAIN, GROUND_LEVEL_SHADE);
+        const int32_t tidal = depth_m > 0 ? sea : look_cell(GROUND_WET_SAND, MARK_PLAIN, dry_shade);
         out_cells[i] = code & (int32_t)GROUND_TIDAL ? tidal : code;
     }
 }

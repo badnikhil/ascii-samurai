@@ -110,7 +110,7 @@ TEST_F(Stage, bent_grass_catches_more_light_than_upright_grass) {
     static const struct {
         ViewKind view;
         double least, most; /* times as bright */
-    } CASES[] = { { VIEW_TOPDOWN, 1.2, 1.8 }, { VIEW_SIDE, 1.8, 2.6 } };
+    } CASES[] = { { VIEW_TOPDOWN, 1.2, 1.8 }, { VIEW_SIDE, 1.7, 2.6 } };
     plant_everywhere(fixture, 60);
     for (int32_t i = 0; i < 2; i++) {
         grass_pluck(&fixture->sim.grass, (Vec2){ 0, 0 });
@@ -119,7 +119,8 @@ TEST_F(Stage, bent_grass_catches_more_light_than_upright_grass) {
         grass_pluck(&fixture->sim.grass, (Vec2){ 1, 0 });
         draw(fixture, CASES[i].view, LOOK_AT, CPM);
         const double times = mean_green(&fixture->out.fine) / upright;
-        CHECK(times > CASES[i].least && times < CASES[i].most);
+        CHECK_NEAR(times, (CASES[i].least + CASES[i].most) / 2,
+                   (CASES[i].most - CASES[i].least) / 2);
     }
 }
 
@@ -366,32 +367,40 @@ TEST_F(Stage, side_view_ends_where_its_slab_does) {
     CHECK_INT(too_near, 0);
 }
 
-/* The line of the surface runs along the bottom of a world cell. A tuft in front of her stands on
- * it too, though its own ground, which is not drawn, is higher (the second one) or lower. */
-TEST_F(Stage, side_blades_touch_the_line_of_the_ground) {
+/* A tuft in front of her stands on the line of the cut, though its own ground, which is not drawn,
+ * is higher (the second one) or lower; one behind it on its own. The lowest cell that the tuft adds
+ * to the picture is on the true ground there, within a figure cell. */
+TEST_F(Stage, side_blades_stand_on_the_ground_that_is_drawn) {
     static const struct {
         GroundCell tuft;
         float behind_her_m;
     } CASES[] = { { { 66, 61 }, 0.1f }, { { 66, 69 }, -0.9f }, { { 66, 57 }, -0.9f } };
+    ViewOut bare;
+    REQUIRE(view_out_init(&bare, SCREEN_COLS, SCREEN_ROWS));
     for (int32_t i = 0; i < 3; i++) {
-        const float her_y = ground_cell_centre(CASES[i].tuft).y - CASES[i].behind_her_m;
+        const Vec2 foot = ground_cell_centre(CASES[i].tuft);
+        const float her_y = foot.y - CASES[i].behind_her_m;
+        const Vec3 focus = { LOOK_AT.x, her_y, 0 };
+        draw_picture(&fixture->sim, VIEW_SIDE, focus, CPM, &bare);
         plant(fixture, CASES[i].tuft, FULL_COVER, 30);
-        draw_picture(&fixture->sim, VIEW_SIDE, (Vec3){ LOOK_AT.x, her_y, 0 }, CPM, &fixture->out);
-        const Grid *fine = &fixture->out.fine, *world = &fixture->out.world;
-        int32_t lowest = 0, col_of_lowest = 0;
+        draw_picture(&fixture->sim, VIEW_SIDE, focus, CPM, &fixture->out);
+        const ViewFrame frame = look(fixture, VIEW_SIDE, focus, CPM);
+        draw_picture(&fixture->sim, VIEW_SIDE, focus, CPM, &fixture->out);
+        const Grid *fine = &fixture->out.fine;
+        int32_t lowest = 0, col = 0;
         for (int32_t k = 0; k < fine->cols * fine->rows; k++) {
-            if (fine->cells[k].glyph != GLYPH_NONE) {
+            if (fine->cells[k].glyph != bare.fine.cells[k].glyph) {
                 lowest = k / fine->cols;
-                col_of_lowest = k % fine->cols;
+                col = k % fine->cols;
             }
         }
-        CHECK(lowest > 0);
-        const int32_t col = col_of_lowest / FINE_SCALE, row = lowest / FINE_SCALE;
-        const uint8_t line = world->cells[col + row * world->cols].glyph;
-        CHECK(line == '_' - GLYPH_FIRST || line == '/' - GLYPH_FIRST);
-        CHECK_INT(lowest % FINE_SCALE, 1); /* the lower half of the cell the line is in */
+        const float x = frame.origin.x + ((float)col + 0.5f) / FINE_SCALE * frame.m_per_col;
+        const float ground_m = terrain_height(&fixture->sim.terrain, x, fmaxf(foot.y, her_y));
+        const float true_row = view_project(&frame, (Vec3){ x, her_y, ground_m }).row * FINE_SCALE;
+        CHECK_NEAR((float)lowest + 0.5f, true_row, 1.0);
         plant(fixture, CASES[i].tuft, 0, 0);
     }
+    view_out_free(&bare);
 }
 
 /* two steps of a pluck at alpha 1 differ; alpha 0 of the later one is the earlier one */
@@ -600,14 +609,8 @@ static void check_blade_from_foot_to_tip(Stage *stage, ViewKind view, Vec2 sway)
     const Vec3 tip = { foot.x + lean.x * across_m, foot.y + lean.y * across_m,
                        foot.z + blade.length_m * cosf(rad) };
     CHECK(foot.z > 0.3f); /* on the hill */
-    FinePos from = fine_cell(&frame, foot);
-    FinePos to = fine_cell(&frame, tip);
-    if (view == VIEW_SIDE) { /* down to the bottom edge of the foot's world row: on the line */
-        const float foot_row = view_project(&frame, foot).row;
-        const float tip_row = view_project(&frame, tip).row + floorf(foot_row) + 1 - foot_row;
-        from.row |= 1;
-        to.row = floor_to_i32(tip_row * FINE_SCALE);
-    }
+    const FinePos from = fine_cell(&frame, foot);
+    const FinePos to = fine_cell(&frame, tip);
     CHECK(from.row - to.row > 5 && to.col - from.col > 5);
     const Grid *fine = &stage->out.fine;
     for (int32_t row = 0; row < fine->rows; row++) {

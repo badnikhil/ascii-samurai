@@ -101,8 +101,8 @@ static void draw_ground_run(const GroundPass *pass, int32_t row, ColumnRun run) 
     const float *north = sheet->height_m + ground_sheet_index(sheet, world_col, world_row - 1);
     const LookCode *codes = sheet->code + ground_sheet_index(sheet, world_col, world_row);
     int32_t looks[GROUND_LOOK_COLS];
-    ground_look_waves(&pass->lattice, pass->wave_s, (LookSpan){ world_col, world_row, run.count },
-                      codes, looks);
+    ground_look_waves(&pass->lattice, pass->wave_s,
+                      (LookSpan){ world_col, world_row, run.count, 1 }, codes, looks);
     const float row_per_z = f->row_per_z_m, depth_per_z = f->depth_per_z_m;
     const float row_at_sea_level = (float)row + 0.5f, sea_level_m = pass->sea_level_m;
     const float y = f->origin.y - row_at_sea_level / f->rpm, row_m = 1 / f->rpm;
