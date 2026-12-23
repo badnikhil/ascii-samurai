@@ -18,6 +18,7 @@
     SCENE(sky) \
     SCENE(shadows) \
     /*  3 atmosphere, clouds */ \
+    SCENE(weather) \
     /*  4 wind field */ \
     SCENE(windtunnel) \
     /*  5 agents decide */ \

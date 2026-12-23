@@ -72,7 +72,7 @@ TEST_F(Winds, gust_front_crosses_at_1_2_times_the_mean_wind) {
     float strongest_mps = 0;
     start_held(&fixture->wind, SEED, (Vec2){ 10, 0 });
     for (int32_t step = 1; step <= 400; step++) {
-        wind_step(&fixture->wind, CENTRE_M, 0, 0.05f);
+        wind_step(&fixture->wind, CENTRE_M, HELD, 0.05f);
         copy_without_fronts(fixture);
         float west_mps = front_push_at(fixture, west_x_m),
               east_mps = front_push_at(fixture, east_x_m);
@@ -92,7 +92,7 @@ TEST_F(Winds, gust_front_crosses_at_1_2_times_the_mean_wind) {
 TEST_F(Winds, front_is_born_outside_the_grid) {
     for (int32_t i = 0; i < 8; i++) {
         start_held(&fixture->wind, SEED, vec2_rot((Vec2){ 9, 0 }, 0.8f * (float)i));
-        wind_step(&fixture->wind, CENTRE_M, 0, 1e-3f);
+        wind_step(&fixture->wind, CENTRE_M, HELD, 1e-3f);
         CHECK_INT(fixture->wind.front_count, 1);
         copy_without_fronts(fixture);
         CHECK_NEAR(strongest_push(fixture), 0.0, 0.0);
@@ -106,7 +106,7 @@ TEST_F(Winds, no_node_ever_jumps) {
     float largest_mps = 0;
     for (int32_t step = 0; step < 500; step++) { /* the first front comes, crosses and goes */
         fixture->twin = fixture->wind;
-        wind_step(&fixture->wind, CENTRE_M, 0, 0.05f);
+        wind_step(&fixture->wind, CENTRE_M, HELD, 0.05f);
         largest_mps = fmaxf(largest_mps, strongest_push(fixture));
     }
     CHECK_INT(fixture->wind.front_count, 0);
@@ -122,12 +122,12 @@ TEST_F(Winds, front_slows_and_fades_as_the_wind_turns_and_is_dropped_when_it_opp
     copy_without_fronts(fixture);
     float before_mps = strongest_push(fixture), before_x_m = wind->fronts[0].edge_m.x;
     wind_set_mean(wind, (Vec2){ 5, 8.660254f });
-    wind_step(wind, CENTRE_M, 0, 0.1f);
+    wind_step(wind, CENTRE_M, HELD, 0.1f);
     copy_without_fronts(fixture);
     CHECK_REL(strongest_push(fixture), 0.5 * (double)before_mps, 0.02);
     CHECK_NEAR(wind->fronts[0].edge_m.x - before_x_m, 1.2 * 5 * 0.1, 1e-3);
     wind_set_mean(wind, (Vec2){ -10, 1 });
-    wind_step(wind, CENTRE_M, 0, 0.1f);
+    wind_step(wind, CENTRE_M, HELD, 0.1f);
     CHECK_INT(wind->front_count, 0);
 }
 
@@ -140,7 +140,7 @@ TEST_F(Winds, fronts_met_go_with_the_way_against_them) {
         start_held(wind, SEED, (Vec2){ 8, 0 });
         for (int32_t i = 1; i <= 400; i++) {
             uint32_t rng_state = wind->rng.state;
-            wind_step(wind, (Vec2){ CENTRE_M.x + run_mps * (float)i, CENTRE_M.y }, 0, 1);
+            wind_step(wind, (Vec2){ CENTRE_M.x + run_mps * (float)i, CENTRE_M.y }, HELD, 1);
             met[way] += wind->rng.state != rng_state; /* only a new front draws numbers */
         }
     }
@@ -156,7 +156,7 @@ TEST_F(Winds, running_to_and_fro_lays_no_fronts_close_together) {
     for (int32_t i = 0; i < 1200; i++) { /* 20 min; 20 s each way at a sprint */
         uint32_t rng_state = wind->rng.state;
         x_m += i / 20 % 2 == 0 ? -6.5f : 6.5f;
-        wind_step(wind, (Vec2){ x_m, CENTRE_M.y }, 0, 1);
+        wind_step(wind, (Vec2){ x_m, CENTRE_M.y }, HELD, 1);
         last_front_x_m += 1.2f * 2; /* it goes on, also where the field forgot it */
         if (wind->rng.state != rng_state) {
             float front_x_m = wind->fronts[wind->front_count - 1].edge_m.x;
@@ -174,7 +174,7 @@ TEST_F(Winds, a_leap_downwind_does_not_put_off_the_next_front) {
     WindField *wind = &fixture->wind;
     start_held(wind, SEED, (Vec2){ 8, 0 });
     step_for(wind, 1, 0.5f);
-    wind_step(wind, (Vec2){ CENTRE_M.x + 5000, CENTRE_M.y }, 0, 0.5f);
+    wind_step(wind, (Vec2){ CENTRE_M.x + 5000, CENTRE_M.y }, HELD, 0.5f);
     CHECK(wind->next_front_in_m <= 576);
 }
 
@@ -183,7 +183,7 @@ TEST_F(Winds, more_fronts_than_there_is_room_for_are_left_out) {
     start_held(wind, SEED, (Vec2){ 8, 0 });
     for (int32_t i = 0; i < 2 * WIND_FRONTS_MAX; i++) {
         wind->next_front_in_m = 0;
-        wind_step(wind, CENTRE_M, 0, 0.1f);
+        wind_step(wind, CENTRE_M, HELD, 0.1f);
     }
     CHECK_INT(wind->front_count, WIND_FRONTS_MAX);
 }
@@ -196,7 +196,7 @@ TEST_F(Winds, strong_fronts_are_rarer_than_weak_ones) {
     for (int32_t i = 0; i < 300; i++) {
         wind->next_front_in_m = 0;
         wind->front_count = 0;
-        wind_step(wind, CENTRE_M, 0, 0.01f);
+        wind_step(wind, CENTRE_M, HELD, 0.01f);
         moments_add(&speed_up, wind->fronts[0].speed_up);
     }
     CHECK_NEAR(moments_mean(&speed_up), 0.3 + 0.5 / 3, 0.02);
@@ -210,7 +210,7 @@ TEST_F(Winds, wind_between_fronts_makes_room_for_them) {
     start_held(wind, SEED, (Vec2){ 10, 0 });
     memset(wind->gusts.along, 0, sizeof wind->gusts.along);
     memset(wind->gusts.across, 0, sizeof wind->gusts.across);
-    wind_step(wind, CENTRE_M, 0, 0);
+    wind_step(wind, CENTRE_M, HELD, 0);
     CHECK_INT(wind->front_count, 0);
     CHECK_NEAR(wind_at_ref(wind, CENTRE_M.x, CENTRE_M.y).x, 10 - 0.24306, 1e-4);
 }
@@ -221,7 +221,7 @@ TEST(fronts_come_every_20_to_60_seconds_at_8_mps) {
     float last_s = 0, shortest_s = 1e9f, longest_s = 0;
     uint32_t rng_state = wind.rng.state;
     for (float t = 1; t < 600; t++) {
-        wind_step(&wind, CENTRE_M, 0, 1);
+        wind_step(&wind, CENTRE_M, HELD, 1);
         if (wind.rng.state != rng_state) { /* only a new front draws random numbers */
             shortest_s = last_s > 0 ? fminf(shortest_s, t - last_s) : shortest_s;
             longest_s = last_s > 0 ? fmaxf(longest_s, t - last_s) : longest_s;
@@ -274,10 +274,10 @@ TEST_F(Winds, wind_that_rises_evenly_is_read_as_it_is) {
 }
 
 TEST_F(Winds, wind_at_a_place_does_not_depend_on_where_the_hero_is) {
-    wind_step(&fixture->wind, CENTRE_M, 0, SIM_DT_S);
+    wind_step(&fixture->wind, CENTRE_M, HELD, SIM_DT_S);
     fixture->twin = fixture->wind;
-    wind_step(&fixture->wind, CENTRE_M, 0, 0);
-    wind_step(&fixture->twin, (Vec2){ CENTRE_M.x + 31, CENTRE_M.y - 23 }, 0, 0);
+    wind_step(&fixture->wind, CENTRE_M, HELD, 0);
+    wind_step(&fixture->twin, (Vec2){ CENTRE_M.x + 31, CENTRE_M.y - 23 }, HELD, 0);
     Vec2 here = wind_at_ref(&fixture->wind, 50.3f, 81.7f);
     Vec2 same = wind_at_ref(&fixture->twin, 50.3f, 81.7f);
     CHECK_NEAR(same.x, here.x, 1e-4);
@@ -291,69 +291,52 @@ TEST_F(Winds, pattern_scrolled_in_any_direction_has_the_same_bits_as_a_fresh_one
     Vec2 at = CENTRE_M;
     for (int32_t i = 0; i < 40; i++) {
         at = vec2_add(at, legs_m[i % 5]);
-        wind_step(walked, at, 0, 0);
+        wind_step(walked, at, HELD, 0);
     }
-    wind_step(jumped, (Vec2){ 1000, 1000 }, 0, 0);
-    wind_step(jumped, at, 0, 0);
+    wind_step(jumped, (Vec2){ 1000, 1000 }, HELD, 0);
+    wind_step(jumped, at, HELD, 0);
     CHECK(!memcmp(walked->gusts.along, jumped->gusts.along, sizeof walked->gusts.along));
     CHECK(!memcmp(walked->gusts.across, jumped->gusts.across, sizeof walked->gusts.across));
 }
 
 /* ---- the slow changes ---- */
 
-TEST(weather_wanders_through_all_directions_with_calms_and_gales) {
-    Moments speed = { 0 };
-    int32_t quadrant[4] = { 0 };
-    for (int32_t i = 0; i < 60; i++) { /* a year, every 146 hours */
-        WindField wind;
-        wind_init(&wind, SEED, CENTRE_M, i * 146 / 24.0);
-        moments_add(&speed, vec2_len(wind.mean_mps));
-        quadrant[(wind.mean_mps.x > 0) + 2 * (wind.mean_mps.y > 0)]++;
-    }
-    CHECK_NEAR(moments_mean(&speed), 5.0, 1.0);
-    CHECK(speed.min < 1.5 && speed.max > 9 && speed.max < 20);
-    for (int32_t i = 0; i < 4; i++) {
-        CHECK(quadrant[i] > 5);
-    }
-}
-
-TEST(mean_wind_follows_the_calendar_without_a_jump) {
+TEST(mean_wind_follows_the_weather_without_a_jump) {
+    const Vec2 before = { 3, 1 }, after = { -4, 6 };
     WindField wind;
-    wind_init(&wind, SEED, CENTRE_M, 10);
-    Vec2 start = wind.mean_mps;
+    wind_init(&wind, SEED, CENTRE_M, before);
+    CHECK_NEAR(vec2_len(vec2_sub(wind.mean_mps, before)), 0.0, 0.0);
     float largest_step_mps = 0;
-    for (int32_t i = 0; i < 240; i++) { /* two minutes, in which the calendar leaps */
+    for (int32_t i = 0; i < 240; i++) { /* two minutes */
         Vec2 last = wind.mean_mps;
-        wind_step(&wind, CENTRE_M, i < 2 ? 10 : 10.5, 0.5f);
+        wind_step(&wind, CENTRE_M, after, 0.5f);
         largest_step_mps = fmaxf(largest_step_mps, vec2_len(vec2_sub(wind.mean_mps, last)));
     }
-    WindField later;
-    wind_init(&later, SEED, CENTRE_M, 10.5);
-    CHECK(vec2_len(vec2_sub(later.mean_mps, start)) > 1);
-    CHECK_NEAR(vec2_len(vec2_sub(wind.mean_mps, later.mean_mps)), 0.0, 0.1);
+    CHECK_NEAR(vec2_len(vec2_sub(wind.mean_mps, after)), 0.0, 0.1);
     CHECK(largest_step_mps < 0.5f); /* 1 m/s per second */
 }
 
 TEST(held_mean_stays_until_it_is_let_go) {
+    const Vec2 weather = { 1, 1 };
     WindField wind;
-    wind_init(&wind, SEED, CENTRE_M, 3);
+    wind_init(&wind, SEED, CENTRE_M, weather);
     wind_set_mean(&wind, (Vec2){ 5, -2 });
-    step_for(&wind, 5, 0.1f);
+    wind_step(&wind, CENTRE_M, weather, 0.5f);
     CHECK_NEAR(wind.mean_mps.x, 5.0, 0.0);
     CHECK_NEAR(wind.mean_mps.y, -2.0, 0.0);
     wind_follow_weather(&wind);
-    step_for(&wind, 5, 0.1f);
-    CHECK(fabsf(wind.mean_mps.x - 5) > 0.1f);
+    wind_step(&wind, CENTRE_M, weather, 0.5f);
+    CHECK(wind.mean_mps.x < 5 && wind.mean_mps.y > -2);
 }
 
 /* ---- determinism ---- */
 
 TEST(ten_seconds_of_wind_are_the_golden_ones) {
     WindField wind;
-    wind_init(&wind, SEED, CENTRE_M, 171.25);
+    wind_init(&wind, SEED, CENTRE_M, (Vec2){ 3, -4 });
     for (int32_t i = 0; i < 10 * SIM_HZ; i++) {
         Vec2 centre_m = { CENTRE_M.x + 0.1f * (float)i, CENTRE_M.y - 0.03f * (float)i };
-        wind_step(&wind, centre_m, 171.25 + i / 86400.0, SIM_DT_S);
+        wind_step(&wind, centre_m, (Vec2){ -2, 5 }, SIM_DT_S);
     }
     CHECK_GOLDEN("state", wind_hash(&wind));
     CHECK_GOLDEN("field", field_hash(&wind));
@@ -419,7 +402,7 @@ static void copy_without_fronts(Winds *winds) {
     winds->twin = winds->wind;
     winds->twin.front_count = 0;
     winds->twin.next_front_in_m = 1e6f;
-    wind_step(&winds->twin, CENTRE_M, 0, 0);
+    wind_step(&winds->twin, CENTRE_M, HELD, 0);
 }
 
 /* the largest difference between the two winds at any node */

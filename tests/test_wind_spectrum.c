@@ -28,7 +28,7 @@ TEST(time_mean_and_intensity_are_what_was_asked_for) {
         start_held(&wind, seed, mean_mps);
         step_for(&wind, WARM_UP_S, 1);
         for (int32_t second = 0; second < TEN_MINUTES_S; second++) {
-            wind_step(&wind, CENTRE_M, 0, 1);
+            wind_step(&wind, CENTRE_M, HELD, 1);
             add_probes(&wind, &gusts);
         }
     }
@@ -58,7 +58,7 @@ TEST(wind_shakes_as_hard_everywhere_in_a_cell) {
         Vec2 last[PLACES][3];
         start_held(&wind, seed, (Vec2){ 5.6f, 5.7f });
         for (int32_t step = 0; step < 300; step++) {
-            wind_step(&wind, CENTRE_M, 0, 0.05f);
+            wind_step(&wind, CENTRE_M, HELD, 0.05f);
             for (int32_t i = 0; i < PLACES * 3; i++) {
                 Vec2 now = wind_at_place(&wind, i / 3, i % 3), *before = &last[i / 3][i % 3];
                 Vec2 change = vec2_sub(now, *before);
@@ -126,7 +126,7 @@ static void measure_spectra(Spectrum sum[PLACES]) {
         step_for(&wind, 30, 1);
         for (int32_t i = 0; i < SPECTRUM_PIECES * SPECTRUM_SAMPLES; i++) {
             const int32_t sample = i % SPECTRUM_SAMPLES;
-            wind_step(&wind, CENTRE_M, 0, SPECTRUM_DT_S);
+            wind_step(&wind, CENTRE_M, HELD, SPECTRUM_DT_S);
             for (int32_t k = 0; k < PLACES * SPECTRUM_PROBES; k++) {
                 int32_t place = k / SPECTRUM_PROBES, probe = k % SPECTRUM_PROBES;
                 Vec2 v = wind_at_place(&wind, place, probe);

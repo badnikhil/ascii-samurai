@@ -1,6 +1,7 @@
-/* sky_dome: the colour of the clear sky in every direction: deep above, pale at the horizon, warm
+/* sky_dome: the colour of the sky in every direction. Clear: deep above, pale at the horizon, warm
  * round a low sun; after sunset a glow where it went down and, opposite, the shadow of the earth
- * climbing with a rosy belt over it. What the sky looks like; how much light it gives is
+ * climbing with a rosy belt over it. The more of it clouds cover, the more it is an even grey;
+ * clouds have no shapes here. What the sky looks like; how much light it gives is
  * sky_light's to say. */
 #ifndef SKY_DOME_H
 #define SKY_DOME_H

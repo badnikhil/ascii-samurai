@@ -30,6 +30,7 @@
 #define FALL_STEPS 120 /* until stones that are let go lie still */
 #define APART_M 0.8f
 
+static const Vec2 HELD = { 0, 0 }; /* the mean is held, what the weather asks for has no say */
 static const Vec2 FOCUS = { 64.0f, 64.0f }; /* the hill top; the active rect is inside the ground */
 static const Vec2 WIND_MPS = { 7.4f, 3.0f }; /* 8 m/s */
 static const Vec2 TALL_GRASS = { 42, 71 };
@@ -71,7 +72,7 @@ BENCH(grass_step_wind, "grass_step_wind (49k tufts, gusty 8 m/s)", BENCH_PART, W
     if (meadow_init(&meadow)) {
         Sim *sim = &meadow.sim;
         while (bench_next_frame(bench)) {
-            wind_step(&sim->wind, FOCUS, 0, SIM_DT_S);
+            wind_step(&sim->wind, FOCUS, HELD, SIM_DT_S);
             bench_begin(bench);
             grass_step_wind(&sim->grass, &sim->wind);
             bench_end(bench);

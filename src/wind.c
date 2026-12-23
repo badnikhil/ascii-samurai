@@ -41,15 +41,9 @@ static const OctaveAmplitude GUST_OCTAVE[] = {
 #define FRONT_RISE 0.25f /* of the width: gusts come fast and leave slowly */
 #define FADE_MEAN 0.5f   /* of noise_fade over 0..1 */
 
-/* The weather: each component of the mean is slow noise, so the direction wanders all the way
- * round and the speed has close to a Rayleigh distribution, as measured winds do. */
-#define WEATHER_LATTICES_PER_DAY 2.0f /* calendar: changes over 12 hours, 12 minutes of play */
-#define WEATHER_OCTAVES 3
-#define WEATHER_EAST_LANE 0.0f
-#define WEATHER_NORTH_LANE 1000.0f
-#define WEATHER_MPS_PER_NOISE 38.0f
-#define WEATHER_LAG_S 20.0f /* real: a calendar jump turns into a change over some seconds */
-static const Vec2 WEATHER_PATH = { 0.8f, 0.6f }; /* aslant, so it never runs along the lattice */
+/* Real seconds: the gusts are blown along by the mean, so when the clock is set to another hour the
+ * mean takes some time to become that of its weather. */
+#define WEATHER_LAG_S 20.0f
 
 /* PERF: built twice, the loader takes the AVX2 copy where the CPU has it; the bits are the same.
  * Without: wind_step 0.0188 ms instead of 0.0151, wind_init 0.854 instead of 0.307, 2026-12-23. */
@@ -86,7 +80,6 @@ typedef struct { /* a cubic (Catmull-Rom) read between nodes: four neighbours, o
 } CubicRead;
 
 static void update(WindField *wind);
-static Vec2 weather_mean(uint32_t seed, double calendar_day);
 
 static float front_share_of_mean(void);
 
@@ -113,20 +106,19 @@ static inline Cubic cubic_of(const CubicLine *line, int32_t node);
 static inline float cubic_at(Cubic c, float t);
 static inline void write_run(RowRun run, Cubics c, float *restrict out_u, float *restrict out_v);
 
-void wind_init(WindField *wind, uint32_t seed, Vec2 centre_m, double calendar_day) {
+void wind_init(WindField *wind, uint32_t seed, Vec2 centre_m, Vec2 weather_mps) {
     memset(wind, 0, sizeof *wind);
     wind->seed = seed;
     rng_seed(&wind->rng, seed);
-    wind->mean_mps = weather_mean(seed, calendar_day);
+    wind->mean_mps = weather_mps;
     wind->centre_m = centre_m;
     wind->gusts.first_ix = INT32_MIN / 2; /* far from any grid: the first update fills it all */
     update(wind);
 }
 
-void wind_step(WindField *wind, Vec2 centre_m, double calendar_day, float dt_s) {
+void wind_step(WindField *wind, Vec2 centre_m, Vec2 weather_mps, float dt_s) {
     if (!wind->mean_is_held) {
-        Vec2 target = weather_mean(wind->seed, calendar_day);
-        wind->mean_mps = vec2_lerp(wind->mean_mps, target, dt_s / WEATHER_LAG_S);
+        wind->mean_mps = vec2_lerp(wind->mean_mps, weather_mps, dt_s / WEATHER_LAG_S);
     }
     wind->drift_x_m += (double)wind->mean_mps.x * (double)dt_s;
     wind->drift_y_m += (double)wind->mean_mps.y * (double)dt_s;
@@ -172,15 +164,6 @@ static void update(WindField *wind) {
             add_front_to_row(wind, row, &wind->fronts[i]);
         }
     }
-}
-
-static Vec2 weather_mean(uint32_t seed, double calendar_day) {
-    float t = (float)(calendar_day * (double)WEATHER_LATTICES_PER_DAY);
-    float x = t * WEATHER_PATH.x, y = t * WEATHER_PATH.y;
-    float east = fbm2(x, y + WEATHER_EAST_LANE, seed, WEATHER_OCTAVES);
-    float north = fbm2(x, y + WEATHER_NORTH_LANE, seed, WEATHER_OCTAVES);
-    return (Vec2){ (east - NOISE_MEAN) * WEATHER_MPS_PER_NOISE,
-                   (north - NOISE_MEAN) * WEATHER_MPS_PER_NOISE };
 }
 
 /* What the fronts add to the time mean at a point, per unit of mean speed: the calm between them
