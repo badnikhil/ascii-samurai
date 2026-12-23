@@ -32,6 +32,8 @@ typedef struct { /* what the panel shows that is not a timing */
     const char *renderer, *gl_version, *view_name;
     float display_period_ms; /* 1000 / display Hz: what a vsynced frame should take */
     float cols_per_m, hero_x_m, hero_y_m;
+    const char *sword_move; /* what she does with her sword */
+    float best_tip_mps;     /* how fast its tip got in her last cut */
     uint32_t step, seed;
     float sim_time_s;
     int32_t entities;

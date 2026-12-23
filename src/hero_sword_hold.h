@@ -1,0 +1,14 @@
+/* hero_sword_hold: the inside of hero_sword: where the sword is and her hands on it, once her trunk
+ * and legs are in their place. */
+#ifndef HERO_SWORD_HOLD_H
+#define HERO_SWORD_HOLD_H
+#include "hero_sword.h"
+
+/* what is left of a value that dies away while she gathers for a move: at_first and changing by
+ * `rate` a second as the move began */
+float hero_sword_left_over(const HeroSword *sword, float at_first, float rate);
+/* the angle the free blade has to turn to where a move begins; 0 for one in line with the sheath */
+float hero_sword_turn_to(const HeroSword *sword, SwordMoveId id);
+/* the sword where the channels say, at rest: nothing of what was before */
+void hero_sword_lay_in(HeroSword *sword, const Skeleton *body);
+#endif

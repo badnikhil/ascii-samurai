@@ -2,6 +2,7 @@
 
 #include <math.h>
 
+#include "glide.h"
 #include "physics_constants.h"
 
 /* how much of its stance the foot is ahead of the hips; walking less than half because the leg is
@@ -51,10 +52,6 @@
 #define HANG_TUCK_M 0.16f
 #define HANG_STAGGER_M 0.12f
 
-typedef struct { /* one axis of a moving point */
-    float at, vel, acc;
-} Glide;
-
 typedef struct {
     Vec3 at, vel;
     float in_s;
@@ -87,7 +84,6 @@ static bool reaches(Vec3 hip, Vec3 ankle);
 static Vec2 within(Vec2 middle, Vec2 at, float radius_m);
 static void pull_into_reach(HeroGait *gait, int32_t side);
 static void glide(Foot *foot, Arrival to, float dt_s);
-static Glide glide_axis(Glide from, float to, float to_vel, float s);
 static float lift_shape(float t);
 static float smooth(float t);
 
@@ -334,7 +330,8 @@ static Vec3 landing_place(const HeroGait *gait, const GaitStep *now, int32_t sid
     const float aside_m =
         side_sign(side) * lerpf(lerpf(STAND_HALF_WIDTH_M, WALK_HALF_WIDTH_M, gait->vigour),
                                 RUN_HALF_WIDTH_M, gait->run);
-    const float ahead_m = side == SIDE_LEFT ? REST_FOOT_AHEAD_M * rest : 0;
+    const float eased_m = side == SIDE_LEFT ? REST_FOOT_AHEAD_M * rest : 0;
+    const float ahead_m = eased_m - side_sign(side) * 0.5f * gait->stance.split_m * rest;
     const Vec2 fwd = { cosf(gait->heading_rad), sinf(gait->heading_rad) };
     at.x += fwd.x * ahead_m - fwd.y * aside_m;
     at.y += fwd.y * ahead_m + fwd.x * aside_m;
@@ -440,7 +437,7 @@ static void pull_into_reach(HeroGait *gait, int32_t side) {
 }
 
 /* One step along the way of least jerk from where the ankle is, and how it moves, to the arrival,
- * worked out anew each step. Hands and feet move like that by nature (Flash and Hogan 1985). */
+ * worked out anew each step. */
 static void glide(Foot *foot, Arrival to, float dt_s) {
     const float t = to.in_s, part = fminf(dt_s / t, 1);
     /* time in units of t: speeds are metres per t */
@@ -454,21 +451,6 @@ static void glide(Foot *foot, Arrival to, float dt_s) {
     foot->path = vec3_add(foot->path, vec3_scale(way, fminf(1, FOOT_MAX_MPS / speed_mps)));
     foot->path_vel = vec3_scale((Vec3){ x.vel, y.vel, z.vel }, 1 / t);
     foot->path_acc = vec3_scale((Vec3){ x.acc, y.acc, z.acc }, 1 / (t * t));
-}
-
-/* the polynomial of the fifth degree that meets position, speed and acceleration (0 at the end) at
- * times 0 and 1, at time s */
-static Glide glide_axis(Glide from, float to, float to_vel, float s) {
-    const float way = to - from.at - from.vel - 0.5f * from.acc;
-    const float gain = to_vel - from.vel - from.acc;
-    const float c3 = 10 * way - 4 * gain - 0.5f * from.acc;
-    const float c4 = -15 * way + 7 * gain + from.acc;
-    const float c5 = 6 * way - 3 * gain - 0.5f * from.acc;
-    return (Glide){
-        from.at + s * (from.vel + s * (0.5f * from.acc + s * (c3 + s * (c4 + s * c5)))),
-        from.vel + s * (from.acc + s * (3 * c3 + s * (4 * c4 + s * 5 * c5))),
-        from.acc + s * (6 * c3 + s * (12 * c4 + s * 20 * c5)),
-    };
 }
 
 /* 0 at both ends, 1 at two fifths of the way: a foot rises faster than it comes down */

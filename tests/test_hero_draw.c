@@ -95,7 +95,7 @@ TEST_F(Portrait, she_has_a_waist_from_the_front) {
         }
     }
     grid_clear(&fixture->out.hero);
-    hero_draw(gait, &fixture->hers, &fixture->out.hero);
+    hero_draw(gait, &fixture->sim.sword, &fixture->hers, &fixture->out.hero);
     const int32_t waist = cells_to_the_right(fixture, 1.08f),
                   hips = cells_to_the_right(fixture, 0.88f);
     const int32_t shoulders = cells_to_the_right(fixture, 1.31f);
@@ -129,7 +129,7 @@ TEST_F(Portrait, a_frame_between_two_steps_shows_the_middle) {
     grid_clear(&fixture->out.hero);
     ViewFrame hers = fixture->hers;
     hers.alpha = 0.5f;
-    hero_draw(gait, &hers, &fixture->out.hero);
+    hero_draw(gait, &fixture->sim.sword, &hers, &fixture->out.hero);
     CHECK_INT(grid_hash(&fixture->out.hero), still);
 }
 
@@ -146,7 +146,7 @@ TEST_F(Portrait, what_is_off_the_grid_is_not_drawn) {
         ViewFrame hers = fixture->hers;
         hers.origin = corners[i];
         grid_clear(grid);
-        hero_draw(&fixture->sim.gait, &hers, grid);
+        hero_draw(&fixture->sim.gait, &fixture->sim.sword, &hers, grid);
         const Box box = ink_box(grid);
         CHECK(ink_cells(grid) > 20 && ink_cells(grid) < whole / 2);
         CHECK_INT(i == 0 ? box.left : box.right, i == 0 ? 0 : grid->cols - 1);

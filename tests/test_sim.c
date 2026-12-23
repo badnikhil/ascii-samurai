@@ -404,6 +404,8 @@ TEST_F(SmallSims, sim_hash_sees_a_change_in_every_part) {
     /*  7 hero body */
     sim->gait.phase += 0.1f;
     CHECK(hash_moved(sim, &hash));
+    sim->sword.time_s += 0.1f;
+    CHECK(hash_moved(sim, &hash));
     /*  8 vegetation */
     sim->ground.calendar_day += 1.0;
     CHECK(hash_moved(sim, &hash));

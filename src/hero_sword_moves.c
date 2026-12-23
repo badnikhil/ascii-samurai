@@ -1,0 +1,79 @@
+#include "hero_sword_moves.h"
+
+/* clang-format off */
+/*    s      arm  reach blade  pelvis chest  lean  sink  split  right left mouth  turn  out */
+static const SwordKey SHEATHED[] = {
+    { 0,    {  0, 0.30f,   0,     0,    0,     0,    0,    0,     0, 0, 0,        0, 0 } },
+};
+static const SwordKey GUARD[] = {
+    { 0,    { -46, 0.44f, 28,    -8,  -12, 0.03f, 0.05f, 0.34f,   1, 1, 0,        0, 0 } },
+};
+static const SwordKey CARRY[] = {
+    { 0,    { 75, 0.47f, 142,     0,    0, 0.05f, 0.03f,    0,    1, 0, 0,        0, 0 } },
+};
+static const SwordKey DRAW[] = {
+    { 0,    {  0, 0.30f,   0,    14,   22, 0.05f, 0.05f, 0.10f,   1, 0, 1,     0.6f, 0 } },
+    { 0.04f, { 0, 0.30f,   0,    16,   26, 0.06f, 0.06f, 0.20f,   1, 0, 1,        1, 0.02f } },
+    { 0.24f, { 0, 0.30f,   0,    10,   20, 0.08f, 0.07f, 0.34f,   1, 0, 1,        1, 0.90f } },
+};
+static const SwordKey DRAW_CUT[] = {
+    { 0,    { 10, 0.54f, 126,    10,   20, 0.08f, 0.07f, 0.34f,   1, 0, 1,        1, 0 } },
+    { 0.29f, { -40, 0.59f, -26, -18,  -28, 0.10f, 0.10f, 0.42f,   1, 0, 1,     0.7f, 0 } },
+};
+static const SwordKey FALLING_CUT[] = {
+    { 0,    { 64, 0.32f, 112,   -24,  -38, -0.04f, 0.03f, 0.30f,  1, 1, 0,        0, 0 } },
+    { 0.14f, { 64, 0.32f, 112,  -24,  -38, -0.04f, 0.03f, 0.30f,  1, 1, 0,        0, 0 } },
+    { 0.47f, { -56, 0.47f, -38,  18,   26, 0.18f, 0.12f, 0.50f,   1, 1, 0,        0, 0 } },
+};
+static const SwordKey RISING_CUT[] = {
+    { 0,    { 56, 0.46f, 108,    22,   32, 0.14f, 0.12f, 0.50f,   1, 1, 0,        0, 0 } },
+    { 0.14f, { 56, 0.46f, 108,   22,   32, 0.14f, 0.12f, 0.50f,   1, 1, 0,        0, 0 } },
+    { 0.47f, { -52, 0.50f, -40, -20,  -30, 0.00f, 0.03f, 0.40f,   1, 1, 0,        0, 0 } },
+};
+static const SwordKey RUNNING_CUT[] = {
+    { 0,    { 68, 0.48f, 112,   -12,  -24, 0.08f, 0.05f, 0,       1, 0, 0,        0, 0 } },
+    { 0.12f, { 68, 0.48f, 112,  -12,  -24, 0.08f, 0.05f, 0,       1, 0, 0,        0, 0 } },
+    { 0.45f, { -40, 0.52f, -32,  12,   20, 0.02f, 0.01f, 0,       1, 0, 0,        0, 0 } },
+};
+static const SwordKey SHAKE_OFF[] = {
+    { 0,    { 12, 0.50f, 46,     -6,  -10, 0.02f, 0.05f, 0.34f,   1, 0, 1,        0, 0 } },
+    { 0.08f, { 12, 0.50f, 46,    -6,  -10, 0.02f, 0.05f, 0.34f,   1, 0, 1,        0, 0 } },
+    { 0.26f, { -46, 0.58f, -34, -10,  -18, 0.05f, 0.06f, 0.34f,   1, 0, 1,        0, 0 } },
+    { 0.34f, { -46, 0.58f, -34, -10,  -18, 0.05f, 0.06f, 0.34f,   1, 0, 1,        0, 0 } },
+    { 0.68f, { 20, 0.52f, 100,    6,   10, 0.03f, 0.05f, 0.26f,   1, 0, 1,        1, 0 } },
+};
+static const SwordKey SHEATHE[] = {
+    { 0,    {  0, 0.30f,   0,    10,   18, 0.05f, 0.05f, 0.20f,   1, 0, 1,        1, 0.73f } },
+    { 0.20f, { 0, 0.30f,   0,    10,   18, 0.05f, 0.05f, 0.20f,   1, 0, 1,        1, 0.73f } },
+    { 0.86f, { 0, 0.30f,   0,     2,    4, 0.02f, 0.02f, 0.06f,   1, 0, 1,        0, 0 } },
+};
+/* clang-format on */
+
+#define KEYS(table) .keys = table, .count = (int32_t)(sizeof table / sizeof table[0])
+
+const SwordMove SWORD_MOVES[MOVE_COUNT] = {
+    [MOVE_SHEATHED] = { "in its sheath", KEYS(SHEATHED), .in_line = true, .gather_s = 0.25f,
+                        .then = MOVE_SHEATHED, .next = MOVE_DRAW },
+    [MOVE_GUARD] = { "on guard", KEYS(GUARD), .from_deg = 90, .gather_s = 0.40f, .then = MOVE_GUARD,
+                     .next = MOVE_FALLING_CUT },
+    [MOVE_CARRY] = { "carried", KEYS(CARRY), .from_deg = 315, .gather_s = 0.35f, .then = MOVE_CARRY,
+                     .next = MOVE_RUNNING_CUT },
+    [MOVE_DRAW] = { "draw", KEYS(DRAW), .in_line = true, .gather_s = 0.13f, .over_s = 0.16f,
+                    .then = MOVE_DRAW_CUT, .next = MOVE_FALLING_CUT, .step_s = 0.36f },
+    [MOVE_DRAW_CUT] = { "draw cut", KEYS(DRAW_CUT), .cut_key = 1, .from_deg = 195,
+                        .gather_s = 0.12f, .over_s = 0.42f, .then = MOVE_GUARD,
+                        .next = MOVE_FALLING_CUT },
+    [MOVE_FALLING_CUT] = { "falling cut", KEYS(FALLING_CUT), .cut_key = 2, .from_deg = 55,
+                           .gather_s = 0.18f, .over_s = 0.62f, .then = MOVE_GUARD,
+                           .next = MOVE_RISING_CUT, .step_s = 0.36f },
+    [MOVE_RISING_CUT] = { "rising cut", KEYS(RISING_CUT), .cut_key = 2, .from_deg = 235,
+                          .gather_s = 0.18f, .over_s = 0.62f, .then = MOVE_GUARD,
+                          .next = MOVE_FALLING_CUT },
+    [MOVE_RUNNING_CUT] = { "running cut", KEYS(RUNNING_CUT), .cut_key = 2, .from_deg = 315,
+                           .gather_s = 0.15f, .over_s = 0.55f, .then = MOVE_CARRY,
+                           .next = MOVE_FALLING_CUT },
+    [MOVE_SHAKE_OFF] = { "shakes it off", KEYS(SHAKE_OFF), .from_deg = 130, .gather_s = 0.18f,
+                         .over_s = 0.55f, .then = MOVE_SHEATHE, .next = MOVE_FALLING_CUT },
+    [MOVE_SHEATHE] = { "puts it away", KEYS(SHEATHE), .in_line = true, .gather_s = 0.24f,
+                       .over_s = 0.88f, .then = MOVE_SHEATHED, .next = MOVE_DRAW },
+};

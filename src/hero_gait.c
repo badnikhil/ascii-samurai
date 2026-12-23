@@ -93,7 +93,7 @@ void hero_gait_step(HeroGait *gait, const HeroMotion *motion, const Terrain *ter
     hero_pose_limbs(gait);
 }
 
-/* field by field; the joints and axes follow from the rest */
+/* field by field; the joints and axes follow from the rest, and the stance is its owner's */
 uint32_t hero_gait_hash(const HeroGait *gait) {
     uint32_t hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, gait->body.joint, sizeof gait->body.joint);
     for (int32_t side = 0; side < SIDE_COUNT; side++) {

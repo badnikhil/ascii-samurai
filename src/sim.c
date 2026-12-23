@@ -14,6 +14,7 @@
 
 static GroundRect ground_extent_of(const Terrain *terrain);
 static void hero_apply_input(Sim *sim, const Input *in);
+static Input with_step_into_cut(const Sim *sim, const Input *in);
 static void hero_apply_throw(Sim *sim, const Input *in);
 static BodyId add_hero_body(Bodies *bodies, const Entity *hero);
 static Vec3 hero_body_at(const Entity *hero, Vec3 feet);
@@ -145,7 +146,9 @@ void sim_step(Sim *sim, const Input *in) {
     wind_step(&sim->wind, activity_centre(sim), clock_calendar_day(&sim->clock), SIM_DT_S);
     /*  5 agents decide */
     hero_apply_throw(sim, in); /* before the new step: with the speed she really has */
-    hero_apply_input(sim, in);
+    hero_sword_step(&sim->sword, in, sim->gait.running, SIM_DT_S); /* she may step into a cut */
+    const Input hers = with_step_into_cut(sim, in);
+    hero_apply_input(sim, &hers);
     /*  6 bodies */
     world_step(&sim->world, &sim->terrain, &sim->colliders, SIM_DT_S);
     hero_carry_body(sim);
@@ -155,7 +158,9 @@ void sim_step(Sim *sim, const Input *in) {
     /*  7 hero body */
     if (sim->hero_entity != SIM_NO_HERO) {
         const HeroMotion motion = hero_motion(sim);
+        sim->gait.stance = hero_sword_stance(&sim->sword);
         hero_gait_step(&sim->gait, &motion, &sim->terrain, SIM_DT_S);
+        hero_sword_hold(&sim->sword, &sim->gait.body, SIM_DT_S);
     }
     /*  8 vegetation */
     ground_step(&sim->ground, activity_centre(sim), &sim->clock);
@@ -197,6 +202,7 @@ uint32_t sim_hash(const Sim *sim) {
         stones_hash(&sim->stones),
         /*  7 hero body */
         hero_gait_hash(&sim->gait),
+        hero_sword_hash(&sim->sword),
         /*  8 vegetation */
         ground_hash(&sim->ground),
         grass_hash(&sim->grass),
@@ -251,6 +257,17 @@ static void hero_apply_input(Sim *sim, const Input *in) {
     }
 }
 
+/* a cut from standing comes with half a step forward */
+static Input with_step_into_cut(const Sim *sim, const Input *in) {
+    Input hers = *in;
+    const float share = hero_sword_step_forward(&sim->sword);
+    if (share > 0 && vec2_len(in->move) == 0) {
+        const float facing_rad = sim->gait.facing_rad;
+        hers.move = (Vec2){ share * cosf(facing_rad), share * sinf(facing_rad) };
+    }
+    return hers;
+}
+
 /* the stone leaves the hand when the key is let go */
 static void hero_apply_throw(Sim *sim, const Input *in) {
     if (sim->hero_entity != SIM_NO_HERO && in->released[ACT_THROW]) {
@@ -298,10 +315,12 @@ static HeroMotion hero_motion(const Sim *sim) {
 static void stand_hero_still(Sim *sim) {
     if (sim->hero_entity == SIM_NO_HERO) {
         sim->gait = (HeroGait){ 0 };
+        sim->sword = (HeroSword){ 0 };
         return;
     }
     const HeroMotion motion = hero_motion(sim);
     hero_gait_stand(&sim->gait, &motion, &sim->terrain);
+    hero_sword_put_on(&sim->sword, &sim->gait.body);
 }
 
 /* where the systems that work only around the hero do so; without one, the middle of the map */

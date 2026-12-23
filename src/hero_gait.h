@@ -37,8 +37,18 @@ typedef struct {
     float lift_pitch_rad;          /* the pitch it left the ground with */
 } Foot;
 
+typedef struct {      /* what she does with her trunk besides walking: all 0 is nothing */
+    float pelvis_rad; /* turned to the left of the way she faces */
+    float chest_rad;  /* the same, not counted from the pelvis */
+    float lean;       /* tangent, forward */
+    float sink_m;     /* the hips lower, the knees bent */
+    float split_m;    /* the right foot so far ahead of the left one, when she stands */
+    float steady;     /* 0 .. 1: her shoulders no longer swing against her steps */
+} HeroStance;
+
 typedef struct {
     Skeleton body;
+    HeroStance stance; /* set by whoever uses her arms, before hero_gait_step */
     Foot foot[SIDE_COUNT];
     float phase;       /* 0..1 through the stride: the left heel strikes at 0, the right at 0.5 */
     float heading_rad; /* which way she faces */

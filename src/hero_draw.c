@@ -3,6 +3,7 @@
 #include <math.h>
 
 #include "hero_body.h"
+#include "hero_sword_draw.h"
 
 /* Every part is a chain of balls or of ovals close enough together to look like one smooth body: a
  * cell apart, or seen close BALL_SPACING_RADII, which leaves a ripple of 2 % of the radius. */
@@ -22,17 +23,14 @@
 #define FAR_DARK_PER_M 1.1f /* the arm and leg on the far side */
 #define FAR_DARK_MOST 0.38f
 
-/* The side view cuts the ground at the line she walks on, and earth nearer than a part of her hides
- * it: without this the foot behind that line would vanish in the ground it stands on. */
-#define SIDE_DEPTH_SHARE 0.2f
-
 static const Rgb STUFF_COLOURS[STUFF_COUNT] = {
     [STUFF_SKIN] = { 228, 160, 122 },   [STUFF_SHIRT] = { 236, 230, 218 },
     [STUFF_SLEEVE] = { 204, 199, 196 }, /* a shade darker, or arm and trunk run together */
     [STUFF_LEGGINGS] = { 74, 88, 180 }, [STUFF_SHOE] = { 128, 92, 72 },
     [STUFF_HAIR] = { 54, 42, 58 },      [STUFF_TAIL] = { 54, 42, 58 },
     [STUFF_SASH] = { 224, 52, 56 },     [STUFF_SHEATH] = { 122, 44, 52 },
-    [STUFF_HILT] = { 92, 96, 128 },
+    [STUFF_HILT] = { 92, 96, 128 },     [STUFF_GUARD] = { 214, 170, 84 },
+    [STUFF_BLADE] = { 232, 242, 255 },
 };
 static const Rgb BONE = { 240, 236, 214 };
 static const Rgb LEFT_BONE = { 224, 52, 56 };
@@ -68,6 +66,7 @@ static Canvas canvas_make(const BodyPose *pose, const ViewFrame *hers, Grid *gri
 static void draw_stack(const Canvas *canvas, const BodyPose *pose, const BodyStack *stack);
 static void draw_ovals(const Canvas *canvas, const BodyPose *pose);
 static void draw_rods(const Canvas *canvas, const BodyPose *pose);
+static void draw_sword(const Canvas *canvas, const HeroSword *sword);
 static void draw_bones(const Canvas *canvas, const BodyPose *pose);
 static void draw_rod(const Canvas *canvas, Vec3 from, Vec3 to, Rod rod);
 static void draw_oval(const Canvas *canvas, const Oval *oval);
@@ -81,7 +80,7 @@ static void shade_creases(const Canvas *canvas, Vec3 pelvis);
 static const BodyAxes WORLD_AXES = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
 static const Vec3 TO_LIGHT = { -0.45f, -0.55f, 0.70f }; /* a unit vector, nearly */
 
-void hero_draw(const HeroGait *gait, const ViewFrame *hers, Grid *grid) {
+void hero_draw(const HeroGait *gait, const HeroSword *sword, const ViewFrame *hers, Grid *grid) {
     const BodyPose pose = body_pose_at(&gait->body, hers->alpha);
     const Canvas canvas = canvas_make(&pose, hers, grid);
     for (int32_t i = 0; i < BODY_STACK_COUNT; i++) {
@@ -90,12 +89,15 @@ void hero_draw(const HeroGait *gait, const ViewFrame *hers, Grid *grid) {
     draw_ovals(&canvas, &pose);
     draw_rods(&canvas, &pose);
     shade_creases(&canvas, pose.joint[JOINT_PELVIS]);
+    draw_sword(&canvas, sword); /* steel stays bright: a dark line would take half of its width */
 }
 
-void hero_draw_bones(const HeroGait *gait, const ViewFrame *hers, Grid *grid) {
+void hero_draw_bones(const HeroGait *gait, const HeroSword *sword, const ViewFrame *hers,
+                     Grid *grid) {
     const BodyPose pose = body_pose_at(&gait->body, hers->alpha);
     const Canvas canvas = canvas_make(&pose, hers, grid);
     draw_bones(&canvas, &pose);
+    draw_sword(&canvas, sword);
 }
 
 static Canvas canvas_make(const BodyPose *pose, const ViewFrame *hers, Grid *grid) {
@@ -111,7 +113,7 @@ static Canvas canvas_make(const BodyPose *pose, const ViewFrame *hers, Grid *gri
     canvas.ball_spacing_m = BALL_SPACING_CELLS * hers->m_per_col * cell;
     canvas.min_radius_m = MIN_HALF_ROWS * cell / hers->rpm;
     canvas.middle_depth_m = view_project(hers, pose->joint[JOINT_PELVIS]).depth_m;
-    canvas.depth_share = hers->row_per_y_m == 0 ? SIDE_DEPTH_SHARE : 1;
+    canvas.depth_share = hers->row_per_y_m == 0 ? HERO_SIDE_DEPTH_SHARE : 1;
     return canvas;
 }
 
@@ -157,6 +159,16 @@ static void draw_rods(const Canvas *canvas, const BodyPose *pose) {
             draw_rod(canvas, body_point(pose, &part->a, side), body_point(pose, &part->b, side),
                      rod);
         }
+    }
+}
+
+static void draw_sword(const Canvas *canvas, const HeroSword *sword) {
+    SwordRod rods[SWORD_RODS];
+    const int32_t count = hero_sword_rods(sword, canvas->frame->alpha, rods);
+    for (int32_t i = 0; i < count; i++) {
+        const SwordRod *part = &rods[i];
+        draw_rod(canvas, part->a, part->b,
+                 (Rod){ part->radius_m, part->radius_m, STUFF_COLOURS[part->stuff] });
     }
 }
 
