@@ -12,8 +12,9 @@ static const Rgb GROUND_DARK = { 34, 38, 34 };
 static const Rgb GROUND_LIGHT = { 58, 66, 58 };
 
 /* PERF: the ground pass is the largest CPU cost of a frame, so it is shaped around its two inner
- * loops: 0.456 ms -> 0.13 ms per frame at 321x91 cells, depth plane included (make bench,
- * 2026-12-23). The comments on fill_height_row and draw_ground_row give each step. */
+ * loops: the whole top-down draw went from 0.456 ms to 0.157 ms at 321x91 cells with the depth
+ * plane included (make bench, 2026-12-23). The comments on fill_height_row and draw_ground_row
+ * give each step. */
 typedef struct { /* two rows of terrain posts resampled at the grid's columns */
     const Terrain *terrain;
     const ViewFrame *frame;
