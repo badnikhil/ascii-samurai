@@ -100,6 +100,8 @@ typedef struct {
 
 /* the device side: which keys are down and which edges no step has reported yet */
 typedef struct InputState InputState;
+/* a run of step Inputs kept in memory; input_script.h defines it and its text file */
+typedef struct InputScript InputScript;
 
 void input_config_defaults(InputConfig *config);
 /* true for a settings.cfg key (or a whole "key=value" line) that is this module's to read */
@@ -140,4 +142,10 @@ bool input_frame_pressed(const InputState *state, Action action);
  * exception is on purpose: more than two whole taps of an action between two steps (a
  * stalled frame) are merged into two. */
 void input_take_step(InputState *state, float dt_s, Input *out);
+/* From now on every Input that input_take_step hands out is also appended to `script`, or
+ * is the next step of `script` instead of what the keys say (past its end: neutral). The
+ * script is borrowed and must outlive `state`. Keys are still read while a script plays,
+ * so input_frame_pressed keeps working and nothing piles up behind it. */
+void input_record_to(InputState *state, InputScript *script);
+void input_play_from(InputState *state, const InputScript *script);
 #endif

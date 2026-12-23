@@ -25,6 +25,8 @@ typedef struct {
 void scene_init(Scene *s, uint32_t seed, ViewKind view, float cells_per_metre);
 void scene_apply_input(Scene *s, const Input *in); /* walking, jumping, the view and zoom keys */
 void scene_step(Scene *s);                         /* one SIM_DT_S step */
+/* a display frame's share of the simulation: `steps` steps, each on its own Input from `input` */
+void scene_run_steps(Scene *s, InputState *input, int32_t steps);
 void scene_draw(const Scene *s, float alpha, ViewOut *out);
 void scene_script(Input *in, uint32_t step); /* headless stand-in for the keyboard */
 #endif

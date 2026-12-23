@@ -39,7 +39,6 @@ typedef struct {
     Grid hud;
     Scene scene;
     InputState *input;
-    Input in;
     InputScript script; /* the steps being recorded or played */
     HudStats stats;
     double ms_step, ms_draw, ms_submit;
@@ -53,8 +52,8 @@ static bool app_init(App *app);
 static void app_free(App *app);
 static GlrFrame app_frame(const App *app);
 static bool open_renderer(App *app, WindowMode mode);
-static void app_step(App *app);
-static void app_use_script(App *app);
+static void app_run_steps(App *app, int32_t steps);
+static void app_step_built_in_script(App *app);
 static bool save_recording(const App *app);
 static void app_draw(App *app, float alpha);
 static void app_submit(App *app);
@@ -194,6 +193,11 @@ static bool app_init(App *app) {
     if (app->args.record_path && !input_script_touch(app->args.record_path)) {
         goto fail;
     }
+    if (app->args.play_path) {
+        input_play_from(app->input, &app->script);
+    } else if (app->args.record_path && !app->args.headless) {
+        input_record_to(app->input, &app->script);
+    }
     atlas_path(HUD_CELL_W, HUD_CELL_H, path, sizeof path);
     if (!atlas_load(&app->hud_atlas, path) ||
         !grid_init(&app->hud, s->fb_w / HUD_CELL_W, s->fb_h / HUD_CELL_H)) {
@@ -242,21 +246,27 @@ static bool open_renderer(App *app, WindowMode mode) {
     return true;
 }
 
-static void app_step(App *app) {
+/* the steps of a window frame, or of a headless frame that plays a script */
+static void app_run_steps(App *app, int32_t steps) {
+    if (steps == 0) {
+        return;
+    }
     double t0 = platform_seconds();
-    app_use_script(app);
-    scene_apply_input(&app->scene, &app->in);
-    scene_step(&app->scene);
-    app->ms_step = (platform_seconds() - t0) * MS_PER_S;
+    scene_run_steps(&app->scene, app->input, steps);
+    app->ms_step = (platform_seconds() - t0) * MS_PER_S / steps;
 }
 
-/* a script being played replaces the step's input; one being recorded keeps a copy of it */
-static void app_use_script(App *app) {
-    if (app->args.play_path) {
-        app->in = input_script_at(&app->script, app->scene.world.step);
-    } else if (app->args.record_path) {
-        input_script_append(&app->script, &app->in);
+/* a headless step without --play: the scene's own script stands in for the keys */
+static void app_step_built_in_script(App *app) {
+    double t0 = platform_seconds();
+    Input in;
+    scene_script(&in, app->scene.world.step);
+    if (app->args.record_path) {
+        input_script_append(&app->script, &in);
     }
+    scene_apply_input(&app->scene, &in);
+    scene_step(&app->scene);
+    app->ms_step = (platform_seconds() - t0) * MS_PER_S;
 }
 
 static bool save_recording(const App *app) {
@@ -336,8 +346,11 @@ static int run_headless(App *app) {
     }
     double t0 = platform_seconds(), sum_step = 0, sum_draw = 0;
     for (int32_t f = 0; f < a->frames; f++) {
-        scene_script(&app->in, app->scene.world.step);
-        app_step(app);
+        if (a->play_path) {
+            app_run_steps(app, 1);
+        } else {
+            app_step_built_in_script(app);
+        }
         app_draw(app, 1.0f);
         if (need_gl) {
             app_submit(app);
@@ -376,10 +389,7 @@ static int run_window(App *app) {
         double now = platform_seconds();
         int32_t steps = timestep_advance(&clock, now - prev);
         prev = now;
-        for (int32_t i = 0; i < steps; i++) {
-            input_take_step(app->input, SIM_DT_S, &app->in);
-            app_step(app);
-        }
+        app_run_steps(app, steps);
         app_draw(app, timestep_alpha(&clock));
         int32_t w, h;
         platform_drawable_size(&w, &h);

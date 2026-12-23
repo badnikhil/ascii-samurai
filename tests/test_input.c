@@ -7,12 +7,17 @@
 
 #include "check.h"
 #include "input.h"
+#include "input_script.h"
 #include "scene.h"
 #include "timestep.h"
 
 #define EPS 1e-5f
 #define KEYS_FILE_PATH "build/test-input-keys.cfg"
 #define TAP_COUNT 100
+#define TAPPED_KEY KEY_Z /* zoom: the scene counts its presses, three to a cycle */
+#define TAPPED_ACTION ACT_ZOOM
+#define LOOP_TAPE_STEPS 2048
+#define TAPE_STEPS 8
 #define TAP_FIRST_S 0.05
 #define TAP_EVERY_S 0.137 /* lands the taps on every phase of a 144, 60 or 30 Hz frame */
 #define TAP_HOLD_S 0.04
@@ -42,6 +47,8 @@ typedef struct {
 typedef struct {
     int32_t pressed_steps, released_steps, held_steps;
     int32_t pressed_frames, frames_without_step, most_steps_in_a_frame;
+    int32_t steps_asked, inputs_taken, world_steps; /* all three equal when the loop is right */
+    int32_t zoom;                                   /* the scene's, after every press */
 } LoopTally;
 
 static int32_t test_every_action_has_its_own_name(void);
@@ -63,6 +70,8 @@ static int32_t test_frame_pressed_lasts_one_frame(void);
 static int32_t test_taps_during_a_pause_are_forgotten_but_a_release_is_kept(void);
 static int32_t test_a_press_held_through_a_pause_is_kept(void);
 static int32_t test_tap_is_one_press(void);
+static int32_t test_recording_keeps_every_input_handed_out(void);
+static int32_t test_playing_replaces_the_keys_from_its_first_step(void);
 static int32_t test_diagonal_move_is_normalised(void);
 static int32_t test_opposite_keys_cancel(void);
 static int32_t test_stick_deadzone_and_full_travel(void);
@@ -100,6 +109,8 @@ int32_t test_input_run(void) {
            test_stall_keeps_two_taps_and_ends_released() + test_frame_pressed_lasts_one_frame() +
            test_taps_during_a_pause_are_forgotten_but_a_release_is_kept() +
            test_a_press_held_through_a_pause_is_kept() + test_tap_is_one_press() +
+           test_recording_keeps_every_input_handed_out() +
+           test_playing_replaces_the_keys_from_its_first_step() +
            test_diagonal_move_is_normalised() + test_opposite_keys_cancel() +
            test_stick_deadzone_and_full_travel() +
            test_centred_stick_is_no_move_at_dead_zone_zero() +
@@ -432,6 +443,57 @@ static int32_t test_tap_is_one_press(void) {
     return failures;
 }
 
+static int32_t test_recording_keeps_every_input_handed_out(void) {
+    int32_t failures = 0;
+    InputState *state = default_state();
+    InputScript tape;
+    if (!input_script_init(&tape, TAPE_STEPS)) {
+        CHECK(false, "input_script_init");
+        return failures;
+    }
+    take_step(state);
+    input_record_to(state, &tape);
+    input_key_down(state, KEY_D);
+    Input first = take_step(state), second = take_step(state);
+    CHECK(tape.count == 2, "one entry per step taken since recording began");
+    CHECK(tape.steps[0].pressed[ACT_MOVE_EAST] && tape.steps[0].move.x == first.move.x,
+          "the first entry is the first Input handed out");
+    CHECK(!tape.steps[1].pressed[ACT_MOVE_EAST] && tape.steps[1].held[ACT_MOVE_EAST] &&
+              second.held[ACT_MOVE_EAST],
+          "the second is the second");
+    input_script_shutdown(&tape);
+    input_destroy(state);
+    return failures;
+}
+
+static int32_t test_playing_replaces_the_keys_from_its_first_step(void) {
+    int32_t failures = 0;
+    InputState *state = default_state();
+    InputScript tape;
+    if (!input_script_init(&tape, TAPE_STEPS)) {
+        CHECK(false, "input_script_init");
+        return failures;
+    }
+    Input jump = input_neutral(), walk = input_neutral();
+    jump.pressed[ACT_JUMP] = true;
+    walk.move.y = 1.0f;
+    input_script_append(&tape, &jump);
+    input_script_append(&tape, &walk);
+    take_step(state); /* steps taken before playing starts do not count */
+    input_play_from(state, &tape);
+    input_begin_frame(state);
+    input_key_down(state, KEY_ESCAPE);
+    Input first = take_step(state), second = take_step(state), beyond = take_step(state);
+    CHECK(first.pressed[ACT_JUMP] && !first.pressed[ACT_QUIT],
+          "step 0 of the script, not the keys");
+    CHECK(second.move.y == 1.0f && !second.pressed[ACT_JUMP], "then step 1");
+    CHECK(!beyond.held[ACT_QUIT] && beyond.move.y == 0.0f, "past the end nothing is held");
+    CHECK(input_frame_pressed(state, ACT_QUIT), "the keyboard still reaches the frame edge");
+    input_script_shutdown(&tape);
+    input_destroy(state);
+    return failures;
+}
+
 static int32_t test_diagonal_move_is_normalised(void) {
     int32_t failures = 0;
     InputState *state = default_state();
@@ -607,11 +669,11 @@ static int32_t test_held_key_repeats_nothing(void) {
     int32_t failures = 0;
     KeyEvent events[KEY_REPEAT_EVENTS + 2];
     int32_t count = 0;
-    events[count++] = (KeyEvent){ HOLD_FROM_S, KEY_SPACE, true };
+    events[count++] = (KeyEvent){ HOLD_FROM_S, TAPPED_KEY, true };
     for (int32_t repeat = 1; repeat <= KEY_REPEAT_EVENTS; repeat++) {
-        events[count++] = (KeyEvent){ HOLD_FROM_S + repeat * KEY_REPEAT_EVERY_S, KEY_SPACE, true };
+        events[count++] = (KeyEvent){ HOLD_FROM_S + repeat * KEY_REPEAT_EVERY_S, TAPPED_KEY, true };
     }
-    events[count++] = (KeyEvent){ HOLD_FROM_S + HOLD_S, KEY_SPACE, false };
+    events[count++] = (KeyEvent){ HOLD_FROM_S + HOLD_S, TAPPED_KEY, false };
     LoopTally tally = run_loop(144.0, HOLD_FROM_S + 2 * HOLD_S, (KeyScript){ events, count });
     CHECK(tally.pressed_steps == 1 && tally.released_steps == 1 && tally.pressed_frames == 1,
           "a key held for a second, auto-repeating, is one press and one release");
@@ -717,22 +779,31 @@ static int32_t take_steps_counting_presses(InputState *state, Action action, int
     return presses;
 }
 
-/* TAP_COUNT taps of the jump key; returns the number of events */
+/* TAP_COUNT taps of the tapped key; returns the number of events */
 static int32_t fill_taps(KeyEvent *events, double hold_s) {
     for (int32_t tap = 0; tap < TAP_COUNT; tap++) {
         double down_s = TAP_FIRST_S + tap * TAP_EVERY_S;
-        events[2 * tap] = (KeyEvent){ down_s, KEY_SPACE, true };
-        events[2 * tap + 1] = (KeyEvent){ down_s + hold_s, KEY_SPACE, false };
+        events[2 * tap] = (KeyEvent){ down_s, TAPPED_KEY, true };
+        events[2 * tap + 1] = (KeyEvent){ down_s + hold_s, TAPPED_KEY, false };
     }
     return 2 * TAP_COUNT;
 }
 
-/* The game loop's shape (main.c run_window) on a display of `display_hz`: each frame polls
- * the events that are due, then runs the steps timestep_advance asks for. Tallies what
- * the frames and the steps saw of the jump action. */
+/* The game loop (main.c run_window) on a display of `display_hz`, with the loop's own parts:
+ * each frame takes the events that are due, asks timestep_advance for the steps and hands
+ * them to scene_run_steps. Tallies what the frames, the steps and the scene saw of the
+ * tapped action. */
 static LoopTally run_loop(double display_hz, double duration_s, KeyScript script) {
     LoopTally tally = { 0 };
     InputState *state = default_state();
+    InputScript tape;
+    if (!input_script_init(&tape, LOOP_TAPE_STEPS)) {
+        printf("FAIL: input_script_init (%s:%d)\n", __FILE__, __LINE__);
+        exit(1);
+    }
+    input_record_to(state, &tape);
+    static Scene scene;
+    scene_init(&scene, 1, VIEW_TOPDOWN, 8.0f);
     const double frame_s = 1.0 / display_hz;
     Timestep clock = { 0 };
     int32_t next_event = 0;
@@ -747,18 +818,23 @@ static LoopTally run_loop(double display_hz, double duration_s, KeyScript script
                 input_key_up(state, event->key);
             }
         }
-        tally.pressed_frames += input_frame_pressed(state, ACT_JUMP);
+        tally.pressed_frames += input_frame_pressed(state, TAPPED_ACTION);
         int32_t steps = timestep_advance(&clock, frame_s);
-        for (int32_t step = 0; step < steps; step++) {
-            Input in = take_step(state);
-            tally.pressed_steps += in.pressed[ACT_JUMP];
-            tally.released_steps += in.released[ACT_JUMP];
-            tally.held_steps += in.held[ACT_JUMP];
-        }
+        scene_run_steps(&scene, state, steps);
+        tally.steps_asked += steps;
         tally.frames_without_step += steps == 0;
         tally.most_steps_in_a_frame =
             steps > tally.most_steps_in_a_frame ? steps : tally.most_steps_in_a_frame;
     }
+    for (uint32_t step = 0; step < tape.count; step++) {
+        tally.pressed_steps += tape.steps[step].pressed[TAPPED_ACTION];
+        tally.released_steps += tape.steps[step].released[TAPPED_ACTION];
+        tally.held_steps += tape.steps[step].held[TAPPED_ACTION];
+    }
+    tally.inputs_taken = (int32_t)tape.count;
+    tally.world_steps = (int32_t)scene.world.step;
+    tally.zoom = scene.zoom;
+    input_script_shutdown(&tape);
     input_destroy(state);
     return tally;
 }
@@ -775,5 +851,8 @@ static int32_t check_taps_seen_once(double display_hz) {
     CHECK(tally.pressed_steps == TAP_COUNT, "every key-down is pressed in exactly one step");
     CHECK(tally.released_steps == TAP_COUNT, "every key-up is released in exactly one step");
     CHECK(tally.pressed_frames == TAP_COUNT, "every key-down is pressed in exactly one frame");
+    CHECK(tally.inputs_taken == tally.steps_asked && tally.world_steps == tally.steps_asked,
+          "the loop takes one Input for each step and the world steps once on it");
+    CHECK(tally.zoom == TAP_COUNT % ZOOM_STEPS, "the scene acted on every press exactly once");
     return failures;
 }

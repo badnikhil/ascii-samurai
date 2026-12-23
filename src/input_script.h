@@ -9,11 +9,11 @@
 #include "grid.h"
 #include "input.h"
 
-typedef struct {
+struct InputScript { /* the typedef is in input.h */
     Input *steps;
     uint32_t count, capacity;
     uint32_t dropped; /* appends refused because the script was full */
-} InputScript;
+};
 
 MUST_CHECK bool input_script_init(InputScript *script, uint32_t capacity_steps);
 void input_script_shutdown(InputScript *script);

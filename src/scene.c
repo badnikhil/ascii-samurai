@@ -45,6 +45,15 @@ void scene_step(Scene *s) {
     camera_follow(&s->camera, (Vec2){ m->pos.x, m->pos.y }, SIM_DT_S);
 }
 
+void scene_run_steps(Scene *s, InputState *input, int32_t steps) {
+    for (int32_t i = 0; i < steps; i++) {
+        Input in;
+        input_take_step(input, SIM_DT_S, &in);
+        scene_apply_input(s, &in);
+        scene_step(s);
+    }
+}
+
 void scene_draw(const Scene *s, float alpha, ViewOut *out) {
     ViewScene scene = { &s->world, &s->camera, alpha };
     view_draw(view_of(s->view), &scene, out);

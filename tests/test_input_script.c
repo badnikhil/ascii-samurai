@@ -17,6 +17,11 @@
 #define REPLAY_STEPS 300
 #define REPLAY_VIEW_STEP 100
 #define REPLAY_ZOOM_STEP 200
+#define REPLAY_TURN_STEP 150
+#define REPLAY_JUMP_EVERY_STEPS 90
+#define REPLAY_STEPS_PER_FRAME 2
+#define MARKER_RAN_TO_X_M 60.0f /* from (48, 64): 2.5 s east at 6 m/s, then 2.5 s north */
+#define MARKER_RAN_TO_Y_M 76.0f
 #define VALID_HEADER "ascii-samurai input script 1\n"
 #define UNWRITABLE_SCRIPT_PATH "build/no-such-directory/test-input.script"
 #define READ_BUFFER_CHARS 4096 /* LINE_MAX_CHARS in input_script.c */
@@ -34,7 +39,7 @@ static int32_t test_recorded_run_replays_exactly(void);
 static Input varied_input(Rng *rng);
 static bool inputs_equal(const Input *a, const Input *b);
 static bool load_text(InputScript *script, const char *text);
-static void scripted_input(Input *in, uint32_t step);
+static void press_keys_of_step(InputState *state, uint32_t step);
 static void scene_run_recording(Scene *scene, InputScript *script);
 static void scene_run_replaying(Scene *scene, const InputScript *script);
 
@@ -211,7 +216,11 @@ static int32_t test_recorded_run_replays_exactly(void) {
     const Entity *a = &first.world.ents[first.marker], *b = &replay.world.ents[replay.marker];
     CHECK(!memcmp(&a->pos, &b->pos, sizeof a->pos) && !memcmp(&a->vel, &b->vel, sizeof a->vel),
           "the replayed marker ends at the same position and velocity, bit for bit");
-    CHECK(first.view == replay.view && first.zoom == replay.zoom && first.zoom == 1,
+    CHECK(recorded.count == REPLAY_STEPS && a->pos.x > MARKER_RAN_TO_X_M &&
+              a->pos.y > MARKER_RAN_TO_Y_M,
+          "the recorded run really walked east and then north");
+    CHECK(first.view == replay.view && first.zoom == replay.zoom && first.zoom == 1 &&
+              first.view == VIEW_SIDE,
           "the view and zoom presses replay too");
     input_script_shutdown(&recorded);
     input_script_shutdown(&loaded);
@@ -252,29 +261,59 @@ static bool load_text(InputScript *script, const char *text) {
     return input_script_load(script, BROKEN_SCRIPT_PATH);
 }
 
-/* the scene's own script, plus one view switch and one zoom step */
-static void scripted_input(Input *in, uint32_t step) {
-    scene_script(in, step);
-    in->pressed[ACT_VIEW] = step == REPLAY_VIEW_STEP;
-    in->pressed[ACT_ZOOM] = step == REPLAY_ZOOM_STEP;
+/* a run with every kind of input the scene reads: walk, turn, run, jump, view, zoom */
+static void press_keys_of_step(InputState *state, uint32_t step) {
+    if (step == 0) {
+        input_key_down(state, KEY_D);
+        input_key_down(state, KEY_LSHIFT);
+    }
+    if (step == REPLAY_TURN_STEP) {
+        input_key_up(state, KEY_D);
+        input_key_down(state, KEY_W);
+    }
+    if (step % REPLAY_JUMP_EVERY_STEPS == 0) {
+        input_key_down(state, KEY_SPACE);
+        input_key_up(state, KEY_SPACE);
+    }
+    if (step == REPLAY_VIEW_STEP) {
+        input_key_down(state, KEY_V);
+        input_key_up(state, KEY_V);
+    }
+    if (step == REPLAY_ZOOM_STEP) {
+        input_key_down(state, KEY_Z);
+        input_key_up(state, KEY_Z);
+    }
 }
 
+/* the keys drive the scene through the game's own step loop while the input is recorded */
 static void scene_run_recording(Scene *scene, InputScript *script) {
+    InputConfig config;
+    input_config_defaults(&config);
+    InputState *state = input_create(&config);
     scene_init(scene, 1, VIEW_TOPDOWN, 8.0f);
-    for (uint32_t step = 0; step < REPLAY_STEPS; step++) {
-        Input in;
-        scripted_input(&in, step);
-        input_script_append(script, &in);
-        scene_apply_input(scene, &in);
-        scene_step(scene);
+    if (!state) {
+        return;
     }
+    input_record_to(state, script);
+    for (uint32_t step = 0; step < REPLAY_STEPS; step++) {
+        press_keys_of_step(state, step);
+        scene_run_steps(scene, state, 1);
+    }
+    input_destroy(state);
 }
 
+/* the same loop, fed from the script, in batches as a slow display would run them */
 static void scene_run_replaying(Scene *scene, const InputScript *script) {
+    InputConfig config;
+    input_config_defaults(&config);
+    InputState *state = input_create(&config);
     scene_init(scene, 1, VIEW_TOPDOWN, 8.0f);
-    for (uint32_t step = 0; step < REPLAY_STEPS; step++) {
-        Input in = input_script_at(script, step);
-        scene_apply_input(scene, &in);
-        scene_step(scene);
+    if (!state) {
+        return;
     }
+    input_play_from(state, script);
+    for (uint32_t step = 0; step < REPLAY_STEPS; step += REPLAY_STEPS_PER_FRAME) {
+        scene_run_steps(scene, state, REPLAY_STEPS_PER_FRAME);
+    }
+    input_destroy(state);
 }

@@ -6,6 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "input_script.h"
+
 #define KEY_SETTING_PREFIX "key_"
 #define DEADZONE_SETTING "pad_deadzone"
 #define NO_KEYS_VALUE "none"
@@ -73,6 +75,9 @@ struct InputState {
     float pad_axis[PAD_AXIS_COUNT];
     Vec2 aim;
     uint32_t throw_held_steps;
+    uint32_t steps_taken;
+    InputScript *recording;     /* borrowed; NULL = not recording */
+    const InputScript *playing; /* borrowed; NULL = the keys decide */
 };
 
 static bool parse_deadzone(InputConfig *config, const char *value);
@@ -84,6 +89,7 @@ static Key key_from_name(const char *name, size_t name_chars);
 static void action_goes_down(InputState *state, Action action);
 static void action_goes_up(InputState *state, Action action);
 static void queue_edge(InputState *state, Action action);
+static void take_device_step(InputState *state, float dt_s, Input *out);
 static void step_action(InputState *state, Action action, Input *out);
 static Vec2 move_for_step(const InputState *state, const Input *in);
 static Vec2 stick_past_deadzone(const InputState *state);
@@ -226,14 +232,23 @@ bool input_frame_pressed(const InputState *state, Action action) {
 }
 
 void input_take_step(InputState *state, float dt_s, Input *out) {
-    for (int32_t action = 0; action < ACT_COUNT; action++) {
-        step_action(state, (Action)action, out);
+    take_device_step(state, dt_s, out);
+    if (state->playing) {
+        *out = input_script_at(state->playing, state->steps_taken);
     }
-    out->move = move_for_step(state, out);
-    state->aim = aim_after_move(state->aim, out->move);
-    out->aim = state->aim;
-    state->throw_held_steps = throw_steps_after(state->throw_held_steps, out);
-    out->throw_charge_s = (float)state->throw_held_steps * dt_s;
+    if (state->recording) {
+        input_script_append(state->recording, out);
+    }
+    state->steps_taken++;
+}
+
+void input_record_to(InputState *state, InputScript *script) {
+    state->recording = script;
+}
+
+void input_play_from(InputState *state, const InputScript *script) {
+    state->playing = script;
+    state->steps_taken = 0;
 }
 
 static bool parse_deadzone(InputConfig *config, const char *value) {
@@ -321,6 +336,17 @@ static void queue_edge(InputState *state, Action action) {
     } else {
         state->pending_edges[action]++;
     }
+}
+
+static void take_device_step(InputState *state, float dt_s, Input *out) {
+    for (int32_t action = 0; action < ACT_COUNT; action++) {
+        step_action(state, (Action)action, out);
+    }
+    out->move = move_for_step(state, out);
+    state->aim = aim_after_move(state->aim, out->move);
+    out->aim = state->aim;
+    state->throw_held_steps = throw_steps_after(state->throw_held_steps, out);
+    out->throw_charge_s = (float)state->throw_held_steps * dt_s;
 }
 
 static void step_action(InputState *state, Action action, Input *out) {
