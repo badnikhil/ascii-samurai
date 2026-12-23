@@ -85,7 +85,7 @@ static ViewFrame draw_wind(Picture *picture, ViewKind kind, Vec2 mean_mps) {
     const Vec3 look_at = { 20, 20, 0 };
     const Sim *sim = level_ground();
     Camera camera = { look_at, look_at, CPM };
-    ViewScene scene = { sim, &camera, 1.0f, look_at, 0 };
+    ViewScene scene = { sim, &camera, 1.0f, look_at, NULL, 0 };
     ViewOut *out = &picture->out;
     ViewFrame frame = view_frame_make(kind, &scene, &out->world);
     wind_init(&picture->wind, &(WindConfig){ SEED, true, mean_mps }, (Vec2){ 20, 20 }, 0);

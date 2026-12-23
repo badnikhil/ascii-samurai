@@ -31,7 +31,13 @@ static void apply_view_keys(Scene *s, const Input *in);
 static void hold_next_wind_speed(WindField *wind);
 
 bool scene_init(Scene *s, const SimConfig *config, ViewKind view, float cells_per_metre) {
+    s->show_ground_debug = false;
+    s->ground_debug = (GroundDebug){ 0 };
     if (!sim_init(&s->sim, config)) {
+        return false;
+    }
+    if (!ground_debug_init(&s->ground_debug, &s->sim.ground)) {
+        sim_shutdown(&s->sim);
         return false;
     }
     terrain_add_hill(&s->sim.terrain, HILL_CENTRE_M, HILL_HEIGHT_M, HILL_RADIUS_M);
@@ -51,6 +57,7 @@ bool scene_init(Scene *s, const SimConfig *config, ViewKind view, float cells_pe
 }
 
 void scene_shutdown(Scene *s) {
+    ground_debug_shutdown(&s->ground_debug);
     sim_shutdown(&s->sim);
 }
 
@@ -63,6 +70,9 @@ void scene_step(Scene *s, const Input *in) {
     const Entity *m = &s->sim.world.ents[s->marker];
     float ground_m = terrain_height(&s->sim.terrain, m->pos.x, m->pos.y);
     camera_follow(&s->camera, (Vec3){ m->pos.x, m->pos.y, ground_m }, SIM_DT_S);
+    /* also while it is hidden, so that showing the layer never shows a seam */
+    ground_debug_stain(&s->ground_debug, (Vec2){ m->pos.x, m->pos.y });
+    ground_debug_step(&s->ground_debug, clock_calendar_dt_s(sim_clock(&s->sim)));
 }
 
 void scene_set_display(Scene *s, ViewKind view, float cells_per_metre) {
@@ -84,7 +94,10 @@ void scene_run_steps(Scene *s, InputState *input, int32_t steps) {
 
 void scene_draw(const Scene *s, float alpha, ViewOut *out) {
     Vec3 focus = entity_at(&s->sim.world.ents[s->marker], alpha);
-    ViewScene scene = { &s->sim, &s->camera, alpha, focus, s->debug_layers };
+    ViewScene scene = {
+        &s->sim,        &s->camera, alpha, focus, s->show_ground_debug ? &s->ground_debug : NULL,
+        s->debug_layers
+    };
     view_draw(s->view, &scene, out);
 }
 

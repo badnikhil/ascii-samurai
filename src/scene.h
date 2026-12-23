@@ -1,12 +1,13 @@
 /* scene: the engine-core test scene (the checker ground, on which it raises one
  * hill, and the marker entity as the sim's hero), the camera that follows the
- * marker, the view and zoom keys, and a scripted input for headless runs. The
- * app and the tests both drive it. */
+ * marker, the view and zoom keys, the ground grid's debug layer, and a scripted
+ * input for headless runs. The app and the tests both drive it. */
 #ifndef SCENE_H
 #define SCENE_H
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "ground_debug.h"
 #include "input.h"
 #include "must_check.h"
 #include "sim.h"
@@ -22,7 +23,9 @@ typedef struct {
     ViewKind view;
     int32_t zoom; /* index into the zoom factors */
     float base_cells_per_metre;
-    uint32_t debug_layers; /* DEBUG_LAYER_* bits, none at first */
+    uint32_t debug_layers;    /* DEBUG_LAYER_* bits, none at first */
+    GroundDebug ground_debug; /* a layer of sim.ground: the marker's fading trail */
+    bool show_ground_debug;
 } Scene;
 
 MUST_CHECK bool scene_init(Scene *s, const SimConfig *config, ViewKind view, float cells_per_metre);
