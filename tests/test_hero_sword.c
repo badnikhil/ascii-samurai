@@ -40,6 +40,7 @@ static Cut watch_cut(Fencer *f);
 static void check_cut(const Cut *cut);
 static float turned(const BodyAxes *before, const BodyAxes *now);
 static float palm_off(const Fencer *f, int32_t side, float behind_guard_m);
+static float arm_straight(const Skeleton *body, int32_t side);
 static void press_at_random(Fencer *f, Rng *rng);
 static float own_mps(const Fencer *f, const Place *her, Vec3 before, Vec3 now);
 static float fastest_joint_mps(const Fencer *f, const Place *her);
@@ -268,6 +269,134 @@ TEST_F(Fencer, script_of_keys_ends_in_the_golden_state) {
     CHECK_GOLDEN("sword_after_20_s", hero_sword_hash(sword_of(fixture)));
 }
 
+/* no sweep from the old place to the new one, and nothing of the cut goes on */
+TEST_F(Fencer, sword_is_in_its_sheath_after_she_was_put_elsewhere) {
+    press(fixture, ACT_ATTACK);
+    REQUIRE(come_to(fixture, MOVE_DRAW_CUT));
+    wait_steps(fixture, SIM_HZ / 8);
+    sim_place_hero(&fixture->sim, (Vec2){ START_M + 40, START_M - 25 });
+    step(fixture);
+    const SwordSweep *s = &sword_of(fixture)->sweep;
+    CHECK_INT(sword_of(fixture)->move, MOVE_SHEATHED);
+    CHECK(!s->cutting);
+    CHECK(vec3_len(vec3_sub(s->tip, s->prev_tip)) < 0.01f);
+}
+
+/* on guard both elbows hang below the straight line from shoulder to wrist, each on its side */
+TEST_F(Fencer, elbows_hang_down_and_out_on_guard) {
+    press(fixture, ACT_ATTACK);
+    wait_steps(fixture, 2 * SIM_HZ);
+    const Skeleton *body = &fixture->sim.gait.body;
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
+        const Vec3 *joint = body->joint;
+        const Vec3 middle =
+            vec3_lerp(joint[JOINT_SHOULDER + side], joint[JOINT_WRIST + side], 0.56f);
+        const Vec3 off = vec3_sub(joint[JOINT_ELBOW + side], middle);
+        CHECK(off.z < -0.05f);
+        CHECK(vec3_dot(off, body->chest.left) * side_sign(side) > 0);
+    }
+}
+
+TEST_F(Fencer, pressed_key_that_waits_is_in_the_hash) {
+    const uint32_t before = hero_sword_hash(sword_of(fixture));
+    fixture->sim.sword.wish = WISH_CUT;
+    CHECK(hero_sword_hash(sword_of(fixture)) != before);
+}
+
+/* half a pace, whatever key is held */
+TEST_F(Fencer, step_into_a_cut_is_as_long_with_the_run_key_held) {
+    fixture->in.held[ACT_RUN] = true;
+    press(fixture, ACT_ATTACK);
+    wait_steps(fixture, SIM_HZ);
+    const float step_m = fixture->sim.world.ents[0].pos.x - START_M;
+    CHECK(step_m > 0.1f && step_m < 0.35f);
+}
+
+TEST_F(Fencer, no_step_into_a_cut_without_ground_under_her) {
+    press(fixture, ACT_JUMP);
+    wait_steps(fixture, 3);
+    REQUIRE(!fixture->sim.world.ents[0].grounded);
+    press(fixture, ACT_ATTACK);
+    wait_steps(fixture, 5);
+    CHECK_NEAR(fixture->sim.world.ents[0].pos.x, START_M, 0.001);
+}
+
+/* whoever is cut asks only for `cutting`: the back of the blade cuts nothing */
+TEST_F(Fencer, steel_cuts_only_while_its_edge_goes_first) {
+    Rng rng;
+    rng_seed(&rng, 33);
+    int32_t cutting = 0, backwards = 0;
+    for (int32_t i = 0; i < PLAY_STEPS; i++) {
+        press_at_random(fixture, &rng);
+        step(fixture);
+        const SwordSweep *s = &sword_of(fixture)->sweep;
+        cutting += s->cutting;
+        backwards += s->cutting && vec3_dot(vec3_sub(s->tip, s->prev_tip), s->edge) <= 0;
+    }
+    CHECK(cutting > PLAY_STEPS / 10);
+    CHECK_INT(backwards, 0);
+}
+
+/* she draws the sheath back, so that her arm stays bent: 145 degrees between the bones */
+TEST_F(Fencer, arm_stays_bent_as_she_draws_and_sheathes) {
+    float straight = -1;
+    for (int32_t i = 0; i < 4 * SIM_HZ; i++) {
+        fixture->in.pressed[ACT_ATTACK] = i == 0;
+        fixture->in.pressed[ACT_SHEATHE] = i == 2 * SIM_HZ;
+        step(fixture);
+        const HeroSword *sword = sword_of(fixture);
+        const bool goes_in = sword->move == MOVE_SHEATHE && sword->time_s > 0;
+        if (sword->move == MOVE_DRAW || goes_in) {
+            straight = fmaxf(straight, arm_straight(&fixture->sim.gait.body, SIDE_RIGHT));
+        }
+    }
+    CHECK(straight > 0 && straight < cosf(35 * PI_F / 180));
+}
+
+TEST_F(Fencer, left_hand_holds_the_sheath_as_she_draws) {
+    press(fixture, ACT_ATTACK);
+    float off_m = 1;
+    while (sword_of(fixture)->move == MOVE_DRAW) {
+        const Vec3 *joint = fixture->sim.gait.body.joint;
+        const Vec3 palm =
+            vec3_lerp(joint[JOINT_WRIST + SIDE_LEFT], joint[JOINT_HAND + SIDE_LEFT], 0.5f);
+        off_m = vec3_len(vec3_sub(palm, sword_of(fixture)->sheath.mouth));
+        step(fixture);
+    }
+    CHECK(off_m < 0.03f);
+}
+
+/* the way up is as steep as grass grows on: 17 degrees */
+TEST_F(Fencer, tip_stays_out_of_the_ground_uphill) {
+    Terrain *terrain = &fixture->sim.terrain;
+    for (int32_t i = 0; i < terrain->posts_x * terrain->posts_y; i++) {
+        terrain->height[i] = 0.3f * (float)(i % terrain->posts_x);
+    }
+    terrain_update_height_bounds(terrain);
+    Rng rng;
+    rng_seed(&rng, 5);
+    float deepest_m = 0;
+    for (int32_t i = 0; i < PLAY_STEPS; i++) {
+        if (i % (10 * SIM_HZ) == 0) { /* or she leaves the map */
+            sim_place_hero(&fixture->sim, (Vec2){ START_M, START_M });
+        }
+        press_at_random(fixture, &rng);
+        step(fixture);
+        const Vec3 tip = sword_of(fixture)->sweep.tip;
+        deepest_m = fmaxf(deepest_m, terrain_height(terrain, tip.x, tip.y) - tip.z);
+    }
+    CHECK(deepest_m < 0.01f);
+}
+
+TEST_F(Fencer, peak_on_the_panel_is_that_of_the_last_cut) {
+    press(fixture, ACT_ATTACK);
+    wait_steps(fixture, 2 * SIM_HZ);
+    fixture->sim.sword.best_tip_mps = 99;
+    press(fixture, ACT_ATTACK);
+    wait_steps(fixture, SIM_HZ);
+    CHECK(sword_of(fixture)->best_tip_mps > FAST_MPS && sword_of(fixture)->best_tip_mps < 30);
+}
+
 static bool fencer_setup(Fencer *fixture) {
     const SimConfig config = { .seed = 1 };
     if (!sim_init_with_terrain(&fixture->sim, &config, MAP_POSTS, MAP_POSTS)) {
@@ -320,7 +449,10 @@ static Cut watch_cut(Fencer *f) {
         const BodyAxes pelvis_was = f->sim.gait.body.pelvis, chest_was = f->sim.gait.body.chest;
         const HeroSword *sword = &f->sim.sword;
         step(f);
-        if (!sword->sweep.cutting) {
+        const SwordMove *move = &SWORD_MOVES[sword->move];
+        const bool cuts = move->cut_key > 0 && sword->time_s > move->keys[move->cut_key - 1].at_s &&
+                          sword->time_s < move->keys[move->cut_key].at_s + SIM_DT_S;
+        if (!cuts) {
             if (cut.steps > 0) {
                 break;
             }
@@ -367,6 +499,13 @@ static float palm_off(const Fencer *f, int32_t side, float behind_guard_m) {
     const Vec3 palm = vec3_lerp(joint[JOINT_WRIST + side], joint[JOINT_HAND + side], 0.5f);
     const Vec3 grip = vec3_sub(sword->sweep.base, vec3_scale(sword->axes.fwd, behind_guard_m));
     return vec3_len(vec3_sub(palm, grip));
+}
+
+/* cosine of the angle by which the elbow bends */
+static float arm_straight(const Skeleton *body, int32_t side) {
+    const Vec3 elbow = body->joint[JOINT_ELBOW + side];
+    const Vec3 upper = vec3_sub(elbow, body->joint[JOINT_SHOULDER + side]);
+    return vec3_dot(vec3_norm(upper), vec3_norm(vec3_sub(body->joint[JOINT_WRIST + side], elbow)));
 }
 
 /* another way to go about every second, the sword more often */

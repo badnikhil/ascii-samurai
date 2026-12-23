@@ -7,7 +7,7 @@
 /* the sheath in her sash at the left hip, (forward, left, up) from the pelvis, turning with it: as
  * she wears it, and drawn back and laid flat for the draw */
 static const Sheath SHEATH_WORN = { { 0.10f, 0.150f, 0.185f }, { -0.779f, 0.120f, -0.616f } };
-static const Sheath SHEATH_FLAT = { { 0.02f, 0.170f, 0.185f }, { -0.870f, 0.480f, -0.113f } };
+static const Sheath SHEATH_FLAT = { { -0.08f, 0.170f, 0.185f }, { -0.870f, 0.480f, -0.113f } };
 static const Vec3 EDGE_WORN = { 0, 0, 1 }; /* a katana is worn edge up */
 static const Vec3 EDGE_FLAT = { 0.48f, 0.87f, 0 };
 
@@ -16,11 +16,13 @@ static const Vec3 EDGE_FLAT = { 0.48f, 0.87f, 0 };
 #define LEFT_GRIP_M 0.22f
 #define PALM_M (0.5f * HAND_M) /* the middle of the fist from the wrist */
 #define ARM_REACH_M (0.995f * (UPPER_ARM_M + FOREARM_M) + PALM_M)
+#define ARM_FOLDED_M (1.05f * (UPPER_ARM_M - FOREARM_M)) /* shoulder to wrist at the least */
 /* The blade is not brought faster than this to where a cut begins, its tip at some 12 m/s: a cut
  * looks fast against that. Rolling the edge over is a turn of the wrists alone. */
 #define SWING_MAX_RADPS 13.0f
 #define TURN_MAX_RADPS 18.0f
 #define HAND_AHEAD_M 0.2f
+#define TIP_ABOVE_GROUND_M 0.01f
 #define REACH_ROUNDS 4 /* pulls towards one shoulder, then the other */
 /* the elbows hang down and a little out when the arms are held out in front */
 static const Vec3 ELBOWS_TO = { 0, 0.45f, -1 };
@@ -47,6 +49,8 @@ static Vec3 against(const BodyAxes *axes, Vec3 v);
 static BodyAxes axes_against(const BodyAxes *frame, const BodyAxes *axes);
 static BodyAxes axes_from_within(const BodyAxes *frame, const BodyAxes *axes);
 static void set_in_world(HeroSword *sword, const Skeleton *body);
+static void place(HeroSword *sword, const Skeleton *body, Vec3 base);
+static void lift_off_the_ground(HeroSword *sword, const Skeleton *body, const Terrain *terrain);
 static Vec3 pull_into_reach(const HeroSword *sword, const Skeleton *body, Vec3 base);
 static void note_sweep(HeroSword *sword, float dt_s);
 static void put_hands(const HeroSword *sword, Skeleton *body);
@@ -63,7 +67,7 @@ void hero_sword_lay_in(HeroSword *sword, const Skeleton *body) {
     sword->sweep.prev_tip = sword->sweep.tip;
 }
 
-void hero_sword_hold(HeroSword *sword, Skeleton *body, float dt_s) {
+void hero_sword_hold(HeroSword *sword, Skeleton *body, const Terrain *terrain, float dt_s) {
     const SwordHold wanted = hold_wanted(sword, body);
     if (sword->begun) {
         start_from_what_is_held(sword, &wanted, dt_s);
@@ -78,6 +82,7 @@ void hero_sword_hold(HeroSword *sword, Skeleton *body, float dt_s) {
     sword->sweep.prev_base = sword->sweep.base;
     sword->sweep.prev_tip = sword->sweep.tip;
     set_in_world(sword, body);
+    lift_off_the_ground(sword, body, terrain);
     note_sweep(sword, dt_s);
     put_hands(sword, body);
 }
@@ -198,10 +203,24 @@ static void set_in_world(HeroSword *sword, const Skeleton *body) {
     sword->axes = axes_from_within(&body->chest, &sword->held.axes);
     const Vec3 base =
         vec3_add(shoulders_middle(body), body_axes_vector(&body->chest, sword->held.base));
+    place(sword, body, base);
+    sword->sheath = sheath_now(sword, body);
+}
+
+static void place(HeroSword *sword, const Skeleton *body, Vec3 base) {
     sword->sweep.base = pull_into_reach(sword, body, base);
     sword->sweep.tip = vec3_add(sword->sweep.base, vec3_scale(sword->axes.fwd, BLADE_M));
     sword->sweep.edge = sword->axes.up;
-    sword->sheath = sheath_now(sword, body);
+}
+
+/* The moves know only level ground: uphill she holds the sword higher by what is missing. (To tilt
+ * the blade instead whips it round when it points straight down.) */
+static void lift_off_the_ground(HeroSword *sword, const Skeleton *body, const Terrain *terrain) {
+    const Vec3 tip = sword->sweep.tip;
+    const float deep_m = terrain_height(terrain, tip.x, tip.y) + TIP_ABOVE_GROUND_M - tip.z;
+    if (deep_m > 0) {
+        place(sword, body, vec3_add(sword->sweep.base, (Vec3){ 0, 0, deep_m }));
+    }
 }
 
 /* The hands stay on the hilt and the arms as long as they are: a sword further away than that comes
@@ -227,10 +246,14 @@ static void note_sweep(HeroSword *sword, float dt_s) {
     sweep->tip_mps = vec3_len(tip_vel);
     sweep->energy_j = sword_energy_j(base_vel, tip_vel);
     const bool in_cut = move->cut_key > 0 && sword->time_s > move->keys[move->cut_key - 1].at_s;
-    const bool was_cutting = sweep->cutting;
-    sweep->cutting = in_cut && sword->time_s < move->keys[move->cut_key].at_s + dt_s;
+    /* while she still raises it, or turns against the cut, the back of the blade goes first */
+    const bool edge_leads = vec3_dot(tip_vel, sweep->edge) > 0;
+    sweep->cutting = in_cut && edge_leads && sword->time_s < move->keys[move->cut_key].at_s + dt_s;
+    if (sword->begun && move->cut_key > 0) {
+        sword->best_tip_mps = 0;
+    }
     if (sweep->cutting) {
-        sword->best_tip_mps = fmaxf(was_cutting ? sword->best_tip_mps : 0, sweep->tip_mps);
+        sword->best_tip_mps = fmaxf(sword->best_tip_mps, sweep->tip_mps);
     }
     sword->trail_head = (sword->trail_head + 1) % SWORD_TRAIL_STEPS;
     sword->trail[sword->trail_head][0] = sweep->base;
@@ -281,8 +304,12 @@ static void move_arm(Skeleton *body, int32_t side, Grasp grasp) {
     const Vec3 was_elbow = vec3_sub(joint[JOINT_ELBOW + side], shoulder);
     const Vec3 fist = vec3_norm(vec3_lerp(was_fist, arm, weight));
     const Vec3 there = vec3_sub(grasp.palm, vec3_scale(arm, PALM_M));
-    const Vec3 wrist = round_her(&body->chest, was, there, weight);
-    const Vec3 now = vec3_norm(vec3_sub(wrist, shoulder));
+    /* on its way the hilt may pass close by her shoulder or just out of reach: then the fist gives
+     * way for a moment, not the bones */
+    const Vec3 way = vec3_sub(round_her(&body->chest, was, there, weight), shoulder);
+    const Vec3 now = vec3_norm(way);
+    const float away_m = clampf(vec3_len(way), ARM_FOLDED_M, ARM_REACH_M - PALM_M);
+    const Vec3 wrist = vec3_add(shoulder, vec3_scale(now, away_m));
     const Vec3 elbow = vec3_lerp(vec3_norm(was_elbow), elbow_side(&body->chest, side, now), weight);
     joint[JOINT_ELBOW + side] =
         limb_middle_joint(shoulder, wrist, (LimbLengths){ UPPER_ARM_M, FOREARM_M }, elbow);

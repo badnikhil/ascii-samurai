@@ -16,6 +16,7 @@
 #include "hero_sword_moves.h"
 #include "input.h"
 #include "skeleton.h"
+#include "terrain.h"
 #include "vec.h"
 
 /* a katana of 1.02 m */
@@ -28,13 +29,15 @@
 
 /* What the steel passed over in the last step: the blade was the line from prev_base to prev_tip
  * and is the line from base to tip, both exactly BLADE_M long; prev_ is where the step before
- * ended, so there are no gaps. In between it turned evenly, by up to 25 degrees. */
+ * ended, so there are no gaps. In between it turned evenly, by up to 32 degrees: ask for what
+ * lies between the two lines, not on them. */
 typedef struct {
     Vec3 base, tip, prev_base, prev_tip; /* at the guard and at the point */
     Vec3 edge;                           /* unit, at right angles to the blade: where it cuts */
     float tip_mps;                       /* over the ground */
-    float energy_j;                      /* of the whole sword */
-    bool cutting;                        /* a cut, not the way back or to the next one */
+    float energy_j; /* of the whole sword; three times that of a cut when she turns round under one:
+                     * whoever cuts with it has to cap it */
+    bool cutting;   /* a cut, and the edge goes first: not the way back or to the next one */
 } SwordSweep;
 
 typedef struct { /* how the sword is held: axes.fwd to the tip, axes.up out of the edge */
@@ -74,13 +77,14 @@ typedef struct {
 
 /* in its sheath at her side; no matter what was before */
 void hero_sword_put_on(HeroSword *sword, const Skeleton *body);
-/* one step of what she does with it; `running`: her legs do */
+/* one step of what she does with it; `running`: her legs do. Of both keys in the same step the
+ * attack key counts. */
 void hero_sword_step(HeroSword *sword, const Input *in, bool running, float dt_s);
 /* how fast she steps into this cut, if she stands: a share of her walking pace, 0 for no step */
 float hero_sword_step_forward(const HeroSword *sword);
 HeroStance hero_sword_stance(const HeroSword *sword);
-/* after the gait's step: the sword, then her arms to it */
-void hero_sword_hold(HeroSword *sword, Skeleton *body, float dt_s);
+/* after the gait's step: the sword, with its tip above the ground, then her arms to it */
+void hero_sword_hold(HeroSword *sword, Skeleton *body, const Terrain *terrain, float dt_s);
 
 /* between the last two steps, for the drawing */
 SwordHold hero_sword_at(const HeroSword *sword, float alpha);

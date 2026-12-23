@@ -24,7 +24,10 @@ typedef struct {
 
 static bool picture_setup(Picture *fixture);
 static void picture_teardown(Picture *fixture);
+static void pull_out(HeroSword *sword, float out_m);
+static void press_and_wait(Sim *sim, Action key, int32_t steps);
 static void swing(HeroSword *sword, float step_rad, float mps);
+static int64_t light_in(const Grid *grid);
 static Vec3 on_arc(float angle_rad, float radius_m);
 static float blade_length(const SwordRod *rods, int32_t count);
 static int32_t ink_near(const Grid *grid, const ViewFrame *hers, Vec3 at);
@@ -38,16 +41,40 @@ TEST_F(Picture, only_as_much_of_the_blade_shows_as_is_out_of_the_sheath) {
     HeroSword *sword = &fixture->sim.sword;
     SwordRod rods[SWORD_RODS];
     CHECK_NEAR(blade_length(rods, hero_sword_rods(sword, 1, rods)), 0, 1e-6);
-    sword->channel[SWORD_OUT] = 0.3f;
+    pull_out(sword, 0.3f);
     CHECK_NEAR(blade_length(rods, hero_sword_rods(sword, 1, rods)), 0.3, 0.01);
-    sword->move = MOVE_GUARD;
+    pull_out(sword, 1);
     CHECK_NEAR(blade_length(rods, hero_sword_rods(sword, 1, rods)), BLADE_M, 0.01);
+    pull_out(sword, 0.3f); /* as far along the sheath, but beside it */
+    sword->sweep.base.z += 0.2f;
+    sword->sweep.prev_base = sword->sweep.base;
+    CHECK_NEAR(blade_length(rods, hero_sword_rods(sword, 1, rods)), BLADE_M, 0.01);
+    pull_out(sword, 0.3f); /* there, but it points up */
+    sword->axes = body_axes_from((Vec3){ 0, 1, 0 }, (Vec3){ 1, 0, 0 });
+    CHECK_NEAR(blade_length(rods, hero_sword_rods(sword, 1, rods)), BLADE_M, 0.01);
+}
+
+/* it goes in from the point on, little by little, and is whole until then */
+TEST_F(Picture, steel_never_vanishes_on_its_way_into_the_sheath) {
+    SwordRod rods[SWORD_RODS];
+    press_and_wait(&fixture->sim, ACT_ATTACK, 2 * SIM_HZ);
+    float before_m = blade_length(rods, hero_sword_rods(&fixture->sim.sword, 1, rods));
+    CHECK_NEAR(before_m, BLADE_M, 0.01);
+    float most_m = 0;
+    for (int32_t i = 0; i < 2 * SIM_HZ; i++) {
+        press_and_wait(&fixture->sim, i == 0 ? ACT_SHEATHE : ACT_COUNT, 1);
+        const float now_m = blade_length(rods, hero_sword_rods(&fixture->sim.sword, 1, rods));
+        most_m = fmaxf(most_m, fabsf(now_m - before_m));
+        before_m = now_m;
+    }
+    CHECK(most_m < 0.05f);
+    CHECK_NEAR(before_m, 0, 1e-6);
 }
 
 /* 1.9 cm off the straight line in the middle, the edge outside */
 TEST_F(Picture, blade_is_curved_with_its_edge_outside) {
     HeroSword *sword = &fixture->sim.sword;
-    sword->move = MOVE_GUARD;
+    pull_out(sword, 1);
     SwordRod rods[SWORD_RODS];
     const int32_t count = hero_sword_rods(sword, 1, rods);
     float off_m = 0;
@@ -93,6 +120,52 @@ TEST_F(Picture, arc_has_no_glyph_without_ink) {
     CHECK_INT(empty, 0);
 }
 
+/* 45 degrees from step to step: a straight line would pass 8 cm, 4 characters, inside the circle */
+TEST_F(Picture, arc_is_round_between_two_steps) {
+    swing(&fixture->sword, 0.8f, 48);
+    sword_trail_draw(&fixture->sword, &fixture->hers, &fixture->out.hero);
+    CHECK(ink_near(&fixture->out.hero, &fixture->hers, on_arc(-0.4f, ARC_RADIUS_M)) > 0);
+}
+
+TEST_F(Picture, arc_is_only_at_the_outer_end_of_the_blade) {
+    swing(&fixture->sword, ARC_STEP_RAD, 21);
+    sword_trail_draw(&fixture->sword, &fixture->hers, &fixture->out.hero);
+    const Vec3 middle = on_arc(-ARC_STEP_RAD, ARC_RADIUS_M - 0.35f * BLADE_M);
+    CHECK_INT(ink_near(&fixture->out.hero, &fixture->hers, middle), 0);
+}
+
+/* not in jumps from step to step: the picture comes more often than those */
+TEST_F(Picture, arc_fades_between_the_steps_too) {
+    int64_t light[3];
+    for (int32_t i = 0; i < 3; i++) {
+        grid_clear(&fixture->out.hero);
+        swing(&fixture->sword, ARC_STEP_RAD, 21);
+        fixture->sword.sweep.prev_base = fixture->sword.sweep.base; /* only the arc changes */
+        fixture->hers.alpha = 0.5f * (float)i;
+        sword_trail_draw(&fixture->sword, &fixture->hers, &fixture->out.hero);
+        light[i] = light_in(&fixture->out.hero);
+    }
+    CHECK(light[0] > light[1] && light[1] > light[2]);
+}
+
+/* it goes as fast as in a cut there when she draws on the run: the sheath swings round */
+TEST_F(Picture, blade_leaves_no_arc_in_its_sheath) {
+    Sim *sim = &fixture->sim;
+    Input in = { .move = { 1, 0 } };
+    in.held[ACT_RUN] = true;
+    float fastest_mps = 0, lights_mps = 0;
+    for (int32_t i = 0; i < 2 * SIM_HZ && sim->sword.move != MOVE_DRAW_CUT; i++) {
+        in.pressed[ACT_ATTACK] = i == SIM_HZ;
+        sim_step(sim, &in);
+        fastest_mps = fmaxf(fastest_mps, sim->sword.sweep.tip_mps);
+        const HeroSword *sword = &sim->sword;
+        const float arc_mps = sword->move == MOVE_DRAW ? sword->trail_mps[sword->trail_head] : 0;
+        lights_mps = fmaxf(lights_mps, arc_mps);
+    }
+    CHECK(fastest_mps > 10); /* from there on a free blade leaves light */
+    CHECK_NEAR(lights_mps, 0, 1e-6);
+}
+
 /* light is no body: things behind it still show, and it makes no holes in her */
 TEST_F(Picture, arc_is_neither_solid_nor_a_hole_in_what_is) {
     Grid *grid = &fixture->out.hero;
@@ -133,6 +206,23 @@ static bool picture_setup(Picture *fixture) {
 static void picture_teardown(Picture *fixture) {
     view_out_free(&fixture->out);
     sim_shutdown(&fixture->sim);
+}
+
+/* the hilt so far from the mouth of the sheath, the blade still in line with it */
+static void pull_out(HeroSword *sword, float out_m) {
+    sword->sweep.base = vec3_sub(sword->sheath.mouth, vec3_scale(sword->sheath.to_tip, out_m));
+    sword->sweep.prev_base = sword->sweep.base;
+}
+
+/* ACT_COUNT is no key */
+static void press_and_wait(Sim *sim, Action key, int32_t steps) {
+    Input in = { 0 };
+    for (int32_t i = 0; i < steps; i++) {
+        if (key < ACT_COUNT) {
+            in.pressed[key] = i == 0;
+        }
+        sim_step(sim, &in);
+    }
 }
 
 /* the blade has come down through an arc in the plane of the picture and is at angle 0 now */
@@ -182,4 +272,12 @@ static int32_t ink(const Grid *grid) {
         found += grid->cells[i].glyph != GLYPH_NONE;
     }
     return found;
+}
+
+static int64_t light_in(const Grid *grid) {
+    int64_t light = 0;
+    for (int32_t i = 0; i < grid->cols * grid->rows; i++) {
+        light += grid->cells[i].glyph != GLYPH_NONE ? grid->cells[i].b : 0;
+    }
+    return light;
 }

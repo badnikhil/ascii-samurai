@@ -70,6 +70,27 @@ TEST_F(Portrait, the_near_arm_is_in_front_of_the_body) {
     CHECK(head < 50 && arm > 50 - DEPTH_EPSILON_M); /* none of her far from the line she walks */
 }
 
+/* a dark blade is lost against the sky: on her far side it is as bright as on the near one */
+TEST_F(Portrait, steel_is_as_bright_behind_her_as_in_front) {
+    int32_t bright[2] = { 0 };
+    for (int32_t far = 0; far < 2; far++) {
+        draw_her(fixture, VIEW_SIDE, (Vec3){ 60, 50, 0 }, 0);
+        HeroSword *sword = &fixture->sim.sword;
+        sword->sweep.base = sword->sweep.prev_base = (Vec3){ 60.6f, far ? 50.4f : 49.6f, 1.2f };
+        sword->axes = sword->prev_axes = body_axes_from((Vec3){ 0, 1, 0 }, (Vec3){ 0, 0, 1 });
+        grid_clear(&fixture->out.hero);
+        hero_draw(&fixture->sim.gait, sword, &fixture->hers, &fixture->out.hero);
+        const ScreenPos middle = view_project(&fixture->hers, (Vec3){ 60.95f, 50, 1.2f });
+        const int32_t col = floor_to_i32(middle.col * HERO_SCALE);
+        for (int32_t row = 0; row < fixture->out.hero.rows; row++) {
+            const Cell cell = fixture->out.hero.cells[col + row * fixture->out.hero.cols];
+            bright[far] = cell.glyph != GLYPH_NONE && cell.g > bright[far] ? cell.g : bright[far];
+        }
+    }
+    CHECK(bright[0] > 100);
+    CHECK_INT(bright[1], bright[0]);
+}
+
 /* whatever order the parts are drawn in: from behind the dark ponytail, 0.2 m behind her spine,
  * covers the white shirt, 0.07 m behind it */
 TEST_F(Portrait, the_ponytail_hangs_in_front_of_the_back) {

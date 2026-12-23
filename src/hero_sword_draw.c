@@ -13,6 +13,9 @@
 #define BLADE_RADIUS_M 0.010f
 #define CURVE_M 0.019f /* how far the middle of the blade lies off the line from guard to tip */
 #define BLADE_PIECES 4
+/* the blade lies in the sheath when it points along it, to 11 degrees, and is in its line */
+#define IN_SHEATH_COS 0.98f
+#define IN_SHEATH_OFF_M 0.05f
 
 /* The arc is bright for a tip this fast and nothing below; it fades within TRAIL_STEPS steps. */
 #define TRAIL_FROM_MPS 10.0f
@@ -32,6 +35,7 @@ typedef struct { /* the blade at a moment, and how much of an arc it leaves ther
     float strength;
 } TrailEdge;
 
+static float steel_out_m(const SwordHold *hold, const Sheath *sheath);
 static Vec3 on_blade(const SwordHold *hold, float along_m);
 static TrailEdge trail_edge(const HeroSword *sword, int32_t back, float age);
 static TrailEdge between(const TrailEdge e[4], float t);
@@ -52,8 +56,7 @@ int32_t hero_sword_rods(const HeroSword *sword, float alpha, SwordRod out_rods[S
     out_rods[count++] = (SwordRod){ pommel, hold.base, HILT_RADIUS_M, STUFF_HILT };
     out_rods[count++] = (SwordRod){ vec3_sub(hold.base, guard), vec3_add(hold.base, guard),
                                     GUARD_RADIUS_M, STUFF_GUARD };
-    const bool in_line = SWORD_MOVES[sword->move].in_line;
-    const float out_m = in_line ? clampf(sword->channel[SWORD_OUT], 0, BLADE_M) : BLADE_M;
+    const float out_m = steel_out_m(&hold, &sheath);
     if (out_m < 0.02f) {
         return count;
     }
@@ -63,6 +66,16 @@ int32_t hero_sword_rods(const HeroSword *sword, float alpha, SwordRod out_rods[S
             (SwordRod){ on_blade(&hold, a), on_blade(&hold, b), BLADE_RADIUS_M, STUFF_BLADE };
     }
     return count;
+}
+
+/* where the blade is decides, not what she is doing: on its way to the sheath it is still whole */
+static float steel_out_m(const SwordHold *hold, const Sheath *sheath) {
+    const Vec3 to_mouth = vec3_sub(sheath->mouth, hold->base);
+    const float along_m = vec3_dot(to_mouth, sheath->to_tip);
+    const float off_m = vec3_len(vec3_sub(to_mouth, vec3_scale(sheath->to_tip, along_m)));
+    const bool inside =
+        off_m < IN_SHEATH_OFF_M && vec3_dot(hold->axes.fwd, sheath->to_tip) > IN_SHEATH_COS;
+    return inside ? clampf(along_m, 0, BLADE_M) : BLADE_M;
 }
 
 /* the edge is on the outside of a katana's curve */

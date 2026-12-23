@@ -160,7 +160,7 @@ void sim_step(Sim *sim, const Input *in) {
         const HeroMotion motion = hero_motion(sim);
         sim->gait.stance = hero_sword_stance(&sim->sword);
         hero_gait_step(&sim->gait, &motion, &sim->terrain, SIM_DT_S);
-        hero_sword_hold(&sim->sword, &sim->gait.body, SIM_DT_S);
+        hero_sword_hold(&sim->sword, &sim->gait.body, &sim->terrain, SIM_DT_S);
     }
     /*  8 vegetation */
     ground_step(&sim->ground, activity_centre(sim), &sim->clock);
@@ -261,9 +261,11 @@ static void hero_apply_input(Sim *sim, const Input *in) {
 static Input with_step_into_cut(const Sim *sim, const Input *in) {
     Input hers = *in;
     const float share = hero_sword_step_forward(&sim->sword);
-    if (share > 0 && vec2_len(in->move) == 0) {
+    const bool stands = vec2_len(in->move) == 0 && !sim->gait.airborne;
+    if (share > 0 && stands) {
         const float facing_rad = sim->gait.facing_rad;
         hers.move = (Vec2){ share * cosf(facing_rad), share * sinf(facing_rad) };
+        hers.held[ACT_RUN] = false; /* half a pace, whatever key is held */
     }
     return hers;
 }

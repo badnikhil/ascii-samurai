@@ -53,7 +53,7 @@ typedef struct {            /* what every part needs */
     float cols_per_m, rows_per_m;     /* the most cells a metre covers on the screen */
     float metres_per_depth;
     float ball_spacing_m, min_radius_m;
-    float middle_depth_m;
+    float middle_depth_m, far_dark_most;
     float depth_share; /* of a part's distance from the focus goes into the grid's depth */
 } Canvas;
 
@@ -114,6 +114,7 @@ static Canvas canvas_make(const BodyPose *pose, const ViewFrame *hers, Grid *gri
     canvas.min_radius_m = MIN_HALF_ROWS * cell / hers->rpm;
     canvas.middle_depth_m = view_project(hers, pose->joint[JOINT_PELVIS]).depth_m;
     canvas.depth_share = hers->row_per_y_m == 0 ? HERO_SIDE_DEPTH_SHARE : 1;
+    canvas.far_dark_most = FAR_DARK_MOST;
     return canvas;
 }
 
@@ -165,9 +166,11 @@ static void draw_rods(const Canvas *canvas, const BodyPose *pose) {
 static void draw_sword(const Canvas *canvas, const HeroSword *sword) {
     SwordRod rods[SWORD_RODS];
     const int32_t count = hero_sword_rods(sword, canvas->frame->alpha, rods);
+    Canvas steel = *canvas; /* on her far side a darker line would be lost against the sky */
+    steel.far_dark_most = 0;
     for (int32_t i = 0; i < count; i++) {
         const SwordRod *part = &rods[i];
-        draw_rod(canvas, part->a, part->b,
+        draw_rod(part->stuff == STUFF_BLADE ? &steel : canvas, part->a, part->b,
                  (Rod){ part->radius_m, part->radius_m, STUFF_COLOURS[part->stuff] });
     }
 }
@@ -280,7 +283,7 @@ static float light_on(const Canvas *canvas, Vec3 normal, float depth_m) {
     float light = AMBIENT + DIFFUSE * fmaxf(vec3_dot(normal, TO_LIGHT), 0);
     light *= lerpf(RIM_DARK, 1, fminf(facing / RIM_FROM, 1));
     const float behind_m = (depth_m - canvas->middle_depth_m) * canvas->metres_per_depth;
-    light *= 1 - clampf(behind_m * FAR_DARK_PER_M, 0, FAR_DARK_MOST);
+    light *= 1 - clampf(behind_m * FAR_DARK_PER_M, 0, canvas->far_dark_most);
     return clampf(light, 0, 1);
 }
 

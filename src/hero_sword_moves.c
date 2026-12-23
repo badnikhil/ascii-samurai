@@ -1,5 +1,10 @@
 #include "hero_sword_moves.h"
 
+/* She raises the sword this long before each cut but the one out of the sheath: what a cut that
+ * feels slow can lose. */
+#define RAISE_S 0.14f
+#define SWING_S 0.33f
+
 /* clang-format off */
 /*    s      arm  reach blade  pelvis chest  lean  sink  split  right left mouth  turn  out */
 static const SwordKey SHEATHED[] = {
@@ -14,7 +19,7 @@ static const SwordKey CARRY[] = {
 static const SwordKey DRAW[] = {
     { 0,    {  0, 0.30f,   0,    14,   22, 0.05f, 0.05f, 0.10f,   1, 0, 1,     0.6f, 0 } },
     { 0.04f, { 0, 0.30f,   0,    16,   26, 0.06f, 0.06f, 0.20f,   1, 0, 1,        1, 0.02f } },
-    { 0.24f, { 0, 0.30f,   0,    10,   20, 0.08f, 0.07f, 0.34f,   1, 0, 1,        1, 0.90f } },
+    { 0.24f, { 0, 0.30f,   0,    10,   20, 0.08f, 0.07f, 0.34f,   1, 0, 1,        1, 0.80f } },
 };
 static const SwordKey DRAW_CUT[] = {
     { 0,    { 10, 0.54f, 126,    10,   20, 0.08f, 0.07f, 0.34f,   1, 0, 1,        1, 0 } },
@@ -22,18 +27,18 @@ static const SwordKey DRAW_CUT[] = {
 };
 static const SwordKey FALLING_CUT[] = {
     { 0,    { 64, 0.32f, 112,   -24,  -38, -0.04f, 0.03f, 0.30f,  1, 1, 0,        0, 0 } },
-    { 0.14f, { 64, 0.32f, 112,  -24,  -38, -0.04f, 0.03f, 0.30f,  1, 1, 0,        0, 0 } },
-    { 0.47f, { -56, 0.47f, -38,  18,   26, 0.18f, 0.12f, 0.50f,   1, 1, 0,        0, 0 } },
+    { RAISE_S, { 64, 0.32f, 112,  -24,  -38, -0.04f, 0.03f, 0.30f,  1, 1, 0,        0, 0 } },
+    { RAISE_S + SWING_S, { -56, 0.47f, -38,  18,   26, 0.18f, 0.12f, 0.50f,   1, 1, 0,        0, 0 } },
 };
 static const SwordKey RISING_CUT[] = {
     { 0,    { 56, 0.46f, 108,    22,   32, 0.14f, 0.12f, 0.50f,   1, 1, 0,        0, 0 } },
-    { 0.14f, { 56, 0.46f, 108,   22,   32, 0.14f, 0.12f, 0.50f,   1, 1, 0,        0, 0 } },
-    { 0.47f, { -52, 0.50f, -40, -20,  -30, 0.00f, 0.03f, 0.40f,   1, 1, 0,        0, 0 } },
+    { RAISE_S, { 56, 0.46f, 108,   22,   32, 0.14f, 0.12f, 0.50f,   1, 1, 0,        0, 0 } },
+    { RAISE_S + SWING_S, { -52, 0.50f, -40, -20,  -30, 0.00f, 0.03f, 0.40f,   1, 1, 0,        0, 0 } },
 };
 static const SwordKey RUNNING_CUT[] = {
     { 0,    { 68, 0.48f, 112,   -12,  -24, 0.08f, 0.05f, 0,       1, 0, 0,        0, 0 } },
-    { 0.12f, { 68, 0.48f, 112,  -12,  -24, 0.08f, 0.05f, 0,       1, 0, 0,        0, 0 } },
-    { 0.45f, { -40, 0.52f, -32,  12,   20, 0.02f, 0.01f, 0,       1, 0, 0,        0, 0 } },
+    { RAISE_S, { 68, 0.48f, 112,  -12,  -24, 0.08f, 0.05f, 0,       1, 0, 0,        0, 0 } },
+    { RAISE_S + SWING_S, { -40, 0.52f, -32,  12,   20, 0.02f, 0.01f, 0,       1, 0, 0,        0, 0 } },
 };
 static const SwordKey SHAKE_OFF[] = {
     { 0,    { 12, 0.50f, 46,     -6,  -10, 0.02f, 0.05f, 0.34f,   1, 0, 1,        0, 0 } },
@@ -64,13 +69,13 @@ const SwordMove SWORD_MOVES[MOVE_COUNT] = {
                         .gather_s = 0.12f, .over_s = 0.42f, .then = MOVE_GUARD,
                         .next = MOVE_FALLING_CUT },
     [MOVE_FALLING_CUT] = { "falling cut", KEYS(FALLING_CUT), .cut_key = 2, .from_deg = 55,
-                           .gather_s = 0.18f, .over_s = 0.62f, .then = MOVE_GUARD,
+                           .gather_s = 0.18f, .over_s = RAISE_S + 0.48f, .then = MOVE_GUARD,
                            .next = MOVE_RISING_CUT, .step_s = 0.36f },
     [MOVE_RISING_CUT] = { "rising cut", KEYS(RISING_CUT), .cut_key = 2, .from_deg = 235,
-                          .gather_s = 0.18f, .over_s = 0.62f, .then = MOVE_GUARD,
+                          .gather_s = 0.18f, .over_s = RAISE_S + 0.48f, .then = MOVE_GUARD,
                           .next = MOVE_FALLING_CUT },
     [MOVE_RUNNING_CUT] = { "running cut", KEYS(RUNNING_CUT), .cut_key = 2, .from_deg = 315,
-                           .gather_s = 0.15f, .over_s = 0.55f, .then = MOVE_CARRY,
+                           .gather_s = 0.15f, .over_s = RAISE_S + 0.43f, .then = MOVE_CARRY,
                            .next = MOVE_FALLING_CUT },
     [MOVE_SHAKE_OFF] = { "shakes it off", KEYS(SHAKE_OFF), .from_deg = 130, .gather_s = 0.18f,
                          .over_s = 0.55f, .then = MOVE_SHEATHE, .next = MOVE_FALLING_CUT },
