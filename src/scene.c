@@ -119,6 +119,11 @@ bool scene_is_world_view(const Scene *s) {
     return s->view == VIEW_WORLD && !s->map;
 }
 
+Vec2 scene_screen_right(const Scene *s) {
+    const Vec2 right = { 1, 0 }; /* both flat views show east there */
+    return scene_is_world_view(s) ? orbit_to_ground(&s->orbit, right) : right;
+}
+
 void scene_draw(const Scene *s, float alpha, ViewOut *out) {
     if (scene_is_world_view(s)) {
         return;

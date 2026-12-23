@@ -10,11 +10,15 @@
 #define NIGHT_S (22.5 * 3600)
 #define GRASS_CM 30
 #define FULL_COVER 235
+/* the water of lane_dress: its middle and half its size, for the ear alone */
+#define POND_AT_M { 0.75f, -2.2f }
+#define POND_HALF_M { 3.4f, 1.95f }
 #define BREEZE_MPS { 1.6f, 0.5f }
 
 static void setup(Sim *sim);
 static void sow(Sim *sim);
 static float bare_at(Vec2 at_m);
+static bool paved_at(Vec2 at_m, FootingKind *out_kind);
 
 const SceneDef scene_lane = {
     .name = "lane",
@@ -25,6 +29,7 @@ const SceneDef scene_lane = {
     .on_key = scene_wind_key,
     .key_names = SCENE_WIND_KEY_NAMES,
     .dress = lane_dress,
+    .paved_at = paved_at,
 };
 
 static void setup(Sim *sim) {
@@ -79,4 +84,21 @@ static float bare_at(Vec2 at_m) {
         bare = fmaxf(bare, 0.72f - vec2_len(away));
     }
     return bare;
+}
+
+static bool paved_at(Vec2 at_m, FootingKind *out_kind) {
+    const Vec2 at = vec2_sub(at_m, (Vec2)LANE_AT_M);
+    const Vec2 pond = POND_AT_M, half = POND_HALF_M;
+    if (vec2_len((Vec2){ (at.x - pond.x) / half.x, (at.y - pond.y) / half.y }) < 1) {
+        *out_kind = FOOTING_WATER;
+        return true;
+    }
+    for (int32_t i = 0; i < LANE_FLAGS; i++) {
+        const Vec4 stone = LANE_STONES[i];
+        if (vec2_len((Vec2){ (at.x - stone.x) / stone.z, (at.y - stone.y) / stone.w }) < 1) {
+            *out_kind = FOOTING_STONE;
+            return true;
+        }
+    }
+    return false;
 }
