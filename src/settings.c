@@ -6,10 +6,12 @@
 
 #define LINE_MAX_CHARS 128
 #define COMMENT_CHAR '#'
+#define WIND_SPEED_MAX_MPS 40.0f /* a typhoon */
 
 static void trim_end(char *s);
 static bool apply_key(Settings *s, const char *key, const char *value);
 static bool parse_view(Settings *s, const char *value);
+static bool parse_in_range(const char *value, float lo, float hi, float *out);
 
 void settings_defaults(Settings *s) {
     *s = (Settings){ .fb_w = 1920,
@@ -20,6 +22,10 @@ void settings_defaults(Settings *s) {
                      .fullscreen = true,
                      .view = VIEW_TOPDOWN,
                      .seed = 7,
+                     .wind_arrows = false,
+                     .wind_hold = false,
+                     .wind_speed_mps = 6.0f,
+                     .wind_heading_deg = 20.0f,
                      .combat = false };
     input_config_defaults(&s->input);
 }
@@ -86,6 +92,14 @@ static bool apply_key(Settings *s, const char *key, const char *value) {
         s->fullscreen = atoi(value) != 0;
     } else if (!strcmp(key, "seed")) {
         s->seed = (uint32_t)atoi(value);
+    } else if (!strcmp(key, "wind_arrows")) {
+        s->wind_arrows = atoi(value) != 0;
+    } else if (!strcmp(key, "wind_hold")) {
+        s->wind_hold = atoi(value) != 0;
+    } else if (!strcmp(key, "wind_speed_mps")) {
+        return parse_in_range(value, 0, WIND_SPEED_MAX_MPS, &s->wind_speed_mps);
+    } else if (!strcmp(key, "wind_heading_deg")) {
+        return parse_in_range(value, -360, 360, &s->wind_heading_deg);
     } else if (!strcmp(key, "combat")) {
         s->combat = atoi(value) != 0;
     } else if (!strcmp(key, "view")) {
@@ -104,5 +118,16 @@ static bool parse_view(Settings *s, const char *value) {
     } else {
         return false;
     }
+    return true;
+}
+
+/* false, and *out as it was, for text that is not a number from lo to hi */
+static bool parse_in_range(const char *value, float lo, float hi, float *out) {
+    char *end;
+    float number = strtof(value, &end);
+    if (end == value || *end != '\0' || !(number >= lo && number <= hi)) {
+        return false;
+    }
+    *out = number;
     return true;
 }

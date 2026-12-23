@@ -5,6 +5,7 @@
 #define MARKER_RADIUS_M 0.3f
 #define MARKER_HEIGHT_M 1.7f
 #define PROP_COUNT 3
+#define HELD_WINDS 4
 #define HILL_HEIGHT_M 2.5f
 #define HILL_RADIUS_M 9.0f
 #define SCRIPT_LEG_STEPS \
@@ -21,10 +22,13 @@ static const struct {
     { { 4, -1.5f }, 0.15f, 2.0f }, /* a post to the south: a ghost in the side view */
 };
 static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, wide, close */
+/* what the wind speed key holds, one after the other: light air, breeze, strong breeze, gale */
+static const float HELD_WIND_MPS[HELD_WINDS] = { 2, 6, 11, 17 };
 static const Vec2 HILL_CENTRE_M = { 64.0f, 64.0f };
 static const Vec2 SCRIPT_DIRECTION[4] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
 
 static void apply_view_keys(Scene *s, const Input *in);
+static void hold_next_wind_speed(WindField *wind);
 
 bool scene_init(Scene *s, const SimConfig *config, ViewKind view, float cells_per_metre) {
     if (!sim_init(&s->sim, config)) {
@@ -42,6 +46,7 @@ bool scene_init(Scene *s, const SimConfig *config, ViewKind view, float cells_pe
     s->base_cells_per_metre = cells_per_metre;
     s->view = view;
     s->zoom = 0;
+    s->debug_layers = 0;
     return true;
 }
 
@@ -51,6 +56,9 @@ void scene_shutdown(Scene *s) {
 
 void scene_step(Scene *s, const Input *in) {
     apply_view_keys(s, in);
+    if (in->pressed[ACT_DEBUG_WIND_SPEED]) {
+        hold_next_wind_speed(&s->sim.wind);
+    }
     sim_step(&s->sim, in);
     const Entity *m = &s->sim.world.ents[s->marker];
     float ground_m = terrain_height(&s->sim.terrain, m->pos.x, m->pos.y);
@@ -67,7 +75,7 @@ void scene_run_steps(Scene *s, InputState *input, int32_t steps) {
 
 void scene_draw(const Scene *s, float alpha, ViewOut *out) {
     Vec3 focus = entity_at(&s->sim.world.ents[s->marker], alpha);
-    ViewScene scene = { &s->sim, &s->camera, alpha, focus };
+    ViewScene scene = { &s->sim, &s->camera, alpha, focus, s->debug_layers };
     view_draw(s->view, &scene, out);
 }
 
@@ -82,6 +90,9 @@ void scene_script(Input *in, uint32_t step) {
 }
 
 static void apply_view_keys(Scene *s, const Input *in) {
+    if (in->pressed[ACT_DEBUG_WIND]) {
+        s->debug_layers ^= DEBUG_LAYER_WIND;
+    }
     if (in->pressed[ACT_VIEW]) {
         s->view = (ViewKind)((s->view + 1) % VIEW_KIND_COUNT);
     }
@@ -89,4 +100,17 @@ static void apply_view_keys(Scene *s, const Input *in) {
         s->zoom = (s->zoom + 1) % ZOOM_STEPS;
         s->camera.cells_per_metre = s->base_cells_per_metre * ZOOM_FACTOR[s->zoom];
     }
+}
+
+/* the next stronger one in the direction it blows now; after the strongest it changes by itself
+ * again */
+static void hold_next_wind_speed(WindField *wind) {
+    float held_mps = wind->mean_is_held ? vec2_len(wind->mean_mps) : 0;
+    for (int32_t i = 0; i < HELD_WINDS; i++) {
+        if (HELD_WIND_MPS[i] > held_mps + 0.5f) { /* the length of a held one is rounded */
+            wind_set_mean(wind, vec2_scale(vec2_norm(wind->mean_mps), HELD_WIND_MPS[i]));
+            return;
+        }
+    }
+    wind_follow_weather(wind);
 }

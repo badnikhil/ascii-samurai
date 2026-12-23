@@ -16,8 +16,12 @@ typedef struct {
     bool fullscreen;
     ViewKind view;
     uint32_t seed;
-    bool combat;       /* optional later feature, off by default ("ask later") */
-    InputConfig input; /* key_<action> and pad_deadzone */
+    bool wind_arrows;       /* start with the wind debug layer shown; F2 switches it */
+    bool wind_hold;         /* keep the mean wind at the next two instead of the changing weather */
+    float wind_speed_mps;   /* at 10 m */
+    float wind_heading_deg; /* where it blows to: 0 east, 90 north */
+    bool combat;            /* optional later feature, off by default ("ask later") */
+    InputConfig input;      /* key_<action> and pad_deadzone */
 } Settings;
 
 void settings_defaults(Settings *s);

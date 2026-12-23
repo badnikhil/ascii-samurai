@@ -50,6 +50,31 @@ TEST(cells_per_metre_line_reads_a_fraction) {
     CHECK_NEAR(settings.cells_per_metre, 12.5, EPS);
 }
 
+TEST(wind_lines_hold_the_wind_and_show_it) {
+    Settings settings;
+    settings_defaults(&settings);
+    CHECK(!settings.wind_hold && !settings.wind_arrows);
+    CHECK(settings_parse_line(&settings, "wind_hold=1"));
+    CHECK(settings_parse_line(&settings, "wind_arrows=1"));
+    CHECK(settings_parse_line(&settings, "wind_speed_mps=11.5"));
+    CHECK(settings_parse_line(&settings, "wind_heading_deg=-90"));
+    CHECK(settings.wind_hold && settings.wind_arrows);
+    CHECK_NEAR(settings.wind_speed_mps, 11.5, EPS);
+    CHECK_NEAR(settings.wind_heading_deg, -90.0, EPS);
+}
+
+TEST(wind_speed_that_is_no_speed_is_rejected) {
+    Settings settings;
+    settings_defaults(&settings);
+    const float before_mps = settings.wind_speed_mps;
+    CHECK(!settings_parse_line(&settings, "wind_speed_mps=nan"));
+    CHECK(!settings_parse_line(&settings, "wind_speed_mps=-1"));
+    CHECK(!settings_parse_line(&settings, "wind_speed_mps=41"));
+    CHECK(!settings_parse_line(&settings, "wind_speed_mps=5x"));
+    CHECK(!settings_parse_line(&settings, "wind_speed_mps="));
+    CHECK_NEAR(settings.wind_speed_mps, before_mps, 0.0);
+}
+
 TEST(line_ending_in_spaces_and_a_carriage_return_parses) {
     Settings settings;
     settings_defaults(&settings);

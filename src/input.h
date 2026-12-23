@@ -70,6 +70,8 @@ typedef enum {
     ACT_FULLSCREEN,
     ACT_QUIT,
     ACT_DEBUG_HUD,
+    ACT_DEBUG_WIND,
+    ACT_DEBUG_WIND_SPEED,
     ACT_COUNT /* also "no action": a key bound to nothing, an unknown name */
 } Action;
 

@@ -28,7 +28,8 @@ works with a warning). Run everything from the repo root.
     ./game --view side                 # start in the side view
 
 `settings.cfg` (key=value) holds the framebuffer size, cell size, cells per metre, fullscreen, the start
-view, the seed, the feature toggles (`combat=0`) and the key bindings. Command-line flags override it for
+view, the seed, the wind (`wind_hold=1` keeps it at `wind_speed_mps` and `wind_heading_deg`), the feature
+toggles (`combat=0`) and the key bindings. Command-line flags override it for
 one run.
 
 ## Keys
@@ -51,6 +52,8 @@ screen, and S is towards you.
 | V | Back | switch view: top-down / side | `view` |
 | Z | right stick click | zoom, cycling 16 (default, 20 m across) -> 8 (wide, 40 m) -> 32 (close) -> 16 cells per metre | `zoom` |
 | F1 | | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) | `debug_hud` |
+| F2 | | the wind as arrows, on / off: length and colour give the speed | `debug_wind` |
+| F3 | | hold the wind at 2, 6, 11, 17 m/s in turn, then let it change by itself again | `debug_wind_speed` |
 | F11 | | toggle fullscreen | `fullscreen` |
 | Esc | | quit | `quit` |
 

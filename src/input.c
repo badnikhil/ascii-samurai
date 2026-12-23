@@ -48,6 +48,8 @@ static const ActionRow ACTIONS[ACT_COUNT] = {
     [ACT_FULLSCREEN] = { "fullscreen", { KEY_F11 } },
     [ACT_QUIT] = { "quit", { KEY_ESCAPE } },
     [ACT_DEBUG_HUD] = { "debug_hud", { KEY_F1 } },
+    [ACT_DEBUG_WIND] = { "debug_wind", { KEY_F2 } },
+    [ACT_DEBUG_WIND_SPEED] = { "debug_wind_speed", { KEY_F3 } },
 };
 
 static const char *const KEY_NAME[KEY_COUNT] = {

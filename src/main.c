@@ -20,6 +20,7 @@
 #define MAX_DUMPS 16
 #define PATH_CHARS 64
 #define MS_PER_S 1000.0
+#define WIND_LINE_CHARS 160                 /* one row of the HUD at 1920x1080 */
 #define SCRIPT_MAX_STEPS (30 * 60 * SIM_HZ) /* half an hour of play, about 14 MB */
 #define HUD_CELL_W 12 /* the HUD reads better at the larger atlas size on 1920x1080 */
 #define HUD_CELL_H 24
@@ -61,6 +62,7 @@ static bool save_recording(const App *app);
 static void app_draw(App *app, float alpha);
 static void app_submit(App *app);
 static void draw_hud(App *app);
+static void draw_wind_line(Grid *hud, const Scene *s);
 static bool parse_hud_mode(const char *name, HudMode *out_mode);
 static void record_frame_stats(App *app);
 static int run_headless(App *app);
@@ -209,10 +211,15 @@ static bool app_init(App *app) {
         goto fail;
     }
     hud_stats_init(&app->stats);
-    SimConfig sim_config = { .seed = s->seed };
+    Vec2 east_at_speed = { s->wind_speed_mps, 0 };
+    Vec2 held_wind_mps = vec2_rot(east_at_speed, s->wind_heading_deg * (PI_F / 180));
+    SimConfig sim_config = {
+        .seed = s->seed, .wind = { .hold_mean = s->wind_hold, .held_mean_mps = held_wind_mps }
+    };
     if (!scene_init(&app->scene, &sim_config, s->view, s->cells_per_metre)) {
         goto fail;
     }
+    app->scene.debug_layers = s->wind_arrows ? DEBUG_LAYER_WIND : 0;
     return true;
 fail:
     app_free(app);
@@ -314,6 +321,28 @@ static void draw_hud(App *app) {
                      sim_seed(&s->sim),         (float)sim_time_s(&s->sim),
                      s->sim.world.nents };
     hud_draw(&app->hud, app->args.hud, &app->stats, &info);
+    if (s->debug_layers & DEBUG_LAYER_WIND) {
+        draw_wind_line(&app->hud, s);
+    }
+}
+
+/* the wind at the hero in figures, over the top edge of the picture */
+static void draw_wind_line(Grid *hud, const Scene *s) {
+    static const char *const HEADINGS[] = { "E", "NE", "N", "NW", "W", "SW", "S", "SE" };
+    const WindField *wind = &s->sim.wind;
+    const Vec3 hero = s->sim.world.ents[s->marker].pos;
+    float here_mps = vec2_len(wind_at_ref(wind, hero.x, hero.y));
+    float eighths = atan2f(wind->mean_mps.y, wind->mean_mps.x) / (TAU_F / 8);
+    char line[WIND_LINE_CHARS];
+    snprintf(line, sizeof line,
+             "WIND  mean %.1f m/s to the %s, %s   at her: %.1f at 10 m, %.1f at 2 m, %.1f at "
+             "0.5 m   colours: blue 0, green 6, red 12 m/s   F3 speed",
+             (double)vec2_len(wind->mean_mps), HEADINGS[(int32_t)floorf(eighths + 0.5f) & 7],
+             wind->mean_is_held ? "held" : "changing", (double)here_mps,
+             (double)(here_mps * wind_height_factor(2, WIND_ROUGHNESS_SHORT_GRASS_M)),
+             (double)(here_mps * wind_height_factor(0.5f, WIND_ROUGHNESS_SHORT_GRASS_M)));
+    int32_t col = (hud->cols - (int32_t)strlen(line)) / 2;
+    grid_text(hud, (CellPos){ col, 0 }, line, HUD_GOOD);
 }
 
 static bool parse_hud_mode(const char *name, HudMode *out_mode) {

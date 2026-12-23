@@ -168,3 +168,21 @@ static void press(Scene *scene, Action action) {
     input.pressed[action] = true;
     scene_step(scene, &input);
 }
+
+TEST(wind_speed_key_steps_through_held_speeds_and_lets_go) {
+    Scene scene;
+    REQUIRE(scene_init(&scene, &(SimConfig){ .seed = 7 }, VIEW_TOPDOWN, 16.0f));
+    Input key = input_neutral();
+    key.pressed[ACT_DEBUG_WIND_SPEED] = true;
+    const WindField *wind = &scene.sim.wind;
+    const float speeds_mps[] = { 2, 6, 11, 17 };
+    Vec2 heading = vec2_norm(wind->mean_mps);
+    for (int32_t i = 0; i < 4; i++) {
+        scene_step(&scene, &key);
+        CHECK(wind->mean_is_held);
+        CHECK_NEAR(vec2_dot(wind->mean_mps, heading), speeds_mps[i], 1e-3);
+    }
+    scene_step(&scene, &key);
+    CHECK(!wind->mean_is_held);
+    scene_shutdown(&scene);
+}

@@ -22,6 +22,7 @@ typedef struct {
     ViewKind view;
     int32_t zoom; /* index into the zoom factors */
     float base_cells_per_metre;
+    uint32_t debug_layers; /* DEBUG_LAYER_* bits, none at first */
 } Scene;
 
 MUST_CHECK bool scene_init(Scene *s, const SimConfig *config, ViewKind view, float cells_per_metre);
