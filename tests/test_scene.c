@@ -81,6 +81,19 @@ TEST_F(ScriptedRun, trail_fades_with_the_calendar_from_the_step_that_left_it) {
     CHECK_NEAR(left, exp(-(SCRIPT_STEPS - 5) / 1200.0), 0.01);
 }
 
+/* step 300 is on the northward leg: the marker is 0.1 m further north than one step before */
+TEST_F(ScriptedRun, side_section_is_cut_where_the_marker_is_between_two_steps) {
+    Scene *scene = &fixture->scene;
+    scene->view = VIEW_SIDE;
+    run_script(scene, SCRIPT_STEPS);
+    scene_draw(scene, 0.5f, &fixture->out);
+    const Entity *marker = &scene->sim.world.ents[scene->marker];
+    const Grid *world = &fixture->out.world;
+    float bottom_row_depth_m = world->depth_m[world->cols * world->rows - 1];
+    CHECK(marker->pos.y - marker->prev.y > 0.09f);
+    CHECK_NEAR(bottom_row_depth_m, (marker->prev.y + marker->pos.y) / 2, 1e-4);
+}
+
 /* from the default: wide first, then close, then back */
 TEST(zoom_key_cycles_default_wide_close) {
     Scene scene;

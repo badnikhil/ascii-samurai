@@ -135,6 +135,30 @@ TEST_F(Ground, second_hill_adds_to_the_first) {
                2 * HILL_HEIGHT_M, EPS_M);
 }
 
+/* the views size their ground pass by these bounds: too tight and rows of ground go missing */
+TEST_F(Ground, height_bounds_are_the_lowest_and_the_highest_post) {
+    Terrain *terrain = &fixture->terrain;
+    CHECK_NEAR(terrain->min_height_m, 0.0, 0.0);
+    CHECK_NEAR(terrain->max_height_m, 0.0, 0.0);
+    raise_hill(terrain);
+    CHECK_NEAR(terrain->min_height_m, terrain_height(terrain, 16, 0), 0.01);
+    CHECK_NEAR(terrain->max_height_m, HILL_HEIGHT_M, EPS_M);
+    raise_hill(terrain);
+    CHECK_NEAR(terrain->max_height_m, 2 * HILL_HEIGHT_M, EPS_M);
+    terrain_add_hill(terrain, (Vec2){ 14, 2 }, -4, 1); /* a pit */
+    CHECK_NEAR(terrain->min_height_m, -4.0, 0.01);
+    CHECK_NEAR(terrain->max_height_m, 2 * HILL_HEIGHT_M, EPS_M);
+}
+
+TEST_F(Ground, height_bounds_see_the_first_and_the_last_post) {
+    Terrain *terrain = &fixture->terrain;
+    terrain->height[0] = -3;
+    terrain->height[POSTS_X * POSTS_Y - 1] = 7;
+    terrain_update_height_bounds(terrain);
+    CHECK_NEAR(terrain->min_height_m, -3.0, 0.0);
+    CHECK_NEAR(terrain->max_height_m, 7.0, 0.0);
+}
+
 TEST(checker_alternates_every_metre_in_both_axes) {
     CHECK(!terrain_checker_light(0.5f, 0.5f));
     CHECK(terrain_checker_light(1.5f, 0.5f));

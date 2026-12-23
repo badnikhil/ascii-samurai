@@ -195,6 +195,12 @@ static inline float ground_sample_i8(const int8_t *field, GroundTaps taps) {
     return ground_blend(value, taps);
 }
 
+/* has no rows or no columns when they do not overlap */
+static inline GroundRect ground_rect_intersect(GroundRect a, GroundRect b) {
+    return (GroundRect){ a.ix0 > b.ix0 ? a.ix0 : b.ix0, a.iy0 > b.iy0 ? a.iy0 : b.iy0,
+                         a.ix1 < b.ix1 ? a.ix1 : b.ix1, a.iy1 < b.iy1 ? a.iy1 : b.iy1 };
+}
+
 static inline GroundRect ground_bounds(const GroundGrid *grid) {
     return (GroundRect){ grid->origin_ix, grid->origin_iy, grid->origin_ix + grid->cols,
                          grid->origin_iy + grid->rows };

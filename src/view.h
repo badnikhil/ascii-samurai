@@ -1,61 +1,204 @@
-/* view: a projection is a pure function from world state (+ camera, +
- * interpolation alpha) to the two glyph grids. view_of(kind) is the one table
- * that knows every projection; adding one is a new file and a table row. The
- * simulation never knows which view is active. */
+/* view: a projection is a pure function from world state (+ camera, + interpolation alpha) to the
+ * two glyph grids. Each display frame builds one ViewFrame; every layer of the picture places
+ * itself with view_project and can ask where a cell is in the world with view_unproject, so a
+ * system draws itself in both views from its own file. In each view file it adds two lines, both
+ * under its slot's comment: the include and the call in the layer list. view_of(kind) is the one
+ * table that knows every projection; adding one is a new file and a table row. The simulation never
+ * knows which view is active. */
 #ifndef VIEW_H
 #define VIEW_H
 #include <stdbool.h>
 #include <stdint.h>
 
 #include "grid.h"
-#include "ground_debug.h"
 #include "vec.h"
 #include "view_kind.h"
 #include "world.h"
 
-#define CELL_ASPECT 2.0f /* a cell is twice as tall as wide: rows per metre = cells / 2 */
-#define FINE_SCALE 2     /* the figure grid is this many times finer than the world grid */
-#define HEIGHT_ROWS 3    /* ground-pass scratch: the rows above, at and below the one drawn */
+struct Sim; /* not its header: a system's header, which sim.h includes, includes this one */
+struct GroundDebug;
+
+#define FINE_SCALE 2  /* the figure grid is this many times finer than the world grid */
+#define HEIGHT_ROWS 5 /* scratch of the top-down ground pass: 3 sample rows, 2 rows of posts */
+
+/* A figure cell is hidden by a world cell only when it is farther by more than this (half a
+ * 0.25 m ground cell), so feet win the tie with the ground they stand on. */
+#define DEPTH_EPSILON_M 0.125f
+
+/* The side view draws a slab of the world around the focus. Things in front of the focus would
+ * hide it, so those that reach high up the picture become ghosts: every other cell, dimmed. */
+#define SLAB_NEAR_M 3.0f             /* drawn from this far in front of the focus ... */
+#define SLAB_FAR_M 30.0f             /* ... to this far behind it */
+#define SLAB_FADE_M 20.0f            /* this far behind the focus is half brightness */
+#define FOREGROUND_MAX_HEIGHT_M 0.6f /* reaching higher than this over the focus's ground */
+#define GHOST_BRIGHTNESS 0.35f
 
 typedef struct {
-    Vec2 look_at, prev_look_at; /* on the ground plane, metres */
+    Vec3 look_at, prev_look_at; /* x, y on the ground plane and the ground height there, metres */
     float cells_per_metre;
 } Camera;
 
 typedef struct { /* what a view sees for one display frame */
-    const World *world;
+    const struct Sim *sim;
     const Camera *camera;
-    float alpha;                     /* 0..1 between the previous and the current sim step */
-    const GroundDebug *ground_debug; /* borrowed; NULL = the ground debug layer is off */
+    float alpha; /* 0..1 between the previous and the current sim step */
+    Vec3 focus;  /* the point the picture is about (the hero), already interpolated */
+    const struct GroundDebug *ground_debug; /* NULL = the ground debug layer is off */
 } ViewScene;
+
+/* A point on the world grid: cells from the grid's top-left corner, so the point lies in cell
+ * (floor(col), floor(row)); the fine grid is the same times FINE_SCALE. depth_m orders things
+ * that land on the same cell: smaller is nearer the camera. */
+typedef struct {
+    float col, row, depth_m;
+} ScreenPos;
+
+typedef struct { /* an axis-aligned rectangle on the ground plane, metres */
+    float x0, y0, x1, y1;
+} WorldRect;
+
+typedef enum {
+    SLAB_OUT,    /* outside the slab: not drawn */
+    SLAB_FAR,    /* at or behind the focus: drawn, fading with distance */
+    SLAB_OPAQUE, /* in front of the focus and low on the picture: drawn as it is */
+    SLAB_GHOST,  /* in front of the focus and reaching high: drawn see-through */
+} SlabClass;
+
+typedef struct { /* how a side-view layer draws something of a given SlabClass */
+    SlabClass slab;
+    float brightness; /* 0..1, multiplies the colour */
+    uint8_t flags;    /* CELL_GHOST for a ghost: keep only the cells view_ghost_keeps allows */
+} SlabLook;
+
+/* The projection of one display frame, built by view_frame_make. In both views
+ *     col   = (x - origin.x) * cpm
+ *     row   = (origin.y - y) * row_per_y_m + (origin.z - z) * row_per_z_m
+ *     depth = y + z * depth_per_z_m
+ * top-down: a metre north is rpm rows up, a metre of height OBLIQUE_Z of that, and depth runs
+ * along the view ray; side: y does not move a point on screen, it is the depth. */
+typedef struct {
+    float alpha;                    /* interpolate sim state between prev and current with this */
+    float cpm, rpm;                 /* world-grid columns and rows per metre */
+    int32_t cols, rows;             /* the world grid, spare column and row included */
+    int32_t origin_col, origin_row; /* which world cell is the grid's top-left: grid cell
+                                       (c, r) is always world cell (origin_col + c, origin_row + r),
+                                       so a pattern keyed on that does not swim when scrolling */
+    Vec2 scroll;                    /* sub-cell scroll, fraction of a world cell, 0..1 */
+    Vec3 focus;                     /* ViewScene.focus */
+    float focus_ground_m; /* height of the ground under the focus: it stays when she jumps */
+    float slab_near_y_m, slab_far_y_m; /* side view: the range of y that is drawn */
+    Vec3 origin;                       /* a world point on the grid's top-left corner */
+    float row_per_y_m, row_per_z_m, depth_per_z_m;
+    float m_per_col, z_per_row_m; /* the inverses view_unproject needs */
+} ViewFrame;
 
 typedef struct {        /* what a view produces; owned storage, init/free pair */
     Grid world, fine;   /* world has one spare column and row for the sub-cell scroll */
     float *height_rows; /* HEIGHT_ROWS * world.cols floats of scratch */
-    Vec2 scroll;        /* sub-cell scroll, fraction of a world cell, 0..1 */
+    int32_t *top_rows;  /* world.cols of scratch: the highest row each column has filled */
+    int32_t *x_cells;   /* world.cols of scratch: the whole metres of each column's x */
+    Vec2 scroll;        /* ViewFrame.scroll of the frame drawn last */
 } ViewOut;
 
-typedef void (*ViewDrawFn)(const ViewScene *scene, ViewOut *out);
+typedef void (*ViewFrameFn)(ViewFrame *frame, Vec3 look_at); /* the vertical half of the frame */
+typedef void (*ViewDrawFn)(const ViewScene *scene, const ViewFrame *frame, ViewOut *out);
 typedef struct {
     const char *name;
-    ViewDrawFn draw;
+    ViewFrameFn frame;
+    ViewDrawFn draw; /* the view's layer list */
 } View;
 
-typedef struct {                    /* a boxed stand-in figure, feet at (col, row) of the fine grid
-                                     */
-    Vec2 feet;                      /* fine cells, fractional */
-    float width_cells, height_rows; /* fine cells */
-    float brightness;               /* 0..1 */
+typedef struct { /* the boxed stand-in for a figure: an upright box standing on its feet */
+    Vec3 feet;   /* metres */
+    float radius_m, height_m;
+    float brightness; /* 0..1 */
+    uint8_t flags;    /* CELL_* bits of its cells; CELL_GHOST draws every other cell */
 } FigureBox;
+
+typedef struct { /* a grid coordinate split for the sub-cell scroll */
+    int32_t cell;
+    float scroll; /* 0..1 */
+} GridSnap;
 
 const View *view_of(ViewKind kind);
 MUST_CHECK bool view_out_init(ViewOut *out, int32_t cols,
                               int32_t rows); /* cols, rows = screen cells */
 void view_out_free(ViewOut *out);
-void view_draw(const View *view, const ViewScene *scene, ViewOut *out);
+ViewFrame view_frame_make(ViewKind kind, const ViewScene *scene, const Grid *world_grid);
+void view_draw(ViewKind kind, const ViewScene *scene, ViewOut *out);
 
-void camera_follow(Camera *c, Vec2 target, float dt_s);
-Vec2 camera_at(const Camera *c, float alpha);
+/* After the opaque layers: a figure cell is cleared where the world cell under it is nearer, and
+ * a world cell is cleared where figure cells in front of it cover it completely. A cleared cell
+ * is empty: no glyph, DEPTH_FAR_M, no flags. */
+void view_resolve_occlusion(ViewOut *out);
+
+/* the ground rectangle that holds every point with z_min_m <= z <= z_max_m that the frame can
+ * show: iterate this, not the whole world. It is not clipped to the map: clip it to your own
+ * grid, and widen it by the reach of things that lean or spread in from outside */
+WorldRect view_world_rect(const ViewFrame *frame, float z_min_m, float z_max_m);
+
+void camera_follow(Camera *c, Vec3 target, float dt_s);
+Vec3 camera_at(const Camera *c, float alpha);
 Vec3 entity_at(const Entity *e, float alpha);
-void draw_figure_box(Grid *fine, FigureBox box);
+void draw_figure_box(Grid *fine, const ViewFrame *frame, FigureBox box);
+
+static inline GridSnap grid_snap(float cell) {
+    int32_t whole = floor_to_i32(cell);
+    return (GridSnap){ whole, cell - (float)whole };
+}
+
+/* Which cells of a ghost are drawn: every other one. The pattern must be locked to the world or
+ * it crawls over the ghost when the camera scrolls. On the figure grid pass the grid's own cell:
+ * the origin moves by FINE_SCALE fine cells at a time, an even number. On the world grid it moves
+ * by one, so pass the world cell there: { origin_col + col, origin_row + row }. */
+static inline bool view_ghost_keeps(CellPos cell) {
+    return ((cell.col + cell.row) & 1) == 0;
+}
+
+/* Side view only: where something standing at `foot`, height_m tall, belongs in the slab. In
+ * front of the focus the measure is how far up over the focus's ground it reaches on screen, so
+ * a low thing on ground that rises towards the camera is a ghost too. */
+static inline SlabClass view_slab_class(const ViewFrame *f, Vec3 foot, float height_m) {
+    if (foot.y < f->slab_near_y_m || foot.y > f->slab_far_y_m) {
+        return SLAB_OUT;
+    }
+    if (foot.y >= f->focus.y) {
+        return SLAB_FAR;
+    }
+    bool low = foot.z + height_m - f->focus_ground_m <= FOREGROUND_MAX_HEIGHT_M;
+    return low ? SLAB_OPAQUE : SLAB_GHOST;
+}
+
+/* PERF: inline because grass and rain ask per blade and drop: 20 000 calls took 0.27 ms as a call
+ * into another file and 0.08 ms inlined. */
+static inline SlabLook view_slab_look(const ViewFrame *f, Vec3 foot, float height_m) {
+    SlabLook look = { view_slab_class(f, foot, height_m), 1, 0 };
+    if (look.slab == SLAB_FAR) {
+        look.brightness = 1 / (1 + (foot.y - f->focus.y) / SLAB_FADE_M);
+    } else if (look.slab == SLAB_GHOST) {
+        look.brightness = GHOST_BRIGHTNESS;
+        look.flags = CELL_GHOST;
+    }
+    return look;
+}
+
+/* world x at the centre of a grid column */
+static inline float view_column_x(const ViewFrame *f, int32_t col) {
+    return f->origin.x + ((float)col + 0.5f) * f->m_per_col;
+}
+
+/* inline: called per cell and per particle by every layer */
+static inline ScreenPos view_project(const ViewFrame *f, Vec3 p) {
+    return (ScreenPos){ (p.x - f->origin.x) * f->cpm,
+                        (f->origin.y - p.y) * f->row_per_y_m + (f->origin.z - p.z) * f->row_per_z_m,
+                        p.y + p.z * f->depth_per_z_m };
+}
+
+/* the world point that view_project sends to s: (col, row, depth) fix it in both views */
+static inline Vec3 view_unproject(const ViewFrame *f, ScreenPos s) {
+    float rows_up =
+        (f->origin.y - s.depth_m) * f->row_per_y_m + f->origin.z * f->row_per_z_m - s.row;
+    float z = rows_up * f->z_per_row_m;
+    return (Vec3){ f->origin.x + s.col * f->m_per_col, s.depth_m - z * f->depth_per_z_m, z };
+}
 #endif

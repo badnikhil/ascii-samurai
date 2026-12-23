@@ -2,6 +2,7 @@
 
 #include <math.h>
 
+#include "sim.h"
 #include "view.h"
 
 #define SEED 1
@@ -21,8 +22,7 @@
 #define EPS_CELLS 1e-3f
 
 typedef struct {
-    Terrain terrain;
-    World world;
+    Sim sim;
     Camera camera;
     ViewOut out;
 } Stage;
@@ -92,7 +92,6 @@ TEST_F(Stage, side_one_metre_up_is_one_metre_of_rows_higher) {
               (int32_t)(ROWS_PER_METRE * FINE_SCALE));
 }
 
-/* level ground only: next to a slope the ground pass can still leave the top row unwritten */
 TEST_F(Stage, topdown_level_ground_has_no_hole) {
     draw(fixture, VIEW_TOPDOWN, 1.0f);
     const Grid *world = &fixture->out.world;
@@ -128,6 +127,56 @@ TEST_F(Stage, topdown_figure_follows_alpha_between_steps) {
 
 TEST_F(Stage, side_figure_follows_alpha_between_steps) {
     check_figure_follows_alpha(fixture, VIEW_SIDE);
+}
+
+/* The camera moved one metre on every axis in the last step, so half way between it looks at
+ * (20.5, 20.5, 0.5): the marker at (20, 20, 0) is 4 columns left of the middle, and 2 rows for
+ * the half metre north plus 1.4 for the half metre up (row 13.4, fine row 26) below it. */
+TEST_F(Stage, topdown_picture_is_seen_from_the_camera_half_way_between_two_steps) {
+    add_marker(fixture, (Vec3){ 20, 20, 0 });
+    fixture->camera.look_at = (Vec3){ 21, 21, 1 };
+    draw(fixture, VIEW_TOPDOWN, 0.5f);
+    CellBox box = inked_box(&fixture->out.fine);
+    CHECK_INT(box.left, (20 - 4) * 2 - 5);
+    /* the grid starts on a whole row; the scroll holds the rest */
+    CHECK_NEAR((float)box.bottom - 2 * fixture->out.scroll.y, 2 * (10 + 3.4), 1);
+    CHECK_NEAR(fixture->out.scroll.y, 0.6, 1e-3);
+}
+
+/* the same from the side: north does not move the picture, half a metre up is 2 rows */
+TEST_F(Stage, side_picture_is_seen_from_the_camera_half_way_between_two_steps) {
+    add_marker(fixture, (Vec3){ 20, 21, 0 });
+    fixture->camera.look_at = (Vec3){ 21, 21, 1 };
+    draw(fixture, VIEW_SIDE, 0.5f);
+    CellBox box = inked_box(&fixture->out.fine);
+    CHECK_INT(box.left, (20 - 4) * 2 - 5);
+    CHECK_INT(box.bottom, (15 + 2) * 2 - 1);
+}
+
+TEST_F(Stage, scroll_is_the_part_of_a_cell_the_camera_is_past_the_grid) {
+    fixture->camera.look_at = (Vec3){ 20.03125f, 20.0625f, 0 }; /* 160.25 columns, 80.25 rows */
+    fixture->camera.prev_look_at = fixture->camera.look_at;
+    draw(fixture, VIEW_TOPDOWN, 1.0f);
+    CHECK_NEAR(fixture->out.scroll.x, 0.25, 0.0);
+    CHECK_NEAR(fixture->out.scroll.y, 0.75, 0.0); /* rows grow to the south */
+    fixture->camera.look_at.z = fixture->camera.prev_look_at.z = 0.0625f;
+    draw(fixture, VIEW_SIDE, 1.0f);
+    CHECK_NEAR(fixture->out.scroll.x, 0.25, 0.0);
+    CHECK_NEAR(fixture->out.scroll.y, 0.75, 0.0);
+}
+
+/* the slab runs from 3 m in front of the focus to 30 m behind it */
+TEST_F(Stage, side_figure_outside_the_slab_is_not_drawn) {
+    Entity *marker = add_marker(fixture, (Vec3){ CAMERA_X_M, 0, 0 });
+    static const struct {
+        float behind_m;
+        bool drawn;
+    } SPOTS[] = { { -3.5f, false }, { -2.5f, true }, { 29, true }, { 31, false } };
+    for (int32_t i = 0; i < 4; i++) {
+        marker->pos.y = marker->prev.y = CAMERA_Y_M + SPOTS[i].behind_m;
+        draw(fixture, VIEW_SIDE, 1.0f);
+        CHECK_INT(inked_cells(&fixture->out.fine) > 0, SPOTS[i].drawn);
+    }
 }
 
 TEST_F(Stage, topdown_fixed_point_never_jumps_while_the_camera_pans_east) {
@@ -185,18 +234,19 @@ TEST_F(Stage, side_entity_20_m_deep_is_drawn_at_half_brightness) {
 }
 
 TEST(camera_follow_keeps_the_previous_look_at) {
-    Camera camera = { { 3, 4 }, { 0, 0 }, CELLS_PER_METRE };
-    camera_follow(&camera, (Vec2){ 10, 10 }, 1.0f / 60);
+    Camera camera = { { 3, 4, 5 }, { 0, 0, 0 }, CELLS_PER_METRE };
+    camera_follow(&camera, (Vec3){ 10, 10, 10 }, 1.0f / 60);
     CHECK_NEAR(camera.prev_look_at.x, 3.0, 0.0);
     CHECK_NEAR(camera.prev_look_at.y, 4.0, 0.0);
+    CHECK_NEAR(camera.prev_look_at.z, 5.0, 0.0);
 }
 
 TEST(camera_follow_closes_in_and_never_overshoots) {
-    Camera camera = { { 0, 0 }, { 0, 0 }, CELLS_PER_METRE };
+    Camera camera = { { 0, 0, 0 }, { 0, 0, 0 }, CELLS_PER_METRE };
     int32_t steps_not_closer = 0, overshoots = 0;
     for (int32_t i = 0; i < 120; i++) {
         float before = camera.look_at.x;
-        camera_follow(&camera, (Vec2){ 1, 0 }, 1.0f / 60);
+        camera_follow(&camera, (Vec3){ 1, 0, 0 }, 1.0f / 60);
         steps_not_closer += !(camera.look_at.x > before);
         overshoots += camera.look_at.x > 1.0f;
     }
@@ -206,17 +256,19 @@ TEST(camera_follow_closes_in_and_never_overshoots) {
 }
 
 TEST(camera_follow_does_not_move_a_camera_on_its_target) {
-    Camera camera = { { 5, 6 }, { 5, 6 }, CELLS_PER_METRE };
-    camera_follow(&camera, (Vec2){ 5, 6 }, 1.0f / 60);
+    Camera camera = { { 5, 6, 7 }, { 5, 6, 7 }, CELLS_PER_METRE };
+    camera_follow(&camera, (Vec3){ 5, 6, 7 }, 1.0f / 60);
     CHECK_NEAR(camera.look_at.x, 5.0, 0.0);
     CHECK_NEAR(camera.look_at.y, 6.0, 0.0);
+    CHECK_NEAR(camera.look_at.z, 7.0, 0.0);
 }
 
 TEST(camera_at_interpolates_between_steps) {
-    Camera camera = { { 2, 4 }, { 0, 0 }, CELLS_PER_METRE };
-    Vec2 quarter = camera_at(&camera, 0.25f);
+    Camera camera = { { 2, 4, 8 }, { 0, 0, 0 }, CELLS_PER_METRE };
+    Vec3 quarter = camera_at(&camera, 0.25f);
     CHECK_NEAR(quarter.x, 0.5, 1e-6);
     CHECK_NEAR(quarter.y, 1.0, 1e-6);
+    CHECK_NEAR(quarter.z, 2.0, 1e-6);
 }
 
 TEST(entity_at_interpolates_between_steps) {
@@ -234,28 +286,29 @@ TEST(view_table_names_both_views) {
 }
 
 static bool stage_setup(Stage *fixture) {
-    if (!terrain_init(&fixture->terrain, GROUND_POSTS, GROUND_POSTS)) {
+    SimConfig config = { .seed = SEED };
+    if (!sim_init_with_terrain(&fixture->sim, &config, GROUND_POSTS, GROUND_POSTS)) {
         return false;
     }
-    world_init(&fixture->world, &fixture->terrain, SEED);
-    Vec2 look_at = { CAMERA_X_M, CAMERA_Y_M };
+    Vec3 look_at = { CAMERA_X_M, CAMERA_Y_M, 0 };
     fixture->camera = (Camera){ look_at, look_at, CELLS_PER_METRE };
     return view_out_init(&fixture->out, SCREEN_COLS, SCREEN_ROWS);
 }
 
 static void stage_teardown(Stage *fixture) {
     view_out_free(&fixture->out);
-    terrain_shutdown(&fixture->terrain);
+    sim_shutdown(&fixture->sim);
 }
 
 static Entity *add_marker(Stage *stage, Vec3 at) {
-    int32_t index = world_add_entity(&stage->world, at, RADIUS_M, HEIGHT_M);
-    return &stage->world.ents[index];
+    int32_t index = world_add_entity(&stage->sim.world, at, RADIUS_M, HEIGHT_M);
+    return &stage->sim.world.ents[index];
 }
 
 static void draw(Stage *stage, ViewKind kind, float alpha) {
-    ViewScene scene = { &stage->world, &stage->camera, alpha, NULL };
-    view_draw(view_of(kind), &scene, &stage->out);
+    Vec3 focus = camera_at(&stage->camera, alpha);
+    ViewScene scene = { &stage->sim, &stage->camera, alpha, focus, NULL };
+    view_draw(kind, &scene, &stage->out);
 }
 
 static CellBox inked_box(const Grid *grid) {
@@ -302,7 +355,7 @@ static void check_scroll_is_a_fraction_of_a_cell(Stage *stage, ViewKind kind) {
     int32_t out_of_range = 0;
     for (int32_t i = 0; i < CELL_CROSSING_STEPS; i++) {
         float offset_m = (float)i * CELL_CROSSING_STEP_M;
-        stage->camera.look_at = (Vec2){ CAMERA_X_M + offset_m, CAMERA_Y_M - offset_m };
+        stage->camera.look_at = (Vec3){ CAMERA_X_M + offset_m, CAMERA_Y_M - offset_m, 0 };
         stage->camera.prev_look_at = stage->camera.look_at;
         draw(stage, kind, 1.0f);
         Vec2 scroll = stage->out.scroll;

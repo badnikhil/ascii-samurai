@@ -5,16 +5,15 @@
 
 #include "ground.h"
 #include "ground_debug.h"
-#include "terrain.h"
+#include "sim.h"
+#include "view.h"
 
-#define TERRAIN_POSTS 128
+#define SEED 1
 #define RELAX_RATE 0.01f
 #define SCREEN_COLS 320 /* one sample per cell of the world grid at the default size */
 #define SCREEN_ROWS 90
 #define SCREEN_CPM 8.0f
 #define SCREEN_RPM 4.0f
-#define SCREEN_RISE_RPM 2.8f
-#define SIDE_HORIZON_ROW 64
 #define TRAIL_M 30.0f /* a stain trail this long crosses the screen */
 #define TRAIL_STEP_M 0.1f
 #define GROUND_STEP_BUDGET_US 5.0 /* the grid's own share of a step */
@@ -26,17 +25,15 @@ enum { FIELD_COLS = 512 };
 static const Vec2 FOCUS = { 64.0f, 64.0f }; /* on the hill, the active rect inside the grid */
 
 typedef struct {
-    Terrain terrain;
-    SimClock clock;
-    GroundGrid grid;
+    Sim sim; /* for its terrain, clock and grid */
     float *field;
     GroundDebug debug;
-    Grid screen;
+    ViewOut out;
 } Stage;
 
 static bool stage_init(Stage *stage);
 static void stage_free(Stage *stage);
-static void lay_trail(Stage *stage);
+static ViewFrame lay_trail_and_look(Stage *stage, ViewKind view);
 static void time_sum(Bench *bench, GroundRect rect);
 static void time_relax(Bench *bench, GroundRect rect);
 static float sum_rect(const GroundGrid *grid, const float *field, GroundRect rect);
@@ -48,9 +45,9 @@ BENCH(ground_step_awake, "ground_step (192 tiles awake)", BENCH_PART, GROUND_STE
     Stage stage;
     if (stage_init(&stage)) {
         while (bench_next_frame(bench)) {
-            clock_step(&stage.clock);
+            clock_step(&stage.sim.clock);
             bench_begin(bench);
-            ground_step(&stage.grid, FOCUS, &stage.clock);
+            ground_step(&stage.sim.ground, FOCUS, &stage.sim.clock);
             bench_end(bench);
         }
     }
@@ -63,9 +60,9 @@ BENCH(ground_step_waking, "ground_step (12 tiles wake)", BENCH_PART, GROUND_STEP
     if (stage_init(&stage)) {
         while (bench_next_frame(bench)) {
             const Vec2 focus = { FOCUS.x + (float)(bench->frame % 2) * GROUND_TILE_M, FOCUS.y };
-            clock_step(&stage.clock);
+            clock_step(&stage.sim.clock);
             bench_begin(bench);
-            ground_step(&stage.grid, focus, &stage.clock);
+            ground_step(&stage.sim.ground, focus, &stage.sim.clock);
             bench_end(bench);
         }
     }
@@ -78,7 +75,7 @@ BENCH(ground_debug_step, "ground debug stain + fade (49k cells)", BENCH_PART, BE
         while (bench_next_frame(bench)) {
             bench_begin(bench);
             ground_debug_stain(&stage.debug, FOCUS);
-            ground_debug_step(&stage.debug, clock_calendar_dt_s(&stage.clock));
+            ground_debug_step(&stage.debug, clock_calendar_dt_s(&stage.sim.clock));
             bench_end(bench);
         }
     }
@@ -87,15 +84,12 @@ BENCH(ground_debug_step, "ground debug stain + fade (49k cells)", BENCH_PART, BE
 
 BENCH(ground_debug_draw_topdown, "ground debug draw, topdown (30 m trail)", BENCH_OFF_FRAME,
       DRAW_TOPDOWN_BUDGET_US) {
-    const GroundTopdownFrame frame = { SCREEN_CPM, SCREEN_RPM, SCREEN_RISE_RPM,
-                                       FOCUS.x * SCREEN_CPM - SCREEN_COLS / 2,
-                                       -FOCUS.y * SCREEN_RPM - SCREEN_ROWS / 2 };
     Stage stage;
     if (stage_init(&stage)) {
-        lay_trail(&stage);
+        const ViewFrame frame = lay_trail_and_look(&stage, VIEW_TOPDOWN);
         while (bench_next_frame(bench)) {
             bench_begin(bench);
-            ground_debug_draw_topdown(&stage.debug, &stage.terrain, frame, &stage.screen);
+            ground_debug_draw_topdown(&stage.debug, &stage.sim.terrain, &frame, &stage.out.world);
             bench_end(bench);
         }
     }
@@ -103,14 +97,12 @@ BENCH(ground_debug_draw_topdown, "ground debug draw, topdown (30 m trail)", BENC
 }
 
 BENCH(ground_debug_draw_side, "ground debug draw, side", BENCH_OFF_FRAME, DRAW_SIDE_BUDGET_US) {
-    const GroundSideFrame frame = { SCREEN_CPM, SCREEN_RPM, FOCUS.x * SCREEN_CPM - SCREEN_COLS / 2,
-                                    FOCUS.y, SIDE_HORIZON_ROW };
     Stage stage;
     if (stage_init(&stage)) {
-        lay_trail(&stage);
+        const ViewFrame frame = lay_trail_and_look(&stage, VIEW_SIDE);
         while (bench_next_frame(bench)) {
             bench_begin(bench);
-            ground_debug_draw_side(&stage.debug, &stage.terrain, frame, &stage.screen);
+            ground_debug_draw_side(&stage.debug, &stage.sim.terrain, &frame, &stage.out.world);
             bench_end(bench);
         }
     }
@@ -166,41 +158,43 @@ BENCH(ground_cell_of, "ground_cell_of (320x90)", BENCH_OFF_FRAME, BENCH_NO_BUDGE
 /* in place: the debug layer keeps pointers into the stage */
 static bool stage_init(Stage *stage) {
     *stage = (Stage){ 0 };
-    if (!terrain_init(&stage->terrain, TERRAIN_POSTS, TERRAIN_POSTS)) {
+    if (!sim_init(&stage->sim, &(SimConfig){ .seed = SEED })) {
         return false;
     }
-    terrain_add_hill(&stage->terrain, FOCUS, 2.5f, 9.0f);
-    clock_init(&stage->clock);
-    if (!ground_init(&stage->grid, (GroundRect){ 0, 0, FIELD_COLS, FIELD_COLS }, &stage->clock) ||
-        !ground_debug_init(&stage->debug, &stage->grid) ||
-        !grid_init(&stage->screen, SCREEN_COLS, SCREEN_ROWS)) {
+    terrain_add_hill(&stage->sim.terrain, FOCUS, 2.5f, 9.0f);
+    if (!ground_debug_init(&stage->debug, &stage->sim.ground) ||
+        !view_out_init(&stage->out, SCREEN_COLS, SCREEN_ROWS)) {
         return false;
     }
-    stage->field = ground_field_alloc(&stage->grid, sizeof *stage->field);
+    stage->field = ground_field_alloc(&stage->sim.ground, sizeof *stage->field);
     if (!stage->field) {
         return false;
     }
     for (int32_t i = 0; i < FIELD_COLS * FIELD_COLS; i++) {
         stage->field[i] = (float)(i % 97) * 0.01f;
     }
-    ground_step(&stage->grid, FOCUS, &stage->clock);
+    ground_step(&stage->sim.ground, FOCUS, &stage->sim.clock);
     return true;
 }
 
 static void stage_free(Stage *stage) {
     ground_field_free(stage->field);
-    grid_free(&stage->screen);
+    view_out_free(&stage->out);
     ground_debug_shutdown(&stage->debug);
-    ground_shutdown(&stage->grid);
-    terrain_shutdown(&stage->terrain);
+    sim_shutdown(&stage->sim);
 }
 
-/* what a walk leaves behind: a fading line of stains through the middle of the screen */
-static void lay_trail(Stage *stage) {
+/* what a walk leaves behind, a fading line of stains, through the middle of the screen */
+static ViewFrame lay_trail_and_look(Stage *stage, ViewKind view) {
     for (float along_m = -TRAIL_M / 2; along_m < TRAIL_M / 2; along_m += TRAIL_STEP_M) {
         ground_debug_stain(&stage->debug, (Vec2){ FOCUS.x + along_m, FOCUS.y + along_m * 0.3f });
-        ground_debug_step(&stage->debug, clock_calendar_dt_s(&stage->clock));
+        ground_debug_step(&stage->debug, clock_calendar_dt_s(&stage->sim.clock));
     }
+    const Vec3 look_at = { FOCUS.x, FOCUS.y, 2.5f };
+    const Camera camera = { look_at, look_at, SCREEN_CPM };
+    const ViewScene scene = { &stage->sim, &camera, 1.0f, look_at, &stage->debug };
+    grid_clear(&stage->out.world);
+    return view_frame_make(view, &scene, &stage->out.world);
 }
 
 static void time_sum(Bench *bench, GroundRect rect) {
@@ -208,7 +202,7 @@ static void time_sum(Bench *bench, GroundRect rect) {
     if (stage_init(&stage)) {
         while (bench_next_frame(bench)) {
             bench_begin(bench);
-            const float sum = sum_rect(&stage.grid, stage.field, rect);
+            const float sum = sum_rect(&stage.sim.ground, stage.field, rect);
             bench_keep(&sum);
             bench_end(bench);
         }
@@ -221,7 +215,7 @@ static void time_relax(Bench *bench, GroundRect rect) {
     if (stage_init(&stage)) {
         while (bench_next_frame(bench)) {
             bench_begin(bench);
-            relax_rect(&stage.grid, stage.field, rect);
+            relax_rect(&stage.sim.ground, stage.field, rect);
             bench_keep(stage.field);
             bench_end(bench);
         }
@@ -257,7 +251,8 @@ static float sample_screen(const Stage *stage) {
     float sum = 0;
     for (int32_t row = 0; row < SCREEN_ROWS; row++) {
         for (int32_t col = 0; col < SCREEN_COLS; col++) {
-            sum += ground_sample_f32(stage->field, ground_taps(&stage->grid, screen_pos(col, row)));
+            sum += ground_sample_f32(stage->field,
+                                     ground_taps(&stage->sim.ground, screen_pos(col, row)));
         }
     }
     return sum;

@@ -89,12 +89,7 @@ GroundRect ground_prepare_write(GroundGrid *grid, GroundRect rect) {
 
 GroundRect ground_clip(const GroundGrid *grid, GroundRect rect) {
     const GroundRect all = ground_bounds(grid);
-    const GroundRect stored = {
-        rect.ix0 > all.ix0 ? rect.ix0 : all.ix0,
-        rect.iy0 > all.iy0 ? rect.iy0 : all.iy0,
-        rect.ix1 < all.ix1 ? rect.ix1 : all.ix1,
-        rect.iy1 < all.iy1 ? rect.iy1 : all.iy1,
-    };
+    const GroundRect stored = ground_rect_intersect(rect, all);
     if (stored.ix0 >= stored.ix1 || stored.iy0 >= stored.iy1) {
         return (GroundRect){ all.ix0, all.iy0, all.ix0, all.iy0 };
     }

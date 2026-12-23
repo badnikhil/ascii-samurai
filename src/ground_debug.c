@@ -2,54 +2,36 @@
 
 #include <math.h>
 
-#define ROWS_BELOW_SCREEN 8 /* ground rows under the screen that a hill can still lift into it */
-#define EDGE_DOT_CELLS 2    /* a tile edge inks every second cell along its length */
-#define SIDE_TICK_ROWS 2    /* a tile edge is a tick this many rows deep under the surface */
+#define SIDE_TICK_ROWS 2 /* a tile edge is a tick this many rows deep under the surface */
 #define STAIN_MIN_BRIGHTNESS 0.35f
 
-static const Rgb LATTICE_COLOUR = { 110, 190, 210 };
+static const Rgb EDGE_COLOUR = { 110, 190, 210 };
 static const Rgb STAIN_COLOUR = { 235, 170, 60 };
 static const char STAIN_RAMP[] = ".:-=+*#%@";
 
-typedef struct { /* one top-down frame of the layer */
+typedef struct { /* what a draw call reads and writes */
     const GroundDebug *debug;
     const Terrain *terrain;
-    GroundTopdownFrame frame;
-    Grid *out;
-    GroundRect awake;               /* the stored part of the active rect */
-    int32_t col0, col1, row0, row1; /* the ground cells of the screen that show it */
-    float m_per_col, m_per_row;     /* 1 / cpm, 1 / rpm: no division per cell */
-} Topdown;
-
-typedef struct { /* one side frame of the layer */
-    const GroundDebug *debug;
-    const Terrain *terrain;
-    GroundSideFrame frame;
-    Grid *out;
+    const ViewFrame *frame;
+    Grid *world;
     GroundRect awake; /* the stored part of the active rect */
-} Side;
+} Canvas;
 
 static void catch_up_stain(void *state, GroundRect tile_rect, float elapsed_calendar_s);
 static void fade_rect(GroundDebug *debug, GroundRect rect, float keep);
 static void fade_row(float *restrict cell, int32_t cols, float keep);
-static void clip_to_awake(Topdown *t);
-static void draw_stain_topdown(const Topdown *t);
-static void draw_stain_row(const Topdown *t, GroundRect rect, int32_t iy);
-static void draw_stain_cell(const Topdown *t, GroundCell ground, float stain);
-static void draw_north_south_edges(const Topdown *t);
-static void draw_east_west_edges(const Topdown *t);
-static int32_t first_col_east_of(const Topdown *t, int32_t ix);
-static int32_t first_row_south_of(const Topdown *t, int32_t iy);
-static Vec2 topdown_pos(const Topdown *t, int32_t col, int32_t row);
-static CellPos lifted(const Topdown *t, CellPos at);
-static void draw_stain_side(const Side *s);
-static void draw_ticks_side(const Side *s);
-static float side_x(const Side *s, int32_t col);
-static int32_t side_surface_row(const Side *s, float x);
-static float stain_at(const Side *s, Vec2 pos);
+static GroundRect shown_rect(const Canvas *c);
+static void draw_stain_topdown(const Canvas *c, GroundRect shown);
+static void draw_stain_cell(const Canvas *c, GroundCell ground, float stain);
+static void draw_edges_topdown(const Canvas *c, GroundRect shown);
+static void draw_edge_dot(const Canvas *c, GroundCell corner, char glyph);
+static void draw_stain_side(const Canvas *c);
+static void draw_ticks_side(const Canvas *c);
+static float stain_at(const Canvas *c, Vec2 pos);
+static ScreenPos project_ground(const Canvas *c, Vec2 pos);
+static void paint_ground(Grid *world, CellPos at, float depth_m, Cell cell);
 static Cell stain_cell(float stain);
 static int32_t first_cell_past(float edge);
-static int32_t clamp_i32(int32_t v, int32_t lo, int32_t hi);
 
 bool ground_debug_init(GroundDebug *debug, GroundGrid *grid) {
     *debug = (GroundDebug){ .grid = grid };
@@ -87,26 +69,20 @@ void ground_debug_step(GroundDebug *debug, float calendar_dt_s) {
 }
 
 void ground_debug_draw_topdown(const GroundDebug *debug, const Terrain *terrain,
-                               GroundTopdownFrame frame, Grid *out_cells) {
-    Topdown t = { .debug = debug,
-                  .terrain = terrain,
-                  .frame = frame,
-                  .out = out_cells,
-                  .awake = ground_clip(debug->grid, debug->grid->active),
-                  .m_per_col = 1.0f / frame.cpm,
-                  .m_per_row = 1.0f / frame.rpm };
-    clip_to_awake(&t);
-    draw_stain_topdown(&t);
-    draw_north_south_edges(&t);
-    draw_east_west_edges(&t);
+                               const ViewFrame *frame, Grid *world) {
+    const Canvas c = { debug, terrain, frame, world,
+                       ground_clip(debug->grid, debug->grid->active) };
+    const GroundRect shown = shown_rect(&c);
+    draw_stain_topdown(&c, shown);
+    draw_edges_topdown(&c, shown);
 }
 
-void ground_debug_draw_side(const GroundDebug *debug, const Terrain *terrain, GroundSideFrame frame,
-                            Grid *out_cells) {
-    const Side s = { debug, terrain, frame, out_cells,
-                     ground_clip(debug->grid, debug->grid->active) };
-    draw_stain_side(&s);
-    draw_ticks_side(&s);
+void ground_debug_draw_side(const GroundDebug *debug, const Terrain *terrain,
+                            const ViewFrame *frame, Grid *world) {
+    const Canvas c = { debug, terrain, frame, world,
+                       ground_clip(debug->grid, debug->grid->active) };
+    draw_stain_side(&c);
+    draw_ticks_side(&c);
 }
 
 /* the closed form of ground_debug_step: n steps of exp(-dt / tau) are exp(-n dt / tau) */
@@ -132,164 +108,134 @@ static void fade_row(float *restrict cell, int32_t cols, float keep) {
     }
 }
 
-static void clip_to_awake(Topdown *t) {
-    int32_t last_row = t->out->rows + ROWS_BELOW_SCREEN;
-    t->col0 = clamp_i32(first_col_east_of(t, t->awake.ix0), 0, t->out->cols);
-    t->col1 = clamp_i32(first_col_east_of(t, t->awake.ix1), 0, t->out->cols);
-    t->row0 = clamp_i32(first_row_south_of(t, t->awake.iy1), 0, last_row);
-    t->row1 = clamp_i32(first_row_south_of(t, t->awake.iy0), 0, last_row);
+/* the awake cells that can be on the screen */
+static GroundRect shown_rect(const Canvas *c) {
+    const WorldRect seen =
+        view_world_rect(c->frame, c->terrain->min_height_m, c->terrain->max_height_m);
+    const GroundRect cells =
+        ground_rect_covering((Vec2){ seen.x0, seen.y0 }, (Vec2){ seen.x1, seen.y1 });
+    return ground_rect_intersect(c->awake, cells);
 }
 
-/* scans the ground cells that the screen shows, and inks only the stained ones */
-static void draw_stain_topdown(const Topdown *t) {
-    if (t->col1 <= t->col0 || t->row1 <= t->row0) {
-        return;
-    }
-    Vec2 south_west = topdown_pos(t, t->col0, t->row1 - 1);
-    Vec2 north_east = topdown_pos(t, t->col1 - 1, t->row0);
-    const GroundRect seen =
-        ground_clip(t->debug->grid, ground_rect_covering(south_west, north_east));
-    for (int32_t iy = seen.iy0; iy < seen.iy1; iy++) {
-        draw_stain_row(t, seen, iy);
-    }
-}
-
-static void draw_stain_row(const Topdown *t, GroundRect rect, int32_t iy) {
-    const float *stain = t->debug->stain + ground_index(t->debug->grid, rect.ix0, iy);
-    for (int32_t ix = rect.ix0; ix < rect.ix1; ix++, stain++) {
-        if (*stain > 0.0f) {
-            draw_stain_cell(t, (GroundCell){ ix, iy }, *stain);
+static void draw_stain_topdown(const Canvas *c, GroundRect shown) {
+    const GroundGrid *grid = c->debug->grid;
+    for (int32_t iy = shown.iy0; iy < shown.iy1; iy++) {
+        for (int32_t ix = shown.ix0; ix < shown.ix1; ix++) {
+            const float stain = c->debug->stain[ground_index(grid, ix, iy)];
+            if (stain > 0.0f) {
+                draw_stain_cell(c, (GroundCell){ ix, iy }, stain);
+            }
         }
     }
 }
 
-/* Every screen cell whose centre lies in the ground cell: no gap and no overlap at any zoom.
- * PERF: one terrain sample per ground cell, not per screen cell: a 30 m trail 28 -> 19 us (make
- * bench, "ground debug draw, topdown"); on a steep slope a cell can sit one row off its ground. */
-static void draw_stain_cell(const Topdown *t, GroundCell ground, float stain) {
+/* Every screen cell whose centre lies in the ground cell: no gap and no overlap at any zoom. One
+ * height per ground cell, so on a steep slope a cell can sit one row off its ground. */
+static void draw_stain_cell(const Canvas *c, GroundCell ground, float stain) {
     const Cell cell = stain_cell(stain);
-    const Vec2 centre = ground_cell_centre(ground);
-    const float lift_rows = terrain_height(t->terrain, centre.x, centre.y) * t->frame.rise_rpm;
-    const int32_t col_end = first_col_east_of(t, ground.ix + 1);
-    const int32_t row_end = first_row_south_of(t, ground.iy);
-    for (int32_t row = first_row_south_of(t, ground.iy + 1); row < row_end; row++) {
-        const int32_t screen_row = floor_to_i32((float)row - lift_rows);
-        for (int32_t col = first_col_east_of(t, ground.ix); col < col_end; col++) {
-            grid_put(t->out, (CellPos){ col, screen_row }, cell);
+    const float reach = GROUND_CELL_M / 2;
+    const Vec2 at = ground_cell_centre(ground);
+    const float height_m = terrain_height(c->terrain, at.x, at.y);
+    const float depth_m = view_project(c->frame, (Vec3){ at.x, at.y, height_m }).depth_m;
+    const ScreenPos north_west =
+        view_project(c->frame, (Vec3){ at.x - reach, at.y + reach, height_m });
+    const ScreenPos south_east =
+        view_project(c->frame, (Vec3){ at.x + reach, at.y - reach, height_m });
+    const int32_t row_end = first_cell_past(south_east.row);
+    const int32_t col_end = first_cell_past(south_east.col);
+    for (int32_t row = first_cell_past(north_west.row); row < row_end; row++) {
+        for (int32_t col = first_cell_past(north_west.col); col < col_end; col++) {
+            paint_ground(c->world, (CellPos){ col, row }, depth_m, cell);
         }
     }
 }
 
-static void draw_north_south_edges(const Topdown *t) {
-    const GroundRect awake = t->awake;
-    const Cell edge = cell_of(':', LATTICE_COLOUR);
-    for (int32_t ix = awake.ix0; ix <= awake.ix1; ix += GROUND_TILE_CELLS) {
-        int32_t col = first_col_east_of(t, ix);
-        if (col >= t->col0 && col < t->col1) {
-            for (int32_t row = t->row0; row < t->row1; row += EDGE_DOT_CELLS) {
-                grid_put(t->out, lifted(t, (CellPos){ col, row }), edge);
-            }
+/* a dot per ground cell along each edge, so the dots keep their place when the view scrolls */
+static void draw_edges_topdown(const Canvas *c, GroundRect shown) {
+    /* tile edges are the multiples of GROUND_TILE_CELLS; the first may lie just off the screen */
+    const int32_t first_ix = shown.ix0 - shown.ix0 % GROUND_TILE_CELLS;
+    const int32_t first_iy = shown.iy0 - shown.iy0 % GROUND_TILE_CELLS;
+    for (int32_t ix = first_ix; ix <= shown.ix1; ix += GROUND_TILE_CELLS) {
+        for (int32_t iy = shown.iy0; iy <= shown.iy1; iy++) {
+            draw_edge_dot(c, (GroundCell){ ix, iy }, ':');
+        }
+    }
+    for (int32_t iy = first_iy; iy <= shown.iy1; iy += GROUND_TILE_CELLS) {
+        for (int32_t ix = shown.ix0; ix <= shown.ix1; ix++) {
+            draw_edge_dot(c, (GroundCell){ ix, iy }, '-');
         }
     }
 }
 
-static void draw_east_west_edges(const Topdown *t) {
-    const GroundRect awake = t->awake;
-    const Cell edge = cell_of('-', LATTICE_COLOUR);
-    for (int32_t iy = awake.iy0; iy <= awake.iy1; iy += GROUND_TILE_CELLS) {
-        int32_t row = first_row_south_of(t, iy);
-        if (row >= t->row0 && row < t->row1) {
-            for (int32_t col = t->col0; col < t->col1; col += EDGE_DOT_CELLS) {
-                grid_put(t->out, lifted(t, (CellPos){ col, row }), edge);
-            }
-        }
-    }
+/* at the cell's south-west corner */
+static void draw_edge_dot(const Canvas *c, GroundCell corner, char glyph) {
+    const Vec2 at = { (float)corner.ix * GROUND_CELL_M, (float)corner.iy * GROUND_CELL_M };
+    const ScreenPos dot = project_ground(c, at);
+    const CellPos cell = { floor_to_i32(dot.col), floor_to_i32(dot.row) };
+    paint_ground(c->world, cell, dot.depth_m, cell_of(glyph, EDGE_COLOUR));
 }
 
-/* the first column whose centre is east of the west edge of ground cell ix */
-static int32_t first_col_east_of(const Topdown *t, int32_t ix) {
-    return first_cell_past((float)ix * GROUND_CELL_M * t->frame.cpm - t->frame.origin_col);
-}
-
-/* the first row whose centre is south of the south edge of ground cell iy */
-static int32_t first_row_south_of(const Topdown *t, int32_t iy) {
-    return first_cell_past(-(float)iy * GROUND_CELL_M * t->frame.rpm - t->frame.origin_row);
-}
-
-/* the ground point at the centre of a cell, before the terrain lifts it */
-static Vec2 topdown_pos(const Topdown *t, int32_t col, int32_t row) {
-    return (Vec2){ (t->frame.origin_col + (float)col + 0.5f) * t->m_per_col,
-                   -(t->frame.origin_row + (float)row + 0.5f) * t->m_per_row };
-}
-
-/* where the view draws that ground point: up the screen by the terrain height */
-static CellPos lifted(const Topdown *t, CellPos at) {
-    Vec2 pos = topdown_pos(t, at.col, at.row);
-    float lift_rows = terrain_height(t->terrain, pos.x, pos.y) * t->frame.rise_rpm;
-    return (CellPos){ at.col, floor_to_i32((float)at.row - lift_rows) };
-}
-
-static void draw_stain_side(const Side *s) {
-    for (int32_t col = 0; col < s->out->cols; col++) {
-        float x = side_x(s, col);
-        float stain = stain_at(s, (Vec2){ x, s->frame.slice_y_m });
+static void draw_stain_side(const Canvas *c) {
+    for (int32_t col = 0; col < c->world->cols; col++) {
+        const Vec2 at = { view_column_x(c->frame, col), c->frame->focus.y };
+        const float stain = stain_at(c, at);
         if (stain > 0.0f) {
-            grid_put(s->out, (CellPos){ col, side_surface_row(s, x) }, stain_cell(stain));
+            const ScreenPos surface = project_ground(c, at);
+            const CellPos cell = { col, floor_to_i32(surface.row) };
+            paint_ground(c->world, cell, surface.depth_m, stain_cell(stain));
         }
     }
 }
 
-static void draw_ticks_side(const Side *s) {
-    const GroundRect awake = s->awake;
-    const Cell tick = cell_of('|', LATTICE_COLOUR);
-    const int32_t slice_iy = floor_to_i32(s->frame.slice_y_m * GROUND_CELLS_PER_M);
-    if (slice_iy < awake.iy0 || slice_iy >= awake.iy1) {
+static void draw_ticks_side(const Canvas *c) {
+    const float y = c->frame->focus.y;
+    const int32_t iy = floor_to_i32(y * GROUND_CELLS_PER_M);
+    if (iy < c->awake.iy0 || iy >= c->awake.iy1) {
         return;
     }
-    for (int32_t ix = awake.ix0; ix <= awake.ix1; ix += GROUND_TILE_CELLS) {
-        int32_t col =
-            first_cell_past((float)ix * GROUND_CELL_M * s->frame.cpm - s->frame.origin_col);
-        int32_t surface_row = side_surface_row(s, side_x(s, col));
+    for (int32_t ix = c->awake.ix0; ix <= c->awake.ix1; ix += GROUND_TILE_CELLS) {
+        const ScreenPos surface = project_ground(c, (Vec2){ (float)ix * GROUND_CELL_M, y });
+        const int32_t col = floor_to_i32(surface.col), row = floor_to_i32(surface.row);
         for (int32_t depth = 1; depth <= SIDE_TICK_ROWS; depth++) {
-            grid_put(s->out, (CellPos){ col, surface_row + depth }, tick);
+            paint_ground(c->world, (CellPos){ col, row + depth }, surface.depth_m,
+                         cell_of('|', EDGE_COLOUR));
         }
     }
-}
-
-static float side_x(const Side *s, int32_t col) {
-    return (s->frame.origin_col + (float)col + 0.5f) / s->frame.cpm;
-}
-
-static int32_t side_surface_row(const Side *s, float x) {
-    float height_m = terrain_height(s->terrain, x, s->frame.slice_y_m);
-    return s->frame.horizon_row - floor_to_i32(height_m * s->frame.rpm);
 }
 
 /* 0 where the ground is asleep or not stored */
-static float stain_at(const Side *s, Vec2 pos) {
-    GroundCell cell = ground_cell_of(pos);
-    if (!ground_rect_contains(s->awake, cell)) {
+static float stain_at(const Canvas *c, Vec2 pos) {
+    const GroundCell cell = ground_cell_of(pos);
+    if (!ground_rect_contains(c->awake, cell)) {
         return 0.0f;
     }
-    return s->debug->stain[ground_index(s->debug->grid, cell.ix, cell.iy)];
+    return c->debug->stain[ground_index(c->debug->grid, cell.ix, cell.iy)];
+}
+
+static ScreenPos project_ground(const Canvas *c, Vec2 pos) {
+    const float height_m = terrain_height(c->terrain, pos.x, pos.y);
+    return view_project(c->frame, (Vec3){ pos.x, pos.y, height_m });
+}
+
+/* Recolours a cell and leaves its depth: a mark lies on the ground, not in front of it, or it
+ * would hide the feet that stand on it. Nothing is painted where something nearer covers the spot,
+ * by more than the depth the ground varies within one cell. */
+static void paint_ground(Grid *world, CellPos at, float depth_m, Cell cell) {
+    if (grid_contains(world, at) &&
+        depth_m - GROUND_CELL_M <= world->depth_m[at.col + at.row * world->cols]) {
+        grid_put(world, at, cell);
+    }
 }
 
 static Cell stain_cell(float stain) {
     const int32_t levels = (int32_t)sizeof STAIN_RAMP - 1;
-    int32_t level = clamp_i32((int32_t)(stain * (float)levels), 0, levels - 1);
+    int32_t level = (int32_t)clampf(stain * (float)levels, 0, (float)levels - 1);
     float brightness = STAIN_MIN_BRIGHTNESS + (1.0f - STAIN_MIN_BRIGHTNESS) * stain;
-    Rgb colour = { (uint8_t)((float)STAIN_COLOUR.r * brightness),
-                   (uint8_t)((float)STAIN_COLOUR.g * brightness),
-                   (uint8_t)((float)STAIN_COLOUR.b * brightness) };
-    return cell_of(STAIN_RAMP[level], colour);
+    return cell_of(STAIN_RAMP[level], rgb_scaled(STAIN_COLOUR, brightness));
 }
 
 /* the first cell whose centre is at or past edge (cells are 1 wide, centres at + 0.5):
  * ceil(edge - 0.5), written with the inline floor */
 static int32_t first_cell_past(float edge) {
     return -floor_to_i32(0.5f - edge);
-}
-
-static int32_t clamp_i32(int32_t v, int32_t lo, int32_t hi) {
-    return v < lo ? lo : v > hi ? hi : v;
 }
