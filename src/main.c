@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "glr.h"
+#include "noise_scene.h"
 #include "platform.h"
 #include "scene.h"
 #include "selftest.h"
@@ -26,6 +27,7 @@ static const char *HUD_KEYS = "wasd/arrows walk  shift run  j/space jump  v "
 
 typedef struct {
     bool headless, test, bench, debug;
+    bool noise_scene; /* --scene noise: the math kit's field instead of the test world */
     int32_t frames;
     int32_t ndump, dump_frame[MAX_DUMPS];
     const char *dump_path[MAX_DUMPS];
@@ -37,6 +39,7 @@ typedef struct {
     Atlas world_atlas, fine_atlas;
     ViewOut out;
     Scene scene;
+    NoiseScene noise;
     Input in;
     double ms_step, ms_draw, ms_submit, fps;
 } App;
@@ -86,8 +89,9 @@ static bool parse_args(App *app, int argc, char **argv) {
     a->frames = 600;
     for (int i = 1; i < argc; i++) {
         const char *key = argv[i], *value = i + 1 < argc ? argv[i + 1] : NULL;
-        bool takes_value = value && (!strcmp(key, "--view") || !strcmp(key, "--frames") ||
-                                     !strcmp(key, "--seed") || !strcmp(key, "--dump"));
+        bool takes_value =
+            value && (!strcmp(key, "--view") || !strcmp(key, "--frames") ||
+                      !strcmp(key, "--seed") || !strcmp(key, "--dump") || !strcmp(key, "--scene"));
         if (!strcmp(key, "--headless")) {
             a->headless = true;
         } else if (!strcmp(key, "--test")) {
@@ -108,6 +112,11 @@ static bool parse_args(App *app, int argc, char **argv) {
             a->frames = atoi(value);
         } else if (takes_value && !strcmp(key, "--seed")) {
             s->seed = (uint32_t)atoi(value);
+        } else if (takes_value && !strcmp(key, "--scene")) {
+            if (strcmp(value, "noise")) {
+                return false;
+            }
+            a->noise_scene = true;
         } else if (takes_value && !strcmp(key, "--dump")) {
             if (!parse_dump(a, value)) {
                 return false;
@@ -146,6 +155,7 @@ static bool app_init(App *app) {
         goto fail;
     }
     scene_init(&app->scene, s->seed, s->view, s->cells_per_metre);
+    noise_scene_init(&app->noise, s->seed);
     return true;
 fail:
     app_free(app);
@@ -185,12 +195,19 @@ static void app_step(App *app) {
     app->in.pressed[ACT_VIEW] = false;
     app->in.pressed[ACT_ZOOM] = false;
     scene_step(&app->scene);
+    if (app->args.noise_scene) {
+        noise_scene_step(&app->noise, &app->in);
+    }
     app->ms_step = (platform_seconds() - t0) * MS_PER_S;
 }
 
 static void app_draw(App *app, float alpha) {
     double t0 = platform_seconds();
-    scene_draw(&app->scene, alpha, &app->out);
+    if (app->args.noise_scene) {
+        noise_scene_draw(&app->noise, &app->scene, alpha, &app->out);
+    } else {
+        scene_draw(&app->scene, alpha, &app->out);
+    }
     if (app->args.debug) {
         draw_hud(app);
     }
@@ -303,7 +320,7 @@ static void handle_toggles(App *app) {
 
 static void usage(void) {
     fprintf(stderr,
-            "usage: game [--windowed] [--debug] [--view topdown|side] [--seed N]\n"
+            "usage: game [--windowed] [--debug] [--view topdown|side] [--seed N] [--scene noise]\n"
             "            [--headless --frames N --dump <frame>:<still.ppm> ...] "
             "[--test] [--bench]\n"
             "settings: %s (key=value)\n",
