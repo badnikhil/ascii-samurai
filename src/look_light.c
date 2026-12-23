@@ -5,13 +5,13 @@
 #define DAY_GRADE 7.5f    /* luminance of GlrGrade.light at noon */
 #define LEVEL_POWER 0.50f /* of the grade: a full moon is a third of a day */
 #define DIRECT_POWER 0.75f
-#define DIRECT_PART 1.30f /* of level light: a surface that faces the sun */
-#define SKY_PART 0.36f
+#define DIRECT_PART 1.60f /* of level light: a surface that faces the sun */
+#define SKY_PART 0.26f
 #define HUE_KEPT 0.55f /* of the colours of the light; the rest is white */
 #define NIGHT_BLUE_R 0.62f
 #define NIGHT_BLUE_B 1.55f
 #define AIR_LEVEL 0.045f /* the air at the horizon, on the same scale: the picture is dark */
-#define GLOW_LEVEL 0.22f /* of a sun on the horizon */
+#define GLOW_LEVEL 0.13f /* of a sun on the horizon */
 #define ZENITH_LEVEL 0.006f
 
 static Rgbf towards_white(Rgbf hue, float kept);

@@ -32,6 +32,10 @@ void main() {
     vec3 light = light_on(vPos, normal, open) * fold_open(vStuff, vPlace);
     vec3 colour = stuff_colour(vStuff, vPlace);
     float mass = vStuff == FACE || vStuff == SKIN ? 0.80 : 0.055;
-    outColour = vec4(haze(colour * light * (has(FILL) ? mass : 0.0), vPos), 1.0);
+    // with the sun behind her its light creeps round the edge
+    float behind = has(RIM) ? max(dot(-to_eye, to_light.xyz), 0.0) : 0.0;
+    float edge = pow(1.0 - abs(dot(normal, to_eye)), 3.0) * behind * smoothstep(-0.7, 0.0, dot(normal, to_light.xyz));
+    vec3 seen = colour * light * mass + (colour * 0.7 + 0.2) * direct.rgb * edge * 1.3;
+    outColour = vec4(haze(has(FILL) ? seen : vec3(0.0), vPos), 1.0);
 }
 #endif

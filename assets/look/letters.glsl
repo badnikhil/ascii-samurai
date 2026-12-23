@@ -50,7 +50,7 @@ void main() {
     float step_out = 0.004;
     float jitter = unit(aSeed) * 0.7 - 0.35;
     if (uSheet < 0) {
-        seen *= 0.30;
+        seen *= 0.20;
         level = level * 0.55 + 0.12;
         step_out = 0.0015;
         size *= 1.15;
@@ -71,7 +71,7 @@ void main() {
     vec3 pos = aPos + aNormal * step_out;
     // the deep sheet is shifted by half a letter: it shows between the others
     if (uSheet < 0) pos += across * aHalf.x + aGrain * aHalf.y * 0.6;
-    pos += (across * corner.x * aHalf.x + aGrain * corner.y * aHalf.y) * size * 1.28;
+    pos += (across * corner.x * aHalf.x + aGrain * corner.y * aHalf.y) * size * 1.14;
     vAt = corner * 0.5 + 0.5;
     gl_Position = to_screen * vec4(pos, 1.0);
     gl_Position.z -= 0.0002 * gl_Position.w / far;

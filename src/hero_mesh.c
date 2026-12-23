@@ -18,7 +18,7 @@
 #define STRAND_RINGS 22
 
 /* a letter on her: about half the size of one on the ground */
-static const Vec2 LETTER_M = { 0.0215f, 0.0350f };
+static const Vec2 LETTER_M = { 0.0250f, 0.0420f };
 static const Vec2 FINE_LETTER_M = { 0.0150f, 0.0240f }; /* face, hands, collar */
 
 #define PLEAT_DEEP_M 0.026f      /* at the hem */
