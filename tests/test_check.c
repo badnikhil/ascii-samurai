@@ -10,6 +10,8 @@ typedef struct {
     int32_t *teardown_count;
 } CountedFixture;
 
+/* File scope on purpose: a torn-down fixture has nowhere else to leave its count. Tests
+ * read the difference they caused, so the order they run in does not matter. */
 static int32_t counted_teardowns;
 
 static bool counted_fixture_setup(CountedFixture *fixture);

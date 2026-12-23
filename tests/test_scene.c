@@ -1,7 +1,5 @@
 #include "check.h"
 
-#include <stdio.h>
-
 #include "scene.h"
 #include "settings.h"
 
