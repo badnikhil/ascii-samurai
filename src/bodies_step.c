@@ -197,7 +197,7 @@ static inline float rest_speed_sq(const BodyState *s) {
 
 /* true when an airborne body is higher than everything it could reach this
  * step, so its flight needs no ground test at all.
- * PERF: a flying stone costs 65 instead of 500 ns per step (make bench) */
+ * PERF: a flying stone costs 35 instead of 180 ns per step (make bench) */
 static inline bool flies_clear(const Terrain *terrain, const BodyState *s, float reach_m) {
     return !s->grounded && reach_m < CLEAR_TEST_REACH_M &&
            s->pos.z - s->radius_m - reach_m >
