@@ -4,7 +4,6 @@
  * uses hash.h. */
 #ifndef RNG_H
 #define RNG_H
-#include <math.h>
 #include <stdint.h>
 
 #include "hash.h"
@@ -13,8 +12,6 @@
 #define RNG_STREAM_SALT 0x9E3779B9u
 /* xorshift32 never leaves state 0; the one seed that hashes to 0 starts here */
 #define RNG_NONZERO_STATE 0x9E3779B9u
-/* rng_gauss is bounded, because rng_unit never exceeds UNIT_MAX */
-#define RNG_GAUSS_MAX 5.7682f /* sqrt(-2 ln(2^-24)) */
 
 typedef struct {
     uint32_t state;
@@ -65,18 +62,5 @@ static inline float rng_unit(Rng *r) {
  * below hi (safe as an array index); otherwise rounding can return hi itself. */
 static inline float rng_range(Rng *r, float lo, float hi) {
     return lerpf(lo, hi, rng_unit(r));
-}
-
-/* Box-Muller: two independent uniforms in [0, 1) -> one standard normal.
- * 1 - radius_unit is never 0, so the result is always finite. */
-static inline float gauss_from_units(float radius_unit, float angle_unit) {
-    return sqrtf(-2.0f * logf(1.0f - radius_unit)) * cosf(TAU_F * angle_unit);
-}
-
-/* standard normal (mean 0, variance 1), two draws per call; always finite,
- * magnitude at most RNG_GAUSS_MAX */
-static inline float rng_gauss(Rng *r) {
-    float radius_unit = rng_unit(r);
-    return gauss_from_units(radius_unit, rng_unit(r));
 }
 #endif

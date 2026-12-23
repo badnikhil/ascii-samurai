@@ -1,8 +1,8 @@
 /* noise: value noise on the integer lattice and its fractal sum, in 0..1.
  * Coordinates are in lattice cells: divide metres by the feature size first.
  * The scalar forms are inline because many systems sample them per cell; a
- * whole row of a grid goes through the _row forms, which give the same bits
- * for an eighth of the time. Only + - * / and integer maths: the same result on
+ * whole row of a grid goes through noise2_row, which gives the same bits for an
+ * eighth of the time. Only + - * / and integer maths: the same result on
  * every machine, at every optimisation level and vector width, as long as the
  * build never fuses a multiply with an add (-std=c99 keeps -ffp-contract=off)
  * and never uses -ffast-math. */
@@ -36,9 +36,8 @@ typedef struct {
     uint32_t seed;
 } NoiseRow;
 
-/* out[i] == noise2 / fbm2 at sample i, bit for bit; `out` holds `count` floats */
+/* out[i] == noise2 at sample i, bit for bit; `out` holds `count` floats */
 void noise2_row(float *restrict out, int32_t count, NoiseRow row);
-void fbm2_row(float *restrict out, int32_t count, NoiseRow row, int32_t octaves);
 
 /* 6t^5 - 15t^4 + 10t^3: first and second derivative are zero at 0 and 1, so the
  * noise has no crease in value, slope or curvature at a lattice line. Written

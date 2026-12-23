@@ -40,7 +40,6 @@ static int32_t test_fbm_is_the_documented_octave_sum(void);
 static int32_t test_fbm_mean_variance_and_range(void);
 static int32_t test_fbm_slope_does_not_vanish_on_base_lattice_lines(void);
 static int32_t test_noise_rows_match_scalar_bit_for_bit(void);
-static int32_t test_fbm_rows_match_scalar_bit_for_bit(void);
 static int32_t test_build_does_not_fuse_multiply_add(void);
 static float scattered(int32_t i, int32_t axis);
 static float largest_step(Vec2 start, Vec2 step, int32_t steps);
@@ -58,8 +57,7 @@ int32_t test_noise_run(void) {
            test_noise_nan_gives_nan_and_far_out_is_not_finite() + test_fbm_one_octave_is_noise() +
            test_fbm_is_the_documented_octave_sum() + test_fbm_mean_variance_and_range() +
            test_fbm_slope_does_not_vanish_on_base_lattice_lines() +
-           test_noise_rows_match_scalar_bit_for_bit() + test_fbm_rows_match_scalar_bit_for_bit() +
-           test_build_does_not_fuse_multiply_add();
+           test_noise_rows_match_scalar_bit_for_bit() + test_build_does_not_fuse_multiply_add();
 }
 
 static int32_t test_noise_fade_ends_midpoint_and_symmetry(void) {
@@ -334,28 +332,6 @@ static int32_t test_noise_rows_match_scalar_bit_for_bit(void) {
     float untouched = ROW_CANARY;
     noise2_row(&untouched, -5, rows[0]);
     CHECK(untouched == ROW_CANARY, "a negative count writes nothing");
-    return failures;
-}
-
-static int32_t test_fbm_rows_match_scalar_bit_for_bit(void) {
-    int32_t failures = 0;
-    const int32_t octave_counts[] = { 1, 4, 6 };
-    const NoiseRow row = { -12.3f, 4.56f, 0.07f, SEED };
-    bool same = true, canary_kept = true;
-    for (int32_t o = 0; o < 3; o++) {
-        for (int32_t count = 0; count <= ROW_MAX; count += 11) {
-            float row_out[ROW_MAX + 1], scalar_out[ROW_MAX + 1];
-            row_out[count] = ROW_CANARY;
-            fbm2_row(row_out, count, row, octave_counts[o]);
-            for (int32_t i = 0; i < count; i++) {
-                scalar_out[i] = fbm2(row.x0 + (float)i * row.dx, row.y, row.seed, octave_counts[o]);
-            }
-            same = same && same_bits(row_out, scalar_out, count);
-            canary_kept = canary_kept && row_out[count] == ROW_CANARY;
-        }
-    }
-    CHECK(same, "fbm2_row equals fbm2 bit for bit for 1, 4 and 6 octaves");
-    CHECK(canary_kept, "fbm2_row writes exactly `count` floats");
     return failures;
 }
 

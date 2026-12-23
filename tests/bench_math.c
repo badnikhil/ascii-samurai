@@ -26,10 +26,8 @@ typedef double (*TimedFn)(void);
 static double time_noise2_scattered(void);
 static double time_fbm2_scattered(void);
 static double time_noise2_row(void);
-static double time_fbm2_row(void);
 static double time_noise2_loop_over_a_row(void);
 static double time_hash_unit_lattice(void);
-static double time_rng_gauss(void);
 static double best_ns_per_call(TimedFn fn, double calls);
 static NoiseRow bench_row(int32_t row);
 static uint32_t output_bits(void);
@@ -56,12 +54,8 @@ void bench_math(void) {
            best_ns_per_call(time_noise2_loop_over_a_row, rows));
     printf("  math noise2_row x1e6, %d a row      %6.2f ns/sample\n", ROW_SAMPLES,
            best_ns_per_call(time_noise2_row, rows));
-    printf("  math fbm2_row x1e6, %d octaves         %6.2f ns/sample\n", OCTAVES,
-           best_ns_per_call(time_fbm2_row, rows));
     printf("  math hash_unit x1e6, lattice walk     %6.2f ns/call\n",
            best_ns_per_call(time_hash_unit_lattice, rows));
-    printf("  math rng_gauss x1e6                   %6.2f ns/call\n",
-           best_ns_per_call(time_rng_gauss, CALLS));
     printf("  math output bits %08x (equal in every build that keeps the float rules)%s\n",
            output_bits(), sink != sink ? " NaN" : "");
 }
@@ -97,15 +91,6 @@ static double time_noise2_row(void) {
     return platform_seconds() - t0;
 }
 
-static double time_fbm2_row(void) {
-    double t0 = platform_seconds();
-    for (int32_t row = 0; row < ROWS; row++) {
-        fbm2_row(row_out, ROW_SAMPLES, bench_row(row), OCTAVES);
-        sink += row_out[row];
-    }
-    return platform_seconds() - t0;
-}
-
 /* what a consumer gets without the row call: noise2 in its own loop over one y */
 static double time_noise2_loop_over_a_row(void) {
     double t0 = platform_seconds();
@@ -131,18 +116,6 @@ static double time_hash_unit_lattice(void) {
     return platform_seconds() - t0;
 }
 
-static double time_rng_gauss(void) {
-    Rng r;
-    rng_seed(&r, SEED);
-    double t0 = platform_seconds();
-    float sum = 0;
-    for (int32_t i = 0; i < CALLS; i++) {
-        sum += rng_gauss(&r);
-    }
-    sink += sum;
-    return platform_seconds() - t0;
-}
-
 static double best_ns_per_call(TimedFn fn, double calls) {
     double best_s = fn();
     for (int32_t i = 1; i < REPEATS; i++) {
@@ -156,14 +129,12 @@ static NoiseRow bench_row(int32_t row) {
     return (NoiseRow){ -40.0f, (float)row * 0.13f, 0.11f, SEED };
 }
 
-/* FNV-1a over the raw bits of 64 rows of both row functions and of the
+/* FNV-1a over the raw bits of 64 rows and of the
  * scattered scalar calls: compare the printed value between two builds */
 static uint32_t output_bits(void) {
     uint32_t hash = FNV_OFFSET;
     for (int32_t row = 0; row < 64; row++) {
         noise2_row(row_out, ROW_SAMPLES, bench_row(row));
-        hash = fold_bits(hash, row_out, ROW_SAMPLES);
-        fbm2_row(row_out, ROW_SAMPLES, bench_row(row), OCTAVES);
         hash = fold_bits(hash, row_out, ROW_SAMPLES);
     }
     for (int32_t i = 0; i < POINTS; i++) {
