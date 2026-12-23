@@ -23,6 +23,8 @@ typedef enum { /* what a part is */
                STUFF_SASH,   /* and the ribbon */
                STUFF_SHEATH, /* the sword in it: the same */
                STUFF_HILT,
+               STUFF_COLLAR,
+               STUFF_HAKAMA, /* only as cloth */
                STUFF_COUNT
 } BodyStuff;
 

@@ -29,17 +29,19 @@
 static const Rgb STUFF_COLOURS[STUFF_COUNT] = {
     [STUFF_SKIN] = { 228, 160, 122 },   [STUFF_SHIRT] = { 236, 230, 218 },
     [STUFF_SLEEVE] = { 204, 199, 196 }, /* a shade darker, or arm and trunk run together */
-    [STUFF_LEGGINGS] = { 44, 50, 118 }, [STUFF_SHOE] = { 128, 92, 72 },
+    [STUFF_LEGGINGS] = { 32, 36, 86 },  /* as dark as the pleats on the whole: it shows at the hips
+                                         */
+    [STUFF_HAKAMA] = { 44, 50, 118 },   [STUFF_SHOE] = { 128, 92, 72 },
     [STUFF_HAIR] = { 60, 47, 66 },      [STUFF_TAIL] = { 60, 47, 66 },
-    [STUFF_SASH] = { 224, 52, 56 },     [STUFF_SHEATH] = { 148, 50, 60 },
-    [STUFF_HILT] = { 92, 96, 128 },
+    [STUFF_SASH] = { 224, 52, 56 },     [STUFF_SHEATH] = { 84, 72, 84 },
+    [STUFF_HILT] = { 92, 96, 128 },     [STUFF_COLLAR] = { 92, 74, 104 },
 };
 /* The outfit. A strand is a rod that is thickest at a third of its way; thin ones are drawn as thin
  * as a rod may be. */
-#define TAIL_RADIUS_M 0.040f
+#define TAIL_RADIUS_M 0.056f
 #define SEAM_RADIUS_M 0.014f /* the edges of a sleeve, which a sheet seen edge-on needs */
-#define PLEATS_PER_COL 2     /* two of the hakama's pleats from one column of nodes to the next */
-#define PLEAT_DARK 0.42f
+#define PLEATS_PER_COL 1     /* of the hakama, from one column of nodes to the next */
+#define PLEAT_DARK 0.60f
 
 static const Rgb BONE = { 240, 236, 214 };
 static const Rgb LEFT_BONE = { 224, 52, 56 };
@@ -197,7 +199,7 @@ static void draw_outfit(const Canvas *canvas, const HeroCloth *outfit) {
                    (Weave){ STUFF_COLOURS[STUFF_SLEEVE], 0 });
         draw_seams(canvas, outfit, OUTFIT_SLEEVE_LEFT + side, seam);
     }
-    draw_sheet(canvas, outfit, OUTFIT_HAKAMA, (Weave){ STUFF_COLOURS[STUFF_LEGGINGS], PLEAT_DARK });
+    draw_sheet(canvas, outfit, OUTFIT_HAKAMA, (Weave){ STUFF_COLOURS[STUFF_HAKAMA], PLEAT_DARK });
 }
 
 /* rod.from_m is its thickest place, rod.to_m its end */
