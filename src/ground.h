@@ -228,6 +228,17 @@ static inline GroundRect ground_rect_covering(Vec2 min, Vec2 max) {
     return (GroundRect){ first.ix, first.iy, last.ix + 1, last.iy + 1 };
 }
 
+static inline bool ground_rect_contains(GroundRect rect, GroundCell cell) {
+    return cell.ix >= rect.ix0 && cell.ix < rect.ix1 && cell.iy >= rect.iy0 && cell.iy < rect.iy1;
+}
+
+/* index of the tile holding a stored cell, for per-tile data: 0 .. tile_cols * tile_rows - 1 */
+static inline int32_t ground_tile_index(const GroundGrid *grid, int32_t ix, int32_t iy) {
+    int32_t tx = (ix - grid->origin_ix) / GROUND_TILE_CELLS;
+    int32_t ty = (iy - grid->origin_iy) / GROUND_TILE_CELLS;
+    return tx + ty * grid->tile_cols;
+}
+
 /* storage index of the first (west) cell of a span's row; rows count from the south */
 static inline int32_t ground_span_row(GroundSpan span, int32_t row) {
     return span.first_index + row * span.stride;
