@@ -79,8 +79,10 @@ TEST(beds_paths_sand_and_rock_are_bare) {
 
 TEST(nothing_stands_in_the_way_on_paths_and_little_in_the_village) {
     for (int32_t i = 0; i < 2; i++) {
-        CHECK_NEAR(BIOME_DENSITY[KEPT_CLEAR[i]].rocks_per_m2, 0, 0);
+        const BiomeDensity clear = BIOME_DENSITY[KEPT_CLEAR[i]];
+        CHECK_NEAR(clear.rocks_per_m2 + clear.bamboo_per_m2, 0, 0);
     }
+    CHECK_NEAR(BIOME_DENSITY[BIOME_PATH].trees_per_m2, 0, 0);
     const BiomeDensity village = BIOME_DENSITY[BIOME_VILLAGE];
     CHECK(village.grass_growth >= 0.4f && village.grass_growth <= 0.8f);
     CHECK(village.grass_taller <= -0.15f); /* kept short */

@@ -60,8 +60,24 @@ TEST_F(Walk, nothing_leads_over_a_ridge_without_a_gap_or_into_the_sea) {
     CHECK(!find_line(fixture, SOUTH_M, NORTH_M));
     CHECK_INT(fixture->count, 0);
     CHECK(isinf(footways_cost_m(&fixture->ways, NORTH_M)));
-    fixture->terrain.height[20 + 20 * POSTS] = -1;
-    CHECK(!find_line(fixture, SOUTH_M, (Vec2){ 20, 20 }));
+    for (int32_t i = 0; i < POSTS * POSTS; i++) {
+        fixture->terrain.height[i] = 5;
+    }
+    fixture->terrain.sea_level_m = 4.8f; /* the waves reach it */
+    CHECK(!find_line(fixture, SOUTH_M, NORTH_M));
+}
+
+/* level all the way, but on a slope of 35 degrees */
+TEST_F(Walk, nothing_leads_along_a_steep_hillside) {
+    const Vec2 west_m = { 40, 100 }, east_m = { 160, 100 };
+    for (int32_t i = 0; i < POSTS * POSTS; i++) {
+        fixture->terrain.height[i] = 5 + 0.7f * (float)(i / POSTS);
+    }
+    CHECK(!find_line(fixture, west_m, east_m));
+    for (int32_t i = 0; i < POSTS * POSTS; i++) {
+        fixture->terrain.height[i] = 5 + 0.4f * (float)(i / POSTS);
+    }
+    CHECK(find_line(fixture, west_m, east_m));
 }
 
 /* 12 m aside: that is worth the way. Its corners are rounded, so it is not hit in the middle */
@@ -78,7 +94,8 @@ TEST_F(Walk, path_crosses_a_river_at_the_ford) {
 }
 
 TEST_F(Walk, path_goes_round_the_pond_unless_it_leads_there) {
-    fixture->plan.pond_m = (Vec2){ 100, 100 };
+    REQUIRE(find_line(fixture, SOUTH_M, NORTH_M));
+    fixture->plan.pond_m = fixture->line[fixture->count / 2]; /* right in its way */
     fixture->plan.pond_radius_m = 15;
     REQUIRE(find_line(fixture, SOUTH_M, NORTH_M));
     CHECK(nearest_m(fixture, fixture->plan.pond_m) > 12);

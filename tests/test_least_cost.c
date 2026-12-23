@@ -88,6 +88,7 @@ TEST(an_easy_climb_costs_twice_the_level_way) {
     find_ways(&field, POST(0, 4));
     CHECK_INT(field.cost[POST(1, 4)], 5 * 2 * 2);
     CHECK_INT(field.cost[POST(0, 5)], 5 * 2);
+    CHECK_INT(field.cost[POST(1, 5)], 7 * 2 * 3 / 2); /* aslant it is 1 / sqrt(2) as steep */
 }
 
 TEST(a_road_is_worth_a_detour) {
@@ -135,6 +136,9 @@ TEST(of_equal_ways_the_first_post_is_taken) {
     CHECK_INT(field.from[POST(7, 6)], POST(6, 5)); /* not (6, 6), which costs 14 to reach */
     CHECK_INT(field.from[POST(7, 4)], POST(6, 5));
     CHECK_INT(field.from[POST(8, 7)], POST(7, 6)); /* 24 to reach, as (7, 7) is 28 */
+    field.toll[POST(6, 5)] = 0;                    /* now (6, 4) and (6, 6) are as good */
+    find_ways(&field, POST(5, 5));
+    CHECK_INT(field.from[POST(7, 5)], POST(6, 4));
 }
 
 static Field open_field(void) {

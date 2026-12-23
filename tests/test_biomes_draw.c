@@ -3,6 +3,7 @@
 #include "check.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -72,7 +73,9 @@ TEST(legend_of_the_map_names_all_places_and_shows_the_colours_of_the_map) {
     scene_draw(&scene, 1, &out);
     scene_panel_map(&scene, &out, &hud);
     for (int32_t i = 0; i < PLACE_COUNT; i++) {
-        CHECK(has_text(&hud, PLACE_NAMES[i]));
+        char line[32];
+        snprintf(line, sizeof line, "%d  %s", i + 1, PLACE_NAMES[i]);
+        CHECK(has_text(&hud, line));
         const Vec2 at = scene_map_point(&scene, &out, scene.sim.biomes.places[i].at_m);
         const Cell mark = hud.cells[(int32_t)(at.x * 160) + (int32_t)(at.y * 45) * hud.cols];
         CHECK_INT(mark.glyph + GLYPH_FIRST, '1' + i);

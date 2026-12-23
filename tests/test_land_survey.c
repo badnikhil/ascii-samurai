@@ -42,6 +42,12 @@ TEST_F(Shore, distances_run_from_the_sea_and_from_the_river) {
     CHECK_NEAR(survey->to_sea_m[cell_at(survey, 80, 10)], 0, 0);
     CHECK_NEAR(survey->to_sea_m[cell_at(survey, 80, 70)], 40, 4);
     CHECK_NEAR(survey->to_river_m[cell_at(survey, 120, 70)], 120, 4);
+    for (int32_t post = (POSTS_Y - 4) * POSTS_X; post < POSTS_Y * POSTS_X; post++) {
+        fixture->terrain.height[post] = -1; /* a sea in the north too */
+    }
+    land_survey_free(&fixture->survey);
+    REQUIRE(land_survey_init(&fixture->survey, &fixture->terrain, fixture->moisture));
+    CHECK_NEAR(survey->to_sea_m[cell_at(survey, 80, 70)], 24, 2);
 }
 
 TEST_F(Shore, between_squares_a_field_is_blended) {
