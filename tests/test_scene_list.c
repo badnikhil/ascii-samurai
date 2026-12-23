@@ -33,7 +33,8 @@ TEST(every_scene_fills_in_what_the_key_legend_and_the_list_print) {
     }
 }
 
-TEST(every_scene_runs_its_script_with_finite_numbers_and_keeps_its_places_on_the_ground) {
+/* one test, because the island takes a second to make */
+TEST(every_scene_runs_its_script_with_finite_numbers_and_ends_in_the_same_state_twice) {
     for (int32_t i = 0; i < scene_count(); i++) {
         Scene scene;
         SceneConfig config = { scene_at(i), { .seed = 1 }, VIEW_TOPDOWN, 16.0f };
@@ -48,13 +49,9 @@ TEST(every_scene_runs_its_script_with_finite_numbers_and_keeps_its_places_on_the
         }
         CHECK_INT(sim_step_count(&scene.sim), RUN_STEPS);
         CHECK(all_finite(&scene));
+        const uint32_t hash = sim_hash(&scene.sim);
         scene_shutdown(&scene);
-    }
-}
-
-TEST(every_scene_ends_in_the_same_state_twice) {
-    for (int32_t i = 0; i < scene_count(); i++) {
-        CHECK_INT(hash_after_script(scene_at(i)), hash_after_script(scene_at(i)));
+        CHECK_INT(hash_after_script(config.def), hash);
     }
 }
 

@@ -198,6 +198,7 @@ it is at that moment. All other lines stay as they are, also ones you edited whi
                     # seconds on an offscreen driver (nothing appears on screen); ends "test ok"
     make test ONLY=world.jump   # only the tests whose "module.test_name" contains the text
     make debug-test             # the sanitizer suite alone (release-test: the -O2 suite alone)
+    make soak       # the long random play: all of it under the sanitizers, 20 times as much at -O2
     make golden     # re-record the golden hashes after an intended change of output
     make bench      # ms per system (mean, worst, budget) and the frame total against 4 ms, on the
                     # RTX 2050; the header names the renderer

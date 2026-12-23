@@ -123,6 +123,9 @@ void test_skip(TestSite at); /* at.text is the reason */
  * moments), many times it in `make soak`. At least 1. Limits on how often something may happen
  * must be a part of the same number. */
 int32_t test_share(int32_t whole);
+/* The same for a run that shows no more by going on for longer, or has room for `whole` steps
+ * only: never more than `whole`. */
+int32_t test_part(int32_t whole);
 
 /* A path for a scratch file, unique to this run, under build/. The harness deletes the file
  * when the test ends. Valid until the test ends; at most TEST_TMP_FILES per test. */
