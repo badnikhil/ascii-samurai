@@ -14,6 +14,7 @@
 
 static void setup(Sim *sim);
 static void sow(Sim *sim);
+static void add_covers(Sim *sim, float ground_m);
 static float bare_at(Vec2 at_m);
 
 const SceneDef scene_lane = {
@@ -42,9 +43,44 @@ static void setup(Sim *sim) {
     colliders_add(&sim->colliders, &house, &SURFACE_HARD_SOIL);
     colliders_add(&sim->colliders, &pine, &SURFACE_HARD_SOIL);
     colliders_add(&sim->colliders, &lantern, &SURFACE_HARD_SOIL);
+    add_covers(sim, ground);
     sow(sim);
     wind_set_mean(&sim->wind, (Vec2)BREEZE_MPS);
     sim_set_calendar(sim, NIGHT_DAY, NIGHT_S);
+}
+
+/* What keeps the rain off, as lane_set.c builds it: the roof with its eaves, the crown of the pine
+ * in five cushions. */
+static void add_covers(Sim *sim, float ground_m) {
+    const Vec2 at = LANE_AT_M;
+    const float middle_x = 0.5f * (LANE_HOUSE_WEST_M + LANE_HOUSE_EAST_M);
+    const float ridge_y = 0.5f * (LANE_HOUSE_SOUTH_M + LANE_HOUSE_NORTH_M);
+    const Vec2 slope = { 0.5f * (LANE_HOUSE_EAST_M - LANE_HOUSE_WEST_M) + 0.75f,
+                         0.5f * (ridge_y - LANE_HOUSE_SOUTH_M + 0.55f) };
+    static const RainCover CROWN[] = {
+        { { 0.3f, 0.25f }, { 0.9f, 0.7f }, 3.75f, 0.9f, { 0, 0 }, true, RAIN_ON_LEAVES },
+        { { 1.15f, -0.15f }, { 0.75f, 0.75f }, 3.1f, 0.4f, { 0, 0 }, true, RAIN_ON_LEAVES },
+        { { -1.25f, -0.1f }, { 0.85f, 0.85f }, 2.6f, 0.4f, { 0, 0 }, true, RAIN_ON_LEAVES },
+        { { 0.6f, 0 }, { 0.85f, 1.4f }, 2.65f, 0.5f, { 0, 0 }, true, RAIN_ON_LEAVES },
+        { { -1.35f, -0.1f }, { 0.75f, 1.4f }, 2.05f, 0.4f, { 0, 0 }, true, RAIN_ON_LEAVES },
+    };
+    for (int32_t side = -1; side <= 1; side += 2) {
+        const RainCover roof = { { at.x + middle_x, at.y + ridge_y + (float)side * slope.y },
+                                 slope,
+                                 ground_m + 3.45f,
+                                 0.35f,
+                                 { 0, (float)-side * 0.8f / slope.y },
+                                 false,
+                                 RAIN_ON_ROOF };
+        (void)rain_add_cover(&sim->rain, &roof);
+    }
+    for (size_t i = 0; i < sizeof CROWN / sizeof CROWN[0]; i++) {
+        RainCover cushion = CROWN[i];
+        cushion.at.x += at.x + LANE_PINE_M.x;
+        cushion.at.y += at.y + LANE_PINE_M.y;
+        cushion.top_m += ground_m;
+        (void)rain_add_cover(&sim->rain, &cushion);
+    }
 }
 
 static void sow(Sim *sim) {

@@ -22,6 +22,7 @@
 #define FRAMES_TO_SETTLE 20
 #define SETTINGS_PATH "settings.cfg"
 #define MAX_DUMPS 16
+#define RAIN_MOST_MM_H 200 /* the hardest hour ever measured had 305 */
 #define DEG (PI_F / 180)
 #define PATH_CHARS 64
 #define SCRIPT_MAX_STEPS (30 * 60 * SIM_HZ) /* half an hour of play, about 14 MB */
@@ -39,6 +40,8 @@ typedef struct {
     int32_t almanac_day; /* --almanac: print that day's sun and moon and exit; 0 = not asked */
     int32_t start_day;   /* --start: the calendar day and hour the world begins at; 0 = not asked */
     double start_hour;
+    bool has_rain; /* --rain: so much of it is held */
+    float rain_mm_h;
     int32_t ndump, dump_frame[MAX_DUMPS];
     const char *dump_path[MAX_DUMPS];
     const char *record_path, *play_path; /* input scripts; at most one of the two */
@@ -69,6 +72,7 @@ static bool parse_value_arg(App *app, const char *key, const char *value);
 static bool parse_dump(Args *a, const char *spec);
 static bool parse_start(Args *a, const char *spec);
 static bool parse_scene(Args *a, const char *name);
+static bool parse_rain(Args *a, const char *text);
 static bool parse_orbit(Args *a, const char *spec);
 static bool parse_tricks(Args *a, const char *names);
 static void hold_orbit(App *app, int32_t frame);
@@ -181,6 +185,9 @@ static bool parse_value_arg(App *app, const char *key, const char *value) {
     if (!strcmp(key, "--start")) {
         return parse_start(a, value);
     }
+    if (!strcmp(key, "--rain")) {
+        return parse_rain(a, value);
+    }
     if (!strcmp(key, "--dump")) {
         return parse_dump(a, value);
     }
@@ -251,6 +258,14 @@ static bool parse_start(Args *a, const char *spec) {
     a->start_hour = strtod(hour_text, &end);
     a->start_day = (int32_t)day;
     return end != hour_text && *end == '\0' && a->start_hour >= 0 && a->start_hour < 24;
+}
+
+static bool parse_rain(Args *a, const char *text) {
+    char *end;
+    a->rain_mm_h = strtof(text, &end);
+    a->has_rain =
+        end != text && *end == '\0' && a->rain_mm_h >= 0 && a->rain_mm_h <= RAIN_MOST_MM_H;
+    return a->has_rain;
 }
 
 static bool parse_scene(Args *a, const char *name) {
@@ -346,6 +361,9 @@ static bool app_init(App *app) {
     sim_set_hero_pace(&app->scene.sim, s->hero_pace);
     if (app->args.start_day) { /* wins over the day and hour of the scene */
         scene_start_at(&app->scene, app->args.start_day, app->args.start_hour * CLOCK_HOUR_S);
+    }
+    if (app->args.has_rain) {
+        scene_hold_rain(&app->scene, app->args.rain_mm_h);
     }
     return true;
 fail:
@@ -682,6 +700,7 @@ static void usage(FILE *out) {
         "            [--headless --frames N --dump <frame>:<still.ppm> ...]\n"
         "            [--menu main|settings]   start with the pause menu open (for stills)\n"
         "            [--start DAY:HOUR]   the world begins on day 1..365 at that hour: 186:23.5\n"
+        "            [--rain MM]   it rains so many mm an hour: 1 light, 4 steady, 20 a downpour\n"
         "            [--night dark|readable]\n"
         "            [--orbit YAW:PITCH:DISTANCE]   the world view's camera, degrees and metres\n"
         "            [--turn DEG]   and it goes round her, degrees a second\n"

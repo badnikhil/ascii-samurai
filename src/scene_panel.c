@@ -13,7 +13,7 @@
 #define COMPASS_POINTS 8
 
 static const char DEBUG_KEYS_TEXT[] =
-    "P pause   . one step   , slow motion   [ ] hour   - = day   T time x1 / x60 / x600";
+    "P pause   . one step   , slow motion   [ ] hour   - = day   T time x1 / x60 / x600   R rain";
 
 static const char *heading_name(Vec2 toward);
 static const char *weather_name(const Atmosphere *air, Regime regime);

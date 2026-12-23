@@ -171,6 +171,41 @@ TEST_F(Game, hour_keys_move_the_clock_an_hour_across_midnight) {
     check_clock(fixture, CLOCK_START_DAY_OF_YEAR, 16);
 }
 
+TEST_F(Game, rain_key_goes_from_dry_to_a_downpour_and_back) {
+    const Atmosphere *air = &fixture->scene.sim.atmosphere;
+    static const float RATES[] = { 1, 4, 20 };
+    for (size_t i = 0; i < sizeof RATES / sizeof RATES[0]; i++) {
+        tap(fixture, KEY_R);
+        CHECK_NEAR(air->held_rain_mm_h, RATES[i], 0);
+        CHECK(air->is_held);
+        CHECK(air->rain_rate_mm_h < RATES[i]); /* it takes 20 s */
+        for (int32_t k = 0; k < 25 * SIM_HZ; k++) {
+            frame(fixture);
+        }
+        CHECK_REL(air->rain_rate_mm_h, RATES[i], 0.1);
+    }
+    tap(fixture, KEY_R);
+    CHECK_NEAR(air->held_rain_mm_h, 0, 0);
+    CHECK(air->is_held); /* a scene without weather is clear again */
+    CHECK_INT(air->regime, REGIME_CLEAR);
+}
+
+TEST(rain_key_calms_a_wind_that_is_held_until_the_rain_is_over) {
+    Game game = { 0 };
+    if (CHECK(game_open(&game, scene_find("meadow"), true))) {
+        const WindField *wind = &game.scene.sim.wind;
+        const Vec2 dry_mps = wind->mean_mps;
+        tap(&game, KEY_R);
+        CHECK_NEAR(vec2_len(wind->mean_mps), 3, 0.01);
+        for (int32_t i = 0; i < 3; i++) {
+            tap(&game, KEY_R);
+        }
+        CHECK_NEAR(wind->mean_mps.x, dry_mps.x, 0);
+        CHECK_NEAR(wind->mean_mps.y, dry_mps.y, 0);
+    }
+    game_teardown(&game);
+}
+
 TEST_F(Game, day_keys_move_the_date_a_day) {
     tap(fixture, KEY_EQUALS);
     tap(fixture, KEY_EQUALS);
