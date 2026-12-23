@@ -48,7 +48,7 @@ typedef enum {
     JOINT_KNEE = JOINT_HIP + SIDE_COUNT,
     JOINT_ANKLE = JOINT_KNEE + SIDE_COUNT,
     JOINT_BALL = JOINT_ANKLE + SIDE_COUNT, /* of the foot, on its sole: the toes bend here */
-    JOINT_TOE = JOINT_BALL + SIDE_COUNT, /* the tip of the toes, on the sole */
+    JOINT_TOE = JOINT_BALL + SIDE_COUNT,   /* the tip of the toes, on the sole */
     JOINT_COUNT = JOINT_TOE + SIDE_COUNT
 } Joint;
 
