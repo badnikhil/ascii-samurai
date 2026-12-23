@@ -125,6 +125,20 @@ TEST_F(Yard, a_heap_settles_without_energy_from_nothing) {
         RAIN, (double)deepest_overlap_m(fixture), most_gained);
 }
 
+/* put into the gap between a wall and a sleeping stone, three centimetres too narrow for it: it
+ * cannot give way, so the sleeper has to wake and make room */
+TEST_F(Yard, a_stone_squeezed_against_a_wall_makes_the_sleeper_give_way) {
+    stand(fixture, shape_wall((Vec3){ 19.9f, 20, 0 }, (Vec2){ 0.1f, 2 }, 1), &SURFACE_WOOD);
+    BodyId sleeper = throw_stone(fixture, (Vec3){ 20.12f, 20, R }, (Vec3){ 0, 0, 0 });
+    run(fixture, SIM_HZ);
+    REQUIRE(fixture->base.bodies.flags[sleeper] & BODY_ASLEEP);
+    BodyId squeezed = throw_stone(fixture, (Vec3){ 20.05f, 20, R }, (Vec3){ 0, 0, 0 });
+    run(fixture, 2 * SIM_HZ);
+    CHECK_INT(fixture->base.bodies.awake_count, 0);
+    CHECK(gap_between(&fixture->base.bodies, sleeper, squeezed) > -OVERLAP_LIMIT_M);
+    CHECK(position(&fixture->base.bodies, squeezed).x > 20.05f - 1e-3f);
+}
+
 TEST_F(Yard, a_blow_wakes_a_sleeper_and_what_lies_on_it) {
     BodyId low = throw_stone(fixture, (Vec3){ 20, 20, R }, (Vec3){ 0, 0, 0 });
     BodyId top = throw_stone(fixture, (Vec3){ 20, 20, 3 * R }, (Vec3){ 0, 0, 0 });
@@ -170,6 +184,35 @@ TEST_F(Yard, the_same_heap_ends_in_the_same_state) {
     CHECK_GOLDEN("heap_after_2_s", first);
 }
 
+/* The grid lists neighbours in the order in which they came; what happens must not follow it. A
+ * ball on three sleeping ones is struck and wakes all three at once. */
+TEST_F(Yard, the_past_of_the_search_grid_does_not_matter) {
+    const float side_m = 2 * R / sqrtf(3), top_m = R + 2 * R * sqrtf(2.0f / 3);
+    uint32_t hashes[2];
+    for (int32_t i = 0; i < 2; i++) {
+        Bodies *b = &fixture->base.bodies;
+        for (int32_t k = 0; k < 3; k++) {
+            float angle = TAU_F * (float)k / 3;
+            Vec3 at = { 21 + side_m * cosf(angle), 21 + side_m * sinf(angle), R };
+            throw_stone(fixture, at, (Vec3){ 0, 0, 0 });
+        }
+        throw_stone(fixture, (Vec3){ 21, 21, top_m }, (Vec3){ 0, 0, 0 });
+        run(fixture, 2 * SIM_HZ);
+        REQUIRE(b->awake_count == 0);
+        for (BodyId k = 0; k < 4; k++) { /* the same cells, the lists the other way round */
+            BodyId id = i == 0 ? k : 3 - k;
+            CHECK(cell_grid_move(&b->near, id, b->near.boxes[id]));
+        }
+        throw_stone(fixture, (Vec3){ 21, 21.02f, 1 }, (Vec3){ 0, 0, -20 });
+        run(fixture, 10);
+        CHECK_INT(b->awake_count, 5);
+        hashes[i] = bodies_hash(b);
+        yard_teardown(fixture);
+        REQUIRE(yard_setup(fixture));
+    }
+    CHECK_INT(hashes[1], hashes[0]);
+}
+
 /* what a contact carried decides where the next step starts from, so the hash has to know it */
 TEST_F(Yard, hash_sees_the_height_of_a_capsule_and_a_load_on_a_contact) {
     Bodies *b = &fixture->base.bodies;
@@ -184,6 +227,11 @@ TEST_F(Yard, hash_sees_the_height_of_a_capsule_and_a_load_on_a_contact) {
     REQUIRE(b->meetings->load_count > 0);
     b->meetings->loads[0].press_ns += 0.125f;
     CHECK(bodies_hash(b) != before);
+    bodies_remove(b, 1); /* whoever gets its slot next does not take over what it carried */
+    for (int32_t i = 0; i < b->meetings->load_count; i++) {
+        const Load *load = &b->meetings->loads[i];
+        CHECK((load->a != 1 && load->key != 1) || load->press_ns == 0);
+    }
 }
 
 static float gap_between(const Bodies *b, BodyId one, BodyId other) {

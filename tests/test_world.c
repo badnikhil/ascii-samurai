@@ -321,6 +321,15 @@ TEST_F(Ground, a_walker_does_not_fit_between_two_close_posts) {
     CHECK(walker->pos.x < 13);
 }
 
+/* 0.5 m wide and she is 0.6: no push to one side ever frees her, so she must not get in */
+TEST_F(Ground, a_walker_does_not_enter_a_passage_too_narrow_for_her) {
+    stand(fixture, shape_wall((Vec3){ 14, FLAT_Y_M + 0.35f, 0 }, (Vec2){ 2, 0.1f }, 2));
+    stand(fixture, shape_wall((Vec3){ 14, FLAT_Y_M - 0.35f, 0 }, (Vec2){ 2, 0.1f }, 2));
+    Entity *walker = add_marker(&fixture->world, (Vec3){ FLAT_X_M, FLAT_Y_M + 0.01f, 0 });
+    CHECK(walk_with(fixture, walker, (Vec2){ 1, 0 }, 3 * SIM_HZ) > -0.01f);
+    CHECK(walker->pos.x < 12.1f);
+}
+
 /* a jump of 0.8 m clears a block of 0.5 m; on foot she cannot, and under a beam she can */
 TEST_F(Ground, a_jumper_lands_on_a_low_block_and_walks_off_it) {
     stand(fixture, shape_wall((Vec3){ 12, FLAT_Y_M, 0 }, (Vec2){ 0.5f, 0.5f }, 0.5f));

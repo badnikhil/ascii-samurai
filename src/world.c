@@ -100,8 +100,8 @@ static void entity_step(Entity *e, const EntityGround *on, float dt_s) {
 }
 
 /* Out of every collider she would stand in, straight away from its surface: what is left of the
- * step goes along it, and the velocity too. Between two that leave no room she stays where she
- * was. An entity moves less than its radius in a step, so it cannot jump over one. */
+ * step goes along it, and the velocity too. Several rounds, because the way out of one may lead
+ * into the next. An entity moves less than its radius in a step, so it cannot jump over one. */
 static void entity_go_around(Entity *e, const Colliders *colliders) {
     ColliderId near[NEAR_COLLIDERS_MAX];
     int32_t count = colliders_query_circle(colliders, (Vec2){ e->pos.x, e->pos.y }, e->radius_m,
@@ -121,10 +121,6 @@ static void entity_go_around(Entity *e, const Colliders *colliders) {
             e->vel = vec3_sub(e->vel, vec3_scale(at.normal, into_mps));
             inside = true;
         }
-    }
-    if (inside) {
-        e->pos = e->prev;
-        e->vel.x = e->vel.y = 0;
     }
 }
 

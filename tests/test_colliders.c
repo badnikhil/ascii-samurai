@@ -308,6 +308,18 @@ TEST_F(Field, places_that_share_a_slot_are_told_apart) {
     CHECK_INT(colliders_query_circle(&fixture->colliders, (Vec2){ 60, -60 }, 150, found, 4), 2);
 }
 
+/* the search itself: item 1 lies 64 cells east of item 0, in the same slot */
+TEST(a_walk_gives_only_items_of_the_cells_asked_for) {
+    CellGrid grid;
+    REQUIRE(cell_grid_init(&grid, 2, 8));
+    CHECK(cell_grid_move(&grid, 0, (CellSpan){ 3, 4, 3, 4 }));
+    CHECK(cell_grid_move(&grid, 1, (CellSpan){ 3 + CELL_GRID_SIDE, 4, 3 + CELL_GRID_SIDE, 4 }));
+    CellWalk walk = cell_walk(&grid, (CellSpan){ 3, 4, 3, 4 });
+    CHECK_INT(cell_walk_next(&walk), 0);
+    CHECK_INT(cell_walk_next(&walk), CELL_GRID_NONE);
+    cell_grid_shutdown(&grid);
+}
+
 static bool field_setup(Field *fixture) {
     return colliders_init(&fixture->colliders, CAPACITY);
 }

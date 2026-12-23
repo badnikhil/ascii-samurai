@@ -220,6 +220,52 @@ TEST_F(Yard, the_second_of_two_does_not_pass_the_first_when_that_bounces_back) {
     CHECK_INT(passed, 0);
 }
 
+/* From x = 38.2 at 60 m/s, a metre a step, off a wall 0.2 m ahead and back past where it started,
+ * within one step: what stands there, across the edge of a search cell at 38, is struck. */
+TEST_F(Yard, a_stone_that_bounces_back_past_its_start_meets_what_is_there) {
+    stand(fixture, shape_wall((Vec3){ 38.55f, 20, 0 }, (Vec2){ 0.1f, 2 }, 100), &FRICTIONLESS);
+    BodyId behind = add_elastic(fixture, (Vec3){ 37.9f, 20, HIGH_M }, (Vec3){ 0, 0, 0 });
+    add_elastic(fixture, (Vec3){ 38.2f, 20, HIGH_M }, (Vec3){ 60, 0, 0 });
+    run(fixture, 1);
+    CHECK_REL(velocity(&fixture->base.bodies, behind).x, -60, 1e-3);
+}
+
+/* the struck stone lay still; now it has half a metre to go in the same step, to a stem and to a
+ * third stone in the next cell */
+TEST_F(Yard, a_struck_stone_meets_what_its_new_path_crosses) {
+    const Bodies *b = &fixture->base.bodies;
+    stand(fixture, shape_post((Vec3){ 20.6f, 20, 0 }, 0.025f, 100), &FRICTIONLESS);
+    BodyId at_stem = add_elastic(fixture, (Vec3){ 20.2f, 20, HIGH_M }, (Vec3){ 0, 0, 0 });
+    add_elastic(fixture, (Vec3){ 20, 20, HIGH_M }, (Vec3){ 60, 0, 0 });
+    BodyId struck = add_elastic(fixture, (Vec3){ 29.8f, 40, HIGH_M }, (Vec3){ 0, 0, 0 });
+    BodyId third = add_elastic(fixture, (Vec3){ 30.2f, 40, HIGH_M }, (Vec3){ 0, 0, 0 });
+    add_elastic(fixture, (Vec3){ 29.6f, 40, HIGH_M }, (Vec3){ 60, 0, 0 });
+    run(fixture, 1);
+    CHECK(position(b, at_stem).x < 20.6f);
+    CHECK_NEAR(velocity(b, struck).x, 0, 1e-3);
+    CHECK_REL(velocity(b, third).x, 60, 1e-3);
+}
+
+/* a block a metre tall thrown under a beam at 0.8 m: its head is stopped */
+TEST_F(Yard, a_tall_body_hits_what_only_its_head_reaches) {
+    stand(fixture, shape_wall((Vec3){ 22, 20, HIGH_M + 0.7f }, (Vec2){ 0.1f, 2 }, 1),
+          &SURFACE_WOOD);
+    BodySpawn block = body_spawn_sphere((Vec3){ 20, 20, HIGH_M + 0.1f }, 0.1f, 5);
+    block.height_m = 1;
+    block.vel_mps.x = 20;
+    BodyId id = bodies_add(&fixture->base.bodies, &block);
+    run(fixture, 10);
+    CHECK_NEAR(velocity(&fixture->base.bodies, id).x, -10, 1e-3);
+}
+
+/* looking ahead for a meeting walks the step an extra time, but a landing is reported once */
+TEST_F(Yard, a_landing_beside_another_stone_is_one_impact) {
+    throw_stone(fixture, (Vec3){ 20.15f, 20, R }, (Vec3){ 0, 0, 0 });
+    throw_stone(fixture, (Vec3){ 20, 20, 0.1f }, (Vec3){ 0, 0, -10 });
+    run(fixture, 1);
+    CHECK_INT(fixture->base.bodies.impact_count, 1);
+}
+
 /* a metre behind the post is not at the post, however it looks from the side */
 TEST_F(Yard, a_stone_that_passes_behind_a_post_flies_on) {
     stand(fixture, shape_post((Vec3){ 22, 20, 0 }, 0.15f, 100), &SURFACE_WOOD);

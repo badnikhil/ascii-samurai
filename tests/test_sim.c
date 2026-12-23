@@ -240,8 +240,10 @@ TEST_F(SmallSims, set_hero_refuses_an_index_that_is_no_entity) {
     sim_set_hero(sim, hero + 1);
     CHECK_INT(sim->hero_entity, SIM_NO_HERO);
     sim_set_hero(sim, hero);
+    CHECK_INT(sim->bodies.count, 1); /* her body, once */
     sim_set_hero(sim, -3);
     CHECK_INT(sim->hero_entity, SIM_NO_HERO);
+    CHECK_INT(sim->bodies.count, 0);
 }
 
 /* Where the hero is, worked out by hand, and the recorded hash of the bodies. Not of the whole
