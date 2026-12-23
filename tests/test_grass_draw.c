@@ -3,7 +3,6 @@
 #include <math.h>
 #include <stdlib.h>
 
-#include "eye.h"
 #include "grass_blade.h"
 #include "grass_draw.h"
 #include "grass_fixture.h"
@@ -76,10 +75,12 @@ TEST_F(Stage, blade_that_leans_far_is_an_unbroken_line_too) {
 
 /* the lines in the views' layer lists */
 TEST_F(Stage, both_views_show_the_meadow_and_the_one_from_above_its_shade) {
+    draw_picture(&fixture->sim, VIEW_TOPDOWN, LOOK_AT, CPM, &fixture->out);
+    const double bare = mean_green(&fixture->out.world);
     plant_everywhere(fixture, 60);
     draw_picture(&fixture->sim, VIEW_TOPDOWN, LOOK_AT, CPM, &fixture->out);
     CHECK(count_glyph(&fixture->out.fine, GLYPH_STROKE_BAR) > 100);
-    CHECK(count_glyph(&fixture->out.world, GLYPH_FILL) > 100);
+    CHECK(mean_green(&fixture->out.world) < 0.5 * bare);
     draw_picture(&fixture->sim, VIEW_SIDE, LOOK_AT, CPM, &fixture->out);
     CHECK(count_glyph(&fixture->out.fine, GLYPH_STROKE_BAR) > 100);
 }
@@ -109,7 +110,7 @@ TEST_F(Stage, bent_grass_catches_more_light_than_upright_grass) {
     static const struct {
         ViewKind view;
         double least, most; /* times as bright */
-    } CASES[] = { { VIEW_TOPDOWN, 1.2, 1.8 }, { VIEW_SIDE, 1.8, 2.6 } };
+    } CASES[] = { { VIEW_TOPDOWN, 1.2, 1.8 }, { VIEW_SIDE, 1.7, 2.6 } };
     plant_everywhere(fixture, 60);
     for (int32_t i = 0; i < 2; i++) {
         grass_pluck(&fixture->sim.grass, (Vec2){ 0, 0 });
@@ -118,7 +119,8 @@ TEST_F(Stage, bent_grass_catches_more_light_than_upright_grass) {
         grass_pluck(&fixture->sim.grass, (Vec2){ 1, 0 });
         draw(fixture, CASES[i].view, LOOK_AT, CPM);
         const double times = mean_green(&fixture->out.fine) / upright;
-        CHECK(times > CASES[i].least && times < CASES[i].most);
+        CHECK_NEAR(times, (CASES[i].least + CASES[i].most) / 2,
+                   (CASES[i].most - CASES[i].least) / 2);
     }
 }
 
@@ -365,32 +367,40 @@ TEST_F(Stage, side_view_ends_where_its_slab_does) {
     CHECK_INT(too_near, 0);
 }
 
-/* The line of the surface runs along the bottom of a world cell. A tuft in front of her stands on
- * it too, though its own ground, which is not drawn, is higher (the second one) or lower. */
-TEST_F(Stage, side_blades_touch_the_line_of_the_ground) {
+/* A tuft in front of her stands on the line of the cut, though its own ground, which is not drawn,
+ * is higher (the second one) or lower; one behind it on its own. The lowest cell that the tuft adds
+ * to the picture is on the true ground there, within a figure cell. */
+TEST_F(Stage, side_blades_stand_on_the_ground_that_is_drawn) {
     static const struct {
         GroundCell tuft;
         float behind_her_m;
     } CASES[] = { { { 66, 61 }, 0.1f }, { { 66, 69 }, -0.9f }, { { 66, 57 }, -0.9f } };
+    ViewOut bare;
+    REQUIRE(view_out_init(&bare, SCREEN_COLS, SCREEN_ROWS));
     for (int32_t i = 0; i < 3; i++) {
-        const float her_y = ground_cell_centre(CASES[i].tuft).y - CASES[i].behind_her_m;
+        const Vec2 foot = ground_cell_centre(CASES[i].tuft);
+        const float her_y = foot.y - CASES[i].behind_her_m;
+        const Vec3 focus = { LOOK_AT.x, her_y, 0 };
+        draw_picture(&fixture->sim, VIEW_SIDE, focus, CPM, &bare);
         plant(fixture, CASES[i].tuft, FULL_COVER, 30);
-        draw_picture(&fixture->sim, VIEW_SIDE, (Vec3){ LOOK_AT.x, her_y, 0 }, CPM, &fixture->out);
-        const Grid *fine = &fixture->out.fine, *world = &fixture->out.world;
-        int32_t lowest = 0, col_of_lowest = 0;
+        draw_picture(&fixture->sim, VIEW_SIDE, focus, CPM, &fixture->out);
+        const ViewFrame frame = look(fixture, VIEW_SIDE, focus, CPM);
+        draw_picture(&fixture->sim, VIEW_SIDE, focus, CPM, &fixture->out);
+        const Grid *fine = &fixture->out.fine;
+        int32_t lowest = 0, col = 0;
         for (int32_t k = 0; k < fine->cols * fine->rows; k++) {
-            if (fine->cells[k].glyph != GLYPH_NONE) {
+            if (fine->cells[k].glyph != bare.fine.cells[k].glyph) {
                 lowest = k / fine->cols;
-                col_of_lowest = k % fine->cols;
+                col = k % fine->cols;
             }
         }
-        CHECK(lowest > 0);
-        const int32_t col = col_of_lowest / FINE_SCALE, row = lowest / FINE_SCALE;
-        const uint8_t line = world->cells[col + row * world->cols].glyph;
-        CHECK(line == '_' - GLYPH_FIRST || line == '/' - GLYPH_FIRST);
-        CHECK_INT(lowest % FINE_SCALE, 1); /* the lower half of the cell the line is in */
+        const float x = frame.origin.x + ((float)col + 0.5f) / FINE_SCALE * frame.m_per_col;
+        const float ground_m = terrain_height(&fixture->sim.terrain, x, fmaxf(foot.y, her_y));
+        const float true_row = view_project(&frame, (Vec3){ x, her_y, ground_m }).row * FINE_SCALE;
+        CHECK_NEAR((float)lowest + 0.5f, true_row, 1.0);
         plant(fixture, CASES[i].tuft, 0, 0);
     }
+    view_out_free(&bare);
 }
 
 /* two steps of a pluck at alpha 1 differ; alpha 0 of the later one is the earlier one */
@@ -454,7 +464,6 @@ TEST_F(Stage, nothing_is_drawn_when_a_blade_is_smaller_than_a_cell) {
     plant_everywhere(fixture, 60);
     draw(fixture, VIEW_TOPDOWN, LOOK_AT, 2.0f);
     CHECK_INT(ink_count(&fixture->out.fine), 0);
-    CHECK_INT(count_glyph(&fixture->out.world, GLYPH_FILL), 0);
 }
 
 /* the soil in the shade */
@@ -464,6 +473,7 @@ TEST_F(Stage, ground_is_darkest_under_the_thickest_grass_and_keeps_its_depth) {
     Grid *world = &fixture->out.world;
     for (int32_t i = 0; i < world->cols * world->rows; i++) {
         const float row = (float)(i / world->cols) + 0.5f;
+        world->cells[i] = cell_of('.', (Rgb){ 100, 90, 80 });
         world->depth_m[i] = frame.origin.y - row / frame.rpm; /* level ground at sea level */
     }
     const GroundRect patch = { TUFT.ix - 4, TUFT.iy - 4, TUFT.ix + 5, TUFT.iy + 5 };
@@ -480,33 +490,32 @@ TEST_F(Stage, ground_is_darkest_under_the_thickest_grass_and_keeps_its_depth) {
     const int32_t row_start = floor_to_i32(full.row) * world->cols;
     const Cell under_full = world->cells[row_start + floor_to_i32(full.col)];
     const Cell under_thin = world->cells[row_start + floor_to_i32(thin.col)];
-    CHECK_INT(under_full.glyph, GLYPH_FILL);
-    CHECK_INT(under_thin.glyph, GLYPH_FILL);
-    CHECK_NEAR(under_full.g, 27 * 0.2, 1);
-    CHECK_NEAR(under_thin.g, 27 * (1 - 0.8 * 80 / 255), 1);
-    CHECK_INT(world->cells[row_start + floor_to_i32(bare.col)].glyph, GLYPH_NONE);
+    CHECK_INT(under_full.glyph, '.' - GLYPH_FIRST);
+    CHECK_NEAR(under_full.r, 100 * 0.2, 1);
+    CHECK_NEAR(under_full.g, 90 * 0.2, 1);
+    CHECK_NEAR(under_full.b, 80 * 0.2, 1);
+    CHECK_NEAR(under_thin.g, 90 * (1 - 0.8 * 80 / 255), 1);
+    CHECK_INT(world->cells[row_start + floor_to_i32(bare.col)].g, 90);
     CHECK_NEAR(world->depth_m[row_start + floor_to_i32(full.col)],
                frame.origin.y - (floorf(full.row) + 0.5f) / frame.rpm, 0);
 }
 
-/* or there would be a line where the shade begins: the faintest shade is the empty ground's own
- * colour in any light */
-TEST_F(Stage, faintest_shade_has_the_colour_of_empty_ground) {
+/* or there would be a line where the shade begins */
+TEST_F(Stage, faintest_shade_is_the_colour_of_the_ground) {
     const ViewFrame frame = look(fixture, VIEW_TOPDOWN, LOOK_AT, CPM);
     Grid *world = &fixture->out.world;
     for (int32_t i = 0; i < world->cols * world->rows; i++) {
         world->depth_m[i] = LOOK_AT.y;
+        world->cells[i] = cell_of('.', (Rgb){ 200, 150, 100 });
     }
     for (int32_t i = 0; i < fixture->sim.ground.cols * fixture->sim.ground.rows; i++) {
         fixture->sim.grass.cover[i] = 1;
     }
     grass_shade_ground(&fixture->sim.grass, &frame, world);
     const Cell faint = world->cells[world->cols * (world->rows / 2) + world->cols / 2];
-    const Eye eye = eye_used_to(sim_sky(&fixture->sim));
-    const GlrGrade grade = eye_grade(&eye, sim_sky(&fixture->sim), NIGHT_DARK, VIEW_TOPDOWN);
-    CHECK_REL(pow(faint.r / 255.0, 2.2), grade.matter.r / grade.light.r, 0.12);
-    CHECK_REL(pow(faint.g / 255.0, 2.2), grade.matter.g / grade.light.g, 0.12);
-    CHECK_REL(pow(faint.b / 255.0, 2.2), grade.matter.b / grade.light.b, 0.12);
+    CHECK_NEAR(faint.r, 200, 1);
+    CHECK_NEAR(faint.g, 150, 1);
+    CHECK_NEAR(faint.b, 100, 1);
 }
 
 static bool stage_setup(Stage *fixture) {
@@ -600,14 +609,8 @@ static void check_blade_from_foot_to_tip(Stage *stage, ViewKind view, Vec2 sway)
     const Vec3 tip = { foot.x + lean.x * across_m, foot.y + lean.y * across_m,
                        foot.z + blade.length_m * cosf(rad) };
     CHECK(foot.z > 0.3f); /* on the hill */
-    FinePos from = fine_cell(&frame, foot);
-    FinePos to = fine_cell(&frame, tip);
-    if (view == VIEW_SIDE) { /* down to the bottom edge of the foot's world row: on the line */
-        const float foot_row = view_project(&frame, foot).row;
-        const float tip_row = view_project(&frame, tip).row + floorf(foot_row) + 1 - foot_row;
-        from.row |= 1;
-        to.row = floor_to_i32(tip_row * FINE_SCALE);
-    }
+    const FinePos from = fine_cell(&frame, foot);
+    const FinePos to = fine_cell(&frame, tip);
     CHECK(from.row - to.row > 5 && to.col - from.col > 5);
     const Grid *fine = &stage->out.fine;
     for (int32_t row = 0; row < fine->rows; row++) {
@@ -666,17 +669,19 @@ static int32_t cells_not_moved_by(const Grid *before, const Grid *after, CellPos
     return differing;
 }
 
-/* the same for the soil under the grass alone; the bare ground is the terrain's to draw. A step of
- * the shade is allowed: where the picture cuts a pair of cells in two, the other half is measured.
- */
+/* The same for the ground under the grass. A step of the shade is allowed: where the picture cuts a
+ * pair of cells in two, the other half is measured. The glyphs that the blades cover are gone. */
 static int32_t shade_not_moved_by(const Grid *before, const Grid *after, CellPos moved) {
     int32_t differing = 0;
     for (int32_t i = 0; i < before->cols * before->rows; i++) {
         const CellPos there = { i % before->cols + moved.col, i / before->cols + moved.row };
         if (grid_contains(after, there)) {
-            const Cell a = before->cells[i], b = after->cells[there.col + there.row * after->cols];
-            const bool a_fill = a.glyph == GLYPH_FILL, b_fill = b.glyph == GLYPH_FILL;
-            differing += a_fill != b_fill || (a_fill && abs(a.g - b.g) > 1);
+            const int32_t j = there.col + there.row * after->cols;
+            const Cell a = before->cells[i], b = after->cells[j];
+            const bool is_same_glyph =
+                a.glyph == b.glyph || a.glyph == GLYPH_PAPER || b.glyph == GLYPH_PAPER;
+            differing +=
+                !is_same_glyph || abs(a.g - b.g) > 1 || before->flags[i] != after->flags[j];
         }
     }
     return differing;

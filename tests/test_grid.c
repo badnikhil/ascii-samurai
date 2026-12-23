@@ -132,7 +132,7 @@ TEST_F(DeepGrid, nearer_write_replaces_the_flags_and_a_farther_one_leaves_them) 
 /* grass before a hill, in either order: the hill still fills the cell, and nothing else is kept */
 TEST_F(DeepGrid, solid_cell_stays_solid_behind_something_thin) {
     Grid *g = &fixture->grid;
-    FlaggedCell hill = { cell_of(':', INK), CELL_SOLID | CELL_EMISSIVE };
+    FlaggedCell hill = { cell_of(':', INK), (uint8_t)(CELL_SOLID | CELL_EMISSIVE | cell_paper(9)) };
     Cell blade = cell_of('|', INK);
     grid_put_flagged(g, (CellPos){ 0, 0 }, 9.0f, hill);
     grid_put_depth(g, (CellPos){ 0, 0 }, 3.0f, blade);

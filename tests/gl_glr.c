@@ -90,9 +90,9 @@ TEST(atlas_file_round_trips_its_size_and_bits) {
     atlas_free(&read);
 }
 
-/* the atlases the game loads: a line of strokes has no gap from one cell to the next, and a fill
- * covers its whole cell */
-TEST(baked_strokes_reach_both_edges_of_their_cell_and_a_fill_all_of_it) {
+/* the atlases the game loads: a line of strokes has no gap from one cell to the next, and paper
+ * has no ink */
+TEST(baked_strokes_reach_both_edges_of_their_cell_and_paper_has_no_ink) {
     static const char *const PATHS[] = { "assets/atlas_3x6.raw", "assets/atlas_6x12.raw" };
     for (int32_t i = 0; i < 2; i++) {
         Atlas atlas = { 0 };
@@ -106,7 +106,7 @@ TEST(baked_strokes_reach_both_edges_of_their_cell_and_a_fill_all_of_it) {
             CHECK(is_ink(&atlas, GLYPH_STROKE_BACKSLASH, (CellPos){ atlas.cw - 1, last_row }));
             for (int32_t row = 0; row < atlas.ch; row++) {
                 CHECK(ink_in_row(&atlas, GLYPH_STROKE_SLASH, row) > 0);
-                CHECK_INT(ink_in_row(&atlas, GLYPH_FILL, row), atlas.cw);
+                CHECK_INT(ink_in_row(&atlas, GLYPH_PAPER, row), 0);
             }
         }
         atlas_free(&atlas);
@@ -260,6 +260,21 @@ TEST_F(Picture, sky_shows_through_thin_cells_and_not_through_solid_ones) {
     CHECK_NEAR(empty.r, 64, 1);
     CHECK_NEAR(solid.r, 0, 1);
     CHECK_NEAR(solid.g, 64, 1);
+}
+
+/* half of the steps is a quarter of the ink's light: 0.25 rolls off to 0.2008, 123 of 255. It stays
+ * under a figure's thin cell, and the plain dark earth round it is not in it */
+TEST_F(Picture, paper_has_the_colour_of_the_ink_at_the_part_that_the_cell_says) {
+    fixture->lit = true;
+    fixture->grade = (GlrGrade){ .light = { 1, 1, 1 }, .matter = { 0, 0, 1 }, .colour = 1 };
+    const uint8_t half = cell_paper(CELL_PAPER_STEPS / 2);
+    const FlaggedCell sand = { cell_of('.', (Rgb){ SOLID, 0, 0 }), (uint8_t)(CELL_SOLID | half) };
+    grid_put_flagged(&fixture->out.world, (CellPos){ INK_COL, INK_ROW }, 1, sand);
+    Rgb seen;
+    REQUIRE(render_and_read(fixture, INK_CELL, &seen));
+    CHECK_NEAR(seen.r, 123, 1);
+    CHECK_NEAR(seen.g, 0, 1);
+    CHECK_NEAR(seen.b, 0, 1);
 }
 
 /* a lantern in the figure's hand on a night as good as black, and the same cell unlit by itself */

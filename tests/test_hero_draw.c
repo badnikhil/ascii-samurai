@@ -45,15 +45,14 @@ TEST_F(Portrait, she_is_as_tall_as_a_woman_of_1_65_m) {
     CHECK_NEAR(above.bottom - above.top + 1, (TALL_M * 0.7f + 0.1f) * ROWS_PER_M, 1.6);
 }
 
-/* The surface is drawn along the bottom edge of the cell its height is in: 0, a part or nearly all
- * of a cell below it. Her soles are on that line, not in the air over it. */
+/* wherever in a row of the picture the height of the ground lies */
 TEST_F(Portrait, she_stands_on_the_ground_line_of_the_side_view) {
     for (int32_t i = 0; i < 8; i++) {
         const float ground_m = 1 + (float)i / 8 / 8; /* a world row is 1 / 8 m */
         ground_level(&fixture->sim, ground_m);
         draw_her(fixture, VIEW_SIDE, (Vec3){ 60, 50, ground_m }, 0);
         const ScreenPos surface = view_project(&fixture->frame, (Vec3){ 60, 50, ground_m });
-        const float line = (floorf(surface.row) + 1 - fixture->frame.scroll.y) * HERO_SCALE;
+        const float line = (surface.row - fixture->frame.scroll.y) * HERO_SCALE;
         const float soles =
             (float)(ink_box(&fixture->out.hero).bottom + 1) - fixture->hers.scroll.y * HERO_SCALE;
         CHECK_NEAR(soles, line, 0.75);
@@ -142,8 +141,8 @@ TEST_F(Portrait, what_is_off_the_grid_is_not_drawn) {
     const float width_m = (float)grid->cols / HERO_SCALE / CPM;
     const float height_m = (float)grid->rows / ROWS_PER_M;
     const Vec3 corners[] = { { 60, 0, 0.8f + height_m }, { 60 - width_m, 0, 0.8f + height_m } };
-    for (int32_t i = 0; i < 2;
-         i++) { /* her hips are in the bottom left corner, then in the right */
+    /* her hips are in the bottom left corner, then in the right */
+    for (int32_t i = 0; i < 2; i++) {
         ViewFrame hers = fixture->hers;
         hers.origin = corners[i];
         grid_clear(grid);
@@ -177,10 +176,6 @@ static void draw_her(Portrait *p, ViewKind kind, Vec3 at, uint32_t debug_layers)
     p->hers = view_hero_frame(&p->frame);
     grid_clear(&p->out.hero);
     view_draw_hero(&scene, &p->frame, &p->out);
-    if (kind == VIEW_SIDE) { /* on level ground the whole way to the line, as view_draw_hero does */
-        const float row = view_project(&p->frame, at).row;
-        p->hers.origin.z += (floorf(row) + 1 - row) / p->frame.rpm;
-    }
 }
 
 static Box ink_box(const Grid *grid) {

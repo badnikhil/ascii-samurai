@@ -48,12 +48,8 @@
 #define FIXED_BITS 16    /* positions along a stroke: 1/65536 of a cell */
 #define FULL_SHADE 256   /* shades are fixed point: this is 1 */
 
-/* the bare ground's own colour where nothing is drawn (eye.c), and how much of its light the grass
- * over it takes away. The shade is painted in this colour whatever the ground's is: once snow or
- * ash colour the ground, darken what is there instead. */
-static const Rgb SOIL_COLOUR = { 28, 27, 24 };
+/* how much of the light on the ground the grass over it takes away */
 #define CANOPY_SHADE 0.8f
-#define SOIL_SHADES 256 /* one per value of the cover field */
 
 typedef struct {
     Rgb colour;
@@ -99,7 +95,6 @@ typedef struct {
     float width[BATCH_BLADES], brightness[BATCH_BLADES];
     /* stand_on_ground, and in the side view stand_in_side_view */
     float ground_m[BATCH_BLADES];
-    float down_rows[BATCH_BLADES]; /* the blade is drawn this many figure rows below its place */
     uint8_t flags[BATCH_BLADES];
     bool is_out[BATCH_BLADES]; /* of the slab: not drawn */
 } BladeBatch;
@@ -122,8 +117,7 @@ typedef struct { /* cells, in fixed point */
 } Fixed2;
 
 static bool has_blades_to_show(const Grass *grass, const ViewFrame *frame);
-static void shade_row(const Grass *grass, const ViewFrame *frame, Grid *world, int32_t row,
-                      const Cell soil[SOIL_SHADES]);
+static void shade_row(const Grass *grass, const ViewFrame *frame, Grid *world, int32_t row);
 static Canvas canvas_of(const Grass *grass, const Terrain *terrain, const ViewFrame *frame,
                         ViewOut *out);
 static GroundRect cells_in_sight(const Canvas *c);
@@ -151,20 +145,14 @@ void grass_shade_ground(const Grass *grass, const ViewFrame *frame, Grid *world)
     if (!has_blades_to_show(grass, frame)) {
         return;
     }
-    Cell soil[SOIL_SHADES];
-    for (int32_t shade = 0; shade < SOIL_SHADES; shade++) {
-        const float light = 1 - CANOPY_SHADE * (float)shade / (SOIL_SHADES - 1);
-        soil[shade] = cell_glyph(GLYPH_FILL, rgb_scaled(SOIL_COLOUR, light));
-    }
     for (int32_t row = 0; row < world->rows; row++) {
-        shade_row(grass, frame, world, row, soil);
+        shade_row(grass, frame, world, row);
     }
 }
 
 /* One sample for every two cells side by side: together they are as high as they are wide.
  * PERF: 0.30 -> 0.16 ms per frame against a sample for each. */
-static void shade_row(const Grass *grass, const ViewFrame *frame, Grid *world, int32_t row,
-                      const Cell soil[SOIL_SHADES]) {
+static void shade_row(const Grass *grass, const ViewFrame *frame, Grid *world, int32_t row) {
     const GroundRect bounds = ground_bounds(grass->grid);
     const int32_t row_start = row * world->cols;
     const int32_t first = -(frame->origin_col & 1); /* the same pairs wherever the picture begins */
@@ -180,8 +168,14 @@ static void shade_row(const Grass *grass, const ViewFrame *frame, Grid *world, i
         const int32_t cover =
             (int32_t)ground_sample_u8(grass->cover, ground_taps(grass->grid, pos));
         if (cover > 0) {
-            world->cells[west] = soil[cover];
-            world->cells[east] = soil[cover];
+            const int32_t light = FULL_SHADE - (int32_t)(CANOPY_SHADE * FULL_SHADE) * cover / 255;
+            Cell *cells = world->cells;
+            const Rgb a = shaded((Rgb){ cells[west].r, cells[west].g, cells[west].b }, light);
+            cells[west] = cell_glyph(cells[west].glyph, a);
+            if (east != west) {
+                const Rgb b = shaded((Rgb){ cells[east].r, cells[east].g, cells[east].b }, light);
+                cells[east] = cell_glyph(cells[east].glyph, b);
+            }
         }
     }
 }
@@ -347,7 +341,6 @@ static void shape_blades(BladeBatch *batch, uint32_t seed, float before_s, float
 static void stand_on_ground(const Canvas *c, BladeBatch *batch) {
     for (int32_t i = 0; i < batch->count; i++) {
         batch->ground_m[i] = terrain_height(c->terrain, batch->foot_x[i], batch->foot_y[i]);
-        batch->down_rows[i] = 0;
         batch->flags[i] = 0;
         batch->is_out[i] = false;
     }
@@ -357,21 +350,16 @@ static bool is_side_view(const ViewFrame *f) {
     return f->row_per_y_m == 0;
 }
 
-/* The side view cuts the ground away in front of her and draws its surface along the bottom edge of
- * the cells that the height in the middle of each column falls in. A blade stands on that line, or
- * there would be sky or earth between them: one behind the cut on the surface of its own ground,
- * one in front of it on the line of the cut. */
+/* The side view cuts the ground away in front of her: a blade there stands on the line of the cut,
+ * not on ground that is not drawn. */
 static void stand_in_side_view(const Canvas *c, BladeBatch *batch) {
     const ViewFrame *f = c->frame;
     for (int32_t i = 0; i < batch->count; i++) {
         const float behind_m = batch->foot_y[i] - f->focus.y;
-        const int32_t col = floor_to_i32((batch->foot_x[i] - f->origin.x) * f->cpm);
-        const Vec3 ground = { view_column_x(f, col), fmaxf(batch->foot_y[i], f->focus.y), 0 };
-        const float ground_m = terrain_height(c->terrain, ground.x, ground.y);
+        const float ground_m =
+            terrain_height(c->terrain, batch->foot_x[i], fmaxf(batch->foot_y[i], f->focus.y));
         const Vec3 foot = { batch->foot_x[i], batch->foot_y[i], ground_m };
-        const float row = view_project(f, foot).row;
         batch->ground_m[i] = ground_m;
-        batch->down_rows[i] = ((float)(floor_to_i32(row) + 1) - row) * FINE_SCALE;
 
         const SlabLook look = view_slab_look(f, foot, batch->tip_up[i]);
         batch->is_out[i] = look.slab == SLAB_OUT;
@@ -393,7 +381,7 @@ static void lay_strokes(StrokeBatch *restrict strokes, const BladeBatch *restric
         const float tip_up = batch->tip_up[i];
         const ScreenPos foot =
             view_project(&f, (Vec3){ batch->foot_x[i], batch->foot_y[i], batch->ground_m[i] });
-        const float col = foot.col * FINE_SCALE, row = foot.row * FINE_SCALE + batch->down_rows[i];
+        const float col = foot.col * FINE_SCALE, row = foot.row * FINE_SCALE;
         const float bend_cols = batch->tip_east[i] * f.cpm * FINE_SCALE;
         const float bend_rows = -batch->tip_north[i] * f.row_per_y_m * FINE_SCALE;
         const float climb_rows = -tip_up * f.row_per_z_m * FINE_SCALE;

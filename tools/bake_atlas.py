@@ -3,7 +3,7 @@
 
 atlas_<cw>x<ch>.raw: "ATL1" + u32 cw, ch, n, then n glyphs of cw*ch bytes (0/255). Glyphs 0..94 are the
 printable ASCII characters 32..126 (index = code - 32); then the box-drawing and block glyphs the HUD uses and
-the strokes, in the order of GLYPHS below (src/grid.h names them: GLYPH_BOX_H .. GLYPH_FILL).
+the strokes, in the order of GLYPHS below (src/grid.h names them: GLYPH_BOX_H .. GLYPH_PAPER).
 DejaVu Sans Mono Bold, 1-bit (Pillow fontmode "1": every lit pixel fully lit, no grey edges) like src/ascii_core.py
 in pixel-story-project; cells below 6x12 are too small for hinting, so they are drawn at 4x and thresholded at 35 % ink.
 """
@@ -15,8 +15,8 @@ OUT = os.path.join(HERE, "..", "assets")
 MONO = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"
 SIZES = ((2, 4), (3, 6), (4, 8), (6, 12), (12, 24))   # the hero, figures, the hero at 12x24, world cells, HUD text
 GLYPHS = [chr(c) for c in range(32, 127)] + list("\u2500\u2502\u250c\u2510\u2514\u2518") + \
-         [chr(c) for c in range(0x2581, 0x2589)] + ["stroke |", "stroke /", "stroke \\", "fill"]
-#        ─ │ ┌ ┐ └ ┘ then ▁ ▂ ▃ ▄ ▅ ▆ ▇ █ then | / \ heavy and joined, the whole cell
+         [chr(c) for c in range(0x2581, 0x2589)] + ["stroke |", "stroke /", "stroke \\", "paper"]
+#        ─ │ ┌ ┐ └ ┘ then ▁ ▂ ▃ ▄ ▅ ▆ ▇ █ then | / \ heavy and joined, no ink
 
 
 def box_glyph(name, cw, ch):
@@ -68,8 +68,8 @@ def atlas(cw, ch):
         if glyph.startswith("stroke "):
             out += stroke_glyph(glyph[-1], cw, ch).tobytes()
             continue
-        if glyph == "fill":
-            out += b"\xff" * (cw * ch)
+        if glyph == "paper":
+            out += bytes(cw * ch)
             continue
         im = Image.new("L", (cw * ss, ch * ss), 0)
         d = ImageDraw.Draw(im); d.fontmode = "1" if ss == 1 else "L"

@@ -231,10 +231,12 @@ static int32_t lowest_ink(const Grid *grid) {
     return i / grid->cols;
 }
 
+/* of the figures */
 static int32_t ink_count(const Grid *grid) {
     int32_t ink = 0;
     for (int32_t i = 0; i < grid->cols * grid->rows; i++) {
-        ink += grid->cells[i].glyph != GLYPH_NONE;
+        const uint8_t glyph = grid->cells[i].glyph;
+        ink += glyph != GLYPH_NONE && !is_ground_on_figure_grid(glyph);
     }
     return ink;
 }
@@ -254,8 +256,8 @@ static int32_t world_ink_behind_her(const ViewOut *out) {
                 covered += grid_contains(hero, at) &&
                            hero->cells[at.col + at.row * hero->cols].glyph != GLYPH_NONE;
             }
-            ink += covered == across * across &&
-                   world->cells[col + row * world->cols].glyph != GLYPH_NONE;
+            const uint8_t glyph = world->cells[col + row * world->cols].glyph;
+            ink += covered == across * across && glyph != GLYPH_NONE && glyph != GLYPH_PAPER;
         }
     }
     return ink;

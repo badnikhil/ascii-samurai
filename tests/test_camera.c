@@ -317,8 +317,7 @@ TEST_F(Play, view_switch_leaves_her_where_she_is_and_then_glides_to_her_row) {
     CHECK_INT(fixture->scene.view, VIEW_SIDE);
     OnScreen at_once = hero_on_screen(fixture, 0);
     CHECK_NEAR(at_once.left, before.left, 0.5f);
-    /* the side view draws the ground she stands on a row of the world lower */
-    CHECK_NEAR(at_once.bottom, before.bottom + HERO_SCALE, 0.75f);
+    CHECK_NEAR(at_once.bottom, before.bottom, 0.75f);
     play(fixture, LONG_STEPS);
     OnScreen after = hero_on_screen(fixture, 1);
     CHECK_NEAR(after.left, before.left, EPS_CELLS);

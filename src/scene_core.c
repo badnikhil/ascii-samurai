@@ -1,4 +1,4 @@
-/* scene core: level checker ground with one hill, and three solid things to walk around near the
+/* scene core: level ground with one hill, and three solid things to walk around near the
  * start. */
 #include "scene_list.h"
 

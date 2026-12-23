@@ -11,8 +11,7 @@
 #include "view_topdown.h"
 
 #define FIGURE_MIN_CELLS 3
-#define GROUND_LINE_COLS 16 /* a stride of the ground line around her feet */
-#define SIGHT_ROUNDS 3      /* more rounds save hardly a row */
+#define SIGHT_ROUNDS 3 /* more rounds save hardly a row */
 #define TOPDOWN_HERO_ROW 0.5f
 /* Where in a cell of her grid the hero's feet are. Not near an edge, or rounding would move her
  * by a cell now and then; and a whole number of pixels at every cell size there are glyphs for, so
@@ -38,7 +37,6 @@ typedef struct { /* another layer of the picture, seen from the cells of the her
     float slack_m;  /* so much nearer than she it has to be to hide her */
 } LayerUnder;
 
-static float ground_line_below_m(const Terrain *t, const ViewFrame *f);
 static void draw_frame(ViewKind kind, const ViewScene *scene, const ViewFrame *frame, ViewOut *out);
 static void move_grid(ViewFrame *f, Vec2 cells);
 static LayerUnder layer_under(const ViewOut *out, const Grid *grid, int32_t scale, float slack_m);
@@ -74,14 +72,21 @@ bool view_out_init(ViewOut *out, int32_t cols, int32_t rows) {
         view_out_free(out);
         return false;
     }
-    out->height_rows = calloc((size_t)HEIGHT_ROWS * (size_t)out->world.cols, sizeof(float));
-    out->top_rows = calloc((size_t)out->world.cols, sizeof(int32_t));
-    out->x_cells = calloc((size_t)out->world.cols, sizeof(int32_t));
-    if (!out->height_rows || !out->top_rows || !out->x_cells) {
+    out->top_rows = calloc((size_t)out->world.cols, sizeof *out->top_rows);
+    out->ground_palette = malloc(sizeof *out->ground_palette);
+    out->behind_palette = malloc(sizeof *out->behind_palette);
+    if (!out->top_rows || !out->ground_palette || !out->behind_palette) {
         fprintf(stderr, "view: cannot allocate the ground pass scratch\n");
         view_out_free(out);
         return false;
     }
+    if (!ground_sheet_init(&out->ground_sheet, out->world.cols) ||
+        !ground_sheet_init(&out->cut_sheet, out->world.cols)) {
+        view_out_free(out);
+        return false;
+    }
+    ground_palette_make(out->ground_palette);
+    ground_behind_make(out->behind_palette);
     return true;
 }
 
@@ -90,12 +95,14 @@ void view_out_free(ViewOut *out) {
     grid_free(&out->fine);
     grid_free(&out->hero);
     grid_free(&out->sky);
-    free(out->height_rows);
+    ground_sheet_free(&out->ground_sheet);
+    ground_sheet_free(&out->cut_sheet);
     free(out->top_rows);
-    free(out->x_cells);
-    out->height_rows = NULL;
+    free(out->ground_palette);
+    free(out->behind_palette);
     out->top_rows = NULL;
-    out->x_cells = NULL;
+    out->ground_palette = NULL;
+    out->behind_palette = NULL;
 }
 
 /* the horizontal half is the same in every view; the table row adds the vertical half */
@@ -173,30 +180,12 @@ void view_draw_hero(const ViewScene *scene, const ViewFrame *frame, ViewOut *out
     if (scene->sim->hero_entity == SIM_NO_HERO) {
         return;
     }
-    ViewFrame hers = view_hero_frame(frame);
-    if (frame->row_per_y_m == 0) { /* the side view */
-        hers.origin.z += ground_line_below_m(&scene->sim->terrain, frame);
-    }
+    const ViewFrame hers = view_hero_frame(frame);
     if (scene->debug_layers & DEBUG_LAYER_BONES) {
         hero_draw_bones(&scene->sim->gait, &hers, &out->hero);
     } else {
         hero_draw(&scene->sim->gait, &hers, &out->hero);
     }
-}
-
-/* The side view draws the surface along the bottom edge of the cells its height falls in, up to a
- * cell too low, and on a slope in steps. She stands on that line: lower by what it is on average
- * around her, which changes smoothly as she walks. */
-static float ground_line_below_m(const Terrain *t, const ViewFrame *f) {
-    const float first_col = (f->focus.x - f->origin.x) * f->cpm - GROUND_LINE_COLS / 2.0f;
-    float rows = 0;
-    for (int32_t i = 0; i < GROUND_LINE_COLS; i++) {
-        const float x = f->origin.x + (first_col + (float)i) * f->m_per_col;
-        const ScreenPos surface =
-            view_project(f, (Vec3){ x, f->focus.y, terrain_height(t, x, f->focus.y) });
-        rows += 1 - grid_snap(surface.row).scroll;
-    }
-    return rows / GROUND_LINE_COLS / f->rpm;
 }
 
 static void draw_frame(ViewKind kind, const ViewScene *scene, const ViewFrame *frame,
@@ -345,9 +334,9 @@ static void resolve_row(Grid world, Grid fine, int32_t row) {
             }
             continue;
         }
-        const uint8_t glyph = world.cells[i].glyph;
-        /* a fill is no ink but what shows between the strokes of the figures in front of it */
-        if (glyph != GLYPH_NONE && glyph != GLYPH_FILL) {
+        if (world.flags[i] & CELL_PAPER) {
+            world.cells[i].glyph = GLYPH_PAPER; /* it shows between the strokes in front of it */
+        } else if (world.cells[i].glyph != GLYPH_NONE) {
             clear_cell(world, i);
         }
     }
