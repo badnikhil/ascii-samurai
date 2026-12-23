@@ -144,8 +144,10 @@ go, she stops from a walk in 0.4 s and from a run in 0.9 s. A key that is only t
 towards what is behind her it turns her on the spot. Shift held is a steady run, tapped twice and held a sprint. The
 opposite key first slows a run on its line; held, it takes her round in a bow 1.4 m wide, and at a walk she turns where
 she is. Uphill she gets slower (half her speed at 10 degrees, a quarter at 20), a slight slope down is the fastest, and
-steep ones she takes with care. Where the ground is steeper than grass holds (33 degrees) she slides. In the air
-nothing pushes her. Stones that hit her push her a little, and what she runs into feels her weight and she feels its.
+steep ones she takes with care. Where the ground is steeper than grass holds (33 degrees) she slides. Rock like that is
+a wall to her: she stops before it and leans in, or goes along it when the key points a little to one side; at a run
+she gets up as far as her speed carries her and slips back. In the air nothing pushes her. Stones that hit her push
+her a little, and what she runs into feels her weight and she feels its.
 
 `walk_speed=1.35`, `run_speed=4.5` and `sprint_speed=6.5` are her speeds in m/s; the settings screen has them too, and a
 sprint no faster than the run turns it off. The full panel (F1) shows how fast she goes. `./game --scene slope --debug`
