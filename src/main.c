@@ -124,8 +124,10 @@ static bool parse_value_arg(App *app, const char *key, const char *value) {
         return true;
     }
     if (!strcmp(key, "--almanac")) {
-        a->almanac_day = atoi(value);
-        return a->almanac_day >= 1 && a->almanac_day <= ALMANAC_LAST_DAY;
+        char *end;
+        long day = strtol(value, &end, 10);
+        a->almanac_day = (int32_t)day;
+        return *end == '\0' && day >= 1 && day <= ALMANAC_LAST_DAY;
     }
     if (!strcmp(key, "--seed")) {
         s->seed = (uint32_t)atoi(value);
