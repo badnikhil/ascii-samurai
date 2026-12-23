@@ -60,10 +60,10 @@ game-debug: $(call objects,debug,src/main.c $(ENGINE)) | $(ATLAS)
 
 debug: game-debug
 
-build/release/test: $(call objects,release,tests/check.c $(TESTS) $(GL_TESTS) $(ENGINE))
+build/release/test: $(call objects,release,tests/check.c $(TESTS) $(GL_TESTS) $(ENGINE)) | $(ATLAS)
 	$(CC) $(RELEASE) -o $@ $^ $(LDLIBS)
 
-build/debug/test: $(call objects,debug,tests/check.c $(TESTS) $(GL_TESTS) $(ENGINE))
+build/debug/test: $(call objects,debug,tests/check.c $(TESTS) $(GL_TESTS) $(ENGINE)) | $(ATLAS)
 	$(CC) $(DEBUG) -o $@ $^ $(LDLIBS)
 
 # Linking this is the check: the headless tests and the modules they cover must build

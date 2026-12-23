@@ -1,3 +1,7 @@
 # SDL starts a D-Bus session each time it is initialised and libdbus keeps a few KB of it;
 # the GL tests open the hidden window once per test. Not our allocations.
 leak:libdbus-1.so
+# The offscreen window of gl_main.c is made through EGL, whose driver keeps about 100 bytes per
+# context and is unloaded again, so its frames have no name. This is the caller; it allocates
+# nothing itself.
+leak:open_window_and_context

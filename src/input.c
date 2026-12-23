@@ -9,19 +9,18 @@
 #include "input_script.h"
 
 #define KEY_SETTING_PREFIX "key_"
-#define DEADZONE_SETTING "pad_deadzone"
 #define NO_KEYS_VALUE "none"
 #define KEY_LIST_SEPARATOR ","
 #define KEY_PAD_FIRST KEY_PAD_A
 #define ACTION_DEFAULT_KEYS 3
 #define STICK_DEADZONE_DEFAULT 0.24f /* XInput's left-stick dead zone, 7849 of 32767 */
-#define STICK_DEADZONE_MAX 0.9f
-#define TRIGGER_PRESS_PULL 0.6f /* apart, so a finger resting near half pull cannot chatter */
+#define TRIGGER_PRESS_PULL 0.6f      /* apart, so a finger resting near half pull cannot chatter */
 #define TRIGGER_RELEASE_PULL 0.4f
 /* Two full taps. A frame at 30 Hz holds at most a tap and a half from a human hand; more
  * only arrive across a stall, and replaying those for seconds afterwards would be worse
  * than merging them. */
 #define MAX_PENDING_EDGES 4
+#define FRAME_KEYS_MAX 8 /* the menu misses any beyond these; no hand presses more */
 
 typedef struct {
     const char *name;
@@ -42,11 +41,11 @@ static const ActionRow ACTIONS[ACT_COUNT] = {
     [ACT_THROW] = { "throw", { KEY_F, KEY_PAD_RSHOULDER } },
     [ACT_CROUCH] = { "crouch", { KEY_C, KEY_PAD_LSHOULDER } },
     [ACT_SIT] = { "sit", { KEY_X, KEY_PAD_LSTICK } },
-    [ACT_MENU] = { "menu", { KEY_TAB, KEY_PAD_START } },
+    [ACT_PAUSE] = { "pause", { KEY_ESCAPE, KEY_PAD_START } },
     [ACT_VIEW] = { "view", { KEY_V, KEY_PAD_BACK } },
     [ACT_ZOOM] = { "zoom", { KEY_Z, KEY_PAD_RSTICK } },
     [ACT_FULLSCREEN] = { "fullscreen", { KEY_F11 } },
-    [ACT_QUIT] = { "quit", { KEY_ESCAPE } },
+    [ACT_QUIT] = { "quit", { KEY_NONE } }, /* the pause menu and the window's X */
     [ACT_DEBUG_HUD] = { "debug_hud", { KEY_F1 } },
 };
 
@@ -72,6 +71,8 @@ struct InputState {
                                          alternate, so a count is the whole queue */
     bool step_held[ACT_COUNT];        /* what the last step reported */
     bool frame_pressed[ACT_COUNT];
+    Key frame_keys[FRAME_KEYS_MAX];
+    int32_t frame_key_count;
     float pad_axis[PAD_AXIS_COUNT];
     Vec2 aim;
     uint32_t throw_held_steps;
@@ -80,7 +81,6 @@ struct InputState {
     const InputScript *playing; /* borrowed; NULL = the keys decide */
 };
 
-static bool parse_deadzone(InputConfig *config, const char *value);
 static void unbind_action(InputConfig *config, Action action);
 static bool default_keys_are_free(const InputConfig *config, Action action);
 static void bind_default_keys(InputConfig *config, Action action);
@@ -107,20 +107,16 @@ void input_config_defaults(InputConfig *config) {
     config->stick_deadzone = STICK_DEADZONE_DEFAULT;
 }
 
-bool input_config_owns(const char *key) {
-    return !strncmp(key, KEY_SETTING_PREFIX, strlen(KEY_SETTING_PREFIX)) ||
-           !strncmp(key, DEADZONE_SETTING, strlen(DEADZONE_SETTING));
+Action input_config_action(const char *setting) {
+    size_t prefix_chars = strlen(KEY_SETTING_PREFIX);
+    if (strncmp(setting, KEY_SETTING_PREFIX, prefix_chars) != 0) {
+        return ACT_COUNT;
+    }
+    return input_action_from_name(setting + prefix_chars);
 }
 
 bool input_config_parse(InputConfig *config, const char *key, const char *value) {
-    if (!strcmp(key, DEADZONE_SETTING)) {
-        return parse_deadzone(config, value);
-    }
-    size_t prefix_chars = strlen(KEY_SETTING_PREFIX);
-    if (strncmp(key, KEY_SETTING_PREFIX, prefix_chars) != 0) {
-        return false;
-    }
-    Action action = input_action_from_name(key + prefix_chars);
+    Action action = input_config_action(key);
     if (action == ACT_COUNT) {
         return false;
     }
@@ -170,6 +166,7 @@ void input_destroy(InputState *state) {
 
 void input_begin_frame(InputState *state) {
     memset(state->frame_pressed, 0, sizeof state->frame_pressed);
+    state->frame_key_count = 0;
 }
 
 void input_key_down(InputState *state, Key key) {
@@ -177,6 +174,9 @@ void input_key_down(InputState *state, Key key) {
         return;
     }
     state->key_down[key] = true;
+    if (state->frame_key_count < FRAME_KEYS_MAX) {
+        state->frame_keys[state->frame_key_count++] = key;
+    }
     Action action = (Action)state->config.action_of_key[key];
     if (action != ACT_COUNT) {
         action_goes_down(state, action);
@@ -221,10 +221,17 @@ void input_tap(InputState *state, Action action) {
 }
 
 /* edges alternate, so an even count is whole taps and an odd one is taps plus one change */
-void input_forget_taps(InputState *state) {
+void input_forget_presses(InputState *state) {
     for (int32_t action = 0; action < ACT_COUNT; action++) {
-        state->pending_edges[action] &= 1;
+        bool changed = state->pending_edges[action] & 1;
+        bool pressed = changed && !state->step_held[action];
+        state->pending_edges[action] = changed && !pressed;
+        state->step_held[action] = state->step_held[action] || pressed;
     }
+}
+
+Key input_frame_key(const InputState *state, int32_t nth) {
+    return nth < state->frame_key_count ? state->frame_keys[nth] : KEY_NONE;
 }
 
 bool input_frame_pressed(const InputState *state, Action action) {
@@ -249,17 +256,6 @@ void input_record_to(InputState *state, InputScript *script) {
 void input_play_from(InputState *state, const InputScript *script) {
     state->playing = script;
     state->steps_taken = 0;
-}
-
-static bool parse_deadzone(InputConfig *config, const char *value) {
-    char *end;
-    float deadzone = strtof(value, &end);
-    if (end == value || *end || !(deadzone >= 0.0f && deadzone <= STICK_DEADZONE_MAX)) {
-        config->stick_deadzone = STICK_DEADZONE_DEFAULT;
-        return false; /* the negated test also rejects NaN */
-    }
-    config->stick_deadzone = deadzone;
-    return true;
 }
 
 static void unbind_action(InputConfig *config, Action action) {

@@ -25,14 +25,14 @@
 const Rgb HUD_GOOD = { 90, 205, 110 };
 const Rgb HUD_WARN = { 240, 190, 70 };
 const Rgb HUD_BAD = { 245, 80, 70 };
-static const Rgb PLATE = { 6, 8, 12 }; /* added to 30 % of the world behind the panel */
 static const Rgb BORDER = { 125, 135, 155 };
 static const Rgb HEADING = { 255, 170, 60 };
 static const Rgb LABEL = { 135, 140, 155 };
 static const Rgb VALUE = { 225, 228, 236 };
 static const Rgb LEGEND = { 120, 125, 140 };
+static const Cell PLATE = { GLYPH_PLATE, 0, 0, 0 };
 static const char *LEGEND_TEXT = "WASD move   Shift run   Space jump   F throw   V view   Z zoom   "
-                                 "F1 hud   F11 fullscreen   Esc quit";
+                                 "F1 hud   F11 fullscreen   Esc menu";
 
 typedef struct { /* where the full panel is being drawn */
     Grid *g;
@@ -99,6 +99,11 @@ void hud_draw(Grid *g, HudMode mode, const HudStats *s, const HudInfo *info) {
         draw_full(g, s, info);
         draw_legend(g);
     }
+}
+
+void hud_panel(Grid *g, HudBox box, const char *title) {
+    plate_rows(g, box.col, box.row, box.w, box.h);
+    border(g, box.col, box.row, box.w, box.h, title);
 }
 
 int32_t hud_bar_cells(float value_ms, float budget_ms, int32_t width) {
@@ -195,10 +200,9 @@ static void draw_legend(Grid *g) {
 }
 
 static void plate_rows(Grid *g, int32_t col, int32_t row, int32_t w, int32_t h) {
-    Cell plate = cell_glyph(GLYPH_PLATE, PLATE);
     for (int32_t r = row; r < row + h; r++) {
         for (int32_t c = col; c < col + w; c++) {
-            grid_put(g, (CellPos){ c, r }, plate);
+            grid_put(g, (CellPos){ c, r }, PLATE);
         }
     }
 }
@@ -218,9 +222,9 @@ static void border(Grid *g, int32_t col, int32_t row, int32_t w, int32_t h, cons
     grid_put(g, (CellPos){ right, row }, cell_glyph(GLYPH_BOX_TR, BORDER));
     grid_put(g, (CellPos){ col, bottom }, cell_glyph(GLYPH_BOX_BL, BORDER));
     grid_put(g, (CellPos){ right, bottom }, cell_glyph(GLYPH_BOX_BR, BORDER));
-    grid_put(g, (CellPos){ col + 2, row }, cell_of(' ', BORDER));
+    int32_t title_w = (int32_t)strlen(title);
+    plate_rows(g, col + 2, row, title_w + 2, 1); /* a gap in the edge for the title */
     grid_text(g, (CellPos){ col + 3, row }, title, HEADING);
-    grid_put(g, (CellPos){ col + 3 + (int32_t)strlen(title), row }, cell_of(' ', BORDER));
 }
 
 static void heading(Panel *p, const char *title) {

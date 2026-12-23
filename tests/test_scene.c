@@ -168,3 +168,18 @@ static void press(Scene *scene, Action action) {
     input.pressed[action] = true;
     scene_step(scene, &input);
 }
+
+/* after Z the setting and the picture differ; a new setting shows exactly what it says */
+TEST(new_zoom_setting_is_shown_as_chosen) {
+    Scene scene;
+    REQUIRE(scene_init(&scene, &TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE));
+    press(&scene, ACT_ZOOM);
+    scene_set_display(&scene, VIEW_SIDE, CELLS_PER_METRE); /* only the view is new: Z holds */
+    CHECK_INT(scene.view, VIEW_SIDE);
+    CHECK_NEAR(scene.camera.cells_per_metre, CELLS_PER_METRE / 2, 0.0);
+    scene_set_display(&scene, VIEW_SIDE, 20.0f);
+    CHECK_NEAR(scene.camera.cells_per_metre, 20.0f, 0.0);
+    press(&scene, ACT_ZOOM);
+    CHECK_NEAR(scene.camera.cells_per_metre, 10.0f, 0.0);
+    scene_shutdown(&scene);
+}
