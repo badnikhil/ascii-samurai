@@ -75,6 +75,25 @@ TEST(side_sea_fills_from_its_surface_down_to_the_bed) {
     view_out_free(&out);
 }
 
+/* the bed rises to the north, but stays under water: behind the cut only its surface shows */
+TEST(side_sea_hides_the_bed_behind_the_cut) {
+    static Sim sim;
+    beach(&sim, (Vec2){ -BEACH_SLOPE, 0.01f });
+    ViewOut out;
+    REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
+    const Vec3 shore = { SHORE_M, 40, 0 };
+    const Camera camera = { shore, shore, CPM };
+    view_draw(VIEW_SIDE, &(ViewScene){ .sim = &sim, .camera = &camera, .alpha = 1, .focus = shore },
+              &out);
+    const int32_t surface = 43; /* 0.72 of 61 rows */
+    for (int32_t col = 56; col < SCREEN_COLS; col++) {
+        CHECK_INT(cell_at(&out.world, col, surface - 1).glyph, GLYPH_NONE);
+        CHECK(is_glyph(cell_at(&out.world, col, surface), '~'));
+        CHECK(is_water(cell_at(&out.world, col, surface + 1)));
+    }
+    view_out_free(&out);
+}
+
 /* Midnight without a moon on the island, looking at the sky from forty places on land, on shores
  * and in the sea: whatever lies under the highest thing of a column is solid, so no star shines
  * through a hill or in the water. Only a land surface line has the sky in its own cell. */
@@ -157,7 +176,8 @@ TEST(topdown_sea_moves_gently_and_the_land_stands_still) {
     ViewOut first, later;
     REQUIRE(view_out_init(&first, SCREEN_COLS, SCREEN_ROWS));
     REQUIRE(view_out_init(&later, SCREEN_COLS, SCREEN_ROWS));
-    static const uint32_t STEPS[] = { 1, 120, 64 * SIM_HZ }; /* the last one is a whole loop */
+    /* the waves begin anew every 64 s: the last picture comes right before the first */
+    static const uint32_t STEPS[] = { 1, 120, 64 * SIM_HZ - 1 };
     int32_t sea[3] = { 0 }, land = 0;
     view_draw(VIEW_TOPDOWN, &scene, &first);
     for (int32_t i = 0; i < 3; i++) {
@@ -176,7 +196,7 @@ TEST(topdown_sea_moves_gently_and_the_land_stands_still) {
     CHECK_INT(land, 0);
     CHECK(sea[0] > 0 && sea[0] < sea_cells / 20);
     CHECK(sea[1] > sea_cells / 5);
-    CHECK_INT(sea[2], 0);
+    CHECK(sea[2] > 0 && sea[2] < sea_cells / 20);
     view_out_free(&first);
     view_out_free(&later);
 }
@@ -195,14 +215,20 @@ TEST(map_shows_the_streams) {
     scene.sim.terrain.catchment = NULL;
     scene_draw(&scene, 1, &without);
     scene.sim.terrain.catchment = catchment;
-    int32_t streams = 0, others = 0;
+    int32_t streams = 0, others = 0, bare = 0;
     for (int32_t i = 0; i < with.world.cols * with.world.rows; i++) {
         bool changed = with.world.cells[i].glyph != without.world.cells[i].glyph;
         streams += changed && is_glyph(with.world.cells[i], '~');
         others += changed && !is_glyph(with.world.cells[i], '~');
+        bare += !(with.world.flags[i] & CELL_PAPER); /* a hole in the colour of the land */
     }
     CHECK(streams > 40);
     CHECK_INT(others, 0);
+    CHECK_INT(bare, 0);
+    scene.sim.clock.step += 2 * SIM_HZ; /* no waves on a map */
+    scene_draw(&scene, 1, &without);
+    const size_t cells = (size_t)(with.world.cols * with.world.rows);
+    CHECK_INT(memcmp(with.world.cells, without.world.cells, cells * sizeof(Cell)), 0);
     view_out_free(&with);
     view_out_free(&without);
     scene_shutdown(&scene);

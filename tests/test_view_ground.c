@@ -291,7 +291,7 @@ TEST(topdown_ground_kept_from_frame_to_frame_is_the_ground_drawn_anew) {
                           HILL_Y_M - 9 + (float)step * 0.61f, 0 };
         const float cpm = ZOOM_CPM[step / 10];
         if (step == 5) {
-            terrain_add_hill(&w.terrain, (Vec2){ HILL_X_M, HILL_Y_M - 8 }, 1, 2);
+            terrain_add_hill(&w.terrain, (Vec2){ HILL_X_M, HILL_Y_M + 8 }, 5, 2); /* rock */
         }
         ViewOut anew;
         REQUIRE(view_out_init(&anew, SCREEN_COLS, SCREEN_ROWS));

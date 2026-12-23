@@ -84,6 +84,29 @@ TEST(looks_do_not_depend_on_where_a_span_begins) {
     CHECK_INT(differing, 0);
 }
 
+/* A crack is found by looking at the row to the south. Row after row with one memory, and every row
+ * on its own, which works its southern neighbour out: the same rock. */
+TEST(cracks_do_not_depend_on_the_row_that_was_drawn_before) {
+    int32_t differing = 0, cracks = 0;
+    LookMemory going_north = { .row = INT32_MIN };
+    for (int32_t row = -400; row > -500; row--) {
+        const LookSpan span = { 700, row, COLS };
+        Plane plane;
+        LookCode in_order[COLS], alone[COLS];
+        lay_plane(&plane, span, (Vec2){ 0.9f, 0 }, 0);
+        const LookRelief relief = { plane.height_m[0], plane.height_m[1], plane.height_m[2],
+                                    plane.stream_root_m };
+        ground_look_row(&FINE, TERRAIN_NO_SEA, span, &relief, &going_north, in_order);
+        looks_of(&plane, TERRAIN_NO_SEA, span, alone);
+        for (int32_t i = 0; i < COLS; i++) {
+            differing += in_order[i] != alone[i];
+            cracks += mark_of(alone[i]) >= MARK_CRACK && mark_of(alone[i]) < MARK_CRACK + 4;
+        }
+    }
+    CHECK_INT(differing, 0);
+    CHECK(cracks > 1000);
+}
+
 /* Ground that climbs a quarter metre per metre to the east crosses half a metre every 2 m, 32
  * columns: there and nowhere else stands a line, upright because the slope lies across it. */
 TEST(height_lines_stand_every_half_metre_of_height) {
@@ -106,24 +129,26 @@ TEST(height_lines_stand_every_half_metre_of_height) {
     CHECK_INT(others, 0);
 }
 
-/* crests of the ripples up a column of level sand: half a metre, 4 rows apart */
+/* Up a column of level sand every ripple begins once, in half a metre or 4 rows: the marks go from
+ * 0 at one crest to 7 before the next. The noise that bends them is 0 on average. */
 TEST(sand_has_two_ripples_a_metre) {
-    int32_t crests = 0, sand = 0;
-    for (int32_t row = -3000; row < -1000; row++) {
+    int32_t begun = 0, pairs = 0;
+    LookCode codes[2][COLS];
+    for (int32_t row = -1000; row > -3000; row--) {
         const LookSpan span = { 5000, row, COLS };
         Plane plane;
-        LookCode codes[COLS];
+        LookCode *here = codes[row & 1], *south = codes[~row & 1];
         lay_plane(&plane, span, (Vec2){ 0, 0 }, 0.7f);
-        looks_of(&plane, 0, span, codes);
-        for (int32_t i = 0; i < COLS; i++) {
-            const int32_t mark = mark_of(codes[i]);
-            const bool is_flat = mark >= MARK_FLAT_SAND;
-            CHECK(paper_kind(codes[i]) == GROUND_SAND);
-            sand += !is_flat;
-            crests += mark == 0 || mark == 7;
+        looks_of(&plane, 0, span, here);
+        for (int32_t i = 0; row < -1000 && i < COLS; i++) {
+            CHECK_INT(paper_kind(here[i]), GROUND_SAND);
+            if (mark_of(here[i]) < MARK_FLAT_SAND && mark_of(south[i]) < MARK_FLAT_SAND) {
+                pairs++;
+                begun += mark_of(here[i]) < mark_of(south[i]);
+            }
         }
     }
-    CHECK_REL((float)sand / (float)crests, 4, 0.15);
+    CHECK_REL((float)begun / (float)pairs, 0.25, 0.12);
 }
 
 /* A stream that runs across the posts from corner to corner: its bed is there in every row, not
