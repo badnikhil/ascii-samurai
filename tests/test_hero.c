@@ -161,6 +161,18 @@ TEST_F(Walker, bows_go_to_the_two_sides_by_turns) {
     CHECK(turn_about(fixture, HERO_RUN_MPS).width_m > 1);
 }
 
+/* 30 degrees off straight about, to her left and then twice to her right */
+TEST_F(Walker, a_bow_goes_to_the_side_the_key_points_to) {
+    for (int32_t i = 0; i < 3; i++) {
+        const float side = i == 0 ? 1.0f : -1.0f;
+        Input key = run_keys(-cosf(PI_F / 6), side * sinf(PI_F / 6));
+        entity_place(&fixture->body, (Vec3){ MIDDLE_M, MIDDLE_M, 0 });
+        fixture->body.vel.x = HERO_RUN_MPS;
+        step(fixture, &key, SIM_HZ);
+        CHECK(side * (fixture->body.pos.y - MIDDLE_M) > 1);
+    }
+}
+
 /* 20 s of opposite keys, each held for 0.15 to 2.45 s, at a run and a sprint: across them she is
  * never farther off than a bow */
 TEST_F(Walker, opposite_keys_by_turns_do_not_lead_her_aside) {
@@ -465,6 +477,18 @@ TEST_F(Walker, at_a_run_she_faces_the_way_she_goes) {
     CHECK_NEAR(fixture->hero.heading_rad, PI_F / 2, 0.06);
 }
 
+/* round the bow she looks along it, and to the key's way once she is slower than 1.5 m/s */
+TEST_F(Walker, she_looks_along_her_bow) {
+    Input west = run_keys(-1, 0);
+    fixture->body.vel.x = HERO_RUN_MPS;
+    for (int32_t i = 0; i < 2 * SIM_HZ; i++) {
+        step(fixture, &west, 1);
+        const Vec3 vel = fixture->body.vel;
+        const float looks_rad = speed(fixture) > 1.5f ? atan2f(vel.y, vel.x) : PI_F;
+        CHECK_NEAR(remainderf(fixture->hero.facing_rad - looks_rad, TAU_F), 0, 1e-5);
+    }
+}
+
 /* v turns at a / v: what she has to lean against in a curve */
 TEST_F(Walker, motion_tells_the_push_of_starts_and_curves) {
     Input east = run_keys(1, 0), north_east = run_keys(1, 1);
@@ -499,14 +523,15 @@ TEST_F(Field, on_a_block_she_stands_level_whatever_the_ground_under_it) {
 }
 
 /* A stone of 1.4 kg at 9 m/s, e = 0.1, from the four sides and between them: m v (1 + e) / (M + m)
- * = 0.246 m/s, gone after v - 3 ln(1 + v / 3) = 0.95 cm. */
+ * = 0.246 m/s, gone after v - 3 ln(1 + v / 3) = 0.95 cm. Each hits at another moment of a step. */
 TEST_F(Field, a_stone_nudges_her_and_she_catches_herself) {
     Input none = keys(0, 0);
     for (int32_t i = 0; i < 6; i++) {
         const float angle = 0.4f + (float)i * TAU_F / 6;
         const Vec2 way = { cosf(angle), sinf(angle) };
         sim_place_hero(&fixture->sim, (Vec2){ MIDDLE_M, MIDDLE_M });
-        const Vec3 chest = { MIDDLE_M - 0.6f * way.x, MIDDLE_M - 0.6f * way.y, 1.2f };
+        const float from_m = 0.6f + 9 * STEP_S * (float)i / 6;
+        const Vec3 chest = { MIDDLE_M - from_m * way.x, MIDDLE_M - from_m * way.y, 1.2f };
         const Vec3 flies = { 9 * way.x, 9 * way.y, 0 };
         REQUIRE(stones_add(&fixture->sim.stones, &fixture->sim.bodies, chest, flies));
         float fastest_mps = 0;
@@ -517,7 +542,7 @@ TEST_F(Field, a_stone_nudges_her_and_she_catches_herself) {
         const Vec3 went = vec3_sub(she(fixture)->pos, (Vec3){ MIDDLE_M, MIDDLE_M, 0 });
         CHECK_NEAR(fastest_mps, 1.4f * 9 * 1.1f / (HERO_MASS_KG + 1.4f), 0.005);
         CHECK_NEAR(vec3_len(she(fixture)->vel), 0, 0);
-        CHECK_NEAR(along(went, way), 0.0095, 0.002);
+        CHECK_NEAR(along(went, way), 0.0095, 0.003); /* it moves her in that step too */
         CHECK_NEAR(vec3_len(went), along(went, way), 5e-4);
         CHECK_NEAR(fixture->sim.hero.heading_rad, 0, 0); /* it does not turn her */
     }
@@ -585,14 +610,14 @@ TEST_F(Field, a_boulder_stops_her) {
 }
 
 /* stones in her way at every half metre: she kicks them away and does not stumble, whether she or
- * the stones came first into the pool */
+ * the stones came first into the pool (those that have not fallen asleep yet) */
 TEST_F(Field, small_stones_do_not_stop_her) {
     Sim *sim = &fixture->sim;
     Input run = run_keys(1, 0);
     for (int32_t round = 0; round < 2; round++) {
         sim_place_hero(sim, (Vec2){ 20, 30 + 20 * (float)round });
         for (int32_t i = 0; i < STONES_MAX; i++) {
-            const Vec3 at = { 26 + 0.5f * (float)i,
+            const Vec3 at = { 21 + 0.5f * (float)i,
                               she(fixture)->pos.y + 0.02f * (float)(i % 7 - 3), STONE_RADIUS_M };
             REQUIRE(stones_add(&sim->stones, &sim->bodies, at, (Vec3){ 0, 0, 0 }));
         }
@@ -609,7 +634,7 @@ TEST_F(Field, small_stones_do_not_stop_her) {
         }
         CHECK(slowest_mps > 0.98f * HERO_RUN_MPS);
         CHECK(thrown_m < 1e-3f);
-        CHECK(ball_at(fixture, sim->stones.ids[0]).x > 27);
+        CHECK(ball_at(fixture, sim->stones.ids[0]).x > 22);
     }
 }
 

@@ -23,9 +23,7 @@
 #define BOW_MPS 3.0f
 #define SWING_MPS 4.0f
 #define BOW_SIDE_SIN 0.35f /* off straight about by more than 20 degrees: the side is given */
-#define FACE_KEY_MPS                                                            \
-    1.5f /* slower than this she faces where the key points, not where she goes \
-          */
+#define FACE_KEY_MPS 1.5f  /* slower than this she faces the key's way, not her own */
 #define TURN_MAX_RADPS 7.0f
 #define TURN_EASE_S 0.1f
 #define TURN_TIE_RAD 1e-3f
