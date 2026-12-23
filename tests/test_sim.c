@@ -10,7 +10,7 @@
 #define OTHER_SEED 8u
 #define SCRIPT_STEPS 600
 #define GAME_MINUTE_S 60.0
-#define FLAT_X_M 10.0f /* far from the hill: the ground is level at z = 0 */
+#define FLAT_X_M 10.0f /* a new sim's ground is level at z = 0 */
 #define FLAT_Y_M 10.0f
 #define BODY_RADIUS_M 0.3f
 #define BODY_HEIGHT_M 1.7f
@@ -64,6 +64,11 @@ static int32_t test_new_sim_is_empty_at_step_zero(void) {
     CHECK(sim_step_count(&sim) == 0 && sim_time_s(&sim) == 0.0, "a new sim is at step 0, 0 s");
     CHECK(sim_seed(&sim) == TEST_SEED, "a new sim remembers its seed");
     CHECK(sim.world.nents == 0 && sim.hero_entity == SIM_NO_HERO, "a new sim has no bodies");
+    CHECK(sim.terrain.posts_x == SIM_TERRAIN_POSTS_X &&
+              sim.terrain.posts_y == SIM_TERRAIN_POSTS_Y &&
+              terrain_height(&sim.terrain, FLAT_X_M, FLAT_Y_M) == 0,
+          "a new sim owns flat ground of the stand-in size");
+    CHECK(sim.world.terrain == &sim.terrain, "and its world stands on that ground");
     CHECK(sim.clock.day_of_year == CLOCK_START_DAY_OF_YEAR && clock_hour(&sim.clock) == 6.0f,
           "a new sim starts at 06:00 on the solstice");
     sim_shutdown(&sim);
@@ -239,7 +244,8 @@ static int32_t test_shutdown_leaves_no_state(void) {
     }
     add_hero_on_flat_ground(&sim);
     sim_shutdown(&sim);
-    CHECK(sim.world.nents == 0 && sim_step_count(&sim) == 0, "a shut-down sim holds nothing");
+    CHECK(sim.world.nents == 0 && sim_step_count(&sim) == 0 && sim.terrain.height == NULL,
+          "a shut-down sim holds nothing");
     sim_shutdown(&sim); /* a second shutdown must be harmless */
     return failures;
 }

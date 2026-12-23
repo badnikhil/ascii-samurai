@@ -1,5 +1,5 @@
-/* scene: the engine-core test scene (the checker ground with one hill and the
- * marker entity as the sim's hero), the camera that follows the marker, the
+/* scene: the engine-core test scene (the checker ground, on which it raises one
+ * hill, and the marker entity as the sim's hero), the camera that follows the marker, the
  * view and zoom keys, and a scripted input for headless runs. The app and the self-test both drive
  * it. */
 #ifndef SCENE_H

@@ -16,12 +16,19 @@ bool sim_init(Sim *sim, uint32_t seed) {
     sim->seed = seed;
     sim->hero_entity = SIM_NO_HERO;
     clock_init(&sim->clock);
-    world_init(&sim->world, seed);
+    if (!terrain_init(&sim->terrain, SIM_TERRAIN_POSTS_X, SIM_TERRAIN_POSTS_Y)) {
+        goto fail;
+    }
+    world_init(&sim->world, &sim->terrain, seed);
     return true;
+fail:
+    sim_shutdown(sim);
+    return false;
 }
 
-/* Systems shut down in reverse init order, above the memset; none owns memory yet. */
+/* Reverse init order, then zeroed: a second shutdown finds nothing to free. */
 void sim_shutdown(Sim *sim) {
+    terrain_shutdown(&sim->terrain);
     memset(sim, 0, sizeof *sim);
 }
 
@@ -50,6 +57,7 @@ uint32_t sim_hash(const Sim *sim) {
         sim->seed,
         (uint32_t)sim->hero_entity,
         clock_hash(&sim->clock),
+        terrain_hash(&sim->terrain),
         world_hash(&sim->world),
     };
     return fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts);

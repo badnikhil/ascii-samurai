@@ -4,11 +4,14 @@
 #define MARKER_START_Y_M 64.0f
 #define MARKER_RADIUS_M 0.3f
 #define MARKER_HEIGHT_M 1.7f
+#define HILL_HEIGHT_M 2.5f
+#define HILL_RADIUS_M 9.0f
 #define SCRIPT_LEG_STEPS \
     (4 * SIM_HZ) /* the scripted marker turns every 4 s: east, north, west, south */
 #define SCRIPT_JUMP_EVERY_STEPS 90
 
 static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 2.0f, 4.0f };
+static const Vec2 HILL_CENTRE_M = { 64.0f, 64.0f };
 static const Vec2 SCRIPT_DIRECTION[4] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
 
 static void apply_view_keys(Scene *s, const Input *in);
@@ -17,6 +20,7 @@ bool scene_init(Scene *s, uint32_t seed, ViewKind view, float cells_per_metre) {
     if (!sim_init(&s->sim, seed)) {
         return false;
     }
+    terrain_add_hill(&s->sim.terrain, HILL_CENTRE_M, HILL_HEIGHT_M, HILL_RADIUS_M);
     Vec3 start = { MARKER_START_X_M, MARKER_START_Y_M, 0 };
     s->marker = world_add_entity(&s->sim.world, start, MARKER_RADIUS_M, MARKER_HEIGHT_M);
     sim_set_hero(&s->sim, s->marker);

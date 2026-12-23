@@ -9,6 +9,7 @@
 
 #define TEST_STEPS 300
 #define CENTRE_TOLERANCE_CELLS 2
+#define GROUND_POSTS 40 /* flat, and wider than the 5 m the test view shows around (20, 20) */
 
 static int32_t test_view_centres_marker(void);
 static int32_t test_scene_is_deterministic(const Settings *st);
@@ -20,14 +21,20 @@ int32_t test_view_run(const Settings *st) {
 
 static int32_t test_view_centres_marker(void) {
     int32_t failures = 0;
+    Terrain flat;
+    if (!terrain_init(&flat, GROUND_POSTS, GROUND_POSTS)) {
+        CHECK(false, "terrain_init");
+        return failures;
+    }
     World w;
-    world_init(&w, 1);
+    world_init(&w, &flat, 1);
     world_add_entity(&w, (Vec3){ 20, 20, 0 }, 0.3f, 1.7f);
     Camera c = { { 20, 20 }, { 20, 20 }, 8 };
     ViewScene scene = { &w, &c, 1.0f };
     ViewOut out;
     if (!view_out_init(&out, 40, 20)) {
         CHECK(false, "view_out_init");
+        terrain_shutdown(&flat);
         return failures;
     }
     for (int32_t v = 0; v < VIEW_KIND_COUNT; v++) {
@@ -50,6 +57,7 @@ static int32_t test_view_centres_marker(void) {
               "scroll in [0,1)");
     }
     view_out_free(&out);
+    terrain_shutdown(&flat);
     return failures;
 }
 
