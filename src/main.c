@@ -67,7 +67,6 @@ static int run_headless(App *app);
 static int run_window(App *app);
 static void handle_toggles(App *app);
 static void handle_menu(App *app);
-static bool menu_key_down(const App *app, MenuKey key);
 static void act_on_menu(App *app, MenuEvent event);
 static void save_settings(App *app);
 static void apply_live_settings(App *app, const Settings *before);
@@ -390,12 +389,17 @@ static void handle_toggles(App *app) {
 
 /* the pause menu: this frame's keys in, then whatever its events ask of the app */
 static void handle_menu(App *app) {
+    static const Action ACTION_OF[MENU_KEY_COUNT] = {
+        [MENU_KEY_UP] = ACT_MENU_UP,         [MENU_KEY_DOWN] = ACT_MENU_DOWN,
+        [MENU_KEY_LEFT] = ACT_MENU_LEFT,     [MENU_KEY_RIGHT] = ACT_MENU_RIGHT,
+        [MENU_KEY_SELECT] = ACT_MENU_SELECT, [MENU_KEY_BACK] = ACT_MENU,
+    };
     bool paused = menu_is_open(&app->menu);
     app->settings.view =
         app->scene.view; /* V may have switched it: the menu shows the one in use */
     Settings before = app->settings;
     for (int32_t key = 0; key < MENU_KEY_COUNT; key++) {
-        if (menu_key_down(app, (MenuKey)key)) {
+        if (app->in.pressed[ACTION_OF[key]]) {
             act_on_menu(app, menu_press(&app->menu, (MenuKey)key, &app->settings));
         }
     }
@@ -404,16 +408,6 @@ static void handle_menu(App *app) {
     if (paused) { /* also in the frame that resumes: Space on Resume is not a jump */
         input_consume_sim(&app->in);
     }
-}
-
-static bool menu_key_down(const App *app, MenuKey key) {
-    static const Action ACTION_OF[MENU_KEY_COUNT] = {
-        [MENU_KEY_UP] = ACT_MENU_UP,         [MENU_KEY_DOWN] = ACT_MENU_DOWN,
-        [MENU_KEY_LEFT] = ACT_MENU_LEFT,     [MENU_KEY_RIGHT] = ACT_MENU_RIGHT,
-        [MENU_KEY_SELECT] = ACT_MENU_SELECT, [MENU_KEY_BACK] = ACT_MENU,
-    };
-    bool space_selects = key == MENU_KEY_SELECT && app->in.pressed[ACT_PRIMARY];
-    return app->in.pressed[ACTION_OF[key]] || space_selects;
 }
 
 static void act_on_menu(App *app, MenuEvent event) {

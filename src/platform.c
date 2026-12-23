@@ -109,6 +109,9 @@ void platform_poll(Input *in) {
             if (a != ACT_COUNT) {
                 in->pressed[a] = true;
             }
+            if (e.key.keysym.sym == SDLK_SPACE) { /* jumps in the game, selects in the menu */
+                in->pressed[ACT_MENU_SELECT] = true;
+            }
         }
     }
     const Uint8 *keys = SDL_GetKeyboardState(NULL);
