@@ -123,9 +123,9 @@ TEST_F(SmallSims, set_hero_refuses_an_index_that_is_no_entity) {
     CHECK_INT(sim->hero_entity, SIM_NO_HERO);
 }
 
-/* where the hero is, worked out by hand, and the hash of the whole state. A new hash means the
- * simulation itself changed: decide whether that was meant before `make golden`. */
-TEST(scripted_run_ends_where_the_script_leads_with_the_golden_hash) {
+/* Where the hero is, worked out by hand, and the recorded hash of the bodies. Not of the whole
+ * sim: that one changes with every system added, so each system records its own hash. */
+TEST(scripted_run_ends_where_the_script_leads_with_the_golden_bodies) {
     Scene scene;
     REQUIRE(scene_init(&scene, &TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE));
     Input in = { 0 };
@@ -136,7 +136,7 @@ TEST(scripted_run_ends_where_the_script_leads_with_the_golden_hash) {
     const Vec3 end = scene.sim.world.ents[scene.marker].pos;
     CHECK_NEAR(end.x, SCRIPT_END_X_M, POSITION_TOLERANCE_M);
     CHECK_NEAR(end.y, SCRIPT_END_Y_M, POSITION_TOLERANCE_M);
-    CHECK_GOLDEN("sim_after_600_scripted_steps", sim_hash(&scene.sim));
+    CHECK_GOLDEN("bodies_after_600_scripted_steps", world_hash(&scene.sim.world));
     scene_shutdown(&scene);
 }
 

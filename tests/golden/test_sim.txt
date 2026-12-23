@@ -1,1 +1,1 @@
-sim_after_600_scripted_steps 002a312f
+bodies_after_600_scripted_steps 5571a6df
