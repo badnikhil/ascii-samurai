@@ -71,7 +71,7 @@ ViewFrame view_frame_make(ViewKind kind, const ViewScene *scene, const Grid *wor
     f.cpm = scene->camera->cells_per_metre;
     f.rpm = f.cpm / CELL_ASPECT;
     f.m_per_col = 1 / f.cpm;
-    f.focus_ground_m = terrain_height(&scene->world->terrain, scene->focus.x, scene->focus.y);
+    f.focus_ground_m = terrain_height(&scene->sim->terrain, scene->focus.x, scene->focus.y);
     Vec3 look_at = camera_at(scene->camera, scene->alpha);
     GridSnap col = grid_snap(look_at.x * f.cpm);
     f.origin_col = col.cell - f.cols / 2;

@@ -4,8 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define FNV_OFFSET 2166136261u
-#define FNV_PRIME 16777619u
+#include "fnv.h"
 
 static size_t cell_count(const Grid *g);
 
@@ -55,13 +54,7 @@ void grid_text(Grid *g, CellPos at, const char *text, Rgb colour) {
 }
 
 uint32_t grid_hash(const Grid *g) {
-    const uint8_t *bytes = (const uint8_t *)g->cells;
-    size_t n = cell_count(g) * sizeof(Cell);
-    uint32_t h = FNV_OFFSET;
-    for (size_t i = 0; i < n; i++) {
-        h = (h ^ bytes[i]) * FNV_PRIME;
-    }
-    return h;
+    return fnv1a_bytes(FNV1A_OFFSET_BASIS, g->cells, cell_count(g) * sizeof(Cell));
 }
 
 static size_t cell_count(const Grid *g) {

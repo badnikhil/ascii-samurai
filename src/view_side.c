@@ -52,14 +52,14 @@ void view_side_frame(ViewFrame *f, Vec3 look_at) {
  * whom: depth does. */
 void view_side_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out) {
     /*  0 terrain */
-    draw_ground(&scene->world->terrain, frame, out);
+    draw_ground(&scene->sim->terrain, frame, out);
     /*  1 clock and calendar */
     /*  2 sky */
     /*  3 atmosphere, clouds */
     /*  4 wind field */
     /*  5 agents decide */
     /*  6 bodies */
-    draw_entities(scene->world, frame, &out->fine);
+    draw_entities(&scene->sim->world, frame, &out->fine);
     /*  7 hero body */
     /*  8 vegetation */
     /*  9 precipitation */

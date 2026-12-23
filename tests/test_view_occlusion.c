@@ -5,7 +5,7 @@
 #include <math.h>
 
 #include "view.h"
-#include "view_worlds.h"
+#include "view_grounds.h"
 
 #define SCREEN_COLS 120
 #define SCREEN_ROWS 60
@@ -18,8 +18,6 @@
 #define HIDDEN_HEIGHT_M 0.4f /* past the crest its head stays below the crest line */
 #define HEIGHT_TOLERANCE_M 1e-3f
 #define CLIFF_FOOT_Y_M 60.0f
-#define HILL_X_M 64.0f
-#define HILL_Y_M 64.0f
 #define WALK_STEP_M 0.03f /* a slow walk: every sub-cell phase of the feet gets its turn */
 
 typedef struct { /* how draw_one_figure looks at its figure */
@@ -32,14 +30,14 @@ static const float ZOOM_CPM[ZOOM_STEPS] = { 8, 16, 32 };
 static const FigureBox GHOST_BOX = { { 20.4f, 19, 0 }, 0.3f, 2.0f, GHOST_BRIGHTNESS, CELL_GHOST };
 static const Cell INK = { 'x' - GLYPH_FIRST, 9, 9, 9 };
 
-static ViewScene scene_looking_at(const World *w, const Camera *camera, Vec3 focus);
-static ViewFrame frame_looking_at(ViewKind kind, const World *w, Vec3 focus);
-static ViewFrame side_frame(const World *w, Vec3 focus);
+static ViewScene scene_looking_at(const Sim *sim, const Camera *camera, Vec3 focus);
+static ViewFrame frame_looking_at(ViewKind kind, const Sim *sim, Vec3 focus);
+static ViewFrame side_frame(const Sim *sim, Vec3 focus);
 static bool world_ghost_keeps(ViewKind kind, Vec3 look_at, Vec3 p);
 static int32_t ink_count(const Grid *g);
-static int32_t draw_one_figure(World *w, Shot shot, Vec3 feet, ViewOut *out);
+static int32_t draw_one_figure(Sim *sim, Shot shot, Vec3 feet, ViewOut *out);
 static int32_t bare_figure_cells(Shot shot, ViewOut *out);
-static void check_walking_north_is_never_cut(World *w, float from_y_m, float to_y_m);
+static void check_walking_north_is_never_cut(Sim *sim, float from_y_m, float to_y_m);
 
 TEST(resolve_hides_figure_cells_behind_the_world_cell) {
     ViewOut out;
@@ -117,7 +115,7 @@ TEST(resolve_leaves_cells_with_nothing_over_or_under_them) {
 }
 
 TEST(slab_classes_on_level_ground) {
-    ViewFrame f = side_frame(level_world(), (Vec3){ 20, 20, 0 });
+    ViewFrame f = side_frame(level_ground(), (Vec3){ 20, 20, 0 });
     CHECK_INT(view_slab_class(&f, (Vec3){ 20, 19, 0 }, 2.0f), SLAB_GHOST);
     CHECK_INT(view_slab_class(&f, (Vec3){ 20, 19, 0 }, 0.5f), SLAB_OPAQUE);
     CHECK_INT(view_slab_class(&f, (Vec3){ 20, 20, 0 }, 2.0f), SLAB_FAR); /* the focus itself */
@@ -125,7 +123,7 @@ TEST(slab_classes_on_level_ground) {
 }
 
 TEST(slab_ends_3_m_in_front_of_the_focus_and_30_m_behind_it) {
-    ViewFrame f = side_frame(level_world(), (Vec3){ 20, 20, 0 });
+    ViewFrame f = side_frame(level_ground(), (Vec3){ 20, 20, 0 });
     CHECK_INT(view_slab_class(&f, (Vec3){ 20, 17.1f, 0 }, 0.3f), SLAB_OPAQUE);
     CHECK_INT(view_slab_class(&f, (Vec3){ 20, 16.9f, 0 }, 0.3f), SLAB_OUT);
     CHECK_INT(view_slab_class(&f, (Vec3){ 20, 49.9f, 0 }, 2.0f), SLAB_FAR);
@@ -134,15 +132,15 @@ TEST(slab_ends_3_m_in_front_of_the_focus_and_30_m_behind_it) {
 
 /* what counts is how high it reaches over the ground she stands on, not its own height */
 TEST(slab_class_follows_the_slope_in_front_of_the_focus) {
-    static World slope;
-    world_init_cliff(&slope, CLIFF_FOOT_Y_M, -0.35f); /* rises towards the camera */
+    static Sim slope;
+    ground_cliff(&slope, CLIFF_FOOT_Y_M, -0.35f); /* rises towards the camera */
     const Terrain *t = &slope.terrain;
     Vec3 focus = { 40, CLIFF_FOOT_Y_M + 3, terrain_height(t, 40, CLIFF_FOOT_Y_M + 3) };
     Vec3 uphill = { 40, focus.y - 2, terrain_height(t, 40, focus.y - 2) }; /* 0.7 m higher */
     ViewFrame f = side_frame(&slope, focus);
     CHECK_INT(view_slab_class(&f, uphill, 0.5f), SLAB_GHOST);
     CHECK_INT(view_slab_class(&f, (Vec3){ 40, focus.y - 0.1f, focus.z }, 0.5f), SLAB_OPAQUE);
-    world_init_cliff(&slope, CLIFF_FOOT_Y_M, 0.35f); /* falls away towards it */
+    ground_cliff(&slope, CLIFF_FOOT_Y_M, 0.35f); /* falls away towards it */
     focus.z = terrain_height(t, focus.x, focus.y);
     Vec3 downhill = { 40, focus.y - 2, terrain_height(t, 40, focus.y - 2) }; /* 0.7 m lower */
     f = side_frame(&slope, focus);
@@ -151,8 +149,8 @@ TEST(slab_class_follows_the_slope_in_front_of_the_focus) {
 }
 
 TEST(jumping_does_not_change_what_is_a_ghost) {
-    ViewFrame standing = side_frame(level_world(), (Vec3){ 20, 20, 0 });
-    ViewFrame jumping = side_frame(level_world(), (Vec3){ 20, 20, 0.8f });
+    ViewFrame standing = side_frame(level_ground(), (Vec3){ 20, 20, 0 });
+    ViewFrame jumping = side_frame(level_ground(), (Vec3){ 20, 20, 0.8f });
     for (float height_m = 0.1f; height_m < 2; height_m += 0.1f) {
         CHECK_INT(view_slab_class(&jumping, (Vec3){ 20, 19, 0 }, height_m),
                   view_slab_class(&standing, (Vec3){ 20, 19, 0 }, height_m));
@@ -160,7 +158,7 @@ TEST(jumping_does_not_change_what_is_a_ghost) {
 }
 
 TEST(slab_look_fades_and_ghosts) {
-    ViewFrame f = side_frame(level_world(), (Vec3){ 20, 20, 0 });
+    ViewFrame f = side_frame(level_ground(), (Vec3){ 20, 20, 0 });
     SlabLook focus = view_slab_look(&f, (Vec3){ 20, 20, 0 }, 1.7f);
     SlabLook far = view_slab_look(&f, (Vec3){ 20, 40, 0 }, 1.7f);
     SlabLook ghost = view_slab_look(&f, (Vec3){ 20, 19, 0 }, 2.0f);
@@ -179,7 +177,7 @@ TEST(figure_depth_runs_from_its_feet_towards_its_head) {
     const float tolerance_m = 1e-3f;
     Vec3 feet_at = { 20.03f, 20.01f, 0.3f }, head_at = { 20.03f, 20.01f, 0.3f + FIGURE_HEIGHT_M };
     Camera camera = { feet_at, feet_at, 8 };
-    ViewScene scene = scene_looking_at(level_world(), &camera, feet_at);
+    ViewScene scene = scene_looking_at(level_ground(), &camera, feet_at);
     ViewOut out;
     REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
     for (int32_t v = 0; v < VIEW_KIND_COUNT; v++) {
@@ -206,7 +204,7 @@ TEST(figure_depth_runs_from_its_feet_towards_its_head) {
 
 TEST(figures_hide_each_other_in_any_draw_order) {
     Camera camera = { { 20, 20, 0 }, { 20, 20, 0 }, 16 };
-    ViewScene scene = scene_looking_at(level_world(), &camera, (Vec3){ 20, 20, 0 });
+    ViewScene scene = scene_looking_at(level_ground(), &camera, (Vec3){ 20, 20, 0 });
     FigureBox near_box = { { 20, 19.5f, 0 }, 0.3f, 1.0f, 1, 0 };
     FigureBox far_box = { { 20.2f, 20.2f, 0 }, 0.3f, 1.7f, 0.5f, 0 };
     ViewOut a, b;
@@ -247,7 +245,7 @@ TEST(ghost_pattern_is_locked_to_the_world) {
         return;
     }
     Camera camera = { focus, focus, cpm };
-    ViewScene scene = scene_looking_at(level_world(), &camera, focus);
+    ViewScene scene = scene_looking_at(level_ground(), &camera, focus);
     ViewFrame f = view_frame_make(VIEW_SIDE, &scene, &here.world);
     draw_figure_box(&here.fine, &f, GHOST_BOX);
     camera.look_at.x = camera.prev_look_at.x = focus.x + 1 / cpm;
@@ -292,7 +290,7 @@ TEST(ghost_is_dots_and_keeps_every_other_cell) {
     Vec3 focus = { 20, 20, 0 };
     ViewOut out;
     REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
-    ViewFrame f = side_frame(level_world(), focus);
+    ViewFrame f = side_frame(level_ground(), focus);
     draw_figure_box(&out.fine, &f, GHOST_BOX);
     int32_t touching = 0, drawn = ink_count(&out.fine);
     for (int32_t i = 0; i < out.fine.cols * (out.fine.rows - 1); i++) {
@@ -312,9 +310,9 @@ TEST(ghost_is_dots_and_keeps_every_other_cell) {
 /* a low figure in the wall's shadow is gone; close in front of the wall, where her head is
  * drawn over its face, and on top of it, she is whole */
 TEST(topdown_wall_hides_a_figure_behind_it_only) {
-    static World wall, level;
-    world_init_level(&level, 0);
-    world_init_wall(&wall);
+    static Sim wall, level;
+    ground_level(&level, 0);
+    ground_wall(&wall);
     ViewOut out;
     REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
     for (int32_t zoom = 0; zoom < ZOOM_STEPS; zoom++) {
@@ -338,15 +336,15 @@ TEST(topdown_wall_hides_a_figure_behind_it_only) {
 
 /* half in and half out of the picture at its right edge: the last column hides like any other */
 TEST(topdown_wall_hides_a_figure_in_the_last_column) {
-    static World wall;
-    world_init_wall(&wall);
+    static Sim wall;
+    ground_wall(&wall);
     ViewOut out;
     REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
     Vec3 behind = { 40, WALL_NORTH_POST + 1.3f, 0 };
     Camera camera = { behind, behind, 8 };
     camera.look_at.x = camera.prev_look_at.x = behind.x - (float)(SCREEN_COLS / 2) / 8;
     ViewScene scene = scene_looking_at(&wall, &camera, behind);
-    world_add_entity(&wall, behind, FIGURE_RADIUS_M, LOW_HEIGHT_M);
+    world_add_entity(&wall.world, behind, FIGURE_RADIUS_M, LOW_HEIGHT_M);
     view_draw(VIEW_TOPDOWN, &scene, &out);
     CHECK_INT(ink_count(&out.fine), 0);
     ViewFrame f = view_frame_make(VIEW_TOPDOWN, &scene, &out.world);
@@ -358,30 +356,30 @@ TEST(topdown_wall_hides_a_figure_in_the_last_column) {
  * on the one facing away, the ground she stands on never cuts into her: not in either view, not
  * at any zoom, so nothing flickers at her feet */
 TEST(figure_walking_over_the_hill_is_never_cut) {
-    static World hill;
-    world_init(&hill, 1);
+    static Sim hill;
+    ground_hill(&hill);
     check_walking_north_is_never_cut(&hill, HILL_Y_M - 8, HILL_Y_M + 8);
 }
 
 /* from the level ground in front of it, over its foot, up the face and onto the top */
 TEST(figure_climbing_a_steep_face_is_never_cut) {
-    static World cliff;
+    static Sim cliff;
     static const float SLOPES[] = { 1.2f, 2.0f, 5.0f }; /* 50, 63 and 79 degrees */
     for (int32_t i = 0; i < (int32_t)(sizeof SLOPES / sizeof SLOPES[0]); i++) {
-        world_init_cliff(&cliff, CLIFF_FOOT_Y_M, SLOPES[i]);
+        ground_cliff(&cliff, CLIFF_FOOT_Y_M, SLOPES[i]);
         check_walking_north_is_never_cut(&cliff, CLIFF_FOOT_Y_M - 1,
                                          CLIFF_FOOT_Y_M + CLIFF_RUN_M + 1);
     }
 }
 
 TEST(side_block_hides_shins_and_a_tall_post_is_a_ghost) {
-    static World w;
-    world_init_level(&w, 0);
+    static Sim w;
+    ground_level(&w, 0);
     Vec3 focus = { 40, 40, 0 };
     const float block_y_m = focus.y - 1.5f, post_y_m = focus.y - 1.0f;
-    world_add_entity(&w, focus, FIGURE_RADIUS_M, FIGURE_HEIGHT_M);
-    world_add_entity(&w, (Vec3){ focus.x, block_y_m, 0 }, 0.5f, 0.5f);
-    world_add_entity(&w, (Vec3){ focus.x, post_y_m, 0 }, 0.1f, 2.0f);
+    world_add_entity(&w.world, focus, FIGURE_RADIUS_M, FIGURE_HEIGHT_M);
+    world_add_entity(&w.world, (Vec3){ focus.x, block_y_m, 0 }, 0.5f, 0.5f);
+    world_add_entity(&w.world, (Vec3){ focus.x, post_y_m, 0 }, 0.1f, 2.0f);
     ViewOut out;
     REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
     Camera camera = { focus, focus, 16 };
@@ -412,18 +410,18 @@ TEST(side_block_hides_shins_and_a_tall_post_is_a_ghost) {
 /* low boxes shoulder to shoulder on the 3 m in front of her, on ground that rises towards the
  * camera: solid they would hide her to the waist and more, as ghosts they leave every other cell */
 TEST(side_low_things_uphill_in_front_do_not_hide_her) {
-    static World slope;
+    static Sim slope;
     ViewOut out;
     REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
     for (int32_t zoom = 0; zoom < ZOOM_STEPS; zoom++) {
-        world_init_cliff(&slope, CLIFF_FOOT_Y_M, -0.35f);
+        ground_cliff(&slope, CLIFF_FOOT_Y_M, -0.35f);
         Vec3 focus = { 40, CLIFF_FOOT_Y_M + 3.5f, 0 };
         focus.z = terrain_height(&slope.terrain, focus.x, focus.y);
         Shot shot = { VIEW_SIDE, ZOOM_CPM[zoom], FIGURE_HEIGHT_M };
         int32_t whole = draw_one_figure(&slope, shot, focus, &out);
         for (float y = focus.y - 2.75f; y < focus.y; y += 0.25f) {
             Vec3 foot = { focus.x, y, terrain_height(&slope.terrain, focus.x, y) };
-            world_add_entity(&slope, foot, 0.5f, 0.5f);
+            world_add_entity(&slope.world, foot, 0.5f, 0.5f);
         }
         Camera camera = { focus, focus, shot.cpm };
         ViewScene scene = scene_looking_at(&slope, &camera, focus);
@@ -439,19 +437,19 @@ TEST(side_low_things_uphill_in_front_do_not_hide_her) {
 
 /* the focus stands on the 3 m wall; someone 5 m behind it on the low ground is below the cut */
 TEST(side_ground_at_the_cut_hides_what_is_behind_and_below) {
-    static World w;
+    static Sim w;
     ViewOut out;
     REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
     for (int32_t zoom = 0; zoom < ZOOM_STEPS; zoom++) {
-        world_init_wall(&w);
+        ground_wall(&w);
         Vec3 focus = { 40, WALL_SOUTH_POST + 1.0f, WALL_HEIGHT_M }, behind = { 40, focus.y + 5, 0 };
-        world_add_entity(&w, behind, FIGURE_RADIUS_M, FIGURE_HEIGHT_M);
+        world_add_entity(&w.world, behind, FIGURE_RADIUS_M, FIGURE_HEIGHT_M);
         Camera camera = { focus, focus, ZOOM_CPM[zoom] };
         ViewScene scene = scene_looking_at(&w, &camera, focus);
         view_draw(VIEW_SIDE, &scene, &out);
         /* side: lower ground behind the cut does not show through */
         CHECK_INT(ink_count(&out.fine), 0);
-        w.ents[0].pos.z = w.ents[0].prev.z = WALL_HEIGHT_M + 2;
+        w.world.ents[0].pos.z = w.world.ents[0].prev.z = WALL_HEIGHT_M + 2;
         view_draw(VIEW_SIDE, &scene, &out);
         /* side: the same figure lifted above the cut is drawn */
         CHECK(ink_count(&out.fine) > 0);
@@ -461,8 +459,8 @@ TEST(side_ground_at_the_cut_hides_what_is_behind_and_below) {
 
 /* a low thing in front of the focus stands in front of the cross-section too */
 TEST(side_ground_at_the_cut_leaves_what_is_in_front) {
-    static World w;
-    world_init_level(&w, 0);
+    static Sim w;
+    ground_level(&w, 0);
     ViewOut out;
     REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
     Shot shot = { VIEW_SIDE, 16, LOW_HEIGHT_M };
@@ -470,8 +468,8 @@ TEST(side_ground_at_the_cut_leaves_what_is_in_front) {
     int32_t whole = bare_figure_cells(shot, &out);
     /* side: the focus's own feet are whole */
     CHECK_INT(draw_one_figure(&w, shot, focus, &out), whole);
-    w.nents = 0;
-    world_add_entity(&w, in_front, FIGURE_RADIUS_M, LOW_HEIGHT_M);
+    w.world.nents = 0;
+    world_add_entity(&w.world, in_front, FIGURE_RADIUS_M, LOW_HEIGHT_M);
     Camera camera = { focus, focus, shot.cpm };
     ViewScene scene = scene_looking_at(&w, &camera, focus);
     view_draw(VIEW_SIDE, &scene, &out);
@@ -483,8 +481,8 @@ TEST(side_ground_at_the_cut_leaves_what_is_in_front) {
 /* she stands on the low ground south of the hill; someone low just past its crest is gone,
  * someone on the slope facing her is there */
 TEST(side_hill_further_back_hides_who_is_behind_it) {
-    static World hill;
-    world_init(&hill, 1);
+    static Sim hill;
+    ground_hill(&hill);
     ViewOut out;
     REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
     Vec3 focus = { HILL_X_M, HILL_Y_M - 20, 0 };
@@ -494,12 +492,13 @@ TEST(side_hill_further_back_hides_who_is_behind_it) {
         ViewScene scene = scene_looking_at(&hill, &camera, focus);
         Vec3 feet = { HILL_X_M, past_the_crest_y_m, 0 };
         feet.z = terrain_height(&hill.terrain, feet.x, feet.y);
-        hill.nents = 0;
-        world_add_entity(&hill, feet, FIGURE_RADIUS_M, HIDDEN_HEIGHT_M);
+        hill.world.nents = 0;
+        world_add_entity(&hill.world, feet, FIGURE_RADIUS_M, HIDDEN_HEIGHT_M);
         view_draw(VIEW_SIDE, &scene, &out);
         /* side: a low figure past the crest is hidden */
         CHECK_INT(ink_count(&out.fine), 0);
-        hill.ents[0].pos.y = hill.ents[0].prev.y = near_slope_y_m; /* the same height there */
+        hill.world.ents[0].pos.y = hill.world.ents[0].prev.y =
+            near_slope_y_m; /* the same height there */
         view_draw(VIEW_SIDE, &scene, &out);
         /* side: on the slope facing her it is drawn */
         CHECK(ink_count(&out.fine) > 0);
@@ -508,9 +507,9 @@ TEST(side_hill_further_back_hides_who_is_behind_it) {
 }
 
 TEST(side_land_behind_shows_only_what_rises_above_the_cut) {
-    static World hill, level;
-    world_init(&hill, 1);
-    world_init_level(&level, 0);
+    static Sim hill, level;
+    ground_hill(&hill);
+    ground_level(&level, 0);
     ViewOut out;
     REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
     Vec3 focus = { HILL_X_M, HILL_Y_M - 20, 0 };
@@ -524,7 +523,7 @@ TEST(side_land_behind_shows_only_what_rises_above_the_cut) {
         }
         /* side: level land behind the cut adds no cell */
         CHECK_INT(behind, 0);
-        scene.world = &hill;
+        scene.sim = &hill;
         view_draw(VIEW_SIDE, &scene, &out);
         ViewFrame f = view_frame_make(VIEW_SIDE, &scene, &out.world);
         for (int32_t i = 0; i < out.world.cols * out.world.rows; i++) {
@@ -548,25 +547,25 @@ TEST(side_land_behind_shows_only_what_rises_above_the_cut) {
     view_out_free(&out);
 }
 
-static ViewScene scene_looking_at(const World *w, const Camera *camera, Vec3 focus) {
-    return (ViewScene){ w, camera, 1.0f, focus };
+static ViewScene scene_looking_at(const Sim *sim, const Camera *camera, Vec3 focus) {
+    return (ViewScene){ sim, camera, 1.0f, focus };
 }
 
 /* a frame of the test screen at 8 cells per metre, camera and focus on the same point */
-static ViewFrame frame_looking_at(ViewKind kind, const World *w, Vec3 focus) {
+static ViewFrame frame_looking_at(ViewKind kind, const Sim *sim, Vec3 focus) {
     Camera camera = { focus, focus, 8 };
-    ViewScene scene = scene_looking_at(w, &camera, focus);
+    ViewScene scene = scene_looking_at(sim, &camera, focus);
     Grid grid = { .cols = SCREEN_COLS + 1, .rows = SCREEN_ROWS + 1 };
     return view_frame_make(kind, &scene, &grid);
 }
 
-static ViewFrame side_frame(const World *w, Vec3 focus) {
-    return frame_looking_at(VIEW_SIDE, w, focus);
+static ViewFrame side_frame(const Sim *sim, Vec3 focus) {
+    return frame_looking_at(VIEW_SIDE, sim, focus);
 }
 
 /* what a layer on the world grid does for a ghost's point p */
 static bool world_ghost_keeps(ViewKind kind, Vec3 look_at, Vec3 p) {
-    ViewFrame f = frame_looking_at(kind, level_world(), look_at);
+    ViewFrame f = frame_looking_at(kind, level_ground(), look_at);
     ScreenPos at = view_project(&f, p);
     CellPos world_cell = { f.origin_col + floor_to_int(at.col),
                            f.origin_row + floor_to_int(at.row) };
@@ -582,11 +581,11 @@ static int32_t ink_count(const Grid *g) {
 }
 
 /* the world's only entity, looked straight at; returns how many of its cells are left */
-static int32_t draw_one_figure(World *w, Shot shot, Vec3 feet, ViewOut *out) {
-    w->nents = 0;
-    world_add_entity(w, feet, FIGURE_RADIUS_M, shot.height_m);
+static int32_t draw_one_figure(Sim *sim, Shot shot, Vec3 feet, ViewOut *out) {
+    sim->world.nents = 0;
+    world_add_entity(&sim->world, feet, FIGURE_RADIUS_M, shot.height_m);
     Camera camera = { feet, feet, shot.cpm };
-    ViewScene scene = scene_looking_at(w, &camera, feet);
+    ViewScene scene = scene_looking_at(sim, &camera, feet);
     view_draw(shot.kind, &scene, out);
     return ink_count(&out->fine);
 }
@@ -595,7 +594,7 @@ static int32_t draw_one_figure(World *w, Shot shot, Vec3 feet, ViewOut *out) {
 static int32_t bare_figure_cells(Shot shot, ViewOut *out) {
     Vec3 feet = { 40, 40, 0 };
     Camera camera = { feet, feet, shot.cpm };
-    ViewScene scene = scene_looking_at(level_world(), &camera, feet);
+    ViewScene scene = scene_looking_at(level_ground(), &camera, feet);
     ViewFrame f = view_frame_make(shot.kind, &scene, &out->world);
     grid_clear(&out->fine);
     draw_figure_box(&out->fine, &f, (FigureBox){ feet, FIGURE_RADIUS_M, shot.height_m, 1, 0 });
@@ -603,7 +602,7 @@ static int32_t bare_figure_cells(Shot shot, ViewOut *out) {
 }
 
 /* in both views, at every zoom */
-static void check_walking_north_is_never_cut(World *w, float from_y_m, float to_y_m) {
+static void check_walking_north_is_never_cut(Sim *sim, float from_y_m, float to_y_m) {
     ViewOut out;
     REQUIRE(view_out_init(&out, WALK_COLS, WALK_ROWS));
     for (int32_t shot_index = 0; shot_index < VIEW_KIND_COUNT * ZOOM_STEPS; shot_index++) {
@@ -611,8 +610,8 @@ static void check_walking_north_is_never_cut(World *w, float from_y_m, float to_
                       FIGURE_HEIGHT_M };
         int32_t whole = bare_figure_cells(shot, &out), cut_into = 0;
         for (float y = from_y_m; y < to_y_m; y += WALK_STEP_M) {
-            Vec3 feet = { HILL_X_M, y, terrain_height(&w->terrain, HILL_X_M, y) };
-            cut_into += draw_one_figure(w, shot, feet, &out) != whole;
+            Vec3 feet = { HILL_X_M, y, terrain_height(&sim->terrain, HILL_X_M, y) };
+            cut_into += draw_one_figure(sim, shot, feet, &out) != whole;
         }
         CHECK_INT(cut_into, 0);
     }

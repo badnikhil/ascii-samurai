@@ -9,6 +9,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "must_check.h"
+
 #define GLYPH_COUNT 109      /* 95 printable ASCII + the box-drawing and block glyphs below */
 #define GLYPH_ASCII_COUNT 95 /* glyph index = character code - GLYPH_FIRST */
 #define GLYPH_FIRST 32
@@ -28,7 +30,6 @@ enum {
 };
 
 #define CELL_ASPECT 2.0f /* a cell is twice as tall as wide: rows per metre = cells / 2 */
-#define MUST_CHECK __attribute__((warn_unused_result))
 
 /* Depth of a cell nothing was drawn in. Every byte of this float is DEPTH_FAR_BYTE, so the plane
  * clears with one memset (PERF: 6 us for both view grids against 35 us for a float loop). */

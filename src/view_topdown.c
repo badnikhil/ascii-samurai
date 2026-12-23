@@ -81,14 +81,14 @@ void view_topdown_frame(ViewFrame *f, Vec3 look_at) {
  * whom: depth does. */
 void view_topdown_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out) {
     /*  0 terrain */
-    draw_ground(&scene->world->terrain, frame, out);
+    draw_ground(&scene->sim->terrain, frame, out);
     /*  1 clock and calendar */
     /*  2 sky */
     /*  3 atmosphere, clouds */
     /*  4 wind field */
     /*  5 agents decide */
     /*  6 bodies */
-    draw_entities(scene->world, frame, &out->fine);
+    draw_entities(&scene->sim->world, frame, &out->fine);
     /*  7 hero body */
     /*  8 vegetation */
     /*  9 precipitation */
@@ -154,7 +154,7 @@ static void ground_palette_make(GroundPalette *palette) {
  * PERF: 0.100 ms -> 0.040 ms per frame against calling terrain_height per cell. */
 static void fill_height_row(PostRows *posts, int32_t row, float *out_heights) {
     const ViewFrame *f = posts->frame;
-    float y = clampf(f->origin.y - ((float)row + 0.5f) / f->rpm, 0, TERRAIN_LAST_Y);
+    float y = clampf(f->origin.y - ((float)row + 0.5f) / f->rpm, 0, posts->terrain->last_y_m);
     int32_t near_post = (int32_t)y;
     if (near_post != posts->near_post) {
         load_posts(posts, near_post);

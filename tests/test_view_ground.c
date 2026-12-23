@@ -5,14 +5,12 @@
 #include <stddef.h>
 
 #include "view.h"
+#include "view_grounds.h"
 #include "view_topdown.h"
-#include "view_worlds.h"
 
 #define SCREEN_COLS 320
 #define SCREEN_ROWS 90
 #define ZOOM_STEPS 3
-#define HILL_X_M 64.0f
-#define HILL_Y_M 64.0f
 #define MARCH_STEPS_PER_ROW 16      /* the reference march samples the ground this finely */
 #define MARCH_MARGIN_M 3.0f         /* taller than the hill: how far beyond the screen it starts */
 #define MARCH_DEPTH_SLACK_ROWS 4.0f /* a drawn cell may be this many rows of ground farther */
@@ -21,11 +19,11 @@
 
 static const float ZOOM_CPM[ZOOM_STEPS] = { 8, 16, 32 };
 
-static ViewFrame draw_topdown(const World *w, Vec3 look_at, float cpm, ViewOut *out);
-static void draw_side(const World *w, Vec3 look_at, float cpm, ViewOut *out);
-static Cell middle_light_cell(const World *w, Vec3 look_at, ViewOut *out);
+static ViewFrame draw_topdown(const Sim *sim, Vec3 look_at, float cpm, ViewOut *out);
+static void draw_side(const Sim *sim, Vec3 look_at, float cpm, ViewOut *out);
+static Cell middle_light_cell(const Sim *sim, Vec3 look_at, ViewOut *out);
 static int32_t count_holes(const Grid *g);
-static int32_t count_cells_off_the_march(const World *w, const ViewFrame *f, const Grid *g);
+static int32_t count_cells_off_the_march(const Sim *sim, const ViewFrame *f, const Grid *g);
 
 /* every cell of the grid shows ground: on the hill, beside it, on flat ground and at the
  * world's corners, at every zoom */
@@ -36,8 +34,8 @@ TEST(topdown_ground_has_no_holes) {
                                   { 20, 20, 0 },
                                   { 1, 1, 0 },
                                   { 126.5f, 126.5f, 0 } };
-    World w;
-    world_init(&w, 1);
+    static Sim w;
+    ground_hill(&w);
     ViewOut out;
     REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
     for (int32_t zoom = 0; zoom < ZOOM_STEPS; zoom++) {
@@ -58,8 +56,8 @@ TEST(side_ground_is_solid_down_to_the_bottom_row) {
     static const Vec3 SPOTS[] = { { HILL_X_M, HILL_Y_M - 20, 0 },
                                   { HILL_X_M + 5, HILL_Y_M - 6, 0 },
                                   { 126.5f, 1, 0 } };
-    World w;
-    world_init(&w, 1);
+    static Sim w;
+    ground_hill(&w);
     ViewOut out;
     REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
     for (int32_t i = 0; i < ZOOM_STEPS * (int32_t)(sizeof SPOTS / sizeof SPOTS[0]); i++) {
@@ -84,8 +82,8 @@ TEST(side_ground_is_solid_down_to_the_bottom_row) {
 }
 
 TEST(topdown_hill_below_the_screen_is_lifted_into_it) {
-    World w;
-    world_init(&w, 1);
+    static Sim w;
+    ground_hill(&w);
     ViewOut out;
     REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
     for (int32_t zoom = 0; zoom < ZOOM_STEPS; zoom++) {
@@ -107,8 +105,8 @@ TEST(topdown_hill_below_the_screen_is_lifted_into_it) {
  * projects to the cell's centre. The checker makes it visible, so a pass that lands its samples
  * half a row out, or keys the checker on anything but the world, fails here. */
 TEST(topdown_level_ground_shows_the_projected_metres) {
-    static World w;
-    world_init_level(&w, PLATEAU_HEIGHT_M);
+    static Sim w;
+    ground_level(&w, PLATEAU_HEIGHT_M);
     ViewOut out;
     REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
     ViewFrame f = draw_topdown(&w, (Vec3){ 40.3f, 50.6f, 0 }, 8, &out);
@@ -129,8 +127,8 @@ TEST(topdown_level_ground_shows_the_projected_metres) {
 TEST(topdown_ground_matches_a_fine_march) {
     static const Vec3 SPOTS[] = { { HILL_X_M, HILL_Y_M - 6, 0 },
                                   { HILL_X_M - 7, HILL_Y_M + 4, 0 } };
-    World w;
-    world_init(&w, 1);
+    static Sim w;
+    ground_hill(&w);
     ViewOut out;
     REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
     for (int32_t zoom = 0; zoom < ZOOM_STEPS; zoom++) {
@@ -145,8 +143,8 @@ TEST(topdown_ground_matches_a_fine_march) {
 
 /* what the light pass will rely on: a ground cell's depth leads back to the ground */
 TEST(topdown_ground_cells_unproject_onto_the_terrain) {
-    World w;
-    world_init(&w, 1);
+    static Sim w;
+    ground_hill(&w);
     ViewOut out;
     REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
     for (int32_t zoom = 0; zoom < ZOOM_STEPS; zoom++) {
@@ -168,8 +166,8 @@ TEST(topdown_ground_cells_unproject_onto_the_terrain) {
 /* a 3 m wall across the map: its far side drops away from the camera, so the strip of ground
  * right behind it must not appear, and its near face must be filled without gaps */
 TEST(topdown_wall_hides_the_ground_behind_it) {
-    static World w;
-    world_init_wall(&w);
+    static Sim w;
+    ground_wall(&w);
     ViewOut out;
     REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
     float hidden_from_m = WALL_NORTH_POST + 1.2f; /* past the wall's far ramp */
@@ -198,12 +196,12 @@ TEST(topdown_wall_hides_the_ground_behind_it) {
 /* a steep face whose foot is on the picture and whose top is above it: the samples that land
  * above the first row still fill the rows under them */
 TEST(topdown_face_that_leaves_the_picture_at_the_top_has_no_holes) {
-    static World cliff;
+    static Sim cliff;
     ViewOut out;
     REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
     for (int32_t zoom = 0; zoom < ZOOM_STEPS; zoom++) {
         float rows_per_m = ZOOM_CPM[zoom] / CELL_ASPECT;
-        world_init_cliff(&cliff, 70, 5);
+        ground_cliff(&cliff, 70, 5);
         int32_t holes = 0;
         for (float foot_row = 0; foot_row < 6; foot_row += 0.25f) {
             float foot_below_the_top_m = foot_row / rows_per_m;
@@ -218,15 +216,15 @@ TEST(topdown_face_that_leaves_the_picture_at_the_top_has_no_holes) {
 
 /* the light comes from the south: ground that rises to the north faces it */
 TEST(topdown_south_slope_is_brighter_than_level_and_north_slope_is_darker) {
-    static World ground;
+    static Sim ground;
     ViewOut out;
     REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
     const Vec3 middle = { 40, 62, 0.6f }; /* half way up either slope */
-    world_init_cliff(&ground, 60, 0.3f);
+    ground_cliff(&ground, 60, 0.3f);
     int32_t facing_south = middle_light_cell(&ground, middle, &out).g;
-    world_init_cliff(&ground, 60, -0.3f);
+    ground_cliff(&ground, 60, -0.3f);
     int32_t facing_north = middle_light_cell(&ground, middle, &out).g;
-    int32_t level = middle_light_cell(level_world(), (Vec3){ 40, 62, 0 }, &out).g;
+    int32_t level = middle_light_cell(level_ground(), (Vec3){ 40, 62, 0 }, &out).g;
     CHECK_NEAR(facing_south, level * 1.105, 2); /* 0.7 per metre of rise over half a metre */
     CHECK_NEAR(facing_north, level * 0.895, 2);
     view_out_free(&out);
@@ -236,7 +234,7 @@ TEST(topdown_south_slope_is_brighter_than_level_and_north_slope_is_darker) {
  * 8 cells per metre a column is 1/8 m, so the surface rises a quarter row per column. The middle
  * column's centre is 1/16 m east of the look-at point. */
 TEST(side_surface_row_and_glyph_follow_the_slope) {
-    static World ground;
+    static Sim ground;
     ViewOut out;
     REQUIRE(view_out_init(&out, 40, 20)); /* 41 x 21: middle column 20, look-at height on row 15 */
     static const struct {
@@ -249,7 +247,7 @@ TEST(side_surface_row_and_glyph_follow_the_slope) {
         { 0.25f, 28, 13, '_' },
     };
     for (int32_t i = 0; i < (int32_t)(sizeof SURFACE / sizeof SURFACE[0]); i++) {
-        world_init_plane(&ground, SURFACE[i].slope, 20, 10);
+        ground_plane(&ground, SURFACE[i].slope, 20, 10);
         draw_side(&ground, (Vec3){ 20, 20, 10 }, 8, &out);
         const Cell *column = out.world.cells + SURFACE[i].col;
         CHECK_INT(column[(SURFACE[i].row - 1) * out.world.cols].glyph, GLYPH_NONE);
@@ -262,8 +260,8 @@ TEST(side_surface_row_and_glyph_follow_the_slope) {
 /* the ground rises a metre per metre to the north and is 2 m high at y = 62: a cut taken in
  * front of the focus or behind it would put the surface line 4 rows off */
 TEST(side_section_is_cut_at_the_focus) {
-    static World ground;
-    world_init_cliff(&ground, 60, 1);
+    static Sim ground;
+    ground_cliff(&ground, 60, 1);
     ViewOut out;
     REQUIRE(view_out_init(&out, 40, 20));
     draw_side(&ground, (Vec3){ 20, 62, 2 }, 8, &out);
@@ -275,8 +273,8 @@ TEST(side_section_is_cut_at_the_focus) {
 
 /* A 1 m step 25 m behind the focus: inside the 30 m, and its brightness is 1 / (1 + 25 / 20). */
 TEST(side_land_25_m_behind_is_drawn_at_four_ninths_brightness) {
-    static World ground;
-    world_init_cliff(&ground, 64, 1);
+    static Sim ground;
+    ground_cliff(&ground, 64, 1);
     ViewOut out;
     REQUIRE(view_out_init(&out, 40, 20));
     draw_side(&ground, (Vec3){ 20, 40, 0 }, 8, &out);
@@ -294,22 +292,22 @@ TEST(side_land_25_m_behind_is_drawn_at_four_ninths_brightness) {
     view_out_free(&out);
 }
 
-static ViewFrame draw_topdown(const World *w, Vec3 look_at, float cpm, ViewOut *out) {
+static ViewFrame draw_topdown(const Sim *sim, Vec3 look_at, float cpm, ViewOut *out) {
     Camera camera = { look_at, look_at, cpm };
-    ViewScene scene = { w, &camera, 1.0f, look_at };
+    ViewScene scene = { sim, &camera, 1.0f, look_at };
     view_draw(VIEW_TOPDOWN, &scene, out);
     return view_frame_make(VIEW_TOPDOWN, &scene, &out->world);
 }
 
-static void draw_side(const World *w, Vec3 look_at, float cpm, ViewOut *out) {
+static void draw_side(const Sim *sim, Vec3 look_at, float cpm, ViewOut *out) {
     Camera camera = { look_at, look_at, cpm };
-    ViewScene scene = { w, &camera, 1.0f, look_at };
+    ViewScene scene = { sim, &camera, 1.0f, look_at };
     view_draw(VIEW_SIDE, &scene, out);
 }
 
 /* top-down at 8 cells per metre: the cell of a light checker square nearest right of the middle */
-static Cell middle_light_cell(const World *w, Vec3 look_at, ViewOut *out) {
-    draw_topdown(w, look_at, 8, out);
+static Cell middle_light_cell(const Sim *sim, Vec3 look_at, ViewOut *out) {
+    draw_topdown(sim, look_at, 8, out);
     int32_t i = out->world.cols / 2 + out->world.rows / 2 * out->world.cols;
     while (out->world.cells[i].glyph != cell_of(':', (Rgb){ 0 }).glyph) {
         i++;
@@ -325,7 +323,7 @@ static int32_t count_holes(const Grid *g) {
     return holes;
 }
 
-static int32_t count_cells_off_the_march(const World *w, const ViewFrame *f, const Grid *g) {
+static int32_t count_cells_off_the_march(const Sim *sim, const ViewFrame *f, const Grid *g) {
     int32_t off = 0;
     float step_m = 1 / (f->rpm * MARCH_STEPS_PER_ROW);
     float slack_m = MARCH_DEPTH_SLACK_ROWS / f->rpm;
@@ -334,7 +332,7 @@ static int32_t count_cells_off_the_march(const World *w, const ViewFrame *f, con
         float x = view_column_x(f, col);
         int32_t top = g->rows;
         for (float y = ground.y0; y < ground.y1 + step_m && top > 0; y += step_m) {
-            ScreenPos at = view_project(f, (Vec3){ x, y, terrain_height(&w->terrain, x, y) });
+            ScreenPos at = view_project(f, (Vec3){ x, y, terrain_height(&sim->terrain, x, y) });
             int32_t row = floor_to_int(at.row) < 0 ? 0 : floor_to_int(at.row);
             for (int32_t filled = row; filled < top; filled++) {
                 float behind_m = g->depth_m[col + filled * g->cols] - at.depth_m;

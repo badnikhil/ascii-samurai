@@ -9,7 +9,8 @@
 #define SCREEN_ROWS 20
 #define CELLS_PER_METRE 8.0f
 #define ROWS_PER_METRE (CELLS_PER_METRE / CELL_ASPECT)
-#define CAMERA_X_M 20.0f /* level ground, far from the hill */
+#define GROUND_POSTS 64 /* flat, and wider than the stage shows around the camera */
+#define CAMERA_X_M 20.0f
 #define CAMERA_Y_M 20.0f
 #define RADIUS_M 0.3f
 #define HEIGHT_M 1.7f
@@ -20,7 +21,7 @@
 #define EPS_CELLS 1e-3f
 
 typedef struct {
-    World world;
+    Sim sim;
     Camera camera;
     ViewOut out;
 } Stage;
@@ -284,7 +285,10 @@ TEST(view_table_names_both_views) {
 }
 
 static bool stage_setup(Stage *fixture) {
-    world_init(&fixture->world, SEED);
+    SimConfig config = { .seed = SEED };
+    if (!sim_init_with_terrain(&fixture->sim, &config, GROUND_POSTS, GROUND_POSTS)) {
+        return false;
+    }
     Vec3 look_at = { CAMERA_X_M, CAMERA_Y_M, 0 };
     fixture->camera = (Camera){ look_at, look_at, CELLS_PER_METRE };
     return view_out_init(&fixture->out, SCREEN_COLS, SCREEN_ROWS);
@@ -292,16 +296,17 @@ static bool stage_setup(Stage *fixture) {
 
 static void stage_teardown(Stage *fixture) {
     view_out_free(&fixture->out);
+    sim_shutdown(&fixture->sim);
 }
 
 static Entity *add_marker(Stage *stage, Vec3 at) {
-    int32_t index = world_add_entity(&stage->world, at, RADIUS_M, HEIGHT_M);
-    return &stage->world.ents[index];
+    int32_t index = world_add_entity(&stage->sim.world, at, RADIUS_M, HEIGHT_M);
+    return &stage->sim.world.ents[index];
 }
 
 static void draw(Stage *stage, ViewKind kind, float alpha) {
     Vec3 focus = camera_at(&stage->camera, alpha);
-    ViewScene scene = { &stage->world, &stage->camera, alpha, focus };
+    ViewScene scene = { &stage->sim, &stage->camera, alpha, focus };
     view_draw(kind, &scene, &stage->out);
 }
 

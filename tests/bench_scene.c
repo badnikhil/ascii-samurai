@@ -16,14 +16,17 @@ BENCH(scene_step, "scene_step (1 entity + camera)", BENCH_SIM, SCENE_STEP_BUDGET
     Scene scene;
     Input input = { 0 };
     settings_defaults(&settings);
-    scene_init(&scene, settings.seed, settings.view, settings.cells_per_metre);
+    SimConfig config = { .seed = settings.seed };
+    if (!scene_init(&scene, &config, settings.view, settings.cells_per_metre)) {
+        return; /* timed nothing: the run fails */
+    }
     while (bench_next_frame(bench)) {
-        scene_script(&input, scene.world.step);
-        scene_apply_input(&scene, &input);
+        scene_script(&input, sim_step_count(&scene.sim));
         bench_begin(bench);
-        scene_step(&scene);
+        scene_step(&scene, &input);
         bench_end(bench);
     }
+    scene_shutdown(&scene);
 }
 
 BENCH(view_topdown_draw, "view topdown draw (320x90 + fine)", BENCH_DRAW_TOPDOWN, BENCH_NO_BUDGET) {
@@ -39,22 +42,24 @@ static void time_view_draw(Bench *bench, ViewKind view) {
     Scene scene;
     ViewOut out;
     settings_defaults(&settings);
-    scene_init(&scene, settings.seed, view, settings.cells_per_metre);
-    if (!view_out_init(&out, settings.fb_w / settings.cell_w, settings.fb_h / settings.cell_h)) {
+    SimConfig config = { .seed = settings.seed };
+    if (!scene_init(&scene, &config, view, settings.cells_per_metre)) {
         return; /* timed nothing: the run fails */
     }
-    while (bench_next_frame(bench)) {
-        advance_script(&scene);
-        bench_begin(bench);
-        scene_draw(&scene, DRAW_ALPHA, &out);
-        bench_end(bench);
+    if (view_out_init(&out, settings.fb_w / settings.cell_w, settings.fb_h / settings.cell_h)) {
+        while (bench_next_frame(bench)) {
+            advance_script(&scene);
+            bench_begin(bench);
+            scene_draw(&scene, DRAW_ALPHA, &out);
+            bench_end(bench);
+        }
+        view_out_free(&out);
     }
-    view_out_free(&out);
+    scene_shutdown(&scene);
 }
 
 static void advance_script(Scene *scene) {
     Input input = { 0 };
-    scene_script(&input, scene->world.step);
-    scene_apply_input(scene, &input);
-    scene_step(scene);
+    scene_script(&input, sim_step_count(&scene->sim));
+    scene_step(scene, &input);
 }

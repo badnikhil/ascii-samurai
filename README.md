@@ -10,6 +10,11 @@ in SI world space (x east, y north, z up, metres, 60 Hz fixed step, seeded). Two
 state: an oblique top-down view and a side view, switched at runtime. One OpenGL 4.3 core pass stamps the
 glyphs from pre-baked 1-bit DejaVu Sans Mono Bold atlases; the CPU never writes pixels in the window path.
 
+The simulation has one root (`src/sim.c`): it owns the state of every system (clock, terrain, bodies) and
+steps them in one fixed order. Physics always integrates real seconds; the calendar runs 60 times faster
+(one game day in 24 real minutes) from 06:00 on the summer solstice through all four seasons. The sim knows
+no view, so its state hash is the same in both views and at every zoom.
+
 ## Build and run
 
 Needs gcc, SDL2 dev (`pkg-config sdl2`), Python 3 with Pillow (bakes the atlases once), OpenGL 4.3 (3.3
@@ -76,6 +81,8 @@ pad_rstick pad_lshoulder pad_rshoulder pad_up pad_down pad_left pad_right pad_lt
     make stills     # headless stills at step 300: both views, and the HUD compact / full
                     # (build/still-topdown.ppm, still-side.ppm, still-hud-compact.ppm, still-hud-full.ppm)
     ./game --headless --frames 600 --view side --dump 300:build/x.ppm   # any still from the scripted run
+    ./game --headless --frames 600     # ends with the sim line: seed, step, calendar, sim hash
+                                       # (identical with --view topdown and --view side)
     ./game --record build/run.script              # play; every step's input is saved on exit
     ./game --headless --frames 600 --play build/run.script   # the same run again, step for step
 
@@ -98,3 +105,16 @@ stops the build.
 - `tests/bench_<module>.c`: bench lines. The guide is at the top of `tests/bench.h`.
 - `tests/golden/<test file>.txt`: recorded hashes. When the output is meant to change, run `make golden`, look
   at `git diff tests/golden`, and say why in the commit message.
+
+## Sun and moon
+
+`src/sun.c` gives the sun's direction, altitude, sunrise, sunset and day length for a day of the year (1 to
+365), a time of day and a latitude. `src/moon.c` gives the moon's direction, phase, lit part, light on the
+ground in lux, and its next rise, highest point and set. The moon is placed from the sun's position, so the
+two agree. `src/celestial.h` holds the sky geometry they share. The site is 35.0 N (Kyoto), the clock is
+local solar time (the sun is due south at 12:00:00), and the moon is new at 00:00 on day 172 of year 1.
+
+    ./game --almanac 172   # prints that day's sun and moon and exits. 21 June, new moon: sunrise 04:44:38,
+                           # sun 78.4 deg up at noon, a 2 m post casts 0.41 m, day length 14:30:43
+    ./game --almanac 186   # full moon: it rises at 19:15 as the sun sets at 19:12
+    ./game --almanac 355   # 21 December: sun 31.6 deg up at noon, shadow 3.26 m, day length 09:47:54
