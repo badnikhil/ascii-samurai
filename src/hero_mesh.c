@@ -110,7 +110,8 @@ static void add_trunk(Tailor *t, const BodyStack *stack) {
             size[k] = (Vec3){ s->half_left_m, s->half_fwd_m, 0 };
             place[k] = (Vec3){ s->fwd_m, 0, s->up_m };
         }
-        const Vec3 half = smooth_through(size, at - (float)slice);
+        const Vec3 half =
+            vec3_scale(smooth_through(size, at - (float)slice), slimmer(stack->stuff));
         const Vec3 middle = smooth_through(place, at - (float)slice);
         const float open = is_end ? 0.01f : 1;
         rings[count++] = (MeshRing){ vec3_add(foot, body_axes_vector(axes, middle)),
@@ -124,9 +125,7 @@ static void add_trunk(Tailor *t, const BodyStack *stack) {
     }
     Vec3 points[MESH_RINGS_MAX * TRUNK_COLS];
     mesh_net_round(rings, count, TRUNK_COLS, points);
-    const float tall_m = stack->slices[stack->count - 1].up_m - stack->slices[0].up_m;
-    MeshNet net = { points, TRUNK_COLS, count, true, (uint8_t)stack->stuff,
-                    { TAU_F * 0.105f, tall_m }, 0 };
+    MeshNet net = { points, TRUNK_COLS, count, true, (uint8_t)stack->stuff, 0 };
     add_net(t, &net);
 }
 
@@ -134,9 +133,12 @@ static void add_ovals(Tailor *t) {
     for (int32_t i = 0; i < BODY_OVAL_COUNT; i++) {
         const BodyOval *part = &BODY_OVALS[i];
         const bool is_face = part->stuff == STUFF_SKIN;
+        if (part->stuff == STUFF_LEGGINGS) {
+            continue; /* her hips under the hakama: it lies so close that they come through it */
+        }
         for (int32_t side = 0; side < body_sides(part->twice); side++) {
             add_oval(t, body_point(t->pose, &part->middle, side),
-                     vec3_scale(part->half, slimmer(part->stuff)),
+                     part->half,
                      &t->pose->axes[part->middle.turn],
                      (uint8_t)(is_face ? STUFF_FACE : part->stuff));
         }
@@ -202,8 +204,7 @@ static void add_hakama(Tailor *t, const HeroCloth *outfit) {
                 vec3_add(at, vec3_scale(out, deep_m * pleat(u * HAKAMA_PLEATS)));
         }
     }
-    MeshNet net = { points, HAKAMA_NET_COLS, HAKAMA_NET_ROWS, true, STUFF_HAKAMA,
-                    { 1.45f, 0.86f }, 0 };
+    MeshNet net = { points, HAKAMA_NET_COLS, HAKAMA_NET_ROWS, true, STUFF_HAKAMA, 0 };
     add_net(t, &net);
 }
 
@@ -232,8 +233,7 @@ static void add_sleeve(Tailor *t, const HeroCloth *outfit, int32_t side) {
         }
     }
     /* `down` this net is along the arm, so its rows of letters go round the sleeve */
-    MeshNet net = { points, SLEEVE_NET_ROUND, SLEEVE_NET_ALONG, true, STUFF_SLEEVE,
-                    { 0.80f, 0.44f }, 0 };
+    MeshNet net = { points, SLEEVE_NET_ROUND, SLEEVE_NET_ALONG, true, STUFF_SLEEVE, 0 };
     add_net(t, &net);
 }
 
@@ -251,7 +251,7 @@ static void add_tail(Tailor *t, const HeroCloth *outfit) {
                                vec3_scale(vec3_cross(side, along), radius_m) };
     }
     mesh_net_round(rings, STRAND_RINGS, TAIL_COLS, points);
-    MeshNet net = { points, TAIL_COLS, STRAND_RINGS, true, STUFF_TAIL, { 0.24f, 0.45f }, 0 };
+    MeshNet net = { points, TAIL_COLS, STRAND_RINGS, true, STUFF_TAIL, 0 };
     add_net(t, &net);
 }
 
@@ -272,8 +272,7 @@ static void add_strap(Tailor *t, const HeroCloth *outfit, OutfitPart part, float
                                vec3_scale(vec3_cross(side, along), STRAP_HALF_THICK_M) };
     }
     mesh_net_round(rings, STRAND_RINGS, TAIL_COLS, points);
-    MeshNet net = { points, TAIL_COLS, STRAND_RINGS, true, STUFF_SASH,
-                    { 4 * half_wide_m, is_ribbon ? 0.30f : 0.45f }, 0 };
+    MeshNet net = { points, TAIL_COLS, STRAND_RINGS, true, STUFF_SASH, 0 };
     add_net(t, &net);
 }
 
@@ -307,10 +306,7 @@ static void add_rod(Tailor *t, Vec3 a, Vec3 b, float radius_a_m, float radius_b_
         }
     }
     mesh_net_round(rings, count, ROD_COLS, points);
-    MeshNet net = { points, ROD_COLS, count, true, stuff,
-                    { TAU_F * fmaxf(radius_a_m, radius_b_m),
-                      vec3_len(way) + radius_a_m + radius_b_m },
-                    0 };
+    MeshNet net = { points, ROD_COLS, count, true, stuff, 0 };
     add_net(t, &net);
 }
 
@@ -325,8 +321,7 @@ static void add_oval(Tailor *t, Vec3 middle, Vec3 half, const BodyAxes *axes, ui
                                vec3_scale(axes->fwd, half.x * wide) };
     }
     mesh_net_round(rings, OVAL_RINGS, OVAL_COLS, points);
-    MeshNet net = { points, OVAL_COLS, OVAL_RINGS, true, stuff,
-                    { PI_F * (half.x + half.y), PI_F * half.z }, 0 };
+    MeshNet net = { points, OVAL_COLS, OVAL_RINGS, true, stuff, 0 };
     add_net(t, &net);
 }
 

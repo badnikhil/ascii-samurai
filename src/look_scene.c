@@ -151,9 +151,7 @@ static void add_shape(LookScene *look, const Shape *shape) {
     mesh_net_round(rings, 4, BALL_COLS, points);
     /* the lids apart from the wall: a normal has no middle way between them */
     for (int32_t part = 0; part < 3; part++) {
-        const float down_m = part == 1 ? shape->z1 - shape->z0 : r;
-        const MeshNet net = { points + part * BALL_COLS, BALL_COLS, 2, true, PROP_STUFF,
-                              { TAU_F * r, down_m }, (uint32_t)part };
+        const MeshNet net = { points + part * BALL_COLS, BALL_COLS, 2, true, PROP_STUFF, (uint32_t)part };
         mesh_add_net(&look->things, &net);
         mesh_add_letters(&look->things, &net, (Vec2){ THING_LETTER_M * 0.6f, THING_LETTER_M });
     }
@@ -173,8 +171,7 @@ static void add_wall(LookScene *look, const Shape *shape) {
                          middle.y + CORNERS[i + 1].y * half.y };
         const Vec3 side[4] = { { a.x, a.y, top }, { b.x, b.y, top }, { a.x, a.y, foot },
                                { b.x, b.y, foot } };
-        const MeshNet net = { side, 2, 2, false, PROP_STUFF,
-                              { vec2_len(vec2_sub(b, a)), top - foot }, (uint32_t)i };
+        const MeshNet net = { side, 2, 2, false, PROP_STUFF, (uint32_t)i };
         mesh_add_net(&look->things, &net);
         mesh_add_letters(&look->things, &net, letter);
     }
@@ -182,7 +179,7 @@ static void add_wall(LookScene *look, const Shape *shape) {
                           { middle.x + half.x, middle.y + half.y, top },
                           { middle.x - half.x, middle.y - half.y, top },
                           { middle.x + half.x, middle.y - half.y, top } };
-    const MeshNet net = { lid, 2, 2, false, PROP_STUFF, { 2 * half.x, 2 * half.y }, 9 };
+    const MeshNet net = { lid, 2, 2, false, PROP_STUFF, 9 };
     mesh_add_net(&look->things, &net);
     mesh_add_letters(&look->things, &net, letter);
 }
@@ -199,8 +196,7 @@ static void add_ball(LookScene *look, Vec3 centre, float radius_m, uint8_t stuff
                                { 0, wide_m, 0 } };
     }
     mesh_net_round(rings, BALL_RINGS, BALL_COLS, points);
-    const MeshNet net = { points, BALL_COLS, BALL_RINGS, true, stuff,
-                          { TAU_F * 0.7f * radius_m, PI_F * radius_m }, 3 };
+    const MeshNet net = { points, BALL_COLS, BALL_RINGS, true, stuff, 3 };
     const float letter_m = clampf(radius_m * 0.25f, STONE_LETTER_M, THING_LETTER_M);
     mesh_add_net(&look->things, &net);
     mesh_add_letters(&look->things, &net, (Vec2){ letter_m * 0.6f, letter_m });

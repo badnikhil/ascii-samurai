@@ -42,7 +42,6 @@ typedef struct {
     int32_t cols, rows;
     bool closed; /* the last column is joined to the first */
     uint8_t stuff;
-    Vec2 size_m;   /* when it is spread out */
     uint32_t seed; /* of its letters; another one for each net */
 } MeshNet;
 

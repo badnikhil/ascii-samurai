@@ -4,7 +4,7 @@ const int SHEATH = 8, HILT = 9, COLLAR = 10, HAKAMA = 11, GUARD = 12, BLADE = 13
 const int WOOD = 15, STONE = 16;
 const vec3 STUFF[17] = vec3[](
     vec3(228, 160, 122), vec3(240, 232, 214), vec3(236, 226, 206), vec3(32, 36, 86),
-    vec3(128, 92, 72), vec3(66, 50, 68), vec3(66, 50, 68), vec3(236, 40, 44), vec3(120, 24, 34),
+    vec3(128, 92, 72), vec3(50, 38, 50), vec3(50, 38, 50), vec3(236, 40, 44), vec3(120, 24, 34),
     vec3(92, 96, 128), vec3(236, 40, 44), vec3(74, 86, 176), vec3(224, 176, 84),
     vec3(226, 240, 255), vec3(228, 160, 122), vec3(150, 112, 74), vec3(142, 142, 150));
 vec3 linear(vec3 srgb) { return pow(srgb / 255.0, vec3(2.2)); }
@@ -29,6 +29,13 @@ vec4 face_paint(vec2 place) {
     vec2 cheek = (side - vec2(0.52, -0.26)) / vec2(0.20, 0.13);
     if (dot(cheek, cheek) < 1.0) return vec4(0.85, 0.27, 0.20, 0.45 * (1.0 - dot(cheek, cheek)));
     return vec4(0.0);
+}
+// how open a place on the hakama is: dark in the depth of its pleats
+float fold_open(int stuff, vec2 place) {
+    if (stuff != HAKAMA) return 1.0;
+    float turn = fract(place.x * 18.0);
+    float up_ = turn < 0.72 ? turn / 0.72 : (1.0 - turn) / 0.28;
+    return mix(1.0, 0.30 + 0.95 * up_, smoothstep(0.02, 0.35, place.y));
 }
 vec3 stuff_colour(int stuff, vec2 place) {
     vec3 colour = linear(STUFF[stuff]);

@@ -1,8 +1,8 @@
 // the letters of a surface by the light on it, thin to dense (code - 32)
-//                         .   -   :   ~   =   +   <   z   s   S   N   #   @
-const int RAMP_CLOTH[13] = int[](14, 13, 26, 94, 29, 11, 28, 90, 83, 51, 46, 3, 32);
-//                         '   .   |   !   i   l   /   I   J   1   H   W   M
-const int RAMP_FOLDS[13] = int[](7, 14, 26, 1, 73, 76, 15, 41, 42, 17, 40, 55, 45);
+//                         :   ;   ~   +   =   <   c   z   s   S   8   N   #
+const int RAMP_CLOTH[13] = int[](26, 27, 94, 11, 29, 28, 67, 90, 83, 51, 24, 46, 3);
+//                         :   ;   |   !   i   l   /   I   J   1   H   W   M
+const int RAMP_FOLDS[13] = int[](26, 27, 92, 1, 73, 76, 15, 41, 42, 17, 40, 55, 45);
 //                         .   '   -   :   ~   =   c   o   v   x   S   8   #
 const int RAMP_SKIN[13] = int[](14, 7, 13, 26, 94, 29, 67, 79, 86, 88, 51, 24, 3);
 const int RAMP_GROUND[13] = int[](14, 7, 13, 12, 26, 94, 27, 29, 11, 28, 90, 83, 3);

@@ -29,9 +29,9 @@ void main() {
     vec3 normal = normalize(vNormal), to_eye = normalize(eye.xyz - vPos);
     if (dot(normal, to_eye) < 0.0) normal = -normal;
     float open = contact_at(vPos, normal) * 0.5 + 0.5;
-    vec3 light = light_on(vPos, normal, open);
+    vec3 light = light_on(vPos, normal, open) * fold_open(vStuff, vPlace);
     vec3 colour = stuff_colour(vStuff, vPlace);
-    float mass = vStuff == FACE || vStuff == SKIN ? 0.60 : 0.055;
+    float mass = vStuff == FACE || vStuff == SKIN ? 0.80 : 0.055;
     outColour = vec4(haze(colour * light * (has(FILL) ? mass : 0.0), vPos), 1.0);
 }
 #endif

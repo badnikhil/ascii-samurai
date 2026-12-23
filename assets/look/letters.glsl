@@ -32,24 +32,29 @@ void main() {
     else size = 1.0 - coarse;
     vec3 colour = stuff_colour(stuff, aPlace);
     float open = contact_at(aPos, aNormal) * 0.5 + 0.5;
-    vec3 light = light_on(aPos + aNormal * 0.01, aNormal, open);
+    vec3 light = light_on(aPos + aNormal * 0.01, aNormal, open) * fold_open(stuff, aPlace);
     float level = luminance(light) / max(luminance(direct.rgb + sky.rgb), 1e-4);
     vec3 half_way = normalize(to_light.xyz + way / far);
     float gloss = stuff == BLADE || stuff == GUARD || stuff == SHEATH ? 40.0 : stuff == HAIR || stuff == TAIL ? 18.0 : 0.0;
     float shine = gloss > 0.0 ? pow(max(dot(aNormal, half_way), 0.0), gloss) * luminance(direct.rgb) : 0.0;
     float rim = has(RIM) ? pow(1.0 - clamp(facing, 0.0, 1.0), 3.0) : 0.0;
     vec3 hue = colour / max(max(colour.r, colour.g), max(colour.b, 0.02));
-    vec3 seen = mix(colour, hue * 0.55, 0.55) * light;
+    if (stuff == HAIR || stuff == TAIL) hue = vec3(0.30, 0.24, 0.32);
+    // the sun behind her draws a line of light round her
+    float behind = max(dot(-way / far, to_light.xyz), 0.0);
+    float edge = rim * smoothstep(-0.55, 0.1, dot(aNormal, to_light.xyz)) * (0.10 + 1.7 * behind);
+    vec3 seen = mix(colour, hue * 0.55, 0.55) * light + (colour * 0.5 + 0.25) * direct.rgb * edge;
+    level += edge * 0.8;
     bool is_skin = stuff == FACE || stuff == SKIN;
     float step_out = 0.004;
-    float jitter = unit(aSeed) * 1.2 - 0.6;
+    float jitter = unit(aSeed) * 0.7 - 0.35;
     if (uSheet < 0) {
         seen *= 0.30;
         level = level * 0.55 + 0.12;
         step_out = 0.0015;
         size *= 1.15;
     } else if (uSheet == 0) {
-        seen = seen * (is_skin ? 0.95 : 1.05 + 0.5 * rim) + sky.rgb * rim * 0.30 + direct.rgb * shine * 0.4;
+        seen = seen * (is_skin ? 1.30 : 1.05 + 0.5 * rim) + sky.rgb * rim * 0.30 + direct.rgb * shine * 0.4;
     } else {
         float bright = max(level * 1.15 - 0.62, 0.0) * 1.3 + shine * 0.5 + rim * 0.45 * (0.35 + level);
         if (bright < 0.16 || unit(hash_u(aSeed)) > 0.25 + bright) size = 0.0;
@@ -58,7 +63,7 @@ void main() {
         step_out = stuff == FACE || stuff == SKIN ? 0.005 : 0.017;
         size *= 0.8;
     }
-    if (stuff == FACE && uSheet > 0) size = 0.0;
+    if (is_skin && uSheet != 0) size = 0.0;
     if (facing < 0.02) size = 0.0;
     vGlyph = ramp_pick(ramp_of(stuff), level, jitter);
     vColour = vec4(haze(seen, aPos), 1.0);

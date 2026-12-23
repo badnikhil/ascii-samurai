@@ -7,7 +7,8 @@
 
 static Vec3 net_point(const MeshNet *net, int32_t col, int32_t row);
 static Vec3 normal_at(const MeshNet *net, int32_t col, int32_t row);
-static void measure_down(const MeshNet *net, float *out_share);
+static float measure_down(const MeshNet *net, float *out_share);
+static float measure_across(const MeshNet *net);
 static float row_at(const float *share, int32_t rows, float v);
 static int32_t clamp_row(const MeshNet *net, int32_t row);
 
@@ -70,16 +71,16 @@ void mesh_add_net(SolidMesh *mesh, const MeshNet *net) {
 /* Every other row starts half a letter further on, like bricks: columns of letters would read as
  * stripes. */
 void mesh_add_letters(SolidMesh *mesh, const MeshNet *net, Vec2 cell_m) {
-    const int32_t cols = 1 + (int32_t)(net->size_m.x / cell_m.x);
-    const int32_t rows = 1 + (int32_t)(net->size_m.y / cell_m.y);
+    float share[MESH_RINGS_MAX];
+    const Vec2 size_m = { measure_across(net), measure_down(net, share) };
+    const int32_t cols = 1 + (int32_t)(size_m.x / cell_m.x);
+    const int32_t rows = 1 + (int32_t)(size_m.y / cell_m.y);
     if (mesh->letter_count + cols * rows > mesh->letter_max) {
         mesh->left_out++;
         return;
     }
-    float share[MESH_RINGS_MAX];
-    measure_down(net, share);
     const float du = 0.5f / (float)net->cols, dv = 0.5f / (float)net->rows;
-    const Vec2 half_m = { 0.5f * net->size_m.x / (float)cols, 0.5f * net->size_m.y / (float)rows };
+    const Vec2 half_m = { 0.5f * size_m.x / (float)cols, 0.5f * size_m.y / (float)rows };
     for (int32_t row = 0; row < rows; row++) {
         for (int32_t col = 0; col < cols; col++) {
             const float half = net->closed ? 0.5f * (float)(row & 1) : 0.0f;
@@ -125,12 +126,13 @@ Vec3 mesh_net_at(const MeshNet *net, float u, float v) {
 }
 
 /* How far down the net each row of points lies, as a share of the whole length: the rows of a pipe
- * with round ends are close together there, and its letters must not be. */
-static void measure_down(const MeshNet *net, float *out_share) {
+ * with round ends are close together there, and its letters must not be. Returns that length. */
+static float measure_down(const MeshNet *net, float *out_share) {
+    const int32_t apart = 1 + net->cols / 4;
     out_share[0] = 0;
     for (int32_t row = 1; row < net->rows; row++) {
         float step_m = 0;
-        for (int32_t col = 0; col < net->cols; col += 1 + net->cols / 4) {
+        for (int32_t col = 0; col < net->cols; col += apart) {
             step_m += vec3_len(vec3_sub(net_point(net, col, row), net_point(net, col, row - 1)));
         }
         out_share[row] = out_share[row - 1] + step_m;
@@ -139,6 +141,20 @@ static void measure_down(const MeshNet *net, float *out_share) {
     for (int32_t row = 1; row < net->rows; row++) {
         out_share[row] /= whole_m;
     }
+    return whole_m / (float)((net->cols + apart - 1) / apart);
+}
+
+/* the longest row */
+static float measure_across(const MeshNet *net) {
+    float longest_m = 0;
+    for (int32_t row = 0; row < net->rows; row++) {
+        float row_m = 0;
+        for (int32_t col = 1; col < net->cols + net->closed; col++) {
+            row_m += vec3_len(vec3_sub(net_point(net, col, row), net_point(net, col - 1, row)));
+        }
+        longest_m = fmaxf(longest_m, row_m);
+    }
+    return longest_m;
 }
 
 /* the net's own v, 0..1, of the place a share v of its length down */
