@@ -9,13 +9,8 @@
 
 #define DEG_PER_RAD ((float)(1.0 / CELESTIAL_RAD_PER_DEG))
 
-/* Direct sunlight: 133.8 klux above the air, 0.21 lost per air mass (IES clear sky, the moon's
- * figure too), relative air mass of Kasten and Young (1989). */
+/* direct sunlight above the air (IES) */
 #define SUN_SPACE_LUX 133800.0f
-#define CLEAR_SKY_EXTINCTION_PER_AIR_MASS 0.21f
-#define AIR_MASS_HORIZON_TERM 0.50572f
-#define AIR_MASS_ALTITUDE_OFFSET_DEG 6.07995f
-#define AIR_MASS_EXPONENT -1.6364f
 #define SUN_RADIUS_DEG 0.267f
 
 /* Extra loss per air mass of red and blue against green: Rayleigh optical depth 0.064, 0.097 and
@@ -51,7 +46,6 @@ static const SkyRow SKY_ROWS[] = {
 enum { SKY_ROW_COUNT = sizeof SKY_ROWS / sizeof SKY_ROWS[0] };
 
 static float sun_lux_at(float altitude_deg);
-static float air_mass(float altitude_deg);
 static void add_sunlit_sky(SkyLight *light, float altitude_deg);
 static float mean_facing(Vec3 direction);
 
@@ -77,12 +71,12 @@ SkyLight sky_light_from(Vec3 sun_dir, Vec3 moon_dir, float moon_phase_rad) {
 }
 
 float sky_light_through_air(float altitude_rad) {
-    const float mass = air_mass(fmaxf(altitude_rad * DEG_PER_RAD, -SUN_RADIUS_DEG));
+    const float mass = celestial_air_mass(fmaxf(altitude_rad * DEG_PER_RAD, -SUN_RADIUS_DEG));
     return expf(-CLEAR_SKY_EXTINCTION_PER_AIR_MASS * mass);
 }
 
 Rgbf sky_light_hue_from(float altitude_rad) {
-    const float mass = air_mass(fmaxf(altitude_rad * DEG_PER_RAD, -SUN_RADIUS_DEG));
+    const float mass = celestial_air_mass(fmaxf(altitude_rad * DEG_PER_RAD, -SUN_RADIUS_DEG));
     return rgbf_hue((Rgbf){ expf(RED_OVER_GREEN_PER_AIR_MASS * mass), 1,
                             expf(BLUE_OVER_GREEN_PER_AIR_MASS * mass) });
 }
@@ -107,13 +101,6 @@ static float sun_lux_at(float altitude_deg) {
         return 0;
     }
     return SUN_SPACE_LUX * sky_light_through_air(altitude_deg / DEG_PER_RAD) * risen;
-}
-
-/* 1 at the zenith, 38 at the horizon; not for altitudes below the disc's last edge */
-static float air_mass(float altitude_deg) {
-    const float horizon_term = AIR_MASS_HORIZON_TERM *
-                               powf(altitude_deg + AIR_MASS_ALTITUDE_OFFSET_DEG, AIR_MASS_EXPONENT);
-    return 1.0f / (sinf(altitude_deg / DEG_PER_RAD) + horizon_term);
 }
 
 static void add_sunlit_sky(SkyLight *light, float altitude_deg) {

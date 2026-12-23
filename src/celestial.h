@@ -46,6 +46,17 @@ static inline float celestial_altitude_rad(Vec3 direction) {
     return asinf(clampf(direction.z, -1.0f, 1.0f));
 }
 
+/* Clear-sky loss of direct light per air mass, natural logarithm (IES daylight availability, 1984);
+ * for the sun and the moon. */
+#define CLEAR_SKY_EXTINCTION_PER_AIR_MASS 0.21f
+
+/* How much more air a ray from this altitude comes through than one from the zenith: 1 there, 38 at
+ * the horizon (Kasten and Young, 1989). Not for altitudes more than 1 degree below it. */
+static inline float celestial_air_mass(float altitude_deg) {
+    const float horizon_term = 0.50572f * powf(altitude_deg + 6.07995f, -1.6364f);
+    return 1 / (sinf(altitude_deg * (float)CELESTIAL_RAD_PER_DEG) + horizon_term);
+}
+
 /* Compass bearing of a direction: from north through east, [0, 2 pi). The world heading
  * (0 = east, counter-clockwise) is pi/2 minus this. */
 static inline float celestial_azimuth_rad(Vec3 direction) {

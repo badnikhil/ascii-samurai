@@ -146,7 +146,11 @@ static void apply_debug_keys(Scene *s, const Input *in) {
     }
     for (int32_t key = 0; key < SCENE_KEYS; key++) {
         if (in->pressed[ACT_DEBUG_SCENE_1 + key] && s->def->key_names[key]) {
+            const double day_before = clock_calendar_day(&s->sim.clock);
             s->def->on_key(&s->sim, key);
+            if (clock_calendar_day(&s->sim.clock) != day_before) { /* it chose another hour */
+                s->eye = eye_used_to(sim_sky(&s->sim));
+            }
         }
     }
 }
