@@ -18,6 +18,27 @@ GLYPHS = [chr(c) for c in range(32, 127)] + list("\u2500\u2502\u250c\u2510\u2514
          [chr(c) for c in range(0x2581, 0x2589)]   # ─ │ ┌ ┐ └ ┘ then ▁ ▂ ▃ ▄ ▅ ▆ ▇ █
 
 
+def box_glyph(name, cw, ch):
+    """Box-drawing glyphs are drawn geometrically so lines meet across cells (the font's leave a gap)."""
+    im = Image.new("L", (cw, ch), 0)
+    d = ImageDraw.Draw(im)
+    t = max(1, cw // 6)
+    x0, y0 = (cw - t) // 2, (ch - t) // 2          # the line's left/top edge through the cell centre
+    h = (0, y0, cw - 1, y0 + t - 1)                 # full-width horizontal
+    v = (x0, 0, x0 + t - 1, ch - 1)                 # full-height vertical
+    right = (x0, y0, cw - 1, y0 + t - 1)
+    left = (0, y0, x0 + t - 1, y0 + t - 1)
+    down = (x0, y0, x0 + t - 1, ch - 1)
+    up = (x0, 0, x0 + t - 1, y0 + t - 1)
+    parts = {"h": [h], "v": [v], "tl": [right, down], "tr": [left, down], "bl": [right, up], "br": [left, up]}
+    for box in parts[name]:
+        d.rectangle(box, fill=255)
+    return im
+
+
+BOX = {"\u2500": "h", "\u2502": "v", "\u250c": "tl", "\u2510": "tr", "\u2514": "bl", "\u2518": "br"}
+
+
 def atlas(cw, ch):
     ss = 1 if cw >= 6 else 4
     size = max(4, round(cw / 0.602)) * ss                      # DejaVu Sans Mono advance is 0.602 em
@@ -27,6 +48,9 @@ def atlas(cw, ch):
     x = (cw * ss - f.getlength("M")) / 2
     out = bytearray()
     for glyph in GLYPHS:
+        if glyph in BOX:
+            out += box_glyph(BOX[glyph], cw, ch).tobytes()
+            continue
         im = Image.new("L", (cw * ss, ch * ss), 0)
         d = ImageDraw.Draw(im); d.fontmode = "1" if ss == 1 else "L"
         d.text((x, base), glyph, font=f, fill=255, anchor="ls")

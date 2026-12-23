@@ -8,13 +8,12 @@
 #define MS_PER_S 1000.0f
 #define PANEL_COL 1
 #define PANEL_ROW 1
-#define PANEL_W 46
+#define PANEL_W 56
 #define INNER_COL (PANEL_COL + 2)       /* first text column inside the border */
-#define LEFT_VALUE_END (PANEL_COL + 19) /* right edge of the left column's values (exclusive) */
-#define RIGHT_LABEL_COL (PANEL_COL + 22)
+#define LEFT_VALUE_END (PANEL_COL + 26) /* right edge of the left column's values (exclusive) */
+#define RIGHT_LABEL_COL (PANEL_COL + 29)
 #define RIGHT_VALUE_END (PANEL_COL + PANEL_W - 2)
 #define BAR_COL (INNER_COL + 6)
-#define BAR_W 24
 #define SPARK_W 40
 #define FRAMES_PER_SPARK_CELL (HUD_HISTORY / SPARK_W)
 #define COMPACT_W 20
@@ -27,7 +26,7 @@ const Rgb HUD_GOOD = { 90, 205, 110 };
 const Rgb HUD_WARN = { 240, 190, 70 };
 const Rgb HUD_BAD = { 245, 80, 70 };
 static const Rgb PLATE = { 6, 8, 12 }; /* added to 30 % of the world behind the panel */
-static const Rgb BORDER = { 90, 100, 120 };
+static const Rgb BORDER = { 125, 135, 155 };
 static const Rgb HEADING = { 255, 170, 60 };
 static const Rgb LABEL = { 135, 140, 155 };
 static const Rgb VALUE = { 225, 228, 236 };
@@ -49,6 +48,7 @@ static void border(Grid *g, int32_t col, int32_t row, int32_t w, int32_t h, cons
 static void heading(Panel *p, const char *title);
 static void pair_row(Panel *p, const char *l1, const char *v1, Rgb c1, const char *l2,
                      const char *v2, Rgb c2);
+static void wide_row(Panel *p, const char *label, const char *value, Rgb colour);
 static void bar_row(Panel *p, float work_ms);
 static void spark_row(Panel *p, const HudStats *s);
 static void text_right(Grid *g, int32_t end_col, int32_t row, const char *text, Rgb colour);
@@ -138,10 +138,11 @@ static void ema(float *mean, float sample, float k) {
 
 static void draw_full(Grid *g, const HudStats *s, const HudInfo *info) {
     char v1[TEXT_CHARS], v2[TEXT_CHARS];
-    const int32_t rows = 16;
+    const int32_t rows = 18;
     plate_rows(g, PANEL_COL, PANEL_ROW, PANEL_W, rows);
-    border(g, PANEL_COL, PANEL_ROW, PANEL_W, rows, "FRAME");
+    border(g, PANEL_COL, PANEL_ROW, PANEL_W, rows, "F1 DEBUG");
     Panel p = { g, PANEL_ROW + 1 };
+    heading(&p, "FRAME");
     snprintf(v1, sizeof v1, "%.0f", (double)s->fps);
     fmt_ms(v2, sizeof v2, s->frame_ms);
     pair_row(&p, "fps", v1, VALUE, "frame", v2,
@@ -157,9 +158,9 @@ static void draw_full(Grid *g, const HudStats *s, const HudInfo *info) {
     pair_row(&p, "upload", v1, hud_budget_colour(s->upload_ms, HUD_BUDGET_MS), "", "", VALUE);
     heading(&p, "GPU");
     fmt_ms(v1, sizeof v1, s->gpu_ms);
-    snprintf(v2, sizeof v2, "GL %s", info->gl_version);
-    pair_row(&p, "glyph pass", v1, hud_budget_colour(s->gpu_ms, HUD_BUDGET_MS), info->renderer, v2,
-             VALUE);
+    pair_row(&p, "glyph pass", v1, hud_budget_colour(s->gpu_ms, HUD_BUDGET_MS), "GL",
+             info->gl_version, VALUE);
+    wide_row(&p, "renderer", info->renderer, VALUE);
     heading(&p, "VIEW");
     snprintf(v1, sizeof v1, "%s", info->view_name);
     snprintf(v2, sizeof v2, "%.0f cells/m", (double)info->cols_per_m);
@@ -236,13 +237,20 @@ static void pair_row(Panel *p, const char *l1, const char *v1, Rgb c1, const cha
     p->row++;
 }
 
+/* one label, the value right-aligned at the panel's right edge */
+static void wide_row(Panel *p, const char *label, const char *value, Rgb colour) {
+    grid_text(p->g, (CellPos){ INNER_COL, p->row }, label, LABEL);
+    text_right(p->g, RIGHT_VALUE_END, p->row, value, colour);
+    p->row++;
+}
+
 /* work ████████────────────  1.12 / 4.00 ms */
 static void bar_row(Panel *p, float work_ms) {
     char text[TEXT_CHARS];
-    int32_t filled = hud_bar_cells(work_ms, HUD_BUDGET_MS, BAR_W);
+    int32_t filled = hud_bar_cells(work_ms, HUD_BUDGET_MS, HUD_BAR_W);
     Rgb colour = hud_budget_colour(work_ms, HUD_BUDGET_MS);
     grid_text(p->g, (CellPos){ INNER_COL, p->row }, "work", LABEL);
-    for (int32_t i = 0; i < BAR_W; i++) {
+    for (int32_t i = 0; i < HUD_BAR_W; i++) {
         bool on = i < filled;
         grid_put(p->g, (CellPos){ BAR_COL + i, p->row },
                  cell_glyph(on ? GLYPH_BLOCK_8 : GLYPH_BOX_H, on ? colour : BORDER));

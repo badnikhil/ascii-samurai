@@ -1,6 +1,7 @@
 #include "platform.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <time.h>
 
 #include <SDL.h>
@@ -15,6 +16,8 @@
 #define SWAP_IMMEDIATE 0
 #define NS_PER_S 1e-9
 #define DISPLAY_HZ_FALLBACK 60
+#define PRIME_OFFLOAD_VAR "__NV_PRIME_RENDER_OFFLOAD"
+#define PRIME_VENDOR_VAR "__GLX_VENDOR_LIBRARY_NAME"
 
 /* SDL allows one window and context per process here; they are hidden behind
  * this API */
@@ -25,11 +28,29 @@ static bool fullscreen;
 static SDL_Rect window_rect(PlatformConfig config);
 static Uint32 window_flags(WindowMode mode);
 static SDL_GLContext make_context(int major, int minor);
+static bool open_window_and_context(PlatformConfig config);
+static bool prime_offload_requested(void);
 static Action action_of(SDL_Keycode key);
 static float axis(const Uint8 *keys, SDL_Scancode plus_a, SDL_Scancode plus_b, SDL_Scancode minus_a,
                   SDL_Scancode minus_b);
 
+/* with the NVIDIA PRIME offload variables set, a failed context falls back to the integrated GPU
+ * once */
 bool platform_open(PlatformConfig config) {
+    if (open_window_and_context(config)) {
+        return true;
+    }
+    if (!prime_offload_requested()) {
+        return false;
+    }
+    fprintf(stderr,
+            "warning: no GL context on the NVIDIA GPU, falling back to the integrated GPU\n");
+    unsetenv(PRIME_OFFLOAD_VAR);
+    unsetenv(PRIME_VENDOR_VAR);
+    return open_window_and_context(config);
+}
+
+static bool open_window_and_context(PlatformConfig config) {
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         fprintf(stderr, "SDL init: %s\n", SDL_GetError());
         return false;
@@ -43,9 +64,7 @@ bool platform_open(PlatformConfig config) {
     }
     context = make_context(GL_MAJOR_WANTED, GL_MINOR_WANTED);
     if (!context) {
-        fprintf(stderr,
-                "GL %d.%d unavailable (%s); falling back to %d.%d, compute shaders "
-                "will be off\n",
+        fprintf(stderr, "GL %d.%d unavailable (%s); trying %d.%d, compute shaders will be off\n",
                 GL_MAJOR_WANTED, GL_MINOR_WANTED, SDL_GetError(), GL_MAJOR_FALLBACK,
                 GL_MINOR_FALLBACK);
         context = make_context(GL_MAJOR_FALLBACK, GL_MINOR_FALLBACK);
@@ -61,6 +80,10 @@ bool platform_open(PlatformConfig config) {
     }
     fullscreen = config.mode == WINDOW_FULLSCREEN;
     return true;
+}
+
+static bool prime_offload_requested(void) {
+    return getenv(PRIME_OFFLOAD_VAR) != NULL;
 }
 
 int32_t platform_display_hz(void) {

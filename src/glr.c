@@ -27,18 +27,16 @@
     X(PFNGLCLEARPROC, glClear)                                                                     \
     X(PFNGLDRAWARRAYSPROC, glDrawArrays)                                                           \
     X(PFNGLFINISHPROC, glFinish)                                                                   \
-    X(PFNGLGENTEXTURESPROC, glGenTextures) X(PFNGLBINDTEXTUREPROC, glBindTexture) X(               \
-        PFNGLACTIVETEXTUREPROC, glActiveTexture) X(PFNGLTEXPARAMETERIPROC, glTexParameteri)        \
-        X(PFNGLTEXIMAGE2DPROC, glTexImage2D) X(PFNGLTEXSUBIMAGE2DPROC, glTexSubImage2D) X(         \
-            PFNGLPIXELSTOREIPROC, glPixelStorei) X(PFNGLDELETETEXTURESPROC,                        \
-                                                   glDeleteTextures) X(PFNGLCREATESHADERPROC,      \
-                                                                       glCreateShader)             \
-            X(PFNGLSHADERSOURCEPROC, glShaderSource) X(PFNGLCOMPILESHADERPROC, glCompileShader) X( \
-                PFNGLGETSHADERIVPROC,                                                              \
-                glGetShaderiv) X(PFNGLGETSHADERINFOLOGPROC,                                        \
-                                 glGetShaderInfoLog) X(PFNGLDELETESHADERPROC,                      \
-                                                       glDeleteShader) X(PFNGLCREATEPROGRAMPROC,   \
-                                                                         glCreateProgram)          \
+    X(PFNGLGENTEXTURESPROC, glGenTextures)                                                         \
+    X(PFNGLBINDTEXTUREPROC, glBindTexture)                                                         \
+    X(PFNGLACTIVETEXTUREPROC, glActiveTexture) X(PFNGLTEXPARAMETERIPROC, glTexParameteri) X(       \
+        PFNGLTEXIMAGE2DPROC, glTexImage2D) X(PFNGLTEXSUBIMAGE2DPROC, glTexSubImage2D)              \
+        X(PFNGLPIXELSTOREIPROC, glPixelStorei) X(PFNGLDELETETEXTURESPROC, glDeleteTextures) X(     \
+            PFNGLCREATESHADERPROC, glCreateShader) X(PFNGLSHADERSOURCEPROC, glShaderSource)        \
+            X(PFNGLCOMPILESHADERPROC, glCompileShader) X(PFNGLGETSHADERIVPROC, glGetShaderiv) X(   \
+                PFNGLGETSHADERINFOLOGPROC,                                                         \
+                glGetShaderInfoLog) X(PFNGLDELETESHADERPROC,                                       \
+                                      glDeleteShader) X(PFNGLCREATEPROGRAMPROC, glCreateProgram)   \
                 X(PFNGLATTACHSHADERPROC, glAttachShader) X(PFNGLLINKPROGRAMPROC, glLinkProgram) X( \
                     PFNGLGETPROGRAMIVPROC,                                                         \
                     glGetProgramiv) X(PFNGLGETPROGRAMINFOLOGPROC,                                  \

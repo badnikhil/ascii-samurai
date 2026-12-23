@@ -274,6 +274,7 @@ static int run_headless(App *app) {
         app_draw(app, 1.0f);
         if (need_gl) {
             app_submit(app);
+            glr_finish(); /* no swap here: finish so the GPU timer and the still are complete */
         }
         record_frame_stats(app);
         sum_step += app->ms_step;

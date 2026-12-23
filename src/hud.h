@@ -11,6 +11,7 @@
 #define HUD_HISTORY 120    /* frames in the sparkline */
 #define HUD_BUDGET_MS 4.0f /* the whole-frame CPU budget the bar and colours judge against */
 #define HUD_SPARK_LEVELS 8 /* block glyphs ▁..█ */
+#define HUD_BAR_W 28       /* cells in the work bar */
 
 typedef enum { HUD_OFF, HUD_COMPACT, HUD_FULL, HUD_MODE_COUNT } HudMode;
 

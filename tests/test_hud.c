@@ -123,7 +123,8 @@ static int32_t test_full_panel_layout(void) {
     CHECK(g.cells[1 + 1 * g.cols].glyph == GLYPH_BOX_TL,
           "the panel's top-left corner is at (1, 1)");
     CHECK(count_glyph(&g, GLYPH_BOX_TL) == 1 && count_glyph(&g, GLYPH_BOX_BR) == 1, "one box");
-    CHECK(count_glyph(&g, GLYPH_BLOCK_8) == 12, "the work bar has 12 filled cells at 2 of 4 ms");
+    CHECK(count_glyph(&g, GLYPH_BLOCK_8) == HUD_BAR_W / 2,
+          "the work bar is half filled at 2 of 4 ms");
     CHECK(count_glyph(&g, GLYPH_PLATE) > 0, "a plate darkens the world behind the panel");
     bool legend = false;
     for (int32_t c = 0; c < g.cols; c++) {

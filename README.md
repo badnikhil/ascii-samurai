@@ -16,8 +16,9 @@ Needs gcc, SDL2 dev (`pkg-config sdl2`), Python 3 with Pillow (bakes the atlases
 works with a warning). Run everything from the repo root.
 
     make            # release build -> ./game (bakes assets/atlas_*.raw on first run)
-    make run        # play, fullscreen 1920x1080 per settings.cfg
-    make run-nvidia # the same on the RTX 2050 (PRIME offload)
+    make run        # play, fullscreen 1920x1080 per settings.cfg, on the RTX 2050 (PRIME offload);
+                    # if the NVIDIA context cannot be made it falls back to the Radeon with a warning
+    make run-igpu   # the same on the Radeon iGPU
     ./game --windowed --hud full       # a window with the full debug HUD (--debug is the same)
     ./game --view side                 # start in the side view
 
@@ -33,7 +34,7 @@ view, the seed and the feature toggles (`combat=0`). Command-line flags override
 | J / Space | jump (primary action) |
 | K | secondary action (unused yet) |
 | V | switch view: top-down / side |
-| Z | zoom: 8 / 16 / 32 cells per metre |
+| Z | zoom: 16 / 32 / 64 cells per metre (16 = 20 m of world across the screen) |
 | F1 | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) |
 | F11 | toggle fullscreen |
 | Esc | quit |
@@ -43,6 +44,7 @@ view, the seed and the feature toggles (`combat=0`). Command-line flags override
     make test       # per-module checks, both views' determinism hash, a GL picture check;
                     # runs under the release build AND the address/undefined sanitizer build
     make bench      # CPU ms per system (mean + worst) and GPU ms per frame against the 4 ms budget
+    make bench-igpu # the same on the Radeon iGPU (make bench uses the RTX 2050)
     make stills     # headless stills at step 300: both views, and the HUD compact / full
                     # (build/still-topdown.ppm, still-side.ppm, still-hud-compact.ppm, still-hud-full.ppm)
     ./game --headless --frames 600 --view side --dump 300:build/x.ppm   # any still from the scripted run

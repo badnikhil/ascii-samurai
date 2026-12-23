@@ -2,7 +2,8 @@
 #   make          release build (-O2)       make debug       -O0 -g + address/undefined sanitizers
 #   make test     self-checks, both builds  make bench       ms per system against the 4 ms budget
 #   make atlas    bake the glyph atlases    make stills      PPMs per view and HUD mode, headless
-#   make run      play (per settings.cfg)   make run-nvidia  the same on the RTX 2050 (PRIME offload)
+#   make run      play on the RTX 2050      make run-igpu    the same on the Radeon iGPU
+#   make bench-igpu  the bench on the Radeon
 CC      = gcc
 WARN    = -Wall -Wextra -Werror -Wshadow -Wdouble-promotion
 CFLAGS  = -std=c99 $(WARN) -D_POSIX_C_SOURCE=200809L -Isrc -Itests $(shell pkg-config --cflags sdl2)
@@ -35,21 +36,24 @@ test: game game-debug
 	nice -n 19 ./game-debug --headless --frames 120
 
 bench: game
+	$(NVIDIA) nice -n 19 ./game --headless --bench
+
+bench-igpu: game
 	nice -n 19 ./game --headless --bench
 
 stills: game
-	nice -n 19 ./game --headless --frames 400 --view topdown --dump 300:build/still-topdown.ppm
-	nice -n 19 ./game --headless --frames 400 --view side --dump 300:build/still-side.ppm
-	nice -n 19 ./game --headless --frames 400 --hud compact --dump 300:build/still-hud-compact.ppm
-	nice -n 19 ./game --headless --frames 400 --hud full --dump 300:build/still-hud-full.ppm
+	$(NVIDIA) nice -n 19 ./game --headless --frames 400 --view topdown --dump 300:build/still-topdown.ppm
+	$(NVIDIA) nice -n 19 ./game --headless --frames 400 --view side --dump 300:build/still-side.ppm
+	$(NVIDIA) nice -n 19 ./game --headless --frames 400 --hud compact --dump 300:build/still-hud-compact.ppm
+	$(NVIDIA) nice -n 19 ./game --headless --frames 400 --hud full --dump 300:build/still-hud-full.ppm
 
 run: game
-	./game
-
-run-nvidia: game
 	$(NVIDIA) ./game
+
+run-igpu: game
+	./game
 
 clean:
 	rm -rf game game-debug build
 
-.PHONY: debug atlas test bench stills run run-nvidia clean
+.PHONY: debug atlas test bench bench-igpu stills run run-igpu clean
