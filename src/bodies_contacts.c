@@ -27,7 +27,6 @@ static void touch_ground(const StepContext *ctx);
 static void add_touch(const StepContext *ctx, Touch touch);
 static void involve(Bodies *b, int32_t mover);
 static bool gives_way(const Bodies *b, int32_t mover);
-static Load load_of(const Touch *t);
 static void start_from_last_step(BodyMeetings *m, Touch *t);
 static void keep_for_next_step(BodyMeetings *m);
 static void forget_loads(BodyMeetings *m);
@@ -215,39 +214,31 @@ void contacts_relax(BodyMeetings *m, Touch *touches, int32_t count) {
     }
 }
 
-/* a contact is known by the lower id of the two; the impulses are those on that body */
-static Load load_of(const Touch *t) {
-    bool swapped = t->key < t->a;
-    float sign = swapped ? -1.0f : 1.0f;
-    return (Load){ swapped ? t->key : t->a,          swapped ? t->a : t->key,       t->press_ns,
-                   vec3_scale(t->friction_ns, sign), vec3_scale(t->roll_nms, sign), NONE };
-}
-
-/* the friction is turned into the plane of the contact as it is now */
+/* The friction is turned into the plane of the contact as it is now. A contact whose two have
+ * changed places since, because one of them slept, starts from nothing. */
 static void start_from_last_step(BodyMeetings *m, Touch *t) {
-    Load now = load_of(t);
-    int32_t i = m->first_load[now.a];
-    while (i != NONE && m->loads[i].key != now.key) {
+    int32_t i = m->first_load[t->a];
+    while (i != NONE && m->loads[i].key != t->key) {
         i = m->loads[i].next;
     }
     if (i == NONE) {
         return;
     }
-    float sign = now.a == t->a ? 1.0f : -1.0f;
-    Vec3 friction_ns = vec3_scale(m->loads[i].friction_ns, sign);
-    t->press_ns = m->loads[i].press_ns;
-    t->roll_nms = vec3_scale(m->loads[i].roll_nms, sign);
-    t->friction_ns = vec3_sub(friction_ns, vec3_scale(t->normal, vec3_dot(friction_ns, t->normal)));
+    const Load *load = &m->loads[i];
+    float along_ns = vec3_dot(load->friction_ns, t->normal);
+    t->press_ns = load->press_ns;
+    t->roll_nms = load->roll_nms;
+    t->friction_ns = vec3_sub(load->friction_ns, vec3_scale(t->normal, along_ns));
     kick(m, t, (Kick){ t->press_ns, t->friction_ns, t->roll_nms });
 }
 
 static void keep_for_next_step(BodyMeetings *m) {
     forget_loads(m);
     for (int32_t i = 0; i < m->touch_count; i++) {
-        Load load = load_of(&m->touches[i]);
-        load.next = m->first_load[load.a];
-        m->first_load[load.a] = m->load_count;
-        m->loads[m->load_count++] = load;
+        const Touch *t = &m->touches[i];
+        m->loads[m->load_count] =
+            (Load){ t->a, t->key, t->press_ns, t->friction_ns, t->roll_nms, m->first_load[t->a] };
+        m->first_load[t->a] = m->load_count++;
     }
 }
 
@@ -414,9 +405,6 @@ static void shift(const StepContext *ctx, BodyId id, Vec3 by) {
         by = vec3_sub(by, vec3_scale(hit.normal, vec3_dot(by, hit.normal)));
     }
     float on_ground_m = terrain_height(ctx->terrain, b->pos_x[id], b->pos_y[id]) + b->radius_m[id];
-    if (b->pos_z[id] > on_ground_m + OVERLAP_KEPT_M) { /* lifted off it */
-        b->flags[id] &= (uint8_t)~BODY_GROUNDED;
-    }
     b->pos_z[id] = fmaxf(b->pos_z[id], on_ground_m);
 }
 

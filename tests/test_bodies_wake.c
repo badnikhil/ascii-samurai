@@ -26,10 +26,10 @@ TEST_F(BodiesFixture, stones_that_ignore_each_other_fall_when_their_block_is_gon
     CHECK_NEAR(fixture->bodies.pos_z[0], STONE_RADIUS_M, 1e-5);
 }
 
-/* put into the gap between a wall and a sleeping stone, three centimetres too narrow for it: it
- * cannot give way, so the sleeper has to wake and make room */
+/* put into the gap between a wall of 1 cm and a sleeping stone, three centimetres too narrow for
+ * it: it cannot give way, so the sleeper has to wake and make room */
 TEST_F(Yard, a_stone_squeezed_against_a_wall_makes_the_sleeper_give_way) {
-    stand(fixture, shape_wall((Vec3){ 19.9f, 20, 0 }, (Vec2){ 0.1f, 2 }, 1), &SURFACE_WOOD);
+    stand(fixture, shape_wall((Vec3){ 19.995f, 20, 0 }, (Vec2){ 0.005f, 2 }, 1), &SURFACE_WOOD);
     BodyId sleeper = throw_stone(fixture, (Vec3){ 20.12f, 20, R }, (Vec3){ 0, 0, 0 });
     run(fixture, SIM_HZ);
     REQUIRE(fixture->base.bodies.flags[sleeper] & BODY_ASLEEP);

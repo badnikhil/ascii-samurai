@@ -22,7 +22,6 @@
 static void collide(const StepContext *ctx, Pair pair, Vec3 normal, float now_s);
 static Touch impact_of(const Bodies *b, const Pair *pair, Vec3 normal);
 static void collide_on_the_way(const StepContext *ctx);
-static void end_rests_that_turned(BodyMeetings *m, const Pair *hit);
 static void refresh_hit_times(const StepContext *ctx);
 static float hit_time_s(const StepContext *ctx, const Pair *pair);
 static float next_turn_s(const BodyPath *path, float after_s);
@@ -167,7 +166,6 @@ static void collide_on_the_way(const StepContext *ctx) {
         }
         step_until(ctx, pair.a, pair.hit_s);
         step_until(ctx, pair.b, pair.hit_s);
-        end_rests_that_turned(m, &pair);
         ShapeGap at = pair_gap(b, pair.a, pair.b);
         float closing_mps = approach_mps(b, &pair, at.normal);
         bool touches = at.gap_m <= BODIES_TOUCH_M, meets = touches && closing_mps > 0;
@@ -192,19 +190,6 @@ static void collide_on_the_way(const StepContext *ctx) {
         refresh_hit_times(ctx);
     }
     b->dropped_meetings++;
-}
-
-/* the two of `hit` were stepped to its time: where that took one of them round a corner, off the
- * ground or a collider, what it rested against may be in its way now */
-static void end_rests_that_turned(BodyMeetings *m, const Pair *hit) {
-    const BodyId both[] = { hit->a, hit->b };
-    for (int32_t i = 0; i < m->pair_count; i++) {
-        Pair *p = &m->pairs[i];
-        for (int32_t k = 0; k < 2 && p->rests; k++) {
-            bool is_in_it = p->a == both[k] || p->b == both[k];
-            p->rests = !is_in_it || next_turn_s(&m->paths[both[k]], p->rests_since_s) >= hit->hit_s;
-        }
-    }
 }
 
 /* for the pairs in which the path of one is out of date (count 0) */

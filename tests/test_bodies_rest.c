@@ -15,6 +15,7 @@ typedef struct {
 } BodyOrder;
 
 static float deepest_overlap_m(const Yard *yard);
+static float lowest_of_all_m(const Bodies *b);
 static float pyramid_top_after_5_s(Yard *yard, float friction);
 static float pyramid_of(Yard *yard, float friction, BodyOrder order);
 static void rain_into_a_pen(Yard *yard, uint32_t seed);
@@ -169,16 +170,19 @@ TEST_F(Yard, a_heap_settles_without_energy_from_nothing) {
     rain_into_a_pen(fixture, 3);
     const Bodies *b = &fixture->base.bodies;
     double before = energy_of_all_j(b), most_gained = 0, start = before;
+    float lowest_m = R;
     for (int32_t second = 0; second < 6; second++) {
         double at_start = before;
         for (int32_t i = 0; i < SIM_HZ; i++) {
             run(fixture, 1);
             double now = energy_of_all_j(b);
+            lowest_m = fminf(lowest_m, lowest_of_all_m(b));
             most_gained = fmax(most_gained, (now - before) / start);
             before = now;
         }
         CHECK(before <= at_start * (1 + 1e-6));
     }
+    CHECK_NEAR(lowest_m, R, 1e-6); /* none pressed into the ground, at the end of any step */
     CHECK(most_gained < 2e-4);
     CHECK_INT(b->awake_count, 0);
     CHECK_INT(b->dropped_meetings, 0);
@@ -284,6 +288,14 @@ TEST_F(Yard, hash_sees_the_height_of_a_capsule_and_a_load_on_a_contact) {
     }
 }
 
+static float lowest_of_all_m(const Bodies *b) {
+    float lowest_m = b->pos_z[0];
+    for (BodyId id = 1; id < b->slot_end; id++) {
+        lowest_m = fminf(lowest_m, b->pos_z[id]);
+    }
+    return lowest_m;
+}
+
 static float deepest_overlap_m(const Yard *yard) {
     const Bodies *b = &yard->base.bodies;
     float deepest_m = 0;
@@ -307,7 +319,8 @@ static float pyramid_of(Yard *yard, float friction, BodyOrder order) {
     for (int32_t i = 0; i < 3; i++) {
         int32_t which = order.of[i];
         ids[which] = throw_stone(yard, at[which], (Vec3){ 0, 0, 0 });
-        yard->base.bodies.friction[ids[which]] = friction;
+        /* the lesser of the two counts */
+        yard->base.bodies.friction[ids[which]] = which == 2 ? friction : 0.9f;
     }
     run(yard, 5 * SIM_HZ);
     float top_m = position(&yard->base.bodies, ids[2]).z;
