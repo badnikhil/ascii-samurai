@@ -41,7 +41,7 @@ TEST(closed_menu_opens_only_on_back) {
 
 TEST(main_up_and_down_move_and_wrap) {
     Settings s = default_settings();
-    Menu menu = { MENU_MAIN, MENU_ITEM_RESUME, false };
+    Menu menu = { .screen = MENU_MAIN, .cursor = MENU_ITEM_RESUME };
     /* down: the next item */
     CHECK(menu_press(&menu, MENU_KEY_DOWN, &s) == MENU_EVENT_NONE &&
           menu.cursor == MENU_ITEM_SETTINGS);
@@ -54,7 +54,7 @@ TEST(main_up_and_down_move_and_wrap) {
 
 TEST(main_left_and_right_do_nothing) {
     Settings s = default_settings(), unchanged = default_settings();
-    Menu menu = { MENU_MAIN, MENU_ITEM_SETTINGS, false };
+    Menu menu = { .screen = MENU_MAIN, .cursor = MENU_ITEM_SETTINGS };
     /* no event */
     CHECK(menu_press(&menu, MENU_KEY_LEFT, &s) == MENU_EVENT_NONE &&
           menu_press(&menu, MENU_KEY_RIGHT, &s) == MENU_EVENT_NONE);
@@ -65,54 +65,59 @@ TEST(main_left_and_right_do_nothing) {
 
 TEST(main_back_resumes) {
     Settings s = default_settings();
-    Menu menu = { MENU_MAIN, MENU_ITEM_QUIT, false };
+    Menu menu = { .screen = MENU_MAIN, .cursor = MENU_ITEM_QUIT };
     /* Esc on the menu resumes, whatever the cursor is on */
     CHECK(menu_press(&menu, MENU_KEY_BACK, &s) == MENU_EVENT_NONE && !menu_is_open(&menu));
 }
 
 TEST(main_select_acts_on_the_item) {
     Settings s = default_settings();
-    Menu resume = { MENU_MAIN, MENU_ITEM_RESUME, false };
+    Menu resume = { .screen = MENU_MAIN, .cursor = MENU_ITEM_RESUME };
     /* Resume closes the menu */
     CHECK(menu_press(&resume, MENU_KEY_SELECT, &s) == MENU_EVENT_NONE && !menu_is_open(&resume));
-    Menu settings = { MENU_MAIN, MENU_ITEM_SETTINGS, false };
+    Menu settings = { .screen = MENU_MAIN, .cursor = MENU_ITEM_SETTINGS };
     /* Settings opens the settings screen on its first row */
     CHECK(menu_press(&settings, MENU_KEY_SELECT, &s) == MENU_EVENT_NONE &&
           settings.screen == MENU_SETTINGS && settings.cursor == 0);
-    Menu quit = { MENU_MAIN, MENU_ITEM_QUIT, false };
+    Menu quit = { .screen = MENU_MAIN, .cursor = MENU_ITEM_QUIT };
     CHECK(menu_press(&quit, MENU_KEY_SELECT, &s) == MENU_EVENT_QUIT); /* Quit asks nothing */
 }
 
 TEST(settings_up_and_down_move_over_the_shown_rows) {
     Settings s = default_settings();
-    Menu menu = { MENU_SETTINGS, 0, false };
+    Menu menu = { .screen = MENU_SETTINGS, .cursor = 0 };
     int32_t rows = shown_rows(&s);
     CHECK(rows > 0 && rows < settings_row_count()); /* file-only rows are not on the screen */
     menu_press(&menu, MENU_KEY_UP, &s);
     CHECK(menu.cursor == rows - 1); /* up from the first row: the last shown row */
     /* down from the last: the first */
     CHECK(menu_press(&menu, MENU_KEY_DOWN, &s) == MENU_EVENT_NONE && menu.cursor == 0);
-    CHECK(menu.screen == MENU_SETTINGS && !menu.unsaved); /* moving changes nothing else */
+    CHECK(menu.screen == MENU_SETTINGS &&
+          !menu_has_unsaved(&menu)); /* moving changes nothing else */
 }
 
 TEST(settings_left_and_right_change_the_row) {
     Settings s = default_settings();
     Menu menu = open_settings_at(&s, "cells_per_metre");
     float before = s.cells_per_metre;
-    /* right raises the value under the cursor */
-    CHECK(menu_press(&menu, MENU_KEY_RIGHT, &s) == MENU_EVENT_CHANGED &&
-          s.cells_per_metre > before);
-    CHECK(menu.unsaved); /* and the change is waiting to be saved */
+    CHECK_INT(menu_press(&menu, MENU_KEY_RIGHT, &s), MENU_EVENT_NONE);
+    CHECK(s.cells_per_metre > before);
+    CHECK(menu.changed.has[row_of("cells_per_metre")] && !menu.changed.has[row_of("seed")]);
     menu_press(&menu, MENU_KEY_LEFT, &s);
     /* left lowers it */
-    CHECK(menu_press(&menu, MENU_KEY_LEFT, &s) == MENU_EVENT_CHANGED && s.cells_per_metre < before);
+    menu_press(&menu, MENU_KEY_LEFT, &s);
+    CHECK(s.cells_per_metre < before);
 }
 
-TEST(settings_select_steps_like_right) {
-    Settings s = default_settings();
-    Menu menu = open_settings_at(&s, "fullscreen");
-    /* Enter flips the switch under the cursor */
-    CHECK(menu_press(&menu, MENU_KEY_SELECT, &s) == MENU_EVENT_CHANGED && !s.fullscreen);
+TEST(settings_select_changes_nothing) {
+    Settings s = default_settings(), unchanged = default_settings();
+    Menu menu = { .screen = MENU_SETTINGS };
+    for (int32_t row = 0; row < shown_rows(&s); row++) {
+        CHECK_INT(menu_press(&menu, MENU_KEY_SELECT, &s), MENU_EVENT_NONE);
+        CHECK_INT(menu.cursor, row);
+        menu_press(&menu, MENU_KEY_DOWN, &s);
+    }
+    CHECK(same_settings(&s, &unchanged) && !menu_has_unsaved(&menu));
 }
 
 TEST(settings_locked_row_does_not_change) {
@@ -122,7 +127,7 @@ TEST(settings_locked_row_does_not_change) {
         /* combat stays off from the menu */
         CHECK(menu_press(&menu, (MenuKey)key, &s) == MENU_EVENT_NONE && !s.combat);
     }
-    CHECK(!menu.unsaved); /* nothing to save */
+    CHECK(!menu_has_unsaved(&menu)); /* nothing to save */
 }
 
 TEST(settings_back_saves_once_when_changed) {
@@ -132,7 +137,8 @@ TEST(settings_back_saves_once_when_changed) {
     /* leaving with a change saves */
     CHECK(menu_press(&menu, MENU_KEY_BACK, &s) == MENU_EVENT_SAVE);
     /* back on the menu, on the Settings item */
-    CHECK(menu.screen == MENU_MAIN && menu.cursor == MENU_ITEM_SETTINGS && !menu.unsaved);
+    CHECK(menu.screen == MENU_MAIN && menu.cursor == MENU_ITEM_SETTINGS);
+    menu_save_done(&menu, true);
     menu_press(&menu, MENU_KEY_SELECT, &s);
     /* a second visit saves nothing */
     CHECK(menu_press(&menu, MENU_KEY_BACK, &s) == MENU_EVENT_NONE);
@@ -146,36 +152,35 @@ TEST(settings_back_without_a_change_does_not_save) {
     CHECK(menu_press(&menu, MENU_KEY_BACK, &s) == MENU_EVENT_NONE && menu.screen == MENU_MAIN);
 }
 
-TEST(changed_settings_survive_save_and_load) {
-    const char *path = test_tmp_path("settings.cfg");
-    Settings s = default_settings(), loaded = default_settings();
-    Menu menu = open_settings_at(&s, "cells_per_metre");
-    menu_press(&menu, MENU_KEY_LEFT, &s);
-    menu = open_settings_at(&s, "fullscreen");
+TEST(failed_save_is_shown_and_tried_again) {
+    Settings s = default_settings();
+    Menu menu = open_settings_at(&s, "view");
+    Grid overlay;
+    char line[OVERLAY_COLS + 1];
+    REQUIRE(grid_init(&overlay, OVERLAY_COLS, OVERLAY_ROWS));
     menu_press(&menu, MENU_KEY_RIGHT, &s);
-    menu.unsaved = true;
-    /* the app's part: save on the event */
-    CHECK(menu_press(&menu, MENU_KEY_BACK, &s) == MENU_EVENT_SAVE && settings_save(&s, path, NULL));
-    /* a restart reads the same settings back */
-    CHECK(settings_load(&loaded, path, NULL) == 0 && same_settings(&s, &loaded));
-    CHECK(loaded.cells_per_metre == 12.0f && !loaded.fullscreen); /* zoom 12, windowed */
+    CHECK_INT(menu_press(&menu, MENU_KEY_BACK, &s), MENU_EVENT_SAVE);
+    menu_save_done(&menu, false);
+    menu_draw(&menu, &s, &overlay);
+    CHECK(row_with(&overlay, "Not saved", line) > row_with(&overlay, "Quit", line));
+    menu_press(&menu, MENU_KEY_SELECT, &s);
+    CHECK_INT(menu_press(&menu, MENU_KEY_BACK, &s), MENU_EVENT_SAVE);
+    menu_save_done(&menu, true);
+    grid_clear(&overlay);
+    menu_draw(&menu, &s, &overlay);
+    CHECK_INT(row_with(&overlay, "Not saved", line), -1);
+    grid_free(&overlay);
 }
 
-/* two copies, as the app keeps them: the run's settings, and the file's, which take only the row
- * the menu changed */
 TEST(one_run_flags_are_not_saved) {
     const char *path = test_tmp_path("settings.cfg");
-    Settings saved = default_settings(), run = saved, loaded = default_settings();
-    /* fixture: --windowed and so on */
-    CHECK(apply(&run, "fullscreen=0\nview=side\nseed=99") == 0);
+    Settings run = default_settings(), loaded = default_settings();
+    CHECK(apply(&run, "fullscreen=0\nview=side\nseed=99") == 0); /* --windowed and so on */
     Menu menu = open_settings_at(&run, "cells_per_metre");
-    /* one change in the menu */
-    CHECK(menu_press(&menu, MENU_KEY_RIGHT, &run) == MENU_EVENT_CHANGED);
-    settings_copy_row(&saved, &run, menu_settings_row(&menu, &run));
-    /* saved and read back */
-    CHECK(settings_save(&saved, path, NULL) && settings_load(&loaded, path, NULL) == 0);
-    CHECK(loaded.cells_per_metre == run.cells_per_metre); /* the change is in the file */
-    /* the flags of this run are not */
+    menu_press(&menu, MENU_KEY_RIGHT, &run);
+    CHECK(settings_save(&run, &menu.changed, path, NULL));
+    CHECK_INT(settings_load(&loaded, path, NULL), 0);
+    CHECK_NEAR(loaded.cells_per_metre, 20.0f, 0.0);
     CHECK(loaded.fullscreen && loaded.view == VIEW_TOPDOWN && loaded.seed == 7);
 }
 
@@ -211,7 +216,7 @@ TEST(closed_menu_draws_nothing) {
 
 TEST(open_menu_covers_only_its_panel) {
     Settings s = default_settings();
-    Menu menu = { MENU_MAIN, MENU_ITEM_RESUME, false };
+    Menu menu = { .screen = MENU_MAIN, .cursor = MENU_ITEM_RESUME };
     Grid overlay;
     REQUIRE(grid_init(&overlay, OVERLAY_COLS, OVERLAY_ROWS));
     Cell hud = cell_of('F', (Rgb){ 9, 9, 9 });
@@ -225,7 +230,7 @@ TEST(open_menu_covers_only_its_panel) {
 
 TEST(main_layout_marks_the_cursor_item) {
     Settings s = default_settings();
-    Menu menu = { MENU_MAIN, MENU_ITEM_SETTINGS, false };
+    Menu menu = { .screen = MENU_MAIN, .cursor = MENU_ITEM_SETTINGS };
     Grid overlay;
     char line[OVERLAY_COLS + 1];
     REQUIRE(grid_init(&overlay, OVERLAY_COLS, OVERLAY_ROWS));
@@ -252,38 +257,61 @@ TEST(settings_layout_shows_values_and_tags) {
     menu_draw(&menu, &s, &overlay);
     CHECK(row_with(&overlay, "SETTINGS", line) >= 0); /* the title */
     /* the row under the cursor is marked and its value sits between arrows */
-    CHECK(row_with(&overlay, "> zoom, cells per metre", line) >= 0 && strstr(line, "< 16"));
+    CHECK(row_with(&overlay, "> zoom ", line) >= 0 && strstr(line, "< 20 m across"));
     CHECK(!strstr(line, "needs restart")); /* a live row carries no tag */
     /* the seed row: its value, no arrows, and the restart tag */
     CHECK(row_with(&overlay, "world seed", line) >= 0 && strstr(line, " 7 ") &&
           strstr(line, "needs restart") && !strstr(line, "<"));
     /* a switch reads on */
     CHECK(row_with(&overlay, "fullscreen", line) >= 0 && strstr(line, " on "));
-    /* combat: off, not yet */
-    CHECK(row_with(&overlay, "combat", line) >= 0 && strstr(line, "off") &&
-          strstr(line, "not yet"));
-    CHECK(row_with(&overlay, "world cell", line) < 0); /* file-only rows are not listed */
+    CHECK(row_with(&overlay, "enemies", line) >= 0 && strstr(line, "off") && strstr(line, "later"));
+    CHECK(row_with(&overlay, "screen width", line) < 0); /* file-only rows are not listed */
+    grid_free(&overlay);
+}
+
+/* the widest value a row can have, and every tag, stay between the arrows and in the panel */
+TEST(long_values_and_tags_fit_the_panel) {
+    Settings s = default_settings();
+    CHECK(apply(&s, "seed=2147483647\ncells_per_metre=3.7") == 0);
+    Menu menu = open_settings_at(&s, "seed");
+    Grid overlay;
+    char line[OVERLAY_COLS + 1];
+    REQUIRE(grid_init(&overlay, OVERLAY_COLS, OVERLAY_ROWS));
+    menu_draw(&menu, &s, &overlay);
+    int32_t seed = row_with(&overlay, "< 2147483647", line);
+    REQUIRE(seed >= 0);
+    CHECK(strstr(strstr(line, "2147483647"), " > ") && strstr(line, "needs restart"));
+    int32_t right_edge = 0;
+    for (int32_t col = 0; col < OVERLAY_COLS; col++) {
+        if (overlay.cells[seed * OVERLAY_COLS + col].glyph == GLYPH_BOX_V) {
+            right_edge = col;
+        }
+    }
+    CHECK(strstr(line, "needs restart") + strlen("needs restart") - line < right_edge);
+    menu = open_settings_at(&s, "cells_per_metre");
+    grid_clear(&overlay);
+    menu_draw(&menu, &s, &overlay);
+    CHECK(row_with(&overlay, "< 86.5 m across", line) >= 0 && strstr(line, " >"));
     grid_free(&overlay);
 }
 
 /* the smallest picture the settings allow, 320x200, has 53 x 16 of the small HUD cells */
 TEST(panel_wider_than_the_screen_keeps_label_and_value) {
     Settings s = default_settings();
-    Menu menu = open_settings_at(&s, "fb_width");
+    Menu menu = open_settings_at(&s, "cells_per_metre");
     Grid overlay;
     char line[OVERLAY_COLS + 1];
     REQUIRE(grid_init(&overlay, SMALLEST_COLS, SMALLEST_ROWS));
     menu_draw(&menu, &s, &overlay);
-    /* a width set too small can still be read and changed back */
-    CHECK(row_with(&overlay, "> framebuffer width", line) >= 0 && strstr(line, "< 1920"));
-    CHECK(row_with(&overlay, "combat", line) >= 0); /* down to the last row */
+    CHECK(row_with(&overlay, "> zoom", line) >= 0 && strstr(line, "< 20 m across"));
+    CHECK(row_with(&overlay, "enemies", line) >= 0); /* down to the last row */
     grid_free(&overlay);
 }
 
 TEST(tiny_grid_does_not_overflow) {
     Settings s = default_settings();
-    Menu main_screen = { MENU_MAIN, MENU_ITEM_QUIT, false },
-         settings_screen = { MENU_SETTINGS, 0, false };
+    Menu main_screen = { .screen = MENU_MAIN, .cursor = MENU_ITEM_QUIT },
+         settings_screen = { .screen = MENU_SETTINGS, .cursor = 0 };
     Grid overlay;
     /* every put clips: the sanitizer build is the check */
     REQUIRE(grid_init(&overlay, TINY_COLS, TINY_ROWS));
@@ -295,7 +323,7 @@ TEST(tiny_grid_does_not_overflow) {
 
 /* The settings screen with the cursor on the row of this key. */
 static Menu open_settings_at(const Settings *s, const char *key) {
-    Menu menu = { MENU_SETTINGS, 0, false };
+    Menu menu = { .screen = MENU_SETTINGS, .cursor = 0 };
     for (int32_t row = 0; row < settings_row_count(); row++) {
         SettingView view = settings_view(s, row);
         if (strcmp(view.key, key) == 0) {

@@ -9,20 +9,29 @@
 
 #define STEPS_EACH_WAY 40 /* enough to run every menu row into the end of its range */
 
-static int32_t row_of(const char *key);
 static bool parser_takes(const Settings *s);
 
-TEST(view_shows_label_value_and_menu_kind) {
+TEST(rows_read_in_a_players_words) {
     Settings s = default_settings();
     SettingView zoom = settings_view(&s, row_of("cells_per_metre"));
-    /* a row's label and its value as text */
-    CHECK(strcmp(zoom.label, "zoom, cells per metre") == 0 && strcmp(zoom.value, "16") == 0);
-    CHECK(zoom.menu == SETTING_LIVE); /* zoom changes at once */
-    /* the seed needs a restart */
-    CHECK(settings_view(&s, row_of("seed")).menu == SETTING_RESTART);
-    CHECK(settings_view(&s, row_of("combat")).menu == SETTING_LOCKED); /* combat is locked */
-    /* the cell size stays out of the menu: a size with no atlas would not start */
-    CHECK(settings_view(&s, row_of("cell_width")).menu == SETTING_FILE_ONLY);
+    CHECK(strcmp(zoom.label, "zoom") == 0);
+    CHECK(strcmp(zoom.value, "20 m across") == 0); /* 1920 / 6 = 320 cells, 16 to the metre */
+    s.cells_per_metre = 12.0f;
+    CHECK(strcmp(settings_view(&s, row_of("cells_per_metre")).value, "26.7 m across") == 0);
+    CHECK(strcmp(settings_view(&s, row_of("view")).value, "top-down") == 0);
+    s.view = VIEW_SIDE;
+    CHECK(strcmp(settings_view(&s, row_of("view")).value, "side") == 0);
+    CHECK(strcmp(settings_view(&s, row_of("fullscreen")).value, "on") == 0);
+    CHECK(strcmp(settings_view(&s, row_of("seed")).value, "7") == 0);
+}
+
+TEST(each_row_knows_its_place_in_the_menu) {
+    Settings s = default_settings();
+    CHECK_INT(settings_view(&s, row_of("cells_per_metre")).menu, SETTING_LIVE);
+    CHECK_INT(settings_view(&s, row_of("seed")).menu, SETTING_RESTART);
+    CHECK_INT(settings_view(&s, row_of("combat")).menu, SETTING_LOCKED);
+    CHECK_INT(settings_view(&s, row_of("fb_width")).menu, SETTING_FILE_ONLY);
+    CHECK_INT(settings_view(&s, row_of("cell_width")).menu, SETTING_FILE_ONLY);
 }
 
 TEST(step_flips_a_switch) {
@@ -52,14 +61,13 @@ TEST(step_moves_a_number_to_the_next_multiple) {
     CHECK(settings_step(&s, zoom, +1) && s.cells_per_metre == 16.0f); /* 12.5 right: up to 16 */
     s.cells_per_metre = 12.5f;
     CHECK(settings_step(&s, zoom, -1) && s.cells_per_metre == 12.0f); /* 12.5 left: down to 12 */
-    /* a whole number: 1920 to 1760 */
-    CHECK(settings_step(&s, row_of("fb_width"), -1) && s.fb_w == 1760);
+    CHECK(settings_step(&s, row_of("seed"), -1) && s.seed == 6);      /* a whole number */
 }
 
 TEST(step_stops_at_the_ends_of_the_range) {
     Settings s = default_settings();
     int32_t zoom = row_of("cells_per_metre");
-    CHECK(apply(&s, "cells_per_metre=62\nfb_width=7680\nseed=0\n") == 0); /* fixture */
+    CHECK(apply(&s, "cells_per_metre=62\nseed=2147483647\n") == 0);    /* fixture */
     CHECK(settings_step(&s, zoom, +1) && s.cells_per_metre == 64.0f);  /* 62 right: the top, 64 */
     CHECK(!settings_step(&s, zoom, +1) && s.cells_per_metre == 64.0f); /* at the top: no change */
     /* 2 left: the bottom, 1, not 0 */
@@ -68,8 +76,8 @@ TEST(step_stops_at_the_ends_of_the_range) {
     /* at the bottom: no change */
     CHECK(!settings_step(&s, zoom, -1) && s.cells_per_metre == 1.0f);
     /* a whole number at its top */
-    CHECK(!settings_step(&s, row_of("fb_width"), +1) && s.fb_w == 7680);
-    CHECK(!settings_step(&s, row_of("seed"), -1) && s.seed == 0); /* the seed at its bottom */
+    CHECK(!settings_step(&s, row_of("seed"), +1) && s.seed == (uint32_t)INT32_MAX);
+    CHECK(apply(&s, "seed=0") == 0 && !settings_step(&s, row_of("seed"), -1) && s.seed == 0);
 }
 
 TEST(step_leaves_locked_and_file_only_rows) {
@@ -90,25 +98,6 @@ TEST(every_stepped_value_is_one_the_parser_takes) {
         }
     }
     CHECK(all_taken); /* whatever the menu steps to can be saved and loaded without a warning */
-}
-
-TEST(copy_row_copies_that_value_only) {
-    Settings from = default_settings(), to = default_settings();
-    /* fixture */
-    CHECK(apply(&from, "fullscreen=0\ncells_per_metre=12.7\nview=side\nseed=9") == 0);
-    settings_copy_row(&to, &from, row_of("cells_per_metre"));
-    CHECK(to.cells_per_metre == 12.7f);                              /* the row's value, exactly */
-    CHECK(to.fullscreen && to.view == VIEW_TOPDOWN && to.seed == 7); /* the other rows stay */
-}
-
-/* The index of the row with this key; the count if there is none, which settings_view rejects. */
-static int32_t row_of(const char *key) {
-    Settings s = default_settings();
-    int32_t row = 0;
-    while (row < settings_row_count() && strcmp(settings_view(&s, row).key, key) != 0) {
-        row++;
-    }
-    return row;
 }
 
 static bool parser_takes(const Settings *s) {

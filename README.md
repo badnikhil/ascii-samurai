@@ -45,8 +45,9 @@ Esc stops the world where it is and opens Resume / Settings / Quit. Up / Down or
 selects, Esc goes back one level (from the menu itself: resume).
 
 Settings lists the options with their values; Left / Right or A / D changes one. Zoom, fullscreen and view change
-at once, the others say "needs restart". Leaving the screen writes `settings.cfg`: only the values changed there,
-so `--windowed`, `--view` and `--seed` stay one-run flags, and your comments and other lines are kept.
+at once, a new world seed "needs restart". Leaving the screen writes the values changed there into `settings.cfg` as
+it is at that moment. All other lines stay as they are, also ones you edited while the game was running, and
+`--windowed`, `--view` and `--seed` stay one-run flags. If the file cannot be written, the menu says "Not saved".
 
 ## Test, bench, stills
 

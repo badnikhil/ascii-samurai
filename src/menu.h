@@ -23,20 +23,21 @@ typedef enum {
 } MenuKey;
 typedef enum {
     MENU_EVENT_NONE,
-    MENU_EVENT_CHANGED, /* a setting has a new value: apply it if it is a live one */
-    MENU_EVENT_SAVE,    /* the settings screen was left with changes: write the file */
+    MENU_EVENT_SAVE, /* the settings screen was left with changes: write menu.changed */
     MENU_EVENT_QUIT
 } MenuEvent;
 
 typedef struct { /* all zero = closed */
     MenuScreen screen;
-    int32_t cursor; /* main screen: a MenuItem; settings screen: which of the shown rows */
-    bool unsaved;   /* a setting changed and MENU_EVENT_SAVE has not gone out yet */
+    int32_t cursor;      /* main screen: a MenuItem; settings screen: which of the shown rows */
+    SettingRows changed; /* the settings changed here and not in the file yet */
+    bool save_failed;    /* the last try to write them failed; the menu says so */
 } Menu;
 
 MenuEvent menu_press(Menu *menu, MenuKey key, Settings *settings);
-/* The settings row under the cursor of the settings screen. */
-int32_t menu_settings_row(const Menu *menu, const Settings *settings);
+bool menu_has_unsaved(const Menu *menu);
+/* What came of writing menu.changed. After a failure they stay, for the next try. */
+void menu_save_done(Menu *menu, bool saved);
 /* The panel, in the middle of the HUD's grid and on top of what the HUD drew there. Closed:
  * nothing. The renderer dims the world behind it. */
 void menu_draw(const Menu *menu, const Settings *settings, Grid *overlay);

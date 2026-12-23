@@ -5,13 +5,13 @@
 #include "hud.h"
 
 #define MAIN_W 46
-#define SETTINGS_W 68
+#define SETTINGS_W 66
 #define PANEL_PAD_ROWS 6 /* border, blank, the items, blank, hint, blank, border */
 #define MARKER_OFFSET 3  /* columns from the panel's left edge */
 #define LABEL_OFFSET 5
-#define VALUE_OFFSET 34 /* settings screen: the "< value >" column */
-#define VALUE_W 14
-#define TAG_OFFSET 51 /* settings screen: "needs restart" */
+#define VALUE_OFFSET 30 /* settings screen: the "< value >" column */
+#define VALUE_W 18
+#define TAG_OFFSET 50 /* settings screen: "needs restart" */
 #define LABEL_CHARS (VALUE_OFFSET - LABEL_OFFSET - 1)
 #define LINE_CHARS 96
 
@@ -24,7 +24,8 @@ static const char *const ITEM_NAMES[MENU_ITEM_COUNT] = {
     [MENU_ITEM_QUIT] = "Quit",
 };
 static const char MAIN_HINT[] = "Up/Down move   Enter select   Esc resume";
-static const char SETTINGS_HINT[] = "Up/Down move   Left/Right change   Esc save and go back";
+static const char SETTINGS_HINT[] = "Up/Down move   Left/Right change   Esc go back";
+static const char SAVE_FAILED[] = "Not saved. Changes last until you quit.";
 
 static MenuEvent press_closed(Menu *menu, MenuKey key);
 static MenuEvent press_main(Menu *menu, MenuKey key);
@@ -58,13 +59,26 @@ void menu_draw(const Menu *menu, const Settings *settings, Grid *overlay) {
     }
 }
 
-int32_t menu_settings_row(const Menu *menu, const Settings *settings) {
-    return shown_row(settings, menu->cursor);
+bool menu_has_unsaved(const Menu *menu) {
+    for (int32_t row = 0; row < SETTINGS_ROWS_MAX; row++) {
+        if (menu->changed.has[row]) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void menu_save_done(Menu *menu, bool saved) {
+    menu->save_failed = !saved;
+    if (saved) {
+        menu->changed = (SettingRows){ 0 };
+    }
 }
 
 static MenuEvent press_closed(Menu *menu, MenuKey key) {
     if (key == MENU_KEY_BACK) {
-        *menu = (Menu){ MENU_MAIN, MENU_ITEM_RESUME, menu->unsaved };
+        menu->screen = MENU_MAIN;
+        menu->cursor = MENU_ITEM_RESUME;
     }
     return MENU_EVENT_NONE;
 }
@@ -87,20 +101,19 @@ static MenuEvent press_main(Menu *menu, MenuKey key) {
 
 static MenuEvent press_settings(Menu *menu, MenuKey key, Settings *settings) {
     if (key == MENU_KEY_BACK) {
-        bool save = menu->unsaved;
-        *menu = (Menu){ MENU_MAIN, MENU_ITEM_SETTINGS, false };
-        return save ? MENU_EVENT_SAVE : MENU_EVENT_NONE;
+        menu->screen = MENU_MAIN;
+        menu->cursor = MENU_ITEM_SETTINGS;
+        return menu_has_unsaved(menu) ? MENU_EVENT_SAVE : MENU_EVENT_NONE;
     }
-    if (key == MENU_KEY_UP || key == MENU_KEY_DOWN) {
+    if (key == MENU_KEY_LEFT || key == MENU_KEY_RIGHT) {
+        int32_t row = shown_row(settings, menu->cursor);
+        if (settings_step(settings, row, key == MENU_KEY_LEFT ? -1 : +1)) {
+            menu->changed.has[row] = true;
+        }
+    } else {
         move_cursor(menu, key, shown_count(settings));
-        return MENU_EVENT_NONE;
     }
-    int32_t direction = key == MENU_KEY_LEFT ? -1 : +1; /* Enter and Space step like right */
-    if (!settings_step(settings, menu_settings_row(menu, settings), direction)) {
-        return MENU_EVENT_NONE;
-    }
-    menu->unsaved = true;
-    return MENU_EVENT_CHANGED;
+    return MENU_EVENT_NONE;
 }
 
 /* Up and down wrap; the other keys leave the cursor alone. */
@@ -141,7 +154,8 @@ static HudBox centred_box(const Grid *overlay, int32_t w, int32_t items) {
 }
 
 static void draw_main(const Menu *menu, Grid *overlay) {
-    HudBox box = centred_box(overlay, MAIN_W, MENU_ITEM_COUNT);
+    int32_t message_rows = menu->save_failed ? 2 : 0;
+    HudBox box = centred_box(overlay, MAIN_W, MENU_ITEM_COUNT + message_rows);
     hud_panel(overlay, box, "PAUSED");
     for (int32_t item = 0; item < MENU_ITEM_COUNT; item++) {
         bool selected = item == menu->cursor;
@@ -152,6 +166,10 @@ static void draw_main(const Menu *menu, Grid *overlay) {
                   selected ? SELECTED : ITEM);
     }
     grid_text(overlay, (CellPos){ box.col + MARKER_OFFSET, box.row + box.h - 3 }, MAIN_HINT, DIM);
+    if (menu->save_failed) {
+        grid_text(overlay, (CellPos){ box.col + MARKER_OFFSET, box.row + 3 + MENU_ITEM_COUNT },
+                  SAVE_FAILED, HUD_BAD);
+    }
 }
 
 static void draw_settings(const Menu *menu, const Settings *settings, Grid *overlay) {
@@ -184,7 +202,7 @@ static void draw_setting_row(Grid *overlay, CellPos at, SettingView view, bool s
 static const char *tag_of(SettingMenu menu) {
     switch (menu) {
     case SETTING_RESTART: return "needs restart";
-    case SETTING_LOCKED: return "not yet";
+    case SETTING_LOCKED: return "later";
     case SETTING_LIVE:
     case SETTING_FILE_ONLY: return "";
     }

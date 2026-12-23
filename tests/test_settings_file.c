@@ -70,7 +70,7 @@ TEST(written_file_carries_label_range_and_default) {
     /* starts with a comment header */
     CHECK(write_settings(&s, &written) && written.text[0] == '#');
     /* an int row: label, range, default, then key=value */
-    CHECK(strstr(written.text, "\n# framebuffer width, pixels (a whole number from 320 to 7680; "
+    CHECK(strstr(written.text, "\n# screen width, pixels (a whole number from 320 to 7680; "
                                "default 1920)\nfb_width=1920\n"));
     /* the view row lists its words */
     CHECK(strstr(written.text, "(one of topdown|side; default topdown)\nview=topdown\n"));
@@ -91,21 +91,22 @@ TEST(written_float_is_the_shortest_that_reads_back) {
 TEST(save_writes_a_file_that_loads_back) {
     const char *path = test_tmp_path("settings.cfg");
     Settings s = default_settings(), loaded = default_settings();
+    SettingRows rows = every_row();
     CHECK(apply(&s, EVERY_KEY_CHANGED) == 0);                 /* fixture */
     CHECK(write_bytes(path, "seed=1\n", strlen("seed=1\n"))); /* fixture: an older file */
-    CHECK(settings_save(&s, path, NULL));                     /* save over it */
+    CHECK(settings_save(&s, &rows, path, NULL));              /* save over it */
     /* the saved file loads back without a warning */
     CHECK(settings_load(&loaded, path, NULL) == 0 && same_settings(&s, &loaded));
-    /* a directory cannot be replaced by the saved file */
     CHECK(!file_exists(TEMP("settings.cfg"))); /* the temporary file is gone */
 }
 
 TEST(failed_save_reports_and_leaves_no_file) {
     const char *path = test_tmp_path("directory");
     Settings s = default_settings();
+    SettingRows rows = every_row();
     Capture warnings;
     mkdir(path, S_IRWXU);
-    bool saved = settings_save(&s, path, capture_open(&warnings));
+    bool saved = settings_save(&s, &rows, path, capture_open(&warnings));
     capture_close(&warnings);
     CHECK(!saved && !file_exists(TEMP("directory"))); /* false, and no temporary file is left */
     char expected[LINE_CHARS];
@@ -117,45 +118,70 @@ TEST(failed_save_reports_and_leaves_no_file) {
 TEST(save_on_a_full_disk_keeps_the_old_file) {
     const char *path = test_tmp_path("settings.cfg");
     Settings s = default_settings();
+    SettingRows rows = every_row();
     CHECK(write_bytes(path, "seed=11\n", strlen("seed=11\n"))); /* fixture: the old file */
     CHECK(symlink(FULL_DISK, TEMP("settings.cfg")) == 0); /* fixture: no room for the new one */
-    CHECK(!settings_save(&s, path, NULL));                /* the save reports it */
+    CHECK(!settings_save(&s, &rows, path, NULL));         /* the save reports it */
     CHECK(file_holds(path, "seed=11\n"));                 /* the old file is as it was */
+    CHECK(!file_exists(TEMP("settings.cfg")));
 }
 
-TEST(save_keeps_every_line_that_is_not_its_own) {
+TEST(save_changes_the_lines_of_the_changed_rows_only) {
     const char *path = test_tmp_path("settings.cfg");
-    static const char OLD[] = "# my file\r\n\nkey_jump=j\n  seed = 9\nview=side\r\n"
-                              "# seed=1 was nice\npad_deadzone=0.4\nseed=11\nseee=3\njunk";
-    static const char NEW[] = "# my file\r\n\nkey_jump=j\nseed=12\nview=topdown\r\n"
-                              "# seed=1 was nice\npad_deadzone=0.4\nseee=3\njunk\n";
+    static const char OLD[] = "\xEF\xBB\xBF# my file\r\n\nkey_jump=j\n  seed = 9\nview = SIDE\r\n"
+                              "fullscreen=yes\nfb_width=wide\nseed=11\nseee=3\njunk";
+    static const char NEW[] = "\xEF\xBB\xBF# my file\r\n\nkey_jump=j\nseed=12\nview = SIDE\r\n"
+                              "fullscreen=yes\nfb_width=wide\nseee=3\njunk";
     Settings s = default_settings();
+    SettingRows rows = only_row("seed");
     s.seed = 12;
-    CHECK(write_bytes(path, OLD, strlen(OLD))); /* fixture file */
-    /* comments, other modules' keys and typos stay in place; a repeated key goes */
-    CHECK(settings_save(&s, path, NULL) && file_holds(path, NEW));
-    /* saving again changes nothing */
-    CHECK(settings_save(&s, path, NULL) && file_holds(path, NEW));
+    REQUIRE(write_bytes(path, OLD, strlen(OLD)));
+    CHECK(settings_save(&s, &rows, path, NULL) && file_holds(path, NEW));
+    CHECK(settings_save(&s, &rows, path, NULL) && file_holds(path, NEW));
 }
 
-TEST(save_adds_only_missing_keys_that_were_changed) {
+TEST(save_keeps_the_line_ending_of_the_line_it_changes) {
     const char *path = test_tmp_path("settings.cfg");
     Settings s = default_settings();
+    SettingRows rows = only_row("seed");
+    REQUIRE(write_bytes(path, "seed=1\r\nview=side\r\n", strlen("seed=1\r\nview=side\r\n")));
+    CHECK(settings_save(&s, &rows, path, NULL));
+    CHECK(file_holds(path, "seed=7\r\nview=side\r\n"));
+}
+
+TEST(save_adds_a_changed_key_the_file_does_not_have) {
+    const char *path = test_tmp_path("settings.cfg");
+    Settings s = default_settings();
+    SettingRows rows = only_row("fullscreen");
     s.fullscreen = false;
-    CHECK(write_bytes(path, "seed=7\n", strlen("seed=7\n"))); /* fixture file */
-    /* the short file stays short: one new key, with its comment */
-    CHECK(settings_save(&s, path, NULL) &&
-          file_holds(path, "seed=7\n\n# fullscreen (1 or 0 (also true/false, yes/no, "
-                           "on/off); default 1)\nfullscreen=0\n"));
+    s.seed = 99; /* different from the file, but not changed in the menu */
+    REQUIRE(write_bytes(path, "seed=7\n", strlen("seed=7\n")));
+    CHECK(settings_save(&s, &rows, path, NULL));
+    CHECK(file_holds(path, "seed=7\n\n# fullscreen (1 or 0 (also true/false, yes/no, on/off); "
+                           "default 1)\nfullscreen=0\n"));
+}
+
+TEST(save_without_a_file_writes_the_defaults_and_the_changed_rows) {
+    const char *path = test_tmp_path("settings.cfg");
+    Settings s = default_settings(), loaded = default_settings();
+    SettingRows rows = only_row("cells_per_metre");
+    s.cells_per_metre = 12.0f;
+    s.fullscreen = false; /* a one-run flag: not the menu's */
+    CHECK(settings_save(&s, &rows, path, NULL));
+    CHECK_INT(settings_load(&loaded, path, NULL), 0);
+    CHECK_NEAR(loaded.cells_per_metre, 12.0f, 0.0);
+    CHECK(loaded.fullscreen);
 }
 
 TEST(save_does_not_replace_a_file_it_cannot_read) {
     const char *path = test_tmp_path("settings.cfg");
     Settings s = default_settings();
+    SettingRows rows = every_row();
     char *text = calloc(TOO_LARGE_BYTES, 1);
     REQUIRE(text);
     CHECK(write_bytes(path, text, TOO_LARGE_BYTES)); /* fixture file, too large to read */
-    CHECK(!settings_save(&s, path, NULL) && !file_exists(TEMP("settings.cfg"))); /* refused */
+    CHECK(!settings_save(&s, &rows, path, NULL) &&
+          !file_exists(TEMP("settings.cfg"))); /* refused */
     struct stat status;
     CHECK(stat(path, &status) == 0 && status.st_size == TOO_LARGE_BYTES); /* and left alone */
     free(text);

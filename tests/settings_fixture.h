@@ -35,6 +35,30 @@ static inline Settings default_settings(void) {
     return s;
 }
 
+/* The index of the row with this key; the count if there is none, which settings_view rejects. */
+static inline int32_t row_of(const char *key) {
+    Settings s = default_settings();
+    int32_t row = 0;
+    while (row < settings_row_count() && strcmp(settings_view(&s, row).key, key) != 0) {
+        row++;
+    }
+    return row;
+}
+
+static inline SettingRows every_row(void) {
+    SettingRows rows = { 0 };
+    for (int32_t row = 0; row < settings_row_count(); row++) {
+        rows.has[row] = true;
+    }
+    return rows;
+}
+
+static inline SettingRows only_row(const char *key) {
+    SettingRows rows = { 0 };
+    rows.has[row_of(key)] = true;
+    return rows;
+}
+
 /* Parses quietly; returns the number of warnings. */
 static inline int32_t apply(Settings *s, const char *text) {
     return settings_parse(s, (SettingsText){ text, strlen(text), TEST_NAME }, NULL);

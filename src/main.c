@@ -35,7 +35,6 @@ typedef struct {
 
 typedef struct {
     Settings settings;   /* what this run uses, and what the menu shows */
-    Settings saved;      /* what settings.cfg holds: no one-run flags, only what the menu changed */
     uint32_t world_seed; /* the running world's; settings.seed may be the next start's */
     Args args;
     Atlas world_atlas, fine_atlas, hud_atlas;
@@ -81,7 +80,6 @@ int main(int argc, char **argv) {
     }
     settings_defaults(&app->settings);
     settings_load(&app->settings, SETTINGS_PATH, stderr); /* a bad line warns; the game starts */
-    app->saved = app->settings;
     if (!parse_args(app, argc, argv)) {
         usage();
         free(app);
@@ -355,7 +353,7 @@ static int run_window(App *app) {
         platform_swap();
         record_frame_stats(app);
     }
-    if (app->menu.unsaved) { /* the window was closed on the settings screen */
+    if (menu_has_unsaved(&app->menu)) { /* the window was closed on the settings screen */
         save_settings(app);
     }
     glr_shutdown();
@@ -403,20 +401,14 @@ static void handle_menu(App *app) {
 static void act_on_menu(App *app, MenuEvent event) {
     switch (event) {
     case MENU_EVENT_NONE: break;
-    case MENU_EVENT_CHANGED:
-        settings_copy_row(&app->saved, &app->settings,
-                          menu_settings_row(&app->menu, &app->settings));
-        break;
     case MENU_EVENT_SAVE: save_settings(app); break;
     case MENU_EVENT_QUIT: app->in.pressed[ACT_QUIT] = true; break;
     }
 }
 
 static void save_settings(App *app) {
-    app->menu.unsaved = false;
-    if (!settings_save(&app->saved, SETTINGS_PATH, stderr)) {
-        fprintf(stderr, "main: the changed settings hold for this run only\n");
-    }
+    menu_save_done(&app->menu,
+                   settings_save(&app->settings, &app->menu.changed, SETTINGS_PATH, stderr));
 }
 
 /* the settings that show at once; the others wait for the next start */

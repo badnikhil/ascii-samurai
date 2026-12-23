@@ -36,24 +36,23 @@ typedef enum {
 typedef struct {
     const char *key;
     SettingKind kind;
-    size_t offset;        /* of the field inside Settings */
-    const char *fallback; /* the default, written as it would be in the file */
-    const char *label;    /* its name in the menu and in the saved file's comment */
-    double min, max;      /* INT, FLOAT: inclusive; INT stays inside int32_t */
-    int32_t step;         /* INT: the value is a multiple of it; 0 = any */
-    const char *words;    /* ENUM: "first|second", the value is the word's position */
-    SettingMenu menu;     /* left out = SETTING_FILE_ONLY */
-    double menu_step;     /* INT, FLOAT: what one press left or right moves the value by */
+    size_t offset;          /* of the field inside Settings */
+    const char *fallback;   /* the default, written as it would be in the file */
+    const char *label;      /* its name in the menu and in the saved file's comment */
+    double min, max;        /* INT, FLOAT: inclusive; INT stays inside int32_t */
+    int32_t step;           /* INT: the value is a multiple of it; 0 = any */
+    const char *words;      /* ENUM: "first|second", the value is the word's position */
+    const char *menu_words; /* ENUM: the same in the menu's words; left out = `words` */
+    SettingMenu menu;       /* left out = SETTING_FILE_ONLY */
+    double menu_step;       /* INT, FLOAT: what one press left or right moves the value by */
 } SettingRow;
 
 /* clang-format off */
 static const SettingRow ROWS[] = {
     { "fb_width",        SETTING_INT,   offsetof(Settings, fb_w),            "1920",
-      .label = "framebuffer width, pixels", .min = 320, .max = 7680,
-      .menu = SETTING_RESTART, .menu_step = 160 },
+      .label = "screen width, pixels", .min = 320, .max = 7680 },
     { "fb_height",       SETTING_INT,   offsetof(Settings, fb_h),            "1080",
-      .label = "framebuffer height, pixels", .min = 200, .max = 4320,
-      .menu = SETTING_RESTART, .menu_step = 90 },
+      .label = "screen height, pixels", .min = 200, .max = 4320 },
     { "cell_width",      SETTING_INT,   offsetof(Settings, cell_w),          "6",
       .label = "world cell width, pixels; make atlas bakes 6x12 and 12x24 cells",
       .min = 2, .max = 64, .step = CELL_PX_STEP },
@@ -61,20 +60,22 @@ static const SettingRow ROWS[] = {
       .label = "world cell height, pixels: twice the width",
       .min = 4, .max = 128, .step = CELL_PX_STEP },
     { "cells_per_metre", SETTING_FLOAT, offsetof(Settings, cells_per_metre), "16",
-      .label = "zoom, cells per metre", .min = 1, .max = 64,
+      .label = "zoom", .min = 1, .max = 64,
       .menu = SETTING_LIVE, .menu_step = 4 },
     { "fullscreen",      SETTING_BOOL,  offsetof(Settings, fullscreen),      "1",
       .label = "fullscreen", .menu = SETTING_LIVE },
     { "view",            SETTING_ENUM,  offsetof(Settings, view),            "topdown",
-      .label = "view", .words = "topdown|side", .menu = SETTING_LIVE },
+      .label = "view", .words = "topdown|side", .menu_words = "top-down|side",
+      .menu = SETTING_LIVE },
     { "seed",            SETTING_INT,   offsetof(Settings, seed),            "7",
       .label = "world seed", .min = 0, .max = INT32_MAX,
       .menu = SETTING_RESTART, .menu_step = 1 },
     { "combat",          SETTING_BOOL,  offsetof(Settings, combat),          "0",
-      .label = "combat", .menu = SETTING_LOCKED },
+      .label = "enemies", .menu = SETTING_LOCKED },
 };
 /* clang-format on */
 enum { ROW_COUNT = sizeof ROWS / sizeof ROWS[0] };
+typedef char rows_fit_setting_rows[ROW_COUNT <= SETTINGS_ROWS_MAX ? 1 : -1];
 
 static const char FILE_HEADER[] =
     "# ascii-samurai settings: key=value, one per line; a line that starts with '#' is a\n"
@@ -107,10 +108,10 @@ typedef struct {
 static int32_t warn_not_read(const char *path, const char *reason, FILE *warnings);
 static bool warn_not_saved(const char *path, const char *reason, FILE *warnings);
 static FileBytes read_file(const char *path);
-static bool write_file(const Settings *s, const FileBytes *old, const char *path);
-static bool write_updated(const Settings *s, Span old, FILE *out);
+static Settings defaults_but(const Settings *s, const SettingRows *changed);
+static bool write_updated(const Settings *s, const SettingRows *changed, Span old, FILE *out);
+static void write_line(const SettingRow *row, const Settings *s, FILE *out);
 static void write_row(const SettingRow *row, const Settings *s, FILE *out);
-static bool holds_default(const SettingRow *row, const Settings *s);
 
 static Span without_byte_order_mark(Span text);
 static Span take_line(Span *rest);
@@ -192,7 +193,9 @@ bool settings_write(const Settings *s, FILE *out) {
 }
 
 /* ponytail: no fsync before the rename; add one if a power cut ever leaves an empty file. */
-bool settings_save(const Settings *s, const char *path, FILE *warnings) {
+bool settings_save(const Settings *s, const SettingRows *changed, const char *path,
+                   FILE *warnings) {
+    assert(s && changed);
     char temp_path[SAVE_PATH_CHARS];
     int chars = snprintf(temp_path, sizeof temp_path, "%s" SAVE_TEMP_SUFFIX, path);
     if (chars < 0 || (size_t)chars >= sizeof temp_path) {
@@ -202,12 +205,20 @@ bool settings_save(const Settings *s, const char *path, FILE *warnings) {
     if (old.error) { /* replacing it would lose the lines that cannot be seen */
         return warn_not_saved(path, old.error, warnings);
     }
-    bool saved = write_file(s, &old, temp_path) && rename(temp_path, path) == 0;
-    const char *reason = strerror(errno);
+    FILE *file = fopen(temp_path, "w");
+    if (!file) {
+        const char *reason = strerror(errno);
+        free(old.bytes);
+        return warn_not_saved(path, reason, warnings);
+    }
+    Settings fresh = defaults_but(s, changed);
+    bool written = old.bytes ? write_updated(s, changed, (Span){ old.bytes, old.len }, file)
+                             : settings_write(&fresh, file);
     free(old.bytes);
-    if (saved) {
+    if (fclose(file) == 0 && written && rename(temp_path, path) == 0) {
         return true;
     }
+    const char *reason = strerror(errno);
     remove(temp_path);
     return warn_not_saved(path, reason, warnings);
 }
@@ -216,14 +227,20 @@ int32_t settings_row_count(void) {
     return ROW_COUNT;
 }
 
-SettingView settings_view(const Settings *s, int32_t row) {
-    assert(s && row >= 0 && row < ROW_COUNT);
-    const void *field = (const char *)s + ROWS[row].offset;
-    SettingView view = { ROWS[row].key, ROWS[row].label, ROWS[row].menu, "" };
-    if (ROWS[row].kind == SETTING_BOOL) {
+SettingView settings_view(const Settings *s, int32_t row_index) {
+    assert(s && row_index >= 0 && row_index < ROW_COUNT);
+    const SettingRow *row = &ROWS[row_index];
+    const void *field = (const char *)s + row->offset;
+    SettingView view = { row->key, row->label, row->menu, "" };
+    if (row->kind == SETTING_BOOL) {
         strcpy(view.value, *(const unsigned char *)field ? "on" : "off");
+    } else if (row->menu_words) {
+        format_enum(row->menu_words, field, view.value);
+    } else if (field == &s->cells_per_metre) { /* a player thinks in how much he sees */
+        float metres = (float)(s->fb_w / s->cell_w) / s->cells_per_metre;
+        snprintf(view.value, sizeof view.value, "%g m across", round((double)metres * 10.0) / 10.0);
     } else {
-        format_value(&ROWS[row], field, view.value);
+        format_value(row, field, view.value);
     }
     return view;
 }
@@ -239,15 +256,6 @@ bool settings_step(Settings *s, int32_t row_index, int32_t direction) {
     format_value(row, field, before);
     step_value(row, field, direction, after);
     return strcmp(before, after) != 0 && store_value(row, (Span){ after, strlen(after) }, field);
-}
-
-void settings_copy_row(Settings *to, const Settings *from, int32_t row) {
-    assert(to && from && row >= 0 && row < ROW_COUNT);
-    char value[VALUE_CHARS];
-    format_value(&ROWS[row], (const char *)from + ROWS[row].offset, value);
-    if (!store_value(&ROWS[row], (Span){ value, strlen(value) }, (char *)to + ROWS[row].offset)) {
-        assert(!"settings: a stored value is not one its row allows");
-    }
 }
 
 static int32_t warn_not_read(const char *path, const char *reason, FILE *warnings) {
@@ -288,56 +296,58 @@ static FileBytes read_file(const char *path) {
     return read;
 }
 
-static bool write_file(const Settings *s, const FileBytes *old, const char *path) {
-    FILE *file = fopen(path, "w");
-    if (!file) {
-        return false;
+static Settings defaults_but(const Settings *s, const SettingRows *changed) {
+    Settings mixed;
+    settings_defaults(&mixed);
+    for (int32_t i = 0; i < ROW_COUNT; i++) {
+        if (changed->has[i]) {
+            char value[VALUE_CHARS];
+            format_value(&ROWS[i], (const char *)s + ROWS[i].offset, value);
+            if (!store_value(&ROWS[i], (Span){ value, strlen(value) },
+                             (char *)&mixed + ROWS[i].offset)) {
+                assert(!"settings: a stored value is not one its row allows");
+            }
+        }
     }
-    bool written = old->bytes ? write_updated(s, (Span){ old->bytes, old->len }, file)
-                              : settings_write(s, file);
-    return fclose(file) == 0 && written;
+    return mixed;
 }
 
-/* The old text with the current values in it. A key set twice keeps its first line only. */
-static bool write_updated(const Settings *s, Span old, FILE *out) {
+/* The old text with the values of the changed rows in it. */
+static bool write_updated(const Settings *s, const SettingRows *changed, Span old, FILE *out) {
     bool in_file[ROW_COUNT] = { false };
     Span rest = without_byte_order_mark(old);
+    fwrite(old.at, 1, old.len - rest.len, out);
     while (rest.len > 0) {
         Span line = take_line(&rest), key, value;
         const SettingRow *row = split_line(line, &key, &value) ? row_of(key) : NULL;
-        if (!row) {
-            fwrite(line.at, 1, line.len, out);
-            fputc('\n', out);
+        if (!row || !changed->has[row - ROWS]) {
+            fwrite(line.at, 1, (size_t)(rest.at - line.at), out); /* with its line ending */
         } else if (!in_file[row - ROWS]) {
-            char text[VALUE_CHARS];
-            format_value(row, (const char *)s + row->offset, text);
-            fprintf(out, "%s=%s%s\n", row->key, text, line.at[line.len - 1] == '\r' ? "\r" : "");
+            write_line(row, s, out);
+            fputs(line.at[line.len - 1] == '\r' ? "\r\n" : "\n", out);
             in_file[row - ROWS] = true;
         }
     }
     for (int32_t i = 0; i < ROW_COUNT; i++) {
-        if (!in_file[i] && !holds_default(&ROWS[i], s)) {
+        if (changed->has[i] && !in_file[i]) {
             write_row(&ROWS[i], s, out);
         }
     }
     return fflush(out) == 0 && !ferror(out);
 }
 
-static void write_row(const SettingRow *row, const Settings *s, FILE *out) {
-    char allowed[ALLOWED_CHARS], value[VALUE_CHARS];
-    describe_allowed(row, allowed);
+static void write_line(const SettingRow *row, const Settings *s, FILE *out) {
+    char value[VALUE_CHARS];
     format_value(row, (const char *)s + row->offset, value);
-    fprintf(out, "\n# %s (%s; default %s)\n%s=%s\n", row->label, allowed, row->fallback, row->key,
-            value);
+    fprintf(out, "%s=%s", row->key, value);
 }
 
-static bool holds_default(const SettingRow *row, const Settings *s) {
-    Settings defaults;
-    settings_defaults(&defaults);
-    char now[VALUE_CHARS], fallback[VALUE_CHARS];
-    format_value(row, (const char *)s + row->offset, now);
-    format_value(row, (const char *)&defaults + row->offset, fallback);
-    return strcmp(now, fallback) == 0;
+static void write_row(const SettingRow *row, const Settings *s, FILE *out) {
+    char allowed[ALLOWED_CHARS];
+    describe_allowed(row, allowed);
+    fprintf(out, "\n# %s (%s; default %s)\n", row->label, allowed, row->fallback);
+    write_line(row, s, out);
+    fputc('\n', out);
 }
 
 static Span without_byte_order_mark(Span text) {
