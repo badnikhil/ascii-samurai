@@ -44,7 +44,7 @@ screen, and S is towards you.
 | J | X | attack (no use yet) | `attack` |
 | K | Y | sheathe (no use yet) | `sheathe` |
 | E | B | interact (no use yet) | `interact` |
-| F | right shoulder | throw, hold to charge (no use yet) | `throw` |
+| F | right shoulder | throw a stone the way you last walked; hold for up to a second to throw harder | `throw` |
 | C | left shoulder | crouch while held (no use yet) | `crouch` |
 | X | left stick click | sit (no use yet) | `sit` |
 | V | Back | switch view: top-down / side | `view` |

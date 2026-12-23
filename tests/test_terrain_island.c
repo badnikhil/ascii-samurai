@@ -118,8 +118,8 @@ static float home_reach_steepest(const Terrain *t, float reach_m) {
     float steepest = 0;
     for (float dy = -reach_m; dy <= reach_m; dy++) {
         for (float dx = -reach_m; dx <= reach_m; dx++) {
-            Vec2 rise = terrain_gradient(t, ISLAND_HOME_X_M + dx, ISLAND_HOME_Y_M + dy);
-            steepest = fmaxf(steepest, vec2_len(rise));
+            TerrainSample ground = terrain_sample(t, ISLAND_HOME_X_M + dx, ISLAND_HOME_Y_M + dy);
+            steepest = fmaxf(steepest, vec2_len((Vec2){ ground.slope_x, ground.slope_y }));
         }
     }
     return steepest;

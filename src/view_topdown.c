@@ -118,6 +118,7 @@ void view_topdown_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *
     /*  5 agents decide */
     /*  6 bodies */
     draw_entities(&scene->sim->world, frame, &out->fine);
+    stones_draw_topdown(&scene->sim->stones, frame, out);
     /*  7 hero body */
     /*  8 vegetation */
     if (scene->ground_debug) {

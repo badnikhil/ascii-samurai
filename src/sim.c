@@ -12,6 +12,8 @@
 static GroundRect ground_extent_of(const Terrain *terrain);
 static void hero_apply_input(World *world, const Terrain *t, int32_t hero_entity, const Input *in);
 static bool too_deep(const Terrain *t, float x_m, float y_m);
+static void hero_apply_throw(Stones *stones, const World *world, int32_t hero_entity,
+                             const Input *in);
 static Vec2 ground_focus(const Sim *sim);
 
 bool sim_init(Sim *sim, const SimConfig *config) {
@@ -38,6 +40,9 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     sim->hero_entity = SIM_NO_HERO;
     /*  6 bodies */
     world_init(&sim->world, config->seed);
+    if (!stones_init(&sim->stones)) {
+        goto fail;
+    }
     /*  7 hero body */
     /*  8 vegetation */
     if (!ground_init(&sim->ground, ground_extent_of(&sim->terrain), &sim->clock)) {
@@ -69,6 +74,7 @@ void sim_shutdown(Sim *sim) {
     ground_shutdown(&sim->ground);
     /*  7 hero body */
     /*  6 bodies */
+    stones_shutdown(&sim->stones);
     /*  5 agents decide */
     /*  4 wind field */
     /*  3 atmosphere, clouds */
@@ -95,8 +101,10 @@ void sim_step(Sim *sim, const Input *in) {
     /*  4 wind field */
     /*  5 agents decide */
     hero_apply_input(&sim->world, &sim->terrain, sim->hero_entity, in);
+    hero_apply_throw(&sim->stones, &sim->world, sim->hero_entity, in);
     /*  6 bodies */
     world_step(&sim->world, &sim->terrain, SIM_DT_S);
+    stones_step(&sim->stones, &sim->terrain, SIM_DT_S);
     /*  7 hero body */
     /*  8 vegetation */
     ground_step(&sim->ground, ground_focus(sim), &sim->clock);
@@ -123,6 +131,7 @@ uint32_t sim_hash(const Sim *sim) {
         (uint32_t)sim->hero_entity,
         /*  6 bodies */
         world_hash(&sim->world),
+        stones_hash(&sim->stones),
         /*  7 hero body */
         /*  8 vegetation */
         ground_hash(&sim->ground),
@@ -180,6 +189,14 @@ static void hero_apply_input(World *world, const Terrain *t, int32_t hero_entity
 
 static bool too_deep(const Terrain *t, float x_m, float y_m) {
     return terrain_height(t, x_m, y_m) < t->sea_level_m - HERO_WADE_DEPTH_M;
+}
+
+/* the stone leaves the hand when the key is let go */
+static void hero_apply_throw(Stones *stones, const World *world, int32_t hero_entity,
+                             const Input *in) {
+    if (hero_entity != SIM_NO_HERO && in->released[ACT_THROW]) {
+        stones_throw(stones, &world->ents[hero_entity], in->aim, in->throw_charge_s);
+    }
 }
 
 /* the ground around the hero is awake; without one, the middle of the map */
