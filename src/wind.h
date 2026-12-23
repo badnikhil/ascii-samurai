@@ -27,7 +27,6 @@
 /* the height at which the mean wind reaches zero, for wind_height_factor */
 #define WIND_ROUGHNESS_SHORT_GRASS_M 0.03f
 #define WIND_ROUGHNESS_TALL_GRASS_M 0.1f
-#define WIND_ROUGHNESS_FOREST_EDGE_M 0.5f
 
 #define GUST_NODES 88 /* per side: the grid, 3 for the interpolation, up to a multiple of 8 */
 

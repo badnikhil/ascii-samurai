@@ -556,7 +556,7 @@ TEST_F(SmallSims, hero_stands_still_where_a_post_and_deep_water_close_the_way) {
 }
 
 /* Set down where the water is 2 m too deep, the nearest place to stand is 8 m up the bed: she is
- * not taken there in one step. */
+ * not thrown there but goes there, as fast as she walks and whichever way she wants to. */
 TEST_F(SmallSims, a_hero_set_down_in_the_deep_is_not_thrown_ashore) {
     Sim *sim = &fixture->sim;
     for (int32_t i = 0; i < SMALL_POSTS_X * SMALL_POSTS_Y; i++) {
@@ -566,7 +566,7 @@ TEST_F(SmallSims, a_hero_set_down_in_the_deep_is_not_thrown_ashore) {
     sim->terrain.sea_level_m = 0;
     const Entity *hero = &sim->world.ents[add_hero_on_flat_ground(sim)];
     step_n(sim, &(Input){ .move = { 1, 0 } }, 10);
-    CHECK_NEAR(hero->pos.x, FLAT_X_M, 0);
+    CHECK_NEAR(hero->pos.x, FLAT_X_M - 10 * WALK_MPS * SIM_DT_S, 1e-3);
     CHECK_NEAR(hero->pos.y, FLAT_Y_M, 0);
 }
 
