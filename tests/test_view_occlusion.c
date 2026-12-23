@@ -13,7 +13,9 @@
 #define ZOOM_STEPS 3
 #define FIGURE_RADIUS_M 0.3f
 #define FIGURE_HEIGHT_M 1.7f
-#define LOW_HEIGHT_M 0.5f /* under FOREGROUND_MAX_HEIGHT_M: never a ghost */
+#define LOW_HEIGHT_M 0.5f    /* under FOREGROUND_MAX_HEIGHT_M: never a ghost */
+#define HIDDEN_HEIGHT_M 0.4f /* past the crest its head stays below the crest line */
+#define HEIGHT_TOLERANCE_M 1e-3f
 #define HILL_X_M 64.0f
 #define HILL_Y_M 64.0f
 #define WALL_HEIGHT_M 3.0f
@@ -43,6 +45,8 @@ static int32_t test_figure_walking_over_the_hill_is_never_cut(void);
 static int32_t test_side_block_hides_shins_and_a_tall_post_is_a_ghost(void);
 static int32_t test_side_ground_at_the_cut_hides_what_is_behind_and_below(void);
 static int32_t test_side_ground_at_the_cut_leaves_what_is_in_front(void);
+static int32_t test_side_hill_further_back_hides_who_is_behind_it(void);
+static int32_t test_side_land_behind_shows_only_what_rises_above_the_cut(void);
 static ViewScene scene_looking_at(const World *w, const Camera *camera, Vec3 focus);
 static int32_t ink_count(const Grid *g);
 static int32_t draw_one_figure(World *w, Shot shot, Vec3 feet, ViewOut *out);
@@ -62,7 +66,9 @@ int32_t test_view_occlusion_run(void) {
            test_figure_walking_over_the_hill_is_never_cut() +
            test_side_block_hides_shins_and_a_tall_post_is_a_ghost() +
            test_side_ground_at_the_cut_hides_what_is_behind_and_below() +
-           test_side_ground_at_the_cut_leaves_what_is_in_front();
+           test_side_ground_at_the_cut_leaves_what_is_in_front() +
+           test_side_hill_further_back_hides_who_is_behind_it() +
+           test_side_land_behind_shows_only_what_rises_above_the_cut();
 }
 
 static int32_t test_resolve_hides_figure_cells_behind_the_world_cell(void) {
@@ -447,6 +453,79 @@ static int32_t test_side_ground_at_the_cut_leaves_what_is_in_front(void) {
     ViewScene scene = scene_looking_at(&w, &camera, focus);
     view_draw(VIEW_SIDE, &scene, &out);
     CHECK(whole > 0 && ink_count(&out.fine) == whole, "side: the cut hides nothing in front of it");
+    view_out_free(&out);
+    return failures;
+}
+
+/* she stands on the low ground south of the hill; someone low just past its crest is gone,
+ * someone on the slope facing her is there */
+static int32_t test_side_hill_further_back_hides_who_is_behind_it(void) {
+    int32_t failures = 0;
+    static World hill;
+    world_init(&hill, 1);
+    ViewOut out;
+    if (!view_out_init(&out, SCREEN_COLS, SCREEN_ROWS)) {
+        CHECK(false, "view_out_init");
+        return failures;
+    }
+    Vec3 focus = { HILL_X_M, HILL_Y_M - 20, 0 };
+    const float past_the_crest_y_m = HILL_Y_M + 6, near_slope_y_m = HILL_Y_M - 6;
+    for (int32_t zoom = 0; zoom < ZOOM_STEPS; zoom++) {
+        Camera camera = { focus, focus, ZOOM_CPM[zoom] };
+        ViewScene scene = scene_looking_at(&hill, &camera, focus);
+        Vec3 feet = { HILL_X_M, past_the_crest_y_m, 0 };
+        feet.z = terrain_height(&hill.terrain, feet.x, feet.y);
+        hill.nents = 0;
+        world_add_entity(&hill, feet, FIGURE_RADIUS_M, HIDDEN_HEIGHT_M);
+        view_draw(VIEW_SIDE, &scene, &out);
+        CHECK(ink_count(&out.fine) == 0, "side: a low figure past the crest is hidden");
+        hill.ents[0].pos.y = hill.ents[0].prev.y = near_slope_y_m; /* the same height there */
+        view_draw(VIEW_SIDE, &scene, &out);
+        CHECK(ink_count(&out.fine) > 0, "side: on the slope facing her it is drawn");
+    }
+    view_out_free(&out);
+    return failures;
+}
+
+static int32_t test_side_land_behind_shows_only_what_rises_above_the_cut(void) {
+    int32_t failures = 0;
+    static World hill, level;
+    world_init(&hill, 1);
+    world_init_level(&level);
+    ViewOut out;
+    if (!view_out_init(&out, SCREEN_COLS, SCREEN_ROWS)) {
+        CHECK(false, "view_out_init");
+        return failures;
+    }
+    Vec3 focus = { HILL_X_M, HILL_Y_M - 20, 0 };
+    for (int32_t zoom = 0; zoom < ZOOM_STEPS; zoom++) {
+        Camera camera = { focus, focus, ZOOM_CPM[zoom] };
+        ViewScene scene = scene_looking_at(&level, &camera, focus);
+        view_draw(VIEW_SIDE, &scene, &out);
+        int32_t behind = 0, off_the_land = 0;
+        for (int32_t i = 0; i < out.world.cols * out.world.rows; i++) {
+            behind += out.world.cells[i].glyph != GLYPH_NONE && out.world.depth_m[i] > focus.y;
+        }
+        CHECK(behind == 0, "side: level land behind the cut adds no cell");
+        scene.world = &hill;
+        view_draw(VIEW_SIDE, &scene, &out);
+        ViewFrame f = view_frame_make(VIEW_SIDE, &scene, &out.world);
+        for (int32_t i = 0; i < out.world.cols * out.world.rows; i++) {
+            if (out.world.cells[i].glyph == GLYPH_NONE || out.world.depth_m[i] <= focus.y) {
+                continue;
+            }
+            ScreenPos bottom = { (float)(i % out.world.cols) + 0.5f,
+                                 (float)(i / out.world.cols) + 1, out.world.depth_m[i] };
+            Vec3 p = view_unproject(&f, bottom);
+            float here_m = terrain_height(&hill.terrain, p.x, p.y);
+            float nearer_m = terrain_height(&hill.terrain, p.x, p.y - 1);
+            behind++;
+            off_the_land += p.z > here_m + HEIGHT_TOLERANCE_M ||
+                            p.z < nearer_m - 1 / f.rpm - HEIGHT_TOLERANCE_M;
+        }
+        CHECK(behind > 0, "side: the hill further back rises above the cut");
+        CHECK(off_the_land == 0, "side: its cells carry the depth of the land they show");
+    }
     view_out_free(&out);
     return failures;
 }

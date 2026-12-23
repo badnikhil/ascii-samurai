@@ -25,7 +25,6 @@ static void resolve_row(Grid world, Grid fine, int32_t row);
 static inline bool clear_hidden_fine_cells(Grid fine, CellPos first, float limit_m);
 static inline void clear_cell(Grid g, int32_t i);
 static CellRect figure_rect(ScreenPos feet, ScreenPos head, float width_cells);
-static Rgb rgb_scaled(Rgb c, float k);
 
 const View *view_of(ViewKind kind) {
     return &VIEWS[kind];
@@ -223,8 +222,4 @@ static CellRect figure_rect(ScreenPos feet, ScreenPos head, float width_cells) {
     int32_t left = floor_to_int(feet.col * FINE_SCALE) - w / 2;
     int32_t bottom = floor_to_int(feet.row * FINE_SCALE);
     return (CellRect){ left, bottom - h + 1, left + w - 1, bottom };
-}
-
-static Rgb rgb_scaled(Rgb c, float k) {
-    return (Rgb){ (uint8_t)((float)c.r * k), (uint8_t)((float)c.g * k), (uint8_t)((float)c.b * k) };
 }

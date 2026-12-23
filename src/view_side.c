@@ -8,7 +8,8 @@ static const Rgb UNDERGROUND_DARK = { 30, 32, 30 };
 static const Rgb UNDERGROUND_LIGHT = { 44, 48, 44 };
 static const Rgb SURFACE = { 120, 140, 120 };
 
-static void draw_ground(const Terrain *t, const ViewFrame *f, Grid *g);
+static void draw_ground(const Terrain *t, const ViewFrame *f, ViewOut *out);
+static void draw_land_behind(const Terrain *t, const ViewFrame *f, ViewOut *out);
 static void draw_column(const ViewFrame *f, Grid *g, CellPos surface, char glyph);
 static void draw_entities(const World *w, const ViewFrame *f, Grid *fine);
 static char surface_glyph(float slope);
@@ -28,18 +29,51 @@ void view_side_frame(ViewFrame *f, Vec3 look_at) {
 
 /* the layer list: one line per system that draws in this view */
 void view_side_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out) {
-    draw_ground(&scene->world->terrain, frame, &out->world);
+    draw_ground(&scene->world->terrain, frame, out);
     draw_entities(scene->world, frame, &out->fine);
 }
 
 /* the terrain cross-section, cut at the focus: everything in it is at the focus's depth */
-static void draw_ground(const Terrain *t, const ViewFrame *f, Grid *g) {
+static void draw_ground(const Terrain *t, const ViewFrame *f, ViewOut *out) {
+    Grid *g = &out->world;
     float y = f->focus.y;
     for (int32_t col = 0; col < g->cols; col++) {
         float x = view_column_x(f, col);
         float slope = terrain_height(t, x + 0.5f, y) - terrain_height(t, x - 0.5f, y);
-        ScreenPos surface = view_project(f, (Vec3){ x, y, terrain_height(t, x, y) });
-        draw_column(f, g, (CellPos){ col, floor_to_int(surface.row) }, surface_glyph(slope));
+        float surface_m = terrain_height(t, x, y);
+        int32_t surface_row = floor_to_int(view_project(f, (Vec3){ x, y, surface_m }).row);
+        draw_column(f, g, (CellPos){ col, surface_row }, surface_glyph(slope));
+        out->top_rows[col] = surface_row < g->rows ? surface_row : g->rows;
+        out->height_rows[col] = surface_m;
+    }
+    draw_land_behind(t, f, out);
+}
+
+/* The land that rises above the cut further back, near to far, so a hill hides who stands behind
+ * it. Between two rows of posts the height is linear in y, so its highest points are at the
+ * posts: one sample per metre misses no ridge. Each column remembers the highest land it has
+ * met and the highest row it has filled; a cell takes the depth of the first land to reach it.
+ * PERF: about 30 rows of posts a frame and most samples are not higher, so that is one float
+ * compare before any projection. */
+static void draw_land_behind(const Terrain *t, const ViewFrame *f, ViewOut *out) {
+    float *highest_m = out->height_rows;
+    for (float y = ceilf(f->focus.y); y <= f->slab_far_y_m; y++) {
+        float brightness = view_slab_look(f, y, 0).brightness;
+        Cell dark = cell_of('.', rgb_scaled(UNDERGROUND_DARK, brightness));
+        Cell light = cell_of(':', rgb_scaled(UNDERGROUND_LIGHT, brightness));
+        for (int32_t col = 0; col < f->cols; col++) {
+            float x = view_column_x(f, col), land_m = terrain_height(t, x, y);
+            if (land_m <= highest_m[col]) {
+                continue;
+            }
+            highest_m[col] = land_m;
+            int32_t landed = floor_to_int(view_project(f, (Vec3){ x, y, land_m }).row);
+            Cell cell = terrain_checker_light(x, y) ? light : dark;
+            for (int32_t row = landed < 0 ? 0 : landed; row < out->top_rows[col]; row++) {
+                grid_put_depth(&out->world, (CellPos){ col, row }, y, cell);
+            }
+            out->top_rows[col] = landed < out->top_rows[col] ? landed : out->top_rows[col];
+        }
     }
 }
 

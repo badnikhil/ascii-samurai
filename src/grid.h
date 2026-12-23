@@ -72,6 +72,11 @@ static inline Cell cell_glyph(uint8_t glyph, Rgb colour) {
     return (Cell){ glyph, colour.r, colour.g, colour.b };
 }
 
+/* k in 0..1 */
+static inline Rgb rgb_scaled(Rgb c, float k) {
+    return (Rgb){ (uint8_t)((float)c.r * k), (uint8_t)((float)c.g * k), (uint8_t)((float)c.b * k) };
+}
+
 static inline Cell cell_of(char ch, Rgb colour) {
     bool printable = ch >= GLYPH_FIRST && ch < GLYPH_FIRST + GLYPH_ASCII_COUNT;
     uint8_t glyph = printable ? (uint8_t)(ch - GLYPH_FIRST) : GLYPH_NONE;
