@@ -45,6 +45,7 @@ static bool parse_args(App *app, int argc, char **argv);
 static bool parse_dump(Args *a, const char *spec);
 static bool app_init(App *app);
 static void app_free(App *app);
+static GlrFrame app_frame(const App *app);
 static bool open_renderer(App *app, WindowMode mode);
 static void app_step(App *app);
 static void app_draw(App *app, float alpha);
@@ -158,20 +159,23 @@ static void app_free(App *app) {
     atlas_free(&app->fine_atlas);
 }
 
+/* the layers glr composites, bottom first: the scrolled world and figure grids */
+static GlrFrame app_frame(const App *app) {
+    GlrFrame f = { 0 };
+    glr_frame_push(&f, &app->out.world, &app->world_atlas, app->out.scroll, false);
+    glr_frame_push(&f, &app->out.fine, &app->fine_atlas, app->out.scroll, false);
+    return f;
+}
+
 static bool open_renderer(App *app, WindowMode mode) {
     const Settings *s = &app->settings;
     PlatformConfig pc = { s->fb_w, s->fb_h, mode };
-    GlrConfig gc = { s->fb_w,
-                     s->fb_h,
-                     app->out.world.cols,
-                     app->out.world.rows,
-                     app->out.fine.cols,
-                     app->out.fine.rows,
-                     mode == WINDOW_HIDDEN };
+    GlrConfig gc = { s->fb_w, s->fb_h, mode == WINDOW_HIDDEN };
+    GlrFrame layout = app_frame(app);
     if (!platform_open(pc)) {
         return false;
     }
-    if (!glr_init(platform_gl_proc, gc, (AtlasPair){ &app->world_atlas, &app->fine_atlas })) {
+    if (!glr_init(platform_gl_proc, gc, &layout)) {
         platform_close();
         return false;
     }
@@ -199,7 +203,8 @@ static void app_draw(App *app, float alpha) {
 
 static void app_submit(App *app) {
     double t0 = platform_seconds();
-    glr_draw(&app->out.world, &app->out.fine, app->out.scroll);
+    GlrFrame frame = app_frame(app);
+    glr_draw(&frame);
     app->ms_submit = (platform_seconds() - t0) * MS_PER_S;
 }
 

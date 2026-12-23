@@ -101,9 +101,12 @@ static void bench_gpu(const Settings *st, ViewOut *out) {
     if (open_offscreen(st, out, &world, &fine)) {
         fill_every_cell(&out->world); /* worst case: every cell has ink */
         double gpu_ms[BENCH_FRAMES], submit_ms[BENCH_FRAMES];
+        GlrFrame frame = { 0 };
+        glr_frame_push(&frame, &out->world, &world, (Vec2){ 0.3f, 0.6f }, false);
+        glr_frame_push(&frame, &out->fine, &fine, (Vec2){ 0.3f, 0.6f }, false);
         for (int32_t f = -BENCH_WARMUP_FRAMES; f < BENCH_FRAMES; f++) {
             double t0 = platform_seconds();
-            glr_draw(&out->world, &out->fine, (Vec2){ 0.3f, 0.6f });
+            glr_draw(&frame);
             if (f >= 0) {
                 submit_ms[f] = (platform_seconds() - t0) * MS_PER_S;
                 gpu_ms[f] = (double)glr_gpu_ms();
@@ -130,9 +133,11 @@ static bool open_offscreen(const Settings *st, const ViewOut *out, Atlas *world,
     atlas_path(st->cell_w / FINE_SCALE, st->cell_h / FINE_SCALE, path, sizeof path);
     ok = ok && atlas_load(fine, path);
     PlatformConfig pc = { st->fb_w, st->fb_h, WINDOW_HIDDEN };
-    GlrConfig gc = { st->fb_w,       st->fb_h, out->world.cols, out->world.rows, out->fine.cols,
-                     out->fine.rows, true };
-    return ok && platform_open(pc) && glr_init(platform_gl_proc, gc, (AtlasPair){ world, fine });
+    GlrConfig gc = { st->fb_w, st->fb_h, true };
+    GlrFrame layout = { 0 };
+    glr_frame_push(&layout, &out->world, world, (Vec2){ 0, 0 }, false);
+    glr_frame_push(&layout, &out->fine, fine, (Vec2){ 0, 0 }, false);
+    return ok && platform_open(pc) && glr_init(platform_gl_proc, gc, &layout);
 }
 
 static void fill_every_cell(Grid *g) {
