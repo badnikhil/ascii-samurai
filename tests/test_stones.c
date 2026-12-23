@@ -101,6 +101,12 @@ TEST_F(Meadow, stone_is_round_grey_and_lit_from_above_and_the_west) {
         CHECK(view == VIEW_SIDE ? top.g > bottom.g + 20 : facing.g > bottom.g + 20);
         CHECK(facing.g < 100 && bottom.g > 20);
         CHECK(abs(facing.r - facing.b) < 15);
+        int32_t part_cells = 0; /* of the upper edge */
+        for (int32_t i = 0; i < fine->cols * fine->rows; i++) {
+            part_cells +=
+                fine->cells[i].glyph >= GLYPH_BLOCK_1 && fine->cells[i].glyph < GLYPH_BLOCK_8;
+        }
+        CHECK(part_cells > cols / 2);
     }
 }
 

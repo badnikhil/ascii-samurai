@@ -190,6 +190,39 @@ TEST(border_of_the_rock_is_not_as_straight_as_the_posts) {
     }
 }
 
+/* South of y = 60 it is level; from there to y = 61 furrows 0.9 m deep begin that run north, so
+ * half way between the posts of a row it gets steeper to the east with every cell. Three quarters
+ * of the way up it is steep enough for rock. */
+TEST(slope_to_the_east_grows_from_one_row_of_posts_to_the_next) {
+    static Sim sim;
+    ground_level(&sim, 5);
+    Terrain *t = &sim.terrain;
+    for (int32_t i = 0; i < t->posts_x * t->posts_y; i++) {
+        t->height[i] = 5 + (i / t->posts_x > 60 && i % t->posts_x % 2 ? 0.9f : 0);
+    }
+    terrain_update_height_bounds(t);
+    ViewOut out;
+    REQUIRE(view_out_init(&out, 320, 90));
+    const Vec3 at = { 60, 60 - 5 * OBLIQUE_Z, 5 };
+    const Camera camera = { at, at, CPM };
+    const ViewScene scene = { .sim = &sim, .camera = &camera, .alpha = 1, .focus = at };
+    view_draw(VIEW_TOPDOWN, &scene, &out);
+    const GroundSheet *sheet = &out.ground_sheet;
+    int32_t rock = 0, places = 0;
+    for (int32_t x = 52; x < 68; x++) {
+        const int32_t col = (int32_t)(((float)x + 0.5f) * CPM);
+        const int32_t row = -(int32_t)(60.8f * CPM / CELL_ASPECT) - 1;
+        for (int32_t i = -2; i < 2; i++) {
+            const LookCode code = sheet->code[ground_sheet_index(sheet, col + i, row)];
+            rock += paper_kind(code) == GROUND_ROCK;
+            places++;
+        }
+    }
+    printf("    rock in %d of %d places\n", rock, places);
+    CHECK(rock > places * 3 / 4);
+    view_out_free(&out);
+}
+
 /* Up a column of level sand every ripple begins once, in half a metre or 4 rows: the marks go from
  * 0 at one crest to 7 before the next. The noise that bends them is 0 on average. */
 TEST(sand_has_two_ripples_a_metre) {

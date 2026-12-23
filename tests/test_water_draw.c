@@ -8,11 +8,13 @@
 #include "sim.h"
 #include "view.h"
 #include "view_grounds.h"
+#include "water_draw.h"
 
 #define SCREEN_COLS 160
 #define SCREEN_ROWS 90
 #define CPM 16.0f
 #define SHORE_M 60.0f
+#define BEACH_X_M 59.7f /* dry, and still in the picture */
 #define BED_SLOPE 0.25f /* the bed falls to the east */
 #define CUT_Y_M 40.0f
 #define DEEP_X_M 64.4f /* where she stands; the sea is 1.1 m deep there */
@@ -65,12 +67,34 @@ TEST_F(Shore, hero_is_behind_the_surface_and_in_the_water_below_it) {
 
 TEST_F(Shore, post_in_the_sea_is_in_the_water_and_one_on_the_beach_is_not) {
     add_post(fixture, (Vec2){ DEEP_X_M + 1, CUT_Y_M }, 2);
-    add_post(fixture, (Vec2){ SHORE_M - 1, CUT_Y_M }, 1);
+    add_post(fixture, (Vec2){ BEACH_X_M, CUT_Y_M }, 1);
     draw_both(fixture);
     const Pair pair = { &fixture->with_sea.fine, &fixture->dry.fine, &fixture->frame, FINE_SCALE };
     const Tally cells = compare(&pair);
     CHECK(cells.above > 100 && cells.line > 5 && cells.below > 100);
     CHECK_INT(cells.wrong_above + cells.wrong_line + cells.wrong_below, 0);
+}
+
+/* what reaches down into the beach below the height of the sea is not under water there */
+TEST_F(Shore, ground_beside_the_sea_is_dry) {
+    draw_both(fixture);
+    fixture->sim.terrain.sea_level_m = 0;
+    const ViewFrame *f = &fixture->frame;
+    Grid *fine = &fixture->with_sea.fine;
+    grid_clear(fine);
+    draw_figure_box(fine, f, (FigureBox){ { BEACH_X_M, CUT_Y_M, -1 }, 0.3f, 2, 1, 0, FIGURE_WOOD });
+    const uint32_t before = grid_hash(fine);
+    CHECK(
+        fine->depth_m[(int32_t)((BEACH_X_M - f->origin.x) * CPM * FINE_SCALE) +
+                      (int32_t)((f->origin.z + 0.5f) * f->row_per_z_m * FINE_SCALE) * fine->cols] <
+        DEPTH_FAR_M);
+    water_draw_side(&fixture->sim.terrain, f, &fixture->with_sea);
+    CHECK_INT(grid_hash(fine), before);
+    draw_figure_box(fine, f,
+                    (FigureBox){ { SHORE_M + 1, CUT_Y_M, -1 }, 0.3f, 2, 1, 0, FIGURE_WOOD });
+    const uint32_t both = grid_hash(fine);
+    water_draw_side(&fixture->sim.terrain, f, &fixture->with_sea);
+    CHECK(grid_hash(fine) != both);
 }
 
 /* red first, as in real water, and all of it more with every half metre */
