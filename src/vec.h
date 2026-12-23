@@ -45,7 +45,7 @@ static inline Vec2 vec2_scale(Vec2 v, float k) {
 static inline float vec2_dot(Vec2 a, Vec2 b) {
     return a.x * b.x + a.y * b.y;
 }
-/* squared length is vec2_dot(v, v): compare those and skip the root (P5) */
+/* squared length is vec2_dot(v, v): compare those and skip the root */
 static inline float vec2_len(Vec2 v) {
     return sqrtf(vec2_dot(v, v));
 }
