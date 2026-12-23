@@ -1,10 +1,9 @@
 /* the projection contract: what view_project / view_unproject promise in both views */
-#include "selftest.h"
+#include "check.h"
 
 #include <math.h>
 #include <stdlib.h>
 
-#include "check.h"
 #include "rng.h"
 #include "view.h"
 #include "view_side.h"
@@ -23,25 +22,10 @@
 static const float ZOOM_CPM[ZOOM_STEPS] = { 8, 16, 32 };
 static const Vec3 LOOK_AT = { 64.37f, 61.21f, 1.3f };
 
-static int32_t test_unproject_inverts_project(void);
-static int32_t test_topdown_follows_its_formulas(void);
-static int32_t test_side_follows_its_formulas(void);
-static int32_t test_look_at_lands_where_the_view_centres_it(void);
-static int32_t test_grid_cells_are_world_cells(void);
-static int32_t test_projection_is_continuous_under_a_slow_camera(void);
-static int32_t test_world_rect_holds_what_the_grid_shows(void);
 static ViewFrame frame_at(ViewKind kind, Vec3 look_at, float cpm);
 static Vec3 point_near(Rng *rng, Vec3 centre);
 
-int32_t test_view_frame_run(void) {
-    return test_unproject_inverts_project() + test_topdown_follows_its_formulas() +
-           test_side_follows_its_formulas() + test_look_at_lands_where_the_view_centres_it() +
-           test_grid_cells_are_world_cells() + test_projection_is_continuous_under_a_slow_camera() +
-           test_world_rect_holds_what_the_grid_shows();
-}
-
-static int32_t test_unproject_inverts_project(void) {
-    int32_t failures = 0;
+TEST(unproject_inverts_project) {
     Rng rng;
     rng_seed(&rng, 11);
     for (int32_t v = 0; v < VIEW_KIND_COUNT; v++) {
@@ -55,84 +39,79 @@ static int32_t test_unproject_inverts_project(void) {
                 worst_m = fmaxf(worst_m, fabsf(q.y - p.y));
                 worst_m = fmaxf(worst_m, fabsf(q.z - p.z));
             }
-            CHECK(worst_m < ROUND_TRIP_TOLERANCE_M, "unproject(project(p)) is p within 1 mm");
+            /* unproject(project(p)) is p within 1 mm */
+            CHECK(worst_m < ROUND_TRIP_TOLERANCE_M);
         }
     }
-    return failures;
 }
 
-static int32_t test_topdown_follows_its_formulas(void) {
-    int32_t failures = 0;
+TEST(topdown_follows_its_formulas) {
     ViewFrame f = frame_at(VIEW_TOPDOWN, LOOK_AT, 8);
     Vec3 p = { 60, 58, 2 };
     ScreenPos at = view_project(&f, p);
     ScreenPos east = view_project(&f, (Vec3){ p.x + 1, p.y, p.z });
     ScreenPos north = view_project(&f, (Vec3){ p.x, p.y + 1, p.z });
     ScreenPos up = view_project(&f, (Vec3){ p.x, p.y, p.z + 1 });
-    CHECK(fabsf(east.col - at.col - f.cpm) < CELL_TOLERANCE && east.row == at.row,
-          "a metre east is cpm columns to the right");
-    CHECK(fabsf(at.row - north.row - f.rpm) < CELL_TOLERANCE && north.col == at.col,
-          "a metre north is rpm rows up the screen");
-    CHECK(fabsf(at.row - up.row - f.rpm * OBLIQUE_Z) < CELL_TOLERANCE,
-          "a metre of height is OBLIQUE_Z of a metre north");
-    CHECK(fabsf(at.depth_m - (p.y - p.z / OBLIQUE_Z)) < CELL_TOLERANCE,
-          "depth = y - z / OBLIQUE_Z");
+    /* a metre east is cpm columns to the right */
+    CHECK(fabsf(east.col - at.col - f.cpm) < CELL_TOLERANCE && east.row == at.row);
+    /* a metre north is rpm rows up the screen */
+    CHECK(fabsf(at.row - north.row - f.rpm) < CELL_TOLERANCE && north.col == at.col);
+    /* a metre of height is OBLIQUE_Z of a metre north */
+    CHECK(fabsf(at.row - up.row - f.rpm * OBLIQUE_Z) < CELL_TOLERANCE);
+    /* depth = y - z / OBLIQUE_Z */
+    CHECK(fabsf(at.depth_m - (p.y - p.z / OBLIQUE_Z)) < CELL_TOLERANCE);
     ScreenPos along_ray = view_project(&f, (Vec3){ p.x, p.y + OBLIQUE_Z, p.z - 1 });
-    CHECK(fabsf(along_ray.row - at.row) < CELL_TOLERANCE && along_ray.depth_m > at.depth_m,
-          "a step along the view ray stays on its cell and is farther");
-    return failures;
+    /* a step along the view ray stays on its cell and is farther */
+    CHECK(fabsf(along_ray.row - at.row) < CELL_TOLERANCE && along_ray.depth_m > at.depth_m);
 }
 
-static int32_t test_side_follows_its_formulas(void) {
-    int32_t failures = 0;
+TEST(side_follows_its_formulas) {
     ViewFrame f = frame_at(VIEW_SIDE, LOOK_AT, 8);
     Vec3 p = { 60, 58, 2 };
     ScreenPos at = view_project(&f, p);
     ScreenPos north = view_project(&f, (Vec3){ p.x, p.y + 1, p.z });
     ScreenPos up = view_project(&f, (Vec3){ p.x, p.y, p.z + 1 });
-    CHECK(north.col == at.col && north.row == at.row, "y does not move a point on screen");
-    CHECK(at.depth_m == p.y && north.depth_m == p.y + 1, "depth = y");
-    CHECK(fabsf(at.row - up.row - f.rpm) < CELL_TOLERANCE, "a metre of height is rpm rows up");
-    return failures;
+    /* y does not move a point on screen */
+    CHECK(north.col == at.col && north.row == at.row);
+    /* depth = y */
+    CHECK(at.depth_m == p.y && north.depth_m == p.y + 1);
+    /* a metre of height is rpm rows up */
+    CHECK(fabsf(at.row - up.row - f.rpm) < CELL_TOLERANCE);
 }
 
-static int32_t test_look_at_lands_where_the_view_centres_it(void) {
-    int32_t failures = 0;
+TEST(look_at_lands_where_the_view_centres_it) {
     for (int32_t zoom = 0; zoom < ZOOM_STEPS; zoom++) {
         ViewFrame top = frame_at(VIEW_TOPDOWN, LOOK_AT, ZOOM_CPM[zoom]);
         ViewFrame side = frame_at(VIEW_SIDE, LOOK_AT, ZOOM_CPM[zoom]);
         ScreenPos on_ground = view_project(&top, LOOK_AT);
         ScreenPos in_section = view_project(&side, LOOK_AT);
         float horizon_row = (float)(int32_t)(GRID_ROWS * HORIZON_FRACTION);
+        /* topdown: the look-at point is at the screen centre once scrolled */
         CHECK(fabsf(on_ground.col - top.scroll.x - GRID_COLS / 2) < CELL_TOLERANCE &&
-                  fabsf(on_ground.row - top.scroll.y - GRID_ROWS / 2) < CELL_TOLERANCE,
-              "topdown: the look-at point is at the screen centre once scrolled");
+              fabsf(on_ground.row - top.scroll.y - GRID_ROWS / 2) < CELL_TOLERANCE);
+        /* side: the look-at ground height is on the horizon row once scrolled */
         CHECK(fabsf(in_section.col - side.scroll.x - GRID_COLS / 2) < CELL_TOLERANCE &&
-                  fabsf(in_section.row - side.scroll.y - horizon_row) < CELL_TOLERANCE,
-              "side: the look-at ground height is on the horizon row once scrolled");
-        CHECK(on_ground.col == in_section.col, "both views put a point on the same column");
+              fabsf(in_section.row - side.scroll.y - horizon_row) < CELL_TOLERANCE);
+        /* both views put a point on the same column */
+        CHECK_NEAR(on_ground.col, in_section.col, 0.0);
     }
-    return failures;
 }
 
-static int32_t test_grid_cells_are_world_cells(void) {
-    int32_t failures = 0;
+TEST(grid_cells_are_world_cells) {
     ViewFrame f = frame_at(VIEW_TOPDOWN, LOOK_AT, 16);
     CellPos cell = { 37, 12 };
     Vec3 centre = { ((float)(f.origin_col + cell.col) + 0.5f) / f.cpm,
                     -((float)(f.origin_row + cell.row) + 0.5f) / f.rpm, 0 };
     ScreenPos at = view_project(&f, centre);
+    /* grid cell (c, r) is world cell (origin_col + c, origin_row + r) */
     CHECK(fabsf(at.col - ((float)cell.col + 0.5f)) < CELL_TOLERANCE &&
-              fabsf(at.row - ((float)cell.row + 0.5f)) < CELL_TOLERANCE,
-          "grid cell (c, r) is world cell (origin_col + c, origin_row + r)");
-    CHECK(fabsf(view_column_x(&f, cell.col) - centre.x) < CELL_TOLERANCE,
-          "view_column_x is the centre of the column");
-    return failures;
+          fabsf(at.row - ((float)cell.row + 0.5f)) < CELL_TOLERANCE);
+    /* view_column_x is the centre of the column */
+    CHECK(fabsf(view_column_x(&f, cell.col) - centre.x) < CELL_TOLERANCE);
 }
 
 /* the picture must glide: what the eye sees is the projection less the scroll */
-static int32_t test_projection_is_continuous_under_a_slow_camera(void) {
-    int32_t failures = 0;
+TEST(projection_is_continuous_under_a_slow_camera) {
     const Vec3 fixed = { 60.03f, 59.02f, 0.7f };
     for (int32_t v = 0; v < VIEW_KIND_COUNT; v++) {
         ViewFrame before = frame_at((ViewKind)v, LOOK_AT, 32);
@@ -153,15 +132,16 @@ static int32_t test_projection_is_continuous_under_a_slow_camera(void) {
                               now.scroll.y >= 0 && now.scroll.y < 1;
             before = now;
         }
-        CHECK(glides, "a 1 mm camera move shifts the scrolled picture by a fraction of a cell");
-        CHECK(steps_one_cell, "no point jumps more than one cell between frames");
-        CHECK(scroll_in_range, "scroll stays in [0, 1)");
+        /* a 1 mm camera move shifts the scrolled picture by a fraction of a cell */
+        CHECK(glides);
+        /* no point jumps more than one cell between frames */
+        CHECK(steps_one_cell);
+        /* scroll stays in [0, 1) */
+        CHECK(scroll_in_range);
     }
-    return failures;
 }
 
-static int32_t test_world_rect_holds_what_the_grid_shows(void) {
-    int32_t failures = 0;
+TEST(world_rect_holds_what_the_grid_shows) {
     const float z_min_m = -1, z_max_m = 5;
     Rng rng;
     rng_seed(&rng, 5);
@@ -182,21 +162,22 @@ static int32_t test_world_rect_holds_what_the_grid_shows(void) {
                 holds = holds && p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1;
             }
         }
-        CHECK(shown > SAMPLE_POINTS / 20, "the sample covers the grid");
-        CHECK(holds, "every point the grid shows is inside view_world_rect");
+        /* the sample covers the grid */
+        CHECK(shown > SAMPLE_POINTS / 20);
+        /* every point the grid shows is inside view_world_rect */
+        CHECK(holds);
+        /* the rectangle's x range is exactly the grid's columns */
         CHECK(fabsf(view_project(&f, (Vec3){ r.x0, focus.y, 0 }).col) < CELL_TOLERANCE &&
-                  fabsf(view_project(&f, (Vec3){ r.x1, focus.y, 0 }).col - GRID_COLS) <
-                      CELL_TOLERANCE,
-              "the rectangle's x range is exactly the grid's columns");
-        CHECK(r.y1 - r.y0 < 2 * SPREAD_M + SLAB_FAR_M, "the rectangle is bounded in y");
+              fabsf(view_project(&f, (Vec3){ r.x1, focus.y, 0 }).col - GRID_COLS) < CELL_TOLERANCE);
+        /* the rectangle is bounded in y */
+        CHECK(r.y1 - r.y0 < 2 * SPREAD_M + SLAB_FAR_M);
     }
     ViewFrame top = frame_at(VIEW_TOPDOWN, LOOK_AT, 8);
     WorldRect ground = view_world_rect(&top, 0, 0);
+    /* topdown: on flat ground the rectangle's y range is exactly the grid's rows */
     CHECK(fabsf(view_project(&top, (Vec3){ ground.x0, ground.y1, 0 }).row) < CELL_TOLERANCE &&
-              fabsf(view_project(&top, (Vec3){ ground.x0, ground.y0, 0 }).row - GRID_ROWS) <
-                  CELL_TOLERANCE,
-          "topdown: on flat ground the rectangle's y range is exactly the grid's rows");
-    return failures;
+          fabsf(view_project(&top, (Vec3){ ground.x0, ground.y0, 0 }).row - GRID_ROWS) <
+              CELL_TOLERANCE);
 }
 
 static ViewFrame frame_at(ViewKind kind, Vec3 look_at, float cpm) {
