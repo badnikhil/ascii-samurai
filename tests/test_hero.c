@@ -687,6 +687,22 @@ TEST_F(Walker, step_asked_of_her_is_so_long_and_does_not_turn_her) {
     }
 }
 
+/* also while she still goes the other way: with the push of her feet, not only their friction */
+TEST_F(Walker, step_back_asked_of_a_runner_brakes_her) {
+    Input east = run_keys(1, 0), none = keys(0, 0);
+    step(fixture, &east, SIM_HZ);
+    const float coast_m = hero_coast_m(fixture->body.vel.x);
+    const float from = fixture->body.pos.x;
+    float furthest = from;
+    for (int32_t i = 0; i < SIM_HZ; i++) {
+        hero_take_step(&fixture->hero, (Vec2){ -0.05f, 0 }, HERO_WALK_MPS);
+        step(fixture, &none, 1);
+        furthest = fmaxf(furthest, fixture->body.pos.x);
+    }
+    CHECK(furthest - from < 0.95f * coast_m);
+    CHECK_NEAR(fixture->hero.facing_rad, 0, 0);
+}
+
 TEST_F(Walker, key_goes_before_a_step_asked_of_her) {
     Input north = keys(0, 1);
     hero_take_step(&fixture->hero, (Vec2){ -0.6f, 0 }, HERO_WALK_MPS);

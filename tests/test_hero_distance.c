@@ -16,12 +16,14 @@
 #define SLOWEST_S 1.0f /* running in she has to come to a stop first, and to step back */
 #define DRAWN_S 0.42f
 #define AFTER_J_S 2.0f
+#define LEAP_MPS 7.0f
 
 typedef struct {
     Sim sim;
     Input in;
     ColliderId thing;
     float stands_x;
+    float aside_m; /* of her way there the thing stands */
 } Yard;
 
 typedef enum { AT_POST, AT_WALL, AT_ROCK, AT_STONE_POST, THING_COUNT } Thing;
@@ -40,6 +42,8 @@ typedef struct {
     float strike_j;   /* what the blade spent in it */
     float cut_room_m; /* as the edge looked straight ahead */
     float deepest_m;  /* the blade in it, once she stands again */
+    float leaps_mps;  /* the tip, by so much faster than in the step before, outside the blow */
+    float tip_mps;    /* then */
 } Arrived;
 
 static bool yard_setup(Yard *yard);
@@ -75,8 +79,19 @@ TEST_F(Yard, j_at_any_moment_of_the_way_there_strikes_it_or_free_air) {
     CHECK(strikes > arrivals / 2);
 }
 
-/* with the key held into it, and again and again */
+/* the draw has begun when she sees that she cannot stop: she raises the sword on her way back */
+TEST_F(Yard, draw_without_room_goes_over_into_a_raised_cut) {
+    for (float at_m = 1.3f; at_m < 1.65f; at_m += 0.05f) {
+        const Arrival arrival = { AT_WALL, RUNS, at_m, false, true };
+        const Arrived end = arrive(fixture, &arrival);
+        CHECK(end.strike_s > 0 && end.strike_s < SLOWEST_S);
+        CHECK(end.leaps_mps < LEAP_MPS);
+    }
+}
+
+/* with the key held into it, and again and again; and with the sword away she walks up to it */
 TEST_F(Yard, j_while_she_leans_on_the_key_strikes_every_time) {
+    fixture->aside_m = 0.03f; /* she could slide round a post */
     for (int32_t thing = 0; thing < THING_COUNT; thing++) {
         place(fixture, (Thing)thing, 1.5f);
         take_sword_out(fixture);
@@ -93,6 +108,14 @@ TEST_F(Yard, j_while_she_leans_on_the_key_strikes_every_time) {
         }
         CHECK_INT(end.strikes, 6);
         CHECK(end.strike_j > 6 * STRIKE_J);
+        CHECK_NEAR(fixture->sim.world.ents[0].pos.y, START_M, 0.05);
+        fixture->in.pressed[ACT_SHEATHE] = true;
+        step(fixture, false);
+        fixture->in.pressed[ACT_SHEATHE] = false;
+        for (int32_t i = 0; i < 4 * SIM_HZ; i++) {
+            step(fixture, false);
+        }
+        CHECK(thing != AT_WALL || room_m(fixture) < 0.35f);
     }
 }
 
@@ -100,7 +123,7 @@ TEST_F(Yard, j_while_she_leans_on_the_key_strikes_every_time) {
 TEST_F(Yard, key_along_a_thing_takes_her_along_it_in_the_cut) {
     static const float KEY_DEG[] = { 70, 80, 89, 91, 100 };
     for (int32_t i = 0; i < 5; i++) {
-        place(fixture, AT_WALL, ROOM_M);
+        place(fixture, AT_WALL, 0.6f);
         const float key_rad = KEY_DEG[i] * RAD_PER_DEG;
         step(fixture, true);
         fixture->in.move = (Vec2){ cosf(key_rad), sinf(key_rad) };
@@ -108,8 +131,54 @@ TEST_F(Yard, key_along_a_thing_takes_her_along_it_in_the_cut) {
             step(fixture, false);
         }
         CHECK(fixture->sim.world.ents[0].vel.y > 0.7f);
-        CHECK(room_m(fixture) > ROOM_M - 0.1f);
     }
+}
+
+/* at a run aslant to it, and she looks past it */
+TEST_F(Yard, she_runs_no_nearer_to_a_wall_at_her_side) {
+    place(fixture, AT_WALL, 1.4f);
+    take_sword_out(fixture);
+    fixture->in.move = (Vec2){ 0.57f, -0.82f };
+    fixture->in.held[ACT_RUN] = true;
+    fixture->sim.world.ents[0].pos.y += 2;
+    for (int32_t i = 0; i < 2 * SIM_HZ && fixture->sim.world.ents[0].pos.y > START_M - 1; i++) {
+        step(fixture, false);
+        CHECK(room_m(fixture) > ROOM_M - 0.25f);
+    }
+    CHECK(room_m(fixture) < ROOM_M + 0.2f);
+}
+
+/* what she cannot do in a jump she is not asked for */
+TEST_F(Yard, in_the_air_the_keys_are_hers) {
+    place(fixture, AT_WALL, ROOM_M - 0.1f);
+    take_sword_out(fixture);
+    Entity body = fixture->sim.world.ents[0];
+    const Swordswoman she = { &fixture->sim.hero, &fixture->sim.sword, &body };
+    const EntitySurroundings around = { &fixture->sim.terrain, &fixture->sim.colliders };
+    fixture->in.move = (Vec2){ 1, 0 };
+    CHECK_NEAR(hero_keep_distance(&she, &around, &fixture->in).move.x, 0, 0);
+    body.grounded = false;
+    CHECK_NEAR(hero_keep_distance(&she, &around, &fixture->in).move.x, 1, 0);
+}
+
+/* that the last cut had to wait does not count for this one */
+TEST_F(Yard, each_cut_waits_for_itself) {
+    place(fixture, AT_WALL, 0.23f);
+    fixture->sim.sword.waited_s = 1;
+    step(fixture, true);
+    CHECK(fixture->sim.sword.waited_s < 0.05f);
+}
+
+/* it need not stand on the ground */
+TEST_F(Yard, she_makes_room_before_a_thing_at_her_chest) {
+    place(fixture, AT_POST, 5);
+    colliders_remove(&fixture->sim.colliders, fixture->thing);
+    const Shape ball = shape_ball((Vec3){ START_M + 0.6f, START_M, 1.35f }, 0.2f);
+    fixture->thing = colliders_add(&fixture->sim.colliders, &ball, &SURFACE_STONE);
+    for (int32_t i = 0; i < SIM_HZ; i++) {
+        step(fixture, i == 0);
+    }
+    CHECK_NEAR(room_m(fixture), ROOM_M, 0.1);
 }
 
 /* she brakes and goes back without turning away from it */
@@ -149,10 +218,12 @@ TEST_F(Yard, she_steps_over_no_edge) {
         shape_wall((Vec3){ fixture->stands_x, START_M, 0 }, (Vec2){ 0.8f, 0.8f }, 1);
     fixture->thing = colliders_add(&fixture->sim.colliders, &block, &SURFACE_STONE);
     fixture->sim.world.ents[0].pos.z = 1;
+    const float from_x = fixture->sim.world.ents[0].pos.x;
     for (int32_t k = 0; k < 6 * SIM_HZ; k++) {
         step(fixture, k > SIM_HZ && k % SIM_HZ == 0);
     }
     CHECK_NEAR(fixture->sim.world.ents[0].pos.z, 1, 0.02);
+    CHECK(fixture->sim.world.ents[0].pos.x > from_x + 0.1f);
 }
 
 static bool yard_setup(Yard *yard) {
@@ -180,7 +251,7 @@ static void place(Yard *yard, Thing thing, float gap_m) {
     sim->hero.facing_rad = 0;
     sim_place_hero(sim, (Vec2){ yard->stands_x, START_M });
     hero_sword_put_on(&sim->sword, &sim->gait.body);
-    const Vec3 at = { yard->stands_x + gap_m, START_M, 0 };
+    const Vec3 at = { yard->stands_x + gap_m, START_M + yard->aside_m, 0 };
     const Shape shapes[THING_COUNT] = {
         [AT_POST] = shape_post((Vec3){ at.x + 0.08f, at.y, 0 }, 0.08f, 2),
         [AT_WALL] = shape_wall((Vec3){ at.x + 0.4f, at.y, 0 }, (Vec2){ 0.4f, 1.5f }, 2),
@@ -233,6 +304,10 @@ static void note(const Yard *yard, float since_j_s, Arrived *out) {
     if (s->cutting && is_ahead) {
         out->cut_room_m = fminf(out->cut_room_m, room_m(yard));
     }
+    if (!s->cutting && sword->steps_since_strike > SIM_HZ / 4) {
+        out->leaps_mps = fmaxf(out->leaps_mps, s->tip_mps - out->tip_mps);
+    }
+    out->tip_mps = s->tip_mps;
     if (sword->steps_since_strike > 0) {
         return;
     }

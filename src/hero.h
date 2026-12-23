@@ -67,7 +67,7 @@ void hero_stand_still(
     Hero *hero); /* put somewhere at once: only her pace and which way she faces stay */
 /* Something else than the keys asks for one step, `way` long, before hero_step_control: she takes
  * it at that pace, sideways or backwards without turning. A key held goes first. Asked again in the
- * next step, `way` is what is left of it; of no length, it ends here. */
+ * next step, `way` is what is left of it. */
 void hero_take_step(Hero *hero, Vec2 way, float pace_mps);
 /* In this step the keys do not bring her further along `into`, a unit vector. */
 void hero_keep_off(Hero *hero, Vec2 into);

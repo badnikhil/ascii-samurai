@@ -76,7 +76,6 @@ static Vec2 steered(Hero *hero, Vec2 vel, Vec2 wanted);
 static Vec2 side_of_bow(const Hero *hero, Vec2 vel, Vec2 key);
 static float left_of(float gap, Closing how, float dt_s);
 static void turn(Hero *hero, Vec2 vel, Vec2 wanted, float dt_s);
-static float along_step_mps(const Hero *hero);
 static Vec2 held_up(const Hero *hero, bool grounded);
 static Vec2 at_most(Vec2 v, float limit);
 static Vec3 body_at(const Entity *hero, Vec3 feet);
@@ -95,9 +94,6 @@ void hero_stand_still(Hero *hero) {
 void hero_take_step(Hero *hero, Vec2 way, float pace_mps) {
     hero->called = way;
     hero->step_mps = pace_mps;
-    if (vec2_dot(way, way) == 0) {
-        hero->step_to = way;
-    }
 }
 
 void hero_keep_off(Hero *hero, Vec2 into) {
@@ -134,14 +130,9 @@ void hero_note_motion(Hero *hero, const Entity *body, float dt_s) {
     hero->accel_mps2 = at_most(vec2_scale(change, 1 / dt_s), GRAVITY_MPS2);
     hero->vel_mps = vel_mps;
     const float speed_mps = vec2_len(vel_mps);
-    hero->walked_m = speed_mps > 0 ? hero->walked_m + along_step_mps(hero) * dt_s : 0;
+    hero->walked_m = speed_mps > 0 ? hero->walked_m + speed_mps * dt_s : 0;
     hero->strives =
         vec2_lerp(hero->strives, held_up(hero, body->grounded), 1 - expf(-dt_s / STRIVE_EASE_S));
-}
-
-/* She may still be going the other way when she is asked for one. */
-static float along_step_mps(const Hero *hero) {
-    return hero->faces_on ? vec2_dot(hero->vel_mps, hero->step_to) : vec2_len(hero->vel_mps);
 }
 
 /* What she is held back by just now, of length 0 to 1. Who only sets out is on the way to the
@@ -260,8 +251,10 @@ static Vec2 way_wanted(Hero *hero, const Input *in) {
         hero->walked_m = 0;
     }
     const bool is_barred = !begins && vec2_len(hero->vel_mps) < BLOCKED_MPS;
-    const float left_m = hero->step_m - hero->walked_m;
-    if (is_barred || hero_coast_m(along_step_mps(hero)) >= left_m) {
+    /* below 0 while she still goes the other way than the step she was asked for */
+    const float goes_mps =
+        hero->faces_on ? vec2_dot(hero->vel_mps, hero->step_to) : vec2_len(hero->vel_mps);
+    if (is_barred || hero_coast_m(goes_mps) >= hero->step_m - hero->walked_m) {
         hero->step_to = (Vec2){ 0, 0 };
         hero->faces_on = hero->faces_on && vec2_len(hero->vel_mps) >= BLOCKED_MPS;
     }

@@ -44,12 +44,12 @@ float sword_guard_raise(const HeroSword *sword, const Skeleton *body, const Coll
     return high;
 }
 
-/* how far her arms and the blade would be from everything where the move has them as it begins or,
- * for a cut, as the blow does */
+/* how far her arms and the blade would be from everything where the move has them as it begins; a
+ * cut waits there for the blow */
 static float begins_off_m(const HeroSword *sword, const Skeleton *body, const Colliders *colliders,
                           Begin at) {
     const SwordMove *move = &SWORD_MOVES[at.move];
-    const float *key = move->keys[move->cut_key > 0 ? move->cut_key - 1 : 0].channel;
+    const float *key = move->keys[0].channel;
     const SwordHold hold = hero_sword_free_hold(
         (SwordPlace){ move->from_deg * RAD_PER_DEG, key[SWORD_ARM] * RAD_PER_DEG, key[SWORD_REACH],
                       key[SWORD_BLADE] * RAD_PER_DEG + at.raise_rad });

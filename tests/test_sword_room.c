@@ -5,6 +5,7 @@
 #include "clock.h"
 #include "hero_sword_hold.h"
 #include "rng.h"
+#include "rotation.h"
 #include "sim.h"
 #include "sword_room.h"
 
@@ -153,6 +154,35 @@ TEST_F(Yard, cut_without_room_gives_way_to_the_other) {
     CHECK(sword_has_room(sword, body, &fixture->sim.colliders, MOVE_RISING_CUT));
     step(fixture, true);
     CHECK_INT(sword->move, MOVE_RISING_CUT);
+}
+
+/* nor is there room where only her arms would be in it */
+TEST_F(Yard, cut_needs_room_for_her_arms_too) {
+    stand(fixture, THICK_POST, (Place){ 5, 0, 0 });
+    const Skeleton *body = &fixture->sim.gait.body;
+    const HeroSword *sword = &fixture->sim.sword;
+    CHECK(sword_has_room(sword, body, &fixture->sim.colliders, MOVE_RUNNING_CUT));
+    const SwordMove *move = &SWORD_MOVES[MOVE_RUNNING_CUT];
+    const float *key = move->keys[0].channel;
+    const Vec3 hilt =
+        hero_sword_free_hold((SwordPlace){ move->from_deg * RAD_PER_DEG,
+                                           key[SWORD_ARM] * RAD_PER_DEG, key[SWORD_REACH], PI_F })
+            .base;
+    const Vec3 arm = rotation_apply((Vec3){ 0, 0, key[SWORD_CHEST] * RAD_PER_DEG },
+                                    body_axes_vector(&body->chest, hilt));
+    const Vec3 at = vec3_add(shoulders(fixture), vec3_scale(arm, 0.4f));
+    const Shape ball = shape_ball(at, 0.06f);
+    colliders_add(&fixture->sim.colliders, &ball, &SURFACE_STONE);
+    CHECK(!sword_has_room(sword, body, &fixture->sim.colliders, MOVE_RUNNING_CUT));
+}
+
+/* squeezed between two things she holds it almost upright */
+TEST_F(Yard, on_guard_the_point_goes_as_high_as_it_must) {
+    stand(fixture, WALL, (Place){ 0.4f, 0, 0 });
+    const Skeleton *body = &fixture->sim.gait.body;
+    const float raise_rad = sword_guard_raise(&fixture->sim.sword, body, &fixture->sim.colliders);
+    CHECK(raise_rad > 50 * RAD_PER_DEG);
+    CHECK(raise_rad < 90 * RAD_PER_DEG);
 }
 
 /* no further than it must, and not at all when nothing is there */

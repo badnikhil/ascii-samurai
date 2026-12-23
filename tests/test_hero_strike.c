@@ -173,6 +173,41 @@ TEST_F(Fencer, stone_in_the_air_is_knocked_away_by_the_blade) {
     CHECK(mps > 5 && mps < 15);
 }
 
+/* one that lies on a ledge just under the cut is struck down on it, and not into it */
+TEST_F(Fencer, struck_stone_stays_above_the_ground) {
+    const float radius_m = 0.05f;
+    /* two steps on, all of the ledge is before her */
+    sim_place_hero(&fixture->sim, (Vec2){ 127.45f, 128 });
+    cut(fixture); /* the draw */
+    for (int32_t i = 0; i < SIM_HZ; i++) {
+        step(fixture);
+    }
+    cut(fixture);
+    for (int32_t i = 0; i < 21; i++) {
+        step(fixture);
+    }
+    Terrain *terrain = &fixture->sim.terrain;
+    const SwordSweep *sweep = &sword_of(fixture)->sweep;
+    const Vec3 by = vec3_sub(sweep->tip, sweep->prev_tip);
+    const float ledge_m = sweep->tip.z + 1.2f * by.z;
+    Vec3 at = vec3_add(vec3_lerp(sweep->base, sweep->tip, 0.8f), vec3_scale(by, 0.6f));
+    at.z = ledge_m + radius_m;
+    for (int32_t i = 0; i < MAP_POSTS * MAP_POSTS; i++) {
+        terrain->height[i] = i % MAP_POSTS >= (int32_t)at.x ? ledge_m : 0;
+    }
+    terrain_update_height_bounds(terrain);
+    Bodies *b = &fixture->sim.bodies;
+    const BodyId stone =
+        bodies_add(b, &(BodySpawn){ .pos = at, .radius_m = radius_m, .mass_kg = 1 });
+    REQUIRE(stone != BODY_NONE);
+    for (int32_t i = 0; i < 4 && sword_of(fixture)->steps_since_strike > 0; i++) {
+        step(fixture);
+    }
+    CHECK_INT(sword_of(fixture)->last_strike.body, stone);
+    CHECK(sword_of(fixture)->last_strike.normal.z > 0.3f);
+    CHECK(b->pos_z[stone] > ledge_m + radius_m - 1e-4f);
+}
+
 /* who cuts grass takes its joules from the blow: the tip is slower for it, and stands when there
  * are none left */
 TEST_F(Fencer, claimed_energy_slows_the_blade_and_all_of_it_stops_it) {
