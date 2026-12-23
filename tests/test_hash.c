@@ -47,6 +47,14 @@ TEST(hash_u32_mix_is_one_to_one) {
     free(seen);
 }
 
+/* Every world is built from these numbers and a save stores only what changed since. If one of
+ * them moves, old saves open on a different world: that is never a value to re-record lightly. */
+TEST(recorded_hashes_have_not_changed) {
+    CHECK_GOLDEN("hash_u32_1", hash_u32(1u));
+    CHECK_GOLDEN("hash2_salted", hash2_u32(3, -5, SALT));
+    CHECK_GOLDEN("hash2_far", hash2_u32(-123456, 654321, 7u));
+}
+
 TEST(hash2_avalanche_is_half_the_bits) {
     double worst = 0, total = 0;
     for (int32_t bit = 0; bit < INPUT_BITS; bit++) {

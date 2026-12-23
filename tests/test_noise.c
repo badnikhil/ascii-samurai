@@ -38,6 +38,7 @@ static Crease crease_at(Vec2 at, Vec2 step);
 static SlopeShares slope_shares(int32_t octaves, float distance);
 static double field_correlation(Vec2 offset, uint32_t other_seed);
 static bool same_bits(const float *a, const float *b, int32_t count);
+static uint32_t hash_of_floats(const float *values, int32_t count);
 
 TEST(noise_fade_ends_midpoint_and_symmetry) {
     /* fade(0) = 0 and fade(1) = 1 exactly */
@@ -373,6 +374,15 @@ TEST(noise_rows_match_scalar_bit_for_bit) {
     CHECK(untouched == ROW_CANARY);
 }
 
+/* the shape of every generated world: it may change only on purpose */
+TEST(recorded_noise_has_not_changed) {
+    float row[ROW_MAX];
+    noise2_row(row, ROW_MAX, (NoiseRow){ -3.7f, 0.31f, 0.11f, SEED });
+    CHECK_GOLDEN("noise2_row", hash_of_floats(row, ROW_MAX));
+    float height = fbm2(1.37f, -0.81f, SEED, 6);
+    CHECK_GOLDEN("fbm2_6_octaves", hash_of_floats(&height, 1));
+}
+
 /* (1 + 2^-23)^2 - (1 + 2^-22) is 0 when the product is rounded before the
  * subtraction and 2^-46 when the two are fused into one FMA. The noise's "same
  * bits everywhere" promise, and noise_fade staying inside 0..1, need the
@@ -440,4 +450,15 @@ static double field_correlation(Vec2 offset, uint32_t other_seed) {
 
 static bool same_bits(const float *a, const float *b, int32_t count) {
     return count <= 0 || memcmp(a, b, (size_t)count * sizeof *a) == 0;
+}
+
+/* FNV-1a over the raw bits, a word at a time */
+static uint32_t hash_of_floats(const float *values, int32_t count) {
+    uint32_t hash = 2166136261u;
+    for (int32_t i = 0; i < count; i++) {
+        uint32_t bits;
+        memcpy(&bits, &values[i], sizeof bits);
+        hash = (hash ^ bits) * 16777619u;
+    }
+    return hash;
 }

@@ -96,6 +96,31 @@ TEST(rng_stream_seeds_are_nonzero_and_distinct) {
     CHECK(rng_nonzero(5) == 5);
 }
 
+/* a stream keeps its seed and its numbers for ever: old worlds are rebuilt from them */
+TEST(recorded_streams_have_not_changed) {
+    const struct {
+        RngStream stream;
+        const char *seed_key, *first_draw_key, *second_draw_key;
+    } streams[] = {
+        { RNG_STREAM_WORLD, "world_seed", "world_draw_1", "world_draw_2" },
+        { RNG_STREAM_TERRAIN, "terrain_seed", "terrain_draw_1", "terrain_draw_2" },
+        { RNG_STREAM_WIND, "wind_seed", "wind_draw_1", "wind_draw_2" },
+        { RNG_STREAM_BODIES, "bodies_seed", "bodies_draw_1", "bodies_draw_2" },
+        { RNG_STREAM_GRASS, "grass_seed", "grass_draw_1", "grass_draw_2" },
+        { RNG_STREAM_HERO, "hero_seed", "hero_draw_1", "hero_draw_2" },
+    };
+    const int32_t count = sizeof streams / sizeof streams[0];
+    CHECK_INT(count, RNG_STREAM_COUNT); /* a new stream needs its row here */
+    for (int32_t i = 0; i < count; i++) {
+        uint32_t seed = rng_stream_seed(WORLD_SEED, streams[i].stream);
+        Rng rng;
+        rng_seed(&rng, seed);
+        CHECK_GOLDEN(streams[i].seed_key, seed);
+        CHECK_GOLDEN(streams[i].first_draw_key, rng_u32(&rng));
+        CHECK_GOLDEN(streams[i].second_draw_key, rng_u32(&rng));
+    }
+}
+
 TEST(rng_streams_are_uncorrelated) {
     double worst = 0;
     for (int32_t a = 0; a < RNG_STREAM_COUNT; a++) {
