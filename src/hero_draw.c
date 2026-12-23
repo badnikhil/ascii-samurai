@@ -34,9 +34,7 @@ static const Rgb STUFF_COLOURS[STUFF_COUNT] = {
     [STUFF_HILT] = { 92, 96, 128 },     [STUFF_COLLAR] = { 92, 74, 104 },
     [STUFF_GUARD] = { 214, 170, 84 },   [STUFF_BLADE] = { 232, 242, 255 },
 };
-/* The outfit. A strand is a rod that is thickest at a third of its way; thin ones are drawn as thin
- * as a rod may be. */
-#define TAIL_RADIUS_M 0.056f
+/* the outfit; thin strands are drawn as thin as a rod may be */
 #define SEAM_RADIUS_M 0.014f /* the edges of a sleeve, which a sheet seen edge-on needs */
 #define PLEATS_PER_COL 1     /* of the hakama, from one column of nodes to the next */
 #define PLEAT_DARK 0.60f
@@ -87,7 +85,8 @@ static void draw_stack(const Canvas *canvas, const BodyPose *pose, const BodySta
 static void draw_ovals(const Canvas *canvas, const BodyPose *pose);
 static void draw_rods(const Canvas *canvas, const BodyPose *pose);
 static void draw_outfit(const Canvas *canvas, const HeroCloth *outfit);
-static void draw_strand(const Canvas *canvas, const HeroCloth *outfit, OutfitPart part, Rod rod);
+static void draw_strand(const Canvas *canvas, const HeroCloth *outfit, OutfitPart part,
+                        float thickest_m, Rgb colour);
 static void draw_sheet(const Canvas *canvas, const HeroCloth *outfit, OutfitPart part, Weave weave);
 static void draw_seams(const Canvas *canvas, const HeroCloth *outfit, OutfitPart part, Rod seam);
 static Vec3 sheet_normal(const Canvas *canvas, const HeroCloth *outfit, const ClothPiece *piece,
@@ -205,12 +204,12 @@ static void draw_sword(const Canvas *canvas, const HeroSword *sword) {
 }
 
 static void draw_outfit(const Canvas *canvas, const HeroCloth *outfit) {
-    const Rod sash = { 0, 0, STUFF_COLOURS[STUFF_SASH] };
+    const Rgb red = STUFF_COLOURS[STUFF_SASH];
     const Rod seam = { SEAM_RADIUS_M, SEAM_RADIUS_M, STUFF_COLOURS[STUFF_SLEEVE] };
-    draw_strand(canvas, outfit, OUTFIT_TAIL, (Rod){ TAIL_RADIUS_M, 0, STUFF_COLOURS[STUFF_TAIL] });
+    draw_strand(canvas, outfit, OUTFIT_TAIL, HERO_TAIL_RADIUS_M, STUFF_COLOURS[STUFF_TAIL]);
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
-        draw_strand(canvas, outfit, OUTFIT_RIBBON_LEFT + side, sash);
-        draw_strand(canvas, outfit, OUTFIT_SASH_LEFT + side, sash);
+        draw_strand(canvas, outfit, OUTFIT_RIBBON_LEFT + side, 0, red);
+        draw_strand(canvas, outfit, OUTFIT_SASH_LEFT + side, 0, red);
         draw_sheet(canvas, outfit, OUTFIT_SLEEVE_LEFT + side,
                    (Weave){ STUFF_COLOURS[STUFF_SLEEVE], 0 });
         draw_seams(canvas, outfit, OUTFIT_SLEEVE_LEFT + side, seam);
@@ -218,16 +217,15 @@ static void draw_outfit(const Canvas *canvas, const HeroCloth *outfit) {
     draw_sheet(canvas, outfit, OUTFIT_HAKAMA, (Weave){ STUFF_COLOURS[STUFF_HAKAMA], PLEAT_DARK });
 }
 
-/* rod.from_m is its thickest place, rod.to_m its end */
-static void draw_strand(const Canvas *canvas, const HeroCloth *outfit, OutfitPart part, Rod rod) {
+static void draw_strand(const Canvas *canvas, const HeroCloth *outfit, OutfitPart part,
+                        float thickest_m, Rgb colour) {
     const ClothPiece *piece = &outfit->cloth.pieces[part];
     const float alpha = canvas->frame->alpha;
     Vec3 from = hero_cloth_at(outfit, piece->first, alpha);
-    Rod link = { rod.from_m * 0.75f, 0, rod.colour };
+    Rod link = { hero_strand_radius_m(thickest_m, 0), 0, colour };
     for (int32_t i = 1; i < piece->rows; i++) {
         const Vec3 to = hero_cloth_at(outfit, piece->first + i, alpha);
-        const float down = (float)i / (float)(piece->rows - 1);
-        link.to_m = down < 0.33f ? rod.from_m : lerpf(rod.from_m, rod.to_m, (down - 0.33f) / 0.67f);
+        link.to_m = hero_strand_radius_m(thickest_m, (float)i / (float)(piece->rows - 1));
         draw_rod(canvas, from, to, link);
         link.from_m = link.to_m;
         from = to;

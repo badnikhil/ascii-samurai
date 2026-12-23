@@ -19,6 +19,14 @@ typedef struct {
     const HeroSword *sword;
 } HeroFigure;
 
+#define HERO_TAIL_RADIUS_M 0.056f /* of the ponytail where it is thickest */
+/* a strand of hair or cloth is thickest at a third of its way; down: 0 at its root, 1 at its end */
+static inline float hero_strand_radius_m(float thickest_m, float down) {
+    return down <= 0      ? thickest_m * 0.75f
+           : down < 0.33f ? thickest_m
+                          : lerpf(thickest_m, 0, (down - 0.33f) / 0.67f);
+}
+
 /* One function for both views: the projection is all they differ in. `hers` is the frame of her own
  * grid (view_hero_frame). */
 void hero_draw(const HeroFigure *her, const ViewFrame *hers, Grid *grid);

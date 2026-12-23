@@ -34,8 +34,8 @@ void view_cast_shadows(const ViewScene *scene, const ViewFrame *frame, Shadows *
     const Ground seen = ground_in_sight(&sim->terrain, frame);
     /*  7 hero body */
     if (sim->hero_entity != SIM_NO_HERO) {
-        hero_cast_shadow(&sim->gait.body, frame->alpha, out);
-        hero_cast_sword_shadow(&sim->sword, frame->alpha, out);
+        const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword };
+        hero_cast_shadow(&her, frame->alpha, out);
     }
     shadow_end_hero(out);
     /*  0 terrain */
