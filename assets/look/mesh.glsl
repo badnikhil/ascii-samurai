@@ -35,7 +35,7 @@ void main() {
     float mass = vStuff == FACE || vStuff == SKIN ? 0.80 : 0.055;
     // with the sun behind her its light creeps round the edge
     float behind = has(RIM) ? max(dot(-to_eye, to_light.xyz), 0.0) : 0.0;
-    float edge = pow(1.0 - abs(dot(normal, to_eye)), 3.0) * behind * smoothstep(-0.7, 0.0, dot(normal, to_light.xyz));
+    float edge = pow(max(1.0 - abs(dot(normal, to_eye)), 0.0), 3.0) * behind * smoothstep(-0.7, 0.0, dot(normal, to_light.xyz));
     vec3 seen = colour * light * mass + (colour * 0.7 + 0.2) * direct.rgb * edge * 1.3;
     if (!has(FILL)) seen = vec3(0.0);
     if (!has(SURFACE) && has(LETTERS)) { // to compare: the letters of a grid on the screen
