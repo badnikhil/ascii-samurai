@@ -56,6 +56,28 @@ static inline float terrain_height(const Terrain *t, float x, float y) {
     return north + (south - north) * fy;
 }
 
+typedef struct {
+    double height_m; /* double: the difference of two nearby heights must keep its low bits */
+    float slope_x, slope_y; /* dz/dx and dz/dy of the bilinear patch, metres per metre */
+} TerrainSample;
+
+/* height and gradient at once, for contact. Past the border the terrain
+ * continues level in the direction that left it. x, y finite. */
+static inline TerrainSample terrain_sample(const Terrain *t, float x, float y) {
+    float cx = clampf(x, 0, TERRAIN_LAST_X), cy = clampf(y, 0, TERRAIN_LAST_Y);
+    int32_t ix = (int32_t)cx, iy = (int32_t)cy;
+    float fx = cx - (float)ix, fy = cy - (float)iy;
+    const float *h = t->height + ix + iy * TERRAIN_W;
+    float rise_y0 = h[1] - h[0], rise_y1 = h[TERRAIN_W + 1] - h[TERRAIN_W];
+    double at_y0 = (double)h[0] + (double)rise_y0 * (double)fx;
+    double at_y1 = (double)h[TERRAIN_W] + (double)rise_y1 * (double)fx;
+    TerrainSample s;
+    s.height_m = at_y0 + (at_y1 - at_y0) * (double)fy;
+    s.slope_x = cx == x ? rise_y0 + (rise_y1 - rise_y0) * fy : 0;
+    s.slope_y = cy == y ? (float)(at_y1 - at_y0) : 0;
+    return s;
+}
+
 static inline bool terrain_checker_light(float x, float y) { /* 1 m squares, alternating */
     return (((int32_t)floorf(x) + (int32_t)floorf(y)) & 1) != 0;
 }

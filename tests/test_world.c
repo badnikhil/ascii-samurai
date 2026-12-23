@@ -9,6 +9,9 @@
 #define EPS 1e-3f
 #define JUMP_APEX_TOLERANCE_M 0.1f
 #define WALK_TOLERANCE_M 0.01f
+#define SAMPLE_TOLERANCE_M 1e-5
+#define SLOPE_PROBE_M 0.01f
+#define SLOPE_TOLERANCE 1e-3f
 #define CLEARLY_AIRBORNE_M 0.15f
 #define LAUNCH_MPS 60.0f /* off the hill top faster than the ground can be followed */
 
@@ -19,12 +22,15 @@ static int32_t test_jump_apex(void);
 static int32_t test_hill_and_checker(void);
 static int32_t test_second_jump_waits_for_the_landing(void);
 static int32_t test_entity_above_the_ground_is_not_grounded(void);
+static int32_t test_terrain_sample_matches_height_and_slope(void);
+static int32_t test_terrain_is_level_past_the_border(void);
 
 int32_t test_world_run(void) {
     return test_gravity_lands_on_terrain() + test_walk_covers_speed_times_time() +
            test_diagonal_walk_is_normalised() + test_jump_apex() + test_hill_and_checker() +
            test_second_jump_waits_for_the_landing() +
-           test_entity_above_the_ground_is_not_grounded();
+           test_entity_above_the_ground_is_not_grounded() +
+           test_terrain_sample_matches_height_and_slope() + test_terrain_is_level_past_the_border();
 }
 
 static int32_t test_gravity_lands_on_terrain(void) {
@@ -132,5 +138,41 @@ static int32_t test_entity_above_the_ground_is_not_grounded(void) {
     }
     CHECK(highest_m > CLEARLY_AIRBORNE_M, "launched off the top it flies clear of the slope");
     CHECK(!grounded_in_the_air, "and is not grounded while it does");
+    return failures;
+}
+
+static int32_t test_terrain_sample_matches_height_and_slope(void) {
+    int32_t failures = 0;
+    World w;
+    world_init(&w, 1);
+    const float x = 58.3f, y = 61.7f; /* on the flank of the hill, inside one cell */
+    TerrainSample s = terrain_sample(&w.terrain, x, y);
+    float east = terrain_height(&w.terrain, x + SLOPE_PROBE_M, y);
+    float west = terrain_height(&w.terrain, x - SLOPE_PROBE_M, y);
+    float north = terrain_height(&w.terrain, x, y + SLOPE_PROBE_M);
+    float south = terrain_height(&w.terrain, x, y - SLOPE_PROBE_M);
+    CHECK(fabs(s.height_m - (double)terrain_height(&w.terrain, x, y)) < SAMPLE_TOLERANCE_M,
+          "the sample's height is terrain_height");
+    CHECK(fabsf(s.slope_x - (east - west) / (2 * SLOPE_PROBE_M)) < SLOPE_TOLERANCE &&
+              fabsf(s.slope_y - (north - south) / (2 * SLOPE_PROBE_M)) < SLOPE_TOLERANCE,
+          "and its slopes are the height differences per metre");
+    CHECK(s.slope_x > 0.05f && s.slope_y > 0.02f, "uphill towards the hill at (64, 64)");
+    return failures;
+}
+
+static int32_t test_terrain_is_level_past_the_border(void) {
+    int32_t failures = 0;
+    World w;
+    world_init(&w, 1);
+    for (int32_t i = 0; i < TERRAIN_W * TERRAIN_H; i++) {
+        w.terrain.height[i] = 0.5f * (float)(i % TERRAIN_W) + 0.25f * (float)(i / TERRAIN_W);
+    }
+    TerrainSample inside = terrain_sample(&w.terrain, 10, 10);
+    TerrainSample west = terrain_sample(&w.terrain, -5, 10);
+    TerrainSample north = terrain_sample(&w.terrain, 10, TERRAIN_H + 5);
+    CHECK(inside.slope_x == 0.5f && inside.slope_y == 0.25f, "inside: the slopes of the plane");
+    CHECK(west.slope_x == 0 && west.slope_y == 0.25f && west.height_m == 2.5,
+          "west of the border the ground runs on level to the west");
+    CHECK(north.slope_y == 0 && north.slope_x == 0.5f, "north of it, level to the north");
     return failures;
 }
