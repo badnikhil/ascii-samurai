@@ -30,6 +30,7 @@
 
 typedef struct {
     const Terrain *terrain;
+    const Biomes *biomes;
     const ViewFrame *frame;
     Grid *grid, *fine;
     const GroundPalette *palette;
@@ -109,9 +110,10 @@ static float row_of(const ViewFrame *f, float height_m);
 static int32_t edge_of(const ViewFrame *f, float height_m);
 static int32_t full_row_under(int32_t edge);
 
-void terrain_draw_side(const Terrain *t, const SimClock *clock, const ViewFrame *f, ViewOut *out) {
+void terrain_draw_side(MappedLand land, const SimClock *clock, const ViewFrame *f, ViewOut *out) {
     const SidePass pass = {
-        .terrain = t,
+        .terrain = land.terrain,
+        .biomes = land.biomes,
         .frame = f,
         .grid = &out->world,
         .fine = &out->fine,
@@ -171,7 +173,8 @@ static void cut_surface(const SidePass *pass, SideColumns *c) {
         const float surface_m = terrain_height(t, x, y);
         const GroundPlace place = { surface_m - t->sea_level_m,
                                     sqrtf(to_east * to_east + to_north * to_north),
-                                    sqrtf(terrain_catchment_m2(t, x, y)) * STREAM_BLEND };
+                                    sqrtf(terrain_catchment_m2(t, x, y)) * STREAM_BLEND,
+                                    BIOME_GROUND[biomes_at(pass->biomes, x, y)] };
         const int32_t west = c->cut_edge[2 * i + 1], east = c->cut_edge[2 * i + 2];
         c->x[i] = x;
         c->surface_m[i] = surface_m;
@@ -393,8 +396,11 @@ static void rise_to(const SidePass *pass, SideColumns *c, int32_t i, const PostR
     }
     if (top < c->top_row[i]) {
         const float slope = sqrtf(land.to_east * land.to_east + land.to_north * land.to_north);
-        const GroundPlace place = { land.at.z - pass->terrain->sea_level_m,
-                                    slope + (unit_from_u32(land.key) - 0.5f) * FRAY_SLOPE, 0 };
+        const GroundPlace place = {
+            land.at.z - pass->terrain->sea_level_m,
+            slope + (unit_from_u32(land.key) - 0.5f) * FRAY_SLOPE, 0,
+            BIOME_GROUND[biomes_spot(pass->biomes, (Vec2){ land.at.x, land.at.y }, land.key)]
+        };
         c->paper[i] = far_paper(ground_material_at(place));
         fill_behind(pass, c, i, row, land, top);
         c->top_row[i] = top;
@@ -490,9 +496,10 @@ static FlaggedCell look_behind(const SidePass *pass, float behind_m, int32_t pap
     return pass->behind->cells[(int32_t)clampf(behind_m, 0, BEHIND_MAX_M)][paper][mark];
 }
 
-/* from the side grass covers the earth */
+/* from the side grass covers the earth, and what grows under the trees their litter */
 static int32_t far_paper(GroundMaterial material) {
-    return material == GROUND_EARTH ? GROUND_TURF : (int32_t)material;
+    const bool is_green = material == GROUND_EARTH || material == GROUND_LITTER;
+    return is_green ? GROUND_TURF : (int32_t)material;
 }
 
 /* exact, in rows of the world grid */

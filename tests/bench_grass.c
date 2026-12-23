@@ -160,7 +160,7 @@ BENCH(grass_sow, "grass_sow (128 x 128 m)", BENCH_OFF_FRAME, BENCH_NO_BUDGET) {
     if (meadow_init(&meadow)) {
         while (bench_next_frame(bench)) {
             bench_begin(bench);
-            grass_sow(&meadow.sim.grass, &meadow.sim.terrain);
+            grass_sow(&meadow.sim.grass, sim_land(&meadow.sim));
             bench_end(bench);
         }
     }
@@ -187,7 +187,7 @@ static bool meadow_init(Meadow *meadow) {
         return false;
     }
     terrain_add_hill(&meadow->sim.terrain, FOCUS, 2.5f, 9.0f);
-    grass_sow(&meadow->sim.grass, &meadow->sim.terrain);
+    grass_sow(&meadow->sim.grass, sim_land(&meadow->sim));
     wind_set_mean(&meadow->sim.wind, WIND_MPS);
     for (int32_t i = 0; i < WINDY_STEPS; i++) {
         sim_step(&meadow->sim, &(Input){ 0 });

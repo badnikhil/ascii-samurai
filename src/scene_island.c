@@ -17,5 +17,5 @@ const SceneDef scene_island = {
 };
 
 static void setup(Sim *sim) {
-    grass_sow(&sim->grass, &sim->terrain); /* on the island that sim_init has made */
+    grass_sow(&sim->grass, sim_land(sim)); /* on the island that sim_init has made */
 }

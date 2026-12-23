@@ -17,6 +17,7 @@
 #include "input.h"
 #include "must_check.h"
 /*  0 terrain */
+#include "biomes.h"
 #include "terrain.h"
 #include "terrain_island.h"
 /*  1 clock and calendar */
@@ -87,6 +88,7 @@ typedef struct Sim {
     uint32_t seed;
     /*  0 terrain */
     Terrain terrain; /* owned: allocated by sim_init, freed by sim_shutdown */
+    Biomes biomes;   /* the map of it; empty on level ground, which is all meadow */
     /*  1 clock and calendar */
     SimClock clock;
     /*  2 sky */
@@ -142,4 +144,7 @@ double sim_time_s(const Sim *sim);         /* simulated real seconds since sim_i
 const SimClock *sim_clock(const Sim *sim); /* for the calendar: time of day, day, season, year */
 const SkyLight *sim_sky(const Sim *sim);
 HeroMotion sim_hero_motion(const Sim *sim); /* zeroed without a hero */
+static inline MappedLand sim_land(const Sim *sim) {
+    return (MappedLand){ &sim->terrain, &sim->biomes };
+}
 #endif
