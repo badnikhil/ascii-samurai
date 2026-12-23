@@ -16,6 +16,6 @@ typedef struct {
 
 Eye eye_used_to(const SkyLight *light); /* fully adapted: a start, not a change of light */
 void eye_step(Eye *eye, const SkyLight *light, float dt_s);
-/* Empty cells show the sky in the side view, more ground in the top-down view. */
+/* Behind cells that are not CELL_SOLID is the sky in the side view, the ground in the top-down. */
 GlrGrade eye_grade(const Eye *eye, const SkyLight *light, NightMode night, ViewKind view);
 #endif

@@ -6,12 +6,13 @@
 #define DARK_ADAPTATION_TAU_S (20.0f / 3)
 #define LIGHT_ADAPTATION_TAU_S (1.0f / 3)
 #define UNADAPTED_POWER 0.5f /* the part of a change in light that the pupil does not make up */
+#define UNADAPTED_GAIN_MAX 4.0f /* dazzled, not a white screen, when midnight jumps to noon */
 
-/* Exposure (linear light on the screen per unit of albedo) against lux for an adapted eye: two
- * power laws that meet at 1 in full moonlight. Tuned on stills: noon 8, moonless night 0.2. */
-#define MOONLIT_LUX 0.15f
-#define BRIGHT_POWER 0.16f
-#define DARK_POWER 0.29f
+/* Exposure (linear light on the screen per unit of albedo) against lux for an adapted eye: a
+ * power law, 7.5 at noon, about 1 in full moonlight and 0.5 in a moonless night, where the ground's
+ * glyphs still have a contrast of 1.4 to 1, enough to walk by. A larger power darkens nights. */
+#define UNIT_EXPOSURE_LUX 0.1f
+#define ADAPTED_POWER 0.15f
 #define READABLE_EXPOSURE_MIN 2.0f
 
 /* Cones see colour, rods do not: all colour above 3 lux, none below 0.05. */
@@ -19,9 +20,7 @@
 #define COLOUR_NONE_LUX 0.05f
 #define READABLE_COLOUR_MIN 0.6f
 
-/* What fills the screen where there is no ink, dark enough that the glyphs stand out.
- * ponytail: every glyph counts as earth-backed; when thin things (grass, rain) stand against the
- * sky in the side view, upload the grids' flags and let the ground mark its cells. */
+/* what fills the screen where there is no ink, dark enough that the glyphs stand out */
 #define SKY_BRIGHTNESS 0.012f
 static const Rgbf MATTER_ALBEDO = { 0.0075f, 0.0070f, 0.0055f };
 
@@ -48,7 +47,8 @@ GlrGrade eye_grade(const Eye *eye, const SkyLight *light, NightMode night, ViewK
         exposure = fmaxf(exposure, READABLE_EXPOSURE_MIN);
         colour = fmaxf(colour, READABLE_COLOUR_MIN);
     } else {
-        exposure *= expf(UNADAPTED_POWER * (ln_lux - eye->adapted_ln_lux));
+        const float gain = expf(UNADAPTED_POWER * (ln_lux - eye->adapted_ln_lux));
+        exposure *= fminf(gain, UNADAPTED_GAIN_MAX);
     }
     const Rgbf lit = rgbf_scaled(rgbf_hue(sky_light_mean(light)), exposure);
     const Rgbf matter = { lit.r * MATTER_ALBEDO.r, lit.g * MATTER_ALBEDO.g,
@@ -62,8 +62,7 @@ static float ln_lux_of(const SkyLight *light) {
 }
 
 static float adapted_exposure(float ln_lux) {
-    const float over_moonlight = ln_lux - logf(MOONLIT_LUX);
-    return expf(over_moonlight * (over_moonlight > 0 ? BRIGHT_POWER : DARK_POWER));
+    return expf(ADAPTED_POWER * (ln_lux - logf(UNIT_EXPOSURE_LUX)));
 }
 
 static float colour_seen(float ln_lux) {

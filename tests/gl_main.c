@@ -104,6 +104,53 @@ TEST(small_picture_gets_the_small_overlay_cells) {
     free(app);
 }
 
+TEST_F(Window, frame_is_lit_by_the_scenes_light_and_the_night_setting) {
+    App *app = fixture->app;
+    CHECK(parse_value_arg(app, "--start", "172:0"));
+    app_free(app);
+    REQUIRE(app_init(app));
+    CHECK_INT(sim_clock(&app->scene.sim)->day_of_year, 172);
+    CHECK_NEAR(clock_hour(sim_clock(&app->scene.sim)), 0, 1e-6f);
+    const GlrFrame dark = app_frame(app);
+    CHECK(dark.lit);
+    CHECK_NEAR(rgbf_luminance(dark.grade.light), 0.5f, 0.02f);
+    CHECK(parse_value_arg(app, "--night", "readable"));
+    CHECK_NEAR(rgbf_luminance(app_frame(app).grade.light), 2, 1e-3f);
+}
+
+/* 35 N, noon at midwinter: 95 klux on a face turned to the sun, half of it on the ground */
+TEST_F(Window, panel_shows_the_light_on_level_ground) {
+    App *app = fixture->app;
+    scene_start_at(&app->scene, 355, 12 * CLOCK_HOUR_S);
+    app->ui.hud = HUD_FULL;
+    draw_hud(app);
+    CHECK(hud_shows(app, "12:00"));
+    CHECK(hud_shows(app, "355"));
+    char lux[32];
+    const SkyLight *sky = sim_sky(&app->scene.sim);
+    CHECK_REL(sky->sun_lux * sky->sun_dir.z, 47200.0f, 0.02f);
+    snprintf(lux, sizeof lux, "%.0f", (double)(sky->sun_lux * sky->sun_dir.z));
+    CHECK(hud_shows(app, lux));
+    snprintf(lux, sizeof lux, "%.0f", (double)sky->sky_lux);
+    CHECK(hud_shows(app, lux));
+}
+
+TEST(start_argument_is_read_whole) {
+    App *app = new_app();
+    REQUIRE(app);
+    static const char *const REFUSED[] = {
+        "",        "172",    "172:",   "0:3", "366:3", "172:24",
+        "172:nan", "172:-1", "172:3x", "x:3", ":3",    "172:inf"
+    };
+    for (size_t i = 0; i < sizeof REFUSED / sizeof REFUSED[0]; i++) {
+        CHECK(!parse_value_arg(app, "--start", REFUSED[i]));
+    }
+    CHECK(parse_value_arg(app, "--start", "365:23.5"));
+    CHECK_INT(app->args.start_day, 365);
+    CHECK_NEAR(app->args.start_hour, 23.5, 0.0);
+    free(app);
+}
+
 TEST(seed_argument_is_checked_like_the_settings_line) {
     App *app = new_app();
     REQUIRE(app);

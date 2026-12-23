@@ -26,6 +26,9 @@
 #define STARLIGHT_LUX 0.001f /* stars and airglow; half the usual dark-site figure */
 /* A full moon high up makes the sky 18 mag per square arcsecond, 0.02 lux in all. */
 #define MOONLIT_SKY_FRACTION 0.09f
+/* It comes up over the width of its disc, like the sun, from the instant it is above the horizon.
+ */
+#define MOONRISE_DEG 0.53f
 static const Rgbf MOON_HUE = { 1.41f, 0.92f, 0.59f }; /* 4100 K */
 
 /* Skylight against the sun's altitude. Up to 5 degrees: the horizontal illuminance table of the
@@ -47,17 +50,10 @@ static const SkyRow SKY_ROWS[] = {
 };
 enum { SKY_ROW_COUNT = sizeof SKY_ROWS / sizeof SKY_ROWS[0] };
 
-/* Limiting magnitude from sky luminance: 7.93 - 5 log10(10^(4.316 - B/5) + 1), B in magnitudes
- * per square arcsecond = 12.58 - 2.5 log10(cd/m^2); a uniform sky gives lux / pi cd/m^2. */
-#define LIMIT_MAGNITUDE_BLACK_SKY 7.93f
-#define LIMIT_SKY_TERM 4.316f
-#define MAG_ARCSEC2_OF_1_CD_M2 12.58f
-
 static float sun_lux_at(float altitude_deg);
 static Rgbf sun_hue_at(float altitude_deg);
 static float air_mass(float altitude_deg);
 static void add_sunlit_sky(SkyLight *light, float altitude_deg);
-static float limiting_magnitude(float sky_lux);
 static float mean_facing(Vec3 direction);
 
 SkyLight sky_light_at(const SimClock *clock) {
@@ -73,11 +69,11 @@ SkyLight sky_light_from(Vec3 sun_dir, Vec3 moon_dir, float moon_phase_rad) {
     SkyLight light = { .sun_dir = sun_dir, .moon_dir = moon_dir };
     light.sun_lux = sun_lux_at(sun_altitude_deg);
     light.sun_rgb = sun_hue_at(sun_altitude_deg);
-    light.moon_lux = moon_illuminance_lux(moon_phase_rad, moon_altitude_rad);
+    light.moon_lux = moon_illuminance_lux(moon_phase_rad, moon_altitude_rad) *
+                     clampf(moon_altitude_rad * DEG_PER_RAD / MOONRISE_DEG, 0, 1);
     light.moon_rgb = rgbf_hue(MOON_HUE);
     add_sunlit_sky(&light, sun_altitude_deg);
     light.sky_lux += STARLIGHT_LUX + MOONLIT_SKY_FRACTION * light.moon_lux;
-    light.limiting_magnitude = limiting_magnitude(light.sky_lux);
     return light;
 }
 
@@ -127,13 +123,6 @@ static void add_sunlit_sky(SkyLight *light, float altitude_deg) {
         (altitude_deg - below->altitude_deg) / (above->altitude_deg - below->altitude_deg), 0, 1);
     light->sky_lux = expf(lerpf(logf(below->lux), logf(above->lux), t));
     light->sky_rgb = rgbf_hue(rgbf_add(rgbf_scaled(below->hue, 1 - t), rgbf_scaled(above->hue, t)));
-}
-
-static float limiting_magnitude(float sky_lux) {
-    const float luminance_cd_m2 = sky_lux / ((float)CELESTIAL_TAU / 2);
-    const float sky_mag_arcsec2 = MAG_ARCSEC2_OF_1_CD_M2 - 2.5f * log10f(luminance_cd_m2);
-    return LIMIT_MAGNITUDE_BLACK_SKY -
-           5 * log10f(powf(10, LIMIT_SKY_TERM - sky_mag_arcsec2 / 5) + 1);
 }
 
 static float mean_facing(Vec3 direction) {

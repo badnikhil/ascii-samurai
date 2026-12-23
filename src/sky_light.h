@@ -2,7 +2,8 @@
  * from the places of the sun and the moon. The one record that shading, plants, animals and
  * villagers read; it is worked out afresh every step and carries nothing over, so sim_hash
  * covers it through the clock. No shadows, no clouds, one value for the whole world.
- * Within 30 % of the standard table of daylight at every sun altitude. */
+ * Within 30 % of the standard table of daylight down to a sun 12 degrees below the horizon; deeper,
+ * the table fades to nothing and starlight is added. */
 #ifndef SKY_LIGHT_H
 #define SKY_LIGHT_H
 #include "clock.h"
@@ -14,7 +15,6 @@ typedef struct {
     float sun_lux, moon_lux;         /* on a surface that faces them; times dir.z on level ground */
     float sky_lux;                   /* on level ground, from the whole sky, stars included */
     Rgbf sun_rgb, sky_rgb, moon_rgb; /* luminance 1 */
-    float limiting_magnitude;        /* faintest star the sky's brightness leaves visible */
 } SkyLight;
 
 SkyLight sky_light_at(const SimClock *clock); /* at SITE_LATITUDE_RAD */

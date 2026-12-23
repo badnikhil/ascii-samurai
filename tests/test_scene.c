@@ -133,6 +133,22 @@ TEST_F(ScriptedRun, scene_raises_one_hill_on_level_ground) {
     CHECK_NEAR(terrain_height(terrain, FAR_FROM_THE_HILL_M, FAR_FROM_THE_HILL_M), 0.0, 1e-3);
 }
 
+/* bright from the first frame on, and the scene's own view and the setting count */
+TEST(grade_is_the_scenes_light_as_its_eye_sees_it) {
+    Scene scene;
+    REQUIRE(scene_init(&scene, &TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE));
+    const GlrGrade morning = scene_grade(&scene, NIGHT_DARK);
+    CHECK_NEAR(rgbf_luminance(morning.light), 6.8f, 0.2f); /* 06:00, 18 klux, adapted */
+    CHECK_NEAR(morning.air.b, morning.matter.b, 0.0);
+    scene.view = VIEW_SIDE;
+    CHECK(scene_grade(&scene, NIGHT_DARK).air.b > 1.5f * morning.air.b);
+    scene_start_at(&scene, 172, 0);
+    const float dark = rgbf_luminance(scene_grade(&scene, NIGHT_DARK).light);
+    CHECK_NEAR(dark, 0.5f, 0.02f);
+    CHECK_NEAR(rgbf_luminance(scene_grade(&scene, NIGHT_READABLE).light), 2, 1e-3f);
+    scene_shutdown(&scene);
+}
+
 /* the start is no change of light; an hour that jumps in play is one, and the eye then follows */
 TEST(eye_starts_used_to_the_light_and_follows_it_in_play) {
     Scene scene;

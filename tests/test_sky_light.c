@@ -30,6 +30,22 @@ TEST(light_has_the_known_values_at_key_moments) {
     CHECK_REL(quarter.moon_lux * quarter.moon_dir.z, 0.02f, 0.15f);
 }
 
+/* the real clock, sun and moon: midnight of the first full moon and of the new moon */
+TEST(midnight_is_moonlit_on_day_187_and_starlit_on_day_172) {
+    const SimClock full_clock = clock_at(187, 0), new_clock = clock_at(NEW_MOON_DAY, 0);
+    const SkyLight full = sky_light_at(&full_clock), dark = sky_light_at(&new_clock);
+    CHECK_REL(sky_light_ground_lux(&full), 0.117f, 0.05f);
+    CHECK_REL(sky_light_ground_lux(&dark), 0.001f, 0.05f);
+    CHECK_NEAR(full.moon_dir.z, 0.53f, 0.05f); /* 32 degrees up at 35 N */
+    CHECK(full.moon_rgb.r > full.moon_rgb.g && full.moon_rgb.g > full.moon_rgb.b); /* 4100 K */
+}
+
+TEST(sky_is_blue_at_noon_and_reddish_at_sunset) {
+    const SkyLight noon = moonless(78), sunset = moonless(0);
+    CHECK(noon.sky_rgb.b > 2 * noon.sky_rgb.r);
+    CHECK(sunset.sky_rgb.r > sunset.sky_rgb.g && sunset.sky_rgb.r > 1.2f * sunset.sky_rgb.b);
+}
+
 TEST(ground_light_adds_sun_sky_and_moon_by_the_height_they_stand_at) {
     const SkyLight light = { .sun_dir = { 0.8f, 0, 0.6f },
                              .moon_dir = { 0, 0.6f, 0.8f },
@@ -55,25 +71,28 @@ TEST(ground_light_follows_the_standard_table_from_noon_to_night) {
     }
 }
 
-/* Twilight itself falls 20 % a minute; what must not happen is a jump from one step to the next. */
+/* Twilight itself falls 20 % a minute; what must not happen is a jump from one step to the next.
+ * On day 303 a thin moon rises into a dark sky, at 04:55. */
 TEST(light_never_jumps_between_steps_through_a_day) {
-    SimClock clock = clock_at(NEW_MOON_DAY, 0);
-    SkyLight light = sky_light_at(&clock);
-    float before_lux = sky_light_ground_lux(&light), worst = 0;
-    Rgbf before_hue = rgbf_hue(sky_light_mean(&light));
-    float worst_hue = 0;
-    for (int32_t second = 0; second < 86400; second++) {
-        clock_step(&clock);
-        light = sky_light_at(&clock);
-        const float lux = sky_light_ground_lux(&light);
-        const Rgbf hue = rgbf_hue(sky_light_mean(&light));
-        worst = fmaxf(worst, fabsf(lux / before_lux - 1));
-        worst_hue = fmaxf(worst_hue, fabsf(hue.r - before_hue.r) + fabsf(hue.b - before_hue.b));
-        before_lux = lux;
-        before_hue = hue;
+    static const int32_t DAYS[] = { NEW_MOON_DAY, 187, 303 };
+    for (size_t i = 0; i < sizeof DAYS / sizeof DAYS[0]; i++) {
+        SimClock clock = clock_at(DAYS[i], 0);
+        SkyLight light = sky_light_at(&clock);
+        Rgbf before = sky_light_mean(&light);
+        float worst = 0, worst_hue = 0;
+        for (int32_t second = 0; second < 86400; second++) {
+            clock_step(&clock);
+            light = sky_light_at(&clock);
+            const Rgbf now = sky_light_mean(&light);
+            const Rgbf hue = rgbf_hue(now), hue_before = rgbf_hue(before);
+            const float moved = fabsf(hue.r - hue_before.r) + fabsf(hue.b - hue_before.b);
+            worst = fmaxf(worst, fabsf(rgbf_luminance(now) / rgbf_luminance(before) - 1));
+            worst_hue = fmaxf(worst_hue, moved);
+            before = now;
+        }
+        CHECK(worst < 0.005f);
+        CHECK(worst_hue < 0.005f);
     }
-    CHECK(worst < 0.005f);
-    CHECK(worst_hue < 0.005f);
 }
 
 TEST(light_falls_from_noon_to_astronomical_dusk_without_a_moon) {
@@ -115,14 +134,6 @@ TEST(mean_light_counts_level_ground_and_upright_faces_alike) {
     CHECK_NEAR(sky_light_mean(&low).r, 1, 1e-5f);
     CHECK_NEAR(sky_light_mean(&high).r, 1, 1e-5f);
     CHECK_NEAR(sky_light_mean(&slanted).r, 1.4f, 1e-5f);
-}
-
-/* 6.5 is the naked eye's limit; about 4 under a full moon; no star before civil dusk */
-TEST(moon_and_twilight_wash_out_the_stars) {
-    const SkyLight dark = moonless(-40), full = moonlit(60, 0), civil = moonless(-6);
-    CHECK_NEAR(dark.limiting_magnitude, 6.3f, 0.3f);
-    CHECK_NEAR(full.limiting_magnitude, 4.0f, 0.5f);
-    CHECK_NEAR(civil.limiting_magnitude, -1.2f, 0.5f);
 }
 
 static Vec3 at_altitude(float altitude_deg) {

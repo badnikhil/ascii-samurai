@@ -48,10 +48,34 @@ TEST(adapted_eyes_still_see_noon_dusk_moon_and_starlight_ever_darker) {
     const float dusk = adapted_exposure_at(3, NIGHT_DARK);
     const float moon = adapted_exposure_at(FULL_MOON_LUX, NIGHT_DARK);
     const float stars = adapted_exposure_at(MOONLESS_LUX, NIGHT_DARK);
-    CHECK_NEAR(noon, 8, 0.4f);
-    CHECK_NEAR(moon, 1, 0.01f);
-    CHECK_NEAR(stars, 0.23f, 0.02f);
+    CHECK_NEAR(noon, 7.5f, 0.2f);
+    CHECK_NEAR(moon, 1.06f, 0.03f);
+    CHECK_NEAR(stars, 0.5f, 0.02f);
     CHECK(noon > dusk && dusk > moon);
+}
+
+/* half of the 18 e-folds from starlight to noon would be 8000 times too bright */
+TEST(jump_from_night_to_noon_dazzles_for_a_moment_without_a_white_screen) {
+    const SkyLight stars = grey_light(MOONLESS_LUX), noon = grey_light(NOON_LUX);
+    Eye eye = eye_used_to(&stars);
+    const float adapted = adapted_exposure_at(NOON_LUX, NIGHT_DARK);
+    CHECK_REL(exposure_of(&eye, &noon, NIGHT_DARK) / adapted, 4, 1e-3f);
+    look_for(&eye, &noon, 2);
+    CHECK_REL(exposure_of(&eye, &noon, NIGHT_DARK), adapted, 0.05f);
+}
+
+/* 100 lux on faces turned to a sun on the horizon, none on level ground: 50 lux to the eye */
+TEST(eye_measures_the_mean_light_and_passes_its_colour_on) {
+    SkyLight low = grey_light(0);
+    low.sun_dir = (Vec3){ 1, 0, 0 };
+    low.sun_lux = 100;
+    low.sun_rgb = rgbf_hue((Rgbf){ 4, 2, 1 });
+    const Eye eye = eye_used_to(&low);
+    CHECK_NEAR(eye.adapted_ln_lux, logf(50), 1e-4f);
+    const GlrGrade grade = eye_grade(&eye, &low, NIGHT_DARK, VIEW_SIDE);
+    CHECK_REL(grade.light.r / grade.light.b, 4, 1e-4f);
+    CHECK_REL(grade.light.g / grade.light.b, 2, 1e-4f);
+    CHECK_REL(grade.matter.r / grade.matter.g, 2.0f * 0.0075f / 0.0070f, 1e-3f);
 }
 
 TEST(readable_nights_have_a_floor_and_no_waiting) {
@@ -74,7 +98,8 @@ TEST(colours_are_whole_by_day_and_gone_by_starlight) {
 }
 
 /* A whole evening at the game's own speed: the picture may only get darker, bar the last little
- * that the eye makes up once the light stops falling. */
+ * that the eye makes up once the light stops falling: 13 % of the light, one level of 255 on the
+ * dark ground, over half a minute. */
 TEST(moonless_evening_darkens_without_a_dip_or_a_jump) {
     SimClock clock;
     clock_init(&clock);
@@ -92,8 +117,8 @@ TEST(moonless_evening_darkens_without_a_dip_or_a_jump) {
         before = now;
     }
     CHECK(worst_step < 0.002f);
-    CHECK(before < 1.05f * darkest);
-    CHECK_NEAR(before, 0.23f, 0.03f);
+    CHECK(before < 1.15f * darkest);
+    CHECK_NEAR(before, 0.5f, 0.02f);
 }
 
 TEST(empty_cells_are_sky_from_the_side_and_ground_from_above) {
@@ -103,6 +128,7 @@ TEST(empty_cells_are_sky_from_the_side_and_ground_from_above) {
     const GlrGrade side = eye_grade(&eye, &light, NIGHT_DARK, VIEW_SIDE);
     const GlrGrade above = eye_grade(&eye, &light, NIGHT_DARK, VIEW_TOPDOWN);
     CHECK_REL(side.air.b / side.air.r, 4, 1e-4f);
+    CHECK_NEAR(rgbf_luminance(side.air), 0.090f, 0.003f); /* darker than any drawn surface */
     CHECK_NEAR(above.air.r, above.matter.r, 0);
     CHECK_NEAR(above.air.b, above.matter.b, 0);
     CHECK(side.air.b > side.matter.b);
