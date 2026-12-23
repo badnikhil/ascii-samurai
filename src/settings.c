@@ -16,7 +16,7 @@ void settings_defaults(Settings *s) {
                      .fb_h = 1080,
                      .cell_w = 6,
                      .cell_h = 12,
-                     .cells_per_metre = 8.0f,
+                     .cells_per_metre = 16.0f,
                      .fullscreen = true,
                      .view = VIEW_TOPDOWN,
                      .seed = 7,

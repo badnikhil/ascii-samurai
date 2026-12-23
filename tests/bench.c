@@ -4,6 +4,7 @@
 #include <stdlib.h>
 
 #include "glr.h"
+#include "hud.h"
 #include "platform.h"
 #include "scene.h"
 
@@ -11,6 +12,9 @@
 #define BENCH_FRAMES 120
 #define FRAME_BUDGET_MS 4.0
 #define MS_PER_S 1000.0
+#define HUD_BUDGET_DRAW_MS 0.05
+#define HUD_COLS 160
+#define HUD_ROWS 45
 
 typedef struct {
     double mean, worst;
@@ -21,6 +25,7 @@ static Timing timing_of(const double *ms, int32_t n);
 static double bench_cpu(const Settings *st, ViewOut *out);
 static void bench_input(const Settings *st);
 static void bench_gpu(const Settings *st, ViewOut *out);
+static void bench_hud(void);
 static bool open_offscreen(const Settings *st, const ViewOut *out, Atlas *world, Atlas *fine);
 static void fill_every_cell(Grid *g);
 
@@ -36,6 +41,7 @@ int bench_run(const Settings *st) {
            BENCH_WARMUP_FRAMES);
     bench_input(st);
     double total_ms = bench_cpu(st, &out);
+    bench_hud();
     bench_gpu(st, &out);
     printf("  total cpu sim + draw (default view)  %.3f ms  (budget %.1f ms)\n", total_ms,
            FRAME_BUDGET_MS);
@@ -128,11 +134,21 @@ static void bench_gpu(const Settings *st, ViewOut *out) {
     if (open_offscreen(st, out, &world, &fine)) {
         fill_every_cell(&out->world); /* worst case: every cell has ink */
         double gpu_ms[BENCH_FRAMES], submit_ms[BENCH_FRAMES];
+        GlrFrame frame = { 0 };
+        glr_frame_push(&frame, &out->world, &world, (Vec2){ 0.3f, 0.6f }, false);
+        glr_frame_push(&frame, &out->fine, &fine, (Vec2){ 0.3f, 0.6f }, false);
         for (int32_t f = -BENCH_WARMUP_FRAMES; f < BENCH_FRAMES; f++) {
             double t0 = platform_seconds();
-            glr_draw(&out->world, &out->fine, (Vec2){ 0.3f, 0.6f });
+            glr_draw(&frame);
             if (f >= 0) {
                 submit_ms[f] = (platform_seconds() - t0) * MS_PER_S;
+            }
+        }
+        for (int32_t f = -BENCH_WARMUP_FRAMES; f < BENCH_FRAMES;
+             f++) { /* synced: the query is in */
+            glr_draw(&frame);
+            glr_finish();
+            if (f >= 0) {
                 gpu_ms[f] = (double)glr_gpu_ms();
             }
         }
@@ -150,6 +166,30 @@ static void bench_gpu(const Settings *st, ViewOut *out) {
     atlas_free(&fine);
 }
 
+/* the full panel every frame, with a filled history: must stay under HUD_BUDGET_DRAW_MS */
+static void bench_hud(void) {
+    Grid g;
+    if (!grid_init(&g, HUD_COLS, HUD_ROWS)) {
+        return;
+    }
+    HudStats stats;
+    hud_stats_init(&stats);
+    HudInfo info = { "NVIDIA GeForce RTX 2050", "4.3", "topdown", 6.94f, 16, 48, 64, 300, 7, 5, 1 };
+    double ms[BENCH_FRAMES];
+    for (int32_t f = -BENCH_WARMUP_FRAMES; f < BENCH_FRAMES; f++) {
+        hud_stats_record(&stats, (HudSample){ 6.9f, 0.3f, 0.5f, 0.2f, 0.3f });
+        double t0 = platform_seconds();
+        hud_draw(&g, HUD_FULL, &stats, &info);
+        if (f >= 0) {
+            ms[f] = (platform_seconds() - t0) * MS_PER_S;
+        }
+    }
+    Timing t = timing_of(ms, BENCH_FRAMES);
+    printf("  cpu  hud_draw full panel    mean %.3f  worst %.3f ms  (budget %.2f)\n", t.mean,
+           t.worst, HUD_BUDGET_DRAW_MS);
+    grid_free(&g);
+}
+
 static bool open_offscreen(const Settings *st, const ViewOut *out, Atlas *world, Atlas *fine) {
     char path[64];
     atlas_path(st->cell_w, st->cell_h, path, sizeof path);
@@ -157,9 +197,11 @@ static bool open_offscreen(const Settings *st, const ViewOut *out, Atlas *world,
     atlas_path(st->cell_w / FINE_SCALE, st->cell_h / FINE_SCALE, path, sizeof path);
     ok = ok && atlas_load(fine, path);
     PlatformConfig pc = { st->fb_w, st->fb_h, WINDOW_HIDDEN };
-    GlrConfig gc = { st->fb_w,       st->fb_h, out->world.cols, out->world.rows, out->fine.cols,
-                     out->fine.rows, true };
-    return ok && platform_open(pc) && glr_init(platform_gl_proc, gc, (AtlasPair){ world, fine });
+    GlrConfig gc = { st->fb_w, st->fb_h, true };
+    GlrFrame layout = { 0 };
+    glr_frame_push(&layout, &out->world, world, (Vec2){ 0, 0 }, false);
+    glr_frame_push(&layout, &out->fine, fine, (Vec2){ 0, 0 }, false);
+    return ok && platform_open(pc) && glr_init(platform_gl_proc, gc, &layout);
 }
 
 static void fill_every_cell(Grid *g) {

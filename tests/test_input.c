@@ -7,8 +7,8 @@
 #include "check.h"
 #include "input.h"
 #include "scene.h"
+#include "timestep.h"
 
-#define LOOP_MAX_STEPS_PER_FRAME 4 /* the game loop's clamp (main.c) */
 #define EPS 1e-5f
 #define NAME_CHARS 64
 #define TAP_COUNT 100
@@ -617,13 +617,13 @@ static int32_t fill_taps(KeyEvent *events, double hold_s) {
 }
 
 /* The game loop's shape (main.c run_window) on a display of `display_hz`: each frame polls
- * the events that are due, then runs the fixed steps the accumulator holds. Tallies what
+ * the events that are due, then runs the steps timestep_advance asks for. Tallies what
  * the frames and the steps saw of the jump action. */
 static LoopTally run_loop(double display_hz, double duration_s, KeyScript script) {
     LoopTally tally = { 0 };
     InputState *state = default_state();
-    const double step_s = 1.0 / SIM_HZ, frame_s = 1.0 / display_hz;
-    double accumulator = 0;
+    const double frame_s = 1.0 / display_hz;
+    Timestep clock = { 0 };
     int32_t next_event = 0;
     for (int32_t frame = 1; frame * frame_s <= duration_s; frame++) {
         input_begin_frame(state);
@@ -637,9 +637,8 @@ static LoopTally run_loop(double display_hz, double duration_s, KeyScript script
             }
         }
         tally.pressed_frames += input_frame_pressed(state, ACT_JUMP);
-        accumulator = fmin(accumulator + frame_s, LOOP_MAX_STEPS_PER_FRAME * step_s);
-        int32_t steps = 0;
-        for (; accumulator >= step_s; accumulator -= step_s, steps++) {
+        int32_t steps = timestep_advance(&clock, frame_s);
+        for (int32_t step = 0; step < steps; step++) {
             Input in = take_step(state);
             tally.pressed_steps += in.pressed[ACT_JUMP];
             tally.released_steps += in.released[ACT_JUMP];

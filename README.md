@@ -16,9 +16,10 @@ Needs gcc, SDL2 dev (`pkg-config sdl2`), Python 3 with Pillow (bakes the atlases
 works with a warning). Run everything from the repo root.
 
     make            # release build -> ./game (bakes assets/atlas_*.raw on first run)
-    make run        # play, fullscreen 1920x1080 per settings.cfg
-    make run-nvidia # the same on the RTX 2050 (PRIME offload)
-    ./game --windowed --debug          # a window with the frame-time HUD
+    make run        # play, fullscreen 1920x1080 per settings.cfg, on the RTX 2050 (PRIME offload);
+                    # if the NVIDIA context cannot be made it falls back to the Radeon with a warning
+    make run-igpu   # the same on the Radeon iGPU
+    ./game --windowed --hud full       # a window with the full debug HUD (--debug is the same)
     ./game --view side                 # start in the side view
 
 `settings.cfg` (key=value) holds the framebuffer size, cell size, cells per metre, fullscreen, the start
@@ -43,8 +44,8 @@ screen, and S is towards you.
 | X | left stick click | sit (no use yet) | `sit` |
 | Tab | Start | menu (no use yet) | `menu` |
 | V | Back | switch view: top-down / side | `view` |
-| Z | right stick click | zoom: 8 / 16 / 32 cells per metre | `zoom` |
-| F1 | | debug HUD: fps, CPU step / draw / submit ms, GPU ms, GL renderer, marker position | `debug_hud` |
+| Z | right stick click | zoom, cycling 16 (default, 20 m across) -> 8 (wide, 40 m) -> 32 (close) -> 16 cells per metre | `zoom` |
+| F1 | | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) | `debug_hud` |
 | F11 | | toggle fullscreen | `fullscreen` |
 | Esc | | quit | `quit` |
 
@@ -66,7 +67,9 @@ stick's travel that reads as centred (0 to 0.9).
     make test       # per-module checks, both views' determinism hash, a GL picture check;
                     # runs under the release build AND the address/undefined sanitizer build
     make bench      # CPU ms per system (mean + worst) and GPU ms per frame against the 4 ms budget
-    make stills     # headless: build/still-topdown.ppm and build/still-side.ppm at step 300
+    make bench-igpu # the same on the Radeon iGPU (make bench uses the RTX 2050)
+    make stills     # headless stills at step 300: both views, and the HUD compact / full
+                    # (build/still-topdown.ppm, still-side.ppm, still-hud-compact.ppm, still-hud-full.ppm)
     ./game --headless --frames 600 --view side --dump 300:build/x.ppm   # any still from the scripted run
     ./game --record build/run.script              # play; every step's input is saved on exit
     ./game --headless --frames 600 --play build/run.script   # the same run again, step for step

@@ -6,12 +6,11 @@
 #include <stdint.h>
 
 #include "input.h"
+#include "timestep.h"
 #include "view.h"
 #include "view_kind.h"
 #include "world.h"
 
-#define SIM_HZ 60
-#define SIM_DT_S (1.0f / SIM_HZ)
 #define ZOOM_STEPS 3
 
 typedef struct {

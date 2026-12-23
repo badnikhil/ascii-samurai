@@ -1,15 +1,16 @@
-# ascii-samurai engine core. C99 + SDL2 (window, input, GL context) + OpenGL 4.3 core (3.3 fallback).
+# ascii-samurai engine core. C99 + SDL2 (window, input, GL context) + OpenGL 4.3 core (3.3 fallback)
 #   make          release build (-O2)       make debug       -O0 -g + address/undefined sanitizers
 #   make test     self-checks, both builds  make bench       ms per system against the 4 ms budget
-#   make atlas    bake the glyph atlases    make stills      one PPM per view from a headless run
-#   make run      play (per settings.cfg)   make run-nvidia  the same on the RTX 2050 (PRIME offload)
+#   make atlas    bake the glyph atlases    make stills      PPMs per view and HUD mode, headless
+#   make run      play on the RTX 2050      make run-igpu    the same on the Radeon iGPU
+#   make bench-igpu  the bench on the Radeon
 CC      = gcc
 WARN    = -Wall -Wextra -Werror -Wshadow -Wdouble-promotion
 CFLAGS  = -std=c99 $(WARN) -D_POSIX_C_SOURCE=200809L -Isrc -Itests $(shell pkg-config --cflags sdl2)
 LDLIBS  = $(shell pkg-config --libs sdl2) -lm
 SRC     = $(wildcard src/*.c) $(wildcard tests/*.c)
 HDR     = $(wildcard src/*.h) $(wildcard tests/*.h)
-ATLAS   = assets/atlas_3x6.raw assets/atlas_6x12.raw assets/atlas_12x24.raw assets/atlas_24x48.raw
+ATLAS   = assets/atlas_3x6.raw assets/atlas_6x12.raw assets/atlas_12x24.raw
 NVIDIA  = __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia
 
 game: $(SRC) $(HDR) | $(ATLAS) build
@@ -20,7 +21,7 @@ game-debug: $(SRC) $(HDR) | $(ATLAS) build
 
 debug: game-debug
 
-$(ATLAS): tools/bake_atlas.py
+$(ATLAS) &: tools/bake_atlas.py
 	python3 tools/bake_atlas.py
 
 atlas:
@@ -35,19 +36,26 @@ test: game game-debug
 	nice -n 19 ./game-debug --headless --frames 120
 
 bench: game
+	$(NVIDIA) nice -n 19 ./game --headless --bench
+
+bench-igpu: game
 	nice -n 19 ./game --headless --bench
 
+STILL   = $(NVIDIA) nice -n 19 ./game --headless --frames 400
+
 stills: game
-	nice -n 19 ./game --headless --frames 400 --view topdown --dump 300:build/still-topdown.ppm
-	nice -n 19 ./game --headless --frames 400 --view side --dump 300:build/still-side.ppm
+	$(STILL) --view topdown --dump 300:build/still-topdown.ppm
+	$(STILL) --view side --dump 300:build/still-side.ppm
+	$(STILL) --hud compact --dump 300:build/still-hud-compact.ppm
+	$(STILL) --hud full --dump 300:build/still-hud-full.ppm
 
 run: game
-	./game
-
-run-nvidia: game
 	$(NVIDIA) ./game
+
+run-igpu: game
+	./game
 
 clean:
 	rm -rf game game-debug build
 
-.PHONY: debug atlas test bench stills run run-nvidia clean
+.PHONY: debug atlas test bench bench-igpu stills run run-igpu clean
