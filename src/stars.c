@@ -51,6 +51,11 @@ static const float GALACTIC[3][3] = { { -0.0548756f, 0.4941094f, -0.8676661f },
 #define SPECK_FAINTEST 6.3f
 #define BAND_WIDTH_RAD 0.11f
 #define BAND_REACH_RAD 0.45f
+/* A speck has a square of this size to itself, one or two cells of the screen: where more stars
+ * crowd together than the cells there can hold, some would blink. */
+#define BAND_ROOM_RAD 0.018f
+#define BAND_ROOMS_ALONG 350 /* enough for the whole band */
+#define BAND_ROOMS_ACROSS 51
 #define BAND_CLOUDS_PER_RAD 5.0f
 #define BAND_CLOUD_OCTAVES 3
 #define BAND_CLOUD_THRESHOLD 0.44f
@@ -63,6 +68,8 @@ static const Rgb SPECK_COLOUR = { 176, 186, 214 };
  * Meter converts it (Unihedron, after Schaefer 1990); an even sky of L cd/m2 has 12.58 - 2.5
  * log10(L) magnitudes per square arcsecond and gives pi L lux */
 #define SKY_MAGNITUDE_ZERO 12.58f
+#define LIMIT_IN_PERFECT_DARK 7.93f
+#define LIMIT_FALL_TERM 4.316f
 
 /* Loss of light on the way through more air than overhead, per air mass. The air mass of Rozenberg
  * (1966), 1 / (s + 0.025 exp(-11 s)), needs only the sine s of the altitude: 1 overhead, 40 on the
@@ -95,7 +102,8 @@ static const Rgb SPECK_COLOUR = { 176, 186, 214 };
 #define METEOR_START_LOW_RAD 0.6f /* where it lights up: this high to so high, */
 #define METEOR_START_HIGH_RAD 1.1f
 #define METEOR_START_SIDE_RAD 0.9f /* and this far either side of north */
-#define METEOR_LEAN_RAD 1.1f       /* it falls at up to this angle from straight down */
+/* It falls at up to this angle from straight down; from 0.8 on, some would climb on the screen. */
+#define METEOR_LEAN_RAD 0.7f
 
 #define METEOR_DEPTH_M 1e5f
 #define STAR_DEPTH_M 1e9f
@@ -132,7 +140,7 @@ static void add_naked_eye_stars(Stars *stars, Rng *rng);
 static void add_specks(Stars *stars, Rng *rng, uint32_t cloud_seed);
 static float nth_magnitude(float brighter_stars);
 static Vec3 crowded_direction(Rng *rng);
-static Vec3 band_direction(Rng *rng, uint32_t cloud_seed);
+static Vec2 band_place(Rng *rng, uint32_t cloud_seed);
 static Vec3 equatorial_of_galactic(float longitude_rad, float sin_latitude);
 static void store(Stars *stars, int32_t i, Vec3 toward, Cell look);
 static char glyph_of(float magnitude);
@@ -165,7 +173,7 @@ StarTime star_time_at(const SimClock *clock, const SkyLight *light) {
 
 float stars_limiting_magnitude(float sky_lux) {
     const float sky_magnitude = SKY_MAGNITUDE_ZERO - 2.5f * log10f(sky_lux / PI_F);
-    return 7.93f - 5 * log10f(powf(10, 4.316f - sky_magnitude / 5) + 1);
+    return LIMIT_IN_PERFECT_DARK - 5 * log10f(powf(10, LIMIT_FALL_TERM - sky_magnitude / 5) + 1);
 }
 
 void stars_draw_side(const Stars *stars, StarTime time, const ViewFrame *frame, ViewOut *out) {
@@ -187,11 +195,19 @@ static void add_naked_eye_stars(Stars *stars, Rng *rng) {
 }
 
 static void add_specks(Stars *stars, Rng *rng, uint32_t cloud_seed) {
-    for (int32_t i = 0; i < STARS_SPECKS; i++) {
-        const int32_t slot = STARS_NAKED_EYE + i;
-        stars->magnitude[slot] =
-            lerpf(SPECK_BRIGHTEST, SPECK_FAINTEST, (float)i / (float)STARS_SPECKS);
-        store(stars, slot, band_direction(rng, cloud_seed), cell_of('.', SPECK_COLOUR));
+    bool taken[BAND_ROOMS_ALONG][BAND_ROOMS_ACROSS] = { { false } };
+    for (int32_t i = STARS_NAKED_EYE; i < STARS_TOTAL;) {
+        const Vec2 at = band_place(rng, cloud_seed);
+        bool *room = &taken[(int32_t)((at.x + PI_F) / BAND_ROOM_RAD)]
+                           [(int32_t)((at.y + BAND_REACH_RAD) / BAND_ROOM_RAD)];
+        if (*room) {
+            continue;
+        }
+        *room = true;
+        const float along = (float)(i - STARS_NAKED_EYE) / STARS_SPECKS;
+        stars->magnitude[i] = lerpf(SPECK_BRIGHTEST, SPECK_FAINTEST, along);
+        store(stars, i, equatorial_of_galactic(at.x, sinf(at.y)), cell_of('.', SPECK_COLOUR));
+        i++;
     }
 }
 
@@ -214,7 +230,8 @@ static Vec3 crowded_direction(Rng *rng) {
     return equatorial_of_galactic(rng_range(rng, -PI_F, PI_F), sin_latitude);
 }
 
-static Vec3 band_direction(Rng *rng, uint32_t cloud_seed) {
+/* galactic longitude and latitude, radians */
+static Vec2 band_place(Rng *rng, uint32_t cloud_seed) {
     for (;;) {
         const float longitude = rng_range(rng, -PI_F, PI_F);
         const float latitude = rng_range(rng, -BAND_REACH_RAD, BAND_REACH_RAD);
@@ -229,7 +246,7 @@ static Vec3 band_direction(Rng *rng, uint32_t cloud_seed) {
                                  cloud_seed, BAND_CLOUD_OCTAVES);
         const float dense = clampf((cloud - BAND_CLOUD_THRESHOLD) * BAND_CLOUD_CONTRAST, 0, 1);
         if (keep < smooth * lerpf(BAND_DARK_LANE, 1, dense)) {
-            return equatorial_of_galactic(longitude, sinf(latitude));
+            return (Vec2){ longitude, latitude };
         }
     }
 }

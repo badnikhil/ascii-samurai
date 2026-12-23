@@ -308,21 +308,26 @@ TEST_F(Picture, sky_glyph_begins_at_any_pixel_and_does_not_scroll) {
     CHECK_INT(count.lit, CELL_PX);
 }
 
-/* the second and the third are kept in cells beside it, and must look as if they were in their own
- */
-TEST_F(Picture, three_sky_glyphs_of_one_cell_all_show) {
-    const Rgb third = { 0, 0, 255 };
-    const PixelRect low = { INK_CELL.x0, INK_CELL.y0 + 9, INK_CELL.x1, INK_CELL.y1 + 9 };
-    sky_put(&fixture->out.sky, (ScreenPos){ INK_COL, INK_ROW, 1 }, cell_of('#', INK));
-    sky_put(&fixture->out.sky, (ScreenPos){ SKY_COL, INK_ROW, 1 }, cell_of('#', FINE_INK));
+/* each is kept in another cell, and must look as if it were in its own */
+TEST_F(Picture, four_sky_glyphs_of_one_cell_all_show) {
+    static const Rgb THIRD = { 0, 0, 255 }, FOURTH = { 0, 255, 0 };
+    Grid *sky = &fixture->out.sky;
     PixelCount count;
+    sky_put(sky, (ScreenPos){ INK_COL, INK_ROW, 1 }, cell_of('#', INK));
+    sky_put(sky, (ScreenPos){ SKY_COL, INK_ROW, 1 }, cell_of('#', FINE_INK));
     const PixelRect right = { INK_CELL.x0 + 3, INK_CELL.y0, INK_CELL.x1 + 3, INK_CELL.y1 };
     REQUIRE(render_and_count(fixture, (Probe){ FINE_INK, right }, &count));
     CHECK_INT(count.inside, CELL_PX);
     CHECK_INT(count.lit, CELL_PX + 3 * CELL_H); /* they share half */
-    sky_put(&fixture->out.sky, (ScreenPos){ INK_COL, INK_ROW + 0.75f, 1 }, cell_of('#', third));
-    REQUIRE(render_and_count(fixture, (Probe){ third, low }, &count));
+    sky_put(sky, (ScreenPos){ INK_COL, INK_ROW + 0.75f, 1 }, cell_of('#', THIRD));
+    const PixelRect low = { INK_CELL.x0, INK_CELL.y0 + 9, INK_CELL.x1, INK_CELL.y1 + 9 };
+    REQUIRE(render_and_count(fixture, (Probe){ THIRD, low }, &count));
     CHECK_INT(count.inside, CELL_PX - 6 * 3); /* its first 3 rows are mixed with the others */
+    CHECK_INT(count.outside, 0);
+    sky_put(sky, (ScreenPos){ SKY_COL, INK_ROW + 0.75f, 1 }, cell_of('#', FOURTH));
+    const PixelRect low_right = { low.x0 + 3, low.y0, low.x1 + 3, low.y1 };
+    REQUIRE(render_and_count(fixture, (Probe){ FOURTH, low_right }, &count));
+    CHECK_INT(count.inside, 3 * 9); /* alone in the right half below the second */
     CHECK_INT(count.outside, 0);
 }
 

@@ -72,18 +72,21 @@ TEST_F(Sky, cells_a_glyph_lies_over_are_marked) {
     CHECK_INT(cell_at(fixture, 5, 3).glyph, '*' - GLYPH_FIRST); /* a mark takes no place */
 }
 
-/* the second is kept in the cell to the left, the third in the one above, the fourth is dropped */
-TEST_F(Sky, three_glyphs_can_begin_in_one_cell) {
+/* the second is kept in the cell to the left, the third in the one above, the fourth in the one to
+ * the left of that; the fifth is dropped */
+TEST_F(Sky, four_glyphs_can_begin_in_one_cell) {
     sky_put(&fixture->grid, (ScreenPos){ 4.0f, 2.0f, FAR_M }, cell_of('*', WHITE));
     sky_put(&fixture->grid, (ScreenPos){ 4.5f, 2.0f, FAR_M }, cell_of('+', WHITE));
     sky_put(&fixture->grid, (ScreenPos){ 4.0f, 2.25f, FAR_M }, cell_of('.', WHITE));
-    sky_put(&fixture->grid, (ScreenPos){ 4.2f, 2.0f, FAR_M }, cell_of('o', WHITE));
+    sky_put(&fixture->grid, (ScreenPos){ 4.5f, 2.25f, FAR_M }, cell_of('o', WHITE));
+    sky_put(&fixture->grid, (ScreenPos){ 4.2f, 2.0f, FAR_M }, cell_of('x', WHITE));
     CHECK_INT(cell_at(fixture, 4, 2).glyph, '*' - GLYPH_FIRST);
     CHECK_INT(cell_at(fixture, 3, 2).glyph, '+' - GLYPH_FIRST);
     CHECK_INT(fixture->grid.flags[3 + 2 * COLS], 72 + 3);
     CHECK_INT(cell_at(fixture, 4, 1).glyph, '.' - GLYPH_FIRST);
     CHECK_INT(fixture->grid.flags[4 + 1 * COLS], 2 * 72 + 3 * 6);
-    CHECK_INT(cell_at(fixture, 3, 1).glyph, GLYPH_NONE);
+    CHECK_INT(cell_at(fixture, 3, 1).glyph, 128 + 'o' - GLYPH_FIRST);
+    CHECK_INT(fixture->grid.flags[3 + 1 * COLS], 3 * 6 + 3);
 }
 
 TEST_F(Sky, nearer_glyph_takes_the_cell) {
@@ -109,11 +112,18 @@ TEST_F(Sky, glyphs_off_the_screen_write_nothing) {
 }
 
 /* no cell to the left of the first column or above the first row */
-TEST_F(Sky, crowded_corner_of_the_screen_keeps_one_glyph) {
-    sky_put(&fixture->grid, (ScreenPos){ 0, 0, FAR_M }, cell_of('*', WHITE));
-    sky_put(&fixture->grid, (ScreenPos){ 0.5f, 0, FAR_M }, cell_of('+', WHITE));
-    CHECK_INT(cell_at(fixture, 0, 0).glyph, '*' - GLYPH_FIRST);
-    CHECK_INT(cell_at(fixture, 1, 0).glyph, GLYPH_REACHED);
+TEST_F(Sky, crowded_edges_of_the_screen_keep_what_they_can) {
+    for (int32_t i = 0; i < 5; i++) {
+        sky_put(&fixture->grid, (ScreenPos){ 0, 0, FAR_M }, cell_of('*', WHITE));
+        sky_put(&fixture->grid, (ScreenPos){ 0, 5, FAR_M }, cell_of('*', WHITE));
+        sky_put(&fixture->grid, (ScreenPos){ 9, 0, FAR_M }, cell_of('*', WHITE));
+    }
+    int32_t kept = 0;
+    for (int32_t i = 0; i < COLS * ROWS; i++) {
+        const uint8_t glyph = fixture->grid.cells[i].glyph;
+        kept += glyph != GLYPH_NONE && glyph != GLYPH_REACHED;
+    }
+    CHECK_INT(kept, 1 + 2 + 2); /* the corner; and the one above; and the one to the left */
 }
 
 static bool sky_setup(Sky *fixture) {

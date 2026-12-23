@@ -34,17 +34,18 @@ static inline ScreenPos sky_project(SkyFrame sky, Vec3 toward, float depth_m) {
 static inline void sky_mark_reached(Cell *cell);
 
 /* Puts a glyph with its top left corner at `at`. The nearer one keeps a cell. One that finds its
- * cell taken by a thing as far away is kept in the cell to the left or above, with the place in its
- * flags byte (grid.h), and looks the same, so stars that pass close by each other do not blink; a
- * fourth one is dropped. The grid's last column and row are off the screen and stay empty. */
+ * cell taken by a thing as far away is kept in the cell to the left, above or both, with the place
+ * noted (grid.h), and looks the same, so stars that pass close by each other do not blink; a fifth
+ * one is dropped. The grid's last column and row are off the screen and stay empty. */
 static inline void sky_put(Grid *sky, ScreenPos at, Cell cell) {
     const int32_t col = floor_to_i32(at.col), row = floor_to_i32(at.row);
     if (col < 0 || row < 0 || col >= sky->cols - 1 || row >= sky->rows - 1) {
         return;
     }
     const int32_t home = col + row * sky->cols;
-    const int32_t kept_in[SKY_PLACES] = { home, col > 0 ? home - 1 : home,
-                                          row > 0 ? home - sky->cols : home };
+    const int32_t left = col > 0, above = row > 0 ? sky->cols : 0;
+    const int32_t kept_in[SKY_PLACES] = { home, home - left, home - above,
+                                          left && above ? home - left - above : home };
     int32_t place = 0;
     while (at.depth_m >= sky->depth_m[kept_in[place]]) {
         if (++place == SKY_PLACES) {
@@ -54,9 +55,11 @@ static inline void sky_put(Grid *sky, ScreenPos at, Cell cell) {
     const int32_t steps_x = (int32_t)((at.col - (float)col) * SKY_STEPS_X);
     const int32_t steps_y = (int32_t)((at.row - (float)row) * SKY_STEPS_Y);
     const int32_t i = kept_in[place];
+    const bool diagonal = place == SKY_PLACES - 1;
     sky->cells[i] = cell;
+    sky->cells[i].glyph |= diagonal ? SKY_DIAGONAL : 0;
     sky->depth_m[i] = at.depth_m;
-    sky->flags[i] = (uint8_t)(place * SKY_STEPS + steps_y * SKY_STEPS_X + steps_x);
+    sky->flags[i] = (uint8_t)((diagonal ? 0 : place) * SKY_STEPS + steps_y * SKY_STEPS_X + steps_x);
     sky_mark_reached(&sky->cells[home + 1]);
     sky_mark_reached(&sky->cells[home + sky->cols]);
     sky_mark_reached(&sky->cells[home + sky->cols + 1]);

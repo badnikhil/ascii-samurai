@@ -13,7 +13,7 @@
 #include "view.h"
 
 #define STARS_NAKED_EYE 8768 /* to magnitude 6.5, over the whole sphere */
-#define STARS_SPECKS 4500    /* the Milky Way */
+#define STARS_SPECKS 3000    /* the Milky Way */
 #define STARS_TOTAL (STARS_NAKED_EYE + STARS_SPECKS)
 
 /* The naked-eye stars, brightest first, then the specks, brightest first. x points to the March

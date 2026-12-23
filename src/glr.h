@@ -6,6 +6,7 @@
  * path. */
 #ifndef GLR_H
 #define GLR_H
+#include <assert.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -14,7 +15,7 @@
 #include "rgbf.h"
 #include "vec.h"
 
-#define GLR_MAX_LAYERS 4
+#define GLR_MAX_LAYERS 6 /* in use: world, figures, sky, panel */
 
 typedef struct {
     int32_t cw, ch;
@@ -50,9 +51,8 @@ typedef struct { /* what one glr_draw composites, bottom layer first */
 
 static inline void glr_frame_push(GlrFrame *f, const Grid *grid, const Atlas *atlas, Vec2 scroll,
                                   bool overlay) {
-    if (f->count < GLR_MAX_LAYERS) {
-        f->layers[f->count++] = (GlrLayer){ grid, atlas, scroll, overlay, 0, false };
-    }
+    assert(f->count < GLR_MAX_LAYERS); /* one left out would be a picture without its menu */
+    f->layers[f->count++] = (GlrLayer){ grid, atlas, scroll, overlay, 0, false };
 }
 
 typedef struct {

@@ -26,6 +26,7 @@
 #define GL_FUNCS(X)                                                                                \
     X(PFNGLGETSTRINGPROC, glGetString)                                                             \
     X(PFNGLGETERRORPROC, glGetError)                                                               \
+    X(PFNGLGETINTEGERVPROC, glGetIntegerv)                                                         \
     X(PFNGLVIEWPORTPROC, glViewport)                                                               \
     X(PFNGLCLEARCOLORPROC, glClearColor)                                                           \
     X(PFNGLCLEARPROC, glClear)                                                                     \
@@ -122,23 +123,25 @@ static const char *GLYPH_HEAD =
     "  col.rgb += glow;\n"
     "}\n"
     /* a glyph of the sky lies up to two cells right of or below the cell that holds it, so a
-     * pixel asks eight cells. Where glyphs overlap the brighter one shows */
+     * pixel asks nine cells. Where glyphs overlap the brighter one shows */
     "void sky(sampler2D state, sampler2D atlas, sampler2D offsets, vec2 grid, vec2 cell,\n"
     "         vec2 px, vec4 col) {\n"
     "  if (isSolid || col.a > 0.0) return;\n"
     "  vec2 home = floor(px / cell);\n"
     "  if (texture(state, (home + 0.5) / grid).r == 0.0) return;\n"
-    "  for (int i = 0; i < 8; i++) {\n"
+    "  for (int i = 0; i < 9; i++) {\n"
     "    vec2 c = home - vec2(i % 3, i / 3);\n"
     "    if (c.x < 0.0 || c.y < 0.0) continue;\n"
     "    vec4 s = texture(state, (c + 0.5) / grid);\n"
     "    float g = floor(s.r * 255.0 + 0.5);\n"
-    "    if (g < 0.5 || g >= uGlyphs) continue;\n"
+    "    if (g < 0.5 || g > 254.5) continue;\n"
+    "    bool diagonal = g >= float(" GLSL_INT(SKY_DIAGONAL) ");\n"
+    "    if (diagonal) g -= float(" GLSL_INT(SKY_DIAGONAL) ");\n"
     "    int o = int(texture(offsets, (c + 0.5) / grid).r * 255.0 + 0.5);\n"
     "    int place = o / " GLSL_INT(SKY_STEPS) ", at = o % " GLSL_INT(SKY_STEPS) ";\n"
     "    vec2 start = vec2(at % " GLSL_INT(SKY_STEPS_X) ", at / " GLSL_INT(SKY_STEPS_X) ");\n"
     "    start /= vec2(" GLSL_INT(SKY_STEPS_X) ", " GLSL_INT(SKY_STEPS_Y) ");\n"
-    "    vec2 q = px / cell - c - start - vec2(place == 1, place == 2);\n"
+    "    vec2 q = px / cell - c - start - vec2(place == 1 || diagonal, place == 2 || diagonal);\n"
     "    if (any(lessThan(q, vec2(0.0))) || any(greaterThanEqual(q, vec2(1.0)))) continue;\n"
     "    float ink = texture(atlas, vec2((g + q.x) / uGlyphs, q.y)).r;\n"
     "    glow = max(glow, s.gba * step(0.5, ink));\n"
@@ -285,6 +288,13 @@ bool glr_init(GlrProcLoader load, GlrConfig config, const GlrFrame *layout) {
         return false;
     }
     if (!load_functions(load)) {
+        return false;
+    }
+    GLint units = 0; /* OpenGL promises 16, enough for five layers */
+    glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &units);
+    if (layout->count * UNITS_PER_LAYER > units) {
+        fprintf(stderr, "GL: %d layers need %d textures, this card has %d\n", layout->count,
+                layout->count * UNITS_PER_LAYER, units);
         return false;
     }
     read_names();

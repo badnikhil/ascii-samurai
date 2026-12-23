@@ -18,6 +18,8 @@
 #define FULL_MOON_DAY 187
 #define DARK 6.3f
 #define NEVER_SEEN 99.0f
+#define TWINKLE_BEATS \
+    64 /* as in stars.c: stars this far apart in the arrays are on the same beat */
 #define SIDEREAL_DAY_S 86164.1 /* measured against the real sky */
 
 typedef struct { /* a sky and the grid it is drawn into */
@@ -34,8 +36,12 @@ typedef struct { /* what stands on the screen */
 static bool night_setup(Night *fixture);
 static void night_teardown(Night *fixture);
 static const Stars *invented_sky(void);
-static const Stars *sky_of(float magnitude, float right_ascension_deg, float declination_deg);
+static Stars *sky_of(float magnitude, float right_ascension_deg, float declination_deg);
 static Drawn draw(Night *night, const Stars *stars, StarTime time);
+static Drawn glyph_in(const Grid *sky, int32_t i);
+static Drawn brightest(const Night *night);
+static Drawn faintest(const Night *night);
+static void put_star(Stars *stars, int32_t i, float right_ascension_deg, float declination_deg);
 static Drawn draw_at(Night *night, int32_t day, float hour);
 static StarTime time_of(int32_t day, double day_s);
 static int32_t brighter_than(const Stars *stars, float magnitude);
@@ -265,6 +271,72 @@ TEST_F(Night, twinkling_has_no_jumps) {
     CHECK(largest > 0 && largest <= 25);
 }
 
+/* two equal stars, low in the sky: were they in step, the whole sky would pulse */
+TEST_F(Night, each_star_twinkles_on_its_own) {
+    Stars *stars = sky_of(3, 170, 63);
+    stars->magnitude[TWINKLE_BEATS] = 3; /* the same beat, so only the number of the star differs */
+    put_star(stars, TWINKLE_BEATS, 190, 63);
+    int32_t apart = 0;
+    for (int32_t look = 0; look < 40; look++) {
+        const Drawn last = draw(fixture, stars, (StarTime){ 0, look / 4.0, DARK });
+        CHECK_INT(last.count, 2);
+        apart += abs(brightest(fixture).cell.g - last.cell.g) > 5;
+    }
+    CHECK(apart > 5);
+}
+
+/* not with the calendar, whatever its speed: 60 steps are a second */
+TEST(twinkling_and_meteors_run_in_real_seconds) {
+    SimClock clock;
+    clock_init(&clock);
+    clock_set_time_scale(&clock, 600);
+    for (int32_t step = 0; step < 60; step++) {
+        clock_step(&clock);
+    }
+    const SkyLight light = sky_light_at(&clock);
+    CHECK_NEAR(star_time_at(&clock, &light).real_s, 1.0, 1e-9);
+}
+
+TEST_F(Night, star_is_drawn_in_its_own_colour) {
+    Stars *stars = sky_of(2, 0, 90);
+    stars->look[0] = cell_of('+', (Rgb){ 250, 200, 100 });
+    const Cell seen = draw(fixture, stars, (StarTime){ 0, 0, DARK }).cell;
+    CHECK(seen.r > 100);
+    CHECK_NEAR(seen.g, seen.r * 0.8f, 2);
+    CHECK_NEAR(seen.b, seen.r * 0.4f, 2);
+}
+
+/* in one place with more specks than its cell can hold */
+TEST_F(Night, specks_never_take_the_place_of_a_star) {
+    Stars *stars = sky_of(5, 0, 80);
+    stars->look[0] = cell_of('*', (Rgb){ 255, 255, 255 });
+    for (int32_t i = STARS_NAKED_EYE; i < STARS_NAKED_EYE + 6; i++) {
+        stars->magnitude[i] = 5;
+        put_star(stars, i, 0, 80);
+    }
+    CHECK_INT(draw(fixture, stars, (StarTime){ 0, 0, DARK }).count, SKY_PLACES);
+    int32_t star_seen = 0;
+    for (int32_t i = 0; i < fixture->out.sky.cols * fixture->out.sky.rows; i++) {
+        star_seen += fixture->out.sky.cells[i].glyph == '*' - GLYPH_FIRST;
+    }
+    CHECK_INT(star_seen, 1);
+}
+
+/* the arrays are worked through in blocks of 256: the ends of one, of the stars and of the specks
+ */
+TEST_F(Night, last_star_of_every_block_is_drawn) {
+    static const int32_t LAST[] = { 255, 511, STARS_NAKED_EYE - 1, STARS_TOTAL - 1 };
+    for (int32_t i = 0; i < 4; i++) {
+        Stars *stars = sky_of(3, 0, -80); /* its first star never rises */
+        for (int32_t star = 0; star < STARS_TOTAL; star++) {
+            stars->magnitude[star] = 3;
+            put_star(stars, star, 0, -80);
+        }
+        put_star(stars, LAST[i], 0, 80);
+        CHECK_INT(draw(fixture, stars, (StarTime){ 0, 0, DARK }).count, 1);
+    }
+}
+
 /* a screen faster than 60 Hz asks between two steps */
 TEST_F(Night, twinkling_goes_on_between_two_steps) {
     const Stars *star = sky_of(3, 180, 63);
@@ -274,6 +346,32 @@ TEST_F(Night, twinkling_goes_on_between_two_steps) {
     const Drawn drawn_ahead = draw(fixture, star, (StarTime){ 0, 1.1, DARK });
     CHECK_INT(drawn_ahead.cell.g, whole_step_on.cell.g);
     CHECK(at_step.cell.g != whole_step_on.cell.g);
+}
+
+/* the same at the left and the right: a star on the horizon's height, one cell and a half in, then
+ * less */
+TEST_F(Night, star_fades_at_the_sides_too) {
+    const SkyFrame sky = sky_frame_of(&fixture->frame);
+    for (int32_t side = -1; side <= 1; side += 2) {
+        int32_t level[2];
+        for (int32_t i = 0; i < 2; i++) {
+            const float cols_in = i == 0 ? 1.5f : 0.3f, x = (float)side * (sky.col - cols_in) / 160;
+            const float z = 0.5f, square = x * x + z * z; /* stereographic, backwards */
+            const Vec3 toward = { 2 * x / (1 + square), (1 - square) / (1 + square),
+                                  2 * z / (1 + square) };
+            Stars *stars = sky_of(0, 0, 0);
+            const float sin_site = sinf(35 * RAD), cos_site = cosf(35 * RAD);
+            stars->x[0] = cos_site * toward.z - sin_site * toward.y; /* at sidereal angle 0 */
+            stars->y[0] = toward.x;
+            stars->z[0] = sin_site * toward.z + cos_site * toward.y;
+            const Drawn seen = draw(fixture, stars, (StarTime){ 0, 0, DARK });
+            CHECK_INT(seen.count, 1);
+            CHECK_NEAR(seen.col, sky.col + (float)side * (sky.col - cols_in), 0.2);
+            level[i] = seen.cell.g;
+        }
+        CHECK(level[0] > 200);
+        CHECK_NEAR(level[1], level[0] * 0.3f, 12);
+    }
 }
 
 /* 20 seconds at 60 frames a second, far from the pole, where the sky moves fast, up and to the
@@ -317,12 +415,63 @@ TEST_F(Night, meteor_falls_once_in_three_minutes_and_is_gone_within_a_second) {
     CHECK(longest <= 6); /* 0.8 s and the tail */
 }
 
+/* The head is the brightest glyph: it only goes down, the tail above it gets fainter upwards, and
+ * the whole path is 15 to 30 degrees: 22 to 79 columns long on the screen, a row counted as two. */
+TEST_F(Night, meteor_falls_head_first_with_a_fading_tail) {
+    const Stars *none = sky_of(0, 0, -90);
+    for (int32_t span = 0; span < 3; span++) {
+        double from_s = span * 180.0;
+        while (draw(fixture, none, (StarTime){ 0, from_s, DARK }).count == 0) {
+            from_s += 0.2;
+        }
+        Drawn first = { 0 }, last = { 0 };
+        int32_t climbs = 0, wrong_tail = 0;
+        for (double real_s = from_s - 0.2; real_s < from_s + 1.3; real_s += 1 / 60.0) {
+            if (draw(fixture, none, (StarTime){ 0, real_s, DARK }).count == 0) {
+                continue;
+            }
+            const Drawn head = brightest(fixture);
+            climbs += first.count > 0 && head.row < last.row - 1.1f; /* glyphs stand a row apart */
+            const float faintest_row = faintest(fixture).row;
+            wrong_tail += faintest_row > head.row;
+            first = first.count > 0 ? first : head;
+            last = head;
+        }
+        const float length = hypotf(last.col - first.col, 2 * (last.row - first.row));
+        CHECK_INT(climbs, 0);
+        CHECK_INT(wrong_tail, 0);
+        CHECK(length > 19 && length < 80);
+        CHECK(last.row > first.row + 1);
+    }
+}
+
 TEST_F(Night, no_meteor_shows_in_a_bright_sky) {
     int32_t seen = 0;
     for (int32_t look = 0; look < 180 * 5; look++) {
         seen += draw(fixture, sky_of(0, 0, -90), (StarTime){ 0, look / 5.0, 0 }).count;
     }
     CHECK_INT(seen, 0);
+}
+
+TEST(keys_of_the_sky_scene_give_the_nights_they_name) {
+    static Scene scene;
+    const SceneConfig config = {
+        .def = scene_find("sky"), .sim = { .seed = SEED }, .view = VIEW_SIDE, .cells_per_metre = 16
+    };
+    REQUIRE(scene_init(&scene, &config));
+    static const struct {
+        float sky_lux, moon_lux; /* dusk, midnight, full moon, winter */
+        bool bright;
+    } NIGHTS[SCENE_KEYS] = {
+        { 6, 0, true }, { 0.001f, 0, false }, { 0.02f, 0.2f, false }, { 0.001f, 0, false }
+    };
+    for (int32_t key = 0; key < SCENE_KEYS; key++) {
+        scene.def->on_key(&scene.sim, key);
+        const SkyLight *light = sim_sky(&scene.sim);
+        CHECK_REL(light->sky_lux, NIGHTS[key].sky_lux, NIGHTS[key].bright ? 0.9 : 0.3);
+        CHECK_NEAR(light->moon_lux, NIGHTS[key].moon_lux, 0.05);
+    }
+    scene_shutdown(&scene);
 }
 
 /* also: a sky that is redrawn, not added to, and that stays where it is when the hero walks off */
@@ -371,18 +520,24 @@ static const Stars *invented_sky(void) {
 }
 
 /* one white star; all the others are too faint to be seen */
-static const Stars *sky_of(float magnitude, float right_ascension_deg, float declination_deg) {
+static Stars *sky_of(float magnitude, float right_ascension_deg, float declination_deg) {
     static Stars stars;
     for (int32_t i = 0; i < STARS_TOTAL; i++) {
         stars.magnitude[i] = NEVER_SEEN;
     }
     stars.seed = SEED;
     stars.magnitude[0] = magnitude;
-    stars.x[0] = cosf(declination_deg * RAD) * cosf(right_ascension_deg * RAD);
-    stars.y[0] = cosf(declination_deg * RAD) * sinf(right_ascension_deg * RAD);
-    stars.z[0] = sinf(declination_deg * RAD);
-    stars.look[0] = cell_of('+', (Rgb){ 255, 255, 255 });
+    put_star(&stars, 0, right_ascension_deg, declination_deg);
     return &stars;
+}
+
+/* its magnitude is the caller's: a block of stars that begins with one too faint is not looked at
+ */
+static void put_star(Stars *stars, int32_t i, float right_ascension_deg, float declination_deg) {
+    stars->x[i] = cosf(declination_deg * RAD) * cosf(right_ascension_deg * RAD);
+    stars->y[i] = cosf(declination_deg * RAD) * sinf(right_ascension_deg * RAD);
+    stars->z[i] = sinf(declination_deg * RAD);
+    stars->look[i] = cell_of('+', (Rgb){ 255, 255, 255 });
 }
 
 static Drawn draw(Night *night, const Stars *stars, StarTime time) {
@@ -391,16 +546,51 @@ static Drawn draw(Night *night, const Stars *stars, StarTime time) {
     stars_draw_side(stars, time, &night->frame, &night->out);
     Drawn drawn = { 0 };
     for (int32_t i = 0; i < sky->cols * sky->rows; i++) {
-        const Cell cell = sky->cells[i];
-        if (cell.glyph != GLYPH_NONE && cell.glyph != GLYPH_REACHED) {
-            drawn.count++;
-            drawn.cell = cell;
-            const int32_t place = sky->flags[i] / 72, step = sky->flags[i] % 72;
-            drawn.col = (float)(i % sky->cols + (place == 1)) + (float)(step % 6) / 6;
-            drawn.row = (float)(i / sky->cols + (place == 2)) + (float)(step / 6) / 12;
+        if (sky->cells[i].glyph != GLYPH_NONE && sky->cells[i].glyph != GLYPH_REACHED) {
+            const int32_t count = drawn.count + 1;
+            drawn = glyph_in(sky, i);
+            drawn.count = count;
         }
     }
     return drawn;
+}
+
+/* the format of grid.h, written out */
+static Drawn glyph_in(const Grid *sky, int32_t i) {
+    Cell cell = sky->cells[i];
+    const bool diagonal = cell.glyph >= 128;
+    const int32_t place = sky->flags[i] / 72, step = sky->flags[i] % 72;
+    cell.glyph = (uint8_t)(cell.glyph % 128);
+    return (
+        Drawn){ .count = 1,
+                .col = (float)(i % sky->cols + (place == 1 || diagonal)) + (float)(step % 6) / 6,
+                .row = (float)(i / sky->cols + (place == 2 || diagonal)) + (float)(step / 6) / 12,
+                .cell = cell };
+}
+
+/* of what draw left in the grid */
+static Drawn brightest(const Night *night) {
+    const Grid *sky = &night->out.sky;
+    Drawn best = { 0 };
+    for (int32_t i = 0; i < sky->cols * sky->rows; i++) {
+        const uint8_t glyph = sky->cells[i].glyph;
+        if (glyph != GLYPH_NONE && glyph != GLYPH_REACHED && sky->cells[i].g > best.cell.g) {
+            best = glyph_in(sky, i);
+        }
+    }
+    return best;
+}
+
+static Drawn faintest(const Night *night) {
+    const Grid *sky = &night->out.sky;
+    Drawn best = { .cell = { .g = 255 } };
+    for (int32_t i = 0; i < sky->cols * sky->rows; i++) {
+        const uint8_t glyph = sky->cells[i].glyph;
+        if (glyph != GLYPH_NONE && glyph != GLYPH_REACHED && sky->cells[i].g < best.cell.g) {
+            best = glyph_in(sky, i);
+        }
+    }
+    return best;
 }
 
 /* the whole invented sky, in the light of that hour */

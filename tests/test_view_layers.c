@@ -1,5 +1,9 @@
 #include "check.h"
 
+#include <signal.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
 #include "view_layers.h"
 
 #define SCREEN_COLS 8
@@ -50,6 +54,23 @@ TEST_F(Layers, no_view_layer_is_an_overlay) {
     CHECK(!fixture->frame.layers[0].overlay);
     CHECK(!fixture->frame.layers[1].overlay);
     CHECK(!fixture->frame.layers[2].overlay);
+}
+
+/* the panel with the pause menu is pushed last: without a place for it the game must not start */
+TEST(one_layer_too_many_stops_the_game) {
+    const pid_t child = fork();
+    REQUIRE(child >= 0);
+    if (child == 0) {
+        signal(SIGABRT, SIG_DFL);
+        GlrFrame frame = { 0 };
+        for (int32_t i = 0; i <= GLR_MAX_LAYERS; i++) {
+            glr_frame_push(&frame, NULL, NULL, (Vec2){ 0, 0 }, false);
+        }
+        _exit(0);
+    }
+    int status = 0;
+    REQUIRE(waitpid(child, &status, 0) == child);
+    CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
 }
 
 static bool layers_setup(Layers *fixture) {
