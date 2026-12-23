@@ -42,9 +42,10 @@ static float natural_step_m(float speed_mps);
 FIXTURE(Walker, walker_setup, walker_teardown)
 
 /* Alexander 1976: stride = 2.3 l (v^2 / (g l))^0.3, up to 3.1 steps a second. At every speed of the
- * settings: a rule that is right at a walk may double the steps of a fast walk. */
+ * settings, and of a sprint down a slope: a rule that is right at a walk may double the steps of a
+ * fast walk. */
 TEST_F(Walker, cadence_and_step_length_follow_the_speed) {
-    for (int32_t i = 3; i <= 28; i++) {
+    for (int32_t i = 3; i <= 33; i++) {
         const float v = 0.25f * (float)i;
         const Stretch seen = watch(fixture, v, 12);
         const float steps_per_s = fminf(v / natural_step_m(v), 3.1f);
@@ -440,7 +441,8 @@ static void move_on(Walker *w, Vec2 vel_mps) {
     m->vel.y = vel_mps.y;
     m->facing_rad = vec2_len(vel_mps) > 0 ? atan2f(vel_mps.y, vel_mps.x) : m->facing_rad;
     const float turn_rad = remainderf(m->facing_rad - m->heading_rad, TAU_F);
-    m->heading_rad += clampf(turn_rad * SIM_DT_S / 0.1f, -7 * SIM_DT_S, 7 * SIM_DT_S);
+    m->turn_radps = clampf(turn_rad / 0.1f, -7, 7);
+    m->heading_rad += m->turn_radps * SIM_DT_S;
     m->pos.x += vel_mps.x * SIM_DT_S;
     m->pos.y += vel_mps.y * SIM_DT_S;
     if (m->grounded) {

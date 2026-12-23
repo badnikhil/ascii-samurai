@@ -15,6 +15,7 @@
 #define JUMP_SHARE 0.15f /* of the changes of keys */
 #define TAP_SHARE 0.3f   /* the key is held for less than a quarter of a second */
 #define RELEASE_STEPS 6  /* between the two presses of a sprint */
+#define STANDS_STEPS SIM_HZ
 
 typedef struct {  /* who plays */
     bool at_once; /* walls and blows: every new speed within one step */
@@ -32,6 +33,11 @@ typedef struct {
     int32_t sprints_in; /* steps until the run key is pressed again */
 } Play;
 
+typedef struct { /* one key, from standing until she stands again */
+    int32_t steps[SIDE_COUNT];
+    float highest_m, farthest_back_m, most_twist_rad;
+} LegWork;
+
 static const Player WALKER = { false, false, true };
 static const Player PLAYERS[] = {
     { true, false, false }, { false, false, false }, { true, true, false }, { false, true, false }
@@ -43,6 +49,8 @@ static void play_teardown(Play *fixture);
 static void shape_ground(Play *p, Ground ground);
 static void play_a_step(Play *p, Player player);
 static void press_other_keys(Play *p, Player player);
+static LegWork press(Play *p, float way_rad, int32_t steps);
+static float turned_against_hips(const HeroGait *gait, int32_t side);
 static float hip_height(const Play *p);
 static float off_the_line(Vec3 root, Vec3 middle, Vec3 end, Vec3 way);
 
@@ -67,6 +75,121 @@ TEST_F(Play, hips_never_jump) {
             CHECK(farthest_m <= 0.03f);
             CHECK(hardest_m <= 0.045f);
         }
+    }
+}
+
+/* the ball while the heel is up or the sole lies flat; no foot turns where it stands either */
+TEST_F(Play, no_foot_slides_on_the_ground) {
+    float farthest_m = 0, widest_rad = 0;
+    for (int32_t ground = 0; ground < GROUND_COUNT; ground++) {
+        shape_ground(fixture, (Ground)ground);
+        for (int32_t step = 0; step < PLAY_STEPS / 2; step++) {
+            const Foot before[] = { fixture->sim.gait.foot[0], fixture->sim.gait.foot[1] };
+            play_a_step(fixture, PLAYERS[1 + 2 * (step % 2)]);
+            const HeroGait *gait = &fixture->sim.gait;
+            for (int32_t side = 0; side < SIDE_COUNT; side++) {
+                const Foot *foot = &gait->foot[side];
+                if (!foot->planted || !before[side].planted) {
+                    continue;
+                }
+                widest_rad = fmaxf(widest_rad, fabsf(foot->heading_rad - before[side].heading_rad));
+                if (foot->pitch_rad <= 0 && before[side].pitch_rad <= 0) {
+                    const Vec3 way = vec3_sub(gait->body.joint[JOINT_BALL + side],
+                                              gait->body.prev[JOINT_BALL + side]);
+                    farthest_m = fmaxf(farthest_m, vec3_len(way));
+                }
+            }
+        }
+    }
+    CHECK(farthest_m < 1e-3f);
+    CHECK_NEAR(widest_rad, 0, 0);
+}
+
+/* They step round with her. Only who turns to and fro within a quarter of a second twists her
+ * legs. */
+TEST_F(Play, her_feet_turn_with_her) {
+    int32_t twisted = 0;
+    for (int32_t step = 0; step < PLAY_STEPS; step++) {
+        play_a_step(fixture, PLAYERS[1]);
+        for (int32_t side = 0; side < SIDE_COUNT; side++) {
+            const bool down = fixture->sim.gait.foot[side].planted;
+            twisted += down && turned_against_hips(&fixture->sim.gait, side) > PI_F / 2;
+        }
+    }
+    CHECK(twisted < PLAY_STEPS / 50);
+}
+
+/* one foot goes ahead, high enough to see, the other closes up; none is taken back */
+TEST_F(Play, a_tap_is_one_step_of_her_legs) {
+    for (int32_t steps = 1; steps <= 16; steps += 5) {
+        const LegWork seen = press(fixture, 0, steps);
+        CHECK_INT(seen.steps[SIDE_LEFT], 1);
+        CHECK_INT(seen.steps[SIDE_RIGHT], 1);
+        CHECK(seen.highest_m > 0.035f);
+        CHECK(seen.farthest_back_m < 0.01f);
+    }
+}
+
+/* on the spot: both feet step, ahead of the turn, and none is left pointing backwards */
+TEST_F(Play, a_tap_behind_her_turns_her_step_by_step) {
+    for (int32_t i = 1; i <= 8; i++) {
+        const LegWork seen = press(fixture, (float)(i % 2) * PI_F, 5);
+        CHECK(seen.steps[SIDE_LEFT] > 0 && seen.steps[SIDE_RIGHT] > 0);
+        CHECK(seen.steps[SIDE_LEFT] + seen.steps[SIDE_RIGHT] <= 4);
+        CHECK(seen.highest_m > 0.02f);
+        CHECK(seen.most_twist_rad < 1.75f);
+    }
+}
+
+/* A foot on its way as the key is let go comes down where she will come to rest. One that was down
+ * already may have to come back a little. */
+TEST_F(Play, few_stops_take_a_foot_back) {
+    int32_t taken_back = 0;
+    for (int32_t start = 0; start < 40; start++) {
+        const LegWork seen = press(fixture, 0, 120 + start);
+        taken_back += seen.farthest_back_m > 0.03f;
+        CHECK(seen.farthest_back_m < 0.2f);
+    }
+    CHECK(taken_back <= 10);
+}
+
+/* a foot that comes down a moment before its time stays for its stance */
+TEST_F(Play, no_foot_only_touches_the_ground_on_the_way_to_a_sprint) {
+    int32_t down[SIDE_COUNT] = { SIM_HZ, SIM_HZ }, in_air = 0, longest = 0;
+    for (int32_t step = 0; step < 3 * SIM_HZ; step++) {
+        Input in = { .move = { 1, 0 } };
+        in.held[ACT_RUN] = step != RELEASE_STEPS;
+        in.pressed[ACT_RUN] = step == 0 || step == RELEASE_STEPS + 1;
+        sim_step(&fixture->sim, &in);
+        const Foot *foot = fixture->sim.gait.foot;
+        in_air = foot[SIDE_LEFT].planted || foot[SIDE_RIGHT].planted ? 0 : in_air + 1;
+        longest = in_air > longest ? in_air : longest;
+        for (int32_t side = 0; side < SIDE_COUNT; side++) {
+            CHECK(foot[side].planted || down[side] == 0 || down[side] > 4);
+            down[side] = foot[side].planted ? down[side] + 1 : 0;
+        }
+    }
+    CHECK(sim_hero_motion(&fixture->sim).vel.x > 6);
+    CHECK(longest <= SIM_HZ / 4);
+}
+
+/* A stick rolled round and round: she walks in a circle as evenly as straight on, and the tighter
+ * it is, the less she goes up and down. */
+TEST_F(Play, she_walks_in_circles_without_bobbing) {
+    for (int32_t i = 2; i <= 22; i++) {
+        const float turn_radps = 0.25f * (float)i;
+        float top_m = 0, bottom_m = 9;
+        sim_place_hero(&fixture->sim, (Vec2){ MAP_POSTS / 2.0f, MAP_POSTS / 2.0f });
+        for (int32_t step = 0; step < 15 * SIM_HZ; step++) {
+            const float way_rad = turn_radps * SIM_DT_S * (float)step;
+            const Input in = { .move = { cosf(way_rad), sinf(way_rad) } };
+            sim_step(&fixture->sim, &in);
+            if (step >= 5 * SIM_HZ) {
+                top_m = fmaxf(top_m, hip_height(fixture));
+                bottom_m = fminf(bottom_m, hip_height(fixture));
+            }
+        }
+        CHECK(top_m - bottom_m < (turn_radps < 4 ? 0.045f : 0.025f));
     }
 }
 
@@ -103,6 +226,24 @@ TEST_F(Play, a_walker_keeps_a_foot_on_the_ground) {
     }
     CHECK(longest <= SIM_HZ / 6);
     CHECK(none < PLAY_STEPS / 100);
+}
+
+/* uphill and down too: a foot that finds no ground in reach waits over it, it does not begin a new
+ * step in the air */
+TEST_F(Play, every_step_ends_on_the_ground) {
+    int32_t begun_anew = 0;
+    shape_ground(fixture, HILLS);
+    for (int32_t step = 0; step < PLAY_STEPS; step++) {
+        const HeroGait *gait = &fixture->sim.gait;
+        const Foot before[] = { gait->foot[SIDE_LEFT], gait->foot[SIDE_RIGHT] };
+        play_a_step(fixture, PLAYERS[1]);
+        for (int32_t side = 0; side < SIDE_COUNT; side++) {
+            const Foot *foot = &gait->foot[side];
+            const bool stays_up = !foot->planted && !before[side].planted && !gait->airborne;
+            begun_anew += stays_up && before[side].swing > 0.5f && foot->swing < 0.1f;
+        }
+    }
+    CHECK_INT(begun_anew, 0);
 }
 
 /* nor does a foot on its way go through the ground */
@@ -165,7 +306,7 @@ TEST_F(Play, no_joint_leaps) {
         }
     }
     CHECK(trunk_m < 8 * SIM_DT_S);
-    CHECK(leg_m < 30 * SIM_DT_S);
+    CHECK(leg_m < 20 * SIM_DT_S);
 }
 
 static bool play_setup(Play *fixture) {
@@ -237,6 +378,41 @@ static void press_other_keys(Play *p, Player player) {
     in->pressed[ACT_JUMP] = player.jumps && rng_unit(&p->rng) < JUMP_SHARE;
     const bool taps = rng_unit(&p->rng) < TAP_SHARE;
     p->keys_for_s = taps ? rng_range(&p->rng, 0.02f, 0.25f) : rng_range(&p->rng, 0.25f, 1.5f);
+}
+
+/* the feet along the way of the key */
+static LegWork press(Play *p, float way_rad, int32_t steps) {
+    const Vec2 way = { cosf(way_rad), sinf(way_rad) };
+    const Input key = { .move = way }, none = { 0 };
+    const HeroGait *gait = &p->sim.gait;
+    LegWork seen = { 0 };
+    sim_place_hero(&p->sim, (Vec2){ MAP_POSTS / 2.0f, MAP_POSTS / 2.0f });
+    for (int32_t i = 0; i < 2 * STANDS_STEPS; i++) {
+        sim_step(&p->sim, &none);
+    }
+    const float standing_m = gait->foot[SIDE_LEFT].ankle.z;
+    for (int32_t i = 0; i < steps + 4 * STANDS_STEPS; i++) {
+        const Foot before[] = { gait->foot[SIDE_LEFT], gait->foot[SIDE_RIGHT] };
+        sim_step(&p->sim, i < steps ? &key : &none);
+        for (int32_t side = 0; side < SIDE_COUNT; side++) {
+            const Foot *foot = &gait->foot[side];
+            seen.highest_m = fmaxf(seen.highest_m, foot->ankle.z - standing_m);
+            if (foot->planted && !before[side].planted) {
+                const Vec3 step = vec3_sub(foot->sole, before[side].sole);
+                const float back_m = -(step.x * way.x + step.y * way.y);
+                seen.steps[side]++;
+                seen.farthest_back_m = fmaxf(seen.farthest_back_m, back_m);
+            }
+            if (foot->planted) {
+                seen.most_twist_rad = fmaxf(seen.most_twist_rad, turned_against_hips(gait, side));
+            }
+        }
+    }
+    return seen;
+}
+
+static float turned_against_hips(const HeroGait *gait, int32_t side) {
+    return fabsf(remainderf(gait->foot[side].heading_rad - gait->heading_rad, TAU_F));
 }
 
 static float hip_height(const Play *p) {
