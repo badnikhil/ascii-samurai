@@ -4,6 +4,7 @@
 
 #include <stddef.h>
 
+#include "physics_constants.h"
 #include "scene.h"
 #include "sim.h"
 
@@ -117,6 +118,23 @@ TEST_F(SmallSims, letting_go_of_the_throw_key_throws_one_stone) {
     CHECK_NEAR(sim->stones.bodies.pos_y[0], FLAT_Y_M - full_charge_mps / sqrtf(2) * SIM_DT_S, 1e-3);
 }
 
+/* a stone takes the thrower's velocity, and one who pushes against the edge has none */
+TEST_F(SmallSims, throw_while_pushing_against_the_edge_is_no_harder) {
+    Sim *sim = &fixture->sim;
+    Entity *hero = &sim->world.ents[add_hero_on_flat_ground(sim)];
+    const float tap_mps = 4 / sqrtf(2);
+    Input west = { .move = { -1, 0 }, .aim = { -1, 0 }, .held[ACT_RUN] = true };
+    hero->pos.x = 1;
+    step_n(sim, &west, SIM_HZ);
+    west.released[ACT_THROW] = true;
+    sim_step(sim, &west);
+    CHECK_NEAR(sim->stones.bodies.vel_x[0], -tap_mps, 1e-2);
+    Input east = { .move = { 1, 0 }, .aim = { 1, 0 } }; /* away from the edge it counts again */
+    east.released[ACT_THROW] = true;
+    sim_step(sim, &east);
+    CHECK_NEAR(sim->stones.bodies.vel_x[1], WALK_MPS + tap_mps, 1e-2);
+}
+
 TEST_F(SmallSims, throw_key_without_a_hero_throws_nothing) {
     Input let_go = { .aim = { 1, 0 } };
     let_go.released[ACT_THROW] = true;
@@ -183,10 +201,10 @@ TEST_F(SmallSims, set_hero_refuses_an_index_that_is_no_entity) {
  * sim: that one changes with every system added, so each system records its own hash. */
 TEST(scripted_run_ends_where_the_script_leads_with_the_golden_bodies) {
     Scene scene;
-    REQUIRE(scene_init(&scene, &TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE));
+    REQUIRE(scene_init(&scene, &(SceneConfig){ NULL, TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE }));
     Input in = { 0 };
     for (int32_t i = 0; i < SCRIPT_STEPS; i++) {
-        scene_script(&in, sim_step_count(&scene.sim));
+        scene_script(&scene, &in);
         scene_step(&scene, &in);
     }
     const Vec3 end = scene.sim.world.ents[scene.marker].pos;
@@ -358,7 +376,7 @@ static uint32_t sim_hash_after_script(int32_t run_at_step) {
     add_hero_on_flat_ground(&sim);
     Input in = { 0 };
     for (int32_t i = 0; i < SCRIPT_STEPS; i++) {
-        scene_script(&in, sim_step_count(&sim));
+        scene_at(0)->script(&in, sim_step_count(&sim));
         in.held[ACT_RUN] = in.held[ACT_RUN] || i == run_at_step;
         sim_step(&sim, &in);
     }
@@ -371,12 +389,12 @@ static uint32_t sim_hash_after_script(int32_t run_at_step) {
 static uint32_t scene_sim_hash_after_script(ViewKind view, int32_t zoom_key_every_steps,
                                             ViewOut *draw_into) {
     Scene scene;
-    if (!CHECK(scene_init(&scene, &TEST_CONFIG, view, CELLS_PER_METRE))) {
+    if (!CHECK(scene_init(&scene, &(SceneConfig){ NULL, TEST_CONFIG, view, CELLS_PER_METRE }))) {
         return 0;
     }
     Input in = { 0 };
     for (int32_t i = 0; i < SCRIPT_STEPS; i++) {
-        scene_script(&in, sim_step_count(&scene.sim));
+        scene_script(&scene, &in);
         in.pressed[ACT_ZOOM] = zoom_key_every_steps && i % zoom_key_every_steps == 0;
         scene_step(&scene, &in);
         if (draw_into) {

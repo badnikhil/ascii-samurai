@@ -75,6 +75,7 @@ TEST(written_file_carries_label_range_and_default) {
     /* the view row lists its words */
     CHECK(strstr(written.text, "(one of topdown|side; default topdown)\nview=topdown\n"));
     CHECK(strstr(written.text, "\ncombat=0\n")); /* the combat switch stays, written as 0 */
+    CHECK(strstr(written.text, "\n#key_jump=space,pad_a\n")); /* how to bind a key */
 }
 
 TEST(written_float_is_the_shortest_that_reads_back) {

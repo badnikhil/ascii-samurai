@@ -3,7 +3,7 @@
 An open-world ASCII sandbox written in C. A samurai walks a living world made of text: wind, grass, rain,
 water and fire are simulated on a grid and drawn as glyphs. No objectives.
 
-## Engine core (this branch)
+## How it works
 
 Every frame is a grid of cells (one glyph index and one colour each) computed from a simulation that lives
 in SI world space (x east, y north, z up, metres, 60 Hz fixed step, seeded). Two projections draw the same
@@ -24,12 +24,15 @@ works with a warning). Run everything from the repo root.
     make run        # play, fullscreen 1920x1080 per settings.cfg, on the RTX 2050 (PRIME offload);
                     # if the NVIDIA context cannot be made it falls back to the Radeon with a warning
     make run-igpu   # the same on the Radeon iGPU
-    ./game --windowed --hud full       # a window with the full debug HUD (--debug is the same)
+    ./game --windowed --hud full       # a window with the full debug HUD
     ./game --view side                 # start in the side view
+    ./game --scene core --debug        # a named scene with the debug HUD and the debug keys on;
+                                       # an unknown name prints the list of scenes
 
 `settings.cfg` (key=value) holds the framebuffer size, cell size, cells per metre, fullscreen, the start
 view, the seed, how nights look (`night=dark|readable`), the feature toggles (`combat=0`) and the key
-bindings. Command-line flags override it for one run.
+bindings. Command-line flags override it for one run. It is your own file: git ignores it, and there is
+none until you change something in the pause menu's settings (see "Settings file").
 
 ## Keys
 
@@ -48,7 +51,7 @@ screen, and S is towards you.
 | C | left shoulder | crouch while held (no use yet) | `crouch` |
 | X | left stick click | sit (no use yet) | `sit` |
 | V | Back | switch view: top-down / side | `view` |
-| Z | right stick click | zoom, cycling 16 (default, 20 m across) -> 8 (wide, 40 m) -> 32 (close) -> 16 cells per metre | `zoom` |
+| Z | right stick click | zoom, cycling the zoom from the settings (20 m across by default) -> twice as wide -> twice as close -> back | `zoom` |
 | F1 | | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) with the ground grid layer | `debug_hud` |
 | F11 | | toggle fullscreen | `fullscreen` |
 | Esc | Start | pause menu | `pause` |
@@ -66,6 +69,35 @@ equals backslash grave`, and on a gamepad `pad_a pad_b pad_x pad_y pad_back pad_
 pad_rstick pad_lshoulder pad_rshoulder pad_up pad_down pad_left pad_right pad_ltrigger pad_rtrigger`.
 `pad_deadzone=0.24` is the part of the stick's travel that reads as centred (0 to 0.9).
 
+### Debug keys
+
+They work only when the game was started with `--debug`; otherwise they are not bound at all. The F1 panel
+shows the scene, the clock, the day of the year and how high the sun and the moon stand, and lists the keys.
+A game key that you bind to a debug action (`key_debug_pause=w`) does nothing in a game without `--debug`.
+
+| Key | Action | `settings.cfg` name |
+|---|---|---|
+| P | pause, go on | `debug_pause` |
+| . | while paused: one step (1/60 s) | `debug_step` |
+| , | slow motion, a tenth of the speed, on / off | `debug_slow` |
+| [ ] | an hour back / forward | `debug_hour_back` `debug_hour_forward` |
+| - = | a day back / forward | `debug_day_back` `debug_day_forward` |
+| T | time scale of the calendar: 60 (default) -> 600 -> 1 -> 60 | `debug_time_scale` |
+| F5 to F8 | go to the scene's places, as many as it has | `debug_place_1` to `debug_place_4` |
+| 1 to 4 | the scene's own keys, if it has any | `debug_scene_1` to `debug_scene_4` |
+
+The hour, day, time scale, place and scene keys also work while paused: each press then runs one step. They
+are part of a recording (`--record`), so a played run makes the same jumps, also without `--debug`. While the pause
+menu is open no debug key works. A scene may begin on a day and hour of its own; `--start DAY:HOUR` wins over it.
+
+### Adding a scene
+
+1. `src/scene_<name>.c` defines `const SceneDef scene_<name>` (see `src/scene_core.c`; the fields are explained
+   in `src/scene_list.h`).
+2. One row, `SCENE(<name>) \`, in `src/scene_list.c`, directly under the slot of the system it shows.
+
+The Makefile finds the file and stops if a scene has no row; `make test` runs every scene in the list.
+
 ## Pause menu
 
 Esc stops the world where it is and opens Resume / Settings / Quit. Up / Down or W / S moves, Enter or Space
@@ -81,9 +113,10 @@ it is at that moment. All other lines stay as they are, also ones you edited whi
 Everything that lives on the ground will be stored on one 0.25 m grid in 4 m tiles. Only the 64 m x 48 m
 around the marker is stepped; a tile outside it sleeps and is brought up to date in one go when it wakes.
 `./game --windowed --debug` shows this: the dotted lattice is the awake tiles, and the marker leaves an
-amber trail that fades over about 20 s. The trail has no seam where a slept tile meets one that stayed
-awake. The two lines under the HUD panel give the awake rectangle in metres (it moves in 4 m jumps), the
-number of tiles woken so far and how long the last one had slept (a game minute is a second of play).
+amber trail that is down to a third after 20 s and gone after about 2 minutes. The trail has no seam where
+a slept tile meets one that stayed awake. The two lines under the HUD panel give the awake rectangle in
+metres (it moves in 4 m jumps), the number of tiles woken so far and how long the last one had slept (a
+game minute is a second of play).
 
 ## Test, bench, stills
 
@@ -111,7 +144,7 @@ hidden window and are skipped (and say so) without one.
 
 An input script is a text file with one line per 60 Hz step: the move and aim vectors, the throw charge,
 then the actions by name (`run` = held, `+jump` = pressed this step, `-throw` = released this step). The
-same seed, settings and script give the same run: `--play` under `--headless` prints the same grid hash
+same seed, scene, settings and script give the same run: `--play` under `--headless` prints the same grid hash
 as a headless recording made with the same settings, view and `--frames`. Recording holds half an hour
 of play; past the end of a script the played input is neutral.
 
@@ -180,4 +213,10 @@ warning with the file and the line, and that key takes its default:
 
 On/off keys take `1`/`0`, `true`/`false`, `yes`/`no` or `on`/`off`. Out-of-range numbers are rejected, not
 clamped. A key set twice takes its last line (with a warning). A missing key, or no file at all, means the
-defaults. `make atlas` bakes glyphs for 6x12 and 12x24 cells; any other cell size starts the game at 6x12.
+defaults.
+
+The first change in the pause menu's settings writes the file, with every key, what it allows and its default
+in a comment above it. To start one by hand, write only the lines you want to change, for example
+`cells_per_metre=12`.
+
+`make atlas` bakes glyphs for 6x12 and 12x24 cells; any other cell size starts the game at 6x12.
