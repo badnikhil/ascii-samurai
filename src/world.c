@@ -49,6 +49,15 @@ void entity_set_walk(Entity *e, Vec2 direction, float speed_mps) {
     e->vel.y = direction.y * speed_mps;
 }
 
+void entity_stop_at_edge(Entity *e, const Terrain *terrain) {
+    if ((e->pos.x <= 0 && e->vel.x < 0) || (e->pos.x >= terrain->last_x_m && e->vel.x > 0)) {
+        e->vel.x = 0;
+    }
+    if ((e->pos.y <= 0 && e->vel.y < 0) || (e->pos.y >= terrain->last_y_m && e->vel.y > 0)) {
+        e->vel.y = 0;
+    }
+}
+
 void entity_jump(Entity *e) {
     if (e->grounded) {
         e->vel.z = JUMP_MPS;

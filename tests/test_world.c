@@ -216,6 +216,21 @@ TEST_F(Ground, walking_north_east_stops_at_the_last_terrain_post) {
     CHECK(marker->grounded);
 }
 
+TEST_F(Ground, edge_takes_only_the_speed_that_leads_off_the_map) {
+    const float east_m = POSTS_X - TERRAIN_EDGE_INSET_M, north_m = POSTS_Y - TERRAIN_EDGE_INSET_M;
+    Entity south_west = { .vel = { -3, -2, 1 } }, leaving = { .vel = { 3, 2, 1 } };
+    Entity north_east = { .pos = { east_m, north_m, 0 }, .vel = { 3, 2, 1 } };
+    Entity along_the_north = { .pos = { FLAT_X_M, north_m, 0 }, .vel = { -3, 2, 1 } };
+    Entity *all[] = { &south_west, &leaving, &north_east, &along_the_north };
+    const Vec3 left[] = { { 0, 0, 1 }, { 3, 2, 1 }, { 0, 0, 1 }, { -3, 0, 1 } };
+    for (int32_t i = 0; i < 4; i++) {
+        entity_stop_at_edge(all[i], &fixture->terrain);
+        CHECK_NEAR(all[i]->vel.x, left[i].x, 0.0);
+        CHECK_NEAR(all[i]->vel.y, left[i].y, 0.0);
+        CHECK_NEAR(all[i]->vel.z, left[i].z, 0.0);
+    }
+}
+
 TEST_F(Ground, full_entity_pool_refuses_one_more) {
     World *world = &fixture->world;
     for (int32_t i = 0; i < MAX_ENTITIES; i++) {
