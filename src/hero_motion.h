@@ -1,0 +1,30 @@
+/* hero_motion: what others need to know of the hero's movement and nothing more: how fast she is
+ * meant to go (the settings), and how she moves at the end of a step (her gait, her clothes, the
+ * panel), which sim_hero_motion fills in. */
+#ifndef HERO_MOTION_H
+#define HERO_MOTION_H
+#include <stdbool.h>
+
+#include "vec.h"
+
+#define HERO_WALK_MPS 1.35f
+#define HERO_RUN_MPS 4.5f
+#define HERO_SPRINT_MPS 6.5f
+
+typedef struct { /* over level ground */
+    float walk_mps, run_mps;
+    float sprint_mps; /* no faster than run_mps: she does not sprint */
+} HeroPace;
+
+typedef struct {
+    Vec3 pos; /* the point on the ground (or in the air) between her feet */
+    Vec3 vel;
+    float facing_rad; /* which way she means to go or look: the head may turn there at once */
+    bool grounded;
+    Vec2 accel_mps2;   /* over the ground in this step, 1 g at most: what she leans into. A curve is
+                          in it too, as the pull to its inside. */
+    float heading_rad; /* which way her body is turned, on its way to facing_rad; when she is slow
+                          it need not be the way she goes */
+    float turn_radps;  /* how fast that turns, counter-clockwise positive */
+} HeroMotion;
+#endif

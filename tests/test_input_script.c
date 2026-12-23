@@ -18,8 +18,9 @@
 #define REPLAY_TURN_STEP 150
 #define REPLAY_JUMP_EVERY_STEPS 90
 #define REPLAY_STEPS_PER_FRAME 2
-#define MARKER_RAN_TO_X_M 59.0f /* from (48, 64): 2.5 s east at 4.5 m/s, then 2.5 s north */
-#define MARKER_RAN_TO_Y_M 75.0f
+/* from (48, 64): 2.5 s east, the first 0.8 of them in a jump on the spot, then north */
+#define MARKER_RAN_TO_X_M 53.0f
+#define MARKER_RAN_TO_Y_M 69.0f
 #define VALID_HEADER "ascii-samurai input script 1\n"
 #define UNWRITABLE_SCRIPT_PATH "build/no-such-directory/test-input.script"
 #define READ_BUFFER_CHARS 4096 /* LINE_MAX_CHARS in input_script.c */

@@ -73,7 +73,7 @@ TEST_F(Portrait, the_near_arm_is_in_front_of_the_body) {
 /* whatever order the parts are drawn in: from behind the dark ponytail, 0.2 m behind her spine,
  * covers the white shirt, 0.07 m behind it */
 TEST_F(Portrait, the_ponytail_hangs_in_front_of_the_back) {
-    fixture->sim.gait.facing_rad = PI_F / 2;
+    fixture->sim.hero.heading_rad = PI_F / 2;
     draw_her(fixture, VIEW_SIDE, (Vec3){ 60, 50, 0 }, 0);
     const Grid *grid = &fixture->out.hero;
     CellPos back = cell_of_joint(fixture, JOINT_NECK);
@@ -87,7 +87,7 @@ TEST_F(Portrait, the_ponytail_hangs_in_front_of_the_back) {
  * shoulders about as broad. */
 TEST_F(Portrait, she_has_a_waist_from_the_front) {
     HeroGait *gait = &fixture->sim.gait;
-    gait->facing_rad = -PI_F / 2;
+    fixture->sim.hero.heading_rad = -PI_F / 2;
     draw_her(fixture, VIEW_SIDE, (Vec3){ 60, 50, 0 }, 0);
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         for (int32_t i = JOINT_ELBOW; i <= JOINT_HAND; i += SIDE_COUNT) {

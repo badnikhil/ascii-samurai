@@ -43,7 +43,7 @@ screen, and S is towards you.
 | Key | Gamepad | Action | `settings.cfg` name |
 |---|---|---|---|
 | W A S D / arrows | left stick, d-pad | walk north / west / south / east | `move_north` `move_west` `move_south` `move_east` |
-| Shift | right trigger | run | `run` |
+| Shift | right trigger | run while held; tapped twice and held: sprint | `run` |
 | Space | A | jump | `jump` |
 | J | X | attack (no use yet) | `attack` |
 | K | Y | sheathe (no use yet) | `sheathe` |
@@ -117,11 +117,25 @@ on the screen at any display rate. The camera is no part of the simulation.
 She is 1.65 m tall with the proportions of a grown woman, and walks and runs by the mechanics of real legs: steps
 as long and as quick as her speed asks for, hips that vault over the standing leg when she walks and bounce on it
 when she runs, feet that stay where they are put down until they leave the ground, and a lean into every start,
-stop and turn. `walk_speed=1.35` and `run_speed=4.5` (Shift) are her speeds in m/s; the settings screen has them too.
-What is drawn is her figure in plain clothes; her real clothes, hair and face come later.
+stop and turn. What is drawn is her figure in plain clothes; her real clothes, hair and face come later.
 
 `./game --scene hero` is level ground at noon to watch her on, `./game --scene bones` the same with her skeleton
 instead of her body, the left arm and leg in red. Z twice shows her close.
+
+## How she moves
+
+She has the weight of a grown woman, 55 kg, and only what her feet can push against the ground moves her. She answers
+a key in the same step of the simulation (1/60 s), walks after half a second and runs after a second and a half. Let
+go, she stops from a walk in 0.4 s and from a run in 0.9 s. A key that is only tapped is one short step of 25 cm; tapped
+towards what is behind her it turns her on the spot. Shift held is a steady run, tapped twice and held a sprint. The
+opposite key first slows a run on its line; held, it takes her round in a bow 1.4 m wide, and at a walk she turns where
+she is. Uphill she gets slower (half her speed at 10 degrees, a quarter at 20), a slight slope down is the fastest, and
+steep ones she takes with care. Where the ground is steeper than grass holds (33 degrees) she slides. In the air
+nothing pushes her. Stones that hit her push her a little, and what she runs into feels her weight and she feels its.
+
+`walk_speed=1.35`, `run_speed=4.5` and `sprint_speed=6.5` are her speeds in m/s; the settings screen has them too, and a
+sprint no faster than the run turns it off. The full panel (F1) shows how fast she goes. `./game --scene slope --debug`
+has ramps of 10, 20, 30 and 40 degrees (F5 to F8), and key 1 throws a stone at her.
 
 ## The island
 

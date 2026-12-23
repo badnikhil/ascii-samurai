@@ -226,17 +226,16 @@ TEST_F(Game, look_ahead_changes_at_once) {
 }
 
 TEST_F(Game, her_speeds_change_at_once) {
+    const HeroPace *pace = &fixture->scene.sim.hero.pace;
     open_settings(fixture);
-    CHECK_NEAR(fixture->scene.sim.hero_pace.walk_mps, 1.35f, 0.0);
-    CHECK_NEAR(fixture->scene.sim.hero_pace.run_mps, 4.5f, 0.0);
     for (int32_t row = row_of("cells_per_metre"); row < row_of("walk_speed"); row++) {
         tap(fixture, KEY_DOWN);
     }
-    tap(fixture, KEY_RIGHT);
-    tap(fixture, KEY_DOWN);
-    tap(fixture, KEY_LEFT);
-    CHECK_NEAR(fixture->scene.sim.hero_pace.walk_mps, 1.5f, 1e-6f);
-    CHECK_NEAR(fixture->scene.sim.hero_pace.run_mps, 4.0f, 1e-6f);
+    static const Key CHANGES[] = { KEY_RIGHT, KEY_DOWN, KEY_LEFT, KEY_DOWN, KEY_RIGHT, KEY_RIGHT };
+    tap_each(fixture, CHANGES, 6);
+    CHECK_NEAR(pace->walk_mps, 1.5f, 1e-6f);
+    CHECK_NEAR(pace->run_mps, 4.0f, 1e-6f);
+    CHECK_NEAR(pace->sprint_mps, 7.0f, 1e-6f); /* and no faster */
 }
 
 TEST_F(Game, menu_shows_the_view_that_v_chose) {

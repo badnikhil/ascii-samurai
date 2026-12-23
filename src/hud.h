@@ -31,7 +31,7 @@ typedef struct { /* smoothed over 0.5 s, plus the recent work-per-frame history 
 typedef struct { /* what the panel shows that is not a timing */
     const char *renderer, *gl_version, *view_name;
     float display_period_ms; /* 1000 / display Hz: what a vsynced frame should take */
-    float cols_per_m, hero_x_m, hero_y_m;
+    float cols_per_m, hero_x_m, hero_y_m, hero_mps;
     uint32_t step, seed;
     float sim_time_s;
     int32_t entities;

@@ -18,6 +18,7 @@
 #define OVERLAP_ASLEEP_RADII 0.05f /* no body falls asleep deeper in another than this */
 #define MENDED_RADII 0.2f          /* at most this much of a radius per step */
 #define MENDING_LEGS 3             /* into a corner of two walls and along it */
+#define STEPS_OVER 0.5f /* 30 degrees: what the hero does with balls of up to 7 cm radius */
 #define NONE (-1)
 
 static void touch_neighbours(const StepContext *ctx);
@@ -32,6 +33,7 @@ static void keep_for_next_step(BodyMeetings *m);
 static void forget_loads(BodyMeetings *m);
 static Vec3 at_most(Vec3 v, float limit);
 static float press(BodyMeetings *m, Touch *t);
+static Vec3 change_of(const Mover *mover, Vec3 push_ns, float lifts);
 static void kick(BodyMeetings *m, const Touch *t, Kick by);
 static void hand_over(const StepContext *ctx);
 static void mend_overlaps(const StepContext *ctx);
@@ -61,7 +63,7 @@ void contacts_settle(const StepContext *ctx) {
         BodyId id = m->involved[i];
         Mover *mover = &m->movers[id];
         mover_store(b, id, mover);
-        mover->vel.z -= mover->inv_mass > 0 ? GRAVITY_MPS2 * ctx->dt_s : 0;
+        mover->vel.z -= mover->inv_mass_up > 0 ? GRAVITY_MPS2 * ctx->dt_s : 0;
     }
     for (int32_t i = 0; i < m->touch_count; i++) {
         Touch *t = &m->touches[i];
@@ -192,7 +194,7 @@ static void involve(Bodies *b, int32_t mover) {
 
 /* a sleeper holds like the ground until something wakes it */
 static bool gives_way(const Bodies *b, int32_t mover) {
-    return mover != b->capacity && !(b->flags[mover] & (BODY_KINEMATIC | BODY_ASLEEP));
+    return mover != b->capacity && !(b->flags[mover] & BODY_ASLEEP);
 }
 
 Mover mover_of(const Bodies *b, BodyId id) {
@@ -200,6 +202,7 @@ Mover mover_of(const Bodies *b, BodyId id) {
     return (Mover){ .vel = velocity_of(b, id),
                     .spin = { b->spin_x[id], b->spin_y[id], b->spin_z[id] },
                     .inv_mass = inv_mass,
+                    .inv_mass_up = b->flags[id] & BODY_KINEMATIC ? 0 : inv_mass,
                     .inv_inertia = inv_mass * b->roll_factor[id] / (r * r),
                     .radius_m = r };
 }
@@ -254,14 +257,25 @@ static Vec3 at_most(Vec3 v, float limit) {
     return len_sq > limit * limit ? vec3_scale(v, limit / sqrtf(len_sq)) : v;
 }
 
+/* What a push does to the speed; `lifts` is the upward part of the contact's direction at this
+ * body. One that is carried is held up and down, and it steps over what is low: a pebble under a
+ * foot, jammed against the ground, would trip it up. */
+static Vec3 change_of(const Mover *mover, Vec3 push_ns, float lifts) {
+    if (mover->inv_mass_up == 0 && lifts > STEPS_OVER) {
+        return (Vec3){ 0, 0, 0 };
+    }
+    return (Vec3){ push_ns.x * mover->inv_mass, push_ns.y * mover->inv_mass,
+                   push_ns.z * mover->inv_mass_up };
+}
+
 static void kick(BodyMeetings *m, const Touch *t, Kick by) {
     Mover *a = &m->movers[t->a], *b = &m->movers[t->b];
     Vec3 push_ns = vec3_add(vec3_scale(t->normal, by.press_ns), by.friction_ns);
     Vec3 lever = vec3_cross(t->normal, by.friction_ns); /* per metre of arm, against the spin */
     Vec3 turn_a = vec3_add(vec3_scale(lever, -a->radius_m), by.roll_nms);
     Vec3 turn_b = vec3_add(vec3_scale(lever, -b->radius_m), vec3_scale(by.roll_nms, -1));
-    a->vel = vec3_add(a->vel, vec3_scale(push_ns, a->inv_mass));
-    b->vel = vec3_sub(b->vel, vec3_scale(push_ns, b->inv_mass));
+    a->vel = vec3_add(a->vel, change_of(a, push_ns, t->normal.z));
+    b->vel = vec3_sub(b->vel, change_of(b, push_ns, -t->normal.z));
     a->spin = vec3_add(a->spin, vec3_scale(turn_a, a->inv_inertia));
     b->spin = vec3_add(b->spin, vec3_scale(turn_b, b->inv_inertia));
 }
@@ -322,6 +336,12 @@ static void hand_over(const StepContext *ctx) {
             }
             BodyId id = both[k];
             float sign = k == 0 ? 1.0f : -1.0f;
+            if (b->flags[id] & BODY_KINEMATIC) { /* its step knows no pushes */
+                Vec3 change = change_of(mover, vec3_scale(kick_ns, sign), sign * t->normal.z);
+                b->vel_x[id] += change.x;
+                b->vel_y[id] += change.y;
+                continue;
+            }
             Vec3 push = vec3_scale(kick_ns, sign * mover->inv_mass / ctx->dt_s);
             Vec3 arm = vec3_scale(t->normal, -sign * mover->radius_m);
             Vec3 twist = vec3_scale(vec3_add(vec3_cross(arm, t->friction_ns), t->roll_nms), sign);

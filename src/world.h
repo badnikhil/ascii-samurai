@@ -44,14 +44,14 @@ typedef struct { /* borrowed for a step */
 
 /* For whatever walks, also outside a World: an animal keeps an Entity of its own and steps it. One
  * step of walking and falling: around posts and walls, along water that is too deep, onto what is
- * low and flat on top, under what is over the head. Entities do not notice each other. */
+ * low and flat on top, under what is over the head. Entities do not notice each other. The speed
+ * over the ground is cut to radius_m per step, 13 m/s for the hero. */
 void entity_step(Entity *e, const EntitySurroundings *around, float dt_s);
 /* Only the way round, for a walk of one's own: out of every collider beside it, straight away from
  * the surface, and the velocity with it, so that what is left of a step goes along a wall. Several
  * rounds, because the way out of one may lead into the next. Move by less than radius_m at a time,
  * or it may come out on the far side. */
 void entity_go_around(Entity *e, const Colliders *colliders);
-void entity_set_walk(Entity *e, Vec2 direction, float speed_mps); /* direction is normalised */
 /* takes the speed that leads off the map from an entity at its edge */
 void entity_stop_at_edge(Entity *e, const Terrain *terrain);
 void entity_jump(Entity *e);             /* only when grounded */

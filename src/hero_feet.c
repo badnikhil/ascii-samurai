@@ -16,7 +16,8 @@
 #define STAND_TOES_OUT_RAD 0.21f
 #define WALK_TOES_OUT_RAD 0.10f
 #define REST_FOOT_AHEAD_M 0.07f /* the eased left foot, when she stands */
-#define AT_HOME_M 0.05f         /* a foot this near its place need not step to it */
+#define AT_HOME_M 0.05f         /* a foot this near its place need not step to it ... */
+#define AT_HOME_AHEAD_M 0.12f   /* ... nor one that is so much too far ahead or behind */
 #define AT_HOME_RAD 0.35f
 #define PUSH_MAX_M 0.22f /* a lean moves the feet this far at most against the hips */
 
@@ -43,9 +44,13 @@
 #define OVERDUE_SWING 0.9f    /* so far on its way a foot comes down though its time has jumped */
 #define LANDING_SINK_M 0.08f  /* a step is not longer than the leg reaches with the hips so low */
 #define SET_DOWN_ROUNDS 3     /* on level ground one is enough */
+#define SURE_REACH 0.99f      /* of the leg's, so that on a slope these are */
 #define TOES_ROUNDS 6         /* halvings: to 1 degree */
 #define TOES_LAST_RAD (-1.3f) /* the steepest a foot stands on its ball before it lets go */
 #define LEG_REACH_M (0.9995f * (THIGH_M + SHANK_M))
+
+/* how fast a foot in the air turns at most */
+#define FOOT_TURN_MAX_RADPS 16.0f
 #define SWING_REACH_M (0.99f * (THIGH_M + SHANK_M)) /* a leg in the air is not thrown straight */
 #define HANG_EASE_S 0.15f /* feet of a jumper come under her in this time */
 #define HANG_TUCK_M 0.16f
@@ -61,7 +66,7 @@ typedef struct {
 } Arrival;
 
 typedef struct { /* how a foot comes down */
-    float heading_rad, pitch_rad, in_s;
+    float pitch_rad, in_s;
 } Strike;
 
 static float foot_phase(const HeroGait *gait, int32_t side);
@@ -76,7 +81,10 @@ static void stay_above_ground(const GaitStep *now, Foot *foot);
 static void land(HeroGait *gait, const GaitStep *now, int32_t side, Strike strike);
 static void set_down(HeroGait *gait, const GaitStep *now, int32_t side, Vec2 at);
 static void hang_in_air(HeroGait *gait, const GaitStep *now, int32_t side);
+static float heading_down(const HeroGait *gait, const GaitStep *now, float in_s);
 static Vec3 landing_place(const HeroGait *gait, const GaitStep *now, int32_t side);
+static float way_to_rest(const HeroGait *gait, Vec2 vel);
+static Vec2 way_in(const HeroGait *gait, const GaitStep *now, float in_s);
 static Vec3 on_ground(const GaitStep *now, Vec2 at);
 static float strike_pitch(const HeroGait *gait);
 static Vec3 ankle_over(Vec3 sole, float heading_rad, float pitch_rad);
@@ -129,7 +137,10 @@ bool hero_foot_is_home(const HeroGait *gait, const GaitStep *now, int32_t side) 
     const Foot *foot = &gait->foot[side];
     Vec3 away = vec3_sub(landing_place(gait, now, side), foot->sole);
     float turned = remainderf(foot->heading_rad - gait->heading_rad, TAU_F);
-    return foot->planted && away.x * away.x + away.y * away.y < AT_HOME_M * AT_HOME_M &&
+    const Vec2 fwd = { cosf(gait->heading_rad), sinf(gait->heading_rad) };
+    const float ahead = (away.x * fwd.x + away.y * fwd.y) / AT_HOME_AHEAD_M;
+    const float aside = (away.y * fwd.x - away.x * fwd.y) / AT_HOME_M;
+    return foot->planted && ahead * ahead + aside * aside < 1 &&
            fabsf(turned) < STAND_TOES_OUT_RAD + AT_HOME_RAD;
 }
 
@@ -139,13 +150,16 @@ static float foot_phase(const HeroGait *gait, int32_t side) {
     return phase - floorf(phase);
 }
 
-/* As its heel strikes; a foot that left the ground late takes its time and is down after that. If
- * it had to leave early, a runner's takes no longer than any other step and is down before. A
- * walker's waits for its turn, unless the other foot is about to let go or has done so: then it
- * catches her. */
+/* 0 for one whose time has come while it was on its way. As its heel strikes; a foot that left the
+ * ground late takes its time and is down after that. If it had to leave early, a runner's takes no
+ * longer than any other step and is down before. A walker's waits for its turn, unless the other
+ * foot is about to let go or has done so: then it catches her. */
 static float time_to_strike(const HeroGait *gait, const GaitStep *now, int32_t side) {
     const Foot *foot = &gait->foot[side], *other = &gait->foot[1 - side];
     const float swing_left = 1 - foot->swing;
+    if (foot->swing > OVERDUE_SWING && foot_phase(gait, side) < now->stride.duty) {
+        return 0;
+    }
     const float left_s = (1 - foot_phase(gait, side)) / now->stride.rate_hz;
     const float whole_s = (1 - now->stride.duty) / now->stride.rate_hz;
     const bool falls =
@@ -225,8 +239,10 @@ static void lift(Foot *foot) {
     foot->lift_pitch_rad = foot->pitch_rad;
 }
 
+/* its stance may begin a moment later; it stays until that is over */
 static void plant(Foot *foot, Vec3 sole) {
     foot->planted = true;
+    foot->may_lift = false;
     foot->sole = sole;
     foot->ankle = ankle_over(sole, foot->heading_rad, foot->pitch_rad);
     foot->path_vel = (Vec3){ 0 };
@@ -239,15 +255,16 @@ static void swing_to_landing(HeroGait *gait, const GaitStep *now, int32_t side) 
     const float left_s = time_to_strike(gait, now, side);
     const float toes_out =
         lerpf(lerpf(STAND_TOES_OUT_RAD, WALK_TOES_OUT_RAD, gait->vigour), 0, gait->run);
-    const float heading = gait->heading_rad + side_sign(side) * toes_out;
-    const bool overdue = foot->swing > OVERDUE_SWING && foot_phase(gait, side) < now->stride.duty;
-    if (overdue || left_s <= now->dt_s) {
-        land(gait, now, side, (Strike){ heading, strike_pitch(gait), overdue ? 0 : left_s });
+    const float heading = heading_down(gait, now, left_s) + side_sign(side) * toes_out;
+    const float share = fminf(now->dt_s / fmaxf(left_s, 1e-6f), 1);
+    const float most = FOOT_TURN_MAX_RADPS * now->dt_s;
+    foot->heading_rad +=
+        clampf(remainderf(heading - foot->heading_rad, TAU_F) * share, -most, most);
+    if (left_s <= now->dt_s) {
+        land(gait, now, side, (Strike){ strike_pitch(gait), left_s });
         return;
     }
-    const float share = now->dt_s / left_s;
     foot->swing += (1 - foot->swing) * share;
-    foot->heading_rad += remainderf(heading - foot->heading_rad, TAU_F) * share;
     const Vec3 sole = landing_place(gait, now, side), vel = now->motion->vel;
     Vec3 landing = ankle_over(sole, heading, strike_pitch(gait));
     Vec3 arrival = { vel.x * ARRIVAL_SHARE, vel.y * ARRIVAL_SHARE, 0 };
@@ -271,27 +288,26 @@ static void stay_above_ground(const GaitStep *now, Foot *foot) {
  * very step, and a foot does not leap. */
 static void land(HeroGait *gait, const GaitStep *now, int32_t side, Strike strike) {
     Foot *foot = &gait->foot[side];
-    foot->heading_rad = strike.heading_rad;
     foot->pitch_rad = strike.pitch_rad;
     const Vec3 ankle = vec3_add(foot->path, vec3_scale(foot->path_vel, strike.in_s));
     set_down(gait, now, side, (Vec2){ ankle.x, ankle.y });
 }
 
 /* As near to `at` as the leg reaches from where the hips are. Where there is no ground within reach
- * the foot goes on to its next step. */
+ * the foot waits over it for the hips, which are on their way down for it. */
 static void set_down(HeroGait *gait, const GaitStep *now, int32_t side, Vec2 at) {
     Foot *foot = &gait->foot[side];
     const Vec3 hip = hero_pose_hip(&gait->body, side);
     const Vec3 over = ankle_over((Vec3){ 0, 0, 0 }, foot->heading_rad, foot->pitch_rad);
     Vec3 sole = on_ground(now, (Vec2){ at.x - over.x, at.y - over.y });
     for (int32_t i = 0; i < SET_DOWN_ROUNDS && !reaches(hip, vec3_add(sole, over)); i++) {
-        at = within((Vec2){ hip.x, hip.y }, at, level_reach(hip.z - sole.z - over.z));
+        const float reach_m = SURE_REACH * level_reach(hip.z - sole.z - over.z);
+        at = within((Vec2){ hip.x, hip.y }, at, reach_m);
         sole = on_ground(now, (Vec2){ at.x - over.x, at.y - over.y });
     }
     if (reaches(hip, vec3_add(sole, over))) {
         plant(foot, sole);
     } else {
-        lift(foot);
         pull_into_reach(gait, side);
     }
 }
@@ -317,6 +333,14 @@ static void hang_in_air(HeroGait *gait, const GaitStep *now, int32_t side) {
     pull_into_reach(gait, side);
 }
 
+/* Where she will be turned to in the middle of the time that a foot which comes down in in_s
+ * stays: it steps ahead of the turn, or it would point backwards at the end of it. */
+static float heading_down(const HeroGait *gait, const GaitStep *now, float in_s) {
+    const float then_s = in_s + 0.5f * now->stride.duty / now->stride.rate_hz;
+    const float most = fabsf(remainderf(gait->facing_rad - gait->heading_rad, TAU_F));
+    return gait->heading_rad + clampf(now->motion->turn_radps * then_s, -most, most);
+}
+
 /* The point under the ankle where the foot comes down: from where the body will be then, ahead by
  * the first part of its stance; and against the way she pushes, because to speed up she must lean
  * ahead of her feet: h a / g is where the ground's push goes through her centre of mass. */
@@ -325,23 +349,48 @@ static Vec3 landing_place(const HeroGait *gait, const GaitStep *now, int32_t sid
     const float swing_s = time_to_strike(gait, now, side);
     const float ahead_s = lerpf(WALK_STANCE_AHEAD, RUN_STANCE_AHEAD, gait->run) * now->stride.duty /
                           now->stride.rate_hz;
-    Vec2 at = { m->pos.x + m->vel.x * (swing_s + ahead_s),
-                m->pos.y + m->vel.y * (swing_s + ahead_s) };
+    const Vec2 vel = { m->vel.x, m->vel.y };
     Vec2 push = vec2_scale(gait->accel, HIP_HEIGHT_M / GRAVITY_MPS2);
     const float push_m = vec2_len(push);
-    at = vec2_sub(at, push_m > PUSH_MAX_M ? vec2_scale(push, PUSH_MAX_M / push_m) : push);
+    push = push_m > PUSH_MAX_M ? vec2_scale(push, PUSH_MAX_M / push_m) : push;
+    Vec2 ahead = vec2_sub(way_in(gait, now, swing_s + ahead_s), push);
+    const float ahead_m = vec2_len(ahead), rest_m = way_to_rest(gait, vel);
+    ahead = ahead_m > rest_m ? vec2_scale(ahead, rest_m / ahead_m) : ahead;
+    Vec2 at = { m->pos.x + ahead.x, m->pos.y + ahead.y };
     const float rest = 1 - gait->vigour;
     const float aside_m =
         side_sign(side) * lerpf(lerpf(STAND_HALF_WIDTH_M, WALK_HALF_WIDTH_M, gait->vigour),
                                 RUN_HALF_WIDTH_M, gait->run);
-    const float ahead_m = side == SIDE_LEFT ? REST_FOOT_AHEAD_M * rest : 0;
-    const Vec2 fwd = { cosf(gait->heading_rad), sinf(gait->heading_rad) };
-    at.x += fwd.x * ahead_m - fwd.y * aside_m;
-    at.y += fwd.y * ahead_m + fwd.x * aside_m;
+    const float stagger_m = side == SIDE_LEFT ? REST_FOOT_AHEAD_M * rest : 0;
+    const float heading = heading_down(gait, now, swing_s);
+    const Vec2 fwd = { cosf(heading), sinf(heading) };
+    at.x += fwd.x * stagger_m - fwd.y * aside_m;
+    at.y += fwd.y * stagger_m + fwd.x * aside_m;
     /* no further from the hip, as it will be then, than the leg reaches with the hips sunk a bit */
     const Vec3 hip = hip_in(gait, now, side, swing_s), ground = on_ground(now, at);
     const float height_m = hip.z - ground.z - ANKLE_HEIGHT_M - LANDING_SINK_M;
     return on_ground(now, within((Vec2){ hip.x, hip.y }, at, level_reach(height_m)));
+}
+
+/* How far she goes in in_s. In a curve that is a chord, half as much turned as her way will be by
+ * then; and her way turns no further than to where she wants to go. */
+static Vec2 way_in(const HeroGait *gait, const GaitStep *now, float in_s) {
+    const Vec2 vel = { now->motion->vel.x, now->motion->vel.y }, push = gait->accel;
+    if (now->speed_mps < HERO_STILL_MPS) {
+        return vec2_scale(vel, in_s);
+    }
+    const float turn_radps = (vel.x * push.y - vel.y * push.x) / vec2_dot(vel, vel);
+    const float most = fabsf(remainderf(gait->facing_rad - atan2f(vel.y, vel.x), TAU_F));
+    const float half_rad = clampf(turn_radps * in_s, -most, most) / 2;
+    const float c = cosf(half_rad) * in_s, s = sinf(half_rad) * in_s;
+    return (Vec2){ vel.x * c - vel.y * s, vel.x * s + vel.y * c };
+}
+
+/* How much further she goes while she slows down: no foot is needed beyond that. */
+static float way_to_rest(const HeroGait *gait, Vec2 vel) {
+    const float slows = -vec2_dot(gait->accel, vel); /* times her speed */
+    const float speed_mps = vec2_len(vel);
+    return slows > 0 ? speed_mps * speed_mps * speed_mps / (2 * slows) : INFINITY;
 }
 
 /* She may stand on something the terrain does not know, so the ground elsewhere is hers and the
@@ -396,11 +445,12 @@ float hero_foot_sink_wanted(const HeroGait *gait, const GaitStep *now, int32_t s
 
 /* where the hip will be if she goes on like this, before it sinks */
 static Vec3 hip_in(const HeroGait *gait, const GaitStep *now, int32_t side, float in_s) {
-    const Vec3 hip = hero_pose_hip(&gait->body, side), vel = now->motion->vel;
+    const Vec3 hip = hero_pose_hip(&gait->body, side);
+    const Vec2 way = way_in(gait, now, in_s);
     const float then = gait->phase + now->stride.rate_hz * in_s;
     const float rise_m = hero_pose_hip_height(gait, now->posture, then) -
                          hero_pose_hip_height(gait, now->posture, gait->phase);
-    return (Vec3){ hip.x + vel.x * in_s, hip.y + vel.y * in_s, hip.z + rise_m };
+    return (Vec3){ hip.x + way.x, hip.y + way.y, hip.z + rise_m };
 }
 
 /* how much lower the hip has to be; infinite when the ankle is further away than the leg is long */

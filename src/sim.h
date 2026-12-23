@@ -28,6 +28,7 @@
 /*  4 wind field */
 #include "wind.h"
 /*  5 agents decide */
+#include "hero.h"
 /*  6 bodies */
 #include "bodies.h"
 #include "colliders.h"
@@ -47,8 +48,6 @@
 /* 15 light sources */
 
 #define SIM_NO_HERO (-1)
-#define HERO_WALK_MPS 1.35f
-#define HERO_RUN_MPS 4.5f
 /* the stand-in ground: 127 m square, flat until a scene shapes it */
 #define SIM_TERRAIN_POSTS_X 128
 #define SIM_TERRAIN_POSTS_Y 128
@@ -80,10 +79,6 @@ typedef struct {
     /* 15 light sources */
 } SimConfig;
 
-typedef struct { /* how fast the hero goes */
-    float walk_mps, run_mps;
-} HeroPace;
-
 /* A Sim owns memory (the terrain's posts): never copy one. No system holds a pointer to another but
  * to the ground grid, by those that keep fields on it; sim_step hands each what it reads. */
 typedef struct Sim {
@@ -100,12 +95,12 @@ typedef struct Sim {
     WindField wind;
     /*  5 agents decide */
     int32_t hero_entity; /* index in world.ents of the body the input drives, or SIM_NO_HERO */
-    HeroPace hero_pace;
+    Hero hero;           /* what moves that body */
     /*  6 bodies */
     Colliders colliders; /* the solid things that do not move, added by whoever owns them */
     World world;
     Bodies bodies;    /* the one pool: all that moves meets in it */
-    BodyId hero_body; /* the hero as the other bodies feel her: carried along, never pushed */
+    BodyId hero_body; /* the hero as the other bodies feel her: carried along */
     Stones stones;
     /*  7 hero body */
     HeroGait gait; /* her joints; follows the hero entity, zeroed without one */
@@ -130,7 +125,7 @@ MUST_CHECK bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t
                                       int32_t posts_y);
 void sim_shutdown(Sim *sim); /* safe after a failed sim_init and when called twice */
 void sim_set_hero(Sim *sim, int32_t entity);     /* an index that is no entity means no hero */
-void sim_set_hero_pace(Sim *sim, HeroPace pace); /* HERO_WALK_MPS and HERO_RUN_MPS until then */
+void sim_set_hero_pace(Sim *sim, HeroPace pace); /* HERO_WALK_MPS and so on until then */
 void sim_place_hero(Sim *sim, Vec2 at_m); /* onto the ground there, at rest; no hero: nothing */
 void sim_step(Sim *sim, const Input *in); /* one fixed step of SIM_DT_S */
 /* clock_set_calendar, and the light of that moment with it */
@@ -142,4 +137,5 @@ uint32_t sim_step_count(const Sim *sim);
 double sim_time_s(const Sim *sim);         /* simulated real seconds since sim_init */
 const SimClock *sim_clock(const Sim *sim); /* for the calendar: time of day, day, season, year */
 const SkyLight *sim_sky(const Sim *sim);
+HeroMotion sim_hero_motion(const Sim *sim); /* zeroed without a hero */
 #endif
