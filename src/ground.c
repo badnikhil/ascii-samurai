@@ -21,9 +21,10 @@ bool ground_init(GroundGrid *grid, GroundRect extent) {
     *grid = (GroundGrid){ 0 };
     if (!extent_is_valid(extent)) {
         fprintf(stderr,
-                "ground: extent x %d..%d y %d..%d must be non-empty, tile aligned (%d cells) and "
-                "hold at most %d cells\n",
-                extent.ix0, extent.ix1, extent.iy0, extent.iy1, GROUND_TILE_CELLS, INT32_MAX);
+                "ground: extent x %d..%d y %d..%d must be non-empty, tile aligned (%d cells), at "
+                "most %d cells along an axis and %d in all\n",
+                extent.ix0, extent.ix1, extent.iy0, extent.iy1, GROUND_TILE_CELLS,
+                GROUND_MAX_AXIS_CELLS, INT32_MAX);
         return false;
     }
     grid->origin_ix = extent.ix0;
@@ -124,7 +125,9 @@ static bool extent_is_valid(GroundRect extent) {
     int64_t cols = (int64_t)extent.ix1 - extent.ix0, rows = (int64_t)extent.iy1 - extent.iy0;
     bool aligned = extent.ix0 % GROUND_TILE_CELLS == 0 && extent.iy0 % GROUND_TILE_CELLS == 0 &&
                    cols % GROUND_TILE_CELLS == 0 && rows % GROUND_TILE_CELLS == 0;
-    return aligned && cols > 0 && rows > 0 && cols * rows <= INT32_MAX;
+    bool fits =
+        cols <= GROUND_MAX_AXIS_CELLS && rows <= GROUND_MAX_AXIS_CELLS && cols * rows <= INT32_MAX;
+    return aligned && cols > 0 && rows > 0 && fits;
 }
 
 /* brings the tiles that rect touches from their own time up to until_s; from here on they count as

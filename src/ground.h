@@ -21,7 +21,7 @@
  * Only the active rect is stepped, so a write anywhere else (a crater from a far stone, the trail
  * of a deer) lands on a tile that is behind the calendar, and the tile's next catch_up would age
  * the new value by the whole sleep. Every write that is not a walk over the active rect therefore
- * takes its rectangle from ground_prepare_write:
+ * takes its rectangle from ground_prepare_write (and a read of sleeping ground is that old):
  *
  *     const GroundRect rect = ground_prepare_write(grid, ground_rect_covering(min, max));
  *
@@ -49,7 +49,8 @@ enum {
     GROUND_ACTIVE_COLS = GROUND_ACTIVE_TILES_X * GROUND_TILE_CELLS,
     GROUND_ACTIVE_ROWS = GROUND_ACTIVE_TILES_Y * GROUND_TILE_CELLS,
     GROUND_MAX_LAYERS = 24,
-    GROUND_FIELD_ALIGN_BYTES = 64 /* a cache line */
+    GROUND_MAX_AXIS_CELLS = 1 << 24, /* a float counts cells exactly up to here (4194 km) */
+    GROUND_FIELD_ALIGN_BYTES = 64    /* a cache line */
 };
 
 typedef struct {
@@ -93,7 +94,8 @@ typedef struct {
     float sw, se, nw, ne;
 } GroundCorners;
 
-/* extent: the world cells the grid stores; non-empty, each edge a multiple of GROUND_TILE_CELLS */
+/* extent: the world cells the grid stores; non-empty, each edge a multiple of GROUND_TILE_CELLS,
+ * at most GROUND_MAX_AXIS_CELLS along an axis and INT32_MAX in all */
 MUST_CHECK bool ground_init(GroundGrid *grid, GroundRect extent);
 void ground_shutdown(GroundGrid *grid);
 /* false when GROUND_MAX_LAYERS are registered already or the layer has no catch_up */

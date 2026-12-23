@@ -7,8 +7,7 @@
 #include "ground.h"
 
 #define EPS 1e-4f
-#define MARGIN_EPS_M 1e-3f        /* float rounding of the focus at a tile edge */
-#define ACTIVE_MIN_MARGIN_M 22.0f /* half of 48 m less half a tile */
+#define CENTRE_LIMIT_M 2.001f /* half a tile, and the float rounding of the focus at its edge */
 #define ASLEEP_STEPS 600
 #define WALK_STEPS 600   /* a multiple of 3 */
 #define EXACT_DT_S 0.25f /* a power of two, so sums of it are exact */
@@ -38,7 +37,7 @@ static int32_t test_floor_matches_floorf(void);
 static int32_t test_cell_of_and_centre_round_trip(void);
 static int32_t test_index_at_clamps_to_the_edge_cell(void);
 static int32_t test_rect_covering_holds_both_corners(void);
-static int32_t test_active_rect_has_fixed_size_and_margin(void);
+static int32_t test_active_rect_is_centred_on_the_focus(void);
 static int32_t test_active_rect_moves_one_tile_at_a_time(void);
 static int32_t test_clip_keeps_the_stored_part(void);
 static int32_t test_clip_off_the_grid_is_empty(void);
@@ -69,7 +68,7 @@ static uint32_t hash_after_walk(Vec2 turn_at);
 int32_t test_ground_run(void) {
     return test_index_is_a_row_major_bijection() + test_floor_matches_floorf() +
            test_cell_of_and_centre_round_trip() + test_index_at_clamps_to_the_edge_cell() +
-           test_rect_covering_holds_both_corners() + test_active_rect_has_fixed_size_and_margin() +
+           test_rect_covering_holds_both_corners() + test_active_rect_is_centred_on_the_focus() +
            test_active_rect_moves_one_tile_at_a_time() + test_clip_keeps_the_stored_part() +
            test_clip_off_the_grid_is_empty() + test_bilinear_reproduces_a_plane() +
            test_bilinear_clamps_to_the_edge() + test_sample_types_agree() +
@@ -167,10 +166,9 @@ static int32_t test_rect_covering_holds_both_corners(void) {
     return failures;
 }
 
-static int32_t test_active_rect_has_fixed_size_and_margin(void) {
+static int32_t test_active_rect_is_centred_on_the_focus(void) {
     int32_t failures = 0;
-    bool fixed_size = true, tile_aligned = true, has_margin = true;
-    const float limit_m = ACTIVE_MIN_MARGIN_M - MARGIN_EPS_M;
+    bool fixed_size = true, tile_aligned = true, centred = true;
     for (float x = -70.0f; x < 70.0f; x += 0.37f) {
         Vec2 focus = { x, x * 0.61f - 9.0f };
         GroundRect rect = ground_active_rect(focus);
@@ -178,15 +176,14 @@ static int32_t test_active_rect_has_fixed_size_and_margin(void) {
                      rect.iy1 - rect.iy0 == GROUND_ACTIVE_ROWS;
         tile_aligned =
             tile_aligned && rect.ix0 % GROUND_TILE_CELLS == 0 && rect.iy0 % GROUND_TILE_CELLS == 0;
-        float west_m = focus.x - (float)rect.ix0 * GROUND_CELL_M;
-        float east_m = (float)rect.ix1 * GROUND_CELL_M - focus.x;
-        float south_m = focus.y - (float)rect.iy0 * GROUND_CELL_M;
-        float north_m = (float)rect.iy1 * GROUND_CELL_M - focus.y;
-        has_margin = has_margin && fminf(fminf(west_m, east_m), fminf(south_m, north_m)) >= limit_m;
+        const float centre_x_m = (float)(rect.ix0 + rect.ix1) * 0.5f * GROUND_CELL_M;
+        const float centre_y_m = (float)(rect.iy0 + rect.iy1) * 0.5f * GROUND_CELL_M;
+        centred = centred && fabsf(focus.x - centre_x_m) <= CENTRE_LIMIT_M &&
+                  fabsf(focus.y - centre_y_m) <= CENTRE_LIMIT_M;
     }
     CHECK(fixed_size, "the active rect is always 256 x 192 cells");
     CHECK(tile_aligned, "the active rect starts on a tile corner");
-    CHECK(has_margin, "the focus keeps at least 22 m to every edge");
+    CHECK(centred, "the focus is within half a tile of the centre, so 22 m or more inside");
     return failures;
 }
 
@@ -335,11 +332,12 @@ static int32_t test_sample_types_agree(void) {
 static int32_t test_init_rejects_a_bad_extent(void) {
     int32_t failures = 0;
     GroundGrid grid;
-    puts("  (the four \"ground: extent\" lines are the rejections under test)");
+    puts("  (the five \"ground: extent\" lines are the rejections under test)");
     CHECK(!ground_init(&grid, (GroundRect){ 0, 0, 100, 64 }), "a width that is not whole tiles");
     CHECK(!ground_init(&grid, (GroundRect){ 8, 0, 72, 64 }), "an origin off the tile corners");
     CHECK(!ground_init(&grid, (GroundRect){ 0, 0, 0, 64 }), "an empty extent");
     CHECK(!ground_init(&grid, (GroundRect){ 0, 0, 1 << 20, 1 << 20 }), "more cells than an index");
+    CHECK(!ground_init(&grid, (GroundRect){ 0, 0, 1 << 25, 16 }), "an axis past a float's cells");
     return failures;
 }
 
@@ -566,6 +564,18 @@ static int32_t test_hash_is_repeatable_and_sees_the_path(void) {
     uint32_t other_path = hash_after_walk((Vec2){ 32.0f, -8.0f });
     CHECK(first == again, "the same walk gives the same ground hash");
     CHECK(first != other_path, "a different walk gives a different ground hash");
+    GroundGrid grid;
+    if (!ground_init(&grid, WIDE_EXTENT)) {
+        CHECK(false, "ground_init");
+        return failures;
+    }
+    const uint32_t untouched = ground_hash(&grid);
+    grid.active.ix1++;
+    CHECK(ground_hash(&grid) != untouched, "the hash covers the active rect");
+    grid.active.ix1--;
+    grid.tile_current_at_s[WIDE_TILES - 1] = 1.0;
+    CHECK(ground_hash(&grid) != untouched, "and every tile clock, down to the last");
+    ground_shutdown(&grid);
     return failures;
 }
 
