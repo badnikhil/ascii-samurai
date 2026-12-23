@@ -60,7 +60,7 @@ TEST(every_scene_ends_in_the_same_state_twice) {
 
 static bool all_finite(const Scene *scene) {
     const World *world = &scene->sim.world;
-    bool finite = isfinite(scene->camera.look_at.x) && isfinite(scene->camera.look_at.y);
+    bool finite = isfinite(scene->camera.now.slip_m.x) && isfinite(scene->camera.now.ground_m);
     for (int32_t i = 0; i < world->nents; i++) {
         const Entity *e = &world->ents[i];
         finite = finite && isfinite(e->pos.x) && isfinite(e->pos.y) && isfinite(e->pos.z) &&

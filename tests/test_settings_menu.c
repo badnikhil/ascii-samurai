@@ -22,6 +22,7 @@ TEST(rows_read_in_a_players_words) {
     s.view = VIEW_SIDE;
     CHECK(strcmp(settings_view(&s, row_of("view")).value, "side") == 0);
     CHECK(strcmp(settings_view(&s, row_of("fullscreen")).value, "on") == 0);
+    CHECK(strcmp(settings_view(&s, row_of("look_ahead")).value, "10 %") == 0);
     CHECK(strcmp(settings_view(&s, row_of("seed")).value, "7") == 0);
 }
 

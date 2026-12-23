@@ -36,6 +36,8 @@ static const SceneDef WINTER_NOON = {
     .key_names = { NULL, "snow" },
 };
 
+static float marker_x(const App *app);
+
 FIXTURE(Window, window_setup, window_teardown)
 
 TEST_F(Window, escape_stops_and_dims_the_world_and_shows_the_menu) {
@@ -52,6 +54,11 @@ TEST_F(Window, escape_stops_and_dims_the_world_and_shows_the_menu) {
     CHECK(dim_of_the_world(app) > 0.0f);
     CHECK(hud_shows(app, "PAUSED"));
     glr_shutdown();
+}
+
+/* not only from the first frame of the window loop, so that stills have it too */
+TEST_F(Window, game_starts_with_the_look_ahead_of_the_settings) {
+    CHECK_NEAR(fixture->app->scene.camera.look_ahead, 0.10f, 1e-6f);
 }
 
 TEST_F(Window, f11_and_the_setting_switch_the_window) {
@@ -119,12 +126,12 @@ TEST(small_picture_gets_the_small_overlay_cells) {
 TEST(printed_hash_covers_every_grid_of_the_picture) {
     ViewOut out;
     REQUIRE(view_out_init(&out, 4, 4));
-    Grid *grids[] = { &out.world, &out.fine, &out.sky };
-    uint32_t before = picture_hash(&out);
-    for (int32_t i = 0; i < 3; i++) {
+    Grid *grids[] = { &out.world, &out.fine, &out.hero, &out.sky };
+    uint32_t before = view_out_hash(&out);
+    for (int32_t i = 0; i < 4; i++) {
         grid_put(grids[i], (CellPos){ 1, 1 }, cell_of('#', (Rgb){ 9, 9, 9 }));
-        CHECK(picture_hash(&out) != before);
-        before = picture_hash(&out);
+        CHECK(view_out_hash(&out) != before);
+        before = view_out_hash(&out);
     }
     view_out_free(&out);
 }
@@ -165,7 +172,7 @@ TEST_F(Window, without_debug_the_debug_keys_do_nothing) {
     press_hour_pause_and_place(fixture->app);
     CHECK_INT(sim_step_count(&fixture->app->scene.sim), 4);
     CHECK_NEAR(clock_hour(sim_clock(&fixture->app->scene.sim)), 6, 0.01);
-    CHECK_NEAR(fixture->app->scene.camera.look_at.x, 48, 0.01);
+    CHECK_NEAR(marker_x(fixture->app), 48, 0.01);
     CHECK(!hud_shows(fixture->app, "F6"));
     glr_shutdown();
 }
@@ -176,7 +183,7 @@ TEST_F(Window, with_debug_they_work_and_the_panel_names_them) {
     press_hour_pause_and_place(fixture->app);
     CHECK_INT(sim_step_count(&fixture->app->scene.sim), 2);
     CHECK_NEAR(clock_hour(sim_clock(&fixture->app->scene.sim)), 7, 0.01);
-    CHECK_NEAR(fixture->app->scene.camera.look_at.x, 64, 0.01);
+    CHECK_NEAR(marker_x(fixture->app), 64, 0.01);
     CHECK(hud_shows(fixture->app, "PAUSED"));
     CHECK(hud_shows(fixture->app, "F5 start   F6 hill top   F7 south-west edge"));
     CHECK(hud_shows(fixture->app, "P pause   . one step"));
@@ -368,4 +375,8 @@ static bool hud_shows(const App *app, const char *text) {
 
 static bool window_is_fullscreen(void) {
     return (SDL_GetWindowFlags(SDL_GL_GetCurrentWindow()) & SDL_WINDOW_FULLSCREEN) != 0;
+}
+
+static float marker_x(const App *app) {
+    return app->scene.sim.world.ents[app->scene.marker].pos.x;
 }

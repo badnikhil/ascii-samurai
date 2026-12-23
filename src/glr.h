@@ -15,7 +15,7 @@
 #include "rgbf.h"
 #include "vec.h"
 
-#define GLR_MAX_LAYERS 6 /* in use: world, figures, sky, panel */
+#define GLR_MAX_LAYERS 6 /* in use: world, figures, hero, sky, panel */
 
 typedef struct {
     int32_t cw, ch;

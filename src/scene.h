@@ -7,6 +7,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "camera.h"
 #include "eye.h"
 #include "ground_debug.h"
 #include "input.h"
@@ -28,7 +29,7 @@ typedef struct {
 typedef struct {
     const SceneDef *def;
     Sim sim;
-    Camera camera;
+    CameraRig camera;
     Eye eye;        /* adapts to the light, like the camera follows the marker */
     int32_t marker; /* entity index */
     ViewKind view;
@@ -46,6 +47,8 @@ void scene_step(Scene *s, const Input *in);
 /* what the picture shows from now on. Called every frame; a zoom other than the present one is
  * also the new default stage of Z. */
 void scene_set_display(Scene *s, ViewKind view, float cells_per_metre);
+/* how far back from the middle the hero stands while she runs; none in a new scene */
+void scene_set_look_ahead(Scene *s, int32_t percent_of_screen);
 /* a display frame's share of the simulation: `steps` steps, each on its own Input from `input` */
 void scene_run_steps(Scene *s, InputState *input, int32_t steps);
 /* another day and time of day at once, with eyes used to its light */

@@ -8,6 +8,7 @@ static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, w
 /* what the time scale key cycles through: real time, the default, a game day in 2.4 minutes */
 static const float TIME_SCALES[TIME_SCALE_COUNT] = { 1.0f, CLOCK_TIME_SCALE_DEFAULT, 600.0f };
 
+static CameraShot shot_of(const Scene *s, float alpha, const Grid *world_grid);
 static Camera map_camera(const Terrain *t, int32_t screen_rows);
 static void go_to_place(Scene *s, int32_t place);
 static void apply_view_keys(Scene *s, const Input *in);
@@ -31,7 +32,7 @@ bool scene_init(Scene *s, const SceneConfig *config) {
     s->marker = world_add_entity(&s->sim.world, (Vec3){ 0 }, MARKER_RADIUS_M, MARKER_HEIGHT_M);
     sim_set_hero(&s->sim, s->marker);
     s->def->setup(&s->sim);
-    s->camera = (Camera){ .cells_per_metre = config->cells_per_metre };
+    s->camera = (CameraRig){ .cells_per_metre = config->cells_per_metre };
     s->base_cells_per_metre = config->cells_per_metre;
     s->view = config->view;
     s->eye = eye_used_to(sim_sky(&s->sim));
@@ -51,8 +52,7 @@ void scene_step(Scene *s, const Input *in) {
     apply_debug_keys(s, in);
     sim_step(&s->sim, in);
     const Entity *m = &s->sim.world.ents[s->marker];
-    float ground_m = terrain_height(&s->sim.terrain, m->pos.x, m->pos.y);
-    camera_follow(&s->camera, (Vec3){ m->pos.x, m->pos.y, ground_m }, SIM_DT_S);
+    camera_step(&s->camera, s->view, &s->sim.terrain, m);
     eye_step(&s->eye, sim_sky(&s->sim), SIM_DT_S);
     /* also while it is hidden, so that showing the layer never shows a seam */
     ground_debug_stain(&s->ground_debug, (Vec2){ m->pos.x, m->pos.y });
@@ -60,12 +60,18 @@ void scene_step(Scene *s, const Input *in) {
 }
 
 void scene_set_display(Scene *s, ViewKind view, float cells_per_metre) {
-    s->view = view;
     if (s->camera.cells_per_metre != cells_per_metre) {
         s->zoom = 0;
         s->base_cells_per_metre = cells_per_metre;
-        s->camera.cells_per_metre = cells_per_metre;
+        camera_cut_to(&s->camera, view, cells_per_metre);
+    } else if (s->view != view) {
+        camera_cut_to(&s->camera, view, s->camera.cells_per_metre);
     }
+    s->view = view;
+}
+
+void scene_set_look_ahead(Scene *s, int32_t percent_of_screen) {
+    s->camera.look_ahead = (float)percent_of_screen / 100;
 }
 
 void scene_run_steps(Scene *s, InputState *input, int32_t steps) {
@@ -86,15 +92,26 @@ GlrGrade scene_grade(const Scene *s, NightMode night) {
 }
 
 void scene_draw(const Scene *s, float alpha, ViewOut *out) {
-    Vec3 focus = entity_at(&s->sim.world.ents[s->marker], alpha);
-    Camera map = map_camera(&s->sim.terrain, out->world.rows);
+    CameraShot shot = shot_of(s, alpha, &out->world);
+    Camera camera = camera_view(&s->camera, &shot);
+    Camera after_zoom = camera_view_after_zoom(&s->camera, &shot);
+    if (s->map) {
+        camera = after_zoom = map_camera(&s->sim.terrain, out->world.rows);
+    }
     ViewScene scene = { .sim = &s->sim,
-                        .camera = s->map ? &map : &s->camera,
+                        .camera = &camera,
                         .alpha = alpha,
-                        .focus = focus,
+                        .focus = shot.hero,
                         .ground_debug = s->show_ground_debug && !s->map ? &s->ground_debug : NULL,
                         .debug_layers = s->map ? 0 : s->def->debug_layers };
-    view_draw(s->map ? VIEW_TOPDOWN : s->view, &scene, out);
+    view_draw_gliding(s->map ? VIEW_TOPDOWN : s->view, &scene, &after_zoom, out);
+}
+
+/* the grid has a spare column and row that are not on the screen */
+static CameraShot shot_of(const Scene *s, float alpha, const Grid *world_grid) {
+    return (CameraShot){ s->view, alpha, entity_at(&s->sim.world.ents[s->marker], alpha),
+                         (float)(world_grid->cols - 1),
+                         (float)(world_grid->rows - 1) * CELL_ASPECT };
 }
 
 /* over the middle of the ground, so far out that its whole north-south length fits */
@@ -113,8 +130,7 @@ void scene_script(const Scene *s, Input *in) {
 /* the camera jumps along, instead of travelling there */
 static void go_to_place(Scene *s, int32_t place) {
     sim_place_hero(&s->sim, s->def->places[place].at_m);
-    s->camera.look_at = s->sim.world.ents[s->marker].pos;
-    s->camera.prev_look_at = s->camera.look_at;
+    camera_come_to_rest(&s->camera, s->view, s->sim.world.ents[s->marker].pos.z);
 }
 
 static void apply_view_keys(Scene *s, const Input *in) {
@@ -126,7 +142,7 @@ static void apply_view_keys(Scene *s, const Input *in) {
     }
     if (in->pressed[ACT_ZOOM]) {
         s->zoom = (s->zoom + 1) % ZOOM_STEPS;
-        s->camera.cells_per_metre = s->base_cells_per_metre * ZOOM_FACTOR[s->zoom];
+        camera_glide_to_zoom(&s->camera, s->base_cells_per_metre * ZOOM_FACTOR[s->zoom]);
     }
 }
 

@@ -17,6 +17,7 @@
 #define SPOTS 40
 
 static void beach(Sim *sim, Vec2 rise);
+static void look_at_her_at(Scene *scene, Vec3 at, float cells_per_metre);
 static Cell cell_at(const Grid *g, int32_t col, int32_t row);
 static bool is_glyph(Cell cell, char glyph);
 
@@ -83,8 +84,7 @@ TEST(side_stars_never_show_through_land_or_sea) {
     for (int32_t spot = 0; spot < SPOTS; spot++) {
         float x_m = hash_unit(spot, 2, 0) * t->last_x_m, y_m = hash_unit(spot, 3, 0) * t->last_y_m;
         Vec3 at = { x_m, y_m, fmaxf(terrain_height(t, x_m, y_m), -1) }; /* in the sea: afloat */
-        scene.camera = (Camera){ at, at, CPM };
-        scene.sim.world.ents[scene.marker].pos = scene.sim.world.ents[scene.marker].prev = at;
+        look_at_her_at(&scene, at, CPM);
         scene_draw(&scene, 1, &out);
         for (int32_t col = 0; col < out.world.cols; col++) {
             int32_t row = 0;
@@ -179,14 +179,12 @@ TEST(topdown_island_has_no_holes) {
         float x_m = hash_unit(spot, 0, 0) * t->last_x_m, y_m = hash_unit(spot, 1, 0) * t->last_y_m;
         Vec3 at = { x_m, y_m, terrain_height(t, x_m, y_m) };
         float cells_per_metre = (float)(8 << spot % 3);
-        scene.camera = (Camera){ at, at, cells_per_metre };
-        scene.sim.world.ents[scene.marker].pos = scene.sim.world.ents[scene.marker].prev = at;
+        look_at_her_at(&scene, at, cells_per_metre);
         scene.map = spot == SPOTS;
         scene_draw(&scene, 1, &out);
         for (int32_t i = 0; i < out.world.cols * out.world.rows; i++) {
-            bool covered =
-                out.fine.cells[i / out.world.cols * 2 * out.fine.cols + i % out.world.cols * 2]
-                    .glyph != GLYPH_NONE;
+            int32_t fine_cell = i / out.world.cols * 2 * out.fine.cols + i % out.world.cols * 2;
+            bool covered = out.fine.depth_m[fine_cell] < DEPTH_FAR_M; /* by a figure or by her */
             holes += out.world.cells[i].glyph == GLYPH_NONE && !covered;
         }
     }
@@ -205,6 +203,13 @@ static void beach(Sim *sim, Vec2 rise) {
     }
     t->sea_level_m = 0;
     terrain_update_height_bounds(t);
+}
+
+static void look_at_her_at(Scene *scene, Vec3 at, float cells_per_metre) {
+    Entity *marker = &scene->sim.world.ents[scene->marker];
+    marker->pos = marker->prev = at;
+    scene->camera.cells_per_metre = cells_per_metre;
+    camera_come_to_rest(&scene->camera, scene->view, at.z);
 }
 
 static Cell cell_at(const Grid *g, int32_t col, int32_t row) {

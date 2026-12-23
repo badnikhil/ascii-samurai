@@ -97,7 +97,7 @@ static void fill_height_row(PostRows *posts, int32_t row, float *out_heights);
 static void load_posts(PostRows *posts, int32_t near_post);
 static void fill_post_row(const PostRows *posts, int32_t post, float *out_heights);
 static void draw_ground_row(const GroundPass *pass, int32_t row);
-static void draw_entities(const World *w, const ViewFrame *f, Grid *fine);
+static void draw_entities(const Sim *sim, const ViewFrame *f, ViewOut *out);
 
 void view_topdown_frame(ViewFrame *f, Vec3 look_at) {
     GridSnap row = grid_snap(-(look_at.y + look_at.z * OBLIQUE_Z) * f->rpm);
@@ -131,7 +131,7 @@ void view_topdown_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *
     }
     /*  5 agents decide */
     /*  6 bodies */
-    draw_entities(&scene->sim->world, frame, &out->fine);
+    draw_entities(scene->sim, frame, out);
     stones_draw_topdown(&scene->sim->stones, &scene->sim->bodies, frame, out);
     colliders_draw_topdown(&scene->sim->colliders, &scene->sim->terrain, frame, out);
     /*  7 hero body */
@@ -356,10 +356,13 @@ static void draw_ground_row(const GroundPass *pass, int32_t row) {
     }
 }
 
-static void draw_entities(const World *w, const ViewFrame *f, Grid *fine) {
+static void draw_entities(const Sim *sim, const ViewFrame *f, ViewOut *out) {
+    const World *w = &sim->world;
+    const ViewFrame hero_frame = view_hero_frame(f);
     for (int32_t i = 0; i < w->nents; i++) {
         const Entity *e = &w->ents[i];
+        bool hero = i == sim->hero_entity;
         FigureBox box = { entity_at(e, f->alpha), e->radius_m, e->height_m, 1, 0, FIGURE_PERSON };
-        draw_figure_box(fine, f, box);
+        draw_figure_box(hero ? &out->hero : &out->fine, hero ? &hero_frame : f, box);
     }
 }

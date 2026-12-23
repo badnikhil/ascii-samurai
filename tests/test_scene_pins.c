@@ -89,9 +89,9 @@ TEST_F(Pins, a_prop_is_drawn_where_it_stands_and_a_plain_collider_is_not) {
     REQUIRE(colliders_init(&lone, 4));
     Shape wall = shape_wall(at, (Vec2){ 0.1f, 1 }, 1);
     ColliderId plain = colliders_add(&lone, &wall, &SURFACE_WOOD);
-    ViewScene scene = {
-        .sim = sim, .camera = &fixture->scene.camera, .alpha = 1, .focus = { 48, 62, 0 }
-    }; /* in front of it: no ghost */
+    const Vec3 focus = { 48, 62, 0 }; /* in front of it: no ghost */
+    const Camera camera = { focus, focus, CELLS_PER_METRE };
+    ViewScene scene = { .sim = sim, .camera = &camera, .alpha = 1, .focus = focus };
     for (int32_t view = 0; view < VIEW_KIND_COUNT; view++) {
         ViewFrame frame = view_frame_make((ViewKind)view, &scene, &fixture->out.world);
         void (*draw)(const Colliders *, const Terrain *, const ViewFrame *, ViewOut *) =

@@ -531,9 +531,9 @@ TEST_F(SmallSims, hero_stands_still_where_a_post_and_deep_water_close_the_way) {
     CHECK(hero->pos.y > 7);
 }
 
-/* Set down where the bed is 2 m too deep and all but level, the nearest place to stand is a
- * kilometre off: she is not taken there. */
-TEST_F(SmallSims, deep_water_over_a_level_bed_does_not_throw_the_hero_about) {
+/* Set down where the water is 2 m too deep, the nearest place to stand is 8 m up the bed: she is
+ * not taken there in one step. */
+TEST_F(SmallSims, a_hero_set_down_in_the_deep_is_not_thrown_ashore) {
     Sim *sim = &fixture->sim;
     for (int32_t i = 0; i < SMALL_POSTS_X * SMALL_POSTS_Y; i++) {
         sim->terrain.height[i] = -3.1f - 0.25f * ((float)(i % SMALL_POSTS_X) - FLAT_X_M);

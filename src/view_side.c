@@ -42,7 +42,7 @@ static int32_t draw_sea_column(const ViewFrame *f, Grid *g, int32_t col, float s
 static void draw_land_behind(const Terrain *t, const ViewFrame *f, ViewOut *out);
 static void draw_column(const ViewFrame *f, Grid *g, CellPos surface, char glyph);
 static FlaggedCell solid(char glyph, Rgb colour);
-static void draw_entities(const World *w, const ViewFrame *f, Grid *fine);
+static void draw_entities(const Sim *sim, const ViewFrame *f, ViewOut *out);
 static char surface_glyph(float slope);
 
 void view_side_frame(ViewFrame *f, Vec3 look_at) {
@@ -76,7 +76,7 @@ void view_side_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out
     }
     /*  5 agents decide */
     /*  6 bodies */
-    draw_entities(&scene->sim->world, frame, &out->fine);
+    draw_entities(scene->sim, frame, out);
     stones_draw_side(&scene->sim->stones, &scene->sim->bodies, frame, out);
     colliders_draw_side(&scene->sim->colliders, &scene->sim->terrain, frame, out);
     /*  7 hero body */
@@ -174,11 +174,14 @@ static FlaggedCell solid(char glyph, Rgb colour) {
     return (FlaggedCell){ cell_of(glyph, colour), CELL_SOLID };
 }
 
-static void draw_entities(const World *w, const ViewFrame *f, Grid *fine) {
+static void draw_entities(const Sim *sim, const ViewFrame *f, ViewOut *out) {
+    const World *w = &sim->world;
+    const ViewFrame hero_frame = view_hero_frame(f);
     for (int32_t i = 0; i < w->nents; i++) {
         const Entity *e = &w->ents[i];
+        bool hero = i == sim->hero_entity;
         FigureBox box = { entity_at(e, f->alpha), e->radius_m, e->height_m, 1, 0, FIGURE_PERSON };
-        draw_figure_box_in_slab(fine, f, box);
+        draw_figure_box_in_slab(hero ? &out->hero : &out->fine, hero ? &hero_frame : f, box);
     }
 }
 
