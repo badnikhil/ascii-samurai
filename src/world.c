@@ -2,6 +2,8 @@
 
 #include <string.h>
 
+#include "fnv.h"
+
 #define HILL_CENTRE_X_M 64.0f
 #define HILL_CENTRE_Y_M 64.0f
 #define HILL_HEIGHT_M 2.5f
@@ -9,6 +11,7 @@
 
 static void terrain_init_hill(Terrain *t);
 static void entity_step(Entity *e, const Terrain *t, float dt_s);
+static uint32_t entity_hash(uint32_t hash, const Entity *e);
 
 void world_init(World *w, uint32_t seed) {
     memset(w, 0, sizeof *w);
@@ -30,6 +33,16 @@ void world_step(World *w, float dt_s) {
         entity_step(&w->ents[i], &w->terrain, dt_s);
     }
     w->step++;
+}
+
+uint32_t world_hash(const World *w) {
+    uint32_t hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, &w->terrain.height, sizeof w->terrain.height);
+    hash = fnv1a_bytes(hash, &w->nents, sizeof w->nents);
+    for (int32_t i = 0; i < w->nents; i++) {
+        hash = entity_hash(hash, &w->ents[i]);
+    }
+    hash = fnv1a_bytes(hash, &w->rng.state, sizeof w->rng.state);
+    return fnv1a_bytes(hash, &w->step, sizeof w->step);
 }
 
 void entity_set_walk(Entity *e, Vec2 direction, float speed_mps) {
@@ -72,4 +85,14 @@ static void entity_step(Entity *e, const Terrain *t, float dt_s) {
         e->vel.z = 0;
         e->grounded = true;
     }
+}
+
+/* field by field: the bytes after `grounded` are padding */
+static uint32_t entity_hash(uint32_t hash, const Entity *e) {
+    hash = fnv1a_bytes(hash, &e->pos, sizeof e->pos);
+    hash = fnv1a_bytes(hash, &e->prev, sizeof e->prev);
+    hash = fnv1a_bytes(hash, &e->vel, sizeof e->vel);
+    hash = fnv1a_bytes(hash, &e->radius_m, sizeof e->radius_m);
+    hash = fnv1a_bytes(hash, &e->height_m, sizeof e->height_m);
+    return fnv1a_bytes(hash, &e->grounded, sizeof e->grounded);
 }

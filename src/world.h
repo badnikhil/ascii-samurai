@@ -41,6 +41,7 @@ typedef struct {
 void world_init(World *w, uint32_t seed);
 int32_t world_add_entity(World *w, Vec3 pos, float radius_m, float height_m); /* -1 when full */
 void world_step(World *w, float dt_s);
+uint32_t world_hash(const World *w); /* every field: terrain, entities, rng state, step */
 void entity_set_walk(Entity *e, Vec2 direction, float speed_mps); /* direction is normalised */
 void entity_jump(Entity *e);                                      /* only when grounded */
 
