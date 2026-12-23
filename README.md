@@ -51,20 +51,21 @@ screen, and S is towards you.
 
 A tap acts once and a held key does not repeat, at any display rate.
 
-To rebind, add `key_<name>=<key>[,<key>...]` lines to `settings.cfg`, for example `key_jump=j,pad_a`. The
-listed keys replace the action's keys, a key taken from another action leaves that action without it,
-and `none` leaves an action without keys. A key line that cannot be read prints a warning with
-its line number and that action keeps its default keys; the game still starts. Keys are named for their place on a US keyboard: `a`..`z`,
-`0`..`9`, `f1`..`f12`, `space tab escape enter backspace lshift rshift lctrl rctrl lalt ralt up down left
-right comma period slash semicolon quote lbracket rbracket minus equals backslash grave`, and on a
-gamepad `pad_a pad_b pad_x pad_y pad_back pad_start pad_lstick pad_rstick pad_lshoulder pad_rshoulder
-pad_up pad_down pad_left pad_right pad_ltrigger pad_rtrigger`. `pad_deadzone=0.24` is the part of the
-stick's travel that reads as centred (0 to 0.9).
+To rebind, add `key_<name>=<key>[,<key>...]` lines to `settings.cfg`, for example `key_jump=j,pad_a`.
+The listed keys replace the action's keys, a key taken from another action leaves that action without
+it, and `none` leaves an action without keys. A key line that cannot be read prints a warning with its
+line number and that action keeps its default keys; the game still starts. Keys are named for their
+place on a US keyboard: `a`..`z`, `0`..`9`, `f1`..`f12`, `space tab escape enter backspace lshift rshift
+lctrl rctrl lalt ralt up down left right comma period slash semicolon quote lbracket rbracket minus
+equals backslash grave`, and on a gamepad `pad_a pad_b pad_x pad_y pad_back pad_start pad_lstick
+pad_rstick pad_lshoulder pad_rshoulder pad_up pad_down pad_left pad_right pad_ltrigger pad_rtrigger`.
+`pad_deadzone=0.24` is the part of the stick's travel that reads as centred (0 to 0.9).
 
 ## Test, bench, stills
 
-    make test       # per-module checks, both views' determinism hash, a GL picture check;
-                    # runs under the release build AND the address/undefined sanitizer build
+    make test       # per-module checks, both views' determinism hash, SDL key and gamepad events, a GL
+                    # picture check, in the release build AND the address/undefined sanitizer build;
+                    # then a run is recorded and played back, and the two grid hashes must match
     make bench      # CPU ms per system (mean + worst) and GPU ms per frame against the 4 ms budget
     make bench-igpu # the same on the Radeon iGPU (make bench uses the RTX 2050)
     make stills     # headless stills at step 300: both views, and the HUD compact / full
@@ -77,6 +78,6 @@ Headless simulation needs no display; the GL picture check and the stills open a
 
 An input script is a text file with one line per 60 Hz step: the move and aim vectors, the throw charge,
 then the actions by name (`run` = held, `+jump` = pressed this step, `-throw` = released this step). The
-same seed, settings and script give the same run: `--play` under `--headless` prints the same grid hash as
-a headless recording made with the same settings, view and `--frames`. Recording holds half an hour of play; past the end of a script the
-played input is neutral.
+same seed, settings and script give the same run: `--play` under `--headless` prints the same grid hash
+as a headless recording made with the same settings, view and `--frames`. Recording holds half an hour
+of play; past the end of a script the played input is neutral.

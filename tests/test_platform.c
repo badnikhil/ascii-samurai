@@ -20,8 +20,9 @@
 #define AXIS_FULL 32767 /* SDL's axis range is -32768..32767 */
 #define AXIS_FULL_NEGATIVE (-32768)
 #define AXIS_INSIDE_DEADZONE 3000
-/* a virtual gamepad has vendor and product id 0; every other device is left alone, so a real
- * gamepad on the machine cannot take the game's one pad slot from it */
+/* SDL's list of devices to accept, by vendor and product id. A virtual gamepad has 0 for both.
+ * Meant to keep a real gamepad out of the game's one pad slot during the test; not tried with a
+ * real one plugged in. */
 #define ONLY_THE_VIRTUAL_PAD "0x0000/0x0000"
 
 typedef struct {
