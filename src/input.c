@@ -20,9 +20,7 @@
  * only arrive across a stall, and replaying those for seconds afterwards would be worse
  * than merging them. */
 #define MAX_PENDING_EDGES 4
-#define FRAME_KEYS_MAX                                                        \
-    8 /* more than hands press in one frame; the rest only move the menu less \
-       */
+#define FRAME_KEYS_MAX 8 /* the menu misses any beyond these; no hand presses more */
 
 typedef struct {
     const char *name;
@@ -223,19 +221,12 @@ void input_tap(InputState *state, Action action) {
 }
 
 /* edges alternate, so an even count is whole taps and an odd one is taps plus one change */
-void input_forget_taps(InputState *state) {
-    for (int32_t action = 0; action < ACT_COUNT; action++) {
-        state->pending_edges[action] &= 1;
-    }
-}
-
 void input_forget_presses(InputState *state) {
-    input_forget_taps(state);
     for (int32_t action = 0; action < ACT_COUNT; action++) {
-        if (state->pending_edges[action] && !state->step_held[action]) {
-            state->step_held[action] = true;
-            state->pending_edges[action] = 0;
-        }
+        bool changed = state->pending_edges[action] & 1;
+        bool pressed = changed && !state->step_held[action];
+        state->pending_edges[action] = changed && !pressed;
+        state->step_held[action] = state->step_held[action] || pressed;
     }
 }
 

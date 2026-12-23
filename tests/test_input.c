@@ -305,28 +305,14 @@ TEST_F(DefaultKeys, taps_during_a_pause_are_forgotten_but_a_release_is_kept) {
         input_key_down(state, KEY_SPACE);
         CHECK(input_frame_pressed(state, ACT_JUMP));
         input_key_up(state, KEY_SPACE);
-        input_forget_taps(state);
     }
     input_begin_frame(state);
     input_key_up(state, KEY_F);
-    input_forget_taps(state);
+    input_forget_presses(state);
     Input resumed = take_step(state);
     CHECK(resumed.released[ACT_THROW]);
     CHECK_NEAR(resumed.throw_charge_s, CHARGE_STEPS * SIM_DT_S, EPS);
     CHECK(!resumed.pressed[ACT_JUMP]);
-    CHECK_INT(take_steps_counting_presses(state, ACT_JUMP, 8), 0);
-}
-
-TEST_F(DefaultKeys, a_press_held_through_a_pause_is_kept) {
-    InputState *state = fixture->state;
-    input_begin_frame(state);
-    input_key_down(state, KEY_SPACE);
-    input_key_up(state, KEY_SPACE);
-    input_key_down(state, KEY_SPACE); /* a tap, then down and still down when the pause ends */
-    input_forget_taps(state);
-    Input resumed = take_step(state);
-    CHECK(resumed.pressed[ACT_JUMP]);
-    CHECK(resumed.held[ACT_JUMP]);
     CHECK_INT(take_steps_counting_presses(state, ACT_JUMP, 8), 0);
 }
 

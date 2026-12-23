@@ -47,9 +47,7 @@ static void handle_menu(Ui *ui, InputState *input, Scene *scene) {
         }
     }
     scene_set_display(scene, ui->settings.view, ui->settings.cells_per_metre);
-    if (menu_is_open(&ui->menu)) {
-        input_forget_taps(input);
-    } else if (was_open) {
+    if (was_open && !menu_is_open(&ui->menu)) {
         input_forget_presses(input);
     }
 }
