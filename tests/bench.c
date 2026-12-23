@@ -22,6 +22,11 @@
 enum { EXIT_WITHIN_BUDGET = 0, EXIT_OVER_BUDGET = 1, EXIT_USAGE = 2 };
 
 typedef struct {
+    double group_mean_us[BENCH_GROUP_COUNT];
+    int32_t ran, skipped;
+} Sums;
+
+typedef struct {
     const char *view_name;
     double cpu_us;
     bool is_default;
@@ -42,10 +47,10 @@ static const BenchGroup DRAW_GROUP_OF_VIEW[VIEW_KIND_COUNT] = {
 static Bench *first_bench;
 
 static void print_header(void);
-static bool run_matching(const char *filter, double *out_group_mean_us);
+static bool run_matching(const char *filter, Sums *out_sums);
 static void print_row(const Bench *bench);
 static double mean_us(const Bench *bench);
-static bool print_totals(const double *group_mean_us, bool filtered);
+static bool print_totals(const Sums *sums, bool filtered);
 static bool print_view_total(ViewTotal total);
 
 int main(int argc, char **argv) {
@@ -54,12 +59,12 @@ int main(int argc, char **argv) {
         return EXIT_USAGE;
     }
     const char *filter = argc == 2 ? argv[1] : NULL;
-    double group_mean_us[BENCH_GROUP_COUNT] = { 0 };
+    Sums sums = { { 0 }, 0, 0 };
     print_header();
-    if (!run_matching(filter, group_mean_us)) {
+    if (!run_matching(filter, &sums)) {
         return EXIT_USAGE;
     }
-    return print_totals(group_mean_us, filter != NULL) ? EXIT_WITHIN_BUDGET : EXIT_OVER_BUDGET;
+    return print_totals(&sums, filter != NULL) ? EXIT_WITHIN_BUDGET : EXIT_OVER_BUDGET;
 }
 
 void bench_register(Bench *bench) {
@@ -99,25 +104,25 @@ static void print_header(void) {
 }
 
 /* false when a line produced no sample or nothing matched: both are mistakes, not results */
-static bool run_matching(const char *filter, double *out_group_mean_us) {
-    int32_t ran = 0;
+static bool run_matching(const char *filter, Sums *out_sums) {
     for (Bench *bench = first_bench; bench; bench = bench->next) {
         if (filter && !strstr(bench->name, filter)) {
             continue;
         }
         bench->run(bench);
-        ran++;
+        out_sums->ran++;
+        out_sums->skipped += bench->skip_reason != NULL;
         if (!bench->skip_reason && bench->samples == 0) {
             printf("%s:%d: bench \"%s\" timed nothing\n", bench->file, bench->line, bench->name);
             return false;
         }
         print_row(bench);
-        out_group_mean_us[bench->group] += mean_us(bench);
+        out_sums->group_mean_us[bench->group] += mean_us(bench);
     }
-    if (ran == 0) {
+    if (out_sums->ran == 0) {
         printf("no bench line matches \"%s\"\n", filter);
     }
-    return ran > 0;
+    return out_sums->ran > 0;
 }
 
 static void print_row(const Bench *bench) {
@@ -147,7 +152,8 @@ static double mean_us(const Bench *bench) {
 }
 
 /* false when the default view's frame is over the budget */
-static bool print_totals(const double *group_mean_us, bool filtered) {
+static bool print_totals(const Sums *sums, bool filtered) {
+    const double *group_mean_us = sums->group_mean_us;
     Settings defaults;
     settings_defaults(&defaults);
     double sim_us = group_mean_us[BENCH_SIM], submit_us = group_mean_us[BENCH_SUBMIT];
@@ -164,8 +170,9 @@ static bool print_totals(const double *group_mean_us, bool filtered) {
         bool within = print_view_total(total);
         default_within = default_within && (within || !total.is_default);
     }
-    if (filtered) {
-        puts("filtered run: the totals cover only the lines above");
+    if (filtered || sums->skipped) {
+        printf("partial: the totals cover only the %d line(s) that ran\n",
+               sums->ran - sums->skipped);
     }
     return default_within;
 }
