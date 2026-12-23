@@ -44,7 +44,7 @@ static const SpeciesLook SPECIES_LOOK[GRASS_SPECIES_COUNT] = {
 typedef uint8_t StrokeGlyphs[3];
 static const StrokeGlyphs HAIR = { '\\' - GLYPH_FIRST, '|' - GLYPH_FIRST, '/' - GLYPH_FIRST };
 static const StrokeGlyphs BROAD = { GLYPH_STROKE_BACKSLASH, GLYPH_STROKE_BAR, GLYPH_STROKE_SLASH };
-static const uint8_t FLAT_GLYPH = '-' - GLYPH_FIRST;
+static const uint8_t FLAT_GLYPH = '_' - GLYPH_FIRST; /* its ink spans the cell */
 
 typedef struct { /* what a draw call reads and writes */
     const Grass *grass;
@@ -77,7 +77,7 @@ static void draw_stroke(Grid *grid, const Stroke *stroke);
 static bool misses_grid(const Grid *grid, const Stroke *stroke);
 static bool is_in_sight(const Grid *grid, CellPos at, float depth_m);
 static void put_piece(Grid *grid, const Stroke *stroke, CellPos at, float depth_m, Cell ink);
-static uint8_t glyph_of_piece(const uint8_t *glyphs, float cols, float rows, int32_t col_step);
+static uint8_t glyph_of_piece(const uint8_t *glyphs, float cols, float rows, CellPos step);
 static Rgb shaded(Rgb colour, uint32_t shade);
 
 void grass_shade_ground(const Grass *grass, const ViewFrame *frame, Grid *world) {
@@ -238,9 +238,10 @@ static void draw_stroke(Grid *grid, const Stroke *stroke) {
         const float depth_m =
             stroke->foot.depth_m + (stroke->climb_depth_m + stroke->bend_depth_m * mid) * mid;
         if (is_in_sight(grid, cell, depth_m)) {
-            const int32_t col_step = floor_to_i32(end_col) - floor_to_i32(col);
+            const CellPos step = { floor_to_i32(end_col) - floor_to_i32(col),
+                                   floor_to_i32(end_row) - floor_to_i32(row) };
             const uint8_t glyph =
-                glyph_of_piece(stroke->glyphs, end_col - col, end_row - row, col_step);
+                glyph_of_piece(stroke->glyphs, end_col - col, end_row - row, step);
             const uint32_t shade =
                 (uint32_t)(int32_t)(lerpf(FOOT_BRIGHTNESS, 1, mid) * (float)FULL_SHADE);
             put_piece(grid, stroke, cell, depth_m,
@@ -273,14 +274,16 @@ static bool misses_grid(const Grid *grid, const Stroke *stroke) {
            (foot_col >= (float)grid->cols && tip_col >= (float)grid->cols);
 }
 
-/* A slight lean is a run of uprights with a slant wherever the line changes column, so it stays
- * joined. cols and rows: what the piece covers; col_step: the columns between its ends' cells. */
-static uint8_t glyph_of_piece(const uint8_t *glyphs, float cols, float rows, int32_t col_step) {
-    if (fabsf(cols) > FLAT_COLS_PER_ROW * fabsf(rows)) {
+/* A slight lean is a run of uprights with a slant wherever the line changes column, and one that is
+ * nearly flat is a run of flat strokes with a slant wherever it changes row, so it stays joined.
+ * cols and rows: what the piece covers; step: from the cell of its start to the cell of its end. */
+static uint8_t glyph_of_piece(const uint8_t *glyphs, float cols, float rows, CellPos step) {
+    const bool is_flat = fabsf(cols) > FLAT_COLS_PER_ROW * fabsf(rows);
+    if (is_flat && step.row == 0) {
         return FLAT_GLYPH;
     }
-    const int32_t eastward = (col_step > 0) - (col_step < 0);
-    return glyphs[1 + (rows > 0 ? -eastward : eastward)]; /* rows > 0: it bends down */
+    const int32_t across = is_flat ? (cols > 0 ? 1 : -1) : (step.col > 0) - (step.col < 0);
+    return glyphs[1 + (rows > 0 ? -across : across)]; /* rows > 0: it bends down */
 }
 
 static Rgb shaded(Rgb colour, uint32_t shade) {

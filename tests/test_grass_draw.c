@@ -60,21 +60,23 @@ TEST_F(Stage, side_blade_is_an_unbroken_line_from_its_foot_on_the_hill_to_its_ti
     check_blade_from_foot_to_tip(fixture, VIEW_SIDE);
 }
 
-/* 40 degrees of lean are far more than any blade's own droop */
+/* 40 degrees of lean are far more than any blade's own droop. From above, a blade that leans to the
+ * south as well may bend back down the picture at its very tip: a few of the other slant. */
 TEST_F(Stage, blades_slant_the_way_the_grass_leans) {
     const uint8_t hair_east = '/' - GLYPH_FIRST, hair_west = '\\' - GLYPH_FIRST;
     const ViewKind views[] = { VIEW_TOPDOWN, VIEW_SIDE };
+    const float leans[] = { 0.7f, -0.7f };
+    const Grid *fine = &fixture->out.fine;
     plant_everywhere(fixture, 60);
-    for (int32_t i = 0; i < 2; i++) {
-        const Grid *fine = &fixture->out.fine;
-        grass_pluck(&fixture->sim.grass, (Vec2){ 0.7f, 0 });
-        draw(fixture, views[i], LOOK_AT, CPM);
-        CHECK(count_glyph(fine, GLYPH_STROKE_SLASH) > 100 && count_glyph(fine, hair_east) > 100);
-        CHECK_INT(count_glyph(fine, GLYPH_STROKE_BACKSLASH) + count_glyph(fine, hair_west), 0);
-        grass_pluck(&fixture->sim.grass, (Vec2){ -0.7f, 0 });
-        draw(fixture, views[i], LOOK_AT, CPM);
-        CHECK_INT(count_glyph(fine, GLYPH_STROKE_SLASH) + count_glyph(fine, hair_east), 0);
-        CHECK(count_glyph(fine, GLYPH_STROKE_BACKSLASH) > 100);
+    for (int32_t i = 0; i < 4; i++) {
+        grass_pluck(&fixture->sim.grass, (Vec2){ leans[i / 2], 0 });
+        draw(fixture, views[i % 2], LOOK_AT, CPM);
+        const int32_t east = count_glyph(fine, GLYPH_STROKE_SLASH) + count_glyph(fine, hair_east);
+        const int32_t west =
+            count_glyph(fine, GLYPH_STROKE_BACKSLASH) + count_glyph(fine, hair_west);
+        CHECK(count_glyph(fine, i < 2 ? GLYPH_STROKE_SLASH : GLYPH_STROKE_BACKSLASH) > 100);
+        CHECK(count_glyph(fine, i < 2 ? hair_east : hair_west) > 100);
+        CHECK(i < 2 ? west * 20 < east : east * 20 < west);
     }
 }
 
@@ -82,7 +84,7 @@ TEST_F(Stage, grass_pressed_to_the_ground_is_drawn_flat) {
     plant_everywhere(fixture, 60);
     grass_pluck(&fixture->sim.grass, (Vec2){ GRASS_MAX_LEAN_RAD, 0 });
     draw(fixture, VIEW_SIDE, LOOK_AT, CPM);
-    const int32_t flat = count_glyph(&fixture->out.fine, '-' - GLYPH_FIRST);
+    const int32_t flat = count_glyph(&fixture->out.fine, '_' - GLYPH_FIRST);
     CHECK(flat > ink_count(&fixture->out.fine) * 7 / 10);
 }
 
