@@ -14,6 +14,7 @@
 #include "wind_draw.h"
 /*  5 agents decide */
 /*  6 bodies */
+#include "colliders_draw.h"
 /*  7 hero body */
 /*  8 vegetation */
 #include "grass_draw.h"
@@ -76,7 +77,8 @@ void view_side_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out
     /*  5 agents decide */
     /*  6 bodies */
     draw_entities(scene->sim, frame, out);
-    stones_draw_side(&scene->sim->stones, frame, out);
+    stones_draw_side(&scene->sim->stones, &scene->sim->bodies, frame, out);
+    colliders_draw_side(&scene->sim->colliders, &scene->sim->terrain, frame, out);
     /*  7 hero body */
     view_draw_hero(scene, frame, out);
     /*  8 vegetation */
@@ -178,12 +180,8 @@ static void draw_entities(const Sim *sim, const ViewFrame *f, ViewOut *out) {
         if (i == sim->hero_entity) {
             continue; /* she has a body of her own */
         }
-        Vec3 at = entity_at(e, f->alpha);
-        SlabLook look = view_slab_look(f, at, e->height_m);
-        if (look.slab != SLAB_OUT) {
-            FigureBox box = { at, e->radius_m, e->height_m, look.brightness, look.flags };
-            draw_figure_box(&out->fine, f, box);
-        }
+        FigureBox box = { entity_at(e, f->alpha), e->radius_m, e->height_m, 1, 0, FIGURE_PERSON };
+        draw_figure_box_in_slab(&out->fine, f, box);
     }
 }
 

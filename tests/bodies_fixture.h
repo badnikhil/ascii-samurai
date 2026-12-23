@@ -32,7 +32,8 @@ static inline bool fixture_setup(BodiesFixture *fixture) {
     fixture->props = SURFACE_HARD_SOIL;
     fixture->surface = surface_uniform(&fixture->props);
     return terrain_init(&fixture->ground, FIXTURE_POSTS, FIXTURE_POSTS) &&
-           bodies_init(&fixture->bodies, &(BodiesConfig){ FIXTURE_CAPACITY, VACUUM_KGM3 });
+           bodies_init(&fixture->bodies, &(BodiesConfig){ .capacity = FIXTURE_CAPACITY,
+                                                          .air_density_kgm3 = VACUUM_KGM3 });
 }
 
 static inline void fixture_teardown(BodiesFixture *fixture) {
@@ -61,7 +62,7 @@ static inline void fixture_hill(BodiesFixture *f) {
 
 static inline void fixture_run(BodiesFixture *f, int32_t steps) {
     for (int32_t i = 0; i < steps; i++) {
-        bodies_step(&f->bodies, &f->ground, &f->surface, SIM_DT_S);
+        bodies_step(&f->bodies, &(BodySurroundings){ &f->ground, &f->surface, NULL }, SIM_DT_S);
     }
 }
 

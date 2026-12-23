@@ -1,5 +1,5 @@
-/* scene core: level checker ground with one hill, and three things to walk behind near the start.
- */
+/* scene core: level checker ground with one hill, and three solid things to walk around near the
+ * start. */
 #include "scene_list.h"
 
 #define START_X_M 48.0f
@@ -11,7 +11,7 @@
     (4 * SIM_HZ) /* the scripted marker turns every 4 s: east, north, west, south */
 #define SCRIPT_JUMP_EVERY_STEPS 90
 
-/* things to walk behind, placed from the start: x east, y north, radius, height (m) */
+/* solid things, placed from the start: x east, y north, radius, height (m) */
 static const struct {
     Vec2 offset;
     float radius_m, height_m;
@@ -27,7 +27,7 @@ static void setup(Sim *sim);
 
 const SceneDef scene_core = {
     .name = "core",
-    .summary = "level ground with one hill, three things to walk behind",
+    .summary = "level ground with one hill, three solid things to walk around",
     .setup = setup,
     .script = scene_core_walk,
     .places = { { "start", { START_X_M, START_Y_M } },
@@ -49,7 +49,8 @@ void scene_core_walk(Input *in, uint32_t step) {
 static void setup(Sim *sim) {
     terrain_add_hill(&sim->terrain, HILL_CENTRE_M, HILL_HEIGHT_M, HILL_RADIUS_M);
     for (int32_t i = 0; i < PROP_COUNT; i++) {
-        Vec3 at = { START_X_M + PROPS[i].offset.x, START_Y_M + PROPS[i].offset.y, 0 };
-        world_add_entity(&sim->world, at, PROPS[i].radius_m, PROPS[i].height_m);
+        Vec3 foot = { START_X_M + PROPS[i].offset.x, START_Y_M + PROPS[i].offset.y, 0 };
+        Shape shape = shape_post(foot, PROPS[i].radius_m, PROPS[i].height_m);
+        colliders_add_prop(&sim->colliders, &shape, &SURFACE_WOOD);
     }
 }

@@ -22,8 +22,13 @@ static const View VIEWS[VIEW_KIND_COUNT] = {
     [VIEW_TOPDOWN] = { "topdown", view_topdown_frame, view_topdown_draw, TOPDOWN_HERO_ROW },
     [VIEW_SIDE] = { "side", view_side_frame, view_side_draw, HORIZON_FRACTION },
 };
-static const Rgb FIGURE_EDGE = { 235, 60, 60 };
-static const Rgb FIGURE_FILL = { 235, 235, 240 };
+static const struct {
+    Rgb edge, fill;
+} FIGURE_COLOURS[FIGURE_STUFF_COUNT] = {
+    [FIGURE_PERSON] = { { 235, 60, 60 }, { 235, 235, 240 } },
+    [FIGURE_STONE] = { { 150, 155, 165 }, { 205, 210, 220 } },
+    [FIGURE_WOOD] = { { 120, 78, 44 }, { 176, 124, 74 } },
+};
 
 static float ground_line_below_m(const Terrain *t, const ViewFrame *f);
 static void draw_frame(ViewKind kind, const ViewScene *scene, const ViewFrame *frame, ViewOut *out);
@@ -403,8 +408,10 @@ void draw_figure_box(Grid *fine, const ViewFrame *frame, FigureBox box) {
     float depth_per_row_m = rows_tall > 0 ? (feet.depth_m - head.depth_m) / rows_tall : 0;
     bool ghost = (box.flags & CELL_GHOST) != 0;
     uint8_t flags = ghost ? box.flags : box.flags | CELL_SOLID;
-    FlaggedCell edge = { cell_of('#', rgb_scaled(FIGURE_EDGE, box.brightness)), flags };
-    FlaggedCell fill = { cell_of('@', rgb_scaled(FIGURE_FILL, box.brightness)), flags };
+    FlaggedCell edge = { cell_of('#', rgb_scaled(FIGURE_COLOURS[box.stuff].edge, box.brightness)),
+                         flags };
+    FlaggedCell fill = { cell_of('@', rgb_scaled(FIGURE_COLOURS[box.stuff].fill, box.brightness)),
+                         flags };
     for (int32_t row = r.top; row <= r.bottom; row++) {
         float rows_above_feet = feet.row * FINE_SCALE - ((float)row + 0.5f);
         float depth_m = feet.depth_m - fmaxf(rows_above_feet, 0) * depth_per_row_m;
@@ -416,6 +423,15 @@ void draw_figure_box(Grid *fine, const ViewFrame *frame, FigureBox box) {
             bool on_edge = col == r.left || col == r.right || row == r.top || row == r.bottom;
             grid_put_flagged(fine, at, depth_m, on_edge ? edge : fill);
         }
+    }
+}
+
+void draw_figure_box_in_slab(Grid *fine, const ViewFrame *frame, FigureBox box) {
+    SlabLook look = view_slab_look(frame, box.feet, box.height_m);
+    if (look.slab != SLAB_OUT) {
+        box.brightness = look.brightness;
+        box.flags = look.flags;
+        draw_figure_box(fine, frame, box);
     }
 }
 

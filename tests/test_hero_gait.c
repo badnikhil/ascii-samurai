@@ -238,7 +238,7 @@ TEST_F(Walker, she_turns_on_the_spot_to_where_she_faces) {
         const Vec3 toes =
             vec3_sub(joint(fixture, JOINT_BALL, side), joint(fixture, JOINT_ANKLE, side));
         CHECK(g->foot[side].planted);
-        CHECK_NEAR(atan2f(toes.y, toes.x), 2.5 + 0.21 * side_sign(side), 0.36);
+        CHECK_NEAR(atan2f(toes.y, toes.x), 2.5f + 0.21f * side_sign(side), 0.36);
     }
 }
 
