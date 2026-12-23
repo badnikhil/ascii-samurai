@@ -14,6 +14,7 @@
 #define SWAP_VSYNC 1
 #define SWAP_IMMEDIATE 0
 #define NS_PER_S 1e-9
+#define DISPLAY_HZ_FALLBACK 60
 
 /* SDL allows one window and context per process here; they are hidden behind
  * this API */
@@ -37,6 +38,7 @@ bool platform_open(PlatformConfig config) {
     window = SDL_CreateWindow(WINDOW_TITLE, r.x, r.y, r.w, r.h, window_flags(config.mode));
     if (!window) {
         fprintf(stderr, "SDL window: %s\n", SDL_GetError());
+        platform_close();
         return false;
     }
     context = make_context(GL_MAJOR_WANTED, GL_MINOR_WANTED);
@@ -62,9 +64,6 @@ void *platform_gl_proc(const char *name) {
 }
 
 void platform_poll(Input *in) {
-    for (int32_t i = 0; i < ACT_COUNT; i++) {
-        in->pressed[i] = false;
-    }
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_QUIT) {
@@ -95,16 +94,22 @@ void platform_swap(void) {
 }
 
 void platform_toggle_fullscreen(void) {
-    fullscreen = !fullscreen;
-    SDL_SetWindowFullscreen(window, fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+    bool want = !fullscreen;
+    if (SDL_SetWindowFullscreen(window, want ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) != 0) {
+        fprintf(stderr, "SDL fullscreen: %s\n", SDL_GetError());
+        return;
+    }
+    fullscreen = want;
 }
 
 void platform_close(void) {
     if (context) {
         SDL_GL_DeleteContext(context);
+        context = NULL;
     }
     if (window) {
         SDL_DestroyWindow(window);
+        window = NULL;
     }
     SDL_Quit();
 }
@@ -122,8 +127,10 @@ static SDL_Rect window_rect(PlatformConfig config) {
     if (config.mode == WINDOW_HIDDEN) {
         return r;
     }
-    SDL_Rect usable;
-    SDL_GetDisplayUsableBounds(0, &usable);
+    SDL_Rect usable = { 0, 0, config.fb_w, config.fb_h };
+    if (SDL_GetDisplayUsableBounds(0, &usable) != 0) {
+        fprintf(stderr, "SDL display bounds: %s (using the framebuffer size)\n", SDL_GetError());
+    }
     r.h = usable.h - WINDOW_MARGIN_PX;
     r.w = r.h * config.fb_w / config.fb_h;
     if (r.w > usable.w - WINDOW_MARGIN_PX) {

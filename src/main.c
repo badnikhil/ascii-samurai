@@ -10,9 +10,9 @@
 #include "scene.h"
 #include "selftest.h"
 #include "settings.h"
+#include "timestep.h"
 
 #define SETTINGS_PATH "settings.cfg"
-#define MAX_STEPS_PER_FRAME 4
 #define MAX_DUMPS 16
 #define FPS_WINDOW_FRAMES 30
 #define HUD_LINE_CHARS 200
@@ -185,9 +185,7 @@ static bool open_renderer(App *app, WindowMode mode) {
 static void app_step(App *app) {
     double t0 = platform_seconds();
     scene_apply_input(&app->scene, &app->in);
-    app->in.pressed[ACT_PRIMARY] = false; /* edges are consumed by the first step */
-    app->in.pressed[ACT_VIEW] = false;
-    app->in.pressed[ACT_ZOOM] = false;
+    input_consume_sim(&app->in);
     scene_step(&app->scene);
     app->ms_step = (platform_seconds() - t0) * MS_PER_S;
 }
@@ -262,20 +260,19 @@ static int run_window(App *app) {
     if (!open_renderer(app, app->settings.fullscreen ? WINDOW_FULLSCREEN : WINDOW_SHOWN)) {
         return 1;
     }
-    const double step_s = SIM_DT_S;
-    double prev = platform_seconds(), accumulator = 0, fps_t0 = prev;
+    Timestep clock = { 0 };
+    double prev = platform_seconds(), fps_t0 = prev;
     int32_t fps_n = 0;
     while (!app->in.pressed[ACT_QUIT]) {
         platform_poll(&app->in);
         handle_toggles(app);
         double now = platform_seconds();
-        accumulator = fmin(accumulator + (now - prev), MAX_STEPS_PER_FRAME * step_s);
+        int32_t steps = timestep_advance(&clock, now - prev);
         prev = now;
-        while (accumulator >= step_s) {
+        for (int32_t i = 0; i < steps; i++) {
             app_step(app);
-            accumulator -= step_s;
         }
-        app_draw(app, (float)(accumulator / step_s));
+        app_draw(app, timestep_alpha(&clock));
         int32_t w, h;
         platform_drawable_size(&w, &h);
         glr_set_window(w, h);
