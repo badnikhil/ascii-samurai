@@ -119,12 +119,14 @@ TEST_F(Panel, full_panel_puts_the_key_legend_on_the_bottom_row) {
     CHECK(legend_w_keys > 0);
 }
 
-TEST_F(Panel, full_panel_names_the_scene_the_date_and_the_time) {
+TEST_F(Panel, full_panel_shows_the_scene_the_calendar_and_the_sky) {
     hud_draw(&fixture->grid, HUD_FULL, &fixture->stats, &fixture->info);
     CHECK(shows_text(&fixture->grid, "core"));
     CHECK(shows_text(&fixture->grid, "PAUSED"));
     CHECK(shows_text(&fixture->grid, "28 Feb (59) y2")); /* 31 + 28 */
     CHECK(shows_text(&fixture->grid, "01:02:03"));       /* 3600 + 2 * 60 + 3 */
+    CHECK(shows_text(&fixture->grid, "-12.3 deg"));
+    CHECK(shows_text(&fixture->grid, "45.6 deg, 50% lit"));
 }
 
 TEST_F(Panel, debug_keys_stand_above_the_legend_only_when_given) {

@@ -60,6 +60,20 @@ TEST_F(ScriptedRun, same_script_twice_gives_the_same_grids) {
     }
 }
 
+/* what is drawn before the first step, at any alpha */
+TEST(new_scene_shows_the_hero_and_the_camera_at_rest_at_its_first_place) {
+    Scene scene;
+    REQUIRE(scene_init(&scene, &TEST_CONFIG));
+    const Entity *marker = &scene.sim.world.ents[scene.marker];
+    CHECK_NEAR(marker->pos.x, 48.0, 0.0);
+    CHECK_NEAR(marker->prev.x, 48.0, 0.0);
+    CHECK_NEAR(marker->prev.y, 64.0, 0.0);
+    CHECK_NEAR(scene.camera.look_at.x, 48.0, 0.0);
+    CHECK_NEAR(scene.camera.prev_look_at.x, 48.0, 0.0);
+    CHECK_NEAR(scene.camera.prev_look_at.y, 64.0, 0.0);
+    scene_shutdown(&scene);
+}
+
 /* from the default: wide first, then close, then back */
 TEST(zoom_key_cycles_default_wide_close) {
     Scene scene;

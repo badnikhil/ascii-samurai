@@ -31,7 +31,7 @@ typedef struct { /* the window loop without a window */
 static void raise_a_hill(Sim *sim);
 static void raise_a_bump(Sim *sim, int32_t key);
 
-/* two landmarks of its own and two of the four keys, so that mixed-up indices show */
+/* places of its own and the first and last of the four keys, so that mixed-up indices show */
 static const SceneDef TWO_KEY_SCENE = {
     .name = "two keys",
     .setup = raise_a_hill,
@@ -40,7 +40,7 @@ static const SceneDef TWO_KEY_SCENE = {
                 { "c", { 60, 15 } },
                 { "d", { 90, 80 } } },
     .on_key = raise_a_bump,
-    .key_names = { "bump at 11", NULL, "bump at 13", NULL },
+    .key_names = { "bump at 11", NULL, NULL, "bump at 14" },
 };
 
 static bool game_setup(Game *fixture);
@@ -86,7 +86,7 @@ TEST_F(Game, every_hour_press_counts_while_paused) {
     check_clock(fixture, CLOCK_START_DAY_OF_YEAR, before_s + 3 * CLOCK_HOUR_S + 3);
 }
 
-/* down and up inside one display frame */
+/* down and up inside one display frame; the key must not stay held */
 TEST_F(Game, flicked_hour_key_counts_once_while_paused) {
     tap(fixture, KEY_P);
     double before_s = fixture->scene.sim.clock.day_s;
@@ -97,6 +97,9 @@ TEST_F(Game, flicked_hour_key_counts_once_while_paused) {
         frame(fixture);
     }
     check_clock(fixture, CLOCK_START_DAY_OF_YEAR, before_s + 2 * CLOCK_HOUR_S + 2);
+    Input next;
+    input_take_step(fixture->input, SIM_DT_S, &next);
+    CHECK(!next.held[ACT_DEBUG_HOUR_FORWARD]);
 }
 
 TEST_F(Game, jump_tapped_during_a_pause_does_nothing_after_it) {
@@ -172,13 +175,18 @@ TEST_F(Game, time_scale_key_goes_from_60_to_600_to_1_and_back) {
     }
 }
 
+/* from the middle of a jump: she arrives at rest */
 TEST_F(Game, place_key_puts_the_hero_and_the_camera_on_the_hill_top) {
-    tap(fixture, KEY_F6);
+    frame(fixture);
+    tap(fixture, KEY_SPACE);
+    input_key_down(fixture->input, KEY_F6);
+    frame(fixture);
     CHECK_NEAR(marker_pos(fixture).x, HILL_TOP_X_M, 1e-4);
     CHECK_NEAR(marker_pos(fixture).y, HILL_TOP_Y_M, 1e-4);
     CHECK_NEAR(marker_pos(fixture).z, HILL_HEIGHT_M, 1e-3);
+    /* nor drawn on the way up from below the ground */
+    CHECK_NEAR(fixture->scene.sim.world.ents[fixture->scene.marker].prev.z, HILL_HEIGHT_M, 1e-3);
     CHECK_NEAR(fixture->scene.camera.look_at.x, HILL_TOP_X_M, 1e-4);
-    CHECK_NEAR(fixture->scene.camera.prev_look_at.x, HILL_TOP_X_M, 1e-4); /* no sweep */
 }
 
 TEST(each_place_key_goes_to_its_own_place_of_the_scene) {
@@ -200,12 +208,12 @@ TEST(scene_keys_reach_the_scene_and_an_unnamed_one_does_nothing) {
     if (CHECK(game_open(&game, &TWO_KEY_SCENE, true))) {
         const Terrain *terrain = &game.scene.sim.terrain;
         tap(&game, KEY_2);
-        tap(&game, KEY_4);
-        CHECK_NEAR(terrain_height(terrain, 11, 60), 0.0, 1e-6);
-        CHECK_NEAR(terrain_height(terrain, 13, 60), 0.0, 1e-6);
         tap(&game, KEY_3);
         CHECK_NEAR(terrain_height(terrain, 11, 60), 0.0, 1e-6);
-        CHECK_NEAR(terrain_height(terrain, 13, 60), HILL_BUMP_M, 1e-6);
+        CHECK_NEAR(terrain_height(terrain, 14, 60), 0.0, 1e-6);
+        tap(&game, KEY_4);
+        CHECK_NEAR(terrain_height(terrain, 11, 60), 0.0, 1e-6);
+        CHECK_NEAR(terrain_height(terrain, 14, 60), HILL_BUMP_M, 1e-6);
     }
     game_teardown(&game);
 }
