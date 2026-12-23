@@ -14,7 +14,7 @@
 #define TURN_FRAMES 120 /* there and back again */
 #define TOPDOWN_BUDGET_US 350.0
 #define SIDE_BUDGET_US 250.0
-#define ZOOM_BUDGET_US 1500.0
+#define ZOOM_BUDGET_US 2000.0
 
 static const Vec2 RIDGE = { 508, 580 }, SHORE = { 512, 203 };
 
