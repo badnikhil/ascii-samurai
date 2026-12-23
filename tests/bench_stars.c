@@ -20,7 +20,7 @@ BENCH(stars_draw_side, "stars_draw_side (moonless midnight)", BENCH_PART, STARS_
     }
     scene_start_at(&scene, NEW_MOON_DAY, 0);
     if (view_out_init(&out, settings.fb_w / settings.cell_w, settings.fb_h / settings.cell_h)) {
-        const ViewScene seen = { &scene.sim, &scene.camera, 1, { 0, 0, 0 }, NULL };
+        const ViewScene seen = { .sim = &scene.sim, .camera = &scene.camera, .alpha = 1 };
         const ViewFrame frame = view_frame_make(VIEW_SIDE, &seen, &out.world);
         const Input idle = input_neutral();
         while (bench_next_frame(bench)) {
