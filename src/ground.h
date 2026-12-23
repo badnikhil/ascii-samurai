@@ -121,14 +121,6 @@ MUST_CHECK void *ground_field_alloc(const GroundGrid *grid, size_t bytes_per_cel
 void ground_field_free(void *field);
 uint32_t ground_hash(const GroundGrid *grid); /* the active rect, the calendar, every tile clock */
 
-/* PERF: floorf is a libm call per sample without SSE4.1; this is a convert and a compare inline:
- * ground_cell_of 2.0 -> 0.3 ns (make bench, "ground_cell_of" and "the same with floorf").
- * |v| must be below 2^31. */
-static inline int32_t ground_floor(float v) {
-    int32_t truncated = (int32_t)v;
-    return truncated - (v < (float)truncated);
-}
-
 /* v limited to [0, last]; NaN gives 0, so a sampler never leaves the grid */
 static inline float ground_clamp(float v, float last) {
     float not_below = v > 0.0f ? v : 0.0f;
@@ -136,8 +128,8 @@ static inline float ground_clamp(float v, float last) {
 }
 
 static inline GroundCell ground_cell_of(Vec2 pos) {
-    return (GroundCell){ ground_floor(pos.x * GROUND_CELLS_PER_M),
-                         ground_floor(pos.y * GROUND_CELLS_PER_M) };
+    return (GroundCell){ floor_to_i32(pos.x * GROUND_CELLS_PER_M),
+                         floor_to_i32(pos.y * GROUND_CELLS_PER_M) };
 }
 
 static inline Vec2 ground_cell_centre(GroundCell cell) {

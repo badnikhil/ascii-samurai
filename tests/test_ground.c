@@ -96,16 +96,6 @@ TEST_F(SmallGrid, contains_ends_at_each_edge) {
     CHECK(!ground_contains(grid, 0, 64));
 }
 
-TEST(floor_equals_floorf_on_both_sides_of_zero) {
-    int32_t different = 0;
-    for (float v = -70.0f; v <= 70.0f; v += 0.0625f) { /* exact steps: hits every integer */
-        different += ground_floor(v) != (int32_t)floorf(v);
-    }
-    CHECK_INT(different, 0);
-    CHECK_INT(ground_floor(-0.0f), 0);
-    CHECK_INT(ground_floor(-1e-6f), -1);
-}
-
 TEST(cell_of_floors_negative_positions_and_owns_its_west_and_south_edges) {
     const GroundCell at_origin = ground_cell_of((Vec2){ 0.0f, 0.0f });
     const GroundCell below_origin = ground_cell_of((Vec2){ -0.01f, -0.26f });

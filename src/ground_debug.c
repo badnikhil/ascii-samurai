@@ -173,7 +173,7 @@ static void draw_stain_cell(const Topdown *t, GroundCell ground, float stain) {
     const int32_t col_end = first_col_east_of(t, ground.ix + 1);
     const int32_t row_end = first_row_south_of(t, ground.iy);
     for (int32_t row = first_row_south_of(t, ground.iy + 1); row < row_end; row++) {
-        const int32_t screen_row = ground_floor((float)row - lift_rows);
+        const int32_t screen_row = floor_to_i32((float)row - lift_rows);
         for (int32_t col = first_col_east_of(t, ground.ix); col < col_end; col++) {
             grid_put(t->out, (CellPos){ col, screen_row }, cell);
         }
@@ -226,7 +226,7 @@ static Vec2 topdown_pos(const Topdown *t, int32_t col, int32_t row) {
 static CellPos lifted(const Topdown *t, CellPos at) {
     Vec2 pos = topdown_pos(t, at.col, at.row);
     float lift_rows = terrain_height(t->terrain, pos.x, pos.y) * t->frame.rise_rpm;
-    return (CellPos){ at.col, ground_floor((float)at.row - lift_rows) };
+    return (CellPos){ at.col, floor_to_i32((float)at.row - lift_rows) };
 }
 
 static void draw_stain_side(const Side *s) {
@@ -242,7 +242,7 @@ static void draw_stain_side(const Side *s) {
 static void draw_ticks_side(const Side *s) {
     const GroundRect awake = s->awake;
     const Cell tick = cell_of('|', LATTICE_COLOUR);
-    const int32_t slice_iy = ground_floor(s->frame.slice_y_m * GROUND_CELLS_PER_M);
+    const int32_t slice_iy = floor_to_i32(s->frame.slice_y_m * GROUND_CELLS_PER_M);
     if (slice_iy < awake.iy0 || slice_iy >= awake.iy1) {
         return;
     }
@@ -262,7 +262,7 @@ static float side_x(const Side *s, int32_t col) {
 
 static int32_t side_surface_row(const Side *s, float x) {
     float height_m = terrain_height(s->terrain, x, s->frame.slice_y_m);
-    return s->frame.horizon_row - ground_floor(height_m * s->frame.rpm);
+    return s->frame.horizon_row - floor_to_i32(height_m * s->frame.rpm);
 }
 
 /* 0 where the ground is asleep or not stored */
@@ -287,7 +287,7 @@ static Cell stain_cell(float stain) {
 /* the first cell whose centre is at or past edge (cells are 1 wide, centres at + 0.5):
  * ceil(edge - 0.5), written with the inline floor */
 static int32_t first_cell_past(float edge) {
-    return -ground_floor(0.5f - edge);
+    return -floor_to_i32(0.5f - edge);
 }
 
 static int32_t clamp_i32(int32_t v, int32_t lo, int32_t hi) {

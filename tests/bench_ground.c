@@ -3,8 +3,6 @@
  * and the debug layer are not part of a frame. */
 #include "bench.h"
 
-#include <math.h>
-
 #include "ground.h"
 #include "ground_debug.h"
 #include "terrain.h"
@@ -158,22 +156,6 @@ BENCH(ground_cell_of, "ground_cell_of (320x90)", BENCH_OFF_FRAME, BENCH_NO_BUDGE
             for (int32_t col = 0; col < SCREEN_COLS; col++) {
                 const GroundCell cell = ground_cell_of(screen_pos(col, row));
                 sum += cell.ix + cell.iy;
-            }
-        }
-        bench_keep(&sum);
-        bench_end(bench);
-    }
-}
-
-BENCH(ground_cell_of_floorf, "ground_cell_of, with floorf", BENCH_OFF_FRAME, BENCH_NO_BUDGET) {
-    while (bench_next_frame(bench)) {
-        int32_t sum = 0;
-        bench_begin(bench);
-        for (int32_t row = 0; row < SCREEN_ROWS; row++) {
-            for (int32_t col = 0; col < SCREEN_COLS; col++) {
-                const Vec2 pos = screen_pos(col, row);
-                sum += (int32_t)floorf(pos.x * GROUND_CELLS_PER_M);
-                sum += (int32_t)floorf(pos.y * GROUND_CELLS_PER_M);
             }
         }
         bench_keep(&sum);

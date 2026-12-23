@@ -75,8 +75,8 @@ void ground_step(GroundGrid *grid, Vec2 focus, const SimClock *clock) {
 }
 
 GroundRect ground_active_rect(Vec2 focus) {
-    int32_t centre_tx = ground_floor(focus.x * GROUND_TILES_PER_M + 0.5f); /* nearest tile corner */
-    int32_t centre_ty = ground_floor(focus.y * GROUND_TILES_PER_M + 0.5f);
+    int32_t centre_tx = floor_to_i32(focus.x * GROUND_TILES_PER_M + 0.5f); /* nearest tile corner */
+    int32_t centre_ty = floor_to_i32(focus.y * GROUND_TILES_PER_M + 0.5f);
     int32_t ix0 = (centre_tx - GROUND_ACTIVE_TILES_X / 2) * GROUND_TILE_CELLS;
     int32_t iy0 = (centre_ty - GROUND_ACTIVE_TILES_Y / 2) * GROUND_TILE_CELLS;
     return (GroundRect){ ix0, iy0, ix0 + GROUND_ACTIVE_COLS, iy0 + GROUND_ACTIVE_ROWS };
