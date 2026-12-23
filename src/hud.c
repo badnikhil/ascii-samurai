@@ -137,15 +137,6 @@ int32_t hud_spark_level(float value_ms, float scale_ms) {
     return level > HUD_SPARK_LEVELS ? HUD_SPARK_LEVELS : level;
 }
 
-int32_t hud_panel_end_row(const Grid *g) {
-    for (int32_t row = PANEL_ROW; row < g->rows; row++) {
-        if (g->cells[PANEL_COL + row * g->cols].glyph == GLYPH_BOX_BL) {
-            return row + 1;
-        }
-    }
-    return 0;
-}
-
 static void ema(float *mean, float sample, float k) {
     *mean += (sample - *mean) * k;
 }

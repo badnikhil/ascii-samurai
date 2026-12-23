@@ -6,7 +6,7 @@
 #include "settings.h"
 
 #define DRAW_ALPHA 0.5f
-#define SCENE_STEP_BUDGET_US 10.0 /* an empty sim step 5, the ground grid and its test layer 5 */
+#define SCENE_STEP_BUDGET_US 5.0
 
 static void time_view_draw(Bench *bench, ViewKind view);
 static void advance_script(Scene *scene);

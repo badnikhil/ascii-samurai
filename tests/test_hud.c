@@ -107,22 +107,6 @@ TEST_F(Panel, full_panel_darkens_the_world_behind_it_with_a_plate) {
     CHECK(count_glyph(&fixture->grid, GLYPH_PLATE) > 0);
 }
 
-/* whatever its height is: the last row of the box is above it and nothing is on it */
-TEST_F(Panel, panel_end_row_is_the_first_free_row_under_the_box) {
-    const Grid *grid = &fixture->grid;
-    hud_draw(&fixture->grid, HUD_FULL, &fixture->stats, &fixture->info);
-    const int32_t end = hud_panel_end_row(grid);
-    REQUIRE(end > 1 && end < grid->rows);
-    CHECK_INT(grid->cells[1 + (end - 1) * grid->cols].glyph, GLYPH_BOX_BL);
-    int32_t inked = 0;
-    for (int32_t col = 0; col < grid->cols; col++) {
-        inked += grid->cells[col + end * grid->cols].glyph != GLYPH_NONE;
-    }
-    CHECK_INT(inked, 0);
-    hud_draw(&fixture->grid, HUD_COMPACT, &fixture->stats, &fixture->info);
-    CHECK_INT(hud_panel_end_row(grid), 0);
-}
-
 TEST_F(Panel, full_panel_puts_the_key_legend_on_the_bottom_row) {
     const Grid *grid = &fixture->grid;
     hud_draw(&fixture->grid, HUD_FULL, &fixture->stats, &fixture->info);
