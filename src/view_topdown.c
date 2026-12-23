@@ -119,7 +119,7 @@ static void draw_ground(const Terrain *t, const ViewFrame *f, ViewOut *out) {
     ground_palette_make(&palette);
     for (int32_t col = 0; col < cols; col++) {
         out->top_rows[col] = g->rows;
-        out->x_cells[col] = floor_to_int(view_column_x(f, col));
+        out->x_cells[col] = floor_to_i32(view_column_x(f, col));
     }
     int32_t nearest = g->rows - 1 + (int32_t)ceilf(t->max_height_m * f->row_per_z_m);
     int32_t farthest = (int32_t)ceilf(t->min_height_m * f->row_per_z_m - 0.5f);
@@ -204,7 +204,7 @@ static void draw_ground_row(const GroundPass *pass, int32_t row) {
     const float steps_per_m = SLOPE_SHADE_PER_M / SHADE_STEP;
     const float row_at_sea_level = (float)row + 0.5f;
     const float y = f->origin.y - row_at_sea_level / f->rpm, row_m = 1 / f->rpm;
-    const int32_t y_cell = floor_to_int(y), cols = g->cols;
+    const int32_t y_cell = floor_to_i32(y), cols = g->cols;
     for (int32_t col = 0; col < cols; col++) {
         int32_t top = pass->top_rows[col];
         int32_t landed = (int32_t)(row_at_sea_level - here[col] * row_per_z);

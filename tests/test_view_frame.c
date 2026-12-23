@@ -127,8 +127,8 @@ TEST(projection_is_continuous_under_a_slow_camera) {
                      fabsf((b.col - now.scroll.x) - (a.col - before.scroll.x)) < glide_limit &&
                      fabsf((b.row - now.scroll.y) - (a.row - before.scroll.y)) < glide_limit;
             steps_one_cell = steps_one_cell &&
-                             abs(floor_to_int(b.col) - floor_to_int(a.col)) <= 1 &&
-                             abs(floor_to_int(b.row) - floor_to_int(a.row)) <= 1;
+                             abs(floor_to_i32(b.col) - floor_to_i32(a.col)) <= 1 &&
+                             abs(floor_to_i32(b.row) - floor_to_i32(a.row)) <= 1;
             scroll_in_range = scroll_in_range && now.scroll.x >= 0 && now.scroll.x < 1 &&
                               now.scroll.y >= 0 && now.scroll.y < 1;
             before = now;

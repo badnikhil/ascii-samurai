@@ -200,7 +200,7 @@ static CellRect figure_rect(ScreenPos feet, ScreenPos head, float width_cells) {
     int32_t h = (int32_t)ceilf((feet.row - head.row) * FINE_SCALE);
     w = w < FIGURE_MIN_CELLS ? FIGURE_MIN_CELLS : w;
     h = h < FIGURE_MIN_CELLS ? FIGURE_MIN_CELLS : h;
-    int32_t left = floor_to_int(feet.col * FINE_SCALE) - w / 2;
-    int32_t bottom = floor_to_int(feet.row * FINE_SCALE);
+    int32_t left = floor_to_i32(feet.col * FINE_SCALE) - w / 2;
+    int32_t bottom = floor_to_i32(feet.row * FINE_SCALE);
     return (CellRect){ left, bottom - h + 1, left + w - 1, bottom };
 }

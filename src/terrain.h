@@ -58,6 +58,6 @@ static inline float terrain_height(const Terrain *t, float x, float y) {
 }
 
 static inline bool terrain_checker_light(float x, float y) { /* 1 m squares, alternating */
-    return ((floor_to_int(x) + floor_to_int(y)) & 1) != 0;
+    return ((floor_to_i32(x) + floor_to_i32(y)) & 1) != 0;
 }
 #endif

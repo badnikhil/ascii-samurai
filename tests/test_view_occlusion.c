@@ -348,7 +348,7 @@ TEST(topdown_wall_hides_a_figure_in_the_last_column) {
     view_draw(VIEW_TOPDOWN, &scene, &out);
     CHECK_INT(ink_count(&out.fine), 0);
     ViewFrame f = view_frame_make(VIEW_TOPDOWN, &scene, &out.world);
-    CHECK_INT(floor_to_int(view_project(&f, behind).col), out.world.cols - 1);
+    CHECK_INT(floor_to_i32(view_project(&f, behind).col), out.world.cols - 1);
     view_out_free(&out);
 }
 
@@ -387,13 +387,13 @@ TEST(side_block_hides_shins_and_a_tall_post_is_a_ghost) {
     view_draw(VIEW_SIDE, &scene, &out);
     ViewFrame f = view_frame_make(VIEW_SIDE, &scene, &out.world);
     ScreenPos shin = view_project(&f, (Vec3){ focus.x + 0.25f, focus.y, 0.25f });
-    CellPos shin_cell = { floor_to_int(shin.col * FINE_SCALE),
-                          floor_to_int(shin.row * FINE_SCALE) };
+    CellPos shin_cell = { floor_to_i32(shin.col * FINE_SCALE),
+                          floor_to_i32(shin.row * FINE_SCALE) };
     /* the low block in front covers her shins */
     CHECK_NEAR(out.fine.depth_m[shin_cell.col + shin_cell.row * out.fine.cols], block_y_m, 0.0);
     int32_t hers = 0, ghost_cells = 0, other = 0;
     ScreenPos chest = view_project(&f, (Vec3){ focus.x, focus.y, 1.2f });
-    int32_t row = floor_to_int(chest.row * FINE_SCALE), mid = floor_to_int(chest.col * FINE_SCALE);
+    int32_t row = floor_to_i32(chest.row * FINE_SCALE), mid = floor_to_i32(chest.col * FINE_SCALE);
     for (int32_t col = mid - 1; col <= mid + 1; col++) {
         int32_t i = col + row * out.fine.cols;
         bool is_ghost = out.fine.depth_m[i] == post_y_m && (out.fine.flags[i] & CELL_GHOST) != 0;
@@ -567,8 +567,8 @@ static ViewFrame side_frame(const Sim *sim, Vec3 focus) {
 static bool world_ghost_keeps(ViewKind kind, Vec3 look_at, Vec3 p) {
     ViewFrame f = frame_looking_at(kind, level_ground(), look_at);
     ScreenPos at = view_project(&f, p);
-    CellPos world_cell = { f.origin_col + floor_to_int(at.col),
-                           f.origin_row + floor_to_int(at.row) };
+    CellPos world_cell = { f.origin_col + floor_to_i32(at.col),
+                           f.origin_row + floor_to_i32(at.row) };
     return view_ghost_keeps(world_cell);
 }
 

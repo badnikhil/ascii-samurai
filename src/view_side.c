@@ -81,7 +81,7 @@ static void draw_ground(const Terrain *t, const ViewFrame *f, ViewOut *out) {
         float x = view_column_x(f, col);
         float slope = terrain_height(t, x + 0.5f, y) - terrain_height(t, x - 0.5f, y);
         float surface_m = terrain_height(t, x, y);
-        int32_t surface_row = floor_to_int(view_project(f, (Vec3){ x, y, surface_m }).row);
+        int32_t surface_row = floor_to_i32(view_project(f, (Vec3){ x, y, surface_m }).row);
         draw_column(f, g, (CellPos){ col, surface_row }, surface_glyph(slope));
         out->top_rows[col] = surface_row < g->rows ? surface_row : g->rows;
         out->height_rows[col] = surface_m;
@@ -107,7 +107,7 @@ static void draw_land_behind(const Terrain *t, const ViewFrame *f, ViewOut *out)
                 continue;
             }
             highest_m[col] = land_m;
-            int32_t landed = floor_to_int(view_project(f, (Vec3){ x, y, land_m }).row);
+            int32_t landed = floor_to_i32(view_project(f, (Vec3){ x, y, land_m }).row);
             Cell cell = terrain_checker_light(x, y) ? light : dark;
             for (int32_t row = landed < 0 ? 0 : landed; row < out->top_rows[col]; row++) {
                 grid_put_depth(&out->world, (CellPos){ col, row }, y, cell);

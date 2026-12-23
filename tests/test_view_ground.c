@@ -333,7 +333,7 @@ static int32_t count_cells_off_the_march(const Sim *sim, const ViewFrame *f, con
         int32_t top = g->rows;
         for (float y = ground.y0; y < ground.y1 + step_m && top > 0; y += step_m) {
             ScreenPos at = view_project(f, (Vec3){ x, y, terrain_height(&sim->terrain, x, y) });
-            int32_t row = floor_to_int(at.row) < 0 ? 0 : floor_to_int(at.row);
+            int32_t row = floor_to_i32(at.row) < 0 ? 0 : floor_to_i32(at.row);
             for (int32_t filled = row; filled < top; filled++) {
                 float behind_m = g->depth_m[col + filled * g->cols] - at.depth_m;
                 off += !(behind_m > -step_m * 2 && behind_m < slack_m);

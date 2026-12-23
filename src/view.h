@@ -141,7 +141,7 @@ Vec3 entity_at(const Entity *e, float alpha);
 void draw_figure_box(Grid *fine, const ViewFrame *frame, FigureBox box);
 
 static inline GridSnap grid_snap(float cell) {
-    int32_t whole = floor_to_int(cell);
+    int32_t whole = floor_to_i32(cell);
     return (GridSnap){ whole, cell - (float)whole };
 }
 
