@@ -8,7 +8,8 @@
 #define HERO_RUN_MPS 6.0f
 
 static void hero_apply_input(World *world, int32_t hero_entity, const Input *in);
-static void hero_apply_throw(Stones *stones, World *world, int32_t hero_entity, const Input *in);
+static void hero_apply_throw(Stones *stones, const World *world, int32_t hero_entity,
+                             const Input *in);
 
 bool sim_init(Sim *sim, const SimConfig *config) {
     return sim_init_with_terrain(sim, config, SIM_TERRAIN_POSTS_X, SIM_TERRAIN_POSTS_Y);
@@ -31,7 +32,7 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     /*  5 agents decide */
     sim->hero_entity = SIM_NO_HERO;
     /*  6 bodies */
-    world_init(&sim->world, &sim->terrain, config->seed);
+    world_init(&sim->world, config->seed);
     if (!stones_init(&sim->stones)) {
         goto fail;
     }
@@ -91,8 +92,8 @@ void sim_step(Sim *sim, const Input *in) {
     hero_apply_input(&sim->world, sim->hero_entity, in);
     hero_apply_throw(&sim->stones, &sim->world, sim->hero_entity, in);
     /*  6 bodies */
-    world_step(&sim->world, SIM_DT_S);
-    stones_step(&sim->stones, &sim->world, SIM_DT_S);
+    world_step(&sim->world, &sim->terrain, SIM_DT_S);
+    stones_step(&sim->stones, &sim->terrain, SIM_DT_S);
     /*  7 hero body */
     /*  8 vegetation */
     /*  9 precipitation */
@@ -160,8 +161,9 @@ static void hero_apply_input(World *world, int32_t hero_entity, const Input *in)
 }
 
 /* the stone leaves the hand when the key is let go */
-static void hero_apply_throw(Stones *stones, World *world, int32_t hero_entity, const Input *in) {
+static void hero_apply_throw(Stones *stones, const World *world, int32_t hero_entity,
+                             const Input *in) {
     if (hero_entity != SIM_NO_HERO && in->released[ACT_THROW]) {
-        stones_throw(stones, world, &world->ents[hero_entity], in->aim, in->throw_charge_s);
+        stones_throw(stones, &world->ents[hero_entity], in->aim, in->throw_charge_s);
     }
 }

@@ -3,6 +3,7 @@
 #include <math.h>
 
 #include "clock.h"
+#include "sim.h"
 #include "stones.h"
 
 #define POSTS 48
@@ -13,16 +14,18 @@
 #define LONG_ENOUGH_S 30
 
 typedef struct {
-    Terrain terrain; /* level */
-    World world;
-    Stones stones;
-    const Entity *thrower;
+    Sim sim; /* level ground; the hero stands at the start and throws */
+    Camera camera;
+    ViewOut out;
 } Meadow;
 
 static bool meadow_setup(Meadow *fixture);
 static void meadow_teardown(Meadow *fixture);
 static void step_times(Meadow *meadow, int32_t steps);
-static const Entity *stone_entity(const Meadow *meadow, BodyId id);
+static Entity *thrower(Meadow *meadow);
+static ViewFrame frame_of(const Meadow *meadow, ViewKind view);
+static void check_drawn_half_way(Meadow *meadow, ViewKind view);
+static int32_t inked_cells(const Grid *g);
 
 static const Vec2 EAST = { 1, 0 }, NORTH = { 0, 1 };
 
@@ -32,99 +35,127 @@ FIXTURE(Meadow, meadow_setup, meadow_teardown)
 TEST_F(Meadow, throw_speed_grows_with_the_charge) {
     const float charge_s[] = { 0, 0.5f, 1, 5 }, speed_mps[] = { 4, 8, 12, 12 };
     for (int32_t i = 0; i < 4; i++) {
-        stones_throw(&fixture->stones, &fixture->world, fixture->thrower, NORTH, charge_s[i]);
-        CHECK_NEAR(fixture->stones.bodies.vel_x[i], 0, 0);
-        CHECK_NEAR(fixture->stones.bodies.vel_y[i], speed_mps[i] / sqrtf(2), 1e-5);
-        CHECK_NEAR(fixture->stones.bodies.vel_z[i], speed_mps[i] / sqrtf(2), 1e-5);
+        stones_throw(&fixture->sim.stones, thrower(fixture), NORTH, charge_s[i]);
+        CHECK_NEAR(fixture->sim.stones.bodies.vel_x[i], 0, 0);
+        CHECK_NEAR(fixture->sim.stones.bodies.vel_y[i], speed_mps[i] / sqrtf(2), 1e-5);
+        CHECK_NEAR(fixture->sim.stones.bodies.vel_z[i], speed_mps[i] / sqrtf(2), 1e-5);
     }
 }
 
 TEST_F(Meadow, stone_leaves_the_hand_with_the_throwers_velocity_added) {
-    fixture->world.ents[0].vel = (Vec3){ 3, -2, 1 };
-    stones_throw(&fixture->stones, &fixture->world, fixture->thrower, EAST, 0);
-    Vec3 hand = bodies_pos_at(&fixture->stones.bodies, 0, 1);
+    thrower(fixture)->vel = (Vec3){ 3, -2, 1 };
+    stones_throw(&fixture->sim.stones, thrower(fixture), EAST, 0);
+    Vec3 hand = bodies_pos_at(&fixture->sim.stones.bodies, 0, 1);
     float each_way_mps = 4 / sqrtf(2);
     CHECK_NEAR(hand.x, START_X_M, 0);
     CHECK_NEAR(hand.y, START_Y_M, 0);
     CHECK_NEAR(hand.z, HAND_HEIGHT_M, 1e-6);
-    CHECK_NEAR(fixture->stones.bodies.vel_x[0], 3 + each_way_mps, 1e-5);
-    CHECK_NEAR(fixture->stones.bodies.vel_y[0], -2, 0);
-    CHECK_NEAR(fixture->stones.bodies.vel_z[0], 1 + each_way_mps, 1e-5);
+    CHECK_NEAR(fixture->sim.stones.bodies.vel_x[0], 3 + each_way_mps, 1e-5);
+    CHECK_NEAR(fixture->sim.stones.bodies.vel_y[0], -2, 0);
+    CHECK_NEAR(fixture->sim.stones.bodies.vel_z[0], 1 + each_way_mps, 1e-5);
 }
 
-/* the entity stands on its lowest point and moves between the same two positions as the body */
-TEST_F(Meadow, entity_follows_its_stone_at_both_ends_of_the_step) {
-    stones_throw(&fixture->stones, &fixture->world, fixture->thrower, EAST, 1);
-    step_times(fixture, 20);
-    const Entity *shown = stone_entity(fixture, 0);
-    Vec3 now = bodies_pos_at(&fixture->stones.bodies, 0, 1);
-    Vec3 before = bodies_pos_at(&fixture->stones.bodies, 0, 0);
-    CHECK_NEAR(shown->pos.x, now.x, 0);
-    CHECK_NEAR(shown->pos.z, now.z - STONE_RADIUS_M, 1e-6);
-    CHECK_NEAR(shown->prev.x, before.x, 0);
-    CHECK_NEAR(shown->prev.z, before.z - STONE_RADIUS_M, 1e-6);
-    CHECK(shown->pos.x > shown->prev.x);
-    CHECK(!shown->grounded);
+/* The scripted camera looks at the thrower; the stone is drawn where view_project puts its lowest
+ * point half way between two steps, in both views. */
+TEST_F(Meadow, stone_is_drawn_between_its_last_two_positions_from_above) {
+    check_drawn_half_way(fixture, VIEW_TOPDOWN);
+}
+
+TEST_F(Meadow, stone_is_drawn_between_its_last_two_positions_from_the_side) {
+    check_drawn_half_way(fixture, VIEW_SIDE);
+}
+
+/* the side view shows a slab of the world: a stone far in front of the focus is not in it */
+TEST_F(Meadow, side_view_leaves_out_a_stone_in_front_of_the_slab) {
+    stones_throw(&fixture->sim.stones, thrower(fixture), EAST, 0);
+    fixture->sim.stones.bodies.pos_y[0] = fixture->sim.stones.bodies.prev_y[0] =
+        START_Y_M - 2 * SLAB_NEAR_M;
+    ViewFrame frame = frame_of(fixture, VIEW_SIDE);
+    grid_clear(&fixture->out.fine);
+    stones_draw_side(&fixture->sim.stones, &frame, &fixture->out);
+    CHECK_INT(inked_cells(&fixture->out.fine), 0);
 }
 
 TEST_F(Meadow, thrown_stone_comes_to_rest_on_the_ground_ahead) {
-    stones_throw(&fixture->stones, &fixture->world, fixture->thrower, EAST, 1);
+    stones_throw(&fixture->sim.stones, thrower(fixture), EAST, 1);
     step_times(fixture, LONG_ENOUGH_S * SIM_HZ);
-    const Entity *shown = stone_entity(fixture, 0);
-    CHECK_INT(fixture->stones.bodies.awake_count, 0);
-    CHECK(shown->grounded);
-    CHECK_NEAR(shown->pos.z, 0, 1e-5);
-    CHECK_NEAR(shown->pos.y, START_Y_M, 0);
-    CHECK(shown->pos.x > START_X_M + 15); /* the flight alone is 16 m */
+    CHECK_INT(fixture->sim.stones.bodies.awake_count, 0);
+    Vec3 lies_at = bodies_pos_at(&fixture->sim.stones.bodies, 0, 1);
+    CHECK_NEAR(lies_at.z, STONE_RADIUS_M, 1e-5);
+    CHECK_NEAR(lies_at.y, START_Y_M, 0);
+    CHECK(lies_at.x > START_X_M + 15); /* the flight alone is 16 m */
 }
 
 TEST_F(Meadow, newest_stone_replaces_the_oldest) {
     for (int32_t i = 0; i < STONES_MAX; i++) {
-        stones_throw(&fixture->stones, &fixture->world, fixture->thrower, EAST, 0);
+        stones_throw(&fixture->sim.stones, thrower(fixture), EAST, 0);
         step_times(fixture, 1);
     }
-    CHECK_INT(fixture->world.nents, 1 + STONES_MAX);
-    const Vec3 second_oldest = bodies_pos_at(&fixture->stones.bodies, 1, 1);
-    stones_throw(&fixture->stones, &fixture->world, fixture->thrower, EAST, 0);
-    CHECK_INT(fixture->world.nents, 1 + STONES_MAX);
-    CHECK_INT(fixture->stones.bodies.count, STONES_MAX);
-    CHECK_NEAR(bodies_pos_at(&fixture->stones.bodies, 0, 1).x, START_X_M, 0);
-    CHECK_NEAR(bodies_pos_at(&fixture->stones.bodies, 1, 1).x, second_oldest.x, 0);
-}
-
-TEST_F(Meadow, stone_flies_on_when_the_world_has_no_room_to_show_it) {
-    while (fixture->world.nents < MAX_ENTITIES) {
-        world_add_entity(&fixture->world, (Vec3){ 0, 0, 0 }, 1, 1);
-    }
-    stones_throw(&fixture->stones, &fixture->world, fixture->thrower, EAST, 0);
-    step_times(fixture, 10);
-    CHECK(fixture->stones.bodies.pos_x[0] > START_X_M);
-    CHECK_NEAR(fixture->world.ents[0].pos.x, START_X_M, 0);
+    const Vec3 second_oldest = bodies_pos_at(&fixture->sim.stones.bodies, 1, 1);
+    stones_throw(&fixture->sim.stones, thrower(fixture), EAST, 0);
+    CHECK_INT(fixture->sim.stones.bodies.count, STONES_MAX);
+    CHECK_NEAR(bodies_pos_at(&fixture->sim.stones.bodies, 0, 1).x, START_X_M, 0);
+    CHECK_NEAR(bodies_pos_at(&fixture->sim.stones.bodies, 1, 1).x, second_oldest.x, 0);
 }
 
 static bool meadow_setup(Meadow *fixture) {
-    if (!terrain_init(&fixture->terrain, POSTS, POSTS) || !stones_init(&fixture->stones)) {
+    Sim *sim = &fixture->sim;
+    if (!sim_init_with_terrain(sim, &(SimConfig){ .seed = 1 }, POSTS, POSTS)) {
         return false;
     }
-    world_init(&fixture->world, &fixture->terrain, 1);
-    int32_t thrower =
-        world_add_entity(&fixture->world, (Vec3){ START_X_M, START_Y_M, 0 }, 0.3f, 1.7f);
-    fixture->thrower = &fixture->world.ents[thrower];
-    return true;
+    sim_set_hero(sim, world_add_entity(&sim->world, (Vec3){ START_X_M, START_Y_M, 0 }, 0.3f, 1.7f));
+    Vec3 look_at = { START_X_M, START_Y_M, 0 };
+    fixture->camera = (Camera){ look_at, look_at, 16 };
+    return view_out_init(&fixture->out, 160, 60);
 }
 
 static void meadow_teardown(Meadow *fixture) {
-    stones_shutdown(&fixture->stones);
-    terrain_shutdown(&fixture->terrain);
+    view_out_free(&fixture->out);
+    sim_shutdown(&fixture->sim);
+}
+
+static Entity *thrower(Meadow *meadow) {
+    return &meadow->sim.world.ents[meadow->sim.hero_entity];
 }
 
 static void step_times(Meadow *meadow, int32_t steps) {
     for (int32_t i = 0; i < steps; i++) {
-        world_step(&meadow->world, SIM_DT_S);
-        stones_step(&meadow->stones, &meadow->world, SIM_DT_S);
+        stones_step(&meadow->sim.stones, &meadow->sim.terrain, SIM_DT_S);
     }
 }
 
-static const Entity *stone_entity(const Meadow *meadow, BodyId id) {
-    return &meadow->world.ents[meadow->stones.entity_of[id]];
+static ViewFrame frame_of(const Meadow *meadow, ViewKind view) {
+    ViewScene scene = { &meadow->sim, &meadow->camera, 0.5f, meadow->camera.look_at };
+    return view_frame_make(view, &scene, &meadow->out.world);
+}
+
+static void check_drawn_half_way(Meadow *meadow, ViewKind view) {
+    stones_throw(&meadow->sim.stones, thrower(meadow), EAST, 1);
+    step_times(meadow, 12);
+    const Bodies *b = &meadow->sim.stones.bodies;
+    Vec3 half_way = { (b->prev_x[0] + b->pos_x[0]) / 2, START_Y_M,
+                      (b->prev_z[0] + b->pos_z[0]) / 2 - STONE_RADIUS_M };
+    ViewFrame frame = frame_of(meadow, view);
+    grid_clear(&meadow->out.fine);
+    if (view == VIEW_SIDE) {
+        stones_draw_side(&meadow->sim.stones, &frame, &meadow->out);
+    } else {
+        stones_draw_topdown(&meadow->sim.stones, &frame, &meadow->out);
+    }
+    ScreenPos at = view_project(&frame, half_way);
+    int32_t col = floor_to_i32(at.col * FINE_SCALE), row = floor_to_i32(at.row * FINE_SCALE);
+    const Grid *fine = &meadow->out.fine;
+    CHECK_INT(inked_cells(fine), 4 * 3); /* 0.1 m is 3.2 cells wide, and at least 3 tall */
+    CHECK(fine->cells[col + row * fine->cols].glyph != GLYPH_NONE);
+    CHECK(fine->cells[col + (row + 1) * fine->cols].glyph == GLYPH_NONE);
+    CHECK(fine->cells[col - 3 + row * fine->cols].glyph == GLYPH_NONE);
+    CHECK(fine->cells[col + 2 + row * fine->cols].glyph == GLYPH_NONE);
+}
+
+static int32_t inked_cells(const Grid *g) {
+    int32_t inked = 0;
+    for (int32_t i = 0; i < g->cols * g->rows; i++) {
+        inked += g->cells[i].glyph != GLYPH_NONE;
+    }
+    return inked;
 }

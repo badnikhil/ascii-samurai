@@ -16,7 +16,8 @@ static const SurfaceProps SHORT_GRASS = { .friction = 0.65f,
                                           .restitution = 0.3f,
                                           .rolling_resistance = 0.08f };
 
-static void add_stone(Stones *s, World *w, Vec3 from, Vec3 vel_mps);
+static void add_stone(Stones *s, Vec3 from, Vec3 vel_mps);
+static bool stone_box(const Stones *s, BodyId id, float alpha, FigureBox *out);
 
 bool stones_init(Stones *s) {
     *s = (Stones){ 0 };
@@ -27,50 +28,67 @@ void stones_shutdown(Stones *s) {
     bodies_shutdown(&s->bodies);
 }
 
-void stones_throw(Stones *s, World *w, const Entity *thrower, Vec2 aim, float charge_s) {
+void stones_throw(Stones *s, const Entity *thrower, Vec2 aim, float charge_s) {
     float charge = clampf(charge_s / FULL_CHARGE_S, 0, 1);
     float each_way_mps = lerpf(THROW_MIN_MPS, THROW_MAX_MPS, charge) * SIN_45;
     Vec3 hand = { thrower->pos.x, thrower->pos.y, thrower->pos.z + HAND_HEIGHT_M };
     Vec3 vel_mps = { thrower->vel.x + aim.x * each_way_mps, thrower->vel.y + aim.y * each_way_mps,
                      thrower->vel.z + each_way_mps };
-    add_stone(s, w, hand, vel_mps);
+    add_stone(s, hand, vel_mps);
 }
 
-void stones_step(Stones *s, World *w, float dt_s) {
+void stones_step(Stones *s, const Terrain *terrain, float dt_s) {
     SurfaceQuery grass = surface_uniform(&SHORT_GRASS);
-    bodies_step(&s->bodies, w->terrain, &grass, dt_s);
-    for (BodyId id = 0; id < s->bodies.slot_end; id++) {
-        if (s->entity_of[id] < 0) { /* the world had no room to show it */
-            continue;
-        }
-        Entity *e = &w->ents[s->entity_of[id]];
-        e->pos = bodies_pos_at(&s->bodies, id, 1);
-        e->prev = bodies_pos_at(&s->bodies, id, 0);
-        e->pos.z -= STONE_RADIUS_M; /* an entity stands on its lowest point */
-        e->prev.z -= STONE_RADIUS_M;
-        e->vel = (Vec3){ s->bodies.vel_x[id], s->bodies.vel_y[id], s->bodies.vel_z[id] };
-        e->grounded = bodies_is_grounded(&s->bodies, id);
-    }
+    bodies_step(&s->bodies, terrain, &grass, dt_s);
 }
 
 uint32_t stones_hash(const Stones *s) {
     uint32_t hash = bodies_hash(&s->bodies);
-    hash = fnv1a_bytes(hash, s->entity_of, sizeof s->entity_of);
     return fnv1a_bytes(hash, &s->thrown, sizeof s->thrown);
 }
 
-static void add_stone(Stones *s, World *w, Vec3 from, Vec3 vel_mps) {
+void stones_draw_topdown(const Stones *s, const ViewFrame *frame, ViewOut *out) {
+    FigureBox box;
+    for (BodyId id = 0; id < s->bodies.slot_end; id++) {
+        if (stone_box(s, id, frame->alpha, &box)) {
+            draw_figure_box(&out->fine, frame, box);
+        }
+    }
+}
+
+void stones_draw_side(const Stones *s, const ViewFrame *frame, ViewOut *out) {
+    FigureBox box;
+    for (BodyId id = 0; id < s->bodies.slot_end; id++) {
+        if (!stone_box(s, id, frame->alpha, &box)) {
+            continue;
+        }
+        SlabLook look = view_slab_look(frame, box.feet, box.height_m);
+        if (look.slab != SLAB_OUT) {
+            box.brightness = look.brightness;
+            box.flags = look.flags;
+            draw_figure_box(&out->fine, frame, box);
+        }
+    }
+}
+
+static void add_stone(Stones *s, Vec3 from, Vec3 vel_mps) {
     if (s->bodies.count == STONES_MAX) {
         bodies_remove(&s->bodies, s->thrown % STONES_MAX); /* the oldest: its slot is reused */
     }
     BodySpawn stone = body_spawn_sphere(from, STONE_RADIUS_M, STONE_MASS_KG);
     stone.vel_mps = vel_mps;
-    BodyId id = bodies_add(&s->bodies, &stone);
-    if (id == BODY_NONE) {
-        return;
+    if (bodies_add(&s->bodies, &stone) != BODY_NONE) {
+        s->thrown++;
     }
-    if (s->thrown < STONES_MAX) {
-        s->entity_of[id] = world_add_entity(w, from, STONE_RADIUS_M, 2 * STONE_RADIUS_M);
+}
+
+/* false for a free slot */
+static bool stone_box(const Stones *s, BodyId id, float alpha, FigureBox *out) {
+    if (!(s->bodies.flags[id] & BODY_ALIVE)) {
+        return false;
     }
-    s->thrown++;
+    Vec3 feet = bodies_pos_at(&s->bodies, id, alpha);
+    feet.z -= STONE_RADIUS_M;
+    *out = (FigureBox){ feet, STONE_RADIUS_M, 2 * STONE_RADIUS_M, 1, 0 };
+    return true;
 }

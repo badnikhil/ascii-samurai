@@ -59,7 +59,6 @@ TEST(new_sim_is_empty_at_step_zero_on_flat_ground) {
     CHECK_INT(sim.terrain.posts_x, SIM_TERRAIN_POSTS_X);
     CHECK_INT(sim.terrain.posts_y, SIM_TERRAIN_POSTS_Y);
     CHECK_NEAR(terrain_height(&sim.terrain, FLAT_X_M, FLAT_Y_M), 0.0, 0.0);
-    CHECK(sim.world.terrain == &sim.terrain);
     CHECK_INT(sim_clock(&sim)->day_of_year, CLOCK_START_DAY_OF_YEAR);
     CHECK_NEAR(clock_hour(sim_clock(&sim)), 6.0, 0.0);
     sim_shutdown(&sim);

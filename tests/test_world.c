@@ -33,7 +33,7 @@ typedef struct {
 static bool ground_setup(Ground *fixture);
 static void ground_teardown(Ground *fixture);
 static Entity *add_marker(World *world, Vec3 at);
-static void step_times(World *world, int32_t steps);
+static void step_times(Ground *ground, int32_t steps);
 static int32_t steps_to_fall(float height_m);
 static bool hash_moved(const World *world, uint32_t *last_hash);
 static void raise_west_of(Terrain *terrain, int32_t x_m, float height_m);
@@ -47,7 +47,7 @@ TEST(gravity_is_standard_gravity) {
 TEST_F(Ground, dropped_entity_comes_to_rest_on_the_terrain) {
     World *world = &fixture->world;
     Entity *marker = add_marker(world, (Vec3){ FLAT_X_M, FLAT_Y_M, DROP_M });
-    step_times(world, 2 * SIM_HZ);
+    step_times(fixture, 2 * SIM_HZ);
     CHECK(marker->grounded);
     CHECK_NEAR(marker->pos.z, terrain_height(&fixture->terrain, FLAT_X_M, FLAT_Y_M), EPS_M);
     CHECK_NEAR(marker->vel.z, 0.0, EPS_M);
@@ -57,7 +57,7 @@ TEST_F(Ground, entity_dropped_on_a_hill_rests_at_its_height) {
     terrain_add_hill(&fixture->terrain, HILL_CENTRE_M, HILL_HEIGHT_M, HILL_RADIUS_M);
     Entity *marker =
         add_marker(&fixture->world, (Vec3){ HILL_CENTRE_M.x, HILL_CENTRE_M.y, DROP_M });
-    step_times(&fixture->world, 2 * SIM_HZ);
+    step_times(fixture, 2 * SIM_HZ);
     CHECK(marker->grounded);
     CHECK_NEAR(marker->pos.z, HILL_HEIGHT_M, EPS_M);
 }
@@ -68,9 +68,9 @@ TEST_F(Ground, drop_lands_on_the_step_the_integrator_predicts) {
     World *world = &fixture->world;
     Entity *marker = add_marker(world, (Vec3){ FLAT_X_M, FLAT_Y_M, DROP_M });
     int32_t landing_step = steps_to_fall(DROP_M);
-    step_times(world, landing_step - 1);
+    step_times(fixture, landing_step - 1);
     CHECK(!marker->grounded);
-    step_times(world, 1);
+    step_times(fixture, 1);
     CHECK(marker->grounded);
     CHECK_NEAR(landing_step * SIM_DT_S, sqrtf(2 * DROP_M / GRAVITY_MPS2), 2 * SIM_DT_S);
 }
@@ -79,7 +79,7 @@ TEST_F(Ground, one_second_at_3_mps_moves_3_m) {
     World *world = &fixture->world;
     Entity *marker = add_marker(world, (Vec3){ FLAT_X_M, FLAT_Y_M, 0 });
     entity_set_walk(marker, (Vec2){ 1, 0 }, WALK_MPS);
-    step_times(world, SIM_HZ);
+    step_times(fixture, SIM_HZ);
     CHECK_NEAR(marker->pos.x, FLAT_X_M + WALK_MPS, WALK_TOLERANCE_M);
     CHECK_NEAR(marker->pos.y, FLAT_Y_M, EPS_M);
 }
@@ -101,12 +101,12 @@ TEST(half_pressed_direction_walks_at_half_speed) {
 TEST_F(Ground, jump_apex_matches_the_integrator_closed_form) {
     World *world = &fixture->world;
     Entity *marker = add_marker(world, (Vec3){ FLAT_X_M, FLAT_Y_M, 0 });
-    step_times(world, 1);
+    step_times(fixture, 1);
     float ground_m = marker->pos.z;
     entity_jump(marker);
     float top_m = ground_m;
     for (int32_t i = 0; i < SIM_HZ; i++) {
-        world_step(world, SIM_DT_S);
+        world_step(world, &fixture->terrain, SIM_DT_S);
         top_m = fmaxf(top_m, marker->pos.z);
     }
     float rising_steps = floorf(JUMP_MPS / (GRAVITY_MPS2 * SIM_DT_S));
@@ -118,9 +118,9 @@ TEST_F(Ground, jump_apex_matches_the_integrator_closed_form) {
 TEST_F(Ground, jump_is_ignored_in_the_air) {
     World *world = &fixture->world;
     Entity *marker = add_marker(world, (Vec3){ FLAT_X_M, FLAT_Y_M, 0 });
-    step_times(world, 1);
+    step_times(fixture, 1);
     entity_jump(marker);
-    step_times(world, 5);
+    step_times(fixture, 5);
     float rising_mps = marker->vel.z;
     entity_jump(marker);
     CHECK(!marker->grounded);
@@ -137,9 +137,9 @@ TEST_F(Ground, jump_is_ignored_before_the_entity_has_landed) {
 TEST_F(Ground, landing_allows_the_next_jump) {
     World *world = &fixture->world;
     Entity *marker = add_marker(world, (Vec3){ FLAT_X_M, FLAT_Y_M, 0 });
-    step_times(world, 1);
+    step_times(fixture, 1);
     entity_jump(marker);
-    step_times(world, SIM_HZ);
+    step_times(fixture, SIM_HZ);
     entity_jump(marker);
     CHECK_NEAR(marker->vel.z, JUMP_MPS, 0.0);
 }
@@ -149,12 +149,12 @@ TEST_F(Ground, entity_that_runs_off_a_ledge_is_not_grounded_in_the_air) {
     World *world = &fixture->world;
     raise_west_of(&fixture->terrain, LEDGE_X_M, DROP_M);
     Entity *marker = add_marker(world, (Vec3){ LEDGE_X_M - 1, FLAT_Y_M, DROP_M });
-    step_times(world, 1);
+    step_times(fixture, 1);
     CHECK(marker->grounded);
     entity_set_walk(marker, (Vec2){ 1, 0 }, 10 * WALK_MPS);
     int32_t airborne_steps = 0, grounded_in_the_air = 0;
     for (int32_t i = 0; i < SIM_HZ / 4; i++) {
-        world_step(world, SIM_DT_S);
+        world_step(world, &fixture->terrain, SIM_DT_S);
         bool in_the_air =
             marker->pos.z > terrain_height(&fixture->terrain, marker->pos.x, FLAT_Y_M) + EPS_M;
         airborne_steps += in_the_air;
@@ -171,11 +171,11 @@ TEST_F(Ground, running_downhill_stays_on_the_ground) {
         fixture->terrain.height[i] = -0.5f * (float)(i % POSTS_X);
     }
     Entity *marker = add_marker(world, (Vec3){ 4, FLAT_Y_M, -2 });
-    step_times(world, 1); /* lands */
+    step_times(fixture, 1); /* lands */
     entity_set_walk(marker, (Vec2){ 1, 0 }, 2 * WALK_MPS);
     int32_t grounded_steps = 0;
     for (int32_t i = 0; i < SIM_HZ; i++) {
-        world_step(world, SIM_DT_S);
+        world_step(world, &fixture->terrain, SIM_DT_S);
         grounded_steps += marker->grounded;
     }
     CHECK_INT(grounded_steps, SIM_HZ);
@@ -185,16 +185,16 @@ TEST_F(Ground, step_keeps_the_previous_position_for_interpolation) {
     World *world = &fixture->world;
     Entity *marker = add_marker(world, (Vec3){ FLAT_X_M, FLAT_Y_M, 0 });
     entity_set_walk(marker, (Vec2){ 1, 0 }, WALK_MPS);
-    step_times(world, 3);
+    step_times(fixture, 3);
     float before_x_m = marker->pos.x;
-    step_times(world, 1);
+    step_times(fixture, 1);
     CHECK_NEAR(marker->prev.x, before_x_m, 0.0);
     CHECK_NEAR(marker->pos.x - marker->prev.x, WALK_MPS * SIM_DT_S, 1e-5);
 }
 
 TEST_F(Ground, step_counter_advances_once_per_step) {
     World *world = &fixture->world;
-    step_times(world, 7);
+    step_times(fixture, 7);
     CHECK_INT(world->step, 7);
 }
 
@@ -202,7 +202,7 @@ TEST_F(Ground, walking_west_stops_at_the_west_edge) {
     World *world = &fixture->world;
     Entity *marker = add_marker(world, (Vec3){ 0.5f, FLAT_Y_M, 0 });
     entity_set_walk(marker, (Vec2){ -1, 0 }, WALK_MPS);
-    step_times(world, SIM_HZ);
+    step_times(fixture, SIM_HZ);
     CHECK_NEAR(marker->pos.x, 0.0, 0.0);
 }
 
@@ -210,7 +210,7 @@ TEST_F(Ground, walking_north_east_stops_at_the_last_terrain_post) {
     World *world = &fixture->world;
     Entity *marker = add_marker(world, (Vec3){ POSTS_X - 1.5f, POSTS_Y - 1.5f, 0 });
     entity_set_walk(marker, (Vec2){ 1, 1 }, WALK_MPS);
-    step_times(world, SIM_HZ);
+    step_times(fixture, SIM_HZ);
     CHECK_NEAR(marker->pos.x, POSTS_X - TERRAIN_EDGE_INSET_M, 0.0);
     CHECK_NEAR(marker->pos.y, POSTS_Y - TERRAIN_EDGE_INSET_M, 0.0);
     CHECK(marker->grounded);
@@ -227,11 +227,13 @@ TEST_F(Ground, full_entity_pool_refuses_one_more) {
 
 TEST_F(Ground, equal_worlds_stepped_alike_hash_alike) {
     World other;
-    world_init(&other, &fixture->terrain, SEED);
+    world_init(&other, SEED);
     add_marker(&other, (Vec3){ FLAT_X_M, FLAT_Y_M, DROP_M });
     add_marker(&fixture->world, (Vec3){ FLAT_X_M, FLAT_Y_M, DROP_M });
-    step_times(&other, SIM_HZ);
-    step_times(&fixture->world, SIM_HZ);
+    for (int32_t i = 0; i < SIM_HZ; i++) {
+        world_step(&other, &fixture->terrain, SIM_DT_S);
+    }
+    step_times(fixture, SIM_HZ);
     CHECK_INT(world_hash(&other), world_hash(&fixture->world));
 }
 
@@ -266,7 +268,7 @@ TEST_F(Ground, hash_sees_a_random_draw_an_added_entity_and_a_step) {
 
 TEST_F(Ground, hash_ignores_padding_and_unused_slots) {
     World *dirty = &fixture->world, clean;
-    world_init(&clean, &fixture->terrain, SEED);
+    world_init(&clean, SEED);
     add_marker(&clean, (Vec3){ 1, 2, 3 });
     add_marker(dirty, (Vec3){ 1, 2, 3 });
     size_t fields_end = offsetof(Entity, grounded) + sizeof dirty->ents[0].grounded;
@@ -279,7 +281,7 @@ static bool ground_setup(Ground *fixture) {
     if (!terrain_init(&fixture->terrain, POSTS_X, POSTS_Y)) {
         return false;
     }
-    world_init(&fixture->world, &fixture->terrain, SEED);
+    world_init(&fixture->world, SEED);
     return true;
 }
 
@@ -292,9 +294,9 @@ static Entity *add_marker(World *world, Vec3 at) {
     return &world->ents[index];
 }
 
-static void step_times(World *world, int32_t steps) {
+static void step_times(Ground *ground, int32_t steps) {
     for (int32_t i = 0; i < steps; i++) {
-        world_step(world, SIM_DT_S);
+        world_step(&ground->world, &ground->terrain, SIM_DT_S);
     }
 }
 

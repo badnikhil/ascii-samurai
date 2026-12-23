@@ -9,9 +9,8 @@
 static void entity_step(Entity *e, const Terrain *t, float dt_s);
 static uint32_t entity_hash(uint32_t hash, const Entity *e);
 
-void world_init(World *w, const Terrain *terrain, uint32_t seed) {
+void world_init(World *w, uint32_t seed) {
     memset(w, 0, sizeof *w);
-    w->terrain = terrain;
     rng_seed(&w->rng, rng_stream_seed(seed, RNG_STREAM_WORLD));
 }
 
@@ -24,9 +23,9 @@ int32_t world_add_entity(World *w, Vec3 pos, float radius_m, float height_m) {
     return w->nents++;
 }
 
-void world_step(World *w, float dt_s) {
+void world_step(World *w, const Terrain *terrain, float dt_s) {
     for (int32_t i = 0; i < w->nents; i++) {
-        entity_step(&w->ents[i], w->terrain, dt_s);
+        entity_step(&w->ents[i], terrain, dt_s);
     }
     w->step++;
 }
