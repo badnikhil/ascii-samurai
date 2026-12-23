@@ -91,8 +91,9 @@ static const char *GLYPH_HEAD =
     "out vec4 outColour;\n"
     /* The middle of the pixel that a place is in. When a layer is scrolled by half a pixel, all its
      * lookups lie on the border between two pixels, and rounding chose one of them, or a column of
-     * the next glyph, anew for each: single frames flashed. The hair decides for all of them. */
-    "vec2 pixel_of(vec2 place) { return floor(place + 1.0 / 128.0) + 0.5; }\n"
+     * the next glyph, anew for each: single frames flashed. The hair decides for all of them; it is
+     * no multiple of 1/128, the steps in which the picture scrolls far from the world's corner. */
+    "vec2 pixel_of(vec2 place) { return floor(place + 0.003) + 0.5; }\n"
     "void layer(sampler2D state, sampler2D atlas, vec2 grid, vec2 cell, vec2 scroll,\n"
     "           bool overlay, float keep, vec2 px, inout vec3 col) {\n"
     "  col *= keep;\n"
@@ -118,6 +119,7 @@ static const char *GLYPH_MAIN_OPEN =
     "void main() {\n"
     "  vec2 px = vec2((gl_FragCoord.x - uViewport.x) * uFb.x / uViewport.z,\n"
     "                 (uViewport.y + uViewport.w - gl_FragCoord.y) * uFb.y / uViewport.w);\n"
+    "  px = floor(px * 64.0 + 0.5) / 64.0;\n" /* the division is a hair off */
     "  vec3 col = vec3(0.0);\n";
 static const char *GLYPH_LAYER_CALL =
     "  layer(uState%d, uAtlas%d, uGrid%d, uCell%d, uScroll%d,\n"

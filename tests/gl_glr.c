@@ -27,6 +27,8 @@
 #define SCREEN_W 1920
 #define SCREEN_H 1080
 #define HAIR_PX 0.02f
+#define SCROLL_STEP_PX 0.0078125f /* 1/128, see pixel_of in glr.c */
+#define DECIDING_PX 0.497f        /* from here on it takes the next pixel */
 
 typedef struct {
     Atlas world, fine;
@@ -179,8 +181,9 @@ TEST_F(Picture, fine_layer_scrolls_by_the_same_pixels_as_the_world_layer) {
 
 /* Scrolled by exactly half a pixel, every pixel of the screen looks at the border between two
  * pixels of the atlas, and in the first column of a cell one of them belongs to another glyph.
- * Rounding must not decide: the picture is the one that a scroll a hair beside it gives. A wrong
- * column of a real glyph often looks like the right one, so the bits of this atlas are random. */
+ * Rounding must not decide: the picture is the one that a scroll a hair beside it gives, one step
+ * before the half it is still the one from before, and where that changes it changes for all. A
+ * wrong column of a real glyph often looks like the right one, so this atlas has random bits. */
 TEST(scroll_by_half_a_pixel_is_like_one_a_hair_beside_it) {
     static const int32_t CELL_WIDTHS[] = { 2, 3, 6, 12 }; /* twice as high: 2x4 to 12x24 */
     const char *path = test_tmp_path("scrolled.ppm");
@@ -190,13 +193,21 @@ TEST(scroll_by_half_a_pixel_is_like_one_a_hair_beside_it) {
     }
     for (int32_t i = 0; i < 4; i++) {
         const int32_t cw = CELL_WIDTHS[i], ch = 2 * cw;
-        const float scrolls_px[][2] = { { 0.5f, 0.5f }, { (float)cw - 0.5f, (float)ch - 0.5f } };
-        for (int32_t k = 0; k < 2; k++) {
-            const Vec2 half = { scrolls_px[k][0], scrolls_px[k][1] };
-            const Vec2 beside = { half.x + HAIR_PX, half.y + HAIR_PX };
-            const int32_t differing = pixels_that_differ(cw, ch, half, beside, path);
-            printf("    %s, %dx%d, scroll %.1f %.1f: %d pixels differ\n", glr_name, cw, ch,
-                   (double)half.x, (double)half.y, differing);
+        const Vec2 last = { (float)cw - 0.5f, (float)ch - 0.5f };
+        const float below = 0.5f - SCROLL_STEP_PX;
+        const struct {
+            Vec2 at;
+            float to_beside;
+        } scrolls[] = { { { 0.5f, 0.5f }, HAIR_PX },
+                        { last, HAIR_PX },
+                        { { below, below }, -HAIR_PX },
+                        { { DECIDING_PX, DECIDING_PX }, HAIR_PX } };
+        for (int32_t k = 0; k < 4; k++) {
+            const Vec2 at = scrolls[k].at;
+            const Vec2 beside = { at.x + scrolls[k].to_beside, at.y + scrolls[k].to_beside };
+            const int32_t differing = pixels_that_differ(cw, ch, at, beside, path);
+            printf("    %s, %dx%d, scroll %.4f %.4f: %d pixels differ\n", glr_name, cw, ch,
+                   (double)at.x, (double)at.y, differing);
             CHECK_INT(differing, 0);
         }
     }
