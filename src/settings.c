@@ -69,6 +69,8 @@ static const SettingRow ROWS[] = {
     { "view",            SETTING_ENUM,  offsetof(Settings, view),            "topdown",
       .label = "view", .words = "topdown|side", .menu_words = "top-down|side",
       .menu = SETTING_LIVE },
+    { "night",           SETTING_ENUM,  offsetof(Settings, night),           "dark",
+      .label = "nights", .words = "dark|readable", .menu = SETTING_LIVE },
     { "seed",            SETTING_INT,   offsetof(Settings, seed),            "7",
       .label = "world seed", .min = 0, .max = INT32_MAX,
       .menu = SETTING_RESTART, .menu_step = 1 },

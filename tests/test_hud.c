@@ -1,5 +1,7 @@
 #include "check.h"
 
+#include <string.h>
+
 #include "hud.h"
 #include "scene.h"
 #include "view.h"
@@ -25,6 +27,7 @@ static bool panel_setup(Panel *fixture);
 static void panel_teardown(Panel *fixture);
 static bool same_rgb(Rgb a, Rgb b);
 static int32_t count_glyph(const Grid *grid, uint8_t glyph);
+static bool has_text(const Grid *grid, const char *text);
 
 FIXTURE(Panel, panel_setup, panel_teardown)
 
@@ -118,6 +121,15 @@ TEST_F(Panel, full_panel_puts_the_key_legend_on_the_bottom_row) {
     CHECK(legend_w_keys > 0);
 }
 
+TEST_F(Panel, full_panel_shows_the_calendar_and_the_light_at_any_size) {
+    hud_draw(&fixture->grid, HUD_FULL, &fixture->stats, &fixture->info);
+    CHECK(has_text(&fixture->grid, "21:05"));
+    CHECK(has_text(&fixture->grid, "186"));
+    CHECK(has_text(&fixture->grid, "105800 lux"));
+    CHECK(has_text(&fixture->grid, "15.5 lux"));
+    CHECK(has_text(&fixture->grid, "0.0231 lux"));
+}
+
 TEST_F(Panel, compact_line_sits_top_right_without_a_panel) {
     const Grid *grid = &fixture->grid;
     hud_draw(&fixture->grid, HUD_COMPACT, &fixture->stats, &fixture->info);
@@ -170,7 +182,12 @@ static bool panel_setup(Panel *fixture) {
                                .step = 300,
                                .seed = 7,
                                .sim_time_s = 5,
-                               .entities = 1 };
+                               .entities = 1,
+                               .time = { 21, 5, 30 },
+                               .day_of_year = 186,
+                               .sun_lux = 105800,
+                               .sky_lux = 15.53f,
+                               .moon_lux = 0.0231f };
     return grid_init(&fixture->grid, HUD_COLS, HUD_ROWS);
 }
 
@@ -188,4 +205,21 @@ static int32_t count_glyph(const Grid *grid, uint8_t glyph) {
         count += grid->cells[i].glyph == glyph;
     }
     return count;
+}
+
+/* the text in neighbouring cells of one row, anywhere; its spaces show the plate */
+static bool has_text(const Grid *grid, const char *text) {
+    const int32_t length = (int32_t)strlen(text);
+    for (int32_t i = 0; i <= grid->cols * grid->rows - length; i++) {
+        int32_t same = 0;
+        while (same < length &&
+               grid->cells[i + same].glyph ==
+                   (text[same] == ' ' ? GLYPH_PLATE : cell_of(text[same], (Rgb){ 0 }).glyph)) {
+            same++;
+        }
+        if (same == length) {
+            return true;
+        }
+    }
+    return false;
 }

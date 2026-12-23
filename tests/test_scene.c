@@ -114,6 +114,36 @@ TEST_F(ScriptedRun, scene_raises_one_hill_on_level_ground) {
     CHECK_NEAR(terrain_height(terrain, FAR_FROM_THE_HILL_M, FAR_FROM_THE_HILL_M), 0.0, 1e-3);
 }
 
+/* bright from the first frame on, and the scene's own view and the setting count */
+TEST(grade_is_the_scenes_light_as_its_eye_sees_it) {
+    Scene scene;
+    REQUIRE(scene_init(&scene, &TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE));
+    const GlrGrade morning = scene_grade(&scene, NIGHT_DARK);
+    CHECK_NEAR(rgbf_luminance(morning.light), 6.8f, 0.2f); /* 06:00, 18 klux, adapted */
+    CHECK_NEAR(morning.air.b, morning.matter.b, 0.0);
+    scene.view = VIEW_SIDE;
+    CHECK(scene_grade(&scene, NIGHT_DARK).air.b > 1.5f * morning.air.b);
+    scene_start_at(&scene, 172, 0);
+    const float dark = rgbf_luminance(scene_grade(&scene, NIGHT_DARK).light);
+    CHECK_NEAR(dark, 0.5f, 0.02f);
+    CHECK_NEAR(rgbf_luminance(scene_grade(&scene, NIGHT_READABLE).light), 2, 1e-3f);
+    scene_shutdown(&scene);
+}
+
+/* the start is no change of light; an hour that jumps in play is one, and the eye then follows */
+TEST(eye_starts_used_to_the_light_and_follows_it_in_play) {
+    Scene scene;
+    REQUIRE(scene_init(&scene, &TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE));
+    scene_start_at(&scene, 172, 0);
+    CHECK_NEAR(scene.eye.adapted_ln_lux, eye_used_to(sim_sky(&scene.sim)).adapted_ln_lux, 1e-6f);
+    sim_set_calendar(&scene.sim, 172, 12 * CLOCK_HOUR_S);
+    const float at_noon = eye_used_to(sim_sky(&scene.sim)).adapted_ln_lux;
+    CHECK(at_noon - scene.eye.adapted_ln_lux > 15);
+    run_script(&scene, 2 * SIM_HZ);
+    CHECK_NEAR(scene.eye.adapted_ln_lux, at_noon, 0.1f);
+    scene_shutdown(&scene);
+}
+
 TEST(script_presses_no_key_but_the_jump) {
     Input input = { 0 };
     int32_t other_presses = 0;

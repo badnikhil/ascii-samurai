@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "clock.h"
 #include "grid.h"
 
 #define HUD_HISTORY 120    /* frames in the sparkline */
@@ -32,6 +33,9 @@ typedef struct { /* what the panel shows that is not a timing */
     uint32_t step, seed;
     float sim_time_s;
     int32_t entities;
+    ClockTime time;
+    int32_t day_of_year;
+    float sun_lux, sky_lux, moon_lux; /* each on level ground */
 } HudInfo;
 
 extern const Rgb HUD_GOOD, HUD_WARN, HUD_BAD;
