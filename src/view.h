@@ -94,10 +94,12 @@ typedef struct {
 
 typedef struct {        /* what a view produces; owned storage, init/free pair */
     Grid world, fine;   /* world has one spare column and row for the sub-cell scroll */
+    Grid hero;          /* cells like fine's, but it moves with the hero: see view_hero_frame */
     float *height_rows; /* HEIGHT_ROWS * world.cols floats of scratch */
     int32_t *top_rows;  /* world.cols of scratch: the highest row each column has filled */
     int32_t *x_cells;   /* world.cols of scratch: the whole metres of each column's x */
     Vec2 scroll;        /* ViewFrame.scroll of the frame drawn last */
+    Vec2 hero_scroll;   /* the same for the hero grid; may be a little outside 0..1 */
 } ViewOut;
 
 typedef void (*ViewFrameFn)(ViewFrame *frame, Vec3 look_at); /* the vertical half of the frame */
@@ -106,6 +108,7 @@ typedef struct {
     const char *name;
     ViewFrameFn frame;
     ViewDrawFn draw; /* the view's layer list */
+    float hero_row;  /* how far down the screen a camera that looks at her feet shows them, 0..1 */
 } View;
 
 typedef struct { /* the boxed stand-in for a figure: an upright box standing on its feet */
@@ -126,10 +129,22 @@ MUST_CHECK bool view_out_init(ViewOut *out, int32_t cols,
 void view_out_free(ViewOut *out);
 ViewFrame view_frame_make(ViewKind kind, const ViewScene *scene, const Grid *world_grid);
 void view_draw(ViewKind kind, const ViewScene *scene, ViewOut *out);
+/* For a zoom that glides: view_draw with the cells where `grid_camera`, the camera at the end of
+ * the glide, would have them on the screen. On its own each zoom puts them elsewhere, by up to a
+ * whole cell from frame to frame, and the ground flickers. */
+void view_draw_gliding(ViewKind kind, const ViewScene *scene, const Camera *grid_camera,
+                       ViewOut *out);
+uint32_t view_out_hash(const ViewOut *out); /* over the cells of all grids */
+
+/* The frame to draw the hero with, into ViewOut.hero. Its cells keep their place around her feet
+ * (the scene's focus) instead of the world's, so she glides over the ground like the camera
+ * does; on the fine grid she would hop from cell to cell and shake on the screen. */
+ViewFrame view_hero_frame(const ViewFrame *frame);
 
 /* After the opaque layers: a figure cell is cleared where the world cell under it is nearer, and
  * a world cell is cleared where figure cells in front of it cover it completely. A cleared cell
- * is empty: no glyph, DEPTH_FAR_M, no flags. */
+ * is empty: no glyph, DEPTH_FAR_M, no flags. The hero's cells count as figure cells; between
+ * her and another figure the nearer one stays. */
 void view_resolve_occlusion(ViewOut *out);
 
 /* the ground rectangle that holds every point with z_min_m <= z <= z_max_m that the frame can
@@ -137,7 +152,6 @@ void view_resolve_occlusion(ViewOut *out);
  * grid, and widen it by the reach of things that lean or spread in from outside */
 WorldRect view_world_rect(const ViewFrame *frame, float z_min_m, float z_max_m);
 
-void camera_follow(Camera *c, Vec3 target, float dt_s);
 Vec3 camera_at(const Camera *c, float alpha);
 Vec3 entity_at(const Entity *e, float alpha);
 void draw_figure_box(Grid *fine, const ViewFrame *frame, FigureBox box);

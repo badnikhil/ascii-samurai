@@ -4,7 +4,9 @@
  * cell is FINE_SCALE times smaller, so the figure layer needs FINE_SCALE times the fraction to
  * move the same pixels. */
 void view_out_push_layers(const ViewOut *out, ViewAtlases atlases, GlrFrame *out_frame) {
-    Vec2 fine_scroll = { out->scroll.x * FINE_SCALE, out->scroll.y * FINE_SCALE };
+    Vec2 fine_scroll = vec2_scale(out->scroll, FINE_SCALE);
     glr_frame_push(out_frame, &out->world, atlases.world, out->scroll, false);
     glr_frame_push(out_frame, &out->fine, atlases.fine, fine_scroll, false);
+    glr_frame_push(out_frame, &out->hero, atlases.fine, vec2_scale(out->hero_scroll, FINE_SCALE),
+                   false);
 }

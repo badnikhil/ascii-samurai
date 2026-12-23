@@ -338,11 +338,12 @@ static void app_submit(App *app) {
 
 static void draw_hud(App *app) {
     const Scene *s = &app->scene;
-    HudInfo info = { glr_renderer_short(),      glr_gl_version(),
-                     view_of(s->view)->name,    (float)MS_PER_S / (float)platform_display_hz(),
-                     s->camera.cells_per_metre, s->camera.look_at.x,
-                     s->camera.look_at.y,       sim_step_count(&s->sim),
-                     sim_seed(&s->sim),         (float)sim_time_s(&s->sim),
+    Camera camera = scene_camera(s, 1.0f, &app->out.world);
+    HudInfo info = { glr_renderer_short(),   glr_gl_version(),
+                     view_of(s->view)->name, (float)MS_PER_S / (float)platform_display_hz(),
+                     camera.cells_per_metre, camera.look_at.x,
+                     camera.look_at.y,       sim_step_count(&s->sim),
+                     sim_seed(&s->sim),      (float)sim_time_s(&s->sim),
                      s->sim.world.nents };
     hud_draw(&app->hud, app->ui.hud, &app->stats, &info);
 }
@@ -416,7 +417,7 @@ static int run_headless(App *app) {
             }
         }
     }
-    uint32_t hash = grid_hash(&app->out.world) ^ (grid_hash(&app->out.fine) * 31u);
+    uint32_t hash = view_out_hash(&app->out);
     printf("%d steps in %.2f s: cpu step %.3f ms, draw %.3f ms; grid hash %08x\n", a->frames,
            platform_seconds() - t0, sum_step / a->frames, sum_draw / a->frames, hash);
     print_sim_summary(&app->scene.sim);

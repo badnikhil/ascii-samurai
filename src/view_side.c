@@ -33,7 +33,7 @@ static const Rgb SURFACE = { 120, 140, 120 };
 static void draw_ground(const Terrain *t, const ViewFrame *f, ViewOut *out);
 static void draw_land_behind(const Terrain *t, const ViewFrame *f, ViewOut *out);
 static void draw_column(const ViewFrame *f, Grid *g, CellPos surface, char glyph);
-static void draw_entities(const World *w, const ViewFrame *f, Grid *fine);
+static void draw_entities(const Sim *sim, const ViewFrame *f, ViewOut *out);
 static char surface_glyph(float slope);
 
 void view_side_frame(ViewFrame *f, Vec3 look_at) {
@@ -62,7 +62,7 @@ void view_side_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out
     /*  4 wind field */
     /*  5 agents decide */
     /*  6 bodies */
-    draw_entities(&scene->sim->world, frame, &out->fine);
+    draw_entities(scene->sim, frame, out);
     stones_draw_side(&scene->sim->stones, frame, out);
     /*  7 hero body */
     /*  8 vegetation */
@@ -134,14 +134,17 @@ static void draw_column(const ViewFrame *f, Grid *g, CellPos surface, char glyph
     }
 }
 
-static void draw_entities(const World *w, const ViewFrame *f, Grid *fine) {
+static void draw_entities(const Sim *sim, const ViewFrame *f, ViewOut *out) {
+    const World *w = &sim->world;
+    const ViewFrame hero_frame = view_hero_frame(f);
     for (int32_t i = 0; i < w->nents; i++) {
         const Entity *e = &w->ents[i];
+        bool hero = i == sim->hero_entity;
         Vec3 at = entity_at(e, f->alpha);
         SlabLook look = view_slab_look(f, at, e->height_m);
         if (look.slab != SLAB_OUT) {
             FigureBox box = { at, e->radius_m, e->height_m, look.brightness, look.flags };
-            draw_figure_box(fine, f, box);
+            draw_figure_box(hero ? &out->hero : &out->fine, hero ? &hero_frame : f, box);
         }
     }
 }
