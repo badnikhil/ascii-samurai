@@ -370,6 +370,145 @@ TEST_F(Picture, no_star_shines_through_the_hero) {
     CHECK_INT(count.lit, CELL_PX - FINE_PX);
 }
 
+/* The sky of these tests: the horizon after two of the three rows, red light 0.05 (64 of 255) all
+ * over, no patch anywhere. */
+#define HORIZON_PX 24
+#define RED_LIGHT 64
+static const PixelRect SKY_ABOVE = { 0, 0, FB_W, HORIZON_PX };
+static const PixelRect SKY_BELOW = { 0, HORIZON_PX, FB_W, FB_H };
+
+static void open_sky(Picture *fixture) {
+    fixture->lit = true;
+    fixture->grade = (GlrGrade){ .air = { 0.05f, 0.05f, 0.05f }, .colour = 1 };
+    SkyAir *air = &fixture->out.air;
+    air->horizon = (float)HORIZON_PX / FB_H;
+    for (int32_t col = 0; col < SKY_AIR_COLS; col++) {
+        for (int32_t row = 0; row < SKY_AIR_ROWS; row++) {
+            air->light[row][col] = (Rgbf){ 1, 0, 0 };
+        }
+        for (int32_t row = 0; row < SKY_PATCH_ROWS; row++) {
+            air->patches[row][col] = SKY_PATCH_EMPTY;
+        }
+    }
+}
+
+/* one cell of a patch in full light, with its corner at a figure cell and a third */
+static void put_patch_cell(Picture *fixture, int32_t patch, Rgbf light) {
+    fixture->out.air.patches[0][patch * SKY_PATCH_COLS] = light;
+    fixture->out.air.patch_at[patch] = (Vec2){ 4 + 1.0f / 3, 1 };
+}
+static const PixelRect PATCH_CELL = { 4 * FINE_W + 1, FINE_H, 5 * FINE_W + 1, 2 * FINE_H };
+
+TEST_F(Picture, colours_of_the_air_blend_from_its_corners) {
+    open_sky(fixture);
+    Rgbf(*light)[SKY_AIR_COLS] = fixture->out.air.light;
+    for (int32_t row = 0; row < SKY_AIR_ROWS; row++) {
+        for (int32_t col = 0; col < SKY_AIR_COLS; col++) {
+            const float right = (float)col / (SKY_AIR_COLS - 1);
+            const float down = (float)row / (SKY_AIR_ROWS - 1);
+            light[row][col] = (Rgbf){ right, down, 1 };
+        }
+    }
+    Rgb left, right, top, bottom;
+    REQUIRE(render_and_read(fixture, (PixelRect){ 0, 0, 1, HORIZON_PX }, &left));
+    REQUIRE(render_and_read(fixture, (PixelRect){ FB_W - 1, 0, FB_W, HORIZON_PX }, &right));
+    REQUIRE(render_and_read(fixture, (PixelRect){ 0, 0, FB_W, 1 }, &top));
+    REQUIRE(render_and_read(fixture, (PixelRect){ 0, HORIZON_PX - 1, FB_W, HORIZON_PX }, &bottom));
+    CHECK(left.r < 12);
+    CHECK_NEAR(right.r, 64, 1);
+    CHECK(top.g < 15);
+    CHECK_NEAR(bottom.g, 63, 1);
+    CHECK_NEAR(left.b, 64, 1);
+}
+
+/* the horizon's own colour goes on below it; the sea shows the sky upside down, and darker */
+TEST_F(Picture, sea_below_the_horizon_mirrors_the_sky) {
+    open_sky(fixture);
+    for (int32_t col = 0; col < SKY_AIR_COLS; col++) {
+        for (int32_t row = SKY_AIR_ROWS * 3 / 4; row < SKY_AIR_ROWS; row++) {
+            fixture->out.air.light[row][col] = (Rgbf){ 0, 1, 0 }; /* low in the sky */
+        }
+    }
+    Rgb haze, sea, far_down;
+    const PixelRect near = { 0, HORIZON_PX, FB_W, HORIZON_PX + 4 };
+    REQUIRE(render_and_read(fixture, near, &haze));
+    CHECK_NEAR(haze.g, 64, 1);
+    fixture->out.air.sea = true;
+    REQUIRE(render_and_read(fixture, near, &sea));
+    CHECK(sea.g > 30 && sea.g < 60);
+    REQUIRE(render_and_read(fixture, (PixelRect){ 0, FB_H - 3, FB_W, FB_H }, &far_down));
+    CHECK(far_down.r > 30 && far_down.g < 5);
+}
+
+TEST_F(Picture, glyphs_of_the_sky_stand_out_by_their_grain) {
+    static const Rgb PLAIN = { RED_LIGHT, 0, 0 };
+    make_glyph_solid(&fixture->world, '.');
+    open_sky(fixture);
+    PixelCount none, some;
+    REQUIRE(render_and_count(fixture, (Probe){ PLAIN, SKY_ABOVE }, &none));
+    CHECK(none.lit > 0);
+    Rgb plain, grainy;
+    REQUIRE(render_and_read(fixture, SKY_ABOVE, &plain));
+    fixture->out.air.grain = 1;
+    REQUIRE(render_and_read(fixture, SKY_ABOVE, &grainy));
+    REQUIRE(render_and_count(fixture, (Probe){ PLAIN, SKY_BELOW }, &some));
+    CHECK_NEAR(plain.r, RED_LIGHT, 1);
+    CHECK(some.lit > 0);
+}
+
+TEST_F(Picture, patch_of_the_sky_covers_stars_and_later_patches) {
+    open_sky(fixture);
+    static const Rgbf GREEN = { 0, 1, 0 }, BLUE = { 0, 0, 1 };
+    sky_put(&fixture->out.sky, (ScreenPos){ 2, 0, 1 }, cell_of('#', INK));
+    sky_put(&fixture->out.sky, (ScreenPos){ 2, 1, 1 }, cell_of('#', INK));
+    Rgb star, covered;
+    REQUIRE(render_and_read(fixture, PATCH_CELL, &star));
+    CHECK_NEAR(star.b, INK.b, 1);
+    put_patch_cell(fixture, 1, BLUE);
+    REQUIRE(render_and_read(fixture, PATCH_CELL, &covered));
+    CHECK_NEAR(covered.r, RED_LIGHT, 1); /* the air shines in front of it */
+    CHECK_INT(covered.b, 255);
+    put_patch_cell(fixture, 0, GREEN);
+    REQUIRE(render_and_read(fixture, PATCH_CELL, &covered));
+    CHECK_INT(covered.g, 255);
+    CHECK_INT(covered.b, 0);
+    put_patch_cell(fixture, 0, (Rgbf){ 0, 0, 0 }); /* the dark part of the moon */
+    REQUIRE(render_and_read(fixture, PATCH_CELL, &covered));
+    CHECK_NEAR(covered.r, RED_LIGHT, 1);
+    CHECK_INT(covered.b, 0);
+}
+
+/* to the pixel, and only its own cell */
+TEST_F(Picture, patch_of_the_sky_stands_at_any_pixel) {
+    open_sky(fixture);
+    static const Rgb WHITE_CELL = { 255, 255, 255 };
+    put_patch_cell(fixture, 1, (Rgbf){ 1, 1, 1 });
+    PixelCount count;
+    REQUIRE(render_and_count(fixture, (Probe){ WHITE_CELL, PATCH_CELL }, &count));
+    CHECK_INT(count.inside, FINE_PX);
+    CHECK_INT(count.outside, 0);
+}
+
+TEST_F(Picture, horizon_and_solid_cells_and_ink_hide_a_patch) {
+    open_sky(fixture);
+    static const Rgb WHITE_CELL = { 255, 255, 255 };
+    const PixelRect all = { 0, 0, FB_W, FB_H };
+    PixelCount count;
+    for (int32_t col = 0; col < SKY_PATCH_COLS; col++) {
+        for (int32_t row = 0; row < SKY_PATCH_ROWS; row++) {
+            fixture->out.air.patches[row][col] = (Rgbf){ 1, 1, 1 };
+        }
+    }
+    REQUIRE(render_and_count(fixture, (Probe){ WHITE_CELL, SKY_ABOVE }, &count));
+    CHECK_INT(count.inside, FB_W * HORIZON_PX);
+    CHECK_INT(count.outside, 0);
+    grid_put_flagged(&fixture->out.world, (CellPos){ 0, 0 }, 0,
+                     (FlaggedCell){ cell_of(' ', INK), CELL_SOLID });
+    grid_put(&fixture->out.world, (CellPos){ 1, 0 }, cell_of('#', INK));
+    REQUIRE(render_and_count(fixture, (Probe){ WHITE_CELL, all }, &count));
+    CHECK_INT(count.inside, FB_W * HORIZON_PX - 2 * CELL_PX);
+}
+
 static bool picture_setup(Picture *fixture) {
     if (!hidden_gl_display_available()) {
         test_skip(TEST_SITE("no display for the hidden GL window"));

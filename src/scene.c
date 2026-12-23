@@ -88,7 +88,7 @@ void scene_start_at(Scene *s, int32_t day_of_year, double day_s) {
 }
 
 GlrGrade scene_grade(const Scene *s, NightMode night) {
-    return eye_grade(&s->eye, sim_sky(&s->sim), night, s->view);
+    return eye_grade(&s->eye, sim_sky(&s->sim), night, s->map ? VIEW_TOPDOWN : s->view);
 }
 
 void scene_draw(const Scene *s, float alpha, ViewOut *out) {

@@ -12,6 +12,7 @@
 #include "hidden_gl.h"
 #include "rng.h"
 #include "settings.h"
+#include "sky_draw.h"
 #include "stars.h"
 #include "view_layers.h"
 
@@ -126,6 +127,7 @@ static void fill_sky(ViewOut *out) {
     clock_set_calendar(&clock, FULLEST_SKY_DAY, FULLEST_SKY_HOUR * CLOCK_HOUR_S);
     const SkyLight light = sky_light_at(&clock);
     const ViewFrame frame = { .cols = out->sky.cols, .rows = out->sky.rows };
+    sky_draw_side(&light, &frame, out);
     stars_init(&stars, FILL_SEED);
     stars_draw_side(&stars, star_time_at(&clock, &light), &frame, out);
 }

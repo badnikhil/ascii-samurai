@@ -186,6 +186,9 @@ TEST(grade_is_the_scenes_light_as_its_eye_sees_it) {
     CHECK_NEAR(morning.air.b, morning.matter.b, 0.0);
     scene.view = VIEW_SIDE;
     CHECK(scene_grade(&scene, NIGHT_DARK).air.b > 1.5f * morning.air.b);
+    scene.map = true; /* the map is seen from above, whatever the view */
+    CHECK_NEAR(scene_grade(&scene, NIGHT_DARK).air.b, morning.air.b, 0.0);
+    scene.map = false;
     scene_start_at(&scene, 172, 0);
     const float dark = rgbf_luminance(scene_grade(&scene, NIGHT_DARK).light);
     CHECK_NEAR(dark, 0.5f, 0.02f);

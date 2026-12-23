@@ -9,6 +9,7 @@
 /*  0 terrain */
 /*  1 clock and calendar */
 /*  2 sky */
+#include "sky_draw.h"
 /*  3 atmosphere, clouds */
 /*  4 wind field */
 #include "wind_draw.h"
@@ -66,6 +67,8 @@ void view_side_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out
     draw_ground(&scene->sim->terrain, frame, out);
     /*  1 clock and calendar */
     /*  2 sky */
+    sky_draw_side(&scene->sim->sky, frame, out);
+    out->air.sea = scene->sim->terrain.sea_level_m > TERRAIN_NO_SEA;
     stars_draw_side(&scene->sim->stars, star_time_at(&scene->sim->clock, &scene->sim->sky), frame,
                     out);
     /*  3 atmosphere, clouds */

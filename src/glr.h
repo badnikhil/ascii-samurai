@@ -13,6 +13,7 @@
 
 #include "grid.h"
 #include "rgbf.h"
+#include "sky_air.h"
 #include "vec.h"
 
 #define GLR_MAX_LAYERS 6 /* in use: world, figures, hero, sky, panel */
@@ -37,7 +38,7 @@ typedef struct {
  * CELL_EMISSIVE cells are not lit. */
 typedef struct {
     Rgbf light;   /* linear; 1 shows a dim surface as its cell says */
-    Rgbf air;     /* linear: where there is no ink and nothing CELL_SOLID */
+    Rgbf air;     /* linear: where there is no ink and nothing CELL_SOLID; times SkyAir.light */
     Rgbf matter;  /* linear: around the ink of a CELL_SOLID cell */
     float colour; /* 1 = colours as they are, 0 = what the eye's rods see: blue-grey */
 } GlrGrade;
@@ -47,6 +48,7 @@ typedef struct { /* what one glr_draw composites, bottom layer first */
     int32_t count;
     bool lit; /* false: the cells' own colours on black, `grade` is not read */
     GlrGrade grade;
+    const SkyAir *air; /* for the sky layer; NULL: grade.air everywhere */
 } GlrFrame;
 
 static inline void glr_frame_push(GlrFrame *f, const Grid *grid, const Atlas *atlas, Vec2 scroll,

@@ -11,6 +11,7 @@
 #include <stdint.h>
 
 #include "grid.h"
+#include "sky_air.h"
 #include "vec.h"
 #include "view_kind.h"
 #include "world.h"
@@ -107,7 +108,8 @@ typedef struct {      /* what a view produces; owned storage, init/free pair */
                 * with a depth (grid_put_depth, grid_put_flagged): what has none is
                 * not found, not hidden and not cleared for the next frame */
     CellRect hero_ink; /* the part of the hero grid that may hold anything */
-    Grid sky; /* the size of world, but it never scrolls; written by sky_put (sky_view.h) */
+    Grid sky;   /* the size of world, but it never scrolls; written by sky_put (sky_view.h) */
+    SkyAir air; /* the colours behind it, and the sun and the moon */
     float *height_rows; /* HEIGHT_ROWS * world.cols floats of scratch */
     int32_t *top_rows;  /* world.cols of scratch: the highest row each column has filled */
     int32_t *x_cells;   /* world.cols of scratch: the whole metres of each column's x */
@@ -149,7 +151,7 @@ ViewFrame view_frame_gliding(ViewKind kind, const ViewScene *scene, const Camera
                              const Grid *world_grid);
 void view_draw_gliding(ViewKind kind, const ViewScene *scene, const Camera *grid_camera,
                        ViewOut *out);
-uint32_t view_out_hash(const ViewOut *out); /* over the cells of all grids */
+uint32_t view_out_hash(const ViewOut *out); /* over the cells of all grids, and the sky */
 
 /* The frame to draw the hero with, into ViewOut.hero. Its cells keep their place around her feet
  * (the scene's focus) instead of the world's, so she glides over the ground like the camera
