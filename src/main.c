@@ -5,20 +5,24 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "almanac.h"
+#include "celestial.h"
 #include "glr.h"
 #include "ground.h"
 #include "ground_debug.h"
 #include "hud.h"
+#include "input_script.h"
 #include "platform.h"
 #include "scene.h"
-#include "selftest.h"
 #include "settings.h"
 #include "timestep.h"
+#include "view_layers.h"
 
 #define SETTINGS_PATH "settings.cfg"
 #define MAX_DUMPS 16
 #define PATH_CHARS 64
 #define MS_PER_S 1000.0
+#define SCRIPT_MAX_STEPS (30 * 60 * SIM_HZ) /* half an hour of play, about 14 MB */
 #define HUD_CELL_W 12 /* the HUD reads better at the larger atlas size on 1920x1080 */
 #define HUD_CELL_H 24
 #define GROUND_LINE_ROW 20 /* HUD rows: under the full panel */
@@ -26,11 +30,13 @@
 static const Rgb GROUND_LINE_COLOUR = { 225, 228, 236 };
 
 typedef struct {
-    bool headless, test, bench;
+    bool headless;
     HudMode hud;
     int32_t frames;
+    int32_t almanac_day; /* --almanac: print that day's sun and moon and exit; 0 = not asked */
     int32_t ndump, dump_frame[MAX_DUMPS];
     const char *dump_path[MAX_DUMPS];
+    const char *record_path, *play_path; /* input scripts; at most one of the two */
 } Args;
 
 typedef struct {
@@ -42,7 +48,8 @@ typedef struct {
     Scene scene;
     GroundGrid ground;
     GroundDebug ground_debug;
-    Input in;
+    InputState *input;
+    InputScript script; /* the steps being recorded or played */
     HudStats stats;
     double ms_step, ms_draw, ms_submit;
     double frame_start_s;
@@ -55,8 +62,10 @@ static bool app_init(App *app);
 static void app_free(App *app);
 static GlrFrame app_frame(const App *app);
 static bool open_renderer(App *app, WindowMode mode);
-static void app_step(App *app);
+static void app_run_steps(App *app, int32_t steps);
+static void app_step_built_in_script(App *app);
 static void step_ground(App *app);
+static bool save_recording(const App *app);
 static void app_draw(App *app, float alpha);
 static void app_submit(App *app);
 static void draw_hud(App *app);
@@ -81,12 +90,14 @@ int main(int argc, char **argv) {
         return 2;
     }
     int rc = 1;
-    if (app->args.test) {
-        rc = selftest_run(&app->settings);
-    } else if (app->args.bench) {
-        rc = bench_run(&app->settings);
+    if (app->args.almanac_day) {
+        almanac_print(stdout, app->args.almanac_day, SITE_LATITUDE_RAD);
+        rc = 0;
     } else if (app_init(app)) {
         rc = app->args.headless ? run_headless(app) : run_window(app);
+        if (!save_recording(app)) {
+            rc = 1;
+        }
         app_free(app);
     }
     free(app);
@@ -101,10 +112,6 @@ static bool parse_args(App *app, int argc, char **argv) {
         const char *key = argv[i], *value = i + 1 < argc ? argv[i + 1] : NULL;
         if (!strcmp(key, "--headless")) {
             a->headless = true;
-        } else if (!strcmp(key, "--test")) {
-            a->test = true;
-        } else if (!strcmp(key, "--bench")) {
-            a->bench = true;
         } else if (!strcmp(key, "--debug")) {
             a->hud = HUD_FULL;
         } else if (!strcmp(key, "--windowed")) {
@@ -115,7 +122,8 @@ static bool parse_args(App *app, int argc, char **argv) {
             return false;
         }
     }
-    return s->cell_w % FINE_SCALE == 0 && s->cell_h % FINE_SCALE == 0 && s->fb_w > 0 && s->fb_h > 0;
+    return s->cell_w % FINE_SCALE == 0 && s->cell_h % FINE_SCALE == 0 && s->fb_w > 0 &&
+           s->fb_h > 0 && !(a->record_path && a->play_path);
 }
 
 /* the arguments that take a value; false when the key is unknown or the value is bad */
@@ -134,12 +142,26 @@ static bool parse_value_arg(App *app, const char *key, const char *value) {
         a->frames = atoi(value);
         return true;
     }
+    if (!strcmp(key, "--almanac")) {
+        char *end;
+        long day = strtol(value, &end, 10);
+        a->almanac_day = (int32_t)day;
+        return *end == '\0' && day >= 1 && day <= ALMANAC_LAST_DAY;
+    }
     if (!strcmp(key, "--seed")) {
         s->seed = (uint32_t)atoi(value);
         return true;
     }
     if (!strcmp(key, "--dump")) {
         return parse_dump(a, value);
+    }
+    if (!strcmp(key, "--record")) {
+        a->record_path = value;
+        return true;
+    }
+    if (!strcmp(key, "--play")) {
+        a->play_path = value;
+        return true;
     }
     return false;
 }
@@ -169,6 +191,26 @@ static bool app_init(App *app) {
     if (!view_out_init(&app->out, s->fb_w / s->cell_w, s->fb_h / s->cell_h)) {
         goto fail;
     }
+    app->input = input_create(&s->input);
+    if (!app->input) {
+        goto fail;
+    }
+    bool scripted = app->args.record_path || app->args.play_path;
+    if (scripted && !input_script_init(&app->script, SCRIPT_MAX_STEPS)) {
+        goto fail;
+    }
+    if (app->args.play_path && !input_script_load(&app->script, app->args.play_path)) {
+        goto fail;
+    }
+    /* a path that cannot be written must stop the game now, not cost a session at its end */
+    if (app->args.record_path && !input_script_touch(app->args.record_path)) {
+        goto fail;
+    }
+    if (app->args.play_path) {
+        input_play_from(app->input, &app->script);
+    } else if (app->args.record_path && !app->args.headless) {
+        input_record_to(app->input, &app->script);
+    }
     atlas_path(HUD_CELL_W, HUD_CELL_H, path, sizeof path);
     if (!atlas_load(&app->hud_atlas, path) ||
         !grid_init(&app->hud, s->fb_w / HUD_CELL_W, s->fb_h / HUD_CELL_H)) {
@@ -191,6 +233,8 @@ fail:
 static void app_free(App *app) {
     ground_debug_shutdown(&app->ground_debug);
     ground_shutdown(&app->ground);
+    input_script_shutdown(&app->script);
+    input_destroy(app->input);
     view_out_free(&app->out);
     grid_free(&app->hud);
     atlas_free(&app->hud_atlas);
@@ -202,8 +246,7 @@ static void app_free(App *app) {
  * overlay */
 static GlrFrame app_frame(const App *app) {
     GlrFrame f = { 0 };
-    glr_frame_push(&f, &app->out.world, &app->world_atlas, app->out.scroll, false);
-    glr_frame_push(&f, &app->out.fine, &app->fine_atlas, app->out.scroll, false);
+    view_out_push_layers(&app->out, (ViewAtlases){ &app->world_atlas, &app->fine_atlas }, &f);
     glr_frame_push(&f, &app->hud, &app->hud_atlas, (Vec2){ 0, 0 }, true);
     return f;
 }
@@ -223,10 +266,28 @@ static bool open_renderer(App *app, WindowMode mode) {
     return true;
 }
 
-static void app_step(App *app) {
+/* the steps of a window frame, or of a headless frame that plays a script */
+static void app_run_steps(App *app, int32_t steps) {
+    if (steps == 0) {
+        return;
+    }
     double t0 = platform_seconds();
-    scene_apply_input(&app->scene, &app->in);
-    input_consume_sim(&app->in);
+    for (int32_t i = 0; i < steps; i++) {
+        scene_run_steps(&app->scene, app->input, 1);
+        step_ground(app);
+    }
+    app->ms_step = (platform_seconds() - t0) * MS_PER_S / steps;
+}
+
+/* a headless step without --play: the scene's own script stands in for the keys */
+static void app_step_built_in_script(App *app) {
+    double t0 = platform_seconds();
+    Input in;
+    scene_script(&in, app->scene.world.step);
+    if (app->args.record_path) {
+        input_script_append(&app->script, &in);
+    }
+    scene_apply_input(&app->scene, &in);
     scene_step(&app->scene);
     step_ground(app);
     app->ms_step = (platform_seconds() - t0) * MS_PER_S;
@@ -239,6 +300,21 @@ static void step_ground(App *app) {
     ground_step(&app->ground, focus, SIM_DT_S);
     ground_debug_stain(&app->ground_debug, focus);
     ground_debug_step(&app->ground_debug, SIM_DT_S);
+}
+
+static bool save_recording(const App *app) {
+    const char *path = app->args.record_path;
+    if (!path || app->script.count == 0) { /* no steps: an older recording there is kept */
+        return true;
+    }
+    if (!input_script_save(&app->script, path)) {
+        return false;
+    }
+    printf("recorded %u steps to %s\n", app->script.count, path);
+    if (app->script.dropped) {
+        printf("the script was full: the last %u steps are not in it\n", app->script.dropped);
+    }
+    return true;
 }
 
 static void app_draw(App *app, float alpha) {
@@ -320,8 +396,11 @@ static int run_headless(App *app) {
     }
     double t0 = platform_seconds(), sum_step = 0, sum_draw = 0;
     for (int32_t f = 0; f < a->frames; f++) {
-        scene_script(&app->in, app->scene.world.step);
-        app_step(app);
+        if (a->play_path) {
+            app_run_steps(app, 1);
+        } else {
+            app_step_built_in_script(app);
+        }
         app_draw(app, 1.0f);
         if (need_gl) {
             app_submit(app);
@@ -354,15 +433,13 @@ static int run_window(App *app) {
     }
     Timestep clock = { 0 };
     double prev = platform_seconds();
-    while (!app->in.pressed[ACT_QUIT]) {
-        platform_poll(&app->in);
+    while (!input_frame_pressed(app->input, ACT_QUIT)) {
+        platform_poll(app->input);
         handle_toggles(app);
         double now = platform_seconds();
         int32_t steps = timestep_advance(&clock, now - prev);
         prev = now;
-        for (int32_t i = 0; i < steps; i++) {
-            app_step(app);
-        }
+        app_run_steps(app, steps);
         app_draw(app, timestep_alpha(&clock));
         int32_t w, h;
         platform_drawable_size(&w, &h);
@@ -377,23 +454,20 @@ static int run_window(App *app) {
 }
 
 static void handle_toggles(App *app) {
-    if (app->in.pressed[ACT_DEBUG]) {
+    if (input_frame_pressed(app->input, ACT_DEBUG_HUD)) {
         app->args.hud = (HudMode)((app->args.hud + 1) % HUD_MODE_COUNT);
     }
-    if (app->in.pressed[ACT_FULLSCREEN]) {
+    if (input_frame_pressed(app->input, ACT_FULLSCREEN)) {
         platform_toggle_fullscreen();
-    }
-    if (app->in.pressed[ACT_SCREENSHOT]) {
-        fprintf(stderr, "stills come from the offscreen path: ./game --headless "
-                        "--dump <frame>:still.ppm\n");
     }
 }
 
 static void usage(void) {
     fprintf(stderr,
             "usage: game [--windowed] [--hud off|compact|full] [--view topdown|side] [--seed N]\n"
-            "            [--headless --frames N --dump <frame>:<still.ppm> ...] "
-            "[--test] [--bench]\n"
+            "            [--headless --frames N --dump <frame>:<still.ppm> ...]\n"
+            "            [--almanac DAY]   the sun and the moon through day 1..365 as a table\n"
+            "            [--record <input.script> | --play <input.script>]\n"
             "settings: %s (key=value)\n",
             SETTINGS_PATH);
 }

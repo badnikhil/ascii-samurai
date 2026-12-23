@@ -1,14 +1,14 @@
-#include "selftest.h"
+#include "check.h"
 
 #include <math.h>
 
-#include "check.h"
 #include "ground_debug.h"
 #include "world.h"
 
+#define SEED 1
 #define STEP_DT_S (1.0f / 60.0f)
 #define ASLEEP_STEPS 600
-#define FADE_TOLERANCE 1e-3f
+#define FADE_TOLERANCE 1e-3
 #define SCREEN_COLS 320
 #define SCREEN_ROWS 90
 #define SCREEN_CPM 8.0f
@@ -22,303 +22,192 @@ static const Vec2 FOCUS_EAST = { 48.0f, 24.0f };     /* active rect x 16..80 m *
 static const Vec2 SLEEPER = { 8.0f, 24.0f };         /* awake only with the west focus */
 static const Vec2 WAKER = { 40.0f, 24.0f };          /* awake with both */
 static const Vec2 ON_HILL = { 66.0f, 62.0f };        /* 2.38 m up, and off the tile edges */
-static const Vec2 FLAT_FOCUS = { 22.0f, 22.0f };     /* far from the hill; tile edges at 20, 24 m */
+static const Vec2 ON_FLAT = { 22.0f, 22.0f };        /* far from the hill; tile edges at 20, 24 m */
 
 typedef struct {
     GroundGrid grid;
     GroundDebug debug;
-    bool ready;
-} Fixture;
+    World world; /* for its terrain */
+    Grid screen;
+} Stage;
 
-static int32_t test_stain_fills_a_disc(void);
-static int32_t test_stain_fades_to_one_over_e_in_tau(void);
-static int32_t test_faint_stain_becomes_exactly_zero(void);
-static int32_t test_slept_stain_equals_stepped_stain(void);
-static int32_t test_stain_on_sleeping_ground_ages_from_its_own_time(void);
-static int32_t test_topdown_draws_lattice_and_stain(void);
-static int32_t test_topdown_draws_nothing_beyond_the_active_rect(void);
-static int32_t test_side_draws_ticks_and_stain(void);
-static int32_t test_layer_lies_on_the_hill(void);
-static void fixture_init(Fixture *fixture);
-static void fixture_free(Fixture *fixture);
-static void step_at(Fixture *fixture, Vec2 focus, int32_t steps);
-static float stain_of(const Fixture *fixture, Vec2 pos);
-static GroundTopdownFrame topdown_frame_at(Vec2 centre);
-static CellPos topdown_cell_of(GroundTopdownFrame frame, Vec2 pos);
-static int32_t count_glyph(const Grid *g, char ch);
+static bool stage_setup(Stage *fixture);
+static void stage_teardown(Stage *fixture);
+static void step_at(Stage *stage, Vec2 focus, int32_t steps);
+static float stain_of(const Stage *stage, Vec2 pos);
+static void draw_topdown(Stage *stage, Vec2 centre);
+static void draw_side(Stage *stage, Vec2 centre);
+static int32_t glyph_at(const Stage *stage, int32_t col, int32_t row);
+static int32_t glyph_of(char ch);
+static int32_t count_glyph(const Stage *stage, int32_t glyph);
 
-int32_t test_ground_debug_run(void) {
-    return test_stain_fills_a_disc() + test_stain_fades_to_one_over_e_in_tau() +
-           test_faint_stain_becomes_exactly_zero() + test_slept_stain_equals_stepped_stain() +
-           test_stain_on_sleeping_ground_ages_from_its_own_time() +
-           test_topdown_draws_lattice_and_stain() +
-           test_topdown_draws_nothing_beyond_the_active_rect() + test_side_draws_ticks_and_stain() +
-           test_layer_lies_on_the_hill();
+FIXTURE(Stage, stage_setup, stage_teardown)
+
+TEST_F(Stage, stain_on_a_cell_corner_fills_the_12_cells_within_half_a_metre) {
+    ground_debug_stain(&fixture->debug, (Vec2){ 10.0f, 10.0f });
+    int32_t stained = 0;
+    for (int32_t i = 0; i < fixture->grid.cols * fixture->grid.rows; i++) {
+        stained += fixture->debug.stain[i] == 1.0f;
+    }
+    CHECK_INT(stained, 12);
+    CHECK_NEAR(stain_of(fixture, (Vec2){ 10.1f, 9.9f }), 1, 0);
+    CHECK_NEAR(stain_of(fixture, (Vec2){ 10.4f, 10.4f }), 0, 0); /* its centre is 0.53 m away */
 }
 
-static int32_t test_stain_fills_a_disc(void) {
-    int32_t failures = 0;
-    Fixture f;
-    fixture_init(&f);
-    CHECK(f.ready, "fixture");
-    if (f.ready) {
-        ground_debug_stain(&f.debug, (Vec2){ 10.0f, 10.0f }); /* on a cell corner */
-        int32_t stained = 0;
-        for (int32_t i = 0; i < f.grid.cols * f.grid.rows; i++) {
-            stained += f.debug.stain[i] == 1.0f;
-        }
-        CHECK(stained == 12, "a 0.5 m disc on a cell corner holds 12 cell centres");
-        CHECK(stain_of(&f, (Vec2){ 10.1f, 9.9f }) == 1.0f, "the cell beside the centre is stained");
-        CHECK(stain_of(&f, (Vec2){ 10.4f, 10.4f }) == 0.0f, "the diagonal cell 0.53 m away is not");
+TEST_F(Stage, stain_fades_to_one_over_e_in_20_s) {
+    step_at(fixture, FOCUS_WEST, 1);
+    ground_debug_stain(&fixture->debug, WAKER);
+    for (int32_t i = 0; i < 20 * 5; i++) {
+        ground_debug_step(&fixture->debug, 1.0f / 5);
     }
-    fixture_free(&f);
-    return failures;
+    CHECK_NEAR(stain_of(fixture, WAKER), exp(-1), FADE_TOLERANCE);
 }
 
-static int32_t test_stain_fades_to_one_over_e_in_tau(void) {
-    int32_t failures = 0;
-    Fixture f;
-    fixture_init(&f);
-    CHECK(f.ready, "fixture");
-    if (f.ready) {
-        step_at(&f, FOCUS_WEST, 1);
-        ground_debug_stain(&f.debug, WAKER);
-        int32_t steps = (int32_t)(GROUND_STAIN_TAU_S / STEP_DT_S);
-        for (int32_t i = 0; i < steps; i++) {
-            ground_debug_step(&f.debug, STEP_DT_S);
-        }
-        CHECK(fabsf(stain_of(&f, WAKER) - expf(-1.0f)) < FADE_TOLERANCE,
-              "after tau of small steps the stain is 1/e");
-    }
-    fixture_free(&f);
-    return failures;
+/* so that no denormal is left to slow the loop down */
+TEST_F(Stage, faint_stain_becomes_exactly_zero) {
+    step_at(fixture, FOCUS_WEST, 1);
+    ground_debug_stain(&fixture->debug, WAKER);
+    ground_debug_step(&fixture->debug, 100.0f * GROUND_STAIN_TAU_S); /* exp(-100) */
+    CHECK_NEAR(stain_of(fixture, WAKER), 0, 0);
 }
 
-static int32_t test_faint_stain_becomes_exactly_zero(void) {
-    int32_t failures = 0;
-    Fixture f;
-    fixture_init(&f);
-    CHECK(f.ready, "fixture");
-    if (f.ready) {
-        step_at(&f, FOCUS_WEST, 1);
-        ground_debug_stain(&f.debug, WAKER);
-        ground_debug_step(&f.debug, 100.0f * GROUND_STAIN_TAU_S); /* exp(-100) is a denormal */
-        CHECK(stain_of(&f, WAKER) == 0.0f, "a stain below the floor is 0, never a denormal");
-    }
-    fixture_free(&f);
-    return failures;
+TEST_F(Stage, stain_that_slept_equals_one_that_was_stepped) {
+    step_at(fixture, FOCUS_WEST, 1);
+    ground_debug_stain(&fixture->debug, SLEEPER);
+    ground_debug_stain(&fixture->debug, WAKER);
+    step_at(fixture, FOCUS_EAST, ASLEEP_STEPS);
+    CHECK_NEAR(stain_of(fixture, SLEEPER), 1, 0); /* a sleeping tile's field is not touched */
+    step_at(fixture, FOCUS_WEST, 1);
+    CHECK_REL(stain_of(fixture, SLEEPER), stain_of(fixture, WAKER), FADE_TOLERANCE);
+    CHECK_NEAR(stain_of(fixture, SLEEPER), exp(-601.0 / 60 / 20), FADE_TOLERANCE);
+    CHECK_NEAR(fixture->debug.last_slept_s, 10, FADE_TOLERANCE);
 }
 
-static int32_t test_slept_stain_equals_stepped_stain(void) {
-    int32_t failures = 0;
-    Fixture f;
-    fixture_init(&f);
-    CHECK(f.ready, "fixture");
-    if (f.ready) {
-        step_at(&f, FOCUS_WEST, 1);
-        ground_debug_stain(&f.debug, SLEEPER);
-        ground_debug_stain(&f.debug, WAKER);
-        step_at(&f, FOCUS_EAST, ASLEEP_STEPS);
-        CHECK(stain_of(&f, SLEEPER) == 1.0f, "a sleeping tile's field is not touched");
-        step_at(&f, FOCUS_WEST, 1);
-        float slept = stain_of(&f, SLEEPER), stepped = stain_of(&f, WAKER);
-        float expected = expf(-(float)(ASLEEP_STEPS + 1) * STEP_DT_S / GROUND_STAIN_TAU_S);
-        CHECK(fabsf(slept - stepped) < FADE_TOLERANCE * stepped,
-              "one catch-up over 600 steps equals 600 steps of fading");
-        CHECK(fabsf(slept - expected) < FADE_TOLERANCE, "and both equal exp(-t / tau)");
-        CHECK(fabsf(f.debug.last_slept_s - ASLEEP_STEPS * STEP_DT_S) < FADE_TOLERANCE,
-              "the layer was told it slept 600 steps");
-    }
-    fixture_free(&f);
-    return failures;
+TEST_F(Stage, stain_laid_on_sleeping_ground_ages_from_when_it_was_laid) {
+    step_at(fixture, FOCUS_WEST, 1);
+    step_at(fixture, FOCUS_EAST, ASLEEP_STEPS);
+    ground_debug_stain(&fixture->debug, SLEEPER);
+    CHECK_NEAR(stain_of(fixture, SLEEPER), 1, 0);
+    step_at(fixture, FOCUS_EAST, 60);
+    step_at(fixture, FOCUS_WEST, 1);
+    /* 0.950; aged by the sleep before it was laid as well it would be 0.577 */
+    CHECK_NEAR(stain_of(fixture, SLEEPER), exp(-61.0 / 60 / 20), FADE_TOLERANCE);
 }
 
-static int32_t test_stain_on_sleeping_ground_ages_from_its_own_time(void) {
-    int32_t failures = 0;
-    Fixture f;
-    fixture_init(&f);
-    CHECK(f.ready, "fixture");
-    if (f.ready) {
-        step_at(&f, FOCUS_WEST, 1);
-        step_at(&f, FOCUS_EAST, ASLEEP_STEPS);
-        ground_debug_stain(&f.debug, SLEEPER);
-        CHECK(stain_of(&f, SLEEPER) == 1.0f, "the stain is laid while the tile sleeps");
-        step_at(&f, FOCUS_EAST, 60);
-        step_at(&f, FOCUS_WEST, 1);
-        float expected = expf(-61.0f * STEP_DT_S / GROUND_STAIN_TAU_S); /* 0.950; not 0.577 */
-        CHECK(fabsf(stain_of(&f, SLEEPER) - expected) < FADE_TOLERANCE,
-              "it has faded by the second since it was laid, not by the sleep before that");
-    }
-    fixture_free(&f);
-    return failures;
-}
-
-static int32_t test_topdown_draws_lattice_and_stain(void) {
-    int32_t failures = 0;
-    Fixture f;
-    fixture_init(&f);
-    World world;
-    Grid out;
-    world_init(&world, 1);
-    if (!f.ready || !grid_init(&out, SCREEN_COLS, SCREEN_ROWS)) {
-        CHECK(false, "fixture");
-        fixture_free(&f);
-        return failures;
-    }
-    step_at(&f, FLAT_FOCUS, 1);
-    ground_debug_stain(&f.debug, FLAT_FOCUS);
-    GroundTopdownFrame frame = topdown_frame_at(FLAT_FOCUS);
-    ground_debug_draw_topdown(&f.debug, &world.terrain, frame, &out);
-    CellPos centre = topdown_cell_of(frame, FLAT_FOCUS);
-    CellPos on_edge = topdown_cell_of(frame, (Vec2){ 24.01f, 22.0f });
-    CellPos in_tile = topdown_cell_of(frame, (Vec2){ 26.0f, 26.0f });
-    CHECK(out.cells[centre.col + centre.row * out.cols].glyph == cell_of('@', (Rgb){ 0 }).glyph,
-          "a fresh stain is the densest ramp glyph under the focus");
+TEST_F(Stage, topdown_draws_the_tile_edges_and_the_stain) {
+    step_at(fixture, ON_FLAT, 1);
+    ground_debug_stain(&fixture->debug, ON_FLAT);
+    draw_topdown(fixture, ON_FLAT);
+    CHECK_INT(glyph_at(fixture, SCREEN_COLS / 2, SCREEN_ROWS / 2), glyph_of('@'));
     int32_t edge_dots = 0;
-    for (int32_t row = 0; row < out.rows; row++) {
-        edge_dots +=
-            out.cells[on_edge.col + row * out.cols].glyph == cell_of(':', (Rgb){ 0 }).glyph;
+    for (int32_t row = 0; row < SCREEN_ROWS; row++) { /* the edge at x = 24 m is 2 m east */
+        edge_dots += glyph_at(fixture, SCREEN_COLS / 2 + 16, row) == glyph_of(':');
     }
-    CHECK(edge_dots >= SCREEN_ROWS / 2 - 6 && edge_dots <= SCREEN_ROWS / 2,
-          "the tile edge at x = 24 m is a column of ':' on every second row");
-    CHECK(count_glyph(&out, '-') == 6 * SCREEN_COLS / 2,
-          "the six tile edges at y = 12..32 m are a '-' on every second column");
-    CHECK(out.cells[in_tile.col + in_tile.row * out.cols].glyph == GLYPH_NONE,
-          "the inside of a clean tile is left alone");
-    grid_free(&out);
-    fixture_free(&f);
-    return failures;
+    /* a dot on every second row, less those that the six crossing edges can hide */
+    CHECK_NEAR(edge_dots, SCREEN_ROWS / 2 - 3, 3);
+    /* the six edges at y = 12..32 m have a dash on every second column */
+    CHECK_INT(count_glyph(fixture, glyph_of('-')), 6 * SCREEN_COLS / 2);
+    /* the inside of a clean tile, 4 m north-east of the focus, is left alone */
+    CHECK_INT(glyph_at(fixture, SCREEN_COLS / 2 + 32, SCREEN_ROWS / 2 - 16), GLYPH_NONE);
 }
 
-static int32_t test_topdown_draws_nothing_beyond_the_active_rect(void) {
-    int32_t failures = 0;
-    Fixture f;
-    fixture_init(&f);
-    World world;
-    Grid out;
-    world_init(&world, 1);
-    if (!f.ready || !grid_init(&out, SCREEN_COLS, SCREEN_ROWS)) {
-        CHECK(false, "fixture");
-        fixture_free(&f);
-        return failures;
-    }
-    step_at(&f, FLAT_FOCUS, 1); /* active x -8..56 m: the screen below shows x 80..120 m */
-    ground_debug_draw_topdown(&f.debug, &world.terrain, topdown_frame_at((Vec2){ 100.0f, 22.0f }),
-                              &out);
-    int32_t inked = 0;
-    for (int32_t i = 0; i < out.cols * out.rows; i++) {
-        inked += out.cells[i].glyph != GLYPH_NONE;
-    }
-    CHECK(inked == 0, "sleeping ground has no lattice");
-    grid_free(&out);
-    fixture_free(&f);
-    return failures;
+TEST_F(Stage, topdown_draws_nothing_on_sleeping_ground) {
+    step_at(fixture, ON_FLAT, 1); /* awake x -8..56 m; the screen shows x 80..120 m */
+    draw_topdown(fixture, (Vec2){ 100.0f, 22.0f });
+    CHECK_INT(count_glyph(fixture, GLYPH_NONE), SCREEN_COLS * SCREEN_ROWS);
 }
 
-static int32_t test_side_draws_ticks_and_stain(void) {
-    int32_t failures = 0;
-    Fixture f;
-    fixture_init(&f);
-    World world;
-    Grid out;
-    world_init(&world, 1);
-    if (!f.ready || !grid_init(&out, SCREEN_COLS, SCREEN_ROWS)) {
-        CHECK(false, "fixture");
-        fixture_free(&f);
-        return failures;
-    }
-    step_at(&f, FLAT_FOCUS, 1);
-    ground_debug_stain(&f.debug, FLAT_FOCUS);
-    float origin_col = FLAT_FOCUS.x * SCREEN_CPM - SCREEN_COLS / 2;
-    GroundSideFrame frame = { SCREEN_CPM, SCREEN_RPM, origin_col, FLAT_FOCUS.y, SIDE_HORIZON_ROW };
-    ground_debug_draw_side(&f.debug, &world.terrain, frame, &out);
-    int32_t edge_col = (int32_t)(24.0f * SCREEN_CPM - origin_col); /* the tile edge at x = 24 m */
-    CHECK(out.cells[SCREEN_COLS / 2 + SIDE_HORIZON_ROW * out.cols].glyph ==
-              cell_of('@', (Rgb){ 0 }).glyph,
-          "the stain is on the surface row under the focus");
-    CHECK(out.cells[edge_col + (SIDE_HORIZON_ROW + 1) * out.cols].glyph ==
-              cell_of('|', (Rgb){ 0 }).glyph,
-          "a tile edge is a tick just under the surface");
-    CHECK(count_glyph(&out, '|') == 10 * 2, "40 m of cross-section show 10 ticks, 2 rows deep");
-    grid_free(&out);
-    fixture_free(&f);
-    return failures;
+TEST_F(Stage, side_draws_ticks_under_the_surface_and_the_stain_on_it) {
+    step_at(fixture, ON_FLAT, 1);
+    ground_debug_stain(&fixture->debug, ON_FLAT);
+    draw_side(fixture, ON_FLAT);
+    CHECK_INT(glyph_at(fixture, SCREEN_COLS / 2, SIDE_HORIZON_ROW), glyph_of('@'));
+    /* the tile edge at x = 24 m, one row under the surface */
+    CHECK_INT(glyph_at(fixture, SCREEN_COLS / 2 + 16, SIDE_HORIZON_ROW + 1), glyph_of('|'));
+    CHECK_INT(count_glyph(fixture, glyph_of('|')), 10 * 2); /* 40 m of ground, 2 rows deep */
 }
 
-static int32_t test_layer_lies_on_the_hill(void) {
-    int32_t failures = 0;
-    Fixture f;
-    fixture_init(&f);
-    World world;
-    Grid top, side;
-    world_init(&world, 1);
-    const bool has_top = grid_init(&top, SCREEN_COLS, SCREEN_ROWS);
-    const bool has_side = grid_init(&side, SCREEN_COLS, SCREEN_ROWS);
-    CHECK(f.ready && has_top && has_side, "fixture");
-    if (f.ready && has_top && has_side) {
-        step_at(&f, ON_HILL, 1);
-        ground_debug_stain(&f.debug, ON_HILL);
-        const GroundTopdownFrame frame = topdown_frame_at(ON_HILL);
-        ground_debug_draw_topdown(&f.debug, &world.terrain, frame, &top);
-        const CellPos flat = topdown_cell_of(frame, ON_HILL);
-        const uint8_t stain = cell_of('@', (Rgb){ 0 }).glyph;
-        CHECK(top.cells[flat.col + (flat.row - 7) * top.cols].glyph == stain &&
-                  top.cells[flat.col + flat.row * top.cols].glyph != stain,
-              "top-down: 2.38 m at 2.8 rows per metre lift the stain into the 7th row up");
-        const GroundSideFrame cut = { SCREEN_CPM, SCREEN_RPM,
-                                      ON_HILL.x * SCREEN_CPM - SCREEN_COLS / 2, ON_HILL.y,
-                                      SIDE_HORIZON_ROW };
-        ground_debug_draw_side(&f.debug, &world.terrain, cut, &side);
-        CHECK(side.cells[SCREEN_COLS / 2 + (SIDE_HORIZON_ROW - 9) * side.cols].glyph == stain,
-              "side: 9.5 rows of hill put the surface 9 rows above the horizon row");
-    }
-    grid_free(&top);
-    grid_free(&side);
-    fixture_free(&f);
-    return failures;
+/* 2.38 m at 2.8 rows per metre lift the stain into the 7th row up, and off the row it has on level
+ * ground */
+TEST_F(Stage, topdown_stain_is_lifted_by_the_hill) {
+    step_at(fixture, ON_HILL, 1);
+    ground_debug_stain(&fixture->debug, ON_HILL);
+    draw_topdown(fixture, ON_HILL);
+    CHECK_INT(glyph_at(fixture, SCREEN_COLS / 2, SCREEN_ROWS / 2 - 7), glyph_of('@'));
+    CHECK_INT(glyph_at(fixture, SCREEN_COLS / 2, SCREEN_ROWS / 2), GLYPH_NONE);
 }
 
-/* in place: the layer keeps pointers to the grid and to the debug state */
-static void fixture_init(Fixture *fixture) {
-    *fixture = (Fixture){ 0 };
-    if (ground_init(&fixture->grid, EXTENT)) {
-        fixture->ready = ground_debug_init(&fixture->debug, &fixture->grid);
-    }
+/* 2.38 m at 4 rows per metre put the surface 9.5 rows above the horizon row */
+TEST_F(Stage, side_stain_lies_on_the_surface_of_the_hill) {
+    step_at(fixture, ON_HILL, 1);
+    ground_debug_stain(&fixture->debug, ON_HILL);
+    draw_side(fixture, ON_HILL);
+    CHECK_INT(glyph_at(fixture, SCREEN_COLS / 2, SIDE_HORIZON_ROW - 9), glyph_of('@'));
 }
 
-static void fixture_free(Fixture *fixture) {
+TEST_F(Stage, init_without_a_free_layer_fails_and_shutdown_is_safe_twice) {
+    GroundDebug extra = { 0 };
+    int32_t registered = 1; /* the fixture's own */
+    const GroundLayer layer = fixture->grid.layers[0];
+    while (registered < GROUND_MAX_LAYERS && ground_layer_register(&fixture->grid, layer)) {
+        registered++;
+    }
+    CHECK_INT(registered, GROUND_MAX_LAYERS);
+    CHECK(!ground_debug_init(&extra, &fixture->grid));
+    CHECK(extra.stain == NULL);
+    ground_debug_shutdown(&extra);
+}
+
+static bool stage_setup(Stage *fixture) {
+    world_init(&fixture->world, SEED);
+    return ground_init(&fixture->grid, EXTENT) &&
+           ground_debug_init(&fixture->debug, &fixture->grid) &&
+           grid_init(&fixture->screen, SCREEN_COLS, SCREEN_ROWS);
+}
+
+static void stage_teardown(Stage *fixture) {
+    grid_free(&fixture->screen);
     ground_debug_shutdown(&fixture->debug);
     ground_shutdown(&fixture->grid);
 }
 
-static void step_at(Fixture *fixture, Vec2 focus, int32_t steps) {
+static void step_at(Stage *stage, Vec2 focus, int32_t steps) {
     for (int32_t i = 0; i < steps; i++) {
-        ground_step(&fixture->grid, focus, STEP_DT_S);
-        ground_debug_step(&fixture->debug, STEP_DT_S);
+        ground_step(&stage->grid, focus, STEP_DT_S);
+        ground_debug_step(&stage->debug, STEP_DT_S);
     }
 }
 
-static float stain_of(const Fixture *fixture, Vec2 pos) {
-    return fixture->debug.stain[ground_index_at(&fixture->grid, pos)];
+static float stain_of(const Stage *stage, Vec2 pos) {
+    return stage->debug.stain[ground_index_at(&stage->grid, pos)];
 }
 
-static GroundTopdownFrame topdown_frame_at(Vec2 centre) {
-    return (GroundTopdownFrame){ SCREEN_CPM, SCREEN_RPM, SCREEN_RISE_RPM,
-                                 centre.x * SCREEN_CPM - SCREEN_COLS / 2,
-                                 -centre.y * SCREEN_RPM - SCREEN_ROWS / 2 };
+/* centre lands on the screen's middle cell when it is level ground */
+static void draw_topdown(Stage *stage, Vec2 centre) {
+    const GroundTopdownFrame frame = { SCREEN_CPM, SCREEN_RPM, SCREEN_RISE_RPM,
+                                       centre.x * SCREEN_CPM - SCREEN_COLS / 2,
+                                       -centre.y * SCREEN_RPM - SCREEN_ROWS / 2 };
+    ground_debug_draw_topdown(&stage->debug, &stage->world.terrain, frame, &stage->screen);
 }
 
-/* on flat ground (no lift) */
-static CellPos topdown_cell_of(GroundTopdownFrame frame, Vec2 pos) {
-    return (CellPos){ ground_floor(pos.x * frame.cpm - frame.origin_col),
-                      ground_floor(-pos.y * frame.rpm - frame.origin_row) };
+static void draw_side(Stage *stage, Vec2 centre) {
+    const GroundSideFrame frame = { SCREEN_CPM, SCREEN_RPM, centre.x * SCREEN_CPM - SCREEN_COLS / 2,
+                                    centre.y, SIDE_HORIZON_ROW };
+    ground_debug_draw_side(&stage->debug, &stage->world.terrain, frame, &stage->screen);
 }
 
-static int32_t count_glyph(const Grid *g, char ch) {
+static int32_t glyph_at(const Stage *stage, int32_t col, int32_t row) {
+    return stage->screen.cells[col + row * stage->screen.cols].glyph;
+}
+
+static int32_t glyph_of(char ch) {
+    return cell_of(ch, (Rgb){ 0 }).glyph;
+}
+
+static int32_t count_glyph(const Stage *stage, int32_t glyph) {
     int32_t count = 0;
-    const uint8_t glyph = cell_of(ch, (Rgb){ 0 }).glyph;
-    for (int32_t i = 0; i < g->cols * g->rows; i++) {
-        count += g->cells[i].glyph == glyph;
+    for (int32_t i = 0; i < SCREEN_COLS * SCREEN_ROWS; i++) {
+        count += stage->screen.cells[i].glyph == glyph;
     }
     return count;
 }

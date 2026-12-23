@@ -1,232 +1,243 @@
-#include "selftest.h"
+/* The ground grid on the 128 m world: 512 x 512 cells, 256 x 192 of them stepped. The micro lines
+ * (sum, relax, sample, cell_of) are the yardstick a ground system's own line is held against; they
+ * and the debug layer are not part of a frame. */
+#include "bench.h"
 
 #include <math.h>
-#include <stdio.h>
 
 #include "ground.h"
 #include "ground_debug.h"
-#include "platform.h"
 #include "world.h"
 
-#define BENCH_WARMUP_RUNS 10
-#define BENCH_RUNS 120
-#define US_PER_S 1e6
-#define NS_PER_US 1e3
-#define RELAX_RATE 0.01f
+#define SEED 1
 #define STEP_DT_S (1.0f / 60.0f)
-#define SCREEN_COLS 320 /* the default view: one sample per world-grid cell */
+#define RELAX_RATE 0.01f
+#define SCREEN_COLS 320 /* one sample per cell of the world grid at the default size */
 #define SCREEN_ROWS 90
-#define SCREEN_COLS_PER_M 8.0f
-#define SCREEN_ROWS_PER_M 4.0f
-#define SCREEN_RISE_ROWS_PER_M 2.8f /* the top-down view's 0.7 of a row per row of height */
+#define SCREEN_CPM 8.0f
+#define SCREEN_RPM 4.0f
+#define SCREEN_RISE_RPM 2.8f
 #define SIDE_HORIZON_ROW 64
-#define TRAIL_M 30.0f /* a stain trail this long crosses the benched screen */
+#define TRAIL_M 30.0f /* a stain trail this long crosses the screen */
 #define TRAIL_STEP_M 0.1f
+#define GROUND_STEP_BUDGET_US 5.0 /* the grid's own share of a step */
+#define DRAW_TOPDOWN_BUDGET_US 20.0
+#define DRAW_SIDE_BUDGET_US 10.0
 
-enum {
-    ACTIVE_CELLS = GROUND_ACTIVE_COLS * GROUND_ACTIVE_ROWS,
-    FIELD_COLS = 512, /* the 128 m engine world */
-    FIELD_CELLS = FIELD_COLS * FIELD_COLS,
-    ACTIVE_TILES = GROUND_ACTIVE_TILES_X * GROUND_ACTIVE_TILES_Y,
-    SCREEN_SAMPLES = SCREEN_COLS * SCREEN_ROWS
-};
+enum { FIELD_COLS = 512 };
+
+static const Vec2 FOCUS = { 64.0f, 64.0f }; /* on the hill, the active rect inside the grid */
 
 typedef struct {
     GroundGrid grid;
     float *field;
     GroundDebug debug;
-    World world; /* for its terrain: the focus is on the hill, so the lattice is lifted */
+    World world; /* for its terrain */
     Grid screen;
-    Vec2 focus;      /* the active rect around it lies inside the grid */
-    float checksum;  /* keeps every pass's result alive */
-    int32_t wake_at; /* alternates so that one line of tiles wakes per ground_step */
-} Fixture;
+} Stage;
 
-typedef struct {
-    const char *name;
-    int32_t items;
-    const char *item; /* what an item is, for the "ns per ..." column */
-    void (*run)(Fixture *fixture);
-} Pass;
-
-static bool fixture_init(Fixture *fixture);
-static void fixture_free(Fixture *fixture);
-static void lay_trail(Fixture *fixture);
-static void time_pass(const Pass *pass, Fixture *fixture);
-static void pass_sum_active(Fixture *fixture);
-static void pass_sum_field(Fixture *fixture);
-static void pass_relax_active(Fixture *fixture);
-static void pass_relax_field(Fixture *fixture);
-static void pass_sample_screen(Fixture *fixture);
-static void pass_cell_of_screen(Fixture *fixture);
-static void pass_floorf_screen(Fixture *fixture);
-static void pass_step_steady(Fixture *fixture);
-static void pass_step_waking(Fixture *fixture);
-static void pass_debug_step(Fixture *fixture);
-static void pass_debug_draw_topdown(Fixture *fixture);
-static void pass_debug_draw_side(Fixture *fixture);
+static bool stage_init(Stage *stage);
+static void stage_free(Stage *stage);
+static void lay_trail(Stage *stage);
+static void time_sum(Bench *bench, GroundRect rect);
+static void time_relax(Bench *bench, GroundRect rect);
 static float sum_rect(const GroundGrid *grid, const float *field, GroundRect rect);
 static void relax_rect(const GroundGrid *grid, float *field, GroundRect rect);
-static Vec2 screen_pos(const Fixture *fixture, int32_t col, int32_t row);
-static void ignore_catch_up(void *state, GroundRect tile_rect, float elapsed_calendar_s);
+static float sample_screen(const Stage *stage);
+static Vec2 screen_pos(int32_t col, int32_t row);
 
-static const Pass PASSES[] = {
-    { "ground sum, active rect 49k", ACTIVE_CELLS, "cell", pass_sum_active },
-    { "ground sum, whole field 262k", FIELD_CELLS, "cell", pass_sum_field },
-    { "ground relax, active rect 49k", ACTIVE_CELLS, "cell", pass_relax_active },
-    { "ground relax, whole field 262k", FIELD_CELLS, "cell", pass_relax_field },
-    { "ground sample bilinear, 320x90", SCREEN_SAMPLES, "sample", pass_sample_screen },
-    { "ground_cell_of, 320x90", SCREEN_SAMPLES, "call", pass_cell_of_screen },
-    { "the same with floorf", SCREEN_SAMPLES, "call", pass_floorf_screen },
-    { "ground_step, 192 tiles awake", ACTIVE_TILES, "tile", pass_step_steady },
-    { "ground_step, 12 tiles wake", ACTIVE_TILES, "tile", pass_step_waking },
-    { "ground debug stain + fade, 49k", ACTIVE_CELLS, "cell", pass_debug_step },
-    { "ground debug draw, topdown", SCREEN_SAMPLES, "screen cell", pass_debug_draw_topdown },
-    { "ground debug draw, side", SCREEN_COLS, "column", pass_debug_draw_side },
-};
-
-void bench_ground_run(void) {
-    Fixture fixture;
-    if (!fixture_init(&fixture)) {
-        puts("  ground: skipped (fixture)");
-        return;
+BENCH(ground_step_awake, "ground_step (192 tiles awake)", BENCH_PART, GROUND_STEP_BUDGET_US) {
+    Stage stage;
+    if (stage_init(&stage)) {
+        while (bench_next_frame(bench)) {
+            bench_begin(bench);
+            ground_step(&stage.grid, FOCUS, STEP_DT_S);
+            bench_end(bench);
+        }
     }
-    for (size_t i = 0; i < sizeof PASSES / sizeof PASSES[0]; i++) {
-        time_pass(&PASSES[i], &fixture);
-    }
-    fixture_free(&fixture);
+    stage_free(&stage);
 }
 
-/* in place: the layers keep pointers into the fixture */
-static bool fixture_init(Fixture *fixture) {
-    *fixture = (Fixture){ .focus = { 64.0f, 64.0f } };
-    world_init(&fixture->world, 1);
-    const GroundLayer layer = { "bench", fixture, ignore_catch_up };
-    bool ok = ground_init(&fixture->grid, (GroundRect){ 0, 0, FIELD_COLS, FIELD_COLS }) &&
-              ground_layer_register(&fixture->grid, layer) &&
-              ground_debug_init(&fixture->debug, &fixture->grid) &&
-              grid_init(&fixture->screen, SCREEN_COLS, SCREEN_ROWS);
-    fixture->field = ok ? ground_field_alloc(&fixture->grid, sizeof *fixture->field) : NULL;
-    if (!fixture->field) {
-        fixture_free(fixture);
+/* the focus crosses a tile's middle line every step, the worst a runner can do */
+BENCH(ground_step_waking, "ground_step (12 tiles wake)", BENCH_PART, GROUND_STEP_BUDGET_US) {
+    Stage stage;
+    if (stage_init(&stage)) {
+        while (bench_next_frame(bench)) {
+            const Vec2 focus = { FOCUS.x + (float)(bench->frame % 2) * GROUND_TILE_M, FOCUS.y };
+            bench_begin(bench);
+            ground_step(&stage.grid, focus, STEP_DT_S);
+            bench_end(bench);
+        }
+    }
+    stage_free(&stage);
+}
+
+BENCH(ground_debug_step, "ground debug stain + fade (49k cells)", BENCH_PART, BENCH_NO_BUDGET) {
+    Stage stage;
+    if (stage_init(&stage)) {
+        while (bench_next_frame(bench)) {
+            bench_begin(bench);
+            ground_debug_stain(&stage.debug, FOCUS);
+            ground_debug_step(&stage.debug, STEP_DT_S);
+            bench_end(bench);
+        }
+    }
+    stage_free(&stage);
+}
+
+BENCH(ground_debug_draw_topdown, "ground debug draw, topdown (30 m trail)", BENCH_OFF_FRAME,
+      DRAW_TOPDOWN_BUDGET_US) {
+    const GroundTopdownFrame frame = { SCREEN_CPM, SCREEN_RPM, SCREEN_RISE_RPM,
+                                       FOCUS.x * SCREEN_CPM - SCREEN_COLS / 2,
+                                       -FOCUS.y * SCREEN_RPM - SCREEN_ROWS / 2 };
+    Stage stage;
+    if (stage_init(&stage)) {
+        lay_trail(&stage);
+        while (bench_next_frame(bench)) {
+            bench_begin(bench);
+            ground_debug_draw_topdown(&stage.debug, &stage.world.terrain, frame, &stage.screen);
+            bench_end(bench);
+        }
+    }
+    stage_free(&stage);
+}
+
+BENCH(ground_debug_draw_side, "ground debug draw, side", BENCH_OFF_FRAME, DRAW_SIDE_BUDGET_US) {
+    const GroundSideFrame frame = { SCREEN_CPM, SCREEN_RPM, FOCUS.x * SCREEN_CPM - SCREEN_COLS / 2,
+                                    FOCUS.y, SIDE_HORIZON_ROW };
+    Stage stage;
+    if (stage_init(&stage)) {
+        lay_trail(&stage);
+        while (bench_next_frame(bench)) {
+            bench_begin(bench);
+            ground_debug_draw_side(&stage.debug, &stage.world.terrain, frame, &stage.screen);
+            bench_end(bench);
+        }
+    }
+    stage_free(&stage);
+}
+
+BENCH(ground_sum_active, "ground sum, active rect (49k cells)", BENCH_OFF_FRAME, BENCH_NO_BUDGET) {
+    time_sum(bench, ground_active_rect(FOCUS));
+}
+
+BENCH(ground_sum_field, "ground sum, whole field (262k cells)", BENCH_OFF_FRAME, BENCH_NO_BUDGET) {
+    time_sum(bench, (GroundRect){ 0, 0, FIELD_COLS, FIELD_COLS });
+}
+
+BENCH(ground_relax_active, "ground relax, active rect (49k cells)", BENCH_OFF_FRAME,
+      BENCH_NO_BUDGET) {
+    time_relax(bench, ground_active_rect(FOCUS));
+}
+
+BENCH(ground_relax_field, "ground relax, whole field (262k cells)", BENCH_OFF_FRAME,
+      BENCH_NO_BUDGET) {
+    time_relax(bench, (GroundRect){ 0, 0, FIELD_COLS, FIELD_COLS });
+}
+
+BENCH(ground_sample, "ground sample bilinear (320x90)", BENCH_OFF_FRAME, BENCH_NO_BUDGET) {
+    Stage stage;
+    if (stage_init(&stage)) {
+        while (bench_next_frame(bench)) {
+            bench_begin(bench);
+            const float sum = sample_screen(&stage);
+            bench_keep(&sum);
+            bench_end(bench);
+        }
+    }
+    stage_free(&stage);
+}
+
+BENCH(ground_cell_of, "ground_cell_of (320x90)", BENCH_OFF_FRAME, BENCH_NO_BUDGET) {
+    while (bench_next_frame(bench)) {
+        int32_t sum = 0;
+        bench_begin(bench);
+        for (int32_t row = 0; row < SCREEN_ROWS; row++) {
+            for (int32_t col = 0; col < SCREEN_COLS; col++) {
+                const GroundCell cell = ground_cell_of(screen_pos(col, row));
+                sum += cell.ix + cell.iy;
+            }
+        }
+        bench_keep(&sum);
+        bench_end(bench);
+    }
+}
+
+BENCH(ground_cell_of_floorf, "ground_cell_of, with floorf", BENCH_OFF_FRAME, BENCH_NO_BUDGET) {
+    while (bench_next_frame(bench)) {
+        int32_t sum = 0;
+        bench_begin(bench);
+        for (int32_t row = 0; row < SCREEN_ROWS; row++) {
+            for (int32_t col = 0; col < SCREEN_COLS; col++) {
+                const Vec2 pos = screen_pos(col, row);
+                sum += (int32_t)floorf(pos.x * GROUND_CELLS_PER_M);
+                sum += (int32_t)floorf(pos.y * GROUND_CELLS_PER_M);
+            }
+        }
+        bench_keep(&sum);
+        bench_end(bench);
+    }
+}
+
+/* in place: the debug layer keeps pointers into the stage */
+static bool stage_init(Stage *stage) {
+    *stage = (Stage){ 0 };
+    world_init(&stage->world, SEED);
+    if (!ground_init(&stage->grid, (GroundRect){ 0, 0, FIELD_COLS, FIELD_COLS }) ||
+        !ground_debug_init(&stage->debug, &stage->grid) ||
+        !grid_init(&stage->screen, SCREEN_COLS, SCREEN_ROWS)) {
         return false;
     }
-    for (int32_t i = 0; i < FIELD_CELLS; i++) {
-        fixture->field[i] = (float)(i % 97) * 0.01f;
+    stage->field = ground_field_alloc(&stage->grid, sizeof *stage->field);
+    if (!stage->field) {
+        return false;
     }
-    ground_step(&fixture->grid, fixture->focus, STEP_DT_S);
-    lay_trail(fixture);
+    for (int32_t i = 0; i < FIELD_COLS * FIELD_COLS; i++) {
+        stage->field[i] = (float)(i % 97) * 0.01f;
+    }
+    ground_step(&stage->grid, FOCUS, STEP_DT_S);
     return true;
 }
 
-static void fixture_free(Fixture *fixture) {
-    ground_field_free(fixture->field);
-    grid_free(&fixture->screen);
-    ground_debug_shutdown(&fixture->debug);
-    ground_shutdown(&fixture->grid);
+static void stage_free(Stage *stage) {
+    ground_field_free(stage->field);
+    grid_free(&stage->screen);
+    ground_debug_shutdown(&stage->debug);
+    ground_shutdown(&stage->grid);
 }
 
 /* what a walk leaves behind: a fading line of stains through the middle of the screen */
-static void lay_trail(Fixture *fixture) {
+static void lay_trail(Stage *stage) {
     for (float along_m = -TRAIL_M / 2; along_m < TRAIL_M / 2; along_m += TRAIL_STEP_M) {
-        Vec2 at = { fixture->focus.x + along_m, fixture->focus.y + along_m * 0.3f };
-        ground_debug_stain(&fixture->debug, at);
-        ground_debug_step(&fixture->debug, STEP_DT_S);
+        ground_debug_stain(&stage->debug, (Vec2){ FOCUS.x + along_m, FOCUS.y + along_m * 0.3f });
+        ground_debug_step(&stage->debug, STEP_DT_S);
     }
 }
 
-static void time_pass(const Pass *pass, Fixture *fixture) {
-    double mean_us = 0, worst_us = 0;
-    for (int32_t run = -BENCH_WARMUP_RUNS; run < BENCH_RUNS; run++) {
-        double t0 = platform_seconds();
-        pass->run(fixture);
-        double us = (platform_seconds() - t0) * US_PER_S;
-        if (run >= 0) {
-            mean_us += us / BENCH_RUNS;
-            worst_us = fmax(worst_us, us);
+static void time_sum(Bench *bench, GroundRect rect) {
+    Stage stage;
+    if (stage_init(&stage)) {
+        while (bench_next_frame(bench)) {
+            bench_begin(bench);
+            const float sum = sum_rect(&stage.grid, stage.field, rect);
+            bench_keep(&sum);
+            bench_end(bench);
         }
     }
-    printf("  cpu  %-34s mean %7.2f  worst %7.2f us  %7.3f ns per %s\n", pass->name, mean_us,
-           worst_us, mean_us * NS_PER_US / pass->items, pass->item);
+    stage_free(&stage);
 }
 
-static void pass_sum_active(Fixture *fixture) {
-    fixture->checksum += sum_rect(&fixture->grid, fixture->field, fixture->grid.active);
-}
-
-static void pass_sum_field(Fixture *fixture) {
-    fixture->checksum += sum_rect(&fixture->grid, fixture->field, ground_bounds(&fixture->grid));
-}
-
-static void pass_relax_active(Fixture *fixture) {
-    relax_rect(&fixture->grid, fixture->field, fixture->grid.active);
-}
-
-static void pass_relax_field(Fixture *fixture) {
-    relax_rect(&fixture->grid, fixture->field, ground_bounds(&fixture->grid));
-}
-
-static void pass_sample_screen(Fixture *fixture) {
-    float sum = 0;
-    for (int32_t row = 0; row < SCREEN_ROWS; row++) {
-        for (int32_t col = 0; col < SCREEN_COLS; col++) {
-            GroundTaps taps = ground_taps(&fixture->grid, screen_pos(fixture, col, row));
-            sum += ground_sample_f32(fixture->field, taps);
+static void time_relax(Bench *bench, GroundRect rect) {
+    Stage stage;
+    if (stage_init(&stage)) {
+        while (bench_next_frame(bench)) {
+            bench_begin(bench);
+            relax_rect(&stage.grid, stage.field, rect);
+            bench_keep(stage.field);
+            bench_end(bench);
         }
     }
-    fixture->checksum += sum;
-}
-
-static void pass_cell_of_screen(Fixture *fixture) {
-    int32_t sum = 0;
-    for (int32_t row = 0; row < SCREEN_ROWS; row++) {
-        for (int32_t col = 0; col < SCREEN_COLS; col++) {
-            GroundCell cell = ground_cell_of(screen_pos(fixture, col, row));
-            sum += cell.ix + cell.iy;
-        }
-    }
-    fixture->checksum += (float)sum;
-}
-
-static void pass_floorf_screen(Fixture *fixture) {
-    int32_t sum = 0;
-    for (int32_t row = 0; row < SCREEN_ROWS; row++) {
-        for (int32_t col = 0; col < SCREEN_COLS; col++) {
-            Vec2 pos = screen_pos(fixture, col, row);
-            sum += (int32_t)floorf(pos.x * GROUND_CELLS_PER_M);
-            sum += (int32_t)floorf(pos.y * GROUND_CELLS_PER_M);
-        }
-    }
-    fixture->checksum += (float)sum;
-}
-
-static void pass_step_steady(Fixture *fixture) {
-    ground_step(&fixture->grid, fixture->focus, STEP_DT_S);
-}
-
-static void pass_step_waking(Fixture *fixture) {
-    fixture->wake_at ^= 1;
-    Vec2 focus = { fixture->focus.x + (float)fixture->wake_at * GROUND_TILE_M, fixture->focus.y };
-    ground_step(&fixture->grid, focus, STEP_DT_S);
-}
-
-static void pass_debug_step(Fixture *fixture) {
-    ground_debug_stain(&fixture->debug, fixture->focus);
-    ground_debug_step(&fixture->debug, 0.0f); /* dt 0: the full pass, and the trail stays */
-}
-
-static void pass_debug_draw_topdown(Fixture *fixture) {
-    const GroundTopdownFrame frame = { SCREEN_COLS_PER_M, SCREEN_ROWS_PER_M, SCREEN_RISE_ROWS_PER_M,
-                                       fixture->focus.x * SCREEN_COLS_PER_M - SCREEN_COLS / 2,
-                                       -fixture->focus.y * SCREEN_ROWS_PER_M - SCREEN_ROWS / 2 };
-    ground_debug_draw_topdown(&fixture->debug, &fixture->world.terrain, frame, &fixture->screen);
-}
-
-static void pass_debug_draw_side(Fixture *fixture) {
-    const GroundSideFrame frame = { SCREEN_COLS_PER_M, SCREEN_ROWS_PER_M,
-                                    fixture->focus.x * SCREEN_COLS_PER_M - SCREEN_COLS / 2,
-                                    fixture->focus.y, SIDE_HORIZON_ROW };
-    ground_debug_draw_side(&fixture->debug, &fixture->world.terrain, frame, &fixture->screen);
+    stage_free(&stage);
 }
 
 static float sum_rect(const GroundGrid *grid, const float *field, GroundRect rect) {
@@ -241,6 +252,7 @@ static float sum_rect(const GroundGrid *grid, const float *field, GroundRect rec
     return sum;
 }
 
+/* the plain read-modify-write loop that a ground system is made of */
 static void relax_rect(const GroundGrid *grid, float *field, GroundRect rect) {
     const GroundRect stored = ground_clip(grid, rect);
     for (int32_t iy = stored.iy0; iy < stored.iy1; iy++) {
@@ -251,12 +263,18 @@ static void relax_rect(const GroundGrid *grid, float *field, GroundRect rect) {
     }
 }
 
-static Vec2 screen_pos(const Fixture *fixture, int32_t col, int32_t row) {
-    return (Vec2){ fixture->focus.x + ((float)(col - SCREEN_COLS / 2) + 0.5f) / SCREEN_COLS_PER_M,
-                   fixture->focus.y + ((float)(row - SCREEN_ROWS / 2) + 0.5f) / SCREEN_ROWS_PER_M };
+/* one bilinear sample per screen cell, as a renderer reads a ground field */
+static float sample_screen(const Stage *stage) {
+    float sum = 0;
+    for (int32_t row = 0; row < SCREEN_ROWS; row++) {
+        for (int32_t col = 0; col < SCREEN_COLS; col++) {
+            sum += ground_sample_f32(stage->field, ground_taps(&stage->grid, screen_pos(col, row)));
+        }
+    }
+    return sum;
 }
 
-static void ignore_catch_up(void *state, GroundRect tile_rect, float elapsed_calendar_s) {
-    Fixture *fixture = state;
-    fixture->checksum += (float)tile_rect.ix0 * elapsed_calendar_s;
+static Vec2 screen_pos(int32_t col, int32_t row) {
+    return (Vec2){ FOCUS.x + ((float)(col - SCREEN_COLS / 2) + 0.5f) / SCREEN_CPM,
+                   FOCUS.y + ((float)(row - SCREEN_ROWS / 2) + 0.5f) / SCREEN_RPM };
 }
