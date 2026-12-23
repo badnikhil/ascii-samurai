@@ -1,0 +1,28 @@
+/* look_clippings: the cut tops of the grass, as the 3D picture needs them. */
+#ifndef LOOK_CLIPPINGS_H
+#define LOOK_CLIPPINGS_H
+#include "clippings.h"
+
+typedef struct { /* as clippings.glsl reads it */
+    Vec3 at;     /* its middle, from LookScene.origin */
+    Vec3 way;    /* unit, from the cut end to the tip */
+    float length_m;
+    float dryness; /* 0 fresh .. 1 hay */
+    float lies;    /* 1 on the ground, 0 in the air */
+} LookPiece;
+
+typedef struct {
+    LookPiece *pieces; /* owned */
+    int32_t count;
+} LookClippings;
+
+MUST_CHECK bool look_clippings_init(LookClippings *look); /* false: out of memory */
+void look_clippings_shutdown(LookClippings *look);
+typedef struct {
+    Vec3 origin;
+    float before_s; /* the picture is that much older than the sim */
+    double calendar_day;
+} LookMoment;
+void look_clippings_collect(LookClippings *look, const Clippings *clippings,
+                            const LookMoment *moment);
+#endif

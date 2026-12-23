@@ -9,6 +9,7 @@ out vec2 vAt;        // aside in halves of its breadth, along it 0 root .. 1 tip
 flat out vec4 vKinks; // two places along it, and how far it is off the straight line there
 flat out float vRise, vGlyph; // its height against its tuft's; below 0: a blade, -2: one that lies
 flat out vec3 vColour;
+flat out float vCut; // 1: it ends where a blade cut it
 const float TILE_M = 2.0;
 const uint TUFT = 26u; // blades in one
 const uint NET = 7u;   // squares along a side of the tile
@@ -24,7 +25,7 @@ void main() {
     const vec2 CORNER[6] = vec2[](vec2(-1, 0), vec2(1, 0), vec2(1, 1), vec2(-1, 0), vec2(1, 1), vec2(-1, 1));
     vec2 corner = CORNER[gl_VertexID % 6];
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    vAt = vec2(0.0); vKinks = vec4(0.3, 0.7, 0.0, 0.0); vRise = 0.0; vGlyph = -1.0; vColour = vec3(0.0);
+    vAt = vec2(0.0); vKinks = vec4(0.3, 0.7, 0.0, 0.0); vRise = 0.0; vGlyph = -1.0; vColour = vec3(0.0); vCut = 0.0;
     uint nth = uint(gl_VertexID / 6);
     uint seed = hash_at(ivec2(aTile), 1000u + nth), more = hash_u(seed), most = hash_u(more);
     uint clump = hash_at(ivec2(aTile), 900000u + nth / TUFT);
@@ -42,6 +43,14 @@ void main() {
     float tall = max(tuft.g * 2.55, 0.09) * mix(0.55, 1.15, unit(hash_u(clump ^ 5u)));
     vRise = mix(1.0, 0.80, out_) * (0.55 + 0.15 * float(most >> 5 & 3u));
     float long_ = tall * vRise;
+    // where none lie, b says how much was cut off: the blades end evenly there, those that reached so far
+    float cut_off = tuft.a > 0.0 ? 0.0 : tuft.b;
+    if (cut_off > 0.02) {
+        float full = tall / max(1.0 - cut_off, 0.05), whole = full * vRise;
+        long_ = min(whole, tuft.g * 2.55 * (0.92 + 0.16 * unit(hash_u(seed ^ 0x96u))));
+        vCut = long_ < whole ? 1.0 : 0.0;
+        vRise = long_ / full;
+    }
 
     // which way: the wind of the simulation, the wave that runs through it, and its own
     vec2 near_uv = (xy - awake.xy) / awake.zw;
@@ -131,6 +140,7 @@ in vec2 vAt;
 flat in vec4 vKinks;
 flat in float vRise, vGlyph;
 flat in vec3 vColour;
+flat in float vCut;
 out vec4 outColour;
 const float TONE[4] = float[](0.05, 0.26, 0.85, 1.95);
 void main() {
@@ -146,6 +156,7 @@ void main() {
     float ink = vGlyph >= 0.0 ? letter : smoothstep(half_ + soft * 0.5, half_ - soft * 0.5, off);
     if (ink < 0.1) discard;
     float tone = vGlyph >= 0.0 ? 1.0 : vGlyph < -1.5 ? 0.55 + 0.75 * up_ : TONE[int(min(up_ * vRise * 4.0, 3.0))];
+    if (vCut > 0.5 && up_ > 0.75) tone = 2.4; // the cut end is light
     outColour = vec4(vColour * tone, ink);
 }
 #endif

@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "glr_clippings.h"
 #include "glr_gl.h"
 
 #define SHADER_CHARS 40000
@@ -66,11 +67,12 @@ typedef enum {
     PROGRAM_GLOW,
     PROGRAM_DEVELOP,
     PROGRAM_OVERLAY,
+    PROGRAM_CLIPPINGS,
     PROGRAM_COUNT
 } ProgramId;
-static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",    "letters", "things", "land",
-                                                     "sea",     "grass",   "seeds",  "glow",
-                                                     "develop", "overlay" };
+static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",    "letters", "things",   "land",
+                                                     "sea",     "grass",   "seeds",    "glow",
+                                                     "develop", "overlay", "clippings" };
 
 typedef struct {
     int32_t samples;    /* per pixel */
@@ -203,6 +205,7 @@ void glr_look_shutdown(void) {
                             L.hero.letter_vao, L.things.mesh_vao, L.things.letter_vao,
                             L.set.mesh_vao,    L.set.letter_vao };
     glDeleteVertexArrays(sizeof vaos / sizeof vaos[0], vaos);
+    glr_clippings_shutdown();
     free(L.hero.sent);
     free(L.things.sent);
     free(L.set.sent);
@@ -415,6 +418,7 @@ static void buffers_init(void) {
     mesh_buffers_init(&L.hero);
     mesh_buffers_init(&L.things);
     mesh_buffers_init(&L.set);
+    glr_clippings_init();
     glBindVertexArray(L.empty_vao);
 }
 
@@ -748,6 +752,8 @@ static void draw_grass(const LookScene *look) {
     glUniform1f(place_of(PROGRAM_GRASS, "uWide"), BLADE_WIDE_M * L.work->wide / share);
     glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
     glDrawArraysInstanced(GL_TRIANGLES, 0, blades * VERTICES_PER_BLADE, look->tile_count);
+    use(PROGRAM_CLIPPINGS, PASS_PICTURE);
+    glr_clippings_draw(&look->clippings);
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
 }
 

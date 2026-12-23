@@ -54,6 +54,7 @@ static void add_sphere(LookScene *look, Vec3 at, float radius_m);
 static void collect_grass(LookGrass *out, const Grass *grass, float alpha);
 static void collect_map(LookGrass *out, const Grass *grass);
 static LookTuft tuft_at(const LookGrass *look, const Grass *grass, int32_t cell);
+static uint8_t share_cut(const Grass *grass, int32_t cell);
 static int16_t lean_code(float rad);
 static void collect_tiles(LookScene *look);
 static Sight sight_of(const LookScene *look);
@@ -68,6 +69,7 @@ bool look_scene_init(LookScene *look) {
     look->grass.near = malloc(NEAR_CELLS * sizeof *look->grass.near);
     look->grass.lean = malloc(NEAR_CELLS * sizeof *look->grass.lean);
     if (!look->tiles || !look->grass.near || !look->grass.lean ||
+        !look_clippings_init(&look->clippings) ||
         !mesh_init(&look->hero, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
         !mesh_init(&look->things, THING_VERTICES, THING_INDICES, THING_LETTERS) ||
         !mesh_init(&look->set.mesh, THING_VERTICES, THING_INDICES, THING_LETTERS)) {
@@ -86,6 +88,7 @@ void look_scene_shutdown(LookScene *look) {
     free(look->grass.map);
     free(look->grass.near);
     free(look->grass.lean);
+    look_clippings_shutdown(&look->clippings);
     mesh_shutdown(&look->hero);
     mesh_shutdown(&look->things);
     mesh_shutdown(&look->set.mesh);
@@ -111,6 +114,9 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     collect_things(look, from);
     collect_stones(look, from);
     collect_grass(&look->grass, &sim->grass, from->alpha);
+    const LookMoment moment = { look->origin, (1 - from->alpha) * SIM_DT_S,
+                                sim->ground.calendar_day };
+    look_clippings_collect(&look->clippings, &sim->clippings, &moment);
     collect_tiles(look);
     collect_wind(look, &sim->wind);
     look->air_m = air_at(&sim->wind, (1 - from->alpha) * SIM_DT_S);
@@ -317,8 +323,14 @@ static void collect_map(LookGrass *out, const Grass *grass) {
 }
 
 static LookTuft tuft_at(const LookGrass *look, const Grass *grass, int32_t cell) {
-    return (LookTuft){ grass->cover[cell], grass->length_cm[cell], grass->lying_way[cell],
-                       look->lying_share[grass->lying[cell]] };
+    const uint8_t lying = look->lying_share[grass->lying[cell]];
+    return (LookTuft){ grass->cover[cell], grass->length_cm[cell],
+                       lying > 0 ? grass->lying_way[cell] : share_cut(grass, cell), lying };
+}
+
+static uint8_t share_cut(const Grass *grass, int32_t cell) {
+    const int32_t full_cm = grass->max_length_cm[cell], cm = grass->length_cm[cell];
+    return cm < full_cm ? (uint8_t)(UINT8_MAX * (full_cm - cm) / full_cm) : 0;
 }
 
 /* PERF: the squares round the camera out to GRASS_REACH_M, 3 850 of them. Its right-hand axis is

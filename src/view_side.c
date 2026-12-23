@@ -28,6 +28,7 @@
 /* 12 fire */
 /* 13 objects */
 /* 14 particles */
+#include "clippings_draw.h"
 /* 15 light sources */
 
 static void draw_entities(const Sim *sim, const ViewFrame *f, ViewOut *out);
@@ -80,6 +81,7 @@ void view_side_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out
     /* 12 fire */
     /* 13 objects */
     /* 14 particles */
+    clippings_draw_side(&scene->sim->clippings, scene->sim->ground.calendar_day, frame, out);
     /* 15 light sources */
 }
 
