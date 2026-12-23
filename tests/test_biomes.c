@@ -1,0 +1,308 @@
+/* The map of the island: that of the default seed is held to a recorded value; what every map
+ * promises is checked on twenty others. */
+#include "check.h"
+
+#include <math.h>
+#include <stdlib.h>
+
+#include "sim.h"
+
+#define SEED 7u
+#define POSTS (ISLAND_POSTS * ISLAND_POSTS)
+#define MOST_STEP 0.364f       /* rise over run, 20 degrees */
+#define ARRIVED_M 3.0f         /* from the middle of a place; the path ends there */
+#define LEAST_SHARE 0.02f      /* of the land, for each kind of country */
+#define HERO_RUNS_INTO_M 2.0f  /* she has gone round a corner when she is so near to it */
+#define HERO_LOOKS_AHEAD 6     /* posts along the way */
+#define WALK_STEPS_PER_POST 40 /* more than she needs */
+
+static const Vec2 HOME_M = { ISLAND_HOME_X_M, ISLAND_HOME_Y_M };
+
+typedef struct {         /* the way from the village to every post that a path leads to */
+    int32_t from[POSTS]; /* the post before it, itself at the start, -1 where none leads */
+    int32_t queue[POSTS];
+} Reach;
+
+typedef struct {
+    Terrain terrain;
+    Biomes biomes;
+} Island;
+
+static bool island_make(Island *island, uint32_t seed);
+static void island_free(Island *island);
+static const Island *default_island(void);
+static void check_promises(const Island *island);
+static void check_shapes(const Island *island);
+static void check_places(const Island *island);
+static bool follows_the_shape(const Terrain *t, int32_t post, Biome biome);
+static void reach_from(const Island *island, Vec2 start_m, Reach *reach);
+static bool is_walkable(Biome biome);
+static int32_t arrival(const Island *island, const Reach *reach, PlaceKind place);
+static int32_t post_of(Vec2 at_m);
+static Vec2 point_of(int32_t post);
+static bool walk_to(Sim *sim, const Reach *reach, int32_t post);
+
+/* saves rely on it: it never changes again */
+TEST(the_same_seed_gives_the_same_map) {
+    CHECK_GOLDEN("map_of_seed_7", biomes_hash(&default_island()->biomes));
+    Island again;
+    REQUIRE(island_make(&again, SEED));
+    CHECK_INT(biomes_hash(&again.biomes), biomes_hash(&default_island()->biomes));
+    island_free(&again);
+}
+
+TEST(the_default_map_keeps_its_promises) {
+    check_promises(default_island());
+}
+
+TEST(other_seeds_give_other_maps_that_keep_them_too) {
+    static const uint32_t SEEDS[] = { 1,    2,     3,           4,           5,  6,          8,
+                                      9,    10,    11,          12,          42, 99,         123,
+                                      1000, 31337, 4050964655u, 2379201094u, 29, 2213070494u };
+    const int32_t count = test_part(sizeof SEEDS / sizeof SEEDS[0]);
+    for (int32_t i = 0; i < count; i++) {
+        Island other;
+        REQUIRE(island_make(&other, SEEDS[i]));
+        CHECK(biomes_hash(&other.biomes) != biomes_hash(&default_island()->biomes));
+        check_promises(&other);
+        island_free(&other);
+    }
+}
+
+TEST(country_changes_in_a_band_and_not_along_a_line) {
+    static uint8_t halves[64 * 64];
+    for (int32_t i = 0; i < 64 * 64; i++) {
+        halves[i] = i % 64 < 32 ? BIOME_FOREST : BIOME_MEADOW;
+    }
+    const Biomes biomes = { .posts_x = 64, .posts_y = 64, .biome = halves };
+    int32_t forest[64] = { 0 };
+    for (int32_t i = 0; i < 64 * 1000; i++) {
+        const Vec2 at_m = { (float)(i % 64), 30 };
+        forest[i % 64] += biomes_spot(&biomes, at_m, hash_u32((uint32_t)i)) == BIOME_FOREST;
+    }
+    CHECK_INT(forest[29], 1000); /* the border runs at 31.5 m, the band 1.5 m to either side */
+    CHECK(forest[31] > 600 && forest[31] < 720);
+    CHECK(forest[32] > 280 && forest[32] < 400);
+    CHECK_INT(forest[34], 0);
+}
+
+TEST(ground_without_a_map_is_all_meadow) {
+    const Biomes none = { 0 };
+    CHECK_INT(biomes_at(&none, 3, 4), BIOME_MEADOW);
+    CHECK_INT(biomes_spot(&none, (Vec2){ 3, 4 }, 12345), BIOME_MEADOW);
+    CHECK_INT(biomes_hash(&none), 0);
+}
+
+TEST(water_at_rest_stands_at_the_level_of_the_sea_or_the_pond) {
+    const Island *island = default_island();
+    const Biomes *biomes = &island->biomes;
+    const Terrain *t = &island->terrain;
+    CHECK_NEAR(biomes_water_level_m(biomes, t, (Vec2){ 3, 3 }), t->sea_level_m, 0);
+    CHECK_NEAR(biomes_water_level_m(biomes, t, HOME_M), t->sea_level_m, 0);
+    const Vec2 pond_m = biomes->places[PLACE_POND].at_m, ford_m = biomes->places[PLACE_FORD].at_m;
+    CHECK_NEAR(biomes_water_level_m(biomes, t, pond_m), biomes->pond_level_m, 0);
+    CHECK_INT(biomes_at(biomes, ford_m.x, ford_m.y), BIOME_RIVER);
+    CHECK_NEAR(biomes_water_level_m(biomes, t, ford_m), terrain_height(t, ford_m.x, ford_m.y), 0);
+}
+
+/* The real one, with her legs and what stops them, along the paths of the map to all places. */
+TEST(she_can_walk_to_every_place) {
+    static Sim sim;
+    static Reach reach;
+    REQUIRE(sim_init(&sim, &(SimConfig){ .seed = SEED, .ground = SIM_GROUND_ISLAND }));
+    sim_set_hero(&sim, world_add_entity(&sim.world, (Vec3){ 0 }, HERO_RADIUS_M, HERO_HEIGHT_M));
+    const Island *island = default_island();
+    reach_from(island, HOME_M, &reach);
+    for (int32_t place = 0; place < test_part(PLACE_COUNT); place++) {
+        sim_place_hero(&sim, HOME_M);
+        const int32_t end = arrival(island, &reach, (PlaceKind)place);
+        REQUIRE(end >= 0);
+        CHECK(walk_to(&sim, &reach, end));
+    }
+    sim_shutdown(&sim);
+}
+
+static bool island_make(Island *island, uint32_t seed) {
+    *island = (Island){ 0 };
+    return terrain_generate(&island->terrain, seed) &&
+           biomes_make(&island->biomes, &island->terrain, &(PlacesConfig){ seed, HOME_M });
+}
+
+static void island_free(Island *island) {
+    biomes_free(&island->biomes);
+    terrain_shutdown(&island->terrain);
+}
+
+/* made once for all tests of this file */
+static const Island *default_island(void) {
+    static Island made;
+    if (!made.biomes.biome && !island_make(&made, SEED)) {
+        abort();
+    }
+    return &made;
+}
+
+static void check_promises(const Island *island) {
+    check_shapes(island);
+    check_places(island);
+}
+
+/* every post is of a known kind, each kind of country has its share, and where the shape of the
+ * land decides, the map says what ground_material_at does */
+static void check_shapes(const Island *island) {
+    int32_t posts[BIOME_COUNT] = { 0 }, against_shape = 0, land = 0;
+    float lowest_shore_m = INFINITY;
+    for (int32_t post = 0; post < POSTS; post++) {
+        const Biome biome = (Biome)island->biomes.biome[post];
+        REQUIRE(biome < BIOME_COUNT);
+        posts[biome]++;
+        land += biome != BIOME_SEA;
+        against_shape += !follows_the_shape(&island->terrain, post, biome);
+        const bool on_edge = post % ISLAND_POSTS == 0 || post < ISLAND_POSTS;
+        if (!on_edge && biome != BIOME_POND &&
+            (island->biomes.biome[post - 1] == BIOME_POND ||
+             island->biomes.biome[post - ISLAND_POSTS] == BIOME_POND)) {
+            lowest_shore_m = fminf(lowest_shore_m, island->terrain.height[post]);
+        }
+    }
+    CHECK_INT(against_shape, 0);
+    CHECK(island->biomes.pond_level_m < lowest_shore_m);
+    static const Biome COUNTRY[] = { BIOME_MEADOW,  BIOME_BEACH,  BIOME_ROCK,
+                                     BIOME_WETLAND, BIOME_FOREST, BIOME_BAMBOO };
+    for (size_t i = 0; i < sizeof COUNTRY / sizeof COUNTRY[0]; i++) {
+        CHECK((float)posts[COUNTRY[i]] > LEAST_SHARE * (float)land);
+    }
+    static const Biome LINES[] = { BIOME_RIVER, BIOME_POND, BIOME_PATH, BIOME_VILLAGE,
+                                   BIOME_BROOK };
+    for (size_t i = 0; i < sizeof LINES / sizeof LINES[0]; i++) {
+        CHECK(posts[LINES[i]] > 200);
+    }
+}
+
+static bool follows_the_shape(const Terrain *t, int32_t post, Biome biome) {
+    const float above_sea_m = t->height[post] - t->sea_level_m;
+    if (above_sea_m < 0 || biome == BIOME_SEA) {
+        return above_sea_m < 0 && biome == BIOME_SEA;
+    }
+    const float slope = terrain_post_slope(t, post % ISLAND_POSTS, post / ISLAND_POSTS);
+    if (slope > GROUND_ROCK_SLOPE || biome == BIOME_ROCK) {
+        return slope > GROUND_ROCK_SLOPE && biome == BIOME_ROCK;
+    }
+    const bool has_bed = terrain_post_root_m(t, post) >= RIVER_ROOT_M / 2;
+    if (has_bed) {
+        return biome == BIOME_BROOK || biome == BIOME_RIVER;
+    }
+    return biome != BIOME_BROOK && (biome != BIOME_BEACH || above_sea_m < GROUND_SHORE_M);
+}
+
+/* all places are there, apart from each other, and a path that is nowhere steep leads there */
+static void check_places(const Island *island) {
+    static Reach reach;
+    const NamedPlace *places = island->biomes.places;
+    reach_from(island, HOME_M, &reach);
+    for (PlaceKind place = 0; place < PLACE_COUNT; place++) {
+        CHECK(arrival(island, &reach, place) >= 0);
+        for (PlaceKind other = 0; other < place; other++) {
+            CHECK(vec2_len(vec2_sub(places[place].at_m, places[other].at_m)) > 20);
+        }
+    }
+    CHECK(places[PLACE_NORTH].at_m.y > places[PLACE_PASS].at_m.y);
+    CHECK(places[PLACE_PASS].at_m.y > places[PLACE_VILLAGE].at_m.y);
+    static const struct {
+        PlaceKind place;
+        Biome biome;
+    } GROUND[] = { { PLACE_VILLAGE, BIOME_PATH },
+                   { PLACE_POND, BIOME_POND },
+                   { PLACE_FORD, BIOME_RIVER },
+                   { PLACE_BEACH, BIOME_BEACH },
+                   { PLACE_NORTH, BIOME_BEACH } };
+    for (size_t i = 0; i < sizeof GROUND / sizeof GROUND[0]; i++) {
+        const Vec2 at_m = places[GROUND[i].place].at_m;
+        int32_t found = 0; /* within 2 m */
+        for (int32_t k = 0; k < 25; k++) {
+            const float x = at_m.x + (float)(k % 5 - 2), y = at_m.y + (float)(k / 5 - 2);
+            found += biomes_at(&island->biomes, x, y) == GROUND[i].biome;
+        }
+        CHECK(found > 0);
+    }
+}
+
+/* breadth first, over what is_walkable, by steps that are not too steep */
+static void reach_from(const Island *island, Vec2 start_m, Reach *reach) {
+    const float *height_m = island->terrain.height;
+    for (int32_t post = 0; post < POSTS; post++) {
+        reach->from[post] = -1;
+    }
+    int32_t first = 0, end = 0;
+    reach->queue[end++] = post_of(start_m);
+    reach->from[reach->queue[0]] = reach->queue[0];
+    while (first < end) {
+        const int32_t post = reach->queue[first++];
+        for (int32_t i = 0; i < 9; i++) {
+            const int32_t aside = i % 3 - 1, ahead = i / 3 - 1;
+            const int32_t next = post + aside + ahead * ISLAND_POSTS;
+            const float run_m = sqrtf((float)(aside * aside + ahead * ahead));
+            if (reach->from[next] < 0 && is_walkable((Biome)island->biomes.biome[next]) &&
+                fabsf(height_m[next] - height_m[post]) <= MOST_STEP * run_m) {
+                reach->from[next] = post;
+                reach->queue[end++] = next;
+            }
+        }
+    }
+}
+
+/* paths, and what they leave no trace on */
+static bool is_walkable(Biome biome) {
+    return biome == BIOME_PATH || biome == BIOME_BEACH || biome == BIOME_RIVER ||
+           biome == BIOME_BROOK;
+}
+
+/* the post by the place that a path leads to, or -1; the pond is reached at its shore */
+static int32_t arrival(const Island *island, const Reach *reach, PlaceKind place) {
+    const NamedPlace *there = &island->biomes.places[place];
+    const float near_m = place == PLACE_POND ? 2 * POND_RADIUS_M : ARRIVED_M;
+    int32_t nearest = -1;
+    float nearest_m = near_m;
+    for (int32_t post = 0; post < POSTS; post++) {
+        const float to_m = vec2_len(vec2_sub(point_of(post), there->at_m));
+        if (reach->from[post] >= 0 && to_m <= nearest_m) {
+            nearest = post;
+            nearest_m = to_m;
+        }
+    }
+    return nearest;
+}
+
+static int32_t post_of(Vec2 at_m) {
+    return (int32_t)(at_m.x + 0.5f) + (int32_t)(at_m.y + 0.5f) * ISLAND_POSTS;
+}
+
+static Vec2 point_of(int32_t post) {
+    return (Vec2){ (float)(post % ISLAND_POSTS), (float)(post / ISLAND_POSTS) };
+}
+
+/* from home, by the arrow keys as it were: always towards a point a few posts further on */
+static bool walk_to(Sim *sim, const Reach *reach, int32_t post) {
+    static int32_t way[POSTS];
+    int32_t count = 0, next = 0;
+    for (; reach->from[post] != post; post = reach->from[post]) {
+        way[count++] = post;
+    }
+    const Entity *hero = &sim->world.ents[sim->hero_entity];
+    for (int32_t step = 0; step < count * WALK_STEPS_PER_POST; step++) {
+        const Vec2 her_m = { hero->pos.x, hero->pos.y };
+        const Vec2 to_m = vec2_sub(point_of(way[count - 1 - next]), her_m);
+        if (vec2_len(to_m) < HERO_RUNS_INTO_M) {
+            if (next == count - 1) {
+                return true;
+            }
+            next = next + HERO_LOOKS_AHEAD < count ? next + HERO_LOOKS_AHEAD : count - 1;
+            continue;
+        }
+        Input in = input_neutral();
+        in.move = vec2_norm(to_m);
+        in.held[ACT_RUN] = true;
+        sim_step(sim, &in);
+    }
+    return false;
+}
