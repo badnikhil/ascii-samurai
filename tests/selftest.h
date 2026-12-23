@@ -9,6 +9,7 @@
 
 int selftest_run(const Settings *s); /* process exit code */
 int bench_run(const Settings *s);
+void bench_bodies_run(void); /* the body step alone: tests/bench_bodies.c */
 
 int32_t test_core_run(void);              /* rng, settings, grid: tests/test_core.c */
 int32_t test_world_run(void);             /* tests/test_world.c */
