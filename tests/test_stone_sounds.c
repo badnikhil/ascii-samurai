@@ -12,7 +12,7 @@
 static const Ears EARS = { { AT_M, AT_M, 1.5f }, { 1, 0 } };
 
 typedef struct {
-    Sim sim; /* level bare ground, nobody on it */
+    Sim sim; /* level bare ground; she stands 14 m off */
     StoneSounds sounds;
     int32_t hits, rolls; /* so far: with a tone, and without */
     SoundStrike first, last_roll;
@@ -61,6 +61,21 @@ TEST_F(Yard, stone_clicks_on_stone_and_thuds_on_soil) {
     play(fixture, SIM_HZ);
     CHECK(fixture->hits > 0);
     CHECK(fixture->first.tone_hz > 1200);
+}
+
+/* one that sleeps, and one that is awake */
+TEST_F(Yard, stone_that_meets_a_stone_clicks) {
+    for (int32_t wait = 1; wait <= 2 * SIM_HZ; wait += 2 * SIM_HZ - 1) {
+        drop(fixture, STONE_RADIUS_M);
+        play(fixture, wait);
+        fixture->hits = 0;
+        drop(fixture, FALL_M);
+        play(fixture, SIM_HZ / 2);
+        CHECK(fixture->hits > 0);
+        CHECK(fixture->first.tone_hz > 1200);
+        yard_teardown(fixture);
+        REQUIRE(yard_setup(fixture));
+    }
 }
 
 TEST_F(Yard, stone_plops_into_water) {
@@ -117,7 +132,9 @@ static bool yard_setup(Yard *fixture) {
     if (!sim_init_with_terrain(&fixture->sim, &(SimConfig){ .seed = 7 }, POSTS, POSTS)) {
         return false;
     }
-    fixture->sim.sword.steps_since_strike = SWORD_TRAIL_STEPS;
+    Sim *sim = &fixture->sim;
+    sim_set_hero(sim, world_add_entity(&sim->world, (Vec3){ 0 }, HERO_RADIUS_M, HERO_HEIGHT_M));
+    sim_place_hero(sim, (Vec2){ AT_M - 10, AT_M - 10 });
     stone_sounds_init(&fixture->sounds, &fixture->sim);
     return true;
 }

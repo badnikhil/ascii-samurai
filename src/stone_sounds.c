@@ -1,5 +1,7 @@
 #include "stone_sounds.h"
 
+#include <math.h>
+
 #include "physics_constants.h"
 #include "struck.h"
 
@@ -43,6 +45,7 @@ typedef struct { /* a stone after the step */
 static Stone stone_of(const Bodies *bodies, BodyId id);
 static bool blade_hit(const HeroSword *sword, BodyId id);
 static bool what_it_hit(const Sim *sim, const Stone *stone, PavedAt paved_at, Footing *out_thing);
+static float stone_gap_m(const Sim *sim, const Stone *stone);
 static void add_stone(StoneSounds *sounds, const Stone *stone, const Footing *thing, float hardness,
                       const Ears *ears, SoundStep *out);
 static void add_roll(StoneSounds *sounds, const Stone *stone, const Footing *ground,
@@ -96,8 +99,8 @@ static bool blade_hit(const HeroSword *sword, BodyId id) {
     return sword->steps_since_strike == 0 && sword->last_strike.body == id;
 }
 
-/* the ground if the pool says so, else the nearest solid thing. Stones do not meet each other in
- * the sim. */
+/* The ground if the pool says so, else the nearest solid thing or other stone. Of two stones that
+ * meet both sound. */
 static bool what_it_hit(const Sim *sim, const Stone *stone, PavedAt paved_at, Footing *out_thing) {
     const Bodies *b = &sim->bodies;
     for (int32_t i = 0; i < b->impact_count; i++) {
@@ -119,7 +122,25 @@ static bool what_it_hit(const Sim *sim, const Stone *stone, PavedAt paved_at, Fo
             *out_thing = (Footing){ footing_of_surface(&thing->surface), 0 };
         }
     }
+    if (stone_gap_m(sim, stone) < nearest_m) {
+        *out_thing = (Footing){ FOOTING_STONE, 0 };
+        return true;
+    }
     return nearest_m < reach_m;
+}
+
+/* from its middle to the nearest other stone */
+static float stone_gap_m(const Sim *sim, const Stone *stone) {
+    const int32_t lying = sim->stones.thrown < STONES_MAX ? sim->stones.thrown : STONES_MAX;
+    float nearest_m = INFINITY;
+    for (int32_t i = 0; i < lying; i++) {
+        const Stone other = stone_of(&sim->bodies, sim->stones.ids[i]);
+        if (other.id != stone->id) {
+            const float apart_m = vec3_len(vec3_sub(other.at, stone->at));
+            nearest_m = fminf(nearest_m, apart_m - other.radius_m);
+        }
+    }
+    return nearest_m;
 }
 
 /* a bigger one sounds lower */
