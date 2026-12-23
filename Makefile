@@ -1,8 +1,8 @@
 # ascii-samurai engine core. C99 + SDL2 (window, input, GL context) + OpenGL 4.3 core (3.3 fallback).
-#   make          release build (-O2)                 make debug   -O0 -g + address/undefined sanitizers
-#   make test     self-checks, release AND sanitizer  make bench   ms per system against the 4 ms budget
-#   make atlas    bake the glyph atlases (Pillow)     make stills  one PPM per view from a headless run
-#   make run      play (fullscreen per settings.cfg)  make run-nvidia  the same on the RTX 2050 (PRIME offload)
+#   make          release build (-O2)       make debug       -O0 -g + address/undefined sanitizers
+#   make test     self-checks, both builds  make bench       ms per system against the 4 ms budget
+#   make atlas    bake the glyph atlases    make stills      one PPM per view from a headless run
+#   make run      play (per settings.cfg)   make run-nvidia  the same on the RTX 2050 (PRIME offload)
 CC      = gcc
 WARN    = -Wall -Wextra -Werror -Wshadow -Wdouble-promotion
 CFLAGS  = -std=c99 $(WARN) -D_POSIX_C_SOURCE=200809L -Isrc -Itests $(shell pkg-config --cflags sdl2)

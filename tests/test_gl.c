@@ -28,6 +28,7 @@ static int32_t test_atlas_file_round_trip(void);
 static int32_t test_gl_glyph_lights_its_cell(void);
 static bool display_available(void);
 static bool write_test_atlas(const Atlas *a);
+static bool open_hidden_renderer(const Atlas *world, const Atlas *fine, const ViewOut *out);
 static bool count_ppm_pixels(const char *path, PixelCount *out_count);
 
 int32_t test_gl_run(void) { return test_atlas_file_round_trip() + test_gl_glyph_lights_its_cell(); }
@@ -71,10 +72,8 @@ static int32_t test_gl_glyph_lights_its_cell(void) {
     }
     memset(world.bits + (size_t)('#' - GLYPH_FIRST) * CELL_PX, 255, CELL_PX);   /* '#' = a solid block */
     grid_put(&out.world, (CellPos){ INK_COL, INK_ROW }, cell_of('#', INK));
-    PlatformConfig pc = { TEST_FB_W, TEST_FB_H, WINDOW_HIDDEN };
-    GlrConfig gc = { TEST_FB_W, TEST_FB_H, out.world.cols, out.world.rows, out.fine.cols, out.fine.rows, true };
-    opened = platform_open(pc);
-    if (!opened || !glr_init(platform_gl_proc, gc, (AtlasPair){ &world, &fine })) {
+    opened = open_hidden_renderer(&world, &fine, &out);
+    if (!opened) {
         CHECK(false, "hidden GL window + offscreen renderer");
         goto done;
     }
@@ -98,6 +97,20 @@ done:
 }
 
 static bool display_available(void) { return getenv("DISPLAY") || getenv("WAYLAND_DISPLAY"); }
+
+static bool open_hidden_renderer(const Atlas *world, const Atlas *fine, const ViewOut *out) {
+    PlatformConfig pc = { TEST_FB_W, TEST_FB_H, WINDOW_HIDDEN };
+    GlrConfig gc = { TEST_FB_W, TEST_FB_H, out->world.cols, out->world.rows, out->fine.cols, out->fine.rows,
+                     true };
+    if (!platform_open(pc)) {
+        return false;
+    }
+    if (!glr_init(platform_gl_proc, gc, (AtlasPair){ world, fine })) {
+        platform_close();
+        return false;
+    }
+    return true;
+}
 
 static bool write_test_atlas(const Atlas *a) {
     FILE *f = fopen(TEST_ATLAS, "wb");
