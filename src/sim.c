@@ -19,6 +19,7 @@
 #define HERO_LEG_RADIUS_M 0.06f  /* the calf */
 #define HERO_HIPS_RADIUS_M 0.17f /* and the thighs under them */
 enum { HERO_GRASS_PARTS = SIDE_COUNT + 1, HERO_TREADS = 2 * SIDE_COUNT };
+#define PERCENT 100.0f
 #define HERO_RUNS_ABOVE_MPS 2.0f
 #define LEG_AHEAD_S 0.5f /* a step of hers: so far ahead she has not trodden yet */
 #define ON_TERRAIN_M 0.01f
@@ -28,6 +29,7 @@ enum { HERO_GRASS_PARTS = SIDE_COUNT + 1, HERO_TREADS = 2 * SIDE_COUNT };
 #define ROLLING_RESISTANCE_PER_M 0.07f
 enum { GRASS_LENGTHS = UINT8_MAX + 1 }; /* the values of the field of lengths, cm */
 
+static void settle_weather(Sim *sim);
 static void sky_of_moment(Sim *sim);
 static GroundRect ground_extent_of(const Terrain *terrain);
 static Input with_step_into_cut(const Sim *sim, const Input *in);
@@ -69,7 +71,7 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     /*  3 atmosphere, clouds */
     atmosphere_init(&sim->atmosphere,
                     &(AtmosphereConfig){ rng_stream_seed(config->seed, RNG_STREAM_ATMOSPHERE),
-                                         (float)config->rain_pct / 100 },
+                                         (float)config->rain_pct / PERCENT },
                     clock_calendar_day(&sim->clock));
     sky_of_moment(sim);
     /*  4 wind field */
@@ -213,16 +215,16 @@ void sim_step(Sim *sim, const Input *in) {
 
 void sim_set_calendar(Sim *sim, int32_t day_of_year, double day_s) {
     clock_set_calendar(&sim->clock, day_of_year, day_s);
-    atmosphere_settle(&sim->atmosphere, clock_calendar_day(&sim->clock));
-    sky_of_moment(sim);
+    settle_weather(sim);
 }
 
-/* the wind starts anew, for it would take a minute to follow */
+void sim_set_rain_pct(Sim *sim, int32_t rain_pct) {
+    atmosphere_set_rain_share(&sim->atmosphere, (float)rain_pct / PERCENT);
+}
+
 void sim_hold_weather(Sim *sim, Regime regime) {
     atmosphere_hold(&sim->atmosphere, regime);
-    atmosphere_settle(&sim->atmosphere, clock_calendar_day(&sim->clock));
-    sky_of_moment(sim);
-    wind_init(&sim->wind, sim->wind.seed, activity_centre(sim), sim->atmosphere.wind_mean_mps);
+    settle_weather(sim);
 }
 
 uint32_t sim_hash(const Sim *sim) {
@@ -293,6 +295,15 @@ HeroMotion sim_hero_motion(const Sim *sim) {
         return (HeroMotion){ 0 };
     }
     return hero_motion(&sim->hero, &sim->world.ents[sim->hero_entity]);
+}
+
+/* a wind that follows the weather starts anew, for it would take a minute to get there */
+static void settle_weather(Sim *sim) {
+    atmosphere_settle(&sim->atmosphere, clock_calendar_day(&sim->clock));
+    sky_of_moment(sim);
+    if (!sim->wind.mean_is_held) {
+        wind_init(&sim->wind, sim->wind.seed, activity_centre(sim), sim->atmosphere.wind_mean_mps);
+    }
 }
 
 static void sky_of_moment(Sim *sim) {

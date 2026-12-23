@@ -238,6 +238,17 @@ TEST_F(Game, her_speeds_change_at_once) {
     CHECK_NEAR(pace->sprint_mps, 7.0f, 1e-6f); /* and no faster */
 }
 
+TEST_F(Game, rain_setting_reaches_the_weather_at_once) {
+    const Atmosphere *air = sim_atmosphere(&fixture->scene.sim);
+    open_settings(fixture);
+    for (int32_t row = row_of("cells_per_metre"); row < row_of("rain"); row++) {
+        tap(fixture, KEY_DOWN);
+    }
+    CHECK_NEAR(air->config.rain_share, 1.0f, 0.0);
+    tap(fixture, KEY_LEFT);
+    CHECK_NEAR(air->config.rain_share, 0.75f, 0.0);
+}
+
 TEST_F(Game, menu_shows_the_view_that_v_chose) {
     tap(fixture, KEY_V);
     open_settings(fixture);

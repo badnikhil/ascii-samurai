@@ -137,6 +137,7 @@ void sim_place_hero(Sim *sim, Vec2 at_m); /* onto the ground there, at rest; no 
 void sim_step(Sim *sim, const Input *in); /* one fixed step of SIM_DT_S */
 /* clock_set_calendar, and the weather and the light of that moment with it */
 void sim_set_calendar(Sim *sim, int32_t day_of_year, double day_s);
+void sim_set_rain_pct(Sim *sim, int32_t rain_pct); /* as in SimConfig, from now on */
 /* holds the weather, there at once with its light and wind: for the setup of a scene that needs a
  * certain sky. atmosphere_hold goes there slowly */
 void sim_hold_weather(Sim *sim, Regime regime);

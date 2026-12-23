@@ -437,13 +437,35 @@ TEST_F(SmallSims, wind_follows_the_weather) {
     Input idle = { 0 };
     clock_set_time_scale(&sim->clock, 0);
     atmosphere_hold(&sim->atmosphere, REGIME_STORM);
-    sim_set_calendar(sim, CLOCK_START_DAY_OF_YEAR, CLOCK_START_DAY_S);
+    atmosphere_settle(&sim->atmosphere, clock_calendar_day(&sim->clock));
     const Vec2 storm_mps = sim_atmosphere(sim)->wind_mean_mps;
     const float before_mps = vec2_len(vec2_sub(sim->wind.mean_mps, storm_mps));
     REQUIRE(before_mps > 5);
     step_n(sim, &idle, 2 * SIM_HZ);
     const float after_mps = vec2_len(vec2_sub(sim->wind.mean_mps, storm_mps));
     CHECK_REL(after_mps / before_mps, exp(-0.1), 0.02);
+}
+
+/* from the first moment, and after the clock is set, but not a wind that is held */
+TEST_F(SmallSims, new_sim_and_a_set_clock_have_the_wind_of_their_hour) {
+    Sim *sim = &fixture->sim;
+    const Atmosphere *air = sim_atmosphere(sim);
+    CHECK(vec2_len(air->wind_mean_mps) > 1);
+    CHECK_NEAR(vec2_len(vec2_sub(sim->wind.mean_mps, air->wind_mean_mps)), 0.0, 0.0);
+    sim_set_calendar(sim, 20, CLOCK_NOON_S);
+    CHECK_NEAR(vec2_len(vec2_sub(sim->wind.mean_mps, air->wind_mean_mps)), 0.0, 0.0);
+    wind_set_mean(&sim->wind, (Vec2){ 5, 0 });
+    sim_set_calendar(sim, 40, CLOCK_NOON_S);
+    CHECK_NEAR(sim->wind.mean_mps.x, 5.0, 0.0);
+}
+
+TEST_F(SmallSims, light_of_a_step_is_that_under_the_clouds_of_the_same_step) {
+    Sim *sim = &fixture->sim;
+    sim_hold_weather(sim, REGIME_CLEAR);
+    atmosphere_hold(&sim->atmosphere, REGIME_OVERCAST);
+    step_n(sim, &(Input){ 0 }, SIM_HZ);
+    CHECK(sim_atmosphere(sim)->cloud_cover > 0.05f);
+    CHECK_NEAR(sim_sky(sim)->cloud_cover, sim_atmosphere(sim)->cloud_cover, 0.0);
 }
 
 /* a covered sky dims her light in the step in which it covers, and an open one is what it was */

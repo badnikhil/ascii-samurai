@@ -85,7 +85,7 @@ static const SettingRow ROWS[] = {
       .menu = SETTING_RESTART, .menu_step = 1 },
     { "rain",            SETTING_INT,   offsetof(Settings, rain_pct),        "100",
       .label = "how often it rains, % of Kyoto", .min = 0, .max = 200,
-      .menu = SETTING_RESTART, .menu_step = 25 },
+      .menu = SETTING_LIVE, .menu_step = 25 },
     { "combat",          SETTING_BOOL,  offsetof(Settings, combat),          "0",
       .label = "enemies", .menu = SETTING_LOCKED },
     { "pad_deadzone",    SETTING_FLOAT, offsetof(Settings, input.stick_deadzone), "0.24",
