@@ -3,6 +3,25 @@
 #include <float.h>
 #include <math.h>
 
+/* A system that draws itself here includes its header under its slot, the same slots as in the
+ * layer list below. */
+/*  0 terrain */
+/*  1 clock and calendar */
+/*  2 sky */
+/*  3 atmosphere, clouds */
+/*  4 wind field */
+/*  5 agents decide */
+/*  6 bodies */
+/*  7 hero body */
+/*  8 vegetation */
+/*  9 precipitation */
+/* 10 water */
+/* 11 ground */
+/* 12 fire */
+/* 13 objects */
+/* 14 particles */
+/* 15 light sources */
+
 #define SLOPE_SHADE_PER_M 0.7f /* brightness per metre of north-south slope: lit from the south */
 #define SHADE_STEPS 64         /* brightness levels in the ground palette */
 #define SHADE_STEP 0.01f       /* brightness between two levels: less than one colour level */
@@ -56,10 +75,29 @@ void view_topdown_frame(ViewFrame *f, Vec3 look_at) {
     f->slab_far_y_m = FLT_MAX;
 }
 
-/* the layer list: one line per system that draws in this view */
+/* The layer list: one line per system that draws in this view, under the comment of its slot in
+ * the simulation's step order, so that two systems added side by side merge without touching
+ * each other. The comments stay, also when a slot is filled. The order does not decide who hides
+ * whom: depth does. */
 void view_topdown_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out) {
+    /*  0 terrain */
     draw_ground(&scene->world->terrain, frame, out);
+    /*  1 clock and calendar */
+    /*  2 sky */
+    /*  3 atmosphere, clouds */
+    /*  4 wind field */
+    /*  5 agents decide */
+    /*  6 bodies */
     draw_entities(scene->world, frame, &out->fine);
+    /*  7 hero body */
+    /*  8 vegetation */
+    /*  9 precipitation */
+    /* 10 water */
+    /* 11 ground */
+    /* 12 fire */
+    /* 13 objects */
+    /* 14 particles */
+    /* 15 light sources */
 }
 
 /* Near (south) to far. Every column remembers the highest grid row it has filled. A sample that

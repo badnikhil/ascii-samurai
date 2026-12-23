@@ -2,6 +2,25 @@
 
 #include <math.h>
 
+/* A system that draws itself here includes its header under its slot, the same slots as in the
+ * layer list below. */
+/*  0 terrain */
+/*  1 clock and calendar */
+/*  2 sky */
+/*  3 atmosphere, clouds */
+/*  4 wind field */
+/*  5 agents decide */
+/*  6 bodies */
+/*  7 hero body */
+/*  8 vegetation */
+/*  9 precipitation */
+/* 10 water */
+/* 11 ground */
+/* 12 fire */
+/* 13 objects */
+/* 14 particles */
+/* 15 light sources */
+
 #define SLOPE_GLYPH_THRESHOLD 0.3f /* metres of rise per metre before the surface shows / or \ */
 
 static const Rgb UNDERGROUND_DARK = { 30, 32, 30 };
@@ -27,10 +46,29 @@ void view_side_frame(ViewFrame *f, Vec3 look_at) {
     f->slab_far_y_m = f->focus.y + SLAB_FAR_M;
 }
 
-/* the layer list: one line per system that draws in this view */
+/* The layer list: one line per system that draws in this view, under the comment of its slot in
+ * the simulation's step order, so that two systems added side by side merge without touching
+ * each other. The comments stay, also when a slot is filled. The order does not decide who hides
+ * whom: depth does. */
 void view_side_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out) {
+    /*  0 terrain */
     draw_ground(&scene->world->terrain, frame, out);
+    /*  1 clock and calendar */
+    /*  2 sky */
+    /*  3 atmosphere, clouds */
+    /*  4 wind field */
+    /*  5 agents decide */
+    /*  6 bodies */
     draw_entities(scene->world, frame, &out->fine);
+    /*  7 hero body */
+    /*  8 vegetation */
+    /*  9 precipitation */
+    /* 10 water */
+    /* 11 ground */
+    /* 12 fire */
+    /* 13 objects */
+    /* 14 particles */
+    /* 15 light sources */
 }
 
 /* the terrain cross-section, cut at the focus: everything in it is at the focus's depth */

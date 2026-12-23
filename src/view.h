@@ -1,9 +1,10 @@
 /* view: a projection is a pure function from world state (+ camera, + interpolation alpha) to the
  * two glyph grids. Each display frame builds one ViewFrame; every layer of the picture places
  * itself with view_project and can ask where a cell is in the world with view_unproject, so a
- * system draws itself in both views without touching the view files beyond one line in each
- * layer list. view_of(kind) is the one table that knows every projection; adding one is a new
- * file and a table row. The simulation never knows which view is active. */
+ * system draws itself in both views from its own file. In each view file it adds two lines, both
+ * under its slot's comment: the include and the call in the layer list. view_of(kind) is the one
+ * table that knows every projection; adding one is a new file and a table row. The simulation never
+ * knows which view is active. */
 #ifndef VIEW_H
 #define VIEW_H
 #include <stdbool.h>
