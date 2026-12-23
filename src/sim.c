@@ -5,6 +5,7 @@
 
 #include "fnv.h"
 #include "grass_bodies.h"
+#include "grass_trail.h"
 #include "grass_wind.h"
 #include "physics_constants.h"
 #include "rng.h"
@@ -19,6 +20,7 @@
 #define HERO_HIPS_RADIUS_M 0.17f /* and the thighs under them */
 enum { HERO_GRASS_PARTS = SIDE_COUNT + 1, HERO_TREADS = 2 * SIDE_COUNT };
 #define HERO_RUNS_ABOVE_MPS 2.0f
+#define LEG_AHEAD_S 0.5f /* a step of hers: so far ahead she has not trodden yet */
 #define ON_TERRAIN_M 0.01f
 /* What rolls bends the shoots in its way flat. Per square metre and metre of their length that is
  * 10 J (their weight, 0.7 kg, and their frequency, 1 Hz, estimated): for a stone of 10 cm and
@@ -30,6 +32,7 @@ static GroundRect ground_extent_of(const Terrain *terrain);
 static Input with_step_into_cut(const Sim *sim, const Input *in);
 static void hero_apply_throw(Sim *sim, const Input *in);
 static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surface);
+static float grass_before(const Grass *grass, const Entity *hero);
 static void hero_carry_body(Sim *sim);
 static SurfaceQuery surface_by_grass(const Grass *grass, SurfaceProps out_lawns[GRASS_LENGTHS]);
 static void bodies_touch_grass(Sim *sim);
@@ -283,7 +286,9 @@ static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *su
         return (Entity){ 0 };
     }
     Entity *hero = &sim->world.ents[sim->hero_entity];
-    hero_step_control(&sim->hero, hero, in, &(HeroFooting){ &sim->terrain, surface, SIM_DT_S });
+    const float grass_m = stands_on_terrain(sim, hero) ? grass_before(&sim->grass, hero) : 0;
+    hero_step_control(&sim->hero, hero, in,
+                      &(HeroFooting){ &sim->terrain, surface, SIM_DT_S, grass_m });
     return *hero;
 }
 
@@ -298,6 +303,17 @@ static Input with_step_into_cut(const Sim *sim, const Input *in) {
         hers.held[ACT_RUN] = false; /* half a pace, whatever key is held */
     }
     return hers;
+}
+
+/* How high it stands where her legs go next, m: under her she has trodden it down already. On a
+ * trail there is less of it. */
+static float grass_before(const Grass *grass, const Entity *hero) {
+    const Vec2 at = { hero->pos.x + LEG_AHEAD_S * hero->vel.x,
+                      hero->pos.y + LEG_AHEAD_S * hero->vel.y };
+    const GroundTaps taps = ground_taps(grass->grid, at);
+    const float covered = ground_sample_u8(grass->cover, taps) * (1.0f / UINT8_MAX);
+    const float lying = grass_lying_share((uint8_t)ground_sample_u8(grass->lying, taps));
+    return ground_sample_u8(grass->length_cm, taps) * GRASS_M_PER_CM * covered * (1 - lying);
 }
 
 /* the stone leaves the hand when the key is let go */

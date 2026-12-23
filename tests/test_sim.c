@@ -783,9 +783,41 @@ TEST_F(SmallSims, faster_runner_presses_harder) {
         step_n(sims[i], &(Input){ .move = { 1, 0 }, .held[ACT_RUN] = true }, 2 * SIM_HZ);
         lying[i] = most_lying(&sims[i]->grass);
     }
-    /* 2.2 and 3.1 body weights on a sole */
-    CHECK_NEAR(lying[0], 1 - exp(-2.2 * 24.5 / 30), 0.04);
-    CHECK_NEAR(lying[1], 1 - exp(-3.1 * 24.5 / 30), 0.04);
+    /* at 2.2 and 6.1 m/s, as the grass slows her: 2.14 and 2.93 body weights on a sole */
+    CHECK_NEAR(lying[0], 1 - exp(-2.14 * 24.5 / 30), 0.04);
+    CHECK_NEAR(lying[1], 1 - exp(-2.93 * 24.5 / 30), 0.04);
+}
+
+/* the way before her counts, not the shoots that lie under her already */
+TEST_F(SmallSims, tall_grass_slows_her_and_a_trail_less) {
+    Sim *sim = &fixture->sim;
+    const Input east = { .move = { 1, 0 } };
+    const Entity *hero = &sim->world.ents[0];
+    walker_in_calm_grass(sim, (Vec2){ FLAT_X_M, FLAT_Y_M }, 60);
+    REQUIRE(sim->hero_entity == 0);
+    step_n(sim, &east, 3 * SIM_HZ);
+    CHECK_NEAR(hero->vel.x, HERO_WALK_MPS / sqrtf(1.3f), 0.01);
+
+    const size_t cells = (size_t)sim->ground.cols * (size_t)sim->ground.rows;
+    memset(sim->grass.lying, grass_lying_level(0.5f), cells);
+    step_n(sim, &east, 2 * SIM_HZ);
+    CHECK_NEAR(hero->vel.x, HERO_WALK_MPS / sqrtf(1.15f), 0.01);
+
+    memset(sim->grass.cover, 0, cells);
+    step_n(sim, &east, 2 * SIM_HZ);
+    CHECK_NEAR(hero->vel.x, HERO_WALK_MPS, 0.01);
+}
+
+/* over a block she goes as on a road, whatever grows round it */
+TEST_F(SmallSims, grass_under_a_block_does_not_slow_her) {
+    Sim *sim = &fixture->sim;
+    const Shape block = shape_wall((Vec3){ FLAT_X_M + 3, FLAT_Y_M, 0 }, (Vec2){ 5, 1 }, 0.2f);
+    colliders_add(&sim->colliders, &block, &SURFACE_WOOD);
+    walker_in_calm_grass(sim, (Vec2){ FLAT_X_M, FLAT_Y_M }, 60);
+    sim->world.ents[sim->hero_entity].pos.z = 0.2f;
+    step_n(sim, &(Input){ .move = { 1, 0 } }, 3 * SIM_HZ);
+    CHECK_NEAR(sim->world.ents[sim->hero_entity].pos.z, 0.2, 0.01);
+    CHECK_NEAR(sim->world.ents[sim->hero_entity].vel.x, HERO_WALK_MPS, 0.01);
 }
 
 /* a runner's foot presses harder than a walker's; after 6 hours 1 / e of the trail is left */

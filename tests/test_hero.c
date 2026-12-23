@@ -375,6 +375,13 @@ TEST(slope_factor_is_toblers) {
     CHECK(hero_slope_factor(-0.06f) < hero_slope_factor(-0.05f));
 }
 
+/* 1.2 times the work of a road in grass of 0.4 m, 1.5 times in 1 m, and power ~ speed^2 */
+TEST(grass_factor_keeps_her_power) {
+    CHECK_NEAR(hero_grass_factor(0), 1, 0);
+    CHECK_NEAR(hero_grass_factor(0.4f), 1 / sqrt(1.2), 1e-5);
+    CHECK_NEAR(hero_grass_factor(1), 1 / sqrt(1.5), 1e-5);
+}
+
 TEST(she_is_slower_uphill_and_careful_downhill) {
     CHECK_NEAR(settled_speed(slope_of(10), true, false), 0.539 * 1.35, 2e-3);
     CHECK_NEAR(settled_speed(slope_of(20), true, true), 0.280 * 4.5, 3e-3);
@@ -744,7 +751,8 @@ static Input run_keys(float east, float north) {
 static void step(Walker *w, const Input *in, int32_t steps) {
     const SurfaceQuery surface = surface_uniform(&w->props);
     for (int32_t i = 0; i < steps; i++) {
-        hero_step_control(&w->hero, &w->body, in, &(HeroFooting){ &w->terrain, &surface, w->dt_s });
+        hero_step_control(&w->hero, &w->body, in,
+                          &(HeroFooting){ &w->terrain, &surface, w->dt_s, 0 });
         entity_step(&w->body, &(EntitySurroundings){ &w->terrain, &w->colliders }, w->dt_s);
         hero_note_motion(&w->hero, &w->body, w->dt_s);
     }
