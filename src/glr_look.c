@@ -19,7 +19,8 @@
 #define LETTER_H 48
 #define VERTICES_PER_LETTER 6
 #define VERTICES_PER_BLADE 6
-#define BLADES_ON_A_TILE 850.0f /* at full cover */
+#define BLADES_ON_A_TILE 430.0f /* at full cover */
+#define LYING_ON_A_TILE 1.9f    /* so many times as many where they lie */
 #define ALL_BLADES_M 8.0f       /* a picture higher than this has fewer and broader ones */
 #define SEEDS 420
 #define RING_SQUARES 64 /* as in land.glsl */
@@ -712,7 +713,9 @@ static void draw_grass(const LookScene *look) {
     glBindVertexArray(L.grass_vao);
     glUniform1f(place_of(PROGRAM_GRASS, "uBigger"), L.work->bigger / sqrtf(share));
     glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
-    glDrawArraysInstanced(GL_TRIANGLES, 0, blades * VERTICES_PER_BLADE, look->tile_count);
+    glUniform1ui(place_of(PROGRAM_GRASS, "uUpright"), (GLuint)blades);
+    const int32_t all = (int32_t)(LYING_ON_A_TILE * (float)blades);
+    glDrawArraysInstanced(GL_TRIANGLES, 0, all * VERTICES_PER_BLADE, look->tile_count);
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
 }
 

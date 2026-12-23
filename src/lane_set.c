@@ -16,9 +16,8 @@
 #define CLOUDS 9
 #define SIGN_TALL_M 0.074f      /* of the pine's letters: 10 pixels from the usual distance */
 #define SIGN_TURN_RAD 0.24f     /* no letter is turned further than this */
-#define CLOUD_FOOT 0.05f        /* its underside is not seen: from here up, of half its height */
+#define CLOUD_DEEP 0.62f        /* its measure away from the eye against its breadth */
 #define SLANT_RAD 0.43f         /* of a / in the font */
-#define NO_SPRAY_SHARE 0.07f    /* so many of them are missing */
 #define LOOK_YAW_RAD (PI_F / 3) /* stones carry their letters upright for this camera */
 #define LOOK_DOWN_RAD 0.84f
 
@@ -410,7 +409,7 @@ static void add_wood(LookSet *set, const Vec3 *along, const float *thick_m, int3
 static void add_bark(LookSet *set, const Vec3 *along, const float *thick_m, int32_t rows,
                      uint32_t seed) {
     static const char LEFT[] = "({({", MIDDLE[] = "|/|)|(!\\", RIGHT[] = ")})}", FLAT[] = "-=~-";
-    const float wide_m = 0.52f * SIGN_TALL_M, step_m = 1.06f * SIGN_TALL_M;
+    const float wide_m = 0.40f * SIGN_TALL_M, step_m = 0.92f * SIGN_TALL_M;
     const Vec3 eye = to_eye(), right = picture_right(), up = vec3_cross(eye, right);
     float due_m = 0.5f * step_m; /* until the next row, as the eye measures it */
     int32_t row = 0;
@@ -455,41 +454,47 @@ static void add_cushion(LookSet *set, Vec3 middle, Vec2 half_m, uint32_t seed) {
     static const Vec2 CUSHION[] = {
         { 0.02f, 0.7f }, { 0.42f, 0.5f }, { 0.68f, 0.0f }, { 0.4f, -0.3f }, { 0.02f, -0.4f }
     };
+    const Vec3 right = picture_right(), ahead = { -right.y, right.x, 0 };
     MeshRing rings[5];
     Vec3 points[5 * ROUND];
     for (int32_t i = 0; i < 5; i++) {
         const float wide = half_m.x * CUSHION[i].x;
         rings[i] = (MeshRing){ { middle.x, middle.y, middle.z + half_m.y * CUSHION[i].y },
-                               { wide, 0, 0 },
-                               { 0, wide, 0 } };
+                               vec3_scale(right, wide),
+                               vec3_scale(ahead, CLOUD_DEEP * wide) };
     }
     mesh_net_round(rings, 5, ROUND, points);
     const MeshNet net = { points, ROUND, 5, true, THING_NEEDLE, MESH_KEPT + seed };
     mesh_add_net(&set->mesh, &net);
 }
 
-/* sprays of needles all over it, in rows from the far side to the near one */
+/* Sprays of needles all over its upper side, in rows from the far side to the near one. It is a
+ * flat shelf, and at its edge the sprays stand single. */
 static void add_cloud(LookSet *set, Vec3 middle, Vec2 half_m, uint32_t seed) {
-    const Vec3 ball = { 0.86f * half_m.x, 0.86f * half_m.x, half_m.y }, right = picture_right();
-    const Vec3 up = vec3_cross(to_eye(), right);
-    const Vec2 cell = { 1.80f * SIGN_TALL_M, 1.20f * SIGN_TALL_M };
-    for (int32_t iy = 12; iy >= -12; iy--) {
+    const Vec3 right = picture_right(), ahead = { -right.y, right.x, 0 };
+    const Vec2 cell = { 1.80f * SIGN_TALL_M, 1.60f * SIGN_TALL_M };
+    const float wide = half_m.x, deep = CLOUD_DEEP * half_m.x;
+    for (int32_t iy = 8; iy >= -8; iy--) {
         for (int32_t ix = -10; ix <= 10; ix++) {
-            const uint32_t own = hash2_u32(ix, iy, seed);
-            const float x =
-                (float)ix + 0.5f * (float)(iy & 1) + 0.5f * (hash_unit(ix, iy, seed + 40) - 0.5f);
-            const float y = (float)iy + 0.5f * (hash_unit(ix, iy, seed + 41) - 0.5f);
-            const Vec3 aside = vec3_add(vec3_scale(right, x * cell.x), vec3_scale(up, y * cell.y));
-            Vec3 on;
-            if (hash_unit(ix, iy, seed + 42) < NO_SPRAY_SHARE || !meets_ball(aside, ball, &on) ||
-                on.z < CLOUD_FOOT * ball.z) {
+            const float loose_x = hash_unit(ix, iy, seed + 40) - 0.5f;
+            const float loose_y = hash_unit(ix, iy, seed + 41) - 0.5f;
+            const Vec2 at = { ((float)ix + 0.5f * (float)(iy & 1) + 0.5f * loose_x) * cell.x / wide,
+                              ((float)iy + 0.5f * loose_y) * cell.y / deep };
+            const float out = vec2_len(at);
+            if (out > 0.62f + 0.55f * hash_unit(ix, iy, seed + 42)) {
                 continue;
             }
-            /* bright on top and dark at its foot: so one cloud stands out before the next */
-            const float light =
-                lerpf(0.22f, 1.6f, clampf(0.45f + 0.75f * y * cell.y / ball.x, 0, 1));
-            add_spray(set, vec3_add(middle, on), vec3_norm(over(over(on, ball), ball)),
-                      0.75f * x * cell.x / ball.x, light, own);
+            const float up = sqrtf(fmaxf(1 - out * out, 0));
+            const Vec3 on =
+                vec3_add(vec3_add(vec3_scale(right, at.x * wide), vec3_scale(ahead, at.y * deep)),
+                         (Vec3){ 0, 0, up * half_m.y });
+            const Vec3 normal = vec3_norm(
+                vec3_add(vec3_add(vec3_scale(right, at.x / wide), vec3_scale(ahead, at.y / deep)),
+                         (Vec3){ 0, 0, (up + 0.2f) / half_m.y }));
+            /* bright behind and dark in front: so one shelf stands out before the next */
+            const float light = lerpf(0.15f, 1.7f, clampf(0.5f + 0.6f * at.y, 0, 1));
+            add_spray(set, vec3_add(middle, on), normal, 0.75f * at.x, light,
+                      hash2_u32(ix, iy, seed));
         }
     }
 }
