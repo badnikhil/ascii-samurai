@@ -1,6 +1,6 @@
 /* bodies_internal: what the files of the body pool share: bodies.c (the pool), bodies_meet.c and
- * bodies_contacts.c (bodies and colliders that touch or will hit) and bodies_step.c (one body's way through a
- * step). Nobody else includes it. */
+ * bodies_contacts.c (bodies and colliders that touch or will hit) and bodies_step.c (one body's
+ * way through a step). Nobody else includes it. */
 #ifndef BODIES_INTERNAL_H
 #define BODIES_INTERNAL_H
 #include <math.h>

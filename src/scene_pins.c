@@ -1,5 +1,5 @@
-/* scene pins: posts, a wall and a block on level ground, and keys that send stones at them: for the
- * collisions of bodies with colliders and with each other. */
+/* scene pins: a row of posts and a low pen on level ground, and keys that send stones at them: for
+ * the collisions of bodies with colliders and with each other. */
 #include <math.h>
 #include <stdio.h>
 
@@ -11,16 +11,16 @@
 #define POST_RADIUS_M 0.12f
 #define POST_HEIGHT_M 2.2f
 #define POST_SPACING_M 1.0f
-#define PEN_HALF_M 0.55f /* the low square of walls the stones rain into */
+#define PEN_HALF_M 0.24f /* the low square of walls the stones rain into */
 #define PEN_WALL_M 0.05f
-#define PEN_HEIGHT_M 0.35f
-#define RAIN_STONES 24
-#define RAIN_PER_LAYER 6
+#define PEN_HEIGHT_M 0.12f
+#define RAIN_STONES 20
+#define RAIN_PER_LAYER 4
 
 /* from the start: x east, y north */
 static const Vec2 POSTS_FROM = { 3, 0.5f }; /* a row that runs away to the north */
-static const Vec2 PEN_AT = { -3, 1.5f };
-static const Vec2 HEAD_ON_AT = { 0, 2 };
+static const Vec2 PEN_AT = { -1.4f, 0.8f };
+static const Vec2 HEAD_ON_AT = { 0.3f, 1.6f };
 
 static void setup(Sim *sim);
 static void add_prop(Sim *sim, Shape shape);
@@ -33,11 +33,11 @@ static void add_stone(Sim *sim, Vec3 at, Vec3 vel_mps);
 
 const SceneDef scene_pins = {
     .name = "pins",
-    .summary = "posts, walls and a block that stones bounce off and pile up in",
+    .summary = "posts and a pen that stones bounce off and pile up in",
     .setup = setup,
     .places = { { "start", { START_X_M, START_Y_M } },
                 { "west of the posts", { 49.5f, 65.5f } },
-                { "beside the pen", { 43.5f, 65 } } },
+                { "beside the pen", { 45.8f, 65 } } },
     .on_key = on_key,
     .key_names = { "stones at the posts", "two stones head-on", "stones into the pen",
                    "a pyramid of stones" },
@@ -87,10 +87,10 @@ static void head_on(Sim *sim) {
 
 static void rain_into_the_pen(Sim *sim) {
     for (int32_t i = 0; i < RAIN_STONES; i++) {
-        float east_m = 0.25f * (float)(i % 3 - 1) + 0.03f * (float)(i % 4);
-        float north_m = 0.3f * (float)(i / 3 % 2) - 0.17f + 0.02f * (float)(i % 5);
+        float east_m = 0.16f * (float)(i % 2) - 0.08f + 0.01f * (float)(i % 3);
+        float north_m = 0.16f * (float)(i / 2 % 2) - 0.08f + 0.01f * (float)(i % 5);
         Vec3 at = { START_X_M + PEN_AT.x + east_m, START_Y_M + PEN_AT.y + north_m,
-                    1 + 0.3f * (float)(i / RAIN_PER_LAYER) };
+                    1 + 0.25f * (float)(i / RAIN_PER_LAYER) };
         add_stone(sim, at, (Vec3){ 0, 0, 0 });
     }
 }

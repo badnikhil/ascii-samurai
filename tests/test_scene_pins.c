@@ -1,0 +1,110 @@
+/* scene pins, through its keys: what its legend promises does happen; and how props are drawn */
+#include "check.h"
+
+#include "colliders_draw.h"
+#include "scene.h"
+
+#define CELLS_PER_METRE 16.0f
+
+typedef struct {
+    Scene scene;
+    ViewOut out;
+} Pins;
+
+static bool pins_setup(Pins *fixture);
+static void pins_teardown(Pins *fixture);
+static void press_and_run(Pins *pins, int32_t key, int32_t steps);
+static int32_t inked_cells(const Grid *g);
+
+FIXTURE(Pins, pins_setup, pins_teardown)
+
+/* each at 9 m/s straight at its post: 0.4 s later none has got past the second row */
+TEST_F(Pins, every_stone_of_the_fan_is_turned_away_by_its_post) {
+    press_and_run(fixture, 0, SIM_HZ * 2 / 5);
+    const Sim *sim = &fixture->scene.sim;
+    REQUIRE(sim->stones.thrown == 7);
+    int32_t turned_back = 0;
+    for (int32_t i = 0; i < 7; i++) {
+        turned_back += sim->bodies.vel_x[sim->stones.ids[i]] < 5;
+    }
+    CHECK_INT(turned_back, 7);
+}
+
+/* equal masses at 4 m/s each, e = 0.83: they part at 3.32, less a little drag */
+TEST_F(Pins, the_two_stones_head_on_come_back_the_way_they_came) {
+    press_and_run(fixture, 1, SIM_HZ / 2);
+    const Sim *sim = &fixture->scene.sim;
+    CHECK_NEAR(sim->bodies.vel_x[sim->stones.ids[0]], -3.32, 0.03);
+    CHECK_NEAR(sim->bodies.vel_x[sim->stones.ids[1]], 3.32, 0.03);
+}
+
+TEST_F(Pins, the_stones_in_the_pen_and_the_pyramid_come_to_rest) {
+    press_and_run(fixture, 2, 6 * SIM_HZ);
+    press_and_run(fixture, 3, 3 * SIM_HZ);
+    const Sim *sim = &fixture->scene.sim;
+    CHECK_INT(sim->bodies.awake_count, 1); /* the hero */
+    /* ten balls in three layers: the top one is two layers of sqrt(8/3) radii up */
+    float top_m = sim->bodies.pos_z[sim->stones.ids[29]];
+    CHECK_NEAR(top_m, STONE_RADIUS_M * (1 + 2 * 1.63299f), 1e-3);
+}
+
+/* a wall 2 m long to the north and one post, both 1 m high, from above and from the side */
+TEST_F(Pins, a_prop_is_drawn_where_it_stands_and_a_plain_collider_is_not) {
+    Sim *sim = &fixture->scene.sim;
+    const Vec3 at = { 48, 64, 0 };
+    Colliders lone;
+    REQUIRE(colliders_init(&lone, 4));
+    Shape wall = shape_wall(at, (Vec2){ 0.1f, 1 }, 1);
+    ColliderId plain = colliders_add(&lone, &wall, &SURFACE_WOOD);
+    ViewScene scene = {
+        .sim = sim, .camera = &fixture->scene.camera, .alpha = 1, .focus = { 48, 62, 0 }
+    }; /* in front of it: no ghost */
+    for (int32_t view = 0; view < VIEW_KIND_COUNT; view++) {
+        ViewFrame frame = view_frame_make((ViewKind)view, &scene, &fixture->out.world);
+        void (*draw)(const Colliders *, const Terrain *, const ViewFrame *, ViewOut *) =
+            view == VIEW_SIDE ? colliders_draw_side : colliders_draw_topdown;
+        grid_clear(&fixture->out.fine);
+        draw(&lone, &sim->terrain, &frame, &fixture->out);
+        CHECK_INT(inked_cells(&fixture->out.fine), 0);
+        lone.items[plain].is_prop = true;
+        draw(&lone, &sim->terrain, &frame, &fixture->out);
+        lone.items[plain].is_prop = false;
+        /* 7 cells wide (0.2 m of 32 a metre). Side: 1 m of 16 rows. Above: 2 m of ground and
+         * 0.7 m for the height, give or take a row at each end */
+        float rows = (float)inked_cells(&fixture->out.fine) / 7;
+        CHECK_NEAR(rows, view == VIEW_SIDE ? 16 : 2.7f * 16, 1.1);
+        ScreenPos foot = view_project(&frame, (Vec3){ 48, view == VIEW_SIDE ? 64 : 63.0f, 0.5f });
+        int32_t col = floor_to_i32(foot.col * FINE_SCALE);
+        int32_t row = floor_to_i32(foot.row * FINE_SCALE);
+        const Grid *fine = &fixture->out.fine;
+        CHECK(fine->cells[col + row * fine->cols].glyph != GLYPH_NONE);
+    }
+    colliders_shutdown(&lone);
+}
+
+static bool pins_setup(Pins *fixture) {
+    SceneConfig config = { scene_find("pins"), { .seed = 1 }, VIEW_TOPDOWN, CELLS_PER_METRE };
+    return view_out_init(&fixture->out, 160, 60) && scene_init(&fixture->scene, &config);
+}
+
+static void pins_teardown(Pins *fixture) {
+    scene_shutdown(&fixture->scene);
+    view_out_free(&fixture->out);
+}
+
+static void press_and_run(Pins *pins, int32_t key, int32_t steps) {
+    Input in = input_neutral();
+    in.pressed[ACT_DEBUG_SCENE_1 + key] = true;
+    for (int32_t i = 0; i < steps; i++) {
+        scene_step(&pins->scene, &in);
+        in = input_neutral();
+    }
+}
+
+static int32_t inked_cells(const Grid *g) {
+    int32_t inked = 0;
+    for (int32_t i = 0; i < g->cols * g->rows; i++) {
+        inked += g->cells[i].glyph != GLYPH_NONE;
+    }
+    return inked;
+}
