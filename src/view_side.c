@@ -66,6 +66,8 @@ void view_side_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out
     draw_ground(&scene->sim->terrain, frame, out);
     /*  1 clock and calendar */
     /*  2 sky */
+    stars_draw_side(&scene->sim->stars, star_time_at(&scene->sim->clock, &scene->sim->sky), frame,
+                    out);
     /*  3 atmosphere, clouds */
     /*  4 wind field */
     if (scene->debug_layers & DEBUG_LAYER_WIND) {

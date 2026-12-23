@@ -1,5 +1,9 @@
 #include "check.h"
 
+#include <signal.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
 #include "view_layers.h"
 
 #define SCREEN_COLS 8
@@ -19,7 +23,7 @@ static void layers_teardown(Layers *fixture);
 FIXTURE(Layers, layers_setup, layers_teardown)
 
 TEST_F(Layers, world_grid_is_the_bottom_layer_and_the_figure_grid_is_over_it) {
-    CHECK_INT(fixture->frame.count, 2);
+    CHECK_INT(fixture->frame.count, 3);
     CHECK(fixture->frame.layers[0].grid == &fixture->out.world);
     CHECK(fixture->frame.layers[0].atlas == &fixture->world_atlas);
     CHECK(fixture->frame.layers[1].grid == &fixture->out.fine);
@@ -37,9 +41,36 @@ TEST_F(Layers, figure_layer_scrolls_by_the_same_distance_in_its_smaller_cells) {
     CHECK_NEAR(fixture->frame.layers[1].scroll_cells.y, SCROLL.y * FINE_SCALE, 0.0);
 }
 
-TEST_F(Layers, neither_view_layer_is_an_overlay) {
+TEST_F(Layers, sky_layer_comes_after_what_hides_it_and_never_scrolls) {
+    const GlrLayer *sky = &fixture->frame.layers[2];
+    CHECK(sky->grid == &fixture->out.sky);
+    CHECK(sky->atlas == &fixture->world_atlas);
+    CHECK_NEAR(sky->scroll_cells.x, 0, 0.0);
+    CHECK_NEAR(sky->scroll_cells.y, 0, 0.0);
+    CHECK(sky->sky && !fixture->frame.layers[0].sky && !fixture->frame.layers[1].sky);
+}
+
+TEST_F(Layers, no_view_layer_is_an_overlay) {
     CHECK(!fixture->frame.layers[0].overlay);
     CHECK(!fixture->frame.layers[1].overlay);
+    CHECK(!fixture->frame.layers[2].overlay);
+}
+
+/* the panel with the pause menu is pushed last: without a place for it the game must not start */
+TEST(one_layer_too_many_stops_the_game) {
+    const pid_t child = fork();
+    REQUIRE(child >= 0);
+    if (child == 0) {
+        signal(SIGABRT, SIG_DFL);
+        GlrFrame frame = { 0 };
+        for (int32_t i = 0; i <= GLR_MAX_LAYERS; i++) {
+            glr_frame_push(&frame, NULL, NULL, (Vec2){ 0, 0 }, false);
+        }
+        _exit(0);
+    }
+    int status = 0;
+    REQUIRE(waitpid(child, &status, 0) == child);
+    CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
 }
 
 static bool layers_setup(Layers *fixture) {

@@ -40,6 +40,7 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     clock_init(&sim->clock);
     /*  2 sky */
     sim->sky = sky_light_at(&sim->clock);
+    stars_init(&sim->stars, config->seed);
     /*  3 atmosphere, clouds */
     /*  4 wind field */
     wind_init(&sim->wind, rng_stream_seed(config->seed, RNG_STREAM_WIND), activity_centre(sim),
@@ -146,7 +147,7 @@ uint32_t sim_hash(const Sim *sim) {
         terrain_hash(&sim->terrain),
         /*  1 clock and calendar */
         clock_hash(&sim->clock),
-        /*  2 sky: worked out from the clock alone */
+        /*  2 sky: worked out from the clock and the seed alone */
         /*  3 atmosphere, clouds */
         /*  4 wind field */
         wind_hash(&sim->wind),

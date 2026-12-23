@@ -306,6 +306,7 @@ TEST_F(SmallSims, each_seeded_system_hashes_apart_for_two_seeds) {
     /*  1 clock and calendar */
     CHECK_INT(clock_hash(&other->clock), clock_hash(&sim->clock));
     /*  2 sky */
+    CHECK(other->stars.x[0] != sim->stars.x[0]);
     /*  3 atmosphere, clouds */
     /*  4 wind field */
     CHECK(wind_hash(&other->wind) != wind_hash(&sim->wind));
