@@ -22,6 +22,8 @@
 #define KEY_REPEAT_EVERY_S 0.03
 #define KEY_REPEAT_EVENTS 32
 #define STALL_TAPS 3
+#define PAUSED_TAPS 3
+#define CHARGE_STEPS 30
 #define PENDING_TAPS_KEPT 2 /* MAX_PENDING_EDGES / 2 in input.c */
 #define WALK_STEPS SIM_HZ
 #define WALKED_AT_LEAST_M 1.0f
@@ -58,6 +60,8 @@ static int32_t test_second_key_of_an_action_adds_no_edge(void);
 static int32_t test_unbound_key_does_nothing(void);
 static int32_t test_stall_keeps_two_taps_and_ends_released(void);
 static int32_t test_frame_pressed_lasts_one_frame(void);
+static int32_t test_taps_during_a_pause_are_forgotten_but_a_release_is_kept(void);
+static int32_t test_a_press_held_through_a_pause_is_kept(void);
 static int32_t test_tap_is_one_press(void);
 static int32_t test_diagonal_move_is_normalised(void);
 static int32_t test_opposite_keys_cancel(void);
@@ -94,8 +98,10 @@ int32_t test_input_run(void) {
            test_release_and_press_inside_a_step_are_both_seen() + test_key_repeat_adds_no_edge() +
            test_second_key_of_an_action_adds_no_edge() + test_unbound_key_does_nothing() +
            test_stall_keeps_two_taps_and_ends_released() + test_frame_pressed_lasts_one_frame() +
-           test_tap_is_one_press() + test_diagonal_move_is_normalised() +
-           test_opposite_keys_cancel() + test_stick_deadzone_and_full_travel() +
+           test_taps_during_a_pause_are_forgotten_but_a_release_is_kept() +
+           test_a_press_held_through_a_pause_is_kept() + test_tap_is_one_press() +
+           test_diagonal_move_is_normalised() + test_opposite_keys_cancel() +
+           test_stick_deadzone_and_full_travel() +
            test_centred_stick_is_no_move_at_dead_zone_zero() +
            test_stick_and_keys_stay_inside_unit_length() +
            test_aim_keeps_the_last_move_direction() + test_throw_charge_counts_held_steps() +
@@ -361,6 +367,50 @@ static int32_t test_frame_pressed_lasts_one_frame(void) {
     input_begin_frame(state);
     CHECK(!input_frame_pressed(state, ACT_QUIT), "false in the next frame while still held");
     CHECK(take_step(state).pressed[ACT_QUIT], "a new frame does not eat the step's press");
+    input_destroy(state);
+    return failures;
+}
+
+/* hold throw, pause, tap jump three times and let go of throw, resume */
+static int32_t test_taps_during_a_pause_are_forgotten_but_a_release_is_kept(void) {
+    int32_t failures = 0;
+    InputState *state = default_state();
+    input_key_down(state, KEY_F);
+    for (int32_t step = 0; step < CHARGE_STEPS; step++) {
+        take_step(state);
+    }
+    for (int32_t tap = 0; tap < PAUSED_TAPS; tap++) { /* one paused frame per tap, no step */
+        input_begin_frame(state);
+        input_key_down(state, KEY_SPACE);
+        CHECK(input_frame_pressed(state, ACT_JUMP), "a paused frame still sees the key go down");
+        input_key_up(state, KEY_SPACE);
+        input_forget_taps(state);
+    }
+    input_begin_frame(state);
+    input_key_up(state, KEY_F);
+    input_forget_taps(state);
+    Input resumed = take_step(state);
+    CHECK(resumed.released[ACT_THROW],
+          "the throw key let go during the pause is released after it");
+    CHECK(fabsf(resumed.throw_charge_s - CHARGE_STEPS * SIM_DT_S) < EPS,
+          "with the charge it had when the pause began");
+    CHECK(!resumed.pressed[ACT_JUMP] && take_steps_counting_presses(state, ACT_JUMP, 8) == 0,
+          "and none of the taps made during the pause jumps");
+    input_destroy(state);
+    return failures;
+}
+
+static int32_t test_a_press_held_through_a_pause_is_kept(void) {
+    int32_t failures = 0;
+    InputState *state = default_state();
+    input_begin_frame(state);
+    input_key_down(state, KEY_SPACE);
+    input_key_up(state, KEY_SPACE);
+    input_key_down(state, KEY_SPACE); /* a tap, then down and still down when the pause ends */
+    input_forget_taps(state);
+    Input resumed = take_step(state);
+    CHECK(resumed.pressed[ACT_JUMP] && resumed.held[ACT_JUMP], "the key that is down is one press");
+    CHECK(take_steps_counting_presses(state, ACT_JUMP, 8) == 0, "and the tap before it is gone");
     input_destroy(state);
     return failures;
 }

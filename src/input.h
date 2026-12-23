@@ -126,6 +126,12 @@ void input_pad_axis(InputState *state, PadAxis axis, float value);
 void input_pad_disconnect(InputState *state);     /* releases the pad's buttons and stick */
 void input_tap(InputState *state, Action action); /* down and up at once: the window's X */
 
+/* For a frame in which the simulation is paused and takes no step: drops every whole tap
+ * (a down and its up) that is waiting for a step, so keys tapped during a pause do nothing
+ * after it. A key whose state really changed keeps that one edge: one held before the
+ * pause and let go during it is still `released` on the first step after. */
+void input_forget_taps(InputState *state);
+
 /* true in the display frame the action went down. For what must work while no step runs:
  * quit, fullscreen, the HUD, pause. Everything the simulation reads comes from a step. */
 bool input_frame_pressed(const InputState *state, Action action);

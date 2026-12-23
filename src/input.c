@@ -214,6 +214,13 @@ void input_tap(InputState *state, Action action) {
     state->frame_pressed[action] = true; /* also when a held key hid the edge */
 }
 
+/* edges alternate, so an even count is whole taps and an odd one is taps plus one change */
+void input_forget_taps(InputState *state) {
+    for (int32_t action = 0; action < ACT_COUNT; action++) {
+        state->pending_edges[action] &= 1;
+    }
+}
+
 bool input_frame_pressed(const InputState *state, Action action) {
     return state->frame_pressed[action];
 }
