@@ -9,6 +9,7 @@
 #include "bodies.h"
 #include "check.h"
 #include "clock.h"
+#include "physics_constants.h"
 #include "world.h"
 
 #define FIXTURE_POSTS 128 /* per axis */
@@ -43,7 +44,7 @@ FIXTURE(BodiesFixture, fixture_setup, fixture_teardown)
 
 /* for the bodies added from now on */
 static inline void fixture_fill_with_air(BodiesFixture *f) {
-    f->bodies.air_density_kgm3 = BODIES_AIR_DENSITY_KGM3;
+    f->bodies.air_density_kgm3 = AIR_DENSITY_KGM3;
 }
 
 /* a plane rising east: bilinear interpolation of a linear height is exact */

@@ -305,7 +305,6 @@ static BodySpawn block_on_incline(float rise_per_m) {
     Vec3 centre = { FIXTURE_X_M, FIXTURE_Y_M, rise_per_m * FIXTURE_X_M + BLOCK_RADIUS_M };
     BodySpawn block = body_spawn_sphere(centre, BLOCK_RADIUS_M, BLOCK_MASS_KG);
     block.height_m = BLOCK_HEIGHT_M;
-    block.kind = BODY_KIND_BLOCK;
     return block;
 }
 

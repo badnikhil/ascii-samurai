@@ -1,15 +1,19 @@
 /* bodies: the pool of rigid bodies. Spheres and upright capsules fly under
- * gravity and air drag and meet the terrain with impulses: restitution,
- * Coulomb friction, rolling and rolling resistance, then rest and sleep.
- * Everything is SI. A body's position is the centre of its sphere, or of a
- * capsule's lower cap, so its lowest point is radius_m below it.
+ * gravity and the drag of still air and meet the terrain with impulses:
+ * restitution, Coulomb friction, rolling and rolling resistance, then rest and
+ * sleep. Everything is SI. A body's position is the centre of its sphere, or of
+ * a capsule's lower cap; it rests with that point radius_m straight above the
+ * ground.
  *
  * Flight is integrated exactly (a parabola under constant gravity, any step
  * length); drag is applied as its exact solution over each half step, so it is
- * stable for any drag and any step. Contact has no springs and so no stiffness
- * limit. A body near the ground has its path tested every radius of travel (at
- * most 64 times a step) and each impact is placed at the time the path crosses
- * the ground, so a bounce is never found late and no body ends a step under it.
+ * stable for any drag and any step. Gravity acts once per step, so nothing falls
+ * slower than g dt^2 / 2 per step (0.08 m/s at 60 Hz): right for stones and
+ * leaves, not for dust. Contact has no springs and so no stiffness limit. An
+ * impact is placed at the time the path crosses the ground, and no body ends a
+ * step under it. The path is tested every radius of travel, at most 64 times a
+ * step: a body that moves more than 64 radii per step (115 m/s for a 3 cm
+ * stone) can miss a ridge its path only grazes.
  *
  * State is one flat array per field; other modules may read the arrays and
  * change a body only through the functions below. */
@@ -25,11 +29,15 @@
 
 #define BODIES_DEFAULT_CAPACITY 1024
 #define BODIES_IMPACT_CAPACITY 256
-#define BODIES_AIR_DENSITY_KGM3 1.225f /* sea level, 15 C */
-#define BODIES_REST_SPEED_MPS 0.33f    /* a rebound slower than this is not a bounce */
+#define BODIES_REST_SPEED_MPS 0.33f /* a rebound slower than this is not a bounce */
 #define BODIES_SLEEP_SPEED_MPS 0.05f
 #define BODIES_SLEEP_AFTER_S 0.5f
 #define SPHERE_DRAG_COEFFICIENT 0.47f
+/* What the pool takes. Inside these limits no speed, spin or position can overflow. */
+#define BODIES_MAX_SPEED_MPS 1e4f /* of the centre, and of the rim from spin */
+#define BODIES_MAX_COORDINATE_M 1e6f
+#define BODIES_MIN_RADIUS_M 1e-3f
+#define BODIES_MAX_MASS_KG 1e9f
 #define BODY_NONE (-1)
 
 typedef int32_t BodyId; /* a slot of the pool; stable until the body is removed */
@@ -41,8 +49,6 @@ typedef enum {
     BODY_GROUNDED = 1 << 3   /* ended the step resting, sliding or rolling on the ground */
 } BodyFlag;
 
-typedef enum { BODY_KIND_STONE, BODY_KIND_BLOCK } BodyKind;
-
 typedef struct {
     Vec3 pos;
     Vec3 vel_mps;
@@ -53,8 +59,6 @@ typedef struct {
     float restitution, friction; /* the body's own, 0..1; a contact uses the lesser of body and
                                     ground, so 1 means "whatever the ground is" */
     float drag_area_m2;          /* drag coefficient * frontal area */
-    BodyKind kind;
-    int32_t owner; /* whatever the creator wants to find it by; not read here */
     bool kinematic;
 } BodySpawn;
 
@@ -83,12 +87,10 @@ typedef struct {
     float *restitution, *friction;
     float *still_s; /* time at rest so far, towards sleep */
     /* read by impacts, views and other modules */
-    float *mass_kg, *height_m;
-    int32_t *owner;
+    float *mass_kg;
     int32_t *awake;      /* slots the step visits, awake_count of them, in wake order */
     int32_t *free_slots; /* released slots, free_count of them, reused last-in first-out */
     uint8_t *flags;      /* BodyFlag bits */
-    uint8_t *kind;       /* BodyKind */
     void *storage;       /* the one allocation behind every array above */
     int32_t capacity;
     int32_t slot_end; /* one past the highest slot ever used: the range to scan for BODY_ALIVE */
@@ -105,19 +107,22 @@ void bodies_shutdown(Bodies *b);
 /* a stone-like solid sphere at rest that takes its bounce and grip from the ground */
 BodySpawn body_spawn_sphere(Vec3 pos, float radius_m, float mass_kg);
 
-/* BODY_NONE when the pool is full (counted in dropped_adds) or the spawn is not physical:
- * non-finite numbers, radius or mass not above zero, a capsule shorter than its diameter */
+/* BODY_NONE when the pool is full (counted in dropped_adds) or the spawn is not physical: a number
+ * that is not finite or outside the limits above, no mass, a negative drag or friction, restitution
+ * outside 0..1, a capsule shorter than its diameter */
 BodyId bodies_add(Bodies *b, const BodySpawn *spawn);
 void bodies_remove(Bodies *b, BodyId id);
 
 /* one fixed step: clears the impact list, moves every awake body, refills the list */
 void bodies_step(Bodies *b, const Terrain *terrain, const SurfaceQuery *surface, float dt_s);
 
-void bodies_apply_impulse(Bodies *b, BodyId id, Vec3 impulse_ns); /* at the centre; wakes it */
-void bodies_set_velocity(Bodies *b, BodyId id, Vec3 vel_mps);     /* wakes it */
+/* Both wake the body. False, and nothing changed, when it would then move faster than
+ * BODIES_MAX_SPEED_MPS or its speed would not be a number. */
+bool bodies_apply_impulse(Bodies *b, BodyId id, Vec3 impulse_ns); /* at the centre */
+bool bodies_set_velocity(Bodies *b, BodyId id, Vec3 vel_mps);
 
 Vec3 bodies_pos_at(const Bodies *b, BodyId id, float alpha); /* alpha 0 = previous step, 1 = now */
-uint32_t bodies_hash(const Bodies *b); /* every live body's state, bit for bit */
+uint32_t bodies_hash(const Bodies *b); /* all that decides the steps and adds to come */
 
 static inline bool bodies_is_grounded(const Bodies *b, BodyId id) {
     return (b->flags[id] & BODY_GROUNDED) != 0;

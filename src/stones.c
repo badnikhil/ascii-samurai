@@ -1,6 +1,7 @@
 #include "stones.h"
 
 #include "fnv.h"
+#include "physics_constants.h"
 
 #define STONE_RADIUS_M 0.05f
 #define STONE_MASS_KG 1.4f  /* granite, 2700 kg/m^3 */
@@ -19,7 +20,7 @@ static void add_stone(Stones *s, World *w, Vec3 from, Vec3 vel_mps);
 
 bool stones_init(Stones *s) {
     *s = (Stones){ 0 };
-    return bodies_init(&s->bodies, &(BodiesConfig){ STONES_MAX, BODIES_AIR_DENSITY_KGM3 });
+    return bodies_init(&s->bodies, &(BodiesConfig){ STONES_MAX, AIR_DENSITY_KGM3 });
 }
 
 void stones_shutdown(Stones *s) {

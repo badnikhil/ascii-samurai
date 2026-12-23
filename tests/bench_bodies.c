@@ -7,6 +7,7 @@
 
 #include "bodies.h"
 #include "clock.h"
+#include "physics_constants.h"
 #include "rng.h"
 
 #define POSTS 128
@@ -40,7 +41,7 @@ BENCH(bodies_step, "bodies_step (200 thrown at the hill, 11 s)", BENCH_PART, THR
     Terrain hill = { 0 };
     Bodies bodies = { 0 };
     if (terrain_init(&hill, POSTS, POSTS) &&
-        bodies_init(&bodies, &(BodiesConfig){ THROWN_BODIES, BODIES_AIR_DENSITY_KGM3 })) {
+        bodies_init(&bodies, &(BodiesConfig){ THROWN_BODIES, AIR_DENSITY_KGM3 })) {
         terrain_add_hill(&hill, (Vec2){ 64, 64 }, 2.5f, 9);
         SurfaceQuery soil = surface_uniform(&SURFACE_HARD_SOIL);
         Rng rng;
@@ -90,7 +91,7 @@ static void time_pool(Bench *bench, PoolLine line) {
     Terrain slope = { 0 };
     Bodies pool = { 0 };
     if (terrain_init(&slope, POSTS, POSTS) &&
-        bodies_init(&pool, &(BodiesConfig){ line.bodies, BODIES_AIR_DENSITY_KGM3 })) {
+        bodies_init(&pool, &(BodiesConfig){ line.bodies, AIR_DENSITY_KGM3 })) {
         bool level = line.state == STATE_ASLEEP; /* they fall asleep during the warm-up */
         for (int32_t i = 0; !level && i < POSTS * POSTS; i++) {
             slope.height[i] = -ROLL_SLOPE * (float)(i % POSTS);

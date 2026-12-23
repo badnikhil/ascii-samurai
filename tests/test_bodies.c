@@ -22,6 +22,7 @@ static const SurfaceProps ELASTIC_ICE = { .friction = 0,
                                           .rolling_resistance = 0 };
 
 static uint32_t hash_after_script(const Terrain *hill, uint32_t seed, Bodies *out_bodies);
+static bool hash_moved(const Bodies *bodies, uint32_t *last_hash);
 static BodySpawn random_stone(Rng *rng);
 static float rebound_speed_mps(BodiesFixture *f, const SurfaceQuery *surface, BodySpawn stone);
 
@@ -58,20 +59,120 @@ TEST_F(BodiesFixture, a_full_pool_refuses_and_counts) {
 }
 
 TEST_F(BodiesFixture, unphysical_spawns_are_refused) {
-    BodySpawn lost = fixture_stone(1), sizeless = lost, massless = lost, runaway = lost,
-              squat = lost;
-    lost.pos.x = NAN;
-    sizeless.radius_m = 0;
-    massless.mass_kg = -1;
-    runaway.vel_mps.z = INFINITY;
-    squat.height_m = STONE_RADIUS_M; /* a capsule must be at least its diameter tall */
-    const BodySpawn *bad[] = { &lost, &sizeless, &massless, &runaway, &squat };
-    for (int32_t i = 0; i < 5; i++) {
-        CHECK_INT(bodies_add(&fixture->bodies, bad[i]), BODY_NONE);
+    const BodySpawn good = fixture_stone(1);
+    BodySpawn bad[17];
+    for (int32_t i = 0; i < 17; i++) {
+        bad[i] = good;
     }
-    /* and is not a full-pool drop */
+    bad[0].pos.x = NAN;
+    bad[1].pos.z = 2 * BODIES_MAX_COORDINATE_M;
+    bad[2].vel_mps.z = -INFINITY;
+    bad[3].vel_mps.y = 1.01f * BODIES_MAX_SPEED_MPS;
+    bad[4].spin_rad_s.x = NAN;
+    bad[5].spin_rad_s.y = 1.01f * BODIES_MAX_SPEED_MPS / STONE_RADIUS_M;
+    bad[6].radius_m = 0;
+    bad[7].radius_m = NAN;
+    bad[8].mass_kg = -1;
+    bad[9].mass_kg = INFINITY;
+    bad[10].mass_kg = 1e-39f; /* finite, but one over it is not */
+    bad[11].restitution = 1.01f;
+    bad[12].friction = NAN;
+    bad[13].drag_area_m2 = -1;
+    bad[14].drag_area_m2 = 1e38f; /* finite, but the drag per kilogram is not */
+    bad[14].mass_kg = 1e-3f;
+    bad[15].height_m = STONE_RADIUS_M; /* a capsule must be at least its diameter tall */
+    bad[16].height_m = NAN;
+    fixture_fill_with_air(fixture);
+    for (int32_t i = 0; i < 17; i++) {
+        CHECK_INT(bodies_add(&fixture->bodies, &bad[i]), BODY_NONE);
+    }
     CHECK_INT(fixture->bodies.count, 0);
-    CHECK_INT(fixture->bodies.dropped_adds, 0);
+    CHECK_INT(fixture->bodies.dropped_adds, 0); /* that counts a full pool */
+    CHECK_INT(bodies_add(&fixture->bodies, &good), 0);
+}
+
+TEST_F(BodiesFixture, impulses_and_velocities_that_are_no_motion_change_nothing) {
+    BodySpawn stone = fixture_stone(1);
+    BodyId id = bodies_add(&fixture->bodies, &stone);
+    uint32_t before = bodies_hash(&fixture->bodies);
+    const Vec3 bad[] = { { NAN, 0, 0 },
+                         { 0, INFINITY, 0 },
+                         { 0, 0, -INFINITY },
+                         { 1e38f, 1e38f, 0 },
+                         { 0, 0, 1.01f * BODIES_MAX_SPEED_MPS } };
+    for (int32_t i = 0; i < 5; i++) {
+        CHECK(!bodies_set_velocity(&fixture->bodies, id, bad[i]));
+        CHECK(!bodies_apply_impulse(&fixture->bodies, id, bad[i]));
+    }
+    CHECK_INT(bodies_hash(&fixture->bodies), before);
+    CHECK(bodies_set_velocity(&fixture->bodies, id, (Vec3){ 0, 0, BODIES_MAX_SPEED_MPS }));
+    CHECK(!bodies_apply_impulse(&fixture->bodies, id, (Vec3){ 0, 0, 1000 })); /* one push more */
+}
+
+/* as far out, as fast and as small as the pool takes, one of them buried: numbers after 10 s */
+TEST_F(BodiesFixture, bodies_at_the_limits_stay_finite) {
+    fixture_hill(fixture);
+    const float far_m = 0.5f * BODIES_MAX_COORDINATE_M, fast_mps = 0.5f * BODIES_MAX_SPEED_MPS;
+    const Vec3 places[] = {
+        { 64, 64, 5 }, { far_m, -far_m, 5 }, { 0, 0, far_m }, { 64, 64, -far_m }
+    };
+    const Vec3 motions[] = { { fast_mps, fast_mps, -fast_mps }, { 0, 0, -fast_mps }, { 0, 0, 0 } };
+    const float radii_m[] = { BODIES_MIN_RADIUS_M, 1, 1000 };
+    for (int32_t i = 0; i < 36; i++) {
+        BodySpawn body = body_spawn_sphere(places[i % 4], radii_m[i / 12], 1);
+        body.vel_mps = motions[i / 4 % 3];
+        body.spin_rad_s.x = fast_mps / body.radius_m;
+        CHECK(bodies_add(&fixture->bodies, &body) != BODY_NONE);
+    }
+    fixture_run(fixture, 10 * SIM_HZ);
+    int32_t not_finite = 0;
+    for (BodyId id = 0; id < fixture->bodies.slot_end; id++) {
+        Vec3 at = bodies_pos_at(&fixture->bodies, id, 1);
+        not_finite += !isfinite(at.x + at.y + at.z + fixture_speed_mps(&fixture->bodies, id) +
+                                fixture_spin_rad_s(&fixture->bodies, id));
+    }
+    CHECK_INT(not_finite, 0);
+}
+
+/* every field that a step, an impact or a later add reads */
+TEST_F(BodiesFixture, hash_sees_everything_that_decides_what_happens_next) {
+    Bodies *b = &fixture->bodies;
+    BodySpawn stone = fixture_stone(1);
+    stone.vel_mps = (Vec3){ 1, 2, 3 };
+    for (int32_t i = 0; i < 4; i++) {
+        bodies_add(b, &stone);
+    }
+    bodies_remove(b, 0);
+    bodies_remove(b, 1); /* slots 2 and 3 awake, 0 and 1 free */
+    float *fields[] = { b->pos_x,       b->pos_y,    b->pos_z,      b->vel_x,
+                        b->vel_y,       b->vel_z,    b->spin_x,     b->spin_y,
+                        b->spin_z,      b->radius_m, b->drag_per_m, b->roll_factor,
+                        b->restitution, b->friction, b->still_s,    b->mass_kg };
+    uint32_t hash = bodies_hash(b);
+    for (size_t i = 0; i < sizeof fields / sizeof fields[0]; i++) {
+        fields[i][3] += 0.5f;
+        CHECK(hash_moved(b, &hash));
+    }
+    b->flags[3] ^= BODY_GROUNDED;
+    CHECK(hash_moved(b, &hash));
+    b->awake[0] = 3;
+    b->awake[1] = 2;
+    CHECK(hash_moved(b, &hash));
+    b->free_slots[0] = 1;
+    b->free_slots[1] = 0;
+    CHECK(hash_moved(b, &hash));
+    b->air_density_kgm3 += 1;
+    CHECK(hash_moved(b, &hash));
+    b->pos_x[0] += 1; /* a free slot */
+    CHECK(!hash_moved(b, &hash));
+}
+
+/* the pool's own recorded hash: 24 stones over the hill for 10 s */
+TEST_F(BodiesFixture, scripted_stones_match_the_golden_hash) {
+    fixture_hill(fixture);
+    Bodies bodies;
+    CHECK_GOLDEN("stones_over_the_hill_600_steps", hash_after_script(&fixture->ground, 3, &bodies));
+    bodies_shutdown(&bodies);
 }
 
 TEST_F(BodiesFixture, the_same_inputs_give_the_same_bits) {
@@ -276,7 +377,7 @@ TEST_F(BodiesFixture, the_lesser_restitution_of_body_and_ground_wins) {
 /* stones thrown at the engine's hill in air, one shoved and one removed on the way */
 static uint32_t hash_after_script(const Terrain *hill, uint32_t seed, Bodies *out_bodies) {
     SurfaceQuery soil = surface_uniform(&SURFACE_HARD_SOIL);
-    if (!bodies_init(out_bodies, &(BodiesConfig){ FIXTURE_CAPACITY, BODIES_AIR_DENSITY_KGM3 })) {
+    if (!bodies_init(out_bodies, &(BodiesConfig){ FIXTURE_CAPACITY, AIR_DENSITY_KGM3 })) {
         return 0;
     }
     Rng rng;
@@ -318,4 +419,11 @@ static float rebound_speed_mps(BodiesFixture *f, const SurfaceQuery *surface, Bo
     float rebound_mps = sqrtf(rising_mps * rising_mps + 2 * GRAVITY_MPS2 * risen_m);
     bodies_remove(&f->bodies, id);
     return rebound_mps;
+}
+
+static bool hash_moved(const Bodies *bodies, uint32_t *last_hash) {
+    uint32_t hash = bodies_hash(bodies);
+    bool moved = hash != *last_hash;
+    *last_hash = hash;
+    return moved;
 }

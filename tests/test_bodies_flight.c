@@ -213,7 +213,7 @@ TEST_F(BodiesFixture, flight_does_not_depend_on_the_step_rate) {
 
 static double stone_terminal_speed_mps(void) {
     const double radius_m = STONE_RADIUS_M, mass_kg = STONE_MASS_KG, pi = PI_F;
-    const double air_kgm3 = BODIES_AIR_DENSITY_KGM3, drag_coefficient = SPHERE_DRAG_COEFFICIENT;
+    const double air_kgm3 = AIR_DENSITY_KGM3, drag_coefficient = SPHERE_DRAG_COEFFICIENT;
     double drag_area_m2 = drag_coefficient * pi * radius_m * radius_m;
     return sqrt(2 * mass_kg * G_MPS2 / (air_kgm3 * drag_area_m2));
 }
