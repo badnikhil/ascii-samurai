@@ -192,6 +192,16 @@ TEST(zoom_glides_and_arrives_exactly) {
     CHECK_NEAR(seen_by(&w).cells_per_metre, CPM / 4, 0.0);
 }
 
+/* north is into the side view; from above the ground must not start with a jerk */
+TEST(view_switch_while_she_runs_north_gives_the_camera_no_push) {
+    Walk w = walk_on(&level_ground()->terrain, VIEW_SIDE, (Vec2){ 60, 20 });
+    go(&w, (Vec2){ 0, RUN_MPS }, LONG_STEPS);
+    CHECK_NEAR(w.rig.now.lead.y, 0, 0.0);
+    w.view = VIEW_TOPDOWN;
+    go(&w, (Vec2){ 0, RUN_MPS }, 1);
+    CHECK_NEAR(w.rig.now.slip_m.y, 0, 0.0);
+}
+
 /* The menu stops the steps, so what it changes cannot glide. */
 TEST(cut_shows_the_new_zoom_and_view_without_a_step) {
     Walk w = walk_on(&level_ground()->terrain, VIEW_TOPDOWN, (Vec2){ 60, 50 });

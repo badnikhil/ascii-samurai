@@ -251,6 +251,8 @@ TEST(new_zoom_is_shown_as_chosen_and_z_starts_from_it) {
     CHECK_INT(scene.view, VIEW_SIDE);
     CHECK_NEAR(scene.camera.cells_per_metre, CELLS_PER_METRE / 2, 0.0);
     CHECK_INT(scene.zoom, 1); /* Z keeps its stage */
+    scene_step(&scene, &(Input){ 0 });
+    CHECK_NEAR(scene.camera.now.lift, 0.0, 0.0); /* V glides to the new view, the menu does not */
     scene_set_display(&scene, VIEW_SIDE, 20.0f);
     CHECK_NEAR(scene.camera.cells_per_metre, 20.0f, 0.0);
     press(&scene, ACT_ZOOM);

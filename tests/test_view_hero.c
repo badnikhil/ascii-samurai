@@ -33,6 +33,29 @@ static int32_t world_ink_behind_her(const ViewOut *out);
 
 FIXTURE(Stage, stage_setup, stage_teardown)
 
+/* What a drawing on her grid can rely on: her feet are always at the same place in a cell, and a
+ * point is on the same place of the screen as on the world's grid. */
+TEST_F(Stage, hero_frame_moves_the_cells_with_her_and_the_picture_not_at_all) {
+    Grid grid = { .cols = SCREEN_COLS + 1, .rows = SCREEN_ROWS + 1 };
+    for (int32_t view = 0; view < VIEW_KIND_COUNT; view++) {
+        for (int32_t i = 0; i < SHIFTS; i++) {
+            Vec3 at = { 60 + (float)i * 0.013f, 50 + (float)i * 0.029f, (float)i * 0.017f };
+            Vec3 look_at = { 61, 50.3f, 0.2f }, hand = { at.x + 0.4f, at.y - 0.1f, at.z + 1.1f };
+            Camera camera = { look_at, look_at, CPM };
+            ViewScene scene = { &fixture->sim, &camera, 1, at, NULL, 0 };
+            ViewFrame world = view_frame_make((ViewKind)view, &scene, &grid);
+            ViewFrame hers = view_hero_frame(&world);
+            ScreenPos feet = view_project(&hers, at);
+            CHECK_NEAR(grid_snap(feet.col * FINE_SCALE).scroll, 1 / 3.0f, 1e-3f);
+            CHECK_NEAR(grid_snap(feet.row * FINE_SCALE).scroll, 1 / 3.0f, 1e-3f);
+            ScreenPos on_world = view_project(&world, hand), on_hers = view_project(&hers, hand);
+            CHECK_NEAR(on_hers.col - hers.scroll.x, on_world.col - world.scroll.x, 1e-3f);
+            CHECK_NEAR(on_hers.row - hers.scroll.y, on_world.row - world.scroll.y, 1e-3f);
+            CHECK_NEAR(on_hers.depth_m, on_world.depth_m, 0.0);
+        }
+    }
+}
+
 TEST_F(Stage, hero_is_drawn_whole_and_only_on_her_own_grid) {
     for (int32_t i = 0; i < SHIFTS; i++) {
         Vec3 at = { 60 + (float)i * 0.013f, 50 + (float)i * 0.029f, 0 };
