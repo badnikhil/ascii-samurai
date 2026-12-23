@@ -67,21 +67,24 @@ static int32_t test_scene_is_deterministic(const Settings *st) {
 
 static uint32_t scene_hash_after(const Settings *st, ViewKind view, int32_t steps) {
     Scene s;
-    scene_init(&s, st->seed, view, st->cells_per_metre);
+    if (!scene_init(&s, st->seed, view, st->cells_per_metre)) {
+        return 0;
+    }
     ViewOut out;
     if (!view_out_init(&out, st->fb_w / st->cell_w, st->fb_h / st->cell_h)) {
+        scene_shutdown(&s);
         return 0;
     }
     Input in = { 0 };
     for (int32_t i = 0; i < steps; i++) {
-        scene_script(&in, s.world.step);
-        scene_apply_input(&s, &in);
-        scene_step(&s);
+        scene_script(&in, sim_step_count(&s.sim));
+        scene_step(&s, &in);
     }
     scene_draw(&s, 0.5f, &out);
-    const Vec3 p = s.world.ents[s.marker].pos;
+    const Vec3 p = s.sim.world.ents[s.marker].pos;
     bool nan = isnan(p.x) || isnan(p.y) || isnan(p.z);
     uint32_t h = nan ? 0 : grid_hash(&out.world) ^ (grid_hash(&out.fine) * 31u);
     view_out_free(&out);
+    scene_shutdown(&s);
     return h;
 }

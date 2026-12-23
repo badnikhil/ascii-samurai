@@ -57,14 +57,15 @@ static Timing timing_of(const double *ms, int32_t n) {
 /* returns the mean sim + draw ms of the default view */
 static double bench_cpu(const Settings *st, ViewOut *out) {
     Scene s;
-    scene_init(&s, st->seed, VIEW_TOPDOWN, st->cells_per_metre);
+    if (!scene_init(&s, st->seed, VIEW_TOPDOWN, st->cells_per_metre)) {
+        return 0;
+    }
     Input in = { 0 };
     double step_ms[BENCH_FRAMES], view_ms[VIEW_KIND_COUNT][BENCH_FRAMES];
     for (int32_t f = -BENCH_WARMUP_FRAMES; f < BENCH_FRAMES; f++) {
-        scene_script(&in, s.world.step);
-        scene_apply_input(&s, &in);
+        scene_script(&in, sim_step_count(&s.sim));
         double t0 = platform_seconds();
-        scene_step(&s);
+        scene_step(&s, &in);
         double t1 = platform_seconds();
         if (f >= 0) {
             step_ms[f] = (t1 - t0) * MS_PER_S;
@@ -89,6 +90,7 @@ static double bench_cpu(const Settings *st, ViewOut *out) {
             total += t.mean;
         }
     }
+    scene_shutdown(&s);
     return total;
 }
 

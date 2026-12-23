@@ -13,6 +13,7 @@ int bench_run(const Settings *s);
 int32_t test_core_run(void);              /* rng, settings, grid: tests/test_core.c */
 int32_t test_clock_run(void);             /* step count and calendar: tests/test_clock.c */
 int32_t test_world_run(void);             /* tests/test_world.c */
+int32_t test_sim_run(void);               /* step order, hero input, sim hash: tests/test_sim.c */
 int32_t test_view_run(const Settings *s); /* both views + scene determinism: tests/test_view.c */
 int32_t test_gl_run(void); /* atlas file layout + the glyph pass picture: tests/test_gl.c */
 #endif

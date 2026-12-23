@@ -145,7 +145,9 @@ static bool app_init(App *app) {
     if (!view_out_init(&app->out, s->fb_w / s->cell_w, s->fb_h / s->cell_h)) {
         goto fail;
     }
-    scene_init(&app->scene, s->seed, s->view, s->cells_per_metre);
+    if (!scene_init(&app->scene, s->seed, s->view, s->cells_per_metre)) {
+        goto fail;
+    }
     return true;
 fail:
     app_free(app);
@@ -153,6 +155,7 @@ fail:
 }
 
 static void app_free(App *app) {
+    scene_shutdown(&app->scene);
     view_out_free(&app->out);
     atlas_free(&app->world_atlas);
     atlas_free(&app->fine_atlas);
@@ -180,11 +183,10 @@ static bool open_renderer(App *app, WindowMode mode) {
 
 static void app_step(App *app) {
     double t0 = platform_seconds();
-    scene_apply_input(&app->scene, &app->in);
+    scene_step(&app->scene, &app->in);
     app->in.pressed[ACT_PRIMARY] = false; /* edges are consumed by the first step */
     app->in.pressed[ACT_VIEW] = false;
     app->in.pressed[ACT_ZOOM] = false;
-    scene_step(&app->scene);
     app->ms_step = (platform_seconds() - t0) * MS_PER_S;
 }
 
@@ -206,7 +208,7 @@ static void app_submit(App *app) {
 static void draw_hud(App *app) {
     char line[HUD_LINE_CHARS];
     const Scene *s = &app->scene;
-    const Entity *m = &s->world.ents[s->marker];
+    const Entity *m = &s->sim.world.ents[s->marker];
     snprintf(line, sizeof line, "fps %.0f  cpu step %.2f draw %.2f submit %.2f ms  gpu %.2f ms  %s",
              app->fps, app->ms_step, app->ms_draw, app->ms_submit, (double)glr_gpu_ms(),
              glr_renderer());
@@ -216,7 +218,7 @@ static void draw_hud(App *app) {
              "step %u",
              view_of(s->view)->name, (double)s->camera.cells_per_metre, app->out.world.cols - 1,
              app->out.world.rows - 1, (double)m->pos.x, (double)m->pos.y, (double)m->pos.z,
-             s->world.step);
+             sim_step_count(&s->sim));
     grid_text(&app->out.world, (CellPos){ 1, 2 }, line, HUD_COLOUR);
     grid_text(&app->out.world, (CellPos){ 1, 3 }, HUD_KEYS, HUD_DIM);
 }
@@ -229,7 +231,7 @@ static int run_headless(App *app) {
     }
     double t0 = platform_seconds(), sum_step = 0, sum_draw = 0;
     for (int32_t f = 0; f < a->frames; f++) {
-        scene_script(&app->in, app->scene.world.step);
+        scene_script(&app->in, sim_step_count(&app->scene.sim));
         app_step(app);
         app_draw(app, 0.0f);
         sum_step += app->ms_step;
