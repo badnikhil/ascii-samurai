@@ -119,7 +119,7 @@ void ground_field_free(void *field);
 uint32_t ground_hash(const GroundGrid *grid); /* the active rect, the calendar, every tile clock */
 
 /* PERF: floorf is a libm call per sample without SSE4.1; this is a convert and a compare inline:
- * ground_cell_of 2.0 -> 0.58 ns (make bench, "ground_cell_of" and "the same with floorf").
+ * ground_cell_of 2.0 -> 0.3 ns (make bench, "ground_cell_of" and "the same with floorf").
  * |v| must be below 2^31. */
 static inline int32_t ground_floor(float v) {
     int32_t truncated = (int32_t)v;
