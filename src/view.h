@@ -15,7 +15,7 @@
 #include "world.h"
 
 #define FINE_SCALE 2  /* the figure grid is this many times finer than the world grid */
-#define HEIGHT_ROWS 3 /* ground-pass scratch: the rows above, at and below the one drawn */
+#define HEIGHT_ROWS 5 /* ground-pass scratch: three sample rows and two rows of terrain posts */
 
 typedef struct {
     Vec3 look_at, prev_look_at; /* x, y on the ground plane and the ground height there, metres */
@@ -64,6 +64,8 @@ typedef struct {
 typedef struct {        /* what a view produces; owned storage, init/free pair */
     Grid world, fine;   /* world has one spare column and row for the sub-cell scroll */
     float *height_rows; /* HEIGHT_ROWS * world.cols floats of scratch */
+    int32_t *top_rows;  /* world.cols of scratch: the highest row each column has filled */
+    int32_t *x_cells;   /* world.cols of scratch: the whole metres of each column's x */
     Vec2 scroll;        /* ViewFrame.scroll of the frame drawn last */
 } ViewOut;
 

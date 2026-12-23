@@ -28,6 +28,7 @@ typedef struct {
 
 typedef struct {
     float height[TERRAIN_W * TERRAIN_H];
+    float min_height_m, max_height_m; /* bounds of height[]: whoever writes heights keeps them */
 } Terrain;
 
 typedef struct {
@@ -57,6 +58,6 @@ static inline float terrain_height(const Terrain *t, float x, float y) {
 }
 
 static inline bool terrain_checker_light(float x, float y) { /* 1 m squares, alternating */
-    return (((int32_t)floorf(x) + (int32_t)floorf(y)) & 1) != 0;
+    return ((floor_to_int(x) + floor_to_int(y)) & 1) != 0;
 }
 #endif

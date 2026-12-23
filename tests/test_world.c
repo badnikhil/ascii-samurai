@@ -15,10 +15,12 @@ static int32_t test_walk_covers_speed_times_time(void);
 static int32_t test_diagonal_walk_is_normalised(void);
 static int32_t test_jump_apex(void);
 static int32_t test_hill_and_checker(void);
+static int32_t test_terrain_bounds_hold_every_post(void);
 
 int32_t test_world_run(void) {
     return test_gravity_lands_on_terrain() + test_walk_covers_speed_times_time() +
-           test_diagonal_walk_is_normalised() + test_jump_apex() + test_hill_and_checker();
+           test_diagonal_walk_is_normalised() + test_jump_apex() + test_hill_and_checker() +
+           test_terrain_bounds_hold_every_post();
 }
 
 static int32_t test_gravity_lands_on_terrain(void) {
@@ -82,5 +84,23 @@ static int32_t test_hill_and_checker(void) {
           "one hill");
     CHECK(!terrain_checker_light(0.5f, 0.5f) && terrain_checker_light(1.5f, 0.5f),
           "checker alternates per m");
+    CHECK(terrain_checker_light(-0.5f, 0.5f) && !terrain_checker_light(-0.5f, -0.5f),
+          "checker keeps alternating below zero");
+    return failures;
+}
+
+static int32_t test_terrain_bounds_hold_every_post(void) {
+    int32_t failures = 0;
+    World w;
+    world_init(&w, 1);
+    bool bounded = true, top_reached = false, bottom_reached = false;
+    for (int32_t i = 0; i < TERRAIN_W * TERRAIN_H; i++) {
+        float h = w.terrain.height[i];
+        bounded = bounded && h >= w.terrain.min_height_m && h <= w.terrain.max_height_m;
+        top_reached = top_reached || h == w.terrain.max_height_m;
+        bottom_reached = bottom_reached || h == w.terrain.min_height_m;
+    }
+    CHECK(bounded, "no post is outside the terrain's height bounds");
+    CHECK(top_reached && bottom_reached, "the bounds are tight: some post reaches each");
     return failures;
 }

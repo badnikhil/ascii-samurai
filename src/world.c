@@ -51,11 +51,15 @@ void entity_jump(Entity *e) {
 
 static void terrain_init_hill(Terrain *t) {
     float two_sigma_sq = 2 * HILL_RADIUS_M * HILL_RADIUS_M;
+    t->min_height_m = HILL_HEIGHT_M;
+    t->max_height_m = 0;
     for (int32_t y = 0; y < TERRAIN_H; y++) {
         for (int32_t x = 0; x < TERRAIN_W; x++) {
             float dx = (float)x - HILL_CENTRE_X_M, dy = (float)y - HILL_CENTRE_Y_M;
-            t->height[x + y * TERRAIN_W] =
-                HILL_HEIGHT_M * expf(-(dx * dx + dy * dy) / two_sigma_sq);
+            float height = HILL_HEIGHT_M * expf(-(dx * dx + dy * dy) / two_sigma_sq);
+            t->height[x + y * TERRAIN_W] = height;
+            t->min_height_m = fminf(t->min_height_m, height);
+            t->max_height_m = fmaxf(t->max_height_m, height);
         }
     }
 }

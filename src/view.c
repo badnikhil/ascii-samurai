@@ -25,16 +25,19 @@ const View *view_of(ViewKind kind) {
 
 bool view_out_init(ViewOut *out, int32_t cols, int32_t rows) {
     *out = (ViewOut){ 0 };
-    if (!grid_init(&out->world, cols + 1, rows + 1)) {
+    if (!grid_init_with_depth(&out->world, cols + 1, rows + 1)) {
         return false;
     }
-    if (!grid_init(&out->fine, out->world.cols * FINE_SCALE, out->world.rows * FINE_SCALE)) {
+    int32_t fine_cols = out->world.cols * FINE_SCALE, fine_rows = out->world.rows * FINE_SCALE;
+    if (!grid_init_with_depth(&out->fine, fine_cols, fine_rows)) {
         view_out_free(out);
         return false;
     }
     out->height_rows = calloc((size_t)HEIGHT_ROWS * (size_t)out->world.cols, sizeof(float));
-    if (!out->height_rows) {
-        fprintf(stderr, "view: cannot allocate the height scratch rows\n");
+    out->top_rows = calloc((size_t)out->world.cols, sizeof(int32_t));
+    out->x_cells = calloc((size_t)out->world.cols, sizeof(int32_t));
+    if (!out->height_rows || !out->top_rows || !out->x_cells) {
+        fprintf(stderr, "view: cannot allocate the ground pass scratch\n");
         view_out_free(out);
         return false;
     }
@@ -45,7 +48,11 @@ void view_out_free(ViewOut *out) {
     grid_free(&out->world);
     grid_free(&out->fine);
     free(out->height_rows);
+    free(out->top_rows);
+    free(out->x_cells);
     out->height_rows = NULL;
+    out->top_rows = NULL;
+    out->x_cells = NULL;
 }
 
 /* the horizontal half is the same in every view; the table row adds the vertical half */
