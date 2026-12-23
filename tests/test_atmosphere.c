@@ -204,10 +204,10 @@ TEST(played_and_jumped_to_is_the_same_weather) {
     CHECK_INT(played.next_hour, jumped.next_hour);
 }
 
-/* 6000 hours, of which some need a longer look back than most */
+/* where it never rains: there some hours need a longer look back than the first one */
 TEST(every_hour_settled_at_has_the_regime_that_was_stepped_to) {
     Atmosphere stepped, settled;
-    atmosphere_init(&stepped, &KYOTO, 0);
+    atmosphere_init(&stepped, &(AtmosphereConfig){ SEED, 0 }, 0);
     settled = stepped;
     for (int32_t hour = 1; hour < 6000; hour++) {
         const double day = (hour + 0.5) / CLOCK_HOURS_PER_DAY;

@@ -51,7 +51,9 @@ TEST_F(Scene, key_3_goes_to_just_before_a_rain_and_a_second_time_to_the_next) {
 }
 
 TEST_F(Scene, key_4_lets_the_weather_go) {
-    press(fixture, ACT_DEBUG_SCENE_1);
+    for (int32_t regime = REGIME_CLEAR; regime < REGIME_DRIZZLE; regime++) {
+        press(fixture, ACT_DEBUG_SCENE_1);
+    }
     CHECK(sim_atmosphere(&fixture->sim)->is_held);
     press(fixture, ACT_DEBUG_SCENE_4);
     const Atmosphere *air = sim_atmosphere(&fixture->sim);

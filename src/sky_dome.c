@@ -81,7 +81,6 @@ static void cover_with_clouds(SkyDome *sky, const SkyLight *light) {
     sky->belt = rgbf_scaled(sky->belt, open);
     sky->shadow *= open;
     sky->sun_halo = rgbf_scaled(sky->sun_halo, open);
-    sky->moon_halo = rgbf_scaled(sky->moon_halo, open);
 }
 
 static Rgbf blend(Rgbf a, Rgbf b, float t) {

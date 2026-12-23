@@ -282,7 +282,8 @@ static void find_next_regime(Atmosphere *air) {
 
 /* Every regime is tried as the one it was some days ago: once all of them have led to the same one,
  * it is the regime of this hour whatever was before (coupling from the past, Propp and Wilson
- * 1996). MERGE_HOURS are enough for 999 hours of 1000, twice as many for all that were tried. */
+ * 1996). MERGE_HOURS were enough for all of 100000 hours of Kyoto, and for 1999 of 2000 where it
+ * never rains; twice as many for all of those too. */
 static Regime regime_of_hour(const AtmosphereConfig *config, int32_t hour) {
     for (int32_t back = MERGE_HOURS; back <= MERGE_HOURS_MAX; back *= 2) {
         Regime from[REGIME_COUNT];
