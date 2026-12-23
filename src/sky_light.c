@@ -104,7 +104,8 @@ SkyShade sky_light_shade(const SkyLight *light) {
     const Rgbf direct =
         is_sun ? rgbf_scaled(light->sun_rgb, sun_lux) : rgbf_scaled(light->moon_rgb, moon_lux);
     return (SkyShade){ is_sun ? light->sun_dir : light->moon_dir,
-                       { 1 - direct.r / all.r, 1 - direct.g / all.g, 1 - direct.b / all.b },
+                       { fmaxf(1 - direct.r / all.r, 0), fmaxf(1 - direct.g / all.g, 0),
+                         fmaxf(1 - direct.b / all.b, 0) },
                        rgbf_luminance(direct) / rgbf_luminance(all) };
 }
 
