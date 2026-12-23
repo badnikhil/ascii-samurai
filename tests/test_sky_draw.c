@@ -164,6 +164,22 @@ TEST(dark_part_of_the_moon_covers_the_sky) {
     CHECK(patch_light(air, SKY_PATCH_MOON, 0, 0).r < 0);
 }
 
+/* 2500 cd/m2 against 5200 of the sky at noon */
+TEST(moon_is_pale_by_day) {
+    SkyLight light = night_with_moon(0);
+    const float at_night = patch_light(air_of(light), SKY_PATCH_MOON, 10, 7).r;
+    light.sky_lux = 16300;
+    const float by_day = patch_light(air_of(light), SKY_PATCH_MOON, 10, 7).r;
+    CHECK_NEAR(by_day / at_night, 0.325f, 0.01f);
+}
+
+TEST(moon_has_dark_plains) {
+    const SkyAir *air = air_of(night_with_moon(0));
+    const float land = patch_light(air, SKY_PATCH_MOON, SKY_PATCH_COLS / 2, 7).r;
+    const float plain = patch_light(air, SKY_PATCH_MOON, SKY_PATCH_COLS / 2 + 3, 2).r;
+    CHECK(plain > 0.3f * land && plain < 0.7f * land);
+}
+
 /* its light goes down with its height, or the air round it would bleach it: orange, not yellow */
 TEST(low_sun_is_orange_and_a_high_one_white) {
     const Rgbf low = patch_light(air_of(light_at(SUMMER_DAY, 19.2)), SKY_PATCH_SUN, 10, 5);
