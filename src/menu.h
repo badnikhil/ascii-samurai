@@ -38,8 +38,8 @@ MenuEvent menu_press(Menu *menu, MenuKey key, Settings *settings);
 bool menu_has_unsaved(const Menu *menu);
 /* What came of writing menu.changed. After a failure they stay, for the next try. */
 void menu_save_done(Menu *menu, bool saved);
-/* The panel, in the middle of the HUD's grid and on top of what the HUD drew there. Closed:
- * nothing. The renderer dims the world behind it. */
+/* The panel, in the middle of the HUD's grid, beside the full debug panel where both fit, and on
+ * top of what else the HUD drew there. Closed: nothing. The renderer dims the world behind it. */
 void menu_draw(const Menu *menu, const Settings *settings, Grid *overlay);
 
 static inline bool menu_is_open(const Menu *menu) {

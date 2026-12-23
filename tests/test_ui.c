@@ -200,6 +200,26 @@ TEST_F(Game, menu_shows_the_view_that_v_chose) {
     CHECK(!menu_has_unsaved(&fixture->ui.menu));
 }
 
+/* 16 cells per metre show 20 m; Z shows 40 m, and Right goes on from there: 12 cells, 26.7 m */
+TEST_F(Game, zoom_row_shows_and_steps_from_the_picture_z_chose) {
+    int32_t zoom = row_of("cells_per_metre");
+    tap(fixture, KEY_Z);
+    open_settings(fixture);
+    CHECK(strcmp(settings_view(&fixture->ui.settings, zoom).value, "40 m across") == 0);
+    CHECK_NEAR(fixture->scene.camera.cells_per_metre, 8.0f, 0.0);
+    CHECK(!menu_has_unsaved(&fixture->ui.menu));
+    tap(fixture, KEY_RIGHT);
+    CHECK_NEAR(fixture->scene.camera.cells_per_metre, 12.0f, 0.0);
+}
+
+TEST_F(Game, opening_the_menu_leaves_the_stages_of_z_alone) {
+    tap(fixture, KEY_Z);
+    tap(fixture, KEY_ESCAPE);
+    tap(fixture, KEY_ESCAPE);
+    tap(fixture, KEY_Z);
+    CHECK_NEAR(fixture->scene.camera.cells_per_metre, 32.0f, 0.0);
+}
+
 /* the flags of this run, and a hand edit made while it runs */
 TEST_F(Game, leaving_settings_saves_what_was_changed_there_and_nothing_else) {
     CHECK_INT(apply(&fixture->ui.settings, "fullscreen=0\nseed=42"), 0);

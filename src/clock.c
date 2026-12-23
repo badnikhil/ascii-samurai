@@ -5,7 +5,6 @@
 
 #include "fnv.h"
 
-#define HOURS_PER_DAY 24.0f
 #define SECONDS_PER_MINUTE 60
 #define MINUTES_PER_HOUR 60
 
@@ -57,7 +56,7 @@ double clock_calendar_day(const SimClock *clock) {
 float clock_hour(const SimClock *clock) {
     float hour = (float)(clock->day_s / CLOCK_HOUR_S);
     /* the last 3 ms before midnight round up to 24 in a float */
-    return hour < HOURS_PER_DAY ? hour : nextafterf(HOURS_PER_DAY, 0);
+    return hour < CLOCK_HOURS_PER_DAY ? hour : nextafterf(CLOCK_HOURS_PER_DAY, 0);
 }
 
 ClockTime clock_time_of_day(const SimClock *clock) {

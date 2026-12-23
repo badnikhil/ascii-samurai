@@ -4,8 +4,9 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "stopwatch.h"
+
 #define EMA_TAU_MS 500.0f /* smoothing time constant */
-#define MS_PER_S 1000.0f
 #define PANEL_COL 1
 #define PANEL_ROW 1
 #define PANEL_W 56
@@ -72,7 +73,7 @@ void hud_stats_record(HudStats *s, HudSample sample) {
     ema(&s->draw_ms, sample.draw_ms, k);
     ema(&s->upload_ms, sample.upload_ms, k);
     ema(&s->gpu_ms, sample.gpu_ms, k);
-    s->fps = s->frame_ms > 0 ? MS_PER_S / s->frame_ms : 0;
+    s->fps = s->frame_ms > 0 ? (float)MS_PER_S / s->frame_ms : 0;
 }
 
 float hud_stats_work_ms(const HudStats *s) {
@@ -145,6 +146,10 @@ int32_t hud_panel_end_row(const Grid *g) {
         }
     }
     return 0;
+}
+
+int32_t hud_panel_end_col(const Grid *g) {
+    return hud_panel_end_row(g) ? PANEL_COL + PANEL_W : 0;
 }
 
 static void ema(float *mean, float sample, float k) {

@@ -4,6 +4,7 @@
 
 #include <stddef.h>
 
+#include "physics_constants.h"
 #include "scene.h"
 #include "sim.h"
 
@@ -115,6 +116,23 @@ TEST_F(SmallSims, letting_go_of_the_throw_key_throws_one_stone) {
     CHECK_NEAR(sim->stones.bodies.vel_x[0], 0, 0);
     /* it already flies on the step it is let go, so what is drawn next has moved */
     CHECK_NEAR(sim->stones.bodies.pos_y[0], FLAT_Y_M - full_charge_mps / sqrtf(2) * SIM_DT_S, 1e-3);
+}
+
+/* a stone takes the thrower's velocity, and one who pushes against the edge has none */
+TEST_F(SmallSims, throw_while_pushing_against_the_edge_is_no_harder) {
+    Sim *sim = &fixture->sim;
+    Entity *hero = &sim->world.ents[add_hero_on_flat_ground(sim)];
+    const float tap_mps = 4 / sqrtf(2);
+    Input west = { .move = { -1, 0 }, .aim = { -1, 0 }, .held[ACT_RUN] = true };
+    hero->pos.x = 1;
+    step_n(sim, &west, SIM_HZ);
+    west.released[ACT_THROW] = true;
+    sim_step(sim, &west);
+    CHECK_NEAR(sim->stones.bodies.vel_x[0], -tap_mps, 1e-2);
+    Input east = { .move = { 1, 0 }, .aim = { 1, 0 } }; /* away from the edge it counts again */
+    east.released[ACT_THROW] = true;
+    sim_step(sim, &east);
+    CHECK_NEAR(sim->stones.bodies.vel_x[1], WALK_MPS + tap_mps, 1e-2);
 }
 
 TEST_F(SmallSims, throw_key_without_a_hero_throws_nothing) {

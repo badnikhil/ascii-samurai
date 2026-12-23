@@ -73,7 +73,6 @@ MUST_CHECK bool glr_init(GlrProcLoader load, GlrConfig config, const GlrFrame *l
 void glr_set_window(int32_t win_w, int32_t win_h); /* letterbox the fb into the drawable */
 void glr_draw(const GlrFrame *frame);
 MUST_CHECK bool glr_read_ppm(const char *path); /* the last offscreen frame */
-const char *glr_renderer(void);                 /* full renderer and version string */
 const char *glr_renderer_short(void);           /* for the HUD: name only */
 const char *glr_gl_version(void);               /* "4.6" */
 float glr_gpu_ms(void);                         /* last available draw time */

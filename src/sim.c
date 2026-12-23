@@ -9,7 +9,8 @@
 #define HERO_RUN_MPS 6.0f
 
 static GroundRect ground_extent_of(const Terrain *terrain);
-static void hero_apply_input(World *world, int32_t hero_entity, const Input *in);
+static void hero_apply_input(World *world, const Terrain *terrain, int32_t hero_entity,
+                             const Input *in);
 static void hero_apply_throw(Stones *stones, const World *world, int32_t hero_entity,
                              const Input *in);
 static Vec2 ground_focus(const Sim *sim);
@@ -98,7 +99,7 @@ void sim_step(Sim *sim, const Input *in) {
     /*  3 atmosphere, clouds */
     /*  4 wind field */
     /*  5 agents decide */
-    hero_apply_input(&sim->world, sim->hero_entity, in);
+    hero_apply_input(&sim->world, &sim->terrain, sim->hero_entity, in);
     hero_apply_throw(&sim->stones, &sim->world, sim->hero_entity, in);
     /*  6 bodies */
     world_step(&sim->world, &sim->terrain, SIM_DT_S);
@@ -176,12 +177,14 @@ static GroundRect ground_extent_of(const Terrain *terrain) {
     return (GroundRect){ 0, 0, tiles_x * GROUND_TILE_CELLS, tiles_y * GROUND_TILE_CELLS };
 }
 
-static void hero_apply_input(World *world, int32_t hero_entity, const Input *in) {
+static void hero_apply_input(World *world, const Terrain *terrain, int32_t hero_entity,
+                             const Input *in) {
     if (hero_entity == SIM_NO_HERO) {
         return;
     }
     Entity *hero = &world->ents[hero_entity];
     entity_set_walk(hero, in->move, in->held[ACT_RUN] ? HERO_RUN_MPS : HERO_WALK_MPS);
+    entity_stop_at_edge(hero, terrain);
     if (in->pressed[ACT_JUMP]) {
         entity_jump(hero);
     }
