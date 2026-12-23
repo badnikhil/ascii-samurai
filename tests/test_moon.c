@@ -271,11 +271,12 @@ TEST(no_rise_or_set_near_the_pole) {
     CHECK(isnan(moon_next_set_day(NEW_MOON_DAY, near_pole_rad)));
 }
 
-/* 0.32 lux is the most a full moon can give (overhead, at perigee: Kyba, Mohar and Posch 2017);
- * at the moon's mean distance, 1.16 times less light, that is 0.27 lux. */
+/* 10^(-0.4 * 3.84) footcandles * 10.764 lux = 0.3133 lux above the air (Krisciunas and Schaefer
+ * 1991), times exp(-0.21) for one air mass. Published for comparison: at most 0.32 lux, at perigee
+ * (Kyba, Mohar and Posch 2017), which is 0.27 at the moon's mean distance. */
 TEST(full_moon_overhead_gives_a_quarter_lux) {
     const float lux = moon_illuminance_lux(0.0f, (float)(0.5 * PI));
-    CHECK_REL(lux, 0.27, 0.15);
+    CHECK_NEAR(lux, 0.254, 0.001);
 }
 
 /* The same paper's typical figure: 0.05 to 0.1 lux at temperate latitudes in summer, where the
@@ -289,11 +290,12 @@ TEST(low_summer_full_moon_gives_a_twentieth_to_a_tenth_lux) {
     }
 }
 
+/* 0.026 * 90 + 4e-9 * 90^4 = 2.602 magnitudes under full moon: 10^(-0.4 * 2.602) = 0.0910. */
 TEST(quarter_moon_gives_a_tenth_of_full_moon_light) {
     const float altitude_rad = 1.0f;
     const float ratio = moon_illuminance_lux((float)(0.5 * PI), altitude_rad) /
                         moon_illuminance_lux(0.0f, altitude_rad);
-    CHECK_NEAR(ratio, 0.09, 0.02);
+    CHECK_NEAR(ratio, 0.0910, 0.0005);
     CHECK_NEAR(moon_illuminance_lux((float)(-0.5 * PI), altitude_rad),
                moon_illuminance_lux((float)(0.5 * PI), altitude_rad), 0.0); /* waning = waxing */
 }

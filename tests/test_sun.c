@@ -20,6 +20,7 @@
 #define OBLIQUITY_DEG 23.44
 #define POST_HEIGHT_M 2.0f
 #define HORIZON_ALTITUDE_DEG (-50.0 / 60.0) /* 34 arcminutes of refraction + 16 of radius */
+#define EQUATOR_LATITUDE_RAD 0.0
 #define ARCTIC_LATITUDE_RAD (80.0 * CELESTIAL_RAD_PER_DEG)
 
 /* Against the real sun the ephemeris has to be right to 0.2 deg and 2 minutes; values with an
@@ -112,6 +113,17 @@ TEST(equinoxes_fall_on_their_calendar_days) {
           0.0f); /* north on 22 September */
     CHECK(sun_declination_rad(SEPTEMBER_EQUINOX_DAY + 1, NOON_S) <
           0.0f); /* south on 24 September */
+}
+
+/* The equinoxes of 2026, 20 March 14:46 UT and 23 September 00:05 UT, are 186.39 days apart; in a
+ * year of 365 instead of 365.2422 days that is 186.26. Half a year would be 182.5: the rest is
+ * the eccentricity of the orbit. */
+TEST(sun_is_north_of_the_equator_for_186_days) {
+    int32_t hours_north = 0;
+    for (int32_t hour = 0; hour < YEAR_DAYS * 24; hour++) {
+        hours_north += sun_declination_rad(1, hour * HOUR_S) > 0.0f;
+    }
+    CHECK_NEAR(hours_north / 24.0, 186.26, 0.1);
 }
 
 TEST(time_carries_across_midnight_and_new_year) {
@@ -241,6 +253,18 @@ TEST(matches_published_days_for_kyoto) {
         CHECK_NEAR(azimuth_deg(n, sunrise), day->sunrise_azimuth_deg, AZIMUTH_TOLERANCE_DEG);
         CHECK_NEAR(azimuth_deg(n, sunset), day->sunset_azimuth_deg, AZIMUTH_TOLERANCE_DEG);
     }
+}
+
+/* On the equator at the June solstice the sun crosses the meridian 23.44 deg north of the zenith.
+ * cos H = sin(-50') / cos(23.44 deg) puts the horizon at 90.908 deg of hour angle: 43636 s of day,
+ * 12 hours and the 7 minutes that refraction and the disc add. */
+TEST(equator_sees_the_june_sun_in_the_north) {
+    Vec3 noon = sun_direction(JUNE_SOLSTICE_DAY, NOON_S, EQUATOR_LATITUDE_RAD);
+    CHECK_NEAR(degrees((double)celestial_altitude_rad(noon)), 90.0 - OBLIQUITY_DEG,
+               EXACT_ANGLE_TOLERANCE_DEG);
+    CHECK_NEAR(noon.x, 0.0, UNIT_LENGTH_TOLERANCE);
+    CHECK(noon.y > 0.0f);
+    CHECK_NEAR(sun_day_length_s(JUNE_SOLSTICE_DAY, EQUATOR_LATITUDE_RAD), 43636.0, 1.0);
 }
 
 TEST(polar_day_and_night_have_no_crossing) {

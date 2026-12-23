@@ -1,10 +1,12 @@
 /* moon: where the moon is in the sky, how much of its disc is lit and how much
  * light it gives, for any calendar instant. Pure functions of time and site
- * latitude: no state, no clock. A mean-motion ephemeris, good to a few degrees:
- * the moon runs round the ecliptic at a constant rate ahead of the sun (the
- * sun module's) and swings 5.1 degrees either side of it. Left out: the
- * eccentricity of its orbit (up to 6.3 degrees in longitude, 11 % in
- * brightness), parallax (up to 1 degree in altitude), refraction, eclipses. */
+ * latitude: no state, no clock. The moon runs round the ecliptic at a constant
+ * rate ahead of the sun (the sun module's) and swings 5.1 degrees either side of
+ * it. Against the real moon it rises, culminates and sets typically 20 and at
+ * worst about 50 minutes off, and rises typically 1.5 and at worst 4.5 degrees
+ * off along the horizon. Left out: the eccentricity of its orbit (6.3 degrees in
+ * longitude, 11 % in brightness) and the sun's pull on it, parallax (up to
+ * 1 degree in altitude), refraction, eclipses. */
 #ifndef MOON_H
 #define MOON_H
 #include <stdint.h>
@@ -22,8 +24,10 @@ double moon_calendar_day(int32_t year, int32_t day_of_year, double day_s);
  * the sine of the altitude, negative when the moon is down. */
 Vec3 moon_direction(double calendar_day, double latitude_rad);
 
-/* Sun-moon-observer angle in (-pi, pi]: pi at new moon, 0 at full moon;
- * positive while waxing, negative while waning. */
+/* Sun-moon-observer angle in (-pi, pi], positive while waxing and negative while
+ * waning. Its size is pi at a new moon and 0 at a full moon that stand on the
+ * ecliptic, and up to 5.1 degrees away from that otherwise; so at new and full
+ * moon the sign flips with a jump of up to 10.3 degrees. */
 float moon_phase_angle_rad(double calendar_day);
 
 /* Lit part of the disc, 0 (new) .. 1 (full). */
@@ -36,9 +40,9 @@ float moon_illuminance_lux(float phase_angle_rad, float altitude_rad);
 /* The first instant after calendar_day, as a calendar day, at which the moon's
  * centre crosses the horizon going up (rise), stands highest, due south or
  * north on the meridian (culmination), or crosses the horizon going down
- * (set). Rise and set are for latitudes within 61 degrees of the equator,
- * where the moon does both every day; NAN nearer the poles when it does not
- * within a day. */
+ * (set). Within 61 degrees of the equator each comes round in under 26 hours.
+ * Nearer the poles the moon can stay up or down for days: rise and set are NAN
+ * when there is none in the 26.7 hours searched. */
 double moon_next_rise_day(double calendar_day, double latitude_rad);
 double moon_next_culmination_day(double calendar_day, double latitude_rad);
 double moon_next_set_day(double calendar_day, double latitude_rad);
