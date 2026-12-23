@@ -81,17 +81,16 @@ static void draw_entities_far_to_near(const ViewScene *scene, const Projection *
 
 /* insertion sort, deepest (largest y) first; MAX_ENTITIES is tens, not thousands */
 static void sort_by_depth(const Entity *ents, int32_t n, float alpha, int32_t *out_order) {
-    int32_t *order = out_order;
     float depth[MAX_ENTITIES];
     for (int32_t i = 0; i < n; i++) {
-        order[i] = i;
+        out_order[i] = i;
         depth[i] = entity_at(&ents[i], alpha).y;
     }
     for (int32_t i = 1; i < n; i++) {
-        for (int32_t j = i; j > 0 && depth[order[j]] > depth[order[j - 1]]; j--) {
-            int32_t swap = order[j];
-            order[j] = order[j - 1];
-            order[j - 1] = swap;
+        for (int32_t j = i; j > 0 && depth[out_order[j]] > depth[out_order[j - 1]]; j--) {
+            int32_t swap = out_order[j];
+            out_order[j] = out_order[j - 1];
+            out_order[j - 1] = swap;
         }
     }
 }

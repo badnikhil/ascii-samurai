@@ -13,11 +13,16 @@
 #define TEST_FB_H 36
 #define TEST_COLS 10
 #define TEST_ROWS 3
-#define CELL_PX 72
+#define CELL_W 6
+#define CELL_H 12
+#define CELL_PX (CELL_W * CELL_H)
+#define INK_COL 3                       /* the one inked cell */
+#define INK_ROW 1
 #define TEST_PPM "build/test-glyph.ppm"
 #define TEST_ATLAS "build/test-atlas.raw"
 
 typedef struct { int32_t lit, outside, wrong; } PixelCount;
+static const Rgb INK = { 10, 20, 30 };
 
 static int32_t test_atlas_file_round_trip(void);
 static int32_t test_gl_glyph_lights_its_cell(void);
@@ -58,14 +63,14 @@ static int32_t test_gl_glyph_lights_its_cell(void) {
     Atlas world = { 0 }, fine = { 0 };
     ViewOut out = { 0 };
     bool opened = false;
-    bool fixture = atlas_init(&world, 6, 12) && atlas_init(&fine, 3, 6) &&
+    bool fixture = atlas_init(&world, CELL_W, CELL_H) && atlas_init(&fine, CELL_W / FINE_SCALE, CELL_H / FINE_SCALE) &&
                    view_out_init(&out, TEST_COLS - 1, TEST_ROWS - 1);
     if (!fixture) {
         CHECK(false, "gl test fixture");
         goto done;
     }
     memset(world.bits + (size_t)('#' - GLYPH_FIRST) * CELL_PX, 255, CELL_PX);   /* '#' = a solid block */
-    grid_put(&out.world, (CellPos){ 3, 1 }, cell_of('#', (Rgb){ 10, 20, 30 }));
+    grid_put(&out.world, (CellPos){ INK_COL, INK_ROW }, cell_of('#', INK));
     PlatformConfig pc = { TEST_FB_W, TEST_FB_H, WINDOW_HIDDEN };
     GlrConfig gc = { TEST_FB_W, TEST_FB_H, out.world.cols, out.world.rows, out.fine.cols, out.fine.rows, true };
     opened = platform_open(pc);
@@ -105,7 +110,7 @@ static bool write_test_atlas(const Atlas *a) {
     return fclose(f) == 0 && ok;
 }
 
-/* counts non-black pixels: all, those outside cell (3, 1), those not in colour (10, 20, 30) */
+/* counts non-black pixels: all, those outside the inked cell, those not in the ink colour */
 static bool count_ppm_pixels(const char *path, PixelCount *out_count) {
     *out_count = (PixelCount){ 0, 0, 0 };
     FILE *f = fopen(path, "rb");
@@ -123,8 +128,10 @@ static bool count_ppm_pixels(const char *path, PixelCount *out_count) {
                 continue;
             }
             out_count->lit++;
-            out_count->outside += x < 18 || x >= 24 || y < 12 || y >= 24;
-            out_count->wrong += r != 10 || g != 20 || b != 30;
+            bool in_cell = x >= INK_COL * CELL_W && x < (INK_COL + 1) * CELL_W && y >= INK_ROW * CELL_H &&
+                           y < (INK_ROW + 1) * CELL_H;
+            out_count->outside += !in_cell;
+            out_count->wrong += r != INK.r || g != INK.g || b != INK.b;
         }
     }
     fclose(f);
