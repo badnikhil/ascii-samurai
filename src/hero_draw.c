@@ -100,14 +100,14 @@ void hero_draw_bones(const HeroGait *gait, const ViewFrame *hers, Grid *grid) {
 
 static Canvas canvas_make(const BodyPose *pose, const ViewFrame *hers, Grid *grid) {
     Canvas canvas = { .frame = hers, .grid = grid };
-    const float cell = 1.0f / FINE_SCALE;
+    const float cell = 1.0f / HERO_SCALE;
     const Vec3 corner = view_unproject(hers, (ScreenPos){ 0, 0, 0 });
     canvas.per_col = vec3_sub(view_unproject(hers, (ScreenPos){ cell, 0, 0 }), corner);
     canvas.per_row = vec3_sub(view_unproject(hers, (ScreenPos){ 0, cell, 0 }), corner);
     canvas.per_depth = vec3_sub(view_unproject(hers, (ScreenPos){ 0, 0, 1 }), corner);
     canvas.metres_per_depth = vec3_len(canvas.per_depth);
-    canvas.cols_per_m = hers->cpm * FINE_SCALE;
-    canvas.rows_per_m = FINE_SCALE * vec2_len((Vec2){ hers->row_per_y_m, hers->row_per_z_m });
+    canvas.cols_per_m = hers->cpm * HERO_SCALE;
+    canvas.rows_per_m = HERO_SCALE * vec2_len((Vec2){ hers->row_per_y_m, hers->row_per_z_m });
     canvas.ball_spacing_m = BALL_SPACING_CELLS * hers->m_per_col * cell;
     canvas.min_radius_m = MIN_HALF_ROWS * cell / hers->rpm;
     canvas.middle_depth_m = view_project(hers, pose->joint[JOINT_PELVIS]).depth_m;
@@ -210,7 +210,7 @@ static void draw_oval(const Canvas *canvas, const Oval *oval) {
                               vec3_scale(oval->axes->up, 1 / oval->half.z) };
     const ScreenPos middle = view_project(f, oval->centre);
     const float reach_m = fmaxf(fmaxf(oval->half.x, oval->half.y), oval->half.z);
-    const float col0 = middle.col * FINE_SCALE, row0 = middle.row * FINE_SCALE;
+    const float col0 = middle.col * HERO_SCALE, row0 = middle.row * HERO_SCALE;
     const float cols = reach_m * canvas->cols_per_m, rows = reach_m * canvas->rows_per_m;
     const int32_t first_col = clip_first(col0 - cols), last_col = clip_last(col0 + cols, g->cols);
     const int32_t first_row = clip_first(row0 - rows), last_row = clip_last(row0 + rows, g->rows);
@@ -277,9 +277,9 @@ static float light_on(const Canvas *canvas, Vec3 normal, float depth_m) {
 static void shade_creases(const Canvas *canvas, Vec3 pelvis) {
     Grid *g = canvas->grid;
     const ScreenPos middle = view_project(canvas->frame, pelvis);
-    const float reach_cells = FIGURE_REACH_M * canvas->frame->cpm * FINE_SCALE;
-    const int32_t col = floor_to_i32(middle.col * FINE_SCALE);
-    const int32_t row = floor_to_i32(middle.row * FINE_SCALE);
+    const float reach_cells = FIGURE_REACH_M * canvas->frame->cpm * HERO_SCALE;
+    const int32_t col = floor_to_i32(middle.col * HERO_SCALE);
+    const int32_t row = floor_to_i32(middle.row * HERO_SCALE);
     const int32_t cols = (int32_t)reach_cells, rows = (int32_t)(reach_cells / CELL_ASPECT);
     const float nearer = CREASE_DEPTH_M / canvas->metres_per_depth * canvas->depth_share;
     for (int32_t r = row - rows < 1 ? 1 : row - rows; r <= row + rows && r < g->rows - 1; r++) {

@@ -59,10 +59,10 @@ const int32_t BODY_OVAL_COUNT = sizeof BODY_OVALS / sizeof BODY_OVALS[0];
 static const BodySlice HIP_SLICES[] = {
     { -0.06f, 0.150f, 0.090f, -0.005f }, { -0.02f, 0.176f, 0.108f, -0.014f },
     { 0.03f, 0.174f, 0.112f, -0.016f },  { 0.09f, 0.150f, 0.100f, -0.010f },
-    { 0.16f, 0.110f, 0.078f, 0.000f },   { 0.21f, 0.098f, 0.072f, 0.004f },
+    { 0.15f, 0.112f, 0.079f, 0.000f }, /* the shirt is tucked in under the sash */
 };
 static const BodySlice CHEST_SLICES[] = {
-    { -0.05f, 0.097f, 0.070f, 0.004f }, { 0.02f, 0.104f, 0.076f, 0.006f },
+    { -0.06f, 0.097f, 0.070f, 0.004f }, { 0.02f, 0.104f, 0.076f, 0.006f },
     { 0.09f, 0.119f, 0.086f, 0.008f },  { 0.15f, 0.121f, 0.084f, 0.004f },
     { 0.19f, 0.086f, 0.064f, 0.000f },  { 0.225f, 0.042f, 0.042f, -0.004f },
 };

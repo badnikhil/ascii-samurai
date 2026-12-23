@@ -18,6 +18,10 @@
 
 struct Sim; /* not its header: a system's header, which sim.h includes, includes this one */
 
+/* The hero's grid is this many times finer than the world grid: 3 makes her characters 2x4 pixels
+ * in cells of 6x12. The one place that says how big they are; with 2 they are those of every other
+ * figure (tools/bake_atlas.py has to know the size, and HERO_CELL_PART in view.c to fit it). */
+#define HERO_SCALE 3
 #define FINE_SCALE 2  /* the figure grid is this many times finer than the world grid */
 #define HEIGHT_ROWS 5 /* scratch of the top-down ground pass: 3 sample rows, 2 rows of posts */
 
@@ -103,9 +107,9 @@ typedef struct { /* inclusive, in cells; empty when right < left */
 
 typedef struct {      /* what a view produces; owned storage, init/free pair */
     Grid world, fine; /* world has one spare column and row for the sub-cell scroll */
-    Grid hero; /* cells like fine's, but it moves with the hero: see view_hero_frame. Write to it
-                * with a depth (grid_put_depth, grid_put_flagged): what has none is
-                * not found, not hidden and not cleared for the next frame */
+    Grid hero; /* HERO_SCALE finer than world, and it moves with the hero: see view_hero_frame.
+                * Write to it with a depth (grid_put_depth, grid_put_flagged): what has none is not
+                * found, not hidden and not cleared for the next frame */
     CellRect hero_ink; /* the part of the hero grid that may hold anything */
     Grid sky;   /* the size of world, but it never scrolls; written by sky_put (sky_view.h) */
     SkyAir air; /* the colours behind it, and the sun and the moon */

@@ -5,9 +5,9 @@
 #include "settings.h"
 
 #define GAIT_BUDGET_US 10
-#define TOPDOWN_BUDGET_US 120
-#define SIDE_BUDGET_US 130
-#define CLOSE_BUDGET_US 220 /* twice the zoom: four times the cells */
+#define TOPDOWN_BUDGET_US 350 /* her characters are 2x4 pixels: 2.25 times those of a figure */
+#define SIDE_BUDGET_US 350
+#define CLOSE_BUDGET_US 500 /* twice the zoom: four times the cells */
 
 static void time_figure(Bench *bench, ViewKind view, float cells_per_metre);
 

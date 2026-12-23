@@ -12,12 +12,12 @@
 
 #define FIGURE_MIN_CELLS 3
 #define GROUND_LINE_COLS 16 /* a stride of the ground line around her feet */
-#define SIGHT_ROUNDS 3 /* more rounds save hardly a row */
+#define SIGHT_ROUNDS 3      /* more rounds save hardly a row */
 #define TOPDOWN_HERO_ROW 0.5f
 /* Where in a cell of her grid the hero's feet are. Not near an edge, or rounding would move her
- * by a cell now and then; and a third of a cell is a whole number of pixels at every cell size
- * there are glyphs for, so she does not sit between two pixels. */
-#define HERO_CELL_PART (1 / 3.0f)
+ * by a cell now and then; and a whole number of pixels at every cell size there are glyphs for, so
+ * she does not sit between two: half of 2x4 and of 4x8. */
+#define HERO_CELL_PART 0.5f
 
 static const View VIEWS[VIEW_KIND_COUNT] = {
     [VIEW_TOPDOWN] = { "topdown", view_topdown_frame, view_topdown_draw, TOPDOWN_HERO_ROW },
@@ -31,14 +31,22 @@ static const struct {
     [FIGURE_WOOD] = { { 120, 78, 44 }, { 176, 124, 74 } },
 };
 
+typedef struct { /* another layer of the picture, seen from the cells of the hero's grid */
+    const Grid *grid;
+    Vec2 first;     /* where on it the middle of her cell (0, 0) lies */
+    float per_cell; /* and how far on the next one */
+    float slack_m;  /* so much nearer than she it has to be to hide her */
+} LayerUnder;
+
 static float ground_line_below_m(const Terrain *t, const ViewFrame *f);
 static void draw_frame(ViewKind kind, const ViewScene *scene, const ViewFrame *frame, ViewOut *out);
 static void move_grid(ViewFrame *f, Vec2 cells);
-static CellPos fine_cell_under_hero_cell(const ViewOut *out);
+static LayerUnder layer_under(const ViewOut *out, const Grid *grid, int32_t scale, float slack_m);
+static inline CellPos cell_under(const LayerUnder *under, CellPos hers);
 static CellRect box_of_ink(const Grid *g);
 static void clear_box(Grid *g, CellRect box);
-static void lay_hero_over_figures(ViewOut *out, CellPos offset);
-static void hide_hero_behind_world(ViewOut *out, CellPos offset);
+static void hide_hero_behind(Grid *hero, CellRect box, LayerUnder under);
+static void lay_hero_over_figures(ViewOut *out);
 static uint32_t air_hash(const SkyAir *air);
 static void resolve_row(Grid world, Grid fine, int32_t row);
 static inline void clear_hidden_fine_cells(Grid fine, CellPos first, float limit_m);
@@ -61,7 +69,8 @@ bool view_out_init(ViewOut *out, int32_t cols, int32_t rows) {
     }
     int32_t fine_cols = out->world.cols * FINE_SCALE, fine_rows = out->world.rows * FINE_SCALE;
     if (!grid_init_with_depth(&out->fine, fine_cols, fine_rows) ||
-        !grid_init_with_depth(&out->hero, fine_cols, fine_rows)) {
+        !grid_init_with_depth(&out->hero, out->world.cols * HERO_SCALE,
+                              out->world.rows * HERO_SCALE)) {
         view_out_free(out);
         return false;
     }
@@ -153,10 +162,10 @@ static uint32_t air_hash(const SkyAir *air) {
 ViewFrame view_hero_frame(const ViewFrame *frame) {
     ViewFrame hero = *frame;
     ScreenPos feet = view_project(frame, frame->focus);
-    float col = grid_snap(feet.col * FINE_SCALE).scroll,
-          row = grid_snap(feet.row * FINE_SCALE).scroll;
+    float col = grid_snap(feet.col * HERO_SCALE).scroll,
+          row = grid_snap(feet.row * HERO_SCALE).scroll;
     move_grid(&hero,
-              (Vec2){ (col - HERO_CELL_PART) / FINE_SCALE, (row - HERO_CELL_PART) / FINE_SCALE });
+              (Vec2){ (col - HERO_CELL_PART) / HERO_SCALE, (row - HERO_CELL_PART) / HERO_SCALE });
     return hero;
 }
 
@@ -216,19 +225,29 @@ static void move_grid(ViewFrame *f, Vec2 cells) {
 }
 
 void view_resolve_occlusion(ViewOut *out) {
-    CellPos offset = fine_cell_under_hero_cell(out);
     out->hero_ink = box_of_ink(&out->hero);
-    lay_hero_over_figures(out, offset);
+    hide_hero_behind(&out->hero, out->hero_ink, layer_under(out, &out->fine, FINE_SCALE, 0));
+    lay_hero_over_figures(out);
     for (int32_t row = 0; row < out->world.rows; row++) {
         resolve_row(out->world, out->fine, row);
     }
-    hide_hero_behind_world(out, offset);
+    hide_hero_behind(&out->hero, out->hero_ink, layer_under(out, &out->world, 1, DEPTH_EPSILON_M));
 }
 
-/* the fine cell under the middle of the hero grid's cell (0, 0) */
-static CellPos fine_cell_under_hero_cell(const ViewOut *out) {
-    Vec2 apart = vec2_scale(vec2_sub(out->scroll, out->hero_scroll), FINE_SCALE);
-    return (CellPos){ floor_to_i32(apart.x + 0.5f), floor_to_i32(apart.y + 0.5f) };
+static LayerUnder layer_under(const ViewOut *out, const Grid *grid, int32_t scale, float slack_m) {
+    const Vec2 apart = vec2_sub(out->scroll, out->hero_scroll);
+    const float per_cell = (float)scale / HERO_SCALE; /* its cells are this much of a hero cell */
+    return (LayerUnder){ grid,
+                         { apart.x * (float)scale + per_cell / 2,
+                           apart.y * (float)scale + per_cell / 2 },
+                         per_cell,
+                         slack_m };
+}
+
+/* the cell of the layer under the middle of a cell of hers; the grid may not contain it */
+static inline CellPos cell_under(const LayerUnder *under, CellPos hers) {
+    return (CellPos){ floor_to_i32(under->first.x + (float)hers.col * under->per_cell),
+                      floor_to_i32(under->first.y + (float)hers.row * under->per_cell) };
 }
 
 /* PERF: she fills a small part of her grid, so it is searched once, a row at a time in a loop that
@@ -266,49 +285,41 @@ static void clear_box(Grid *g, CellRect box) {
     }
 }
 
-/* Where she is nearer she takes the figure cell: it keeps no glyph but her depth, which makes
- * resolve_row clear the world behind her. */
-static void lay_hero_over_figures(ViewOut *out, CellPos offset) {
-    Grid hero = out->hero, fine = out->fine;
-    CellRect box = out->hero_ink;
+/* All of her cells are hidden before any is laid over the figures: several share a figure cell, and
+ * one that had already taken it would hide the others. */
+static void hide_hero_behind(Grid *hero, CellRect box, LayerUnder under) {
+    const Grid grid = *under.grid;
     for (int32_t row = box.top; row <= box.bottom; row++) {
         for (int32_t col = box.left; col <= box.right; col++) {
-            int32_t i = col + row * hero.cols;
-            if (hero.depth_m[i] >= DEPTH_FAR_M) {
+            const int32_t i = col + row * hero->cols;
+            const CellPos at = cell_under(&under, (CellPos){ col, row });
+            if (hero->depth_m[i] >= DEPTH_FAR_M || !grid_contains(&grid, at)) {
                 continue;
             }
-            CellPos under = { col + offset.col, row + offset.row };
-            if (!grid_contains(&fine, under)) {
-                continue;
+            if (hero->depth_m[i] > grid.depth_m[at.col + at.row * grid.cols] + under.slack_m) {
+                clear_cell(*hero, i);
             }
-            int32_t j = under.col + under.row * fine.cols;
-            if (fine.depth_m[j] < hero.depth_m[i]) {
-                clear_cell(hero, i);
-                continue;
-            }
-            clear_cell(fine, j);
-            fine.depth_m[j] = hero.depth_m[i];
         }
     }
 }
 
-static void hide_hero_behind_world(ViewOut *out, CellPos offset) {
-    Grid hero = out->hero, world = out->world;
-    CellRect box = out->hero_ink;
+/* What is left of her takes the figure cells under it: they keep no glyph but her nearest depth,
+ * which makes resolve_row clear the world behind her. */
+static void lay_hero_over_figures(ViewOut *out) {
+    const Grid hero = out->hero, fine = out->fine;
+    const CellRect box = out->hero_ink;
+    const LayerUnder under = layer_under(out, &out->fine, FINE_SCALE, 0);
     for (int32_t row = box.top; row <= box.bottom; row++) {
         for (int32_t col = box.left; col <= box.right; col++) {
-            int32_t i = col + row * hero.cols;
-            if (hero.depth_m[i] >= DEPTH_FAR_M) {
+            const float depth_m = hero.depth_m[col + row * hero.cols];
+            const CellPos at = cell_under(&under, (CellPos){ col, row });
+            if (depth_m >= DEPTH_FAR_M || !grid_contains(&fine, at)) {
                 continue;
             }
-            CellPos under = { (col + offset.col) / FINE_SCALE, (row + offset.row) / FINE_SCALE };
-            if (!grid_contains(&world, under)) {
-                continue;
-            }
-            float world_m = world.depth_m[under.col + under.row * world.cols];
-            if (hero.depth_m[i] > world_m + DEPTH_EPSILON_M) {
-                clear_cell(hero, i);
-            }
+            const int32_t j = at.col + at.row * fine.cols;
+            const float hers_m = fine.cells[j].glyph == GLYPH_NONE ? fine.depth_m[j] : DEPTH_FAR_M;
+            clear_cell(fine, j);
+            fine.depth_m[j] = fminf(hers_m, depth_m);
         }
     }
 }

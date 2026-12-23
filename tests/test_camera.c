@@ -318,12 +318,14 @@ TEST_F(Play, view_switch_leaves_her_where_she_is_and_then_glides_to_her_row) {
     OnScreen at_once = hero_on_screen(fixture, 0);
     CHECK_NEAR(at_once.left, before.left, 0.5f);
     /* the side view draws the ground she stands on a row of the world lower */
-    CHECK_NEAR(at_once.bottom, before.bottom + FINE_SCALE, 0.5f);
+    CHECK_NEAR(at_once.bottom, before.bottom + HERO_SCALE, 0.75f);
     play(fixture, LONG_STEPS);
     OnScreen after = hero_on_screen(fixture, 1);
     CHECK_NEAR(after.left, before.left, EPS_CELLS);
-    /* from half way down to 0.72 of the way and that row, in whole rows, 2 fine cells each */
-    CHECK_NEAR(after.bottom - before.bottom, FINE_SCALE * ((0.72f - 0.5f) * SCREEN_ROWS + 1), 2);
+    /* from half way down to 0.72 of the way and that row, in whole rows, HERO_SCALE of her cells
+     * each */
+    CHECK_NEAR(after.bottom - before.bottom, HERO_SCALE * ((0.72f - 0.5f) * SCREEN_ROWS + 1),
+               HERO_SCALE);
 }
 
 /* the cells of the ground stay where they are on the screen, only what they show changes */
@@ -429,8 +431,8 @@ static OnScreen hero_on_screen(Play *p, float alpha) {
         }
     }
     CHECK(bottom >= 0);
-    return (OnScreen){ (float)left - p->out.hero_scroll.x * FINE_SCALE,
-                       (float)bottom - p->out.hero_scroll.y * FINE_SCALE };
+    return (OnScreen){ (float)left - p->out.hero_scroll.x * HERO_SCALE,
+                       (float)bottom - p->out.hero_scroll.y * HERO_SCALE };
 }
 
 static void check_stands_still_on_the_screen(Play *p, Vec2 direction) {

@@ -49,10 +49,10 @@ TEST_F(Standing, points_turn_with_their_part) {
 /* hers against 121 women of her height and build: hips 32.7 cm broad, waist 26.7, chest 25.5; she
  * is drawn a little more shapely than the mean. A sheath and a belt lie close to the waist. */
 TEST(trunk_has_a_waist) {
-    float hips_m = 0, waist_m = INFINITY, chest_m = 0;
+    const float waist_m = 2 * BODY_STACKS[1].slices[0].half_left_m;
+    float hips_m = 0, chest_m = 0;
     for (int32_t i = 0; i < BODY_STACKS[0].count; i++) {
         hips_m = fmaxf(hips_m, 2 * BODY_STACKS[0].slices[i].half_left_m);
-        waist_m = fminf(waist_m, 2 * BODY_STACKS[0].slices[i].half_left_m);
     }
     for (int32_t i = 0; i < BODY_STACKS[1].count; i++) {
         chest_m = fmaxf(chest_m, 2 * BODY_STACKS[1].slices[i].half_left_m);

@@ -10,7 +10,7 @@
 #define SCREEN_COLS 120
 #define SCREEN_ROWS 60
 #define CPM 16.0f
-#define ROWS_PER_M 16.0f /* her cells: CPM / 2 x FINE_SCALE */
+#define ROWS_PER_M 24.0f /* her cells: CPM / 2 x HERO_SCALE */
 #define TALL_M 1.65f
 
 typedef struct {
@@ -53,9 +53,9 @@ TEST_F(Portrait, she_stands_on_the_ground_line_of_the_side_view) {
         ground_level(&fixture->sim, ground_m);
         draw_her(fixture, VIEW_SIDE, (Vec3){ 60, 50, ground_m }, 0);
         const ScreenPos surface = view_project(&fixture->frame, (Vec3){ 60, 50, ground_m });
-        const float line = (floorf(surface.row) + 1 - fixture->frame.scroll.y) * FINE_SCALE;
+        const float line = (floorf(surface.row) + 1 - fixture->frame.scroll.y) * HERO_SCALE;
         const float soles =
-            (float)(ink_box(&fixture->out.hero).bottom + 1) - fixture->hers.scroll.y * FINE_SCALE;
+            (float)(ink_box(&fixture->out.hero).bottom + 1) - fixture->hers.scroll.y * HERO_SCALE;
         CHECK_NEAR(soles, line, 0.75);
     }
 }
@@ -139,7 +139,7 @@ TEST_F(Portrait, what_is_off_the_grid_is_not_drawn) {
     draw_her(fixture, VIEW_SIDE, (Vec3){ 60, 50, 0 }, 0);
     Grid *grid = &fixture->out.hero;
     const int32_t whole = ink_cells(grid);
-    const float width_m = (float)grid->cols / FINE_SCALE / CPM;
+    const float width_m = (float)grid->cols / HERO_SCALE / CPM;
     const float height_m = (float)grid->rows / ROWS_PER_M;
     const Vec3 corners[] = { { 60, 0, 0.8f + height_m }, { 60 - width_m, 0, 0.8f + height_m } };
     for (int32_t i = 0; i < 2;
@@ -210,9 +210,9 @@ static int32_t ink_cells(const Grid *grid) {
 static int32_t cells_to_the_right(const Portrait *p, float height_m) {
     const Grid *grid = &p->out.hero;
     const int32_t row =
-        floor_to_i32(view_project(&p->hers, (Vec3){ 60, 50, height_m }).row * FINE_SCALE);
+        floor_to_i32(view_project(&p->hers, (Vec3){ 60, 50, height_m }).row * HERO_SCALE);
     const float middle_m = p->sim.gait.body.joint[JOINT_PELVIS].x;
-    int32_t col = floor_to_i32(view_project(&p->hers, (Vec3){ middle_m, 50, 0 }).col * FINE_SCALE);
+    int32_t col = floor_to_i32(view_project(&p->hers, (Vec3){ middle_m, 50, 0 }).col * HERO_SCALE);
     int32_t ink = 0;
     while (grid->cells[col - ink + row * grid->cols].glyph != GLYPH_NONE) {
         ink++;
@@ -222,7 +222,7 @@ static int32_t cells_to_the_right(const Portrait *p, float height_m) {
 
 static CellPos cell_of_joint(const Portrait *p, Joint joint) {
     const ScreenPos at = view_project(&p->hers, p->sim.gait.body.joint[joint]);
-    return (CellPos){ floor_to_i32(at.col * FINE_SCALE), floor_to_i32(at.row * FINE_SCALE) };
+    return (CellPos){ floor_to_i32(at.col * HERO_SCALE), floor_to_i32(at.row * HERO_SCALE) };
 }
 
 static float depth_at(const Grid *grid, CellPos at) {
