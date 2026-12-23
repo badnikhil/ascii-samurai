@@ -402,6 +402,9 @@ static void draw_hud(App *app) {
     if (app->scene.def->debug_layers & DEBUG_LAYER_WIND) {
         scene_panel_wind_line(&app->scene, &app->hud);
     }
+    if (app->scene.map) {
+        scene_panel_map(&app->scene, &app->out, &app->hud);
+    }
 }
 
 static bool parse_hud_mode(const char *name, HudMode *out_mode) {

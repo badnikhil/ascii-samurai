@@ -14,7 +14,19 @@
 static const char DEBUG_KEYS_TEXT[] =
     "P pause   . one step   , slow motion   [ ] hour   - = day   T time x1 / x60 / x600";
 
+/* the legend of the map, at the right edge */
+#define LEGEND_COLS 22
+#define LEGEND_ROW 2
+#define LEGEND_TEXT_COL 6 /* after the colour or the number */
+static const Rgb LEGEND_TEXT = { 235, 228, 208 };
+static const Rgb PLACE_NUMBER = { 255, 255, 255 };
+static const Biome LEGEND[] = { BIOME_MEADOW, BIOME_FOREST, BIOME_BAMBOO, BIOME_WETLAND,
+                                BIOME_BEACH,  BIOME_ROCK,   BIOME_RIVER,  BIOME_POND,
+                                BIOME_PATH,   BIOME_VILLAGE };
+enum { LEGEND_BIOMES = sizeof LEGEND / sizeof LEGEND[0] };
+
 static float height_deg(Vec3 direction);
+static void number_text(Grid *hud, CellPos at, int32_t place);
 
 void scene_panel_info(const Scene *s, HudInfo *info) {
     const Sim *sim = &s->sim;
@@ -80,6 +92,38 @@ void scene_panel_wind_line(const Scene *s, Grid *hud) {
              (double)(here_mps * at_2_m), (double)(here_mps * at_half_m));
     int32_t col = (hud->cols - (int32_t)strlen(line)) / 2;
     grid_text(hud, (CellPos){ col, 0 }, line, HUD_GOOD);
+}
+
+void scene_panel_map(const Scene *s, const ViewOut *out, Grid *hud) {
+    const Biomes *biomes = &s->sim.biomes;
+    if (!biomes->biome) {
+        return;
+    }
+    const HudBox box = { hud->cols - LEGEND_COLS - 1, LEGEND_ROW, LEGEND_COLS,
+                         LEGEND_BIOMES + PLACE_COUNT + 3 };
+    hud_panel(hud, box, "map");
+    int32_t row = box.row + 1;
+    for (int32_t i = 0; i < LEGEND_BIOMES; i++, row++) {
+        const Cell colour = cell_glyph(GLYPH_BLOCK_8, ground_map_colour(LEGEND[i]));
+        grid_put(hud, (CellPos){ box.col + 2, row }, colour);
+        grid_put(hud, (CellPos){ box.col + 3, row }, colour);
+        grid_text(hud, (CellPos){ box.col + LEGEND_TEXT_COL, row }, BIOME_NAMES[LEGEND[i]],
+                  LEGEND_TEXT);
+    }
+    row++;
+    for (int32_t i = 0; i < PLACE_COUNT; i++, row++) {
+        const Vec2 at = scene_map_point(s, out, biomes->places[i].at_m);
+        number_text(
+            hud,
+            (CellPos){ (int32_t)(at.x * (float)hud->cols), (int32_t)(at.y * (float)hud->rows) }, i);
+        number_text(hud, (CellPos){ box.col + 3, row }, i);
+        grid_text(hud, (CellPos){ box.col + LEGEND_TEXT_COL, row }, PLACE_NAMES[i], LEGEND_TEXT);
+    }
+}
+
+static void number_text(Grid *hud, CellPos at, int32_t place) {
+    const char text[] = { (char)('1' + place), '\0' };
+    grid_text(hud, at, text, PLACE_NUMBER);
 }
 
 static float height_deg(Vec3 direction) {
