@@ -1,5 +1,6 @@
 #include "terrain_draw.h"
 
+#include <float.h>
 #include <math.h>
 
 #include "ground_look.h"
@@ -9,6 +10,7 @@
 #define HIDDEN_VALLEY_M 1.5f /* land that comes back into sight after this has a ridge before */
 #define PROFILE_EVERY_M 4    /* a line along the land where y is a multiple of this .. */
 #define PROFILE_M 2.5f       /* .. broken into pieces of about this length */
+#define PROFILE_CPM 16.0f    /* longer when the zoom is wider than this */
 #define PROFILE_ABOVE 0.47f  /* noise */
 #define TUFTS_TO_M 10.0f     /* farther behind the cut nothing single can be seen on the land */
 #define TUFT_SHARE 0.12f
@@ -19,6 +21,7 @@
 #define WEST_TONES 5.0f
 #define STEEP_TONES 5.0f
 #define LEVEL_TONE 2.0f
+#define TONE_STEPS 256 /* in fixed point */
 #define NO_CELL (-1)
 #define NO_EDGE INT32_MIN
 #define LEVEL_LINE ('_' - GLYPH_FIRST) /* its ink spans the cell along the lower edge */
@@ -56,14 +59,26 @@ typedef struct {
     int32_t paper[GROUND_LOOK_COLS]; /* what it is made of */
 } SideColumns;
 
-typedef struct { /* where columns lie between the posts, with one column more on each side */
-    int32_t count, west[GROUND_LOOK_COLS + 2];
-    float part[GROUND_LOOK_COLS + 2]; /* 0..1 of the way to the post east of it */
-} PostsOfColumns;
+typedef struct { /* columns that lie between the same two posts, `west` and the one east of it */
+    int32_t first, end, west;
+    float lowest_m; /* the lowest of the highest things so far in them */
+} PostGap;
+
+typedef struct { /* one row of posts behind the cut, for some columns */
+    float y;
+    const float *part;   /* see find_gaps */
+    const float *pieces; /* noise: above PROFILE_ABOVE a line runs along the land */
+    uint32_t key; /* for its random numbers; these are the shares of them, see random_below: */
+    uint32_t paler_below;             /* of cells that are drawn as if a metre farther off */
+    uint32_t dots_below, tufts_below; /* of single things on turf */
+    const FlaggedCell (*looks)[BEHIND_MARKS], (*paler)[BEHIND_MARKS]; /* [paper][mark] */
+} PostRow;
 
 typedef struct { /* a point of the land behind the cut and how it climbs there, per metre */
     Vec3 at;
     float to_east, to_north;
+    uint32_t key;     /* for this place's own random numbers */
+    bool has_profile; /* one of the lines along the land runs here */
 } LandBehind;
 
 static int32_t cut_top(const SidePass *pass);
@@ -75,14 +90,17 @@ static const CutCode *codes_of(const SidePass *pass, const SideColumns *c, int32
 static void put_row(const SidePass *pass, const SideColumns *c, int32_t row, const int32_t *cells);
 static void draw_cut_line(const SidePass *pass, const SideColumns *c);
 static void draw_land_behind(const SidePass *pass, SideColumns *c);
-static void lay_heights_behind(const Terrain *t, const PostsOfColumns *at, float y,
-                               float *out_heights);
-static PostsOfColumns posts_of(const SidePass *pass, const SideColumns *c);
-static float slope_to_east(const Terrain *t, const PostsOfColumns *at, int32_t i, float y);
-static void rise_to(const SidePass *pass, SideColumns *c, int32_t i, LandBehind land);
-static int32_t mark_behind(uint32_t bits, float near, float tone);
+static int32_t find_gaps(const SidePass *pass, const SideColumns *c, PostGap *out_gaps,
+                         float *out_part);
+static void draw_gap(const SidePass *pass, SideColumns *c, PostGap *gap, const PostRow *row);
+static PostRow post_row_at(const SidePass *pass, float y, const float *part, const float *pieces);
+static void rise_to(const SidePass *pass, SideColumns *c, int32_t i, const PostRow *row,
+                    LandBehind land);
+static void fill_behind(const SidePass *pass, const SideColumns *c, int32_t i, const PostRow *row,
+                        LandBehind land, int32_t top);
+static uint32_t random_below(float share);
 static void draw_crest(const SidePass *pass, const SideColumns *c, int32_t i);
-static bool is_on_profile(const SidePass *pass, Vec3 at);
+static void lay_profile(const SidePass *pass, const SideColumns *c, float y, float *out_noise);
 static void put_line(const SidePass *pass, CellPos at, float depth_m, Cell line);
 static void fill_half_row(const SidePass *pass, CellPos from, int32_t top_row, float depth_m);
 static FlaggedCell look_behind(const SidePass *pass, float behind_m, int32_t paper, int32_t mark);
@@ -276,8 +294,6 @@ static void draw_cut_line(const SidePass *pass, const SideColumns *c) {
  * compare before any projection. */
 static void draw_land_behind(const SidePass *pass, SideColumns *c) {
     const float near_y = ceilf(pass->frame->focus.y), far_y = pass->frame->slab_far_y_m;
-    float rows[2][GROUND_LOOK_COLS + 2], *nearer = rows[0], *here = rows[1];
-    const PostsOfColumns at = posts_of(pass, c);
     const float sea_level_m = pass->terrain->sea_level_m;
     for (int32_t i = 0; i < c->count; i++) { /* land under water behind the cut is not seen */
         if (c->surface_m[i] < sea_level_m) {
@@ -285,122 +301,155 @@ static void draw_land_behind(const SidePass *pass, SideColumns *c) {
             c->top_row[i] = floor_to_i32(row_of(pass->frame, sea_level_m));
         }
     }
-    lay_heights_behind(pass->terrain, &at, near_y - 1, nearer);
+    PostGap gaps[GROUND_LOOK_COLS];
+    float part[GROUND_LOOK_COLS];
+    const int32_t gap_count = find_gaps(pass, c, gaps, part);
     for (float y = near_y; y <= far_y; y++) {
-        lay_heights_behind(pass->terrain, &at, y, here);
-        for (int32_t i = 0; i < c->count; i++) {
-            if (here[i + 1] > c->highest_m[i]) {
-                rise_to(pass, c, i,
-                        (LandBehind){ { c->x[i], y, here[i + 1] },
-                                      slope_to_east(pass->terrain, &at, i + 1, y),
-                                      here[i + 1] - nearer[i + 1] });
-            }
+        float pieces[GROUND_LOOK_COLS] = { 0 };
+        if ((int32_t)y % PROFILE_EVERY_M == 0) {
+            lay_profile(pass, c, y, pieces);
         }
-        float *recycled = nearer;
-        nearer = here;
-        here = recycled;
+        const PostRow row = post_row_at(pass, y, part, pieces);
+        for (int32_t i = 0; i < gap_count; i++) {
+            draw_gap(pass, c, &gaps[i], &row);
+        }
     }
     for (int32_t i = 0; i < c->count; i++) {
         draw_crest(pass, c, i);
     }
 }
 
-/* Along the row of posts at y, a whole number of metres, so that the height is linear between two
- * posts. PERF: the whole side view 0.20 -> 0.17 ms against calling terrain_height. */
-static void lay_heights_behind(const Terrain *t, const PostsOfColumns *at, float y,
-                               float *out_heights) {
-    const int32_t post = (int32_t)clampf(y, 0, (float)(t->posts_y - 1));
-    const float *posts = t->height + (ptrdiff_t)post * t->posts_x;
-    for (int32_t i = 0; i < at->count; i++) {
-        const float west = posts[at->west[i]], east = posts[at->west[i] + 1];
-        out_heights[i] = west + (east - west) * at->part[i];
+/* returns how many; out_part: 0..1, where each column lies on the way to the post east of it */
+static int32_t find_gaps(const SidePass *pass, const SideColumns *c, PostGap *out_gaps,
+                         float *out_part) {
+    int32_t gaps = 0;
+    for (int32_t i = 0; i < c->count; i++) {
+        const float x = terrain_clamp(c->x[i], pass->terrain->last_x_m);
+        const int32_t west = (int32_t)x;
+        out_part[i] = x - (float)west;
+        if (gaps == 0 || out_gaps[gaps - 1].west != west) {
+            out_gaps[gaps++] = (PostGap){ i, i, west, c->highest_m[i] };
+        }
+        PostGap *gap = &out_gaps[gaps - 1];
+        gap->end = i + 1;
+        gap->lowest_m = fminf(gap->lowest_m, c->highest_m[i]);
+    }
+    return gaps;
+}
+
+/* PERF: between two posts no land is higher than the higher one, so most gaps are done with one
+ * compare; with the early way out of rise_to 0.30 -> 0.27 ms for the side view of a meadow. */
+static void draw_gap(const SidePass *pass, SideColumns *c, PostGap *gap, const PostRow *row) {
+    const Terrain *t = pass->terrain;
+    const int32_t post = (int32_t)clampf(row->y, 0, (float)(t->posts_y - 1));
+    const float *posts = t->height + (ptrdiff_t)post * t->posts_x + gap->west;
+    if (posts[0] <= gap->lowest_m && posts[1] <= gap->lowest_m) {
+        return;
+    }
+    const float *south = post > 0 ? posts - t->posts_x : posts;
+    const float rise = posts[1] - posts[0], south_rise = south[1] - south[0];
+    /* blended from the slopes at the two posts, or the light would jump at every post */
+    const float slope_west = gap->west > 0 ? (posts[1] - posts[-1]) / 2 : rise;
+    const float slope_east = gap->west + 2 < t->posts_x ? (posts[2] - posts[0]) / 2 : rise;
+    const uint32_t first_col = (uint32_t)(pass->frame->origin_col + c->col);
+    gap->lowest_m = FLT_MAX;
+    for (int32_t i = gap->first; i < gap->end; i++) {
+        const float part = row->part[i], land_m = posts[0] + rise * part;
+        if (land_m > c->highest_m[i]) {
+            rise_to(pass, c, i, row,
+                    (LandBehind){ .at = { c->x[i], row->y, land_m },
+                                  .to_east = lerpf(slope_west, slope_east, part),
+                                  .to_north = land_m - (south[0] + south_rise * part),
+                                  .key = hash_u32(row->key + first_col + (uint32_t)i),
+                                  .has_profile = row->pieces[i] > PROFILE_ABOVE });
+        }
+        gap->lowest_m = c->highest_m[i] < gap->lowest_m ? c->highest_m[i] : gap->lowest_m;
     }
 }
 
-static PostsOfColumns posts_of(const SidePass *pass, const SideColumns *c) {
-    PostsOfColumns at;
-    at.count = c->count + 2;
-    for (int32_t i = 0; i < at.count; i++) {
-        const float x = look_x(&pass->lattice, pass->frame->origin_col + c->col - 1 + i);
-        const float on_ground = terrain_clamp(x, pass->terrain->last_x_m);
-        at.west[i] = (int32_t)on_ground;
-        at.part[i] = on_ground - (float)at.west[i];
-    }
-    return at;
+static PostRow post_row_at(const SidePass *pass, float y, const float *part, const float *pieces) {
+    const float behind_m = y - pass->frame->focus.y;
+    /* none far off, or a hill looks like a sky of stars */
+    const float near = 1 - behind_m / TUFTS_TO_M;
+    const int32_t far_m = (int32_t)behind_m < BEHIND_MAX_M ? (int32_t)behind_m : BEHIND_MAX_M - 1;
+    return (PostRow){ .y = y,
+                      .part = part,
+                      .pieces = pieces,
+                      .key = hash_u32((uint32_t)y + SALT_BEHIND * HASH_SALT_MUL),
+                      .paler_below = random_below(behind_m - (float)far_m),
+                      .dots_below = random_below(DOT_SHARE * near),
+                      .tufts_below = random_below((DOT_SHARE + TUFT_SHARE) * near),
+                      .looks = pass->behind->cells[far_m],
+                      .paler = pass->behind->cells[far_m + 1] };
 }
 
-/* blended from the slopes at the two posts, or the light would jump at every post */
-static float slope_to_east(const Terrain *t, const PostsOfColumns *at, int32_t i, float y) {
-    const int32_t post = (int32_t)clampf(y, 0, (float)(t->posts_y - 1)), west = at->west[i];
-    const float *posts = t->height + (ptrdiff_t)post * t->posts_x;
-    const int32_t before = west > 0 ? west - 1 : 0;
-    const int32_t after = west + 2 < t->posts_x ? west + 2 : west + 1;
-    const float at_west = (posts[west + 1] - posts[before]) / 2;
-    const float at_east = (posts[after] - posts[west]) / 2;
-    return lerpf(at_west, at_east, at->part[i]);
-}
-
-/* fills column i with land up to the point `land` */
-static void rise_to(const SidePass *pass, SideColumns *c, int32_t i, LandBehind land) {
-    const ViewFrame *f = pass->frame;
-    Grid *g = pass->grid;
-    const int32_t col = c->col + i, edge = edge_of(f, land.at.z);
-    const uint32_t key = hash2_u32(f->origin_col + col, (int32_t)land.at.y, SALT_BEHIND);
-    const float slope = sqrtf(land.to_east * land.to_east + land.to_north * land.to_north);
-    const GroundPlace place = { land.at.z - pass->terrain->sea_level_m,
-                                slope + (unit_from_u32(key) - 0.5f) * FRAY_SLOPE, 0 };
-    const int32_t paper = far_paper(ground_material_at(place));
-    const float behind_m = land.at.y - f->focus.y;
-    /* only on turf, and none far off, or a hill looks like a sky of stars */
-    const float near = paper == GROUND_TURF ? 1 - behind_m / TUFTS_TO_M : 0;
-    const float tone = LEVEL_TONE + WEST_TONES * land.to_east + STEEP_TONES * land.to_north;
+/* Fills column i with land up to the point `land`. Often that is less than a row higher than the
+ * land before it, and then there is nothing to fill. */
+static void rise_to(const SidePass *pass, SideColumns *c, int32_t i, const PostRow *row,
+                    LandBehind land) {
+    const int32_t edge = edge_of(pass->frame, land.at.z), top = full_row_under(edge);
     if (land.at.y - c->last_y[i] > HIDDEN_VALLEY_M) {
         draw_crest(pass, c, i);
     }
-    const int32_t top = full_row_under(edge);
+    if (top < c->top_row[i]) {
+        const float slope = sqrtf(land.to_east * land.to_east + land.to_north * land.to_north);
+        const GroundPlace place = { land.at.z - pass->terrain->sea_level_m,
+                                    slope + (unit_from_u32(land.key) - 0.5f) * FRAY_SLOPE, 0 };
+        c->paper[i] = far_paper(ground_material_at(place));
+        fill_behind(pass, c, i, row, land, top);
+        c->top_row[i] = top;
+    }
+    c->highest_m[i] = land.at.z;
+    c->edge[i] = edge;
+    c->last_y[i] = land.at.y;
+    if (land.has_profile) {
+        const Cell line = row->looks[c->paper[i]][BEHIND_PROFILE].cell;
+        const int32_t col = FINE_SCALE * (c->col + i);
+        put_line(pass, (CellPos){ col, edge - 1 }, land.at.y, line);
+        put_line(pass, (CellPos){ col + 1, edge - 1 }, land.at.y, line);
+    }
+}
+
+/* The rows from `top` to those that are full already. Each cell takes its next colour at a moment
+ * of its own, or all the land would turn a shade paler in the same frame, once for every metre she
+ * walks.
+ * PERF: the random bits are compared as numbers, no float is made per cell. */
+static void fill_behind(const SidePass *pass, const SideColumns *c, int32_t i, const PostRow *row,
+                        LandBehind land, int32_t top) {
+    Grid *g = pass->grid;
+    const float tone = LEVEL_TONE + WEST_TONES * land.to_east + STEEP_TONES * land.to_north;
+    const int32_t tone_steps = (int32_t)(clampf(tone, 0, BEHIND_TONES - 1) * TONE_STEPS);
+    const bool is_turf = c->paper[i] == GROUND_TURF;
+    const uint32_t tufts_below = is_turf ? row->tufts_below : 0;
+    const uint32_t dots_below = is_turf ? row->dots_below : 0;
+    const FlaggedCell *looks = row->looks[c->paper[i]], *paler = row->paler[c->paper[i]];
+    const uint32_t key = land.key + (uint32_t)pass->frame->origin_row;
     const int32_t last = c->top_row[i] < g->rows ? c->top_row[i] : g->rows;
-    for (int32_t row = top < 0 ? 0 : top; row < last; row++) {
-        /* Each cell takes its next colour at a moment of its own, or all the land would turn a
-         * shade paler in the same frame, once for every metre she walks. */
-        const uint32_t bits = hash_u32(key + (uint32_t)(f->origin_row + row));
-        const FlaggedCell cell = look_behind(pass, behind_m + unit_from_u32(bits), paper,
-                                             mark_behind(~bits, near, tone));
-        const int32_t at = col + row * g->cols;
+    for (int32_t at_row = top < 0 ? 0 : top; at_row < last; at_row++) {
+        const uint32_t bits = hash_u32(key + (uint32_t)at_row), other_bits = ~bits;
+        int32_t mark = (tone_steps + (int32_t)(bits & (TONE_STEPS - 1))) / TONE_STEPS;
+        mark = other_bits < tufts_below ? BEHIND_TUFT : mark;
+        mark = other_bits < dots_below ? BEHIND_DOT : mark;
+        const FlaggedCell cell = (bits < row->paler_below ? paler : looks)[mark];
+        const int32_t at = c->col + i + at_row * g->cols;
         g->cells[at] = cell.cell;
         g->flags[at] = cell.flags;
         g->depth_m[at] = land.at.y;
     }
-    c->highest_m[i] = land.at.z;
-    c->top_row[i] = top < c->top_row[i] ? top : c->top_row[i];
-    c->edge[i] = edge;
-    c->last_y[i] = land.at.y;
-    c->paper[i] = paper;
-    if (is_on_profile(pass, land.at)) {
-        const Cell line = look_behind(pass, behind_m, paper, BEHIND_PROFILE).cell;
-        put_line(pass, (CellPos){ FINE_SCALE * col, edge - 1 }, land.at.y, line);
-        put_line(pass, (CellPos){ FINE_SCALE * col + 1, edge - 1 }, land.at.y, line);
-    }
 }
 
-/* near by single tufts and stones, then only light and shade */
-static int32_t mark_behind(uint32_t bits, float near, float tone) {
-    const float chance = unit_from_u32(bits);
-    if (chance < DOT_SHARE * near) {
-        return BEHIND_DOT;
-    }
-    if (chance < (DOT_SHARE + TUFT_SHARE) * near) {
-        return BEHIND_TUFT;
-    }
-    const float scatter = (float)(bits & 0xff) / 256;
-    return (int32_t)clampf(tone + scatter, 0, BEHIND_TONES - 1);
+/* all random numbers below it are that share of them */
+static uint32_t random_below(float share) {
+    return (uint32_t)(clampf(share, 0, UNIT_MAX) * (float)(1 << UNIT_BITS)) << (32 - UNIT_BITS);
 }
 
 /* The lines run along the land from west to east every few metres, as the furrows of a field would,
- * so they rise and fall with it and lie closer where it is farther off or flatter. */
-static bool is_on_profile(const SidePass *pass, Vec3 at) {
-    const float scale = pass->frame->cpm < 16 ? 16 / pass->frame->cpm : 1;
-    return (int32_t)at.y % PROFILE_EVERY_M == 0 &&
-           noise2(at.x / (PROFILE_M * scale), at.y, SALT_PROFILE) > PROFILE_ABOVE;
+ * so they rise and fall with it and lie closer where it is farther off or flatter. The noise says
+ * where there is a piece of one. */
+static void lay_profile(const SidePass *pass, const SideColumns *c, float y, float *out_noise) {
+    const float cells = PROFILE_M * fmaxf(pass->frame->cpm, PROFILE_CPM); /* long */
+    noise2_row(out_noise, c->count,
+               (NoiseRow){ c->x[0] * pass->frame->cpm / cells, y, 1 / cells, SALT_PROFILE });
 }
 
 /* the line along the upper edge of the land that column i shows last */
@@ -452,7 +501,7 @@ static float row_of(const ViewFrame *f, float height_m) {
 }
 
 static int32_t edge_of(const ViewFrame *f, float height_m) {
-    return floor_to_i32(row_of(f, height_m) * FINE_SCALE + 0.5f);
+    return floor_to_i32((f->origin.z - height_m) * f->row_per_z_m * FINE_SCALE + 0.5f);
 }
 
 static int32_t full_row_under(int32_t edge) {
