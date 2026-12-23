@@ -1,5 +1,7 @@
-/* grass_trail: trodden grass in two bytes per cell (how much lies flat, and which way) and the
- * calendar and strip arithmetic that goes with it. */
+/* grass_trail: how trodden grass is kept, a byte for how much of a tuft lies and one for which
+ * way, and the arithmetic of calendar and strips that goes with it. The share that lies is stored
+ * as a logarithm: it falls exponentially, so a level less per tick is all that rising takes, and
+ * ground that slept ends up exactly like ground that was stepped. */
 #ifndef GRASS_TRAIL_H
 #define GRASS_TRAIL_H
 #include <math.h>
@@ -44,18 +46,17 @@ static inline Vec2 grass_way(uint8_t code) {
     return (Vec2){ cosf(angle_rad), sinf(angle_rad) };
 }
 
-/* whole tick boundaries in (from_day, to_day]; 0 when the calendar stood still or moved back */
+/* whole ticks in (from_day, to_day]; 0 when the calendar was set back */
 static inline int32_t grass_ticks_between(double from_day, double to_day, double ticks_per_day) {
-    if (!(to_day > from_day) || !(ticks_per_day > 0.0)) {
-        return 0;
-    }
-    return (int32_t)(floor(to_day * ticks_per_day) - floor(from_day * ticks_per_day));
+    const double ticks = floor(to_day * ticks_per_day) - floor(from_day * ticks_per_day);
+    return ticks > 0 ? (int32_t)ticks : 0;
 }
 
-/* overlap of [distance_m - half_width_m, distance_m + half_width_m] with [-cell/2, cell/2] */
+/* the part of a cell under a strip that passes its middle at distance_m. Neighbouring cells share
+ * a strip without loss, so a narrow track is as strong on a border as in the middle of a cell. */
 static inline float grass_strip_share(float distance_m, float half_width_m) {
     const float lo_m = clampf(distance_m - half_width_m, -GRASS_CELL_HALF_M, GRASS_CELL_HALF_M);
     const float hi_m = clampf(distance_m + half_width_m, -GRASS_CELL_HALF_M, GRASS_CELL_HALF_M);
-    return clampf((hi_m - lo_m) / GROUND_CELL_M, 0.0f, 1.0f);
+    return (hi_m - lo_m) / GROUND_CELL_M;
 }
 #endif
