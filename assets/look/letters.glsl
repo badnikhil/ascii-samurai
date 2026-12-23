@@ -71,7 +71,8 @@ void main() {
     float peak = max(max(seen.r, seen.g), max(seen.b, 1e-4));
     if (peak > KNEE) seen *= (KNEE + (peak - KNEE) * 0.22) / peak;
     if (is_skin && uSheet != 0) size = 0.0;
-    if (facing < 0.02 || !has(SURFACE)) size = 0.0;
+    // the lights float over the surface: at the outline they would stick out like frayed thread
+    if (facing < (uSheet > 0 ? 0.50 : 0.02) || !has(SURFACE)) size = 0.0;
     vGlyph = ramp_pick(ramp_of(stuff), level, jitter);
     vColour = vec4(haze(seen, aPos), 1.0);
     vec3 pos = aPos + aNormal * step_out;
@@ -85,13 +86,19 @@ void main() {
     gl_Position.z -= 0.0002 * gl_Position.w / far + 2.0 * NEAR_M * nearer_m(stuff) / max(gl_Position.w, NEAR_M);
 }
 #else
+uniform int uSheet;
+const float SHADE = 0.62; // the part of the light it takes from the sheet below
 in vec2 vAt;
 flat in vec4 vColour;
 flat in vec3 vGlyph;
 out vec4 outColour;
 void main() {
     float ink = ink_of(vGlyph, vAt);
-    if (ink < 0.03) discard;
-    outColour = vec4(vColour.rgb, ink);
+    // a soft dark edge: every sheet darkens the one under it, or they run into one another
+    float near_ink = textureLod(uGlyphs, vec3(vAt, vGlyph.z < 0.5 ? vGlyph.x : vGlyph.y), 3.6).r;
+    float shade = uSheet < 0 ? 0.0 : SHADE * smoothstep(0.04, 0.34, near_ink);
+    float cover = max(ink, shade);
+    if (cover < 0.03) discard;
+    outColour = vec4(vColour.rgb * ink / cover, cover);
 }
 #endif
