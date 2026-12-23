@@ -69,7 +69,8 @@ static void drip(Rain *rain, const WindField *wind);
 static void remove_drop(Rain *rain, int32_t drop);
 static void put_new_drop(Rain *rain, const WindField *wind, int32_t drop);
 static void fill_air(Rain *rain, const WindField *wind, int32_t wanted);
-static float draw_diameter(Rain *rain, bool by_flux);
+static float draw_diameter(Rain *rain);
+static float draw_passing_diameter(Rain *rain);
 static Vec2 draw_place(Rain *rain);
 static float thickness_at(const Rain *rain, Vec2 at_m);
 
@@ -418,7 +419,7 @@ static void remove_drop(Rain *rain, int32_t drop) {
 static void put_new_drop(Rain *rain, const WindField *wind, int32_t drop) {
     const Vec2 at = draw_place(rain);
     const Vec2 blown = wind_on_drops(wind, at, 1);
-    rain->diameter_mm[drop] = draw_diameter(rain, true);
+    rain->diameter_mm[drop] = draw_passing_diameter(rain);
     rain->fall_mps[drop] = rain_fall_mps(rain->diameter_mm[drop]);
     rain->x_m[drop] = at.x;
     rain->y_m[drop] = at.y;
@@ -437,7 +438,7 @@ static void fill_air(Rain *rain, const WindField *wind, int32_t wanted) {
     for (int32_t i = 0; i < wanted; i++) {
         const int32_t drop = rain->count++;
         put_new_drop(rain, wind, drop);
-        rain->diameter_mm[drop] = draw_diameter(rain, false);
+        rain->diameter_mm[drop] = draw_diameter(rain);
         rain->fall_mps[drop] = rain_fall_mps(rain->diameter_mm[drop]);
         rain->z_m[drop] = rain->base_m + RAIN_HIGH_M * rng_unit(&rain->rng);
         const float share = factor[level_of(rain, rain->z_m[drop])];
@@ -449,14 +450,19 @@ static void fill_air(Rain *rain, const WindField *wind, int32_t wanted) {
     }
 }
 
-/* From exp(-L D) between the limits; of those that pass a level, as many as their speed brings. */
-static float draw_diameter(Rain *rain, bool by_flux) {
+/* from exp(-L D) between the limits: of those in the air */
+static float draw_diameter(Rain *rain) {
     const float slope = rain_slope_per_mm(fmaxf(rain->rate_mm_h, 0.1f));
     const float cut = 1 - expf(-slope * (RAIN_MOST_MM - RAIN_LEAST_MM));
+    return RAIN_LEAST_MM - logf(1 - cut * rng_unit(&rain->rng)) / slope;
+}
+
+/* of those that pass a level: as many as their speed brings */
+static float draw_passing_diameter(Rain *rain) {
     float d_mm;
     do {
-        d_mm = RAIN_LEAST_MM - logf(1 - cut * rng_unit(&rain->rng)) / slope;
-    } while (by_flux && rng_unit(&rain->rng) * FALL_MOST_MPS > rain_fall_mps(d_mm));
+        d_mm = draw_diameter(rain);
+    } while (rng_unit(&rain->rng) * FALL_MOST_MPS > rain_fall_mps(d_mm));
     return d_mm;
 }
 

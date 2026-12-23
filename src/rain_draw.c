@@ -14,24 +14,25 @@
 #define RING_STEPS 40
 static const Rgb WATER = { 165, 190, 220 };
 
-static void draw_rain(const Rain *rain, const ViewFrame *f, ViewOut *out, bool is_side);
-static void draw_drop(const Rain *rain, int32_t i, const ViewFrame *f, Grid *g, bool is_side);
+static void draw_rain(const Rain *rain, const ViewFrame *f, ViewOut *out, ViewKind kind);
+static void draw_drop(const Rain *rain, int32_t i, const ViewFrame *f, Grid *g, ViewKind kind);
 static void draw_splash(const Rain *rain, const RainLanding *landing, const ViewFrame *f, Grid *g,
-                        bool is_side);
+                        ViewKind kind);
+static SlabLook slab_look(const ViewFrame *f, Vec3 at, ViewKind kind);
 static ScreenPos on_figure_grid(const ViewFrame *f, Vec3 at);
 static float brightness_of(float diameter_mm);
 
 void rain_draw_topdown(const Rain *rain, const ViewFrame *frame, ViewOut *out) {
-    draw_rain(rain, frame, out, false);
+    draw_rain(rain, frame, out, VIEW_TOPDOWN);
 }
 
 void rain_draw_side(const Rain *rain, const ViewFrame *frame, ViewOut *out) {
-    draw_rain(rain, frame, out, true);
+    draw_rain(rain, frame, out, VIEW_SIDE);
 }
 
-static void draw_rain(const Rain *rain, const ViewFrame *f, ViewOut *out, bool is_side) {
+static void draw_rain(const Rain *rain, const ViewFrame *f, ViewOut *out, ViewKind kind) {
     for (int32_t i = 0; i < rain->count; i++) {
-        draw_drop(rain, i, f, &out->fine, is_side);
+        draw_drop(rain, i, f, &out->fine, kind);
     }
     if (rain->count == 0) {
         return;
@@ -41,11 +42,11 @@ static void draw_rain(const Rain *rain, const ViewFrame *f, ViewOut *out, bool i
         if (rain->step - landing->step >= RING_STEPS) {
             break; /* the ones before it are older still */
         }
-        draw_splash(rain, landing, f, &out->fine, is_side);
+        draw_splash(rain, landing, f, &out->fine, kind);
     }
 }
 
-static void draw_drop(const Rain *rain, int32_t i, const ViewFrame *f, Grid *g, bool is_side) {
+static void draw_drop(const Rain *rain, int32_t i, const ViewFrame *f, Grid *g, ViewKind kind) {
     const float back_s = (1 - f->alpha) * SIM_DT_S;
     const Vec3 speed = { rain->east_mps[i], rain->north_mps[i], -rain->fall_mps[i] };
     const Vec3 at =
@@ -55,7 +56,7 @@ static void draw_drop(const Rain *rain, int32_t i, const ViewFrame *f, Grid *g, 
           head.row < (float)g->rows)) {
         return;
     }
-    const SlabLook look = is_side ? view_slab_look(f, at, 0) : (SlabLook){ SLAB_FAR, 1, 0 };
+    const SlabLook look = slab_look(f, at, kind);
     if (look.slab == SLAB_OUT) {
         return;
     }
@@ -75,9 +76,8 @@ static void draw_drop(const Rain *rain, int32_t i, const ViewFrame *f, Grid *g, 
 }
 
 static void draw_splash(const Rain *rain, const RainLanding *landing, const ViewFrame *f, Grid *g,
-                        bool is_side) {
-    const SlabLook look =
-        is_side ? view_slab_look(f, landing->at, 0) : (SlabLook){ SLAB_FAR, 1, 0 };
+                        ViewKind kind) {
+    const SlabLook look = slab_look(f, landing->at, kind);
     const int32_t age = (int32_t)(rain->step - landing->step);
     const bool is_ring = landing->surface == RAIN_ON_WATER;
     if (look.slab == SLAB_OUT || (!is_ring && age >= CROWN_STEPS)) {
@@ -105,6 +105,11 @@ static void draw_splash(const Rain *rain, const RainLanding *landing, const View
                    cell_of('\'', colour));
     grid_put_depth(g, (CellPos){ middle.col + out, middle.row - up }, depth_m,
                    cell_of(',', colour));
+}
+
+/* from above there is no slab: all of it is seen */
+static SlabLook slab_look(const ViewFrame *f, Vec3 at, ViewKind kind) {
+    return kind == VIEW_SIDE ? view_slab_look(f, at, 0) : (SlabLook){ SLAB_FAR, 1, 0 };
 }
 
 static ScreenPos on_figure_grid(const ViewFrame *f, Vec3 at) {
