@@ -24,13 +24,16 @@ static int32_t test_second_jump_waits_for_the_landing(void);
 static int32_t test_entity_above_the_ground_is_not_grounded(void);
 static int32_t test_terrain_sample_matches_height_and_slope(void);
 static int32_t test_terrain_is_level_past_the_border(void);
+static int32_t test_highest_within_bounds_the_ground_in_reach(void);
 
 int32_t test_world_run(void) {
     return test_gravity_lands_on_terrain() + test_walk_covers_speed_times_time() +
            test_diagonal_walk_is_normalised() + test_jump_apex() + test_hill_and_checker() +
            test_second_jump_waits_for_the_landing() +
            test_entity_above_the_ground_is_not_grounded() +
-           test_terrain_sample_matches_height_and_slope() + test_terrain_is_level_past_the_border();
+           test_terrain_sample_matches_height_and_slope() +
+           test_terrain_is_level_past_the_border() +
+           test_highest_within_bounds_the_ground_in_reach();
 }
 
 static int32_t test_gravity_lands_on_terrain(void) {
@@ -174,5 +177,26 @@ static int32_t test_terrain_is_level_past_the_border(void) {
     CHECK(west.slope_x == 0 && west.slope_y == 0.25f && west.height_m == 2.5,
           "west of the border the ground runs on level to the west");
     CHECK(north.slope_y == 0 && north.slope_x == 0.5f, "north of it, level to the north");
+    return failures;
+}
+
+static int32_t test_highest_within_bounds_the_ground_in_reach(void) {
+    int32_t failures = 0;
+    World w;
+    world_init(&w, 1);
+    Rng rng;
+    rng_seed(&rng, 5);
+    bool bounded = true;
+    for (int32_t i = 0; i < 2000; i++) { /* centres up to 10 m past the border too */
+        float x = 148 * rng_unit(&rng) - 10, y = 148 * rng_unit(&rng) - 10;
+        float reach_m = 3 * rng_unit(&rng);
+        float highest = terrain_highest_within(&w.terrain, x, y, reach_m);
+        float probe_x = x + reach_m * (2 * rng_unit(&rng) - 1);
+        float probe_y = y + reach_m * (2 * rng_unit(&rng) - 1);
+        bounded = bounded && terrain_height(&w.terrain, probe_x, probe_y) <= highest + EPS;
+    }
+    CHECK(bounded, "no ground within reach is higher than the bound");
+    CHECK(terrain_highest_within(&w.terrain, 60, 64, 1) < w.terrain.height[64 + 64 * TERRAIN_W],
+          "and a hill top out of reach does not count");
     return failures;
 }

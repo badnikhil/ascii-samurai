@@ -78,6 +78,23 @@ static inline TerrainSample terrain_sample(const Terrain *t, float x, float y) {
     return s;
 }
 
+/* an upper bound of the terrain's height within `reach_m` of (x, y) along each
+ * axis: the highest post of the cells that square touches. x, y finite. */
+static inline float terrain_highest_within(const Terrain *t, float x, float y, float reach_m) {
+    int32_t x0 = (int32_t)clampf(x - reach_m, 0, TERRAIN_LAST_X);
+    int32_t x1 = (int32_t)clampf(x + reach_m, 0, TERRAIN_LAST_X) + 1;
+    int32_t y0 = (int32_t)clampf(y - reach_m, 0, TERRAIN_LAST_Y);
+    int32_t y1 = (int32_t)clampf(y + reach_m, 0, TERRAIN_LAST_Y) + 1;
+    float highest = t->height[x0 + y0 * TERRAIN_W];
+    for (int32_t iy = y0; iy <= y1; iy++) {
+        const float *row = t->height + iy * TERRAIN_W;
+        for (int32_t ix = x0; ix <= x1; ix++) {
+            highest = row[ix] > highest ? row[ix] : highest;
+        }
+    }
+    return highest;
+}
+
 static inline bool terrain_checker_light(float x, float y) { /* 1 m squares, alternating */
     return (((int32_t)floorf(x) + (int32_t)floorf(y)) & 1) != 0;
 }
