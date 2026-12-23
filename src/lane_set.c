@@ -452,7 +452,7 @@ static void add_bark(LookSet *set, const Vec3 *along, const float *thick_m, int3
 /* the dark inside of a cloud, which also throws its shadow */
 static void add_cushion(LookSet *set, Vec3 middle, Vec2 half_m, uint32_t seed) {
     static const Vec2 CUSHION[] = {
-        { 0.02f, 0.7f }, { 0.42f, 0.5f }, { 0.68f, 0.0f }, { 0.4f, -0.3f }, { 0.02f, -0.4f }
+        { 0.02f, 0.7f }, { 0.38f, 0.5f }, { 0.56f, 0.1f }, { 0.36f, -0.1f }, { 0.02f, -0.2f }
     };
     const Vec3 right = picture_right(), ahead = { -right.y, right.x, 0 };
     MeshRing rings[5];

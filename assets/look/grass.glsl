@@ -104,7 +104,7 @@ void main() {
 
     // flowers stand over it: few, in drifts some half a yard wide, a `*` or two and an `o`
     float kind = unit(hash_u(seed ^ 0x1234u)), group = unit(hash_at(ivec2(floor(at / 0.45)), 7u));
-    bool is_flower = has(FLOWERS) && !is_down && kind < (group < 0.03 + 0.03 * patches(at + 31.0, 0.7) ? 0.030 : 0.0002);
+    bool is_flower = has(FLOWERS) && !is_down && kind < (group < 0.03 + 0.03 * patches(at + 31.0, 0.7) ? 0.055 : 0.0004);
     if (is_flower) {
         vGlyph = (more >> 9 & 7u) > 2u ? 10.0 : 79.0;
         vAt = vec2(corner.x * 0.5 + 0.5, 1.0 - corner.y);
@@ -140,7 +140,7 @@ void main() {
         colour = colour * mix(1.3, 0.90, lit_rgb.w) + vec3(0.10, 0.17, 0.17) * 1.3 * gleam * (luck < 0.50 ? 0.35 : luck < 0.85 ? 0.9 : 2.6);
     }
     vec3 light = stage_of(mix(root, top, 0.7), normalize(vec3(0.0, 0.0, 1.0) + to_light.xyz * lit_rgb.w)) * mix(0.30, 1.0, stand_shade(xy, long_ * 0.8));
-    vColour = colour * (light * 1.2 + 0.13) * (is_flower ? 1.0 : mix(1.25, 2.10, far_off)) * (1.0 + 0.75 * max(crest, 0.0) * min(push * 2.5, 1.0));
+    vColour = colour * (light * 1.2 + 0.13) * (is_flower ? 1.0 : mix(1.25, 2.10, far_off) * mix(1.0, 0.68, lit_rgb.w)) * (1.0 + 0.75 * max(crest, 0.0) * min(push * 2.5, 1.0));
 }
 #else
 in vec2 vAt;
