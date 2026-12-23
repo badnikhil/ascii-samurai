@@ -25,7 +25,7 @@ static WindField *new_gale(void);
 static void time_arrows(Bench *bench, ViewKind kind);
 
 /* a gale: the pattern scrolls most often and there are fronts to draw */
-BENCH(wind_step, "wind_step 64x64 (gale)", BENCH_PART, STEP_BUDGET_US) {
+BENCH(wind_step, "wind_step 80x80 (gale)", BENCH_PART, STEP_BUDGET_US) {
     WindField *wind = new_gale();
     while (wind && bench_next_frame(bench)) {
         bench_begin(bench);
@@ -38,10 +38,9 @@ BENCH(wind_step, "wind_step 64x64 (gale)", BENCH_PART, STEP_BUDGET_US) {
 /* the whole pattern at once: at the start, and after a jump of more than 144 m */
 BENCH(wind_init, "wind_init (whole pattern)", BENCH_OFF_FRAME, BENCH_NO_BUDGET) {
     WindField *wind = new_gale();
-    const WindConfig config = { SEED, true, GALE_MPS };
     while (wind && bench_next_frame(bench)) {
         bench_begin(bench);
-        wind_init(wind, &config, CENTRE_M, 0);
+        wind_init(wind, SEED, CENTRE_M, 0);
         bench_end(bench);
     }
     free(wind);
@@ -116,10 +115,10 @@ static void time_arrows(Bench *bench, ViewKind kind) {
 
 /* NULL when there is no memory: the line times nothing and the run fails */
 static WindField *new_gale(void) {
-    const WindConfig config = { SEED, true, GALE_MPS };
     WindField *wind = malloc(sizeof *wind);
     if (wind) {
-        wind_init(wind, &config, CENTRE_M, 0);
+        wind_init(wind, SEED, CENTRE_M, 0);
+        wind_set_mean(wind, GALE_MPS);
     }
     return wind;
 }

@@ -254,6 +254,20 @@ TEST_F(SmallSims, sim_hash_sees_a_change_in_every_part) {
     /* 15 light sources */
 }
 
+/* a tenth of the way in 2 s: the wind follows the weather of the day with a lag of 20 s */
+TEST_F(SmallSims, wind_follows_the_calendar) {
+    Sim *sim = &fixture->sim;
+    Input idle = { 0 };
+    WindField other_day;
+    clock_set_calendar(&sim->clock, 10, CLOCK_START_DAY_S);
+    wind_init(&other_day, sim->wind.seed, (Vec2){ 0, 0 }, clock_calendar_day(&sim->clock));
+    float before_mps = vec2_len(vec2_sub(sim->wind.mean_mps, other_day.mean_mps));
+    REQUIRE(before_mps > 1);
+    step_n(sim, &idle, 2 * SIM_HZ);
+    float after_mps = vec2_len(vec2_sub(sim->wind.mean_mps, other_day.mean_mps));
+    CHECK_REL(after_mps / before_mps, exp(-0.1), 0.02);
+}
+
 /* also the test of the wind's place in the step: she moves after it, so it is a step behind her */
 TEST_F(SmallSims, wind_field_follows_the_hero) {
     Sim *sim = &fixture->sim;

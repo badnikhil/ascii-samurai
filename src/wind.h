@@ -1,5 +1,5 @@
 /* wind: the horizontal air velocity around the hero, one field that everything outdoors reads.
- * It is the wind at 10 m over open grass, on a 2 m grid 126 m wide that follows the hero, made of
+ * It is the wind at 10 m over open grass, on a grid that reaches 57 m around the hero, made of
  *   - a mean that turns and freshens slowly by itself, or is held (wind_set_mean),
  *   - gusts with the spectrum of real wind, a pattern that drifts with the mean, and
  *   - now and then a gust front: a line across the wind that overtakes the pattern.
@@ -14,12 +14,13 @@
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "rng.h"
 #include "vec.h"
 
-#define WIND_CELL_M 2.0f
-#define WIND_NODES 64 /* per side */
+#define WIND_CELL_M 1.5f
+#define WIND_NODES 80 /* per side */
 #define WIND_REF_HEIGHT_M 10.0f
 #define WIND_FRONTS_MAX 4
 
@@ -28,13 +29,7 @@
 #define WIND_ROUGHNESS_TALL_GRASS_M 0.1f
 #define WIND_ROUGHNESS_FOREST_EDGE_M 0.5f
 
-#define GUST_NODES 72 /* per side: the grid, 4 for the interpolation, up to a multiple of 8 */
-
-typedef struct {
-    uint32_t seed;  /* of the wind's own random stream */
-    bool hold_mean; /* true: the mean stays at held_mean_mps; false: it follows the weather */
-    Vec2 held_mean_mps;
-} WindConfig;
+#define GUST_NODES 88 /* per side: the grid, 3 for the interpolation, up to a multiple of 8 */
 
 /* The gust pattern in the frame of the drifting air, where it stands still. Node (ix, iy) is
  * WIND_CELL_M * (ix, iy) from the air's own origin. Values are fractions of the mean speed. */
@@ -61,8 +56,10 @@ typedef struct {
     int32_t front_count;
     GustFront fronts[WIND_FRONTS_MAX];
     GustPattern gusts;
-    int32_t first_ix, first_iy;                                   /* node 0 of the grid */
-    float u[WIND_NODES * WIND_NODES], v[WIND_NODES * WIND_NODES]; /* m/s: east, north */
+    int32_t first_ix, first_iy; /* node 0 of the grid */
+    /* m/s, east and north: the control values of a B-spline, NOT the wind at the nodes; read them
+     * through wind_at_ref and wind_row only */
+    float spline_u[WIND_NODES * WIND_NODES], spline_v[WIND_NODES * WIND_NODES];
 } WindField;
 
 typedef struct { /* sample i is at (x0_m + i * dx_m, y_m) */
@@ -72,7 +69,7 @@ typedef struct { /* sample i is at (x0_m + i * dx_m, y_m) */
 } WindRow;
 
 /* centre_m: where the grid is centred; calendar_day: clock_calendar_day, for the weather */
-void wind_init(WindField *wind, const WindConfig *config, Vec2 centre_m, double calendar_day);
+void wind_init(WindField *wind, uint32_t seed, Vec2 centre_m, double calendar_day);
 void wind_step(WindField *wind, Vec2 centre_m, double calendar_day, float dt_s);
 /* holds the mean at this velocity at 10 m from now on, until wind_follow_weather */
 void wind_set_mean(WindField *wind, Vec2 mean_mps);
@@ -93,16 +90,16 @@ static inline float wind_height_factor(float height_m, float roughness_m) {
 }
 
 /* A coordinate in cells from the grid's first node, split into a node and the way to the next.
- * Beyond the grid its edge goes on. */
+ * Kept one node inside the grid, for the spline; beyond that the edge goes on. */
 typedef struct {
     int32_t node;
     float fraction;
 } WindCoord;
 
 static inline WindCoord wind_coord_of(float cells) {
-    cells = clampf(cells, 0, WIND_NODES - 1);
+    cells = clampf(cells, 1, WIND_NODES - 2);
     int32_t node = (int32_t)cells;
-    node = node < WIND_NODES - 2 ? node : WIND_NODES - 2;
+    node = node < WIND_NODES - 3 ? node : WIND_NODES - 3;
     return (WindCoord){ node, cells - (float)node };
 }
 
@@ -110,14 +107,42 @@ static inline WindCoord wind_coord(float position_m, int32_t first_node) {
     return wind_coord_of(position_m * (1 / WIND_CELL_M) - (float)first_node);
 }
 
-/* m/s at 10 m height, linear between the nodes */
+/* Four floats at a time: a gcc vector, which needs no flag and no particular CPU.
+ * PERF: wind_at_ref with plain 4 x 4 loops takes 20 ns a point, like this 11 (make bench,
+ * 2026-12-23) */
+typedef float WindFour __attribute__((vector_size(16)));
+
+static inline WindFour wind_load_four(const float *at) {
+    WindFour four;
+    memcpy(&four, at, sizeof four);
+    return four;
+}
+
+/* The uniform cubic B-spline: the weights of the nodes node - 1 .. node + 2. Between nodes it
+ * passes nearly as much of the fast gusts as on them; a straight line loses half of them there
+ * and so prints the grid on whatever they shake. */
+static inline WindFour wind_spline_weights(float t) {
+    const WindFour at0 = { 1 / 6.0f, 4 / 6.0f, 1 / 6.0f, 0 }, at1 = { -0.5f, 0, 0.5f, 0 };
+    const WindFour at2 = { 0.5f, -1, 0.5f, 0 }, at3 = { -1 / 6.0f, 0.5f, -0.5f, 1 / 6.0f };
+    return at0 + t * (at1 + t * (at2 + t * at3));
+}
+
+static inline float wind_spline_read(const float *corner, WindFour over_cols, WindFour over_rows) {
+    WindFour sum = (over_rows[0] * wind_load_four(corner) +
+                    over_rows[1] * wind_load_four(corner + WIND_NODES) +
+                    over_rows[2] * wind_load_four(corner + 2 * WIND_NODES) +
+                    over_rows[3] * wind_load_four(corner + 3 * WIND_NODES)) *
+                   over_cols;
+    return (sum[0] + sum[1]) + (sum[2] + sum[3]);
+}
+
+/* m/s at 10 m height */
 static inline Vec2 wind_at_ref(const WindField *wind, float x_m, float y_m) {
     WindCoord x = wind_coord(x_m, wind->first_ix), y = wind_coord(y_m, wind->first_iy);
-    int32_t south = x.node + y.node * WIND_NODES, north = south + WIND_NODES;
-    const float *u = wind->u, *v = wind->v;
-    return (Vec2){ lerpf(lerpf(u[south], u[south + 1], x.fraction),
-                         lerpf(u[north], u[north + 1], x.fraction), y.fraction),
-                   lerpf(lerpf(v[south], v[south + 1], x.fraction),
-                         lerpf(v[north], v[north + 1], x.fraction), y.fraction) };
+    WindFour over_cols = wind_spline_weights(x.fraction);
+    WindFour over_rows = wind_spline_weights(y.fraction);
+    int32_t corner = x.node - 1 + (y.node - 1) * WIND_NODES;
+    return (Vec2){ wind_spline_read(wind->spline_u + corner, over_cols, over_rows),
+                   wind_spline_read(wind->spline_v + corner, over_cols, over_rows) };
 }
 #endif

@@ -10,22 +10,22 @@
 /* The gust noise, smallest octave first. The amplitudes are fractions of the mean speed, fitted
  * so that at 10 m over open grass a fixed point sees the spectra of Kaimal et al. (1972),
  * f S / u*^2 = 105 n / (1 + 33 n)^(5/3) along the wind and 17 n / (1 + 9.5 n)^(5/3) across it,
- * n = f z / U, down to waves of 4 m, the shortest a 2 m grid holds; and so that the standard
- * deviation is 1 / ln(z / z0) = 0.172 of the mean along the wind (2.4 friction velocities) and
- * 0.134 across it (1.9). The fronts below are part of the first of these: they put twice the
- * spectrum into waves of 40 to 100 m, so the octaves there are weak along the wind. Whoever
- * changes the fronts fits these again. */
+ * n = f z / U, down to waves of about 5 m, wherever in a cell of the grid it stands; and so that
+ * the standard deviation is 1 / ln(z / z0) = 0.172 of the mean along the wind (2.4 friction
+ * velocities) and 0.134 across it (1.9). The fronts below are part of the first of these: they put
+ * twice the spectrum into waves of 40 to 100 m, so the octaves there are weak along the wind.
+ * Whoever changes the fronts fits these again. */
 typedef struct {
     float along, across;
 } OctaveAmplitude;
 
 static const OctaveAmplitude GUST_OCTAVE[] = {
-    { 0.23f, 0.30f }, { 0.21f, 0.19f }, { 0.17f, 0.22f }, { 0.20f, 0.27f }, { 0.20f, 0.29f },
-    { 0.20f, 0.26f }, { 0.22f, 0.28f }, { 0.48f, 0.30f }, { 0.48f, 0.30f },
+    { 0.49f, 0.56f }, { 0.13f, 0.10f }, { 0.20f, 0.33f }, { 0.20f, 0.28f },
+    { 0.20f, 0.29f }, { 0.15f, 0.13f }, { 0.47f, 0.37f }, { 0.47f, 0.37f },
 };
 #define GUST_OCTAVES ((int32_t)(sizeof GUST_OCTAVE / sizeof GUST_OCTAVE[0]))
-/* an octave is strongest at a wavelength of two lattice cells: 3.2 m to 820 m */
-#define GUST_SMALLEST_LATTICE_M 1.6f
+/* an octave is strongest at a wavelength of two lattice cells: 6.4 m to 820 m */
+#define GUST_SMALLEST_LATTICE_M 3.2f
 #define NOISE_MEAN 0.5f
 #define ACROSS_SEED_SALT 0x5bd1e995u /* the two components share no octave */
 
@@ -52,24 +52,37 @@ static const OctaveAmplitude GUST_OCTAVE[] = {
 static const Vec2 WEATHER_PATH = { 0.8f, 0.6f }; /* aslant, so it never runs along the lattice */
 
 /* PERF: built twice, the loader takes the AVX2 copy where the CPU has it; the bits are the same.
- * Without: wind_step 0.0128 ms instead of 0.0101, wind_init 0.634 instead of 0.231. gcc -O2 only
- * vectorises loops of a constant length, hence the fixed node counts and ROW_BLOCK. */
+ * Without: wind_step 0.0188 ms instead of 0.0151, wind_init 0.854 instead of 0.307, 2026-12-23. */
 #define WIND_CLONES __attribute__((target_clones("avx2", "default")))
 #define ROW_BLOCK 8
+#define FIRST_STRETCH 1 /* the nodes that wind_coord gives */
+#define LAST_STRETCH (WIND_NODES - 3)
 
 typedef struct { /* one row or column of the pattern: where its nodes are and their gusts */
     float x_m[GUST_NODES], y_m[GUST_NODES];
     float along[GUST_NODES], across[GUST_NODES];
 } GustLine;
 
-typedef struct { /* samples first..end-1 of a row, on which the wind is start + i * rise */
-    int32_t first, end;
-    float start, rise;
+typedef struct { /* on a stretch between two nodes the wind is at0 + t (at1 + t (at2 + t at3)) */
+    float at0, at1, at2, at3;
+} Cubic;
+
+typedef struct {
+    Cubic u, v;
+} Cubics;
+
+typedef struct { /* samples first..end-1 of a row lie on one stretch, sample i at t0 + i * dt */
+    int32_t first, end, row_count;
+    float t0, dt;
 } RowRun;
+
+typedef struct { /* the Cubic of every stretch of a row */
+    float at0[WIND_NODES], at1[WIND_NODES], at2[WIND_NODES], at3[WIND_NODES];
+} CubicLine;
 
 typedef struct { /* a cubic (Catmull-Rom) read between nodes: four neighbours, one weight each */
     int32_t node;
-    float weight[4];
+    WindFour weight;
 } CubicRead;
 
 static void update(WindField *wind);
@@ -90,19 +103,21 @@ static bool front_is_gone(const WindField *wind, const GustFront *front);
 
 static CubicRead cubic_read(double cells);
 static void compose_row(WindField *wind, int32_t row, CubicRead x, CubicRead y);
+static inline float blend_rows(const float *at, int32_t row_nodes, WindFour weight);
 static void read_gust_row(const float *nodes, CubicRead x, CubicRead y, float *restrict out);
 static void add_front_to_row(WindField *wind, int32_t row, const GustFront *front);
 
 static int32_t samples_before(float samples, int32_t count);
-static inline void write_run(RowRun run, int32_t count, float *restrict out);
+static void cubic_line(CubicLine *line, const float *rows, WindFour over_rows);
+static inline Cubic cubic_of(const CubicLine *line, int32_t node);
+static inline float cubic_at(Cubic c, float t);
+static inline void write_run(RowRun run, Cubics c, float *restrict out_u, float *restrict out_v);
 
-void wind_init(WindField *wind, const WindConfig *config, Vec2 centre_m, double calendar_day) {
+void wind_init(WindField *wind, uint32_t seed, Vec2 centre_m, double calendar_day) {
     memset(wind, 0, sizeof *wind);
-    wind->seed = config->seed;
-    rng_seed(&wind->rng, config->seed);
-    wind->mean_is_held = config->hold_mean;
-    wind->mean_mps =
-        config->hold_mean ? config->held_mean_mps : weather_mean(config->seed, calendar_day);
+    wind->seed = seed;
+    rng_seed(&wind->rng, seed);
+    wind->mean_mps = weather_mean(seed, calendar_day);
     wind->centre_m = centre_m;
     wind->gusts.first_ix = INT32_MIN / 2; /* far from any grid: the first update fills it all */
     update(wind);
@@ -179,8 +194,8 @@ static float front_share_of_mean(void) {
 
 /* Keeps the nodes the pattern and its new place have in common and works out the others: one row
  * or column for every 2 m the air moves against the grid.
- * PERF: this is what makes nine octaves affordable: the whole pattern takes 0.231 ms (make bench,
- * wind_init), the step that only scrolls it 0.010 ms, 2026-12-23. */
+ * PERF: this is what makes eight octaves affordable: the whole pattern takes 0.307 ms (make bench,
+ * wind_init), the step that only scrolls it 0.015 ms, 2026-12-23. */
 static void scroll_gusts(GustPattern *gusts, uint32_t seed, int32_t first_ix, int32_t first_iy) {
     int64_t cols = (int64_t)first_ix - gusts->first_ix, rows = (int64_t)first_iy - gusts->first_iy;
     gusts->first_ix = first_ix;
@@ -270,8 +285,10 @@ static void step_fronts(WindField *wind, Vec2 centre_step_m, float dt_s) {
     wind->front_count = kept;
     Vec2 heading = vec2_norm(wind->mean_mps);
     float travel_m = FRONT_SPEED * vec2_len(wind->mean_mps) * dt_s;
-    /* against the grid: a hero who runs along with the fronts meets fewer of them */
-    wind->next_front_in_m -= fmaxf(travel_m - vec2_dot(centre_step_m, heading), 0);
+    /* Measured from where the next one will appear, which moves with the hero. The upper limit is
+     * for one who is moved far downwind: the next front is never farther away than usual. */
+    float next_front_in_m = wind->next_front_in_m - travel_m + vec2_dot(centre_step_m, heading);
+    wind->next_front_in_m = fminf(next_front_in_m, FRONT_GAP_MAX_M);
     if (wind->next_front_in_m <= 0 && travel_m > 0) {
         spawn_front(wind, heading);
     }
@@ -300,8 +317,8 @@ static bool front_is_gone(const WindField *wind, const GustFront *front) {
     return ahead_m - front->width_m > grid_reach_m();
 }
 
-/* A linear read would flatten the smallest gusts by a third whenever the pattern is half way
- * between nodes and make them pulse; the cubic one takes a fifth at worst. */
+/* A linear read would flatten the smallest gusts whenever the pattern is half way between nodes,
+ * and make them pulse. */
 static CubicRead cubic_read(double cells) {
     double node = floor(cells);
     float t = (float)(cells - node), t2 = t * t, t3 = t2 * t;
@@ -317,7 +334,8 @@ WIND_CLONES static void compose_row(WindField *wind, int32_t row, CubicRead x, C
     read_gust_row(wind->gusts.across + row * GUST_NODES, x, y, across);
     const Vec2 mean = wind->mean_mps;
     const float between_fronts = 1 - front_share_of_mean();
-    float *restrict u = wind->u + row * WIND_NODES, *restrict v = wind->v + row * WIND_NODES;
+    float *restrict u = wind->spline_u + row * WIND_NODES, *restrict v =
+                                                               wind->spline_v + row * WIND_NODES;
     for (int32_t col = 0; col < WIND_NODES; col++) {
         u[col] = mean.x * (between_fronts + along[col]) - mean.y * across[col];
         v[col] = mean.y * (between_fronts + along[col]) + mean.x * across[col];
@@ -328,17 +346,20 @@ WIND_CLONES static void compose_row(WindField *wind, int32_t row, CubicRead x, C
  * node, because the pattern and the grid have the same spacing */
 WIND_CLONES static void read_gust_row(const float *nodes, CubicRead x, CubicRead y,
                                       float *restrict out) {
-    const float *south = nodes, *below = south + GUST_NODES, *above = below + GUST_NODES,
-                *north = above + GUST_NODES;
     float line[GUST_NODES];
     for (int32_t col = 0; col < GUST_NODES; col++) {
-        line[col] = y.weight[0] * south[col] + y.weight[1] * below[col] + y.weight[2] * above[col] +
-                    y.weight[3] * north[col];
+        line[col] = blend_rows(nodes + col, GUST_NODES, y.weight);
     }
     for (int32_t col = 0; col < WIND_NODES; col++) {
         out[col] = x.weight[0] * line[col] + x.weight[1] * line[col + 1] +
                    x.weight[2] * line[col + 2] + x.weight[3] * line[col + 3];
     }
+}
+
+/* one value from each of four rows on top of each other */
+static inline float blend_rows(const float *at, int32_t row_nodes, WindFour weight) {
+    return weight[0] * at[0] + weight[1] * at[row_nodes] + weight[2] * at[2 * row_nodes] +
+           weight[3] * at[3 * row_nodes];
 }
 
 WIND_CLONES static void add_front_to_row(WindField *wind, int32_t row, const GustFront *front) {
@@ -349,7 +370,8 @@ WIND_CLONES static void add_front_to_row(WindField *wind, int32_t row, const Gus
     float behind_per_col = -front->heading.x * WIND_CELL_M * per_width;
     float push_mps = vec2_dot(wind->mean_mps, front->heading) * front->speed_up;
     Vec2 push = vec2_scale(front->heading, push_mps);
-    float *restrict u = wind->u + row * WIND_NODES, *restrict v = wind->v + row * WIND_NODES;
+    float *restrict u = wind->spline_u + row * WIND_NODES, *restrict v =
+                                                               wind->spline_v + row * WIND_NODES;
     for (int32_t col = 0; col < WIND_NODES; col++) {
         float at = behind + (float)col * behind_per_col; /* 0 at the edge, 1 where it has passed */
         float rise = noise_fade(clampf(at * (1 / FRONT_RISE), 0, 1));
@@ -359,39 +381,58 @@ WIND_CLONES static void add_front_to_row(WindField *wind, int32_t row, const Gus
     }
 }
 
-/* The grid is first read along y into one line of nodes. Between two nodes the wind is a straight
- * line, so the row is written in runs, one per grid cell; beyond the grid its edge goes on.
- * PERF: with a read of its own for every sample, 256 x 192 ground cells took 0.137 ms; in runs
- * 0.037 ms (make bench, wind_row, 2026-12-23). */
+/* The grid is first read along y into one line of nodes, whose spline is then written in runs, one
+ * per stretch between two nodes; beyond the grid its edge goes on.
+ * PERF: 256 x 192 ground cells, both components: 0.55 ms with wind_at_ref for each, 0.107 with runs
+ * of whatever length, 0.075 in blocks of ROW_BLOCK (make bench, wind_row, 2026-12-23). */
 WIND_CLONES void wind_row(const WindField *wind, WindRow row, float *restrict out_u,
                           float *restrict out_v) {
     assert(row.dx_m > 0);
+    CubicLine u, v;
     WindCoord y = wind_coord(row.y_m, wind->first_iy);
-    const float *u = wind->u + y.node * WIND_NODES, *v = wind->v + y.node * WIND_NODES;
-    float line_u[WIND_NODES], line_v[WIND_NODES];
-    for (int32_t col = 0; col < WIND_NODES; col++) {
-        line_u[col] = lerpf(u[col], u[col + WIND_NODES], y.fraction) * row.height_factor;
-        line_v[col] = lerpf(v[col], v[col + WIND_NODES], y.fraction) * row.height_factor;
-    }
-    const int32_t last = WIND_NODES - 1;
+    WindFour over_rows = row.height_factor * wind_spline_weights(y.fraction);
+    cubic_line(&u, wind->spline_u + (y.node - 1) * WIND_NODES, over_rows);
+    cubic_line(&v, wind->spline_v + (y.node - 1) * WIND_NODES, over_rows);
     const float cells0 = row.x0_m * (1 / WIND_CELL_M) - (float)wind->first_ix;
     const float cells_per_sample = row.dx_m * (1 / WIND_CELL_M);
     const float samples_per_cell = 1 / cells_per_sample;
-    int32_t first = samples_before(-cells0 * samples_per_cell, row.count);
-    write_run((RowRun){ 0, first, line_u[0], 0 }, row.count, out_u);
-    write_run((RowRun){ 0, first, line_v[0], 0 }, row.count, out_v);
-    for (int32_t node = wind_coord_of(cells0).node; node < last && first < row.count; node++) {
+    int32_t first = samples_before((FIRST_STRETCH - cells0) * samples_per_cell, row.count);
+    RowRun west = { 0, first, row.count, 0, 0 }; /* the start of the first stretch, held */
+    write_run(west, (Cubics){ cubic_of(&u, FIRST_STRETCH), cubic_of(&v, FIRST_STRETCH) }, out_u,
+              out_v);
+    int32_t node = wind_coord_of(cells0).node;
+    for (; node <= LAST_STRETCH && first < row.count; node++) {
         float from_node = cells0 - (float)node;
         int32_t end = samples_before((1 - from_node) * samples_per_cell, row.count);
-        float rise_u = line_u[node + 1] - line_u[node], rise_v = line_v[node + 1] - line_v[node];
-        RowRun run_u = { first, end, line_u[node] + from_node * rise_u, rise_u * cells_per_sample };
-        RowRun run_v = { first, end, line_v[node] + from_node * rise_v, rise_v * cells_per_sample };
-        write_run(run_u, row.count, out_u);
-        write_run(run_v, row.count, out_v);
+        RowRun run = { first, end, row.count, from_node, cells_per_sample };
+        write_run(run, (Cubics){ cubic_of(&u, node), cubic_of(&v, node) }, out_u, out_v);
         first = end;
     }
-    write_run((RowRun){ first, row.count, line_u[last], 0 }, row.count, out_u);
-    write_run((RowRun){ first, row.count, line_v[last], 0 }, row.count, out_v);
+    RowRun east = { first, row.count, row.count, 1, 0 }; /* the end of the last one */
+    write_run(east, (Cubics){ cubic_of(&u, LAST_STRETCH), cubic_of(&v, LAST_STRETCH) }, out_u,
+              out_v);
+}
+
+/* the B-spline of the header along x, multiplied out for every stretch */
+WIND_CLONES static void cubic_line(CubicLine *restrict line, const float *rows,
+                                   WindFour over_rows) {
+    float nodes[WIND_NODES + 3] = { 0 }; /* 3 more, so that the loop below has an even length */
+    for (int32_t col = 0; col < WIND_NODES; col++) {
+        nodes[col] = blend_rows(rows + col, WIND_NODES, over_rows);
+    }
+    for (int32_t i = 0; i < WIND_NODES; i++) {
+        float a = nodes[i], b = nodes[i + 1], c = nodes[i + 2], d = nodes[i + 3];
+        line->at0[i] = (a + 4 * b + c) * (1.0f / 6);
+        line->at1[i] = (c - a) * 0.5f;
+        line->at2[i] = (a - 2 * b + c) * 0.5f;
+        line->at3[i] = (d - a + 3 * (b - c)) * (1.0f / 6);
+    }
+}
+
+/* the stretch from `node` to the next; the first node of its four is one before */
+static inline Cubic cubic_of(const CubicLine *line, int32_t node) {
+    int32_t i = node - 1;
+    return (Cubic){ line->at0[i], line->at1[i], line->at2[i], line->at3[i] };
 }
 
 /* how many of the samples 0, 1, 2 ... are smaller than `samples`, at most `count` */
@@ -403,14 +444,22 @@ static int32_t samples_before(float samples, int32_t count) {
 }
 
 /* Whole blocks while they fit in the row: the next run writes over what goes beyond this one. */
-static inline void write_run(RowRun run, int32_t count, float *restrict out) {
+static inline void write_run(RowRun run, Cubics c, float *restrict out_u, float *restrict out_v) {
     int32_t i = run.first;
-    for (; i < run.end && i + ROW_BLOCK <= count; i += ROW_BLOCK) {
+    for (; i < run.end && i + ROW_BLOCK <= run.row_count; i += ROW_BLOCK) {
         for (int32_t k = 0; k < ROW_BLOCK; k++) {
-            out[i + k] = run.start + (float)(i + k) * run.rise;
+            float t = run.t0 + (float)(i + k) * run.dt;
+            out_u[i + k] = cubic_at(c.u, t);
+            out_v[i + k] = cubic_at(c.v, t);
         }
     }
     for (; i < run.end; i++) {
-        out[i] = run.start + (float)i * run.rise;
+        float t = run.t0 + (float)i * run.dt;
+        out_u[i] = cubic_at(c.u, t);
+        out_v[i] = cubic_at(c.v, t);
     }
+}
+
+static inline float cubic_at(Cubic c, float t) {
+    return c.at0 + t * (c.at1 + t * (c.at2 + t * c.at3));
 }

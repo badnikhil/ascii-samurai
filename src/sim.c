@@ -34,9 +34,8 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     sim->sky = sky_light_at(&sim->clock);
     /*  3 atmosphere, clouds */
     /*  4 wind field */
-    WindConfig wind = config->wind;
-    wind.seed = rng_stream_seed(config->seed, RNG_STREAM_WIND);
-    wind_init(&sim->wind, &wind, activity_centre(sim), clock_calendar_day(&sim->clock));
+    wind_init(&sim->wind, rng_stream_seed(config->seed, RNG_STREAM_WIND), activity_centre(sim),
+              clock_calendar_day(&sim->clock));
     /*  5 agents decide */
     /*  6 bodies */
     world_init(&sim->world, config->seed);

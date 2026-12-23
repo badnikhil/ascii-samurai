@@ -74,16 +74,6 @@ static const SettingRow ROWS[] = {
     { "seed",            SETTING_INT,   offsetof(Settings, seed),            "7",
       .label = "world seed", .min = 0, .max = INT32_MAX,
       .menu = SETTING_RESTART, .menu_step = 1 },
-    { "wind_hold",       SETTING_BOOL,  offsetof(Settings, wind_hold),       "0",
-      .label = "keep the wind steady", .menu = SETTING_RESTART },
-    { "wind_speed_mps",  SETTING_FLOAT, offsetof(Settings, wind_speed_mps),  "6",
-      .label = "steady wind, m/s", .min = 0, .max = 40, /* a typhoon */
-      .menu = SETTING_RESTART, .menu_step = 1 },
-    { "wind_heading_deg", SETTING_FLOAT, offsetof(Settings, wind_heading_deg), "20",
-      .label = "it blows to, degrees", .min = -360, .max = 360, /* 0 east, 90 north */
-      .menu = SETTING_RESTART, .menu_step = 10 },
-    { "wind_arrows",     SETTING_BOOL,  offsetof(Settings, wind_arrows),     "0",
-      .label = "start with the wind drawn as arrows (F2)" },
     { "combat",          SETTING_BOOL,  offsetof(Settings, combat),          "0",
       .label = "enemies", .menu = SETTING_LOCKED },
     { "pad_deadzone",    SETTING_FLOAT, offsetof(Settings, input.stick_deadzone), "0.24",

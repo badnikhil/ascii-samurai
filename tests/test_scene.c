@@ -269,3 +269,12 @@ TEST(wind_speed_key_steps_through_held_speeds_and_lets_go) {
     CHECK(!wind->mean_is_held);
     scene_shutdown(&scene);
 }
+
+TEST(wind_speed_key_wakes_a_dead_calm) {
+    Scene scene;
+    REQUIRE(scene_init(&scene, &TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE));
+    wind_set_mean(&scene.sim.wind, (Vec2){ 0, 0 });
+    press(&scene, ACT_DEBUG_WIND_SPEED);
+    CHECK_NEAR(vec2_len(scene.sim.wind.mean_mps), 2.0, 1e-6);
+    scene_shutdown(&scene);
+}

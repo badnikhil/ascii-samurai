@@ -40,8 +40,7 @@ TEST(defaults_are_the_documented_ones) {
     CHECK(s.cell_w == 6 && s.cell_h == 12 && s.cells_per_metre == 16.0f);
     /* fullscreen, top-down, seed 7 */
     CHECK(s.fullscreen && s.view == VIEW_TOPDOWN && s.seed == 7);
-    CHECK(!s.combat);                      /* combat is off until asked for */
-    CHECK(!s.wind_hold && !s.wind_arrows); /* the wind changes by itself and is not drawn */
+    CHECK(!s.combat); /* combat is off until asked for */
 }
 
 TEST(bool_takes_every_spelling) {

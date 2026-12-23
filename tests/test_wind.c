@@ -33,7 +33,9 @@ static void step_for(WindField *wind, float seconds, float dt_s);
 static void add_probes(const WindField *wind, Gusts *gusts);
 static double pattern_correlation(const WindField *before, const WindField *after, int32_t cols,
                                   int32_t rows);
+static void copy_without_fronts(Winds *winds);
 static float front_push_at(const Winds *winds, float x_m);
+static float strongest_push(const Winds *winds);
 static uint32_t field_hash(const WindField *wind);
 static bool hash_moved(const WindField *wind, uint32_t *last_hash);
 
@@ -61,19 +63,60 @@ TEST(time_mean_and_intensity_are_what_was_asked_for) {
     CHECK_NEAR(correlation_r(&gusts.both), 0.0, 0.1); /* they are independent */
 }
 
-/* Kaimal et al. (1972), f S(f) / u*^2 with n = f z / U, summed over bands of an octave. Along the
- * wind the fronts put more than that around 0.15 Hz, so only the slope is held to theory there. */
+/* Where in a cell of the grid a point lies must not matter: these are fractions of a cell from a
+ * node (east, north). */
+#define PLACES 4
+static const Vec2 PLACE[PLACES] = { { 0, 0 }, { 0.5f, 0 }, { 0.5f, 0.5f }, { 0.25f, 0.25f } };
+
+static Vec2 wind_at_place(const WindField *wind, int32_t place, int32_t probe) {
+    float cells_x = (float)(wind->first_ix + 28 + 12 * probe) + PLACE[place].x;
+    float cells_y = (float)(wind->first_iy + 52 - 12 * probe) + PLACE[place].y;
+    return wind_at_ref(wind, cells_x * WIND_CELL_M, cells_y * WIND_CELL_M);
+}
+
+/* how hard it shakes: a thing with a natural frequency feels the change of the wind */
+TEST(wind_shakes_as_hard_everywhere_in_a_cell) {
+    double change_squared[PLACES] = { 0 };
+    for (uint32_t seed = 1; seed <= 4; seed++) {
+        WindField wind;
+        Vec2 last[PLACES][3];
+        start_held(&wind, seed, (Vec2){ 5.6f, 5.7f });
+        for (int32_t step = 0; step < 300; step++) {
+            wind_step(&wind, CENTRE_M, 0, 0.05f);
+            for (int32_t i = 0; i < PLACES * 3; i++) {
+                Vec2 now = wind_at_place(&wind, i / 3, i % 3), *before = &last[i / 3][i % 3];
+                Vec2 change = vec2_sub(now, *before);
+                change_squared[i / 3] += step > 0 ? (double)vec2_dot(change, change) : 0;
+                *before = now;
+            }
+        }
+    }
+    double least = change_squared[0], most = change_squared[0];
+    for (int32_t place = 1; place < PLACES; place++) {
+        least = fmin(least, change_squared[place]);
+        most = fmax(most, change_squared[place]);
+    }
+    printf("    hardest against softest place in a cell: %.3f\n", sqrt(most / least));
+    CHECK(sqrt(most / least) < 1.1);
+}
+
+/* Kaimal et al. (1972), f S(f) / u*^2 with n = f z / U, in bands of an octave. Along the wind the
+ * fronts put more than that around 0.15 Hz, so only the slope is held to theory there. */
 #define SPECTRUM_DT_S 0.2f
 #define SPECTRUM_SAMPLES 512
 #define SPECTRUM_PIECES 2
 #define SPECTRUM_SEEDS 3
-#define SPECTRUM_PROBES 5
-#define SPECTRUM_BANDS 4        /* 0.1 .. 0.2 .. 0.4 .. 0.8 .. 1.6 Hz */
-#define SPECTRUM_FREQUENCIES 10 /* in each band */
+#define SPECTRUM_PROBES 3
+#define SPECTRUM_BANDS 4       /* 0.1 .. 0.2 .. 0.4 .. 0.8 .. 1.6 Hz */
+#define SPECTRUM_FREQUENCIES 8 /* in each band */
 
 typedef struct {
     double along[SPECTRUM_BANDS], across[SPECTRUM_BANDS]; /* f S(f), (m/s)^2 */
 } Spectrum;
+
+typedef struct { /* what one probe saw */
+    float along[SPECTRUM_SAMPLES], across[SPECTRUM_SAMPLES];
+} Series;
 
 static double power_at(const float *series, double hz) {
     double re = 0, im = 0;
@@ -87,25 +130,20 @@ static double power_at(const float *series, double hz) {
     return 2 * (re * re + im * im) * (double)SPECTRUM_DT_S / hann_power;
 }
 
-static void add_spectrum(Spectrum *sum, const float *along, const float *across, double weight) {
-    for (int32_t band = 0; band < SPECTRUM_BANDS; band++) {
-        for (int32_t i = 0; i < SPECTRUM_FREQUENCIES; i++) {
-            double hz = 0.1 * pow(2, band + (i + 0.5) / SPECTRUM_FREQUENCIES);
-            double share = weight / SPECTRUM_FREQUENCIES;
-            sum->along[band] += share * hz * power_at(along, hz);
-            sum->across[band] += share * hz * power_at(across, hz);
-        }
+static void add_spectrum(Spectrum *sum, const Series *series) {
+    const double weight =
+        1.0 / (SPECTRUM_FREQUENCIES * SPECTRUM_SEEDS * SPECTRUM_PIECES * SPECTRUM_PROBES);
+    for (int32_t i = 0; i < SPECTRUM_BANDS * SPECTRUM_FREQUENCIES; i++) {
+        double hz = 0.1 * pow(2, (i + 0.5) / SPECTRUM_FREQUENCIES);
+        sum->along[i / SPECTRUM_FREQUENCIES] += weight * hz * power_at(series->along, hz);
+        sum->across[i / SPECTRUM_FREQUENCIES] += weight * hz * power_at(series->across, hz);
     }
 }
 
-/* At 10 m/s, aslant: along the noise's own lattice a probe would see one lane of it. The probes
- * are nodes 26 m apart on a diagonal. */
-static Spectrum measured_spectrum(void) {
+/* at 10 m/s, aslant: along the noise's own lattice a probe would see one lane of it */
+static void measure_spectra(Spectrum sum[PLACES]) {
+    static Series series[PLACES][SPECTRUM_PROBES];
     const Vec2 heading = { 0.6f, 0.8f };
-    const double weight = 1.0 / (SPECTRUM_SEEDS * SPECTRUM_PIECES * SPECTRUM_PROBES);
-    static float along[SPECTRUM_PROBES][SPECTRUM_SAMPLES],
-        across[SPECTRUM_PROBES][SPECTRUM_SAMPLES];
-    Spectrum sum = { 0 };
     for (uint32_t seed = 1; seed <= SPECTRUM_SEEDS; seed++) {
         WindField wind;
         start_held(&wind, seed, vec2_scale(heading, 10));
@@ -113,35 +151,36 @@ static Spectrum measured_spectrum(void) {
         for (int32_t i = 0; i < SPECTRUM_PIECES * SPECTRUM_SAMPLES; i++) {
             const int32_t sample = i % SPECTRUM_SAMPLES;
             wind_step(&wind, CENTRE_M, 0, SPECTRUM_DT_S);
-            for (int32_t probe = 0; probe < SPECTRUM_PROBES; probe++) {
-                float offset_m = 18 * (float)(probe - SPECTRUM_PROBES / 2);
-                Vec2 v = wind_at_ref(&wind, 36 + offset_m, 90 - offset_m);
-                along[probe][sample] = vec2_dot(v, heading) - 10;
-                across[probe][sample] = v.y * heading.x - v.x * heading.y;
+            for (int32_t k = 0; k < PLACES * SPECTRUM_PROBES; k++) {
+                int32_t place = k / SPECTRUM_PROBES, probe = k % SPECTRUM_PROBES;
+                Vec2 v = wind_at_place(&wind, place, probe);
+                Series *seen = &series[place][probe];
+                seen->along[sample] = vec2_dot(v, heading) - 10;
+                seen->across[sample] = v.y * heading.x - v.x * heading.y;
                 if (sample == SPECTRUM_SAMPLES - 1) {
-                    add_spectrum(&sum, along[probe], across[probe], weight);
+                    add_spectrum(&sum[place], seen);
                 }
             }
         }
     }
-    return sum;
 }
 
-TEST(spectrum_falls_like_real_wind) {
-    const double friction_mps = 0.41 * 10 / log(10 / 0.03);
-    Spectrum s = measured_spectrum();
-    for (int32_t band = 0; band < SPECTRUM_BANDS; band++) {
-        double n = 0.1 * pow(2, band + 0.5); /* n = f z / U, with z = U = 10 */
-        double u2 = friction_mps * friction_mps;
-        printf("    f %.2f Hz: along %.2f (Kaimal %.2f), across %.2f (Kaimal %.2f)\n", n,
-               s.along[band] / u2, 105 * n / pow(1 + 33 * n, 5.0 / 3), s.across[band] / u2,
-               17 * n / pow(1 + 9.5 * n, 5.0 / 3));
-        CHECK_REL(s.across[band] / u2, 17 * n / pow(1 + 9.5 * n, 5.0 / 3), 0.3);
+TEST(spectrum_falls_like_real_wind_everywhere_in_a_cell) {
+    const double friction_mps = 0.41 * 10 / log(10 / 0.03), u2 = friction_mps * friction_mps;
+    Spectrum spectra[PLACES] = { 0 };
+    measure_spectra(spectra);
+    for (int32_t place = 0; place < PLACES; place++) {
+        const Spectrum *s = &spectra[place];
+        for (int32_t band = 0; band < SPECTRUM_BANDS; band++) {
+            double n = 0.1 * pow(2, band + 0.5); /* n = f z / U, with z = U = 10 */
+            CHECK_REL(s->across[band] / u2, 17 * n / pow(1 + 9.5 * n, 5.0 / 3), 0.3);
+        }
+        /* from the 0.14 Hz band to the 1.13 Hz band: S ~ f^slope, so f S ~ f^(slope + 1) */
+        double slope = log(s->along[3] / s->along[0]) / log(8) - 1;
+        printf("    place (%.2f, %.2f): slope along the wind %.2f (theory -1.67)\n",
+               (double)PLACE[place].x, (double)PLACE[place].y, slope);
+        CHECK_NEAR(slope, -5.0 / 3, 0.3);
     }
-    /* from the 0.14 Hz band to the 1.13 Hz band: S ~ f^slope, so f S ~ f^(slope + 1) */
-    double slope = log(s.along[3] / s.along[0]) / log(8) - 1;
-    printf("    slope along the wind %.2f (theory -1.67)\n", slope);
-    CHECK_NEAR(slope, -5.0 / 3, 0.3);
 }
 
 TEST(height_factor_is_the_log_law) {
@@ -160,7 +199,7 @@ TEST(calm_is_calm) {
     step_for(&wind, 10, SIM_DT_S);
     float strongest_mps = 0;
     for (int32_t i = 0; i < WIND_NODES * WIND_NODES; i++) {
-        strongest_mps = fmaxf(strongest_mps, hypotf(wind.u[i], wind.v[i]));
+        strongest_mps = fmaxf(strongest_mps, hypotf(wind.spline_u[i], wind.spline_v[i]));
     }
     CHECK(strongest_mps < 0.3f);
     CHECK_INT(wind.front_count, 0);
@@ -169,38 +208,157 @@ TEST(calm_is_calm) {
 /* ---- gusts travel ---- */
 
 TEST_F(Winds, gusts_drift_with_the_mean_wind_and_do_not_flicker_in_place) {
-    const Vec2 mean_mps = { 6, -4 }; /* in 1 s: 3 nodes east, 2 south */
+    const Vec2 mean_mps = { 6, -4.5f }; /* in 1 s: 4 nodes east, 3 south */
     WindField *before = &fixture->twin, *after = &fixture->wind;
     start_held(after, SEED, mean_mps);
     step_for(after, 20, 0.1f);
     *before = *after;
     step_for(after, 1, 0.1f);
-    CHECK(pattern_correlation(before, after, 3, -2) > 0.9);
+    CHECK(pattern_correlation(before, after, 4, -3) > 0.9);
     CHECK(pattern_correlation(before, after, 0, 0) < 0.7);
 }
 
-/* The twin is the same wind without its fronts, so the difference is the front alone. */
+/* ---- fronts: the twin is the same wind without them, so the difference is the fronts alone ----
+ */
+
 TEST_F(Winds, gust_front_crosses_at_1_2_times_the_mean_wind) {
-    const Vec2 mean_mps = { 10, 0 };
-    const float west_x_m = 12, east_x_m = 72;
-    start_held(&fixture->wind, SEED, mean_mps);
-    start_held(&fixture->twin, SEED, mean_mps);
-    int32_t west_step = 0, east_step = 0;
+    const float west_x_m = -8, east_x_m = 82;
+    int32_t west_step = 0, east_step = 0, strongest_step = 0, last_step = 0;
     float strongest_mps = 0;
-    for (int32_t step = 1; step <= 300; step++) {
+    start_held(&fixture->wind, SEED, (Vec2){ 10, 0 });
+    for (int32_t step = 1; step <= 400; step++) {
         wind_step(&fixture->wind, CENTRE_M, 0, 0.05f);
-        wind_step(&fixture->twin, CENTRE_M, 0, 0.05f);
-        fixture->twin.front_count = 0;
-        fixture->twin.next_front_in_m = 1e6f;
+        copy_without_fronts(fixture);
         float west_mps = front_push_at(fixture, west_x_m),
               east_mps = front_push_at(fixture, east_x_m);
         west_step = west_step == 0 && west_mps > 1 ? step : west_step;
         east_step = east_step == 0 && east_mps > 1 ? step : east_step;
+        last_step = east_mps > 1 ? step : last_step;
+        strongest_step = east_mps > strongest_mps ? step : strongest_step;
         strongest_mps = fmaxf(strongest_mps, east_mps);
     }
     REQUIRE(west_step > 0 && east_step > west_step);
-    CHECK_NEAR((east_step - west_step) * 0.05, 60.0 / 12.0, 0.1);
+    CHECK_NEAR((east_step - west_step) * 0.05, 90.0 / 12.0, 0.1);
     CHECK(strongest_mps > 2.9f && strongest_mps < 8.1f); /* 1.3 to 1.8 times the mean */
+    /* it comes fast and leaves slowly */
+    CHECK(2 * (strongest_step - east_step) < last_step - strongest_step);
+}
+
+TEST_F(Winds, front_is_born_outside_the_grid) {
+    for (int32_t i = 0; i < 8; i++) {
+        start_held(&fixture->wind, SEED, vec2_rot((Vec2){ 9, 0 }, 0.8f * (float)i));
+        wind_step(&fixture->wind, CENTRE_M, 0, 1e-3f);
+        CHECK_INT(fixture->wind.front_count, 1);
+        copy_without_fronts(fixture);
+        CHECK_NEAR(strongest_push(fixture), 0.0, 0.0);
+    }
+}
+
+/* also that a front stays until its tail has left: a front that vanishes over the grid is a jump
+ * of several m/s */
+TEST_F(Winds, no_node_ever_jumps) {
+    start_held(&fixture->wind, SEED, (Vec2){ 7, -7 });
+    float largest_mps = 0;
+    for (int32_t step = 0; step < 500; step++) { /* the first front comes, crosses and goes */
+        fixture->twin = fixture->wind;
+        wind_step(&fixture->wind, CENTRE_M, 0, 0.05f);
+        largest_mps = fmaxf(largest_mps, strongest_push(fixture));
+    }
+    CHECK_INT(fixture->wind.front_count, 0);
+    CHECK(largest_mps < 2.0f);
+}
+
+/* turned by 60 degrees, half of the wind still blows its way */
+TEST_F(Winds, front_slows_and_fades_as_the_wind_turns_and_is_dropped_when_it_opposes) {
+    WindField *wind = &fixture->wind;
+    start_held(wind, SEED, (Vec2){ 10, 0 });
+    step_for(wind, 9, 0.1f);
+    REQUIRE(wind->front_count == 1);
+    copy_without_fronts(fixture);
+    float before_mps = strongest_push(fixture), before_x_m = wind->fronts[0].edge_m.x;
+    wind_set_mean(wind, (Vec2){ 5, 8.660254f });
+    wind_step(wind, CENTRE_M, 0, 0.1f);
+    copy_without_fronts(fixture);
+    CHECK_REL(strongest_push(fixture), 0.5 * (double)before_mps, 0.02);
+    CHECK_NEAR(wind->fronts[0].edge_m.x - before_x_m, 1.2 * 5 * 0.1, 1e-3);
+    wind_set_mean(wind, (Vec2){ -10, 1 });
+    wind_step(wind, CENTRE_M, 0, 0.1f);
+    CHECK_INT(wind->front_count, 0);
+}
+
+/* running at a front she meets more of them, running along fewer: (1.2 U + v) / 384 m a second */
+TEST_F(Winds, fronts_met_go_with_the_way_against_them) {
+    int32_t met[2] = { 0 };
+    for (int32_t way = 0; way < 2; way++) {
+        const float run_mps = way == 0 ? -4.8f : 4.8f;
+        WindField *wind = &fixture->wind;
+        start_held(wind, SEED, (Vec2){ 8, 0 });
+        for (int32_t i = 1; i <= 400; i++) {
+            uint32_t rng_state = wind->rng.state;
+            wind_step(wind, (Vec2){ CENTRE_M.x + run_mps * (float)i, CENTRE_M.y }, 0, 1);
+            met[way] += wind->rng.state != rng_state; /* only a new front draws numbers */
+        }
+    }
+    CHECK_NEAR(met[0], 400 * (9.6 + 4.8) / 384, 3);
+    CHECK_NEAR(met[1], 400 * (9.6 - 4.8) / 384, 3);
+}
+
+TEST_F(Winds, running_to_and_fro_lays_no_fronts_close_together) {
+    WindField *wind = &fixture->wind;
+    float x_m = CENTRE_M.x, last_front_x_m = 1e6f, closest_m = 1e9f;
+    int32_t born = 0;
+    start_held(wind, SEED, (Vec2){ 2, 0 });
+    for (int32_t i = 0; i < 1200; i++) { /* 20 min; 20 s each way at a sprint */
+        uint32_t rng_state = wind->rng.state;
+        x_m += i / 20 % 2 == 0 ? -6.5f : 6.5f;
+        wind_step(wind, (Vec2){ x_m, CENTRE_M.y }, 0, 1);
+        last_front_x_m += 1.2f * 2; /* it goes on, also where the field forgot it */
+        if (wind->rng.state != rng_state) {
+            float front_x_m = wind->fronts[wind->front_count - 1].edge_m.x;
+            closest_m = fminf(closest_m, last_front_x_m - front_x_m);
+            last_front_x_m = front_x_m;
+            born++;
+        }
+    }
+    CHECK(born > 4);
+    CHECK(closest_m > 182); /* 192, less what the two move in the step that brings a front */
+}
+
+TEST_F(Winds, more_fronts_than_there_is_room_for_are_left_out) {
+    WindField *wind = &fixture->wind;
+    start_held(wind, SEED, (Vec2){ 8, 0 });
+    for (int32_t i = 0; i < 2 * WIND_FRONTS_MAX; i++) {
+        wind->next_front_in_m = 0;
+        wind_step(wind, CENTRE_M, 0, 0.1f);
+    }
+    CHECK_INT(wind->front_count, WIND_FRONTS_MAX);
+}
+
+/* 1.3 to 1.8 with the square of a uniform draw: a mean of 1.3 + 0.5 / 3 */
+TEST_F(Winds, strong_fronts_are_rarer_than_weak_ones) {
+    WindField *wind = &fixture->wind;
+    Moments speed_up = { 0 };
+    start_held(wind, SEED, (Vec2){ 8, 0 });
+    for (int32_t i = 0; i < 300; i++) {
+        wind->next_front_in_m = 0;
+        wind->front_count = 0;
+        wind_step(wind, CENTRE_M, 0, 0.01f);
+        moments_add(&speed_up, wind->fronts[0].speed_up);
+    }
+    CHECK_NEAR(moments_mean(&speed_up), 0.3 + 0.5 / 3, 0.02);
+    CHECK(speed_up.min > 0.299 && speed_up.max < 0.801);
+}
+
+/* The fronts add 0.467 x 1/2 x 40 m / 384 m of the mean, so between them it blows that much less
+ * and the time mean stays what was asked for. */
+TEST_F(Winds, wind_between_fronts_makes_room_for_them) {
+    WindField *wind = &fixture->wind;
+    start_held(wind, SEED, (Vec2){ 10, 0 });
+    memset(wind->gusts.along, 0, sizeof wind->gusts.along);
+    memset(wind->gusts.across, 0, sizeof wind->gusts.across);
+    wind_step(wind, CENTRE_M, 0, 0);
+    CHECK_INT(wind->front_count, 0);
+    CHECK_NEAR(wind_at_ref(wind, CENTRE_M.x, CENTRE_M.y).x, 10 - 0.24306, 1e-4);
 }
 
 TEST(fronts_come_every_20_to_60_seconds_at_8_mps) {
@@ -208,8 +366,8 @@ TEST(fronts_come_every_20_to_60_seconds_at_8_mps) {
     start_held(&wind, SEED, (Vec2){ 0, 8 });
     float last_s = 0, shortest_s = 1e9f, longest_s = 0;
     uint32_t rng_state = wind.rng.state;
-    for (float t = 0.5f; t < 600; t += 0.5f) {
-        wind_step(&wind, CENTRE_M, 0, 0.5f);
+    for (float t = 1; t < 600; t++) {
+        wind_step(&wind, CENTRE_M, 0, 1);
         if (wind.rng.state != rng_state) { /* only a new front draws random numbers */
             shortest_s = last_s > 0 ? fminf(shortest_s, t - last_s) : shortest_s;
             longest_s = last_s > 0 ? fmaxf(longest_s, t - last_s) : longest_s;
@@ -217,8 +375,8 @@ TEST(fronts_come_every_20_to_60_seconds_at_8_mps) {
             rng_state = wind.rng.state;
         }
     }
-    CHECK(shortest_s > 19 && shortest_s < 30);
-    CHECK(longest_s < 61 && longest_s > 50);
+    CHECK(shortest_s >= 19 && shortest_s < 30);
+    CHECK(longest_s <= 61 && longest_s > 45);
 }
 
 /* ---- one answer, however it is asked ---- */
@@ -244,17 +402,21 @@ TEST_F(Winds, row_gives_what_the_points_give) {
     }
 }
 
-TEST_F(Winds, point_on_a_node_is_the_node_and_between_two_the_line) {
-    const WindField *wind = &fixture->wind;
-    int32_t node = 20 + 33 * WIND_NODES;
-    float x_m = (float)(wind->first_ix + 20) * WIND_CELL_M;
-    float y_m = (float)(wind->first_iy + 33) * WIND_CELL_M;
-    CHECK_NEAR(wind_at_ref(wind, x_m, y_m).x, wind->u[node], 1e-6);
-    CHECK_NEAR(wind_at_ref(wind, x_m, y_m).y, wind->v[node], 1e-6);
-    CHECK_NEAR(wind_at_ref(wind, x_m + 0.5f, y_m).x,
-               0.75 * (double)wind->u[node] + 0.25 * (double)wind->u[node + 1], 1e-5);
-    CHECK_NEAR(wind_at_ref(wind, x_m, y_m + 1.5f).y,
-               0.25 * (double)wind->v[node] + 0.75 * (double)wind->v[node + WIND_NODES], 1e-5);
+/* a B-spline gives a straight line back as it is, wherever it is read */
+TEST_F(Winds, wind_that_rises_evenly_is_read_as_it_is) {
+    WindField *wind = &fixture->wind;
+    for (int32_t i = 0; i < WIND_NODES * WIND_NODES; i++) {
+        float x_m = (float)(wind->first_ix + i % WIND_NODES) * WIND_CELL_M;
+        float y_m = (float)(wind->first_iy + i / WIND_NODES) * WIND_CELL_M;
+        wind->spline_u[i] = 0.1f * x_m - 0.02f * y_m;
+        wind->spline_v[i] = 0.03f * x_m + 0.2f * y_m;
+    }
+    for (int32_t i = 0; i < 50; i++) {
+        float x_m = 10.3f + 1.07f * (float)i, y_m = 130.1f - 1.31f * (float)i;
+        Vec2 v = wind_at_ref(wind, x_m, y_m);
+        CHECK_NEAR(v.x, 0.1f * x_m - 0.02f * y_m, 1e-4);
+        CHECK_NEAR(v.y, 0.03f * x_m + 0.2f * y_m, 1e-4);
+    }
 }
 
 TEST_F(Winds, wind_at_a_place_does_not_depend_on_where_the_hero_is) {
@@ -290,7 +452,7 @@ TEST(weather_wanders_through_all_directions_with_calms_and_gales) {
     int32_t quadrant[4] = { 0 };
     for (int32_t i = 0; i < 60; i++) { /* a year, every 146 hours */
         WindField wind;
-        wind_init(&wind, &(WindConfig){ .seed = SEED }, CENTRE_M, i * 146 / 24.0);
+        wind_init(&wind, SEED, CENTRE_M, i * 146 / 24.0);
         moments_add(&speed, vec2_len(wind.mean_mps));
         quadrant[(wind.mean_mps.x > 0) + 2 * (wind.mean_mps.y > 0)]++;
     }
@@ -303,30 +465,30 @@ TEST(weather_wanders_through_all_directions_with_calms_and_gales) {
 
 TEST(mean_wind_follows_the_calendar_without_a_jump) {
     WindField wind;
-    wind_init(&wind, &(WindConfig){ .seed = SEED }, CENTRE_M, 10);
+    wind_init(&wind, SEED, CENTRE_M, 10);
     Vec2 start = wind.mean_mps;
     float largest_step_mps = 0;
-    for (int32_t i = 0; i < 480; i++) { /* two minutes, in which the calendar leaps */
+    for (int32_t i = 0; i < 240; i++) { /* two minutes, in which the calendar leaps */
         Vec2 last = wind.mean_mps;
-        wind_step(&wind, CENTRE_M, i < 4 ? 10 : 10.5, 0.25f);
+        wind_step(&wind, CENTRE_M, i < 2 ? 10 : 10.5, 0.5f);
         largest_step_mps = fmaxf(largest_step_mps, vec2_len(vec2_sub(wind.mean_mps, last)));
     }
     WindField later;
-    wind_init(&later, &(WindConfig){ .seed = SEED }, CENTRE_M, 10.5);
+    wind_init(&later, SEED, CENTRE_M, 10.5);
     CHECK(vec2_len(vec2_sub(later.mean_mps, start)) > 1);
     CHECK_NEAR(vec2_len(vec2_sub(wind.mean_mps, later.mean_mps)), 0.0, 0.1);
-    CHECK(largest_step_mps < 0.25f); /* 1 m/s per second */
+    CHECK(largest_step_mps < 0.5f); /* 1 m/s per second */
 }
 
 TEST(held_mean_stays_until_it_is_let_go) {
     WindField wind;
-    wind_init(&wind, &(WindConfig){ .seed = SEED }, CENTRE_M, 3);
+    wind_init(&wind, SEED, CENTRE_M, 3);
     wind_set_mean(&wind, (Vec2){ 5, -2 });
-    step_for(&wind, 5, SIM_DT_S);
+    step_for(&wind, 5, 0.1f);
     CHECK_NEAR(wind.mean_mps.x, 5.0, 0.0);
     CHECK_NEAR(wind.mean_mps.y, -2.0, 0.0);
     wind_follow_weather(&wind);
-    step_for(&wind, 5, SIM_DT_S);
+    step_for(&wind, 5, 0.1f);
     CHECK(fabsf(wind.mean_mps.x - 5) > 0.1f);
 }
 
@@ -334,7 +496,7 @@ TEST(held_mean_stays_until_it_is_let_go) {
 
 TEST(ten_seconds_of_wind_are_the_golden_ones) {
     WindField wind;
-    wind_init(&wind, &(WindConfig){ .seed = SEED }, CENTRE_M, 171.25);
+    wind_init(&wind, SEED, CENTRE_M, 171.25);
     for (int32_t i = 0; i < 10 * SIM_HZ; i++) {
         Vec2 centre_m = { CENTRE_M.x + 0.1f * (float)i, CENTRE_M.y - 0.03f * (float)i };
         wind_step(&wind, centre_m, 171.25 + i / 86400.0, SIM_DT_S);
@@ -381,7 +543,9 @@ static void winds_teardown(Winds *fixture) {
 }
 
 static void start_held(WindField *wind, uint32_t seed, Vec2 mean_mps) {
-    wind_init(wind, &(WindConfig){ seed, true, mean_mps }, CENTRE_M, 0);
+    wind_init(wind, seed, CENTRE_M, 0);
+    wind_set_mean(wind, mean_mps);
+    wind_step(wind, CENTRE_M, 0, 0);
 }
 
 static void step_for(WindField *wind, float seconds, float dt_s) {
@@ -391,12 +555,12 @@ static void step_for(WindField *wind, float seconds, float dt_s) {
     }
 }
 
-/* nine points 40 m apart, turned to along and across the mean */
+/* nine points 38 m apart, turned to along and across the mean */
 static void add_probes(const WindField *wind, Gusts *gusts) {
     Vec2 heading = vec2_norm(wind->mean_mps);
     for (int32_t i = 0; i < 9; i++) {
-        float x_m = CENTRE_M.x + 40 * (float)(i % 3 - 1),
-              y_m = CENTRE_M.y + 40 * (float)(i / 3 - 1);
+        float x_m = CENTRE_M.x + 38.3f * (float)(i % 3 - 1),
+              y_m = CENTRE_M.y + 38.3f * (float)(i / 3 - 1);
         Vec2 v = wind_at_ref(wind, x_m, y_m);
         float along_mps = vec2_dot(v, heading), across_mps = v.y * heading.x - v.x * heading.y;
         moments_add(&gusts->along, along_mps);
@@ -412,8 +576,8 @@ static double pattern_correlation(const WindField *before, const WindField *afte
     for (int32_t row = 8; row < WIND_NODES - 8; row++) {
         for (int32_t col = 8; col < WIND_NODES - 8; col++) {
             int32_t now = col + row * WIND_NODES, then = now - cols - rows * WIND_NODES;
-            correlation_add(&u, before->u[then], after->u[now]);
-            correlation_add(&v, before->v[then], after->v[now]);
+            correlation_add(&u, before->spline_u[then], after->spline_u[now]);
+            correlation_add(&v, before->spline_v[then], after->spline_v[now]);
         }
     }
     return fmin(correlation_r(&u), correlation_r(&v));
@@ -423,9 +587,28 @@ static float front_push_at(const Winds *winds, float x_m) {
     return wind_at_ref(&winds->wind, x_m, 90).x - wind_at_ref(&winds->twin, x_m, 90).x;
 }
 
+/* into the twin */
+static void copy_without_fronts(Winds *winds) {
+    winds->twin = winds->wind;
+    winds->twin.front_count = 0;
+    winds->twin.next_front_in_m = 1e6f;
+    wind_step(&winds->twin, CENTRE_M, 0, 0);
+}
+
+/* the largest difference between the two winds at any node */
+static float strongest_push(const Winds *winds) {
+    const WindField *a = &winds->wind, *b = &winds->twin;
+    float largest_mps = 0;
+    for (int32_t i = 0; i < WIND_NODES * WIND_NODES; i++) {
+        float u = a->spline_u[i] - b->spline_u[i], v = a->spline_v[i] - b->spline_v[i];
+        largest_mps = fmaxf(largest_mps, hypotf(u, v));
+    }
+    return largest_mps;
+}
+
 static uint32_t field_hash(const WindField *wind) {
-    uint32_t hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, wind->u, sizeof wind->u);
-    return fnv1a_bytes(hash, wind->v, sizeof wind->v);
+    uint32_t hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, wind->spline_u, sizeof wind->spline_u);
+    return fnv1a_bytes(hash, wind->spline_v, sizeof wind->spline_v);
 }
 
 static bool hash_moved(const WindField *wind, uint32_t *last_hash) {

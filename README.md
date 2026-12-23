@@ -28,7 +28,7 @@ works with a warning). Run everything from the repo root.
     ./game --view side                 # start in the side view
 
 `settings.cfg` (key=value) holds the framebuffer size, cell size, cells per metre, fullscreen, the start
-view, the seed, the wind (`wind_hold=1` keeps it at `wind_speed_mps` and `wind_heading_deg`), how nights look (`night=dark|readable`), the feature toggles (`combat=0`) and the key
+view, the seed, how nights look (`night=dark|readable`), the feature toggles (`combat=0`) and the key
 bindings. Command-line flags override it for one run.
 
 ## Keys

@@ -24,12 +24,8 @@ typedef struct {
     ViewKind view;
     NightMode night; /* how dark nights are shown */
     uint32_t seed;
-    bool wind_hold;         /* the mean wind stays at the next two; else it changes by itself */
-    float wind_speed_mps;   /* at 10 m */
-    float wind_heading_deg; /* where it blows to: 0 east, 90 north */
-    bool wind_arrows;       /* start with the wind debug layer shown; F2 switches it */
-    bool combat;            /* optional later feature, off by default ("ask later") */
-    InputConfig input;      /* the key_<action> lines, which input.c reads, and pad_deadzone */
+    bool combat;       /* optional later feature, off by default ("ask later") */
+    InputConfig input; /* the key_<action> lines, which input.c reads, and pad_deadzone */
 } Settings;
 
 #define SETTING_VALUE_CHARS 64 /* a value as text, with its NUL */

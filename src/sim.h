@@ -53,7 +53,6 @@ typedef struct {
     /*  2 sky */
     /*  3 atmosphere, clouds */
     /*  4 wind field */
-    WindConfig wind; /* its seed is filled in by sim_init, from the one above */
     /*  5 agents decide */
     /*  6 bodies */
     /*  7 hero body */

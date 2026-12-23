@@ -24,6 +24,7 @@ static const struct {
 static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, wide, close */
 /* what the wind speed key holds, one after the other: light air, breeze, strong breeze, gale */
 static const float HELD_WIND_MPS[HELD_WINDS] = { 2, 6, 11, 17 };
+static const Vec2 EAST = { 1, 0 }; /* where a dead calm starts to blow */
 static const Vec2 HILL_CENTRE_M = { 64.0f, 64.0f };
 static const Vec2 SCRIPT_DIRECTION[4] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
 
@@ -138,10 +139,11 @@ static void apply_view_keys(Scene *s, const Input *in) {
 /* the next stronger one in the direction it blows now; after the strongest it changes by itself
  * again */
 static void hold_next_wind_speed(WindField *wind) {
-    float held_mps = wind->mean_is_held ? vec2_len(wind->mean_mps) : 0;
+    float mean_mps = vec2_len(wind->mean_mps), held_mps = wind->mean_is_held ? mean_mps : 0;
+    Vec2 heading = mean_mps > 0 ? vec2_norm(wind->mean_mps) : EAST;
     for (int32_t i = 0; i < HELD_WINDS; i++) {
         if (HELD_WIND_MPS[i] > held_mps + 0.5f) { /* the length of a held one is rounded */
-            wind_set_mean(wind, vec2_scale(vec2_norm(wind->mean_mps), HELD_WIND_MPS[i]));
+            wind_set_mean(wind, vec2_scale(heading, HELD_WIND_MPS[i]));
             return;
         }
     }

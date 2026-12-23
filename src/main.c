@@ -256,15 +256,10 @@ static bool app_init(App *app) {
         goto fail;
     }
     hud_stats_init(&app->stats);
-    Vec2 east_at_speed = { s->wind_speed_mps, 0 };
-    Vec2 held_wind_mps = vec2_rot(east_at_speed, s->wind_heading_deg * (PI_F / 180));
-    SimConfig sim_config = {
-        .seed = s->seed, .wind = { .hold_mean = s->wind_hold, .held_mean_mps = held_wind_mps }
-    };
+    SimConfig sim_config = { .seed = s->seed };
     if (!scene_init(&app->scene, &sim_config, s->view, s->cells_per_metre)) {
         goto fail;
     }
-    app->scene.debug_layers = s->wind_arrows ? DEBUG_LAYER_WIND : 0;
     if (app->args.start_day) {
         scene_start_at(&app->scene, app->args.start_day, app->args.start_hour * CLOCK_HOUR_S);
     }
