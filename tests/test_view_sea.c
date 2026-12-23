@@ -7,6 +7,7 @@
 #include "scene.h"
 #include "view.h"
 #include "view_grounds.h"
+#include "view_side.h"
 
 #define SCREEN_COLS 80
 #define SCREEN_ROWS 60
@@ -191,6 +192,28 @@ TEST(topdown_island_has_no_holes) {
     CHECK_INT(holes, 0);
     view_out_free(&out);
     scene_shutdown(&scene);
+}
+
+/* the far sea is there where the world has one, and the view from above has no sky */
+TEST(side_view_looks_out_on_the_sea_of_an_island_and_on_none_elsewhere) {
+    static Sim sim;
+    beach(&sim, (Vec2){ BEACH_SLOPE, 0 });
+    ViewOut out;
+    REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
+    const Camera camera = { { 80, 40, 9 }, { 80, 40, 9 }, CPM };
+    const ViewScene scene = { .sim = &sim, .camera = &camera, .alpha = 1, .focus = { 80, 40, 9 } };
+    view_draw(VIEW_SIDE, &scene, &out);
+    CHECK(out.air.sea);
+    const Rgbf east = out.air.far_land[SKY_AIR_COLS - 1]; /* the beach rises there */
+    CHECK(east.r < east.g);
+    CHECK_NEAR(out.air.horizon * SCREEN_ROWS, floorf((SCREEN_ROWS + 1) * HORIZON_FRACTION), 1e-3f);
+    sim.terrain.sea_level_m = TERRAIN_NO_SEA;
+    view_draw(VIEW_SIDE, &scene, &out);
+    CHECK(!out.air.sea);
+    view_draw(VIEW_TOPDOWN, &scene, &out);
+    CHECK_NEAR(out.air.horizon, 0, 0.0);
+    view_out_free(&out);
+    sim_shutdown(&sim);
 }
 
 /* z = 0 along x = 62 or y = 62, rising by `rise` metres per metre */

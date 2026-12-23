@@ -11,4 +11,5 @@ void view_out_push_layers(const ViewOut *out, ViewAtlases atlases, GlrFrame *out
                    false);
     glr_frame_push(out_frame, &out->sky, atlases.world, (Vec2){ 0, 0 }, false);
     out_frame->layers[out_frame->count - 1].sky = true;
+    out_frame->air = &out->air;
 }

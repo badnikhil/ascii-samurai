@@ -174,6 +174,22 @@ TEST(grade_is_the_scenes_light_as_its_eye_sees_it) {
     scene_shutdown(&scene);
 }
 
+/* one map, whichever view it was opened from */
+TEST(the_map_has_the_colours_of_the_view_from_above) {
+    Scene scene;
+    REQUIRE(scene_init(&scene, &(SceneConfig){ NULL, { .seed = 1 }, VIEW_TOPDOWN, 16.0f }));
+    scene_start_at(&scene, 172, 12 * CLOCK_HOUR_S);
+    const GlrGrade from_above = scene_grade(&scene, NIGHT_DARK);
+    scene.view = VIEW_SIDE;
+    const GlrGrade from_the_side = scene_grade(&scene, NIGHT_DARK);
+    scene.map = true;
+    const GlrGrade map = scene_grade(&scene, NIGHT_DARK);
+    CHECK_NEAR(map.air.b, from_above.air.b, 0);
+    CHECK_NEAR(map.air.r, from_above.air.r, 0);
+    CHECK(from_the_side.air.b != from_above.air.b);
+    scene_shutdown(&scene);
+}
+
 /* the start is no change of light; an hour that jumps in play is one, and the eye then follows */
 TEST(eye_starts_used_to_the_light_and_follows_it_in_play) {
     Scene scene;
