@@ -246,6 +246,9 @@ TEST_F(Picture, emissive_cell_shines_in_its_own_colour_at_night) {
     CHECK_INT(seen.r, FINE_INK.r);
     CHECK_INT(seen.g, FINE_INK.g);
     CHECK_INT(seen.b, FINE_INK.b);
+    grid_put_flagged(&fixture->out.world, (CellPos){ 0, 0 }, 5, flame); /* no figure before it */
+    REQUIRE(render_and_read(fixture, (PixelRect){ 0, 0, CELL_W, CELL_H }, &seen));
+    CHECK_INT(seen.r, FINE_INK.r);
     grid_put_depth(&fixture->out.fine, at, 1, flame.cell); /* something dark in front of it */
     REQUIRE(render_and_read(fixture, fine_cell, &seen));
     CHECK(seen.r < 20);

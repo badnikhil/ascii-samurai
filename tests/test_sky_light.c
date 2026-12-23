@@ -41,7 +41,8 @@ TEST(midnight_is_moonlit_on_day_187_and_starlit_on_day_172) {
 }
 
 TEST(sky_is_blue_at_noon_and_reddish_at_sunset) {
-    const SkyLight noon = moonless(78), sunset = moonless(0);
+    const SkyLight noon = moonless(78), morning = moonless(40), sunset = moonless(0);
+    CHECK(morning.sky_rgb.b > 2 * morning.sky_rgb.r);
     CHECK(noon.sky_rgb.b > 2 * noon.sky_rgb.r);
     CHECK(sunset.sky_rgb.r > sunset.sky_rgb.g && sunset.sky_rgb.r > 1.2f * sunset.sky_rgb.b);
 }

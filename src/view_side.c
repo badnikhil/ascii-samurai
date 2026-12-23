@@ -98,6 +98,7 @@ static void draw_ground(const Terrain *t, const ViewFrame *f, ViewOut *out) {
  * it. Between two rows of posts the height is linear in y, so its highest points are at the
  * posts: one sample per metre misses no ridge. Each column remembers the highest land it has
  * met and the highest row it has filled; a cell takes the depth of the first land to reach it.
+ * The filled row itself is written once more: it stays as it is, but now has land behind it.
  * PERF: about 30 rows of posts a frame and most samples are not higher, so that is one float
  * compare before any projection. */
 static void draw_land_behind(const Terrain *t, const ViewFrame *f, ViewOut *out) {
@@ -114,7 +115,7 @@ static void draw_land_behind(const Terrain *t, const ViewFrame *f, ViewOut *out)
             highest_m[col] = land_m;
             int32_t landed = floor_to_i32(view_project(f, (Vec3){ x, y, land_m }).row);
             FlaggedCell cell = terrain_checker_light(x, y) ? light : dark;
-            for (int32_t row = landed < 0 ? 0 : landed; row < out->top_rows[col]; row++) {
+            for (int32_t row = landed < 0 ? 0 : landed; row <= out->top_rows[col]; row++) {
                 grid_put_flagged(&out->world, (CellPos){ col, row }, y, cell);
             }
             out->top_rows[col] = landed < out->top_rows[col] ? landed : out->top_rows[col];
