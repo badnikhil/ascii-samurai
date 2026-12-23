@@ -12,7 +12,7 @@ static uint32_t entity_hash(uint32_t hash, const Entity *e);
 void world_init(World *w, const Terrain *terrain, uint32_t seed) {
     memset(w, 0, sizeof *w);
     w->terrain = terrain;
-    rng_seed(&w->rng, seed);
+    rng_seed(&w->rng, rng_stream_seed(seed, RNG_STREAM_WORLD));
 }
 
 int32_t world_add_entity(World *w, Vec3 pos, float radius_m, float height_m) {
