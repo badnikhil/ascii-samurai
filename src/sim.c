@@ -18,12 +18,28 @@ bool sim_init(Sim *sim, const SimConfig *config) {
 bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, int32_t posts_y) {
     memset(sim, 0, sizeof *sim);
     sim->seed = config->seed;
+    /*  0 terrain */
     if (!terrain_init(&sim->terrain, posts_x, posts_y)) {
         goto fail;
     }
+    /*  1 clock and calendar */
     clock_init(&sim->clock);
+    /*  2 sky */
+    /*  3 atmosphere, clouds */
+    /*  4 wind field */
+    /*  5 agents decide */
     sim->hero_entity = SIM_NO_HERO;
+    /*  6 bodies */
     world_init(&sim->world, &sim->terrain, config->seed);
+    /*  7 hero body */
+    /*  8 vegetation */
+    /*  9 precipitation */
+    /* 10 water */
+    /* 11 ground */
+    /* 12 fire */
+    /* 13 objects */
+    /* 14 particles */
+    /* 15 light sources */
     return true;
 fail:
     sim_shutdown(sim);
@@ -32,6 +48,22 @@ fail:
 
 /* The init order backwards, then zeroed: a second shutdown finds nothing to free. */
 void sim_shutdown(Sim *sim) {
+    /* 15 light sources */
+    /* 14 particles */
+    /* 13 objects */
+    /* 12 fire */
+    /* 11 ground */
+    /* 10 water */
+    /*  9 precipitation */
+    /*  8 vegetation */
+    /*  7 hero body */
+    /*  6 bodies */
+    /*  5 agents decide */
+    /*  4 wind field */
+    /*  3 atmosphere, clouds */
+    /*  2 sky */
+    /*  1 clock and calendar */
+    /*  0 terrain */
     terrain_shutdown(&sim->terrain);
     memset(sim, 0, sizeof *sim);
 }
@@ -42,21 +74,52 @@ void sim_set_hero(Sim *sim, int32_t entity) {
 }
 
 /* The order is the contract between systems: a system reads what ran earlier in the same step,
- * or the previous step's values of what runs later. Camera follow comes after slot 15 but is
- * view state: the caller steps it after sim_step. */
+ * or the previous step's values of what runs later. The terrain (0) has no step. Camera follow
+ * (16) is view state: the caller steps it after sim_step. */
 void sim_step(Sim *sim, const Input *in) {
+    /*  1 clock and calendar */
     clock_step(&sim->clock);
+    /*  2 sky */
+    /*  3 atmosphere, clouds */
+    /*  4 wind field */
+    /*  5 agents decide */
     hero_apply_input(&sim->world, sim->hero_entity, in);
+    /*  6 bodies */
     world_step(&sim->world, SIM_DT_S);
+    /*  7 hero body */
+    /*  8 vegetation */
+    /*  9 precipitation */
+    /* 10 water */
+    /* 11 ground */
+    /* 12 fire */
+    /* 13 objects */
+    /* 14 particles */
+    /* 15 light sources */
 }
 
 uint32_t sim_hash(const Sim *sim) {
     const uint32_t parts[] = {
         sim->seed,
+        /*  0 terrain */
         terrain_hash(&sim->terrain),
+        /*  1 clock and calendar */
         clock_hash(&sim->clock),
+        /*  2 sky */
+        /*  3 atmosphere, clouds */
+        /*  4 wind field */
+        /*  5 agents decide */
         (uint32_t)sim->hero_entity,
+        /*  6 bodies */
         world_hash(&sim->world),
+        /*  7 hero body */
+        /*  8 vegetation */
+        /*  9 precipitation */
+        /* 10 water */
+        /* 11 ground */
+        /* 12 fire */
+        /* 13 objects */
+        /* 14 particles */
+        /* 15 light sources */
     };
     return fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts);
 }

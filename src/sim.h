@@ -4,18 +4,37 @@
  * sim.c hands each one only what it reads, as const. The sim knows no view and
  * no camera, so sim_hash is the same in both views and at every zoom.
  *
- * A new system adds one line to each list in sim.c (init, shutdown, step, hash)
- * and one field here. */
+ * The step order has numbered slots, and every list carries one comment line per
+ * slot: the includes, SimConfig and Sim here; init, shutdown, step and hash
+ * in sim.c. A new system puts its line under its slot's comment in each list, so
+ * two systems added side by side land in the right order and merge without
+ * touching each other. The comments stay, also when a slot is filled. */
 #ifndef SIM_H
 #define SIM_H
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "clock.h"
 #include "must_check.h"
 #include "platform.h"
+/*  0 terrain */
 #include "terrain.h"
+/*  1 clock and calendar */
+#include "clock.h"
+/*  2 sky */
+/*  3 atmosphere, clouds */
+/*  4 wind field */
+/*  5 agents decide */
+/*  6 bodies */
 #include "world.h"
+/*  7 hero body */
+/*  8 vegetation */
+/*  9 precipitation */
+/* 10 water */
+/* 11 ground */
+/* 12 fire */
+/* 13 objects */
+/* 14 particles */
+/* 15 light sources */
 
 #define SIM_NO_HERO (-1)
 /* the stand-in ground: 127 m square, flat until a scene shapes it */
@@ -25,16 +44,48 @@
 /* What the sim is started with. A setting a system needs is one more field here. */
 typedef struct {
     uint32_t seed; /* the one seed all randomness in the sim derives from */
+    /*  0 terrain */
+    /*  1 clock and calendar */
+    /*  2 sky */
+    /*  3 atmosphere, clouds */
+    /*  4 wind field */
+    /*  5 agents decide */
+    /*  6 bodies */
+    /*  7 hero body */
+    /*  8 vegetation */
+    /*  9 precipitation */
+    /* 10 water */
+    /* 11 ground */
+    /* 12 fire */
+    /* 13 objects */
+    /* 14 particles */
+    /* 15 light sources */
 } SimConfig;
 
 /* Systems hold pointers to their collaborators inside the Sim (the world borrows the terrain), so
  * a Sim stays where sim_init found it: never copy or move one. */
 typedef struct {
     uint32_t seed;
+    /*  0 terrain */
     Terrain terrain; /* owned: allocated by sim_init, freed by sim_shutdown */
+    /*  1 clock and calendar */
     SimClock clock;
+    /*  2 sky */
+    /*  3 atmosphere, clouds */
+    /*  4 wind field */
+    /*  5 agents decide */
     int32_t hero_entity; /* index in world.ents of the body the input drives, or SIM_NO_HERO */
+    /*  6 bodies */
     World world;
+    /*  7 hero body */
+    /*  8 vegetation */
+    /*  9 precipitation */
+    /* 10 water */
+    /* 11 ground */
+    /* 12 fire */
+    /* 13 objects */
+    /* 14 particles */
+    /* 15 light sources */
 } Sim;
 
 /* Flat ground and no bodies at step 0. All memory the sim ever uses is obtained here; after a

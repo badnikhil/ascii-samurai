@@ -245,7 +245,8 @@ static int32_t test_sim_hash_is_the_same_in_both_views_and_zooms(void) {
     return failures;
 }
 
-/* one change per entry of sim_hash: a system left out of the hash fails its line here */
+/* one change per entry of sim_hash, in the slots of sim.c: a system left out of the hash fails
+ * its line here */
 static int32_t test_sim_hash_sees_a_change_in_every_part(void) {
     int32_t failures = 0;
     Sim sim;
@@ -257,14 +258,30 @@ static int32_t test_sim_hash_sees_a_change_in_every_part(void) {
     uint32_t hash = sim_hash(&sim);
     sim.seed++;
     CHECK(hash_moved(&sim, &hash), "sim_hash sees the seed");
+    /*  0 terrain */
     sim.terrain.height[0] += 1.0f;
     CHECK(hash_moved(&sim, &hash), "sim_hash sees the terrain");
+    /*  1 clock and calendar */
     sim.clock.day_s += 1.0;
     CHECK(hash_moved(&sim, &hash), "sim_hash sees the clock");
+    /*  2 sky */
+    /*  3 atmosphere, clouds */
+    /*  4 wind field */
+    /*  5 agents decide */
     sim.hero_entity = SIM_NO_HERO;
     CHECK(hash_moved(&sim, &hash), "sim_hash sees which entity is the hero");
+    /*  6 bodies */
     sim.world.ents[hero].pos.x += 1.0f;
     CHECK(hash_moved(&sim, &hash), "sim_hash sees the bodies");
+    /*  7 hero body */
+    /*  8 vegetation */
+    /*  9 precipitation */
+    /* 10 water */
+    /* 11 ground */
+    /* 12 fire */
+    /* 13 objects */
+    /* 14 particles */
+    /* 15 light sources */
     sim_shutdown(&sim);
     return failures;
 }
