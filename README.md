@@ -324,8 +324,8 @@ shapes yet.
 (Marshall and Palmer 1948), the size the speed (Atlas 1973: 2 mm fall at 6.5 m/s), the wind at their height the slant,
 and drifting curtains make it thicker here and thinner there. One drop is there for 520 real ones. Roofs and crowns
 keep them off what is below (`rain_add_cover`; so far the house and the pine of the lane, on the island only solid
-things). Drops over a millimetre burst where they land. `rain_rate_at` says how hard it rains on a spot, `landings`
-which drops came down last. Snow is not drawn, and rain leaves nothing wet.
+things), and the eaves drip. Drops over a millimetre burst where they land. `rain_rate_at` says how hard it rains on a
+spot, `landings` which drops came down last. Snow is not drawn, and rain leaves nothing wet.
 
     ./game --scene lane --view world --start 200:19.2 --rain 4     # steady rain at dusk; 1 is light, 20 a downpour
     ./game --scene meadow --view world --debug                     # R: more rain, and none after the hardest
