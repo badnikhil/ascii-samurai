@@ -70,6 +70,16 @@ ClockTime clock_time_of_day(const SimClock *clock) {
     };
 }
 
+ClockDate clock_date(const SimClock *clock) {
+    static const int32_t DAYS_IN_MONTH[] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+    ClockDate date = { .month = 1, .day = clock->day_of_year };
+    while (date.day > DAYS_IN_MONTH[date.month - 1]) {
+        date.day -= DAYS_IN_MONTH[date.month - 1];
+        date.month++;
+    }
+    return date;
+}
+
 Season clock_season(const SimClock *clock) {
     int32_t day = clock->day_of_year;
     if (day < CLOCK_SPRING_FIRST_DAY || day >= CLOCK_WINTER_FIRST_DAY) {

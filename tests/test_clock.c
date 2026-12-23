@@ -95,6 +95,14 @@ TEST(real_time_scale_keeps_a_day_within_microseconds) {
 }
 
 /* 20 March, 21 June, 23 September, 21 December: each has begun at 00:00, not a second earlier */
+TEST(clock_date_is_the_month_and_the_day_of_the_day_of_the_year) {
+    for (int32_t day = 1; day <= CLOCK_DAYS_PER_YEAR; day++) {
+        SimClock clock = clock_at(day, 0);
+        ClockDate date = clock_date(&clock);
+        CHECK_INT(day_of_year_of(date.month, date.day), day);
+    }
+}
+
 TEST(seasons_begin_on_the_equinox_and_solstice_dates) {
     const int32_t first_day[SEASONS_PER_YEAR] = { CLOCK_SPRING_FIRST_DAY, CLOCK_SUMMER_FIRST_DAY,
                                                   CLOCK_AUTUMN_FIRST_DAY, CLOCK_WINTER_FIRST_DAY };
