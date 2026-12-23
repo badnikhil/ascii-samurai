@@ -44,7 +44,7 @@ typedef struct {
 typedef struct {
     Ui ui; /* with the settings */
     Args args;
-    Atlas world_atlas, fine_atlas, hud_atlas;
+    Atlas world_atlas, fine_atlas, hero_atlas, hud_atlas;
     ViewOut out;
     Grid hud;
     Scene scene;
@@ -213,7 +213,8 @@ static bool parse_scene(Args *a, const char *name) {
 /* Glyphs exist for a few cell sizes only; with any other one the game starts at the default. */
 static void use_baked_cell_size(Settings *s) {
     if (atlas_is_baked(s->cell_w, s->cell_h) &&
-        atlas_is_baked(s->cell_w / FINE_SCALE, s->cell_h / FINE_SCALE)) {
+        atlas_is_baked(s->cell_w / FINE_SCALE, s->cell_h / FINE_SCALE) &&
+        atlas_is_baked(s->cell_w / HERO_SCALE, s->cell_h / HERO_SCALE)) {
         return;
     }
     Settings defaults;
@@ -234,6 +235,10 @@ static bool app_init(App *app) {
     }
     atlas_path(s->cell_w / FINE_SCALE, s->cell_h / FINE_SCALE, path, sizeof path);
     if (!atlas_load(&app->fine_atlas, path)) {
+        goto fail;
+    }
+    atlas_path(s->cell_w / HERO_SCALE, s->cell_h / HERO_SCALE, path, sizeof path);
+    if (!atlas_load(&app->hero_atlas, path)) {
         goto fail;
     }
     if (!view_out_init(&app->out, s->fb_w / s->cell_w, s->fb_h / s->cell_h)) {
@@ -280,6 +285,7 @@ static bool app_init(App *app) {
         goto fail;
     }
     scene_set_look_ahead(&app->scene, s->look_ahead_pct);
+    sim_set_hero_pace(&app->scene.sim, (HeroPace){ s->hero_walk_mps, s->hero_run_mps });
     if (app->args.start_day) { /* wins over the day and hour of the scene */
         scene_start_at(&app->scene, app->args.start_day, app->args.start_hour * CLOCK_HOUR_S);
     }
@@ -298,13 +304,15 @@ static void app_free(App *app) {
     atlas_free(&app->hud_atlas);
     atlas_free(&app->world_atlas);
     atlas_free(&app->fine_atlas);
+    atlas_free(&app->hero_atlas);
 }
 
 /* the layers glr composites, bottom first: the world, the figures and the sky, then the HUD
  * overlay, which carries the pause menu too and darkens the world while it is open */
 static GlrFrame app_frame(const App *app) {
     GlrFrame f = { 0 };
-    view_out_push_layers(&app->out, (ViewAtlases){ &app->world_atlas, &app->fine_atlas }, &f);
+    view_out_push_layers(
+        &app->out, (ViewAtlases){ &app->world_atlas, &app->fine_atlas, &app->hero_atlas }, &f);
     glr_frame_push(&f, &app->hud, &app->hud_atlas, (Vec2){ 0, 0 }, true);
     f.layers[f.count - 1].dim_below = ui_world_dim(&app->ui);
     f.lit = true;

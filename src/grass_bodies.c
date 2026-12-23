@@ -18,6 +18,9 @@
 #define MAT_DEPTH_M 1e-3f
 #define ON_THE_GROUND_M 0.01f /* a ball lower than this over the ground lies on it */
 #define STANDS_MPS 0.05f      /* a tread slower than this has no way of its own */
+/* Shoots lean about by themselves, 0.21 rad on the average (grass_blade.h), and cross over their
+ * neighbours: one that stands this share of its length beside a tread is caught under it. */
+#define CAUGHT_PER_LENGTH 0.2f
 #define WEAR_SALT 0x77656172u
 
 typedef struct {         /* the surface of a thing that pushes a tuft, as a rate of its lean */
@@ -111,14 +114,16 @@ static void part_tufts(Grass *grass, const GrassObstacle *o, float dt_s) {
 static void part_tuft(Grass *grass, GroundCell cell, const GrassObstacle *o, float dt_s) {
     const float length_m =
         (float)grass->length_cm[ground_index(grass->grid, cell.ix, cell.iy)] * GRASS_M_PER_CM;
-    if (length_m <= 0) {
+    const Vec2 foot = ground_cell_centre(cell), to = vec2_sub(o->at_m, foot);
+    const float reach_m = o->radius_m + length_m;
+    if (length_m <= 0 || vec2_dot(to, to) >= reach_m * reach_m) {
         return;
     }
     const int32_t i = grass_sway_index(grass, cell);
     const GrassSway sway = { { grass->lean_x[i], grass->lean_y[i] },
                              { grass->rate_x[i], grass->rate_y[i] } };
     const Vec2 from = vec2_sub(sway.lean_rad, vec2_scale(sway.rate_rad_s, dt_s));
-    const GrassRod rod = { ground_cell_centre(cell), length_m, sway.lean_rad, from };
+    const GrassRod rod = { foot, length_m, sway.lean_rad, from };
     const Vec2 lean = grass_lean_beside(&rod, o);
     if (lean.x == sway.lean_rad.x && lean.y == sway.lean_rad.y) {
         return;
@@ -165,7 +170,8 @@ static GrassTread tread_of_ball(const BodyProxy *ball) {
 
 /* anywhere on the ground, also where it sleeps */
 static void tread_on(Grass *grass, const GrassTread *tread) {
-    const float reach_m = tread->half_width_m + GROUND_CELL_M / 2;
+    const float reach_m =
+        tread->half_width_m + CAUGHT_PER_LENGTH * GRASS_TALLEST_M + GROUND_CELL_M / 2;
     const Vec2 at = tread->at_m;
     const GroundRect rect = ground_prepare_write(
         grass->grid, ground_rect_covering((Vec2){ at.x - reach_m, at.y - reach_m },
@@ -174,7 +180,10 @@ static void tread_on(Grass *grass, const GrassTread *tread) {
         for (int32_t ix = rect.ix0; ix < rect.ix1; ix++) {
             const GroundCell cell = { ix, iy };
             const float distance_m = vec2_len(vec2_sub(ground_cell_centre(cell), at));
-            const float covered = grass_strip_share(distance_m, tread->half_width_m);
+            const float length_m =
+                (float)grass->length_cm[ground_index(grass->grid, ix, iy)] * GRASS_M_PER_CM;
+            const float covered =
+                grass_strip_share(distance_m, tread->half_width_m + CAUGHT_PER_LENGTH * length_m);
             if (covered > 0) {
                 tread_cell(grass, cell, tread, covered);
             }

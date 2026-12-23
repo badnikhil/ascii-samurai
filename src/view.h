@@ -20,6 +20,10 @@
 
 struct Sim; /* not its header: a system's header, which sim.h includes, includes this one */
 
+/* The hero's grid is this many times finer than the world grid: 3 makes her characters 2x4 pixels
+ * in cells of 6x12. The one place that says how big they are; with 2 they are those of every other
+ * figure (tools/bake_atlas.py has to know the size, and HERO_CELL_PART in view.c to fit it). */
+#define HERO_SCALE 3
 #define FINE_SCALE 2 /* the figure grid is this many times finer than the world grid */
 
 /* A figure cell is hidden by a world cell only when it is farther by more than this (half a
@@ -41,6 +45,7 @@ typedef struct {
 
 /* the debug layers a scene can show; a new one takes the next bit */
 #define DEBUG_LAYER_WIND 0x01u
+#define DEBUG_LAYER_BONES 0x02u /* the hero as a skeleton instead of a body */
 
 typedef struct { /* what a view sees for one display frame */
     const struct Sim *sim;
@@ -103,9 +108,9 @@ typedef struct { /* inclusive, in cells; empty when right < left */
 
 typedef struct {      /* what a view produces; owned storage, init/free pair */
     Grid world, fine; /* world has one spare column and row for the sub-cell scroll */
-    Grid hero; /* cells like fine's, but it moves with the hero: see view_hero_frame. Write to it
-                * with a depth (grid_put_depth, grid_put_flagged): what has none is
-                * not found, not hidden and not cleared for the next frame */
+    Grid hero; /* HERO_SCALE finer than world, and it moves with the hero: see view_hero_frame.
+                * Write to it with a depth (grid_put_depth, grid_put_flagged): what has none is not
+                * found, not hidden and not cleared for the next frame */
     CellRect hero_ink; /* the part of the hero grid that may hold anything */
     Grid sky;   /* the size of world, but it never scrolls; written by sky_put (sky_view.h) */
     SkyAir air; /* the colours behind it, and the sun and the moon */
@@ -161,6 +166,8 @@ uint32_t view_out_hash(const ViewOut *out); /* over the cells of all grids, and 
  * (the scene's focus) instead of the world's, so she glides over the ground like the camera
  * does; on the fine grid she would hop from cell to cell and shake on the screen. */
 ViewFrame view_hero_frame(const ViewFrame *frame);
+/* the hero layer of both views: her body, or its bones where the scene shows them */
+void view_draw_hero(const ViewScene *scene, const ViewFrame *frame, ViewOut *out);
 
 /* After the opaque layers: a figure cell is cleared where the world cell under it is nearer, and
  * a world cell is cleared where figure cells in front of it cover it completely. A cleared cell

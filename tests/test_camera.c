@@ -317,12 +317,14 @@ TEST_F(Play, view_switch_leaves_her_where_she_is_and_then_glides_to_her_row) {
     CHECK_INT(fixture->scene.view, VIEW_SIDE);
     OnScreen at_once = hero_on_screen(fixture, 0);
     CHECK_NEAR(at_once.left, before.left, 0.5f);
-    CHECK_NEAR(at_once.bottom, before.bottom, 0.5f);
+    CHECK_NEAR(at_once.bottom, before.bottom, 0.75f);
     play(fixture, LONG_STEPS);
     OnScreen after = hero_on_screen(fixture, 1);
     CHECK_NEAR(after.left, before.left, EPS_CELLS);
-    /* from half way down to 0.72 of the way, in whole rows, 2 fine cells each */
-    CHECK_NEAR(after.bottom - before.bottom, FINE_SCALE * (0.72f - 0.5f) * SCREEN_ROWS, 2);
+    /* from half way down to 0.72 of the way and that row, in whole rows, HERO_SCALE of her cells
+     * each */
+    CHECK_NEAR(after.bottom - before.bottom, HERO_SCALE * ((0.72f - 0.5f) * SCREEN_ROWS + 1),
+               HERO_SCALE);
 }
 
 /* the cells of the ground stay where they are on the screen, only what they show changes */
@@ -382,7 +384,7 @@ static Camera seen_by(const Walk *w) {
 }
 
 static bool play_setup(Play *fixture) {
-    SceneConfig config = { scene_find("flat"), { .seed = 1 }, VIEW_TOPDOWN, CPM };
+    SceneConfig config = { scene_find("bones"), { .seed = 1 }, VIEW_TOPDOWN, CPM };
     if (!scene_init(&fixture->scene, &config)) {
         return false;
     }
@@ -408,10 +410,19 @@ static void press(Play *p, Action action) {
     p->input.pressed[action] = false;
 }
 
+/* Her limbs swing, so for the picture all of her bones are drawn in the one point that must not
+ * shake: where she stands. */
 static OnScreen hero_on_screen(Play *p, float alpha) {
     const Grid *g = &p->out.hero;
     int32_t left = g->cols, bottom = -1;
+    const Entity *hero = &p->scene.sim.world.ents[p->scene.marker];
+    Skeleton *body = &p->scene.sim.gait.body, walking = *body;
+    for (int32_t i = 0; i < JOINT_COUNT; i++) {
+        body->joint[i] = hero->pos;
+        body->prev[i] = hero->prev;
+    }
     scene_draw(&p->scene, alpha, &p->out);
+    *body = walking;
     for (int32_t i = 0; i < g->cols * g->rows; i++) {
         if (g->cells[i].glyph != GLYPH_NONE) {
             left = i % g->cols < left ? i % g->cols : left;
@@ -419,8 +430,8 @@ static OnScreen hero_on_screen(Play *p, float alpha) {
         }
     }
     CHECK(bottom >= 0);
-    return (OnScreen){ (float)left - p->out.hero_scroll.x * FINE_SCALE,
-                       (float)bottom - p->out.hero_scroll.y * FINE_SCALE };
+    return (OnScreen){ (float)left - p->out.hero_scroll.x * HERO_SCALE,
+                       (float)bottom - p->out.hero_scroll.y * HERO_SCALE };
 }
 
 static void check_stands_still_on_the_screen(Play *p, Vec2 direction) {

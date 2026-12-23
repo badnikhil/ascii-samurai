@@ -5,7 +5,7 @@ atlas_<cw>x<ch>.raw: "ATL1" + u32 cw, ch, n, then n glyphs of cw*ch bytes (0/255
 printable ASCII characters 32..126 (index = code - 32); then the box-drawing and block glyphs the HUD uses and
 the strokes, in the order of GLYPHS below (src/grid.h names them: GLYPH_BOX_H .. GLYPH_PAPER).
 DejaVu Sans Mono Bold, 1-bit (Pillow fontmode "1": every lit pixel fully lit, no grey edges) like src/ascii_core.py
-in pixel-story-project; the 3x6 cell is too small for hinting, so it is drawn at 4x and thresholded at 35 % ink.
+in pixel-story-project; cells below 6x12 are too small for hinting, so they are drawn at 4x and thresholded at 35 % ink.
 """
 import os, struct
 from PIL import Image, ImageDraw, ImageFont
@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "assets")
 MONO = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"
-SIZES = ((3, 6), (6, 12), (12, 24))   # fine figure grid, world cells, HUD text
+SIZES = ((2, 4), (3, 6), (4, 8), (6, 12), (12, 24))   # the hero, figures, the hero at 12x24, world cells, HUD text
 GLYPHS = [chr(c) for c in range(32, 127)] + list("\u2500\u2502\u250c\u2510\u2514\u2518") + \
          [chr(c) for c in range(0x2581, 0x2589)] + ["stroke |", "stroke /", "stroke \\", "paper"]
 #        ─ │ ┌ ┐ └ ┘ then ▁ ▂ ▃ ▄ ▅ ▆ ▇ █ then | / \ heavy and joined, no ink

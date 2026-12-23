@@ -18,6 +18,8 @@
 #define CELL_PX (CELL_W * CELL_H)
 #define FINE_W (CELL_W / FINE_SCALE)
 #define FINE_H (CELL_H / FINE_SCALE)
+#define HERO_W (CELL_W / HERO_SCALE)
+#define HERO_H (CELL_H / HERO_SCALE)
 #define FINE_PX (FINE_W * FINE_H)
 #define INK_COL 3 /* the one inked world cell */
 #define INK_ROW 1
@@ -25,7 +27,7 @@
 #define SOLID 255
 
 typedef struct {
-    Atlas world, fine;
+    Atlas world, fine, hero;
     ViewOut out;
     bool gl_open;
     bool lit; /* the frame carries `grade` */
@@ -404,11 +406,11 @@ TEST_F(Picture, sky_glyph_is_hidden_by_solid_cells_and_by_ink) {
 /* a cell of hers without ink where she is solid: no star may be seen in the gaps of her glyphs */
 TEST_F(Picture, no_star_shines_through_the_hero) {
     sky_put(&fixture->out.sky, (ScreenPos){ INK_COL, INK_ROW, 1 }, cell_of('#', INK));
-    const CellPos hers = { INK_COL * FINE_SCALE, INK_ROW * FINE_SCALE };
+    const CellPos hers = { INK_COL * HERO_SCALE, INK_ROW * HERO_SCALE };
     grid_put_flagged(&fixture->out.hero, hers, 0, (FlaggedCell){ cell_of(' ', INK), CELL_SOLID });
     PixelCount count;
     REQUIRE(render_and_count(fixture, (Probe){ INK, INK_CELL }, &count));
-    CHECK_INT(count.lit, CELL_PX - FINE_PX);
+    CHECK_INT(count.lit, CELL_PX - HERO_W * HERO_H);
 }
 
 /* The sky of these tests: the horizon after two of the three rows, red light 0.05 (64 of 255) all
@@ -632,6 +634,7 @@ static bool picture_setup(Picture *fixture) {
     }
     bool ready = atlas_init(&fixture->world, CELL_W, CELL_H) &&
                  atlas_init(&fixture->fine, FINE_W, FINE_H) &&
+                 atlas_init(&fixture->hero, HERO_W, HERO_H) &&
                  view_out_init(&fixture->out, COLS - 1, ROWS - 1);
     if (!ready) {
         return false;
@@ -650,12 +653,14 @@ static void picture_teardown(Picture *fixture) {
     view_out_free(&fixture->out);
     atlas_free(&fixture->world);
     atlas_free(&fixture->fine);
+    atlas_free(&fixture->hero);
 }
 
 /* built by the function the game builds its frame with */
 static GlrFrame picture_frame(const Picture *picture) {
     GlrFrame frame = { 0 };
-    view_out_push_layers(&picture->out, (ViewAtlases){ &picture->world, &picture->fine }, &frame);
+    view_out_push_layers(&picture->out,
+                         (ViewAtlases){ &picture->world, &picture->fine, &picture->hero }, &frame);
     frame.layers[1].overlay = picture->overlay;
     frame.lit = picture->lit;
     frame.grade = picture->grade;

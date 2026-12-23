@@ -8,6 +8,7 @@
 
 #include "check.h"
 
+#define SET_RUN_MPS 5.5f /* not the default, so that the settings show */
 #define FRAME_S (1.0001 * (double)SIM_DT_S)
 
 int game_main(int argc, char **argv);
@@ -59,6 +60,12 @@ TEST_F(Window, escape_stops_and_dims_the_world_and_shows_the_menu) {
 /* not only from the first frame of the window loop, so that stills have it too */
 TEST_F(Window, game_starts_with_the_look_ahead_of_the_settings) {
     CHECK_NEAR(fixture->app->scene.camera.look_ahead, 0.10f, 1e-6f);
+}
+
+TEST_F(Window, game_starts_with_her_speeds_of_the_settings) {
+    const HeroPace pace = fixture->app->scene.sim.hero_pace;
+    CHECK_NEAR(pace.walk_mps, 1.35f, 0.0);
+    CHECK_NEAR(pace.run_mps, SET_RUN_MPS, 0.0);
 }
 
 TEST_F(Window, f11_and_the_setting_switch_the_window) {
@@ -338,11 +345,12 @@ static void window_teardown(Window *fixture) {
     SDL_ClearHints(); /* the picture tests need the real video driver */
 }
 
-/* with the default settings, but windowed; not yet started */
+/* with the default settings, but windowed and with a faster run; not yet started */
 static App *new_app(void) {
     App *app = calloc(1, sizeof *app);
     if (app) {
         settings_defaults(&app->ui.settings);
+    app->ui.settings.hero_run_mps = SET_RUN_MPS;
         app->ui.settings.fullscreen = false;
     }
     return app;

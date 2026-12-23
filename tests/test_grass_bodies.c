@@ -344,7 +344,8 @@ TEST_F(Lawn, forty_treads_make_bare_ground_and_standing_still_is_only_one) {
 }
 
 /* A foot that slides over a cell covers a sliver of it first, and wears it by all it covers: the
- * cells of the line whole, those beside it by the tenth that 30 cm reach into them. */
+ * cells of the line whole, those beside it by half. The foot is 30 cm wide and catches the shoots
+ * of 50 cm that stand up to 10 cm beside it. */
 TEST_F(Lawn, twenty_walks_along_a_line_wear_half_of_the_grass_on_it) {
     const Vec2 middle = ground_cell_centre(PROBE);
     double worn = 0, worn_beside = 0;
@@ -360,23 +361,29 @@ TEST_F(Lawn, twenty_walks_along_a_line_wear_half_of_the_grass_on_it) {
         worn_beside += wear(fixture, (GroundCell){ PROBE.ix + col, PROBE.iy + 1 }) / 8;
     }
     CHECK_NEAR(worn, 0.5, 0.02);
-    CHECK_NEAR(worn_beside, 0.05, 0.015);
+    CHECK_NEAR(worn_beside, 0.25, 0.015);
 }
 
-/* a stone of 5 cm radius covers 10 of the 25 cm of a cell; on a cap of 2 pi r * 1 mm its 1.4 kg
- * are 43.7 kPa, which lays 77 % of those shoots */
-TEST_F(Lawn, rolling_stone_leaves_a_track_as_narrow_as_itself) {
-    Vec2 at = { 36, 30.375f };
-    for (int32_t i = 0; i < 4 * SIM_HZ; i++) {
-        BodyProxy stone = ball_at(at, 0);
-        stone.vel_mps.x = 2;
-        step_with(fixture, &stone, (Vec2){ 0, 0 });
-        at.x += 2 * SIM_DT_S;
-    }
+/* A stone of 5 cm radius: on a cap of 2 pi r * 1 mm its 1.4 kg are 43.7 kPa, which lays 77 % of
+ * the shoots under it. In turf of 5 cm that is 12 of the 25 cm of a cell, in grass of 50 cm all of
+ * it and a tenth of the cells beside it. */
+TEST_F(Lawn, rolling_stone_leaves_a_track_that_is_narrow_in_turf) {
+    static const struct {
+        uint8_t length_cm;
+        double middle, beside;
+    } CASES[] = { { 5, 0.48, 0 }, { 50, 1, 0.1 } };
     const GroundCell north = { PROBE.ix, PROBE.iy + 1 }, south = { PROBE.ix, PROBE.iy - 1 };
-    CHECK_NEAR(lying(fixture, PROBE), 0.4 * 0.767, 0.01);
-    CHECK_NEAR(lying(fixture, north), 0, 0);
-    CHECK_NEAR(lying(fixture, south), 0, 0);
+    for (int32_t k = 0; k < 2; k++) {
+        plant_evenly(&fixture->grass, CASES[k].length_cm, CASES[k].length_cm);
+        for (int32_t i = 0; i < 4 * SIM_HZ; i++) {
+            BodyProxy stone = ball_at((Vec2){ 36 + 2 * (float)i * SIM_DT_S, 30.375f }, 0);
+            stone.vel_mps.x = 2;
+            step_with(fixture, &stone, (Vec2){ 0, 0 });
+        }
+        CHECK_NEAR(lying(fixture, PROBE), 0.767 * CASES[k].middle, 0.01);
+        CHECK_NEAR(lying(fixture, north), 0.767 * CASES[k].beside, 0.01);
+        CHECK_NEAR(lying(fixture, south), 0.767 * CASES[k].beside, 0.01);
+    }
 }
 
 /* awake or asleep */

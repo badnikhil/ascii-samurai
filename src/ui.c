@@ -52,6 +52,8 @@ static void handle_menu(Ui *ui, InputState *input, Scene *scene) {
     }
     scene_set_display(scene, ui->settings.view, ui->settings.cells_per_metre);
     scene_set_look_ahead(scene, ui->settings.look_ahead_pct);
+    sim_set_hero_pace(&scene->sim,
+                      (HeroPace){ ui->settings.hero_walk_mps, ui->settings.hero_run_mps });
     if (was_open && !menu_is_open(&ui->menu)) {
         input_forget_presses(input);
     }

@@ -7,7 +7,7 @@
 #include "view.h"
 
 typedef struct {
-    const Atlas *world, *fine; /* borrowed for as long as the frame is used */
+    const Atlas *world, *fine, *hero; /* borrowed for as long as the frame is used */
 } ViewAtlases;
 
 /* pushes the world grid, the figure grid over it, and the hero's grid on top of both; the first two

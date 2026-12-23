@@ -22,8 +22,9 @@
 #define BODY_RADIUS_M 0.3f
 #define BODY_HEIGHT_M 1.7f
 #define ARM_M (BODY_RADIUS_M + STONE_RADIUS_M + 0.01f) /* where a thrown stone leaves her */
-#define WALK_MPS 3.0f
-#define RUN_MPS 6.0f
+#define WALK_MPS 1.35f
+#define RUN_MPS 4.5f
+#define SHORE_WALK_MPS 3.0f /* the tests at the water hurry her, to be short */
 #define POSITION_TOLERANCE_M 0.01f
 #define JUMP_TOLERANCE_M 1e-5f
 /* the scene's script from (48, 64): 4 s east at a walk, 4 s north at a run, 2 s west at a walk */
@@ -92,6 +93,23 @@ TEST_F(SmallSims, hero_walks_and_runs_at_the_input_speed) {
     step_n(sim, &north_run, SIM_HZ);
     CHECK_NEAR(hero->pos.y, FLAT_Y_M + RUN_MPS, POSITION_TOLERANCE_M);
     CHECK_NEAR(hero->pos.x, FLAT_X_M + WALK_MPS, POSITION_TOLERANCE_M);
+}
+
+/* also the test of the step order: with the gait before the bodies she would be a step behind */
+TEST_F(SmallSims, her_body_goes_with_the_hero_and_faces_where_she_went) {
+    Sim *sim = &fixture->sim;
+    const Entity *hero = &sim->world.ents[add_hero_on_flat_ground(sim)];
+    const Skeleton *body = &sim->gait.body;
+    step_n(sim, &(Input){ .move = { 0, 1 }, .held[ACT_RUN] = true }, SIM_HZ);
+    CHECK_NEAR(body->joint[JOINT_PELVIS].y, hero->pos.y, 1e-4);
+    step_n(sim, &(Input){ 0 }, 2 * SIM_HZ);
+    CHECK_NEAR(body->chest.fwd.y, 1, 0.01);
+    step_n(sim, &(Input){ .move = { -0.01f, 0 } }, SIM_HZ); /* 1 cm/s: a shove, no way to go */
+    CHECK_NEAR(body->chest.fwd.y, 1, 0.01);
+    sim_place_hero(sim, (Vec2){ 5, 6 });
+    CHECK_NEAR(body->joint[JOINT_ANKLE + SIDE_LEFT].y, 6, 0.2);
+    CHECK_NEAR(body->prev[JOINT_HEAD].x, 5, 0.1);
+    CHECK_NEAR(body->chest.fwd.y, 1, 0.01);
 }
 
 /* also the test of the step order: with the bodies before the input the rise comes a step late */
@@ -369,6 +387,10 @@ TEST_F(SmallSims, sim_hash_sees_a_change_in_every_part) {
     /*  5 agents decide */
     sim->hero_entity = SIM_NO_HERO;
     CHECK(hash_moved(sim, &hash));
+    sim->hero_pace.run_mps += 1;
+    CHECK(hash_moved(sim, &hash));
+    sim->hero_pace.walk_mps += 1;
+    CHECK(hash_moved(sim, &hash));
     /*  6 bodies */
     sim->world.ents[hero].pos.x += 1.0f;
     CHECK(hash_moved(sim, &hash));
@@ -382,6 +404,8 @@ TEST_F(SmallSims, sim_hash_sees_a_change_in_every_part) {
     sim->stones.thrown++;
     CHECK(hash_moved(sim, &hash));
     /*  7 hero body */
+    sim->gait.phase += 0.1f;
+    CHECK(hash_moved(sim, &hash));
     /*  8 vegetation */
     sim->ground.calendar_day += 1.0;
     CHECK(hash_moved(sim, &hash));
@@ -491,6 +515,7 @@ TEST_F(SmallSims, hero_wades_chest_deep_and_no_further) {
     terrain_update_height_bounds(&sim->terrain);
     sim->terrain.sea_level_m = 0;
     int32_t hero = add_hero_on_flat_ground(sim);
+    sim_set_hero_pace(sim, (HeroPace){ SHORE_WALK_MPS, RUN_MPS });
     Input east = { .move = { 1, 0 } }, north_east = { .move = { 1, 1 } };
     step_n(sim, &east, 120);
     CHECK_NEAR(sim->world.ents[hero].pos.x, 12.4, 0.01);
@@ -512,6 +537,7 @@ TEST_F(SmallSims, hero_slides_along_deep_water_with_one_key_held) {
     terrain_update_height_bounds(&sim->terrain);
     sim->terrain.sea_level_m = 0;
     int32_t hero = add_hero_on_flat_ground(sim);
+    sim_set_hero_pace(sim, (HeroPace){ SHORE_WALK_MPS, RUN_MPS });
     Input south = { .move = { 0, -1 } };
     step_n(sim, &south, 170);
     CHECK_NEAR(sim->world.ents[hero].pos.x, FLAT_X_M, 0.03);
@@ -542,12 +568,12 @@ TEST_F(SmallSims, hero_slides_along_deep_water_and_what_stands_at_it) {
         fastest_m = fmaxf(fastest_m, hypotf(at.x - hero->prev.x, at.y - hero->prev.y));
         if (i == SIM_HZ) { /* along the shore: what she keeps is the speed north */
             CHECK_NEAR(hero->vel.x, 0, 0.05);
-            CHECK_NEAR(hero->vel.y, WALK_MPS / sqrtf(2), 0.05);
+            CHECK_NEAR(hero->vel.y, SHORE_WALK_MPS / sqrtf(2), 0.05);
         }
     }
     CHECK_NEAR(deepest_x, 12.4, 0.01);
     CHECK_NEAR(nearest_m, 0, 1e-3);
-    CHECK(fastest_m <= WALK_MPS * SIM_DT_S * 1.002f);
+    CHECK(fastest_m <= SHORE_WALK_MPS * SIM_DT_S * 1.002f);
     CHECK_NEAR(hero->pos.y, 11.8f - BODY_RADIUS_M, 0.02);
 }
 
@@ -633,7 +659,7 @@ TEST_F(SmallSims, her_steps_leave_a_trail_that_rises_again) {
         step_n(sims[i], &east, SIM_HZ);
         lying[i] = most_lying(&sims[i]->grass);
     }
-    CHECK(lying[0] > 0.3 && lying[1] > 1.05 * lying[0]);
+    CHECK(lying[0] > 0.3 && lying[1] > 1.3 * lying[0]);
     sim_set_hero(&fixture->sim, SIM_NO_HERO);
     clock_set_time_scale(&fixture->sim.clock, 3600);
     step_n(&fixture->sim, &(Input){ 0 }, 6 * 60);
@@ -668,6 +694,7 @@ static const Entity *add_hero_at_the_deep_water(Sim *sim) {
     terrain_update_height_bounds(&sim->terrain);
     sim->terrain.sea_level_m = 0;
     const Entity *hero = &sim->world.ents[add_hero_on_flat_ground(sim)];
+    sim_set_hero_pace(sim, (HeroPace){ SHORE_WALK_MPS, RUN_MPS });
     sim_place_hero(sim, (Vec2){ 12, 2 });
     return hero;
 }

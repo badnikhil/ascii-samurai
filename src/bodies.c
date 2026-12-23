@@ -129,10 +129,10 @@ Vec3 bodies_pos_at(const Bodies *b, BodyId id, float alpha) {
     return vec3_lerp(prev, pos, alpha);
 }
 
-int32_t bodies_proxies(const Bodies *b, BodyProxy *out, int32_t max) {
+int32_t bodies_proxies(const Bodies *b, BodyProxy *out, int32_t max, BodyId without) {
     int32_t written = 0;
     for (BodyId id = 0; id < b->slot_end && written < max; id++) {
-        if (b->flags[id] & BODY_ALIVE) {
+        if (id != without && b->flags[id] & BODY_ALIVE) {
             float r = b->radius_m[id];
             out[written++] = (BodyProxy){ { b->pos_x[id], b->pos_y[id], b->pos_z[id] - r },
                                           { b->vel_x[id], b->vel_y[id], b->vel_z[id] },

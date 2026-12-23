@@ -34,6 +34,7 @@
 #include "stones.h"
 #include "world.h"
 /*  7 hero body */
+#include "hero_gait.h"
 /*  8 vegetation */
 #include "grass.h"
 #include "ground.h"
@@ -46,6 +47,8 @@
 /* 15 light sources */
 
 #define SIM_NO_HERO (-1)
+#define HERO_WALK_MPS 1.35f
+#define HERO_RUN_MPS 4.5f
 /* the stand-in ground: 127 m square, flat until a scene shapes it */
 #define SIM_TERRAIN_POSTS_X 128
 #define SIM_TERRAIN_POSTS_Y 128
@@ -77,6 +80,10 @@ typedef struct {
     /* 15 light sources */
 } SimConfig;
 
+typedef struct { /* how fast the hero goes */
+    float walk_mps, run_mps;
+} HeroPace;
+
 /* A Sim owns memory (the terrain's posts): never copy one. No system holds a pointer to another but
  * to the ground grid, by those that keep fields on it; sim_step hands each what it reads. */
 typedef struct Sim {
@@ -93,6 +100,7 @@ typedef struct Sim {
     WindField wind;
     /*  5 agents decide */
     int32_t hero_entity; /* index in world.ents of the body the input drives, or SIM_NO_HERO */
+    HeroPace hero_pace;
     /*  6 bodies */
     Colliders colliders; /* the solid things that do not move, added by whoever owns them */
     World world;
@@ -100,6 +108,7 @@ typedef struct Sim {
     BodyId hero_body; /* the hero as the other bodies feel her: carried along, never pushed */
     Stones stones;
     /*  7 hero body */
+    HeroGait gait; /* her joints; follows the hero entity, zeroed without one */
     /*  8 vegetation */
     GroundGrid ground; /* the 0.25 m grid; ahead of the first system that keeps its fields on it */
     Grass grass;       /* bare until a scene sows it; a layer of the grid, for its trails */
@@ -120,9 +129,10 @@ MUST_CHECK bool sim_init(Sim *sim, const SimConfig *config);
 MUST_CHECK bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x,
                                       int32_t posts_y);
 void sim_shutdown(Sim *sim); /* safe after a failed sim_init and when called twice */
-void sim_set_hero(Sim *sim, int32_t entity); /* an index that is no entity means no hero */
-void sim_place_hero(Sim *sim, Vec2 at_m);    /* onto the ground there, at rest; no hero: nothing */
-void sim_step(Sim *sim, const Input *in);    /* one fixed step of SIM_DT_S */
+void sim_set_hero(Sim *sim, int32_t entity);     /* an index that is no entity means no hero */
+void sim_set_hero_pace(Sim *sim, HeroPace pace); /* HERO_WALK_MPS and HERO_RUN_MPS until then */
+void sim_place_hero(Sim *sim, Vec2 at_m); /* onto the ground there, at rest; no hero: nothing */
+void sim_step(Sim *sim, const Input *in); /* one fixed step of SIM_DT_S */
 /* clock_set_calendar, and the light of that moment with it */
 void sim_set_calendar(Sim *sim, int32_t day_of_year, double day_s);
 
