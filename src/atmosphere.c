@@ -30,7 +30,9 @@
 #define RAIN_MOST 1.75f
 #define WIND_LEAST 0.6f
 #define WIND_MOST 1.4f
-#define HUMIDITY_MOST 0.98f
+#define WET_WIND_LEAST 1.0f /* the wind rises before every rain out of an open sky */
+/* a regime that is held blows at least so hard that the grass of the scenes shows it */
+#define HELD_WIND_LEAST_MPS 3.9f
 /* Colder and warmer air masses, a few days each: temperatures wander by 2 C about the season's. */
 #define AIR_MASS_HOURS 60.0f
 #define AIR_MASS_C_PER_NOISE 12.0f
@@ -41,6 +43,20 @@
 #define NOISE_LANE_Y 0.37f /* off the lattice lines, where the noise is flat */
 /* ahead of a front warm air streams in from the sea in the south-east */
 #define FRONT_WIND_FROM_DEG 135.0f
+
+/* Fog mornings: in some of the open nights the air is calm and so damp that it cools down to its
+ * dew point before the sun warms it. How many, says climate.c. */
+#define FOG_DAMPER 0.2f
+#define FOG_CALM 0.35f /* of the wind */
+#define FOG_LIFTS_HOUR 7
+
+/* A new game opens under an open sky: the first twelve hours of the first day it can begin on are
+ * never worse than fair, and the night before, whose clouds would still be there. */
+#define GAME_START_HOUR                                    \
+    ((CLOCK_START_DAY_OF_YEAR - 1) * CLOCK_HOURS_PER_DAY + \
+     (int32_t)(CLOCK_START_DAY_S / CLOCK_HOUR_S))
+#define OPENING_FIRST_HOUR (GAME_START_HOUR - 9)
+#define OPENING_LAST_HOUR (GAME_START_HOUR + 12)
 
 /* Day and night: coldest at sunrise, warmest at 15:00. Half the difference between them, under a
  * clear sky and under full cover: gives the mean daily highs and lows of the normals. */
@@ -59,17 +75,29 @@
 #define MERGE_HOURS 128
 #define MERGE_HOURS_MAX 4096
 #define FORECAST_HOURS_MAX 720
+#define SUM_STEPS_PER_HOUR 4
 
-enum { LANE_REGIME, LANE_CLOUD, LANE_RAIN, LANE_WIND, LANE_WANDER, LANE_AIR_MASS }; /* of hashes */
+enum {                    /* of hashes */
+       LANE_REGIME = 141, /* any would do: this one gives seed 7 an open sunset on day 175 and an
+                             open night under the full moon of day 187, for the pictures */
+       LANE_CLOUD = 1,
+       LANE_RAIN,
+       LANE_WIND,
+       LANE_WANDER,
+       LANE_AIR_MASS,
+       LANE_FOG
+};
 
 typedef struct { /* the parts of the way to the target that are still to go after a while */
     float front, air, rain;
 } WayLeft;
 
+static float allowed_share(float rain_share);
 static void start_at(Atmosphere *air, double calendar_day);
 static void advance_to(Atmosphere *air, double calendar_day);
 static WayLeft way_left_after(float calendar_s);
 static void approach_target(Atmosphere *air, WayLeft left);
+static Vec2 wind_on_the_way(Vec2 from_mps, Vec2 to_mps, float left);
 static void enter_hour(Atmosphere *air, int32_t hour, Regime regime);
 static void find_next_regime(Atmosphere *air);
 static Regime regime_of_hour(const AtmosphereConfig *config, int32_t hour);
@@ -79,6 +107,7 @@ static void step_regimes(const AtmosphereConfig *config, int32_t hour, Regime *r
 static bool all_are_the_same(const Regime from[REGIME_COUNT]);
 static Climate climate_of_hour(const AtmosphereConfig *config, int32_t hour);
 static AirTarget target_of(const Atmosphere *air);
+static bool is_fog_morning(const Atmosphere *air, int32_t hour, float foggy);
 static AirTarget air_in_hour(const Atmosphere *air, int32_t hour, Regime regime);
 static float draw_of(const Atmosphere *air, int32_t hour, int32_t lane);
 static float drift_of(const Atmosphere *air, float lattices, int32_t lane);
@@ -91,7 +120,7 @@ static int32_t hour_of(double calendar_day);
 void atmosphere_init(Atmosphere *air, const AtmosphereConfig *config, double calendar_day) {
     memset(air, 0, sizeof *air);
     air->config = *config;
-    air->config.rain_share = clampf(config->rain_share, 0, ATMOSPHERE_RAIN_SHARE_MAX);
+    air->config.rain_share = allowed_share(config->rain_share);
     atmosphere_settle(air, calendar_day);
 }
 
@@ -128,24 +157,60 @@ void atmosphere_release(Atmosphere *air) {
     enter_hour(air, air->hour, regime_of_hour(&air->config, air->hour));
 }
 
+void atmosphere_set_rain_share(Atmosphere *air, float rain_share) {
+    const float share = allowed_share(rain_share);
+    if (share != air->config.rain_share) {
+        air->config.rain_share = share;
+        start_at(air, air->calendar_day);
+    }
+}
+
+float atmosphere_relative_humidity(const Atmosphere *air) {
+    return humidity_saturation_hpa(air->dew_point_c) / humidity_saturation_hpa(air->temp_c);
+}
+
 float atmosphere_evaporation_mm_h(const Atmosphere *air) {
     const float deficit_hpa =
         humidity_saturation_hpa(air->temp_c) - humidity_saturation_hpa(air->dew_point_c);
     const float at_2_m = wind_height_factor(2, WIND_ROUGHNESS_SHORT_GRASS_M);
-    return humidity_evaporation_mm_h(deficit_hpa, at_2_m * vec2_len(air->wind_mean_mps));
+    return humidity_evaporation_mm_h(air->temp_c, deficit_hpa,
+                                     at_2_m * vec2_len(air->wind_mean_mps));
+}
+
+AtmosphereSum atmosphere_sum(const Atmosphere *air, double from_day, double to_day) {
+    AtmosphereSum sum = { 0, 0 };
+    if (!(to_day > from_day)) {
+        return sum;
+    }
+    Atmosphere look = *air;
+    const double days = to_day - from_day;
+    const int32_t steps = (int32_t)ceil(days * HOURS_PER_DAY * SUM_STEPS_PER_HOUR);
+    const float step_h = (float)(days * HOURS_PER_DAY / steps);
+    atmosphere_settle(&look, from_day);
+    for (int32_t i = 0; i < steps; i++) { /* the middle of each step stands for it */
+        atmosphere_step(&look, from_day + (i + 0.5) * days / steps, 0);
+        sum.rain_mm += look.rain_rate_mm_h * step_h;
+        sum.drying_mm += atmosphere_evaporation_mm_h(&look) * step_h;
+    }
+    return sum;
 }
 
 /* The rest of the state follows from these and the seed. */
 uint32_t atmosphere_hash(const Atmosphere *air) {
-    const float values[] = { air->temp_c,           air->dew_point_c,     air->cloud_cover,
-                             air->rain_rate_mm_h,   air->wind_mean_mps.x, air->wind_mean_mps.y,
-                             air->warmer_c,         air->humidity,        air->visibility_m,
+    const float values[] = { air->temp_c,           air->dew_point_c,      air->cloud_cover,
+                             air->rain_rate_mm_h,   air->wind_mean_mps.x,  air->wind_mean_mps.y,
+                             air->warmer_c,         air->humidity_at_mean, air->visibility_m,
                              air->config.rain_share };
     const int32_t chain[] = { (int32_t)air->regime, (int32_t)air->ahead, air->is_held };
     uint32_t hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, values, sizeof values);
     hash = fnv1a_bytes(hash, chain, sizeof chain);
     hash = fnv1a_bytes(hash, &air->calendar_day, sizeof air->calendar_day);
     return fnv1a_bytes(hash, &air->config.seed, sizeof air->config.seed);
+}
+
+/* NaN becomes 0 */
+static float allowed_share(float rain_share) {
+    return fminf(fmaxf(rain_share, 0), ATMOSPHERE_RAIN_SHARE_MAX);
 }
 
 /* on the way to what this moment asks for, wherever the values are */
@@ -179,13 +244,22 @@ static WayLeft way_left_after(float calendar_s) {
 static void approach_target(Atmosphere *air, WayLeft left) {
     const AirTarget *to = &air->target;
     air->cloud_cover = lerpf(to->cloud_cover, air->cloud_cover, left.front);
-    air->wind_mean_mps = vec2_lerp(to->wind_mps, air->wind_mean_mps, left.front);
+    air->wind_mean_mps = wind_on_the_way(air->wind_mean_mps, to->wind_mps, left.front);
     air->warmer_c = lerpf(to->warmer_c, air->warmer_c, left.air);
-    air->humidity = lerpf(to->humidity, air->humidity, left.air);
+    air->humidity_at_mean = lerpf(to->humidity_at_mean, air->humidity_at_mean, left.air);
     air->rain_rate_mm_h = lerpf(to->rain_rate_mm_h, air->rain_rate_mm_h, left.rain);
     if (to->rain_rate_mm_h <= 0 && air->rain_rate_mm_h < RAIN_TRACE_MM_H) {
         air->rain_rate_mm_h = 0;
     }
+}
+
+/* Strength and heading each by itself: on the straight way from one wind to its opposite there
+ * would be a calm. */
+static Vec2 wind_on_the_way(Vec2 from_mps, Vec2 to_mps, float left) {
+    const float to = vec2_len(to_mps), speed_mps = lerpf(to, vec2_len(from_mps), left);
+    const float across = to_mps.x * from_mps.y - to_mps.y * from_mps.x;
+    const float turn_rad = atan2f(across, vec2_dot(to_mps, from_mps));
+    return to > 0 ? vec2_scale(vec2_rot(to_mps, turn_rad * left), speed_mps / to) : to_mps;
 }
 
 static void enter_hour(Atmosphere *air, int32_t hour, Regime regime) {
@@ -244,8 +318,12 @@ static void step_regimes(const AtmosphereConfig *config, int32_t hour, Regime *r
                          int32_t count) {
     const Climate climate = climate_of_hour(config, hour + 1);
     const float draw = hash_unit(hour + 1, LANE_REGIME, config->seed);
+    const bool is_opening = hour + 1 >= OPENING_FIRST_HOUR && hour + 1 <= OPENING_LAST_HOUR;
     for (int32_t i = 0; i < count; i++) {
         regimes[i] = climate_next_regime(regimes[i], &climate, draw);
+        if (is_opening && regimes[i] > REGIME_FAIR) {
+            regimes[i] = REGIME_FAIR;
+        }
     }
 }
 
@@ -275,15 +353,26 @@ static AirTarget air_in_hour(const Atmosphere *air, int32_t hour, Regime regime)
         WIND_WANDER_DEG_PER_NOISE * drift_of(air, (float)hour / WIND_WANDER_HOURS, LANE_WANDER);
     const float air_mass_c =
         AIR_MASS_C_PER_NOISE * drift_of(air, (float)hour / AIR_MASS_HOURS, LANE_AIR_MASS);
-    const float wind_share = lerpf(WIND_LEAST, WIND_MOST, draw_of(air, hour, LANE_WIND));
+    const bool has_fog = regime <= REGIME_FAIR && is_fog_morning(air, hour, climate.foggy);
+    const float wind_least = regime >= REGIME_DRIZZLE ? WET_WIND_LEAST : WIND_LEAST;
+    const float wind_share =
+        (has_fog ? FOG_CALM : 1) * lerpf(wind_least, WIND_MOST, draw_of(air, hour, LANE_WIND));
+    const float wind_mps = fmaxf(of->wind_mps * wind_share, air->is_held ? HELD_WIND_LEAST_MPS : 0);
     const float rain_share = lerpf(RAIN_LEAST, RAIN_MOST, draw_of(air, hour, LANE_RAIN));
+    const float damp = climate.humidity + of->damper + (has_fog ? FOG_DAMPER : 0);
     return (AirTarget){
         .cloud_cover = of->cloud + of->cloud_spread * (2 * draw_of(air, hour, LANE_CLOUD) - 1),
         .rain_rate_mm_h = of->rain_mm_h * rain_share,
         .warmer_c = of->warmer_c + air_mass_c,
-        .humidity = fminf(climate.humidity + of->damper, HUMIDITY_MOST),
-        .wind_mps = wind_from(from_deg + wander_deg, of->wind_mps * wind_share),
+        .humidity_at_mean = damp,
+        .wind_mps = wind_from(from_deg + wander_deg, wind_mps),
     };
+}
+
+static bool is_fog_morning(const Atmosphere *air, int32_t hour, float foggy) {
+    const int32_t day = (int32_t)floor(hour / HOURS_PER_DAY);
+    return !air->is_held && hour - day * CLOCK_HOURS_PER_DAY < FOG_LIFTS_HOUR &&
+           hash_unit(day, LANE_FOG, air->config.seed) < foggy;
 }
 
 /* 0..1, the hour's own; a regime that is held keeps to the middle */
@@ -307,7 +396,7 @@ static void work_out(Atmosphere *air) {
     const float mean_c = climate_on(1 + air->calendar_day).temp_c + air->warmer_c;
     const float swing_c = lerpf(SWING_CLEAR_C, SWING_COVERED_C, air->cloud_cover);
     air->temp_c = mean_c + swing_c * day_swing(air->calendar_day);
-    const float vapour_hpa = air->humidity * humidity_saturation_hpa(mean_c);
+    const float vapour_hpa = air->humidity_at_mean * humidity_saturation_hpa(mean_c);
     air->dew_point_c = fminf(humidity_dew_point_c(vapour_hpa), air->temp_c);
     air->visibility_m = visibility_in(air->rain_rate_mm_h);
     air->next_in_s =

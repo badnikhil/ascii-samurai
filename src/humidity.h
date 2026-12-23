@@ -15,6 +15,7 @@
 #define HUMIDITY_EVAP_WIND_REF_KM_DAY 100.0f
 #define HUMIDITY_KM_DAY_PER_MPS 86.4f
 #define HUMIDITY_HOURS_PER_DAY 24.0f
+#define HUMIDITY_PSYCHROMETER_HPA_C 0.66f /* at sea level */
 
 /* what air of this temperature holds at most; within 0.5 % from -10 to 40 C */
 static inline float humidity_saturation_hpa(float temp_c) {
@@ -28,12 +29,23 @@ static inline float humidity_dew_point_c(float vapour_hpa) {
     return HUMIDITY_MAGNUS_OFFSET_C * ratio_log / (HUMIDITY_MAGNUS_SCALE - ratio_log);
 }
 
+/* how much more that becomes with each degree */
+static inline float humidity_saturation_slope_hpa_c(float temp_c) {
+    const float above_c = HUMIDITY_MAGNUS_OFFSET_C + temp_c;
+    return humidity_saturation_hpa(temp_c) * HUMIDITY_MAGNUS_SCALE * HUMIDITY_MAGNUS_OFFSET_C /
+           (above_c * above_c);
+}
+
 /* from a wet surface; deficit: how much more vapour the air could hold. The aerodynamic part of
- * Penman's equation: sunshine on the surface comes on top. */
-static inline float humidity_evaporation_mm_h(float deficit_hpa, float wind_2m_mps) {
+ * Penman's equation, the wind function times the share 1 - W of table 8 in the same paper:
+ * sunshine on the surface comes on top. */
+static inline float humidity_evaporation_mm_h(float temp_c, float deficit_hpa, float wind_2m_mps) {
     const float wind_km_day = wind_2m_mps * HUMIDITY_KM_DAY_PER_MPS;
     const float mm_per_day = HUMIDITY_EVAP_COEFF_MM_DAY_HPA *
                              (1.0f + wind_km_day / HUMIDITY_EVAP_WIND_REF_KM_DAY) * deficit_hpa;
-    return mm_per_day / HUMIDITY_HOURS_PER_DAY;
+    const float share_of_air =
+        HUMIDITY_PSYCHROMETER_HPA_C /
+        (humidity_saturation_slope_hpa_c(temp_c) + HUMIDITY_PSYCHROMETER_HPA_C);
+    return share_of_air * mm_per_day / HUMIDITY_HOURS_PER_DAY;
 }
 #endif

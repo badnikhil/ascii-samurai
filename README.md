@@ -192,10 +192,11 @@ each; with `--debug` their keys 1 to 4 do something, and F1 hides the panel.
 Esc stops the world where it is and opens Resume / Settings / Quit. Up / Down or W / S moves, Enter or Space
 selects, Esc goes back one level (from the menu itself: resume).
 
-Settings lists the options with their values; Left / Right or A / D changes one. Zoom, fullscreen, view and nights change
-at once, a new world seed or rain setting "needs restart". Leaving the screen writes the values changed there into `settings.cfg` as
-it is at that moment. All other lines stay as they are, also ones you edited while the game was running, and
-`--windowed`, `--view`, `--night` and `--seed` stay one-run flags. If the file cannot be written, the menu says "Not saved".
+Settings lists the options with their values; Left / Right or A / D changes one. Zoom, fullscreen, view, nights and
+rain change at once, a new world seed "needs restart". Leaving the screen writes the values changed there into
+`settings.cfg` as it is at that moment. All other lines stay as they are, also ones you edited while the game was
+running, and `--windowed`, `--view`, `--night` and `--seed` stay one-run flags. If the file cannot be written, the
+menu says "Not saved".
 
 ## Test, bench, stills
 
@@ -275,18 +276,23 @@ The full F1 panel shows the clock, the day, and the lux from sun, sky and moon o
 ## Weather
 
 `src/atmosphere.c` holds the slow state of the air over the whole island: temperature, dew point, cloud cover, rain
-rate, how far one sees, and the mean wind. Every hour of the calendar has one of seven regimes, from clear to storm. The
-seed fixes them all, so the same hour has the same weather whether you played up to it or set the clock to it. The odds in
-`src/climate.c` are fitted to the normals of Kyoto (Japan Meteorological Agency, 1991 to 2020): 1523 mm of rain a year on
-105 days, 4.8 C in January and 28.5 C in August. An hour before it rains the clouds close and the wind rises and turns to
-the south-east. Clouds take the sun and the shadows first, then make the day grey, and hide the stars at night. Rain is a
-number so far: no drops are drawn, and clouds have no shapes.
+rate, how far one sees, and the mean wind. Every hour of the calendar has one of seven regimes, from clear to storm.
+The seed fixes them all, so the same hour has the same weather whether you played up to it or set the clock to it. The
+odds in `src/climate.c` are fitted to the normals of Kyoto (Japan Meteorological Agency, 1991 to 2020): 1523 mm of
+rain a year on 105 days, 4.8 C in January and 28.5 C in August. Rain falls softer than there and storms come more
+often, so that half of all new games in summer meet a storm within five hours of play. A new game always opens on a
+fair morning: its first twelve hours are never worse than fair. An hour before it rains out of an open sky the clouds
+close and the wind rises and turns to the south-east. Below 2 C the rain counts as sleet, below 0.5 C as snow. Many
+clear nights, most of them in October and November, end calm and at the dew point, where fog will lie. Clouds take the
+sun and the shadows first, then make the day grey, and hide the stars at night. Rain is a number so far: no drops are
+drawn, and clouds have no shapes.
 
     ./game --scene weather --debug                # the figures at the top; keys 1 to 4: worse weather, better,
     ./game --scene weather --debug --view side    # just before a rain, let it change by itself
 
-`rain=100` in `settings.cfg` (also in the settings screen) is how often it clouds over and rains, in percent of Kyoto: 0
-never, 200 at most. Only the island has weather from the start; the other scenes begin on a clear day.
+`rain=100` in `settings.cfg` (also in the settings screen) is how often it clouds over and rains, in percent of Kyoto:
+0 never, 200 at most. Only the island has weather from the start; the other scenes begin on a clear day with a wind of
+3.9 m/s.
 
 ## Shadows
 

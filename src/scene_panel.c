@@ -113,8 +113,10 @@ static const char *heading_name(Vec2 toward) {
 }
 
 static const char *weather_name(const Atmosphere *air, Regime regime) {
-    const bool falls = regime >= REGIME_DRIZZLE;
-    return falls && air->temp_c < ATMOSPHERE_SNOW_BELOW_C ? "snow" : REGIME_AIR[regime].name;
+    if (regime < REGIME_DRIZZLE || air->temp_c >= ATMOSPHERE_SLEET_BELOW_C) {
+        return REGIME_AIR[regime].name;
+    }
+    return air->temp_c < ATMOSPHERE_SNOW_BELOW_C ? "snow" : "sleet";
 }
 
 static void put_top_line(Grid *hud, const char *line) {

@@ -54,7 +54,12 @@ TEST_F(Scene, key_4_lets_the_weather_go) {
     press(fixture, ACT_DEBUG_SCENE_1);
     CHECK(sim_atmosphere(&fixture->sim)->is_held);
     press(fixture, ACT_DEBUG_SCENE_4);
-    CHECK(!sim_atmosphere(&fixture->sim)->is_held);
+    const Atmosphere *air = sim_atmosphere(&fixture->sim);
+    CHECK(!air->is_held);
+    Atmosphere never_held;
+    atmosphere_init(&never_held, &air->config, air->calendar_day);
+    CHECK_INT(air->regime, never_held.regime);
+    CHECK_INT(air->next, never_held.next);
 }
 
 TEST_F(Scene, line_of_figures_says_what_the_air_is_like_and_calls_cold_rain_snow) {
@@ -67,6 +72,9 @@ TEST_F(Scene, line_of_figures_says_what_the_air_is_like_and_calls_cold_rain_snow
     sim_set_calendar(&fixture->sim, 20, 5 * CLOCK_HOUR_S);
     read_line(fixture, line);
     CHECK(strstr(line, "snow held"));
+    sim_set_calendar(&fixture->sim, 56, 9 * CLOCK_HOUR_S); /* 0.9 C */
+    read_line(fixture, line);
+    CHECK(strstr(line, "sleet held"));
     atmosphere_release(&fixture->sim.atmosphere);
     read_line(fixture, line);
     CHECK(strstr(line, "->") && strstr(line, " in "));

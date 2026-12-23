@@ -12,7 +12,7 @@
 /* the clouds can be seen closing by day and after two hours of open sky */
 #define FIRST_FRONT_HOUR 9
 #define LAST_FRONT_HOUR 17
-#define OPEN_HOURS 2
+#define OPEN_HOURS 3
 #define FRONT_SEARCH_HOURS (CLOCK_DAYS_PER_YEAR * CLOCK_HOURS_PER_DAY)
 
 static const Vec2 HILL_CENTRE_M = { 64.0f, 64.0f };

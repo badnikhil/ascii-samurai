@@ -31,6 +31,7 @@ typedef struct { /* the season's means, and what the odds of a change are multip
     float temp_c, humidity;   /* relative humidity, 0..1 */
     float wind_from_deg;      /* where it mostly blows from; 0 north, 90 east, may pass 360 */
     float grey, wet, intense; /* clouds that close, rain that begins, rain that grows heavy */
+    float foggy;              /* the part of the open nights that end in fog */
 } Climate;
 
 /* the monthly rows stand for the middle of their months; between them a straight line.

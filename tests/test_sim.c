@@ -388,7 +388,7 @@ TEST_F(SmallSims, sim_hash_sees_a_change_in_every_part) {
     CHECK(hash_moved(sim, &hash));
     /*  2 sky */
     /*  3 atmosphere, clouds */
-    sim->atmosphere.humidity += 0.01f;
+    sim->atmosphere.humidity_at_mean += 0.01f;
     CHECK(hash_moved(sim, &hash));
     /*  4 wind field */
     sim->wind.drift_x_m += 1;

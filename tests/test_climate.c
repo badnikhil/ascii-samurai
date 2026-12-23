@@ -20,7 +20,11 @@ TEST(year_has_the_normals_of_the_station) {
 TEST(middle_of_a_month_has_the_months_own_row) {
     CHECK_NEAR(climate_on(16.5).temp_c, 4.8, 1e-3);            /* January, 31 days */
     CHECK_NEAR(climate_on(212 + 1 + 15.5).temp_c, 28.5, 1e-3); /* August */
-    CHECK_NEAR(climate_on(181 + 1 + 15.5).wet, 0.88, 1e-3);    /* July */
+    const Climate july = climate_on(181 + 1 + 15.5);
+    CHECK_NEAR(july.grey, 3.10, 1e-3);
+    CHECK_NEAR(july.wet, 0.71, 1e-3);
+    CHECK_NEAR(july.intense, 1.97, 1e-3);
+    CHECK_NEAR(july.foggy, 0.15, 1e-3);
 }
 
 /* half way between the middles of December and January, on either side of the new year */
@@ -35,15 +39,16 @@ TEST(year_closes_without_a_step) {
     }
 }
 
-/* an overcast hour in the middle of June: 0.07 an hour that it opens, 0.035 x 0.87 that it drizzles
+/* an overcast hour in the middle of June: 0.07 an hour that it opens, 0.035 x 0.72 that it drizzles
  */
 TEST(odds_of_a_change_are_those_of_the_table) {
     const Climate june = climate_on(151 + 1 + 15);
     CHECK_NEAR(odds_from_to(REGIME_OVERCAST, REGIME_FAIR, &june), 0.07, 1e-3);
-    CHECK_NEAR(odds_from_to(REGIME_OVERCAST, REGIME_DRIZZLE, &june), 0.0305, 1e-3);
-    CHECK_NEAR(odds_from_to(REGIME_DRIZZLE, REGIME_RAIN, &june), 0.12 * 1.39, 1e-3);
-    CHECK_NEAR(odds_from_to(REGIME_STORM, REGIME_OVERCAST, &june), 0.20, 1e-3);
-    CHECK_NEAR(odds_from_to(REGIME_STORM, REGIME_RAIN, &june), 0.40, 1e-3);
+    CHECK_NEAR(odds_from_to(REGIME_OVERCAST, REGIME_DRIZZLE, &june), 0.0252, 1e-3);
+    CHECK_NEAR(odds_from_to(REGIME_DRIZZLE, REGIME_RAIN, &june), 0.12 * 1.69, 1e-3);
+    CHECK_NEAR(odds_from_to(REGIME_STORM, REGIME_OVERCAST, &june), 0.30, 1e-3);
+    CHECK_NEAR(odds_from_to(REGIME_STORM, REGIME_RAIN, &june), 0.60, 1e-3);
+    CHECK_NEAR(odds_from_to(REGIME_OVERCAST, REGIME_STORM, &june), 0.003 * 0.72 * 1.69, 4e-4);
     CHECK_NEAR(odds_from_to(REGIME_CLEAR, REGIME_OVERCAST, &june), 0.0, 0.0);
 }
 

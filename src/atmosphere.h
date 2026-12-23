@@ -18,8 +18,9 @@
 #include "vec.h"
 
 #define ATMOSPHERE_RAIN_SHARE_MAX 2.0f
-/* what falls below this is meant to be snow */
-#define ATMOSPHERE_SNOW_BELOW_C 1.0f
+/* what falls is snow below the first, sleet between the two, rain above */
+#define ATMOSPHERE_SNOW_BELOW_C 0.5f
+#define ATMOSPHERE_SLEET_BELOW_C 2.0f
 
 typedef struct {
     uint32_t seed;
@@ -28,7 +29,7 @@ typedef struct {
 } AtmosphereConfig;
 
 typedef struct { /* what the air is on its way to */
-    float cloud_cover, rain_rate_mm_h, warmer_c, humidity;
+    float cloud_cover, rain_rate_mm_h, warmer_c, humidity_at_mean;
     Vec2 wind_mps;
 } AirTarget;
 
@@ -45,13 +46,14 @@ typedef struct {
     /* its own */
     AtmosphereConfig config;
     bool is_held;
-    double calendar_day; /* the moment the values above stand at */
-    int32_t hour;        /* of the calendar, counted from its first */
-    Regime ahead;        /* the regime of the hour after it */
-    int32_t next_hour;   /* the first one of `next` */
-    AirTarget target;    /* for the whole hour */
-    float warmer_c;      /* than the season's mean, without the swing of day and night */
-    float humidity;      /* relative, at the mean temperature of the day */
+    double calendar_day;    /* the moment the values above stand at */
+    int32_t hour;           /* of the calendar, counted from its first */
+    Regime ahead;           /* the regime of the hour after it */
+    int32_t next_hour;      /* the first one of `next` */
+    AirTarget target;       /* for the whole hour */
+    float warmer_c;         /* than the season's mean, without the swing of day and night */
+    float humidity_at_mean; /* relative, at the mean temperature of the day; that of the moment is
+                               atmosphere_relative_humidity */
 } Atmosphere;
 
 /* calendar_day: clock_calendar_day. The air is that of the moment at once. */
@@ -64,7 +66,19 @@ void atmosphere_settle(Atmosphere *air, double calendar_day);
 /* Holds one regime; the air gets there in about 20 real seconds, however fast the calendar runs */
 void atmosphere_hold(Atmosphere *air, Regime regime);
 void atmosphere_release(Atmosphere *air); /* the chain goes on where the calendar is */
+/* How often it rains from now on. The weather is then that of the new share, past and future, and
+ * the air goes there with its usual lags. */
+void atmosphere_set_rain_share(Atmosphere *air, float rain_share);
+float atmosphere_relative_humidity(const Atmosphere *air); /* 0..1, of the moment */
 /* how fast a wet surface in the open dries, not counting sunshine on it */
 float atmosphere_evaporation_mm_h(const Atmosphere *air);
+
+typedef struct {
+    float rain_mm, drying_mm; /* drying as atmosphere_evaporation_mm_h */
+} AtmosphereSum;
+/* What fell and what could dry between two moments of the calendar, for ground that slept or for a
+ * clock that was set. It works the weather out hour by hour: 1 us an hour, so 9 ms for a year. A
+ * regime that is held counts as held all the time. 0 when `to_day` is not after `from_day`. */
+AtmosphereSum atmosphere_sum(const Atmosphere *air, double from_day, double to_day);
 uint32_t atmosphere_hash(const Atmosphere *air);
 #endif
