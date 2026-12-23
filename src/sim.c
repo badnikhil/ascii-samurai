@@ -9,7 +9,8 @@
 #define HERO_RUN_MPS 6.0f
 
 static GroundRect ground_extent_of(const Terrain *terrain);
-static void hero_apply_input(World *world, int32_t hero_entity, const Input *in);
+static void hero_apply_input(World *world, const Terrain *terrain, int32_t hero_entity,
+                             const Input *in);
 static void hero_apply_throw(Stones *stones, const World *world, int32_t hero_entity,
                              const Input *in);
 static Vec2 ground_focus(const Sim *sim);
@@ -30,6 +31,7 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     /*  1 clock and calendar */
     clock_init(&sim->clock);
     /*  2 sky */
+    sim->sky = sky_light_at(&sim->clock);
     /*  3 atmosphere, clouds */
     /*  4 wind field */
     /*  5 agents decide */
@@ -86,6 +88,14 @@ void sim_set_hero(Sim *sim, int32_t entity) {
     sim->hero_entity = is_entity ? entity : SIM_NO_HERO;
 }
 
+void sim_place_hero(Sim *sim, Vec2 at_m) {
+    if (sim->hero_entity == SIM_NO_HERO) {
+        return;
+    }
+    Vec3 feet = { at_m.x, at_m.y, terrain_height(&sim->terrain, at_m.x, at_m.y) };
+    entity_place(&sim->world.ents[sim->hero_entity], feet);
+}
+
 /* The order is the contract between systems: a system reads what ran earlier in the same step,
  * or the previous step's values of what runs later. The terrain (0) has no step. Camera follow
  * (16) is view state: the caller steps it after sim_step. */
@@ -93,10 +103,11 @@ void sim_step(Sim *sim, const Input *in) {
     /*  1 clock and calendar */
     clock_step(&sim->clock);
     /*  2 sky */
+    sim->sky = sky_light_at(&sim->clock);
     /*  3 atmosphere, clouds */
     /*  4 wind field */
     /*  5 agents decide */
-    hero_apply_input(&sim->world, sim->hero_entity, in);
+    hero_apply_input(&sim->world, &sim->terrain, sim->hero_entity, in);
     hero_apply_throw(&sim->stones, &sim->world, sim->hero_entity, in);
     /*  6 bodies */
     world_step(&sim->world, &sim->terrain, SIM_DT_S);
@@ -113,6 +124,11 @@ void sim_step(Sim *sim, const Input *in) {
     /* 15 light sources */
 }
 
+void sim_set_calendar(Sim *sim, int32_t day_of_year, double day_s) {
+    clock_set_calendar(&sim->clock, day_of_year, day_s);
+    sim->sky = sky_light_at(&sim->clock);
+}
+
 uint32_t sim_hash(const Sim *sim) {
     const uint32_t parts[] = {
         sim->seed,
@@ -120,7 +136,7 @@ uint32_t sim_hash(const Sim *sim) {
         terrain_hash(&sim->terrain),
         /*  1 clock and calendar */
         clock_hash(&sim->clock),
-        /*  2 sky */
+        /*  2 sky: worked out from the clock alone */
         /*  3 atmosphere, clouds */
         /*  4 wind field */
         /*  5 agents decide */
@@ -158,6 +174,10 @@ const SimClock *sim_clock(const Sim *sim) {
     return &sim->clock;
 }
 
+const SkyLight *sim_sky(const Sim *sim) {
+    return &sim->sky;
+}
+
 /* a metre per post, from the world origin, rounded up to whole tiles */
 static GroundRect ground_extent_of(const Terrain *terrain) {
     const int32_t tiles_x = (int32_t)ceilf((float)terrain->posts_x * GROUND_TILES_PER_M);
@@ -165,12 +185,14 @@ static GroundRect ground_extent_of(const Terrain *terrain) {
     return (GroundRect){ 0, 0, tiles_x * GROUND_TILE_CELLS, tiles_y * GROUND_TILE_CELLS };
 }
 
-static void hero_apply_input(World *world, int32_t hero_entity, const Input *in) {
+static void hero_apply_input(World *world, const Terrain *terrain, int32_t hero_entity,
+                             const Input *in) {
     if (hero_entity == SIM_NO_HERO) {
         return;
     }
     Entity *hero = &world->ents[hero_entity];
     entity_set_walk(hero, in->move, in->held[ACT_RUN] ? HERO_RUN_MPS : HERO_WALK_MPS);
+    entity_stop_at_edge(hero, terrain);
     if (in->pressed[ACT_JUMP]) {
         entity_jump(hero);
     }

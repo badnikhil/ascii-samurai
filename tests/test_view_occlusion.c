@@ -35,6 +35,7 @@ static ViewFrame frame_looking_at(ViewKind kind, const Sim *sim, Vec3 focus);
 static ViewFrame side_frame(const Sim *sim, Vec3 focus);
 static bool world_ghost_keeps(ViewKind kind, Vec3 look_at, Vec3 p);
 static int32_t ink_count(const Grid *g);
+static int32_t cells_with(const Grid *g, uint8_t flag);
 static int32_t draw_one_figure(Sim *sim, Shot shot, Vec3 feet, ViewOut *out);
 static int32_t bare_figure_cells(Shot shot, ViewOut *out);
 static void check_walking_north_is_never_cut(Sim *sim, float from_y_m, float to_y_m);
@@ -286,6 +287,20 @@ TEST(ghost_pattern_on_the_world_grid_is_locked_to_the_world) {
     CHECK_INT(kept * 2, points);
 }
 
+/* four drops of rain cover a cell of the ground: its glyph goes, the earth stays */
+TEST(ground_cell_cleared_behind_thin_things_stays_solid) {
+    ViewOut out;
+    REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
+    grid_put_flagged(&out.world, (CellPos){ 0, 0 }, 9, (FlaggedCell){ INK, CELL_SOLID });
+    for (int32_t i = 0; i < FINE_SCALE * FINE_SCALE; i++) {
+        grid_put_depth(&out.fine, (CellPos){ i % FINE_SCALE, i / FINE_SCALE }, 2, INK);
+    }
+    view_resolve_occlusion(&out);
+    CHECK_INT(out.world.cells[0].glyph, GLYPH_NONE);
+    CHECK_INT(out.world.flags[0], CELL_SOLID);
+    view_out_free(&out);
+}
+
 TEST(ghost_is_dots_and_keeps_every_other_cell) {
     Vec3 focus = { 20, 20, 0 };
     ViewOut out;
@@ -299,11 +314,13 @@ TEST(ghost_is_dots_and_keeps_every_other_cell) {
                      out.fine.cells[i + out.fine.cols].glyph != GLYPH_NONE);
     }
     CHECK_INT(touching, 0);
+    CHECK_INT(cells_with(&out.fine, CELL_SOLID), 0); /* see-through */
     FigureBox solid = GHOST_BOX;
     solid.flags = 0;
     grid_clear(&out.fine);
     draw_figure_box(&out.fine, &f, solid);
     CHECK_NEAR(drawn, ink_count(&out.fine) / 2.0, 0.5);
+    CHECK_INT(cells_with(&out.fine, CELL_SOLID), ink_count(&out.fine));
     view_out_free(&out);
 }
 
@@ -397,7 +414,7 @@ TEST(side_block_hides_shins_and_a_tall_post_is_a_ghost) {
     for (int32_t col = mid - 1; col <= mid + 1; col++) {
         int32_t i = col + row * out.fine.cols;
         bool is_ghost = out.fine.depth_m[i] == post_y_m && (out.fine.flags[i] & CELL_GHOST) != 0;
-        bool is_hers = out.fine.depth_m[i] == focus.y && out.fine.flags[i] == 0;
+        bool is_hers = out.fine.depth_m[i] == focus.y && out.fine.flags[i] == CELL_SOLID;
         ghost_cells += is_ghost;
         hers += is_hers;
         other += !is_ghost && !is_hers;
@@ -616,4 +633,12 @@ static void check_walking_north_is_never_cut(Sim *sim, float from_y_m, float to_
         CHECK_INT(cut_into, 0);
     }
     view_out_free(&out);
+}
+
+static int32_t cells_with(const Grid *g, uint8_t flag) {
+    int32_t count = 0;
+    for (int32_t i = 0; i < g->cols * g->rows; i++) {
+        count += (g->flags[i] & flag) != 0;
+    }
+    return count;
 }

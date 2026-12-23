@@ -16,6 +16,8 @@
 
 #define CLOCK_DAY_S 86400.0
 #define CLOCK_HOUR_S 3600.0
+#define CLOCK_NOON_S (CLOCK_DAY_S / 2)
+#define CLOCK_HOURS_PER_DAY 24
 #define CLOCK_DAYS_PER_YEAR 365     /* no leap days */
 #define CLOCK_START_DAY_OF_YEAR 172 /* the summer solstice */
 #define CLOCK_START_DAY_S 21600.0   /* 06:00 */

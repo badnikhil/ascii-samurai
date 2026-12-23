@@ -88,6 +88,14 @@ TEST(view_words_are_the_view_names) {
     CHECK(apply(&s, "view=SIDE") == 0 && s.view == VIEW_SIDE); /* letter case is ignored */
 }
 
+TEST(night_is_dark_by_default_and_readable_on_demand) {
+    Settings s = default_settings();
+    CHECK_INT(s.night, NIGHT_DARK);
+    CHECK(apply(&s, "night=readable") == 0 && s.night == NIGHT_READABLE);
+    CHECK(apply(&s, "night=dark") == 0 && s.night == NIGHT_DARK);
+    CHECK_INT(apply(&s, "night=pitch"), 1); /* one warning */
+}
+
 TEST(combat_toggle_switches_on) {
     Settings s = default_settings();
     CHECK(apply(&s, "combat=1") == 0 && s.combat);  /* combat=1 */

@@ -1,12 +1,12 @@
-/* bodies_internal: what the three files of the body pool share: bodies.c (the pool), bodies_meet.c
- * (bodies and colliders that touch or will hit) and bodies_step.c (one body's way through a
+/* bodies_internal: what the files of the body pool share: bodies.c (the pool), bodies_meet.c and
+ * bodies_contacts.c (bodies and colliders that touch or will hit) and bodies_step.c (one body's way through a
  * step). Nobody else includes it. */
 #ifndef BODIES_INTERNAL_H
 #define BODIES_INTERNAL_H
 #include <math.h>
 
 #include "bodies.h"
-#include "world.h"
+#include "physics_constants.h"
 
 /* PERF: the step is compiled twice from one source, by inlining all of it into two callers:
  * body_step, where the compiler knows that nothing is near and only gravity acts, and body_advance

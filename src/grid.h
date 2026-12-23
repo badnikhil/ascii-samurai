@@ -1,5 +1,5 @@
 /* grid: a rectangle of cells, each a glyph index (0 = black) with an RGB colour, row-major. The
- * views write it, the renderer uploads the cells as one RGBA8 texture. A grid made with
+ * views write it, the renderer uploads the cells (and the flags) as textures. A grid made with
  * grid_init_with_depth also carries two parallel planes, a depth per cell (smaller = nearer the
  * camera) and a byte of flags, so layers can be drawn in any order: the nearer write wins. The
  * writes are inline because they are the per-cell work of every view (PERF: cross-file grid_put
@@ -36,8 +36,16 @@ enum {
 #define DEPTH_FAR_M 3.3961514e38f
 #define DEPTH_FAR_BYTE 0x7f
 
-/* the bits of a cell's flags; a new one arrives with the first system that reads it */
+/* The bits of a cell's flags; a new one arrives with the first system that reads it. No flag is
+ * right for anything thin in the light of the world: grass, rain, a branch, a star's twinkle by day
+ * all let what is behind them show between their strokes. */
 #define CELL_GHOST 0x01 /* a see-through stand-in for something that would hide the focus */
+/* Earth, a wall, a body: the cell is filled round the ink, so no sky shows through it. It stays
+ * so when something thin is drawn in front. */
+#define CELL_SOLID 0x02
+/* Gives its own light (a star, the moon, a flame, a lantern): its colour goes to the screen as
+ * it is, at any hour. */
+#define CELL_EMISSIVE 0x04
 
 typedef struct {
     uint8_t r, g, b;
@@ -103,7 +111,9 @@ static inline void grid_put_flagged(Grid *g, CellPos at, float depth_m, FlaggedC
     if (depth_m < g->depth_m[i]) {
         g->cells[i] = flagged.cell;
         g->depth_m[i] = depth_m;
-        g->flags[i] = flagged.flags;
+        g->flags[i] = (uint8_t)(flagged.flags | (g->flags[i] & CELL_SOLID));
+    } else {
+        g->flags[i] |= flagged.flags & CELL_SOLID;
     }
 }
 

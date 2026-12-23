@@ -4,8 +4,6 @@
 
 #include "clock.h"
 
-#define NOON_S (CLOCK_DAY_S / 2.0)
-
 /* The Earth's orbit. Eccentricity and longitude of perihelion are those of the Astronomical
  * Almanac's low-precision solar coordinates (R = 1.00014 - 0.01671 cos g; L - g = 282.93 deg
  * at J2000, rising 0.0172 deg a year, taken for 2026). */
@@ -66,7 +64,7 @@ Vec3 sun_direction(int32_t day_of_year, double day_s, double latitude_rad) {
 }
 
 static double hour_angle_rad(double day_s) { /* one turn per day, 0 at noon */
-    return CELESTIAL_TAU * (day_s - NOON_S) / CLOCK_DAY_S;
+    return CELESTIAL_TAU * (day_s - CLOCK_NOON_S) / CLOCK_DAY_S;
 }
 
 float sun_altitude_rad(int32_t day_of_year, double day_s, double latitude_rad) {
@@ -86,11 +84,11 @@ double sun_day_length_s(int32_t day_of_year, double latitude_rad) {
 }
 
 static double horizon_crossing_s(int32_t day_of_year, double latitude_rad, double hour_angle_sign) {
-    double day_s = NOON_S;
+    double day_s = CLOCK_NOON_S;
     for (int32_t pass = 0; pass < HORIZON_PASSES; pass++) {
         double hour_angle =
             horizon_hour_angle_rad(solar_declination_rad(day_of_year, day_s), latitude_rad);
-        day_s = NOON_S + hour_angle_sign * hour_angle / CELESTIAL_TAU * CLOCK_DAY_S;
+        day_s = CLOCK_NOON_S + hour_angle_sign * hour_angle / CELESTIAL_TAU * CLOCK_DAY_S;
     }
     return day_s;
 }

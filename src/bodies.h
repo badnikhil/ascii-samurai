@@ -31,7 +31,6 @@
 #include "terrain.h"
 #include "vec.h"
 
-#define BODIES_DEFAULT_CAPACITY 1024
 #define BODIES_IMPACT_CAPACITY 256
 #define BODIES_REST_SPEED_MPS 0.33f /* a rebound slower than this is not a bounce */
 #define BODIES_SLEEP_SPEED_MPS 0.05f

@@ -129,7 +129,7 @@ void view_draw(ViewKind kind, const ViewScene *scene, ViewOut *out);
 
 /* After the opaque layers: a figure cell is cleared where the world cell under it is nearer, and
  * a world cell is cleared where figure cells in front of it cover it completely. A cleared cell
- * is empty: no glyph, DEPTH_FAR_M, no flags. */
+ * is empty: no glyph, DEPTH_FAR_M, no flags but CELL_SOLID. */
 void view_resolve_occlusion(ViewOut *out);
 
 /* the ground rectangle that holds every point with z_min_m <= z <= z_max_m that the frame can
