@@ -5,10 +5,10 @@
 #   make run      play (fullscreen per settings.cfg)  make run-nvidia  the same on the RTX 2050 (PRIME offload)
 CC      = gcc
 WARN    = -Wall -Wextra -Werror -Wshadow -Wdouble-promotion
-CFLAGS  = -std=c99 $(WARN) -D_POSIX_C_SOURCE=200809L $(shell pkg-config --cflags sdl2)
+CFLAGS  = -std=c99 $(WARN) -D_POSIX_C_SOURCE=200809L -Isrc -Itests $(shell pkg-config --cflags sdl2)
 LDLIBS  = $(shell pkg-config --libs sdl2) -lm
-SRC     = $(wildcard src/*.c)
-HDR     = $(wildcard src/*.h)
+SRC     = $(wildcard src/*.c) $(wildcard tests/*.c)
+HDR     = $(wildcard src/*.h) $(wildcard tests/*.h)
 ATLAS   = assets/atlas_3x6.raw assets/atlas_6x12.raw assets/atlas_12x24.raw assets/atlas_24x48.raw
 NVIDIA  = __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia
 
