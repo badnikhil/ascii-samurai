@@ -7,7 +7,8 @@
 
 #define DT_S (1.0f / SOUND_HZ)
 /* The pressure of a full sample at full volume, 77 dB. TASTE: it sets how loud the whole game is on
- * a speaker. A gale and the landing after a jump come near it; harder blows are bent. */
+ * a speaker. What comes near it is bent, and that before the volume: no peak is above the volume.
+ */
 #define FULL_SCALE_PA 0.15f
 /* beds and filters are worked out anew so often; in between the levels glide */
 #define TICK_SAMPLES 64
@@ -15,7 +16,7 @@
 #define BED_GLIDE_S 0.04f       /* two steps of the simulation: no step is heard */
 #define FADE_S 0.12f            /* of the whole, for pause, focus and volume */
 #define SILENT_PA 2e-6f         /* a tenth of the faintest sound that anybody hears */
-#define LIMIT_FROM 0.7f         /* of a full sample: up to here nothing is bent */
+#define LIMIT_FROM 0.5f         /* of a full sample: up to here nothing is bent */
 #define UNIFORM_RMS 0.57735027f /* of a uniform number between -1 and 1 */
 
 static void take_posts(Sound *sound);
@@ -67,7 +68,7 @@ void sound_mix(Sound *sound, float *out_stereo, int32_t frames) {
         mix_voices(sound, ears);
         sound->loudness += (sound->wanted_loudness - sound->loudness) * fades;
         for (int32_t ear = 0; ear < SOUND_CHANNELS; ear++) {
-            *out_stereo++ = limited(ears[ear] * sound->loudness / FULL_SCALE_PA);
+            *out_stereo++ = limited(ears[ear] / FULL_SCALE_PA) * sound->loudness;
         }
     }
 }

@@ -20,6 +20,10 @@
 #define WIND_EDDY_SPREAD 0.25f
 #define WIND_EDDY_M 1.5f
 #define WIND_CALM_MPS 0.05f
+/* TASTE: the air is never quite still. As loud as a quiet night in the country, some 30 dB, so that
+ * the sound does not seem switched off when she walks as fast as the wind. */
+#define STILL_AIR_PA 0.0006f
+#define STILL_AIR_HZ 500.0f
 
 /* The rustle: blades that rub and knock against each other. So many knocks a second as the tips are
  * fast, each with the energy of that speed: the power goes with v^3. RUSTLE_PA is one square metre
@@ -89,12 +93,16 @@ static void hear_wind(const HearingFrom *from, const Ears *ears, SoundBed *out) 
     const Vec2 past = vec2_sub(vec2_scale(wind_at_ref(&sim->wind, ears->at.x, ears->at.y), share),
                                (Vec2){ goes.x, goes.y });
     const float speed_mps = fmaxf(vec2_len(past), WIND_CALM_MPS);
-    const float pa = WIND_NOTICED * WIND_TABLE_PA * powf(speed_mps / WIND_TABLE_MPS, WIND_POWER);
+    const float rush_pa =
+        WIND_NOTICED * WIND_TABLE_PA * powf(speed_mps / WIND_TABLE_MPS, WIND_POWER);
+    const float pa = sqrtf(rush_pa * rush_pa + STILL_AIR_PA * STILL_AIR_PA);
+    const float stillness = STILL_AIR_PA * STILL_AIR_PA / (pa * pa);
+    const float high_hz =
+        lerpf(WIND_CORNER_HZ * speed_mps / WIND_TABLE_MPS, STILL_AIR_HZ, stillness);
     const float to_right = vec2_dot(past, ears->right) / speed_mps;
     out->pa =
         (SoundSides){ pa * (1 - WIND_LEE_PART * to_right), pa * (1 + WIND_LEE_PART * to_right) };
-    out->noise =
-        (SoundNoise){ WIND_LOWEST_HZ, WIND_CORNER_HZ * speed_mps / WIND_TABLE_MPS, SOUND_HZ };
+    out->noise = (SoundNoise){ WIND_LOWEST_HZ, high_hz, SOUND_HZ };
     out->unrest = WIND_POWER * WIND_EDDY_SPREAD;
     out->unrest_hz = speed_mps / WIND_EDDY_M;
 }

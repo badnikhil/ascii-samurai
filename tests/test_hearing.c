@@ -130,7 +130,12 @@ TEST_F(Walk, runner_hears_the_calm_air_she_runs_through) {
     step(fixture, REST, false);
     const float standing = wind_pa(fixture);
     go(fixture, EAST, true, SECONDS(4));
-    CHECK(wind_pa(fixture) > 100 * standing);
+    CHECK(wind_pa(fixture) > 5 * standing);
+}
+
+TEST_F(Walk, air_is_heard_a_little_when_none_passes_her) {
+    step(fixture, REST, false);
+    CHECK_NEAR(wind_pa(fixture), 0.0006f, 0.0001); /* 30 dB */
 }
 
 /* the ear behind the head, seen from the wind, is the loud one */

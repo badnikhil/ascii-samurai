@@ -56,6 +56,14 @@ TEST(far_too_loud_stays_within_a_full_sample) {
     CHECK(heard.peak > 0.9f);
 }
 
+TEST(peak_stays_under_the_volume) {
+    start_silent();
+    SoundStep step = low_noise(WAY_TOO_LOUD_PA);
+    step.loudness = 0.5f;
+    CHECK(sound_post(&sound, &step));
+    CHECK(listen(SECOND).peak <= 0.5f);
+}
+
 TEST(bed_has_the_pressure_that_was_asked_for) {
     static const SoundNoise NOISES[] = { { 35, 300, SOUND_HZ },
                                          { 1500, 7000, SOUND_HZ },

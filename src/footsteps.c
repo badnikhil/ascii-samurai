@@ -13,6 +13,9 @@
 #define FLAT_RAD 0.01f
 #define DULLER_PER_GRASS_M 8.0f /* grass between the sole and the ground */
 #define GRASS_FULL_M 0.4f       /* more under a sole sounds no louder */
+/* TASTE: from a tiptoe to the landing after a jump her steps have 6 parts in 10 of their true range
+ * in dB, or whoever turns the sound up for the one is hit by the other. 1 is the true range. */
+#define RANGE_POWER 0.6f
 /* a harder blow is a shorter one: the time of a contact goes with v^(-1/5) (Hertz) */
 #define SHORTER_POWER 0.2f
 #define VARIES_PITCH 0.12f /* each way */
@@ -36,20 +39,21 @@ typedef struct { /* what a walker's heel sounds like at 1 m */
 /* Levels in dB re 20 uPa, at the peak of a step, for soles of straw. TASTE, all of them, and
  * waiting for a person's ear: no measured steps by kind of ground were found, only 40 to 65 dB
  * quoted for steps indoors, without saying how it was measured. The tone is the thud of the ground
- * or the board under the heel; the noise is what crumbles, crunches or splashes. */
+ * or the board under the heel; the noise is what crumbles, crunches or splashes.
+ * It has to carry the step: small speakers play nothing below 200 Hz. */
 /* clang-format off */
 static const StepSound SOUND_OF[FOOTING_KINDS] = {
-    [FOOTING_SOIL]     = {  72, 0.035f, 62, 0.003f, 0.028f, 56, {  250,  2200,  7000 } },
-    [FOOTING_SAND]     = {  58, 0.030f, 54, 0.014f, 0.075f, 57, {  600,  5200, 20000 } },
-    [FOOTING_WET_SAND] = {  78, 0.030f, 60, 0.008f, 0.050f, 56, {  250,  2600, 12000 } },
-    [FOOTING_STONE]    = { 165, 0.012f, 60, 0.001f, 0.014f, 63, {  700,  6500, 48000 } },
-    [FOOTING_PEBBLES]  = { 115, 0.016f, 56, 0.004f, 0.085f, 67, { 1500,  8500,   900 } },
-    [FOOTING_WOOD]     = { 125, 0.055f, 68, 0.002f, 0.016f, 60, {  400,  3800, 48000 } },
+    [FOOTING_SOIL]     = {  72, 0.035f, 62, 0.002f, 0.030f, 67, {  300,  3000,  9000 } },
+    [FOOTING_SAND]     = {  58, 0.030f, 54, 0.012f, 0.075f, 64, {  600,  5200, 20000 } },
+    [FOOTING_WET_SAND] = {  78, 0.030f, 60, 0.006f, 0.050f, 65, {  300,  3000, 12000 } },
+    [FOOTING_STONE]    = { 165, 0.012f, 62, 0.001f, 0.018f, 69, {  700,  6500, 48000 } },
+    [FOOTING_PEBBLES]  = { 115, 0.016f, 57, 0.004f, 0.085f, 69, { 1500,  8500,   900 } },
+    [FOOTING_WOOD]     = { 125, 0.055f, 68, 0.002f, 0.024f, 67, {  300,  3800, 48000 } },
     /* the tone of a bubble of 6 mm, 3.26 m/s over its radius (Minnaert) */
-    [FOOTING_WATER]    = { 540, 0.028f, 57, 0.016f, 0.140f, 65, {  450,  5200,  2500 } },
+    [FOOTING_WATER]    = { 540, 0.028f, 60, 0.016f, 0.140f, 67, {  450,  5200,  2500 } },
 };
 static const StepSound SOUND_OF_GRASS =
-                         {   0, 0.010f,  0, 0.012f, 0.070f, 60, { 1300,  6800,  2600 } };
+                         {   0, 0.010f,  0, 0.012f, 0.070f, 64, { 1300,  6800,  2600 } };
 /* clang-format on */
 
 typedef struct { /* one contact of a foot with the ground */
@@ -154,7 +158,7 @@ static void add_tread(Footsteps *steps, const Tread *tread, const Ears *ears, So
 
 static SoundStrike strike_of(Footsteps *steps, const StepSound *sound, float hardness) {
     const float shorter = powf(fmaxf(hardness, 0.01f), SHORTER_POWER);
-    const float level = hardness * varied(steps, VARIES_LEVEL);
+    const float level = powf(hardness, RANGE_POWER) * varied(steps, VARIES_LEVEL);
     const float pitch = varied(steps, VARIES_PITCH);
     SoundNoise noise = sound->noise;
     noise.low_hz *= pitch;
