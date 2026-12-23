@@ -1,24 +1,65 @@
 # ascii-samurai engine core. C99 + SDL2 (window, input, GL context) + OpenGL 4.3 core (3.3 fallback).
 #   make          release build (-O2)       make debug       -O0 -g + address/undefined sanitizers
-#   make test     self-checks, both builds  make bench       ms per system against the 4 ms budget
+#   make test     every test, both builds
 #   make atlas    bake the glyph atlases    make stills      one PPM per view from a headless run
 #   make run      play (per settings.cfg)   make run-nvidia  the same on the RTX 2050 (PRIME offload)
+#
+#   make test ONLY=world.jump    only the tests whose "module.test_name" contains the text
+#   make debug-test              the suite under the sanitizers only (release-test: -O2 only)
+#   make golden                  re-record the golden hashes; review `git diff tests/golden` after
 CC      = gcc
 WARN    = -Wall -Wextra -Werror -Wshadow -Wdouble-promotion
 CFLAGS  = -std=c99 $(WARN) -D_POSIX_C_SOURCE=200809L -Isrc -Itests $(shell pkg-config --cflags sdl2)
 LDLIBS  = $(shell pkg-config --libs sdl2) -lm
-SRC     = $(wildcard src/*.c) $(wildcard tests/*.c)
-HDR     = $(wildcard src/*.h) $(wildcard tests/*.h)
+RELEASE = -O2
+DEBUG   = -O0 -g -fsanitize=address,undefined
 ATLAS   = assets/atlas_3x6.raw assets/atlas_6x12.raw assets/atlas_12x24.raw assets/atlas_24x48.raw
 NVIDIA  = __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia
+RUN     = nice -n 19
 
-game: $(SRC) $(HDR) | $(ATLAS) build
-	$(CC) $(CFLAGS) -O2 -o $@ $(SRC) $(LDLIBS)
+# Every list is a wildcard, so a new module or test file is found by its name
+# and adding one never edits this file:
+#   src/<module>.c          the game
+#   tests/test_<module>.c   tests that need neither SDL nor GL
+#   tests/gl_<module>.c     tests that open the hidden GL window
+ENGINE   = $(filter-out src/main.c, $(wildcard src/*.c))
+HEADLESS = $(filter-out src/platform.c src/glr.c, $(ENGINE))
+TESTS    = $(wildcard tests/test_*.c)
+GL_TESTS = $(wildcard tests/gl_*.c)
 
-game-debug: $(SRC) $(HDR) | $(ATLAS) build
-	$(CC) $(CFLAGS) -O0 -g -fsanitize=address,undefined -o $@ $(SRC) $(LDLIBS)
+objects = $(patsubst %.c,build/$(1)/%.o,$(2))
+
+game: $(call objects,release,src/main.c $(ENGINE)) | $(ATLAS)
+	$(CC) $(RELEASE) -o $@ $^ $(LDLIBS)
+
+game-debug: $(call objects,debug,src/main.c $(ENGINE)) | $(ATLAS)
+	$(CC) $(DEBUG) -o $@ $^ $(LDLIBS)
 
 debug: game-debug
+
+build/release/test: $(call objects,release,tests/check.c $(TESTS) $(GL_TESTS) $(ENGINE))
+	$(CC) $(RELEASE) -o $@ $^ $(LDLIBS)
+
+build/debug/test: $(call objects,debug,tests/check.c $(TESTS) $(GL_TESTS) $(ENGINE))
+	$(CC) $(DEBUG) -o $@ $^ $(LDLIBS)
+
+# Linking this is the check: the headless tests and the modules they cover must build
+# without platform.c, glr.c and SDL.
+build/release/test-headless: $(call objects,release,tests/check.c $(TESTS) $(HEADLESS))
+	$(CC) $(RELEASE) -o $@ $^ -lm
+
+build/release/harness-fails: $(call objects,release,tests/check.c tests/harness_fails.c)
+	$(CC) $(RELEASE) -o $@ $^ -lm
+
+build/release/%.o: %.c
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(RELEASE) -MMD -MP -c -o $@ $<
+
+build/debug/%.o: %.c
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(DEBUG) -MMD -MP -c -o $@ $<
+
+-include $(wildcard build/*/*/*.d)
 
 $(ATLAS): tools/bake_atlas.py
 	python3 tools/bake_atlas.py
@@ -26,20 +67,33 @@ $(ATLAS): tools/bake_atlas.py
 atlas:
 	python3 tools/bake_atlas.py
 
-build:
-	mkdir -p build
+# The sanitizer suite runs first, so a crashing test is reported with its stack.
+test: debug-test release-test harness-check build/release/test-headless game-debug
+	$(RUN) ./game-debug --headless --frames 120
+	@echo "test ok"
 
-test: game game-debug
-	nice -n 19 ./game --headless --test
-	nice -n 19 ./game-debug --headless --test
-	nice -n 19 ./game-debug --headless --frames 120
+debug-test: build/debug/test
+	$(RUN) build/debug/test $(ONLY)
 
-bench: game
-	nice -n 19 ./game --headless --bench
+release-test: build/release/test
+	$(RUN) build/release/test $(ONLY)
+
+golden: build/release/test
+	build/release/test --update-golden $(ONLY)
+
+# The runner itself: a suite with failing checks must print them as recorded and exit 1,
+# and a filter that matches nothing must not pass.
+harness-check: build/release/harness-fails
+	@build/release/harness-fails | sed 's/ *[0-9.]* ms//' > build/harness-fails.out
+	@diff -u tests/harness_fails.expected build/harness-fails.out
+	@build/release/harness-fails > /dev/null; test $$? -eq 1
+	@build/release/harness-fails no_such_test > /dev/null; test $$? -eq 2
+	@echo "harness-check ok"
 
 stills: game
-	nice -n 19 ./game --headless --frames 400 --view topdown --dump 300:build/still-topdown.ppm
-	nice -n 19 ./game --headless --frames 400 --view side --dump 300:build/still-side.ppm
+	@mkdir -p build
+	$(RUN) ./game --headless --frames 400 --view topdown --dump 300:build/still-topdown.ppm
+	$(RUN) ./game --headless --frames 400 --view side --dump 300:build/still-side.ppm
 
 run: game
 	./game
@@ -50,4 +104,5 @@ run-nvidia: game
 clean:
 	rm -rf game game-debug build
 
-.PHONY: debug atlas test bench stills run run-nvidia clean
+.PHONY: debug atlas test debug-test release-test golden harness-check stills run run-nvidia \
+        clean

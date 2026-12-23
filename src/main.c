@@ -8,7 +8,6 @@
 #include "glr.h"
 #include "platform.h"
 #include "scene.h"
-#include "selftest.h"
 #include "settings.h"
 
 #define SETTINGS_PATH "settings.cfg"
@@ -25,7 +24,7 @@ static const char *HUD_KEYS = "wasd/arrows walk  shift run  j/space jump  v "
                               "view  z zoom  f1 hud  f11 fullscreen  esc quit";
 
 typedef struct {
-    bool headless, test, bench, debug;
+    bool headless, debug;
     int32_t frames;
     int32_t ndump, dump_frame[MAX_DUMPS];
     const char *dump_path[MAX_DUMPS];
@@ -68,11 +67,7 @@ int main(int argc, char **argv) {
         return 2;
     }
     int rc = 1;
-    if (app->args.test) {
-        rc = selftest_run(&app->settings);
-    } else if (app->args.bench) {
-        rc = bench_run(&app->settings);
-    } else if (app_init(app)) {
+    if (app_init(app)) {
         rc = app->args.headless ? run_headless(app) : run_window(app);
         app_free(app);
     }
@@ -90,10 +85,6 @@ static bool parse_args(App *app, int argc, char **argv) {
                                      !strcmp(key, "--seed") || !strcmp(key, "--dump"));
         if (!strcmp(key, "--headless")) {
             a->headless = true;
-        } else if (!strcmp(key, "--test")) {
-            a->test = true;
-        } else if (!strcmp(key, "--bench")) {
-            a->bench = true;
         } else if (!strcmp(key, "--debug")) {
             a->debug = true;
         } else if (!strcmp(key, "--windowed")) {
@@ -304,8 +295,7 @@ static void handle_toggles(App *app) {
 static void usage(void) {
     fprintf(stderr,
             "usage: game [--windowed] [--debug] [--view topdown|side] [--seed N]\n"
-            "            [--headless --frames N --dump <frame>:<still.ppm> ...] "
-            "[--test] [--bench]\n"
+            "            [--headless --frames N --dump <frame>:<still.ppm> ...]\n"
             "settings: %s (key=value)\n",
             SETTINGS_PATH);
 }

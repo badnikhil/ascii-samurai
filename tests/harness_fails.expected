@@ -1,0 +1,12 @@
+FAIL tests/harness_fails.c:13: fails_every_kind_of_check: expected (2 + 2 == 5) to be true
+FAIL tests/harness_fails.c:14: fails_every_kind_of_check: 2 + 2: expected 5, actual 4
+FAIL tests/harness_fails.c:15: fails_every_kind_of_check: 0.75f: expected 0.5 +/- 0.125, actual 0.75
+FAIL tests/harness_fails.c:16: fails_every_kind_of_check: NAN: expected 0.5 +/- 0.125, actual nan
+FAIL tests/harness_fails.c:17: fails_every_kind_of_check: 110.0: expected 100 +/- 5, actual 110
+FAIL tests/harness_fails.c:18: fails_every_kind_of_check: golden "not_recorded" is not recorded in tests/golden/harness_fails.txt; actual abcdef01
+FAIL tests/harness_fails.c:22: stops_at_a_failed_require: expected (1 > 2) to be true
+FAIL tests/harness_fails.c:26: makes_no_check: the test made no check
+SKIP tests/harness_fails.c:29: skips_with_a_reason: no display
+FAIL  fails              6 tests     9 checks   8 failed   1 skipped
+golden: if the new output is intended, run `make golden`, review `git diff tests/golden`, and say why in the commit message
+8 check(s) FAILED in 3 of 6 tests
