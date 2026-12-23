@@ -3,16 +3,12 @@
 #include <math.h>
 
 #include "celestial.h"
+#include "clock.h"
 #include "sun.h"
 
 #define HALF_TURN (CELESTIAL_TAU / 2.0)
 #define DEG_PER_RAD (1.0 / CELESTIAL_RAD_PER_DEG)
 
-/* The calendar the sim clock counts. */
-#define DAY_S 86400.0
-#define YEAR_DAYS 365.0
-#define FIRST_YEAR 1
-#define FIRST_DAY_OF_YEAR 1
 /* The clock is local solar time: the sun is due south at 12:00. */
 #define SOLAR_NOON_DAY_FRACTION 0.5
 
@@ -64,15 +60,10 @@ static double height_above_horizon(double calendar_day, double latitude_rad);
 static double depth_below_horizon(double calendar_day, double latitude_rad);
 static double reach_west_of_meridian(double calendar_day, double latitude_rad);
 
-double moon_calendar_day(int32_t year, int32_t day_of_year, double day_s) {
-    return (year - FIRST_YEAR) * YEAR_DAYS + (day_of_year - FIRST_DAY_OF_YEAR) + day_s / DAY_S;
-}
-
-/* The sun's longitude is asked for the whole calendar time in seconds from the first day: the
- * sun module carries seconds beyond a day into days and years. */
+/* The sun's longitude is asked for day 1 with the whole calendar time in seconds: the sun module
+ * carries seconds beyond a day into days and years. */
 Vec3 moon_direction(double calendar_day, double latitude_rad) {
-    const double sun_longitude =
-        sun_ecliptic_longitude_rad(FIRST_DAY_OF_YEAR, calendar_day * DAY_S);
+    const double sun_longitude = sun_ecliptic_longitude_rad(1, calendar_day * CLOCK_DAY_S);
     const double longitude = sun_longitude + elongation_in_longitude_rad(calendar_day);
     const Equatorial moon = equatorial_of_ecliptic(longitude, ecliptic_latitude_rad(calendar_day));
     const double hour_angle =

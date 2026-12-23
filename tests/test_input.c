@@ -596,7 +596,7 @@ TEST(move_keys_mean_the_same_in_both_views) {
         InputState *state = default_state();
         REQUIRE(state != NULL);
         Scene scene;
-        scene_init(&scene, 1, (ViewKind)view, 8.0f);
+        REQUIRE(scene_init(&scene, &(SimConfig){ .seed = 1 }, (ViewKind)view, 8.0f));
         Vec3 north = marker_walk(&scene, state, KEY_W), east = marker_walk(&scene, state, KEY_D);
         Vec3 south = marker_walk(&scene, state, KEY_S), west = marker_walk(&scene, state, KEY_A);
         CHECK(north.y > WALKED_AT_LEAST_M);
@@ -607,6 +607,7 @@ TEST(move_keys_mean_the_same_in_both_views) {
         CHECK_NEAR(south.x, 0.0f, 0.0);
         CHECK(west.x < -WALKED_AT_LEAST_M);
         CHECK_NEAR(west.y, 0.0f, 0.0);
+        scene_shutdown(&scene);
         input_destroy(state);
     }
 }
@@ -622,12 +623,12 @@ static void default_keys_teardown(DefaultKeys *fixture) {
 
 /* holds `key` for a second of steps; returns how far the marker moved */
 static Vec3 marker_walk(Scene *scene, InputState *state, Key key) {
-    const Vec3 from = scene->world.ents[scene->marker].pos;
+    const Vec3 from = scene->sim.world.ents[scene->marker].pos;
     input_key_down(state, key);
     scene_run_steps(scene, state, WALK_STEPS);
     input_key_up(state, key);
     take_step(state);
-    const Vec3 to = scene->world.ents[scene->marker].pos;
+    const Vec3 to = scene->sim.world.ents[scene->marker].pos;
     return (Vec3){ to.x - from.x, to.y - from.y, to.z - from.z };
 }
 
@@ -682,7 +683,7 @@ static LoopTally run_loop(double display_hz, double duration_s, KeyScript script
     }
     input_record_to(state, &tape);
     static Scene scene;
-    scene_init(&scene, 1, VIEW_TOPDOWN, 8.0f);
+    CHECK(scene_init(&scene, &(SimConfig){ .seed = 1 }, VIEW_TOPDOWN, 8.0f));
     const double frame_s = 1.0 / display_hz;
     Timestep clock = { 0 };
     int32_t next_event = 0;
@@ -711,8 +712,9 @@ static LoopTally run_loop(double display_hz, double duration_s, KeyScript script
         tally.held_steps += tape.steps[step].held[TAPPED_ACTION];
     }
     tally.inputs_taken = (int32_t)tape.count;
-    tally.world_steps = (int32_t)scene.world.step;
+    tally.world_steps = (int32_t)sim_step_count(&scene.sim);
     tally.zoom = scene.zoom;
+    scene_shutdown(&scene);
     input_script_shutdown(&tape);
     input_destroy(state);
     return tally;

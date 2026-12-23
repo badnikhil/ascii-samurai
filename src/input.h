@@ -10,7 +10,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "grid.h"
+#include "must_check.h"
 #include "vec.h"
 
 /* Every Key and its settings.cfg name, written once: KEY(SPACE, "space") gives KEY_SPACE here

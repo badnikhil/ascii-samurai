@@ -5,6 +5,7 @@
 
 #include "celestial.h"
 #include "check.h"
+#include "clock.h"
 #include "sun.h"
 
 #define HOUR_S 3600.0
@@ -12,10 +13,11 @@
 #define DAY_S (24.0 * HOUR_S)
 #define NOON_S (12.0 * HOUR_S)
 #define YEAR_DAYS 365
-#define JUNE_SOLSTICE_DAY 172     /* 21 June */
-#define DECEMBER_SOLSTICE_DAY 355 /* 21 December */
-#define MARCH_EQUINOX_DAY 79      /* 20 March */
-#define SEPTEMBER_EQUINOX_DAY 266 /* 23 September */
+/* the clock's seasons begin on these days, so the tests below also hold the seasons to the sun */
+#define JUNE_SOLSTICE_DAY CLOCK_SUMMER_FIRST_DAY     /* 21 June */
+#define DECEMBER_SOLSTICE_DAY CLOCK_WINTER_FIRST_DAY /* 21 December */
+#define MARCH_EQUINOX_DAY CLOCK_SPRING_FIRST_DAY     /* 20 March */
+#define SEPTEMBER_EQUINOX_DAY CLOCK_AUTUMN_FIRST_DAY /* 23 September */
 #define SITE_LATITUDE_DEG 35.0
 #define OBLIQUITY_DEG 23.44
 #define POST_HEIGHT_M 2.0f

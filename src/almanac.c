@@ -4,12 +4,11 @@
 #include <stdbool.h>
 
 #include "celestial.h"
+#include "clock.h"
 #include "moon.h"
 #include "sun.h"
 
-#define YEAR 1 /* the calendar's first year: the moon's phases depend on the year */
 #define POST_HEIGHT_M 2.0f
-#define DAY_S 86400
 #define HOUR_S 3600
 #define MINUTE_S 60
 #define HOURS_PER_DAY 24
@@ -23,7 +22,7 @@
 typedef struct {
     FILE *out;
     int32_t day_of_year;
-    double midnight; /* the calendar day the page starts at, as the moon module counts them */
+    double midnight; /* the calendar day the page starts at, as clock_calendar_day counts them */
     double latitude_rad;
 } Page;
 
@@ -41,6 +40,7 @@ static const char *const PHASE_NAME[MOON_PHASES] = { "new",           "waxing cr
                                                      "full",          "waning gibbous",
                                                      "last quarter",  "waning crescent" };
 
+static double midnight_before(int32_t day_of_year);
 static void print_sun_events(const Page *page);
 static void print_moon_events(const Page *page);
 static void print_horizon_crossing(const Page *page, const char *label, double event_day);
@@ -55,9 +55,9 @@ static double bearing_deg(float azimuth_rad);
 static const char *compass_name(float azimuth_rad);
 
 void almanac_print(FILE *out, int32_t day_of_year, double latitude_rad) {
-    const Page page = { out, day_of_year, moon_calendar_day(YEAR, day_of_year, 0.0), latitude_rad };
+    const Page page = { out, day_of_year, midnight_before(day_of_year), latitude_rad };
     fprintf(out, "day %d of year %d at latitude %.2f deg north (local solar time)\n\n", day_of_year,
-            YEAR, degrees(latitude_rad));
+            CLOCK_START_YEAR, degrees(latitude_rad));
     print_sun_events(&page);
     print_moon_events(&page);
     fprintf(out,
@@ -67,6 +67,14 @@ void almanac_print(FILE *out, int32_t day_of_year, double latitude_rad) {
     for (int32_t hour = 0; hour < HOURS_PER_DAY; hour++) {
         print_hour(&page, hour);
     }
+}
+
+/* in the calendar's first year */
+static double midnight_before(int32_t day_of_year) {
+    SimClock clock;
+    clock_init(&clock);
+    clock_set_calendar(&clock, day_of_year, 0);
+    return clock_calendar_day(&clock);
 }
 
 static void print_sun_events(const Page *page) {
@@ -105,7 +113,7 @@ static void print_horizon_crossing(const Page *page, const char *label, double e
     }
     float azimuth = celestial_azimuth_rad(moon_direction(event_day, page->latitude_rad));
     fprintf(page->out, "%-10s  %s  azimuth %5.1f deg %s\n", label,
-            time_text((event_day - page->midnight) * DAY_S).text, bearing_deg(azimuth),
+            time_text((event_day - page->midnight) * CLOCK_DAY_S).text, bearing_deg(azimuth),
             compass_name(azimuth));
 }
 
@@ -120,7 +128,7 @@ static void print_culmination(const Page *page) {
     float altitude = celestial_altitude_rad(moon);
     float level_lux = moon_illuminance_lux(moon_phase_angle_rad(highest_day), altitude) * moon.z;
     fprintf(page->out, "highest     %s  altitude %4.1f deg, %.4f lux on level ground\n",
-            time_text((highest_day - page->midnight) * DAY_S).text, degrees((double)altitude),
+            time_text((highest_day - page->midnight) * CLOCK_DAY_S).text, degrees((double)altitude),
             (double)level_lux);
 }
 
@@ -138,7 +146,7 @@ static const char *phase_name(float phase_angle_rad) {
 static void print_hour(const Page *page, int32_t hour) {
     double day_s = (double)(hour * HOUR_S);
     Vec3 sun = sun_direction(page->day_of_year, day_s, page->latitude_rad);
-    Vec3 moon = moon_direction(page->midnight + day_s / DAY_S, page->latitude_rad);
+    Vec3 moon = moon_direction(page->midnight + day_s / CLOCK_DAY_S, page->latitude_rad);
     float sun_azimuth = celestial_azimuth_rad(sun);
     float moon_azimuth = celestial_azimuth_rad(moon);
     fprintf(page->out, "%02d:00  %+6.1f    %5.1f %-2s", hour,

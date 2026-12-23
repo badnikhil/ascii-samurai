@@ -64,6 +64,7 @@ static void draw_hud(App *app);
 static bool parse_hud_mode(const char *name, HudMode *out_mode);
 static void record_frame_stats(App *app);
 static int run_headless(App *app);
+static void print_sim_summary(const Sim *sim);
 static int run_window(App *app);
 static void handle_toggles(App *app);
 static void usage(void);
@@ -208,7 +209,10 @@ static bool app_init(App *app) {
         goto fail;
     }
     hud_stats_init(&app->stats);
-    scene_init(&app->scene, s->seed, s->view, s->cells_per_metre);
+    SimConfig sim_config = { .seed = s->seed };
+    if (!scene_init(&app->scene, &sim_config, s->view, s->cells_per_metre)) {
+        goto fail;
+    }
     return true;
 fail:
     app_free(app);
@@ -216,6 +220,7 @@ fail:
 }
 
 static void app_free(App *app) {
+    scene_shutdown(&app->scene);
     input_script_shutdown(&app->script);
     input_destroy(app->input);
     view_out_free(&app->out);
@@ -263,12 +268,11 @@ static void app_run_steps(App *app, int32_t steps) {
 static void app_step_built_in_script(App *app) {
     double t0 = platform_seconds();
     Input in;
-    scene_script(&in, app->scene.world.step);
+    scene_script(&in, sim_step_count(&app->scene.sim));
     if (app->args.record_path) {
         input_script_append(&app->script, &in);
     }
-    scene_apply_input(&app->scene, &in);
-    scene_step(&app->scene);
+    scene_step(&app->scene, &in);
     app->ms_step = (platform_seconds() - t0) * MS_PER_S;
 }
 
@@ -303,17 +307,12 @@ static void app_submit(App *app) {
 
 static void draw_hud(App *app) {
     const Scene *s = &app->scene;
-    HudInfo info = { glr_renderer_short(),
-                     glr_gl_version(),
-                     view_of(s->view)->name,
-                     (float)MS_PER_S / (float)platform_display_hz(),
-                     s->camera.cells_per_metre,
-                     s->camera.look_at.x,
-                     s->camera.look_at.y,
-                     s->world.step,
-                     app->settings.seed,
-                     (float)s->world.step * SIM_DT_S,
-                     s->world.nents };
+    HudInfo info = { glr_renderer_short(),      glr_gl_version(),
+                     view_of(s->view)->name,    (float)MS_PER_S / (float)platform_display_hz(),
+                     s->camera.cells_per_metre, s->camera.look_at.x,
+                     s->camera.look_at.y,       sim_step_count(&s->sim),
+                     sim_seed(&s->sim),         (float)sim_time_s(&s->sim),
+                     s->sim.world.nents };
     hud_draw(&app->hud, app->args.hud, &app->stats, &info);
 }
 
@@ -373,11 +372,22 @@ static int run_headless(App *app) {
     uint32_t hash = grid_hash(&app->out.world) ^ (grid_hash(&app->out.fine) * 31u);
     printf("%d steps in %.2f s: cpu step %.3f ms, draw %.3f ms; grid hash %08x\n", a->frames,
            platform_seconds() - t0, sum_step / a->frames, sum_draw / a->frames, hash);
+    print_sim_summary(&app->scene.sim);
     if (need_gl) {
         glr_shutdown();
         platform_close();
     }
     return 0;
+}
+
+/* the same seed and frame count print the same line in either view: the sim knows no view */
+static void print_sim_summary(const Sim *sim) {
+    const SimClock *clock = sim_clock(sim);
+    ClockTime time = clock_time_of_day(clock);
+    printf("sim: seed %u, step %u, %.2f s simulated, clock %02d:%02d:%02d day %d year %d, "
+           "sim hash %08x\n",
+           sim_seed(sim), sim_step_count(sim), sim_time_s(sim), time.hour, time.minute, time.second,
+           clock->day_of_year, clock->year, sim_hash(sim));
 }
 
 static int run_window(App *app) {

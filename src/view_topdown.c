@@ -47,10 +47,10 @@ static void draw_ground(const ViewScene *scene, const Projection *p, ViewOut *ou
     int32_t cols = g->cols, first = -1, last = g->rows + GROUND_ROWS_BELOW;
     float *rows[HEIGHT_ROWS] = { out->height_rows, out->height_rows + cols,
                                  out->height_rows + 2 * cols };
-    fill_height_row(&scene->world->terrain, p, first - 1, rows[0], cols);
-    fill_height_row(&scene->world->terrain, p, first, rows[1], cols);
+    fill_height_row(scene->world->terrain, p, first - 1, rows[0], cols);
+    fill_height_row(scene->world->terrain, p, first, rows[1], cols);
     for (int32_t row = first; row < last; row++) {
-        fill_height_row(&scene->world->terrain, p, row + 1, rows[2], cols);
+        fill_height_row(scene->world->terrain, p, row + 1, rows[2], cols);
         draw_ground_row(p, g, row, (const float *const *)rows);
         float *north = rows[0];
         rows[0] = rows[1];

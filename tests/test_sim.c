@@ -1,0 +1,310 @@
+#include "check.h"
+
+#include <stddef.h>
+
+#include "scene.h"
+#include "sim.h"
+
+#define TEST_SEED 7u
+#define OTHER_SEED 8u
+#define SCRIPT_STEPS 600
+#define NEVER (-1)
+#define GAME_MINUTE_S 60.0
+#define FLAT_X_M 10.0f /* a new sim's ground is level at z = 0 */
+#define FLAT_Y_M 11.0f
+#define BODY_RADIUS_M 0.3f
+#define BODY_HEIGHT_M 1.7f
+#define WALK_MPS 3.0f
+#define RUN_MPS 6.0f
+#define POSITION_TOLERANCE_M 0.01f
+#define JUMP_TOLERANCE_M 1e-5f
+/* the scene's script from (48, 64): 4 s east at a walk, 4 s north at a run, 2 s west at a walk */
+#define SCRIPT_END_X_M (48.0f + 4 * WALK_MPS - 2 * WALK_MPS)
+#define SCRIPT_END_Y_M (64.0f + 4 * RUN_MPS)
+#define ZOOM_KEY_EVERY_STEPS 59 /* 11 presses in 600 steps: the run ends two zoom steps in */
+#define CELLS_PER_METRE 8.0f
+#define VIEW_COLS 40
+#define VIEW_ROWS 20
+#define DRAW_ALPHA 0.5f
+#define SMALL_POSTS_X 24 /* enough ground for every walk below */
+#define SMALL_POSTS_Y 20
+
+static const SimConfig TEST_CONFIG = { .seed = TEST_SEED };
+
+typedef struct {
+    Sim sim, other_seed;
+} SmallSims;
+
+static bool small_sims_setup(SmallSims *fixture);
+static void small_sims_teardown(SmallSims *fixture);
+static bool hash_moved(const Sim *sim, uint32_t *last_hash);
+static int32_t add_hero_on_flat_ground(Sim *sim);
+static void step_n(Sim *sim, const Input *in, int32_t steps);
+static uint32_t sim_hash_after_script(int32_t run_at_step);
+static uint32_t scene_sim_hash_after_script(ViewKind view, int32_t zoom_key_every_steps,
+                                            ViewOut *draw_into);
+
+FIXTURE(SmallSims, small_sims_setup, small_sims_teardown)
+
+TEST(new_sim_is_empty_at_step_zero_on_flat_ground) {
+    Sim sim;
+    REQUIRE(sim_init(&sim, &TEST_CONFIG));
+    CHECK_INT(sim_step_count(&sim), 0);
+    CHECK_NEAR(sim_time_s(&sim), 0.0, 0.0);
+    CHECK_INT(sim_seed(&sim), TEST_SEED);
+    CHECK_INT(sim.world.nents, 0);
+    CHECK_INT(sim.hero_entity, SIM_NO_HERO);
+    CHECK_INT(sim.terrain.posts_x, SIM_TERRAIN_POSTS_X);
+    CHECK_INT(sim.terrain.posts_y, SIM_TERRAIN_POSTS_Y);
+    CHECK_NEAR(terrain_height(&sim.terrain, FLAT_X_M, FLAT_Y_M), 0.0, 0.0);
+    CHECK(sim.world.terrain == &sim.terrain);
+    CHECK_INT(sim_clock(&sim)->day_of_year, CLOCK_START_DAY_OF_YEAR);
+    CHECK_NEAR(clock_hour(sim_clock(&sim)), 6.0, 0.0);
+    sim_shutdown(&sim);
+}
+
+TEST_F(SmallSims, step_advances_time_by_one_fixed_step) {
+    Sim *sim = &fixture->sim;
+    Input idle = { 0 };
+    sim_step(sim, &idle);
+    CHECK_INT(sim_step_count(sim), 1);
+    step_n(sim, &idle, SIM_HZ - 1);
+    CHECK_NEAR(sim_time_s(sim), 1.0, 0.0);
+    CHECK_NEAR(sim->clock.day_s, CLOCK_START_DAY_S + GAME_MINUTE_S, 0.0);
+}
+
+TEST_F(SmallSims, hero_walks_and_runs_at_the_input_speed) {
+    Sim *sim = &fixture->sim;
+    const Entity *hero = &sim->world.ents[add_hero_on_flat_ground(sim)];
+    Input east = { .move = { 1, 0 } };
+    step_n(sim, &east, SIM_HZ);
+    CHECK_NEAR(hero->pos.x, FLAT_X_M + WALK_MPS, POSITION_TOLERANCE_M);
+    Input north_run = { .move = { 0, 1 }, .held[ACT_RUN] = true };
+    step_n(sim, &north_run, SIM_HZ);
+    CHECK_NEAR(hero->pos.y, FLAT_Y_M + RUN_MPS, POSITION_TOLERANCE_M);
+    CHECK_NEAR(hero->pos.x, FLAT_X_M + WALK_MPS, POSITION_TOLERANCE_M);
+}
+
+/* also the test of the step order: with the bodies before the input the rise comes a step late */
+TEST_F(SmallSims, step_with_the_jump_key_already_lifts_the_hero) {
+    Sim *sim = &fixture->sim;
+    const Entity *hero = &sim->world.ents[add_hero_on_flat_ground(sim)];
+    Input idle = { 0 }, jump = { 0 };
+    jump.pressed[ACT_JUMP] = true;
+    sim_step(sim, &idle); /* lands: only a grounded body can jump */
+    sim_step(sim, &jump);
+    CHECK_NEAR(hero->pos.z, (JUMP_MPS - GRAVITY_MPS2 * SIM_DT_S) * SIM_DT_S, JUMP_TOLERANCE_M);
+}
+
+TEST_F(SmallSims, input_moves_nothing_without_a_hero) {
+    Sim *sim = &fixture->sim;
+    Vec3 start = { FLAT_X_M, FLAT_Y_M, 0 };
+    int32_t body = world_add_entity(&sim->world, start, BODY_RADIUS_M, BODY_HEIGHT_M);
+    Input east_jump = { .move = { 1, 0 } };
+    east_jump.pressed[ACT_JUMP] = true;
+    step_n(sim, &east_jump, SIM_HZ);
+    const Vec3 end = sim->world.ents[body].pos;
+    CHECK_NEAR(end.x, start.x, 0.0);
+    CHECK_NEAR(end.y, start.y, 0.0);
+    CHECK_NEAR(end.z, 0.0, JUMP_TOLERANCE_M);
+    CHECK_INT(sim_step_count(sim), SIM_HZ);
+}
+
+TEST_F(SmallSims, set_hero_refuses_an_index_that_is_no_entity) {
+    Sim *sim = &fixture->sim;
+    sim_set_hero(sim, 0);
+    CHECK_INT(sim->hero_entity, SIM_NO_HERO);
+    int32_t hero = add_hero_on_flat_ground(sim);
+    CHECK_INT(sim->hero_entity, hero);
+    sim_set_hero(sim, hero + 1);
+    CHECK_INT(sim->hero_entity, SIM_NO_HERO);
+    sim_set_hero(sim, hero);
+    sim_set_hero(sim, -3);
+    CHECK_INT(sim->hero_entity, SIM_NO_HERO);
+}
+
+/* Where the hero is, worked out by hand, and the recorded hash of the bodies. Not of the whole
+ * sim: that one changes with every system added, so each system records its own hash. */
+TEST(scripted_run_ends_where_the_script_leads_with_the_golden_bodies) {
+    Scene scene;
+    REQUIRE(scene_init(&scene, &TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE));
+    Input in = { 0 };
+    for (int32_t i = 0; i < SCRIPT_STEPS; i++) {
+        scene_script(&in, sim_step_count(&scene.sim));
+        scene_step(&scene, &in);
+    }
+    const Vec3 end = scene.sim.world.ents[scene.marker].pos;
+    CHECK_NEAR(end.x, SCRIPT_END_X_M, POSITION_TOLERANCE_M);
+    CHECK_NEAR(end.y, SCRIPT_END_Y_M, POSITION_TOLERANCE_M);
+    CHECK_GOLDEN("bodies_after_600_scripted_steps", world_hash(&scene.sim.world));
+    scene_shutdown(&scene);
+}
+
+TEST(sim_hash_repeats_for_the_same_seed_and_script) {
+    CHECK_INT(sim_hash_after_script(NEVER), sim_hash_after_script(NEVER));
+}
+
+TEST(sim_hash_differs_after_one_step_of_different_input) {
+    CHECK(sim_hash_after_script(NEVER) != sim_hash_after_script(100));
+}
+
+TEST(sim_hash_is_the_same_in_both_views_zoomed_and_drawn_or_not) {
+    ViewOut out;
+    if (CHECK(view_out_init(&out, VIEW_COLS, VIEW_ROWS))) {
+        uint32_t topdown_undrawn = scene_sim_hash_after_script(VIEW_TOPDOWN, 0, NULL);
+        CHECK_INT(scene_sim_hash_after_script(VIEW_SIDE, ZOOM_KEY_EVERY_STEPS, &out),
+                  topdown_undrawn);
+    }
+    view_out_free(&out);
+}
+
+/* One change per entry of sim_hash, in the slots of sim.c. A new system adds its change under
+ * its slot's comment: left out of the hash, it fails here. */
+TEST_F(SmallSims, sim_hash_sees_a_change_in_every_part) {
+    Sim *sim = &fixture->sim;
+    int32_t hero = add_hero_on_flat_ground(sim);
+    uint32_t hash = sim_hash(sim);
+    sim->seed++;
+    CHECK(hash_moved(sim, &hash));
+    /*  0 terrain */
+    sim->terrain.height[0] += 1.0f;
+    CHECK(hash_moved(sim, &hash));
+    /*  1 clock and calendar */
+    sim->clock.day_s += 1.0;
+    CHECK(hash_moved(sim, &hash));
+    /*  2 sky */
+    /*  3 atmosphere, clouds */
+    /*  4 wind field */
+    /*  5 agents decide */
+    sim->hero_entity = SIM_NO_HERO;
+    CHECK(hash_moved(sim, &hash));
+    /*  6 bodies */
+    sim->world.ents[hero].pos.x += 1.0f;
+    CHECK(hash_moved(sim, &hash));
+    /*  7 hero body */
+    /*  8 vegetation */
+    /*  9 precipitation */
+    /* 10 water */
+    /* 11 ground */
+    /* 12 fire */
+    /* 13 objects */
+    /* 14 particles */
+    /* 15 light sources */
+}
+
+/* sim_hash holds the raw seed, so it cannot show that a system uses its seed; the system's own
+ * hash can. Same slots: a seeded system's hash differs, an unseeded one's is equal. */
+TEST_F(SmallSims, each_seeded_system_hashes_apart_for_two_seeds) {
+    const Sim *sim = &fixture->sim, *other = &fixture->other_seed;
+    /*  0 terrain */
+    CHECK_INT(terrain_hash(&other->terrain), terrain_hash(&sim->terrain));
+    /*  1 clock and calendar */
+    CHECK_INT(clock_hash(&other->clock), clock_hash(&sim->clock));
+    /*  2 sky */
+    /*  3 atmosphere, clouds */
+    /*  4 wind field */
+    /*  5 agents decide */
+    /*  6 bodies */
+    CHECK(world_hash(&other->world) != world_hash(&sim->world));
+    /*  7 hero body */
+    /*  8 vegetation */
+    /*  9 precipitation */
+    /* 10 water */
+    /* 11 ground */
+    /* 12 fire */
+    /* 13 objects */
+    /* 14 particles */
+    /* 15 light sources */
+}
+
+/* prints the terrain's refusal on stderr: that line in the test output is expected */
+TEST(failed_init_leaves_a_zeroed_sim) {
+    Sim sim;
+    CHECK(!sim_init_with_terrain(&sim, &TEST_CONFIG, SMALL_POSTS_X, 1));
+    CHECK_INT(sim_seed(&sim), 0);
+    CHECK(sim.terrain.height == NULL);
+    CHECK_INT(sim.clock.day_of_year, 0);
+    sim_shutdown(&sim);
+}
+
+TEST_F(SmallSims, shutdown_leaves_nothing_and_twice_is_harmless) {
+    Sim *sim = &fixture->sim;
+    Input idle = { 0 };
+    add_hero_on_flat_ground(sim);
+    sim_step(sim, &idle);
+    sim_shutdown(sim);
+    CHECK_INT(sim->world.nents, 0);
+    CHECK_INT(sim_step_count(sim), 0);
+    CHECK(sim->terrain.height == NULL);
+    sim_shutdown(sim);
+}
+
+static bool small_sims_setup(SmallSims *fixture) {
+    const SimConfig other_config = { .seed = OTHER_SEED };
+    return sim_init_with_terrain(&fixture->sim, &TEST_CONFIG, SMALL_POSTS_X, SMALL_POSTS_Y) &&
+           sim_init_with_terrain(&fixture->other_seed, &other_config, SMALL_POSTS_X, SMALL_POSTS_Y);
+}
+
+static void small_sims_teardown(SmallSims *fixture) {
+    sim_shutdown(&fixture->sim);
+    sim_shutdown(&fixture->other_seed);
+}
+
+static bool hash_moved(const Sim *sim, uint32_t *last_hash) {
+    uint32_t hash = sim_hash(sim);
+    bool moved = hash != *last_hash;
+    *last_hash = hash;
+    return moved;
+}
+
+static int32_t add_hero_on_flat_ground(Sim *sim) {
+    Vec3 start = { FLAT_X_M, FLAT_Y_M, 0 };
+    int32_t hero = world_add_entity(&sim->world, start, BODY_RADIUS_M, BODY_HEIGHT_M);
+    sim_set_hero(sim, hero);
+    return hero;
+}
+
+static void step_n(Sim *sim, const Input *in, int32_t steps) {
+    for (int32_t i = 0; i < steps; i++) {
+        sim_step(sim, in);
+    }
+}
+
+/* run_at_step: the one step on which the hero runs whatever the script says, or NEVER */
+static uint32_t sim_hash_after_script(int32_t run_at_step) {
+    Sim sim;
+    if (!CHECK(sim_init(&sim, &TEST_CONFIG))) {
+        return 0;
+    }
+    add_hero_on_flat_ground(&sim);
+    Input in = { 0 };
+    for (int32_t i = 0; i < SCRIPT_STEPS; i++) {
+        scene_script(&in, sim_step_count(&sim));
+        in.held[ACT_RUN] = in.held[ACT_RUN] || i == run_at_step;
+        sim_step(&sim, &in);
+    }
+    uint32_t hash = sim_hash(&sim);
+    sim_shutdown(&sim);
+    return hash;
+}
+
+/* zoom_key_every_steps 0 never zooms; draw_into NULL never draws */
+static uint32_t scene_sim_hash_after_script(ViewKind view, int32_t zoom_key_every_steps,
+                                            ViewOut *draw_into) {
+    Scene scene;
+    if (!CHECK(scene_init(&scene, &TEST_CONFIG, view, CELLS_PER_METRE))) {
+        return 0;
+    }
+    Input in = { 0 };
+    for (int32_t i = 0; i < SCRIPT_STEPS; i++) {
+        scene_script(&in, sim_step_count(&scene.sim));
+        in.pressed[ACT_ZOOM] = zoom_key_every_steps && i % zoom_key_every_steps == 0;
+        scene_step(&scene, &in);
+        if (draw_into) {
+            scene_draw(&scene, DRAW_ALPHA, draw_into);
+        }
+    }
+    uint32_t hash = sim_hash(&scene.sim);
+    scene_shutdown(&scene);
+    return hash;
+}
