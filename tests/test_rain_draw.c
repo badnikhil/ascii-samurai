@@ -28,7 +28,10 @@ static void add_drop(Rain *rain, Vec3 at, Vec3 speed);
 FIXTURE(Shower, shower_setup, shower_teardown)
 
 TEST_F(Shower, dry_weather_draws_nothing) {
-    fixture->sim.rain.landed = 5; /* of a shower that is over */
+    fixture->sim.rain.landed = 1; /* the last one of a shower that is over */
+    fixture->sim.rain.landings[0] = (RainLanding){ .at = { LOOKED_AT_M.x, LOOKED_AT_M.y, 0 },
+                                                   .diameter_mm = 3,
+                                                   .has_crown = 1 };
     for (ViewKind kind = VIEW_TOPDOWN; kind <= VIEW_SIDE; kind++) {
         const ViewFrame frame = frame_of(fixture, kind);
         (kind == VIEW_SIDE ? rain_draw_side : rain_draw_topdown)(&fixture->sim.rain, &frame,

@@ -283,7 +283,8 @@ TEST_F(Yard, rain_that_begins_comes_from_above_and_one_that_was_there_is_everywh
         lowest_m = fminf(lowest_m, fixture->rain.z_m[i]);
     }
     CHECK(fixture->rain.count > 0);
-    CHECK(lowest_m > 5.5f); /* the fastest have gone 3 m in 0.33 s */
+    CHECK(fixture->rain.count < 1500); /* an eighth: they come one after the other */
+    CHECK(lowest_m > 5.5f);            /* the fastest have gone 3 m in 0.33 s */
     CHECK_INT(fixture->rain.landed, 0);
     rain_settle(&fixture->rain);
     step_n(fixture, &fixture->rain, 5);
