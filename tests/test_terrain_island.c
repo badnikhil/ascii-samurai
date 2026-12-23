@@ -4,12 +4,13 @@
 #include <math.h>
 #include <stdlib.h>
 
+#include "fnv.h"
 #include "sim.h"
 #include "terrain_island.h"
 
 #define SEED 7u
 #define POSTS (ISLAND_POSTS * ISLAND_POSTS)
-#define MAX_POST_SLOPE 1.19f /* tan 50 degrees */
+#define MAX_POST_SLOPE 0.7801f /* 38 degrees */
 
 static const Terrain *island(void);
 static void check_shape(const Terrain *t);
@@ -21,6 +22,8 @@ static int32_t river_mouths(const Terrain *t, float min_catchment_m2);
 /* the recorded value also holds the debug and the release build to the same bits */
 TEST(the_same_seed_gives_the_same_island) {
     CHECK_GOLDEN("island_of_seed_7", terrain_hash(island()));
+    CHECK_GOLDEN("catchments_of_seed_7", fnv1a_bytes(FNV1A_OFFSET_BASIS, island()->catchment,
+                                                     POSTS * sizeof *island()->catchment));
 }
 
 TEST(other_seeds_give_other_islands_of_the_same_kind) {

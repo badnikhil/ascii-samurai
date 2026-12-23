@@ -30,6 +30,7 @@ typedef struct {
     float *catchment_m2; /* the land and sea that drains through a post, its own square included */
     FloodPost *heap;     /* scratch of the flood */
     int32_t heap_count;
+    uint32_t seed; /* of the ways water takes over filled ground; 0 unless the caller sets it */
 } Drainage;
 
 typedef struct {

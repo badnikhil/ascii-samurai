@@ -4,14 +4,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "hash.h"
+#include "noise.h"
 
 #define NEIGHBOURS 8
+#define STRAIGHT_NEIGHBOURS 4
 #define DIAGONAL 1.41421356f /* times the spacing */
-/* A filled pit still slopes to its outlet by up to twice this much per post. Uneven, or the water
- * would cross it in straight lines. */
-#define FILL_RISE_M 1e-4f
-#define FILL_SALT 0x46494C4Cu
+/* A filled pit still slopes to its outlet, by this much per metre at the least and the most. The
+ * steeper patches are ways the water avoids: it bends round them instead of crossing a plain in a
+ * straight line. */
+#define FILL_SLOPE_MIN 2e-5f
+#define FILL_SLOPE_MAX 1e-3f
+#define FILL_PATCH_SIZE_M 30.0f
 #define NOT_REACHED (-1)
 
 /* the four straight neighbours first: of two equally low ones the nearer is taken */
@@ -20,7 +23,9 @@ static const int32_t STEP_ROW[NEIGHBOURS] = { 0, 0, 1, -1, 1, -1, 1, -1 };
 
 static void flood_from_border(Drainage *d, HeightGrid grid);
 static void flood_neighbours(Drainage *d, HeightGrid grid, FloodPost from);
-static float filled_height(float height_m, FloodPost from, float unevenness);
+static float fill_slope(uint32_t seed, float x_m, float y_m);
+static void run_down_the_steepest_way(Drainage *d, HeightGrid grid);
+static int32_t steepest_neighbour(const Drainage *d, HeightGrid grid, int32_t post);
 static void sum_catchments(Drainage *d, HeightGrid grid);
 static void cut_rivers(const Drainage *d, HeightGrid grid, const RiverErosion *erosion);
 static void heap_push(Drainage *d, FloodPost item);
@@ -51,6 +56,7 @@ void drainage_free(Drainage *d) {
 
 void drainage_route(Drainage *d, HeightGrid grid) {
     flood_from_border(d, grid);
+    run_down_the_steepest_way(d, grid);
     sum_catchments(d, grid);
 }
 
@@ -132,18 +138,50 @@ static void flood_neighbours(Drainage *d, HeightGrid grid, FloodPost from) {
             continue;
         }
         d->downstream[to] = from.post;
-        grid.height_m[to] =
-            filled_height(grid.height_m[to], from, hash_unit(to_col, to_row, FILL_SALT));
+        float run_m = n < STRAIGHT_NEIGHBOURS ? grid.spacing_m : grid.spacing_m * DIAGONAL;
+        /* holes in the sea bed stay, and land beside the sea is above it as it is */
+        if (from.height_m >= 0 && grid.height_m[to] < from.height_m + FILL_SLOPE_MAX * run_m) {
+            float slope =
+                fill_slope(d->seed, (float)to_col * grid.spacing_m, (float)to_row * grid.spacing_m);
+            grid.height_m[to] = fmaxf(grid.height_m[to], from.height_m + slope * run_m);
+        }
         heap_push(d, (FloodPost){ grid.height_m[to], to });
     }
 }
 
-/* Holes in the sea bed stay. Land may border on sea below it, so it needs no filling there. */
-static float filled_height(float height_m, FloodPost from, float unevenness) {
-    if (from.height_m < 0) {
-        return height_m;
+static float fill_slope(uint32_t seed, float x_m, float y_m) {
+    float noise = noise2(x_m / FILL_PATCH_SIZE_M, y_m / FILL_PATCH_SIZE_M, seed);
+    float steepness = clampf((noise - 0.2f) / 0.6f, 0, 1);
+    return lerpf(FILL_SLOPE_MIN, FILL_SLOPE_MAX, steepness * steepness);
+}
+
+/* The flood came to each post from its lowest neighbour. Water takes the steepest way instead,
+ * which is often the straight one: a diagonal neighbour is lower, but also farther. The order
+ * holds, because a lower land post is always handled earlier. */
+static void run_down_the_steepest_way(Drainage *d, HeightGrid grid) {
+    const int32_t posts = grid.cols * grid.rows;
+    for (int32_t post = 0; post < posts; post++) {
+        if (grid.height_m[post] >= 0 && d->downstream[post] != post) {
+            d->downstream[post] = steepest_neighbour(d, grid, post);
+        }
     }
-    return fmaxf(height_m, from.height_m + FILL_RISE_M * (0.5f + unevenness));
+}
+
+/* of a land post that is not on the border and, being filled, has a lower neighbour; the bed
+ * under the sea does not make a shore steeper */
+static int32_t steepest_neighbour(const Drainage *d, HeightGrid grid, int32_t post) {
+    int32_t steepest = d->downstream[post];
+    float most = 0;
+    for (int32_t n = 0; n < NEIGHBOURS; n++) {
+        int32_t to = post + STEP_COL[n] + STEP_ROW[n] * grid.cols;
+        float drop_m = grid.height_m[post] - fmaxf(grid.height_m[to], 0);
+        float slope = n < STRAIGHT_NEIGHBOURS ? drop_m : drop_m / DIAGONAL;
+        if (slope > most) {
+            most = slope;
+            steepest = to;
+        }
+    }
+    return steepest;
 }
 
 static void sum_catchments(Drainage *d, HeightGrid grid) {

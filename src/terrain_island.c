@@ -19,7 +19,7 @@
 /* the coast: metres inland from a stretched circle, bent by noise */
 #define ISLAND_CENTRE_X_M 512.0f
 #define ISLAND_CENTRE_Y_M 530.0f
-#define ISLAND_RADIUS_M 378.0f
+#define ISLAND_RADIUS_M 392.0f
 #define ISLAND_STRETCH_X 1.18f
 #define ISLAND_CORE_M 250.0f /* no inlet reaches nearer to the centre than this */
 #define COAST_BEND_M 330.0f  /* times noise of -1..1, one sigma 0.2 */
@@ -36,8 +36,10 @@
 
 /* the uplift of a round, metres */
 #define UPLIFT_M 9.0f
-#define START_UNEVEN_SIZE_M 40.0f /* the land the rivers start on: 3 m high and uneven */
-#define UPLIFT_LOWLAND 0.22f      /* of UPLIFT_M, away from the ridge */
+#define START_HEIGHT_M 6.0f /* the land the rivers start on; uneven, so that they wander */
+#define START_UNEVEN_M 5.0f
+#define START_UNEVEN_SIZE_M 40.0f
+#define UPLIFT_LOWLAND 0.22f /* of UPLIFT_M, away from the ridge */
 #define UPLIFT_MIN 0.02f
 #define RIDGE_Y_M 600.0f
 #define RIDGE_BEND_M 110.0f
@@ -46,14 +48,15 @@
 #define RIDGE_HALF_LENGTH_M 450.0f
 #define UPLIFT_PATCHES 1.3f
 #define UPLIFT_PATCH_SIZE_M 130.0f
-#define PLAIN_RADIUS_M 170.0f
-#define PLAIN_LOWERING 0.55f
+#define PLAIN_RADIUS_M 200.0f
+#define PLAIN_LOWERING 0.7f
 
 /* the shore */
 #define BEACH_SLOPE 0.055f        /* 3 degrees */
 #define STEEP_SHORE_SLOPE 0.5f    /* added where the shore is steep */
 #define SHORE_CURVE_PER_M 0.0012f /* the bound on the land's height steepens inland */
 #define SHORE_TYPE_SIZE_M 170.0f
+#define SHORE_RAGGED 1.0f /* the slope varies by this times noise, or streams run down in lines */
 #define SHORE_CONTRAST 2.2f
 #define SHORE_MIN_SLOPE 0.02f
 #define SEA_BED_DEPTH_M 14.0f
@@ -61,21 +64,18 @@
 #define WATER_EDGE_M 0.05f    /* the last land stands this high, the first sea is this deep */
 
 /* small relief */
-#define VALLEY_WANDER_M 14.0f /* hides the straight lines rivers take on the plan */
-#define VALLEY_WANDER_SIZE_M 50.0f
+#define VALLEY_WANDER_M 18.0f /* hides the straight lines rivers take on the plan */
+#define VALLEY_WANDER_SIZE_M 40.0f
 #define COAST_WANDER_M 6.0f
 #define COAST_WANDER_SIZE_M 30.0f
 #define KNOLL_SIZE_M 24.0f
-#define KNOLL_M 0.5f          /* on low land */
-#define KNOLL_PER_M 0.06f     /* more for each metre above the sea */
-#define KNOLL_FULL_AT_M 60.0f /* from the coast */
+#define KNOLL_M 0.7f         /* on low land */
+#define KNOLL_PER_M 0.035f   /* more for each metre above the sea */
+#define KNOLL_FULL_AT_M 0.5f /* and nothing at the water */
 
 #define MAX_SLOPE 0.78f /* 38 degrees: about where loose stony ground slides */
 
 static const RiverErosion PLAN_RIVERS = { .incision = 0.6f, .hillslope_m2 = 1000, .rounds = 20 };
-/* opens the pits that drawing out the plan leaves in narrow valleys, and cuts gullies */
-static const RiverErosion FINE_RIVERS = { .incision = 0.04f, .hillslope_m2 = 0, .rounds = 1 };
-
 /* each noise field has its own seed, derived from its place here; append only, or every island
  * changes */
 typedef enum {
@@ -83,7 +83,8 @@ typedef enum {
     FIELD_RIDGE,
     FIELD_UPLIFT,
     FIELD_START,
-    FIELD_SHORE_TYPE, /* from here on: sampled at every post, by the row */
+    FIELD_FILLED_GROUND, /* its seed goes to the drainage, which samples it */
+    FIELD_SHORE_TYPE,    /* from here on: sampled at every post, by the row */
     FIELD_WANDER_X,
     FIELD_WANDER_Y,
     FIELD_COAST_WANDER,
@@ -122,7 +123,7 @@ static float plan_uplift(uint32_t seed, float x_m, float y_m);
 static void draw_out(Plan *plan, Terrain *t);
 static void sample_field_row(Plan *plan, Field field, float y_m);
 static float drawn_out_height(const Plan *plan, int32_t x, int32_t y);
-static float shore_height_limit(float shore_type, float inland_m);
+static float shore_height_limit(float shore_type, float ragged, float inland_m);
 static float sea_bed_height(float offshore_m);
 static float plan_sample(const float *field, float x_m, float y_m);
 static float spline(const float posts[4], float t);
@@ -130,7 +131,7 @@ static float field_noise(uint32_t seed, Field field, float x_m, float y_m);
 static uint32_t field_seed(uint32_t seed, Field field);
 static float bump(float dx_m, float dy_m, float radius_m);
 static float smooth_step(float t);
-static void soften(Terrain *t, float *scratch);
+static void raise_knolls(Plan *plan, Terrain *t);
 static void store_catchments(Terrain *t, const Drainage *drainage);
 
 bool terrain_generate(Terrain *t, uint32_t seed) {
@@ -145,11 +146,12 @@ bool terrain_generate(Terrain *t, uint32_t seed) {
                  terrain_init(t, ISLAND_POSTS, ISLAND_POSTS) && terrain_add_catchments(t);
     if (ready) {
         plan->seed = rng_stream_seed(seed, RNG_STREAM_TERRAIN);
+        drainage.seed = field_seed(plan->seed, FIELD_FILLED_GROUND);
         plan_make(plan, &drainage);
         draw_out(plan, t);
         HeightGrid posts = { t->height, t->posts_x, t->posts_y, 1 };
-        terrain_erode_rivers(&drainage, posts, &FINE_RIVERS);
-        soften(t, plan->scratch);
+        drainage_route(&drainage, posts);
+        raise_knolls(plan, t);
         terrain_limit_slope(posts, MAX_SLOPE);
         drainage_route(&drainage, posts);
         store_catchments(t, &drainage);
@@ -170,7 +172,8 @@ static void plan_make(Plan *plan, Drainage *drainage) {
         plan->inland_m[i] = plan_inland(plan->seed, x_m, y_m);
         plan->uplift_m[i] = UPLIFT_M * plan_uplift(plan->seed, x_m, y_m);
         float uneven = field_noise(plan->seed, FIELD_START, x_m, y_m);
-        plan->land_m[i] = plan->inland_m[i] > 0 ? 3 + uneven : plan->inland_m[i];
+        plan->land_m[i] =
+            plan->inland_m[i] > 0 ? START_HEIGHT_M + START_UNEVEN_M * uneven : plan->inland_m[i];
     }
     HeightGrid land = { plan->land_m, PLAN_POSTS, PLAN_POSTS, PLAN_SPACING_M };
     RiverErosion rivers = PLAN_RIVERS;
@@ -223,11 +226,27 @@ static float plan_uplift(uint32_t seed, float x_m, float y_m) {
 static void draw_out(Plan *plan, Terrain *t) {
     float *post = t->height;
     for (int32_t y = 0; y < t->posts_y; y++) {
-        for (int32_t field = FIELD_SHORE_TYPE; field < FIELD_COUNT; field++) {
+        for (int32_t field = FIELD_SHORE_TYPE; field < FIELD_KNOLLS; field++) {
             sample_field_row(plan, (Field)field, (float)y);
         }
         for (int32_t x = 0; x < t->posts_x; x++) {
             *post++ = drawn_out_height(plan, x, y);
+        }
+    }
+}
+
+/* After the pits are filled, or the plains the filling leaves would be so smooth that rivers cross
+ * them in straight lines. */
+static void raise_knolls(Plan *plan, Terrain *t) {
+    float *post = t->height;
+    for (int32_t y = 0; y < t->posts_y; y++) {
+        sample_field_row(plan, FIELD_KNOLLS, (float)y);
+        for (int32_t x = 0; x < t->posts_x; x++, post++) {
+            if (*post > WATER_EDGE_M) {
+                float height_m =
+                    (KNOLL_M + KNOLL_PER_M * *post) * smooth_step(*post / KNOLL_FULL_AT_M);
+                *post = fmaxf(*post + height_m * plan->field_row[FIELD_KNOLLS][x], WATER_EDGE_M);
+            }
         }
     }
 }
@@ -257,26 +276,6 @@ static void sample_field_row(Plan *plan, Field field, float y_m) {
     }
 }
 
-/* Soil creep: every post moves to the 1-2-1 mean of its row, then of its column, so a gully is a
- * hollow and not a trench one post wide. The sea bed takes no part, or the coast would move. */
-static void soften(Terrain *t, float *scratch) {
-    const int32_t cols = t->posts_x, strides[2] = { 1, cols };
-    for (int32_t axis = 0; axis < 2; axis++) {
-        int32_t stride = strides[axis];
-        for (int32_t line = 0; line < cols; line++) {
-            float *post = t->height + (ptrdiff_t)line * strides[1 - axis];
-            for (int32_t i = 1; i < cols - 1; i++) {
-                float *here = post + i * stride;
-                bool dry = here[-stride] >= 0 && here[0] >= 0 && here[stride] >= 0;
-                scratch[i] = dry ? (here[-stride] + 2 * here[0] + here[stride]) / 4 : here[0];
-            }
-            for (int32_t i = 1; i < cols - 1; i++) {
-                post[i * stride] = scratch[i];
-            }
-        }
-    }
-}
-
 static float drawn_out_height(const Plan *plan, int32_t x, int32_t y) {
     const float x_m = (float)x, y_m = (float)y;
     float ragged = plan->field_row[FIELD_COAST_WANDER][x];
@@ -287,17 +286,15 @@ static float drawn_out_height(const Plan *plan, int32_t x, int32_t y) {
     float land_m =
         plan_sample(plan->land_m, x_m + VALLEY_WANDER_M * plan->field_row[FIELD_WANDER_X][x],
                     y_m + VALLEY_WANDER_M * plan->field_row[FIELD_WANDER_Y][x]);
-    float knoll_m = (KNOLL_M + KNOLL_PER_M * land_m) * plan->field_row[FIELD_KNOLLS][x];
-    land_m += knoll_m * smooth_step(inland_m / KNOLL_FULL_AT_M);
     land_m = fmaxf(land_m, inland_m * SHORE_MIN_SLOPE);
-    float limit_m = shore_height_limit(plan->field_row[FIELD_SHORE_TYPE][x], inland_m);
+    float limit_m = shore_height_limit(plan->field_row[FIELD_SHORE_TYPE][x], ragged, inland_m);
     return WATER_EDGE_M + fminf(land_m, limit_m);
 }
 
 /* some shores are beaches, others rise at once */
-static float shore_height_limit(float shore_type, float inland_m) {
+static float shore_height_limit(float shore_type, float ragged, float inland_m) {
     float beach = smooth_step(0.5f + SHORE_CONTRAST * shore_type);
-    float slope = BEACH_SLOPE + STEEP_SHORE_SLOPE * (1 - beach);
+    float slope = (BEACH_SLOPE + STEEP_SHORE_SLOPE * (1 - beach)) * (1 + SHORE_RAGGED * ragged);
     return inland_m * (slope + SHORE_CURVE_PER_M * inland_m);
 }
 

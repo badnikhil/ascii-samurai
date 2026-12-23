@@ -11,6 +11,8 @@
 #define SPACING_M 4.0f
 #define HIGH_M 50.0f
 #define EPS_M 1e-4
+#define FILL_TOLERANCE_M 0.02 /* filled ground rises by at most 1 mm per metre */
+#define PLAIN 96
 #define AT(col, row) ((col) + (row) * COLS)
 
 typedef struct {
@@ -40,10 +42,10 @@ TEST_F(Land, a_pit_fills_to_its_lowest_pass) {
     fixture->height_m[AT(3, 4)] = fixture->height_m[AT(5, 2)] = 7.5f;
     drainage_route(&fixture->drainage, fixture->grid);
     for (int32_t col = 4; col <= 7; col++) {
-        CHECK_NEAR(fixture->height_m[AT(col, 4)], 7.0, 0.002);
+        CHECK_NEAR(fixture->height_m[AT(col, 4)], 7.0, FILL_TOLERANCE_M);
     }
     CHECK_NEAR(fixture->height_m[AT(3, 4)], 7.5, 0.0);
-    CHECK_NEAR(fixture->height_m[AT(1, 1)], 3.0, 0.002);
+    CHECK_NEAR(fixture->height_m[AT(1, 1)], 3.0, FILL_TOLERANCE_M);
 }
 
 TEST_F(Land, every_inner_post_drains_to_a_lower_neighbour_handled_before_it) {
@@ -64,6 +66,56 @@ TEST_F(Land, every_inner_post_drains_to_a_lower_neighbour_handled_before_it) {
         wrong += border ? to != i : !(next_to && lower && place[to] < place[i]);
     }
     CHECK_INT(wrong, 0);
+}
+
+/* Falling 10 degrees off south the way south is the steepest, although the diagonal neighbour is
+ * lower; from 22.5 degrees on it is the diagonal. */
+TEST_F(Land, water_takes_the_steepest_way_not_the_lowest_neighbour) {
+    static const struct {
+        float off_south_rad;
+        int32_t step;
+    } PLANES[] = { { 0.1745f, -COLS }, { 0.6109f, -COLS + 1 }, { -0.6109f, -COLS - 1 } };
+    for (int32_t plane = 0; plane < 3; plane++) {
+        float east = -sinf(PLANES[plane].off_south_rad), north = cosf(PLANES[plane].off_south_rad);
+        for (int32_t i = 0; i < POSTS; i++) {
+            fixture->height_m[i] = 50 + east * (float)(i % COLS) + north * (float)(i / COLS);
+        }
+        drainage_route(&fixture->drainage, fixture->grid);
+        int32_t other_ways = 0;
+        for (int32_t i = AT(1, 1); i < AT(COLS - 1, ROWS - 2); i++) {
+            bool border = i % COLS == 0 || i % COLS == COLS - 1;
+            other_ways += !border && fixture->drainage.downstream[i] - i != PLANES[plane].step;
+        }
+        CHECK_INT(other_ways, 0);
+    }
+}
+
+/* a filled lake is level but for a millimetre a metre; still no stream runs straight across it */
+TEST(water_bends_on_its_way_over_filled_ground) {
+    static float height_m[PLAIN * PLAIN];
+    for (int32_t i = 0; i < PLAIN * PLAIN; i++) {
+        int32_t col = i % PLAIN, row = i / PLAIN;
+        bool rim = col == 0 || row == 0 || col == PLAIN - 1 || row == PLAIN - 1;
+        height_m[i] = rim ? 9 : 1;
+    }
+    height_m[PLAIN / 2 * PLAIN] = 2; /* the outlet, in the middle of the west side */
+    Drainage drainage;
+    REQUIRE(drainage_init(&drainage, PLAIN * PLAIN));
+    drainage_route(&drainage, (HeightGrid){ height_m, PLAIN, PLAIN, 1 });
+    int32_t longest = 0;
+    for (int32_t row = 1; row < PLAIN - 1; row++) {
+        int32_t post = PLAIN - 2 + row * PLAIN, run = 0, step = 0;
+        while (drainage.downstream[post] != post) {
+            int32_t next_step = drainage.downstream[post] - post;
+            run = next_step == step ? run + 1 : 1;
+            longest = run > longest ? run : longest;
+            step = next_step;
+            post += step;
+        }
+        CHECK_INT(post, PLAIN / 2 * PLAIN);
+    }
+    CHECK(longest < 40);
+    drainage_free(&drainage);
 }
 
 /* one channel through high ground: post k from its mouth drains itself and all above it */
@@ -92,7 +144,7 @@ TEST_F(Land, only_a_landlocked_sea_is_filled) {
     drainage_route(&fixture->drainage, fixture->grid);
     CHECK_NEAR(fixture->height_m[AT(3, 4)], -8.0, 0.0);
     CHECK_NEAR(fixture->height_m[AT(4, 4)], -1.0, 0.0);
-    CHECK_NEAR(fixture->height_m[AT(8, 4)], 2.0, 0.002);
+    CHECK_NEAR(fixture->height_m[AT(8, 4)], 2.0, FILL_TOLERANCE_M);
 }
 
 /* A river in balance: its bed is cut as fast as the land rises, so each stretch slopes by
