@@ -20,7 +20,8 @@ static const GroundRect LAWN = { 128, 96, 192, 144 };
 static const GroundRect MEADOW = { 32, 16, 288, 304 };
 static const Vec2 FOCUS = { 40.0f, 30.0f }; /* active rect x 8..72 m, y 8..56 m */
 static const GroundCell PROBE = { 163, 121 };
-static const GroundCell SLEEPER = { 200, 280 }; /* 50 m, 70 m: outside the active rect */
+static const GroundCell FIRST_AWAKE = { 32, 121 }; /* on the west edge of the active rect */
+static const GroundCell SLEEPER = { 200, 280 };    /* 50 m, 70 m: outside the active rect */
 
 typedef struct {
     Terrain terrain;
@@ -75,6 +76,15 @@ TEST_F(Lawn, plucked_tuft_is_within_1_percent_after_4_6_time_constants) {
     grass_pluck(&fixture->grass, (Vec2){ 0.5f, 0 });
     step(fixture, FOCUS, (int32_t)ceil(60 * 4.6 / (0.3 * 2 * PI * FREQUENCY_HZ)));
     CHECK_NEAR(lean_x(fixture), 0, 0.005 / DAMPED);
+}
+
+TEST_F(Lawn, tuft_plucked_in_mid_swing_starts_from_rest) {
+    grass_pluck(&fixture->grass, (Vec2){ 0.5f, 0.5f });
+    step(fixture, FOCUS, 5);
+    grass_pluck(&fixture->grass, (Vec2){ 0.5f, 0.5f });
+    const GrassSway sway = grass_sway_at(&fixture->grass, PROBE);
+    CHECK_NEAR(sway.rate_rad_s.x, 0, 0);
+    CHECK_NEAR(sway.rate_rad_s.y, 0, 0);
 }
 
 TEST_F(Lawn, energy_never_grows_without_a_push) {
@@ -168,6 +178,11 @@ TEST_F(Lawn, tuft_that_fell_asleep_leaning_wakes_at_rest) {
 TEST_F(Meadow, sleeping_grass_stands_still) {
     grass_pluck(&fixture->grass, (Vec2){ 0.5f, 0.5f });
     CHECK_NEAR(grass_sway_at(&fixture->grass, SLEEPER).lean_rad.x, 0, 0);
+    const GrassSway edge = grass_sway_at(&fixture->grass, FIRST_AWAKE);
+    const GrassSway beyond =
+        grass_sway_at(&fixture->grass, (GroundCell){ FIRST_AWAKE.ix - 1, FIRST_AWAKE.iy });
+    CHECK_NEAR(edge.lean_rad.x, 0.5f, 0);
+    CHECK_NEAR(beyond.lean_rad.x, 0, 0);
 }
 
 /* what others ask */

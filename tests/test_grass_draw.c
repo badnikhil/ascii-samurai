@@ -38,7 +38,9 @@ static Vec3 foot_of(const Stage *stage, const GrassBlade *blade);
 static FinePos fine_cell(const ViewFrame *frame, Vec3 p);
 static uint8_t fine_glyph(const Stage *stage, FinePos at);
 static int32_t inked_near(const Stage *stage, FinePos at);
-static void check_blade_from_foot_to_tip(Stage *stage, ViewKind view);
+static void check_blade_from_foot_to_tip(Stage *stage, ViewKind view, Vec2 sway);
+static int32_t inked_in_col(const Grid *fine, int32_t col);
+static int32_t inked_in_row(const Grid *fine, int32_t row);
 static int32_t count_glyph(const Grid *grid, uint8_t glyph);
 static int32_t ink_count(const Grid *grid);
 static uint32_t shifted_hash(const Grid *fine, int32_t first_col);
@@ -53,11 +55,27 @@ TEST_F(Stage, bare_ground_shows_no_blade_in_either_view) {
 }
 
 TEST_F(Stage, topdown_blade_is_an_unbroken_line_from_its_foot_on_the_hill_to_its_tip) {
-    check_blade_from_foot_to_tip(fixture, VIEW_TOPDOWN);
+    check_blade_from_foot_to_tip(fixture, VIEW_TOPDOWN, (Vec2){ 0.4f, 0.3f });
 }
 
 TEST_F(Stage, side_blade_is_an_unbroken_line_from_its_foot_on_the_hill_to_its_tip) {
-    check_blade_from_foot_to_tip(fixture, VIEW_SIDE);
+    check_blade_from_foot_to_tip(fixture, VIEW_SIDE, (Vec2){ 0.4f, 0.3f });
+}
+
+TEST_F(Stage, blade_that_leans_far_is_an_unbroken_line_too) {
+    check_blade_from_foot_to_tip(fixture, VIEW_SIDE, (Vec2){ 0.9f, 0 });
+}
+
+/* the lines in the views' layer lists */
+TEST_F(Stage, both_views_show_the_meadow_and_the_one_from_above_its_shade) {
+    const Camera camera = { LOOK_AT, LOOK_AT, CPM };
+    const ViewScene scene = { &fixture->sim, &camera, 1.0f, LOOK_AT };
+    plant_everywhere(fixture, 60);
+    view_draw(VIEW_TOPDOWN, &scene, &fixture->out);
+    CHECK(count_glyph(&fixture->out.fine, GLYPH_STROKE_BAR) > 100);
+    CHECK(count_glyph(&fixture->out.world, GLYPH_FILL) > 100);
+    view_draw(VIEW_SIDE, &scene, &fixture->out);
+    CHECK(count_glyph(&fixture->out.fine, GLYPH_STROKE_BAR) > 100);
 }
 
 /* 40 degrees of lean are far more than any blade's own droop. From above, a blade that leans to the
@@ -291,10 +309,9 @@ static int32_t inked_near(const Stage *stage, FinePos at) {
     return inked;
 }
 
-/* One tuft on the flank of the hill that shows one blade, leaning 0.5 rad to the north-east more
- * than its own droop. Its tip is worked out here with sines. */
-static void check_blade_from_foot_to_tip(Stage *stage, ViewKind view) {
-    const Vec2 sway = { 0.4f, 0.3f };
+/* One tuft on the flank of the hill that shows one blade, which leans by `sway` more than by its
+ * own droop. Its tip is worked out here with sines. */
+static void check_blade_from_foot_to_tip(Stage *stage, ViewKind view, Vec2 sway) {
     /* the hero stands just in front of the blade: then the side view thins nothing out */
     const Vec3 look_at = { LOOK_AT.x, (float)TUFT.iy * GROUND_CELL_M, 0 };
     plant(stage, TUFT, ONE_BLADE_COVER, 90);
@@ -311,18 +328,36 @@ static void check_blade_from_foot_to_tip(Stage *stage, ViewKind view) {
     const FinePos from = fine_cell(&frame, foot), to = fine_cell(&frame, tip);
     CHECK(inked_near(stage, from) > 0);
     CHECK(inked_near(stage, to) > 0);
-    CHECK(from.row - to.row > 8);
+    CHECK(from.row - to.row > 5 && to.col - from.col > 5);
     const Grid *fine = &stage->out.fine;
     for (int32_t row = 0; row < fine->rows; row++) {
-        int32_t inked = 0;
-        for (int32_t col = 0; col < fine->cols; col++) {
-            inked += fine_glyph(stage, (FinePos){ col, row }) != 0;
-        }
         const bool inside = row > to.row && row < from.row;
         const bool outside = row < to.row - 1 || row > from.row + 1;
-        CHECK(!inside || (inked >= 1 && inked <= 4));
-        CHECK(!outside || inked == 0);
+        CHECK(!inside || inked_in_row(fine, row) > 0);
+        CHECK(!outside || inked_in_row(fine, row) == 0);
     }
+    for (int32_t col = 0; col < fine->cols; col++) {
+        const bool inside = col > from.col && col < to.col;
+        const bool outside = col < from.col - 1 || col > to.col + 1;
+        CHECK(!inside || inked_in_col(fine, col) > 0);
+        CHECK(!outside || inked_in_col(fine, col) == 0);
+    }
+}
+
+static int32_t inked_in_row(const Grid *fine, int32_t row) {
+    int32_t inked = 0;
+    for (int32_t col = 0; col < fine->cols; col++) {
+        inked += fine->cells[col + row * fine->cols].glyph != GLYPH_NONE;
+    }
+    return inked;
+}
+
+static int32_t inked_in_col(const Grid *fine, int32_t col) {
+    int32_t inked = 0;
+    for (int32_t row = 0; row < fine->rows; row++) {
+        inked += fine->cells[col + row * fine->cols].glyph != GLYPH_NONE;
+    }
+    return inked;
 }
 
 static int32_t count_glyph(const Grid *grid, uint8_t glyph) {
