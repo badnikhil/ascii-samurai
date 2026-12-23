@@ -30,8 +30,8 @@ works with a warning). Run everything from the repo root.
                                        # an unknown name prints the list of scenes
 
 `settings.cfg` (key=value) holds the framebuffer size, cell size, cells per metre, fullscreen, the start
-view, the seed, the feature toggles (`combat=0`) and the key bindings. Command-line flags override it for
-one run.
+view, the seed, how nights look (`night=dark|readable`), the feature toggles (`combat=0`) and the key
+bindings. Command-line flags override it for one run.
 
 ## Keys
 
@@ -46,15 +46,15 @@ screen, and S is towards you.
 | J | X | attack (no use yet) | `attack` |
 | K | Y | sheathe (no use yet) | `sheathe` |
 | E | B | interact (no use yet) | `interact` |
-| F | right shoulder | throw, hold to charge (no use yet) | `throw` |
+| F | right shoulder | throw a stone the way you last walked; hold for up to a second to throw harder | `throw` |
 | C | left shoulder | crouch while held (no use yet) | `crouch` |
 | X | left stick click | sit (no use yet) | `sit` |
-| Tab | Start | menu (no use yet) | `menu` |
 | V | Back | switch view: top-down / side | `view` |
 | Z | right stick click | zoom, cycling 16 (default, 20 m across) -> 8 (wide, 40 m) -> 32 (close) -> 16 cells per metre | `zoom` |
-| F1 | | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) | `debug_hud` |
+| F1 | | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) with the ground grid layer | `debug_hud` |
 | F11 | | toggle fullscreen | `fullscreen` |
-| Esc | | quit | `quit` |
+| Esc | Start | pause menu | `pause` |
+| | | quit (no key; also in the pause menu) | `quit` |
 
 A tap acts once and a held key does not repeat, at any display rate.
 
@@ -89,11 +89,30 @@ To rebind, add `key_<name>=<key>[,<key>...]` lines to `settings.cfg`, for exampl
 The listed keys replace the action's keys, a key taken from another action leaves that action without
 it, and `none` leaves an action without keys. A key line that cannot be read prints a warning with its
 line number and that action keeps its default keys; the game still starts. Keys are named for their
-place on a US keyboard: `a`..`z`, `0`..`9`, `f1`..`f12`, `space tab escape enter backspace lshift rshift
+place on a US keyboard: `a`..`z`, `0`..`9`, `f1`..`f12`, `space tab escape enter kp_enter backspace lshift rshift
 lctrl rctrl lalt ralt up down left right comma period slash semicolon quote lbracket rbracket minus
 equals backslash grave`, and on a gamepad `pad_a pad_b pad_x pad_y pad_back pad_start pad_lstick
 pad_rstick pad_lshoulder pad_rshoulder pad_up pad_down pad_left pad_right pad_ltrigger pad_rtrigger`.
 `pad_deadzone=0.24` is the part of the stick's travel that reads as centred (0 to 0.9).
+
+## Pause menu
+
+Esc stops the world where it is and opens Resume / Settings / Quit. Up / Down or W / S moves, Enter or Space
+selects, Esc goes back one level (from the menu itself: resume).
+
+Settings lists the options with their values; Left / Right or A / D changes one. Zoom, fullscreen, view and nights change
+at once, a new world seed "needs restart". Leaving the screen writes the values changed there into `settings.cfg` as
+it is at that moment. All other lines stay as they are, also ones you edited while the game was running, and
+`--windowed`, `--view`, `--night` and `--seed` stay one-run flags. If the file cannot be written, the menu says "Not saved".
+
+## The ground grid layer (with the debug HUD)
+
+Everything that lives on the ground will be stored on one 0.25 m grid in 4 m tiles. Only the 64 m x 48 m
+around the marker is stepped; a tile outside it sleeps and is brought up to date in one go when it wakes.
+`./game --windowed --debug` shows this: the dotted lattice is the awake tiles, and the marker leaves an
+amber trail that fades over about 20 s. The trail has no seam where a slept tile meets one that stayed
+awake. The two lines under the HUD panel give the awake rectangle in metres (it moves in 4 m jumps), the
+number of tiles woken so far and how long the last one had slept (a game minute is a second of play).
 
 ## Test, bench, stills
 
@@ -114,6 +133,7 @@ pad_rstick pad_lshoulder pad_rshoulder pad_up pad_down pad_left pad_right pad_lt
                                        # (identical with --view topdown and --view side)
     ./game --record build/run.script              # play; every step's input is saved on exit
     ./game --headless --frames 600 --play build/run.script   # the same run again, step for step
+    ./game --headless --frames 31 --menu settings --dump 30:build/menu.ppm   # the menu (or: --menu main)
 
 Headless simulation needs no display; the GL picture tests, the GL bench lines and the stills open a
 hidden window and are skipped (and say so) without one.
@@ -147,3 +167,33 @@ local solar time (the sun is due south at 12:00:00), and the moon is new at 00:0
                            # sun 78.4 deg up at noon, a 2 m post casts 0.41 m, day length 14:30:43
     ./game --almanac 186   # full moon: it rises at 19:15 as the sun sets at 19:12
     ./game --almanac 355   # 21 December: sun 31.6 deg up at noon, shadow 3.26 m, day length 09:47:54
+
+## Daylight, twilight and moonlight
+
+`src/sky_light.c` turns the places of the sun and the moon into light on the ground, in lux and with its
+colour, for a clear sky: 121 000 lux at noon in June, 400 at sunset, 3.4 half an hour later, up to 0.2 under
+a full moon and 0.001 without one. `src/eye.c` turns that into what a person would see, and the renderer
+lights every drawn cell with it: the same light everywhere, no shadows yet.
+
+- `night=dark` (the default): nights are as dark as they are. Eyes get used to the dark in about 20 seconds
+  and to the light in about one. Colours fade in moonlight; red goes first.
+- `night=readable`: never darker than a bright dusk, and no waiting. The simulation is the same.
+
+    ./game --start 172:18.5    # day 172 at 18:30; sunset follows in three quarters of a real minute
+    ./game --start 187:0       # full moon, midnight
+    ./game --start 172:0       # no moon
+    ./game --start 172:0 --night readable
+
+The full F1 panel shows the clock, the day, and the lux from sun, sky and moon on level ground.
+
+## Settings file
+
+`settings.cfg` is read at start-up, and the game starts whatever it holds. A line it cannot use prints one
+warning with the file and the line, and that key takes its default:
+
+    settings.cfg:5: cells_per_metre: "nan" is not a number from 1 to 64; using the default 16
+    settings.cfg:9: unknown key "fulscreen"; line ignored
+
+On/off keys take `1`/`0`, `true`/`false`, `yes`/`no` or `on`/`off`. Out-of-range numbers are rejected, not
+clamped. A key set twice takes its last line (with a warning). A missing key, or no file at all, means the
+defaults. `make atlas` bakes glyphs for 6x12 and 12x24 cells; any other cell size starts the game at 6x12.

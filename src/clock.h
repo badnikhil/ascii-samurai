@@ -42,10 +42,6 @@ typedef struct {
     int32_t hour, minute, second;
 } ClockTime;
 
-typedef struct {
-    int32_t month, day; /* from 1 */
-} ClockDate;
-
 typedef enum { SEASON_SPRING, SEASON_SUMMER, SEASON_AUTUMN, SEASON_WINTER, SEASON_COUNT } Season;
 
 void clock_init(SimClock *clock); /* step 0, 06:00 on day 172 of year 1, the default time scale */
@@ -61,7 +57,6 @@ float clock_calendar_dt_s(const SimClock *clock); /* calendar seconds covered by
 double clock_calendar_day(const SimClock *clock);
 float clock_hour(const SimClock *clock); /* time of day in hours, [0, 24) */
 ClockTime clock_time_of_day(const SimClock *clock);
-ClockDate clock_date(const SimClock *clock);
 Season clock_season(const SimClock *clock); /* by day of the year; winter spans the new year */
 uint32_t clock_hash(const SimClock *clock);
 #endif

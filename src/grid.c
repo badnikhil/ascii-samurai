@@ -49,7 +49,9 @@ void grid_clear(Grid *g) {
 
 void grid_text(Grid *g, CellPos at, const char *text, Rgb colour) {
     for (; *text; text++, at.col++) {
-        grid_put(g, at, cell_of(*text, colour));
+        if (*text != ' ') {
+            grid_put(g, at, cell_of(*text, colour));
+        }
     }
 }
 

@@ -16,8 +16,9 @@ typedef struct {
 } DebugPace;
 
 /* The sim steps this display frame runs, in place of timestep_advance. Call it after the frame's
- * keys were read. While paused it is 1 in the frame a key goes down that acts in a step (the step
- * key, the hour keys, a place, ...), and 0 otherwise; game keys tapped meanwhile are forgotten. */
+ * keys were read. A key that acts in a step (the step key, the hour keys, a place, ...) gets one at
+ * once where steps are rare: while paused, when there is no other, and in slow motion. Game keys
+ * pressed during a pause do nothing after it; one still down counts as held. */
 int32_t debug_pace_steps(DebugPace *pace, InputState *input, Timestep *timestep, double elapsed_s);
 const char *debug_pace_name(const DebugPace *pace); /* for the HUD */
 #endif

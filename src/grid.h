@@ -1,5 +1,5 @@
 /* grid: a rectangle of cells, each a glyph index (0 = black) with an RGB colour, row-major. The
- * views write it, the renderer uploads the cells as one RGBA8 texture. A grid made with
+ * views write it, the renderer uploads the cells (and the flags) as textures. A grid made with
  * grid_init_with_depth also carries two parallel planes, a depth per cell (smaller = nearer the
  * camera) and a byte of flags, so layers can be drawn in any order: the nearer write wins. The
  * writes are inline because they are the per-cell work of every view (PERF: cross-file grid_put
@@ -15,7 +15,7 @@
 #define GLYPH_ASCII_COUNT 95 /* glyph index = character code - GLYPH_FIRST */
 #define GLYPH_FIRST 32
 #define GLYPH_NONE 0    /* the space glyph: the cell stays black (transparent in an overlay) */
-#define GLYPH_PLATE 255 /* overlay only: no ink, the layer darkens what is under it */
+#define GLYPH_PLATE 255 /* overlay only: no ink (its colour is not used), just the plate */
 
 /* baked after ASCII by tools/bake_atlas.py, in this order */
 enum {
@@ -36,8 +36,16 @@ enum {
 #define DEPTH_FAR_M 3.3961514e38f
 #define DEPTH_FAR_BYTE 0x7f
 
-/* the bits of a cell's flags; a new one arrives with the first system that reads it */
+/* The bits of a cell's flags; a new one arrives with the first system that reads it. No flag is
+ * right for anything thin in the light of the world: grass, rain, a branch, a star's twinkle by day
+ * all let what is behind them show between their strokes. */
 #define CELL_GHOST 0x01 /* a see-through stand-in for something that would hide the focus */
+/* Earth, a wall, a body: the cell is filled round the ink, so no sky shows through it. It stays
+ * so when something thin is drawn in front. */
+#define CELL_SOLID 0x02
+/* Gives its own light (a star, the moon, a flame, a lantern): its colour goes to the screen as
+ * it is, at any hour. */
+#define CELL_EMISSIVE 0x04
 
 typedef struct {
     uint8_t r, g, b;
@@ -63,7 +71,8 @@ MUST_CHECK bool grid_init(Grid *g, int32_t cols, int32_t rows); /* cells only: o
 MUST_CHECK bool grid_init_with_depth(Grid *g, int32_t cols, int32_t rows);
 void grid_free(Grid *g);
 void grid_clear(Grid *g); /* black cells; depth DEPTH_FAR_M and no flags where the grid has them */
-void grid_text(Grid *g, CellPos at, const char *text, Rgb colour); /* clipped at the right edge */
+/* clipped at the right edge; a space leaves its cell as it is, so text can sit on a plate */
+void grid_text(Grid *g, CellPos at, const char *text, Rgb colour);
 uint32_t grid_hash(const Grid *g); /* FNV-1a: the determinism check */
 
 static inline Cell cell_glyph(uint8_t glyph, Rgb colour) {
@@ -102,7 +111,9 @@ static inline void grid_put_flagged(Grid *g, CellPos at, float depth_m, FlaggedC
     if (depth_m < g->depth_m[i]) {
         g->cells[i] = flagged.cell;
         g->depth_m[i] = depth_m;
-        g->flags[i] = flagged.flags;
+        g->flags[i] = (uint8_t)(flagged.flags | (g->flags[i] & CELL_SOLID));
+    } else {
+        g->flags[i] |= flagged.flags & CELL_SOLID;
     }
 }
 

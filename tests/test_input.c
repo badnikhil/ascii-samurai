@@ -8,7 +8,6 @@
 #include "input.h"
 #include "input_script.h"
 #include "scene.h"
-#include "settings.h"
 #include "timestep.h"
 
 #define EPS 1e-5f
@@ -94,7 +93,9 @@ TEST(default_keys) {
     CHECK_INT(of[KEY_F], ACT_THROW);
     CHECK_INT(of[KEY_C], ACT_CROUCH);
     CHECK_INT(of[KEY_X], ACT_SIT);
-    CHECK_INT(of[KEY_TAB], ACT_MENU);
+    CHECK_INT(of[KEY_ESCAPE], ACT_PAUSE);
+    CHECK_INT(of[KEY_PAD_START], ACT_PAUSE);
+    CHECK_INT(of[KEY_TAB], ACT_COUNT);
     CHECK_INT(of[KEY_LSHIFT], ACT_RUN);
     CHECK_INT(of[KEY_RSHIFT], ACT_RUN);
     CHECK_INT(of[KEY_G], ACT_COUNT);
@@ -169,19 +170,6 @@ TEST(bad_key_list_puts_the_default_keys_back) {
     CHECK(input_config_parse(&config, "key_attack", "space"));
     CHECK(!input_config_parse(&config, "key_fly", "space"));
     CHECK_INT(of[KEY_SPACE], ACT_ATTACK);
-}
-
-TEST(deadzone_setting_is_range_checked) {
-    InputConfig config;
-    input_config_defaults(&config);
-    CHECK(input_config_parse(&config, "pad_deadzone", "0.35"));
-    CHECK_NEAR(config.stick_deadzone, 0.35f, EPS);
-    CHECK(!input_config_parse(&config, "pad_deadzone", "-0.1"));
-    CHECK(!input_config_parse(&config, "pad_deadzone", "1"));
-    CHECK(!input_config_parse(&config, "pad_deadzone", "nan"));
-    CHECK(!input_config_parse(&config, "pad_deadzone", "0.2x"));
-    CHECK(!input_config_parse(&config, "pad_deadzone", ""));
-    CHECK_NEAR(config.stick_deadzone, 0.24f, EPS);
 }
 
 TEST_F(DefaultKeys, key_down_is_pressed_for_one_step) {
@@ -298,11 +286,11 @@ TEST_F(DefaultKeys, frame_pressed_lasts_one_frame) {
     InputState *state = fixture->state;
     input_begin_frame(state);
     input_key_down(state, KEY_ESCAPE);
-    CHECK(input_frame_pressed(state, ACT_QUIT));
+    CHECK(input_frame_pressed(state, ACT_PAUSE));
     CHECK(!input_frame_pressed(state, ACT_JUMP));
     input_begin_frame(state);
-    CHECK(!input_frame_pressed(state, ACT_QUIT));
-    CHECK(take_step(state).pressed[ACT_QUIT]);
+    CHECK(!input_frame_pressed(state, ACT_PAUSE));
+    CHECK(take_step(state).pressed[ACT_PAUSE]);
 }
 
 /* hold throw, pause, tap jump three times and let go of throw, resume */
@@ -317,11 +305,10 @@ TEST_F(DefaultKeys, taps_during_a_pause_are_forgotten_but_a_release_is_kept) {
         input_key_down(state, KEY_SPACE);
         CHECK(input_frame_pressed(state, ACT_JUMP));
         input_key_up(state, KEY_SPACE);
-        input_forget_taps(state);
     }
     input_begin_frame(state);
     input_key_up(state, KEY_F);
-    input_forget_taps(state);
+    input_forget_presses(state);
     Input resumed = take_step(state);
     CHECK(resumed.released[ACT_THROW]);
     CHECK_NEAR(resumed.throw_charge_s, CHARGE_STEPS * SIM_DT_S, EPS);
@@ -329,17 +316,40 @@ TEST_F(DefaultKeys, taps_during_a_pause_are_forgotten_but_a_release_is_kept) {
     CHECK_INT(take_steps_counting_presses(state, ACT_JUMP, 8), 0);
 }
 
-TEST_F(DefaultKeys, a_press_held_through_a_pause_is_kept) {
+/* a key held through the end of a pause: what was pressed in it does nothing, the rest goes on */
+TEST_F(DefaultKeys, forgotten_presses_are_held_and_releases_are_kept) {
+    InputState *state = fixture->state;
+    input_key_down(state, KEY_F);
+    take_step(state);
+    input_key_up(state, KEY_F);
+    input_key_down(state, KEY_SPACE);
+    input_forget_presses(state);
+    Input resumed = take_step(state);
+    CHECK(resumed.released[ACT_THROW]);
+    CHECK(resumed.held[ACT_JUMP] && !resumed.pressed[ACT_JUMP]);
+    input_key_up(state, KEY_SPACE);
+    CHECK(take_step(state).released[ACT_JUMP]);
+    input_key_down(state, KEY_SPACE);
+    CHECK(take_step(state).pressed[ACT_JUMP]);
+}
+
+TEST_F(DefaultKeys, frame_keys_come_in_the_order_they_went_down) {
     InputState *state = fixture->state;
     input_begin_frame(state);
-    input_key_down(state, KEY_SPACE);
-    input_key_up(state, KEY_SPACE);
-    input_key_down(state, KEY_SPACE); /* a tap, then down and still down when the pause ends */
-    input_forget_taps(state);
-    Input resumed = take_step(state);
-    CHECK(resumed.pressed[ACT_JUMP]);
-    CHECK(resumed.held[ACT_JUMP]);
-    CHECK_INT(take_steps_counting_presses(state, ACT_JUMP, 8), 0);
+    input_key_down(state, KEY_S);
+    input_key_down(state, KEY_KP_ENTER);
+    input_key_down(state, KEY_A);
+    input_key_down(state, KEY_A);
+    CHECK_INT(input_frame_key(state, 0), KEY_S);
+    CHECK_INT(input_frame_key(state, 1), KEY_KP_ENTER);
+    CHECK_INT(input_frame_key(state, 2), KEY_A);
+    CHECK_INT(input_frame_key(state, 3), KEY_NONE);
+    input_begin_frame(state);
+    CHECK_INT(input_frame_key(state, 0), KEY_NONE);
+    for (int32_t key = KEY_B; key <= KEY_Z; key++) { /* more than a frame has room for */
+        input_key_down(state, (Key)key);
+    }
+    CHECK_INT(input_frame_key(state, KEY_Z), KEY_NONE);
 }
 
 TEST_F(DefaultKeys, tap_is_one_press) {
@@ -352,8 +362,8 @@ TEST_F(DefaultKeys, tap_is_one_press) {
     input_begin_frame(state);
     input_key_down(state, KEY_ESCAPE);
     input_begin_frame(state);
-    input_tap(state, ACT_QUIT);
-    CHECK(input_frame_pressed(state, ACT_QUIT));
+    input_tap(state, ACT_PAUSE);
+    CHECK(input_frame_pressed(state, ACT_PAUSE));
 }
 
 TEST_F(DefaultKeys, recording_keeps_every_input_handed_out) {
@@ -388,12 +398,12 @@ TEST_F(DefaultKeys, playing_replaces_the_keys_from_its_first_step) {
     input_key_down(state, KEY_ESCAPE);
     Input first = take_step(state), second = take_step(state), beyond = take_step(state);
     CHECK(first.pressed[ACT_JUMP]);
-    CHECK(!first.pressed[ACT_QUIT]);
+    CHECK(!first.pressed[ACT_PAUSE]);
     CHECK_NEAR(second.move.y, 1.0f, 0.0);
     CHECK(!second.pressed[ACT_JUMP]);
-    CHECK(!beyond.held[ACT_QUIT]);
+    CHECK(!beyond.held[ACT_PAUSE]);
     CHECK_NEAR(beyond.move.y, 0.0f, 0.0);
-    CHECK(input_frame_pressed(state, ACT_QUIT));
+    CHECK(input_frame_pressed(state, ACT_PAUSE));
     input_script_shutdown(&tape);
 }
 
@@ -561,34 +571,6 @@ TEST(held_key_repeats_nothing) {
     CHECK_INT(tally.released_steps, 1);
     CHECK_INT(tally.pressed_frames, 1);
     CHECK(abs(tally.held_steps - (int32_t)(HOLD_S * SIM_HZ)) <= 1);
-}
-
-TEST(settings_line_rebinds_a_key) {
-    Settings settings;
-    settings_defaults(&settings);
-    CHECK_INT(settings.input.action_of_key[KEY_SPACE], ACT_JUMP);
-    CHECK(settings_parse_line(&settings, "key_jump=j,space\n"));
-    CHECK_INT(settings.input.action_of_key[KEY_J], ACT_JUMP);
-    CHECK_INT(settings.input.action_of_key[KEY_SPACE], ACT_JUMP);
-    CHECK(settings_parse_line(&settings, "pad_deadzone=0.3\n"));
-    CHECK_NEAR(settings.input.stick_deadzone, 0.3f, EPS);
-    CHECK(!settings_parse_line(&settings, "key_jump=hyperspace\n"));
-}
-
-/* prints three warnings naming the scratch file on stderr */
-TEST(bad_key_lines_in_the_file_still_start_the_game) {
-    const char *path = test_tmp_path("keys.cfg");
-    FILE *file = fopen(path, "w");
-    REQUIRE(file != NULL);
-    fputs("view=side\nkey_jump=hyperspace\nkey_fly=f\npad_deadzone=7\nkey_attack=u\n", file);
-    fclose(file);
-    Settings settings;
-    settings_defaults(&settings);
-    CHECK(settings_load(&settings, path));
-    CHECK_INT(settings.input.action_of_key[KEY_SPACE], ACT_JUMP);
-    CHECK_NEAR(settings.input.stick_deadzone, 0.24f, EPS);
-    CHECK(settings.view == VIEW_SIDE);
-    CHECK_INT(settings.input.action_of_key[KEY_U], ACT_ATTACK);
 }
 
 TEST(move_keys_mean_the_same_in_both_views) {

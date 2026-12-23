@@ -11,11 +11,17 @@ static const float TIME_SCALES[TIME_SCALE_COUNT] = { 1.0f, CLOCK_TIME_SCALE_DEFA
 static void go_to_place(Scene *s, int32_t place);
 static void apply_view_keys(Scene *s, const Input *in);
 static void apply_debug_keys(Scene *s, const Input *in);
-static void apply_clock_keys(SimClock *clock, const Input *in);
+static void apply_clock_keys(Scene *s, const Input *in);
 static float next_time_scale(float time_scale);
 
 bool scene_init(Scene *s, const SceneConfig *config) {
+    s->show_ground_debug = false;
+    s->ground_debug = (GroundDebug){ 0 };
     if (!sim_init(&s->sim, &config->sim)) {
+        return false;
+    }
+    if (!ground_debug_init(&s->ground_debug, &s->sim.ground)) {
+        sim_shutdown(&s->sim);
         return false;
     }
     s->marker = world_add_entity(&s->sim.world, (Vec3){ 0 }, MARKER_RADIUS_M, MARKER_HEIGHT_M);
@@ -25,12 +31,14 @@ bool scene_init(Scene *s, const SceneConfig *config) {
     s->camera = (Camera){ .cells_per_metre = config->cells_per_metre };
     s->base_cells_per_metre = config->cells_per_metre;
     s->view = config->view;
+    s->eye = eye_used_to(sim_sky(&s->sim));
     s->zoom = 0;
     go_to_place(s, 0);
     return true;
 }
 
 void scene_shutdown(Scene *s) {
+    ground_debug_shutdown(&s->ground_debug);
     sim_shutdown(&s->sim);
 }
 
@@ -41,6 +49,19 @@ void scene_step(Scene *s, const Input *in) {
     const Entity *m = &s->sim.world.ents[s->marker];
     float ground_m = terrain_height(&s->sim.terrain, m->pos.x, m->pos.y);
     camera_follow(&s->camera, (Vec3){ m->pos.x, m->pos.y, ground_m }, SIM_DT_S);
+    eye_step(&s->eye, sim_sky(&s->sim), SIM_DT_S);
+    /* also while it is hidden, so that showing the layer never shows a seam */
+    ground_debug_stain(&s->ground_debug, (Vec2){ m->pos.x, m->pos.y });
+    ground_debug_step(&s->ground_debug, clock_calendar_dt_s(sim_clock(&s->sim)));
+}
+
+void scene_set_display(Scene *s, ViewKind view, float cells_per_metre) {
+    s->view = view;
+    if (s->base_cells_per_metre != cells_per_metre) {
+        s->zoom = 0;
+        s->base_cells_per_metre = cells_per_metre;
+        s->camera.cells_per_metre = cells_per_metre;
+    }
 }
 
 void scene_run_steps(Scene *s, InputState *input, int32_t steps) {
@@ -51,9 +72,19 @@ void scene_run_steps(Scene *s, InputState *input, int32_t steps) {
     }
 }
 
+void scene_start_at(Scene *s, int32_t day_of_year, double day_s) {
+    sim_set_calendar(&s->sim, day_of_year, day_s);
+    s->eye = eye_used_to(sim_sky(&s->sim));
+}
+
+GlrGrade scene_grade(const Scene *s, NightMode night) {
+    return eye_grade(&s->eye, sim_sky(&s->sim), night, s->view);
+}
+
 void scene_draw(const Scene *s, float alpha, ViewOut *out) {
     Vec3 focus = entity_at(&s->sim.world.ents[s->marker], alpha);
-    ViewScene scene = { &s->sim, &s->camera, alpha, focus };
+    ViewScene scene = { &s->sim, &s->camera, alpha, focus,
+                        s->show_ground_debug ? &s->ground_debug : NULL };
     view_draw(s->view, &scene, out);
 }
 
@@ -84,9 +115,9 @@ static void apply_view_keys(Scene *s, const Input *in) {
 /* The debug keys that change the world. They come with a step's Input like any other key, so a
  * recorded run replays them. Without --debug no key is bound to them. */
 static void apply_debug_keys(Scene *s, const Input *in) {
-    apply_clock_keys(&s->sim.clock, in);
+    apply_clock_keys(s, in);
     for (int32_t place = 0; place < SCENE_PLACES; place++) {
-        if (in->pressed[ACT_DEBUG_PLACE_1 + place]) {
+        if (in->pressed[ACT_DEBUG_PLACE_1 + place] && s->def->places[place].name) {
             go_to_place(s, place);
         }
     }
@@ -97,11 +128,12 @@ static void apply_debug_keys(Scene *s, const Input *in) {
     }
 }
 
-static void apply_clock_keys(SimClock *clock, const Input *in) {
+static void apply_clock_keys(Scene *s, const Input *in) {
+    SimClock *clock = &s->sim.clock;
     int32_t hours = in->pressed[ACT_DEBUG_HOUR_FORWARD] - in->pressed[ACT_DEBUG_HOUR_BACK];
     int32_t days = in->pressed[ACT_DEBUG_DAY_FORWARD] - in->pressed[ACT_DEBUG_DAY_BACK];
     if (hours != 0 || days != 0) {
-        clock_set_calendar(clock, clock->day_of_year + days, clock->day_s + hours * CLOCK_HOUR_S);
+        scene_start_at(s, clock->day_of_year + days, clock->day_s + hours * CLOCK_HOUR_S);
     }
     if (in->pressed[ACT_DEBUG_TIME_SCALE]) {
         clock_set_time_scale(clock, next_time_scale(clock->time_scale));

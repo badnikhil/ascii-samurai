@@ -31,12 +31,16 @@ typedef struct {
 static const struct {
     const char *ours, *sdl;
 } SDL_NAMES[] = {
-    { "enter", "Return" },    { "lshift", "Left Shift" }, { "rshift", "Right Shift" },
-    { "lctrl", "Left Ctrl" }, { "rctrl", "Right Ctrl" },  { "lalt", "Left Alt" },
-    { "ralt", "Right Alt" },  { "comma", "," },           { "period", "." },
-    { "slash", "/" },         { "semicolon", ";" },       { "quote", "'" },
-    { "lbracket", "[" },      { "rbracket", "]" },        { "minus", "-" },
-    { "equals", "=" },        { "backslash", "\\" },      { "grave", "`" },
+    { "enter", "Return" },      { "kp_enter", "Keypad Enter" },
+    { "lshift", "Left Shift" }, { "rshift", "Right Shift" },
+    { "lctrl", "Left Ctrl" },   { "rctrl", "Right Ctrl" },
+    { "lalt", "Left Alt" },     { "ralt", "Right Alt" },
+    { "comma", "," },           { "period", "." },
+    { "slash", "/" },           { "semicolon", ";" },
+    { "quote", "'" },           { "lbracket", "[" },
+    { "rbracket", "]" },        { "minus", "-" },
+    { "equals", "=" },          { "backslash", "\\" },
+    { "grave", "`" },
 };
 
 typedef struct {
@@ -103,7 +107,7 @@ TEST_F(SdlInput, pad_buttons) {
         { SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, ACT_THROW },
         { SDL_CONTROLLER_BUTTON_LEFTSHOULDER, ACT_CROUCH },
         { SDL_CONTROLLER_BUTTON_LEFTSTICK, ACT_SIT },
-        { SDL_CONTROLLER_BUTTON_START, ACT_MENU },
+        { SDL_CONTROLLER_BUTTON_START, ACT_PAUSE },
         { SDL_CONTROLLER_BUTTON_BACK, ACT_VIEW },
         { SDL_CONTROLLER_BUTTON_RIGHTSTICK, ACT_ZOOM },
         { SDL_CONTROLLER_BUTTON_DPAD_UP, ACT_MOVE_NORTH },

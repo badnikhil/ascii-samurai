@@ -4,6 +4,8 @@
 
 #include "fnv.h"
 
+#define STEP_DOWN_MAX_M 0.1f /* a grounded entity follows ground that drops this much in a step */
+
 static void entity_step(Entity *e, const Terrain *t, float dt_s);
 static uint32_t entity_hash(uint32_t hash, const Entity *e);
 
@@ -58,7 +60,6 @@ void entity_place(Entity *e, Vec3 feet) {
     e->pos = feet;
     e->prev = feet;
     e->vel = (Vec3){ 0 };
-    e->grounded = false;
 }
 
 static void entity_step(Entity *e, const Terrain *t, float dt_s) {
@@ -68,10 +69,11 @@ static void entity_step(Entity *e, const Terrain *t, float dt_s) {
     e->pos.y = clampf(e->pos.y + e->vel.y * dt_s, 0, t->last_y_m);
     e->pos.z += e->vel.z * dt_s;
     float ground = terrain_height(t, e->pos.x, e->pos.y);
-    if (e->pos.z <= ground) {
+    bool follows_ground = e->grounded && e->pos.z - ground <= STEP_DOWN_MAX_M;
+    e->grounded = e->pos.z <= ground || follows_ground;
+    if (e->grounded) {
         e->pos.z = ground;
         e->vel.z = 0;
-        e->grounded = true;
     }
 }
 

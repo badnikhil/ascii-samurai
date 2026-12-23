@@ -3,8 +3,10 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "input_script.h"
+#include "replace_file.h"
 #include "rng.h"
 #include "scene.h"
 
@@ -159,11 +161,19 @@ TEST_F(SmallScript, touch_keeps_an_existing_recording) {
     CHECK(!input_script_touch(UNWRITABLE_SCRIPT_PATH));
 }
 
-/* /dev/full takes the text into the buffer and refuses it when the file is closed */
-TEST_F(SmallScript, a_full_disk_fails_the_save) {
+/* every write to /dev/full fails with "no space left" */
+TEST_F(SmallScript, a_full_disk_fails_the_save_and_keeps_the_old_recording) {
+    char temp_path[REPLACE_PATH_CHARS];
+    snprintf(temp_path, sizeof temp_path, "%s" REPLACE_TEMP_SUFFIX, fixture->path);
+    CHECK(load_text(fixture, VALID_HEADER NEUTRAL_STEP " run\n"));
+    REQUIRE(symlink("/dev/full", temp_path) == 0);
     Input in = input_neutral();
     input_script_append(&fixture->script, &in);
-    CHECK(!input_script_save(&fixture->script, "/dev/full"));
+    CHECK(!input_script_save(&fixture->script, fixture->path));
+    CHECK(access(temp_path, F_OK) != 0);
+    CHECK(input_script_load(&fixture->script, fixture->path));
+    CHECK_INT(fixture->script.count, 1);
+    CHECK(fixture->script.steps[0].held[ACT_RUN]);
 }
 
 TEST_F(ScriptPair, recorded_run_replays_exactly) {

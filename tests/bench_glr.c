@@ -77,6 +77,9 @@ static bool full_screen_open(FullScreen *screen, Bench *bench) {
     screen->out.scroll = SCROLL;
     view_out_push_layers(&screen->out, (ViewAtlases){ &screen->world, &screen->fine },
                          &screen->frame);
+    screen->frame.lit = true;
+    screen->frame.grade =
+        (GlrGrade){ { 8, 8, 8 }, { 0.1f, 0.1f, 0.1f }, { 0.1f, 0.1f, 0.1f }, 0.5f };
     FramebufferSize size = { settings.fb_w, settings.fb_h };
     screen->gl_open = hidden_gl_open(size, &screen->frame);
     return screen->gl_open;

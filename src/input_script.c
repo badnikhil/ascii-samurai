@@ -1,9 +1,12 @@
 #include "input_script.h"
 
+#include <errno.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "replace_file.h"
 
 #define COMMENT_CHAR '#'
 #define PRESSED_MARK '+'
@@ -73,27 +76,33 @@ bool input_script_parse_line(const char *line, Input *out) {
 }
 
 bool input_script_save(const InputScript *script, const char *path) {
-    FILE *file = fopen(path, "w");
-    if (!file) {
-        fprintf(stderr, "input script: cannot write %s\n", path);
-        return false;
+    ReplaceFile file;
+    const char *error = replace_file_begin(&file, path);
+    if (!error) {
+        fprintf(file.out, "%s\n%s\n", HEADER, LEGEND);
+        for (uint32_t step = 0; step < script->count; step++) {
+            write_step(file.out, &script->steps[step]);
+        }
+        error = replace_file_end(&file, true);
     }
-    fprintf(file, "%s\n%s\n", HEADER, LEGEND);
-    for (uint32_t step = 0; step < script->count; step++) {
-        write_step(file, &script->steps[step]);
+    if (error) {
+        fprintf(stderr, "input script: cannot write %s (%s)\n", path, error);
     }
-    bool written = !ferror(file);
-    if (fclose(file) != 0 || !written) {
-        fprintf(stderr, "input script: writing %s failed\n", path);
-        return false;
-    }
-    return true;
+    return !error;
 }
 
 bool input_script_touch(const char *path) {
+    ReplaceFile trial; /* the save needs a second file beside the path */
+    const char *error = replace_file_begin(&trial, path);
+    if (error) {
+        fprintf(stderr, "input script: cannot write %s (%s)\n", path, error);
+        return false;
+    }
+    fclose(trial.out);
+    remove(trial.temp_path);
     FILE *file = fopen(path, "a");
     if (!file) {
-        fprintf(stderr, "input script: cannot write %s\n", path);
+        fprintf(stderr, "input script: cannot write %s (%s)\n", path, strerror(errno));
         return false;
     }
     fclose(file);

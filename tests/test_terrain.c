@@ -3,6 +3,7 @@
 #include <math.h>
 #include <stddef.h>
 
+#include "rng.h"
 #include "terrain.h"
 
 #define POSTS_X 17
@@ -21,6 +22,7 @@ typedef struct {
 static bool ground_setup(Ground *fixture);
 static void ground_teardown(Ground *fixture);
 static void raise_hill(Terrain *terrain);
+static void shape_twisted_plane(Terrain *terrain);
 
 FIXTURE(Ground, ground_setup, ground_teardown)
 
@@ -196,6 +198,53 @@ TEST_F(Ground, shutdown_leaves_nothing_and_twice_is_harmless) {
     terrain_shutdown(&fixture->terrain);
 }
 
+/* west-east 0.5, south-north 0.25, plus a twist so the slope changes inside the cell:
+ * z = x / 2 + y / 4 + x y / 8, exact between posts because the sampler is bilinear */
+TEST_F(Ground, sample_gives_the_height_and_both_slopes) {
+    shape_twisted_plane(&fixture->terrain);
+    TerrainSample s = terrain_sample(&fixture->terrain, 5.25f, 3.5f);
+    CHECK_NEAR(s.height_m, 5.25 / 2 + 3.5 / 4 + 5.25 * 3.5 / 8, EPS_M);
+    CHECK_NEAR(s.slope_x, 0.5 + 3.5 / 8, EPS_M);
+    CHECK_NEAR(s.slope_y, 0.25 + 5.25 / 8, EPS_M);
+}
+
+TEST_F(Ground, ground_runs_on_level_past_the_border) {
+    shape_twisted_plane(&fixture->terrain);
+    TerrainSample west = terrain_sample(&fixture->terrain, -5, 4);
+    CHECK_NEAR(west.height_m, 1.0, EPS_M);
+    CHECK_NEAR(west.slope_x, 0, 0);
+    CHECK_NEAR(west.slope_y, 0.25, EPS_M);
+    TerrainSample north = terrain_sample(&fixture->terrain, 4, POSTS_Y + 5);
+    CHECK_NEAR(north.slope_x, 0.5 + (POSTS_Y - 1) / 8.0, EDGE_TOLERANCE_M);
+    CHECK_NEAR(north.slope_y, 0, 0);
+}
+
+TEST_F(Ground, highest_within_bounds_every_height_in_reach) {
+    raise_hill(&fixture->terrain);
+    Rng rng;
+    rng_seed(&rng, 5);
+    float highest_above_the_bound_m = -INFINITY;
+    for (int32_t i = 0; i < 2000; i++) { /* centres up to 5 m past the border too */
+        float x = (POSTS_X + 10) * rng_unit(&rng) - 5, y = (POSTS_Y + 10) * rng_unit(&rng) - 5;
+        float reach_m = 3 * rng_unit(&rng);
+        float bound = terrain_highest_within(&fixture->terrain, x, y, reach_m);
+        float probe_x = x + reach_m * (2 * rng_unit(&rng) - 1);
+        float probe_y = y + reach_m * (2 * rng_unit(&rng) - 1);
+        float above = terrain_height(&fixture->terrain, probe_x, probe_y) - bound;
+        highest_above_the_bound_m = fmaxf(highest_above_the_bound_m, above);
+    }
+    CHECK(highest_above_the_bound_m <= 1e-6f);
+}
+
+/* the posts of the cells in reach and no more: the hill's top is one post further */
+TEST_F(Ground, highest_within_ignores_what_is_out_of_reach) {
+    raise_hill(&fixture->terrain);
+    const float *row = fixture->terrain.height + (int32_t)HILL_CENTRE_M.y * POSTS_X;
+    CHECK_NEAR(
+        terrain_highest_within(&fixture->terrain, HILL_CENTRE_M.x - 2.5f, HILL_CENTRE_M.y, 1),
+        row[(int32_t)HILL_CENTRE_M.x - 1], 0);
+}
+
 static bool ground_setup(Ground *fixture) {
     return terrain_init(&fixture->terrain, POSTS_X, POSTS_Y);
 }
@@ -206,4 +255,13 @@ static void ground_teardown(Ground *fixture) {
 
 static void raise_hill(Terrain *terrain) {
     terrain_add_hill(terrain, HILL_CENTRE_M, HILL_HEIGHT_M, HILL_RADIUS_M);
+}
+
+static void shape_twisted_plane(Terrain *terrain) {
+    for (int32_t y = 0; y < POSTS_Y; y++) {
+        for (int32_t x = 0; x < POSTS_X; x++) {
+            float east = (float)x, north = (float)y;
+            terrain->height[x + y * POSTS_X] = east / 2 + north / 4 + east * north / 8;
+        }
+    }
 }

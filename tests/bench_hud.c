@@ -25,7 +25,8 @@ BENCH(hud_draw, "hud_draw full panel", BENCH_OFF_FRAME, HUD_DRAW_BUDGET_US) {
                      .entities = 1,
                      .scene_name = "core",
                      .pace = "running",
-                     .clock = { .day_s = 43200, .day_of_year = 355, .year = 1, .time_scale = 60 },
+                     .day_of_year = 355,
+                     .time_scale = 60,
                      .key_lines = { "P pause   . one step   , slow motion   [ ] hour   - = day",
                                     "F5 start   F6 hill top   F7 south-west edge" } };
     if (!grid_init(&grid, HUD_COLS, HUD_ROWS)) {

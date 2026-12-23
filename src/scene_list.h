@@ -15,18 +15,19 @@
 #define SCENE_KEYS 4   /* the actions ACT_DEBUG_SCENE_1.. */
 
 typedef struct {
-    const char *name; /* where, for the key legend */
+    const char *name; /* where, for the key legend; NULL: no place, its key does nothing */
     Vec2 at_m;
 } ScenePlace;
 
 typedef struct {
     const char *name;    /* what --scene takes */
     const char *summary; /* one line for the list of scenes */
-    /* Shapes the Sim that sim_init just made, through the systems' public functions only. The
+    /* Shapes the Sim that sim_init just made, through the systems' public functions only (the
+     * day and the hour with sim_set_calendar; --start wins over it). The
      * hero is in it already and is put at places[0] afterwards. */
     void (*setup)(Sim *sim);
     void (*script)(Input *in, uint32_t step); /* a headless run's input; NULL: she stands still */
-    ScenePlace places[SCENE_PLACES];          /* all four; the first is the start */
+    ScenePlace places[SCENE_PLACES];          /* the first is the start and must be there */
     /* key 0..SCENE_KEYS-1 for the keys 1..4, called just before a step; NULL when key_names has
      * no name */
     void (*on_key)(Sim *sim, int32_t key);

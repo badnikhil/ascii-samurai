@@ -129,6 +129,21 @@ TEST_F(DeepGrid, nearer_write_replaces_the_flags_and_a_farther_one_leaves_them) 
     CHECK_INT(g->flags[1], CELL_GHOST);
 }
 
+/* grass before a hill, in either order: the hill still fills the cell, and nothing else is kept */
+TEST_F(DeepGrid, solid_cell_stays_solid_behind_something_thin) {
+    Grid *g = &fixture->grid;
+    FlaggedCell hill = { cell_of(':', INK), CELL_SOLID | CELL_EMISSIVE };
+    Cell blade = cell_of('|', INK);
+    grid_put_flagged(g, (CellPos){ 0, 0 }, 9.0f, hill);
+    grid_put_depth(g, (CellPos){ 0, 0 }, 3.0f, blade);
+    grid_put_depth(g, (CellPos){ 1, 0 }, 3.0f, blade);
+    grid_put_flagged(g, (CellPos){ 1, 0 }, 9.0f, hill);
+    for (int32_t i = 0; i < 2; i++) {
+        CHECK_INT(g->cells[i].glyph, blade.glyph);
+        CHECK_INT(g->flags[i], CELL_SOLID);
+    }
+}
+
 TEST(non_printable_character_becomes_the_black_glyph) {
     CHECK_INT(cell_of('\t', INK).glyph, GLYPH_NONE);
     CHECK_INT(cell_of(' ', INK).glyph, GLYPH_NONE);
@@ -165,4 +180,15 @@ static int32_t inked_cells(const Grid *grid) {
         inked += grid->cells[i].glyph != GLYPH_NONE;
     }
     return inked;
+}
+
+TEST(text_leaves_the_cell_under_a_space_as_it_is) {
+    Grid grid;
+    REQUIRE(grid_init(&grid, 3, 1));
+    grid_put(&grid, (CellPos){ 1, 0 }, cell_glyph(GLYPH_PLATE, (Rgb){ 0, 0, 0 }));
+    grid_text(&grid, (CellPos){ 0, 0 }, "a b", (Rgb){ 5, 5, 5 });
+    CHECK_INT(grid.cells[0].glyph, 'a' - GLYPH_FIRST);
+    CHECK_INT(grid.cells[1].glyph, GLYPH_PLATE);
+    CHECK_INT(grid.cells[2].glyph, 'b' - GLYPH_FIRST);
+    grid_free(&grid);
 }

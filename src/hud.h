@@ -14,6 +14,7 @@
 #define HUD_SPARK_LEVELS 8 /* block glyphs ▁..█ */
 #define HUD_BAR_W 28       /* cells in the work bar */
 #define HUD_KEY_LINES 2    /* the debug keys, above the legend */
+#define HUD_KEY_LINE_CHARS 160
 
 typedef enum { HUD_OFF, HUD_COMPACT, HUD_FULL, HUD_MODE_COUNT } HudMode;
 
@@ -35,9 +36,13 @@ typedef struct { /* what the panel shows that is not a timing */
     float sim_time_s;
     int32_t entities;
     const char *scene_name, *pace;
-    SimClock clock;
-    float sun_altitude_deg, moon_altitude_deg, moon_lit; /* lit: 0 new .. 1 full */
-    const char *key_lines[HUD_KEY_LINES];                /* NULL: no line */
+    ClockTime time;
+    int32_t day_of_year;
+    float time_scale;                                  /* calendar seconds per second */
+    float sun_lux, sky_lux, moon_lux;                  /* each on level ground */
+    float sun_height_deg, moon_height_deg;             /* above the horizon */
+    float moon_lit;                                    /* 0 new .. 1 full */
+    char key_lines[HUD_KEY_LINES][HUD_KEY_LINE_CHARS]; /* "" is no line */
 } HudInfo;
 
 extern const Rgb HUD_GOOD, HUD_WARN, HUD_BAD;
@@ -49,11 +54,18 @@ float hud_stats_worst_ms(const HudStats *s,
                          int32_t *out_age); /* worst in the history, frames ago */
 void hud_draw(Grid *g, HudMode mode, const HudStats *s, const HudInfo *info);
 
+/* a bordered, titled plate for whatever else draws on the overlay grid (the pause menu) */
+typedef struct {
+    int32_t col, row, w, h;
+} HudBox;
+void hud_panel(Grid *g, HudBox box, const char *title);
+
 /* the pure pieces, exposed for the tests */
 int32_t hud_bar_cells(float value_ms, float budget_ms, int32_t width); /* filled cells, 0..width */
 Rgb hud_budget_colour(float value_ms,
                       float budget_ms); /* green under half, amber under, red over */
 Rgb hud_frame_colour(float frame_ms,
-                     float period_ms); /* green near the period, red past twice it */
+                     float period_ms);    /* green near the period, red past twice it */
+int32_t hud_panel_end_row(const Grid *g); /* the first row under the full panel, 0 without it */
 int32_t hud_spark_level(float value_ms, float scale_ms); /* 0 for 0, else 1..HUD_SPARK_LEVELS */
 #endif
