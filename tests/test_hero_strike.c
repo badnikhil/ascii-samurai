@@ -9,6 +9,7 @@
 #include "sim.h"
 
 #define MAP_POSTS 256
+#define TIP_FROM_HER_M 1.3f
 #define START_M 128.0f
 #define LONGEST_STUCK_S 0.4f
 #define DRAW_CUT_IN_STEPS 25 /* from the key to the moment after the blade has met the post */
@@ -478,7 +479,9 @@ TEST_F(Fencer, nothing_leaps_among_solid_things_and_a_replay_is_the_same) {
         if (i % (5 * SIM_HZ) > 0) {
             const Vec3 by = vec3_sub(body->joint[wrist], body->prev[wrist]);
             wrist_mps = fmaxf(wrist_mps, vec3_len(by) * SIM_HZ);
-            tip_mps = fmaxf(tip_mps, sword->sweep.tip_mps);
+            /* and so much faster as she turns with it */
+            const float turns_mps = fabsf(fixture->sim.hero.turn_radps) * TIP_FROM_HER_M;
+            tip_mps = fmaxf(tip_mps, sword->sweep.tip_mps - turns_mps);
         }
     }
     CHECK(strikes > PLAY_STEPS / (4 * SIM_HZ));

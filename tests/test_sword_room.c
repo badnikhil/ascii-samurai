@@ -16,7 +16,7 @@
 #define SLACK_M 0.012f /* a point of the blade between two places it was tried at */
 #define PALM_M 0.055f  /* of the hand on the hilt, behind the guard */
 #define ARMS_J 0.1f    /* a blade that hardly moved goes on with her arms */
-#define BEHIND_M 0.1f  /* her hand at her side, when she goes on past a blade that is stuck */
+#define BEHIND_M 0.06f /* her hands go on a little from pulling the blade out of wood */
 #define TRUNK_M 0.07f
 #define ELBOW_MPS 14.0f /* in free air 12 */
 #define ROOM_M 0.8f     /* where she wants what she cuts at */

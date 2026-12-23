@@ -354,7 +354,7 @@ static void stay_stuck(HeroSword *sword, const Skeleton *body, float dt_s) {
     note_held(sword, body);
     sword->sheath = sheath_now(sword, body);
     const bool she_left = vec3_len(vec3_sub(sword->held.base, sword->stuck_at)) > STUCK_GIVES_M;
-    if (she_left) {
+    if (she_left || sword->held.base.x < 0) { /* she cannot hold it behind her either */
         sword->stuck_s = 0;
         sword->blow_is_over = true;
     }

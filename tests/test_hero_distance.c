@@ -10,10 +10,10 @@
 
 #define MAP_POSTS 256
 #define START_M 128.0f
-#define ROOM_M 0.8f    /* that she keeps with the sword in her hands */
-#define REACH_M 1.0f   /* nearer than this the blade meets it for certain */
-#define STRIKE_J 5.0f  /* less is a touch */
-#define SLOWEST_S 1.0f /* running in she has to come to a stop first, and to step back */
+#define ROOM_M 0.8f     /* that she keeps with the sword in her hands */
+#define REACH_M 0.95f   /* nearer than this the blade meets it for certain */
+#define STRIKE_J 5.0f   /* less is a touch */
+#define SLOWEST_S 1.05f /* running in she has to come to a stop first, and to step back */
 #define DRAWN_S 0.42f
 #define AFTER_J_S 2.0f
 #define LEAP_MPS 7.0f
