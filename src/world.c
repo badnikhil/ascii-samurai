@@ -6,6 +6,7 @@
 #define HILL_CENTRE_Y_M 64.0f
 #define HILL_HEIGHT_M 2.5f
 #define HILL_RADIUS_M 9.0f
+#define STEP_DOWN_MAX_M 0.1f /* a grounded entity follows ground that drops this much in a step */
 
 static void terrain_init_hill(Terrain *t);
 static void entity_step(Entity *e, const Terrain *t, float dt_s);
@@ -67,9 +68,10 @@ static void entity_step(Entity *e, const Terrain *t, float dt_s) {
     e->pos.y = clampf(e->pos.y + e->vel.y * dt_s, 0, TERRAIN_LAST_Y);
     e->pos.z += e->vel.z * dt_s;
     float ground = terrain_height(t, e->pos.x, e->pos.y);
-    if (e->pos.z <= ground) {
+    bool follows_ground = e->grounded && e->pos.z - ground <= STEP_DOWN_MAX_M;
+    e->grounded = e->pos.z <= ground || follows_ground;
+    if (e->grounded) {
         e->pos.z = ground;
         e->vel.z = 0;
-        e->grounded = true;
     }
 }

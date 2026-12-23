@@ -9,16 +9,22 @@
 #define EPS 1e-3f
 #define JUMP_APEX_TOLERANCE_M 0.1f
 #define WALK_TOLERANCE_M 0.01f
+#define CLEARLY_AIRBORNE_M 0.15f
+#define LAUNCH_MPS 60.0f /* off the hill top faster than the ground can be followed */
 
 static int32_t test_gravity_lands_on_terrain(void);
 static int32_t test_walk_covers_speed_times_time(void);
 static int32_t test_diagonal_walk_is_normalised(void);
 static int32_t test_jump_apex(void);
 static int32_t test_hill_and_checker(void);
+static int32_t test_second_jump_waits_for_the_landing(void);
+static int32_t test_entity_above_the_ground_is_not_grounded(void);
 
 int32_t test_world_run(void) {
     return test_gravity_lands_on_terrain() + test_walk_covers_speed_times_time() +
-           test_diagonal_walk_is_normalised() + test_jump_apex() + test_hill_and_checker();
+           test_diagonal_walk_is_normalised() + test_jump_apex() + test_hill_and_checker() +
+           test_second_jump_waits_for_the_landing() +
+           test_entity_above_the_ground_is_not_grounded();
 }
 
 static int32_t test_gravity_lands_on_terrain(void) {
@@ -82,5 +88,49 @@ static int32_t test_hill_and_checker(void) {
           "one hill");
     CHECK(!terrain_checker_light(0.5f, 0.5f) && terrain_checker_light(1.5f, 0.5f),
           "checker alternates per m");
+    return failures;
+}
+
+static int32_t test_second_jump_waits_for_the_landing(void) {
+    int32_t failures = 0;
+    World w;
+    world_init(&w, 1);
+    world_add_entity(&w, (Vec3){ 10, 10, 0 }, 0.3f, 1.7f);
+    Entity *e = &w.ents[0];
+    world_step(&w, SIM_DT_S);
+    entity_jump(e);
+    world_step(&w, SIM_DT_S);
+    float rising_mps = e->vel.z;
+    entity_jump(e);
+    CHECK(!e->grounded && e->vel.z == rising_mps, "a jump asked for in the air is refused");
+    for (int32_t i = 0; i < SIM_HZ; i++) {
+        world_step(&w, SIM_DT_S);
+    }
+    entity_jump(e);
+    CHECK(e->vel.z == JUMP_MPS, "after landing the jump is taken again");
+    return failures;
+}
+
+static int32_t test_entity_above_the_ground_is_not_grounded(void) {
+    int32_t failures = 0;
+    World w;
+    world_init(&w, 1);
+    world_add_entity(&w, (Vec3){ 64, 64, 0 }, 0.3f, 1.7f);
+    Entity *e = &w.ents[0];
+    for (int32_t i = 0; i < SIM_HZ; i++) { /* land on the hill top */
+        world_step(&w, SIM_DT_S);
+    }
+    CHECK(e->grounded, "standing on the hill top");
+    entity_set_walk(e, (Vec2){ 1, 0 }, LAUNCH_MPS);
+    float highest_m = 0;
+    bool grounded_in_the_air = false;
+    for (int32_t i = 0; i < SIM_HZ / 2; i++) {
+        world_step(&w, SIM_DT_S);
+        float above_m = e->pos.z - terrain_height(&w.terrain, e->pos.x, e->pos.y);
+        highest_m = fmaxf(highest_m, above_m);
+        grounded_in_the_air = grounded_in_the_air || (above_m > CLEARLY_AIRBORNE_M && e->grounded);
+    }
+    CHECK(highest_m > CLEARLY_AIRBORNE_M, "launched off the top it flies clear of the slope");
+    CHECK(!grounded_in_the_air, "and is not grounded while it does");
     return failures;
 }
