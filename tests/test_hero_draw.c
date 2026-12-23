@@ -70,6 +70,19 @@ TEST_F(Portrait, the_near_arm_is_in_front_of_the_body) {
     CHECK(head < 50 && arm > 50 - DEPTH_EPSILON_M); /* none of her far from the line she walks */
 }
 
+/* whatever order the parts are drawn in: from behind the dark ponytail, 0.2 m behind her spine,
+ * covers the white shirt, 0.07 m behind it */
+TEST_F(Portrait, the_ponytail_hangs_in_front_of_the_back) {
+    fixture->sim.gait.facing_rad = PI_F / 2;
+    draw_her(fixture, VIEW_SIDE, (Vec3){ 60, 50, 0 }, 0);
+    const Grid *grid = &fixture->out.hero;
+    CellPos back = cell_of_joint(fixture, JOINT_NECK);
+    back.row += 2;
+    const Cell cell = grid->cells[back.col + back.row * grid->cols];
+    CHECK(cell.r + cell.g + cell.b < 300);
+    CHECK_NEAR(depth_at(grid, back), 50 - 0.2f * 0.2f, 0.01); /* a fifth of the distance counts */
+}
+
 /* the skeleton is thin rods in the same place */
 TEST_F(Portrait, bones_are_a_thin_figure_inside_the_body) {
     draw_her(fixture, VIEW_SIDE, (Vec3){ 60, 50, 0 }, 0);
@@ -100,17 +113,24 @@ TEST_F(Portrait, a_frame_between_two_steps_shows_the_middle) {
     CHECK_INT(grid_hash(&fixture->out.hero), still);
 }
 
-/* a figure at the edge of the screen, or larger than it, is cut off there */
+/* a figure at an edge of the screen is cut off there, not before and not behind */
 TEST_F(Portrait, what_is_off_the_grid_is_not_drawn) {
     draw_her(fixture, VIEW_SIDE, (Vec3){ 60, 50, 0 }, 0);
-    const int32_t whole = ink_cells(&fixture->out.hero);
-    ViewFrame hers = fixture->hers;
-    hers.origin.x = 60; /* she stands on the left edge */
-    grid_clear(&fixture->out.hero);
-    hero_draw(&fixture->sim.gait, &hers, &fixture->out.hero);
-    const int32_t rest = ink_cells(&fixture->out.hero);
-    CHECK(rest > 0 && rest < whole);
-    CHECK_INT(ink_box(&fixture->out.hero).left, 0);
+    Grid *grid = &fixture->out.hero;
+    const int32_t whole = ink_cells(grid);
+    const float width_m = (float)grid->cols / FINE_SCALE / CPM;
+    const float height_m = (float)grid->rows / ROWS_PER_M;
+    const Vec3 corners[] = { { 60, 0, 0.8f + height_m }, { 60 - width_m, 0, 0.8f } };
+    for (int32_t i = 0; i < 2; i++) { /* bottom left: her hips; top right */
+        ViewFrame hers = fixture->hers;
+        hers.origin = corners[i];
+        grid_clear(grid);
+        hero_draw(&fixture->sim.gait, &hers, grid);
+        const Box box = ink_box(grid);
+        CHECK(ink_cells(grid) > 20 && ink_cells(grid) < whole / 2);
+        CHECK_INT(i == 0 ? box.left : box.right, i == 0 ? 0 : grid->cols - 1);
+        CHECK_INT(i == 0 ? box.bottom : box.top, i == 0 ? grid->rows - 1 : 0);
+    }
 }
 
 static bool portrait_setup(Portrait *fixture) {

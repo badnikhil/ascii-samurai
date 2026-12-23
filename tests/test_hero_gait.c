@@ -207,6 +207,32 @@ TEST_F(Walker, left_and_right_do_the_same_half_a_stride_apart) {
     }
 }
 
+/* Over the foot that is down alone the hips shift to its side, 2 cm at most, and are higher there;
+ * and the hip of the leg that is ahead is ahead. */
+TEST_F(Walker, hips_sway_and_turn_with_the_legs) {
+    move_for(fixture, (Vec2){ 1.35f, 0 }, SETTLE_STEPS);
+    const float line_y_m = fixture->motion.pos.y;
+    float farthest_m = 0, turned = 0;
+    for (int32_t i = 0; i < 4 * SIM_HZ; i++) {
+        move_on(fixture, (Vec2){ 1.35f, 0 });
+        const Vec3 hips =
+            vec3_sub(joint(fixture, JOINT_HIP, SIDE_LEFT), joint(fixture, JOINT_HIP, SIDE_RIGHT));
+        const Vec3 feet = vec3_sub(joint(fixture, JOINT_ANKLE, SIDE_LEFT),
+                                   joint(fixture, JOINT_ANKLE, SIDE_RIGHT));
+        const float sway_m = joint(fixture, JOINT_PELVIS, SIDE_LEFT).y - line_y_m;
+        const Foot *foot = fixture->gait.foot;
+        farthest_m = fmaxf(farthest_m, fabsf(sway_m));
+        turned += hips.x * feet.x;
+        if (foot[SIDE_LEFT].planted != foot[SIDE_RIGHT].planted) {
+            const float to_stance = foot[SIDE_LEFT].planted ? 1 : -1;
+            CHECK(sway_m * to_stance > -0.002f);
+            CHECK(hips.z * to_stance > -0.002f);
+        }
+    }
+    CHECK_NEAR(farthest_m, 0.02, 0.002);
+    CHECK(turned > 0);
+}
+
 /* each arm is with the other side's leg: forward when that is */
 TEST_F(Walker, arms_swing_against_the_legs) {
     move_for(fixture, (Vec2){ 1.35f, 0 }, SETTLE_STEPS);
