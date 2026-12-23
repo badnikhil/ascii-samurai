@@ -63,14 +63,17 @@ static void refresh_cells(const StepContext *ctx, BodyId id) {
 static PathBox path_box(const StepContext *ctx, BodyId id) {
     const Bodies *b = ctx->bodies;
     float x = b->pos_x[id], y = b->pos_y[id], z = b->pos_z[id];
-    float to_x = x + b->vel_x[id] * ctx->dt_s, to_y = y + b->vel_y[id] * ctx->dt_s;
-    float to_z = z + b->vel_z[id] * ctx->dt_s;
+    float by_x = b->vel_x[id] * ctx->dt_s, by_y = b->vel_y[id] * ctx->dt_s;
+    float by_z = b->vel_z[id] * ctx->dt_s;
     float reach_m = b->radius_m[id] + PATH_MARGIN_M;
     if (b->flags[id] & BODY_NEAR_COLLIDER) {
         reach_m += speed_of(b, id) * ctx->dt_s;
     }
-    return (PathBox){ fminf(x, to_x) - reach_m, fminf(y, to_y) - reach_m, fmaxf(x, to_x) + reach_m,
-                      fmaxf(y, to_y) + reach_m, fminf(z, to_z) - reach_m };
+    /* PERF: not fminf and fmaxf, which are calls into libm here: with colliders in the world but
+     * none near, a flying body costs 20 ns more than without any, instead of 28 */
+    return (PathBox){ x + (by_x < 0 ? by_x : 0) - reach_m, y + (by_y < 0 ? by_y : 0) - reach_m,
+                      x + (by_x > 0 ? by_x : 0) + reach_m, y + (by_y > 0 ? by_y : 0) + reach_m,
+                      z + (by_z < 0 ? by_z : 0) - reach_m };
 }
 
 /* each pair once: a body that has listed its own neighbours is no longer listed by others */

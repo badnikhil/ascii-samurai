@@ -26,6 +26,7 @@ works with a warning). Run everything from the repo root.
     make run-igpu   # the same on the Radeon iGPU
     ./game --windowed --hud full       # a window with the full debug HUD
     ./game --view side                 # start in the side view
+    ./game --scene pins --debug        # posts, a pen and a pyramid: stones that collide (keys 1 to 4)
     ./game --scene core --debug        # a named scene with the debug HUD and the debug keys on;
                                        # an unknown name prints the list of scenes
 
