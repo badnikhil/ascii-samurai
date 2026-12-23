@@ -68,25 +68,44 @@ TEST(side_sea_fills_from_its_surface_down_to_the_bed) {
     view_out_free(&out);
 }
 
-/* The bed is 3 m down where she stands and rises to 1 m under the surface behind her: no land
- * behind the water, so the sky meets the sea at its surface line. */
-TEST(side_sea_bed_behind_is_not_land_behind) {
-    static Sim sim;
-    beach(&sim, (Vec2){ 0, 0.1f });
+/* Midnight without a moon on the island, looking at the sky from forty places on land, on shores
+ * and in the sea: whatever lies under the highest thing of a column is solid, so no star shines
+ * through a hill or in the water. Only a land surface line has the sky in its own cell. */
+TEST(side_stars_never_show_through_land_or_sea) {
+    static Scene scene;
+    const SceneConfig config = { scene_find("island"), { .seed = 7 }, VIEW_SIDE, CPM };
+    REQUIRE(scene_init(&scene, &config));
+    scene_start_at(&scene, 172, 0);
     ViewOut out;
     REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
-    const Vec3 at = { 40, SHORE_M - 35, 0 };
-    const Camera camera = { at, at, CPM };
-    view_draw(VIEW_SIDE, &(ViewScene){ .sim = &sim, .camera = &camera, .alpha = 1, .focus = at },
-              &out);
-    int32_t surface = 0;
-    while (cell_at(&out.world, 40, surface).glyph == GLYPH_NONE) {
-        surface++;
+    const Terrain *t = &scene.sim.terrain;
+    int32_t see_through = 0, waves = 0, stars = 0;
+    for (int32_t spot = 0; spot < SPOTS; spot++) {
+        float x_m = hash_unit(spot, 2, 0) * t->last_x_m, y_m = hash_unit(spot, 3, 0) * t->last_y_m;
+        Vec3 at = { x_m, y_m, fmaxf(terrain_height(t, x_m, y_m), -1) }; /* in the sea: afloat */
+        scene.camera = (Camera){ at, at, CPM };
+        scene.sim.world.ents[scene.marker].pos = scene.sim.world.ents[scene.marker].prev = at;
+        scene_draw(&scene, 1, &out);
+        for (int32_t col = 0; col < out.world.cols; col++) {
+            int32_t row = 0;
+            while (row < out.world.rows && cell_at(&out.world, col, row).glyph == GLYPH_NONE) {
+                row++;
+            }
+            bool wave = row < out.world.rows && is_glyph(cell_at(&out.world, col, row), '~');
+            waves += wave;
+            for (int32_t below = wave ? row : row + 1; below < out.world.rows; below++) {
+                see_through += !(out.world.flags[col + below * out.world.cols] & CELL_SOLID);
+            }
+        }
+        for (int32_t i = 0; i < out.sky.cols * out.sky.rows; i++) {
+            stars += out.sky.cells[i].glyph != GLYPH_NONE;
+        }
     }
-    CHECK(is_glyph(cell_at(&out.world, 40, surface), '~'));
-    CHECK_INT(out.world.flags[40 + surface * out.world.cols], 0);
-    CHECK_INT(out.world.flags[40 + (surface + 1) * out.world.cols], CELL_SOLID);
+    CHECK_INT(see_through, 0);
+    CHECK(waves > 5 * SCREEN_COLS);
+    CHECK(stars > 1000);
     view_out_free(&out);
+    scene_shutdown(&scene);
 }
 
 /* rock where it is steep, whichever way it faces; sand beside the water; earth above */
