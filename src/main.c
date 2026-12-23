@@ -13,13 +13,13 @@
 #include "platform.h"
 #include "scene.h"
 #include "settings.h"
+#include "stopwatch.h"
 #include "ui.h"
 #include "view_layers.h"
 
 #define SETTINGS_PATH "settings.cfg"
 #define MAX_DUMPS 16
 #define PATH_CHARS 64
-#define MS_PER_S 1000.0
 #define SCRIPT_MAX_STEPS (30 * 60 * SIM_HZ) /* half an hour of play, about 14 MB */
 #define HUD_CELL_W 12 /* the HUD reads better at the larger atlas size on 1920x1080 */
 #define HUD_CELL_H 24

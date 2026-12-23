@@ -12,7 +12,6 @@
 #include "terrain.h"
 #include "vec.h"
 
-#define GRAVITY_MPS2 9.81f
 #define MAX_ENTITIES 64
 #define JUMP_MPS 4.0f
 

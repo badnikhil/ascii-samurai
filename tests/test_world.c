@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "clock.h"
+#include "physics_constants.h"
 #include "world.h"
 
 #define SEED 1
