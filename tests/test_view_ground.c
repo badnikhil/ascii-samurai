@@ -64,7 +64,7 @@ TEST(side_ground_is_solid_down_to_the_bottom_row) {
         Vec3 spot = SPOTS[i / ZOOM_STEPS];
         spot.z = terrain_height(&w.terrain, spot.x, spot.y);
         Camera camera = { spot, spot, ZOOM_CPM[i % ZOOM_STEPS] };
-        ViewScene scene = { &w, &camera, 1.0f, spot };
+        ViewScene scene = { &w, &camera, 1.0f, spot, NULL };
         view_draw(VIEW_SIDE, &scene, &out);
         const Cell *cells = out.world.cells;
         int32_t gaps = 0, last_row = (out.world.rows - 1) * out.world.cols;
@@ -294,14 +294,14 @@ TEST(side_land_25_m_behind_is_drawn_at_four_ninths_brightness) {
 
 static ViewFrame draw_topdown(const Sim *sim, Vec3 look_at, float cpm, ViewOut *out) {
     Camera camera = { look_at, look_at, cpm };
-    ViewScene scene = { sim, &camera, 1.0f, look_at };
+    ViewScene scene = { sim, &camera, 1.0f, look_at, NULL };
     view_draw(VIEW_TOPDOWN, &scene, out);
     return view_frame_make(VIEW_TOPDOWN, &scene, &out->world);
 }
 
 static void draw_side(const Sim *sim, Vec3 look_at, float cpm, ViewOut *out) {
     Camera camera = { look_at, look_at, cpm };
-    ViewScene scene = { sim, &camera, 1.0f, look_at };
+    ViewScene scene = { sim, &camera, 1.0f, look_at, NULL };
     view_draw(VIEW_SIDE, &scene, out);
 }
 

@@ -16,6 +16,7 @@
 #include "world.h"
 
 struct Sim; /* not its header: a system's header, which sim.h includes, includes this one */
+struct GroundDebug;
 
 #define FINE_SCALE 2  /* the figure grid is this many times finer than the world grid */
 #define HEIGHT_ROWS 5 /* scratch of the top-down ground pass: 3 sample rows, 2 rows of posts */
@@ -42,6 +43,7 @@ typedef struct { /* what a view sees for one display frame */
     const Camera *camera;
     float alpha; /* 0..1 between the previous and the current sim step */
     Vec3 focus;  /* the point the picture is about (the hero), already interpolated */
+    const struct GroundDebug *ground_debug; /* NULL = the ground debug layer is off */
 } ViewScene;
 
 /* A point on the world grid: cells from the grid's top-left corner, so the point lies in cell

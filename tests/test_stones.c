@@ -67,7 +67,10 @@ TEST_F(Meadow, stone_is_drawn_between_its_last_two_positions_from_the_side) {
 
 /* through view_draw, as the game does it */
 TEST_F(Meadow, both_views_show_the_stones) {
-    ViewScene scene = { &fixture->sim, &fixture->camera, 1, fixture->camera.look_at };
+    ViewScene scene = { .sim = &fixture->sim,
+                        .camera = &fixture->camera,
+                        .alpha = 1,
+                        .focus = fixture->camera.look_at };
     for (int32_t view = 0; view < VIEW_KIND_COUNT; view++) {
         view_draw((ViewKind)view, &scene, &fixture->out);
         int32_t without = inked_cells(&fixture->out.fine);
@@ -153,7 +156,10 @@ static void step_times(Meadow *meadow, int32_t steps) {
 }
 
 static ViewFrame frame_of(const Meadow *meadow, ViewKind view) {
-    ViewScene scene = { &meadow->sim, &meadow->camera, 0.5f, meadow->camera.look_at };
+    ViewScene scene = { .sim = &meadow->sim,
+                        .camera = &meadow->camera,
+                        .alpha = 0.5f,
+                        .focus = meadow->camera.look_at };
     return view_frame_make(view, &scene, &meadow->out.world);
 }
 
