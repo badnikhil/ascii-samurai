@@ -9,7 +9,7 @@
 BENCH(far_land_draw_side, "far_land_draw_side (island)", BENCH_PART, FAR_LAND_BUDGET_US) {
     static Terrain island;
     static SkyAir air;
-    if (!terrain_init(&island, ISLAND_POSTS, ISLAND_POSTS) || !terrain_generate(&island, 7)) {
+    if (!terrain_generate(&island, 7)) {
         return; /* timed nothing: the run fails */
     }
     const Vec3 her = { ISLAND_HOME_X_M, ISLAND_HOME_Y_M, 0 };

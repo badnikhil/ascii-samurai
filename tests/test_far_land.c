@@ -87,7 +87,7 @@ TEST(hill_in_the_north_east_stands_there) {
  * one in some thousand. */
 TEST(outline_glides_as_she_runs) {
     static Terrain island;
-    REQUIRE(terrain_init(&island, ISLAND_POSTS, ISLAND_POSTS) && terrain_generate(&island, 7));
+    REQUIRE(terrain_generate(&island, 7));
     SkyAir before = outline_from(&island, 483, 600);
     float sum = 0;
     int32_t seen = 0, jumps = 0;
