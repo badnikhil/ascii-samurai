@@ -1,9 +1,13 @@
-/* bodies_meetings: what bodies_meet.c (who meets whom, and the collisions) shares with
- * bodies_contacts.c (contacts that last). Nobody else includes it. */
+/* bodies_meetings: what bodies_meet.c (the collisions) shares with
+ * bodies_neighbours.c (who is near whom) and bodies_contacts.c (contacts that last). Nobody else
+ * includes it. */
 #ifndef BODIES_MEETINGS_H
 #define BODIES_MEETINGS_H
+#include <float.h>
+
 #include "bodies_internal.h"
 
+#define NEVER FLT_MAX
 #define BODY_ROLLING_RESISTANCE                                      \
     0.01f /* between two bodies; not measured: hard on hard is small \
            */
@@ -56,6 +60,13 @@ struct BodyMeetings {
     int32_t pair_count, pair_capacity, touch_count, touch_capacity, involved_count;
     int32_t load_count;
 };
+
+/* bodies_neighbours.c */
+/* what a body's path may meet; again after everything that changes the path */
+void neighbours_look_ahead(const StepContext *ctx, BodyId id);
+void neighbours_list(const StepContext *ctx); /* fills `pairs`; wakes what a moving body touches */
+/* a body that was struck at now_s: what slept against it wakes, and its new path may meet others */
+void neighbours_rouse(const StepContext *ctx, BodyId id, float now_s);
 
 /* bodies_contacts.c: contacts that last. Finds them, works out their pushes and hands these to
  * the bodies' own steps. */

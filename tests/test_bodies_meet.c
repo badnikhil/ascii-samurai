@@ -195,6 +195,31 @@ TEST_F(Yard, a_stone_that_bounces_in_a_step_still_meets_what_comes_after) {
     CHECK(velocity(&fixture->base.bodies, thrown).x < 50);
 }
 
+/* Side by side in speed, so nothing but the bounce of the first brings them together: off the
+ * ground, and off a wall. Neither may come out on the other side of the other. */
+TEST_F(Yard, the_second_of_two_does_not_pass_the_first_when_that_bounces_back) {
+    const Bodies *b = &fixture->base.bodies;
+    stand(fixture, shape_wall((Vec3){ 30, 40, 0 }, (Vec2){ 0.1f, 2 }, 100), &SURFACE_WOOD);
+    int32_t passed = 0;
+    for (int32_t i = 0; i < 20; i++) {
+        float ahead_m = 0.12f + 0.02f * (float)i, start_m = 0.05f * (float)i;
+        BodyId low = add_elastic(fixture, (Vec3){ 20, 20, 1 + start_m }, (Vec3){ 0, 0, -30 });
+        BodyId high =
+            add_elastic(fixture, (Vec3){ 20, 20, 1 + start_m + ahead_m }, (Vec3){ 0, 0, -30 });
+        BodyId first = add_elastic(fixture, (Vec3){ 29 - start_m, 40, HIGH_M }, (Vec3){ 30, 0, 0 });
+        BodyId second =
+            add_elastic(fixture, (Vec3){ 29 - start_m - ahead_m, 40, HIGH_M }, (Vec3){ 30, 0, 0 });
+        run(fixture, 12);
+        passed += position(b, high).z < position(b, low).z;
+        passed += position(b, second).x > position(b, first).x;
+        const BodyId all[] = { low, high, first, second };
+        for (int32_t k = 0; k < 4; k++) {
+            bodies_remove(&fixture->base.bodies, all[k]);
+        }
+    }
+    CHECK_INT(passed, 0);
+}
+
 /* a metre behind the post is not at the post, however it looks from the side */
 TEST_F(Yard, a_stone_that_passes_behind_a_post_flies_on) {
     stand(fixture, shape_post((Vec3){ 22, 20, 0 }, 0.15f, 100), &SURFACE_WOOD);
