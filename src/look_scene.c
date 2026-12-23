@@ -22,6 +22,8 @@
 #define TILE_DROP_M 60.0f   /* so far below the camera or over it is the land it sees */
 #define GUST_CALM_MPS 0.5f
 #define GUST_LEAST_WEIGHT 2.0f
+#define WAVE_RAD 0.45f /* so far it bends the grass more in a wind of WAVE_MPS */
+#define WAVE_MPS 4.0f
 #define GUST_ACROSS_M 45.0f /* how far to the sides the lines of the gusts are averaged */
 #define LETTERS_GROW_M \
     7.7f /* her letters are the cloth's; when the picture shows more, they grow */
@@ -56,6 +58,7 @@ static void collect_tiles(LookScene *look);
 static Sight sight_of(const LookScene *look);
 static void collect_wind(LookScene *look, const WindField *wind);
 static void collect_gusts(LookScene *look, Vec2 centre_m);
+static void move_wave(LookWave *wave, const LookScene *look, const WindField *wind);
 
 bool look_scene_init(LookScene *look) {
     memset(look, 0, sizeof *look);
@@ -373,6 +376,22 @@ static void collect_wind(LookScene *look, const WindField *wind) {
         }
     }
     collect_gusts(look, wind->centre_m);
+    move_wave(&look->wave, look, wind);
+}
+
+/* Only the way since the last picture counts: when the wind turns, the wave turns round her, and
+ * nothing jumps. */
+static void move_wave(LookWave *wave, const LookScene *look, const WindField *wind) {
+    const Vec2 to = look->gusts.heading, her = { look->her.x, look->her.y };
+    const Vec2 air = { (float)(wind->drift_x_m - wave->drift_x_m),
+                       (float)(wind->drift_y_m - wave->drift_y_m) };
+    const Vec2 through = vec2_sub(vec2_sub(her, wave->her_m), air); /* her way in the air */
+    const float at = wave->at_her + vec2_dot(through, to) / LOOK_WAVE_M;
+    wave->at_her = at - floorf(at);
+    wave->lean_rad = WAVE_RAD * fminf(vec2_len(wind->mean_mps) / WAVE_MPS, 1.5f);
+    wave->drift_x_m = wind->drift_x_m;
+    wave->drift_y_m = wind->drift_y_m;
+    wave->her_m = her;
 }
 
 static void collect_gusts(LookScene *look, Vec2 centre_m) {

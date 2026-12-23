@@ -14,9 +14,9 @@ flat out float vGlyph; // below 0: a needle, and how long it is for its breadth
 const int TILE = 17, RIDGE = 18, PLANK = 19, POST = 20, PAPER = 21, LAMP = 22, FIRE = 23, FLAG = 24, BARK = 25, NEEDLE = 26, ROCK = 27;
 
 // code - 32, thin to dense
-const int ROUGH[8] = int[](14, 26, 27, 13, 11, 79, 83, 5); // . : ; - + o S %
-const int EVEN[8] = int[](14, 13, 94, 26, 29, 27, 11, 35); // . - ~ : = ; + C
-const int GRAINY[8] = int[](7, 14, 26, 13, 29, 92, 1, 41); // ' . : - = | ! I
+const int ROUGH[8] = int[](14, 26, 27, 13, 11, 88, 56, 5); // . : ; - + x X %
+const int EVEN[8] = int[](14, 13, 94, 26, 29, 27, 11, 3); // . - ~ : = ; + #
+const int GRAINY[8] = int[](7, 14, 26, 13, 29, 92, 1, 40); // ' . : - = | ! H
 
 void main() {
     const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
@@ -39,7 +39,7 @@ void main() {
         if (other > 0.93) glyph = 78.0; // an n: a tile that catches the light
     } else if (stuff == RIDGE) {
         colour = vec3(0.42, 0.42, 0.62);
-        glyph = (aSeed & 1u) == 0u ? 79.0 : 47.0; // o O
+        glyph = (aSeed & 1u) == 0u ? 29.0 : 3.0; // = #
     } else if (stuff == PLANK) {
         colour = vec3(0.30, 0.21, 0.19);
         glyph = float(GRAINY[step_]);
@@ -66,7 +66,7 @@ void main() {
         vec2 bar = abs(fract(aPlace * vec2(4.0, 5.0) - 0.02) - 0.5);
         float hot = exp(-2.2 * dot((aPlace - vec2(0.45, 0.62)) * vec2(1.0, 1.1), (aPlace - vec2(0.45, 0.62)) * vec2(1.0, 1.1)));
         seen = mix(vec3(0.62, 0.15, 0.022), vec3(1.35, 0.62, 0.16), hot * (0.7 + 0.5 * any));
-        glyph = float(int[](56, 39, 47, 3, 48, 40, 48, 47)[aSeed & 7u]); // X G O # P H P O
+        glyph = float(int[](3, 40, 29, 46, 11, 5, 3, 58)[aSeed & 7u]); // # H = N + % # Z
         if (bar.x > 0.43 || bar.y > 0.44) { seen = vec3(0.17, 0.055, 0.03); glyph = bar.x > 0.43 ? 92.0 : 13.0; }
     } else if (stuff == LAMP) {
         float hot = clamp(facing, 0.0, 1.0);

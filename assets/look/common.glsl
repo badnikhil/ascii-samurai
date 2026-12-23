@@ -16,10 +16,11 @@ layout(std140) uniform Frame {
     vec4 wind;          // node 0 from the origin; the mean wind
     vec4 screen;        // width, height, pixels per metre at 1 m, seconds
     vec4 spheres[16];
-    ivec4 counts;       // spheres, bits of the tricks that are off, lamps
+    ivec4 counts;       // spheres, bits of the tricks that are off, lamps, 1 where people keep the ground
     vec4 gusts;         // the way the wind blows; bin 0 along it, from the origin; bins to a metre
     vec4 over_mean[32]; // the wind on lines across that way, against its mean
     vec4 lamps[12];     // from the origin; w: how strong
+    vec4 wave;          // of the wind in the grass: where in it the origin is; waves to a metre; lean, rad
     vec4 pond;          // its middle from the origin, half its size; 0: none
 };
 uniform sampler2DArray uGlyphs;
@@ -145,9 +146,12 @@ vec3 her_light(vec3 pos, vec3 normal, float open) {
     vec3 all_ = direct.rgb + sky.rgb;
     vec3 tint = mix(vec3(0.90, 0.98, 1.10), all_ / max(luminance(all_), 1e-4), direct.w);
     float key = max(dot(normal, to_light.xyz), 0.0) * lit_at(pos, normal) * mix(0.6, 1.0, to_light.w);
-    float front = max(dot(normal, normalize(seen_from() - pos)), 0.0);
-    return tint * (0.12 + 0.70 * key + 1.45 * front * front * (0.55 + 0.45 * normal.z)) * open + 0.6 * lamp_light(pos, normal);
+    // a lamp of her own over the left shoulder of whoever looks: the camera never turns, nor does it
+    float side = max(dot(normal, normalize(cross(right.xyz, fwd.xyz) * 0.55 - right.xyz * 0.75 - fwd.xyz * 0.55)), 0.0);
+    return tint * (0.10 + 0.55 * key + 1.65 * side) * open + 0.6 * lamp_light(pos, normal);
 }
+// 0 at the usual distance, 1 close by, where her clothes are loose letters on black
+float close_by(float px_per_m) { return smoothstep(150.0, 280.0, px_per_m); }
 // indigo that has been washed: her hakama and leggings
 vec3 quiet(int stuff, vec3 colour) {
     return stuff == 11 || stuff == 3 ? mix(vec3(luminance(colour)), colour, 0.62) * 0.95 : colour;
@@ -182,6 +186,33 @@ float gust_at(vec2 xy) {
 float lean_of_wind(float mps) {
     float drag = mps * mps / 25.0;
     return drag * (1.0 + 3.5 * drag) / (1.0 + 2.5 * drag + 2.43 * drag * drag);
+}
+
+// The wave that runs through the grass with the wind, some metres long: it comes up fast, goes slowly
+// and swings a little past upright. 1 on its crest.
+float wave_at(vec2 xy) {
+    float aside = dot(xy + origin.xy, vec2(gusts.y, -gusts.x));
+    float bent = 1.5 * sin(aside * 0.19) + 0.8 * sin(aside * 0.47 + 1.0);
+    float u = fract(wave.x + (dot(xy, gusts.xy) + bent) * wave.y);
+    float since = 1.0 - u; // the front, which comes first, has the largest u
+    float rise = smoothstep(0.0, 0.16, since), fall = 1.0 - smoothstep(0.16, 0.62, since);
+    return rise * fall - 0.18 * smoothstep(0.50, 0.68, since) * (1.0 - smoothstep(0.72, 0.95, since));
+}
+// a cell of the grass: cover, length in 2.55 m, the way of what lies, how much lies
+vec4 tuft_at(vec2 xy, vec2 aside) {
+    vec2 near_uv = (xy - awake.xy) / awake.zw;
+    bool is_near = all(greaterThan(near_uv, vec2(0.002))) && all(lessThan(near_uv, vec2(0.998)));
+    return is_near ? textureLod(uTuftNear, near_uv + aside / awake.zw, 0.0) : textureLod(uTuftMap, (xy + aside - map.xy) / map.zw, 0.0);
+}
+// 0 where taller grass towards the light stands over a place up_m above the ground
+float stand_shade(vec2 xy, float up_m) {
+    float level = max(length(to_light.xy), 0.05), under = 0.0;
+    for (int i = 1; i < 4; i++) {
+        float far = 0.45 * float(i);
+        vec4 there = tuft_at(xy + to_light.xy / level * far, vec2(0.0));
+        under = max(under, smoothstep(0.0, 0.25, there.g * 2.55 * step(0.2, there.r) - up_m - far * to_light.z / level));
+    }
+    return 1.0 - under * to_light.w;
 }
 
 // how much of a glyph's cell is ink there; at: 0..1 right and down

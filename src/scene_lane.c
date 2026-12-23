@@ -8,7 +8,7 @@
 #define NIGHT_DAY \
     200 /* the moon is past its last quarter: the lamps have the night to themselves */
 #define NIGHT_S (22.5 * 3600)
-#define GRASS_CM 13
+#define GRASS_CM 30
 #define FULL_COVER 235
 #define BREEZE_MPS { 1.6f, 0.5f }
 

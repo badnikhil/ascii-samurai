@@ -101,6 +101,32 @@ TEST_F(Meadow, every_place_in_the_picture_has_its_tile_of_grass) {
     }
 }
 
+/* the simulation says how fast the air drifts; the wave in the grass has no speed of its own */
+TEST_F(Meadow, wave_in_the_grass_moves_with_the_air_and_waits_when_time_stands) {
+    LookScene *look = &fixture->look;
+    const WindField *wind = &fixture->scene.sim.wind;
+    const Input still = input_neutral();
+    for (int32_t i = 0; i < SIM_HZ; i++) { /* she has walked, and comes to a stand first */
+        scene_step(&fixture->scene, &still);
+    }
+    collect(fixture, look);
+    const float before = look->wave.at_her;
+    collect(fixture, look);
+    CHECK(look->wave.at_her == before);
+    const double from_x_m = wind->drift_x_m, from_y_m = wind->drift_y_m;
+    float passed = 0, last = before;
+    for (int32_t i = 0; i < SIM_HZ * 2; i++) {
+        scene_step(&fixture->scene, &still);
+        collect(fixture, look);
+        passed += remainderf(last - look->wave.at_her, 1);
+        last = look->wave.at_her;
+    }
+    const float air_m =
+        hypotf((float)(wind->drift_x_m - from_x_m), (float)(wind->drift_y_m - from_y_m));
+    CHECK(air_m > 2);
+    CHECK_NEAR(passed * LOOK_WAVE_M, air_m, 0.1f);
+}
+
 TEST(set_of_the_lane_is_built_once_and_fits) {
     static Meadow lane;
     const SceneConfig config = {

@@ -18,10 +18,10 @@
 #define LETTER_W 24
 #define LETTER_H 48
 #define VERTICES_PER_LETTER 6
-#define VERTICES_PER_STROKE 6
-#define STROKE_M 0.14f            /* a stroke of grass at the usual distance */
-#define USUAL_PICTURE_M 7.7f      /* what the picture shows there, top to bottom */
-#define STROKES_ON_A_TILE 1050.0f /* there, at full cover */
+#define VERTICES_PER_BLADE 6
+#define BLADES_ON_A_TILE 1200.0f /* at full cover */
+#define BLADE_WIDE_M 0.0048f     /* half of one */
+#define ALL_BLADES_M 8.0f        /* a picture higher than this has fewer and broader ones */
 #define SEEDS 420
 #define RING_SQUARES 64 /* as in land.glsl */
 #define RINGS 7
@@ -81,7 +81,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     int32_t counts[4];
     Vec4 gusts;
     float over_mean[LOOK_GUST_BINS];
-    Vec4 lamps[LOOK_LAMPS], pond;
+    Vec4 lamps[LOOK_LAMPS], wave, pond;
 } FrameBlock;
 
 typedef struct { /* a mesh on the card */
@@ -489,7 +489,8 @@ static void upload_block(const LookScene *look) {
                   look->wind_mean_mps.y },
         .screen = { (float)L.width, (float)L.height, (float)L.height / (2 * ORBIT_HALF_VIEW),
                     look->time_s },
-        .counts = { look->sphere_count, (int32_t)look->tricks_off, look->set.lamp_count, 0 },
+        .counts = { look->sphere_count, (int32_t)look->tricks_off, look->set.lamp_count,
+                    look->dressed_by != NULL },
     };
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
     const LookGusts *gusts = &look->gusts;
@@ -502,6 +503,9 @@ static void upload_block(const LookScene *look) {
         const Vec4 lamp = look->set.lamps[i];
         block.lamps[i] = (Vec4){ at.x + lamp.x, at.y + lamp.y, at.z + lamp.z, lamp.w };
     }
+    const float ahead_m = vec2_dot((Vec2){ look->her.x - o.x, look->her.y - o.y }, gusts->heading);
+    block.wave = (Vec4){ look->wave.at_her - ahead_m / LOOK_WAVE_M, 1 / LOOK_WAVE_M,
+                         look->wave.lean_rad, 0 };
     const Vec4 pond = look->set.pond;
     block.pond = (Vec4){ at.x + pond.x, at.y + pond.y, pond.z, pond.w };
     glBindBuffer(GL_UNIFORM_BUFFER, L.frame_buffer);
@@ -695,22 +699,19 @@ static void draw_letters(const LookScene *look, const MeshBuffers *buffers, cons
     }
 }
 
-/* Short strokes, as many as the picture's scale asks for: nearly as long on the screen close up. */
 static void draw_grass(const LookScene *look) {
     if (is_off(look, LOOK_GRASS)) {
         return;
     }
     const float far_m = vec3_len(vec3_sub(look->camera.eye, look->her));
     const float picture_m = 2 * ORBIT_HALF_VIEW * far_m;
-    const float long_m = STROKE_M * powf(picture_m / USUAL_PICTURE_M, 0.6f);
-    const float per_tile = STROKES_ON_A_TILE * (STROKE_M / long_m) * (STROKE_M / long_m);
-    const int32_t strokes = (int32_t)(per_tile * L.work->blades);
+    const float share = fminf(ALL_BLADES_M / picture_m, 1);
+    const int32_t blades = (int32_t)(BLADES_ON_A_TILE * share * L.work->blades);
     use(PROGRAM_GRASS, PASS_PICTURE);
     glBindVertexArray(L.grass_vao);
-    glUniform1i(place_of(PROGRAM_GRASS, "uStrokes"), strokes);
-    glUniform1f(place_of(PROGRAM_GRASS, "uLong"), long_m);
+    glUniform1f(place_of(PROGRAM_GRASS, "uWide"), BLADE_WIDE_M * L.work->wide / share);
     glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
-    glDrawArraysInstanced(GL_TRIANGLES, 0, strokes * VERTICES_PER_STROKE, look->tile_count);
+    glDrawArraysInstanced(GL_TRIANGLES, 0, blades * VERTICES_PER_BLADE, look->tile_count);
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
 }
 

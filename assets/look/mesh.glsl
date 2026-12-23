@@ -30,7 +30,7 @@ void main() {
     if (uPass != 0) { outColour = vec4(1.0); return; }
     if (vStuff >= WOOD) { // paper glows a little between its letters
         vec3 fill = vStuff == 21 || vStuff == 22 ? vec3(0.050, 0.011, 0.0012) : vStuff == 23 ? vec3(0.5, 0.16, 0.03) : vec3(0.0009, 0.0010, 0.0018);
-        outColour = vec4(fill * in_water(), 1.0);
+        outColour = vec4(max(fill * in_water(), vec3(0.0009, 0.0010, 0.0018)), 1.0); // no blacker than the water
         return;
     }
     vec3 normal = normalize(vNormal), to_eye = normalize(seen_from() - vPos);
@@ -38,15 +38,17 @@ void main() {
     float open = contact_at(vPos, normal) * 0.5 + 0.5;
     vec3 light = her_light(vPos, normal, open) * fold_open(vStuff, vPlace);
     vec3 colour = quiet(vStuff, stuff_colour(vStuff, vPlace));
-    float mass = vStuff == FACE || vStuff == SKIN ? 0.85
-        // far off her letters are too small to carry her light alone
-        : mix(0.42, 0.10, smoothstep(140.0, 290.0, screen.z / length(eye.xyz - vPos)));
+    float near = close_by(screen.z / length(eye.xyz - vPos));
+    bool is_white = vStuff == SHIRT || vStuff == SLEEVE;
+    if (vStuff == FACE) light = max(light, vec3(0.55)); // under the fringe
+    // far off her letters are too small to carry her light alone
+    float mass = vStuff == FACE || vStuff == SKIN ? 0.85 : mix(is_white ? 0.85 : 0.52, 0.003, near);
     // with the sun behind her its light creeps round the edge
     float behind = has(RIM) ? max(dot(-to_eye, to_light.xyz), 0.0) : 0.0;
     float edge = pow(max(1.0 - abs(dot(normal, to_eye)), 0.0), 3.0) * behind * smoothstep(-0.7, 0.0, dot(normal, to_light.xyz));
     vec3 seen = colour * light * mass + (colour * 0.7 + 0.2) * direct.rgb * edge * 1.3;
     // and a thin line of light round all of her
-    if (has(RIM)) seen += (colour * 0.5 + 0.18) * pow(max(1.0 - abs(dot(normal, to_eye)), 0.0), 4.0) * 0.8;
+    if (has(RIM)) seen += (colour * 0.5 + 0.18) * pow(max(1.0 - abs(dot(normal, to_eye)), 0.0), 4.0) * mix(0.8, 0.02, near);
     if (!has(FILL)) seen = vec3(0.0);
     outColour = vec4(seen * in_water(), 1.0);
 }

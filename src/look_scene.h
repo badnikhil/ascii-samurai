@@ -69,6 +69,16 @@ typedef struct {
     float over_mean[LOOK_GUST_BINS]; /* the wind there against its mean: 0.1 is a tenth more */
 } LookGusts;
 
+/* A wave that runs through the grass with the drifting air of the simulation. The gusts there are
+ * 20 to 60 m long and the picture shows 14, so of them alone one never sees where one begins. */
+#define LOOK_WAVE_M 8.0f
+typedef struct {
+    float at_her; /* where in the wave she stands, 0 .. 1 */
+    float lean_rad;
+    double drift_x_m, drift_y_m; /* and the air, when that was worked out */
+    Vec2 her_m;
+} LookWave;
+
 typedef struct LookScene {
     OrbitView camera;
     Mat4 to_screen;
@@ -90,6 +100,7 @@ typedef struct LookScene {
     Vec2 wind[WIND_NODES * WIND_NODES]; /* m/s at 10 m */
     Vec2 wind_mean_mps;
     LookGusts gusts;
+    LookWave wave;
     float time_s;        /* of the sim, for waves and seeds */
     uint32_t tricks_off; /* LOOK_ bits */
 } LookScene;

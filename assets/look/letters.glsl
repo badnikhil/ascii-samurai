@@ -34,7 +34,8 @@ void main() {
     vec3 colour = quiet(stuff, stuff_colour(stuff, aPlace));
     float open = contact_at(aPos, aNormal) * 0.5 + 0.5;
     vec3 light = her_light(aPos + aNormal * 0.01, aNormal, open) * fold_open(stuff, aPlace);
-    float level = luminance(light);
+    if (stuff == FACE) light = max(light, vec3(0.55));
+    float level = luminance(light), lit = level;
     vec3 half_way = normalize(to_light.xyz + way / far);
     float gloss = stuff == BLADE || stuff == GUARD || stuff == SHEATH ? 40.0 : stuff == HAIR || stuff == TAIL ? 18.0 : 0.0;
     float shine = gloss > 0.0 ? pow(max(dot(aNormal, half_way), 0.0), gloss) * luminance(direct.rgb) * lit_at(aPos, aNormal) : 0.0;
@@ -68,6 +69,13 @@ void main() {
     if (is_skin && uSheet != 0) size = 0.0;
     // the lights float over the surface: at the outline they would stick out like frayed thread
     if (facing < (uSheet > 0 ? 0.50 : 0.02)) size = 0.0;
+    if (!is_skin) { // close by: large where the light falls, few and small and dim in the shade
+        float near = close_by(screen.z / far), there = smoothstep(0.03, 0.42, lit);
+        if (unit(hash_u(aSeed ^ 91u)) > mix(1.0, 0.45 + 0.70 * there, near)) size = 0.0;
+        size *= mix(1.0, mix(0.70, 1.06, there), near);
+        seen *= mix(1.0, 0.35 + 1.15 * there, near);
+        if (stuff == HAIR || stuff == TAIL) seen *= 0.6;
+    }
     vGlyph = ramp_pick(ramp_of(stuff), level, jitter);
     vColour = vec4(seen * in_water(), 1.0);
     vec3 pos = aPos + aNormal * step_out;
