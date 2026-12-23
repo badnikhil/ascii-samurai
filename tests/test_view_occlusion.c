@@ -10,12 +10,15 @@
 
 #define SCREEN_COLS 120
 #define SCREEN_ROWS 60
+#define WALK_COLS 40 /* room for one figure at the closest zoom: these tests draw thousands */
+#define WALK_ROWS 48
 #define ZOOM_STEPS 3
 #define FIGURE_RADIUS_M 0.3f
 #define FIGURE_HEIGHT_M 1.7f
 #define LOW_HEIGHT_M 0.5f    /* under FOREGROUND_MAX_HEIGHT_M: never a ghost */
 #define HIDDEN_HEIGHT_M 0.4f /* past the crest its head stays below the crest line */
 #define HEIGHT_TOLERANCE_M 1e-3f
+#define CLIFF_FOOT_Y_M 60.0f
 #define HILL_X_M 64.0f
 #define HILL_Y_M 64.0f
 #define WALK_STEP_M 0.03f /* a slow walk: every sub-cell phase of the feet gets its turn */
@@ -33,6 +36,7 @@ static ViewScene scene_looking_at(const World *w, const Camera *camera, Vec3 foc
 static int32_t ink_count(const Grid *g);
 static int32_t draw_one_figure(World *w, Shot shot, Vec3 feet, ViewOut *out);
 static int32_t bare_figure_cells(Shot shot, ViewOut *out);
+static void check_walking_north_is_never_cut(World *w, float from_y_m, float to_y_m);
 
 TEST(resolve_hides_figure_cells_behind_the_world_cell) {
     ViewOut out;
@@ -282,21 +286,18 @@ TEST(topdown_wall_hides_a_figure_behind_it_only) {
 TEST(figure_walking_over_the_hill_is_never_cut) {
     static World hill;
     world_init(&hill, 1);
-    ViewOut out;
-    REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
-    for (int32_t shot_index = 0; shot_index < VIEW_KIND_COUNT * ZOOM_STEPS; shot_index++) {
-        Shot shot = { (ViewKind)(shot_index / ZOOM_STEPS), ZOOM_CPM[shot_index % ZOOM_STEPS],
-                      FIGURE_HEIGHT_M };
-        int32_t whole = bare_figure_cells(shot, &out);
-        int32_t cut_into = 0;
-        for (float y = HILL_Y_M - 8; y < HILL_Y_M + 8; y += WALK_STEP_M) {
-            Vec3 feet = { HILL_X_M, y, terrain_height(&hill.terrain, HILL_X_M, y) };
-            cut_into += draw_one_figure(&hill, shot, feet, &out) != whole;
-        }
-        /* a figure on the hill is never cut by the ground under it */
-        CHECK_INT(cut_into, 0);
+    check_walking_north_is_never_cut(&hill, HILL_Y_M - 8, HILL_Y_M + 8);
+}
+
+/* from the level ground in front of it, over its foot, up the face and onto the top */
+TEST(figure_climbing_a_steep_face_is_never_cut) {
+    static World cliff;
+    static const float SLOPES[] = { 1.2f, 2.0f, 5.0f }; /* 50, 63 and 79 degrees */
+    for (int32_t i = 0; i < (int32_t)(sizeof SLOPES / sizeof SLOPES[0]); i++) {
+        world_init_cliff(&cliff, CLIFF_FOOT_Y_M, SLOPES[i]);
+        check_walking_north_is_never_cut(&cliff, CLIFF_FOOT_Y_M - 1,
+                                         CLIFF_FOOT_Y_M + CLIFF_RUN_M + 1);
     }
-    view_out_free(&out);
 }
 
 TEST(side_block_hides_shins_and_a_tall_post_is_a_ghost) {
@@ -476,4 +477,21 @@ static int32_t bare_figure_cells(Shot shot, ViewOut *out) {
     grid_clear(&out->fine);
     draw_figure_box(&out->fine, &f, (FigureBox){ feet, FIGURE_RADIUS_M, shot.height_m, 1, 0 });
     return ink_count(&out->fine);
+}
+
+/* in both views, at every zoom */
+static void check_walking_north_is_never_cut(World *w, float from_y_m, float to_y_m) {
+    ViewOut out;
+    REQUIRE(view_out_init(&out, WALK_COLS, WALK_ROWS));
+    for (int32_t shot_index = 0; shot_index < VIEW_KIND_COUNT * ZOOM_STEPS; shot_index++) {
+        Shot shot = { (ViewKind)(shot_index / ZOOM_STEPS), ZOOM_CPM[shot_index % ZOOM_STEPS],
+                      FIGURE_HEIGHT_M };
+        int32_t whole = bare_figure_cells(shot, &out), cut_into = 0;
+        for (float y = from_y_m; y < to_y_m; y += WALK_STEP_M) {
+            Vec3 feet = { HILL_X_M, y, terrain_height(&w->terrain, HILL_X_M, y) };
+            cut_into += draw_one_figure(w, shot, feet, &out) != whole;
+        }
+        CHECK_INT(cut_into, 0);
+    }
+    view_out_free(&out);
 }

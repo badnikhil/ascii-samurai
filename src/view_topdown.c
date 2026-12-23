@@ -148,8 +148,10 @@ static void fill_post_row(const PostRows *posts, int32_t post, float *out_height
     }
 }
 
-/* The depth written is the farther of this sample and the next one north, so the cell is never
- * nearer than any ground it shows and feet standing anywhere in it are not behind it.
+/* The depth written is the farthest of this sample and its neighbours south and north, so the
+ * cell is never nearer than any ground it shows and feet standing anywhere in it are not behind
+ * it. Depth falls to the north on a face steeper than the view ray, so there the farthest ground
+ * a filled span shows is the southern one.
  * `landed` is truncated, not floored: the two differ only above the grid's top row, and there
  * the row is clamped to 0 either way.
  * PERF: no libm call, float floor or colour maths per cell (a palette lookup instead):
@@ -161,7 +163,7 @@ static void draw_ground_row(const GroundPass *pass, int32_t row) {
     const float row_per_z = f->row_per_z_m, depth_per_z = f->depth_per_z_m;
     const float steps_per_m = SLOPE_SHADE_PER_M / SHADE_STEP;
     const float row_at_sea_level = (float)row + 0.5f;
-    const float y = f->origin.y - row_at_sea_level / f->rpm, north_y = y + 1 / f->rpm;
+    const float y = f->origin.y - row_at_sea_level / f->rpm, row_m = 1 / f->rpm;
     const int32_t y_cell = floor_to_int(y), cols = g->cols;
     for (int32_t col = 0; col < cols; col++) {
         int32_t top = pass->top_rows[col];
@@ -173,9 +175,11 @@ static void draw_ground_row(const GroundPass *pass, int32_t row) {
         int32_t step = (int32_t)((north[col] - south[col]) * steps_per_m + SHADE_STEPS / 2 + 0.5f);
         step = step < 0 ? 0 : step >= SHADE_STEPS ? SHADE_STEPS - 1 : step;
         Cell cell = pass->palette->cells[(pass->x_cells[col] + y_cell) & 1][step];
-        float depth_here = y + here[col] * depth_per_z;
-        float depth_north = north_y + north[col] * depth_per_z;
-        float depth_m = depth_here > depth_north ? depth_here : depth_north;
+        float depth_m = y + here[col] * depth_per_z;
+        float depth_south = y - row_m + south[col] * depth_per_z;
+        float depth_north = y + row_m + north[col] * depth_per_z;
+        depth_m = depth_south > depth_m ? depth_south : depth_m;
+        depth_m = depth_north > depth_m ? depth_north : depth_m;
         for (int32_t i = col + landed * cols; i < col + top * cols; i += cols) {
             g->cells[i] = cell;
             g->depth_m[i] = depth_m;
