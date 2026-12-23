@@ -13,7 +13,7 @@
 #define RUN_M_PER_FRAME (4.5f / 60)
 #define TURN_FRAMES 120 /* there and back again */
 #define TOPDOWN_BUDGET_US 350.0
-#define SIDE_BUDGET_US 250.0
+#define SIDE_BUDGET_US 320.0 /* a hillside over the whole picture; 150 at the shore */
 #define ZOOM_BUDGET_US 2000.0
 
 static const Vec2 RIDGE = { 508, 580 }, SHORE = { 512, 203 };
@@ -30,7 +30,7 @@ BENCH(ground_topdown_sea, "ground from above (shore, running)", BENCH_PART, TOPD
 
 /* every cell is worked out anew in every frame, for the 0.3 s of a zoom */
 BENCH(ground_topdown_zoom, "ground from above (rock, zooming)", BENCH_OFF_FRAME, ZOOM_BUDGET_US) {
-    time_ground(bench, VIEW_TOPDOWN, RIDGE, 0.01f);
+    time_ground(bench, VIEW_TOPDOWN, RIDGE, 0.013f);
 }
 
 BENCH(ground_side_rock, "ground from the side (rock, running)", BENCH_PART, SIDE_BUDGET_US) {
@@ -57,7 +57,8 @@ static void time_ground(Bench *bench, ViewKind view, Vec2 place, float zoom_per_
             const Vec3 at = { x, y, terrain_height(terrain, x, y) };
             const Camera camera = { at, at, CPM * (1 + zoom_per_frame * (float)way) };
             const ViewScene scene = { .sim = &sim, .camera = &camera, .alpha = 1, .focus = at };
-            const ViewFrame view_frame = view_frame_make(view, &scene, &out.world);
+            const Camera after_zoom = { at, at, CPM };
+            const ViewFrame view_frame = view_frame_gliding(view, &scene, &after_zoom, &out.world);
             sim.clock.step++;
             grid_clear(&out.world);
             bench_begin(bench);
