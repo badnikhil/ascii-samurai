@@ -35,6 +35,9 @@ typedef struct {
     /* metres; index 0 is one cell, or stride, west of the span, and there is one more to the
      * east */
     const float *south, *here, *north;
+    /* how far the land rises over a metre round each cell of the span: what it is made of goes by
+     * that. Not used on a map */
+    const float *rise_north, *rise_east;
     const float *stream_root_m; /* index 0 is the first of the span */
 } LookRelief;
 

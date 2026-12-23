@@ -25,8 +25,9 @@
 #define RIPPLE_BEND 3.2f   /* ripples that lie between the lowest and the highest broad noise */
 #define CONTOUR_M 0.5f     /* from one height line to the next */
 #define MAP_CONTOUR_M 10.0f
-#define ROCK_CONTOUR 4.0f /* times as far apart on rock, which is steep */
-#define HUMP_SHADES 7.0f  /* for a rise of 1 of the noise in a block's length */
+#define CONTOUR_SLOPE 0.12f /* on earth that is more level they mean nothing */
+#define ROCK_CONTOUR 4.0f   /* times as far apart on rock, which is steep */
+#define HUMP_SHADES 7.0f    /* for a rise of 1 of the noise in a block's length */
 #define HUMP_SHADES_MOST 12.0f
 #define CRACKS_BELOW 0.5f /* of the noise of the ledges */
 
@@ -107,6 +108,7 @@ typedef struct {     /* what the marks of a material need to know of a cell */
 typedef struct { /* a span of cells, field by field */
     float broad[GROUND_LOOK_COLS], scatter[GROUND_LOOK_COLS];
     float to_north[GROUND_LOOK_COLS], to_east[GROUND_LOOK_COLS]; /* rise over run */
+    float slope[GROUND_LOOK_COLS]; /* the steepest way, over a metre at least */
     uint32_t chance[GROUND_LOOK_COLS];
     int32_t material[GROUND_LOOK_COLS], shade[GROUND_LOOK_COLS];
     LookCode tidal[GROUND_LOOK_COLS]; /* 0: dry at any time */
@@ -183,7 +185,9 @@ void ground_look_row(const LookLattice *lattice, float sea_level_m, LookSpan spa
         } else {
             mark = mark_of(material, spot);
         }
-        if (material == GROUND_ROCK || (material == GROUND_EARTH && spot.broad > CONTOURS_ABOVE)) {
+        const bool is_slope = is_map || places.slope[i] > CONTOUR_SLOPE;
+        if (material == GROUND_ROCK ||
+            (material == GROUND_EARTH && is_slope && spot.broad > CONTOURS_ABOVE)) {
             const int32_t line = contour_mark(relief->here[i + 1] * lines_per_m / line_every,
                                               places.to_north[i] * lines_per_row / line_every,
                                               places.to_east[i] * lines_per_col / line_every);
@@ -234,14 +238,18 @@ ROW_CLONES static void judge_places(Places *restrict places, const LookLattice *
     const float north_per_m = 0.5f / lattice->m_per_row,
                 east_per_m = 0.5f / (lattice->m_per_col * (float)span.stride);
     const float *south = relief->south, *here = relief->here, *north = relief->north;
+    const float *rise_north = relief->rise_north, *rise_east = relief->rise_east;
+    const bool is_map = look_is_map(lattice);
     for (int32_t i = 0; i < span.count; i++) {
         const float above_sea_m = here[i + 1] - sea_level_m;
         const float to_north = (north[i + 1] - south[i + 1]) * north_per_m;
         const float to_east = (here[i + 2] - here[i]) * east_per_m;
+        const float up_north = is_map ? to_north : rise_north[i];
+        const float up_east = is_map ? to_east : rise_east[i];
+        const float slope = sqrtf(up_north * up_north + up_east * up_east);
         const float broad = places->broad[i], fray = broad - 0.5f, scatter = places->scatter[i];
         const GroundPlace place = { above_sea_m + fray * FRAY_M + scatter * SCATTER_M,
-                                    sqrtf(to_north * to_north + to_east * to_east) +
-                                        fray * FRAY_SLOPE + scatter * SCATTER_SLOPE,
+                                    slope + fray * FRAY_SLOPE + scatter * SCATTER_SLOPE,
                                     relief->stream_root_m[i] * (BED_NARROWEST + BED_FRAY * broad +
                                                                 BED_SCATTER * scatter) };
         const float light = to_north + WEST_LIGHT * to_east;
@@ -256,6 +264,7 @@ ROW_CLONES static void judge_places(Places *restrict places, const LookLattice *
         places->material[i] = (int32_t)ground_material_at(place);
         places->shade[i] = dry_shade;
         places->tidal[i] = above_sea_m < SWASH_M ? tidal : 0;
+        places->slope[i] = slope;
         places->to_north[i] = to_north;
         places->to_east[i] = to_east;
     }
