@@ -82,9 +82,10 @@ it is at that moment. All other lines stay as they are, also ones you edited whi
 Everything that lives on the ground will be stored on one 0.25 m grid in 4 m tiles. Only the 64 m x 48 m
 around the marker is stepped; a tile outside it sleeps and is brought up to date in one go when it wakes.
 `./game --windowed --debug` shows this: the dotted lattice is the awake tiles, and the marker leaves an
-amber trail that is down to a third after 20 s and gone after about 2 minutes. The trail has no seam where a slept tile meets one that stayed
-awake. The two lines under the HUD panel give the awake rectangle in metres (it moves in 4 m jumps), the
-number of tiles woken so far and how long the last one had slept (a game minute is a second of play).
+amber trail that is down to a third after 20 s and gone after about 2 minutes. The trail has no seam where
+a slept tile meets one that stayed awake. The two lines under the HUD panel give the awake rectangle in
+metres (it moves in 4 m jumps), the number of tiles woken so far and how long the last one had slept (a
+game minute is a second of play).
 
 ## Test, bench, stills
 
