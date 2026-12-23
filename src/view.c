@@ -23,6 +23,8 @@
 static const View VIEWS[VIEW_KIND_COUNT] = {
     [VIEW_TOPDOWN] = { "topdown", view_topdown_frame, view_topdown_draw, TOPDOWN_HERO_ROW },
     [VIEW_SIDE] = { "side", view_side_frame, view_side_draw, HORIZON_FRACTION },
+    /* its picture is look_scene.h's; the grids stay as they are */
+    [VIEW_WORLD] = { "world", view_topdown_frame, view_topdown_draw, TOPDOWN_HERO_ROW },
 };
 static const struct {
     Rgb edge, fill;
@@ -191,6 +193,9 @@ void view_draw_hero(const ViewScene *scene, const ViewFrame *frame, ViewOut *out
         hero_draw(&her, &hers, &out->hero);
     }
     sword_trail_draw(sword, &hers, &out->hero);
+    if (scene->debug_layers & DEBUG_LAYER_SWEEPS) {
+        sword_sweeps_draw(sword, frame, &out->fine);
+    }
 }
 
 static void draw_frame(ViewKind kind, const ViewScene *scene, const ViewFrame *frame,

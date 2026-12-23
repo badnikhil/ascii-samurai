@@ -3,6 +3,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "clock.h"
 #include "fnv.h"
 #include "glide.h"
 #include "hero_sword_hold.h"
@@ -14,6 +15,17 @@
 #define LEAST_JERK_PEAK \
     1.875f /* a way of least jerk is so much faster at its middle than on average */
 
+/* so long after a blow that took all its energy the blade would be at full speed again: about the
+ * time of a cut, in which her body gave it that energy */
+#define PACE_REGAIN_S 0.3f
+
+/* so long after a strike the blade is still nearer to where it was stopped than on guard */
+#define STOPPED_STEPS 24
+
+/* so long a blow waits for room while she makes none, that is goes no faster than this */
+#define WAITS_S 0.1f
+#define GAINS_MPS 0.1f
+
 /* From the ground up: in a cut each part of her starts and ends its turn after the one below it, as
  * shares of the cut's time. */
 static const float CUT_FROM[SWORD_CHANNELS] = {
@@ -24,15 +36,18 @@ static const float CUT_TO[SWORD_CHANNELS] = { 0.95f, 0.95f, 1.0f, 0.62f, 0.80f, 
 
 static void note_keys(HeroSword *sword, const Input *in);
 static SwordMoveId wished(const HeroSword *sword);
-static void begin(HeroSword *sword, SwordMoveId id, float kick);
 static bool may_break_off(const HeroSword *sword);
 static SwordMoveId after(const HeroSword *sword, bool running);
+static void pay_for_cuts(HeroSword *sword, float dt_s);
 static void posture(const SwordMove *move, float time_s, float *out_channel);
 static bool is_angle(int32_t channel);
 
 void hero_sword_put_on(HeroSword *sword, const Skeleton *body) {
     memset(sword, 0, sizeof *sword);
     sword->gather_s = SWORD_MOVES[MOVE_SHEATHED].gather_s;
+    sword->pace = 1;
+    sword->inside = COLLIDER_NONE;
+    sword->steps_since_strike = SWORD_TRAIL_STEPS;
     posture(&SWORD_MOVES[MOVE_SHEATHED], 0, sword->channel);
     hero_sword_lay_in(sword, body);
 }
@@ -40,14 +55,23 @@ void hero_sword_put_on(HeroSword *sword, const Skeleton *body) {
 void hero_sword_step(HeroSword *sword, const Input *in, bool running, float dt_s) {
     note_keys(sword, in);
     sword->begun = false;
+    pay_for_cuts(sword, dt_s);
+    if (sword->stuck_s > 0) {
+        sword->stuck_s = fmaxf(sword->stuck_s - dt_s, 0);
+        if (sword->stuck_s > 0) { /* her trunk waits as it is; her legs do not */
+            memset(sword->rate, 0, sizeof sword->rate);
+            return;
+        }
+        sword->blow_is_over = true;
+    }
     const SwordMoveId by_itself = after(sword, running);
     if (sword->wish != WISH_NONE && may_break_off(sword)) {
-        begin(sword, wished(sword), PRESS_KICK);
+        hero_sword_begin(sword, wished(sword), PRESS_KICK);
         sword->wish = WISH_NONE;
     } else if (by_itself != sword->move) {
-        begin(sword, by_itself, 0);
+        hero_sword_begin(sword, by_itself, 0);
     }
-    sword->time_s += dt_s;
+    sword->time_s += dt_s * sword->pace;
 
     const SwordMove *move = &SWORD_MOVES[sword->move];
     float channel[SWORD_CHANNELS];
@@ -62,10 +86,36 @@ void hero_sword_step(HeroSword *sword, const Input *in, bool running, float dt_s
     }
 }
 
-/* she sets off at once and comes to rest softly */
-float hero_sword_step_forward(const HeroSword *sword) {
-    const float step_s = SWORD_MOVES[sword->move].step_s;
-    return step_s > 0 ? clampf(1 - sword->time_s / step_s, 0, 1) : 0;
+float hero_sword_step_m(const HeroSword *sword) {
+    return sword->begun ? SWORD_MOVES[sword->move].step_m : 0;
+}
+
+bool hero_sword_in_cut(const HeroSword *sword) {
+    const bool cuts = sword->move == MOVE_DRAW || SWORD_MOVES[sword->move].cut_key > 0;
+    return cuts && !sword->blow_is_over;
+}
+
+SwordReach hero_sword_reach(const HeroSword *sword) {
+    const SwordReach reach = SWORD_MOVES[sword->move].reach;
+    const float from_s = reach.from_s - sword->time_s;
+    return sword->blow_is_over || from_s <= 0
+               ? (SwordReach){ 0, 0, 0 }
+               : (SwordReach){ reach.far_m, from_s, reach.to_s - sword->time_s };
+}
+
+void hero_sword_wait(HeroSword *sword, float goes_mps) {
+    const SwordMove *move = &SWORD_MOVES[sword->move];
+    if (move->cut_key == 1) { /* nothing goes before it in which she could wait */
+        hero_sword_begin(sword, MOVE_FALLING_CUT, 0);
+        return;
+    }
+    const float from_s = move->keys[move->cut_key > 0 ? move->cut_key - 1 : 1].at_s;
+    const float went_s = SIM_DT_S * sword->pace;
+    const bool begins = sword->time_s > from_s && sword->time_s - went_s <= from_s;
+    if (begins && sword->waited_s < WAITS_S) {
+        sword->time_s -= went_s;
+        sword->waited_s += fabsf(goes_mps) > GAINS_MPS ? 0 : SIM_DT_S;
+    }
 }
 
 HeroStance hero_sword_stance(const HeroSword *sword) {
@@ -75,7 +125,8 @@ HeroStance hero_sword_stance(const HeroSword *sword) {
                          .lean = channel[SWORD_LEAN],
                          .sink_m = channel[SWORD_SINK],
                          .split_m = channel[SWORD_SPLIT],
-                         .steady = clampf(channel[SWORD_RIGHT], 0, 1) };
+                         .steady = clampf(channel[SWORD_RIGHT], 0, 1),
+                         .upright = hero_sword_in_cut(sword) };
 }
 
 float hero_sword_left_over(const HeroSword *sword, float at_first, float rate) {
@@ -92,7 +143,7 @@ float hero_sword_kick(const HeroSword *sword, float way_by_rate, float way_sq) {
 
 /* field by field; the sweep and the trail follow from the rest and her joints */
 uint32_t hero_sword_hash(const HeroSword *s) {
-    const uint8_t flags = (uint8_t)(s->wish | s->move << 2);
+    const uint8_t flags = (uint8_t)(s->wish | s->move << 2 | (s->blow_is_over ? 1 << 7 : 0));
     const Vec3 ways[] = { s->held.base,
                           s->held.axes.fwd,
                           s->held.axes.up,
@@ -104,10 +155,15 @@ uint32_t hero_sword_hash(const HeroSword *s) {
                           s->sweep.tip,
                           s->sweep.prev_tip,
                           s->held_before.axes.fwd,
-                          s->held_before.axes.up };
+                          s->held_before.axes.up,
+                          s->stuck_at };
     uint32_t hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, &flags, sizeof flags);
-    const float times[] = { s->time_s, s->began_s, s->gather_s };
+    const float times[] = { s->time_s,        s->began_s,    s->gather_s,
+                            s->pace,          s->stuck_s,    s->cut.energy_j,
+                            s->cut.claimed_j, s->raised_rad, s->waited_s };
     hash = fnv1a_bytes(hash, times, sizeof times);
+    hash = fnv1a_bytes(hash, &s->inside, sizeof s->inside);
+    hash = fnv1a_bytes(hash, &s->steps_since_strike, sizeof s->steps_since_strike);
     hash = fnv1a_bytes(hash, s->channel, sizeof s->channel);
     hash = fnv1a_bytes(hash, s->rate, sizeof s->rate);
     hash = fnv1a_bytes(hash, s->left_over, sizeof s->left_over);
@@ -132,12 +188,18 @@ static SwordMoveId wished(const HeroSword *sword) {
     }
     /* the point has not found the mouth yet: no need to draw */
     const bool still_out = sword->move == MOVE_SHEATHE && sword->time_s < now->keys[1].at_s;
+    const bool was_stopped = sword->move == MOVE_GUARD && sword->steps_since_strike < STOPPED_STEPS;
+    if (sword->blow_is_over || was_stopped) { /* from where the blade is, not round through her */
+        const float falling_s = hero_sword_turn_s(sword, MOVE_FALLING_CUT);
+        const float rising_s = hero_sword_turn_s(sword, MOVE_RISING_CUT);
+        return falling_s <= rising_s ? MOVE_FALLING_CUT : MOVE_RISING_CUT;
+    }
     return still_out ? MOVE_FALLING_CUT : now->next;
 }
 
 /* What she does now is not cut off: its distance from the new move, with the speed it has, dies
  * away along the way of least jerk (Bollo 2018 calls it inertialization). */
-static void begin(HeroSword *sword, SwordMoveId id, float kick) {
+void hero_sword_begin(HeroSword *sword, SwordMoveId id, float kick) {
     const SwordMove *move = &SWORD_MOVES[id];
     float first[SWORD_CHANNELS];
     posture(move, 0, first);
@@ -149,13 +211,21 @@ static void begin(HeroSword *sword, SwordMoveId id, float kick) {
         const float left = sword->left_over[i], rate = sword->rate[i];
         sword->left_over_rate[i] = rate - left * hero_sword_kick(sword, left * rate, left * left);
     }
+    memcpy(sword->channel, first, (SWORD_BLADE + 1) * sizeof first[0]); /* the free sword */
     sword->move = id;
     sword->begun = true;
+    sword->pace = 1;
+    sword->blow_is_over = false;
+    sword->waited_s = 0;
+    sword->inside = COLLIDER_NONE;
 }
 
 /* a cut under way is finished before the next thing, and a sword is drawn whole */
 static bool may_break_off(const HeroSword *sword) {
     const SwordMove *move = &SWORD_MOVES[sword->move];
+    if (sword->blow_is_over) {
+        return true;
+    }
     if (move->cut_key == 0) {
         return sword->move != MOVE_DRAW;
     }
@@ -167,11 +237,27 @@ static bool may_break_off(const HeroSword *sword) {
 /* what comes by itself */
 static SwordMoveId after(const HeroSword *sword, bool running) {
     const SwordMove *move = &SWORD_MOVES[sword->move];
-    const SwordMoveId then = sword->time_s >= move->over_s ? move->then : sword->move;
+    const bool ends = sword->blow_is_over || sword->time_s >= move->over_s;
+    const SwordMoveId then = ends ? move->then : sword->move;
     if (then == MOVE_GUARD || then == MOVE_CARRY) {
         return running ? MOVE_CARRY : MOVE_GUARD;
     }
     return then;
+}
+
+/* What was cut in the last step took its energy out of the blow, and the speed goes with the root
+ * of what is left; her body goes on driving it. With nothing left the blade is stuck. */
+static void pay_for_cuts(HeroSword *sword, float dt_s) {
+    BladeCut *cut = &sword->cut;
+    if (cut->claimed_j > 0) {
+        const float left = 1 - cut->claimed_j / cut->energy_j;
+        cut->claimed_j = 0;
+        if (left <= 0) {
+            hero_sword_stick(sword, cut->energy_j);
+        }
+        sword->pace *= sqrtf(fmaxf(left, 0));
+    }
+    sword->pace = sqrtf(fminf(sword->pace * sword->pace + dt_s / PACE_REGAIN_S, 1));
 }
 
 /* the move's own channels at a time: from key to key along the way of least jerk */

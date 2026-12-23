@@ -55,6 +55,10 @@ typedef enum {
     MOVE_COUNT
 } SwordMoveId;
 
+typedef struct { /* her hands go forward: so far from the middle of her, and from when until when */
+    float far_m, from_s, to_s;
+} SwordReach;
+
 typedef struct {
     const char *name; /* for the panel */
     const SwordKey *keys;
@@ -66,7 +70,8 @@ typedef struct {
     float over_s;   /* so long after it began `then` comes by itself; itself: she stays */
     SwordMoveId then;
     SwordMoveId next; /* what the attack key gives after it */
-    float step_s;     /* she steps forward for so long, if she stands */
+    float step_m;     /* she steps so far forward as it begins, if she stands */
+    SwordReach reach;
 } SwordMove;
 
 extern const SwordMove SWORD_MOVES[MOVE_COUNT];

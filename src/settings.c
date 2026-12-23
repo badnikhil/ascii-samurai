@@ -67,7 +67,7 @@ static const SettingRow ROWS[] = {
     { "fullscreen",      SETTING_BOOL,  offsetof(Settings, fullscreen),      "1",
       .label = "fullscreen", .menu = SETTING_LIVE },
     { "view",            SETTING_ENUM,  offsetof(Settings, view),            "topdown",
-      .label = "view", .words = "topdown|side", .menu_words = "top-down|side",
+      .label = "view", .words = "topdown|side|world", .menu_words = "top-down|side|3D",
       .menu = SETTING_LIVE },
     { "night",           SETTING_ENUM,  offsetof(Settings, night),           "dark",
       .label = "nights", .words = "dark|readable", .menu = SETTING_LIVE },
@@ -83,10 +83,15 @@ static const SettingRow ROWS[] = {
     { "seed",            SETTING_INT,   offsetof(Settings, seed),            "7",
       .label = "world seed", .min = 0, .max = INT32_MAX,
       .menu = SETTING_RESTART, .menu_step = 1 },
+    { "rain",            SETTING_INT,   offsetof(Settings, rain_pct),        "100",
+      .label = "how often it rains, % of Kyoto", .min = 0, .max = 200,
+      .menu = SETTING_LIVE, .menu_step = 25 },
     { "combat",          SETTING_BOOL,  offsetof(Settings, combat),          "0",
       .label = "enemies", .menu = SETTING_LOCKED },
     { "pad_deadzone",    SETTING_FLOAT, offsetof(Settings, input.stick_deadzone), "0.24",
       .label = "part of the gamepad stick's travel that reads as centred", .min = 0, .max = 0.9 },
+    { "detail",          SETTING_ENUM,  offsetof(Settings, detail),          "auto",
+      .label = "work for the graphics card in the 3D view", .words = "auto|full|light" },
 };
 /* clang-format on */
 enum { ROW_COUNT = sizeof ROWS / sizeof ROWS[0] };

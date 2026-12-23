@@ -36,8 +36,9 @@
 /* She feels the ground over the length of a step, not in one point: the slope of the terrain jumps
  * at every post, and she would climb the one side of it and slide down the other for ever. */
 #define FOOTING_M 0.25f /* each way */
-#define CLIMBS 0.96f /* she tries no slope steeper than this part of the steepest that holds her \
-                      */
+#define CLIMBS                                                                        \
+    0.96f /* she tries no slope steeper than this part of the steepest that holds her \
+           */
 /* Held up: she makes no more than this part of the speed she wants ... */
 #define FREE_SHARE 0.7f
 #define HELD_MPS 0.5f /* ... and is slower than this */
@@ -65,9 +66,9 @@ static Foothold foothold_at(const Entity *body, const HeroFooting *footing, Vec2
 static Vec2 slope_felt(const Terrain *t, Vec2 at);
 static Vec2 velocity_wanted(Vec2 move, float pace_mps, const Foothold *foothold);
 static Vec2 along_the_rock(Vec2 move, const Foothold *foothold);
+static Vec2 without(Vec2 move, Vec2 into);
 static Vec2 way_wanted(Hero *hero, const Input *in);
 static bool is_behind(const Hero *hero, Vec2 way);
-static float stopping_way_m(float speed_mps);
 static float pace_wanted(Hero *hero, const Input *in, float dt_s);
 static Vec2 pushed(Vec2 vel, Vec2 aim, const Foothold *foothold, float dt_s);
 static Closing closing(Vec2 aim, Vec2 missing, float most);
@@ -90,12 +91,23 @@ void hero_stand_still(Hero *hero) {
                     .bow_to = hero->bow_to };
 }
 
+void hero_take_step(Hero *hero, Vec2 way, float pace_mps) {
+    hero->called = way;
+    hero->step_mps = pace_mps;
+}
+
+void hero_keep_off(Hero *hero, Vec2 into) {
+    hero->kept_off = into;
+}
+
 void hero_step_control(Hero *hero, Entity *body, const Input *in, const HeroFooting *footing) {
     const float dt_s = footing->dt_s;
     const Vec2 move = way_wanted(hero, in);
     const Foothold foothold = foothold_at(body, footing, vec2_norm(move));
     const float pace_mps = pace_wanted(hero, in, dt_s);
-    const Vec2 wanted = velocity_wanted(along_the_rock(move, &foothold), pace_mps, &foothold);
+    const Vec2 free = without(along_the_rock(move, &foothold), hero->kept_off);
+    const Vec2 wanted = velocity_wanted(free, pace_mps, &foothold);
+    hero->kept_off = (Vec2){ 0, 0 };
     hero->wants_mps = velocity_wanted(move, pace_mps, &foothold);
     hero->turn_radps = 0;
     if (body->grounded) {
@@ -150,13 +162,13 @@ HeroMotion hero_motion(const Hero *hero, const Entity *body) {
 uint32_t hero_hash(const Hero *hero) {
     const float state[] = { hero->pace.walk_mps, hero->pace.run_mps, hero->pace.sprint_mps,
                             hero->run_again_s,   hero->key.x,        hero->key.y,
-                            hero->step_to.x,     hero->step_to.y,    hero->walked_m,
-                            hero->bow_to.x,      hero->bow_to.y,     hero->vel_mps.x,
-                            hero->vel_mps.y,     hero->accel_mps2.x, hero->accel_mps2.y,
-                            hero->facing_rad,    hero->heading_rad,  hero->turn_radps,
-                            hero->wants_mps.x,   hero->wants_mps.y,  hero->strives.x,
-                            hero->strives.y };
-    const uint8_t flags = (uint8_t)(hero->sprints | hero->bows << 1);
+                            hero->step_to.x,     hero->step_to.y,    hero->step_m,
+                            hero->step_mps,      hero->walked_m,     hero->bow_to.x,
+                            hero->bow_to.y,      hero->vel_mps.x,    hero->vel_mps.y,
+                            hero->accel_mps2.x,  hero->accel_mps2.y, hero->facing_rad,
+                            hero->heading_rad,   hero->turn_radps,   hero->wants_mps.x,
+                            hero->wants_mps.y,   hero->strives.x,    hero->strives.y };
+    const uint8_t flags = (uint8_t)(hero->sprints | hero->bows << 1 | hero->faces_on << 2);
     return fnv1a_bytes(fnv1a_bytes(FNV1A_OFFSET_BASIS, state, sizeof state), &flags, sizeof flags);
 }
 
@@ -208,25 +220,43 @@ static Vec2 velocity_wanted(Vec2 move, float pace_mps, const Foothold *foothold)
  * would. */
 static Vec2 along_the_rock(Vec2 move, const Foothold *foothold) {
     const Vec2 up = vec2_norm(foothold->ahead);
-    const float into = vec2_dot(move, up);
     const bool climbs = vec2_len(foothold->ahead) <= CLIMBS * foothold->holds;
-    return climbs || into <= 0 ? move : vec2_sub(move, vec2_scale(up, into));
+    return climbs ? move : without(move, up);
+}
+
+static Vec2 without(Vec2 move, Vec2 into) {
+    return vec2_sub(move, vec2_scale(into, fmaxf(vec2_dot(move, into), 0)));
 }
 
 /* The key's, or without one that of the step she has begun, until she has to stop for its end.
  * Where something bars it the step is over at once. */
 static Vec2 way_wanted(Hero *hero, const Input *in) {
+    const Vec2 called = hero->called;
+    hero->called = (Vec2){ 0, 0 };
     if (vec2_dot(in->move, in->move) > 0) {
         if (in->move.x != hero->key.x || in->move.y != hero->key.y) {
             hero->step_to = is_behind(hero, in->move) ? (Vec2){ 0, 0 } : vec2_norm(in->move);
+            hero->step_m = STEP_M;
+            hero->faces_on = false;
         }
         hero->key = in->move;
         return in->move;
     }
     hero->key = in->move;
-    const float speed_mps = vec2_len(hero->vel_mps);
-    if (hero->walked_m + stopping_way_m(speed_mps) >= STEP_M || speed_mps < BLOCKED_MPS) {
+    const bool begins = vec2_dot(called, called) > 0;
+    if (begins) {
+        hero->step_to = vec2_norm(called);
+        hero->step_m = vec2_len(called);
+        hero->faces_on = true;
+        hero->walked_m = 0;
+    }
+    const bool is_barred = !begins && vec2_len(hero->vel_mps) < BLOCKED_MPS;
+    /* below 0 while she still goes the other way than the step she was asked for */
+    const float goes_mps =
+        hero->faces_on ? vec2_dot(hero->vel_mps, hero->step_to) : vec2_len(hero->vel_mps);
+    if (is_barred || hero_coast_m(goes_mps) >= hero->step_m - hero->walked_m) {
         hero->step_to = (Vec2){ 0, 0 };
+        hero->faces_on = hero->faces_on && vec2_len(hero->vel_mps) >= BLOCKED_MPS;
     }
     return hero->step_to;
 }
@@ -236,10 +266,10 @@ static bool is_behind(const Hero *hero, Vec2 way) {
     return vec2_dot(faces, way) < STEP_BEHIND_COS * vec2_len(way);
 }
 
-/* with no key held, where the ground holds: the integral of d' = -(STOP_MPS2 + d / STOP_EASE_S) */
-static float stopping_way_m(float speed_mps) {
-    const float beyond = STOP_MPS2 * STOP_EASE_S;
-    return STOP_EASE_S * (speed_mps - beyond * logf(1 + speed_mps / beyond));
+/* the integral of d' = -(STOP_MPS2 + d / STOP_EASE_S) */
+float hero_coast_m(float speed_mps) {
+    const float mps = fabsf(speed_mps), beyond = STOP_MPS2 * STOP_EASE_S;
+    return copysignf(STOP_EASE_S * (mps - beyond * logf(1 + mps / beyond)), speed_mps);
 }
 
 static float pace_wanted(Hero *hero, const Input *in, float dt_s) {
@@ -249,6 +279,9 @@ static float pace_wanted(Hero *hero, const Input *in, float dt_s) {
     if (in->pressed[ACT_RUN]) {
         hero->sprints = hero->run_again_s > 0;
         hero->run_again_s = SPRINT_TAP_S;
+    }
+    if (hero->faces_on) {
+        return hero->step_mps;
     }
     if (!in->held[ACT_RUN]) {
         return pace->walk_mps;
@@ -290,7 +323,7 @@ static Closing closing(Vec2 aim, Vec2 missing, float most) {
  * swings aside: a key pressed for a moment, or two by turns, slow her on her line. */
 static Vec2 steered(Hero *hero, Vec2 vel, Vec2 wanted) {
     const float against_mps = -vec2_dot(vel, vec2_norm(wanted));
-    if (against_mps <= 0) {
+    if (against_mps <= 0 || hero->faces_on) {
         hero->bows = false;
         return wanted;
     }
@@ -331,7 +364,7 @@ static float left_of(float gap, Closing how, float dt_s) {
  * her feet already go there; without a key she ends the turn she is in. */
 static void turn(Hero *hero, Vec2 vel, Vec2 wanted, float dt_s) {
     const Vec2 face = vec2_len(vel) > FACE_KEY_MPS ? vel : wanted;
-    if (vec2_dot(face, face) > 0) {
+    if (vec2_dot(face, face) > 0 && !hero->faces_on) {
         hero->facing_rad = atan2f(face.y, face.x);
     }
     float gap_rad = remainderf(hero->facing_rad - hero->heading_rad, TAU_F);

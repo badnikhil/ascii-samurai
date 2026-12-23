@@ -71,6 +71,14 @@ TEST_F(Window, game_starts_with_her_speeds_of_the_settings) {
     CHECK_NEAR(app->scene.sim.hero.pace.sprint_mps, 8, 0.0);
 }
 
+TEST_F(Window, game_starts_with_the_rain_of_the_settings) {
+    App *app = fixture->app;
+    app_free(app);
+    app->ui.settings.rain_pct = 50;
+    REQUIRE(app_init(app));
+    CHECK_NEAR(sim_atmosphere(&app->scene.sim)->config.rain_share, 0.5f, 0.0);
+}
+
 TEST_F(Window, f11_and_the_setting_switch_the_window) {
     App *app = fixture->app;
     REQUIRE(open_renderer(app, WINDOW_SHOWN));

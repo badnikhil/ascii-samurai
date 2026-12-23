@@ -1,0 +1,222 @@
+#include "hero_hand.h"
+
+#include "hero_body.h"
+#include "hero_mesh.h"
+#include "hero_shape.h"
+#include "rotation.h"
+
+#define PALM_COLS 14
+#define PALM_ROWS 14
+#define FINGER_COLS 8
+#define FINGER_ROWS 9
+#define FINGERS 4 /* without the thumb */
+
+/* In the hand: along it from the wrist, towards the thumb, out of the palm. A woman's hand of
+ * 178 mm (0.108 of the stature) and 75 mm broad; the means of 2208 women are 180.5 and 79.4 (US
+ * Army survey of 1988). How long palm and fingers are is a share of that by eye. */
+/* clang-format off */
+/* along, half its breadth and thickness, the middle towards the thumb and the palm */
+static const float PALM[][5] = {
+    { -0.080f, 0.0180f, 0.0170f, 0,       0       }, /* thin: it ends unseen in the sleeve */
+    { -0.045f, 0.0235f, 0.0195f, 0,       0       },
+    { -0.012f, 0.0225f, 0.0160f, 0,       0       },
+    {  0.004f, 0.0230f, 0.0148f, 0,       0       },
+    {  0.020f, 0.0285f, 0.0150f, 0.0020f, 0.0015f },
+    {  0.040f, 0.0335f, 0.0142f, 0.0030f, 0.0015f },
+    {  0.060f, 0.0360f, 0.0125f, 0.0010f, 0.0005f },
+    {  0.078f, 0.0365f, 0.0108f, 0,       0       },
+    {  0.088f, 0.0340f, 0.0080f, 0,      -0.0005f },
+    {  0.093f, 0.0280f, 0.0010f, 0,      -0.0010f },
+};
+/* clang-format on */
+typedef struct {
+    Vec2 root; /* along, towards the thumb */
+    float long_m, radius_m;
+    float spread;  /* degrees towards the thumb */
+    float open[3]; /* degrees that each joint bends: the hand at rest */
+    float closed[3];
+} Finger;
+static const Finger FINGER[FINGERS] = {
+    { { 0.081f, 0.0265f }, 0.071f, 0.0084f, 2, { 10, 20, 10 }, { 52, 84, 50 } },
+    { { 0.085f, 0.0085f }, 0.078f, 0.0086f, 0, { 16, 26, 14 }, { 54, 86, 50 } },
+    { { 0.082f, -0.0095f }, 0.072f, 0.0082f, -1, { 21, 30, 16 }, { 56, 86, 50 } },
+    { { 0.075f, -0.0262f }, 0.057f, 0.0073f, -3, { 27, 32, 18 }, { 58, 84, 48 } },
+};
+static const float BONE_SHARE[3] = { 0.46f, 0.30f, 0.24f }; /* of a finger */
+/* the thumb from its root in the ball of the hand, at rest and closed over the fingers */
+static const Vec3 THUMB_OPEN[4] = {
+    { 0.012f, 0.018f, 0.004f },
+    { 0.040f, 0.036f, 0.013f },
+    { 0.066f, 0.043f, 0.020f },
+    { 0.090f, 0.042f, 0.026f },
+};
+static const Vec3 THUMB_CLOSED[4] = {
+    { 0.012f, 0.018f, 0.006f },
+    { 0.036f, 0.037f, 0.022f },
+    { 0.058f, 0.031f, 0.044f },
+    { 0.064f, 0.010f, 0.055f },
+};
+#define THUMB_RADIUS_M 0.0098f
+/* the middle of what a closed hand holds */
+#define GRIP_AHEAD_M 0.070f
+#define GRIP_OFF_PALM_M 0.030f
+
+static void finger_points(const Finger *finger, float out, float closed, Vec3 *points);
+static void thumb_points(float out, float closed, Vec3 *points);
+static FormFrame open_frame(int32_t side, const HandPose *pose);
+static FormFrame closed_frame(int32_t side, const HandPose *pose);
+static BodyAxes hand_axes(Vec3 fingers, Vec3 thumb, int32_t side);
+
+void hero_hand_cut(int32_t side) {
+    const float out = side_sign(side);
+    MeshRing rings[PALM_ROWS];
+    Vec3 points[PALM_ROWS * PALM_COLS];
+    float shares[PALM_ROWS * PALM_COLS];
+    const float from_m = PALM[0][0], to_m = PALM[SHAPE_COUNT(PALM) - 1][0];
+    for (int32_t row = 0; row < PALM_ROWS; row++) {
+        const float along_m = lerpf(from_m, to_m, (float)row / (PALM_ROWS - 1));
+        float m[4];
+        shape_measure(PALM[0], SHAPE_COUNT(PALM), 5, along_m, m);
+        rings[row] = shape_ring((Vec3){ along_m, m[2] * out, m[3] }, (Vec3){ 1, 0, 0 },
+                                (Vec3){ 0, 1, 0 }, (Vec2){ m[0], m[1] });
+        for (int32_t col = 0; col < PALM_COLS; col++) {
+            shares[col + row * PALM_COLS] = shape_smooth(0.012f, -0.022f, along_m);
+        }
+    }
+    mesh_net_round(rings, PALM_ROWS, PALM_COLS, points);
+    const FormCut palm = { PALM_COLS, PALM_ROWS, true, STUFF_SKIN, HERO_FINE_LETTER, NULL };
+    form_cut(&palm, points);
+    form_set_shares(shares);
+    const FormCut finger = { FINGER_COLS, FINGER_ROWS, true, STUFF_SKIN, 0, NULL };
+    for (int32_t i = 0; i < FINGERS; i++) {
+        finger_points(&FINGER[i], out, 0, points);
+        form_cut(&finger, points);
+    }
+    thumb_points(out, 0, points);
+    form_cut(&finger, points);
+}
+
+void hero_hand_put(FormFitting *fit, int32_t side, const HandPose *pose) {
+    const float out = side_sign(side), closed = shape_smooth(0.35f, 1, pose->grip.weight);
+    const FormFrame hand = hero_hand_frame(side, pose);
+    /* the end of the forearm goes from the elbow to where the hand is */
+    const Vec3 along = vec3_norm(vec3_sub(hand.at, pose->elbow));
+    const Vec3 turn = vec3_cross(hand.axes.fwd, along);
+    const float bent = acosf(clampf(vec3_dot(hand.axes.fwd, along), -1, 1));
+    const Vec3 back = vec3_scale(turn, bent / fmaxf(vec3_len(turn), 1e-6f));
+    const FormFrame arm = { hand.at,
+                            body_axes_from(rotation_apply(back, hand.axes.left),
+                                           rotation_apply(back, hand.axes.up)),
+                            { 0, 0, 0 } };
+    form_put_between(fit, &hand, &arm);
+    Vec3 points[FINGER_ROWS * FINGER_COLS];
+    for (int32_t i = 0; i <= FINGERS; i++) {
+        if (i < FINGERS) {
+            finger_points(&FINGER[i], out, closed, points);
+        } else {
+            thumb_points(out, closed, points);
+        }
+        for (int32_t k = 0; k < FINGER_ROWS * FINGER_COLS; k++) {
+            points[k] = form_frame_point(&hand, points[k]);
+        }
+        form_put_points(fit, points);
+    }
+}
+
+/* Rings along three bones, one at each joint and between them, and a round tip. */
+static void finger_points(const Finger *finger, float out, float closed, Vec3 *points) {
+    static const float RING_ALONG[FINGER_ROWS] = { 0, 0.5f, 1, 1.5f, 2, 2.45f, 2.75f, 2.94f, 3 };
+    static const float RING_WIDE[FINGER_ROWS] = { 1.02f, 1,     1.02f, 0.93f, 0.95f,
+                                                  0.88f, 0.76f, 0.45f, 0.02f };
+    const float spread = finger->spread * SHAPE_RAD * out * (1 - closed);
+    const Vec3 ahead = { cosf(spread), sinf(spread), 0 }, side = { -sinf(spread), cosf(spread), 0 };
+    Vec3 joint[4] = { { finger->root.x, finger->root.y * out, 0 } }, bone[3];
+    float bent = 0;
+    for (int32_t i = 0; i < 3; i++) {
+        bent += lerpf(finger->open[i], finger->closed[i], closed) * SHAPE_RAD;
+        bone[i] = vec3_add(vec3_scale(ahead, cosf(bent)), (Vec3){ 0, 0, sinf(bent) });
+        joint[i + 1] = vec3_add(joint[i], vec3_scale(bone[i], finger->long_m * BONE_SHARE[i]));
+    }
+    MeshRing rings[FINGER_ROWS];
+    for (int32_t row = 0; row < FINGER_ROWS; row++) {
+        const float at = RING_ALONG[row];
+        const int32_t i = at >= 3 ? 2 : (int32_t)at;
+        const bool on_joint = at == (float)i && i > 0;
+        const Vec3 along = on_joint ? vec3_add(bone[i - 1], bone[i]) : bone[i];
+        const float radius_m = finger->radius_m * RING_WIDE[row];
+        rings[row] = shape_ring(vec3_lerp(joint[i], joint[i + 1], at - (float)i), along, side,
+                                (Vec2){ radius_m, 0.92f * radius_m });
+    }
+    mesh_net_round(rings, FINGER_ROWS, FINGER_COLS, points);
+}
+
+static void thumb_points(float out, float closed, Vec3 *points) {
+    static const float RING_WIDE[FINGER_ROWS] = { 1.25f, 1.25f, 1.12f, 1,    0.98f,
+                                                  0.98f, 0.85f, 0.55f, 0.02f };
+    static const float RING_AT[FINGER_ROWS] = { 0,     0.16f, 0.32f, 0.48f, 0.64f,
+                                                0.80f, 0.91f, 0.98f, 1 };
+    Vec3 way[4];
+    for (int32_t i = 0; i < 4; i++) {
+        way[i] = vec3_lerp(THUMB_OPEN[i], THUMB_CLOSED[i], closed);
+        way[i].y *= out;
+    }
+    MeshRing rings[FINGER_ROWS];
+    for (int32_t row = 0; row < FINGER_ROWS; row++) {
+        const float t = RING_AT[row], radius_m = THUMB_RADIUS_M * RING_WIDE[row];
+        const Vec3 along = vec3_sub(shape_way(way, 4, fminf(t + 0.05f, 1)),
+                                    shape_way(way, 4, fmaxf(t - 0.05f, 0)));
+        rings[row] = shape_ring(shape_way(way, 4, t), along, (Vec3){ -0.5f, 0.6f * out, 0.6f },
+                                (Vec2){ radius_m, 0.85f * radius_m });
+    }
+    mesh_net_round(rings, FINGER_ROWS, FINGER_COLS, points);
+}
+
+FormFrame hero_hand_frame(int32_t side, const HandPose *pose) {
+    const float weight = clampf(pose->grip.weight, 0, 1);
+    const FormFrame open = open_frame(side, pose);
+    if (weight == 0) {
+        return open;
+    }
+    const FormFrame closed = closed_frame(side, pose);
+    const float t = shape_smooth(0, 1, weight);
+    return (FormFrame){ vec3_lerp(open.at, closed.at, t),
+                        body_axes_from(vec3_lerp(open.axes.left, closed.axes.left, t),
+                                       vec3_lerp(open.axes.up, closed.axes.up, t)),
+                        { 0, 0, 0 } };
+}
+
+/* At rest the palm looks at her thigh and the thumb ahead; with the forearm raised the thumb is
+ * up. */
+static FormFrame open_frame(int32_t side, const HandPose *pose) {
+    const Vec3 fingers = vec3_norm(vec3_sub(pose->tip, pose->wrist));
+    const BodyAxes *chest = pose->chest;
+    const Vec3 thumb = vec3_add(vec3_scale(chest->fwd, -vec3_dot(fingers, chest->up)),
+                                vec3_scale(chest->up, vec3_dot(fingers, chest->fwd)));
+    /* turned in a little, as an arm that hangs loose is */
+    const Vec3 in = vec3_scale(chest->left, -0.35f * side_sign(side));
+    return (FormFrame){ pose->wrist, hand_axes(fingers, vec3_add(thumb, in), side), { 0, 0, 0 } };
+}
+
+/* The handle lies across the palm: the hand is turned about it until it goes on from the forearm,
+ * and then moved until it holds the middle. */
+static FormFrame closed_frame(int32_t side, const HandPose *pose) {
+    const HandGrip *grip = &pose->grip;
+    const Vec3 way = vec3_sub(grip->at, vec3_lerp(pose->elbow, pose->wrist, 0.3f));
+    const Vec3 across = vec3_norm(vec3_sub(way, vec3_scale(grip->way, vec3_dot(way, grip->way))));
+    const BodyAxes flat = hand_axes(across, grip->way, side);
+    const float far_m = sqrtf(GRIP_AHEAD_M * GRIP_AHEAD_M + GRIP_OFF_PALM_M * GRIP_OFF_PALM_M);
+    const float c = GRIP_AHEAD_M / far_m, s = GRIP_OFF_PALM_M / far_m;
+    const Vec3 fingers = vec3_sub(vec3_scale(flat.fwd, c), vec3_scale(flat.up, s));
+    const Vec3 palm = vec3_add(vec3_scale(flat.up, c), vec3_scale(flat.fwd, s));
+    const BodyAxes axes = { fingers, flat.left, palm };
+    const Vec3 held = { GRIP_AHEAD_M, 0, GRIP_OFF_PALM_M };
+    return (FormFrame){ vec3_sub(grip->at, body_axes_vector(&axes, held)), axes, { 0, 0, 0 } };
+}
+
+/* fwd along the fingers and up out of the palm; the thumb is on the left of a left hand seen so, on
+ * the right of a right one */
+static BodyAxes hand_axes(Vec3 fingers, Vec3 thumb, int32_t side) {
+    const Vec3 left = vec3_scale(thumb, side_sign(side));
+    const Vec3 square = vec3_sub(left, vec3_scale(fingers, vec3_dot(left, fingers)));
+    return body_axes_from(square, vec3_cross(fingers, square));
+}

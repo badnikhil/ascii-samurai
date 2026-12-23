@@ -73,7 +73,7 @@ TEST(written_file_carries_label_range_and_default) {
     CHECK(strstr(written.text, "\n# screen width, pixels (a whole number from 320 to 7680; "
                                "default 1920)\nfb_width=1920\n"));
     /* the view row lists its words */
-    CHECK(strstr(written.text, "(one of topdown|side; default topdown)\nview=topdown\n"));
+    CHECK(strstr(written.text, "(one of topdown|side|world; default topdown)\nview=topdown\n"));
     CHECK(strstr(written.text, "\ncombat=0\n")); /* the combat switch stays, written as 0 */
     CHECK(strstr(written.text, "\n#key_jump=space,pad_a\n")); /* how to bind a key */
 }

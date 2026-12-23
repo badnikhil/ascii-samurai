@@ -29,6 +29,7 @@ TEST(rows_read_in_a_players_words) {
 TEST(each_row_knows_its_place_in_the_menu) {
     Settings s = default_settings();
     CHECK_INT(settings_view(&s, row_of("cells_per_metre")).menu, SETTING_LIVE);
+    CHECK_INT(settings_view(&s, row_of("rain")).menu, SETTING_LIVE);
     CHECK_INT(settings_view(&s, row_of("seed")).menu, SETTING_RESTART);
     CHECK_INT(settings_view(&s, row_of("combat")).menu, SETTING_LOCKED);
     CHECK_INT(settings_view(&s, row_of("fb_width")).menu, SETTING_FILE_ONLY);
@@ -46,10 +47,11 @@ TEST(step_moves_through_words_and_wraps) {
     Settings s = default_settings();
     /* right: the next word */
     CHECK(settings_step(&s, row_of("view"), +1) && s.view == VIEW_SIDE);
+    CHECK(settings_step(&s, row_of("view"), +1) && s.view == VIEW_WORLD);
     /* past the last: first */
     CHECK(settings_step(&s, row_of("view"), +1) && s.view == VIEW_TOPDOWN);
     /* left of the first: last */
-    CHECK(settings_step(&s, row_of("view"), -1) && s.view == VIEW_SIDE);
+    CHECK(settings_step(&s, row_of("view"), -1) && s.view == VIEW_WORLD);
 }
 
 TEST(step_moves_a_number_to_the_next_multiple) {

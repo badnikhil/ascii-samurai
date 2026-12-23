@@ -105,17 +105,37 @@ TEST(zoom_key_cycles_default_wide_close) {
     scene_shutdown(&scene);
 }
 
-TEST(view_key_switches_to_the_other_view_and_back) {
+TEST(view_key_goes_through_all_three_views) {
     Scene scene;
     REQUIRE(scene_init(&scene, &TEST_CONFIG));
     press(&scene, ACT_VIEW);
     CHECK_INT(scene.view, VIEW_SIDE);
+    press(&scene, ACT_VIEW);
+    CHECK_INT(scene.view, VIEW_WORLD);
     press(&scene, ACT_VIEW);
     CHECK_INT(scene.view, VIEW_TOPDOWN);
     scene_shutdown(&scene);
 }
 
 /* the map shows the whole ground whatever the view and the zoom, and closing it brings both back */
+TEST(card_without_the_world_view_shows_the_other_two) {
+    Scene scene;
+    SceneConfig config = TEST_CONFIG;
+    config.view = VIEW_WORLD;
+    REQUIRE(scene_init(&scene, &config));
+    CHECK(scene_is_world_view(&scene));
+    scene_give_up_world_view(&scene);
+    static const ViewKind SHOWN[] = { VIEW_SIDE, VIEW_TOPDOWN, VIEW_SIDE };
+    CHECK_INT(scene.view, VIEW_TOPDOWN);
+    for (int32_t i = 0; i < 3; i++) {
+        press(&scene, ACT_VIEW);
+        CHECK_INT(scene.view, SHOWN[i]);
+    }
+    scene_set_display(&scene, VIEW_WORLD, CELLS_PER_METRE); /* the menu asks for it */
+    CHECK_INT(scene.view, VIEW_TOPDOWN);
+    scene_shutdown(&scene);
+}
+
 TEST_F(ScriptedRun, map_key_shows_the_whole_ground_and_back) {
     Scene *scene = &fixture->scene;
     ViewOut *out = &fixture->out;
@@ -145,6 +165,7 @@ TEST(on_the_island_she_starts_at_home_on_dry_ground_and_can_walk) {
     CHECK_NEAR(marker->pos.x, ISLAND_HOME_X_M, 0.0);
     CHECK_NEAR(marker->pos.y, ISLAND_HOME_Y_M, 0.0);
     CHECK(marker->pos.z > terrain->sea_level_m + 1);
+    CHECK(!sim_atmosphere(&scene.sim)->is_held); /* the island has weather */
     const Input north = { .move = { 0, 1 }, .aim = { 0, 1 } };
     const int32_t seconds = test_part(60);
     for (int32_t i = 0; i < seconds * SIM_HZ; i++) {

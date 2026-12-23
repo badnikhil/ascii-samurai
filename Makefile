@@ -26,7 +26,7 @@ RELEASE = -O2 -fvect-cost-model=dynamic -fno-trapping-math -fno-math-errno -fali
 # no-sanitize-recover: an undefined-behaviour report ends the process with an error, like an
 # address report does; by default it only prints and the run goes on to "test ok"
 DEBUG   = -O0 -g -fsanitize=address,undefined -fno-sanitize-recover=all
-ATLAS   = $(patsubst %,assets/atlas_%.raw,2x4 3x6 4x8 6x12 12x24)
+ATLAS   = $(patsubst %,assets/atlas_%.raw,2x4 3x6 4x8 6x12 12x24 24x48)
 NVIDIA  = __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia
 RUN     = nice -n 19
 LSAN    = LSAN_OPTIONS=suppressions=tests/lsan.supp:print_suppressions=0

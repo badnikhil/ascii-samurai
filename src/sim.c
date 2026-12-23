@@ -7,6 +7,7 @@
 #include "grass_bodies.h"
 #include "grass_trail.h"
 #include "grass_wind.h"
+#include "hero_distance.h"
 #include "physics_constants.h"
 #include "rng.h"
 
@@ -19,6 +20,7 @@
 #define HERO_LEG_RADIUS_M 0.06f  /* the calf */
 #define HERO_HIPS_RADIUS_M 0.17f /* and the thighs under them */
 enum { HERO_GRASS_PARTS = SIDE_COUNT + 1, HERO_TREADS = 2 * SIDE_COUNT };
+#define PERCENT 100.0f
 #define HERO_RUNS_ABOVE_MPS 2.0f
 #define LEG_AHEAD_S 0.5f /* a step of hers: so far ahead she has not trodden yet */
 #define ON_TERRAIN_M 0.01f
@@ -28,8 +30,9 @@ enum { HERO_GRASS_PARTS = SIDE_COUNT + 1, HERO_TREADS = 2 * SIDE_COUNT };
 #define ROLLING_RESISTANCE_PER_M 0.07f
 enum { GRASS_LENGTHS = UINT8_MAX + 1 }; /* the values of the field of lengths, cm */
 
+static void settle_weather(Sim *sim);
+static void sky_of_moment(Sim *sim);
 static GroundRect ground_extent_of(const Terrain *terrain);
-static Input with_step_into_cut(const Sim *sim, const Input *in);
 static void hero_apply_throw(Sim *sim, const Input *in);
 static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surface);
 static float grass_before(const Grass *grass, const Entity *hero);
@@ -68,12 +71,16 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     /*  1 clock and calendar */
     clock_init(&sim->clock);
     /*  2 sky */
-    sim->sky = sky_light_at(&sim->clock);
     stars_init(&sim->stars, config->seed);
     /*  3 atmosphere, clouds */
+    atmosphere_init(&sim->atmosphere,
+                    &(AtmosphereConfig){ rng_stream_seed(config->seed, RNG_STREAM_ATMOSPHERE),
+                                         (float)config->rain_pct / PERCENT },
+                    clock_calendar_day(&sim->clock));
+    sky_of_moment(sim);
     /*  4 wind field */
     wind_init(&sim->wind, rng_stream_seed(config->seed, RNG_STREAM_WIND), activity_centre(sim),
-              clock_calendar_day(&sim->clock));
+              sim->atmosphere.wind_mean_mps);
     /*  5 agents decide */
     hero_init(&sim->hero);
     /*  6 bodies */
@@ -168,17 +175,17 @@ void sim_place_hero(Sim *sim, Vec2 at_m) {
 void sim_step(Sim *sim, const Input *in) {
     /*  1 clock and calendar */
     clock_step(&sim->clock);
-    /*  2 sky */
-    sim->sky = sky_light_at(&sim->clock);
+    /*  2 sky: under the clouds, so after them */
     /*  3 atmosphere, clouds */
+    atmosphere_step(&sim->atmosphere, clock_calendar_day(&sim->clock), SIM_DT_S);
+    sky_of_moment(sim);
     /*  4 wind field */
-    wind_step(&sim->wind, activity_centre(sim), clock_calendar_day(&sim->clock), SIM_DT_S);
+    wind_step(&sim->wind, activity_centre(sim), sim->atmosphere.wind_mean_mps, SIM_DT_S);
     /*  5 agents decide */
     const SurfaceQuery surface = surface_uniform(&SURFACE_SHORT_GRASS);
     hero_apply_throw(sim, in); /* before the new step: with the speed she really has */
-    hero_sword_step(&sim->sword, in, sim->gait.running, SIM_DT_S); /* she may step into a cut */
-    const Input hers = with_step_into_cut(sim, in);
-    const Entity hero_before = hero_apply_input(sim, &hers, &surface);
+    hero_sword_step(&sim->sword, in, sim->gait.running, SIM_DT_S);
+    const Entity hero_before = hero_apply_input(sim, in, &surface);
     /*  6 bodies */
     world_step(&sim->world, &sim->terrain, &sim->colliders, SIM_DT_S);
     hero_carry_body(sim);
@@ -192,7 +199,8 @@ void sim_step(Sim *sim, const Input *in) {
         const HeroMotion motion = sim_hero_motion(sim);
         sim->gait.stance = hero_sword_stance(&sim->sword);
         hero_gait_step(&sim->gait, &motion, &sim->terrain, SIM_DT_S);
-        hero_sword_hold(&sim->sword, &sim->gait.body, &sim->terrain, SIM_DT_S);
+        const SwordSurroundings near = { &sim->terrain, &sim->colliders, &sim->bodies };
+        hero_sword_hold(&sim->sword, &sim->gait.body, &near, SIM_DT_S);
         hero_cloth_step(&sim->outfit, &sim->gait.body, &sim->wind, &sim->terrain, SIM_DT_S);
     }
     /*  8 vegetation */
@@ -212,7 +220,16 @@ void sim_step(Sim *sim, const Input *in) {
 
 void sim_set_calendar(Sim *sim, int32_t day_of_year, double day_s) {
     clock_set_calendar(&sim->clock, day_of_year, day_s);
-    sim->sky = sky_light_at(&sim->clock);
+    settle_weather(sim);
+}
+
+void sim_set_rain_pct(Sim *sim, int32_t rain_pct) {
+    atmosphere_set_rain_share(&sim->atmosphere, (float)rain_pct / PERCENT);
+}
+
+void sim_hold_weather(Sim *sim, Regime regime) {
+    atmosphere_hold(&sim->atmosphere, regime);
+    settle_weather(sim);
 }
 
 uint32_t sim_hash(const Sim *sim) {
@@ -223,8 +240,9 @@ uint32_t sim_hash(const Sim *sim) {
         biomes_hash(&sim->biomes),
         /*  1 clock and calendar */
         clock_hash(&sim->clock),
-        /*  2 sky: worked out from the clock and the seed alone */
+        /*  2 sky: worked out from the clock, the seed and the clouds alone */
         /*  3 atmosphere, clouds */
+        atmosphere_hash(&sim->atmosphere),
         /*  4 wind field */
         wind_hash(&sim->wind),
         /*  5 agents decide */
@@ -274,11 +292,29 @@ const SkyLight *sim_sky(const Sim *sim) {
     return &sim->sky;
 }
 
+const Atmosphere *sim_atmosphere(const Sim *sim) {
+    return &sim->atmosphere;
+}
+
 HeroMotion sim_hero_motion(const Sim *sim) {
     if (sim->hero_entity == SIM_NO_HERO) {
         return (HeroMotion){ 0 };
     }
     return hero_motion(&sim->hero, &sim->world.ents[sim->hero_entity]);
+}
+
+/* a wind that follows the weather starts anew, for it would take a minute to get there */
+static void settle_weather(Sim *sim) {
+    atmosphere_settle(&sim->atmosphere, clock_calendar_day(&sim->clock));
+    sky_of_moment(sim);
+    if (!sim->wind.mean_is_held) {
+        wind_init(&sim->wind, sim->wind.seed, activity_centre(sim), sim->atmosphere.wind_mean_mps);
+    }
+}
+
+static void sky_of_moment(Sim *sim) {
+    const SkyLight clear = sky_light_at(&sim->clock);
+    sim->sky = sky_light_under_clouds(&clear, sim->atmosphere.cloud_cover);
 }
 
 /* a metre per post, from the world origin, rounded up to whole tiles */
@@ -295,22 +331,12 @@ static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *su
     }
     Entity *hero = &sim->world.ents[sim->hero_entity];
     const float grass_m = stands_on_terrain(sim, hero) ? grass_before(&sim->grass, hero) : 0;
-    hero_step_control(&sim->hero, hero, in,
+    const Swordswoman she = { &sim->hero, &sim->sword, hero };
+    const EntitySurroundings around = { &sim->terrain, &sim->colliders };
+    const Input hers = hero_keep_distance(&she, &around, in);
+    hero_step_control(&sim->hero, hero, &hers,
                       &(HeroFooting){ &sim->terrain, surface, SIM_DT_S, grass_m });
     return *hero;
-}
-
-/* a cut from standing comes with half a step forward */
-static Input with_step_into_cut(const Sim *sim, const Input *in) {
-    Input hers = *in;
-    const float share = hero_sword_step_forward(&sim->sword);
-    const bool stands = vec2_len(in->move) == 0 && !sim->gait.airborne;
-    if (share > 0 && stands) {
-        const float facing_rad = sim->gait.facing_rad;
-        hers.move = (Vec2){ share * cosf(facing_rad), share * sinf(facing_rad) };
-        hers.held[ACT_RUN] = false; /* half a pace, whatever key is held */
-    }
-    return hers;
 }
 
 /* How high it stands where her legs go next, m: under her she has trodden it down already. On a

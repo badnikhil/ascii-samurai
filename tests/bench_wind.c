@@ -18,6 +18,7 @@
 #define SCREEN_CPM 16.0f
 
 static const Vec2 CENTRE_M = { 48.0f, 64.0f };
+static const Vec2 HELD = { 0, 0 }; /* the mean is held, what the weather asks for has no say */
 static const Vec2 GROUND_CORNER_M = { 16.0f, 40.0f };
 static const Vec2 GALE_MPS = { 14.0f, 9.0f };
 
@@ -29,7 +30,7 @@ BENCH(wind_step, "wind_step 80x80 (gale)", BENCH_PART, STEP_BUDGET_US) {
     WindField *wind = new_gale();
     while (wind && bench_next_frame(bench)) {
         bench_begin(bench);
-        wind_step(wind, CENTRE_M, 0, SIM_DT_S);
+        wind_step(wind, CENTRE_M, HELD, SIM_DT_S);
         bench_end(bench);
     }
     free(wind);
@@ -40,7 +41,7 @@ BENCH(wind_init, "wind_init (whole pattern)", BENCH_OFF_FRAME, BENCH_NO_BUDGET) 
     WindField *wind = new_gale();
     while (wind && bench_next_frame(bench)) {
         bench_begin(bench);
-        wind_init(wind, SEED, CENTRE_M, 0);
+        wind_init(wind, SEED, CENTRE_M, HELD);
         bench_end(bench);
     }
     free(wind);
@@ -117,7 +118,7 @@ static void time_arrows(Bench *bench, ViewKind kind) {
 static WindField *new_gale(void) {
     WindField *wind = malloc(sizeof *wind);
     if (wind) {
-        wind_init(wind, SEED, CENTRE_M, 0);
+        wind_init(wind, SEED, CENTRE_M, HELD);
         wind_set_mean(wind, GALE_MPS);
     }
     return wind;

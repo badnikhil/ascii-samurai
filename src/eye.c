@@ -20,6 +20,11 @@
 #define COLOUR_NONE_LUX 0.05f
 #define READABLE_COLOUR_MIN 0.6f
 
+/* By eye: the day under a closed sky looks duller than its lux alone would have it, for nothing
+ * glints and no side of things lies in the sun. The part of the light that goes.
+ */
+#define DULL_LIGHT 0.3f
+
 /* An eye that looks into a shadow opens up a little there: of the part of the light that is left
  * in a shadow it sees this power. By eye: with 1 a shadow is 0.15 of what lies in the light at noon
  * and 0.12 under the moon, and reads as a hole. */
@@ -49,6 +54,8 @@ GlrGrade eye_grade(const Eye *eye, const SkyLight *light, NightMode night, ViewK
     const float ln_lux = ln_lux_of(light);
     float exposure = adapted_exposure(ln_lux);
     float colour = colour_seen(ln_lux);
+    const float dullness = colour * (1 - sky_light_open_part(light)); /* none at night */
+    exposure *= 1 - DULL_LIGHT * dullness;
     if (night == NIGHT_READABLE) {
         exposure = fmaxf(exposure, READABLE_EXPOSURE_MIN);
         colour = fmaxf(colour, READABLE_COLOUR_MIN);

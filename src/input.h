@@ -51,7 +51,8 @@ typedef enum {
         KEY_COUNT
 } Key;
 
-/* the same world axes in both views: east and north, whichever way the camera looks */
+/* The same world axes in both flat views: east and north. In the world view they are the screen's:
+ * right and up (scene.c turns them). */
 typedef enum {
     ACT_MOVE_EAST,
     ACT_MOVE_WEST,
@@ -112,6 +113,7 @@ typedef struct {
     Vec2 aim;                 /* unit: the last non-zero move direction; east before any */
     float throw_charge_s;     /* steps ACT_THROW has been held, as seconds; its final value
                                  stays for the step that reports the release */
+    float wheel;              /* the mouse's, clicks forwards since the last step */
     bool held[ACT_COUNT];     /* down during this step */
     bool pressed[ACT_COUNT];  /* went down: true for one step per key-down */
     bool released[ACT_COUNT]; /* went up: true for one step per key-up */
@@ -146,8 +148,9 @@ void input_begin_frame(InputState *state);
 void input_key_down(InputState *state, Key key); /* a repeat of a key already down is ignored */
 void input_key_up(InputState *state, Key key);
 void input_pad_axis(InputState *state, PadAxis axis, float value);
-void input_pad_disconnect(InputState *state);     /* releases the pad's buttons and stick */
-void input_tap(InputState *state, Action action); /* down and up at once: the window's X */
+void input_wheel(InputState *state, float clicks); /* forwards */
+void input_pad_disconnect(InputState *state);      /* releases the pad's buttons and stick */
+void input_tap(InputState *state, Action action);  /* down and up at once: the window's X */
 
 /* For the frame that ends a pause, before its steps: what was pressed while no step ran does
  * nothing any more. Whole taps (a down and its up) are dropped; a key that went down and is still

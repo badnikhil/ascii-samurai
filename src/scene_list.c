@@ -18,6 +18,7 @@
     SCENE(sky) \
     SCENE(shadows) \
     /*  3 atmosphere, clouds */ \
+    SCENE(weather) \
     /*  4 wind field */ \
     SCENE(windtunnel) \
     /*  5 agents decide */ \
@@ -26,6 +27,7 @@
     SCENE(pins) \
     /*  7 hero body */ \
     SCENE(hero) \
+    SCENE(slash) \
     SCENE(bones) \
     /*  8 vegetation */ \
     SCENE(meadow) \
@@ -36,6 +38,7 @@
     /* 13 objects */ \
     /* 14 particles */ \
     /* 15 light sources */ \
+    SCENE(lane) \
     /* 16 camera, views */ \
     /* clang-format on */
 

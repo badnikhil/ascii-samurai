@@ -27,6 +27,12 @@
 #define MOONRISE_DEG 0.53f
 static const Rgbf MOON_HUE = { 1.41f, 0.92f, 0.59f }; /* 4100 K */
 
+/* Kasten and Czeplak (1980), ten years of measurements in Hamburg: clouds that cover the part c of
+ * the sky leave 1 - 0.75 c^3.4 of the light on level ground, and of that 0.3 + 0.7 c^2 comes from
+ * the whole sky; so of the direct part 1 - c^2 is left. */
+#define CLOUD_LOSS 0.75f
+#define CLOUD_LOSS_POWER 3.4f
+
 /* Skylight against the sun's altitude. Up to 5 degrees: the horizontal illuminance table of the
  * Explanatory Supplement to the Astronomical Almanac, less the direct sun; from 20 degrees the
  * IES clear sky, 800 + 15500 sqrt(sin h). Interpolated in the logarithm. The hues are tuned by
@@ -49,6 +55,7 @@ enum { SKY_ROW_COUNT = sizeof SKY_ROWS / sizeof SKY_ROWS[0] };
 static float sun_lux_at(float altitude_deg);
 static void add_sunlit_sky(SkyLight *light, float altitude_deg);
 static float mean_facing(Vec3 direction);
+static Rgbf direct_on_ground(const SkyLight *light);
 
 SkyLight sky_light_at(const SimClock *clock) {
     const double calendar_day = clock_calendar_day(clock);
@@ -68,6 +75,25 @@ SkyLight sky_light_from(Vec3 sun_dir, Vec3 moon_dir, float moon_phase_rad) {
     light.moon_rgb = rgbf_hue(MOON_HUE);
     add_sunlit_sky(&light, sun_altitude_deg);
     light.sky_lux += STARLIGHT_LUX + MOONLIT_SKY_FRACTION * light.moon_lux;
+    return light;
+}
+
+/* What the clouds take from the beams and do not swallow comes down from the sky, each colour by
+ * itself. */
+SkyLight sky_light_under_clouds(const SkyLight *clear, float cloud_cover) {
+    if (cloud_cover <= 0) {
+        return *clear;
+    }
+    const float through = 1 - CLOUD_LOSS * powf(cloud_cover, CLOUD_LOSS_POWER);
+    const Rgbf all = rgbf_add(direct_on_ground(clear), rgbf_scaled(clear->sky_rgb, clear->sky_lux));
+    SkyLight light = *clear;
+    light.cloud_cover = cloud_cover;
+    light.sun_lux *= through * sky_light_open_part(&light);
+    light.moon_lux *= through * sky_light_open_part(&light);
+    const Rgbf from_sky =
+        rgbf_add(rgbf_scaled(all, through), rgbf_scaled(direct_on_ground(&light), -1));
+    light.sky_lux = rgbf_luminance(from_sky);
+    light.sky_rgb = rgbf_hue(from_sky);
     return light;
 }
 
@@ -128,6 +154,12 @@ static void add_sunlit_sky(SkyLight *light, float altitude_deg) {
         (altitude_deg - below->altitude_deg) / (above->altitude_deg - below->altitude_deg), 0, 1);
     light->sky_lux = expf(lerpf(logf(below->lux), logf(above->lux), t));
     light->sky_rgb = rgbf_hue(rgbf_add(rgbf_scaled(below->hue, 1 - t), rgbf_scaled(above->hue, t)));
+}
+
+/* sun and moon on level ground, lux times colour */
+static Rgbf direct_on_ground(const SkyLight *light) {
+    return rgbf_add(rgbf_scaled(light->sun_rgb, light->sun_lux * fmaxf(light->sun_dir.z, 0)),
+                    rgbf_scaled(light->moon_rgb, light->moon_lux * fmaxf(light->moon_dir.z, 0)));
 }
 
 static float mean_facing(Vec3 direction) {

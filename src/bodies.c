@@ -113,6 +113,15 @@ void bodies_carry(Bodies *b, BodyId id, Vec3 from, Vec3 to, float dt_s) {
     b->vel_z[id] = (to.z - from.z) / dt_s;
 }
 
+void bodies_put_back(Bodies *b, BodyId id, float share) {
+    assert(b && (b->flags[id] & BODY_ALIVE) && share >= 0 && share <= 1);
+    const Vec3 at = bodies_pos_at(b, id, share);
+    b->pos_x[id] = at.x;
+    b->pos_y[id] = at.y;
+    b->pos_z[id] = at.z;
+    body_wake(b, id);
+}
+
 /* ponytail: looks at every body; ask the grid when things fall over by the hundred */
 void bodies_wake_near(Bodies *b, Vec2 at, float radius_m) {
     for (BodyId id = 0; id < b->slot_end; id++) {
@@ -145,7 +154,8 @@ int32_t bodies_proxies(const Bodies *b, BodyProxy *out, int32_t max, BodyId with
 }
 
 /* the order of the awake and free lists too: it decides the order of the impacts and which slot
- * the next body gets; and what each contact carried. Not prev_*: only drawing reads it. */
+ * the next body gets; and what each contact carried. Not prev_*: a step writes it before anything
+ * reads it. */
 uint32_t bodies_hash(const Bodies *b) {
     uint32_t hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, &b->capacity, sizeof b->capacity);
     hash = fnv1a_bytes(hash, &b->slot_end, sizeof b->slot_end);

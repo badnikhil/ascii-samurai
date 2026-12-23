@@ -32,14 +32,14 @@ TEST(meadow_grass_leans_further_in_a_stronger_wind_and_turns_with_it) {
 }
 
 /* she has a grid of her own over the blades', and they must still be in front of her legs */
-TEST(tall_grass_hides_a_part_of_her_in_both_views) {
+TEST(tall_grass_hides_a_part_of_her_in_both_flat_views) {
     Scene scene;
     ViewOut out;
     const SceneConfig config = { scene_find("meadow"), { .seed = 7 }, VIEW_TOPDOWN, 16 };
     REQUIRE(scene_init(&scene, &config));
     REQUIRE(view_out_init(&out, 320, 90));
     sim_place_hero(&scene.sim, scene.def->places[1].at_m); /* the tall grass */
-    for (int32_t view = 0; view < VIEW_KIND_COUNT; view++) {
+    for (int32_t view = 0; view <= VIEW_SIDE; view++) {
         scene.view = (ViewKind)view;
         camera_come_to_rest(&scene.camera, scene.view, 0);
         const int32_t whole = ink_of_her(&scene, false, &out);

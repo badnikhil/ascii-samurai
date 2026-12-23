@@ -1,7 +1,6 @@
 /* scene shadows: posts, stones, a wall and a hill on a bare patch of a meadow, to watch their
  * shadows through the day. */
 #include "grass_sow.h"
-#include "ground.h"
 #include "scene_list.h"
 
 #define START_X_M 72.0f
@@ -44,7 +43,6 @@ static const PropSpec PROPS[] = {
 };
 
 static void setup(Sim *sim);
-static void clear_grass(Sim *sim, Vec2 min, Vec2 max);
 static Shape prop_shape(const PropSpec *prop, Vec3 foot);
 static void on_key(Sim *sim, int32_t key);
 
@@ -66,7 +64,7 @@ static void setup(Sim *sim) {
         terrain_add_hill(&sim->terrain, HILLS[i].centre_m, HILLS[i].height_m, HILLS[i].radius_m);
     }
     grass_sow(&sim->grass, sim_land(sim));
-    clear_grass(sim, (Vec2){ START_X_M - BARE_WEST_M, START_Y_M - BARE_SOUTH_M },
+    grass_clear(&sim->grass, (Vec2){ START_X_M - BARE_WEST_M, START_Y_M - BARE_SOUTH_M },
                 (Vec2){ START_X_M + BARE_EAST_M, START_Y_M + BARE_NORTH_M });
     for (size_t i = 0; i < sizeof PROPS / sizeof PROPS[0]; i++) {
         Vec3 foot = { START_X_M + PROPS[i].offset_m.x, START_Y_M + PROPS[i].offset_m.y, 0 };
@@ -76,16 +74,6 @@ static void setup(Sim *sim) {
                            PROPS[i].kind == PROP_BALL ? &SURFACE_STONE : &SURFACE_WOOD);
     }
     sim_set_calendar(sim, SOLSTICE_DAY, START_HOUR * CLOCK_HOUR_S);
-}
-
-static void clear_grass(Sim *sim, Vec2 min, Vec2 max) {
-    const GroundRect rect = ground_prepare_write(&sim->ground, ground_rect_covering(min, max));
-    for (int32_t iy = rect.iy0; iy < rect.iy1; iy++) {
-        for (int32_t ix = rect.ix0; ix < rect.ix1; ix++) {
-            grass_make_bare(&sim->grass, ground_index(&sim->ground, ix, iy));
-        }
-    }
-    grass_fields_changed(&sim->grass);
 }
 
 static Shape prop_shape(const PropSpec *prop, Vec3 foot) {

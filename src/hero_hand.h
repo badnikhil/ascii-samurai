@@ -1,0 +1,24 @@
+/* hero_hand: her hands with their fingers. The skeleton ends in one line from the wrist to the
+ * finger tips; which way the palm looks and how the fingers bend is worked out here, for the
+ * picture only: half open when the arm swings, closed round what she holds. */
+#ifndef HERO_HAND_H
+#define HERO_HAND_H
+#include "hero_form.h"
+
+typedef struct { /* what a hand is at, as far as `weight` 0..1 */
+    Vec3 at;     /* the middle of the fist */
+    Vec3 way;    /* unit: along the handle, to the side of the thumb */
+    float weight;
+} HandGrip;
+
+typedef struct {
+    Vec3 elbow, wrist, tip;
+    const BodyAxes *chest;
+    HandGrip grip;
+} HandPose;
+
+void hero_hand_cut(int32_t side);
+void hero_hand_put(FormFitting *fit, int32_t side, const HandPose *pose);
+/* from the wrist: axes.fwd to the fingers, axes.up out of the palm */
+FormFrame hero_hand_frame(int32_t side, const HandPose *pose);
+#endif

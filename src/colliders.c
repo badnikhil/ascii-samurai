@@ -145,7 +145,8 @@ static bool shape_is_sound(const Shape *s) {
 static bool surface_is_sound(const SurfaceProps *surface) {
     return surface->restitution >= 0 && surface->restitution <= 1 && surface->friction >= 0 &&
            isfinite(surface->friction) && surface->rolling_resistance >= 0 &&
-           isfinite(surface->rolling_resistance);
+           isfinite(surface->rolling_resistance) && surface->cut_j_per_m2 >= 0 &&
+           isfinite(surface->cut_j_per_m2);
 }
 
 static CellSpan cells_of(const Shape *s) {
@@ -165,7 +166,8 @@ static uint32_t collider_hash(uint32_t hash, ColliderId id, const Collider *item
                             s->round_ends ? 1.0f : 0.0f,
                             item->surface.friction,
                             item->surface.restitution,
-                            item->surface.rolling_resistance };
+                            item->surface.rolling_resistance,
+                            item->surface.cut_j_per_m2 };
     hash = fnv1a_bytes(hash, &id, sizeof id);
     return fnv1a_bytes(hash, state, sizeof state);
 }

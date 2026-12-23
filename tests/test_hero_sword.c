@@ -476,7 +476,8 @@ TEST_F(Fencer, ground_lifts_a_hilt_that_is_close_by_her_shoulder) {
         for (int32_t k = 0; k < JOINT_COUNT; k++) {
             body.joint[k].z -= LOWER_M;
         }
-        hero_sword_hold(&sword, &body, &fixture->sim.terrain, SIM_DT_S);
+        hero_sword_hold(&sword, &body, &(SwordSurroundings){ .terrain = &fixture->sim.terrain },
+                        SIM_DT_S);
         deepest_m = fmaxf(deepest_m, -sword.sweep.tip.z);
     }
     CHECK(deepest_m < 0.001f);

@@ -1,0 +1,791 @@
+#include "glr_look.h"
+
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "glr_gl.h"
+
+#define SHADER_CHARS 40000
+#define PATH_CHARS 64
+#define SHADOW_TEXELS 2048
+#define SHADOW_NEAR_M 5.5f /* half the breadth of the sharp shadow map */
+#define SHADOW_FAR_M 80.0f
+#define SHADOW_DEEP_M 160.0f /* half its depth */
+#define GLOW_SCALE 4         /* the glow is that much coarser than the picture */
+#define GLOW_MIPS 6
+#define LETTER_W 24
+#define LETTER_H 48
+#define VERTICES_PER_LETTER 6
+#define VERTICES_PER_BLADE 6
+#define BLADES_ON_A_TILE 1200.0f /* at full cover */
+#define BLADE_WIDE_M 0.0048f     /* half of one */
+#define ALL_BLADES_M 8.0f        /* a picture higher than this has fewer and broader ones */
+#define SEEDS 420
+#define RING_SQUARES 64 /* as in land.glsl */
+#define RINGS 7
+#define RING_CELL_M 0.5f /* of the innermost ring */
+#define FIRST_UNIT 24    /* the flat views keep theirs, below */
+
+/* numbers of the headers that the shaders use too, by the same names */
+#define SHARED(name) "#define " #name " " GLSL_INT(name) "\n"
+/* clang-format off */
+#define SHARED_NUMBERS                                                                             \
+    SHARED(LOOK_SPHERES) SHARED(LOOK_GUST_BINS) SHARED(LOOK_LAMPS) SHARED(LOOK_FRONT_M)            \
+    SHARED(LOOK_SEED_BOX_M) SHARED(LOOK_LEAN_MAX_RAD) SHARED(ORBIT_NEAR_M)
+/* clang-format on */
+
+enum {
+    UNIT_GLYPHS,
+    UNIT_HEIGHT,
+    UNIT_TUFT_MAP,
+    UNIT_TUFT_NEAR,
+    UNIT_LEAN,
+    UNIT_WIND,
+    UNIT_SHADOW_NEAR,
+    UNIT_SHADOW_FAR,
+    UNIT_PICTURE,
+    UNIT_GLOW,
+    UNIT_CELLS,
+    UNIT_COUNT
+};
+static const char *const SAMPLERS[UNIT_COUNT] = {
+    "uGlyphs",     "uHeight",    "uTuftMap", "uTuftNear", "uLean",  "uWind",
+    "uShadowNear", "uShadowFar", "uPicture", "uGlow",     "uCells",
+};
+
+typedef enum {
+    PROGRAM_MESH,
+    PROGRAM_LETTERS,
+    PROGRAM_THINGS,
+    PROGRAM_LAND,
+    PROGRAM_SEA,
+    PROGRAM_GRASS,
+    PROGRAM_SEEDS,
+    PROGRAM_GLOW,
+    PROGRAM_DEVELOP,
+    PROGRAM_OVERLAY,
+    PROGRAM_COUNT
+} ProgramId;
+static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",    "letters", "things", "land",
+                                                     "sea",     "grass",   "seeds",  "glow",
+                                                     "develop", "overlay" };
+
+typedef struct {
+    int32_t samples;    /* per pixel */
+    float blades, wide; /* how many of the blades of grass, and how much wider these are */
+} LookWork;
+static const LookWork FULL = { 4, 1, 1 }, LIGHT = { 2, 0.36f, 1.45f };
+
+typedef enum { PASS_PICTURE, PASS_SHADOW_NEAR, PASS_SHADOW_FAR, PASS_OUTLINE } LookPass;
+
+typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out as std140 does */
+    Mat4 to_screen, to_shadow[2];
+    Vec4 eye, right, up, fwd, origin, her, to_light, direct, sky, horizon, zenith, glow, to_sun;
+    Vec4 awake, map, wind, screen;
+    Vec4 spheres[LOOK_SPHERES];
+    int32_t counts[4];
+    Vec4 gusts;
+    float over_mean[LOOK_GUST_BINS];
+    Vec4 lamps[LOOK_LAMPS], wave, pond, lit, shade, air;
+} FrameBlock;
+
+typedef struct { /* a mesh on the card */
+    GLuint vertices, indices, letters, mesh_vao, letter_vao;
+    uint32_t *sent; /* owned: the indices there. Hers never change, and they are a third of her */
+    int32_t sent_count, sent_max;
+} MeshBuffers;
+
+static struct {
+    bool is_on;
+    int32_t width, height, text_cols, text_rows;
+    const LookWork *work;
+    GLuint program[PROGRAM_COUNT];
+    GLuint texture[UNIT_COUNT];
+    GLuint shadow_fbo[2], samples_fbo, samples_colour, samples_depth, picture_fbo, glow_fbo;
+    GLuint frame_buffer, empty_vao, grass_vao, tiles;
+    MeshBuffers hero, things, set;
+    void (*set_from)(LookSet *set); /* whose set the card has */
+    const float *height_from;       /* the terrain that uHeight holds */
+    uint32_t map_hash;
+    bool has_map;
+} L;
+
+static bool programs_init(void);
+static bool bind_block(GLuint program);
+static bool read_shader(const char *name, char *out, size_t size);
+static GLuint program_from(const char *common, const char *ramp, const char *stuff,
+                           const char *body);
+static bool glyphs_init(void);
+static void textures_init(void);
+static bool targets_init(void);
+static bool fbo_is_whole(const char *name);
+static void buffers_init(void);
+static void mesh_buffers_init(MeshBuffers *buffers);
+static void flat_texture(int32_t unit, GLint filter);
+static void upload(const LookScene *look, const GlrLayer *text);
+static void upload_block(const LookScene *look);
+static void add_wind(FrameBlock *block, const LookScene *look);
+static void add_set(FrameBlock *block, const LookScene *look);
+static Mat4 shadow_matrix(const LookScene *look, float half_m);
+static void upload_land(const LookScene *look);
+static void upload_mesh(MeshBuffers *buffers, const SolidMesh *mesh);
+static bool is_sent(MeshBuffers *buffers, const SolidMesh *mesh);
+static void draw_shadows(const LookScene *look);
+static void draw_picture(const LookScene *look);
+static void draw_land(const LookScene *look, LookPass pass);
+static void draw_bodies(const LookScene *look, LookPass pass);
+static void draw_mesh(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from, LookPass pass);
+static void draw_all_letters(const LookScene *look);
+static void draw_things(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from);
+static void set_mirror(bool is_on);
+static void draw_letters(const LookScene *look, const MeshBuffers *buffers, const SolidMesh *mesh);
+static void draw_grass(const LookScene *look);
+static void develop(const GlrLayer *text, GlrTarget target);
+static void use(ProgramId id, LookPass pass);
+static GLint place_of(ProgramId id, const char *name);
+static bool is_off(const LookScene *look, uint32_t trick);
+
+bool glr_look_init(const GlrLookConfig *config) {
+    memset(&L, 0, sizeof L);
+    L.is_on = true;
+    L.width = config->width;
+    L.height = config->height;
+    L.text_cols = config->text_cols;
+    L.text_rows = config->text_rows;
+    L.work = config->detail == DETAIL_LIGHT ? &LIGHT : &FULL;
+    glGenTextures(UNIT_COUNT, L.texture);
+    textures_init();
+    buffers_init();
+    if (!glyphs_init() || !targets_init() || !programs_init() || !glr_gl_ok("the 3D picture")) {
+        glr_look_shutdown();
+        return false;
+    }
+    return true;
+}
+
+void glr_look_draw(const LookScene *look, const GlrLayer *text, GlrTarget target) {
+    for (int32_t i = 0; i < UNIT_COUNT; i++) {
+        glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + (GLenum)i);
+        glBindTexture(i == UNIT_GLYPHS ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_2D, L.texture[i]);
+    }
+    upload(look, text);
+    glBindBufferBase(GL_UNIFORM_BUFFER, 0, L.frame_buffer);
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LEQUAL);
+    draw_shadows(look);
+    draw_picture(look);
+    glDisable(GL_DEPTH_TEST);
+    develop(text, target);
+    glClearColor(0, 0, 0, 1); /* what is beside the flat views */
+}
+
+void glr_look_shutdown(void) {
+    if (!L.is_on) {
+        return;
+    }
+    for (int32_t i = 0; i < PROGRAM_COUNT; i++) {
+        glDeleteProgram(L.program[i]);
+    }
+    glDeleteTextures(UNIT_COUNT, L.texture);
+    const GLuint fbos[] = { L.shadow_fbo[0], L.shadow_fbo[1], L.samples_fbo, L.picture_fbo,
+                            L.glow_fbo };
+    glDeleteFramebuffers(sizeof fbos / sizeof fbos[0], fbos);
+    const GLuint renderbuffers[] = { L.samples_colour, L.samples_depth };
+    glDeleteRenderbuffers(2, renderbuffers);
+    const GLuint buffers[] = { L.frame_buffer,   L.tiles,          L.hero.vertices,
+                               L.hero.indices,   L.hero.letters,   L.things.vertices,
+                               L.things.indices, L.things.letters, L.set.vertices,
+                               L.set.indices,    L.set.letters };
+    glDeleteBuffers(sizeof buffers / sizeof buffers[0], buffers);
+    const GLuint vaos[] = { L.empty_vao,       L.grass_vao,       L.hero.mesh_vao,
+                            L.hero.letter_vao, L.things.mesh_vao, L.things.letter_vao,
+                            L.set.mesh_vao,    L.set.letter_vao };
+    glDeleteVertexArrays(sizeof vaos / sizeof vaos[0], vaos);
+    free(L.hero.sent);
+    free(L.things.sent);
+    free(L.set.sent);
+    memset(&L, 0, sizeof L);
+}
+
+static bool programs_init(void) {
+    char *text = malloc(4 * SHADER_CHARS);
+    if (!text) {
+        return false;
+    }
+    char *common = text, *ramp = text + SHADER_CHARS, *stuff = ramp + SHADER_CHARS;
+    char *body = stuff + SHADER_CHARS;
+    bool ok = read_shader("common", common, SHADER_CHARS) &&
+              read_shader("letter_ramp", ramp, SHADER_CHARS) &&
+              read_shader("stuff", stuff, SHADER_CHARS);
+    for (int32_t i = 0; i < PROGRAM_COUNT && ok; i++) {
+        ok = read_shader(PROGRAMS[i], body, SHADER_CHARS);
+        L.program[i] = ok ? program_from(common, ramp, stuff, body) : 0;
+        if (!L.program[i]) {
+            fprintf(stderr, "look: the shader %s does not work\n", PROGRAMS[i]);
+            ok = false;
+            break;
+        }
+        glUseProgram(L.program[i]);
+        ok = bind_block(L.program[i]);
+        for (int32_t unit = 0; unit < UNIT_COUNT; unit++) {
+            glUniform1i(glGetUniformLocation(L.program[i], SAMPLERS[unit]), FIRST_UNIT + unit);
+        }
+    }
+    free(text);
+    return ok;
+}
+
+static bool bind_block(GLuint program) {
+    const GLuint block = glGetUniformBlockIndex(program, "Frame");
+    if (block == GL_INVALID_INDEX) { /* a program that reads nothing of it */
+        return true;
+    }
+    glUniformBlockBinding(program, block, 0);
+    GLint size = 0;
+    glGetActiveUniformBlockiv(program, block, GL_UNIFORM_BLOCK_DATA_SIZE, &size);
+    if (size != (GLint)sizeof(FrameBlock)) { /* or it would read all that follows wrongly */
+        fprintf(stderr, "look: Frame has %d bytes in common.glsl and %d in glr_look.c\n", size,
+                (int)sizeof(FrameBlock));
+        return false;
+    }
+    return true;
+}
+
+static bool read_shader(const char *name, char *out, size_t size) {
+    char path[PATH_CHARS];
+    snprintf(path, sizeof path, "assets/look/%s.glsl", name);
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        fprintf(stderr, "look: missing %s\n", path);
+        return false;
+    }
+    const size_t n = fread(out, 1, size - 1, f);
+    out[n] = '\0';
+    const bool ok = !ferror(f) && n < size - 1;
+    fclose(f);
+    return ok;
+}
+
+static GLuint program_from(const char *common, const char *ramp, const char *stuff,
+                           const char *body) {
+    static const char *const STAGES[2] = {
+        "#version 330 core\n#define VERTEX\n#define fwidth(x) 0.1\n" SHARED_NUMBERS,
+        "#version 330 core\n" SHARED_NUMBERS
+    };
+    char *source[2];
+    const size_t size = 4 * SHADER_CHARS;
+    for (int32_t i = 0; i < 2; i++) {
+        source[i] = malloc(size);
+        if (source[i]) {
+            snprintf(source[i], size, "%s%s\n%s\n%s\n%s", STAGES[i], common, ramp, stuff, body);
+        }
+    }
+    const GLuint program = source[0] && source[1] ? glr_program_link(source[0], source[1]) : 0;
+    free(source[0]);
+    free(source[1]);
+    return program;
+}
+
+/* the glyphs as a stack of pictures with their smaller versions, so that a far letter is grey and
+ * not a dance of pixels */
+static bool glyphs_init(void) {
+    Atlas atlas;
+    char path[PATH_CHARS];
+    atlas_path(LETTER_W, LETTER_H, path, sizeof path);
+    if (!atlas_load(&atlas, path)) {
+        return false;
+    }
+    glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_GLYPHS);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, L.texture[UNIT_GLYPHS]);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_R8, LETTER_W, LETTER_H, GLYPH_COUNT, 0, GL_RED,
+                 GL_UNSIGNED_BYTE, atlas.bits);
+    glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    atlas_free(&atlas);
+    return true;
+}
+
+static void textures_init(void) {
+    flat_texture(UNIT_HEIGHT, GL_LINEAR);
+    flat_texture(UNIT_TUFT_MAP, GL_NEAREST);
+    flat_texture(UNIT_TUFT_NEAR, GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, 0, GL_RGBA,
+                 GL_UNSIGNED_BYTE, NULL);
+    flat_texture(UNIT_LEAN, GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RG16_SNORM, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, 0, GL_RG,
+                 GL_SHORT, NULL);
+    flat_texture(UNIT_WIND, GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RG32F, WIND_NODES, WIND_NODES, 0, GL_RG, GL_FLOAT, NULL);
+    flat_texture(UNIT_CELLS, GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, L.text_cols, L.text_rows, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                 NULL);
+    for (int32_t i = 0; i < 2; i++) {
+        flat_texture(UNIT_SHADOW_NEAR + i, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32F, SHADOW_TEXELS, SHADOW_TEXELS, 0,
+                     GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
+    }
+    flat_texture(UNIT_PICTURE, GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R11F_G11F_B10F, L.width, L.height, 0, GL_RGB, GL_FLOAT, NULL);
+    flat_texture(UNIT_GLOW, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, GLOW_MIPS);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R11F_G11F_B10F, L.width / GLOW_SCALE, L.height / GLOW_SCALE,
+                 0, GL_RGB, GL_FLOAT, NULL);
+    glGenerateMipmap(GL_TEXTURE_2D);
+}
+
+static void flat_texture(int32_t unit, GLint filter) {
+    glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + (GLenum)unit);
+    glBindTexture(GL_TEXTURE_2D, L.texture[unit]);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+}
+
+static bool targets_init(void) {
+    glGenFramebuffers(2, L.shadow_fbo);
+    for (int32_t i = 0; i < 2; i++) {
+        glBindFramebuffer(GL_FRAMEBUFFER, L.shadow_fbo[i]);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D,
+                               L.texture[UNIT_SHADOW_NEAR + i], 0);
+        glDrawBuffer(GL_NONE);
+        glReadBuffer(GL_NONE);
+        if (!fbo_is_whole("shadow")) {
+            return false;
+        }
+    }
+    glGenFramebuffers(1, &L.samples_fbo);
+    glGenRenderbuffers(1, &L.samples_colour);
+    glGenRenderbuffers(1, &L.samples_depth);
+    glBindFramebuffer(GL_FRAMEBUFFER, L.samples_fbo);
+    glBindRenderbuffer(GL_RENDERBUFFER, L.samples_colour);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, L.work->samples, GL_R11F_G11F_B10F, L.width,
+                                     L.height);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER,
+                              L.samples_colour);
+    glBindRenderbuffer(GL_RENDERBUFFER, L.samples_depth);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, L.work->samples, GL_DEPTH_COMPONENT32F,
+                                     L.width, L.height);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER,
+                              L.samples_depth);
+    if (!fbo_is_whole("samples")) {
+        return false;
+    }
+    glGenFramebuffers(1, &L.picture_fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, L.picture_fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
+                           L.texture[UNIT_PICTURE], 0);
+    if (!fbo_is_whole("picture")) {
+        return false;
+    }
+    glGenFramebuffers(1, &L.glow_fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, L.glow_fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
+                           L.texture[UNIT_GLOW], 0);
+    return fbo_is_whole("glow");
+}
+
+static bool fbo_is_whole(const char *name) {
+    const bool ok = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    if (!ok) {
+        fprintf(stderr, "look: this card has no framebuffer for the %s\n", name);
+    }
+    return ok;
+}
+
+static void buffers_init(void) {
+    glGenVertexArrays(1, &L.empty_vao);
+    glGenBuffers(1, &L.frame_buffer);
+    glGenVertexArrays(1, &L.grass_vao);
+    glGenBuffers(1, &L.tiles);
+    glBindVertexArray(L.grass_vao);
+    glBindBuffer(GL_ARRAY_BUFFER, L.tiles);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(LookTile), NULL);
+    glEnableVertexAttribArray(0);
+    glVertexAttribDivisor(0, 1);
+    mesh_buffers_init(&L.hero);
+    mesh_buffers_init(&L.things);
+    mesh_buffers_init(&L.set);
+    glBindVertexArray(L.empty_vao);
+}
+
+static void mesh_buffers_init(MeshBuffers *buffers) {
+    glGenBuffers(1, &buffers->vertices);
+    glGenBuffers(1, &buffers->indices);
+    glGenBuffers(1, &buffers->letters);
+    glGenVertexArrays(1, &buffers->mesh_vao);
+    glBindVertexArray(buffers->mesh_vao);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffers->indices);
+    glBindBuffer(GL_ARRAY_BUFFER, buffers->vertices);
+    const GLsizei vertex = sizeof(MeshVertex), letter = sizeof(MeshLetter);
+#define FIELD(type, member) (const void *)offsetof(type, member)
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, vertex, FIELD(MeshVertex, pos));
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, vertex, FIELD(MeshVertex, normal));
+    glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, vertex, FIELD(MeshVertex, place));
+    glVertexAttribIPointer(3, 1, GL_UNSIGNED_BYTE, vertex, FIELD(MeshVertex, stuff));
+    for (GLuint i = 0; i < 4; i++) {
+        glEnableVertexAttribArray(i);
+    }
+    glGenVertexArrays(1, &buffers->letter_vao);
+    glBindVertexArray(buffers->letter_vao);
+    glBindBuffer(GL_ARRAY_BUFFER, buffers->letters);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, letter, FIELD(MeshLetter, pos));
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, letter, FIELD(MeshLetter, normal));
+    glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, letter, FIELD(MeshLetter, grain));
+    glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, letter, FIELD(MeshLetter, half_m));
+    glVertexAttribPointer(4, 2, GL_FLOAT, GL_FALSE, letter, FIELD(MeshLetter, place));
+    glVertexAttribIPointer(5, 1, GL_UNSIGNED_INT, letter, FIELD(MeshLetter, seed));
+    glVertexAttribIPointer(6, 1, GL_UNSIGNED_BYTE, letter, FIELD(MeshLetter, stuff));
+#undef FIELD
+    for (GLuint i = 0; i < 7; i++) {
+        glEnableVertexAttribArray(i);
+        glVertexAttribDivisor(i, 1);
+    }
+}
+
+static void upload(const LookScene *look, const GlrLayer *text) {
+    upload_block(look);
+    upload_land(look);
+    glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_TUFT_NEAR);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, GL_RGBA,
+                    GL_UNSIGNED_BYTE, look->grass.near);
+    glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_LEAN);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, GL_RG, GL_SHORT,
+                    look->grass.lean);
+    glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_WIND);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, WIND_NODES, WIND_NODES, GL_RG, GL_FLOAT, look->wind);
+    glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_CELLS);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, L.text_cols, L.text_rows, GL_RGBA, GL_UNSIGNED_BYTE,
+                    text->grid->cells);
+    upload_mesh(&L.hero, &look->hero);
+    upload_mesh(&L.things, &look->things);
+    if (L.set_from != look->dressed_by) {
+        upload_mesh(&L.set, &look->set.mesh);
+        L.set_from = look->dressed_by;
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, L.tiles);
+    glBufferData(GL_ARRAY_BUFFER, look->tile_count * (GLsizeiptr)sizeof(LookTile), look->tiles,
+                 GL_STREAM_DRAW);
+}
+
+static Vec4 vec4_of(Vec3 v, float w) {
+    return (Vec4){ v.x, v.y, v.z, w };
+}
+
+static Vec4 vec4_of_light(Rgbf c, float w) {
+    return (Vec4){ c.r, c.g, c.b, w };
+}
+
+static void upload_block(const LookScene *look) {
+    const Terrain *land = look->terrain;
+    const OrbitView *camera = &look->camera;
+    const LookLight *light = &look->light;
+    const Vec3 o = look->origin;
+    FrameBlock block = {
+        .to_screen = look->to_screen,
+        .to_shadow = { shadow_matrix(look, SHADOW_NEAR_M), shadow_matrix(look, SHADOW_FAR_M) },
+        .eye = vec4_of(vec3_sub(camera->eye, o), 1),
+        .right = vec4_of(camera->right, 0),
+        .up = vec4_of(camera->up, 0),
+        .fwd = vec4_of(camera->fwd, 0),
+        .origin = vec4_of(o, fmaxf(land->sea_level_m, -1000) - o.z),
+        .her = vec4_of(vec3_sub(look->her, o), look->has_her),
+        .to_light = vec4_of(light->to_light, light->shaded),
+        .direct = vec4_of_light(light->direct, light->day),
+        .sky = vec4_of_light(light->sky, light->least),
+        .horizon = vec4_of_light(light->horizon, 0),
+        .zenith = vec4_of_light(light->zenith, 0),
+        .glow = vec4_of_light(light->glow, 0),
+        .to_sun = vec4_of(light->to_sun, 0),
+        .awake = { (float)look->grass.awake.ix0 * GROUND_CELL_M - o.x,
+                   (float)look->grass.awake.iy0 * GROUND_CELL_M - o.y,
+                   GROUND_ACTIVE_COLS * GROUND_CELL_M, GROUND_ACTIVE_ROWS * GROUND_CELL_M },
+        .map = { -o.x, -o.y, (float)look->grass.cols, (float)look->grass.rows },
+        .wind = { look->wind_first_m.x - o.x, look->wind_first_m.y - o.y, look->wind_mean_mps.x,
+                  look->wind_mean_mps.y },
+        .screen = { (float)L.width, (float)L.height, (float)L.height / (2 * ORBIT_HALF_VIEW),
+                    look->time_s },
+        .counts = { look->sphere_count, (int32_t)look->tricks_off, look->set.lamp_count,
+                    look->dressed_by != NULL },
+        .lit = vec4_of_light(light->lit, light->day),
+        .shade = vec4_of_light(light->shade, light->lamps),
+        .air = { look->air_m.x, look->air_m.y, 0, 0 },
+    };
+    memcpy(block.spheres, look->spheres, sizeof block.spheres);
+    add_wind(&block, look);
+    add_set(&block, look);
+    glBindBuffer(GL_UNIFORM_BUFFER, L.frame_buffer);
+    glBufferData(GL_UNIFORM_BUFFER, sizeof block, &block, GL_STREAM_DRAW);
+}
+
+static void add_wind(FrameBlock *block, const LookScene *look) {
+    const LookGusts *gusts = &look->gusts;
+    const Vec2 o = { look->origin.x, look->origin.y };
+    block->gusts = (Vec4){ gusts->heading.x, gusts->heading.y,
+                           gusts->first_m - vec2_dot(o, gusts->heading), 1 / LOOK_GUST_BIN_M };
+    memcpy(block->over_mean, gusts->over_mean, sizeof block->over_mean);
+    const float ahead_m = vec2_dot((Vec2){ look->her.x - o.x, look->her.y - o.y }, gusts->heading);
+    block->wave = (Vec4){ look->wave.at_her_m - ahead_m, 0, look->wave.lean_rad, 0 };
+}
+
+static void add_set(FrameBlock *block, const LookScene *look) {
+    const Vec3 at = vec3_sub(look->set.at, look->origin);
+    for (int32_t i = 0; i < look->set.lamp_count; i++) {
+        const Vec4 lamp = look->set.lamps[i];
+        block->lamps[i] =
+            (Vec4){ at.x + lamp.x, at.y + lamp.y, at.z + lamp.z, lamp.w * look->light.lamps };
+    }
+    const Vec4 pond = look->set.pond;
+    block->pond = (Vec4){ at.x + pond.x, at.y + pond.y, pond.z, pond.w };
+}
+
+/* A box round her as the sun sees it. It moves in whole texels, or the edges of the shadows would
+ * crawl as she walks. */
+static Mat4 shadow_matrix(const LookScene *look, float half_m) {
+    const Vec3 to_light = look->light.to_light;
+    const Vec3 hint = fabsf(to_light.z) > 0.95f ? (Vec3){ 0, 1, 0 } : (Vec3){ 0, 0, 1 };
+    const Vec3 fwd = vec3_scale(to_light, -1), right = vec3_norm(vec3_cross(fwd, hint));
+    const Vec3 up = vec3_cross(right, fwd);
+    Vec3 middle = vec3_add(look->her, (Vec3){ 0, 0, 0.8f });
+    const float texel_m = 2 * half_m / SHADOW_TEXELS;
+    const float x = remainderf(vec3_dot(middle, right), texel_m);
+    const float y = remainderf(vec3_dot(middle, up), texel_m);
+    middle = vec3_sub(middle, vec3_add(vec3_scale(right, x), vec3_scale(up, y)));
+    const Mat4 view = mat4_look(vec3_sub(middle, look->origin), fwd, hint);
+    const Mat4 box = mat4_box(half_m, SHADOW_DEEP_M);
+    return mat4_mul(&box, &view);
+}
+
+static void upload_land(const LookScene *look) {
+    const Terrain *land = look->terrain;
+    if (L.height_from != land->height) {
+        L.height_from = land->height;
+        glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_HEIGHT);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, land->posts_x, land->posts_y, 0, GL_RED, GL_FLOAT,
+                     land->height);
+        L.has_map = false;
+    }
+    const LookGrass *grass = &look->grass;
+    if (grass->map && (!L.has_map || L.map_hash != grass->map_hash)) {
+        L.has_map = true;
+        L.map_hash = grass->map_hash;
+        glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_TUFT_MAP);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, grass->cols, grass->rows, 0, GL_RGBA,
+                     GL_UNSIGNED_BYTE, grass->map);
+    }
+}
+
+static void upload_mesh(MeshBuffers *buffers, const SolidMesh *mesh) {
+    glBindVertexArray(buffers->mesh_vao);
+    glBindBuffer(GL_ARRAY_BUFFER, buffers->vertices);
+    glBufferData(GL_ARRAY_BUFFER, mesh->vertex_count * (GLsizeiptr)sizeof(MeshVertex),
+                 mesh->vertices, GL_STREAM_DRAW);
+    if (!is_sent(buffers, mesh)) {
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, mesh->index_count * (GLsizeiptr)sizeof(uint32_t),
+                     mesh->indices, GL_DYNAMIC_DRAW);
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, buffers->letters);
+    glBufferData(GL_ARRAY_BUFFER, mesh->letter_count * (GLsizeiptr)sizeof(MeshLetter),
+                 mesh->letters, GL_STREAM_DRAW);
+}
+
+/* whether the card has these triangles already; if not, they are noted as sent */
+static bool is_sent(MeshBuffers *buffers, const SolidMesh *mesh) {
+    const size_t size = (size_t)mesh->index_count * sizeof *mesh->indices;
+    if (buffers->sent && buffers->sent_count == mesh->index_count &&
+        memcmp(buffers->sent, mesh->indices, size) == 0) {
+        return true;
+    }
+    if (buffers->sent_max < mesh->index_max) {
+        free(buffers->sent);
+        buffers->sent = malloc((size_t)mesh->index_max * sizeof *buffers->sent);
+        buffers->sent_max = buffers->sent ? mesh->index_max : 0;
+    }
+    if (buffers->sent) { /* without it they are sent every time */
+        memcpy(buffers->sent, mesh->indices, size);
+        buffers->sent_count = mesh->index_count;
+    }
+    return false;
+}
+
+static void draw_shadows(const LookScene *look) {
+    glViewport(0, 0, SHADOW_TEXELS, SHADOW_TEXELS);
+    glEnable(GL_POLYGON_OFFSET_FILL);
+    glPolygonOffset(1.5f, 2);
+    for (int32_t i = 0; i < 2; i++) {
+        const LookPass pass = i == 0 ? PASS_SHADOW_NEAR : PASS_SHADOW_FAR;
+        glBindFramebuffer(GL_FRAMEBUFFER, L.shadow_fbo[i]);
+        glClear(GL_DEPTH_BUFFER_BIT);
+        draw_land(look, pass);
+        draw_bodies(look, pass);
+    }
+    glDisable(GL_POLYGON_OFFSET_FILL);
+}
+
+static void draw_picture(const LookScene *look) {
+    glBindFramebuffer(GL_FRAMEBUFFER, L.samples_fbo);
+    glViewport(0, 0, L.width, L.height);
+    glClearColor(0.0009f, 0.0010f, 0.0018f, 1); /* as BLACK in land.glsl: deep water */
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    draw_bodies(look, PASS_PICTURE);
+    draw_grass(look);
+    if (!is_off(look, LOOK_OUTLINE)) {
+        glEnable(GL_CULL_FACE);
+        glCullFace(GL_FRONT);
+        draw_mesh(&L.hero, &look->hero, (Vec3){ 0, 0, 0 }, PASS_OUTLINE);
+        glDisable(GL_CULL_FACE);
+    }
+    draw_land(look, PASS_PICTURE);
+    if (look->terrain->sea_level_m > -1000) {
+        glBindVertexArray(L.empty_vao);
+        use(PROGRAM_SEA, PASS_PICTURE);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+    }
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    if (look->set.pond.z > 0) { /* seen through the hole that the pond is in the land */
+        set_mirror(true);
+        draw_bodies(look, PASS_PICTURE);
+        glEnable(GL_BLEND);
+        draw_all_letters(look);
+        glDisable(GL_BLEND);
+        set_mirror(false);
+    }
+    glEnable(GL_BLEND);
+    glDepthMask(GL_FALSE);
+    draw_all_letters(look);
+    if (!is_off(look, LOOK_SEEDS)) {
+        glBindVertexArray(L.empty_vao);
+        use(PROGRAM_SEEDS, PASS_PICTURE);
+        glDrawArrays(GL_TRIANGLES, 0, SEEDS * VERTICES_PER_LETTER);
+    }
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+}
+
+static void set_mirror(bool is_on) {
+    static const ProgramId MIRRORED[] = { PROGRAM_MESH, PROGRAM_LETTERS, PROGRAM_THINGS };
+    for (int32_t i = 0; i < 3; i++) {
+        use(MIRRORED[i], PASS_PICTURE);
+        glUniform1f(place_of(MIRRORED[i], "uMirror"), is_on);
+    }
+}
+
+static void draw_land(const LookScene *look, LookPass pass) {
+    glBindVertexArray(L.empty_vao);
+    use(PROGRAM_LAND, pass);
+    const GLint ring_at = place_of(PROGRAM_LAND, "uRing");
+    const Vec3 middle = pass == PASS_PICTURE ? look->camera.eye : look->her;
+    for (int32_t ring = 0; ring < RINGS; ring++) {
+        const float square_m = RING_CELL_M * (float)(1 << ring), snap_m = 2 * square_m;
+        const Vec2 at = { roundf(middle.x / snap_m) * snap_m, roundf(middle.y / snap_m) * snap_m };
+        glUniform4f(ring_at, at.x - look->origin.x, at.y - look->origin.y, square_m, ring > 0);
+        glDrawArrays(GL_TRIANGLES, 0, RING_SQUARES * RING_SQUARES * 6);
+        if (pass == PASS_SHADOW_NEAR || (pass == PASS_SHADOW_FAR && ring == 2)) {
+            break;
+        }
+    }
+}
+
+static void draw_bodies(const LookScene *look, LookPass pass) {
+    if (pass != PASS_SHADOW_FAR) { /* too coarse for her: she would shade herself */
+        draw_mesh(&L.hero, &look->hero, (Vec3){ 0, 0, 0 }, pass);
+    }
+    draw_mesh(&L.things, &look->things, (Vec3){ 0, 0, 0 }, pass);
+    draw_mesh(&L.set, &look->set.mesh, vec3_sub(look->set.at, look->origin), pass);
+}
+
+static void draw_mesh(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from, LookPass pass) {
+    use(PROGRAM_MESH, pass);
+    glUniform3f(place_of(PROGRAM_MESH, "uFrom"), from.x, from.y, from.z);
+    glBindVertexArray(buffers->mesh_vao);
+    glDrawElements(GL_TRIANGLES, mesh->index_count, GL_UNSIGNED_INT, NULL);
+}
+
+static void draw_all_letters(const LookScene *look) {
+    draw_things(&L.things, &look->things, (Vec3){ 0, 0, 0 });
+    draw_things(&L.set, &look->set.mesh, vec3_sub(look->set.at, look->origin));
+    draw_letters(look, &L.hero, &look->hero);
+}
+
+static void draw_things(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from) {
+    use(PROGRAM_THINGS, PASS_PICTURE);
+    glUniform3f(place_of(PROGRAM_THINGS, "uFrom"), from.x, from.y, from.z);
+    glBindVertexArray(buffers->letter_vao);
+    glDrawArraysInstanced(GL_TRIANGLES, 0, VERTICES_PER_LETTER, mesh->letter_count);
+}
+
+static void draw_letters(const LookScene *look, const MeshBuffers *buffers, const SolidMesh *mesh) {
+    static const uint32_t SHEETS[2] = { LOOK_LETTERS, LOOK_LIGHTS };
+    use(PROGRAM_LETTERS, PASS_PICTURE);
+    glBindVertexArray(buffers->letter_vao);
+    for (int32_t sheet = 0; sheet < 2; sheet++) {
+        if (!is_off(look, SHEETS[sheet])) {
+            glUniform1i(place_of(PROGRAM_LETTERS, "uSheet"), sheet);
+            glDrawArraysInstanced(GL_TRIANGLES, 0, VERTICES_PER_LETTER, mesh->letter_count);
+        }
+    }
+}
+
+static void draw_grass(const LookScene *look) {
+    if (is_off(look, LOOK_GRASS)) {
+        return;
+    }
+    const float far_m = vec3_len(vec3_sub(look->camera.eye, look->her));
+    const float picture_m = 2 * ORBIT_HALF_VIEW * far_m;
+    const float share = fminf(ALL_BLADES_M / picture_m, 1);
+    const int32_t blades = (int32_t)(BLADES_ON_A_TILE * share * L.work->blades);
+    use(PROGRAM_GRASS, PASS_PICTURE);
+    glBindVertexArray(L.grass_vao);
+    glUniform1f(place_of(PROGRAM_GRASS, "uWide"), BLADE_WIDE_M * L.work->wide / share);
+    glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+    glDrawArraysInstanced(GL_TRIANGLES, 0, blades * VERTICES_PER_BLADE, look->tile_count);
+    glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+}
+
+static void develop(const GlrLayer *text, GlrTarget target) {
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, L.samples_fbo);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, L.picture_fbo);
+    glBlitFramebuffer(0, 0, L.width, L.height, 0, 0, L.width, L.height, GL_COLOR_BUFFER_BIT,
+                      GL_NEAREST);
+    glBindVertexArray(L.empty_vao);
+    glBindFramebuffer(GL_FRAMEBUFFER, L.glow_fbo);
+    glViewport(0, 0, L.width / GLOW_SCALE, L.height / GLOW_SCALE);
+    use(PROGRAM_GLOW, PASS_PICTURE);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_GLOW);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glBindFramebuffer(GL_FRAMEBUFFER, target.framebuffer);
+    glViewport((GLint)target.x, (GLint)target.y, (GLsizei)target.w, (GLsizei)target.h);
+    use(PROGRAM_DEVELOP, PASS_PICTURE);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    use(PROGRAM_OVERLAY, PASS_PICTURE);
+    glUniform4f(place_of(PROGRAM_OVERLAY, "uView"), target.x, target.y, target.w, target.h);
+    glUniform3f(place_of(PROGRAM_OVERLAY, "uPlace"), (float)L.width, (float)L.height,
+                1 - text->dim_below);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glDisable(GL_BLEND);
+}
+
+static void use(ProgramId id, LookPass pass) {
+    glUseProgram(L.program[id]);
+    glUniform1i(place_of(id, "uPass"), pass);
+}
+
+static GLint place_of(ProgramId id, const char *name) {
+    return glGetUniformLocation(L.program[id], name);
+}
+
+static bool is_off(const LookScene *look, uint32_t trick) {
+    return (look->tricks_off & trick) != 0;
+}
