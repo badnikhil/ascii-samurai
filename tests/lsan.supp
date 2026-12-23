@@ -1,0 +1,3 @@
+# SDL starts a D-Bus session each time it is initialised and libdbus keeps a few KB of it;
+# the GL tests open the hidden window once per test. Not our allocations.
+leak:libdbus-1.so

@@ -1,5 +1,3 @@
-#include "test_math.h"
-
 #include <float.h>
 #include <math.h>
 #include <stdbool.h>
@@ -23,67 +21,37 @@
 #define ROW_MAX 67 /* 8 blocks of 8 and a tail of 3 */
 #define ROW_CANARY -123.0f
 
-static int32_t test_noise_fade_ends_midpoint_and_symmetry(void);
-static int32_t test_noise_fade_is_flat_at_both_ends(void);
-static int32_t test_noise_fade_stays_in_unit_interval(void);
-static int32_t test_noise_next_cell_wraps(void);
-static int32_t test_noise_equals_lattice_values_at_lattice_points(void);
-static int32_t test_noise_blends_corners_by_the_fade(void);
-static int32_t test_noise_stays_in_unit_interval(void);
-static int32_t test_noise_mean_and_variance(void);
-static int32_t test_noise_step_is_bounded_by_max_slope(void);
-static int32_t test_noise_has_no_crease_at_lattice_lines(void);
-static int32_t test_noise_seeds_and_distant_places_are_unrelated(void);
-static int32_t test_noise_nan_gives_nan_and_far_out_is_not_finite(void);
-static int32_t test_fbm_one_octave_is_noise(void);
-static int32_t test_fbm_is_the_documented_octave_sum(void);
-static int32_t test_fbm_mean_variance_and_range(void);
-static int32_t test_fbm_slope_does_not_vanish_on_base_lattice_lines(void);
-static int32_t test_noise_rows_match_scalar_bit_for_bit(void);
-static int32_t test_build_does_not_fuse_multiply_add(void);
 static float scattered(int32_t i, int32_t axis);
 static float largest_step(Vec2 start, Vec2 step, int32_t steps);
 static double field_correlation(Vec2 offset, uint32_t other_seed);
 static bool same_bits(const float *a, const float *b, int32_t count);
 
-int32_t test_noise_run(void) {
-    return test_noise_fade_ends_midpoint_and_symmetry() + test_noise_fade_is_flat_at_both_ends() +
-           test_noise_fade_stays_in_unit_interval() + test_noise_next_cell_wraps() +
-           test_noise_equals_lattice_values_at_lattice_points() +
-           test_noise_blends_corners_by_the_fade() + test_noise_stays_in_unit_interval() +
-           test_noise_mean_and_variance() + test_noise_step_is_bounded_by_max_slope() +
-           test_noise_has_no_crease_at_lattice_lines() +
-           test_noise_seeds_and_distant_places_are_unrelated() +
-           test_noise_nan_gives_nan_and_far_out_is_not_finite() + test_fbm_one_octave_is_noise() +
-           test_fbm_is_the_documented_octave_sum() + test_fbm_mean_variance_and_range() +
-           test_fbm_slope_does_not_vanish_on_base_lattice_lines() +
-           test_noise_rows_match_scalar_bit_for_bit() + test_build_does_not_fuse_multiply_add();
-}
-
-static int32_t test_noise_fade_ends_midpoint_and_symmetry(void) {
-    int32_t failures = 0;
-    CHECK(noise_fade(0) == 0 && noise_fade(1) == 1, "fade(0) = 0 and fade(1) = 1 exactly");
-    CHECK(noise_fade(0.5f) == 0.5f, "fade(1/2) = 1/2 exactly");
-    CHECK(fabsf(noise_fade(0.25f) - 53.0f / 512) < 1e-7f, "fade(1/4) = 53/512");
+TEST(noise_fade_ends_midpoint_and_symmetry) {
+    /* fade(0) = 0 and fade(1) = 1 exactly */
+    CHECK(noise_fade(0) == 0);
+    CHECK(noise_fade(1) == 1);
+    /* fade(1/2) = 1/2 exactly */
+    CHECK(noise_fade(0.5f) == 0.5f);
+    /* fade(1/4) = 53/512 */
+    CHECK_NEAR(noise_fade(0.25f), 53.0f / 512, 1e-7f);
     bool symmetric = true, rising = true;
     for (int32_t i = 0; i <= 64; i++) {
         float t = (float)i / 64;
         symmetric = symmetric && fabsf(noise_fade(t) + noise_fade(1 - t) - 1) < 1e-6f;
         rising = rising && (i == 0 || noise_fade(t) > noise_fade((float)(i - 1) / 64));
     }
-    CHECK(symmetric, "fade(t) + fade(1 - t) = 1");
-    CHECK(rising, "fade rises from 0 to 1");
+    CHECK(symmetric);
+    CHECK(rising);
     float h = 1.0f / 1024;
     float mid_slope = (noise_fade(0.5f + h) - noise_fade(0.5f - h)) / (2 * h);
-    CHECK(fabsf(mid_slope - NOISE_MAX_SLOPE) < 1e-3f, "the steepest slope, at 1/2, is 1.875");
-    return failures;
+    /* the steepest slope, at 1/2, is 1.875 */
+    CHECK_NEAR(mid_slope, NOISE_MAX_SLOPE, 1e-3f);
 }
 
 /* fade(t) = 10 t^3 (1 - 1.5 t + 0.6 t^2): it leaves 0 as a pure cubic, and by
  * the mirror symmetry arrives at 1 the same way. Value, slope and curvature all
  * meet the flat neighbour, which is what leaves no crease for slope shading. */
-static int32_t test_noise_fade_is_flat_at_both_ends(void) {
-    int32_t failures = 0;
+TEST(noise_fade_is_flat_at_both_ends) {
     bool cubic_at_zero = true, cubic_at_one = true;
     for (int32_t k = 3; k <= 10; k++) {
         float t = ldexpf(1.0f, -k), cube = 10 * t * t * t, from_zero = noise_fade(t);
@@ -95,13 +63,13 @@ static int32_t test_noise_fade_is_flat_at_both_ends(void) {
         cubic_at_one = cubic_at_one && to_one <= cube + 2 * FLT_EPSILON &&
                        to_one >= cube * (1 - 1.5f * t) - 2 * FLT_EPSILON;
     }
-    CHECK(cubic_at_zero, "fade leaves 0 as 10 t^3: no slope, no curvature");
-    CHECK(cubic_at_one, "fade arrives at 1 as 1 - 10 (1 - t)^3");
-    return failures;
+    /* fade leaves 0 as 10 t^3: no slope, no curvature */
+    CHECK(cubic_at_zero);
+    /* fade arrives at 1 as 1 - 10 (1 - t)^3 */
+    CHECK(cubic_at_one);
 }
 
-static int32_t test_noise_fade_stays_in_unit_interval(void) {
-    int32_t failures = 0;
+TEST(noise_fade_stays_in_unit_interval) {
     bool inside = true;
     for (int32_t i = 0; i <= 65536; i++) {
         float s = noise_fade((float)i / 65536);
@@ -112,31 +80,27 @@ static int32_t test_noise_fade_stays_in_unit_interval(void) {
         t = nextafterf(t, 0);
         inside = inside && noise_fade(t) <= 1 && noise_fade(1 - t) >= 0;
     }
-    CHECK(inside, "fade never leaves [0, 1]");
-    return failures;
+    CHECK(inside);
 }
 
-static int32_t test_noise_next_cell_wraps(void) {
-    int32_t failures = 0;
-    CHECK(noise_next_cell(-1) == 0 && noise_next_cell(41) == 42, "the next cell is cell + 1");
-    CHECK(noise_next_cell(INT32_MAX) == INT32_MIN, "and wraps instead of overflowing");
-    return failures;
+TEST(noise_next_cell_wraps) {
+    CHECK(noise_next_cell(-1) == 0);
+    CHECK(noise_next_cell(41) == 42);
+    CHECK(noise_next_cell(INT32_MAX) == INT32_MIN);
 }
 
-static int32_t test_noise_equals_lattice_values_at_lattice_points(void) {
-    int32_t failures = 0;
+TEST(noise_equals_lattice_values_at_lattice_points) {
     bool exact = true;
     for (int32_t iy = -20; iy <= 20; iy++) {
         for (int32_t ix = -20; ix <= 20; ix++) {
             exact = exact && noise2((float)ix, (float)iy, SEED) == hash_unit(ix, iy, SEED);
         }
     }
-    CHECK(exact, "at a lattice point the noise is that point's hash_unit, negatives included");
-    return failures;
+    /* at a lattice point the noise is that point's hash_unit, negatives included */
+    CHECK(exact);
 }
 
-static int32_t test_noise_blends_corners_by_the_fade(void) {
-    int32_t failures = 0;
+TEST(noise_blends_corners_by_the_fade) {
     bool centre_is_mean = true, edge_is_fade_blend = true;
     for (int32_t i = 0; i < 1000; i++) {
         int32_t ix = (int32_t)scattered(i, 0), iy = (int32_t)scattered(i, 1);
@@ -148,13 +112,13 @@ static int32_t test_noise_blends_corners_by_the_fade(void) {
         float on_south_edge = noise2((float)ix + t, (float)iy, SEED);
         edge_is_fade_blend = edge_is_fade_blend && on_south_edge == lerpf(sw, se, noise_fade(t));
     }
-    CHECK(centre_is_mean, "the cell centre is the mean of the four corners");
-    CHECK(edge_is_fade_blend, "along a lattice line it is lerp(corner, corner, fade(t)) exactly");
-    return failures;
+    /* the cell centre is the mean of the four corners */
+    CHECK(centre_is_mean);
+    /* along a lattice line it is lerp(corner, corner, fade(t)) exactly */
+    CHECK(edge_is_fade_blend);
 }
 
-static int32_t test_noise_stays_in_unit_interval(void) {
-    int32_t failures = 0;
+TEST(noise_stays_in_unit_interval) {
     bool inside = true;
     for (int32_t i = 0; i < 100000; i++) { /* a hair below a lattice line, where fade is nearly 1 */
         float line = floorf(scattered(i, 0)), x = nextafterf(line, -INFINITY);
@@ -162,43 +126,47 @@ static int32_t test_noise_stays_in_unit_interval(void) {
         inside = inside && v >= 0 && v <= 1 && w >= 0 && w <= 1;
     }
     float at_limit = noise2(NOISE_COORD_LIMIT, -NOISE_COORD_LIMIT, SEED);
-    CHECK(inside, "noise2 stays in [0, 1] next to 100000 lattice lines, on both axes");
-    CHECK(at_limit >= 0 && at_limit <= 1, "noise2 is still a noise value at the coordinate limit");
-    return failures;
+    /* noise2 stays in [0, 1] next to 100000 lattice lines, on both axes */
+    CHECK(inside);
+    /* noise2 is still a noise value at the coordinate limit */
+    CHECK(at_limit >= 0);
+    CHECK(at_limit <= 1);
 }
 
-static int32_t test_noise_mean_and_variance(void) {
-    int32_t failures = 0;
+TEST(noise_mean_and_variance) {
     Moments m = { 0 };
     for (int32_t i = 0; i < SAMPLES; i++) {
         moments_add(&m, (double)noise2(scattered(i, 0), scattered(i, 1), SEED));
     }
     printf("  noise2: mean %.5f (0.5), variance %.5f (%.5f), range %.4f..%.4f over %d points\n",
            moments_mean(&m), moments_variance(&m), NOISE_VARIANCE, m.min, m.max, SAMPLES);
-    CHECK(fabs(moments_mean(&m) - 0.5) < 0.005, "noise2 mean is 0.5");
-    CHECK(fabs(moments_variance(&m) / NOISE_VARIANCE - 1) < 0.03,
-          "noise2 variance is (181/231)^2 / 12 = 0.0512 +/- 3 %");
-    CHECK(m.min >= 0 && m.max <= 1, "noise2 stays in [0, 1] at a million scattered points");
-    CHECK(m.min < 0.02 && m.max > 0.98, "noise2 uses its whole range");
-    return failures;
+    CHECK_NEAR(moments_mean(&m), 0.5, 0.005);
+    /* noise2 variance is (181/231)^2 / 12 = 0.0512 +/- 3 % */
+    CHECK_NEAR(moments_variance(&m) / NOISE_VARIANCE, 1, 0.03);
+    /* noise2 stays in [0, 1] at a million scattered points */
+    CHECK(m.min >= 0);
+    CHECK(m.max <= 1);
+    /* noise2 uses its whole range */
+    CHECK(m.min < 0.02);
+    CHECK(m.max > 0.98);
 }
 
-static int32_t test_noise_step_is_bounded_by_max_slope(void) {
-    int32_t failures = 0;
+TEST(noise_step_is_bounded_by_max_slope) {
     /* each walk crosses 12 cells, the origin and negative coordinates included */
     float along_x = largest_step((Vec2){ -6.0f, 0.37f }, (Vec2){ STEP_CELLS, 0 }, 12000);
     float along_y = largest_step((Vec2){ -0.81f, -6.0f }, (Vec2){ 0, STEP_CELLS }, 12000);
     float limit = NOISE_MAX_SLOPE * STEP_CELLS * 1.01f;
     printf("  noise2: largest change over %.0e cells is %.6f along x, %.6f along y (limit %.6f)\n",
            (double)STEP_CELLS, (double)along_x, (double)along_y, (double)limit);
-    CHECK(along_x <= limit && along_y <= limit,
-          "a step of 1e-3 cells changes noise2 by <= 1.875e-3");
-    CHECK(along_x > 0.5f * limit && along_y > 0.5f * limit, "and the walks did meet a steep cell");
-    return failures;
+    /* a step of 1e-3 cells changes noise2 by <= 1.875e-3 */
+    CHECK(along_x <= limit);
+    CHECK(along_y <= limit);
+    /* and the walks did meet a steep cell */
+    CHECK(along_x > 0.5f * limit);
+    CHECK(along_y > 0.5f * limit);
 }
 
-static int32_t test_noise_has_no_crease_at_lattice_lines(void) {
-    int32_t failures = 0;
+TEST(noise_has_no_crease_at_lattice_lines) {
     float offset = 1.0f / 256, worst_jump = 0, worst_slope = 0;
     for (int32_t i = 0; i < 1000; i++) {
         float line = floorf(scattered(i, 0)), across = scattered(i, 1);
@@ -211,55 +179,54 @@ static int32_t test_noise_has_no_crease_at_lattice_lines(void) {
         worst_slope = fmaxf(worst_slope, fabsf(after - before) / (2 * offset));
     }
     /* fade(1/256) = 5.9e-7, so both sides sit within that of the line's own value */
-    CHECK(worst_jump < 1e-6f, "the value is continuous across a lattice line");
-    CHECK(worst_slope < 2e-4f, "the slope across a lattice line is zero from both sides");
-    return failures;
+    /* the value is continuous across a lattice line */
+    CHECK(worst_jump < 1e-6f);
+    /* the slope across a lattice line is zero from both sides */
+    CHECK(worst_slope < 2e-4f);
 }
 
-static int32_t test_noise_seeds_and_distant_places_are_unrelated(void) {
-    int32_t failures = 0;
-    CHECK(fabs(field_correlation((Vec2){ 0, 0 }, SEED) - 1) < 1e-9, "a field matches itself");
-    CHECK(fabs(field_correlation((Vec2){ 0, 0 }, SEED + 1)) < 0.02, "seed + 1 is another field");
+TEST(noise_seeds_and_distant_places_are_unrelated) {
+    CHECK_NEAR(field_correlation((Vec2){ 0, 0 }, SEED), 1, 1e-9);
+    /* seed + 1 is another field */
+    CHECK_NEAR(field_correlation((Vec2){ 0, 0 }, SEED + 1), 0, 0.02);
     const float shifts[] = { 2, 3, 16, 64, 500, 4096 };
     double worst = 0;
     for (int32_t i = 0; i < 6; i++) {
         worst = fmax(worst, fabs(field_correlation((Vec2){ shifts[i], 0 }, SEED)));
         worst = fmax(worst, fabs(field_correlation((Vec2){ 0, shifts[i] }, SEED)));
     }
-    CHECK(worst < 0.02, "the field does not repeat 2 to 4096 cells away on either axis");
-    return failures;
+    /* the field does not repeat 2 to 4096 cells away on either axis */
+    CHECK(worst < 0.02);
 }
 
 /* out of range, the float -> int conversion yields INT32_MIN on x86-64 and the
  * position inside that "cell" is astronomically large: the result is infinite
  * or NaN, never a believable value. volatile keeps this at run time. */
-static int32_t test_noise_nan_gives_nan_and_far_out_is_not_finite(void) {
-    int32_t failures = 0;
+TEST(noise_nan_gives_nan_and_far_out_is_not_finite) {
     volatile float nan = NAN, inf = INFINITY, far = 3e9f;
-    CHECK(isnan(noise2(nan, 0.5f, SEED)) && isnan(noise2(0.5f, nan, SEED)), "NaN in, NaN out");
-    CHECK(isnan(fbm2(nan, 0.5f, SEED, 4)), "fbm2: NaN in, NaN out");
-    CHECK(!isfinite(noise2(inf, 0.5f, SEED)) && !isfinite(noise2(0.5f, -inf, SEED)),
-          "an infinite coordinate gives a result that is not finite");
-    CHECK(!isfinite(noise2(far, 0.5f, SEED)) && !isfinite(noise2(-far, 0.5f, SEED)),
-          "a coordinate beyond 2^31 gives a result that is not finite");
-    return failures;
+    CHECK(isnan(noise2(nan, 0.5f, SEED)));
+    CHECK(isnan(noise2(0.5f, nan, SEED)));
+    CHECK(isnan(fbm2(nan, 0.5f, SEED, 4)));
+    /* an infinite coordinate gives a result that is not finite */
+    CHECK(!isfinite(noise2(inf, 0.5f, SEED)));
+    CHECK(!isfinite(noise2(0.5f, -inf, SEED)));
+    /* a coordinate beyond 2^31 gives a result that is not finite */
+    CHECK(!isfinite(noise2(far, 0.5f, SEED)));
+    CHECK(!isfinite(noise2(-far, 0.5f, SEED)));
 }
 
-static int32_t test_fbm_one_octave_is_noise(void) {
-    int32_t failures = 0;
+TEST(fbm_one_octave_is_noise) {
     bool same = true, floor_is_one = true;
     for (int32_t i = 0; i < 1000; i++) {
         float x = scattered(i, 0), y = scattered(i, 1), n = noise2(x, y, SEED);
         same = same && fbm2(x, y, SEED, 1) == n;
         floor_is_one = floor_is_one && fbm2(x, y, SEED, 0) == n && fbm2(x, y, SEED, -3) == n;
     }
-    CHECK(same, "fbm2 with one octave is noise2");
-    CHECK(floor_is_one, "fewer than one octave counts as one");
-    return failures;
+    CHECK(same);
+    CHECK(floor_is_one);
 }
 
-static int32_t test_fbm_is_the_documented_octave_sum(void) {
-    int32_t failures = 0;
+TEST(fbm_is_the_documented_octave_sum) {
     bool matches = true;
     for (int32_t i = 0; i < 1000; i++) {
         float x = scattered(i, 0) / 8, y = scattered(i, 1) / 8;
@@ -270,27 +237,25 @@ static int32_t test_fbm_is_the_documented_octave_sum(void) {
         float expected = (base + 0.5f * second + 0.25f * third) / 1.75f;
         matches = matches && fabsf(fbm2(x, y, SEED, 3) - expected) < 1e-6f;
     }
-    CHECK(matches, "3 octaves: (n0 + n1 / 2 + n2 / 4) / 1.75 at frequencies 1, 2, 4");
-    return failures;
+    /* 3 octaves: (n0 + n1 / 2 + n2 / 4) / 1.75 at frequencies 1, 2, 4 */
+    CHECK(matches);
 }
 
-static int32_t test_fbm_mean_variance_and_range(void) {
-    int32_t failures = 0;
+TEST(fbm_mean_variance_and_range) {
     Moments m = { 0 };
     for (int32_t i = 0; i < FBM_SAMPLES; i++) {
         moments_add(&m, (double)fbm2(scattered(i, 0), scattered(i, 1), SEED, 4));
     }
     printf("  fbm2 x4: mean %.5f (0.5), variance %.5f (%.5f), range %.4f..%.4f over %d points\n",
            moments_mean(&m), moments_variance(&m), FBM4_VARIANCE, m.min, m.max, FBM_SAMPLES);
-    CHECK(m.min >= 0 && m.max <= 1, "fbm2 stays in [0, 1]");
-    CHECK(fabs(moments_mean(&m) - 0.5) < 0.005, "fbm2 mean is 0.5");
-    CHECK(fabs(moments_variance(&m) / FBM4_VARIANCE - 1) < 0.04,
-          "fbm2 variance is that of four independent octaves, 0.0193 +/- 4 %");
-    return failures;
+    CHECK(m.min >= 0);
+    CHECK(m.max <= 1);
+    CHECK_NEAR(moments_mean(&m), 0.5, 0.005);
+    /* fbm2 variance is that of four independent octaves, 0.0193 +/- 4 % */
+    CHECK_NEAR(moments_variance(&m) / FBM4_VARIANCE, 1, 0.04);
 }
 
-static int32_t test_fbm_slope_does_not_vanish_on_base_lattice_lines(void) {
-    int32_t failures = 0;
+TEST(fbm_slope_does_not_vanish_on_base_lattice_lines) {
     float offset = 1.0f / 256;
     double noise_slope = 0, fbm_slope = 0;
     for (int32_t i = 0; i < 1000; i++) {
@@ -302,13 +267,13 @@ static int32_t test_fbm_slope_does_not_vanish_on_base_lattice_lines(void) {
     }
     noise_slope /= 1000 * 2 * (double)offset;
     fbm_slope /= 1000 * 2 * (double)offset;
-    CHECK(noise_slope < 2e-4, "one octave is flat across its own lattice lines");
-    CHECK(fbm_slope > 0.1, "four shifted octaves are not: no line of zero slope in the sum");
-    return failures;
+    /* one octave is flat across its own lattice lines */
+    CHECK(noise_slope < 2e-4);
+    /* four shifted octaves are not: no line of zero slope in the sum */
+    CHECK(fbm_slope > 0.1);
 }
 
-static int32_t test_noise_rows_match_scalar_bit_for_bit(void) {
-    int32_t failures = 0;
+TEST(noise_rows_match_scalar_bit_for_bit) {
     const int32_t counts[] = { 0, 1, 7, 8, 9, 64, ROW_MAX };
     const NoiseRow rows[] = { { -3.7f, 0.31f, 0.11f, SEED },
                               { 900.25f, -41.5f, -0.4f, SEED + 9 },
@@ -327,24 +292,24 @@ static int32_t test_noise_rows_match_scalar_bit_for_bit(void) {
             canary_kept = canary_kept && row_out[counts[c]] == ROW_CANARY;
         }
     }
-    CHECK(same, "noise2_row equals noise2 bit for bit for 0 to 67 samples, both directions");
-    CHECK(canary_kept, "noise2_row writes exactly `count` floats");
+    /* noise2_row equals noise2 bit for bit for 0 to 67 samples, both directions */
+    CHECK(same);
+    /* noise2_row writes exactly `count` floats */
+    CHECK(canary_kept);
     float untouched = ROW_CANARY;
     noise2_row(&untouched, -5, rows[0]);
-    CHECK(untouched == ROW_CANARY, "a negative count writes nothing");
-    return failures;
+    CHECK(untouched == ROW_CANARY);
 }
 
 /* (1 + 2^-23)^2 - (1 + 2^-22) is 0 when the product is rounded before the
  * subtraction and 2^-46 when the two are fused into one FMA. The noise's "same
  * bits everywhere" promise, and noise_fade staying inside 0..1, need the
  * former: this fails if a flag such as -ffp-contract=fast is ever added. */
-static int32_t test_build_does_not_fuse_multiply_add(void) {
-    int32_t failures = 0;
+TEST(build_does_not_fuse_multiply_add) {
     volatile float factor = 1.0f + ldexpf(1.0f, -23), rounded_square = 1.0f + ldexpf(1.0f, -22);
     float a = factor, b = factor, c = rounded_square;
-    CHECK(a * b - c == 0, "a * b - c rounds the product first (no FMA contraction)");
-    return failures;
+    /* a * b - c rounds the product first (no FMA contraction) */
+    CHECK(a * b - c == 0);
 }
 
 /* sample i's coordinate on one axis: -SPREAD_CELLS..SPREAD_CELLS, never on a lattice line twice */
