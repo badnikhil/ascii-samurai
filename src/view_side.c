@@ -58,7 +58,7 @@ static void draw_ground(const Terrain *t, const ViewFrame *f, ViewOut *out) {
 static void draw_land_behind(const Terrain *t, const ViewFrame *f, ViewOut *out) {
     float *highest_m = out->height_rows;
     for (float y = ceilf(f->focus.y); y <= f->slab_far_y_m; y++) {
-        float brightness = view_slab_look(f, y, 0).brightness;
+        float brightness = view_slab_look(f, (Vec3){ 0, y, 0 }, 0).brightness;
         Cell dark = cell_of('.', rgb_scaled(UNDERGROUND_DARK, brightness));
         Cell light = cell_of(':', rgb_scaled(UNDERGROUND_LIGHT, brightness));
         for (int32_t col = 0; col < f->cols; col++) {
@@ -93,7 +93,7 @@ static void draw_entities(const World *w, const ViewFrame *f, Grid *fine) {
     for (int32_t i = 0; i < w->nents; i++) {
         const Entity *e = &w->ents[i];
         Vec3 at = entity_at(e, f->alpha);
-        SlabLook look = view_slab_look(f, at.y, e->height_m);
+        SlabLook look = view_slab_look(f, at, e->height_m);
         if (look.slab != SLAB_OUT) {
             FigureBox box = { at, e->radius_m, e->height_m, look.brightness, look.flags };
             draw_figure_box(fine, f, box);

@@ -20,6 +20,17 @@ static inline void world_init_level(World *w, float height_m) {
     w->terrain.max_height_m = height_m;
 }
 
+/* for a frame or a picture in which the ground does not matter */
+static inline const World *level_world(void) {
+    static World level;
+    static bool ready;
+    if (!ready) {
+        world_init_level(&level, 0);
+        ready = true;
+    }
+    return &level;
+}
+
 static inline void world_init_wall(World *w) {
     world_init_level(w, 0);
     for (int32_t y = WALL_SOUTH_POST; y <= WALL_NORTH_POST; y++) {

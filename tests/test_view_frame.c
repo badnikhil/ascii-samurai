@@ -8,6 +8,7 @@
 #include "view.h"
 #include "view_side.h"
 #include "view_topdown.h"
+#include "view_worlds.h"
 
 #define GRID_COLS 321
 #define GRID_ROWS 91
@@ -182,7 +183,7 @@ TEST(world_rect_holds_what_the_grid_shows) {
 
 static ViewFrame frame_at(ViewKind kind, Vec3 look_at, float cpm) {
     Camera camera = { look_at, look_at, cpm };
-    ViewScene scene = { NULL, &camera, 1.0f, { look_at.x, look_at.y, 0 } };
+    ViewScene scene = { level_world(), &camera, 1.0f, { look_at.x, look_at.y, 0 } };
     Grid grid = { .cols = GRID_COLS, .rows = GRID_ROWS };
     return view_frame_make(kind, &scene, &grid);
 }

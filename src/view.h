@@ -22,11 +22,11 @@
 #define DEPTH_EPSILON_M 0.125f
 
 /* The side view draws a slab of the world around the focus. Things in front of the focus would
- * hide it, so the tall ones become ghosts: every other cell, dimmed. */
+ * hide it, so those that reach high up the picture become ghosts: every other cell, dimmed. */
 #define SLAB_NEAR_M 3.0f             /* drawn from this far in front of the focus ... */
 #define SLAB_FAR_M 30.0f             /* ... to this far behind it */
 #define SLAB_FADE_M 20.0f            /* this far behind the focus is half brightness */
-#define FOREGROUND_MAX_HEIGHT_M 0.6f /* taller than this in front of the focus is a ghost */
+#define FOREGROUND_MAX_HEIGHT_M 0.6f /* reaching higher than this over the focus's ground */
 #define GHOST_BRIGHTNESS 0.35f
 
 typedef struct {
@@ -55,8 +55,8 @@ typedef struct { /* an axis-aligned rectangle on the ground plane, metres */
 typedef enum {
     SLAB_OUT,    /* outside the slab: not drawn */
     SLAB_FAR,    /* at or behind the focus: drawn, fading with distance */
-    SLAB_OPAQUE, /* in front of the focus and low: drawn as it is */
-    SLAB_GHOST,  /* in front of the focus and tall: drawn see-through */
+    SLAB_OPAQUE, /* in front of the focus and low on the picture: drawn as it is */
+    SLAB_GHOST,  /* in front of the focus and reaching high: drawn see-through */
 } SlabClass;
 
 typedef struct { /* how a side-view layer draws something of a given SlabClass */
@@ -80,6 +80,7 @@ typedef struct {
                                        so a pattern keyed on that does not swim when scrolling */
     Vec2 scroll;                    /* sub-cell scroll, fraction of a world cell, 0..1 */
     Vec3 focus;                     /* ViewScene.focus */
+    float focus_ground_m; /* height of the ground under the focus: it stays when she jumps */
     float slab_near_y_m, slab_far_y_m; /* side view: the range of y that is drawn */
     Vec3 origin;                       /* a world point on the grid's top-left corner */
     float row_per_y_m, row_per_z_m, depth_per_z_m;
@@ -126,10 +127,6 @@ void view_draw(ViewKind kind, const ViewScene *scene, ViewOut *out);
  * is empty: no glyph, DEPTH_FAR_M, no flags. */
 void view_resolve_occlusion(ViewOut *out);
 
-/* side view only: where something at depth y_m and of this height stands in the slab */
-SlabClass view_slab_class(const ViewFrame *frame, float y_m, float height_m);
-SlabLook view_slab_look(const ViewFrame *frame, float y_m, float height_m);
-
 /* the ground rectangle that holds every point with z_min_m <= z <= z_max_m that the frame can
  * show: iterate this, not the whole world */
 WorldRect view_world_rect(const ViewFrame *frame, float z_min_m, float z_max_m);
@@ -144,11 +141,39 @@ static inline GridSnap grid_snap(float cell) {
     return (GridSnap){ whole, cell - (float)whole };
 }
 
-/* Which cells of a ghost are drawn: every other one. Keyed on the fine cell, which is locked to
- * the world because the grid's origin moves in whole world cells (FINE_SCALE fine cells, an even
- * number), so the pattern does not crawl over a ghost when the camera scrolls. */
-static inline bool view_ghost_keeps(CellPos fine_cell) {
-    return ((fine_cell.col + fine_cell.row) & 1) == 0;
+/* Which cells of a ghost are drawn: every other one. The pattern must be locked to the world or
+ * it crawls over the ghost when the camera scrolls. On the figure grid pass the grid's own cell:
+ * the origin moves by FINE_SCALE fine cells at a time, an even number. On the world grid it moves
+ * by one, so pass the world cell there: { origin_col + col, origin_row + row }. */
+static inline bool view_ghost_keeps(CellPos cell) {
+    return ((cell.col + cell.row) & 1) == 0;
+}
+
+/* Side view only: where something standing at `foot`, height_m tall, belongs in the slab. In
+ * front of the focus the measure is how far up over the focus's ground it reaches on screen, so
+ * a low thing on ground that rises towards the camera is a ghost too. */
+static inline SlabClass view_slab_class(const ViewFrame *f, Vec3 foot, float height_m) {
+    if (foot.y < f->slab_near_y_m || foot.y > f->slab_far_y_m) {
+        return SLAB_OUT;
+    }
+    if (foot.y >= f->focus.y) {
+        return SLAB_FAR;
+    }
+    bool low = foot.z + height_m - f->focus_ground_m <= FOREGROUND_MAX_HEIGHT_M;
+    return low ? SLAB_OPAQUE : SLAB_GHOST;
+}
+
+/* PERF: inline because grass and rain ask per blade and drop: 20 000 calls took 0.27 ms as a call
+ * into another file and 0.08 ms inlined. */
+static inline SlabLook view_slab_look(const ViewFrame *f, Vec3 foot, float height_m) {
+    SlabLook look = { view_slab_class(f, foot, height_m), 1, 0 };
+    if (look.slab == SLAB_FAR) {
+        look.brightness = 1 / (1 + (foot.y - f->focus.y) / SLAB_FADE_M);
+    } else if (look.slab == SLAB_GHOST) {
+        look.brightness = GHOST_BRIGHTNESS;
+        look.flags = CELL_GHOST;
+    }
+    return look;
 }
 
 /* world x at the centre of a grid column */

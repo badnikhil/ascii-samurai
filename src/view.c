@@ -71,6 +71,7 @@ ViewFrame view_frame_make(ViewKind kind, const ViewScene *scene, const Grid *wor
     f.cpm = scene->camera->cells_per_metre;
     f.rpm = f.cpm / CELL_ASPECT;
     f.m_per_col = 1 / f.cpm;
+    f.focus_ground_m = terrain_height(&scene->world->terrain, scene->focus.x, scene->focus.y);
     Vec3 look_at = camera_at(scene->camera, scene->alpha);
     GridSnap col = grid_snap(look_at.x * f.cpm);
     f.origin_col = col.cell - f.cols / 2;
@@ -139,27 +140,6 @@ static inline void clear_cell(Grid g, int32_t i) {
     g.cells[i] = (Cell){ 0 };
     g.depth_m[i] = DEPTH_FAR_M;
     g.flags[i] = 0;
-}
-
-SlabClass view_slab_class(const ViewFrame *f, float y_m, float height_m) {
-    if (y_m < f->slab_near_y_m || y_m > f->slab_far_y_m) {
-        return SLAB_OUT;
-    }
-    if (y_m >= f->focus.y) {
-        return SLAB_FAR;
-    }
-    return height_m > FOREGROUND_MAX_HEIGHT_M ? SLAB_GHOST : SLAB_OPAQUE;
-}
-
-SlabLook view_slab_look(const ViewFrame *f, float y_m, float height_m) {
-    SlabLook look = { view_slab_class(f, y_m, height_m), 1, 0 };
-    if (look.slab == SLAB_FAR) {
-        look.brightness = 1 / (1 + (y_m - f->focus.y) / SLAB_FADE_M);
-    } else if (look.slab == SLAB_GHOST) {
-        look.brightness = GHOST_BRIGHTNESS;
-        look.flags = CELL_GHOST;
-    }
-    return look;
 }
 
 WorldRect view_world_rect(const ViewFrame *f, float z_min_m, float z_max_m) {
