@@ -42,8 +42,8 @@ MUST_CHECK bool scene_init(Scene *s, const SceneConfig *config);
 void scene_shutdown(Scene *s);
 /* the view, zoom and debug keys, one sim step, the camera */
 void scene_step(Scene *s, const Input *in);
-/* what the settings say: the view, and the zoom that Z starts from. Called every frame; a zoom
- * that is new puts Z back to its first stage, so the picture shows what the setting says. */
+/* what the picture shows from now on. Called every frame; a zoom other than the present one is
+ * also the new default stage of Z. */
 void scene_set_display(Scene *s, ViewKind view, float cells_per_metre);
 /* a display frame's share of the simulation: `steps` steps, each on its own Input from `input` */
 void scene_run_steps(Scene *s, InputState *input, int32_t steps);

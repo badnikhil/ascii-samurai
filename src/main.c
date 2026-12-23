@@ -14,13 +14,13 @@
 #include "scene.h"
 #include "scene_panel.h"
 #include "settings.h"
+#include "stopwatch.h"
 #include "ui.h"
 #include "view_layers.h"
 
 #define SETTINGS_PATH "settings.cfg"
 #define MAX_DUMPS 16
 #define PATH_CHARS 64
-#define MS_PER_S 1000.0
 #define SCRIPT_MAX_STEPS (30 * 60 * SIM_HZ) /* half an hour of play, about 14 MB */
 #define HUD_CELL_W 12 /* the HUD reads better at the larger atlas size on 1920x1080 */
 #define HUD_CELL_H 24
@@ -513,8 +513,9 @@ static bool parse_menu_screen(const char *name, MenuScreen *out_screen) {
 static void usage(FILE *out) {
     fprintf(
         out,
-        "usage: game [--scene NAME] [--debug] [--windowed] [--hud off|compact|full]\n"
+        "usage: game [--scene NAME] [--windowed] [--hud off|compact|full]\n"
         "            [--view topdown|side] [--seed N]\n"
+        "            [--debug]   the F1 panel, and the debug keys work\n"
         "            [--headless --frames N --dump <frame>:<still.ppm> ...]\n"
         "            [--menu main|settings]   start with the pause menu open (for stills)\n"
         "            [--start DAY:HOUR]   the world begins on day 1..365 at that hour: 186:23.5\n"

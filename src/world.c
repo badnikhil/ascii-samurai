@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "fnv.h"
+#include "physics_constants.h"
 
 #define STEP_DOWN_MAX_M 0.1f /* a grounded entity follows ground that drops this much in a step */
 
@@ -40,13 +41,20 @@ uint32_t world_hash(const World *w) {
 }
 
 void entity_set_walk(Entity *e, Vec2 direction, float speed_mps) {
-    float len = sqrtf(direction.x * direction.x + direction.y * direction.y);
-    if (len > 1.0f) {
-        direction.x /= len;
-        direction.y /= len;
+    if (vec2_dot(direction, direction) > 1.0f) {
+        direction = vec2_norm(direction);
     }
     e->vel.x = direction.x * speed_mps;
     e->vel.y = direction.y * speed_mps;
+}
+
+void entity_stop_at_edge(Entity *e, const Terrain *terrain) {
+    if ((e->pos.x <= 0 && e->vel.x < 0) || (e->pos.x >= terrain->last_x_m && e->vel.x > 0)) {
+        e->vel.x = 0;
+    }
+    if ((e->pos.y <= 0 && e->vel.y < 0) || (e->pos.y >= terrain->last_y_m && e->vel.y > 0)) {
+        e->vel.y = 0;
+    }
 }
 
 void entity_jump(Entity *e) {
