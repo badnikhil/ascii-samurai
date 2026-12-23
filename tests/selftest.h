@@ -16,5 +16,10 @@ int32_t test_view_run(const Settings *s); /* both views + scene determinism: tes
 int32_t test_ground_run(void);            /* tests/test_ground.c */
 int32_t test_ground_debug_run(void);      /* tests/test_ground_debug.c */
 void bench_ground_run(void);              /* the ground grid's bench lines: tests/bench_ground.c */
-int32_t test_gl_run(void); /* atlas file layout + the glyph pass picture: tests/test_gl.c */
+int32_t test_gl_run(void);
+int32_t test_input_run(void);
+int32_t test_hud_run(void); /* layout helpers, stats, panels: tests/test_hud.c */
+/* timestep accumulator + key-edge latch: tests/test_input.c */ /* atlas file layout + the glyph
+                                                                   pass picture: tests/test_gl.c
+                                                                 */
 #endif
