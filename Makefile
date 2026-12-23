@@ -10,11 +10,13 @@
 #   make golden                  re-record the golden hashes; review `git diff tests/golden` after
 #   make bench ONLY=view         only the bench lines whose name contains the text
 CC      = gcc
-WARN    = -Wall -Wextra -Werror -Wshadow -Wdouble-promotion
+WARN    = -Wall -Wextra -Werror -Wshadow -Wdouble-promotion -Wfloat-conversion
 CFLAGS  = -std=c99 $(WARN) -D_POSIX_C_SOURCE=200809L -Isrc -Itests $(shell pkg-config --cflags sdl2)
 LDLIBS  = $(shell pkg-config --libs sdl2) -lm
 RELEASE = -O2
-DEBUG   = -O0 -g -fsanitize=address,undefined
+# no-sanitize-recover: an undefined-behaviour report ends the process with an error, like an
+# address report does; by default it only prints and the run goes on to "test ok"
+DEBUG   = -O0 -g -fsanitize=address,undefined -fno-sanitize-recover=all
 ATLAS   = assets/atlas_3x6.raw assets/atlas_6x12.raw assets/atlas_12x24.raw
 NVIDIA  = __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia
 RUN     = nice -n 19
@@ -30,6 +32,23 @@ HEADLESS = $(filter-out src/platform.c src/glr.c, $(ENGINE))
 TESTS    = $(wildcard tests/test_*.c)
 GL_TESTS = $(wildcard tests/gl_*.c)
 BENCHES  = $(wildcard tests/bench_*.c)
+
+# A .c file under tests/ that none of the lists picks up would never run. Stop instead.
+STRAY = $(filter-out tests/check.c tests/bench.c $(TESTS) $(GL_TESTS) $(BENCHES) \
+          tests/harness_fails.c, $(shell find tests -name "*.c"))
+ifneq ($(STRAY),)
+$(error $(STRAY): not built. A test file is tests/test_<module>.c or tests/gl_<module>.c, a \
+        bench file tests/bench_<module>.c, directly in tests/)
+endif
+ifneq ($(filter -%,$(ONLY)),)
+$(error ONLY=$(ONLY): ONLY is a part of a test or bench name, not an option)
+endif
+
+# What every object is built from besides its own source: the flags and the list of files. The
+# stamp is rewritten only when that text changes, and then everything is rebuilt. Without it a
+# new flag reaches no old object, and a deleted test stays in the old binary and keeps passing.
+CONFIG = $(CC) $(CFLAGS) : $(RELEASE) : $(DEBUG) : $(LDLIBS) : $(sort $(wildcard src/*.c tests/*.c))
+STAMP  = build/config.stamp
 
 objects = $(patsubst %.c,build/$(1)/%.o,$(2))
 
@@ -58,13 +77,19 @@ build/release/harness-fails: $(call objects,release,tests/check.c tests/harness_
 build/release/bench: $(call objects,release,tests/bench.c $(BENCHES) $(ENGINE))
 	$(CC) $(RELEASE) -o $@ $^ $(LDLIBS)
 
-build/release/%.o: %.c
+build/release/%.o: %.c Makefile $(STAMP)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(RELEASE) -MMD -MP -c -o $@ $<
 
-build/debug/%.o: %.c
+build/debug/%.o: %.c Makefile $(STAMP)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(DEBUG) -MMD -MP -c -o $@ $<
+
+$(STAMP): FORCE
+	@mkdir -p $(@D)
+	@echo '$(CONFIG)' | cmp -s - $@ || echo '$(CONFIG)' > $@
+
+FORCE:
 
 -include $(wildcard build/*/*/*.d)
 
@@ -74,10 +99,11 @@ $(ATLAS) &: tools/bake_atlas.py
 atlas:
 	python3 tools/bake_atlas.py
 
-# The sanitizer suite runs first, so a crashing test is reported with its stack.
-test: debug-test release-test harness-check build/release/test-headless game-debug
+# The sanitizer suite runs first, so a crashing test is reported with its stack. `game` is
+# here because some warnings only fire at -O2, and it is the binary that gets played.
+test: debug-test release-test harness-check build/release/test-headless game game-debug
 	$(RUN) ./game-debug --headless --frames 120
-	@echo "test ok"
+	@echo "test ok$(if $(ONLY), (ONLY=$(ONLY): a part of the suite))"
 
 debug-test: build/debug/test
 	LSAN_OPTIONS=suppressions=tests/lsan.supp:print_suppressions=0 $(RUN) build/debug/test $(ONLY)
@@ -122,4 +148,4 @@ clean:
 	rm -rf game game-debug build
 
 .PHONY: debug atlas test debug-test release-test golden harness-check bench bench-igpu stills run \
-        run-igpu clean
+        run-igpu clean FORCE
