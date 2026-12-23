@@ -65,9 +65,9 @@ static inline Biome biomes_spot(const Biomes *biomes, Vec2 at_m, uint32_t bits) 
     if (!biomes->biome) {
         return BIOME_MEADOW;
     }
-    const uint32_t half = UINT16_MAX;
-    const float aside_x = (float)(int32_t)(bits & half) / UINT16_MAX - 0.5f;
-    const float aside_y = (float)(int32_t)(bits >> 16) / UINT16_MAX - 0.5f;
+    const float per_step = 1.0f / (UINT16_MAX + 1); /* 16 bits for each axis */
+    const float aside_x = (float)(int32_t)(bits & UINT16_MAX) * per_step - 0.5f;
+    const float aside_y = (float)(int32_t)(bits >> 16) * per_step - 0.5f;
     const Biome here = biomes_at(biomes, at_m.x, at_m.y);
     const Biome there = biomes_at(biomes, at_m.x + aside_x * BORDER_M, at_m.y + aside_y * BORDER_M);
     const bool is_narrow =
