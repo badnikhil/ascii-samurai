@@ -34,6 +34,7 @@ typedef struct {
 static bool stage_setup(Stage *fixture);
 static void stage_teardown(Stage *fixture);
 static void plant(Stage *stage, GroundCell cell, uint8_t cover, uint8_t length_cm);
+static void plant_row(Stage *stage, int32_t iy, uint8_t length_cm);
 static void plant_everywhere(Stage *stage, uint8_t length_cm);
 static ViewFrame look(Stage *stage, ViewKind view, Vec3 look_at, float cpm);
 static void draw(Stage *stage, ViewKind view, Vec3 look_at, float cpm);
@@ -185,15 +186,49 @@ TEST_F(Stage, blade_is_dark_at_the_foot_and_bright_at_the_tip) {
 
 /* it leans into the picture from beyond the edge */
 TEST_F(Stage, blade_with_its_foot_outside_the_picture_shows_its_tip) {
-    const float half_width_m = (float)SCREEN_COLS / 2 / CPM;
+    static const float SIDES[] = { 1, -1 }; /* the tuft is east of the picture, then west */
     const Vec2 foot = ground_cell_centre(TUFT);
-    const Vec3 look_at = { foot.x - half_width_m - 0.4f, foot.y - 0.5f, 0 };
     plant(fixture, TUFT, FULL_COVER, 90);
-    draw(fixture, VIEW_TOPDOWN, look_at, CPM);
-    CHECK_INT(ink_count(&fixture->out.fine), 0);
-    grass_pluck(&fixture->sim.grass, (Vec2){ -1.2f, 0 });
-    draw(fixture, VIEW_TOPDOWN, look_at, CPM);
-    CHECK(ink_count(&fixture->out.fine) > 5);
+    for (int32_t i = 0; i < 2; i++) {
+        const float to_middle_m = ((float)SCREEN_COLS / 2 / CPM + 0.4f) * SIDES[i];
+        const Vec3 look_at = { foot.x - to_middle_m, foot.y - 0.5f, 0 };
+        grass_pluck(&fixture->sim.grass, (Vec2){ 0, 0 });
+        draw(fixture, VIEW_TOPDOWN, look_at, CPM);
+        CHECK_INT(ink_count(&fixture->out.fine), 0);
+        grass_pluck(&fixture->sim.grass, (Vec2){ -1.2f * SIDES[i], 0 });
+        draw(fixture, VIEW_TOPDOWN, look_at, CPM);
+        CHECK(ink_count(&fixture->out.fine) > 5);
+    }
+}
+
+/* drawn in any order: something that stands in front of the tuft already stays in front */
+TEST_F(Stage, blades_go_behind_what_is_nearer) {
+    const FlaggedCell wall = { cell_of('#', (Rgb){ 200, 0, 0 }), CELL_SOLID };
+    Grid *fine = &fixture->out.fine;
+    const ViewFrame frame = look(fixture, VIEW_TOPDOWN, LOOK_AT, CPM);
+    for (int32_t i = 0; i < fine->cols * fine->rows; i++) {
+        grid_put_flagged(fine, (CellPos){ i % fine->cols, i / fine->cols }, 0, wall);
+    }
+    plant_everywhere(fixture, 60);
+    grass_draw_topdown(&fixture->sim.grass, &fixture->sim.terrain, &frame, &fixture->out);
+    CHECK_INT(count_glyph(fine, '#' - GLYPH_FIRST), fine->cols * fine->rows);
+}
+
+/* Zoomed out by two there are four times as many tufts from above and twice as many in a row, and
+ * blades half as long. All drawn, that would be twice and once the ink; the gaps stay open. */
+TEST_F(Stage, wide_picture_of_a_meadow_is_not_denser_than_the_usual_one) {
+    const Grid *fine = &fixture->out.fine;
+    plant_row(fixture, FLAT_ROW, 60);
+    const Vec3 her = { FLAT_M.x, (float)FLAT_ROW * GROUND_CELL_M, 0 };
+    draw(fixture, VIEW_SIDE, her, CPM);
+    const int32_t usual_row = ink_count(fine);
+    draw(fixture, VIEW_SIDE, her, CPM / 2);
+    CHECK_REL(ink_count(fine), usual_row * 0.55, 0.2);
+    plant_everywhere(fixture, 60);
+    draw(fixture, VIEW_TOPDOWN, FLAT_M, CPM);
+    const int32_t usual = ink_count(fine);
+    draw(fixture, VIEW_TOPDOWN, FLAT_M, CPM / 2);
+    CHECK_REL(ink_count(fine), usual * 0.72, 0.1);
 }
 
 /* the picture is wider than the awake ground when it is zoomed out */
@@ -214,10 +249,7 @@ TEST_F(Stage, grass_beyond_the_awake_ground_leans_like_the_last_awake_tufts) {
 /* the side view's rows */
 
 TEST_F(Stage, side_row_thins_out_gently_as_she_passes_it) {
-    const GroundRect all = ground_bounds(&fixture->sim.ground);
-    for (int32_t ix = all.ix0; ix < all.ix1; ix++) {
-        plant(fixture, (GroundCell){ ix, FLAT_ROW }, FULL_COVER, 40); /* 40 cm: never a ghost */
-    }
+    plant_row(fixture, FLAT_ROW, 40); /* 40 cm: never a ghost */
     const float row_y = ground_cell_centre((GroundCell){ 0, FLAT_ROW }).y;
     int32_t ink[4];
     static const float BEHIND_HER_M[] = { 0.05f, -0.05f, -0.5f, -1.5f };
@@ -252,18 +284,41 @@ TEST_F(Stage, side_rows_get_fewer_and_darker_with_the_distance_and_end_8_m_behin
 }
 
 /* every other cell, the same ones wherever the ghost is */
-TEST_F(Stage, ghosts_leave_out_every_other_cell) {
+TEST_F(Stage, ghosts_are_dim_and_leave_out_every_other_cell) {
     plant_everywhere(fixture, 90);
     draw(fixture, VIEW_SIDE, LOOK_AT, CPM);
     const Grid *fine = &fixture->out.fine;
-    int32_t kept = 0, left_out = 0;
+    int32_t kept = 0, left_out = 0, brightest = 0, brightest_ghost = 0;
     for (int32_t i = 0; i < fine->cols * fine->rows; i++) {
         const CellPos at = { i % fine->cols, i / fine->cols };
         kept += (fine->flags[i] & CELL_GHOST) != 0 && view_ghost_keeps(at);
         left_out += (fine->flags[i] & CELL_GHOST) != 0 && !view_ghost_keeps(at);
+        const int32_t green = fine->cells[i].g;
+        if (fine->flags[i] & CELL_GHOST) {
+            brightest_ghost = green > brightest_ghost ? green : brightest_ghost;
+        }
+        brightest = green > brightest ? green : brightest;
     }
     CHECK(kept > 50);
     CHECK_INT(left_out, 0);
+    CHECK(brightest_ghost * 2 < brightest); /* GHOST_BRIGHTNESS is 0.35 */
+}
+
+/* the slab ends 3 m in front of her, in the middle of a row of tufts: its nearer blades are out */
+TEST_F(Stage, side_view_ends_where_its_slab_does) {
+    const float her_y = ground_cell_centre((GroundCell){ 0, FLAT_ROW }).y + SLAB_NEAR_M;
+    int32_t feet = 0, too_near = 0;
+    plant_row(fixture, FLAT_ROW, 40);
+    draw(fixture, VIEW_SIDE, (Vec3){ FLAT_M.x, her_y, 0 }, CPM);
+    const Grid *fine = &fixture->out.fine;
+    for (int32_t i = fine->cols * fine->rows - 1; i >= 0 && feet < 5; i--) {
+        if (fine->cells[i].glyph != GLYPH_NONE) { /* from the bottom: the feet come first */
+            feet++;
+            too_near += fine->depth_m[i] < her_y - SLAB_NEAR_M - 0.02f;
+        }
+    }
+    CHECK_INT(feet, 5);
+    CHECK_INT(too_near, 0);
 }
 
 /* The line of the surface runs along the bottom of a world cell. In front of her, on ground that
@@ -436,12 +491,17 @@ static void plant(Stage *stage, GroundCell cell, uint8_t cover, uint8_t length_c
     grass->length_cm[i] = grass->max_length_cm[i] = length_cm;
 }
 
+static void plant_row(Stage *stage, int32_t iy, uint8_t length_cm) {
+    const GroundRect all = ground_bounds(&stage->sim.ground);
+    for (int32_t ix = all.ix0; ix < all.ix1; ix++) {
+        plant(stage, (GroundCell){ ix, iy }, FULL_COVER, length_cm);
+    }
+}
+
 static void plant_everywhere(Stage *stage, uint8_t length_cm) {
     const GroundRect all = ground_bounds(&stage->sim.ground);
     for (int32_t iy = all.iy0; iy < all.iy1; iy++) {
-        for (int32_t ix = all.ix0; ix < all.ix1; ix++) {
-            plant(stage, (GroundCell){ ix, iy }, FULL_COVER, length_cm);
-        }
+        plant_row(stage, iy, length_cm);
     }
 }
 

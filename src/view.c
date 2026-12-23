@@ -116,9 +116,8 @@ static void resolve_row(Grid world, Grid fine, int32_t row) {
         const float over[] = { upper[at], upper[at + 1], lower[at], lower[at + 1] };
         int32_t farther = 0, empty = 0;
         for (int32_t k = 0; k < FINE_SCALE * FINE_SCALE; k++) {
-            const int32_t is_empty = over[k] >= DEPTH_FAR_M;
-            empty += is_empty;
-            farther += is_empty | (over[k] > limit_m);
+            farther += over[k] > limit_m;
+            empty += over[k] >= DEPTH_FAR_M;
         }
         if (farther > 0) { /* a gap or a hidden cell: they do not cover the world cell */
             if (farther > empty) {
