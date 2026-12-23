@@ -18,6 +18,8 @@
 #define STRIDE_FROUDE_POWER 0.3f
 #define MAX_STRIDE_HZ (3.1f / 2) /* faster than that she lengthens her steps instead */
 #define MIN_STRIDE_HZ 0.8f       /* slower than a stroll she shortens them instead */
+#define TURN_STEP_RAD 0.9f       /* she turns so far on one foot at most, by quicker steps ... */
+#define TURN_MAX_STRIDE_HZ 2.2f  /* ... than these there are none */
 #define WALK_DUTY 0.62f
 #define RUN_DUTY 0.35f
 /* The ground a running foot can stay on while the hips pass over it. It hardly grows with speed:
@@ -31,8 +33,6 @@
 #define SPEED_EASE_S 0.10f
 #define PUSH_EASE_S 0.08f
 #define PUSH_MAX_MPS2 7.0f /* what shoes on dry ground hold, a friction of 0.7 */
-#define TURN_EASE_S 0.10f
-#define TURN_MAX_RADPS 7.0f
 #define LOOK_MAX_RAD (PI_F / 4)
 #define LOOK_EASE_S 0.08f
 #define LOOK_MAX_RADPS 6.0f /* on top of the body's */
@@ -50,6 +50,7 @@ static Vec2 push_felt(HeroGait *gait, const GaitStep *now);
 static void turn_to_face(HeroGait *gait, const GaitStep *now);
 static float closer(float gap, float ease_s, float most, float dt_s);
 static Stride stride_at(float speed_mps, float run);
+static Stride quick_enough_to_turn(Stride stride, float turn_radps);
 static void advance_phase(HeroGait *gait, const GaitStep *now);
 static void sink_hips(HeroGait *gait, const GaitStep *now);
 static void hold_hips_down(HeroGait *gait, const GaitStep *now);
@@ -57,7 +58,8 @@ static float eased(float from, float to, float share);
 
 void hero_gait_stand(HeroGait *gait, const HeroMotion *motion, const Terrain *terrain) {
     memset(gait, 0, sizeof *gait);
-    gait->heading_rad = gait->facing_rad = motion->facing_rad;
+    gait->heading_rad = motion->heading_rad;
+    gait->facing_rad = motion->facing_rad;
     const Stride none = stride_at(0, 0);
     GaitStep now = { motion, terrain, 0, 0, none, none };
     hero_pose_trunk(gait, motion->pos, none);
@@ -79,7 +81,7 @@ void hero_gait_step(HeroGait *gait, const HeroMotion *motion, const Terrain *ter
                      .dt_s = dt_s,
                      .speed_mps = vec2_len((Vec2){ motion->vel.x, motion->vel.y }) };
     track_motion(gait, &now);
-    now.stride = stride_at(now.speed_mps, gait->run);
+    now.stride = quick_enough_to_turn(stride_at(now.speed_mps, gait->run), motion->turn_radps);
     /* she does not bounce slower than at the slowest run, or she would fall for longer and deeper
      */
     now.posture = stride_at(fmaxf(vec2_len(gait->vel), gait->run * gait_change_mps()), gait->run);
@@ -144,13 +146,12 @@ static Vec2 push_felt(HeroGait *gait, const GaitStep *now) {
     return push;
 }
 
-/* the body turns to where she means to go, and the head is there first, as far as a neck turns */
+/* the head is there before the body, as far as a neck turns */
 static void turn_to_face(HeroGait *gait, const GaitStep *now) {
     gait->facing_rad = now->motion->facing_rad;
-    const float turn = remainderf(gait->facing_rad - gait->heading_rad, TAU_F);
-    const float turned = closer(turn, TURN_EASE_S, TURN_MAX_RADPS, now->dt_s);
-    gait->heading_rad = remainderf(gait->heading_rad + turned, TAU_F);
-    const float look = clampf(turn - turned, -LOOK_MAX_RAD, LOOK_MAX_RAD);
+    gait->heading_rad = now->motion->heading_rad;
+    const float ahead = remainderf(gait->facing_rad - gait->heading_rad, TAU_F);
+    const float look = clampf(ahead, -LOOK_MAX_RAD, LOOK_MAX_RAD);
     gait->look_rad += closer(look - gait->look_rad, LOOK_EASE_S, LOOK_MAX_RADPS, now->dt_s);
 }
 
@@ -167,6 +168,13 @@ static Stride stride_at(float speed_mps, float run) {
     stride.length_m = speed_mps / stride.rate_hz;
     const float run_duty = fminf(RUN_DUTY, RUN_CONTACT_MAX_M / fmaxf(stride.length_m, 1e-3f));
     stride.duty = lerpf(WALK_DUTY, run_duty, run);
+    return stride;
+}
+
+/* her posture keeps to the steps of her speed */
+static Stride quick_enough_to_turn(Stride stride, float turn_radps) {
+    const float rate_hz = fminf(fabsf(turn_radps) / (2 * TURN_STEP_RAD), TURN_MAX_STRIDE_HZ);
+    stride.rate_hz = fmaxf(stride.rate_hz, rate_hz);
     return stride;
 }
 

@@ -8,18 +8,12 @@
 #include "physics_constants.h"
 #include "rng.h"
 
-#define HERO_MASS_KG 55.0f
-#define HERO_RESTITUTION 0.1f /* flesh and cloth hardly throw a stone back; not measured */
-#define HERO_FRICTION 0.5f
-
 static GroundRect ground_extent_of(const Terrain *terrain);
-static void hero_apply_input(Sim *sim, const Input *in);
 static void hero_apply_throw(Sim *sim, const Input *in);
-static BodyId add_hero_body(Bodies *bodies, const Entity *hero);
-static Vec3 hero_body_at(const Entity *hero, Vec3 feet);
+static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surface);
 static void hero_carry_body(Sim *sim);
-static HeroMotion hero_motion(const Sim *sim);
-static void stand_hero_still(Sim *sim);
+static void hero_end_step(Sim *sim, const Entity *before);
+static void stand_gait_still(Sim *sim);
 static Vec2 activity_centre(const Sim *sim);
 
 bool sim_init(Sim *sim, const SimConfig *config) {
@@ -32,7 +26,6 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     memset(sim, 0, sizeof *sim);
     sim->seed = config->seed;
     sim->hero_entity = SIM_NO_HERO;
-    sim->hero_pace = (HeroPace){ HERO_WALK_MPS, HERO_RUN_MPS };
     /*  0 terrain */
     bool island = config->ground == SIM_GROUND_ISLAND;
     if (!(island ? terrain_generate(&sim->terrain, config->seed)
@@ -49,6 +42,7 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     wind_init(&sim->wind, rng_stream_seed(config->seed, RNG_STREAM_WIND), activity_centre(sim),
               clock_calendar_day(&sim->clock));
     /*  5 agents decide */
+    hero_init(&sim->hero);
     /*  6 bodies */
     world_init(&sim->world, config->seed);
     sim->hero_body = BODY_NONE;
@@ -110,12 +104,12 @@ void sim_set_hero(Sim *sim, int32_t entity) {
     if (sim->hero_body != BODY_NONE) {
         bodies_remove(&sim->bodies, sim->hero_body);
     }
-    sim->hero_body = is_entity ? add_hero_body(&sim->bodies, &sim->world.ents[entity]) : BODY_NONE;
-    stand_hero_still(sim);
+    sim->hero_body = is_entity ? hero_body_add(&sim->bodies, &sim->world.ents[entity]) : BODY_NONE;
+    stand_gait_still(sim);
 }
 
 void sim_set_hero_pace(Sim *sim, HeroPace pace) {
-    sim->hero_pace = pace;
+    sim->hero.pace = pace;
 }
 
 void sim_place_hero(Sim *sim, Vec2 at_m) {
@@ -129,7 +123,9 @@ void sim_place_hero(Sim *sim, Vec2 at_m) {
     }
     Vec3 feet = { at_m.x, at_m.y, terrain_height(&sim->terrain, at_m.x, at_m.y) };
     entity_place(&sim->world.ents[sim->hero_entity], feet);
-    stand_hero_still(sim);
+    sim->world.ents[sim->hero_entity].grounded = true;
+    hero_stand_still(&sim->hero);
+    stand_gait_still(sim);
 }
 
 /* The order is the contract between systems: a system reads what ran earlier in the same step,
@@ -144,17 +140,18 @@ void sim_step(Sim *sim, const Input *in) {
     /*  4 wind field */
     wind_step(&sim->wind, activity_centre(sim), clock_calendar_day(&sim->clock), SIM_DT_S);
     /*  5 agents decide */
+    const SurfaceQuery surface = surface_uniform(&SURFACE_SHORT_GRASS);
     hero_apply_throw(sim, in); /* before the new step: with the speed she really has */
-    hero_apply_input(sim, in);
+    const Entity hero_before = hero_apply_input(sim, in, &surface);
     /*  6 bodies */
     world_step(&sim->world, &sim->terrain, &sim->colliders, SIM_DT_S);
     hero_carry_body(sim);
-    SurfaceQuery grass = surface_uniform(&SURFACE_SHORT_GRASS);
-    bodies_step(&sim->bodies, &(BodySurroundings){ &sim->terrain, &grass, &sim->colliders },
+    bodies_step(&sim->bodies, &(BodySurroundings){ &sim->terrain, &surface, &sim->colliders },
                 SIM_DT_S);
+    hero_end_step(sim, &hero_before);
     /*  7 hero body */
     if (sim->hero_entity != SIM_NO_HERO) {
-        const HeroMotion motion = hero_motion(sim);
+        const HeroMotion motion = sim_hero_motion(sim);
         hero_gait_step(&sim->gait, &motion, &sim->terrain, SIM_DT_S);
         hero_cloth_step(&sim->outfit, &sim->gait.body, &sim->wind, &sim->terrain, SIM_DT_S);
     }
@@ -189,7 +186,7 @@ uint32_t sim_hash(const Sim *sim) {
         wind_hash(&sim->wind),
         /*  5 agents decide */
         (uint32_t)sim->hero_entity,
-        fnv1a_bytes(FNV1A_OFFSET_BASIS, &sim->hero_pace, sizeof sim->hero_pace),
+        hero_hash(&sim->hero),
         /*  6 bodies */
         colliders_hash(&sim->colliders),
         world_hash(&sim->world),
@@ -233,6 +230,13 @@ const SkyLight *sim_sky(const Sim *sim) {
     return &sim->sky;
 }
 
+HeroMotion sim_hero_motion(const Sim *sim) {
+    if (sim->hero_entity == SIM_NO_HERO) {
+        return (HeroMotion){ 0 };
+    }
+    return hero_motion(&sim->hero, &sim->world.ents[sim->hero_entity]);
+}
+
 /* a metre per post, from the world origin, rounded up to whole tiles */
 static GroundRect ground_extent_of(const Terrain *terrain) {
     const int32_t tiles_x = (int32_t)ceilf((float)terrain->posts_x * GROUND_TILES_PER_M);
@@ -240,17 +244,14 @@ static GroundRect ground_extent_of(const Terrain *terrain) {
     return (GroundRect){ 0, 0, tiles_x * GROUND_TILE_CELLS, tiles_y * GROUND_TILE_CELLS };
 }
 
-static void hero_apply_input(Sim *sim, const Input *in) {
+/* she as she sets out on the step; zeroed without a hero */
+static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surface) {
     if (sim->hero_entity == SIM_NO_HERO) {
-        return;
+        return (Entity){ 0 };
     }
     Entity *hero = &sim->world.ents[sim->hero_entity];
-    const HeroPace pace = sim->hero_pace;
-    entity_set_walk(hero, in->move, in->held[ACT_RUN] ? pace.run_mps : pace.walk_mps);
-    entity_stop_at_edge(hero, &sim->terrain);
-    if (in->pressed[ACT_JUMP]) {
-        entity_jump(hero);
-    }
+    hero_step_control(&sim->hero, hero, in, &(HeroFooting){ &sim->terrain, surface, SIM_DT_S });
+    return *hero;
 }
 
 /* the stone leaves the hand when the key is let go */
@@ -261,49 +262,32 @@ static void hero_apply_throw(Sim *sim, const Input *in) {
     }
 }
 
-/* BODY_NONE for an entity that is no upright capsule, wider than it is tall: then she meets none */
-static BodyId add_hero_body(Bodies *bodies, const Entity *hero) {
-    BodySpawn body = { .pos = hero_body_at(hero, hero->pos),
-                       .radius_m = hero->radius_m,
-                       .height_m = hero->height_m,
-                       .mass_kg = HERO_MASS_KG,
-                       .restitution = HERO_RESTITUTION,
-                       .friction = HERO_FRICTION,
-                       .kinematic = true };
-    return bodies_add(bodies, &body);
-}
-
-static Vec3 hero_body_at(const Entity *hero, Vec3 feet) {
-    return (Vec3){ feet.x, feet.y, feet.z + hero->radius_m };
-}
-
 static void hero_carry_body(Sim *sim) {
     if (sim->hero_body != BODY_NONE) {
-        const Entity *hero = &sim->world.ents[sim->hero_entity];
-        bodies_carry(&sim->bodies, sim->hero_body, hero_body_at(hero, hero->prev),
-                     hero_body_at(hero, hero->pos), SIM_DT_S);
+        const HeroBody body = { &sim->bodies, sim->hero_body };
+        hero_body_carry(body, &sim->world.ents[sim->hero_entity], SIM_DT_S);
     }
 }
 
-/* All her body knows of whatever moves her. She faces the way she goes, and stays so when she
- * stops. */
-static HeroMotion hero_motion(const Sim *sim) {
-    const Entity *hero = &sim->world.ents[sim->hero_entity];
-    const bool goes = vec2_len((Vec2){ hero->vel.x, hero->vel.y }) > HERO_STILL_MPS;
-    return (HeroMotion){ .pos = hero->pos,
-                         .vel = hero->vel,
-                         .facing_rad =
-                             goes ? atan2f(hero->vel.y, hero->vel.x) : sim->gait.facing_rad,
-                         .grounded = hero->grounded };
+static void hero_end_step(Sim *sim, const Entity *before) {
+    if (sim->hero_entity == SIM_NO_HERO) {
+        return;
+    }
+    Entity *hero = &sim->world.ents[sim->hero_entity];
+    if (sim->hero_body != BODY_NONE) {
+        const HeroSetOut from = { *before, { &sim->terrain, &sim->colliders }, SIM_DT_S };
+        hero_body_feel((HeroBody){ &sim->bodies, sim->hero_body }, hero, &from);
+    }
+    hero_note_motion(&sim->hero, hero, SIM_DT_S);
 }
 
-static void stand_hero_still(Sim *sim) {
+static void stand_gait_still(Sim *sim) {
     if (sim->hero_entity == SIM_NO_HERO) {
         sim->gait = (HeroGait){ 0 };
         sim->outfit = (HeroCloth){ 0 };
         return;
     }
-    const HeroMotion motion = hero_motion(sim);
+    const HeroMotion motion = sim_hero_motion(sim);
     hero_gait_stand(&sim->gait, &motion, &sim->terrain);
     hero_cloth_dress(&sim->outfit, &sim->gait.body);
 }

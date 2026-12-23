@@ -51,11 +51,13 @@ typedef int32_t BodyId; /* a slot of the pool; stable until the body is removed 
 
 typedef enum {
     BODY_ALIVE = 1 << 0,
-    BODY_ASLEEP = 1 << 1, /* at rest and skipped by the step until something wakes it */
-    BODY_KINEMATIC = 1
-        << 2,               /* moved by its owner's velocity: nothing stops it, others bounce off */
-    BODY_GROUNDED = 1 << 3, /* ended the step resting, sliding or rolling on the terrain itself;
-                               not set by standing on a collider or on another body */
+    BODY_ASLEEP = 1 << 1,    /* at rest and skipped by the step until something wakes it */
+    BODY_KINEMATIC = 1 << 2, /* moved by its owner's velocity: no gravity, no ground, no collider.
+                                What it meets pushes it sideways by its mass, within
+                                the step; up and down its owner holds it, and it steps
+                                over what is low */
+    BODY_GROUNDED = 1 << 3,  /* ended the step resting, sliding or rolling on the terrain itself;
+                                not set by standing on a collider or on another body */
     /* only within a step: */
     BODY_MET = 1 << 4,           /* push and spent_s hold for this step */
     BODY_NEAR_COLLIDER = 1 << 5, /* its path has to be tested against the colliders */
@@ -74,7 +76,7 @@ typedef struct {
     float restitution, friction; /* the body's own, 0..1; a contact uses the lesser of body and
                                     ground, so 1 means "whatever the ground is" */
     float drag_area_m2;          /* drag coefficient * frontal area */
-    bool kinematic;
+    bool kinematic;              /* for one that nothing moves: BODIES_MAX_MASS_KG */
 } BodySpawn;
 
 typedef struct { /* a landing hard enough to matter, one per impact */
@@ -162,7 +164,9 @@ void bodies_step(Bodies *b, const BodySurroundings *around, float dt_s);
 bool bodies_apply_impulse(Bodies *b, BodyId id, Vec3 impulse_ns); /* at the centre */
 bool bodies_set_velocity(Bodies *b, BodyId id, Vec3 vel_mps);
 
-/* a kinematic body goes from `from` to `to` in the next step, and what it meets feels that speed */
+/* A kinematic body goes from `from` to `to` in the next step, and what it meets feels that speed
+ * and its mass. Where it is afterwards, and how fast, is what the blows and pushes left of that:
+ * its owner may go on from there or carry it on as if nothing had been. */
 void bodies_carry(Bodies *b, BodyId id, Vec3 from, Vec3 to, float dt_s);
 /* wakes all that sleeps within radius_m of `at`, at any height: for whoever takes away
  * what it may lie on. Not needed for a collider: the bodies notice that themselves. */
