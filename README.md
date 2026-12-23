@@ -48,14 +48,14 @@ screen, and S is towards you.
 | F | right shoulder | throw, hold to charge (no use yet) | `throw` |
 | C | left shoulder | crouch while held (no use yet) | `crouch` |
 | X | left stick click | sit (no use yet) | `sit` |
-| Tab | Start | menu (no use yet) | `menu` |
 | V | Back | switch view: top-down / side | `view` |
 | Z | right stick click | zoom, cycling 16 (default, 20 m across) -> 8 (wide, 40 m) -> 32 (close) -> 16 cells per metre | `zoom` |
 | F1 | | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) | `debug_hud` |
 | F2 | | the wind as arrows, on / off: length and colour give the speed | `debug_wind` |
 | F3 | | hold the wind at 2, 6, 11, 17 m/s in turn, then let it change by itself again | `debug_wind_speed` |
 | F11 | | toggle fullscreen | `fullscreen` |
-| Esc | | quit | `quit` |
+| Esc | Start | pause menu | `pause` |
+| | | quit (no key; also in the pause menu) | `quit` |
 
 A tap acts once and a held key does not repeat, at any display rate.
 
@@ -63,11 +63,21 @@ To rebind, add `key_<name>=<key>[,<key>...]` lines to `settings.cfg`, for exampl
 The listed keys replace the action's keys, a key taken from another action leaves that action without
 it, and `none` leaves an action without keys. A key line that cannot be read prints a warning with its
 line number and that action keeps its default keys; the game still starts. Keys are named for their
-place on a US keyboard: `a`..`z`, `0`..`9`, `f1`..`f12`, `space tab escape enter backspace lshift rshift
+place on a US keyboard: `a`..`z`, `0`..`9`, `f1`..`f12`, `space tab escape enter kp_enter backspace lshift rshift
 lctrl rctrl lalt ralt up down left right comma period slash semicolon quote lbracket rbracket minus
 equals backslash grave`, and on a gamepad `pad_a pad_b pad_x pad_y pad_back pad_start pad_lstick
 pad_rstick pad_lshoulder pad_rshoulder pad_up pad_down pad_left pad_right pad_ltrigger pad_rtrigger`.
 `pad_deadzone=0.24` is the part of the stick's travel that reads as centred (0 to 0.9).
+
+## Pause menu
+
+Esc stops the world where it is and opens Resume / Settings / Quit. Up / Down or W / S moves, Enter or Space
+selects, Esc goes back one level (from the menu itself: resume).
+
+Settings lists the options with their values; Left / Right or A / D changes one. Zoom, fullscreen and view change
+at once, a new world seed "needs restart". Leaving the screen writes the values changed there into `settings.cfg` as
+it is at that moment. All other lines stay as they are, also ones you edited while the game was running, and
+`--windowed`, `--view` and `--seed` stay one-run flags. If the file cannot be written, the menu says "Not saved".
 
 ## Test, bench, stills
 
@@ -88,6 +98,7 @@ pad_rstick pad_lshoulder pad_rshoulder pad_up pad_down pad_left pad_right pad_lt
                                        # (identical with --view topdown and --view side)
     ./game --record build/run.script              # play; every step's input is saved on exit
     ./game --headless --frames 600 --play build/run.script   # the same run again, step for step
+    ./game --headless --frames 31 --menu settings --dump 30:build/menu.ppm   # the menu (or: --menu main)
 
 Headless simulation needs no display; the GL picture tests, the GL bench lines and the stills open a
 hidden window and are skipped (and say so) without one.
@@ -121,3 +132,15 @@ local solar time (the sun is due south at 12:00:00), and the moon is new at 00:0
                            # sun 78.4 deg up at noon, a 2 m post casts 0.41 m, day length 14:30:43
     ./game --almanac 186   # full moon: it rises at 19:15 as the sun sets at 19:12
     ./game --almanac 355   # 21 December: sun 31.6 deg up at noon, shadow 3.26 m, day length 09:47:54
+
+## Settings file
+
+`settings.cfg` is read at start-up, and the game starts whatever it holds. A line it cannot use prints one
+warning with the file and the line, and that key takes its default:
+
+    settings.cfg:5: cells_per_metre: "nan" is not a number from 1 to 64; using the default 16
+    settings.cfg:9: unknown key "fulscreen"; line ignored
+
+On/off keys take `1`/`0`, `true`/`false`, `yes`/`no` or `on`/`off`. Out-of-range numbers are rejected, not
+clamped. A key set twice takes its last line (with a warning). A missing key, or no file at all, means the
+defaults. `make atlas` bakes glyphs for 6x12 and 12x24 cells; any other cell size starts the game at 6x12.

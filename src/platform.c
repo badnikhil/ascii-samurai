@@ -37,6 +37,7 @@ static const uint8_t KEY_OF_SCANCODE[SDL_NUM_SCANCODES] = {
     [SDL_SCANCODE_TAB] = KEY_TAB,
     [SDL_SCANCODE_ESCAPE] = KEY_ESCAPE,
     [SDL_SCANCODE_RETURN] = KEY_ENTER,
+    [SDL_SCANCODE_KP_ENTER] = KEY_KP_ENTER,
     [SDL_SCANCODE_BACKSPACE] = KEY_BACKSPACE,
     [SDL_SCANCODE_LSHIFT] = KEY_LSHIFT,
     [SDL_SCANCODE_RSHIFT] = KEY_RSHIFT,
@@ -177,13 +178,15 @@ void platform_swap(void) {
     SDL_GL_SwapWindow(window);
 }
 
-void platform_toggle_fullscreen(void) {
-    bool want = !fullscreen;
-    if (SDL_SetWindowFullscreen(window, want ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) != 0) {
-        fprintf(stderr, "SDL fullscreen: %s\n", SDL_GetError());
+/* a switch that fails is reported once and not tried again every frame */
+void platform_set_fullscreen(bool want) {
+    if (want == fullscreen) {
         return;
     }
     fullscreen = want;
+    if (SDL_SetWindowFullscreen(window, want ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) != 0) {
+        fprintf(stderr, "SDL fullscreen: %s\n", SDL_GetError());
+    }
 }
 
 void platform_close(void) {
