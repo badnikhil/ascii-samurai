@@ -107,6 +107,7 @@ atlas:
 test: debug-test release-test harness-check build/release/test-headless game game-debug
 	$(RUN) ./game-debug --headless --frames 120
 	$(RUN) sh tools/replay_check.sh ./game-debug
+	$(RUN) sh tools/window_check.sh ./game
 	@echo "test ok$(if $(ONLY), (ONLY=$(ONLY): a part of the suite))"
 
 debug-test: build/debug/test

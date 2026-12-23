@@ -64,8 +64,9 @@ pad_rstick pad_lshoulder pad_rshoulder pad_up pad_down pad_left pad_right pad_lt
 ## Test, bench, stills
 
     make test       # every test under the sanitizer build, then the release build; then the runner's
-                    # own check, the headless link check, a sanitized headless run, and a run that is
-                    # recorded and played back to the same grid hash; ends "test ok"
+                    # own check, the headless link check, a sanitized headless run, a run that is
+                    # recorded and played back to the same grid hash, and the window loop for two
+                    # seconds on an offscreen driver (nothing appears on screen); ends "test ok"
     make test ONLY=world.jump   # only the tests whose "module.test_name" contains the text
     make debug-test             # the sanitizer suite alone (release-test: the -O2 suite alone)
     make golden     # re-record the golden hashes after an intended change of output
