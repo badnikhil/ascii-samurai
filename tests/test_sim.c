@@ -502,6 +502,10 @@ TEST_F(SmallSims, hero_slides_along_deep_water_and_what_stands_at_it) {
         nearest_m = fminf(nearest_m, shape_footprint_gap(&post, at).gap_m - BODY_RADIUS_M);
         nearest_m = fminf(nearest_m, shape_footprint_gap(&wall, at).gap_m - BODY_RADIUS_M);
         fastest_m = fmaxf(fastest_m, hypotf(at.x - hero->prev.x, at.y - hero->prev.y));
+        if (i == SIM_HZ) { /* along the shore: what she keeps is the speed north */
+            CHECK_NEAR(hero->vel.x, 0, 0.05);
+            CHECK_NEAR(hero->vel.y, WALK_MPS / sqrtf(2), 0.05);
+        }
     }
     CHECK_NEAR(deepest_x, 12.4, 0.01);
     CHECK_NEAR(nearest_m, 0, 1e-3);
@@ -525,6 +529,21 @@ TEST_F(SmallSims, hero_stands_still_where_a_post_and_deep_water_close_the_way) {
     step_n(sim, &(Input){ .move = { -1, 0 } }, SIM_HZ / 4);
     step_n(sim, &(Input){ .move = { 0, 1 } }, SIM_HZ);
     CHECK(hero->pos.y > 7);
+}
+
+/* Set down where the bed is 2 m too deep and all but level, the nearest place to stand is a
+ * kilometre off: she is not taken there. */
+TEST_F(SmallSims, deep_water_over_a_level_bed_does_not_throw_the_hero_about) {
+    Sim *sim = &fixture->sim;
+    for (int32_t i = 0; i < SMALL_POSTS_X * SMALL_POSTS_Y; i++) {
+        sim->terrain.height[i] = -3.1f - 0.25f * ((float)(i % SMALL_POSTS_X) - FLAT_X_M);
+    }
+    terrain_update_height_bounds(&sim->terrain);
+    sim->terrain.sea_level_m = 0;
+    const Entity *hero = &sim->world.ents[add_hero_on_flat_ground(sim)];
+    step_n(sim, &(Input){ .move = { 1, 0 } }, 10);
+    CHECK_NEAR(hero->pos.x, FLAT_X_M, 0);
+    CHECK_NEAR(hero->pos.y, FLAT_Y_M, 0);
 }
 
 TEST_F(SmallSims, shutdown_leaves_nothing_and_twice_is_harmless) {

@@ -184,6 +184,17 @@ TEST_F(Yard, a_blow_runs_through_a_row_of_touching_balls) {
     CHECK_NEAR(velocity(&fixture->base.bodies, striker).x, 0, 1e-3);
 }
 
+/* The same within one step: the first two lie against each other, which is known before the third
+ * strikes, and that must not keep the first from striking the second. */
+TEST_F(Yard, a_struck_ball_strikes_what_it_lay_against_in_the_same_step) {
+    BodyId last = add_elastic(fixture, (Vec3){ 20 + 2 * R, 20, HIGH_M }, (Vec3){ 0, 0, 0 });
+    BodyId first = add_elastic(fixture, (Vec3){ 20, 20, HIGH_M }, (Vec3){ 0, 0, 0 });
+    add_elastic(fixture, (Vec3){ 20 - 2 * R - 0.02f, 20, HIGH_M }, (Vec3){ 5, 0, 0 });
+    run(fixture, 1);
+    CHECK_NEAR(velocity(&fixture->base.bodies, first).x, 0, 1e-3);
+    CHECK_NEAR(velocity(&fixture->base.bodies, last).x, 5, 1e-3);
+}
+
 /* a round post, no friction, no loss: the angle to the surface is the same after as before. The
  * stone passes 0.1 off the middle of a post of 0.15, so the normal is asin(0.1 / 0.2) = 30 degrees
  * off its way and it leaves at 180 - 2 * 30. */

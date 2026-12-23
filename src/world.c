@@ -128,7 +128,7 @@ static void entity_move_sideways(Entity *e, const EntitySurroundings *around, fl
         e->vel.y = way.y / dt_s;
     }
     bool is_thrown = went_back && vec2_len(way) > walks_m * (1 + WAY_SLACK);
-    if (goes_back || is_thrown || !has_room(e, around)) {
+    if (is_thrown || !has_room(e, around)) {
         e->pos.x = e->prev.x;
         e->pos.y = e->prev.y;
         e->vel.x = e->vel.y = 0;

@@ -142,6 +142,23 @@ TEST_F(Yard, stones_that_stop_at_her_feet_stay_stones) {
     CHECK_INT(spoilt, 0);
 }
 
+/* The round end of her body rides up on a stone and presses it to the ground: no blow gets it out
+ * of her way at once. It is pushed along, and the meetings of the step still come to an end. */
+TEST_F(Yard, a_stone_under_her_foot_does_not_use_up_the_step) {
+    Bodies *b = &fixture->base.bodies;
+    BodyId walker = add_walker(fixture, (Vec3){ 20, 20, 0.3f });
+    BodyId stones[3];
+    for (int32_t i = 0; i < 3; i++) {
+        stones[i] =
+            throw_stone(fixture, (Vec3){ 20.4f, 19.9f + 0.1f * (float)i, R }, (Vec3){ 0, 0, 0 });
+    }
+    run_with_walker(fixture, walker, 3, SIM_HZ);
+    CHECK_INT(b->dropped_meetings, 0);
+    for (int32_t i = 0; i < 3; i++) {
+        CHECK(position(b, stones[i]).x > 21);
+    }
+}
+
 /* at 3 cm a second, slower than what counts as sleep */
 TEST_F(Yard, a_body_carried_ever_so_slowly_pushes_a_sleeper_along) {
     Bodies *b = &fixture->base.bodies;
