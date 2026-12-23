@@ -128,7 +128,8 @@ void view_draw(ViewKind kind, const ViewScene *scene, ViewOut *out);
 void view_resolve_occlusion(ViewOut *out);
 
 /* the ground rectangle that holds every point with z_min_m <= z <= z_max_m that the frame can
- * show: iterate this, not the whole world */
+ * show: iterate this, not the whole world. It is not clipped to the map: clip it to your own
+ * grid, and widen it by the reach of things that lean or spread in from outside */
 WorldRect view_world_rect(const ViewFrame *frame, float z_min_m, float z_max_m);
 
 void camera_follow(Camera *c, Vec3 target, float dt_s);
@@ -181,7 +182,7 @@ static inline float view_column_x(const ViewFrame *f, int32_t col) {
     return f->origin.x + ((float)col + 0.5f) * f->m_per_col;
 }
 
-/* inline: called per cell and per particle by every layer (P3) */
+/* inline: called per cell and per particle by every layer */
 static inline ScreenPos view_project(const ViewFrame *f, Vec3 p) {
     return (ScreenPos){ (p.x - f->origin.x) * f->cpm,
                         (f->origin.y - p.y) * f->row_per_y_m + (f->origin.z - p.z) * f->row_per_z_m,

@@ -35,11 +35,8 @@ enum {
 #define DEPTH_FAR_M 3.3961514e38f
 #define DEPTH_FAR_BYTE 0x7f
 
-#define CELL_EMISSIVE 0x01 /* gives off its own light: the light pass leaves it alone */
-#define CELL_WATER 0x02
-#define CELL_WET 0x04
-#define CELL_SKY 0x08
-#define CELL_GHOST 0x10 /* a see-through stand-in for something that would hide the focus */
+/* the bits of a cell's flags; a new one arrives with the first system that reads it */
+#define CELL_GHOST 0x01 /* a see-through stand-in for something that would hide the focus */
 
 typedef struct {
     uint8_t r, g, b;
@@ -94,7 +91,8 @@ static inline void grid_put(Grid *g, CellPos at, Cell cell) {
     }
 }
 
-/* the nearer write wins, whatever the call order; needs a grid with depth */
+/* The nearer write wins, whatever the call order; needs a grid with depth. At equal depth the
+ * first write stays: parts of one body that overlap need slightly different depths. */
 static inline void grid_put_flagged(Grid *g, CellPos at, float depth_m, FlaggedCell flagged) {
     if (!grid_contains(g, at)) {
         return;

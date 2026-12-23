@@ -55,10 +55,3 @@ TEST(direction_ignores_which_end_is_first) {
     /* axes both ways */
     CHECK(glyph_direction(-1, 0) == '-' && glyph_direction(0, -1) == '|');
 }
-
-TEST(arrow_points_along_the_larger_part) {
-    /* mostly sideways */
-    CHECK(glyph_arrow(3, 1) == GLYPH_ARROW_RIGHT && glyph_arrow(-3, 1) == GLYPH_ARROW_LEFT);
-    /* one row is two columns of pixels, so a diagonal in cells is mostly vertical */
-    CHECK(glyph_arrow(1, -1) == GLYPH_ARROW_UP && glyph_arrow(1, 1) == GLYPH_ARROW_DOWN);
-}

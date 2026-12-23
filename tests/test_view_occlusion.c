@@ -71,7 +71,7 @@ TEST(resolve_blanks_a_world_cell_under_a_block_of_figure_cells) {
     ViewOut out;
     REQUIRE(view_out_init(&out, 8, 4));
     CellPos covered = { 1, 1 }, part_covered = { 3, 1 };
-    grid_put_flagged(&out.world, covered, 5.0f, (FlaggedCell){ INK, CELL_WET });
+    grid_put_flagged(&out.world, covered, 5.0f, (FlaggedCell){ INK, CELL_GHOST });
     grid_put_depth(&out.world, part_covered, 5.0f, INK);
     for (int32_t k = 0; k < FINE_SCALE * FINE_SCALE; k++) {
         CellPos offset = { k % FINE_SCALE, k / FINE_SCALE };
