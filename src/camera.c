@@ -10,7 +10,6 @@
 /* The ground is read this far ahead, which is how far such a spring trails a steady climb. */
 #define GROUND_AHEAD_S (2 / GROUND_PER_S)
 #define ZOOM_GLIDE_STEPS ((int32_t)(CAMERA_ZOOM_GLIDE_S * SIM_HZ))
-#define CUT_BEYOND_MPS 100.0f /* faster than any body here: she was put somewhere else */
 /* On cliffs and in long falls the ground's spring is too slow; she stays this near her row. */
 #define STRAY_MAX_OF_HEIGHT 0.2f
 
@@ -21,12 +20,12 @@ static void spring_step(float *value, float *rate, float target, float omega_per
 static CameraPose pose_at(const CameraRig *c, float alpha);
 static Camera camera_of(const CameraRig *c, const CameraShot *shot, float cells_per_metre);
 
-void camera_init(CameraRig *c, float ground_m, ViewKind view, float cells_per_metre) {
-    CameraPose rest = { .ground_m = ground_m, .cells_per_metre = cells_per_metre };
+void camera_come_to_rest(CameraRig *c, ViewKind view, float ground_m) {
+    CameraPose rest = { .ground_m = ground_m, .cells_per_metre = c->cells_per_metre };
     *c = (CameraRig){ .now = rest,
                       .prev = rest,
                       .view = view,
-                      .cells_per_metre = cells_per_metre,
+                      .cells_per_metre = c->cells_per_metre,
                       .look_ahead = c->look_ahead };
 }
 
@@ -41,15 +40,12 @@ void camera_cut_to(CameraRig *c, ViewKind view, float cells_per_metre) {
     c->cells_per_metre = cells_per_metre;
     c->now.cells_per_metre = c->prev.cells_per_metre = cells_per_metre;
     c->zoom_steps_left = 0;
+    c->now.lift = c->prev.lift = c->rate.lift = 0;
 }
 
 void camera_step(CameraRig *c, ViewKind view, const Terrain *terrain, const Entity *hero) {
     /* measured, not hero->vel: walking against the edge of the world is standing still */
     Vec2 vel = vec2_scale((Vec2){ hero->pos.x - hero->prev.x, hero->pos.y - hero->prev.y }, SIM_HZ);
-    if (vec2_len(vel) > CUT_BEYOND_MPS) {
-        camera_init(c, terrain_height(terrain, hero->pos.x, hero->pos.y), view, c->cells_per_metre);
-        return;
-    }
     float ahead_m = terrain_height(terrain, hero->pos.x + vel.x * GROUND_AHEAD_S,
                                    hero->pos.y + vel.y * GROUND_AHEAD_S);
     if (view == VIEW_SIDE) {

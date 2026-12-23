@@ -6,7 +6,8 @@
 #include "settings.h"
 
 #define DRAW_ALPHA 0.5f
-#define SCENE_STEP_BUDGET_US 10.0 /* an empty sim step 5, the ground grid and its test layer 5 */
+#define SCENE_STEP_BUDGET_US \
+    55.0 /* clock and bodies 5, wind 45, ground grid and its test layer 5 */
 
 static void time_view_draw(Bench *bench, ViewKind view);
 static void advance_script(Scene *scene);
@@ -16,12 +17,14 @@ BENCH(scene_step, "scene_step (1 entity + ground grid + camera)", BENCH_SIM, SCE
     Scene scene;
     Input input = { 0 };
     settings_defaults(&settings);
-    SimConfig config = { .seed = settings.seed };
-    if (!scene_init(&scene, &config, settings.view, settings.cells_per_metre)) {
+    SceneConfig config = {
+        NULL, { .seed = settings.seed }, settings.view, settings.cells_per_metre
+    };
+    if (!scene_init(&scene, &config)) {
         return; /* timed nothing: the run fails */
     }
     while (bench_next_frame(bench)) {
-        scene_script(&input, sim_step_count(&scene.sim));
+        scene_script(&scene, &input);
         bench_begin(bench);
         scene_step(&scene, &input);
         bench_end(bench);
@@ -42,8 +45,8 @@ static void time_view_draw(Bench *bench, ViewKind view) {
     Scene scene;
     ViewOut out;
     settings_defaults(&settings);
-    SimConfig config = { .seed = settings.seed };
-    if (!scene_init(&scene, &config, view, settings.cells_per_metre)) {
+    SceneConfig config = { NULL, { .seed = settings.seed }, view, settings.cells_per_metre };
+    if (!scene_init(&scene, &config)) {
         return; /* timed nothing: the run fails */
     }
     if (view_out_init(&out, settings.fb_w / settings.cell_w, settings.fb_h / settings.cell_h)) {
@@ -60,6 +63,6 @@ static void time_view_draw(Bench *bench, ViewKind view) {
 
 static void advance_script(Scene *scene) {
     Input input = { 0 };
-    scene_script(&input, sim_step_count(&scene->sim));
+    scene_script(scene, &input);
     scene_step(scene, &input);
 }

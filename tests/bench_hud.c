@@ -17,12 +17,18 @@ BENCH(hud_draw, "hud_draw full panel", BENCH_OFF_FRAME, HUD_DRAW_BUDGET_US) {
                      .view_name = "topdown",
                      .display_period_ms = 6.94f,
                      .cols_per_m = 16,
-                     .cam_x_m = 48,
-                     .cam_y_m = 64,
+                     .hero_x_m = 48,
+                     .hero_y_m = 64,
                      .step = 300,
                      .seed = 7,
                      .sim_time_s = 5,
-                     .entities = 1 };
+                     .entities = 1,
+                     .scene_name = "core",
+                     .pace = "running",
+                     .day_of_year = 355,
+                     .time_scale = 60,
+                     .key_lines = { "P pause   . one step   , slow motion   [ ] hour   - = day",
+                                    "F5 start   F6 hill top   F7 south-west edge" } };
     if (!grid_init(&grid, HUD_COLS, HUD_ROWS)) {
         return; /* timed nothing: the run fails */
     }

@@ -1,8 +1,9 @@
 /* physics_constants: the SI constants more than one system needs, each named
- * once. GRAVITY_MPS2 is in world.h. */
+ * once. */
 #ifndef PHYSICS_CONSTANTS_H
 #define PHYSICS_CONSTANTS_H
 
+#define GRAVITY_MPS2 9.81f
 /* dry air at sea level, 15 C, 101 325 Pa (ISO 2533 standard atmosphere) */
 #define AIR_DENSITY_KGM3 1.225f
 /* fresh water, rounded: 999.97 at 4 C, 998.2 at 20 C */

@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <string.h>
 
+#include "hud.h"
 #include "menu.h"
 #include "settings_fixture.h"
 
@@ -231,6 +232,31 @@ TEST(settings_layout_shows_values_and_tags) {
     CHECK(row_with(&overlay, "fullscreen", line) >= 0 && strstr(line, " on "));
     CHECK(row_with(&overlay, "enemies", line) >= 0 && strstr(line, "off") && strstr(line, "later"));
     CHECK(row_with(&overlay, "screen width", line) < 0); /* file-only rows are not listed */
+    grid_free(&overlay);
+}
+
+/* the panel moves aside only when there is something to cover and room beside it */
+TEST(settings_panel_stands_beside_the_debug_panel) {
+    static const HudStats STATS;
+    static const HudInfo INFO = { .renderer = "", .gl_version = "", .view_name = "" };
+    static const Cell NONE;
+    Settings s = default_settings();
+    Menu menu = open_settings_at(&s, "seed");
+    Grid hud, overlay;
+    REQUIRE(grid_init(&hud, OVERLAY_COLS, OVERLAY_ROWS));
+    REQUIRE(grid_init(&overlay, OVERLAY_COLS, OVERLAY_ROWS));
+    hud_draw(&hud, HUD_FULL, &STATS, &INFO);
+    hud_draw(&overlay, HUD_FULL, &STATS, &INFO);
+    menu_draw(&menu, &s, &overlay);
+    int32_t covered = 0;
+    for (int32_t i = 0; i < OVERLAY_COLS * OVERLAY_ROWS; i++) {
+        covered += memcmp(&hud.cells[i], &NONE, sizeof NONE) != 0 &&
+                   memcmp(&hud.cells[i], &overlay.cells[i], sizeof NONE) != 0;
+    }
+    CHECK_INT(covered, 0);
+    char line[OVERLAY_COLS + 1];
+    CHECK(row_with(&overlay, "world seed", line) >= 0 && strstr(line, "needs restart"));
+    grid_free(&hud);
     grid_free(&overlay);
 }
 

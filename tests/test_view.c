@@ -233,36 +233,6 @@ TEST_F(Stage, side_entity_20_m_deep_is_drawn_at_half_brightness) {
     CHECK_INT(deep.b, at_the_camera.b / 2);
 }
 
-TEST(camera_follow_keeps_the_previous_look_at) {
-    Camera camera = { { 3, 4, 5 }, { 0, 0, 0 }, CELLS_PER_METRE };
-    camera_follow(&camera, (Vec3){ 10, 10, 10 }, 1.0f / 60);
-    CHECK_NEAR(camera.prev_look_at.x, 3.0, 0.0);
-    CHECK_NEAR(camera.prev_look_at.y, 4.0, 0.0);
-    CHECK_NEAR(camera.prev_look_at.z, 5.0, 0.0);
-}
-
-TEST(camera_follow_closes_in_and_never_overshoots) {
-    Camera camera = { { 0, 0, 0 }, { 0, 0, 0 }, CELLS_PER_METRE };
-    int32_t steps_not_closer = 0, overshoots = 0;
-    for (int32_t i = 0; i < 120; i++) {
-        float before = camera.look_at.x;
-        camera_follow(&camera, (Vec3){ 1, 0, 0 }, 1.0f / 60);
-        steps_not_closer += !(camera.look_at.x > before);
-        overshoots += camera.look_at.x > 1.0f;
-    }
-    CHECK_INT(steps_not_closer, 0);
-    CHECK_INT(overshoots, 0);
-    CHECK_NEAR(camera.look_at.x, 1.0, 0.01);
-}
-
-TEST(camera_follow_does_not_move_a_camera_on_its_target) {
-    Camera camera = { { 5, 6, 7 }, { 5, 6, 7 }, CELLS_PER_METRE };
-    camera_follow(&camera, (Vec3){ 5, 6, 7 }, 1.0f / 60);
-    CHECK_NEAR(camera.look_at.x, 5.0, 0.0);
-    CHECK_NEAR(camera.look_at.y, 6.0, 0.0);
-    CHECK_NEAR(camera.look_at.z, 7.0, 0.0);
-}
-
 TEST(camera_at_interpolates_between_steps) {
     Camera camera = { { 2, 4, 8 }, { 0, 0, 0 }, CELLS_PER_METRE };
     Vec3 quarter = camera_at(&camera, 0.25f);
@@ -307,7 +277,7 @@ static Entity *add_marker(Stage *stage, Vec3 at) {
 
 static void draw(Stage *stage, ViewKind kind, float alpha) {
     Vec3 focus = camera_at(&stage->camera, alpha);
-    ViewScene scene = { &stage->sim, &stage->camera, alpha, focus, NULL };
+    ViewScene scene = { &stage->sim, &stage->camera, alpha, focus, NULL, 0 };
     view_draw(kind, &scene, &stage->out);
 }
 

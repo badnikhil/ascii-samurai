@@ -4,8 +4,8 @@
 #include <math.h>
 
 #include "bodies.h"
+#include "physics_constants.h"
 #include "vec.h"
-#include "world.h"
 
 #define DRILL_PATCH_FACTOR (2.0f / 3.0f) /* torque of a friction disc of radius a: 2/3 mu N a */
 #define MAX_SWEEP_SAMPLES 64             /* ground tests along one flight of a very fast body */

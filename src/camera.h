@@ -40,13 +40,13 @@ typedef struct { /* one picture to be taken */
     float screen_w_c, screen_h_c; /* the screen in columns; its height counts in them too */
 } CameraShot;
 
-/* at rest on ground of this height */
-void camera_init(CameraRig *c, float ground_m, ViewKind view, float cells_per_metre);
+/* a new scene, or she was put somewhere else: at rest on ground of this height, at the zoom
+ * chosen. look_ahead stays. */
+void camera_come_to_rest(CameraRig *c, ViewKind view, float ground_m);
 void camera_glide_to_zoom(CameraRig *c, float cells_per_metre);
 /* no glide: for the settings, which change while no step runs */
 void camera_cut_to(CameraRig *c, ViewKind view, float cells_per_metre);
-/* after the simulation's step. A new view keeps her where she is on the screen, then glides; a
- * hero who jumped to another place takes the camera with her. */
+/* after the simulation's step. A new view keeps her where she is on the screen, then glides. */
 void camera_step(CameraRig *c, ViewKind view, const Terrain *terrain, const Entity *hero);
 Camera camera_view(const CameraRig *c, const CameraShot *shot);
 /* the same picture at the zoom the glide ends at; without a glide, camera_view's */

@@ -45,15 +45,38 @@ TEST_F(Game, open_menu_stops_the_world_and_resume_skips_nothing) {
     CHECK(menu_is_open(&fixture->ui.menu));
     uint32_t hash = sim_hash(&fixture->scene.sim);
     float alpha = timestep_alpha(&fixture->ui.clock);
-    float camera_x_m = fixture->scene.camera.look_at.x;
+    float camera_slip_m = fixture->scene.camera.now.slip_m.x;
     for (int32_t i = 0; i < PAUSED_FRAMES; i++) {
         CHECK_INT(frame(fixture), 0);
     }
     CHECK_INT(sim_hash(&fixture->scene.sim), hash);
     CHECK_NEAR(timestep_alpha(&fixture->ui.clock), alpha, 0.0);
-    CHECK_NEAR(fixture->scene.camera.look_at.x, camera_x_m, 0.0);
+    CHECK_NEAR(fixture->scene.camera.now.slip_m.x, camera_slip_m, 0.0);
     key_down(fixture, KEY_ESCAPE);
     CHECK(!menu_is_open(&fixture->ui.menu));
+    CHECK_INT(frame(fixture), 1);
+}
+
+/* ] would move the clock and run a step, P would leave the world paused behind the menu */
+TEST_F(Game, debug_keys_do_nothing_while_the_menu_is_open) {
+    tap(fixture, KEY_ESCAPE);
+    uint32_t hash = sim_hash(&fixture->scene.sim);
+    tap(fixture, KEY_RBRACKET);
+    tap(fixture, KEY_PERIOD);
+    tap(fixture, KEY_P);
+    CHECK_INT(sim_hash(&fixture->scene.sim), hash);
+    key_down(fixture, KEY_ESCAPE);
+    CHECK_INT(frame(fixture), 1);
+    CHECK_NEAR(clock_hour(sim_clock(&fixture->scene.sim)), 6, 0.01);
+}
+
+TEST_F(Game, debug_pause_stands_still_until_p_and_steps_once_on_the_step_key) {
+    tap(fixture, KEY_P);
+    CHECK_INT(frame(fixture), 0);
+    uint32_t step = sim_step_count(&fixture->scene.sim);
+    tap(fixture, KEY_PERIOD);
+    CHECK_INT(sim_step_count(&fixture->scene.sim), step + 1);
+    tap(fixture, KEY_P);
     CHECK_INT(frame(fixture), 1);
 }
 
@@ -200,6 +223,26 @@ TEST_F(Game, menu_shows_the_view_that_v_chose) {
     CHECK(!menu_has_unsaved(&fixture->ui.menu));
 }
 
+/* 16 cells per metre show 20 m; Z shows 40 m, and Right goes on from there: 12 cells, 26.7 m */
+TEST_F(Game, zoom_row_shows_and_steps_from_the_picture_z_chose) {
+    int32_t zoom = row_of("cells_per_metre");
+    tap(fixture, KEY_Z);
+    open_settings(fixture);
+    CHECK(strcmp(settings_view(&fixture->ui.settings, zoom).value, "40 m across") == 0);
+    CHECK_NEAR(fixture->scene.camera.cells_per_metre, 8.0f, 0.0);
+    CHECK(!menu_has_unsaved(&fixture->ui.menu));
+    tap(fixture, KEY_RIGHT);
+    CHECK_NEAR(fixture->scene.camera.cells_per_metre, 12.0f, 0.0);
+}
+
+TEST_F(Game, opening_the_menu_leaves_the_stages_of_z_alone) {
+    tap(fixture, KEY_Z);
+    tap(fixture, KEY_ESCAPE);
+    tap(fixture, KEY_ESCAPE);
+    tap(fixture, KEY_Z);
+    CHECK_NEAR(fixture->scene.camera.cells_per_metre, 32.0f, 0.0);
+}
+
 /* the flags of this run, and a hand edit made while it runs */
 TEST_F(Game, leaving_settings_saves_what_was_changed_there_and_nothing_else) {
     CHECK_INT(apply(&fixture->ui.settings, "fullscreen=0\nseed=42"), 0);
@@ -241,10 +284,10 @@ static bool game_setup(Game *fixture) {
     settings_defaults(&fixture->ui.settings);
     fixture->path = test_tmp_path("settings.cfg");
     fixture->ui.settings_path = fixture->path;
-    SimConfig config = { .seed = 1 };
     const Settings *s = &fixture->ui.settings;
+    SceneConfig config = { NULL, { .seed = 1 }, s->view, s->cells_per_metre };
     return new_input(fixture) && write_text(fixture->path, OLD_FILE) &&
-           scene_init(&fixture->scene, &config, s->view, s->cells_per_metre);
+           scene_init(&fixture->scene, &config);
 }
 
 static void game_teardown(Game *fixture) {

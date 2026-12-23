@@ -4,6 +4,7 @@
 
 #include <stddef.h>
 
+#include "physics_constants.h"
 #include "scene.h"
 #include "sim.h"
 
@@ -117,6 +118,23 @@ TEST_F(SmallSims, letting_go_of_the_throw_key_throws_one_stone) {
     CHECK_NEAR(sim->stones.bodies.pos_y[0], FLAT_Y_M - full_charge_mps / sqrtf(2) * SIM_DT_S, 1e-3);
 }
 
+/* a stone takes the thrower's velocity, and one who pushes against the edge has none */
+TEST_F(SmallSims, throw_while_pushing_against_the_edge_is_no_harder) {
+    Sim *sim = &fixture->sim;
+    Entity *hero = &sim->world.ents[add_hero_on_flat_ground(sim)];
+    const float tap_mps = 4 / sqrtf(2);
+    Input west = { .move = { -1, 0 }, .aim = { -1, 0 }, .held[ACT_RUN] = true };
+    hero->pos.x = 1;
+    step_n(sim, &west, SIM_HZ);
+    west.released[ACT_THROW] = true;
+    sim_step(sim, &west);
+    CHECK_NEAR(sim->stones.bodies.vel_x[0], -tap_mps, 1e-2);
+    Input east = { .move = { 1, 0 }, .aim = { 1, 0 } }; /* away from the edge it counts again */
+    east.released[ACT_THROW] = true;
+    sim_step(sim, &east);
+    CHECK_NEAR(sim->stones.bodies.vel_x[1], WALK_MPS + tap_mps, 1e-2);
+}
+
 TEST_F(SmallSims, throw_key_without_a_hero_throws_nothing) {
     Input let_go = { .aim = { 1, 0 } };
     let_go.released[ACT_THROW] = true;
@@ -183,10 +201,10 @@ TEST_F(SmallSims, set_hero_refuses_an_index_that_is_no_entity) {
  * sim: that one changes with every system added, so each system records its own hash. */
 TEST(scripted_run_ends_where_the_script_leads_with_the_golden_bodies) {
     Scene scene;
-    REQUIRE(scene_init(&scene, &TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE));
+    REQUIRE(scene_init(&scene, &(SceneConfig){ NULL, TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE }));
     Input in = { 0 };
     for (int32_t i = 0; i < SCRIPT_STEPS; i++) {
-        scene_script(&in, sim_step_count(&scene.sim));
+        scene_script(&scene, &in);
         scene_step(&scene, &in);
     }
     const Vec3 end = scene.sim.world.ents[scene.marker].pos;
@@ -231,6 +249,8 @@ TEST_F(SmallSims, sim_hash_sees_a_change_in_every_part) {
     /*  2 sky */
     /*  3 atmosphere, clouds */
     /*  4 wind field */
+    sim->wind.drift_x_m += 1;
+    CHECK(hash_moved(sim, &hash));
     /*  5 agents decide */
     sim->hero_entity = SIM_NO_HERO;
     CHECK(hash_moved(sim, &hash));
@@ -252,6 +272,30 @@ TEST_F(SmallSims, sim_hash_sees_a_change_in_every_part) {
     /* 15 light sources */
 }
 
+/* a tenth of the way in 2 s: the wind follows the weather of the day with a lag of 20 s */
+TEST_F(SmallSims, wind_follows_the_calendar) {
+    Sim *sim = &fixture->sim;
+    Input idle = { 0 };
+    WindField other_day;
+    clock_set_calendar(&sim->clock, 10, CLOCK_START_DAY_S);
+    wind_init(&other_day, sim->wind.seed, (Vec2){ 0, 0 }, clock_calendar_day(&sim->clock));
+    float before_mps = vec2_len(vec2_sub(sim->wind.mean_mps, other_day.mean_mps));
+    REQUIRE(before_mps > 1);
+    step_n(sim, &idle, 2 * SIM_HZ);
+    float after_mps = vec2_len(vec2_sub(sim->wind.mean_mps, other_day.mean_mps));
+    CHECK_REL(after_mps / before_mps, exp(-0.1), 0.02);
+}
+
+/* also the test of the wind's place in the step: she moves after it, so it is a step behind her */
+TEST_F(SmallSims, wind_field_follows_the_hero) {
+    Sim *sim = &fixture->sim;
+    const Entity *hero = &sim->world.ents[add_hero_on_flat_ground(sim)];
+    Input east = { .move = { 1, 0 } };
+    step_n(sim, &east, SIM_HZ);
+    CHECK_NEAR(sim->wind.centre_m.x, hero->pos.x - WALK_MPS * SIM_DT_S, 1e-3);
+    CHECK_NEAR(sim->wind.centre_m.y, hero->pos.y, 0.0);
+}
+
 /* sim_hash holds the raw seed, so it cannot show that a system uses its seed; the system's own
  * hash can. Same slots: a seeded system's hash differs, an unseeded one's is equal. */
 TEST_F(SmallSims, each_seeded_system_hashes_apart_for_two_seeds) {
@@ -263,6 +307,7 @@ TEST_F(SmallSims, each_seeded_system_hashes_apart_for_two_seeds) {
     /*  2 sky */
     /*  3 atmosphere, clouds */
     /*  4 wind field */
+    CHECK(wind_hash(&other->wind) != wind_hash(&sim->wind));
     /*  5 agents decide */
     /*  6 bodies */
     CHECK(world_hash(&other->world) != world_hash(&sim->world));
@@ -277,6 +322,20 @@ TEST_F(SmallSims, each_seeded_system_hashes_apart_for_two_seeds) {
     /* 13 objects */
     /* 14 particles */
     /* 15 light sources */
+}
+
+/* day 172 at noon: 105.8 klux of sun on level ground; the light must follow at once */
+TEST_F(SmallSims, setting_the_calendar_sets_the_light_and_a_step_keeps_it_current) {
+    Sim *sim = &fixture->sim;
+    CHECK(sim_sky(sim)->sun_lux > 10000.0f); /* a new sim begins at 06:00, before any step */
+    sim_set_calendar(sim, 172, 12 * CLOCK_HOUR_S);
+    CHECK_REL(sim_sky(sim)->sun_lux * sim_sky(sim)->sun_dir.z, 105800.0f, 0.01f);
+    sim_set_calendar(sim, 172, 18 * CLOCK_HOUR_S);
+    const float at_six = sim_sky(sim)->sun_lux;
+    CHECK(at_six < 60000.0f);
+    const Input idle = input_neutral();
+    sim_step(sim, &idle);
+    CHECK(sim_sky(sim)->sun_lux < at_six);
 }
 
 /* prints the terrain's refusal on stderr: that line in the test output is expected */
@@ -343,7 +402,7 @@ static uint32_t sim_hash_after_script(int32_t run_at_step) {
     add_hero_on_flat_ground(&sim);
     Input in = { 0 };
     for (int32_t i = 0; i < SCRIPT_STEPS; i++) {
-        scene_script(&in, sim_step_count(&sim));
+        scene_at(0)->script(&in, sim_step_count(&sim));
         in.held[ACT_RUN] = in.held[ACT_RUN] || i == run_at_step;
         sim_step(&sim, &in);
     }
@@ -356,12 +415,12 @@ static uint32_t sim_hash_after_script(int32_t run_at_step) {
 static uint32_t scene_sim_hash_after_script(ViewKind view, int32_t zoom_key_every_steps,
                                             ViewOut *draw_into) {
     Scene scene;
-    if (!CHECK(scene_init(&scene, &TEST_CONFIG, view, CELLS_PER_METRE))) {
+    if (!CHECK(scene_init(&scene, &(SceneConfig){ NULL, TEST_CONFIG, view, CELLS_PER_METRE }))) {
         return 0;
     }
     Input in = { 0 };
     for (int32_t i = 0; i < SCRIPT_STEPS; i++) {
-        scene_script(&in, sim_step_count(&scene.sim));
+        scene_script(&scene, &in);
         in.pressed[ACT_ZOOM] = zoom_key_every_steps && i % zoom_key_every_steps == 0;
         scene_step(&scene, &in);
         if (draw_into) {

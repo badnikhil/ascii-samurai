@@ -38,12 +38,16 @@ typedef struct {
     float cells_per_metre;
 } Camera;
 
+/* the debug layers a scene can show; a new one takes the next bit */
+#define DEBUG_LAYER_WIND 0x01u
+
 typedef struct { /* what a view sees for one display frame */
     const struct Sim *sim;
     const Camera *camera;
     float alpha; /* 0..1 between the previous and the current sim step */
     Vec3 focus;  /* the point the picture is about (the hero), already interpolated */
     const struct GroundDebug *ground_debug; /* NULL = the ground debug layer is off */
+    uint32_t debug_layers; /* DEBUG_LAYER_* bits: what else is drawn besides the world itself */
 } ViewScene;
 
 /* A point on the world grid: cells from the grid's top-left corner, so the point lies in cell
@@ -143,8 +147,8 @@ ViewFrame view_hero_frame(const ViewFrame *frame);
 
 /* After the opaque layers: a figure cell is cleared where the world cell under it is nearer, and
  * a world cell is cleared where figure cells in front of it cover it completely. A cleared cell
- * is empty: no glyph, DEPTH_FAR_M, no flags. The hero's cells count as figure cells; between
- * her and another figure the nearer one stays. */
+ * is empty: no glyph, DEPTH_FAR_M, no flags but CELL_SOLID. The hero's cells count as figure
+ * cells; between her and another figure the nearer one stays. */
 void view_resolve_occlusion(ViewOut *out);
 
 /* the ground rectangle that holds every point with z_min_m <= z <= z_max_m that the frame can

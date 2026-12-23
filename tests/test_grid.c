@@ -129,6 +129,21 @@ TEST_F(DeepGrid, nearer_write_replaces_the_flags_and_a_farther_one_leaves_them) 
     CHECK_INT(g->flags[1], CELL_GHOST);
 }
 
+/* grass before a hill, in either order: the hill still fills the cell, and nothing else is kept */
+TEST_F(DeepGrid, solid_cell_stays_solid_behind_something_thin) {
+    Grid *g = &fixture->grid;
+    FlaggedCell hill = { cell_of(':', INK), CELL_SOLID | CELL_EMISSIVE };
+    Cell blade = cell_of('|', INK);
+    grid_put_flagged(g, (CellPos){ 0, 0 }, 9.0f, hill);
+    grid_put_depth(g, (CellPos){ 0, 0 }, 3.0f, blade);
+    grid_put_depth(g, (CellPos){ 1, 0 }, 3.0f, blade);
+    grid_put_flagged(g, (CellPos){ 1, 0 }, 9.0f, hill);
+    for (int32_t i = 0; i < 2; i++) {
+        CHECK_INT(g->cells[i].glyph, blade.glyph);
+        CHECK_INT(g->flags[i], CELL_SOLID);
+    }
+}
+
 TEST(non_printable_character_becomes_the_black_glyph) {
     CHECK_INT(cell_of('\t', INK).glyph, GLYPH_NONE);
     CHECK_INT(cell_of(' ', INK).glyph, GLYPH_NONE);

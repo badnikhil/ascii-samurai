@@ -13,8 +13,11 @@ static void save_settings(Ui *ui);
 int32_t ui_frame(Ui *ui, InputState *input, Scene *scene, double elapsed_s) {
     handle_toggles(ui, input);
     handle_menu(ui, input, scene);
-    /* no time passes in the menu, so the picture stays put and Resume runs no missed steps */
-    return timestep_advance(&ui->clock, menu_is_open(&ui->menu) ? 0.0 : elapsed_s);
+    if (menu_is_open(&ui->menu)) {
+        /* no time passes, so the picture stays put and Resume runs no missed steps */
+        return timestep_advance(&ui->clock, 0.0);
+    }
+    return debug_pace_steps(&ui->pace, input, &ui->clock, elapsed_s);
 }
 
 void ui_close(Ui *ui) {
@@ -38,7 +41,8 @@ static void handle_toggles(Ui *ui, const InputState *input) {
 
 static void handle_menu(Ui *ui, InputState *input, Scene *scene) {
     bool was_open = menu_is_open(&ui->menu);
-    ui->settings.view = scene->view; /* V may have switched it */
+    ui->settings.view = scene->view; /* V and Z may have changed what is shown */
+    ui->settings.cells_per_metre = scene->camera.cells_per_metre;
     Key key;
     for (int32_t nth = 0; (key = input_frame_key(input, nth)) != KEY_NONE; nth++) {
         MenuKey menu_key = menu_key_of(ui, key);
@@ -47,6 +51,7 @@ static void handle_menu(Ui *ui, InputState *input, Scene *scene) {
         }
     }
     scene_set_display(scene, ui->settings.view, ui->settings.cells_per_metre);
+    scene_set_look_ahead(scene, ui->settings.look_ahead_pct);
     if (was_open && !menu_is_open(&ui->menu)) {
         input_forget_presses(input);
     }

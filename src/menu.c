@@ -145,11 +145,16 @@ static int32_t shown_row(const Settings *settings, int32_t nth) {
     return row;
 }
 
-/* A panel larger than the screen starts at its top left, so labels and values stay in sight.
+/* In the middle, or beside the full debug panel if it would cover that and there is room.
+ * A panel larger than the screen starts at its top left, so labels and values stay in sight.
  * ponytail: rows past the bottom are cut; scroll once there are more than about 38 settings. */
 static HudBox centred_box(const Grid *overlay, int32_t w, int32_t items) {
     int32_t h = items + PANEL_PAD_ROWS;
     int32_t col = (overlay->cols - w) / 2, row = (overlay->rows - h) / 2;
+    int32_t beside_hud = hud_panel_end_col(overlay);
+    if (col < beside_hud && beside_hud + w <= overlay->cols) {
+        col = beside_hud;
+    }
     return (HudBox){ col > 0 ? col : 0, row > 0 ? row : 0, w, h };
 }
 

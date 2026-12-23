@@ -69,6 +69,11 @@ static const SettingRow ROWS[] = {
     { "view",            SETTING_ENUM,  offsetof(Settings, view),            "topdown",
       .label = "view", .words = "topdown|side", .menu_words = "top-down|side",
       .menu = SETTING_LIVE },
+    { "night",           SETTING_ENUM,  offsetof(Settings, night),           "dark",
+      .label = "nights", .words = "dark|readable", .menu = SETTING_LIVE },
+    { "look_ahead",      SETTING_INT,   offsetof(Settings, look_ahead_pct),  "10",
+      .label = "look ahead when running, % of screen", .min = 0, .max = 20,
+      .menu = SETTING_LIVE, .menu_step = 5 },
     { "seed",            SETTING_INT,   offsetof(Settings, seed),            "7",
       .label = "world seed", .min = 0, .max = INT32_MAX,
       .menu = SETTING_RESTART, .menu_step = 1 },
@@ -84,7 +89,10 @@ typedef char rows_fit_setting_rows[ROW_COUNT <= SETTINGS_ROWS_MAX ? 1 : -1];
 static const char FILE_HEADER[] =
     "# ascii-samurai settings: key=value, one per line; a line that starts with '#' is a\n"
     "# comment. A missing key keeps its default. A bad value is reported at start-up and its\n"
-    "# default is used; the game still starts.\n";
+    "# default is used; the game still starts.\n"
+    "# Keys: key_<action>=<key>[,<key>...] replaces that action's keys, none unbinds it. The\n"
+    "# names are in the README. For example, without the '#':\n"
+    "#key_jump=space,pad_a\n";
 static const char BYTE_ORDER_MARK[] = "\xEF\xBB\xBF";
 static const char TRUE_WORDS[] = "1|true|yes|on";
 static const char FALSE_WORDS[] = "0|false|no|off";
@@ -687,7 +695,8 @@ static void step_value(const SettingRow *row, const void *field, int32_t directi
     }
 }
 
-/* The next multiple of the row's menu step on that side of `value`, kept inside the range. */
+/* The next multiple of the row's menu step on that side of `value`, kept inside the range. From
+ * outside it (Z zooms past both ends) a press never moves the other way. */
 static double stepped_number(const SettingRow *row, double value, int32_t direction) {
     double step = row->menu_step;
     if (step <= 0) {
@@ -695,7 +704,8 @@ static double stepped_number(const SettingRow *row, double value, int32_t direct
     }
     double next =
         direction < 0 ? ceil(value / step) * step - step : floor(value / step) * step + step;
-    return fmin(fmax(next, row->min), row->max);
+    double kept = fmin(fmax(next, row->min), row->max);
+    return (kept > value) == (direction > 0) ? kept : value;
 }
 
 static int32_t word_count(const char *words) {

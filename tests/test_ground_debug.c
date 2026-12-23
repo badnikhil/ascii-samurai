@@ -223,7 +223,7 @@ static float stain_of(const Stage *stage, Vec2 pos) {
 static ViewFrame frame_at(Stage *stage, ViewKind view, Vec2 centre) {
     const Vec3 look_at = { centre.x, centre.y, 0 };
     const Camera camera = { look_at, look_at, CELLS_PER_METRE };
-    const ViewScene scene = { &stage->sim, &camera, 1.0f, look_at, &stage->debug };
+    const ViewScene scene = { &stage->sim, &camera, 1.0f, look_at, &stage->debug, 0 };
     grid_clear(&stage->out.world);
     return view_frame_make(view, &scene, &stage->out.world);
 }

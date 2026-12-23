@@ -13,14 +13,17 @@
 
 #include "grid.h"
 #include "input.h"
+#include "night_mode.h"
 #include "view_kind.h"
 
 typedef struct {
     int32_t fb_w, fb_h;     /* framebuffer px: the laptop screen */
     int32_t cell_w, cell_h; /* world cell px; the figure grid is half of each */
     float cells_per_metre;  /* the one world-to-screen scale */
+    int32_t look_ahead_pct; /* how far she stands back while running, % of the screen */
     bool fullscreen;
     ViewKind view;
+    NightMode night; /* how dark nights are shown */
     uint32_t seed;
     bool combat;       /* optional later feature, off by default ("ask later") */
     InputConfig input; /* the key_<action> lines, which input.c reads, and pad_deadzone */

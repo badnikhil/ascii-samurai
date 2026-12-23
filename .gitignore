@@ -4,6 +4,8 @@
 /game
 /game-debug
 /assets/atlas*.raw
+# your own settings: the game writes this file, defaults apply without it
+/settings.cfg
 # recordings and test dumps (large)
 /recordings/
 *.mp4
