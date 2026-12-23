@@ -58,7 +58,7 @@ and `none` leaves an action without keys. Keys are named for their place on a US
 `0`..`9`, `f1`..`f12`, `space tab escape enter backspace lshift rshift lctrl rctrl lalt ralt up down left
 right comma period slash semicolon quote lbracket rbracket minus equals backslash grave`, and on a
 gamepad `pad_a pad_b pad_x pad_y pad_back pad_start pad_lstick pad_rstick pad_lshoulder pad_rshoulder
-pad_up pad_down pad_left pad_right pad_ltrigger pad_rtrigger`. `pad_deadzone=0.2` is the part of the
+pad_up pad_down pad_left pad_right pad_ltrigger pad_rtrigger`. `pad_deadzone=0.24` is the part of the
 stick's travel that reads as centred (0 to 0.9).
 
 ## Test, bench, stills

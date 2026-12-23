@@ -190,9 +190,9 @@ Action input_action_from_name(const char *name); /* ACT_COUNT when unknown */
 
 Input input_neutral(void); /* nothing held, no move, aim east */
 
-MUST_CHECK InputState *
-input_create(const InputConfig *config); /* copies config; NULL = no memory */
-void input_destroy(InputState *state);   /* NULL is allowed */
+/* copies `config`; NULL when there is no memory. input_destroy accepts NULL. */
+MUST_CHECK InputState *input_create(const InputConfig *config);
+void input_destroy(InputState *state);
 
 /* fed by the platform, once per display frame: begin, then that frame's events */
 void input_begin_frame(InputState *state);

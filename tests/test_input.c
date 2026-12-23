@@ -74,6 +74,7 @@ static int32_t test_settings_line_rebinds_a_key(void);
 static int32_t test_move_keys_mean_the_same_in_both_views(void);
 static Vec3 marker_walk(Scene *scene, InputState *state, Key key);
 static InputState *default_state(void);
+static InputState *state_of(const InputConfig *config);
 static Input take_step(InputState *state);
 static int32_t take_steps_counting_presses(InputState *state, Action action, int32_t steps);
 static int32_t fill_taps(KeyEvent *events, double hold_s);
@@ -203,10 +204,6 @@ static int32_t test_deadzone_setting_is_range_checked(void) {
 static int32_t test_key_down_is_pressed_for_one_step(void) {
     int32_t failures = 0;
     InputState *state = default_state();
-    if (!state) {
-        CHECK(false, "input_create");
-        return failures;
-    }
     input_key_down(state, KEY_SPACE);
     Input first = take_step(state), second = take_step(state);
     CHECK(first.pressed[ACT_JUMP] && first.held[ACT_JUMP], "the first step sees the press");
@@ -219,10 +216,6 @@ static int32_t test_key_down_is_pressed_for_one_step(void) {
 static int32_t test_key_up_is_released_for_one_step(void) {
     int32_t failures = 0;
     InputState *state = default_state();
-    if (!state) {
-        CHECK(false, "input_create");
-        return failures;
-    }
     input_key_down(state, KEY_SPACE);
     take_step(state);
     input_key_up(state, KEY_SPACE);
@@ -236,10 +229,6 @@ static int32_t test_key_up_is_released_for_one_step(void) {
 static int32_t test_tap_inside_a_step_is_held_for_one(void) {
     int32_t failures = 0;
     InputState *state = default_state();
-    if (!state) {
-        CHECK(false, "input_create");
-        return failures;
-    }
     input_key_down(state, KEY_D);
     input_key_up(state, KEY_D);
     Input first = take_step(state), second = take_step(state), third = take_step(state);
@@ -255,10 +244,6 @@ static int32_t test_tap_inside_a_step_is_held_for_one(void) {
 static int32_t test_release_and_press_inside_a_step_are_both_seen(void) {
     int32_t failures = 0;
     InputState *state = default_state();
-    if (!state) {
-        CHECK(false, "input_create");
-        return failures;
-    }
     input_key_down(state, KEY_SPACE);
     take_step(state);
     input_key_up(state, KEY_SPACE);
@@ -273,10 +258,6 @@ static int32_t test_release_and_press_inside_a_step_are_both_seen(void) {
 static int32_t test_key_repeat_adds_no_edge(void) {
     int32_t failures = 0;
     InputState *state = default_state();
-    if (!state) {
-        CHECK(false, "input_create");
-        return failures;
-    }
     input_key_down(state, KEY_SPACE);
     input_key_down(state, KEY_SPACE);
     CHECK(take_steps_counting_presses(state, ACT_JUMP, 4) == 1, "a repeated key-down is one press");
@@ -292,10 +273,6 @@ static int32_t test_key_repeat_adds_no_edge(void) {
 static int32_t test_second_key_of_an_action_adds_no_edge(void) {
     int32_t failures = 0;
     InputState *state = default_state();
-    if (!state) {
-        CHECK(false, "input_create");
-        return failures;
-    }
     input_key_down(state, KEY_W);
     take_step(state);
     input_key_down(state, KEY_UP);
@@ -313,10 +290,6 @@ static int32_t test_second_key_of_an_action_adds_no_edge(void) {
 static int32_t test_unbound_key_does_nothing(void) {
     int32_t failures = 0;
     InputState *state = default_state();
-    if (!state) {
-        CHECK(false, "input_create");
-        return failures;
-    }
     input_key_down(state, KEY_G);
     input_key_down(state, KEY_NONE);
     Input in = take_step(state);
@@ -334,10 +307,6 @@ static int32_t test_unbound_key_does_nothing(void) {
 static int32_t test_stall_keeps_two_taps_and_ends_released(void) {
     int32_t failures = 0;
     InputState *state = default_state();
-    if (!state) {
-        CHECK(false, "input_create");
-        return failures;
-    }
     for (int32_t tap = 0; tap < STALL_TAPS; tap++) {
         input_key_down(state, KEY_SPACE);
         input_key_up(state, KEY_SPACE);
@@ -359,10 +328,6 @@ static int32_t test_stall_keeps_two_taps_and_ends_released(void) {
 static int32_t test_frame_pressed_lasts_one_frame(void) {
     int32_t failures = 0;
     InputState *state = default_state();
-    if (!state) {
-        CHECK(false, "input_create");
-        return failures;
-    }
     input_begin_frame(state);
     input_key_down(state, KEY_ESCAPE);
     CHECK(input_frame_pressed(state, ACT_QUIT), "true in the frame of the key-down");
@@ -377,10 +342,6 @@ static int32_t test_frame_pressed_lasts_one_frame(void) {
 static int32_t test_tap_is_one_press(void) {
     int32_t failures = 0;
     InputState *state = default_state();
-    if (!state) {
-        CHECK(false, "input_create");
-        return failures;
-    }
     input_begin_frame(state);
     input_tap(state, ACT_QUIT);
     CHECK(input_frame_pressed(state, ACT_QUIT), "the frame sees it");
@@ -398,10 +359,6 @@ static int32_t test_tap_is_one_press(void) {
 static int32_t test_diagonal_move_is_normalised(void) {
     int32_t failures = 0;
     InputState *state = default_state();
-    if (!state) {
-        CHECK(false, "input_create");
-        return failures;
-    }
     input_key_down(state, KEY_D);
     Vec2 east = take_step(state).move;
     input_key_down(state, KEY_W);
@@ -416,10 +373,6 @@ static int32_t test_diagonal_move_is_normalised(void) {
 static int32_t test_opposite_keys_cancel(void) {
     int32_t failures = 0;
     InputState *state = default_state();
-    if (!state) {
-        CHECK(false, "input_create");
-        return failures;
-    }
     input_key_down(state, KEY_A);
     input_key_down(state, KEY_D);
     input_key_down(state, KEY_S);
@@ -431,11 +384,10 @@ static int32_t test_opposite_keys_cancel(void) {
 
 static int32_t test_stick_deadzone_and_full_travel(void) {
     int32_t failures = 0;
-    InputState *state = default_state(); /* dead zone 0.2 */
-    if (!state) {
-        CHECK(false, "input_create");
-        return failures;
-    }
+    InputConfig config;
+    input_config_defaults(&config);
+    config.stick_deadzone = 0.2f;
+    InputState *state = state_of(&config);
     input_pad_axis(state, PAD_AXIS_MOVE_EAST, 0.15f);
     Vec2 resting = take_step(state).move;
     input_pad_axis(state, PAD_AXIS_MOVE_EAST, 0.6f);
@@ -454,10 +406,6 @@ static int32_t test_stick_deadzone_and_full_travel(void) {
 static int32_t test_stick_and_keys_stay_inside_unit_length(void) {
     int32_t failures = 0;
     InputState *state = default_state();
-    if (!state) {
-        CHECK(false, "input_create");
-        return failures;
-    }
     input_pad_axis(state, PAD_AXIS_MOVE_EAST, 1.0f);
     input_key_down(state, KEY_D);
     Vec2 move = take_step(state).move;
@@ -469,10 +417,6 @@ static int32_t test_stick_and_keys_stay_inside_unit_length(void) {
 static int32_t test_aim_keeps_the_last_move_direction(void) {
     int32_t failures = 0;
     InputState *state = default_state();
-    if (!state) {
-        CHECK(false, "input_create");
-        return failures;
-    }
     Vec2 at_start = take_step(state).aim;
     input_key_down(state, KEY_W);
     Vec2 moving = take_step(state).aim;
@@ -492,10 +436,6 @@ static int32_t test_aim_keeps_the_last_move_direction(void) {
 static int32_t test_throw_charge_counts_held_steps(void) {
     int32_t failures = 0;
     InputState *state = default_state();
-    if (!state) {
-        CHECK(false, "input_create");
-        return failures;
-    }
     const int32_t held_steps = 30;
     CHECK(take_step(state).throw_charge_s == 0.0f, "no charge before the key");
     input_key_down(state, KEY_F);
@@ -517,10 +457,6 @@ static int32_t test_throw_charge_counts_held_steps(void) {
 static int32_t test_trigger_has_hysteresis(void) {
     int32_t failures = 0;
     InputState *state = default_state();
-    if (!state) {
-        CHECK(false, "input_create");
-        return failures;
-    }
     input_pad_axis(state, PAD_AXIS_RTRIGGER, 0.5f);
     CHECK(!take_step(state).held[ACT_RUN], "half pull from rest is not a press");
     input_pad_axis(state, PAD_AXIS_RTRIGGER, 0.7f);
@@ -536,10 +472,6 @@ static int32_t test_trigger_has_hysteresis(void) {
 static int32_t test_pad_disconnect_releases_only_the_pad(void) {
     int32_t failures = 0;
     InputState *state = default_state();
-    if (!state) {
-        CHECK(false, "input_create");
-        return failures;
-    }
     input_key_down(state, KEY_PAD_A);
     input_key_down(state, KEY_W);
     input_pad_axis(state, PAD_AXIS_MOVE_EAST, 1.0f);
@@ -616,10 +548,6 @@ static int32_t test_move_keys_mean_the_same_in_both_views(void) {
     int32_t failures = 0;
     for (int32_t view = 0; view < VIEW_KIND_COUNT; view++) {
         InputState *state = default_state();
-        if (!state) {
-            CHECK(false, "input_create");
-            return failures;
-        }
         Scene scene;
         scene_init(&scene, 1, (ViewKind)view, 8.0f);
         Vec3 north = marker_walk(&scene, state, KEY_W), east = marker_walk(&scene, state, KEY_D);
@@ -651,7 +579,17 @@ static Vec3 marker_walk(Scene *scene, InputState *state, Key key) {
 static InputState *default_state(void) {
     InputConfig config;
     input_config_defaults(&config);
-    return input_create(&config);
+    return state_of(&config);
+}
+
+/* no test can go on without its state, so running out of memory ends the run */
+static InputState *state_of(const InputConfig *config) {
+    InputState *state = input_create(config);
+    if (!state) {
+        printf("FAIL: input_create (%s:%d)\n", __FILE__, __LINE__);
+        exit(1);
+    }
+    return state;
 }
 
 static Input take_step(InputState *state) {
@@ -684,9 +622,6 @@ static int32_t fill_taps(KeyEvent *events, double hold_s) {
 static LoopTally run_loop(double display_hz, double duration_s, KeyScript script) {
     LoopTally tally = { 0 };
     InputState *state = default_state();
-    if (!state) {
-        return tally;
-    }
     const double step_s = 1.0 / SIM_HZ, frame_s = 1.0 / display_hz;
     double accumulator = 0;
     int32_t next_event = 0;

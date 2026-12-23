@@ -11,7 +11,7 @@
 #define KEY_LIST_SEPARATOR ","
 #define KEY_PAD_FIRST KEY_PAD_A
 #define ACTION_DEFAULT_KEYS 3
-#define STICK_DEADZONE_DEFAULT 0.2f /* a worn stick rests up to about 0.15 off centre */
+#define STICK_DEADZONE_DEFAULT 0.24f /* XInput's left-stick dead zone, 7849 of 32767 */
 #define STICK_DEADZONE_MAX 0.9f
 #define TRIGGER_PRESS_PULL 0.6f /* apart, so a finger resting near half pull cannot chatter */
 #define TRIGGER_RELEASE_PULL 0.4f
