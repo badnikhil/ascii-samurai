@@ -22,6 +22,7 @@
 #define HEIGHT_M 1.7f
 #define DROP_M 5.0f
 #define WALK_MPS 3.0f
+#define RUN_MPS 6.0f
 #define LEDGE_X_M 8
 
 static const Vec2 HILL_CENTRE_M = { 6, 9 };
@@ -321,6 +322,37 @@ TEST_F(Ground, a_walker_does_not_fit_between_two_close_posts) {
     CHECK(walker->pos.x < 13);
 }
 
+/* Two stems 0.5 m apart, met from every side while she runs: the way out of the one leads into the
+ * other and back. She may stand in front of them, but not in either, and never jumps. */
+TEST_F(Ground, a_runner_caught_between_two_stems_is_in_neither) {
+    const Shape stems[] = { shape_post((Vec3){ 12, FLAT_Y_M, 0 }, 0.1f, 2),
+                            shape_post((Vec3){ 12, FLAT_Y_M + 0.5f, 0 }, 0.05f, 2) };
+    stand(fixture, stems[0]);
+    stand(fixture, stems[1]);
+    float deepest_m = 0, farthest_m = 0;
+    for (int32_t i = 0; i < 360; i++) {
+        float angle = TAU_F * (float)i / 72, aside_m = 0.1f * (float)(i / 72 - 2);
+        const Vec2 way = { cosf(angle), sinf(angle) };
+        const Vec3 start = { 12 - 2 * way.x - aside_m * way.y,
+                             FLAT_Y_M + 0.25f - 2 * way.y + aside_m * way.x, 0 };
+        fixture->world.nents = 0;
+        Entity *runner = add_marker(&fixture->world, start);
+        for (int32_t k = 0; k < SIM_HZ; k++) {
+            entity_set_walk(runner, way, RUN_MPS);
+            step_times(fixture, 1);
+            for (int32_t n = 0; n < 2; n++) {
+                ShapeGap at =
+                    shape_footprint_gap(&stems[n], (Vec2){ runner->pos.x, runner->pos.y });
+                deepest_m = fmaxf(deepest_m, RADIUS_M - at.gap_m);
+            }
+            farthest_m = fmaxf(
+                farthest_m, hypotf(runner->pos.x - runner->prev.x, runner->pos.y - runner->prev.y));
+        }
+    }
+    CHECK(deepest_m < EPS_M);
+    CHECK(farthest_m <= RUN_MPS * SIM_DT_S + EPS_M);
+}
+
 /* 0.5 m wide and she is 0.6: no push to one side ever frees her, so she must not get in */
 TEST_F(Ground, a_walker_does_not_enter_a_passage_too_narrow_for_her) {
     stand(fixture, shape_wall((Vec3){ 14, FLAT_Y_M + 0.35f, 0 }, (Vec2){ 2, 0.1f }, 2));
@@ -397,6 +429,14 @@ TEST_F(Ground, the_way_around_a_post_does_not_lead_off_the_map) {
         step_times(fixture, 1);
         CHECK(walker->pos.x >= 0);
     }
+}
+
+/* a post grows where she stands: she comes out of it at once, standing or walking */
+TEST_F(Ground, a_walker_leaves_what_was_put_on_her) {
+    Entity *walker = add_marker(&fixture->world, (Vec3){ 13.1f, FLAT_Y_M, 0 });
+    stand(fixture, shape_post((Vec3){ 13, FLAT_Y_M, 0 }, 0.2f, 2));
+    step_times(fixture, 1);
+    CHECK_NEAR(walker->pos.x, 13 + 0.2f + RADIUS_M, EPS_M);
 }
 
 /* an animal is no entity of the World: it keeps its own and steps it */

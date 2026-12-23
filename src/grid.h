@@ -11,7 +11,7 @@
 
 #include "must_check.h"
 
-#define GLYPH_COUNT 109      /* 95 printable ASCII + the box-drawing and block glyphs below */
+#define GLYPH_COUNT 113      /* 95 printable ASCII + the glyphs below */
 #define GLYPH_ASCII_COUNT 95 /* glyph index = character code - GLYPH_FIRST */
 #define GLYPH_FIRST 32
 #define GLYPH_NONE 0    /* the space glyph: the cell stays black (transparent in an overlay) */
@@ -29,19 +29,26 @@
 #define SKY_STEPS 72 /* SKY_STEPS_X * SKY_STEPS_Y, a plain number for the shader's text */
 #define SKY_PLACES 4
 #define SKY_DIAGONAL 128 /* above every glyph; GLYPH_REACHED stays apart */
+#if GLYPH_COUNT > SKY_DIAGONAL - 1 /* the last one with the bit added must not be GLYPH_REACHED */
+#error "the glyph numbers do not leave SKY_DIAGONAL free"
+#endif
 /* sky only: no glyph of its own, but a neighbour's lies over the cell */
 #define GLYPH_REACHED 255
 
 /* baked after ASCII by tools/bake_atlas.py, in this order */
 enum {
-    GLYPH_BOX_H = GLYPH_ASCII_COUNT,  /* ─ */
-    GLYPH_BOX_V,                      /* │ */
-    GLYPH_BOX_TL,                     /* ┌ */
-    GLYPH_BOX_TR,                     /* ┐ */
-    GLYPH_BOX_BL,                     /* └ */
-    GLYPH_BOX_BR,                     /* ┘ */
-    GLYPH_BLOCK_1,                    /* ▁ one eighth, then ▂ ▃ ▄ ▅ ▆ ▇ */
-    GLYPH_BLOCK_8 = GLYPH_BLOCK_1 + 7 /* █ full */
+    GLYPH_BOX_H = GLYPH_ASCII_COUNT,   /* ─ */
+    GLYPH_BOX_V,                       /* │ */
+    GLYPH_BOX_TL,                      /* ┌ */
+    GLYPH_BOX_TR,                      /* ┐ */
+    GLYPH_BOX_BL,                      /* └ */
+    GLYPH_BOX_BR,                      /* ┘ */
+    GLYPH_BLOCK_1,                     /* ▁ one eighth, then ▂ ▃ ▄ ▅ ▆ ▇ */
+    GLYPH_BLOCK_8 = GLYPH_BLOCK_1 + 7, /* █ full */
+    GLYPH_STROKE_BAR,                  /* | / \ heavy and from edge to edge: long thin things */
+    GLYPH_STROKE_SLASH,
+    GLYPH_STROKE_BACKSLASH,
+    GLYPH_FILL /* every pixel of the cell (a full block leaves the font's margin free) */
 };
 
 #define CELL_ASPECT 2.0f /* a cell is twice as tall as wide: rows per metre = cells / 2 */

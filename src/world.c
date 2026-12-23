@@ -9,6 +9,7 @@
 #define STEP_UP_MAX_M 0.1f   /* ... and steps onto what is no higher than this */
 #define HEAD_SLACK_M 1e-3f   /* a head this far in a ceiling is still under it */
 #define TOUCHING_M 1e-4f     /* overlaps smaller than this are contact */
+#define ELBOW_ROOM_M 1e-3f   /* what is left of an overlap after the rounds, at most */
 #define NEAR_COLLIDERS_MAX 16
 #define GO_AROUND_ROUNDS 4
 #define WAY_ROUNDS 6 /* between posts and deep water */
@@ -18,11 +19,13 @@
 
 typedef struct { /* above and below her where she stands */
     float floor_m, ceiling_m;
+    bool is_taken; /* something stands there already */
 } Room;
 
 static void entity_move_sideways(Entity *e, const EntitySurroundings *around, float dt_s);
 static bool entity_wade_back(Entity *e, const Terrain *terrain);
 static bool has_room(const Entity *e, const EntitySurroundings *around);
+static bool is_inside_something(const Entity *e, const EntitySurroundings *around);
 static bool is_beside(const Entity *e, const Shape *s);
 static Room room_for(const Entity *e, const EntitySurroundings *around);
 static uint32_t entity_hash(uint32_t hash, const Entity *e);
@@ -127,8 +130,8 @@ static void entity_move_sideways(Entity *e, const EntitySurroundings *around, fl
         e->vel.x = way.x / dt_s;
         e->vel.y = way.y / dt_s;
     }
-    bool is_thrown = went_back && vec2_len(way) > walks_m * (1 + WAY_SLACK);
-    if (is_thrown || !has_room(e, around)) {
+    bool goes_too_far = vec2_len(way) > walks_m * (1 + WAY_SLACK) + TOUCHING_M;
+    if (!has_room(e, around) || (goes_too_far && !is_inside_something(e, around))) {
         e->pos.x = e->prev.x;
         e->pos.y = e->prev.y;
         e->vel.x = e->vel.y = 0;
@@ -155,7 +158,14 @@ static bool has_room(const Entity *e, const EntitySurroundings *around) {
     bool on_map =
         e->pos.x >= 0 && e->pos.x <= t->last_x_m && e->pos.y >= 0 && e->pos.y <= t->last_y_m;
     Room room = room_for(e, around);
-    return on_map && room.ceiling_m - room.floor_m >= e->height_m - HEAD_SLACK_M;
+    return on_map && !room.is_taken && room.ceiling_m - room.floor_m >= e->height_m - HEAD_SLACK_M;
+}
+
+/* where she stood before the step: then something was put on her, and any way out is right */
+static bool is_inside_something(const Entity *e, const EntitySurroundings *around) {
+    Entity before = *e;
+    before.pos = e->prev;
+    return room_for(&before, around).is_taken;
 }
 
 void entity_go_around(Entity *e, const Colliders *colliders) {
@@ -197,13 +207,15 @@ static bool is_beside(const Entity *e, const Shape *s) {
 /* The floor is the terrain or the top of a collider under her feet, the ceiling the lowest
  * underside over her head. */
 static Room room_for(const Entity *e, const EntitySurroundings *around) {
-    Room room = { terrain_height(around->terrain, e->pos.x, e->pos.y), INFINITY };
+    Room room = { terrain_height(around->terrain, e->pos.x, e->pos.y), INFINITY, false };
     ColliderId near[NEAR_COLLIDERS_MAX];
     int32_t count = colliders_query_circle(around->colliders, (Vec2){ e->pos.x, e->pos.y },
                                            e->radius_m, near, NEAR_COLLIDERS_MAX);
     for (int32_t i = 0; i < count; i++) {
         const Shape *s = &colliders_get(around->colliders, near[i])->shape;
         if (is_beside(e, s)) {
+            ShapeGap at = shape_footprint_gap(s, (Vec2){ e->pos.x, e->pos.y });
+            room.is_taken = room.is_taken || e->radius_m - at.gap_m > ELBOW_ROOM_M;
             continue;
         }
         if (top_of(s) <= e->pos.z + STEP_UP_MAX_M) {
