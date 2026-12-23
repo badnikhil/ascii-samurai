@@ -21,6 +21,7 @@
 /*  1 clock and calendar */
 #include "clock.h"
 /*  2 sky */
+#include "sky_light.h"
 /*  3 atmosphere, clouds */
 /*  4 wind field */
 /*  5 agents decide */
@@ -71,6 +72,7 @@ typedef struct Sim {
     /*  1 clock and calendar */
     SimClock clock;
     /*  2 sky */
+    SkyLight sky; /* of the clock's present moment */
     /*  3 atmosphere, clouds */
     /*  4 wind field */
     /*  5 agents decide */
@@ -98,10 +100,13 @@ MUST_CHECK bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t
 void sim_shutdown(Sim *sim); /* safe after a failed sim_init and when called twice */
 void sim_set_hero(Sim *sim, int32_t entity); /* an index that is no entity means no hero */
 void sim_step(Sim *sim, const Input *in);    /* one fixed step of SIM_DT_S */
+/* clock_set_calendar, and the light of that moment with it */
+void sim_set_calendar(Sim *sim, int32_t day_of_year, double day_s);
 
 uint32_t sim_hash(const Sim *sim); /* over all sim state; never depends on the view or the camera */
 uint32_t sim_seed(const Sim *sim);
 uint32_t sim_step_count(const Sim *sim);
 double sim_time_s(const Sim *sim);         /* simulated real seconds since sim_init */
 const SimClock *sim_clock(const Sim *sim); /* for the calendar: time of day, day, season, year */
+const SkyLight *sim_sky(const Sim *sim);
 #endif

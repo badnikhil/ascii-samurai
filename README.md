@@ -28,7 +28,7 @@ works with a warning). Run everything from the repo root.
     ./game --view side                 # start in the side view
 
 `settings.cfg` (key=value) holds the framebuffer size, cell size, cells per metre, fullscreen, the start
-view, the seed, the feature toggles (`combat=0`) and the key bindings. Command-line flags override it for
+view, the seed, how nights look (`night=dark|readable`), the feature toggles (`combat=0`) and the key bindings. Command-line flags override it for
 one run.
 
 ## Keys
@@ -118,3 +118,21 @@ local solar time (the sun is due south at 12:00:00), and the moon is new at 00:0
                            # sun 78.4 deg up at noon, a 2 m post casts 0.41 m, day length 14:30:43
     ./game --almanac 186   # full moon: it rises at 19:15 as the sun sets at 19:12
     ./game --almanac 355   # 21 December: sun 31.6 deg up at noon, shadow 3.26 m, day length 09:47:54
+
+## Daylight, twilight and moonlight
+
+`src/sky_light.c` turns the places of the sun and the moon into light on the ground, in lux and with its
+colour, for a clear sky: 121 000 lux at noon in June, 400 at sunset, 3.4 half an hour later, up to 0.2 under
+a full moon and 0.001 without one. `src/eye.c` turns that into what a person would see, and the renderer
+lights every drawn cell with it: the same light everywhere, no shadows yet.
+
+- `night=dark` (the default): nights are as dark as they are. Eyes get used to the dark in about 20 seconds
+  and to the light in about one. Colours fade in moonlight; red goes first.
+- `night=readable`: never darker than a bright dusk, and no waiting. The simulation is the same.
+
+    ./game --start 172:18.5    # day 172 at 18:30; sunset follows in three quarters of a real minute
+    ./game --start 187:0       # full moon, midnight
+    ./game --start 172:0       # no moon
+    ./game --start 172:0 --night readable
+
+The full F1 panel shows the clock, the day, and the lux from sun, sky and moon on level ground.

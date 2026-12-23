@@ -10,6 +10,7 @@
 static void trim_end(char *s);
 static bool apply_key(Settings *s, const char *key, const char *value);
 static bool parse_view(Settings *s, const char *value);
+static bool parse_night(Settings *s, const char *value);
 
 void settings_defaults(Settings *s) {
     *s = (Settings){ .fb_w = 1920,
@@ -19,6 +20,7 @@ void settings_defaults(Settings *s) {
                      .cells_per_metre = 16.0f,
                      .fullscreen = true,
                      .view = VIEW_TOPDOWN,
+                     .night = NIGHT_DARK,
                      .seed = 7,
                      .combat = false };
     input_config_defaults(&s->input);
@@ -90,6 +92,8 @@ static bool apply_key(Settings *s, const char *key, const char *value) {
         s->combat = atoi(value) != 0;
     } else if (!strcmp(key, "view")) {
         return parse_view(s, value);
+    } else if (!strcmp(key, "night")) {
+        return parse_night(s, value);
     } else {
         return input_config_parse(&s->input, key, value);
     }
@@ -101,6 +105,17 @@ static bool parse_view(Settings *s, const char *value) {
         s->view = VIEW_TOPDOWN;
     } else if (!strcmp(value, "side")) {
         s->view = VIEW_SIDE;
+    } else {
+        return false;
+    }
+    return true;
+}
+
+static bool parse_night(Settings *s, const char *value) {
+    if (!strcmp(value, "dark")) {
+        s->night = NIGHT_DARK;
+    } else if (!strcmp(value, "readable")) {
+        s->night = NIGHT_READABLE;
     } else {
         return false;
     }

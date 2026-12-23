@@ -20,6 +20,7 @@ TEST(defaults_are_the_laptop_screen_and_the_topdown_view) {
     CHECK_INT(settings.seed, 7);
     CHECK(settings.fullscreen);
     CHECK(!settings.combat);
+    CHECK_INT(settings.night, NIGHT_DARK);
 }
 
 TEST(comment_and_blank_lines_are_accepted) {
@@ -34,6 +35,16 @@ TEST(view_line_selects_the_side_view) {
     settings_defaults(&settings);
     CHECK(settings_parse_line(&settings, "view=side\n"));
     CHECK_INT(settings.view, VIEW_SIDE);
+}
+
+TEST(night_line_selects_readable_nights_and_refuses_other_words) {
+    Settings settings;
+    settings_defaults(&settings);
+    CHECK(settings_parse_line(&settings, "night=readable"));
+    CHECK_INT(settings.night, NIGHT_READABLE);
+    CHECK(settings_parse_line(&settings, "night=dark"));
+    CHECK_INT(settings.night, NIGHT_DARK);
+    CHECK(!settings_parse_line(&settings, "night=pitch"));
 }
 
 TEST(combat_line_switches_the_toggle_on) {

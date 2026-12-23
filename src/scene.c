@@ -40,6 +40,7 @@ bool scene_init(Scene *s, const SimConfig *config, ViewKind view, float cells_pe
     sim_set_hero(&s->sim, s->marker);
     s->camera = (Camera){ start, start, cells_per_metre };
     s->base_cells_per_metre = cells_per_metre;
+    s->eye = eye_used_to(sim_sky(&s->sim));
     s->view = view;
     s->zoom = 0;
     return true;
@@ -55,6 +56,7 @@ void scene_step(Scene *s, const Input *in) {
     const Entity *m = &s->sim.world.ents[s->marker];
     float ground_m = terrain_height(&s->sim.terrain, m->pos.x, m->pos.y);
     camera_follow(&s->camera, (Vec3){ m->pos.x, m->pos.y, ground_m }, SIM_DT_S);
+    eye_step(&s->eye, sim_sky(&s->sim), SIM_DT_S);
 }
 
 void scene_run_steps(Scene *s, InputState *input, int32_t steps) {
@@ -63,6 +65,11 @@ void scene_run_steps(Scene *s, InputState *input, int32_t steps) {
         input_take_step(input, SIM_DT_S, &in);
         scene_step(s, &in);
     }
+}
+
+void scene_start_at(Scene *s, int32_t day_of_year, double day_s) {
+    sim_set_calendar(&s->sim, day_of_year, day_s);
+    s->eye = eye_used_to(sim_sky(&s->sim));
 }
 
 void scene_draw(const Scene *s, float alpha, ViewOut *out) {

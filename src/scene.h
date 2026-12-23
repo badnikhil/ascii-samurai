@@ -7,6 +7,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "eye.h"
 #include "input.h"
 #include "must_check.h"
 #include "sim.h"
@@ -18,6 +19,7 @@
 typedef struct {
     Sim sim;
     Camera camera;
+    Eye eye;        /* adapts to the light, like the camera follows the marker */
     int32_t marker; /* entity index */
     ViewKind view;
     int32_t zoom; /* index into the zoom factors */
@@ -29,6 +31,8 @@ void scene_shutdown(Scene *s);
 void scene_step(Scene *s, const Input *in); /* the view and zoom keys, one sim step, the camera */
 /* a display frame's share of the simulation: `steps` steps, each on its own Input from `input` */
 void scene_run_steps(Scene *s, InputState *input, int32_t steps);
+/* starts the world at another day and time of day, with eyes used to its light */
+void scene_start_at(Scene *s, int32_t day_of_year, double day_s);
 void scene_draw(const Scene *s, float alpha, ViewOut *out);
 void scene_script(Input *in, uint32_t step); /* headless stand-in for the keyboard */
 #endif

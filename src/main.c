@@ -29,6 +29,8 @@ typedef struct {
     HudMode hud;
     int32_t frames;
     int32_t almanac_day; /* --almanac: print that day's sun and moon and exit; 0 = not asked */
+    int32_t start_day;   /* --start: the calendar day and hour the world begins at; 0 = not asked */
+    double start_hour;
     int32_t ndump, dump_frame[MAX_DUMPS];
     const char *dump_path[MAX_DUMPS];
     const char *record_path, *play_path; /* input scripts; at most one of the two */
@@ -51,6 +53,7 @@ typedef struct {
 static bool parse_args(App *app, int argc, char **argv);
 static bool parse_value_arg(App *app, const char *key, const char *value);
 static bool parse_dump(Args *a, const char *spec);
+static bool parse_start(Args *a, const char *spec);
 static bool app_init(App *app);
 static void app_free(App *app);
 static GlrFrame app_frame(const App *app);
@@ -122,9 +125,9 @@ static bool parse_args(App *app, int argc, char **argv) {
 static bool parse_value_arg(App *app, const char *key, const char *value) {
     Args *a = &app->args;
     Settings *s = &app->settings;
-    if (!strcmp(key, "--view")) {
+    if (!strcmp(key, "--view") || !strcmp(key, "--night")) {
         char line[PATH_CHARS];
-        snprintf(line, sizeof line, "view=%s", value);
+        snprintf(line, sizeof line, "%s=%s", key + strlen("--"), value);
         return settings_parse_line(s, line);
     }
     if (!strcmp(key, "--hud")) {
@@ -139,6 +142,9 @@ static bool parse_value_arg(App *app, const char *key, const char *value) {
         long day = strtol(value, &end, 10);
         a->almanac_day = (int32_t)day;
         return *end == '\0' && day >= 1 && day <= ALMANAC_LAST_DAY;
+    }
+    if (!strcmp(key, "--start")) {
+        return parse_start(a, value);
     }
     if (!strcmp(key, "--seed")) {
         s->seed = (uint32_t)atoi(value);
@@ -167,6 +173,19 @@ static bool parse_dump(Args *a, const char *spec) { /* "<frame>:<path.ppm>" */
     a->dump_path[a->ndump] = colon + 1;
     a->ndump++;
     return true;
+}
+
+/* "<day of the year>:<hour>", 1..365 and 0..24, the hour with decimals */
+static bool parse_start(Args *a, const char *spec) {
+    char *end;
+    long day = strtol(spec, &end, 10);
+    if (end == spec || *end != ':' || day < 1 || day > CLOCK_DAYS_PER_YEAR) {
+        return false;
+    }
+    const char *hour_text = end + 1;
+    a->start_hour = strtod(hour_text, &end);
+    a->start_day = (int32_t)day;
+    return end != hour_text && *end == '\0' && a->start_hour >= 0 && a->start_hour < 24;
 }
 
 static bool app_init(App *app) {
@@ -213,6 +232,9 @@ static bool app_init(App *app) {
     if (!scene_init(&app->scene, &sim_config, s->view, s->cells_per_metre)) {
         goto fail;
     }
+    if (app->args.start_day) {
+        scene_start_at(&app->scene, app->args.start_day, app->args.start_hour * CLOCK_HOUR_S);
+    }
     return true;
 fail:
     app_free(app);
@@ -236,6 +258,9 @@ static GlrFrame app_frame(const App *app) {
     GlrFrame f = { 0 };
     view_out_push_layers(&app->out, (ViewAtlases){ &app->world_atlas, &app->fine_atlas }, &f);
     glr_frame_push(&f, &app->hud, &app->hud_atlas, (Vec2){ 0, 0 }, true);
+    f.lit = true;
+    f.grade =
+        eye_grade(&app->scene.eye, sim_sky(&app->scene.sim), app->settings.night, app->scene.view);
     return f;
 }
 
@@ -307,12 +332,23 @@ static void app_submit(App *app) {
 
 static void draw_hud(App *app) {
     const Scene *s = &app->scene;
-    HudInfo info = { glr_renderer_short(),      glr_gl_version(),
-                     view_of(s->view)->name,    (float)MS_PER_S / (float)platform_display_hz(),
-                     s->camera.cells_per_metre, s->camera.look_at.x,
-                     s->camera.look_at.y,       sim_step_count(&s->sim),
-                     sim_seed(&s->sim),         (float)sim_time_s(&s->sim),
-                     s->sim.world.nents };
+    const SkyLight *sky = sim_sky(&s->sim);
+    HudInfo info = { glr_renderer_short(),
+                     glr_gl_version(),
+                     view_of(s->view)->name,
+                     (float)MS_PER_S / (float)platform_display_hz(),
+                     s->camera.cells_per_metre,
+                     s->camera.look_at.x,
+                     s->camera.look_at.y,
+                     sim_step_count(&s->sim),
+                     sim_seed(&s->sim),
+                     (float)sim_time_s(&s->sim),
+                     s->sim.world.nents,
+                     clock_time_of_day(sim_clock(&s->sim)),
+                     sim_clock(&s->sim)->day_of_year,
+                     sky->sun_lux * fmaxf(sky->sun_dir.z, 0),
+                     sky->sky_lux,
+                     sky->moon_lux * fmaxf(sky->moon_dir.z, 0) };
     hud_draw(&app->hud, app->args.hud, &app->stats, &info);
 }
 
@@ -426,11 +462,14 @@ static void handle_toggles(App *app) {
 }
 
 static void usage(void) {
-    fprintf(stderr,
-            "usage: game [--windowed] [--hud off|compact|full] [--view topdown|side] [--seed N]\n"
-            "            [--headless --frames N --dump <frame>:<still.ppm> ...]\n"
-            "            [--almanac DAY]   the sun and the moon through day 1..365 as a table\n"
-            "            [--record <input.script> | --play <input.script>]\n"
-            "settings: %s (key=value)\n",
-            SETTINGS_PATH);
+    fprintf(
+        stderr,
+        "usage: game [--windowed] [--hud off|compact|full] [--view topdown|side] [--seed N]\n"
+        "            [--headless --frames N --dump <frame>:<still.ppm> ...]\n"
+        "            [--start DAY:HOUR]   day 1..365 and hour the world begins at, as 186:23.5\n"
+        "            [--night dark|readable]\n"
+        "            [--almanac DAY]   the sun and the moon through day 1..365 as a table\n"
+        "            [--record <input.script> | --play <input.script>]\n"
+        "settings: %s (key=value)\n",
+        SETTINGS_PATH);
 }

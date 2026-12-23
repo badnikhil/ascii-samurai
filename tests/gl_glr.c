@@ -27,6 +27,9 @@ typedef struct {
     Atlas world, fine;
     ViewOut out;
     bool gl_open;
+    bool lit; /* the frame carries `grade` */
+    GlrGrade grade;
+    bool overlay; /* the fine layer is drawn as an overlay */
 } Picture;
 
 typedef struct {
@@ -46,6 +49,7 @@ typedef struct {
 
 static const Rgb INK = { 10, 20, 30 };
 static const Rgb FINE_INK = { 200, 100, 50 };
+static const Rgb WHITE = { 255, 255, 255 };
 static const PixelRect INK_CELL = { INK_COL * CELL_W, INK_ROW * CELL_H, (INK_COL + 1) * CELL_W,
                                     (INK_ROW + 1) * CELL_H };
 
@@ -55,6 +59,7 @@ static void make_glyph_solid(Atlas *atlas, char glyph);
 static bool write_atlas_file(const char *path, const Atlas *atlas, size_t body_bytes);
 static GlrFrame picture_frame(const Picture *picture);
 static bool render_and_count(const Picture *picture, Probe probe, PixelCount *out_count);
+static bool render_and_read(const Picture *picture, PixelRect rect, Rgb *out_mean);
 static bool count_ppm_pixels(const char *path, Probe probe, PixelCount *out_count);
 
 FIXTURE(Picture, picture_setup, picture_teardown)
@@ -161,6 +166,75 @@ TEST_F(Picture, fine_layer_scrolls_by_the_same_pixels_as_the_world_layer) {
     CHECK_INT(count.outside, 0);
 }
 
+/* a white surface in light 1 comes out as (1 + 1/64) / 2 of full, 187.4 of 255 on the screen */
+TEST_F(Picture, light_is_rolled_off_on_a_drawn_cell) {
+    fixture->lit = true;
+    fixture->grade = (GlrGrade){ .light = { 1, 1, 1 }, .colour = 1 };
+    grid_put(&fixture->out.world, (CellPos){ INK_COL, INK_ROW }, cell_of('#', WHITE));
+    Rgb seen;
+    REQUIRE(render_and_read(fixture, INK_CELL, &seen));
+    CHECK_INT(seen.r, 187);
+    CHECK_INT(seen.g, 187);
+    CHECK_INT(seen.b, 187);
+}
+
+TEST_F(Picture, stronger_light_is_brighter_and_never_clips) {
+    static const float LIGHT[] = { 0.01f, 0.1f, 1, 8 };
+    fixture->lit = true;
+    grid_put(&fixture->out.world, (CellPos){ INK_COL, INK_ROW }, cell_of('#', FINE_INK));
+    int32_t before = 0;
+    for (size_t i = 0; i < sizeof LIGHT / sizeof LIGHT[0]; i++) {
+        fixture->grade = (GlrGrade){ .light = { LIGHT[i], LIGHT[i], LIGHT[i] }, .colour = 1 };
+        Rgb seen;
+        REQUIRE(render_and_read(fixture, INK_CELL, &seen));
+        CHECK(seen.r > before);
+        CHECK(seen.r > seen.g && seen.g > seen.b);
+        before = seen.r;
+    }
+    CHECK(before < SOLID);
+}
+
+/* linear 0.05 rolls off to 0.0477, 64 of 255 */
+TEST_F(Picture, empty_cells_show_the_air_and_drawn_cells_the_matter_around_the_ink) {
+    static const Rgbf LINEAR_64 = { 0.05f, 0, 0 }, OTHER = { 0, 0.05f, 0 };
+    fixture->lit = true;
+    fixture->grade = (GlrGrade){ .air = LINEAR_64, .matter = OTHER, .colour = 1 };
+    grid_put(&fixture->out.world, (CellPos){ INK_COL, INK_ROW }, cell_of('.', WHITE)); /* no ink */
+    Rgb air, matter;
+    REQUIRE(render_and_read(fixture, (PixelRect){ 0, 0, CELL_W, CELL_H }, &air));
+    REQUIRE(render_and_read(fixture, INK_CELL, &matter));
+    CHECK_NEAR(air.r, 64, 1);
+    CHECK_NEAR(air.g, 0, 1);
+    CHECK_NEAR(matter.r, 0, 1);
+    CHECK_NEAR(matter.g, 64, 1);
+}
+
+TEST_F(Picture, night_eyes_see_red_darker_than_green_and_both_as_blue_grey) {
+    static const Rgb RED = { 255, 0, 0 }, GREEN = { 0, 255, 0 };
+    fixture->lit = true;
+    fixture->grade = (GlrGrade){ .light = { 1, 1, 1 }, .colour = 0 };
+    Rgb red, green;
+    grid_put(&fixture->out.world, (CellPos){ INK_COL, INK_ROW }, cell_of('#', RED));
+    REQUIRE(render_and_read(fixture, INK_CELL, &red));
+    grid_put(&fixture->out.world, (CellPos){ INK_COL, INK_ROW }, cell_of('#', GREEN));
+    REQUIRE(render_and_read(fixture, INK_CELL, &green));
+    CHECK(3 * red.g < green.g);
+    CHECK(red.r < red.g && red.g < red.b);
+    CHECK(green.r < green.g && green.g < green.b);
+}
+
+TEST_F(Picture, overlay_text_keeps_its_colour_in_the_dark) {
+    fixture->lit = true;
+    fixture->overlay = true;
+    fixture->grade = (GlrGrade){ .light = { 0.01f, 0.01f, 0.01f } };
+    PixelRect fine_cell = { INK_CELL.x0, INK_CELL.y0, INK_CELL.x0 + FINE_W, INK_CELL.y0 + FINE_H };
+    grid_put(&fixture->out.fine, (CellPos){ INK_COL * FINE_SCALE, INK_ROW * FINE_SCALE },
+             cell_of('#', FINE_INK));
+    PixelCount count;
+    REQUIRE(render_and_count(fixture, (Probe){ FINE_INK, fine_cell }, &count));
+    CHECK_INT(count.inside, FINE_PX);
+}
+
 static bool picture_setup(Picture *fixture) {
     if (!hidden_gl_display_available()) {
         test_skip(TEST_SITE("no display for the hidden GL window"));
@@ -192,6 +266,9 @@ static void picture_teardown(Picture *fixture) {
 static GlrFrame picture_frame(const Picture *picture) {
     GlrFrame frame = { 0 };
     view_out_push_layers(&picture->out, (ViewAtlases){ &picture->world, &picture->fine }, &frame);
+    frame.layers[1].overlay = picture->overlay;
+    frame.lit = picture->lit;
+    frame.grade = picture->grade;
     return frame;
 }
 
@@ -242,5 +319,33 @@ static bool count_ppm_pixels(const char *path, Probe probe, PixelCount *out_coun
         }
     }
     fclose(f);
+    return ok;
+}
+
+/* draws the picture and averages the read-back pixels of one rectangle */
+static bool render_and_read(const Picture *picture, PixelRect rect, Rgb *out_mean) {
+    const char *path = test_tmp_path("picture.ppm");
+    GlrFrame frame = picture_frame(picture);
+    glr_draw(&frame);
+    FILE *f = glr_read_ppm(path) ? fopen(path, "rb") : NULL;
+    static uint8_t px[FB_H][FB_W][3];
+    long pixels = (long)sizeof px;
+    bool ok = f && fseek(f, -pixels, SEEK_END) == 0 && fread(px, sizeof px, 1, f) == 1;
+    if (f) {
+        fclose(f);
+    }
+    int32_t sum[3] = { 0 }, count = 0;
+    for (int32_t y = rect.y0; ok && y < rect.y1; y++) {
+        for (int32_t x = rect.x0; x < rect.x1; x++) {
+            for (int32_t i = 0; i < 3; i++) {
+                sum[i] += px[y][x][i];
+            }
+            count++;
+        }
+    }
+    if (ok) {
+        *out_mean = (Rgb){ (uint8_t)(sum[0] / count), (uint8_t)(sum[1] / count),
+                           (uint8_t)(sum[2] / count) };
+    }
     return ok;
 }

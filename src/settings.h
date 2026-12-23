@@ -7,6 +7,7 @@
 
 #include "grid.h"
 #include "input.h"
+#include "night_mode.h"
 #include "view_kind.h"
 
 typedef struct {
@@ -15,6 +16,7 @@ typedef struct {
     float cells_per_metre;  /* the one world-to-screen scale */
     bool fullscreen;
     ViewKind view;
+    NightMode night; /* how dark nights are shown */
     uint32_t seed;
     bool combat;       /* optional later feature, off by default ("ask later") */
     InputConfig input; /* key_<action> and pad_deadzone */

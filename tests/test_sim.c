@@ -217,6 +217,19 @@ TEST_F(SmallSims, each_seeded_system_hashes_apart_for_two_seeds) {
 }
 
 /* prints the terrain's refusal on stderr: that line in the test output is expected */
+/* day 172 at noon: 105.8 klux of sun on level ground; the light must follow at once */
+TEST_F(SmallSims, setting_the_calendar_sets_the_light_and_a_step_keeps_it_current) {
+    Sim *sim = &fixture->sim;
+    sim_set_calendar(sim, 172, 12 * CLOCK_HOUR_S);
+    CHECK_REL(sim_sky(sim)->sun_lux * sim_sky(sim)->sun_dir.z, 105800.0f, 0.01f);
+    sim_set_calendar(sim, 172, 18 * CLOCK_HOUR_S);
+    const float at_six = sim_sky(sim)->sun_lux;
+    CHECK(at_six < 60000.0f);
+    const Input idle = input_neutral();
+    sim_step(sim, &idle);
+    CHECK(sim_sky(sim)->sun_lux < at_six);
+}
+
 TEST(failed_init_leaves_a_zeroed_sim) {
     Sim sim;
     CHECK(!sim_init_with_terrain(&sim, &TEST_CONFIG, SMALL_POSTS_X, 1));

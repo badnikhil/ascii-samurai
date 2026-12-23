@@ -25,6 +25,7 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     /*  1 clock and calendar */
     clock_init(&sim->clock);
     /*  2 sky */
+    sim->sky = sky_light_at(&sim->clock);
     /*  3 atmosphere, clouds */
     /*  4 wind field */
     /*  5 agents decide */
@@ -80,6 +81,7 @@ void sim_step(Sim *sim, const Input *in) {
     /*  1 clock and calendar */
     clock_step(&sim->clock);
     /*  2 sky */
+    sim->sky = sky_light_at(&sim->clock);
     /*  3 atmosphere, clouds */
     /*  4 wind field */
     /*  5 agents decide */
@@ -97,6 +99,11 @@ void sim_step(Sim *sim, const Input *in) {
     /* 15 light sources */
 }
 
+void sim_set_calendar(Sim *sim, int32_t day_of_year, double day_s) {
+    clock_set_calendar(&sim->clock, day_of_year, day_s);
+    sim->sky = sky_light_at(&sim->clock);
+}
+
 uint32_t sim_hash(const Sim *sim) {
     const uint32_t parts[] = {
         sim->seed,
@@ -104,7 +111,7 @@ uint32_t sim_hash(const Sim *sim) {
         terrain_hash(&sim->terrain),
         /*  1 clock and calendar */
         clock_hash(&sim->clock),
-        /*  2 sky */
+        /*  2 sky: worked out from the clock alone */
         /*  3 atmosphere, clouds */
         /*  4 wind field */
         /*  5 agents decide */
@@ -138,6 +145,10 @@ double sim_time_s(const Sim *sim) {
 
 const SimClock *sim_clock(const Sim *sim) {
     return &sim->clock;
+}
+
+const SkyLight *sim_sky(const Sim *sim) {
+    return &sim->sky;
 }
 
 static void hero_apply_input(World *world, int32_t hero_entity, const Input *in) {

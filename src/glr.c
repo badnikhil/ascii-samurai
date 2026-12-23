@@ -75,6 +75,13 @@ static const char *VERTEX_SRC =
     "  gl_Position = vec4(p, 0, 1);\n"
     "}\n";
 
+/* The rods' share of the three primaries (Larson, Rushmeier and Piatko 1997: scotopic luminance
+ * from XYZ, for sRGB, scaled to 1): red goes dark, blue-green stays. ROD_HUE is the blue-grey they
+ * are shown in, at luminance 1. WHITE is the light that comes out as full white. */
+#define ROD_WEIGHTS "vec3(0.033, 0.765, 0.202)"
+#define ROD_HUE "vec3(0.74, 1.0, 1.77)"
+#define WHITE "8.0"
+
 /* the glyph pass: p = framebuffer pixel (y down); each layer finds its cell, its glyph and the
  * atlas bit, and covers the colour so far where it has ink; a GLYPH_PLATE cell of an overlay
  * layer keeps PLATE_KEEP of what is below it */
@@ -83,22 +90,39 @@ static const char *GLYPH_HEAD =
     "uniform vec2 uFb;\n"
     "uniform vec4 uViewport;\n"
     "uniform float uGlyphs;\n"
+    "uniform vec4 uLight, uAir, uMatter;\n" /* uLight.a: GlrGrade.colour; uAir.a: GlrFrame.lit */
+    "bool isMatter = false;\n"
     "out vec4 outColour;\n"
     "void layer(sampler2D state, sampler2D atlas, vec2 grid, vec2 cell, vec2 scroll,\n"
-    "           bool overlay, vec2 px, inout vec3 col) {\n"
+    "           bool overlay, vec2 px, inout vec4 col) {\n"
     "  vec2 p = px + scroll;\n"
     "  vec2 c = floor(p / cell);\n"
     "  vec2 q = (p - c * cell) / cell;\n"
     "  vec4 s = texture(state, (c + 0.5) / grid);\n"
     "  float g = floor(s.r * 255.0 + 0.5);\n"
     "  if (overlay && g == 255.0) {\n"
-    "    col = col * " PLATE_KEEP " + s.gba;\n"
+    "    col.rgb = col.rgb * " PLATE_KEEP " + s.gba;\n"
     "    return;\n"
     "  }\n"
     "  float ink = texture(atlas, vec2((g + q.x) / uGlyphs, q.y)).r;\n"
     "  float known = step(0.5, g) * step(g, uGlyphs - 1.0);\n"
+    "  isMatter = isMatter || (known > 0.5 && !overlay);\n"
     "  float hit = known * step(0.5, ink);\n"
-    "  col = mix(col, s.gba, hit);\n"
+    "  col = mix(col, vec4(s.gba, 1.0), hit);\n"
+    "}\n"
+    /* light on what the layers so far drew, once: before the first overlay or at the end. The
+     * noise of one step in 255 hides the steps of a slow change on large dark areas */
+    "bool isLit = false;\n"
+    "void light(inout vec4 col) {\n"
+    "  if (isLit || uAir.a == 0.0) return;\n"
+    "  isLit = true;\n"
+    "  vec3 behind = isMatter ? uMatter.rgb : uAir.rgb;\n"
+    "  vec3 seen = mix(behind, pow(col.rgb, vec3(2.2)) * uLight.rgb, col.a);\n"
+    "  seen = mix(dot(seen, " ROD_WEIGHTS ") * " ROD_HUE ", seen, uLight.a);\n"
+    "  seen = min(seen * (1.0 + seen / (" WHITE " * " WHITE ")) / (1.0 + seen), 1.0);\n"
+    "  float wave = dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715));\n"
+    "  float noise = fract(52.9829189 * fract(wave));\n"
+    "  col.rgb = pow(seen, vec3(1.0 / 2.2)) + (noise - 0.5) / 255.0;\n"
     "}\n";
 static const char *GLYPH_LAYER_UNIFORMS =
     "uniform sampler2D uState%d, uAtlas%d;\n"
@@ -108,12 +132,14 @@ static const char *GLYPH_MAIN_OPEN =
     "void main() {\n"
     "  vec2 px = vec2((gl_FragCoord.x - uViewport.x) * uFb.x / uViewport.z,\n"
     "                 (uViewport.y + uViewport.w - gl_FragCoord.y) * uFb.y / uViewport.w);\n"
-    "  vec3 col = vec3(0.0);\n";
+    "  vec4 col = vec4(0.0);\n";
 static const char *GLYPH_LAYER_CALL =
+    "  if (uOverlay%d) light(col);\n"
     "  layer(uState%d, uAtlas%d, uGrid%d, uCell%d, uScroll%d,\n"
     "        uOverlay%d, px, col);\n";
 static const char *GLYPH_MAIN_CLOSE =
-    "  outColour = vec4(col, 1.0);\n"
+    "  light(col);\n"
+    "  outColour = vec4(col.rgb, 1.0);\n"
     "}\n";
 /* clang-format on */
 
@@ -125,7 +151,7 @@ typedef struct {
 
 typedef struct {
     GLuint program;
-    GLint u_viewport;
+    GLint u_viewport, u_light, u_air, u_matter;
 } Pass;
 
 typedef struct {
@@ -256,6 +282,12 @@ void glr_draw(const GlrFrame *frame) {
     glViewport((GLint)v.x, (GLint)v.y, (GLsizei)v.w, (GLsizei)v.h);
     glUseProgram(R.glyph_pass.program);
     glUniform4f(R.glyph_pass.u_viewport, v.x, v.y, v.w, v.h);
+    const GlrGrade *grade = &frame->grade;
+    glUniform4f(R.glyph_pass.u_light, grade->light.r, grade->light.g, grade->light.b,
+                grade->colour);
+    glUniform4f(R.glyph_pass.u_air, grade->air.r, grade->air.g, grade->air.b,
+                frame->lit ? 1.0f : 0.0f);
+    glUniform4f(R.glyph_pass.u_matter, grade->matter.r, grade->matter.g, grade->matter.b, 0);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     timer_end();
 }
@@ -443,6 +475,9 @@ static bool glyph_pass_init(Pass *p, int32_t layer_count) {
     }
     glUseProgram(p->program);
     p->u_viewport = glGetUniformLocation(p->program, "uViewport");
+    p->u_light = glGetUniformLocation(p->program, "uLight");
+    p->u_air = glGetUniformLocation(p->program, "uAir");
+    p->u_matter = glGetUniformLocation(p->program, "uMatter");
     glUniform2f(glGetUniformLocation(p->program, "uFb"), (float)R.cfg.fb_w, (float)R.cfg.fb_h);
     glUniform1f(glGetUniformLocation(p->program, "uGlyphs"), (float)GLYPH_COUNT);
     for (int32_t i = 0; i < layer_count; i++) {
@@ -475,7 +510,7 @@ static bool build_glyph_source(char *out_src, size_t n, int32_t layer_count) {
     }
     at += at < n ? (size_t)snprintf(out_src + at, n - at, "%s", GLYPH_MAIN_OPEN) : 0;
     for (int32_t i = 0; i < layer_count && at < n; i++) {
-        at += (size_t)snprintf(out_src + at, n - at, GLYPH_LAYER_CALL, i, i, i, i, i, i);
+        at += (size_t)snprintf(out_src + at, n - at, GLYPH_LAYER_CALL, i, i, i, i, i, i, i);
     }
     at += at < n ? (size_t)snprintf(out_src + at, n - at, "%s", GLYPH_MAIN_CLOSE) : 0;
     if (at >= n) {

@@ -53,6 +53,7 @@ static void bar_row(Panel *p, float work_ms);
 static void spark_row(Panel *p, const HudStats *s);
 static void text_right(Grid *g, int32_t end_col, int32_t row, const char *text, Rgb colour);
 static void fmt_ms(char *out, size_t n, float ms);
+static void fmt_lux(char *out, size_t n, float lux);
 
 void hud_stats_init(HudStats *s) {
     memset(s, 0, sizeof *s);
@@ -138,7 +139,7 @@ static void ema(float *mean, float sample, float k) {
 
 static void draw_full(Grid *g, const HudStats *s, const HudInfo *info) {
     char v1[TEXT_CHARS], v2[TEXT_CHARS];
-    const int32_t rows = 18;
+    const int32_t rows = 21;
     plate_rows(g, PANEL_COL, PANEL_ROW, PANEL_W, rows);
     border(g, PANEL_COL, PANEL_ROW, PANEL_W, rows, "F1 DEBUG");
     Panel p = { g, PANEL_ROW + 1 };
@@ -174,6 +175,14 @@ static void draw_full(Grid *g, const HudStats *s, const HudInfo *info) {
     snprintf(v1, sizeof v1, "%d", info->entities);
     snprintf(v2, sizeof v2, "%u", info->seed);
     pair_row(&p, "entities", v1, VALUE, "seed", v2, VALUE);
+    snprintf(v1, sizeof v1, "%02d:%02d", info->time.hour, info->time.minute);
+    snprintf(v2, sizeof v2, "%d", info->day_of_year);
+    pair_row(&p, "clock", v1, VALUE, "day", v2, VALUE);
+    fmt_lux(v1, sizeof v1, info->sun_lux);
+    fmt_lux(v2, sizeof v2, info->sky_lux);
+    pair_row(&p, "sun", v1, VALUE, "sky", v2, VALUE);
+    fmt_lux(v1, sizeof v1, info->moon_lux);
+    pair_row(&p, "moon", v1, VALUE, "", "", VALUE);
 }
 
 static void draw_compact(Grid *g, const HudStats *s, const HudInfo *info) {
@@ -289,6 +298,12 @@ static void spark_row(Panel *p, const HudStats *s) {
 
 static void text_right(Grid *g, int32_t end_col, int32_t row, const char *text, Rgb colour) {
     grid_text(g, (CellPos){ end_col - (int32_t)strlen(text), row }, text, colour);
+}
+
+/* three figures from a noon of 100000 to a night of 0.001 */
+static void fmt_lux(char *out, size_t n, float lux) {
+    int decimals = lux >= 100 ? 0 : lux >= 1 ? 1 : 4;
+    snprintf(out, n, "%.*f lux", decimals, (double)lux);
 }
 
 static void fmt_ms(char *out, size_t n, float ms) {
