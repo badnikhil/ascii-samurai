@@ -19,8 +19,8 @@
 #define LETTER_H 48
 #define VERTICES_PER_LETTER 6
 #define VERTICES_PER_BLADE 6
-#define BLADES_ON_A_TILE 430.0f /* at full cover */
-#define LYING_ON_A_TILE 1.9f    /* so many times as many where they lie */
+#define BLADES_ON_A_TILE 900.0f /* at full cover */
+#define LYING_ON_A_TILE 1.25f   /* so many times as many where they lie */
 #define ALL_BLADES_M 8.0f       /* a picture higher than this has fewer and broader ones */
 #define SEEDS 420
 #define RING_SQUARES 64 /* as in land.glsl */

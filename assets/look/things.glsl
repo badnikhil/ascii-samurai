@@ -11,7 +11,7 @@ uniform vec3 uFrom;
 out vec2 vAt;
 flat out vec3 vColour;
 flat out float vGlyph;
-flat out float vEdge; // 1: a dark edge round it, so that it stands before the one behind
+flat out float vEdge; // 1: a dark edge round it, so that it stands before the one behind; 2: nothing but dark
 const int TILE = 17, RIDGE = 18, PLANK = 19, POST = 20, PAPER = 21, LAMP = 22, FIRE = 23, FLAG = 24, BARK = 25, NEEDLE = 26, ROCK = 27;
 
 // code - 32, thin to dense
@@ -56,6 +56,7 @@ void main() {
     } else if (stuff == BARK) {
         colour = vec3(0.46, 0.31, 0.36);
         glyph = aPlace.x;
+        colour *= aPlace.y;
     } else if (stuff == NEEDLE) {
         glyph = aPlace.x;
         colour = mix(vec3(0.04, 0.30, 0.25), vec3(0.22, 0.78, 0.62), any * any);
@@ -91,7 +92,7 @@ void main() {
         fill = vec2(1.0);
     }
     pos += (across * corner.x * aHalf.x * fill.x + aGrain * corner.y * aHalf.y * fill.y) * size + aNormal * 0.006;
-    vEdge = stuff == NEEDLE ? 1.0 : 0.0;
+    vEdge = stuff != NEEDLE ? 0.0 : glyph == 0.0 ? 2.0 : 1.0;
     vGlyph = glyph;
     vColour = seen;
     gl_Position = to_screen * vec4(mirrored(pos), 1.0);
@@ -102,7 +103,16 @@ in vec2 vAt;
 flat in vec3 vColour;
 flat in float vGlyph, vEdge;
 out vec4 outColour;
+const float SPIKES = 11.0;
+const vec3 DARK = vec3(0.0009, 0.0010, 0.0018); // as in land.glsl
 void main() {
+    if (vEdge > 1.5) { // the inside of a spray, ragged as needles are: one does not look through a crown
+        vec2 off = vAt * 2.0 - 1.0;
+        float spike = abs(fract(atan(off.y, off.x) / 6.2831853 * SPIKES) - 0.5) * 2.0;
+        if (length(off) > mix(0.60, 1.0, spike)) discard;
+        outColour = vec4(DARK, 1.0);
+        return;
+    }
     float ink = ink_at(vGlyph, vAt);
     float cover = max(ink, vEdge * smoothstep(0.04, 0.22, texture(uGlyphs, vec3(vAt, vGlyph), 1.5).r));
     if (cover < 0.03) discard;

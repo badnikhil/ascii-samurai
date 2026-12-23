@@ -17,6 +17,7 @@
 #define SIGN_TALL_M 0.074f      /* of the pine's letters: 10 pixels from the usual distance */
 #define SIGN_TURN_RAD 0.24f     /* no letter is turned further than this */
 #define CLOUD_DEEP 0.62f        /* its measure away from the eye against its breadth */
+#define SPRAY_INSIDE_M 0.14f    /* half its dark, which lies so far behind it */
 #define SLANT_RAD 0.43f         /* of a / in the font */
 #define LOOK_YAW_RAD (PI_F / 3) /* stones carry their letters upright for this camera */
 #define LOOK_DOWN_RAD 0.84f
@@ -423,6 +424,11 @@ static void add_bark(LookSet *set, const Vec3 *along, const float *thick_m, int3
         const float turn = is_flat ? 0 : clampf(lean, -SIGN_TURN_RAD, SIGN_TURN_RAD);
         for (; due_m < long_m; due_m += step_m, row++) {
             const float share = due_m / long_m, thick = lerpf(thick_m[i], thick_m[i + 1], share);
+            /* a bough comes out of the dark only near the trunk, and not in even rows */
+            const float gone = clampf((0.055f - thick) / 0.03f, 0, 1);
+            if (is_flat && hash_unit(row, 7, seed) < gone) {
+                continue;
+            }
             const Vec3 middle = vec3_add(along[i], vec3_scale(way, share));
             const int32_t signs = 1 + (int32_t)(2 * thick / wide_m);
             for (int32_t k = 0; k < signs; k++) {
@@ -438,7 +444,7 @@ static void add_bark(LookSet *set, const Vec3 *along, const float *thick_m, int3
                 const MeshLetter sign = {
                     .pos = vec3_add(middle, vec3_scale(normal, thick + 0.02f)),
                     .normal = normal,
-                    .place = { 0, 1 },
+                    .place = { 0, is_flat ? 0.45f * (1 - gone) + 0.05f : 1 },
                     .seed = own,
                     .stuff = THING_BARK,
                 };
@@ -492,7 +498,7 @@ static void add_cloud(LookSet *set, Vec3 middle, Vec2 half_m, uint32_t seed) {
                 vec3_add(vec3_add(vec3_scale(right, at.x / wide), vec3_scale(ahead, at.y / deep)),
                          (Vec3){ 0, 0, (up + 0.2f) / half_m.y }));
             /* bright behind and dark in front: so one shelf stands out before the next */
-            const float light = lerpf(0.15f, 1.7f, clampf(0.5f + 0.6f * at.y, 0, 1));
+            const float light = lerpf(0.28f, 1.7f, clampf(0.5f + 0.6f * at.y, 0, 1));
             add_spray(set, vec3_add(middle, on), normal, 0.75f * at.x, light,
                       hash2_u32(ix, iy, seed));
         }
@@ -521,6 +527,9 @@ static void add_spray(LookSet *set, Vec3 middle, Vec3 normal, float leaning, flo
         .seed = seed,
         .stuff = THING_NEEDLE,
     };
+    MeshLetter inside = sign; /* a space: things.glsl makes it the dark between the needles */
+    inside.pos = vec3_sub(middle, vec3_scale(to_eye(), SPRAY_INSIDE_M));
+    add_sign(set, &inside, ' ', 0);
     const Vec3 bud = sign.pos;
     add_sign(set, &sign, (seed & 768) == 0 ? 'x' : '*', 0);
     for (int32_t i = 0; i < (int32_t)(sizeof NEEDLES / sizeof NEEDLES[0]); i++) {
@@ -557,5 +566,8 @@ static void add_sign(LookSet *set, const MeshLetter *sign, char letter, float tu
     *out = *sign;
     out->grain = vec3_add(vec3_scale(up, -cosf(turn_rad)), vec3_scale(right, -sinf(turn_rad)));
     out->half_m = (Vec2){ 0.25f * SIGN_TALL_M, 0.5f * SIGN_TALL_M };
+    if (letter == ' ') {
+        out->half_m = (Vec2){ SPRAY_INSIDE_M, SPRAY_INSIDE_M };
+    }
     out->place.x = (float)(letter - ' ');
 }

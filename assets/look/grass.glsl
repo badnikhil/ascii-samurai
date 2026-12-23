@@ -1,6 +1,7 @@
 // Grass that stands: blades in tufts, each rooted in the ground and as long as the simulation says, each a
-// few characters that stand one on the other. Which ones, the way the blade goes there decides: | upright,
-// / and \ on the slant, ~ and = lying; so the wind changes the letters and not only their places.
+// few characters set end to end along its bend and turned with it, so that the eye reads one line. The way
+// the blade goes there decides which ones: | upright, / and \ on the slant, ( and ) where it bends, ~ and -
+// where it lies. One blade in five ends in a letter: Y, v, i.
 // Most of them are dim and a few are lit: the depth is in what one does not see. By height they go from
 // nearly black roots to light tips, so that a tuft covers the feet of the one behind it. The wind moves
 // the tips, the roots stay. Where she trod they lie the way she went and gleam.
@@ -16,6 +17,8 @@ flat out vec3 vColour;
 flat out uint vSeed;
 const float TILE_M = 2.0;
 const uint TUFTS = 46u; // on a tile; fewer blades make all of them thinner, and none is lost
+const float SIGN_AT_TIP = 0.2; // so many blades end in a letter
+const float FULLER = 1.32; // letters have less ink than a bare line of the same length
 const uint NET = 7u;    // squares along a side of the tile
 const float UP_TO_RAD = 0.95; // off upright: a storm lays it no flatter, or nothing would stand
 
@@ -24,6 +27,7 @@ float patches(vec2 at, float per_m) {
     at *= per_m;
     return 0.5 + 0.25 * sin(at.x + 1.7 * sin(at.y * 0.63)) + 0.25 * sin(at.y * 1.27 + 1.4 * sin(at.x * 0.77));
 }
+bool is_wavy(uint seed) { return (seed & 1024u) != 0u; } // half of those that lie are ~ - = and half long strokes
 vec2 way_of(float turn) { return vec2(cos(turn), sin(turn)); }
 void main() {
     const vec2 CORNER[6] = vec2[](vec2(-1, 0), vec2(1, 0), vec2(1, 1), vec2(-1, 0), vec2(1, 1), vec2(-1, 1));
@@ -38,7 +42,7 @@ void main() {
     // one tuft in each square of a net, anywhere in it: no bald spots that the land does not have
     uint square = nth % TUFTS * 19u % (NET * NET);
     vec2 middle = (vec2(square % NET, square / NET) + vec2(unit(clump), unit(hash_u(clump)))) * TILE_M / float(NET);
-    vec2 xy = aTile - origin.xy + middle + splay * 0.15, at = xy + origin.xy;
+    vec2 xy = aTile - origin.xy + middle + splay * 0.19, at = xy + origin.xy;
 
     vec4 tuft = tuft_at(xy, (vec2(unit(hash_u(seed ^ 0x31u)), unit(hash_u(seed ^ 0x32u))) - 0.5) * 0.3);
     if (int(nth) >= uUpright && tuft_at(xy, vec2(0.0)).a < 0.02) return;
@@ -86,8 +90,8 @@ void main() {
     vec2 up_ = line / px, side = vec2(up_.y, -up_.x);
     // Letters grow more slowly than the picture does, so close by there are more of them. Their number
     // hangs on the blade and the distance, not on how it leans: in the wind it stays the same.
-    float per_m = screen.z / foot.w, letter_px = clamp(13.0 * pow(per_m / 140.0, 0.67), 9.0, 34.0) * uBigger;
-    float letters = max((is_down ? px * 1.6 : long_ * per_m * 0.72) / letter_px, 1.0);
+    float per_m = screen.z / foot.w, letter_px = clamp(12.0 * pow(per_m / 140.0, 0.67), 8.0, 30.0) * uBigger;
+    float letters = max((is_down ? px * (is_wavy(most) ? 1.9 : 0.8) : long_ * per_m * 0.72) / letter_px, 1.0);
     float seen_px = max(px, 0.8 * letter_px); // one letter at least
     tip.xy += up_ * (seen_px - px) * 2.0 / screen.xy * tip.w;
     px = seen_px;
@@ -111,8 +115,7 @@ void main() {
         gl_Position = to_screen * vec4(root + reach / vRise, 1.0);
         gl_Position.xy += vec2(corner.x * 0.042, (corner.y - 0.5) * 0.140) * screen.z * 2.0 / screen.xy;
     } else {
-        float tall_px = px / letters * max(abs(up_.y), 2.0 * abs(up_.x));
-        float room = max(abs(vKinks.z), abs(vKinks.w)) + 0.30 * tall_px + 1.0;
+        float room = max(abs(vKinks.z), abs(vKinks.w)) + (unit(vSeed) < SIGN_AT_TIP ? 0.42 : 0.17) * px / letters + 1.0;
         vAt = vec2(corner.x * room, corner.y);
         gl_Position = corner.y > 0.5 ? tip : foot;
         gl_Position.xy += side * vAt.x * 2.0 / screen.xy * gl_Position.w;
@@ -130,17 +133,17 @@ void main() {
     if (!is_flower) {
         colour = mix(colour, luminance(colour) * vec3(0.90, 1.02, 1.12), 0.32 * far_off);
         colour = mix(colour, colour.g * vec3(0.62, 1.02, 0.20), 0.62 * lit_rgb.w); // by day the green is fresher
-        colour *= luck < 0.45 ? mix(mix(0.30, 0.20, far_off), 0.40, lit_rgb.w) : luck < 0.80 ? 0.95 : 2.30;
+        colour *= luck < 0.58 ? mix(mix(0.26, 0.17, far_off), 0.66, lit_rgb.w) : luck < 0.85 ? 0.85 : 2.50;
     }
     if (is_down) { // the moon runs along a blade that lies across its light, as along a hair
         vGlyph = -2.0;
         vec3 half_way = normalize(to_light.xyz + normalize(eye.xyz - root));
         float across_it = 1.0 - pow(dot(reach / long_, half_way), 2.0);
-        float gleam = 1.6 * mix(0.4, 1.0, pow(max(across_it, 0.0), 6.0)) * (0.35 + 0.65 * to_light.w) * mix(1.0, 0.40, lit_rgb.w);
+        float gleam = 1.6 * mix(0.4, 1.0, pow(max(across_it, 0.0), 6.0)) * (0.35 + 0.65 * to_light.w) * mix(1.0, 0.32, lit_rgb.w);
         colour = colour * mix(1.3, 0.90, lit_rgb.w) + vec3(0.10, 0.17, 0.17) * 1.3 * gleam * (luck < 0.50 ? 0.35 : luck < 0.85 ? 0.9 : 2.6);
     }
     vec3 light = stage_of(mix(root, top, 0.7), normalize(vec3(0.0, 0.0, 1.0) + to_light.xyz * lit_rgb.w)) * mix(0.30, 1.0, stand_shade(xy, long_ * 0.8));
-    vColour = colour * (light * 1.2 + 0.13) * (is_flower ? 1.0 : mix(1.25, 2.10, far_off) * mix(1.0, 0.68, lit_rgb.w)) * (1.0 + 0.75 * max(crest, 0.0) * min(push * 2.5, 1.0));
+    vColour = colour * (light * 1.2 + 0.13) * (is_flower ? 1.0 : is_down ? FULLER : FULLER * mix(1.0, 1.12, lit_rgb.w)) * (1.0 + 0.75 * max(crest, 0.0) * min(push * 2.5, 1.0));
 }
 #else
 in vec2 vAt;
@@ -149,32 +152,19 @@ flat in float vRise, vGlyph;
 flat in vec3 vColour;
 flat in uint vSeed;
 out vec4 outColour;
-const float TONE[4] = float[](0.09, 0.42, 1.10, 2.10);
+const float TONE[4] = float[](0.06, 0.32, 0.95, 1.95);
 const vec3 BLACK = vec3(0.0009, 0.0010, 0.0018); // as in land.glsl
-//                         l   i  !  (  )   l   ;  1
-const int SIGNS[8] = int[](76, 73, 1, 8, 9, 76, 27, 17);
-//                        Y   v   i   !   l   Y   v   ;
-const int TIPS[8] = int[](57, 86, 73, 1, 76, 57, 86, 27);
-//                          ~   =   ~   =   ~   =   ~   -
-const int LYING[8] = int[](94, 29, 94, 29, 94, 29, 94, 13);
-const float SLANT_RAD = 0.43; // of a / in the font
-const float TURN_RAD = 0.21;  // no letter is turned further than this, or it is no letter any more
+const int TIPS[4] = int[](57, 86, 73, 57); // Y v i Y
+const int LYING[8] = int[](94, 94, 13, 94, 94, 13, 94, 29); // ~ - =
+const float SIGN_AT_TIP = 0.2; // as above
+const vec2 SLANT = vec2(0.417, 0.909); // sine and cosine of a / in the font
+const float JOINT = 1.09;      // a hair of black between two of them, or they are a bare line again
+const float TURN_RAD = 0.45;   // a letter turned further than this is no letter any more
 
 float aside_at(float up_) {
     return up_ < vKinks.x ? vKinks.z * up_ / vKinks.x
          : up_ < vKinks.y ? mix(vKinks.z, vKinks.w, (up_ - vKinks.x) / (vKinks.y - vKinks.x))
                           : vKinks.w * (1.0 - up_) / (1.0 - vKinks.y);
-}
-// kind: 0 upright, 1 on the slant, 2 lying
-// Half of them strokes, half signs that nobody takes for a line; most signs stand near the tip.
-float letter_of(int kind, float turn, uint seed, float up_, bool is_tip, float bend) {
-    int which = int(seed >> 8 & 7u);
-    if (kind == 2) return vGlyph < -1.5 ? float(LYING[which]) : (seed & 256u) == 0u ? 94.0 : 13.0; // ~ -
-    if (unit(seed) < (is_tip ? 0.75 : mix(0.20, 0.55, up_))) {
-        float sign_ = float(is_tip ? TIPS[which] : SIGNS[which]);
-        return sign_ == 8.0 || sign_ == 9.0 ? (bend < 0.0 ? 8.0 : 9.0) : sign_; // ( )
-    }
-    return kind == 0 ? 92.0 : turn > 0.0 ? 15.0 : 60.0; // a bar or one of the slashes
 }
 void main() {
     if (vGlyph >= 0.0) { // a flower
@@ -183,44 +173,46 @@ void main() {
         outColour = vec4(vColour, flower);
         return;
     }
-    vec2 up_ = vLine.xy, side = vec2(up_.y, -up_.x);
+    // which of its letters is here, and the straight line that this one stands for
     float letters = vLine.w, nth = min(floor(clamp(vAt.y, 0.0, 0.9999) * letters), ceil(letters) - 1.0);
-    float part = min(letters - nth, 1.0); // the last one is as large as there is room for it
-    float from = nth / letters, to = (nth + part) / letters, middle = 0.5 * (from + to);
-    float a = aside_at(from), b = aside_at(to), long_px = (to - from) * vLine.z;
-    vec2 way = normalize(up_ * long_px + side * (b - a));
-    float turn = atan(way.x, way.y), lean = abs(turn);
-    if (lean > 1.5708) { lean = 3.1416 - lean; turn = -sign(turn) * lean; } // one that points to the eye
-    // the way it bulges here
-    float bend = 2.0 * aside_at(middle) - aside_at(max(middle - 1.0 / letters, 0.0)) - aside_at(min(middle + 1.0 / letters, 1.0));
+    float from = nth / letters, to = min((nth + 1.0) / letters, 1.0), middle = 0.5 * (from + to);
+    float a = aside_at(from), b = aside_at(to), up_px = (to - from) * vLine.z;
+    vec2 way = vec2(b - a, up_px); // aside and along the blade
+    float long_px = length(way);
+    way /= long_px;
+    vec2 off = vec2(vAt.x - 0.5 * (a + b), (vAt.y - middle) * vLine.z);
+    float along = dot(off, way), across = off.x * way.y - off.y * way.x;
+    bool is_wavy = (vSeed & 1024u) != 0u, is_sign = vGlyph > -1.5 && nth + 1.0 >= letters && unit(vSeed) < SIGN_AT_TIP;
+    if (abs(across) > (is_sign ? 0.42 : 0.17) * long_px + 1.0) discard;
+
+    vec2 seen_way = vLine.xy * way.y + vec2(vLine.y, -vLine.x) * way.x;
     uint seed = hash_u(vSeed ^ uint(nth) * 0x9e3779b9u);
-    // between two letters both are half there: the wind goes back and forth over the border, the sign does not jump
-    float own = 0.10 * (unit(seed) - 0.5);
-    bool is_low = lean < 0.60;
-    float border = (is_low ? 0.20 : 1.15) + own, change = smoothstep(border - 0.035, border + 0.035, lean);
-    int kind = is_low ? 0 : 1;
-    bool is_tip = nth + 1.5 > letters;
-    float one = letter_of(kind, turn, seed, middle, is_tip, bend), two = letter_of(kind + 1, turn, seed, middle, is_tip, bend);
-    float main_kind = float(kind) + step(0.5, change);
-    float straight = main_kind < 0.5 ? 0.0 : main_kind < 1.5 ? SLANT_RAD : 1.5708;
-    float by = clamp(lean - straight, -TURN_RAD, TURN_RAD) * sign(turn);
-    // as large as fits between its neighbours on this slant
-    float tall_px = long_px * max(abs(way.y), 2.0 * abs(way.x));
-    vec2 off = up_ * (vAt.y - middle) * vLine.z + side * (vAt.x - aside_at(middle));
-    off = vec2(cos(by) * off.x - sin(by) * off.y, sin(by) * off.x + cos(by) * off.y) / tall_px;
-    vec2 at = vec2(0.5 + off.x * 1.52, 0.52 - off.y * 0.76);
-    // they nearly touch along the blade, so that the eye joins them: a pixel of black is left
-    float along = abs(vAt.y - middle) * vLine.z, is_in = smoothstep(0.5 * long_px, 0.5 * long_px - 1.0, along) * step(max(abs(at.x - 0.5), abs(at.y - 0.5)), 0.5), lod = log2(36.5 / tall_px);
-    float ink = mix(textureLod(uGlyphs, vec3(at, one), lod - 0.4).r, textureLod(uGlyphs, vec3(at, two), lod - 0.4).r, change);
-    ink = smoothstep(0.10, 0.50, ink) * is_in;
-    // a dark edge: a letter stands before those behind it, not among them
-    float near_ink = change < 0.5 ? textureLod(uGlyphs, vec3(at, one), lod + 1.3).r : textureLod(uGlyphs, vec3(at, two), lod + 1.3).r;
-    float cover = max(ink, smoothstep(0.03, 0.16, near_ink) * is_in);
-    if (cover < 0.1) discard;
-    float up_mid = clamp(middle, 0.0, 1.0);
-    float tone = vGlyph < -1.5 ? 0.55 + 0.75 * up_mid : TONE[int(min(up_mid * vRise * 4.0, 3.0))];
+    float bulge = aside_at(middle) - 0.5 * (a + b); // off its own straight line, pixels
+    // the glyph; the way its stroke goes in it, clockwise from upright; how long that is; and its middle
+    float glyph = 92.0, ink_long = 40.0;
+    vec2 straight = vec2(0.0, 1.0); // sine and cosine
+    vec2 centre = vec2(11.9, 28.0);
+    if (vGlyph < -1.5 && is_wavy) {
+        glyph = float(LYING[seed & 7u]); straight = vec2(1.0, 0.0); centre = vec2(12.0, 25.5);
+        ink_long = glyph == 13.0 ? 13.0 : 20.0;
+    } else if (is_sign) {
+        glyph = float(TIPS[seed >> 8 & 3u]); centre = vec2(12.0, 23.5); ink_long = 32.0;
+        float turn = atan(seen_way.x, seen_way.y);
+        turn -= clamp(turn, -TURN_RAD, TURN_RAD);
+        straight = vec2(sin(turn), cos(turn));
+    } else if (abs(bulge) > 0.045 * long_px) {
+        glyph = bulge < 0.0 ? 8.0 : 9.0; centre = vec2(bulge < 0.0 ? 12.5 : 10.5, 26.0); ink_long = 36.0;
+    } else if (abs(seen_way.x) > 0.20 + 0.06 * unit(seed)) { // turned with the blade the two look alike: nothing jumps
+        glyph = seen_way.x > 0.0 ? 15.0 : 60.0; straight = seen_way.x > 0.0 ? SLANT : vec2(-SLANT.x, SLANT.y);
+        centre = vec2(11.5, 25.5); ink_long = 37.0;
+    }
+    float per_px = ink_long * JOINT / long_px, s = straight.x, c = straight.y;
+    vec2 at = (centre + vec2(along * s + across * c, across * s - along * c) * per_px) / vec2(24.0, 48.0);
+    float ink = smoothstep(0.12, 0.55, textureLod(uGlyphs, vec3(at, glyph), log2(per_px) - 0.4).r);
+    if (ink < 0.1) discard;
+    float tone = vGlyph < -1.5 ? 0.55 + 0.75 * vAt.y : TONE[int(min(vAt.y * vRise * 4.0, 3.0))];
     vec3 seen = vColour * tone;
     seen *= min(1.0, 0.85 / max(luminance(seen), 1e-3)); // no single letter glows
-    outColour = vec4(seen * ink / cover + BLACK, cover);
+    outColour = vec4(seen + BLACK, ink);
 }
 #endif
