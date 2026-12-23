@@ -48,4 +48,9 @@ MUST_CHECK bool settings_parse_line(Settings *s, const char *line);
 /* The whole file for these values: per key a "# label (allowed; default)"
  * comment, then key=value. settings_parse reads it back to the same values. */
 MUST_CHECK bool settings_write(const Settings *s, FILE *out);
+
+/* settings_write into `path` through a temporary file, so a failed save leaves
+ * the old file as it was. Lines the table has no key for are not carried over.
+ * False on failure, with the reason on `warnings` (NULL = keep quiet). */
+MUST_CHECK bool settings_save(const Settings *s, const char *path, FILE *warnings);
 #endif

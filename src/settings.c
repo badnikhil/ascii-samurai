@@ -18,7 +18,9 @@
 #define ALLOWED_CHARS 96          /* "a whole number from A to B", "one of a|b|c" */
 #define FLOAT_ROUND_TRIP_DIGITS 9 /* always enough to read a float back exactly */
 #define FILE_MAX_BYTES (1 << 20)  /* far above any settings file; a bigger one is not read */
-#define CELL_PX_STEP 2            /* view.h FINE_SCALE: the figure grid halves each cell */
+#define SAVE_PATH_CHARS 512
+#define SAVE_TEMP_SUFFIX ".tmp"
+#define CELL_PX_STEP 2 /* view.h FINE_SCALE: the figure grid halves each cell */
 
 /* A kind fixes the C type of the row's field. */
 typedef enum {
@@ -92,6 +94,8 @@ typedef struct {
 } Parse;
 
 static int32_t warn_not_read(const char *path, const char *reason, FILE *warnings);
+static bool warn_not_saved(const char *path, const char *reason, FILE *warnings);
+static bool write_file(const Settings *s, const char *path);
 
 static Span without_byte_order_mark(Span text);
 static Span take_line(Span *rest);
@@ -178,11 +182,42 @@ bool settings_write(const Settings *s, FILE *out) {
     return fflush(out) == 0 && !ferror(out);
 }
 
+/* ponytail: no fsync before the rename; add one if a power cut ever leaves an empty file. */
+bool settings_save(const Settings *s, const char *path, FILE *warnings) {
+    char temp_path[SAVE_PATH_CHARS];
+    int chars = snprintf(temp_path, sizeof temp_path, "%s" SAVE_TEMP_SUFFIX, path);
+    if (chars < 0 || (size_t)chars >= sizeof temp_path) {
+        return warn_not_saved(path, "the path is too long", warnings);
+    }
+    if (write_file(s, temp_path) && rename(temp_path, path) == 0) {
+        return true;
+    }
+    const char *reason = strerror(errno);
+    remove(temp_path);
+    return warn_not_saved(path, reason, warnings);
+}
+
 static int32_t warn_not_read(const char *path, const char *reason, FILE *warnings) {
     if (warnings) {
         fprintf(warnings, "%s: %s; no setting was read from it\n", path, reason);
     }
     return 1;
+}
+
+static bool warn_not_saved(const char *path, const char *reason, FILE *warnings) {
+    if (warnings) {
+        fprintf(warnings, "%s: cannot save the settings (%s)\n", path, reason);
+    }
+    return false;
+}
+
+static bool write_file(const Settings *s, const char *path) {
+    FILE *file = fopen(path, "w");
+    if (!file) {
+        return false;
+    }
+    bool written = settings_write(s, file);
+    return fclose(file) == 0 && written;
 }
 
 static Span without_byte_order_mark(Span text) {
