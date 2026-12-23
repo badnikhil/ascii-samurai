@@ -145,11 +145,13 @@ TEST(on_the_island_she_starts_at_home_on_dry_ground_and_can_walk) {
     CHECK_NEAR(marker->pos.y, ISLAND_HOME_Y_M, 0.0);
     CHECK(marker->pos.z > terrain->sea_level_m + 1);
     const Input north = { .move = { 0, 1 }, .aim = { 0, 1 } };
-    for (int32_t i = 0; i < 60 * SIM_HZ; i++) {
+    const int32_t seconds = test_share(60);
+    for (int32_t i = 0; i < seconds * SIM_HZ; i++) {
         scene_step(&scene, &north);
     }
-    /* a minute at 1.35 m/s, less on every rise */
-    CHECK(marker->pos.y > ISLAND_HOME_Y_M + 60 && marker->pos.y < ISLAND_HOME_Y_M + 85);
+    /* at 1.35 m/s, less on every rise */
+    const float way_m = marker->pos.y - ISLAND_HOME_Y_M;
+    CHECK(way_m > 1.0f * (float)seconds && way_m < 1.42f * (float)seconds);
     CHECK(marker->pos.z >= terrain_height(terrain, marker->pos.x, marker->pos.y));
     CHECK(marker->pos.z < terrain_height(terrain, marker->pos.x, marker->pos.y) + 0.5f);
     scene_shutdown(&scene);
