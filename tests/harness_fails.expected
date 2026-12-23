@@ -1,12 +1,19 @@
-FAIL tests/harness_fails.c:13: fails_every_kind_of_check: expected (2 + 2 == 5) to be true
-FAIL tests/harness_fails.c:14: fails_every_kind_of_check: 2 + 2: expected 5, actual 4
-FAIL tests/harness_fails.c:15: fails_every_kind_of_check: 0.75f: expected 0.5 +/- 0.125, actual 0.75
-FAIL tests/harness_fails.c:16: fails_every_kind_of_check: NAN: expected 0.5 +/- 0.125, actual nan
-FAIL tests/harness_fails.c:17: fails_every_kind_of_check: 110.0: expected 100 +/- 5, actual 110
-FAIL tests/harness_fails.c:18: fails_every_kind_of_check: golden "not_recorded" is not recorded in tests/golden/harness_fails.txt; actual abcdef01
-FAIL tests/harness_fails.c:22: stops_at_a_failed_require: expected (1 > 2) to be true
-FAIL tests/harness_fails.c:26: makes_no_check: the test made no check
-SKIP tests/harness_fails.c:29: skips_with_a_reason: no display
-FAIL  fails              6 tests     9 checks   8 failed   1 skipped
+FAIL tests/harness_fails.c:29: fails_every_kind_of_check: expected (2 + 2 == 5) to be true
+FAIL tests/harness_fails.c:30: fails_every_kind_of_check: INT64_C(0x100000001): expected 1, actual 4294967297
+FAIL tests/harness_fails.c:31: fails_every_kind_of_check: 0.75f: expected 0.5 +/- 0.125, actual 0.75
+FAIL tests/harness_fails.c:32: fails_every_kind_of_check: 110.0: expected 100 +/- 5, actual 110
+FAIL tests/harness_fails.c:33: fails_every_kind_of_check: golden "recorded" in tests/golden/harness_fails.txt: expected 600dcafe, actual 600dcaff
+FAIL tests/harness_fails.c:34: fails_every_kind_of_check: golden "not_recorded" is not recorded in tests/golden/harness_fails.txt; actual abcdef01
+FAIL tests/harness_fails.c:38: fails_on_nan_and_on_infinity: NAN: expected 1 +/- 1e+09, actual nan
+FAIL tests/harness_fails.c:39: fails_on_nan_and_on_infinity: 1.0: expected nan +/- 1e+09, actual 1
+FAIL tests/harness_fails.c:40: fails_on_nan_and_on_infinity: 1.0: expected 1 +/- nan, actual 1
+FAIL tests/harness_fails.c:41: fails_on_nan_and_on_infinity: INFINITY: expected inf +/- 1, actual inf
+FAIL tests/harness_fails.c:42: fails_on_nan_and_on_infinity: NAN: expected 1000 +/- 10, actual nan
+FAIL tests/harness_conflict.c:1: fails_on_a_golden_file_with_a_conflict_marker: tests/golden/harness_conflict.txt:2: not a new "key hash" line
+FAIL tests/harness_fails.c:52: stops_at_a_failed_require_and_is_torn_down: expected (!fixture->set_up) to be true
+torn down: yes
+FAIL tests/harness_fails.c:56: makes_no_check: the test made no check
+SKIP tests/harness_fails.c:59: skips_with_a_reason: no display
+FAIL  fails              9 tests    21 checks   14 failed   1 skipped
 golden: if the new output is intended, run `make golden`, review `git diff tests/golden`, and say why in the commit message
-8 check(s) FAILED in 3 of 6 tests
+14 check(s) FAILED in 5 of 9 tests

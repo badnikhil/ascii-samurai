@@ -100,7 +100,6 @@ TEST(file_with_a_bad_line_fails_to_load_but_keeps_the_good_lines) {
     REQUIRE(write_text(path, "seed=5\nnosuchkey=1\n"));
     Settings settings;
     settings_defaults(&settings);
-    test_mute_stderr();
     CHECK(!settings_load(&settings, path));
     CHECK_INT(settings.seed, 5);
 }

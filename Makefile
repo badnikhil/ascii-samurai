@@ -74,6 +74,9 @@ build/release/test-headless: $(call objects,release,tests/check.c $(TESTS) $(HEA
 build/release/harness-fails: $(call objects,release,tests/check.c tests/harness_fails.c)
 	$(CC) $(RELEASE) -o $@ $^ -lm
 
+build/debug/harness-fails: $(call objects,debug,tests/check.c tests/harness_fails.c)
+	$(CC) $(DEBUG) -o $@ $^ -lm
+
 build/release/bench: $(call objects,release,tests/bench.c $(BENCHES) $(ENGINE))
 	$(CC) $(RELEASE) -o $@ $^ $(LDLIBS)
 
@@ -114,13 +117,16 @@ release-test: build/release/test
 golden: build/release/test
 	build/release/test --update-golden $(ONLY)
 
-# The runner itself: a suite with failing checks must print them as recorded and exit 1,
-# and a filter that matches nothing must not pass.
-harness-check: build/release/harness-fails
+# The runner itself: a suite with failing checks must print them as recorded and exit 1, and
+# none of these may pass: a filter that matches nothing, a test that calls exit(0), undefined
+# behaviour in the sanitizer build.
+harness-check: build/release/harness-fails build/debug/harness-fails
 	@build/release/harness-fails | sed 's/ *[0-9.]* ms//' > build/harness-fails.out
 	@diff -u tests/harness_fails.expected build/harness-fails.out
 	@build/release/harness-fails > /dev/null; test $$? -eq 1
 	@build/release/harness-fails no_such_test > /dev/null; test $$? -eq 2
+	@MISBEHAVE=1 build/release/harness-fails exits_with > /dev/null; test $$? -eq 1
+	@MISBEHAVE=1 build/debug/harness-fails overflows_an > /dev/null 2>&1; test $$? -eq 1
 	@echo "harness-check ok"
 
 bench: build/release/bench | $(ATLAS)

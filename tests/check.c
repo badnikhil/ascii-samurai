@@ -5,7 +5,6 @@
  *     test [--list] [--update-golden] [filter]     filter: a part of "module.test_name" */
 #include "check.h"
 
-#include <fcntl.h>
 #include <inttypes.h>
 #include <math.h>
 #include <stdarg.h>
@@ -17,11 +16,12 @@
 #include <unistd.h>
 
 #define NAME_CHARS 96
+#define ID_CHARS 256 /* "module.test_name"; a longer one would be cut and not match ONLY= */
+#define LINE_CHARS 160
 #define PATH_CHARS 160
 #define GOLDEN_DIR "golden"
 #define GOLDEN_MAX_ENTRIES 64 /* per test file */
 #define TMP_DIR_TEMPLATE "build/test-tmp-XXXXXX"
-#define NO_FD (-1)
 #define MS_PER_S 1e3
 #define MS_PER_NS 1e-6
 
@@ -51,16 +51,15 @@ static struct {
     const TestCase *current;
     int32_t current_checks, current_failures;
     bool current_skipped;
-    bool capturing;
-    int32_t captured_failures;
     int32_t golden_failures, golden_recorded;
-    int muted_stderr_fd; /* the real stderr while a test mutes it, else NO_FD */
     char tmp_dir[PATH_CHARS];
     char tmp_path[TEST_TMP_FILES][PATH_CHARS];
     int32_t tmp_count;
-} harness = { .muted_stderr_fd = NO_FD };
+    bool finished; /* false while a test could still end the process behind the runner's back */
+} harness;
 
 static bool parse_options(int argc, char **argv, Options *out_options);
+static void fail_on_exit_inside_a_test(void);
 static void list_tests(void);
 static void run_matching_tests(void);
 static bool matches_filter(const TestCase *test);
@@ -72,7 +71,8 @@ static int report(void);
 static void fail(TestSite at, const char *format, ...) __attribute__((format(printf, 2, 3)));
 static void remove_tmp_files(void);
 static void golden_path(const char *test_file, char *out_path);
-static void golden_load(const char *path, GoldenFile *out_file);
+static bool golden_load(TestSite at, const char *path, GoldenFile *out_file);
+static bool golden_parse_line(const char *line, GoldenFile *file);
 static int32_t golden_find(const GoldenFile *file, const char *key);
 static bool golden_record(TestSite at, const char *key, uint32_t hash);
 static bool golden_save(const char *path, const GoldenFile *file);
@@ -83,11 +83,14 @@ int main(int argc, char **argv) {
         fprintf(stderr, "usage: %s [--list] [--update-golden] [filter]\n", argv[0]);
         return EXIT_USAGE;
     }
+    setvbuf(stdout, NULL, _IOLBF, 0); /* a crash must not take the FAIL lines before it along */
     if (harness.options.list) {
         list_tests();
         return EXIT_PASSED;
     }
+    atexit(fail_on_exit_inside_a_test);
     run_matching_tests();
+    harness.finished = true;
     if (harness.tmp_dir[0]) {
         rmdir(harness.tmp_dir);
     }
@@ -138,13 +141,15 @@ bool test_check_rel(TestSite at, double actual, double expected, double relative
 
 bool test_check_golden(TestSite at, const char *key, uint32_t actual_hash) {
     harness.current_checks++;
-    if (harness.options.update_golden && !harness.capturing) {
+    if (harness.options.update_golden) {
         return golden_record(at, key, actual_hash);
     }
     char path[PATH_CHARS];
     GoldenFile file;
     golden_path(at.file, path);
-    golden_load(path, &file);
+    if (!golden_load(at, path, &file)) {
+        return false;
+    }
     int32_t entry = golden_find(&file, key);
     if (entry < 0) {
         fail(at, "golden \"%s\" is not recorded in %s; actual %08x", key, path, actual_hash);
@@ -154,7 +159,7 @@ bool test_check_golden(TestSite at, const char *key, uint32_t actual_hash) {
     } else {
         return true;
     }
-    harness.golden_failures += !harness.capturing;
+    harness.golden_failures++;
     return false;
 }
 
@@ -190,42 +195,6 @@ const char *test_tmp_path(const char *file_name) {
     return path;
 }
 
-void test_mute_stderr(void) {
-    if (harness.muted_stderr_fd != NO_FD) {
-        return;
-    }
-    int null_fd = open("/dev/null", O_WRONLY);
-    if (null_fd < 0) {
-        return;
-    }
-    fflush(stderr);
-    harness.muted_stderr_fd = dup(STDERR_FILENO);
-    if (harness.muted_stderr_fd != NO_FD) {
-        dup2(null_fd, STDERR_FILENO);
-    }
-    close(null_fd);
-}
-
-void test_unmute_stderr(void) {
-    if (harness.muted_stderr_fd == NO_FD) {
-        return;
-    }
-    fflush(stderr);
-    dup2(harness.muted_stderr_fd, STDERR_FILENO);
-    close(harness.muted_stderr_fd);
-    harness.muted_stderr_fd = NO_FD;
-}
-
-void test_capture_begin(void) {
-    harness.capturing = true;
-    harness.captured_failures = 0;
-}
-
-int32_t test_capture_end(void) {
-    harness.capturing = false;
-    return harness.captured_failures;
-}
-
 static bool parse_options(int argc, char **argv, Options *out_options) {
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--list")) {
@@ -241,9 +210,19 @@ static bool parse_options(int argc, char **argv, Options *out_options) {
     return true;
 }
 
+/* exit() in a test, or in the code it calls, would end the run with that call's status: 0 is a
+ * pass, with every later test and the summary missing */
+static void fail_on_exit_inside_a_test(void) {
+    if (!harness.finished) {
+        fail(harness.current->site, "exit() was called inside this test");
+        fflush(stdout);
+        _exit(EXIT_FAILED);
+    }
+}
+
 static void list_tests(void) {
     for (const TestCase *test = harness.first; test; test = test->next) {
-        char id[NAME_CHARS];
+        char id[ID_CHARS];
         test_id(test, id);
         puts(id);
     }
@@ -268,7 +247,7 @@ static void run_matching_tests(void) {
 }
 
 static bool matches_filter(const TestCase *test) {
-    char id[NAME_CHARS];
+    char id[ID_CHARS];
     test_id(test, id);
     return !harness.options.filter || strstr(id, harness.options.filter);
 }
@@ -288,7 +267,7 @@ static void module_of(const char *file, char *out_name) {
 static void test_id(const TestCase *test, char *out_id) {
     char module[NAME_CHARS];
     module_of(test->site.file, module);
-    snprintf(out_id, NAME_CHARS, "%.40s.%.50s", module, test->name);
+    snprintf(out_id, ID_CHARS, "%s.%s", module, test->name);
 }
 
 static void run_test(const TestCase *test) {
@@ -297,12 +276,7 @@ static void run_test(const TestCase *test) {
     harness.current_failures = 0;
     harness.current_skipped = false;
     test->run();
-    test_unmute_stderr();
     remove_tmp_files();
-    if (harness.capturing) {
-        harness.capturing = false;
-        fail(test->site, "test_capture_begin without test_capture_end");
-    }
     if (harness.current_checks == 0 && !harness.current_skipped && !harness.current_failures) {
         fail(test->site, "the test made no check");
     }
@@ -364,10 +338,6 @@ static int report(void) {
 }
 
 static void fail(TestSite at, const char *format, ...) {
-    if (harness.capturing) {
-        harness.captured_failures++;
-        return;
-    }
     harness.current_failures++;
     printf("FAIL %s:%d: %s: ", at.file, at.line, harness.current->name);
     va_list arguments;
@@ -395,19 +365,38 @@ static void golden_path(const char *test_file, char *out_path) {
              stem_chars, base);
 }
 
-/* a missing file is an empty one: the first `make golden` creates it */
-static void golden_load(const char *path, GoldenFile *out_file) {
+/* A missing file is an empty one: the first `make golden` creates it. A line that is not one new
+ * "key hash" pair (a merge conflict marker, a key given twice) fails the test. */
+static bool golden_load(TestSite at, const char *path, GoldenFile *out_file) {
     out_file->count = 0;
     FILE *f = fopen(path, "r");
     if (!f) {
-        return;
+        return true;
     }
-    while (out_file->count < GOLDEN_MAX_ENTRIES &&
-           fscanf(f, "%95s %" SCNx32, out_file->key[out_file->count],
-                  &out_file->hash[out_file->count]) == 2) {
-        out_file->count++;
+    char line[LINE_CHARS];
+    bool ok = true;
+    while (ok && fgets(line, sizeof line, f)) {
+        ok = golden_parse_line(line, out_file);
     }
     fclose(f);
+    if (!ok) {
+        fail(at, "%s:%d: not a new \"key hash\" line", path, out_file->count + 1);
+    }
+    return ok;
+}
+
+static bool golden_parse_line(const char *line, GoldenFile *file) {
+    if (file->count == GOLDEN_MAX_ENTRIES) {
+        return false;
+    }
+    char *key = file->key[file->count];
+    int32_t end = 0;
+    bool pair = sscanf(line, "%95s %8" SCNx32 " %n", key, &file->hash[file->count], &end) == 2;
+    if (!pair || line[end] || golden_find(file, key) >= 0) {
+        return false;
+    }
+    file->count++;
+    return true;
 }
 
 static int32_t golden_find(const GoldenFile *file, const char *key) {
@@ -423,7 +412,9 @@ static bool golden_record(TestSite at, const char *key, uint32_t hash) {
     char path[PATH_CHARS];
     GoldenFile file;
     golden_path(at.file, path);
-    golden_load(path, &file);
+    if (!golden_load(at, path, &file)) {
+        return false;
+    }
     int32_t entry = golden_find(&file, key);
     if (entry >= 0 && file.hash[entry] == hash) {
         return true;

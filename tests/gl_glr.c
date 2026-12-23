@@ -34,9 +34,14 @@ typedef struct {
 } PixelRect;
 
 typedef struct {
+    Rgb colour;
+    PixelRect rect;
+} Probe;
+
+typedef struct {
     int32_t lit;     /* every pixel that is not black */
-    int32_t inside;  /* pixels of the asked colour inside the rect */
-    int32_t outside; /* pixels of the asked colour outside it */
+    int32_t inside;  /* pixels of the probe's colour inside its rect */
+    int32_t outside; /* pixels of the probe's colour outside it */
 } PixelCount;
 
 static const Rgb INK = { 10, 20, 30 };
@@ -49,9 +54,8 @@ static void picture_teardown(Picture *fixture);
 static void make_glyph_solid(Atlas *atlas, char glyph);
 static bool write_atlas_file(const char *path, const Atlas *atlas, size_t body_bytes);
 static GlrFrame picture_frame(const Picture *picture);
-static bool render_and_count(Picture *picture, Vec2 scroll, Rgb colour, PixelRect rect,
-                             PixelCount *out_count);
-static bool count_ppm_pixels(const char *path, Rgb colour, PixelRect rect, PixelCount *out_count);
+static bool render_and_count(const Picture *picture, Probe probe, PixelCount *out_count);
+static bool count_ppm_pixels(const char *path, Probe probe, PixelCount *out_count);
 
 FIXTURE(Picture, picture_setup, picture_teardown)
 
@@ -80,7 +84,6 @@ TEST(atlas_file_cut_short_is_rejected) {
     const char *path = test_tmp_path("short-atlas.raw");
     if (CHECK(atlas_init(&written, 2, 3))) {
         CHECK(write_atlas_file(path, &written, (size_t)GLYPH_COUNT * 6 - 1));
-        test_mute_stderr();
         CHECK(!atlas_load(&read, path));
     }
     atlas_free(&written);
@@ -89,7 +92,6 @@ TEST(atlas_file_cut_short_is_rejected) {
 
 TEST(missing_atlas_file_is_rejected) {
     Atlas read = { 0 };
-    test_mute_stderr();
     CHECK(!atlas_load(&read, test_tmp_path("no-such-atlas.raw")));
     atlas_free(&read);
 }
@@ -103,7 +105,7 @@ TEST(atlas_path_names_the_cell_size) {
 TEST_F(Picture, glyph_lights_exactly_its_own_cell_in_its_colour) {
     PixelCount count;
     grid_put(&fixture->out.world, (CellPos){ INK_COL, INK_ROW }, cell_of('#', INK));
-    REQUIRE(render_and_count(fixture, (Vec2){ 0, 0 }, INK, INK_CELL, &count));
+    REQUIRE(render_and_count(fixture, (Probe){ INK, INK_CELL }, &count));
     CHECK_INT(count.lit, CELL_PX);
     CHECK_INT(count.inside, CELL_PX);
     CHECK_INT(count.outside, 0);
@@ -111,7 +113,7 @@ TEST_F(Picture, glyph_lights_exactly_its_own_cell_in_its_colour) {
 
 TEST_F(Picture, empty_grids_draw_a_black_frame) {
     PixelCount count;
-    REQUIRE(render_and_count(fixture, (Vec2){ 0, 0 }, INK, INK_CELL, &count));
+    REQUIRE(render_and_count(fixture, (Probe){ INK, INK_CELL }, &count));
     CHECK_INT(count.lit, 0);
 }
 
@@ -122,8 +124,8 @@ TEST_F(Picture, fine_glyph_covers_the_world_glyph_under_it) {
     grid_put(&fixture->out.world, (CellPos){ INK_COL, INK_ROW }, cell_of('#', INK));
     grid_put(&fixture->out.fine, (CellPos){ INK_COL * FINE_SCALE, INK_ROW * FINE_SCALE },
              cell_of('#', FINE_INK));
-    REQUIRE(render_and_count(fixture, (Vec2){ 0, 0 }, FINE_INK, fine_cell, &fine_count));
-    REQUIRE(render_and_count(fixture, (Vec2){ 0, 0 }, INK, INK_CELL, &world_count));
+    REQUIRE(render_and_count(fixture, (Probe){ FINE_INK, fine_cell }, &fine_count));
+    REQUIRE(render_and_count(fixture, (Probe){ INK, INK_CELL }, &world_count));
     CHECK_INT(fine_count.inside, FINE_PX);
     CHECK_INT(fine_count.outside, 0);
     CHECK_INT(world_count.inside, CELL_PX - FINE_PX);
@@ -133,12 +135,12 @@ TEST_F(Picture, fine_glyph_covers_the_world_glyph_under_it) {
 /* a scroll of half a cell east and a quarter south moves the picture 3 px left and up */
 TEST_F(Picture, scroll_moves_the_picture_by_a_fraction_of_a_cell) {
     PixelCount count;
-    Vec2 scroll = { 0.5f, 0.25f };
+    fixture->out.scroll = (Vec2){ 0.5f, 0.25f };
     int32_t shift_x = CELL_W / 2, shift_y = CELL_H / 4;
     PixelRect shifted = { INK_CELL.x0 - shift_x, INK_CELL.y0 - shift_y, INK_CELL.x1 - shift_x,
                           INK_CELL.y1 - shift_y };
     grid_put(&fixture->out.world, (CellPos){ INK_COL, INK_ROW }, cell_of('#', INK));
-    REQUIRE(render_and_count(fixture, scroll, INK, shifted, &count));
+    REQUIRE(render_and_count(fixture, (Probe){ INK, shifted }, &count));
     CHECK_INT(count.lit, CELL_PX);
     CHECK_INT(count.inside, CELL_PX);
     CHECK_INT(count.outside, 0);
@@ -147,13 +149,13 @@ TEST_F(Picture, scroll_moves_the_picture_by_a_fraction_of_a_cell) {
 /* the figure layer must stay registered with the ground while the camera scrolls */
 TEST_F(Picture, fine_layer_scrolls_by_the_same_pixels_as_the_world_layer) {
     PixelCount count;
-    Vec2 scroll = { 0.5f, 0.25f };
+    fixture->out.scroll = (Vec2){ 0.5f, 0.25f };
     int32_t shift_x = CELL_W / 2, shift_y = CELL_H / 4;
     PixelRect shifted = { INK_CELL.x0 - shift_x, INK_CELL.y0 - shift_y,
                           INK_CELL.x0 - shift_x + FINE_W, INK_CELL.y0 - shift_y + FINE_H };
     grid_put(&fixture->out.fine, (CellPos){ INK_COL * FINE_SCALE, INK_ROW * FINE_SCALE },
              cell_of('#', FINE_INK));
-    REQUIRE(render_and_count(fixture, scroll, FINE_INK, shifted, &count));
+    REQUIRE(render_and_count(fixture, (Probe){ FINE_INK, shifted }, &count));
     CHECK_INT(count.lit, FINE_PX);
     CHECK_INT(count.inside, FINE_PX);
     CHECK_INT(count.outside, 0);
@@ -211,16 +213,14 @@ static bool write_atlas_file(const char *path, const Atlas *atlas, size_t body_b
 }
 
 /* draws the picture's grids through the offscreen renderer and counts the read-back pixels */
-static bool render_and_count(Picture *picture, Vec2 scroll, Rgb colour, PixelRect rect,
-                             PixelCount *out_count) {
+static bool render_and_count(const Picture *picture, Probe probe, PixelCount *out_count) {
     const char *path = test_tmp_path("picture.ppm");
-    picture->out.scroll = scroll;
     GlrFrame frame = picture_frame(picture);
     glr_draw(&frame);
-    return glr_read_ppm(path) && count_ppm_pixels(path, colour, rect, out_count);
+    return glr_read_ppm(path) && count_ppm_pixels(path, probe, out_count);
 }
 
-static bool count_ppm_pixels(const char *path, Rgb colour, PixelRect rect, PixelCount *out_count) {
+static bool count_ppm_pixels(const char *path, Probe probe, PixelCount *out_count) {
     *out_count = (PixelCount){ 0, 0, 0 };
     FILE *f = fopen(path, "rb");
     if (!f) {
@@ -233,8 +233,9 @@ static bool count_ppm_pixels(const char *path, Rgb colour, PixelRect rect, Pixel
     for (int32_t y = 0; ok && y < h; y++) {
         for (int32_t x = 0; x < w; x++) {
             int32_t r = fgetc(f), g = fgetc(f), b = fgetc(f);
+            PixelRect rect = probe.rect;
             bool in_rect = x >= rect.x0 && x < rect.x1 && y >= rect.y0 && y < rect.y1;
-            bool in_colour = r == colour.r && g == colour.g && b == colour.b;
+            bool in_colour = r == probe.colour.r && g == probe.colour.g && b == probe.colour.b;
             out_count->lit += r || g || b;
             out_count->inside += in_colour && in_rect;
             out_count->outside += in_colour && !in_rect;

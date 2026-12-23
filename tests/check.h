@@ -122,14 +122,4 @@ void test_skip(TestSite at); /* at.text is the reason */
  * when the test ends. Valid until the test ends; at most TEST_TMP_FILES per test. */
 #define TEST_TMP_FILES 4
 const char *test_tmp_path(const char *file_name);
-
-/* Around a call that is expected to log an error, so a passing run prints no error. The
- * harness unmutes when the test ends, whatever happened. */
-void test_mute_stderr(void);
-void test_unmute_stderr(void);
-
-/* For the harness's own tests: between begin and end a failing check is counted here
- * instead of failing the run, and prints nothing. */
-void test_capture_begin(void);
-int32_t test_capture_end(void); /* the number of checks that failed since begin */
 #endif
