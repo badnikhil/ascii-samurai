@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "almanac.h"
+#include "celestial.h"
 #include "glr.h"
 #include "hud.h"
 #include "input_script.h"
@@ -26,6 +28,7 @@ typedef struct {
     bool headless;
     HudMode hud;
     int32_t frames;
+    int32_t almanac_day; /* --almanac: print that day's sun and moon and exit; 0 = not asked */
     int32_t ndump, dump_frame[MAX_DUMPS];
     const char *dump_path[MAX_DUMPS];
     const char *record_path, *play_path; /* input scripts; at most one of the two */
@@ -78,7 +81,10 @@ int main(int argc, char **argv) {
         return 2;
     }
     int rc = 1;
-    if (app_init(app)) {
+    if (app->args.almanac_day) {
+        almanac_print(stdout, app->args.almanac_day, SITE_LATITUDE_RAD);
+        rc = 0;
+    } else if (app_init(app)) {
         rc = app->args.headless ? run_headless(app) : run_window(app);
         if (!save_recording(app)) {
             rc = 1;
@@ -126,6 +132,12 @@ static bool parse_value_arg(App *app, const char *key, const char *value) {
     if (!strcmp(key, "--frames")) {
         a->frames = atoi(value);
         return true;
+    }
+    if (!strcmp(key, "--almanac")) {
+        char *end;
+        long day = strtol(value, &end, 10);
+        a->almanac_day = (int32_t)day;
+        return *end == '\0' && day >= 1 && day <= ALMANAC_LAST_DAY;
     }
     if (!strcmp(key, "--seed")) {
         s->seed = (uint32_t)atoi(value);
@@ -407,6 +419,7 @@ static void usage(void) {
     fprintf(stderr,
             "usage: game [--windowed] [--hud off|compact|full] [--view topdown|side] [--seed N]\n"
             "            [--headless --frames N --dump <frame>:<still.ppm> ...]\n"
+            "            [--almanac DAY]   the sun and the moon through day 1..365 as a table\n"
             "            [--record <input.script> | --play <input.script>]\n"
             "settings: %s (key=value)\n",
             SETTINGS_PATH);

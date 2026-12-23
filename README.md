@@ -98,3 +98,16 @@ stops the build.
 - `tests/bench_<module>.c`: bench lines. The guide is at the top of `tests/bench.h`.
 - `tests/golden/<test file>.txt`: recorded hashes. When the output is meant to change, run `make golden`, look
   at `git diff tests/golden`, and say why in the commit message.
+
+## Sun and moon
+
+`src/sun.c` gives the sun's direction, altitude, sunrise, sunset and day length for a day of the year (1 to
+365), a time of day and a latitude. `src/moon.c` gives the moon's direction, phase, lit part, light on the
+ground in lux, and its next rise, highest point and set. The moon is placed from the sun's position, so the
+two agree. `src/celestial.h` holds the sky geometry they share. The site is 35.0 N (Kyoto), the clock is
+local solar time (the sun is due south at 12:00:00), and the moon is new at 00:00 on day 172 of year 1.
+
+    ./game --almanac 172   # prints that day's sun and moon and exits. 21 June, new moon: sunrise 04:44:38,
+                           # sun 78.4 deg up at noon, a 2 m post casts 0.41 m, day length 14:30:43
+    ./game --almanac 186   # full moon: it rises at 19:15 as the sun sets at 19:12
+    ./game --almanac 355   # 21 December: sun 31.6 deg up at noon, shadow 3.26 m, day length 09:47:54
