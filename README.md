@@ -53,6 +53,7 @@ screen, and S is towards you.
 | X | left stick click | sit (no use yet) | `sit` |
 | V | Back | switch view: top-down / side | `view` |
 | Z | right stick click | zoom, cycling the zoom from the settings (20 m across by default) -> twice as wide -> twice as close -> back | `zoom` |
+| M | | map: the whole island from above, and back; the squares are 100 m | `map` |
 | F1 | | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) with the ground grid layer | `debug_hud` |
 | F11 | | toggle fullscreen | `fullscreen` |
 | Esc | Start | pause menu | `pause` |
@@ -98,6 +99,18 @@ menu is open no debug key works. A scene may begin on a day and hour of its own;
 2. One row, `SCENE(<name>) \`, in `src/scene_list.c`, directly under the slot of the system it shows.
 
 The Makefile finds the file and stops if a scene has no row; `make test` runs every scene in the list.
+
+## The island
+
+The game starts in the scene `island`: one main island about 1 km across, with a few islets she cannot reach, made
+from the seed at the start in about half a second. The same seed gives the same island to the last bit; `--seed N`
+or `seed=N` in `settings.cfg` gives another one. A ridge about 50 m high (38 to 58 m, depending on the seed) runs from
+west to east, rivers have cut valleys down to the sea on both sides, and in the south a plain opens on a bay: she
+starts there. She wades into the sea up to her chest and slides along deeper water. The map (M) draws the larger
+streams in light blue. `--scene flat` and `--scene core` are small level grounds for tests.
+
+`src/terrain_island.c` lays out the coast and the ridge, `src/terrain_erosion.c` cuts the valleys, fills the pits
+and limits the slopes, and `src/terrain.h` answers height, slope, normal and how much land drains through a point.
 
 ## Pause menu
 
@@ -190,6 +203,19 @@ lights every drawn cell with it: the same light everywhere, no shadows yet.
     ./game --start 172:0 --night readable
 
 The full F1 panel shows the clock, the day, and the lux from sun, sky and moon on level ground.
+
+## Stars
+
+The side view looks north, so at night the whole sky turns against the clock around a point 35 degrees up,
+where the pole star would be: stars rise on the right and set on the left, a full turn in 23 h 56 min of game
+time. `src/stars.c` invents the sky from the world seed with the counts, colours and crowding of the real one:
+8768 stars to magnitude 6.5, and a dust of specks for the Milky Way. They come out one by one at dusk, brightest
+first; a full moon leaves about 80. They twinkle, more so near the horizon, and about every three minutes a
+meteor falls. Stars are drawn into a grid of their own that does not scroll, placed to the pixel
+(`src/sky_view.h`), and hidden by everything that stands in front. The top-down view shows no sky.
+
+    ./game --scene sky --view side            # dusk without a moon: the first star within ten seconds
+    ./game --scene sky --view side --debug    # keys 1 to 4: dusk, midnight, full moon, winter; T turns the sky faster
 
 ## Settings file
 

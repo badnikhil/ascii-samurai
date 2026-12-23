@@ -96,8 +96,9 @@ typedef struct {
     float m_per_col, z_per_row_m; /* the inverses view_unproject needs */
 } ViewFrame;
 
-typedef struct {        /* what a view produces; owned storage, init/free pair */
-    Grid world, fine;   /* world has one spare column and row for the sub-cell scroll */
+typedef struct {      /* what a view produces; owned storage, init/free pair */
+    Grid world, fine; /* world has one spare column and row for the sub-cell scroll */
+    Grid sky;         /* the size of world, but it never scrolls; written by sky_put (sky_view.h) */
     float *height_rows; /* HEIGHT_ROWS * world.cols floats of scratch */
     int32_t *top_rows;  /* world.cols of scratch: the highest row each column has filled */
     int32_t *x_cells;   /* world.cols of scratch: the whole metres of each column's x */

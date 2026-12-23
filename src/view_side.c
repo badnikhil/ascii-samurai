@@ -30,9 +30,15 @@
 
 static const Rgb UNDERGROUND_DARK = { 30, 32, 30 };
 static const Rgb UNDERGROUND_LIGHT = { 44, 48, 44 };
+static const Rgb BEHIND_DARK = { 40, 60, 40 };
+static const Rgb BEHIND_LIGHT = { 58, 84, 54 };
 static const Rgb SURFACE = { 120, 140, 120 };
+static const Rgb SEA_SURFACE = { 120, 190, 220 };
+static const Rgb SEA_WATER = { 34, 84, 124 };
 
 static void draw_ground(const Terrain *t, const ViewFrame *f, ViewOut *out);
+static int32_t draw_sea_column(const ViewFrame *f, Grid *g, int32_t col, float sea_level_m,
+                               int32_t bed_row);
 static void draw_land_behind(const Terrain *t, const ViewFrame *f, ViewOut *out);
 static void draw_column(const ViewFrame *f, Grid *g, CellPos surface, char glyph);
 static FlaggedCell solid(char glyph, Rgb colour);
@@ -61,6 +67,8 @@ void view_side_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out
     draw_ground(&scene->sim->terrain, frame, out);
     /*  1 clock and calendar */
     /*  2 sky */
+    stars_draw_side(&scene->sim->stars, star_time_at(&scene->sim->clock, &scene->sim->sky), frame,
+                    out);
     /*  3 atmosphere, clouds */
     /*  4 wind field */
     if (scene->debug_layers & DEBUG_LAYER_WIND) {
@@ -95,10 +103,29 @@ static void draw_ground(const Terrain *t, const ViewFrame *f, ViewOut *out) {
         float surface_m = terrain_height(t, x, y);
         int32_t surface_row = floor_to_i32(view_project(f, (Vec3){ x, y, surface_m }).row);
         draw_column(f, g, (CellPos){ col, surface_row }, surface_glyph(slope));
+        if (surface_m < t->sea_level_m) {
+            surface_m = t->sea_level_m;
+            surface_row = draw_sea_column(f, g, col, surface_m, surface_row);
+        }
         out->top_rows[col] = surface_row < g->rows ? surface_row : g->rows;
         out->height_rows[col] = surface_m;
     }
     draw_land_behind(t, f, out);
+}
+
+/* The water over the sea bed; returns the row of its surface. All of it is solid, the row of the
+ * waves too, or stars would shine under them. The row of the bed is written once more: its line
+ * stays, but now has water behind it instead of the sky. */
+static int32_t draw_sea_column(const ViewFrame *f, Grid *g, int32_t col, float sea_level_m,
+                               int32_t bed_row) {
+    ScreenPos surface = view_project(f, (Vec3){ 0, f->focus.y, sea_level_m });
+    int32_t top = floor_to_i32(surface.row);
+    int32_t bottom = bed_row < g->rows ? bed_row : g->rows - 1;
+    for (int32_t row = top; row <= bottom; row++) {
+        FlaggedCell cell = row > top ? solid('-', SEA_WATER) : solid('~', SEA_SURFACE);
+        grid_put_flagged(g, (CellPos){ col, row }, surface.depth_m, cell);
+    }
+    return top;
 }
 
 /* The land that rises above the cut further back, near to far, so a hill hides who stands behind
@@ -112,8 +139,8 @@ static void draw_land_behind(const Terrain *t, const ViewFrame *f, ViewOut *out)
     float *highest_m = out->height_rows;
     for (float y = ceilf(f->focus.y); y <= f->slab_far_y_m; y++) {
         float brightness = view_slab_look(f, (Vec3){ 0, y, 0 }, 0).brightness;
-        FlaggedCell dark = solid('.', rgb_scaled(UNDERGROUND_DARK, brightness));
-        FlaggedCell light = solid(':', rgb_scaled(UNDERGROUND_LIGHT, brightness));
+        FlaggedCell dark = solid('.', rgb_scaled(BEHIND_DARK, brightness));
+        FlaggedCell light = solid(':', rgb_scaled(BEHIND_LIGHT, brightness));
         for (int32_t col = 0; col < f->cols; col++) {
             float x = view_column_x(f, col), land_m = terrain_height(t, x, y);
             if (land_m <= highest_m[col]) {

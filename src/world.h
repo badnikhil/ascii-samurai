@@ -15,10 +15,12 @@
 
 #define MAX_ENTITIES 64
 #define JUMP_MPS 4.0f
+#define ENTITY_WADE_DEPTH_M 1.1f /* of those in a World: chest deep for the hero */
 
 typedef struct {
     Vec3 pos, prev, vel; /* prev = pos at the previous step, for render interpolation */
     float radius_m, height_m;
+    float wade_depth_m; /* goes no deeper than this into the sea */
     bool grounded;
 } Entity;
 
@@ -41,8 +43,8 @@ typedef struct { /* borrowed for a step */
 } EntitySurroundings;
 
 /* For whatever walks, also outside a World: an animal keeps an Entity of its own and steps it. One
- * step of walking and falling: around posts and walls, onto what is low and flat on top, under what
- * is over the head. Entities do not notice each other. */
+ * step of walking and falling: around posts and walls, along water that is too deep, onto what is
+ * low and flat on top, under what is over the head. Entities do not notice each other. */
 void entity_step(Entity *e, const EntitySurroundings *around, float dt_s);
 /* Only the way round, for a walk of one's own: out of every collider beside it, straight away from
  * the surface, and the velocity with it, so that what is left of a step goes along a wall. Several

@@ -14,6 +14,7 @@
 #define CELESTIAL_RAD_PER_DEG (CELESTIAL_TAU / 360.0)
 /* tilt of the Earth's axis against its orbit: 23.439 deg at J2000, falling 0.00015 deg a year */
 #define CELESTIAL_OBLIQUITY_RAD (23.44 * CELESTIAL_RAD_PER_DEG)
+#define CELESTIAL_NOON_DAY_FRACTION 0.5
 /* where the world is: 35.0 N, the Kyoto basin (the city is at 35.01 N) */
 #define SITE_LATITUDE_RAD (35.0 * CELESTIAL_RAD_PER_DEG)
 
@@ -29,6 +30,15 @@ static inline Vec3 celestial_direction(double declination_rad, double hour_angle
     double north = cos_latitude * sin_declination - sin_latitude * cos_declination * cos_hour_angle;
     double up = sin_latitude * sin_declination + cos_latitude * cos_declination * cos_hour_angle;
     return (Vec3){ (float)east, (float)north, (float)up };
+}
+
+/* The right ascension now on the meridian: the sun's, plus its turn since solar noon (the clock is
+ * local solar time: the sun is due south at 12:00). A star's hour angle is this minus its own right
+ * ascension. calendar_day as clock_calendar_day gives it. */
+static inline double celestial_sidereal_angle_rad(double calendar_day, double sun_longitude_rad) {
+    const double sun_right_ascension =
+        atan2(cos(CELESTIAL_OBLIQUITY_RAD) * sin(sun_longitude_rad), cos(sun_longitude_rad));
+    return sun_right_ascension + CELESTIAL_TAU * (calendar_day - CELESTIAL_NOON_DAY_FRACTION);
 }
 
 /* Angle of a unit direction above the horizon, [-pi/2, pi/2]. */

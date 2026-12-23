@@ -12,8 +12,10 @@
     SCENE(core) \
     SCENE(flat) \
     /*  0 terrain */ \
+    SCENE(island) \
     /*  1 clock and calendar */ \
     /*  2 sky */ \
+    SCENE(sky) \
     /*  3 atmosphere, clouds */ \
     /*  4 wind field */ \
     SCENE(windtunnel) \

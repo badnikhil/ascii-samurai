@@ -44,6 +44,7 @@ static bool small_sims_setup(SmallSims *fixture);
 static void small_sims_teardown(SmallSims *fixture);
 static bool hash_moved(const Sim *sim, uint32_t *last_hash);
 static int32_t add_hero_on_flat_ground(Sim *sim);
+static const Entity *add_hero_at_the_deep_water(Sim *sim);
 static void step_n(Sim *sim, const Input *in, int32_t steps);
 static uint32_t sim_hash_after_script(int32_t run_at_step);
 static uint32_t scene_sim_hash_after_script(ViewKind view, int32_t zoom_key_every_steps,
@@ -132,6 +133,7 @@ TEST_F(SmallSims, throw_while_pushing_against_the_edge_is_no_harder) {
     sim_step(sim, &west);
     CHECK_NEAR(sim->bodies.vel_x[sim->stones.ids[0]], -tap_mps, 1e-2);
     Input east = { .move = { 1, 0 }, .aim = { 1, 0 } }; /* away from the edge it counts again */
+    sim_step(sim, &east);
     east.released[ACT_THROW] = true;
     sim_step(sim, &east);
     CHECK_NEAR(sim->bodies.vel_x[sim->stones.ids[1]], WALK_MPS + tap_mps, 1e-2);
@@ -323,6 +325,7 @@ TEST_F(SmallSims, sim_hash_sees_a_change_in_every_part) {
     CHECK(hash_moved(sim, &hash));
     /*  0 terrain */
     sim->terrain.height[0] += 1.0f;
+    terrain_update_height_bounds(&sim->terrain);
     CHECK(hash_moved(sim, &hash));
     /*  1 clock and calendar */
     sim->clock.day_s += 1.0;
@@ -393,6 +396,7 @@ TEST_F(SmallSims, each_seeded_system_hashes_apart_for_two_seeds) {
     /*  1 clock and calendar */
     CHECK_INT(clock_hash(&other->clock), clock_hash(&sim->clock));
     /*  2 sky */
+    CHECK(other->stars.x[0] != sim->stars.x[0]);
     /*  3 atmosphere, clouds */
     /*  4 wind field */
     CHECK(wind_hash(&other->wind) != wind_hash(&sim->wind));
@@ -439,6 +443,90 @@ TEST(failed_init_leaves_a_zeroed_sim) {
     sim_shutdown(&sim);
 }
 
+/* A beach that falls 0.25 m per metre to the east, the sea level at its x = 8 line. She stands 1.1
+ * m deep at x = 12.4 and walks on along the shore when she also holds north. */
+TEST_F(SmallSims, hero_wades_chest_deep_and_no_further) {
+    Sim *sim = &fixture->sim;
+    for (int32_t i = 0; i < SMALL_POSTS_X * SMALL_POSTS_Y; i++) {
+        sim->terrain.height[i] = 2 - 0.25f * (float)(i % SMALL_POSTS_X);
+    }
+    terrain_update_height_bounds(&sim->terrain);
+    sim->terrain.sea_level_m = 0;
+    int32_t hero = add_hero_on_flat_ground(sim);
+    Input east = { .move = { 1, 0 } }, north_east = { .move = { 1, 1 } };
+    step_n(sim, &east, 120);
+    CHECK_NEAR(sim->world.ents[hero].pos.x, 12.4, 0.01);
+    CHECK_NEAR(sim->world.ents[hero].pos.y, FLAT_Y_M, 0.0);
+    step_n(sim, &north_east, 60);
+    CHECK_NEAR(sim->world.ents[hero].pos.x, 12.4, 0.01);
+    CHECK(sim->world.ents[hero].pos.y > FLAT_Y_M + 1);
+}
+
+/* The bed falls to the south by 0.2 and to the west by 0.1 m per metre, sea level at (10, 8).
+ * Holding south alone she comes to 1.1 m of water at y = 2.5 after 170 steps, then slides along it:
+ * of her 3 m/s the part along the shore is left, 1.2 m/s east and 0.6 south. */
+TEST_F(SmallSims, hero_slides_along_deep_water_with_one_key_held) {
+    Sim *sim = &fixture->sim;
+    for (int32_t i = 0; i < SMALL_POSTS_X * SMALL_POSTS_Y; i++) {
+        float x_m = (float)(i % SMALL_POSTS_X), y_m = (float)(i / SMALL_POSTS_X);
+        sim->terrain.height[i] = 0.2f * (y_m - 8) + 0.1f * (x_m - FLAT_X_M);
+    }
+    terrain_update_height_bounds(&sim->terrain);
+    sim->terrain.sea_level_m = 0;
+    int32_t hero = add_hero_on_flat_ground(sim);
+    Input south = { .move = { 0, -1 } };
+    step_n(sim, &south, 170);
+    CHECK_NEAR(sim->world.ents[hero].pos.x, FLAT_X_M, 0.03);
+    CHECK_NEAR(sim->world.ents[hero].pos.y, 2.5, 0.03);
+    step_n(sim, &south, 60);
+    CHECK_NEAR(sim->world.ents[hero].pos.x, FLAT_X_M + 1.2f, 0.03);
+    CHECK_NEAR(sim->world.ents[hero].pos.y, 2.5 - 0.6, 0.03);
+}
+
+/* The same beach, 1.1 m deep at x = 12.4. She holds north-east against the deep water and meets a
+ * post out in it that turns her to the land (0.35 m out, so she touches it at 39 degrees and the
+ * way round is open), then a wall from the land into the deep: she passes the one and stops at the
+ * other. Never too deep, never in either, never faster than she walks. */
+TEST_F(SmallSims, hero_slides_along_deep_water_and_what_stands_at_it) {
+    Sim *sim = &fixture->sim;
+    const Entity *hero = add_hero_at_the_deep_water(sim);
+    const Shape post = shape_post((Vec3){ 12.75f, 6, -5 }, 0.15f, 10);
+    const Shape wall = shape_wall((Vec3){ 14, 12, -5 }, (Vec2){ 3, 0.2f }, 10);
+    colliders_add(&sim->colliders, &post, &SURFACE_WOOD);
+    colliders_add(&sim->colliders, &wall, &SURFACE_WOOD);
+    float deepest_x = 0, nearest_m = 1, fastest_m = 0;
+    for (int32_t i = 0; i < 8 * SIM_HZ; i++) {
+        sim_step(sim, &(Input){ .move = { 1, 1 } });
+        const Vec2 at = { hero->pos.x, hero->pos.y };
+        deepest_x = fmaxf(deepest_x, at.x);
+        nearest_m = fminf(nearest_m, shape_footprint_gap(&post, at).gap_m - BODY_RADIUS_M);
+        nearest_m = fminf(nearest_m, shape_footprint_gap(&wall, at).gap_m - BODY_RADIUS_M);
+        fastest_m = fmaxf(fastest_m, hypotf(at.x - hero->prev.x, at.y - hero->prev.y));
+    }
+    CHECK_NEAR(deepest_x, 12.4, 0.01);
+    CHECK_NEAR(nearest_m, 0, 1e-3);
+    CHECK(fastest_m <= WALK_MPS * SIM_DT_S * 1.002f);
+    CHECK_NEAR(hero->pos.y, 11.8f - BODY_RADIUS_M, 0.02);
+}
+
+/* The post 0.2 m out is met at 64 degrees: sliding would lead out into the deep. She stands still
+ * between the two, and goes on when she turns to the land. */
+TEST_F(SmallSims, hero_stands_still_where_a_post_and_deep_water_close_the_way) {
+    Sim *sim = &fixture->sim;
+    const Entity *hero = add_hero_at_the_deep_water(sim);
+    const Shape post = shape_post((Vec3){ 12.6f, 6, -5 }, 0.15f, 10);
+    colliders_add(&sim->colliders, &post, &SURFACE_WOOD);
+    step_n(sim, &(Input){ .move = { 1, 1 } }, 3 * SIM_HZ);
+    const Vec3 stands = hero->pos;
+    CHECK_NEAR(stands.y, 6 - sqrtf(0.45f * 0.45f - 0.2f * 0.2f), 0.03);
+    step_n(sim, &(Input){ .move = { 1, 1 } }, SIM_HZ);
+    CHECK_NEAR(hero->pos.x, stands.x, 1e-3);
+    CHECK_NEAR(hero->pos.y, stands.y, 1e-3);
+    step_n(sim, &(Input){ .move = { -1, 0 } }, SIM_HZ / 4);
+    step_n(sim, &(Input){ .move = { 0, 1 } }, SIM_HZ);
+    CHECK(hero->pos.y > 7);
+}
+
 TEST_F(SmallSims, shutdown_leaves_nothing_and_twice_is_harmless) {
     Sim *sim = &fixture->sim;
     Input idle = { 0 };
@@ -461,6 +549,18 @@ static bool small_sims_setup(SmallSims *fixture) {
 static void small_sims_teardown(SmallSims *fixture) {
     sim_shutdown(&fixture->sim);
     sim_shutdown(&fixture->other_seed);
+}
+
+/* the bed falls 0.25 m per metre to the east from the sea's edge at x = 8; she is at (12, 2) */
+static const Entity *add_hero_at_the_deep_water(Sim *sim) {
+    for (int32_t i = 0; i < SMALL_POSTS_X * SMALL_POSTS_Y; i++) {
+        sim->terrain.height[i] = 2 - 0.25f * (float)(i % SMALL_POSTS_X);
+    }
+    terrain_update_height_bounds(&sim->terrain);
+    sim->terrain.sea_level_m = 0;
+    const Entity *hero = &sim->world.ents[add_hero_on_flat_ground(sim)];
+    sim_place_hero(sim, (Vec2){ 12, 2 });
+    return hero;
 }
 
 static bool hash_moved(const Sim *sim, uint32_t *last_hash) {

@@ -32,13 +32,16 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     sim->seed = config->seed;
     sim->hero_entity = SIM_NO_HERO;
     /*  0 terrain */
-    if (!terrain_init(&sim->terrain, posts_x, posts_y)) {
+    bool island = config->ground == SIM_GROUND_ISLAND;
+    if (!(island ? terrain_generate(&sim->terrain, config->seed)
+                 : terrain_init(&sim->terrain, posts_x, posts_y))) {
         goto fail;
     }
     /*  1 clock and calendar */
     clock_init(&sim->clock);
     /*  2 sky */
     sim->sky = sky_light_at(&sim->clock);
+    stars_init(&sim->stars, config->seed);
     /*  3 atmosphere, clouds */
     /*  4 wind field */
     wind_init(&sim->wind, rng_stream_seed(config->seed, RNG_STREAM_WIND), activity_centre(sim),
@@ -129,8 +132,8 @@ void sim_step(Sim *sim, const Input *in) {
     /*  4 wind field */
     wind_step(&sim->wind, activity_centre(sim), clock_calendar_day(&sim->clock), SIM_DT_S);
     /*  5 agents decide */
+    hero_apply_throw(sim, in); /* before the new step: with the speed she really has */
     hero_apply_input(&sim->world, &sim->terrain, sim->hero_entity, in);
-    hero_apply_throw(sim, in);
     /*  6 bodies */
     world_step(&sim->world, &sim->terrain, &sim->colliders, SIM_DT_S);
     hero_carry_body(sim);
@@ -161,7 +164,7 @@ uint32_t sim_hash(const Sim *sim) {
         terrain_hash(&sim->terrain),
         /*  1 clock and calendar */
         clock_hash(&sim->clock),
-        /*  2 sky: worked out from the clock alone */
+        /*  2 sky: worked out from the clock and the seed alone */
         /*  3 atmosphere, clouds */
         /*  4 wind field */
         wind_hash(&sim->wind),

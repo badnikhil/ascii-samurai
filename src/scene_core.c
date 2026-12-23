@@ -1,5 +1,5 @@
 /* scene core: level checker ground with one hill, and three solid things to walk around near the
- * start. The default scene. */
+ * start. */
 #include "scene_list.h"
 
 #define START_X_M 48.0f

@@ -11,12 +11,18 @@
 #define TOUCHING_M 1e-4f     /* overlaps smaller than this are contact */
 #define NEAR_COLLIDERS_MAX 16
 #define GO_AROUND_ROUNDS 4
+#define WAY_ROUNDS 6 /* between posts and deep water */
+#define WAY_SLACK 1e-3f
+#define WADE_TOLERANCE_M 0.001f
+#define WADE_MIN_SLOPE_SQ 1e-6f /* level ground: no way back to follow */
 
 typedef struct { /* above and below her where she stands */
     float floor_m, ceiling_m;
 } Room;
 
 static void entity_move_sideways(Entity *e, const EntitySurroundings *around, float dt_s);
+static bool entity_wade_back(Entity *e, const Terrain *terrain);
+static bool has_room(const Entity *e, const EntitySurroundings *around);
 static bool is_beside(const Entity *e, const Shape *s);
 static Room room_for(const Entity *e, const EntitySurroundings *around);
 static uint32_t entity_hash(uint32_t hash, const Entity *e);
@@ -30,8 +36,11 @@ int32_t world_add_entity(World *w, Vec3 pos, float radius_m, float height_m) {
     if (w->nents >= MAX_ENTITIES) {
         return -1;
     }
-    w->ents[w->nents] =
-        (Entity){ .pos = pos, .prev = pos, .radius_m = radius_m, .height_m = height_m };
+    w->ents[w->nents] = (Entity){ .pos = pos,
+                                  .prev = pos,
+                                  .radius_m = radius_m,
+                                  .height_m = height_m,
+                                  .wade_depth_m = ENTITY_WADE_DEPTH_M };
     return w->nents++;
 }
 
@@ -99,21 +108,54 @@ void entity_step(Entity *e, const EntitySurroundings *around, float dt_s) {
     }
 }
 
-/* Around what stands there. Where she does not fit, because the way round leads off the map or the
- * ground rises under a low roof, she stays where she was. */
+/* Around what stands there and back out of water that is too deep, in turn until neither moves her:
+ * so she slides along both. Where that leads nowhere, off the map, or under a roof that is too low,
+ * she stays where she was. */
 static void entity_move_sideways(Entity *e, const EntitySurroundings *around, float dt_s) {
     const Terrain *t = around->terrain;
     e->pos.x = clampf(e->pos.x + e->vel.x * dt_s, 0, t->last_x_m);
     e->pos.y = clampf(e->pos.y + e->vel.y * dt_s, 0, t->last_y_m);
-    entity_go_around(e, around->colliders);
-    bool on_map =
-        e->pos.x >= 0 && e->pos.x <= t->last_x_m && e->pos.y >= 0 && e->pos.y <= t->last_y_m;
-    Room room = room_for(e, around);
-    if (!on_map || room.ceiling_m - room.floor_m < e->height_m - HEAD_SLACK_M) {
+    const float walks_m = hypotf(e->vel.x, e->vel.y) * dt_s;
+    bool goes_back = true, went_back = false;
+    for (int32_t round = 0; round < WAY_ROUNDS && goes_back; round++) {
+        entity_go_around(e, around->colliders);
+        goes_back = entity_wade_back(e, t);
+        went_back = went_back || goes_back;
+    }
+    const Vec2 way = { e->pos.x - e->prev.x, e->pos.y - e->prev.y };
+    if (went_back) {
+        e->vel.x = way.x / dt_s;
+        e->vel.y = way.y / dt_s;
+    }
+    bool is_thrown = went_back && vec2_len(way) > walks_m * (1 + WAY_SLACK);
+    if (goes_back || is_thrown || !has_room(e, around)) {
         e->pos.x = e->prev.x;
         e->pos.y = e->prev.y;
         e->vel.x = e->vel.y = 0;
     }
+}
+
+/* Straight up the bed to where the water is not too deep; true when it was. More than once, because
+ * the bed is not quite a plane. */
+static bool entity_wade_back(Entity *e, const Terrain *terrain) {
+    TerrainSample bed = terrain_sample(terrain, e->pos.x, e->pos.y);
+    float missing_m = terrain->sea_level_m - e->wade_depth_m - (float)bed.height_m;
+    if (missing_m <= WADE_TOLERANCE_M) {
+        return false;
+    }
+    float slope_sq = bed.slope_x * bed.slope_x + bed.slope_y * bed.slope_y;
+    float uphill = missing_m / fmaxf(slope_sq, WADE_MIN_SLOPE_SQ);
+    e->pos.x += bed.slope_x * uphill;
+    e->pos.y += bed.slope_y * uphill;
+    return true;
+}
+
+static bool has_room(const Entity *e, const EntitySurroundings *around) {
+    const Terrain *t = around->terrain;
+    bool on_map =
+        e->pos.x >= 0 && e->pos.x <= t->last_x_m && e->pos.y >= 0 && e->pos.y <= t->last_y_m;
+    Room room = room_for(e, around);
+    return on_map && room.ceiling_m - room.floor_m >= e->height_m - HEAD_SLACK_M;
 }
 
 void entity_go_around(Entity *e, const Colliders *colliders) {
@@ -180,5 +222,6 @@ static uint32_t entity_hash(uint32_t hash, const Entity *e) {
     hash = fnv1a_bytes(hash, &e->vel, sizeof e->vel);
     hash = fnv1a_bytes(hash, &e->radius_m, sizeof e->radius_m);
     hash = fnv1a_bytes(hash, &e->height_m, sizeof e->height_m);
+    hash = fnv1a_bytes(hash, &e->wade_depth_m, sizeof e->wade_depth_m);
     return fnv1a_bytes(hash, &e->grounded, sizeof e->grounded);
 }

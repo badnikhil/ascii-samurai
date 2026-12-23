@@ -116,6 +116,19 @@ TEST(small_picture_gets_the_small_overlay_cells) {
     free(app);
 }
 
+TEST(printed_hash_covers_every_grid_of_the_picture) {
+    ViewOut out;
+    REQUIRE(view_out_init(&out, 4, 4));
+    Grid *grids[] = { &out.world, &out.fine, &out.sky };
+    uint32_t before = picture_hash(&out);
+    for (int32_t i = 0; i < 3; i++) {
+        grid_put(grids[i], (CellPos){ 1, 1 }, cell_of('#', (Rgb){ 9, 9, 9 }));
+        CHECK(picture_hash(&out) != before);
+        before = picture_hash(&out);
+    }
+    view_out_free(&out);
+}
+
 TEST_F(Window, frame_is_lit_by_the_scenes_light_and_the_night_setting) {
     App *app = fixture->app;
     CHECK(parse_value_arg(app, "--start", "172:0"));
@@ -148,7 +161,7 @@ TEST_F(Window, panel_shows_the_light_on_level_ground) {
 }
 
 TEST_F(Window, without_debug_the_debug_keys_do_nothing) {
-    REQUIRE(restart(fixture->app, (char *[]){ "game", "--hud", "full" }, 3));
+    REQUIRE(restart(fixture->app, (char *[]){ "game", "--scene", "core", "--hud", "full" }, 5));
     press_hour_pause_and_place(fixture->app);
     CHECK_INT(sim_step_count(&fixture->app->scene.sim), 4);
     CHECK_NEAR(clock_hour(sim_clock(&fixture->app->scene.sim)), 6, 0.01);
@@ -159,7 +172,7 @@ TEST_F(Window, without_debug_the_debug_keys_do_nothing) {
 
 /* the hour, F6 and P arrive once each, and the frame after P stands still */
 TEST_F(Window, with_debug_they_work_and_the_panel_names_them) {
-    REQUIRE(restart(fixture->app, (char *[]){ "game", "--debug" }, 2));
+    REQUIRE(restart(fixture->app, (char *[]){ "game", "--scene", "core", "--debug" }, 4));
     press_hour_pause_and_place(fixture->app);
     CHECK_INT(sim_step_count(&fixture->app->scene.sim), 2);
     CHECK_NEAR(clock_hour(sim_clock(&fixture->app->scene.sim)), 7, 0.01);
@@ -217,6 +230,18 @@ TEST_F(Window, panel_shows_the_heights_of_sun_and_moon_and_the_scenes_own_keys) 
     draw_hud(app);
     CHECK(hud_shows(app, "31.6 deg"));
     CHECK(hud_shows(app, "F5 start   F7 pond   2 snow"));
+}
+
+/* the marker's home, on ground that has a sea: not one of the level test grounds */
+TEST_F(Window, game_without_arguments_starts_on_the_island) {
+    App *app = fixture->app;
+    REQUIRE(restart(app, (char *[]){ "game" }, 1));
+    const Sim *sim = &app->scene.sim;
+    CHECK_NEAR(sim->terrain.sea_level_m, 0, 0.0);
+    CHECK_INT(sim->terrain.posts_x, 1024);
+    CHECK(sim->terrain.max_height_m > 30);
+    CHECK_NEAR(sim->world.ents[app->scene.marker].pos.x, ISLAND_HOME_X_M, 0.0);
+    glr_shutdown();
 }
 
 TEST(usage_lists_every_scene) {

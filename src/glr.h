@@ -6,6 +6,7 @@
  * path. */
 #ifndef GLR_H
 #define GLR_H
+#include <assert.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -14,7 +15,7 @@
 #include "rgbf.h"
 #include "vec.h"
 
-#define GLR_MAX_LAYERS 4
+#define GLR_MAX_LAYERS 6 /* in use: world, figures, sky, panel */
 
 typedef struct {
     int32_t cw, ch;
@@ -27,6 +28,8 @@ typedef struct {
     Vec2 scroll_cells;  /* sub-cell scroll, fraction of this layer's cell */
     bool overlay;       /* every cell but GLYPH_NONE sits on a plate that darkens what is below */
     float dim_below;    /* 0..1: how much darker the layers below this one get, all over */
+    bool sky;           /* a sky grid (grid.h): light added to the air, hidden by every
+                           pixel of ink and every CELL_SOLID cell of the layers pushed before it */
 } GlrLayer;
 
 /* The light on the world: a layer's colour counts as the surface under white light, is multiplied
@@ -48,9 +51,8 @@ typedef struct { /* what one glr_draw composites, bottom layer first */
 
 static inline void glr_frame_push(GlrFrame *f, const Grid *grid, const Atlas *atlas, Vec2 scroll,
                                   bool overlay) {
-    if (f->count < GLR_MAX_LAYERS) {
-        f->layers[f->count++] = (GlrLayer){ grid, atlas, scroll, overlay, 0 };
-    }
+    assert(f->count < GLR_MAX_LAYERS); /* one left out would be a picture without its menu */
+    f->layers[f->count++] = (GlrLayer){ grid, atlas, scroll, overlay, 0, false };
 }
 
 typedef struct {
