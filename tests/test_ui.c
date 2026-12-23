@@ -45,13 +45,13 @@ TEST_F(Game, open_menu_stops_the_world_and_resume_skips_nothing) {
     CHECK(menu_is_open(&fixture->ui.menu));
     uint32_t hash = sim_hash(&fixture->scene.sim);
     float alpha = timestep_alpha(&fixture->ui.clock);
-    Vec2 camera = fixture->scene.camera.look_at;
+    float camera_x_m = fixture->scene.camera.look_at.x;
     for (int32_t i = 0; i < PAUSED_FRAMES; i++) {
         CHECK_INT(frame(fixture), 0);
     }
     CHECK_INT(sim_hash(&fixture->scene.sim), hash);
     CHECK_NEAR(timestep_alpha(&fixture->ui.clock), alpha, 0.0);
-    CHECK_NEAR(fixture->scene.camera.look_at.x, camera.x, 0.0);
+    CHECK_NEAR(fixture->scene.camera.look_at.x, camera_x_m, 0.0);
     key_down(fixture, KEY_ESCAPE);
     CHECK(!menu_is_open(&fixture->ui.menu));
     CHECK_INT(frame(fixture), 1);

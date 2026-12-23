@@ -22,7 +22,8 @@
 typedef struct {
     int32_t posts_x, posts_y; /* posts east and north; the ground spans [0, posts - 1] m */
     float last_x_m, last_y_m; /* the largest coordinates sampled: posts - TERRAIN_EDGE_INSET_M */
-    float *height;            /* metres, posts_x * posts_y, row-major: height[x + y * posts_x] */
+    float min_height_m, max_height_m; /* the lowest and the highest post */
+    float *height; /* metres, posts_x * posts_y, row-major: height[x + y * posts_x] */
 } Terrain;
 
 /* Flat ground at z = 0. Allocates the posts; false (with a message) when a size is below
@@ -31,6 +32,9 @@ MUST_CHECK bool terrain_init(Terrain *t, int32_t posts_x, int32_t posts_y);
 void terrain_shutdown(Terrain *t); /* safe on a zeroed or already shut down Terrain */
 /* adds a Gaussian hill: height_m at the centre, exp(-1/2) of it at radius_m */
 void terrain_add_hill(Terrain *t, Vec2 centre_m, float height_m, float radius_m);
+/* Sets min_height_m and max_height_m from the posts. Whoever writes heights calls it afterwards:
+ * the views rely on both, and ground above the maximum leaves holes in the picture. */
+void terrain_update_height_bounds(Terrain *t);
 uint32_t terrain_hash(const Terrain *t); /* the size and every post */
 
 /* A coordinate moved onto the ground, [0, last_m]. NaN gives 0, so no value can make the sampler
@@ -54,6 +58,6 @@ static inline float terrain_height(const Terrain *t, float x, float y) {
 }
 
 static inline bool terrain_checker_light(float x, float y) { /* 1 m squares, alternating */
-    return (((int32_t)floorf(x) + (int32_t)floorf(y)) & 1) != 0;
+    return ((floor_to_i32(x) + floor_to_i32(y)) & 1) != 0;
 }
 #endif

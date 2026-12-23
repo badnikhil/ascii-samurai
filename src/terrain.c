@@ -38,6 +38,17 @@ void terrain_add_hill(Terrain *t, Vec2 centre_m, float height_m, float radius_m)
             *post++ += height_m * expf(-(dx * dx + dy * dy) / two_sigma_sq);
         }
     }
+    terrain_update_height_bounds(t);
+}
+
+void terrain_update_height_bounds(Terrain *t) {
+    size_t posts = (size_t)t->posts_x * (size_t)t->posts_y;
+    t->min_height_m = t->height[0];
+    t->max_height_m = t->height[0];
+    for (size_t i = 1; i < posts; i++) {
+        t->min_height_m = fminf(t->min_height_m, t->height[i]);
+        t->max_height_m = fmaxf(t->max_height_m, t->height[i]);
+    }
 }
 
 uint32_t terrain_hash(const Terrain *t) {

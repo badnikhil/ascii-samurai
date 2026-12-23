@@ -2,103 +2,141 @@
 
 #include <math.h>
 
-#define HORIZON_FRACTION 0.72f     /* screen row of z = 0 as a fraction of the height */
+#include "sim.h"
+
+/* A system that draws itself here includes its header under its slot, the same slots as in the
+ * layer list below. */
+/*  0 terrain */
+/*  1 clock and calendar */
+/*  2 sky */
+/*  3 atmosphere, clouds */
+/*  4 wind field */
+/*  5 agents decide */
+/*  6 bodies */
+/*  7 hero body */
+/*  8 vegetation */
+/*  9 precipitation */
+/* 10 water */
+/* 11 ground */
+/* 12 fire */
+/* 13 objects */
+/* 14 particles */
+/* 15 light sources */
+
 #define SLOPE_GLYPH_THRESHOLD 0.3f /* metres of rise per metre before the surface shows / or \ */
-#define DEPTH_FADE_M                                                           \
-    20.0f /* an entity this far from the camera plane draws at half brightness \
-           */
 
 static const Rgb UNDERGROUND_DARK = { 30, 32, 30 };
 static const Rgb UNDERGROUND_LIGHT = { 44, 48, 44 };
 static const Rgb SURFACE = { 120, 140, 120 };
 
-typedef struct {
-    float cpm, rpm, origin_col;
-    float cam_y; /* the depth plane the ground cross-section is cut at */
-    int32_t horizon_row;
-} Projection;
-
-static Projection projection_of(const ViewScene *scene, const Grid *g, Vec2 *out_scroll);
-static void draw_ground(const ViewScene *scene, const Projection *p, Grid *g);
-static void draw_column(const Projection *p, Grid *g, int32_t col, float x, float height,
-                        float slope);
-static void draw_entities_far_to_near(const ViewScene *scene, const Projection *p, Grid *fine);
-static void sort_by_depth(const Entity *ents, int32_t n, float alpha, int32_t *out_order);
+static void draw_ground(const Terrain *t, const ViewFrame *f, ViewOut *out);
+static void draw_land_behind(const Terrain *t, const ViewFrame *f, ViewOut *out);
+static void draw_column(const ViewFrame *f, Grid *g, CellPos surface, char glyph);
+static void draw_entities(const World *w, const ViewFrame *f, Grid *fine);
 static char surface_glyph(float slope);
 
-void view_side_draw(const ViewScene *scene, ViewOut *out) {
-    Projection p = projection_of(scene, &out->world, &out->scroll);
-    draw_ground(scene, &p, &out->world);
-    draw_entities_far_to_near(scene, &p, &out->fine);
+void view_side_frame(ViewFrame *f, Vec3 look_at) {
+    GridSnap row = grid_snap(-look_at.z * f->rpm);
+    f->origin_row = row.cell - (int32_t)((float)f->rows * HORIZON_FRACTION);
+    f->scroll.y = row.scroll;
+    f->origin.y = 0;
+    f->origin.z = -(float)f->origin_row / f->rpm;
+    f->row_per_y_m = 0;
+    f->row_per_z_m = f->rpm;
+    f->depth_per_z_m = 0;
+    f->slab_near_y_m = f->focus.y - SLAB_NEAR_M;
+    f->slab_far_y_m = f->focus.y + SLAB_FAR_M;
 }
 
-static Projection projection_of(const ViewScene *scene, const Grid *g, Vec2 *out_scroll) {
-    Projection p;
-    p.cpm = scene->camera->cells_per_metre;
-    p.rpm = p.cpm / CELL_ASPECT;
-    Vec2 cam = camera_at(scene->camera, scene->alpha);
-    float cam_col = cam.x * p.cpm;
-    p.origin_col = floorf(cam_col) - (float)(g->cols / 2);
-    p.cam_y = cam.y;
-    p.horizon_row = (int32_t)((float)g->rows * HORIZON_FRACTION);
-    *out_scroll = (Vec2){ cam_col - floorf(cam_col), 0 };
-    return p;
+/* The layer list: one line per system that draws in this view, under the comment of its slot in
+ * the simulation's step order, so that two systems added side by side merge without touching
+ * each other. The comments stay, also when a slot is filled. The order does not decide who hides
+ * whom: depth does. */
+void view_side_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out) {
+    /*  0 terrain */
+    draw_ground(&scene->sim->terrain, frame, out);
+    /*  1 clock and calendar */
+    /*  2 sky */
+    /*  3 atmosphere, clouds */
+    /*  4 wind field */
+    /*  5 agents decide */
+    /*  6 bodies */
+    draw_entities(&scene->sim->world, frame, &out->fine);
+    /*  7 hero body */
+    /*  8 vegetation */
+    /*  9 precipitation */
+    /* 10 water */
+    /* 11 ground */
+    /* 12 fire */
+    /* 13 objects */
+    /* 14 particles */
+    /* 15 light sources */
 }
 
-static void draw_ground(const ViewScene *scene, const Projection *p, Grid *g) {
-    const Terrain *t = scene->world->terrain;
+/* the terrain cross-section, cut at the focus: everything in it is at the focus's depth */
+static void draw_ground(const Terrain *t, const ViewFrame *f, ViewOut *out) {
+    Grid *g = &out->world;
+    float y = f->focus.y;
     for (int32_t col = 0; col < g->cols; col++) {
-        float x = (p->origin_col + (float)col + 0.5f) / p->cpm;
-        float height = terrain_height(t, x, p->cam_y);
-        float slope = terrain_height(t, x + 0.5f, p->cam_y) - terrain_height(t, x - 0.5f, p->cam_y);
-        draw_column(p, g, col, x, height, slope);
+        float x = view_column_x(f, col);
+        float slope = terrain_height(t, x + 0.5f, y) - terrain_height(t, x - 0.5f, y);
+        float surface_m = terrain_height(t, x, y);
+        int32_t surface_row = floor_to_i32(view_project(f, (Vec3){ x, y, surface_m }).row);
+        draw_column(f, g, (CellPos){ col, surface_row }, surface_glyph(slope));
+        out->top_rows[col] = surface_row < g->rows ? surface_row : g->rows;
+        out->height_rows[col] = surface_m;
+    }
+    draw_land_behind(t, f, out);
+}
+
+/* The land that rises above the cut further back, near to far, so a hill hides who stands behind
+ * it. Between two rows of posts the height is linear in y, so its highest points are at the
+ * posts: one sample per metre misses no ridge. Each column remembers the highest land it has
+ * met and the highest row it has filled; a cell takes the depth of the first land to reach it.
+ * PERF: about 30 rows of posts a frame and most samples are not higher, so that is one float
+ * compare before any projection. */
+static void draw_land_behind(const Terrain *t, const ViewFrame *f, ViewOut *out) {
+    float *highest_m = out->height_rows;
+    for (float y = ceilf(f->focus.y); y <= f->slab_far_y_m; y++) {
+        float brightness = view_slab_look(f, (Vec3){ 0, y, 0 }, 0).brightness;
+        Cell dark = cell_of('.', rgb_scaled(UNDERGROUND_DARK, brightness));
+        Cell light = cell_of(':', rgb_scaled(UNDERGROUND_LIGHT, brightness));
+        for (int32_t col = 0; col < f->cols; col++) {
+            float x = view_column_x(f, col), land_m = terrain_height(t, x, y);
+            if (land_m <= highest_m[col]) {
+                continue;
+            }
+            highest_m[col] = land_m;
+            int32_t landed = floor_to_i32(view_project(f, (Vec3){ x, y, land_m }).row);
+            Cell cell = terrain_checker_light(x, y) ? light : dark;
+            for (int32_t row = landed < 0 ? 0 : landed; row < out->top_rows[col]; row++) {
+                grid_put_depth(&out->world, (CellPos){ col, row }, y, cell);
+            }
+            out->top_rows[col] = landed < out->top_rows[col] ? landed : out->top_rows[col];
+        }
     }
 }
 
-/* the surface cell, then the cross-section below it down to the bottom of the
- * screen */
-static void draw_column(const Projection *p, Grid *g, int32_t col, float x, float height,
-                        float slope) {
-    int32_t surface_row = p->horizon_row - (int32_t)floorf(height * p->rpm);
-    grid_put(g, (CellPos){ col, surface_row }, cell_of(surface_glyph(slope), SURFACE));
-    for (int32_t row = surface_row + 1; row < g->rows; row++) {
-        float depth_m = (float)(row - surface_row) / p->rpm;
-        bool light = terrain_checker_light(x, depth_m);
+/* the surface cell, then the cross-section below it down to the bottom of the screen */
+static void draw_column(const ViewFrame *f, Grid *g, CellPos surface, char glyph) {
+    float x = view_column_x(f, surface.col), depth_m = f->focus.y;
+    grid_put_depth(g, surface, depth_m, cell_of(glyph, SURFACE));
+    for (int32_t row = surface.row + 1; row < g->rows; row++) {
+        float below_surface_m = (float)(row - surface.row) / f->rpm;
+        bool light = terrain_checker_light(x, below_surface_m);
         Cell cell = light ? cell_of(':', UNDERGROUND_LIGHT) : cell_of('.', UNDERGROUND_DARK);
-        grid_put(g, (CellPos){ col, row }, cell);
+        grid_put_depth(g, (CellPos){ surface.col, row }, depth_m, cell);
     }
 }
 
-static void draw_entities_far_to_near(const ViewScene *scene, const Projection *p, Grid *fine) {
-    const World *w = scene->world;
-    int32_t order[MAX_ENTITIES];
-    sort_by_depth(w->ents, w->nents, scene->alpha, order);
-    for (int32_t k = 0; k < w->nents; k++) {
-        const Entity *e = &w->ents[order[k]];
-        Vec3 at = entity_at(e, scene->alpha);
-        float col = at.x * p->cpm - p->origin_col, row = (float)p->horizon_row - at.z * p->rpm;
-        float fade = 1 / (1 + fabsf(at.y - p->cam_y) / DEPTH_FADE_M);
-        FigureBox box = { { col * FINE_SCALE, row * FINE_SCALE },
-                          e->radius_m * 2 * p->cpm * FINE_SCALE,
-                          e->height_m * p->rpm * FINE_SCALE,
-                          fade };
-        draw_figure_box(fine, box);
-    }
-}
-
-/* insertion sort, deepest (largest y) first; MAX_ENTITIES is tens, not
- * thousands */
-static void sort_by_depth(const Entity *ents, int32_t n, float alpha, int32_t *out_order) {
-    float depth[MAX_ENTITIES];
-    for (int32_t i = 0; i < n; i++) {
-        out_order[i] = i;
-        depth[i] = entity_at(&ents[i], alpha).y;
-    }
-    for (int32_t i = 1; i < n; i++) {
-        for (int32_t j = i; j > 0 && depth[out_order[j]] > depth[out_order[j - 1]]; j--) {
-            int32_t swap = out_order[j];
-            out_order[j] = out_order[j - 1];
-            out_order[j - 1] = swap;
+static void draw_entities(const World *w, const ViewFrame *f, Grid *fine) {
+    for (int32_t i = 0; i < w->nents; i++) {
+        const Entity *e = &w->ents[i];
+        Vec3 at = entity_at(e, f->alpha);
+        SlabLook look = view_slab_look(f, at, e->height_m);
+        if (look.slab != SLAB_OUT) {
+            FigureBox box = { at, e->radius_m, e->height_m, look.brightness, look.flags };
+            draw_figure_box(fine, f, box);
         }
     }
 }

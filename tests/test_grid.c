@@ -8,14 +8,21 @@
 typedef struct {
     Grid grid;
 } SmallGrid;
+typedef struct { /* the same with the depth and flag planes */
+    Grid grid;
+} DeepGrid;
 
 static const Rgb INK = { 1, 2, 3 };
+static const uint8_t OTHER_FLAG = 0x80; /* the grid stores any bit, named or not */
 
 static bool small_grid_setup(SmallGrid *fixture);
+static bool deep_grid_setup(DeepGrid *fixture);
+static void deep_grid_teardown(DeepGrid *fixture);
 static void small_grid_teardown(SmallGrid *fixture);
 static int32_t inked_cells(const Grid *grid);
 
 FIXTURE(SmallGrid, small_grid_setup, small_grid_teardown)
+FIXTURE(DeepGrid, deep_grid_setup, deep_grid_teardown)
 
 TEST_F(SmallGrid, new_grid_is_black) {
     CHECK_INT(inked_cells(&fixture->grid), 0);
@@ -77,6 +84,51 @@ TEST_F(SmallGrid, hash_is_the_same_for_the_same_cells) {
     CHECK_INT(grid_hash(&fixture->grid), first);
 }
 
+TEST_F(DeepGrid, clear_resets_depth_and_flags) {
+    Grid *g = &fixture->grid;
+    int32_t last = COLS * ROWS - 1;
+    grid_put_flagged(g, (CellPos){ COLS - 1, ROWS - 1 }, 5.0f,
+                     (FlaggedCell){ cell_of('A', INK), CELL_GHOST });
+    CHECK_INT(g->flags[last], CELL_GHOST);
+    grid_clear(g);
+    CHECK_INT(g->cells[last].glyph, GLYPH_NONE);
+    CHECK(g->depth_m[last] == DEPTH_FAR_M);
+    CHECK_INT(g->flags[last], 0);
+}
+
+TEST_F(DeepGrid, nearer_write_wins_in_any_order) {
+    Grid *g = &fixture->grid;
+    Cell near_cell = cell_of('N', INK), far_cell = cell_of('F', INK);
+    CellPos near_first = { 0, 0 }, far_first = { 1, 0 };
+    grid_put_depth(g, near_first, 2.0f, near_cell);
+    grid_put_depth(g, near_first, 7.0f, far_cell);
+    grid_put_depth(g, far_first, 7.0f, far_cell);
+    grid_put_depth(g, far_first, 2.0f, near_cell);
+    for (int32_t i = 0; i < 2; i++) {
+        CHECK_INT(g->cells[i].glyph, near_cell.glyph);
+        CHECK_NEAR(g->depth_m[i], 2.0, 0.0);
+    }
+}
+
+TEST_F(DeepGrid, depth_write_outside_the_grid_does_not_wrap) {
+    Grid *g = &fixture->grid;
+    grid_put_depth(g, (CellPos){ COLS, 0 }, 1.0f, cell_of('N', INK));
+    grid_put_depth(g, (CellPos){ 0, -1 }, 1.0f, cell_of('N', INK));
+    CHECK(g->depth_m[COLS] == DEPTH_FAR_M);
+    CHECK_INT(inked_cells(g), 0);
+}
+
+TEST_F(DeepGrid, nearer_write_replaces_the_flags_and_a_farther_one_leaves_them) {
+    Grid *g = &fixture->grid;
+    Cell cell = cell_of('~', INK);
+    grid_put_flagged(g, (CellPos){ 0, 0 }, 9.0f, (FlaggedCell){ cell, CELL_GHOST | OTHER_FLAG });
+    grid_put_depth(g, (CellPos){ 0, 0 }, 3.0f, cell);
+    CHECK_INT(g->flags[0], 0);
+    grid_put_flagged(g, (CellPos){ 1, 0 }, 9.0f, (FlaggedCell){ cell, CELL_GHOST });
+    grid_put_flagged(g, (CellPos){ 1, 0 }, 12.0f, (FlaggedCell){ cell, OTHER_FLAG });
+    CHECK_INT(g->flags[1], CELL_GHOST);
+}
+
 TEST(non_printable_character_becomes_the_black_glyph) {
     CHECK_INT(cell_of('\t', INK).glyph, GLYPH_NONE);
     CHECK_INT(cell_of(' ', INK).glyph, GLYPH_NONE);
@@ -93,6 +145,14 @@ TEST(character_past_printable_ascii_becomes_the_black_glyph) {
 
 static bool small_grid_setup(SmallGrid *fixture) {
     return grid_init(&fixture->grid, COLS, ROWS);
+}
+
+static bool deep_grid_setup(DeepGrid *fixture) {
+    return grid_init_with_depth(&fixture->grid, COLS, ROWS);
+}
+
+static void deep_grid_teardown(DeepGrid *fixture) {
+    grid_free(&fixture->grid);
 }
 
 static void small_grid_teardown(SmallGrid *fixture) {

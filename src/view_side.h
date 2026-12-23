@@ -4,5 +4,8 @@
 #define VIEW_SIDE_H
 #include "view.h"
 
-void view_side_draw(const ViewScene *scene, ViewOut *out);
+#define HORIZON_FRACTION 0.72f /* how far down the screen the camera's ground height sits */
+
+void view_side_frame(ViewFrame *frame, Vec3 look_at);
+void view_side_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out);
 #endif
