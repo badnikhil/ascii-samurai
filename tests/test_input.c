@@ -62,6 +62,7 @@ static int32_t test_tap_is_one_press(void);
 static int32_t test_diagonal_move_is_normalised(void);
 static int32_t test_opposite_keys_cancel(void);
 static int32_t test_stick_deadzone_and_full_travel(void);
+static int32_t test_centred_stick_is_no_move_at_dead_zone_zero(void);
 static int32_t test_stick_and_keys_stay_inside_unit_length(void);
 static int32_t test_aim_keeps_the_last_move_direction(void);
 static int32_t test_throw_charge_counts_held_steps(void);
@@ -95,6 +96,7 @@ int32_t test_input_run(void) {
            test_stall_keeps_two_taps_and_ends_released() + test_frame_pressed_lasts_one_frame() +
            test_tap_is_one_press() + test_diagonal_move_is_normalised() +
            test_opposite_keys_cancel() + test_stick_deadzone_and_full_travel() +
+           test_centred_stick_is_no_move_at_dead_zone_zero() +
            test_stick_and_keys_stay_inside_unit_length() +
            test_aim_keeps_the_last_move_direction() + test_throw_charge_counts_held_steps() +
            test_trigger_has_hysteresis() + test_pad_disconnect_releases_only_the_pad() +
@@ -423,6 +425,21 @@ static int32_t test_stick_deadzone_and_full_travel(void) {
     CHECK(fabsf(half.x - 0.5f) < EPS, "(0.6 - 0.2) / (1 - 0.2) = half speed");
     CHECK(fabsf(hypotf(corner.x, corner.y) - 1.0f) < EPS,
           "the corner of a square gate is length 1");
+    input_destroy(state);
+    return failures;
+}
+
+/* 0 / 0 if the dead-zone test let a length of exactly 0 through */
+static int32_t test_centred_stick_is_no_move_at_dead_zone_zero(void) {
+    int32_t failures = 0;
+    InputConfig config;
+    input_config_defaults(&config);
+    config.stick_deadzone = 0.0f;
+    InputState *state = state_of(&config);
+    Input in = take_step(state);
+    CHECK(in.move.x == 0.0f && in.move.y == 0.0f,
+          "no gamepad, dead zone 0: the move is 0, not NaN");
+    CHECK(in.aim.x == 1.0f && in.aim.y == 0.0f, "and the aim is still east");
     input_destroy(state);
     return failures;
 }

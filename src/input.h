@@ -130,6 +130,8 @@ void input_tap(InputState *state, Action action); /* down and up at once: the wi
  * quit, fullscreen, the HUD, pause. Everything the simulation reads comes from a step. */
 bool input_frame_pressed(const InputState *state, Action action);
 /* the next step's Input. Reports at most one edge per action per step and keeps later ones
- * for the following steps, so no key-down or key-up is ever skipped or seen twice. */
+ * for the following steps, so no key-down or key-up is skipped or seen twice. The one
+ * exception is on purpose: more than two whole taps of an action between two steps (a
+ * stalled frame) are merged into two. */
 void input_take_step(InputState *state, float dt_s, Input *out);
 #endif

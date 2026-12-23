@@ -1,5 +1,6 @@
 #include "input.h"
 
+#include <assert.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -76,6 +77,7 @@ struct InputState {
 
 static bool parse_deadzone(InputConfig *config, const char *value);
 static void unbind_action(InputConfig *config, Action action);
+static bool default_keys_are_free(const InputConfig *config, Action action);
 static void bind_default_keys(InputConfig *config, Action action);
 static bool bind_key_list(InputConfig *config, Action action, const char *list);
 static Key key_from_name(const char *name, size_t name_chars);
@@ -93,6 +95,7 @@ void input_config_defaults(InputConfig *config) {
         config->action_of_key[key] = ACT_COUNT;
     }
     for (int32_t action = 0; action < ACT_COUNT; action++) {
+        assert(default_keys_are_free(config, (Action)action)); /* a key in two rows of ACTIONS */
         bind_default_keys(config, (Action)action);
     }
     config->stick_deadzone = STICK_DEADZONE_DEFAULT;
@@ -243,6 +246,16 @@ static void unbind_action(InputConfig *config, Action action) {
             config->action_of_key[key] = ACT_COUNT;
         }
     }
+}
+
+static bool default_keys_are_free(const InputConfig *config, Action action) {
+    for (int32_t slot = 0; slot < ACTION_DEFAULT_KEYS; slot++) {
+        Key key = ACTIONS[action].default_keys[slot];
+        if (key != KEY_NONE && config->action_of_key[key] != ACT_COUNT) {
+            return false;
+        }
+    }
+    return true;
 }
 
 static void bind_default_keys(InputConfig *config, Action action) {

@@ -77,6 +77,6 @@ Headless simulation needs no display; the GL picture check and the stills open a
 
 An input script is a text file with one line per 60 Hz step: the move and aim vectors, the throw charge,
 then the actions by name (`run` = held, `+jump` = pressed this step, `-throw` = released this step). The
-same seed and the same script give the same run, so `--play` under `--headless` prints the same grid hash
-as the session that was recorded. Recording holds half an hour of play; past the end of a script the
+same seed, settings and script give the same run: `--play` under `--headless` prints the same grid hash as
+a headless recording made with the same settings, view and `--frames`. Recording holds half an hour of play; past the end of a script the
 played input is neutral.
