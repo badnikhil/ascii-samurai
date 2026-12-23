@@ -190,7 +190,8 @@ static void draw_full(Grid *g, const HudStats *s, const HudInfo *info) {
     snprintf(v2, sizeof v2, "%.0f cells/m", (double)info->cols_per_m);
     pair_row(&p, "projection", v1, VALUE, "zoom", v2, VALUE);
     snprintf(v1, sizeof v1, "%.1f  %.1f m", (double)info->hero_x_m, (double)info->hero_y_m);
-    pair_row(&p, "she is at", v1, VALUE, "", "", VALUE);
+    snprintf(v2, sizeof v2, "%.2f m/s", (double)info->hero_mps);
+    pair_row(&p, "she is at", v1, VALUE, "speed", v2, VALUE);
     snprintf(v2, sizeof v2, "%.1f m/s", (double)info->best_tip_mps);
     pair_row(&p, "sword", info->sword_move, VALUE, "tip peak", v2, VALUE);
     world_rows(&p, info);

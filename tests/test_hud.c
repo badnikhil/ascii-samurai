@@ -188,6 +188,11 @@ TEST_F(Panel, debug_keys_stand_above_the_legend_only_when_given) {
     CHECK(has_text_in_row(&fixture->grid, legend_row - 1, "F5 start"));
 }
 
+TEST_F(Panel, full_panel_tells_how_fast_she_goes) {
+    hud_draw(&fixture->grid, HUD_FULL, &fixture->stats, &fixture->info);
+    CHECK(has_text(&fixture->grid, "1.35 m/s"));
+}
+
 TEST_F(Panel, compact_line_sits_top_right_without_a_panel) {
     const Grid *grid = &fixture->grid;
     hud_draw(&fixture->grid, HUD_COMPACT, &fixture->stats, &fixture->info);
@@ -239,6 +244,7 @@ static bool panel_setup(Panel *fixture) {
                                .hero_y_m = 64,
                                .sword_move = "rising cut",
                                .best_tip_mps = 21.44f,
+                               .hero_mps = 1.35f,
                                .step = 300,
                                .seed = 7,
                                .sim_time_s = 5,

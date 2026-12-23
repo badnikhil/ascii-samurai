@@ -6,12 +6,13 @@
 #define CAMERA_H
 #include <stdint.h>
 
+#include "hero_motion.h"
 #include "terrain.h"
 #include "vec.h"
 #include "view.h"
 #include "world.h"
 
-#define CAMERA_LOOK_AHEAD_SPEED_MPS 6.0f /* at this speed the look-ahead is full */
+#define CAMERA_LOOK_AHEAD_SPEED_MPS HERO_RUN_MPS /* at this speed the look-ahead is full */
 #define CAMERA_ZOOM_GLIDE_S 0.3f
 
 typedef struct { /* the state of one step; a display frame lies between two of them */

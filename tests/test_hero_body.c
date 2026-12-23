@@ -83,7 +83,9 @@ static bool standing_setup(Standing *fixture) {
     if (!terrain_init(&fixture->ground, 32, 32)) {
         return false;
     }
-    const HeroMotion motion = { .pos = { 10, 12, 0 }, .facing_rad = PI_F / 2, .grounded = true };
+    const HeroMotion motion = {
+        .pos = { 10, 12, 0 }, .facing_rad = PI_F / 2, .heading_rad = PI_F / 2, .grounded = true
+    };
     hero_gait_stand(&fixture->gait, &motion, &fixture->ground);
     return true;
 }

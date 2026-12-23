@@ -20,6 +20,7 @@
     /*  4 wind field */ \
     SCENE(windtunnel) \
     /*  5 agents decide */ \
+    SCENE(slope) \
     /*  6 bodies */ \
     SCENE(pins) \
     /*  7 hero body */ \

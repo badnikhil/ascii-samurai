@@ -63,9 +63,12 @@ TEST_F(Window, game_starts_with_the_look_ahead_of_the_settings) {
 }
 
 TEST_F(Window, game_starts_with_her_speeds_of_the_settings) {
-    const HeroPace pace = fixture->app->scene.sim.hero_pace;
-    CHECK_NEAR(pace.walk_mps, 1.35f, 0.0);
-    CHECK_NEAR(pace.run_mps, SET_RUN_MPS, 0.0);
+    App *app = fixture->app;
+    app_free(app);
+    app->ui.settings.hero_pace = (HeroPace){ 1.8f, 5, 8 };
+    REQUIRE(app_init(app));
+    CHECK_NEAR(app->scene.sim.hero.pace.walk_mps, 1.8f, 0.0);
+    CHECK_NEAR(app->scene.sim.hero.pace.sprint_mps, 8, 0.0);
 }
 
 TEST_F(Window, f11_and_the_setting_switch_the_window) {
@@ -350,7 +353,7 @@ static App *new_app(void) {
     App *app = calloc(1, sizeof *app);
     if (app) {
         settings_defaults(&app->ui.settings);
-    app->ui.settings.hero_run_mps = SET_RUN_MPS;
+        app->ui.settings.hero_pace.run_mps = SET_RUN_MPS;
         app->ui.settings.fullscreen = false;
     }
     return app;

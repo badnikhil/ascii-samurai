@@ -35,6 +35,7 @@ static void step(Fencer *f);
 static void press(Fencer *f, Action key);
 static void wait_steps(Fencer *f, int32_t steps);
 static void walk(Fencer *f, bool runs);
+static void tap(Fencer *f, Vec2 way);
 static bool come_to(Fencer *f, SwordMoveId move);
 static Cut watch_cut(Fencer *f);
 static void check_cut(const Cut *cut);
@@ -72,14 +73,16 @@ TEST_F(Fencer, runner_cuts_without_slowing_down) {
     const float before_mps = fixture->sim.world.ents[0].vel.x;
     press(fixture, ACT_ATTACK);
     CHECK_INT(sword_of(fixture)->move, MOVE_RUNNING_CUT);
-    int32_t strides = 0;
+    int32_t steps = 0;
     for (int32_t i = 0; i < SIM_HZ / 2; i++) {
-        const bool was_planted = fixture->sim.gait.foot[SIDE_LEFT].planted;
+        const Foot *foot = fixture->sim.gait.foot;
+        const bool was_down[] = { foot[SIDE_LEFT].planted, foot[SIDE_RIGHT].planted };
         step(fixture);
-        strides += !was_planted && fixture->sim.gait.foot[SIDE_LEFT].planted;
+        steps += !was_down[SIDE_LEFT] && foot[SIDE_LEFT].planted;
+        steps += !was_down[SIDE_RIGHT] && foot[SIDE_RIGHT].planted;
         CHECK(fixture->sim.world.ents[0].vel.x > before_mps - 0.01f);
     }
-    CHECK(strides >= 1);
+    CHECK(steps >= 1);
 }
 
 /* the tip starts from rest, gets as fast as that of a trained fencer and comes to rest */
@@ -312,6 +315,32 @@ TEST_F(Fencer, step_into_a_cut_is_as_long_with_the_run_key_held) {
     CHECK(step_m > 0.1f && step_m < 0.35f);
 }
 
+/* A tap is a step of its own, begun or not when the key of the cut goes down: both together are one
+ * step, and she sets off only once. */
+TEST_F(Fencer, tap_ahead_and_the_step_into_a_cut_are_one_step) {
+    press(fixture, ACT_ATTACK);
+    wait_steps(fixture, 3);
+    tap(fixture, (Vec2){ 1, 0 });
+    const Entity *her = &fixture->sim.world.ents[0];
+    bool slows = false;
+    for (int32_t i = 0; i < SIM_HZ; i++) {
+        const float before_mps = her->vel.x;
+        step(fixture);
+        CHECK(!slows || her->vel.x <= before_mps);
+        slows = her->vel.x < before_mps;
+    }
+    CHECK(her->pos.x - START_M > 0.2f && her->pos.x - START_M < 0.35f);
+}
+
+TEST_F(Fencer, tap_behind_her_turns_her_on_the_spot_in_a_cut) {
+    press(fixture, ACT_ATTACK);
+    wait_steps(fixture, 3);
+    tap(fixture, (Vec2){ -1, 0 });
+    wait_steps(fixture, SIM_HZ);
+    CHECK_NEAR(cosf(fixture->sim.gait.heading_rad), -1, 0.01);
+    CHECK_NEAR(fixture->sim.world.ents[0].pos.x, START_M, 0.05);
+}
+
 TEST_F(Fencer, no_step_into_a_cut_without_ground_under_her) {
     press(fixture, ACT_JUMP);
     wait_steps(fixture, 3);
@@ -431,6 +460,12 @@ static void wait_steps(Fencer *f, int32_t steps) {
 static void walk(Fencer *f, bool runs) {
     f->in.move = (Vec2){ 1, 0 };
     f->in.held[ACT_RUN] = runs;
+}
+
+static void tap(Fencer *f, Vec2 way) {
+    f->in.move = way;
+    wait_steps(f, 5);
+    f->in.move = (Vec2){ 0, 0 };
 }
 
 /* two seconds are more than any move takes */

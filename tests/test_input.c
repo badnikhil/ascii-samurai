@@ -29,7 +29,7 @@
 #define CHARGE_STEPS 30
 #define PENDING_TAPS_KEPT 2 /* MAX_PENDING_EDGES / 2 in input.c */
 #define WALK_STEPS SIM_HZ
-#define WALKED_AT_LEAST_M 1.0f
+#define WALKED_AT_LEAST_M 0.7f /* the foot of the hill slows her */
 
 typedef struct {
     double time_s;
@@ -603,13 +603,13 @@ static void default_keys_teardown(DefaultKeys *fixture) {
     input_destroy(fixture->state);
 }
 
-/* holds `key` for a second of steps; returns how far the marker moved */
+/* holds `key` for a second of steps and waits until she stands; returns how far she came */
 static Vec3 marker_walk(Scene *scene, InputState *state, Key key) {
     const Vec3 from = scene->sim.world.ents[scene->marker].pos;
     input_key_down(state, key);
     scene_run_steps(scene, state, WALK_STEPS);
     input_key_up(state, key);
-    take_step(state);
+    scene_run_steps(scene, state, WALK_STEPS);
     const Vec3 to = scene->sim.world.ents[scene->marker].pos;
     return (Vec3){ to.x - from.x, to.y - from.y, to.z - from.z };
 }

@@ -7,7 +7,7 @@
 #include "timestep.h"
 #include "view_grounds.h"
 
-#define RUN_MPS 6.0f
+#define RUN_MPS HERO_RUN_MPS
 #define FAR_BELOW_M (-1000.0f)
 #define FOLLOW_PER_S 6.0f /* the follow spring; 1 % of the way is left after 1.1 s */
 #define GROUND_PER_S 4.0f
@@ -18,6 +18,7 @@
 #define SCREEN_H_M (SCREEN_H_C / CPM)
 #define LOOK_AHEAD 0.1f
 #define LONG_STEPS (3 * SIM_HZ)
+#define STEADY_STEPS (8 * SIM_HZ) /* until she runs at her full speed, to a millimetre a second */
 #define EPS_M 1e-3f
 #define SCREEN_COLS 320
 #define SCREEN_ROWS 90
@@ -153,8 +154,9 @@ TEST(steady_climb_keeps_her_on_her_row) {
     CHECK_NEAR(ahead_of_her(&w).z, 0, 0.05f);
 }
 
-/* Ground that rises and falls 0.4 m every 4 m. A run meets it 1.5 times a second; a critically
- * damped spring passes 1 / (1 + (2 pi 1.5 / w)^2) of that. */
+/* Ground that rises and falls 0.4 m every 4 m. A run meets it f = 1.1 times a second; a critically
+ * damped spring passes 1 / (1 + (2 pi f / w)^2) of the wave in the zigzag, which is 8 / pi^2 of it.
+ */
 TEST(bumps_pass_under_a_level_camera) {
     static Sim bumps;
     ground_level(&bumps, 0);
@@ -170,7 +172,7 @@ TEST(bumps_pass_under_a_level_camera) {
         highest_m = fmaxf(highest_m, seen_by(&w).look_at.z);
     }
     float ratio = TAU_F * RUN_MPS / 4 / GROUND_PER_S;
-    CHECK_NEAR(highest_m, 0.4f / (1 + ratio * ratio), 0.015f); /* the ground is zigzag, not sine */
+    CHECK_NEAR(highest_m, 0.4f * 8 / (PI_F * PI_F) / (1 + ratio * ratio), 0.005f);
 }
 
 /* over a 100 m cliff and back: a fifth of the picture off her row at most */
@@ -272,19 +274,19 @@ TEST_F(Play, picture_moves_evenly_from_frame_to_frame) {
     }
 }
 
-/* up and down a slope of 1 in the side view: the ground's spring moves the picture */
+/* up and down a slope of 0.25 in the side view: the ground's spring moves the picture */
 TEST_F(Play, picture_moves_evenly_on_a_slope) {
     Terrain *t = &fixture->scene.sim.terrain;
     for (int32_t i = 0; i < t->posts_x * t->posts_y; i++) {
-        t->height[i] = clampf((float)(i % t->posts_x) - 50, 0, 8);
+        t->height[i] = clampf(((float)(i % t->posts_x) - 50) / 4, 0, 2);
     }
     terrain_update_height_bounds(t);
     fixture->scene.view = VIEW_SIDE;
     play(fixture, 2 * LONG_STEPS);
     fixture->input.held[ACT_RUN] = true;
     fixture->input.move = (Vec2){ 1, 0 };
-    CHECK(show(fixture, 3).jerk_px < MAX_JERK_PX);
-    CHECK(fixture->scene.sim.world.ents[fixture->scene.marker].pos.z > 7);
+    CHECK(show(fixture, 5).jerk_px < MAX_JERK_PX);
+    CHECK_NEAR(fixture->scene.sim.world.ents[fixture->scene.marker].pos.z, 2, 0.01);
     fixture->input.move = (Vec2){ -1, 0 };
     CHECK(show(fixture, 3).jerk_px < MAX_JERK_PX);
 }
@@ -312,7 +314,7 @@ TEST_F(Play, zoom_moves_a_little_in_every_frame_also_when_z_interrupts_it) {
 TEST_F(Play, view_switch_leaves_her_where_she_is_and_then_glides_to_her_row) {
     fixture->input.move = (Vec2){ 1, 0 };
     fixture->input.held[ACT_RUN] = true;
-    play(fixture, LONG_STEPS);
+    play(fixture, STEADY_STEPS);
     OnScreen before = hero_on_screen(fixture, 1);
     press(fixture, ACT_VIEW);
     CHECK_INT(fixture->scene.view, VIEW_SIDE);
@@ -443,7 +445,7 @@ static OnScreen hero_on_screen(Play *p, float alpha) {
 static void check_stands_still_on_the_screen(Play *p, Vec2 direction) {
     p->input.move = direction;
     p->input.held[ACT_RUN] = true;
-    play(p, LONG_STEPS);
+    play(p, STEADY_STEPS);
     OnScreen first = hero_on_screen(p, 0);
     for (int32_t frame = 0; frame < 48; frame++) {
         float at_step = (float)frame * SIM_HZ / 144;
