@@ -4,6 +4,7 @@
 
 #include <math.h>
 
+#include "hero_body.h"
 #include "scene.h"
 #include "view_shadows.h"
 
@@ -23,13 +24,14 @@ static bool standing_setup(Standing *fixture);
 static void standing_teardown(Standing *fixture);
 static const Shadows *cast_at(Standing *fixture, int32_t day, float hour);
 static int32_t shapes_in(const Shadows *shadows);
+static int32_t parts_of_her(void);
 
 FIXTURE(Standing, standing_setup, standing_teardown)
 
 TEST_F(Standing, her_body_casts_from_the_soles_to_the_crown) {
     const Shadows *shadows = cast_at(fixture, SOLSTICE_DAY, 9);
     const float ground_m = shadows->focus.z;
-    CHECK(shadows->hero_count > 30);
+    CHECK_INT(shadows->hero_count, parts_of_her());
     CHECK_INT(shadows->hero_count, shadows->count); /* scene flat has nothing else */
     float lowest_m = INFINITY, highest_m = -INFINITY;
     for (int32_t i = 0; i < shadows->hero_count; i++) {
@@ -102,4 +104,19 @@ static const Shadows *cast_at(Standing *fixture, int32_t day, float hour) {
 
 static int32_t shapes_in(const Shadows *shadows) {
     return shadows->on ? shadows->count - shadows->hero_count : -1;
+}
+
+/* the whole table, both sides */
+static int32_t parts_of_her(void) {
+    int32_t parts = 0;
+    for (int32_t i = 0; i < BODY_ROD_COUNT; i++) {
+        parts += body_sides(BODY_RODS[i].twice);
+    }
+    for (int32_t i = 0; i < BODY_OVAL_COUNT; i++) {
+        parts += body_sides(BODY_OVALS[i].twice);
+    }
+    for (int32_t i = 0; i < BODY_STACK_COUNT; i++) {
+        parts += BODY_STACKS[i].count;
+    }
+    return parts;
 }
