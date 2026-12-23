@@ -5,7 +5,8 @@ const int RAMP_CLOTH[13] = int[](26, 27, 94, 11, 29, 28, 67, 90, 83, 51, 24, 46,
 const int RAMP_FOLDS[13] = int[](26, 27, 92, 1, 73, 76, 15, 41, 42, 17, 40, 55, 45);
 //                         .   '   -   :   ~   =   c   o   v   x   S   8   #
 const int RAMP_SKIN[13] = int[](14, 7, 13, 26, 94, 29, 67, 79, 86, 88, 51, 24, 3);
-const int RAMP_GROUND[13] = int[](14, 7, 13, 12, 26, 94, 27, 29, 11, 28, 90, 83, 3);
+//                          .   :   ;   ~   +   =   <   c   v   z   s   x   S
+const int RAMP_GROUND[13] = int[](14, 26, 27, 94, 11, 29, 28, 67, 86, 90, 83, 88, 51);
 
 float ramp_at(int ramp, int i) {
     if (ramp == 0) return float(RAMP_CLOTH[i]);

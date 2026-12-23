@@ -65,7 +65,7 @@ typedef struct {
     int32_t samples;    /* per pixel */
     float blades, wide; /* how many of the blades of grass, and how much wider these are */
 } LookWork;
-static const LookWork FULL = { 4, 1, 1 }, LIGHT = { 2, 0.45f, 1.35f };
+static const LookWork FULL = { 4, 1, 1 }, LIGHT = { 2, 0.36f, 1.45f };
 
 typedef enum { PASS_PICTURE, PASS_SHADOW_NEAR, PASS_SHADOW_FAR, PASS_OUTLINE } LookPass;
 
