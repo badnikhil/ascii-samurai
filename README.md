@@ -227,8 +227,9 @@ what the simulation does at that moment; there are no recordings.
   are those of the screen.
 - **Grass**: as loud as its tips are fast, from gusts and from her own legs. Long grass sounds lower, dry winter
   grass louder, wet grass quieter.
-- **Steps**: one heel and one ball for every foot that lands, as hard as she comes down on it, on soil, grass, sand,
-  wet sand, stone, pebbles, wood or water. Feet that slide scrape.
+- **Steps**: every foot that lands, as hard as she comes down on it, on soil, grass, sand, wet sand, stone, pebbles,
+  wood or water. Walking it is a heel and then a ball, running mostly the whole sole at once. Where a slope is too
+  steep to hold her, her feet scrape.
 
 `sound=0` in `settings.cfg` or the settings screen switches it off, `volume=0` to `100` sets how loud (70). It fades
 out in the pause and while another window has the keyboard. Without a sound card the game says so once and goes on.

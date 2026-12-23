@@ -1,7 +1,8 @@
-/* footsteps: the sound of her feet. Each time a foot of the gait comes down there is one sound of
- * its heel, and one of its ball when the sole lies flat; where the ground cannot hold her feet they
- * scrape. How hard: the mass that a foot stops, and how fast her body comes down on it. Of what
- * sort: what is under it, and the grass on that. */
+/* footsteps: the sound of her feet. Each time a foot of the gait comes down there is one sound: of
+ * its heel, and then a second one of its ball as the sole lies flat, or of the whole sole at once,
+ * as mostly when she runs. Where a slope is too steep to hold her they scrape. How hard: the mass
+ * that a foot stops, and how fast her body comes down on it. Of what sort: what is under it, and
+ * the grass on that. */
 #ifndef FOOTSTEPS_H
 #define FOOTSTEPS_H
 #include "ears.h"

@@ -13,14 +13,18 @@
 /* beds and filters are worked out anew so often; in between the levels glide */
 #define TICK_SAMPLES 64
 #define TICK_S (TICK_SAMPLES * DT_S)
-#define BED_GLIDE_S 0.04f       /* two steps of the simulation: no step is heard */
-#define FADE_S 0.12f            /* of the whole, for pause, focus and volume */
-#define SILENT_PA 2e-6f         /* a tenth of the faintest sound that anybody hears */
+#define BED_GLIDE_S 0.04f   /* two steps of the simulation: no step is heard */
+#define FADE_S 0.12f        /* of the whole, for pause, focus and volume */
+#define SILENT_PA 2e-6f     /* a tenth of the faintest sound that anybody hears */
+#define VOICE_ENDS_PA 1e-4f /* 14 dB, 16 dB under the still air that is always heard */
+#define CUT_FADE_S 0.003f   /* a voice that gives way does not click */
+#define LOUDNESS_ENDS 1e-6f
 #define LIMIT_FROM 0.5f         /* of a full sample: up to here nothing is bent */
 #define UNIFORM_RMS 0.57735027f /* of a uniform number between -1 and 1 */
 
 static void take_posts(Sound *sound);
 static void start_strike(Sound *sound, const SoundStrike *strike);
+static SoundVoice *free_voice(Sound *sound);
 static void glide_bed(Sound *sound, int32_t kind);
 static void flutter(Sound *sound, int32_t kind);
 static void mix_beds(Sound *sound, float ears[SOUND_CHANNELS]);
@@ -35,6 +39,7 @@ static float limited(float sample);
 void sound_init(Sound *sound, uint32_t seed) {
     memset(sound, 0, sizeof *sound);
     rng_seed(&sound->rng, seed);
+    sound->cut_keeps = kept_per_sample(CUT_FADE_S);
 }
 
 bool sound_post(Sound *sound, const SoundStep *step) {
@@ -67,6 +72,9 @@ void sound_mix(Sound *sound, float *out_stereo, int32_t frames) {
         mix_beds(sound, ears);
         mix_voices(sound, ears);
         sound->loudness += (sound->wanted_loudness - sound->loudness) * fades;
+        if (sound->wanted_loudness == 0 && sound->loudness < LOUDNESS_ENDS) {
+            sound->loudness = 0;
+        }
         for (int32_t ear = 0; ear < SOUND_CHANNELS; ear++) {
             *out_stereo++ = limited(ears[ear] / FULL_SCALE_PA) * sound->loudness;
         }
@@ -87,14 +95,7 @@ static void take_posts(Sound *sound) {
 }
 
 static void start_strike(Sound *sound, const SoundStrike *strike) {
-    SoundVoice *voice = NULL;
-    for (int32_t i = 0; i < SOUND_VOICES && !voice; i++) {
-        voice = sound->voice[i].active ? NULL : &sound->voice[i];
-    }
-    if (!voice) {
-        sound->dropped_strikes++;
-        return;
-    }
+    SoundVoice *voice = free_voice(sound);
     const float turn = TAU_F * strike->tone_hz * DT_S;
     const float keeps = kept_per_sample(strike->tone_fade_s);
     *voice = (SoundVoice){ .active = true,
@@ -108,7 +109,25 @@ static void start_strike(Sound *sound, const SoundStrike *strike) {
                            .noise_keeps = kept_per_sample(strike->noise_fade_s),
                            .filter = filter_of(strike->noise),
                            .air_share = strike->air_hz > 0 ? share_per_sample(strike->air_hz) : 1,
-                           .gain = strike->gain };
+                           .gain = strike->gain,
+                           .heard_pa = (fabsf(strike->tone_pa) + strike->noise_pa) *
+                                       fmaxf(strike->gain.left, strike->gain.right) };
+}
+
+/* one that is over, else the weakest: what has just happened is always heard */
+static SoundVoice *free_voice(Sound *sound) {
+    SoundVoice *weakest = &sound->voice[0];
+    for (int32_t i = 0; i < SOUND_VOICES; i++) {
+        SoundVoice *voice = &sound->voice[i];
+        if (!voice->active) {
+            return voice;
+        }
+        weakest = voice->heard_pa < weakest->heard_pa ? voice : weakest;
+    }
+    sound->cut[0] += weakest->air * weakest->gain.left;
+    sound->cut[1] += weakest->air * weakest->gain.right;
+    sound->cut_voices++;
+    return weakest;
 }
 
 /* A bed that was silent takes its colour at once: there is nothing to glide from. */
@@ -149,6 +168,10 @@ static void mix_beds(Sound *sound, float ears[SOUND_CHANNELS]) {
 }
 
 static void mix_voices(Sound *sound, float ears[SOUND_CHANNELS]) {
+    for (int32_t ear = 0; ear < SOUND_CHANNELS; ear++) {
+        ears[ear] += sound->cut[ear];
+        sound->cut[ear] *= sound->cut_keeps;
+    }
     for (int32_t i = 0; i < SOUND_VOICES; i++) {
         SoundVoice *voice = &sound->voice[i];
         if (!voice->active) {
@@ -173,7 +196,9 @@ static float next_of_voice(SoundVoice *voice, Rng *rng) {
     const float noise = filtered_grain(&voice->filter, rng, &voice->low, &voice->high);
     const float sample = (1 - voice->missing) * (y + voice->noise_pa * noise);
     voice->air += (sample - voice->air) * voice->air_share;
-    voice->active = fabsf(x) + fabsf(y) + voice->noise_pa > SILENT_PA;
+    voice->heard_pa =
+        (fabsf(x) + fabsf(y) + voice->noise_pa) * fmaxf(voice->gain.left, voice->gain.right);
+    voice->active = voice->heard_pa > VOICE_ENDS_PA;
     return voice->air;
 }
 

@@ -20,7 +20,7 @@
 #define S_PER_NS 1e-9
 #define PAD_AXIS_FULL 32767.0f
 #define DISPLAY_HZ_FALLBACK 60
-#define SOUND_BLOCK_FRAMES 512 /* 11 ms: what a step is late at most */
+#define SOUND_BLOCK_FRAMES 512 /* 11 ms; the buffers of SDL and the sound server come on top */
 #define PRIME_OFFLOAD_VAR "__NV_PRIME_RENDER_OFFLOAD"
 #define PRIME_VENDOR_VAR "__GLX_VENDOR_LIBRARY_NAME"
 

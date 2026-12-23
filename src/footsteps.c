@@ -3,7 +3,8 @@
 #include "physics_constants.h"
 
 /* The part of her mass that stops with the foot when the heel comes down first, and when the ball
- * does: 6.8 and 1.7 % (Lieberman et al. 2010, Nature 463:531). */
+ * does: 6.8 and 1.7 % (Lieberman et al. 2010, Nature 463:531). A runner's foot that lands flat gets
+ * that of the heel: an assumption, it is somewhere between the two. */
 #define HEEL_MASS_SHARE 0.068f
 #define BALL_MASS_SHARE 0.017f
 /* the levels of the table hold for a heel that is landed on this fast: a walk's */
@@ -28,7 +29,6 @@
 #define SCRAPE_FROM_MPS 0.3f
 #define SCRAPE_TABLE_MPS 1.0f /* the levels of the table hold for a foot that slides this fast */
 #define SCRAPE_MAX_MPS 5.0f
-#define GRIP_USED_UP 0.98f
 
 typedef struct { /* what a walker's heel sounds like at 1 m */
     float tone_hz, tone_fade_s, tone_db;
@@ -72,7 +72,7 @@ static SoundStrike strike_of(Footsteps *steps, const StepSound *sound, float har
 static float varied(Footsteps *steps, float by);
 static void hear_scraping(Footsteps *steps, const Sim *sim, PavedAt paved_at, const Ears *ears,
                           SoundStep *out);
-static bool her_feet_slip(const Sim *sim, const HeroMotion *motion);
+static float slides_mps(const Sim *sim, const HeroMotion *motion);
 static float pascals(float level_db);
 
 void footsteps_init(Footsteps *steps, const Sim *sim) {
@@ -178,19 +178,23 @@ static float varied(Footsteps *steps, float by) {
     return 1 + rng_range(&steps->rng, -by, by);
 }
 
-/* A row of short scrapes that run into each other, each a little different: a foot that slips
- * catches and lets go. */
+/* Only where she is carried down a slope that does not hold her: braking and turning her feet stay
+ * where the gait put them. A row of short scrapes that run into each other, each a little
+ * different: a foot that slips catches and lets go. */
 static void hear_scraping(Footsteps *steps, const Sim *sim, PavedAt paved_at, const Ears *ears,
                           SoundStep *out) {
     const HeroMotion motion = sim_hero_motion(sim);
-    const float speed_mps = vec2_len((Vec2){ motion.vel.x, motion.vel.y });
+    const Foot *foot = sim->gait.foot;
+    const float speed_mps = slides_mps(sim, &motion);
     steps->scrape_in_steps -= steps->scrape_in_steps > 0;
-    if (steps->scrape_in_steps > 0 || speed_mps < SCRAPE_FROM_MPS || !her_feet_slip(sim, &motion)) {
+    if (steps->scrape_in_steps > 0 || speed_mps < SCRAPE_FROM_MPS ||
+        !(foot[SIDE_LEFT].planted || foot[SIDE_RIGHT].planted)) {
         return;
     }
+    const Vec3 at = foot[foot[SIDE_LEFT].planted ? SIDE_LEFT : SIDE_RIGHT].sole;
     steps->scrape_in_steps = SCRAPE_EVERY_STEPS;
     const Tread tread =
-        tread_at(sim, paved_at, motion.pos, fminf(speed_mps, SCRAPE_MAX_MPS) / SCRAPE_TABLE_MPS);
+        tread_at(sim, paved_at, at, fminf(speed_mps, SCRAPE_MAX_MPS) / SCRAPE_TABLE_MPS);
     const int32_t first = out->strike_count;
     add_tread(steps, &tread, ears, out);
     for (int32_t i = first; i < out->strike_count; i++) {
@@ -200,20 +204,16 @@ static void hear_scraping(Footsteps *steps, const Sim *sim, PavedAt paved_at, co
     }
 }
 
-/* All that the ground can hold is used up: what her feet push along it, to change her speed and
- * against the slope, is the whole friction. */
-static bool her_feet_slip(const Sim *sim, const HeroMotion *motion) {
-    if (!motion->grounded) {
-        return false;
-    }
+/* How fast she goes down a slope that is steeper than her feet hold, as in hero.c; else 0. The gait
+ * never moves a foot that is down, so her body has to tell how fast it slides. */
+static float slides_mps(const Sim *sim, const HeroMotion *motion) {
     const TerrainSample ground = terrain_sample(&sim->terrain, motion->pos.x, motion->pos.y);
     const Vec2 slope = { ground.slope_x, ground.slope_y };
-    const float upright_sq = 1 / (1 + vec2_dot(slope, slope));
-    const Vec2 push = vec2_add(motion->accel_mps2, vec2_scale(slope, GRAVITY_MPS2 * upright_sq));
-    const float rise = vec2_dot(slope, push);
-    const float effort = sqrtf(vec2_dot(push, push) + rise * rise);
-    const float grip = SURFACE_SHORT_GRASS.friction * GRAVITY_MPS2 * sqrtf(upright_sq);
-    return effort >= GRIP_USED_UP * grip;
+    const float steep = vec2_len(slope);
+    if (!motion->grounded || steep <= SURFACE_SHORT_GRASS.friction) {
+        return 0;
+    }
+    return -vec2_dot((Vec2){ motion->vel.x, motion->vel.y }, slope) / steep;
 }
 
 static float pascals(float level_db) {
