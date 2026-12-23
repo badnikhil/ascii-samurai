@@ -42,7 +42,7 @@ static const float TAIL_RADIUS[][2] = {
     { 0, 0.0150f }, { 0.08f, 0.0190f }, { 0.25f, 0.0270f }, { 0.45f, 0.0275f }, { 0.7f, 0.0190f },
     { 0.9f, 0.0080f }, { 1, 0.0008f },
 };
-/* strands beside it: which way off its middle, degrees; how far at the end; where that is; radius */
+/* strands beside it: which way off its middle, degrees; how far; where it ends; radius */
 static const float STRAND[STRANDS][4] = {
     { 20, 0.030f, 1.00f, 0.0100f }, { 95, 0.040f, 0.90f, 0.0105f }, { 165, 0.034f, 0.96f, 0.0100f },
     { 235, 0.026f, 0.84f, 0.0110f }, { 305, 0.038f, 0.93f, 0.0105f },

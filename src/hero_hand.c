@@ -12,8 +12,8 @@
 #define FINGERS 4 /* without the thumb */
 
 /* In the hand: along it from the wrist, towards the thumb, out of the palm. A woman's hand of
- * 178 mm (0.108 of the stature) and 75 mm broad; the means of 2208 women are 180.5 and 79.4 (US Army
- * survey of 1988). How long palm and fingers are is a share of that by eye. */
+ * 178 mm (0.108 of the stature) and 75 mm broad; the means of 2208 women are 180.5 and 79.4 (US
+ * Army survey of 1988). How long palm and fingers are is a share of that by eye. */
 /* clang-format off */
 /* along, half its breadth and thickness, the middle towards the thumb and the palm */
 static const float PALM[][5] = {

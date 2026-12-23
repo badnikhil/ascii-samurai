@@ -18,8 +18,9 @@
 #define KNOT_ROWS 8
 
 /* clang-format off */
-/* The robe over her body, chosen by eye and measured afterwards: 0.82 m round the breast, 0.60 round
- * the waist; the hips (HIPS in hero_drape.c) have 0.90. The small of the back lies further forward than the shoulder blades and the seat.
+/* The robe over her body, chosen by eye and measured afterwards: 0.82 m round the breast, 0.60
+ * round the waist; the hips (HIPS in hero_drape.c) have 0.90. The small of the back lies further
+ * forward than the shoulder blades and the seat.
  * up, half breadth, front, back */
 static const float BODY[][4] = {
     { 0.535f, 0.0480f, 0.0340f, 0.0580f }, { 0.515f, 0.0560f, 0.0430f, 0.0650f },
