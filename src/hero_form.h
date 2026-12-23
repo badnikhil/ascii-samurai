@@ -1,11 +1,11 @@
 /* hero_form: her shapes, cut once and put on her in every picture. A form is a net of points with
- * normals, surface coordinates and the weave that its letters are laid by, all worked out when it
- * is cut; a picture only moves the points, and the letters stay where they are in the cloth. What
+ * normals, surface coordinates and the weave that its letters are laid by (her.glsl), all worked out
+ * when it is cut; a picture only moves the points, and the letters stay where they are. What
  * is rigid goes with one frame, what bends at a joint lies between two, cloth and fingers bring
  * their points along.
  *
- * Forms are put on in the order they were cut in, all of them, in every picture: so a letter keeps
- * its number and its seed for good, and never jumps. */
+ * Forms are put on in the order they were cut in, all of them, in every picture: so a form
+ * keeps its number (MeshVertex.part) for good, and with it the signs on it. */
 #ifndef HERO_FORM_H
 #define HERO_FORM_H
 #include <stdbool.h>

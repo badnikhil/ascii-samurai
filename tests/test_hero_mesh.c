@@ -288,6 +288,42 @@ TEST_F(Studio, the_weave_of_her_clothes_never_changes) {
     free(first);
 }
 
+/* Only her hands are bare; and each part has its own number, which her outlines are drawn by. */
+TEST_F(Studio, only_her_hands_are_skin_and_each_part_has_its_number) {
+    CHECK_INT(fixture->part_count, PART_COUNT);
+    for (int32_t nth = 0; nth < fixture->part_count; nth++) {
+        const Part *part = &fixture->part[nth];
+        const bool is_hand = nth >= PART_HAND && nth < PART_HAND + 2 * PARTS_OF_A_HAND;
+        int32_t skin = 0, other_number = 0;
+        for (int32_t i = part->first_vertex; i < part->first_vertex + part->vertices; i++) {
+            skin += fixture->mesh.vertices[i].stuff == STUFF_SKIN;
+            other_number += fixture->mesh.vertices[i].part != nth + 1;
+        }
+        CHECK_INT(skin, is_hand ? part->vertices : 0);
+        CHECK_INT(other_number, 0);
+    }
+}
+
+/* across from 0 to 1, and down in metres: without it she has no letters */
+TEST_F(Studio, the_weave_spans_every_part) {
+    for (int32_t nth = 0; nth < fixture->part_count; nth++) {
+        const Part *part = &fixture->part[nth];
+        const uint32_t *index = fixture->mesh.indices + part->first_index;
+        const int32_t cols = (int32_t)(index[1] - index[0]);
+        const MeshVertex *v = fixture->mesh.vertices + part->first_vertex;
+        float left = 1, right = 0;
+        int32_t upwards = 0;
+        for (int32_t i = 0; i < part->vertices; i++) {
+            left = fminf(left, v[i].weave.x);
+            right = fmaxf(right, v[i].weave.x);
+            upwards += i >= cols && v[i].weave.y < v[i - cols].weave.y;
+        }
+        CHECK(left < 0.01f && right > 0.99f);
+        CHECK_INT(upwards, 0);
+        CHECK(v[part->vertices - 1].weave.y > 0);
+    }
+}
+
 /* how far from `from` along `way` the part is met; a large number where it is not */
 static float met_at_m(const Studio *s, int32_t nth, Vec3 from, Vec3 way) {
     const SolidMesh *m = &s->mesh;
