@@ -76,6 +76,10 @@ void hero_stand_still(Hero *hero) {
                     .bow_to = hero->bow_to };
 }
 
+void hero_take_step(Hero *hero, Vec2 way) {
+    hero->called = way;
+}
+
 void hero_step_control(Hero *hero, Entity *body, const Input *in, const HeroFooting *footing) {
     const float dt_s = footing->dt_s;
     const Foothold foothold = foothold_at(body, footing);
@@ -117,11 +121,12 @@ HeroMotion hero_motion(const Hero *hero, const Entity *body) {
 uint32_t hero_hash(const Hero *hero) {
     const float state[] = { hero->pace.walk_mps, hero->pace.run_mps, hero->pace.sprint_mps,
                             hero->run_again_s,   hero->key.x,        hero->key.y,
-                            hero->step_to.x,     hero->step_to.y,    hero->walked_m,
-                            hero->bow_to.x,      hero->bow_to.y,     hero->vel_mps.x,
-                            hero->vel_mps.y,     hero->accel_mps2.x, hero->accel_mps2.y,
-                            hero->facing_rad,    hero->heading_rad,  hero->turn_radps };
-    const uint8_t flags = (uint8_t)(hero->sprints | hero->bows << 1);
+                            hero->step_to.x,     hero->step_to.y,    hero->step_m,
+                            hero->walked_m,      hero->bow_to.x,     hero->bow_to.y,
+                            hero->vel_mps.x,     hero->vel_mps.y,    hero->accel_mps2.x,
+                            hero->accel_mps2.y,  hero->facing_rad,   hero->heading_rad,
+                            hero->turn_radps };
+    const uint8_t flags = (uint8_t)(hero->sprints | hero->bows << 1 | hero->faces_on << 2);
     return fnv1a_bytes(fnv1a_bytes(FNV1A_OFFSET_BASIS, state, sizeof state), &flags, sizeof flags);
 }
 
@@ -157,17 +162,29 @@ static Vec2 velocity_wanted(Hero *hero, const Input *in, const Foothold *foothol
 /* The key's, or without one that of the step she has begun, until she has to stop for its end.
  * Where something bars it the step is over at once. */
 static Vec2 way_wanted(Hero *hero, const Input *in) {
+    const Vec2 called = hero->called;
+    hero->called = (Vec2){ 0, 0 };
     if (vec2_dot(in->move, in->move) > 0) {
         if (in->move.x != hero->key.x || in->move.y != hero->key.y) {
             hero->step_to = is_behind(hero, in->move) ? (Vec2){ 0, 0 } : vec2_norm(in->move);
+            hero->step_m = STEP_M;
+            hero->faces_on = false;
         }
         hero->key = in->move;
         return in->move;
     }
     hero->key = in->move;
+    if (vec2_dot(called, called) > 0) {
+        hero->step_to = vec2_norm(called);
+        hero->step_m = vec2_len(called);
+        hero->faces_on = true;
+        hero->walked_m = 0;
+        return hero->step_to;
+    }
     const float speed_mps = vec2_len(hero->vel_mps);
-    if (hero->walked_m + stopping_way_m(speed_mps) >= STEP_M || speed_mps < BLOCKED_MPS) {
+    if (hero->walked_m + stopping_way_m(speed_mps) >= hero->step_m || speed_mps < BLOCKED_MPS) {
         hero->step_to = (Vec2){ 0, 0 };
+        hero->faces_on = false;
     }
     return hero->step_to;
 }
@@ -191,7 +208,7 @@ static float pace_wanted(Hero *hero, const Input *in, float dt_s) {
         hero->sprints = hero->run_again_s > 0;
         hero->run_again_s = SPRINT_TAP_S;
     }
-    if (!in->held[ACT_RUN]) {
+    if (!in->held[ACT_RUN] || hero->faces_on) {
         return pace->walk_mps;
     }
     return hero->sprints ? fmaxf(pace->run_mps, pace->sprint_mps) : pace->run_mps;
@@ -272,7 +289,7 @@ static float left_of(float gap, Closing how, float dt_s) {
  * her feet already go there; without a key she ends the turn she is in. */
 static void turn(Hero *hero, Vec2 vel, Vec2 wanted, float dt_s) {
     const Vec2 face = vec2_len(vel) > FACE_KEY_MPS ? vel : wanted;
-    if (vec2_dot(face, face) > 0) {
+    if (vec2_dot(face, face) > 0 && !hero->faces_on) {
         hero->facing_rad = atan2f(face.y, face.x);
     }
     float gap_rad = remainderf(hero->facing_rad - hero->heading_rad, TAU_F);

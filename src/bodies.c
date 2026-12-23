@@ -154,7 +154,8 @@ int32_t bodies_proxies(const Bodies *b, BodyProxy *out, int32_t max, BodyId with
 }
 
 /* the order of the awake and free lists too: it decides the order of the impacts and which slot
- * the next body gets; and what each contact carried. Not prev_*: only drawing reads it. */
+ * the next body gets; and what each contact carried. Not prev_*: a step writes it before anything
+ * reads it. */
 uint32_t bodies_hash(const Bodies *b) {
     uint32_t hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, &b->capacity, sizeof b->capacity);
     hash = fnv1a_bytes(hash, &b->slot_end, sizeof b->slot_end);

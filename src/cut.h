@@ -11,7 +11,7 @@
  *         const GroundRect cells = ground_clip(grid, cut_sweep_ground_bounds(sweep));
  *         ... for each stem that stands in them, from its foot to its top:
  *         const CutHit hit = cut_sweep_hit_segment(sweep, foot, top);
- *         if (hit.is_hit && cut_claim(cut, joules_to_cut_it) > 0) {
+ *         if (hit.is_hit && cut_claim(cut, needs_j) >= needs_j) {
  *             ... it is cut hit.height_m above its foot
  *         }
  *     }
@@ -76,8 +76,9 @@ float blade_hasuji(const BladeWay *way, float share, float out);
 void cut_along(BladeCut *cut, const BladeWay *way);
 
 /* Takes up to `joules` out of the blade and returns what it got: less than asked, down to 0, when
- * the blade had no more. What is taken slows the blade from the next step on; when all is gone it
- * is stuck. */
+ * the blade had no more: then the thing is not cut through. What is taken slows the blade from the
+ * next step on. When all is gone it is stuck, or, slow as it is at both ends of a cut, where a step
+ * has 1 J of the 100 in its middle, the cut just ends. */
 float cut_claim(BladeCut *cut, float joules);
 
 /* every ground cell the sweep passes over; what leans in from further away is up to the caller */

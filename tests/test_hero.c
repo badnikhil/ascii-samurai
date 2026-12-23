@@ -670,16 +670,42 @@ TEST_F(Field, hero_put_elsewhere_stands_still_and_keeps_facing) {
     CHECK(she(fixture)->vel.y < HERO_RUN_MPS);
 }
 
+/* so far backwards, still facing the same way; with the run key held no faster */
+TEST_F(Walker, step_asked_of_her_is_so_long_and_does_not_turn_her) {
+    static const float LONG_M[] = { 0.25f, 0.6f };
+    for (int32_t i = 0; i < 2; i++) {
+        const float from = fixture->body.pos.x;
+        Input none = run_keys(0, 0);
+        hero_take_step(&fixture->hero, (Vec2){ -LONG_M[i], 0 });
+        for (int32_t k = 0; k < SIM_HZ; k++) {
+            step(fixture, &none, 1);
+            CHECK(speed(fixture) <= HERO_WALK_MPS);
+        }
+        CHECK_NEAR(from - fixture->body.pos.x, LONG_M[i], 0.02);
+        CHECK_NEAR(fixture->hero.facing_rad, 0, 0);
+        CHECK_NEAR(speed(fixture), 0, 0);
+    }
+}
+
+TEST_F(Walker, key_goes_before_a_step_asked_of_her) {
+    Input north = keys(0, 1);
+    hero_take_step(&fixture->hero, (Vec2){ -0.6f, 0 });
+    step(fixture, &north, 30);
+    CHECK_NEAR(fixture->body.pos.x, MIDDLE_M, 0);
+    CHECK_NEAR(fixture->hero.facing_rad, PI_F / 2, 1e-5);
+}
+
 /* every field that a later step reads */
 TEST(hero_hash_sees_every_part_of_her) {
     Hero hero;
     hero_init(&hero);
     float *const parts[] = { &hero.pace.walk_mps, &hero.pace.run_mps, &hero.pace.sprint_mps,
                              &hero.run_again_s,   &hero.key.x,        &hero.key.y,
-                             &hero.step_to.x,     &hero.step_to.y,    &hero.walked_m,
-                             &hero.bow_to.x,      &hero.bow_to.y,     &hero.vel_mps.x,
-                             &hero.vel_mps.y,     &hero.accel_mps2.x, &hero.accel_mps2.y,
-                             &hero.facing_rad,    &hero.heading_rad,  &hero.turn_radps };
+                             &hero.step_to.x,     &hero.step_to.y,    &hero.step_m,
+                             &hero.walked_m,      &hero.bow_to.x,     &hero.bow_to.y,
+                             &hero.vel_mps.x,     &hero.vel_mps.y,    &hero.accel_mps2.x,
+                             &hero.accel_mps2.y,  &hero.facing_rad,   &hero.heading_rad,
+                             &hero.turn_radps };
     uint32_t hash = hero_hash(&hero);
     for (size_t i = 0; i < sizeof parts / sizeof parts[0]; i++) {
         *parts[i] += 1;
@@ -690,6 +716,9 @@ TEST(hero_hash_sees_every_part_of_her) {
     CHECK(hero_hash(&hero) != hash);
     hash = hero_hash(&hero);
     hero.bows = true;
+    CHECK(hero_hash(&hero) != hash);
+    hash = hero_hash(&hero);
+    hero.faces_on = true;
     CHECK(hero_hash(&hero) != hash);
 }
 

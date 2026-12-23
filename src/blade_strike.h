@@ -39,4 +39,7 @@ typedef struct {
  * out. */
 BladeStrike blade_strike(const BladeWay *way, ColliderId inside, const Colliders *colliders,
                          Bodies *bodies);
+/* from the blade to the nearest solid thing, below 0 when it is in one. Only what stands no further
+ * from the middle of the blade than its ends do counts: FLT_MAX when there is nothing. */
+float blade_gap_m(const BladeLine *blade, const Colliders *colliders);
 #endif

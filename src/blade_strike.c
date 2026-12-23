@@ -12,8 +12,9 @@
 
 #define LEAST_MPS 1e-3f /* a blade that stands still: a stone that flies into it finds its mass */
 
-#define TOUCH_M 2e-4f /* the blade has arrived when it is this near */
-#define DEEP_M 0.005f /* the blade was in it before, not on it */
+#define TOUCH_M 2e-4f     /* the blade has arrived when it is this near */
+#define DEEP_M 0.005f     /* the blade was in it before, not on it */
+#define TOUCH_LATER 0.02f /* of a piece: closing in or leaving? */
 #define TOUCH_ROUNDS 32
 #define NEAREST_ROUNDS 14  /* halvings of 0.71 m: 0.04 mm */
 #define BITE_STEP_M 0.003f /* the way through wood in pieces this long, at the tip */
@@ -98,6 +99,21 @@ BladeStrike blade_strike(const BladeWay *way, ColliderId inside, const Colliders
         }
     }
     return strike;
+}
+
+float blade_gap_m(const BladeLine *blade, const Colliders *colliders) {
+    const Vec3 middle = vec3_lerp(blade->base, blade->tip, 0.5f);
+    const float reach_m = 0.5f * vec3_len(vec3_sub(blade->tip, blade->base));
+    ColliderId near[MAX_THINGS];
+    const int32_t count = colliders
+                              ? colliders_query_circle(colliders, (Vec2){ middle.x, middle.y },
+                                                       reach_m, near, MAX_THINGS)
+                              : 0;
+    float gap_m = FLT_MAX;
+    for (int32_t i = 0; i < count; i++) {
+        gap_m = fminf(gap_m, nearest_on(&colliders_get(colliders, near[i])->shape, blade).gap_m);
+    }
+    return gap_m;
 }
 
 /* by their ids, colliders first: the order decides which of two that are touched at once counts */
@@ -187,15 +203,19 @@ static Touch first_touch(const BladeWay *way, float after, const Thing *things, 
 static float touch_in_piece(const Thing *thing, const BladeLine *from, const BladeLine *to,
                             Nearest *out) {
     const Vec3 base_by = vec3_sub(to->base, from->base), tip_by = vec3_sub(to->tip, from->tip);
+    const float fastest_m = fmaxf(fmaxf(vec3_len(base_by), vec3_len(tip_by)), TOUCH_M);
     float part = 0;
     for (int32_t i = 0; i < TOUCH_ROUNDS; i++) {
         const BladeLine line = { vec3_lerp(from->base, to->base, part),
                                  vec3_lerp(from->tip, to->tip, part) };
         const Nearest near = nearest_on(&thing->shape, &line);
-        const Vec3 by = vec3_lerp(base_by, tip_by, near.out);
         *out = near;
         if (near.gap_m <= TOUCH_M) {
-            const bool closes = vec3_dot(by, near.normal) < 0;
+            /* not by the normal: so near to an edge of the thing that is any of its two sides' */
+            const float soon = fminf(part + TOUCH_LATER, 1);
+            const BladeLine then = { vec3_lerp(from->base, to->base, soon),
+                                     vec3_lerp(from->tip, to->tip, soon) };
+            const bool closes = nearest_on(&thing->shape, &then).gap_m < near.gap_m;
             return closes && near.gap_m > -DEEP_M ? part : SHAPE_MISSED;
         }
         const float base_closes_m = -vec3_dot(base_by, near.normal);
@@ -206,7 +226,9 @@ static float touch_in_piece(const Thing *thing, const BladeLine *from, const Bla
         const float tip_gap_m = base_gap_m + slope_m;
         const float base_part = base_closes_m > 0 ? base_gap_m / base_closes_m : FLT_MAX;
         const float tip_part = tip_closes_m > 0 ? tip_gap_m / tip_closes_m : FLT_MAX;
-        part += fminf(base_part, tip_part);
+        /* the plane leans when the gap is tiny: that much way is free in any case */
+        const float free_part = near.gap_m / fastest_m;
+        part += fmaxf(fminf(base_part, tip_part), free_part);
         if (part > 1) {
             return SHAPE_MISSED;
         }
@@ -266,6 +288,8 @@ static float bite(const BladeWay *way, const Thing *thing, float share, BladeStr
     BladeLine line = line_at(way, thing, share);
     Nearest deepest = nearest_on(&thing->shape, &line);
     float width_m = width_inside(&thing->shape, &line, deepest);
+    strike->at = vec3_lerp(line.base, line.tip, deepest.out);
+    strike->normal = deepest.normal;
     while (share < strike->share) {
         const float next_share = fminf(share + piece, strike->share);
         const BladeLine next = line_at(way, thing, next_share);

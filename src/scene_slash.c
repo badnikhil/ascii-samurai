@@ -12,6 +12,7 @@
 #define BARE_SOUTH_M 4.0f
 #define BARE_NORTH_M 4.0f
 #define START_HOUR 10.0
+#define ROCK_M 0.45f
 #define PLACE_ROCK_EAST_M 6.0f
 #define PLACE_WALL_EAST_M 11.0f
 #define PLACE_GRASS_NORTH_M 9.0f
@@ -32,27 +33,8 @@
 #define THROW_SPEED_MPS 9.0f
 #define THROW_UP_MPS 2.3f
 
-typedef enum { PROP_POST, PROP_BALL, PROP_WALL } PropKind;
-
-typedef struct {
-    PropKind kind;
-    Vec2 offset_m; /* from the start: x east, y north (m) */
-    Vec2 half_m;   /* wall half-size (m) */
-    float radius_m, height_m;
-    const SurfaceProps *surface;
-} PropSpec;
-
-static const PropSpec PROPS[] = {
-    /* 16 cm across: a cut through it needs 500 J, five times what she has */
-    { PROP_POST, { 1.0f, 0.0f }, { 0, 0 }, 0.08f, 1.9f, &SURFACE_WOOD },
-    { PROP_POST, { 0.0f, 2.2f }, { 0, 0 }, 0.15f, 2.2f, &SURFACE_WOOD },
-    { PROP_WALL, { 7.15f, 0.0f }, { 0.2f, 0.5f }, 0.0f, 1.5f, &SURFACE_STONE },
-    { PROP_BALL, { 6.0f, 2.0f }, { 0, 0 }, 0.45f, 0.0f, &SURFACE_STONE },
-    { PROP_WALL, { WALL_EAST_M, 0.0f }, { 0.1f, 0.6f }, 0.0f, WALL_HEIGHT_M, &SURFACE_STONE },
-};
-
 static void setup(Sim *sim);
-static Shape prop_shape(const PropSpec *prop, Vec3 foot);
+static Vec3 ground_at(const Sim *sim, float east_m, float north_m);
 static void on_key(Sim *sim, int32_t key);
 static void toss_before_her(Sim *sim);
 static void throw_at_her(Sim *sim);
@@ -79,22 +61,28 @@ static void setup(Sim *sim) {
     grass_sow(&sim->grass, &sim->terrain);
     grass_clear(&sim->grass, (Vec2){ START_X_M - BARE_WEST_M, START_Y_M - BARE_SOUTH_M },
                 (Vec2){ START_X_M + BARE_EAST_M, START_Y_M + BARE_NORTH_M });
-    for (size_t i = 0; i < sizeof PROPS / sizeof PROPS[0]; i++) {
-        Vec3 foot = { START_X_M + PROPS[i].offset_m.x, START_Y_M + PROPS[i].offset_m.y, 0 };
-        foot.z = terrain_height(&sim->terrain, foot.x, foot.y);
-        const Shape shape = prop_shape(&PROPS[i], foot);
-        colliders_add_prop(&sim->colliders, &shape, PROPS[i].surface);
-    }
+    Colliders *solid = &sim->colliders;
+    /* 16 cm across: a cut through it needs 500 J, five times what she has */
+    const Shape post = shape_post(ground_at(sim, 1.0f, 0), 0.08f, 1.9f);
+    const Shape thick_post = shape_post(ground_at(sim, 0, 2.2f), 0.15f, 2.2f);
+    const Shape block = shape_wall(ground_at(sim, 7.15f, 0), (Vec2){ 0.2f, 0.5f }, 1.5f);
+    const Vec3 under_rock = ground_at(sim, 6.0f, 2.0f);
+    const Shape rock =
+        shape_ball((Vec3){ under_rock.x, under_rock.y, under_rock.z + ROCK_M }, ROCK_M);
+    const Shape wall =
+        shape_wall(ground_at(sim, WALL_EAST_M, 0), (Vec2){ 0.1f, 0.6f }, WALL_HEIGHT_M);
+    colliders_add_prop(solid, &post, &SURFACE_WOOD);
+    colliders_add_prop(solid, &thick_post, &SURFACE_WOOD);
+    colliders_add_prop(solid, &block, &SURFACE_STONE);
+    colliders_add_prop(solid, &rock, &SURFACE_STONE);
+    colliders_add_prop(solid, &wall, &SURFACE_STONE);
     lay_stone_row(sim);
 }
 
-static Shape prop_shape(const PropSpec *prop, Vec3 foot) {
-    switch (prop->kind) {
-    case PROP_POST: return shape_post(foot, prop->radius_m, prop->height_m);
-    case PROP_BALL: foot.z += prop->radius_m; return shape_ball(foot, prop->radius_m);
-    case PROP_WALL: return shape_wall(foot, prop->half_m, prop->height_m);
-    }
-    return (Shape){ 0 };
+/* from the start */
+static Vec3 ground_at(const Sim *sim, float east_m, float north_m) {
+    const float x = START_X_M + east_m, y = START_Y_M + north_m;
+    return (Vec3){ x, y, terrain_height(&sim->terrain, x, y) };
 }
 
 static void on_key(Sim *sim, int32_t key) {
@@ -114,10 +102,8 @@ static void throw_at_her(Sim *sim) {
 
 static void lay_stone_row(Sim *sim) {
     for (int32_t i = 0; i < ROW_COUNT; i++) {
-        const float x = START_X_M + WALL_EAST_M;
-        const float y = START_Y_M + ROW_SOUTH_M + ROW_STEP_M * (float)i;
-        const Vec3 at = { x, y,
-                          terrain_height(&sim->terrain, x, y) + WALL_HEIGHT_M + STONE_RADIUS_M };
+        Vec3 at = ground_at(sim, WALL_EAST_M, ROW_SOUTH_M + ROW_STEP_M * (float)i);
+        at.z += WALL_HEIGHT_M + STONE_RADIUS_M;
         add_stone(sim, at, (Vec3){ 0, 0, 0 });
     }
 }

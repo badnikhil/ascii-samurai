@@ -27,6 +27,7 @@ static Vec3 vel_of(const Yard *yard, BodyId id);
 static void add_post(Yard *yard, float north_m, float radius_m, const SurfaceProps *surface);
 static float cut_area(float radius_m, float depth_m);
 static float nearest_m(const BladeWay *way, Vec3 from, Vec3 by, float share);
+static float nearest_on_grid_m(const BladeWay *way, const Shape *thing);
 
 FIXTURE(Yard, yard_setup, yard_teardown)
 
@@ -204,6 +205,124 @@ TEST_F(Yard, nearest_of_three_things_is_met_first) {
     CHECK_INT(strike_in(fixture, &way).collider, 1);
 }
 
+/* what the first one took is missing at the second */
+TEST_F(Yard, second_stone_gets_what_the_first_one_left) {
+    const BodyId first = add_stone(fixture, (Vec3){ 0.3f, 0.12f, 1 }, (Vec3){ 0, 0, 0 }, false);
+    const BodyId second = add_stone(fixture, (Vec3){ 0.5f, 0.2f, 1 }, (Vec3){ 0, 0, 0 }, false);
+    fixture->bodies.mass_kg[first] = fixture->bodies.mass_kg[second] = 0.02f;
+    const BladeWay way = way_north(20, 40);
+    const BladeStrike strike = strike_in(fixture, &way);
+    const float gives = 1.5f * 0.2f / 0.22f, left = 1 - 1.5f * 0.02f / 0.22f;
+    CHECK_INT(strike.body, second);
+    CHECK_REL(vel_of(fixture, first).y, 20 * gives, 0.01);
+    CHECK_REL(vel_of(fixture, second).y, 20 * left * gives, 0.01);
+    CHECK_REL(strike.speed_left, left * left, 0.01);
+}
+
+/* its own speed counts for the impulse, and it is hit where it was then */
+TEST_F(Yard, stone_that_comes_flying_is_hit_harder_and_where_it_was) {
+    const Vec3 vel = { 0, -10, 0 };
+    const BodyId stone = add_stone(fixture, (Vec3){ 0.5f, 0.3f, 1 }, vel, false);
+    fixture->bodies.pos_y[stone] += vel.y * SIM_DT_S;
+    const BladeWay way = way_north(20, 40);
+    const BladeStrike strike = strike_in(fixture, &way);
+    const float blade_kg = 0.2f, impulse_ns = 1.5f * 30 / (1 / blade_kg + 1 / STONE_KG);
+    CHECK_INT(strike.kind, STRIKE_THROWN);
+    CHECK_REL(vel_of(fixture, stone).y, -10 + impulse_ns / STONE_KG, 0.01);
+    CHECK_NEAR(strike.share, (0.3f - STONE_M) / (30 * SIM_DT_S), 0.002);
+    CHECK_NEAR(fixture->bodies.pos_y[stone], 0.3f - 10 * SIM_DT_S * strike.share, 0.001);
+}
+
+/* an upright one is met along its whole height, and flies to a wall and not through it */
+TEST_F(Yard, upright_body_is_hit_at_its_upper_end) {
+    const BodyId log = bodies_add(&fixture->bodies, &(BodySpawn){ .pos = { 0.5f, 0.1f, 0.4f },
+                                                                  .radius_m = STONE_M,
+                                                                  .height_m = 0.75f,
+                                                                  .mass_kg = 0.02f });
+    const Shape bar = shape_ball((Vec3){ 0.5f, 0.3f, 0.95f }, 0.1f);
+    colliders_add(&fixture->colliders, &bar, &SURFACE_STONE);
+    const BladeWay way = way_north(20, 40);
+    CHECK_INT(strike_in(fixture, &way).kind, STRIKE_THROWN); /* the blade meets the bar too */
+    CHECK_REL(vel_of(fixture, log).y, 20 * 0.2f / 0.22f, 0.01);
+    CHECK(fixture->bodies.pos_y[log] < 0.2f - STONE_M + 0.001f);
+}
+
+TEST_F(Yard, soft_thing_gives_back_no_more_than_it_can) {
+    SurfaceProps mud = SURFACE_STONE;
+    mud.restitution = 0.2f;
+    add_post(fixture, 0.2f, 0.05f, &mud);
+    const BladeWay way = way_north(20, 40);
+    CHECK_REL(strike_in(fixture, &way).vel_tip.y, -0.2f * 20, 0.01);
+}
+
+/* it keeps 1 - 1.5 M / (m + M): half at a third, and the blade is 0.2 kg */
+TEST_F(Yard, blow_ends_at_a_stone_of_half_the_weight_of_the_blade) {
+    static const float STONES_KG[] = { 0.097f, 0.103f };
+    static const StrikeKind KINDS[] = { STRIKE_KNOCKED, STRIKE_THROWN };
+    for (int32_t i = 0; i < 2; i++) {
+        const BodyId stone = add_stone(fixture, (Vec3){ 0.5f, 0.2f, 1 }, (Vec3){ 0, 0, 0 }, false);
+        fixture->bodies.mass_kg[stone] = STONES_KG[i];
+        const BladeWay way = way_north(20, 40);
+        CHECK_INT(strike_in(fixture, &way).kind, KINDS[i]);
+        bodies_remove(&fixture->bodies, stone);
+    }
+}
+
+/* up to 45 degrees off, and never with its back */
+TEST_F(Yard, edge_bites_only_when_it_goes_first) {
+    static const float OFF_DEG[] = { 0, 44, 47, 180 };
+    static const StrikeKind KINDS[] = { STRIKE_STUCK, STRIKE_STUCK, STRIKE_THROWN, STRIKE_THROWN };
+    add_post(fixture, 0.2f, POST_M, &SURFACE_WOOD);
+    for (int32_t i = 0; i < 4; i++) {
+        BladeWay way = way_north(20, 40);
+        const float off_rad = OFF_DEG[i] * PI_F / 180;
+        way.edge_from = way.edge_to = (Vec3){ 0, cosf(off_rad), sinf(off_rad) };
+        CHECK_INT(strike_in(fixture, &way).kind, KINDS[i]);
+    }
+}
+
+/* it begins 5 cm deep in the post, which it did not cut into */
+TEST_F(Yard, thing_the_blade_is_in_already_lets_it_out) {
+    add_post(fixture, 0.03f, POST_M, &SURFACE_STONE);
+    const BladeWay way = way_north(20, 40);
+    CHECK_INT(strike_in(fixture, &way).kind, STRIKE_NONE);
+    CHECK_NEAR(blade_gap_m(&way.line[0], &fixture->colliders), 0.03f - POST_M, 1e-4);
+}
+
+/* on its way through from the step before the touch is where it is deepest */
+TEST_F(Yard, strike_says_where_it_is_in_the_wood) {
+    add_post(fixture, 0.05f, POST_M, &SURFACE_WOOD);
+    const BladeWay way = way_north(20, 40);
+    const BladeStrike strike = blade_strike(&way, 0, &fixture->colliders, NULL);
+    CHECK_INT(strike.kind, STRIKE_STUCK);
+    CHECK_NEAR(vec3_len(vec3_sub(strike.at, (Vec3){ 0.5f, 0, 1 })), 0, 0.01);
+    CHECK_NEAR(strike.normal.y, -1, 0.01);
+}
+
+/* so near to an upright edge the gap has the normal of either side */
+TEST_F(Yard, corner_of_a_wall_stops_the_blade_from_every_side) {
+    Rng rng;
+    rng_seed(&rng, 5);
+    int32_t missed = 0;
+    for (int32_t i = 0; i < test_share(4000); i++) {
+        const Vec2 half_m = { 0.3f, 0.3f };
+        const Vec3 foot = { half_m.x + rng_range(&rng, 0.1f, 0.6f), half_m.y + 0.1f, 0 };
+        const Shape wall = shape_wall(foot, half_m, 2);
+        const ColliderId id = colliders_add(&fixture->colliders, &wall, &SURFACE_STONE);
+        const float turned_rad = rng_range(&rng, 0.1f, 0.9f);
+        const BladeLine from = { { 0, 0, 1 }, { BLADE_M, 0, 1 } };
+        const Vec3 base = { rng_range(&rng, -0.1f, 0.1f), 0.05f, 1 };
+        const Vec3 blade = { BLADE_M * cosf(turned_rad), BLADE_M * sinf(turned_rad), 0 };
+        const BladeLine to = { base, vec3_add(base, blade) };
+        BladeWay way = way_north(20, 40);
+        blade_way_through(&way, &from, &to);
+        const bool goes_in = nearest_on_grid_m(&way, &wall) < -0.002f;
+        missed += goes_in && strike_in(fixture, &way).kind == STRIKE_NONE;
+        colliders_remove(&fixture->colliders, id);
+    }
+    CHECK_INT(missed, 0);
+}
+
 static bool yard_setup(Yard *yard) {
     return colliders_init(&yard->colliders, 8) &&
            bodies_init(&yard->bodies, &(BodiesConfig){ .capacity = 8 });
@@ -265,4 +384,19 @@ static float nearest_m(const BladeWay *way, Vec3 from, Vec3 by, float share) {
     const Vec3 at = vec3_add(from, vec3_scale(by, share));
     const float out_m = clampf(at.x - line.base.x, 0, BLADE_M);
     return vec3_len(vec3_sub(at, vec3_add(line.base, (Vec3){ out_m, 0, 0 })));
+}
+
+/* of 41 points of the blade at 41 moments */
+static float nearest_on_grid_m(const BladeWay *way, const Shape *thing) {
+    float nearest = 1;
+    for (int32_t i = 0; i <= 40 * 40 + 40; i++) {
+        const float at = (float)(i / 41) / 40 * CUT_PIECES;
+        const int32_t piece = at < CUT_PIECES - 1 ? (int32_t)at : CUT_PIECES - 1;
+        const BladeLine *a = &way->line[piece], *b = &way->line[piece + 1];
+        const Vec3 base = vec3_lerp(a->base, b->base, at - (float)piece);
+        const Vec3 tip = vec3_lerp(a->tip, b->tip, at - (float)piece);
+        const Vec3 point = vec3_lerp(base, tip, (float)(i % 41) / 40);
+        nearest = fminf(nearest, shape_gap(thing, point).gap_m);
+    }
+    return nearest;
 }

@@ -63,6 +63,9 @@ TEST_F(Fencer, thick_post_holds_the_blade_and_she_pulls_it_free) {
 /* the keys to walk away count at once, and the blade comes with her */
 TEST_F(Fencer, stuck_blade_never_keeps_her_from_walking_away) {
     add_post(&fixture->sim, 0.08f, &SURFACE_WOOD);
+    /* the twin steps the same way before a stump that the blade passes over */
+    const Shape stump = shape_post((Vec3){ START_M + 1, START_M, 0 }, 0.08f, 0.6f);
+    colliders_add(&fixture->twin.colliders, &stump, &SURFACE_WOOD);
     cut(fixture);
     REQUIRE(come_to_strike(fixture, STRIKE_STUCK));
     fixture->in.move = (Vec2){ -1, 0 };
@@ -89,21 +92,32 @@ TEST_F(Fencer, cut_pressed_while_the_blade_is_stuck_follows) {
     for (int32_t i = 0; i < SIM_HZ / 2; i++) {
         step(fixture);
     }
-    CHECK_INT(sword_of(fixture)->move, MOVE_FALLING_CUT);
+    /* the one that begins nearer to where the blade was stopped, on her left */
+    CHECK_INT(sword_of(fixture)->move, MOVE_RISING_CUT);
 }
 
-/* stone gives half of the speed back: the tip goes away from it, and her hands with the hilt */
+/* stone gives half of the speed back: the blade swings back round her hands, which hardly move, and
+ * has no more energy than the blow left it */
 TEST_F(Fencer, stone_throws_the_blade_back) {
     add_post(&fixture->sim, 0.2f, &SURFACE_STONE);
     cut(fixture);
+    for (int32_t i = 0; i < SIM_HZ; i++) {
+        step(fixture);
+    }
+    cut(fixture); /* from above */
     REQUIRE(come_to_strike(fixture, STRIKE_THROWN));
     const BladeStrike strike = sword_of(fixture)->last_strike;
     const SwordSweep at = sword_of(fixture)->sweep;
     step(fixture);
     const SwordSweep *now = &sword_of(fixture)->sweep;
-    const Vec3 went = vec3_scale(vec3_sub(now->tip, at.tip), SIM_HZ);
-    CHECK(vec3_dot(went, strike.normal) > 0.3f * vec3_dot(strike.vel_tip, strike.normal));
-    CHECK(vec3_dot(vec3_norm(went), vec3_norm(strike.vel_tip)) > 0.8f);
+    const Vec3 hilt_mps = vec3_scale(vec3_sub(now->base, at.base), SIM_HZ);
+    const Vec3 tip_mps = vec3_scale(vec3_sub(now->tip, at.tip), SIM_HZ);
+    const Vec3 swings = vec3_sub(tip_mps, hilt_mps);
+    const Vec3 should = vec3_sub(strike.vel_tip, strike.vel_base);
+    CHECK(vec3_dot(vec3_norm(swings), vec3_norm(should)) > 0.8f);
+    CHECK(vec3_len(swings) > 0.5f * vec3_len(should));
+    CHECK(vec3_len(hilt_mps) < 3); /* it came with 7 */
+    CHECK(now->energy_j < at.energy_j - strike.energy_j);
     CHECK_INT(sword_of(fixture)->move, MOVE_GUARD);
     CHECK_INT(now->cutting, false);
 }
@@ -145,7 +159,7 @@ TEST_F(Fencer, stone_in_the_air_is_knocked_away_by_the_blade) {
     }
     const Vec3 her = fixture->sim.world.ents[0].pos;
     REQUIRE(stones_add(&fixture->sim.stones, &fixture->sim.bodies,
-                       (Vec3){ her.x + 0.85f, her.y, 1.24f }, (Vec3){ 0, 0, 0 }));
+                       (Vec3){ her.x + 0.85f, her.y, 1.34f }, (Vec3){ 0, 0, 0 }));
     const BodyId stone = fixture->sim.stones.ids[0];
     float mps = 0;
     for (int32_t i = 0; i < 10; i++) {
@@ -184,6 +198,111 @@ TEST_F(Fencer, claimed_energy_slows_the_blade_and_all_of_it_stops_it) {
     step(fixture);
     CHECK(sword_of(fixture)->stuck_s > 0);
     CHECK_NEAR(sword_of(fixture)->sweep.tip_mps, 0, 1e-3);
+}
+
+/* the last step of a cut has 1 J: who takes it ends the blow, but nothing holds the blade */
+TEST_F(Fencer, slow_end_of_a_cut_does_not_stick) {
+    cut(fixture);
+    BladeCut *way = &fixture->sim.sword.cut;
+    bool was_fast = false;
+    for (int32_t i = 0; i < SIM_HZ && !(was_fast && way->energy_j < 3); i++) {
+        step(fixture);
+        was_fast = was_fast || way->energy_j > 50;
+    }
+    REQUIRE(way->count > 0 && way->energy_j > 0);
+    CHECK(cut_claim(way, 1000) < 3);
+    step(fixture);
+    CHECK_NEAR(sword_of(fixture)->stuck_s, 0, 0);
+    CHECK_INT(sword_of(fixture)->move, MOVE_GUARD);
+}
+
+/* without a cut there is nothing to be had */
+TEST_F(Fencer, blade_at_rest_has_nothing_to_give) {
+    cut(fixture);
+    for (int32_t i = 0; i < 2 * SIM_HZ; i++) {
+        step(fixture);
+        if (sword_of(fixture)->cut.count == 0) {
+            CHECK_NEAR(cut_claim(&fixture->sim.sword.cut, 10), 0, 0);
+        }
+    }
+}
+
+/* 17.7 J for the wood: what lies behind gets the rest, the blow is slower, comes later and gets
+ * its speed back */
+TEST_F(Fencer, thin_post_slows_the_blow_for_a_moment) {
+    add_post(&fixture->sim, 0.015f, &SURFACE_WOOD);
+    colliders_add(&fixture->twin.colliders,
+                  &(Shape){ .at = { START_M + 1, START_M }, .radius_m = 0.08f, .z1 = 0.6f },
+                  &SURFACE_WOOD);
+    cut(fixture);
+    REQUIRE(come_to_strike(fixture, STRIKE_THROUGH));
+    const HeroSword *sword = sword_of(fixture), *twin = &fixture->twin.sword;
+    float paid_j = 0;
+    do {
+        paid_j += sword->last_strike.energy_j;
+        CHECK_NEAR(sword->cut.energy_j,
+                   fminf(sword->sweep.energy_j, BLOW_MAX_J) - sword->last_strike.energy_j, 0.1);
+        CHECK(sword->pace < 1);
+        step(fixture);
+    } while (sword->steps_since_strike == 0 && paid_j < 100);
+    CHECK_NEAR(paid_j, 25e3f * PI_F * 0.015f * 0.015f, 4);
+    CHECK(sword->time_s < twin->time_s);
+    const float slowed = sword->pace;
+    step(fixture);
+    CHECK(sword->pace > slowed);
+    for (int32_t i = 0; i < SIM_HZ / 3; i++) {
+        step(fixture);
+    }
+    CHECK_NEAR(sword->pace, 1, 1e-6);
+    CHECK_INT(sword->inside, COLLIDER_NONE);
+}
+
+/* her trunk waits, and what she does next begins from rest */
+TEST_F(Fencer, stuck_blade_can_be_put_away_and_her_trunk_waits) {
+    add_post(&fixture->sim, 0.08f, &SURFACE_WOOD);
+    cut(fixture);
+    REQUIRE(come_to_strike(fixture, STRIKE_STUCK));
+    fixture->in.pressed[ACT_SHEATHE] = true;
+    const float chest = sword_of(fixture)->channel[SWORD_CHEST];
+    step(fixture);
+    CHECK_NEAR(sword_of(fixture)->channel[SWORD_CHEST], chest, 0);
+    CHECK_NEAR(sword_of(fixture)->rate[SWORD_CHEST], 0, 0);
+    for (int32_t i = 0; i < SIM_HZ / 2; i++) {
+        step(fixture);
+    }
+    CHECK_INT(sword_of(fixture)->move, MOVE_SHAKE_OFF);
+}
+
+/* a turn on the spot takes the hilt away from where it is held as a step does */
+TEST_F(Fencer, turning_away_frees_the_blade) {
+    add_post(&fixture->sim, 0.08f, &SURFACE_WOOD);
+    cut(fixture);
+    REQUIRE(come_to_strike(fixture, STRIKE_STUCK));
+    fixture->in.move = (Vec2){ 0, 1 };
+    step(fixture);
+    fixture->in.move = (Vec2){ 0, 0 };
+    int32_t stuck = 0;
+    while (sword_of(fixture)->stuck_s > 0 && stuck < SIM_HZ) {
+        step(fixture);
+        stuck++;
+    }
+    CHECK(stuck < SIM_HZ / 5);
+}
+
+/* turning round under a cut makes the tip faster over the ground, but gives the blow no more */
+TEST_F(Fencer, blow_has_no_more_than_her_arms_give_it) {
+    float sweep_j = 0, cut_j = 0;
+    fixture->in.held[ACT_RUN] = true;
+    for (int32_t i = 0; i < 6 * SIM_HZ; i++) {
+        fixture->in.move = i / 20 % 2 == 0 ? (Vec2){ 1, 0 } : (Vec2){ -1, 0.1f };
+        fixture->in.pressed[ACT_ATTACK] = i % 7 == 0;
+        step(fixture);
+        const HeroSword *sword = sword_of(fixture);
+        sweep_j = fmaxf(sweep_j, sword->cut.count > 0 ? sword->sweep.energy_j : 0);
+        cut_j = fmaxf(cut_j, sword->cut.energy_j);
+    }
+    CHECK(sweep_j > BLOW_MAX_J + 5);
+    CHECK_NEAR(cut_j, BLOW_MAX_J, 1e-3);
 }
 
 /* Keys at any moment between posts, rocks and stones: nothing but the blade in a blow is faster
@@ -249,6 +368,12 @@ TEST_F(Fencer, how_the_blow_was_slowed_is_in_the_hash) {
     CHECK(hero_sword_hash(sword) != before);
     *sword = was;
     sword->cut.claimed_j = 1;
+    CHECK(hero_sword_hash(sword) != before);
+    *sword = was;
+    sword->raised_rad = 0.1f;
+    CHECK(hero_sword_hash(sword) != before);
+    *sword = was;
+    sword->steps_since_strike = 3;
     CHECK(hero_sword_hash(sword) != before);
 }
 

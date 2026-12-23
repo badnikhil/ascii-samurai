@@ -75,7 +75,8 @@ typedef struct {
     /* the same for the sword itself, against her chest */
     SwordHold held, held_before;
     Vec3 way, way_rate, turn, turn_rate;
-    float kick; /* 1/s; see PRESS_KICK */
+    float raised_rad; /* the point, on guard, above where the table has it */
+    float kick;       /* 1/s; see PRESS_KICK */
     /* what the blade met */
     float pace;              /* of the table's 1: how fast the blow goes on after it lost energy */
     float stuck_s;           /* for so long the blade still sticks in something; 0: it is free */
@@ -101,8 +102,8 @@ void hero_sword_put_on(HeroSword *sword, const Skeleton *body);
 /* one step of what she does with it; `running`: her legs do. Of both keys in the same step the
  * attack key counts. */
 void hero_sword_step(HeroSword *sword, const Input *in, bool running, float dt_s);
-/* how fast she steps into this cut, if she stands: a share of her walking pace, 0 for no step */
-float hero_sword_step_forward(const HeroSword *sword);
+/* how far she steps into the cut that begins in this step, if she stands; 0 for no step */
+float hero_sword_step_m(const HeroSword *sword);
 HeroStance hero_sword_stance(const HeroSword *sword);
 /* after the gait's step: the sword, with its tip above the ground, as far as what is in its way
  * lets it, then her arms to it */
