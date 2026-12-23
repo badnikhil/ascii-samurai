@@ -113,6 +113,15 @@ void bodies_carry(Bodies *b, BodyId id, Vec3 from, Vec3 to, float dt_s) {
     b->vel_z[id] = (to.z - from.z) / dt_s;
 }
 
+void bodies_put_back(Bodies *b, BodyId id, float share) {
+    assert(b && (b->flags[id] & BODY_ALIVE) && share >= 0 && share <= 1);
+    const Vec3 at = bodies_pos_at(b, id, share);
+    b->pos_x[id] = at.x;
+    b->pos_y[id] = at.y;
+    b->pos_z[id] = at.z;
+    body_wake(b, id);
+}
+
 /* ponytail: looks at every body; ask the grid when things fall over by the hundred */
 void bodies_wake_near(Bodies *b, Vec2 at, float radius_m) {
     for (BodyId id = 0; id < b->slot_end; id++) {

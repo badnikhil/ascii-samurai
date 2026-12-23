@@ -187,7 +187,8 @@ void sim_step(Sim *sim, const Input *in) {
         const HeroMotion motion = sim_hero_motion(sim);
         sim->gait.stance = hero_sword_stance(&sim->sword);
         hero_gait_step(&sim->gait, &motion, &sim->terrain, SIM_DT_S);
-        hero_sword_hold(&sim->sword, &sim->gait.body, &sim->terrain, SIM_DT_S);
+        const SwordSurroundings near = { &sim->terrain, &sim->colliders, &sim->bodies };
+        hero_sword_hold(&sim->sword, &sim->gait.body, &near, SIM_DT_S);
         hero_cloth_step(&sim->outfit, &sim->gait.body, &sim->wind, &sim->terrain, SIM_DT_S);
     }
     /*  8 vegetation */

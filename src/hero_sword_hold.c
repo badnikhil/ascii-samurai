@@ -23,7 +23,14 @@ static const Vec3 EDGE_FLAT = { 0.48f, 0.87f, 0 };
 #define TURN_MAX_RADPS 18.0f
 #define HAND_AHEAD_M 0.2f
 #define TIP_ABOVE_GROUND_M 0.01f
-#define REACH_ROUNDS 4 /* pulls towards one shoulder, then the other */
+/* In a thing it could not cut through the blade sticks for STUCK_S. It comes free at once when she
+ * walks or turns away from it: when her hands would have to be so far from where they were, or the
+ * hilt is out of her reach. */
+#define STUCK_S 0.4f
+#define STUCK_GIVES_M 0.25f
+#define STUCK_REACH_M 0.01f
+#define LEAST_BLOW_J 0.5f /* a blade slower than that moves nothing */
+#define REACH_ROUNDS 4    /* pulls towards one shoulder, then the other */
 /* the elbows hang down and a little out when the arms are held out in front */
 static const Vec3 ELBOWS_TO = { 0, 0.45f, -1 };
 
@@ -52,7 +59,16 @@ static void set_in_world(HeroSword *sword, const Skeleton *body);
 static void place(HeroSword *sword, const Skeleton *body, Vec3 base);
 static void lift_off_the_ground(HeroSword *sword, const Skeleton *body, const Terrain *terrain);
 static Vec3 pull_into_reach(const HeroSword *sword, const Skeleton *body, Vec3 base);
-static void note_sweep(HeroSword *sword, float dt_s);
+static void stay_stuck(HeroSword *sword, const Skeleton *body);
+static void note_held(HeroSword *sword, const Skeleton *body);
+static BladeWay way_of_step(const HeroSword *sword, float dt_s);
+static bool is_in_blow(const HeroSword *sword, float dt_s);
+static void note_sweep(HeroSword *sword, const BladeWay *way, bool in_blow);
+static void note_trail(HeroSword *sword);
+static void meet_things(HeroSword *sword, const Skeleton *body, BladeWay *way,
+                        const SwordSurroundings *around);
+static void set_back(HeroSword *sword, const Skeleton *body, BladeWay *way, float share);
+static void let_go_on(HeroSword *sword, Vec3 by, Vec3 turn);
 static void put_hands(const HeroSword *sword, Skeleton *body);
 static Vec3 round_her(const BodyAxes *chest, Vec3 from, Vec3 to, float share);
 static void move_arm(Skeleton *body, int32_t side, Grasp grasp);
@@ -67,23 +83,41 @@ void hero_sword_lay_in(HeroSword *sword, const Skeleton *body) {
     sword->sweep.prev_tip = sword->sweep.tip;
 }
 
-void hero_sword_hold(HeroSword *sword, Skeleton *body, const Terrain *terrain, float dt_s) {
+void hero_sword_hold(HeroSword *sword, Skeleton *body, const SwordSurroundings *around,
+                     float dt_s) {
     const SwordHold wanted = hold_wanted(sword, body);
     if (sword->begun) {
         start_from_what_is_held(sword, &wanted, dt_s);
     }
     sword->held_before = sword->held;
-    sword->held.base = vec3_add(wanted.base, vec3_left_over(sword, sword->way, sword->way_rate));
-    sword->held.axes =
-        axes_turned(&wanted.axes, vec3_left_over(sword, sword->turn, sword->turn_rate));
-
     sword->prev_axes = sword->axes;
     sword->prev_sheath = sword->sheath;
     sword->sweep.prev_base = sword->sweep.base;
     sword->sweep.prev_tip = sword->sweep.tip;
-    set_in_world(sword, body);
-    lift_off_the_ground(sword, body, terrain);
-    note_sweep(sword, dt_s);
+    if (sword->stuck_s > 0) {
+        stay_stuck(sword, body);
+    } else {
+        sword->held.base =
+            vec3_add(wanted.base, vec3_left_over(sword, sword->way, sword->way_rate));
+        sword->held.axes =
+            axes_turned(&wanted.axes, vec3_left_over(sword, sword->turn, sword->turn_rate));
+        set_in_world(sword, body);
+        lift_off_the_ground(sword, body, around->terrain);
+    }
+    BladeWay way = way_of_step(sword, dt_s);
+    const bool in_blow = is_in_blow(sword, dt_s);
+    note_sweep(sword, &way, in_blow);
+    sword->cut.count = 0;
+    sword->steps_since_strike += sword->steps_since_strike < SWORD_TRAIL_STEPS;
+    if (in_blow && way.energy_j > LEAST_BLOW_J) {
+        blade_way_through(&way, &(BladeLine){ sword->sweep.prev_base, sword->sweep.prev_tip },
+                          &(BladeLine){ sword->sweep.base, sword->sweep.tip });
+        meet_things(sword, body, &way, around);
+        if (sword->sweep.cutting) {
+            cut_along(&sword->cut, &way);
+        }
+    }
+    note_trail(sword);
     put_hands(sword, body);
 }
 
@@ -238,27 +272,121 @@ static Vec3 pull_into_reach(const HeroSword *sword, const Skeleton *body, Vec3 b
     return base;
 }
 
-static void note_sweep(HeroSword *sword, float dt_s) {
+/* The blade stays where it is in the world, and her hands on it, while she does not go away. */
+static void stay_stuck(HeroSword *sword, const Skeleton *body) {
+    const Vec3 base = sword->sweep.base, reached = pull_into_reach(sword, body, base);
+    note_held(sword, body);
+    sword->sheath = sheath_now(sword, body);
+    const bool she_left = vec3_len(vec3_sub(sword->held.base, sword->stuck_at)) > STUCK_GIVES_M ||
+                          vec3_len(vec3_sub(reached, base)) > STUCK_REACH_M;
+    if (she_left) {
+        sword->stuck_s = 0;
+        sword->blow_is_over = true;
+    }
+}
+
+/* how she holds the sword that is in the world, wherever that is */
+static void note_held(HeroSword *sword, const Skeleton *body) {
+    sword->held.base = against(&body->chest, vec3_sub(sword->sweep.base, shoulders_middle(body)));
+    sword->held.axes = axes_against(&body->chest, &sword->axes);
+}
+
+static BladeWay way_of_step(const HeroSword *sword, float dt_s) {
+    const SwordSweep *sweep = &sword->sweep;
+    BladeWay way = { .dt_s = dt_s,
+                     .edge_from = sword->prev_axes.up,
+                     .edge_to = sword->axes.up,
+                     .vel_base = vec3_scale(vec3_sub(sweep->base, sweep->prev_base), 1 / dt_s),
+                     .vel_tip = vec3_scale(vec3_sub(sweep->tip, sweep->prev_tip), 1 / dt_s) };
+    way.energy_j = fminf(sword_energy_j(way.vel_base, way.vel_tip), BLOW_MAX_J);
+    return way;
+}
+
+static bool is_in_blow(const HeroSword *sword, float dt_s) {
     const SwordMove *move = &SWORD_MOVES[sword->move];
+    return move->cut_key > 0 && sword->stuck_s == 0 && !sword->blow_is_over &&
+           sword->time_s > move->keys[move->cut_key - 1].at_s &&
+           sword->time_s < move->keys[move->cut_key].at_s + dt_s;
+}
+
+static void note_sweep(HeroSword *sword, const BladeWay *way, bool in_blow) {
     SwordSweep *sweep = &sword->sweep;
-    const Vec3 base_vel = vec3_scale(vec3_sub(sweep->base, sweep->prev_base), 1 / dt_s);
-    const Vec3 tip_vel = vec3_scale(vec3_sub(sweep->tip, sweep->prev_tip), 1 / dt_s);
-    sweep->tip_mps = vec3_len(tip_vel);
-    sweep->energy_j = sword_energy_j(base_vel, tip_vel);
-    const bool in_cut = move->cut_key > 0 && sword->time_s > move->keys[move->cut_key - 1].at_s;
+    sweep->tip_mps = vec3_len(way->vel_tip);
+    sweep->energy_j = sword_energy_j(way->vel_base, way->vel_tip);
     /* while she still raises it, or turns against the cut, the back of the blade goes first */
-    const bool edge_leads = vec3_dot(tip_vel, sweep->edge) > 0;
-    sweep->cutting = in_cut && edge_leads && sword->time_s < move->keys[move->cut_key].at_s + dt_s;
-    if (sword->begun && move->cut_key > 0) {
+    sweep->cutting = in_blow && vec3_dot(way->vel_tip, sweep->edge) > 0;
+    if (sword->begun && SWORD_MOVES[sword->move].cut_key > 0) {
         sword->best_tip_mps = 0;
     }
     if (sweep->cutting) {
         sword->best_tip_mps = fmaxf(sword->best_tip_mps, sweep->tip_mps);
     }
+}
+
+static void note_trail(HeroSword *sword) {
+    const SwordSweep *sweep = &sword->sweep;
     sword->trail_head = (sword->trail_head + 1) % SWORD_TRAIL_STEPS;
     sword->trail[sword->trail_head][0] = sweep->base;
     sword->trail[sword->trail_head][1] = sweep->tip;
-    sword->trail_mps[sword->trail_head] = move->in_line ? 0 : sweep->tip_mps;
+    sword->trail_mps[sword->trail_head] = SWORD_MOVES[sword->move].in_line ? 0 : sweep->tip_mps;
+    sword->trail_cuts[sword->trail_head] = sweep->cutting;
+}
+
+/* What is in the way stops the blade, slows it or throws it back. `way` then ends where the blade
+ * does and holds the energy that is left. */
+static void meet_things(HeroSword *sword, const Skeleton *body, BladeWay *way,
+                        const SwordSurroundings *around) {
+    const BladeStrike strike = blade_strike(way, sword->inside, around->colliders, around->bodies);
+    sword->inside = strike.inside;
+    if (strike.kind == STRIKE_NONE) {
+        return;
+    }
+    sword->last_strike = strike;
+    sword->steps_since_strike = 0;
+    way->energy_j = clampf(way->energy_j - strike.energy_j, 0, way->energy_j);
+    /* in her hands: how it went on in this step */
+    const Vec3 went = vec3_sub(sword->held.base, sword->held_before.base);
+    const Vec3 turned = rotation_between(&sword->held_before.axes, &sword->held.axes);
+    set_back(sword, body, way, strike.share);
+    if (strike.kind == STRIKE_STUCK) {
+        sword->stuck_s = STUCK_S;
+        sword->stuck_at = sword->held.base;
+    } else if (strike.kind == STRIKE_THROWN) {
+        const Vec3 base_by = vec3_scale(vec3_sub(strike.vel_base, way->vel_base), way->dt_s);
+        const Vec3 tip_by = vec3_scale(vec3_sub(strike.vel_tip, way->vel_tip), way->dt_s);
+        const Vec3 turn_by =
+            vec3_scale(vec3_cross(sword->axes.fwd, vec3_sub(tip_by, base_by)), 1 / BLADE_M);
+        const BodyAxes *chest = &body->chest;
+        sword->blow_is_over = true;
+        /* she takes it back from the speed it has: what it had, and the change by the blow */
+        let_go_on(sword, vec3_add(went, against(chest, base_by)),
+                  vec3_add(turned, against(chest, turn_by)));
+    } else {
+        /* the rest of the step is lost, and the next one is slower */
+        sword->time_s -= (1 - strike.share) * way->dt_s * sword->pace;
+        sword->pace *= strike.speed_left;
+    }
+}
+
+/* as if in this step it had come to where it is held now by this way and this turn: the next move
+ * begins with that speed */
+static void let_go_on(HeroSword *sword, Vec3 by, Vec3 turn) {
+    sword->held_before.base = vec3_sub(sword->held.base, by);
+    sword->held_before.axes = axes_turned(&sword->held.axes, vec3_scale(turn, -1));
+}
+
+/* the sword as it was at `share` of the step */
+static void set_back(HeroSword *sword, const Skeleton *body, BladeWay *way, float share) {
+    SwordSweep *sweep = &sword->sweep;
+    const BladeLine from = way->line[0];
+    const BladeLine at = blade_line_between(&from, &way->line[CUT_PIECES], share);
+    const Vec3 edge = vec3_lerp(sword->prev_axes.up, sword->axes.up, share);
+    sword->axes = axes_along(vec3_norm(vec3_sub(at.tip, at.base)), edge);
+    sweep->base = at.base;
+    sweep->tip = vec3_add(at.base, vec3_scale(sword->axes.fwd, BLADE_M));
+    sweep->edge = way->edge_to = sword->axes.up;
+    blade_way_through(way, &from, &(BladeLine){ sweep->base, sweep->tip });
+    note_held(sword, body);
 }
 
 float sword_energy_j(Vec3 base_vel, Vec3 tip_vel) {

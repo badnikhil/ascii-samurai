@@ -168,6 +168,9 @@ bool bodies_set_velocity(Bodies *b, BodyId id, Vec3 vel_mps);
  * and its mass. Where it is afterwards, and how fast, is what the blows and pushes left of that:
  * its owner may go on from there or carry it on as if nothing had been. */
 void bodies_carry(Bodies *b, BodyId id, Vec3 from, Vec3 to, float dt_s);
+/* Back on its way to where it was at `share` (0..1) of its last step: for one that was struck
+ * there. */
+void bodies_put_back(Bodies *b, BodyId id, float share);
 /* wakes all that sleeps within radius_m of `at`, at any height: for whoever takes away
  * what it may lie on. Not needed for a collider: the bodies notice that themselves. */
 void bodies_wake_near(Bodies *b, Vec2 at, float radius_m);
