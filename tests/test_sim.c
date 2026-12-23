@@ -646,6 +646,36 @@ TEST_F(SmallSims, stone_rolls_half_as_far_in_tall_grass) {
     CHECK_NEAR(rolled_m[1], 2.00, 0.03);
 }
 
+/* She walks east. Her prints lie 0.7 m apart, and what her legs fold on their way joins them. The
+ * grass meets two legs and her hips, not the capsule that stones bounce off. */
+TEST_F(SmallSims, her_track_through_the_grass_has_no_gaps) {
+    Sim *sim = &fixture->sim;
+    const Grass *grass = &sim->grass;
+    plant_evenly(&sim->grass, 60, 60);
+    sim->grass.is_sown = true;
+    add_hero_on_flat_ground(sim);
+    step_n(sim, &(Input){ .move = { 1, 0 } }, 4 * SIM_HZ);
+    double weakest = 1, strongest = 0;
+    const GroundCell from = ground_cell_of((Vec2){ FLAT_X_M + 1, FLAT_Y_M });
+    for (int32_t col = 0; col < 12; col++) {
+        uint8_t level = 0;
+        for (int32_t row = -2; row <= 2; row++) {
+            const uint8_t here =
+                grass->lying[ground_index(grass->grid, from.ix + col, from.iy + row)];
+            level = here > level ? here : level;
+        }
+        weakest = fmin(weakest, (double)grass_lying_share(level));
+        strongest = fmax(strongest, (double)grass_lying_share(level));
+    }
+    CHECK(weakest > 0.3);
+    const double under_a_sole = 1 - exp(-26.7 / 30); /* 1.09 body weights on it */
+    CHECK(strongest > 0.8 * under_a_sole && strongest < 1.01 * under_a_sole);
+    CHECK_INT(grass->obstacle_count, 3);
+    for (int32_t i = 0; i < grass->obstacle_count; i++) {
+        CHECK(grass->obstacles[i].radius_m < BODY_RADIUS_M);
+    }
+}
+
 /* a runner's foot presses harder than a walker's; after 6 hours 1 / e of the trail is left */
 TEST_F(SmallSims, her_steps_leave_a_trail_that_rises_again) {
     Sim *sims[] = { &fixture->sim, &fixture->other_seed };
