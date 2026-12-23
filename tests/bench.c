@@ -19,6 +19,7 @@ typedef struct {
 static bool display_available(void);
 static Timing timing_of(const double *ms, int32_t n);
 static double bench_cpu(const Settings *st, ViewOut *out);
+static void bench_input(const Settings *st);
 static void bench_gpu(const Settings *st, ViewOut *out);
 static bool open_offscreen(const Settings *st, const ViewOut *out, Atlas *world, Atlas *fine);
 static void fill_every_cell(Grid *g);
@@ -33,6 +34,7 @@ int bench_run(const Settings *st) {
            st->fb_w, st->fb_h, out.world.cols - 1, out.world.rows - 1, st->cell_w, st->cell_h,
            out.fine.cols - FINE_SCALE, out.fine.rows - FINE_SCALE, BENCH_FRAMES,
            BENCH_WARMUP_FRAMES);
+    bench_input(st);
     double total_ms = bench_cpu(st, &out);
     bench_gpu(st, &out);
     printf("  total cpu sim + draw (default view)  %.3f ms  (budget %.1f ms)\n", total_ms,
@@ -90,6 +92,31 @@ static double bench_cpu(const Settings *st, ViewOut *out) {
         }
     }
     return total;
+}
+
+/* a key going down or up on every step, so each step has an edge to report */
+static void bench_input(const Settings *st) {
+    InputState *state = input_create(&st->input);
+    if (!state) {
+        return;
+    }
+    Input in;
+    double step_ms[BENCH_FRAMES];
+    for (int32_t f = -BENCH_WARMUP_FRAMES; f < BENCH_FRAMES; f++) {
+        if (f & 1) {
+            input_key_down(state, KEY_SPACE);
+        } else {
+            input_key_up(state, KEY_SPACE);
+        }
+        double t0 = platform_seconds();
+        input_take_step(state, SIM_DT_S, &in);
+        if (f >= 0) {
+            step_ms[f] = (platform_seconds() - t0) * MS_PER_S;
+        }
+    }
+    Timing step = timing_of(step_ms, BENCH_FRAMES);
+    printf("  cpu  input_take_step       mean %.3f  worst %.3f ms\n", step.mean, step.worst);
+    input_destroy(state);
 }
 
 static void bench_gpu(const Settings *st, ViewOut *out) {

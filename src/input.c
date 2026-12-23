@@ -187,7 +187,7 @@ static void action_goes_down(InputState *state, Action action);
 static void action_goes_up(InputState *state, Action action);
 static void queue_edge(InputState *state, Action action);
 static void step_action(InputState *state, Action action, Input *out);
-static Vec2 step_move(const InputState *state, const Input *in);
+static Vec2 move_for_step(const InputState *state, const Input *in);
 static Vec2 stick_past_deadzone(const InputState *state);
 static Vec2 aim_after_move(Vec2 aim, Vec2 move);
 static uint32_t throw_steps_after(uint32_t held_steps, const Input *in);
@@ -335,7 +335,7 @@ void input_take_step(InputState *state, float dt_s, Input *out) {
     for (int32_t action = 0; action < ACT_COUNT; action++) {
         step_action(state, (Action)action, out);
     }
-    out->move = step_move(state, out);
+    out->move = move_for_step(state, out);
     state->aim = aim_after_move(state->aim, out->move);
     out->aim = state->aim;
     state->throw_held_steps = throw_steps_after(state->throw_held_steps, out);
@@ -423,7 +423,7 @@ static void step_action(InputState *state, Action action, Input *out) {
 }
 
 /* keys and stick add up; whatever is longer than 1 (a key diagonal) is cut back to 1 */
-static Vec2 step_move(const InputState *state, const Input *in) {
+static Vec2 move_for_step(const InputState *state, const Input *in) {
     Vec2 move = stick_past_deadzone(state);
     move.x += (float)(in->held[ACT_MOVE_EAST] - in->held[ACT_MOVE_WEST]);
     move.y += (float)(in->held[ACT_MOVE_NORTH] - in->held[ACT_MOVE_SOUTH]);
