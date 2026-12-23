@@ -2,7 +2,8 @@
  * sorts them by file and line, runs the ones the filter matches, prints one line per
  * module and exits non-zero when anything failed.
  *
- *     test [--list] [--update-golden] [filter]     filter: a part of "module.test_name" */
+ *     test [--list] [--update-golden] [--play times] [filter]
+ *         filter: a part of "module.test_name"; times: see test_share */
 #include "check.h"
 
 #include <inttypes.h>
@@ -24,12 +25,19 @@
 #define TMP_DIR_TEMPLATE "build/test-tmp-XXXXXX"
 #define MS_PER_S 1e3
 #define MS_PER_NS 1e-6
+#ifdef __SANITIZE_ADDRESS__
+#define PLAY_TIMES 0.1
+#else
+#define PLAY_TIMES 1.0
+#endif
+#define PLAY_TIMES_MAX 1000.0
 
 enum { EXIT_PASSED = 0, EXIT_FAILED = 1, EXIT_USAGE = 2 };
 
 typedef struct {
     const char *filter; /* NULL runs everything */
     bool list, update_golden;
+    double play_times;
 } Options;
 
 typedef struct {
@@ -80,7 +88,7 @@ static double now_ms(void);
 
 int main(int argc, char **argv) {
     if (!parse_options(argc, argv, &harness.options)) {
-        fprintf(stderr, "usage: %s [--list] [--update-golden] [filter]\n", argv[0]);
+        fprintf(stderr, "usage: %s [--list] [--update-golden] [--play times] [filter]\n", argv[0]);
         return EXIT_USAGE;
     }
     setvbuf(stdout, NULL, _IOLBF, 0); /* a crash must not take the FAIL lines before it along */
@@ -175,6 +183,10 @@ void test_skip(TestSite at) {
     harness.current_skipped = true;
 }
 
+int32_t test_share(int32_t whole) {
+    return (int32_t)fmax(1, fmin(whole * harness.options.play_times, INT32_MAX));
+}
+
 const char *test_tmp_path(const char *file_name) {
     TestSite here = harness.current->site;
     if (!harness.tmp_dir[0]) {
@@ -196,11 +208,17 @@ const char *test_tmp_path(const char *file_name) {
 }
 
 static bool parse_options(int argc, char **argv, Options *out_options) {
+    out_options->play_times = PLAY_TIMES;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--list")) {
             out_options->list = true;
         } else if (!strcmp(argv[i], "--update-golden")) {
             out_options->update_golden = true;
+        } else if (!strcmp(argv[i], "--play") && i + 1 < argc) {
+            out_options->play_times = atof(argv[++i]);
+            if (!(out_options->play_times > 0 && out_options->play_times <= PLAY_TIMES_MAX)) {
+                return false;
+            }
         } else if (argv[i][0] == '-' || out_options->filter) {
             return false;
         } else {

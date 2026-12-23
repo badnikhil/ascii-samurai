@@ -9,7 +9,7 @@
 
 #define MAP_POSTS 256
 #define START_M 128.0f
-#define PLAY_STEPS (3 * 60 * SIM_HZ)
+#define PLAY_STEPS test_share(3 * 60 * SIM_HZ)
 #define FAST_MPS 15.0f /* the tip of a trained cut: 17 to 25, Kanzaki and Ito 2004 */
 #define FASTEST_MPS 25.0f
 

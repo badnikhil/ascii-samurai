@@ -118,6 +118,12 @@ bool test_check_golden(TestSite at, const char *key, uint32_t actual_hash);
 bool test_fixture_ready(TestSite at, bool set_up);
 void test_skip(TestSite at); /* at.text is the reason */
 
+/* How much of a long random play this run gets: `whole` in the release suite, a tenth under the
+ * sanitizers (many times slower, and there to find bad memory and undefined behaviour, not rare
+ * moments), many times it in `make soak`. At least 1. Limits on how often something may happen
+ * must be a part of the same number. */
+int32_t test_share(int32_t whole);
+
 /* A path for a scratch file, unique to this run, under build/. The harness deletes the file
  * when the test ends. Valid until the test ends; at most TEST_TMP_FILES per test. */
 #define TEST_TMP_FILES 4
