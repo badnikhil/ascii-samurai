@@ -70,9 +70,18 @@ typedef struct {
 typedef struct {              /* the last tread on a cell, for as long as it goes on */
     uint32_t from_step, step; /* the first and the last one; 0: never */
     float covered;            /* the largest share of the cell that it covered so far */
+    /* for the picture: when it laid some more shoots, and the share that was down then */
+    uint32_t falls_from_step;
+    float down_before;
 } GrassTrodden;
 
 enum { GRASS_MAX_OBSTACLES = 64 }; /* a bit each in a uint64_t */
+enum { GRASS_PATH_STEPS = 32 };    /* a power of 2 */
+
+typedef struct { /* where an obstacle was in an earlier step */
+    Vec2 at_m;
+    float centre_up_m;
+} GrassPlace;
 
 typedef struct {
     float min_length_m, max_length_m; /* full-grown shoots, from the poorest to the best spot */
@@ -105,6 +114,9 @@ typedef struct {
     /* what the bodies of the last step were, for the picture */
     GrassObstacle obstacles[GRASS_MAX_OBSTACLES];
     int32_t obstacle_count;
+    /* and where they were in the steps before it: [step % GRASS_PATH_STEPS] */
+    GrassPlace path[GRASS_PATH_STEPS][GRASS_MAX_OBSTACLES];
+    int32_t path_count[GRASS_PATH_STEPS];
     GrassTrodden *trodden; /* owned, one per awake cell (grass_bodies.c) */
     uint32_t step;         /* of grass_step_bodies */
     uint32_t trail_hash;   /* of every tread so far, also on ground that sleeps now */
@@ -143,6 +155,14 @@ static inline float grass_frequency_rad_s(float length_m, float max_length_m) {
 static inline int32_t grass_sway_index(const Grass *grass, GroundCell cell) {
     assert(ground_rect_contains(grass->sway_rect, cell));
     return (cell.ix - grass->sway_rect.ix0) + (cell.iy - grass->sway_rect.iy0) * GROUND_ACTIVE_COLS;
+}
+
+/* of the marks in grass->trodden: a cell's place modulo the size of the awake ground, so that they
+ * stay put when it moves */
+static inline int32_t grass_mark_index(GroundCell cell) {
+    const int32_t row = cell.iy % GROUND_ACTIVE_ROWS, col = cell.ix % GROUND_ACTIVE_COLS;
+    return (row < 0 ? row + GROUND_ACTIVE_ROWS : row) * GROUND_ACTIVE_COLS +
+           (col < 0 ? col + GROUND_ACTIVE_COLS : col);
 }
 
 /* at rest where the ground sleeps */

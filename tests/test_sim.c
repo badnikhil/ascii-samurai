@@ -1,6 +1,7 @@
 #include "check.h"
 
 #include <math.h>
+#include <stdio.h>
 
 #include <stddef.h>
 
@@ -35,6 +36,8 @@
 #define VIEW_COLS 40
 #define VIEW_ROWS 20
 #define DRAW_ALPHA 0.5f
+#define COLS_OF_WAY 12 /* of the cells that she walks over */
+#define ROWS_OF_WAY 5
 #define SMALL_POSTS_X 24 /* enough ground for every walk below */
 #define SMALL_POSTS_Y 20
 
@@ -54,6 +57,7 @@ static uint32_t sim_hash_after_script(int32_t run_at_step);
 static uint32_t scene_sim_hash_after_script(ViewKind view, int32_t zoom_key_every_steps,
                                             ViewOut *draw_into);
 static double most_lying(const Grass *grass);
+static void walker_in_calm_grass(Sim *sim, Vec2 at, uint8_t length_cm);
 
 FIXTURE(SmallSims, small_sims_setup, small_sims_teardown)
 
@@ -676,6 +680,98 @@ TEST_F(SmallSims, her_track_through_the_grass_has_no_gaps) {
     }
 }
 
+/* In 35 cm of grass and no wind, on lines a few cm apart over the cells of 25 cm: some tuft in
+ * every cell of her way leans well over, and comes back past upright when she is gone. */
+TEST_F(SmallSims, her_legs_sway_the_grass_on_every_line_that_she_walks) {
+    const Grass *grass = &fixture->sim.grass;
+    for (int32_t line = 0; line < 5; line++) {
+        walker_in_calm_grass(&fixture->sim, (Vec2){ FLAT_X_M, FLAT_Y_M + 0.05f * (float)line }, 35);
+        const GroundCell from = ground_cell_of((Vec2){ FLAT_X_M + 1, FLAT_Y_M - 0.5f });
+        Vec2 furthest[COLS_OF_WAY][ROWS_OF_WAY] = { 0 };
+        float back[COLS_OF_WAY] = { 0 };
+        for (int32_t i = 0; i < 6 * SIM_HZ; i++) {
+            sim_step(&fixture->sim, &(Input){ .move = { 1, 0 } });
+            for (int32_t n = 0; n < COLS_OF_WAY * ROWS_OF_WAY; n++) {
+                const int32_t col = n / ROWS_OF_WAY, row = n % ROWS_OF_WAY;
+                Vec2 *most = &furthest[col][row];
+                const GroundCell cell = { from.ix + col, from.iy + row };
+                const Vec2 lean = grass_sway_at(grass, cell).lean_rad;
+                *most = vec2_len(lean) > vec2_len(*most) ? lean : *most;
+                back[col] = fminf(back[col], vec2_dot(lean, vec2_norm(*most)));
+            }
+        }
+        double least = 10, least_back = 10;
+        for (int32_t col = 0; col < COLS_OF_WAY; col++) {
+            double most = 0;
+            for (int32_t row = 0; row < ROWS_OF_WAY; row++) {
+                most = fmax(most, (double)vec2_len(furthest[col][row]));
+            }
+            least = fmin(least, most);
+            least_back = fmin(least_back, (double)-back[col]);
+        }
+        printf("    %2d cm aside: every cell leans over %.2f rad and back %.3f\n", line * 5, least,
+               least_back);
+        CHECK(least > 0.26); /* 15 degrees */
+        CHECK(least_back > 0.02);
+    }
+}
+
+/* the posts that the grass meets go where her body goes, each at its own speed */
+TEST_F(SmallSims, grass_meets_her_legs_as_they_swing) {
+    Sim *sim = &fixture->sim;
+    walker_in_calm_grass(sim, (Vec2){ FLAT_X_M, FLAT_Y_M }, 60);
+    step_n(sim, &(Input){ .move = { 1, 0 } }, SIM_HZ);
+    float fastest = 0, slowest = 10;
+    for (int32_t i = 0; i < SIM_HZ; i++) {
+        sim_step(sim, &(Input){ .move = { 1, 0 } });
+        const GrassObstacle *parts = sim->grass.obstacles;
+        for (int32_t side = 0; side < SIDE_COUNT; side++) {
+            const Vec3 ankle = sim->gait.body.joint[joint_of(JOINT_ANKLE, side)];
+            CHECK(fabsf(parts[side].at_m.x - ankle.x) < 0.25f);
+            CHECK(parts[side].centre_up_m - parts[side].radius_m < ankle.z); /* down to the sole */
+            CHECK(parts[side].radius_m > 0.04f && parts[side].radius_m < 0.08f); /* a calf */
+            fastest = fmaxf(fastest, parts[side].vel_mps.x);
+            slowest = fminf(slowest, parts[side].vel_mps.x);
+        }
+        CHECK_NEAR(parts[SIDE_COUNT].vel_mps.x, WALK_MPS, 0.4);
+    }
+    CHECK(fastest > 2 * WALK_MPS); /* the leg that swings goes past the one that stands */
+    CHECK(slowest < 0.7f * WALK_MPS);
+}
+
+TEST_F(SmallSims, feet_in_the_air_or_on_a_block_leave_the_grass_alone) {
+    Sim *sim = &fixture->sim, *on_block = &fixture->other_seed;
+    walker_in_calm_grass(sim, (Vec2){ FLAT_X_M, FLAT_Y_M }, 60);
+    sim->world.ents[sim->hero_entity].pos.z = 2;
+    step_n(sim, &(Input){ 0 }, 30); /* she has fallen 1.2 of the 2 m */
+    CHECK_NEAR(most_lying(&sim->grass), 0, 0);
+    step_n(sim, &(Input){ 0 }, SIM_HZ);
+    CHECK(most_lying(&sim->grass) > 0.3);
+
+    const Shape block = shape_wall((Vec3){ FLAT_X_M, FLAT_Y_M, 0 }, (Vec2){ 1, 1 }, 0.2f);
+    colliders_add(&on_block->colliders, &block, &SURFACE_WOOD);
+    walker_in_calm_grass(on_block, (Vec2){ FLAT_X_M, FLAT_Y_M }, 60);
+    on_block->world.ents[on_block->hero_entity].pos.z = 0.2f;
+    step_n(on_block, &(Input){ 0 }, SIM_HZ);
+    CHECK_NEAR(on_block->world.ents[on_block->hero_entity].pos.z, 0.2, 0.01);
+    CHECK_NEAR(most_lying(&on_block->grass), 0, 0);
+}
+
+TEST_F(SmallSims, faster_runner_presses_harder) {
+    Sim *sims[] = { &fixture->sim, &fixture->other_seed };
+    const float speeds_mps[] = { 2.5f, 7 };
+    double lying[2];
+    for (int32_t i = 0; i < 2; i++) {
+        walker_in_calm_grass(sims[i], (Vec2){ FLAT_X_M, FLAT_Y_M }, 60);
+        sim_set_hero_pace(sims[i], (HeroPace){ WALK_MPS, speeds_mps[i] });
+        step_n(sims[i], &(Input){ .move = { 1, 0 }, .held[ACT_RUN] = true }, SIM_HZ);
+        lying[i] = most_lying(&sims[i]->grass);
+    }
+    /* 2.2 and 3.1 body weights on a sole */
+    CHECK_NEAR(lying[0], 1 - exp(-2.2 * 24.5 / 30), 0.04);
+    CHECK_NEAR(lying[1], 1 - exp(-3.1 * 24.5 / 30), 0.04);
+}
+
 /* a runner's foot presses harder than a walker's; after 6 hours 1 / e of the trail is left */
 TEST_F(SmallSims, her_steps_leave_a_trail_that_rises_again) {
     Sim *sims[] = { &fixture->sim, &fixture->other_seed };
@@ -700,6 +796,18 @@ static bool small_sims_setup(SmallSims *fixture) {
     const SimConfig other_config = { .seed = OTHER_SEED };
     return sim_init_with_terrain(&fixture->sim, &TEST_CONFIG, SMALL_POSTS_X, SMALL_POSTS_Y) &&
            sim_init_with_terrain(&fixture->other_seed, &other_config, SMALL_POSTS_X, SMALL_POSTS_Y);
+}
+
+/* grass that nothing has touched yet, and the hero in it */
+static void walker_in_calm_grass(Sim *sim, Vec2 at, uint8_t length_cm) {
+    plant_evenly(&sim->grass, length_cm, length_cm);
+    sim->grass.is_sown = true;
+    grass_pluck(&sim->grass, (Vec2){ 0, 0 });
+    wind_set_mean(&sim->wind, (Vec2){ 0, 0 });
+    if (sim->hero_entity == SIM_NO_HERO) {
+        add_hero_on_flat_ground(sim);
+    }
+    sim->world.ents[sim->hero_entity].pos = (Vec3){ at.x, at.y, 0 };
 }
 
 /* the largest share of a tuft that lies */

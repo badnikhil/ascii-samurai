@@ -6,17 +6,20 @@
 /* how much of the light on the ground the grass over it takes away */
 #define CANOPY_SHADE 0.8f
 /* flat shoots cover the soil and lie in the light: blades and the gaps between them */
-static const Rgb MAT_COLOUR = { 22, 42, 17 };
+static const Rgb MAT_COLOUR = { 44, 84, 34 };
 
-typedef struct {
-    float cover; /* share of it under grass, worn or not */
-    float mat;   /* and under shoots that lie */
-} Ground;
+/* shoots cross over each other as they fall: half of them hide nearly all of the soil */
+#define MAT_PER_LYING 1.8f
+#define FULL_SHADE 256 /* shades are fixed point: this is 1 */
+
+typedef struct {         /* shares of the colour in the picture, in fixed point */
+    uint32_t light, mat; /* of the ground's own colour, and of the mat's */
+} Shade;
 
 static void shade_row(const Grass *grass, const ViewFrame *frame, Grid *world, int32_t row);
-static Ground ground_at(const Grass *grass, GroundTaps taps);
+static Shade shade_at(const Grass *grass, GroundTaps taps);
 static bool is_any(const uint8_t *field, GroundTaps taps);
-static Cell shaded(Cell cell, Ground ground);
+static Cell shaded(Cell cell, Shade shade);
 
 void grass_shade_ground(const Grass *grass, const ViewFrame *frame, Grid *world) {
     if (!grass_has_blades_to_show(grass, frame)) {
@@ -43,34 +46,36 @@ static void shade_row(const Grass *grass, const ViewFrame *frame, Grid *world, i
             continue;
         }
         const GroundTaps taps = ground_taps(grass->grid, pos);
-        const Ground ground = ground_at(grass, taps);
-        if (ground.cover > 0) {
+        const Shade shade = shade_at(grass, taps);
+        if (shade.light < FULL_SHADE) {
             for (int32_t i = west; i <= east; i++) {
-                world->cells[i] = shaded(world->cells[i], ground);
+                world->cells[i] = shaded(world->cells[i], shade);
             }
         }
     }
 }
 
-/* PERF: grass from above 1.20 -> 1.15 ms by blending the trail only where there is one. */
-static Ground ground_at(const Grass *grass, GroundTaps taps) {
+/* PERF: 0.30 -> 0.28 ms per frame on untrodden ground by shades in whole numbers. */
+static Shade shade_at(const Grass *grass, GroundTaps taps) {
     const float cover = ground_sample_u8(grass->cover, taps) * (1.0f / UINT8_MAX);
     if (!is_any(grass->wear, taps) && !is_any(grass->lying, taps)) {
-        return (Ground){ cover, 0 };
+        return (Shade){ (uint32_t)((1 - CANOPY_SHADE * cover) * FULL_SHADE), 0 };
     }
     const float left = cover * (1 - ground_sample_u8(grass->wear, taps) * (1.0f / UINT8_MAX));
-    return (Ground){ left,
-                     left * grass_lying_share((uint8_t)ground_sample_u8(grass->lying, taps)) };
+    const float lying = grass_lying_share((uint8_t)ground_sample_u8(grass->lying, taps));
+    const float mat = left * fminf(MAT_PER_LYING * lying, 1);
+    return (Shade){ (uint32_t)((1 - CANOPY_SHADE * left) * (1 - mat) * FULL_SHADE),
+                    (uint32_t)(mat * FULL_SHADE) };
 }
 
 static bool is_any(const uint8_t *field, GroundTaps taps) {
     return (field[taps.sw] | field[taps.se] | field[taps.nw] | field[taps.ne]) != 0;
 }
 
-static Cell shaded(Cell cell, Ground ground) {
-    const float light = (1 - CANOPY_SHADE * ground.cover) * (1 - ground.mat);
+static Cell shaded(Cell cell, Shade shade) {
+    const uint32_t light = shade.light, mat = shade.mat;
     return (Cell){ .glyph = cell.glyph,
-                   .r = (uint8_t)((float)cell.r * light + (float)MAT_COLOUR.r * ground.mat),
-                   .g = (uint8_t)((float)cell.g * light + (float)MAT_COLOUR.g * ground.mat),
-                   .b = (uint8_t)((float)cell.b * light + (float)MAT_COLOUR.b * ground.mat) };
+                   .r = (uint8_t)((cell.r * light + MAT_COLOUR.r * mat) / FULL_SHADE),
+                   .g = (uint8_t)((cell.g * light + MAT_COLOUR.g * mat) / FULL_SHADE),
+                   .b = (uint8_t)((cell.b * light + MAT_COLOUR.b * mat) / FULL_SHADE) };
 }

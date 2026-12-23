@@ -372,10 +372,14 @@ static int32_t hero_treads(const Sim *sim, GrassTread out_treads[HERO_TREADS]) {
     const Vec2 vel = { hero->vel.x, hero->vel.y };
     const float pressure_pa =
         weights_on_sole(vec2_len(vel)) * HERO_MASS_KG * GRAVITY_MPS2 / HERO_SOLE_M2;
+    const bool is_on_ground = stands_on_terrain(sim, hero);
+    if (hero->grounded && !is_on_ground) {
+        return 0; /* what she stands on keeps her feet out of the grass */
+    }
     int32_t count = 0;
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const Joint soles[] = { joint_of(JOINT_ANKLE, side), joint_of(JOINT_BALL, side) };
-        const bool is_down = sim->gait.foot[side].planted && stands_on_terrain(sim, hero);
+        const bool is_down = sim->gait.foot[side].planted && is_on_ground;
         for (int32_t i = 0; i < 2; i++) {
             const Vec3 at = sim->gait.body.joint[soles[i]];
             if (is_down || at.z < terrain_height(&sim->terrain, at.x, at.y) + SWING_IN_GRASS_M) {

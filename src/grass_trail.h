@@ -1,17 +1,19 @@
 /* grass_trail: how trodden grass is kept, a byte for how much of a tuft lies and one for which
  * way, and the arithmetic of calendar and strips that goes with it. The share that lies is stored
  * as a logarithm: it falls exponentially, so a level less per tick is all that rising takes, and
- * ground that slept ends up exactly like ground that was stepped. */
+ * ground that slept ends up like ground that was stepped, to within a level. */
 #ifndef GRASS_TRAIL_H
 #define GRASS_TRAIL_H
 #include <math.h>
 #include <stdint.h>
 
+#include "grass.h"
 #include "ground.h"
 #include "vec.h"
 
 #define GRASS_LEVELS_PER_E 64.0f                 /* levels over which the share falls to 1 / e */
 #define GRASS_LEVEL_MAX 255                      /* level where all shoots lie, share = 1 */
+#define GRASS_FALLS_PER_STEP 0.02f               /* share of a tuft that a tread brings down */
 #define GRASS_WAY_CODES 256                      /* direction steps in one full turn */
 #define GRASS_CELL_HALF_M (0.5f * GROUND_CELL_M) /* half a ground cell, m */
 
@@ -33,6 +35,17 @@ static inline float grass_lying_share(uint8_t level) {
         return 0.0f;
     }
     return expf(((float)level - (float)GRASS_LEVEL_MAX) / GRASS_LEVELS_PER_E);
+}
+
+/* The share of a tuft that is seen lying `ago` steps before the last one: the shoots that a tread
+ * lays go down one after the other, though it counts as done at once. */
+static inline float grass_share_down(uint8_t level, const GrassTrodden *mark, uint32_t step,
+                                     float ago) {
+    const float share = grass_lying_share(level);
+    const float falling = (float)(step - mark->falls_from_step) - ago;
+    return mark->falls_from_step == 0
+               ? share
+               : fminf(share, mark->down_before + GRASS_FALLS_PER_STEP * fmaxf(falling, 0));
 }
 
 /* angle in 1/256 turns counter-clockwise from east; cast to uint8_t wraps negative steps */

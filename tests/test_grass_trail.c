@@ -32,6 +32,20 @@ TEST(share_falls_to_1_over_e_in_64_ticks_and_to_a_half_in_44) {
     CHECK_REL((double)grass_lying_share((uint8_t)(level - 44)), 0.74 / 2, 0.02);
 }
 
+/* a tread at step 100 found a tenth of the shoots down and lays 7 in 10: 2 in 100 go each step */
+TEST(shoots_that_a_tread_lays_go_down_one_after_the_other) {
+    const uint8_t level = grass_lying_level(0.7f);
+    const GrassTrodden mark = { .falls_from_step = 100, .down_before = 0.1f };
+    CHECK_NEAR(grass_share_down(level, &mark, 100, 0), 0.1, 1e-6);
+    CHECK_NEAR(grass_share_down(level, &mark, 100, 0.5f), 0.1, 1e-6);
+    CHECK_NEAR(grass_share_down(level, &mark, 110, 0), 0.3, 1e-6);
+    CHECK_NEAR(grass_share_down(level, &mark, 110, 0.5f), 0.29, 1e-6);
+    CHECK_NEAR(grass_share_down(level, &mark, 131, 0), 0.7, 0.01);
+    CHECK_NEAR(grass_share_down(level, &mark, 5000, 0), 0.7, 0.01);
+    const GrassTrodden never = { 0 };
+    CHECK_NEAR(grass_share_down(level, &never, 1, 0), 0.7, 0.01);
+}
+
 /* the way they lie, kept in a byte */
 
 TEST(way_is_kept_to_within_a_degree) {

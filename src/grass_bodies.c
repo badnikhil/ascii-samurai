@@ -21,6 +21,13 @@
 /* Shoots lean about by themselves, 0.21 rad on the average (grass_blade.h), and cross over their
  * neighbours: one that stands this share of its length beside a tread is caught under it. */
 #define CAUGHT_PER_LENGTH 0.2f
+/* A tuft is the shoots of a whole cell, no rod in its middle: it gives way to what comes this near
+ * to its middle, by this part of the way per step, as the thing meets one shoot after the other.
+ * What meets the middle itself pushes it all the way. */
+#define TUFT_HALF_WIDTH_M (0.35f * GROUND_CELL_M)
+#define GIVES_WAY_PER_STEP 0.25f
+/* the drag of the air on a tip lets nothing fling a tuft faster than this */
+#define FLUNG_RAD_S 8.0f
 #define WEAR_SALT 0x77656172u
 
 typedef struct {         /* the surface of a thing that pushes a tuft, as a rate of its lean */
@@ -29,8 +36,11 @@ typedef struct {         /* the surface of a thing that pushes a tuft, as a rate
 } Push;
 
 static bool obstacle_of(const BodyProxy *body, const Terrain *terrain, GrassObstacle *out);
+static void keep_for_the_picture(Grass *grass, const GrassObstacle *o);
 static void part_tufts(Grass *grass, const GrassObstacle *o, float dt_s);
 static void part_tuft(Grass *grass, GroundCell cell, const GrassObstacle *o, float dt_s);
+static Vec2 lean_out_of_the_way(GrassRod rod, const GrassObstacle *o, float dt_s);
+static float turned_by(const GrassObstacle *o);
 static GrassSway pushed_sway(GrassSway sway, Vec2 lean, Push push, float dt_s);
 static bool lies_on_grass(const BodyProxy *body, const GrassObstacle *o);
 static GrassTread tread_of_ball(const BodyProxy *ball);
@@ -47,6 +57,7 @@ void grass_step_bodies(Grass *grass, const GrassTouch *touch, float dt_s) {
         return;
     }
     grass->step++;
+    grass->path_count[grass->step % GRASS_PATH_STEPS] = 0;
     for (int32_t i = 0; i < touch->body_count; i++) {
         const BodyProxy *body = &touch->bodies[i];
         GrassObstacle o;
@@ -60,7 +71,7 @@ void grass_step_bodies(Grass *grass, const GrassTouch *touch, float dt_s) {
         /* ponytail: the ones past GRASS_MAX_OBSTACLES pass through the grass; sort them by their
          * distance from the hero once a scene has that many bodies near her */
         if (grass->obstacle_count < GRASS_MAX_OBSTACLES) {
-            grass->obstacles[grass->obstacle_count++] = o;
+            keep_for_the_picture(grass, &o);
             part_tufts(grass, &o, dt_s);
         }
     }
@@ -98,8 +109,15 @@ static bool obstacle_of(const BodyProxy *body, const Terrain *terrain, GrassObst
     return foot_up_m < GRASS_TALLEST_M;
 }
 
+static void keep_for_the_picture(Grass *grass, const GrassObstacle *o) {
+    const int32_t nth = grass->obstacle_count++, now = grass->step % GRASS_PATH_STEPS;
+    grass->obstacles[nth] = *o;
+    grass->path[now][nth] = (GrassPlace){ o->at_m, o->centre_up_m };
+    grass->path_count[now] = grass->obstacle_count;
+}
+
 static void part_tufts(Grass *grass, const GrassObstacle *o, float dt_s) {
-    const float reach_m = o->radius_m + GRASS_TALLEST_M;
+    const float reach_m = o->radius_m + TUFT_HALF_WIDTH_M + GRASS_TALLEST_M;
     const GroundRect near =
         ground_rect_covering((Vec2){ o->at_m.x - reach_m, o->at_m.y - reach_m },
                              (Vec2){ o->at_m.x + reach_m, o->at_m.y + reach_m });
@@ -115,7 +133,7 @@ static void part_tuft(Grass *grass, GroundCell cell, const GrassObstacle *o, flo
     const float length_m =
         (float)grass->length_cm[ground_index(grass->grid, cell.ix, cell.iy)] * GRASS_M_PER_CM;
     const Vec2 foot = ground_cell_centre(cell), to = vec2_sub(o->at_m, foot);
-    const float reach_m = o->radius_m + length_m;
+    const float reach_m = o->radius_m + TUFT_HALF_WIDTH_M + length_m;
     if (length_m <= 0 || vec2_dot(to, to) >= reach_m * reach_m) {
         return;
     }
@@ -124,12 +142,12 @@ static void part_tuft(Grass *grass, GroundCell cell, const GrassObstacle *o, flo
                              { grass->rate_x[i], grass->rate_y[i] } };
     const Vec2 from = vec2_sub(sway.lean_rad, vec2_scale(sway.rate_rad_s, dt_s));
     const GrassRod rod = { foot, length_m, sway.lean_rad, from };
-    const Vec2 lean = grass_lean_beside(&rod, o);
+    const Vec2 lean = lean_out_of_the_way(rod, o, dt_s);
     if (lean.x == sway.lean_rad.x && lean.y == sway.lean_rad.y) {
         return;
     }
     const Push push = { { o->vel_mps.x / length_m, o->vel_mps.y / length_m },
-                        2 * vec3_len(o->vel_mps) / o->radius_m };
+                        fminf(turned_by(o), FLUNG_RAD_S) };
     const GrassSway pushed = pushed_sway(sway, lean, push, dt_s);
     grass->lean_x[i] = pushed.lean_rad.x;
     grass->lean_y[i] = pushed.lean_rad.y;
@@ -137,9 +155,27 @@ static void part_tuft(Grass *grass, GroundCell cell, const GrassObstacle *o, flo
     grass->rate_y[i] = pushed.rate_rad_s.y;
 }
 
+/* The outer shoots give way to what comes nearer, no faster than it does. What stands there or goes
+ * away again leaves them to their own swing. */
+static Vec2 lean_out_of_the_way(GrassRod rod, const GrassObstacle *o, float dt_s) {
+    const Vec2 to = vec2_sub(o->at_m, rod.foot_m), vel = { o->vel_mps.x, o->vel_mps.y };
+    if (vec2_dot(to, vel) < 0) {
+        GrassObstacle wide = *o;
+        wide.radius_m += TUFT_HALF_WIDTH_M;
+        const Vec2 way = vec2_sub(grass_lean_beside(&rod, &wide), rod.lean_rad);
+        const float give_rad = fminf(GIVES_WAY_PER_STEP * vec2_len(way), turned_by(&wide) * dt_s);
+        rod.lean_rad = vec2_add(rod.lean_rad, vec2_scale(vec2_norm(way), give_rad));
+    }
+    return grass_lean_beside(&rod, o);
+}
+
+/* rad/s: the tangent from a foot to a ball turns no faster than this, and a rod on a post slower */
+static float turned_by(const GrassObstacle *o) {
+    return 2 * vec3_len(o->vel_mps) / o->radius_m;
+}
+
 /* What the push out of the way to `lean` does to the tuft's rate: against the push it goes no
  * slower than the thing's surface, which is none for a thing at rest, so nothing bounces off it.
- * The tangent from a foot to a ball turns by 2 speed / radius at most, and a rod on a post by less.
  * The friction of the push drags the tuft along with the surface, no faster than that goes itself.
  */
 static GrassSway pushed_sway(GrassSway sway, Vec2 lean, Push push, float dt_s) {
@@ -204,6 +240,8 @@ static void tread_cell(Grass *grass, GroundCell cell, const GrassTread *tread, f
     GrassTrodden *going_on = tread_going_on(grass, cell);
     const bool is_new = going_on->from_step == grass->step;
     if (level > grass->lying[i] || (is_new && level == grass->lying[i])) {
+        going_on->down_before = grass_share_down(grass->lying[i], going_on, grass->step, 0);
+        going_on->falls_from_step = grass->step;
         const Vec2 lean = grass_sway_at(grass, cell).lean_rad;
         const bool goes = vec2_len(tread->way_mps) > STANDS_MPS;
         grass->lying_way[i] = grass_way_code(goes ? tread->way_mps : lean);
@@ -216,15 +254,12 @@ static void tread_cell(Grass *grass, GroundCell cell, const GrassTread *tread, f
     grass->trail_hash = fnv1a_bytes(grass->trail_hash, left, sizeof left);
 }
 
-/* Whoever stands on a cell, or goes over it, treads on it once. The marks are kept by the cell's
- * place modulo the size of the awake ground, so they stay put when it moves. */
+/* whoever stands on a cell, or goes over it, treads on it once */
 static GrassTrodden *tread_going_on(Grass *grass, GroundCell cell) {
-    const int32_t row = cell.iy % GROUND_ACTIVE_ROWS, col = cell.ix % GROUND_ACTIVE_COLS;
-    const int32_t mark = (row < 0 ? row + GROUND_ACTIVE_ROWS : row) * GROUND_ACTIVE_COLS +
-                         (col < 0 ? col + GROUND_ACTIVE_COLS : col);
-    GrassTrodden *t = &grass->trodden[mark];
+    GrassTrodden *t = &grass->trodden[grass_mark_index(cell)];
     if (t->step == 0 || grass->step - t->step > 1) {
-        *t = (GrassTrodden){ .from_step = grass->step };
+        t->from_step = grass->step;
+        t->covered = 0;
     }
     t->step = grass->step;
     return t;

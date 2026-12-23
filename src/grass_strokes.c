@@ -9,16 +9,27 @@
 #define FIXED_BITS 16  /* positions along a stroke: 1/65536 of a cell */
 #define FULL_SHADE 256 /* shades are fixed point: this is 1 */
 
-/* the glyphs of a piece that climbs one row: 0 a column to the west, 1 straight up, 2 to the east
- */
-typedef uint8_t StrokeGlyphs[3];
-static const StrokeGlyphs HAIR = { '\\' - GLYPH_FIRST, '|' - GLYPH_FIRST, '/' - GLYPH_FIRST };
-static const StrokeGlyphs BROAD = { GLYPH_STROKE_BACKSLASH, GLYPH_STROKE_BAR, GLYPH_STROKE_SLASH };
+typedef struct { /* the glyphs of a piece */
+    /* that climbs one row: 0 a column to the west, 1 straight up, 2 to the east */
+    uint8_t climbs[3];
+    uint8_t flat_middle, flat_low;
+} StrokeGlyphs;
 /* A flat piece takes the one of two lines from edge to edge that is nearer to it: in the middle of
  * the cell, or on its bottom edge. With one of them alone a meadow pressed flat turns into ruled
  * lines a row apart. */
-static const uint8_t FLAT_MIDDLE = GLYPH_BOX_H, FLAT_LOW = '_' - GLYPH_FIRST;
+#define FLAT_MIDDLE GLYPH_BOX_H
+#define FLAT_LOW ('_' - GLYPH_FIRST)
 #define FLAT_LOW_FROM ((1 << FIXED_BITS) * 2 / 3) /* of a row, half way between the two */
+#define HALF_A_CELL (GLYPH_BLOCK_1 + 3)           /* high */
+static const StrokeGlyphs HAIR = { { '\\' - GLYPH_FIRST, '|' - GLYPH_FIRST, '/' - GLYPH_FIRST },
+                                   FLAT_MIDDLE,
+                                   FLAT_LOW };
+static const StrokeGlyphs BROAD = {
+    { GLYPH_STROKE_BACKSLASH, GLYPH_STROKE_BAR, GLYPH_STROKE_SLASH }, FLAT_MIDDLE, FLAT_LOW
+};
+static const StrokeGlyphs MAT = { { GLYPH_STROKE_BACKSLASH, GLYPH_STROKE_BAR, GLYPH_STROKE_SLASH },
+                                  HALF_A_CELL,
+                                  HALF_A_CELL };
 
 /* The same blades as lines on the figure grid, positions in fixed-point cells. A line leaves its
  * foot upright and curves over: at s = 0 (foot) .. 1 (tip) it has climbed s of its height and gone
@@ -41,9 +52,11 @@ typedef struct { /* cells, in fixed point */
 static void lay_strokes(StrokeBatch *restrict strokes, const BladeBatch *restrict batch,
                         const ViewFrame *frame, const Grid *grid);
 static void draw_stroke(Grid *grid, const BladeBatch *batch, const StrokeBatch *strokes, int32_t i);
+static bool is_before(const Grid *grid, int32_t index, float depth_m, float through_m);
 static int32_t fixed(float v);
 static int32_t fixed_floor(int32_t v);
-static uint8_t glyph_of_piece(const uint8_t *glyphs, Fixed2 piece, CellPos step, int32_t row_part);
+static uint8_t glyph_of_piece(const StrokeGlyphs *glyphs, Fixed2 piece, CellPos step,
+                              int32_t row_part);
 static Rgb shaded(Rgb colour, int32_t shade);
 
 void grass_draw_strokes(const BladeBatch *batch, const ViewFrame *frame, Grid *grid) {
@@ -104,11 +117,13 @@ static void lay_strokes(StrokeBatch *restrict strokes, const BladeBatch *restric
  * there. */
 static void draw_stroke(Grid *grid, const BladeBatch *batch, const StrokeBatch *strokes,
                         int32_t i) {
-    const uint8_t *glyphs = batch->width[i] > BROAD_ABOVE ? BROAD : HAIR;
+    const StrokeGlyphs *glyphs = batch->is_mat[i]                ? &MAT
+                                 : batch->width[i] > BROAD_ABOVE ? &BROAD
+                                                                 : &HAIR;
     const Rgb colour = rgb_scaled(batch->look[i]->colour, batch->brightness[i]);
     const uint8_t flags = batch->flags[i];
     const Fixed2 bend = { strokes->bend_cols[i], strokes->bend_rows[i] };
-    const float bend_depth_m = strokes->bend_depth_m[i];
+    const float bend_depth_m = strokes->bend_depth_m[i], through_m = batch->seen_through_m[i];
     Fixed2 at = { strokes->col[i], strokes->row[i] };
     Fixed2 piece = { strokes->piece_cols[i], strokes->piece_rows[i] };
     float piece_depth_m = strokes->piece_depth_m[i];
@@ -119,7 +134,7 @@ static void draw_stroke(Grid *grid, const BladeBatch *batch, const StrokeBatch *
         const Fixed2 middle = { at.col + piece.col / 2, at.row + piece.row / 2 };
         const CellPos cell = { fixed_floor(middle.col), fixed_floor(middle.row) };
         const int32_t index = cell.col + cell.row * grid->cols;
-        if (grid_contains(grid, cell) && depth_m < grid->depth_m[index] &&
+        if (grid_contains(grid, cell) && is_before(grid, index, depth_m, through_m) &&
             (!(flags & CELL_GHOST) || view_ghost_keeps(cell))) {
             const CellPos step = { fixed_floor(end.col) - fixed_floor(at.col),
                                    fixed_floor(end.row) - fixed_floor(at.row) };
@@ -138,6 +153,13 @@ static void draw_stroke(Grid *grid, const BladeBatch *batch, const StrokeBatch *
     }
 }
 
+/* A piece at this depth is seen in the cell: also through what is thin and stands no more than
+ * through_m before it, but not through earth or a stone. */
+static bool is_before(const Grid *grid, int32_t index, float depth_m, float through_m) {
+    const bool is_solid = (grid->flags[index] & CELL_SOLID) != 0;
+    return depth_m - (is_solid ? 0 : through_m) < grid->depth_m[index];
+}
+
 static int32_t fixed(float v) {
     return (int32_t)(v * (float)(1 << FIXED_BITS));
 }
@@ -151,13 +173,14 @@ static int32_t fixed_floor(int32_t v) {
  * nearly flat is a run of flat strokes with a slant wherever it changes row, so it stays joined.
  * piece: what it covers; step: from the cell of its start to the cell of its end; row_part: how far
  * down the cell its middle is, in fixed point. */
-static uint8_t glyph_of_piece(const uint8_t *glyphs, Fixed2 piece, CellPos step, int32_t row_part) {
+static uint8_t glyph_of_piece(const StrokeGlyphs *glyphs, Fixed2 piece, CellPos step,
+                              int32_t row_part) {
     const bool is_flat = 2 * abs(piece.col) > FLAT_COLS_PER_2_ROWS * abs(piece.row);
     if (is_flat && step.row == 0) {
-        return row_part < FLAT_LOW_FROM ? FLAT_MIDDLE : FLAT_LOW;
+        return row_part < FLAT_LOW_FROM ? glyphs->flat_middle : glyphs->flat_low;
     }
     const int32_t across = is_flat ? (piece.col > 0 ? 1 : -1) : (step.col > 0) - (step.col < 0);
-    return glyphs[1 + (piece.row > 0 ? -across : across)]; /* row > 0: it bends down */
+    return glyphs->climbs[1 + (piece.row > 0 ? -across : across)]; /* row > 0: it bends down */
 }
 
 static Rgb shaded(Rgb colour, int32_t shade) {

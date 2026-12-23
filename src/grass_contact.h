@@ -127,29 +127,4 @@ static inline Vec2 grass_lean_beside(const GrassRod *rod, const GrassObstacle *o
                          : vec2_scale(lean, room.under_rad / over);
 }
 
-/* the obstacles that can reach a blade of a row of cells, a bit each */
-static inline uint64_t grass_obstacles_beside_row(const Grass *grass, int32_t iy) {
-    const float y = ground_cell_centre((GroundCell){ 0, iy }).y;
-    uint64_t beside = 0;
-    for (int32_t i = 0; i < grass->obstacle_count; i++) {
-        const GrassObstacle *o = &grass->obstacles[i];
-        const float reach_m = o->radius_m + GRASS_TALLEST_M + GROUND_CELL_M;
-        beside |= (uint64_t)(fabsf(o->at_m.y - y) < reach_m) << i;
-    }
-    return beside;
-}
-
-/* and those among them that can reach a blade of this cell */
-static inline uint64_t grass_obstacles_beside(const Grass *grass, GroundCell cell,
-                                              uint64_t of_row) {
-    const float x = ground_cell_centre(cell).x;
-    uint64_t beside = 0;
-    for (uint64_t left = of_row; left != 0; left &= left - 1) {
-        const int32_t i = __builtin_ctzll(left);
-        const GrassObstacle *o = &grass->obstacles[i];
-        const float reach_m = o->radius_m + GRASS_TALLEST_M + GROUND_CELL_M;
-        beside |= (uint64_t)(fabsf(o->at_m.x - x) < reach_m) << i;
-    }
-    return beside;
-}
 #endif

@@ -32,6 +32,7 @@ static void sway_row(float *restrict lean_x, float *restrict lean_y, float *rest
                      const uint8_t *restrict length_cm, const uint8_t *restrict max_length_cm,
                      int32_t cols, float dt_s);
 static void fill(float *field, float value);
+static uint64_t hash_treads(uint64_t hash, const Grass *grass);
 static uint64_t hash_words(uint64_t hash, const void *data, size_t bytes);
 static uint32_t folded(uint64_t hash);
 
@@ -134,6 +135,7 @@ void grass_step(Grass *grass, float dt_s) {
  * island. */
 uint32_t grass_hash(const Grass *grass) {
     uint64_t hash = (uint64_t)grass->fields_hash << 32 | grass->trail_hash;
+    hash = hash_treads(hash, grass);
     hash = hash_words(hash, &grass->sway_rect, sizeof grass->sway_rect);
     const uint8_t *fields[] = { grass->species,       grass->cover, grass->length_cm,
                                 grass->max_length_cm, grass->lying, grass->lying_way,
@@ -234,6 +236,23 @@ static uint64_t hash_words(uint64_t hash, const void *data, size_t bytes) {
         memcpy(&word, at + i, sizeof word);
         hash = (hash ^ word) * prime;
         hash ^= hash >> 32; /* the multiply only carries upwards */
+    }
+    return hash;
+}
+
+/* What the next step asks of the treads that go on: how much of a cell each has worn already. The
+ * rounding of its wear comes from the step. */
+static uint64_t hash_treads(uint64_t hash, const Grass *grass) {
+    const uint64_t step = grass->step;
+    hash = hash_words(hash, &step, sizeof step);
+    for (int32_t i = 0; i < SWAY_CELLS; i++) {
+        const GrassTrodden *t = &grass->trodden[i];
+        if (t->step != 0 && grass->step - t->step <= 1) {
+            const uint32_t words[] = { (uint32_t)i, t->from_step, t->step, 0 };
+            const float covered[] = { t->covered, 0 }; /* hash_words takes 8 bytes at a time */
+            hash = hash_words(hash, words, sizeof words);
+            hash = hash_words(hash, covered, sizeof covered);
+        }
     }
     return hash;
 }

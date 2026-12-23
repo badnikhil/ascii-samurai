@@ -199,6 +199,33 @@ TEST_F(Lawn, grass_stands_again_three_seconds_after_she_has_passed) {
     CHECK(furthest < 0.05);
 }
 
+/* a stone of 5 cm between the middles of two cells, or anywhere else */
+TEST_F(Lawn, rolling_stone_sways_the_grass_on_every_line_at_every_speed) {
+    static const float SPEEDS[] = { 2, 5, 10 };
+    double least = 100;
+    for (int32_t line = 0; line < 10; line++) {
+        for (int32_t k = 0; k < 3; k++) {
+            grass_pluck(&fixture->grass, (Vec2){ 0, 0 });
+            BodyProxy stone = ball_at((Vec2){ 39, 30.25f + 0.025f * (float)line }, 0);
+            stone.vel_mps.x = SPEEDS[k];
+            double fastest = 0, furthest = 0;
+            for (; stone.foot.x < 42; stone.foot.x += SPEEDS[k] * SIM_DT_S) {
+                step_with(fixture, &stone, (Vec2){ 0, 0 });
+                for (int32_t row = 0; row < 3; row++) {
+                    const GroundCell cell = { PROBE.ix, PROBE.iy - 1 + row };
+                    const GrassSway sway = grass_sway_at(&fixture->grass, cell);
+                    fastest = fmax(fastest, (double)vec2_len(sway.rate_rad_s));
+                    furthest = fmax(furthest, (double)vec2_len(sway.lean_rad));
+                }
+            }
+            least = fmin(least, furthest);
+            CHECK(fastest < 15);
+        }
+    }
+    printf("    on the line where it is touched least a tuft leans %.0f degrees\n", least * DEG);
+    CHECK(least > 5 / DEG);
+}
+
 /* the drag of the air is quadratic: what a swing loses grows with its width */
 TEST_F(Lawn, wide_swing_overshoots_less_than_a_narrow_one) {
     static const double WIDTHS[] = { 0.2, 1.4 };
@@ -277,7 +304,57 @@ TEST_F(Lawn, slope_changes_nothing_of_who_is_touched) {
     CHECK(lean_at(fixture, PROBE) > 1);
 }
 
+/* Ground that rises by 0.4 to the east, a stone of 15 cm on it. The tuft a cell further down has
+ * the stone's middle 0.25 m over its foot, the one further up 0.05 m, and each leans towards it as
+ * far as the tangent to the stone lets it: atan2(up, 0.25) + asin(0.15 / distance) from the ground.
+ */
+TEST_F(Lawn, tufts_up_and_down_the_hill_meet_a_stone_at_different_heights) {
+    static const double UP_M[] = { 0.25, 0.05 };
+    for (int32_t i = 0; i < WORLD_POSTS * WORLD_POSTS; i++) {
+        fixture->terrain.height[i] = 0.4f * (float)(i % WORLD_POSTS);
+    }
+    const Vec2 at = ground_cell_centre(PROBE);
+    BodyProxy stone = ball_at(at, 0.4f * at.x);
+    stone.radius_m = 0.15f;
+    for (int32_t k = 0; k < 2; k++) {
+        const float towards = k == 0 ? 1 : -1;
+        grass_pluck(&fixture->grass, (Vec2){ 0, 0 });
+        for (int32_t i = 0; i < 600; i++) {
+            step_with(fixture, &stone, (Vec2){ 1.0f * towards, 0 });
+        }
+        const GroundCell beside = { PROBE.ix - (int32_t)towards, PROBE.iy };
+        const double tangent = atan2(UP_M[k], 0.25) + asin(0.15 / hypot(UP_M[k], 0.25));
+        CHECK_NEAR(lean_at(fixture, beside), PI / 2 - tangent, 2e-3);
+    }
+}
+
+/* far from her the grass has no sway to push, but it is trodden all the same */
+TEST_F(Field, stone_rolls_through_sleeping_grass) {
+    BodyProxy stone = ball_at(ground_cell_centre(SLEEPER), 0);
+    stone.vel_mps.x = 2;
+    grass_pluck(&fixture->grass, (Vec2){ 0.1f, 0 });
+    for (int32_t i = 0; i < SIM_HZ; i++) {
+        step_with(fixture, &stone, (Vec2){ 0.1f, 0 });
+        stone.foot.x += 2 * SIM_DT_S;
+    }
+    CHECK(lying(fixture, SLEEPER) > 0.5);
+    CHECK(lying(fixture, (GroundCell){ SLEEPER.ix + 6, SLEEPER.iy }) > 0.5);
+    float most = 0;
+    for (int32_t i = 0; i < AWAKE_TUFTS; i++) {
+        most = fmaxf(most, fabsf(fixture->grass.lean_x[i] - 0.1f));
+    }
+    CHECK_NEAR(most, 0, 1e-4);
+}
+
 /* what stays */
+
+TEST_F(Lawn, tread_on_bare_ground_leaves_nothing) {
+    const int32_t i = ground_index(&fixture->grid, PROBE.ix, PROBE.iy);
+    fixture->grass.cover[i] = 0;
+    tread(fixture, foot_at(ground_cell_centre(PROBE), 60e3f));
+    CHECK_INT(fixture->grass.lying[i], 0);
+    CHECK_INT(fixture->grass.wear[i], 0);
+}
 
 TEST_F(Lawn, tread_of_40_kpa_lays_74_percent_flat_and_half_of_it_is_up_after_4_hours) {
     tread(fixture, foot_at(ground_cell_centre(PROBE), 40e3f));
@@ -409,6 +486,17 @@ TEST_F(Field, trail_fades_on_sleeping_ground_as_it_does_on_awake_ground) {
     CHECK_NEAR(fixture->grass.wear[asleep], fixture->grass.wear[awake], 1);
 }
 
+TEST_F(Lawn, corners_of_the_awake_ground_rise_and_grow_too) {
+    const GroundCell corners[] = { { LAWN.ix0, LAWN.iy0 }, { LAWN.ix1 - 1, LAWN.iy1 - 1 } };
+    for (int32_t k = 0; k < 2; k++) {
+        const int32_t i = ground_index(&fixture->grid, corners[k].ix, corners[k].iy);
+        fixture->grass.wear[i] = fixture->grass.lying[i] = 200;
+        grass_trail_catch_up(&fixture->grass, LAWN, 86400);
+        CHECK_INT(fixture->grass.lying[i], 0);
+        CHECK_NEAR(wear(fixture, corners[k]), 200 / 255.0 - 1 / 40.0, 0.01);
+    }
+}
+
 TEST_F(Lawn, bare_ground_grows_over_in_forty_days) {
     const int32_t i = ground_index(&fixture->grid, PROBE.ix, PROBE.iy);
     fixture->grass.wear[i] = 255;
@@ -422,6 +510,43 @@ TEST_F(Field, tread_on_sleeping_ground_is_in_the_hash) {
     const uint32_t before = grass_hash(&fixture->grass);
     tread(fixture, foot_at(ground_cell_centre(SLEEPER), 50e3f));
     CHECK(grass_hash(&fixture->grass) != before);
+}
+
+/* of ground that sleeps the hash knows only what the treads left there */
+TEST(way_and_wear_of_a_tread_on_sleeping_ground_are_in_the_hash) {
+    uint32_t hashes[3];
+    for (int32_t k = 0; k < 3; k++) {
+        Lawn lawn;
+        REQUIRE(field_setup(&lawn));
+        GrassTread foot = foot_at(ground_cell_centre(SLEEPER), 50e3f);
+        foot.way_mps = k == 1 ? (Vec2){ 0, 1 } : foot.way_mps;
+        lawn.grass.wear[ground_index(&lawn.grid, SLEEPER.ix, SLEEPER.iy)] = k == 2 ? 90 : 0;
+        tread(&lawn, foot);
+        hashes[k] = grass_hash(&lawn.grass);
+        lawn_teardown(&lawn);
+    }
+    CHECK(hashes[1] != hashes[0]);
+    CHECK(hashes[2] != hashes[0]);
+}
+
+/* they decide how much the next step wears */
+TEST_F(Lawn, treads_that_go_on_and_the_count_of_steps_are_in_the_hash) {
+    Grass *grass = &fixture->grass;
+    tread(fixture, foot_at(ground_cell_centre(PROBE), 50e3f));
+    GrassTrodden *mark = &grass->trodden[grass_mark_index(PROBE)];
+    const uint32_t before = grass_hash(grass);
+    mark->covered *= 0.5f;
+    CHECK(grass_hash(grass) != before);
+    mark->covered *= 2;
+    CHECK_INT(grass_hash(grass), before);
+    mark->from_step++;
+    CHECK(grass_hash(grass) != before);
+    mark->from_step--;
+    grass->step += 2; /* the tread is over */
+    const uint32_t later = grass_hash(grass);
+    CHECK(later != before);
+    mark->covered = 0;
+    CHECK_INT(grass_hash(grass), later);
 }
 
 TEST_F(Lawn, grass_after_a_walk_is_the_recorded_one) {

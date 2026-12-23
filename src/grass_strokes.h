@@ -30,6 +30,7 @@ typedef struct {
     float rest_x[BATCH_BLADES], rest_y[BATCH_BLADES]; /* how it leans at rest */
     float bent_x[BATCH_BLADES], bent_y[BATCH_BLADES]; /* and how now */
     float straight[BATCH_BLADES]; /* 1 a straight line, 0 upright at the foot and curving over */
+    float seen_through_m[BATCH_BLADES]; /* seen though something stands so near before it */
     float blade_m[BATCH_BLADES];
     float foot_x[BATCH_BLADES], foot_y[BATCH_BLADES];
     float tip_east[BATCH_BLADES], tip_north[BATCH_BLADES], tip_up[BATCH_BLADES];
@@ -38,6 +39,7 @@ typedef struct {
     float ground_m[BATCH_BLADES];
     uint8_t flags[BATCH_BLADES];
     bool is_out[BATCH_BLADES]; /* of the slab: not drawn */
+    bool is_mat[BATCH_BLADES]; /* one of many that lie, seen edge-on */
 } BladeBatch;
 
 /* those that are not out of the slab, where nothing nearer is on the grid already */
