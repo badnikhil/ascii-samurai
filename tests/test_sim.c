@@ -4,6 +4,7 @@
 
 #include <stddef.h>
 
+#include "grass_fixture.h"
 #include "grass_sow.h"
 #include "physics_constants.h"
 #include "scene.h"
@@ -234,6 +235,17 @@ TEST_F(SmallSims, awake_ground_follows_the_clock_and_the_hero_in_the_same_step) 
     sim_step(sim, &(Input){ .move = { 1, 0 } });
     CHECK_INT(sim->ground.active.ix0, west_before + GROUND_TILE_CELLS);
     CHECK_NEAR(sim->ground.calendar_day, clock_calendar_day(sim_clock(sim)), 0.0);
+}
+
+/* wind, then the lean it holds, then the sway: grass at rest has moved after one step */
+TEST_F(SmallSims, wind_moves_the_grass_in_the_same_step) {
+    Sim *sim = &fixture->sim;
+    plant_evenly(&sim->grass, 60, 60);
+    sim->grass.is_sown = true;
+    wind_set_mean(&sim->wind, (Vec2){ 9, 0 });
+    sim_step(sim, &(Input){ 0 });
+    const GroundCell middle = { SMALL_POSTS_X * 2, SMALL_POSTS_Y * 2 };
+    CHECK(grass_sway_at(&sim->grass, middle).lean_rad.x > 0);
 }
 
 /* the grass after the ground, or its sway would lag a tile behind the hero */
