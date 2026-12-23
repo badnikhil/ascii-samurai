@@ -265,13 +265,11 @@ static void move_arm(Skeleton *body, int32_t side, Grasp grasp) {
     }
     Vec3 *joint = body->joint;
     const Vec3 shoulder = joint[JOINT_SHOULDER + side], was = joint[JOINT_WRIST + side];
-    const Vec3 to_palm = vec3_sub(grasp.palm, shoulder);
-    const Vec3 arm = vec3_norm(to_palm);
+    const Vec3 arm = vec3_norm(vec3_sub(grasp.palm, shoulder));
     const Vec3 was_fist = vec3_norm(vec3_sub(joint[JOINT_HAND + side], was));
     const Vec3 was_elbow = vec3_sub(joint[JOINT_ELBOW + side], shoulder);
     const Vec3 fist = vec3_norm(vec3_lerp(was_fist, arm, weight));
-    const float reach_m = fminf(vec3_len(to_palm), ARM_REACH_M);
-    const Vec3 there = vec3_add(shoulder, vec3_scale(arm, reach_m - PALM_M));
+    const Vec3 there = vec3_sub(grasp.palm, vec3_scale(arm, PALM_M));
     const Vec3 wrist = vec3_lerp(was, there, weight);
     const Vec3 now = vec3_norm(vec3_sub(wrist, shoulder));
     const Vec3 elbow = vec3_lerp(vec3_norm(was_elbow), elbow_side(&body->chest, side, now), weight);

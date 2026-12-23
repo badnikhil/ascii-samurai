@@ -164,6 +164,27 @@ TEST_F(Fencer, both_fists_hold_the_hilt) {
     CHECK(left_m < 0.01f);
 }
 
+/* arms reach for the hilt by bending, never by growing */
+TEST_F(Fencer, arms_keep_the_length_of_their_bones) {
+    Rng rng;
+    rng_seed(&rng, 21);
+    float off_m = 0;
+    for (int32_t i = 0; i < PLAY_STEPS; i++) {
+        press_at_random(fixture, &rng);
+        step(fixture);
+        const Vec3 *joint = fixture->sim.gait.body.joint;
+        for (int32_t side = 0; side < SIDE_COUNT; side++) {
+            const Vec3 elbow = joint[JOINT_ELBOW + side], wrist = joint[JOINT_WRIST + side];
+            const float upper_m = vec3_len(vec3_sub(elbow, joint[JOINT_SHOULDER + side]));
+            const float fore_m = vec3_len(vec3_sub(wrist, elbow));
+            const float hand_m = vec3_len(vec3_sub(joint[JOINT_HAND + side], wrist));
+            off_m = fmaxf(off_m, fabsf(upper_m - UPPER_ARM_M));
+            off_m = fmaxf(off_m, fmaxf(fabsf(fore_m - FOREARM_M), fabsf(hand_m - HAND_M)));
+        }
+    }
+    CHECK(off_m < 0.002f);
+}
+
 /* two seconds from any moment on, whatever she was doing */
 TEST_F(Fencer, sheathe_key_puts_it_away_within_two_seconds_of_any_moment) {
     for (int32_t moment = 1; moment < 2 * SIM_HZ; moment += 7) {
