@@ -42,6 +42,7 @@ static void step(Lawn *lawn, Vec2 focus, int32_t steps);
 static float lean_x(const Lawn *lawn);
 static int32_t steps_to_upright(Lawn *lawn);
 static double energy(const Lawn *lawn);
+static GrassTip blade_tip(const GrassBlade *blade, GrassSway sway, float before_s);
 static int32_t cells_with(const Lawn *lawn, const uint8_t *field, uint8_t from, uint8_t to);
 
 FIXTURE(Lawn, lawn_setup, lawn_teardown)
@@ -365,7 +366,7 @@ TEST_F(Lawn, no_blade_swings_much_further_than_its_tuft) {
         float furthest = 0;
         for (int32_t k = 0; k < 60; k++) {
             step(fixture, FOCUS, 1);
-            const GrassTip tip = grass_blade_tip(&latest, grass_sway_at(&fixture->grass, PROBE), 0);
+            const GrassTip tip = blade_tip(&latest, grass_sway_at(&fixture->grass, PROBE), 0);
             furthest = fmaxf(furthest, fabsf(tip.east));
         }
         CHECK(furthest < sinf(0.5236f * 1.15f));
@@ -376,7 +377,7 @@ TEST(tip_of_a_leaning_blade_is_its_length_away_in_the_direction_of_the_lean) {
     const GrassBlade blade = { .length_m = 0.8f };
     for (float rad = 0; rad <= GRASS_MAX_LEAN_RAD; rad += 0.05f) {
         const GrassSway sway = { { 0.6f * rad, -0.8f * rad }, { 0, 0 } };
-        const GrassTip tip = grass_blade_tip(&blade, sway, 0);
+        const GrassTip tip = blade_tip(&blade, sway, 0);
         CHECK_NEAR(tip.east, 0.8 * 0.6 * sin((double)rad), 1e-4);
         CHECK_NEAR(tip.north, 0.8 * -0.8 * sin((double)rad), 1e-4);
         CHECK_NEAR(tip.up, 0.8 * cos((double)rad), 1e-4);
@@ -385,7 +386,7 @@ TEST(tip_of_a_leaning_blade_is_its_length_away_in_the_direction_of_the_lean) {
 
 TEST(tip_never_goes_below_the_ground) {
     const GrassBlade blade = { .length_m = 0.8f, .rest_lean_rad = { 0.4f, 0 } };
-    const GrassTip tip = grass_blade_tip(&blade, (GrassSway){ { 1.4f, 0 }, { 0, 0 } }, 0);
+    const GrassTip tip = blade_tip(&blade, (GrassSway){ { 1.4f, 0 }, { 0, 0 } }, 0);
     CHECK(tip.up > 0);
     CHECK(tip.east > 0.7f);
 }
@@ -398,9 +399,9 @@ TEST_F(Lawn, tip_between_two_steps_lies_between_them) {
     const float before = lean_x(fixture);
     step(fixture, FOCUS, 1);
     const GrassSway now = grass_sway_at(&fixture->grass, PROBE);
-    const GrassTip half_way = grass_blade_tip(&prompt, now, SIM_DT_S / 2);
+    const GrassTip half_way = blade_tip(&prompt, now, SIM_DT_S / 2);
     CHECK_NEAR(half_way.east, 0.5 * sin((double)(before + now.lean_rad.x) / 2), 1e-5);
-    CHECK(grass_blade_tip(&late, now, 0).east > grass_blade_tip(&prompt, now, 0).east);
+    CHECK(blade_tip(&late, now, 0).east > blade_tip(&prompt, now, 0).east);
 }
 
 /* every tuft the same */
@@ -473,4 +474,8 @@ static int32_t cells_with(const Lawn *lawn, const uint8_t *field, uint8_t from, 
         count += field[i] >= from && field[i] <= to;
     }
     return count;
+}
+
+static GrassTip blade_tip(const GrassBlade *blade, GrassSway sway, float before_s) {
+    return grass_tip(blade->length_m, grass_blade_lean(blade, sway, before_s));
 }

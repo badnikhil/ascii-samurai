@@ -7,6 +7,7 @@
 #
 #   make test ONLY=world.jump    only the tests whose "module.test_name" contains the text
 #   make debug-test              the suite under the sanitizers only (release-test: -O2 only)
+#   make soak                    the whole suite with much longer random play, before a release
 #   make golden                  re-record the golden hashes; review `git diff tests/golden` after
 #   make bench ONLY=view         only the bench lines whose name contains the text
 CC      = gcc
@@ -28,6 +29,7 @@ DEBUG   = -O0 -g -fsanitize=address,undefined -fno-sanitize-recover=all
 ATLAS   = $(patsubst %,assets/atlas_%.raw,2x4 3x6 4x8 6x12 12x24)
 NVIDIA  = __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia
 RUN     = nice -n 19
+LSAN    = LSAN_OPTIONS=suppressions=tests/lsan.supp:print_suppressions=0
 
 # Every list is a wildcard, so a new module, test file or bench file is found by its name
 # and adding one never edits this file:
@@ -99,9 +101,10 @@ build/release/%.o: %.c Makefile $(STAMP)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(RELEASE) -MMD -MP -c -o $@ $<
 
-# The island takes 5 s to make at -O0 and 1.5 s at -O1; every debug run of the game makes one.
-ISLAND_MAKERS = terrain_island terrain_erosion noise
-$(ISLAND_MAKERS:%=build/debug/src/%.o): DEBUG += -O1
+# The game itself at -O1: the sanitized suite takes a quarter of the time it takes at -O0. The frame
+# pointers are for the stacks in the reports. To step through it in a debugger, all of it at -O0:
+#   make debug DEBUG="-O0 -g -fsanitize=address,undefined"
+build/debug/src/%.o: DEBUG += -O1 -fno-omit-frame-pointer
 
 build/debug/%.o: %.c Makefile $(STAMP)
 	@mkdir -p $(@D)
@@ -122,9 +125,11 @@ atlas:
 	python3 tools/bake_atlas.py
 
 # The sanitizer suite runs first, so a crashing test is reported with its stack. `game` is
-# here because some warnings only fire at -O2, and it is the binary that gets played. The run
-# is made where there is no settings.cfg, so your own settings cannot change the result.
-test: debug-test release-test harness-check build/release/test-headless game game-debug
+# here because some warnings only fire at -O2, and it is the binary that gets played; the bench is
+# only built, so that no change leaves it broken. The run is made where there is no settings.cfg,
+# so your own settings cannot change the result.
+test: debug-test release-test harness-check build/release/test-headless build/release/bench \
+      game game-debug
 	@mkdir -p build/default-settings
 	@ln -sfn ../../assets build/default-settings/assets
 	cd build/default-settings && $(RUN) ../../game-debug --scene flat --headless --frames 120
@@ -133,22 +138,31 @@ test: debug-test release-test harness-check build/release/test-headless game gam
 	@echo "test ok$(if $(ONLY), (ONLY=$(ONLY): a part of the suite))"
 
 debug-test: build/debug/test
-	LSAN_OPTIONS=suppressions=tests/lsan.supp:print_suppressions=0 $(RUN) build/debug/test $(ONLY)
+	$(LSAN) $(RUN) build/debug/test $(ONLY)
 
 release-test: build/release/test
 	$(RUN) build/release/test $(ONLY)
+
+# Random play finds rare moments by its length (test_share in tests/check.h): here all of it under
+# the sanitizers, ten times what `make test` plays, and SOAK times all of it at -O2.
+SOAK = 20
+soak: build/debug/test build/release/test
+	$(LSAN) $(RUN) build/debug/test --play 1 $(ONLY)
+	$(RUN) build/release/test --play $(SOAK) $(ONLY)
+	@echo "soak ok"
 
 golden: build/release/test
 	build/release/test --update-golden $(ONLY)
 
 # The runner itself: a suite with failing checks must print them as recorded and exit 1, and
-# none of these may pass: a filter that matches nothing, a test that calls exit(0), undefined
-# behaviour in the sanitizer build.
+# none of these may pass: a filter that matches nothing, no play at all, a test that calls exit(0),
+# undefined behaviour in the sanitizer build.
 harness-check: build/release/harness-fails build/debug/harness-fails
 	@build/release/harness-fails | sed 's/ *[0-9.]* ms//' > build/harness-fails.out
 	@diff -u tests/harness_fails.expected build/harness-fails.out
 	@build/release/harness-fails > /dev/null; test $$? -eq 1
 	@build/release/harness-fails no_such_test > /dev/null; test $$? -eq 2
+	@build/release/harness-fails --play 0 > /dev/null 2>&1; test $$? -eq 2
 	@MISBEHAVE=1 build/release/harness-fails exits_with > /dev/null; test $$? -eq 1
 	@MISBEHAVE=1 build/debug/harness-fails overflows_an > /dev/null 2>&1; test $$? -eq 1
 	@echo "harness-check ok"
@@ -177,5 +191,5 @@ run-igpu: game
 clean:
 	rm -rf game game-debug build
 
-.PHONY: debug atlas test debug-test release-test golden harness-check bench bench-igpu stills run \
-        run-igpu clean FORCE
+.PHONY: debug atlas test debug-test release-test soak golden harness-check bench bench-igpu stills \
+        run run-igpu clean FORCE

@@ -40,6 +40,7 @@ typedef struct { /* what she stands on, borrowed for a step of dt_s */
     const Terrain *terrain;
     const SurfaceQuery *surface;
     float dt_s;
+    float grass_m; /* so high it stands before her legs */
 } HeroFooting;
 
 typedef struct { /* her capsule in the pool */
@@ -65,6 +66,8 @@ uint32_t hero_hash(const Hero *hero);
 
 /* How her pace depends on the slope along her way, rise over run: 1 on the level. */
 float hero_slope_factor(float slope);
+/* and on the grass she wades through: 1 without any */
+float hero_grass_factor(float grass_m);
 
 /* Her body among the others. BODY_NONE for an entity that is no upright capsule, wider than it is
  * tall: then she meets none. */
