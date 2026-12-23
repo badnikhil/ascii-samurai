@@ -16,12 +16,16 @@ static int32_t test_settings_missing_file_is_default(void);
 static int32_t test_grid_put_stores_and_clips(void);
 static int32_t test_grid_text_clips_at_edge(void);
 static int32_t test_grid_hash_sees_change(void);
+static int32_t test_grid_clear_resets_depth_and_flags(void);
+static int32_t test_grid_nearer_write_wins_in_any_order(void);
+static int32_t test_grid_nearer_write_replaces_flags(void);
 
 int32_t test_core_run(void) {
     return test_rng_is_repeatable() + test_rng_unit_range() + test_settings_parse_values() +
            test_settings_reject_bad_lines() + test_settings_missing_file_is_default() +
            test_grid_put_stores_and_clips() + test_grid_text_clips_at_edge() +
-           test_grid_hash_sees_change();
+           test_grid_hash_sees_change() + test_grid_clear_resets_depth_and_flags() +
+           test_grid_nearer_write_wins_in_any_order() + test_grid_nearer_write_replaces_flags();
 }
 
 static int32_t test_rng_is_repeatable(void) {
@@ -129,6 +133,64 @@ static int32_t test_grid_hash_sees_change(void) {
     uint32_t before = grid_hash(&g);
     grid_put(&g, (CellPos){ 0, 1 }, cell_of('!', (Rgb){ 0, 0, 0 }));
     CHECK(grid_hash(&g) != before, "one changed cell changes the hash");
+    grid_free(&g);
+    return failures;
+}
+
+static int32_t test_grid_clear_resets_depth_and_flags(void) {
+    int32_t failures = 0;
+    Grid g;
+    if (!grid_init_with_depth(&g, 4, 3)) {
+        CHECK(false, "grid_init_with_depth");
+        return failures;
+    }
+    CellPos at = { 3, 2 };
+    int32_t i = at.col + at.row * g.cols;
+    grid_put_flagged(&g, at, 5.0f, (FlaggedCell){ cell_of('A', (Rgb){ 1, 2, 3 }), CELL_WATER });
+    grid_clear(&g);
+    CHECK(g.cells[i].glyph == GLYPH_NONE, "clear blanks the cell");
+    CHECK(g.depth_m[i] == DEPTH_FAR_M, "clear sets the depth to DEPTH_FAR_M exactly");
+    CHECK(g.flags[i] == 0, "clear drops the flags");
+    grid_free(&g);
+    return failures;
+}
+
+static int32_t test_grid_nearer_write_wins_in_any_order(void) {
+    int32_t failures = 0;
+    Grid g;
+    if (!grid_init_with_depth(&g, 4, 3)) {
+        CHECK(false, "grid_init_with_depth");
+        return failures;
+    }
+    Cell near_cell = cell_of('N', (Rgb){ 1, 1, 1 }), far_cell = cell_of('F', (Rgb){ 2, 2, 2 });
+    CellPos near_first = { 0, 0 }, far_first = { 1, 0 };
+    grid_put_depth(&g, near_first, 2.0f, near_cell);
+    grid_put_depth(&g, near_first, 7.0f, far_cell);
+    grid_put_depth(&g, far_first, 7.0f, far_cell);
+    grid_put_depth(&g, far_first, 2.0f, near_cell);
+    CHECK(g.cells[0].glyph == near_cell.glyph && g.depth_m[0] == 2.0f, "near then far: near stays");
+    CHECK(g.cells[1].glyph == near_cell.glyph && g.depth_m[1] == 2.0f, "far then near: near wins");
+    grid_put_depth(&g, (CellPos){ 4, 0 }, 1.0f, near_cell);
+    grid_put_depth(&g, (CellPos){ 0, -1 }, 1.0f, near_cell);
+    CHECK(g.depth_m[4] == DEPTH_FAR_M, "a write off the right edge does not wrap to the next row");
+    grid_free(&g);
+    return failures;
+}
+
+static int32_t test_grid_nearer_write_replaces_flags(void) {
+    int32_t failures = 0;
+    Grid g;
+    if (!grid_init_with_depth(&g, 2, 1)) {
+        CHECK(false, "grid_init_with_depth");
+        return failures;
+    }
+    Cell cell = cell_of('~', (Rgb){ 1, 1, 1 });
+    grid_put_flagged(&g, (CellPos){ 0, 0 }, 9.0f, (FlaggedCell){ cell, CELL_WATER | CELL_WET });
+    grid_put_depth(&g, (CellPos){ 0, 0 }, 3.0f, cell);
+    CHECK(g.flags[0] == 0, "an unflagged nearer cell does not inherit the flags behind it");
+    grid_put_flagged(&g, (CellPos){ 1, 0 }, 9.0f, (FlaggedCell){ cell, CELL_WATER });
+    grid_put_flagged(&g, (CellPos){ 1, 0 }, 12.0f, (FlaggedCell){ cell, CELL_EMISSIVE });
+    CHECK(g.flags[1] == CELL_WATER, "a farther write changes neither the cell nor its flags");
     grid_free(&g);
     return failures;
 }

@@ -1,8 +1,9 @@
-/* grid: a rectangle of cells, each a glyph index (0 = black) with an RGB
- * colour, row-major. The views write it, the renderer uploads it as one RGBA8
- * texture. grid_put is inline because it is the per-cell write of every view
- * (PERF: topdown ground pass 0.72 -> see bench note in
- * agent-docs/01-design.md). */
+/* grid: a rectangle of cells, each a glyph index (0 = black) with an RGB colour, row-major. The
+ * views write it, the renderer uploads the cells as one RGBA8 texture. A grid made with
+ * grid_init_with_depth also carries two parallel planes, a depth per cell (smaller = nearer the
+ * camera) and a byte of flags, so layers can be drawn in any order: the nearer write wins. The
+ * writes are inline because they are the per-cell work of every view (PERF: cross-file grid_put
+ * cost the topdown ground pass 0.72 ms against 0.46 ms inlined, make bench, 2026-12-23). */
 #ifndef GRID_H
 #define GRID_H
 #include <stdbool.h>
@@ -12,6 +13,17 @@
 #define GLYPH_FIRST 32
 #define GLYPH_NONE 0 /* the space glyph: the cell stays black */
 #define MUST_CHECK __attribute__((warn_unused_result))
+
+/* Depth of a cell nothing was drawn in. Every byte of this float is DEPTH_FAR_BYTE, so the plane
+ * clears with one memset (PERF: 6 us for both view grids against 35 us for a float loop). */
+#define DEPTH_FAR_M 3.3961514e38f
+#define DEPTH_FAR_BYTE 0x7f
+
+#define CELL_EMISSIVE 0x01 /* gives off its own light: the light pass leaves it alone */
+#define CELL_WATER 0x02
+#define CELL_WET 0x04
+#define CELL_SKY 0x08
+#define CELL_GHOST 0x10 /* a see-through stand-in for something that would hide the focus */
 
 typedef struct {
     uint8_t r, g, b;
@@ -23,13 +35,20 @@ typedef struct {
     int32_t col, row;
 } CellPos;
 typedef struct {
+    Cell cell;
+    uint8_t flags; /* CELL_* bits */
+} FlaggedCell;
+typedef struct {
     int32_t cols, rows;
     Cell *cells;
-} Grid; /* cells owned by the grid, rows * cols */
+    float *depth_m; /* NULL in a grid without depth */
+    uint8_t *flags; /* NULL in a grid without depth */
+} Grid;             /* planes owned by the grid, rows * cols each */
 
-MUST_CHECK bool grid_init(Grid *g, int32_t cols, int32_t rows);
+MUST_CHECK bool grid_init(Grid *g, int32_t cols, int32_t rows); /* cells only: overlays, text */
+MUST_CHECK bool grid_init_with_depth(Grid *g, int32_t cols, int32_t rows);
 void grid_free(Grid *g);
-void grid_clear(Grid *g);
+void grid_clear(Grid *g); /* black cells; depth DEPTH_FAR_M and no flags where the grid has them */
 void grid_text(Grid *g, CellPos at, const char *text, Rgb colour); /* clipped at the right edge */
 uint32_t grid_hash(const Grid *g); /* FNV-1a: the determinism check */
 
@@ -43,9 +62,27 @@ static inline bool grid_contains(const Grid *g, CellPos at) {
     return at.col >= 0 && at.row >= 0 && at.col < g->cols && at.row < g->rows;
 }
 
+/* unconditional, depth untouched: for text and overlays drawn after the depth-tested layers */
 static inline void grid_put(Grid *g, CellPos at, Cell cell) {
     if (grid_contains(g, at)) {
         g->cells[at.col + at.row * g->cols] = cell;
     }
+}
+
+/* the nearer write wins, whatever the call order; needs a grid with depth */
+static inline void grid_put_flagged(Grid *g, CellPos at, float depth_m, FlaggedCell flagged) {
+    if (!grid_contains(g, at)) {
+        return;
+    }
+    int32_t i = at.col + at.row * g->cols;
+    if (depth_m < g->depth_m[i]) {
+        g->cells[i] = flagged.cell;
+        g->depth_m[i] = depth_m;
+        g->flags[i] = flagged.flags;
+    }
+}
+
+static inline void grid_put_depth(Grid *g, CellPos at, float depth_m, Cell cell) {
+    grid_put_flagged(g, at, depth_m, (FlaggedCell){ cell, 0 });
 }
 #endif
