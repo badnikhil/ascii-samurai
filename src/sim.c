@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "fnv.h"
+#include "grass_wind.h"
 #include "physics_constants.h"
 #include "rng.h"
 
@@ -148,6 +149,7 @@ void sim_step(Sim *sim, const Input *in) {
     /*  7 hero body */
     /*  8 vegetation */
     ground_step(&sim->ground, activity_centre(sim), &sim->clock);
+    grass_step_wind(&sim->grass, &sim->wind);
     grass_step(&sim->grass, SIM_DT_S);
     /*  9 precipitation */
     /* 10 water */

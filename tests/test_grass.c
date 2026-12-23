@@ -2,10 +2,10 @@
 
 #include <math.h>
 #include <stdlib.h>
-#include <string.h>
 
 #include "grass.h"
 #include "grass_blade.h"
+#include "grass_fixture.h"
 #include "grass_sow.h"
 
 #define WORLD_POSTS 96
@@ -38,7 +38,6 @@ static bool lawn_setup(Lawn *fixture);
 static bool meadow_setup(Meadow *fixture);
 static void lawn_teardown(Lawn *fixture);
 static bool start_sown(Lawn *lawn, GroundRect extent);
-static void plant_evenly(Grass *grass, uint8_t length_cm, uint8_t max_length_cm);
 static void step(Lawn *lawn, Vec2 focus, int32_t steps);
 static float lean_x(const Lawn *lawn);
 static int32_t steps_to_upright(Lawn *lawn);
@@ -258,15 +257,15 @@ TEST_F(Lawn, hash_sees_every_field) {
     const int32_t stored = ground_index(&fixture->grid, PROBE.ix, PROBE.iy);
     const int32_t awake = grass_sway_index(grass, PROBE);
     uint8_t *bytes[] = { grass->species, grass->cover, grass->length_cm, grass->max_length_cm };
-    float *floats[] = { grass->lean_x, grass->lean_y,   grass->rate_x,
-                        grass->rate_y, grass->target_x, grass->target_y };
+    float *floats[] = { grass->lean_x,   grass->lean_y,   grass->rate_x, grass->rate_y,
+                        grass->target_x, grass->target_y, grass->air_mps };
     uint32_t before = grass_hash(grass);
     for (int32_t i = 0; i < 4; i++) {
         bytes[i][stored]++;
         CHECK(grass_hash(grass) != before);
         before = grass_hash(grass);
     }
-    for (int32_t i = 0; i < 6; i++) {
+    for (int32_t i = 0; i < 7; i++) {
         floats[i][awake] += 0.25f;
         CHECK(grass_hash(grass) != before);
         before = grass_hash(grass);
@@ -417,14 +416,6 @@ static bool start_sown(Lawn *lawn, GroundRect extent) {
     grass_sow(&lawn->grass, &lawn->terrain);
     step(lawn, FOCUS, 1);
     return true;
-}
-
-static void plant_evenly(Grass *grass, uint8_t length_cm, uint8_t max_length_cm) {
-    const size_t cells = (size_t)grass->grid->cols * (size_t)grass->grid->rows;
-    memset(grass->species, GRASS_IMPERATA, cells);
-    memset(grass->cover, 255, cells);
-    memset(grass->length_cm, length_cm, cells);
-    memset(grass->max_length_cm, max_length_cm, cells);
 }
 
 static void step(Lawn *lawn, Vec2 focus, int32_t steps) {

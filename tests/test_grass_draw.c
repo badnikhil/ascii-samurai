@@ -6,6 +6,7 @@
 #include "eye.h"
 #include "grass_blade.h"
 #include "grass_draw.h"
+#include "grass_fixture.h"
 #include "grass_sow.h"
 #include "sim.h"
 #include "view.h"
@@ -48,6 +49,7 @@ static int32_t inked_in_col(const Grid *fine, int32_t col);
 static int32_t inked_in_row(const Grid *fine, int32_t row);
 static int32_t count_glyph(const Grid *grid, uint8_t glyph);
 static int32_t ink_count(const Grid *grid);
+static double mean_green(const Grid *grid);
 static int32_t cells_not_moved_by(const Grid *before, const Grid *after, CellPos moved);
 static int32_t shade_not_moved_by(const Grid *before, const Grid *after, CellPos moved);
 
@@ -99,6 +101,22 @@ TEST_F(Stage, blades_slant_the_way_the_grass_leans) {
         CHECK(count_glyph(fine, i < 2 ? GLYPH_STROKE_SLASH : GLYPH_STROKE_BACKSLASH) > 100);
         CHECK(count_glyph(fine, i < 2 ? hair_east : hair_west) > 100);
         CHECK(i < 2 ? west * 20 < east : east * 20 < west);
+    }
+}
+
+/* what makes a gust show from far away: the bent grass is the brighter, and never so bright that a
+ * colour runs over */
+TEST_F(Stage, bent_grass_catches_more_light_than_upright_grass) {
+    static const ViewKind VIEWS[] = { VIEW_TOPDOWN, VIEW_SIDE };
+    plant_everywhere(fixture, 60);
+    for (int32_t i = 0; i < 2; i++) {
+        grass_pluck(&fixture->sim.grass, (Vec2){ 0, 0 });
+        draw(fixture, VIEWS[i], LOOK_AT, CPM);
+        const double upright = mean_green(&fixture->out.fine);
+        grass_pluck(&fixture->sim.grass, (Vec2){ 1, 0 });
+        draw(fixture, VIEWS[i], LOOK_AT, CPM);
+        const double bent = mean_green(&fixture->out.fine);
+        CHECK(bent > upright * 1.2 && bent < upright * 1.8);
     }
 }
 
@@ -639,4 +657,13 @@ static int32_t shade_not_moved_by(const Grid *before, const Grid *after, CellPos
         }
     }
     return differing;
+}
+
+/* of the inked cells */
+static double mean_green(const Grid *grid) {
+    double sum = 0;
+    for (int32_t i = 0; i < grid->cols * grid->rows; i++) {
+        sum += grid->cells[i].glyph != GLYPH_NONE ? grid->cells[i].g : 0;
+    }
+    return sum / ink_count(grid);
 }

@@ -40,6 +40,10 @@ typedef struct {
  * start: a square, walked and run in turn, with a jump every 1.5 s */
 void scene_core_walk(Input *in, uint32_t step);
 
+/* what the keys 1..4 of scene windtunnel do, for any scene that shows something in the wind */
+void scene_wind_key(Sim *sim, int32_t key);
+#define SCENE_WIND_KEY_NAMES { "stronger wind", "weaker", "turn it", "let it change by itself" }
+
 int32_t scene_count(void);
 const SceneDef *
 scene_at(int32_t index); /* 0..scene_count()-1; 0 is the one a SceneConfig without a def gets */

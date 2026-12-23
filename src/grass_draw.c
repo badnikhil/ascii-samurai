@@ -6,8 +6,9 @@
 #include "grass_blade.h"
 #include "hash.h"
 
-#define MIN_CPM 4.0f   /* zoomed out further than this a blade is less than a cell: a map */
-#define TALLEST_M 1.0f /* no blade reaches further than this from its foot */
+#define MIN_CPM 4.0f     /* zoomed out further than this a blade is less than a cell: a map */
+#define TALLEST_M 1.0f   /* no blade reaches further than this from its foot */
+#define SHORTEST_M 1e-3f /* added to a divisor, where a tuft of length 0 would make it 0 */
 #define SHARE_SALT 0x73686172u
 
 /* How many of a tuft's blades are drawn: all of them close up, half at the usual zoom, and fewer
@@ -26,10 +27,14 @@
 #define SIDE_FADE_M 3.0f   /* half brightness at this distance behind the cut */
 #define SIDE_DARKEST 0.25f /* a blade in front of lit earth is no black line */
 
-#define DARKEST_BLADE 0.40f   /* brightness of a blade of tone 0; 1 for tone 1 */
+#define DARKEST_BLADE 0.40f /* brightness of a blade of tone 0; 1 for tone 1 */
+/* The light comes from above, so a blade is as bright as the sky sees it broad: upright it shows
+ * its edge, bent over its whole face. This is what makes a gust visible from far. */
+#define UPRIGHT_LIGHT 0.75f
+#define LYING_LIGHT 1.3f
 #define FOOT_BRIGHTNESS 0.45f /* of the tip's: light falls in from above */
 #define BROAD_ABOVE 0.4f      /* blades wider than this are heavy strokes, the others hairs */
-#define FLAT_COLS_PER_2_ROWS 5
+#define FLAT_COLS_PER_2_ROWS 9
 #define BLADES_PER_COVER (GRASS_CELL_BLADES / 255.0f) /* of the 255 steps of the cover */
 #define ROW_PART 256     /* cells of a row that are counted at a time */
 #define BATCH_BLADES 256 /* blades that are worked out at a time */
@@ -321,7 +326,9 @@ static void shape_blades(BladeBatch *batch, uint32_t seed, float before_s) {
         batch->tip_north[i] = tip.north;
         batch->tip_up[i] = tip.up;
         batch->width[i] = blade.width;
-        batch->brightness[i] = lerpf(DARKEST_BLADE, 1, blade.tone);
+        const float upright = tip.up / (blade.length_m + SHORTEST_M);
+        const float light = lerpf(LYING_LIGHT, UPRIGHT_LIGHT, upright * upright);
+        batch->brightness[i] = lerpf(DARKEST_BLADE, 1, blade.tone) * light;
     }
 }
 
