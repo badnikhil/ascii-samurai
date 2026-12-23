@@ -35,6 +35,7 @@ void main() {
     float open = contact_at(aPos, aNormal) * 0.5 + 0.5;
     vec3 light = light_on(aPos + aNormal * 0.01, aNormal, open) * fold_open(stuff, aPlace);
     float level = luminance(light) / max(luminance(direct.rgb + sky.rgb), 1e-4);
+    light *= stage_light(stuff < WOOD);
     vec3 half_way = normalize(to_light.xyz + way / far);
     float gloss = stuff == BLADE || stuff == GUARD || stuff == SHEATH ? 40.0 : stuff == HAIR || stuff == TAIL ? 18.0 : 0.0;
     float shine = gloss > 0.0 ? pow(max(dot(aNormal, half_way), 0.0), gloss) * luminance(direct.rgb) * lit_at(aPos, aNormal) : 0.0;

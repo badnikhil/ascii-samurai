@@ -80,6 +80,10 @@ float contact_at(vec3 pos, vec3 normal) {
     }
     return open;
 }
+// A stage light, not a true one: in the dark she is brighter than the land round her, by day not at all.
+float stage_light(bool is_hers) {
+    return is_hers ? mix(5.0, 1.0, smoothstep(0.25, 1.8, luminance(direct.rgb + sky.rgb))) : 1.0;
+}
 vec3 light_on(vec3 pos, vec3 normal, float open) {
     float facing = max(dot(normal, to_light.xyz), 0.0);
     float lit = facing > 0.0 ? lit_at(pos, normal) : 0.0;
