@@ -94,8 +94,8 @@ typedef struct {
     float throw_charge_s;     /* steps ACT_THROW has been held, as seconds; its final value
                                  stays for the step that reports the release */
     bool held[ACT_COUNT];     /* down during this step */
-    bool pressed[ACT_COUNT];  /* went down: true for exactly one step per key-down */
-    bool released[ACT_COUNT]; /* went up: true for exactly one step per key-up */
+    bool pressed[ACT_COUNT];  /* went down: true for one step per key-down */
+    bool released[ACT_COUNT]; /* went up: true for one step per key-up */
 } Input;
 
 /* the device side: which keys are down and which edges no step has reported yet */
@@ -144,8 +144,8 @@ bool input_frame_pressed(const InputState *state, Action action);
 void input_take_step(InputState *state, float dt_s, Input *out);
 /* From now on every Input that input_take_step hands out is also appended to `script`, or
  * is the next step of `script` instead of what the keys say (past its end: neutral). The
- * script is borrowed and must outlive `state`. Keys are still read while a script plays,
- * so input_frame_pressed keeps working and nothing piles up behind it. */
+ * script is borrowed: keep it until the last input_take_step. Keys are still read while a script
+ * plays, so input_frame_pressed keeps working and nothing piles up behind it. */
 void input_record_to(InputState *state, InputScript *script);
 void input_play_from(InputState *state, const InputScript *script);
 #endif

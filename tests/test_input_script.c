@@ -157,6 +157,13 @@ TEST_F(SmallScript, touch_keeps_an_existing_recording) {
     CHECK(!input_script_touch(UNWRITABLE_SCRIPT_PATH));
 }
 
+/* /dev/full takes the text into the buffer and refuses it when the file is closed */
+TEST_F(SmallScript, a_full_disk_fails_the_save) {
+    Input in = input_neutral();
+    input_script_append(&fixture->script, &in);
+    CHECK(!input_script_save(&fixture->script, "/dev/full"));
+}
+
 TEST_F(ScriptPair, recorded_run_replays_exactly) {
     InputScript *recorded = &fixture->written, *loaded = &fixture->loaded;
     Scene first, replay;
