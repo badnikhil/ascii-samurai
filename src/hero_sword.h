@@ -77,18 +77,16 @@ typedef struct {
     Vec3 way, way_rate, turn, turn_rate;
     float kick; /* 1/s; see PRESS_KICK */
     /* what the blade met */
-    float pace;    /* of the table's 1: how fast the blow goes on after it lost energy */
-    float stuck_s; /* for so long the blade still sticks in something; 0: it is free */
-    Vec3 stuck_at; /* held.base as it got stuck */
-    bool
-        blow_is_over; /* it ended before its time: from the next step on she takes the blade back */
+    float pace;              /* of the table's 1: how fast the blow goes on after it lost energy */
+    float stuck_s;           /* for so long the blade still sticks in something; 0: it is free */
+    Vec3 stuck_at;           /* held.base as it got stuck */
+    bool blow_is_over;       /* before its time: from the next step on she takes the blade back */
     ColliderId inside;       /* the blade is on its way through this, or COLLIDER_NONE */
     BladeStrike last_strike; /* for the drawing */
     int32_t steps_since_strike;
     /* in the world */
     SwordSweep sweep;
-    BladeCut
-        cut; /* what the sweep cuts: its edge and its energy, after what was solid took its share */
+    BladeCut cut; /* its cutting part, with the energy that solid things left it */
     BodyAxes axes, prev_axes;
     Sheath sheath, prev_sheath;
     float best_tip_mps;               /* in the last cut */

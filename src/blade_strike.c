@@ -5,9 +5,8 @@
 /* What steel gives back when it hits something hard; the thing's own share counts if it is less.
  * Not measured for a sword: it rings, and her arms take some of it. */
 #define BLADE_RESTITUTION 0.5f
-#define HASUJI_BITES                                                             \
-    0.7f /* past 45 degrees the flat of the blade goes first, and nothing is cut \
-          */
+/* past 45 degrees the flat of the blade goes first, and nothing is cut */
+#define HASUJI_BITES 0.7f
 /* with less of its speed left than this a blow is over */
 #define GOES_ON_WITH 0.5f
 
