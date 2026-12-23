@@ -13,12 +13,10 @@
  * step under it. The path is tested every radius of travel, at most 64 times a
  * step: a body that moves more than 64 radii per step (115 m/s for a 3 cm
  * stone) can miss a ridge its path only grazes. Colliders are never missed.
- * Bodies meet each other at the time their paths cross; a path is straight
- * within a step, so two that meet just after one of them bounced may do so a
- * step late.
+ * Bodies meet each other at the time their paths cross, also after a bounce.
  * Bodies that lie on each other hold up to about 20 times their own mass. Above
- * that the light ones give way: at 60 times by a fifth of their radius, at 100
- * they are pushed through each other. Make a boulder on pebbles a collider.
+ * that the light ones give way: at 40 times they are pushed out from under it or
+ * through each other. Make a boulder that lies on pebbles a collider.
  *
  * State is one flat array per field; other modules may read the arrays and
  * change a body only through the functions below. */
@@ -62,6 +60,7 @@ typedef enum {
     BODY_MET = 1 << 4,           /* push and spent_s hold for this step */
     BODY_NEAR_COLLIDER = 1 << 5, /* its path has to be tested against the colliders */
     BODY_SEARCHED = 1 << 6,      /* its neighbours are listed */
+    BODY_PARTNER = 1 << 7,       /* while the neighbours of another are listed: it is one */
     BODY_STEP_FLAGS = BODY_MET | BODY_NEAR_COLLIDER | BODY_SEARCHED
 } BodyFlag;
 

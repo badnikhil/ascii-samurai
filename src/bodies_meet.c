@@ -14,9 +14,10 @@
 #define TOUCHES_PER_BODY 12
 #define CELLS_PER_BODY 4
 #define SPARE_CELLS 256
-#define MAX_HITS_PER_PAIR 8 /* in one step, on average, ... */
-#define SPARE_HITS 64 /* ... and these: a pebble between a boulder and the ground is hit often */
-#define HAIR_S 3e-4f  /* a landing is placed up to 0.1 mm early: that far at 0.33 m/s */
+/* In one step, among all bodies: a pebble between a boulder and the ground is hit often. What is
+ * left after that meets in the next step (counted in dropped_meetings). */
+#define MAX_HITS 1000
+#define HAIR_S 3e-4f      /* a landing is placed up to 0.1 mm early: that far at 0.33 m/s */
 #define JAMMED_SHARE 0.9f /* a blow that leaves this much of the closing speed parts nobody */
 #define NONE (-1)
 
@@ -158,7 +159,7 @@ static void collide_on_the_way(const StepContext *ctx) {
         m->paths[m->pairs[i].a].count = m->paths[m->pairs[i].b].count = 0;
     }
     refresh_hit_times(ctx);
-    for (int32_t hits = 0; hits < MAX_HITS_PER_PAIR * m->pair_count + SPARE_HITS; hits++) {
+    for (int32_t hits = 0; hits < MAX_HITS; hits++) {
         int32_t next = 0;
         for (int32_t i = 1; i < m->pair_count; i++) {
             next = m->pairs[i].hit_s < m->pairs[next].hit_s ? i : next;
