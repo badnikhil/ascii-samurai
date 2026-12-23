@@ -194,7 +194,7 @@ TEST(sun_and_moon_are_gone_behind_a_covered_sky) {
     const SkyLight noon = light_at(SUMMER_DAY, 12), night = night_with_moon(0);
     const SkyLight dull = sky_light_under_clouds(&noon, 1);
     const SkyLight dark = sky_light_under_clouds(&night, 1);
-    const SkyLight hazy = sky_light_under_clouds(&noon, 0.6f);
+    const SkyLight hazy = sky_light_under_clouds(&noon, 0.5f);
     CHECK_NEAR(patch_light(air_of(dull), SKY_PATCH_SUN, 10, 5).g, 0, 1e-3f);
     CHECK_NEAR(patch_light(air_of(dark), SKY_PATCH_MOON, 10, 9).g, 0, 1e-3f);
     const float sun = patch_light(air_of(hazy), SKY_PATCH_SUN, 10, 5).g;

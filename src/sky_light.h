@@ -32,10 +32,13 @@ static inline float sky_light_open_part(const SkyLight *light) {
     return 1 - light->cloud_cover * light->cloud_cover;
 }
 /* 0..1: how much is seen of the disc of the sun or the moon, or of a star. Clouds hide them sooner
- * than they take their light: what still comes through is spread out. */
+ * than they take their light: what still comes through is spread out. By eye: nothing is left
+ * from a cover of 0.9 on, or the full moon looks like a coin before the dark sky. */
+#define SKY_LIGHT_DISC_LOST 0.2f
 static inline float sky_light_disc_seen(const SkyLight *light) {
-    const float open = sky_light_open_part(light);
-    return open * open;
+    const float open =
+        (sky_light_open_part(light) - SKY_LIGHT_DISC_LOST) / (1 - SKY_LIGHT_DISC_LOST);
+    return open > 0 ? open * open : 0;
 }
 
 /* The way of light down through a clear sky from this altitude: the part that arrives, 0..1, and

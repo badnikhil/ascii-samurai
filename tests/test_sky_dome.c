@@ -78,6 +78,21 @@ TEST(covered_sky_is_grey_and_the_same_on_every_side) {
     CHECK_NEAR(above.b / above.r, 1, 0.25f);
 }
 
+/* nor is there the shadow of the earth at dusk, or a halo about the full moon */
+TEST(covered_dusk_and_moonlit_night_are_the_same_on_every_side) {
+    const Vec3 suns[] = { toward(-3, 270), toward(-40, 270) }, moon = toward(20, 90);
+    for (int32_t i = 0; i < 2; i++) {
+        const SkyLight clear = sky_light_from(suns[i], moon, 0);
+        const SkyLight light = sky_light_under_clouds(&clear, 1);
+        const SkyDome sky = sky_dome_of(&light, suns[i], moon);
+        for (float altitude_deg = 2; altitude_deg < 30; altitude_deg += 6) {
+            const float east = brightness(&sky, altitude_deg, 90);
+            CHECK_REL(east, brightness(&sky, altitude_deg, 270), 1e-3f);
+            CHECK_REL(east, brightness(&sky, altitude_deg, 0), 1e-3f);
+        }
+    }
+}
+
 /* a step of the clock is at most a quarter of one level of 255 anywhere, or the sky would band */
 TEST(sky_changes_smoothly_through_the_evening) {
     SimClock clock;

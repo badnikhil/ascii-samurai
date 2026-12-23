@@ -151,7 +151,7 @@ TEST(faintest_star_follows_the_light_of_the_sky) {
     CHECK(stars_limiting_magnitude(15000) < -9);
 }
 
-/* half covered: (1 - 0.5^2)^2 = 9/16 of a star is seen, 0.62 magnitudes less */
+/* half covered: ((1 - 0.5^2 - 0.2) / 0.8)^2 = 0.47 of a star is seen, 0.81 magnitudes less */
 TEST(clouds_dim_the_stars_and_a_covered_sky_has_none) {
     SimClock clock;
     clock_init(&clock);
@@ -161,7 +161,7 @@ TEST(clouds_dim_the_stars_and_a_covered_sky_has_none) {
     const SkyLight covered = sky_light_under_clouds(&clear, 1);
     const float limit = star_time_at(&clock, &clear).limiting_magnitude;
     const float behind_none = stars_limiting_magnitude(half.sky_lux);
-    CHECK_NEAR(star_time_at(&clock, &half).limiting_magnitude, behind_none - 0.625f, 0.01);
+    CHECK_NEAR(star_time_at(&clock, &half).limiting_magnitude, behind_none - 0.814f, 0.01);
     CHECK(limit > 6);
     CHECK(star_time_at(&clock, &covered).limiting_magnitude < -5);
 }
