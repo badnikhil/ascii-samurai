@@ -102,8 +102,7 @@ static const char *GLYPH_HEAD =
     /* set by the layers: is there anything solid here, does the ink on top shine by itself */
     "bool isSolid = false, isEmissive = false;\n"
     "out vec4 outColour;\n"
-    /* light on what the layers so far drew, once: before the first overlay or at the end. The
-     * noise of one step in 255 hides the steps of a slow change on large dark areas */
+    /* the noise of one step in 255 hides the steps of a slow change on large dark areas */
     "void shade(inout vec4 col) {\n"
     "  vec3 behind = isSolid ? uMatter.rgb : uAir.rgb;\n"
     "  vec3 seen = mix(behind, pow(col.rgb, vec3(2.2)) * uLight.rgb, col.a);\n"
@@ -113,6 +112,7 @@ static const char *GLYPH_HEAD =
     "  float noise = fract(52.9829189 * fract(wave));\n"
     "  col.rgb = pow(seen, vec3(1.0 / 2.2)) + (noise - 0.5) / 255.0;\n"
     "}\n"
+    /* light on what the layers so far drew, once: before the first overlay or at the end */
     "bool isLit = false;\n"
     "vec3 glow = vec3(0.0);\n" /* what the sky layer adds to this pixel */
     "void light(inout vec4 col) {\n"
