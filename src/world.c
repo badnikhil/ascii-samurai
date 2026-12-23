@@ -23,6 +23,7 @@ typedef struct { /* above and below her where she stands */
 } Room;
 
 static void entity_move_sideways(Entity *e, const EntitySurroundings *around, float dt_s);
+static void limit_to_a_radius(Entity *e, float dt_s);
 static bool entity_wade_back(Entity *e, const Terrain *terrain);
 static bool has_room(const Entity *e, const EntitySurroundings *around);
 static bool is_inside_something(const Entity *e, const EntitySurroundings *around);
@@ -61,14 +62,6 @@ uint32_t world_hash(const World *w) {
     }
     hash = fnv1a_bytes(hash, &w->rng.state, sizeof w->rng.state);
     return fnv1a_bytes(hash, &w->step, sizeof w->step);
-}
-
-void entity_set_walk(Entity *e, Vec2 direction, float speed_mps) {
-    if (vec2_dot(direction, direction) > 1.0f) {
-        direction = vec2_norm(direction);
-    }
-    e->vel.x = direction.x * speed_mps;
-    e->vel.y = direction.y * speed_mps;
 }
 
 void entity_stop_at_edge(Entity *e, const Terrain *terrain) {
@@ -117,6 +110,7 @@ void entity_step(Entity *e, const EntitySurroundings *around, float dt_s) {
  * Off the map, in something else, or under a roof that is too low, she stays where she was. */
 static void entity_move_sideways(Entity *e, const EntitySurroundings *around, float dt_s) {
     const Terrain *t = around->terrain;
+    limit_to_a_radius(e, dt_s);
     e->pos.x = clampf(e->pos.x + e->vel.x * dt_s, 0, t->last_x_m);
     e->pos.y = clampf(e->pos.y + e->vel.y * dt_s, 0, t->last_y_m);
     const float walks_m = hypotf(e->vel.x, e->vel.y) * dt_s;
@@ -143,6 +137,15 @@ static void entity_move_sideways(Entity *e, const EntitySurroundings *around, fl
         e->pos.x = e->prev.x;
         e->pos.y = e->prev.y;
         e->vel.x = e->vel.y = 0;
+    }
+}
+
+/* the farthest entity_go_around can be sure of */
+static void limit_to_a_radius(Entity *e, float dt_s) {
+    const float speed_mps = hypotf(e->vel.x, e->vel.y), most_mps = e->radius_m / dt_s;
+    if (speed_mps > most_mps) {
+        e->vel.x *= most_mps / speed_mps;
+        e->vel.y *= most_mps / speed_mps;
     }
 }
 

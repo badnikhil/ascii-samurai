@@ -11,18 +11,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "hero_motion.h"
 #include "skeleton.h"
 #include "terrain.h"
 #include "vec.h"
 
 #define HERO_STILL_MPS 0.05f /* slower than that she stands */
-
-typedef struct { /* the one thing the gait knows of the body it walks for */
-    Vec3 pos;    /* the point on the ground (or in the air) between her feet */
-    Vec3 vel;
-    float facing_rad; /* which way she means to go or look; her body turns there, the head first */
-    bool grounded;
-} HeroMotion;
 
 typedef struct {
     Vec3 ankle;        /* where it is */
@@ -41,7 +35,7 @@ typedef struct {
     Skeleton body;
     Foot foot[SIDE_COUNT];
     float phase;       /* 0..1 through the stride: the left heel strikes at 0, the right at 0.5 */
-    float heading_rad; /* which way she faces */
+    float heading_rad; /* the motion's: which way her body is turned */
     float facing_rad;  /* the motion's: where she is turning to */
     float look_rad;    /* how far the head is turned from there, on its way to facing_rad */
     bool running;
@@ -55,7 +49,7 @@ typedef struct {
     bool airborne;
 } HeroGait;
 
-/* standing still at motion->pos, turned to motion->facing_rad */
+/* standing still at motion->pos, turned to motion->heading_rad */
 void hero_gait_stand(HeroGait *gait, const HeroMotion *motion, const Terrain *terrain);
 /* one step, after the motion's own */
 void hero_gait_step(HeroGait *gait, const HeroMotion *motion, const Terrain *terrain, float dt_s);

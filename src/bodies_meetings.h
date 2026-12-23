@@ -23,6 +23,7 @@ typedef struct { /* two bodies near enough to meet in this step */
 typedef struct { /* what an impulse needs to know of a body; all 0 = the world, which never moves */
     Vec3 vel, spin;
     float inv_mass, inv_inertia, radius_m;
+    float inv_mass_up; /* 0 for a carried one: whoever carries it holds it up */
     bool listed;
     bool squeezed; /* deep in another: see mend_overlaps */
 } Mover;

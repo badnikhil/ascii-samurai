@@ -42,9 +42,10 @@ static float natural_step_m(float speed_mps);
 FIXTURE(Walker, walker_setup, walker_teardown)
 
 /* Alexander 1976: stride = 2.3 l (v^2 / (g l))^0.3, up to 3.1 steps a second. At every speed of the
- * settings: a rule that is right at a walk may double the steps of a fast walk. */
+ * settings, and of a sprint down a slope: a rule that is right at a walk may double the steps of a
+ * fast walk. */
 TEST_F(Walker, cadence_and_step_length_follow_the_speed) {
-    for (int32_t i = 3; i <= 28; i++) {
+    for (int32_t i = 3; i <= 33; i++) {
         const float v = 0.25f * (float)i;
         const Stretch seen = watch(fixture, v, 12);
         const float steps_per_s = fminf(v / natural_step_m(v), 3.1f);
@@ -112,7 +113,8 @@ TEST_F(Walker, running_com_is_lowest_at_mid_stance) {
     }
     lowest_after_s = sum_low / (float)(strikes - 1) * SIM_DT_S;
     contact_s = sum_contact / (float)(strikes - 1) * SIM_DT_S;
-    CHECK_NEAR(lowest_after_s / contact_s, 0.5, 0.12);
+    /* the foot is down up to one step of the clock early, and that is a twelfth of the stance */
+    CHECK_NEAR(lowest_after_s / contact_s, 0.55, 0.1);
     CHECK_NEAR(contact_s, 0.18, 0.02); /* 0.80 m of ground at 4.5 m/s */
 }
 
@@ -438,6 +440,9 @@ static void move_on(Walker *w, Vec2 vel_mps) {
     m->vel.x = vel_mps.x;
     m->vel.y = vel_mps.y;
     m->facing_rad = vec2_len(vel_mps) > 0 ? atan2f(vel_mps.y, vel_mps.x) : m->facing_rad;
+    const float turn_rad = remainderf(m->facing_rad - m->heading_rad, TAU_F);
+    m->turn_radps = clampf(turn_rad / 0.1f, -7, 7);
+    m->heading_rad += m->turn_radps * SIM_DT_S;
     m->pos.x += vel_mps.x * SIM_DT_S;
     m->pos.y += vel_mps.y * SIM_DT_S;
     if (m->grounded) {

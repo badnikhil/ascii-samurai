@@ -20,11 +20,13 @@ void scene_panel_info(const Scene *s, HudInfo *info) {
     const Sim *sim = &s->sim;
     const SimClock *clock = sim_clock(sim);
     const SkyLight *sky = sim_sky(sim);
+    const HeroMotion hero = sim_hero_motion(sim);
     info->scene_name = s->def->name;
     info->view_name = view_of(s->view)->name;
     info->cols_per_m = s->camera.cells_per_metre;
-    info->hero_x_m = sim->world.ents[s->marker].pos.x;
-    info->hero_y_m = sim->world.ents[s->marker].pos.y;
+    info->hero_x_m = hero.pos.x;
+    info->hero_y_m = hero.pos.y;
+    info->hero_mps = hypotf(hero.vel.x, hero.vel.y);
     info->step = sim_step_count(sim);
     info->seed = sim_seed(sim);
     info->sim_time_s = (float)sim_time_s(sim);
