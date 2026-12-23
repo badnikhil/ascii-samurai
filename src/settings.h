@@ -12,6 +12,7 @@
 #include <stdio.h>
 
 #include "grid.h"
+#include "input.h"
 #include "view_kind.h"
 
 typedef struct {
@@ -21,7 +22,8 @@ typedef struct {
     bool fullscreen;
     ViewKind view;
     uint32_t seed;
-    bool combat; /* optional later feature, off by default ("ask later") */
+    bool combat;       /* optional later feature, off by default ("ask later") */
+    InputConfig input; /* the key_<action> lines, which input.c reads, and pad_deadzone */
 } Settings;
 
 #define SETTING_VALUE_CHARS 64 /* a value as text, with its NUL */

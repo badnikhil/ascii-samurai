@@ -1,5 +1,6 @@
 #include "platform.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -15,6 +16,7 @@
 #define SWAP_VSYNC 1
 #define SWAP_IMMEDIATE 0
 #define NS_PER_S 1e-9
+#define PAD_AXIS_FULL 32767.0f
 #define DISPLAY_HZ_FALLBACK 60
 #define PRIME_OFFLOAD_VAR "__NV_PRIME_RENDER_OFFLOAD"
 #define PRIME_VENDOR_VAR "__GLX_VENDOR_LIBRARY_NAME"
@@ -24,15 +26,70 @@
 static SDL_Window *window;
 static SDL_GLContext context;
 static bool fullscreen;
+/* ponytail: one gamepad, the first plugged in; a second is ignored until it is plugged in
+ * again after the first has gone. Player slots when there is a second player. */
+static SDL_GameController *pad;
+
+/* SDL scancodes outside the three runs key_of_scancode handles; the rest are KEY_NONE */
+static const uint8_t KEY_OF_SCANCODE[SDL_NUM_SCANCODES] = {
+    [SDL_SCANCODE_0] = KEY_0,
+    [SDL_SCANCODE_SPACE] = KEY_SPACE,
+    [SDL_SCANCODE_TAB] = KEY_TAB,
+    [SDL_SCANCODE_ESCAPE] = KEY_ESCAPE,
+    [SDL_SCANCODE_RETURN] = KEY_ENTER,
+    [SDL_SCANCODE_KP_ENTER] = KEY_KP_ENTER,
+    [SDL_SCANCODE_BACKSPACE] = KEY_BACKSPACE,
+    [SDL_SCANCODE_LSHIFT] = KEY_LSHIFT,
+    [SDL_SCANCODE_RSHIFT] = KEY_RSHIFT,
+    [SDL_SCANCODE_LCTRL] = KEY_LCTRL,
+    [SDL_SCANCODE_RCTRL] = KEY_RCTRL,
+    [SDL_SCANCODE_LALT] = KEY_LALT,
+    [SDL_SCANCODE_RALT] = KEY_RALT,
+    [SDL_SCANCODE_UP] = KEY_UP,
+    [SDL_SCANCODE_DOWN] = KEY_DOWN,
+    [SDL_SCANCODE_LEFT] = KEY_LEFT,
+    [SDL_SCANCODE_RIGHT] = KEY_RIGHT,
+    [SDL_SCANCODE_COMMA] = KEY_COMMA,
+    [SDL_SCANCODE_PERIOD] = KEY_PERIOD,
+    [SDL_SCANCODE_SLASH] = KEY_SLASH,
+    [SDL_SCANCODE_SEMICOLON] = KEY_SEMICOLON,
+    [SDL_SCANCODE_APOSTROPHE] = KEY_QUOTE,
+    [SDL_SCANCODE_LEFTBRACKET] = KEY_LBRACKET,
+    [SDL_SCANCODE_RIGHTBRACKET] = KEY_RBRACKET,
+    [SDL_SCANCODE_MINUS] = KEY_MINUS,
+    [SDL_SCANCODE_EQUALS] = KEY_EQUALS,
+    [SDL_SCANCODE_BACKSLASH] = KEY_BACKSLASH,
+    [SDL_SCANCODE_GRAVE] = KEY_GRAVE,
+};
+
+static const uint8_t KEY_OF_PAD_BUTTON[SDL_CONTROLLER_BUTTON_MAX] = {
+    [SDL_CONTROLLER_BUTTON_A] = KEY_PAD_A,
+    [SDL_CONTROLLER_BUTTON_B] = KEY_PAD_B,
+    [SDL_CONTROLLER_BUTTON_X] = KEY_PAD_X,
+    [SDL_CONTROLLER_BUTTON_Y] = KEY_PAD_Y,
+    [SDL_CONTROLLER_BUTTON_BACK] = KEY_PAD_BACK,
+    [SDL_CONTROLLER_BUTTON_START] = KEY_PAD_START,
+    [SDL_CONTROLLER_BUTTON_LEFTSTICK] = KEY_PAD_LSTICK,
+    [SDL_CONTROLLER_BUTTON_RIGHTSTICK] = KEY_PAD_RSTICK,
+    [SDL_CONTROLLER_BUTTON_LEFTSHOULDER] = KEY_PAD_LSHOULDER,
+    [SDL_CONTROLLER_BUTTON_RIGHTSHOULDER] = KEY_PAD_RSHOULDER,
+    [SDL_CONTROLLER_BUTTON_DPAD_UP] = KEY_PAD_UP,
+    [SDL_CONTROLLER_BUTTON_DPAD_DOWN] = KEY_PAD_DOWN,
+    [SDL_CONTROLLER_BUTTON_DPAD_LEFT] = KEY_PAD_LEFT,
+    [SDL_CONTROLLER_BUTTON_DPAD_RIGHT] = KEY_PAD_RIGHT,
+};
 
 static SDL_Rect window_rect(PlatformConfig config);
 static Uint32 window_flags(WindowMode mode);
 static SDL_GLContext make_context(int major, int minor);
+static void feed_event(InputState *input, const SDL_Event *e);
+static void feed_pad_axis(InputState *input, const SDL_ControllerAxisEvent *e);
+static void open_pad(Sint32 device_index);
+static void close_pad(InputState *input, Sint32 instance_id);
+static Key key_of_scancode(SDL_Scancode code);
+static Key key_of_pad_button(Uint8 button);
 static bool open_window_and_context(PlatformConfig config);
 static bool prime_offload_requested(void);
-static Action action_of(SDL_Keycode key);
-static float axis(const Uint8 *keys, SDL_Scancode plus_a, SDL_Scancode plus_b, SDL_Scancode minus_a,
-                  SDL_Scancode minus_b);
 
 /* with the NVIDIA PRIME offload variables set, a failed context falls back to the integrated GPU
  * once */
@@ -54,6 +111,9 @@ static bool open_window_and_context(PlatformConfig config) {
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         fprintf(stderr, "SDL init: %s\n", SDL_GetError());
         return false;
+    }
+    if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) != 0) {
+        fprintf(stderr, "SDL gamepad support: %s; keyboard only\n", SDL_GetError());
     }
     SDL_Rect r = window_rect(config);
     window = SDL_CreateWindow(WINDOW_TITLE, r.x, r.y, r.w, r.h, window_flags(config.mode));
@@ -99,26 +159,12 @@ void *platform_gl_proc(const char *name) {
     return SDL_GL_GetProcAddress(name);
 }
 
-void platform_poll(Input *in) {
+void platform_poll(InputState *input) {
+    input_begin_frame(input);
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
-        if (e.type == SDL_QUIT) {
-            in->pressed[ACT_QUIT] = true;
-        } else if (e.type == SDL_KEYDOWN && !e.key.repeat) {
-            Action a = action_of(e.key.keysym.sym);
-            if (a != ACT_COUNT) {
-                in->pressed[a] = true;
-            }
-            if (e.key.keysym.sym == SDLK_SPACE) { /* jumps in the game, selects in the menu */
-                in->pressed[ACT_MENU_SELECT] = true;
-            }
-        }
+        feed_event(input, &e);
     }
-    const Uint8 *keys = SDL_GetKeyboardState(NULL);
-    in->move.x = axis(keys, SDL_SCANCODE_D, SDL_SCANCODE_RIGHT, SDL_SCANCODE_A, SDL_SCANCODE_LEFT);
-    in->move.y = axis(keys, SDL_SCANCODE_W, SDL_SCANCODE_UP, SDL_SCANCODE_S,
-                      SDL_SCANCODE_DOWN); /* w = north */
-    in->run = keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT];
 }
 
 void platform_drawable_size(int32_t *out_w, int32_t *out_h) {
@@ -132,22 +178,22 @@ void platform_swap(void) {
     SDL_GL_SwapWindow(window);
 }
 
-void platform_toggle_fullscreen(void) {
-    bool want = !fullscreen;
-    if (SDL_SetWindowFullscreen(window, want ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) != 0) {
-        fprintf(stderr, "SDL fullscreen: %s\n", SDL_GetError());
+/* a switch that fails is reported once and not tried again every frame */
+void platform_set_fullscreen(bool want) {
+    if (want == fullscreen) {
         return;
     }
     fullscreen = want;
-}
-
-void platform_set_fullscreen(bool want) {
-    if (want != fullscreen) {
-        platform_toggle_fullscreen();
+    if (SDL_SetWindowFullscreen(window, want ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) != 0) {
+        fprintf(stderr, "SDL fullscreen: %s\n", SDL_GetError());
     }
 }
 
 void platform_close(void) {
+    if (pad) {
+        SDL_GameControllerClose(pad);
+        pad = NULL;
+    }
     if (context) {
         SDL_GL_DeleteContext(context);
         context = NULL;
@@ -202,33 +248,69 @@ static SDL_GLContext make_context(int major, int minor) {
     return SDL_GL_CreateContext(window);
 }
 
-static Action action_of(SDL_Keycode key) {
-    switch (key) {
-    case SDLK_j:
-    case SDLK_SPACE: return ACT_PRIMARY;
-    case SDLK_k: return ACT_SECONDARY;
-    case SDLK_v: return ACT_VIEW;
-    case SDLK_z: return ACT_ZOOM;
-    case SDLK_F1: return ACT_DEBUG;
-    case SDLK_F12: return ACT_SCREENSHOT;
-    case SDLK_F11: return ACT_FULLSCREEN;
-    case SDLK_ESCAPE: return ACT_MENU;
-    case SDLK_w:
-    case SDLK_UP: return ACT_MENU_UP;
-    case SDLK_s:
-    case SDLK_DOWN: return ACT_MENU_DOWN;
-    case SDLK_a:
-    case SDLK_LEFT: return ACT_MENU_LEFT;
-    case SDLK_d:
-    case SDLK_RIGHT: return ACT_MENU_RIGHT;
-    case SDLK_RETURN:
-    case SDLK_KP_ENTER: return ACT_MENU_SELECT;
-    default: return ACT_COUNT;
+static void feed_event(InputState *input, const SDL_Event *e) {
+    switch (e->type) {
+    case SDL_QUIT: input_tap(input, ACT_QUIT); break;
+    case SDL_KEYDOWN: input_key_down(input, key_of_scancode(e->key.keysym.scancode)); break;
+    case SDL_KEYUP: input_key_up(input, key_of_scancode(e->key.keysym.scancode)); break;
+    case SDL_CONTROLLERBUTTONDOWN:
+        input_key_down(input, key_of_pad_button(e->cbutton.button));
+        break;
+    case SDL_CONTROLLERBUTTONUP: input_key_up(input, key_of_pad_button(e->cbutton.button)); break;
+    case SDL_CONTROLLERAXISMOTION: feed_pad_axis(input, &e->caxis); break;
+    case SDL_CONTROLLERDEVICEADDED: open_pad(e->cdevice.which); break;
+    case SDL_CONTROLLERDEVICEREMOVED: close_pad(input, e->cdevice.which); break;
+    default: break;
     }
 }
 
-static float axis(const Uint8 *keys, SDL_Scancode plus_a, SDL_Scancode plus_b, SDL_Scancode minus_a,
-                  SDL_Scancode minus_b) {
-    int plus = keys[plus_a] || keys[plus_b], minus = keys[minus_a] || keys[minus_b];
-    return (float)(plus - minus);
+static void feed_pad_axis(InputState *input, const SDL_ControllerAxisEvent *e) {
+    float value = fmaxf((float)e->value / PAD_AXIS_FULL, -1.0f);
+    switch (e->axis) {
+    case SDL_CONTROLLER_AXIS_LEFTX: input_pad_axis(input, PAD_AXIS_MOVE_EAST, value); break;
+    case SDL_CONTROLLER_AXIS_LEFTY: /* SDL: pulled towards the player is positive */
+        input_pad_axis(input, PAD_AXIS_MOVE_NORTH, -value);
+        break;
+    case SDL_CONTROLLER_AXIS_TRIGGERLEFT: input_pad_axis(input, PAD_AXIS_LTRIGGER, value); break;
+    case SDL_CONTROLLER_AXIS_TRIGGERRIGHT: input_pad_axis(input, PAD_AXIS_RTRIGGER, value); break;
+    default: break; /* the right stick has no use yet */
+    }
+}
+
+static void open_pad(Sint32 device_index) {
+    if (pad) {
+        return;
+    }
+    pad = SDL_GameControllerOpen(device_index);
+    if (!pad) {
+        fprintf(stderr, "SDL gamepad %d: %s\n", device_index, SDL_GetError());
+    }
+}
+
+static void close_pad(InputState *input, Sint32 instance_id) {
+    if (!pad || SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) != instance_id) {
+        return;
+    }
+    SDL_GameControllerClose(pad);
+    pad = NULL;
+    input_pad_disconnect(input);
+}
+
+/* SDL scancodes are USB HID usage ids, in which the letters, the digits 1 to 9 and F1 to
+ * F12 are each one unbroken run, in the order of our Key values */
+static Key key_of_scancode(SDL_Scancode code) {
+    if (code >= SDL_SCANCODE_A && code <= SDL_SCANCODE_Z) {
+        return (Key)(KEY_A + (code - SDL_SCANCODE_A));
+    }
+    if (code >= SDL_SCANCODE_1 && code <= SDL_SCANCODE_9) {
+        return (Key)(KEY_1 + (code - SDL_SCANCODE_1));
+    }
+    if (code >= SDL_SCANCODE_F1 && code <= SDL_SCANCODE_F12) {
+        return (Key)(KEY_F1 + (code - SDL_SCANCODE_F1));
+    }
+    return code < SDL_NUM_SCANCODES ? (Key)KEY_OF_SCANCODE[code] : KEY_NONE;
+}
+
+static Key key_of_pad_button(Uint8 button) {
+    return button < SDL_CONTROLLER_BUTTON_MAX ? (Key)KEY_OF_PAD_BUTTON[button] : KEY_NONE;
 }

@@ -1,0 +1,3 @@
+hash_u32_1 688990c0
+hash2_salted 0bd6b88c
+hash2_far 3007b542

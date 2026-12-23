@@ -184,6 +184,51 @@ TEST(int_out_of_range_is_rejected_not_clamped) {
                  sizeof WHOLE_NUMBERS_OUT_OF_RANGE / sizeof WHOLE_NUMBERS_OUT_OF_RANGE[0]);
 }
 
+TEST(dead_zone_is_a_row_with_the_input_modules_default) {
+    static const char *const OUT_OF_RANGE[] = { "-0.1", "1", "nan", "0.2x", "" };
+    InputConfig config;
+    input_config_defaults(&config);
+    CHECK_NEAR(default_settings().input.stick_deadzone, config.stick_deadzone, 0.0);
+    rejects_each("pad_deadzone", "0.9", OUT_OF_RANGE, sizeof OUT_OF_RANGE / sizeof OUT_OF_RANGE[0]);
+}
+
+TEST(key_line_rebinds_an_action) {
+    Settings s = default_settings();
+    CHECK_INT(apply(&s, "key_jump = j,space"), 0);
+    CHECK_INT(s.input.action_of_key[KEY_J], ACT_JUMP);
+    CHECK_INT(s.input.action_of_key[KEY_SPACE], ACT_JUMP);
+}
+
+TEST(bad_key_lines_warn_like_any_other_line) {
+    Settings s = default_settings();
+    const char text[] = "key_jump=j\nkey_jump=hyperspace\nkey_fly=f\nkey_attack=u\n";
+    Capture warnings;
+    CHECK_INT(apply_capturing(&s, (SettingsText){ text, sizeof text - 1, TEST_NAME }, &warnings),
+              3);
+    CHECK(strcmp(warnings.text, TEST_NAME
+                 ":2: key_jump: already set on line 1; this line wins\n" TEST_NAME
+                 ":2: key_jump: \"hyperspace\" is not a list of key names; using the "
+                 "default keys\n" TEST_NAME ":3: unknown key \"key_fly\"; line ignored\n") == 0);
+    CHECK_INT(s.input.action_of_key[KEY_SPACE], ACT_JUMP);
+    CHECK_INT(s.input.action_of_key[KEY_J], ACT_COUNT);
+    CHECK_INT(s.input.action_of_key[KEY_U], ACT_ATTACK);
+}
+
+/* a line longer than any buffer once stopped the game */
+TEST(long_key_lines_are_read_or_refused_whole) {
+    Settings s = default_settings();
+    char text[LONG_TEXT_CHARS] = "key_jump=j";
+    while (strlen(text) < 200) {
+        strcat(text, ",u,i,o,p");
+    }
+    CHECK_INT(apply(&s, text), 0);
+    CHECK_INT(s.input.action_of_key[KEY_P], ACT_JUMP);
+    SettingsText too_long = { text, long_line(text, "key_jump=j,", "\nseed=42\n"), TEST_NAME };
+    CHECK_INT(settings_parse(&s, too_long, NULL), 1);
+    CHECK_INT(s.input.action_of_key[KEY_SPACE], ACT_JUMP);
+    CHECK_INT(s.seed, 42);
+}
+
 TEST(heights_out_of_range_are_rejected) {
     rejects_each("fb_height", "720", FB_HEIGHTS_OUT_OF_RANGE,
                  sizeof FB_HEIGHTS_OUT_OF_RANGE / sizeof FB_HEIGHTS_OUT_OF_RANGE[0]);

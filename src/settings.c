@@ -21,7 +21,9 @@
 #define WARNINGS_SHOWN_MAX 20     /* a junk file has one problem per line */
 #define SAVE_PATH_CHARS 512
 #define SAVE_TEMP_SUFFIX ".tmp"
-#define CELL_PX_STEP 2 /* view.h FINE_SCALE: the figure grid halves each cell */
+#define KEY_SETTING_CHARS 32 /* "key_<action>" */
+#define KEY_LIST_CHARS 1024  /* room for the name of every key there is */
+#define CELL_PX_STEP 2       /* view.h FINE_SCALE: the figure grid halves each cell */
 
 /* A kind fixes the C type of the row's field. */
 typedef enum {
@@ -72,6 +74,8 @@ static const SettingRow ROWS[] = {
       .menu = SETTING_RESTART, .menu_step = 1 },
     { "combat",          SETTING_BOOL,  offsetof(Settings, combat),          "0",
       .label = "enemies", .menu = SETTING_LOCKED },
+    { "pad_deadzone",    SETTING_FLOAT, offsetof(Settings, input.stick_deadzone), "0.24",
+      .label = "part of the gamepad stick's travel that reads as centred", .min = 0, .max = 0.9 },
 };
 /* clang-format on */
 enum { ROW_COUNT = sizeof ROWS / sizeof ROWS[0] };
@@ -100,7 +104,8 @@ typedef struct {
     Settings *settings;
     const char *name;
     FILE *out;
-    int32_t set_on_line[ROW_COUNT]; /* per row: the line that last set it, 0 = none yet */
+    int32_t set_on_line[ROW_COUNT];      /* per row: the line that last set it, 0 = none yet */
+    int32_t keys_set_on_line[ACT_COUNT]; /* the same for the key_<action> lines */
     int32_t line_no;
     int32_t warnings;
 } Parse;
@@ -120,7 +125,8 @@ static bool split_line(Span line, Span *out_key, Span *out_value);
 static Span trimmed(Span span);
 static bool is_space(char ch);
 static const SettingRow *row_of(Span key);
-static void warn_if_set_before(Parse *parse, const SettingRow *row);
+static bool parse_key_line(Parse *parse, Span key, Span value);
+static void warn_if_set_before(Parse *parse, const char *key, int32_t *set_on_line);
 static void apply_value(Parse *parse, const SettingRow *row, Span value);
 static void warn(Parse *parse, const char *format, ...) __attribute__((format(printf, 2, 3)));
 static const char *quote(Span span, char *out);
@@ -128,6 +134,7 @@ static bool is_printable(char ch);
 
 static void store_fallback(const SettingRow *row, void *field);
 static bool store_value(const SettingRow *row, Span value, void *field);
+static bool copy_text(Span span, char *out, size_t size);
 static bool parse_value(const SettingRow *row, const char *text, void *field);
 static void format_value(const SettingRow *row, const void *field, char *out);
 static void describe_allowed(const SettingRow *row, char *out);
@@ -146,6 +153,7 @@ static int32_t word_count(const char *words);
 
 void settings_defaults(Settings *s) {
     assert(s);
+    input_config_defaults(&s->input);
     for (int32_t i = 0; i < ROW_COUNT; i++) {
         store_fallback(&ROWS[i], (char *)s + ROWS[i].offset);
     }
@@ -379,11 +387,14 @@ static void parse_line(Parse *parse, Span line) {
         return;
     }
     const SettingRow *row = row_of(key);
+    if (!row && parse_key_line(parse, key, value)) {
+        return;
+    }
     if (!row) {
         warn(parse, "unknown key \"%s\"; line ignored", quote(key, shown));
         return;
     }
-    warn_if_set_before(parse, row);
+    warn_if_set_before(parse, row->key, &parse->set_on_line[row - ROWS]);
     apply_value(parse, row, value);
 }
 
@@ -423,10 +434,30 @@ static const SettingRow *row_of(Span key) {
     return NULL;
 }
 
-static void warn_if_set_before(Parse *parse, const SettingRow *row) {
-    int32_t *set_on_line = &parse->set_on_line[row - ROWS];
+/* A key_<action> line goes to input.c; false when the key is not one. */
+static bool parse_key_line(Parse *parse, Span key, Span value) {
+    char setting[KEY_SETTING_CHARS], keys[KEY_LIST_CHARS], shown[QUOTE_CHARS];
+    if (!copy_text(key, setting, sizeof setting)) {
+        return false;
+    }
+    Action action = input_config_action(setting);
+    if (action == ACT_COUNT) {
+        return false;
+    }
+    if (!copy_text(value, keys, sizeof keys)) {
+        keys[0] = 0; /* no list either: input.c puts the default keys back */
+    }
+    warn_if_set_before(parse, setting, &parse->keys_set_on_line[action]);
+    if (!input_config_parse(&parse->settings->input, setting, keys)) {
+        warn(parse, "%s: \"%s\" is not a list of key names; using the default keys", setting,
+             quote(value, shown));
+    }
+    return true;
+}
+
+static void warn_if_set_before(Parse *parse, const char *key, int32_t *set_on_line) {
     if (*set_on_line) {
-        warn(parse, "%s: already set on line %d; this line wins", row->key, *set_on_line);
+        warn(parse, "%s: already set on line %d; this line wins", key, *set_on_line);
     }
     *set_on_line = parse->line_no;
 }
@@ -482,17 +513,22 @@ static void store_fallback(const SettingRow *row, void *field) {
 /* The one way a field is written: defaults go through the same checks as the file. */
 static bool store_value(const SettingRow *row, Span value, void *field) {
     char text[VALUE_CHARS];
-    if (value.len >= sizeof text) {
+    return copy_text(value, text, sizeof text) && parse_value(row, text, field);
+}
+
+/* False when the text does not fit or holds a byte that is not printable: never cut. */
+static bool copy_text(Span span, char *out, size_t size) {
+    if (span.len >= size) {
         return false;
     }
-    for (size_t i = 0; i < value.len; i++) {
-        if (!is_printable(value.at[i])) {
+    for (size_t i = 0; i < span.len; i++) {
+        if (!is_printable(span.at[i])) {
             return false;
         }
     }
-    memcpy(text, value.at, value.len);
-    text[value.len] = 0;
-    return parse_value(row, text, field);
+    memcpy(out, span.at, span.len);
+    out[span.len] = 0;
+    return true;
 }
 
 /* parse_value, format_value, describe_allowed and step_value are the four places that

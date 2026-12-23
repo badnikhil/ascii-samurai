@@ -46,7 +46,7 @@ static Projection projection_of(const ViewScene *scene, const Grid *g, Vec2 *out
 }
 
 static void draw_ground(const ViewScene *scene, const Projection *p, Grid *g) {
-    const Terrain *t = &scene->world->terrain;
+    const Terrain *t = scene->world->terrain;
     for (int32_t col = 0; col < g->cols; col++) {
         float x = (p->origin_col + (float)col + 0.5f) / p->cpm;
         float height = terrain_height(t, x, p->cam_y);

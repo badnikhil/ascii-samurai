@@ -45,10 +45,4 @@ void menu_draw(const Menu *menu, const Settings *settings, Grid *overlay);
 static inline bool menu_is_open(const Menu *menu) {
     return menu->screen != MENU_CLOSED;
 }
-
-/* The sim time a display frame adds: none while the menu is open, so the world stands still and
- * resuming does not run the missed steps. */
-static inline double menu_sim_elapsed_s(const Menu *menu, double elapsed_s) {
-    return menu_is_open(menu) ? 0.0 : elapsed_s;
-}
 #endif

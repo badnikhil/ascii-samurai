@@ -1,13 +1,11 @@
-/* menu: every key in every state, what the settings screen does to the settings, the frozen
- * sim clock while it is open, and the layout into the overlay grid. No window. */
+/* menu: every key in every state, what the settings screen does to the settings, and the layout
+ * into the overlay grid. What the app does with it: tests/test_ui.c. */
 #include "check.h"
 
 #include <string.h>
 
 #include "menu.h"
-#include "scene.h"
 #include "settings_fixture.h"
-#include "timestep.h"
 
 #define OVERLAY_COLS 160 /* 1920 / 12 */
 #define OVERLAY_ROWS 45  /* 1080 / 24 */
@@ -15,12 +13,9 @@
 #define SMALLEST_ROWS 16
 #define TINY_COLS 8
 #define TINY_ROWS 3
-#define FRAME_144HZ_S (1.0 / 144.0)
-#define FRAMES_PER_SECOND 144
 
 static Menu open_settings_at(const Settings *s, const char *key);
 static int32_t shown_rows(const Settings *s);
-static int32_t run_frames(Scene *scene, Timestep *clock, const Menu *menu, int32_t frames);
 static int32_t row_with(const Grid *g, const char *text, char *out_line);
 static int32_t count_glyph(const Grid *g, uint8_t glyph);
 
@@ -172,37 +167,6 @@ TEST(failed_save_is_shown_and_tried_again) {
     grid_free(&overlay);
 }
 
-TEST(one_run_flags_are_not_saved) {
-    const char *path = test_tmp_path("settings.cfg");
-    Settings run = default_settings(), loaded = default_settings();
-    CHECK(apply(&run, "fullscreen=0\nview=side\nseed=99") == 0); /* --windowed and so on */
-    Menu menu = open_settings_at(&run, "cells_per_metre");
-    menu_press(&menu, MENU_KEY_RIGHT, &run);
-    CHECK(settings_save(&run, &menu.changed, path, NULL));
-    CHECK_INT(settings_load(&loaded, path, NULL), 0);
-    CHECK_NEAR(loaded.cells_per_metre, 20.0f, 0.0);
-    CHECK(loaded.fullscreen && loaded.view == VIEW_TOPDOWN && loaded.seed == 7);
-}
-
-TEST(open_menu_freezes_the_sim) {
-    Settings s = default_settings();
-    Scene scene;
-    scene_init(&scene, s.seed, s.view, s.cells_per_metre);
-    Timestep clock = { 0 };
-    Menu menu = { 0 };
-    CHECK(run_frames(&scene, &clock, &menu, FRAMES_PER_SECOND) > 0); /* closed: the sim runs */
-    uint32_t step_at_pause = scene.world.step;
-    float alpha_at_pause = timestep_alpha(&clock);
-    menu_press(&menu, MENU_KEY_BACK, &s);
-    /* open for ten seconds: not one sim step */
-    CHECK(run_frames(&scene, &clock, &menu, 10 * FRAMES_PER_SECOND) == 0 &&
-          scene.world.step == step_at_pause);
-    CHECK(timestep_alpha(&clock) == alpha_at_pause); /* and the picture stays where it was */
-    menu_press(&menu, MENU_KEY_BACK, &s);
-    CHECK(run_frames(&scene, &clock, &menu, 1) <= 1); /* resuming does not run the missed steps */
-    CHECK(run_frames(&scene, &clock, &menu, FRAMES_PER_SECOND) > 0); /* and the sim runs again */
-}
-
 TEST(closed_menu_draws_nothing) {
     Settings s = default_settings();
     Menu menu = { 0 };
@@ -340,19 +304,6 @@ static int32_t shown_rows(const Settings *s) {
         count += settings_view(s, row).menu != SETTING_FILE_ONLY;
     }
     return count;
-}
-
-/* The frame loop's sim part at 144 Hz; returns the sim steps it ran. */
-static int32_t run_frames(Scene *scene, Timestep *clock, const Menu *menu, int32_t frames) {
-    int32_t total = 0;
-    for (int32_t frame = 0; frame < frames; frame++) {
-        int32_t steps = timestep_advance(clock, menu_sim_elapsed_s(menu, FRAME_144HZ_S));
-        for (int32_t i = 0; i < steps; i++) {
-            scene_step(scene);
-        }
-        total += steps;
-    }
-    return total;
 }
 
 /* The first overlay row whose text holds `text`, copied to out_line (OVERLAY_COLS + 1); -1 and

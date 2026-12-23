@@ -146,13 +146,15 @@ TEST_F(Panel, grid_smaller_than_the_panel_is_drawn_clipped) {
 TEST_F(Panel, drawing_the_hud_leaves_the_world_grids_alone) {
     Scene scene;
     ViewOut out;
-    scene_init(&scene, 7, VIEW_TOPDOWN, 8);
-    REQUIRE(view_out_init(&out, 40, 20));
-    scene_draw(&scene, 1.0f, &out);
-    uint32_t before = grid_hash(&out.world) ^ grid_hash(&out.fine);
-    hud_draw(&fixture->grid, HUD_FULL, &fixture->stats, &fixture->info);
-    CHECK_INT(grid_hash(&out.world) ^ grid_hash(&out.fine), before);
+    REQUIRE(scene_init(&scene, &(SimConfig){ .seed = 7 }, VIEW_TOPDOWN, 8));
+    if (CHECK(view_out_init(&out, 40, 20))) {
+        scene_draw(&scene, 1.0f, &out);
+        uint32_t before = grid_hash(&out.world) ^ grid_hash(&out.fine);
+        hud_draw(&fixture->grid, HUD_FULL, &fixture->stats, &fixture->info);
+        CHECK_INT(grid_hash(&out.world) ^ grid_hash(&out.fine), before);
+    }
     view_out_free(&out);
+    scene_shutdown(&scene);
 }
 
 static bool panel_setup(Panel *fixture) {
