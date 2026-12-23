@@ -1,0 +1,249 @@
+#include "selftest.h"
+
+#include <math.h>
+
+#include "check.h"
+#include "clock.h"
+
+#define STEPS_PER_DAY_AT_DEFAULT_SCALE 86400 /* one calendar second per step at scale 60 */
+#define STEPS_TO_FIRST_MIDNIGHT 64800        /* 06:00 to 24:00 in calendar seconds */
+#define LAST_SECOND_OF_DAY_S (CLOCK_DAY_S - 1.0)
+#define MINUTE_PER_STEP_TIME_SCALE 3600.0f
+#define MINUTES_PER_YEAR (CLOCK_DAYS_PER_YEAR * 24 * 60)
+#define REAL_TIME_SCALE 1.0f
+#define REAL_TIME_STEPS_PER_DAY (86400 * SIM_HZ)
+#define REAL_TIME_DAY_TOLERANCE_S 1e-5 /* measured drift over one day of 1/60 s steps: 1.4e-6 s */
+
+static int32_t test_clock_starts_at_six_on_the_solstice(void);
+static int32_t test_default_scale_steps_one_calendar_second(void);
+static int32_t test_midnight_falls_on_the_exact_step(void);
+static int32_t test_a_day_takes_86400_steps_at_default_scale(void);
+static int32_t test_last_second_of_the_day_carries_into_the_next_day(void);
+static int32_t test_last_second_of_the_year_carries_into_the_next_year(void);
+static int32_t test_a_year_of_minute_steps_returns_to_the_same_date(void);
+static int32_t test_real_time_scale_keeps_a_day_within_microseconds(void);
+static int32_t test_zero_time_scale_freezes_the_calendar(void);
+static int32_t test_time_scale_is_clamped_to_its_range(void);
+static int32_t test_set_calendar_carries_backward_across_the_year(void);
+static int32_t test_set_calendar_keeps_day_s_inside_the_day(void);
+static int32_t test_hour_stays_below_24(void);
+static int32_t test_time_of_day_splits_hours_minutes_seconds(void);
+static int32_t test_clock_hash_sees_every_field(void);
+static void step_n(SimClock *clock, int32_t steps);
+
+int32_t test_clock_run(void) {
+    return test_clock_starts_at_six_on_the_solstice() +
+           test_default_scale_steps_one_calendar_second() +
+           test_midnight_falls_on_the_exact_step() +
+           test_a_day_takes_86400_steps_at_default_scale() +
+           test_last_second_of_the_day_carries_into_the_next_day() +
+           test_last_second_of_the_year_carries_into_the_next_year() +
+           test_a_year_of_minute_steps_returns_to_the_same_date() +
+           test_real_time_scale_keeps_a_day_within_microseconds() +
+           test_zero_time_scale_freezes_the_calendar() + test_time_scale_is_clamped_to_its_range() +
+           test_set_calendar_carries_backward_across_the_year() +
+           test_set_calendar_keeps_day_s_inside_the_day() + test_hour_stays_below_24() +
+           test_time_of_day_splits_hours_minutes_seconds() + test_clock_hash_sees_every_field();
+}
+
+static int32_t test_clock_starts_at_six_on_the_solstice(void) {
+    int32_t failures = 0;
+    SimClock clock;
+    clock_init(&clock);
+    CHECK(clock.step == 0, "a new clock is at step 0");
+    CHECK(clock.day_of_year == 172 && clock.year == 1, "a new clock is on day 172 of year 1");
+    CHECK(clock_hour(&clock) == 6.0f, "a new clock reads 06:00");
+    CHECK(clock.time_scale == 60.0f, "the default time scale is 60");
+    return failures;
+}
+
+static int32_t test_default_scale_steps_one_calendar_second(void) {
+    int32_t failures = 0;
+    SimClock clock;
+    clock_init(&clock);
+    CHECK(clock_calendar_dt_s(&clock) == 1.0f, "calendar dt at scale 60 is exactly 1 s");
+    clock_step(&clock);
+    CHECK(clock.step == 1, "a step counts once");
+    CHECK(clock.day_s == CLOCK_START_DAY_S + 1.0, "a step at scale 60 adds exactly 1 s");
+    return failures;
+}
+
+static int32_t test_midnight_falls_on_the_exact_step(void) {
+    int32_t failures = 0;
+    SimClock clock;
+    clock_init(&clock);
+    step_n(&clock, STEPS_TO_FIRST_MIDNIGHT - 1);
+    CHECK(clock.day_of_year == CLOCK_START_DAY_OF_YEAR && clock.day_s == LAST_SECOND_OF_DAY_S,
+          "one step before midnight it is still 23:59:59 of the same day");
+    clock_step(&clock);
+    CHECK(clock.day_of_year == CLOCK_START_DAY_OF_YEAR + 1 && clock.day_s == 0.0,
+          "the next step is exactly 00:00:00 of the next day");
+    return failures;
+}
+
+static int32_t test_a_day_takes_86400_steps_at_default_scale(void) {
+    int32_t failures = 0;
+    SimClock clock;
+    clock_init(&clock);
+    step_n(&clock, STEPS_PER_DAY_AT_DEFAULT_SCALE);
+    CHECK(clock.step == STEPS_PER_DAY_AT_DEFAULT_SCALE, "86 400 steps counted");
+    CHECK(clock.day_of_year == CLOCK_START_DAY_OF_YEAR + 1, "86 400 steps are one calendar day");
+    CHECK(clock.day_s == CLOCK_START_DAY_S, "and the time of day is the same, to the bit");
+    return failures;
+}
+
+static int32_t test_last_second_of_the_day_carries_into_the_next_day(void) {
+    int32_t failures = 0;
+    SimClock clock;
+    clock_init(&clock);
+    clock_set_calendar(&clock, 10, LAST_SECOND_OF_DAY_S);
+    clock_step(&clock);
+    CHECK(clock.day_of_year == 11 && clock.day_s == 0.0 && clock.year == CLOCK_START_YEAR,
+          "23:59:59 + 1 s is 00:00:00 of the next day");
+    return failures;
+}
+
+static int32_t test_last_second_of_the_year_carries_into_the_next_year(void) {
+    int32_t failures = 0;
+    SimClock clock;
+    clock_init(&clock);
+    clock_set_calendar(&clock, CLOCK_DAYS_PER_YEAR, LAST_SECOND_OF_DAY_S);
+    clock_step(&clock);
+    CHECK(clock.day_of_year == 1 && clock.year == CLOCK_START_YEAR + 1 && clock.day_s == 0.0,
+          "the last second of day 365 carries into day 1 of the next year");
+    return failures;
+}
+
+static int32_t test_a_year_of_minute_steps_returns_to_the_same_date(void) {
+    int32_t failures = 0;
+    SimClock clock;
+    clock_init(&clock);
+    clock_set_time_scale(&clock, MINUTE_PER_STEP_TIME_SCALE);
+    step_n(&clock, MINUTES_PER_YEAR);
+    CHECK(clock.year == CLOCK_START_YEAR + 1 && clock.day_of_year == CLOCK_START_DAY_OF_YEAR,
+          "365 days of one-minute steps land on the same day of the next year");
+    CHECK(clock.day_s == CLOCK_START_DAY_S, "at the same time of day, to the bit");
+    return failures;
+}
+
+/* 1/60 s has no exact binary form, so this scale is the one that rounds */
+static int32_t test_real_time_scale_keeps_a_day_within_microseconds(void) {
+    int32_t failures = 0;
+    SimClock clock;
+    clock_init(&clock);
+    clock_set_time_scale(&clock, REAL_TIME_SCALE);
+    step_n(&clock, REAL_TIME_STEPS_PER_DAY);
+    double seconds_gained = (clock.day_of_year - CLOCK_START_DAY_OF_YEAR - 1) * CLOCK_DAY_S +
+                            clock.day_s - CLOCK_START_DAY_S;
+    CHECK(fabs(seconds_gained) < REAL_TIME_DAY_TOLERANCE_S,
+          "a day of 1/60 s steps ends within 10 microseconds of a day");
+    return failures;
+}
+
+static int32_t test_zero_time_scale_freezes_the_calendar(void) {
+    int32_t failures = 0;
+    SimClock clock;
+    clock_init(&clock);
+    clock_set_time_scale(&clock, 0);
+    step_n(&clock, SIM_HZ);
+    CHECK(clock.step == SIM_HZ, "steps still count at time scale 0");
+    CHECK(clock.day_s == CLOCK_START_DAY_S && clock_calendar_dt_s(&clock) == 0.0f,
+          "the calendar stands still at time scale 0");
+    return failures;
+}
+
+static int32_t test_time_scale_is_clamped_to_its_range(void) {
+    int32_t failures = 0;
+    SimClock clock;
+    clock_init(&clock);
+    clock_set_time_scale(&clock, -5.0f);
+    CHECK(clock.time_scale == 0, "a negative time scale becomes 0");
+    clock_set_time_scale(&clock, NAN);
+    CHECK(clock.time_scale == 0, "a NaN time scale becomes 0");
+    clock_set_time_scale(&clock, INFINITY);
+    CHECK(clock.time_scale == CLOCK_TIME_SCALE_MAX, "an infinite time scale becomes the maximum");
+    clock_step(&clock);
+    CHECK(clock.day_of_year == CLOCK_START_DAY_OF_YEAR + 1 && clock.day_s == CLOCK_START_DAY_S,
+          "the maximum time scale is one day per step");
+    return failures;
+}
+
+static int32_t test_set_calendar_carries_backward_across_the_year(void) {
+    int32_t failures = 0;
+    SimClock clock;
+    clock_init(&clock);
+    clock_set_calendar(&clock, 1, -CLOCK_HOUR_S);
+    CHECK(clock.year == CLOCK_START_YEAR - 1 && clock.day_of_year == CLOCK_DAYS_PER_YEAR,
+          "an hour before midnight of day 1 is day 365 of the year before");
+    CHECK(clock_hour(&clock) == 23.0f, "at 23:00");
+    return failures;
+}
+
+static int32_t test_set_calendar_keeps_day_s_inside_the_day(void) {
+    int32_t failures = 0;
+    SimClock clock;
+    clock_init(&clock);
+    clock_set_calendar(&clock, 50, -1e-20); /* -1e-20 + 86400 rounds to 86400 exactly */
+    CHECK(clock.day_s >= 0 && clock.day_s < CLOCK_DAY_S, "day_s stays in [0, one day)");
+    CHECK(clock.day_of_year == 50 && clock.day_s == 0.0, "a vanishing step back is midnight");
+    clock_set_calendar(&clock, 50, 2 * CLOCK_DAY_S + 5.0);
+    CHECK(clock.day_of_year == 52 && clock.day_s == 5.0, "two days and 5 s carry two days");
+    return failures;
+}
+
+static int32_t test_hour_stays_below_24(void) {
+    int32_t failures = 0;
+    SimClock clock;
+    clock_init(&clock);
+    clock_set_calendar(&clock, 1, nextafter(CLOCK_DAY_S, 0));
+    CHECK(clock_hour(&clock) < 24.0f, "the instant before midnight is still below 24 h");
+    clock_set_calendar(&clock, 1, 0);
+    CHECK(clock_hour(&clock) == 0.0f, "midnight is 0 h");
+    clock_set_calendar(&clock, 1, 13.5 * CLOCK_HOUR_S);
+    CHECK(clock_hour(&clock) == 13.5f, "13:30 is 13.5 h");
+    return failures;
+}
+
+static int32_t test_time_of_day_splits_hours_minutes_seconds(void) {
+    int32_t failures = 0;
+    SimClock clock;
+    clock_init(&clock);
+    ClockTime start = clock_time_of_day(&clock);
+    CHECK(start.hour == 6 && start.minute == 0 && start.second == 0, "the start is 06:00:00");
+    step_n(&clock, 3661);
+    ClockTime later = clock_time_of_day(&clock);
+    CHECK(later.hour == 7 && later.minute == 1 && later.second == 1, "3661 s later is 07:01:01");
+    clock_set_calendar(&clock, 1, nextafter(CLOCK_DAY_S, 0));
+    ClockTime last = clock_time_of_day(&clock);
+    CHECK(last.hour == 23 && last.minute == 59 && last.second == 59, "the day ends at 23:59:59");
+    return failures;
+}
+
+static int32_t test_clock_hash_sees_every_field(void) {
+    int32_t failures = 0;
+    SimClock base, changed;
+    clock_init(&base);
+    changed = base;
+    CHECK(clock_hash(&base) == clock_hash(&changed), "equal clocks hash equal");
+    changed.step++;
+    CHECK(clock_hash(&base) != clock_hash(&changed), "the hash sees the step");
+    changed = base;
+    changed.day_s = nextafter(base.day_s, 0);
+    CHECK(clock_hash(&base) != clock_hash(&changed), "the hash sees one bit of the time of day");
+    changed = base;
+    changed.day_of_year++;
+    CHECK(clock_hash(&base) != clock_hash(&changed), "the hash sees the day");
+    changed = base;
+    changed.year++;
+    CHECK(clock_hash(&base) != clock_hash(&changed), "the hash sees the year");
+    changed = base;
+    changed.time_scale = 1.0f;
+    CHECK(clock_hash(&base) != clock_hash(&changed), "the hash sees the time scale");
+    return failures;
+}
+
+static void step_n(SimClock *clock, int32_t steps) {
+    for (int32_t i = 0; i < steps; i++) {
+        clock_step(clock);
+    }
+}

@@ -3,7 +3,7 @@
 #include <math.h>
 
 #include "check.h"
-#include "scene.h"
+#include "clock.h"
 #include "world.h"
 
 #define EPS 1e-3f
