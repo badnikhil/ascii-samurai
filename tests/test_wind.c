@@ -23,6 +23,7 @@ typedef struct {
 
 typedef struct {
     Moments along, across;
+    Correlation both;
 } Gusts;
 
 static bool winds_setup(Winds *fixture);
@@ -57,6 +58,7 @@ TEST(time_mean_and_intensity_are_what_was_asked_for) {
     CHECK_NEAR(moments_mean(&gusts.across), 0.0, 0.03 * 8);
     CHECK_REL(sqrt(moments_variance(&gusts.along)) / 8, LOG_LAW_INTENSITY, 0.15);
     CHECK_REL(sqrt(moments_variance(&gusts.across)) / 8, LOG_LAW_INTENSITY * 1.9 / 2.4, 0.15);
+    CHECK_NEAR(correlation_r(&gusts.both), 0.0, 0.1); /* they are independent */
 }
 
 /* Kaimal et al. (1972), f S(f) / u*^2 with n = f z / U, summed over bands of an octave. Along the
@@ -396,8 +398,10 @@ static void add_probes(const WindField *wind, Gusts *gusts) {
         float x_m = CENTRE_M.x + 40 * (float)(i % 3 - 1),
               y_m = CENTRE_M.y + 40 * (float)(i / 3 - 1);
         Vec2 v = wind_at_ref(wind, x_m, y_m);
-        moments_add(&gusts->along, vec2_dot(v, heading));
-        moments_add(&gusts->across, v.y * heading.x - v.x * heading.y);
+        float along_mps = vec2_dot(v, heading), across_mps = v.y * heading.x - v.x * heading.y;
+        moments_add(&gusts->along, along_mps);
+        moments_add(&gusts->across, across_mps);
+        correlation_add(&gusts->both, along_mps, across_mps);
     }
 }
 
