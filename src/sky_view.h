@@ -44,8 +44,7 @@ static inline void sky_put(Grid *sky, ScreenPos at, Cell cell) {
     }
     const int32_t home = col + row * sky->cols;
     const int32_t left = col > 0, above = row > 0 ? sky->cols : 0;
-    const int32_t kept_in[SKY_PLACES] = { home, home - left, home - above,
-                                          left && above ? home - left - above : home };
+    const int32_t kept_in[SKY_PLACES] = { home, home - left, home - above, home - left - above };
     int32_t place = 0;
     while (at.depth_m >= sky->depth_m[kept_in[place]]) {
         if (++place == SKY_PLACES) {

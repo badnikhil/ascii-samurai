@@ -101,6 +101,24 @@ TEST(stars_crowd_towards_the_milky_way_as_the_real_ones_do) {
     CHECK(specks_near > 0.9f * STARS_SPECKS);
 }
 
+/* A square of 0.018 rad holds one speck and a circle that wide touches at most four of them; more
+ * in one place would have no cell to stand in. */
+TEST(specks_keep_apart) {
+    const Stars *stars = invented_sky();
+    const float near_cos = cosf(0.009f);
+    int32_t worst = 0;
+    for (int32_t i = STARS_NAKED_EYE; i < STARS_TOTAL; i++) {
+        int32_t together = 0;
+        for (int32_t k = STARS_NAKED_EYE; k < STARS_TOTAL; k++) {
+            together +=
+                stars->x[i] * stars->x[k] + stars->y[i] * stars->y[k] + stars->z[i] * stars->z[k] >
+                near_cos;
+        }
+        worst = together > worst ? together : worst;
+    }
+    CHECK(worst <= 4);
+}
+
 TEST(only_bright_stars_are_tinted_and_some_are_blue_and_some_orange) {
     const Stars *stars = invented_sky();
     int32_t blue = 0, orange = 0, faint_tinted = 0;
@@ -425,21 +443,23 @@ TEST_F(Night, meteor_falls_head_first_with_a_fading_tail) {
             from_s += 0.2;
         }
         Drawn first = { 0 }, last = { 0 };
-        int32_t climbs = 0, wrong_tail = 0;
+        int32_t climbs = 0, wrong_tail = 0, faded = 0;
         for (double real_s = from_s - 0.2; real_s < from_s + 1.3; real_s += 1 / 60.0) {
             if (draw(fixture, none, (StarTime){ 0, real_s, DARK }).count == 0) {
                 continue;
             }
             const Drawn head = brightest(fixture);
             climbs += first.count > 0 && head.row < last.row - 1.1f; /* glyphs stand a row apart */
-            const float faintest_row = faintest(fixture).row;
-            wrong_tail += faintest_row > head.row;
+            const Drawn end = faintest(fixture);
+            wrong_tail += end.row > head.row;
+            faded += end.cell.g < head.cell.g / 4;
             first = first.count > 0 ? first : head;
             last = head;
         }
         const float length = hypotf(last.col - first.col, 2 * (last.row - first.row));
         CHECK_INT(climbs, 0);
         CHECK_INT(wrong_tail, 0);
+        CHECK(faded > 5);
         CHECK(length > 19 && length < 80);
         CHECK(last.row > first.row + 1);
     }
