@@ -19,15 +19,16 @@
 static const Vec2 HER = { 64, 64 };
 
 static bool field_init(Sim *sim, uint8_t length_cm);
+static void stand_again(Grass *grass);
 static BladeCut low_blow(void);
 
 /* the fastest step of a low cut, each time into grass that has not been cut */
 BENCH(grass_cut, "grass_cut 4 sweeps + growth", BENCH_PART, CUT_BUDGET_US) {
     static Sim sim;
     if (field_init(&sim, TALL_CM)) {
-        const int32_t cells = sim.ground.cols * sim.ground.rows;
         while (bench_next_frame(bench)) {
-            memset(sim.grass.length_cm, TALL_CM, (size_t)cells);
+            stand_again(&sim.grass);
+            clock_step(&sim.clock); /* it began on a tick of growth, which has a line of its own */
             BladeCut cut = low_blow();
             bench_begin(bench);
             grass_step_cuts(&sim.grass, &cut, &sim.terrain, &sim.clippings);
@@ -83,6 +84,16 @@ static bool field_init(Sim *sim, uint8_t length_cm) {
     ground_step(&sim->ground, HER, &sim->clock);
     grass_step(&sim->grass, SIM_DT_S);
     return true;
+}
+
+/* only what she can reach: to write the whole island would time a cold cache */
+static void stand_again(Grass *grass) {
+    const GroundRect near =
+        ground_rect_covering((Vec2){ HER.x - 2, HER.y - 2 }, (Vec2){ HER.x + 2, HER.y + 2 });
+    for (int32_t iy = near.iy0; iy < near.iy1; iy++) {
+        memset(grass->length_cm + ground_index(grass->grid, near.ix0, iy), TALL_CM,
+               (size_t)(near.ix1 - near.ix0));
+    }
 }
 
 static BladeCut low_blow(void) {
