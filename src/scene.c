@@ -4,12 +4,22 @@
 #define MARKER_START_Y_M 64.0f
 #define MARKER_RADIUS_M 0.3f
 #define MARKER_HEIGHT_M 1.7f
+#define PROP_COUNT 3
 #define WALK_MPS 3.0f
 #define RUN_MPS 6.0f
 #define SCRIPT_LEG_STEPS \
     (4 * SIM_HZ) /* the scripted marker turns every 4 s: east, north, west, south */
 #define SCRIPT_JUMP_EVERY_STEPS 90
 
+/* things to walk behind, placed from the marker's start: x east, y north, radius, height (m) */
+static const struct {
+    Vec2 offset;
+    float radius_m, height_m;
+} PROPS[PROP_COUNT] = {
+    { { 2, 2 }, 0.15f, 2.0f },     /* a post to the north: hides her from the top-down camera */
+    { { -2, -1.5f }, 0.5f, 0.5f }, /* a low block to the south: hides her shins in the side view */
+    { { 4, -1.5f }, 0.15f, 2.0f }, /* a post to the south: a ghost in the side view */
+};
 static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 2.0f, 4.0f };
 static const Vec2 SCRIPT_DIRECTION[4] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
 
@@ -17,6 +27,10 @@ void scene_init(Scene *s, uint32_t seed, ViewKind view, float cells_per_metre) {
     world_init(&s->world, seed);
     Vec3 start = { MARKER_START_X_M, MARKER_START_Y_M, 0 };
     s->marker = world_add_entity(&s->world, start, MARKER_RADIUS_M, MARKER_HEIGHT_M);
+    for (int32_t i = 0; i < PROP_COUNT; i++) {
+        Vec3 at = { start.x + PROPS[i].offset.x, start.y + PROPS[i].offset.y, 0 };
+        world_add_entity(&s->world, at, PROPS[i].radius_m, PROPS[i].height_m);
+    }
     s->camera = (Camera){ start, start, cells_per_metre };
     s->base_cells_per_metre = cells_per_metre;
     s->view = view;

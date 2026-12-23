@@ -10,8 +10,7 @@ static const Rgb SURFACE = { 120, 140, 120 };
 
 static void draw_ground(const Terrain *t, const ViewFrame *f, Grid *g);
 static void draw_column(const ViewFrame *f, Grid *g, CellPos surface, char glyph);
-static void draw_entities_far_to_near(const World *w, const ViewFrame *f, Grid *fine);
-static void sort_by_depth(const Entity *ents, int32_t n, float alpha, int32_t *out_order);
+static void draw_entities(const World *w, const ViewFrame *f, Grid *fine);
 static char surface_glyph(float slope);
 
 void view_side_frame(ViewFrame *f, Vec3 look_at) {
@@ -30,10 +29,10 @@ void view_side_frame(ViewFrame *f, Vec3 look_at) {
 /* the layer list: one line per system that draws in this view */
 void view_side_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out) {
     draw_ground(&scene->world->terrain, frame, &out->world);
-    draw_entities_far_to_near(scene->world, frame, &out->fine);
+    draw_entities(scene->world, frame, &out->fine);
 }
 
-/* the terrain cross-section, cut at the focus */
+/* the terrain cross-section, cut at the focus: everything in it is at the focus's depth */
 static void draw_ground(const Terrain *t, const ViewFrame *f, Grid *g) {
     float y = f->focus.y;
     for (int32_t col = 0; col < g->cols; col++) {
@@ -46,40 +45,24 @@ static void draw_ground(const Terrain *t, const ViewFrame *f, Grid *g) {
 
 /* the surface cell, then the cross-section below it down to the bottom of the screen */
 static void draw_column(const ViewFrame *f, Grid *g, CellPos surface, char glyph) {
-    float x = view_column_x(f, surface.col);
-    grid_put(g, surface, cell_of(glyph, SURFACE));
+    float x = view_column_x(f, surface.col), depth_m = f->focus.y;
+    grid_put_depth(g, surface, depth_m, cell_of(glyph, SURFACE));
     for (int32_t row = surface.row + 1; row < g->rows; row++) {
         float below_surface_m = (float)(row - surface.row) / f->rpm;
         bool light = terrain_checker_light(x, below_surface_m);
         Cell cell = light ? cell_of(':', UNDERGROUND_LIGHT) : cell_of('.', UNDERGROUND_DARK);
-        grid_put(g, (CellPos){ surface.col, row }, cell);
+        grid_put_depth(g, (CellPos){ surface.col, row }, depth_m, cell);
     }
 }
 
-static void draw_entities_far_to_near(const World *w, const ViewFrame *f, Grid *fine) {
-    int32_t order[MAX_ENTITIES];
-    sort_by_depth(w->ents, w->nents, f->alpha, order);
-    for (int32_t k = 0; k < w->nents; k++) {
-        const Entity *e = &w->ents[order[k]];
+static void draw_entities(const World *w, const ViewFrame *f, Grid *fine) {
+    for (int32_t i = 0; i < w->nents; i++) {
+        const Entity *e = &w->ents[i];
         Vec3 at = entity_at(e, f->alpha);
-        float fade = 1 / (1 + fabsf(at.y - f->focus.y) / SLAB_FADE_M);
-        draw_figure_box(fine, f, (FigureBox){ at, e->radius_m, e->height_m, fade });
-    }
-}
-
-/* insertion sort, deepest (largest y) first; MAX_ENTITIES is tens, not
- * thousands */
-static void sort_by_depth(const Entity *ents, int32_t n, float alpha, int32_t *out_order) {
-    float depth[MAX_ENTITIES];
-    for (int32_t i = 0; i < n; i++) {
-        out_order[i] = i;
-        depth[i] = entity_at(&ents[i], alpha).y;
-    }
-    for (int32_t i = 1; i < n; i++) {
-        for (int32_t j = i; j > 0 && depth[out_order[j]] > depth[out_order[j - 1]]; j--) {
-            int32_t swap = out_order[j];
-            out_order[j] = out_order[j - 1];
-            out_order[j - 1] = swap;
+        SlabLook look = view_slab_look(f, at.y, e->height_m);
+        if (look.slab != SLAB_OUT) {
+            FigureBox box = { at, e->radius_m, e->height_m, look.brightness, look.flags };
+            draw_figure_box(fine, f, box);
         }
     }
 }

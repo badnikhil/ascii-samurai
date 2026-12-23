@@ -17,6 +17,18 @@
 #define FINE_SCALE 2  /* the figure grid is this many times finer than the world grid */
 #define HEIGHT_ROWS 5 /* ground-pass scratch: three sample rows and two rows of terrain posts */
 
+/* A figure cell is hidden by a world cell only when it is farther by more than this (half a
+ * 0.25 m ground cell), so feet win the tie with the ground they stand on. */
+#define DEPTH_EPSILON_M 0.125f
+
+/* The side view draws a slab of the world around the focus. Things in front of the focus would
+ * hide it, so the tall ones become ghosts: every other cell, dimmed. */
+#define SLAB_NEAR_M 3.0f             /* drawn from this far in front of the focus ... */
+#define SLAB_FAR_M 30.0f             /* ... to this far behind it */
+#define SLAB_FADE_M 20.0f            /* this far behind the focus is half brightness */
+#define FOREGROUND_MAX_HEIGHT_M 0.6f /* taller than this in front of the focus is a ghost */
+#define GHOST_BRIGHTNESS 0.35f
+
 typedef struct {
     Vec3 look_at, prev_look_at; /* x, y on the ground plane and the ground height there, metres */
     float cells_per_metre;
@@ -39,6 +51,19 @@ typedef struct {
 typedef struct { /* an axis-aligned rectangle on the ground plane, metres */
     float x0, y0, x1, y1;
 } WorldRect;
+
+typedef enum {
+    SLAB_OUT,    /* outside the slab: not drawn */
+    SLAB_FAR,    /* at or behind the focus: drawn, fading with distance */
+    SLAB_OPAQUE, /* in front of the focus and low: drawn as it is */
+    SLAB_GHOST,  /* in front of the focus and tall: drawn see-through */
+} SlabClass;
+
+typedef struct { /* how a side-view layer draws something of a given SlabClass */
+    SlabClass slab;
+    float brightness; /* 0..1, multiplies the colour */
+    uint8_t flags;    /* CELL_GHOST for a ghost: keep only the cells view_ghost_keeps allows */
+} SlabLook;
 
 /* The projection of one display frame, built by view_frame_make. In both views
  *     col   = (x - origin.x) * cpm
@@ -81,6 +106,7 @@ typedef struct { /* the boxed stand-in for a figure: an upright box standing on 
     Vec3 feet;   /* metres */
     float radius_m, height_m;
     float brightness; /* 0..1 */
+    uint8_t flags;    /* CELL_* bits of its cells; CELL_GHOST draws every other cell */
 } FigureBox;
 
 typedef struct { /* a grid coordinate split for the sub-cell scroll */
@@ -95,6 +121,15 @@ void view_out_free(ViewOut *out);
 ViewFrame view_frame_make(ViewKind kind, const ViewScene *scene, const Grid *world_grid);
 void view_draw(ViewKind kind, const ViewScene *scene, ViewOut *out);
 
+/* After the opaque layers: a figure cell is cleared where the world cell under it is nearer, and
+ * a world cell is cleared where figure cells in front of it cover it completely. A cleared cell
+ * is empty: no glyph, DEPTH_FAR_M, no flags. */
+void view_resolve_occlusion(ViewOut *out);
+
+/* side view only: where something at depth y_m and of this height stands in the slab */
+SlabClass view_slab_class(const ViewFrame *frame, float y_m, float height_m);
+SlabLook view_slab_look(const ViewFrame *frame, float y_m, float height_m);
+
 /* the ground rectangle that holds every point with z_min_m <= z <= z_max_m that the frame can
  * show: iterate this, not the whole world */
 WorldRect view_world_rect(const ViewFrame *frame, float z_min_m, float z_max_m);
@@ -107,6 +142,13 @@ void draw_figure_box(Grid *fine, const ViewFrame *frame, FigureBox box);
 static inline GridSnap grid_snap(float cell) {
     int32_t whole = floor_to_int(cell);
     return (GridSnap){ whole, cell - (float)whole };
+}
+
+/* Which cells of a ghost are drawn: every other one. Keyed on the fine cell, which is locked to
+ * the world because the grid's origin moves in whole world cells (FINE_SCALE fine cells, an even
+ * number), so the pattern does not crawl over a ghost when the camera scrolls. */
+static inline bool view_ghost_keeps(CellPos fine_cell) {
+    return ((fine_cell.col + fine_cell.row) & 1) == 0;
 }
 
 /* world x at the centre of a grid column */

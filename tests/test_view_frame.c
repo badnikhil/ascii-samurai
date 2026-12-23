@@ -101,12 +101,12 @@ static int32_t test_look_at_lands_where_the_view_centres_it(void) {
     for (int32_t zoom = 0; zoom < ZOOM_STEPS; zoom++) {
         ViewFrame top = frame_at(VIEW_TOPDOWN, LOOK_AT, ZOOM_CPM[zoom]);
         ViewFrame side = frame_at(VIEW_SIDE, LOOK_AT, ZOOM_CPM[zoom]);
-        ScreenPos on_ground = view_project(&top, (Vec3){ LOOK_AT.x, LOOK_AT.y, 0 });
+        ScreenPos on_ground = view_project(&top, LOOK_AT);
         ScreenPos in_section = view_project(&side, LOOK_AT);
         float horizon_row = (float)(int32_t)(GRID_ROWS * HORIZON_FRACTION);
         CHECK(fabsf(on_ground.col - top.scroll.x - GRID_COLS / 2) < CELL_TOLERANCE &&
                   fabsf(on_ground.row - top.scroll.y - GRID_ROWS / 2) < CELL_TOLERANCE,
-              "topdown: the look-at ground point is at the screen centre once scrolled");
+              "topdown: the look-at point is at the screen centre once scrolled");
         CHECK(fabsf(in_section.col - side.scroll.x - GRID_COLS / 2) < CELL_TOLERANCE &&
                   fabsf(in_section.row - side.scroll.y - horizon_row) < CELL_TOLERANCE,
               "side: the look-at ground height is on the horizon row once scrolled");

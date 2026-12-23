@@ -43,7 +43,7 @@ static void draw_ground_row(const GroundPass *pass, int32_t row);
 static void draw_entities(const World *w, const ViewFrame *f, Grid *fine);
 
 void view_topdown_frame(ViewFrame *f, Vec3 look_at) {
-    GridSnap row = grid_snap(-look_at.y * f->rpm);
+    GridSnap row = grid_snap(-(look_at.y + look_at.z * OBLIQUE_Z) * f->rpm);
     f->origin_row = row.cell - f->rows / 2;
     f->scroll.y = row.scroll;
     f->origin.y = -(float)f->origin_row / f->rpm;
@@ -186,7 +186,7 @@ static void draw_ground_row(const GroundPass *pass, int32_t row) {
 static void draw_entities(const World *w, const ViewFrame *f, Grid *fine) {
     for (int32_t i = 0; i < w->nents; i++) {
         const Entity *e = &w->ents[i];
-        draw_figure_box(fine, f,
-                        (FigureBox){ entity_at(e, f->alpha), e->radius_m, e->height_m, 1 });
+        FigureBox box = { entity_at(e, f->alpha), e->radius_m, e->height_m, 1, 0 };
+        draw_figure_box(fine, f, box);
     }
 }
