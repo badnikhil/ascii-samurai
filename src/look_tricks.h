@@ -21,6 +21,9 @@
     TRICK(FLOWERS, "flowers")   /* the white heads of the tall grass */               \
     TRICK(SURFACE, "surface")   /* letters lie on surfaces; without: a grid on the screen */
 
+/* how much of the 3D picture a card has to do; auto: light on a slow one */
+typedef enum { DETAIL_AUTO, DETAIL_FULL, DETAIL_LIGHT } LookDetail;
+
 enum {
 #define TRICK(id, name) LOOK_TRICK_BIT_##id,
     LOOK_TRICKS(TRICK)

@@ -2,6 +2,7 @@
 #ifdef VERTEX
 layout(location = 0) in vec2 aTile;
 uniform int uPass, uBlades;
+uniform float uWide;
 uniform vec2 uThin; // from this blade on they are the ones that fade out, between these distances
 out vec2 vAt;
 out vec3 vColour;
@@ -54,7 +55,7 @@ void main() {
     vec3 look = normalize(uPass == 0 ? eye.xyz - a : to_light.xyz);
     vec3 side = normalize(cross(way, look));
     float px = far / screen.z;
-    float wide = max(0.0135 * (0.8 + 0.5 * tall) * (1.15 - 0.22 * float(part)), 3.0 * px);
+    float wide = max(0.0135 * (0.8 + 0.5 * tall) * (1.15 - 0.22 * float(part)), 3.0 * px) * uWide;
     if (uPass != 0) wide = 0.012;
     bool is_tip = part == PARTS - 1;
     // the white heads of the tall grass, and what is a flower in the turf

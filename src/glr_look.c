@@ -13,7 +13,6 @@
 #define SHADOW_NEAR_M 5.5f /* half the breadth of the sharp shadow map */
 #define SHADOW_FAR_M 80.0f
 #define SHADOW_DEEP_M 160.0f /* half its depth */
-#define SAMPLES 4
 #define GLOW_SCALE 4 /* the glow is that much coarser than the picture */
 #define GLOW_MIPS 6
 #define LETTER_W 24
@@ -62,6 +61,12 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",  "letters", "land",
                                                      "sky",   "grass",   "seeds",   "glow",
                                                      "develop", "overlay" };
 
+typedef struct {
+    int32_t samples;    /* per pixel */
+    float blades, wide; /* how many of the blades of grass, and how much wider these are */
+} LookWork;
+static const LookWork FULL = { 4, 1, 1 }, LIGHT = { 2, 0.45f, 1.35f };
+
 typedef enum { PASS_PICTURE, PASS_SHADOW_NEAR, PASS_SHADOW_FAR, PASS_OUTLINE } LookPass;
 
 typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out as std140 does */
@@ -88,6 +93,7 @@ static const GrassRing GRASS_RINGS[] = {
 static struct {
     bool is_on;
     int32_t width, height, text_cols, text_rows;
+    const LookWork *work;
     GLuint program[PROGRAM_COUNT];
     GLuint texture[UNIT_COUNT];
     GLuint shadow_fbo[2], samples_fbo, samples_colour, samples_depth, picture_fbo, glow_fbo;
@@ -125,13 +131,14 @@ static void use(ProgramId id, LookPass pass);
 static GLint place_of(ProgramId id, const char *name);
 static bool is_off(const LookScene *look, uint32_t trick);
 
-bool glr_look_init(int32_t width, int32_t height, int32_t text_cols, int32_t text_rows) {
+bool glr_look_init(const GlrLookConfig *config) {
     memset(&L, 0, sizeof L);
     L.is_on = true;
-    L.width = width;
-    L.height = height;
-    L.text_cols = text_cols;
-    L.text_rows = text_rows;
+    L.width = config->width;
+    L.height = config->height;
+    L.text_cols = config->text_cols;
+    L.text_rows = config->text_rows;
+    L.work = config->detail == DETAIL_LIGHT ? &LIGHT : &FULL;
     glGenTextures(UNIT_COUNT, L.texture);
     textures_init();
     buffers_init();
@@ -326,12 +333,12 @@ static bool targets_init(void) {
     glGenRenderbuffers(1, &L.samples_depth);
     glBindFramebuffer(GL_FRAMEBUFFER, L.samples_fbo);
     glBindRenderbuffer(GL_RENDERBUFFER, L.samples_colour);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, SAMPLES, GL_R11F_G11F_B10F, L.width,
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, L.work->samples, GL_R11F_G11F_B10F, L.width,
                                      L.height);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER,
                               L.samples_colour);
     glBindRenderbuffer(GL_RENDERBUFFER, L.samples_depth);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, SAMPLES, GL_DEPTH_COMPONENT32F, L.width,
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, L.work->samples, GL_DEPTH_COMPONENT32F, L.width,
                                      L.height);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER,
                               L.samples_depth);
@@ -635,12 +642,14 @@ static void draw_grass(const LookScene *look, LookPass pass) {
             end++;
         }
         const float from_m = ring > 0 ? GRASS_RINGS[ring - 1].to_m : 0;
-        glUniform1i(place_of(PROGRAM_GRASS, "uBlades"), now->blades);
+        const int32_t blades = (int32_t)((float)now->blades * L.work->blades);
+        glUniform1i(place_of(PROGRAM_GRASS, "uBlades"), blades);
+        glUniform1f(place_of(PROGRAM_GRASS, "uWide"), L.work->wide);
         glUniform2f(place_of(PROGRAM_GRASS, "uThin"), from_m, now->to_m);
         glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(LookTile),
                               (const void *)((size_t)first * sizeof(LookTile)));
         if (end > first) {
-            glDrawArraysInstanced(GL_TRIANGLES, 0, now->blades * VERTICES_PER_BLADE, end - first);
+            glDrawArraysInstanced(GL_TRIANGLES, 0, blades * VERTICES_PER_BLADE, end - first);
         }
         first = end;
         if (pass != PASS_PICTURE && ring == 0) {

@@ -15,7 +15,12 @@ typedef struct { /* where the finished picture goes */
 } GlrTarget;
 
 /* The GL context of glr_init must be current. False with a message: nothing is held. */
-MUST_CHECK bool glr_look_init(int32_t width, int32_t height, int32_t text_cols, int32_t text_rows);
+typedef struct {
+    int32_t width, height;
+    int32_t text_cols, text_rows; /* the grid of the HUD */
+    LookDetail detail;            /* auto is full: who calls knows the card */
+} GlrLookConfig;
+MUST_CHECK bool glr_look_init(const GlrLookConfig *config);
 void glr_look_draw(const LookScene *look, const GlrLayer *text, GlrTarget target);
 void glr_look_shutdown(void); /* safe without glr_look_init */
 #endif

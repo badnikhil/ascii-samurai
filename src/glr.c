@@ -297,6 +297,7 @@ static GLuint compile(GLenum type, const char *src);
 static bool fbo_init(void);
 static Viewport letterbox(void);
 static void draw_look(const GlrFrame *frame);
+static LookDetail detail_for_card(LookDetail wanted);
 static void timer_begin(void);
 static void timer_end(void);
 static void layer_upload(const LayerSlot *slot, const GlrLayer *layer, int32_t index);
@@ -372,7 +373,8 @@ bool glr_init(GlrProcLoader load, GlrConfig config, const GlrFrame *layout) {
     glClearColor(0, 0, 0, 1);
     const Grid *text = layout->layers[layout->count - 1].grid;
     if (!passes_init(layout) || (config.offscreen && !fbo_init()) || !glr_gl_ok("init") ||
-        !glr_look_init(config.fb_w, config.fb_h, text->cols, text->rows)) {
+        !glr_look_init(&(GlrLookConfig){ config.fb_w, config.fb_h, text->cols, text->rows,
+                                         detail_for_card(config.detail) })) {
         glr_shutdown();
         return false;
     }
@@ -797,6 +799,17 @@ static Viewport letterbox(void) {
     }
     float w = (float)R.cfg.fb_w * scale, h = (float)R.cfg.fb_h * scale;
     return (Viewport){ ((float)R.win_w - w) * 0.5f, ((float)R.win_h - h) * 0.5f, w, h };
+}
+
+/* The graphics part of a processor is called by its family alone ("AMD Radeon Graphics", "Mesa
+ * Intel(R) UHD Graphics"), a card by its number. */
+static LookDetail detail_for_card(LookDetail wanted) {
+    if (wanted != DETAIL_AUTO) {
+        return wanted;
+    }
+    const char *name = (const char *)glGetString(GL_RENDERER);
+    const bool is_slow = strstr(name, "Radeon Graphics") || strstr(name, "Intel");
+    return is_slow ? DETAIL_LIGHT : DETAIL_FULL;
 }
 
 static void draw_look(const GlrFrame *frame) {

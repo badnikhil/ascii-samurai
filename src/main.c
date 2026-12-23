@@ -149,7 +149,8 @@ static bool parse_args(App *app, int argc, char **argv) {
 static bool parse_value_arg(App *app, const char *key, const char *value) {
     Args *a = &app->args;
     Settings *s = &app->ui.settings;
-    if (!strcmp(key, "--view") || !strcmp(key, "--seed") || !strcmp(key, "--night")) {
+    if (!strcmp(key, "--view") || !strcmp(key, "--seed") || !strcmp(key, "--night") ||
+        !strcmp(key, "--detail")) {
         /* a settings row, for this run */
         char line[PATH_CHARS];
         snprintf(line, sizeof line, "%s=%s", key + strlen("--"), value);
@@ -363,7 +364,7 @@ static GlrFrame app_frame(const App *app) {
 static bool open_renderer(App *app, WindowMode mode) {
     const Settings *s = &app->ui.settings;
     PlatformConfig pc = { s->fb_w, s->fb_h, mode };
-    GlrConfig gc = { s->fb_w, s->fb_h, mode == WINDOW_HIDDEN };
+    GlrConfig gc = { s->fb_w, s->fb_h, mode == WINDOW_HIDDEN, s->detail };
     GlrFrame layout = app_frame(app);
     if (!platform_open(pc)) {
         return false;
@@ -632,6 +633,7 @@ static void usage(FILE *out) {
         "            [--night dark|readable]\n"
         "            [--orbit YAW:PITCH:DISTANCE]   the world view's camera, degrees and metres\n"
         "            [--turn DEG]   and it goes round her, degrees a second\n"
+        "            [--detail auto|full|light]   work for the graphics card in the world view\n"
         "            [--look-off NAME,...]   leave out layers of the world view\n"
         "            [--film PATH]   with --headless: every frame as a PPM, one after the other\n"
         "            [--almanac DAY]   the sun and the moon through day 1..365 as a table\n"

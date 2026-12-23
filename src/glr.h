@@ -13,6 +13,7 @@
 #include <stdio.h>
 
 #include "grid.h"
+#include "look_tricks.h"
 #include "rgbf.h"
 #include "shadow.h"
 #include "sky_air.h"
@@ -66,6 +67,7 @@ static inline void glr_frame_push(GlrFrame *f, const Grid *grid, const Atlas *at
 typedef struct {
     int32_t fb_w, fb_h; /* the framebuffer the pass renders at */
     bool offscreen;     /* render into an FBO for glr_read_ppm instead of the window */
+    LookDetail detail;  /* of the 3D picture */
 } GlrConfig;
 
 typedef void *(*GlrProcLoader)(const char *name);
