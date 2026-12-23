@@ -1,0 +1,87 @@
+#include "view.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#include "view_side.h"
+#include "view_topdown.h"
+
+#define CAMERA_SMOOTHING_PER_S 5.0f
+#define FIGURE_MIN_CELLS 3
+
+static const View VIEWS[VIEW_KIND_COUNT] = {
+    [VIEW_TOPDOWN] = { "topdown", view_topdown_draw },
+    [VIEW_SIDE] = { "side", view_side_draw },
+};
+static const Rgb FIGURE_EDGE = { 235, 60, 60 };
+static const Rgb FIGURE_FILL = { 235, 235, 240 };
+
+static Rgb rgb_scaled(Rgb c, float k);
+
+const View *view_of(ViewKind kind) { return &VIEWS[kind]; }
+
+bool view_out_init(ViewOut *out, int32_t cols, int32_t rows) {
+    *out = (ViewOut){ 0 };
+    if (!grid_init(&out->world, cols + 1, rows + 1)) {
+        return false;
+    }
+    if (!grid_init(&out->fine, out->world.cols * FINE_SCALE, out->world.rows * FINE_SCALE)) {
+        view_out_free(out);
+        return false;
+    }
+    out->height_rows = calloc((size_t)HEIGHT_ROWS * (size_t)out->world.cols, sizeof(float));
+    if (!out->height_rows) {
+        fprintf(stderr, "view: cannot allocate the height scratch rows\n");
+        view_out_free(out);
+        return false;
+    }
+    return true;
+}
+
+void view_out_free(ViewOut *out) {
+    grid_free(&out->world);
+    grid_free(&out->fine);
+    free(out->height_rows);
+    out->height_rows = NULL;
+}
+
+void view_draw(const View *view, const ViewScene *scene, ViewOut *out) {
+    grid_clear(&out->world);
+    grid_clear(&out->fine);
+    view->draw(scene, out);
+}
+
+void camera_follow(Camera *c, Vec2 target, float dt_s) {
+    float k = 1 - expf(-CAMERA_SMOOTHING_PER_S * dt_s);
+    c->prev_look_at = c->look_at;
+    c->look_at = vec2_lerp(c->look_at, target, k);
+}
+
+Vec2 camera_at(const Camera *c, float alpha) { return vec2_lerp(c->prev_look_at, c->look_at, alpha); }
+
+Vec3 entity_at(const Entity *e, float alpha) { return vec3_lerp(e->prev, e->pos, alpha); }
+
+void draw_figure_box(Grid *fine, FigureBox box) {
+    int32_t w = (int32_t)ceilf(box.width_cells), h = (int32_t)ceilf(box.height_rows);
+    if (w < FIGURE_MIN_CELLS) {
+        w = FIGURE_MIN_CELLS;
+    }
+    if (h < FIGURE_MIN_CELLS) {
+        h = FIGURE_MIN_CELLS;
+    }
+    int32_t left = (int32_t)floorf(box.feet.x) - w / 2, bottom = (int32_t)floorf(box.feet.y);
+    int32_t right = left + w - 1, top = bottom - h + 1;
+    Cell edge = cell_of('#', rgb_scaled(FIGURE_EDGE, box.brightness));
+    Cell fill = cell_of('@', rgb_scaled(FIGURE_FILL, box.brightness));
+    for (int32_t row = top; row <= bottom; row++) {
+        for (int32_t col = left; col <= right; col++) {
+            bool on_edge = col == left || col == right || row == top || row == bottom;
+            grid_put(fine, (CellPos){ col, row }, on_edge ? edge : fill);
+        }
+    }
+}
+
+static Rgb rgb_scaled(Rgb c, float k) {
+    return (Rgb){ (uint8_t)((float)c.r * k), (uint8_t)((float)c.g * k), (uint8_t)((float)c.b * k) };
+}

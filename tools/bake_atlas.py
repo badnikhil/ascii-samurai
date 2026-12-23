@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""Bake the glyph atlases the C game loads (no font code in C).
+
+atlas_<cw>x<ch>.raw: "ATL1" + u32 cw, ch, n=95, then n glyphs of cw*ch bytes (0/255), glyph i = chr(32 + i).
+DejaVu Sans Mono Bold, 1-bit (Pillow fontmode "1": every lit pixel fully lit, no grey edges) like src/ascii_core.py
+in pixel-story-project; the 3x6 cell is too small for hinting, so it is drawn at 4x and thresholded at 35 % ink.
+"""
+import os, struct
+from PIL import Image, ImageDraw, ImageFont
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, "..", "assets")
+MONO = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"
+SIZES = ((3, 6), (6, 12), (12, 24), (24, 48))   # fine figure grid, world cells, and two zoom steps
+
+
+def atlas(cw, ch):
+    ss = 1 if cw >= 6 else 4
+    size = max(4, round(cw / 0.602)) * ss                      # DejaVu Sans Mono advance is 0.602 em
+    f = ImageFont.truetype(MONO, size)
+    asc, desc = f.getmetrics()
+    base = (ch * ss - (asc + desc)) // 2 + asc
+    x = (cw * ss - f.getlength("M")) / 2
+    out = bytearray()
+    for i in range(95):
+        im = Image.new("L", (cw * ss, ch * ss), 0)
+        d = ImageDraw.Draw(im); d.fontmode = "1" if ss == 1 else "L"
+        d.text((x, base), chr(32 + i), font=f, fill=255, anchor="ls")
+        if ss > 1:
+            im = im.resize((cw, ch), Image.BOX).point(lambda v: 255 if v >= 90 else 0)
+        out += im.tobytes()
+    path = os.path.join(OUT, "atlas_%dx%d.raw" % (cw, ch))
+    with open(path, "wb") as fh:
+        fh.write(b"ATL1" + struct.pack("<III", cw, ch, 95) + out)
+    return path
+
+
+if __name__ == "__main__":
+    os.makedirs(OUT, exist_ok=True)
+    for cw, ch in SIZES:
+        print(atlas(cw, ch))
