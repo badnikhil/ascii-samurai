@@ -7,6 +7,7 @@
 #include "grass_bodies.h"
 #include "grass_trail.h"
 #include "grass_wind.h"
+#include "hero_distance.h"
 #include "physics_constants.h"
 #include "rng.h"
 
@@ -28,16 +29,7 @@ enum { HERO_GRASS_PARTS = SIDE_COUNT + 1, HERO_TREADS = 2 * SIDE_COUNT };
 #define ROLLING_RESISTANCE_PER_M 0.07f
 enum { GRASS_LENGTHS = UINT8_MAX + 1 }; /* the values of the field of lengths, cm */
 
-/* From the middle of her to what she cuts at: there the outer third of the blade meets it. */
-#define CUT_ROOM_M 0.8f
-#define STEP_BACK_M 0.6f /* at most */
-#define AHEAD_RADIUS_M 0.1f
-#define AHEAD_FROM_M 0.5f /* her knees */
-#define AHEAD_TO_M 1.4f   /* her shoulders */
-
 static GroundRect ground_extent_of(const Terrain *terrain);
-static Input step_for_cut(Sim *sim, const Input *in);
-static float room_ahead_m(const Sim *sim, float up_to_m);
 static void hero_apply_throw(Sim *sim, const Input *in);
 static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surface);
 static float grass_before(const Grass *grass, const Entity *hero);
@@ -180,8 +172,7 @@ void sim_step(Sim *sim, const Input *in) {
     const SurfaceQuery surface = surface_uniform(&SURFACE_SHORT_GRASS);
     hero_apply_throw(sim, in); /* before the new step: with the speed she really has */
     hero_sword_step(&sim->sword, in, sim->gait.running, SIM_DT_S);
-    const Input hers = step_for_cut(sim, in);
-    const Entity hero_before = hero_apply_input(sim, &hers, &surface);
+    const Entity hero_before = hero_apply_input(sim, in, &surface);
     /*  6 bodies */
     world_step(&sim->world, &sim->terrain, &sim->colliders, SIM_DT_S);
     hero_carry_body(sim);
@@ -298,40 +289,12 @@ static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *su
     }
     Entity *hero = &sim->world.ents[sim->hero_entity];
     const float grass_m = stands_on_terrain(sim, hero) ? grass_before(&sim->grass, hero) : 0;
-    hero_step_control(&sim->hero, hero, in,
+    const Swordswoman she = { &sim->hero, &sim->sword, hero };
+    const EntitySurroundings around = { &sim->terrain, &sim->colliders };
+    const Input hers = hero_keep_distance(&she, &around, in);
+    hero_step_control(&sim->hero, hero, &hers,
                       &(HeroFooting){ &sim->terrain, surface, SIM_DT_S, grass_m });
     return *hero;
-}
-
-/* A cut comes with half a step: forward, but no nearer to what stands ahead than her blade needs,
- * and back from it when she is nearer already. A key goes before that, except one that leads her
- * into what she cuts at: it waits for the blow. */
-static Input step_for_cut(Sim *sim, const Input *in) {
-    Input hers = *in;
-    if (sim->hero_entity == SIM_NO_HERO || sim->gait.airborne || !hero_sword_in_cut(&sim->sword)) {
-        return hers;
-    }
-    const float step_m = hero_sword_step_m(&sim->sword), facing_rad = sim->gait.facing_rad;
-    const Vec2 ahead = { cosf(facing_rad), sinf(facing_rad) };
-    const float room_m = room_ahead_m(sim, CUT_ROOM_M + step_m) - CUT_ROOM_M;
-    if (room_m < 0 && vec2_dot(in->move, ahead) > 0) {
-        hers.move = (Vec2){ 0, 0 };
-    }
-    if (step_m > 0) {
-        hero_take_step(&sim->hero, vec2_scale(ahead, fmaxf(room_m, -STEP_BACK_M)));
-    }
-    return hers;
-}
-
-/* from the middle of her to the first solid thing between her knees and her shoulders */
-static float room_ahead_m(const Sim *sim, float up_to_m) {
-    const Vec3 feet = sim->world.ents[sim->hero_entity].pos;
-    const float facing_rad = sim->gait.facing_rad;
-    const Vec3 by = { up_to_m * cosf(facing_rad), up_to_m * sinf(facing_rad), 0 };
-    const ShapePath path = { { feet.x, feet.y, feet.z + AHEAD_FROM_M }, by, AHEAD_RADIUS_M };
-    ColliderHit hit;
-    const bool blocked = colliders_sweep(&sim->colliders, &path, AHEAD_TO_M - AHEAD_FROM_M, &hit);
-    return blocked ? hit.share * up_to_m + AHEAD_RADIUS_M : up_to_m;
 }
 
 /* How high it stands where her legs go next, m: under her she has trodden it down already. On a

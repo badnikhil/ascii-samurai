@@ -3,6 +3,7 @@
 #include "check.h"
 
 #include "clock.h"
+#include "hero_sword_hold.h"
 #include "rng.h"
 #include "sim.h"
 #include "sword_room.h"
@@ -14,6 +15,7 @@
 #define SLACK_M 0.012f /* a point of the blade between two places it was tried at */
 #define PALM_M 0.055f  /* of the hand on the hilt, behind the guard */
 #define ARMS_J 0.1f    /* a blade that hardly moved goes on with her arms */
+#define BEHIND_M 0.1f  /* her hand at her side, when she goes on past a blade that is stuck */
 #define TRUNK_M 0.07f
 #define ELBOW_MPS 14.0f /* in free air 12 */
 #define ROOM_M 0.8f     /* where she wants what she cuts at */
@@ -35,6 +37,7 @@ typedef struct { /* what went wrong, in steps, and that there was something to s
     int32_t thrown_faster; /* the blade, than it came */
     int32_t cuts, strikes;
     float came_with_j, raised_rad; /* in the step before */
+    SwordHold held;
 } Faults;
 
 static bool yard_setup(Yard *yard);
@@ -43,6 +46,7 @@ static void stand(Yard *yard, int32_t kind, Place place);
 static Shape thing_at(int32_t kind, Place place);
 static void step(Yard *yard, bool cuts);
 static void note_faults(const Yard *yard, Faults *faults);
+static float held_energy_j(const Faults *before, const HeroSword *sword);
 static bool in_blow(const HeroSword *sword);
 static float depth_m(const Yard *yard, Vec3 from, Vec3 to);
 static Vec3 shoulders(const Yard *yard);
@@ -94,7 +98,7 @@ TEST_F(Yard, she_comes_to_where_the_blade_meets_it) {
     }
 }
 
-/* a key that leads her into it waits for the blow, one that leads her away does not */
+/* a key that leads her into it does nothing, one that leads her away does */
 TEST_F(Yard, key_held_towards_a_wall_does_not_press_her_blow_into_it) {
     Faults faults = { 0 };
     stand(fixture, WALL, (Place){ 0.23f, 0, 0 });
@@ -103,15 +107,15 @@ TEST_F(Yard, key_held_towards_a_wall_does_not_press_her_blow_into_it) {
         step(fixture, i == 30);
         note_faults(fixture, &faults);
     }
-    CHECK_INT(faults.blade_in + faults.arms_in, 0);
+    CHECK_INT(faults.blade_in + faults.arms_in + faults.guard_in, 0);
     CHECK(faults.strikes > 0);
-    CHECK(room_m(fixture) < 0.3f);
+    CHECK_NEAR(room_m(fixture), ROOM_M, 0.1);
     fixture->in.move = (Vec2){ -1, 0 };
     step(fixture, true);
     for (int32_t i = 0; i < SIM_HZ; i++) {
         step(fixture, false);
     }
-    CHECK(room_m(fixture) > 0.7f);
+    CHECK(room_m(fixture) > ROOM_M + 0.5f);
 }
 
 /* she draws when her hand has room for it, and that very cut meets the wall */
@@ -240,15 +244,25 @@ static void note_faults(const Yard *yard, Faults *faults) {
     if (sword->steps_since_strike < SWORD_TRAIL_STEPS && !SWORD_MOVES[sword->move].in_line) {
         const Vec3 hilt = vec3_sub(s->base, shoulders(yard));
         faults->in_trunk += off_trunk_m(yard) < TRUNK_M;
-        faults->behind_her += vec3_dot(hilt, yard->sim.gait.body.chest.fwd) < -0.05f;
+        faults->behind_her += vec3_dot(hilt, yard->sim.gait.body.chest.fwd) < -BEHIND_M;
         faults->elbow_whips += elbow_mps(yard) > ELBOW_MPS;
     }
     if (sword->steps_since_strike == 1 && sword->last_strike.kind == STRIKE_THROWN) {
-        faults->thrown_faster += s->energy_j > faults->came_with_j + ARMS_J;
+        /* in her hands: her trunk may go on turning */
+        faults->thrown_faster += held_energy_j(faults, sword) > faults->came_with_j + ARMS_J;
     }
     faults->came_with_j = s->energy_j;
+    faults->held = sword->held;
     faults->cuts += sword->begun && SWORD_MOVES[sword->move].cut_key > 0;
     faults->strikes += strikes;
+}
+
+/* of its way in her hands since the step before */
+static float held_energy_j(const Faults *before, const HeroSword *sword) {
+    const SwordHold *from = &before->held, *to = &sword->held;
+    const Vec3 base = vec3_sub(to->base, from->base);
+    const Vec3 turned = vec3_scale(vec3_sub(to->axes.fwd, from->axes.fwd), BLADE_M);
+    return sword_energy_j(vec3_scale(base, SIM_HZ), vec3_scale(vec3_add(base, turned), SIM_HZ));
 }
 
 static bool in_blow(const HeroSword *sword) {

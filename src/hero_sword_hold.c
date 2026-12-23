@@ -186,12 +186,6 @@ Sheath hero_sheath_at(const HeroSword *sword, float alpha) {
  * back as far as the hilt needs. */
 static void find_room(HeroSword *sword, const Skeleton *body, const Colliders *colliders) {
     static const SwordMoveId OTHERS[] = { MOVE_FALLING_CUT, MOVE_RISING_CUT };
-    if (sword->move == MOVE_DRAW) {
-        const float walks_s = sword_draw_lacks_m(body, colliders) / HERO_WALK_MPS;
-        sword->gather_s += walks_s;
-        sword->time_s -= walks_s;
-        sword->began_s -= walks_s;
-    }
     if (SWORD_MOVES[sword->move].cut_key == 0 ||
         sword_has_room(sword, body, colliders, sword->move)) {
         return;

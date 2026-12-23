@@ -129,7 +129,9 @@ uint32_t hero_gait_hash(const HeroGait *gait) {
 
 static void track_motion(HeroGait *gait, const GaitStep *now) {
     const float dt_s = now->dt_s;
-    gait->accel = vec2_lerp(gait->accel, push_felt(gait, now), 1 - expf(-dt_s / PUSH_EASE_S));
+    gait->accel =
+        vec2_lerp(gait->accel, gait->stance.upright ? (Vec2){ 0, 0 } : push_felt(gait, now),
+                  1 - expf(-dt_s / PUSH_EASE_S));
     const float slack_mps = gait->running ? -GAIT_CHANGE_SLACK_MPS : GAIT_CHANGE_SLACK_MPS;
     if (now->motion->grounded) { /* a jumper keeps the gait she jumped with */
         gait->running = now->speed_mps > gait_change_mps() + slack_mps;

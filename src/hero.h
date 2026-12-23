@@ -32,7 +32,9 @@ typedef struct {
     float step_m;    /* and how long it is */
     bool faces_on;   /* it does not turn her */
     Vec2 called;     /* see hero_take_step; 0 at the end of a step */
-    float walked_m;  /* since she last stood, or since the step she was asked for */
+    float step_mps;  /* and how fast, when she was asked for it */
+    Vec2 kept_off;   /* see hero_keep_off; 0 at the end of a step */
+    float walked_m;  /* since she last stood, or along the step she was asked for */
     Vec2 bow_to;     /* the side of her last bow, a unit vector; 0 before the first */
     bool bows;       /* is turning about from a run */
     Vec2 vel_mps;    /* at the end of the last step */
@@ -64,8 +66,13 @@ void hero_init(Hero *hero); /* the paces above, facing east */
 void hero_stand_still(
     Hero *hero); /* put somewhere at once: only her pace and which way she faces stay */
 /* Something else than the keys asks for one step, `way` long, before hero_step_control: she takes
- * it at her walking pace, sideways or backwards without turning. A key held goes first. */
-void hero_take_step(Hero *hero, Vec2 way);
+ * it at that pace, sideways or backwards without turning. A key held goes first. Asked again in the
+ * next step, `way` is what is left of it; of no length, it ends here. */
+void hero_take_step(Hero *hero, Vec2 way, float pace_mps);
+/* In this step the keys do not bring her further along `into`, a unit vector. */
+void hero_keep_off(Hero *hero, Vec2 into);
+/* so far she still goes without a key, where the ground holds */
+float hero_coast_m(float speed_mps);
 /* the keys of a step become the velocity of `body`, before entity_step */
 void hero_step_control(Hero *hero, Entity *body, const Input *in, const HeroFooting *footing);
 /* at the end of the step, when nothing moves her any more */

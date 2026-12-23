@@ -6,8 +6,6 @@
 #include "hero_sword_hold.h"
 #include "rotation.h"
 
-/* the furthest the hilt comes as she draws, from the pelvis (forward, left, up) */
-static const Vec3 DRAWS_TO = { 0.70f, 0, 0.25f };
 #define KEEPS_OFF_M 0.03f /* on guard */
 #define RAISE_MOST (0.5f * PI_F)
 #define RAISE_TRY (RAISE_MOST / 6)
@@ -24,14 +22,6 @@ static float begins_off_m(const HeroSword *sword, const Skeleton *body, const Co
 bool sword_has_room(const HeroSword *sword, const Skeleton *body, const Colliders *colliders,
                     SwordMoveId id) {
     return begins_off_m(sword, body, colliders, (Begin){ id, 0 }) > 0;
-}
-
-float sword_draw_lacks_m(const Skeleton *body, const Colliders *colliders) {
-    const ShapePath hilt = { body->joint[JOINT_PELVIS], body_axes_vector(&body->pelvis, DRAWS_TO),
-                             0 };
-    ColliderHit hit;
-    const bool blocked = colliders && colliders_sweep(colliders, &hilt, 0, &hit);
-    return blocked ? (1 - hit.share) * vec3_len(hilt.by) : 0;
 }
 
 float sword_guard_raise(const HeroSword *sword, const Skeleton *body, const Colliders *colliders) {

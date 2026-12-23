@@ -676,7 +676,7 @@ TEST_F(Walker, step_asked_of_her_is_so_long_and_does_not_turn_her) {
     for (int32_t i = 0; i < 2; i++) {
         const float from = fixture->body.pos.x;
         Input none = run_keys(0, 0);
-        hero_take_step(&fixture->hero, (Vec2){ -LONG_M[i], 0 });
+        hero_take_step(&fixture->hero, (Vec2){ -LONG_M[i], 0 }, HERO_WALK_MPS);
         for (int32_t k = 0; k < SIM_HZ; k++) {
             step(fixture, &none, 1);
             CHECK(speed(fixture) <= HERO_WALK_MPS);
@@ -689,7 +689,7 @@ TEST_F(Walker, step_asked_of_her_is_so_long_and_does_not_turn_her) {
 
 TEST_F(Walker, key_goes_before_a_step_asked_of_her) {
     Input north = keys(0, 1);
-    hero_take_step(&fixture->hero, (Vec2){ -0.6f, 0 });
+    hero_take_step(&fixture->hero, (Vec2){ -0.6f, 0 }, HERO_WALK_MPS);
     step(fixture, &north, 30);
     CHECK_NEAR(fixture->body.pos.x, MIDDLE_M, 0);
     CHECK_NEAR(fixture->hero.facing_rad, PI_F / 2, 1e-5);

@@ -375,6 +375,10 @@ TEST_F(Fencer, stuck_blade_stays_in_her_hand) {
 
 /* up to the moment the table has for its end */
 TEST_F(Fencer, edge_cuts_to_the_end_of_the_blow) {
+    cut(fixture); /* the draw */
+    for (int32_t i = 0; i < SIM_HZ; i++) {
+        step(fixture);
+    }
     cut(fixture);
     const HeroSword *sword = sword_of(fixture);
     float last_s = 0;
@@ -382,7 +386,8 @@ TEST_F(Fencer, edge_cuts_to_the_end_of_the_blow) {
         step(fixture);
         last_s = sword->cut.count > 0 ? sword->time_s : last_s;
     }
-    CHECK(last_s >= SWORD_MOVES[MOVE_DRAW_CUT].keys[SWORD_MOVES[MOVE_DRAW_CUT].cut_key].at_s);
+    const SwordMove *move = &SWORD_MOVES[MOVE_FALLING_CUT];
+    CHECK(last_s >= move->keys[move->cut_key].at_s);
 }
 
 /* turning round under a cut makes the tip faster over the ground, but gives the blow no more */

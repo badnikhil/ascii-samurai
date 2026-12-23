@@ -67,7 +67,8 @@ typedef struct {
     SwordMoveId move;
     float time_s; /* in its table; it begins before 0 when there is a long way to go to it */
     float began_s, gather_s;
-    bool begun; /* in this very step */
+    bool begun;     /* in this very step */
+    float waited_s; /* for room, in vain */
     SwordWish wish;
     /* The move's postures and, dying away, what she did as it began. Angles in radians. */
     float channel[SWORD_CHANNELS], rate[SWORD_CHANNELS];
@@ -107,6 +108,13 @@ float hero_sword_step_m(const HeroSword *sword);
 
 /* from the key on until the blow is over */
 bool hero_sword_in_cut(const HeroSword *sword);
+/* how far her hands will come before her in the cut under way, counted from now; all 0 when they
+ * are there already, and without a cut */
+SwordReach hero_sword_reach(const HeroSword *sword);
+/* After hero_sword_step: there is no room yet, so the blow, or the hilt on its way out of the
+ * sheath, does not begin in this step; the cut out of the draw gives way to a raised one. Unless
+ * she makes room, going this fast towards it or away, she does not wait for long. */
+void hero_sword_wait(HeroSword *sword, float goes_mps);
 HeroStance hero_sword_stance(const HeroSword *sword);
 /* after the gait's step: the sword, with its tip above the ground, as far as what is in its way
  * lets it, then her arms to it */

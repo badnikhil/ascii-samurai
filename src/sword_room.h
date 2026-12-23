@@ -12,8 +12,6 @@
  * nothing */
 bool sword_has_room(const HeroSword *sword, const Skeleton *body, const Colliders *colliders,
                     SwordMoveId id);
-/* so much more room does the hilt need before her to draw, m; 0 when there is enough */
-float sword_draw_lacks_m(const Skeleton *body, const Colliders *colliders);
 /* so far must the point be raised on guard for the blade to be free, rad; 0 when it is, a right
  * angle when nothing helps */
 float sword_guard_raise(const HeroSword *sword, const Skeleton *body, const Colliders *colliders);
