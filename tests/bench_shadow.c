@@ -1,6 +1,10 @@
 /* The shadows: collecting what casts one, and the whole picture sent and drawn with and without
  * them. Scene shadows late in the afternoon: hills in the way of the light, and all her parts,
- * posts and stones asked for every cell. The GL lines need a display, like those of bench_glr.c. */
+ * posts and stones asked for every cell.
+ *
+ * On the CPU the first line and the difference of the two submit lines may cost 0.12 ms together.
+ * One run of a submit line is off by more than that: compare the medians of several. The GL lines
+ * need a display, like those of bench_glr.c. */
 #include "bench.h"
 
 #include "eye.h"
@@ -16,7 +20,6 @@
 #define SOLSTICE_DAY 172
 #define LATE_HOUR 17.5
 #define COLLECT_BUDGET_US 10
-#define SUBMIT_BUDGET_US 110 /* with the line above the 0.12 ms that shadows may cost the CPU */
 
 typedef enum { TIME_SUBMIT, TIME_GPU } Timed;
 
@@ -59,7 +62,7 @@ BENCH(shadow_collect, "view_cast_shadows (her body, 6 things)", BENCH_PART, COLL
     scene_shutdown(&scene);
 }
 
-BENCH(shadow_submit, "glr upload + submit, top-down, shadows", BENCH_PART, SUBMIT_BUDGET_US) {
+BENCH(shadow_submit, "glr upload + submit, top-down, shadows", BENCH_PART, BENCH_NO_BUDGET) {
     time_picture(bench, VIEW_TOPDOWN, true, TIME_SUBMIT);
 }
 

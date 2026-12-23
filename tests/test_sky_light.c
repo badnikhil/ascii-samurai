@@ -56,6 +56,26 @@ TEST(ground_light_adds_sun_sky_and_moon_by_the_height_they_stand_at) {
     CHECK_NEAR(sky_light_ground_lux(&light), 60 + 7 + 8, 1e-4f);
 }
 
+/* what a shadow leaves is the sky's light and no less: together with the direct light it is all */
+TEST(shadow_takes_the_direct_light_only_and_is_bluer) {
+    const SkyLight noon = moonless(78), low = moonless(10), night = moonlit(30, 0);
+    const SkyLight *const LIGHTS[] = { &noon, &low, &night };
+    for (int32_t i = 0; i < 3; i++) {
+        const SkyLight *light = LIGHTS[i];
+        const SkyShade shade = sky_light_shade(light);
+        const Rgbf all = sky_light_mean(light);
+        CHECK_REL(shade.left.r * all.r, light->sky_lux * light->sky_rgb.r, 1e-3f);
+        CHECK_REL(shade.left.g * all.g, light->sky_lux * light->sky_rgb.g, 1e-3f);
+        CHECK_REL(shade.left.b * all.b, light->sky_lux * light->sky_rgb.b, 1e-3f);
+        CHECK(shade.left.b > 1.5f * shade.left.r);
+        CHECK(shade.direct > 0.75f);
+        CHECK(i < 2 ? shade.to_light.z == light->sun_dir.z : shade.to_light.z == light->moon_dir.z);
+    }
+    const SkyLight dark = moonless(-30);
+    CHECK_NEAR(sky_light_shade(&dark).direct, 0, 1e-6f);
+    CHECK_NEAR(sky_light_shade(&dark).left.g, 1, 1e-6f);
+}
+
 /* "Solar illumination on horizontal surface", Explanatory Supplement to the Astronomical Almanac */
 TEST(ground_light_follows_the_standard_table_from_noon_to_night) {
     static const struct {
