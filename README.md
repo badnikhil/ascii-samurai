@@ -45,5 +45,6 @@ view, the seed and the feature toggles (`combat=0`). Command-line flags override
     make bench      # CPU ms per system (mean + worst) and GPU ms per frame against the 4 ms budget
     make stills     # headless: build/still-topdown.ppm and build/still-side.ppm at step 300
     ./game --headless --frames 600 --view side --dump 300:build/x.ppm   # any still from the scripted run
+    make moon-almanac   # a month of moonrise, moonset, culmination, phase and moonlight at 35 N
 
 Headless simulation needs no display; the GL picture check and the stills open a hidden window.
