@@ -34,9 +34,18 @@ view, the seed and the feature toggles (`combat=0`). Command-line flags override
 | K | secondary action (unused yet) |
 | V | switch view: top-down / side |
 | Z | zoom: 8 / 16 / 32 cells per metre |
-| F1 | debug HUD: fps, CPU step / draw / submit ms, GPU ms, GL renderer, marker position |
+| F1 | debug HUD (fps, CPU step / draw / submit ms, GPU ms, GL renderer, marker) and the ground grid layer |
 | F11 | toggle fullscreen |
 | Esc | quit |
+
+## The ground grid layer (with the debug HUD)
+
+Everything that lives on the ground will be stored on one 0.25 m grid in 4 m tiles. Only the 64 m x 48 m
+around the marker is stepped; a tile outside it sleeps and is brought up to date in one go when it wakes.
+`./game --windowed --debug` shows this: the dotted lattice is the awake tiles, the marker leaves an amber
+trail that fades over about 20 s, and a tile that has just woken shows for a few seconds how long it
+slept. The trail has no seam where a slept tile meets one that stayed awake. The fourth HUD line gives the
+awake rectangle in metres (it moves in 4 m jumps) and the number of tiles woken so far.
 
 ## Test, bench, stills
 

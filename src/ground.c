@@ -84,8 +84,8 @@ GroundRect ground_active_rect(Vec2 focus) {
     return (GroundRect){ ix0, iy0, ix0 + GROUND_ACTIVE_COLS, iy0 + GROUND_ACTIVE_ROWS };
 }
 
-/* ponytail: the storage is one plain block, so the answer is one span; TERR-04's toroidal window
- * splits the rect at its wrap seams here (up to GROUND_MAX_SPANS) and no caller changes. */
+/* ponytail: the storage is one plain block, so the answer is one span; a streamed (wrapping)
+ * window would split the rect at its seams here, up to GROUND_MAX_SPANS, and no caller changes. */
 GroundSpans ground_spans(const GroundGrid *grid, GroundRect rect) {
     GroundSpans spans = { 0 };
     const GroundRect stored = ground_rect_intersect(rect, ground_bounds(grid));
@@ -119,6 +119,8 @@ void ground_field_free(void *field) {
     free(field);
 }
 
+/* ponytail: walks every tile clock, about 1 ns per byte (0.4 ms for a 1 km island); keep a
+ * running hash in ground_step if something wants it every frame. */
 uint32_t ground_hash(const GroundGrid *grid) {
     size_t tile_count = (size_t)grid->tile_cols * (size_t)grid->tile_rows;
     uint32_t hash = hash_bytes(FNV_OFFSET, &grid->active, sizeof grid->active);
