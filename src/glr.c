@@ -89,10 +89,14 @@ static const char *GLYPH_HEAD =
     "uniform vec4 uViewport;\n"
     "uniform float uGlyphs;\n"
     "out vec4 outColour;\n"
+    /* The middle of the pixel that a place is in. When a layer is scrolled by half a pixel, all its
+     * lookups lie on the border between two pixels, and rounding chose one of them, or a column of
+     * the next glyph, anew for each: single frames flashed. The hair decides for all of them. */
+    "vec2 pixel_of(vec2 place) { return floor(place + 1.0 / 128.0) + 0.5; }\n"
     "void layer(sampler2D state, sampler2D atlas, vec2 grid, vec2 cell, vec2 scroll,\n"
     "           bool overlay, float keep, vec2 px, inout vec3 col) {\n"
     "  col *= keep;\n"
-    "  vec2 p = px + scroll;\n"
+    "  vec2 p = pixel_of(px + scroll);\n"
     "  vec2 c = floor(p / cell);\n"
     "  vec2 q = (p - c * cell) / cell;\n"
     "  vec4 s = texture(state, (c + 0.5) / grid);\n"
