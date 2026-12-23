@@ -131,7 +131,8 @@ of light. The full panel (F1) shows the fastest the tip was in the last cut.
 
 The blade meets solid things. A cut into a thick post goes in as deep as its energy pays for and sticks there; she
 pulls it free after 0.4 s, or at once when she walks away. Stone throws the blade back into her arms, and a loose stone
-flies off with what the blade loses. Cut things do not fall yet, and grass is not cut yet.
+flies off with what the blade loses. Too close to what she cuts at she steps back for the cut, and she holds the point
+over what stands before her. Cut things do not fall yet, and grass is not cut yet.
 
     ./game --scene slash --debug              # F5 to F8: a post, a rock, stones on a wall, grass; key 1 tosses a stone
                                               # (J right after it), 2 throws one at her, 3 lays the row again
