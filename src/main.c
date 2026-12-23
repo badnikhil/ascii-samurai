@@ -432,9 +432,13 @@ static void app_draw(App *app, float alpha) {
     scene_draw(&app->scene, alpha, &app->out);
     if (scene_is_world_view(&app->scene)) {
         const Settings *s = &app->ui.settings;
-        const LookFrom from = { &app->scene.sim, &app->scene.orbit,
-                                &app->scene.eye, s->night,
-                                alpha,           (float)s->fb_w / (float)s->fb_h };
+        const LookFrom from = { &app->scene.sim,
+                                &app->scene.orbit,
+                                &app->scene.eye,
+                                s->night,
+                                alpha,
+                                (float)s->fb_w / (float)s->fb_h,
+                                app->scene.def->dress };
         look_scene_collect(&app->look, &from);
     }
     draw_hud(app);

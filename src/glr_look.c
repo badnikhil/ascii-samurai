@@ -50,6 +50,7 @@ static const char *const SAMPLERS[UNIT_COUNT] = {
 typedef enum {
     PROGRAM_MESH,
     PROGRAM_LETTERS,
+    PROGRAM_THINGS,
     PROGRAM_LAND,
     PROGRAM_SEA,
     PROGRAM_SKY,
@@ -60,9 +61,9 @@ typedef enum {
     PROGRAM_OVERLAY,
     PROGRAM_COUNT
 } ProgramId;
-static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",    "letters", "land",  "sea",
-                                                     "sky",     "grass",   "seeds", "glow",
-                                                     "develop", "overlay" };
+static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh", "letters", "things", "land",
+                                                     "sea",  "sky",     "grass",  "seeds",
+                                                     "glow", "develop", "overlay" };
 
 typedef struct {
     int32_t samples;    /* per pixel */
@@ -81,6 +82,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     int32_t counts[4];
     Vec4 gusts;
     float over_mean[LOOK_GUST_BINS];
+    Vec4 lamps[LOOK_LAMPS], pond;
 } FrameBlock;
 
 typedef struct { /* a mesh on the card */
@@ -97,8 +99,9 @@ static struct {
     GLuint texture[UNIT_COUNT];
     GLuint shadow_fbo[2], samples_fbo, samples_colour, samples_depth, picture_fbo, glow_fbo;
     GLuint frame_buffer, empty_vao, grass_vao, tiles;
-    MeshBuffers hero, things;
-    const float *height_from; /* the terrain that uHeight holds */
+    MeshBuffers hero, things, set;
+    void (*set_from)(LookSet *set); /* whose set the card has */
+    const float *height_from;       /* the terrain that uHeight holds */
     uint32_t map_hash;
     bool has_map;
 } L;
@@ -123,7 +126,11 @@ static bool is_sent(MeshBuffers *buffers, const SolidMesh *mesh);
 static void draw_shadows(const LookScene *look);
 static void draw_picture(const LookScene *look);
 static void draw_land(const LookScene *look, LookPass pass);
-static void draw_mesh(const MeshBuffers *buffers, const SolidMesh *mesh, LookPass pass);
+static void draw_bodies(const LookScene *look, LookPass pass);
+static void draw_mesh(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from, LookPass pass);
+static void draw_all_letters(const LookScene *look);
+static void draw_things(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from);
+static void set_mirror(bool is_on);
 static void draw_letters(const LookScene *look, const MeshBuffers *buffers, const SolidMesh *mesh);
 static void draw_grass(const LookScene *look);
 static void develop(const GlrLayer *text, GlrTarget target);
@@ -177,16 +184,18 @@ void glr_look_shutdown(void) {
     glDeleteFramebuffers(sizeof fbos / sizeof fbos[0], fbos);
     const GLuint renderbuffers[] = { L.samples_colour, L.samples_depth };
     glDeleteRenderbuffers(2, renderbuffers);
-    const GLuint buffers[] = {
-        L.frame_buffer, L.tiles,           L.hero.vertices,  L.hero.indices,
-        L.hero.letters, L.things.vertices, L.things.indices, L.things.letters
-    };
+    const GLuint buffers[] = { L.frame_buffer,   L.tiles,          L.hero.vertices,
+                               L.hero.indices,   L.hero.letters,   L.things.vertices,
+                               L.things.indices, L.things.letters, L.set.vertices,
+                               L.set.indices,    L.set.letters };
     glDeleteBuffers(sizeof buffers / sizeof buffers[0], buffers);
     const GLuint vaos[] = { L.empty_vao,       L.grass_vao,       L.hero.mesh_vao,
-                            L.hero.letter_vao, L.things.mesh_vao, L.things.letter_vao };
+                            L.hero.letter_vao, L.things.mesh_vao, L.things.letter_vao,
+                            L.set.mesh_vao,    L.set.letter_vao };
     glDeleteVertexArrays(sizeof vaos / sizeof vaos[0], vaos);
     free(L.hero.sent);
     free(L.things.sent);
+    free(L.set.sent);
     memset(&L, 0, sizeof L);
 }
 
@@ -380,6 +389,7 @@ static void buffers_init(void) {
     glVertexAttribDivisor(0, 1);
     mesh_buffers_init(&L.hero);
     mesh_buffers_init(&L.things);
+    mesh_buffers_init(&L.set);
     glBindVertexArray(L.empty_vao);
 }
 
@@ -433,6 +443,10 @@ static void upload(const LookScene *look, const GlrLayer *text) {
                     text->grid->cells);
     upload_mesh(&L.hero, &look->hero);
     upload_mesh(&L.things, &look->things);
+    if (L.set_from != look->dressed_by) {
+        upload_mesh(&L.set, &look->set.mesh);
+        L.set_from = look->dressed_by;
+    }
     glBindBuffer(GL_ARRAY_BUFFER, L.tiles);
     glBufferData(GL_ARRAY_BUFFER, look->tile_count * (GLsizeiptr)sizeof(LookTile), look->tiles,
                  GL_STREAM_DRAW);
@@ -476,7 +490,7 @@ static void upload_block(const LookScene *look) {
                   look->wind_mean_mps.y },
         .screen = { (float)L.width, (float)L.height, (float)L.height / (2 * ORBIT_HALF_VIEW),
                     look->time_s },
-        .counts = { look->sphere_count, (int32_t)look->tricks_off, 0, 0 },
+        .counts = { look->sphere_count, (int32_t)look->tricks_off, look->set.lamp_count, 0 },
     };
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
     const LookGusts *gusts = &look->gusts;
@@ -484,6 +498,13 @@ static void upload_block(const LookScene *look) {
                           gusts->first_m - vec2_dot((Vec2){ o.x, o.y }, gusts->heading),
                           1 / LOOK_GUST_BIN_M };
     memcpy(block.over_mean, gusts->over_mean, sizeof block.over_mean);
+    const Vec3 at = vec3_sub(look->set.at, o);
+    for (int32_t i = 0; i < look->set.lamp_count; i++) {
+        const Vec4 lamp = look->set.lamps[i];
+        block.lamps[i] = (Vec4){ at.x + lamp.x, at.y + lamp.y, at.z + lamp.z, lamp.w };
+    }
+    const Vec4 pond = look->set.pond;
+    block.pond = (Vec4){ at.x + pond.x, at.y + pond.y, pond.z, pond.w };
     glBindBuffer(GL_UNIFORM_BUFFER, L.frame_buffer);
     glBufferData(GL_UNIFORM_BUFFER, sizeof block, &block, GL_STREAM_DRAW);
 }
@@ -566,10 +587,7 @@ static void draw_shadows(const LookScene *look) {
         glBindFramebuffer(GL_FRAMEBUFFER, L.shadow_fbo[i]);
         glClear(GL_DEPTH_BUFFER_BIT);
         draw_land(look, pass);
-        draw_mesh(&L.things, &look->things, pass);
-        if (i == 0) {
-            draw_mesh(&L.hero, &look->hero, pass);
-        }
+        draw_bodies(look, pass);
     }
     glDisable(GL_POLYGON_OFFSET_FILL);
 }
@@ -577,29 +595,34 @@ static void draw_shadows(const LookScene *look) {
 static void draw_picture(const LookScene *look) {
     glBindFramebuffer(GL_FRAMEBUFFER, L.samples_fbo);
     glViewport(0, 0, L.width, L.height);
+    glClearColor(0.0009f, 0.0010f, 0.0018f, 1); /* as BLACK in land.glsl: deep water */
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    draw_mesh(&L.hero, &look->hero, PASS_PICTURE);
-    draw_mesh(&L.things, &look->things, PASS_PICTURE);
+    draw_bodies(look, PASS_PICTURE);
     draw_grass(look);
     if (!is_off(look, LOOK_OUTLINE)) {
         glEnable(GL_CULL_FACE);
         glCullFace(GL_FRONT);
-        draw_mesh(&L.hero, &look->hero, PASS_OUTLINE);
+        draw_mesh(&L.hero, &look->hero, (Vec3){ 0, 0, 0 }, PASS_OUTLINE);
         glDisable(GL_CULL_FACE);
     }
     draw_land(look, PASS_PICTURE);
-    glBindVertexArray(L.empty_vao);
     if (look->terrain->sea_level_m > -1000) {
+        glBindVertexArray(L.empty_vao);
         use(PROGRAM_SEA, PASS_PICTURE);
         glDrawArrays(GL_TRIANGLES, 0, 6);
     }
-    use(PROGRAM_SKY, PASS_PICTURE);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
-    glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    if (look->set.pond.z > 0) { /* seen through the hole that the pond is in the land */
+        set_mirror(true);
+        draw_bodies(look, PASS_PICTURE);
+        glEnable(GL_BLEND);
+        draw_all_letters(look);
+        glDisable(GL_BLEND);
+        set_mirror(false);
+    }
+    glEnable(GL_BLEND);
     glDepthMask(GL_FALSE);
-    draw_letters(look, &L.hero, &look->hero);
-    draw_letters(look, &L.things, &look->things);
+    draw_all_letters(look);
     if (!is_off(look, LOOK_SEEDS)) {
         glBindVertexArray(L.empty_vao);
         use(PROGRAM_SEEDS, PASS_PICTURE);
@@ -607,6 +630,14 @@ static void draw_picture(const LookScene *look) {
     }
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
+}
+
+static void set_mirror(bool is_on) {
+    static const ProgramId MIRRORED[] = { PROGRAM_MESH, PROGRAM_LETTERS, PROGRAM_THINGS };
+    for (int32_t i = 0; i < 3; i++) {
+        use(MIRRORED[i], PASS_PICTURE);
+        glUniform1f(place_of(MIRRORED[i], "uMirror"), is_on);
+    }
 }
 
 static void draw_land(const LookScene *look, LookPass pass) {
@@ -625,17 +656,39 @@ static void draw_land(const LookScene *look, LookPass pass) {
     }
 }
 
-static void draw_mesh(const MeshBuffers *buffers, const SolidMesh *mesh, LookPass pass) {
+static void draw_bodies(const LookScene *look, LookPass pass) {
+    if (pass != PASS_SHADOW_FAR) { /* too coarse for her: she would shade herself */
+        draw_mesh(&L.hero, &look->hero, (Vec3){ 0, 0, 0 }, pass);
+    }
+    draw_mesh(&L.things, &look->things, (Vec3){ 0, 0, 0 }, pass);
+    draw_mesh(&L.set, &look->set.mesh, vec3_sub(look->set.at, look->origin), pass);
+}
+
+static void draw_mesh(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from, LookPass pass) {
     use(PROGRAM_MESH, pass);
+    glUniform3f(place_of(PROGRAM_MESH, "uFrom"), from.x, from.y, from.z);
     glBindVertexArray(buffers->mesh_vao);
     glDrawElements(GL_TRIANGLES, mesh->index_count, GL_UNSIGNED_INT, NULL);
+}
+
+static void draw_all_letters(const LookScene *look) {
+    draw_things(&L.things, &look->things, (Vec3){ 0, 0, 0 });
+    draw_things(&L.set, &look->set.mesh, vec3_sub(look->set.at, look->origin));
+    draw_letters(look, &L.hero, &look->hero);
+}
+
+static void draw_things(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from) {
+    use(PROGRAM_THINGS, PASS_PICTURE);
+    glUniform3f(place_of(PROGRAM_THINGS, "uFrom"), from.x, from.y, from.z);
+    glBindVertexArray(buffers->letter_vao);
+    glDrawArraysInstanced(GL_TRIANGLES, 0, VERTICES_PER_LETTER, mesh->letter_count);
 }
 
 static void draw_letters(const LookScene *look, const MeshBuffers *buffers, const SolidMesh *mesh) {
     static const uint32_t SHEETS[3] = { LOOK_DEEP, LOOK_LETTERS, LOOK_LIGHTS };
     use(PROGRAM_LETTERS, PASS_PICTURE);
     glBindVertexArray(buffers->letter_vao);
-    for (int32_t sheet = 0; sheet < 3; sheet++) {
+    for (int32_t sheet = 1; sheet < 3; sheet++) {
         if (!is_off(look, SHEETS[sheet])) {
             glUniform1i(place_of(PROGRAM_LETTERS, "uSheet"), sheet - 1);
             glDrawArraysInstanced(GL_TRIANGLES, 0, VERTICES_PER_LETTER, mesh->letter_count);

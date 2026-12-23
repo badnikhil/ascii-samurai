@@ -48,7 +48,7 @@ vec3 ground_albedo(vec2 xy, float height, vec3 normal, vec2 aside, out float gra
     vec3 meadow = mix(vec3(0.050, 0.120, 0.030), vec3(0.105, 0.165, 0.035), clamp(tuft.g * 1.1, 0.0, 1.0));
     return mix(colour, meadow, smoothstep(0.1, 0.6, grassy));
 }
-const float ROW_M = 0.115, COL_M = 0.060; // of the letters, as the eye sees them
+const float ROW_M = 0.150, COL_M = 0.078; // of the letters, as the eye sees them
 const vec3 BLACK = vec3(0.0009, 0.0010, 0.0018);
 
 void main() {
@@ -79,6 +79,16 @@ void main() {
     vec2 in_letter = vec2(at.x, (1.0 - at.y - 0.14) / 0.72); // black between the rows
     float ink = ink_at(glyph, clamp(in_letter, 0.0, 1.0)) * step(abs(in_letter.y - 0.5), 0.5);
     ink *= 1.0 - step(0.25, grassy); // the grass stands on black
-    outColour = vec4(BLACK + colour * stage * mix(0.55, 1.1, level) * ink, 1.0);
+    float shore = pond_at(vPos.xy);
+    if (shore < 1.0) { // only the marks on the water are land; between them one looks through
+        float row = floor(grid.y * 1.0), drift = grid.x * 0.8 + 0.35 * sin(screen.w * 0.6 + row);
+        uint mark = hash_at(ivec2(floor(drift), row), 9u);
+        float wet = ink_at(94.0, clamp(vec2(fract(drift), in_letter.y), 0.0, 1.0)) * step(abs(in_letter.y - 0.5), 0.5);
+        bool is_edge = shore > 0.955;
+        if (wet < 0.5 || unit(mark) > (is_edge ? 0.75 : 0.055)) discard;
+        outColour = vec4(vec3(0.10, 0.17, 0.30) * (is_edge ? 0.9 : 0.6) + lamp_light(pos, normal) * 0.25, 1.0);
+        return;
+    }
+    outColour = vec4(BLACK + colour * stage * mix(0.75, 1.35, level) * ink, 1.0);
 }
 #endif

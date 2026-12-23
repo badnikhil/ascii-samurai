@@ -8,6 +8,7 @@
 
 #include "eye.h"
 #include "grass.h"
+#include "look_set.h"
 #include "look_tricks.h"
 #include "mat4.h"
 #include "orbit.h"
@@ -77,6 +78,8 @@ typedef struct LookScene {
     bool has_her;
     LookLight light;
     SolidMesh hero, things;
+    LookSet set; /* mesh: owned. Built once, when `dressed_by` changes */
+    void (*dressed_by)(LookSet *set);
     const Terrain *terrain;
     LookGrass grass;
     LookTile *tiles, *tiles_found; /* owned; the nearest first, and as they were found */
@@ -100,6 +103,7 @@ typedef struct {
     const Eye *eye;
     NightMode night;
     float alpha, aspect;
+    void (*dress)(LookSet *set); /* the SceneDef's; NULL: no set */
 } LookFrom;
 void look_scene_collect(LookScene *look, const LookFrom *from);
 #endif

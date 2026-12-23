@@ -20,6 +20,8 @@ typedef struct {
     Vec2 at_m;
 } ScenePlace;
 
+struct LookSet;
+
 typedef struct {
     const char *name;    /* what --scene takes */
     const char *summary; /* one line for the list of scenes */
@@ -34,7 +36,8 @@ typedef struct {
     /* key 0..SCENE_KEYS-1 for the keys 1..4, called just before a step; NULL when key_names has
      * no name */
     void (*on_key)(Sim *sim, int32_t key);
-    const char *key_names[SCENE_KEYS]; /* what each key does; NULL: nothing */
+    const char *key_names[SCENE_KEYS];  /* what each key does; NULL: nothing */
+    void (*dress)(struct LookSet *set); /* what only the 3D picture shows; NULL: nothing */
     uint32_t debug_layers; /* DEBUG_LAYER_* bits of view.h: what is drawn besides the world */
 } SceneDef;
 

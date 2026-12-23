@@ -13,7 +13,7 @@ const float TILE_M = 2.0;
 vec2 combed(vec2 at) {
     vec2 bent = at + 1.1 * sin(at.yx * 0.71 + vec2(0.0, 2.0));
     float turn = 2.4 * sin(bent.x * 0.62 + 1.3 * sin(bent.y * 0.47)) + 1.9 * sin(bent.y * 0.81 + 0.7 * sin(bent.x * 0.93));
-    return vec2(cos(turn), sin(turn)) * (0.34 + 0.16 * sin(at.x * 0.9 - at.y * 0.6));
+    return vec2(cos(turn), sin(turn)) * (0.21 + 0.10 * sin(at.x * 0.9 - at.y * 0.6));
 }
 // 0..1 in patches of a few metres
 float patches(vec2 at, float per_m) {
@@ -33,7 +33,7 @@ void main() {
     // of a cell close by, not always its own: the fields end in tufts and not along the cells' edges
     vec2 aside = (vec2(unit(hash_u(seed ^ 0x31u)), unit(hash_u(seed ^ 0x32u))) - 0.5) * 0.6;
     vec4 tuft = is_near ? texture(uTuftNear, near_uv + aside / awake.zw) : texture(uTuftMap, (xy + aside - map.xy) / map.zw);
-    if (unit(most) > tuft.r * 3.0 || tuft.g < 0.012) return;
+    if (unit(most) > tuft.r * 3.0 || tuft.g < 0.012 || pond_at(xy) < 1.02) return;
 
     vec2 lean;
     if (is_near) {
@@ -44,7 +44,7 @@ void main() {
     }
     float gust = clamp(gust_at(xy), -0.8, 1.6);
     float turn = unit(seed ^ 0x55u) * 6.2831853;
-    lean = combed(at) + lean * 1.3 + gusts.xy * gust * 0.45 + 0.34 * unit(more ^ 0x77u) * vec2(cos(turn), sin(turn));
+    lean = combed(at) + lean * 1.3 + gusts.xy * max(gust, 0.0) * 0.85 + 0.42 * unit(more ^ 0x77u) * vec2(cos(turn), sin(turn));
 
     // tall grass is strokes over one another
     float storeys = clamp(floor(tuft.g * 2.55 / uLong * 0.8), 1.0, 4.0);
@@ -61,14 +61,15 @@ void main() {
     float half_long = 0.5 * uLong * px_per_m * (0.82 + 0.36 * unit(hash_u(seed ^ 0x99u)));
 
     // flowers lie in it: small, few, in drifts
-    float kind = unit(hash_u(seed ^ 0x1234u));
-    bool is_flower = has(FLOWERS) && storey == storeys - 1.0 && kind < 0.030 * pow(patches(at + 31.0, 0.7), 2.0) + 0.002;
+    // some half a yard wide, a `*` or two and an `o`
+    float kind = unit(hash_u(seed ^ 0x1234u)), group = unit(hash_at(ivec2(floor(at / 0.45)), 7u));
+    bool is_flower = has(FLOWERS) && storey == storeys - 1.0 && kind < (group < 0.05 + 0.05 * patches(at + 31.0, 0.7) ? 0.075 : 0.0012);
     const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
     vec2 c = CORNER[corner], off;
     if (is_flower) {
-        vGlyph = (more & 3u) != 0u ? 10.0 : 79.0;
+        vGlyph = (more >> 9 & 7u) > 2u ? 10.0 : 79.0;
         vAt = vec2(c.x * 0.5 + 0.5, 0.5 - c.y * 0.5);
-        off = c * vec2(0.056, 0.092) * px_per_m;
+        off = c * vec2(0.40, 0.66) * uLong * px_per_m;
     } else {
         vReach = half_long / thick;
         vBow = (unit(hash_u(seed ^ 0x77u)) - 0.5) * 2.4;
@@ -77,13 +78,14 @@ void main() {
     }
     gl_Position = foot;
     gl_Position.xy += off * 2.0 / screen.xy * foot.w;
+    if (is_flower) gl_Position.z -= nearer_z(0.12, foot.w); // on the strokes, not among them
 
     // the colour is the patch's, not the stroke's
     float hue = patches(at, 0.55) + 0.16 * (unit(seed ^ 0xabcu) - 0.5);
     vec3 colour = hue < 0.42 ? vec3(0.020, 0.150, 0.092) : hue < 0.70 ? vec3(0.026, 0.165, 0.074) : vec3(0.042, 0.200, 0.080);
     if (patches(at + 57.0, 0.83) + 0.12 * unit(seed ^ 0xabdu) > 1.03) colour = vec3(0.150, 0.215, 0.058);
     if (is_flower) colour = vec3(0.95, 1.05, 1.10);
-    float value = (more & 3u) == 0u ? 0.30 : (more & 3u) == 1u ? 1.5 : 0.85;
+    float value = is_flower ? 1.0 : (more & 3u) == 0u ? 0.30 : (more & 3u) == 1u ? 1.5 : 0.85;
     value *= mix(0.62, 1.0, (storey + 1.0) / storeys) * (1.0 + 0.45 * clamp(gust, -0.6, 1.4));
     vec3 up_way = vec3(0.0, 0.0, 1.0);
     vColour = colour * value * stage_of(root, up_way);

@@ -11,7 +11,7 @@ uniform int uSheet; // -1 the deep one, 0 the letters, 1 the lights
 out vec2 vAt;
 flat out vec4 vColour;
 flat out vec3 vGlyph;
-const float KNEE = 0.75;
+const float KNEE = 0.95;
 int ramp_of(int stuff) {
     if (stuff == HAIR || stuff == TAIL) return 1;
     if (stuff == SKIN || stuff == FACE) return 2;
@@ -21,7 +21,7 @@ void main() {
     const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
     vec2 corner = CORNER[gl_VertexID % 6];
     int stuff = int(aStuff);
-    vec3 way = eye.xyz - aPos;
+    vec3 way = seen_from() - aPos;
     float far = length(way), facing = dot(aNormal, way) / far;
     vec3 across = normalize(cross(aNormal, aGrain));
     // farther off, a quarter of the letters at twice the size, so that they stay letters
@@ -31,11 +31,10 @@ void main() {
     float coarse = smoothstep(9.0, 5.0, tall_px);
     if (kind < 4u) size = 1.0 + coarse;
     else size = 1.0 - coarse;
-    vec3 colour = stuff_colour(stuff, aPlace);
+    vec3 colour = quiet(stuff, stuff_colour(stuff, aPlace));
     float open = contact_at(aPos, aNormal) * 0.5 + 0.5;
-    vec3 light = light_on(aPos + aNormal * 0.01, aNormal, open) * fold_open(stuff, aPlace);
-    float level = luminance(light) / max(luminance(direct.rgb + sky.rgb), 1e-4);
-    light *= stage_light(stuff < WOOD);
+    vec3 light = her_light(aPos + aNormal * 0.01, aNormal, open) * fold_open(stuff, aPlace);
+    float level = luminance(light);
     vec3 half_way = normalize(to_light.xyz + way / far);
     float gloss = stuff == BLADE || stuff == GUARD || stuff == SHEATH ? 40.0 : stuff == HAIR || stuff == TAIL ? 18.0 : 0.0;
     float shine = gloss > 0.0 ? pow(max(dot(aNormal, half_way), 0.0), gloss) * luminance(direct.rgb) * lit_at(aPos, aNormal) : 0.0;
@@ -46,7 +45,7 @@ void main() {
     // the sun behind her draws a line of light round her
     float behind = max(dot(-way / far, to_light.xyz), 0.0);
     float edge = (has(RIM) ? pow(1.0 - clamp(facing, 0.0, 1.0), 1.5) : 0.0) * smoothstep(-0.6, 0.2, dot(aNormal, to_light.xyz)) * (0.05 + 2.4 * behind);
-    vec3 seen = mix(colour, hue * 0.55, 0.55) * light + (colour * 0.5 + 0.25) * direct.rgb * edge;
+    vec3 seen = mix(colour, hue * 0.55, 0.25) * light + (colour * 0.5 + 0.25) * direct.rgb * edge;
     level += edge * 0.8;
     level = pow(max(level, 0.0), 0.72); // more letters for the shade
     bool is_skin = stuff == FACE || stuff == SKIN;
@@ -68,23 +67,23 @@ void main() {
         size *= 0.8;
     }
     // white cloth in the sun keeps its letters: no denser than an S, and never glaring
-    if (!is_skin) level = min(level, 0.74);
+    if (!is_skin) level = min(level, 0.90);
     float peak = max(max(seen.r, seen.g), max(seen.b, 1e-4));
     if (peak > KNEE) seen *= (KNEE + (peak - KNEE) * 0.22) / peak;
     if (is_skin && uSheet != 0) size = 0.0;
     // the lights float over the surface: at the outline they would stick out like frayed thread
     if (facing < (uSheet > 0 ? 0.50 : 0.02) || !has(SURFACE)) size = 0.0;
     vGlyph = ramp_pick(ramp_of(stuff), level, jitter);
-    vColour = vec4(haze(seen, aPos), 1.0);
+    vColour = vec4(seen * in_water(), 1.0);
     vec3 pos = aPos + aNormal * step_out;
     // the deep sheet is shifted by half a letter: it shows between the others
     if (uSheet < 0) pos += across * aHalf.x + aGrain * aHalf.y * 0.6;
     // taller than their cell, which a glyph does not fill, and each a little up or down: no stripes
-    float slip = stuff == FACE || stuff == SKIN ? 0.0 : unit(hash_u(aSeed ^ 77u)) * 0.7 - 0.35;
-    pos += (across * corner.x * aHalf.x * 1.16 + aGrain * (corner.y * 1.34 + slip) * aHalf.y) * size;
+    float slip = stuff == FACE || stuff == SKIN ? 0.0 : unit(hash_u(aSeed ^ 77u)) * 0.3 - 0.15;
+    pos += (across * corner.x * aHalf.x * 1.04 + aGrain * (corner.y * 1.02 + slip) * aHalf.y) * size;
     vAt = corner * 0.5 + 0.5;
-    gl_Position = to_screen * vec4(pos, 1.0);
-    gl_Position.z -= 0.0002 * gl_Position.w / far + 2.0 * NEAR_M * nearer_m(stuff) / max(gl_Position.w, NEAR_M);
+    gl_Position = to_screen * vec4(mirrored(pos), 1.0);
+    gl_Position.z -= nearer_z(0.004 + nearer_m(stuff), gl_Position.w);
 }
 #else
 uniform int uSheet;

@@ -16,9 +16,11 @@ layout(std140) uniform Frame {
     vec4 wind;          // node 0 from the origin; the mean wind
     vec4 screen;        // width, height, pixels per metre at 1 m, seconds
     vec4 spheres[16];
-    ivec4 counts;       // spheres, bits of the tricks that are off
+    ivec4 counts;       // spheres, bits of the tricks that are off, lamps
     vec4 gusts;         // the way the wind blows; bin 0 along it, from the origin; bins to a metre
     vec4 over_mean[32]; // the wind on lines across that way, against its mean
+    vec4 lamps[12];     // from the origin; w: how strong
+    vec4 pond;          // its middle from the origin, half its size; 0: none
 };
 uniform sampler2DArray uGlyphs;
 uniform sampler2D uHeight;
@@ -47,6 +49,9 @@ vec3 normal_at(vec2 xy, float step_m) {
     float dy = height_at(xy + vec2(0.0, step_m)) - height_at(xy - vec2(0.0, step_m));
     return normalize(vec3(-dx, -dy, 2.0 * step_m));
 }
+
+// what to take from a place's z in the picture so that it counts as `by_m` nearer to the eye
+float nearer_z(float by_m, float w) { return 2.0 * 0.15 * by_m / max(w, 0.15); } // ORBIT_NEAR_M
 
 float shadow_tap(sampler2DShadow map, vec3 at) {
     vec2 texel = 1.0 / vec2(textureSize(map, 0));
@@ -83,16 +88,45 @@ float contact_at(vec3 pos, vec3 normal) {
     }
     return open;
 }
-// A stage light, not a true one: in the dark she is brighter than the land round her, by day not at all.
-float stage_light(bool is_hers) {
-    return is_hers ? mix(5.0, 1.0, smoothstep(0.25, 1.8, luminance(direct.rgb + sky.rgb))) : 1.0;
-}
 vec3 light_on(vec3 pos, vec3 normal, float open) {
     float facing = max(dot(normal, to_light.xyz), 0.0);
     float lit = facing > 0.0 ? lit_at(pos, normal) : 0.0;
     float above = 0.5 + 0.5 * normal.z;
     return direct.rgb * facing * lit + sky.rgb * open * mix(0.35, 1.0, above);
 }
+
+// warm, and gone a few steps away
+vec3 lamp_light(vec3 pos, vec3 normal) {
+    float sum = 0.0;
+    for (int i = 0; i < counts.z; i++) {
+        vec3 way = lamps[i].xyz - pos;
+        float far2 = dot(way, way), facing = dot(normal, way) / sqrt(far2 + 1e-4);
+        sum += lamps[i].w * max(0.25 + 0.75 * facing, 0.0) / (far2 + 0.25) * exp(-far2 * 0.09);
+    }
+    return vec3(1.0, 0.43, 0.115) * sum * 2.4;
+}
+// 1 on the shore of the pond, less in the water
+float pond_at(vec2 xy) {
+    if (pond.z <= 0.0) return 9.0;
+    vec2 at = (xy - pond.xy) / pond.zw;
+    float turn = atan(at.y, at.x);
+    return length(at) + 0.07 * sin(3.0 * turn + 1.0) + 0.04 * sin(5.0 * turn);
+}
+// In still water one sees what an eye below it would see: the same picture is drawn a second time
+// from there, and the land has a hole where the pond is.
+const float WATER_M = 0.05; // so deep under the land
+uniform float uMirror;      // 1: this is that second picture
+float water_z() { return height_at(pond.xy) - WATER_M; }
+vec3 mirrored(vec3 pos) {
+    if (uMirror > 0.0) {
+        float z = water_z();
+        pos.z = 2.0 * z - pos.z;
+        pos.xy += right.xy * 0.018 * sin(pos.z * 17.0 + screen.w * 1.7);
+    }
+    return pos;
+}
+vec3 seen_from() { return uMirror > 0.0 ? vec3(eye.xy, 2.0 * water_z() - eye.z) : eye.xyz; }
+float in_water() { return uMirror > 0.0 ? 0.60 : 1.0; }
 
 // The light on the ground and the grass as a picture on black needs it: its colour is that of sun or moon,
 // its strength runs only from shadow to light. Night is told by the colour, not by the dark.
@@ -101,7 +135,22 @@ vec3 stage_of(vec3 pos, vec3 normal) {
     vec3 tint = mix(vec3(0.80, 0.98, 1.06), all_ / max(luminance(all_), 1e-4), direct.w);
     float lit = lit_at(pos, normal) * clamp(0.35 + 1.1 * dot(normal, to_light.xyz), 0.0, 1.0);
     float open = contact_at(pos, normal);
-    return tint * mix(0.05, 1.0, lit) * open * mix(0.85, 1.0, direct.w);
+    // a night without a moon leaves the light to the lamps
+    float strong = mix(mix(0.92, 0.95, to_light.w), 1.0, direct.w);
+    return tint * mix(0.05, 1.0, lit) * open * strong + lamp_light(pos, normal) * mix(0.35, 1.0, open);
+}
+
+// She is lit like someone on a stage: by day and by night the brightest thing in the picture.
+vec3 her_light(vec3 pos, vec3 normal, float open) {
+    vec3 all_ = direct.rgb + sky.rgb;
+    vec3 tint = mix(vec3(0.90, 0.98, 1.10), all_ / max(luminance(all_), 1e-4), direct.w);
+    float key = max(dot(normal, to_light.xyz), 0.0) * lit_at(pos, normal) * mix(0.6, 1.0, to_light.w);
+    float front = max(dot(normal, normalize(seen_from() - pos)), 0.0);
+    return tint * (0.12 + 0.70 * key + 1.45 * front * front * (0.55 + 0.45 * normal.z)) * open + 0.6 * lamp_light(pos, normal);
+}
+// indigo that has been washed: her hakama and leggings
+vec3 quiet(int stuff, vec3 colour) {
+    return stuff == 11 || stuff == 3 ? mix(vec3(luminance(colour)), colour, 0.62) * 0.95 : colour;
 }
 
 // the glow of a low sun lies round it, along the horizon

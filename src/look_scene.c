@@ -43,6 +43,7 @@ typedef struct { /* the sides of the picture, to ask what is in it */
 
 static void collect_her(LookScene *look, const LookFrom *from);
 static float letter_scale(const LookScene *look);
+static void collect_set(LookScene *look, const LookFrom *from);
 static void collect_things(LookScene *look, const LookFrom *from);
 static void collect_stones(LookScene *look, const LookFrom *from);
 static void add_shape(LookScene *look, const Shape *shape);
@@ -67,7 +68,8 @@ bool look_scene_init(LookScene *look) {
     look->grass.lean = malloc(NEAR_CELLS * sizeof *look->grass.lean);
     if (!look->tiles || !look->tiles_found || !look->grass.near || !look->grass.lean ||
         !mesh_init(&look->hero, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
-        !mesh_init(&look->things, THING_VERTICES, THING_INDICES, THING_LETTERS)) {
+        !mesh_init(&look->things, THING_VERTICES, THING_INDICES, THING_LETTERS) ||
+        !mesh_init(&look->set.mesh, THING_VERTICES, THING_INDICES, THING_LETTERS)) {
         fprintf(stderr, "look: out of memory\n");
         look_scene_shutdown(look);
         return false;
@@ -86,6 +88,7 @@ void look_scene_shutdown(LookScene *look) {
     free(look->grass.lean);
     mesh_shutdown(&look->hero);
     mesh_shutdown(&look->things);
+    mesh_shutdown(&look->set.mesh);
     *look = (LookScene){ 0 };
 }
 
@@ -104,6 +107,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     mesh_clear(&look->hero);
     mesh_clear(&look->things);
     collect_her(look, from);
+    collect_set(look, from);
     collect_things(look, from);
     collect_stones(look, from);
     collect_grass(&look->grass, &sim->grass, from->alpha);
@@ -135,7 +139,25 @@ static float letter_scale(const LookScene *look) {
     return fmaxf(2 * ORBIT_HALF_VIEW * far_m / LETTERS_GROW_M, 1);
 }
 
+static void collect_set(LookScene *look, const LookFrom *from) {
+    if (look->dressed_by == from->dress) {
+        return;
+    }
+    LookSet *set = &look->set;
+    mesh_clear(&set->mesh);
+    set->lamp_count = 0;
+    set->pond = (Vec4){ 0, 0, 0, 0 };
+    look->dressed_by = from->dress;
+    if (from->dress) {
+        from->dress(set);
+        set->at.z = terrain_height(look->terrain, set->at.x, set->at.y);
+    }
+}
+
 static void collect_things(LookScene *look, const LookFrom *from) {
+    if (from->dress) { /* its colliders are the things of the set */
+        return;
+    }
     const Colliders *colliders = &from->sim->colliders;
     for (int32_t id = 0; id < colliders->id_end; id++) {
         const Collider *thing = colliders_get(colliders, id);
