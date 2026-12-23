@@ -3,6 +3,7 @@
 #include <math.h>
 
 #include "check.h"
+#include "fnv.h"
 #include "grid.h"
 #include "rng.h"
 
@@ -16,12 +17,15 @@ static int32_t test_settings_missing_file_is_default(void);
 static int32_t test_grid_put_stores_and_clips(void);
 static int32_t test_grid_text_clips_at_edge(void);
 static int32_t test_grid_hash_sees_change(void);
+static int32_t test_fnv1a_matches_published_vectors(void);
+static int32_t test_fnv1a_chains_across_calls(void);
 
 int32_t test_core_run(void) {
     return test_rng_is_repeatable() + test_rng_unit_range() + test_settings_parse_values() +
            test_settings_reject_bad_lines() + test_settings_missing_file_is_default() +
            test_grid_put_stores_and_clips() + test_grid_text_clips_at_edge() +
-           test_grid_hash_sees_change();
+           test_grid_hash_sees_change() + test_fnv1a_matches_published_vectors() +
+           test_fnv1a_chains_across_calls();
 }
 
 static int32_t test_rng_is_repeatable(void) {
@@ -130,5 +134,22 @@ static int32_t test_grid_hash_sees_change(void) {
     grid_put(&g, (CellPos){ 0, 1 }, cell_of('!', (Rgb){ 0, 0, 0 }));
     CHECK(grid_hash(&g) != before, "one changed cell changes the hash");
     grid_free(&g);
+    return failures;
+}
+
+/* the reference values of the FNV-1a specification (32-bit) */
+static int32_t test_fnv1a_matches_published_vectors(void) {
+    int32_t failures = 0;
+    CHECK(fnv1a_bytes(FNV1A_OFFSET_BASIS, "", 0) == 0x811c9dc5u, "fnv1a of nothing is the basis");
+    CHECK(fnv1a_bytes(FNV1A_OFFSET_BASIS, "a", 1) == 0xe40c292cu, "fnv1a(\"a\")");
+    CHECK(fnv1a_bytes(FNV1A_OFFSET_BASIS, "foobar", 6) == 0xbf9cf968u, "fnv1a(\"foobar\")");
+    return failures;
+}
+
+static int32_t test_fnv1a_chains_across_calls(void) {
+    int32_t failures = 0;
+    uint32_t chained = fnv1a_bytes(fnv1a_bytes(FNV1A_OFFSET_BASIS, "foo", 3), "bar", 3);
+    CHECK(chained == fnv1a_bytes(FNV1A_OFFSET_BASIS, "foobar", 6),
+          "hashing field by field equals hashing the bytes in one call");
     return failures;
 }

@@ -21,13 +21,12 @@ enum { TEX_WORLD, TEX_FINE, TEX_ATLAS_WORLD, TEX_ATLAS_FINE, TEX_FBO };
     X(PFNGLGETSTRINGPROC, glGetString)                                                             \
     X(PFNGLGETERRORPROC, glGetError)                                                               \
     X(PFNGLVIEWPORTPROC, glViewport)                                                               \
-    X(PFNGLCLEARCOLORPROC, glClearColor) X(PFNGLCLEARPROC, glClear) X(                             \
-        PFNGLDRAWARRAYSPROC,                                                                       \
-        glDrawArrays) X(PFNGLFINISHPROC,                                                           \
-                        glFinish) X(PFNGLGENTEXTURESPROC,                                          \
-                                    glGenTextures) X(PFNGLBINDTEXTUREPROC,                         \
-                                                     glBindTexture) X(PFNGLACTIVETEXTUREPROC,      \
-                                                                      glActiveTexture)             \
+    X(PFNGLCLEARCOLORPROC, glClearColor)                                                           \
+    X(PFNGLCLEARPROC, glClear) X(PFNGLDRAWARRAYSPROC, glDrawArrays) X(                             \
+        PFNGLFINISHPROC, glFinish) X(PFNGLGENTEXTURESPROC,                                         \
+                                     glGenTextures) X(PFNGLBINDTEXTUREPROC,                        \
+                                                      glBindTexture) X(PFNGLACTIVETEXTUREPROC,     \
+                                                                       glActiveTexture)            \
         X(PFNGLTEXPARAMETERIPROC, glTexParameteri) X(PFNGLTEXIMAGE2DPROC, glTexImage2D) X(         \
             PFNGLTEXSUBIMAGE2DPROC,                                                                \
             glTexSubImage2D) X(PFNGLPIXELSTOREIPROC,                                               \
