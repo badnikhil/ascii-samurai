@@ -32,16 +32,14 @@ void main() {
     vec3 base = sky_colour(way);
     vec3 seen = base;
     float pick = unit(seed);
-    if (pick < 0.30) {
-        float ink = ink_at(float(int[](14, 13, 94, 7, 12)[int(pick * 16.0)]), at);
-        seen += base * ink * 1.1;
-    }
+    float mark = ink_at(float(int[](14, 13, 94, 7, 12)[int(min(pick, 0.30) * 16.0)]), at);
+    if (pick < 0.30) seen += base * mark * 1.1;
     float night = 1.0 - direct.w;
     float star = unit(hash_u(seed));
+    float spark = ink_at(star > 0.996 ? 10.0 : star > 0.985 ? 11.0 : 14.0, at);
     if (night > 0.02 && star > 0.965 && way.z > 0.0) {
-        float ink = ink_at(star > 0.996 ? 10.0 : star > 0.985 ? 11.0 : 14.0, at);
         float glitter = 0.75 + 0.25 * sin(screen.w * (2.0 + 5.0 * pick) + star * 900.0);
-        seen += ink * glitter * night * mix(vec3(0.7, 0.8, 1.0), vec3(1.0, 0.85, 0.7), pick) * (star > 0.985 ? 0.55 : 0.22);
+        seen += spark * glitter * night * mix(vec3(0.7, 0.8, 1.0), vec3(1.0, 0.85, 0.7), pick) * (star > 0.985 ? 0.55 : 0.22);
     }
     float ink = ink_at(float(int[](3, 32, 48, 35)[int(unit(hash_u(seed + 9u)) * 4.0)]), at);
     float body = 0.30 + 0.75 * ink;

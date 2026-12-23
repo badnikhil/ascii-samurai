@@ -22,7 +22,7 @@ typedef struct {
     int32_t stage;
 } Orbit;
 
-typedef struct { /* one display frame's camera */
+typedef struct {              /* one display frame's camera */
     Vec3 eye, fwd, right, up; /* metres in the world; unit vectors */
 } OrbitView;
 

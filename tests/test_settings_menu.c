@@ -46,10 +46,11 @@ TEST(step_moves_through_words_and_wraps) {
     Settings s = default_settings();
     /* right: the next word */
     CHECK(settings_step(&s, row_of("view"), +1) && s.view == VIEW_SIDE);
+    CHECK(settings_step(&s, row_of("view"), +1) && s.view == VIEW_WORLD);
     /* past the last: first */
     CHECK(settings_step(&s, row_of("view"), +1) && s.view == VIEW_TOPDOWN);
     /* left of the first: last */
-    CHECK(settings_step(&s, row_of("view"), -1) && s.view == VIEW_SIDE);
+    CHECK(settings_step(&s, row_of("view"), -1) && s.view == VIEW_WORLD);
 }
 
 TEST(step_moves_a_number_to_the_next_multiple) {

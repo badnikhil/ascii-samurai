@@ -5,21 +5,21 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define LOOK_TRICKS(TRICK)                                                            \
-    TRICK(FILL, "fill")         /* the dark body under the letters */                 \
-    TRICK(LETTERS, "letters")   /* the lit letters on a surface */                    \
-    TRICK(DEEP, "deep")         /* a dimmer sheet of letters under them */            \
-    TRICK(LIGHTS, "lights")     /* the brightest ones once more, over the surface */  \
-    TRICK(GRASS, "grass")       /* blades */                                          \
-    TRICK(SHADOW, "shadow")     /* from the shadow maps */                            \
-    TRICK(CONTACT, "contact")   /* darker where things touch the ground */            \
-    TRICK(RIM, "rim")           /* a light edge against what is behind */             \
-    TRICK(HAZE, "haze")                                                               \
-    TRICK(GLOW, "glow")         /* round the brightest letters */                     \
-    TRICK(OUTLINE, "outline")   /* a dark line round her */                           \
-    TRICK(SEEDS, "seeds")       /* what flies in the wind */                          \
-    TRICK(FLOWERS, "flowers")   /* the white heads of the tall grass */               \
-    TRICK(SURFACE, "surface")   /* letters lie on surfaces; without: a grid on the screen */
+#define LOOK_TRICKS(TRICK)                                                         \
+    TRICK(FILL, "fill")       /* the dark body under the letters */                \
+    TRICK(LETTERS, "letters") /* the lit letters on a surface */                   \
+    TRICK(DEEP, "deep")       /* a dimmer sheet of letters under them */           \
+    TRICK(LIGHTS, "lights")   /* the brightest ones once more, over the surface */ \
+    TRICK(GRASS, "grass")     /* blades */                                         \
+    TRICK(SHADOW, "shadow")   /* from the shadow maps */                           \
+    TRICK(CONTACT, "contact") /* darker where things touch the ground */           \
+    TRICK(RIM, "rim")         /* a light edge against what is behind */            \
+    TRICK(HAZE, "haze")                                                            \
+    TRICK(GLOW, "glow")       /* round the brightest letters */                    \
+    TRICK(OUTLINE, "outline") /* a dark line round her */                          \
+    TRICK(SEEDS, "seeds")     /* what flies in the wind */                         \
+    TRICK(FLOWERS, "flowers") /* the white heads of the tall grass */              \
+    TRICK(SURFACE, "surface") /* letters lie on surfaces; without: a grid on the screen */
 
 /* how much of the 3D picture a card has to do; auto: light on a slow one */
 typedef enum { DETAIL_AUTO, DETAIL_FULL, DETAIL_LIGHT } LookDetail;

@@ -118,6 +118,8 @@ float lean_of_wind(float mps) {
 }
 
 // how much of a glyph's cell is ink there; at: 0..1 right and down
+// Never inside an `if` that differs from pixel to pixel: the card takes the size of the letter from
+// the pixels next to this one, which would then have none.
 float ink_at(float glyph, vec2 at) {
     float ink = texture(uGlyphs, vec3(at, glyph)).r;
     float sharp = clamp(fwidth(ink) * 0.7, 0.08, 0.5);

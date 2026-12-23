@@ -71,8 +71,6 @@ static const SettingRow ROWS[] = {
       .menu = SETTING_LIVE },
     { "night",           SETTING_ENUM,  offsetof(Settings, night),           "dark",
       .label = "nights", .words = "dark|readable", .menu = SETTING_LIVE },
-    { "detail",          SETTING_ENUM,  offsetof(Settings, detail),          "auto",
-      .label = "work for the graphics card in the 3D view", .words = "auto|full|light" },
     { "look_ahead",      SETTING_INT,   offsetof(Settings, look_ahead_pct),  "10",
       .label = "look ahead when running", .min = 0, .max = 20,
       .menu = SETTING_LIVE, .menu_step = 5 },
@@ -89,6 +87,8 @@ static const SettingRow ROWS[] = {
       .label = "enemies", .menu = SETTING_LOCKED },
     { "pad_deadzone",    SETTING_FLOAT, offsetof(Settings, input.stick_deadzone), "0.24",
       .label = "part of the gamepad stick's travel that reads as centred", .min = 0, .max = 0.9 },
+    { "detail",          SETTING_ENUM,  offsetof(Settings, detail),          "auto",
+      .label = "work for the graphics card in the 3D view", .words = "auto|full|light" },
 };
 /* clang-format on */
 enum { ROW_COUNT = sizeof ROWS / sizeof ROWS[0] };

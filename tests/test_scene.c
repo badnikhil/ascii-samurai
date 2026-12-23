@@ -105,11 +105,13 @@ TEST(zoom_key_cycles_default_wide_close) {
     scene_shutdown(&scene);
 }
 
-TEST(view_key_switches_to_the_other_view_and_back) {
+TEST(view_key_goes_through_all_three_views) {
     Scene scene;
     REQUIRE(scene_init(&scene, &TEST_CONFIG));
     press(&scene, ACT_VIEW);
     CHECK_INT(scene.view, VIEW_SIDE);
+    press(&scene, ACT_VIEW);
+    CHECK_INT(scene.view, VIEW_WORLD);
     press(&scene, ACT_VIEW);
     CHECK_INT(scene.view, VIEW_TOPDOWN);
     scene_shutdown(&scene);

@@ -6,7 +6,7 @@
 #include "hash.h"
 
 #define SCALE_HELD_STEPS 0.75f /* half a step would be the border */
-#define KEPT_WITHIN 1.35f /* the number of letters may be off by this ratio */
+#define KEPT_WITHIN 1.35f      /* the number of letters may be off by this ratio */
 
 static Vec3 net_point(const MeshNet *net, int32_t col, int32_t row);
 static Vec3 normal_at(const MeshNet *net, int32_t col, int32_t row);
@@ -17,7 +17,9 @@ static float row_at(const float *share, int32_t rows, float v);
 static int32_t clamp_row(const MeshNet *net, int32_t row);
 
 bool mesh_init(SolidMesh *mesh, int32_t vertices, int32_t indices, int32_t letters) {
-    *mesh = (SolidMesh){ .vertex_max = vertices, .index_max = indices, .letter_max = letters, .letter_scale = 1 };
+    *mesh = (SolidMesh){
+        .vertex_max = vertices, .index_max = indices, .letter_max = letters, .letter_scale = 1
+    };
     mesh->vertices = malloc((size_t)vertices * sizeof *mesh->vertices);
     mesh->indices = malloc((size_t)indices * sizeof *mesh->indices);
     mesh->letters = malloc((size_t)letters * sizeof *mesh->letters);
@@ -99,8 +101,7 @@ void mesh_add_letters(SolidMesh *mesh, const MeshNet *net, Vec2 cell_m) {
             const float half = net->closed ? 0.5f * (float)(row & 1) : 0.0f;
             const float u = ((float)col + 0.5f + half) / (float)cols;
             const float v = row_at(share, net->rows, ((float)row + 0.5f) / (float)rows);
-            const Vec3 across =
-                vec3_sub(mesh_net_at(net, u + du, v), mesh_net_at(net, u - du, v));
+            const Vec3 across = vec3_sub(mesh_net_at(net, u + du, v), mesh_net_at(net, u - du, v));
             const Vec3 down = vec3_sub(mesh_net_at(net, u, v + dv), mesh_net_at(net, u, v - dv));
             mesh->letters[mesh->letter_count++] = (MeshLetter){
                 .pos = mesh_net_at(net, u, v),
@@ -120,9 +121,8 @@ void mesh_net_round(const MeshRing *rings, int32_t ring_count, int32_t cols, Vec
         const MeshRing *ring = &rings[row];
         for (int32_t col = 0; col < cols; col++) {
             const float turn = TAU_F * (float)col / (float)cols;
-            *out_points++ =
-                vec3_add(ring->middle, vec3_add(vec3_scale(ring->right, cosf(turn)),
-                                                vec3_scale(ring->ahead, sinf(turn))));
+            *out_points++ = vec3_add(ring->middle, vec3_add(vec3_scale(ring->right, cosf(turn)),
+                                                            vec3_scale(ring->ahead, sinf(turn))));
         }
     }
 }

@@ -26,6 +26,7 @@ works with a warning). Run everything from the repo root.
     make run-igpu   # the same on the Radeon iGPU
     ./game --windowed --hud full       # a window with the full debug HUD
     ./game --view side                 # start in the side view
+    ./game --view world                # start in the 3D view
     ./game --scene pins --debug        # posts, a pen and a pyramid: stones that collide (keys 1 to 4)
     ./game --scene core --debug        # a named scene with the debug HUD and the debug keys on;
                                        # an unknown name prints the list of scenes
@@ -37,8 +38,8 @@ none until you change something in the pause menu's settings (see "Settings file
 
 ## Keys
 
-Movement is in world directions in both views: W is always north. In the side view that is into the
-screen, and S is towards you.
+In the two flat views movement is in world directions: W is always north. In the side view that is into the
+screen, and S is towards you. In the 3D view W is away from the camera, whichever way you turned it.
 
 | Key | Gamepad | Action | `settings.cfg` name |
 |---|---|---|---|
@@ -51,7 +52,9 @@ screen, and S is towards you.
 | F | right shoulder | throw a stone the way you last walked; hold for up to a second to throw harder | `throw` |
 | C | left shoulder | crouch while held (no use yet) | `crouch` |
 | X | left stick click | sit (no use yet) | `sit` |
-| V | Back | switch view: top-down / side | `view` |
+| V | Back | switch view: top-down / side / 3D | `view` |
+| Mouse, or Q and R | | 3D view: turn the camera round her | `look_left` `look_right` |
+| Mouse wheel | | 3D view: nearer, farther (Z has three distances) | |
 | Z | right stick click | zoom, cycling the zoom from the settings (20 m across by default) -> twice as wide -> twice as close -> back | `zoom` |
 | M | | map: the whole island from above, and back; a height line every 10 m; a red mark with a blinking frame shows where she is; always in the light of noon | `map` |
 | F1 | | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) | `debug_hud` |
@@ -111,6 +114,22 @@ screen while she is on the ground; then the picture slides until she is at her p
 
 She is drawn on a grid of her own that moves with her (`ViewOut.hero`), so neither she nor the ground shakes
 on the screen at any display rate. The camera is no part of the simulation.
+
+## The 3D view
+
+The third view (V, or `--view world`) shows the same world in perspective. Everything in it is made of characters
+that lie on real surfaces: they turn away at the edge of a sleeve, move with the cloth and are picked by the light
+that falls on them. Sun and moon throw shadows, grass included.
+
+| Option | Meaning |
+|---|---|
+| `--detail auto\|full\|light` | work for the graphics card; `auto` picks `light` on graphics built into a processor. Also `detail=` in `settings.cfg` |
+| `--orbit YAW:PITCH:DISTANCE` | hold the camera there: degrees and metres |
+| `--turn DEGREES` | with `--orbit`: go round her, degrees a second |
+| `--look-off NAME[,NAME...]` | leave out parts of the picture, to see what each does; a wrong name lists them |
+| `--film FILE` | with `--headless`: write every frame to FILE as PPM pictures, for example a pipe to ffmpeg |
+
+The shaders are in `assets/look/` and are read when the game starts.
 
 ## The samurai
 

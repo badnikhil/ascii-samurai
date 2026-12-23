@@ -21,6 +21,5 @@ vec3 ramp_pick(int ramp, float light, float jitter) {
     return vec3(ramp_at(ramp, i), ramp_at(ramp, i + 1), smoothstep(0.70, 1.0, at - float(i)));
 }
 float ink_of(vec3 pick, vec2 at) {
-    float ink = pick.z < 1.0 ? ink_at(pick.x, at) : 0.0;
-    return pick.z > 0.0 ? mix(ink, ink_at(pick.y, at), pick.z) : ink;
+    return mix(ink_at(pick.x, at), ink_at(pick.y, at), pick.z);
 }
