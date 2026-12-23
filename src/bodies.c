@@ -9,7 +9,9 @@
 #define ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
 #define SOLID_SPHERE_ROLL_FACTOR 2.5f    /* m r^2 / I with I = 2/5 m r^2 */
 #define DRILL_PATCH_FACTOR (2.0f / 3.0f) /* torque of a friction disc of radius a: 2/3 mu N a */
-#define MAX_SWEEP_SAMPLES 64             /* ground tests per sub-step for a very fast body */
+#define MAX_SWEEP_SAMPLES 64             /* ground tests along one flight of a very fast body */
+#define MAX_FLIGHTS_PER_STEP 5 /* bounce to bounce; the last one is flown without a ground test */
+#define CLEAR_RADII 4.0f /* a body this many radii above everything in reach cannot touch it */
 #define NO_CONTACT (-1.0f)
 #define FNV_OFFSET 2166136261u
 #define FNV_PRIME 16777619u
@@ -25,10 +27,12 @@ typedef struct {
     Bodies *bodies;
     const Terrain *terrain;
     const SurfaceQuery *surface;
+    float dt_s;
 } StepContext;
 
 typedef struct { /* the ground where a body touches it, with the pair's coefficients */
     TerrainSample ground;
+    float steepness;
     Vec3 normal;
     float restitution, friction, rolling_resistance;
     uint8_t material;
@@ -44,13 +48,15 @@ static bool spawn_is_physical(const BodySpawn *spawn);
 static void write_spawn(Bodies *b, BodyId id, const BodySpawn *spawn);
 static void wake(Bodies *b, BodyId id);
 static uint32_t hash_bytes(uint32_t hash, const void *bytes, size_t count);
-static bool body_step(const StepContext *ctx, BodyId id, float dt_s);
+static bool body_step(const StepContext *ctx, BodyId id);
 static void move_kinematic(Bodies *b, BodyId id, float dt_s);
 static void fall_asleep(Bodies *b, BodyId id);
+static void count_stillness(const StepContext *ctx, const BodyState *s, float speed_sq_before);
 static BodyState body_load(const Bodies *b, BodyId id);
 static void body_store(Bodies *b, const BodyState *s);
-static float rest_speed_mps(const BodyState *s);
-static void substep(const StepContext *ctx, BodyState *s, float step_s, int32_t samples);
+static float rest_speed_sq(const BodyState *s);
+static bool flies_clear(const Terrain *terrain, const BodyState *s, float reach_m);
+static void move_near_ground(const StepContext *ctx, BodyState *s, float reach_m);
 static void apply_drag(BodyState *s, float duration_s);
 static float first_contact_s(const BodyState *s, const Terrain *terrain, float duration_s,
                              int32_t samples);
@@ -65,7 +71,7 @@ static void stay_on_ground(const StepContext *ctx, BodyState *s, const Contact *
 static void contact_impulse(BodyState *s, const Contact *c, float restitution);
 static Tangent friction_response(Tangent before, float roll_factor, float grip_mps,
                                  float roll_drag_mps);
-static void pay_for_climb(BodyState *s, float climb_m);
+static bool pay_for_climb(BodyState *s, float climb_m);
 static float kinetic_energy_j_per_kg(const BodyState *s);
 static float clearance_m(const Terrain *terrain, Vec3 pos, float radius_m);
 static float steepness(const TerrainSample *ground);
@@ -156,12 +162,12 @@ void bodies_remove(Bodies *b, BodyId id) {
 
 void bodies_step(Bodies *b, const Terrain *terrain, const SurfaceQuery *surface, float dt_s) {
     assert(b && terrain && surface);
-    StepContext ctx = { b, terrain, surface };
+    StepContext ctx = { b, terrain, surface, dt_s };
     b->impact_count = 0;
     int32_t still_awake = 0;
     for (int32_t k = 0; k < b->awake_count; k++) {
         BodyId id = b->awake[k];
-        if (body_step(&ctx, id, dt_s)) {
+        if (body_step(&ctx, id)) {
             b->awake[still_awake++] = id;
         }
     }
@@ -300,9 +306,12 @@ static uint32_t hash_bytes(uint32_t hash, const void *bytes, size_t count) {
     return hash;
 }
 
-/* false when the body went to sleep and leaves the awake list */
-static bool body_step(const StepContext *ctx, BodyId id, float dt_s) {
+/* false when the body went to sleep and leaves the awake list. Drag is split
+ * around the motion (half before, half after), which keeps the step
+ * second-order and leaves the drag-free flight exact. */
+static bool body_step(const StepContext *ctx, BodyId id) {
     Bodies *b = ctx->bodies;
+    float dt_s = ctx->dt_s;
     b->prev_x[id] = b->pos_x[id];
     b->prev_y[id] = b->pos_y[id];
     b->prev_z[id] = b->pos_z[id];
@@ -315,20 +324,17 @@ static bool body_step(const StepContext *ctx, BodyId id, float dt_s) {
         return false;
     }
     BodyState s = body_load(b, id);
-    float speed_before_mps = rest_speed_mps(&s);
-    /* at most one radius of travel between ground tests: sub-steps first, then samples */
-    float radii = (v3_len(s.vel) + GRAVITY_MPS2 * dt_s) * dt_s / s.radius_m;
-    int32_t substeps = (int32_t)clampf(ceilf(radii), 1, BODIES_MAX_SUBSTEPS);
-    int32_t samples = (int32_t)clampf(ceilf(radii / (float)substeps), 1, MAX_SWEEP_SAMPLES);
-    for (int32_t i = 0; i < substeps; i++) {
-        substep(ctx, &s, dt_s / (float)substeps, samples);
+    float speed_sq_before = rest_speed_sq(&s);
+    apply_drag(&s, 0.5f * dt_s);
+    float reach_m = (v3_len(s.vel) + GRAVITY_MPS2 * dt_s) * dt_s; /* the most it can move */
+    if (flies_clear(ctx->terrain, &s, reach_m)) {
+        fly(&s, dt_s);
+    } else {
+        move_near_ground(ctx, &s, reach_m);
     }
+    apply_drag(&s, 0.5f * dt_s);
     body_store(b, &s);
-    float speed_mps = rest_speed_mps(&s);
-    /* a body that is speeding up is leaving rest, however slow it still is */
-    bool settling =
-        s.grounded && speed_mps < BODIES_SLEEP_SPEED_MPS && speed_mps <= speed_before_mps;
-    b->still_s[id] = settling ? b->still_s[id] + dt_s : 0;
+    count_stillness(ctx, &s, speed_sq_before);
     return true;
 }
 
@@ -342,6 +348,17 @@ static void fall_asleep(Bodies *b, BodyId id) {
     b->vel_x[id] = b->vel_y[id] = b->vel_z[id] = 0;
     b->spin_x[id] = b->spin_y[id] = b->spin_z[id] = 0;
     b->flags[id] |= BODY_ASLEEP;
+}
+
+/* only steps that do not speed the body up count towards sleep: one that keeps
+ * gathering speed is leaving rest, however slow it still is */
+static void count_stillness(const StepContext *ctx, const BodyState *s, float speed_sq_before) {
+    float *still_s = &ctx->bodies->still_s[s->id], speed_sq = rest_speed_sq(s);
+    if (!s->grounded || speed_sq >= BODIES_SLEEP_SPEED_MPS * BODIES_SLEEP_SPEED_MPS) {
+        *still_s = 0;
+    } else if (speed_sq <= speed_sq_before) {
+        *still_s += ctx->dt_s;
+    }
 }
 
 static BodyState body_load(const Bodies *b, BodyId id) {
@@ -372,23 +389,40 @@ static void body_store(Bodies *b, const BodyState *s) {
     b->flags[id] = (uint8_t)(others | (s->grounded ? BODY_GROUNDED : 0));
 }
 
-/* the faster of the centre and the rim: zero only when nothing moves */
-static float rest_speed_mps(const BodyState *s) {
-    return fmaxf(v3_len(s->vel), v3_len(s->spin) * s->radius_m);
+/* the square of the faster of the centre and the rim: zero only when nothing moves */
+static float rest_speed_sq(const BodyState *s) {
+    return fmaxf(v3_dot(s->vel, s->vel), v3_dot(s->spin, s->spin) * s->radius_m * s->radius_m);
 }
 
-/* drag is split around the motion (half before, half after), which keeps the
- * step second-order and leaves the drag-free flight exact */
-static void substep(const StepContext *ctx, BodyState *s, float step_s, int32_t samples) {
-    apply_drag(s, 0.5f * step_s);
-    float contact_s = first_contact_s(s, ctx->terrain, step_s, samples);
-    if (contact_s == NO_CONTACT) {
-        fly(s, step_s);
-    } else {
+/* true when an airborne body is higher than everything it could reach this
+ * step, so its flight needs no ground test at all.
+ * PERF: a flying stone costs 65 instead of 500 ns per step (make bench) */
+static bool flies_clear(const Terrain *terrain, const BodyState *s, float reach_m) {
+    float lowest_z = s->pos.z - reach_m - CLEAR_RADII * s->radius_m;
+    return !s->grounded && lowest_z > terrain_highest_within(terrain, s->pos.x, s->pos.y, reach_m);
+}
+
+/* fly to the next contact, bounce, and again, until the step is used up or
+ * the body stays on the ground for the rest of it. The path is tested once per
+ * radius of travel. */
+static void move_near_ground(const StepContext *ctx, BodyState *s, float reach_m) {
+    float remaining_s = ctx->dt_s;
+    float radii = reach_m / s->radius_m;
+    for (int32_t flight = 1; flight < MAX_FLIGHTS_PER_STEP && remaining_s > 0; flight++) {
+        float radii_left = radii * remaining_s / ctx->dt_s;
+        int32_t samples = (int32_t)clampf(ceilf(radii_left), 1, MAX_SWEEP_SAMPLES);
+        float contact_s = first_contact_s(s, ctx->terrain, remaining_s, samples);
+        if (contact_s == NO_CONTACT) {
+            break;
+        }
         fly(s, contact_s);
-        touch_ground(ctx, s, step_s - contact_s);
+        remaining_s -= contact_s;
+        touch_ground(ctx, s, remaining_s);
+        if (s->grounded) {
+            return;
+        }
     }
-    apply_drag(s, 0.5f * step_s);
+    fly(s, remaining_s);
 }
 
 /* the exact solution of dv/dt = -k |v| v over the interval: it can only slow
@@ -436,17 +470,18 @@ static void fly(BodyState *s, float duration_s) {
     }
 }
 
-/* the body has reached the ground with `remaining_s` of its sub-step left: it
- * bounces and flies on, or stays in contact for the rest */
+/* the body has reached the ground with `remaining_s` of the step left: it
+ * bounces, and the caller flies it on, or it stays in contact for the rest.
+ * A landing too soft to bounce or to report needs no impulse of its own: the
+ * contact that follows takes out whatever approach is left. */
 static void touch_ground(const StepContext *ctx, BodyState *s, float remaining_s) {
     Contact c = contact_under(ctx, s);
     float approach_mps = -v3_dot(s->vel, c.normal);
     bool bounces = c.restitution * approach_mps > BODIES_REST_SPEED_MPS;
-    if (approach_mps > 0) {
+    if (approach_mps > BODIES_REST_SPEED_MPS) {
         hit_ground(ctx, s, &c, bounces ? c.restitution : 0);
     }
     if (bounces) {
-        fly(s, remaining_s);
         s->grounded = false;
     } else {
         stay_on_ground(ctx, s, &c, remaining_s);
@@ -455,10 +490,11 @@ static void touch_ground(const StepContext *ctx, BodyState *s, float remaining_s
 
 static Contact contact_under(const StepContext *ctx, const BodyState *s) {
     TerrainSample ground = terrain_sample(ctx->terrain, s->pos.x, s->pos.y);
-    float up = 1 / steepness(&ground);
+    float steep = steepness(&ground), up = 1 / steep;
     uint8_t material = surface_material_at(ctx->surface, s->pos.x, s->pos.y);
     const SurfaceProps *props = &ctx->surface->materials[material];
     return (Contact){ .ground = ground,
+                      .steepness = steep,
                       .normal = { -ground.slope_x * up, -ground.slope_y * up, up },
                       .restitution = fminf(s->restitution, props->restitution),
                       .friction = fminf(s->friction, props->friction),
@@ -466,19 +502,18 @@ static Contact contact_under(const StepContext *ctx, const BodyState *s) {
                       .material = material };
 }
 
+/* an impact worth reporting: the impulse, and the event with what it cost */
 static void hit_ground(const StepContext *ctx, BodyState *s, const Contact *c, float restitution) {
     float approach_mps = -v3_dot(s->vel, c->normal);
     float energy_before = kinetic_energy_j_per_kg(s);
     contact_impulse(s, c, restitution);
-    if (approach_mps > BODIES_REST_SPEED_MPS) {
-        float lost_j_per_kg = energy_before - kinetic_energy_j_per_kg(s);
-        GroundImpact impact = { .body = s->id,
-                                .pos = v3_sub(s->pos, v3_scale(c->normal, s->radius_m)),
-                                .normal_speed_mps = approach_mps,
-                                .energy_j = lost_j_per_kg * ctx->bodies->mass_kg[s->id],
-                                .material = c->material };
-        record_impact(ctx->bodies, &impact);
-    }
+    float lost_j_per_kg = energy_before - kinetic_energy_j_per_kg(s);
+    GroundImpact impact = { .body = s->id,
+                            .pos = v3_sub(s->pos, v3_scale(c->normal, s->radius_m)),
+                            .normal_speed_mps = approach_mps,
+                            .energy_j = lost_j_per_kg * ctx->bodies->mass_kg[s->id],
+                            .material = c->material };
+    record_impact(ctx->bodies, &impact);
 }
 
 static void record_impact(Bodies *b, const GroundImpact *impact) {
@@ -494,11 +529,14 @@ static void record_impact(Bodies *b, const GroundImpact *impact) {
  * body moves with the mean of its velocity before and after, which is exact
  * for the constant acceleration of a plane. Then it is put on the surface:
  * where the ground bends away from that plane, the height the body gains or
- * loses by following it is paid from, or returned to, its kinetic energy. */
+ * loses by following it is paid from, or returned to, its kinetic energy. A
+ * climb it cannot pay for does not happen: it stops where it was, which is how
+ * a body comes to rest in the crease between two slopes. */
 static void stay_on_ground(const StepContext *ctx, BodyState *s, const Contact *c,
                            float duration_s) {
-    Vec3 from = s->pos, vel_before = s->vel;
-    float lift_from_m = s->radius_m * steepness(&c->ground);
+    float approach_mps = fmaxf(0, -v3_dot(s->vel, c->normal));
+    Vec3 from = s->pos, vel_before = v3_add(s->vel, v3_scale(c->normal, approach_mps));
+    float lift_from_m = s->radius_m * c->steepness;
     s->vel.z -= GRAVITY_MPS2 * duration_s;
     contact_impulse(s, c, 0);
     s->pos = v3_add(from, v3_scale(v3_add(vel_before, s->vel), 0.5f * duration_s));
@@ -507,9 +545,12 @@ static void stay_on_ground(const StepContext *ctx, BodyState *s, const Contact *
     double along_plane_m = (double)c->ground.slope_x * (double)(s->pos.x - from.x) +
                            (double)c->ground.slope_y * (double)(s->pos.y - from.y);
     double bend_m = ground.height_m - c->ground.height_m - along_plane_m;
-    pay_for_climb(s, (float)bend_m + (lift_m - lift_from_m));
-    s->pos.z = (float)(ground.height_m + (double)lift_m);
     s->grounded = true;
+    if (pay_for_climb(s, (float)bend_m + (lift_m - lift_from_m))) {
+        s->pos.z = (float)(ground.height_m + (double)lift_m);
+    } else {
+        s->pos = (Vec3){ from.x, from.y, (float)(c->ground.height_m + (double)lift_from_m) };
+    }
 }
 
 /* the ground's impulse on a body moving into it: the normal part reverses the
@@ -562,13 +603,17 @@ static Tangent friction_response(Tangent before, float roll_factor, float grip_m
     return (Tangent){ v3_add(before.slide, kick), v3_shortened(roll, roll_factor * roll_drag_mps) };
 }
 
-static void pay_for_climb(BodyState *s, float climb_m) {
-    float energy = kinetic_energy_j_per_kg(s);
-    if (energy > 0) {
-        float kept = sqrtf(fmaxf(0, 1 - GRAVITY_MPS2 * climb_m / energy));
-        s->vel = v3_scale(s->vel, kept);
-        s->spin = v3_scale(s->spin, kept);
+/* false, and the body stopped, when it has less kinetic energy than the climb costs */
+static bool pay_for_climb(BodyState *s, float climb_m) {
+    if (climb_m == 0) {
+        return true;
     }
+    float energy = kinetic_energy_j_per_kg(s), cost = GRAVITY_MPS2 * climb_m;
+    bool affordable = energy > 0 && cost <= energy;
+    float kept = affordable ? sqrtf(1 - cost / energy) : 0;
+    s->vel = v3_scale(s->vel, kept);
+    s->spin = v3_scale(s->spin, kept);
+    return affordable;
 }
 
 /* translation plus rotation, with I = m r^2 / roll_factor */

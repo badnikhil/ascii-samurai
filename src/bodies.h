@@ -7,9 +7,9 @@
  * Flight is integrated exactly (a parabola under constant gravity, any step
  * length); drag is applied as its exact solution over each half step, so it is
  * stable for any drag and any step. Contact has no springs and so no stiffness
- * limit. A body moves at most its radius between ground tests: up to
- * BODIES_MAX_SUBSTEPS sub-steps per step, and past that its path is sampled
- * every radius, so speed alone never carries it through the ground.
+ * limit. A body near the ground has its path tested every radius of travel (at
+ * most 64 times a step) and each impact is placed at the time the path crosses
+ * the ground, so a bounce is never found late and no body ends a step under it.
  *
  * State is one flat array per field; other modules may read the arrays and
  * change a body only through the functions below. */
@@ -25,7 +25,6 @@
 
 #define BODIES_DEFAULT_CAPACITY 1024
 #define BODIES_IMPACT_CAPACITY 256
-#define BODIES_MAX_SUBSTEPS 8
 #define BODIES_AIR_DENSITY_KGM3 1.225f /* sea level, 15 C */
 #define BODIES_REST_SPEED_MPS 0.33f    /* a rebound slower than this is not a bounce */
 #define BODIES_SLEEP_SPEED_MPS 0.05f
@@ -82,7 +81,7 @@ typedef struct {
     float *drag_per_m;  /* 0.5 * air density * drag area / mass: deceleration = this * speed^2 */
     float *roll_factor; /* m r^2 / I: 2.5 for a solid sphere, 0 for a capsule */
     float *restitution, *friction;
-    float *still_s; /* how long the body has been at rest, towards sleep */
+    float *still_s; /* time at rest so far, towards sleep */
     /* read by impacts, views and other modules */
     float *mass_kg, *height_m;
     int32_t *owner;

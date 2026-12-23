@@ -32,6 +32,7 @@
 #define BOWL_PERIOD_TOLERANCE 0.01
 #define BOWL_ENERGY_LOSS_TOLERANCE 1e-2 /* each 1 m facet edge is a small inelastic kink */
 #define BOWL_ENERGY_GAIN_TOLERANCE 1e-5
+#define ROUGHNESS_M 1.5f  /* random heights a metre apart: slopes to 56 degrees */
 #define CLIFF_EDGE_X_M 30 /* the top ends here; the face reaches the bottom 1 m further east */
 #define CLIFF_HEIGHT_M 2.0f
 
@@ -65,6 +66,7 @@ static int32_t test_a_ball_holds_on_a_slope_below_its_rolling_resistance(void);
 static int32_t test_a_spinning_ball_lands_rolling(void);
 static int32_t test_energy_never_increases_on_the_ground(void);
 static int32_t test_a_fast_body_does_not_go_through_the_ground(void);
+static int32_t test_stones_on_rough_ground_come_to_rest(void);
 static int32_t test_a_jump_needs_the_ground(void);
 static int32_t test_a_body_leaves_the_ground_at_an_edge(void);
 static int32_t test_a_slider_in_a_bowl_keeps_its_period_and_energy(void);
@@ -89,7 +91,8 @@ int32_t test_bodies_contact_run(void) {
            test_rolling_resistance_stops_a_ball_in_its_distance() +
            test_a_ball_holds_on_a_slope_below_its_rolling_resistance() +
            test_a_spinning_ball_lands_rolling() + test_energy_never_increases_on_the_ground() +
-           test_a_fast_body_does_not_go_through_the_ground() + test_a_jump_needs_the_ground() +
+           test_a_fast_body_does_not_go_through_the_ground() +
+           test_stones_on_rough_ground_come_to_rest() + test_a_jump_needs_the_ground() +
            test_a_body_leaves_the_ground_at_an_edge() +
            test_a_slider_in_a_bowl_keeps_its_period_and_energy() +
            test_a_sphere_rolls_the_same_high_up();
@@ -427,6 +430,30 @@ static int32_t test_a_fast_body_does_not_go_through_the_ground(void) {
           "a stone at 60 and at 300 m/s (33 and 167 radii per step) never ends a step underground");
     printf("  bodies: stones at 60 and 300 m/s: deepest below the surface %.1e m\n",
            (double)deepest_m);
+    fixture_close(&f);
+    return failures;
+}
+
+/* in a crease or a pit the ground under the body changes slope with every
+ * millimetre, which must not feed it energy */
+static int32_t test_stones_on_rough_ground_come_to_rest(void) {
+    int32_t failures = 0;
+    BodiesFixture f;
+    if (!fixture_open(&f, TURF, BODIES_AIR_DENSITY_KGM3)) {
+        return 1;
+    }
+    Rng rng;
+    rng_seed(&rng, 7);
+    for (int32_t i = 0; i < TERRAIN_W * TERRAIN_H; i++) {
+        f.ground.height[i] = ROUGHNESS_M * rng_unit(&rng);
+    }
+    for (int32_t i = 0; i < FIXTURE_CAPACITY; i++) {
+        Vec3 from = { 10 + 100 * rng_unit(&rng), 10 + 100 * rng_unit(&rng), 2 * ROUGHNESS_M };
+        BodySpawn stone = body_spawn_sphere(from, STONE_RADIUS_M, STONE_MASS_KG);
+        bodies_add(&f.bodies, &stone);
+    }
+    fixture_run(&f, 30 * FIXTURE_HZ);
+    CHECK(f.bodies.awake_count == 0, "64 stones dropped on 1.5 m bumps all sleep within 30 s");
     fixture_close(&f);
     return failures;
 }
