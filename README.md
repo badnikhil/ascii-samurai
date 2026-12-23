@@ -58,33 +58,6 @@ screen, and S is towards you.
 
 A tap acts once and a held key does not repeat, at any display rate.
 
-### Debug keys
-
-They work only when the game was started with `--debug`; otherwise they are not bound at all. The F1 panel
-shows the scene, the date, the clock and how high the sun and the moon stand, and lists the keys.
-
-| Key | Action | `settings.cfg` name |
-|---|---|---|
-| P | pause, go on | `debug_pause` |
-| . | while paused: one step (1/60 s) | `debug_step` |
-| , | slow motion, a tenth of the speed, on / off | `debug_slow` |
-| [ ] | an hour back / forward | `debug_hour_back` `debug_hour_forward` |
-| - = | a day back / forward | `debug_day_back` `debug_day_forward` |
-| T | time scale of the calendar: 60 (default) -> 600 -> 1 -> 60 | `debug_time_scale` |
-| F5 to F8 | go to the scene's four places | `debug_place_1` to `debug_place_4` |
-| 1 to 4 | the scene's own keys, if it has any | `debug_scene_1` to `debug_scene_4` |
-
-The hour, day, time scale, place and scene keys also work while paused: each press then runs one step. They
-are part of a recording (`--record`), so a played run makes the same jumps, also without `--debug`.
-
-### Adding a scene
-
-1. `src/scene_<name>.c` defines `const SceneDef scene_<name>` (see `src/scene_core.c`; the fields are explained
-   in `src/scene_list.h`).
-2. One row, `SCENE(<name>) \`, in `src/scene_list.c`, directly under the slot of the system it shows.
-
-The Makefile finds the file, and `make test` runs every scene in the list.
-
 To rebind, add `key_<name>=<key>[,<key>...]` lines to `settings.cfg`, for example `key_jump=j,pad_a`.
 The listed keys replace the action's keys, a key taken from another action leaves that action without
 it, and `none` leaves an action without keys. A key line that cannot be read prints a warning with its
@@ -94,6 +67,35 @@ lctrl rctrl lalt ralt up down left right comma period slash semicolon quote lbra
 equals backslash grave`, and on a gamepad `pad_a pad_b pad_x pad_y pad_back pad_start pad_lstick
 pad_rstick pad_lshoulder pad_rshoulder pad_up pad_down pad_left pad_right pad_ltrigger pad_rtrigger`.
 `pad_deadzone=0.24` is the part of the stick's travel that reads as centred (0 to 0.9).
+
+### Debug keys
+
+They work only when the game was started with `--debug`; otherwise they are not bound at all. The F1 panel
+shows the scene, the clock, the day of the year and how high the sun and the moon stand, and lists the keys.
+A game key that you bind to a debug action (`key_debug_pause=w`) does nothing in a game without `--debug`.
+
+| Key | Action | `settings.cfg` name |
+|---|---|---|
+| P | pause, go on | `debug_pause` |
+| . | while paused: one step (1/60 s) | `debug_step` |
+| , | slow motion, a tenth of the speed, on / off | `debug_slow` |
+| [ ] | an hour back / forward | `debug_hour_back` `debug_hour_forward` |
+| - = | a day back / forward | `debug_day_back` `debug_day_forward` |
+| T | time scale of the calendar: 60 (default) -> 600 -> 1 -> 60 | `debug_time_scale` |
+| F5 to F8 | go to the scene's places, as many as it has | `debug_place_1` to `debug_place_4` |
+| 1 to 4 | the scene's own keys, if it has any | `debug_scene_1` to `debug_scene_4` |
+
+The hour, day, time scale, place and scene keys also work while paused: each press then runs one step. They
+are part of a recording (`--record`), so a played run makes the same jumps, also without `--debug`. While the pause
+menu is open no debug key works. A scene may begin on a day and hour of its own; `--start DAY:HOUR` wins over it.
+
+### Adding a scene
+
+1. `src/scene_<name>.c` defines `const SceneDef scene_<name>` (see `src/scene_core.c`; the fields are explained
+   in `src/scene_list.h`).
+2. One row, `SCENE(<name>) \`, in `src/scene_list.c`, directly under the slot of the system it shows.
+
+The Makefile finds the file and stops if a scene has no row; `make test` runs every scene in the list.
 
 ## Pause menu
 

@@ -24,28 +24,19 @@ static const Vec2 HILL_CENTRE_M = { 64.0f, 64.0f };
 static const Vec2 SCRIPT_DIRECTION[4] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
 
 static void setup(Sim *sim);
-static void script(Input *in, uint32_t step);
 
 const SceneDef scene_core = {
     .name = "core",
     .summary = "level ground with one hill, three things to walk behind",
     .setup = setup,
-    .script = script,
+    .script = scene_core_walk,
     .places = { { "start", { START_X_M, START_Y_M } },
                 { "hill top", { 64, 64 } },
                 { "south-west edge", { 2, 2 } },
                 { "north-east edge", { 125, 125 } } },
 };
 
-static void setup(Sim *sim) {
-    terrain_add_hill(&sim->terrain, HILL_CENTRE_M, HILL_HEIGHT_M, HILL_RADIUS_M);
-    for (int32_t i = 0; i < PROP_COUNT; i++) {
-        Vec3 at = { START_X_M + PROPS[i].offset.x, START_Y_M + PROPS[i].offset.y, 0 };
-        world_add_entity(&sim->world, at, PROPS[i].radius_m, PROPS[i].height_m);
-    }
-}
-
-static void script(Input *in, uint32_t step) {
+void scene_core_walk(Input *in, uint32_t step) {
     int32_t leg = (int32_t)(step / SCRIPT_LEG_STEPS) % 4;
     *in = input_neutral();
     in->move = SCRIPT_DIRECTION[leg];
@@ -53,4 +44,12 @@ static void script(Input *in, uint32_t step) {
     in->held[ACT_RUN] = (leg & 1) != 0;
     in->pressed[ACT_JUMP] = step % SCRIPT_JUMP_EVERY_STEPS == 0;
     in->held[ACT_JUMP] = in->pressed[ACT_JUMP];
+}
+
+static void setup(Sim *sim) {
+    terrain_add_hill(&sim->terrain, HILL_CENTRE_M, HILL_HEIGHT_M, HILL_RADIUS_M);
+    for (int32_t i = 0; i < PROP_COUNT; i++) {
+        Vec3 at = { START_X_M + PROPS[i].offset.x, START_Y_M + PROPS[i].offset.y, 0 };
+        world_add_entity(&sim->world, at, PROPS[i].radius_m, PROPS[i].height_m);
+    }
 }

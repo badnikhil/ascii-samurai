@@ -5,7 +5,7 @@
 /* 95 % of the way after three time constants: 20 s into the dark, 1 s into the light */
 #define DARK_ADAPTATION_TAU_S (20.0f / 3)
 #define LIGHT_ADAPTATION_TAU_S (1.0f / 3)
-#define UNADAPTED_POWER 0.5f    /* the part of a change in light that the pupil does not make up */
+#define UNADAPTED_POWER 0.5f /* the part of a change in light that the pupil does not make up */
 #define UNADAPTED_GAIN_MAX 4.0f /* dazzled, not a white screen, when midnight jumps to noon */
 
 /* Exposure (linear light on the screen per unit of albedo) against lux for an adapted eye: a

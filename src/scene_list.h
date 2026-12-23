@@ -34,6 +34,10 @@ typedef struct {
     const char *key_names[SCENE_KEYS]; /* what each key does; NULL: nothing */
 } SceneDef;
 
+/* the script of scene core, for any scene with 12 m of free ground east and 24 m north of its
+ * start: a square, walked and run in turn, with a jump every 1.5 s */
+void scene_core_walk(Input *in, uint32_t step);
+
 int32_t scene_count(void);
 const SceneDef *scene_at(int32_t index);      /* 0..scene_count()-1; 0 is the default scene */
 const SceneDef *scene_find(const char *name); /* NULL when there is none */

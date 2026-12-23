@@ -5,10 +5,12 @@
 /* One row per scene: SCENE(wind) stands for `const SceneDef scene_wind` in src/scene_wind.c. A
  * scene goes directly under the slot of the system it shows, the slots of sim.h, so that two
  * branches that show different systems merge without touching each other. The slot comments
- * stay, also when a slot is filled. */
+ * stay, also when a slot is filled, and every line keeps its backslash; the comment after the
+ * last one ends the list. */
 /* clang-format off */
 #define SCENES(SCENE) \
     SCENE(core) \
+    SCENE(flat) \
     /*  0 terrain */ \
     /*  1 clock and calendar */ \
     /*  2 sky */ \
@@ -25,8 +27,8 @@
     /* 13 objects */ \
     /* 14 particles */ \
     /* 15 light sources */ \
-    /* 16 camera, views */
-/* clang-format on */
+    /* 16 camera, views */ \
+    /* clang-format on */
 
 #define DECLARE_SCENE(id) extern const SceneDef scene_##id;
 SCENES(DECLARE_SCENE)

@@ -26,9 +26,7 @@ TEST(every_scene_fills_in_what_the_key_legend_and_the_list_print) {
     for (int32_t i = 0; i < scene_count(); i++) {
         const SceneDef *def = scene_at(i);
         CHECK(def->summary != NULL);
-        for (int32_t place = 0; place < SCENE_PLACES; place++) {
-            CHECK(def->places[place].name != NULL);
-        }
+        CHECK(def->places[0].name != NULL); /* the start */
         for (int32_t key = 0; key < SCENE_KEYS; key++) {
             CHECK(!def->key_names[key] || def->on_key);
         }
