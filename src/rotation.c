@@ -2,32 +2,21 @@
 
 #include <math.h>
 
-/* Below 1e-3 rad, sin(a)/a and (1 - cos(a))/a^2 switch to two-term Taylor polynomials to avoid
- * 0/0 and cosf cancellation near 1. */
-#define TINY_ANGLE_SQ 1e-6f
-#define SIN_SERIES_DIV 6.0f
-#define COS_SERIES_DIV 24.0f
-/* Beyond 2*pi/3 (2*cos < -1), the antisymmetric part of R shrinks towards zero and loses digits,
+/* Beyond a third of a turn the antisymmetric part of the matrix goes to zero and loses digits,
  * so the axis is extracted from the symmetric part instead. */
 #define NEAR_PI_TWO_COS (-1.0f)
 
 static Vec3 symmetric_axis(const BodyAxes *from, const BodyAxes *to, float cos_theta, Vec3 anti);
 
 Vec3 rotation_apply(Vec3 rotation, Vec3 v) {
-    float angle_sq = vec3_dot(rotation, rotation);
+    const float angle_sq = vec3_dot(rotation, rotation);
     if (angle_sq == 0.0f) {
         return v;
     }
-    float k_cross, k_double;
-    if (angle_sq < TINY_ANGLE_SQ) {
-        k_cross = 1.0f - angle_sq / SIN_SERIES_DIV;
-        k_double = 0.5f - angle_sq / COS_SERIES_DIV;
-    } else {
-        float angle = sqrtf(angle_sq);
-        float half_sin = sinf(0.5f * angle);
-        k_cross = sinf(angle) / angle;
-        k_double = 2.0f * half_sin * half_sin / angle_sq;
-    }
+    const float angle = sqrtf(angle_sq);
+    const float half_sin = sinf(0.5f * angle); /* 1 - cos would lose its digits at small angles */
+    const float k_cross = sinf(angle) / angle;
+    const float k_double = 2.0f * half_sin * half_sin / angle_sq;
     Vec3 cross = vec3_cross(rotation, v);
     Vec3 double_cross = vec3_cross(rotation, cross);
     return vec3_add(v, vec3_add(vec3_scale(cross, k_cross), vec3_scale(double_cross, k_double)));
