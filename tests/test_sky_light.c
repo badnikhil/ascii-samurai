@@ -183,6 +183,12 @@ TEST(open_sky_has_the_light_of_before_to_the_last_bit) {
     CHECK_NEAR(sky_light_open_part(&light), 1.0, 0.0);
 }
 
+TEST(clouds_take_the_moon_like_the_sun) {
+    const SkyLight clear = moonlit(50, 0), half = sky_light_under_clouds(&clear, 0.5f);
+    CHECK_NEAR(half.moon_lux / clear.moon_lux, 0.697, 0.002);
+    CHECK_NEAR(sky_light_under_clouds(&clear, 1).moon_lux, 0.0, 0.0);
+}
+
 /* grey instead of blue at noon; no shadow is left */
 TEST(covered_sky_is_grey) {
     const SkyLight clear = moonless(78), covered = sky_light_under_clouds(&clear, 1);
