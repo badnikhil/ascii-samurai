@@ -481,6 +481,7 @@ static bool parse_menu_screen(const char *name, MenuScreen *out_screen) {
 static void usage(void) {
     fprintf(stderr,
             "usage: game [--windowed] [--hud off|compact|full] [--view topdown|side] [--seed N]\n"
+            "            [--debug]   short for --hud full\n"
             "            [--headless --frames N --dump <frame>:<still.ppm> ...]\n"
             "            [--menu main|settings]   start with the pause menu open (for stills)\n"
             "            [--almanac DAY]   the sun and the moon through day 1..365 as a table\n"
