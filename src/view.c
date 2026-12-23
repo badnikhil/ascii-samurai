@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "fnv.h"
 #include "sim.h"
 #include "view_side.h"
 #include "view_topdown.h"
@@ -35,6 +36,7 @@ static CellRect box_of_ink(const Grid *g);
 static void clear_box(Grid *g, CellRect box);
 static void lay_hero_over_figures(ViewOut *out, CellPos offset);
 static void hide_hero_behind_world(ViewOut *out, CellPos offset);
+static uint32_t air_hash(const SkyAir *air);
 static void resolve_row(Grid world, Grid fine, int32_t row);
 static inline void clear_hidden_fine_cells(Grid fine, CellPos first, float limit_m);
 static inline void clear_cell(Grid g, int32_t i);
@@ -138,7 +140,20 @@ ViewFrame view_frame_gliding(ViewKind kind, const ViewScene *scene, const Camera
 
 uint32_t view_out_hash(const ViewOut *out) {
     return grid_hash(&out->world) ^ (grid_hash(&out->fine) * 31u) ^ (grid_hash(&out->hero) * 961u) ^
-           (grid_hash(&out->sky) * 29791u);
+           (grid_hash(&out->sky) * 29791u) ^ (air_hash(&out->air) * 923521u);
+}
+
+static uint32_t air_hash(const SkyAir *air) {
+    if (air->horizon == 0) {
+        return 0; /* the rest is of an earlier frame */
+    }
+    uint32_t h = fnv1a_bytes(FNV1A_OFFSET_BASIS, air->light, sizeof air->light);
+    h = fnv1a_bytes(h, air->patches, sizeof air->patches);
+    h = fnv1a_bytes(h, air->far_land, sizeof air->far_land);
+    h = fnv1a_bytes(h, air->patch_at, sizeof air->patch_at);
+    h = fnv1a_bytes(h, &air->horizon, sizeof air->horizon);
+    h = fnv1a_bytes(h, &air->grain, sizeof air->grain);
+    return fnv1a_bytes(h, &air->sea, sizeof air->sea);
 }
 
 ViewFrame view_hero_frame(const ViewFrame *frame) {
@@ -159,6 +174,7 @@ static void draw_frame(ViewKind kind, const ViewScene *scene, const ViewFrame *f
     grid_clear(&out->fine);
     clear_box(&out->hero, out->hero_ink);
     grid_clear(&out->sky);
+    out->air.horizon = 0;
     VIEWS[kind].draw(scene, frame, out);
     view_resolve_occlusion(out);
 }

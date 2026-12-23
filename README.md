@@ -10,10 +10,10 @@ in SI world space (x east, y north, z up, metres, 60 Hz fixed step, seeded). Two
 state: an oblique top-down view and a side view, switched at runtime. One OpenGL 4.3 core pass stamps the
 glyphs from pre-baked 1-bit DejaVu Sans Mono Bold atlases; the CPU never writes pixels in the window path.
 
-The simulation has one root (`src/sim.c`): it owns the state of every system (clock, terrain, bodies) and
-steps them in one fixed order. Physics always integrates real seconds; the calendar runs 60 times faster
-(one game day in 24 real minutes) from 06:00 on the summer solstice through all four seasons. The sim knows
-no view, so its state hash is the same in both views and at every zoom.
+The simulation has one root (`src/sim.c`): it owns the state of every system (clock, terrain, wind, grass,
+bodies, what is solid, stars) and steps them in one fixed order. Physics always integrates real seconds; the
+calendar runs 60 times faster (one game day in 24 real minutes) from 06:00 on the summer solstice through all
+four seasons. The sim knows no view, so its state hash is the same in both views and at every zoom.
 
 ## Build and run
 
@@ -115,7 +115,7 @@ on the screen at any display rate. The camera is no part of the simulation.
 ## The island
 
 The game starts in the scene `island`: one main island about 1 km across, with a few islets she cannot reach, made
-from the seed at the start in about half a second. The same seed gives the same island to the last bit; `--seed N`
+from the seed at the start in about a second, grass included. The same seed gives the same island to the last bit; `--seed N`
 or `seed=N` in `settings.cfg` gives another one. A ridge about 50 m high (38 to 58 m, depending on the seed) runs from
 west to east, rivers have cut valleys down to the sea on both sides, and in the south a plain opens on a bay: she
 starts there. She wades into the sea up to her chest and slides along deeper water. The map (M) draws the larger
@@ -131,6 +131,13 @@ on steep slopes, pebbles in stream beds. `src/ground_palette.c` has the colours 
 `src/ground_look.c` the patterns (crumbs, ripples, cracks, height lines, waves, and the soil in the cut of the side
 view), and `src/terrain_draw_topdown.c` and `src/terrain_draw_side.c` put them on the picture. A pattern belongs to a
 place in the world, so `src/ground_sheet.c` keeps it from frame to frame and only works out what comes into sight.
+
+## Grass, wind and solid things
+
+Grass grows on plains and gentle slopes, not on beaches or rock (`src/grass.h`); a field of gusts drifts over the land
+(`src/wind.h`). Posts, walls and rocks are colliders (`src/colliders.h`): she walks around them, and stones bounce off
+them, off her and off each other, and pile up (`src/bodies.h`). `--scene meadow`, `--scene windtunnel` and
+`--scene pins` show one each; with `--debug` their keys 1 to 4 do something, and F1 hides the panel.
 
 ## Pause menu
 
@@ -226,6 +233,23 @@ meteor falls. Stars are drawn into a grid of their own that does not scroll, pla
 
     ./game --scene sky --view side            # dusk without a moon: the first star within ten seconds
     ./game --scene sky --view side --debug    # keys 1 to 4: dusk, midnight, full moon, winter; T turns the sky faster
+
+## The sky
+
+The side view shows the sky of the hour: deep blue above and pale at the horizon by day, warm round a low sun,
+and after sunset the shadow of the earth climbing opposite, with a rosy belt over it. The sun has its glow, the
+moon its phase, lit on the side of the sun, its dark plains, and the light of the earth on the dark part while it
+is thin. Both are drawn about ten times their real size, or no phase could be read. The rest of the
+island stands on the horizon as a dim outline, seen from her eyes (`src/far_land.c`), with the sea beyond it.
+
+The view looks north, but the sun and the moon stand in the south at their highest. The southern half of the sky
+is therefore folded over onto the northern one: they rise on the right, climb as high as they do in the world and
+set on the left, high in June and low in December. `src/sky_dome.c` holds the colours, `src/sky_draw.c` the sun
+and the moon, `src/sky_air.h` what the renderer gets.
+
+    ./game --view side --start 172:4.5     # the glow before sunrise
+    ./game --view side --start 175:18.5    # sunset with a thin moon, then stars
+    ./game --view side --start 187:20      # the full moon comes up
 
 ## Settings file
 

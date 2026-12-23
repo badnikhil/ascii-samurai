@@ -4,6 +4,7 @@
 
 #include "sim.h"
 #include "view.h"
+#include "view_grounds.h"
 
 #define SEED 1
 #define SCREEN_COLS 40
@@ -107,7 +108,11 @@ TEST_F(Stage, side_ground_fills_every_cell_from_the_surface_down) {
     const Grid *world = &fixture->out.world;
     int32_t ground_row = surface_row(world, 0);
     CHECK(ground_row > 0 && ground_row < world->rows);
-    CHECK_INT(inked_cells(world), world->cols * (world->rows - ground_row));
+    int32_t filled = 0;
+    for (int32_t i = 0; i < world->cols * world->rows; i++) {
+        filled += world->cells[i].glyph != GLYPH_NONE;
+    }
+    CHECK_INT(filled, world->cols * (world->rows - ground_row));
     for (int32_t col = 0; col < world->cols; col++) {
         CHECK_INT(surface_row(world, col), ground_row);
     }
@@ -150,7 +155,8 @@ TEST_F(Stage, side_picture_is_seen_from_the_camera_half_way_between_two_steps) {
     draw(fixture, VIEW_SIDE, 0.5f);
     CellBox box = inked_box(&fixture->out.fine);
     CHECK_INT(box.left, (20 - 4) * 2 - 5);
-    CHECK_INT(box.bottom, (15 + 2) * 2 - 1);
+    /* the line of the ground is in its last row: the cut lies a metre nearer */
+    CHECK_INT(box.bottom, (15 + 2) * 2 - 2);
 }
 
 TEST_F(Stage, scroll_is_the_part_of_a_cell_the_camera_is_past_the_grid) {
@@ -281,11 +287,13 @@ static void draw(Stage *stage, ViewKind kind, float alpha) {
     view_draw(kind, &scene, &stage->out);
 }
 
+/* of the figures */
 static CellBox inked_box(const Grid *grid) {
     CellBox box = { grid->cols, -1, grid->rows, -1, 0 };
     for (int32_t row = 0; row < grid->rows; row++) {
         for (int32_t col = 0; col < grid->cols; col++) {
-            if (grid->cells[col + row * grid->cols].glyph == GLYPH_NONE) {
+            const uint8_t glyph = grid->cells[col + row * grid->cols].glyph;
+            if (glyph == GLYPH_NONE || is_ground_on_figure_grid(glyph)) {
                 continue;
             }
             box.left = col < box.left ? col : box.left;

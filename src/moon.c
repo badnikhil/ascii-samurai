@@ -23,12 +23,6 @@
 #define PHASE_DIMMING_MAG_PER_DEG 0.026f
 #define PHASE_DIMMING_MAG_PER_DEG4 4.0e-9f
 #define FLUX_LOG10_PER_MAG -0.4f
-/* Clear-sky loss of direct light per air mass (IES daylight availability, 1984) and the relative
- * air mass of Kasten and Young (1989): 1 at the zenith, 38 at the horizon. */
-#define CLEAR_SKY_EXTINCTION_PER_AIR_MASS 0.21f
-#define AIR_MASS_HORIZON_TERM 0.50572f
-#define AIR_MASS_ALTITUDE_OFFSET_DEG 6.07995f
-#define AIR_MASS_EXPONENT -1.6364f
 
 /* Rise, culmination and set search: the moon stays up, down, east or west for hours, so a
  * coarse scan cannot step over a pair of crossings; a lunar day is 1.035 days, so the scan
@@ -130,10 +124,7 @@ static float phase_dimming(float phase_angle_rad) {
 
 static float clear_sky_transmission(float altitude_rad) {
     const float altitude_deg = altitude_rad * (float)DEG_PER_RAD;
-    const float horizon_term = AIR_MASS_HORIZON_TERM *
-                               powf(altitude_deg + AIR_MASS_ALTITUDE_OFFSET_DEG, AIR_MASS_EXPONENT);
-    const float air_mass = 1.0f / (sinf(altitude_rad) + horizon_term);
-    return expf(-CLEAR_SKY_EXTINCTION_PER_AIR_MASS * air_mass);
+    return expf(-CLEAR_SKY_EXTINCTION_PER_AIR_MASS * celestial_air_mass(altitude_deg));
 }
 
 static double next_climb_through_zero(double from_day, double latitude_rad, Climb climb) {

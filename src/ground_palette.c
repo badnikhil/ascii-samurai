@@ -112,7 +112,7 @@ static const Mark BEHIND[BEHIND_MARKS] = {
     [BEHIND_CREST] = { '_', 6, 1 },
     [BEHIND_EDGE] = { '_', 1, 1 },
 };
-static const Rgbf AIR = { 0.0085f, 0.0110f, 0.0165f }; /* about the clear sky's, see eye.c */
+static const Rgbf AIR = { 0.0115f, 0.0150f, 0.0200f }; /* about the clear sky low down */
 
 static FlaggedCell cell_on_paper(Rgbf paper, Mark mark);
 static uint8_t srgb(float linear);

@@ -123,7 +123,7 @@ TEST(small_picture_gets_the_small_overlay_cells) {
     free(app);
 }
 
-TEST(printed_hash_covers_every_grid_of_the_picture) {
+TEST(printed_hash_covers_every_grid_of_the_picture_and_the_air) {
     ViewOut out;
     REQUIRE(view_out_init(&out, 4, 4));
     Grid *grids[] = { &out.world, &out.fine, &out.hero, &out.sky };
@@ -133,6 +133,30 @@ TEST(printed_hash_covers_every_grid_of_the_picture) {
         CHECK(view_out_hash(&out) != before);
         before = view_out_hash(&out);
     }
+    out.air.light[3][4].g = 1; /* no sky in this view yet: nobody sees it */
+    CHECK(view_out_hash(&out) == before);
+    out.air.horizon = 0.7f;
+    before = view_out_hash(&out);
+    out.air.light[3][4].g = 2;
+    CHECK(view_out_hash(&out) != before);
+    before = view_out_hash(&out);
+    out.air.patches[1][2].b = 1;
+    CHECK(view_out_hash(&out) != before);
+    before = view_out_hash(&out);
+    out.air.patch_at[SKY_PATCH_MOON].x = 1;
+    CHECK(view_out_hash(&out) != before);
+    before = view_out_hash(&out);
+    out.air.far_land[7].r = 0.5f;
+    CHECK(view_out_hash(&out) != before);
+    before = view_out_hash(&out);
+    out.air.horizon = 0.6f;
+    CHECK(view_out_hash(&out) != before);
+    before = view_out_hash(&out);
+    out.air.grain = 0.5f;
+    CHECK(view_out_hash(&out) != before);
+    before = view_out_hash(&out);
+    out.air.sea = true;
+    CHECK(view_out_hash(&out) != before);
     view_out_free(&out);
 }
 

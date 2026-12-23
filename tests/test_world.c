@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "clock.h"
+#include "hash.h"
 #include "physics_constants.h"
 #include "world.h"
 
@@ -39,6 +40,9 @@ static Entity *add_marker(World *world, Vec3 at);
 static void step_times(Ground *ground, int32_t steps);
 static void stand(Ground *ground, Shape shape);
 static float walk_with(Ground *ground, Entity *walker, Vec2 way, int32_t steps);
+static void lay_uneven_beach(Terrain *terrain, uint32_t seed);
+static bool is_well_on_map(const Entity *e);
+static bool has_open_way(const Terrain *terrain, const Entity *e, Vec2 way);
 static int32_t steps_to_fall(float height_m);
 static bool hash_moved(const World *world, uint32_t *last_hash);
 static void raise_west_of(Terrain *terrain, int32_t x_m, float height_m);
@@ -439,6 +443,45 @@ TEST_F(Ground, a_walker_leaves_what_was_put_on_her) {
     CHECK_NEAR(walker->pos.x, 13 + 0.2f + RADIUS_M, EPS_M);
 }
 
+/* Five uneven beds that fall to the east by 0.25 m per metre, give or take half of that from post
+ * to post: north and south along the line of 1.1 m of water, and 10 and 30 degrees out of it, at a
+ * walk and a run. She may stand only where no way within 75 degrees of hers is open, she is never
+ * deeper than she wades, and never goes farther in a step than she walks. */
+TEST_F(Ground, a_walk_along_deep_water_does_not_end_before_the_shore_does) {
+    const float outwards_deg[] = { 0, 10, 30 }, speeds_mps[] = { WALK_MPS, RUN_MPS };
+    int32_t walks = 0, stops = 0;
+    float deepest_m = 0, farthest = 0;
+    for (uint32_t seed = 1; seed <= 5; seed++) {
+        lay_uneven_beach(&fixture->terrain, seed);
+        for (int32_t i = 0; i < 2 * 3 * 2 * 6; i++) {
+            const float side = i % 2 ? 1 : -1, speed_mps = speeds_mps[i / 6 % 2];
+            const float angle = outwards_deg[i / 2 % 3] * PI_F / 180;
+            const Vec2 way = { sinf(angle), side * cosf(angle) };
+            const float start_y = side > 0 ? 2 + (float)(i / 12) : 17 - (float)(i / 12);
+            fixture->world.nents = 0;
+            Entity *walker = add_marker(&fixture->world, (Vec3){ 9, start_y, 0 });
+            while (is_well_on_map(walker)) {
+                entity_set_walk(walker, way, speed_mps);
+                step_times(fixture, 1);
+                const float went_m =
+                    hypotf(walker->pos.x - walker->prev.x, walker->pos.y - walker->prev.y);
+                const float bed_m = terrain_height(&fixture->terrain, walker->pos.x, walker->pos.y);
+                deepest_m = fmaxf(deepest_m, -bed_m - ENTITY_WADE_DEPTH_M);
+                farthest = fmaxf(farthest, went_m / (speed_mps * SIM_DT_S));
+                if (went_m < 0.02f * speed_mps * SIM_DT_S) {
+                    stops += has_open_way(&fixture->terrain, walker, way);
+                    break;
+                }
+            }
+            walks++;
+        }
+    }
+    CHECK_INT(walks, 360);
+    CHECK_INT(stops, 0);
+    CHECK(deepest_m < 0.015f);
+    CHECK_NEAR(farthest, 1, 4e-3); /* 0.1 % and 0.1 mm of 50 */
+}
+
 /* an animal is no entity of the World: it keeps its own and steps it */
 TEST_F(Ground, an_entity_of_ones_own_walks_around_posts_too) {
     stand(fixture, shape_post((Vec3){ 13, FLAT_Y_M, 0 }, 0.15f, 2));
@@ -508,6 +551,34 @@ static float walk_with(Ground *ground, Entity *walker, Vec2 way, int32_t steps) 
         nearest_m = fminf(nearest_m, at.gap_m - walker->radius_m);
     }
     return nearest_m;
+}
+
+/* the sea begins at about x = 5, and is 1.1 m deep at about x = 9.4 */
+static void lay_uneven_beach(Terrain *terrain, uint32_t seed) {
+    for (int32_t i = 0; i < POSTS_X * POSTS_Y; i++) {
+        const int32_t x = i % POSTS_X, y = i / POSTS_X;
+        const float uneven_m = 0.125f * (2 * hash_unit(x, y, seed) - 1);
+        terrain->height[i] = 0.25f * (5 - (float)x) + uneven_m;
+    }
+    terrain->sea_level_m = 0;
+}
+
+static bool is_well_on_map(const Entity *e) {
+    return e->pos.x > 1 && e->pos.x < POSTS_X - 2 && e->pos.y > 1 && e->pos.y < POSTS_Y - 2;
+}
+
+/* 2 and 10 cm on, at most 75 degrees off her way, the water is no deeper than she wades */
+static bool has_open_way(const Terrain *terrain, const Entity *e, Vec2 way) {
+    for (int32_t off_deg = -75; off_deg <= 75; off_deg += 5) {
+        const Vec2 to = vec2_rot(way, (float)off_deg * PI_F / 180);
+        const float near_m =
+            terrain_height(terrain, e->pos.x + 0.02f * to.x, e->pos.y + 0.02f * to.y);
+        const float far_m = terrain_height(terrain, e->pos.x + 0.1f * to.x, e->pos.y + 0.1f * to.y);
+        if (fminf(near_m, far_m) >= -ENTITY_WADE_DEPTH_M) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static int32_t steps_to_fall(float height_m) {

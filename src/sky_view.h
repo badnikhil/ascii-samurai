@@ -31,6 +31,14 @@ static inline ScreenPos sky_project(SkyFrame sky, Vec3 toward, float depth_m) {
                         sky.row - toward.z * cols_per_metre / CELL_ASPECT, depth_m };
 }
 
+/* the way back from sky_project */
+static inline Vec3 sky_direction_at(SkyFrame sky, ScreenPos at) {
+    const float right = (at.col - sky.col) / sky.cols_per_unit;
+    const float up = (sky.row - at.row) * CELL_ASPECT / sky.cols_per_unit;
+    const float north = 2 / (1 + right * right + up * up) - 1;
+    return (Vec3){ right * (1 + north), north, up * (1 + north) };
+}
+
 static inline void sky_mark_reached(Cell *cell);
 
 /* Puts a glyph with its top left corner at `at`. The nearer one keeps a cell. One that finds its

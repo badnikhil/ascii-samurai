@@ -53,8 +53,9 @@ GlrGrade eye_grade(const Eye *eye, const SkyLight *light, NightMode night, ViewK
     const Rgbf lit = rgbf_scaled(rgbf_hue(sky_light_mean(light)), exposure);
     const Rgbf matter = { lit.r * MATTER_ALBEDO.r, lit.g * MATTER_ALBEDO.g,
                           lit.b * MATTER_ALBEDO.b };
-    const Rgbf sky = rgbf_scaled(light->sky_rgb, exposure * SKY_BRIGHTNESS);
-    return (GlrGrade){ lit, view == VIEW_SIDE ? sky : matter, matter, colour };
+    const float sky = exposure * SKY_BRIGHTNESS;
+    const Rgbf air = { sky, sky, sky };
+    return (GlrGrade){ lit, view == VIEW_SIDE ? air : matter, matter, colour };
 }
 
 static float ln_lux_of(const SkyLight *light) {

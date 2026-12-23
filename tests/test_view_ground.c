@@ -403,7 +403,7 @@ TEST(side_surface_line_of_level_ground_has_the_sky_behind_it) {
 }
 
 /* A steep step 25 m behind the focus: 1/e of its own colour is left, the rest is the air's, which
- * is as bright as the sky. The turf is { 0.0042, 0.0062, 0.0024 }, the air { 0.0085, 0.0110, 0.0165
+ * is as bright as the sky. The turf is { 0.0042, 0.0062, 0.0024 }, the air { 0.0115, 0.0150, 0.0200
  * }, and
  * a face as steep as this has a tone of 1.06. 5 m behind the focus it still is green. */
 TEST(side_land_behind_turns_pale_and_blue_with_distance) {
@@ -412,9 +412,9 @@ TEST(side_land_behind_turns_pale_and_blue_with_distance) {
     ViewOut out;
     REQUIRE(view_out_init(&out, 40, 20));
     const Rgbf far = paper_at_depth(&ground, 40, 65, &out);
-    CHECK_REL(far.r, 0.0069 * 1.06, 0.12);
-    CHECK_REL(far.g, 0.0092 * 1.06, 0.12);
-    CHECK_REL(far.b, 0.0113 * 1.06, 0.12);
+    CHECK_REL(far.r, 0.0088 * 1.06, 0.12);
+    CHECK_REL(far.g, 0.0118 * 1.06, 0.12);
+    CHECK_REL(far.b, 0.0135 * 1.06, 0.12);
     const Rgbf near = paper_at_depth(&ground, 60, 65, &out);
     CHECK(near.g > 1.2f * near.b);
     view_out_free(&out);
