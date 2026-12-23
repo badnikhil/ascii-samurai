@@ -101,6 +101,20 @@ TEST(topdown_hill_below_the_screen_is_lifted_into_it) {
     view_out_free(&out);
 }
 
+/* The wall is 3 m high up to y = 62, so its top shows where level ground at y = 64.1 would. The
+ * bottom row looks at level ground at y = 63.6: past the wall, but under its top. */
+TEST(topdown_wall_top_reaches_in_from_below_the_screen) {
+    static Sim wall;
+    ground_wall(&wall);
+    ViewOut out;
+    REQUIRE(view_out_init(&out, 40, 20)); /* 21 rows: the bottom one is centred 10.5 under */
+    ViewFrame f = draw_topdown(&wall, (Vec3){ 40, 63.6f + 10.5f / 4, 0 }, 8, &out);
+    int32_t bottom = 20 + 20 * out.world.cols;
+    ScreenPos centre = { 20.5f, 20.5f, out.world.depth_m[bottom] };
+    CHECK_NEAR(view_unproject(&f, centre).z, 3, 0.2);
+    view_out_free(&out);
+}
+
 /* On level ground the metre a cell shows is known exactly: the one under the point that
  * projects to the cell's centre. The checker makes it visible, so a pass that lands its samples
  * half a row out, or keys the checker on anything but the world, fails here. */
@@ -225,8 +239,8 @@ TEST(topdown_south_slope_is_brighter_than_level_and_north_slope_is_darker) {
     ground_cliff(&ground, 60, -0.3f);
     int32_t facing_north = middle_light_cell(&ground, middle, &out).g;
     int32_t level = middle_light_cell(level_ground(), (Vec3){ 40, 62, 0 }, &out).g;
-    CHECK_NEAR(facing_south, level * 1.105, 2); /* 0.7 per metre of rise over half a metre */
-    CHECK_NEAR(facing_north, level * 0.895, 2);
+    CHECK_NEAR(facing_south, level * 1.42, 2); /* 1.4 times the slope */
+    CHECK_NEAR(facing_north, level * 0.58, 2);
     view_out_free(&out);
 }
 
@@ -296,9 +310,9 @@ TEST(side_land_25_m_behind_is_drawn_at_four_ninths_brightness) {
         if (out.world.depth_m[i] != 65) {
             continue;
         }
-        light += out.world.cells[i].g == 48 * 4 / 9;
-        dark += out.world.cells[i].g == 32 * 4 / 9;
-        other += out.world.cells[i].g != 48 * 4 / 9 && out.world.cells[i].g != 32 * 4 / 9;
+        light += out.world.cells[i].g == 84 * 4 / 9;
+        dark += out.world.cells[i].g == 60 * 4 / 9;
+        other += out.world.cells[i].g != 84 * 4 / 9 && out.world.cells[i].g != 60 * 4 / 9;
     }
     CHECK(light > 0 && dark > 0);
     CHECK_INT(other, 0);

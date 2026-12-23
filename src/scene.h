@@ -1,6 +1,6 @@
 /* scene: one running game: the Sim that a SceneDef set up, the marker entity as the
  * sim's hero, the camera that follows it, and the keys that act on these in a step:
- * view and zoom, and the debug keys for the clock, the places and the scene itself.
+ * view, zoom and map, and the debug keys for the clock, the places and the scene itself.
  * The app and the tests both drive it. */
 #ifndef SCENE_H
 #define SCENE_H
@@ -20,8 +20,8 @@
 #define ZOOM_STEPS 3
 
 typedef struct {
-    const SceneDef *def; /* NULL: the default scene */
-    SimConfig sim;
+    const SceneDef *def; /* NULL: scene_at(0) */
+    SimConfig sim;       /* its ground is the one the SceneDef names */
     ViewKind view;
     float cells_per_metre;
 } SceneConfig;
@@ -34,6 +34,7 @@ typedef struct {
     int32_t marker; /* entity index */
     ViewKind view;
     int32_t zoom; /* index into the zoom factors */
+    bool map;     /* the whole ground from above instead of the view around her */
     float base_cells_per_metre;
     GroundDebug ground_debug; /* a layer of sim.ground: the marker's fading trail */
     bool show_ground_debug;

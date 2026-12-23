@@ -9,6 +9,7 @@ static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, w
 static const float TIME_SCALES[TIME_SCALE_COUNT] = { 1.0f, CLOCK_TIME_SCALE_DEFAULT, 600.0f };
 
 static CameraShot shot_of(const Scene *s, float alpha, const Grid *world_grid);
+static Camera map_camera(const Terrain *t, int32_t screen_rows);
 static void go_to_place(Scene *s, int32_t place);
 static void apply_view_keys(Scene *s, const Input *in);
 static void apply_debug_keys(Scene *s, const Input *in);
@@ -18,7 +19,10 @@ static float next_time_scale(float time_scale);
 bool scene_init(Scene *s, const SceneConfig *config) {
     s->show_ground_debug = false;
     s->ground_debug = (GroundDebug){ 0 };
-    if (!sim_init(&s->sim, &config->sim)) {
+    s->def = config->def ? config->def : scene_at(0);
+    SimConfig sim_config = config->sim;
+    sim_config.ground = s->def->ground;
+    if (!sim_init(&s->sim, &sim_config)) {
         return false;
     }
     if (!ground_debug_init(&s->ground_debug, &s->sim.ground)) {
@@ -27,13 +31,13 @@ bool scene_init(Scene *s, const SceneConfig *config) {
     }
     s->marker = world_add_entity(&s->sim.world, (Vec3){ 0 }, MARKER_RADIUS_M, MARKER_HEIGHT_M);
     sim_set_hero(&s->sim, s->marker);
-    s->def = config->def ? config->def : scene_at(0);
     s->def->setup(&s->sim);
     s->camera = (CameraRig){ .cells_per_metre = config->cells_per_metre };
     s->base_cells_per_metre = config->cells_per_metre;
     s->view = config->view;
     s->eye = eye_used_to(sim_sky(&s->sim));
     s->zoom = 0;
+    s->map = false;
     go_to_place(s, 0);
     return true;
 }
@@ -91,13 +95,16 @@ void scene_draw(const Scene *s, float alpha, ViewOut *out) {
     CameraShot shot = shot_of(s, alpha, &out->world);
     Camera camera = camera_view(&s->camera, &shot);
     Camera after_zoom = camera_view_after_zoom(&s->camera, &shot);
-    ViewScene scene = { &s->sim,
-                        &camera,
-                        alpha,
-                        shot.hero,
-                        s->show_ground_debug ? &s->ground_debug : NULL,
-                        s->def->debug_layers };
-    view_draw_gliding(s->view, &scene, &after_zoom, out);
+    if (s->map) {
+        camera = after_zoom = map_camera(&s->sim.terrain, out->world.rows);
+    }
+    ViewScene scene = { .sim = &s->sim,
+                        .camera = &camera,
+                        .alpha = alpha,
+                        .focus = shot.hero,
+                        .ground_debug = s->show_ground_debug && !s->map ? &s->ground_debug : NULL,
+                        .debug_layers = s->map ? 0 : s->def->debug_layers };
+    view_draw_gliding(s->map ? VIEW_TOPDOWN : s->view, &scene, &after_zoom, out);
 }
 
 /* the grid has a spare column and row that are not on the screen */
@@ -105,6 +112,12 @@ static CameraShot shot_of(const Scene *s, float alpha, const Grid *world_grid) {
     return (CameraShot){ s->view, alpha, entity_at(&s->sim.world.ents[s->marker], alpha),
                          (float)(world_grid->cols - 1),
                          (float)(world_grid->rows - 1) * CELL_ASPECT };
+}
+
+/* over the middle of the ground, so far out that its whole north-south length fits */
+static Camera map_camera(const Terrain *t, int32_t screen_rows) {
+    Vec3 middle = { t->last_x_m / 2, t->last_y_m / 2, 0 };
+    return (Camera){ middle, middle, (float)(screen_rows * CELL_ASPECT) / t->last_y_m };
 }
 
 void scene_script(const Scene *s, Input *in) {
@@ -123,6 +136,9 @@ static void go_to_place(Scene *s, int32_t place) {
 static void apply_view_keys(Scene *s, const Input *in) {
     if (in->pressed[ACT_VIEW]) {
         s->view = (ViewKind)((s->view + 1) % VIEW_KIND_COUNT);
+    }
+    if (in->pressed[ACT_MAP]) {
+        s->map = !s->map;
     }
     if (in->pressed[ACT_ZOOM]) {
         s->zoom = (s->zoom + 1) % ZOOM_STEPS;

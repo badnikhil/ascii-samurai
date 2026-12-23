@@ -22,6 +22,7 @@ typedef struct {
 typedef struct {
     const char *name;    /* what --scene takes */
     const char *summary; /* one line for the list of scenes */
+    SimGround ground;    /* what sim_init makes: level ground (0) or the island of the seed */
     /* Shapes the Sim that sim_init just made, through the systems' public functions only (the
      * day and the hour with sim_set_calendar; --start wins over it). The
      * hero is in it already and is put at places[0] afterwards. */
@@ -40,6 +41,7 @@ typedef struct {
 void scene_core_walk(Input *in, uint32_t step);
 
 int32_t scene_count(void);
-const SceneDef *scene_at(int32_t index);      /* 0..scene_count()-1; 0 is the default scene */
+const SceneDef *
+scene_at(int32_t index); /* 0..scene_count()-1; 0 is the one a SceneConfig without a def gets */
 const SceneDef *scene_find(const char *name); /* NULL when there is none */
 #endif

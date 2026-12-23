@@ -20,7 +20,9 @@ BENCH(stars_draw_side, "stars_draw_side (fullest sky of the year)", BENCH_PART, 
     }
     scene_start_at(&scene, FULLEST_SKY_DAY, FULLEST_SKY_HOUR * CLOCK_HOUR_S);
     if (view_out_init(&out, settings.fb_w / settings.cell_w, settings.fb_h / settings.cell_h)) {
-        const ViewScene seen = { .sim = &scene.sim, .camera = &scene.camera, .alpha = 1 };
+        const Vec3 feet = scene.sim.world.ents[scene.marker].pos;
+        const Camera camera = { feet, feet, settings.cells_per_metre };
+        const ViewScene seen = { .sim = &scene.sim, .camera = &camera, .alpha = 1, .focus = feet };
         const ViewFrame frame = view_frame_make(VIEW_SIDE, &seen, &out.world);
         const Input idle = input_neutral();
         while (bench_next_frame(bench)) {

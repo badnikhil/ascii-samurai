@@ -52,6 +52,7 @@ screen, and S is towards you.
 | X | left stick click | sit (no use yet) | `sit` |
 | V | Back | switch view: top-down / side | `view` |
 | Z | right stick click | zoom, cycling the zoom from the settings (20 m across by default) -> twice as wide -> twice as close -> back | `zoom` |
+| M | | map: the whole island from above, and back; the squares are 100 m | `map` |
 | F1 | | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) with the ground grid layer | `debug_hud` |
 | F11 | | toggle fullscreen | `fullscreen` |
 | Esc | Start | pause menu | `pause` |
@@ -109,6 +110,18 @@ screen while she is on the ground; then the picture slides until she is at her p
 
 She is drawn on a grid of her own that moves with her (`ViewOut.hero`), so neither she nor the ground shakes
 on the screen at any display rate. The camera is no part of the simulation.
+
+## The island
+
+The game starts in the scene `island`: one main island about 1 km across, with a few islets she cannot reach, made
+from the seed at the start in about half a second. The same seed gives the same island to the last bit; `--seed N`
+or `seed=N` in `settings.cfg` gives another one. A ridge about 50 m high (38 to 58 m, depending on the seed) runs from
+west to east, rivers have cut valleys down to the sea on both sides, and in the south a plain opens on a bay: she
+starts there. She wades into the sea up to her chest and slides along deeper water. The map (M) draws the larger
+streams in light blue. `--scene flat` and `--scene core` are small level grounds for tests.
+
+`src/terrain_island.c` lays out the coast and the ridge, `src/terrain_erosion.c` cuts the valleys, fills the pits
+and limits the slopes, and `src/terrain.h` answers height, slope, normal and how much land drains through a point.
 
 ## Pause menu
 
