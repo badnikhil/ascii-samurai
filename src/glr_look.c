@@ -713,7 +713,7 @@ static void draw_grass(const LookScene *look) {
     glBindVertexArray(L.grass_vao);
     glUniform1f(place_of(PROGRAM_GRASS, "uBigger"), L.work->bigger / sqrtf(share));
     glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
-    glUniform1ui(place_of(PROGRAM_GRASS, "uUpright"), (GLuint)blades);
+    glUniform1i(place_of(PROGRAM_GRASS, "uUpright"), blades);
     const int32_t all = (int32_t)(LYING_ON_A_TILE * (float)blades);
     glDrawArraysInstanced(GL_TRIANGLES, 0, all * VERTICES_PER_BLADE, look->tile_count);
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);

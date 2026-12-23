@@ -7,7 +7,7 @@
 #ifdef VERTEX
 layout(location = 0) in vec2 aTile;
 uniform float uBigger; // than letters usually are
-uniform uint uUpright; // the blades after so many are there only where they lie: a trail is dense
+uniform int uUpright;  // the blades after so many are there only where they lie: a trail is dense
 out vec2 vAt;          // aside in pixels, along it 0 root .. 1 tip
 flat out vec4 vKinks;  // two places along it, and how far it is off the straight line there, pixels
 flat out vec4 vLine;   // the way it goes on the screen, its length in pixels, how many letters it has
@@ -41,7 +41,7 @@ void main() {
     vec2 xy = aTile - origin.xy + middle + splay * 0.15, at = xy + origin.xy;
 
     vec4 tuft = tuft_at(xy, (vec2(unit(hash_u(seed ^ 0x31u)), unit(hash_u(seed ^ 0x32u))) - 0.5) * 0.3);
-    if (nth >= uUpright && tuft_at(xy, vec2(0.0)).a < 0.02) return;
+    if (int(nth) >= uUpright && tuft_at(xy, vec2(0.0)).a < 0.02) return;
     if (unit(most) > tuft.r * 3.0 || tuft.g < 0.012 || pond_at(xy) < 1.02) return;
 
     // how high: the tuft by its place, the blade in one of four storeys, the outer ones lower
@@ -72,7 +72,7 @@ void main() {
     // and it thins out, with shorter blades that point anywhere, where bare ground ends it
     float middle_ = smoothstep(0.0, 0.20, min(tuft_at(xy - trail, vec2(0.0)).r, tuft_at(xy + trail, vec2(0.0)).r));
     bool is_down = unit(hash_u(seed ^ 0x77u)) < trod.a * mix(1.3, 2.4, fresh);
-    if (nth >= uUpright && !is_down) return;
+    if (int(nth) >= uUpright && !is_down) return;
     if (is_down && unit(hash_u(seed ^ 0x7cu)) > mix(0.50, 1.0, middle_)) return;
     if (is_down) long_ *= mix(0.45 + 0.35 * middle_, 1.0, unit(hash_u(seed ^ 0x7du)));
     if (is_down) lean = way_of(trod.b * 6.2831853 * 255.0 / 256.0 + mix(1.3, 0.60, middle_) * (unit(hash_u(seed ^ 0x78u)) - 0.5)) * mix(0.75, 1.42, sqrt(unit(hash_u(seed ^ 0x7bu))));
@@ -174,7 +174,7 @@ float letter_of(int kind, float turn, uint seed, float up_, bool is_tip, float b
         float sign_ = float(is_tip ? TIPS[which] : SIGNS[which]);
         return sign_ == 8.0 || sign_ == 9.0 ? (bend < 0.0 ? 8.0 : 9.0) : sign_; // ( )
     }
-    return kind == 0 ? 92.0 : turn > 0.0 ? 15.0 : 60.0; // | / \
+    return kind == 0 ? 92.0 : turn > 0.0 ? 15.0 : 60.0; // a bar or one of the slashes
 }
 void main() {
     if (vGlyph >= 0.0) { // a flower
