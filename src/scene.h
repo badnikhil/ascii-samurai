@@ -9,7 +9,6 @@
 
 #include "camera.h"
 #include "eye.h"
-#include "ground_debug.h"
 #include "input.h"
 #include "must_check.h"
 #include "scene_list.h"
@@ -36,8 +35,6 @@ typedef struct {
     int32_t zoom; /* index into the zoom factors */
     bool map;     /* the whole ground from above instead of the view around her */
     float base_cells_per_metre;
-    GroundDebug ground_debug; /* a layer of sim.ground: the marker's fading trail */
-    bool show_ground_debug;
 } Scene;
 
 MUST_CHECK bool scene_init(Scene *s, const SceneConfig *config);

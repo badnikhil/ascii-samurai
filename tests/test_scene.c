@@ -29,8 +29,6 @@ static void scripted_run_teardown(ScriptedRun *fixture);
 static void run_script(Scene *scene, int32_t steps);
 static uint32_t grids_hash_after_the_script(ScriptedRun *run, ViewKind view);
 static SceneConfig config_of(const Settings *settings, ViewKind view);
-static void check_ground_debug_is_drawn_only_when_shown(ScriptedRun *run, ViewKind view);
-static int32_t trail_cells(const Grid *grid);
 static void press(Scene *scene, Action action);
 
 FIXTURE(ScriptedRun, scripted_run_setup, scripted_run_teardown)
@@ -75,23 +73,6 @@ TEST(new_scene_shows_the_hero_and_the_camera_at_rest_at_its_first_place) {
     CHECK_NEAR(scene.camera.prev.ground_m, marker->pos.z, 0.0);
     CHECK_NEAR(scene.camera.prev.cells_per_metre, CELLS_PER_METRE, 0.0);
     scene_shutdown(&scene);
-}
-
-TEST_F(ScriptedRun, topdown_draws_the_ground_debug_layer_only_when_shown) {
-    check_ground_debug_is_drawn_only_when_shown(fixture, VIEW_TOPDOWN);
-}
-
-TEST_F(ScriptedRun, side_draws_the_ground_debug_layer_only_when_shown) {
-    check_ground_debug_is_drawn_only_when_shown(fixture, VIEW_SIDE);
-}
-
-/* the marker is at (48, 64) on step 0 and leaves its trail also while the layer is hidden */
-TEST_F(ScriptedRun, trail_fades_with_the_calendar_from_the_step_that_left_it) {
-    run_script(&fixture->scene, SCRIPT_STEPS);
-    const GroundDebug *debug = &fixture->scene.ground_debug;
-    /* the first cell was last under the 0.5 m disc after about 0.5 m, 10 steps, of walking */
-    const float left = debug->stain[ground_index_at(debug->grid, (Vec2){ 47.8f, 64.1f })];
-    CHECK_NEAR(left, exp(-(SCRIPT_STEPS - 5) / 1200.0), 0.01);
 }
 
 /* step 300 is on the northward leg: the marker is 0.1 m further north than one step before */
@@ -255,25 +236,6 @@ static uint32_t grids_hash_after_the_script(ScriptedRun *run, ViewKind view) {
     run_script(&run->scene, SCRIPT_STEPS);
     scene_draw(&run->scene, DRAW_ALPHA, &run->out);
     return view_out_hash(&run->out);
-}
-
-static void check_ground_debug_is_drawn_only_when_shown(ScriptedRun *run, ViewKind view) {
-    run_script(&run->scene, 10);
-    run->scene.view = view;
-    scene_draw(&run->scene, DRAW_ALPHA, &run->out);
-    CHECK_INT(trail_cells(&run->out.world), 0);
-    run->scene.show_ground_debug = true;
-    scene_draw(&run->scene, DRAW_ALPHA, &run->out);
-    CHECK(trail_cells(&run->out.world) > 0);
-}
-
-static int32_t trail_cells(const Grid *grid) {
-    const uint8_t fresh = cell_of('@', (Rgb){ 0 }).glyph;
-    int32_t count = 0;
-    for (int32_t i = 0; i < grid->cols * grid->rows; i++) {
-        count += grid->cells[i].glyph == fresh;
-    }
-    return count;
 }
 
 static SceneConfig config_of(const Settings *settings, ViewKind view) {

@@ -17,16 +17,10 @@ static void apply_clock_keys(Scene *s, const Input *in);
 static float next_time_scale(float time_scale);
 
 bool scene_init(Scene *s, const SceneConfig *config) {
-    s->show_ground_debug = false;
-    s->ground_debug = (GroundDebug){ 0 };
     s->def = config->def ? config->def : scene_at(0);
     SimConfig sim_config = config->sim;
     sim_config.ground = s->def->ground;
     if (!sim_init(&s->sim, &sim_config)) {
-        return false;
-    }
-    if (!ground_debug_init(&s->ground_debug, &s->sim.ground)) {
-        sim_shutdown(&s->sim);
         return false;
     }
     s->marker = world_add_entity(&s->sim.world, (Vec3){ 0 }, MARKER_RADIUS_M, MARKER_HEIGHT_M);
@@ -43,7 +37,6 @@ bool scene_init(Scene *s, const SceneConfig *config) {
 }
 
 void scene_shutdown(Scene *s) {
-    ground_debug_shutdown(&s->ground_debug);
     sim_shutdown(&s->sim);
 }
 
@@ -54,9 +47,6 @@ void scene_step(Scene *s, const Input *in) {
     const Entity *m = &s->sim.world.ents[s->marker];
     camera_step(&s->camera, s->view, &s->sim.terrain, m);
     eye_step(&s->eye, sim_sky(&s->sim), SIM_DT_S);
-    /* also while it is hidden, so that showing the layer never shows a seam */
-    ground_debug_stain(&s->ground_debug, (Vec2){ m->pos.x, m->pos.y });
-    ground_debug_step(&s->ground_debug, clock_calendar_dt_s(sim_clock(&s->sim)));
 }
 
 void scene_set_display(Scene *s, ViewKind view, float cells_per_metre) {
@@ -102,7 +92,6 @@ void scene_draw(const Scene *s, float alpha, ViewOut *out) {
                         .camera = &camera,
                         .alpha = alpha,
                         .focus = shot.hero,
-                        .ground_debug = s->show_ground_debug && !s->map ? &s->ground_debug : NULL,
                         .debug_layers = s->map ? 0 : s->def->debug_layers };
     view_draw_gliding(s->map ? VIEW_TOPDOWN : s->view, &scene, &after_zoom, out);
 }

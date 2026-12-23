@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "fnv.h"
+#include "rng.h"
 
 #define HERO_WALK_MPS 3.0f
 #define HERO_RUN_MPS 6.0f
@@ -56,6 +57,9 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     if (!ground_init(&sim->ground, ground_extent_of(&sim->terrain), &sim->clock)) {
         goto fail;
     }
+    if (!grass_init(&sim->grass, &sim->ground, rng_stream_seed(config->seed, RNG_STREAM_GRASS))) {
+        goto fail;
+    }
     /*  9 precipitation */
     /* 10 water */
     /* 11 ground */
@@ -79,6 +83,7 @@ void sim_shutdown(Sim *sim) {
     /* 10 water */
     /*  9 precipitation */
     /*  8 vegetation */
+    grass_shutdown(&sim->grass);
     ground_shutdown(&sim->ground);
     /*  7 hero body */
     /*  6 bodies */
@@ -126,6 +131,7 @@ void sim_step(Sim *sim, const Input *in) {
     /*  7 hero body */
     /*  8 vegetation */
     ground_step(&sim->ground, activity_centre(sim), &sim->clock);
+    grass_step(&sim->grass, SIM_DT_S);
     /*  9 precipitation */
     /* 10 water */
     /* 11 ground */
@@ -159,6 +165,7 @@ uint32_t sim_hash(const Sim *sim) {
         /*  7 hero body */
         /*  8 vegetation */
         ground_hash(&sim->ground),
+        grass_hash(&sim->grass),
         /*  9 precipitation */
         /* 10 water */
         /* 11 ground */

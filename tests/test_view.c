@@ -277,7 +277,7 @@ static Entity *add_marker(Stage *stage, Vec3 at) {
 
 static void draw(Stage *stage, ViewKind kind, float alpha) {
     Vec3 focus = camera_at(&stage->camera, alpha);
-    ViewScene scene = { &stage->sim, &stage->camera, alpha, focus, NULL, 0 };
+    ViewScene scene = { &stage->sim, &stage->camera, alpha, focus, 0 };
     view_draw(kind, &scene, &stage->out);
 }
 
