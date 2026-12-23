@@ -16,6 +16,7 @@
     /*  1 clock and calendar */ \
     /*  2 sky */ \
     SCENE(sky) \
+    SCENE(shadows) \
     /*  3 atmosphere, clouds */ \
     /*  4 wind field */ \
     SCENE(windtunnel) \
