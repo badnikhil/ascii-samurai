@@ -261,10 +261,16 @@ static void hero_apply_throw(Stones *stones, const World *world, int32_t hero_en
     }
 }
 
-/* all her body knows of whatever moves her */
+/* All her body knows of whatever moves her. She faces the way she goes, and stays so when she
+ * stops. */
 static HeroMotion hero_motion(const Sim *sim) {
     const Entity *hero = &sim->world.ents[sim->hero_entity];
-    return (HeroMotion){ hero->pos, hero->vel, hero->grounded };
+    const bool goes = hero->vel.x != 0 || hero->vel.y != 0;
+    return (HeroMotion){ .pos = hero->pos,
+                         .vel = hero->vel,
+                         .facing_rad =
+                             goes ? atan2f(hero->vel.y, hero->vel.x) : sim->gait.facing_rad,
+                         .grounded = hero->grounded };
 }
 
 static void stand_hero_still(Sim *sim) {
@@ -273,7 +279,7 @@ static void stand_hero_still(Sim *sim) {
         return;
     }
     const HeroMotion motion = hero_motion(sim);
-    hero_gait_stand(&sim->gait, &motion, &sim->terrain, sim->gait.heading_rad);
+    hero_gait_stand(&sim->gait, &motion, &sim->terrain);
 }
 
 /* where the systems that work only around the hero do so; without one, the middle of the map */

@@ -24,7 +24,7 @@
 /* how much of its stance the foot is ahead of the hips; walking less than half because the leg is
  * longer at its end, with the heel up */
 #define WALK_STANCE_AHEAD 0.40f
-#define RUN_STANCE_AHEAD 0.31f
+#define RUN_STANCE_AHEAD 0.28f
 
 #define STILL_MPS 0.05f
 #define FULL_WALK_MPS 1.35f /* from here on arms and hips swing fully */
@@ -52,14 +52,14 @@
 #define FLAT_FROM 0.15f /* parts of the stance */
 #define HEEL_RISES_FROM 0.50f
 #define TOE_OFF_WALK_RAD 1.00f
-#define TOE_OFF_RUN_RAD 1.15f
+#define TOE_OFF_RUN_RAD 1.25f
 #define PITCH_MAX_RADPS 40.0f
 
 /* through the air: the ankle's extra height over the straight way */
 #define STEP_LIFT_M 0.03f
 #define WALK_LIFT_M 0.035f
-#define RUN_LIFT_S 0.05f /* metres per m/s: the faster she runs the more she folds her leg */
-#define RUN_LIFT_MAX_M 0.30f
+#define RUN_LIFT_S 0.035f /* metres per m/s: the faster she runs the more she folds her leg */
+#define RUN_LIFT_MAX_M 0.20f
 #define ARRIVAL_SHARE 0.35f /* of the body's speed the foot still has as it comes down */
 #define FOOT_MAX_MPS 17.0f  /* a sprinter's swinging foot, over the ground */
 #define SINK_MAX_M 0.14f    /* a planted foot that needs the hips lower than that is let go */
@@ -92,7 +92,7 @@ typedef struct { /* how a foot comes down */
 
 static void track_motion(HeroGait *gait, const StepContext *now);
 static Vec2 push_felt(HeroGait *gait, const StepContext *now);
-static void turn_towards_motion(HeroGait *gait, const StepContext *now);
+static void turn_to_face(HeroGait *gait, const StepContext *now);
 static Stride stride_at(float speed_mps, float run);
 static void advance_phase(HeroGait *gait, const StepContext *now);
 static bool foot_is_home(const HeroGait *gait, const StepContext *now, int32_t side);
@@ -116,13 +116,12 @@ static float lift_shape(float t);
 static float eased(float from, float to, float share);
 static float smooth(float t);
 
-void hero_gait_stand(HeroGait *gait, const HeroMotion *motion, const Terrain *terrain,
-                     float heading_rad) {
+void hero_gait_stand(HeroGait *gait, const HeroMotion *motion, const Terrain *terrain) {
     memset(gait, 0, sizeof *gait);
-    gait->heading_rad = gait->facing_rad = heading_rad;
+    gait->heading_rad = gait->facing_rad = motion->facing_rad;
     StepContext now = { motion, terrain, 0, 0, stride_at(0, 0) };
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
-        gait->foot[side].heading_rad = heading_rad + side_sign(side) * STAND_TOES_OUT_RAD;
+        gait->foot[side].heading_rad = gait->heading_rad + side_sign(side) * STAND_TOES_OUT_RAD;
         plant(&gait->foot[side], landing_place(gait, &now, side));
     }
     hero_pose_trunk(gait, motion->pos, now.stride);
@@ -179,7 +178,7 @@ static void track_motion(HeroGait *gait, const StepContext *now) {
     gait->run = eased(gait->run, gait->running ? 1 : 0, dt_s / RUN_EASE_S);
     gait->vigour =
         eased(gait->vigour, fminf(now->speed_mps / FULL_WALK_MPS, 1), dt_s / VIGOUR_EASE_S);
-    turn_towards_motion(gait, now);
+    turn_to_face(gait, now);
 }
 
 /* Her own speed follows the body's no faster than her shoes could push her. So a body that is
@@ -196,10 +195,8 @@ static Vec2 push_felt(HeroGait *gait, const StepContext *now) {
     return push;
 }
 
-static void turn_towards_motion(HeroGait *gait, const StepContext *now) {
-    if (now->speed_mps > STILL_MPS) {
-        gait->facing_rad = atan2f(now->motion->vel.y, now->motion->vel.x);
-    }
+static void turn_to_face(HeroGait *gait, const StepContext *now) {
+    gait->facing_rad = now->motion->facing_rad;
     float turn = remainderf(gait->facing_rad - gait->heading_rad, TAU_F);
     float most = TURN_MAX_RADPS * now->dt_s;
     turn = clampf(turn * (1 - expf(-now->dt_s / TURN_EASE_S)), -most, most);

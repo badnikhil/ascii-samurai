@@ -17,8 +17,8 @@ BENCH(hero_gait_step, "hero_gait_step", BENCH_PART, GAIT_BUDGET_US) {
     if (!terrain_init(&ground, 128, 128)) {
         return; /* timed nothing: the run fails */
     }
-    HeroMotion motion = { { 10, 50, 0 }, { 1.35f, 0, 0 }, true };
-    hero_gait_stand(&gait, &motion, &ground, 0);
+    HeroMotion motion = { .pos = { 10, 50, 0 }, .vel = { 1.35f, 0, 0 }, .grounded = true };
+    hero_gait_stand(&gait, &motion, &ground);
     while (bench_next_frame(bench)) {
         motion.pos.x += motion.vel.x * SIM_DT_S;
         bench_begin(bench);

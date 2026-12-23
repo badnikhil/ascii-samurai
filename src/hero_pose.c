@@ -11,7 +11,7 @@
 #define PELVIS_SWAY_M 0.02f /* to each side, over the leg that carries */
 #define VAULT_SHARE 0.7f    /* of a stiff-legged pendulum's rise and fall: knee and ankle give */
 #define WALK_KNEE_GIVE_M 0.015f /* a walking knee is never quite straight */
-#define RUN_LOWER_M 0.050f      /* the hips as a running foot comes down, against standing */
+#define RUN_LOWER_M 0.065f      /* the hips as a running foot comes down, against standing */
 /* The chest turns and tilts the other way, so the head stays level. */
 #define CHEST_YAW_RAD (6 * DEG)
 #define CHEST_ROLL_RAD (3 * DEG)
@@ -23,7 +23,10 @@
 
 #define WALK_LEAN 0.035f /* tangents, forward */
 #define RUN_LEAN 0.14f
-#define LEAN_MAX 0.40f
+/* Speeding up at a needs the feet a / g of her height behind her centre of mass. The feet are put
+ * down there; the trunk leans with it, but by less than the line from feet to head. */
+#define PUSH_LEAN_SHARE 0.6f
+#define LEAN_MAX 0.32f
 #define PELVIS_LEAN_SHARE 0.5f
 #define HEAD_LEAN_SHARE 0.3f
 #define HEAD_TURN_MAX_RAD (45 * DEG)
@@ -56,7 +59,7 @@ void hero_pose_trunk(HeroGait *gait, Vec3 at, Stride stride) {
     const float walk = 1 - gait->run;
     Vec2 facing = { cosf(gait->heading_rad), sinf(gait->heading_rad) };
     Vec2 lean = vec2_scale(facing, lerpf(WALK_LEAN, RUN_LEAN, gait->run) * gait->vigour);
-    lean = vec2_add(lean, vec2_scale(gait->accel, 1 / GRAVITY_MPS2));
+    lean = vec2_add(lean, vec2_scale(gait->accel, PUSH_LEAN_SHARE / GRAVITY_MPS2));
     float steepness = vec2_len(lean);
     if (steepness > LEAN_MAX) {
         lean = vec2_scale(lean, LEAN_MAX / steepness);

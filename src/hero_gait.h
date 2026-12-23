@@ -18,6 +18,7 @@
 typedef struct { /* the one thing the gait knows of the body it walks for */
     Vec3 pos;    /* the point on the ground (or in the air) between her feet */
     Vec3 vel;
+    float facing_rad; /* which way she means to go or look; her body turns there, the head first */
     bool grounded;
 } HeroMotion;
 
@@ -39,7 +40,7 @@ typedef struct {
     Foot foot[SIDE_COUNT];
     float phase;       /* 0..1 through the stride: the left heel strikes at 0, the right at 0.5 */
     float heading_rad; /* which way she faces */
-    float facing_rad;  /* which way she means to go: the head turns there first */
+    float facing_rad;  /* the motion's: where she is turning to */
     bool running;
     float run;    /* 0 walking .. 1 running, eased */
     float vigour; /* 0 standing .. 1 a full walk or any run, eased */
@@ -50,9 +51,8 @@ typedef struct {
     bool airborne;
 } HeroGait;
 
-/* standing still at motion->pos, facing heading_rad */
-void hero_gait_stand(HeroGait *gait, const HeroMotion *motion, const Terrain *terrain,
-                     float heading_rad);
+/* standing still at motion->pos, turned to motion->facing_rad */
+void hero_gait_stand(HeroGait *gait, const HeroMotion *motion, const Terrain *terrain);
 /* one step, after the motion's own */
 void hero_gait_step(HeroGait *gait, const HeroMotion *motion, const Terrain *terrain, float dt_s);
 uint32_t hero_gait_hash(const HeroGait *gait);

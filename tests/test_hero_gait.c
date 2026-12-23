@@ -127,7 +127,7 @@ TEST_F(Walker, running_has_a_flight_and_a_bounce) {
 TEST_F(Walker, knee_folds_as_the_leg_swings_through) {
     CHECK_NEAR(watch(fixture, 1.35f, 6).knee_swing_rad * 180 / PI_F, 61.5, 6);
     const float running = watch(fixture, 4.5f, 6).knee_swing_rad * 180 / PI_F;
-    CHECK(running > 95 && running < 130);
+    CHECK_NEAR(running, 115, 8);
 }
 
 TEST_F(Walker, bones_keep_their_lengths_whatever_she_does) {
@@ -224,6 +224,24 @@ TEST_F(Walker, arms_swing_against_the_legs) {
     CHECK(together < 0);
 }
 
+/* told to look the other way she steps round on the spot, the head first, and her feet follow */
+TEST_F(Walker, she_turns_on_the_spot_to_where_she_faces) {
+    fixture->motion.facing_rad = 2.5f;
+    move_for(fixture, (Vec2){ 0, 0 }, 6);
+    const HeroGait *g = &fixture->gait;
+    const float head = atan2f(g->body.head.fwd.y, g->body.head.fwd.x);
+    const float chest = atan2f(g->body.chest.fwd.y, g->body.chest.fwd.x);
+    CHECK(head > chest + 0.3f && chest > 0.3f);
+    move_for(fixture, (Vec2){ 0, 0 }, 2 * SIM_HZ);
+    CHECK_NEAR(atan2f(g->body.chest.fwd.y, g->body.chest.fwd.x), 2.5, 0.02);
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
+        const Vec3 toes =
+            vec3_sub(joint(fixture, JOINT_BALL, side), joint(fixture, JOINT_ANKLE, side));
+        CHECK(g->foot[side].planted);
+        CHECK_NEAR(atan2f(toes.y, toes.x), 2.5 + 0.21 * side_sign(side), 0.36);
+    }
+}
+
 /* the last step is short, the feet come together, and then nothing moves any more */
 TEST_F(Walker, after_a_stop_she_stands_with_her_feet_together) {
     const float speeds_mps[] = { 1.35f, 4.5f };
@@ -244,7 +262,8 @@ TEST_F(Walker, after_a_stop_she_stands_with_her_feet_together) {
     }
 }
 
-/* atan(a / g) into every push: forward to speed up, back to brake, inwards in a bend */
+/* Into every push: forward to speed up, inwards in a bend. 0.6 a / g of 0.53 m of trunk, of which
+ * the lower half leans half as far: 5 cm at 2 m/s^2, 7 cm at 3. */
 TEST_F(Walker, she_leans_into_what_pushes_her) {
     move_for(fixture, (Vec2){ 3, 0 }, SETTLE_STEPS);
     const float steady_m =
@@ -254,7 +273,7 @@ TEST_F(Walker, she_leans_into_what_pushes_her) {
     }
     const float pushing_m =
         joint(fixture, JOINT_NECK, SIDE_LEFT).x - joint(fixture, JOINT_PELVIS, SIDE_LEFT).x;
-    CHECK(pushing_m > steady_m + 0.05f);
+    CHECK_NEAR(pushing_m - steady_m, 0.052, 0.012);
     const float turn_radps = 1; /* 3 m/s round a circle of 3 m, to the left: 3 m/s^2 */
     for (int32_t i = 0; i < 2 * SIM_HZ; i++) {
         const float way = (float)i * SIM_DT_S * turn_radps;
@@ -263,7 +282,7 @@ TEST_F(Walker, she_leans_into_what_pushes_her) {
     const Vec3 lean =
         vec3_sub(joint(fixture, JOINT_NECK, SIDE_LEFT), joint(fixture, JOINT_PELVIS, SIDE_LEFT));
     const float way = 2 * turn_radps;
-    CHECK(-lean.x * sinf(way) + lean.y * cosf(way) > 0.08f);
+    CHECK_NEAR(-lean.x * sinf(way) + lean.y * cosf(way), 0.077, 0.015);
 }
 
 /* Froude number v^2 / (g l) = 0.5 is 2.07 m/s; 0.1 m/s either way of it she keeps what she does */
@@ -290,7 +309,7 @@ TEST_F(Walker, planted_feet_are_on_the_slope) {
     }
     terrain_update_height_bounds(t);
     fixture->motion.pos.z = terrain_height(t, fixture->motion.pos.x, fixture->motion.pos.y);
-    hero_gait_stand(&fixture->gait, &fixture->motion, t, 0);
+    hero_gait_stand(&fixture->gait, &fixture->motion, t);
     int32_t flat = 0;
     for (int32_t i = 0; i < 6 * SIM_HZ; i++) {
         move_on(fixture, (Vec2){ 1.35f, 0 });
@@ -375,7 +394,7 @@ static bool walker_setup(Walker *fixture) {
         return false;
     }
     fixture->motion = (HeroMotion){ .pos = { RUN_START_X_M, 31.3f, 0 }, .grounded = true };
-    hero_gait_stand(&fixture->gait, &fixture->motion, &fixture->ground, 0);
+    hero_gait_stand(&fixture->gait, &fixture->motion, &fixture->ground);
     return true;
 }
 
@@ -387,6 +406,7 @@ static void move_on(Walker *w, Vec2 vel_mps) {
     HeroMotion *m = &w->motion;
     m->vel.x = vel_mps.x;
     m->vel.y = vel_mps.y;
+    m->facing_rad = vec2_len(vel_mps) > 0 ? atan2f(vel_mps.y, vel_mps.x) : m->facing_rad;
     m->pos.x += vel_mps.x * SIM_DT_S;
     m->pos.y += vel_mps.y * SIM_DT_S;
     if (m->grounded) {
