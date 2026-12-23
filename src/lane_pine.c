@@ -1,6 +1,7 @@
 #include "lane_pine.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "hash.h"
@@ -10,15 +11,16 @@
 #define CLOUDS 9
 #define TRUNK_ROWS 7
 #define BOUGH_ROWS 3
-#define SIGN_TALL_M 0.074f   /* 10 pixels from the usual distance */
-#define SIGN_TURN_RAD 0.24f  /* no letter is turned further than this */
-#define SLANT_RAD 0.43f      /* of a / in the font */
-#define FILL_TALL 0.66f      /* of the letters inside a cloud against those of the sprays */
-#define CLOUD_DEEP 0.62f     /* its measure away from the eye against its breadth */
-#define DARK_HALF_M 0.14f    /* the ragged dark behind a spray */
-#define BARK_BEFORE_M 0.08f  /* its wood: boughs begin inside the trunk */
-#define PICTURE_CELL_M 0.01f /* of the plan of what is taken */
-#define PICTURE_CELLS 500
+#define SIGN_TALL_M 0.074f  /* 10 pixels from the usual distance */
+#define SIGN_TURN_RAD 0.24f /* no letter is turned further than this */
+#define SLANT_RAD 0.43f     /* of a / in the font */
+#define FILL_TALL 0.66f     /* of the letters inside a cloud against those of the sprays */
+#define CLOUD_DEEP 0.62f    /* its measure away from the eye against its breadth */
+#define DARK_HALF_M 0.14f   /* the ragged dark behind a spray */
+#define BARK_BEFORE_M 0.08f /* the bark, before its wood: boughs begin inside the trunk */
+/* of the plan of what is taken: as fine as a stroke, or two cross unseen */
+#define PICTURE_CELL_M 0.005f
+#define PICTURE_CELLS 1000
 #define MIDDLE_UP_M 2.2f /* of the tree: there is the middle of the plan */
 #define SPRAY_ROWS 8     /* of a cloud, to each side of its middle */
 #define SPRAY_COLS 10
@@ -31,7 +33,7 @@ typedef struct {
     Vec3 foot, eye, right, up;
     /* The picture that the camera has of the tree: how near to it the wood is, in millimetres, or
      * TAKEN by a letter or by a cloud before the ones to come. */
-    int16_t nearest[PICTURE_CELLS][PICTURE_CELLS];
+    int16_t (*nearest)[PICTURE_CELLS];
 } Pine;
 
 typedef struct { /* a stroke of ink in the picture: its middle, half its length, its half breadth */
@@ -113,6 +115,11 @@ void pine_grow(SolidMesh *mesh, Vec3 foot_m) {
     pine.eye = look_to_eye();
     pine.right = look_picture_right();
     pine.up = vec3_cross(pine.eye, pine.right);
+    pine.nearest = malloc(PICTURE_CELLS * sizeof *pine.nearest);
+    if (!pine.nearest) {
+        mesh->left_out++;
+        return;
+    }
     for (int32_t i = 0; i < PICTURE_CELLS * PICTURE_CELLS; i++) {
         pine.nearest[i / PICTURE_CELLS][i % PICTURE_CELLS] = NOTHING;
     }
@@ -146,6 +153,7 @@ void pine_grow(SolidMesh *mesh, Vec3 foot_m) {
         const Cloud cloud = { boughs[i][0], PADS[i].half_m, 710 + (uint32_t)i };
         add_cloud(&pine, &cloud);
     }
+    free(pine.nearest);
 }
 
 /* the dark round of the wood; along: from its thin end to its thick one */
