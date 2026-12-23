@@ -20,8 +20,9 @@
  * only arrive across a stall, and replaying those for seconds afterwards would be worse
  * than merging them. */
 #define MAX_PENDING_EDGES 4
-#define FRAME_KEYS_MAX 8 /* more than hands press in one frame; the rest only move the menu less \
-                          */
+#define FRAME_KEYS_MAX                                                        \
+    8 /* more than hands press in one frame; the rest only move the menu less \
+       */
 
 typedef struct {
     const char *name;

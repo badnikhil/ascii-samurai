@@ -9,6 +9,8 @@
 #include <string.h>
 #include <strings.h>
 
+#include "replace_file.h"
+
 #define COMMENT_CHAR '#'
 #define WORD_SEPARATOR "|"
 #define VALUE_CHARS SETTING_VALUE_CHARS /* longer text is no value of any row */
@@ -19,11 +21,9 @@
 #define FLOAT_ROUND_TRIP_DIGITS 9 /* always enough to read a float back exactly */
 #define FILE_MAX_BYTES (1 << 20)  /* far above any settings file; a bigger one is not read */
 #define WARNINGS_SHOWN_MAX 20     /* a junk file has one problem per line */
-#define SAVE_PATH_CHARS 512
-#define SAVE_TEMP_SUFFIX ".tmp"
-#define KEY_SETTING_CHARS 32 /* "key_<action>" */
-#define KEY_LIST_CHARS 1024  /* room for the name of every key there is */
-#define CELL_PX_STEP 2       /* view.h FINE_SCALE: the figure grid halves each cell */
+#define KEY_SETTING_CHARS 32      /* "key_<action>" */
+#define KEY_LIST_CHARS 1024       /* room for the name of every key there is */
+#define CELL_PX_STEP 2            /* view.h FINE_SCALE: the figure grid halves each cell */
 
 /* A kind fixes the C type of the row's field. */
 typedef enum {
@@ -200,35 +200,23 @@ bool settings_write(const Settings *s, FILE *out) {
     return fflush(out) == 0 && !ferror(out);
 }
 
-/* ponytail: no fsync before the rename; add one if a power cut ever leaves an empty file. */
 bool settings_save(const Settings *s, const SettingRows *changed, const char *path,
                    FILE *warnings) {
     assert(s && changed);
-    char temp_path[SAVE_PATH_CHARS];
-    int chars = snprintf(temp_path, sizeof temp_path, "%s" SAVE_TEMP_SUFFIX, path);
-    if (chars < 0 || (size_t)chars >= sizeof temp_path) {
-        return warn_not_saved(path, "the path is too long", warnings);
-    }
     FileBytes old = read_file(path);
     if (old.error) { /* replacing it would lose the lines that cannot be seen */
         return warn_not_saved(path, old.error, warnings);
     }
-    FILE *file = fopen(temp_path, "w");
-    if (!file) {
-        const char *reason = strerror(errno);
-        free(old.bytes);
-        return warn_not_saved(path, reason, warnings);
+    ReplaceFile file;
+    const char *error = replace_file_begin(&file, path);
+    if (!error) {
+        Settings fresh = defaults_but(s, changed);
+        bool written = old.bytes ? write_updated(s, changed, (Span){ old.bytes, old.len }, file.out)
+                                 : settings_write(&fresh, file.out);
+        error = replace_file_end(&file, written);
     }
-    Settings fresh = defaults_but(s, changed);
-    bool written = old.bytes ? write_updated(s, changed, (Span){ old.bytes, old.len }, file)
-                             : settings_write(&fresh, file);
     free(old.bytes);
-    if (fclose(file) == 0 && written && rename(temp_path, path) == 0) {
-        return true;
-    }
-    const char *reason = strerror(errno);
-    remove(temp_path);
-    return warn_not_saved(path, reason, warnings);
+    return error ? warn_not_saved(path, error, warnings) : true;
 }
 
 int32_t settings_row_count(void) {
