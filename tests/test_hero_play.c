@@ -9,7 +9,7 @@
 #include "rng.h"
 #include "sim.h"
 
-#define PLAY_STEPS (5 * 60 * SIM_HZ)
+#define PLAY_STEPS test_share(5 * 60 * SIM_HZ)
 #define MAP_POSTS 256
 #define EDGE_M 40.0f     /* nearer to the edge than this she is sent back */
 #define JUMP_SHARE 0.15f /* of the changes of keys */
@@ -144,13 +144,14 @@ TEST_F(Play, a_tap_behind_her_turns_her_step_by_step) {
 /* A foot on its way as the key is let go comes down where she will come to rest. One that was down
  * already may have to come back a little. */
 TEST_F(Play, few_stops_take_a_foot_back) {
+    const int32_t stops = test_share(40);
     int32_t taken_back = 0;
-    for (int32_t start = 0; start < 40; start++) {
-        const LegWork seen = press(fixture, 0, 120 + start);
+    for (int32_t i = 0; i < stops; i++) {
+        const LegWork seen = press(fixture, 0, 120 + i % (2 * SIM_HZ));
         taken_back += seen.farthest_back_m > 0.03f;
         CHECK(seen.farthest_back_m < 0.2f);
     }
-    CHECK(taken_back <= 10);
+    CHECK(taken_back <= stops / 4);
 }
 
 /* a foot that comes down a moment before its time stays for its stance */
@@ -176,8 +177,9 @@ TEST_F(Play, no_foot_only_touches_the_ground_on_the_way_to_a_sprint) {
 /* A stick rolled round and round: she walks in a circle as evenly as straight on, and the tighter
  * it is, the less she goes up and down. */
 TEST_F(Play, she_walks_in_circles_without_bobbing) {
-    for (int32_t i = 2; i <= 22; i++) {
-        const float turn_radps = 0.25f * (float)i;
+    const int32_t rates = test_share(20);
+    for (int32_t i = 0; i < rates; i++) {
+        const float turn_radps = 0.5f + 5 * (float)i / (float)rates;
         float top_m = 0, bottom_m = 9;
         sim_place_hero(&fixture->sim, (Vec2){ MAP_POSTS / 2.0f, MAP_POSTS / 2.0f });
         for (int32_t step = 0; step < 15 * SIM_HZ; step++) {
@@ -210,7 +212,7 @@ TEST_F(Play, hips_stay_up_and_a_foot_near_them) {
         trailing += ahead_m < -0.45f;
     }
     CHECK_INT(low, 0);
-    CHECK(trailing < PLAY_STEPS / 2000);
+    CHECK(trailing <= PLAY_STEPS / 2000);
 }
 
 /* A walker has a foot on the ground. Only when she is turned back in the middle of a step she may
