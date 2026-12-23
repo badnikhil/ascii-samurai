@@ -224,8 +224,8 @@ meteor falls. Stars are drawn into a grid of their own that does not scroll, pla
 The side view shows the sky of the hour: deep blue above and pale at the horizon by day, warm round a low sun,
 and after sunset the shadow of the earth climbing opposite, with a rosy belt over it. The sun has its glow, the
 moon its phase, lit on the side of the sun, its dark plains, and the light of the earth on the dark part while it
-is thin. Both are drawn about ten times their real size, or no phase could be read. From high ground on the
-island the sea reaches to the horizon.
+is thin. Both are drawn about ten times their real size, or no phase could be read. The rest of the
+island stands on the horizon as a dim outline, seen from her eyes (`src/far_land.c`), with the sea beyond it.
 
 The view looks north, but the sun and the moon stand in the south at their highest. The southern half of the sky
 is therefore folded over onto the northern one: they rise on the right, climb as high as they do in the world and

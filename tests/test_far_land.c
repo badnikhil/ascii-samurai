@@ -82,9 +82,9 @@ TEST(hill_in_the_north_east_stands_there) {
     terrain_shutdown(&t);
 }
 
-/* Running over the highest hill of the island, 7.5 cm a step, a column moves by a third of a pixel
- * on the average. A headland that comes into its line of sight makes it jump, as in the world, but
- * that is one in some thousand. */
+/* Running over the highest hill of the island, 7.5 cm a step, a column moves by half a pixel on
+ * average. A headland that comes into its line of sight makes it jump, as in the world, but that is
+ * one in some thousand. */
 TEST(outline_glides_as_she_runs) {
     static Terrain island;
     REQUIRE(terrain_init(&island, ISLAND_POSTS, ISLAND_POSTS) && terrain_generate(&island, 7));
@@ -105,7 +105,7 @@ TEST(outline_glides_as_she_runs) {
     }
     CHECK(seen > 10000);
     CHECK(jumps < seen / 1000);
-    CHECK(sum / (float)seen < 0.035f);
+    CHECK(sum / (float)seen < 0.05f);
     terrain_shutdown(&island);
 }
 

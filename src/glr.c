@@ -153,7 +153,7 @@ static const char *GLYPH_HEAD =
     "  const vec2 NET = vec2(" GLSL_INT(SKY_AIR_COLS) ", " GLSL_INT(SKY_AIR_ROWS) ");\n"
     "  vec2 texel = 1.0 / vec2(textureSize(uAirNet, 0));\n"
     "  float right = px.x / uFb.x * (NET.x - 1.0) + 0.5;\n"
-    "  vec2 land = texture(uAirNet, vec2(right, float(textureSize(uAirNet, 0).y) - 0.5) * texel).rg * uFb.y;\n"
+    "  vec2 land = texture(uAirNet, vec2(right, 1.0 / texel.y - 0.5) * texel).rg * uFb.y;\n"
     "  bool isLand = px.y >= land.x && px.y < land.y;\n"
     "  bool isBelow = px.y >= uSky.x, isSea = isBelow && uSky.z > 0.0;\n"
     "  float down = isLand || isBelow && !isSea ? uSky.x : isSea ? 2.0 * uSky.x - px.y : px.y;\n"
