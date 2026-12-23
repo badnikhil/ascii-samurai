@@ -48,14 +48,15 @@ void cloth_keep_out(Cloth *cloth, const ClothPiece *piece, ClothUnder under, con
  * the arm of a runner brushes through her hip. */
 Vec3 body_beside_trunk(const BodyPose *pose, Vec3 at);
 
-typedef struct {     /* a place along a limb, and the columns that go round it there */
-    Vec3 middle, up; /* `up` is a unit along the limb, towards the end the cloth hangs from */
+typedef struct { /* a place along a limb */
+    Vec3 middle;
+    Vec3 fwd, left;    /* unit, square to the limb and to each other */
+    const Vec2 *sides; /* of the limb, a unit (fwd, left) for each column: where it belongs */
     float radius_m;
-    int32_t first_col, last_col; /* counting on past the last column of a closed piece */
 } LimbRound;
 
-/* Keeps the limb inside the ring that is this row. A leg is thinner than the gap between two nodes
- * and would step out between them; and unlike cloth_keep_out this knows which side is the inside,
- * so a leg that got out comes back. */
+/* Keeps a row of a closed piece round the limb, each node on its own side of it. A leg is thinner
+ * than the gap between two nodes and would step out between them; and unlike cloth_keep_out this
+ * cannot leave a node on the wrong side. */
 void cloth_keep_round(Cloth *cloth, const ClothPiece *piece, int32_t row, LimbRound limb);
 #endif

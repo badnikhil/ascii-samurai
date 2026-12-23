@@ -19,7 +19,8 @@
 #include "vec.h"
 
 #define CLOTH_SUBSTEPS 5
-#define CLOTH_FRICTION 0.3f /* cloth on cloth */
+#define CLOTH_FRICTION 0.3f         /* cloth on cloth */
+#define CLOTH_DRAG_COEFFICIENT 1.2f /* of a flat plate, and near enough of a rough round strand */
 #define CLOTH_NODES_MAX 160
 #define CLOTH_PIECES_MAX 8
 #define CLOTH_LINKS_PER_NODE 6 /* at most: across 1, diagonals 2, stiffness 2, along 1 */

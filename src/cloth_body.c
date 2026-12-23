@@ -8,8 +8,6 @@ typedef struct { /* a run of nodes */
     float margin_m;
 } Nodes;
 
-static bool is_inside(const Cloth *cloth, const ClothPiece *piece, int32_t first, LimbRound limb);
-static void bring_back_over(Cloth *cloth, const ClothPiece *piece, int32_t first, LimbRound limb);
 static void keep_out_of_rod(Nodes nodes, const SolidRod *was, const SolidRod *now);
 static void keep_out_of_oval(Nodes nodes, const SolidOval *was, const SolidOval *now);
 static void keep_out_of_stack(Nodes nodes, int32_t index, const BodySolids *was,
@@ -69,71 +67,17 @@ void cloth_keep_out(Cloth *cloth, const ClothPiece *piece, ClothUnder under, con
     }
 }
 
-/* whether a line from the limb crosses the ring an odd number of times */
-static bool is_inside(const Cloth *cloth, const ClothPiece *piece, int32_t first, LimbRound limb) {
-    const Vec3 ahead = vec3_cross(limb.up, (Vec3){ 0, limb.up.z, -limb.up.y });
-    const Vec3 aside = vec3_cross(limb.up, ahead);
-    const Vec3 last = vec3_sub(cloth->pos[first + limb.last_col % piece->cols], limb.middle);
-    float ahead_a = vec3_dot(last, ahead), aside_a = vec3_dot(last, aside);
-    bool inside = false;
-    for (int32_t col = limb.first_col; col <= limb.last_col; col++) {
-        const Vec3 b = vec3_sub(cloth->pos[first + col % piece->cols], limb.middle);
-        const float ahead_b = vec3_dot(b, ahead), aside_b = vec3_dot(b, aside);
-        if ((aside_a > 0) != (aside_b > 0)) {
-            const float crossing = (ahead_a * aside_b - ahead_b * aside_a) / (aside_b - aside_a);
-            inside = inside != (crossing > 0);
-        }
-        ahead_a = ahead_b;
-        aside_a = aside_b;
-    }
-    return inside;
-}
-
 void cloth_keep_round(Cloth *cloth, const ClothPiece *piece, int32_t row, LimbRound limb) {
     const int32_t first = piece->first + row * piece->cols;
-    if (!is_inside(cloth, piece, first, limb)) {
-        bring_back_over(cloth, piece, first, limb);
-        return;
-    }
-    for (int32_t col = limb.first_col; col <= limb.last_col; col++) {
-        Vec3 *node = &cloth->pos[first + col % piece->cols];
-        const Vec3 off = vec3_sub(*node, limb.middle);
-        const Vec3 out = vec3_sub(off, vec3_scale(limb.up, vec3_dot(off, limb.up)));
-        const float out_sq = vec3_dot(out, out);
-        if (out_sq < limb.radius_m * limb.radius_m && out_sq > 0) {
-            *node = vec3_add(*node, vec3_scale(out, limb.radius_m / sqrtf(out_sq) - 1));
+    for (int32_t col = 0; col < piece->cols; col++) {
+        const Vec2 side = limb.sides[col];
+        const Vec3 out = vec3_add(vec3_scale(limb.fwd, side.x), vec3_scale(limb.left, side.y));
+        Vec3 *node = &cloth->pos[first + col];
+        const float short_m = limb.radius_m - vec3_dot(vec3_sub(*node, limb.middle), out);
+        if (short_m > 0) {
+            *node = vec3_add(*node, vec3_scale(out, short_m));
         }
     }
-}
-
-/* The limb has stepped over an edge of the ring: over the nearest of those that it is beyond. That
- * one goes back to the other side of it. */
-static void bring_back_over(Cloth *cloth, const ClothPiece *piece, int32_t first, LimbRound limb) {
-    Vec3 push = { 0, 0, 0 };
-    int32_t node_a = first, node_b = first;
-    float nearest_m = INFINITY, at_b = 0;
-    for (int32_t col = limb.first_col; col < limb.last_col; col++) {
-        const int32_t a = first + col % piece->cols, b = first + (col + 1) % piece->cols;
-        const Vec3 to_limb = vec3_sub(limb.middle, cloth->pos[a]);
-        const Vec3 out = vec3_cross(vec3_sub(cloth->pos[b], cloth->pos[a]), limb.up);
-        const float across_sq = vec3_dot(out, out);
-        const float along = vec3_dot(vec3_cross(limb.up, out), to_limb);
-        const float beyond = vec3_dot(out, to_limb);
-        if (along < 0 || along > across_sq || beyond < 0 || across_sq == 0) {
-            continue; /* the limb is not beside this edge, or on its right side */
-        }
-        const float per_m = 1 / sqrtf(across_sq);
-        if (beyond * per_m < nearest_m) {
-            nearest_m = beyond * per_m;
-            push = vec3_scale(out, (nearest_m + limb.radius_m) * per_m);
-            at_b = along / across_sq;
-            node_a = a;
-            node_b = b;
-        }
-    }
-    const float at_a = 1 - at_b, share = 1 / (at_a * at_a + at_b * at_b);
-    cloth->pos[node_a] = vec3_add(cloth->pos[node_a], vec3_scale(push, at_a * share));
-    cloth->pos[node_b] = vec3_add(cloth->pos[node_b], vec3_scale(push, at_b * share));
 }
 
 /* PERF: most nodes are outside, and the loop that finds out has no choices in it, so that it is

@@ -83,6 +83,22 @@ TEST_F(Portrait, the_ponytail_hangs_in_front_of_the_back) {
     CHECK_NEAR(depth_at(grid, back), 50 - 0.2f * 0.2f, 0.01); /* a fifth of the distance counts */
 }
 
+/* The hakama goes all the way round: from in front the panel from its last column to its first is
+ * nearer than her legs and the back of the cloth. */
+TEST_F(Portrait, the_hakama_is_closed_in_front) {
+    enum { COLS = 12, ROW = 3 };
+    fixture->sim.hero.heading_rad = -PI_F / 2;
+    draw_her(fixture, VIEW_SIDE, (Vec3){ 60, 50, 0 }, 0);
+    const HeroCloth *outfit = &fixture->sim.outfit;
+    const int32_t first = outfit->cloth.pieces[OUTFIT_HAKAMA].first + ROW * COLS;
+    const Vec3 middle = vec3_lerp(hero_cloth_at(outfit, first + COLS - 1, 1),
+                                  hero_cloth_at(outfit, first, 1), 0.5f);
+    const ScreenPos at = view_project(&fixture->hers, middle);
+    const CellPos cell = { floor_to_i32(at.col * HERO_SCALE), floor_to_i32(at.row * HERO_SCALE) };
+    CHECK(middle.y < 49.85f);
+    CHECK_NEAR(depth_at(&fixture->out.hero, cell), 50 + 0.2f * (middle.y - 50), 0.01);
+}
+
 /* From the front, arms aside and without the hakama, whose shape test_hero_cloth.c looks at: the
  * outline goes in at the waist and is widest at the hips, with shoulders about as broad. */
 TEST_F(Portrait, she_has_a_waist_from_the_front) {

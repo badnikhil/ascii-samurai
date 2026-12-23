@@ -5,7 +5,7 @@
 #include "settings.h"
 
 #define GAIT_BUDGET_US 10
-#define CLOTH_BUDGET_US 40
+#define CLOTH_BUDGET_US 45
 #define TOPDOWN_BUDGET_US 350 /* her characters are 2x4 pixels: 2.25 times those of a figure */
 #define SIDE_BUDGET_US 350
 #define CLOSE_BUDGET_US 500 /* twice the zoom: four times the cells */

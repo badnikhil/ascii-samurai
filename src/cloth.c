@@ -5,7 +5,6 @@
 #include "fnv.h"
 #include "physics_constants.h"
 
-#define DRAG_COEFFICIENT 1.2f  /* of a flat plate, and near enough of a rough round strand */
 #define BOWL_COEFFICIENT 1.42f /* of half a hollow ball, open to the wind (Hoerner 1965) */
 #define STRAND_STRETCH 1.015f  /* hair and silk give more before they tear */
 #define SHORTEST_LINK_M 1e-6f  /* two nodes in one place have no direction to be pushed apart */
@@ -124,7 +123,8 @@ static void fall_piece(Cloth *cloth, int32_t index, float dt_s) {
     const float settle = fminf(piece->damping_per_s * dt_s, 1);
     const float drag_m = piece->drag_per_m * dt_s;
     const float caught_mps = cloth->caught_mps[index];
-    const float inside = drag_m * (BOWL_COEFFICIENT / DRAG_COEFFICIENT) * caught_mps * caught_mps;
+    const float inside =
+        drag_m * (BOWL_COEFFICIENT / CLOTH_DRAG_COEFFICIENT) * caught_mps * caught_mps;
     const float whole = piece->cols == 1 ? 1 : 0, part = piece->cols == 1 ? -1 : 1;
     for (int32_t i = node_of(piece, 0, piece->held_rows); i < node_end(piece); i++) {
         const Vec3 facing = cloth->facing[i];

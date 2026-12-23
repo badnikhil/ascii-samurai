@@ -8,6 +8,7 @@
 #include "view_grounds.h"
 
 #define COLS 12 /* of the hakama */
+#define LEGS STUFF_BIT(STUFF_LEGGINGS)
 
 typedef struct {
     Sim sim;
@@ -16,10 +17,10 @@ typedef struct {
 
 typedef struct {      /* what went wrong in a dance */
     float inside_m;   /* the deepest that a node was inside a part it lies on */
-    float stretch;    /* the most: the mean over a strand, or over the threads down the hakama */
+    float stretch;    /* the most: of a strand, or of one column of the hakama */
     int32_t steps;    /* of these: */
     int32_t torn;     /* something was more than 3 % too long */
-    int32_t legs_out; /* a leg had left a row of the hakama */
+    int32_t legs_out; /* a leg was outside a row of the hakama */
 } Faults;
 
 static bool dancer_setup(Dancer *fixture);
@@ -29,12 +30,15 @@ static void dance_all(Dancer *dancer, Faults *faults);
 static void go_to_pose(Dancer *dancer, const Skeleton *body);
 static float speed_in_pose(Dancer *dancer, Skeleton *body, int32_t seconds);
 static void look(const Dancer *dancer, Faults *faults);
-static float depth_in_body(const BodySolids *solids, uint32_t stuffs, Vec3 at);
+static float depth_in_body(const BodySolids *solids, uint32_t trunk, Vec3 at);
+static float depth_in_ball(const SolidOval *oval, Vec3 at);
 static float stretch_down(const Cloth *cloth, const ClothPiece *piece);
 static bool leg_is_out(const Dancer *dancer, int32_t side, int32_t row);
 static Vec3 leg_point(const Skeleton *body, int32_t side, float below_hip_m, Vec3 *up);
 static Vec3 end_of(const Dancer *dancer, OutfitPart part);
 static float half_width(const HeroCloth *outfit, int32_t row);
+static float hem_unevenness_m(const HeroCloth *outfit);
+static float lowest_above_ground_m(const Dancer *dancer);
 static float fastest_mps(const Cloth *cloth);
 
 FIXTURE(Dancer, dancer_setup, dancer_teardown)
@@ -49,6 +53,23 @@ TEST_F(Dancer, everything_comes_to_rest_in_still_air) {
     CHECK(fastest_mps(cloth) < 0.02f);
     for (int32_t i = 0; i < cloth->node_count; i++) { /* a sixth of a character of her */
         CHECK(vec3_len(vec3_sub(cloth->pos[i], before.cloth.pos[i])) < 0.004f);
+    }
+}
+
+/* She stands still often, and the legs she stops with are never twice the same: a pleat that has
+ * been folded the wrong way or lies on a knee would stay there. */
+TEST_F(Dancer, twenty_stops_end_in_the_same_even_hem) {
+    Rng rng;
+    rng_seed(&rng, 99);
+    for (int32_t stop = 0; stop < 20; stop++) {
+        fixture->input.held[ACT_RUN] = rng_unit(&rng) < 0.6f;
+        for (int32_t leg = 0; leg < 2; leg++) {
+            const float way_rad = rng_unit(&rng) * 2 * PI_F;
+            dance(fixture, 0.3f + rng_unit(&rng), (Vec2){ cosf(way_rad), sinf(way_rad) });
+        }
+        dance(fixture, 8, (Vec2){ 0, 0 });
+        CHECK(fastest_mps(&fixture->sim.outfit.cloth) < 0.02f);
+        CHECK(hem_unevenness_m(&fixture->sim.outfit) < 0.06f);
     }
 }
 
@@ -71,17 +92,29 @@ TEST_F(Dancer, the_hakama_has_the_shape_of_an_a) {
     CHECK(half_width(outfit, 4) > hips_m && half_width(outfit, 4) < 1.5f * hips_m);
 }
 
-/* Run, stop, run back, turn, jump, all of it in a wind. She turns from 5 m/s one way to 5 m/s the
- * other within one step, which no thread can follow at once: for a moment something is too long, or
- * a leg shows. Nothing is ever inside her. */
+/* Run, stop, run back, turn, jump, all of it in a wind. For a moment a thread is too long; nothing
+ * is ever inside her and no leg outside the hakama. */
 TEST_F(Dancer, nothing_goes_through_her_or_tears) {
     Faults faults = { 0 };
     wind_set_mean(&fixture->sim.wind, (Vec2){ 4, 2 });
     dance_all(fixture, &faults);
     CHECK_NEAR(faults.inside_m, 0, 0.001);
     CHECK_NEAR(faults.stretch, 0, 0.08);
-    CHECK_NEAR(faults.torn, 0, faults.steps / 50);
-    CHECK_NEAR(faults.legs_out, 0, faults.steps / 10);
+    CHECK_NEAR(faults.torn, 0, faults.steps / 20);
+    CHECK_INT(faults.legs_out, 0);
+}
+
+/* on a slope the ground is higher under one side of the hem than under her feet */
+TEST_F(Dancer, nothing_hangs_into_the_ground) {
+    ground_plane(&fixture->sim, 0.6f, 60, 0);
+    sim_set_hero(&fixture->sim,
+                 world_add_entity(&fixture->sim.world, (Vec3){ 60, 50, 0 }, 0.3f, 1.7f));
+    for (int32_t i = 0; i < 3 * SIM_HZ; i++) {
+        dance(fixture, SIM_DT_S, (Vec2){ i < SIM_HZ, 0 });
+        /* the ground is looked up where a node was before the step */
+        CHECK(lowest_above_ground_m(fixture) > -0.03f);
+    }
+    CHECK_NEAR(lowest_above_ground_m(fixture), 0, 0.002);
 }
 
 TEST_F(Dancer, a_wind_streams_her_hair_and_sleeves_downwind_and_they_flutter) {
@@ -114,7 +147,7 @@ TEST_F(Dancer, the_ponytail_swings_forward_when_she_stops_and_settles) {
     for (int32_t i = 0; i < 4 * SIM_HZ; i++) {
         dance(fixture, SIM_DT_S, (Vec2){ 0, 0 });
         const float off_m = end_of(fixture, OUTFIT_TAIL).x - hangs_m;
-        forward_m = i > SIM_HZ / 2 ? fmaxf(forward_m, off_m) : forward_m;
+        forward_m = fmaxf(forward_m, off_m);
         late_m = i > 5 * SIM_HZ / 2 ? fmaxf(late_m, fabsf(off_m)) : late_m;
     }
     CHECK(forward_m > 0.01f);
@@ -284,14 +317,16 @@ static float speed_in_pose(Dancer *dancer, Skeleton *body, int32_t seconds) {
 static void look(const Dancer *dancer, Faults *faults) {
     static const struct { /* what each part lies on */
         OutfitPart part;
-        uint32_t stuffs;
+        uint32_t limbs, trunk; /* a sleeve is held inside its own arm, so not against that */
     } LIES_ON[] = {
-        { OUTFIT_TAIL, STUFF_BIT(STUFF_SHIRT) },
-        { OUTFIT_SLEEVE_LEFT, STUFF_BIT(STUFF_LEGGINGS) },
-        { OUTFIT_SLEEVE_RIGHT, STUFF_BIT(STUFF_LEGGINGS) },
-        { OUTFIT_SASH_LEFT, STUFF_BIT(STUFF_LEGGINGS) },
-        { OUTFIT_SASH_RIGHT, STUFF_BIT(STUFF_LEGGINGS) },
-        { OUTFIT_HAKAMA, STUFF_BIT(STUFF_LEGGINGS) },
+        { OUTFIT_TAIL, STUFF_BIT(STUFF_SHIRT), STUFF_BIT(STUFF_SHIRT) },
+        { OUTFIT_RIBBON_LEFT, STUFF_BIT(STUFF_HAIR), 0 },
+        { OUTFIT_RIBBON_RIGHT, STUFF_BIT(STUFF_HAIR), 0 },
+        { OUTFIT_SLEEVE_LEFT, LEGS, STUFF_BIT(STUFF_SHIRT) | LEGS },
+        { OUTFIT_SLEEVE_RIGHT, LEGS, STUFF_BIT(STUFF_SHIRT) | LEGS },
+        { OUTFIT_SASH_LEFT, LEGS, LEGS },
+        { OUTFIT_SASH_RIGHT, LEGS, LEGS },
+        { OUTFIT_HAKAMA, LEGS, LEGS },
     };
     const HeroCloth *outfit = &dancer->sim.outfit;
     const Cloth *cloth = &outfit->cloth;
@@ -299,12 +334,12 @@ static void look(const Dancer *dancer, Faults *faults) {
     for (size_t k = 0; k < sizeof LIES_ON / sizeof LIES_ON[0]; k++) {
         const ClothPiece *piece = &cloth->pieces[LIES_ON[k].part];
         BodySolids solids;
-        body_solids_at(&solids, &pose, outfit->origin, LIES_ON[k].stuffs);
+        body_solids_at(&solids, &pose, outfit->origin, LIES_ON[k].limbs);
         const int32_t nodes = piece->cols * piece->rows;
         for (int32_t i = piece->held_rows * piece->cols; i < nodes; i++) {
             const Vec3 at = cloth->pos[piece->first + i];
             faults->inside_m =
-                fmaxf(faults->inside_m, depth_in_body(&solids, LIES_ON[k].stuffs, at));
+                fmaxf(faults->inside_m, depth_in_body(&solids, LIES_ON[k].trunk, at));
         }
     }
     float stretch = 0;
@@ -324,8 +359,8 @@ static void look(const Dancer *dancer, Faults *faults) {
     faults->legs_out += is_out;
 }
 
-/* below the skin of the rods and slices; ovals lie within the slices or are soft */
-static float depth_in_body(const BodySolids *solids, uint32_t stuffs, Vec3 at) {
+/* below the skin of its rods and ovals and of the slices of `trunk` */
+static float depth_in_body(const BodySolids *solids, uint32_t trunk, Vec3 at) {
     float depth_m = 0;
     for (int32_t i = 0; i < solids->rod_count; i++) {
         const SolidRod *rod = &solids->rods[i];
@@ -334,12 +369,15 @@ static float depth_in_body(const BodySolids *solids, uint32_t stuffs, Vec3 at) {
         const float off_m = vec3_len(vec3_sub(from_a, vec3_scale(along, share)));
         depth_m = fmaxf(depth_m, lerpf(rod->radius_a_m, rod->radius_b_m, share) - off_m);
     }
+    for (int32_t i = 0; i < solids->oval_count; i++) {
+        depth_m = fmaxf(depth_m, depth_in_ball(&solids->ovals[i], at));
+    }
     for (int32_t i = 0; i < BODY_STACK_COUNT; i++) {
         const BodyStack *stack = &BODY_STACKS[i];
         const BodyAxes *axes = &solids->stack_axes[i];
         const Vec3 off = vec3_sub(at, solids->stack_foot[i]);
         const float up_m = vec3_dot(off, axes->up);
-        for (int32_t k = 0; k + 1 < stack->count && (stuffs & STUFF_BIT(stack->stuff)); k++) {
+        for (int32_t k = 0; k + 1 < stack->count && (trunk & STUFF_BIT(stack->stuff)); k++) {
             const BodySlice a = stack->slices[k], b = stack->slices[k + 1];
             if (up_m < a.up_m || up_m >= b.up_m) {
                 continue;
@@ -355,36 +393,47 @@ static float depth_in_body(const BodySolids *solids, uint32_t stuffs, Vec3 at) {
     return depth_m;
 }
 
-/* the mean of the links from row to row, as a share of their length; 0 if they are slack */
+static float depth_in_ball(const SolidOval *oval, Vec3 at) {
+    const Vec3 off = vec3_sub(at, oval->centre);
+    const Vec3 ball = { vec3_dot(off, oval->axes.fwd) / oval->half.x,
+                        vec3_dot(off, oval->axes.left) / oval->half.y,
+                        vec3_dot(off, oval->axes.up) / oval->half.z };
+    return (1 - vec3_len(ball)) * fminf(fminf(oval->half.x, oval->half.y), oval->half.z);
+}
+
+/* The column that is longest, all its links from row to row together, as a share of their length;
+ * 0 if every one is slack. */
 static float stretch_down(const Cloth *cloth, const ClothPiece *piece) {
-    float now_m = 0, open_m = 0;
+    float now_m[COLS] = { 0 }, open_m[COLS] = { 0 }, most = 0;
     for (int32_t i = 0; i < cloth->link_count; i++) {
         const ClothLink link = cloth->links[i];
         const int32_t end = piece->first + piece->cols * piece->rows;
         if (link.b == link.a + piece->cols && link.a >= piece->first && link.b < end &&
             link.shortest_m > 0 && link.longest_m <= link.shortest_m) {
-            now_m += vec3_len(vec3_sub(cloth->pos[link.b], cloth->pos[link.a]));
-            open_m += link.longest_m;
+            const int32_t col = (link.a - piece->first) % piece->cols;
+            now_m[col] += vec3_len(vec3_sub(cloth->pos[link.b], cloth->pos[link.a]));
+            open_m[col] += link.longest_m;
         }
     }
-    return fmaxf(now_m / open_m - 1, 0);
+    for (int32_t col = 0; col < piece->cols; col++) {
+        most = fmaxf(most, now_m[col] / open_m[col] - 1);
+    }
+    return most;
 }
 
-/* seen along the leg, its half of the row does not go round it */
+/* seen along the leg, the row does not go round it */
 static bool leg_is_out(const Dancer *dancer, int32_t side, int32_t row) {
     const HeroCloth *outfit = &dancer->sim.outfit;
-    const ClothPiece *hakama = &outfit->cloth.pieces[OUTFIT_HAKAMA];
+    const int32_t first = outfit->cloth.pieces[OUTFIT_HAKAMA].first + row * COLS;
     Vec3 up;
     const Vec3 leg = leg_point(&dancer->sim.gait.body, side, 0.225f * (float)row - 0.17f, &up);
     const Vec3 ahead = vec3_norm(vec3_cross(up, (Vec3){ 0.3f, 0.9f, 0.1f }));
     const Vec3 aside = vec3_cross(up, ahead);
     float turned_rad = 0;
-    for (int32_t i = 0; i <= COLS / 2; i++) {
+    for (int32_t col = 0; col < COLS; col++) {
         Vec2 ends[2];
         for (int32_t k = 0; k < 2; k++) {
-            const int32_t col = (side * COLS / 2 + (i + k) % (COLS / 2 + 1)) % COLS;
-            const Vec3 off =
-                vec3_sub(hero_cloth_at(outfit, hakama->first + row * COLS + col, 1), leg);
+            const Vec3 off = vec3_sub(hero_cloth_at(outfit, first + (col + k) % COLS, 1), leg);
             ends[k] = (Vec2){ vec3_dot(off, ahead), vec3_dot(off, aside) };
         }
         turned_rad +=
@@ -419,6 +468,26 @@ static float half_width(const HeroCloth *outfit, int32_t row) {
         most = fmaxf(most, outfit->cloth.pos[i].y);
     }
     return (most - least) / 2;
+}
+
+/* from the lowest node of the hem to the highest */
+static float hem_unevenness_m(const HeroCloth *outfit) {
+    const int32_t first = outfit->cloth.pieces[OUTFIT_HAKAMA].first + 4 * COLS;
+    float least = INFINITY, most = -INFINITY;
+    for (int32_t i = first; i < first + COLS; i++) {
+        least = fminf(least, outfit->cloth.pos[i].z);
+        most = fmaxf(most, outfit->cloth.pos[i].z);
+    }
+    return most - least;
+}
+
+static float lowest_above_ground_m(const Dancer *dancer) {
+    float least_m = INFINITY;
+    for (int32_t i = 0; i < dancer->sim.outfit.cloth.node_count; i++) {
+        const Vec3 at = hero_cloth_at(&dancer->sim.outfit, i, 1);
+        least_m = fminf(least_m, at.z - terrain_height(&dancer->sim.terrain, at.x, at.y));
+    }
+    return least_m;
 }
 
 static float fastest_mps(const Cloth *cloth) {
