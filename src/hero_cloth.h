@@ -1,0 +1,44 @@
+/* hero_cloth: what flows on her: the ponytail and the two tails of its ribbon, the hanging sleeves
+ * of her kimono, the ends of her sash and the hakama. It is moved by her joints, whatever moves
+ * those, by gravity and by the wind, and lies on her body (hero_body.h). It moves nothing itself.
+ */
+#ifndef HERO_CLOTH_H
+#define HERO_CLOTH_H
+#include <stdint.h>
+
+#include "cloth.h"
+#include "skeleton.h"
+#include "terrain.h"
+#include "wind.h"
+
+/* the pieces of the cloth, in this order; the sash has two ends, from the knot at her back */
+typedef enum {
+    OUTFIT_TAIL,
+    OUTFIT_RIBBON_LEFT,
+    OUTFIT_RIBBON_RIGHT,
+    OUTFIT_SLEEVE_LEFT,
+    OUTFIT_SLEEVE_RIGHT,
+    OUTFIT_SASH_LEFT,
+    OUTFIT_SASH_RIGHT,
+    OUTFIT_HAKAMA,
+    OUTFIT_COUNT
+} OutfitPart;
+
+typedef struct {
+    Cloth cloth; /* its pieces by OutfitPart */
+    Vec3 origin; /* what its places are counted from: a whole metre near her */
+} HeroCloth;
+
+/* puts everything on and lets it settle in still air */
+void hero_cloth_dress(HeroCloth *outfit, const Skeleton *body);
+/* one step, after that of the body */
+void hero_cloth_step(HeroCloth *outfit, const Skeleton *body, const WindField *wind,
+                     const Terrain *terrain, float dt_s);
+uint32_t hero_cloth_hash(const HeroCloth *outfit);
+
+/* in the world, between the last two steps; 1 is now */
+static inline Vec3 hero_cloth_at(const HeroCloth *outfit, int32_t node, float alpha) {
+    return vec3_add(outfit->origin,
+                    vec3_lerp(outfit->cloth.prev[node], outfit->cloth.pos[node], alpha));
+}
+#endif

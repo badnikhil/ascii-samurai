@@ -1,0 +1,459 @@
+#include "sim.h"
+
+#include <math.h>
+#include <string.h>
+
+#include "fnv.h"
+#include "grass_bodies.h"
+#include "grass_trail.h"
+#include "grass_wind.h"
+#include "physics_constants.h"
+#include "rng.h"
+
+#define HERO_SOLE_WIDTH_M 0.09f
+#define HERO_SOLE_M2 0.022f /* 25 cm long */
+/* A foot on its way bends the shoots under it over, and some of them fold: as many as this part of
+ * the pressure of one that is down would lay. Not measured. */
+#define SWING_PART 0.5f
+#define SWING_IN_GRASS_M 0.3f    /* unless it is higher than this */
+#define HERO_LEG_RADIUS_M 0.06f  /* the calf */
+#define HERO_HIPS_RADIUS_M 0.17f /* and the thighs under them */
+enum { HERO_GRASS_PARTS = SIDE_COUNT + 1, HERO_TREADS = 2 * SIDE_COUNT };
+#define HERO_RUNS_ABOVE_MPS 2.0f
+#define LEG_AHEAD_S 0.5f /* a step of hers: so far ahead she has not trodden yet */
+#define ON_TERRAIN_M 0.01f
+/* What rolls bends the shoots in its way flat. Per square metre and metre of their length that is
+ * 10 J (their weight, 0.7 kg, and their frequency, 1 Hz, estimated): for a stone of 10 cm and
+ * 1.4 kg a drag of 0.07 of its weight. */
+#define ROLLING_RESISTANCE_PER_M 0.07f
+enum { GRASS_LENGTHS = UINT8_MAX + 1 }; /* the values of the field of lengths, cm */
+
+static GroundRect ground_extent_of(const Terrain *terrain);
+static Input with_step_into_cut(const Sim *sim, const Input *in);
+static void hero_apply_throw(Sim *sim, const Input *in);
+static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surface);
+static float grass_before(const Grass *grass, const Entity *hero);
+static void hero_carry_body(Sim *sim);
+static SurfaceQuery surface_by_grass(const Grass *grass, SurfaceProps out_lawns[GRASS_LENGTHS]);
+static void bodies_touch_grass(Sim *sim);
+static void hero_parts_in_grass(const Skeleton *body, BodyProxy out_parts[HERO_GRASS_PARTS]);
+static BodyProxy post_of(Vec3 before, Vec3 now, float radius_m);
+static bool stands_on_terrain(const Sim *sim, const Entity *e);
+static int32_t hero_treads(const Sim *sim, GrassTread out_treads[HERO_TREADS]);
+static float weights_on_sole(float speed_mps);
+static void hero_end_step(Sim *sim, const Entity *before);
+static void stand_gait_still(Sim *sim);
+static Vec2 activity_centre(const Sim *sim);
+
+bool sim_init(Sim *sim, const SimConfig *config) {
+    return sim_init_with_terrain(sim, config, SIM_TERRAIN_POSTS_X, SIM_TERRAIN_POSTS_Y);
+}
+
+/* Zeroed first, so that a system whose init fails can leave through sim_shutdown while the
+ * systems after it are still untouched. */
+bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, int32_t posts_y) {
+    memset(sim, 0, sizeof *sim);
+    sim->seed = config->seed;
+    sim->hero_entity = SIM_NO_HERO;
+    /*  0 terrain */
+    bool island = config->ground == SIM_GROUND_ISLAND;
+    if (!(island ? terrain_generate(&sim->terrain, config->seed)
+                 : terrain_init(&sim->terrain, posts_x, posts_y))) {
+        goto fail;
+    }
+    /*  1 clock and calendar */
+    clock_init(&sim->clock);
+    /*  2 sky */
+    sim->sky = sky_light_at(&sim->clock);
+    stars_init(&sim->stars, config->seed);
+    /*  3 atmosphere, clouds */
+    /*  4 wind field */
+    wind_init(&sim->wind, rng_stream_seed(config->seed, RNG_STREAM_WIND), activity_centre(sim),
+              clock_calendar_day(&sim->clock));
+    /*  5 agents decide */
+    hero_init(&sim->hero);
+    /*  6 bodies */
+    world_init(&sim->world, config->seed);
+    sim->hero_body = BODY_NONE;
+    if (!colliders_init(&sim->colliders, COLLIDERS_DEFAULT_CAPACITY) ||
+        !bodies_init(&sim->bodies,
+                     &(BodiesConfig){ BODIES_DEFAULT_CAPACITY, AIR_DENSITY_KGM3, true })) {
+        goto fail;
+    }
+    /*  7 hero body */
+    /*  8 vegetation */
+    if (!ground_init(&sim->ground, ground_extent_of(&sim->terrain), &sim->clock)) {
+        goto fail;
+    }
+    if (!grass_init(&sim->grass, &sim->ground, rng_stream_seed(config->seed, RNG_STREAM_GRASS))) {
+        goto fail;
+    }
+    /*  9 precipitation */
+    /* 10 water */
+    /* 11 ground */
+    /* 12 fire */
+    /* 13 objects */
+    /* 14 particles */
+    /* 15 light sources */
+    return true;
+fail:
+    sim_shutdown(sim);
+    return false;
+}
+
+/* The init order backwards, then zeroed: a second shutdown finds nothing to free. */
+void sim_shutdown(Sim *sim) {
+    /* 15 light sources */
+    /* 14 particles */
+    /* 13 objects */
+    /* 12 fire */
+    /* 11 ground */
+    /* 10 water */
+    /*  9 precipitation */
+    /*  8 vegetation */
+    grass_shutdown(&sim->grass);
+    ground_shutdown(&sim->ground);
+    /*  7 hero body */
+    /*  6 bodies */
+    bodies_shutdown(&sim->bodies);
+    colliders_shutdown(&sim->colliders);
+    /*  5 agents decide */
+    /*  4 wind field */
+    /*  3 atmosphere, clouds */
+    /*  2 sky */
+    /*  1 clock and calendar */
+    /*  0 terrain */
+    terrain_shutdown(&sim->terrain);
+    memset(sim, 0, sizeof *sim);
+}
+
+void sim_set_hero(Sim *sim, int32_t entity) {
+    bool is_entity = entity >= 0 && entity < sim->world.nents;
+    sim->hero_entity = is_entity ? entity : SIM_NO_HERO;
+    if (sim->hero_body != BODY_NONE) {
+        bodies_remove(&sim->bodies, sim->hero_body);
+    }
+    sim->hero_body = is_entity ? hero_body_add(&sim->bodies, &sim->world.ents[entity]) : BODY_NONE;
+    stand_gait_still(sim);
+}
+
+void sim_set_hero_pace(Sim *sim, HeroPace pace) {
+    sim->hero.pace = pace;
+}
+
+void sim_place_hero(Sim *sim, Vec2 at_m) {
+    if (sim->hero_entity == SIM_NO_HERO) {
+        return;
+    }
+    if (sim->hero_body != BODY_NONE) { /* what lies on her or against her stays behind */
+        const Vec3 from = bodies_pos_at(&sim->bodies, sim->hero_body, 1);
+        bodies_wake_near(&sim->bodies, (Vec2){ from.x, from.y },
+                         sim->bodies.radius_m[sim->hero_body] + BODIES_TOUCH_M);
+    }
+    Vec3 feet = { at_m.x, at_m.y, terrain_height(&sim->terrain, at_m.x, at_m.y) };
+    entity_place(&sim->world.ents[sim->hero_entity], feet);
+    sim->world.ents[sim->hero_entity].grounded = true;
+    hero_stand_still(&sim->hero);
+    stand_gait_still(sim);
+}
+
+/* The order is the contract between systems: a system reads what ran earlier in the same step,
+ * or the previous step's values of what runs later. The terrain (0) has no step. Camera follow
+ * (16) is view state: the caller steps it after sim_step. */
+void sim_step(Sim *sim, const Input *in) {
+    /*  1 clock and calendar */
+    clock_step(&sim->clock);
+    /*  2 sky */
+    sim->sky = sky_light_at(&sim->clock);
+    /*  3 atmosphere, clouds */
+    /*  4 wind field */
+    wind_step(&sim->wind, activity_centre(sim), clock_calendar_day(&sim->clock), SIM_DT_S);
+    /*  5 agents decide */
+    const SurfaceQuery surface = surface_uniform(&SURFACE_SHORT_GRASS);
+    hero_apply_throw(sim, in); /* before the new step: with the speed she really has */
+    hero_sword_step(&sim->sword, in, sim->gait.running, SIM_DT_S); /* she may step into a cut */
+    const Input hers = with_step_into_cut(sim, in);
+    const Entity hero_before = hero_apply_input(sim, &hers, &surface);
+    /*  6 bodies */
+    world_step(&sim->world, &sim->terrain, &sim->colliders, SIM_DT_S);
+    hero_carry_body(sim);
+    SurfaceProps lawns[GRASS_LENGTHS];
+    const SurfaceQuery ground = surface_by_grass(&sim->grass, lawns);
+    bodies_step(&sim->bodies, &(BodySurroundings){ &sim->terrain, &ground, &sim->colliders },
+                SIM_DT_S);
+    hero_end_step(sim, &hero_before);
+    /*  7 hero body */
+    if (sim->hero_entity != SIM_NO_HERO) {
+        const HeroMotion motion = sim_hero_motion(sim);
+        sim->gait.stance = hero_sword_stance(&sim->sword);
+        hero_gait_step(&sim->gait, &motion, &sim->terrain, SIM_DT_S);
+        hero_sword_hold(&sim->sword, &sim->gait.body, &sim->terrain, SIM_DT_S);
+        hero_cloth_step(&sim->outfit, &sim->gait.body, &sim->wind, &sim->terrain, SIM_DT_S);
+    }
+    /*  8 vegetation */
+    ground_step(&sim->ground, activity_centre(sim), &sim->clock);
+    grass_step_trail(&sim->grass, &sim->clock);
+    grass_step_wind(&sim->grass, &sim->wind);
+    grass_step(&sim->grass, SIM_DT_S);
+    bodies_touch_grass(sim);
+    /*  9 precipitation */
+    /* 10 water */
+    /* 11 ground */
+    /* 12 fire */
+    /* 13 objects */
+    /* 14 particles */
+    /* 15 light sources */
+}
+
+void sim_set_calendar(Sim *sim, int32_t day_of_year, double day_s) {
+    clock_set_calendar(&sim->clock, day_of_year, day_s);
+    sim->sky = sky_light_at(&sim->clock);
+}
+
+uint32_t sim_hash(const Sim *sim) {
+    const uint32_t parts[] = {
+        sim->seed,
+        /*  0 terrain */
+        terrain_hash(&sim->terrain),
+        /*  1 clock and calendar */
+        clock_hash(&sim->clock),
+        /*  2 sky: worked out from the clock and the seed alone */
+        /*  3 atmosphere, clouds */
+        /*  4 wind field */
+        wind_hash(&sim->wind),
+        /*  5 agents decide */
+        (uint32_t)sim->hero_entity,
+        hero_hash(&sim->hero),
+        /*  6 bodies */
+        colliders_hash(&sim->colliders),
+        world_hash(&sim->world),
+        bodies_hash(&sim->bodies),
+        (uint32_t)sim->hero_body,
+        stones_hash(&sim->stones),
+        /*  7 hero body */
+        hero_gait_hash(&sim->gait),
+        hero_sword_hash(&sim->sword),
+        hero_cloth_hash(&sim->outfit),
+        /*  8 vegetation */
+        ground_hash(&sim->ground),
+        grass_hash(&sim->grass),
+        /*  9 precipitation */
+        /* 10 water */
+        /* 11 ground */
+        /* 12 fire */
+        /* 13 objects */
+        /* 14 particles */
+        /* 15 light sources */
+    };
+    return fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts);
+}
+
+uint32_t sim_seed(const Sim *sim) {
+    return sim->seed;
+}
+
+uint32_t sim_step_count(const Sim *sim) {
+    return sim->clock.step;
+}
+
+double sim_time_s(const Sim *sim) {
+    return (double)sim->clock.step / SIM_HZ;
+}
+
+const SimClock *sim_clock(const Sim *sim) {
+    return &sim->clock;
+}
+
+const SkyLight *sim_sky(const Sim *sim) {
+    return &sim->sky;
+}
+
+HeroMotion sim_hero_motion(const Sim *sim) {
+    if (sim->hero_entity == SIM_NO_HERO) {
+        return (HeroMotion){ 0 };
+    }
+    return hero_motion(&sim->hero, &sim->world.ents[sim->hero_entity]);
+}
+
+/* a metre per post, from the world origin, rounded up to whole tiles */
+static GroundRect ground_extent_of(const Terrain *terrain) {
+    const int32_t tiles_x = (int32_t)ceilf((float)terrain->posts_x * GROUND_TILES_PER_M);
+    const int32_t tiles_y = (int32_t)ceilf((float)terrain->posts_y * GROUND_TILES_PER_M);
+    return (GroundRect){ 0, 0, tiles_x * GROUND_TILE_CELLS, tiles_y * GROUND_TILE_CELLS };
+}
+
+/* she as she sets out on the step; zeroed without a hero */
+static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surface) {
+    if (sim->hero_entity == SIM_NO_HERO) {
+        return (Entity){ 0 };
+    }
+    Entity *hero = &sim->world.ents[sim->hero_entity];
+    const float grass_m = stands_on_terrain(sim, hero) ? grass_before(&sim->grass, hero) : 0;
+    hero_step_control(&sim->hero, hero, in,
+                      &(HeroFooting){ &sim->terrain, surface, SIM_DT_S, grass_m });
+    return *hero;
+}
+
+/* a cut from standing comes with half a step forward */
+static Input with_step_into_cut(const Sim *sim, const Input *in) {
+    Input hers = *in;
+    const float share = hero_sword_step_forward(&sim->sword);
+    const bool stands = vec2_len(in->move) == 0 && !sim->gait.airborne;
+    if (share > 0 && stands) {
+        const float facing_rad = sim->gait.facing_rad;
+        hers.move = (Vec2){ share * cosf(facing_rad), share * sinf(facing_rad) };
+        hers.held[ACT_RUN] = false; /* half a pace, whatever key is held */
+    }
+    return hers;
+}
+
+/* How high it stands where her legs go next, m: under her she has trodden it down already. On a
+ * trail there is less of it. */
+static float grass_before(const Grass *grass, const Entity *hero) {
+    const Vec2 at = { hero->pos.x + LEG_AHEAD_S * hero->vel.x,
+                      hero->pos.y + LEG_AHEAD_S * hero->vel.y };
+    const GroundTaps taps = ground_taps(grass->grid, at);
+    const float covered = ground_sample_u8(grass->cover, taps) * (1.0f / UINT8_MAX);
+    const float lying = grass_lying_share((uint8_t)ground_sample_u8(grass->lying, taps));
+    return ground_sample_u8(grass->length_cm, taps) * GRASS_M_PER_CM * covered * (1 - lying);
+}
+
+/* the stone leaves the hand when the key is let go */
+static void hero_apply_throw(Sim *sim, const Input *in) {
+    if (sim->hero_entity != SIM_NO_HERO && in->released[ACT_THROW]) {
+        StoneThrow how = { &sim->world.ents[sim->hero_entity], in->aim, in->throw_charge_s };
+        stones_throw(&sim->stones, &how, &sim->bodies, &sim->colliders);
+    }
+}
+
+static void hero_carry_body(Sim *sim) {
+    if (sim->hero_body != BODY_NONE) {
+        const HeroBody body = { &sim->bodies, sim->hero_body };
+        hero_body_carry(body, &sim->world.ents[sim->hero_entity], SIM_DT_S);
+    }
+}
+
+/* the ground by the length of its grass: a material for each centimetre */
+static SurfaceQuery surface_by_grass(const Grass *grass, SurfaceProps out_lawns[GRASS_LENGTHS]) {
+    for (int32_t cm = 0; cm < GRASS_LENGTHS; cm++) {
+        out_lawns[cm] = SURFACE_SHORT_GRASS;
+        out_lawns[cm].rolling_resistance += ROLLING_RESISTANCE_PER_M * GRASS_M_PER_CM * (float)cm;
+    }
+    const GroundGrid *grid = grass->grid;
+    return (SurfaceQuery){ out_lawns, grass->length_cm, grid->cols, grid->rows,
+                           GROUND_CELLS_PER_M };
+}
+
+/* Of the hero it is her legs and hips that push the grass aside, not the capsule that the other
+ * bodies feel, and the feet that are down that tread on it. */
+static void bodies_touch_grass(Sim *sim) {
+    BodyProxy bodies[HERO_GRASS_PARTS + GRASS_MAX_OBSTACLES];
+    GrassTread treads[HERO_TREADS];
+    GrassTouch touch = { .terrain = &sim->terrain, .bodies = bodies, .treads = treads };
+    BodyProxy *others = bodies;
+    if (sim->hero_entity != SIM_NO_HERO) {
+        hero_parts_in_grass(&sim->gait.body, bodies);
+        others += HERO_GRASS_PARTS;
+        touch.tread_count = hero_treads(sim, treads);
+    }
+    touch.body_count = (int32_t)(others - bodies) +
+                       bodies_proxies(&sim->bodies, others, GRASS_MAX_OBSTACLES, sim->hero_body);
+    grass_step_bodies(&sim->grass, &touch, SIM_DT_S);
+}
+
+/* Upright posts: each leg through the middle of its shank, and the hips from half way down the
+ * thighs, which only tall grass reaches. */
+static void hero_parts_in_grass(const Skeleton *body, BodyProxy out_parts[HERO_GRASS_PARTS]) {
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
+        const Joint knee = joint_of(JOINT_KNEE, side), ankle = joint_of(JOINT_ANKLE, side);
+        const Vec3 now = vec3_lerp(body->joint[ankle], body->joint[knee], 0.5f);
+        const Vec3 before = vec3_lerp(body->prev[ankle], body->prev[knee], 0.5f);
+        out_parts[side] = post_of(before, now, HERO_LEG_RADIUS_M);
+        out_parts[side].foot.z = body->joint[ankle].z - ANKLE_HEIGHT_M;
+    }
+    const Vec3 hips = body->joint[JOINT_PELVIS];
+    out_parts[SIDE_COUNT] = post_of(body->prev[JOINT_PELVIS], hips, HERO_HIPS_RADIUS_M);
+    out_parts[SIDE_COUNT].foot.z = hips.z - THIGH_M / 2;
+}
+
+static BodyProxy post_of(Vec3 before, Vec3 now, float radius_m) {
+    return (BodyProxy){ .foot = now,
+                        .vel_mps = vec3_scale(vec3_sub(now, before), 1 / SIM_DT_S),
+                        .radius_m = radius_m,
+                        .height_m = STATURE_M };
+}
+
+/* and not on something solid that lies there */
+static bool stands_on_terrain(const Sim *sim, const Entity *e) {
+    const float ground_m = terrain_height(&sim->terrain, e->pos.x, e->pos.y);
+    return e->grounded && e->pos.z < ground_m + ON_TERRAIN_M;
+}
+
+/* heel and ball of each foot that is down, or low enough on its way to go through the grass */
+static int32_t hero_treads(const Sim *sim, GrassTread out_treads[HERO_TREADS]) {
+    const Entity *hero = &sim->world.ents[sim->hero_entity];
+    const Vec2 vel = { hero->vel.x, hero->vel.y };
+    const float pressure_pa =
+        weights_on_sole(vec2_len(vel)) * HERO_MASS_KG * GRAVITY_MPS2 / HERO_SOLE_M2;
+    const bool is_on_ground = stands_on_terrain(sim, hero);
+    if (hero->grounded && !is_on_ground) {
+        return 0; /* what she stands on keeps her feet out of the grass */
+    }
+    int32_t count = 0;
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
+        const Joint soles[] = { joint_of(JOINT_ANKLE, side), joint_of(JOINT_BALL, side) };
+        const bool is_down = sim->gait.foot[side].planted && is_on_ground;
+        for (int32_t i = 0; i < 2; i++) {
+            const Vec3 at = sim->gait.body.joint[soles[i]];
+            if (is_down || at.z < terrain_height(&sim->terrain, at.x, at.y) + SWING_IN_GRASS_M) {
+                out_treads[count++] =
+                    (GrassTread){ .at_m = { at.x, at.y },
+                                  .way_mps = vel,
+                                  .half_width_m = HERO_SOLE_WIDTH_M / 2,
+                                  .pressure_pa = is_down ? pressure_pa : SWING_PART * pressure_pa };
+            }
+        }
+    }
+    return count;
+}
+
+/* The peak force on a foot in body weights: walking 1.0 to 1.5 from 1 to 3 m/s, running 2.0 to 2.9
+ * from 1.5 to 6 m/s (Nilsson and Thorstensson 1989). */
+static float weights_on_sole(float speed_mps) {
+    return speed_mps > HERO_RUNS_ABOVE_MPS ? 2.0f + 0.2f * (speed_mps - 1.5f)
+                                           : 1.0f + 0.25f * fmaxf(speed_mps - 1.0f, 0);
+}
+
+static void hero_end_step(Sim *sim, const Entity *before) {
+    if (sim->hero_entity == SIM_NO_HERO) {
+        return;
+    }
+    Entity *hero = &sim->world.ents[sim->hero_entity];
+    if (sim->hero_body != BODY_NONE) {
+        const HeroSetOut from = { *before, { &sim->terrain, &sim->colliders }, SIM_DT_S };
+        hero_body_feel((HeroBody){ &sim->bodies, sim->hero_body }, hero, &from);
+    }
+    hero_note_motion(&sim->hero, hero, SIM_DT_S);
+}
+
+static void stand_gait_still(Sim *sim) {
+    if (sim->hero_entity == SIM_NO_HERO) {
+        sim->gait = (HeroGait){ 0 };
+        sim->sword = (HeroSword){ 0 };
+        sim->outfit = (HeroCloth){ 0 };
+        return;
+    }
+    const HeroMotion motion = sim_hero_motion(sim);
+    hero_gait_stand(&sim->gait, &motion, &sim->terrain);
+    hero_sword_put_on(&sim->sword, &sim->gait.body);
+    hero_cloth_dress(&sim->outfit, &sim->gait.body);
+}
+
+/* where the systems that work only around the hero do so; without one, the middle of the map */
+static Vec2 activity_centre(const Sim *sim) {
+    if (sim->hero_entity == SIM_NO_HERO) {
+        return (Vec2){ (float)sim->terrain.posts_x * 0.5f, (float)sim->terrain.posts_y * 0.5f };
+    }
+    const Vec3 hero = sim->world.ents[sim->hero_entity].pos;
+    return (Vec2){ hero.x, hero.y };
+}

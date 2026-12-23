@@ -1,0 +1,39 @@
+/* surface: what the ground is made of where something touches it. A table of
+ * contact coefficients per material and a map of material ids over the world,
+ * both borrowed and read-only; bodies and walkers sample it with
+ * surface_material_at. Until a soil module supplies a real map, the whole
+ * world is one row (surface_uniform), by default SURFACE_HARD_SOIL. */
+#ifndef SURFACE_H
+#define SURFACE_H
+#include <stdint.h>
+
+#include "vec.h"
+
+typedef struct {
+    float friction;           /* Coulomb coefficient, sliding and static alike */
+    float restitution;        /* normal speed after an impact / before it, 0..1 */
+    float rolling_resistance; /* resisting torque / (normal force * radius) */
+} SurfaceProps;
+
+typedef struct {
+    const SurfaceProps *materials; /* one row per material id */
+    const uint8_t *material_ids; /* cols * rows ids, row-major; cell (0, 0) starts at the origin */
+    int32_t cols, rows;
+    float cells_per_m;
+} SurfaceQuery;
+
+extern const SurfaceProps SURFACE_HARD_SOIL;
+extern const SurfaceProps SURFACE_SHORT_GRASS;
+extern const SurfaceProps SURFACE_WOOD;
+extern const SurfaceProps SURFACE_STONE;
+
+/* every point of the world is `props`, which must outlive the query */
+SurfaceQuery surface_uniform(const SurfaceProps *props);
+
+/* inline: sampled per contact by the body step. x, y finite, metres. */
+static inline uint8_t surface_material_at(const SurfaceQuery *q, float x, float y) {
+    int32_t col = (int32_t)clampf(x * q->cells_per_m, 0, (float)(q->cols - 1));
+    int32_t row = (int32_t)clampf(y * q->cells_per_m, 0, (float)(q->rows - 1));
+    return q->material_ids[col + row * q->cols];
+}
+#endif

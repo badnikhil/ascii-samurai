@@ -1,31 +1,58 @@
-/* scene: the engine-core test scene (the checker ground with one hill and the
- * marker entity), the camera that follows the marker, the input mapping, and a
- * scripted input for headless runs. The app and the self-test both drive it. */
+/* scene: one running game: the Sim that a SceneDef set up, the marker entity as the
+ * sim's hero, the camera that follows it, and the keys that act on these in a step:
+ * view, zoom and map, and the debug keys for the clock, the places and the scene itself.
+ * The app and the tests both drive it. */
 #ifndef SCENE_H
 #define SCENE_H
+#include <stdbool.h>
 #include <stdint.h>
 
-#include "platform.h"
+#include "camera.h"
+#include "eye.h"
+#include "input.h"
+#include "must_check.h"
+#include "scene_list.h"
+#include "sim.h"
 #include "view.h"
 #include "view_kind.h"
-#include "world.h"
 
-#define SIM_HZ 60
-#define SIM_DT_S (1.0f / SIM_HZ)
 #define ZOOM_STEPS 3
 
 typedef struct {
-    World world;
-    Camera camera;
+    const SceneDef *def; /* NULL: scene_at(0) */
+    SimConfig sim;       /* its ground is the one the SceneDef names */
+    ViewKind view;
+    float cells_per_metre;
+} SceneConfig;
+
+typedef struct {
+    const SceneDef *def;
+    Sim sim;
+    CameraRig camera;
+    Eye eye;        /* adapts to the light, like the camera follows the marker */
     int32_t marker; /* entity index */
     ViewKind view;
     int32_t zoom; /* index into the zoom factors */
+    bool map;     /* the whole ground from above instead of the view around her */
     float base_cells_per_metre;
 } Scene;
 
-void scene_init(Scene *s, uint32_t seed, ViewKind view, float cells_per_metre);
-void scene_apply_input(Scene *s, const Input *in); /* walking, jumping, the view and zoom keys */
-void scene_step(Scene *s);                         /* one SIM_DT_S step */
+MUST_CHECK bool scene_init(Scene *s, const SceneConfig *config);
+void scene_shutdown(Scene *s);
+/* the view, zoom and debug keys, one sim step, the camera */
+void scene_step(Scene *s, const Input *in);
+/* what the picture shows from now on. Called every frame; a zoom other than the present one is
+ * also the new default stage of Z. */
+void scene_set_display(Scene *s, ViewKind view, float cells_per_metre);
+/* how far back from the middle the hero stands while she runs; none in a new scene */
+void scene_set_look_ahead(Scene *s, int32_t percent_of_screen);
+/* a display frame's share of the simulation: `steps` steps, each on its own Input from `input` */
+void scene_run_steps(Scene *s, InputState *input, int32_t steps);
+/* another day and time of day at once, with eyes used to its light */
+void scene_start_at(Scene *s, int32_t day_of_year, double day_s);
+/* how the eye sees the world's light in the scene's view */
+GlrGrade scene_grade(const Scene *s, NightMode night);
 void scene_draw(const Scene *s, float alpha, ViewOut *out);
-void scene_script(Input *in, uint32_t step); /* headless stand-in for the keyboard */
+/* the next step's input in a headless run: the scene's own script stands in for the keyboard */
+void scene_script(const Scene *s, Input *in);
 #endif
