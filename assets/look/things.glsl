@@ -10,7 +10,8 @@ layout(location = 6) in uint aStuff;
 uniform vec3 uFrom;
 out vec2 vAt;
 flat out vec3 vColour;
-flat out float vGlyph; // below 0: a needle, and how long it is for its breadth
+flat out float vGlyph;
+flat out float vEdge; // 1: a dark edge round it, so that it stands before the one behind
 const int TILE = 17, RIDGE = 18, PLANK = 19, POST = 20, PAPER = 21, LAMP = 22, FIRE = 23, FLAG = 24, BARK = 25, NEEDLE = 26, ROCK = 27;
 
 // code - 32, thin to dense
@@ -53,11 +54,12 @@ void main() {
         colour = vec3(0.40, 0.42, 0.66);
         glyph = float(ROUGH[step_]);
     } else if (stuff == BARK) {
-        colour = vec3(0.34, 0.25, 0.30);
-        glyph = float(int[](93, 91, 7, 92)[aSeed & 3u]); // } { ' |
+        colour = vec3(0.46, 0.31, 0.36);
+        glyph = aPlace.x;
     } else if (stuff == NEEDLE) {
-        colour = mix(vec3(0.05, 0.26, 0.22), vec3(0.16, 0.50, 0.42), any * any);
-        colour *= 0.35 + 0.75 * clamp(aNormal.z, 0.0, 1.0);
+        glyph = aPlace.x;
+        colour = mix(vec3(0.04, 0.30, 0.25), vec3(0.22, 0.78, 0.62), any * any);
+        colour *= aPlace.y * 2.4;
     }
     vec3 seen = colour * stage * (0.75 + 0.5 * level);
     if (stuff == TILE || stuff == RIDGE) seen = colour * (0.30 * stage + 0.32 + 0.7 * lamp_light(pos, aNormal));
@@ -81,19 +83,15 @@ void main() {
         seen = mix(paper_by_day(stage) * (is_lattice ? 0.15 : 0.95), seen, lamps_left());
     }
     if (stuff == FLAG || stuff == ROCK) seen *= mix(1.0, 0.42, lit_rgb.w); // or they outshine her
-    float size = facing < 0.04 ? 0.0 : 1.0;
+    bool is_sign = stuff == NEEDLE || stuff == BARK; // it turns to the eye, also to the one in the water
+    float size = facing < 0.04 && !is_sign ? 0.0 : 1.0;
     vAt = corner * 0.5 + 0.5;
-    if (stuff == NEEDLE) {
-        // a stroke in space, but never thinner than a pixel and a half
-        vec3 look = way / far;
-        across = normalize(cross(aGrain, look));
-        float thick = max(aHalf.x, 1.0 * far / screen.z), reach = aHalf.y + thick;
-        pos += (across * corner.x * thick * 1.6 - aGrain * corner.y * reach) * size;
-        vAt = corner * vec2(1.6, reach / thick);
-        glyph = -aHalf.y / thick;
-    } else {
-        pos += (across * corner.x * aHalf.x * fill.x + aGrain * corner.y * aHalf.y * fill.y) * size + aNormal * 0.006;
+    if (is_sign) { // in the plane of the picture, or it is squeezed
+        across = normalize(cross(way, aGrain));
+        fill = vec2(1.0);
     }
+    pos += (across * corner.x * aHalf.x * fill.x + aGrain * corner.y * aHalf.y * fill.y) * size + aNormal * 0.006;
+    vEdge = stuff == NEEDLE ? 1.0 : 0.0;
     vGlyph = glyph;
     vColour = seen;
     gl_Position = to_screen * vec4(mirrored(pos), 1.0);
@@ -102,14 +100,12 @@ void main() {
 #else
 in vec2 vAt;
 flat in vec3 vColour;
-flat in float vGlyph;
+flat in float vGlyph, vEdge;
 out vec4 outColour;
 void main() {
-    float letter = ink_at(max(vGlyph, 0.0), vAt);
-    float off = length(vec2(vAt.x, vAt.y - clamp(vAt.y, vGlyph, -vGlyph)));
-    float soft = max(fwidth(vAt.x), 0.05);
-    float ink = vGlyph < 0.0 ? smoothstep(1.0 + soft, 1.0 - soft, off) : letter;
-    if (ink < 0.03) discard;
-    outColour = vec4(vColour * in_water(), ink);
+    float ink = ink_at(vGlyph, vAt);
+    float cover = max(ink, vEdge * smoothstep(0.04, 0.22, texture(uGlyphs, vec3(vAt, vGlyph), 1.5).r));
+    if (cover < 0.03) discard;
+    outColour = vec4(vColour * in_water() * ink / cover, cover);
 }
 #endif

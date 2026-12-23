@@ -19,9 +19,8 @@
 #define LETTER_H 48
 #define VERTICES_PER_LETTER 6
 #define VERTICES_PER_BLADE 6
-#define BLADES_ON_A_TILE 1200.0f /* at full cover */
-#define BLADE_WIDE_M 0.0048f     /* half of one */
-#define ALL_BLADES_M 8.0f        /* a picture higher than this has fewer and broader ones */
+#define BLADES_ON_A_TILE 850.0f /* at full cover */
+#define ALL_BLADES_M 8.0f       /* a picture higher than this has fewer and broader ones */
 #define SEEDS 420
 #define RING_SQUARES 64 /* as in land.glsl */
 #define RINGS 7
@@ -65,8 +64,8 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",    "letters", "thin
                                                      "develop", "overlay" };
 
 typedef struct {
-    int32_t samples;    /* per pixel */
-    float blades, wide; /* how many of the blades of grass, and how much wider these are */
+    int32_t samples;      /* per pixel */
+    float blades, bigger; /* how many of the blades of grass, and how much larger their letters */
 } LookWork;
 static const LookWork FULL = { 4, 1, 1 }, LIGHT = { 2, 0.36f, 1.45f };
 
@@ -677,9 +676,9 @@ static void draw_mesh(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 fr
 }
 
 static void draw_all_letters(const LookScene *look) {
+    draw_letters(look, &L.hero, &look->hero); /* first: branches before her cover her letters */
     draw_things(&L.things, &look->things, (Vec3){ 0, 0, 0 });
     draw_things(&L.set, &look->set.mesh, vec3_sub(look->set.at, look->origin));
-    draw_letters(look, &L.hero, &look->hero);
 }
 
 static void draw_things(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from) {
@@ -711,7 +710,7 @@ static void draw_grass(const LookScene *look) {
     const int32_t blades = (int32_t)(BLADES_ON_A_TILE * share * L.work->blades);
     use(PROGRAM_GRASS, PASS_PICTURE);
     glBindVertexArray(L.grass_vao);
-    glUniform1f(place_of(PROGRAM_GRASS, "uWide"), BLADE_WIDE_M * L.work->wide / share);
+    glUniform1f(place_of(PROGRAM_GRASS, "uBigger"), L.work->bigger / sqrtf(share));
     glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
     glDrawArraysInstanced(GL_TRIANGLES, 0, blades * VERTICES_PER_BLADE, look->tile_count);
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
