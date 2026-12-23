@@ -12,7 +12,8 @@
 #define ELBOW_ROOM_M 1e-3f   /* what is left of an overlap after the rounds, at most */
 #define NEAR_COLLIDERS_MAX 16
 #define GO_AROUND_ROUNDS 4
-#define WAY_ROUNDS 6            /* between posts and deep water */
+#define WAY_ROUNDS 6 /* between posts and deep water */
+#define WAY_SLACK 1e-3f
 #define WADE_TOLERANCE_M 2e-5f  /* more and she trembles along the shore, by this over the slope */
 #define WADE_MIN_SLOPE_SQ 1e-6f /* level ground: no way back to follow */
 
@@ -127,7 +128,8 @@ static void entity_move_sideways(Entity *e, const EntitySurroundings *around, fl
     }
     Vec2 way = { e->pos.x - e->prev.x, e->pos.y - e->prev.y };
     const float way_m = vec2_len(way);
-    const bool is_too_long = way_m > walks_m && !is_inside_something(e, around);
+    const bool is_too_long =
+        way_m > walks_m * (1 + WAY_SLACK) + TOUCHING_M && !is_inside_something(e, around);
     if (is_too_long) {
         way = vec2_scale(way, walks_m / way_m);
         e->pos.x = e->prev.x + way.x;

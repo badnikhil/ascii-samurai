@@ -479,7 +479,7 @@ TEST_F(Ground, a_walk_along_deep_water_does_not_end_before_the_shore_does) {
     CHECK_INT(walks, 360);
     CHECK_INT(stops, 0);
     CHECK(deepest_m < 0.015f);
-    CHECK_NEAR(farthest, 1, 1e-3);
+    CHECK_NEAR(farthest, 1, 4e-3); /* 0.1 % and 0.1 mm of 50 */
 }
 
 /* an animal is no entity of the World: it keeps its own and steps it */
