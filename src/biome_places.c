@@ -8,9 +8,8 @@
 #define TOP_RADIUS_M 8.0f /* of the hill, and of the pass */
 #define WOOD_RADIUS_M 20.0f
 #define POND_SHORE_M 6.0f /* paths keep so far from it */
-
-#define WOOD_REACH 5 /* squares: the wood goes on for 20 m all round */
 #define WOOD_SHARE 0.97f
+#define SHRINE_TO_PASS_M 100.0f /* at least: two places, not two names for one hilltop */
 /* the ridge runs from west to east; where a path may cross it, from home */
 #define RIDGE_FROM_M 120.0f /* north */
 #define RIDGE_TO_M 550.0f
@@ -75,8 +74,8 @@ bool places_choose(const LandSurvey *survey, const PlacesConfig *config, PlaceWa
     }
     out_places[PLACE_BEACH] = best_site(&siting, beach_score, BEACH_RADIUS_M);
     out_places[PLACE_BAMBOO] = best_site(&siting, grove_score, GROVE_RADIUS_M);
-    out_places[PLACE_SHRINE] = best_site(&siting, shrine_score, TOP_RADIUS_M);
     out_places[PLACE_PASS] = best_site(&siting, pass_score, TOP_RADIUS_M);
+    out_places[PLACE_SHRINE] = best_site(&siting, shrine_score, TOP_RADIUS_M);
     if (!footways_find(&out_ways->pass, &out_ways->ground, out_places[PLACE_PASS].at_m)) {
         place_ways_free(out_ways);
         return false;
@@ -184,7 +183,8 @@ static float shrine_score(const Siting *siting, int32_t cell) {
     const LandSurvey *land = siting->survey;
     const float village_m = from_place_m(siting, cell, PLACE_VILLAGE);
     if (land->height_m[cell] < 9 || land->height_m[cell] > 34 || land->steep[cell] > 0.3f ||
-        village_m < 100 || village_m > 330 || from_place_m(siting, cell, PLACE_BAMBOO) < 70) {
+        village_m < 100 || village_m > 330 || from_place_m(siting, cell, PLACE_BAMBOO) < 70 ||
+        from_place_m(siting, cell, PLACE_PASS) < SHRINE_TO_PASS_M) {
         return UNSUITED;
     }
     return 0.5f * (land->height_m[cell] - land->height_wide_m[cell]) - 4 * land->steep[cell] -
@@ -216,7 +216,8 @@ static float north_score(const Siting *siting, int32_t cell) {
 
 static float forest_score(const Siting *siting, int32_t cell) {
     if (siting->wooded[cell] < WOOD_SHARE ||
-        from_place_m(siting, cell, PLACE_SHRINE) < WOOD_RADIUS_M + TOP_RADIUS_M) {
+        from_place_m(siting, cell, PLACE_SHRINE) < WOOD_RADIUS_M + TOP_RADIUS_M ||
+        from_place_m(siting, cell, PLACE_PASS) < WOOD_RADIUS_M + TOP_RADIUS_M) {
         return UNSUITED;
     }
     return -way_m(siting, cell);

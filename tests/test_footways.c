@@ -93,6 +93,22 @@ TEST_F(Walk, path_crosses_a_river_at_the_ford) {
     CHECK_NEAR(nearest_m(fixture, fixture->plan.ford_m), 0, 9);
 }
 
+/* The bed is 7 m wide and its line one post, between two nodes: walking along it is no way out. */
+TEST_F(Walk, path_crosses_a_river_squarely_and_does_not_follow_it) {
+    REQUIRE(terrain_add_catchments(&fixture->terrain));
+    for (int32_t y = 0; y < POSTS; y++) {
+        fixture->terrain.catchment[RIVER_X + 1 + y * POSTS] =
+            (uint16_t)(240 * CATCHMENT_STEPS_PER_M);
+    }
+    REQUIRE(find_line(fixture, (Vec2){ RIVER_X - 8, 40 }, (Vec2){ RIVER_X + 10, 160 }));
+    float in_bed_m = 0;
+    for (int32_t i = 1; i < fixture->count; i++) {
+        const Vec2 step = vec2_sub(fixture->line[i], fixture->line[i - 1]);
+        in_bed_m += fabsf(fixture->line[i].x - (RIVER_X + 1)) < 3.5f ? vec2_len(step) : 0;
+    }
+    CHECK(in_bed_m > 5 && in_bed_m < 12);
+}
+
 TEST_F(Walk, path_goes_round_the_pond_unless_it_leads_there) {
     REQUIRE(find_line(fixture, SOUTH_M, NORTH_M));
     fixture->plan.pond_m = fixture->line[fixture->count / 2]; /* right in its way */

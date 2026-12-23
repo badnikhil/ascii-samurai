@@ -42,7 +42,7 @@ void footways_free(Footways *ways); /* safe on a zeroed one */
 
 /* what the way there costs, in metres of level meadow; infinite where none leads */
 float footways_cost_m(const Footways *ways, Vec2 to_m);
-/* The path from the root to `to_m`, points about 2 m apart with the corners rounded; returns how
- * many, 0 where no way leads. */
+/* The path from `to_m` back to the root, points about 2 m apart with the corners rounded; returns
+ * how many, 0 where no way leads. */
 int32_t footways_line(const Footways *ways, Vec2 to_m, Vec2 out_line[FOOTWAY_MOST_POINTS]);
 #endif

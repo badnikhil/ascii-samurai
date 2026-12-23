@@ -1,5 +1,5 @@
 /* The map of the island: that of the default seed is held to a recorded value; what every map
- * promises is checked on twenty others. */
+ * promises is checked on twenty-one others. */
 #include "check.h"
 
 #include <math.h>
@@ -13,6 +13,7 @@
 #define POSTS (ISLAND_POSTS * ISLAND_POSTS)
 #define MOST_STEP 0.364f       /* rise over run, 20 degrees */
 #define ARRIVED_M 3.0f         /* from the middle of a place; the path ends there */
+#define MOST_WADING_M 15.0f    /* a river of 7 m, crossed aslant at a ford */
 #define LEAST_SHARE 0.02f      /* of the land, for each kind of country */
 #define HERO_RUNS_INTO_M 2.0f  /* she has gone round a corner when she is so near to it */
 #define HERO_LOOKS_AHEAD 6     /* posts along the way */
@@ -37,6 +38,8 @@ static const Island *default_island(void);
 static void check_promises(const Island *island);
 static void check_shapes(const Island *island);
 static void check_places(const Island *island);
+static float share_of(const Biomes *biomes, const NamedPlace *place, Biome biome);
+static void check_paths(const Island *island);
 static void check_beds(const Island *island);
 static bool is_by_river(const Terrain *t, int32_t post, float aside_m);
 static bool has_left_the_river(const Terrain *t, int32_t post);
@@ -66,9 +69,9 @@ TEST(the_default_map_keeps_its_promises) {
 }
 
 TEST(other_seeds_give_other_maps_that_keep_them_too) {
-    static const uint32_t SEEDS[] = { 1,    2,     3,           4,           5,  6,          8,
-                                      9,    10,    11,          12,          42, 99,         123,
-                                      1000, 31337, 4050964655u, 2379201094u, 29, 2213070494u };
+    static const uint32_t SEEDS[] = { 1,    2,     3,           4,           5,  6,           8,
+                                      9,    10,    11,          12,          42, 99,          123,
+                                      1000, 31337, 4050964655u, 2379201094u, 29, 2213070494u, 146 };
     const int32_t count = test_part(sizeof SEEDS / sizeof SEEDS[0]);
     for (int32_t i = 0; i < count; i++) {
         Island other;
@@ -109,6 +112,7 @@ TEST(water_at_rest_stands_at_the_level_of_the_sea_or_the_pond) {
     const Terrain *t = &island->terrain;
     CHECK_NEAR(biomes_water_level_m(biomes, t, (Vec2){ 3, 3 }), t->sea_level_m, 0);
     CHECK_NEAR(biomes_water_level_m(biomes, t, HOME_M), t->sea_level_m, 0);
+    CHECK_INT(biomes_at(biomes, NAN, NAN), BIOME_SEA); /* the first post */
     const Vec2 pond_m = biomes->places[PLACE_POND].at_m, ford_m = biomes->places[PLACE_FORD].at_m;
     CHECK_NEAR(biomes_water_level_m(biomes, t, pond_m), biomes->pond_level_m, 0);
     CHECK_INT(biomes_at(biomes, ford_m.x, ford_m.y), BIOME_RIVER);
@@ -202,6 +206,7 @@ static const Island *default_island(void) {
 static void check_promises(const Island *island) {
     check_shapes(island);
     check_places(island);
+    check_paths(island);
     check_beds(island);
     check_pond(island);
 }
@@ -395,6 +400,53 @@ static void check_places(const Island *island) {
         }
         CHECK(found > 0);
     }
+    CHECK(share_of(&island->biomes, &places[PLACE_FOREST], BIOME_FOREST) > 0.85f);
+    CHECK(share_of(&island->biomes, &places[PLACE_BAMBOO], BIOME_BAMBOO) > 0.4f);
+    CHECK(vec2_len(vec2_sub(places[PLACE_SHRINE].at_m, places[PLACE_PASS].at_m)) >= 100);
+}
+
+/* of what belongs to a place; the path there does not count against it */
+static float share_of(const Biomes *biomes, const NamedPlace *place, Biome biome) {
+    int32_t of_it = 0, all = 0;
+    for (int32_t post = 0; post < POSTS; post++) {
+        if (vec2_len(vec2_sub(point_of(post), place->at_m)) <= place->radius_m) {
+            of_it += biomes->biome[post] == biome || biomes->biome[post] == BIOME_PATH;
+            all++;
+        }
+    }
+    return (float)of_it / (float)all;
+}
+
+/* The lines that are kept lead from end to end, over rivers but not along them, and from one point
+ * to the next they are not steep, also after the digging. */
+static void check_paths(const Island *island) {
+    const Terrain *t = &island->terrain;
+    const Biomes *biomes = &island->biomes;
+    float longest_m = 0, steepest = 0;
+    for (PlaceKind place = 0; place < PLACE_COUNT; place++) {
+        const Vec2 *line = biomes->path_points + biomes->paths[place].first;
+        const int32_t count = biomes->paths[place].count;
+        const Vec2 from_m = place == PLACE_VILLAGE ? HOME_M : biomes->places[place].at_m;
+        const PlaceKind to = place == PLACE_NORTH ? PLACE_PASS : PLACE_VILLAGE;
+        REQUIRE(count > 10);
+        CHECK(vec2_len(vec2_sub(line[0], from_m)) < 2);
+        CHECK(vec2_len(vec2_sub(line[count - 1], biomes->places[to].at_m)) < 2);
+        float wading_m = 0;
+        for (int32_t i = 1; i < count; i++) {
+            const Vec2 a = line[i - 1], b = line[i], middle = vec2_lerp(a, b, 0.5f);
+            const float step_m = vec2_len(vec2_sub(b, a));
+            const float climb =
+                fabsf(terrain_height(t, b.x, b.y) - terrain_height(t, a.x, a.y)) / step_m;
+            const bool wades = biomes_at(biomes, middle.x, middle.y) == BIOME_RIVER;
+            wading_m = wades ? wading_m + step_m : 0;
+            longest_m = fmaxf(longest_m, wading_m);
+            steepest = fmaxf(steepest, climb);
+        }
+    }
+    printf("    paths: %.1f m of river in one piece, steepest %.2f\n", (double)longest_m,
+           (double)steepest);
+    CHECK(longest_m < MOST_WADING_M);
+    CHECK(steepest < MOST_STEP);
 }
 
 /* breadth first, over what is_walkable, by steps that are not too steep */

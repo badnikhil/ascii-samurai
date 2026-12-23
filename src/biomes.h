@@ -19,10 +19,20 @@
 #include "terrain.h"
 
 typedef struct {
+    int32_t first, count; /* of Biomes.path_points */
+} PathSpan;
+
+typedef struct {
     int32_t posts_x, posts_y; /* 0 on ground without a map: all of it is meadow */
     uint8_t *biome;           /* a Biome for each post of the terrain, in the same order */
     uint8_t *moisture;        /* see moisture_map; / MOISTURE_STEPS */
     NamedPlace places[PLACE_COUNT];
+    /* The middle of every path, points up to 3 m apart: paths[p] leads from place p back to the
+     * village, that of the north shore to the pass, and that of the village from home to it. Those
+     * that run together are there each for itself. A path crosses water where biomes_at says river
+     * or brook: the map itself shows no path there, nor on beaches and in the pond. */
+    Vec2 *path_points;
+    PathSpan paths[PLACE_COUNT];
     float pond_level_m; /* the surface of the pond when it is full */
     uint32_t hash;      /* of all of the above, as biomes_make left it */
 } Biomes;

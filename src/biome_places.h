@@ -8,7 +8,8 @@
 
 /* Saves know the places by their number: a new one goes to the end. */
 typedef enum {
-    PLACE_VILLAGE, /* a basin that is level, dry and near a river; all paths start in it */
+    PLACE_VILLAGE, /* a basin that is level, dry and near a river; all paths start in it. The river
+                      may cut off an edge of it: build on the bank of the middle only */
     PLACE_POND,    /* a level hollow beside a river: the middle of its bed */
     PLACE_FORD,    /* where the path meets the river, for a bridge */
     PLACE_BEACH,   /* a broad one in the south */
@@ -44,7 +45,7 @@ extern const char *const PLACE_NAMES[PLACE_COUNT]; /* for the map */
 MUST_CHECK bool places_choose(const LandSurvey *survey, const PlacesConfig *config,
                               PlaceWays *out_ways, NamedPlace out_places[PLACE_COUNT]);
 void place_ways_free(PlaceWays *ways); /* safe on a zeroed one */
-/* wooded: the share of each square of the survey that is forest */
+/* wooded: the share of the land round each square of the survey that is forest */
 void places_add_forest(const LandSurvey *survey, const float *wooded, const PlaceWays *ways,
                        NamedPlace places[PLACE_COUNT]);
 

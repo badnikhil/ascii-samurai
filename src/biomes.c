@@ -14,6 +14,7 @@
 #define SHORE_SIZE_M 20.0f
 #define BEACH_REACH_M 42.0f /* from the sea; low ground farther in is a marsh, not sand */
 #define PATH_RADIUS_M 1.1f
+#define WOOD_REACH 5 /* squares: the wood round the place goes on for 20 m */
 
 enum { SALT_WOOD = 11, SALT_GROVE, SALT_EDGE, SALT_SHORE };
 
@@ -43,7 +44,7 @@ static float within(float distance_m, float from_m, float to_m);
 static void widen_rivers(Biomes *biomes, const Terrain *t);
 static bool add_forest_place(Biomes *biomes, const LandSurvey *survey, const PlaceWays *ways);
 static void lay_paths(Biomes *biomes, const PlaceWays *ways, Vec2 home_m);
-static void lay_line(Biomes *biomes, const Footways *ways, Vec2 to_m);
+static PathSpan lay_line(Biomes *biomes, const Footways *ways, Vec2 to_m, int32_t first);
 static void stamp(Biomes *biomes, Vec2 at_m, float radius_m, Biome biome);
 static bool can_become(Biome old, Biome now);
 static uint32_t hash_all(const Biomes *biomes);
@@ -62,11 +63,12 @@ bool biomes_make(Biomes *biomes, Terrain *t, const PlacesConfig *config) {
     *biomes = (Biomes){ .posts_x = t->posts_x,
                         .posts_y = t->posts_y,
                         .biome = malloc(posts),
-                        .moisture = malloc(posts) };
+                        .moisture = malloc(posts),
+                        .path_points = malloc(PLACE_COUNT * FOOTWAY_MOST_POINTS * sizeof(Vec2)) };
     LandSurvey survey = { 0 };
     PlaceWays ways = { 0 };
     bool is_made = false;
-    if (!biomes->biome || !biomes->moisture) {
+    if (!biomes->biome || !biomes->moisture || !biomes->path_points) {
         fprintf(stderr, "biomes: cannot allocate the map of %zu posts\n", posts);
         goto done;
     }
@@ -99,6 +101,7 @@ done:
 void biomes_free(Biomes *biomes) {
     free(biomes->biome);
     free(biomes->moisture);
+    free(biomes->path_points);
     *biomes = (Biomes){ 0 };
 }
 
@@ -208,12 +211,13 @@ static float bamboo_score(const Habitat *h) {
     return fmaxf(is_place, elsewhere);
 }
 
-/* the level banks of rivers, moist hollows and low ground behind the beaches */
+/* the level banks of rivers, moist hollows and low ground behind the beaches; not in the grove of
+ * the place, which is chosen where it is moist */
 static float wetland_score(const Habitat *h) {
     return within(h->to_river_m, 3, 16) * within(h->steep, 0.05f, 0.12f) +
            0.5f * (1 - within(h->moist, 4.6f, 6)) + 1.5f * h->grove + 0.4f * h->edge +
            (h->is_low ? 1.0f : 0.0f) - 2 * within(h->to_village_m, 45, 60) -
-           2 * within(h->to_home_m, 20, 35);
+           2 * within(h->to_home_m, 20, 35) - 2 * within(h->to_grove_m, 20, 34);
 }
 
 /* 1 up to from, 0 from to on */
@@ -245,25 +249,29 @@ static bool add_forest_place(Biomes *biomes, const LandSurvey *survey, const Pla
             wooded[col + row * survey->cols] += 1.0f / (SURVEY_CELL_M * SURVEY_CELL_M);
         }
     }
+    land_survey_blur(survey, wooded, WOOD_REACH, wooded);
     places_add_forest(survey, wooded, ways, biomes->places);
     free(wooded);
     return true;
 }
 
 static void lay_paths(Biomes *biomes, const PlaceWays *ways, Vec2 home_m) {
-    lay_line(biomes, &ways->village, home_m);
+    int32_t laid = 0;
     for (PlaceKind place = 0; place < PLACE_COUNT; place++) {
-        lay_line(biomes, place_ways_to(ways, place), biomes->places[place].at_m);
+        const Vec2 to_m = place == PLACE_VILLAGE ? home_m : biomes->places[place].at_m;
+        biomes->paths[place] = lay_line(biomes, place_ways_to(ways, place), to_m, laid);
+        laid += biomes->paths[place].count;
     }
 }
 
-static void lay_line(Biomes *biomes, const Footways *ways, Vec2 to_m) {
-    Vec2 line[FOOTWAY_MOST_POINTS];
+static PathSpan lay_line(Biomes *biomes, const Footways *ways, Vec2 to_m, int32_t first) {
+    Vec2 *line = biomes->path_points + first;
     const int32_t count = footways_line(ways, to_m, line);
     for (int32_t i = 1; i < count; i++) { /* every metre: the points are up to 3 m apart */
         stamp(biomes, line[i], PATH_RADIUS_M, BIOME_PATH);
         stamp(biomes, vec2_lerp(line[i - 1], line[i], 0.5f), PATH_RADIUS_M, BIOME_PATH);
     }
+    return (PathSpan){ first, count };
 }
 
 /* a disc of posts, but for those that stay what they are */
@@ -299,5 +307,8 @@ static uint32_t hash_all(const Biomes *biomes) {
                                 biomes->places[i].radius_m };
         hash = fnv1a_bytes(hash, place, sizeof place);
     }
+    const PathSpan last = biomes->paths[PLACE_COUNT - 1];
+    hash = fnv1a_bytes(hash, biomes->path_points,
+                       (size_t)(last.first + last.count) * sizeof *biomes->path_points);
     return fnv1a_bytes(hash, &biomes->pond_level_m, sizeof biomes->pond_level_m);
 }
