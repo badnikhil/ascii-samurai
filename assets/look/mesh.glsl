@@ -14,7 +14,7 @@ void main() {
         gl_Position = to_shadow[uPass - 1] * vec4(aPos, 1.0);
         return;
     }
-    float grow = uPass == 3 ? 0.0025 * length(aPos - eye.xyz) + 0.004 : 0.0;
+    float grow = uPass == 3 ? 0.0012 * length(aPos - eye.xyz) + 0.003 : 0.0;
     gl_Position = to_screen * vec4(aPos + aNormal * grow, 1.0);
 }
 #else

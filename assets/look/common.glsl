@@ -8,7 +8,7 @@ layout(std140) uniform Frame {
     vec4 to_light;      // w: how strong the shadows are
     vec4 direct;        // w: 1 day, 0 night
     vec4 sky;
-    vec4 horizon, zenith;
+    vec4 horizon, zenith, glow_rgb;
     vec4 to_sun, to_moon;
     vec4 awake;         // the awake grass: its south-west corner from the origin, its size, metres
     vec4 map;           // the same for the whole land
@@ -87,9 +87,13 @@ vec3 light_on(vec3 pos, vec3 normal, float open) {
     return direct.rgb * facing * lit + sky.rgb * open * mix(0.35, 1.0, above);
 }
 
+// the glow of a low sun lies round it, along the horizon
 vec3 sky_colour(vec3 way) {
     float up = max(way.z, 0.0);
-    return mix(horizon.rgb, zenith.rgb, 1.0 - exp(-4.5 * up));
+    vec2 to_glow = to_sun.xy / max(length(to_sun.xy), 1e-4);
+    float round_ = 0.5 + 0.5 * dot(way.xy / max(length(way.xy), 1e-4), to_glow);
+    vec3 glow = glow_rgb.rgb * (pow(round_, 5.0) * exp(-7.0 * up) + 0.22 * round_ * exp(-3.0 * up));
+    return mix(horizon.rgb, zenith.rgb, 1.0 - exp(-4.5 * up)) + glow;
 }
 vec3 haze(vec3 colour, vec3 pos) {
     if (!has(HAZE)) return colour;

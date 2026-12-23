@@ -45,7 +45,9 @@ void main() {
     vec3 seen = deep * (direct.rgb * up * 0.9 + sky.rgb) + fresnel * sky_colour(mirrored) * 2.0 + glint;
     float crest = smoothstep(0.02, 0.10, wave.z);
     float run = sin(depth * 7.0 + screen.w * 1.3 + 0.5 * sin(centre.x * 0.7) + 0.6 * sin(centre.y * 0.45));
-    float foam = smoothstep(0.55, 0.10, depth) * smoothstep(0.1, 0.8, run) + step(depth, 0.05) * 0.8;
+    float torn = unit(hash_u(seed)) + 0.25 * sin(centre.x * 1.9 + centre.y * 1.3 + screen.w * 0.8);
+    float foam = smoothstep(0.75, 0.05, depth) * smoothstep(0.0, 0.9, run) + smoothstep(0.10, 0.02, depth) * 0.7;
+    foam *= smoothstep(0.15, 0.55, torn);
     foam = clamp(foam, 0.0, 1.0);
     seen = mix(seen, vec3(0.85, 0.9, 0.95) * (direct.rgb * up + sky.rgb), foam);
     float level = clamp(crest * 0.45 + unit(seed) * 0.25 + foam + luminance(glint) * 1.2, 0.0, 1.0);
@@ -53,6 +55,6 @@ void main() {
     int glyph = int[](14, 13, 13, 94, 94, 29, 94, 29, 79, 47)[int(level * 9.0)];
     float ink = ink_at(float(glyph), vec2(at.x, 1.0 - at.y)) * smoothstep(0.02, 0.10, level);
     float flat_ = smoothstep(0.30, 0.05, -way.z) * 0.6;
-    outColour = vec4(haze(mix(seen * 0.32, seen * (0.9 + level), mix(ink, 0.4, flat_)), vPos), 1.0);
+    outColour = vec4(haze(mix(seen * (0.34 - 0.22 * foam), seen * (0.9 + level), mix(ink, 0.4, flat_)), vPos), 1.0);
 }
 #endif

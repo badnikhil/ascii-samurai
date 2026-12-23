@@ -21,10 +21,9 @@
 #define VERTICES_PER_LETTER 6
 #define VERTICES_PER_BLADE 18
 #define SEEDS 420
-#define RING_SQUARES 128 /* as in land.glsl */
-#define RINGS 6
+#define RING_SQUARES 64 /* as in land.glsl */
+#define RINGS 7
 #define RING_CELL_M 0.5f /* of the innermost ring */
-#define MOON_SHOWS_BY_DAY 0.25f
 #define FIRST_UNIT 24 /* the flat views keep theirs, below */
 
 enum {
@@ -67,7 +66,7 @@ typedef enum { PASS_PICTURE, PASS_SHADOW_NEAR, PASS_SHADOW_FAR, PASS_OUTLINE } L
 
 typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out as std140 does */
     Mat4 to_screen, to_shadow[2];
-    Vec4 eye, right, up, fwd, origin, her, to_light, direct, sky, horizon, zenith, to_sun, to_moon;
+    Vec4 eye, right, up, fwd, origin, her, to_light, direct, sky, horizon, zenith, glow, to_sun, to_moon;
     Vec4 awake, map, wind, screen;
     Vec4 spheres[LOOK_SPHERES];
     int32_t counts[4];
@@ -456,8 +455,9 @@ static void upload_block(const LookScene *look) {
         .sky = vec4_of_light(light->sky, 0),
         .horizon = vec4_of_light(light->horizon, 0),
         .zenith = vec4_of_light(light->zenith, 0),
+        .glow = vec4_of_light(light->glow, 0),
         .to_sun = vec4_of(light->to_sun, 0),
-        .to_moon = vec4_of(light->to_moon, fmaxf(1 - light->day, MOON_SHOWS_BY_DAY)),
+        .to_moon = vec4_of(light->to_moon, 1 - light->day),
         .awake = { (float)look->grass.awake.ix0 * GROUND_CELL_M - o.x,
                    (float)look->grass.awake.iy0 * GROUND_CELL_M - o.y,
                    GROUND_ACTIVE_COLS * GROUND_CELL_M, GROUND_ACTIVE_ROWS * GROUND_CELL_M },
@@ -582,7 +582,8 @@ static void draw_land(const LookScene *look, LookPass pass) {
     for (int32_t ring = 0; ring < RINGS; ring++) {
         const float square_m = RING_CELL_M * (float)(1 << ring), snap_m = 2 * square_m;
         const Vec2 at = { roundf(middle.x / snap_m) * snap_m, roundf(middle.y / snap_m) * snap_m };
-        glUniform4f(ring_at, at.x - look->origin.x, at.y - look->origin.y, square_m, 0);
+        glUniform4f(ring_at, at.x - look->origin.x, at.y - look->origin.y, square_m,
+                    ring > 0);
         glDrawArrays(GL_TRIANGLES, 0, RING_SQUARES * RING_SQUARES * 6);
         if (pass == PASS_SHADOW_NEAR || (pass == PASS_SHADOW_FAR && ring == 2)) {
             break;

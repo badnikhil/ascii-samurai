@@ -23,6 +23,7 @@ typedef struct {
     Vec3 to_light; /* the sun, or the moon when it is the stronger */
     Rgbf direct, sky;
     Rgbf horizon, zenith; /* colours of the air */
+    Rgbf glow;            /* and of a low sun in it, round where it stands */
     Vec3 to_sun, to_moon;
     float day;    /* 0 night .. 1 day: how much of the colours the eye sees */
     float shaded; /* 0..1: how much of the direct light casts a shadow worth drawing */

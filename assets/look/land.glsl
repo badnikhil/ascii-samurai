@@ -3,7 +3,7 @@
 uniform vec4 uRing; // the middle from the origin; the size of a square; 1: with a hole
 uniform int uPass;
 out vec3 vPos;
-const int N = 128;
+const int N = 64;
 void main() {
     int quad = gl_VertexID / 6, corner = gl_VertexID % 6;
     ivec2 at = ivec2(quad % N, quad / N) + ivec2(corner == 1 || corner == 2 || corner == 4 ? 1 : 0,
@@ -17,9 +17,12 @@ void main() {
     } else if (at.y == 0 || at.y == N) {
         if (at.x % 2 == 1) z = 0.5 * (height_at(xy - vec2(uRing.z, 0)) + height_at(xy + vec2(uRing.z, 0)));
     }
+    // The finer ring inside may lie one square off the middle: this one goes on under its edge.
+    ivec2 off = abs(at - N / 2);
+    if (uRing.w > 0.0 && max(off.x, off.y) < N / 4) z -= 0.4 * uRing.z;
     vPos = vec3(xy, z);
     gl_Position = (uPass == 0 ? to_screen : to_shadow[uPass - 1]) * vec4(vPos, 1.0);
-    bool hole = uRing.w > 0.0 && all(greaterThanEqual(from, ivec2(-N / 4))) && all(lessThan(from, ivec2(N / 4)));
+    bool hole = uRing.w > 0.0 && all(greaterThanEqual(from, ivec2(2 - N / 4))) && all(lessThan(from, ivec2(N / 4 - 2)));
     if (hole) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }
 #else
@@ -28,10 +31,13 @@ uniform int uPass;
 out vec4 outColour;
 
 // THE one place that says what colour the land is. Biomes, paths and beds come in here.
-vec3 ground_albedo(vec2 xy, float height, vec3 normal, out float grassy) {
+vec3 ground_albedo(vec2 xy, float height, vec3 normal, uint seed, out float grassy) {
     float above_sea = height - origin.w, slope = length(normal.xy) / normal.z;
-    float patch_ = unit(hash_at(ivec2(floor((xy + origin.xy) / 3.0)), 5u));
-    vec2 uv = (xy - map.xy) / map.zw;
+    vec2 at = xy + origin.xy;
+    float patch_ = 0.5 + 0.25 * sin(at.x * 0.9 + 1.7 * sin(at.y * 0.37)) + 0.25 * sin(at.y * 1.1 + 1.3 * sin(at.x * 0.53));
+    // letter by letter from this square metre or the next: no edges as if cut with a knife
+    vec2 blur = vec2(unit(seed), unit(hash_u(seed))) - 0.5;
+    vec2 uv = (xy + blur * 2.2 - map.xy) / map.zw;
     vec4 tuft = texture(uTuftMap, uv);
     grassy = tuft.r;
     vec3 earth = vec3(0.115, 0.078, 0.048) * (0.8 + 0.4 * patch_);
@@ -61,7 +67,7 @@ void main() {
     vec3 pos = vec3(centre, height_at(centre));
     vec3 normal = normal_at(centre, max(0.7, size));
     float grassy;
-    vec3 colour = ground_albedo(centre, pos.z, normal, grassy);
+    vec3 colour = ground_albedo(centre, pos.z, normal, seed, grassy);
     float open = contact_at(pos, normal);
     vec3 light = light_on(pos, normal, open * mix(1.0, 0.55, grassy));
     float level = luminance(light) / max(luminance(direct.rgb + sky.rgb), 1e-4);
@@ -72,6 +78,7 @@ void main() {
         wave = 0.75 + 0.75 * lean;
     }
     float glyph = ramp_pick(3, level * (0.55 + 0.35 * grain) * wave, grain * 3.0 - 1.5);
+    if (unit(hash_u(seed ^ 21u)) < 0.30) glyph = 0.0; // gaps, or it looks woven
     float ink = has(LETTERS) ? ink_at(glyph, vec2(at.x, 1.0 - at.y)) : 0.0;
     vec3 seen = colour * light * wave * mix(1.0, 0.55, grassy);
     vec3 mass = has(FILL) ? seen * 0.06 : vec3(0.0);

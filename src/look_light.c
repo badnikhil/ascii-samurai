@@ -11,6 +11,7 @@
 #define NIGHT_BLUE_R 0.62f
 #define NIGHT_BLUE_B 1.55f
 #define AIR_LEVEL 0.045f /* the air at the horizon, on the same scale: the picture is dark */
+#define GLOW_LEVEL 0.22f /* of a sun on the horizon */
 #define ZENITH_LEVEL 0.006f
 
 static Rgbf towards_white(Rgbf hue, float kept);
@@ -23,7 +24,8 @@ LookLight look_light(const SkyLight *sky, const Eye *eye, NightMode night) {
     const float direct = powf(clampf(shade.direct, 0, 1), DIRECT_POWER);
     const Rgbf from = towards_white(is_sun ? sky->sun_rgb : sky->moon_rgb, HUE_KEPT);
     Rgbf above = towards_white(sky->sky_rgb, HUE_KEPT);
-    Rgbf moonlight = from;
+    const float gold = 0.45f * clampf(1 - sky->sun_dir.z / 0.35f, 0, 1); /* a low sun */
+    Rgbf moonlight = rgbf_hue((Rgbf){ from.r + gold, from.g, from.b * (1 - gold) });
     if (!is_sun) { /* what the eye makes of it: blue-grey */
         moonlight = rgbf_hue((Rgbf){ NIGHT_BLUE_R, 0.85f, NIGHT_BLUE_B });
         above = rgbf_hue((Rgbf){ 0.45f, 0.7f, 1.9f });
@@ -36,10 +38,9 @@ LookLight look_light(const SkyLight *sky, const Eye *eye, NightMode night) {
     light.sky = rgbf_scaled(above, SKY_PART * level * (1.6f - 0.6f * direct));
     light.shaded = clampf(direct * 1.5f, 0, 1);
     const float low = clampf(1 - fabsf(sky->sun_dir.z) / 0.30f, 0, 1); /* dawn and dusk */
-    const Rgbf glow = { 1.9f, 0.85f, 0.42f };
-    light.horizon = rgbf_scaled(
-        rgbf_add(rgbf_scaled(above, 1 - 0.75f * low), rgbf_scaled(glow, 0.75f * low * grade.colour)),
-        AIR_LEVEL * level);
+    const Rgbf ember = { 2.6f, 0.80f, 0.22f };
+    light.glow = rgbf_scaled(ember, GLOW_LEVEL * low * level * grade.colour);
+    light.horizon = rgbf_scaled(above, AIR_LEVEL * level);
     light.zenith = rgbf_scaled(above, ZENITH_LEVEL * level);
     return light;
 }

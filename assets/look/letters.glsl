@@ -36,13 +36,14 @@ void main() {
     float level = luminance(light) / max(luminance(direct.rgb + sky.rgb), 1e-4);
     vec3 half_way = normalize(to_light.xyz + way / far);
     float gloss = stuff == BLADE || stuff == GUARD || stuff == SHEATH ? 40.0 : stuff == HAIR || stuff == TAIL ? 18.0 : 0.0;
-    float shine = gloss > 0.0 ? pow(max(dot(aNormal, half_way), 0.0), gloss) * luminance(direct.rgb) : 0.0;
+    float shine = gloss > 0.0 ? pow(max(dot(aNormal, half_way), 0.0), gloss) * luminance(direct.rgb) * lit_at(aPos, aNormal) : 0.0;
+    if (stuff == HAIR || stuff == TAIL) shine *= 0.32;
     float rim = has(RIM) ? pow(1.0 - clamp(facing, 0.0, 1.0), 3.0) : 0.0;
     vec3 hue = colour / max(max(colour.r, colour.g), max(colour.b, 0.02));
     if (stuff == HAIR || stuff == TAIL) hue = vec3(0.30, 0.24, 0.32);
     // the sun behind her draws a line of light round her
     float behind = max(dot(-way / far, to_light.xyz), 0.0);
-    float edge = rim * smoothstep(-0.55, 0.1, dot(aNormal, to_light.xyz)) * (0.10 + 1.7 * behind);
+    float edge = (has(RIM) ? pow(1.0 - clamp(facing, 0.0, 1.0), 1.5) : 0.0) * smoothstep(-0.6, 0.2, dot(aNormal, to_light.xyz)) * (0.05 + 2.4 * behind);
     vec3 seen = mix(colour, hue * 0.55, 0.55) * light + (colour * 0.5 + 0.25) * direct.rgb * edge;
     level += edge * 0.8;
     bool is_skin = stuff == FACE || stuff == SKIN;

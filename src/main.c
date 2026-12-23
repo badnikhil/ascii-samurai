@@ -86,6 +86,8 @@ static bool parse_hud_mode(const char *name, HudMode *out_mode);
 static void record_frame_stats(App *app);
 static int run_headless(App *app);
 static void print_sim_summary(const Sim *sim);
+static void print_gpu_times(float *ms, int32_t frames);
+static int smaller_first(const void *a, const void *b);
 static int run_window(App *app);
 static void window_frame(App *app, double elapsed_s);
 static bool parse_menu_screen(const char *name, MenuScreen *out_screen);
@@ -483,6 +485,10 @@ static int run_headless(App *app) {
         fprintf(stderr, "main: cannot write %s\n", a->film_path);
         return 1;
     }
+    float *gpu_ms = calloc((size_t)(a->frames > 0 ? a->frames : 1), sizeof *gpu_ms);
+    if (!gpu_ms) {
+        return 1;
+    }
     double t0 = platform_seconds(), sum_step = 0, sum_draw = 0;
     for (int32_t f = 0; f < a->frames; f++) {
         if (a->play_path) {
@@ -500,6 +506,7 @@ static int run_headless(App *app) {
             return 1;
         }
         record_frame_stats(app);
+        gpu_ms[f] = glr_gpu_ms();
         sum_step += app->ms_step;
         sum_draw += app->ms_draw;
         for (int32_t d = 0; d < a->ndump; d++) {
@@ -514,6 +521,10 @@ static int run_headless(App *app) {
            platform_seconds() - t0, sum_step / a->frames, sum_draw / a->frames,
            view_out_hash(&app->out));
     print_sim_summary(&app->scene.sim);
+    if (need_gl) {
+        print_gpu_times(gpu_ms, a->frames);
+    }
+    free(gpu_ms);
     if (film) {
         fclose(film);
     }
@@ -553,6 +564,18 @@ static void print_sim_summary(const Sim *sim) {
            "sim hash %08x\n",
            sim_seed(sim), sim_step_count(sim), sim_time_s(sim), time.hour, time.minute, time.second,
            clock->day_of_year, clock->year, sim_hash(sim));
+}
+
+/* sorts them */
+static void print_gpu_times(float *ms, int32_t frames) {
+    qsort(ms, (size_t)frames, sizeof *ms, smaller_first);
+    printf("gpu on %s: half of the frames within %.2f ms, 99 of 100 within %.2f ms\n",
+           glr_renderer_short(), (double)ms[frames / 2], (double)ms[(frames - 1) * 99 / 100]);
+}
+
+static int smaller_first(const void *a, const void *b) {
+    const float x = *(const float *)a, y = *(const float *)b;
+    return (x > y) - (x < y);
 }
 
 static int run_window(App *app) {
