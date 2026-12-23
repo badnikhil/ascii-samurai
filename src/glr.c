@@ -21,10 +21,9 @@
 /* only the GL functions this file uses, loaded by name */
 #define GL_FUNCS(X)                                                                                \
     X(PFNGLGETSTRINGPROC, glGetString)                                                             \
-    X(PFNGLGETERRORPROC, glGetError) X(PFNGLVIEWPORTPROC, glViewport) X(                           \
-        PFNGLCLEARCOLORPROC, glClearColor) X(PFNGLCLEARPROC,                                       \
-                                             glClear) X(PFNGLDRAWARRAYSPROC,                       \
-                                                        glDrawArrays) X(PFNGLFINISHPROC, glFinish) \
+    X(PFNGLGETERRORPROC, glGetError)                                                               \
+    X(PFNGLVIEWPORTPROC, glViewport) X(PFNGLCLEARCOLORPROC, glClearColor) X(                       \
+        PFNGLCLEARPROC, glClear) X(PFNGLDRAWARRAYSPROC, glDrawArrays) X(PFNGLFINISHPROC, glFinish) \
         X(PFNGLGENTEXTURESPROC, glGenTextures) X(PFNGLBINDTEXTUREPROC, glBindTexture) X(           \
             PFNGLACTIVETEXTUREPROC, glActiveTexture) X(PFNGLTEXPARAMETERIPROC, glTexParameteri)    \
             X(PFNGLTEXIMAGE2DPROC, glTexImage2D) X(PFNGLTEXSUBIMAGE2DPROC, glTexSubImage2D) X(     \
@@ -79,16 +78,17 @@ static const char *VERTEX_SRC =
     "  gl_Position = vec4(p, 0, 1);\n"
     "}\n";
 
-/* the glyph pass: p = framebuffer pixel (y down); each layer finds its cell, its glyph, the atlas bit, and
- * covers the colour so far where it has ink; a GLYPH_PLATE cell of an overlay layer keeps PLATE_KEEP of it */
+/* the glyph pass: p = framebuffer pixel (y down); each layer finds its cell, its glyph and the atlas
+ * bit, and covers the colour so far where it has ink; a GLYPH_PLATE cell of an overlay layer keeps
+ * PLATE_KEEP of what is below it */
 static const char *GLYPH_HEAD =
     "#version 330 core\n"
     "uniform vec2 uFb;\n"
     "uniform vec4 uViewport;\n"
     "uniform float uGlyphs;\n"
     "out vec4 outColour;\n"
-    "void layer(sampler2D state, sampler2D atlas, vec2 grid, vec2 cell, vec2 scroll, bool overlay,\n"
-    "           vec2 px, inout vec3 col) {\n"
+    "void layer(sampler2D state, sampler2D atlas, vec2 grid, vec2 cell, vec2 scroll,\n"
+    "           bool overlay, vec2 px, inout vec3 col) {\n"
     "  vec2 p = px + scroll;\n"
     "  vec2 c = floor(p / cell);\n"
     "  vec2 q = (p - c * cell) / cell;\n"

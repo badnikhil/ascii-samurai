@@ -109,6 +109,13 @@ static void bench_gpu(const Settings *st, ViewOut *out) {
             glr_draw(&frame);
             if (f >= 0) {
                 submit_ms[f] = (platform_seconds() - t0) * MS_PER_S;
+            }
+        }
+        for (int32_t f = -BENCH_WARMUP_FRAMES; f < BENCH_FRAMES;
+             f++) { /* synced: the query is in */
+            glr_draw(&frame);
+            glr_finish();
+            if (f >= 0) {
                 gpu_ms[f] = (double)glr_gpu_ms();
             }
         }
