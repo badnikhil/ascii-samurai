@@ -23,6 +23,8 @@
 static const View VIEWS[VIEW_KIND_COUNT] = {
     [VIEW_TOPDOWN] = { "topdown", view_topdown_frame, view_topdown_draw, TOPDOWN_HERO_ROW },
     [VIEW_SIDE] = { "side", view_side_frame, view_side_draw, HORIZON_FRACTION },
+    /* its picture is look_scene.h's; the grids stay as they are */
+    [VIEW_WORLD] = { "world", view_topdown_frame, view_topdown_draw, TOPDOWN_HERO_ROW },
 };
 static const struct {
     Rgb edge, fill;

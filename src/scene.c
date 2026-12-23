@@ -1,6 +1,8 @@
 #include "scene.h"
 
 #define TIME_SCALE_COUNT 3
+#define LOOK_RAD_PER_PIXEL 0.0026f /* of the mouse */
+#define LOOK_RAD_PER_S 1.9f        /* of the two keys */
 
 static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, wide, close */
 /* what the time scale key cycles through: real time, the default, a game day in 2.4 minutes */
@@ -26,6 +28,8 @@ static void mark_her_on_map(const ViewScene *scene, ViewOut *out);
 static void go_to_place(Scene *s, int32_t place);
 static void apply_view_keys(Scene *s, const Input *in);
 static void apply_debug_keys(Scene *s, const Input *in);
+static Input seen_from_camera(const Scene *s, const Input *in);
+static void orbit_her(Scene *s, const Input *in);
 static void apply_clock_keys(Scene *s, const Input *in);
 static float next_time_scale(float time_scale);
 
@@ -45,6 +49,7 @@ bool scene_init(Scene *s, const SceneConfig *config) {
     s->eye = eye_used_to(sim_sky(&s->sim));
     s->zoom = 0;
     s->map = false;
+    s->orbit = orbit_start(s->sim.world.ents[s->marker].pos);
     go_to_place(s, 0);
     return true;
 }
@@ -56,7 +61,9 @@ void scene_shutdown(Scene *s) {
 void scene_step(Scene *s, const Input *in) {
     apply_view_keys(s, in);
     apply_debug_keys(s, in);
-    sim_step(&s->sim, in);
+    const Input turned = seen_from_camera(s, in);
+    sim_step(&s->sim, &turned);
+    orbit_her(s, in);
     const Entity *m = &s->sim.world.ents[s->marker];
     camera_step(&s->camera, s->view, &s->sim.terrain, m);
     eye_step(&s->eye, sim_sky(&s->sim), SIM_DT_S);
@@ -94,7 +101,14 @@ GlrGrade scene_grade(const Scene *s, NightMode night) {
     return s->map ? map_grade(night) : eye_grade(&s->eye, sim_sky(&s->sim), night, s->view);
 }
 
+bool scene_is_world_view(const Scene *s) {
+    return s->view == VIEW_WORLD && !s->map;
+}
+
 void scene_draw(const Scene *s, float alpha, ViewOut *out) {
+    if (scene_is_world_view(s)) {
+        return;
+    }
     CameraShot shot = shot_of(s, alpha, &out->world);
     Camera camera = camera_view(&s->camera, &shot);
     Camera after_zoom = camera_view_after_zoom(&s->camera, &shot);
@@ -161,6 +175,7 @@ void scene_script(const Scene *s, Input *in) {
 static void go_to_place(Scene *s, int32_t place) {
     sim_place_hero(&s->sim, s->def->places[place].at_m);
     camera_come_to_rest(&s->camera, s->view, s->sim.world.ents[s->marker].pos.z);
+    orbit_come_to(&s->orbit, s->sim.world.ents[s->marker].pos);
 }
 
 static void apply_view_keys(Scene *s, const Input *in) {
@@ -170,10 +185,32 @@ static void apply_view_keys(Scene *s, const Input *in) {
     if (in->pressed[ACT_MAP]) {
         s->map = !s->map;
     }
-    if (in->pressed[ACT_ZOOM]) {
+    if (in->pressed[ACT_ZOOM] && scene_is_world_view(s)) {
+        orbit_next_stage(&s->orbit);
+    } else if (in->pressed[ACT_ZOOM]) {
         s->zoom = (s->zoom + 1) % ZOOM_STEPS;
         camera_glide_to_zoom(&s->camera, s->base_cells_per_metre * ZOOM_FACTOR[s->zoom]);
     }
+}
+
+/* In the world view "forwards" is away from the camera. The sim only ever gets world directions. */
+static Input seen_from_camera(const Scene *s, const Input *in) {
+    Input out = *in;
+    if (scene_is_world_view(s)) {
+        out.move = orbit_to_ground(&s->orbit, in->move);
+        out.aim = orbit_to_ground(&s->orbit, in->aim);
+    }
+    return out;
+}
+
+static void orbit_her(Scene *s, const Input *in) {
+    const float keys = (float)(in->held[ACT_LOOK_RIGHT] - in->held[ACT_LOOK_LEFT]);
+    Vec2 turn_rad = { keys * LOOK_RAD_PER_S * SIM_DT_S, 0 };
+    if (scene_is_world_view(s)) {
+        turn_rad = vec2_add(turn_rad, vec2_scale(in->look, LOOK_RAD_PER_PIXEL));
+        orbit_move_in(&s->orbit, in->look_nearer);
+    }
+    orbit_step(&s->orbit, s->sim.world.ents[s->marker].pos, turn_rad, SIM_DT_S);
 }
 
 /* The debug keys that change the world. They come with a step's Input like any other key, so a

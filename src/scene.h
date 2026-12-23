@@ -9,6 +9,7 @@
 
 #include "camera.h"
 #include "eye.h"
+#include "orbit.h"
 #include "input.h"
 #include "must_check.h"
 #include "scene_list.h"
@@ -35,6 +36,7 @@ typedef struct {
     int32_t zoom; /* index into the zoom factors */
     bool map;     /* the whole ground from above instead of the view around her */
     float base_cells_per_metre;
+    Orbit orbit; /* the camera of the world view */
 } Scene;
 
 MUST_CHECK bool scene_init(Scene *s, const SceneConfig *config);
@@ -53,6 +55,8 @@ void scene_start_at(Scene *s, int32_t day_of_year, double day_s);
 /* how the eye sees the world's light in the scene's view */
 GlrGrade scene_grade(const Scene *s, NightMode night);
 void scene_draw(const Scene *s, float alpha, ViewOut *out);
+/* is the picture a LookScene, not the grids that scene_draw fills? */
+bool scene_is_world_view(const Scene *s);
 /* the next step's input in a headless run: the scene's own script stands in for the keyboard */
 void scene_script(const Scene *s, Input *in);
 #endif

@@ -10,6 +10,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include "grid.h"
 #include "rgbf.h"
@@ -53,6 +54,7 @@ typedef struct { /* what one glr_draw composites, bottom layer first */
     const SkyAir *air; /* for the sky layer; NULL: grade.air everywhere */
     /* of the first three layers: the world, the figures and the hero; NULL: none */
     const Shadows *shadows;
+    const struct LookScene *look; /* the 3D picture: then only the top layer is drawn, over it */
 } GlrFrame;
 
 static inline void glr_frame_push(GlrFrame *f, const Grid *grid, const Atlas *atlas, Vec2 scroll,
@@ -85,5 +87,7 @@ const char *glr_renderer_short(void);           /* for the HUD: name only */
 const char *glr_gl_version(void);               /* "4.6" */
 float glr_gpu_ms(void);                         /* last available draw time */
 void glr_finish(void);                          /* wait for the GPU (bench only) */
+/* a still of the last offscreen frame, appended to a stream: one PPM after the other is a film */
+MUST_CHECK bool glr_write_ppm(FILE *f);
 void glr_shutdown(void);
 #endif

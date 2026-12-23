@@ -15,6 +15,7 @@
 /* five numbers of up to 16 characters and every action named twice, with room to spare */
 #define LINE_MAX_CHARS 4096
 #define STEP_NUMBERS 5
+#define LOOK_WORD "look=" /* the mouse: right, down, clicks nearer; left out when it was still */
 #define UNIT_TOLERANCE 1e-4f
 #define SHOWN_LINE_CHARS 60
 
@@ -24,6 +25,7 @@ static const char LEGEND[] = "# per step: move east, move north, aim east, aim n
 
 static bool parse_numbers(char **cursor, float *out, int32_t count);
 static bool parse_actions(char *names, Input *out);
+static bool parse_look(const char *text, Input *out);
 static bool step_is_sane(const Input *in);
 static void write_step(FILE *file, const Input *in);
 static bool read_header(FILE *file, const char *path);
@@ -142,6 +144,12 @@ static bool parse_actions(char *names, Input *out) {
     char *rest;
     for (char *name = strtok_r(names, TOKEN_SEPARATORS, &rest); name;
          name = strtok_r(NULL, TOKEN_SEPARATORS, &rest)) {
+        if (strncmp(name, LOOK_WORD, strlen(LOOK_WORD)) == 0) {
+            if (!parse_look(name + strlen(LOOK_WORD), out)) {
+                return false;
+            }
+            continue;
+        }
         bool *flags = out->held;
         if (*name == PRESSED_MARK || *name == RELEASED_MARK) {
             flags = *name == PRESSED_MARK ? out->pressed : out->released;
@@ -154,6 +162,13 @@ static bool parse_actions(char *names, Input *out) {
         flags[action] = true;
     }
     return true;
+}
+
+static bool parse_look(const char *text, Input *out) {
+    int32_t used = 0;
+    return sscanf(text, "%f,%f,%f%n", &out->look.x, &out->look.y, &out->look_nearer, &used) == 3 &&
+           !text[used] && isfinite(out->look.x) && isfinite(out->look.y) &&
+           isfinite(out->look_nearer);
 }
 
 /* the file is outside our control: never hand the simulation a move it could not get from
@@ -179,6 +194,10 @@ static void write_step(FILE *file, const Input *in) {
         if (in->released[action]) {
             fprintf(file, " %c%s", RELEASED_MARK, name);
         }
+    }
+    if (in->look.x != 0 || in->look.y != 0 || in->look_nearer != 0) {
+        fprintf(file, " " LOOK_WORD "%.9g,%.9g,%.9g", (double)in->look.x, (double)in->look.y,
+                (double)in->look_nearer);
     }
     fputc('\n', file);
 }

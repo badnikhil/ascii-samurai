@@ -25,10 +25,10 @@
 #define RINGS 6
 #define RING_CELL_M 0.5f /* of the innermost ring */
 #define MOON_SHOWS_BY_DAY 0.25f
-#define FIRST_UNIT 0 /* the picture needs none of the units of the flat views at the same time */
+#define FIRST_UNIT 24 /* the flat views keep theirs, below */
 
 enum {
-    UNIT_GLYPHS = FIRST_UNIT,
+    UNIT_GLYPHS,
     UNIT_HEIGHT,
     UNIT_TUFT_MAP,
     UNIT_TUFT_NEAR,
@@ -145,7 +145,7 @@ bool glr_look_init(int32_t width, int32_t height, int32_t text_cols, int32_t tex
 
 void glr_look_draw(const LookScene *look, const GlrLayer *text, GlrTarget target) {
     for (int32_t i = 0; i < UNIT_COUNT; i++) {
-        glActiveTexture(GL_TEXTURE0 + (GLenum)i);
+        glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + (GLenum)i);
         glBindTexture(i == UNIT_GLYPHS ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_2D, L.texture[i]);
     }
     upload(look, text);
@@ -205,7 +205,7 @@ static bool programs_init(void) {
             glUniformBlockBinding(L.program[i], block, 0);
         }
         for (int32_t unit = 0; unit < UNIT_COUNT; unit++) {
-            glUniform1i(glGetUniformLocation(L.program[i], SAMPLERS[unit]), unit);
+            glUniform1i(glGetUniformLocation(L.program[i], SAMPLERS[unit]), FIRST_UNIT + unit);
         }
     }
     free(text);
@@ -255,7 +255,7 @@ static bool glyphs_init(void) {
     if (!atlas_load(&atlas, path)) {
         return false;
     }
-    glActiveTexture(GL_TEXTURE0 + UNIT_GLYPHS);
+    glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_GLYPHS);
     glBindTexture(GL_TEXTURE_2D_ARRAY, L.texture[UNIT_GLYPHS]);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_R8, LETTER_W, LETTER_H, GLYPH_COUNT, 0, GL_RED,
@@ -302,7 +302,7 @@ static void textures_init(void) {
 }
 
 static void flat_texture(int32_t unit, GLint filter) {
-    glActiveTexture(GL_TEXTURE0 + (GLenum)unit);
+    glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + (GLenum)unit);
     glBindTexture(GL_TEXTURE_2D, L.texture[unit]);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
@@ -411,15 +411,15 @@ static void mesh_buffers_init(MeshBuffers *buffers) {
 static void upload(const LookScene *look, const GlrLayer *text) {
     upload_block(look);
     upload_land(look);
-    glActiveTexture(GL_TEXTURE0 + UNIT_TUFT_NEAR);
+    glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_TUFT_NEAR);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, GL_RGBA,
                     GL_UNSIGNED_BYTE, look->grass.near);
-    glActiveTexture(GL_TEXTURE0 + UNIT_LEAN);
+    glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_LEAN);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, GL_RGBA,
                     GL_FLOAT, look->grass.lean);
-    glActiveTexture(GL_TEXTURE0 + UNIT_WIND);
+    glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_WIND);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, WIND_NODES, WIND_NODES, GL_RG, GL_FLOAT, look->wind);
-    glActiveTexture(GL_TEXTURE0 + UNIT_CELLS);
+    glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_CELLS);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, L.text_cols, L.text_rows, GL_RGBA, GL_UNSIGNED_BYTE,
                     text->grid->cells);
     upload_mesh(&L.hero, &look->hero);
@@ -494,7 +494,7 @@ static void upload_land(const LookScene *look) {
     const Terrain *land = look->terrain;
     if (L.height_from != land->height) {
         L.height_from = land->height;
-        glActiveTexture(GL_TEXTURE0 + UNIT_HEIGHT);
+        glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_HEIGHT);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, land->posts_x, land->posts_y, 0, GL_RED, GL_FLOAT,
                      land->height);
         L.has_map = false;
@@ -503,7 +503,7 @@ static void upload_land(const LookScene *look) {
     if (grass->map && (!L.has_map || L.map_hash != grass->map_hash)) {
         L.has_map = true;
         L.map_hash = grass->map_hash;
-        glActiveTexture(GL_TEXTURE0 + UNIT_TUFT_MAP);
+        glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_TUFT_MAP);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, grass->cols, grass->rows, 0, GL_RGBA,
                      GL_UNSIGNED_BYTE, grass->map);
     }
@@ -659,7 +659,7 @@ static void develop(const GlrLayer *text, GlrTarget target) {
     glViewport(0, 0, L.width / GLOW_SCALE, L.height / GLOW_SCALE);
     use(PROGRAM_GLOW, PASS_PICTURE);
     glDrawArrays(GL_TRIANGLES, 0, 3);
-    glActiveTexture(GL_TEXTURE0 + UNIT_GLOW);
+    glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_GLOW);
     glGenerateMipmap(GL_TEXTURE_2D);
     glBindFramebuffer(GL_FRAMEBUFFER, target.framebuffer);
     glViewport((GLint)target.x, (GLint)target.y, (GLsizei)target.w, (GLsizei)target.h);

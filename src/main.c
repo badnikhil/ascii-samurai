@@ -10,6 +10,7 @@
 #include "glr.h"
 #include "hud.h"
 #include "input_script.h"
+#include "look_scene.h"
 #include "platform.h"
 #include "scene.h"
 #include "scene_panel.h"
@@ -20,6 +21,7 @@
 
 #define SETTINGS_PATH "settings.cfg"
 #define MAX_DUMPS 16
+#define DEG (PI_F / 180)
 #define PATH_CHARS 64
 #define SCRIPT_MAX_STEPS (30 * 60 * SIM_HZ) /* half an hour of play, about 14 MB */
 #define HUD_CELL_W 12 /* the HUD reads better at the larger atlas size on 1920x1080 */
@@ -39,6 +41,11 @@ typedef struct {
     int32_t ndump, dump_frame[MAX_DUMPS];
     const char *dump_path[MAX_DUMPS];
     const char *record_path, *play_path; /* input scripts; at most one of the two */
+    bool has_orbit;                      /* --orbit: the world view's camera, held where it is */
+    float yaw_deg, pitch_deg, distance_m;
+    float turn_deg_per_s;    /* --turn: and it goes round her */
+    uint32_t tricks_off;     /* --look-off */
+    const char *film_path;   /* --film: every frame, one PPM after the other */
 } Args;
 
 typedef struct {
@@ -51,6 +58,7 @@ typedef struct {
     InputState *input;
     InputScript script; /* the steps being recorded or played */
     HudStats stats;
+    LookScene look; /* the picture of the world view */
     double ms_step, ms_draw, ms_submit;
     double frame_start_s;
 } App;
@@ -60,6 +68,9 @@ static bool parse_value_arg(App *app, const char *key, const char *value);
 static bool parse_dump(Args *a, const char *spec);
 static bool parse_start(Args *a, const char *spec);
 static bool parse_scene(Args *a, const char *name);
+static bool parse_orbit(Args *a, const char *spec);
+static void hold_orbit(App *app, int32_t frame);
+static bool film_frame(FILE *film);
 static void use_baked_cell_size(Settings *s);
 static bool app_init(App *app);
 static void app_free(App *app);
@@ -167,6 +178,20 @@ static bool parse_value_arg(App *app, const char *key, const char *value) {
     if (!strcmp(key, "--dump")) {
         return parse_dump(a, value);
     }
+    if (!strcmp(key, "--orbit")) {
+        return parse_orbit(a, value);
+    }
+    if (!strcmp(key, "--turn")) {
+        a->turn_deg_per_s = strtof(value, NULL);
+        return true;
+    }
+    if (!strcmp(key, "--look-off")) {
+        return look_tricks_parse(value, &a->tricks_off);
+    }
+    if (!strcmp(key, "--film")) {
+        a->film_path = value;
+        return true;
+    }
     if (!strcmp(key, "--record")) {
         a->record_path = value;
         return true;
@@ -176,6 +201,13 @@ static bool parse_value_arg(App *app, const char *key, const char *value) {
         return true;
     }
     return false;
+}
+
+/* "<yaw>:<pitch>:<distance>": degrees counter-clockwise from east, degrees down, metres */
+static bool parse_orbit(Args *a, const char *spec) {
+    a->has_orbit =
+        sscanf(spec, "%f:%f:%f", &a->yaw_deg, &a->pitch_deg, &a->distance_m) == 3;
+    return a->has_orbit && a->distance_m > 0;
 }
 
 static bool parse_dump(Args *a, const char *spec) { /* "<frame>:<path.ppm>" */
@@ -276,6 +308,10 @@ static bool app_init(App *app) {
         !grid_init(&app->hud, s->fb_w / hud_w, s->fb_h / hud_h)) {
         goto fail;
     }
+    if (!look_scene_init(&app->look)) {
+        goto fail;
+    }
+    app->look.tricks_off = app->args.tricks_off;
     hud_stats_init(&app->stats);
     SceneConfig scene_config = { .def = app->args.scene,
                                  .sim = { .seed = s->seed },
@@ -297,6 +333,7 @@ fail:
 
 static void app_free(App *app) {
     scene_shutdown(&app->scene);
+    look_scene_shutdown(&app->look);
     input_script_shutdown(&app->script);
     input_destroy(app->input);
     view_out_free(&app->out);
@@ -317,6 +354,7 @@ static GlrFrame app_frame(const App *app) {
     f.layers[f.count - 1].dim_below = ui_world_dim(&app->ui);
     f.lit = true;
     f.grade = scene_grade(&app->scene, app->ui.settings.night);
+    f.look = scene_is_world_view(&app->scene) ? &app->look : NULL;
     return f;
 }
 
@@ -375,6 +413,12 @@ static bool save_recording(const App *app) {
 static void app_draw(App *app, float alpha) {
     double t0 = platform_seconds();
     scene_draw(&app->scene, alpha, &app->out);
+    if (scene_is_world_view(&app->scene)) {
+        const Settings *s = &app->ui.settings;
+        const LookFrom from = { &app->scene.sim, &app->scene.orbit, &app->scene.eye, s->night,
+                                alpha, (float)s->fb_w / (float)s->fb_h };
+        look_scene_collect(&app->look, &from);
+    }
     draw_hud(app);
     menu_draw(&app->ui.menu, &app->ui.settings, &app->hud);
     app->ms_draw = (platform_seconds() - t0) * MS_PER_S;
@@ -430,8 +474,13 @@ static void record_frame_stats(App *app) {
 
 static int run_headless(App *app) {
     const Args *a = &app->args;
-    bool need_gl = a->ndump > 0;
+    bool need_gl = a->ndump > 0 || a->film_path;
     if (need_gl && !open_renderer(app, WINDOW_HIDDEN)) {
+        return 1;
+    }
+    FILE *film = a->film_path ? fopen(a->film_path, "wb") : NULL;
+    if (a->film_path && !film) {
+        fprintf(stderr, "main: cannot write %s\n", a->film_path);
         return 1;
     }
     double t0 = platform_seconds(), sum_step = 0, sum_draw = 0;
@@ -441,10 +490,14 @@ static int run_headless(App *app) {
         } else {
             app_step_built_in_script(app);
         }
+        hold_orbit(app, f);
         app_draw(app, 1.0f);
         if (need_gl) {
             app_submit(app);
             glr_finish(); /* no swap here: finish so the GPU timer and the still are complete */
+        }
+        if (film && !film_frame(film)) {
+            return 1;
         }
         record_frame_stats(app);
         sum_step += app->ms_step;
@@ -461,11 +514,35 @@ static int run_headless(App *app) {
            platform_seconds() - t0, sum_step / a->frames, sum_draw / a->frames,
            view_out_hash(&app->out));
     print_sim_summary(&app->scene.sim);
+    if (film) {
+        fclose(film);
+    }
     if (need_gl) {
         glr_shutdown();
         platform_close();
     }
     return 0;
+}
+
+static bool film_frame(FILE *film) {
+    const bool ok = glr_write_ppm(film);
+    if (!ok) {
+        fprintf(stderr, "main: the film stopped\n");
+    }
+    return ok;
+}
+
+/* the camera where the arguments put it, whatever the script does */
+static void hold_orbit(App *app, int32_t frame) {
+    const Args *a = &app->args;
+    Orbit *orbit = &app->scene.orbit;
+    if (!a->has_orbit) {
+        return;
+    }
+    const float turned_deg = a->turn_deg_per_s * (float)frame * SIM_DT_S;
+    orbit->yaw_rad = orbit->prev_yaw_rad = remainderf((a->yaw_deg + turned_deg) * DEG, TAU_F);
+    orbit->pitch_rad = orbit->prev_pitch_rad = a->pitch_deg * DEG;
+    orbit->distance_m = orbit->prev_distance_m = orbit->wanted_m = a->distance_m;
 }
 
 /* the same seed and frame count print the same line in either view: the sim knows no view */
@@ -498,6 +575,7 @@ static void window_frame(App *app, double elapsed_s) {
     platform_poll(app->input);
     int32_t steps = ui_frame(&app->ui, app->input, &app->scene, elapsed_s);
     platform_set_fullscreen(app->ui.settings.fullscreen);
+    platform_grab_mouse(scene_is_world_view(&app->scene) && app->ui.menu.screen == MENU_CLOSED);
     app_run_steps(app, steps);
     app_draw(app, timestep_alpha(&app->ui.clock));
     int32_t w, h;
@@ -523,12 +601,16 @@ static void usage(FILE *out) {
     fprintf(
         out,
         "usage: game [--scene NAME] [--windowed] [--hud off|compact|full]\n"
-        "            [--view topdown|side] [--seed N]\n"
+        "            [--view topdown|side|world] [--seed N]\n"
         "            [--debug]   the F1 panel, and the debug keys work\n"
         "            [--headless --frames N --dump <frame>:<still.ppm> ...]\n"
         "            [--menu main|settings]   start with the pause menu open (for stills)\n"
         "            [--start DAY:HOUR]   the world begins on day 1..365 at that hour: 186:23.5\n"
         "            [--night dark|readable]\n"
+        "            [--orbit YAW:PITCH:DISTANCE]   the world view's camera, degrees and metres\n"
+        "            [--turn DEG]   and it goes round her, degrees a second\n"
+        "            [--look-off NAME,...]   leave out layers of the world view\n"
+        "            [--film PATH]   with --headless: every frame as a PPM, one after the other\n"
         "            [--almanac DAY]   the sun and the moon through day 1..365 as a table\n"
         "            [--record <input.script> | --play <input.script>]\n"
         "settings: %s (key=value)\n"

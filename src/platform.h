@@ -23,6 +23,8 @@ int32_t platform_display_hz(void);     /* refresh rate of the window's display *
 void platform_drawable_size(int32_t *out_w, int32_t *out_h);
 void platform_swap(void);
 void platform_set_fullscreen(bool want); /* no change: nothing happens */
+/* while on, the mouse turns a camera: its pointer is hidden and never meets an edge */
+void platform_grab_mouse(bool want);
 void platform_close(void);
 double platform_seconds(void);
 #endif

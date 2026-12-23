@@ -67,7 +67,7 @@ static const SettingRow ROWS[] = {
     { "fullscreen",      SETTING_BOOL,  offsetof(Settings, fullscreen),      "1",
       .label = "fullscreen", .menu = SETTING_LIVE },
     { "view",            SETTING_ENUM,  offsetof(Settings, view),            "topdown",
-      .label = "view", .words = "topdown|side", .menu_words = "top-down|side",
+      .label = "view", .words = "topdown|side|world", .menu_words = "top-down|side|3D",
       .menu = SETTING_LIVE },
     { "night",           SETTING_ENUM,  offsetof(Settings, night),           "dark",
       .label = "nights", .words = "dark|readable", .menu = SETTING_LIVE },

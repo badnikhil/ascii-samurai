@@ -50,7 +50,7 @@ typedef struct { /* a square of ground with blades on it, in sight */
     float x, y;  /* its south-west corner, whole metres in the world */
 } LookTile;
 
-typedef struct {
+typedef struct LookScene {
     OrbitView camera;
     Mat4 to_screen;
     Vec3 origin; /* all places are counted from here: whole metres near her */
