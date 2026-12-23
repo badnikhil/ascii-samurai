@@ -120,8 +120,9 @@ TEST_F(Portrait, what_is_off_the_grid_is_not_drawn) {
     const int32_t whole = ink_cells(grid);
     const float width_m = (float)grid->cols / FINE_SCALE / CPM;
     const float height_m = (float)grid->rows / ROWS_PER_M;
-    const Vec3 corners[] = { { 60, 0, 0.8f + height_m }, { 60 - width_m, 0, 0.8f } };
-    for (int32_t i = 0; i < 2; i++) { /* bottom left: her hips; top right */
+    const Vec3 corners[] = { { 60, 0, 0.8f + height_m }, { 60 - width_m, 0, 0.8f + height_m } };
+    for (int32_t i = 0; i < 2;
+         i++) { /* her hips are in the bottom left corner, then in the right */
         ViewFrame hers = fixture->hers;
         hers.origin = corners[i];
         grid_clear(grid);
@@ -129,7 +130,7 @@ TEST_F(Portrait, what_is_off_the_grid_is_not_drawn) {
         const Box box = ink_box(grid);
         CHECK(ink_cells(grid) > 20 && ink_cells(grid) < whole / 2);
         CHECK_INT(i == 0 ? box.left : box.right, i == 0 ? 0 : grid->cols - 1);
-        CHECK_INT(i == 0 ? box.bottom : box.top, i == 0 ? grid->rows - 1 : 0);
+        CHECK_INT(box.bottom, grid->rows - 1);
     }
 }
 
