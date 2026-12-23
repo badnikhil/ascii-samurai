@@ -1,16 +1,12 @@
-/* The sun ephemeris (src/sun.c), the sky geometry it stands on (src/celestial.h) and the day
- * table (src/sun_table.c), against analytical values and against the published sun data for
- * Kyoto in 2026. */
+/* The sun ephemeris (src/sun.c) and the sky geometry it stands on (src/celestial.h), against
+ * analytical values and against the published sun data for Kyoto in 2026. */
 #include <math.h>
 #include <stdbool.h>
-#include <stdlib.h>
-#include <string.h>
 
 #include "celestial.h"
 #include "check.h"
 #include "selftest.h"
 #include "sun.h"
-#include "sun_table.h"
 
 #define HOUR_S 3600.0
 #define MINUTE_S 60.0
@@ -311,25 +307,6 @@ static int32_t test_polar_day_and_night_have_no_crossing(void) {
     return failures;
 }
 
-static int32_t test_table_shows_the_solstice_day(void) {
-    int32_t failures = 0;
-    char *text = NULL;
-    size_t size = 0;
-    FILE *out = open_memstream(&text, &size);
-    CHECK(out != NULL, "open_memstream");
-    if (out) {
-        sun_table_print(out, JUNE_SOLSTICE_DAY, SITE_LATITUDE_RAD);
-        fclose(out);
-        CHECK(strstr(text, "sunrise     04:44:38  azimuth  60.3 deg NE") != NULL, "sunrise line");
-        CHECK(strstr(text, "day length  14:30:43") != NULL, "day length line");
-        CHECK(strstr(text, "00:00   -31.6      0.0 N      sun down") != NULL, "midnight row");
-        CHECK(strstr(text, "12:00   +78.4    180.0 S        0.41 m toward   0.0 deg N") != NULL,
-              "noon row: the post's shadow is 0.41 m long and points north");
-        free(text);
-    }
-    return failures;
-}
-
 int32_t test_sun_run(void) {
     return test_celestial_pole_stands_at_the_latitude() +
            test_celestial_equator_rises_east_and_sets_west() + test_azimuth_is_a_compass_bearing() +
@@ -342,5 +319,5 @@ int32_t test_sun_run(void) {
            test_sun_is_at_the_horizon_altitude_at_rise_and_set() +
            test_equinox_day_is_twelve_hours_and_rises_due_east() +
            test_day_length_follows_the_seasons() + test_matches_published_days_for_kyoto() +
-           test_polar_day_and_night_have_no_crossing() + test_table_shows_the_solstice_day();
+           test_polar_day_and_night_have_no_crossing();
 }

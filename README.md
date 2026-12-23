@@ -48,17 +48,22 @@ view, the seed and the feature toggles (`combat=0`). Command-line flags override
     make stills     # headless stills at step 300: both views, and the HUD compact / full
                     # (build/still-topdown.ppm, still-side.ppm, still-hud-compact.ppm, still-hud-full.ppm)
     ./game --headless --frames 600 --view side --dump 300:build/x.ppm   # any still from the scripted run
-    make moon-almanac   # a month of moonrise, moonset, culmination, phase and moonlight at 35 N
 
 Headless simulation needs no display; the GL picture check and the stills open a hidden window.
 
-## Sun
+## Sun and moon
 
 `src/sun.c` gives the sun's direction, altitude, declination, sunrise, sunset and day length for a day of
-the year (1 to 365), a time of day and a latitude; `src/celestial.h` holds the sky geometry it shares with
-the moon and the stars. The site is 35.0 N (Kyoto). The clock is local solar time: the sun is due south at
-12:00:00. Nothing draws the sun yet; until a scene has a clock, check it as a table:
+the year (1 to 365), a time of day and a latitude. `src/moon.c` gives the moon's direction, phase, lit
+fraction, the way its lit edge faces, its light on the ground in lux, and its next rise, culmination and
+set; the moon is placed from the sun's position, so the two always agree. `src/celestial.h` holds the sky
+geometry they share with the stars. The site is 35.0 N (Kyoto). The clock is local solar time: the sun is
+due south at 12:00:00. The moon is new at 00:00 on day 172 of year 1. Nothing draws the sky yet; until a
+scene has a clock, check it as a table:
 
-    ./game --sun 172   # 21 June: sunrise 04:44:38 at 60.3 deg, noon altitude 78.4 deg,
-                       # a 2 m post casts 0.41 m toward north, day length 14:30:43
-    ./game --sun 355   # 21 December: noon altitude 31.6 deg, shadow 3.26 m, day length 09:47:54
+    ./game --almanac 172   # 21 June, new moon: sunrise 04:44:38 at 60.3 deg, noon altitude 78.4 deg,
+                           # a 2 m post casts 0.41 m toward north, day length 14:30:43;
+                           # the moon rises at 04:59 and sets at 19:57, with the sun
+    ./game --almanac 179   # first quarter: half lit, highest at 18:20, an hour before sunset
+    ./game --almanac 186   # full moon: rises at 19:15 as the sun sets at 19:13
+    ./game --almanac 355   # 21 December: noon altitude 31.6 deg, shadow 3.26 m, day length 09:47:54

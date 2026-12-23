@@ -4,7 +4,6 @@
 #   make atlas    bake the glyph atlases    make stills      PPMs per view and HUD mode, headless
 #   make run      play on the RTX 2050      make run-igpu    the same on the Radeon iGPU
 #   make bench-igpu  the bench on the Radeon
-#   make moon-almanac  a month of moonrise, culmination, moonset, phase and moonlight at the site
 CC      = gcc
 WARN    = -Wall -Wextra -Werror -Wshadow -Wdouble-promotion
 CFLAGS  = -std=c99 $(WARN) -D_POSIX_C_SOURCE=200809L -Isrc -Itests $(shell pkg-config --cflags sdl2)
@@ -56,11 +55,7 @@ run: game
 run-igpu: game
 	./game
 
-moon-almanac: tools/moon_almanac.c src/moon.c src/moon.h | build
-	$(CC) $(CFLAGS) -O2 -o build/moon-almanac tools/moon_almanac.c src/moon.c -lm
-	./build/moon-almanac
-
 clean:
 	rm -rf game game-debug build
 
-.PHONY: debug atlas test bench bench-igpu stills run run-igpu moon-almanac clean
+.PHONY: debug atlas test bench bench-igpu stills run run-igpu clean
