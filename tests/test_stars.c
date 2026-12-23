@@ -1,0 +1,395 @@
+#include "check.h"
+
+#include <math.h>
+#include <string.h>
+
+#include "celestial.h"
+#include "fnv.h"
+#include "scene.h"
+#include "sky_view.h"
+#include "stars.h"
+
+#define SEED 7u
+#define COLS 320
+#define ROWS 90
+#define RAD ((float)CELESTIAL_RAD_PER_DEG)
+#define NEW_MOON_DAY 172
+#define FULL_MOON_DAY 187
+#define DARK 6.3f
+#define NEVER_SEEN 99.0f
+#define SIDEREAL_DAY_S 86164.1 /* measured against the real sky */
+
+typedef struct { /* a sky and the grid it is drawn into */
+    ViewOut out;
+    ViewFrame frame;
+} Night;
+
+typedef struct { /* what stands on the screen */
+    int32_t count;
+    float col, row; /* of the last one, to a pixel */
+    Cell cell;
+} Drawn;
+
+static bool night_setup(Night *fixture);
+static void night_teardown(Night *fixture);
+static const Stars *invented_sky(void);
+static const Stars *sky_of(float magnitude, float right_ascension_deg, float declination_deg);
+static Drawn draw(Night *night, const Stars *stars, StarTime time);
+static Drawn draw_at(Night *night, int32_t day, float hour);
+static StarTime time_of(int32_t day, double day_s);
+static int32_t brighter_than(const Stars *stars, float magnitude);
+static float brightness_swing(Night *night, float altitude_deg);
+
+FIXTURE(Night, night_setup, night_teardown)
+
+/* counted in the Bright Star Catalogue (Yale, 5th edition), which misses some of the last ones */
+TEST(as_many_stars_of_each_brightness_as_in_the_real_sky) {
+    const Stars *stars = invented_sky();
+    CHECK_NEAR(brighter_than(stars, 1.5f), 22, 1);
+    CHECK_REL(brighter_than(stars, 2.0f), 48, 0.1);
+    CHECK_REL(brighter_than(stars, 2.5f), 92, 0.1);
+    CHECK_REL(brighter_than(stars, 3.5f), 285, 0.1);
+    CHECK_REL(brighter_than(stars, 4.5f), 892, 0.1);
+    CHECK_REL(brighter_than(stars, 5.0f), 1604, 0.1);
+    CHECK_REL(brighter_than(stars, 5.5f), 2847, 0.1);
+    CHECK_REL(brighter_than(stars, 6.5f), 8355, 0.1);
+}
+
+TEST(stars_come_brightest_first_and_so_do_the_specks) {
+    const Stars *stars = invented_sky();
+    int32_t out_of_order = 0;
+    for (int32_t i = 1; i < STARS_TOTAL; i++) {
+        out_of_order += i != STARS_NAKED_EYE && stars->magnitude[i] < stars->magnitude[i - 1];
+    }
+    CHECK_INT(out_of_order, 0);
+}
+
+TEST(every_direction_is_a_unit_vector) {
+    const Stars *stars = invented_sky();
+    float worst = 0;
+    for (int32_t i = 0; i < STARS_TOTAL; i++) {
+        const float square =
+            stars->x[i] * stars->x[i] + stars->y[i] * stars->y[i] + stars->z[i] * stars->z[i];
+        worst = fmaxf(worst, fabsf(square - 1));
+    }
+    CHECK(worst < 1e-5f);
+}
+
+/* The pole of the Milky Way is at right ascension 192.86, declination 27.13 degrees. In the
+ * catalogue 16 % of the stars are within a tenth of it (in sin b), 7 % in the last tenth. */
+TEST(stars_crowd_towards_the_milky_way_as_the_real_ones_do) {
+    const Stars *stars = invented_sky();
+    const Vec3 pole = { cosf(27.13f * RAD) * cosf(192.86f * RAD),
+                        cosf(27.13f * RAD) * sinf(192.86f * RAD), sinf(27.13f * RAD) };
+    int32_t in_plane = 0, at_poles = 0, specks_near = 0;
+    for (int32_t i = 0; i < STARS_TOTAL; i++) {
+        const float sin_b =
+            fabsf(stars->x[i] * pole.x + stars->y[i] * pole.y + stars->z[i] * pole.z);
+        in_plane += i < STARS_NAKED_EYE && sin_b < 0.1f;
+        at_poles += i < STARS_NAKED_EYE && sin_b > 0.9f;
+        specks_near += i >= STARS_NAKED_EYE && sin_b < 0.25f;
+    }
+    CHECK_REL(in_plane, 0.16f * STARS_NAKED_EYE, 0.1);
+    CHECK_REL(at_poles, 0.07f * STARS_NAKED_EYE, 0.15);
+    CHECK(specks_near > 0.9f * STARS_SPECKS);
+}
+
+TEST(only_bright_stars_are_tinted_and_some_are_blue_and_some_orange) {
+    const Stars *stars = invented_sky();
+    int32_t blue = 0, orange = 0, faint_tinted = 0;
+    for (int32_t i = 0; i < STARS_NAKED_EYE; i++) {
+        const Cell look = stars->look[i];
+        const bool bright = stars->magnitude[i] < 2.5f;
+        blue += bright && look.r < 240;
+        orange += bright && look.b < 220;
+        faint_tinted += stars->magnitude[i] > 4.6f && (look.r != 255 || look.b != 255);
+    }
+    CHECK(blue > 15 && blue < 60);
+    CHECK(orange > 15 && orange < 60);
+    CHECK_INT(faint_tinted, 0);
+}
+
+TEST(seed_alone_makes_the_sky) {
+    static Stars again, other;
+    stars_init(&again, SEED);
+    stars_init(&other, SEED + 1);
+    CHECK_INT(memcmp(&again, invented_sky(), sizeof again), 0);
+    CHECK(other.x[0] != again.x[0]);
+    CHECK_GOLDEN("sky_of_seed_7", fnv1a_bytes(FNV1A_OFFSET_BASIS, &again, sizeof again));
+}
+
+/* the figures of modules that turn sky brightness into the faintest star, and the task's */
+TEST(faintest_star_follows_the_light_of_the_sky) {
+    CHECK_NEAR(stars_limiting_magnitude(0.001f), 6.3, 0.1);  /* no moon */
+    CHECK_NEAR(stars_limiting_magnitude(0.02f), 4.0, 0.15);  /* full moon */
+    CHECK_NEAR(stars_limiting_magnitude(3.41f), -1.2, 0.15); /* the end of civil twilight */
+    CHECK(stars_limiting_magnitude(15000) < -9);
+}
+
+/* 35 degrees up is tan(17.5) of the half width */
+TEST_F(Night, pole_star_stands_still_35_degrees_up) {
+    const Stars *pole = sky_of(0, 0, 90);
+    for (double hour = 0; hour < 24; hour += 5) {
+        const Drawn seen = draw(fixture, pole, (StarTime){ hour * CELESTIAL_TAU / 24, 0, DARK });
+        CHECK_INT(seen.count, 1);
+        CHECK_NEAR(seen.col, 160, 0.17);
+        CHECK_NEAR(seen.row, 65 - 80 * tanf(17.5f * RAD), 0.1);
+    }
+}
+
+/* against the exact spherical trigonometry the sun and the moon are placed with */
+TEST_F(Night, star_is_where_its_declination_and_hour_angle_say) {
+    const SkyFrame sky = sky_frame_of(&fixture->frame);
+    for (float declination = 10; declination < 90; declination += 23) {
+        const Stars *star = sky_of(0, 100, declination);
+        for (float turned = 0; turned < 360; turned += 31) {
+            const Vec3 toward = celestial_direction(
+                (double)(declination * RAD), (double)((turned - 100) * RAD), SITE_LATITUDE_RAD);
+            const ScreenPos at = sky_project(sky, toward, 0);
+            const bool on_screen = toward.z > 0.1f && at.row > 0 && at.col > 0 && at.col < COLS;
+            const Drawn seen = draw(fixture, star, (StarTime){ (double)(turned * RAD), 0, DARK });
+            if (on_screen) {
+                CHECK_INT(seen.count, 1);
+                CHECK_NEAR(seen.col, at.col, 0.17);
+                CHECK_NEAR(seen.row, at.row, 0.09);
+            }
+            if (toward.z < 0) {
+                CHECK_INT(seen.count, 0);
+            }
+        }
+    }
+}
+
+/* From above the pole at midnight to beside it six sidereal hours later: seen from the north the
+ * sky turns against the clock, so what was at the top is at the left. */
+TEST_F(Night, quarter_turn_takes_six_hours_and_goes_against_the_clock) {
+    const StarTime midnight = time_of(NEW_MOON_DAY, 0);
+    const StarTime later = time_of(NEW_MOON_DAY, SIDEREAL_DAY_S / 4);
+    CHECK_NEAR(later.sidereal_angle_rad - midnight.sidereal_angle_rad, CELESTIAL_TAU / 4, 0.001);
+    const float overhead_deg = (float)(midnight.sidereal_angle_rad / CELESTIAL_RAD_PER_DEG);
+    const Stars *star = sky_of(0, fmodf(overhead_deg, 360), 70);
+    const StarTime dark = { midnight.sidereal_angle_rad, 0, DARK };
+    const StarTime dark_later = { later.sidereal_angle_rad, 0, DARK };
+    const Drawn top = draw(fixture, star, dark), left = draw(fixture, star, dark_later);
+    CHECK_NEAR(top.col, 160, 0.17);
+    CHECK_NEAR(top.row, 65 - 80 * tanf(27.5f * RAD), 0.1); /* 55 degrees up */
+    CHECK(left.col < 130);
+    CHECK_NEAR(left.row, 65 - 80 * tanf(17.5f * RAD), 5);
+}
+
+/* The clock keeps the sun due south at noon, which the real sun is only on average: a day of the
+ * stars can be 30 s off, a year is exact: 366 turns in 365 days. */
+TEST(stars_turn_once_in_a_sidereal_day) {
+    double worst = 0;
+    for (int32_t day = 1; day <= 365; day += 13) {
+        const double turned =
+            time_of(day, SIDEREAL_DAY_S).sidereal_angle_rad - time_of(day, 0).sidereal_angle_rad;
+        worst = fmax(worst, fabs(remainder(turned, CELESTIAL_TAU)));
+    }
+    CHECK(worst < 0.14 * CELESTIAL_RAD_PER_DEG);
+    SimClock clock;
+    clock_init(&clock);
+    const SkyLight light = sky_light_at(&clock);
+    const double before = star_time_at(&clock, &light).sidereal_angle_rad;
+    clock_set_calendar(&clock, clock.day_of_year + 365, clock.day_s);
+    const double after = star_time_at(&clock, &light).sidereal_angle_rad;
+    CHECK_NEAR(after - before, 365 * CELESTIAL_TAU, 1e-6); /* the sun's own turn is taken off */
+}
+
+TEST_F(Night, no_star_shows_by_day_and_almost_none_before_the_end_of_civil_twilight) {
+    CHECK_INT(draw_at(fixture, NEW_MOON_DAY, 12).count, 0);
+    CHECK_INT(draw_at(fixture, NEW_MOON_DAY, 19.25f).count, 0); /* sunset */
+    const StarTime civil = { 0, 0, stars_limiting_magnitude(3.41f) };
+    CHECK_INT(draw(fixture, sky_of(-0.9f, 0, 80), civil).count, 0);
+    CHECK_INT(draw(fixture, sky_of(-1.5f, 0, 80), civil).count, 1);
+}
+
+TEST_F(Night, stars_come_out_through_the_dusk) {
+    int32_t before = 0;
+    for (float hour = 19.75f; hour < 21.6f; hour += 0.25f) {
+        const int32_t now = draw_at(fixture, NEW_MOON_DAY, hour).count;
+        CHECK(now > before || now == 0);
+        before = now;
+    }
+    CHECK(before > 1500);
+}
+
+/* the screen shows about a fifth of the sphere: 513 stars to magnitude 4 in all of it */
+TEST_F(Night, full_moon_leaves_the_brightest_hundred_or_so) {
+    const int32_t moonlit = draw_at(fixture, FULL_MOON_DAY, 0).count;
+    CHECK(moonlit > 50 && moonlit < 130);
+    CHECK(draw_at(fixture, NEW_MOON_DAY, 0).count > 15 * moonlit);
+}
+
+TEST_F(Night, star_low_in_the_sky_is_dimmer) {
+    const Drawn high = draw(fixture, sky_of(2, 0, 90), (StarTime){ 0, 0, DARK });
+    const Drawn low = draw(fixture, sky_of(2, 180, 60), (StarTime){ 0, 0, DARK }); /* 5 deg up */
+    CHECK_INT(high.count, 1);
+    CHECK_INT(low.count, 1);
+    CHECK(low.cell.g < 0.9f * high.cell.g);
+}
+
+TEST_F(Night, twinkling_is_slight_overhead_and_strong_near_the_horizon) {
+    const float high = brightness_swing(fixture, 60), low = brightness_swing(fixture, 8);
+    CHECK(high > 0.002f && high < 0.03f);
+    CHECK(low > 0.08f && low < 0.35f);
+}
+
+/* 20 seconds at 60 frames a second, far from the pole, where the sky moves fast, up and to the
+ * left */
+TEST_F(Night, star_glides_by_a_pixel_at_a_time_and_never_back) {
+    const Stars *star = sky_of(1, 90, 30);
+    Drawn before = draw(fixture, star, (StarTime){ 0.36, 0, DARK });
+    CHECK_INT(before.count, 1);
+    int32_t back = 0, jumps = 0, missing = 0;
+    for (int32_t frame = 1; frame < 1200; frame++) {
+        const double real_s = frame / 60.0;
+        const double angle = 0.36 + real_s * 60 * CELESTIAL_TAU / SIDEREAL_DAY_S;
+        const Drawn now = draw(fixture, star, (StarTime){ angle, real_s + 1000, DARK });
+        missing += now.count != 1 || now.cell.glyph != before.cell.glyph;
+        back += now.col > before.col + 0.01f || now.row > before.row + 0.01f;
+        jumps += before.col - now.col > 0.17f || before.row - now.row > 0.09f;
+        before = now;
+    }
+    CHECK_INT(missing, 0);
+    CHECK_INT(back, 0);
+    CHECK_INT(jumps, 0);
+}
+
+/* six minutes, one meteor in each three, looked at five times a second */
+TEST_F(Night, meteor_falls_once_in_three_minutes_and_is_gone_within_a_second) {
+    static Stars none;
+    none = *sky_of(0, 0, -90); /* its one star never rises */
+    int32_t meteors = 0, looks = 0, longest = 0, lasted = 0, odd_glyphs = 0;
+    for (int32_t look = 0; look < 360 * 5; look++) {
+        const Drawn seen = draw(fixture, &none, (StarTime){ 0, look / 5.0, DARK });
+        const bool falling = seen.count > 0;
+        meteors += falling && lasted == 0;
+        lasted = falling ? lasted + 1 : 0;
+        longest = lasted > longest ? lasted : longest;
+        looks += falling;
+        odd_glyphs += falling && !strchr("|/\\-", seen.cell.glyph + GLYPH_FIRST);
+    }
+    CHECK_INT(meteors, 2);
+    CHECK_INT(odd_glyphs, 0);
+    CHECK(looks >= 2 * 2);
+    CHECK(longest <= 6); /* 0.8 s and the tail */
+}
+
+TEST_F(Night, no_meteor_shows_in_a_bright_sky) {
+    int32_t seen = 0;
+    for (int32_t look = 0; look < 180 * 5; look++) {
+        seen += draw(fixture, sky_of(0, 0, -90), (StarTime){ 0, look / 5.0, 0 }).count;
+    }
+    CHECK_INT(seen, 0);
+}
+
+/* also: a sky that is redrawn, not added to, and that stays where it is when the hero walks off */
+TEST(scene_shows_the_stars_in_the_side_view_only) {
+    static Scene scene;
+    ViewOut out;
+    REQUIRE(scene_init(&scene, &(SimConfig){ .seed = SEED }, VIEW_SIDE, 16));
+    if (CHECK(view_out_init(&out, COLS, ROWS))) {
+        scene_start_at(&scene, NEW_MOON_DAY, 0);
+        scene_draw(&scene, 1, &out);
+        const uint32_t starry = grid_hash(&out.sky);
+        scene.sim.world.ents[scene.marker].pos.x += 3.3f;
+        scene.camera.look_at.x += 3.3f;
+        scene.camera.cells_per_metre = 8;
+        scene_draw(&scene, 1, &out);
+        CHECK_INT(grid_hash(&out.sky), starry);
+        scene.view = VIEW_TOPDOWN;
+        scene_draw(&scene, 1, &out);
+        const uint32_t from_above = grid_hash(&out.sky);
+        grid_clear(&out.sky);
+        CHECK_INT(from_above, grid_hash(&out.sky));
+        CHECK(from_above != starry);
+        view_out_free(&out);
+    }
+    scene_shutdown(&scene);
+}
+
+static bool night_setup(Night *fixture) {
+    fixture->frame = (ViewFrame){ .cols = COLS + 1, .rows = ROWS + 1 };
+    return view_out_init(&fixture->out, COLS, ROWS);
+}
+
+static void night_teardown(Night *fixture) {
+    view_out_free(&fixture->out);
+}
+
+static const Stars *invented_sky(void) {
+    static Stars stars;
+    if (stars.x[0] == 0) {
+        stars_init(&stars, SEED);
+    }
+    return &stars;
+}
+
+/* one white star; all the others are too faint to be seen */
+static const Stars *sky_of(float magnitude, float right_ascension_deg, float declination_deg) {
+    static Stars stars;
+    for (int32_t i = 0; i < STARS_TOTAL; i++) {
+        stars.magnitude[i] = NEVER_SEEN;
+    }
+    stars.seed = SEED;
+    stars.magnitude[0] = magnitude;
+    stars.x[0] = cosf(declination_deg * RAD) * cosf(right_ascension_deg * RAD);
+    stars.y[0] = cosf(declination_deg * RAD) * sinf(right_ascension_deg * RAD);
+    stars.z[0] = sinf(declination_deg * RAD);
+    stars.look[0] = cell_of('+', (Rgb){ 255, 255, 255 });
+    return &stars;
+}
+
+static Drawn draw(Night *night, const Stars *stars, StarTime time) {
+    Grid *sky = &night->out.sky;
+    grid_clear(sky);
+    stars_draw_side(stars, time, &night->frame, &night->out);
+    Drawn drawn = { 0 };
+    for (int32_t i = 0; i < sky->cols * sky->rows; i++) {
+        const Cell cell = sky->cells[i];
+        if (cell.glyph != GLYPH_NONE && cell.glyph != GLYPH_REACHED) {
+            drawn.count++;
+            drawn.cell = cell;
+            drawn.col = (float)(i % sky->cols) + (float)(sky->flags[i] & 15) / SKY_STEPS_X;
+            drawn.row = (float)(i / sky->cols) + (float)(sky->flags[i] >> 4) / SKY_STEPS_Y;
+        }
+    }
+    return drawn;
+}
+
+/* the whole invented sky, in the light of that hour */
+static Drawn draw_at(Night *night, int32_t day, float hour) {
+    return draw(night, invented_sky(), time_of(day, (double)hour * CLOCK_HOUR_S));
+}
+
+static StarTime time_of(int32_t day, double day_s) {
+    SimClock clock;
+    clock_init(&clock);
+    clock_set_calendar(&clock, day, day_s);
+    const SkyLight light = sky_light_at(&clock);
+    return star_time_at(&clock, &light);
+}
+
+static int32_t brighter_than(const Stars *stars, float magnitude) {
+    int32_t count = 0;
+    for (int32_t i = 0; i < STARS_NAKED_EYE; i++) {
+        count += stars->magnitude[i] < magnitude;
+    }
+    return count;
+}
+
+/* half the way from the dimmest to the brightest over 10 s, as a part of the mean; the star
+ * stands on the meridian above the pole */
+static float brightness_swing(Night *night, float altitude_deg) {
+    const bool above_pole = altitude_deg > 35;
+    const Stars *star =
+        sky_of(3, above_pole ? 0 : 180, above_pole ? 125 - altitude_deg : 55 + altitude_deg);
+    float dimmest = 255, brightest = 0;
+    for (int32_t frame = 0; frame < 100; frame++) {
+        const Drawn seen = draw(night, star, (StarTime){ 0, frame / 10.0, DARK });
+        dimmest = fminf(dimmest, seen.cell.g);
+        brightest = fmaxf(brightest, seen.cell.g);
+    }
+    return (brightest - dimmest) / (brightest + dimmest);
+}

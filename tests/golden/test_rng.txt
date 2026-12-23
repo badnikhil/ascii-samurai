@@ -16,3 +16,6 @@ grass_draw_2 137fac38
 hero_seed f0842d90
 hero_draw_1 3bbffff6
 hero_draw_2 4c6ae716
+stars_seed 84844efd
+stars_draw_1 3aee2056
+stars_draw_2 22777ba4

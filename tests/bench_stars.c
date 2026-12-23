@@ -1,0 +1,35 @@
+#include "bench.h"
+
+#include "scene.h"
+#include "settings.h"
+
+#define STARS_BUDGET_US 40
+#define NEW_MOON_DAY 172
+
+/* midnight without a moon, when every star there is shows */
+BENCH(stars_draw_side, "stars_draw_side (moonless midnight)", BENCH_PART, STARS_BUDGET_US) {
+    Settings settings;
+    Scene scene;
+    ViewOut out;
+    settings_defaults(&settings);
+    const SimConfig config = { .seed = settings.seed };
+    if (!scene_init(&scene, &config, VIEW_SIDE, settings.cells_per_metre)) {
+        return; /* timed nothing: the run fails */
+    }
+    scene_start_at(&scene, NEW_MOON_DAY, 0);
+    if (view_out_init(&out, settings.fb_w / settings.cell_w, settings.fb_h / settings.cell_h)) {
+        const ViewScene seen = { &scene.sim, &scene.camera, 1, { 0, 0, 0 }, NULL };
+        const ViewFrame frame = view_frame_make(VIEW_SIDE, &seen, &out.world);
+        const Input idle = input_neutral();
+        while (bench_next_frame(bench)) {
+            scene_step(&scene, &idle);
+            grid_clear(&out.sky);
+            bench_begin(bench);
+            stars_draw_side(&scene.sim.stars, star_time_at(&scene.sim.clock, &scene.sim.sky),
+                            &frame, &out);
+            bench_end(bench);
+        }
+        view_out_free(&out);
+    }
+    scene_shutdown(&scene);
+}
