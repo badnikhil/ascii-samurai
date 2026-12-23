@@ -1,12 +1,13 @@
 # ascii-samurai engine core. C99 + SDL2 (window, input, GL context) + OpenGL 4.3 core (3.3 fallback).
 #   make          release build (-O2)       make debug       -O0 -g + address/undefined sanitizers
-#   make test     every test, both builds
+#   make test     every test, both builds   make bench       ms per system against the 4 ms budget
 #   make atlas    bake the glyph atlases    make stills      one PPM per view from a headless run
 #   make run      play (per settings.cfg)   make run-nvidia  the same on the RTX 2050 (PRIME offload)
 #
 #   make test ONLY=world.jump    only the tests whose "module.test_name" contains the text
 #   make debug-test              the suite under the sanitizers only (release-test: -O2 only)
 #   make golden                  re-record the golden hashes; review `git diff tests/golden` after
+#   make bench ONLY=view         only the bench lines whose name contains the text
 CC      = gcc
 WARN    = -Wall -Wextra -Werror -Wshadow -Wdouble-promotion
 CFLAGS  = -std=c99 $(WARN) -D_POSIX_C_SOURCE=200809L -Isrc -Itests $(shell pkg-config --cflags sdl2)
@@ -17,15 +18,17 @@ ATLAS   = assets/atlas_3x6.raw assets/atlas_6x12.raw assets/atlas_12x24.raw asse
 NVIDIA  = __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia
 RUN     = nice -n 19
 
-# Every list is a wildcard, so a new module or test file is found by its name
+# Every list is a wildcard, so a new module, test file or bench file is found by its name
 # and adding one never edits this file:
 #   src/<module>.c          the game
 #   tests/test_<module>.c   tests that need neither SDL nor GL
 #   tests/gl_<module>.c     tests that open the hidden GL window
+#   tests/bench_<module>.c  bench lines
 ENGINE   = $(filter-out src/main.c, $(wildcard src/*.c))
 HEADLESS = $(filter-out src/platform.c src/glr.c, $(ENGINE))
 TESTS    = $(wildcard tests/test_*.c)
 GL_TESTS = $(wildcard tests/gl_*.c)
+BENCHES  = $(wildcard tests/bench_*.c)
 
 objects = $(patsubst %.c,build/$(1)/%.o,$(2))
 
@@ -50,6 +53,9 @@ build/release/test-headless: $(call objects,release,tests/check.c $(TESTS) $(HEA
 
 build/release/harness-fails: $(call objects,release,tests/check.c tests/harness_fails.c)
 	$(CC) $(RELEASE) -o $@ $^ -lm
+
+build/release/bench: $(call objects,release,tests/bench.c $(BENCHES) $(ENGINE))
+	$(CC) $(RELEASE) -o $@ $^ $(LDLIBS)
 
 build/release/%.o: %.c
 	@mkdir -p $(@D)
@@ -90,6 +96,9 @@ harness-check: build/release/harness-fails
 	@build/release/harness-fails no_such_test > /dev/null; test $$? -eq 2
 	@echo "harness-check ok"
 
+bench: build/release/bench | $(ATLAS)
+	$(RUN) build/release/bench $(ONLY)
+
 stills: game
 	@mkdir -p build
 	$(RUN) ./game --headless --frames 400 --view topdown --dump 300:build/still-topdown.ppm
@@ -104,5 +113,5 @@ run-nvidia: game
 clean:
 	rm -rf game game-debug build
 
-.PHONY: debug atlas test debug-test release-test golden harness-check stills run run-nvidia \
+.PHONY: debug atlas test debug-test release-test golden harness-check bench stills run run-nvidia \
         clean
