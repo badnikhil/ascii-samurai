@@ -12,4 +12,6 @@ void scene_panel_info(const Scene *s, HudInfo *info);
 void scene_panel_keys(const SceneDef *def, HudInfo *info);
 /* the ground grid's state, under the full panel */
 void scene_panel_ground_lines(const Scene *s, Grid *hud);
+/* the wind at the hero in figures, along the top edge */
+void scene_panel_wind_line(const Scene *s, Grid *hud);
 #endif

@@ -17,6 +17,7 @@
     SCENE(sky) \
     /*  3 atmosphere, clouds */ \
     /*  4 wind field */ \
+    SCENE(windtunnel) \
     /*  5 agents decide */ \
     /*  6 bodies */ \
     /*  7 hero body */ \

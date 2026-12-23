@@ -25,6 +25,7 @@
 #include "stars.h"
 /*  3 atmosphere, clouds */
 /*  4 wind field */
+#include "wind.h"
 /*  5 agents decide */
 /*  6 bodies */
 #include "stones.h"
@@ -79,6 +80,7 @@ typedef struct Sim {
     Stars stars;  /* fixed by the seed; the clock turns them */
     /*  3 atmosphere, clouds */
     /*  4 wind field */
+    WindField wind;
     /*  5 agents decide */
     int32_t hero_entity; /* index in world.ents of the body the input drives, or SIM_NO_HERO */
     /*  6 bodies */

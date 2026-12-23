@@ -565,7 +565,7 @@ TEST(side_land_behind_shows_only_what_rises_above_the_cut) {
 }
 
 static ViewScene scene_looking_at(const Sim *sim, const Camera *camera, Vec3 focus) {
-    return (ViewScene){ sim, camera, 1.0f, focus, NULL };
+    return (ViewScene){ sim, camera, 1.0f, focus, NULL, 0 };
 }
 
 /* a frame of the test screen at 8 cells per metre, camera and focus on the same point */

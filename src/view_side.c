@@ -11,6 +11,7 @@
 /*  2 sky */
 /*  3 atmosphere, clouds */
 /*  4 wind field */
+#include "wind_draw.h"
 /*  5 agents decide */
 /*  6 bodies */
 /*  7 hero body */
@@ -63,6 +64,9 @@ void view_side_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out
                     out);
     /*  3 atmosphere, clouds */
     /*  4 wind field */
+    if (scene->debug_layers & DEBUG_LAYER_WIND) {
+        wind_draw_side(&scene->sim->wind, &scene->sim->terrain, frame, out);
+    }
     /*  5 agents decide */
     /*  6 bodies */
     draw_entities(&scene->sim->world, frame, &out->fine);
