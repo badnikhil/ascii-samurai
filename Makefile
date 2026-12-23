@@ -85,7 +85,8 @@ build/release/%.o: %.c Makefile $(STAMP)
 	$(CC) $(CFLAGS) $(RELEASE) -MMD -MP -c -o $@ $<
 
 # The island takes 5 s to make at -O0 and 1.5 s at -O1; every debug run of the game makes one.
-build/debug/src/terrain_island.o build/debug/src/terrain_erosion.o: DEBUG += -O1
+ISLAND_MAKERS = terrain_island terrain_erosion noise
+$(ISLAND_MAKERS:%=build/debug/src/%.o): DEBUG += -O1
 
 build/debug/%.o: %.c Makefile $(STAMP)
 	@mkdir -p $(@D)

@@ -27,6 +27,7 @@
 #define SLOPE_SHADE 1.4f /* brightness per metre risen in a metre north: lit from the south */
 #define SHADE_STEPS 64   /* brightness levels in the ground palette */
 #define SHADE_STEP 0.02f /* brightness between two levels: about one colour level */
+#define SIGHT_ROUNDS 3   /* more rounds save hardly a row */
 #define NO_POSTS (-2)    /* PostRows.near_post before anything is loaded */
 
 #define MAP_SQUARE_M 100.0f
@@ -79,6 +80,7 @@ typedef struct { /* one ground pass: what its row loop reads and writes */
 
 static void draw_ground(const Terrain *t, const ViewFrame *f, ViewOut *out);
 static HeightRange heights_in_sight(const Terrain *t, const ViewFrame *f);
+static HeightRange heights_within(const Terrain *t, WorldRect rect, HeightRange known);
 static float checker_square_m(const ViewFrame *f);
 static void ground_palette_make(GroundPalette *palette);
 static Rgb rgb_between(Rgb a, Rgb b, float t);
@@ -161,27 +163,38 @@ static void draw_ground(const Terrain *t, const ViewFrame *f, ViewOut *out) {
     }
 }
 
-/* The lowest and the highest surface among the posts the frame can show, water counting as its
- * surface. The bounds of the whole ground say which posts those can be. */
+/* The lowest and the highest surface the frame can show, water counting as its surface. A height
+ * range says which posts can be on the picture, and those posts have a narrower range, so a few
+ * rounds close in on it.
+ * PERF: without it the ridge costs every frame its height in extra rows, wherever she stands. */
 static HeightRange heights_in_sight(const Terrain *t, const ViewFrame *f) {
-    HeightRange all = { fmaxf(t->min_height_m, t->sea_level_m),
-                        fmaxf(t->max_height_m, t->sea_level_m) };
-    WorldRect sight = view_world_rect(f, all.lowest_m, all.highest_m);
-    /* one post more on every side: the samples between posts, and the rows next to the edge ones */
-    int32_t x0 = (int32_t)terrain_clamp(sight.x0 - 1, t->last_x_m);
-    int32_t y0 = (int32_t)terrain_clamp(sight.y0 - 1, t->last_y_m);
-    int32_t x1 = (int32_t)terrain_clamp(sight.x1 + 1, t->last_x_m) + 1;
-    int32_t y1 = (int32_t)terrain_clamp(sight.y1 + 1, t->last_y_m) + 1;
-    HeightRange seen = { all.highest_m, all.lowest_m };
+    HeightRange range = { fmaxf(t->min_height_m, t->sea_level_m),
+                          fmaxf(t->max_height_m, t->sea_level_m) };
+    for (int32_t round = 0; round < SIGHT_ROUNDS; round++) {
+        range = heights_within(t, view_world_rect(f, range.lowest_m, range.highest_m), range);
+    }
+    return range;
+}
+
+/* of the posts in and around `rect`; `known` holds for all of them already */
+static HeightRange heights_within(const Terrain *t, WorldRect rect, HeightRange known) {
+    /* one post more on every side, for the samples between posts */
+    int32_t x0 = (int32_t)terrain_clamp(rect.x0 - 1, t->last_x_m);
+    int32_t y0 = (int32_t)terrain_clamp(rect.y0 - 1, t->last_y_m);
+    int32_t x1 = (int32_t)terrain_clamp(rect.x1 + 1, t->last_x_m) + 1;
+    int32_t y1 = (int32_t)terrain_clamp(rect.y1 + 1, t->last_y_m) + 1;
+    if (x0 == 0 && y0 == 0 && x1 == t->posts_x - 1 && y1 == t->posts_y - 1) {
+        return known; /* the map: a look at a million posts would cost more than it saves */
+    }
+    float lowest_m = known.highest_m, highest_m = known.lowest_m;
     for (int32_t y = y0; y <= y1; y++) {
         const float *row = t->height + (ptrdiff_t)y * t->posts_x;
         for (int32_t x = x0; x <= x1; x++) {
-            seen.lowest_m = row[x] < seen.lowest_m ? row[x] : seen.lowest_m;
-            seen.highest_m = row[x] > seen.highest_m ? row[x] : seen.highest_m;
+            lowest_m = row[x] < lowest_m ? row[x] : lowest_m;
+            highest_m = row[x] > highest_m ? row[x] : highest_m;
         }
     }
-    seen.lowest_m = fmaxf(seen.lowest_m, all.lowest_m);
-    return seen;
+    return (HeightRange){ fmaxf(lowest_m, known.lowest_m), fminf(highest_m, known.highest_m) };
 }
 
 /* 1 m; on the map, where a cell shows several metres, 100 m, or the squares would flicker */
