@@ -51,7 +51,6 @@ static const SkyRow SKY_ROWS[] = {
 enum { SKY_ROW_COUNT = sizeof SKY_ROWS / sizeof SKY_ROWS[0] };
 
 static float sun_lux_at(float altitude_deg);
-static Rgbf sun_hue_at(float altitude_deg);
 static float air_mass(float altitude_deg);
 static void add_sunlit_sky(SkyLight *light, float altitude_deg);
 static float mean_facing(Vec3 direction);
@@ -66,15 +65,21 @@ SkyLight sky_light_at(const SimClock *clock) {
 SkyLight sky_light_from(Vec3 sun_dir, Vec3 moon_dir, float moon_phase_rad) {
     const float sun_altitude_deg = celestial_altitude_rad(sun_dir) * DEG_PER_RAD;
     const float moon_altitude_rad = celestial_altitude_rad(moon_dir);
-    SkyLight light = { .sun_dir = sun_dir, .moon_dir = moon_dir };
+    SkyLight light = { .sun_dir = sun_dir, .moon_dir = moon_dir, .moon_phase_rad = moon_phase_rad };
     light.sun_lux = sun_lux_at(sun_altitude_deg);
-    light.sun_rgb = sun_hue_at(sun_altitude_deg);
+    light.sun_rgb = sky_light_hue_from(sun_altitude_deg / DEG_PER_RAD);
     light.moon_lux = moon_illuminance_lux(moon_phase_rad, moon_altitude_rad) *
                      clampf(moon_altitude_rad * DEG_PER_RAD / MOONRISE_DEG, 0, 1);
     light.moon_rgb = rgbf_hue(MOON_HUE);
     add_sunlit_sky(&light, sun_altitude_deg);
     light.sky_lux += STARLIGHT_LUX + MOONLIT_SKY_FRACTION * light.moon_lux;
     return light;
+}
+
+Rgbf sky_light_hue_from(float altitude_rad) {
+    const float mass = air_mass(fmaxf(altitude_rad * DEG_PER_RAD, -SUN_RADIUS_DEG));
+    return rgbf_hue((Rgbf){ expf(RED_OVER_GREEN_PER_AIR_MASS * mass), 1,
+                            expf(BLUE_OVER_GREEN_PER_AIR_MASS * mass) });
 }
 
 float sky_light_ground_lux(const SkyLight *light) {
@@ -98,12 +103,6 @@ static float sun_lux_at(float altitude_deg) {
     }
     const float loss = CLEAR_SKY_EXTINCTION_PER_AIR_MASS * air_mass(altitude_deg);
     return SUN_SPACE_LUX * expf(-loss) * risen;
-}
-
-static Rgbf sun_hue_at(float altitude_deg) {
-    const float mass = air_mass(fmaxf(altitude_deg, -SUN_RADIUS_DEG));
-    return rgbf_hue((Rgbf){ expf(RED_OVER_GREEN_PER_AIR_MASS * mass), 1,
-                            expf(BLUE_OVER_GREEN_PER_AIR_MASS * mass) });
 }
 
 /* 1 at the zenith, 38 at the horizon; not for altitudes below the disc's last edge */
