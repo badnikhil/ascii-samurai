@@ -19,7 +19,7 @@
 #define WALL_HEIGHT_M 3.0f
 #define WALL_SOUTH_POST 60 /* the wall stands on terrain rows 60..62 */
 #define WALL_NORTH_POST 62
-#define WALK_STEP_M 0.13f
+#define WALK_STEP_M 0.03f /* a slow walk: every sub-cell phase of the feet gets its turn */
 
 typedef struct { /* how draw_one_figure looks at its figure */
     ViewKind kind;
@@ -39,7 +39,7 @@ static int32_t test_figure_depth_runs_from_its_feet_towards_its_head(void);
 static int32_t test_figures_hide_each_other_in_any_draw_order(void);
 static int32_t test_ghost_pattern_is_locked_to_the_world(void);
 static int32_t test_topdown_wall_hides_a_figure_behind_it_only(void);
-static int32_t test_topdown_figure_on_the_hill_keeps_its_feet(void);
+static int32_t test_figure_walking_over_the_hill_is_never_cut(void);
 static int32_t test_side_block_hides_shins_and_a_tall_post_is_a_ghost(void);
 static int32_t test_side_ground_at_the_cut_hides_what_is_behind_and_below(void);
 static int32_t test_side_ground_at_the_cut_leaves_what_is_in_front(void);
@@ -59,7 +59,7 @@ int32_t test_view_occlusion_run(void) {
            test_figures_hide_each_other_in_any_draw_order() +
            test_ghost_pattern_is_locked_to_the_world() +
            test_topdown_wall_hides_a_figure_behind_it_only() +
-           test_topdown_figure_on_the_hill_keeps_its_feet() +
+           test_figure_walking_over_the_hill_is_never_cut() +
            test_side_block_hides_shins_and_a_tall_post_is_a_ghost() +
            test_side_ground_at_the_cut_hides_what_is_behind_and_below() +
            test_side_ground_at_the_cut_leaves_what_is_in_front();
@@ -335,9 +335,10 @@ static int32_t test_topdown_wall_hides_a_figure_behind_it_only(void) {
     return failures;
 }
 
-/* walking over the hill along its north-south line, on the slope facing the camera and on the
- * one facing away, the ground she stands on never cuts into her at any zoom */
-static int32_t test_topdown_figure_on_the_hill_keeps_its_feet(void) {
+/* walking slowly over the hill along its north-south line, on the slope facing the camera and
+ * on the one facing away, the ground she stands on never cuts into her: not in either view, not
+ * at any zoom, so nothing flickers at her feet */
+static int32_t test_figure_walking_over_the_hill_is_never_cut(void) {
     int32_t failures = 0;
     static World hill;
     world_init(&hill, 1);
@@ -346,15 +347,16 @@ static int32_t test_topdown_figure_on_the_hill_keeps_its_feet(void) {
         CHECK(false, "view_out_init");
         return failures;
     }
-    for (int32_t zoom = 0; zoom < ZOOM_STEPS; zoom++) {
-        Shot shot = { VIEW_TOPDOWN, ZOOM_CPM[zoom], FIGURE_HEIGHT_M };
+    for (int32_t shot_index = 0; shot_index < VIEW_KIND_COUNT * ZOOM_STEPS; shot_index++) {
+        Shot shot = { (ViewKind)(shot_index / ZOOM_STEPS), ZOOM_CPM[shot_index % ZOOM_STEPS],
+                      FIGURE_HEIGHT_M };
         int32_t whole = bare_figure_cells(shot, &out);
         int32_t cut_into = 0;
         for (float y = HILL_Y_M - 8; y < HILL_Y_M + 8; y += WALK_STEP_M) {
             Vec3 feet = { HILL_X_M, y, terrain_height(&hill.terrain, HILL_X_M, y) };
             cut_into += draw_one_figure(&hill, shot, feet, &out) != whole;
         }
-        CHECK(cut_into == 0, "topdown: a figure on the hill is never cut by the ground under it");
+        CHECK(cut_into == 0, "a figure on the hill is never cut by the ground under it");
     }
     view_out_free(&out);
     return failures;
