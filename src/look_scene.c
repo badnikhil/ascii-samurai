@@ -20,6 +20,7 @@
 #define GRASS_REACH_M 70.0f /* from under the camera: past the upper edge of the widest picture */
 #define TILE_TALL_M 3.0f    /* a tile counts as in sight when this is: for hills and blades */
 #define TILE_DROP_M 60.0f   /* so far below the camera or over it is the land it sees */
+#define TIME_AGAIN_S 36000  /* of play: then the waves jump once; a float knows it to 4 ms */
 #define GUST_CALM_MPS 0.5f
 #define GUST_LEAST_WEIGHT 2.0f
 #define WAVE_RAD 0.45f /* so far it bends the grass more in a wind of WAVE_MPS */
@@ -53,6 +54,7 @@ static void collect_tiles(LookScene *look);
 static Sight sight_of(const LookScene *look);
 static void collect_wind(LookScene *look, const WindField *wind);
 static void collect_gusts(LookScene *look, Vec2 centre_m);
+static Vec2 air_at(const WindField *wind, float back_s);
 static void move_wave(LookWave *wave, const LookScene *look, const WindField *wind);
 
 bool look_scene_init(LookScene *look) {
@@ -95,7 +97,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->to_screen = orbit_matrix(&look->camera, look->origin, from->aspect);
     look->light = look_light(sim_sky(sim), from->eye, from->night);
     look->time_s =
-        (float)fmod(sim_time_s(sim) + ((double)from->alpha - 1) * (double)SIM_DT_S, 3600);
+        (float)fmod(sim_time_s(sim) + ((double)from->alpha - 1) * (double)SIM_DT_S, TIME_AGAIN_S);
     look->sphere_count = 0;
     mesh_clear(&look->hero);
     mesh_clear(&look->things);
@@ -106,6 +108,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     collect_grass(&look->grass, &sim->grass, from->alpha);
     collect_tiles(look);
     collect_wind(look, &sim->wind);
+    look->air_m = air_at(&sim->wind, (1 - from->alpha) * SIM_DT_S);
 }
 
 static void collect_her(LookScene *look, const LookFrom *from) {
@@ -307,7 +310,7 @@ static LookTuft tuft_at(const LookGrass *look, const Grass *grass, int32_t cell)
                        look->lying_share[grass->lying[cell]] };
 }
 
-/* PERF: the squares round the camera out to GRASS_REACH_M, 17 700 of them. Its right-hand axis is
+/* PERF: the squares round the camera out to GRASS_REACH_M, 3 850 of them. Its right-hand axis is
  * level, so most are out of the picture before their height is asked for. */
 static void collect_tiles(LookScene *look) {
     const Vec3 eye = look->camera.eye;
@@ -381,6 +384,12 @@ static void move_wave(LookWave *wave, const LookScene *look, const WindField *wi
     wave->drift_x_m = wind->drift_x_m;
     wave->drift_y_m = wind->drift_y_m;
     wave->her_m = her;
+}
+
+static Vec2 air_at(const WindField *wind, float back_s) {
+    const double again_m = 8 * (double)LOOK_SEED_BOX_M;
+    return (Vec2){ (float)fmod(wind->drift_x_m - (double)(back_s * wind->mean_mps.x), again_m),
+                   (float)fmod(wind->drift_y_m - (double)(back_s * wind->mean_mps.y), again_m) };
 }
 
 static void collect_gusts(LookScene *look, Vec2 centre_m) {

@@ -55,6 +55,19 @@ TEST_F(Hills, camera_never_enters_the_ground_and_always_has_her_in_the_picture) 
     }
 }
 
+TEST(camera_rises_over_a_hill_in_its_place) {
+    Terrain steep;
+    REQUIRE(terrain_init(&steep, POSTS, POSTS));
+    Orbit orbit = orbit_start((Vec3){ 64, 64, 0 });
+    const OrbitView level = orbit_view(&orbit, &steep, 1);
+    terrain_add_hill(&steep, (Vec2){ level.eye.x, level.eye.y }, 40, 4);
+    CHECK(terrain_height(&steep, 64, 64) < 0.1f); /* she stands on the level beside it */
+    const OrbitView view = orbit_view(&orbit, &steep, 1);
+    CHECK(view.eye.z > terrain_height(&steep, view.eye.x, view.eye.y));
+    CHECK(view.eye.z > level.eye.z + 15);
+    terrain_shutdown(&steep);
+}
+
 TEST_F(Hills, she_stands_in_the_middle_small_at_first_and_large_after_the_zoom_key) {
     const Vec3 feet = feet_at(&fixture->terrain, 10, 10); /* level ground */
     const float least[ORBIT_DISTANCES] = { 1 / 7.0f, 0.33f }, most[] = { 1 / 5.0f, 0.55f };

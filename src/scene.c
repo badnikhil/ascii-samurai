@@ -24,6 +24,7 @@ static Camera map_camera(const Terrain *t, int32_t screen_rows);
 static GlrGrade map_grade(NightMode night);
 static void mark_her_on_map(const ViewScene *scene, ViewOut *out);
 static void go_to_place(Scene *s, int32_t place);
+static ViewKind shown_view(const Scene *s, ViewKind view);
 static void apply_view_keys(Scene *s, const Input *in);
 static void apply_debug_keys(Scene *s, const Input *in);
 static Input seen_from_camera(const Scene *s, const Input *in);
@@ -50,6 +51,7 @@ bool scene_init(Scene *s, const SceneConfig *config) {
     s->eye = eye_used_to(sim_sky(&s->sim));
     s->zoom = 0;
     s->map = false;
+    s->lacks_world_view = false;
     s->orbit = orbit_start(s->sim.world.ents[s->marker].pos);
     s->debug_layers = s->def->debug_layers;
     go_to_place(s, 0);
@@ -71,7 +73,17 @@ void scene_step(Scene *s, const Input *in) {
     eye_step(&s->eye, sim_sky(&s->sim), SIM_DT_S);
 }
 
+void scene_give_up_world_view(Scene *s) {
+    s->lacks_world_view = true;
+    s->view = shown_view(s, s->view);
+}
+
+static ViewKind shown_view(const Scene *s, ViewKind view) {
+    return view == VIEW_WORLD && s->lacks_world_view ? VIEW_TOPDOWN : view;
+}
+
 void scene_set_display(Scene *s, ViewKind view, float cells_per_metre) {
+    view = shown_view(s, view);
     if (s->camera.cells_per_metre != cells_per_metre) {
         s->zoom = 0;
         s->base_cells_per_metre = cells_per_metre;
@@ -182,7 +194,7 @@ static void go_to_place(Scene *s, int32_t place) {
 
 static void apply_view_keys(Scene *s, const Input *in) {
     if (in->pressed[ACT_VIEW]) {
-        s->view = (ViewKind)((s->view + 1) % VIEW_KIND_COUNT);
+        s->view = shown_view(s, (ViewKind)((s->view + 1) % VIEW_KIND_COUNT));
     }
     if (in->pressed[ACT_MAP]) {
         s->map = !s->map;

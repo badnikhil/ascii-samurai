@@ -118,6 +118,24 @@ TEST(view_key_goes_through_all_three_views) {
 }
 
 /* the map shows the whole ground whatever the view and the zoom, and closing it brings both back */
+TEST(card_without_the_world_view_shows_the_other_two) {
+    Scene scene;
+    SceneConfig config = TEST_CONFIG;
+    config.view = VIEW_WORLD;
+    REQUIRE(scene_init(&scene, &config));
+    CHECK(scene_is_world_view(&scene));
+    scene_give_up_world_view(&scene);
+    static const ViewKind SHOWN[] = { VIEW_SIDE, VIEW_TOPDOWN, VIEW_SIDE };
+    CHECK_INT(scene.view, VIEW_TOPDOWN);
+    for (int32_t i = 0; i < 3; i++) {
+        press(&scene, ACT_VIEW);
+        CHECK_INT(scene.view, SHOWN[i]);
+    }
+    scene_set_display(&scene, VIEW_WORLD, CELLS_PER_METRE); /* the menu asks for it */
+    CHECK_INT(scene.view, VIEW_TOPDOWN);
+    scene_shutdown(&scene);
+}
+
 TEST_F(ScriptedRun, map_key_shows_the_whole_ground_and_back) {
     Scene *scene = &fixture->scene;
     ViewOut *out = &fixture->out;

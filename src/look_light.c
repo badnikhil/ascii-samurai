@@ -17,13 +17,15 @@
 #define DAY_SUN_Z 0.42f   /* the sun this high (sine): the sky is as blue as it gets */
 static const Rgbf DAY_HORIZON = { 0.210f, 0.400f, 0.620f }, DAY_ZENITH = { 0.010f, 0.070f, 0.330f };
 
-/* Ground and grass on black are as strong by night as by day, so their colour tells the hour. The
- * sun stands high, half high and on the horizon; what lies in shadow has the blue of the sky. */
+/* Ground and grass on black are as strong by moonlight as by day, so their colour tells the hour.
+ * The sun stands high, half high and on the horizon; what lies in shadow has the blue of the sky.
+ */
 static const Rgbf LIT_NIGHT = { 0.75f, 0.92f, 1.00f }, SHADE_NIGHT = { 0.040f, 0.049f, 0.053f };
 static const Rgbf LIT_HIGH = { 1.75f, 1.75f, 1.45f }, SHADE_HIGH = { 0.120f, 0.170f, 0.230f };
 static const Rgbf LIT_HALF = { 2.15f, 1.50f, 0.68f }, SHADE_HALF = { 0.060f, 0.120f, 0.240f };
 static const Rgbf LIT_LOW = { 2.20f, 0.86f, 0.30f }, SHADE_LOW = { 0.070f, 0.060f, 0.210f };
 static const Rgbf LIT_GREY = { 0.95f, 1.02f, 1.08f }, LIT_DUSK = { 0.50f, 0.56f, 0.80f };
+#define READABLE_LEAST 0.55f  /* of LIT_NIGHT, without a moon */
 #define LAMPS_OUT_SUN_Z 0.17f /* people light them when the sun is 10 degrees high */
 
 static void set_stage(LookLight *light, float sun_z, float sunny);
@@ -43,22 +45,20 @@ LookLight look_light(const SkyLight *sky, const Eye *eye, NightMode night) {
     Rgbf moonlight = rgbf_hue((Rgbf){ from.r + gold, from.g, from.b * (1 - gold) });
     if (!is_sun) { /* what the eye makes of it: blue-grey */
         moonlight = rgbf_hue((Rgbf){ NIGHT_BLUE_R, 0.85f, NIGHT_BLUE_B });
-        above = rgbf_hue((Rgbf){ 0.45f, 0.7f, 1.9f });
     }
-    LookLight light = { .to_light = shade.to_light,
-                        .to_sun = sky->sun_dir,
-                        .to_moon = sky->moon_dir,
-                        .day = grade.colour };
+    above = rgbf_mixed(rgbf_hue((Rgbf){ 0.45f, 0.7f, 1.9f }), above, grade.colour);
+    LookLight light = { .to_light = shade.to_light, .to_sun = sky->sun_dir, .day = grade.colour };
     light.direct = rgbf_scaled(is_sun ? from : moonlight, DIRECT_PART * level * direct);
     light.sky = rgbf_scaled(above, SKY_PART * level * (1.6f - 0.6f * direct));
     light.shaded = clampf(direct * 1.5f, 0, 1);
+    light.least =
+        night == NIGHT_READABLE ? READABLE_LEAST * clampf(-sky->sun_dir.z / 0.10f, 0, 1) : 0;
     const float low = clampf(1 - fabsf(sky->sun_dir.z) / 0.30f, 0, 1); /* dawn and dusk */
     const Rgbf ember = { 2.6f, 0.80f, 0.22f };
     light.glow = rgbf_scaled(ember, GLOW_LEVEL * low * level * grade.colour);
     const float blue = level * clampf(sky->sun_dir.z / DAY_SUN_Z, 0, 1);
     light.horizon = rgbf_mixed(rgbf_scaled(above, AIR_LEVEL * level), DAY_HORIZON, blue);
     light.zenith = rgbf_mixed(rgbf_scaled(above, ZENITH_LEVEL * level), DAY_ZENITH, blue);
-    light.disc_seen = sky_light_disc_seen(sky);
     cover_with_clouds(&light, sky_light_open_part(sky));
     set_stage(&light, sky->sun_dir.z, is_sun ? light.shaded : 0);
     return light;

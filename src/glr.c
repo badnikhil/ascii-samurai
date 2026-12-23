@@ -276,6 +276,7 @@ static struct {
     bool query_ready[QUERY_FRAMES];
     float gpu_ms;
     Pass glyph_pass;
+    bool has_look;
     char renderer_short[SHORT_NAME_CHARS], version[SHORT_NAME_CHARS];
 } R;
 
@@ -372,13 +373,21 @@ bool glr_init(GlrProcLoader load, GlrConfig config, const GlrFrame *layout) {
     glGenQueries(QUERY_FRAMES, R.query);
     glClearColor(0, 0, 0, 1);
     const Grid *text = layout->layers[layout->count - 1].grid;
-    if (!passes_init(layout) || (config.offscreen && !fbo_init()) || !glr_gl_ok("init") ||
-        !glr_look_init(&(GlrLookConfig){ config.fb_w, config.fb_h, text->cols, text->rows,
-                                         detail_for_card(config.detail) })) {
+    if (!passes_init(layout) || (config.offscreen && !fbo_init()) || !glr_gl_ok("init")) {
         glr_shutdown();
         return false;
     }
+    R.has_look = glr_look_init(&(GlrLookConfig){ config.fb_w, config.fb_h, text->cols, text->rows,
+                                                 detail_for_card(config.detail) });
+    if (!R.has_look) {
+        fprintf(stderr, "GL: going on without the 3D view\n");
+    }
+    glBindVertexArray(R.vao);
     return true;
+}
+
+bool glr_has_look(void) {
+    return R.has_look;
 }
 
 void glr_set_window(int32_t win_w, int32_t win_h) {

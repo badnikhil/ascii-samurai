@@ -82,6 +82,9 @@ void atlas_free(Atlas *a);
 /* the layout (grid sizes, atlases, count) is fixed at init; glr_draw reads the same frame's cells
  * each time */
 MUST_CHECK bool glr_init(GlrProcLoader load, GlrConfig config, const GlrFrame *layout);
+/* False when the 3D view does not work on this card or a file of it is missing: GlrFrame.look must
+ * be NULL then. */
+bool glr_has_look(void);
 void glr_set_window(int32_t win_w, int32_t win_h); /* letterbox the fb into the drawable */
 void glr_draw(const GlrFrame *frame);
 MUST_CHECK bool glr_read_ppm(const char *path); /* the last offscreen frame */

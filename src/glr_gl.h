@@ -75,6 +75,7 @@
     X(PFNGLBINDBUFFERBASEPROC, glBindBufferBase)                                                   \
     X(PFNGLGETUNIFORMBLOCKINDEXPROC, glGetUniformBlockIndex)                                       \
     X(PFNGLUNIFORMBLOCKBINDINGPROC, glUniformBlockBinding)                                         \
+    X(PFNGLGETACTIVEUNIFORMBLOCKIVPROC, glGetActiveUniformBlockiv)                                 \
     X(PFNGLVERTEXATTRIBPOINTERPROC, glVertexAttribPointer)                                         \
     X(PFNGLVERTEXATTRIBIPOINTERPROC, glVertexAttribIPointer)                                       \
     X(PFNGLENABLEVERTEXATTRIBARRAYPROC, glEnableVertexAttribArray)                                 \
@@ -82,7 +83,6 @@
     X(PFNGLDRAWELEMENTSPROC, glDrawElements)                                                       \
     X(PFNGLDRAWARRAYSINSTANCEDPROC, glDrawArraysInstanced)                                         \
     X(PFNGLTEXIMAGE3DPROC, glTexImage3D)                                                           \
-    X(PFNGLTEXSUBIMAGE3DPROC, glTexSubImage3D)                                                     \
     X(PFNGLGENRENDERBUFFERSPROC, glGenRenderbuffers)                                               \
     X(PFNGLBINDRENDERBUFFERPROC, glBindRenderbuffer)                                               \
     X(PFNGLRENDERBUFFERSTORAGEMULTISAMPLEPROC, glRenderbufferStorageMultisample)                   \

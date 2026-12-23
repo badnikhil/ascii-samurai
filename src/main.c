@@ -221,10 +221,12 @@ static bool parse_tricks(Args *a, const char *names) {
     return false;
 }
 
-/* "<yaw>:<pitch>:<distance>": degrees counter-clockwise from east, degrees down, metres */
+/* "<yaw>:<pitch>:<distance>": degrees counter-clockwise from east, 1 to 89 degrees down, metres */
 static bool parse_orbit(Args *a, const char *spec) {
-    a->has_orbit = sscanf(spec, "%f:%f:%f", &a->yaw_deg, &a->pitch_deg, &a->distance_m) == 3;
-    return a->has_orbit && a->distance_m > 0;
+    a->has_orbit = sscanf(spec, "%f:%f:%f", &a->yaw_deg, &a->pitch_deg, &a->distance_m) == 3 &&
+                   isfinite(a->yaw_deg) && a->pitch_deg >= 1 && a->pitch_deg <= 89 &&
+                   a->distance_m >= 1 && a->distance_m <= 1000;
+    return a->has_orbit;
 }
 
 static bool parse_dump(Args *a, const char *spec) { /* "<frame>:<path.ppm>" */
@@ -389,6 +391,9 @@ static bool open_renderer(App *app, WindowMode mode) {
     if (!glr_init(platform_gl_proc, gc, &layout)) {
         platform_close();
         return false;
+    }
+    if (!glr_has_look()) {
+        scene_give_up_world_view(&app->scene);
     }
     return true;
 }
@@ -585,7 +590,9 @@ static void hold_orbit(App *app, int32_t frame) {
     orbit->distance_m = orbit->prev_distance_m = orbit->wanted_m = a->distance_m;
 }
 
-/* the same seed and frame count print the same line in either view: the sim knows no view */
+/* The sim knows no view: without --play the same seed and frame count print the same line in every
+ * view. A script holds the keys, and the world view turns them to its camera: it gives the same run
+ * only in the view it was made in. */
 static void print_sim_summary(const Sim *sim) {
     const SimClock *clock = sim_clock(sim);
     ClockTime time = clock_time_of_day(clock);

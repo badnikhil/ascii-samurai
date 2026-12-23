@@ -39,7 +39,6 @@ vec4 mask_paint(vec2 place, float edge) { // a: how much it gleams
 }
 // for things that lie so close to the cloth that it would swallow them
 float nearer_m(int stuff) { return 0.0; }
-const float NEAR_M = 0.15; // orbit.h
 
 // How open a place on the hakama is: dark in the depth of its pleats. The same pleats as PLEATS in
 // hero_drape.c: five in front, two behind.

@@ -7,23 +7,23 @@ layout(std140) uniform Frame {
     vec4 her;           // her feet; w: 1 when she is there
     vec4 to_light;      // w: how strong the shadows are
     vec4 direct;        // w: 1 day, 0 night
-    vec4 sky;
-    vec4 horizon;       // w: how much of sun, moon and stars the clouds let through
-    vec4 zenith, glow_rgb;
-    vec4 to_sun, to_moon;
+    vec4 sky;           // w: the least share of light that ground and grass get in a readable night
+    vec4 horizon, zenith, glow_rgb;
+    vec4 to_sun;
     vec4 awake;         // the awake grass: its south-west corner from the origin, its size, metres
     vec4 map;           // the same for the whole land
     vec4 wind;          // node 0 from the origin; the mean wind
     vec4 screen;        // width, height, pixels per metre at 1 m, seconds
-    vec4 spheres[16];
+    vec4 spheres[LOOK_SPHERES];
     ivec4 counts;       // spheres, bits of the tricks that are off, lamps, 1 where people keep the ground
     vec4 gusts;         // the way the wind blows; bin 0 along it, from the origin; bins to a metre
-    vec4 over_mean[32]; // the wind on lines across that way, against its mean
-    vec4 lamps[12];     // from the origin; w: how strong
+    vec4 over_mean[LOOK_GUST_BINS / 4]; // the wind on lines across that way, against its mean
+    vec4 lamps[LOOK_LAMPS];     // from the origin; w: how strong
     vec4 wave;          // of the wind in the grass: how far along in the air the origin is, metres; -; lean, rad
     vec4 pond;          // its middle from the origin, half its size; 0: none
     vec4 lit_rgb;       // ground and grass in the light; w: 1 day, 0 night
     vec4 shade_rgb;     // and out of it; w: 1 when the lamps are lit
+    vec4 air;           // how far the wind has carried what floats in it, modulo 8 LOOK_SEED_BOX_M
 };
 uniform sampler2DArray uGlyphs;
 uniform sampler2D uHeight;
@@ -54,7 +54,7 @@ vec3 normal_at(vec2 xy, float step_m) {
 }
 
 // what to take from a place's z in the picture so that it counts as `by_m` nearer to the eye
-float nearer_z(float by_m, float w) { return 2.0 * 0.15 * by_m / max(w, 0.15); } // ORBIT_NEAR_M
+float nearer_z(float by_m, float w) { return 2.0 * ORBIT_NEAR_M * by_m / max(w, ORBIT_NEAR_M); }
 
 float shadow_tap(sampler2DShadow map, vec3 at) {
     vec2 texel = 1.0 / vec2(textureSize(map, 0));
@@ -133,8 +133,11 @@ float in_water() { return uMirror > 0.0 ? 0.60 : 1.0; }
 
 // The light on the ground and the grass as a picture on black needs it: its colour is that of sun or moon,
 // its strength runs only from shadow to light. The hour is told by the colour (look_light.c), not by the dark.
+// How a place faces the light counts only as far as the light throws shadows: at dusk, when neither sun nor
+// moon does, it changes from one to the other, and nobody may see that.
 vec3 stage_of(vec3 pos, vec3 normal) {
-    float lit = lit_at(pos, normal) * clamp(0.35 + 1.1 * dot(normal, to_light.xyz), 0.0, 1.0);
+    float faces = clamp(0.35 + 1.1 * dot(normal, to_light.xyz), 0.0, 1.0);
+    float lit = lit_at(pos, normal) * max(mix(lit_rgb.w, faces, to_light.w), sky.w);
     float open = contact_at(pos, normal);
     return mix(shade_rgb.rgb, lit_rgb.rgb, lit) * open + lamp_light(pos, normal) * mix(0.35, 1.0, open);
 }
@@ -147,7 +150,7 @@ float lamps_left() { return mix(0.05, 1.0, shade_rgb.w); }
 vec3 her_light(vec3 pos, vec3 normal, float open) {
     // by day her white stays white, with a breath of the hour
     vec3 tint = mix(vec3(0.90, 0.98, 1.10), mix(vec3(1.0), lit_rgb.rgb / luminance(lit_rgb.rgb), 0.30) * 1.55, lit_rgb.w);
-    float key = max(dot(normal, to_light.xyz), 0.0) * lit_at(pos, normal) * mix(0.6, 1.0, to_light.w);
+    float key = mix(0.25, max(dot(normal, to_light.xyz), 0.0) * lit_at(pos, normal), to_light.w);
     // a lamp of her own over the left shoulder of whoever looks: the camera never turns, nor does it
     float side = max(dot(normal, normalize(cross(right.xyz, fwd.xyz) * 0.55 - right.xyz * 0.75 - fwd.xyz * 0.55)), 0.0);
     return tint * (0.10 + 0.55 * key + 1.65 * side) * open + 0.6 * lamp_light(pos, normal);
@@ -194,13 +197,12 @@ float lean_of_wind(float mps) {
 // them, so a front is a number on the way through it. Each has its own distance to the next (2 to 8 s in
 // the wind of a meadow), its own strength, breadth and edge, and none of them is a whole line. It comes up
 // fast, goes slowly and lets the grass swing a little past upright.
-const float FRONT_M = 21.0; // one in every so many metres of air; LOOK_AIR_M is 256 of them
 float wave_at(vec2 xy) {
     float aside = dot(xy + origin.xy, vec2(gusts.y, -gusts.x)), along = wave.x + dot(xy, gusts.xy), sum = 0.0;
-    int here = int(floor(along / FRONT_M));
+    int here = int(floor(along / LOOK_FRONT_M));
     for (int i = here - 1; i <= here + 1; i++) {
         uint own = hash_u(uint(i & 255) ^ 0xf407u), more = hash_u(own), most = hash_u(more);
-        float at = (float(i) + 0.5 + 0.66 * (unit(own) - 0.5)) * FRONT_M, turn = 40.0 * unit(hash_u(most));
+        float at = (float(i) + 0.5 + 0.66 * (unit(own) - 0.5)) * LOOK_FRONT_M, turn = 40.0 * unit(hash_u(most));
         float edge = 2.4 * sin(aside * 0.17 + turn) + 1.2 * sin(aside * 0.43 + 2.1 * turn) + 0.5 * sin(aside * 1.1 + 3.3 * turn);
         float whole = smoothstep(0.15, 0.55, 0.5 + 0.3 * sin(aside * 0.21 + 5.0 * turn) + 0.2 * sin(aside * 0.57 + 7.0 * turn));
         float since = (at + edge - along) / mix(4.0, 14.0, unit(more));
