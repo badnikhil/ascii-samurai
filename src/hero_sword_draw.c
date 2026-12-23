@@ -63,12 +63,11 @@ int32_t hero_sword_rods(const HeroSword *sword, float alpha, SwordRod out_rods[S
     return count;
 }
 
-/* a katana bends away from its edge */
+/* the edge is on the outside of a katana's curve */
 static Vec3 on_blade(const SwordHold *hold, float along_m) {
     const float share = along_m / BLADE_M;
-    const float bend_m = CURVE_M * 4 * share * (1 - share);
-    return vec3_add(hold->base, vec3_sub(vec3_scale(hold->axes.fwd, along_m),
-                                         vec3_scale(hold->axes.up, -bend_m)));
+    const Vec3 straight = vec3_add(hold->base, vec3_scale(hold->axes.fwd, along_m));
+    return vec3_add(straight, vec3_scale(hold->axes.up, CURVE_M * 4 * share * (1 - share)));
 }
 
 void sword_trail_draw(const HeroSword *sword, const ViewFrame *hers, Grid *grid) {
