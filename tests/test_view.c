@@ -39,6 +39,7 @@ static int32_t count_cells_off_the_march(const World *w, const ViewFrame *f, con
 static void world_init_level(World *w, float height_m);
 static void world_init_wall(World *w);
 static int32_t test_scene_is_deterministic(const Settings *st);
+static int32_t test_zoom_cycles_default_wide_close(void);
 static uint32_t scene_hash_after(const Settings *st, ViewKind view, int32_t steps);
 
 int32_t test_view_run(const Settings *st) {
@@ -47,7 +48,8 @@ int32_t test_view_run(const Settings *st) {
            test_topdown_level_ground_shows_the_projected_metres() +
            test_topdown_ground_matches_a_fine_march() +
            test_topdown_ground_cells_unproject_onto_the_terrain() +
-           test_topdown_wall_hides_the_ground_behind_it() + test_scene_is_deterministic(st);
+           test_topdown_wall_hides_the_ground_behind_it() + test_scene_is_deterministic(st) +
+           test_zoom_cycles_default_wide_close();
 }
 
 static int32_t test_view_centres_marker(void) {
@@ -312,6 +314,22 @@ static int32_t test_scene_is_deterministic(const Settings *st) {
         CHECK(a != 0 && a == b, "same seed + script gives the same grids, with no NaN");
         printf("  %s view: grid hash %08x after %d steps\n", view_of(kind)->name, a, TEST_STEPS);
     }
+    return failures;
+}
+
+/* Z from the default: wide first (zoom out), then close, then back */
+static int32_t test_zoom_cycles_default_wide_close(void) {
+    int32_t failures = 0;
+    Scene s;
+    scene_init(&s, 1, VIEW_TOPDOWN, 16);
+    Input in = { 0 };
+    in.pressed[ACT_ZOOM] = true;
+    scene_apply_input(&s, &in);
+    CHECK(fabsf(s.camera.cells_per_metre - 8) < 1e-3f, "first Z zooms out to 8 cells/m");
+    scene_apply_input(&s, &in);
+    CHECK(fabsf(s.camera.cells_per_metre - 32) < 1e-3f, "second Z zooms in to 32");
+    scene_apply_input(&s, &in);
+    CHECK(fabsf(s.camera.cells_per_metre - 16) < 1e-3f, "third Z is back at the default");
     return failures;
 }
 

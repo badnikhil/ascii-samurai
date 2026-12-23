@@ -20,7 +20,7 @@ static const struct {
     { { -2, -1.5f }, 0.5f, 0.5f }, /* a low block to the south: hides her shins in the side view */
     { { 4, -1.5f }, 0.15f, 2.0f }, /* a post to the south: a ghost in the side view */
 };
-static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 2.0f, 4.0f };
+static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, wide, close */
 static const Vec2 SCRIPT_DIRECTION[4] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
 
 void scene_init(Scene *s, uint32_t seed, ViewKind view, float cells_per_metre) {
