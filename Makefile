@@ -17,10 +17,11 @@ LDLIBS  = $(shell pkg-config --libs sdl2) -lm
 # plain row loops of every per-cell system as well (float read-modify-write 0.36 -> 0.10 ns per cell).
 # Without -fno-trapping-math a loop that chooses between two floats is not vectorised (the sway of
 # the grass 0.55 -> 0.12 ms); it changes no result, only that nobody can ask for a signal when a
-# float operation is invalid.
+# float operation is invalid. Without -fno-math-errno a loop with a square root in it is not either
+# (the wind on the grass 0.42 -> 0.11 ms); it only takes errno away from the maths functions.
 # The alignment keeps a loop's speed from depending on where the linker happens to put it: over four
 # placements "view clear + resolve (fine grid full)" took 132 to 195 us without it, 131 to 135 with it
-RELEASE = -O2 -fvect-cost-model=dynamic -fno-trapping-math -falign-functions=64 -falign-loops=32
+RELEASE = -O2 -fvect-cost-model=dynamic -fno-trapping-math -fno-math-errno -falign-functions=64 -falign-loops=32
 # no-sanitize-recover: an undefined-behaviour report ends the process with an error, like an
 # address report does; by default it only prints and the run goes on to "test ok"
 DEBUG   = -O0 -g -fsanitize=address,undefined -fno-sanitize-recover=all
