@@ -78,16 +78,16 @@ TEST(eye_measures_the_mean_light_and_passes_its_colour_on) {
     CHECK_REL(grade.matter.r / grade.matter.g, 2.0f * 0.0075f / 0.0070f, 1e-3f);
 }
 
-/* the sky gives a fifth of the light: seen as 0.2^0.8 by day; under the moon the eye tells less */
-TEST(shadow_is_lighter_to_the_eye_than_to_a_meter_and_faintest_by_night) {
+/* the sky gives a fifth of the light, by day and by night: the eye sees the root of that */
+TEST(shadow_is_lighter_to_the_eye_than_to_a_meter) {
     SkyLight day = grey_light(1000), night = grey_light(0.004f);
     day.sun_dir = night.moon_dir = (Vec3){ 1, 0, 0 };
     day.sun_rgb = night.moon_rgb = (Rgbf){ 1, 1, 1 };
     day.sun_lux = 8000; /* half of it on the mean surface */
     night.moon_lux = 0.032f;
     const Eye eye = { 0 };
-    CHECK_NEAR(eye_grade(&eye, &day, NIGHT_DARK, VIEW_SIDE).shade.g, powf(0.2f, 0.8f), 1e-3f);
-    CHECK_NEAR(eye_grade(&eye, &night, NIGHT_DARK, VIEW_SIDE).shade.g, powf(0.2f, 0.5f), 1e-3f);
+    CHECK_NEAR(eye_grade(&eye, &day, NIGHT_DARK, VIEW_SIDE).shade.g, sqrtf(0.2f), 1e-3f);
+    CHECK_NEAR(eye_grade(&eye, &night, NIGHT_DARK, VIEW_SIDE).shade.g, sqrtf(0.2f), 1e-3f);
 }
 
 TEST(readable_nights_have_a_floor_and_no_waiting) {

@@ -29,8 +29,7 @@ typedef char sky_air_begins_with_its_texture
 #define FAR_LAND_HAZE "0.25" /* so much of the horizon's light lies before the far land */
 #define FAR_LAND_GRAIN "0.5"
 #define FAR_LAND_GRAIN_GLYPHS "(14, 26, 14, 12, 26)" /* . : . , : */
-#define SEA_TINT "vec3(0.42, 0.55, 0.62)" /* of the sky it mirrors; the rest goes into the water \
-                                           */
+#define SEA_TINT "vec3(0.42, 0.55, 0.62)" /* of the sky it mirrors; the water takes the rest */
 #define SEA_GRAIN "1.1"                   /* how much brighter its waves are than the water */
 #define GRAIN_ONE_IN "16u"                /* so many of this many cells have a glyph: */
 #define GRAIN_GLYPHS "5"
@@ -81,11 +80,15 @@ static const char *GLYPH_HEAD =
     /* the noise of one step in 255 hides the steps of a slow change on large dark areas */
     "void shade(inout vec4 col) {\n"
     "  vec3 earth = paper.a > 0.0 ? paper.rgb * uLight.rgb : uMatter.rgb;\n"
-    "  vec3 behind = isSolid ? earth * light_at(sunlit[0]) : air;\n"
-    "  vec3 ink = pow(col.rgb, vec3(2.2)) * uLight.rgb * light_at(sunlit[inkLayer]);\n"
+    "  vec3 behind = isSolid ? earth : air;\n"
+    "  vec3 ink = pow(col.rgb, vec3(2.2)) * uLight.rgb;\n"
     "  vec3 seen = mix(behind, ink, col.a);\n"
     "  seen = mix(dot(seen, " ROD_WEIGHTS ") * " ROD_HUE ", seen, uLight.a);\n"
     "  seen = min(seen * (1.0 + seen / (" WHITE " * " WHITE ")) / (1.0 + seen), 1.0);\n"
+    /* The shadow comes after the roll-off, or it would hardly show on bright things. */
+    "  vec3 below = isSolid ? light_at(sunlit[0]) : vec3(1.0);\n"
+    "  vec3 part = mix(below, light_at(sunlit[inkLayer]), col.a);\n"
+    "  seen *= mix(vec3(dot(part, " ROD_WEIGHTS ")), part, uLight.a);\n"
     "  float wave = dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715));\n"
     "  float noise = fract(52.9829189 * fract(wave));\n"
     "  col.rgb = pow(seen, vec3(1.0 / 2.2)) + (noise - 0.5) / 255.0;\n"
@@ -209,7 +212,7 @@ static const char *GLYPH_HEAD =
     "  }\n"
     "  col = mix(col, vec4(s.gba, 1.0), hit);\n"
     "}\n";
-/* %1$d is the layer's index, as often as it is needed */
+/* %1$d is the layer's index, as often as it is needed, and %2$d the one whose atlas it uses */
 static const char *GLYPH_LAYER_UNIFORMS =
     "uniform sampler2D uState%1$d, uAtlas%1$d;\n"
     "uniform vec2 uGrid%1$d, uCell%1$d, uScroll%1$d;\n"
@@ -226,14 +229,14 @@ static const char *GLYPH_MAIN_OPEN =
     "    sunlit = vec4(texelFetch(uSunlit, ivec2(at), 0).rgb, 1.0);\n"
     "  }\n";
 static const char *GLYPH_LAYER_CALL =
-    "  layer(%1$d, uState%1$d, uAtlas%1$d,\n"
+    "  layer(%1$d, uState%1$d, uAtlas%2$d,\n"
     "        flags_at(uFlags%1$d, uGrid%1$d, uCell%1$d, uScroll%1$d, px),\n"
     "        uGrid%1$d, uCell%1$d, uScroll%1$d, uOverlay%1$d, uKeep%1$d, px, col);\n";
 static const char *GLYPH_BARE_LAYER_CALL = /* without flags */
-    "  layer(%1$d, uState%1$d, uAtlas%1$d, 0,\n"
+    "  layer(%1$d, uState%1$d, uAtlas%2$d, 0,\n"
     "        uGrid%1$d, uCell%1$d, uScroll%1$d, uOverlay%1$d, uKeep%1$d, px, col);\n";
 static const char *GLYPH_SKY_CALL =
-    "  sky(uState%1$d, uAtlas%1$d, uFlags%1$d, uGrid%1$d, uCell%1$d, px, col);\n";
+    "  sky(uState%1$d, uAtlas%2$d, uFlags%1$d, uGrid%1$d, uCell%1$d, px, col);\n";
 static const char *GLYPH_MAIN_CLOSE =
     "  light(col);\n"
     "  outColour = vec4(col.rgb, 1.0);\n"
@@ -271,7 +274,8 @@ static struct {
 static bool load_functions(GlrProcLoader load);
 static bool read_header(FILE *f, Atlas *a);
 static void read_names(void);
-static bool layer_init(LayerSlot *slot, const GlrLayer *layer, int32_t index);
+static bool layer_init(LayerSlot *slot, const GlrFrame *layout, int32_t index);
+static int32_t atlas_layer(const GlrFrame *layout, int32_t index);
 static int32_t samplers_needed(const GlrFrame *layout);
 static int32_t air_unit(void);
 static bool air_init(void);
@@ -343,7 +347,7 @@ bool glr_init(GlrProcLoader load, GlrConfig config, const GlrFrame *layout) {
     if (!load_functions(load)) {
         return false;
     }
-    GLint samplers = 0; /* OpenGL promises 16: just enough for the game's five layers */
+    GLint samplers = 0; /* OpenGL promises 16; the game's five layers take 15 */
     glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &samplers);
     if (samplers_needed(layout) > samplers) {
         fprintf(stderr, "GL: %d layers need %d textures, this card has %d\n", layout->count,
@@ -355,7 +359,7 @@ bool glr_init(GlrProcLoader load, GlrConfig config, const GlrFrame *layout) {
     glBindVertexArray(R.vao);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     for (int32_t i = 0; i < layout->count; i++) {
-        if (!layer_init(&R.layer[i], &layout->layers[i], i)) {
+        if (!layer_init(&R.layer[i], layout, i)) {
             goto fail;
         }
     }
@@ -527,7 +531,8 @@ static void read_names(void) {
     snprintf(R.version, sizeof R.version, "%.*s", (int)strcspn(version, " "), version);
 }
 
-static bool layer_init(LayerSlot *slot, const GlrLayer *layer, int32_t index) {
+static bool layer_init(LayerSlot *slot, const GlrFrame *layout, int32_t index) {
+    const GlrLayer *layer = &layout->layers[index];
     int32_t unit = index * UNITS_PER_LAYER;
     slot->cols = layer->grid->cols;
     slot->rows = layer->grid->rows;
@@ -538,8 +543,9 @@ static bool layer_init(LayerSlot *slot, const GlrLayer *layer, int32_t index) {
     }
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, slot->cols, slot->rows, 0, GL_RGBA, GL_UNSIGNED_BYTE,
                  NULL);
-    if (!glr_texture_create(&slot->atlas_tex, unit + 1) ||
-        !atlas_upload(slot->atlas_tex, unit + 1, layer->atlas)) {
+    if (atlas_layer(layout, index) == index &&
+        (!glr_texture_create(&slot->atlas_tex, unit + 1) ||
+         !atlas_upload(slot->atlas_tex, unit + 1, layer->atlas))) {
         return false;
     }
     if (layer->grid->flags) {
@@ -552,11 +558,21 @@ static bool layer_init(LayerSlot *slot, const GlrLayer *layer, int32_t index) {
     return glr_gl_ok("layer textures");
 }
 
+/* the first layer with the same atlas: they share its texture, and a sampler of the few there are
+ */
+static int32_t atlas_layer(const GlrFrame *layout, int32_t index) {
+    int32_t first = 0;
+    while (layout->layers[first].atlas != layout->layers[index].atlas) {
+        first++;
+    }
+    return first;
+}
+
 /* by the glyph pass: each layer's, the air and what the shadow pass has drawn */
 static int32_t samplers_needed(const GlrFrame *layout) {
     int32_t samplers = 2;
     for (int32_t i = 0; i < layout->count; i++) {
-        samplers += layout->layers[i].grid->flags ? UNITS_PER_LAYER : UNITS_PER_LAYER - 1;
+        samplers += 1 + (atlas_layer(layout, i) == i) + (layout->layers[i].grid->flags != NULL);
     }
     return samplers;
 }
@@ -676,7 +692,7 @@ static bool build_glyph_source(char *out_src, size_t n, const GlrFrame *layout) 
         const char *call = layer->sky           ? GLYPH_SKY_CALL
                            : layer->grid->flags ? GLYPH_LAYER_CALL
                                                 : GLYPH_BARE_LAYER_CALL;
-        at += (size_t)snprintf(out_src + at, n - at, call, i);
+        at += (size_t)snprintf(out_src + at, n - at, call, i, atlas_layer(layout, i));
     }
     at += at < n ? (size_t)snprintf(out_src + at, n - at, "%s", GLYPH_MAIN_CLOSE) : 0;
     if (at >= n) {
