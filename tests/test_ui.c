@@ -45,13 +45,13 @@ TEST_F(Game, open_menu_stops_the_world_and_resume_skips_nothing) {
     CHECK(menu_is_open(&fixture->ui.menu));
     uint32_t hash = sim_hash(&fixture->scene.sim);
     float alpha = timestep_alpha(&fixture->ui.clock);
-    float camera_x_m = fixture->scene.camera.look_at.x;
+    float camera_slip_m = fixture->scene.camera.now.slip_m.x;
     for (int32_t i = 0; i < PAUSED_FRAMES; i++) {
         CHECK_INT(frame(fixture), 0);
     }
     CHECK_INT(sim_hash(&fixture->scene.sim), hash);
     CHECK_NEAR(timestep_alpha(&fixture->ui.clock), alpha, 0.0);
-    CHECK_NEAR(fixture->scene.camera.look_at.x, camera_x_m, 0.0);
+    CHECK_NEAR(fixture->scene.camera.now.slip_m.x, camera_slip_m, 0.0);
     key_down(fixture, KEY_ESCAPE);
     CHECK(!menu_is_open(&fixture->ui.menu));
     CHECK_INT(frame(fixture), 1);
@@ -213,6 +213,16 @@ TEST_F(Game, zoom_view_and_fullscreen_change_at_once) {
     CHECK_NEAR(fixture->scene.camera.cells_per_metre, 20.0f, 0.0);
     CHECK(!fixture->ui.settings.fullscreen);
     CHECK_INT(fixture->scene.view, VIEW_SIDE);
+}
+
+TEST_F(Game, look_ahead_changes_at_once) {
+    open_settings(fixture);
+    CHECK_NEAR(fixture->scene.camera.look_ahead, 0.10f, 1e-6f);
+    for (int32_t row = row_of("cells_per_metre"); row < row_of("look_ahead"); row++) {
+        tap(fixture, KEY_DOWN);
+    }
+    tap(fixture, KEY_RIGHT);
+    CHECK_NEAR(fixture->scene.camera.look_ahead, 0.15f, 1e-6f);
 }
 
 TEST_F(Game, menu_shows_the_view_that_v_chose) {

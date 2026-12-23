@@ -1,10 +1,10 @@
 /* view: a projection is a pure function from world state (+ camera, + interpolation alpha) to the
- * two glyph grids. Each display frame builds one ViewFrame; every layer of the picture places
- * itself with view_project and can ask where a cell is in the world with view_unproject, so a
- * system draws itself in both views from its own file. In each view file it adds two lines, both
- * under its slot's comment: the include and the call in the layer list. view_of(kind) is the one
- * table that knows every projection; adding one is a new file and a table row. The simulation never
- * knows which view is active. */
+ * glyph grids: the world, the figures, the hero, the sky. Each display frame builds one ViewFrame;
+ * every layer of the picture places itself with view_project and can ask where a cell is in the
+ * world with view_unproject, so a system draws itself in both views from its own file. In each view
+ * file it adds two lines, both under its slot's comment: the include and the call in the layer
+ * list. view_of(kind) is the one table that knows every projection; adding one is a new file and a
+ * table row. The simulation never knows which view is active. */
 #ifndef VIEW_H
 #define VIEW_H
 #include <stdbool.h>
@@ -84,7 +84,8 @@ typedef struct {
     int32_t cols, rows;             /* the world grid, spare column and row included */
     int32_t origin_col, origin_row; /* which world cell is the grid's top-left: grid cell
                                        (c, r) is always world cell (origin_col + c, origin_row + r),
-                                       so a pattern keyed on that does not swim when scrolling */
+                                       so a pattern keyed on that does not swim when scrolling.
+                                       While a zoom glides: the world cell it will be at the end */
     Vec2 scroll;                    /* sub-cell scroll, fraction of a world cell, 0..1 */
     Vec3 focus;                     /* ViewScene.focus */
     float focus_ground_m; /* height of the ground under the focus: it stays when she jumps */
@@ -94,13 +95,22 @@ typedef struct {
     float m_per_col, z_per_row_m; /* the inverses view_unproject needs */
 } ViewFrame;
 
+typedef struct { /* inclusive, in cells; empty when right < left */
+    int32_t left, top, right, bottom;
+} CellRect;
+
 typedef struct {      /* what a view produces; owned storage, init/free pair */
     Grid world, fine; /* world has one spare column and row for the sub-cell scroll */
-    Grid sky;         /* the size of world, but it never scrolls; written by sky_put (sky_view.h) */
+    Grid hero; /* cells like fine's, but it moves with the hero: see view_hero_frame. Write to it
+                * with a depth (grid_put_depth, grid_put_flagged): what has none is
+                * not found, not hidden and not cleared for the next frame */
+    CellRect hero_ink; /* the part of the hero grid that may hold anything */
+    Grid sky; /* the size of world, but it never scrolls; written by sky_put (sky_view.h) */
     float *height_rows; /* HEIGHT_ROWS * world.cols floats of scratch */
     int32_t *top_rows;  /* world.cols of scratch: the highest row each column has filled */
     int32_t *x_cells;   /* world.cols of scratch: the whole metres of each column's x */
     Vec2 scroll;        /* ViewFrame.scroll of the frame drawn last */
+    Vec2 hero_scroll;   /* the same for the hero grid; may be a little outside 0..1 */
 } ViewOut;
 
 typedef void (*ViewFrameFn)(ViewFrame *frame, Vec3 look_at); /* the vertical half of the frame */
@@ -109,6 +119,7 @@ typedef struct {
     const char *name;
     ViewFrameFn frame;
     ViewDrawFn draw; /* the view's layer list */
+    float hero_row;  /* how far down the screen a camera that looks at her feet shows them, 0..1 */
 } View;
 
 typedef struct { /* the boxed stand-in for a figure: an upright box standing on its feet */
@@ -129,10 +140,25 @@ MUST_CHECK bool view_out_init(ViewOut *out, int32_t cols,
 void view_out_free(ViewOut *out);
 ViewFrame view_frame_make(ViewKind kind, const ViewScene *scene, const Grid *world_grid);
 void view_draw(ViewKind kind, const ViewScene *scene, ViewOut *out);
+/* For a zoom that glides: the frame, and view_draw with it, whose cells are where `grid_camera`,
+ * the camera at the end of the glide, would have them on the screen. On its own each zoom puts
+ * them elsewhere, by up to a whole cell from frame to frame, and the ground flickers. */
+ViewFrame view_frame_gliding(ViewKind kind, const ViewScene *scene, const Camera *grid_camera,
+                             const Grid *world_grid);
+void view_draw_gliding(ViewKind kind, const ViewScene *scene, const Camera *grid_camera,
+                       ViewOut *out);
+uint32_t view_out_hash(const ViewOut *out); /* over the cells of all grids */
+
+/* The frame to draw the hero with, into ViewOut.hero. Its cells keep their place around her feet
+ * (the scene's focus) instead of the world's, so she glides over the ground like the camera
+ * does; on the fine grid she would hop from cell to cell and shake on the screen. */
+ViewFrame view_hero_frame(const ViewFrame *frame);
 
 /* After the opaque layers: a figure cell is cleared where the world cell under it is nearer, and
  * a world cell is cleared where figure cells in front of it cover it completely. A cleared cell
- * is empty: no glyph, DEPTH_FAR_M, no flags but CELL_SOLID. */
+ * is empty: no glyph, DEPTH_FAR_M, no flags but CELL_SOLID. The hero's cells count as figure
+ * cells; between her and another figure the nearer one stays. A figure
+ * cell under one of hers has no glyph but keeps her depth. */
 void view_resolve_occlusion(ViewOut *out);
 
 /* the ground rectangle that holds every point with z_min_m <= z <= z_max_m that the frame can
@@ -147,7 +173,6 @@ typedef struct {
  * standing_m tall can reach into the picture; with 0 the surface itself. */
 HeightRange view_heights_in_sight(const Terrain *t, const ViewFrame *frame, float standing_m);
 
-void camera_follow(Camera *c, Vec3 target, float dt_s);
 Vec3 camera_at(const Camera *c, float alpha);
 Vec3 entity_at(const Entity *e, float alpha);
 void draw_figure_box(Grid *fine, const ViewFrame *frame, FigureBox box);

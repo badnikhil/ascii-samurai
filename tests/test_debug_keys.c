@@ -227,7 +227,7 @@ TEST_F(Game, place_key_puts_the_hero_and_the_camera_on_the_hill_top) {
     CHECK_NEAR(marker_pos(fixture).z, HILL_HEIGHT_M, 1e-3);
     /* nor drawn on the way up from below the ground */
     CHECK_NEAR(fixture->scene.sim.world.ents[fixture->scene.marker].prev.z, HILL_HEIGHT_M, 1e-3);
-    CHECK_NEAR(fixture->scene.camera.look_at.x, HILL_TOP_X_M, 1e-4);
+    CHECK_NEAR(fixture->scene.camera.now.ground_m, HILL_HEIGHT_M, 0.05);
 }
 
 TEST(each_place_key_goes_to_its_own_place_of_the_scene) {

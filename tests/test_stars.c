@@ -507,8 +507,7 @@ TEST(scene_shows_the_stars_in_the_side_view_only) {
         scene_draw(&scene, 1, &out);
         const uint32_t starry = grid_hash(&out.sky);
         scene.sim.world.ents[scene.marker].pos.x += 3.3f;
-        scene.camera.look_at.x += 3.3f;
-        scene.camera.cells_per_metre = 8;
+        camera_cut_to(&scene.camera, VIEW_SIDE, 8);
         scene_draw(&scene, 1, &out);
         CHECK_INT(grid_hash(&out.sky), starry);
         scene.view = VIEW_TOPDOWN;

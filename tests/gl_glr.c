@@ -386,6 +386,16 @@ TEST_F(Picture, sky_glyph_is_hidden_by_solid_cells_and_by_ink) {
     CHECK_INT(count.inside + count.outside, FINE_PX); /* the figure keeps its own colour */
 }
 
+/* a cell of hers without ink where she is solid: no star may be seen in the gaps of her glyphs */
+TEST_F(Picture, no_star_shines_through_the_hero) {
+    sky_put(&fixture->out.sky, (ScreenPos){ INK_COL, INK_ROW, 1 }, cell_of('#', INK));
+    const CellPos hers = { INK_COL * FINE_SCALE, INK_ROW * FINE_SCALE };
+    grid_put_flagged(&fixture->out.hero, hers, 0, (FlaggedCell){ cell_of(' ', INK), CELL_SOLID });
+    PixelCount count;
+    REQUIRE(render_and_count(fixture, (Probe){ INK, INK_CELL }, &count));
+    CHECK_INT(count.lit, CELL_PX - FINE_PX);
+}
+
 static bool picture_setup(Picture *fixture) {
     if (!hidden_gl_display_available()) {
         test_skip(TEST_SITE("no display for the hidden GL window"));

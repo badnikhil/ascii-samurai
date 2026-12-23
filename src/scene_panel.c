@@ -23,8 +23,8 @@ void scene_panel_info(const Scene *s, HudInfo *info) {
     info->scene_name = s->def->name;
     info->view_name = view_of(s->view)->name;
     info->cols_per_m = s->camera.cells_per_metre;
-    info->cam_x_m = s->camera.look_at.x;
-    info->cam_y_m = s->camera.look_at.y;
+    info->hero_x_m = sim->world.ents[s->marker].pos.x;
+    info->hero_y_m = sim->world.ents[s->marker].pos.y;
     info->step = sim_step_count(sim);
     info->seed = sim_seed(sim);
     info->sim_time_s = (float)sim_time_s(sim);

@@ -20,6 +20,7 @@ typedef struct {
     int32_t fb_w, fb_h;     /* framebuffer px: the laptop screen */
     int32_t cell_w, cell_h; /* world cell px; the figure grid is half of each */
     float cells_per_metre;  /* the one world-to-screen scale */
+    int32_t look_ahead_pct; /* how far she stands back while running, % of the screen */
     bool fullscreen;
     ViewKind view;
     NightMode night; /* how dark nights are shown */

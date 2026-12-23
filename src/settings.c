@@ -71,6 +71,9 @@ static const SettingRow ROWS[] = {
       .menu = SETTING_LIVE },
     { "night",           SETTING_ENUM,  offsetof(Settings, night),           "dark",
       .label = "nights", .words = "dark|readable", .menu = SETTING_LIVE },
+    { "look_ahead",      SETTING_INT,   offsetof(Settings, look_ahead_pct),  "10",
+      .label = "look ahead when running", .min = 0, .max = 20,
+      .menu = SETTING_LIVE, .menu_step = 5 },
     { "seed",            SETTING_INT,   offsetof(Settings, seed),            "7",
       .label = "world seed", .min = 0, .max = INT32_MAX,
       .menu = SETTING_RESTART, .menu_step = 1 },
@@ -240,6 +243,8 @@ SettingView settings_view(const Settings *s, int32_t row_index) {
     } else if (field == &s->cells_per_metre) { /* a player thinks in how much he sees */
         float metres = (float)(s->fb_w / s->cell_w) / s->cells_per_metre;
         snprintf(view.value, sizeof view.value, "%g m across", round((double)metres * 10.0) / 10.0);
+    } else if (field == &s->look_ahead_pct) {
+        snprintf(view.value, sizeof view.value, "%d %%", s->look_ahead_pct);
     } else {
         format_value(row, field, view.value);
     }

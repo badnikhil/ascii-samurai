@@ -6,7 +6,7 @@
 #include "settings.h"
 
 #define DRAW_ALPHA 0.5f
-#define CLEAR_RESOLVE_BUDGET_US 150
+#define CLEAR_RESOLVE_BUDGET_US 200 /* world, figures and hero; 150 without her grid */
 
 typedef void (*InkFn)(Grid *fine);
 

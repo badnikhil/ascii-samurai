@@ -56,8 +56,9 @@ static void time_draw_on_the_ridge(Bench *bench, ViewKind view, float cells_per_
     Scene scene;
     if (open_scene(&scene, view, cells_per_metre)) {
         Vec3 top = highest_point(&scene.sim.terrain);
-        scene.camera.look_at = scene.camera.prev_look_at = top;
-        scene.sim.world.ents[scene.marker].pos = scene.sim.world.ents[scene.marker].prev = top;
+        Entity *marker = &scene.sim.world.ents[scene.marker];
+        marker->pos = marker->prev = top;
+        camera_come_to_rest(&scene.camera, scene.view, top.z);
         time_draw(bench, &scene);
         scene_shutdown(&scene);
     }

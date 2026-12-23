@@ -70,9 +70,8 @@ TEST(new_scene_shows_the_hero_and_the_camera_at_rest_at_its_first_place) {
     CHECK_NEAR(marker->pos.x, 48.0, 0.0);
     CHECK_NEAR(marker->prev.x, 48.0, 0.0);
     CHECK_NEAR(marker->prev.y, 64.0, 0.0);
-    CHECK_NEAR(scene.camera.look_at.x, 48.0, 0.0);
-    CHECK_NEAR(scene.camera.prev_look_at.x, 48.0, 0.0);
-    CHECK_NEAR(scene.camera.prev_look_at.y, 64.0, 0.0);
+    CHECK_NEAR(scene.camera.prev.ground_m, marker->pos.z, 0.0);
+    CHECK_NEAR(scene.camera.prev.cells_per_metre, CELLS_PER_METRE, 0.0);
     scene_shutdown(&scene);
 }
 
@@ -118,7 +117,9 @@ TEST_F(ScriptedRun, map_key_shows_the_whole_ground_and_back) {
     Scene *scene = &fixture->scene;
     ViewOut *out = &fixture->out;
     scene->view = VIEW_SIDE;
-    scene_step(scene, &(Input){ 0 }); /* everything comes to rest on the ground */
+    for (int32_t i = 0; i < 5 * SIM_HZ; i++) { /* she and the camera come to rest */
+        scene_step(scene, &(Input){ 0 });
+    }
     scene_draw(scene, 1, out);
     uint32_t before = grid_hash(&out->world);
     press(scene, ACT_MAP);
@@ -231,7 +232,7 @@ static uint32_t grids_hash_after_the_script(ScriptedRun *run, ViewKind view) {
     }
     run_script(&run->scene, SCRIPT_STEPS);
     scene_draw(&run->scene, DRAW_ALPHA, &run->out);
-    return grid_hash(&run->out.world) ^ (grid_hash(&run->out.fine) * 31u);
+    return view_out_hash(&run->out);
 }
 
 static SceneConfig config_of(const Settings *settings, ViewKind view) {
@@ -252,6 +253,8 @@ TEST(new_zoom_is_shown_as_chosen_and_z_starts_from_it) {
     CHECK_INT(scene.view, VIEW_SIDE);
     CHECK_NEAR(scene.camera.cells_per_metre, CELLS_PER_METRE / 2, 0.0);
     CHECK_INT(scene.zoom, 1); /* Z keeps its stage */
+    scene_step(&scene, &(Input){ 0 });
+    CHECK_NEAR(scene.camera.now.lift, 0.0, 0.0); /* V glides to the new view, the menu does not */
     scene_set_display(&scene, VIEW_SIDE, 20.0f);
     CHECK_NEAR(scene.camera.cells_per_metre, 20.0f, 0.0);
     press(&scene, ACT_ZOOM);
