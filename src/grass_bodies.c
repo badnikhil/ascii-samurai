@@ -13,10 +13,11 @@
 
 /* leaves on cloth and on stone, not measured */
 #define BLADE_FRICTION 0.4f
-/* how deep a ball sinks into a mat of flat shoots: the strip it carries its weight on */
-#define MAT_DEPTH_M 3e-3f
+/* how deep a ball sinks into a mat of flat shoots, a few layers of blades 0.2 to 0.3 mm thick: the
+ * cap that it carries its weight on */
+#define MAT_DEPTH_M 1e-3f
 #define ON_THE_GROUND_M 0.01f /* a ball lower than this over the ground lies on it */
-#define FOLLOWS_LEAN_RAD 0.2f /* shoots that lean at least this much are laid the way they lean */
+#define STANDS_MPS 0.05f      /* a tread slower than this has no way of its own */
 #define WEAR_SALT 0x77656172u
 
 typedef struct {         /* the surface of a thing that pushes a tuft, as a rate of its lean */
@@ -32,7 +33,8 @@ static bool lies_on_grass(const BodyProxy *body, const GrassObstacle *o);
 static GrassTread tread_of_ball(const BodyProxy *ball);
 static void tread_on(Grass *grass, const GrassTread *tread);
 static void tread_cell(Grass *grass, GroundCell cell, const GrassTread *tread, float covered);
-static bool is_new_tread(Grass *grass, GroundCell cell);
+static GrassTrodden *tread_going_on(Grass *grass, GroundCell cell);
+static int32_t worn_by(GrassTrodden *tread, GroundCell cell, float covered);
 static void rise(Grass *grass, GroundRect rect, double from_day, double to_day);
 static void count_down(uint8_t *restrict levels, int32_t cols, int32_t ticks);
 
@@ -156,7 +158,7 @@ static bool lies_on_grass(const BodyProxy *body, const GrassObstacle *o) {
 static GrassTread tread_of_ball(const BodyProxy *ball) {
     const float cap_m2 = TAU_F * ball->radius_m * MAT_DEPTH_M;
     return (GrassTread){ .at_m = { ball->foot.x, ball->foot.y },
-                         .way = { ball->vel_mps.x, ball->vel_mps.y },
+                         .way_mps = { ball->vel_mps.x, ball->vel_mps.y },
                          .half_width_m = ball->radius_m,
                          .pressure_pa = ball->mass_kg * GRAVITY_MPS2 / cap_m2 };
 }
@@ -180,7 +182,8 @@ static void tread_on(Grass *grass, const GrassTread *tread) {
     }
 }
 
-/* The shoots lie the way the last tread laid them that was at least as strong as what is left of
+/* What goes over the shoots lays them along its way, what stands on them the way they lean. They
+ * stay as the last tread laid them that was at least as strong as what is left of
  * the ones before. */
 static void tread_cell(Grass *grass, GroundCell cell, const GrassTread *tread, float covered) {
     const int32_t i = ground_index(grass->grid, cell.ix, cell.iy);
@@ -189,32 +192,42 @@ static void tread_cell(Grass *grass, GroundCell cell, const GrassTread *tread, f
     }
     const float flat = 1 - expf(-tread->pressure_pa / GRASS_LAY_FLAT_PA);
     const uint8_t level = grass_lying_level(flat * covered);
-    const bool is_new = is_new_tread(grass, cell);
+    GrassTrodden *going_on = tread_going_on(grass, cell);
+    const bool is_new = going_on->from_step == grass->step;
     if (level > grass->lying[i] || (is_new && level == grass->lying[i])) {
         const Vec2 lean = grass_sway_at(grass, cell).lean_rad;
-        const bool leans = vec2_len(lean) > FOLLOWS_LEAN_RAD;
-        grass->lying_way[i] = grass_way_code(leans ? lean : tread->way);
+        const bool goes = vec2_len(tread->way_mps) > STANDS_MPS;
+        grass->lying_way[i] = grass_way_code(goes ? tread->way_mps : lean);
         grass->lying[i] = level;
     }
-    if (is_new) {
-        const float rounding = hash_unit(cell.ix, cell.iy, grass->step ^ WEAR_SALT);
-        const int32_t worn = grass->wear[i] + (int32_t)(GRASS_WEAR_PER_TREAD * covered + rounding);
-        grass->wear[i] = (uint8_t)(worn < UINT8_MAX ? worn : UINT8_MAX);
-    }
+    const int32_t worn = grass->wear[i] + worn_by(going_on, cell, covered);
+    grass->wear[i] = (uint8_t)(worn < UINT8_MAX ? worn : UINT8_MAX);
     const uint8_t left[] = { grass->lying[i], grass->lying_way[i], grass->wear[i] };
     grass->trail_hash = fnv1a_bytes(grass->trail_hash, &cell, sizeof cell);
     grass->trail_hash = fnv1a_bytes(grass->trail_hash, left, sizeof left);
 }
 
-/* Whoever stands on a cell treads on it once. The marks are kept by the cell's place modulo the
- * size of the awake ground, so they stay put when it moves. */
-static bool is_new_tread(Grass *grass, GroundCell cell) {
+/* Whoever stands on a cell, or goes over it, treads on it once. The marks are kept by the cell's
+ * place modulo the size of the awake ground, so they stay put when it moves. */
+static GrassTrodden *tread_going_on(Grass *grass, GroundCell cell) {
     const int32_t row = cell.iy % GROUND_ACTIVE_ROWS, col = cell.ix % GROUND_ACTIVE_COLS;
     const int32_t mark = (row < 0 ? row + GROUND_ACTIVE_ROWS : row) * GROUND_ACTIVE_COLS +
                          (col < 0 ? col + GROUND_ACTIVE_COLS : col);
-    const uint32_t last = grass->trodden_step[mark];
-    grass->trodden_step[mark] = grass->step;
-    return last == 0 || grass->step - last > 1;
+    GrassTrodden *t = &grass->trodden[mark];
+    if (t->step == 0 || grass->step - t->step > 1) {
+        *t = (GrassTrodden){ .from_step = grass->step };
+    }
+    t->step = grass->step;
+    return t;
+}
+
+/* A foot that comes over a cell covers a sliver of it first: it wears by the most that it covers
+ * in the whole tread. Rounded by chance, once for the tread. */
+static int32_t worn_by(GrassTrodden *tread, GroundCell cell, float covered) {
+    const float rounding = hash_unit(cell.ix, cell.iy, tread->from_step ^ WEAR_SALT);
+    const int32_t before = (int32_t)(GRASS_WEAR_PER_TREAD * tread->covered + rounding);
+    tread->covered = fmaxf(tread->covered, covered);
+    return (int32_t)(GRASS_WEAR_PER_TREAD * tread->covered + rounding) - before;
 }
 
 static void rise(Grass *grass, GroundRect awake, double from_day, double to_day) {

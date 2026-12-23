@@ -67,6 +67,11 @@ typedef struct {
     bool is_post;
 } GrassObstacle;
 
+typedef struct {              /* the last tread on a cell, for as long as it goes on */
+    uint32_t from_step, step; /* the first and the last one; 0: never */
+    float covered;            /* the largest share of the cell that it covered so far */
+} GrassTrodden;
+
 enum { GRASS_MAX_OBSTACLES = 64 }; /* a bit each in a uint64_t */
 
 typedef struct {
@@ -100,10 +105,9 @@ typedef struct {
     /* what the bodies of the last step were, for the picture */
     GrassObstacle obstacles[GRASS_MAX_OBSTACLES];
     int32_t obstacle_count;
-    /* owned, one per awake cell (grass_bodies.c): the step it was last trodden in */
-    uint32_t *trodden_step;
-    uint32_t step;       /* of grass_step_bodies */
-    uint32_t trail_hash; /* of every tread so far, also on ground that sleeps now */
+    GrassTrodden *trodden; /* owned, one per awake cell (grass_bodies.c) */
+    uint32_t step;         /* of grass_step_bodies */
+    uint32_t trail_hash;   /* of every tread so far, also on ground that sleeps now */
 } Grass;
 
 typedef struct { /* a tuft's motion */

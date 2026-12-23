@@ -18,7 +18,7 @@
 
 typedef struct { /* something that stands on the grass in this step: a foot */
     Vec2 at_m;
-    Vec2 way;           /* where its shoots are laid when they do not lean yet; any length */
+    Vec2 way_mps;       /* how what treads there goes over the ground; 0 when it stands */
     float half_width_m; /* of the strip that it covers */
     float pressure_pa;
 } GrassTread;

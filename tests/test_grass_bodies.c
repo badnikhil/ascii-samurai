@@ -297,7 +297,7 @@ TEST_F(Lawn, harder_tread_lays_more_and_a_weaker_one_after_it_changes_nothing) {
     tread(fixture, foot_at(at, 60e3f));
     const uint8_t strong = fixture->grass.lying[i], way = fixture->grass.lying_way[i];
     GrassTread weak = foot_at(at, 20e3f);
-    weak.way = (Vec2){ 0, -1 };
+    weak.way_mps = (Vec2){ 0, -1 };
     step_with(fixture, NULL, (Vec2){ 0, 0 });
     step_with(fixture, NULL, (Vec2){ 0, 0 });
     tread(fixture, weak);
@@ -306,20 +306,21 @@ TEST_F(Lawn, harder_tread_lays_more_and_a_weaker_one_after_it_changes_nothing) {
     CHECK(1 - exp(-20.0 / 30) < lying(fixture, PROBE));
 }
 
-/* she comes from the west: the shoots under her lie to the east */
-TEST_F(Lawn, shoots_lie_the_way_they_were_pushed) {
-    const Vec2 vel = { 1.35f, 0 };
-    for (int32_t i = 0; i < 3 * SIM_HZ; i++) {
-        const Vec2 at = { 38.875f + vel.x * (float)i / SIM_HZ, 30.375f };
-        const BodyProxy person = post_at(at, vel);
-        const GrassTread foot = foot_at(at, 36e3f);
-        fill_tufts(fixture->grass.target_x, 0);
-        grass_step(&fixture->grass, SIM_DT_S);
-        grass_step_bodies(&fixture->grass, &(GrassTouch){ &fixture->terrain, &person, 1, &foot, 1 },
-                          SIM_DT_S);
+/* the wind bends the grass to the north: who goes east lays it east, who stands lays it north */
+TEST_F(Lawn, shoots_lie_the_way_she_goes_or_where_she_stands_the_way_they_lean) {
+    const float speeds_mps[] = { 1.35f, 0 };
+    for (int32_t k = 0; k < 2; k++) {
+        const GroundCell cell = { PROBE.ix + 8 * k, PROBE.iy };
+        GrassTread foot = foot_at(ground_cell_centre(cell), 36e3f);
+        foot.way_mps = (Vec2){ speeds_mps[k], 0 };
+        for (int32_t i = 0; i < SIM_HZ; i++) {
+            step_with(fixture, NULL, (Vec2){ 0, 0.6f });
+        }
+        tread(fixture, foot);
+        const int32_t i = ground_index(&fixture->grid, cell.ix, cell.iy);
+        const Vec2 lies = grass_way(fixture->grass.lying_way[i]);
+        CHECK_NEAR(k == 0 ? lies.x : lies.y, 1, 0.02);
     }
-    const int32_t i = ground_index(&fixture->grid, PROBE.ix, PROBE.iy);
-    CHECK(grass_way(fixture->grass.lying_way[i]).x > 0.8f);
 }
 
 TEST_F(Lawn, forty_treads_make_bare_ground_and_standing_still_is_only_one) {
@@ -342,8 +343,25 @@ TEST_F(Lawn, forty_treads_make_bare_ground_and_standing_still_is_only_one) {
     CHECK_NEAR(wear(fixture, PROBE), 1, 0.02);
 }
 
-/* a stone of 5 cm radius covers 10 of the 25 cm of a cell; on a cap of 2 pi r * 3 mm its 1.4 kg
- * are 14.6 kPa, which lays 38 % of those shoots */
+/* a foot that slides over a cell covers a sliver of it first, and wears it by all it covers */
+TEST_F(Lawn, twenty_walks_along_a_line_wear_half_of_the_grass_on_it) {
+    const Vec2 middle = ground_cell_centre(PROBE);
+    double worn = 0;
+    for (int32_t pass = 0; pass < 20; pass++) {
+        GrassTread foot = foot_at((Vec2){ middle.x - 2, middle.y }, 36e3f);
+        for (int32_t i = 0; i < 2 * SIM_HZ; i++) {
+            tread(fixture, foot);
+            foot.at_m.x += 2 * SIM_DT_S;
+        }
+    }
+    for (int32_t col = -4; col < 4; col++) {
+        worn += wear(fixture, (GroundCell){ PROBE.ix + col, PROBE.iy }) / 8;
+    }
+    CHECK_NEAR(worn, 0.5, 0.02);
+}
+
+/* a stone of 5 cm radius covers 10 of the 25 cm of a cell; on a cap of 2 pi r * 1 mm its 1.4 kg
+ * are 43.7 kPa, which lays 77 % of those shoots */
 TEST_F(Lawn, rolling_stone_leaves_a_track_as_narrow_as_itself) {
     Vec2 at = { 36, 30.375f };
     for (int32_t i = 0; i < 4 * SIM_HZ; i++) {
@@ -353,7 +371,7 @@ TEST_F(Lawn, rolling_stone_leaves_a_track_as_narrow_as_itself) {
         at.x += 2 * SIM_DT_S;
     }
     const GroundCell north = { PROBE.ix, PROBE.iy + 1 }, south = { PROBE.ix, PROBE.iy - 1 };
-    CHECK_NEAR(lying(fixture, PROBE), 0.4 * 0.385, 0.01);
+    CHECK_NEAR(lying(fixture, PROBE), 0.4 * 0.767, 0.01);
     CHECK_NEAR(lying(fixture, north), 0, 0);
     CHECK_NEAR(lying(fixture, south), 0, 0);
 }

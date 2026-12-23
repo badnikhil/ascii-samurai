@@ -307,7 +307,7 @@ static GrassTread hero_tread(const Entity *hero) {
     const Vec2 vel = { hero->vel.x, hero->vel.y };
     const float weight_n = HERO_MASS_KG * GRAVITY_MPS2;
     return (GrassTread){ .at_m = { hero->pos.x, hero->pos.y },
-                         .way = vel,
+                         .way_mps = vel,
                          .half_width_m = hero->radius_m,
                          .pressure_pa = weights_on_sole(vec2_len(vel)) * weight_n / HERO_SOLE_M2 };
 }

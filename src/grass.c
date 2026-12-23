@@ -57,8 +57,8 @@ bool grass_init(Grass *grass, GroundGrid *grid, uint32_t seed) {
         fill(*floats[i], 0);
     }
     grass->eddies = malloc(sizeof(GrassEddies));
-    grass->trodden_step = calloc(SWAY_CELLS, sizeof *grass->trodden_step);
-    if (!grass->eddies || !grass->trodden_step) {
+    grass->trodden = calloc(SWAY_CELLS, sizeof *grass->trodden);
+    if (!grass->eddies || !grass->trodden) {
         fprintf(stderr, "grass: cannot allocate the eddies and the marks of treads\n");
         goto fail;
     }
@@ -88,7 +88,7 @@ void grass_shutdown(Grass *grass) {
     free(grass->target_x);
     free(grass->target_y);
     free(grass->air_mps);
-    free(grass->trodden_step);
+    free(grass->trodden);
     free(grass->scratch);
     free(grass->eddies);
     *grass = (Grass){ 0 };
