@@ -52,7 +52,7 @@ typedef enum {
 } Key;
 
 /* The same world axes in both flat views: east and north. In the world view they are the screen's:
- * right, and away from the camera (scene.c turns them). */
+ * right and up (scene.c turns them). */
 typedef enum {
     ACT_MOVE_EAST,
     ACT_MOVE_WEST,
@@ -70,8 +70,6 @@ typedef enum {
     ACT_VIEW,
     ACT_ZOOM,
     ACT_MAP,
-    ACT_LOOK_LEFT, /* the camera of the world view goes round her */
-    ACT_LOOK_RIGHT,
     ACT_FULLSCREEN,
     ACT_QUIT,
     ACT_DEBUG_HUD,
@@ -115,8 +113,7 @@ typedef struct {
     Vec2 aim;                 /* unit: the last non-zero move direction; east before any */
     float throw_charge_s;     /* steps ACT_THROW has been held, as seconds; its final value
                                  stays for the step that reports the release */
-    Vec2 look;                /* the mouse since the last step: to the right and down, pixels */
-    float look_nearer;        /* clicks of its wheel, forwards */
+    float wheel;              /* the mouse's, clicks forwards since the last step */
     bool held[ACT_COUNT];     /* down during this step */
     bool pressed[ACT_COUNT];  /* went down: true for one step per key-down */
     bool released[ACT_COUNT]; /* went up: true for one step per key-up */
@@ -151,10 +148,9 @@ void input_begin_frame(InputState *state);
 void input_key_down(InputState *state, Key key); /* a repeat of a key already down is ignored */
 void input_key_up(InputState *state, Key key);
 void input_pad_axis(InputState *state, PadAxis axis, float value);
-void input_mouse(InputState *state, Vec2 pixels); /* right and down */
-void input_wheel(InputState *state, float clicks);
-void input_pad_disconnect(InputState *state);     /* releases the pad's buttons and stick */
-void input_tap(InputState *state, Action action); /* down and up at once: the window's X */
+void input_wheel(InputState *state, float clicks); /* forwards */
+void input_pad_disconnect(InputState *state);      /* releases the pad's buttons and stick */
+void input_tap(InputState *state, Action action);  /* down and up at once: the window's X */
 
 /* For the frame that ends a pause, before its steps: what was pressed while no step ran does
  * nothing any more. Whole taps (a down and its up) are dropped; a key that went down and is still

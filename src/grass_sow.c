@@ -75,6 +75,16 @@ void grass_sow(Grass *grass, const Terrain *terrain) {
     grass->is_sown = true;
 }
 
+void grass_clear(Grass *grass, Vec2 min, Vec2 max) {
+    const GroundRect rect = ground_prepare_write(grass->grid, ground_rect_covering(min, max));
+    for (int32_t iy = rect.iy0; iy < rect.iy1; iy++) {
+        for (int32_t ix = rect.ix0; ix < rect.ix1; ix++) {
+            grass_make_bare(grass, ground_index(grass->grid, ix, iy));
+        }
+    }
+    grass_fields_changed(grass);
+}
+
 /* THE RULE: how well grass grows at a place, from its height, its slope and the water that comes
  * by. Everything else here is pattern. */
 static Site site_at(const Terrain *t, Vec2 at) {

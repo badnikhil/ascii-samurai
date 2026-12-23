@@ -45,8 +45,6 @@ static const ActionRow ACTIONS[ACT_COUNT] = {
     [ACT_VIEW] = { "view", { KEY_V, KEY_PAD_BACK } },
     [ACT_ZOOM] = { "zoom", { KEY_Z, KEY_PAD_RSTICK } },
     [ACT_MAP] = { "map", { KEY_M } },
-    [ACT_LOOK_LEFT] = { "look_left", { KEY_Q } },
-    [ACT_LOOK_RIGHT] = { "look_right", { KEY_R } },
     [ACT_FULLSCREEN] = { "fullscreen", { KEY_F11 } },
     [ACT_QUIT] = { "quit", { KEY_NONE } }, /* the pause menu and the window's X */
     [ACT_DEBUG_HUD] = { "debug_hud", { KEY_F1 } },
@@ -94,8 +92,7 @@ struct InputState {
     int32_t frame_key_count;
     float pad_axis[PAD_AXIS_COUNT];
     Vec2 aim;
-    Vec2 look; /* not yet reported by a step */
-    float look_nearer;
+    float wheel; /* clicks not yet reported by a step */
     uint32_t throw_held_steps;
     uint32_t steps_taken;
     InputScript *recording;     /* borrowed; NULL = not recording */
@@ -221,12 +218,8 @@ void input_key_up(InputState *state, Key key) {
     }
 }
 
-void input_mouse(InputState *state, Vec2 pixels) {
-    state->look = vec2_add(state->look, pixels);
-}
-
 void input_wheel(InputState *state, float clicks) {
-    state->look_nearer += clicks;
+    state->wheel += clicks;
 }
 
 void input_pad_axis(InputState *state, PadAxis axis, float value) {
@@ -280,10 +273,8 @@ bool input_frame_pressed(const InputState *state, Action action) {
 
 void input_take_step(InputState *state, float dt_s, Input *out) {
     take_device_step(state, dt_s, out);
-    out->look = state->look;
-    out->look_nearer = state->look_nearer;
-    state->look = (Vec2){ 0, 0 };
-    state->look_nearer = 0;
+    out->wheel = state->wheel;
+    state->wheel = 0;
     if (state->playing) {
         *out = input_script_at(state->playing, state->steps_taken);
     }

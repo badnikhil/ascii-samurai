@@ -17,7 +17,7 @@
 /* clang-format off */
 /* along, half its breadth and thickness, the middle towards the thumb and the palm */
 static const float PALM[][5] = {
-    { -0.080f, 0.0250f, 0.0225f, 0,       0       },
+    { -0.080f, 0.0180f, 0.0170f, 0,       0       }, /* thin: it ends unseen in the sleeve */
     { -0.045f, 0.0235f, 0.0195f, 0,       0       },
     { -0.012f, 0.0225f, 0.0160f, 0,       0       },
     {  0.004f, 0.0230f, 0.0148f, 0,       0       },

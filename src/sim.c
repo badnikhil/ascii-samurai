@@ -7,6 +7,7 @@
 #include "grass_bodies.h"
 #include "grass_trail.h"
 #include "grass_wind.h"
+#include "hero_distance.h"
 #include "physics_constants.h"
 #include "rng.h"
 
@@ -32,7 +33,6 @@ enum { GRASS_LENGTHS = UINT8_MAX + 1 }; /* the values of the field of lengths, c
 static void settle_weather(Sim *sim);
 static void sky_of_moment(Sim *sim);
 static GroundRect ground_extent_of(const Terrain *terrain);
-static Input with_step_into_cut(const Sim *sim, const Input *in);
 static void hero_apply_throw(Sim *sim, const Input *in);
 static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surface);
 static float grass_before(const Grass *grass, const Entity *hero);
@@ -179,9 +179,8 @@ void sim_step(Sim *sim, const Input *in) {
     /*  5 agents decide */
     const SurfaceQuery surface = surface_uniform(&SURFACE_SHORT_GRASS);
     hero_apply_throw(sim, in); /* before the new step: with the speed she really has */
-    hero_sword_step(&sim->sword, in, sim->gait.running, SIM_DT_S); /* she may step into a cut */
-    const Input hers = with_step_into_cut(sim, in);
-    const Entity hero_before = hero_apply_input(sim, &hers, &surface);
+    hero_sword_step(&sim->sword, in, sim->gait.running, SIM_DT_S);
+    const Entity hero_before = hero_apply_input(sim, in, &surface);
     /*  6 bodies */
     world_step(&sim->world, &sim->terrain, &sim->colliders, SIM_DT_S);
     hero_carry_body(sim);
@@ -195,7 +194,8 @@ void sim_step(Sim *sim, const Input *in) {
         const HeroMotion motion = sim_hero_motion(sim);
         sim->gait.stance = hero_sword_stance(&sim->sword);
         hero_gait_step(&sim->gait, &motion, &sim->terrain, SIM_DT_S);
-        hero_sword_hold(&sim->sword, &sim->gait.body, &sim->terrain, SIM_DT_S);
+        const SwordSurroundings near = { &sim->terrain, &sim->colliders, &sim->bodies };
+        hero_sword_hold(&sim->sword, &sim->gait.body, &near, SIM_DT_S);
         hero_cloth_step(&sim->outfit, &sim->gait.body, &sim->wind, &sim->terrain, SIM_DT_S);
     }
     /*  8 vegetation */
@@ -325,22 +325,12 @@ static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *su
     }
     Entity *hero = &sim->world.ents[sim->hero_entity];
     const float grass_m = stands_on_terrain(sim, hero) ? grass_before(&sim->grass, hero) : 0;
-    hero_step_control(&sim->hero, hero, in,
+    const Swordswoman she = { &sim->hero, &sim->sword, hero };
+    const EntitySurroundings around = { &sim->terrain, &sim->colliders };
+    const Input hers = hero_keep_distance(&she, &around, in);
+    hero_step_control(&sim->hero, hero, &hers,
                       &(HeroFooting){ &sim->terrain, surface, SIM_DT_S, grass_m });
     return *hero;
-}
-
-/* a cut from standing comes with half a step forward */
-static Input with_step_into_cut(const Sim *sim, const Input *in) {
-    Input hers = *in;
-    const float share = hero_sword_step_forward(&sim->sword);
-    const bool stands = vec2_len(in->move) == 0 && !sim->gait.airborne;
-    if (share > 0 && stands) {
-        const float facing_rad = sim->gait.facing_rad;
-        hers.move = (Vec2){ share * cosf(facing_rad), share * sinf(facing_rad) };
-        hers.held[ACT_RUN] = false; /* half a pace, whatever key is held */
-    }
-    return hers;
 }
 
 /* How high it stands where her legs go next, m: under her she has trodden it down already. On a

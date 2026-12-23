@@ -40,6 +40,14 @@ TEST_F(Yard, a_stone_squeezed_against_a_wall_makes_the_sleeper_give_way) {
     CHECK(position(&fixture->base.bodies, squeezed).x > 20.05f - 1e-3f);
 }
 
+TEST_F(Yard, a_sleeper_wakes_when_it_is_put_back) {
+    const BodyId stone = throw_stone(fixture, (Vec3){ 20, 20, R }, (Vec3){ 0, 0, 0 });
+    run(fixture, 2 * SIM_HZ);
+    REQUIRE(fixture->base.bodies.flags[stone] & BODY_ASLEEP);
+    bodies_put_back(&fixture->base.bodies, stone, 0.5f);
+    CHECK_INT(fixture->base.bodies.awake_count, 1);
+}
+
 TEST_F(Yard, a_blow_wakes_a_sleeper_and_what_lies_on_it) {
     BodyId low = throw_stone(fixture, (Vec3){ 20, 20, R }, (Vec3){ 0, 0, 0 });
     BodyId top = throw_stone(fixture, (Vec3){ 20, 20, 3 * R }, (Vec3){ 0, 0, 0 });

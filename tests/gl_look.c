@@ -42,14 +42,14 @@ FIXTURE(Studio, studio_setup, studio_teardown)
 
 TEST_F(Studio, same_moment_gives_the_same_picture) {
     REQUIRE(take(fixture, 0, whole));
-    REQUIRE(take(fixture, LOOK_HAZE, other)); /* another one in between leaves no trace */
+    REQUIRE(take(fixture, LOOK_RIM, other)); /* another one in between leaves no trace */
     REQUIRE(take(fixture, 0, other));
     CHECK_INT(pixels_apart(whole, other), 0);
     int32_t lit = 0;
     for (int32_t i = 0; i < FB_W * FB_H * 3; i++) {
         lit += whole[i] > 40;
     }
-    CHECK(lit > FB_W * FB_H / 2);
+    CHECK(lit > FB_W * FB_H / 10); /* the rest is black between the strokes */
 }
 
 TEST_F(Studio, every_trick_can_be_left_out_alone_and_does_something) {
@@ -62,23 +62,6 @@ TEST_F(Studio, every_trick_can_be_left_out_alone_and_does_something) {
         }
         CHECK(apart > 0);
     }
-}
-
-/* straight away from the sun the sky once had a line of pixels that were no number, and so
- * black. An NVIDIA card shows the fault; a Radeon does not. */
-TEST_F(Studio, sky_opposite_the_sun_has_no_black_pixels) {
-    const Vec3 sun = sim_sky(&fixture->scene.sim)->sun_dir;
-    Orbit *orbit = &fixture->scene.orbit;
-    orbit->pitch_rad = orbit->prev_pitch_rad = 0;
-    int32_t black = 0;
-    for (int32_t i = 0; i < 16; i++) {
-        orbit->yaw_rad = orbit->prev_yaw_rad = atan2f(-sun.y, -sun.x) + 0.011f * (float)(i - 8);
-        REQUIRE(take(fixture, LOOK_GRASS, whole));
-        for (int32_t px = 0; px < FB_W * FB_H / 4; px++) {
-            black += whole[px * 3] + whole[px * 3 + 1] + whole[px * 3 + 2] == 0;
-        }
-    }
-    CHECK_INT(black, 0);
 }
 
 static bool studio_setup(Studio *fixture) {
@@ -117,8 +100,8 @@ static void studio_teardown(Studio *fixture) {
 
 static bool take(Studio *studio, uint32_t tricks_off, uint8_t *out_px) {
     const LookFrom from = {
-        &studio->scene.sim, &studio->scene.orbit, &studio->scene.eye, NIGHT_DARK, 1,
-        (float)FB_W / FB_H
+        &studio->scene.sim, &studio->scene.orbit,    &studio->scene.eye, NIGHT_DARK, 1,
+        (float)FB_W / FB_H, studio->scene.def->dress
     };
     look_scene_collect(&studio->look, &from);
     studio->look.tricks_off = tricks_off;

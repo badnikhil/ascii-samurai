@@ -52,7 +52,7 @@ static const Vec3 THONG[4] = {
     { 0.045f, 0.034f, 0.0160f },
 };
 
-static void cut_along(const Vec3 *middles, const Vec2 *halves, int32_t rows, int32_t cols,
+static void cut_foot(const Vec3 *middles, const Vec2 *halves, int32_t rows, int32_t cols,
                       const FormCut *cut);
 static void share_with_toes(int32_t cols, int32_t rows, const Vec3 *middles);
 static BodyAxes axes_on_bone(Vec3 bone_up, Vec3 left);
@@ -73,7 +73,7 @@ void hero_foot_cut(int32_t side) {
         middles[row] = (Vec3){ ahead_m, in * 0.008f * shape_smooth(0.10f, 0.2f, ahead_m), m[2] };
         halves[row] = (Vec2){ m[0], m[1] };
     }
-    cut_along(middles, halves, FOOT_ROWS, FOOT_COLS,
+    cut_foot(middles, halves, FOOT_ROWS, FOOT_COLS,
               &(FormCut){ FOOT_COLS, FOOT_ROWS, true, STUFF_SHIRT, 0.42f, NULL });
     share_with_toes(FOOT_COLS, FOOT_ROWS, middles);
 
@@ -85,7 +85,7 @@ void hero_foot_cut(int32_t side) {
         middles[row] = (Vec3){ ahead_m, in * 0.006f * shape_smooth(0.10f, 0.2f, ahead_m),
                                SOLE_THICK_M / 2 + 0.001f };
     }
-    cut_along(middles, halves, SOLE_ROWS, SOLE_COLS,
+    cut_foot(middles, halves, SOLE_ROWS, SOLE_COLS,
               &(FormCut){ SOLE_COLS, SOLE_ROWS, true, STUFF_SHOE, 0.42f, NULL });
     share_with_toes(SOLE_COLS, SOLE_ROWS, middles);
 
@@ -97,14 +97,14 @@ void hero_foot_cut(int32_t side) {
             middles[row].y = in * 0.012f * (1 - to_side) + (strap ? 1.0f : -1.0f) * middles[row].y;
             halves[row] = (Vec2){ 0.0052f, 0.0035f };
         }
-        cut_along(middles, halves, THONG_ROWS, THONG_COLS,
+        cut_foot(middles, halves, THONG_ROWS, THONG_COLS,
                   &(FormCut){ THONG_COLS, THONG_ROWS, true, STUFF_SASH, 0, NULL });
         share_with_toes(THONG_COLS, THONG_ROWS, middles);
     }
 }
 
 /* a pipe through the middles */
-static void cut_along(const Vec3 *middles, const Vec2 *halves, int32_t rows, int32_t cols,
+static void cut_foot(const Vec3 *middles, const Vec2 *halves, int32_t rows, int32_t cols,
                       const FormCut *cut) {
     MeshRing rings[MESH_RINGS_MAX];
     Vec3 points[MESH_RINGS_MAX * FOOT_COLS];

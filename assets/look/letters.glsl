@@ -7,7 +7,7 @@ layout(location = 3) in vec2 aHalf;
 layout(location = 4) in vec2 aPlace;
 layout(location = 5) in uint aSeed;
 layout(location = 6) in uint aStuff;
-uniform int uSheet; // -1 the deep one, 0 the letters, 1 the lights
+uniform int uSheet; // 0 the letters, 1 the lights
 out vec2 vAt;
 flat out vec4 vColour;
 flat out vec3 vGlyph;
@@ -51,12 +51,7 @@ void main() {
     bool is_skin = stuff == FACE || stuff == SKIN;
     float step_out = 0.004;
     float jitter = unit(aSeed) * 0.7 - 0.35;
-    if (uSheet < 0) {
-        seen *= 0.20;
-        level = level * 0.55 + 0.12;
-        step_out = 0.0015;
-        size *= 1.15;
-    } else if (uSheet == 0) {
+    if (uSheet == 0) {
         seen = seen * (is_skin ? 1.30 : 1.05 + 0.5 * rim) + sky.rgb * rim * 0.30 + direct.rgb * shine * 0.4;
     } else {
         float bright = max(level * 1.15 - 0.62, 0.0) * 1.3 + shine * 0.5 + rim * 0.45 * (0.35 + level);
@@ -72,12 +67,10 @@ void main() {
     if (peak > KNEE) seen *= (KNEE + (peak - KNEE) * 0.22) / peak;
     if (is_skin && uSheet != 0) size = 0.0;
     // the lights float over the surface: at the outline they would stick out like frayed thread
-    if (facing < (uSheet > 0 ? 0.50 : 0.02) || !has(SURFACE)) size = 0.0;
+    if (facing < (uSheet > 0 ? 0.50 : 0.02)) size = 0.0;
     vGlyph = ramp_pick(ramp_of(stuff), level, jitter);
     vColour = vec4(seen * in_water(), 1.0);
     vec3 pos = aPos + aNormal * step_out;
-    // the deep sheet is shifted by half a letter: it shows between the others
-    if (uSheet < 0) pos += across * aHalf.x + aGrain * aHalf.y * 0.6;
     // taller than their cell, which a glyph does not fill, and each a little up or down: no stripes
     float slip = stuff == FACE || stuff == SKIN ? 0.0 : unit(hash_u(aSeed ^ 77u)) * 0.3 - 0.15;
     pos += (across * corner.x * aHalf.x * 1.04 + aGrain * (corner.y * 1.02 + slip) * aHalf.y) * size;
@@ -96,7 +89,7 @@ void main() {
     float ink = ink_of(vGlyph, vAt);
     // a soft dark edge: every sheet darkens the one under it, or they run into one another
     float near_ink = textureLod(uGlyphs, vec3(vAt, vGlyph.z < 0.5 ? vGlyph.x : vGlyph.y), 3.6).r;
-    float shade = uSheet < 0 ? 0.0 : SHADE * smoothstep(0.04, 0.34, near_ink);
+    float shade = SHADE * smoothstep(0.04, 0.34, near_ink);
     float cover = max(ink, shade);
     if (cover < 0.03) discard;
     outColour = vec4(vColour.rgb * ink / cover, cover);

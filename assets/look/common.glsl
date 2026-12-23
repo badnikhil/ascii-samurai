@@ -27,8 +27,8 @@ uniform sampler2D uHeight;
 uniform sampler2D uTuftMap, uTuftNear, uLean, uWind;
 uniform sampler2DShadow uShadowNear, uShadowFar;
 
-const int FILL = 0, LETTERS = 1, DEEP = 2, LIGHTS = 3, GRASS = 4, SHADOW = 5, CONTACT = 6, RIM = 7;
-const int HAZE = 8, GLOW = 9, OUTLINE = 10, SEEDS = 11, FLOWERS = 12, SURFACE = 13;
+const int FILL = 0, LETTERS = 1, LIGHTS = 2, GRASS = 3, SHADOW = 4, CONTACT = 5, RIM = 6, GLOW = 7;
+const int OUTLINE = 8, SEEDS = 9, FLOWERS = 10; // as in look_tricks.h
 bool has(int trick) { return (counts.y & (1 << trick)) == 0; }
 
 uint hash_u(uint x) {
@@ -162,15 +162,6 @@ vec3 sky_colour(vec3 way) {
     vec3 glow = glow_rgb.rgb * (pow(round_, 5.0) * exp(-7.0 * up) + 0.22 * round_ * exp(-3.0 * up));
     return mix(horizon.rgb, zenith.rgb, 1.0 - exp(-6.0 * up)) + glow;
 }
-vec3 haze(vec3 colour, vec3 pos) {
-    if (!has(HAZE)) return colour;
-    vec3 way = pos - eye.xyz;
-    float far = length(way);
-    float thick = 1.0 - exp(-pow(far / 260.0, 1.15));
-    // the far land stays darker than the sky, so that its edge is seen
-    return mix(colour, sky_colour(vec3(way.xy / far, 0.0)) * vec3(0.34, 0.42, 0.52), thick);
-}
-
 vec2 wind_at(vec2 xy) {
     vec2 at = (xy - wind.xy) / 1.5;
     vec2 edge = abs(at / 79.0 - 0.5) * 2.0;

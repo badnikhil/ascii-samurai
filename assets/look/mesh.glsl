@@ -48,12 +48,6 @@ void main() {
     // and a thin line of light round all of her
     if (has(RIM)) seen += (colour * 0.5 + 0.18) * pow(max(1.0 - abs(dot(normal, to_eye)), 0.0), 4.0) * 0.8;
     if (!has(FILL)) seen = vec3(0.0);
-    if (!has(SURFACE) && has(LETTERS)) { // to compare: the letters of a grid on the screen
-        vec2 cell = gl_FragCoord.xy / vec2(6.0, 12.0);
-        float level = luminance(light) / max(luminance(direct.rgb + sky.rgb), 1e-4);
-        vec3 pick = ramp_pick(0, pow(level, 0.72), 0.0);
-        seen = mix(seen, colour * light * 1.05, ink_of(pick, vec2(fract(cell.x), 1.0 - fract(cell.y))));
-    }
     outColour = vec4(seen * in_water(), 1.0);
 }
 #endif

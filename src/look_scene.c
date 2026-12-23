@@ -17,11 +17,9 @@
 #define THING_LETTERS 60000
 #define THING_REACH_M 120.0f /* solid things farther from her than this are not drawn */
 #define NEAR_CELLS (GROUND_ACTIVE_COLS * GROUND_ACTIVE_ROWS)
-#define GRASS_REACH_M 150.0f
-#define TILE_TALL_M 3.0f  /* a tile counts as in sight when this is: for hills and blades */
-#define TILES_PER_M 4     /* they are sorted by quarters of a metre */
-#define TILE_BUCKETS 640  /* more than GRASS_REACH_M has of these */
-#define TILE_DROP_M 60.0f /* so far below the camera or over it is the land it sees */
+#define GRASS_REACH_M 70.0f /* from under the camera: past the upper edge of the widest picture */
+#define TILE_TALL_M 3.0f    /* a tile counts as in sight when this is: for hills and blades */
+#define TILE_DROP_M 60.0f   /* so far below the camera or over it is the land it sees */
 #define GUST_CALM_MPS 0.5f
 #define GUST_LEAST_WEIGHT 2.0f
 #define GUST_ACROSS_M 45.0f /* how far to the sides the lines of the gusts are averaged */
@@ -55,7 +53,6 @@ static void collect_map(LookGrass *out, const Grass *grass);
 static LookTuft tuft_at(const LookGrass *look, const Grass *grass, int32_t cell);
 static int16_t lean_code(float rad);
 static void collect_tiles(LookScene *look);
-static void sort_tiles(LookScene *look, const uint16_t *bucket, int32_t *per_bucket);
 static Sight sight_of(const LookScene *look);
 static void collect_wind(LookScene *look, const WindField *wind);
 static void collect_gusts(LookScene *look, Vec2 centre_m);
@@ -63,10 +60,9 @@ static void collect_gusts(LookScene *look, Vec2 centre_m);
 bool look_scene_init(LookScene *look) {
     memset(look, 0, sizeof *look);
     look->tiles = malloc(LOOK_TILES_MAX * sizeof *look->tiles);
-    look->tiles_found = malloc(LOOK_TILES_MAX * sizeof *look->tiles_found);
     look->grass.near = malloc(NEAR_CELLS * sizeof *look->grass.near);
     look->grass.lean = malloc(NEAR_CELLS * sizeof *look->grass.lean);
-    if (!look->tiles || !look->tiles_found || !look->grass.near || !look->grass.lean ||
+    if (!look->tiles || !look->grass.near || !look->grass.lean ||
         !mesh_init(&look->hero, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
         !mesh_init(&look->things, THING_VERTICES, THING_INDICES, THING_LETTERS) ||
         !mesh_init(&look->set.mesh, THING_VERTICES, THING_INDICES, THING_LETTERS)) {
@@ -82,7 +78,6 @@ bool look_scene_init(LookScene *look) {
 
 void look_scene_shutdown(LookScene *look) {
     free(look->tiles);
-    free(look->tiles_found);
     free(look->grass.map);
     free(look->grass.near);
     free(look->grass.lean);
@@ -323,8 +318,6 @@ static LookTuft tuft_at(const LookGrass *look, const Grass *grass, int32_t cell)
 /* PERF: the squares round the camera out to GRASS_REACH_M, 17 700 of them. Its right-hand axis is
  * level, so most are out of the picture before their height is asked for. */
 static void collect_tiles(LookScene *look) {
-    static uint16_t bucket[LOOK_TILES_MAX];
-    int32_t per_bucket[TILE_BUCKETS + 1] = { 0 };
     const Vec3 eye = look->camera.eye;
     const Sight sight = sight_of(look);
     const Terrain *land = look->terrain;
@@ -354,23 +347,9 @@ static void collect_tiles(LookScene *look) {
                 look->tile_count == LOOK_TILES_MAX) {
                 continue;
             }
-            const int32_t at = (int32_t)(vec2_len((Vec2){ way.x, way.y }) * TILES_PER_M);
-            bucket[look->tile_count] = (uint16_t)(at < TILE_BUCKETS ? at : TILE_BUCKETS - 1);
-            per_bucket[bucket[look->tile_count] + 1]++;
-            look->tiles_found[look->tile_count++] =
+            look->tiles[look->tile_count++] =
                 (LookTile){ x - LOOK_TILE_M / 2.0f, y - LOOK_TILE_M / 2.0f };
         }
-    }
-    sort_tiles(look, bucket, per_bucket);
-}
-
-/* per_bucket[b + 1]: how many tiles bucket b has */
-static void sort_tiles(LookScene *look, const uint16_t *bucket, int32_t *per_bucket) {
-    for (int32_t b = 0; b < TILE_BUCKETS; b++) {
-        per_bucket[b + 1] += per_bucket[b];
-    }
-    for (int32_t i = 0; i < look->tile_count; i++) {
-        look->tiles[per_bucket[bucket[i]]++] = look->tiles_found[i];
     }
 }
 

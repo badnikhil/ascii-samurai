@@ -573,8 +573,9 @@ TEST(held_key_repeats_nothing) {
     CHECK(abs(tally.held_steps - (int32_t)(HOLD_S * SIM_HZ)) <= 1);
 }
 
-TEST(move_keys_mean_the_same_in_both_views) {
-    for (int32_t view = 0; view < VIEW_KIND_COUNT; view++) {
+/* the world view goes by the screen: test_look_scene.c */
+TEST(move_keys_mean_the_same_in_both_flat_views) {
+    for (int32_t view = VIEW_TOPDOWN; view <= VIEW_SIDE; view++) {
         InputState *state = default_state();
         REQUIRE(state != NULL);
         Scene scene;

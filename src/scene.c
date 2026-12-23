@@ -1,8 +1,6 @@
 #include "scene.h"
 
 #define TIME_SCALE_COUNT 3
-#define LOOK_RAD_PER_PIXEL 0.0026f /* of the mouse */
-#define LOOK_RAD_PER_S 1.9f        /* of the two keys */
 
 static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, wide, close */
 /* what the time scale key cycles through: real time, the default, a game day in 2.4 minutes */
@@ -53,6 +51,7 @@ bool scene_init(Scene *s, const SceneConfig *config) {
     s->zoom = 0;
     s->map = false;
     s->orbit = orbit_start(s->sim.world.ents[s->marker].pos);
+    s->debug_layers = s->def->debug_layers;
     go_to_place(s, 0);
     return true;
 }
@@ -122,7 +121,7 @@ void scene_draw(const Scene *s, float alpha, ViewOut *out) {
                         .camera = &camera,
                         .alpha = alpha,
                         .focus = shot.hero,
-                        .debug_layers = s->map ? 0 : s->def->debug_layers };
+                        .debug_layers = s->map ? 0 : s->debug_layers };
     view_draw_gliding(s->map ? VIEW_TOPDOWN : s->view, &scene, &after_zoom, out);
     if (s->map) {
         mark_her_on_map(&scene, out);
@@ -196,7 +195,7 @@ static void apply_view_keys(Scene *s, const Input *in) {
     }
 }
 
-/* In the world view "forwards" is away from the camera. The sim only ever gets world directions. */
+/* In the world view W is up on the screen. The sim only ever gets world directions. */
 static Input seen_from_camera(const Scene *s, const Input *in) {
     Input out = *in;
     if (scene_is_world_view(s)) {
@@ -207,13 +206,10 @@ static Input seen_from_camera(const Scene *s, const Input *in) {
 }
 
 static void orbit_her(Scene *s, const Input *in) {
-    const float keys = (float)(in->held[ACT_LOOK_RIGHT] - in->held[ACT_LOOK_LEFT]);
-    Vec2 turn_rad = { keys * LOOK_RAD_PER_S * SIM_DT_S, 0 };
     if (scene_is_world_view(s)) {
-        turn_rad = vec2_add(turn_rad, vec2_scale(in->look, LOOK_RAD_PER_PIXEL));
-        orbit_move_in(&s->orbit, in->look_nearer);
+        orbit_move_in(&s->orbit, in->wheel);
     }
-    orbit_step(&s->orbit, s->sim.world.ents[s->marker].pos, turn_rad, SIM_DT_S);
+    orbit_step(&s->orbit, s->sim.world.ents[s->marker].pos, SIM_DT_S);
 }
 
 /* The debug keys that change the world. They come with a step's Input like any other key, so a

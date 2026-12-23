@@ -1,59 +1,50 @@
 #include "orbit.h"
 
-#define START_YAW_RAD (PI_F / 2)
-#define START_PITCH_RAD 0.21f /* 12 degrees */
-#define PITCH_MIN_RAD -0.35f  /* from below, into the sky */
-#define PITCH_MAX_RAD 1.40f
-#define NEAREST_M 1.6f
+#define YAW_RAD (PI_F / 3)
+#define USUAL_M 24.0f          /* she is a sixth of the height of the picture */
+#define CLOSE_M 11.0f          /* nearly a half */
+#define USUAL_PITCH_RAD 0.838f /* 48 degrees */
+#define CLOSE_PITCH_RAD 0.733f /* 42 */
+#define NEAREST_M 7.0f
 #define FARTHEST_M 40.0f
 #define PER_CLICK 1.12f     /* the wheel changes the distance by this ratio */
-#define LOOK_HEIGHT_M 1.05f /* over her feet: her sash */
-#define FOLLOW_PER_S 16.0f
+#define LOOK_HEIGHT_M 0.85f /* over her feet: her sash */
+#define FOLLOW_PER_S 7.0f
 #define FOLLOW_UP_PER_S 5.0f /* slower: steps and bumps do not shake the picture */
 #define ZOOM_PER_S 7.0f
 #define CLEAR_OF_GROUND_M 0.30f
 #define SIGHT_SAMPLES 12 /* between her and the camera */
 
-static const float STAGES_M[ORBIT_DISTANCES] = { 4.7f, 11.0f, 2.8f };
+static const float STAGES_M[ORBIT_DISTANCES] = { USUAL_M, CLOSE_M };
 
-static void turn(Orbit *orbit, Vec2 by_rad);
+static float pitch_at(float distance_m);
 static void spring_step(float *value, float *rate, float target, float omega_per_s, float dt_s);
 static float lift_over_ground(const Terrain *terrain, Vec3 target, Vec3 eye);
 
 Orbit orbit_start(Vec3 feet) {
-    Orbit orbit = { .yaw_rad = START_YAW_RAD,
-                    .pitch_rad = START_PITCH_RAD,
-                    .distance_m = STAGES_M[0],
-                    .wanted_m = STAGES_M[0] };
+    Orbit orbit = { .yaw_rad = YAW_RAD, .distance_m = USUAL_M, .wanted_m = USUAL_M };
     orbit_come_to(&orbit, feet);
     return orbit;
 }
 
 void orbit_come_to(Orbit *orbit, Vec3 feet) {
     orbit->follow = orbit->prev = feet;
-    orbit->prev_yaw_rad = orbit->yaw_rad;
-    orbit->prev_pitch_rad = orbit->pitch_rad;
     orbit->prev_distance_m = orbit->distance_m = orbit->wanted_m;
     orbit->follow_mps = (Vec3){ 0, 0, 0 };
 }
 
-void orbit_step(Orbit *orbit, Vec3 feet, Vec2 turn_rad, float dt_s) {
+void orbit_step(Orbit *orbit, Vec3 feet, float dt_s) {
     orbit->prev = orbit->follow;
     orbit->prev_distance_m = orbit->distance_m;
     spring_step(&orbit->follow.x, &orbit->follow_mps.x, feet.x, FOLLOW_PER_S, dt_s);
     spring_step(&orbit->follow.y, &orbit->follow_mps.y, feet.y, FOLLOW_PER_S, dt_s);
     spring_step(&orbit->follow.z, &orbit->follow_mps.z, feet.z, FOLLOW_UP_PER_S, dt_s);
     orbit->distance_m = lerpf(orbit->wanted_m, orbit->distance_m, expf(-ZOOM_PER_S * dt_s));
-    turn(orbit, turn_rad);
 }
 
-/* the angle stays within half a turn, and the one of the step before goes along with it */
-static void turn(Orbit *orbit, Vec2 by_rad) {
-    orbit->prev_pitch_rad = orbit->pitch_rad;
-    const float before = orbit->yaw_rad;
-    orbit->yaw_rad = remainderf(before - by_rad.x, TAU_F);
-    orbit->prev_yaw_rad = orbit->yaw_rad + by_rad.x;
-    orbit->pitch_rad = clampf(orbit->pitch_rad + by_rad.y, PITCH_MIN_RAD, PITCH_MAX_RAD);
+static float pitch_at(float distance_m) {
+    const float share = clampf((distance_m - CLOSE_M) / (USUAL_M - CLOSE_M), 0, 1);
+    return lerpf(CLOSE_PITCH_RAD, USUAL_PITCH_RAD, share);
 }
 
 void orbit_move_in(Orbit *orbit, float clicks) {
@@ -68,10 +59,10 @@ void orbit_next_stage(Orbit *orbit) {
 OrbitView orbit_view(const Orbit *orbit, const Terrain *terrain, float alpha) {
     Vec3 target = vec3_lerp(orbit->prev, orbit->follow, alpha);
     target.z += LOOK_HEIGHT_M;
-    const float yaw = lerpf(orbit->prev_yaw_rad, orbit->yaw_rad, alpha);
-    const float pitch = lerpf(orbit->prev_pitch_rad, orbit->pitch_rad, alpha);
-    const Vec3 fwd = { cosf(yaw) * cosf(pitch), sinf(yaw) * cosf(pitch), -sinf(pitch) };
     const float distance_m = lerpf(orbit->prev_distance_m, orbit->distance_m, alpha);
+    const float yaw = orbit->yaw_rad;
+    const float pitch = orbit->held_pitch > 0 ? orbit->held_pitch : pitch_at(distance_m);
+    const Vec3 fwd = { cosf(yaw) * cosf(pitch), sinf(yaw) * cosf(pitch), -sinf(pitch) };
     OrbitView view;
     view.eye = vec3_sub(target, vec3_scale(fwd, distance_m));
     view.eye.z += lift_over_ground(terrain, target, view.eye);

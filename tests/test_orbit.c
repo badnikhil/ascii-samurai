@@ -46,9 +46,7 @@ TEST_F(Hills, camera_never_enters_the_ground_and_always_has_her_in_the_picture) 
         const Vec3 feet =
             feet_at(&fixture->terrain, 20 + 88 * rng_unit(&rng), 20 + 88 * rng_unit(&rng));
         Orbit orbit = orbit_start(feet);
-        orbit.yaw_rad = orbit.prev_yaw_rad = TAU_F * rng_unit(&rng) - PI_F;
-        orbit.pitch_rad = orbit.prev_pitch_rad = 1.7f * rng_unit(&rng) - 0.34f;
-        orbit.distance_m = orbit.prev_distance_m = 1.7f + 14 * rng_unit(&rng);
+        orbit.distance_m = orbit.prev_distance_m = 7 + 33 * rng_unit(&rng);
         const OrbitView view = orbit_view(&orbit, &fixture->terrain, 1);
         CHECK(view.eye.z > terrain_height(&fixture->terrain, view.eye.x, view.eye.y) + CLEAR_M);
         const Mat4 to_screen = orbit_matrix(&view, (Vec3){ 0, 0, 0 }, ASPECT);
@@ -57,46 +55,43 @@ TEST_F(Hills, camera_never_enters_the_ground_and_always_has_her_in_the_picture) 
     }
 }
 
-TEST_F(Hills, she_stands_left_of_the_middle_at_half_the_height_of_the_picture) {
+TEST_F(Hills, she_stands_in_the_middle_small_at_first_and_large_after_the_zoom_key) {
     const Vec3 feet = feet_at(&fixture->terrain, 10, 10); /* level ground */
-    const Orbit orbit = orbit_start(feet);
-    const OrbitView view = orbit_view(&orbit, &fixture->terrain, 1);
-    const Mat4 to_screen = orbit_matrix(&view, (Vec3){ 0, 0, 0 }, ASPECT);
-    const Vec3 bottom = on_screen(&to_screen, feet);
-    const Vec3 top = on_screen(&to_screen, vec3_add(feet, (Vec3){ 0, 0, 1.65f }));
-    CHECK(top.x < -0.1f);
-    CHECK((top.y - bottom.y) / 2 > 0.45f && (top.y - bottom.y) / 2 < 0.55f);
-}
-
-TEST_F(Hills, moving_ahead_goes_where_the_camera_looks) {
-    Orbit orbit = orbit_start(feet_at(&fixture->terrain, 10, 10));
-    for (int32_t i = 0; i < 16; i++) {
-        orbit_step(&orbit, orbit.follow, (Vec2){ TAU_F / 16, 0 }, SIM_DT_S);
+    const float least[ORBIT_DISTANCES] = { 1 / 7.0f, 0.33f }, most[] = { 1 / 5.0f, 0.55f };
+    Orbit orbit = orbit_start(feet);
+    for (int32_t stage = 0; stage < ORBIT_DISTANCES; stage++) {
         const OrbitView view = orbit_view(&orbit, &fixture->terrain, 1);
-        const Vec2 ahead = orbit_to_ground(&orbit, (Vec2){ 0, 1 });
-        const Vec2 right = orbit_to_ground(&orbit, (Vec2){ 1, 0 });
-        const Vec2 fwd = vec2_norm((Vec2){ view.fwd.x, view.fwd.y });
-        CHECK_NEAR(ahead.x * fwd.x + ahead.y * fwd.y, 1, 1e-4);
-        CHECK_NEAR(right.x * view.right.x + right.y * view.right.y, 1, 1e-4);
+        const Mat4 to_screen = orbit_matrix(&view, (Vec3){ 0, 0, 0 }, ASPECT);
+        const Vec3 bottom = on_screen(&to_screen, feet);
+        const Vec3 top = on_screen(&to_screen, vec3_add(feet, (Vec3){ 0, 0, 1.65f }));
+        CHECK_NEAR(top.x, 0, 0.01);
+        CHECK(fabsf(top.y + bottom.y) < 0.1f);
+        const float share = (top.y - bottom.y) / 2;
+        CHECK(share > least[stage] && share < most[stage]);
+        orbit_next_stage(&orbit);
+        orbit_come_to(&orbit, feet);
     }
 }
 
-TEST_F(Hills, turning_past_half_a_turn_does_not_swing_the_picture_back) {
-    Orbit orbit = orbit_start(feet_at(&fixture->terrain, 10, 10));
-    Vec3 last = orbit_view(&orbit, &fixture->terrain, 1).fwd;
-    for (int32_t i = 0; i < 400; i++) {
-        orbit_step(&orbit, orbit.follow, (Vec2){ 0.05f, 0 }, SIM_DT_S);
-        const Vec3 half = orbit_view(&orbit, &fixture->terrain, 0.5f).fwd;
-        CHECK(vec3_len(vec3_sub(half, last)) < 0.03f);
-        last = orbit_view(&orbit, &fixture->terrain, 1).fwd;
-        CHECK(vec3_len(vec3_sub(half, last)) < 0.03f);
+/* the highest place it can see is below it: neither horizon nor sky */
+TEST(picture_never_reaches_the_horizon) {
+    Terrain level;
+    REQUIRE(terrain_init(&level, POSTS, POSTS));
+    Orbit orbit = orbit_start((Vec3){ 64, 64, 0 });
+    for (int32_t clicks = -30; clicks <= 30; clicks++) {
+        orbit = orbit_start((Vec3){ 64, 64, 0 });
+        orbit_move_in(&orbit, (float)clicks);
+        orbit_come_to(&orbit, orbit.follow);
+        const OrbitView view = orbit_view(&orbit, &level, 1);
+        CHECK(view.fwd.z + ORBIT_HALF_VIEW * view.up.z < -0.3f);
     }
+    terrain_shutdown(&level);
 }
 
 TEST(camera_catches_up_with_her_and_the_wheel_stops_at_both_ends) {
     Orbit orbit = orbit_start((Vec3){ 0, 0, 0 });
     for (int32_t i = 0; i < 2 * SIM_HZ; i++) {
-        orbit_step(&orbit, (Vec3){ 3, 0, 1 }, (Vec2){ 0, 0 }, SIM_DT_S);
+        orbit_step(&orbit, (Vec3){ 3, 0, 1 }, SIM_DT_S);
     }
     CHECK_NEAR(orbit.follow.x, 3, 1e-3);
     CHECK_NEAR(orbit.follow.z, 1, 1e-2);

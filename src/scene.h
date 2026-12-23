@@ -33,8 +33,9 @@ typedef struct {
     Eye eye;        /* adapts to the light, like the camera follows the marker */
     int32_t marker; /* entity index */
     ViewKind view;
-    int32_t zoom; /* index into the zoom factors */
-    bool map;     /* the whole ground from above instead of the view around her */
+    int32_t zoom;          /* index into the zoom factors */
+    uint32_t debug_layers; /* the SceneDef's, and whatever else is asked for */
+    bool map;              /* the whole ground from above instead of the view around her */
     float base_cells_per_metre;
     Orbit orbit; /* the camera of the world view */
 } Scene;

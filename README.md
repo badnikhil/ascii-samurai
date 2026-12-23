@@ -53,8 +53,7 @@ screen, and S is towards you. In the 3D view W is away from the camera, whicheve
 | C | left shoulder | crouch while held (no use yet) | `crouch` |
 | X | left stick click | sit (no use yet) | `sit` |
 | V | Back | switch view: top-down / side / 3D | `view` |
-| Mouse, or Q and R | | 3D view: turn the camera round her | `look_left` `look_right` |
-| Mouse wheel | | 3D view: nearer, farther (Z has three distances) | |
+| Mouse wheel | | 3D view: nearer, farther; Z changes between the usual distance and a close one | |
 | Z | right stick click | zoom, cycling the zoom from the settings (20 m across by default) -> twice as wide -> twice as close -> back | `zoom` |
 | M | | map: the whole island from above, and back; a height line every 10 m; a red mark with a blinking frame shows where she is; always in the light of noon | `map` |
 | F1 | | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) | `debug_hud` |
@@ -117,9 +116,10 @@ on the screen at any display rate. The camera is no part of the simulation.
 
 ## The 3D view
 
-The third view (V, or `--view world`) shows the same world in perspective. Everything in it is made of characters
-that lie on real surfaces: they turn away at the edge of a sleeve, move with the cloth and are picked by the light
-that falls on them. Sun and moon throw shadows, grass included.
+The third view (V, or `--view world`) looks down on the same world from high above, always the same way, and glides
+after her; W is up on the screen. Everything in it is made of characters on black: those of the ground stand in level
+rows, those of her clothes lie on the cloth and move with it, and the light picks each of them. `--scene lane` is a
+corner of a village by night, made for this view.
 
 | Option | Meaning |
 |---|---|
@@ -146,10 +146,22 @@ J draws her katana and cuts with it in one motion, level from her left to her ri
 further press gives the next cut: down across the body with half a step forward, then up again. While she runs J is
 a rising cut that does not slow her. K flicks the blood off the blade and slides it slowly back into the sheath. The
 hips turn first, then the shoulders, the arms and the blade; the tip reaches some 23 m/s against her body and leaves an arc
-of light. Nothing is cut by it yet. The full panel (F1) shows the fastest the tip was in the last cut.
+of light. The full panel (F1) shows the fastest the tip was in the last cut.
+
+The blade meets solid things. A cut into a thick post goes in as deep as its energy pays for and sticks there; she
+pulls it free after 0.4 s, or at once when she walks away. Stone throws the blade back into her arms, and a loose stone
+flies off with what the blade loses. Too close to what she cuts at she steps back for the cut, and she holds the point
+over what stands before her. Cut things do not fall yet, and grass is not cut yet.
+
+    ./game --scene slash --debug              # F5 to F8: a post, a rock, stones on a wall, grass; key 1 tosses a stone
+                                              # (J right after it), 2 throws one at her, 3 lays the row again
+
+With `--debug` every scene shows for half a second where the blade cut, each step in another colour than the one before,
+and a red cross where it struck something.
 
 `src/hero_sword_moves.c` is the table of the moves, `src/hero_sword.c` plays it, `src/hero_sword_hold.c` puts the
-sword in the world and her hands on it, and `src/hero_sword_draw.c` draws the sword and the arc.
+sword in the world and her hands on it, and `src/hero_sword_draw.c` draws the sword and the arc. `src/blade_strike.c`
+is the blow against solid things, and `src/cut.h` what the blade swept over in a step, for whatever is cut by it.
 
 `./game --scene hero` is level ground at noon in a wind to watch her on (with `--debug`, keys 1 to 4 change the wind),
 `./game --scene bones` the same with her skeleton instead of her body, the left arm and leg in red. Z twice shows her

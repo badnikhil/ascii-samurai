@@ -27,6 +27,7 @@
     SCENE(pins) \
     /*  7 hero body */ \
     SCENE(hero) \
+    SCENE(slash) \
     SCENE(bones) \
     /*  8 vegetation */ \
     SCENE(meadow) \

@@ -337,6 +337,9 @@ static bool app_init(App *app) {
     if (!scene_init(&app->scene, &scene_config)) {
         goto fail;
     }
+    if (app->args.debug) {
+        app->scene.debug_layers |= DEBUG_LAYER_SWEEPS;
+    }
     scene_set_look_ahead(&app->scene, s->look_ahead_pct);
     sim_set_hero_pace(&app->scene.sim, s->hero_pace);
     if (app->args.start_day) { /* wins over the day and hour of the scene */
@@ -577,8 +580,8 @@ static void hold_orbit(App *app, int32_t frame) {
         return;
     }
     const float turned_deg = a->turn_deg_per_s * (float)frame * SIM_DT_S;
-    orbit->yaw_rad = orbit->prev_yaw_rad = remainderf((a->yaw_deg + turned_deg) * DEG, TAU_F);
-    orbit->pitch_rad = orbit->prev_pitch_rad = a->pitch_deg * DEG;
+    orbit->yaw_rad = remainderf((a->yaw_deg + turned_deg) * DEG, TAU_F);
+    orbit->held_pitch = a->pitch_deg * DEG;
     orbit->distance_m = orbit->prev_distance_m = orbit->wanted_m = a->distance_m;
 }
 
@@ -642,7 +645,6 @@ static void window_frame(App *app, double elapsed_s) {
     platform_poll(app->input);
     int32_t steps = ui_frame(&app->ui, app->input, &app->scene, elapsed_s);
     platform_set_fullscreen(app->ui.settings.fullscreen);
-    platform_grab_mouse(scene_is_world_view(&app->scene) && app->ui.menu.screen == MENU_CLOSED);
     app_run_steps(app, steps);
     app_draw(app, timestep_alpha(&app->ui.clock));
     int32_t w, h;
@@ -669,7 +671,7 @@ static void usage(FILE *out) {
         out,
         "usage: game [--scene NAME] [--windowed] [--hud off|compact|full]\n"
         "            [--view topdown|side|world] [--seed N]\n"
-        "            [--debug]   the F1 panel, and the debug keys work\n"
+        "            [--debug]   the F1 panel, the debug keys work, cuts leave their sweep\n"
         "            [--headless --frames N --dump <frame>:<still.ppm> ...]\n"
         "            [--menu main|settings]   start with the pause menu open (for stills)\n"
         "            [--start DAY:HOUR]   the world begins on day 1..365 at that hour: 186:23.5\n"

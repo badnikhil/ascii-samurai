@@ -53,7 +53,6 @@ typedef enum {
     PROGRAM_THINGS,
     PROGRAM_LAND,
     PROGRAM_SEA,
-    PROGRAM_SKY,
     PROGRAM_GRASS,
     PROGRAM_SEEDS,
     PROGRAM_GLOW,
@@ -61,9 +60,9 @@ typedef enum {
     PROGRAM_OVERLAY,
     PROGRAM_COUNT
 } ProgramId;
-static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh", "letters", "things", "land",
-                                                     "sea",  "sky",     "grass",  "seeds",
-                                                     "glow", "develop", "overlay" };
+static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",    "letters", "things", "land",
+                                                     "sea",     "grass",   "seeds",  "glow",
+                                                     "develop", "overlay" };
 
 typedef struct {
     int32_t samples;    /* per pixel */
@@ -685,12 +684,12 @@ static void draw_things(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 
 }
 
 static void draw_letters(const LookScene *look, const MeshBuffers *buffers, const SolidMesh *mesh) {
-    static const uint32_t SHEETS[3] = { LOOK_DEEP, LOOK_LETTERS, LOOK_LIGHTS };
+    static const uint32_t SHEETS[2] = { LOOK_LETTERS, LOOK_LIGHTS };
     use(PROGRAM_LETTERS, PASS_PICTURE);
     glBindVertexArray(buffers->letter_vao);
-    for (int32_t sheet = 1; sheet < 3; sheet++) {
+    for (int32_t sheet = 0; sheet < 2; sheet++) {
         if (!is_off(look, SHEETS[sheet])) {
-            glUniform1i(place_of(PROGRAM_LETTERS, "uSheet"), sheet - 1);
+            glUniform1i(place_of(PROGRAM_LETTERS, "uSheet"), sheet);
             glDrawArraysInstanced(GL_TRIANGLES, 0, VERTICES_PER_LETTER, mesh->letter_count);
         }
     }

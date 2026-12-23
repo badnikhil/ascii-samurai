@@ -55,6 +55,6 @@ void main() {
     int glyph = int[](14, 13, 13, 94, 94, 29, 94, 29, 79, 47)[int(level * 9.0)];
     float ink = ink_at(float(glyph), vec2(at.x, 1.0 - at.y)) * smoothstep(0.02, 0.10, level);
     float flat_ = smoothstep(0.30, 0.05, -way.z) * 0.6;
-    outColour = vec4(haze(mix(seen * (0.34 - 0.22 * foam), seen * (0.9 + level), mix(ink, 0.4, flat_)), vPos), 1.0);
+    outColour = vec4(mix(seen * (0.34 - 0.22 * foam), seen * (0.9 + level), mix(ink, 0.4, flat_)), 1.0);
 }
 #endif

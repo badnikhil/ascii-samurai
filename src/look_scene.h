@@ -82,7 +82,7 @@ typedef struct LookScene {
     void (*dressed_by)(LookSet *set);
     const Terrain *terrain;
     LookGrass grass;
-    LookTile *tiles, *tiles_found; /* owned; the nearest first, and as they were found */
+    LookTile *tiles; /* owned */
     int32_t tile_count;
     Vec4 spheres[LOOK_SPHERES]; /* what darkens the ground it stands on; w: radius */
     int32_t sphere_count;

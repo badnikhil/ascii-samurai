@@ -179,12 +179,6 @@ void platform_swap(void) {
 }
 
 /* a switch that fails is reported once and not tried again every frame */
-void platform_grab_mouse(bool want) {
-    if (want != (SDL_GetRelativeMouseMode() == SDL_TRUE)) {
-        SDL_SetRelativeMouseMode(want ? SDL_TRUE : SDL_FALSE);
-    }
-}
-
 void platform_set_fullscreen(bool want) {
     if (want == fullscreen) {
         return;
@@ -263,11 +257,6 @@ static void feed_event(InputState *input, const SDL_Event *e) {
         input_key_down(input, key_of_pad_button(e->cbutton.button));
         break;
     case SDL_CONTROLLERBUTTONUP: input_key_up(input, key_of_pad_button(e->cbutton.button)); break;
-    case SDL_MOUSEMOTION:
-        if (SDL_GetRelativeMouseMode()) {
-            input_mouse(input, (Vec2){ (float)e->motion.xrel, (float)e->motion.yrel });
-        }
-        break;
     case SDL_MOUSEWHEEL: input_wheel(input, (float)e->wheel.y); break;
     case SDL_CONTROLLERAXISMOTION: feed_pad_axis(input, &e->caxis); break;
     case SDL_CONTROLLERDEVICEADDED: open_pad(e->cdevice.which); break;
