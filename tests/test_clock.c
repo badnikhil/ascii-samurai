@@ -11,7 +11,6 @@
 #define MINUTE_PER_STEP_TIME_SCALE 3600.0f
 #define MINUTES_PER_YEAR (CLOCK_DAYS_PER_YEAR * 24 * 60)
 #define YEAR_S (CLOCK_DAYS_PER_YEAR * CLOCK_DAY_S)
-#define DAYS_FROM_WINTER_SOLSTICE_TO_NEW_YEAR 10.0 /* the offset in the declination formula */
 #define SEASONS_PER_YEAR 4
 #define REAL_TIME_SCALE 1.0f
 #define REAL_TIME_STEPS_PER_DAY (86400 * SIM_HZ)
@@ -25,7 +24,7 @@ static int32_t test_last_second_of_the_day_carries_into_the_next_day(void);
 static int32_t test_last_second_of_the_year_carries_into_the_next_year(void);
 static int32_t test_a_year_of_minute_steps_returns_to_the_same_date(void);
 static int32_t test_real_time_scale_keeps_a_day_within_microseconds(void);
-static int32_t test_seasons_begin_on_the_days_the_sun_turns(void);
+static int32_t test_seasons_begin_on_the_equinox_and_solstice_dates(void);
 static int32_t test_a_year_passes_through_four_seasons_in_order(void);
 static int32_t test_winter_and_the_calendar_step_carry_across_the_new_year(void);
 static int32_t test_zero_time_scale_freezes_the_calendar(void);
@@ -36,6 +35,7 @@ static int32_t test_hour_stays_below_24(void);
 static int32_t test_time_of_day_splits_hours_minutes_seconds(void);
 static int32_t test_clock_hash_sees_every_field(void);
 static void step_n(SimClock *clock, int32_t steps);
+static int32_t day_of_year_of(int32_t month, int32_t day_of_month);
 
 int32_t test_clock_run(void) {
     return test_clock_starts_at_six_on_the_solstice() +
@@ -46,7 +46,7 @@ int32_t test_clock_run(void) {
            test_last_second_of_the_year_carries_into_the_next_year() +
            test_a_year_of_minute_steps_returns_to_the_same_date() +
            test_real_time_scale_keeps_a_day_within_microseconds() +
-           test_seasons_begin_on_the_days_the_sun_turns() +
+           test_seasons_begin_on_the_equinox_and_solstice_dates() +
            test_a_year_passes_through_four_seasons_in_order() +
            test_winter_and_the_calendar_step_carry_across_the_new_year() +
            test_zero_time_scale_freezes_the_calendar() + test_time_scale_is_clamped_to_its_range() +
@@ -155,12 +155,12 @@ static int32_t test_real_time_scale_keeps_a_day_within_microseconds(void) {
     return failures;
 }
 
-/* the table must agree with the sun: quarter k of the declination's year starts at
- * k * 365 / 4 days after the winter solstice, which is 10 days before day 0 */
-static int32_t test_seasons_begin_on_the_days_the_sun_turns(void) {
+static int32_t test_seasons_begin_on_the_equinox_and_solstice_dates(void) {
     int32_t failures = 0;
     const int32_t first_day[SEASONS_PER_YEAR] = { CLOCK_SPRING_FIRST_DAY, CLOCK_SUMMER_FIRST_DAY,
                                                   CLOCK_AUTUMN_FIRST_DAY, CLOCK_WINTER_FIRST_DAY };
+    const int32_t month[SEASONS_PER_YEAR] = { 3, 6, 9, 12 },
+                  day[SEASONS_PER_YEAR] = { 20, 21, 23, 21 };
     const Season begins[SEASONS_PER_YEAR] = { SEASON_SPRING, SEASON_SUMMER, SEASON_AUTUMN,
                                               SEASON_WINTER };
     const Season ends[SEASONS_PER_YEAR] = { SEASON_WINTER, SEASON_SPRING, SEASON_SUMMER,
@@ -168,9 +168,8 @@ static int32_t test_seasons_begin_on_the_days_the_sun_turns(void) {
     SimClock clock;
     clock_init(&clock);
     for (int32_t k = 0; k < SEASONS_PER_YEAR; k++) {
-        double turn_day =
-            (k + 1) * CLOCK_DAYS_PER_YEAR / 4.0 - DAYS_FROM_WINTER_SOLSTICE_TO_NEW_YEAR;
-        CHECK(first_day[k] == (int32_t)floor(turn_day), "a season begins on the day the sun turns");
+        CHECK(first_day[k] == day_of_year_of(month[k], day[k]),
+              "seasons begin on 20 March, 21 June, 23 September and 21 December");
         clock_set_calendar(&clock, first_day[k], 0);
         CHECK(clock_season(&clock) == begins[k], "the season has begun at 00:00 of its first day");
         clock_set_calendar(&clock, first_day[k] - 1, LAST_SECOND_OF_DAY_S);
@@ -201,9 +200,9 @@ static int32_t test_a_year_passes_through_four_seasons_in_order(void) {
           "from the start: summer, autumn, winter, spring and summer again");
     CHECK(clock.year == CLOCK_START_YEAR + 1 && clock_season(&clock) == SEASON_SUMMER,
           "365 days later it is the first day of summer of the next year");
-    CHECK(days_in[SEASON_SPRING] == 91 && days_in[SEASON_SUMMER] == 91 &&
-              days_in[SEASON_AUTUMN] == 92 && days_in[SEASON_WINTER] == 91,
-          "the seasons last 91, 91, 92 and 91 days");
+    CHECK(days_in[SEASON_SPRING] == 93 && days_in[SEASON_SUMMER] == 94 &&
+              days_in[SEASON_AUTUMN] == 89 && days_in[SEASON_WINTER] == 89,
+          "spring, summer, autumn and winter last 93, 94, 89 and 89 days");
     return failures;
 }
 
@@ -329,4 +328,14 @@ static void step_n(SimClock *clock, int32_t steps) {
     for (int32_t i = 0; i < steps; i++) {
         clock_step(clock);
     }
+}
+
+/* in the 365-day year: 1 January is day 1 */
+static int32_t day_of_year_of(int32_t month, int32_t day_of_month) {
+    static const int32_t DAYS_IN_MONTH[12] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+    int32_t day = day_of_month;
+    for (int32_t m = 1; m < month; m++) {
+        day += DAYS_IN_MONTH[m - 1];
+    }
+    return day;
 }

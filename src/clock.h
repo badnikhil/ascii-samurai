@@ -19,11 +19,11 @@
 #define CLOCK_START_DAY_OF_YEAR 172 /* the summer solstice */
 #define CLOCK_START_DAY_S 21600.0   /* 06:00 */
 #define CLOCK_START_YEAR 1
-/* The day on which each season begins: the day that holds the equinox or solstice of the sun's
- * declination, -23.44 deg * cos(2 pi (day + 10) / 365), at days 81.25, 172.5, 263.75 and 355. */
-#define CLOCK_SPRING_FIRST_DAY 81
+/* The day each season begins: the equinoxes and solstices of a year whose June solstice is day
+ * 172, on their usual dates (20 March, 21 June, 23 September, 21 December). */
+#define CLOCK_SPRING_FIRST_DAY 79
 #define CLOCK_SUMMER_FIRST_DAY 172
-#define CLOCK_AUTUMN_FIRST_DAY 263
+#define CLOCK_AUTUMN_FIRST_DAY 266
 #define CLOCK_WINTER_FIRST_DAY 355
 #define CLOCK_TIME_SCALE_DEFAULT 60.0f  /* one game day = 24 real minutes */
 #define CLOCK_TIME_SCALE_MAX 5184000.0f /* CLOCK_DAY_S * SIM_HZ: one game day per step */
