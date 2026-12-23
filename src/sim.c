@@ -9,24 +9,28 @@
 
 static void hero_apply_input(World *world, int32_t hero_entity, const Input *in);
 
+bool sim_init(Sim *sim, const SimConfig *config) {
+    return sim_init_with_terrain(sim, config, SIM_TERRAIN_POSTS_X, SIM_TERRAIN_POSTS_Y);
+}
+
 /* Zeroed first, so that a system whose init fails can leave through sim_shutdown while the
  * systems after it are still untouched. */
-bool sim_init(Sim *sim, uint32_t seed) {
+bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, int32_t posts_y) {
     memset(sim, 0, sizeof *sim);
-    sim->seed = seed;
-    sim->hero_entity = SIM_NO_HERO;
-    clock_init(&sim->clock);
-    if (!terrain_init(&sim->terrain, SIM_TERRAIN_POSTS_X, SIM_TERRAIN_POSTS_Y)) {
+    sim->seed = config->seed;
+    if (!terrain_init(&sim->terrain, posts_x, posts_y)) {
         goto fail;
     }
-    world_init(&sim->world, &sim->terrain, seed);
+    clock_init(&sim->clock);
+    sim->hero_entity = SIM_NO_HERO;
+    world_init(&sim->world, &sim->terrain, config->seed);
     return true;
 fail:
     sim_shutdown(sim);
     return false;
 }
 
-/* Reverse init order, then zeroed: a second shutdown finds nothing to free. */
+/* The init order backwards, then zeroed: a second shutdown finds nothing to free. */
 void sim_shutdown(Sim *sim) {
     terrain_shutdown(&sim->terrain);
     memset(sim, 0, sizeof *sim);
@@ -38,26 +42,20 @@ void sim_set_hero(Sim *sim, int32_t entity) {
 }
 
 /* The order is the contract between systems: a system reads what ran earlier in the same step,
- * or the previous step's values of what runs later. The slots, in order; a system's line goes in
- * its slot:
- *    1 clock and calendar    2 sky            3 atmosphere, clouds    4 wind field
- *    5 agents decide         6 bodies         7 hero body             8 vegetation
- *    9 precipitation        10 water         11 ground               12 fire
- *   13 objects              14 particles     15 light sources
- * Camera follow (16) is view state: the caller steps it after sim_step. */
+ * or the previous step's values of what runs later. Camera follow comes after slot 15 but is
+ * view state: the caller steps it after sim_step. */
 void sim_step(Sim *sim, const Input *in) {
-    clock_step(&sim->clock);                             /*  1 */
-    hero_apply_input(&sim->world, sim->hero_entity, in); /*  5 */
-    world_step(&sim->world, SIM_DT_S);                   /*  6 */
+    clock_step(&sim->clock);
+    hero_apply_input(&sim->world, sim->hero_entity, in);
+    world_step(&sim->world, SIM_DT_S);
 }
 
-/* One entry per system, in step order. */
 uint32_t sim_hash(const Sim *sim) {
     const uint32_t parts[] = {
         sim->seed,
-        (uint32_t)sim->hero_entity,
-        clock_hash(&sim->clock),
         terrain_hash(&sim->terrain),
+        clock_hash(&sim->clock),
+        (uint32_t)sim->hero_entity,
         world_hash(&sim->world),
     };
     return fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts);
@@ -73,6 +71,10 @@ uint32_t sim_step_count(const Sim *sim) {
 
 double sim_time_s(const Sim *sim) {
     return (double)sim->clock.step / SIM_HZ;
+}
+
+const SimClock *sim_clock(const Sim *sim) {
+    return &sim->clock;
 }
 
 static void hero_apply_input(World *world, int32_t hero_entity, const Input *in) {

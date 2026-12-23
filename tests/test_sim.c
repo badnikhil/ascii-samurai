@@ -24,6 +24,9 @@
 #define ZOOM_KEY_EVERY_STEPS 59 /* 11 presses in 600 steps: the run ends two zoom steps in */
 #define VIEW_COLS 40
 #define VIEW_ROWS 20
+#define SMALL_POSTS 16 /* a 15 m square: enough ground for a body at (10, 10) */
+
+static const SimConfig TEST_CONFIG = { .seed = TEST_SEED };
 
 static int32_t test_new_sim_is_empty_at_step_zero(void);
 static int32_t test_step_advances_time_by_one_fixed_step(void);
@@ -36,7 +39,11 @@ static int32_t test_sim_hash_repeats_for_the_same_seed_and_script(void);
 static int32_t test_sim_hash_differs_by_seed(void);
 static int32_t test_sim_hash_differs_after_one_different_input(void);
 static int32_t test_sim_hash_is_the_same_in_both_views_and_zooms(void);
+static int32_t test_sim_hash_sees_a_change_in_every_part(void);
+static int32_t test_each_seeded_system_hashes_apart_for_two_seeds(void);
+static int32_t test_failed_init_leaves_a_zeroed_sim(void);
 static int32_t test_shutdown_leaves_no_state(void);
+static bool hash_moved(const Sim *sim, uint32_t *last_hash);
 static int32_t add_hero_on_flat_ground(Sim *sim);
 static void step_n(Sim *sim, const Input *in, int32_t steps);
 static uint32_t sim_hash_after_script(uint32_t seed, int32_t run_at_step);
@@ -51,13 +58,16 @@ int32_t test_sim_run(void) {
            test_scripted_hero_ends_where_the_script_leads() +
            test_sim_hash_repeats_for_the_same_seed_and_script() + test_sim_hash_differs_by_seed() +
            test_sim_hash_differs_after_one_different_input() +
-           test_sim_hash_is_the_same_in_both_views_and_zooms() + test_shutdown_leaves_no_state();
+           test_sim_hash_is_the_same_in_both_views_and_zooms() +
+           test_sim_hash_sees_a_change_in_every_part() +
+           test_each_seeded_system_hashes_apart_for_two_seeds() +
+           test_failed_init_leaves_a_zeroed_sim() + test_shutdown_leaves_no_state();
 }
 
 static int32_t test_new_sim_is_empty_at_step_zero(void) {
     int32_t failures = 0;
     Sim sim;
-    if (!sim_init(&sim, TEST_SEED)) {
+    if (!sim_init(&sim, &TEST_CONFIG)) {
         CHECK(false, "sim_init");
         return failures;
     }
@@ -78,7 +88,7 @@ static int32_t test_new_sim_is_empty_at_step_zero(void) {
 static int32_t test_step_advances_time_by_one_fixed_step(void) {
     int32_t failures = 0;
     Sim sim;
-    if (!sim_init(&sim, TEST_SEED)) {
+    if (!sim_init(&sim, &TEST_CONFIG)) {
         CHECK(false, "sim_init");
         return failures;
     }
@@ -96,7 +106,7 @@ static int32_t test_step_advances_time_by_one_fixed_step(void) {
 static int32_t test_hero_walks_and_runs_at_the_input_speed(void) {
     int32_t failures = 0;
     Sim sim;
-    if (!sim_init(&sim, TEST_SEED)) {
+    if (!sim_init(&sim, &TEST_CONFIG)) {
         CHECK(false, "sim_init");
         return failures;
     }
@@ -118,7 +128,7 @@ static int32_t test_hero_walks_and_runs_at_the_input_speed(void) {
 static int32_t test_jump_key_lifts_the_hero(void) {
     int32_t failures = 0;
     Sim sim;
-    if (!sim_init(&sim, TEST_SEED)) {
+    if (!sim_init(&sim, &TEST_CONFIG)) {
         CHECK(false, "sim_init");
         return failures;
     }
@@ -137,7 +147,7 @@ static int32_t test_jump_key_lifts_the_hero(void) {
 static int32_t test_input_moves_nothing_without_a_hero(void) {
     int32_t failures = 0;
     Sim sim;
-    if (!sim_init(&sim, TEST_SEED)) {
+    if (!sim_init(&sim, &TEST_CONFIG)) {
         CHECK(false, "sim_init");
         return failures;
     }
@@ -157,7 +167,7 @@ static int32_t test_input_moves_nothing_without_a_hero(void) {
 static int32_t test_set_hero_refuses_an_index_that_is_no_entity(void) {
     int32_t failures = 0;
     Sim sim;
-    if (!sim_init(&sim, TEST_SEED)) {
+    if (!sim_init(&sim, &TEST_CONFIG)) {
         CHECK(false, "sim_init");
         return failures;
     }
@@ -177,7 +187,7 @@ static int32_t test_set_hero_refuses_an_index_that_is_no_entity(void) {
 static int32_t test_scripted_hero_ends_where_the_script_leads(void) {
     int32_t failures = 0;
     Scene scene;
-    if (!scene_init(&scene, TEST_SEED, VIEW_TOPDOWN, 8.0f)) {
+    if (!scene_init(&scene, &TEST_CONFIG, VIEW_TOPDOWN, 8.0f)) {
         CHECK(false, "scene_init");
         return failures;
     }
@@ -235,10 +245,68 @@ static int32_t test_sim_hash_is_the_same_in_both_views_and_zooms(void) {
     return failures;
 }
 
+/* one change per entry of sim_hash: a system left out of the hash fails its line here */
+static int32_t test_sim_hash_sees_a_change_in_every_part(void) {
+    int32_t failures = 0;
+    Sim sim;
+    if (!sim_init_with_terrain(&sim, &TEST_CONFIG, SMALL_POSTS, SMALL_POSTS)) {
+        CHECK(false, "sim_init_with_terrain");
+        return failures;
+    }
+    int32_t hero = add_hero_on_flat_ground(&sim);
+    uint32_t hash = sim_hash(&sim);
+    sim.seed++;
+    CHECK(hash_moved(&sim, &hash), "sim_hash sees the seed");
+    sim.terrain.height[0] += 1.0f;
+    CHECK(hash_moved(&sim, &hash), "sim_hash sees the terrain");
+    sim.clock.day_s += 1.0;
+    CHECK(hash_moved(&sim, &hash), "sim_hash sees the clock");
+    sim.hero_entity = SIM_NO_HERO;
+    CHECK(hash_moved(&sim, &hash), "sim_hash sees which entity is the hero");
+    sim.world.ents[hero].pos.x += 1.0f;
+    CHECK(hash_moved(&sim, &hash), "sim_hash sees the bodies");
+    sim_shutdown(&sim);
+    return failures;
+}
+
+/* sim_hash holds the raw seed, so it cannot show that a system uses its seed: its own hash can */
+static int32_t test_each_seeded_system_hashes_apart_for_two_seeds(void) {
+    int32_t failures = 0;
+    Sim a, b;
+    bool made =
+        sim_init_with_terrain(&a, &(SimConfig){ .seed = TEST_SEED }, SMALL_POSTS, SMALL_POSTS);
+    made =
+        sim_init_with_terrain(&b, &(SimConfig){ .seed = OTHER_SEED }, SMALL_POSTS, SMALL_POSTS) &&
+        made;
+    if (made) {
+        CHECK(world_hash(&a.world) != world_hash(&b.world), "the world takes the sim's seed");
+        CHECK(terrain_hash(&a.terrain) == terrain_hash(&b.terrain) &&
+                  clock_hash(&a.clock) == clock_hash(&b.clock),
+              "the unseeded systems are the same for both seeds");
+    } else {
+        CHECK(false, "sim_init_with_terrain");
+    }
+    sim_shutdown(&a);
+    sim_shutdown(&b);
+    return failures;
+}
+
+/* prints terrain_init's refusal on stderr: that line in the test output is expected */
+static int32_t test_failed_init_leaves_a_zeroed_sim(void) {
+    int32_t failures = 0;
+    Sim sim;
+    bool made = sim_init_with_terrain(&sim, &TEST_CONFIG, SMALL_POSTS, 1);
+    CHECK(!made, "a sim on ground one post deep is refused");
+    CHECK(sim_seed(&sim) == 0 && sim.terrain.height == NULL && sim.clock.day_of_year == 0,
+          "a failed init leaves the sim zeroed, holding nothing");
+    sim_shutdown(&sim); /* and shutting it down is harmless */
+    return failures;
+}
+
 static int32_t test_shutdown_leaves_no_state(void) {
     int32_t failures = 0;
     Sim sim;
-    if (!sim_init(&sim, TEST_SEED)) {
+    if (!sim_init(&sim, &TEST_CONFIG)) {
         CHECK(false, "sim_init");
         return failures;
     }
@@ -266,7 +334,7 @@ static void step_n(Sim *sim, const Input *in, int32_t steps) {
 /* run_at_step: the one step on which the hero runs whatever the script says; -1 for never */
 static uint32_t sim_hash_after_script(uint32_t seed, int32_t run_at_step) {
     Sim sim;
-    if (!sim_init(&sim, seed)) {
+    if (!sim_init(&sim, &(SimConfig){ .seed = seed })) {
         return 0;
     }
     add_hero_on_flat_ground(&sim);
@@ -285,7 +353,7 @@ static uint32_t sim_hash_after_script(uint32_t seed, int32_t run_at_step) {
 static uint32_t scene_sim_hash_after_script(ViewKind view, int32_t zoom_key_every_steps,
                                             ViewOut *draw_into) {
     Scene scene;
-    if (!scene_init(&scene, TEST_SEED, view, 8.0f)) {
+    if (!scene_init(&scene, &TEST_CONFIG, view, 8.0f)) {
         return 0;
     }
     Input in = { 0 };
@@ -300,4 +368,11 @@ static uint32_t scene_sim_hash_after_script(ViewKind view, int32_t zoom_key_ever
     uint32_t hash = sim_hash(&scene.sim);
     scene_shutdown(&scene);
     return hash;
+}
+
+static bool hash_moved(const Sim *sim, uint32_t *last_hash) {
+    uint32_t hash = sim_hash(sim);
+    bool moved = hash != *last_hash;
+    *last_hash = hash;
+    return moved;
 }

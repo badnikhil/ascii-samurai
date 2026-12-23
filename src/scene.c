@@ -16,8 +16,8 @@ static const Vec2 SCRIPT_DIRECTION[4] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1
 
 static void apply_view_keys(Scene *s, const Input *in);
 
-bool scene_init(Scene *s, uint32_t seed, ViewKind view, float cells_per_metre) {
-    if (!sim_init(&s->sim, seed)) {
+bool scene_init(Scene *s, const SimConfig *config, ViewKind view, float cells_per_metre) {
+    if (!sim_init(&s->sim, config)) {
         return false;
     }
     terrain_add_hill(&s->sim.terrain, HILL_CENTRE_M, HILL_HEIGHT_M, HILL_RADIUS_M);

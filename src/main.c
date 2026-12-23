@@ -167,7 +167,8 @@ static bool app_init(App *app) {
         goto fail;
     }
     hud_stats_init(&app->stats);
-    if (!scene_init(&app->scene, s->seed, s->view, s->cells_per_metre)) {
+    SimConfig sim_config = { .seed = s->seed };
+    if (!scene_init(&app->scene, &sim_config, s->view, s->cells_per_metre)) {
         goto fail;
     }
     return true;
@@ -305,11 +306,12 @@ static int run_headless(App *app) {
 
 /* the same seed and frame count print the same line in either view: the sim knows no view */
 static void print_sim_summary(const Sim *sim) {
-    ClockTime time = clock_time_of_day(&sim->clock);
+    const SimClock *clock = sim_clock(sim);
+    ClockTime time = clock_time_of_day(clock);
     printf("sim: seed %u, step %u, %.2f s simulated, clock %02d:%02d:%02d day %d year %d, "
            "sim hash %08x\n",
            sim_seed(sim), sim_step_count(sim), sim_time_s(sim), time.hour, time.minute, time.second,
-           sim->clock.day_of_year, sim->clock.year, sim_hash(sim));
+           clock->day_of_year, clock->year, sim_hash(sim));
 }
 
 static int run_window(App *app) {

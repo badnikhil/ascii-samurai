@@ -7,7 +7,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "grid.h"
+#include "must_check.h"
 #include "platform.h"
 #include "sim.h"
 #include "view.h"
@@ -24,7 +24,7 @@ typedef struct {
     float base_cells_per_metre;
 } Scene;
 
-MUST_CHECK bool scene_init(Scene *s, uint32_t seed, ViewKind view, float cells_per_metre);
+MUST_CHECK bool scene_init(Scene *s, const SimConfig *config, ViewKind view, float cells_per_metre);
 void scene_shutdown(Scene *s);
 void scene_step(Scene *s, const Input *in); /* the view and zoom keys, one sim step, the camera */
 void scene_draw(const Scene *s, float alpha, ViewOut *out);

@@ -68,7 +68,8 @@ static Timing timing_of(const double *ms, int32_t n) {
 /* returns the mean sim + draw ms of the default view */
 static double bench_cpu(const Settings *st, ViewOut *out) {
     Scene s;
-    if (!scene_init(&s, st->seed, VIEW_TOPDOWN, st->cells_per_metre)) {
+    SimConfig config = { .seed = st->seed };
+    if (!scene_init(&s, &config, VIEW_TOPDOWN, st->cells_per_metre)) {
         return 0;
     }
     Input in = { 0 };
@@ -108,7 +109,8 @@ static double bench_cpu(const Settings *st, ViewOut *out) {
 /* the sim root by itself: flat ground, no bodies, idle input; and one sim_hash of that state */
 static void bench_sim(uint32_t seed) {
     Sim sim;
-    if (!sim_init(&sim, seed)) {
+    SimConfig config = { .seed = seed };
+    if (!sim_init(&sim, &config)) {
         puts("  sim: skipped (init failed)");
         return;
     }

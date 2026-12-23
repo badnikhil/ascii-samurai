@@ -79,7 +79,7 @@ static int32_t test_scene_is_deterministic(const Settings *st) {
 static int32_t test_zoom_cycles_default_wide_close(void) {
     int32_t failures = 0;
     Scene s;
-    if (!scene_init(&s, 1, VIEW_TOPDOWN, 16)) {
+    if (!scene_init(&s, &(SimConfig){ .seed = 1 }, VIEW_TOPDOWN, 16)) {
         CHECK(false, "scene_init");
         return failures;
     }
@@ -97,7 +97,7 @@ static int32_t test_zoom_cycles_default_wide_close(void) {
 
 static uint32_t scene_hash_after(const Settings *st, ViewKind view, int32_t steps) {
     Scene s;
-    if (!scene_init(&s, st->seed, view, st->cells_per_metre)) {
+    if (!scene_init(&s, &(SimConfig){ .seed = st->seed }, view, st->cells_per_metre)) {
         return 0;
     }
     ViewOut out;

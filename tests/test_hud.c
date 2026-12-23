@@ -179,7 +179,7 @@ static int32_t test_tiny_grid_does_not_overflow(void) {
 static int32_t test_world_hash_unchanged_by_hud(void) {
     int32_t failures = 0;
     Scene scene;
-    if (!scene_init(&scene, 7, VIEW_TOPDOWN, 8)) {
+    if (!scene_init(&scene, &(SimConfig){ .seed = 7 }, VIEW_TOPDOWN, 8)) {
         CHECK(false, "scene_init");
         return failures;
     }
