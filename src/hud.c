@@ -338,7 +338,7 @@ static void text_right(Grid *g, int32_t end_col, int32_t row, const char *text, 
 
 /* three figures from a noon of 100000 to a night of 0.001 */
 static void fmt_lux(char *out, size_t n, float lux) {
-    int decimals = lux >= 100 ? 0 : lux >= 1 ? 1 : 4;
+    int decimals = lux >= 100 || lux <= 0 ? 0 : lux >= 1 ? 1 : 4;
     snprintf(out, n, "%.*f lux", decimals, (double)lux);
 }
 

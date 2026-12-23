@@ -1,7 +1,7 @@
 /* The debug keys through the game's own path: key events, the pace gate, the step loop. */
 #include "check.h"
 
-#include <stdio.h>
+#include <string.h>
 
 #include "debug_pace.h"
 #include "input_script.h"
@@ -48,6 +48,8 @@ static void game_teardown(Game *fixture);
 static bool game_open(Game *game, const SceneDef *def, bool with_debug_keys);
 static int32_t frame(Game *game);
 static int32_t tap(Game *game, Key key);
+static void one_frame_of(Game *game, double elapsed_s);
+static void press_quickly(Game *game, Key key, int32_t presses, int32_t display_hz);
 static Vec3 marker_pos(const Game *game);
 static void check_clock(const Game *game, int32_t day_of_year, double day_s);
 static double degrees(double radians);
@@ -109,6 +111,45 @@ TEST_F(Game, jump_tapped_during_a_pause_does_nothing_after_it) {
     tap(fixture, KEY_SPACE);
     tap(fixture, KEY_P);
     CHECK_NEAR(fixture->scene.sim.world.ents[fixture->scene.marker].vel.z, 0.0, 0.0);
+}
+
+TEST_F(Game, slow_motion_key_in_a_pause_runs_no_step) {
+    tap(fixture, KEY_P);
+    CHECK_INT(tap(fixture, KEY_COMMA), 0);
+}
+
+TEST(pace_has_a_name_for_each_state) {
+    CHECK(!strcmp(debug_pace_name(&(DebugPace){ false, false }), "running"));
+    CHECK(!strcmp(debug_pace_name(&(DebugPace){ false, true }), "slow motion"));
+    CHECK(!strcmp(debug_pace_name(&(DebugPace){ true, true }), "PAUSED"));
+}
+
+/* 5 presses a second, on a slow and a fast display: slow motion takes 6 steps in that second, and
+ * the queue for them holds two taps */
+TEST(quick_presses_in_slow_motion_all_count) {
+    const int32_t display_hz[] = { 30, 60, 144 };
+    for (int32_t k = 0; k < 3; k++) {
+        Game game = { 0 };
+        if (CHECK(game_open(&game, scene_find("core"), true))) {
+            game.pace.slow = true;
+            press_quickly(&game, KEY_RBRACKET, 6, display_hz[k]);
+            CHECK_NEAR(clock_hour(sim_clock(&game.scene.sim)), 12, 0.01);
+            press_quickly(&game, KEY_EQUALS, 14, display_hz[k]);
+            CHECK_INT(sim_clock(&game.scene.sim)->day_of_year, CLOCK_START_DAY_OF_YEAR + 14);
+        }
+        game_teardown(&game);
+    }
+}
+
+TEST_F(Game, hour_key_right_before_a_pause_in_slow_motion_counts) {
+    fixture->pace.slow = true;
+    input_key_down(fixture->input, KEY_RBRACKET);
+    one_frame_of(fixture, 1.0 / 144);
+    input_key_up(fixture->input, KEY_RBRACKET);
+    input_key_down(fixture->input, KEY_P);
+    one_frame_of(fixture, 1.0 / 144);
+    CHECK(fixture->pace.paused);
+    CHECK_NEAR(clock_hour(sim_clock(&fixture->scene.sim)), 7, 0.01);
 }
 
 TEST_F(Game, slow_motion_runs_a_tenth_of_the_steps) {
@@ -203,6 +244,38 @@ TEST(each_place_key_goes_to_its_own_place_of_the_scene) {
     game_teardown(&game);
 }
 
+/* the step after the key starts from the new place: 0.05 m of walking are on top */
+TEST_F(Game, place_key_acts_before_its_step) {
+    Input in = input_neutral();
+    in.move = (Vec2){ 1, 0 };
+    in.pressed[ACT_DEBUG_PLACE_2] = true;
+    scene_step(&fixture->scene, &in);
+    CHECK_NEAR(marker_pos(fixture).x, HILL_TOP_X_M + 3.0 / SIM_HZ, 1e-4);
+}
+
+TEST(place_without_a_name_is_no_place) {
+    Game game = { 0 };
+    if (CHECK(game_open(&game, scene_find("flat"), true))) {
+        tap(&game, KEY_F8);
+        CHECK_NEAR(marker_pos(&game).x, 48.0, 0.0);
+        CHECK_NEAR(marker_pos(&game).y, 64.0, 0.0);
+    }
+    game_teardown(&game);
+}
+
+/* the light and the eye go along: no half minute of getting used to the dark */
+TEST_F(Game, hour_keys_bring_the_night_with_eyes_used_to_it) {
+    for (int32_t i = 0; i < 6; i++) {
+        tap(fixture, KEY_LBRACKET);
+    }
+    const Scene *scene = &fixture->scene;
+    CHECK(sky_light_ground_lux(sim_sky(&scene->sim)) < 0.01f);
+    const Eye used_to_it = eye_used_to(sim_sky(&scene->sim));
+    const GlrGrade there = scene_grade(scene, NIGHT_DARK);
+    const GlrGrade wanted = eye_grade(&used_to_it, sim_sky(&scene->sim), NIGHT_DARK, scene->view);
+    CHECK_REL(rgbf_luminance(there.light), rgbf_luminance(wanted.light), 0.02);
+}
+
 TEST(scene_keys_reach_the_scene_and_an_unnamed_one_does_nothing) {
     Game game = { 0 };
     if (CHECK(game_open(&game, &TWO_KEY_SCENE, true))) {
@@ -218,25 +291,24 @@ TEST(scene_keys_reach_the_scene_and_an_unnamed_one_does_nothing) {
     game_teardown(&game);
 }
 
-/* every key of the keyboard, against a game in which no key is touched */
-TEST(without_debug_no_key_pauses_the_game_or_moves_the_clock_or_the_hero) {
-    const Key debug_keys[] = { KEY_P,     KEY_COMMA,    KEY_PERIOD, KEY_LBRACKET,
-                               KEY_MINUS, KEY_RBRACKET, KEY_EQUALS, KEY_T,
-                               KEY_F5,    KEY_F6,       KEY_F7,     KEY_F8,
-                               KEY_1,     KEY_2,        KEY_3,      KEY_4 };
-    const int32_t key_count = (int32_t)(sizeof debug_keys / sizeof debug_keys[0]);
-    Game pressed = { 0 }, untouched = { 0 };
-    if (CHECK(game_open(&pressed, &TWO_KEY_SCENE, false)) &&
-        CHECK(game_open(&untouched, &TWO_KEY_SCENE, false))) {
-        for (int32_t i = 0; i < key_count; i++) {
-            tap(&pressed, debug_keys[i]);
-            tap(&untouched, KEY_NONE);
-        }
-        CHECK(sim_step_count(&untouched.scene.sim) > 0);
-        CHECK_INT(sim_hash(&pressed.scene.sim), sim_hash(&untouched.scene.sim));
+/* every key there is, gamepad buttons too; F1 is not one of them */
+TEST(without_the_debug_keys_no_key_of_any_device_gives_a_debug_action) {
+    InputConfig keys;
+    input_config_defaults(&keys);
+    input_config_drop_debug_keys(&keys);
+    InputState *input = input_create(&keys);
+    REQUIRE(input != NULL);
+    for (int32_t key = KEY_NONE + 1; key < KEY_COUNT; key++) {
+        input_begin_frame(input);
+        input_key_down(input, (Key)key);
     }
-    game_teardown(&pressed);
-    game_teardown(&untouched);
+    Input in;
+    input_take_step(input, SIM_DT_S, &in);
+    CHECK(in.pressed[ACT_JUMP] && in.pressed[ACT_DEBUG_HUD]); /* the others work */
+    for (int32_t action = ACT_DEBUG_PAUSE; action < ACT_COUNT; action++) {
+        CHECK(!in.pressed[action]);
+    }
+    input_destroy(input);
 }
 
 /* also what a pause did: each step's input is in the recording, the pause itself is not */
@@ -307,6 +379,27 @@ static int32_t tap(Game *game, Key key) {
     int32_t steps = frame(game);
     input_key_up(game->input, key);
     return steps + frame(game);
+}
+
+static void one_frame_of(Game *game, double elapsed_s) {
+    int32_t steps = debug_pace_steps(&game->pace, game->input, &game->timestep, elapsed_s);
+    scene_run_steps(&game->scene, game->input, steps);
+    input_begin_frame(game->input);
+}
+
+/* 5 a second, each down for half of its fifth of a second */
+static void press_quickly(Game *game, Key key, int32_t presses, int32_t display_hz) {
+    const int32_t half_frames = display_hz / 10;
+    for (int32_t press = 0; press < presses; press++) {
+        input_key_down(game->input, key);
+        for (int32_t i = 0; i < half_frames; i++) {
+            one_frame_of(game, 1.0 / display_hz);
+        }
+        input_key_up(game->input, key);
+        for (int32_t i = 0; i < half_frames; i++) {
+            one_frame_of(game, 1.0 / display_hz);
+        }
+    }
 }
 
 static Vec3 marker_pos(const Game *game) {
