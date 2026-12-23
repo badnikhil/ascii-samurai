@@ -1,9 +1,11 @@
 #include "check.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "glr.h"
+#include "hash.h"
 #include "hidden_gl.h"
 #include "sky_view.h"
 #include "view.h"
@@ -25,6 +27,11 @@
 #define INK_ROW 1
 #define ATLAS_HEADER_BYTES 16
 #define SOLID 255
+#define SCREEN_W 1920
+#define SCREEN_H 1080
+#define HAIR_PX 0.02f
+#define SCROLL_STEP_PX 0.0078125f /* 1/128, see pixel_of in glr.c */
+#define DECIDING_PX 0.497f        /* from here on it takes the next pixel */
 
 typedef struct {
     Atlas world, fine, hero;
@@ -56,6 +63,11 @@ static const Rgb WHITE = { 255, 255, 255 };
 static const PixelRect INK_CELL = { INK_COL * CELL_W, INK_ROW * CELL_H, (INK_COL + 1) * CELL_W,
                                     (INK_ROW + 1) * CELL_H };
 
+static char glr_name[32]; /* the card that has drawn */
+
+static int32_t pixels_that_differ(int32_t cw, int32_t ch, Vec2 scroll_px, Vec2 other_px,
+                                  const char *path);
+static uint8_t *drawn_with(GlrFrame *frame, Vec2 scroll_cells, const char *path);
 static bool picture_setup(Picture *fixture);
 static void picture_teardown(Picture *fixture);
 static void make_glyph_solid(Atlas *atlas, char glyph);
@@ -627,6 +639,40 @@ TEST_F(Picture, horizon_and_solid_cells_and_ink_hide_a_patch) {
     CHECK_INT(count.inside, FB_W * HORIZON_PX - 2 * CELL_PX);
 }
 
+/* Scrolled by exactly half a pixel, every pixel of the screen looks at the border between two
+ * pixels of the atlas, and in the first column of a cell one of them belongs to another glyph.
+ * Rounding must not decide: the picture is the one that a scroll a hair beside it gives, one step
+ * before the half it is still the one from before, and where that changes it changes for all. A
+ * wrong column of a real glyph often looks like the right one, so this atlas has random bits. */
+TEST(scroll_by_half_a_pixel_is_like_one_a_hair_beside_it) {
+    static const int32_t CELL_WIDTHS[] = { 2, 3, 6, 12 }; /* twice as high: 2x4 to 12x24 */
+    const char *path = test_tmp_path("scrolled.ppm");
+    if (!hidden_gl_display_available()) {
+        test_skip(TEST_SITE("no display for the hidden GL window"));
+        return;
+    }
+    for (int32_t i = 0; i < 4; i++) {
+        const int32_t cw = CELL_WIDTHS[i], ch = 2 * cw;
+        const Vec2 last = { (float)cw - 0.5f, (float)ch - 0.5f };
+        const float below = 0.5f - SCROLL_STEP_PX;
+        const struct {
+            Vec2 at;
+            float to_beside;
+        } scrolls[] = { { { 0.5f, 0.5f }, HAIR_PX },
+                        { last, HAIR_PX },
+                        { { below, below }, -HAIR_PX },
+                        { { DECIDING_PX, DECIDING_PX }, HAIR_PX } };
+        for (int32_t k = 0; k < 4; k++) {
+            const Vec2 at = scrolls[k].at;
+            const Vec2 beside = { at.x + scrolls[k].to_beside, at.y + scrolls[k].to_beside };
+            const int32_t differing = pixels_that_differ(cw, ch, at, beside, path);
+            printf("    %s, %dx%d, scroll %.4f %.4f: %d pixels differ\n", glr_name, cw, ch,
+                   (double)at.x, (double)at.y, differing);
+            CHECK_INT(differing, 0);
+        }
+    }
+}
+
 static bool picture_setup(Picture *fixture) {
     if (!hidden_gl_display_available()) {
         test_skip(TEST_SITE("no display for the hidden GL window"));
@@ -670,6 +716,64 @@ static GlrFrame picture_frame(const Picture *picture) {
 static void make_glyph_solid(Atlas *atlas, char glyph) {
     size_t glyph_px = (size_t)atlas->cw * (size_t)atlas->ch;
     memset(atlas->bits + (size_t)(glyph - GLYPH_FIRST) * glyph_px, SOLID, glyph_px);
+}
+
+/* a full screen of random cells of one size, drawn with each of two scrolls; -1: it failed */
+static int32_t pixels_that_differ(int32_t cw, int32_t ch, Vec2 scroll_px, Vec2 other_px,
+                                  const char *path) {
+    Atlas atlas = { 0 };
+    Grid grid = { 0 };
+    GlrFrame frame = { 0 };
+    int32_t differing = -1;
+    if (atlas_init(&atlas, cw, ch) && grid_init(&grid, SCREEN_W / cw + 1, SCREEN_H / ch + 1)) {
+        for (int32_t i = 0; i < GLYPH_COUNT * cw * ch; i++) {
+            atlas.bits[i] = hash_u32((uint32_t)i) & 1 ? SOLID : 0;
+        }
+        for (int32_t i = 0; i < grid.cols * grid.rows; i++) {
+            const uint32_t bits = hash_u32((uint32_t)i);
+            grid.cells[i] =
+                (Cell){ (uint8_t)(1 + bits % (GLYPH_COUNT - 1)), (uint8_t)(bits >> 8 | 64),
+                        (uint8_t)(bits >> 16 | 64), (uint8_t)(bits >> 24 | 64) };
+        }
+        glr_frame_push(&frame, &grid, &atlas, (Vec2){ 0, 0 }, false);
+        if (hidden_gl_open((FramebufferSize){ SCREEN_W, SCREEN_H }, &frame)) {
+            const Vec2 per_px = { 1 / (float)cw, 1 / (float)ch };
+            snprintf(glr_name, sizeof glr_name, "%s", glr_renderer_short());
+            const Vec2 scroll = { scroll_px.x * per_px.x, scroll_px.y * per_px.y };
+            const Vec2 other_scroll = { other_px.x * per_px.x, other_px.y * per_px.y };
+            uint8_t *one = drawn_with(&frame, scroll, path);
+            uint8_t *other = drawn_with(&frame, other_scroll, path);
+            differing = one && other ? 0 : -1;
+            for (int32_t i = 0; differing >= 0 && i < SCREEN_W * SCREEN_H; i++) {
+                differing += memcmp(one + 3 * i, other + 3 * i, 3) != 0;
+            }
+            free(one);
+            free(other);
+            hidden_gl_close();
+        }
+    }
+    atlas_free(&atlas);
+    grid_free(&grid);
+    return differing;
+}
+
+/* the pixels of the picture, to be freed; NULL: it failed */
+static uint8_t *drawn_with(GlrFrame *frame, Vec2 scroll_cells, const char *path) {
+    const size_t bytes = 3 * (size_t)SCREEN_W * (size_t)SCREEN_H;
+    frame->layers[0].scroll_cells = scroll_cells;
+    glr_draw(frame);
+    uint8_t *pixels = malloc(bytes);
+    FILE *f = glr_read_ppm(path) ? fopen(path, "rb") : NULL;
+    const bool ok =
+        pixels && f && fseek(f, -(long)bytes, SEEK_END) == 0 && fread(pixels, 1, bytes, f) == bytes;
+    if (f) {
+        fclose(f);
+    }
+    if (!ok) {
+        free(pixels);
+        return NULL;
+    }
+    return pixels;
 }
 
 /* body_bytes below the full size writes a truncated file */

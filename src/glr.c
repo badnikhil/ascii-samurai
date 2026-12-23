@@ -77,6 +77,11 @@ static const char *GLYPH_HEAD =
     "vec3 light_at(float part) { return mix(uShade.rgb, vec3(1.0), part); }\n"
     "vec4 paper = vec4(0.0);\n" /* linear, before the light; a = 1: there is some */
     "out vec4 outColour;\n"
+    /* The middle of the pixel that a place is in. When a layer is scrolled by half a pixel, all its
+     * lookups lie on the border between two pixels, and rounding chose one of them, or a column of
+     * the next glyph, anew for each: single frames flashed. The hair decides for all of them; it is
+     * no multiple of 1/128, the steps in which the picture scrolls far from the world's corner. */
+    "vec2 pixel_of(vec2 place) { return floor(place + 0.003) + 0.5; }\n"
     /* the noise of one step in 255 hides the steps of a slow change on large dark areas */
     "void shade(inout vec4 col) {\n"
     "  vec3 earth = paper.a > 0.0 ? paper.rgb * uLight.rgb : uMatter.rgb;\n"
@@ -158,6 +163,7 @@ static const char *GLYPH_HEAD =
     "void sky(sampler2D state, sampler2D atlas, sampler2D offsets, vec2 grid, vec2 cell,\n"
     "         vec2 px, vec4 col) {\n"
     "  if (isSolid || col.a > 0.0) return;\n"
+    "  px = pixel_of(px);\n" /* it is on a border in a window of half the size */
     "  open_air(atlas, cell, px);\n"
     "  if (!isCovered) patches(cell, px);\n"
     "  if (isCovered) return;\n"
@@ -182,14 +188,14 @@ static const char *GLYPH_HEAD =
     "  }\n"
     "}\n"
     "int flags_at(sampler2D flags, vec2 grid, vec2 cell, vec2 scroll, vec2 px) {\n"
-    "  vec2 c = floor((px + scroll) / cell);\n"
+    "  vec2 c = floor(pixel_of(px + scroll) / cell);\n"
     "  return int(texture(flags, (c + 0.5) / grid).r * 255.0 + 0.5);\n"
     "}\n"
     "void layer(int index, sampler2D state, sampler2D atlas, int f, vec2 grid, vec2 cell,\n"
     "           vec2 scroll, bool overlay, float keep, vec2 px, inout vec4 col) {\n"
     "  if (overlay) light(col);\n"
     "  col.rgb *= keep;\n"
-    "  vec2 p = px + scroll;\n"
+    "  vec2 p = pixel_of(px + scroll);\n"
     "  vec2 c = floor(p / cell);\n"
     "  vec2 q = (p - c * cell) / cell;\n"
     "  vec4 s = texture(state, (c + 0.5) / grid);\n"
@@ -223,9 +229,10 @@ static const char *GLYPH_MAIN_OPEN =
     "void main() {\n"
     "  vec2 px = vec2((gl_FragCoord.x - uViewport.x) * uFb.x / uViewport.z,\n"
     "                 (uViewport.y + uViewport.w - gl_FragCoord.y) * uFb.y / uViewport.w);\n"
+    "  px = floor(px * 64.0 + 0.5) / 64.0;\n" /* the division is a hair off */
     "  vec4 col = vec4(0.0);\n"
     "  if (uShade.a > 0.0) {\n"
-    "    vec2 at = (px + uScroll0) / uCell0 * " GLSL_INT(GLR_SUNLIT_SCALE) ".0;\n"
+    "    vec2 at = pixel_of(px + uScroll0) / uCell0 * " GLSL_INT(GLR_SUNLIT_SCALE) ".0;\n"
     "    sunlit = vec4(texelFetch(uSunlit, ivec2(at), 0).rgb, 1.0);\n"
     "  }\n";
 static const char *GLYPH_LAYER_CALL =
