@@ -39,7 +39,7 @@ none until you change something in the pause menu's settings (see "Settings file
 ## Keys
 
 In the two flat views movement is in world directions: W is always north. In the side view that is into the
-screen, and S is towards you. In the 3D view W is away from the camera, whichever way you turned it.
+screen, and S is towards you. In the 3D view W is away from the camera, which always looks the same way.
 
 | Key | Gamepad | Action | `settings.cfg` name |
 |---|---|---|---|
@@ -257,7 +257,8 @@ hidden window and are skipped (and say so) without one.
 An input script is a text file with one line per 60 Hz step: the move and aim vectors, the throw charge,
 then the actions by name (`run` = held, `+jump` = pressed this step, `-throw` = released this step). The
 same seed, scene, settings and script give the same run: `--play` under `--headless` prints the same grid hash
-as a headless recording made with the same settings, view and `--frames`. Recording holds half an hour
+and sim hash as a headless recording made with the same settings, view and `--frames`. In the 3D view only the
+sim hash tells two runs apart: there is no grid. Recording holds half an hour
 of play; past the end of a script the played input is neutral.
 
 ### Adding tests and bench lines

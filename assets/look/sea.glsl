@@ -31,7 +31,8 @@ void main() {
     vec2 grid = (vPos.xy + mod(origin.xy, 1024.0)) / cell_m, cell = floor(grid), at = grid - cell;
     vec2 centre = vPos.xy + (0.5 - at) * cell_m;
     uint seed = hash_at(ivec2(cell), 77u);
-    vec3 wave = waves(centre, screen.w);
+    vec2 place = centre + origin.xy; // in the world: the origin goes with her
+    vec3 wave = waves(place, screen.w);
     float calm = clamp(12.0 / far, 0.12, 1.0);
     vec3 normal = normalize(vec3(-wave.xy * calm * 2.0, 1.0));
     float fresnel = 0.03 + 0.97 * pow(1.0 - clamp(dot(-way, normal), 0.0, 1.0), 5.0);
@@ -44,8 +45,8 @@ void main() {
     float up = clamp(to_light.z, 0.0, 1.0);
     vec3 seen = deep * (direct.rgb * up * 0.9 + sky.rgb) + fresnel * sky_colour(mirrored) * 2.0 + glint;
     float crest = smoothstep(0.02, 0.10, wave.z);
-    float run = sin(depth * 7.0 + screen.w * 1.3 + 0.5 * sin(centre.x * 0.7) + 0.6 * sin(centre.y * 0.45));
-    float torn = unit(hash_u(seed)) + 0.25 * sin(centre.x * 1.9 + centre.y * 1.3 + screen.w * 0.8);
+    float run = sin(depth * 7.0 + screen.w * 1.3 + 0.5 * sin(place.x * 0.7) + 0.6 * sin(place.y * 0.45));
+    float torn = unit(hash_u(seed)) + 0.25 * sin(place.x * 1.9 + place.y * 1.3 + screen.w * 0.8);
     float foam = smoothstep(0.75, 0.05, depth) * smoothstep(0.0, 0.9, run) + smoothstep(0.10, 0.02, depth) * 0.7;
     foam *= smoothstep(0.15, 0.55, torn);
     foam = clamp(foam, 0.0, 1.0);

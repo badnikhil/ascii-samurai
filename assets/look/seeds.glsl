@@ -8,11 +8,11 @@ void main() {
     const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
     vec2 corner = CORNER[gl_VertexID % 6];
     uint seed = hash_u(uint(id) + 991u), more = hash_u(seed), most = hash_u(more);
-    const float BOX = 26.0;
+    const float BOX = LOOK_SEED_BOX_M;
     float speed = length(wind.zw);
     vec2 start = vec2(unit(seed), unit(more)) * BOX;
-    float own = 0.55 + 0.4 * unit(most);
-    vec2 drift = wind.zw * own * screen.w;
+    float own = float(5u + most % 3u) / 8.0; // eighths: nothing jumps where air.xy starts again
+    vec2 drift = air.xy * own;
     vec2 abs_xy = start + drift - mod(origin.xy, BOX);
     vec2 middle = her.xy;
     vec2 xy = middle + mod(abs_xy - middle + BOX * 0.5, BOX) - BOX * 0.5;

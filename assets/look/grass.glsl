@@ -59,7 +59,7 @@ void main() {
     vec2 near_uv = (xy - awake.xy) / awake.zw;
     bool is_near = all(greaterThan(near_uv, vec2(0.002))) && all(lessThan(near_uv, vec2(0.998)));
     vec2 blow = wind_at(xy);
-    vec2 lean = is_near ? texture(uLean, near_uv).xy * 2.0 // LOOK_LEAN_MAX_RAD
+    vec2 lean = is_near ? texture(uLean, near_uv).xy * LOOK_LEAN_MAX_RAD
                         : blow / max(length(blow), 0.01) * lean_of_wind(length(blow) * 0.62);
     float crest = wave_at(xy);
     float push = wave.z * clamp(0.85 + 0.9 * gust_at(xy), 0.25, 1.9); // as strong as the gust of the simulation there
