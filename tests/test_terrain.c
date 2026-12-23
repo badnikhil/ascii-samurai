@@ -98,6 +98,14 @@ TEST_F(Ground, height_outside_the_ground_is_the_height_at_the_edge) {
     CHECK_NEAR(terrain_height(terrain, 2, 99), terrain_height(terrain, 2, terrain->last_y_m), 0.0);
 }
 
+/* an unclamped NaN would index far outside the posts */
+TEST_F(Ground, height_at_a_nan_coordinate_is_the_height_at_zero) {
+    raise_hill(&fixture->terrain);
+    const Terrain *terrain = &fixture->terrain;
+    CHECK_NEAR(terrain_height(terrain, NAN, 9), terrain_height(terrain, 0, 9), 0.0);
+    CHECK_NEAR(terrain_height(terrain, 6, NAN), terrain_height(terrain, 6, 0), 0.0);
+}
+
 TEST_F(Ground, rows_are_posts_x_apart_on_a_non_square_terrain) {
     Terrain *terrain = &fixture->terrain;
     for (int32_t y = 0; y < POSTS_Y; y++) {

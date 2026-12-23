@@ -7,6 +7,7 @@
 #define TERRAIN_H
 #include <math.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "must_check.h"
@@ -32,14 +33,20 @@ void terrain_shutdown(Terrain *t); /* safe on a zeroed or already shut down Terr
 void terrain_add_hill(Terrain *t, Vec2 centre_m, float height_m, float radius_m);
 uint32_t terrain_hash(const Terrain *t); /* the size and every post */
 
+/* A coordinate moved onto the ground, [0, last_m]. NaN gives 0, so no value can make the sampler
+ * read outside the posts. */
+static inline float terrain_clamp(float coordinate_m, float last_m) {
+    return coordinate_m > 0 ? (coordinate_m < last_m ? coordinate_m : last_m) : 0;
+}
+
 /* Inline because both views sample it once per cell. Bilinear; outside the ground it returns the
  * edge height. */
 static inline float terrain_height(const Terrain *t, float x, float y) {
-    x = clampf(x, 0, t->last_x_m);
-    y = clampf(y, 0, t->last_y_m);
+    x = terrain_clamp(x, t->last_x_m);
+    y = terrain_clamp(y, t->last_y_m);
     int32_t ix = (int32_t)x, iy = (int32_t)y;
     float fx = x - (float)ix, fy = y - (float)iy;
-    const float *h = t->height + ix + iy * t->posts_x;
+    const float *h = t->height + ix + (ptrdiff_t)iy * t->posts_x;
     const float *h_next_row = h + t->posts_x;
     float south = h[0] + (h[1] - h[0]) * fx;
     float north = h_next_row[0] + (h_next_row[1] - h_next_row[0]) * fx;
