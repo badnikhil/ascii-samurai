@@ -57,6 +57,17 @@ ClockTime clock_time_of_day(const SimClock *clock) {
     };
 }
 
+Season clock_season(const SimClock *clock) {
+    int32_t day = clock->day_of_year;
+    if (day < CLOCK_SPRING_FIRST_DAY || day >= CLOCK_WINTER_FIRST_DAY) {
+        return SEASON_WINTER;
+    }
+    if (day < CLOCK_SUMMER_FIRST_DAY) {
+        return SEASON_SPRING;
+    }
+    return day < CLOCK_AUTUMN_FIRST_DAY ? SEASON_SUMMER : SEASON_AUTUMN;
+}
+
 uint32_t clock_hash(const SimClock *clock) {
     uint32_t hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, &clock->step, sizeof clock->step);
     hash = fnv1a_bytes(hash, &clock->day_s, sizeof clock->day_s);
