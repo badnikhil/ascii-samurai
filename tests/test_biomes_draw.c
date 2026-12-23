@@ -121,18 +121,22 @@ TEST(map_shows_the_kind_of_country_that_is_there) {
 }
 
 /* Asked point by point the ground is made of what the view from above shows there, but for the
- * frays of the borders: round the ford, the shrine hill, the wood and the beach. */
+ * frays of the borders: round the ford, the shrine hill, the wood, the beach and on the ridge. */
 TEST(ground_place_at_a_point_is_that_of_the_picture) {
     static Sim sim;
     REQUIRE(sim_init(&sim, &(SimConfig){ .seed = 7, .ground = SIM_GROUND_ISLAND }));
     GroundSheet sheet;
     REQUIRE(ground_sheet_init(&sheet, 160));
     const LookLattice lattice = { 1 / 8.0f, 1 / 4.0f, { 0, 0 } };
-    static const PlaceKind PLACES[] = { PLACE_FORD, PLACE_SHRINE, PLACE_FOREST, PLACE_BEACH };
+    const NamedPlace *places = sim.biomes.places;
+    const Vec2 spots_m[] = { places[PLACE_FORD].at_m,
+                             places[PLACE_SHRINE].at_m,
+                             places[PLACE_FOREST].at_m,
+                             places[PLACE_BEACH].at_m,
+                             { 500, 585 } };
     int32_t shown[GROUND_PAPERS] = { 0 }, asked[GROUND_PAPERS] = { 0 }, same = 0, cells = 0;
-    for (size_t i = 0; i < sizeof PLACES / sizeof PLACES[0]; i++) {
-        const Vec2 at_m = sim.biomes.places[PLACES[i]].at_m;
-        const int32_t col = (int32_t)(at_m.x * 8), row = -(int32_t)(at_m.y * 4);
+    for (size_t i = 0; i < sizeof spots_m / sizeof spots_m[0]; i++) {
+        const int32_t col = (int32_t)(spots_m[i].x * 8), row = -(int32_t)(spots_m[i].y * 4);
         const SheetRect rect = { col - 80, row - 60, col + 80, row + 60 };
         ground_sheet_cover(&sheet, sim_land(&sim), &lattice, rect);
         for (int32_t k = 0; k < 160 * 120; k++) {
@@ -151,11 +155,13 @@ TEST(ground_place_at_a_point_is_that_of_the_picture) {
             cells++;
         }
     }
-    printf("    %.3f of the cells agree; pebbles %d and %d\n", (double)same / cells,
-           asked[GROUND_PEBBLES], shown[GROUND_PEBBLES]);
+    printf("    %.3f of the cells agree; pebbles %d and %d, rock %d and %d\n", (double)same / cells,
+           asked[GROUND_PEBBLES], shown[GROUND_PEBBLES], asked[GROUND_ROCK], shown[GROUND_ROCK]);
     CHECK((float)same > 0.85f * (float)cells);
     CHECK(shown[GROUND_PEBBLES] > 1000);
     CHECK_REL((double)asked[GROUND_PEBBLES] / shown[GROUND_PEBBLES], 1.0, 0.15);
+    CHECK(shown[GROUND_ROCK] > 1000);
+    CHECK_REL((double)asked[GROUND_ROCK] / shown[GROUND_ROCK], 1.0, 0.15);
     ground_sheet_free(&sheet);
     sim_shutdown(&sim);
 }
