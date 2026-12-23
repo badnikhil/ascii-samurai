@@ -178,9 +178,41 @@ TEST_F(Ground, hash_is_equal_for_equal_terrains_and_sees_the_last_post) {
     if (CHECK(terrain_init(&same, POSTS_X, POSTS_Y))) {
         CHECK_INT(terrain_hash(&same), terrain_hash(&fixture->terrain));
         same.height[POSTS_X * POSTS_Y - 1] = nextafterf(0, 1);
+        terrain_update_height_bounds(&same);
         CHECK(terrain_hash(&same) != terrain_hash(&fixture->terrain));
     }
     terrain_shutdown(&same);
+}
+
+TEST_F(Ground, hash_sees_the_sea_level) {
+    uint32_t dry = terrain_hash(&fixture->terrain);
+    fixture->terrain.sea_level_m = 0;
+    CHECK(terrain_hash(&fixture->terrain) != dry);
+}
+
+/* the cell between the posts (4, 7), (5, 7), (4, 8), (5, 8): 1, 3, 2, 8 m high */
+TEST_F(Ground, normal_and_slope_are_those_of_the_bilinear_patch) {
+    Terrain *t = &fixture->terrain;
+    t->height[4 + 7 * POSTS_X] = 1;
+    t->height[5 + 7 * POSTS_X] = 3;
+    t->height[4 + 8 * POSTS_X] = 2;
+    t->height[5 + 8 * POSTS_X] = 8;
+    /* z = 1 + 2 u + 1 v + 4 u v; at u = 0.25, v = 0.75: dz/dx = 2 + 4 v = 5, dz/dy = 1 + 4 u = 2 */
+    Vec3 up = terrain_normal(t, 4.25f, 7.75f);
+    CHECK_NEAR(up.x, -5 / sqrt(30), EPS_M);
+    CHECK_NEAR(up.y, -2 / sqrt(30), EPS_M);
+    CHECK_NEAR(up.z, 1 / sqrt(30), EPS_M);
+    CHECK_NEAR(terrain_slope(t, 4.25f, 7.75f, (Vec2){ 0.6f, -0.8f }), 5 * 0.6 - 2 * 0.8, EPS_M);
+}
+
+/* 16 bits hold the root of the area: 400 m^2 is 20 m, 1260 steps */
+TEST_F(Ground, catchment_is_read_at_the_nearest_post_and_is_0_without_any) {
+    Terrain *t = &fixture->terrain;
+    CHECK_NEAR(terrain_catchment_m2(t, 4, 7), 0.0, 0.0);
+    REQUIRE(terrain_add_catchments(t));
+    t->catchment[4 + 7 * POSTS_X] = 1260;
+    CHECK_NEAR(terrain_catchment_m2(t, 4.4f, 6.6f), 400.0, 1e-3);
+    CHECK_NEAR(terrain_catchment_m2(t, 4.6f, 7), 0.0, 0.0);
 }
 
 TEST_F(Ground, hash_sees_the_size_of_two_flat_terrains_with_as_many_posts) {

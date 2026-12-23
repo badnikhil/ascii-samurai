@@ -17,7 +17,6 @@
 
 #include "ground.h"
 #include "must_check.h"
-#include "terrain.h"
 #include "vec.h"
 
 /* Frequency times length of an uncut shoot, m/s. Crops about as tall as Imperata sway at 0.6 to
@@ -50,7 +49,7 @@ typedef struct {
     uint8_t *cover;         /* share of the cell under grass, 255 = all of it */
     uint8_t *length_cm;     /* of the longest shoots as they stand */
     uint8_t *max_length_cm; /* full-grown at this spot */
-    uint32_t sown_hash;     /* of the four fields as grass_sow left them */
+    uint32_t fields_hash;   /* of the four fields when grass_fields_changed was called last */
     bool is_sown;           /* false: bare ground everywhere, and no step to take */
     /* the sway of the active rect: owned, GROUND_ACTIVE_COLS * GROUND_ACTIVE_ROWS floats each,
      * the rect's south-west cell first; index with grass_sway_index */
@@ -72,10 +71,9 @@ extern const GrassSpeciesRow GRASS_SPECIES[GRASS_SPECIES_COUNT];
 /* Bare ground until grass_sow. False (with a message) when out of memory; then nothing is held. */
 MUST_CHECK bool grass_init(Grass *grass, const GroundGrid *grid, uint32_t seed);
 void grass_shutdown(Grass *grass); /* safe on a zeroed Grass and when called twice */
-/* Covers the whole ground with a wild meadow, full-grown: tall and short stretches, clumps and
- * bare patches, the same for the same seed. Nothing grows below sea level or on rock-steep
- * slopes. Call it once the terrain has its shape. */
-void grass_sow(Grass *grass, const Terrain *terrain);
+/* For whoever writes tufts outside the active rect (sowing, a cut or a fire far away): works out
+ * fields_hash anew, 20 ms on the island. Changes inside the active rect are seen without it. */
+void grass_fields_changed(Grass *grass);
 /* one step of the sway; call it after ground_step, whose active rect it follows */
 void grass_step(Grass *grass, float dt_s);
 void grass_pluck(Grass *grass, Vec2 lean_rad); /* bends every awake tuft to this lean, at rest */

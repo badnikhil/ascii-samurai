@@ -3,6 +3,7 @@
 #include "bench.h"
 
 #include "grass_draw.h"
+#include "grass_sow.h"
 #include "sim.h"
 #include "view.h"
 

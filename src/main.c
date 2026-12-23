@@ -31,7 +31,7 @@
 typedef struct {
     bool headless;
     bool debug;            /* the debug keys work */
-    const SceneDef *scene; /* NULL: the default */
+    const SceneDef *scene; /* parse_args: the island unless --scene names another */
     int32_t frames;
     int32_t almanac_day; /* --almanac: print that day's sun and moon and exit; 0 = not asked */
     int32_t start_day;   /* --start: the calendar day and hour the world begins at; 0 = not asked */
@@ -114,6 +114,7 @@ static bool parse_args(App *app, int argc, char **argv) {
     Args *a = &app->args;
     Settings *s = &app->ui.settings;
     a->frames = 600;
+    a->scene = scene_find("island");
     for (int i = 1; i < argc; i++) {
         const char *key = argv[i], *value = i + 1 < argc ? argv[i + 1] : NULL;
         if (!strcmp(key, "--headless")) {

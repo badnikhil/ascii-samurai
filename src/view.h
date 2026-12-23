@@ -140,6 +140,13 @@ void view_resolve_occlusion(ViewOut *out);
  * grid, and widen it by the reach of things that lean or spread in from outside */
 WorldRect view_world_rect(const ViewFrame *frame, float z_min_m, float z_max_m);
 
+typedef struct {
+    float lowest_m, highest_m;
+} HeightRange;
+/* The lowest and the highest surface, water counting as its surface, on which something up to
+ * standing_m tall can reach into the picture; with 0 the surface itself. */
+HeightRange view_heights_in_sight(const Terrain *t, const ViewFrame *frame, float standing_m);
+
 void camera_follow(Camera *c, Vec3 target, float dt_s);
 Vec3 camera_at(const Camera *c, float alpha);
 Vec3 entity_at(const Entity *e, float alpha);

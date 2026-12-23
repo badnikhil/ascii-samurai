@@ -10,6 +10,7 @@
 
 #define CAMERA_SMOOTHING_PER_S 5.0f
 #define FIGURE_MIN_CELLS 3
+#define SIGHT_ROUNDS 3 /* more rounds save hardly a row */
 
 static const View VIEWS[VIEW_KIND_COUNT] = {
     [VIEW_TOPDOWN] = { "topdown", view_topdown_frame, view_topdown_draw },
@@ -25,6 +26,7 @@ typedef struct { /* inclusive, in cells */
 static void resolve_row(Grid world, Grid fine, int32_t row);
 static inline void clear_hidden_fine_cells(Grid fine, CellPos first, float limit_m);
 static inline void clear_cell(Grid g, int32_t i);
+static HeightRange heights_within(const Terrain *t, WorldRect rect, HeightRange known);
 static CellRect figure_rect(ScreenPos feet, ScreenPos head, float width_cells);
 
 const View *view_of(ViewKind kind) {
@@ -161,6 +163,40 @@ WorldRect view_world_rect(const ViewFrame *f, float z_min_m, float z_max_m) {
         r.y1 = fminf(r.y1, f->origin.y + top_rows / f->row_per_y_m);
     }
     return r;
+}
+
+/* A height range says which posts can be on the picture, and those posts have a narrower range, so
+ * a few rounds close in on it. PERF: without it the ridge costs every frame its height in extra
+ * rows, wherever she stands. */
+HeightRange view_heights_in_sight(const Terrain *t, const ViewFrame *f, float standing_m) {
+    HeightRange range = { fmaxf(t->min_height_m, t->sea_level_m),
+                          fmaxf(t->max_height_m, t->sea_level_m) };
+    for (int32_t round = 0; round < SIGHT_ROUNDS; round++) {
+        range = heights_within(t, view_world_rect(f, range.lowest_m, range.highest_m + standing_m),
+                               range);
+    }
+    return range;
+}
+
+/* of the posts in and around `rect`; `known` holds for all of them already */
+static HeightRange heights_within(const Terrain *t, WorldRect rect, HeightRange known) {
+    /* one post more on every side, for the samples between posts */
+    int32_t x0 = (int32_t)terrain_clamp(rect.x0 - 1, t->last_x_m);
+    int32_t y0 = (int32_t)terrain_clamp(rect.y0 - 1, t->last_y_m);
+    int32_t x1 = (int32_t)terrain_clamp(rect.x1 + 1, t->last_x_m) + 1;
+    int32_t y1 = (int32_t)terrain_clamp(rect.y1 + 1, t->last_y_m) + 1;
+    if (x0 == 0 && y0 == 0 && x1 == t->posts_x - 1 && y1 == t->posts_y - 1) {
+        return known; /* the map: a look at a million posts would cost more than it saves */
+    }
+    float lowest_m = known.highest_m, highest_m = known.lowest_m;
+    for (int32_t y = y0; y <= y1; y++) {
+        const float *row = t->height + (ptrdiff_t)y * t->posts_x;
+        for (int32_t x = x0; x <= x1; x++) {
+            lowest_m = row[x] < lowest_m ? row[x] : lowest_m;
+            highest_m = row[x] > highest_m ? row[x] : highest_m;
+        }
+    }
+    return (HeightRange){ fmaxf(lowest_m, known.lowest_m), fminf(highest_m, known.highest_m) };
 }
 
 void camera_follow(Camera *c, Vec3 target, float dt_s) {

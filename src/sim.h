@@ -18,6 +18,7 @@
 #include "must_check.h"
 /*  0 terrain */
 #include "terrain.h"
+#include "terrain_island.h"
 /*  1 clock and calendar */
 #include "clock.h"
 /*  2 sky */
@@ -47,10 +48,16 @@
 #define SIM_TERRAIN_POSTS_X 128
 #define SIM_TERRAIN_POSTS_Y 128
 
+typedef enum {
+    SIM_GROUND_LEVEL, /* the stand-in: ready at once, for tests and small scenes */
+    SIM_GROUND_ISLAND /* the island of the seed: most of a second to make */
+} SimGround;
+
 /* What the sim is started with. A setting a system needs is one more field here. */
 typedef struct {
     uint32_t seed; /* the one seed all randomness in the sim derives from */
     /*  0 terrain */
+    SimGround ground;
     /*  1 clock and calendar */
     /*  2 sky */
     /*  3 atmosphere, clouds */
@@ -100,10 +107,10 @@ typedef struct Sim {
     /* 15 light sources */
 } Sim;
 
-/* Flat ground and no bodies at step 0. All memory the sim ever uses is obtained here; after a
- * false return the Sim is zeroed and nothing is held. */
+/* The ground of the config and no bodies at step 0. All memory the sim ever uses is obtained here;
+ * after a false return the Sim is zeroed and nothing is held. */
 MUST_CHECK bool sim_init(Sim *sim, const SimConfig *config);
-/* sim_init on ground of another size (a small one keeps a test fast); false for a size that
+/* sim_init on level ground of another size (a small one keeps a test fast); false for a size that
  * terrain_init refuses */
 MUST_CHECK bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x,
                                       int32_t posts_y);

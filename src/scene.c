@@ -8,6 +8,7 @@ static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, w
 /* what the time scale key cycles through: real time, the default, a game day in 2.4 minutes */
 static const float TIME_SCALES[TIME_SCALE_COUNT] = { 1.0f, CLOCK_TIME_SCALE_DEFAULT, 600.0f };
 
+static Camera map_camera(const Terrain *t, int32_t screen_rows);
 static void go_to_place(Scene *s, int32_t place);
 static void apply_view_keys(Scene *s, const Input *in);
 static void apply_debug_keys(Scene *s, const Input *in);
@@ -15,18 +16,21 @@ static void apply_clock_keys(Scene *s, const Input *in);
 static float next_time_scale(float time_scale);
 
 bool scene_init(Scene *s, const SceneConfig *config) {
-    if (!sim_init(&s->sim, &config->sim)) {
+    s->def = config->def ? config->def : scene_at(0);
+    SimConfig sim_config = config->sim;
+    sim_config.ground = s->def->ground;
+    if (!sim_init(&s->sim, &sim_config)) {
         return false;
     }
     s->marker = world_add_entity(&s->sim.world, (Vec3){ 0 }, MARKER_RADIUS_M, MARKER_HEIGHT_M);
     sim_set_hero(&s->sim, s->marker);
-    s->def = config->def ? config->def : scene_at(0);
     s->def->setup(&s->sim);
     s->camera = (Camera){ .cells_per_metre = config->cells_per_metre };
     s->base_cells_per_metre = config->cells_per_metre;
     s->view = config->view;
     s->eye = eye_used_to(sim_sky(&s->sim));
     s->zoom = 0;
+    s->map = false;
     go_to_place(s, 0);
     return true;
 }
@@ -73,8 +77,19 @@ GlrGrade scene_grade(const Scene *s, NightMode night) {
 
 void scene_draw(const Scene *s, float alpha, ViewOut *out) {
     Vec3 focus = entity_at(&s->sim.world.ents[s->marker], alpha);
-    ViewScene scene = { &s->sim, &s->camera, alpha, focus, s->def->debug_layers };
-    view_draw(s->view, &scene, out);
+    Camera map = map_camera(&s->sim.terrain, out->world.rows);
+    ViewScene scene = { .sim = &s->sim,
+                        .camera = s->map ? &map : &s->camera,
+                        .alpha = alpha,
+                        .focus = focus,
+                        .debug_layers = s->map ? 0 : s->def->debug_layers };
+    view_draw(s->map ? VIEW_TOPDOWN : s->view, &scene, out);
+}
+
+/* over the middle of the ground, so far out that its whole north-south length fits */
+static Camera map_camera(const Terrain *t, int32_t screen_rows) {
+    Vec3 middle = { t->last_x_m / 2, t->last_y_m / 2, 0 };
+    return (Camera){ middle, middle, (float)(screen_rows * CELL_ASPECT) / t->last_y_m };
 }
 
 void scene_script(const Scene *s, Input *in) {
@@ -94,6 +109,9 @@ static void go_to_place(Scene *s, int32_t place) {
 static void apply_view_keys(Scene *s, const Input *in) {
     if (in->pressed[ACT_VIEW]) {
         s->view = (ViewKind)((s->view + 1) % VIEW_KIND_COUNT);
+    }
+    if (in->pressed[ACT_MAP]) {
+        s->map = !s->map;
     }
     if (in->pressed[ACT_ZOOM]) {
         s->zoom = (s->zoom + 1) % ZOOM_STEPS;

@@ -1,5 +1,6 @@
 /* scene meadow: a wild meadow on level ground with one hill. Nothing blows yet: the keys push the
  * grass, to see it bend, swing back and come to rest. */
+#include "grass_sow.h"
 #include "scene_list.h"
 
 #define HILL_HEIGHT_M 2.5f

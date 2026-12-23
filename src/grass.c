@@ -4,39 +4,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "noise.h"
-
-/* the meadow's pattern: sizes in metres, thresholds on noise that is 0.5 +- 0.16 */
-#define STRETCH_M 13.0f /* tall grass here, short turf there */
-#define SHORT_BELOW 0.42f
-#define PATCH_M 4.5f /* bare patches */
-#define PATCH_SHARE 0.6f
-#define CLUMP_M 0.9f /* clumps: thicker and taller together */
-#define BARE_BELOW 0.41f
-#define FULL_ABOVE 0.56f
-#define CLUMP_LOW 0.25f /* the clump noise that gives the shortest and the longest shoots */
-#define CLUMP_HIGH 0.75f
-#define LENGTH_SCATTER 0.2f /* from one tuft to the next */
-#define MAX_SLOPE 1.2f      /* 50 degrees: loose soil slides off, and grass with it */
-#define SLOPE_REACH_M 0.5f  /* the slope is taken over a metre */
-#define MIN_COVER 24        /* of 255: below it the cell counts as bare */
-
 /* a tuft this close to its target and this slow is put at rest: no denormals, and no last wobble */
 #define STILL_LEAN_RAD 2e-4f
 #define STILL_RATE_RAD_S 1e-3f
 
-enum {
-    SOW_COLS = GROUND_TILE_CELLS, /* cells sown at a time: the grid is a whole number of them */
-    SWAY_CELLS = GROUND_ACTIVE_COLS * GROUND_ACTIVE_ROWS,
-    SALT_STRETCH = 1, /* added to the seed: independent patterns */
-    SALT_PATCH,
-    SALT_CLUMP,
-    SALT_LENGTH
-};
-
-typedef struct {
-    float stretch[SOW_COLS], patch[SOW_COLS], clump[SOW_COLS]; /* 0..1 */
-} Habitat;
+enum { SWAY_CELLS = GROUND_ACTIVE_COLS * GROUND_ACTIVE_ROWS };
 
 /* Zoysia: culms to 0.2 m (Flora of Taiwan). Imperata: 0.9 m in June (Kii-Oshima). */
 const GrassSpeciesRow GRASS_SPECIES[GRASS_SPECIES_COUNT] = {
@@ -44,12 +16,6 @@ const GrassSpeciesRow GRASS_SPECIES[GRASS_SPECIES_COUNT] = {
     [GRASS_IMPERATA] = { 0.40f, 0.90f },
 };
 
-static Habitat habitat_of(uint32_t seed, GroundCell west);
-static void sow_cell(Grass *grass, const Terrain *terrain, GroundCell cell, const Habitat *habitat,
-                     int32_t col);
-static bool can_grow(const Terrain *terrain, Vec2 at);
-static uint8_t length_cm_of(GrassSpecies species, float vigour);
-static uint32_t sown_hash_of(const Grass *grass);
 static void follow_active_rect(Grass *grass);
 static void move_field(float **field, float **scratch, GroundRect from, GroundRect to);
 static void step_row(const Grass *grass, int32_t iy, GroundRect rect, float dt_s);
@@ -81,7 +47,7 @@ bool grass_init(Grass *grass, const GroundGrid *grid, uint32_t seed) {
         }
         fill(*floats[i], 0);
     }
-    grass->sown_hash = sown_hash_of(grass);
+    grass_fields_changed(grass);
     return true;
 fail:
     grass_shutdown(grass);
@@ -103,18 +69,12 @@ void grass_shutdown(Grass *grass) {
     *grass = (Grass){ 0 };
 }
 
-void grass_sow(Grass *grass, const Terrain *terrain) {
-    const GroundRect all = ground_bounds(grass->grid);
-    for (int32_t iy = all.iy0; iy < all.iy1; iy++) {
-        for (int32_t ix = all.ix0; ix < all.ix1; ix += SOW_COLS) {
-            const Habitat habitat = habitat_of(grass->seed, (GroundCell){ ix, iy });
-            for (int32_t col = 0; col < SOW_COLS; col++) {
-                sow_cell(grass, terrain, (GroundCell){ ix + col, iy }, &habitat, col);
-            }
-        }
-    }
-    grass->sown_hash = sown_hash_of(grass);
-    grass->is_sown = true;
+void grass_fields_changed(Grass *grass) {
+    const size_t cells = (size_t)grass->grid->cols * (size_t)grass->grid->rows;
+    uint64_t hash = hash_words(0, grass->species, cells);
+    hash = hash_words(hash, grass->cover, cells);
+    hash = hash_words(hash, grass->length_cm, cells);
+    grass->fields_hash = folded(hash_words(hash, grass->max_length_cm, cells));
 }
 
 void grass_step(Grass *grass, float dt_s) {
@@ -143,7 +103,7 @@ void grass_set_target(Grass *grass, Vec2 lean_rad) {
 /* The four fields where the ground is awake, which is where grass changes, the hash of all of them
  * from when they were sown, and the sway. Not every field cell: they are 64 MB on a 1 km island. */
 uint32_t grass_hash(const Grass *grass) {
-    uint64_t hash = grass->sown_hash;
+    uint64_t hash = grass->fields_hash;
     hash = hash_words(hash, &grass->sway_rect, sizeof grass->sway_rect);
     const uint8_t *fields[] = { grass->species, grass->cover, grass->length_cm,
                                 grass->max_length_cm };
@@ -160,70 +120,6 @@ uint32_t grass_hash(const Grass *grass) {
         hash = hash_words(hash, sway[i], SWAY_CELLS * sizeof(float));
     }
     return folded(hash);
-}
-
-/* SOW_COLS cells from `west` to the east */
-static Habitat habitat_of(uint32_t seed, GroundCell west) {
-    Habitat habitat;
-    const Vec2 at = ground_cell_centre(west);
-    noise2_row(habitat.stretch, SOW_COLS,
-               (NoiseRow){ at.x / STRETCH_M, at.y / STRETCH_M, GROUND_CELL_M / STRETCH_M,
-                           seed + SALT_STRETCH });
-    noise2_row(
-        habitat.patch, SOW_COLS,
-        (NoiseRow){ at.x / PATCH_M, at.y / PATCH_M, GROUND_CELL_M / PATCH_M, seed + SALT_PATCH });
-    noise2_row(
-        habitat.clump, SOW_COLS,
-        (NoiseRow){ at.x / CLUMP_M, at.y / CLUMP_M, GROUND_CELL_M / CLUMP_M, seed + SALT_CLUMP });
-    for (int32_t col = 0; col < SOW_COLS; col++) {
-        habitat.patch[col] = lerpf(habitat.clump[col], habitat.patch[col], PATCH_SHARE);
-    }
-    return habitat;
-}
-
-static void sow_cell(Grass *grass, const Terrain *terrain, GroundCell cell, const Habitat *habitat,
-                     int32_t col) {
-    const int32_t i = ground_index(grass->grid, cell.ix, cell.iy);
-    const float cover =
-        clampf((habitat->patch[col] - BARE_BELOW) / (FULL_ABOVE - BARE_BELOW), 0, 1);
-    const uint8_t cover_255 = (uint8_t)(cover * 255.0f + 0.5f);
-    grass->species[i] = grass->cover[i] = grass->length_cm[i] = grass->max_length_cm[i] = 0;
-    if (cover_255 < MIN_COVER || !can_grow(terrain, ground_cell_centre(cell))) {
-        return;
-    }
-    const bool is_short = habitat->stretch[col] < SHORT_BELOW;
-    const GrassSpecies species = is_short ? GRASS_ZOYSIA : GRASS_IMPERATA;
-    const float clump = clampf((habitat->clump[col] - CLUMP_LOW) / (CLUMP_HIGH - CLUMP_LOW), 0, 1);
-    const float scatter = hash_unit(cell.ix, cell.iy, grass->seed + SALT_LENGTH) - 0.5f;
-    grass->species[i] = (uint8_t)species;
-    grass->cover[i] = cover_255;
-    grass->max_length_cm[i] = length_cm_of(species, clump + scatter * LENGTH_SCATTER);
-    grass->length_cm[i] = grass->max_length_cm[i];
-}
-
-static bool can_grow(const Terrain *terrain, Vec2 at) {
-    const float reach = SLOPE_REACH_M;
-    const float east = terrain_height(terrain, at.x + reach, at.y);
-    const float west = terrain_height(terrain, at.x - reach, at.y);
-    const float north = terrain_height(terrain, at.x, at.y + reach);
-    const float south = terrain_height(terrain, at.x, at.y - reach);
-    const Vec2 slope = { (east - west) / (2 * reach), (north - south) / (2 * reach) };
-    return terrain_height(terrain, at.x, at.y) >= 0 &&
-           vec2_dot(slope, slope) < MAX_SLOPE * MAX_SLOPE;
-}
-
-static uint8_t length_cm_of(GrassSpecies species, float vigour) {
-    const GrassSpeciesRow *row = &GRASS_SPECIES[species];
-    const float length_m = lerpf(row->min_length_m, row->max_length_m, clampf(vigour, 0, 1));
-    return (uint8_t)(length_m / GRASS_M_PER_CM + 0.5f);
-}
-
-static uint32_t sown_hash_of(const Grass *grass) {
-    const size_t cells = (size_t)grass->grid->cols * (size_t)grass->grid->rows;
-    uint64_t hash = hash_words(0, grass->species, cells);
-    hash = hash_words(hash, grass->cover, cells);
-    hash = hash_words(hash, grass->length_cm, cells);
-    return folded(hash_words(hash, grass->max_length_cm, cells));
 }
 
 /* Tufts that stay in the rect keep their motion; the ones that come in are at rest. It copies

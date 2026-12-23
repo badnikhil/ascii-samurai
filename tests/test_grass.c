@@ -6,6 +6,7 @@
 
 #include "grass.h"
 #include "grass_blade.h"
+#include "grass_sow.h"
 
 #define WORLD_POSTS 96
 #define SEED 21
@@ -227,21 +228,6 @@ TEST_F(Meadow, neighbouring_tufts_are_alike) {
     CHECK(near_sum < 0.4 * far_sum);
 }
 
-TEST_F(Meadow, nothing_grows_under_the_sea_or_on_a_rock_face) {
-    Terrain *t = &fixture->terrain;
-    for (int32_t i = 0; i < t->posts_x * t->posts_y; i++) {
-        const int32_t x = i % t->posts_x, y = i / t->posts_x;
-        t->height[i] = x < 40 ? -0.5f : (float)y * 3; /* the west is flooded, the rest a wall */
-    }
-    grass_sow(&fixture->grass, t);
-    CHECK_INT(cells_with(fixture, fixture->grass.cover, 1, 255), 0);
-    for (int32_t i = 0; i < t->posts_x * t->posts_y; i++) {
-        t->height[i] = (float)(i / t->posts_x) * 0.9f; /* 42 degrees */
-    }
-    grass_sow(&fixture->grass, t);
-    CHECK(cells_with(fixture, fixture->grass.cover, 1, 255) > 1000);
-}
-
 TEST_F(Meadow, sown_meadow_after_a_pluck_is_the_recorded_one) {
     grass_pluck(&fixture->grass, (Vec2){ 0.5f, 0.2f });
     step(fixture, FOCUS, 20);
@@ -249,9 +235,9 @@ TEST_F(Meadow, sown_meadow_after_a_pluck_is_the_recorded_one) {
 }
 
 TEST_F(Meadow, seed_decides_the_meadow) {
-    const uint32_t first = fixture->grass.sown_hash;
+    const uint32_t first = fixture->grass.fields_hash;
     grass_sow(&fixture->grass, &fixture->terrain);
-    CHECK(fixture->grass.sown_hash == first);
+    CHECK(fixture->grass.fields_hash == first);
     Meadow other = { 0 };
     REQUIRE(meadow_setup(&other));
     other.grass.seed++;

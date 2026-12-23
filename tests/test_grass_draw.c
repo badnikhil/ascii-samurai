@@ -1,10 +1,12 @@
 #include "check.h"
 
 #include <math.h>
+#include <stdlib.h>
 
 #include "eye.h"
 #include "grass_blade.h"
 #include "grass_draw.h"
+#include "grass_sow.h"
 #include "sim.h"
 #include "view.h"
 
@@ -47,6 +49,7 @@ static int32_t inked_in_row(const Grid *fine, int32_t row);
 static int32_t count_glyph(const Grid *grid, uint8_t glyph);
 static int32_t ink_count(const Grid *grid);
 static int32_t cells_not_moved_by(const Grid *before, const Grid *after, CellPos moved);
+static int32_t shade_not_moved_by(const Grid *before, const Grid *after, CellPos moved);
 
 FIXTURE(Stage, stage_setup, stage_teardown)
 
@@ -125,7 +128,7 @@ TEST_F(Stage, meadow_stays_where_it_is_when_she_walks) {
         const CellPos moved = { is_north ? 0 : -1, is_north ? 1 : 0 };
         const CellPos fine = { moved.col * FINE_SCALE, moved.row * FINE_SCALE };
         CHECK(ink_count(&after.fine) > 1000);
-        CHECK_INT(cells_not_moved_by(&fixture->out.world, &after.world, moved), 0);
+        CHECK_INT(shade_not_moved_by(&fixture->out.world, &after.world, moved), 0);
         CHECK_INT(cells_not_moved_by(&fixture->out.fine, &after.fine, fine), 0);
     }
     view_out_free(&after);
@@ -321,15 +324,14 @@ TEST_F(Stage, side_view_ends_where_its_slab_does) {
     CHECK_INT(too_near, 0);
 }
 
-/* The line of the surface runs along the bottom of a world cell. In front of her, on ground that
- * rises towards the camera and is not drawn, a blade stands on the line too. */
+/* The line of the surface runs along the bottom of a world cell. A tuft in front of her stands on
+ * it too, though its own ground, which is not drawn, is higher (the second one) or lower. */
 TEST_F(Stage, side_blades_touch_the_line_of_the_ground) {
     static const struct {
         GroundCell tuft;
         float behind_her_m;
-    } CASES[] = { { { 66, 61 }, 0.1f },
-                  { { 66, 69 }, -0.9f } }; /* the south flank, the north one */
-    for (int32_t i = 0; i < 2; i++) {
+    } CASES[] = { { { 66, 61 }, 0.1f }, { { 66, 69 }, -0.9f }, { { 66, 57 }, -0.9f } };
+    for (int32_t i = 0; i < 3; i++) {
         const float her_y = ground_cell_centre(CASES[i].tuft).y - CASES[i].behind_her_m;
         plant(fixture, CASES[i].tuft, FULL_COVER, 30);
         draw_picture(&fixture->sim, VIEW_SIDE, (Vec3){ LOOK_AT.x, her_y, 0 }, CPM, &fixture->out);
@@ -558,9 +560,12 @@ static void check_blade_from_foot_to_tip(Stage *stage, ViewKind view, Vec2 sway)
                        foot.z + blade.length_m * cosf(rad) };
     CHECK(foot.z > 0.3f); /* on the hill */
     FinePos from = fine_cell(&frame, foot);
-    const FinePos to = fine_cell(&frame, tip);
-    if (view == VIEW_SIDE) {
-        from.row |= 1; /* the lower of the two figure rows of a world row: on the line */
+    FinePos to = fine_cell(&frame, tip);
+    if (view == VIEW_SIDE) { /* down to the bottom edge of the foot's world row: on the line */
+        const float foot_row = view_project(&frame, foot).row;
+        const float tip_row = view_project(&frame, tip).row + floorf(foot_row) + 1 - foot_row;
+        from.row |= 1;
+        to.row = floor_to_i32(tip_row * FINE_SCALE);
     }
     CHECK(from.row - to.row > 5 && to.col - from.col > 5);
     const Grid *fine = &stage->out.fine;
@@ -615,6 +620,22 @@ static int32_t cells_not_moved_by(const Grid *before, const Grid *after, CellPos
         if (grid_contains(after, there)) {
             const Cell a = before->cells[i], b = after->cells[there.col + there.row * after->cols];
             differing += a.glyph != b.glyph || a.r != b.r || a.g != b.g || a.b != b.b;
+        }
+    }
+    return differing;
+}
+
+/* the same for the soil under the grass alone; the bare ground is the terrain's to draw. A step of
+ * the shade is allowed: where the picture cuts a pair of cells in two, the other half is measured.
+ */
+static int32_t shade_not_moved_by(const Grid *before, const Grid *after, CellPos moved) {
+    int32_t differing = 0;
+    for (int32_t i = 0; i < before->cols * before->rows; i++) {
+        const CellPos there = { i % before->cols + moved.col, i / before->cols + moved.row };
+        if (grid_contains(after, there)) {
+            const Cell a = before->cells[i], b = after->cells[there.col + there.row * after->cols];
+            const bool a_fill = a.glyph == GLYPH_FILL, b_fill = b.glyph == GLYPH_FILL;
+            differing += a_fill != b_fill || (a_fill && abs(a.g - b.g) > 1);
         }
     }
     return differing;

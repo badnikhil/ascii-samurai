@@ -22,8 +22,9 @@
 #define SIDE_THIN_OUT_M 1.0f      /* half of SIDE_SHARE at this distance behind it */
 #define SIDE_SHARE_IN_FRONT 0.12f /* and few in front of her, from this far on: */
 #define SIDE_FRONT_M 1.0f
-#define SIDE_FAR_M 8.0f  /* none further behind than this */
-#define SIDE_FADE_M 3.0f /* half brightness at this distance behind the cut */
+#define SIDE_FAR_M 8.0f    /* none further behind than this */
+#define SIDE_FADE_M 3.0f   /* half brightness at this distance behind the cut */
+#define SIDE_DARKEST 0.25f /* a blade in front of lit earth is no black line */
 
 #define DARKEST_BLADE 0.40f   /* brightness of a blade of tone 0; 1 for tone 1 */
 #define FOOT_BRIGHTNESS 0.45f /* of the tip's: light falls in from above */
@@ -82,7 +83,7 @@ typedef struct {
     float width[BATCH_BLADES], brightness[BATCH_BLADES];
     /* stand_on_ground, and in the side view stand_in_side_view */
     float ground_m[BATCH_BLADES];
-    float down_rows[BATCH_BLADES]; /* the foot is drawn this many figure rows below its place */
+    float down_rows[BATCH_BLADES]; /* the blade is drawn this many figure rows below its place */
     uint8_t flags[BATCH_BLADES];
     bool is_out[BATCH_BLADES]; /* of the slab: not drawn */
 } BladeBatch;
@@ -206,12 +207,10 @@ static Canvas canvas_of(const Grass *grass, const Terrain *terrain, const ViewFr
     return (Canvas){ grass, terrain, frame, &out->fine, (1 - frame->alpha) * SIM_DT_S };
 }
 
-/* every tuft that can reach into the picture.
- * ponytail: it grows with the lowest and highest ground anywhere on the map; with real relief take
- * the heights near the view, as the top-down ground pass will. */
+/* every tuft that can reach into the picture */
 static GroundRect cells_in_sight(const Canvas *c) {
-    const WorldRect seen =
-        view_world_rect(c->frame, c->terrain->min_height_m, c->terrain->max_height_m + TALLEST_M);
+    const HeightRange ground = view_heights_in_sight(c->terrain, c->frame, TALLEST_M);
+    const WorldRect seen = view_world_rect(c->frame, ground.lowest_m, ground.highest_m + TALLEST_M);
     const Vec2 min = { seen.x0 - TALLEST_M, seen.y0 }, max = { seen.x1 + TALLEST_M, seen.y1 };
     return ground_clip(c->grass->grid, ground_rect_covering(min, max));
 }
@@ -339,29 +338,28 @@ static bool is_side_view(const ViewFrame *f) {
     return f->row_per_y_m == 0;
 }
 
-/* The rules of the side view's slab, and where the ground is drawn: the surface runs along the
- * bottom edge of the cells that the height in the middle of each column falls in, and only the
- * ground of the cut is there, none in
- * front of it. The foot goes down to that edge, or there would be sky under the blade; the tip
- * stays. */
+/* The side view cuts the ground away in front of her and draws its surface along the bottom edge of
+ * the cells that the height in the middle of each column falls in. A blade stands on that line, or
+ * there would be sky or earth between them: one behind the cut on the surface of its own ground,
+ * one in front of it on the line of the cut. */
 static void stand_in_side_view(const Canvas *c, BladeBatch *batch) {
     const ViewFrame *f = c->frame;
     for (int32_t i = 0; i < batch->count; i++) {
-        const Vec3 foot = { batch->foot_x[i], batch->foot_y[i], batch->ground_m[i] };
+        const float behind_m = batch->foot_y[i] - f->focus.y;
+        const int32_t col = floor_to_i32((batch->foot_x[i] - f->origin.x) * f->cpm);
+        const Vec3 ground = { view_column_x(f, col), fmaxf(batch->foot_y[i], f->focus.y), 0 };
+        const float ground_m = terrain_height(c->terrain, ground.x, ground.y);
+        const Vec3 foot = { batch->foot_x[i], batch->foot_y[i], ground_m };
+        const float row = view_project(f, foot).row;
+        batch->ground_m[i] = ground_m;
+        batch->down_rows[i] = ((float)(floor_to_i32(row) + 1) - row) * FINE_SCALE;
+
         const SlabLook look = view_slab_look(f, foot, batch->tip_up[i]);
         batch->is_out[i] = look.slab == SLAB_OUT;
         batch->flags[i] = look.flags;
-        batch->brightness[i] *= look.brightness;
-        const ScreenPos at = view_project(f, foot);
-        Vec3 drawn = { view_column_x(f, floor_to_i32(at.col)), foot.y, 0 };
-        drawn.z = terrain_height(c->terrain, drawn.x, foot.y);
-        if (foot.y < f->focus.y) {
-            drawn.z = fminf(drawn.z, terrain_height(c->terrain, drawn.x, f->focus.y));
-        } else {
-            batch->brightness[i] /= 1 + (foot.y - f->focus.y) / SIDE_FADE_M;
-        }
-        const float edge_row = (float)(floor_to_i32(view_project(f, drawn).row) + 1);
-        batch->down_rows[i] = (edge_row - at.row) * FINE_SCALE;
+        const float faded =
+            batch->brightness[i] * look.brightness / (1 + fmaxf(behind_m, 0) / SIDE_FADE_M);
+        batch->brightness[i] = fmaxf(faded, SIDE_DARKEST);
     }
 }
 
@@ -373,13 +371,13 @@ static void lay_strokes(StrokeBatch *restrict strokes, const BladeBatch *restric
     const float grid_cols = (float)grid->cols, grid_rows = (float)grid->rows;
     const int32_t count = batch->count;
     for (int32_t i = 0; i < count; i++) {
-        const float down = batch->down_rows[i], tip_up = batch->tip_up[i];
+        const float tip_up = batch->tip_up[i];
         const ScreenPos foot =
             view_project(&f, (Vec3){ batch->foot_x[i], batch->foot_y[i], batch->ground_m[i] });
-        const float col = foot.col * FINE_SCALE, row = foot.row * FINE_SCALE + down;
+        const float col = foot.col * FINE_SCALE, row = foot.row * FINE_SCALE + batch->down_rows[i];
         const float bend_cols = batch->tip_east[i] * f.cpm * FINE_SCALE;
         const float bend_rows = -batch->tip_north[i] * f.row_per_y_m * FINE_SCALE;
-        const float climb_rows = -tip_up * f.row_per_z_m * FINE_SCALE - down;
+        const float climb_rows = -tip_up * f.row_per_z_m * FINE_SCALE;
         const float climb_depth_m = tip_up * f.depth_per_z_m;
 
         const float rows_at_foot = fabsf(climb_rows), cols = 2 * fabsf(bend_cols);

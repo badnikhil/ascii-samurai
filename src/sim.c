@@ -8,10 +8,15 @@
 
 #define HERO_WALK_MPS 3.0f
 #define HERO_RUN_MPS 6.0f
+#define HERO_WADE_DEPTH_M 1.1f /* chest deep: she goes no further into the sea */
+#define WADE_ROUNDS 4
+#define WADE_TOLERANCE_M 0.001f
+#define WADE_MIN_SLOPE_SQ 1e-6f /* level ground: no way back to follow */
 
 static GroundRect ground_extent_of(const Terrain *terrain);
 static void hero_apply_input(World *world, const Terrain *terrain, int32_t hero_entity,
                              const Input *in);
+static void stop_at_deep_water(Entity *hero, const Terrain *terrain);
 static void hero_apply_throw(Stones *stones, const World *world, int32_t hero_entity,
                              const Input *in);
 static Vec2 activity_centre(const Sim *sim);
@@ -27,7 +32,9 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     sim->seed = config->seed;
     sim->hero_entity = SIM_NO_HERO;
     /*  0 terrain */
-    if (!terrain_init(&sim->terrain, posts_x, posts_y)) {
+    bool island = config->ground == SIM_GROUND_ISLAND;
+    if (!(island ? terrain_generate(&sim->terrain, config->seed)
+                 : terrain_init(&sim->terrain, posts_x, posts_y))) {
         goto fail;
     }
     /*  1 clock and calendar */
@@ -205,9 +212,33 @@ static void hero_apply_input(World *world, const Terrain *terrain, int32_t hero_
     Entity *hero = &world->ents[hero_entity];
     entity_set_walk(hero, in->move, in->held[ACT_RUN] ? HERO_RUN_MPS : HERO_WALK_MPS);
     entity_stop_at_edge(hero, terrain);
+    stop_at_deep_water(hero, terrain);
     if (in->pressed[ACT_JUMP]) {
         entity_jump(hero);
     }
+}
+
+/* Where the step would end in water too deep to wade, it ends at the nearest point she can stand on
+ * instead, so she slides along a shore that slants away from her and stops where it lies square.
+ * A few rounds, because the bed is not quite a plane. */
+static void stop_at_deep_water(Entity *hero, const Terrain *terrain) {
+    const float speed_sq = hero->vel.x * hero->vel.x + hero->vel.y * hero->vel.y;
+    const float lowest_m = terrain->sea_level_m - HERO_WADE_DEPTH_M;
+    Vec2 vel = { hero->vel.x, hero->vel.y };
+    for (int32_t round = 0; round < WADE_ROUNDS; round++) {
+        TerrainSample bed =
+            terrain_sample(terrain, hero->pos.x + vel.x * SIM_DT_S, hero->pos.y + vel.y * SIM_DT_S);
+        float missing_m = lowest_m - (float)bed.height_m;
+        if (missing_m <= WADE_TOLERANCE_M && vec2_dot(vel, vel) <= speed_sq) {
+            hero->vel.x = vel.x;
+            hero->vel.y = vel.y;
+            return;
+        }
+        Vec2 uphill = { bed.slope_x, bed.slope_y };
+        float slope_sq = fmaxf(vec2_dot(uphill, uphill), WADE_MIN_SLOPE_SQ);
+        vel = vec2_add(vel, vec2_scale(uphill, missing_m / (slope_sq * SIM_DT_S)));
+    }
+    hero->vel.x = hero->vel.y = 0;
 }
 
 /* the stone leaves the hand when the key is let go */

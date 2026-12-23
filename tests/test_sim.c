@@ -4,6 +4,7 @@
 
 #include <stddef.h>
 
+#include "grass_sow.h"
 #include "physics_constants.h"
 #include "scene.h"
 #include "sim.h"
@@ -258,6 +259,7 @@ TEST_F(SmallSims, sim_hash_sees_a_change_in_every_part) {
     CHECK(hash_moved(sim, &hash));
     /*  0 terrain */
     sim->terrain.height[0] += 1.0f;
+    terrain_update_height_bounds(&sim->terrain);
     CHECK(hash_moved(sim, &hash));
     /*  1 clock and calendar */
     sim->clock.day_s += 1.0;
@@ -371,6 +373,46 @@ TEST(failed_init_leaves_a_zeroed_sim) {
     CHECK(sim.grass.cover == NULL);
     CHECK_INT(sim.clock.day_of_year, 0);
     sim_shutdown(&sim);
+}
+
+/* A beach that falls 0.25 m per metre to the east, the sea level at its x = 8 line. She stands 1.1
+ * m deep at x = 12.4 and walks on along the shore when she also holds north. */
+TEST_F(SmallSims, hero_wades_chest_deep_and_no_further) {
+    Sim *sim = &fixture->sim;
+    for (int32_t i = 0; i < SMALL_POSTS_X * SMALL_POSTS_Y; i++) {
+        sim->terrain.height[i] = 2 - 0.25f * (float)(i % SMALL_POSTS_X);
+    }
+    terrain_update_height_bounds(&sim->terrain);
+    sim->terrain.sea_level_m = 0;
+    int32_t hero = add_hero_on_flat_ground(sim);
+    Input east = { .move = { 1, 0 } }, north_east = { .move = { 1, 1 } };
+    step_n(sim, &east, 120);
+    CHECK_NEAR(sim->world.ents[hero].pos.x, 12.4, 0.01);
+    CHECK_NEAR(sim->world.ents[hero].pos.y, FLAT_Y_M, 0.0);
+    step_n(sim, &north_east, 60);
+    CHECK_NEAR(sim->world.ents[hero].pos.x, 12.4, 0.01);
+    CHECK(sim->world.ents[hero].pos.y > FLAT_Y_M + 1);
+}
+
+/* The bed falls to the south by 0.2 and to the west by 0.1 m per metre, sea level at (10, 8).
+ * Holding south alone she comes to 1.1 m of water at y = 2.5 after 170 steps, then slides along it:
+ * of her 3 m/s the part along the shore is left, 1.2 m/s east and 0.6 south. */
+TEST_F(SmallSims, hero_slides_along_deep_water_with_one_key_held) {
+    Sim *sim = &fixture->sim;
+    for (int32_t i = 0; i < SMALL_POSTS_X * SMALL_POSTS_Y; i++) {
+        float x_m = (float)(i % SMALL_POSTS_X), y_m = (float)(i / SMALL_POSTS_X);
+        sim->terrain.height[i] = 0.2f * (y_m - 8) + 0.1f * (x_m - FLAT_X_M);
+    }
+    terrain_update_height_bounds(&sim->terrain);
+    sim->terrain.sea_level_m = 0;
+    int32_t hero = add_hero_on_flat_ground(sim);
+    Input south = { .move = { 0, -1 } };
+    step_n(sim, &south, 170);
+    CHECK_NEAR(sim->world.ents[hero].pos.x, FLAT_X_M, 0.03);
+    CHECK_NEAR(sim->world.ents[hero].pos.y, 2.5, 0.03);
+    step_n(sim, &south, 60);
+    CHECK_NEAR(sim->world.ents[hero].pos.x, FLAT_X_M + 1.2f, 0.03);
+    CHECK_NEAR(sim->world.ents[hero].pos.y, 2.5 - 0.6, 0.03);
 }
 
 TEST_F(SmallSims, shutdown_leaves_nothing_and_twice_is_harmless) {
