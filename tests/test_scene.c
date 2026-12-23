@@ -145,7 +145,7 @@ TEST(on_the_island_she_starts_at_home_on_dry_ground_and_can_walk) {
     CHECK_NEAR(marker->pos.y, ISLAND_HOME_Y_M, 0.0);
     CHECK(marker->pos.z > terrain->sea_level_m + 1);
     const Input north = { .move = { 0, 1 }, .aim = { 0, 1 } };
-    const int32_t seconds = test_share(60);
+    const int32_t seconds = test_part(60);
     for (int32_t i = 0; i < seconds * SIM_HZ; i++) {
         scene_step(&scene, &north);
     }

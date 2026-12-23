@@ -4,7 +4,7 @@
 #include "scene_list.h"
 
 #define SETTLE_STEPS 300
-#define MEAN_STEPS test_share(1200)
+#define MEAN_STEPS test_part(1200)
 
 static const GroundCell PROBE = { 192, 256 }; /* 48 m, 64 m: awake around the scene's start */
 

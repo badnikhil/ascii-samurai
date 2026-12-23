@@ -168,7 +168,7 @@ TEST_F(Field, waves_cross_the_meadow_at_the_speed_of_the_gusts) {
     wind_init(&fixture->wind, SEED, FOCUS, 0);
     wind_set_mean(&fixture->wind, (Vec2){ 8, 0 });
     const GroundCell downwind = { PROBE.ix + 40, PROBE.iy };
-    const int32_t steps = test_share(STEPS);
+    const int32_t steps = test_part(STEPS);
     for (int32_t i = 0; i < steps; i++) {
         wind_step(&fixture->wind, FOCUS, 0, SIM_DT_S);
         step(fixture, 1);
