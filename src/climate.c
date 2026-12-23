@@ -28,18 +28,18 @@ static const struct {
     int32_t days;
     Climate normal;
 } MONTHS[12] = {
-    { 31, { 4.8f, 0.67f, 270.0f, 1.65f, 0.59f, 0.50f } },
-    { 28, { 5.4f, 0.65f, 292.5f, 1.69f, 0.77f, 0.54f } },
-    { 31, { 8.8f, 0.61f, 337.5f, 1.53f, 0.96f, 0.76f } },
-    { 30, { 14.4f, 0.59f, 382.5f, 1.35f, 1.03f, 0.85f } },
-    { 31, { 19.5f, 0.60f, 405.0f, 2.07f, 0.81f, 1.18f } },
-    { 30, { 23.3f, 0.66f, 382.5f, 4.44f, 0.81f, 1.40f } },
-    { 31, { 27.3f, 0.69f, 382.5f, 3.22f, 0.85f, 1.61f } },
-    { 31, { 28.5f, 0.66f, 382.5f, 1.99f, 0.66f, 1.56f } },
-    { 30, { 24.4f, 0.67f, 360.0f, 2.18f, 0.82f, 1.48f } },
-    { 31, { 18.4f, 0.68f, 360.0f, 1.31f, 0.81f, 1.40f } },
-    { 30, { 12.5f, 0.68f, 360.0f, 1.15f, 0.70f, 0.82f } },
-    { 31, { 7.2f, 0.68f, 292.5f, 1.22f, 0.71f, 0.51f } },
+    { 31, { 4.8f, 0.67f, 270.0f, 1.56f, 0.57f, 0.51f } },
+    { 28, { 5.4f, 0.65f, 292.5f, 1.58f, 0.74f, 0.55f } },
+    { 31, { 8.8f, 0.61f, 337.5f, 1.40f, 0.90f, 0.78f } },
+    { 30, { 14.4f, 0.59f, 382.5f, 1.21f, 0.95f, 0.87f } },
+    { 31, { 19.5f, 0.60f, 405.0f, 1.95f, 0.81f, 1.20f } },
+    { 30, { 23.3f, 0.66f, 382.5f, 4.31f, 0.87f, 1.39f } },
+    { 31, { 27.3f, 0.69f, 382.5f, 3.09f, 0.88f, 1.61f } },
+    { 31, { 28.5f, 0.66f, 382.5f, 1.89f, 0.66f, 1.57f } },
+    { 30, { 24.4f, 0.67f, 360.0f, 2.06f, 0.82f, 1.50f } },
+    { 31, { 18.4f, 0.68f, 360.0f, 1.20f, 0.75f, 1.44f } },
+    { 30, { 12.5f, 0.68f, 360.0f, 1.05f, 0.63f, 0.85f } },
+    { 31, { 7.2f, 0.68f, 292.5f, 1.12f, 0.64f, 0.54f } },
 };
 enum { MONTH_COUNT = sizeof MONTHS / sizeof MONTHS[0] };
 
@@ -66,9 +66,10 @@ static const RegimeChange CHANGES[] = {
     { REGIME_FAIR, REGIME_CLEAR, 0.08f, ODDS_ALWAYS },
     { REGIME_FAIR, REGIME_STORM, 0.0004f, ODDS_STORM },
     { REGIME_FAIR, REGIME_OVERCAST, 0.10f, ODDS_GREY },
+    { REGIME_FAIR, REGIME_DRIZZLE, 0.015f, ODDS_WET },
     { REGIME_OVERCAST, REGIME_FAIR, 0.07f, ODDS_ALWAYS },
     { REGIME_OVERCAST, REGIME_STORM, 0.0006f, ODDS_STORM },
-    { REGIME_OVERCAST, REGIME_DRIZZLE, 0.04f, ODDS_WET },
+    { REGIME_OVERCAST, REGIME_DRIZZLE, 0.035f, ODDS_WET },
     { REGIME_DRIZZLE, REGIME_OVERCAST, 0.25f, ODDS_ALWAYS },
     { REGIME_DRIZZLE, REGIME_RAIN, 0.12f, ODDS_INTENSE },
     { REGIME_RAIN, REGIME_OVERCAST, 0.12f, ODDS_ALWAYS },
