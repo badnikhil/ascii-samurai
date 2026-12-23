@@ -382,7 +382,7 @@ TEST(map_shows_the_streams) {
     }
     CHECK(streams > 40);
     CHECK_INT(others, 0);
-    CHECK_INT(bare, 3 * 5); /* the mark where she is */
+    CHECK_INT(bare, 3 * 5);             /* the mark where she is */
     scene.sim.clock.step += 2 * SIM_HZ; /* no waves on a map */
     scene_draw(&scene, 1, &without);
     const size_t cells = (size_t)(with.world.cols * with.world.rows);
