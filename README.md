@@ -41,15 +41,31 @@ view, the seed and the feature toggles (`combat=0`). Command-line flags override
 
 ## Test, bench, stills
 
-    make test       # per-module checks, both views' determinism hash, a GL picture check;
-                    # runs under the release build AND the address/undefined sanitizer build
-    make bench      # CPU ms per system (mean + worst) and GPU ms per frame against the 4 ms budget
-    make bench-igpu # the same on the Radeon iGPU (make bench uses the RTX 2050)
+    make test       # every test under the sanitizer build, then the release build; then the runner's
+                    # own check, the headless link check and a sanitized headless run; ends "test ok"
+    make test ONLY=world.jump   # only the tests whose "module.test_name" contains the text
+    make debug-test             # the sanitizer suite alone (release-test: the -O2 suite alone)
+    make golden     # re-record the golden hashes after an intended change of output
+    make bench      # ms per system (mean, worst, budget) and the frame total against 4 ms, on the
+                    # RTX 2050; the header names the renderer
+    make bench-igpu # the same on the Radeon iGPU
     make stills     # headless stills at step 300: both views, and the HUD compact / full
                     # (build/still-topdown.ppm, still-side.ppm, still-hud-compact.ppm, still-hud-full.ppm)
     ./game --headless --frames 600 --view side --dump 300:build/x.ppm   # any still from the scripted run
 
-Headless simulation needs no display; the GL picture check and the stills open a hidden window.
+Headless simulation needs no display; the GL picture tests, the GL bench lines and the stills open a
+hidden window and are skipped (and say so) without one.
+
+### Adding tests and bench lines
+
+One new file per module, found by its name; there is no list to edit, and a name that matches no pattern
+stops the build.
+
+- `tests/test_<module>.c`: tests. The guide with an example is at the top of `tests/check.h`.
+- `tests/gl_<module>.c`: tests that need the hidden GL window.
+- `tests/bench_<module>.c`: bench lines. The guide is at the top of `tests/bench.h`.
+- `tests/golden/<test file>.txt`: recorded hashes. When the output is meant to change, run `make golden`, look
+  at `git diff tests/golden`, and say why in the commit message.
 
 ## Sun and moon
 

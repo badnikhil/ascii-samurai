@@ -1,89 +1,69 @@
-#include "selftest.h"
-
-#include <math.h>
-
 #include "check.h"
+
 #include "platform.h"
 #include "timestep.h"
 
-#define FRAME_144HZ_S (1.0 / 144.0)
-#define EPS 1e-6f
+#define DISPLAY_HZ 144
+#define FRAME_144HZ_S (1.0 / DISPLAY_HZ)
+#define EPS 1e-6
 
-static int32_t test_timestep_counts_whole_steps(void);
-static int32_t test_timestep_clamps_a_long_frame(void);
-static int32_t test_timestep_alpha_is_the_remainder(void);
-static int32_t test_edge_survives_a_frame_without_a_step(void);
-static int32_t test_consume_clears_only_its_group(void);
-
-int32_t test_input_run(void) {
-    return test_timestep_counts_whole_steps() + test_timestep_clamps_a_long_frame() +
-           test_timestep_alpha_is_the_remainder() + test_edge_survives_a_frame_without_a_step() +
-           test_consume_clears_only_its_group();
-}
-
-/* 144 display frames hold 60 sim steps, never two in one frame */
-static int32_t test_timestep_counts_whole_steps(void) {
-    int32_t failures = 0;
-    Timestep t = { 0 };
-    int32_t steps = 0, zero_step_frames = 0;
-    for (int32_t f = 0; f < 144; f++) {
-        int32_t n = timestep_advance(&t, FRAME_144HZ_S);
-        steps += n;
-        zero_step_frames += n == 0;
+/* float dt may round one step out of the second */
+TEST(one_second_of_144_hz_frames_runs_60_steps) {
+    Timestep timestep = { 0 };
+    int32_t steps = 0, frames_without_a_step = 0;
+    for (int32_t frame = 0; frame < DISPLAY_HZ; frame++) {
+        int32_t steps_now = timestep_advance(&timestep, FRAME_144HZ_S);
+        steps += steps_now;
+        frames_without_a_step += steps_now == 0;
     }
-    CHECK(steps == 60 || steps == 59,
-          "one second of 144 Hz frames runs 60 steps (float dt may round one)");
-    CHECK(zero_step_frames == 144 - steps, "every other frame runs no step");
-    return failures;
+    CHECK(steps == SIM_HZ || steps == SIM_HZ - 1);
+    CHECK_INT(frames_without_a_step, DISPLAY_HZ - steps); /* never two steps in one frame */
 }
 
-static int32_t test_timestep_clamps_a_long_frame(void) {
-    int32_t failures = 0;
-    Timestep t = { 0 };
-    CHECK(timestep_advance(&t, 1.0) == MAX_STEPS_PER_FRAME,
-          "a one-second stall runs the cap, not 60");
-    CHECK(t.accumulator_s < (double)SIM_DT_S, "nothing is carried past the cap");
-    return failures;
+TEST(one_second_stall_runs_the_step_cap_and_carries_nothing) {
+    Timestep timestep = { 0 };
+    CHECK_INT(timestep_advance(&timestep, 1.0), MAX_STEPS_PER_FRAME);
+    CHECK(timestep.accumulator_s < (double)SIM_DT_S);
 }
 
-static int32_t test_timestep_alpha_is_the_remainder(void) {
-    int32_t failures = 0;
-    Timestep t = { 0 };
-    CHECK(timestep_advance(&t, 1.5 * (double)SIM_DT_S) == 1, "one and a half steps: one runs");
-    CHECK(fabsf(timestep_alpha(&t) - 0.5f) < EPS, "the half step left over is alpha 0.5");
-    return failures;
+TEST(alpha_is_the_part_of_a_step_left_over) {
+    Timestep timestep = { 0 };
+    CHECK_INT(timestep_advance(&timestep, 1.5 * (double)SIM_DT_S), 1);
+    CHECK_NEAR(timestep_alpha(&timestep), 0.5, EPS);
 }
 
-/* the latch: a tap on a frame that runs no step must still reach the next step */
-static int32_t test_edge_survives_a_frame_without_a_step(void) {
-    int32_t failures = 0;
-    Input in = { 0 };
-    Timestep t = { 0 };
-    in.pressed[ACT_PRIMARY] = true;                  /* platform_poll ORed the key-down in */
-    int32_t n = timestep_advance(&t, FRAME_144HZ_S); /* 6.9 ms < 16.7 ms: no step this frame */
-    CHECK(n == 0, "the first 144 Hz frame runs no step");
-    bool seen = false;
-    for (int32_t f = 0; f < 3 && !seen; f++) {
-        n = timestep_advance(&t, FRAME_144HZ_S);
-        for (int32_t i = 0; i < n; i++) {
-            seen = in.pressed[ACT_PRIMARY];
-            input_consume_sim(&in);
+/* the latch: a tap on a display frame that runs no step must still reach the next step */
+TEST(key_edge_survives_a_frame_without_a_step) {
+    Input input = { 0 };
+    Timestep timestep = { 0 };
+    input.pressed[ACT_PRIMARY] = true; /* platform_poll ORed the key-down in */
+    CHECK_INT(timestep_advance(&timestep, FRAME_144HZ_S), 0);
+    bool seen_by_a_step = false;
+    for (int32_t frame = 0; frame < 3 && !seen_by_a_step; frame++) {
+        int32_t steps = timestep_advance(&timestep, FRAME_144HZ_S);
+        for (int32_t i = 0; i < steps; i++) {
+            seen_by_a_step = input.pressed[ACT_PRIMARY];
+            input_consume_sim(&input);
         }
     }
-    CHECK(seen, "the step that finally runs sees the latched edge");
-    CHECK(!in.pressed[ACT_PRIMARY], "and consumes it, so the next step does not jump again");
-    return failures;
+    CHECK(seen_by_a_step);
+    CHECK(!input.pressed[ACT_PRIMARY]); /* consumed: the next step does not jump again */
 }
 
-static int32_t test_consume_clears_only_its_group(void) {
-    int32_t failures = 0;
-    Input in = { 0 };
-    in.pressed[ACT_VIEW] = true;
-    in.pressed[ACT_DEBUG] = true;
-    in.pressed[ACT_QUIT] = true;
-    input_consume_sim(&in);
-    CHECK(!in.pressed[ACT_VIEW] && in.pressed[ACT_DEBUG], "sim consume leaves app actions");
-    input_consume_app(&in);
-    CHECK(!in.pressed[ACT_DEBUG] && in.pressed[ACT_QUIT], "app consume leaves quit for the loop");
-    return failures;
+TEST(sim_consume_leaves_the_app_actions) {
+    Input input = { 0 };
+    input.pressed[ACT_VIEW] = true;
+    input.pressed[ACT_DEBUG] = true;
+    input_consume_sim(&input);
+    CHECK(!input.pressed[ACT_VIEW]);
+    CHECK(input.pressed[ACT_DEBUG]);
+}
+
+TEST(app_consume_leaves_quit_for_the_loop) {
+    Input input = { 0 };
+    input.pressed[ACT_DEBUG] = true;
+    input.pressed[ACT_QUIT] = true;
+    input_consume_app(&input);
+    CHECK(!input.pressed[ACT_DEBUG]);
+    CHECK(input.pressed[ACT_QUIT]);
 }
