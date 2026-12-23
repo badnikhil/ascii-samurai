@@ -280,6 +280,16 @@ TEST_F(Walker, she_turns_to_the_key_at_a_limited_rate) {
     CHECK_NEAR((float)steps * STEP_S, (PI_F - 0.7f) / 7 + 0.1f * logf(10), 1.5f * STEP_S);
 }
 
+TEST_F(Walker, straight_about_is_to_the_left_from_every_side) {
+    const Vec2 WAYS[] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
+    for (int32_t i = 0; i < 4; i++) {
+        Input there = keys(WAYS[i].x, WAYS[i].y), back = keys(-WAYS[i].x, -WAYS[i].y);
+        step(fixture, &there, 2 * SIM_HZ);
+        step(fixture, &back, 1);
+        CHECK(fixture->hero.turn_radps > 6);
+    }
+}
+
 TEST_F(Walker, at_a_run_she_faces_the_way_she_goes) {
     Input east = run_keys(1, 0), north = run_keys(0, 1);
     step(fixture, &east, LONG_STEPS);
@@ -383,7 +393,12 @@ TEST_F(Field, a_boulder_stops_her) {
     const BodyId ball =
         add_ball(fixture, (Vec3){ MIDDLE_M + 2, MIDDLE_M, 0.35f }, 1e6f, (Vec3){ 0, 0, 0 });
     Input run = run_keys(1, 0);
-    field_step(fixture, &run, 3 * SIM_HZ);
+    float hardest_mps2 = 0;
+    for (int32_t i = 0; i < 3 * SIM_HZ; i++) {
+        field_step(fixture, &run, 1);
+        hardest_mps2 = fmaxf(hardest_mps2, vec2_len(sim_hero_motion(&fixture->sim).accel_mps2));
+    }
+    CHECK_NEAR(hardest_mps2, GRAVITY_MPS2, 1e-3); /* the blow is 100 times that */
     CHECK_NEAR(she(fixture)->vel.x, 0, 0.01);
     CHECK_NEAR(fixture->sim.bodies.pos_x[ball] - she(fixture)->pos.x, HERO_RADIUS_M + 0.35f, 2e-3);
 }

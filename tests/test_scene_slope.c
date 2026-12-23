@@ -2,7 +2,9 @@
 
 #include <math.h>
 
+#include "hud.h"
 #include "scene.h"
+#include "scene_panel.h"
 
 static float northward_mps(Scene *scene, int32_t place);
 
@@ -26,6 +28,9 @@ TEST(slope_ramps_slow_her_and_the_last_throws_her_back) {
     const SceneConfig config = { scene_find("slope"), { .seed = 1 }, VIEW_SIDE, 16 };
     REQUIRE(scene_init(&scene, &config));
     CHECK_NEAR(northward_mps(&scene, 0), 0.539 * 1.35, 0.01);
+    HudInfo info = { 0 };
+    scene_panel_info(&scene, &info);
+    CHECK_NEAR(info.hero_mps, 0.539 * 1.35, 0.01); /* the panel tells the same */
     CHECK_NEAR(northward_mps(&scene, 1), 0.280 * 1.35, 0.01);
     CHECK_NEAR(northward_mps(&scene, 2), 0.133 * 1.35, 0.01);
     CHECK(northward_mps(&scene, 3) < 0.1f);
