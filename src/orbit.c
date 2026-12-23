@@ -8,7 +8,7 @@
 #define FARTHEST_M 40.0f
 #define PER_CLICK 1.12f     /* the wheel changes the distance by this ratio */
 #define LOOK_HEIGHT_M 1.02f /* over her feet: her sash */
-#define FOLLOW_PER_S 9.0f
+#define FOLLOW_PER_S 16.0f
 #define FOLLOW_UP_PER_S 5.0f /* slower: steps and bumps do not shake the picture */
 #define ZOOM_PER_S 7.0f
 #define CLEAR_OF_GROUND_M 0.30f

@@ -16,6 +16,7 @@ void main() {
     }
     float grow = uPass == 3 ? 0.0012 * length(aPos - eye.xyz) + 0.003 : 0.0;
     gl_Position = to_screen * vec4(aPos + aNormal * grow, 1.0);
+    gl_Position.z -= 2.0 * NEAR_M * nearer_m(vStuff) / max(gl_Position.w, NEAR_M);
 }
 #else
 in vec3 vPos, vNormal;

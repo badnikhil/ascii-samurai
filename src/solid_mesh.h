@@ -28,6 +28,12 @@ typedef struct { /* a letter on a surface, the same */
     uint8_t stuff, spare[3];
 } MeshLetter;
 
+#define MESH_KEPT 96 /* nets whose letters keep their number */
+
+typedef struct {
+    int32_t cols, rows;
+} LetterCount;
+
 typedef struct {
     MeshVertex *vertices;
     uint32_t *indices;
@@ -35,6 +41,9 @@ typedef struct {
     int32_t vertex_count, index_count, letter_count;
     int32_t vertex_max, index_max, letter_max;
     int32_t left_out; /* nets and letters without room */
+    /* Cloth stretches a little all the time. If its letters were counted anew for each picture, all
+     * of them would jump whenever the count changes. */
+    LetterCount kept[MESH_KEPT];
 } SolidMesh;
 
 typedef struct {
@@ -42,7 +51,7 @@ typedef struct {
     int32_t cols, rows;
     bool closed; /* the last column is joined to the first */
     uint8_t stuff;
-    uint32_t seed; /* of its letters; another one for each net */
+    uint32_t seed; /* of its letters; below MESH_KEPT and not 0: the same net again in each picture */
 } MeshNet;
 
 #define MESH_NET_POINTS 4096 /* the most a net has */

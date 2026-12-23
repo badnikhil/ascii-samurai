@@ -5,10 +5,13 @@
 
 #include "hash.h"
 
+#define KEPT_WITHIN 1.35f /* the number of letters may be off by this ratio */
+
 static Vec3 net_point(const MeshNet *net, int32_t col, int32_t row);
 static Vec3 normal_at(const MeshNet *net, int32_t col, int32_t row);
 static float measure_down(const MeshNet *net, float *out_share);
 static float measure_across(const MeshNet *net);
+static LetterCount letter_count(SolidMesh *mesh, uint32_t seed, Vec2 fitting);
 static float row_at(const float *share, int32_t rows, float v);
 static int32_t clamp_row(const MeshNet *net, int32_t row);
 
@@ -73,8 +76,9 @@ void mesh_add_net(SolidMesh *mesh, const MeshNet *net) {
 void mesh_add_letters(SolidMesh *mesh, const MeshNet *net, Vec2 cell_m) {
     float share[MESH_RINGS_MAX];
     const Vec2 size_m = { measure_across(net), measure_down(net, share) };
-    const int32_t cols = 1 + (int32_t)(size_m.x / cell_m.x);
-    const int32_t rows = 1 + (int32_t)(size_m.y / cell_m.y);
+    const LetterCount count =
+        letter_count(mesh, net->seed, (Vec2){ size_m.x / cell_m.x, size_m.y / cell_m.y });
+    const int32_t cols = count.cols, rows = count.rows;
     if (mesh->letter_count + cols * rows > mesh->letter_max) {
         mesh->left_out++;
         return;
@@ -123,6 +127,21 @@ Vec3 mesh_net_at(const MeshNet *net, float u, float v) {
     const Vec3 below =
         vec3_lerp(net_point(net, col, row + 1), net_point(net, col + 1, row + 1), along);
     return vec3_lerp(above, below, y - (float)row);
+}
+
+/* As many as fit, or as many as there were unless that is now far off. */
+static LetterCount letter_count(SolidMesh *mesh, uint32_t seed, Vec2 fitting) {
+    const LetterCount fresh = { 1 + (int32_t)fitting.x, 1 + (int32_t)fitting.y };
+    if (seed == 0 || seed >= MESH_KEPT) {
+        return fresh;
+    }
+    LetterCount *kept = &mesh->kept[seed];
+    const float x = (float)kept->cols / (fitting.x + 0.5f);
+    const float y = (float)kept->rows / (fitting.y + 0.5f);
+    if (x < 1 / KEPT_WITHIN || x > KEPT_WITHIN || y < 1 / KEPT_WITHIN || y > KEPT_WITHIN) {
+        *kept = fresh;
+    }
+    return *kept;
 }
 
 /* How far down the net each row of points lies, as a share of the whole length: the rows of a pipe

@@ -71,10 +71,12 @@ void main() {
     vec3 pos = aPos + aNormal * step_out;
     // the deep sheet is shifted by half a letter: it shows between the others
     if (uSheet < 0) pos += across * aHalf.x + aGrain * aHalf.y * 0.6;
-    pos += (across * corner.x * aHalf.x + aGrain * corner.y * aHalf.y) * size * 1.14;
+    // taller than their cell, which a glyph does not fill, and each a little up or down: no stripes
+    float slip = stuff == FACE || stuff == SKIN ? 0.0 : unit(hash_u(aSeed ^ 77u)) * 0.7 - 0.35;
+    pos += (across * corner.x * aHalf.x * 1.16 + aGrain * (corner.y * 1.34 + slip) * aHalf.y) * size;
     vAt = corner * 0.5 + 0.5;
     gl_Position = to_screen * vec4(pos, 1.0);
-    gl_Position.z -= 0.0002 * gl_Position.w / far;
+    gl_Position.z -= 0.0002 * gl_Position.w / far + 2.0 * NEAR_M * nearer_m(stuff) / max(gl_Position.w, NEAR_M);
 }
 #else
 in vec2 vAt;

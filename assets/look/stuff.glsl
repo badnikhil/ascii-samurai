@@ -30,6 +30,10 @@ vec4 face_paint(vec2 place) {
     if (dot(cheek, cheek) < 1.0) return vec4(0.85, 0.27, 0.20, 0.45 * (1.0 - dot(cheek, cheek)));
     return vec4(0.0);
 }
+// Her hands lie so close to the cloth that it swallows them: they count as nearer by this much.
+float nearer_m(int stuff) { return stuff == SKIN ? 0.045 : 0.0; }
+const float NEAR_M = 0.15; // orbit.h
+
 // how open a place on the hakama is: dark in the depth of its pleats
 float fold_open(int stuff, vec2 place) {
     if (stuff != HAKAMA) return 1.0;
