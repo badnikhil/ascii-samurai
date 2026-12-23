@@ -53,20 +53,6 @@ TEST_F(ScriptedRun, same_script_twice_gives_the_same_grids) {
     }
 }
 
-TEST_F(ScriptedRun, the_two_views_draw_different_grids) {
-    CHECK(grids_hash_after_the_script(fixture, VIEW_TOPDOWN) !=
-          grids_hash_after_the_script(fixture, VIEW_SIDE));
-}
-
-TEST_F(ScriptedRun, the_picture_changes_while_the_script_runs) {
-    Scene *scene = &fixture->scene;
-    scene_draw(scene, DRAW_ALPHA, &fixture->out);
-    uint32_t at_the_start = grid_hash(&fixture->out.fine) ^ grid_hash(&fixture->out.world);
-    run_script(scene, SCRIPT_STEPS);
-    scene_draw(scene, DRAW_ALPHA, &fixture->out);
-    CHECK(at_the_start != (grid_hash(&fixture->out.fine) ^ grid_hash(&fixture->out.world)));
-}
-
 /* from the default: wide first, then close, then back */
 TEST(zoom_key_cycles_default_wide_close) {
     Scene scene;

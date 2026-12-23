@@ -56,55 +56,13 @@ view, the seed and the feature toggles (`combat=0`). Command-line flags override
 Headless simulation needs no display; the GL picture tests, the GL bench lines and the stills open a
 hidden window and are skipped (and say so) without one.
 
-### Adding tests
+### Adding tests and bench lines
 
-A module's tests are one file, `tests/test_<module>.c` (`tests/gl_<module>.c` when they need the hidden GL
-window). `make test` finds the file by its name: no list to edit.
+One new file per module, found by its name; there is no list to edit, and a name that matches no pattern
+stops the build.
 
-    #include "check.h"
-
-    #include "world.h"
-
-    TEST(one_second_at_3_mps_moves_3_m) {
-        World world;
-        world_init(&world, 1);
-        ...
-        CHECK_NEAR(marker->pos.x, 13.0f, 0.01f);
-    }
-
-- One concept per test, named for what is true. Build, operate, check.
-- `CHECK(condition)`, `CHECK_INT(actual, expected)`, `CHECK_NEAR(actual, expected, tolerance)`,
-  `CHECK_REL(actual, expected, relative)`. A failure prints
-  `FAIL tests/test_world.c:41: test_name: pos.x: expected 13 +/- 0.01, actual 12.4`, the test goes on, and the
-  run exits non-zero. `REQUIRE(condition)` fails the same way and leaves the test. NaN never passes.
-- A test that owns storage uses a fixture (`FIXTURE(Type, setup, teardown)` + `TEST_F(Type, name)`): the
-  teardown runs however the test ends.
-- Scratch files only through `test_tmp_path("name")`: unique per run under `build/`, deleted by the harness.
-- No wall clock, no `settings.cfg` (use `settings_defaults`), no dependence on another test or on the order.
-- Determinism: `CHECK_GOLDEN("key", hash)` compares with the value recorded in
-  `tests/golden/<test file>.txt`, the same value in both builds. When the output is meant to change, run
-  `make golden`, look at `git diff tests/golden`, and say why in the commit message. A golden value is never
-  edited to make a red test green without that look.
-
-### Adding a bench line
-
-One file per module, `tests/bench_<module>.c`, found by its name:
-
-    #include "bench.h"
-
-    BENCH(grass_step, "grass_step (meadow 64x48 m)", BENCH_SIM, 300) {
-        ...build the fixed scene...
-        while (bench_next_frame(bench)) {   /* 60 warm-up frames, then 600 measured */
-            ...untimed set-up of the frame...
-            bench_begin(bench);
-            grass_step(&meadow.grass, &wind, SIM_DT_S);
-            bench_end(bench);
-        }
-        ...free the scene...
-    }
-
-The group (`BENCH_SIM`, `BENCH_DRAW_TOPDOWN`, `BENCH_DRAW_SIDE`, `BENCH_SUBMIT`, `BENCH_GPU`,
-`BENCH_OFF_FRAME`) says which frame total the line counts towards; the last argument is the line's budget in
-microseconds. The table flags a line over its budget (`OVER`) and a worst case more than three times the mean
-(`SPIKE`: something allocated, faulted or was preempted in the frame). `make bench` exits non-zero when the
-default view's total (sim + draw + submit) is over 4 ms. Run it on an idle machine.
+- `tests/test_<module>.c`: tests. The guide with an example is at the top of `tests/check.h`.
+- `tests/gl_<module>.c`: tests that need the hidden GL window.
+- `tests/bench_<module>.c`: bench lines. The guide is at the top of `tests/bench.h`.
+- `tests/golden/<test file>.txt`: recorded hashes. When the output is meant to change, run `make golden`, look
+  at `git diff tests/golden`, and say why in the commit message.

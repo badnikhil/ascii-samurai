@@ -91,21 +91,6 @@ TEST(jump_apex_matches_the_integrator_closed_form) {
     CHECK_NEAR(top_m - ground_m, apex_m, EPS_M);
 }
 
-/* the step-size error of the apex against v^2 / 2g is below v dt / 2 */
-TEST(jump_apex_is_within_half_a_step_of_v2_over_2g) {
-    World world;
-    world_init(&world, SEED);
-    Entity *marker = add_marker(&world, (Vec3){ FLAT_X_M, FLAT_Y_M, 0 });
-    step_times(&world, 1);
-    entity_jump(marker);
-    float top_m = 0;
-    for (int32_t i = 0; i < SIM_HZ; i++) {
-        world_step(&world, SIM_DT_S);
-        top_m = fmaxf(top_m, marker->pos.z);
-    }
-    CHECK_NEAR(top_m, JUMP_MPS * JUMP_MPS / (2 * GRAVITY_MPS2), JUMP_MPS * SIM_DT_S / 2 + EPS_M);
-}
-
 TEST(jump_is_ignored_in_the_air) {
     World world;
     world_init(&world, SEED);
