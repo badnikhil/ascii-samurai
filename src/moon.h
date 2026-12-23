@@ -1,10 +1,10 @@
 /* moon: where the moon is in the sky, how much of its disc is lit and how much
  * light it gives, for any calendar instant. Pure functions of time and site
  * latitude: no state, no clock. A mean-motion ephemeris, good to a few degrees:
- * the moon runs round the ecliptic at a constant rate ahead of the sun and
- * swings 5.1 degrees either side of it. Left out: the eccentricity of its orbit
- * (up to 6.3 degrees in longitude, 11 % in brightness), parallax (up to 1 degree
- * in altitude), refraction, eclipses. */
+ * the moon runs round the ecliptic at a constant rate ahead of the sun (the
+ * sun module's) and swings 5.1 degrees either side of it. Left out: the
+ * eccentricity of its orbit (up to 6.3 degrees in longitude, 11 % in
+ * brightness), parallax (up to 1 degree in altitude), refraction, eclipses. */
 #ifndef MOON_H
 #define MOON_H
 #include <stdint.h>
@@ -40,10 +40,13 @@ float moon_bright_limb_angle_rad(Vec3 moon, Vec3 sun);
  * lux; on level ground multiply by sin(altitude). 0 when the moon is down. */
 float moon_illuminance_lux(float phase_angle_rad, float altitude_rad);
 
-/* The first instant after calendar_day at which the moon's centre crosses
- * the horizon going up (rise) or down (set), as a calendar day. For latitudes
- * within 61 degrees of the equator, where the moon rises and sets every day;
- * NAN nearer the poles when it does neither within a day. */
+/* The first instant after calendar_day, as a calendar day, at which the moon's
+ * centre crosses the horizon going up (rise), stands highest, due south or
+ * north on the meridian (culmination), or crosses the horizon going down
+ * (set). Rise and set are for latitudes within 61 degrees of the equator,
+ * where the moon does both every day; NAN nearer the poles when it does not
+ * within a day. */
 double moon_next_rise_day(double calendar_day, double latitude_rad);
+double moon_next_culmination_day(double calendar_day, double latitude_rad);
 double moon_next_set_day(double calendar_day, double latitude_rad);
 #endif

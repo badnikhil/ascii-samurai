@@ -2,29 +2,25 @@
 
 #include <math.h>
 
-#define PI 3.14159265358979323846
-#define TWO_PI (2.0 * PI)
-#define RAD_PER_DEG (PI / 180.0)
-#define DEG_PER_RAD (180.0 / PI)
+#include "celestial.h"
+#include "sun.h"
+
+#define HALF_TURN (CELESTIAL_TAU / 2.0)
+#define DEG_PER_RAD (1.0 / CELESTIAL_RAD_PER_DEG)
 
 /* The calendar the sim clock counts. */
 #define DAY_S 86400.0
 #define YEAR_DAYS 365.0
 #define FIRST_YEAR 1
-
-/* The sun, as far as the moon needs it: its place on the ecliptic and the clock running on
- * local solar time (the sun is due south at 12:00, no equation of time).
- * ponytail: a mean sun on a circular orbit, up to 2.4 deg of longitude from the true sun; ask
- * the sun module for its ecliptic longitude in sun_longitude_rad once both are in the tree. */
-#define OBLIQUITY_RAD (23.44 * RAD_PER_DEG) /* tilt of the Earth's axis (NASA Earth fact sheet) */
-#define SUMMER_SOLSTICE_DAY 171.5           /* longitude 90 deg at noon on day 172 of year 1 */
+#define FIRST_DAY_OF_YEAR 1
+/* The clock is local solar time: the sun is due south at 12:00. */
 #define SOLAR_NOON_DAY_FRACTION 0.5
 
 /* The moon's orbit. Draconic month: Chapront-Touze and Chapront (1988) at J2000, like the
  * synodic month in the header; inclination: NASA Moon fact sheet. */
 #define NEW_MOON_DAY 171.0 /* calendar day of a new moon on the node: 00:00, day 172, year 1 */
-#define DRACONIC_MONTH_DAYS 27.212221               /* node to node */
-#define ORBIT_INCLINATION_RAD (5.145 * RAD_PER_DEG) /* to the ecliptic */
+#define DRACONIC_MONTH_DAYS 27.212221                         /* node to node */
+#define ORBIT_INCLINATION_RAD (5.145 * CELESTIAL_RAD_PER_DEG) /* to the ecliptic */
 
 /* Moonlight. Krisciunas and Schaefer (1991), eq. 8 and 9: above the atmosphere the moon gives
  * 10^(-0.4 (3.84 + 0.026 |a| + 4e-9 a^4)) footcandles at phase angle a degrees. The fit runs
@@ -41,36 +37,47 @@
 #define AIR_MASS_ALTITUDE_OFFSET_DEG 6.07995f
 #define AIR_MASS_EXPONENT -1.6364f
 
-/* Rise and set search: the moon stays up or down for hours, so a coarse scan cannot step over a
- * pair of crossings; a lunar day is 1.035 days, so the scan always holds one of each. */
-#define HORIZON_SCAN_STEP_DAYS (10.0 / 1440.0)
-#define HORIZON_SCAN_STEPS 160
-#define HORIZON_BISECTIONS 24 /* 10 minutes / 2^24: far below a millisecond */
+/* Rise, culmination and set search: the moon stays up, down, east or west for hours, so a
+ * coarse scan cannot step over a pair of crossings; a lunar day is 1.035 days, so the scan
+ * always holds one of each. */
+#define CROSSING_SCAN_STEP_DAYS (10.0 / 1440.0)
+#define CROSSING_SCAN_STEPS 160
+#define CROSSING_BISECTIONS 24 /* 10 minutes / 2^24: far below a millisecond */
 
 typedef struct {
-    double x, y, z;
-} Dir; /* unit vector; the axes are named where one is made */
+    double right_ascension_rad; /* east along the equator from the March equinox */
+    double declination_rad;     /* north of the equator */
+} Equatorial;
 
-static Dir moon_horizon_dir(double calendar_day, double latitude_rad);
-static double sun_longitude_rad(double calendar_day);
+/* Something about the moon that climbs through zero at the instant searched for. */
+typedef double (*Climb)(double calendar_day, double latitude_rad);
+
 static double elongation_in_longitude_rad(double calendar_day);
 static double ecliptic_latitude_rad(double calendar_day);
-static Dir equatorial_of_ecliptic(double longitude_rad, double latitude_rad);
-static double sidereal_angle_rad(double calendar_day);
-static Dir horizon_of_equatorial(Dir star, double sidereal_rad, double latitude_rad);
+static Equatorial equatorial_of_ecliptic(double longitude_rad, double latitude_rad);
+static double sidereal_angle_rad(double calendar_day, double sun_longitude_rad);
 static float phase_dimming(float phase_angle_rad);
 static float clear_sky_transmission(float altitude_rad);
-static double next_upward_crossing(double from_day, double latitude_rad, double up_sign);
-static double crossing_in_scan_step(double below_day, double latitude_rad, double up_sign);
-static double signed_height(double calendar_day, double latitude_rad, double up_sign);
+static double next_climb_through_zero(double from_day, double latitude_rad, Climb climb);
+static double zero_in_scan_step(double below_day, double latitude_rad, Climb climb);
+static double height_above_horizon(double calendar_day, double latitude_rad);
+static double depth_below_horizon(double calendar_day, double latitude_rad);
+static double reach_west_of_meridian(double calendar_day, double latitude_rad);
 
 double moon_calendar_day(int32_t year, int32_t day_of_year, double day_s) {
-    return (year - FIRST_YEAR) * YEAR_DAYS + (day_of_year - 1) + day_s / DAY_S;
+    return (year - FIRST_YEAR) * YEAR_DAYS + (day_of_year - FIRST_DAY_OF_YEAR) + day_s / DAY_S;
 }
 
+/* The sun's longitude is asked for the whole calendar time in seconds from the first day: the
+ * sun module carries seconds beyond a day into days and years. */
 Vec3 moon_direction(double calendar_day, double latitude_rad) {
-    const Dir moon = moon_horizon_dir(calendar_day, latitude_rad);
-    return (Vec3){ (float)moon.x, (float)moon.y, (float)moon.z };
+    const double sun_longitude =
+        sun_ecliptic_longitude_rad(FIRST_DAY_OF_YEAR, calendar_day * DAY_S);
+    const double longitude = sun_longitude + elongation_in_longitude_rad(calendar_day);
+    const Equatorial moon = equatorial_of_ecliptic(longitude, ecliptic_latitude_rad(calendar_day));
+    const double hour_angle =
+        sidereal_angle_rad(calendar_day, sun_longitude) - moon.right_ascension_rad;
+    return celestial_direction(moon.declination_rad, hour_angle, latitude_rad);
 }
 
 /* The sun is 389 times farther than the moon, so the phase angle is pi minus the angle between
@@ -78,7 +85,7 @@ Vec3 moon_direction(double calendar_day, double latitude_rad) {
 float moon_phase_angle_rad(double calendar_day) {
     const double ahead = elongation_in_longitude_rad(calendar_day);
     const double elongation = acos(cos(ecliptic_latitude_rad(calendar_day)) * cos(ahead));
-    return (float)copysign(PI - elongation, sin(ahead));
+    return (float)copysign(HALF_TURN - elongation, sin(ahead));
 }
 
 float moon_illuminated_fraction(float phase_angle_rad) {
@@ -103,58 +110,42 @@ float moon_illuminance_lux(float phase_angle_rad, float altitude_rad) {
 }
 
 double moon_next_rise_day(double calendar_day, double latitude_rad) {
-    return next_upward_crossing(calendar_day, latitude_rad, 1.0);
+    return next_climb_through_zero(calendar_day, latitude_rad, height_above_horizon);
+}
+
+double moon_next_culmination_day(double calendar_day, double latitude_rad) {
+    return next_climb_through_zero(calendar_day, latitude_rad, reach_west_of_meridian);
 }
 
 double moon_next_set_day(double calendar_day, double latitude_rad) {
-    return next_upward_crossing(calendar_day, latitude_rad, -1.0);
-}
-
-static Dir moon_horizon_dir(double calendar_day, double latitude_rad) {
-    const double longitude =
-        sun_longitude_rad(calendar_day) + elongation_in_longitude_rad(calendar_day);
-    const Dir moon = equatorial_of_ecliptic(longitude, ecliptic_latitude_rad(calendar_day));
-    return horizon_of_equatorial(moon, sidereal_angle_rad(calendar_day), latitude_rad);
-}
-
-static double sun_longitude_rad(double calendar_day) {
-    return 0.5 * PI + TWO_PI * (calendar_day - SUMMER_SOLSTICE_DAY) / YEAR_DAYS;
+    return next_climb_through_zero(calendar_day, latitude_rad, depth_below_horizon);
 }
 
 /* How far the moon has run ahead of the sun along the ecliptic: 0 new, pi full. */
 static double elongation_in_longitude_rad(double calendar_day) {
-    return TWO_PI * (calendar_day - NEW_MOON_DAY) / MOON_SYNODIC_MONTH_DAYS;
+    return CELESTIAL_TAU * (calendar_day - NEW_MOON_DAY) / MOON_SYNODIC_MONTH_DAYS;
 }
 
 static double ecliptic_latitude_rad(double calendar_day) {
-    const double from_node_rad = TWO_PI * (calendar_day - NEW_MOON_DAY) / DRACONIC_MONTH_DAYS;
+    const double from_node_rad =
+        CELESTIAL_TAU * (calendar_day - NEW_MOON_DAY) / DRACONIC_MONTH_DAYS;
     return ORBIT_INCLINATION_RAD * sin(from_node_rad);
 }
 
-/* Equatorial axes: x to the spring equinox, y 90 degrees east of it on the equator, z to the
- * north celestial pole. */
-static Dir equatorial_of_ecliptic(double longitude_rad, double latitude_rad) {
-    const double along_solstice = cos(latitude_rad) * sin(longitude_rad);
+static Equatorial equatorial_of_ecliptic(double longitude_rad, double latitude_rad) {
+    const double sin_tilt = sin(CELESTIAL_OBLIQUITY_RAD);
+    const double cos_tilt = cos(CELESTIAL_OBLIQUITY_RAD);
+    const double to_equinox = cos(latitude_rad) * cos(longitude_rad);
+    const double to_solstice = cos(latitude_rad) * sin(longitude_rad);
     const double off_ecliptic = sin(latitude_rad);
-    return (Dir){ cos(latitude_rad) * cos(longitude_rad),
-                  cos(OBLIQUITY_RAD) * along_solstice - sin(OBLIQUITY_RAD) * off_ecliptic,
-                  sin(OBLIQUITY_RAD) * along_solstice + cos(OBLIQUITY_RAD) * off_ecliptic };
+    return (Equatorial){ atan2(cos_tilt * to_solstice - sin_tilt * off_ecliptic, to_equinox),
+                         asin(sin_tilt * to_solstice + cos_tilt * off_ecliptic) };
 }
 
 /* The right ascension now on the meridian: the sun's, plus the turn since solar noon. */
-static double sidereal_angle_rad(double calendar_day) {
-    const double sun_longitude = sun_longitude_rad(calendar_day);
-    const double sun_right_ascension =
-        atan2(cos(OBLIQUITY_RAD) * sin(sun_longitude), cos(sun_longitude));
-    return sun_right_ascension + TWO_PI * (calendar_day - SOLAR_NOON_DAY_FRACTION);
-}
-
-/* Horizon axes: x east, y north, z up. */
-static Dir horizon_of_equatorial(Dir star, double sidereal_rad, double latitude_rad) {
-    const double to_meridian = star.x * cos(sidereal_rad) + star.y * sin(sidereal_rad);
-    const double to_west = star.x * sin(sidereal_rad) - star.y * cos(sidereal_rad);
-    return (Dir){ -to_west, cos(latitude_rad) * star.z - sin(latitude_rad) * to_meridian,
-                  sin(latitude_rad) * star.z + cos(latitude_rad) * to_meridian };
+static double sidereal_angle_rad(double calendar_day, double sun_longitude_rad) {
+    const Equatorial sun = equatorial_of_ecliptic(sun_longitude_rad, 0.0);
+    return sun.right_ascension_rad + CELESTIAL_TAU * (calendar_day - SOLAR_NOON_DAY_FRACTION);
 }
 
 static float phase_dimming(float phase_angle_rad) {
@@ -173,25 +164,22 @@ static float clear_sky_transmission(float altitude_rad) {
     return expf(-CLEAR_SKY_EXTINCTION_PER_AIR_MASS * air_mass);
 }
 
-/* Rises and sets are both upward crossings: of the moon's height for a rise (up_sign +1), of
- * its depth below the horizon for a set (up_sign -1). */
-static double next_upward_crossing(double from_day, double latitude_rad, double up_sign) {
-    for (int32_t step = 0; step < HORIZON_SCAN_STEPS; step++) {
-        const double below_day = from_day + step * HORIZON_SCAN_STEP_DAYS;
-        const double above_day = below_day + HORIZON_SCAN_STEP_DAYS;
-        if (signed_height(below_day, latitude_rad, up_sign) < 0.0 &&
-            signed_height(above_day, latitude_rad, up_sign) >= 0.0) {
-            return crossing_in_scan_step(below_day, latitude_rad, up_sign);
+static double next_climb_through_zero(double from_day, double latitude_rad, Climb climb) {
+    for (int32_t step = 0; step < CROSSING_SCAN_STEPS; step++) {
+        const double below_day = from_day + step * CROSSING_SCAN_STEP_DAYS;
+        const double above_day = below_day + CROSSING_SCAN_STEP_DAYS;
+        if (climb(below_day, latitude_rad) < 0.0 && climb(above_day, latitude_rad) >= 0.0) {
+            return zero_in_scan_step(below_day, latitude_rad, climb);
         }
     }
     return NAN;
 }
 
-static double crossing_in_scan_step(double below_day, double latitude_rad, double up_sign) {
-    double above_day = below_day + HORIZON_SCAN_STEP_DAYS;
-    for (int32_t halving = 0; halving < HORIZON_BISECTIONS; halving++) {
+static double zero_in_scan_step(double below_day, double latitude_rad, Climb climb) {
+    double above_day = below_day + CROSSING_SCAN_STEP_DAYS;
+    for (int32_t halving = 0; halving < CROSSING_BISECTIONS; halving++) {
         const double middle_day = 0.5 * (below_day + above_day);
-        if (signed_height(middle_day, latitude_rad, up_sign) < 0.0) {
+        if (climb(middle_day, latitude_rad) < 0.0) {
             below_day = middle_day;
         } else {
             above_day = middle_day;
@@ -200,6 +188,16 @@ static double crossing_in_scan_step(double below_day, double latitude_rad, doubl
     return above_day;
 }
 
-static double signed_height(double calendar_day, double latitude_rad, double up_sign) {
-    return up_sign * moon_horizon_dir(calendar_day, latitude_rad).z;
+static double height_above_horizon(double calendar_day, double latitude_rad) {
+    return (double)moon_direction(calendar_day, latitude_rad).z;
+}
+
+static double depth_below_horizon(double calendar_day, double latitude_rad) {
+    return -(double)moon_direction(calendar_day, latitude_rad).z;
+}
+
+/* Negative while the moon is east of the meridian and still climbing, positive once it is west
+ * of it; the other zero, under the pole, is passed going down. */
+static double reach_west_of_meridian(double calendar_day, double latitude_rad) {
+    return -(double)moon_direction(calendar_day, latitude_rad).x;
 }

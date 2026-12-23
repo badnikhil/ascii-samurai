@@ -1,16 +1,22 @@
-#include "selftest.h"
-
+/* The moon ephemeris (src/moon.c) against published constants and what follows from them, and
+ * against the sun module: the moon is placed from the sun, so the two must agree. */
 #include <math.h>
+#include <stdbool.h>
 
+#include "celestial.h"
 #include "check.h"
 #include "moon.h"
+#include "selftest.h"
+#include "sun.h"
 
-#define PI 3.14159265358979323846
-#define RAD_PER_DEG (PI / 180.0)
+#define PI (CELESTIAL_TAU / 2.0)
+#define RAD_PER_DEG CELESTIAL_RAD_PER_DEG
+#define DAY_S 86400.0
+#define HOUR_S 3600.0
 #define MINUTES_PER_DAY 1440.0
 #define HOURS_PER_DAY 24.0
 
-#define LATITUDE_RAD (35.0 * RAD_PER_DEG) /* the game's site */
+#define SITE_LATITUDE_DEG 35.0
 #define OBLIQUITY_DEG 23.44
 
 /* Calendar days (00:00 on day 1 of year 1 is 0). */
@@ -19,14 +25,13 @@
 #define FULL_MOON_DAY (NEW_MOON_DAY + 0.5 * MOON_SYNODIC_MONTH_DAYS)
 #define LAST_QUARTER_DAY (NEW_MOON_DAY + 0.75 * MOON_SYNODIC_MONTH_DAYS)
 #define WINTER_FULL_MOON_DAY (NEW_MOON_DAY + 6.5 * MOON_SYNODIC_MONTH_DAYS) /* day 364 */
-#define NEW_MOON_MIDNIGHT 171.0
-#define FIRST_QUARTER_MIDNIGHT 178.0 /* day 179: the quarter falls at 09:11 */
-#define FULL_MOON_MIDNIGHT 185.0     /* day 186: the moon is full at 18:22 */
+#define NEW_MOON_DAY_OF_YEAR 172
+#define FIRST_QUARTER_DAY_OF_YEAR 179 /* the quarter falls at 09:11 */
+#define FULL_MOON_DAY_OF_YEAR 186     /* the moon is full at 18:22 */
 
-/* That mean sun at 35 N: geometric rise and set of its centre. */
-#define SOLSTICE_SUNRISE_H 4.82
-#define SOLSTICE_SUNSET_H 19.18
-#define FULL_MOON_SUNSET_H 19.14 /* day 186, declination 22.7 deg */
+/* Moon and sun come from one longitude through one transform, so their directions agree to the
+ * rounding of a float vector. */
+#define SAME_SKY_TOLERANCE_DEG 0.01
 
 static int32_t test_calendar_day_counts_from_the_first_midnight(void);
 static int32_t test_direction_is_unit_length(void);
@@ -45,6 +50,7 @@ static int32_t test_first_quarter_is_highest_at_sunset_and_sets_at_midnight(void
 static int32_t test_full_moon_rises_at_sunset_and_is_highest_at_midnight(void);
 static int32_t test_full_moon_is_low_in_summer_and_high_in_winter(void);
 static int32_t test_rise_and_set_are_horizon_crossings(void);
+static int32_t test_culmination_is_the_highest_point_due_south(void);
 static int32_t test_no_rise_or_set_near_the_pole(void);
 static int32_t test_bright_limb_faces_the_sun(void);
 static int32_t test_evening_crescent_is_lit_from_below_right(void);
@@ -68,7 +74,8 @@ int32_t test_moon_run(void) {
            test_first_quarter_is_highest_at_sunset_and_sets_at_midnight() +
            test_full_moon_rises_at_sunset_and_is_highest_at_midnight() +
            test_full_moon_is_low_in_summer_and_high_in_winter() +
-           test_rise_and_set_are_horizon_crossings() + test_no_rise_or_set_near_the_pole() +
+           test_rise_and_set_are_horizon_crossings() +
+           test_culmination_is_the_highest_point_due_south() + test_no_rise_or_set_near_the_pole() +
            test_bright_limb_faces_the_sun() + test_evening_crescent_is_lit_from_below_right() +
            test_full_moon_overhead_gives_a_quarter_lux() +
            test_low_summer_full_moon_gives_a_twentieth_to_a_tenth_lux() +
@@ -77,25 +84,23 @@ int32_t test_moon_run(void) {
            test_moonlight_grows_with_altitude_and_stops_at_the_horizon();
 }
 
-/* A mean sun on a circular orbit, the sun the moon module assumes: declination by the cosine
- * law of the day of the year, hour angle from the clock. The stand-in for the sun module's
- * direction until both are in the tree. */
-static Vec3 model_sun_direction(double calendar_day) {
-    const double day_number = fmod(calendar_day, 365.0) + 1.0;
-    const double declination =
-        -OBLIQUITY_DEG * RAD_PER_DEG * cos(2.0 * PI * (day_number + 10.0) / 365.0);
-    const double hour_angle = 2.0 * PI * (calendar_day - floor(calendar_day) - 0.5);
-    const double east = -cos(declination) * sin(hour_angle);
-    const double north = cos(LATITUDE_RAD) * sin(declination) -
-                         sin(LATITUDE_RAD) * cos(declination) * cos(hour_angle);
-    const double up = sin(LATITUDE_RAD) * sin(declination) +
-                      cos(LATITUDE_RAD) * cos(declination) * cos(hour_angle);
-    return (Vec3){ (float)east, (float)north, (float)up };
+/* The sun module's direction at a calendar instant (it carries seconds into days and years). */
+static Vec3 sun_at(double calendar_day) {
+    return sun_direction(1, calendar_day * DAY_S, SITE_LATITUDE_RAD);
 }
 
+/* From the cross and dot products: exact to float rounding at 0 and 180 degrees too. */
 static double angle_between_deg(Vec3 a, Vec3 b) {
+    const float cross_x = a.y * b.z - a.z * b.y;
+    const float cross_y = a.z * b.x - a.x * b.z;
+    const float cross_z = a.x * b.y - a.y * b.x;
+    const float sine = sqrtf(cross_x * cross_x + cross_y * cross_y + cross_z * cross_z);
     const float cosine = a.x * b.x + a.y * b.y + a.z * b.z;
-    return (double)acosf(fmaxf(-1.0f, fminf(1.0f, cosine))) / RAD_PER_DEG;
+    return (double)atan2f(sine, cosine) / RAD_PER_DEG;
+}
+
+static double midnight_before(int32_t day_of_year) {
+    return moon_calendar_day(1, day_of_year, 0.0);
 }
 
 static double hour_of_day(double calendar_day) {
@@ -108,22 +113,14 @@ static double clock_gap_h(double hour_a, double hour_b) {
     return fmin(gap, HOURS_PER_DAY - gap);
 }
 
-typedef struct {
-    double day;
-    double altitude_deg;
-} Culmination;
+static double altitude_deg_at(double calendar_day) {
+    const Vec3 moon = moon_direction(calendar_day, SITE_LATITUDE_RAD);
+    return (double)celestial_altitude_rad(moon) / RAD_PER_DEG;
+}
 
-/* The moon's highest point in the 24 hours from from_day, to the minute. */
-static Culmination highest_moon(double from_day) {
-    Culmination highest = { from_day, -90.0 };
-    for (int32_t minute = 0; minute < (int32_t)MINUTES_PER_DAY; minute++) {
-        const double day = from_day + minute / MINUTES_PER_DAY;
-        const double altitude_deg = asin((double)moon_direction(day, LATITUDE_RAD).z) / RAD_PER_DEG;
-        if (altitude_deg > highest.altitude_deg) {
-            highest = (Culmination){ day, altitude_deg };
-        }
-    }
-    return highest;
+/* The moon's altitude at its first culmination after from_day. */
+static double next_culmination_altitude_deg(double from_day) {
+    return altitude_deg_at(moon_next_culmination_day(from_day, SITE_LATITUDE_RAD));
 }
 
 static float lit_fraction_at(double calendar_day) {
@@ -155,7 +152,7 @@ static int32_t test_direction_is_unit_length(void) {
     int32_t failures = 0;
     float worst = 0.0f;
     for (int32_t sample = 0; sample < 500; sample++) {
-        const Vec3 moon = moon_direction(NEW_MOON_DAY + sample * 0.37, LATITUDE_RAD);
+        const Vec3 moon = moon_direction(NEW_MOON_DAY + sample * 0.37, SITE_LATITUDE_RAD);
         const float length = sqrtf(moon.x * moon.x + moon.y * moon.y + moon.z * moon.z);
         worst = fmaxf(worst, fabsf(length - 1.0f));
     }
@@ -190,9 +187,9 @@ static int32_t test_phase_angle_is_positive_waxing_negative_waning(void) {
 
 static int32_t test_new_moon_is_at_the_sun(void) {
     int32_t failures = 0;
-    const Vec3 moon = moon_direction(NEW_MOON_DAY, LATITUDE_RAD);
-    CHECK(angle_between_deg(moon, model_sun_direction(NEW_MOON_DAY)) < 0.5,
-          "the new moon on its node is within half a degree of the sun");
+    const Vec3 moon = moon_direction(NEW_MOON_DAY, SITE_LATITUDE_RAD);
+    CHECK(angle_between_deg(moon, sun_at(NEW_MOON_DAY)) < SAME_SKY_TOLERANCE_DEG,
+          "the new moon on its node stands exactly where the sun stands");
     return failures;
 }
 
@@ -201,11 +198,12 @@ static int32_t test_full_moon_is_opposite_the_sun(void) {
     double worst_deg = 0.0;
     for (int32_t month = 0; month < 13; month++) {
         const double day = FULL_MOON_DAY + month * MOON_SYNODIC_MONTH_DAYS;
-        const Vec3 sun = model_sun_direction(day);
+        const Vec3 sun = sun_at(day);
         const Vec3 opposite = { -sun.x, -sun.y, -sun.z };
-        worst_deg = fmax(worst_deg, angle_between_deg(moon_direction(day, LATITUDE_RAD), opposite));
+        worst_deg =
+            fmax(worst_deg, angle_between_deg(moon_direction(day, SITE_LATITUDE_RAD), opposite));
     }
-    CHECK(worst_deg < 6.0, "every full moon of a year is within 6 degrees of opposite the sun");
+    CHECK(worst_deg < 5.2, "every full moon of a year is opposite the sun, to its 5.1 degrees");
     return failures;
 }
 
@@ -215,11 +213,12 @@ static int32_t test_phase_angle_matches_the_directions(void) {
     for (int32_t sample = 0; sample < 200; sample++) {
         const double day = NEW_MOON_DAY + sample * 0.31;
         const double apart_deg =
-            angle_between_deg(moon_direction(day, LATITUDE_RAD), model_sun_direction(day));
+            angle_between_deg(moon_direction(day, SITE_LATITUDE_RAD), sun_at(day));
         const double phase_deg = fabs((double)moon_phase_angle_rad(day)) / RAD_PER_DEG;
         worst_deg = fmax(worst_deg, fabs(phase_deg - (180.0 - apart_deg)));
     }
-    CHECK(worst_deg < 0.5, "phase angle = 180 degrees - the angle between moon and sun");
+    CHECK(worst_deg < SAME_SKY_TOLERANCE_DEG,
+          "phase angle = 180 degrees - the angle between moon and sun");
     return failures;
 }
 
@@ -262,7 +261,7 @@ static int32_t test_moon_is_north_of_the_ecliptic_after_the_rising_node(void) {
     int32_t failures = 0;
     const double quarter_draconic_month_days = 6.8;
     const double culmination_deg =
-        highest_moon(NEW_MOON_DAY + quarter_draconic_month_days - 0.5).altitude_deg;
+        next_culmination_altitude_deg(NEW_MOON_DAY + quarter_draconic_month_days - 0.5);
     CHECK(fabs(culmination_deg - 60.4) < 1.0, "the moon culminates 4.7 degrees over the ecliptic");
     return failures;
 }
@@ -271,11 +270,11 @@ static int32_t test_moon_is_north_of_the_ecliptic_after_the_rising_node(void) {
  * 24 h of delay in one synodic month, 48.8 minutes a day. */
 static int32_t test_moonrise_is_49_minutes_later_per_day(void) {
     int32_t failures = 0;
-    const double first_rise = moon_next_rise_day(NEW_MOON_DAY, LATITUDE_RAD);
+    const double first_rise = moon_next_rise_day(NEW_MOON_DAY, SITE_LATITUDE_RAD);
     double rise = first_rise;
     int32_t moonrises = 0;
     while (rise - first_rise < MOON_SYNODIC_MONTH_DAYS - 0.5) {
-        rise = moon_next_rise_day(rise, LATITUDE_RAD);
+        rise = moon_next_rise_day(rise, SITE_LATITUDE_RAD);
         moonrises++;
     }
     const double elapsed_days = rise - first_rise;
@@ -287,27 +286,34 @@ static int32_t test_moonrise_is_49_minutes_later_per_day(void) {
 
 static int32_t test_new_moon_rises_and_sets_with_the_sun(void) {
     int32_t failures = 0;
-    const double rise_h = hour_of_day(moon_next_rise_day(NEW_MOON_MIDNIGHT, LATITUDE_RAD));
-    const double set_h = hour_of_day(moon_next_set_day(NEW_MOON_MIDNIGHT, LATITUDE_RAD));
-    CHECK(clock_gap_h(rise_h, SOLSTICE_SUNRISE_H) < 0.5, "new moon rises with the sun");
-    CHECK(clock_gap_h(set_h, SOLSTICE_SUNSET_H) < 1.0, "new moon sets with the sun");
+    const double midnight = midnight_before(NEW_MOON_DAY_OF_YEAR);
+    const double sunrise_h = sunrise_s(NEW_MOON_DAY_OF_YEAR, SITE_LATITUDE_RAD) / HOUR_S;
+    const double sunset_h = sunset_s(NEW_MOON_DAY_OF_YEAR, SITE_LATITUDE_RAD) / HOUR_S;
+    const double rise_h = hour_of_day(moon_next_rise_day(midnight, SITE_LATITUDE_RAD));
+    const double set_h = hour_of_day(moon_next_set_day(midnight, SITE_LATITUDE_RAD));
+    CHECK(clock_gap_h(rise_h, sunrise_h) < 0.5, "new moon rises with the sun");
+    CHECK(clock_gap_h(set_h, sunset_h) < 1.0, "new moon sets with the sun");
     return failures;
 }
 
 static int32_t test_first_quarter_is_highest_at_sunset_and_sets_at_midnight(void) {
     int32_t failures = 0;
-    const double highest_h = hour_of_day(highest_moon(FIRST_QUARTER_MIDNIGHT).day);
-    const double set_h = hour_of_day(moon_next_set_day(FIRST_QUARTER_MIDNIGHT + 0.5, LATITUDE_RAD));
-    CHECK(clock_gap_h(highest_h, SOLSTICE_SUNSET_H) < 1.5, "first quarter is highest near sunset");
+    const double midnight = midnight_before(FIRST_QUARTER_DAY_OF_YEAR);
+    const double sunset_h = sunset_s(FIRST_QUARTER_DAY_OF_YEAR, SITE_LATITUDE_RAD) / HOUR_S;
+    const double highest_h = hour_of_day(moon_next_culmination_day(midnight, SITE_LATITUDE_RAD));
+    const double set_h = hour_of_day(moon_next_set_day(midnight + 0.5, SITE_LATITUDE_RAD));
+    CHECK(clock_gap_h(highest_h, sunset_h) < 1.5, "first quarter is highest near sunset");
     CHECK(clock_gap_h(set_h, 0.0) < 1.0, "first quarter sets near midnight");
     return failures;
 }
 
 static int32_t test_full_moon_rises_at_sunset_and_is_highest_at_midnight(void) {
     int32_t failures = 0;
-    const double rise_h = hour_of_day(moon_next_rise_day(FULL_MOON_MIDNIGHT + 0.5, LATITUDE_RAD));
-    const double highest_h = hour_of_day(highest_moon(FULL_MOON_MIDNIGHT + 0.5).day);
-    CHECK(clock_gap_h(rise_h, FULL_MOON_SUNSET_H) < 0.5, "full moon rises at sunset");
+    const double noon = midnight_before(FULL_MOON_DAY_OF_YEAR) + 0.5;
+    const double sunset_h = sunset_s(FULL_MOON_DAY_OF_YEAR, SITE_LATITUDE_RAD) / HOUR_S;
+    const double rise_h = hour_of_day(moon_next_rise_day(noon, SITE_LATITUDE_RAD));
+    const double highest_h = hour_of_day(moon_next_culmination_day(noon, SITE_LATITUDE_RAD));
+    CHECK(clock_gap_h(rise_h, sunset_h) < 0.5, "full moon rises at sunset");
     CHECK(clock_gap_h(highest_h, 0.0) < 1.0, "full moon is highest near midnight");
     return failures;
 }
@@ -316,25 +322,40 @@ static int32_t test_full_moon_rises_at_sunset_and_is_highest_at_midnight(void) {
  * the obliquity, give or take the 5.2 degrees of the moon's own latitude. */
 static int32_t test_full_moon_is_low_in_summer_and_high_in_winter(void) {
     int32_t failures = 0;
-    const double summer_deg = highest_moon(FULL_MOON_DAY - 0.5).altitude_deg;
-    const double winter_deg = highest_moon(WINTER_FULL_MOON_DAY - 0.5).altitude_deg;
-    CHECK(fabs(summer_deg - (90.0 - 35.0 - OBLIQUITY_DEG)) < 5.2, "June full moon: 31.6 degrees");
-    CHECK(fabs(winter_deg - (90.0 - 35.0 + OBLIQUITY_DEG)) < 5.2, "December full moon: 78.4");
+    const double summer_deg = next_culmination_altitude_deg(FULL_MOON_DAY - 0.5);
+    const double winter_deg = next_culmination_altitude_deg(WINTER_FULL_MOON_DAY - 0.5);
+    const double equator_deg =
+        90.0 - SITE_LATITUDE_DEG; /* where the equator crosses the meridian */
+    CHECK(fabs(summer_deg - (equator_deg - OBLIQUITY_DEG)) < 5.2, "June full moon: 31.6 degrees");
+    CHECK(fabs(winter_deg - (equator_deg + OBLIQUITY_DEG)) < 5.2, "December full moon: 78.4");
     return failures;
 }
 
 static int32_t test_rise_and_set_are_horizon_crossings(void) {
     int32_t failures = 0;
     const double minute = 1.0 / MINUTES_PER_DAY;
-    const double rise = moon_next_rise_day(FULL_MOON_DAY, LATITUDE_RAD);
-    const double set = moon_next_set_day(FULL_MOON_DAY, LATITUDE_RAD);
+    const double rise = moon_next_rise_day(FULL_MOON_DAY, SITE_LATITUDE_RAD);
+    const double set = moon_next_set_day(FULL_MOON_DAY, SITE_LATITUDE_RAD);
     CHECK(rise > FULL_MOON_DAY && set > FULL_MOON_DAY, "the next rise and set lie ahead");
-    CHECK(moon_direction(rise - minute, LATITUDE_RAD).z < 0.0f &&
-              moon_direction(rise + minute, LATITUDE_RAD).z > 0.0f,
+    CHECK(moon_direction(rise - minute, SITE_LATITUDE_RAD).z < 0.0f &&
+              moon_direction(rise + minute, SITE_LATITUDE_RAD).z > 0.0f,
           "the moon comes up through the horizon at moonrise");
-    CHECK(moon_direction(set - minute, LATITUDE_RAD).z > 0.0f &&
-              moon_direction(set + minute, LATITUDE_RAD).z < 0.0f,
+    CHECK(moon_direction(set - minute, SITE_LATITUDE_RAD).z > 0.0f &&
+              moon_direction(set + minute, SITE_LATITUDE_RAD).z < 0.0f,
           "the moon goes down through the horizon at moonset");
+    return failures;
+}
+
+static int32_t test_culmination_is_the_highest_point_due_south(void) {
+    int32_t failures = 0;
+    const double quarter_hour = 0.25 / HOURS_PER_DAY;
+    const double culmination = moon_next_culmination_day(FULL_MOON_DAY, SITE_LATITUDE_RAD);
+    const Vec3 moon = moon_direction(culmination, SITE_LATITUDE_RAD);
+    CHECK(culmination > FULL_MOON_DAY, "the next culmination lies ahead");
+    CHECK(fabsf(moon.x) < 1e-6f && moon.y < 0.0f && moon.z > 0.0f, "the moon is up, due south");
+    CHECK(altitude_deg_at(culmination) > altitude_deg_at(culmination - quarter_hour) &&
+              altitude_deg_at(culmination) > altitude_deg_at(culmination + quarter_hour),
+          "and higher than a quarter of an hour before or after");
     return failures;
 }
 
@@ -372,9 +393,8 @@ static int32_t test_bright_limb_faces_the_sun(void) {
 static int32_t test_evening_crescent_is_lit_from_below_right(void) {
     int32_t failures = 0;
     const double three_days_old_evening = NEW_MOON_DAY + 3.0 + 20.0 / HOURS_PER_DAY;
-    const Vec3 moon = moon_direction(three_days_old_evening, LATITUDE_RAD);
-    const float limb_rad =
-        moon_bright_limb_angle_rad(moon, model_sun_direction(three_days_old_evening));
+    const Vec3 moon = moon_direction(three_days_old_evening, SITE_LATITUDE_RAD);
+    const float limb_rad = moon_bright_limb_angle_rad(moon, sun_at(three_days_old_evening));
     CHECK(moon.z > 0.0f && moon.x < 0.0f, "the young moon is up in the west at 20:00");
     CHECK(limb_rad > -(float)PI && limb_rad < -(float)(0.5 * PI),
           "its lit side faces down and to the right, after the set sun");
