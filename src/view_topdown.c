@@ -33,8 +33,11 @@
 #define NO_POSTS (-2)    /* PostRows.near_post before anything is loaded */
 
 #define MAP_SQUARE_M 100.0f
+#define MAP_RIVER_SIDE_M 100 /* the map draws streams that drain a square of this side, 1 ha */
+#define MAP_RIVER_LIFT_ROWS 2
 #define SAND_TO_M 1.2f       /* above the sea */
-#define ROCK_SLOPE 0.6f      /* 31 degrees, north-south */
+#define ROCK_SLOPE 0.6f      /* 31 degrees */
+#define WEST_LIGHT 0.5f      /* the light comes from the south, and this much of it from the west */
 #define SEA_STEPS_PER_M 8.0f /* palette steps: the last one, SEA_DEEP, is 8 m down */
 
 typedef enum { GROUND_EARTH, GROUND_SAND, GROUND_ROCK, GROUND_SEA, GROUND_KINDS } GroundKind;
@@ -49,6 +52,7 @@ static const struct {
     [GROUND_ROCK] = { { '%', '#' }, { { 92, 88, 84 }, { 118, 112, 106 } } },
 };
 static const Rgb SEA_SHALLOW = { 84, 176, 190 };
+static const Rgb MAP_RIVER = { 140, 215, 255 };
 static const Rgb SEA_DEEP = { 24, 58, 116 };
 
 /* PERF: the ground pass is the largest CPU cost of a frame, so it is shaped around its two inner
@@ -84,6 +88,8 @@ static void draw_ground(const Terrain *t, const ViewFrame *f, ViewOut *out);
 static HeightRange heights_in_sight(const Terrain *t, const ViewFrame *f);
 static HeightRange heights_within(const Terrain *t, WorldRect rect, HeightRange known);
 static float checker_square_m(const ViewFrame *f);
+static bool is_map(const ViewFrame *f);
+static void draw_map_rivers(const Terrain *t, const ViewFrame *f, Grid *grid);
 static void ground_palette_make(GroundPalette *palette);
 static Rgb rgb_between(Rgb a, Rgb b, float t);
 static void fill_height_row(PostRows *posts, int32_t row, float *out_heights);
@@ -112,6 +118,9 @@ void view_topdown_frame(ViewFrame *f, Vec3 look_at) {
 void view_topdown_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out) {
     /*  0 terrain */
     draw_ground(&scene->sim->terrain, frame, out);
+    if (is_map(frame)) {
+        draw_map_rivers(&scene->sim->terrain, frame, &out->world);
+    }
     /*  1 clock and calendar */
     /*  2 sky */
     /*  3 atmosphere, clouds */
@@ -208,7 +217,28 @@ static HeightRange heights_within(const Terrain *t, WorldRect rect, HeightRange 
 
 /* 1 m; on the map, where a cell shows several metres, 100 m, or the squares would flicker */
 static float checker_square_m(const ViewFrame *f) {
-    return f->rpm < 1 ? MAP_SQUARE_M : 1;
+    return is_map(f) ? MAP_SQUARE_M : 1;
+}
+
+static bool is_map(const ViewFrame *f) {
+    return f->rpm < 1;
+}
+
+/* A stream is one post wide and a cell of the map covers dozens, so the cells cannot look for the
+ * streams: the streams look for their cells. */
+static void draw_map_rivers(const Terrain *t, const ViewFrame *f, Grid *grid) {
+    const Cell water = cell_of('~', MAP_RIVER);
+    for (int32_t post = 0; t->catchment && post < t->posts_x * t->posts_y; post++) {
+        if (t->catchment[post] < CATCHMENT_STEPS_PER_M * MAP_RIVER_SIDE_M ||
+            t->height[post] < t->sea_level_m) {
+            continue;
+        }
+        Vec3 at = { (float)(post % t->posts_x), (float)(post / t->posts_x), t->height[post] };
+        ScreenPos on_screen = view_project(f, at);
+        CellPos cell = { floor_to_i32(on_screen.col), floor_to_i32(on_screen.row) };
+        /* in front of the ground of its own cell */
+        grid_put_depth(grid, cell, on_screen.depth_m - MAP_RIVER_LIFT_ROWS / f->rpm, water);
+    }
 }
 
 /* brighter on a slope that faces south; the sea darker with its depth */
@@ -282,8 +312,8 @@ static void draw_ground_row(const GroundPass *pass, int32_t row) {
     Grid *g = pass->grid;
     const float *south = pass->south, *here = pass->here, *north = pass->north;
     const float row_per_z = f->row_per_z_m, depth_per_z = f->depth_per_z_m;
-    /* the two neighbours are two rows apart */
-    const float slope_per_m = f->rpm / 2;
+    /* the two neighbours are two rows or columns apart */
+    const float north_per_m = f->rpm / 2, east_per_m = f->cpm / 2;
     const float row_at_sea_level = (float)row + 0.5f;
     const float sea_level_m = pass->sea_level_m;
     const float y = f->origin.y - row_at_sea_level / f->rpm, row_m = 1 / f->rpm;
@@ -297,15 +327,19 @@ static void draw_ground_row(const GroundPass *pass, int32_t row) {
         }
         landed = landed < 0 ? 0 : landed;
         bool sea = here[col] < sea_level_m;
-        float above_sea_m = here[col] - sea_level_m,
-              slope = (north[col] - south[col]) * slope_per_m;
+        float above_sea_m = here[col] - sea_level_m;
+        float to_north = (north[col] - south[col]) * north_per_m;
+        float to_east =
+            (here[col < cols - 1 ? col + 1 : col] - here[col > 0 ? col - 1 : 0]) * east_per_m;
         float shade_steps = sea ? -above_sea_m * SEA_STEPS_PER_M
-                                : slope * (SLOPE_SHADE / SHADE_STEP) + SHADE_STEPS / 2 + 0.5f;
+                                : (to_north + WEST_LIGHT * to_east) * (SLOPE_SHADE / SHADE_STEP) +
+                                      SHADE_STEPS / 2 + 0.5f;
         int32_t step = (int32_t)clampf(shade_steps, 0, SHADE_STEPS - 1);
-        GroundKind kind = sea                         ? GROUND_SEA
-                          : fabsf(slope) > ROCK_SLOPE ? GROUND_ROCK
-                          : above_sea_m < SAND_TO_M   ? GROUND_SAND
-                                                      : GROUND_EARTH;
+        GroundKind kind = sea ? GROUND_SEA
+                          : to_north * to_north + to_east * to_east > ROCK_SLOPE * ROCK_SLOPE
+                              ? GROUND_ROCK
+                          : above_sea_m < SAND_TO_M ? GROUND_SAND
+                                                    : GROUND_EARTH;
         Cell cell = pass->palette->cells[kind][(pass->x_cells[col] + y_cell) & 1][step];
         float depth_m = y + surface_m * depth_per_z;
         float depth_south = sea ? depth_m : y - row_m + south[col] * depth_per_z;

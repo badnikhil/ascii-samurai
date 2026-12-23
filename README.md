@@ -101,10 +101,12 @@ The Makefile finds the file and stops if a scene has no row; `make test` runs ev
 
 ## The island
 
-The ground is one island about 1 km across, made from the seed when the game starts (under a second). The same
-seed gives the same island to the last bit; `--seed N` or `seed=N` in `settings.cfg` gives another one. A ridge
-about 50 m high runs from west to east, rivers have cut valleys down to the sea on both sides, and in the south a
-plain opens on a bay: she starts there. She wades into the sea up to her chest and no further.
+The game starts in the scene `island`: one main island about 1 km across, with a few islets she cannot reach, made
+from the seed at the start in about half a second. The same seed gives the same island to the last bit; `--seed N`
+or `seed=N` in `settings.cfg` gives another one. A ridge about 50 m high (38 to 58 m, depending on the seed) runs from
+west to east, rivers have cut valleys down to the sea on both sides, and in the south a plain opens on a bay: she
+starts there. She wades into the sea up to her chest and slides along deeper water. The map (M) draws the larger
+streams in light blue. `--scene flat` and `--scene core` are small level grounds for tests.
 
 `src/terrain_island.c` lays out the coast and the ridge, `src/terrain_erosion.c` cuts the valleys, fills the pits
 and limits the slopes, and `src/terrain.h` answers height, slope, normal and how much land drains through a point.

@@ -109,13 +109,14 @@ static void draw_ground(const Terrain *t, const ViewFrame *f, ViewOut *out) {
     draw_land_behind(t, f, out);
 }
 
-/* the water over the sea bed; returns the row of its surface */
+/* The water over the sea bed; returns the row of its surface. The row of the bed is written once
+ * more: its line stays, but now has water behind it instead of the sky. */
 static int32_t draw_sea_column(const ViewFrame *f, Grid *g, int32_t col, float sea_level_m,
                                int32_t bed_row) {
     ScreenPos surface = view_project(f, (Vec3){ 0, f->focus.y, sea_level_m });
     int32_t top = floor_to_i32(surface.row);
-    int32_t bottom = bed_row < g->rows ? bed_row : g->rows;
-    for (int32_t row = top; row < bottom; row++) {
+    int32_t bottom = bed_row < g->rows ? bed_row : g->rows - 1;
+    for (int32_t row = top; row <= bottom; row++) {
         FlaggedCell cell =
             row > top ? solid('-', SEA_WATER) : (FlaggedCell){ cell_of('~', SEA_SURFACE), 0 };
         grid_put_flagged(g, (CellPos){ col, row }, surface.depth_m, cell);

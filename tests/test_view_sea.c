@@ -63,8 +63,88 @@ TEST(side_sea_fills_from_its_surface_down_to_the_bed) {
     CHECK(is_glyph(cell_at(&out.world, 79, surface), '~'));
     CHECK(is_glyph(cell_at(&out.world, 56, surface + 3), '-'));
     CHECK(is_glyph(cell_at(&out.world, 56, surface + 4), '\\'));
+    CHECK_INT(out.world.flags[56 + (surface + 4) * out.world.cols], CELL_SOLID); /* no sky */
     CHECK(!is_glyph(cell_at(&out.world, 30, surface), '~'));
     view_out_free(&out);
+}
+
+/* The bed is 3 m down where she stands and rises to 1 m under the surface behind her: no land
+ * behind the water, so the sky meets the sea at its surface line. */
+TEST(side_sea_bed_behind_is_not_land_behind) {
+    static Sim sim;
+    beach(&sim, (Vec2){ 0, 0.1f });
+    ViewOut out;
+    REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
+    const Vec3 at = { 40, SHORE_M - 35, 0 };
+    const Camera camera = { at, at, CPM };
+    view_draw(VIEW_SIDE, &(ViewScene){ .sim = &sim, .camera = &camera, .alpha = 1, .focus = at },
+              &out);
+    int32_t surface = 0;
+    while (cell_at(&out.world, 40, surface).glyph == GLYPH_NONE) {
+        surface++;
+    }
+    CHECK(is_glyph(cell_at(&out.world, 40, surface), '~'));
+    CHECK_INT(out.world.flags[40 + surface * out.world.cols], 0);
+    CHECK_INT(out.world.flags[40 + (surface + 1) * out.world.cols], CELL_SOLID);
+    view_out_free(&out);
+}
+
+/* rock where it is steep, whichever way it faces; sand beside the water; earth above */
+TEST(topdown_ground_shows_rock_on_steep_slopes_and_sand_by_the_sea) {
+    static Sim sim;
+    ViewOut out;
+    REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
+    static const struct {
+        Vec2 rise;
+        Vec2 from_shore_m;
+        char light, dark;
+        bool sand;
+    } SPOTS_SEEN[] = {
+        { { 0.8f, 0 }, { 20, 0 }, '#', '%', false }, { { -0.8f, 0 }, { -20, 0 }, '#', '%', false },
+        { { 0, 0.8f }, { 0, 20 }, '#', '%', false }, { { 0.3f, 0 }, { 20, 0 }, ':', '.', false },
+        { { 0.1f, 0 }, { 6, 0 }, ':', '.', true },
+    };
+    for (int32_t i = 0; i < 5; i++) {
+        beach(&sim, SPOTS_SEEN[i].rise);
+        Vec3 at = { SHORE_M + SPOTS_SEEN[i].from_shore_m.x, SHORE_M + SPOTS_SEEN[i].from_shore_m.y,
+                    0 };
+        at.z = terrain_height(&sim.terrain, at.x, at.y);
+        const Camera camera = { at, at, CPM };
+        view_draw(VIEW_TOPDOWN,
+                  &(ViewScene){ .sim = &sim, .camera = &camera, .alpha = 1, .focus = at }, &out);
+        Cell cell = cell_at(&out.world, 40, 30);
+        CHECK(is_glyph(cell, SPOTS_SEEN[i].light) || is_glyph(cell, SPOTS_SEEN[i].dark));
+        CHECK_INT(cell.r > cell.g && !is_glyph(cell, '#') && !is_glyph(cell, '%'),
+                  SPOTS_SEEN[i].sand);
+    }
+    view_out_free(&out);
+}
+
+/* the map draws the streams that the ground pass alone would miss */
+TEST(map_shows_the_streams) {
+    static Scene scene;
+    const SceneConfig config = { scene_find("island"), { .seed = 7 }, VIEW_TOPDOWN, CPM };
+    REQUIRE(scene_init(&scene, &config));
+    ViewOut with, without;
+    REQUIRE(view_out_init(&with, SCREEN_COLS, SCREEN_ROWS));
+    REQUIRE(view_out_init(&without, SCREEN_COLS, SCREEN_ROWS));
+    scene.map = true;
+    scene_draw(&scene, 1, &with);
+    uint16_t *catchment = scene.sim.terrain.catchment;
+    scene.sim.terrain.catchment = NULL;
+    scene_draw(&scene, 1, &without);
+    scene.sim.terrain.catchment = catchment;
+    int32_t streams = 0, others = 0;
+    for (int32_t i = 0; i < with.world.cols * with.world.rows; i++) {
+        bool changed = with.world.cells[i].glyph != without.world.cells[i].glyph;
+        streams += changed && is_glyph(with.world.cells[i], '~');
+        others += changed && !is_glyph(with.world.cells[i], '~');
+    }
+    CHECK(streams > 40);
+    CHECK_INT(others, 0);
+    view_out_free(&with);
+    view_out_free(&without);
+    scene_shutdown(&scene);
 }
 
 /* wherever she stands on the island, and on the map: no cell of the top-down view stays empty */
