@@ -2,6 +2,8 @@
  * stay outside her, keep their length and stream with the wind. */
 #include "check.h"
 
+#include <string.h>
+
 #include "cloth_body.h"
 #include "rng.h"
 #include "sim.h"
@@ -58,10 +60,11 @@ TEST_F(Dancer, everything_comes_to_rest_in_still_air) {
 
 /* She stands still often, and the legs she stops with are never twice the same: a pleat that has
  * been folded the wrong way or lies on a knee would stay there. */
-TEST_F(Dancer, twenty_stops_end_in_the_same_even_hem) {
+TEST_F(Dancer, every_stop_ends_in_the_same_even_hem) {
     Rng rng;
     rng_seed(&rng, 99);
-    for (int32_t stop = 0; stop < 20; stop++) {
+    const int32_t stops = test_share(20);
+    for (int32_t stop = 0; stop < stops; stop++) {
         fixture->input.held[ACT_RUN] = rng_unit(&rng) < 0.6f;
         for (int32_t leg = 0; leg < 2; leg++) {
             const float way_rad = rng_unit(&rng) * 2 * PI_F;
@@ -193,23 +196,38 @@ TEST_F(Dancer, the_hakama_opens_when_she_comes_down) {
     CHECK(up_m > 0 && down_m > 1.25f * up_m);
 }
 
-/* any keys at all, in gusts, for a minute */
-TEST_F(Dancer, a_minute_of_anything_leaves_it_whole) {
+/* any keys at all, the sword's too, in gusts, for a minute (20 in a soak); then she stands still */
+TEST_F(Dancer, a_minute_of_anything_leaves_it_whole_and_outside_her) {
     Rng rng;
     rng_seed(&rng, 5);
-    for (int32_t i = 0; i < 200; i++) {
+    Faults faults = { 0 };
+    const HeroCloth *outfit = &fixture->sim.outfit;
+    const int32_t rounds = test_share(200);
+    for (int32_t i = 0; i < rounds; i++) {
         const Vec2 move = { rng_unit(&rng) * 2 - 1, rng_unit(&rng) * 2 - 1 };
         wind_set_mean(&fixture->sim.wind,
                       (Vec2){ rng_unit(&rng) * 30 - 15, rng_unit(&rng) * 30 - 15 });
         fixture->input.held[ACT_RUN] = rng_unit(&rng) < 0.6f;
         fixture->input.pressed[ACT_JUMP] = rng_unit(&rng) < 0.3f;
-        dance(fixture, 0.3f, vec2_len(move) < 0.4f ? (Vec2){ 0, 0 } : vec2_norm(move));
+        fixture->input.pressed[ACT_ATTACK] = rng_unit(&rng) < 0.4f;
+        fixture->input.pressed[ACT_SHEATHE] = rng_unit(&rng) < 0.1f;
+        for (int32_t step = 0; step < 18; step++) {
+            dance(fixture, SIM_DT_S, vec2_len(move) < 0.4f ? (Vec2){ 0, 0 } : vec2_norm(move));
+            look(fixture, &faults);
+        }
+        const Vec3 pelvis = vec3_sub(fixture->sim.gait.body.joint[JOINT_PELVIS], outfit->origin);
+        float farthest_m = 0;
+        for (int32_t node = 0; node < outfit->cloth.node_count; node++) {
+            const float away_m = vec3_len(vec3_sub(outfit->cloth.pos[node], pelvis));
+            farthest_m = away_m <= farthest_m ? farthest_m : away_m; /* takes a NaN too */
+        }
+        CHECK(farthest_m < 1.6f);
     }
-    const HeroCloth *outfit = &fixture->sim.outfit;
-    const Vec3 pelvis = vec3_sub(fixture->sim.gait.body.joint[JOINT_PELVIS], outfit->origin);
-    for (int32_t i = 0; i < outfit->cloth.node_count; i++) {
-        CHECK(vec3_len(vec3_sub(outfit->cloth.pos[i], pelvis)) < 1.6f); /* false for a NaN too */
-    }
+    CHECK_NEAR(faults.inside_m, 0, 0.001);
+    CHECK_INT(faults.legs_out, 0);
+    wind_set_mean(&fixture->sim.wind, (Vec2){ 0, 0 });
+    dance(fixture, 8, (Vec2){ 0, 0 });
+    CHECK(fastest_mps(&outfit->cloth) < 0.02f);
 }
 
 /* put down somewhere else, she wears it there */
@@ -283,7 +301,7 @@ static void dance(Dancer *dancer, float seconds, Vec2 move) {
     dancer->input.move = move;
     for (int32_t i = 0; i < (int32_t)(seconds * SIM_HZ + 0.5f); i++) {
         sim_step(&dancer->sim, &dancer->input);
-        dancer->input.pressed[ACT_JUMP] = false;
+        memset(dancer->input.pressed, 0, sizeof dancer->input.pressed);
     }
 }
 

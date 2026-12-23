@@ -101,6 +101,12 @@ float hero_sword_left_over(const HeroSword *sword, float at_first, float rate) {
     return part < 1 ? glide_axis(from, 0, 0, part).at : 0;
 }
 
+/* What is on its way to the new move already is kicked by so much less: keys pressed one right
+ * after the other do not add up. */
+float hero_sword_kick(const HeroSword *sword, float way_by_rate, float way_sq) {
+    return clampf(sword->kick + way_by_rate / fmaxf(way_sq, 1e-9f), 0, sword->kick);
+}
+
 /* field by field; the sweep and the trail follow from the rest and her joints */
 uint32_t hero_sword_hash(const HeroSword *s) {
     const uint8_t flags = (uint8_t)(s->wish | s->move << 2 | (s->blow_is_over ? 1 << 7 : 0));
@@ -160,7 +166,8 @@ static void begin(HeroSword *sword, SwordMoveId id, float kick) {
     sword->kick = kick / sword->gather_s;
     for (int32_t i = 0; i < SWORD_CHANNELS; i++) {
         sword->left_over[i] = sword->channel[i] - first[i];
-        sword->left_over_rate[i] = sword->rate[i] - sword->kick * sword->left_over[i];
+        const float left = sword->left_over[i], rate = sword->rate[i];
+        sword->left_over_rate[i] = rate - left * hero_sword_kick(sword, left * rate, left * left);
     }
     sword->move = id;
     sword->begun = true;

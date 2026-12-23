@@ -7,6 +7,9 @@
 /* what is left of a value that dies away while she gathers for a move: at_first and changing by
  * `rate` a second as the move began */
 float hero_sword_left_over(const HeroSword *sword, float at_first, float rate);
+/* What a pressed key adds to what is `way` off and changes by `rate`, given their products: the
+ * share of the way that it closes in a second. */
+float hero_sword_kick(const HeroSword *sword, float way_by_rate, float way_sq);
 /* how long the free blade turns at full speed to where a move begins; 0 for one in line with the
  * sheath */
 float hero_sword_turn_s(const HeroSword *sword, SwordMoveId id);

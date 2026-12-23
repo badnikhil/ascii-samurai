@@ -78,6 +78,10 @@ TEST(stem_in_the_sweep_is_hit_once_and_where_the_steel_passed) {
         const Hits hits = hits_of(&cut, vec3_sub(at, half), vec3_add(at, half));
         CHECK_INT(hits.count, 1);
         CHECK_NEAR(hits.height_m, 0.3, 0.001);
+        /* too short by 2 mm, or beginning 2 mm above the steel */
+        const Vec3 up = { 0, 0, 0.3f }, bit = { 0, 0, 0.002f };
+        CHECK_INT(hits_of(&cut, vec3_sub(at, up), vec3_sub(at, bit)).count, 0);
+        CHECK_INT(hits_of(&cut, vec3_add(at, bit), vec3_add(at, up)).count, 0);
     }
 }
 

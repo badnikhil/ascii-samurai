@@ -281,6 +281,24 @@ TEST_F(Walker, after_a_stop_she_stands_with_her_feet_together) {
     }
 }
 
+/* Stopped dead with both feet where they belong, at any point of her stride and still in full
+ * swing: hips and arms go by the stride, so it must not leap to where it waits for the next step.
+ */
+TEST_F(Walker, stride_does_not_leap_when_she_comes_to_rest) {
+    move_for(fixture, (Vec2){ 0, 0 }, SETTLE_STEPS);
+    const HeroGait stands = fixture->gait;
+    for (int32_t i = 0; i < 20; i++) {
+        const float at = (float)i / 20;
+        fixture->gait = stands;
+        fixture->gait.phase = at;
+        fixture->gait.vigour = 1;
+        move_on(fixture, (Vec2){ 0, 0 });
+        CHECK_NEAR(remainderf(fixture->gait.phase - at, 1), 0, 0.06); /* 0.03 at a run */
+        move_for(fixture, (Vec2){ 0, 0 }, SIM_HZ);
+        CHECK_NEAR(remainderf(fixture->gait.phase - stands.phase, 1), 0, 1e-3);
+    }
+}
+
 /* Into every push: forward to speed up, inwards in a bend. 0.6 a / g of 0.53 m of trunk, of which
  * the lower half leans half as far: 5 cm at 2 m/s^2, 7 cm at 3. */
 TEST_F(Walker, she_leans_into_what_pushes_her) {

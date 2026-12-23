@@ -12,6 +12,8 @@
 #define PLAY_STEPS test_share(3 * 60 * SIM_HZ)
 #define FAST_MPS 15.0f /* the tip of a trained cut: 17 to 25, Kanzaki and Ito 2004 */
 #define FASTEST_MPS 25.0f
+#define PASSES 36
+#define LOWER_M 0.65f
 
 typedef struct {
     Sim sim;
@@ -29,6 +31,10 @@ typedef struct { /* one cut from its first step to its last */
     int32_t steps;
 } Cut;
 
+typedef struct { /* the most, in a third of a second from a press on */
+    float palm_off_m, joint_mps;
+} Pass;
+
 static bool fencer_setup(Fencer *fixture);
 static void fencer_teardown(Fencer *fixture);
 static void step(Fencer *f);
@@ -43,6 +49,9 @@ static float turned(const BodyAxes *before, const BodyAxes *now);
 static float palm_off(const Fencer *f, int32_t side, float behind_guard_m);
 static float arm_straight(const Skeleton *body, int32_t side);
 static void press_at_random(Fencer *f, Rng *rng);
+static Pass raise_after_a_cut(Fencer *f, int32_t moment);
+static Pass raise_out_of_a_run(Fencer *f, int32_t moment);
+static Pass watch_raise(Fencer *f);
 static float own_mps(const Fencer *f, const Place *her, Vec3 before, Vec3 now);
 static float fastest_joint_mps(const Fencer *f, const Place *her);
 
@@ -240,6 +249,41 @@ TEST_F(Fencer, nothing_leaps_between_the_moves) {
     CHECK(tip_mps < FASTEST_MPS);
 }
 
+/* attack and sheathe in turns, one a step: each sets the sword off for a new place, and their
+ * speeds do not add up */
+TEST_F(Fencer, keys_in_quick_turns_do_not_whip_the_sword) {
+    for (int32_t moment = 0; moment < SIM_HZ / 2; moment++) {
+        press(fixture, ACT_ATTACK);
+        wait_steps(fixture, 2 * SIM_HZ);
+        press(fixture, ACT_ATTACK);
+        wait_steps(fixture, moment);
+        float tip_mps = 0;
+        for (int32_t i = 0; i < 8; i++) {
+            press(fixture, i % 2 == 0 ? ACT_SHEATHE : ACT_ATTACK);
+            const SwordSweep *s = &sword_of(fixture)->sweep;
+            tip_mps = s->cutting ? tip_mps : fmaxf(tip_mps, s->tip_mps);
+        }
+        CHECK(tip_mps < FASTEST_MPS);
+    }
+}
+
+/* Raised for a cut right after the last one, or out of a run broken off as it began, the hilt
+ * passes close by a shoulder: no nearer than a folded arm holds it ... */
+TEST_F(Fencer, hilt_passes_her_shoulders_with_both_fists_on_it) {
+    for (int32_t moment = 0; moment < 2 * PASSES; moment++) {
+        const Pass pass = moment < PASSES ? raise_after_a_cut(fixture, moment)
+                                          : raise_out_of_a_run(fixture, moment - PASSES);
+        CHECK(pass.palm_off_m < 0.01f);
+    }
+}
+
+/* ... and not so near that her elbow whips round: 13 m/s if it folds as far as it can, 10 if not */
+TEST_F(Fencer, elbow_does_not_whip_as_the_hilt_passes_her_shoulder) {
+    for (int32_t moment = 0; moment < PASSES; moment++) {
+        CHECK(raise_out_of_a_run(fixture, moment).joint_mps < 12);
+    }
+}
+
 /* the whole sword on its way without turning, and turning about its middle */
 TEST(sword_energy_is_that_of_a_moving_and_a_turning_sword) {
     const Vec3 way = { 3, 0, 4 };
@@ -408,6 +452,7 @@ TEST_F(Fencer, tip_stays_out_of_the_ground_uphill) {
     for (int32_t i = 0; i < PLAY_STEPS; i++) {
         if (i % (10 * SIM_HZ) == 0) { /* or she leaves the map */
             sim_place_hero(&fixture->sim, (Vec2){ START_M, START_M });
+            fixture->sim.outfit = (HeroCloth){ 0 };
         }
         press_at_random(fixture, &rng);
         step(fixture);
@@ -415,6 +460,27 @@ TEST_F(Fencer, tip_stays_out_of_the_ground_uphill) {
         deepest_m = fmaxf(deepest_m, terrain_height(terrain, tip.x, tip.y) - tip.z);
     }
     CHECK(deepest_m < 0.01f);
+}
+
+/* Every moment of cut after cut, held again with the ground so much higher that it lifts
+ * the sword: where the hilt is close by her shoulder, keeping off the shoulder must not press it
+ * down again. */
+TEST_F(Fencer, ground_lifts_a_hilt_that_is_close_by_her_shoulder) {
+    press(fixture, ACT_ATTACK);
+    float deepest_m = 0;
+    for (int32_t i = 0; i < 4 * SIM_HZ; i++) {
+        fixture->in.pressed[ACT_ATTACK] = i % (SIM_HZ / 2) == 0;
+        step(fixture);
+        HeroSword sword = fixture->sim.sword;
+        Skeleton body = fixture->sim.gait.body;
+        for (int32_t k = 0; k < JOINT_COUNT; k++) {
+            body.joint[k].z -= LOWER_M;
+        }
+        hero_sword_hold(&sword, &body, &(SwordSurroundings){ .terrain = &fixture->sim.terrain },
+                        SIM_DT_S);
+        deepest_m = fmaxf(deepest_m, -sword.sweep.tip.z);
+    }
+    CHECK(deepest_m < 0.001f);
 }
 
 TEST_F(Fencer, peak_on_the_panel_is_that_of_the_last_cut) {
@@ -433,6 +499,7 @@ static bool fencer_setup(Fencer *fixture) {
     }
     const Vec3 start = { START_M, START_M, 0 };
     sim_set_hero(&fixture->sim, world_add_entity(&fixture->sim.world, start, 0.22f, 1.65f));
+    fixture->sim.outfit = (HeroCloth){ 0 }; /* saves time: her clothes move nothing */
     wait_steps(fixture, 10);
     return true;
 }
@@ -553,6 +620,50 @@ static void press_at_random(Fencer *f, Rng *rng) {
     }
     f->in.pressed[ACT_ATTACK] = rng_unit(rng) < 3.0f / SIM_HZ;
     f->in.pressed[ACT_SHEATHE] = rng_unit(rng) < 0.5f / SIM_HZ;
+}
+
+static Pass raise_after_a_cut(Fencer *f, int32_t moment) {
+    press(f, ACT_ATTACK);
+    wait_steps(f, 2 * SIM_HZ);
+    press(f, ACT_ATTACK);
+    wait_steps(f, SIM_HZ / 2 + moment);
+    return watch_raise(f);
+}
+
+/* the sword carried for 10 to 20 steps, then on guard for 1 to 6 */
+static Pass raise_out_of_a_run(Fencer *f, int32_t moment) {
+    sim_place_hero(&f->sim, (Vec2){ START_M, START_M });
+    f->sim.outfit = (HeroCloth){ 0 };
+    press(f, ACT_ATTACK);
+    wait_steps(f, 2 * SIM_HZ);
+    walk(f, true);
+    come_to(f, MOVE_CARRY);
+    wait_steps(f, 10 + 2 * (moment / 6));
+    f->in.move = (Vec2){ 0, 0 };
+    f->sim.world.ents[0].vel = (Vec3){ 0, 0, 0 };
+    come_to(f, MOVE_GUARD);
+    wait_steps(f, moment % 6);
+    return watch_raise(f);
+}
+
+static Pass watch_raise(Fencer *f) {
+    Pass most = { 0 };
+    f->in.pressed[ACT_ATTACK] = true;
+    for (int32_t i = 0; i < SIM_HZ / 3; i++) {
+        const Place her = { f->sim.world.ents[0].pos, f->sim.gait.heading_rad };
+        step(f);
+        const float *channel = sword_of(f)->channel;
+        if (channel[SWORD_RIGHT] > 0.999f) {
+            most.palm_off_m = fmaxf(most.palm_off_m, palm_off(f, SIDE_RIGHT, 0.055f));
+        }
+        if (channel[SWORD_LEFT] > 0.999f) {
+            most.palm_off_m = fmaxf(most.palm_off_m, palm_off(f, SIDE_LEFT, 0.22f));
+        }
+        if (!sword_of(f)->sweep.cutting) {
+            most.joint_mps = fmaxf(most.joint_mps, fastest_joint_mps(f, &her));
+        }
+    }
+    return most;
 }
 
 /* how fast it goes against her, who walks and turns herself */

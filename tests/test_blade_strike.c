@@ -196,9 +196,10 @@ TEST_F(Yard, stone_wall_throws_the_blade_back_and_lets_it_glance_off) {
 }
 
 /* what is touched first counts, whichever was there first */
-TEST_F(Yard, nearer_of_two_things_is_met_first) {
+TEST_F(Yard, nearest_of_three_things_is_met_first) {
     add_post(fixture, 0.25f, 0.02f, &SURFACE_STONE);
     add_post(fixture, 0.12f, 0.02f, &SURFACE_STONE);
+    add_post(fixture, 0.2f, 0.02f, &SURFACE_STONE);
     const BladeWay way = way_north(20, 40);
     CHECK_INT(strike_in(fixture, &way).collider, 1);
 }

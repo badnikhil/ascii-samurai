@@ -75,7 +75,7 @@ TEST_F(Fencer, stuck_blade_never_keeps_her_from_walking_away) {
         behind_m = fmaxf(
             behind_m, fabsf(fixture->sim.world.ents[0].pos.x - fixture->twin.world.ents[0].pos.x));
     }
-    CHECK(stuck < LONGEST_STUCK_S * SIM_HZ);
+    CHECK(stuck < SIM_HZ / 6); /* she does not wait until it is pulled free */
     CHECK(behind_m < 0.01f);
     CHECK(tip_off_m(fixture) < 2);
 }
