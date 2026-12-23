@@ -3,6 +3,7 @@
 
 #include <math.h>
 #include <stddef.h>
+#include <string.h>
 
 #include "view.h"
 #include "view_grounds.h"
@@ -21,7 +22,7 @@ static const float ZOOM_CPM[ZOOM_STEPS] = { 8, 16, 32 };
 
 static ViewFrame draw_topdown(const Sim *sim, Vec3 look_at, float cpm, ViewOut *out);
 static void draw_side(const Sim *sim, Vec3 look_at, float cpm, ViewOut *out);
-static Cell middle_light_cell(const Sim *sim, Vec3 look_at, ViewOut *out);
+static float middle_light(const Sim *sim, Vec3 look_at, ViewOut *out);
 static int32_t count_holes(const Grid *g);
 static int32_t count_cells_off_the_march(const Sim *sim, const ViewFrame *f, const Grid *g);
 
@@ -115,24 +116,37 @@ TEST(topdown_wall_top_reaches_in_from_below_the_screen) {
     view_out_free(&out);
 }
 
-/* On level ground the metre a cell shows is known exactly: the one under the point that
- * projects to the cell's centre. The checker makes it visible, so a pass that lands its samples
- * half a row out, or keys the checker on anything but the world, fails here. */
-TEST(topdown_level_ground_shows_the_projected_metres) {
+/* On level ground the metre a cell shows is known exactly: the one under the point that projects
+ * to the cell's centre. So the cell must look like that place, asked for on its own; a pass that
+ * lands its samples half a row out, or keys the looks on anything but the world, fails here. */
+TEST(topdown_level_ground_shows_the_projected_place) {
     static Sim w;
     ground_level(&w, PLATEAU_HEIGHT_M);
     ViewOut out;
     REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
-    ViewFrame f = draw_topdown(&w, (Vec3){ 40.3f, 50.6f, 0 }, 8, &out);
-    int32_t wrong_metre = 0;
-    for (int32_t i = 0; i < out.world.cols * out.world.rows; i++) {
-        float centre_row = (float)(i / out.world.cols) + 0.5f;
-        float y = f.origin.y - centre_row / f.rpm - PLATEAU_HEIGHT_M * OBLIQUE_Z;
-        bool light = terrain_checker_light(view_column_x(&f, i % out.world.cols), y);
-        wrong_metre += out.world.cells[i].glyph != cell_of(light ? ':' : '.', (Rgb){ 0 }).glyph;
+    const ViewFrame f = draw_topdown(&w, (Vec3){ 40.3f, 50.6f, 0 }, 8, &out);
+    const LookLattice lattice = { 1 / f.cpm, 1 / f.rpm, { 0, 0 } };
+    float level[GROUND_LOOK_COLS + 2], no_streams[GROUND_LOOK_COLS] = { 0 };
+    for (int32_t i = 0; i < GROUND_LOOK_COLS + 2; i++) {
+        level[i] = PLATEAU_HEIGHT_M;
     }
-    /* topdown: each cell shows the metre under its centre */
-    CHECK_INT(wrong_metre, 0);
+    int32_t wrong_place = 0, plain = 0;
+    for (int32_t row = 0; row < out.world.rows; row++) {
+        const float y = f.origin.y - ((float)row + 0.5f) / f.rpm - PLATEAU_HEIGHT_M * OBLIQUE_Z;
+        const LookSpan span = { f.origin_col, floor_to_i32(-y * f.rpm), GROUND_LOOK_COLS };
+        const LookRelief relief = { level, level, level, no_streams };
+        LookMemory memory = { .row = INT32_MIN };
+        LookCode codes[GROUND_LOOK_COLS];
+        ground_look_row(&lattice, TERRAIN_NO_SEA, span, &relief, &memory, codes);
+        for (int32_t col = 0; col < span.count; col++) {
+            const Cell want = out.ground_palette->cells[codes[col]].cell;
+            const Cell seen = out.world.cells[col + row * out.world.cols];
+            wrong_place += memcmp(&want, &seen, sizeof want) != 0;
+            plain += seen.glyph == GLYPH_PAPER;
+        }
+    }
+    CHECK_INT(wrong_place, 0);
+    CHECK(plain > 0 && plain < out.world.rows * GROUND_LOOK_COLS * 9 / 10); /* a pattern */
     view_out_free(&out);
 }
 
@@ -228,19 +242,90 @@ TEST(topdown_face_that_leaves_the_picture_at_the_top_has_no_holes) {
     view_out_free(&out);
 }
 
-/* the light comes from the south: ground that rises to the north faces it */
+/* The light comes from the south: ground that rises to the north faces it. A slope of 0.3 gains
+ * 2.4 * 0.3 / 1.3 stops, 1.47 times the light, and one that faces away loses 4.5 * 0.3 / 1.3. */
 TEST(topdown_south_slope_is_brighter_than_level_and_north_slope_is_darker) {
     static Sim ground;
     ViewOut out;
     REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
     const Vec3 middle = { 40, 62, 0.6f }; /* half way up either slope */
+    const float level = middle_light(level_ground(), (Vec3){ 40, 62, 0 }, &out);
     ground_cliff(&ground, 60, 0.3f);
-    int32_t facing_south = middle_light_cell(&ground, middle, &out).g;
+    CHECK_REL(middle_light(&ground, middle, &out) / level, 1.47, 0.05);
     ground_cliff(&ground, 60, -0.3f);
-    int32_t facing_north = middle_light_cell(&ground, middle, &out).g;
-    int32_t level = middle_light_cell(level_ground(), (Vec3){ 40, 62, 0 }, &out).g;
-    CHECK_NEAR(facing_south, level * 1.42, 2); /* 1.4 times the slope */
-    CHECK_NEAR(facing_north, level * 0.58, 2);
+    CHECK_REL(middle_light(&ground, middle, &out) / level, 0.487, 0.05);
+    view_out_free(&out);
+}
+
+/* The slope of a cell comes from its neighbours, and the ones past the picture's edge count too: a
+ * plane that climbs to the east is as bright in the first and the last column as between them. */
+TEST(topdown_first_and_last_column_are_lit_like_the_others) {
+    static Sim ground;
+    ViewOut out;
+    REQUIRE(view_out_init(&out, 159, SCREEN_ROWS));
+    const float slopes[] = { 0.4f, -0.4f };
+    for (int32_t i = 0; i < 2; i++) {
+        ground_plane(&ground, slopes[i], 64, 0);
+        draw_topdown(&ground, (Vec3){ 64, 64, 0 }, 8, &out);
+        const Grid *g = &out.world;
+        const CellPos column = { 1, g->rows - 1 };
+        const float first = mean_paper(g, (CellPos){ 0, 0 }, column).g;
+        const float last = mean_paper(g, (CellPos){ g->cols - 1, 0 }, column).g;
+        const float all = mean_paper(g, (CellPos){ 0, 0 }, (CellPos){ g->cols, g->rows }).g;
+        CHECK_REL(first, all, 0.05);
+        CHECK_REL(last, all, 0.05);
+    }
+    view_out_free(&out);
+}
+
+/* A walk in small steps with one ViewOut, which keeps what it knows of the ground, and each picture
+ * drawn anew with a fresh one: the same cells. The ground changes on the way, and the zoom. */
+TEST(topdown_ground_kept_from_frame_to_frame_is_the_ground_drawn_anew) {
+    static Sim w;
+    ground_hill(&w);
+    ViewOut kept;
+    REQUIRE(view_out_init(&kept, SCREEN_COLS, SCREEN_ROWS));
+    int32_t differing = 0;
+    for (int32_t step = 0; step < 24; step++) {
+        const Vec3 at = { HILL_X_M - 6 + (float)(step * step % 17) * 0.37f,
+                          HILL_Y_M - 9 + (float)step * 0.61f, 0 };
+        const float cpm = ZOOM_CPM[step / 10];
+        if (step == 5) {
+            terrain_add_hill(&w.terrain, (Vec2){ HILL_X_M, HILL_Y_M - 8 }, 1, 2);
+        }
+        ViewOut anew;
+        REQUIRE(view_out_init(&anew, SCREEN_COLS, SCREEN_ROWS));
+        for (int32_t view = 0; view < VIEW_KIND_COUNT; view++) {
+            if (view == VIEW_TOPDOWN) {
+                draw_topdown(&w, at, cpm, &kept);
+                draw_topdown(&w, at, cpm, &anew);
+            } else {
+                draw_side(&w, at, cpm, &kept);
+                draw_side(&w, at, cpm, &anew);
+            }
+            const size_t cells = (size_t)(kept.world.cols * kept.world.rows);
+            differing += memcmp(kept.world.cells, anew.world.cells, cells * sizeof(Cell)) != 0;
+            differing += memcmp(kept.world.flags, anew.world.flags, cells) != 0;
+            differing += memcmp(kept.world.depth_m, anew.world.depth_m, cells * 4) != 0;
+        }
+        view_out_free(&anew);
+    }
+    CHECK_INT(differing, 0);
+    view_out_free(&kept);
+}
+
+/* a relief of more rows than are kept at a time: 80 m of height in a picture 20 m wide */
+TEST(topdown_relief_larger_than_the_sheet_has_no_holes) {
+    static Sim cliff;
+    ground_cliff(&cliff, 64, 20);
+    ViewOut out;
+    REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
+    const float rows_of_relief = 80 * 16 / CELL_ASPECT * OBLIQUE_Z;
+    CHECK(rows_of_relief > 0.8f * GROUND_SHEET_ROWS);
+    draw_topdown(&cliff, (Vec3){ 64, 64, 0 }, 32, &out);
+    CHECK_INT(count_holes(&out.world), 0);
+    draw_topdown(&cliff, (Vec3){ 64, 66, 40 }, 32, &out);
+    CHECK_INT(count_holes(&out.world), 0);
     view_out_free(&out);
 }
 
@@ -282,8 +367,8 @@ TEST(side_section_is_cut_at_the_focus) {
     int32_t surface = 20 + 15 * out.world.cols;
     CHECK_INT(out.world.cells[surface].glyph, cell_of('_', (Rgb){ 0 }).glyph);
     CHECK_NEAR(out.world.depth_m[surface], 62.0, 0.0);
-    CHECK_INT(out.world.flags[surface], CELL_SOLID); /* the slope behind the line */
-    CHECK_INT(out.world.flags[surface + out.world.cols], CELL_SOLID);
+    CHECK(out.world.flags[surface] & CELL_SOLID); /* the slope behind the line */
+    CHECK(out.world.flags[surface + out.world.cols] & CELL_SOLID);
     view_out_free(&out);
 }
 
@@ -294,28 +379,53 @@ TEST(side_surface_line_of_level_ground_has_the_sky_behind_it) {
     const int32_t surface = 20 + 15 * out.world.cols;
     CHECK_INT(out.world.cells[surface].glyph, cell_of('_', (Rgb){ 0 }).glyph);
     CHECK_INT(out.world.flags[surface], 0);
-    CHECK_INT(out.world.flags[surface + out.world.cols], CELL_SOLID);
+    CHECK(out.world.flags[surface + out.world.cols] & CELL_SOLID);
     view_out_free(&out);
 }
 
-/* A 1 m step 25 m behind the focus: inside the 30 m, and its brightness is 1 / (1 + 25 / 20). */
-TEST(side_land_25_m_behind_is_drawn_at_four_ninths_brightness) {
+/* A step 25 m behind the focus: 1/e of its own colour is left, the rest is the air's, which is as
+ * bright as the sky. The turf is { 0.0042, 0.0062, 0.0024 }, the air { 0.0085, 0.0110, 0.0165 }. */
+TEST(side_land_25_m_behind_has_turned_pale_and_blue) {
     static Sim ground;
     ground_cliff(&ground, 64, 1);
     ViewOut out;
     REQUIRE(view_out_init(&out, 40, 20));
     draw_side(&ground, (Vec3){ 20, 40, 0 }, 8, &out);
-    int32_t light = 0, dark = 0, other = 0;
+    Rgbf sum = { 0, 0, 0 };
+    float cells = 0;
     for (int32_t i = 0; i < out.world.cols * out.world.rows; i++) {
-        if (out.world.depth_m[i] != 65) {
-            continue;
+        if (out.world.depth_m[i] == 65) {
+            sum = rgbf_add(sum, paper_of(&out.world, i));
+            cells++;
         }
-        light += out.world.cells[i].g == 84 * 4 / 9;
-        dark += out.world.cells[i].g == 60 * 4 / 9;
-        other += out.world.cells[i].g != 84 * 4 / 9 && out.world.cells[i].g != 60 * 4 / 9;
     }
-    CHECK(light > 0 && dark > 0);
-    CHECK_INT(other, 0);
+    REQUIRE(cells > 0);
+    CHECK_REL(sum.r / cells, 0.0069, 0.1);
+    CHECK_REL(sum.g / cells, 0.0092, 0.1);
+    CHECK_REL(sum.b / cells, 0.0113, 0.1);
+    view_out_free(&out);
+}
+
+/* The cut of level ground at 16 cells per metre: brown soil that darkens downwards, and grey rock
+ * under it; more than one kind of mark in it, so it is no flat block. */
+TEST(side_cut_shows_soil_over_rock_and_gets_darker_downwards) {
+    ViewOut out;
+    REQUIRE(view_out_init(&out, SCREEN_COLS, SCREEN_ROWS));
+    draw_side(level_ground(), (Vec3){ 40, 62, 0 }, 16, &out);
+    const Grid *g = &out.world;
+    const int32_t surface = 65; /* 0.72 of 91 rows, 12.5 cm each */
+    CHECK_INT(g->cells[surface * g->cols].glyph, cell_of('_', (Rgb){ 0 }).glyph);
+    const CellPos size = { g->cols, 2 };
+    const Rgbf soil = mean_paper(g, (CellPos){ 0, surface + 5 }, size);
+    const Rgbf rock = mean_paper(g, (CellPos){ 0, g->rows - 2 }, size);
+    CHECK(soil.r > 1.5f * soil.b);
+    CHECK_REL(rock.r, rock.b, 0.15);
+    CHECK(rgbf_luminance(rock) < 0.5f * rgbf_luminance(soil));
+    int32_t marks = 0;
+    for (int32_t i = (surface + 1) * g->cols; i < g->rows * g->cols; i++) {
+        marks += g->cells[i].glyph != GLYPH_PAPER;
+    }
+    CHECK(marks > g->cols && marks < g->cols * (g->rows - surface) / 2);
     view_out_free(&out);
 }
 
@@ -332,14 +442,14 @@ static void draw_side(const Sim *sim, Vec3 look_at, float cpm, ViewOut *out) {
     view_draw(VIEW_SIDE, &scene, out);
 }
 
-/* top-down at 8 cells per metre: the cell of a light checker square nearest right of the middle */
-static Cell middle_light_cell(const Sim *sim, Vec3 look_at, ViewOut *out) {
+/* top-down at 8 cells per metre: the light of the paper in the middle rows, all of it the same
+ * earth
+ */
+static float middle_light(const Sim *sim, Vec3 look_at, ViewOut *out) {
     draw_topdown(sim, look_at, 8, out);
-    int32_t i = out->world.cols / 2 + out->world.rows / 2 * out->world.cols;
-    while (out->world.cells[i].glyph != cell_of(':', (Rgb){ 0 }).glyph) {
-        i++;
-    }
-    return out->world.cells[i];
+    return mean_paper(&out->world, (CellPos){ 0, out->world.rows / 2 - 2 },
+                      (CellPos){ out->world.cols, 4 })
+        .g;
 }
 
 static int32_t count_holes(const Grid *g) {

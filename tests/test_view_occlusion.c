@@ -99,18 +99,22 @@ TEST(resolve_blanks_a_world_cell_under_a_block_of_figure_cells) {
     view_out_free(&out);
 }
 
-/* the soil between blades of grass, however many blades stand before it */
-TEST(resolve_keeps_a_filled_world_cell_under_figure_cells) {
+/* the soil between blades of grass, however many blades stand before it: its crumbs go */
+TEST(resolve_leaves_the_paper_of_a_covered_world_cell) {
     ViewOut out;
     REQUIRE(view_out_init(&out, 8, 4));
-    const Cell soil = cell_glyph(GLYPH_FILL, (Rgb){ 9, 9, 9 });
-    grid_put_depth(&out.world, (CellPos){ 1, 1 }, 5.0f, soil);
+    const FlaggedCell soil = { cell_of('.', (Rgb){ 9, 8, 7 }),
+                               (uint8_t)(CELL_SOLID | cell_paper(5)) };
+    grid_put_flagged(&out.world, (CellPos){ 1, 1 }, 5.0f, soil);
     for (int32_t k = 0; k < FINE_SCALE * FINE_SCALE; k++) {
         const CellPos at = { FINE_SCALE + k % FINE_SCALE, FINE_SCALE + k / FINE_SCALE };
         grid_put_depth(&out.fine, at, 4.0f, INK);
     }
     view_resolve_occlusion(&out);
-    CHECK_INT(out.world.cells[1 + out.world.cols].glyph, GLYPH_FILL);
+    const int32_t covered = 1 + out.world.cols;
+    CHECK_INT(out.world.cells[covered].glyph, GLYPH_PAPER);
+    CHECK_INT(out.world.cells[covered].g, 8);
+    CHECK_INT(out.world.flags[covered], soil.flags);
     CHECK_INT(ink_count(&out.fine), FINE_SCALE * FINE_SCALE);
     view_out_free(&out);
 }

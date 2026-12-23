@@ -210,7 +210,8 @@ static int32_t world_ink_behind_her(const ViewOut *out) {
                 covered += grid_contains(hero, at) &&
                            hero->cells[at.col + at.row * hero->cols].glyph != GLYPH_NONE;
             }
-            ink += covered == 9 && world->cells[col + row * world->cols].glyph != GLYPH_NONE;
+            const uint8_t glyph = world->cells[col + row * world->cols].glyph;
+            ink += covered == 9 && glyph != GLYPH_NONE && glyph != GLYPH_PAPER;
         }
     }
     return ink;

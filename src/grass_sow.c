@@ -1,13 +1,12 @@
 #include "grass_sow.h"
 
+#include "ground_material.h"
 #include "hash.h"
 #include "noise.h"
 
-/* where grass can grow at all; the ground's own colours change at the same heights and slopes */
-#define SHORE_M 1.2f /* above the sea: sand, washed by the waves */
+/* where grass can grow at all: not on what ground_material_at calls sand or rock */
 #define PLAIN_M 1.5f /* from here on the salt does not matter any more */
 #define STEEP_SLOPE 0.4f
-#define ROCK_SLOPE 0.6f      /* 31 degrees */
 #define BROOK_ROOT_M 45.0f   /* root of the area that drains through a place: water now and then */
 #define STREAM_ROOT_M 70.0f  /* half a hectare: always water, a bed of stones */
 #define HEIGHTS_FROM_M 12.0f /* the ridge: wind and thin soil */
@@ -81,16 +80,17 @@ void grass_sow(Grass *grass, const Terrain *terrain) {
 static Site site_at(const Terrain *t, Vec2 at) {
     const TerrainSample ground = terrain_sample(t, at.x, at.y);
     const float height_m = (float)ground.height_m, above_sea_m = height_m - t->sea_level_m;
-    if (above_sea_m < SHORE_M) {
+    if (above_sea_m < GROUND_SHORE_M) {
         return (Site){ 0, 0 };
     }
     const float slope = vec2_len((Vec2){ ground.slope_x, ground.slope_y });
     const float drained_root_m = sqrtf(terrain_catchment_m2(t, at.x, at.y));
     const float heights = ramp(height_m, HEIGHTS_FROM_M, HEIGHTS_M);
     const float moist = ramp(drained_root_m, MOIST_FROM_ROOT_M, MOIST_ROOT_M);
-    const float growth =
-        ramp(above_sea_m, SHORE_M, PLAIN_M) * (1 - ramp(slope, STEEP_SLOPE, ROCK_SLOPE)) *
-        (1 - ramp(drained_root_m, BROOK_ROOT_M, STREAM_ROOT_M)) * lerpf(1, HEIGHTS_GROWTH, heights);
+    const float growth = ramp(above_sea_m, GROUND_SHORE_M, PLAIN_M) *
+                         (1 - ramp(slope, STEEP_SLOPE, GROUND_ROCK_SLOPE)) *
+                         (1 - ramp(drained_root_m, BROOK_ROOT_M, STREAM_ROOT_M)) *
+                         lerpf(1, HEIGHTS_GROWTH, heights);
     return (Site){ growth, moist * MOIST_TALLER - heights * HEIGHTS_SHORTER };
 }
 

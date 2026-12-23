@@ -36,12 +36,8 @@
 #define FIXED_BITS 16    /* positions along a stroke: 1/65536 of a cell */
 #define FULL_SHADE 256   /* shades are fixed point: this is 1 */
 
-/* the bare ground's own colour where nothing is drawn (eye.c), and how much of its light the grass
- * over it takes away. The shade is painted in this colour whatever the ground's is: once snow or
- * ash colour the ground, darken what is there instead. */
-static const Rgb SOIL_COLOUR = { 28, 27, 24 };
+/* how much of the light on the ground the grass over it takes away */
 #define CANOPY_SHADE 0.8f
-#define SOIL_SHADES 256 /* one per value of the cover field */
 
 typedef struct {
     Rgb colour;
@@ -106,8 +102,7 @@ typedef struct { /* cells, in fixed point */
 } Fixed2;
 
 static bool has_blades_to_show(const Grass *grass, const ViewFrame *frame);
-static void shade_row(const Grass *grass, const ViewFrame *frame, Grid *world, int32_t row,
-                      const Cell soil[SOIL_SHADES]);
+static void shade_row(const Grass *grass, const ViewFrame *frame, Grid *world, int32_t row);
 static Canvas canvas_of(const Grass *grass, const Terrain *terrain, const ViewFrame *frame,
                         ViewOut *out);
 static GroundRect cells_in_sight(const Canvas *c);
@@ -135,20 +130,14 @@ void grass_shade_ground(const Grass *grass, const ViewFrame *frame, Grid *world)
     if (!has_blades_to_show(grass, frame)) {
         return;
     }
-    Cell soil[SOIL_SHADES];
-    for (int32_t shade = 0; shade < SOIL_SHADES; shade++) {
-        const float light = 1 - CANOPY_SHADE * (float)shade / (SOIL_SHADES - 1);
-        soil[shade] = cell_glyph(GLYPH_FILL, rgb_scaled(SOIL_COLOUR, light));
-    }
     for (int32_t row = 0; row < world->rows; row++) {
-        shade_row(grass, frame, world, row, soil);
+        shade_row(grass, frame, world, row);
     }
 }
 
 /* One sample for every two cells side by side: together they are as high as they are wide.
  * PERF: 0.30 -> 0.16 ms per frame against a sample for each. */
-static void shade_row(const Grass *grass, const ViewFrame *frame, Grid *world, int32_t row,
-                      const Cell soil[SOIL_SHADES]) {
+static void shade_row(const Grass *grass, const ViewFrame *frame, Grid *world, int32_t row) {
     const GroundRect bounds = ground_bounds(grass->grid);
     const int32_t row_start = row * world->cols;
     const int32_t first = -(frame->origin_col & 1); /* the same pairs wherever the picture begins */
@@ -164,8 +153,14 @@ static void shade_row(const Grass *grass, const ViewFrame *frame, Grid *world, i
         const int32_t cover =
             (int32_t)ground_sample_u8(grass->cover, ground_taps(grass->grid, pos));
         if (cover > 0) {
-            world->cells[west] = soil[cover];
-            world->cells[east] = soil[cover];
+            const int32_t light = FULL_SHADE - (int32_t)(CANOPY_SHADE * FULL_SHADE) * cover / 255;
+            Cell *cells = world->cells;
+            const Rgb a = shaded((Rgb){ cells[west].r, cells[west].g, cells[west].b }, light);
+            cells[west] = cell_glyph(cells[west].glyph, a);
+            if (east != west) {
+                const Rgb b = shaded((Rgb){ cells[east].r, cells[east].g, cells[east].b }, light);
+                cells[east] = cell_glyph(cells[east].glyph, b);
+            }
         }
     }
 }

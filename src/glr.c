@@ -102,10 +102,11 @@ static const char *GLYPH_HEAD =
     "uniform vec4 uLight, uAir, uMatter;\n" /* uLight.a: GlrGrade.colour; uAir.a: GlrFrame.lit */
     /* set by the layers: is there anything solid here, does the ink on top shine by itself */
     "bool isSolid = false, isEmissive = false;\n"
+    "vec4 paper = vec4(0.0);\n" /* linear, before the light; a = 1: there is some */
     "out vec4 outColour;\n"
     /* the noise of one step in 255 hides the steps of a slow change on large dark areas */
     "void shade(inout vec4 col) {\n"
-    "  vec3 behind = isSolid ? uMatter.rgb : uAir.rgb;\n"
+    "  vec3 behind = paper.a > 0.0 ? paper.rgb * uLight.rgb : isSolid ? uMatter.rgb : uAir.rgb;\n"
     "  vec3 seen = mix(behind, pow(col.rgb, vec3(2.2)) * uLight.rgb, col.a);\n"
     "  seen = mix(dot(seen, " ROD_WEIGHTS ") * " ROD_HUE ", seen, uLight.a);\n"
     "  seen = min(seen * (1.0 + seen / (" WHITE " * " WHITE ")) / (1.0 + seen), 1.0);\n"
@@ -164,6 +165,11 @@ static const char *GLYPH_HEAD =
     "  float hit = known * step(0.5, ink);\n"
     "  int f = int(texture(flags, (c + 0.5) / grid).r * 255.0 + 0.5);\n"
     "  isSolid = isSolid || (f & " GLSL_INT(CELL_SOLID) ") != 0;\n"
+    "  int paperStep = f >> " GLSL_INT(CELL_PAPER_SHIFT) ";\n"
+    "  if (paperStep > 0) {\n"
+    "    float part = float(paperStep) / " GLSL_INT(CELL_PAPER_STEPS) ".0;\n"
+    "    paper = vec4(pow(s.gba, vec3(2.2)) * part * part, 1.0);\n"
+    "  }\n"
     "  if (hit > 0.5) isEmissive = (f & " GLSL_INT(CELL_EMISSIVE) ") != 0;\n"
     "  col = mix(col, vec4(s.gba, 1.0), hit);\n"
     "}\n";

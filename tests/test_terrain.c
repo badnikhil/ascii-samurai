@@ -161,18 +161,6 @@ TEST_F(Ground, height_bounds_see_the_first_and_the_last_post) {
     CHECK_NEAR(terrain->max_height_m, 7.0, 0.0);
 }
 
-TEST(checker_alternates_every_metre_in_both_axes) {
-    CHECK(!terrain_checker_light(0.5f, 0.5f));
-    CHECK(terrain_checker_light(1.5f, 0.5f));
-    CHECK(terrain_checker_light(0.5f, 1.5f));
-    CHECK(!terrain_checker_light(1.5f, 1.5f));
-}
-
-TEST(checker_keeps_alternating_across_zero) {
-    CHECK(terrain_checker_light(-0.5f, 0.5f));
-    CHECK(!terrain_checker_light(-0.5f, -0.5f));
-}
-
 TEST_F(Ground, hash_is_equal_for_equal_terrains_and_sees_the_last_post) {
     Terrain same;
     if (CHECK(terrain_init(&same, POSTS_X, POSTS_Y))) {

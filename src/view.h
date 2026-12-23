@@ -11,14 +11,15 @@
 #include <stdint.h>
 
 #include "grid.h"
+#include "ground_look.h"
+#include "ground_sheet.h"
 #include "vec.h"
 #include "view_kind.h"
 #include "world.h"
 
 struct Sim; /* not its header: a system's header, which sim.h includes, includes this one */
 
-#define FINE_SCALE 2  /* the figure grid is this many times finer than the world grid */
-#define HEIGHT_ROWS 5 /* scratch of the top-down ground pass: 3 sample rows, 2 rows of posts */
+#define FINE_SCALE 2 /* the figure grid is this many times finer than the world grid */
 
 /* A figure cell is hidden by a world cell only when it is farther by more than this (half a
  * 0.25 m ground cell), so feet win the tie with the ground they stand on. */
@@ -106,11 +107,13 @@ typedef struct {      /* what a view produces; owned storage, init/free pair */
                 * not found, not hidden and not cleared for the next frame */
     CellRect hero_ink; /* the part of the hero grid that may hold anything */
     Grid sky; /* the size of world, but it never scrolls; written by sky_put (sky_view.h) */
-    float *height_rows; /* HEIGHT_ROWS * world.cols floats of scratch */
-    int32_t *top_rows;  /* world.cols of scratch: the highest row each column has filled */
-    int32_t *x_cells;   /* world.cols of scratch: the whole metres of each column's x */
-    Vec2 scroll;        /* ViewFrame.scroll of the frame drawn last */
-    Vec2 hero_scroll;   /* the same for the hero grid; may be a little outside 0..1 */
+    int32_t *top_rows;        /* world.cols of scratch: the highest row each column has filled */
+    GroundSheet ground_sheet; /* the ground from above, kept from frame to frame, */
+    GroundSheet cut_sheet;    /* and the pattern of the cut */
+    GroundPalette *ground_palette; /* these two do not change */
+    BehindPalette *behind_palette;
+    Vec2 scroll;      /* ViewFrame.scroll of the frame drawn last */
+    Vec2 hero_scroll; /* the same for the hero grid; may be a little outside 0..1 */
 } ViewOut;
 
 typedef void (*ViewFrameFn)(ViewFrame *frame, Vec3 look_at); /* the vertical half of the frame */

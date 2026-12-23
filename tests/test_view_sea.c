@@ -2,6 +2,7 @@
 #include "check.h"
 
 #include <math.h>
+#include <string.h>
 
 #include "hash.h"
 #include "scene.h"
@@ -20,6 +21,7 @@ static void beach(Sim *sim, Vec2 rise);
 static void look_at_her_at(Scene *scene, Vec3 at, float cells_per_metre);
 static Cell cell_at(const Grid *g, int32_t col, int32_t row);
 static bool is_glyph(Cell cell, char glyph);
+static bool is_water(Cell cell);
 
 /* The land rises to the north from the shore at y = 62; the camera looks at the shore, the middle
  * of row 30's top edge. South of it lies the sea: level, so its rows are its metres. */
@@ -37,11 +39,13 @@ TEST(topdown_ground_below_the_sea_level_shows_level_water) {
         float depth_m = out.world.depth_m[7 + row * out.world.cols];
         float water_y_m = SHORE_M - ((float)row - 30 + 0.5f) / ROWS_PER_M;
         bool sea = row >= 30;
-        wrong += is_glyph(cell_at(&out.world, 7, row), '~') != sea;
+        wrong += is_water(cell_at(&out.world, 7, row)) != sea;
         wrong += sea && fabsf(depth_m - water_y_m) > 1e-3f;
     }
     CHECK_INT(wrong, 0);
-    CHECK(cell_at(&out.world, 7, 32).g > cell_at(&out.world, 7, 58).g); /* darker with depth */
+    const CellPos size = { SCREEN_COLS, 2 };
+    CHECK(mean_paper(&out.world, (CellPos){ 0, 32 }, size).g >
+          1.3f * mean_paper(&out.world, (CellPos){ 0, 58 }, size).g); /* darker with depth */
     view_out_free(&out);
 }
 
@@ -62,9 +66,11 @@ TEST(side_sea_fills_from_its_surface_down_to_the_bed) {
     }
     CHECK(is_glyph(cell_at(&out.world, 56, surface), '~'));
     CHECK(is_glyph(cell_at(&out.world, 79, surface), '~'));
-    CHECK(is_glyph(cell_at(&out.world, 56, surface + 3), '-'));
+    CHECK(is_water(cell_at(&out.world, 56, surface + 1)));
+    CHECK(is_water(cell_at(&out.world, 56, surface + 3)));
     CHECK(is_glyph(cell_at(&out.world, 56, surface + 4), '\\'));
-    CHECK_INT(out.world.flags[56 + (surface + 4) * out.world.cols], CELL_SOLID); /* no sky */
+    CHECK(out.world.flags[56 + (surface + 4) * out.world.cols] & CELL_SOLID); /* no sky */
+    CHECK(!is_water(cell_at(&out.world, 56, surface + 5)));
     CHECK(!is_glyph(cell_at(&out.world, 30, surface), '~'));
     view_out_free(&out);
 }
@@ -116,27 +122,63 @@ TEST(topdown_ground_shows_rock_on_steep_slopes_and_sand_by_the_sea) {
     static const struct {
         Vec2 rise;
         Vec2 from_shore_m;
-        char light, dark;
-        bool sand;
+        GroundMaterial material;
     } SPOTS_SEEN[] = {
-        { { 0.8f, 0 }, { 20, 0 }, '#', '%', false }, { { -0.8f, 0 }, { -20, 0 }, '#', '%', false },
-        { { 0, 0.8f }, { 0, 20 }, '#', '%', false }, { { 0.3f, 0 }, { 20, 0 }, ':', '.', false },
-        { { 0.1f, 0 }, { 6, 0 }, ':', '.', true },
+        { { 0.8f, 0 }, { 20, 0 }, GROUND_ROCK },  { { -0.8f, 0 }, { -20, 0 }, GROUND_ROCK },
+        { { 0, 0.8f }, { 0, 20 }, GROUND_ROCK },  { { 0, -0.8f }, { 0, -20 }, GROUND_ROCK },
+        { { 0.3f, 0 }, { 20, 0 }, GROUND_EARTH }, { { 0.1f, 0 }, { 6, 0 }, GROUND_SAND },
     };
-    for (int32_t i = 0; i < 5; i++) {
+    float light[GROUND_MATERIALS] = { 0 };
+    for (int32_t i = 0; i < 6; i++) {
         beach(&sim, SPOTS_SEEN[i].rise);
         Vec3 at = { SHORE_M + SPOTS_SEEN[i].from_shore_m.x, SHORE_M + SPOTS_SEEN[i].from_shore_m.y,
                     0 };
         at.z = terrain_height(&sim.terrain, at.x, at.y);
-        const Camera camera = { at, at, CPM };
+        const Camera camera = { at, at, 32 };
         view_draw(VIEW_TOPDOWN,
                   &(ViewScene){ .sim = &sim, .camera = &camera, .alpha = 1, .focus = at }, &out);
-        Cell cell = cell_at(&out.world, 40, 30);
-        CHECK(is_glyph(cell, SPOTS_SEEN[i].light) || is_glyph(cell, SPOTS_SEEN[i].dark));
-        CHECK_INT(cell.r > cell.g && !is_glyph(cell, '#') && !is_glyph(cell, '%'),
-                  SPOTS_SEEN[i].sand);
+        const Rgbf paper = mean_paper(&out.world, (CellPos){ 32, 26 }, (CellPos){ 16, 8 });
+        const bool is_grey = fabsf(paper.r / paper.b - 1) < 0.15f;
+        CHECK_INT(is_grey, SPOTS_SEEN[i].material == GROUND_ROCK);
+        light[SPOTS_SEEN[i].material] = rgbf_luminance(paper);
     }
+    CHECK(light[GROUND_SAND] > 1.2f * light[GROUND_EARTH]); /* though the slope faces the light */
     view_out_free(&out);
+}
+
+/* The sea lives: from one step to the next hardly a cell changes, within two seconds many do, and
+ * the ground beyond the reach of the waves never does. */
+TEST(topdown_sea_moves_gently_and_the_land_stands_still) {
+    static Sim sim;
+    beach(&sim, (Vec2){ 0, 0.2f });
+    const Vec3 shore = { 40, SHORE_M, 0 };
+    const Camera camera = { shore, shore, CPM };
+    const ViewScene scene = { .sim = &sim, .camera = &camera, .alpha = 1, .focus = shore };
+    ViewOut first, later;
+    REQUIRE(view_out_init(&first, SCREEN_COLS, SCREEN_ROWS));
+    REQUIRE(view_out_init(&later, SCREEN_COLS, SCREEN_ROWS));
+    static const uint32_t STEPS[] = { 1, 120, 64 * SIM_HZ }; /* the last one is a whole loop */
+    int32_t sea[3] = { 0 }, land = 0;
+    view_draw(VIEW_TOPDOWN, &scene, &first);
+    for (int32_t i = 0; i < 3; i++) {
+        sim.clock.step += STEPS[i];
+        view_draw(VIEW_TOPDOWN, &scene, &later);
+        sim.clock.step -= STEPS[i];
+        for (int32_t cell = 0; cell < SCREEN_ROWS * first.world.cols; cell++) {
+            const Cell a = first.world.cells[cell], b = later.world.cells[cell];
+            const bool changed = memcmp(&a, &b, sizeof a) != 0;
+            const int32_t row = cell / first.world.cols;
+            land += row < 28 && changed; /* 0.1 m and more above the sea */
+            sea[i] += row >= 32 && changed;
+        }
+    }
+    const int32_t sea_cells = 28 * first.world.cols;
+    CHECK_INT(land, 0);
+    CHECK(sea[0] > 0 && sea[0] < sea_cells / 20);
+    CHECK(sea[1] > sea_cells / 5);
+    CHECK_INT(sea[2], 0);
+    view_out_free(&first);
+    view_out_free(&later);
 }
 
 /* the map draws the streams that the ground pass alone would miss */
@@ -218,4 +260,9 @@ static Cell cell_at(const Grid *g, int32_t col, int32_t row) {
 
 static bool is_glyph(Cell cell, char glyph) {
     return cell.glyph == cell_of(glyph, (Rgb){ 0 }).glyph;
+}
+
+/* no sand is bluer than red; the foam is nearly white */
+static bool is_water(Cell cell) {
+    return cell.b > cell.r;
 }
