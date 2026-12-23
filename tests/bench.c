@@ -19,6 +19,8 @@ typedef struct {
 static bool display_available(void);
 static Timing timing_of(const double *ms, int32_t n);
 static double bench_cpu(const Settings *st, ViewOut *out);
+static void bench_clear_resolve(const Settings *st, ViewOut *out);
+static void ink_every_fine_cell(Grid *fine);
 static void bench_gpu(const Settings *st, ViewOut *out);
 static bool open_offscreen(const Settings *st, const ViewOut *out, Atlas *world, Atlas *fine);
 static void fill_every_cell(Grid *g);
@@ -34,6 +36,7 @@ int bench_run(const Settings *st) {
            out.fine.cols - FINE_SCALE, out.fine.rows - FINE_SCALE, BENCH_FRAMES,
            BENCH_WARMUP_FRAMES);
     double total_ms = bench_cpu(st, &out);
+    bench_clear_resolve(st, &out);
     bench_gpu(st, &out);
     printf("  total cpu sim + draw (default view)  %.3f ms  (budget %.1f ms)\n", total_ms,
            FRAME_BUDGET_MS);
@@ -90,6 +93,45 @@ static double bench_cpu(const Settings *st, ViewOut *out) {
         }
     }
     return total;
+}
+
+/* the fixed cost of the draw contract, already inside the view draw lines above: clearing three
+ * planes of both grids and resolving the figure grid against the world grid, for the scene as
+ * it is and for the worst case of a figure cell over every world cell */
+static void bench_clear_resolve(const Settings *st, ViewOut *out) {
+    Scene s;
+    scene_init(&s, st->seed, VIEW_TOPDOWN, st->cells_per_metre);
+    double scene_ms[BENCH_FRAMES], inked_ms[BENCH_FRAMES];
+    for (int32_t f = -BENCH_WARMUP_FRAMES; f < BENCH_FRAMES; f++) {
+        scene_step(&s);
+        scene_draw(&s, 0.5f, out);
+        double t0 = platform_seconds();
+        view_resolve_occlusion(out);
+        grid_clear(&out->world);
+        grid_clear(&out->fine);
+        double t1 = platform_seconds();
+        scene_draw(&s, 0.5f, out);
+        ink_every_fine_cell(&out->fine);
+        double t2 = platform_seconds();
+        view_resolve_occlusion(out);
+        grid_clear(&out->world);
+        grid_clear(&out->fine);
+        if (f >= 0) {
+            scene_ms[f] = (t1 - t0) * MS_PER_S;
+            inked_ms[f] = (platform_seconds() - t2) * MS_PER_S;
+        }
+    }
+    Timing scene = timing_of(scene_ms, BENCH_FRAMES), inked = timing_of(inked_ms, BENCH_FRAMES);
+    printf("  cpu  view_clear+resolve     mean %.3f  worst %.3f ms\n", scene.mean, scene.worst);
+    printf("  cpu  view_clear+resolve, ink in every fine cell  mean %.3f  worst %.3f ms\n",
+           inked.mean, inked.worst);
+}
+
+static void ink_every_fine_cell(Grid *fine) {
+    for (int32_t i = 0; i < fine->cols * fine->rows; i++) {
+        fine->cells[i] = cell_of('#', (Rgb){ 200, 200, 200 });
+        fine->depth_m[i] = -DEPTH_FAR_M;
+    }
 }
 
 static void bench_gpu(const Settings *st, ViewOut *out) {
