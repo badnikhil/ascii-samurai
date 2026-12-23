@@ -37,11 +37,15 @@ typedef struct {
     float cells_per_metre;
 } Camera;
 
+/* the debug layers a scene can show; a new one takes the next bit */
+#define DEBUG_LAYER_WIND 0x01u
+
 typedef struct { /* what a view sees for one display frame */
     const struct Sim *sim;
     const Camera *camera;
-    float alpha; /* 0..1 between the previous and the current sim step */
-    Vec3 focus;  /* the point the picture is about (the hero), already interpolated */
+    float alpha;           /* 0..1 between the previous and the current sim step */
+    Vec3 focus;            /* the point the picture is about (the hero), already interpolated */
+    uint32_t debug_layers; /* DEBUG_LAYER_* bits: what else is drawn besides the world itself */
 } ViewScene;
 
 /* A point on the world grid: cells from the grid's top-left corner, so the point lies in cell

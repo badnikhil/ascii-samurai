@@ -73,7 +73,7 @@ GlrGrade scene_grade(const Scene *s, NightMode night) {
 
 void scene_draw(const Scene *s, float alpha, ViewOut *out) {
     Vec3 focus = entity_at(&s->sim.world.ents[s->marker], alpha);
-    ViewScene scene = { &s->sim, &s->camera, alpha, focus };
+    ViewScene scene = { &s->sim, &s->camera, alpha, focus, s->def->debug_layers };
     view_draw(s->view, &scene, out);
 }
 

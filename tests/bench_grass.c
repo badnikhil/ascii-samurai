@@ -71,7 +71,7 @@ BENCH(grass_shade_ground, "grass_shade_ground (320x90)", BENCH_PART, SHADE_BUDGE
     Meadow meadow;
     if (meadow_init(&meadow)) {
         const Camera camera = camera_over_the_meadow();
-        const ViewScene scene = { &meadow.sim, &camera, 1.0f, camera.look_at };
+        const ViewScene scene = { &meadow.sim, &camera, 1.0f, camera.look_at, 0 };
         const ViewFrame frame = view_frame_make(VIEW_TOPDOWN, &scene, &meadow.out.world);
         view_draw(VIEW_TOPDOWN, &scene, &meadow.out);
         while (bench_next_frame(bench)) {
@@ -134,7 +134,7 @@ static void time_draw(Bench *bench, ViewKind view) {
     Meadow meadow;
     if (meadow_init(&meadow)) {
         const Camera camera = camera_over_the_meadow();
-        const ViewScene scene = { &meadow.sim, &camera, 1.0f, camera.look_at };
+        const ViewScene scene = { &meadow.sim, &camera, 1.0f, camera.look_at, 0 };
         const ViewFrame frame = view_frame_make(view, &scene, &meadow.out.world);
         void (*draw)(const Grass *, const Terrain *, const ViewFrame *, ViewOut *) =
             view == VIEW_TOPDOWN ? grass_draw_topdown : grass_draw_side;

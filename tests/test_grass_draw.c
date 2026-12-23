@@ -69,7 +69,7 @@ TEST_F(Stage, blade_that_leans_far_is_an_unbroken_line_too) {
 /* the lines in the views' layer lists */
 TEST_F(Stage, both_views_show_the_meadow_and_the_one_from_above_its_shade) {
     const Camera camera = { LOOK_AT, LOOK_AT, CPM };
-    const ViewScene scene = { &fixture->sim, &camera, 1.0f, LOOK_AT };
+    const ViewScene scene = { &fixture->sim, &camera, 1.0f, LOOK_AT, 0 };
     plant_everywhere(fixture, 60);
     view_draw(VIEW_TOPDOWN, &scene, &fixture->out);
     CHECK(count_glyph(&fixture->out.fine, GLYPH_STROKE_BAR) > 100);
@@ -270,7 +270,7 @@ static void plant_everywhere(Stage *stage, uint8_t length_cm) {
 /* the frame of a camera at look_at, over cleared grids */
 static ViewFrame look(Stage *stage, ViewKind view, Vec3 look_at, float cpm) {
     const Camera camera = { look_at, look_at, cpm };
-    const ViewScene scene = { &stage->sim, &camera, 1.0f, look_at };
+    const ViewScene scene = { &stage->sim, &camera, 1.0f, look_at, 0 };
     grid_clear(&stage->out.world);
     grid_clear(&stage->out.fine);
     return view_frame_make(view, &scene, &stage->out.world);

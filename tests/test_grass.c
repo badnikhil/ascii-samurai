@@ -151,19 +151,29 @@ TEST(frequency_stays_inside_what_a_step_can_follow) {
 /* the active rect */
 
 TEST_F(Lawn, sway_stays_with_its_tuft_when_the_active_rect_moves) {
-    fixture->grass.lean_x[grass_sway_index(&fixture->grass, PROBE)] = 0.5f;
     Lawn still = { 0 };
     REQUIRE(lawn_setup(&still));
-    still.grass.lean_x[grass_sway_index(&still.grass, PROBE)] = 0.5f;
+    Lawn *const lawns[] = { fixture, &still };
+    for (int32_t i = 0; i < 2; i++) {
+        Grass *grass = &lawns[i]->grass;
+        const int32_t probe = grass_sway_index(grass, PROBE);
+        grass->lean_x[probe] = 0.5f;
+        grass->target_x[probe] = 0.1f;
+        grass->target_y[probe] = 0.3f;
+    }
     step(&still, FOCUS, 3);
     step(fixture, (Vec2){ FOCUS.x + 8, FOCUS.y - 4 }, 1);
     step(fixture, (Vec2){ FOCUS.x - 4, FOCUS.y + 8 }, 1);
     step(fixture, FOCUS, 1);
-    CHECK_NEAR(lean_x(fixture), lean_x(&still), 0);
-    CHECK_NEAR(grass_sway_at(&fixture->grass, PROBE).rate_rad_s.x,
-               grass_sway_at(&still.grass, PROBE).rate_rad_s.x, 0);
-    CHECK_NEAR(grass_sway_at(&fixture->grass, (GroundCell){ PROBE.ix + 1, PROBE.iy }).lean_rad.x, 0,
-               0);
+    const GrassSway moved = grass_sway_at(&fixture->grass, PROBE);
+    const GrassSway stayed = grass_sway_at(&still.grass, PROBE);
+    CHECK_NEAR(moved.lean_rad.x, stayed.lean_rad.x, 0);
+    CHECK_NEAR(moved.lean_rad.y, stayed.lean_rad.y, 0);
+    CHECK_NEAR(moved.rate_rad_s.x, stayed.rate_rad_s.x, 0);
+    CHECK_NEAR(moved.rate_rad_s.y, stayed.rate_rad_s.y, 0);
+    CHECK(stayed.lean_rad.y > 0);
+    const GroundCell neighbour = { PROBE.ix + 1, PROBE.iy };
+    CHECK_NEAR(grass_sway_at(&fixture->grass, neighbour).lean_rad.x, 0, 0);
     lawn_teardown(&still);
 }
 

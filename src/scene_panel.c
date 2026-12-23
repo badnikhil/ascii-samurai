@@ -2,12 +2,14 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "celestial.h"
 #include "moon.h"
 
 #define PLACE_1_F_KEY 5 /* ACT_DEBUG_PLACE_1 is on F5 */
 #define KEY_GAP "   "
+#define WIND_LINE_CHARS 160
 
 static const char DEBUG_KEYS_TEXT[] =
     "P pause   . one step   , slow motion   [ ] hour   - = day   T time x1 / x60 / x600";
@@ -55,6 +57,25 @@ void scene_panel_keys(const SceneDef *def, HudInfo *info) {
                              1 + i, def->key_names[i]);
         }
     }
+}
+
+void scene_panel_wind_line(const Scene *s, Grid *hud) {
+    static const char *const HEADINGS[] = { "E", "NE", "N", "NW", "W", "SW", "S", "SE" };
+    const WindField *wind = &s->sim.wind;
+    const Vec3 hero = s->sim.world.ents[s->marker].pos;
+    float here_mps = vec2_len(wind_at_ref(wind, hero.x, hero.y));
+    float at_2_m = wind_height_factor(2, WIND_ROUGHNESS_SHORT_GRASS_M);
+    float at_half_m = wind_height_factor(0.5f, WIND_ROUGHNESS_SHORT_GRASS_M);
+    float eighths = atan2f(wind->mean_mps.y, wind->mean_mps.x) / (TAU_F / 8);
+    char line[WIND_LINE_CHARS];
+    snprintf(line, sizeof line,
+             "WIND %.1f m/s to the %s, %s   at her %.1f at 10 m, %.1f at 2 m, %.1f at 0.5 m   "
+             "blue calm, green 6, red 12 m/s",
+             (double)vec2_len(wind->mean_mps), HEADINGS[floor_to_i32(eighths + 0.5f) & 7],
+             wind->mean_is_held ? "held" : "changing", (double)here_mps,
+             (double)(here_mps * at_2_m), (double)(here_mps * at_half_m));
+    int32_t col = (hud->cols - (int32_t)strlen(line)) / 2;
+    grid_text(hud, (CellPos){ col, 0 }, line, HUD_GOOD);
 }
 
 static float height_deg(Vec3 direction) {
