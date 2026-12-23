@@ -1,186 +1,217 @@
-#include "selftest.h"
+/* bench: the runner behind bench.h. Runs every registered line (or the ones the filter
+ * matches), prints the table and the frame totals, and exits non-zero when the default
+ * view's total is over the frame budget.
+ *
+ *     bench [filter]     filter: a part of a line's name */
+#include "bench.h"
 
 #include <stdio.h>
-#include <stdlib.h>
+#include <string.h>
 
-#include "glr.h"
-#include "hud.h"
-#include "platform.h"
-#include "scene.h"
+#include "settings.h"
+#include "view.h"
 
-#define BENCH_WARMUP_FRAMES 10
-#define BENCH_FRAMES 120
-#define FRAME_BUDGET_MS 4.0
-#define MS_PER_S 1000.0
-#define HUD_BUDGET_DRAW_MS 0.05
-#define HUD_COLS 160
-#define HUD_ROWS 45
+#define FRAME_BUDGET_US 4000.0
+#define SIM_SPLIT_US 1500.0
+#define RENDER_SPLIT_US 2500.0
+#define MS_PER_US 1e-3
+#define SPIKE_RATIO 3.0     /* a worst case this far over the mean is not noise ... */
+#define SPIKE_FLOOR_US 5.0  /* ... once it is also this far over it in absolute time */
+#define IDLE_LOAD_LIMIT 1.0 /* above this the numbers are other processes' as much as ours */
+
+enum { EXIT_WITHIN_BUDGET = 0, EXIT_OVER_BUDGET = 1, EXIT_USAGE = 2 };
 
 typedef struct {
-    double mean, worst;
-} Timing;
+    double group_mean_us[BENCH_GROUP_COUNT];
+    int32_t ran, skipped;
+} Sums;
 
-static bool display_available(void);
-static Timing timing_of(const double *ms, int32_t n);
-static double bench_cpu(const Settings *st, ViewOut *out);
-static void bench_gpu(const Settings *st, ViewOut *out);
-static void bench_hud(void);
-static bool open_offscreen(const Settings *st, const ViewOut *out, Atlas *world, Atlas *fine);
-static void fill_every_cell(Grid *g);
+typedef struct {
+    const char *view_name;
+    double cpu_us;
+    bool is_default;
+} ViewTotal;
 
-int bench_run(const Settings *st) {
-    ViewOut out;
-    if (!view_out_init(&out, st->fb_w / st->cell_w, st->fb_h / st->cell_h)) {
-        return 1;
+static const char *const GROUP_NAME[BENCH_GROUP_COUNT] = {
+    [BENCH_SIM] = "sim",
+    [BENCH_DRAW_TOPDOWN] = "topdown",
+    [BENCH_DRAW_SIDE] = "side",
+    [BENCH_SUBMIT] = "submit",
+    [BENCH_GPU] = "gpu",
+    [BENCH_PART] = "part",
+    [BENCH_OFF_FRAME] = "off-frame",
+};
+
+static const BenchGroup DRAW_GROUP_OF_VIEW[VIEW_KIND_COUNT] = {
+    [VIEW_TOPDOWN] = BENCH_DRAW_TOPDOWN,
+    [VIEW_SIDE] = BENCH_DRAW_SIDE,
+};
+
+/* File scope: the BENCH lines register here before main, with no context to pass. */
+static Bench *first_bench;
+
+static bool one_line_per_frame_group(void);
+static void print_header(void);
+static bool run_matching(const char *filter, Sums *out_sums);
+static void print_row(const Bench *bench);
+static double mean_us(const Bench *bench);
+static bool print_totals(const Sums *sums, bool filtered);
+static bool print_view_total(ViewTotal total);
+
+int main(int argc, char **argv) {
+    if (argc > 2) {
+        fprintf(stderr, "usage: %s [filter]\n", argv[0]);
+        return EXIT_USAGE;
     }
-    printf("bench: %dx%d px, %dx%d cells of %dx%d px (+ fine %dx%d), %d frames "
-           "after %d warm-up\n",
-           st->fb_w, st->fb_h, out.world.cols - 1, out.world.rows - 1, st->cell_w, st->cell_h,
-           out.fine.cols - FINE_SCALE, out.fine.rows - FINE_SCALE, BENCH_FRAMES,
+    const char *filter = argc == 2 ? argv[1] : NULL;
+    Sums sums = { { 0 }, 0, 0 };
+    if (!one_line_per_frame_group()) {
+        return EXIT_USAGE;
+    }
+    print_header();
+    if (!run_matching(filter, &sums)) {
+        return EXIT_USAGE;
+    }
+    return print_totals(&sums, filter != NULL) ? EXIT_WITHIN_BUDGET : EXIT_OVER_BUDGET;
+}
+
+void bench_register(Bench *bench) {
+    Bench **link = &first_bench;
+    while (*link) {
+        int file_order = strcmp((*link)->file, bench->file);
+        bool later = (*link)->group > bench->group ||
+                     ((*link)->group == bench->group &&
+                      (file_order > 0 || (file_order == 0 && (*link)->line > bench->line)));
+        if (later) {
+            break;
+        }
+        link = &(*link)->next;
+    }
+    bench->next = *link;
+    *link = bench;
+}
+
+void bench_skip(Bench *bench, const char *reason) {
+    bench->skip_reason = reason;
+}
+
+void bench_note(Bench *bench, const char *text) {
+    snprintf(bench->note, sizeof bench->note, "%.*s", BENCH_NOTE_CHARS - 1, text);
+}
+
+/* The totals add the frame groups up, so a system with a line of its own in one would be
+ * counted twice: there and inside the whole-step or whole-draw line. The list is sorted by
+ * group, so two lines of one group are neighbours. */
+static bool one_line_per_frame_group(void) {
+    for (const Bench *bench = first_bench; bench && bench->next; bench = bench->next) {
+        const Bench *next = bench->next;
+        if (bench->group == next->group && bench->group < BENCH_PART) {
+            fprintf(stderr, "%s:%d: \"%s\": group %s already has \"%s\"; use BENCH_PART\n",
+                    next->file, next->line, next->name, GROUP_NAME[next->group], bench->name);
+            return false;
+        }
+    }
+    return true;
+}
+
+static void print_header(void) {
+    double load = 0;
+    FILE *f = fopen("/proc/loadavg", "r");
+    bool known = f && fscanf(f, "%lf", &load) == 1;
+    if (f) {
+        fclose(f);
+    }
+    printf("bench: %d measured frames after %d warm-up, release build", BENCH_MEASURED_FRAMES,
            BENCH_WARMUP_FRAMES);
-    double total_ms = bench_cpu(st, &out);
-    bench_hud();
-    bench_gpu(st, &out);
-    printf("  total cpu sim + draw (default view)  %.3f ms  (budget %.1f ms)\n", total_ms,
-           FRAME_BUDGET_MS);
-    view_out_free(&out);
-    return 0;
-}
-
-static bool display_available(void) {
-    return getenv("DISPLAY") || getenv("WAYLAND_DISPLAY");
-}
-
-static Timing timing_of(const double *ms, int32_t n) {
-    Timing t = { 0, 0 };
-    for (int32_t i = 0; i < n; i++) {
-        t.mean += ms[i] / n;
-        t.worst = ms[i] > t.worst ? ms[i] : t.worst;
+    if (known) {
+        printf(", load %.2f%s", load,
+               load > IDLE_LOAD_LIMIT ? " (NOT IDLE: rerun for real numbers)" : "");
     }
-    return t;
+    printf("\n%-44s %-9s %10s %10s %10s\n", "system", "group", "mean ms", "worst ms", "budget ms");
 }
 
-/* returns the mean sim + draw ms of the default view */
-static double bench_cpu(const Settings *st, ViewOut *out) {
-    Scene s;
-    scene_init(&s, st->seed, VIEW_TOPDOWN, st->cells_per_metre);
-    Input in = { 0 };
-    double step_ms[BENCH_FRAMES], view_ms[VIEW_KIND_COUNT][BENCH_FRAMES];
-    for (int32_t f = -BENCH_WARMUP_FRAMES; f < BENCH_FRAMES; f++) {
-        scene_script(&in, s.world.step);
-        scene_apply_input(&s, &in);
-        double t0 = platform_seconds();
-        scene_step(&s);
-        double t1 = platform_seconds();
-        if (f >= 0) {
-            step_ms[f] = (t1 - t0) * MS_PER_S;
+/* false when a line did not time every frame once or nothing matched: mistakes, not results */
+static bool run_matching(const char *filter, Sums *out_sums) {
+    for (Bench *bench = first_bench; bench; bench = bench->next) {
+        if (filter && !strstr(bench->name, filter)) {
+            continue;
         }
-        for (int32_t v = 0; v < VIEW_KIND_COUNT; v++) {
-            s.view = (ViewKind)v;
-            double v0 = platform_seconds();
-            scene_draw(&s, 0.5f, out);
-            if (f >= 0) {
-                view_ms[v][f] = (platform_seconds() - v0) * MS_PER_S;
-            }
+        bench->run(bench);
+        out_sums->ran++;
+        out_sums->skipped += bench->skip_reason != NULL;
+        if (!bench->skip_reason && bench->samples != BENCH_MEASURED_FRAMES) {
+            printf("%s:%d: bench \"%s\" timed %d scopes in %d frames\n", bench->file, bench->line,
+                   bench->name, bench->samples, BENCH_MEASURED_FRAMES);
+            return false;
         }
+        print_row(bench);
+        out_sums->group_mean_us[bench->group] += mean_us(bench);
     }
-    Timing step = timing_of(step_ms, BENCH_FRAMES);
-    printf("  cpu  world_step            mean %.3f  worst %.3f ms\n", step.mean, step.worst);
-    double total = step.mean;
-    for (int32_t v = 0; v < VIEW_KIND_COUNT; v++) {
-        Timing t = timing_of(view_ms[v], BENCH_FRAMES);
-        printf("  cpu  view %-8s draw     mean %.3f  worst %.3f ms\n", view_of((ViewKind)v)->name,
-               t.mean, t.worst);
-        if ((ViewKind)v == st->view) {
-            total += t.mean;
-        }
+    if (out_sums->ran == 0) {
+        printf("no bench line matches \"%s\"\n", filter);
     }
-    return total;
+    return out_sums->ran > 0;
 }
 
-static void bench_gpu(const Settings *st, ViewOut *out) {
-    if (!display_available()) {
-        puts("  gpu: skipped (no display)");
+static void print_row(const Bench *bench) {
+    printf("%-44s %-9s ", bench->name, GROUP_NAME[bench->group]);
+    if (bench->skip_reason) {
+        printf("skipped (%s)\n", bench->skip_reason);
         return;
     }
-    Atlas world = { 0 }, fine = { 0 };
-    if (open_offscreen(st, out, &world, &fine)) {
-        fill_every_cell(&out->world); /* worst case: every cell has ink */
-        double gpu_ms[BENCH_FRAMES], submit_ms[BENCH_FRAMES];
-        GlrFrame frame = { 0 };
-        glr_frame_push(&frame, &out->world, &world, (Vec2){ 0.3f, 0.6f }, false);
-        glr_frame_push(&frame, &out->fine, &fine, (Vec2){ 0.3f, 0.6f }, false);
-        for (int32_t f = -BENCH_WARMUP_FRAMES; f < BENCH_FRAMES; f++) {
-            double t0 = platform_seconds();
-            glr_draw(&frame);
-            if (f >= 0) {
-                submit_ms[f] = (platform_seconds() - t0) * MS_PER_S;
-            }
-        }
-        for (int32_t f = -BENCH_WARMUP_FRAMES; f < BENCH_FRAMES;
-             f++) { /* synced: the query is in */
-            glr_draw(&frame);
-            glr_finish();
-            if (f >= 0) {
-                gpu_ms[f] = (double)glr_gpu_ms();
-            }
-        }
-        Timing gpu = timing_of(gpu_ms, BENCH_FRAMES), submit = timing_of(submit_ms, BENCH_FRAMES);
-        printf("  gpu  glyph pass, full grid  mean %.3f  worst %.3f ms  (%s)\n", gpu.mean,
-               gpu.worst, glr_renderer());
-        printf("  cpu  upload + submit        mean %.3f  worst %.3f ms\n", submit.mean,
-               submit.worst);
-        glr_shutdown();
-        platform_close();
+    double mean = mean_us(bench);
+    printf("%10.5f %10.5f ", mean * MS_PER_US, bench->worst_us * MS_PER_US);
+    if (bench->budget_us > BENCH_NO_BUDGET) {
+        printf("%10.5f", bench->budget_us * MS_PER_US);
     } else {
-        puts("  gpu: skipped (atlas or GL init failed)");
+        printf("%10s", "-");
     }
-    atlas_free(&world);
-    atlas_free(&fine);
+    if (bench->budget_us > BENCH_NO_BUDGET && mean > bench->budget_us) {
+        printf("  OVER");
+    }
+    if (bench->worst_us > SPIKE_RATIO * mean && bench->worst_us - mean > SPIKE_FLOOR_US) {
+        printf("  SPIKE");
+    }
+    if (bench->note[0]) {
+        printf("  (%s)", bench->note);
+    }
+    putchar('\n');
 }
 
-/* the full panel every frame, with a filled history: must stay under HUD_BUDGET_DRAW_MS */
-static void bench_hud(void) {
-    Grid g;
-    if (!grid_init(&g, HUD_COLS, HUD_ROWS)) {
-        return;
-    }
-    HudStats stats;
-    hud_stats_init(&stats);
-    HudInfo info = { "NVIDIA GeForce RTX 2050", "4.3", "topdown", 6.94f, 16, 48, 64, 300, 7, 5, 1 };
-    double ms[BENCH_FRAMES];
-    for (int32_t f = -BENCH_WARMUP_FRAMES; f < BENCH_FRAMES; f++) {
-        hud_stats_record(&stats, (HudSample){ 6.9f, 0.3f, 0.5f, 0.2f, 0.3f });
-        double t0 = platform_seconds();
-        hud_draw(&g, HUD_FULL, &stats, &info);
-        if (f >= 0) {
-            ms[f] = (platform_seconds() - t0) * MS_PER_S;
-        }
-    }
-    Timing t = timing_of(ms, BENCH_FRAMES);
-    printf("  cpu  hud_draw full panel    mean %.3f  worst %.3f ms  (budget %.2f)\n", t.mean,
-           t.worst, HUD_BUDGET_DRAW_MS);
-    grid_free(&g);
+static double mean_us(const Bench *bench) {
+    return bench->samples ? bench->sum_us / bench->samples : 0;
 }
 
-static bool open_offscreen(const Settings *st, const ViewOut *out, Atlas *world, Atlas *fine) {
-    char path[64];
-    atlas_path(st->cell_w, st->cell_h, path, sizeof path);
-    bool ok = atlas_load(world, path);
-    atlas_path(st->cell_w / FINE_SCALE, st->cell_h / FINE_SCALE, path, sizeof path);
-    ok = ok && atlas_load(fine, path);
-    PlatformConfig pc = { st->fb_w, st->fb_h, WINDOW_HIDDEN };
-    GlrConfig gc = { st->fb_w, st->fb_h, true };
-    GlrFrame layout = { 0 };
-    glr_frame_push(&layout, &out->world, world, (Vec2){ 0, 0 }, false);
-    glr_frame_push(&layout, &out->fine, fine, (Vec2){ 0, 0 }, false);
-    return ok && platform_open(pc) && glr_init(platform_gl_proc, gc, &layout);
+/* false when the default view's frame is over the budget */
+static bool print_totals(const Sums *sums, bool filtered) {
+    const double *group_mean_us = sums->group_mean_us;
+    Settings defaults;
+    settings_defaults(&defaults);
+    double sim_us = group_mean_us[BENCH_SIM], submit_us = group_mean_us[BENCH_SUBMIT];
+    double default_draw_us = group_mean_us[DRAW_GROUP_OF_VIEW[defaults.view]];
+    printf("split: sim %.3f / %.3f ms, render (default view draw + submit) %.3f / %.3f ms\n",
+           sim_us * MS_PER_US, SIM_SPLIT_US * MS_PER_US, (default_draw_us + submit_us) * MS_PER_US,
+           RENDER_SPLIT_US * MS_PER_US);
+    printf("gpu: %.3f ms per frame, beside the CPU total\n", group_mean_us[BENCH_GPU] * MS_PER_US);
+    bool default_within = true;
+    for (int32_t view = 0; view < VIEW_KIND_COUNT; view++) {
+        ViewTotal total = { view_of((ViewKind)view)->name,
+                            sim_us + group_mean_us[DRAW_GROUP_OF_VIEW[view]] + submit_us,
+                            (ViewKind)view == defaults.view };
+        bool within = print_view_total(total);
+        default_within = default_within && (within || !total.is_default);
+    }
+    if (filtered || sums->skipped) {
+        printf("partial: the totals cover only the %d line(s) that ran\n",
+               sums->ran - sums->skipped);
+    }
+    return default_within;
 }
 
-static void fill_every_cell(Grid *g) {
-    Rng r;
-    rng_seed(&r, 1);
-    for (int32_t i = 0; i < g->cols * g->rows; i++) {
-        g->cells[i] = (Cell){ (uint8_t)(1 + rng_u32(&r) % (GLYPH_COUNT - 1)), 200, 200, 200 };
-    }
+static bool print_view_total(ViewTotal total) {
+    bool within = total.cpu_us <= FRAME_BUDGET_US;
+    printf("TOTAL %.2f / %.2f ms  %s%s: sim + draw + submit%s\n", total.cpu_us * MS_PER_US,
+           FRAME_BUDGET_US * MS_PER_US, total.view_name,
+           total.is_default ? " (the default view)" : "", within ? "" : "  OVER BUDGET");
+    return within;
 }
