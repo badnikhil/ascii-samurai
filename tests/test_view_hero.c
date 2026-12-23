@@ -42,7 +42,7 @@ TEST_F(Stage, hero_frame_moves_the_cells_with_her_and_the_picture_not_at_all) {
             Vec3 at = { 60 + (float)i * 0.013f, 50 + (float)i * 0.029f, (float)i * 0.017f };
             Vec3 look_at = { 61, 50.3f, 0.2f }, hand = { at.x + 0.4f, at.y - 0.1f, at.z + 1.1f };
             Camera camera = { look_at, look_at, CPM };
-            ViewScene scene = { &fixture->sim, &camera, 1, at, NULL, 0 };
+            ViewScene scene = { .sim = &fixture->sim, .camera = &camera, .alpha = 1, .focus = at };
             ViewFrame world = view_frame_make((ViewKind)view, &scene, &grid);
             ViewFrame hers = view_hero_frame(&world);
             ScreenPos feet = view_project(&hers, at);
@@ -62,8 +62,10 @@ TEST_F(Stage, gliding_frame_has_the_cells_of_the_camera_at_the_end) {
     Vec3 at = { 60.3f, 50.7f, 0.1f };
     for (int32_t view = 0; view < VIEW_KIND_COUNT; view++) {
         Camera now = { at, at, 11.3f }, end = { at, at, CPM };
-        ViewScene scene = { &fixture->sim, &now, 1, at, NULL, 0 };
-        ViewScene scene_at_the_end = { &fixture->sim, &end, 1, at, NULL, 0 };
+        ViewScene scene = { .sim = &fixture->sim, .camera = &now, .alpha = 1, .focus = at };
+        ViewScene scene_at_the_end = {
+            .sim = &fixture->sim, .camera = &end, .alpha = 1, .focus = at
+        };
         ViewFrame gliding = view_frame_gliding((ViewKind)view, &scene, &end, &grid);
         ViewFrame last = view_frame_make((ViewKind)view, &scene_at_the_end, &grid);
         CHECK_INT(gliding.origin_col, last.origin_col);
@@ -99,7 +101,9 @@ TEST_F(Stage, nothing_of_her_is_left_where_she_was) {
     fixture->sim.world.nents = 0;
     Vec3 at = { 60, 50, 0 };
     Camera camera = { at, at, CPM };
-    view_draw(VIEW_SIDE, &(ViewScene){ &fixture->sim, &camera, 1, at, NULL, 0 }, &fixture->out);
+    view_draw(VIEW_SIDE,
+              &(ViewScene){ .sim = &fixture->sim, .camera = &camera, .alpha = 1, .focus = at },
+              &fixture->out);
     const Grid *hero = &fixture->out.hero;
     int32_t left_behind = 0;
     for (int32_t i = 0; i < hero->cols * hero->rows; i++) {
@@ -151,7 +155,7 @@ TEST_F(Stage, wall_hides_as_much_of_her_as_of_an_ordinary_figure) {
         Ink ink = draw_pair(fixture, VIEW_TOPDOWN, at, (Vec2){ 100, 0 });
         sim_set_hero(&fixture->sim, SIM_NO_HERO);
         Camera camera = { at, at, CPM };
-        ViewScene scene = { &fixture->sim, &camera, 1, at, NULL, 0 };
+        ViewScene scene = { .sim = &fixture->sim, .camera = &camera, .alpha = 1, .focus = at };
         view_draw(VIEW_TOPDOWN, &scene, &fixture->out);
         int32_t ordinary = ink_count(&fixture->out.fine);
         CHECK(ordinary > 0 && ordinary < WIDTH_CELLS * 15);
@@ -179,7 +183,7 @@ static Ink draw_pair(Stage *stage, ViewKind kind, Vec3 hero, Vec2 post_offset) {
     sim_set_hero(&stage->sim, world_add_entity(w, hero, RADIUS_M, HEIGHT_M));
     Vec3 look_at = { hero.x + 0.02f, hero.y - 0.03f, hero.z };
     Camera camera = { look_at, look_at, CPM };
-    ViewScene scene = { &stage->sim, &camera, 1, hero, NULL, 0 };
+    ViewScene scene = { .sim = &stage->sim, .camera = &camera, .alpha = 1, .focus = hero };
     view_draw(kind, &scene, &stage->out);
     return (Ink){ ink_count(&stage->out.hero), ink_count(&stage->out.fine) };
 }
