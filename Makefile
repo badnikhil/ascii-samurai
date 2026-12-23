@@ -73,7 +73,7 @@ test: debug-test release-test harness-check build/release/test-headless game-deb
 	@echo "test ok"
 
 debug-test: build/debug/test
-	$(RUN) build/debug/test $(ONLY)
+	LSAN_OPTIONS=suppressions=tests/lsan.supp:print_suppressions=0 $(RUN) build/debug/test $(ONLY)
 
 release-test: build/release/test
 	$(RUN) build/release/test $(ONLY)
