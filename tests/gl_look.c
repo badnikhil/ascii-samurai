@@ -76,6 +76,24 @@ TEST_F(Studio, every_trick_can_be_left_out_alone_and_does_something) {
     }
 }
 
+TEST_F(Lane, drops_and_splashes_are_in_the_picture_while_it_rains) {
+    Rain *rain = &fixture->scene.sim.rain;
+    scene_hold_rain(&fixture->scene, 20);
+    const Input still = input_neutral();
+    for (int32_t i = 0; i < STEPS; i++) {
+        scene_step(&fixture->scene, &still);
+    }
+    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    const uint32_t landed = rain->landed;
+    rain->landed = 0;
+    REQUIRE(take(fixture, (Change){ 0 }, other));
+    CHECK(pixels_apart(whole, other) > 100); /* the splashes */
+    rain->count = 0;
+    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    CHECK(pixels_apart(whole, other) > 1000); /* the drops */
+    rain->landed = landed;
+}
+
 /* the fronts of the wind come round again after LOOK_AIR_M: nothing may jump there */
 TEST_F(Studio, wave_looks_the_same_at_both_ends_of_the_air) {
     const float start_m = 0, end_m = LOOK_AIR_M, elsewhere_m = LOOK_FRONT_M * 1.5f;

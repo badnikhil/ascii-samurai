@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "glr_gl.h"
+#include "glr_rain.h"
 
 #define SHADER_CHARS 40000
 #define PATH_CHARS 64
@@ -63,14 +64,15 @@ typedef enum {
     PROGRAM_SEA,
     PROGRAM_GRASS,
     PROGRAM_SEEDS,
+    PROGRAM_RAIN,
     PROGRAM_GLOW,
     PROGRAM_DEVELOP,
     PROGRAM_OVERLAY,
     PROGRAM_COUNT
 } ProgramId;
-static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",    "letters", "things", "land",
-                                                     "sea",     "grass",   "seeds",  "glow",
-                                                     "develop", "overlay" };
+static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh", "letters", "things", "land",
+                                                     "sea",  "grass",   "seeds",  "rain",
+                                                     "glow", "develop", "overlay" };
 
 typedef struct {
     int32_t samples;    /* per pixel */
@@ -203,6 +205,7 @@ void glr_look_shutdown(void) {
                             L.hero.letter_vao, L.things.mesh_vao, L.things.letter_vao,
                             L.set.mesh_vao,    L.set.letter_vao };
     glDeleteVertexArrays(sizeof vaos / sizeof vaos[0], vaos);
+    glr_rain_shutdown();
     free(L.hero.sent);
     free(L.things.sent);
     free(L.set.sent);
@@ -415,6 +418,7 @@ static void buffers_init(void) {
     mesh_buffers_init(&L.hero);
     mesh_buffers_init(&L.things);
     mesh_buffers_init(&L.set);
+    glr_rain_init();
     glBindVertexArray(L.empty_vao);
 }
 
@@ -662,6 +666,7 @@ static void draw_picture(const LookScene *look) {
     glEnable(GL_BLEND);
     glDepthMask(GL_FALSE);
     draw_all_letters(look);
+    glr_rain_draw(L.program[PROGRAM_RAIN], look->rain, look->back_s);
     if (!is_off(look, LOOK_SEEDS)) {
         glBindVertexArray(L.empty_vao);
         use(PROGRAM_SEEDS, PASS_PICTURE);

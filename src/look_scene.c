@@ -113,6 +113,8 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     collect_grass(&look->grass, &sim->grass, from->alpha);
     collect_tiles(look);
     collect_wind(look, &sim->wind);
+    look->rain = &sim->rain;
+    look->back_s = (1 - from->alpha) * SIM_DT_S;
     look->air_m = air_at(&sim->wind, (1 - from->alpha) * SIM_DT_S);
 }
 
