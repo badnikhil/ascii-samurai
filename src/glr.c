@@ -20,45 +20,46 @@ enum { TEX_WORLD, TEX_FINE, TEX_ATLAS_WORLD, TEX_ATLAS_FINE, TEX_FBO };
 #define GL_FUNCS(X)                                                                                \
     X(PFNGLGETSTRINGPROC, glGetString)                                                             \
     X(PFNGLGETERRORPROC, glGetError)                                                               \
-    X(PFNGLVIEWPORTPROC, glViewport) X(PFNGLCLEARCOLORPROC, glClearColor) X(                       \
-        PFNGLCLEARPROC, glClear) X(PFNGLDRAWARRAYSPROC, glDrawArrays) X(PFNGLFINISHPROC, glFinish) \
-        X(PFNGLGENTEXTURESPROC, glGenTextures) X(PFNGLBINDTEXTUREPROC, glBindTexture) X(           \
-            PFNGLACTIVETEXTUREPROC, glActiveTexture) X(PFNGLTEXPARAMETERIPROC, glTexParameteri)    \
-            X(PFNGLTEXIMAGE2DPROC, glTexImage2D) X(PFNGLTEXSUBIMAGE2DPROC, glTexSubImage2D) X(     \
-                PFNGLPIXELSTOREIPROC, glPixelStorei) X(PFNGLDELETETEXTURESPROC, glDeleteTextures)  \
-                X(PFNGLCREATESHADERPROC, glCreateShader) X(                                        \
-                    PFNGLSHADERSOURCEPROC,                                                         \
-                    glShaderSource) X(PFNGLCOMPILESHADERPROC,                                      \
-                                      glCompileShader) X(PFNGLGETSHADERIVPROC, glGetShaderiv)      \
-                    X(PFNGLGETSHADERINFOLOGPROC, glGetShaderInfoLog) X(                            \
-                        PFNGLDELETESHADERPROC, glDeleteShader) X(PFNGLCREATEPROGRAMPROC,           \
-                                                                 glCreateProgram)                  \
-                        X(PFNGLATTACHSHADERPROC, glAttachShader) X(                                \
-                            PFNGLLINKPROGRAMPROC, glLinkProgram) X(PFNGLGETPROGRAMIVPROC,          \
-                                                                   glGetProgramiv)                 \
-                            X(PFNGLGETPROGRAMINFOLOGPROC, glGetProgramInfoLog) X(                  \
-                                PFNGLUSEPROGRAMPROC, glUseProgram) X(PFNGLDELETEPROGRAMPROC,       \
-                                                                     glDeleteProgram)              \
-                                X(PFNGLGETUNIFORMLOCATIONPROC, glGetUniformLocation) X(            \
-                                    PFNGLUNIFORM1IPROC,                                            \
-                                    glUniform1i) X(PFNGLUNIFORM1FPROC,                             \
-                                                   glUniform1f) X(PFNGLUNIFORM2FPROC, glUniform2f) \
-                                    X(PFNGLUNIFORM4FPROC, glUniform4f) X(PFNGLGENVERTEXARRAYSPROC, \
-                                                                         glGenVertexArrays)        \
-                                        X(PFNGLBINDVERTEXARRAYPROC, glBindVertexArray) X(          \
-                                            PFNGLDELETEVERTEXARRAYSPROC,                           \
-                                            glDeleteVertexArrays) X(PFNGLGENFRAMEBUFFERSPROC,      \
-                                                                    glGenFramebuffers)             \
-                                            X(PFNGLBINDFRAMEBUFFERPROC,                            \
-                                              glBindFramebuffer) X(PFNGLFRAMEBUFFERTEXTURE2DPROC,  \
-                                                                   glFramebufferTexture2D)         \
-                                                X(PFNGLCHECKFRAMEBUFFERSTATUSPROC,                 \
-                                                  glCheckFramebufferStatus)                        \
-                                                    X(PFNGLDELETEFRAMEBUFFERSPROC,                 \
-                                                      glDeleteFramebuffers) X(PFNGLREADPIXELSPROC, \
-                                                                              glReadPixels)        \
-                                                        X(PFNGLGENQUERIESPROC, glGenQueries) X(    \
-                                                            PFNGLBEGINQUERYPROC, glBeginQuery)     \
+    X(PFNGLVIEWPORTPROC, glViewport)                                                               \
+    X(PFNGLCLEARCOLORPROC, glClearColor) X(PFNGLCLEARPROC, glClear) X(                             \
+        PFNGLDRAWARRAYSPROC,                                                                       \
+        glDrawArrays) X(PFNGLFINISHPROC,                                                           \
+                        glFinish) X(PFNGLGENTEXTURESPROC,                                          \
+                                    glGenTextures) X(PFNGLBINDTEXTUREPROC,                         \
+                                                     glBindTexture) X(PFNGLACTIVETEXTUREPROC,      \
+                                                                      glActiveTexture)             \
+        X(PFNGLTEXPARAMETERIPROC, glTexParameteri) X(PFNGLTEXIMAGE2DPROC, glTexImage2D) X(         \
+            PFNGLTEXSUBIMAGE2DPROC,                                                                \
+            glTexSubImage2D) X(PFNGLPIXELSTOREIPROC,                                               \
+                               glPixelStorei) X(PFNGLDELETETEXTURESPROC,                           \
+                                                glDeleteTextures) X(PFNGLCREATESHADERPROC,         \
+                                                                    glCreateShader)                \
+            X(PFNGLSHADERSOURCEPROC, glShaderSource) X(PFNGLCOMPILESHADERPROC, glCompileShader) X( \
+                PFNGLGETSHADERIVPROC,                                                              \
+                glGetShaderiv) X(PFNGLGETSHADERINFOLOGPROC,                                        \
+                                 glGetShaderInfoLog) X(PFNGLDELETESHADERPROC,                      \
+                                                       glDeleteShader) X(PFNGLCREATEPROGRAMPROC,   \
+                                                                         glCreateProgram)          \
+                X(PFNGLATTACHSHADERPROC, glAttachShader) X(PFNGLLINKPROGRAMPROC, glLinkProgram) X( \
+                    PFNGLGETPROGRAMIVPROC,                                                         \
+                    glGetProgramiv) X(PFNGLGETPROGRAMINFOLOGPROC,                                  \
+                                      glGetProgramInfoLog) X(PFNGLUSEPROGRAMPROC, glUseProgram)    \
+                    X(PFNGLDELETEPROGRAMPROC, glDeleteProgram) X(PFNGLGETUNIFORMLOCATIONPROC,      \
+                                                                 glGetUniformLocation)             \
+                        X(PFNGLUNIFORM1IPROC, glUniform1i) X(PFNGLUNIFORM1FPROC, glUniform1f) X(   \
+                            PFNGLUNIFORM2FPROC, glUniform2f) X(PFNGLUNIFORM4FPROC, glUniform4f)    \
+                            X(PFNGLGENVERTEXARRAYSPROC,                                            \
+                              glGenVertexArrays) X(PFNGLBINDVERTEXARRAYPROC, glBindVertexArray)    \
+                                X(PFNGLDELETEVERTEXARRAYSPROC, glDeleteVertexArrays) X(            \
+                                    PFNGLGENFRAMEBUFFERSPROC, glGenFramebuffers)                   \
+                                    X(PFNGLBINDFRAMEBUFFERPROC, glBindFramebuffer) X(              \
+                                        PFNGLFRAMEBUFFERTEXTURE2DPROC, glFramebufferTexture2D)     \
+                                        X(PFNGLCHECKFRAMEBUFFERSTATUSPROC,                         \
+                                          glCheckFramebufferStatus)                                \
+                                            X(PFNGLDELETEFRAMEBUFFERSPROC, glDeleteFramebuffers)   \
+                                                X(PFNGLREADPIXELSPROC, glReadPixels)               \
+                                                    X(PFNGLGENQUERIESPROC, glGenQueries)           \
+                                                        X(PFNGLBEGINQUERYPROC, glBeginQuery)       \
                                                             X(PFNGLENDQUERYPROC, glEndQuery)       \
                                                                 X(PFNGLGETQUERYOBJECTUI64VPROC,    \
                                                                   glGetQueryObjectui64v)           \

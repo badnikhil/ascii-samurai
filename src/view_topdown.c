@@ -2,11 +2,9 @@
 
 #include <math.h>
 
-#define OBLIQUE_Z 0.7f /* a metre of height rises this many metres of depth up the screen */
-#define SLOPE_SHADE_PER_M                                                        \
-    0.7f /* brightness change per metre of north-south slope: lit from the south \
-          */
-#define GROUND_ROWS_BELOW 8 /* world rows below the screen that a hill can still lift into it */
+#define OBLIQUE_Z 0.7f         /* a metre of height rises this many metres of depth up the screen */
+#define SLOPE_SHADE_PER_M 0.7f /* brightness per metre of north-south slope: lit from the south */
+#define GROUND_ROWS_BELOW 8    /* world rows below the screen that a hill can still lift into it */
 
 static const Rgb GROUND_DARK = { 34, 38, 34 };
 static const Rgb GROUND_LIGHT = { 58, 66, 58 };

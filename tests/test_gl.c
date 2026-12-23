@@ -32,6 +32,7 @@ static bool display_available(void);
 static bool write_test_atlas(const Atlas *a);
 static bool open_hidden_renderer(const Atlas *world, const Atlas *fine, const ViewOut *out);
 static bool count_ppm_pixels(const char *path, PixelCount *out_count);
+static int32_t check_ink_lands_in_its_cell(const ViewOut *out);
 
 int32_t test_gl_run(void) {
     return test_atlas_file_round_trip() + test_gl_glyph_lights_its_cell();
@@ -87,14 +88,7 @@ static int32_t test_gl_glyph_lights_its_cell(void) {
         CHECK(false, "hidden GL window + offscreen renderer");
         goto done;
     }
-    glr_draw(&out.world, &out.fine, (Vec2){ 0, 0 });
-    CHECK(glr_read_ppm(TEST_PPM), "read back to ppm");
-    PixelCount count;
-    CHECK(count_ppm_pixels(TEST_PPM, &count), "ppm header and size");
-    CHECK(count.lit == CELL_PX && count.outside == 0 && count.wrong == 0,
-          "'#' lights exactly its own 6x12 cell in its colour");
-    printf("  gl picture: %s\n", glr_renderer());
-    remove(TEST_PPM);
+    failures += check_ink_lands_in_its_cell(&out);
     glr_shutdown();
 done:
     if (opened) {
