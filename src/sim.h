@@ -7,8 +7,8 @@
  * The step order has numbered slots, and every list carries one comment line per
  * slot: the includes, SimConfig and Sim here; init, shutdown, step and hash
  * in sim.c. A new system puts its line under its slot's comment in each list, so
- * two systems added side by side land in the right order and merge without
- * touching each other. The comments stay, also when a slot is filled. */
+ * two branches that fill different slots merge without touching each other and
+ * in the right order. The comments stay, also when a slot is filled. */
 #ifndef SIM_H
 #define SIM_H
 #include <stdbool.h>

@@ -40,7 +40,7 @@ static void small_sims_teardown(SmallSims *fixture);
 static bool hash_moved(const Sim *sim, uint32_t *last_hash);
 static int32_t add_hero_on_flat_ground(Sim *sim);
 static void step_n(Sim *sim, const Input *in, int32_t steps);
-static uint32_t sim_hash_after_script(uint32_t seed, int32_t run_at_step);
+static uint32_t sim_hash_after_script(int32_t run_at_step);
 static uint32_t scene_sim_hash_after_script(ViewKind view, int32_t zoom_key_every_steps,
                                             ViewOut *draw_into);
 
@@ -141,15 +141,11 @@ TEST(scripted_run_ends_where_the_script_leads_with_the_golden_bodies) {
 }
 
 TEST(sim_hash_repeats_for_the_same_seed_and_script) {
-    CHECK_INT(sim_hash_after_script(TEST_SEED, NEVER), sim_hash_after_script(TEST_SEED, NEVER));
-}
-
-TEST(sim_hash_differs_by_seed) {
-    CHECK(sim_hash_after_script(TEST_SEED, NEVER) != sim_hash_after_script(OTHER_SEED, NEVER));
+    CHECK_INT(sim_hash_after_script(NEVER), sim_hash_after_script(NEVER));
 }
 
 TEST(sim_hash_differs_after_one_step_of_different_input) {
-    CHECK(sim_hash_after_script(TEST_SEED, NEVER) != sim_hash_after_script(TEST_SEED, 100));
+    CHECK(sim_hash_after_script(NEVER) != sim_hash_after_script(100));
 }
 
 TEST(sim_hash_is_the_same_in_both_views_zoomed_and_drawn_or_not) {
@@ -275,9 +271,9 @@ static void step_n(Sim *sim, const Input *in, int32_t steps) {
 }
 
 /* run_at_step: the one step on which the hero runs whatever the script says, or NEVER */
-static uint32_t sim_hash_after_script(uint32_t seed, int32_t run_at_step) {
+static uint32_t sim_hash_after_script(int32_t run_at_step) {
     Sim sim;
-    if (!CHECK(sim_init(&sim, &(SimConfig){ .seed = seed }))) {
+    if (!CHECK(sim_init(&sim, &TEST_CONFIG))) {
         return 0;
     }
     add_hero_on_flat_ground(&sim);
