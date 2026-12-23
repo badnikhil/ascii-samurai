@@ -13,7 +13,7 @@
 #define CLEAR_TEST_REACH_M 8.0f /* past this, sweeping the path is cheaper than the clear test */
 #define CONTACT_GAP_M 1e-4f     /* an impact is placed at most this far above the ground */
 #define MAX_REFINEMENTS 12
-#define CREASE_MIN_BEND 1e-3f /* slopes closer than this (0.06 degrees) are one plane */
+#define CREASE_MIN_BEND 1e-2f /* slopes closer than this (0.6 degrees) are one plane */
 #define NO_CONTACT (-1.0f)
 
 typedef struct { /* one body's working copy for the length of its step */
@@ -52,8 +52,8 @@ typedef struct { /* motion in the contact plane, m/s */
     Vec3 roll;   /* the velocity the centre would have if it rolled with the present spin */
 } Tangent;
 
-/* PERF: `inline` on the helpers of one body's step is measured: gcc -O2 calls most of them
- * otherwise, and 200 stones on the ground cost 35 us a step instead of 24 (make bench) */
+/* PERF: the helpers of one body's step are `inline` because gcc -O2 calls most of them otherwise:
+ * 200 stones on the ground cost 25.8 us a step instead of 27.9 (fastest of 60 runs) */
 static bool body_step(const StepContext *ctx, BodyId id);
 static void move_kinematic(Bodies *b, BodyId id, float dt_s);
 static void fall_asleep(Bodies *b, BodyId id);
@@ -75,7 +75,6 @@ static inline void touch_ground(const StepContext *ctx, BodyState *s, float rema
 static inline Contact contact_under(const StepContext *ctx, const BodyState *s);
 static inline Vec3 normal_of(const TerrainSample *ground);
 static void hit_ground(const StepContext *ctx, BodyState *s, const Contact *c, float restitution);
-static void record_impact(Bodies *b, const GroundImpact *impact);
 static inline void stay_on_ground(const StepContext *ctx, BodyState *s, const Contact *c,
                                   float duration_s);
 static inline float move_along_plane(BodyState *s, const Contact *c, const Move *move,
@@ -150,11 +149,12 @@ static void fall_asleep(Bodies *b, BodyId id) {
 }
 
 /* only steps that do not speed the body up count towards sleep: one that keeps
- * gathering speed is leaving rest, however slow it still is */
+ * gathering speed is leaving rest, however slow it still is. In the air gravity
+ * alone makes a body faster than the sleep speed within a step. */
 static inline void count_stillness(const StepContext *ctx, const BodyState *s,
                                    float speed_sq_before) {
     float *still_s = &ctx->bodies->still_s[s->id], speed_sq = rest_speed_sq(s);
-    if (!s->grounded || speed_sq >= BODIES_SLEEP_SPEED_MPS * BODIES_SLEEP_SPEED_MPS) {
+    if (speed_sq >= BODIES_SLEEP_SPEED_MPS * BODIES_SLEEP_SPEED_MPS) {
         *still_s = 0;
     } else if (speed_sq <= speed_sq_before) {
         *still_s += ctx->dt_s;
@@ -342,24 +342,20 @@ static inline Vec3 normal_of(const TerrainSample *ground) {
 
 /* an impact worth reporting: the impulse, and the event with what it cost */
 static void hit_ground(const StepContext *ctx, BodyState *s, const Contact *c, float restitution) {
-    float approach_mps = -vec3_dot(s->vel, c->normal);
-    float energy_before = kinetic_energy_j_per_kg(s);
+    Bodies *b = ctx->bodies;
+    float approach_mps = -vec3_dot(s->vel, c->normal), energy_before = kinetic_energy_j_per_kg(s);
     contact_impulse(s, c, restitution);
-    float lost_j_per_kg = energy_before - kinetic_energy_j_per_kg(s);
-    GroundImpact impact = { .body = s->id,
-                            .pos = { s->pos.x, s->pos.y, (float)c->ground.height_m },
-                            .normal_speed_mps = approach_mps,
-                            .energy_j = lost_j_per_kg * ctx->bodies->mass_kg[s->id],
-                            .material = c->material };
-    record_impact(ctx->bodies, &impact);
-}
-
-static void record_impact(Bodies *b, const GroundImpact *impact) {
     if (b->impact_count == BODIES_IMPACT_CAPACITY) {
         b->dropped_impacts++;
         return;
     }
-    b->impacts[b->impact_count++] = *impact;
+    float lost_j_per_kg = energy_before - kinetic_energy_j_per_kg(s);
+    b->impacts[b->impact_count++] =
+        (GroundImpact){ .body = s->id,
+                        .pos = { s->pos.x, s->pos.y, (float)c->ground.height_m },
+                        .normal_speed_mps = approach_mps,
+                        .energy_j = lost_j_per_kg * b->mass_kg[s->id],
+                        .material = c->material };
 }
 
 /* Resting, sliding or rolling for `duration_s`. Where the ground bends away
@@ -444,6 +440,7 @@ static inline void contact_impulse(BodyState *s, const Contact *c, float restitu
     if (normal_speed_mps >= 0) {
         return;
     }
+    float per_m = 1 / s->radius_m;
     float normal_kick_mps = -(1 + restitution) * normal_speed_mps; /* impulse per kg */
     float spin_about_normal = vec3_dot(s->spin, c->normal);
     Tangent before = { vec3_sub(s->vel, vec3_scale(c->normal, normal_speed_mps)),
@@ -453,13 +450,13 @@ static inline void contact_impulse(BodyState *s, const Contact *c, float restitu
     /* spin about the normal is slowed by friction over the contact patch, whose
      * radius is rolling_resistance * radius_m */
     float drill_rad_s = DRILL_PATCH_FACTOR * c->friction * c->rolling_resistance * s->roll_factor *
-                        normal_kick_mps / s->radius_m;
+                        normal_kick_mps * per_m;
     float spin_kept = fabsf(spin_about_normal) > drill_rad_s
                           ? spin_about_normal - copysignf(drill_rad_s, spin_about_normal)
                           : 0;
     s->vel = vec3_add(after.slide, vec3_scale(c->normal, -restitution * normal_speed_mps));
     s->spin = vec3_add(vec3_scale(c->normal, spin_kept),
-                       vec3_scale(vec3_cross(c->normal, after.roll), 1 / s->radius_m));
+                       vec3_scale(vec3_cross(c->normal, after.roll), per_m));
 }
 
 /* friction and rolling resistance for one normal impulse. `grip_mps` is the
@@ -477,11 +474,11 @@ static inline Tangent friction_response(Tangent before, float roll_factor, float
     Vec3 rolling = vec3_scale(vec3_add(vec3_scale(before.slide, roll_factor), before.roll), share);
     rolling = shortened(rolling, roll_factor * roll_drag_mps * share);
     Vec3 change = vec3_sub(rolling, before.slide);
-    float change_mps = vec3_len(change);
-    if (change_mps <= grip_mps) {
+    float change_sq = vec3_dot(change, change);
+    if (change_sq <= grip_mps * grip_mps) {
         return (Tangent){ rolling, rolling };
     }
-    Vec3 kick = vec3_scale(change, grip_mps / change_mps);
+    Vec3 kick = vec3_scale(change, grip_mps / sqrtf(change_sq));
     Vec3 roll = vec3_sub(before.roll, vec3_scale(kick, roll_factor));
     return (Tangent){ vec3_add(before.slide, kick), shortened(roll, roll_factor * roll_drag_mps) };
 }
@@ -508,6 +505,6 @@ static inline float kinetic_energy_j_per_kg(const BodyState *s) {
 
 /* never reversed: zero when `by` is the whole length or more */
 static inline Vec3 shortened(Vec3 v, float by) {
-    float len = vec3_len(v);
-    return len > by ? vec3_scale(v, 1 - by / len) : (Vec3){ 0, 0, 0 };
+    float len_sq = vec3_dot(v, v);
+    return len_sq > by * by ? vec3_scale(v, 1 - by / sqrtf(len_sq)) : (Vec3){ 0, 0, 0 };
 }

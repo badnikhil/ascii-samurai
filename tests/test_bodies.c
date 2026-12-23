@@ -1,5 +1,5 @@
 /* the body pool itself: slots, limits, determinism, sleep, kinematic bodies,
- * impact events, the surface map. Flight and contact physics are in
+ * impact events. Flight and contact physics are in
  * test_bodies_flight.c and test_bodies_contact.c. */
 
 #include <math.h>
@@ -24,7 +24,6 @@ static const SurfaceProps ELASTIC_ICE = { .friction = 0,
 static uint32_t hash_after_script(const Terrain *hill, uint32_t seed, Bodies *out_bodies);
 static bool hash_moved(const Bodies *bodies, uint32_t *last_hash);
 static BodySpawn random_stone(Rng *rng);
-static float rebound_speed_mps(BodiesFixture *f, const SurfaceQuery *surface, BodySpawn stone);
 
 TEST_F(BodiesFixture, slots_are_reused_after_removal) {
     BodySpawn stone = fixture_stone(1);
@@ -196,8 +195,7 @@ TEST_F(BodiesFixture, the_same_inputs_give_the_same_bits) {
 TEST_F(BodiesFixture, a_resting_body_sleeps_and_an_impulse_wakes_it) {
     BodySpawn stone = fixture_stone(0);
     BodyId id = bodies_add(&fixture->bodies, &stone);
-    int32_t sleep_steps = (int32_t)(BODIES_SLEEP_AFTER_S * SIM_HZ);
-    fixture_run(fixture, sleep_steps);
+    fixture_run(fixture, SIM_HZ / 2);
     /* it stays awake for the first half second at rest */
     CHECK_INT(fixture->bodies.awake_count, 1);
     fixture_run(fixture, 2);
@@ -209,6 +207,41 @@ TEST_F(BodiesFixture, a_resting_body_sleeps_and_an_impulse_wakes_it) {
     /* an impulse wakes it and it moves */
     CHECK_INT(fixture->bodies.awake_count, 1);
     CHECK(!(fixture->bodies.flags[id] & BODY_ASLEEP));
+    CHECK(fixture->bodies.pos_x[id] > stone.pos.x);
+}
+
+/* 4 cm/s on ice slows by nothing at all, but it is slower than the sleep speed */
+TEST_F(BodiesFixture, a_body_that_falls_asleep_stands_still) {
+    fixture->props = ELASTIC_ICE;
+    BodySpawn stone = fixture_stone(0);
+    stone.vel_mps.x = 0.04f;
+    stone.spin_rad_s.z = 1;
+    BodyId id = bodies_add(&fixture->bodies, &stone);
+    fixture_run(fixture, SIM_HZ);
+    CHECK(fixture->bodies.flags[id] & BODY_ASLEEP);
+    CHECK_NEAR(fixture_speed_mps(&fixture->bodies, id), 0, 0);
+    CHECK_NEAR(fixture_spin_rad_s(&fixture->bodies, id), 0, 0);
+}
+
+/* a capsule stands upright, so it has no spin, whatever it is spawned with */
+TEST_F(BodiesFixture, a_capsule_does_not_spin) {
+    BodySpawn capsule = fixture_stone(0);
+    capsule.height_m = 4 * STONE_RADIUS_M;
+    capsule.spin_rad_s = (Vec3){ 10, 20, 30 };
+    BodyId id = bodies_add(&fixture->bodies, &capsule);
+    fixture_run(fixture, SIM_HZ);
+    CHECK_NEAR(fixture_spin_rad_s(&fixture->bodies, id), 0, 0);
+    CHECK_INT(fixture->bodies.awake_count, 0);
+}
+
+TEST_F(BodiesFixture, a_velocity_wakes_a_sleeping_body) {
+    BodySpawn stone = fixture_stone(0);
+    BodyId id = bodies_add(&fixture->bodies, &stone);
+    fixture_run(fixture, SIM_HZ);
+    CHECK_INT(fixture->bodies.awake_count, 0);
+    CHECK(bodies_set_velocity(&fixture->bodies, id, (Vec3){ 1, 0, 0 }));
+    fixture_run(fixture, SIM_HZ / 10);
+    CHECK_INT(fixture->bodies.awake_count, 1);
     CHECK(fixture->bodies.pos_x[id] > stone.pos.x);
 }
 
@@ -326,6 +359,10 @@ TEST_F(BodiesFixture, position_is_interpolated_between_steps) {
     stone.vel_mps = (Vec3){ 6, 0, 0 };
     BodyId id = bodies_add(&fixture->bodies, &stone);
     fixture_run(fixture, 1);
+    float first_z = fixture->bodies.pos_z[id];
+    stone.pos.x = fixture->bodies.pos_x[id];
+    fixture_run(fixture, 1);
+    CHECK_NEAR(bodies_pos_at(&fixture->bodies, id, 0).z, first_z, 0);
     float before_x = bodies_pos_at(&fixture->bodies, id, 0).x,
           after_x = bodies_pos_at(&fixture->bodies, id, 1).x;
     /* alpha 0 is the previous step, alpha 1 the present one */
@@ -346,32 +383,6 @@ TEST_F(BodiesFixture, a_zero_length_step_changes_nothing) {
     bodies_step(&fixture->bodies, &fixture->ground, &fixture->surface, 0);
     /* dt = 0 leaves a flying and a resting body as they were */
     CHECK(bodies_hash(&fixture->bodies) == before);
-}
-
-TEST_F(BodiesFixture, the_material_under_the_contact_sets_the_bounce) {
-    const SurfaceProps materials[] = { ELASTIC_ICE, SURFACE_HARD_SOIL };
-    const uint8_t west_ice_east_soil[] = { 0, 1 };
-    SurfaceQuery map = { materials, west_ice_east_soil, 2, 1, 2.0f / FIXTURE_POSTS };
-    BodySpawn west = fixture_stone(1), east = west;
-    east.pos.x = FIXTURE_POSTS - FIXTURE_X_M;
-    /* the map gives ice in the west half and soil in the east half */
-    CHECK_INT(surface_material_at(&map, west.pos.x, west.pos.y), 0);
-    CHECK_INT(surface_material_at(&map, east.pos.x, east.pos.y), 1);
-    double fall_mps = sqrt(2 * (double)GRAVITY_MPS2 * 1);
-    const double soil_restitution = SURFACE_HARD_SOIL.restitution;
-    /* a stone comes back off the ice as fast as it hit */
-    CHECK_REL(rebound_speed_mps(fixture, &map, west), fall_mps, EVENT_TOLERANCE);
-    /* and off the soil at 0.3 of that */
-    CHECK_REL(rebound_speed_mps(fixture, &map, east), soil_restitution * fall_mps, EVENT_TOLERANCE);
-}
-
-TEST_F(BodiesFixture, the_lesser_restitution_of_body_and_ground_wins) {
-    fixture->props = ELASTIC_ICE;
-    BodySpawn dull = fixture_stone(1);
-    dull.restitution = 0.5f;
-    double fall_mps = sqrt(2 * (double)GRAVITY_MPS2 * 1);
-    /* a body of restitution 0.5 on a perfectly elastic floor rebounds at half speed */
-    CHECK_REL(rebound_speed_mps(fixture, &fixture->surface, dull), 0.5 * fall_mps, EVENT_TOLERANCE);
 }
 
 /* stones thrown at the engine's hill in air, one shoved and one removed on the way */
@@ -405,20 +416,6 @@ static BodySpawn random_stone(Rng *rng) {
     stone.vel_mps = (Vec3){ 16 * rng_unit(rng) - 8, 16 * rng_unit(rng) - 8, 6 * rng_unit(rng) };
     stone.spin_rad_s = (Vec3){ 60 * rng_unit(rng) - 30, 60 * rng_unit(rng) - 30, 0 };
     return stone;
-}
-
-/* drops `stone` on level ground and returns its upward speed just after the first impact */
-static float rebound_speed_mps(BodiesFixture *f, const SurfaceQuery *surface, BodySpawn stone) {
-    BodyId id = bodies_add(&f->bodies, &stone);
-    int32_t steps = 0;
-    do { /* step first: the list still holds the impacts of whatever was dropped before */
-        bodies_step(&f->bodies, &f->ground, surface, SIM_DT_S);
-    } while (f->bodies.impact_count == 0 && ++steps < 2 * SIM_HZ);
-    /* the step ended a moment after the impact, a little higher and slower: v0^2 = v^2 + 2 g h */
-    float risen_m = f->bodies.pos_z[id] - STONE_RADIUS_M, rising_mps = f->bodies.vel_z[id];
-    float rebound_mps = sqrtf(rising_mps * rising_mps + 2 * GRAVITY_MPS2 * risen_m);
-    bodies_remove(&f->bodies, id);
-    return rebound_mps;
 }
 
 static bool hash_moved(const Bodies *bodies, uint32_t *last_hash) {

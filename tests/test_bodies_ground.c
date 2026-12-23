@@ -83,17 +83,22 @@ TEST_F(BodiesFixture, a_slider_runs_down_a_groove) {
 /* from the side of a steep groove a ball drops into the crease and then rolls away along it */
 TEST_F(BodiesFixture, a_ball_in_a_steep_groove_does_not_get_stuck) {
     fixture->props = TURF;
+    fixture->props.restitution = 0;
     shape_groove(&fixture->ground, 1.5f, 0.2f);
-    float z = terrain_height(&fixture->ground, MIDDLE_M + 0.3f, 40) + STONE_RADIUS_M;
-    BodySpawn ball =
-        body_spawn_sphere((Vec3){ MIDDLE_M + 0.3f, 40, z }, STONE_RADIUS_M, STONE_MASS_KG);
-    BodyId id = bodies_add(&fixture->bodies, &ball);
-    fixture_run(fixture, 2 * SIM_HZ);
-    float before_mps = fixture_speed_mps(&fixture->bodies, id);
-    fixture_run(fixture, 2 * SIM_HZ);
+    const float radii_m[] = { 0.03f, 0.05f, 0.1f };
     double fall_rad = atan(0.2), resistance = TURF.rolling_resistance;
-    CHECK_REL(fixture_speed_mps(&fixture->bodies, id) - before_mps,
-              5.0 / 7 * G_MPS2 * (sin(fall_rad) - resistance * cos(fall_rad)) * 2, 0.02);
+    for (int32_t r = 0; r < 3; r++) {
+        float z = terrain_height(&fixture->ground, MIDDLE_M + 0.3f, 40) + radii_m[r];
+        BodySpawn ball =
+            body_spawn_sphere((Vec3){ MIDDLE_M + 0.3f, 40, z }, radii_m[r], STONE_MASS_KG);
+        BodyId id = bodies_add(&fixture->bodies, &ball);
+        fixture_run(fixture, 2 * SIM_HZ);
+        float before_mps = fixture_speed_mps(&fixture->bodies, id);
+        fixture_run(fixture, 2 * SIM_HZ);
+        CHECK_REL(fixture_speed_mps(&fixture->bodies, id) - before_mps,
+                  5.0 / 7 * G_MPS2 * (sin(fall_rad) - resistance * cos(fall_rad)) * 2, 0.02);
+        bodies_remove(&fixture->bodies, id);
+    }
 }
 
 /* the largest body is as wide as a terrain cell */
@@ -153,6 +158,52 @@ TEST_F(BodiesFixture, no_body_ends_a_step_under_the_ground) {
         deepest_m = fmaxf(deepest_m, deepest_after_each_step(fixture, body, SIM_HZ / 2));
     }
     CHECK(deepest_m < SUNK_TOLERANCE_M);
+}
+
+/* elastic and straight down a groove 72 degrees steep: more bounces than one step has room for */
+TEST_F(BodiesFixture, a_body_bouncing_in_a_steep_groove_stays_above_it) {
+    fixture->props = ELASTIC_ICE;
+    shape_groove(&fixture->ground, 3, 0);
+    float deepest_m = 0;
+    for (int32_t i = 0; i < 20; i++) {
+        Vec3 from = { MIDDLE_M + 0.02f * (float)(i + 1), FIXTURE_Y_M, 3 };
+        BodySpawn stone = body_spawn_sphere(from, STONE_RADIUS_M, STONE_MASS_KG);
+        stone.vel_mps.z = -300;
+        deepest_m = fmaxf(deepest_m, deepest_after_each_step(fixture, stone, 30));
+    }
+    CHECK(deepest_m < SUNK_TOLERANCE_M);
+}
+
+/* in the lowest point of lopsided pits, where it has nowhere to go but up */
+TEST_F(BodiesFixture, a_buried_body_comes_up_to_the_ground) {
+    shape_rough(&fixture->ground, ROUGHNESS_M);
+    for (int32_t post = 20; post < 100; post += 4) {
+        fixture->ground.height[post * (FIXTURE_POSTS + 1)] = -1;
+        BodySpawn stone = body_spawn_sphere((Vec3){ (float)post, (float)post, -2 }, STONE_RADIUS_M,
+                                            STONE_MASS_KG);
+        CHECK(deepest_after_each_step(fixture, stone, 10) < SUNK_TOLERANCE_M);
+    }
+}
+
+/* Level at 60 m/s and half a metre up into a slope of 2: it hits where the slope is as high as its
+ * lowest point then is. A body this wide moves only two radii a step, so the path is tested every
+ * half metre and the rest is up to the search between two tests. */
+TEST_F(BodiesFixture, an_impact_is_placed_where_the_path_meets_the_ground) {
+    shape_bank(&fixture->ground, -2);
+    for (int32_t i = 0; i < 10; i++) {
+        BodySpawn ball = body_spawn_sphere((Vec3){ 20 + 0.1f * (float)i, FIXTURE_Y_M, 1 }, 0.5f, 1);
+        ball.vel_mps.x = 60;
+        BodyId id = bodies_add(&fixture->bodies, &ball);
+        for (int32_t step = 0; step < SIM_HZ && fixture->bodies.impact_count == 0; step++) {
+            fixture_run(fixture, 1);
+        }
+        const Vec3 hit = fixture->bodies.impacts[0].pos;
+        double flown_s = (double)(hit.x - ball.pos.x) / 60;
+        double lowest_point_m = 0.5 - G_MPS2 * flown_s * flown_s / 2;
+        CHECK_NEAR(hit.z, lowest_point_m, 1e-3);
+        bodies_remove(&fixture->bodies, id);
+        fixture_run(fixture, 1); /* clears the impact */
+    }
 }
 
 /* A ridge 2.5 m high and 4 m wide at its foot, which a 300 m/s stone crosses in less than one step.

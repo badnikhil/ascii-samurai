@@ -210,6 +210,67 @@ TEST_F(BodiesFixture, rolling_resistance_stops_a_ball_in_its_distance) {
     printf("  bodies: ball at 2 m/s, c_rr 0.05, rolls %.4f m (%.4f)\n", rolled_m, expected_m);
 }
 
+/* While it slips, friction slows the centre at mu g and spins the ball up at 5/2 (mu - c_rr) g / r:
+ * the slip ends after v / (g (mu + 5/2 (mu - c_rr))). */
+TEST_F(BodiesFixture, rolling_resistance_also_acts_while_a_ball_slips) {
+    const float launch_mps = 7;
+    fixture->props =
+        (SurfaceProps){ .friction = 0.5f, .restitution = 0, .rolling_resistance = 0.2f };
+    BodySpawn ball = ball_on_incline(0);
+    ball.vel_mps.x = launch_mps;
+    BodyId id = bodies_add(&fixture->bodies, &ball);
+    fixture_run(fixture, SIM_HZ / 2);
+    const double mu = 0.5, resistance = 0.2, seconds = 0.5; /* the slip lasts 0.57 s */
+    CHECK_REL(fixture->bodies.vel_x[id], (double)launch_mps - mu * G_MPS2 * seconds,
+              MOTION_TOLERANCE);
+    CHECK_REL(fixture->bodies.spin_y[id] * BALL_RADIUS_M,
+              2.5 * (mu - resistance) * G_MPS2 * seconds, MOTION_TOLERANCE);
+}
+
+/* a top: only the patch of radius c_rr r it stands on resists, with a torque 2/3 mu m g c_rr r */
+TEST_F(BodiesFixture, spin_about_the_upright_axis_fades_slowly) {
+    fixture->props =
+        (SurfaceProps){ .friction = 0.5f, .restitution = 0, .rolling_resistance = 0.05f };
+    BodySpawn top = ball_on_incline(0);
+    top.spin_rad_s.z = 10;
+    BodyId id = bodies_add(&fixture->bodies, &top);
+    fixture_run(fixture, SIM_HZ);
+    double slowed_rad_s2 = 2.0 / 3 * 0.5 * 0.05 * G_MPS2 * 2.5 / (double)BALL_RADIUS_M;
+    CHECK_REL(fixture->bodies.spin_z[id], 10 - slowed_rad_s2, MOTION_TOLERANCE);
+    CHECK_NEAR(fixture->bodies.pos_x[id], FIXTURE_X_M, 0);
+}
+
+/* the ground alone, mu 0.5, would hold it on 20 degrees */
+TEST_F(BodiesFixture, a_slippery_block_slides_where_the_ground_would_hold_it) {
+    fixture->props = HALF_GRIP;
+    float rise_per_m = -tanf(20 * DEGREES);
+    fixture_incline(fixture, rise_per_m);
+    BodySpawn block = block_on_incline(rise_per_m);
+    block.friction = 0.2f;
+    double slope_rad = 20 * (double)DEGREES;
+    CHECK_REL(downhill_speed_after(fixture, &block, SIM_HZ),
+              G_MPS2 * (sin(slope_rad) - 0.2 * cos(slope_rad)), MOTION_TOLERANCE);
+}
+
+/* 0.7 m/s: its rebound at 0.3 would be under BODIES_REST_SPEED_MPS, so it lands without a bounce,
+ * and all its energy is in the event */
+TEST_F(BodiesFixture, a_landing_without_a_bounce_is_reported_too) {
+    const double landing_mps = 0.7;
+    BodySpawn stone = fixture_stone((float)(landing_mps * landing_mps / (2 * G_MPS2)));
+    bodies_add(&fixture->bodies, &stone);
+    int32_t impacts = 0;
+    for (int32_t i = 0; i < SIM_HZ; i++) {
+        fixture_run(fixture, 1);
+        if (fixture->bodies.impact_count > 0) {
+            impacts++;
+            CHECK_REL(fixture->bodies.impacts[0].normal_speed_mps, landing_mps, 0.01);
+            CHECK_REL(fixture->bodies.impacts[0].energy_j,
+                      0.5 * (double)STONE_MASS_KG * landing_mps * landing_mps, 0.02);
+        }
+    }
+    CHECK_INT(impacts, 1);
+}
+
 TEST_F(BodiesFixture, a_ball_holds_on_a_slope_below_its_rolling_resistance) {
     fixture->props = SHORT_GRASS; /* holds up to a slope of 0.05 */
     const float gentle = -0.03f, steep = -0.08f;

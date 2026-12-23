@@ -112,6 +112,8 @@ TEST_F(SmallSims, letting_go_of_the_throw_key_throws_one_stone) {
     const float full_charge_mps = 12;
     CHECK_NEAR(sim->stones.bodies.vel_y[0], -full_charge_mps / sqrtf(2), 1e-2);
     CHECK_NEAR(sim->stones.bodies.vel_x[0], 0, 0);
+    /* it already flies on the step it is let go, so what is drawn next has moved */
+    CHECK_NEAR(sim->stones.bodies.pos_y[0], FLAT_Y_M - full_charge_mps / sqrtf(2) * SIM_DT_S, 1e-3);
 }
 
 TEST_F(SmallSims, throw_key_without_a_hero_throws_nothing) {

@@ -65,6 +65,32 @@ TEST_F(Meadow, stone_is_drawn_between_its_last_two_positions_from_the_side) {
     check_drawn_half_way(fixture, VIEW_SIDE);
 }
 
+/* through view_draw, as the game does it */
+TEST_F(Meadow, both_views_show_the_stones) {
+    ViewScene scene = { &fixture->sim, &fixture->camera, 1, fixture->camera.look_at };
+    for (int32_t view = 0; view < VIEW_KIND_COUNT; view++) {
+        view_draw((ViewKind)view, &scene, &fixture->out);
+        int32_t without = inked_cells(&fixture->out.fine);
+        stones_throw(&fixture->sim.stones, thrower(fixture), EAST, 1);
+        step_times(fixture, 12);
+        view_draw((ViewKind)view, &scene, &fixture->out);
+        CHECK(inked_cells(&fixture->out.fine) > without);
+        step_times(fixture, LONG_ENOUGH_S * SIM_HZ); /* it rolls out of the picture */
+    }
+}
+
+TEST_F(Meadow, hash_sees_a_throw_and_a_moved_stone) {
+    Stones *stones = &fixture->sim.stones;
+    uint32_t empty = stones_hash(stones);
+    stones->thrown++;
+    CHECK(stones_hash(stones) != empty);
+    stones->thrown--;
+    stones_throw(stones, thrower(fixture), EAST, 0);
+    uint32_t thrown = stones_hash(stones);
+    stones->bodies.pos_x[0] += 1;
+    CHECK(stones_hash(stones) != thrown);
+}
+
 /* the side view shows a slab of the world: a stone far in front of the focus is not in it */
 TEST_F(Meadow, side_view_leaves_out_a_stone_in_front_of_the_slab) {
     stones_throw(&fixture->sim.stones, thrower(fixture), EAST, 0);
@@ -91,11 +117,13 @@ TEST_F(Meadow, newest_stone_replaces_the_oldest) {
         stones_throw(&fixture->sim.stones, thrower(fixture), EAST, 0);
         step_times(fixture, 1);
     }
-    const Vec3 second_oldest = bodies_pos_at(&fixture->sim.stones.bodies, 1, 1);
     stones_throw(&fixture->sim.stones, thrower(fixture), EAST, 0);
     CHECK_INT(fixture->sim.stones.bodies.count, STONES_MAX);
     CHECK_NEAR(bodies_pos_at(&fixture->sim.stones.bodies, 0, 1).x, START_X_M, 0);
-    CHECK_NEAR(bodies_pos_at(&fixture->sim.stones.bodies, 1, 1).x, second_oldest.x, 0);
+    CHECK(bodies_pos_at(&fixture->sim.stones.bodies, 1, 1).x > START_X_M);
+    stones_throw(&fixture->sim.stones, thrower(fixture), EAST, 0); /* and then the second oldest */
+    CHECK_INT(fixture->sim.stones.bodies.count, STONES_MAX);
+    CHECK_NEAR(bodies_pos_at(&fixture->sim.stones.bodies, 1, 1).x, START_X_M, 0);
 }
 
 static bool meadow_setup(Meadow *fixture) {
