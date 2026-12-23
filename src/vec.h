@@ -5,8 +5,9 @@
 #ifndef VEC_H
 #define VEC_H
 #include <math.h>
+#include <stdint.h>
 
-#define PI_F 3.14159265358979323846f
+#define PI_F 3.14159265f
 #define TAU_F (2.0f * PI_F)
 
 typedef struct {
@@ -23,6 +24,13 @@ static inline float lerpf(float a, float b, float t) {
 /* needs lo <= hi; a NaN v is returned unchanged */
 static inline float clampf(float v, float lo, float hi) {
     return v < lo ? lo : v > hi ? hi : v;
+}
+/* floor as an integer without the libm call floorf costs below SSE4.1: one
+ * convert and one compare. Exact for |v| < 2^31; beyond that, and for NaN, the
+ * result is an unspecified integer (no trap). */
+static inline int32_t floor_to_i32(float v) {
+    int32_t truncated = (int32_t)v;
+    return (int32_t)((uint32_t)truncated - (uint32_t)((float)truncated > v));
 }
 
 static inline Vec2 vec2_add(Vec2 a, Vec2 b) {

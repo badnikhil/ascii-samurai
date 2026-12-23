@@ -13,6 +13,7 @@
 
 static int32_t test_lerpf_hits_ends_and_extrapolates(void);
 static int32_t test_clampf_bounds_and_passes_nan(void);
+static int32_t test_floor_to_i32_is_floor(void);
 static int32_t test_vec2_add_sub_scale_values(void);
 static int32_t test_vec2_dot_and_len_of_3_4(void);
 static int32_t test_vec2_norm_is_unit_over_36_decades(void);
@@ -30,11 +31,12 @@ static bool near(float a, float b, float tol);
 
 int32_t test_vec_run(void) {
     return test_lerpf_hits_ends_and_extrapolates() + test_clampf_bounds_and_passes_nan() +
-           test_vec2_add_sub_scale_values() + test_vec2_dot_and_len_of_3_4() +
-           test_vec2_norm_is_unit_over_36_decades() + test_vec2_norm_zero_nan_and_infinity() +
-           test_vec2_rot_quarter_turns() + test_vec2_rot_keeps_length_and_composes() +
-           test_vec3_add_sub_scale_values() + test_vec3_cross_is_right_handed() +
-           test_vec3_cross_identities() + test_vec3_len_and_norm() + test_lerp_midpoints();
+           test_floor_to_i32_is_floor() + test_vec2_add_sub_scale_values() +
+           test_vec2_dot_and_len_of_3_4() + test_vec2_norm_is_unit_over_36_decades() +
+           test_vec2_norm_zero_nan_and_infinity() + test_vec2_rot_quarter_turns() +
+           test_vec2_rot_keeps_length_and_composes() + test_vec3_add_sub_scale_values() +
+           test_vec3_cross_is_right_handed() + test_vec3_cross_identities() +
+           test_vec3_len_and_norm() + test_lerp_midpoints();
 }
 
 static int32_t test_lerpf_hits_ends_and_extrapolates(void) {
@@ -53,6 +55,25 @@ static int32_t test_clampf_bounds_and_passes_nan(void) {
           "clampf leaves the inside and the bounds alone");
     CHECK(clampf(INFINITY, 0, 1) == 1 && clampf(-INFINITY, 0, 1) == 0, "clampf bounds infinity");
     CHECK(isnan(clampf(NAN, 0, 1)), "clampf passes NaN on");
+    return failures;
+}
+
+static int32_t test_floor_to_i32_is_floor(void) {
+    int32_t failures = 0;
+    CHECK(floor_to_i32(0.0f) == 0 && floor_to_i32(-0.0f) == 0 && floor_to_i32(0.99f) == 0,
+          "0..1 -> 0");
+    CHECK(floor_to_i32(-0.5f) == -1 && floor_to_i32(-1e-30f) == -1, "just below 0 -> -1");
+    CHECK(floor_to_i32(-1.0f) == -1 && floor_to_i32(1.0f) == 1 && floor_to_i32(-7.0f) == -7,
+          "whole numbers are their own floor");
+    CHECK(floor_to_i32(123456.7f) == 123456 && floor_to_i32(-123456.7f) == -123457, "large values");
+    CHECK(floor_to_i32(2147483520.0f) == 2147483520 && floor_to_i32(-2147483648.0f) == INT32_MIN,
+          "the last floats an int32 can hold");
+    bool matches_floorf = true;
+    for (int32_t i = 0; i < 100000; i++) {
+        float v = 2e6f * hash_unit(i, 7, SALT_VEC) - 1e6f;
+        matches_floorf = matches_floorf && (float)floor_to_i32(v) == floorf(v);
+    }
+    CHECK(matches_floorf, "floor_to_i32 equals floorf for 100000 values in +-1e6");
     return failures;
 }
 

@@ -50,12 +50,6 @@ static inline float noise_fade(float t) {
     return t_cubed + t_cubed * (u * (3.0f + 6.0f * u));
 }
 
-/* floor, exact for |x| < 2^31 */
-static inline int32_t noise_cell(float x) {
-    int32_t truncated = (int32_t)x;
-    return (int32_t)((uint32_t)truncated - (uint32_t)((float)truncated > x));
-}
-
 static inline int32_t noise_next_cell(int32_t cell) {
     return (int32_t)((uint32_t)cell + 1u);
 }
@@ -65,7 +59,7 @@ static inline int32_t noise_next_cell(int32_t cell) {
  * NOISE_COORD_LIMIT: NaN gives NaN, 2^31 and beyond (infinity too) gives a
  * value that is not finite. Never traps. */
 NOISE_INLINE float noise2(float x, float y, uint32_t seed) {
-    int32_t west = noise_cell(x), south = noise_cell(y);
+    int32_t west = floor_to_i32(x), south = floor_to_i32(y);
     int32_t east = noise_next_cell(west), north = noise_next_cell(south);
     float sx = noise_fade(x - (float)west), sy = noise_fade(y - (float)south);
     float south_value = lerpf(hash_unit(west, south, seed), hash_unit(east, south, seed), sx);

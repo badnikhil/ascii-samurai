@@ -26,7 +26,7 @@
 static int32_t test_noise_fade_ends_midpoint_and_symmetry(void);
 static int32_t test_noise_fade_is_flat_at_both_ends(void);
 static int32_t test_noise_fade_stays_in_unit_interval(void);
-static int32_t test_noise_cell_is_floor(void);
+static int32_t test_noise_next_cell_wraps(void);
 static int32_t test_noise_equals_lattice_values_at_lattice_points(void);
 static int32_t test_noise_blends_corners_by_the_fade(void);
 static int32_t test_noise_stays_in_unit_interval(void);
@@ -49,7 +49,7 @@ static bool same_bits(const float *a, const float *b, int32_t count);
 
 int32_t test_noise_run(void) {
     return test_noise_fade_ends_midpoint_and_symmetry() + test_noise_fade_is_flat_at_both_ends() +
-           test_noise_fade_stays_in_unit_interval() + test_noise_cell_is_floor() +
+           test_noise_fade_stays_in_unit_interval() + test_noise_next_cell_wraps() +
            test_noise_equals_lattice_values_at_lattice_points() +
            test_noise_blends_corners_by_the_fade() + test_noise_stays_in_unit_interval() +
            test_noise_mean_and_variance() + test_noise_step_is_bounded_by_max_slope() +
@@ -118,25 +118,10 @@ static int32_t test_noise_fade_stays_in_unit_interval(void) {
     return failures;
 }
 
-static int32_t test_noise_cell_is_floor(void) {
+static int32_t test_noise_next_cell_wraps(void) {
     int32_t failures = 0;
-    CHECK(noise_cell(0.0f) == 0 && noise_cell(-0.0f) == 0 && noise_cell(0.99f) == 0, "0..1 -> 0");
-    CHECK(noise_cell(-0.5f) == -1 && noise_cell(-1e-30f) == -1, "just below 0 -> -1");
-    CHECK(noise_cell(-1.0f) == -1 && noise_cell(1.0f) == 1 && noise_cell(-7.0f) == -7,
-          "whole numbers are their own floor");
-    CHECK(noise_cell(123456.7f) == 123456 && noise_cell(-123456.7f) == -123457, "large values");
-    CHECK(noise_cell(NOISE_COORD_LIMIT) == 16777216 && noise_cell(-NOISE_COORD_LIMIT) == -16777216,
-          "the coordinate limit");
-    CHECK(noise_cell(2147483520.0f) == 2147483520 && noise_cell(-2147483648.0f) == INT32_MIN,
-          "the last floats an int32 can hold");
-    bool matches_floorf = true;
-    for (int32_t i = 0; i < 100000; i++) {
-        float x = scattered(i, 0) * 1000;
-        matches_floorf = matches_floorf && (float)noise_cell(x) == floorf(x);
-    }
-    CHECK(matches_floorf, "noise_cell equals floorf for 100000 values in +-1e6");
-    CHECK(noise_next_cell(-1) == 0 && noise_next_cell(INT32_MAX) == INT32_MIN,
-          "the next cell wraps instead of overflowing");
+    CHECK(noise_next_cell(-1) == 0 && noise_next_cell(41) == 42, "the next cell is cell + 1");
+    CHECK(noise_next_cell(INT32_MAX) == INT32_MIN, "and wraps instead of overflowing");
     return failures;
 }
 
