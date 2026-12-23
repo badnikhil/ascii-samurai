@@ -398,7 +398,7 @@ static void rise_to(const SidePass *pass, SideColumns *c, int32_t i, const PostR
         const float slope = sqrtf(land.to_east * land.to_east + land.to_north * land.to_north);
         const float frayed = slope + (unit_from_u32(land.key) - 0.5f) * FRAY_SLOPE;
         const Vec2 at_m = { land.at.x, land.at.y };
-        /* PERF: rock whatever the map says, so not asked: 0.58 -> 0.47 ms for a picture of rock */
+        /* PERF: rock whatever the map says, so it is not asked */
         const int32_t soil = frayed > GROUND_ROCK_SLOPE
                                  ? GROUND_EARTH
                                  : BIOME_GROUND[biomes_spot(pass->biomes, at_m, land.key)];
