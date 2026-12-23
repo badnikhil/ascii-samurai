@@ -11,8 +11,6 @@
 #define POST_HEIGHT_M 2.0f
 #define HOUR_S 3600
 #define MINUTE_S 60
-#define HOURS_PER_DAY 24
-#define NOON_S (12 * HOUR_S)
 #define COMPASS_POINTS 8
 #define MOON_PHASES 8
 #define DEG_PER_TURN 360.0
@@ -64,7 +62,7 @@ void almanac_print(FILE *out, int32_t day_of_year, double latitude_rad) {
             "\ntime   sun: altitude, azimuth, shadow of a %.0f m post      "
             "moon: altitude, azimuth\n",
             (double)POST_HEIGHT_M);
-    for (int32_t hour = 0; hour < HOURS_PER_DAY; hour++) {
+    for (int32_t hour = 0; hour < CLOCK_HOURS_PER_DAY; hour++) {
         print_hour(&page, hour);
     }
 }
@@ -87,8 +85,8 @@ static void print_sun_events(const Page *page) {
     fprintf(page->out, "sunrise     %s  azimuth %5.1f deg %s\n", time_text(rise_s).text,
             bearing_deg(rise_azimuth), compass_name(rise_azimuth));
     fprintf(page->out, "noon        12:00:00  altitude %4.1f deg, declination %+.2f deg\n",
-            degrees((double)sun_altitude_rad(day, NOON_S, latitude_rad)),
-            degrees((double)sun_declination_rad(day, NOON_S)));
+            degrees((double)sun_altitude_rad(day, CLOCK_NOON_S, latitude_rad)),
+            degrees((double)sun_declination_rad(day, CLOCK_NOON_S)));
     fprintf(page->out, "sunset      %s  azimuth %5.1f deg %s\n", time_text(set_s).text,
             bearing_deg(set_azimuth), compass_name(set_azimuth));
     fprintf(page->out, "day length  %s\n", time_text(sun_day_length_s(day, latitude_rad)).text);

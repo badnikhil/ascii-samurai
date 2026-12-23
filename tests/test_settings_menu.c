@@ -80,6 +80,18 @@ TEST(step_stops_at_the_ends_of_the_range) {
     CHECK(apply(&s, "seed=0") == 0 && !settings_step(&s, row_of("seed"), -1) && s.seed == 0);
 }
 
+/* Z shows half and twice the setting, so up to 0.5 and 128 */
+TEST(step_from_outside_the_range_only_goes_back_into_it) {
+    Settings s = default_settings();
+    int32_t zoom = row_of("cells_per_metre");
+    s.cells_per_metre = 128.0f;
+    CHECK(!settings_step(&s, zoom, +1) && s.cells_per_metre == 128.0f);
+    CHECK(settings_step(&s, zoom, -1) && s.cells_per_metre == 64.0f);
+    s.cells_per_metre = 0.5f;
+    CHECK(!settings_step(&s, zoom, -1) && s.cells_per_metre == 0.5f);
+    CHECK(settings_step(&s, zoom, +1) && s.cells_per_metre == 4.0f);
+}
+
 TEST(step_leaves_locked_and_file_only_rows) {
     Settings s = default_settings(), unchanged = default_settings();
     /* combat cannot be switched on from the menu */

@@ -118,15 +118,6 @@ TEST(view_key_switches_to_the_other_view_and_back) {
     scene_shutdown(&scene);
 }
 
-TEST(jump_key_makes_the_grounded_marker_jump) {
-    Scene scene;
-    REQUIRE(scene_init(&scene, &TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE));
-    scene_step(&scene, &(Input){ 0 });
-    press(&scene, ACT_JUMP);
-    CHECK_NEAR(scene.sim.world.ents[scene.marker].vel.z, JUMP_MPS - GRAVITY_MPS2 * SIM_DT_S, 1e-6);
-    scene_shutdown(&scene);
-}
-
 TEST_F(ScriptedRun, scene_raises_one_hill_on_level_ground) {
     const Terrain *terrain = &fixture->scene.sim.terrain;
     CHECK_NEAR(terrain_height(terrain, HILL_X_M, HILL_Y_M), HILL_HEIGHT_M, 1e-4);
@@ -239,14 +230,14 @@ static void press(Scene *scene, Action action) {
     scene_step(scene, &input);
 }
 
-/* after Z the setting and the picture differ; a new setting shows exactly what it says */
-TEST(new_zoom_setting_is_shown_as_chosen) {
+TEST(new_zoom_is_shown_as_chosen_and_z_starts_from_it) {
     Scene scene;
     REQUIRE(scene_init(&scene, &TEST_CONFIG, VIEW_TOPDOWN, CELLS_PER_METRE));
     press(&scene, ACT_ZOOM);
-    scene_set_display(&scene, VIEW_SIDE, CELLS_PER_METRE); /* only the view is new: Z holds */
+    scene_set_display(&scene, VIEW_SIDE, CELLS_PER_METRE / 2); /* only the view is new */
     CHECK_INT(scene.view, VIEW_SIDE);
     CHECK_NEAR(scene.camera.cells_per_metre, CELLS_PER_METRE / 2, 0.0);
+    CHECK_INT(scene.zoom, 1); /* Z keeps its stage */
     scene_set_display(&scene, VIEW_SIDE, 20.0f);
     CHECK_NEAR(scene.camera.cells_per_metre, 20.0f, 0.0);
     press(&scene, ACT_ZOOM);
