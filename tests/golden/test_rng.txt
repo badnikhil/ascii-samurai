@@ -19,3 +19,6 @@ hero_draw_2 4c6ae716
 stars_seed 84844efd
 stars_draw_1 3aee2056
 stars_draw_2 22777ba4
+atmosphere_seed 68d1ae2e
+atmosphere_draw_1 1de46abe
+atmosphere_draw_2 86cfbe07
