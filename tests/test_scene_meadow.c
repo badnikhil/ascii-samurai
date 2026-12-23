@@ -4,6 +4,7 @@
 #include "scene_list.h"
 
 #define SETTLE_STEPS 300
+#define MEAN_STEPS test_part(1200)
 
 static const GroundCell PROBE = { 192, 256 }; /* 48 m, 64 m: awake around the scene's start */
 
@@ -18,14 +19,14 @@ TEST(meadow_grass_leans_further_in_a_stronger_wind_and_turns_with_it) {
     REQUIRE(sim_init(&sim, &(SimConfig){ .seed = 7 }));
     meadow->setup(&sim);
     CHECK_NEAR(vec2_len(sim.wind.mean_mps), 6, 1e-3);
-    const Vec2 breeze = mean_lean_over(&sim, 1200);
+    const Vec2 breeze = mean_lean_over(&sim, MEAN_STEPS);
     CHECK(breeze.x > 0.1f && breeze.y > 0 && breeze.y < breeze.x);
     meadow->on_key(&sim, 0);
-    const Vec2 strong = mean_lean_over(&sim, 1200);
+    const Vec2 strong = mean_lean_over(&sim, MEAN_STEPS);
     CHECK(vec2_len(strong) > 1.2f * vec2_len(breeze));
     meadow->on_key(&sim, 2);
     meadow->on_key(&sim, 2); /* a quarter to the left */
-    const Vec2 turned = mean_lean_over(&sim, 1200);
+    const Vec2 turned = mean_lean_over(&sim, MEAN_STEPS);
     CHECK(turned.x < 0 && turned.y > 0.1f);
     sim_shutdown(&sim);
 }

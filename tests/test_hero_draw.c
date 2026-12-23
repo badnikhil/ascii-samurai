@@ -34,15 +34,15 @@ static float depth_at(const Grid *grid, CellPos at);
 
 FIXTURE(Portrait, portrait_setup, portrait_teardown)
 
-/* The side view shows her whole height, 0.7 of it the view from above; and there her feet, up to
- * 0.2 m to the south, stand lower on the screen. */
+/* The side view shows her whole height, 0.7 of it the view from above; and there the hem of
+ * her hakama, up to 0.2 m to the south, hangs lower on the screen. */
 TEST_F(Portrait, she_is_as_tall_as_a_woman_of_1_65_m) {
     draw_her(fixture, VIEW_SIDE, (Vec3){ 60, 50, 0 }, 0);
     Box side = ink_box(&fixture->out.hero);
     CHECK_NEAR(side.bottom - side.top + 1, TALL_M * ROWS_PER_M, 1);
     draw_her(fixture, VIEW_TOPDOWN, (Vec3){ 60, 50, 0 }, 0);
     Box above = ink_box(&fixture->out.hero);
-    CHECK_NEAR(above.bottom - above.top + 1, (TALL_M * 0.7f + 0.1f) * ROWS_PER_M, 1.6);
+    CHECK_NEAR(above.bottom - above.top + 1, (TALL_M * 0.7f + 0.15f) * ROWS_PER_M, 1.6);
 }
 
 /* wherever in a row of the picture the height of the ground lies */
@@ -79,7 +79,8 @@ TEST_F(Portrait, steel_is_as_bright_behind_her_as_in_front) {
         sword->sweep.base = sword->sweep.prev_base = (Vec3){ 60.6f, far ? 50.4f : 49.6f, 1.2f };
         sword->axes = sword->prev_axes = body_axes_from((Vec3){ 0, 1, 0 }, (Vec3){ 0, 0, 1 });
         grid_clear(&fixture->out.hero);
-        hero_draw(&fixture->sim.gait, sword, &fixture->hers, &fixture->out.hero);
+        hero_draw(&(HeroFigure){ &fixture->sim.gait, &fixture->sim.outfit, sword }, &fixture->hers,
+                  &fixture->out.hero);
         const ScreenPos middle = view_project(&fixture->hers, (Vec3){ 60.95f, 50, 1.2f });
         const int32_t col = floor_to_i32(middle.col * HERO_SCALE);
         for (int32_t row = 0; row < fixture->out.hero.rows; row++) {
@@ -104,8 +105,24 @@ TEST_F(Portrait, the_ponytail_hangs_in_front_of_the_back) {
     CHECK_NEAR(depth_at(grid, back), 50 - 0.2f * 0.2f, 0.01); /* a fifth of the distance counts */
 }
 
-/* From the front, arms aside: the outline goes in at the waist and is widest at the hips, with
- * shoulders about as broad. */
+/* The hakama goes all the way round: from in front the panel from its last column to its first is
+ * nearer than her legs and the back of the cloth. */
+TEST_F(Portrait, the_hakama_is_closed_in_front) {
+    enum { COLS = 12, ROW = 3 };
+    fixture->sim.hero.heading_rad = -PI_F / 2;
+    draw_her(fixture, VIEW_SIDE, (Vec3){ 60, 50, 0 }, 0);
+    const HeroCloth *outfit = &fixture->sim.outfit;
+    const int32_t first = outfit->cloth.pieces[OUTFIT_HAKAMA].first + ROW * COLS;
+    const Vec3 middle = vec3_lerp(hero_cloth_at(outfit, first + COLS - 1, 1),
+                                  hero_cloth_at(outfit, first, 1), 0.5f);
+    const ScreenPos at = view_project(&fixture->hers, middle);
+    const CellPos cell = { floor_to_i32(at.col * HERO_SCALE), floor_to_i32(at.row * HERO_SCALE) };
+    CHECK(middle.y < 49.85f);
+    CHECK_NEAR(depth_at(&fixture->out.hero, cell), 50 + 0.2f * (middle.y - 50), 0.01);
+}
+
+/* From the front, arms aside and without the hakama, whose shape test_hero_cloth.c looks at: the
+ * outline goes in at the waist and is widest at the hips, with shoulders about as broad. */
 TEST_F(Portrait, she_has_a_waist_from_the_front) {
     HeroGait *gait = &fixture->sim.gait;
     fixture->sim.hero.heading_rad = -PI_F / 2;
@@ -115,8 +132,10 @@ TEST_F(Portrait, she_has_a_waist_from_the_front) {
             gait->body.joint[i + side] = gait->body.joint[JOINT_SHOULDER + side];
         }
     }
+    static const HeroCloth NOTHING;
     grid_clear(&fixture->out.hero);
-    hero_draw(gait, &fixture->sim.sword, &fixture->hers, &fixture->out.hero);
+    hero_draw(&(HeroFigure){ gait, &NOTHING, &fixture->sim.sword }, &fixture->hers,
+              &fixture->out.hero);
     const int32_t waist = cells_to_the_right(fixture, 1.08f),
                   hips = cells_to_the_right(fixture, 0.88f);
     const int32_t shoulders = cells_to_the_right(fixture, 1.31f);
@@ -147,10 +166,16 @@ TEST_F(Portrait, a_frame_between_two_steps_shows_the_middle) {
         gait->body.prev[i].x -= 0.5f;
         gait->body.joint[i].x += 0.5f;
     }
+    Cloth *cloth = &fixture->sim.outfit.cloth;
+    for (int32_t i = 0; i < cloth->node_count; i++) {
+        cloth->prev[i].x -= 0.5f;
+        cloth->pos[i].x += 0.5f;
+    }
     grid_clear(&fixture->out.hero);
     ViewFrame hers = fixture->hers;
     hers.alpha = 0.5f;
-    hero_draw(gait, &fixture->sim.sword, &hers, &fixture->out.hero);
+    const Sim *sim = &fixture->sim;
+    hero_draw(&(HeroFigure){ gait, &sim->outfit, &sim->sword }, &hers, &fixture->out.hero);
     CHECK_INT(grid_hash(&fixture->out.hero), still);
 }
 
@@ -167,7 +192,8 @@ TEST_F(Portrait, what_is_off_the_grid_is_not_drawn) {
         ViewFrame hers = fixture->hers;
         hers.origin = corners[i];
         grid_clear(grid);
-        hero_draw(&fixture->sim.gait, &fixture->sim.sword, &hers, grid);
+        const Sim *sim = &fixture->sim;
+        hero_draw(&(HeroFigure){ &sim->gait, &sim->outfit, &sim->sword }, &hers, grid);
         const Box box = ink_box(grid);
         CHECK(ink_cells(grid) > 20 && ink_cells(grid) < whole / 2);
         CHECK_INT(i == 0 ? box.left : box.right, i == 0 ? 0 : grid->cols - 1);

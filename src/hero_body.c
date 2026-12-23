@@ -12,7 +12,7 @@ const BodyRod BODY_RODS[] = {
     { BY(JOINT_NECK, TURNS_WITH_CHEST, 0, 0, -0.010f), ON(JOINT_SHOULDER),
       0.022f, 0.036f, STUFF_SHIRT, true },
     { ON(JOINT_SHOULDER), ON(JOINT_ELBOW), 0.038f, 0.029f, STUFF_SLEEVE, true },
-    { ON(JOINT_ELBOW), ON(JOINT_WRIST), 0.030f, 0.021f, STUFF_SKIN, true },
+    { ON(JOINT_ELBOW), ON(JOINT_WRIST), 0.032f, 0.036f, STUFF_SLEEVE, true },
     { ON(JOINT_WRIST), ALONG(JOINT_WRIST, JOINT_HAND, 0.75f), 0.025f, 0.018f, STUFF_SKIN, true },
     { ON(JOINT_HIP), ON(JOINT_KNEE), 0.090f, 0.050f, STUFF_LEGGINGS, true },
     /* the calf lies behind the bone and is fullest in its upper third */
@@ -29,15 +29,16 @@ const BodyRod BODY_RODS[] = {
     { BY(JOINT_HEAD, TURNS_WITH_HEAD, -0.095f, 0, 0.055f),
       BY(JOINT_HEAD, TURNS_WITH_HEAD, -0.150f, 0, 0.030f),
       0.026f, 0.036f, STUFF_TAIL, false },
-    { BY(JOINT_HEAD, TURNS_WITH_HEAD, -0.150f, 0, 0.030f),
-      BY(JOINT_HEAD, TURNS_WITH_HEAD, -0.175f, 0, -0.080f),
-      0.036f, 0.040f, STUFF_TAIL, false },
-    { BY(JOINT_HEAD, TURNS_WITH_HEAD, -0.175f, 0, -0.080f),
-      BY(JOINT_HEAD, TURNS_WITH_HEAD, -0.170f, 0, -0.220f),
-      0.040f, 0.032f, STUFF_TAIL, false },
-    { BY(JOINT_HEAD, TURNS_WITH_HEAD, -0.170f, 0, -0.220f),
-      BY(JOINT_HEAD, TURNS_WITH_HEAD, -0.150f, 0, -0.350f),
-      0.032f, 0.012f, STUFF_TAIL, false },
+    /* her throat in the opening of the kimono, and the edges of that, crossed over the breast */
+    { BY(JOINT_WAIST, TURNS_WITH_CHEST, 0.040f, 0, 0.235f),
+      BY(JOINT_WAIST, TURNS_WITH_CHEST, 0.090f, 0, 0.170f),
+      0.036f, 0.018f, STUFF_SKIN, false },
+    { BY(JOINT_WAIST, TURNS_WITH_CHEST, 0.030f, 0.050f, 0.225f),
+      BY(JOINT_WAIST, TURNS_WITH_CHEST, 0.102f, 0.014f, 0.150f),
+      0.012f, 0.012f, STUFF_COLLAR, true },
+    { BY(JOINT_WAIST, TURNS_WITH_CHEST, 0.102f, 0.014f, 0.150f),
+      BY(JOINT_WAIST, TURNS_WITH_CHEST, 0.080f, -0.046f, 0.010f),
+      0.012f, 0.012f, STUFF_COLLAR, false },
 };
 const int32_t BODY_ROD_COUNT = sizeof BODY_RODS / sizeof BODY_RODS[0];
 
@@ -47,7 +48,7 @@ const BodyOval BODY_OVALS[] = {
     { BY(JOINT_PELVIS, TURNS_WITH_PELVIS, -0.045f, 0.070f, -0.010f), /* seat */
       { 0.085f, 0.085f, 0.085f }, STUFF_LEGGINGS, true },
     { BY(JOINT_PELVIS, TURNS_WITH_PELVIS, 0, 0, 0.185f),            /* sash */
-      { 0.086f, 0.108f, 0.040f }, STUFF_SASH, false },
+      { 0.092f, 0.116f, 0.050f }, STUFF_SASH, false },
     { BY(JOINT_HEAD, TURNS_WITH_HEAD, 0.018f, 0, -0.012f),          /* face */
       { 0.086f, 0.060f, 0.104f }, STUFF_SKIN, false },
     { BY(JOINT_HEAD, TURNS_WITH_HEAD, -0.030f, 0, 0.006f),          /* hair */

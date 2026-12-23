@@ -117,7 +117,11 @@ on the screen at any display rate. The camera is no part of the simulation.
 She is 1.65 m tall with the proportions of a grown woman, and walks and runs by the mechanics of real legs: steps
 as long and as quick as her speed asks for, hips that vault over the standing leg when she walks and bounce on it
 when she runs, feet that stay where they are put down until they leave the ground, and a lean into every start,
-stop and turn. What is drawn is her figure in plain clothes; her real clothes, hair and face come later.
+stop and turn.
+
+Her ponytail and its ribbon, the hanging sleeves, the ends of her sash and her pleated hakama are cloth and hair with
+weight: they swing on when she stops, stream and flutter in the wind, billow when she comes down from a jump and stay
+outside her body. The drawing of her is still a simple one; her face and finer clothes come later.
 
 J draws her katana and cuts with it in one motion, level from her left to her right. The blade stays out, and each
 further press gives the next cut: down across the body with half a step forward, then up again. While she runs J is
@@ -128,8 +132,9 @@ of light. Nothing is cut by it yet. The full panel (F1) shows the fastest the ti
 `src/hero_sword_moves.c` is the table of the moves, `src/hero_sword.c` plays it, `src/hero_sword_hold.c` puts the
 sword in the world and her hands on it, and `src/hero_sword_draw.c` draws the sword and the arc.
 
-`./game --scene hero` is level ground at noon to watch her on, `./game --scene bones` the same with her skeleton
-instead of her body, the left arm and leg in red. Z twice shows her close.
+`./game --scene hero` is level ground at noon in a wind to watch her on (with `--debug`, keys 1 to 4 change the wind),
+`./game --scene bones` the same with her skeleton instead of her body, the left arm and leg in red. Z twice shows her
+close.
 
 ## How she moves
 
@@ -193,6 +198,7 @@ it is at that moment. All other lines stay as they are, also ones you edited whi
                     # seconds on an offscreen driver (nothing appears on screen); ends "test ok"
     make test ONLY=world.jump   # only the tests whose "module.test_name" contains the text
     make debug-test             # the sanitizer suite alone (release-test: the -O2 suite alone)
+    make soak       # the long random play: all of it under the sanitizers, 20 times as much at -O2
     make golden     # re-record the golden hashes after an intended change of output
     make bench      # ms per system (mean, worst, budget) and the frame total against 4 ms, on the
                     # RTX 2050; the header names the renderer

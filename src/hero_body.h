@@ -23,6 +23,8 @@ typedef enum { /* what a part is */
                STUFF_SASH,   /* and the ribbon */
                STUFF_SHEATH, /* the sword's parts are not in the table: hero_sword.h has them */
                STUFF_HILT,
+               STUFF_COLLAR,
+               STUFF_HAKAMA, /* only as cloth */
                STUFF_GUARD,
                STUFF_BLADE,
                STUFF_COUNT

@@ -188,7 +188,8 @@ void view_draw_hero(const ViewScene *scene, const ViewFrame *frame, ViewOut *out
     if (scene->debug_layers & DEBUG_LAYER_BONES) {
         hero_draw_bones(gait, sword, &hers, &out->hero);
     } else {
-        hero_draw(gait, sword, &hers, &out->hero);
+        const HeroFigure her = { gait, &scene->sim->outfit, sword };
+        hero_draw(&her, &hers, &out->hero);
     }
     sword_trail_draw(sword, &hers, &out->hero);
 }

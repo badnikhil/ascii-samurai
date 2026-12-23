@@ -187,6 +187,11 @@ int32_t test_share(int32_t whole) {
     return (int32_t)fmax(1, fmin(whole * harness.options.play_times, INT32_MAX));
 }
 
+int32_t test_part(int32_t whole) {
+    const int32_t share = test_share(whole);
+    return share < whole ? share : whole;
+}
+
 const char *test_tmp_path(const char *file_name) {
     TestSite here = harness.current->site;
     if (!harness.tmp_dir[0]) {

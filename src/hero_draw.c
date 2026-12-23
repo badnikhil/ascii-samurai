@@ -26,12 +26,21 @@
 static const Rgb STUFF_COLOURS[STUFF_COUNT] = {
     [STUFF_SKIN] = { 228, 160, 122 },   [STUFF_SHIRT] = { 236, 230, 218 },
     [STUFF_SLEEVE] = { 204, 199, 196 }, /* a shade darker, or arm and trunk run together */
-    [STUFF_LEGGINGS] = { 74, 88, 180 }, [STUFF_SHOE] = { 128, 92, 72 },
-    [STUFF_HAIR] = { 54, 42, 58 },      [STUFF_TAIL] = { 54, 42, 58 },
-    [STUFF_SASH] = { 224, 52, 56 },     [STUFF_SHEATH] = { 122, 44, 52 },
-    [STUFF_HILT] = { 92, 96, 128 },     [STUFF_GUARD] = { 214, 170, 84 },
-    [STUFF_BLADE] = { 232, 242, 255 },
+    [STUFF_LEGGINGS] = { 32, 36, 86 },  /* as dark as the pleats on the whole: it shows at the hips
+                                         */
+    [STUFF_HAKAMA] = { 44, 50, 118 },   [STUFF_SHOE] = { 128, 92, 72 },
+    [STUFF_HAIR] = { 60, 47, 66 },      [STUFF_TAIL] = { 60, 47, 66 },
+    [STUFF_SASH] = { 224, 52, 56 },     [STUFF_SHEATH] = { 84, 72, 84 },
+    [STUFF_HILT] = { 92, 96, 128 },     [STUFF_COLLAR] = { 92, 74, 104 },
+    [STUFF_GUARD] = { 214, 170, 84 },   [STUFF_BLADE] = { 232, 242, 255 },
 };
+/* The outfit. A strand is a rod that is thickest at a third of its way; thin ones are drawn as thin
+ * as a rod may be. */
+#define TAIL_RADIUS_M 0.056f
+#define SEAM_RADIUS_M 0.014f /* the edges of a sleeve, which a sheet seen edge-on needs */
+#define PLEATS_PER_COL 1     /* of the hakama, from one column of nodes to the next */
+#define PLEAT_DARK 0.60f
+
 static const Rgb BONE = { 240, 236, 214 };
 static const Rgb LEFT_BONE = { 224, 52, 56 };
 static const Rgb RIGHT_BONE = { 74, 88, 180 };
@@ -62,10 +71,28 @@ typedef struct {
     Rgb colour;
 } Rod;
 
+typedef struct { /* a corner of a piece of a sheet, in cells of her grid */
+    float col, row, depth_m;
+    float light;
+    float pleat; /* counts the pleats across a sheet */
+} Corner;
+
+typedef struct {
+    Rgb colour;
+    float pleat_dark; /* 0: smooth cloth */
+} Weave;
+
 static Canvas canvas_make(const BodyPose *pose, const ViewFrame *hers, Grid *grid);
 static void draw_stack(const Canvas *canvas, const BodyPose *pose, const BodyStack *stack);
 static void draw_ovals(const Canvas *canvas, const BodyPose *pose);
 static void draw_rods(const Canvas *canvas, const BodyPose *pose);
+static void draw_outfit(const Canvas *canvas, const HeroCloth *outfit);
+static void draw_strand(const Canvas *canvas, const HeroCloth *outfit, OutfitPart part, Rod rod);
+static void draw_sheet(const Canvas *canvas, const HeroCloth *outfit, OutfitPart part, Weave weave);
+static void draw_seams(const Canvas *canvas, const HeroCloth *outfit, OutfitPart part, Rod seam);
+static Vec3 sheet_normal(const Canvas *canvas, const HeroCloth *outfit, const ClothPiece *piece,
+                         CellPos node);
+static void draw_triangle(const Canvas *canvas, const Corner corners[3], Weave weave);
 static void draw_sword(const Canvas *canvas, const HeroSword *sword);
 static void draw_bones(const Canvas *canvas, const BodyPose *pose);
 static void draw_rod(const Canvas *canvas, Vec3 from, Vec3 to, Rod rod);
@@ -80,16 +107,18 @@ static void shade_creases(const Canvas *canvas, Vec3 pelvis);
 static const BodyAxes WORLD_AXES = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
 static const Vec3 TO_LIGHT = { -0.45f, -0.55f, 0.70f }; /* a unit vector, nearly */
 
-void hero_draw(const HeroGait *gait, const HeroSword *sword, const ViewFrame *hers, Grid *grid) {
-    const BodyPose pose = body_pose_at(&gait->body, hers->alpha);
+void hero_draw(const HeroFigure *her, const ViewFrame *hers, Grid *grid) {
+    const BodyPose pose = body_pose_at(&her->gait->body, hers->alpha);
     const Canvas canvas = canvas_make(&pose, hers, grid);
+    draw_outfit(&canvas, her->outfit); /* first: what it covers of her costs little then */
     for (int32_t i = 0; i < BODY_STACK_COUNT; i++) {
         draw_stack(&canvas, &pose, &BODY_STACKS[i]);
     }
     draw_ovals(&canvas, &pose);
     draw_rods(&canvas, &pose);
     shade_creases(&canvas, pose.joint[JOINT_PELVIS]);
-    draw_sword(&canvas, sword); /* steel stays bright: a dark line would take half of its width */
+    draw_sword(&canvas,
+               her->sword); /* steel stays bright: a dark line would take half of its width */
 }
 
 void hero_draw_bones(const HeroGait *gait, const HeroSword *sword, const ViewFrame *hers,
@@ -172,6 +201,133 @@ static void draw_sword(const Canvas *canvas, const HeroSword *sword) {
         const SwordRod *part = &rods[i];
         draw_rod(part->stuff == STUFF_BLADE ? &steel : canvas, part->a, part->b,
                  (Rod){ part->radius_m, part->radius_m, STUFF_COLOURS[part->stuff] });
+    }
+}
+
+static void draw_outfit(const Canvas *canvas, const HeroCloth *outfit) {
+    const Rod sash = { 0, 0, STUFF_COLOURS[STUFF_SASH] };
+    const Rod seam = { SEAM_RADIUS_M, SEAM_RADIUS_M, STUFF_COLOURS[STUFF_SLEEVE] };
+    draw_strand(canvas, outfit, OUTFIT_TAIL, (Rod){ TAIL_RADIUS_M, 0, STUFF_COLOURS[STUFF_TAIL] });
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
+        draw_strand(canvas, outfit, OUTFIT_RIBBON_LEFT + side, sash);
+        draw_strand(canvas, outfit, OUTFIT_SASH_LEFT + side, sash);
+        draw_sheet(canvas, outfit, OUTFIT_SLEEVE_LEFT + side,
+                   (Weave){ STUFF_COLOURS[STUFF_SLEEVE], 0 });
+        draw_seams(canvas, outfit, OUTFIT_SLEEVE_LEFT + side, seam);
+    }
+    draw_sheet(canvas, outfit, OUTFIT_HAKAMA, (Weave){ STUFF_COLOURS[STUFF_HAKAMA], PLEAT_DARK });
+}
+
+/* rod.from_m is its thickest place, rod.to_m its end */
+static void draw_strand(const Canvas *canvas, const HeroCloth *outfit, OutfitPart part, Rod rod) {
+    const ClothPiece *piece = &outfit->cloth.pieces[part];
+    const float alpha = canvas->frame->alpha;
+    Vec3 from = hero_cloth_at(outfit, piece->first, alpha);
+    Rod link = { rod.from_m * 0.75f, 0, rod.colour };
+    for (int32_t i = 1; i < piece->rows; i++) {
+        const Vec3 to = hero_cloth_at(outfit, piece->first + i, alpha);
+        const float down = (float)i / (float)(piece->rows - 1);
+        link.to_m = down < 0.33f ? rod.from_m : lerpf(rod.from_m, rod.to_m, (down - 0.33f) / 0.67f);
+        draw_rod(canvas, from, to, link);
+        link.from_m = link.to_m;
+        from = to;
+    }
+}
+
+static void draw_sheet(const Canvas *canvas, const HeroCloth *outfit, OutfitPart part,
+                       Weave weave) {
+    const ClothPiece *piece = &outfit->cloth.pieces[part];
+    Corner rows[2][CLOTH_NODES_MAX];                  /* the last one done and this one */
+    const int32_t cols = piece->cols + piece->closed; /* the first column again, to close it */
+    for (int32_t row = 0; row < piece->rows; row++) {
+        Corner *here = rows[row % 2], *above = rows[(row + 1) % 2];
+        for (int32_t col = 0; col < cols; col++) {
+            const CellPos node = { col % piece->cols, row };
+            const ScreenPos at = view_project(
+                canvas->frame, hero_cloth_at(outfit, piece->first + node.col + row * piece->cols,
+                                             canvas->frame->alpha));
+            const Vec3 normal = sheet_normal(canvas, outfit, piece, node);
+            here[col] =
+                (Corner){ at.col * HERO_SCALE, at.row * HERO_SCALE, at.depth_m,
+                          light_on(canvas, normal, at.depth_m), (float)(col * PLEATS_PER_COL) };
+        }
+        for (int32_t col = 0; col + 1 < cols && row > 0; col++) {
+            draw_triangle(canvas, (Corner[]){ above[col], above[col + 1], here[col] }, weave);
+            draw_triangle(canvas, (Corner[]){ above[col + 1], here[col + 1], here[col] }, weave);
+        }
+    }
+}
+
+/* round the free edges */
+static void draw_seams(const Canvas *canvas, const HeroCloth *outfit, OutfitPart part, Rod seam) {
+    const ClothPiece *piece = &outfit->cloth.pieces[part];
+    const float alpha = canvas->frame->alpha;
+    const int32_t hem = piece->first + (piece->rows - 1) * piece->cols;
+    for (int32_t col = 0; col + 1 < piece->cols; col++) {
+        draw_rod(canvas, hero_cloth_at(outfit, hem + col, alpha),
+                 hero_cloth_at(outfit, hem + col + 1, alpha), seam);
+    }
+    for (int32_t node = piece->first; node < hem; node += piece->cols) {
+        for (int32_t end = 0; end < piece->cols; end += piece->cols - 1) {
+            draw_rod(canvas, hero_cloth_at(outfit, node + end, alpha),
+                     hero_cloth_at(outfit, node + end + piece->cols, alpha), seam);
+        }
+    }
+}
+
+/* towards the viewer: cloth has two sides */
+static Vec3 sheet_normal(const Canvas *canvas, const HeroCloth *outfit, const ClothPiece *piece,
+                         CellPos node) {
+    const float alpha = canvas->frame->alpha;
+    const int32_t last = piece->cols - 1;
+    const int32_t back = node.col > 0 ? node.col - 1 : piece->closed ? last : 0;
+    const int32_t on = node.col < last ? node.col + 1 : piece->closed ? 0 : last;
+    const int32_t above = node.row > 0 ? node.row - 1 : 0;
+    const int32_t below = node.row + 1 < piece->rows ? node.row + 1 : node.row;
+    const int32_t row = piece->first + node.row * piece->cols;
+    const Vec3 across =
+        vec3_sub(hero_cloth_at(outfit, row + on, alpha), hero_cloth_at(outfit, row + back, alpha));
+    const Vec3 down =
+        vec3_sub(hero_cloth_at(outfit, piece->first + node.col + below * piece->cols, alpha),
+                 hero_cloth_at(outfit, piece->first + node.col + above * piece->cols, alpha));
+    const Vec3 normal = vec3_norm(vec3_cross(down, across));
+    return vec3_dot(normal, canvas->per_depth) > 0 ? vec3_scale(normal, -1) : normal;
+}
+
+static void draw_triangle(const Canvas *canvas, const Corner corners[3], Weave weave) {
+    const Corner a = corners[0], b = corners[1], c = corners[2];
+    const ViewFrame *f = canvas->frame;
+    const Grid *g = canvas->grid;
+    const float area = (b.col - a.col) * (c.row - a.row) - (c.col - a.col) * (b.row - a.row);
+    if (fabsf(area) < 1e-3f) {
+        return; /* seen edge-on */
+    }
+    const float per_area = 1 / area;
+    const int32_t first_row = clip_first(fminf(fminf(a.row, b.row), c.row));
+    const int32_t last_row = clip_last(fmaxf(fmaxf(a.row, b.row), c.row), g->rows);
+    const int32_t first_col = clip_first(fminf(fminf(a.col, b.col), c.col));
+    const int32_t last_col = clip_last(fmaxf(fmaxf(a.col, b.col), c.col), g->cols);
+    for (int32_t row = first_row; row <= last_row; row++) {
+        for (int32_t col = first_col; col <= last_col; col++) {
+            const float x = (float)col + 0.5f - a.col, y = (float)row + 0.5f - a.row;
+            const float to_b = (x * (c.row - a.row) - y * (c.col - a.col)) * per_area;
+            const float to_c = (y * (b.col - a.col) - x * (b.row - a.row)) * per_area;
+            const float to_a = 1 - to_b - to_c;
+            if (to_a < 0 || to_b < 0 || to_c < 0) {
+                continue;
+            }
+            const float depth_m = a.depth_m * to_a + b.depth_m * to_b + c.depth_m * to_c;
+            const float grid_depth_m = f->focus.y + (depth_m - f->focus.y) * canvas->depth_share;
+            if (grid_depth_m >= g->depth_m[col + row * g->cols]) {
+                continue;
+            }
+            const float pleat = a.pleat * to_a + b.pleat * to_b + c.pleat * to_c;
+            const float fold = weave.pleat_dark * (pleat - floorf(pleat));
+            const float light = (a.light * to_a + b.light * to_b + c.light * to_c) * (1 - fold);
+            grid_put_flagged(
+                canvas->grid, (CellPos){ col, row }, grid_depth_m,
+                (FlaggedCell){ cell_of('@', rgb_scaled(weave.colour, light)), CELL_SOLID });
+        }
     }
 }
 
