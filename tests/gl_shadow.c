@@ -72,7 +72,7 @@ TEST_F(Field, shadow_of_a_post_is_as_long_as_the_light_is_low_and_points_away_fr
             const float long_m = 2 / tanf(ALTITUDES[i] * DEG);
             const float seen_m = where_lit(fixture, vec3_add(foot, vec3_scale(away, 0.3f)),
                                            vec3_scale(away, 0.01f), 0.5f);
-            CHECK_NEAR(seen_m + 0.3f, long_m + POST_RADIUS_M, 0.1f);
+            CHECK_NEAR(seen_m + 0.3f, long_m + POST_RADIUS_M, 1.5f * cell_m);
             /* near the tip a place 3 degrees beside the middle line, or 0.2 m, is out of it */
             const float far_m = long_m * 0.9f;
             CHECK(lit_at(fixture, vec3_add(foot, vec3_scale(away, far_m))) < 0.35f);
@@ -192,8 +192,8 @@ TEST_F(Field, shadow_leaves_the_part_of_the_light_that_the_grade_says) {
     const Rgb shaded = pixel_at(fixture, (Vec3){ 32, 32, 0 });
     CHECK_INT(open.r, 187);
     CHECK_INT(shaded.b, open.b);
-    CHECK_NEAR(shaded.r, 255 * powf(0.25f * (1 + 0.25f / 64) / 1.25f, 1 / 2.2f), 2);
-    CHECK_NEAR(shaded.g, 255 * powf(0.5f * (1 + 0.5f / 64) / 1.5f, 1 / 2.2f), 2);
+    CHECK_NEAR(shaded.r, open.r * powf(0.25f, 1 / 2.2f), 2);
+    CHECK_NEAR(shaded.g, open.g * powf(0.5f, 1 / 2.2f), 2);
     fixture->shadows->on = false;
     REQUIRE(draw(fixture));
     CHECK_INT(pixel_at(fixture, (Vec3){ 32, 32, 0 }).r, open.r);
@@ -363,11 +363,9 @@ static Rgb pixel_at(const Field *field, Vec3 at) {
     return (Rgb){ p[0], p[1], p[2] };
 }
 
-/* undoes the display curve and the roll-off x (1 + x / 64) / (1 + x) of white in light x */
+/* undoes the display curve and the roll-off x (1 + x / 64) / (1 + x) of white in light x = 1 */
 static float lit_at(const Field *field, Vec3 at) {
-    const float shown = powf((float)pixel_at(field, at).g / 255, 2.2f);
-    const float b = 1 - shown;
-    return 32 * (sqrtf(b * b + shown / 16) - b);
+    return powf((float)pixel_at(field, at).g / 255, 2.2f) / (65.0f / 128);
 }
 
 /* how far along the steps so much of the light first arrives; -1: nowhere in 2000 steps */

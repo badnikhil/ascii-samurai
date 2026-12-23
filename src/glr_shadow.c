@@ -31,12 +31,14 @@ enum {
  * in full, and what falls farther from it less and less, to nothing there. */
 #define STRIP_FULL_M "0.5"
 #define STRIP_END_M "5.0"
+#define CUT_ABOVE_M "0.1"    /* a cell so little over the cut earth still shows its line ... */
+#define CUT_BESIDE_M "0.2"   /* ... and so little before or behind it */
 #define OWN_M "0.06"         /* a figure cell so near to a caster is a part of it */
 #define HERS_BESIDE_M "2.2"  /* she and her blade are drawn within this of her feet ... */
 #define HERS_ABOVE_M "2.8"   /* ... and up or down to here */
 #define NOTHING_THERE "1e38" /* DEPTH_FAR_M is more */
 
-/* clang-format off */
+    /* clang-format off */
 static const char *SHADOW_SRC =
     "#version 330 core\n"
     "uniform sampler2D uLand, uWorldDepth, uFigureDepth, uCasters;\n"
@@ -51,6 +53,11 @@ static const char *SHADOW_SRC =
     /* the part of the blur, `width` wide round 0, that lies below x */
     "float below(float x, float width) { return smoothstep(-0.5, 0.5, x / width); }\n"
     "float blur_at(float way) { return uCell * " BLUR_CELLS " + " DISC_WIDTH " * way; }\n"
+    /* a cell is twice as deep, north to south, as it is wide: `north` is that part of the way
+     * across an edge */
+    "float blur_across(float way, float north) {\n"
+    "  return blur_at(way) + uCell * " BLUR_CELLS " * abs(north);\n"
+    "}\n"
     "float land(vec2 at, float level) {\n"
     "  return textureLod(uLand, (at + 0.5) / uPosts, level).r;\n"
     "}\n"
@@ -61,33 +68,44 @@ static const char *SHADOW_SRC =
     "  float gap = height - land(p.xy + dir * way, log2(span) - 1.0);\n"
     "  return gap * level_part / blur_at(way / level_part);\n"
     "}\n"
-    /* The part of the disc that the land leaves free: walks to the light with growing steps, then
-     * looks closer round the place where the line came lowest, or the steps would miss the top of
-     * a ridge and its shadow would be too short and jump. */
+    /* how low the line comes near a place `there` where it came low in steps of `span`: a step may
+     * have missed the top of the ridge */
+    "float closer(vec3 p, vec2 dir, float level_part, float there, float span, float least) {\n"
+    "  for (int round = 0; round < 2; round++) {\n"
+    "    float middle = there;\n"
+    "    span /= 3.0;\n"
+    "    for (int k = -2; k <= 2; k++) {\n"
+    "      float at = middle + float(k) * span;\n"
+    "      float now = clearance(p, dir, level_part, at, span);\n"
+    "      if (now < least) { least = now; there = at; }\n"
+    "    }\n"
+    "  }\n"
+    "  return least;\n"
+    "}\n"
+    /* The part of the disc that the land leaves free: walks to the light with growing steps and
+     * looks closer at every ridge that the line passes near. At the lowest place alone is not
+     * enough: another one becomes the lowest as the sun moves, and the cell jumps. */
     "float over_land(vec3 p) {\n"
     "  float level_part = length(uToLight.xy);\n"
     "  if (level_part < 0.001) return 1.0;\n"
+    /* half a blur over the ground, or at wide zoom level ground would shade itself */
+    "  p.z += max(" LIFT_M ", uCell * " BLUR_CELLS " / 2.0);\n"
     "  vec2 dir = uToLight.xy / level_part;\n"
     "  float last = (uHighest - p.z) * level_part / max(uToLight.z, 0.001);\n"
     "  float stride = max(" LAND_FIRST_M ", uCell), way = stride;\n"
-    "  float least = 1e9, there = way, span = stride;\n"
+    "  float least = 1e9, before = 1e9;\n"
+    "  bool is_falling = false;\n"
     "  for (int i = 0; i < " LAND_STEPS " && way < last + stride && least > -0.5; i++) {\n"
     "    float now = clearance(p, dir, level_part, way, stride);\n"
-    "    if (now < least) { least = now; there = way; span = stride; }\n"
+    "    if (now > before && is_falling)\n"
+    "      least = min(least, closer(p, dir, level_part, way - stride, stride, before));\n"
+    "    if (now != before) is_falling = now < before;\n" /* a level floor is still the same dip */
+    "    before = now;\n"
     "    stride *= " LAND_STRIDE ";\n"
     "    way += stride;\n"
     "  }\n"
-    "  if (least < 1e9 && least > -0.5) {\n"
-    "    for (int closer = 0; closer < 2; closer++) {\n"
-    "      float middle = there;\n"
-    "      span /= 3.0;\n"
-    "      for (int k = -2; k <= 2; k++) {\n"
-    "        float at = middle + float(k) * span;\n"
-    "        float now = clearance(p, dir, level_part, at, span);\n"
-    "        if (now < least) { least = now; there = at; }\n"
-    "      }\n"
-    "    }\n"
-    "  }\n"
+    "  if (is_falling)\n"
+    "    least = min(least, closer(p, dir, level_part, way - stride, stride, before));\n"
     "  return below(least, 1.0);\n"
     "}\n"
     /* On the line of the cut the ground is seen edge on, all of the strip at once: there `flat_y`
@@ -109,8 +127,9 @@ static const char *SHADOW_SRC =
     "    way = 0.0;\n"
     "    part = clamp(rt / rr, 0.0, 1.0);\n"
     "  }\n"
-    "  float off = length(to + light * way - rod * part), radius = mix(a.w, b.w, part);\n"
-    "  float width = blur_at(way);\n"
+    "  vec3 gap = to + light * way - rod * part;\n"
+    "  float off = length(gap), radius = mix(a.w, b.w, part);\n"
+    "  float width = blur_across(way, gap.y / max(off, 1e-6));\n"
     "  float hidden = below(off + radius, width) - below(off - radius, width);\n"
     "  if (flat_y.y == 0.0)\n"
     "    hidden *= in_strip(mix(a.y, b.y, part) - uToLight.y * way - p.y);\n"
@@ -143,7 +162,8 @@ static const char *SHADOW_SRC =
     /* a place in its footprint is under it or on it, however steep the light */
     "  float above = first > 0.0 ? (p.z + first * climb - a.w) * level_part : p.z - a.w;\n"
     "  float under = (a.z - " LIFT_M " - p.z - last * climb) * level_part;\n"
-    "  float hidden = below(side + half_wide, width) - below(side - half_wide, width);\n"
+    "  float across = blur_across(first / level_part, dir.x);\n"
+    "  float hidden = below(side + half_wide, across) - below(side - half_wide, across);\n"
     "  hidden *= (1.0 - below(above, width)) * (1.0 - below(under, width));\n"
     "  if (flat_y.y == 0.0) hidden *= in_strip(a.y - uToLight.y / level_part * middle - p.y);\n"
     "  return hidden;\n"
@@ -164,10 +184,18 @@ static const char *SHADOW_SRC =
     "const vec3 SOLID = vec3(1.0), FLAT = vec3(1.0, 0.0, 1.0);\n"
     "float sunlit(vec3 p, bool own) {\n"
     "  float deep = land(p.xy, 0.0) - p.z;\n"
-    "  bool on_cut = uIsCut && deep > -0.1 && abs(p.y - uFocus.y) < 0.2;\n"
+    "  bool on_cut = uIsCut && deep > -" CUT_ABOVE_M " &&\n"
+    "                abs(p.y - uFocus.y) < " CUT_BESIDE_M ";\n"
     "  vec3 flat_y = on_cut ? FLAT : SOLID;\n"
+    /* the land behind the cut is drawn a row of posts at a time: go back south to where the slope
+     * between two rows has the height of this cell, or shadows on it have steps of a metre */
+    "  if (uIsCut && !on_cut && deep > 0.0) {\n"
+    "    float rise = p.z + deep - land(p.xy - vec2(0.0, 1.0), 0.0);\n"
+    "    p.y -= clamp(deep / max(rise, 1e-3), 0.0, 1.0);\n"
+    "    deep = land(p.xy, 0.0) - p.z;\n"
+    "  }\n"
     "  p.z += max(deep, 0.0);\n"
-    "  float lit = over_land(p + vec3(0.0, 0.0, " LIFT_M "));\n"
+    "  float lit = over_land(p);\n"
     "  if (lit <= 0.0) return 0.0;\n"
     "  float hidden = cover(p, flat_y, uHeroCount, uCount, own);\n"
     "  if (may_be_hers(p, flat_y)) hidden = max(hidden, cover(p, flat_y, 0, uHeroCount, false));\n"
@@ -179,7 +207,7 @@ static const char *SHADOW_SRC =
     "  vec3 p = line + uPerDepth * ((uFocus.y - line.y) / uPerDepth.y);\n"
     "  vec2 from_feet = abs(p.xz - uFocus.xz);\n"
     "  if (from_feet.x > " HERS_BESIDE_M " || from_feet.y > " HERS_ABOVE_M ") return 1.0;\n"
-    "  p.z = max(p.z, land(p.xy, 0.0) + " LIFT_M ");\n"
+    "  p.z = max(p.z, land(p.xy, 0.0));\n"
     "  return min(over_land(p), 1.0 - cover(p, SOLID, uHeroCount, uCount, false));\n"
     "}\n"
     "void main() {\n"
