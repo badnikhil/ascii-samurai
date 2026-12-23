@@ -8,6 +8,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "colliders.h"
 #include "rng.h"
 #include "terrain.h"
 #include "vec.h"
@@ -30,7 +31,8 @@ typedef struct {
 
 void world_init(World *w, uint32_t seed); /* no entities, step 0 */
 int32_t world_add_entity(World *w, Vec3 pos, float radius_m, float height_m); /* -1 when full */
-void world_step(World *w, const Terrain *terrain, float dt_s);
+/* the entities walk and fall; they go around the colliders and stand on what is flat on top */
+void world_step(World *w, const Terrain *terrain, const Colliders *colliders, float dt_s);
 uint32_t world_hash(const World *w); /* the live entities, the rng state, the step */
 void entity_set_walk(Entity *e, Vec2 direction, float speed_mps); /* direction is normalised */
 /* takes the speed that leads off the map from an entity at its edge */

@@ -108,11 +108,14 @@ typedef struct {
     ViewDrawFn draw; /* the view's layer list */
 } View;
 
+typedef enum { FIGURE_PERSON, FIGURE_STONE, FIGURE_WOOD, FIGURE_STUFF_COUNT } FigureStuff;
+
 typedef struct { /* the boxed stand-in for a figure: an upright box standing on its feet */
     Vec3 feet;   /* metres */
     float radius_m, height_m;
-    float brightness; /* 0..1 */
-    uint8_t flags;    /* CELL_* bits of its cells; CELL_GHOST draws every other cell */
+    float brightness;  /* 0..1 */
+    uint8_t flags;     /* CELL_* bits of its cells; CELL_GHOST draws every other cell */
+    FigureStuff stuff; /* its colours */
 } FigureBox;
 
 typedef struct { /* a grid coordinate split for the sub-cell scroll */
@@ -141,6 +144,8 @@ void camera_follow(Camera *c, Vec3 target, float dt_s);
 Vec3 camera_at(const Camera *c, float alpha);
 Vec3 entity_at(const Entity *e, float alpha);
 void draw_figure_box(Grid *fine, const ViewFrame *frame, FigureBox box);
+/* side view: the same with the brightness and flags of its place in the slab, or not at all */
+void draw_figure_box_in_slab(Grid *fine, const ViewFrame *frame, FigureBox box);
 
 static inline GridSnap grid_snap(float cell) {
     int32_t whole = floor_to_i32(cell);

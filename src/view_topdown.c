@@ -14,6 +14,7 @@
 /*  4 wind field */
 /*  5 agents decide */
 /*  6 bodies */
+#include "colliders_draw.h"
 /*  7 hero body */
 /*  8 vegetation */
 #include "ground_debug.h"
@@ -92,7 +93,8 @@ void view_topdown_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *
     /*  5 agents decide */
     /*  6 bodies */
     draw_entities(&scene->sim->world, frame, &out->fine);
-    stones_draw_topdown(&scene->sim->stones, frame, out);
+    stones_draw_topdown(&scene->sim->stones, &scene->sim->bodies, frame, out);
+    colliders_draw_topdown(&scene->sim->colliders, &scene->sim->terrain, frame, out);
     /*  7 hero body */
     /*  8 vegetation */
     if (scene->ground_debug) {
@@ -236,7 +238,7 @@ static void draw_ground_row(const GroundPass *pass, int32_t row) {
 static void draw_entities(const World *w, const ViewFrame *f, Grid *fine) {
     for (int32_t i = 0; i < w->nents; i++) {
         const Entity *e = &w->ents[i];
-        FigureBox box = { entity_at(e, f->alpha), e->radius_m, e->height_m, 1, 0 };
+        FigureBox box = { entity_at(e, f->alpha), e->radius_m, e->height_m, 1, 0, FIGURE_PERSON };
         draw_figure_box(fine, f, box);
     }
 }

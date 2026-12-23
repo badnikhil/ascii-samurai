@@ -18,6 +18,7 @@
 #define TILE_MIDDLE_X_M 10.0f /* where the awake ground moves on by a tile */
 #define BODY_RADIUS_M 0.3f
 #define BODY_HEIGHT_M 1.7f
+#define ARM_M (BODY_RADIUS_M + STONE_RADIUS_M + 0.01f) /* where a thrown stone leaves her */
 #define WALK_MPS 3.0f
 #define RUN_MPS 6.0f
 #define POSITION_TOLERANCE_M 0.01f
@@ -112,10 +113,11 @@ TEST_F(SmallSims, letting_go_of_the_throw_key_throws_one_stone) {
     sim_step(sim, &let_go);
     CHECK_INT(sim->stones.thrown, 1);
     const float full_charge_mps = 12;
-    CHECK_NEAR(sim->stones.bodies.vel_y[0], -full_charge_mps / sqrtf(2), 1e-2);
-    CHECK_NEAR(sim->stones.bodies.vel_x[0], 0, 0);
+    CHECK_NEAR(sim->bodies.vel_y[sim->stones.ids[0]], -full_charge_mps / sqrtf(2), 1e-2);
+    CHECK_NEAR(sim->bodies.vel_x[sim->stones.ids[0]], 0, 0);
     /* it already flies on the step it is let go, so what is drawn next has moved */
-    CHECK_NEAR(sim->stones.bodies.pos_y[0], FLAT_Y_M - full_charge_mps / sqrtf(2) * SIM_DT_S, 1e-3);
+    CHECK_NEAR(sim->bodies.pos_y[sim->stones.ids[0]],
+               FLAT_Y_M - ARM_M - full_charge_mps / sqrtf(2) * SIM_DT_S, 1e-3);
 }
 
 /* a stone takes the thrower's velocity, and one who pushes against the edge has none */
@@ -128,11 +130,56 @@ TEST_F(SmallSims, throw_while_pushing_against_the_edge_is_no_harder) {
     step_n(sim, &west, SIM_HZ);
     west.released[ACT_THROW] = true;
     sim_step(sim, &west);
-    CHECK_NEAR(sim->stones.bodies.vel_x[0], -tap_mps, 1e-2);
+    CHECK_NEAR(sim->bodies.vel_x[sim->stones.ids[0]], -tap_mps, 1e-2);
     Input east = { .move = { 1, 0 }, .aim = { 1, 0 } }; /* away from the edge it counts again */
     east.released[ACT_THROW] = true;
     sim_step(sim, &east);
-    CHECK_NEAR(sim->stones.bodies.vel_x[1], WALK_MPS + tap_mps, 1e-2);
+    CHECK_NEAR(sim->bodies.vel_x[sim->stones.ids[1]], WALK_MPS + tap_mps, 1e-2);
+}
+
+/* she is solid for the stones: one thrown at her chest at 8 m/s does not come out behind her, and
+ * bounces back at a tenth at most, too slow to be a bounce at all */
+TEST_F(SmallSims, a_stone_that_hits_the_hero_does_not_pass_through_her) {
+    Sim *sim = &fixture->sim;
+    const Entity *hero = &sim->world.ents[add_hero_on_flat_ground(sim)];
+    const Vec3 at_chest = { FLAT_X_M - 1, FLAT_Y_M, 1.3f };
+    REQUIRE(stones_add(&sim->stones, &sim->bodies, at_chest, (Vec3){ 8, 0, 0 }));
+    const BodyId stone = sim->stones.ids[0];
+    const Input idle = input_neutral();
+    step_n(sim, &idle, 20);
+    CHECK_NEAR(sim->bodies.vel_x[stone], -8 * 0.1f, 5e-3); /* less the drag */
+    step_n(sim, &idle, 2 * SIM_HZ);
+    CHECK(sim->bodies.pos_x[stone] < FLAT_X_M - BODY_RADIUS_M - STONE_RADIUS_M + 1e-3f);
+    CHECK_NEAR(hero->pos.x, FLAT_X_M, 0);
+}
+
+/* also a test of the step order: with the bodies before the world she would be a step behind */
+TEST_F(SmallSims, the_body_the_stones_meet_is_where_the_hero_is) {
+    Sim *sim = &fixture->sim;
+    const Entity *hero = &sim->world.ents[add_hero_on_flat_ground(sim)];
+    step_n(sim, &(Input){ .move = { 1, 0 } }, 30);
+    Vec3 body = bodies_pos_at(&sim->bodies, sim->hero_body, 1);
+    CHECK_NEAR(body.x, hero->pos.x, 1e-5);
+    CHECK_NEAR(body.z, hero->pos.z + BODY_RADIUS_M, 1e-5);
+    CHECK_NEAR(sim->bodies.vel_x[sim->hero_body], WALK_MPS, 1e-3);
+    sim_place_hero(sim, (Vec2){ 5, 6 }); /* at once: nothing in between is hit */
+    sim_step(sim, &(Input){ 0 });
+    CHECK_NEAR(sim->bodies.pos_x[sim->hero_body], 5, 1e-5);
+    CHECK_NEAR(sim->bodies.vel_x[sim->hero_body], 0, 0);
+}
+
+TEST_F(SmallSims, a_post_stops_the_hero_and_her_throw) {
+    Sim *sim = &fixture->sim;
+    const Entity *hero = &sim->world.ents[add_hero_on_flat_ground(sim)];
+    Shape post = shape_post((Vec3){ FLAT_X_M + 2, FLAT_Y_M, 0 }, 0.15f, 3);
+    colliders_add(&sim->colliders, &post, &SURFACE_WOOD);
+    step_n(sim, &(Input){ .move = { 1, 0 }, .held[ACT_RUN] = true }, 2 * SIM_HZ);
+    CHECK_NEAR(hero->pos.x, FLAT_X_M + 2 - 0.15f - BODY_RADIUS_M, 1e-3);
+    Input let_go = { .aim = { 1, 0 }, .throw_charge_s = 1 };
+    let_go.released[ACT_THROW] = true;
+    sim_step(sim, &let_go);
+    step_n(sim, &(Input){ 0 }, 3 * SIM_HZ);
+    CHECK(sim->bodies.pos_x[sim->stones.ids[0]] < FLAT_X_M + 2);
 }
 
 TEST_F(SmallSims, throw_key_without_a_hero_throws_nothing) {
@@ -255,6 +302,13 @@ TEST_F(SmallSims, sim_hash_sees_a_change_in_every_part) {
     /*  6 bodies */
     sim->world.ents[hero].pos.x += 1.0f;
     CHECK(hash_moved(sim, &hash));
+    Shape post = shape_post((Vec3){ 15, 15, 0 }, 0.1f, 1);
+    colliders_add(&sim->colliders, &post, &SURFACE_WOOD);
+    CHECK(hash_moved(sim, &hash));
+    sim->bodies.pos_x[sim->hero_body] += 1.0f;
+    CHECK(hash_moved(sim, &hash));
+    sim->hero_body = BODY_NONE;
+    CHECK(hash_moved(sim, &hash));
     sim->stones.thrown++;
     CHECK(hash_moved(sim, &hash));
     /*  7 hero body */
@@ -284,6 +338,8 @@ TEST_F(SmallSims, each_seeded_system_hashes_apart_for_two_seeds) {
     /*  5 agents decide */
     /*  6 bodies */
     CHECK(world_hash(&other->world) != world_hash(&sim->world));
+    CHECK_INT(colliders_hash(&other->colliders), colliders_hash(&sim->colliders));
+    CHECK_INT(bodies_hash(&other->bodies), bodies_hash(&sim->bodies));
     CHECK_INT(stones_hash(&other->stones), stones_hash(&sim->stones));
     /*  7 hero body */
     /*  8 vegetation */

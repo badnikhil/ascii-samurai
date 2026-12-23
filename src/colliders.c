@@ -52,8 +52,16 @@ ColliderId colliders_add(Colliders *c, const Shape *shape, const SurfaceProps *s
     } else {
         c->id_end++;
     }
-    c->items[id] = (Collider){ *shape, *surface, true };
+    c->items[id] = (Collider){ .shape = *shape, .surface = *surface, .alive = true };
     c->count++;
+    return id;
+}
+
+ColliderId colliders_add_prop(Colliders *c, const Shape *shape, const SurfaceProps *surface) {
+    ColliderId id = colliders_add(c, shape, surface);
+    if (id != COLLIDER_NONE) {
+        c->items[id].is_prop = true;
+    }
     return id;
 }
 

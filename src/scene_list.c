@@ -18,6 +18,7 @@
     /*  4 wind field */ \
     /*  5 agents decide */ \
     /*  6 bodies */ \
+    SCENE(pins) \
     /*  7 hero body */ \
     /*  8 vegetation */ \
     /*  9 precipitation */ \

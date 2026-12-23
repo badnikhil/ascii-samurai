@@ -13,6 +13,7 @@
 /*  4 wind field */
 /*  5 agents decide */
 /*  6 bodies */
+#include "colliders_draw.h"
 /*  7 hero body */
 /*  8 vegetation */
 #include "ground_debug.h"
@@ -64,7 +65,8 @@ void view_side_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out
     /*  5 agents decide */
     /*  6 bodies */
     draw_entities(&scene->sim->world, frame, &out->fine);
-    stones_draw_side(&scene->sim->stones, frame, out);
+    stones_draw_side(&scene->sim->stones, &scene->sim->bodies, frame, out);
+    colliders_draw_side(&scene->sim->colliders, &scene->sim->terrain, frame, out);
     /*  7 hero body */
     /*  8 vegetation */
     if (scene->ground_debug) {
@@ -144,12 +146,8 @@ static FlaggedCell solid(char glyph, Rgb colour) {
 static void draw_entities(const World *w, const ViewFrame *f, Grid *fine) {
     for (int32_t i = 0; i < w->nents; i++) {
         const Entity *e = &w->ents[i];
-        Vec3 at = entity_at(e, f->alpha);
-        SlabLook look = view_slab_look(f, at, e->height_m);
-        if (look.slab != SLAB_OUT) {
-            FigureBox box = { at, e->radius_m, e->height_m, look.brightness, look.flags };
-            draw_figure_box(fine, f, box);
-        }
+        FigureBox box = { entity_at(e, f->alpha), e->radius_m, e->height_m, 1, 0, FIGURE_PERSON };
+        draw_figure_box_in_slab(fine, f, box);
     }
 }
 

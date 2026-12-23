@@ -27,6 +27,7 @@ typedef struct {
     Shape shape;
     SurfaceProps surface; /* what a body feels: a contact uses the lesser of the two */
     bool alive;
+    bool is_prop; /* drawn as a plain box, because no system draws it: for scenes and tests */
 } Collider;
 
 typedef struct {
@@ -51,6 +52,8 @@ void colliders_shutdown(Colliders *c); /* safe on a zeroed or already shut down 
  * slope. COLLIDER_NONE when there is no room (counted in dropped_adds) or a number is not finite,
  * no size, or past the limits above. */
 ColliderId colliders_add(Colliders *c, const Shape *shape, const SurfaceProps *surface);
+/* the same, and drawn as a plain wooden box */
+ColliderId colliders_add_prop(Colliders *c, const Shape *shape, const SurfaceProps *surface);
 void colliders_remove(Colliders *c, ColliderId id);
 
 /* The ids whose footprint comes within radius_m of `at`, at any height, lowest first; at most

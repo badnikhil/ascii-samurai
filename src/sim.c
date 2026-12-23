@@ -4,15 +4,21 @@
 #include <string.h>
 
 #include "fnv.h"
+#include "physics_constants.h"
 
 #define HERO_WALK_MPS 3.0f
 #define HERO_RUN_MPS 6.0f
+#define HERO_MASS_KG 55.0f
+#define HERO_RESTITUTION 0.1f /* flesh and cloth hardly throw a stone back; not measured */
+#define HERO_FRICTION 0.5f
 
 static GroundRect ground_extent_of(const Terrain *terrain);
 static void hero_apply_input(World *world, const Terrain *terrain, int32_t hero_entity,
                              const Input *in);
-static void hero_apply_throw(Stones *stones, const World *world, int32_t hero_entity,
-                             const Input *in);
+static void hero_apply_throw(Sim *sim, const Input *in);
+static BodyId add_hero_body(Bodies *bodies, const Entity *hero);
+static Vec3 hero_body_at(const Entity *hero, Vec3 feet);
+static void hero_carry_body(Sim *sim);
 static Vec2 ground_focus(const Sim *sim);
 
 bool sim_init(Sim *sim, const SimConfig *config) {
@@ -38,7 +44,10 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     sim->hero_entity = SIM_NO_HERO;
     /*  6 bodies */
     world_init(&sim->world, config->seed);
-    if (!stones_init(&sim->stones)) {
+    sim->hero_body = BODY_NONE;
+    if (!colliders_init(&sim->colliders, COLLIDERS_DEFAULT_CAPACITY) ||
+        !bodies_init(&sim->bodies,
+                     &(BodiesConfig){ BODIES_DEFAULT_CAPACITY, AIR_DENSITY_KGM3, true })) {
         goto fail;
     }
     /*  7 hero body */
@@ -72,7 +81,8 @@ void sim_shutdown(Sim *sim) {
     ground_shutdown(&sim->ground);
     /*  7 hero body */
     /*  6 bodies */
-    stones_shutdown(&sim->stones);
+    bodies_shutdown(&sim->bodies);
+    colliders_shutdown(&sim->colliders);
     /*  5 agents decide */
     /*  4 wind field */
     /*  3 atmosphere, clouds */
@@ -86,6 +96,10 @@ void sim_shutdown(Sim *sim) {
 void sim_set_hero(Sim *sim, int32_t entity) {
     bool is_entity = entity >= 0 && entity < sim->world.nents;
     sim->hero_entity = is_entity ? entity : SIM_NO_HERO;
+    if (sim->hero_body != BODY_NONE) {
+        bodies_remove(&sim->bodies, sim->hero_body);
+    }
+    sim->hero_body = is_entity ? add_hero_body(&sim->bodies, &sim->world.ents[entity]) : BODY_NONE;
 }
 
 void sim_place_hero(Sim *sim, Vec2 at_m) {
@@ -108,10 +122,13 @@ void sim_step(Sim *sim, const Input *in) {
     /*  4 wind field */
     /*  5 agents decide */
     hero_apply_input(&sim->world, &sim->terrain, sim->hero_entity, in);
-    hero_apply_throw(&sim->stones, &sim->world, sim->hero_entity, in);
+    hero_apply_throw(sim, in);
     /*  6 bodies */
-    world_step(&sim->world, &sim->terrain, SIM_DT_S);
-    stones_step(&sim->stones, &sim->terrain, SIM_DT_S);
+    world_step(&sim->world, &sim->terrain, &sim->colliders, SIM_DT_S);
+    hero_carry_body(sim);
+    SurfaceQuery grass = surface_uniform(&SURFACE_SHORT_GRASS);
+    bodies_step(&sim->bodies, &(BodySurroundings){ &sim->terrain, &grass, &sim->colliders },
+                SIM_DT_S);
     /*  7 hero body */
     /*  8 vegetation */
     ground_step(&sim->ground, ground_focus(sim), &sim->clock);
@@ -142,7 +159,10 @@ uint32_t sim_hash(const Sim *sim) {
         /*  5 agents decide */
         (uint32_t)sim->hero_entity,
         /*  6 bodies */
+        colliders_hash(&sim->colliders),
         world_hash(&sim->world),
+        bodies_hash(&sim->bodies),
+        (uint32_t)sim->hero_body,
         stones_hash(&sim->stones),
         /*  7 hero body */
         /*  8 vegetation */
@@ -199,10 +219,34 @@ static void hero_apply_input(World *world, const Terrain *terrain, int32_t hero_
 }
 
 /* the stone leaves the hand when the key is let go */
-static void hero_apply_throw(Stones *stones, const World *world, int32_t hero_entity,
-                             const Input *in) {
-    if (hero_entity != SIM_NO_HERO && in->released[ACT_THROW]) {
-        stones_throw(stones, &world->ents[hero_entity], in->aim, in->throw_charge_s);
+static void hero_apply_throw(Sim *sim, const Input *in) {
+    if (sim->hero_entity != SIM_NO_HERO && in->released[ACT_THROW]) {
+        StoneThrow how = { &sim->world.ents[sim->hero_entity], in->aim, in->throw_charge_s };
+        stones_throw(&sim->stones, &how, &sim->bodies, &sim->colliders);
+    }
+}
+
+/* BODY_NONE for an entity that is no upright capsule, wider than it is tall: then she meets none */
+static BodyId add_hero_body(Bodies *bodies, const Entity *hero) {
+    BodySpawn body = { .pos = hero_body_at(hero, hero->pos),
+                       .radius_m = hero->radius_m,
+                       .height_m = hero->height_m,
+                       .mass_kg = HERO_MASS_KG,
+                       .restitution = HERO_RESTITUTION,
+                       .friction = HERO_FRICTION,
+                       .kinematic = true };
+    return bodies_add(bodies, &body);
+}
+
+static Vec3 hero_body_at(const Entity *hero, Vec3 feet) {
+    return (Vec3){ feet.x, feet.y, feet.z + hero->radius_m };
+}
+
+static void hero_carry_body(Sim *sim) {
+    if (sim->hero_body != BODY_NONE) {
+        const Entity *hero = &sim->world.ents[sim->hero_entity];
+        bodies_carry(&sim->bodies, sim->hero_body, hero_body_at(hero, hero->prev),
+                     hero_body_at(hero, hero->pos), SIM_DT_S);
     }
 }
 

@@ -31,6 +31,7 @@
 #include "terrain.h"
 #include "vec.h"
 
+#define BODIES_DEFAULT_CAPACITY 1024
 #define BODIES_IMPACT_CAPACITY 256
 #define BODIES_REST_SPEED_MPS 0.33f /* a rebound slower than this is not a bounce */
 #define BODIES_SLEEP_SPEED_MPS 0.05f
@@ -88,6 +89,12 @@ typedef struct {
     bool meet; /* bodies bounce off and lie on each other; off for a crowd that only meets the
                   ground and the colliders */
 } BodiesConfig;
+
+typedef struct { /* what grass, water and snow need to know of a body, whatever it is */
+    Vec3 foot;   /* the middle of its lower end */
+    Vec3 vel_mps;
+    float radius_m, height_m, mass_kg;
+} BodyProxy;
 
 typedef struct { /* what does not move, borrowed for a step */
     const Terrain *terrain;
@@ -159,6 +166,8 @@ void bodies_carry(Bodies *b, BodyId id, Vec3 from, Vec3 to, float dt_s);
 void bodies_wake_near(Bodies *b, Vec2 at, float radius_m);
 
 Vec3 bodies_pos_at(const Bodies *b, BodyId id, float alpha); /* alpha 0 = previous step, 1 = now */
+/* every body in the pool, sleeping ones too; at most `max`. Returns how many it wrote. */
+int32_t bodies_proxies(const Bodies *b, BodyProxy *out, int32_t max);
 uint32_t bodies_hash(const Bodies *b); /* all that decides the steps and adds to come */
 
 static inline bool bodies_is_grounded(const Bodies *b, BodyId id) {

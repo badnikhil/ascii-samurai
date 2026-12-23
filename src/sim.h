@@ -26,6 +26,8 @@
 /*  4 wind field */
 /*  5 agents decide */
 /*  6 bodies */
+#include "bodies.h"
+#include "colliders.h"
 #include "stones.h"
 #include "world.h"
 /*  7 hero body */
@@ -80,7 +82,10 @@ typedef struct Sim {
     /*  5 agents decide */
     int32_t hero_entity; /* index in world.ents of the body the input drives, or SIM_NO_HERO */
     /*  6 bodies */
+    Colliders colliders; /* the solid things that do not move, added by whoever owns them */
     World world;
+    Bodies bodies;    /* the one pool: all that moves meets in it */
+    BodyId hero_body; /* the hero as the other bodies feel her: carried along, never pushed */
     Stones stones;
     /*  7 hero body */
     /*  8 vegetation */

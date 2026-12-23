@@ -129,6 +129,21 @@ Vec3 bodies_pos_at(const Bodies *b, BodyId id, float alpha) {
     return vec3_lerp(prev, pos, alpha);
 }
 
+int32_t bodies_proxies(const Bodies *b, BodyProxy *out, int32_t max) {
+    int32_t written = 0;
+    for (BodyId id = 0; id < b->slot_end && written < max; id++) {
+        if (b->flags[id] & BODY_ALIVE) {
+            float r = b->radius_m[id];
+            out[written++] = (BodyProxy){ { b->pos_x[id], b->pos_y[id], b->pos_z[id] - r },
+                                          { b->vel_x[id], b->vel_y[id], b->vel_z[id] },
+                                          r,
+                                          2 * r + b->shaft_m[id],
+                                          b->mass_kg[id] };
+        }
+    }
+    return written;
+}
+
 /* the order of the awake and free lists too: it decides the order of the impacts and which slot
  * the next body gets; and what each contact carried. Not prev_*: only drawing reads it. */
 uint32_t bodies_hash(const Bodies *b) {

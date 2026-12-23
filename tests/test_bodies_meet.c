@@ -379,6 +379,28 @@ TEST_F(Yard, a_carried_capsule_knocks_stones_away_and_is_not_moved) {
     CHECK_NEAR(position(b, id).x, 20.6, 1e-4);
 }
 
+/* in the order of the slots, sleepers too, a removed one not */
+TEST_F(Yard, proxies_tell_where_every_body_is_and_how_big) {
+    Bodies *b = &fixture->base.bodies;
+    BodySpawn walker = body_spawn_sphere((Vec3){ 20, 21, 5.3f }, 0.3f, 55);
+    walker.height_m = 1.7f;
+    walker.vel_mps = (Vec3){ 1, 2, 3 };
+    BodyId gone = throw_stone(fixture, (Vec3){ 5, 5, 5 }, (Vec3){ 0, 0, 0 });
+    bodies_add(b, &walker);
+    throw_stone(fixture, (Vec3){ 9, 8, 7 }, (Vec3){ 0, 0, 0 });
+    bodies_remove(b, gone);
+    BodyProxy all[4];
+    CHECK_INT(bodies_proxies(b, all, 4), 2);
+    CHECK_NEAR(all[0].foot.y, 21, 0);
+    CHECK_NEAR(all[0].foot.z, 5, 1e-6);
+    CHECK_NEAR(all[0].vel_mps.y, 2, 0);
+    CHECK_NEAR(all[0].height_m, 1.7, 1e-6);
+    CHECK_NEAR(all[0].mass_kg, 55, 0);
+    CHECK_NEAR(all[1].foot.z, 7 - R, 1e-6);
+    CHECK_NEAR(all[1].height_m, 2 * R, 1e-6);
+    CHECK_INT(bodies_proxies(b, all, 1), 1);
+}
+
 /* company far away costs a body nothing: its way is the same to the last bit */
 TEST_F(Yard, a_body_with_nothing_near_moves_exactly_as_alone) {
     fixture_hill(&fixture->base);
