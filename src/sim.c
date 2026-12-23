@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "fnv.h"
+#include "grass_bodies.h"
 #include "grass_wind.h"
 #include "physics_constants.h"
 #include "rng.h"
@@ -13,6 +14,9 @@
 #define HERO_MASS_KG 55.0f
 #define HERO_RESTITUTION 0.1f /* flesh and cloth hardly throw a stone back; not measured */
 #define HERO_FRICTION 0.5f
+#define HERO_SOLE_M2 0.022f /* 24 cm by 9 cm */
+#define HERO_RUNS_ABOVE_MPS 2.0f
+#define ON_TERRAIN_M 0.01f
 
 static GroundRect ground_extent_of(const Terrain *terrain);
 static void hero_apply_input(World *world, const Terrain *terrain, int32_t hero_entity,
@@ -21,6 +25,10 @@ static void hero_apply_throw(Sim *sim, const Input *in);
 static BodyId add_hero_body(Bodies *bodies, const Entity *hero);
 static Vec3 hero_body_at(const Entity *hero, Vec3 feet);
 static void hero_carry_body(Sim *sim);
+static void bodies_touch_grass(Sim *sim);
+static bool stands_on_terrain(const Sim *sim, int32_t entity);
+static GrassTread hero_tread(const Entity *hero);
+static float weights_on_sole(float speed_mps);
 static Vec2 activity_centre(const Sim *sim);
 
 bool sim_init(Sim *sim, const SimConfig *config) {
@@ -149,8 +157,10 @@ void sim_step(Sim *sim, const Input *in) {
     /*  7 hero body */
     /*  8 vegetation */
     ground_step(&sim->ground, activity_centre(sim), &sim->clock);
+    grass_step_trail(&sim->grass, &sim->clock);
     grass_step_wind(&sim->grass, &sim->wind);
     grass_step(&sim->grass, SIM_DT_S);
+    bodies_touch_grass(sim);
     /*  9 precipitation */
     /* 10 water */
     /* 11 ground */
@@ -269,6 +279,44 @@ static void hero_carry_body(Sim *sim) {
         bodies_carry(&sim->bodies, sim->hero_body, hero_body_at(hero, hero->prev),
                      hero_body_at(hero, hero->pos), SIM_DT_S);
     }
+}
+
+/* The hero is one body on one foot as wide as herself, wherever she is on the ground. Her two legs
+ * and the feet that are down take their places here once she has them. */
+static void bodies_touch_grass(Sim *sim) {
+    BodyProxy bodies[GRASS_MAX_OBSTACLES];
+    GrassTouch touch = { .terrain = &sim->terrain, .bodies = bodies };
+    touch.body_count = bodies_proxies(&sim->bodies, bodies, GRASS_MAX_OBSTACLES);
+    GrassTread tread;
+    if (sim->hero_entity != SIM_NO_HERO && stands_on_terrain(sim, sim->hero_entity)) {
+        tread = hero_tread(&sim->world.ents[sim->hero_entity]);
+        touch.treads = &tread;
+        touch.tread_count = 1;
+    }
+    grass_step_bodies(&sim->grass, &touch, SIM_DT_S);
+}
+
+/* and not on something solid that lies there */
+static bool stands_on_terrain(const Sim *sim, int32_t entity) {
+    const Entity *e = &sim->world.ents[entity];
+    const float ground_m = terrain_height(&sim->terrain, e->pos.x, e->pos.y);
+    return e->grounded && e->pos.z < ground_m + ON_TERRAIN_M;
+}
+
+static GrassTread hero_tread(const Entity *hero) {
+    const Vec2 vel = { hero->vel.x, hero->vel.y };
+    const float weight_n = HERO_MASS_KG * GRAVITY_MPS2;
+    return (GrassTread){ .at_m = { hero->pos.x, hero->pos.y },
+                         .way = vel,
+                         .half_width_m = hero->radius_m,
+                         .pressure_pa = weights_on_sole(vec2_len(vel)) * weight_n / HERO_SOLE_M2 };
+}
+
+/* The peak force on a foot in body weights: walking 1.0 to 1.5 from 1 to 3 m/s, running 2.0 to 2.9
+ * from 1.5 to 6 m/s (Nilsson and Thorstensson 1989). */
+static float weights_on_sole(float speed_mps) {
+    return speed_mps > HERO_RUNS_ABOVE_MPS ? 2.0f + 0.2f * (speed_mps - 1.5f)
+                                           : 1.0f + 0.25f * fmaxf(speed_mps - 1.0f, 0);
 }
 
 /* where the systems that work only around the hero do so; without one, the middle of the map */
