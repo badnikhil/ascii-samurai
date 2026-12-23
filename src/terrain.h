@@ -32,7 +32,8 @@ void terrain_shutdown(Terrain *t); /* safe on a zeroed or already shut down Terr
 void terrain_add_hill(Terrain *t, Vec2 centre_m, float height_m, float radius_m);
 uint32_t terrain_hash(const Terrain *t); /* the size and every post */
 
-/* inline: sampled per cell by both views (P3). Bilinear; outside the ground it returns the edge. */
+/* Inline because both views sample it once per cell. Bilinear; outside the ground it returns the
+ * edge height. */
 static inline float terrain_height(const Terrain *t, float x, float y) {
     x = clampf(x, 0, t->last_x_m);
     y = clampf(y, 0, t->last_y_m);

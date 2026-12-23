@@ -10,6 +10,11 @@ in SI world space (x east, y north, z up, metres, 60 Hz fixed step, seeded). Two
 state: an oblique top-down view and a side view, switched at runtime. One OpenGL 4.3 core pass stamps the
 glyphs from pre-baked 1-bit DejaVu Sans Mono Bold atlases; the CPU never writes pixels in the window path.
 
+The simulation has one root (`src/sim.c`): it owns the state of every system (clock, terrain, bodies) and
+steps them in one fixed order. Physics always integrates real seconds; the calendar runs 60 times faster
+(one game day in 24 real minutes) from 06:00 on the summer solstice through all four seasons. The sim knows
+no view, so its state hash is the same in both views and at every zoom.
+
 ## Build and run
 
 Needs gcc, SDL2 dev (`pkg-config sdl2`), Python 3 with Pillow (bakes the atlases once), OpenGL 4.3 (3.3
@@ -48,5 +53,7 @@ view, the seed and the feature toggles (`combat=0`). Command-line flags override
     make stills     # headless stills at step 300: both views, and the HUD compact / full
                     # (build/still-topdown.ppm, still-side.ppm, still-hud-compact.ppm, still-hud-full.ppm)
     ./game --headless --frames 600 --view side --dump 300:build/x.ppm   # any still from the scripted run
+    ./game --headless --frames 600     # ends with the sim line: seed, step, calendar, sim hash
+                                       # (identical with --view topdown and --view side)
 
 Headless simulation needs no display; the GL picture check and the stills open a hidden window.
