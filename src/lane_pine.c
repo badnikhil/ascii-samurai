@@ -16,6 +16,7 @@
 #define FILL_TALL 0.66f      /* of the letters inside a cloud against those of the sprays */
 #define CLOUD_DEEP 0.62f     /* its measure away from the eye against its breadth */
 #define DARK_HALF_M 0.14f    /* the ragged dark behind a spray */
+#define BARK_BEFORE_M 0.08f  /* its wood: boughs begin inside the trunk */
 #define PICTURE_CELL_M 0.01f /* of the plan of what is taken */
 #define PICTURE_CELLS 500
 #define MIDDLE_UP_M 2.2f /* of the tree: there is the middle of the plan */
@@ -72,7 +73,7 @@ static bool cloud_spot(const Pine *pine, const Cloud *cloud, Vec2 at_m, float re
 static void add_spray(Pine *pine, const CloudSpot *spot, uint32_t seed);
 static void add_needle(Pine *pine, Sign *sign, float turn);
 static void add_dark(Pine *pine, const CloudSpot *spot, uint32_t seed);
-static void add_sign(Pine *pine, const Sign *sign, bool takes_place);
+static void add_sign(Pine *pine, const Sign *sign);
 static void put_letter(Pine *pine, const Sign *sign, float half_wide_m);
 static Ink ink_of(const Pine *pine, const Sign *sign);
 static bool is_free(const Pine *pine, const Ink *ink, float near_m);
@@ -127,22 +128,23 @@ void pine_grow(SolidMesh *mesh, Vec3 foot_m) {
         boughs[i][2] = root;
         add_wood(&pine, boughs[i], BOUGH_M, BOUGH_ROWS, 720 + (uint32_t)i);
     }
+    /* letters hide by their order: the bark, the dark behind the needles, the needles */
+    add_bark(&pine, trunk, THICK_M, TRUNK_ROWS, 700);
+    for (int32_t i = 0; i < CLOUDS; i++) {
+        add_bark(&pine, boughs[i], BOUGH_M, BOUGH_ROWS, 720 + (uint32_t)i);
+    }
     for (int32_t i = 0; i < CLOUDS; i++) {
         const Cloud cloud = { boughs[i][0], PADS[i].half_m, 710 + (uint32_t)i };
         add_cushion(&pine, &cloud);
         CloudSpot spots[SPOTS_MAX];
         const int32_t count = cloud_spots(&pine, &cloud, spots);
-        for (int32_t k = 0; k < count; k++) { /* before every letter: letters hide by their order */
+        for (int32_t k = 0; k < count; k++) {
             add_dark(&pine, &spots[k], spots[k].seed);
         }
     }
     for (int32_t i = 0; i < CLOUDS; i++) {
         const Cloud cloud = { boughs[i][0], PADS[i].half_m, 710 + (uint32_t)i };
         add_cloud(&pine, &cloud);
-    }
-    add_bark(&pine, trunk, THICK_M, TRUNK_ROWS, 700);
-    for (int32_t i = 0; i < CLOUDS; i++) {
-        add_bark(&pine, boughs[i], BOUGH_M, BOUGH_ROWS, 720 + (uint32_t)i);
     }
 }
 
@@ -227,13 +229,14 @@ static void add_bark_row(Pine *pine, Vec3 middle, Vec3 way, float thick, uint32_
                                 : MIDDLE[own & 7],
             .turn_rad = is_flat ? 0 : clampf(lean, -SIGN_TURN_RAD, SIGN_TURN_RAD),
             .tall_m = SIGN_TALL_M,
-            .light = is_flat ? 0.45f * (1 - gone) + 0.05f : 1,
-            .pos = vec3_add(middle, vec3_scale(normal, thick + 0.02f)),
+            .light = is_flat ? 0.45f * (1 - gone) + 0.05f : 1.5f,
+            .pos = vec3_add(vec3_add(middle, vec3_scale(normal, thick + 0.02f)),
+                            vec3_scale(pine->eye, BARK_BEFORE_M)),
             .normal = normal,
             .seed = own,
             .stuff = THING_BARK,
         };
-        add_sign(pine, &sign, false);
+        put_letter(pine, &sign, 0.25f * sign.tall_m);
     }
 }
 
@@ -352,7 +355,7 @@ static void add_spray(Pine *pine, const CloudSpot *spot, uint32_t seed) {
         .seed = seed,
         .stuff = THING_NEEDLE,
     };
-    add_sign(pine, &sign, true);
+    add_sign(pine, &sign);
     for (int32_t i = 0; i < (int32_t)(sizeof NEEDLES / sizeof NEEDLES[0]); i++) {
         if (hash_unit(i, 1, seed) > NEEDLES[i].share) {
             continue;
@@ -384,7 +387,7 @@ static void add_needle(Pine *pine, Sign *sign, float turn) {
         straight = copysignf(SLANT_RAD, lean);
     }
     sign->turn_rad = clampf(lean - straight, -SIGN_TURN_RAD, SIGN_TURN_RAD);
-    add_sign(pine, sign, true);
+    add_sign(pine, sign);
 }
 
 /* One does not look through a crown: a ragged dark behind a spray, a space that things.glsl fills.
@@ -402,16 +405,13 @@ static void add_dark(Pine *pine, const CloudSpot *spot, uint32_t seed) {
 }
 
 /* Not if something stands there already: half a letter is none. */
-static void add_sign(Pine *pine, const Sign *sign, bool takes_place) {
+static void add_sign(Pine *pine, const Sign *sign) {
     const Ink ink = ink_of(pine, sign);
     const float near_m = nearness(pine, sign->pos);
-    if (!is_free(pine, &ink, near_m)) {
-        return;
-    }
-    if (takes_place) {
+    if (is_free(pine, &ink, near_m)) {
         take(pine, &ink, near_m, TAKEN);
+        put_letter(pine, sign, 0.25f * sign->tall_m);
     }
-    put_letter(pine, sign, 0.25f * sign->tall_m);
 }
 
 /* It stands in the plane of the picture; place.x tells things.glsl which letter it is. */
@@ -460,6 +460,7 @@ static Ink ink_of(const Pine *pine, const Sign *sign) {
                   fmaxf(thick * sign->tall_m, 0.5f * PICTURE_CELL_M) };
 }
 
+/* nothing there is nearer than near_m */
 static bool is_free(const Pine *pine, const Ink *ink, float near_m) {
     const int32_t near_mm = (int32_t)(1000 * near_m);
     int32_t low[2], high[2];
