@@ -30,7 +30,7 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     /*  5 agents decide */
     sim->hero_entity = SIM_NO_HERO;
     /*  6 bodies */
-    world_init(&sim->world, &sim->terrain, config->seed);
+    world_init(&sim->world, config->seed);
     /*  7 hero body */
     /*  8 vegetation */
     /*  9 precipitation */
@@ -93,7 +93,7 @@ void sim_step(Sim *sim, const Input *in) {
     /*  5 agents decide */
     hero_apply_input(&sim->world, sim->hero_entity, in);
     /*  6 bodies */
-    world_step(&sim->world, SIM_DT_S);
+    world_step(&sim->world, &sim->terrain, SIM_DT_S);
     /*  7 hero body */
     /*  8 vegetation */
     /*  9 precipitation */

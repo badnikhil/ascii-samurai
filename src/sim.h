@@ -62,9 +62,9 @@ typedef struct {
     /* 15 light sources */
 } SimConfig;
 
-/* Systems hold pointers to their collaborators inside the Sim (the world borrows the terrain), so
- * a Sim stays where sim_init found it: never copy or move one. */
-typedef struct {
+/* A Sim owns memory (the terrain's posts): never copy one. No system holds a pointer to another;
+ * sim_step hands each what it reads. */
+typedef struct Sim {
     uint32_t seed;
     /*  0 terrain */
     Terrain terrain; /* owned: allocated by sim_init, freed by sim_shutdown */

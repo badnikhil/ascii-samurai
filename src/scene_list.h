@@ -23,7 +23,7 @@ typedef struct {
     const char *name;    /* what --scene takes */
     const char *summary; /* one line for the list of scenes */
     /* Shapes the Sim that sim_init just made, through the systems' public functions only. The
-     * hero is added afterwards, at places[0]. */
+     * hero is in it already and is put at places[0] afterwards. */
     void (*setup)(Sim *sim);
     void (*script)(Input *in, uint32_t step); /* a headless run's input; NULL: she stands still */
     ScenePlace places[SCENE_PLACES];          /* all four; the first is the start */

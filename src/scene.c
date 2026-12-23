@@ -18,10 +18,10 @@ bool scene_init(Scene *s, const SceneConfig *config) {
     if (!sim_init(&s->sim, &config->sim)) {
         return false;
     }
-    s->def = config->def ? config->def : scene_at(0);
-    s->def->setup(&s->sim);
     s->marker = world_add_entity(&s->sim.world, (Vec3){ 0 }, MARKER_RADIUS_M, MARKER_HEIGHT_M);
     sim_set_hero(&s->sim, s->marker);
+    s->def = config->def ? config->def : scene_at(0);
+    s->def->setup(&s->sim);
     s->camera = (Camera){ .cells_per_metre = config->cells_per_metre };
     s->base_cells_per_metre = config->cells_per_metre;
     s->view = config->view;
@@ -39,7 +39,8 @@ void scene_step(Scene *s, const Input *in) {
     apply_debug_keys(s, in);
     sim_step(&s->sim, in);
     const Entity *m = &s->sim.world.ents[s->marker];
-    camera_follow(&s->camera, (Vec2){ m->pos.x, m->pos.y }, SIM_DT_S);
+    float ground_m = terrain_height(&s->sim.terrain, m->pos.x, m->pos.y);
+    camera_follow(&s->camera, (Vec3){ m->pos.x, m->pos.y, ground_m }, SIM_DT_S);
 }
 
 void scene_run_steps(Scene *s, InputState *input, int32_t steps) {
@@ -51,8 +52,9 @@ void scene_run_steps(Scene *s, InputState *input, int32_t steps) {
 }
 
 void scene_draw(const Scene *s, float alpha, ViewOut *out) {
-    ViewScene scene = { &s->sim.world, &s->camera, alpha };
-    view_draw(view_of(s->view), &scene, out);
+    Vec3 focus = entity_at(&s->sim.world.ents[s->marker], alpha);
+    ViewScene scene = { &s->sim, &s->camera, alpha, focus };
+    view_draw(s->view, &scene, out);
 }
 
 void scene_script(const Scene *s, Input *in) {
@@ -64,10 +66,9 @@ void scene_script(const Scene *s, Input *in) {
 
 /* the camera jumps along, instead of travelling there */
 static void go_to_place(Scene *s, int32_t place) {
-    Vec2 at_m = s->def->places[place].at_m;
-    sim_place_hero(&s->sim, at_m);
-    s->camera.look_at = at_m;
-    s->camera.prev_look_at = at_m;
+    sim_place_hero(&s->sim, s->def->places[place].at_m);
+    s->camera.look_at = s->sim.world.ents[s->marker].pos;
+    s->camera.prev_look_at = s->camera.look_at;
 }
 
 static void apply_view_keys(Scene *s, const Input *in) {
