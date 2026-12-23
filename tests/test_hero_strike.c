@@ -24,6 +24,7 @@ static bool fencer_setup(Fencer *fixture);
 static void fencer_teardown(Fencer *fixture);
 static bool start_sim(Sim *sim);
 static void add_post(Sim *sim, float radius_m, const SurfaceProps *surface);
+static void begin_again(Sim *sim);
 static void step(Fencer *f);
 static void cut(Fencer *f);
 static bool come_to_strike(Fencer *f, StrikeKind kind);
@@ -257,6 +258,63 @@ TEST_F(Fencer, thin_post_slows_the_blow_for_a_moment) {
     CHECK_INT(sword->inside, COLLIDER_NONE);
 }
 
+/* it was in the middle of getting back the speed the post took */
+TEST_F(Fencer, next_move_begins_at_full_speed) {
+    add_post(&fixture->sim, 0.03f, &SURFACE_WOOD);
+    cut(fixture);
+    REQUIRE(come_to_strike(fixture, STRIKE_THROUGH));
+    fixture->in.pressed[ACT_ATTACK] = true;
+    const HeroSword *sword = sword_of(fixture);
+    float before = 1;
+    for (int32_t i = 0; i < SIM_HZ && !sword->begun; i++) {
+        before = sword->pace;
+        step(fixture);
+    }
+    CHECK(before < 0.95f);
+    CHECK_NEAR(sword->pace, 1, 1e-6);
+}
+
+/* wherever the step ends in it */
+TEST_F(Fencer, thin_post_costs_the_same_in_one_step_and_in_two) {
+    int32_t in_two = 0;
+    for (int32_t i = 0; i < 12; i++) {
+        const Shape post =
+            shape_post((Vec3){ START_M + 0.8f, START_M + 0.03f * (float)(i - 3), 0 }, 0.02f, 2);
+        const ColliderId id = colliders_add(&fixture->sim.colliders, &post, &SURFACE_WOOD);
+        begin_again(&fixture->sim);
+        cut(fixture);
+        REQUIRE(come_to_strike(fixture, STRIKE_THROUGH));
+        float paid_j = 0;
+        int32_t steps = 0;
+        for (; sword_of(fixture)->steps_since_strike == 0 && steps < 5; steps++) {
+            paid_j += sword_of(fixture)->last_strike.energy_j;
+            step(fixture);
+        }
+        CHECK_REL(paid_j, 25e3f * PI_F * 0.02f * 0.02f, 0.1);
+        in_two += steps > 1;
+        colliders_remove(&fixture->sim.colliders, id);
+    }
+    CHECK(in_two > 0);
+}
+
+/* what it hit took a part of the step, and she is so much later */
+TEST_F(Fencer, light_stone_costs_the_blow_time) {
+    cut(fixture);
+    for (int32_t i = 0; i < 17; i++) {
+        step(fixture);
+    }
+    const Vec3 her = fixture->sim.world.ents[0].pos;
+    bodies_add(&fixture->sim.bodies, &(BodySpawn){ .pos = { her.x + 1, her.y, 1 },
+                                                   .vel_mps = { 0, 0, 0.5f },
+                                                   .radius_m = 0.12f,
+                                                   .mass_kg = 0.05f });
+    REQUIRE(come_to_strike(fixture, STRIKE_KNOCKED));
+    const HeroSword *sword = sword_of(fixture);
+    CHECK(sword->last_strike.share < 1);
+    CHECK_NEAR(fixture->twin.sword.time_s - sword->time_s,
+               (1 - sword->last_strike.share) * SIM_DT_S, 1e-5);
+}
+
 /* her trunk waits, and what she does next begins from rest */
 TEST_F(Fencer, stuck_blade_can_be_put_away_and_her_trunk_waits) {
     add_post(&fixture->sim, 0.08f, &SURFACE_WOOD);
@@ -289,6 +347,44 @@ TEST_F(Fencer, turning_away_frees_the_blade) {
     CHECK(stuck < SIM_HZ / 5);
 }
 
+/* whichever way she goes: until the blade comes with her the hilt is in her hand and the sheath at
+ * her hip */
+TEST_F(Fencer, stuck_blade_stays_in_her_hand) {
+    add_post(&fixture->sim, 0.08f, &SURFACE_WOOD);
+    const HeroSword *sword = sword_of(fixture);
+    const Vec3 *joint = fixture->sim.gait.body.joint;
+    for (int32_t way = 0; way < 8; way++) {
+        const float way_rad = (float)way * PI_F / 4;
+        begin_again(&fixture->sim);
+        fixture->in.move = (Vec2){ 0, 0 };
+        cut(fixture);
+        REQUIRE(come_to_strike(fixture, STRIKE_STUCK));
+        fixture->in.move = (Vec2){ cosf(way_rad), sinf(way_rad) };
+        for (int32_t i = 0; sword->stuck_s > 0 && i < SIM_HZ; i++) {
+            const Vec3 palm =
+                vec3_lerp(joint[JOINT_WRIST + SIDE_RIGHT], joint[JOINT_HAND + SIDE_RIGHT], 0.5f);
+            CHECK_NEAR(vec3_len(vec3_sub(sword->sweep.base, palm)), 0.055, 0.02);
+            const Vec3 mouth = vec3_sub(sword->sheath.mouth, joint[JOINT_PELVIS]);
+            CHECK_NEAR(vec3_len(mouth), 0.26, 0.01);
+            step(fixture);
+        }
+        step(fixture);
+        CHECK_INT(sword->inside, COLLIDER_NONE);
+    }
+}
+
+/* up to the moment the table has for its end */
+TEST_F(Fencer, edge_cuts_to_the_end_of_the_blow) {
+    cut(fixture);
+    const HeroSword *sword = sword_of(fixture);
+    float last_s = 0;
+    for (int32_t i = 0; i < SIM_HZ; i++) {
+        step(fixture);
+        last_s = sword->cut.count > 0 ? sword->time_s : last_s;
+    }
+    CHECK(last_s >= SWORD_MOVES[MOVE_DRAW_CUT].keys[SWORD_MOVES[MOVE_DRAW_CUT].cut_key].at_s);
+}
+
 /* turning round under a cut makes the tip faster over the ground, but gives the blow no more */
 TEST_F(Fencer, blow_has_no_more_than_her_arms_give_it) {
     float sweep_j = 0, cut_j = 0;
@@ -300,6 +396,7 @@ TEST_F(Fencer, blow_has_no_more_than_her_arms_give_it) {
         const HeroSword *sword = sword_of(fixture);
         sweep_j = fmaxf(sweep_j, sword->cut.count > 0 ? sword->sweep.energy_j : 0);
         cut_j = fmaxf(cut_j, sword->cut.energy_j);
+        CHECK(sword->sweep.cutting || sword->cut.count == 0);
     }
     CHECK(sweep_j > BLOW_MAX_J + 5);
     CHECK_NEAR(cut_j, BLOW_MAX_J, 1e-3);
@@ -405,6 +502,13 @@ static bool start_sim(Sim *sim) {
 static void add_post(Sim *sim, float radius_m, const SurfaceProps *surface) {
     const Shape post = shape_post((Vec3){ START_M + 0.92f + radius_m, START_M, 0 }, radius_m, 2);
     colliders_add(&sim->colliders, &post, surface);
+}
+
+/* where she stood at first, the sword in its sheath */
+static void begin_again(Sim *sim) {
+    sim->hero.facing_rad = 0;
+    sim_place_hero(sim, (Vec2){ START_M, START_M });
+    hero_sword_put_on(&sim->sword, &sim->gait.body);
 }
 
 static void step(Fencer *f) {

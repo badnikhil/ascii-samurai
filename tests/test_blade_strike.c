@@ -231,6 +231,7 @@ TEST_F(Yard, stone_that_comes_flying_is_hit_harder_and_where_it_was) {
     CHECK_REL(vel_of(fixture, stone).y, -10 + impulse_ns / STONE_KG, 0.01);
     CHECK_NEAR(strike.share, (0.3f - STONE_M) / (30 * SIM_DT_S), 0.002);
     CHECK_NEAR(fixture->bodies.pos_y[stone], 0.3f - 10 * SIM_DT_S * strike.share, 0.001);
+    CHECK_NEAR(strike.at.y, 20 * SIM_DT_S * strike.share, 0.001);
 }
 
 /* an upright one is met along its whole height, and flies to a wall and not through it */
@@ -303,12 +304,10 @@ TEST_F(Yard, strike_says_where_it_is_in_the_wood) {
 TEST_F(Yard, corner_of_a_wall_stops_the_blade_from_every_side) {
     Rng rng;
     rng_seed(&rng, 5);
-    int32_t missed = 0;
-    for (int32_t i = 0; i < test_share(4000); i++) {
+    const int32_t tries = test_share(40000);
+    int32_t missed = 0, struck = 0;
+    for (int32_t i = 0; i < tries; i++) {
         const Vec2 half_m = { 0.3f, 0.3f };
-        const Vec3 foot = { half_m.x + rng_range(&rng, 0.1f, 0.6f), half_m.y + 0.1f, 0 };
-        const Shape wall = shape_wall(foot, half_m, 2);
-        const ColliderId id = colliders_add(&fixture->colliders, &wall, &SURFACE_STONE);
         const float turned_rad = rng_range(&rng, 0.1f, 0.9f);
         const BladeLine from = { { 0, 0, 1 }, { BLADE_M, 0, 1 } };
         const Vec3 base = { rng_range(&rng, -0.1f, 0.1f), 0.05f, 1 };
@@ -316,10 +315,22 @@ TEST_F(Yard, corner_of_a_wall_stops_the_blade_from_every_side) {
         const BladeLine to = { base, vec3_add(base, blade) };
         BladeWay way = way_north(20, 40);
         blade_way_through(&way, &from, &to);
-        const bool goes_in = nearest_on_grid_m(&way, &wall) < -0.002f;
-        missed += goes_in && strike_in(fixture, &way).kind == STRIKE_NONE;
+        /* one of its corners within a hair of where the blade comes by */
+        const float share = rng_range(&rng, 0.1f, 0.9f), out = i % 2 ? 1 : rng_range(&rng, 0, 1);
+        const BladeLine there = blade_line_between(&from, &to, share);
+        const Vec3 at = vec3_lerp(there.base, there.tip, out);
+        const Vec2 side = { i & 2 ? 1 : -1, i & 4 ? 1 : -1 };
+        const Vec3 foot = { at.x + side.x * half_m.x + rng_range(&rng, -3e-4f, 3e-4f),
+                            at.y + side.y * half_m.y + rng_range(&rng, -3e-4f, 3e-4f), 0 };
+        const Shape wall = shape_wall(foot, half_m, 2);
+        const ColliderId id = colliders_add(&fixture->colliders, &wall, &SURFACE_STONE);
+        const bool is_free = blade_gap_m(&from, &fixture->colliders) > 0;
+        const bool strikes = strike_in(fixture, &way).kind != STRIKE_NONE;
+        struck += strikes;
+        missed += is_free && !strikes && nearest_on_grid_m(&way, &wall) < -0.002f;
         colliders_remove(&fixture->colliders, id);
     }
+    CHECK(struck > tries / 3);
     CHECK_INT(missed, 0);
 }
 

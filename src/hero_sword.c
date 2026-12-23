@@ -85,6 +85,11 @@ float hero_sword_step_m(const HeroSword *sword) {
     return sword->begun ? SWORD_MOVES[sword->move].step_m : 0;
 }
 
+bool hero_sword_in_cut(const HeroSword *sword) {
+    const bool cuts = sword->move == MOVE_DRAW || SWORD_MOVES[sword->move].cut_key > 0;
+    return cuts && !sword->blow_is_over;
+}
+
 HeroStance hero_sword_stance(const HeroSword *sword) {
     const float *channel = sword->channel;
     return (HeroStance){ .pelvis_rad = channel[SWORD_PELVIS],

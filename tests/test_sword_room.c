@@ -31,7 +31,9 @@ typedef struct { /* where she stands: the thing's surface is gap_m from the midd
 
 typedef struct { /* what went wrong, in steps, and that there was something to see */
     int32_t blade_in, arms_in, guard_in, in_trunk, behind_her, elbow_whips;
+    int32_t thrown_faster; /* the blade, than it came */
     int32_t cuts, strikes;
+    float came_with_j;
 } Faults;
 
 static bool yard_setup(Yard *yard);
@@ -73,6 +75,7 @@ TEST_F(Yard, twenty_cuts_from_anywhere_never_go_through_and_never_back_into_her)
     CHECK_INT(faults.in_trunk, 0);
     CHECK_INT(faults.behind_her, 0);
     CHECK_INT(faults.elbow_whips, 0);
+    CHECK_INT(faults.thrown_faster, 0);
     CHECK(faults.cuts > places * CUTS * 9 / 10);
     CHECK(faults.strikes > faults.cuts / 5);
 }
@@ -88,6 +91,26 @@ TEST_F(Yard, she_comes_to_where_the_blade_meets_it) {
         }
         CHECK_NEAR(room_m(fixture), ROOM_M, 0.03);
     }
+}
+
+/* a key that leads her into it waits for the blow, one that leads her away does not */
+TEST_F(Yard, key_held_towards_a_wall_does_not_press_her_blow_into_it) {
+    Faults faults = { 0 };
+    stand(fixture, WALL, (Place){ 0.23f, 0, 0 });
+    fixture->in.move = (Vec2){ 1, 0 };
+    for (int32_t i = 0; i < 2 * SIM_HZ; i++) {
+        step(fixture, i == 30);
+        note_faults(fixture, &faults);
+    }
+    CHECK_INT(faults.blade_in + faults.arms_in, 0);
+    CHECK(faults.strikes > 0);
+    CHECK(room_m(fixture) < 0.3f);
+    fixture->in.move = (Vec2){ -1, 0 };
+    step(fixture, true);
+    for (int32_t i = 0; i < SIM_HZ; i++) {
+        step(fixture, false);
+    }
+    CHECK(room_m(fixture) > 0.7f);
 }
 
 /* she draws when her hand has room for it, and that very cut meets the wall */
@@ -216,6 +239,10 @@ static void note_faults(const Yard *yard, Faults *faults) {
         faults->behind_her += vec3_dot(hilt, yard->sim.gait.body.chest.fwd) < -0.05f;
         faults->elbow_whips += elbow_mps(yard) > ELBOW_MPS;
     }
+    if (sword->steps_since_strike == 1 && sword->last_strike.kind == STRIKE_THROWN) {
+        faults->thrown_faster += s->energy_j > faults->came_with_j;
+    }
+    faults->came_with_j = s->energy_j;
     faults->cuts += sword->begun && SWORD_MOVES[sword->move].cut_key > 0;
     faults->strikes += strikes;
 }

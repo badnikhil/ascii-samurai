@@ -27,12 +27,11 @@ static const Vec3 EDGE_FLAT = { 0.48f, 0.87f, 0 };
 #define HAND_AHEAD_M 0.2f
 #define TIP_ABOVE_GROUND_M 0.01f
 /* In a thing it could not cut through the blade sticks for STUCK_S. It comes free at once when she
- * walks or turns away from it: when her hands would have to be so far from where they were, or the
- * hilt is out of her reach. */
+ * walks or turns away from it: when her hands would have to be so far from where they were. Her
+ * arms reach that far from wherever she cuts. */
 #define STUCK_S 0.4f
 #define STUCK_GIVES_M 0.25f
 #define STICKS_FROM_J 5.0f
-#define STUCK_REACH_M 0.01f
 /* At the end of that she draws it back out of the kerf, the way it went in: 7 cm at 10 m/s^2. */
 #define PULL_S 0.12f
 #define PULL_MPS2 10.0f
@@ -358,11 +357,9 @@ static void stay_stuck(HeroSword *sword, const Skeleton *body, float dt_s) {
     const Vec3 back = vec3_scale(sword->axes.up, -pulled_mps * dt_s);
     sword->sweep.base = vec3_add(sword->sweep.base, back);
     sword->sweep.tip = vec3_add(sword->sweep.tip, back);
-    const Vec3 base = sword->sweep.base, reached = pull_into_reach(sword, body, base);
     note_held(sword, body);
     sword->sheath = sheath_now(sword, body);
-    const bool she_left = vec3_len(vec3_sub(sword->held.base, sword->stuck_at)) > STUCK_GIVES_M ||
-                          vec3_len(vec3_sub(reached, base)) > STUCK_REACH_M;
+    const bool she_left = vec3_len(vec3_sub(sword->held.base, sword->stuck_at)) > STUCK_GIVES_M;
     if (she_left) {
         sword->stuck_s = 0;
         sword->blow_is_over = true;
@@ -453,15 +450,12 @@ static void meet_things(HeroSword *sword, const Skeleton *body, BladeWay *way,
     }
 }
 
-/* She takes it back from the speed it has: what it had, and the change by the blow, together no
- * more than the energy that is left. */
+/* She takes it back from the speed it has: what it had, and the change by the blow. */
 static void throw_back(HeroSword *sword, const Skeleton *body, const BladeWay *way,
                        const Went *went) {
     const BladeStrike *strike = &sword->last_strike;
-    const float has_j = sword_energy_j(strike->vel_base, strike->vel_tip);
-    const float calm = sqrtf(fminf(way->energy_j / fmaxf(has_j, LEAST_TOUCH_J), 1));
-    const Vec3 base_mps = vec3_sub(vec3_scale(strike->vel_base, calm), way->vel_base);
-    const Vec3 tip_mps = vec3_sub(vec3_scale(strike->vel_tip, calm), way->vel_tip);
+    const Vec3 base_mps = vec3_sub(strike->vel_base, way->vel_base);
+    const Vec3 tip_mps = vec3_sub(strike->vel_tip, way->vel_tip);
     const Vec3 radps =
         vec3_scale(vec3_cross(sword->axes.fwd, vec3_sub(tip_mps, base_mps)), 1 / BLADE_M);
     const Vec3 base_by = against(&body->chest, vec3_scale(base_mps, way->dt_s));

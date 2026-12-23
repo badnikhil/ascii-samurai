@@ -50,6 +50,7 @@ static float touch_in_piece(const Thing *thing, const BladeLine *from, const Bla
                             Nearest *out);
 static BladeLine line_at(const BladeWay *way, const Thing *thing, float share);
 static Nearest nearest_on(const Shape *shape, const BladeLine *line);
+static Vec3 across(const BladeLine *line, Vec3 normal);
 static float gap_change(const Shape *shape, const BladeLine *line, float out);
 static bool bites(const BladeWay *way, const Thing *thing, const Touch *touch);
 static float bite(const BladeWay *way, const Thing *thing, float share, BladeStrike *strike);
@@ -203,7 +204,6 @@ static Touch first_touch(const BladeWay *way, float after, const Thing *things, 
 static float touch_in_piece(const Thing *thing, const BladeLine *from, const BladeLine *to,
                             Nearest *out) {
     const Vec3 base_by = vec3_sub(to->base, from->base), tip_by = vec3_sub(to->tip, from->tip);
-    const float fastest_m = fmaxf(fmaxf(vec3_len(base_by), vec3_len(tip_by)), TOUCH_M);
     float part = 0;
     for (int32_t i = 0; i < TOUCH_ROUNDS; i++) {
         const BladeLine line = { vec3_lerp(from->base, to->base, part),
@@ -226,9 +226,7 @@ static float touch_in_piece(const Thing *thing, const BladeLine *from, const Bla
         const float tip_gap_m = base_gap_m + slope_m;
         const float base_part = base_closes_m > 0 ? base_gap_m / base_closes_m : FLT_MAX;
         const float tip_part = tip_closes_m > 0 ? tip_gap_m / tip_closes_m : FLT_MAX;
-        /* the plane leans when the gap is tiny: that much way is free in any case */
-        const float free_part = near.gap_m / fastest_m;
-        part += fmaxf(fminf(base_part, tip_part), free_part);
+        part += fminf(base_part, tip_part);
         if (part > 1) {
             return SHAPE_MISSED;
         }
@@ -264,7 +262,15 @@ static Nearest nearest_on(const Shape *shape, const BladeLine *line) {
     }
     const float out = 0.5f * (low + high);
     const ShapeGap at = shape_gap(shape, vec3_lerp(line->base, line->tip, out));
-    return (Nearest){ out, at.gap_m, at.normal };
+    const bool is_between = low > 0 && high < 1 && at.gap_m > 0;
+    return (Nearest){ out, at.gap_m, is_between ? across(line, at.normal) : at.normal };
+}
+
+/* Between the ends of the blade the way to the nearest point is at right angles to it. Taken from
+ * the points it is that only roughly once the gap is as small as the error in `out`. */
+static Vec3 across(const BladeLine *line, Vec3 normal) {
+    const Vec3 blade = vec3_norm(vec3_sub(line->tip, line->base));
+    return vec3_norm(vec3_sub(normal, vec3_scale(blade, vec3_dot(normal, blade))));
 }
 
 /* towards the tip */

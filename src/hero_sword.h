@@ -104,6 +104,9 @@ void hero_sword_put_on(HeroSword *sword, const Skeleton *body);
 void hero_sword_step(HeroSword *sword, const Input *in, bool running, float dt_s);
 /* how far she steps into the cut that begins in this step, if she stands; 0 for no step */
 float hero_sword_step_m(const HeroSword *sword);
+
+/* from the key on until the blow is over */
+bool hero_sword_in_cut(const HeroSword *sword);
 HeroStance hero_sword_stance(const HeroSword *sword);
 /* after the gait's step: the sword, with its tip above the ground, as far as what is in its way
  * lets it, then her arms to it */

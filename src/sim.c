@@ -36,7 +36,7 @@ enum { GRASS_LENGTHS = UINT8_MAX + 1 }; /* the values of the field of lengths, c
 #define AHEAD_TO_M 1.4f   /* her shoulders */
 
 static GroundRect ground_extent_of(const Terrain *terrain);
-static void step_for_cut(Sim *sim);
+static Input step_for_cut(Sim *sim, const Input *in);
 static float room_ahead_m(const Sim *sim, float up_to_m);
 static void hero_apply_throw(Sim *sim, const Input *in);
 static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surface);
@@ -180,8 +180,8 @@ void sim_step(Sim *sim, const Input *in) {
     const SurfaceQuery surface = surface_uniform(&SURFACE_SHORT_GRASS);
     hero_apply_throw(sim, in); /* before the new step: with the speed she really has */
     hero_sword_step(&sim->sword, in, sim->gait.running, SIM_DT_S);
-    step_for_cut(sim);
-    const Entity hero_before = hero_apply_input(sim, in, &surface);
+    const Input hers = step_for_cut(sim, in);
+    const Entity hero_before = hero_apply_input(sim, &hers, &surface);
     /*  6 bodies */
     world_step(&sim->world, &sim->terrain, &sim->colliders, SIM_DT_S);
     hero_carry_body(sim);
@@ -303,16 +303,24 @@ static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *su
     return *hero;
 }
 
-/* A cut from standing comes with half a step: forward, but no nearer to what stands ahead than her
- * blade needs, and back from it when she is nearer already. */
-static void step_for_cut(Sim *sim) {
-    const float step_m = hero_sword_step_m(&sim->sword);
-    if (step_m > 0 && sim->hero_entity != SIM_NO_HERO && !sim->gait.airborne) {
-        const float room_m = room_ahead_m(sim, CUT_ROOM_M + step_m) - CUT_ROOM_M;
-        const float ahead_m = fmaxf(room_m, -STEP_BACK_M), facing_rad = sim->gait.facing_rad;
-        hero_take_step(&sim->hero,
-                       (Vec2){ ahead_m * cosf(facing_rad), ahead_m * sinf(facing_rad) });
+/* A cut comes with half a step: forward, but no nearer to what stands ahead than her blade needs,
+ * and back from it when she is nearer already. A key goes before that, except one that leads her
+ * into what she cuts at: it waits for the blow. */
+static Input step_for_cut(Sim *sim, const Input *in) {
+    Input hers = *in;
+    if (sim->hero_entity == SIM_NO_HERO || sim->gait.airborne || !hero_sword_in_cut(&sim->sword)) {
+        return hers;
     }
+    const float step_m = hero_sword_step_m(&sim->sword), facing_rad = sim->gait.facing_rad;
+    const Vec2 ahead = { cosf(facing_rad), sinf(facing_rad) };
+    const float room_m = room_ahead_m(sim, CUT_ROOM_M + step_m) - CUT_ROOM_M;
+    if (room_m < 0 && vec2_dot(in->move, ahead) > 0) {
+        hers.move = (Vec2){ 0, 0 };
+    }
+    if (step_m > 0) {
+        hero_take_step(&sim->hero, vec2_scale(ahead, fmaxf(room_m, -STEP_BACK_M)));
+    }
+    return hers;
 }
 
 /* from the middle of her to the first solid thing between her knees and her shoulders */
