@@ -114,7 +114,7 @@ void hero_draw(const HeroGait *gait, const ViewFrame *hers, Grid *grid) {
     const Canvas canvas = canvas_make(&pose, hers, grid);
     draw_trunk(&canvas, &pose);
     draw_head(&canvas, &pose);
-    for (int32_t side = 0; side < SIDES; side++) {
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
         draw_leg(&canvas, &pose, side);
         draw_arm(&canvas, &pose, side);
     }
@@ -136,9 +136,9 @@ static Pose pose_between_steps(const HeroGait *gait, float alpha) {
         pose.joint[i] = skeleton_joint_at(&gait->body, (Joint)i, alpha);
     }
     const Vec3 *j = pose.joint;
-    pose.pelvis = axes_from(vec3_sub(j[JOINT_HIP + LEFT], j[JOINT_HIP + RIGHT]),
+    pose.pelvis = axes_from(vec3_sub(j[JOINT_HIP + SIDE_LEFT], j[JOINT_HIP + SIDE_RIGHT]),
                             vec3_sub(j[JOINT_WAIST], j[JOINT_PELVIS]));
-    pose.chest = axes_from(vec3_sub(j[JOINT_SHOULDER + LEFT], j[JOINT_SHOULDER + RIGHT]),
+    pose.chest = axes_from(vec3_sub(j[JOINT_SHOULDER + SIDE_LEFT], j[JOINT_SHOULDER + SIDE_RIGHT]),
                            vec3_sub(j[JOINT_NECK], j[JOINT_WAIST]));
     pose.head = gait->body.head;
     return pose;
@@ -195,7 +195,7 @@ static void draw_ovals(const Canvas *canvas, const TrunkOval *ovals, int32_t cou
 
 /* bust, seat and the sash */
 static void draw_curves(const Canvas *canvas, const Pose *pose) {
-    for (int32_t side = 0; side < SIDES; side++) {
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const float out = side_sign(side);
         Oval bust = { .half = { 0.058f, 0.060f, 0.060f }, .axes = &pose->chest, .colour = SHIRT };
         bust.centre =
@@ -296,8 +296,8 @@ static void draw_bones(const Canvas *canvas, const Pose *pose) {
     for (int32_t i = 0; i < COUNT(TRUNK); i++) {
         draw_rod(canvas, pose->joint[TRUNK[i][0]], pose->joint[TRUNK[i][1]], bone);
     }
-    for (int32_t side = 0; side < SIDES; side++) {
-        const Rod limb = { 0, 0, side == LEFT ? SASH : LEGGINGS };
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
+        const Rod limb = { 0, 0, side == SIDE_LEFT ? SASH : LEGGINGS };
         for (int32_t i = 0; i < COUNT(LIMB); i++) {
             draw_rod(canvas, pose->joint[joint_of(LIMB[i][0], side)],
                      pose->joint[joint_of(LIMB[i][1], side)], limb);

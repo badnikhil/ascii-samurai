@@ -25,6 +25,7 @@
     SCENE(hero) \
     SCENE(bones) \
     /*  8 vegetation */ \
+    SCENE(meadow) \
     /*  9 precipitation */ \
     /* 10 water */ \
     /* 11 ground */ \

@@ -74,7 +74,8 @@ TEST_F(Walker, walking_com_is_highest_with_one_foot_down) {
     int32_t singles = 0, twins = 0;
     for (int32_t i = 0; i < 10 * SIM_HZ; i++) {
         move_on(fixture, (Vec2){ 1.35f, 0 });
-        const bool both = fixture->gait.foot[LEFT].planted && fixture->gait.foot[RIGHT].planted;
+        const bool both =
+            fixture->gait.foot[SIDE_LEFT].planted && fixture->gait.foot[SIDE_RIGHT].planted;
         singles += !both;
         twins += both;
         *(both ? &twin_m : &single_m) += com_height(fixture);
@@ -92,7 +93,8 @@ TEST_F(Walker, running_com_is_lowest_at_mid_stance) {
     float sum_low = 0, sum_contact = 0;
     for (int32_t i = 0; i < 6 * SIM_HZ; i++) {
         move_on(fixture, (Vec2){ 4.5f, 0 });
-        const bool down = fixture->gait.foot[LEFT].planted || fixture->gait.foot[RIGHT].planted;
+        const bool down =
+            fixture->gait.foot[SIDE_LEFT].planted || fixture->gait.foot[SIDE_RIGHT].planted;
         if (down) {
             const float height_m = com_height(fixture);
             lowest_step = height_m < lowest_m ? in_stance : lowest_step;
@@ -138,12 +140,12 @@ TEST_F(Walker, bones_keep_their_lengths_whatever_she_does) {
 /* Toes up a foot turns on its heel, heel up on its ball: that point keeps its place from the plant
  * to the lift. */
 TEST_F(Walker, planted_feet_do_not_slide) {
-    Vec3 heel_at[SIDES] = { 0 }, ball_at[SIDES] = { 0 };
-    bool heel_down[SIDES] = { false }, ball_down[SIDES] = { false };
+    Vec3 heel_at[SIDE_COUNT] = { 0 }, ball_at[SIDE_COUNT] = { 0 };
+    bool heel_down[SIDE_COUNT] = { false }, ball_down[SIDE_COUNT] = { false };
     int32_t compared = 0;
     for (int32_t step = 0; step < 30 * SIM_HZ; step++) {
         move_on(fixture, varied_velocity(step));
-        for (int32_t side = 0; side < SIDES; side++) {
+        for (int32_t side = 0; side < SIDE_COUNT; side++) {
             const Foot *foot = &fixture->gait.foot[side];
             const Vec3 ball = joint(fixture, JOINT_BALL, side);
             const Vec3 ankle = joint(fixture, JOINT_ANKLE, side);
@@ -194,8 +196,8 @@ TEST_F(Walker, left_and_right_do_the_same_half_a_stride_apart) {
     move_for(fixture, (Vec2){ slow, 0 }, SETTLE_STEPS);
     const Skeleton before = fixture->gait.body;
     move_for(fixture, (Vec2){ slow, 0 }, 28);
-    for (int32_t pair = JOINT_SHOULDER; pair < JOINT_COUNT; pair += SIDES) {
-        for (int32_t side = 0; side < SIDES; side++) {
+    for (int32_t pair = JOINT_SHOULDER; pair < JOINT_COUNT; pair += SIDE_COUNT) {
+        for (int32_t side = 0; side < SIDE_COUNT; side++) {
             const Vec3 was = before.joint[pair + side];
             const Vec3 is = fixture->gait.body.joint[pair + (1 - side)];
             CHECK_NEAR(is.x - half_stride_m, was.x, 0.005);
@@ -211,12 +213,13 @@ TEST_F(Walker, arms_swing_against_the_legs) {
     float together = 0;
     for (int32_t i = 0; i < 4 * SIM_HZ; i++) {
         move_on(fixture, (Vec2){ 1.35f, 0 });
-        const Vec3 middle = joint(fixture, JOINT_PELVIS, LEFT);
-        const float hand = joint(fixture, JOINT_HAND, LEFT).x - joint(fixture, JOINT_HAND, RIGHT).x;
+        const Vec3 middle = joint(fixture, JOINT_PELVIS, SIDE_LEFT);
+        const float hand =
+            joint(fixture, JOINT_HAND, SIDE_LEFT).x - joint(fixture, JOINT_HAND, SIDE_RIGHT).x;
         const float foot =
-            joint(fixture, JOINT_ANKLE, LEFT).x - joint(fixture, JOINT_ANKLE, RIGHT).x;
+            joint(fixture, JOINT_ANKLE, SIDE_LEFT).x - joint(fixture, JOINT_ANKLE, SIDE_RIGHT).x;
         together += hand * foot;
-        CHECK_NEAR(joint(fixture, JOINT_HEAD, LEFT).x - middle.x, 0, 0.1);
+        CHECK_NEAR(joint(fixture, JOINT_HEAD, SIDE_LEFT).x - middle.x, 0, 0.1);
     }
     CHECK(together < 0);
 }
@@ -227,17 +230,17 @@ TEST_F(Walker, after_a_stop_she_stands_with_her_feet_together) {
     for (int32_t i = 0; i < 2; i++) {
         move_for(fixture, (Vec2){ speeds_mps[i], 0 }, SETTLE_STEPS + 7);
         move_for(fixture, (Vec2){ 0, 0 }, 2 * SIM_HZ);
-        const Vec3 left = joint(fixture, JOINT_ANKLE, LEFT);
-        const Vec3 right = joint(fixture, JOINT_ANKLE, RIGHT);
-        CHECK(fixture->gait.foot[LEFT].planted && fixture->gait.foot[RIGHT].planted);
+        const Vec3 left = joint(fixture, JOINT_ANKLE, SIDE_LEFT);
+        const Vec3 right = joint(fixture, JOINT_ANKLE, SIDE_RIGHT);
+        CHECK(fixture->gait.foot[SIDE_LEFT].planted && fixture->gait.foot[SIDE_RIGHT].planted);
         CHECK_NEAR(left.x, right.x, 0.15);
         CHECK_NEAR(left.y - right.y, 0.17, 0.08);
         CHECK_NEAR((left.x + right.x) / 2, fixture->motion.pos.x, 0.08);
         move_for(fixture, (Vec2){ 0, 0 }, SIM_HZ);
-        const Vec3 hand = joint(fixture, JOINT_HAND, LEFT);
+        const Vec3 hand = joint(fixture, JOINT_HAND, SIDE_LEFT);
         move_on(fixture, (Vec2){ 0, 0 });
-        CHECK_NEAR(vec3_len(vec3_sub(joint(fixture, JOINT_HAND, LEFT), hand)), 0, 1e-4);
-        CHECK_NEAR(joint(fixture, JOINT_ANKLE, LEFT).x, left.x, 1e-4);
+        CHECK_NEAR(vec3_len(vec3_sub(joint(fixture, JOINT_HAND, SIDE_LEFT), hand)), 0, 1e-4);
+        CHECK_NEAR(joint(fixture, JOINT_ANKLE, SIDE_LEFT).x, left.x, 1e-4);
     }
 }
 
@@ -245,12 +248,12 @@ TEST_F(Walker, after_a_stop_she_stands_with_her_feet_together) {
 TEST_F(Walker, she_leans_into_what_pushes_her) {
     move_for(fixture, (Vec2){ 3, 0 }, SETTLE_STEPS);
     const float steady_m =
-        joint(fixture, JOINT_NECK, LEFT).x - joint(fixture, JOINT_PELVIS, LEFT).x;
+        joint(fixture, JOINT_NECK, SIDE_LEFT).x - joint(fixture, JOINT_PELVIS, SIDE_LEFT).x;
     for (int32_t i = 0; i < SIM_HZ / 2; i++) {
         move_on(fixture, (Vec2){ 3 + (float)i * SIM_DT_S * 2, 0 });
     }
     const float pushing_m =
-        joint(fixture, JOINT_NECK, LEFT).x - joint(fixture, JOINT_PELVIS, LEFT).x;
+        joint(fixture, JOINT_NECK, SIDE_LEFT).x - joint(fixture, JOINT_PELVIS, SIDE_LEFT).x;
     CHECK(pushing_m > steady_m + 0.05f);
     const float turn_radps = 1; /* 3 m/s round a circle of 3 m, to the left: 3 m/s^2 */
     for (int32_t i = 0; i < 2 * SIM_HZ; i++) {
@@ -258,7 +261,7 @@ TEST_F(Walker, she_leans_into_what_pushes_her) {
         move_on(fixture, (Vec2){ 3 * cosf(way), 3 * sinf(way) });
     }
     const Vec3 lean =
-        vec3_sub(joint(fixture, JOINT_NECK, LEFT), joint(fixture, JOINT_PELVIS, LEFT));
+        vec3_sub(joint(fixture, JOINT_NECK, SIDE_LEFT), joint(fixture, JOINT_PELVIS, SIDE_LEFT));
     const float way = 2 * turn_radps;
     CHECK(-lean.x * sinf(way) + lean.y * cosf(way) > 0.08f);
 }
@@ -291,7 +294,7 @@ TEST_F(Walker, planted_feet_are_on_the_slope) {
     int32_t flat = 0;
     for (int32_t i = 0; i < 6 * SIM_HZ; i++) {
         move_on(fixture, (Vec2){ 1.35f, 0 });
-        for (int32_t side = 0; side < SIDES; side++) {
+        for (int32_t side = 0; side < SIDE_COUNT; side++) {
             const Foot *foot = &fixture->gait.foot[side];
             if (foot->planted) {
                 CHECK_NEAR(foot->sole.z, terrain_height(t, foot->sole.x, foot->sole.y), 0.005);
@@ -316,11 +319,11 @@ TEST_F(Walker, feet_leave_the_ground_in_a_jump_and_come_down_with_her) {
         m->vel.z = m->grounded ? 0 : m->vel.z;
         move_on(fixture, (Vec2){ 1.35f, 0 });
         check_bone_lengths(fixture);
-        highest_ankle_m = fmaxf(highest_ankle_m, joint(fixture, JOINT_ANKLE, LEFT).z);
+        highest_ankle_m = fmaxf(highest_ankle_m, joint(fixture, JOINT_ANKLE, SIDE_LEFT).z);
     }
     CHECK(highest_ankle_m > 0.8f);
-    CHECK(fixture->gait.foot[LEFT].planted && fixture->gait.foot[RIGHT].planted);
-    CHECK_NEAR(joint(fixture, JOINT_BALL, LEFT).z, 0, 0.03);
+    CHECK(fixture->gait.foot[SIDE_LEFT].planted && fixture->gait.foot[SIDE_RIGHT].planted);
+    CHECK_NEAR(joint(fixture, JOINT_BALL, SIDE_LEFT).z, 0, 0.03);
 }
 
 /* one step of a script gives one state, whatever build; and every part of the state is in the hash
@@ -334,7 +337,7 @@ TEST_F(Walker, script_of_thirty_seconds_ends_in_the_golden_state) {
 
 TEST_F(Walker, hash_sees_every_part_of_the_state) {
     HeroGait *g = &fixture->gait;
-    Foot *foot = &g->foot[RIGHT];
+    Foot *foot = &g->foot[SIDE_RIGHT];
     float *numbers[] = { &foot->heading_rad,
                          &foot->pitch_rad,
                          &foot->swing,
@@ -407,9 +410,10 @@ static Stretch watch(Walker *w, float speed_mps, float seconds) {
     float first_x_m = 0, last_x_m = 0, before_m = 9, now_m = 9;
     int32_t strikes = 0, in_air = 0;
     for (int32_t i = 0; i < steps; i++) {
-        const bool was_planted[SIDES] = { w->gait.foot[LEFT].planted, w->gait.foot[RIGHT].planted };
+        const bool was_planted[SIDE_COUNT] = { w->gait.foot[SIDE_LEFT].planted,
+                                               w->gait.foot[SIDE_RIGHT].planted };
         move_on(w, vel);
-        for (int32_t side = 0; side < SIDES; side++) {
+        for (int32_t side = 0; side < SIDE_COUNT; side++) {
             if (w->gait.foot[side].planted && !was_planted[side]) {
                 last_x_m = w->gait.foot[side].sole.x;
                 first_x_m = strikes++ == 0 ? last_x_m : first_x_m;
@@ -418,7 +422,7 @@ static Stretch watch(Walker *w, float speed_mps, float seconds) {
                 seen.knee_swing_rad = fmaxf(seen.knee_swing_rad, knee_bend(w, side));
             }
         }
-        in_air += !w->gait.foot[LEFT].planted && !w->gait.foot[RIGHT].planted;
+        in_air += !w->gait.foot[SIDE_LEFT].planted && !w->gait.foot[SIDE_RIGHT].planted;
         const float next_m = com_height(w);
         seen.com_tops += now_m > before_m && now_m >= next_m && i > 1;
         before_m = now_m;
@@ -455,7 +459,7 @@ static float length_between(const Walker *w, Joint a, int32_t side_a, Joint b, i
 
 /* the lengths of the table for 1.65 m, in metres */
 static void check_bone_lengths(const Walker *w) {
-    for (int32_t side = 0; side < SIDES; side++) {
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
         CHECK_NEAR(length_between(w, JOINT_HIP, side, JOINT_KNEE, side), 0.40425, 0.001);
         CHECK_NEAR(length_between(w, JOINT_KNEE, side, JOINT_ANKLE, side), 0.40590, 0.001);
         CHECK_NEAR(length_between(w, JOINT_ANKLE, side, JOINT_BALL, side), 0.14053, 0.001);
@@ -463,11 +467,12 @@ static void check_bone_lengths(const Walker *w) {
         CHECK_NEAR(length_between(w, JOINT_ELBOW, side, JOINT_WRIST, side), 0.24090, 0.001);
         CHECK_NEAR(length_between(w, JOINT_WRIST, side, JOINT_HAND, side), 0.17820, 0.001);
     }
-    CHECK_NEAR(length_between(w, JOINT_HIP, LEFT, JOINT_HIP, RIGHT), 0.176, 0.001);
-    CHECK_NEAR(length_between(w, JOINT_SHOULDER, LEFT, JOINT_SHOULDER, RIGHT), 0.300, 0.001);
-    CHECK_NEAR(length_between(w, JOINT_PELVIS, LEFT, JOINT_WAIST, LEFT), 0.255, 0.001);
-    CHECK_NEAR(length_between(w, JOINT_WAIST, LEFT, JOINT_NECK, LEFT), 0.275, 0.001);
-    CHECK_NEAR(length_between(w, JOINT_NECK, LEFT, JOINT_HEAD, LEFT), 0.135, 0.001);
+    CHECK_NEAR(length_between(w, JOINT_HIP, SIDE_LEFT, JOINT_HIP, SIDE_RIGHT), 0.176, 0.001);
+    CHECK_NEAR(length_between(w, JOINT_SHOULDER, SIDE_LEFT, JOINT_SHOULDER, SIDE_RIGHT), 0.300,
+               0.001);
+    CHECK_NEAR(length_between(w, JOINT_PELVIS, SIDE_LEFT, JOINT_WAIST, SIDE_LEFT), 0.255, 0.001);
+    CHECK_NEAR(length_between(w, JOINT_WAIST, SIDE_LEFT, JOINT_NECK, SIDE_LEFT), 0.275, 0.001);
+    CHECK_NEAR(length_between(w, JOINT_NECK, SIDE_LEFT, JOINT_HEAD, SIDE_LEFT), 0.135, 0.001);
 }
 
 /* walking, running, sprinting, stops, turns on the spot and in full run, each set in one step, and

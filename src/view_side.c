@@ -16,7 +16,7 @@
 /*  6 bodies */
 /*  7 hero body */
 /*  8 vegetation */
-#include "ground_debug.h"
+#include "grass_draw.h"
 /*  9 precipitation */
 /* 10 water */
 /* 11 ground */
@@ -80,9 +80,7 @@ void view_side_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out
     /*  7 hero body */
     view_draw_hero(scene, frame, out);
     /*  8 vegetation */
-    if (scene->ground_debug) {
-        ground_debug_draw_side(scene->ground_debug, &scene->sim->terrain, frame, &out->world);
-    }
+    grass_draw_side(&scene->sim->grass, &scene->sim->terrain, frame, out);
     /*  9 precipitation */
     /* 10 water */
     /* 11 ground */

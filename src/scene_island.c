@@ -1,4 +1,5 @@
 /* scene island: the island of the seed, the world the game is played in. */
+#include "grass_sow.h"
 #include "scene_list.h"
 
 static void setup(Sim *sim);
@@ -16,5 +17,5 @@ const SceneDef scene_island = {
 };
 
 static void setup(Sim *sim) {
-    (void)sim; /* sim_init has made the island */
+    grass_sow(&sim->grass, &sim->terrain); /* on the island that sim_init has made */
 }

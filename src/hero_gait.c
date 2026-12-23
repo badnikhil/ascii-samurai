@@ -121,7 +121,7 @@ void hero_gait_stand(HeroGait *gait, const HeroMotion *motion, const Terrain *te
     memset(gait, 0, sizeof *gait);
     gait->heading_rad = gait->facing_rad = heading_rad;
     StepContext now = { motion, terrain, 0, 0, stride_at(0, 0) };
-    for (int32_t side = 0; side < SIDES; side++) {
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
         gait->foot[side].heading_rad = heading_rad + side_sign(side) * STAND_TOES_OUT_RAD;
         plant(&gait->foot[side], landing_place(gait, &now, side));
     }
@@ -141,7 +141,7 @@ void hero_gait_step(HeroGait *gait, const HeroMotion *motion, const Terrain *ter
     now.stride = stride_at(now.speed_mps, gait->run);
     advance_phase(gait, &now);
     hero_pose_trunk(gait, motion->pos, now.stride);
-    for (int32_t side = 0; side < SIDES; side++) {
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
         step_foot(gait, &now, side);
     }
     gait->airborne = !motion->grounded;
@@ -152,7 +152,7 @@ void hero_gait_step(HeroGait *gait, const HeroMotion *motion, const Terrain *ter
 /* field by field; the joints and axes follow from the rest */
 uint32_t hero_gait_hash(const HeroGait *gait) {
     uint32_t hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, gait->body.joint, sizeof gait->body.joint);
-    for (int32_t side = 0; side < SIDES; side++) {
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const Foot *foot = &gait->foot[side];
         const uint8_t flags = (uint8_t)(foot->planted | foot->may_lift << 1);
         const float state[] = { foot->heading_rad, foot->pitch_rad, foot->swing,
@@ -221,13 +221,13 @@ static Stride stride_at(float speed_mps, float run) {
  * the first step starts at once: with the foot further back on her way. */
 static void advance_phase(HeroGait *gait, const StepContext *now) {
     const bool still = now->speed_mps < STILL_MPS;
-    if (still && foot_is_home(gait, now, LEFT) && foot_is_home(gait, now, RIGHT)) {
-        Vec3 apart = vec3_sub(gait->foot[LEFT].sole, gait->foot[RIGHT].sole);
+    if (still && foot_is_home(gait, now, SIDE_LEFT) && foot_is_home(gait, now, SIDE_RIGHT)) {
+        Vec3 apart = vec3_sub(gait->foot[SIDE_LEFT].sole, gait->foot[SIDE_RIGHT].sole);
         Vec2 way = { cosf(gait->facing_rad), sinf(gait->facing_rad) };
         bool left_first = apart.x * way.x + apart.y * way.y <= 0;
         gait->phase = now->stride.duty - (left_first ? 0 : 0.5f);
-        gait->foot[LEFT].may_lift = gait->foot[RIGHT].may_lift = false;
-        gait->foot[left_first ? LEFT : RIGHT].may_lift = true;
+        gait->foot[SIDE_LEFT].may_lift = gait->foot[SIDE_RIGHT].may_lift = false;
+        gait->foot[left_first ? SIDE_LEFT : SIDE_RIGHT].may_lift = true;
         return;
     }
     gait->phase += now->stride.rate_hz * now->dt_s;
@@ -244,7 +244,7 @@ static bool foot_is_home(const HeroGait *gait, const StepContext *now, int32_t s
 
 /* 0 as its heel strikes */
 static float foot_phase(const HeroGait *gait, int32_t side) {
-    float phase = gait->phase + (side == LEFT ? 0 : 0.5f);
+    float phase = gait->phase + (side == SIDE_LEFT ? 0 : 0.5f);
     return phase - floorf(phase);
 }
 
@@ -382,7 +382,7 @@ static Vec3 landing_place(const HeroGait *gait, const StepContext *now, int32_t 
     const float aside_m =
         side_sign(side) * lerpf(lerpf(STAND_HALF_WIDTH_M, WALK_HALF_WIDTH_M, gait->vigour),
                                 RUN_HALF_WIDTH_M, gait->run);
-    const float ahead_m = side == LEFT ? REST_FOOT_AHEAD_M * rest : 0;
+    const float ahead_m = side == SIDE_LEFT ? REST_FOOT_AHEAD_M * rest : 0;
     const Vec2 fwd = { cosf(gait->heading_rad), sinf(gait->heading_rad) };
     at.x += fwd.x * ahead_m - fwd.y * aside_m;
     at.y += fwd.y * ahead_m + fwd.x * aside_m;
@@ -417,7 +417,7 @@ static Vec3 ankle_over(Vec3 sole, float heading_rad, float pitch_rad) {
 static void keep_feet_in_reach(HeroGait *gait, const StepContext *now) {
     Skeleton *body = &gait->body;
     float sink_m = fmaxf(gait->sink_m - SINK_RECOVER_MPS * now->dt_s, 0);
-    for (int32_t side = 0; side < SIDES; side++) {
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
         Foot *foot = &gait->foot[side];
         if (!foot->planted) {
             continue;
@@ -433,7 +433,7 @@ static void keep_feet_in_reach(HeroGait *gait, const StepContext *now) {
     }
     gait->sink_m = sink_m;
     body->joint[JOINT_PELVIS].z -= sink_m;
-    for (int32_t side = 0; side < SIDES; side++) {
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
         pull_into_reach(gait, side);
     }
 }

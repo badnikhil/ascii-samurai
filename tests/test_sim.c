@@ -4,6 +4,7 @@
 
 #include <stddef.h>
 
+#include "grass_sow.h"
 #include "physics_constants.h"
 #include "scene.h"
 #include "sim.h"
@@ -154,6 +155,22 @@ TEST_F(SmallSims, awake_ground_follows_the_clock_and_the_hero_in_the_same_step) 
     CHECK_NEAR(sim->ground.calendar_day, clock_calendar_day(sim_clock(sim)), 0.0);
 }
 
+/* the grass after the ground, or its sway would lag a tile behind the hero */
+TEST_F(SmallSims, sway_of_the_grass_follows_the_awake_ground_in_the_same_step) {
+    Sim *sim = &fixture->sim;
+    grass_sow(&sim->grass, &sim->terrain);
+    add_hero_on_flat_ground(sim);
+    const Input idle = { 0 };
+    sim_step(sim, &idle);
+    CHECK_INT(sim->grass.sway_rect.ix0, sim->ground.active.ix0);
+    CHECK_INT(sim->grass.sway_rect.iy1, sim->ground.active.iy1);
+    const Vec2 lean = { 0.5f, 0 };
+    grass_pluck(&sim->grass, lean);
+    sim_step(sim, &idle);
+    const GroundCell middle = { SMALL_POSTS_X * 2, SMALL_POSTS_Y * 2 };
+    CHECK(grass_sway_at(&sim->grass, middle).lean_rad.x < lean.x);
+}
+
 TEST_F(SmallSims, awake_ground_without_a_hero_is_the_middle_of_the_map) {
     Sim *sim = &fixture->sim;
     sim_step(sim, &(Input){ 0 });
@@ -270,6 +287,8 @@ TEST_F(SmallSims, sim_hash_sees_a_change_in_every_part) {
     /*  8 vegetation */
     sim->ground.calendar_day += 1.0;
     CHECK(hash_moved(sim, &hash));
+    grass_pluck(&sim->grass, (Vec2){ 0.5f, 0 });
+    CHECK(hash_moved(sim, &hash));
     /*  9 precipitation */
     /* 10 water */
     /* 11 ground */
@@ -323,6 +342,10 @@ TEST_F(SmallSims, each_seeded_system_hashes_apart_for_two_seeds) {
     /*  7 hero body */
     /*  8 vegetation */
     CHECK_INT(ground_hash(&other->ground), ground_hash(&sim->ground));
+    CHECK_INT(grass_hash(&other->grass), grass_hash(&sim->grass)); /* bare */
+    grass_sow(&fixture->sim.grass, &sim->terrain);
+    grass_sow(&fixture->other_seed.grass, &other->terrain);
+    CHECK(grass_hash(&other->grass) != grass_hash(&sim->grass));
     /*  9 precipitation */
     /* 10 water */
     /* 11 ground */
@@ -353,6 +376,7 @@ TEST(failed_init_leaves_a_zeroed_sim) {
     CHECK_INT(sim_seed(&sim), 0);
     CHECK(sim.terrain.height == NULL);
     CHECK(sim.ground.tile_current_day == NULL);
+    CHECK(sim.grass.cover == NULL);
     CHECK_INT(sim.clock.day_of_year, 0);
     sim_shutdown(&sim);
 }

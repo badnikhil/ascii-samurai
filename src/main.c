@@ -367,7 +367,6 @@ static bool save_recording(const App *app) {
 
 static void app_draw(App *app, float alpha) {
     double t0 = platform_seconds();
-    app->scene.show_ground_debug = app->ui.hud == HUD_FULL;
     scene_draw(&app->scene, alpha, &app->out);
     draw_hud(app);
     menu_draw(&app->ui.menu, &app->ui.settings, &app->hud);
@@ -393,9 +392,6 @@ static void draw_hud(App *app) {
         }
     }
     hud_draw(&app->hud, app->ui.hud, &app->stats, &info);
-    if (app->ui.hud == HUD_FULL) {
-        scene_panel_ground_lines(&app->scene, &app->hud);
-    }
     if (app->scene.def->debug_layers & DEBUG_LAYER_WIND) {
         scene_panel_wind_line(&app->scene, &app->hud);
     }

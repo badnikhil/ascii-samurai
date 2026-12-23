@@ -17,7 +17,7 @@
 /*  6 bodies */
 /*  7 hero body */
 /*  8 vegetation */
-#include "ground_debug.h"
+#include "grass_draw.h"
 /*  9 precipitation */
 /* 10 water */
 /* 11 ground */
@@ -29,7 +29,6 @@
 #define SLOPE_SHADE 1.4f /* brightness per metre risen in a metre north: lit from the south */
 #define SHADE_STEPS 64   /* brightness levels in the ground palette */
 #define SHADE_STEP 0.02f /* brightness between two levels: about one colour level */
-#define SIGHT_ROUNDS 3   /* more rounds save hardly a row */
 #define NO_POSTS (-2)    /* PostRows.near_post before anything is loaded */
 
 #define MAP_SQUARE_M 100.0f
@@ -59,10 +58,6 @@ static const Rgb SEA_DEEP = { 24, 58, 116 };
  * loops: the whole top-down draw went from 0.456 ms to 0.157 ms at 321x91 cells with the depth
  * plane included (make bench, 2026-12-23). The comments on fill_height_row and draw_ground_row
  * give each step. */
-typedef struct {
-    float lowest_m, highest_m;
-} HeightRange;
-
 typedef struct { /* two rows of terrain posts resampled at the grid's columns */
     const Terrain *terrain;
     const ViewFrame *frame;
@@ -85,8 +80,6 @@ typedef struct { /* one ground pass: what its row loop reads and writes */
 } GroundPass;
 
 static void draw_ground(const Terrain *t, const ViewFrame *f, ViewOut *out);
-static HeightRange heights_in_sight(const Terrain *t, const ViewFrame *f);
-static HeightRange heights_within(const Terrain *t, WorldRect rect, HeightRange known);
 static float checker_square_m(const ViewFrame *f);
 static bool is_map(const ViewFrame *f);
 static void draw_map_rivers(const Terrain *t, const ViewFrame *f, Grid *grid);
@@ -118,6 +111,7 @@ void view_topdown_frame(ViewFrame *f, Vec3 look_at) {
 void view_topdown_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out) {
     /*  0 terrain */
     draw_ground(&scene->sim->terrain, frame, out);
+    grass_shade_ground(&scene->sim->grass, frame, &out->world);
     if (is_map(frame)) {
         draw_map_rivers(&scene->sim->terrain, frame, &out->world);
     }
@@ -135,9 +129,7 @@ void view_topdown_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *
     /*  7 hero body */
     view_draw_hero(scene, frame, out);
     /*  8 vegetation */
-    if (scene->ground_debug) {
-        ground_debug_draw_topdown(scene->ground_debug, &scene->sim->terrain, frame, &out->world);
-    }
+    grass_draw_topdown(&scene->sim->grass, &scene->sim->terrain, frame, out);
     /*  9 precipitation */
     /* 10 water */
     /* 11 ground */
@@ -165,7 +157,7 @@ static void draw_ground(const Terrain *t, const ViewFrame *f, ViewOut *out) {
         out->top_rows[col] = g->rows;
         out->x_cells[col] = floor_to_i32(view_column_x(f, col) / square_m);
     }
-    HeightRange heights = heights_in_sight(t, f);
+    HeightRange heights = view_heights_in_sight(t, f, 0);
     int32_t nearest = g->rows - 1 + (int32_t)ceilf(heights.highest_m * f->row_per_z_m);
     int32_t farthest = (int32_t)ceilf(heights.lowest_m * f->row_per_z_m - 0.5f);
     fill_height_row(&posts, nearest + 1, south);
@@ -180,40 +172,6 @@ static void draw_ground(const Terrain *t, const ViewFrame *f, ViewOut *out) {
         here = north;
         north = recycled;
     }
-}
-
-/* The lowest and the highest surface the frame can show, water counting as its surface. A height
- * range says which posts can be on the picture, and those posts have a narrower range, so a few
- * rounds close in on it.
- * PERF: without it the ridge costs every frame its height in extra rows, wherever she stands. */
-static HeightRange heights_in_sight(const Terrain *t, const ViewFrame *f) {
-    HeightRange range = { fmaxf(t->min_height_m, t->sea_level_m),
-                          fmaxf(t->max_height_m, t->sea_level_m) };
-    for (int32_t round = 0; round < SIGHT_ROUNDS; round++) {
-        range = heights_within(t, view_world_rect(f, range.lowest_m, range.highest_m), range);
-    }
-    return range;
-}
-
-/* of the posts in and around `rect`; `known` holds for all of them already */
-static HeightRange heights_within(const Terrain *t, WorldRect rect, HeightRange known) {
-    /* one post more on every side, for the samples between posts */
-    int32_t x0 = (int32_t)terrain_clamp(rect.x0 - 1, t->last_x_m);
-    int32_t y0 = (int32_t)terrain_clamp(rect.y0 - 1, t->last_y_m);
-    int32_t x1 = (int32_t)terrain_clamp(rect.x1 + 1, t->last_x_m) + 1;
-    int32_t y1 = (int32_t)terrain_clamp(rect.y1 + 1, t->last_y_m) + 1;
-    if (x0 == 0 && y0 == 0 && x1 == t->posts_x - 1 && y1 == t->posts_y - 1) {
-        return known; /* the map: a look at a million posts would cost more than it saves */
-    }
-    float lowest_m = known.highest_m, highest_m = known.lowest_m;
-    for (int32_t y = y0; y <= y1; y++) {
-        const float *row = t->height + (ptrdiff_t)y * t->posts_x;
-        for (int32_t x = x0; x <= x1; x++) {
-            lowest_m = row[x] < lowest_m ? row[x] : lowest_m;
-            highest_m = row[x] > highest_m ? row[x] : highest_m;
-        }
-    }
-    return (HeightRange){ fmaxf(lowest_m, known.lowest_m), fminf(highest_m, known.highest_m) };
 }
 
 /* 1 m; on the map, where a cell shows several metres, 100 m, or the squares would flicker */

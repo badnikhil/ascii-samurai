@@ -93,7 +93,7 @@ void hero_pose_limbs(HeroGait *gait) {
     joint[JOINT_WAIST] = vec3_add(joint[JOINT_PELVIS], vec3_scale(loin, WAIST_TO_PELVIS_M));
     joint[JOINT_NECK] = vec3_add(joint[JOINT_WAIST], vec3_scale(body->chest.up, WAIST_TO_NECK_M));
     joint[JOINT_HEAD] = vec3_add(joint[JOINT_NECK], vec3_scale(body->head.up, NECK_TO_HEAD_M));
-    for (int32_t side = 0; side < SIDES; side++) {
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
         pose_leg(gait, side);
         pose_arm(gait, side);
     }

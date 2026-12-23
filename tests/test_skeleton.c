@@ -70,7 +70,7 @@ TEST(com_moves_by_the_share_of_the_part_that_moves) {
         body.joint[i] = (Vec3){ 4, 5, 6 };
     }
     check_vec(skeleton_com(&body), (Vec3){ 4, 5, 6 });
-    body.joint[joint_of(JOINT_KNEE, RIGHT)].y += 1;
+    body.joint[joint_of(JOINT_KNEE, SIDE_RIGHT)].y += 1;
     check_vec(skeleton_com(&body), (Vec3){ 4, 5 + 0.0696655f, 6 });
 }
 

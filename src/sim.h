@@ -34,6 +34,7 @@
 /*  7 hero body */
 #include "hero_gait.h"
 /*  8 vegetation */
+#include "grass.h"
 #include "ground.h"
 /*  9 precipitation */
 /* 10 water */
@@ -81,8 +82,8 @@ typedef struct { /* how fast the hero goes */
     float walk_mps, run_mps;
 } HeroPace;
 
-/* A Sim owns memory (the terrain's posts): never copy one. No system holds a pointer to another;
- * sim_step hands each what it reads. */
+/* A Sim owns memory (the terrain's posts): never copy one. No system holds a pointer to another but
+ * to the ground grid, by those that keep fields on it; sim_step hands each what it reads. */
 typedef struct Sim {
     uint32_t seed;
     /*  0 terrain */
@@ -105,6 +106,7 @@ typedef struct Sim {
     HeroGait gait; /* her joints; follows the hero entity, zeroed without one */
     /*  8 vegetation */
     GroundGrid ground; /* the 0.25 m grid; ahead of the first system that keeps its fields on it */
+    Grass grass;       /* bare until a scene sows it */
     /*  9 precipitation */
     /* 10 water */
     /* 11 ground */

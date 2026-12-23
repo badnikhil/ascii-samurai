@@ -11,6 +11,7 @@
 
 #define FIGURE_MIN_CELLS 3
 #define GROUND_LINE_COLS 16 /* a stride of the ground line around her feet */
+#define SIGHT_ROUNDS 3 /* more rounds save hardly a row */
 #define TOPDOWN_HERO_ROW 0.5f
 /* Where in a cell of her grid the hero's feet are. Not near an edge, or rounding would move her
  * by a cell now and then; and a third of a cell is a whole number of pixels at every cell size
@@ -33,8 +34,9 @@ static void clear_box(Grid *g, CellRect box);
 static void lay_hero_over_figures(ViewOut *out, CellPos offset);
 static void hide_hero_behind_world(ViewOut *out, CellPos offset);
 static void resolve_row(Grid world, Grid fine, int32_t row);
-static inline bool clear_hidden_fine_cells(Grid fine, CellPos first, float limit_m);
+static inline void clear_hidden_fine_cells(Grid fine, CellPos first, float limit_m);
 static inline void clear_cell(Grid g, int32_t i);
+static HeightRange heights_within(const Terrain *t, WorldRect rect, HeightRange known);
 static CellRect figure_rect(ScreenPos feet, ScreenPos head, float width_cells);
 
 const View *view_of(ViewKind kind) {
@@ -291,42 +293,44 @@ static void hide_hero_behind_world(ViewOut *out, CellPos offset) {
 }
 
 /* PERF: the grids come by value so their plane pointers stay in registers (a Cell store is a
- * byte store, after which a pointer read through Grid * must be reloaded), and a world cell
- * with nothing drawn over it is skipped on four compares: 0.130 ms -> 0.032 ms per frame for the
- * test scene, 0.156 ms -> 0.112 ms with ink in every fine cell. */
+ * byte store, after which a pointer read through Grid * must be reloaded). What most cells need,
+ * nothing, is found out by arithmetic and one branch, whatever mixture of ink and gaps lies over
+ * them: 0.27 -> 0.02 ms on top of a bare picture for a meadow, 0.02 ms more for the bare one. */
 static void resolve_row(Grid world, Grid fine, int32_t row) {
     const float *upper = fine.depth_m + row * FINE_SCALE * fine.cols, *lower = upper + fine.cols;
     for (int32_t col = 0; col < world.cols; col++) {
-        int32_t at = col * FINE_SCALE;
-        if (upper[at] >= DEPTH_FAR_M && upper[at + 1] >= DEPTH_FAR_M && lower[at] >= DEPTH_FAR_M &&
-            lower[at + 1] >= DEPTH_FAR_M) {
+        const int32_t i = col + row * world.cols, at = col * FINE_SCALE;
+        const float limit_m = world.depth_m[i] + DEPTH_EPSILON_M;
+        const float over[] = { upper[at], upper[at + 1], lower[at], lower[at + 1] };
+        int32_t farther = 0, empty = 0;
+        for (int32_t k = 0; k < FINE_SCALE * FINE_SCALE; k++) {
+            farther += over[k] > limit_m;
+            empty += over[k] >= DEPTH_FAR_M;
+        }
+        if (farther > 0) { /* a gap or a hidden cell: they do not cover the world cell */
+            if (farther > empty) {
+                clear_hidden_fine_cells(fine, (CellPos){ at, row * FINE_SCALE }, limit_m);
+            }
             continue;
         }
-        int32_t i = col + row * world.cols;
-        CellPos first = { col * FINE_SCALE, row * FINE_SCALE };
-        bool covered = clear_hidden_fine_cells(fine, first, world.depth_m[i] + DEPTH_EPSILON_M);
-        if (covered && world.cells[i].glyph != GLYPH_NONE) {
+        const uint8_t glyph = world.cells[i].glyph;
+        /* a fill is no ink but what shows between the strokes of the figures in front of it */
+        if (glyph != GLYPH_NONE && glyph != GLYPH_FILL) {
             clear_cell(world, i);
         }
     }
 }
 
-/* the FINE_SCALE x FINE_SCALE fine cells over one world cell; true when none of them is empty
- * or was hidden, so together they cover the world cell */
-static inline bool clear_hidden_fine_cells(Grid fine, CellPos first, float limit_m) {
-    bool covered = true;
+/* of the FINE_SCALE x FINE_SCALE fine cells over one world cell */
+static inline void clear_hidden_fine_cells(Grid fine, CellPos first, float limit_m) {
     for (int32_t row = first.row; row < first.row + FINE_SCALE; row++) {
         int32_t row_start = first.col + row * fine.cols;
         for (int32_t i = row_start; i < row_start + FINE_SCALE; i++) {
-            if (fine.depth_m[i] > limit_m) {
-                covered = false;
-                if (fine.cells[i].glyph != GLYPH_NONE) {
-                    clear_cell(fine, i);
-                }
+            if (fine.depth_m[i] > limit_m && fine.cells[i].glyph != GLYPH_NONE) {
+                clear_cell(fine, i);
             }
         }
     }
-    return covered;
 }
 
 static inline void clear_cell(Grid g, int32_t i) {
@@ -345,6 +349,40 @@ WorldRect view_world_rect(const ViewFrame *f, float z_min_m, float z_max_m) {
         r.y1 = fminf(r.y1, f->origin.y + top_rows / f->row_per_y_m);
     }
     return r;
+}
+
+/* A height range says which posts can be on the picture, and those posts have a narrower range, so
+ * a few rounds close in on it. PERF: without it the ridge costs every frame its height in extra
+ * rows, wherever she stands. */
+HeightRange view_heights_in_sight(const Terrain *t, const ViewFrame *f, float standing_m) {
+    HeightRange range = { fmaxf(t->min_height_m, t->sea_level_m),
+                          fmaxf(t->max_height_m, t->sea_level_m) };
+    for (int32_t round = 0; round < SIGHT_ROUNDS; round++) {
+        range = heights_within(t, view_world_rect(f, range.lowest_m, range.highest_m + standing_m),
+                               range);
+    }
+    return range;
+}
+
+/* of the posts in and around `rect`; `known` holds for all of them already */
+static HeightRange heights_within(const Terrain *t, WorldRect rect, HeightRange known) {
+    /* one post more on every side, for the samples between posts */
+    int32_t x0 = (int32_t)terrain_clamp(rect.x0 - 1, t->last_x_m);
+    int32_t y0 = (int32_t)terrain_clamp(rect.y0 - 1, t->last_y_m);
+    int32_t x1 = (int32_t)terrain_clamp(rect.x1 + 1, t->last_x_m) + 1;
+    int32_t y1 = (int32_t)terrain_clamp(rect.y1 + 1, t->last_y_m) + 1;
+    if (x0 == 0 && y0 == 0 && x1 == t->posts_x - 1 && y1 == t->posts_y - 1) {
+        return known; /* the map: a look at a million posts would cost more than it saves */
+    }
+    float lowest_m = known.highest_m, highest_m = known.lowest_m;
+    for (int32_t y = y0; y <= y1; y++) {
+        const float *row = t->height + (ptrdiff_t)y * t->posts_x;
+        for (int32_t x = x0; x <= x1; x++) {
+            lowest_m = row[x] < lowest_m ? row[x] : lowest_m;
+            highest_m = row[x] > highest_m ? row[x] : highest_m;
+        }
+    }
+    return (HeightRange){ fmaxf(lowest_m, known.lowest_m), fminf(highest_m, known.highest_m) };
 }
 
 Vec3 camera_at(const Camera *c, float alpha) {

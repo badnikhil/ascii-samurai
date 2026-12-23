@@ -54,10 +54,10 @@ Vec3 limb_middle_joint(Vec3 root, Vec3 end, LimbLengths bones, Vec3 pole) {
 Vec3 skeleton_com(const Skeleton *s) {
     Vec3 sum = { 0 };
     for (int32_t i = 0; i < TRUNK_SEGMENTS; i++) {
-        sum = vec3_add(sum, segment_moment(s, TRUNK_AND_HEAD[i], LEFT));
+        sum = vec3_add(sum, segment_moment(s, TRUNK_AND_HEAD[i], SIDE_LEFT));
     }
     for (int32_t i = 0; i < LIMB_SEGMENTS; i++) {
-        for (int32_t side = 0; side < SIDES; side++) {
+        for (int32_t side = 0; side < SIDE_COUNT; side++) {
             sum = vec3_add(sum, segment_moment(s, LIMBS[i], side));
         }
     }

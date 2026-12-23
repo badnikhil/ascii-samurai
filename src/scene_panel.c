@@ -9,12 +9,10 @@
 
 #define PLACE_1_F_KEY 5 /* ACT_DEBUG_PLACE_1 is on F5 */
 #define KEY_GAP "   "
-#define GROUND_LINE_CHARS 64
 #define WIND_LINE_CHARS 160
 
 static const char DEBUG_KEYS_TEXT[] =
     "P pause   . one step   , slow motion   [ ] hour   - = day   T time x1 / x60 / x600";
-static const Rgb GROUND_LINE_COLOUR = { 225, 228, 236 };
 
 static float height_deg(Vec3 direction);
 
@@ -59,21 +57,6 @@ void scene_panel_keys(const SceneDef *def, HudInfo *info) {
                              1 + i, def->key_names[i]);
         }
     }
-}
-
-void scene_panel_ground_lines(const Scene *s, Grid *hud) {
-    char line[GROUND_LINE_CHARS];
-    const int32_t row = hud_panel_end_row(hud) + 1;
-    const GroundRect active = s->sim.ground.active;
-    const GroundDebug *debug = &s->ground_debug;
-    snprintf(
-        line, sizeof line, "ground active x %.0f..%.0f y %.0f..%.0f m",
-        (double)((float)active.ix0 * GROUND_CELL_M), (double)((float)active.ix1 * GROUND_CELL_M),
-        (double)((float)active.iy0 * GROUND_CELL_M), (double)((float)active.iy1 * GROUND_CELL_M));
-    grid_text(hud, (CellPos){ 1, row }, line, GROUND_LINE_COLOUR);
-    snprintf(line, sizeof line, "tiles woken %d  last slept %.1f game minutes", debug->wake_count,
-             (double)debug->last_slept_s / 60);
-    grid_text(hud, (CellPos){ 1, row + 1 }, line, GROUND_LINE_COLOUR);
 }
 
 void scene_panel_wind_line(const Scene *s, Grid *hud) {

@@ -114,7 +114,7 @@ static ViewFrame draw_wind_over(Picture *picture, ViewKind kind, const Sim *sim,
     const float ground_m = terrain_height(&sim->terrain, 20, 20);
     const Vec3 look_at = { 20, 20, ground_m };
     Camera camera = { look_at, look_at, CPM };
-    ViewScene scene = { sim, &camera, 1.0f, look_at, NULL, 0 };
+    ViewScene scene = { sim, &camera, 1.0f, look_at, 0 };
     ViewOut *out = &picture->out;
     ViewFrame frame = view_frame_make(kind, &scene, &out->world);
     wind_init(&picture->wind, SEED, (Vec2){ 20, 20 }, 0);

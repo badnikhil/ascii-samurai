@@ -63,7 +63,7 @@ TEST_F(Portrait, she_stands_on_the_ground_line_of_the_side_view) {
 TEST_F(Portrait, the_near_arm_is_in_front_of_the_body) {
     draw_her(fixture, VIEW_SIDE, (Vec3){ 60, 50, 0 }, 0);
     const Grid *grid = &fixture->out.hero;
-    const float arm = depth_at(grid, cell_of_joint(fixture, joint_of(JOINT_ELBOW, RIGHT)));
+    const float arm = depth_at(grid, cell_of_joint(fixture, joint_of(JOINT_ELBOW, SIDE_RIGHT)));
     const float neck = depth_at(grid, cell_of_joint(fixture, JOINT_NECK));
     const float head = depth_at(grid, cell_of_joint(fixture, JOINT_HEAD));
     CHECK(arm < neck && arm < head);

@@ -93,7 +93,7 @@ static void time_arrows(Bench *bench, ViewKind kind) {
     const Vec3 look_at = { CENTRE_M.x, CENTRE_M.y, 0 };
     const Sim *sim = level_ground();
     Camera camera = { look_at, look_at, SCREEN_CPM };
-    ViewScene scene = { sim, &camera, 1.0f, look_at, NULL, 0 };
+    ViewScene scene = { sim, &camera, 1.0f, look_at, 0 };
     ViewOut out;
     WindField *wind = new_gale();
     if (view_out_init(&out, SCREEN_COLS, SCREEN_ROWS)) {

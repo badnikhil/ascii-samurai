@@ -16,7 +16,6 @@
 #include "world.h"
 
 struct Sim; /* not its header: a system's header, which sim.h includes, includes this one */
-struct GroundDebug;
 
 #define FINE_SCALE 2  /* the figure grid is this many times finer than the world grid */
 #define HEIGHT_ROWS 5 /* scratch of the top-down ground pass: 3 sample rows, 2 rows of posts */
@@ -45,9 +44,8 @@ typedef struct {
 typedef struct { /* what a view sees for one display frame */
     const struct Sim *sim;
     const Camera *camera;
-    float alpha; /* 0..1 between the previous and the current sim step */
-    Vec3 focus;  /* the point the picture is about (the hero), already interpolated */
-    const struct GroundDebug *ground_debug; /* NULL = the ground debug layer is off */
+    float alpha;           /* 0..1 between the previous and the current sim step */
+    Vec3 focus;            /* the point the picture is about (the hero), already interpolated */
     uint32_t debug_layers; /* DEBUG_LAYER_* bits: what else is drawn besides the world itself */
 } ViewScene;
 
@@ -170,6 +168,13 @@ void view_resolve_occlusion(ViewOut *out);
  * show: iterate this, not the whole world. It is not clipped to the map: clip it to your own
  * grid, and widen it by the reach of things that lean or spread in from outside */
 WorldRect view_world_rect(const ViewFrame *frame, float z_min_m, float z_max_m);
+
+typedef struct {
+    float lowest_m, highest_m;
+} HeightRange;
+/* The lowest and the highest surface, water counting as its surface, on which something up to
+ * standing_m tall can reach into the picture; with 0 the surface itself. */
+HeightRange view_heights_in_sight(const Terrain *t, const ViewFrame *frame, float standing_m);
 
 Vec3 camera_at(const Camera *c, float alpha);
 Vec3 entity_at(const Entity *e, float alpha);

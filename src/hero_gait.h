@@ -36,7 +36,7 @@ typedef struct {
 
 typedef struct {
     Skeleton body;
-    Foot foot[SIDES];
+    Foot foot[SIDE_COUNT];
     float phase;       /* 0..1 through the stride: the left heel strikes at 0, the right at 0.5 */
     float heading_rad; /* which way she faces */
     float facing_rad;  /* which way she means to go: the head turns there first */

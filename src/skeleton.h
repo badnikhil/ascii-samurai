@@ -19,7 +19,6 @@
 #define FOREARM_M (0.146f * STATURE_M)
 #define HAND_M (0.108f * STATURE_M)
 #define SHOULDER_HEIGHT_M (0.818f * STATURE_M)
-#define FOOT_M (0.152f * STATURE_M)
 /* Between the joints, not the outlines: a woman's femoral head lies 88 mm from the midline. */
 #define HALF_HIPS_M 0.088f
 #define HALF_SHOULDERS_M 0.150f
@@ -31,24 +30,23 @@
 #define WAIST_TO_NECK_M 0.275f
 #define NECK_TO_HEAD_M 0.135f /* to the middle of the skull */
 
-#define SIDES 2
-typedef enum { LEFT, RIGHT } Side;
+typedef enum { SIDE_LEFT, SIDE_RIGHT, SIDE_COUNT } Side;
 
 typedef enum {
     JOINT_PELVIS, /* midway between the hip joints */
     JOINT_WAIST,  /* the lowest ribs, where the trunk turns against the pelvis */
     JOINT_NECK,
     JOINT_HEAD, /* the middle of the skull */
-    /* pairs, the left one first: joint_of(JOINT_KNEE, RIGHT) */
+    /* pairs, the left one first: joint_of(JOINT_KNEE, SIDE_RIGHT) */
     JOINT_SHOULDER,
-    JOINT_ELBOW = JOINT_SHOULDER + SIDES,
-    JOINT_WRIST = JOINT_ELBOW + SIDES,
-    JOINT_HAND = JOINT_WRIST + SIDES, /* the finger tips */
-    JOINT_HIP = JOINT_HAND + SIDES,
-    JOINT_KNEE = JOINT_HIP + SIDES,
-    JOINT_ANKLE = JOINT_KNEE + SIDES,
-    JOINT_BALL = JOINT_ANKLE + SIDES, /* of the foot, on its sole: the toes bend here */
-    JOINT_COUNT = JOINT_BALL + SIDES
+    JOINT_ELBOW = JOINT_SHOULDER + SIDE_COUNT,
+    JOINT_WRIST = JOINT_ELBOW + SIDE_COUNT,
+    JOINT_HAND = JOINT_WRIST + SIDE_COUNT, /* the finger tips */
+    JOINT_HIP = JOINT_HAND + SIDE_COUNT,
+    JOINT_KNEE = JOINT_HIP + SIDE_COUNT,
+    JOINT_ANKLE = JOINT_KNEE + SIDE_COUNT,
+    JOINT_BALL = JOINT_ANKLE + SIDE_COUNT, /* of the foot, on its sole: the toes bend here */
+    JOINT_COUNT = JOINT_BALL + SIDE_COUNT
 } Joint;
 
 typedef struct { /* unit vectors at right angles */
@@ -70,7 +68,7 @@ static inline Joint joint_of(Joint left_one, int32_t side) {
 
 /* +1 for the left, -1 for the right: which way along BodyAxes.left */
 static inline float side_sign(int32_t side) {
-    return side == LEFT ? 1.0f : -1.0f;
+    return side == SIDE_LEFT ? 1.0f : -1.0f;
 }
 
 static inline Vec3 skeleton_joint_at(const Skeleton *s, Joint joint, float alpha) {
