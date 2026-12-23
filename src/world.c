@@ -105,8 +105,9 @@ void entity_step(Entity *e, const EntitySurroundings *around, float dt_s) {
 }
 
 /* Around what stands there and back out of water that is too deep, in turn until neither moves her:
- * so she slides along both. Where that leads nowhere, off the map, or under a roof that is too low,
- * she stays where she was. */
+ * so she slides along both. Both push her straight off the edge, so the way can come out longer
+ * than she walks; then she goes only as much of it as she walks, and the next step does the rest.
+ * Off the map, in something else, or under a roof that is too low, she stays where she was. */
 static void entity_move_sideways(Entity *e, const EntitySurroundings *around, float dt_s) {
     const Terrain *t = around->terrain;
     limit_to_a_radius(e, dt_s);
@@ -119,13 +120,20 @@ static void entity_move_sideways(Entity *e, const EntitySurroundings *around, fl
         goes_back = entity_wade_back(e, t);
         went_back = went_back || goes_back;
     }
-    const Vec2 way = { e->pos.x - e->prev.x, e->pos.y - e->prev.y };
-    if (went_back) {
+    Vec2 way = { e->pos.x - e->prev.x, e->pos.y - e->prev.y };
+    const float way_m = vec2_len(way);
+    const bool is_too_long =
+        way_m > walks_m * (1 + WAY_SLACK) + TOUCHING_M && !is_inside_something(e, around);
+    if (is_too_long) {
+        way = vec2_scale(way, walks_m / way_m);
+        e->pos.x = e->prev.x + way.x;
+        e->pos.y = e->prev.y + way.y;
+    }
+    if (went_back || is_too_long) {
         e->vel.x = way.x / dt_s;
         e->vel.y = way.y / dt_s;
     }
-    bool goes_too_far = vec2_len(way) > walks_m * (1 + WAY_SLACK) + TOUCHING_M;
-    if (!has_room(e, around) || (goes_too_far && !is_inside_something(e, around))) {
+    if (!has_room(e, around)) {
         e->pos.x = e->prev.x;
         e->pos.y = e->prev.y;
         e->vel.x = e->vel.y = 0;

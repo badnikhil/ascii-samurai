@@ -15,7 +15,7 @@
 #define GL_MINOR_FALLBACK 3
 #define SWAP_VSYNC 1
 #define SWAP_IMMEDIATE 0
-#define NS_PER_S 1e-9
+#define S_PER_NS 1e-9
 #define PAD_AXIS_FULL 32767.0f
 #define DISPLAY_HZ_FALLBACK 60
 #define PRIME_OFFLOAD_VAR "__NV_PRIME_RENDER_OFFLOAD"
@@ -208,7 +208,7 @@ void platform_close(void) {
 double platform_seconds(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (double)ts.tv_sec + (double)ts.tv_nsec * NS_PER_S;
+    return (double)ts.tv_sec + (double)ts.tv_nsec * S_PER_NS;
 }
 
 /* a hidden window is exactly the framebuffer size; a shown one fits the usable

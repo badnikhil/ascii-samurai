@@ -10,10 +10,10 @@ in SI world space (x east, y north, z up, metres, 60 Hz fixed step, seeded). Two
 state: an oblique top-down view and a side view, switched at runtime. One OpenGL 4.3 core pass stamps the
 glyphs from pre-baked 1-bit DejaVu Sans Mono Bold atlases; the CPU never writes pixels in the window path.
 
-The simulation has one root (`src/sim.c`): it owns the state of every system (clock, terrain, bodies) and
-steps them in one fixed order. Physics always integrates real seconds; the calendar runs 60 times faster
-(one game day in 24 real minutes) from 06:00 on the summer solstice through all four seasons. The sim knows
-no view, so its state hash is the same in both views and at every zoom.
+The simulation has one root (`src/sim.c`): it owns the state of every system (clock, terrain, wind, grass,
+bodies, what is solid, stars) and steps them in one fixed order. Physics always integrates real seconds; the
+calendar runs 60 times faster (one game day in 24 real minutes) from 06:00 on the summer solstice through all
+four seasons. The sim knows no view, so its state hash is the same in both views and at every zoom.
 
 ## Build and run
 
@@ -129,7 +129,7 @@ has ramps of 10, 20, 30 and 40 degrees (F5 to F8), and key 1 throws a stone at h
 ## The island
 
 The game starts in the scene `island`: one main island about 1 km across, with a few islets she cannot reach, made
-from the seed at the start in about half a second. The same seed gives the same island to the last bit; `--seed N`
+from the seed at the start in about a second, grass included. The same seed gives the same island to the last bit; `--seed N`
 or `seed=N` in `settings.cfg` gives another one. A ridge about 50 m high (38 to 58 m, depending on the seed) runs from
 west to east, rivers have cut valleys down to the sea on both sides, and in the south a plain opens on a bay: she
 starts there. She wades into the sea up to her chest and slides along deeper water. The map (M) draws the larger
@@ -137,6 +137,13 @@ streams in light blue. `--scene flat` and `--scene core` are small level grounds
 
 `src/terrain_island.c` lays out the coast and the ridge, `src/terrain_erosion.c` cuts the valleys, fills the pits
 and limits the slopes, and `src/terrain.h` answers height, slope, normal and how much land drains through a point.
+
+## Grass, wind and solid things
+
+Grass grows on plains and gentle slopes, not on beaches or rock (`src/grass.h`); a field of gusts drifts over the land
+(`src/wind.h`). Posts, walls and rocks are colliders (`src/colliders.h`): she walks around them, and stones bounce off
+them, off her and off each other, and pile up (`src/bodies.h`). `--scene meadow`, `--scene windtunnel` and
+`--scene pins` show one each; with `--debug` their keys 1 to 4 do something, and F1 hides the panel.
 
 ## Pause menu
 

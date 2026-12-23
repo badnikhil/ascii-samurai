@@ -277,6 +277,20 @@ TEST_F(Game, hour_keys_bring_the_night_with_eyes_used_to_it) {
     CHECK_REL(rgbf_luminance(there.light), rgbf_luminance(wanted.light), 0.02);
 }
 
+/* the same for a scene's own keys: to midnight, and back to dusk without a flash */
+TEST(scene_keys_that_choose_an_hour_take_the_eyes_along) {
+    Game game = { 0 };
+    if (CHECK(game_open(&game, scene_find("sky"), true))) {
+        const Key keys[] = { KEY_2, KEY_1 };
+        for (int32_t i = 0; i < 2; i++) {
+            tap(&game, keys[i]);
+            const float used_to = eye_used_to(sim_sky(&game.scene.sim)).adapted_ln_lux;
+            CHECK_NEAR(game.scene.eye.adapted_ln_lux, used_to, 0.05);
+        }
+    }
+    game_teardown(&game);
+}
+
 TEST(scene_keys_reach_the_scene_and_an_unnamed_one_does_nothing) {
     Game game = { 0 };
     if (CHECK(game_open(&game, &TWO_KEY_SCENE, true))) {
