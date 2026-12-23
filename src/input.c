@@ -250,6 +250,7 @@ void input_tap(InputState *state, Action action) {
 
 /* edges alternate, so an even count is whole taps and an odd one is taps plus one change */
 void input_forget_presses(InputState *state) {
+    state->wheel = 0;
     for (int32_t action = 0; action < ACT_COUNT; action++) {
         bool changed = state->pending_edges[action] & 1;
         bool pressed = changed && !state->step_held[action];
