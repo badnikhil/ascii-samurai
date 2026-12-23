@@ -49,7 +49,7 @@ screen, and S is towards you.
 | C | left shoulder | crouch while held (no use yet) | `crouch` |
 | X | left stick click | sit (no use yet) | `sit` |
 | V | Back | switch view: top-down / side | `view` |
-| Z | right stick click | zoom, cycling 16 (default, 20 m across) -> 8 (wide, 40 m) -> 32 (close) -> 16 cells per metre | `zoom` |
+| Z | right stick click | zoom, cycling the zoom from the settings (20 m across by default) -> twice as wide -> twice as close -> back | `zoom` |
 | F1 | | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) with the ground grid layer | `debug_hud` |
 | F11 | | toggle fullscreen | `fullscreen` |
 | Esc | Start | pause menu | `pause` |

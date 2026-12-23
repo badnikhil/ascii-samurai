@@ -690,7 +690,8 @@ static void step_value(const SettingRow *row, const void *field, int32_t directi
     }
 }
 
-/* The next multiple of the row's menu step on that side of `value`, kept inside the range. */
+/* The next multiple of the row's menu step on that side of `value`, kept inside the range. From
+ * outside it (Z zooms past both ends) a press never moves the other way. */
 static double stepped_number(const SettingRow *row, double value, int32_t direction) {
     double step = row->menu_step;
     if (step <= 0) {
@@ -698,7 +699,8 @@ static double stepped_number(const SettingRow *row, double value, int32_t direct
     }
     double next =
         direction < 0 ? ceil(value / step) * step - step : floor(value / step) * step + step;
-    return fmin(fmax(next, row->min), row->max);
+    double kept = fmin(fmax(next, row->min), row->max);
+    return (kept > value) == (direction > 0) ? kept : value;
 }
 
 static int32_t word_count(const char *words) {
