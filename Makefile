@@ -34,6 +34,7 @@ test: game game-debug
 	nice -n 19 ./game --headless --test
 	nice -n 19 ./game-debug --headless --test
 	nice -n 19 ./game-debug --headless --frames 120
+	nice -n 19 sh tools/replay_check.sh ./game-debug
 
 bench: game
 	$(NVIDIA) nice -n 19 ./game --headless --bench
