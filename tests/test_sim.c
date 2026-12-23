@@ -383,6 +383,8 @@ TEST_F(SmallSims, sim_hash_sees_a_change_in_every_part) {
     sim->terrain.height[0] += 1.0f;
     terrain_update_height_bounds(&sim->terrain);
     CHECK(hash_moved(sim, &hash));
+    sim->biomes.hash++;
+    CHECK(hash_moved(sim, &hash));
     /*  1 clock and calendar */
     sim->clock.day_s += 1.0;
     CHECK(hash_moved(sim, &hash));

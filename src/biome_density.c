@@ -41,7 +41,7 @@ const BiomeDensity BIOME_DENSITY[BIOME_COUNT] = {
     },
     [BIOME_PATH] = { 0 },
     [BIOME_VILLAGE] = {
-        .grass_growth = 0.6f,
+        .grass_growth = 0.8f,
         .grass_taller = -0.2f, /* kept short */
         .trees_per_m2 = 0.0015f,
         .flowers_per_m2 = 0.5f,

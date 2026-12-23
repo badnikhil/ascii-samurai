@@ -22,8 +22,8 @@ static const char DEBUG_KEYS_TEXT[] =
 static const Rgb LEGEND_TEXT = { 235, 228, 208 };
 static const Rgb PLACE_NUMBER = { 255, 255, 255 };
 static const Biome LEGEND[] = { BIOME_MEADOW, BIOME_FOREST, BIOME_BAMBOO, BIOME_WETLAND,
-                                BIOME_BEACH,  BIOME_ROCK,   BIOME_RIVER,  BIOME_POND,
-                                BIOME_PATH,   BIOME_VILLAGE };
+                                BIOME_BEACH,  BIOME_ROCK,   BIOME_RIVER,  BIOME_BROOK,
+                                BIOME_POND,   BIOME_PATH,   BIOME_VILLAGE };
 enum { LEGEND_BIOMES = sizeof LEGEND / sizeof LEGEND[0] };
 
 static const char *heading_name(Vec2 toward);
