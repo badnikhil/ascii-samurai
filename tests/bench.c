@@ -15,6 +15,9 @@
 #define HUD_BUDGET_DRAW_MS 0.05
 #define HUD_COLS 160
 #define HUD_ROWS 45
+#define US_PER_S 1e6
+#define SIM_STEP_BUDGET_US 5.0
+#define SIM_BATCH_STEPS 1000 /* one step is shorter than the clock's resolution: time a batch */
 
 typedef struct {
     double mean, worst;
@@ -25,6 +28,7 @@ static Timing timing_of(const double *ms, int32_t n);
 static double bench_cpu(const Settings *st, ViewOut *out);
 static void bench_gpu(const Settings *st, ViewOut *out);
 static void bench_hud(void);
+static void bench_sim(uint32_t seed);
 static bool open_offscreen(const Settings *st, const ViewOut *out, Atlas *world, Atlas *fine);
 static void fill_every_cell(Grid *g);
 
@@ -39,6 +43,7 @@ int bench_run(const Settings *st) {
            out.fine.cols - FINE_SCALE, out.fine.rows - FINE_SCALE, BENCH_FRAMES,
            BENCH_WARMUP_FRAMES);
     double total_ms = bench_cpu(st, &out);
+    bench_sim(st->seed);
     bench_hud();
     bench_gpu(st, &out);
     printf("  total cpu sim + draw (default view)  %.3f ms  (budget %.1f ms)\n", total_ms,
@@ -98,6 +103,37 @@ static double bench_cpu(const Settings *st, ViewOut *out) {
     }
     scene_shutdown(&s);
     return total;
+}
+
+/* the sim root by itself: flat ground, no bodies, idle input; and one sim_hash of that state */
+static void bench_sim(uint32_t seed) {
+    Sim sim;
+    if (!sim_init(&sim, seed)) {
+        puts("  sim: skipped (init failed)");
+        return;
+    }
+    Input idle = { 0 };
+    double step_us[BENCH_FRAMES], hash_us[BENCH_FRAMES];
+    uint32_t hash = 0;
+    for (int32_t f = -BENCH_WARMUP_FRAMES; f < BENCH_FRAMES; f++) {
+        double t0 = platform_seconds();
+        for (int32_t i = 0; i < SIM_BATCH_STEPS; i++) {
+            sim_step(&sim, &idle);
+        }
+        double t1 = platform_seconds();
+        hash = sim_hash(&sim);
+        double t2 = platform_seconds();
+        if (f >= 0) {
+            step_us[f] = (t1 - t0) * US_PER_S / SIM_BATCH_STEPS;
+            hash_us[f] = (t2 - t1) * US_PER_S;
+        }
+    }
+    Timing step = timing_of(step_us, BENCH_FRAMES), hashing = timing_of(hash_us, BENCH_FRAMES);
+    printf("  cpu  sim_step (empty world) mean %.3f  worst %.3f us  (budget %.0f us; mean of %d)\n",
+           step.mean, step.worst, SIM_STEP_BUDGET_US, SIM_BATCH_STEPS);
+    printf("  cpu  sim_hash (%dx%d posts) mean %.1f  worst %.1f us  (off the frame; hash %08x)\n",
+           sim.terrain.posts_x, sim.terrain.posts_y, hashing.mean, hashing.worst, hash);
+    sim_shutdown(&sim);
 }
 
 static void bench_gpu(const Settings *st, ViewOut *out) {
