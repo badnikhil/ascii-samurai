@@ -13,100 +13,41 @@
 #include "grid.h"
 #include "vec.h"
 
-/* named for the key's position on a US keyboard, so WASD stays put on any layout */
+/* Every Key and its settings.cfg name, written once: KEY(SPACE, "space") gives KEY_SPACE here
+ * and its row of the name table in input.c. A key is named for its position on a US keyboard, so
+ * WASD stays put on any layout. */
+/* clang-format off */
+#define INPUT_KEYS(KEY) \
+    KEY(A, "a") KEY(B, "b") KEY(C, "c") KEY(D, "d") KEY(E, "e") KEY(F, "f") KEY(G, "g") \
+    KEY(H, "h") KEY(I, "i") KEY(J, "j") KEY(K, "k") KEY(L, "l") KEY(M, "m") KEY(N, "n") \
+    KEY(O, "o") KEY(P, "p") KEY(Q, "q") KEY(R, "r") KEY(S, "s") KEY(T, "t") KEY(U, "u") \
+    KEY(V, "v") KEY(W, "w") KEY(X, "x") KEY(Y, "y") KEY(Z, "z") \
+    KEY(0, "0") KEY(1, "1") KEY(2, "2") KEY(3, "3") KEY(4, "4") KEY(5, "5") KEY(6, "6") \
+    KEY(7, "7") KEY(8, "8") KEY(9, "9") \
+    KEY(F1, "f1") KEY(F2, "f2") KEY(F3, "f3") KEY(F4, "f4") KEY(F5, "f5") KEY(F6, "f6") \
+    KEY(F7, "f7") KEY(F8, "f8") KEY(F9, "f9") KEY(F10, "f10") KEY(F11, "f11") KEY(F12, "f12") \
+    KEY(SPACE, "space") KEY(TAB, "tab") KEY(ESCAPE, "escape") KEY(ENTER, "enter") \
+    KEY(BACKSPACE, "backspace") KEY(LSHIFT, "lshift") KEY(RSHIFT, "rshift") KEY(LCTRL, "lctrl") \
+    KEY(RCTRL, "rctrl") KEY(LALT, "lalt") KEY(RALT, "ralt") KEY(UP, "up") KEY(DOWN, "down") \
+    KEY(LEFT, "left") KEY(RIGHT, "right") KEY(COMMA, "comma") KEY(PERIOD, "period") \
+    KEY(SLASH, "slash") KEY(SEMICOLON, "semicolon") KEY(QUOTE, "quote") \
+    KEY(LBRACKET, "lbracket") KEY(RBRACKET, "rbracket") KEY(MINUS, "minus") \
+    KEY(EQUALS, "equals") KEY(BACKSLASH, "backslash") KEY(GRAVE, "grave") \
+    /* gamepad buttons from here on, Xbox naming; the analogue triggers read as buttons */ \
+    KEY(PAD_A, "pad_a") KEY(PAD_B, "pad_b") KEY(PAD_X, "pad_x") KEY(PAD_Y, "pad_y") \
+    KEY(PAD_BACK, "pad_back") KEY(PAD_START, "pad_start") KEY(PAD_LSTICK, "pad_lstick") \
+    KEY(PAD_RSTICK, "pad_rstick") KEY(PAD_LSHOULDER, "pad_lshoulder") \
+    KEY(PAD_RSHOULDER, "pad_rshoulder") KEY(PAD_UP, "pad_up") KEY(PAD_DOWN, "pad_down") \
+    KEY(PAD_LEFT, "pad_left") KEY(PAD_RIGHT, "pad_right") KEY(PAD_LTRIGGER, "pad_ltrigger") \
+    KEY(PAD_RTRIGGER, "pad_rtrigger")
+/* clang-format on */
+
 typedef enum {
     KEY_NONE,
-    KEY_A,
-    KEY_B,
-    KEY_C,
-    KEY_D,
-    KEY_E,
-    KEY_F,
-    KEY_G,
-    KEY_H,
-    KEY_I,
-    KEY_J,
-    KEY_K,
-    KEY_L,
-    KEY_M,
-    KEY_N,
-    KEY_O,
-    KEY_P,
-    KEY_Q,
-    KEY_R,
-    KEY_S,
-    KEY_T,
-    KEY_U,
-    KEY_V,
-    KEY_W,
-    KEY_X,
-    KEY_Y,
-    KEY_Z,
-    KEY_0,
-    KEY_1,
-    KEY_2,
-    KEY_3,
-    KEY_4,
-    KEY_5,
-    KEY_6,
-    KEY_7,
-    KEY_8,
-    KEY_9,
-    KEY_F1,
-    KEY_F2,
-    KEY_F3,
-    KEY_F4,
-    KEY_F5,
-    KEY_F6,
-    KEY_F7,
-    KEY_F8,
-    KEY_F9,
-    KEY_F10,
-    KEY_F11,
-    KEY_F12,
-    KEY_SPACE,
-    KEY_TAB,
-    KEY_ESCAPE,
-    KEY_ENTER,
-    KEY_BACKSPACE,
-    KEY_LSHIFT,
-    KEY_RSHIFT,
-    KEY_LCTRL,
-    KEY_RCTRL,
-    KEY_LALT,
-    KEY_RALT,
-    KEY_UP,
-    KEY_DOWN,
-    KEY_LEFT,
-    KEY_RIGHT,
-    KEY_COMMA,
-    KEY_PERIOD,
-    KEY_SLASH,
-    KEY_SEMICOLON,
-    KEY_QUOTE,
-    KEY_LBRACKET,
-    KEY_RBRACKET,
-    KEY_MINUS,
-    KEY_EQUALS,
-    KEY_BACKSLASH,
-    KEY_GRAVE,
-    KEY_PAD_A, /* gamepad buttons from here to KEY_COUNT, Xbox naming */
-    KEY_PAD_B,
-    KEY_PAD_X,
-    KEY_PAD_Y,
-    KEY_PAD_BACK,
-    KEY_PAD_START,
-    KEY_PAD_LSTICK,
-    KEY_PAD_RSTICK,
-    KEY_PAD_LSHOULDER,
-    KEY_PAD_RSHOULDER,
-    KEY_PAD_UP,
-    KEY_PAD_DOWN,
-    KEY_PAD_LEFT,
-    KEY_PAD_RIGHT,
-    KEY_PAD_LTRIGGER, /* the analogue triggers, read as buttons */
-    KEY_PAD_RTRIGGER,
-    KEY_COUNT
+#define KEY(id, name) KEY_##id,
+    INPUT_KEYS(KEY)
+#undef KEY
+        KEY_COUNT
 } Key;
 
 /* the same world axes in both views: east and north, whichever way the camera looks */
@@ -129,24 +70,6 @@ typedef enum {
     ACT_FULLSCREEN,
     ACT_QUIT,
     ACT_DEBUG_HUD,
-    ACT_DEBUG_PAUSE,
-    ACT_DEBUG_STEP,
-    ACT_DEBUG_HOUR_BACK,
-    ACT_DEBUG_HOUR_FORWARD,
-    ACT_DEBUG_TIME_SCALE,
-    ACT_DEBUG_TELEPORT_1,
-    ACT_DEBUG_TELEPORT_2,
-    ACT_DEBUG_TELEPORT_3,
-    ACT_DEBUG_TELEPORT_4,
-    ACT_DEBUG_LAYER_1,
-    ACT_DEBUG_LAYER_2,
-    ACT_DEBUG_LAYER_3,
-    ACT_DEBUG_LAYER_4,
-    ACT_DEBUG_LAYER_5,
-    ACT_DEBUG_LAYER_6,
-    ACT_DEBUG_LAYER_7,
-    ACT_DEBUG_LAYER_8,
-    ACT_DEBUG_LAYER_9,
     ACT_COUNT /* also "no action": a key bound to nothing, an unknown name */
 } Action;
 
@@ -186,8 +109,6 @@ bool input_config_owns(const char *key);
  * False when it is not understood: a bad value puts that action (or the dead zone) back to
  * its default, an unknown key changes nothing. */
 MUST_CHECK bool input_config_parse(InputConfig *config, const char *key, const char *value);
-/* the value input_config_parse reads back, e.g. "w,up,pad_up"; cut short if `out` is small */
-void input_config_format_keys(const InputConfig *config, Action action, char *out, size_t out_size);
 const char *input_action_name(Action action);
 Action input_action_from_name(const char *name); /* ACT_COUNT when unknown */
 

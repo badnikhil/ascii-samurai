@@ -49,9 +49,7 @@ screen, and S is towards you.
 | F11 | | toggle fullscreen | `fullscreen` |
 | Esc | | quit | `quit` |
 
-A tap acts once and a held key does not repeat, at any display rate. The debug keys reserved for later
-(`debug_pause` P, `debug_step` period, `debug_hour_back` / `debug_hour_forward` the square brackets,
-`debug_time_scale` T, `debug_teleport_1`..`4` F5..F8, `debug_layer_1`..`9` the digits) do nothing yet.
+A tap acts once and a held key does not repeat, at any display rate.
 
 To rebind, add `key_<name>=<key>[,<key>...]` lines to `settings.cfg`, for example `key_jump=j,pad_a`. The
 listed keys replace the action's keys, a key taken from another action leaves that action without it,

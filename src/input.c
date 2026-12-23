@@ -45,117 +45,12 @@ static const ActionRow ACTIONS[ACT_COUNT] = {
     [ACT_FULLSCREEN] = { "fullscreen", { KEY_F11 } },
     [ACT_QUIT] = { "quit", { KEY_ESCAPE } },
     [ACT_DEBUG_HUD] = { "debug_hud", { KEY_F1 } },
-    [ACT_DEBUG_PAUSE] = { "debug_pause", { KEY_P } },
-    [ACT_DEBUG_STEP] = { "debug_step", { KEY_PERIOD } },
-    [ACT_DEBUG_HOUR_BACK] = { "debug_hour_back", { KEY_LBRACKET } },
-    [ACT_DEBUG_HOUR_FORWARD] = { "debug_hour_forward", { KEY_RBRACKET } },
-    [ACT_DEBUG_TIME_SCALE] = { "debug_time_scale", { KEY_T } },
-    [ACT_DEBUG_TELEPORT_1] = { "debug_teleport_1", { KEY_F5 } },
-    [ACT_DEBUG_TELEPORT_2] = { "debug_teleport_2", { KEY_F6 } },
-    [ACT_DEBUG_TELEPORT_3] = { "debug_teleport_3", { KEY_F7 } },
-    [ACT_DEBUG_TELEPORT_4] = { "debug_teleport_4", { KEY_F8 } },
-    [ACT_DEBUG_LAYER_1] = { "debug_layer_1", { KEY_1 } },
-    [ACT_DEBUG_LAYER_2] = { "debug_layer_2", { KEY_2 } },
-    [ACT_DEBUG_LAYER_3] = { "debug_layer_3", { KEY_3 } },
-    [ACT_DEBUG_LAYER_4] = { "debug_layer_4", { KEY_4 } },
-    [ACT_DEBUG_LAYER_5] = { "debug_layer_5", { KEY_5 } },
-    [ACT_DEBUG_LAYER_6] = { "debug_layer_6", { KEY_6 } },
-    [ACT_DEBUG_LAYER_7] = { "debug_layer_7", { KEY_7 } },
-    [ACT_DEBUG_LAYER_8] = { "debug_layer_8", { KEY_8 } },
-    [ACT_DEBUG_LAYER_9] = { "debug_layer_9", { KEY_9 } },
 };
 
 static const char *const KEY_NAME[KEY_COUNT] = {
-    [KEY_A] = "a",
-    [KEY_B] = "b",
-    [KEY_C] = "c",
-    [KEY_D] = "d",
-    [KEY_E] = "e",
-    [KEY_F] = "f",
-    [KEY_G] = "g",
-    [KEY_H] = "h",
-    [KEY_I] = "i",
-    [KEY_J] = "j",
-    [KEY_K] = "k",
-    [KEY_L] = "l",
-    [KEY_M] = "m",
-    [KEY_N] = "n",
-    [KEY_O] = "o",
-    [KEY_P] = "p",
-    [KEY_Q] = "q",
-    [KEY_R] = "r",
-    [KEY_S] = "s",
-    [KEY_T] = "t",
-    [KEY_U] = "u",
-    [KEY_V] = "v",
-    [KEY_W] = "w",
-    [KEY_X] = "x",
-    [KEY_Y] = "y",
-    [KEY_Z] = "z",
-    [KEY_0] = "0",
-    [KEY_1] = "1",
-    [KEY_2] = "2",
-    [KEY_3] = "3",
-    [KEY_4] = "4",
-    [KEY_5] = "5",
-    [KEY_6] = "6",
-    [KEY_7] = "7",
-    [KEY_8] = "8",
-    [KEY_9] = "9",
-    [KEY_F1] = "f1",
-    [KEY_F2] = "f2",
-    [KEY_F3] = "f3",
-    [KEY_F4] = "f4",
-    [KEY_F5] = "f5",
-    [KEY_F6] = "f6",
-    [KEY_F7] = "f7",
-    [KEY_F8] = "f8",
-    [KEY_F9] = "f9",
-    [KEY_F10] = "f10",
-    [KEY_F11] = "f11",
-    [KEY_F12] = "f12",
-    [KEY_SPACE] = "space",
-    [KEY_TAB] = "tab",
-    [KEY_ESCAPE] = "escape",
-    [KEY_ENTER] = "enter",
-    [KEY_BACKSPACE] = "backspace",
-    [KEY_LSHIFT] = "lshift",
-    [KEY_RSHIFT] = "rshift",
-    [KEY_LCTRL] = "lctrl",
-    [KEY_RCTRL] = "rctrl",
-    [KEY_LALT] = "lalt",
-    [KEY_RALT] = "ralt",
-    [KEY_UP] = "up",
-    [KEY_DOWN] = "down",
-    [KEY_LEFT] = "left",
-    [KEY_RIGHT] = "right",
-    [KEY_COMMA] = "comma",
-    [KEY_PERIOD] = "period",
-    [KEY_SLASH] = "slash",
-    [KEY_SEMICOLON] = "semicolon",
-    [KEY_QUOTE] = "quote",
-    [KEY_LBRACKET] = "lbracket",
-    [KEY_RBRACKET] = "rbracket",
-    [KEY_MINUS] = "minus",
-    [KEY_EQUALS] = "equals",
-    [KEY_BACKSLASH] = "backslash",
-    [KEY_GRAVE] = "grave",
-    [KEY_PAD_A] = "pad_a",
-    [KEY_PAD_B] = "pad_b",
-    [KEY_PAD_X] = "pad_x",
-    [KEY_PAD_Y] = "pad_y",
-    [KEY_PAD_BACK] = "pad_back",
-    [KEY_PAD_START] = "pad_start",
-    [KEY_PAD_LSTICK] = "pad_lstick",
-    [KEY_PAD_RSTICK] = "pad_rstick",
-    [KEY_PAD_LSHOULDER] = "pad_lshoulder",
-    [KEY_PAD_RSHOULDER] = "pad_rshoulder",
-    [KEY_PAD_UP] = "pad_up",
-    [KEY_PAD_DOWN] = "pad_down",
-    [KEY_PAD_LEFT] = "pad_left",
-    [KEY_PAD_RIGHT] = "pad_right",
-    [KEY_PAD_LTRIGGER] = "pad_ltrigger",
-    [KEY_PAD_RTRIGGER] = "pad_rtrigger",
+#define KEY(id, name) [KEY_##id] = name,
+    INPUT_KEYS(KEY)
+#undef KEY
 };
 
 /* the key an analogue trigger is read as; KEY_NONE for the stick axes */
@@ -230,21 +125,6 @@ bool input_config_parse(InputConfig *config, const char *key, const char *value)
         bind_default_keys(config, action);
     }
     return understood;
-}
-
-void input_config_format_keys(const InputConfig *config, Action action, char *out,
-                              size_t out_size) {
-    size_t used = 0;
-    for (int32_t key = 0; key < KEY_COUNT && used < out_size; key++) {
-        if (config->action_of_key[key] == action && KEY_NAME[key]) {
-            int written = snprintf(out + used, out_size - used, "%s%s",
-                                   used ? KEY_LIST_SEPARATOR : "", KEY_NAME[key]);
-            used += written > 0 ? (size_t)written : 0;
-        }
-    }
-    if (used == 0) {
-        snprintf(out, out_size, "%s", NO_KEYS_VALUE);
-    }
 }
 
 const char *input_action_name(Action action) {

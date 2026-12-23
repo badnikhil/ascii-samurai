@@ -11,7 +11,6 @@
 #include "timestep.h"
 
 #define EPS 1e-5f
-#define NAME_CHARS 64
 #define KEYS_FILE_PATH "build/test-input-keys.cfg"
 #define TAP_COUNT 100
 #define TAP_FIRST_S 0.05
@@ -138,21 +137,27 @@ static int32_t test_default_keys(void) {
 
 static int32_t test_every_key_name_reads_back(void) {
     int32_t failures = 0;
+    static const struct {
+        Key key;
+        const char *name;
+    } KEYS[] = {
+#define KEY(id, name) { KEY_##id, name },
+        INPUT_KEYS(KEY)
+#undef KEY
+    };
     bool reads_back = true;
-    for (int32_t key = KEY_NONE + 1; key < KEY_COUNT; key++) {
-        InputConfig only_this_key, parsed;
-        input_config_defaults(&only_this_key);
+    for (size_t i = 0; i < sizeof KEYS / sizeof KEYS[0]; i++) {
+        InputConfig parsed, only_this_key;
+        memset(&only_this_key, 0, sizeof only_this_key);
         memset(only_this_key.action_of_key, ACT_COUNT, sizeof only_this_key.action_of_key);
-        only_this_key.action_of_key[key] = ACT_JUMP;
-        char names[NAME_CHARS];
-        input_config_format_keys(&only_this_key, ACT_JUMP, names, sizeof names);
-        input_config_defaults(&parsed);
-        memset(parsed.action_of_key, ACT_COUNT, sizeof parsed.action_of_key);
+        parsed = only_this_key;
+        only_this_key.action_of_key[KEYS[i].key] = ACT_JUMP;
         reads_back =
-            reads_back && input_config_parse(&parsed, "key_jump", names) &&
+            reads_back && input_config_parse(&parsed, "key_jump", KEYS[i].name) &&
             !memcmp(parsed.action_of_key, only_this_key.action_of_key, sizeof parsed.action_of_key);
     }
-    CHECK(reads_back, "every key's name parses back to that key and no other");
+    CHECK(sizeof KEYS / sizeof KEYS[0] == KEY_COUNT - 1, "the list names every key but KEY_NONE");
+    CHECK(reads_back, "every key's name binds that key and no other");
     return failures;
 }
 
@@ -160,16 +165,13 @@ static int32_t test_rebinding_replaces_and_takes_keys(void) {
     int32_t failures = 0;
     InputConfig config;
     input_config_defaults(&config);
-    char names[NAME_CHARS];
+    const uint8_t *of = config.action_of_key;
     CHECK(input_config_parse(&config, "key_jump", "j,pad_b"), "a key list is accepted");
-    CHECK(config.action_of_key[KEY_J] == ACT_JUMP && config.action_of_key[KEY_PAD_B] == ACT_JUMP,
-          "the listed keys now jump");
-    CHECK(config.action_of_key[KEY_SPACE] == ACT_COUNT, "the old jump key is free");
-    input_config_format_keys(&config, ACT_ATTACK, names, sizeof names);
-    CHECK(!strcmp(names, "pad_x"), "attack lost J and kept its other key");
+    CHECK(of[KEY_J] == ACT_JUMP && of[KEY_PAD_B] == ACT_JUMP, "the listed keys now jump");
+    CHECK(of[KEY_SPACE] == ACT_COUNT && of[KEY_PAD_A] == ACT_COUNT, "the old jump keys are free");
+    CHECK(of[KEY_PAD_X] == ACT_ATTACK, "attack lost J and kept its other key");
     CHECK(input_config_parse(&config, "key_sit", "none"), "none is accepted");
-    input_config_format_keys(&config, ACT_SIT, names, sizeof names);
-    CHECK(!strcmp(names, "none"), "an action without keys formats as none");
+    CHECK(of[KEY_X] == ACT_COUNT && of[KEY_PAD_LSTICK] == ACT_COUNT, "and leaves sit without keys");
     return failures;
 }
 
@@ -194,15 +196,16 @@ static int32_t test_bad_key_list_puts_the_default_keys_back(void) {
     int32_t failures = 0;
     InputConfig config;
     input_config_defaults(&config);
-    char names[NAME_CHARS];
+    const uint8_t *of = config.action_of_key;
     CHECK(input_config_parse(&config, "key_jump", "j"), "a good line rebinds jump to J");
-    CHECK(!input_config_parse(&config, "key_jump", "space,hyperspace"), "a bad line is rejected");
-    input_config_format_keys(&config, ACT_JUMP, names, sizeof names);
-    CHECK(!strcmp(names, "space,pad_a"), "and jump has its default keys again, not J");
-    CHECK(config.action_of_key[KEY_W] == ACT_MOVE_NORTH, "other actions are as they were");
+    CHECK(!input_config_parse(&config, "key_jump", "u,hyperspace"), "a bad line is rejected");
+    CHECK(of[KEY_SPACE] == ACT_JUMP && of[KEY_PAD_A] == ACT_JUMP,
+          "jump has its default keys again");
+    CHECK(of[KEY_J] == ACT_COUNT && of[KEY_U] == ACT_COUNT, "and neither J nor the bad line's U");
+    CHECK(of[KEY_W] == ACT_MOVE_NORTH, "other actions are as they were");
     CHECK(input_config_parse(&config, "key_attack", "space"), "attack takes Space");
     CHECK(!input_config_parse(&config, "key_fly", "space"), "an unknown action is rejected");
-    CHECK(config.action_of_key[KEY_SPACE] == ACT_ATTACK, "and takes no key from anyone");
+    CHECK(of[KEY_SPACE] == ACT_ATTACK, "and takes no key from anyone");
     return failures;
 }
 
