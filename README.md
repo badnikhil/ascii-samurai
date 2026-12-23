@@ -258,7 +258,7 @@ The full F1 panel shows the clock, the day, and the lux from sun, sky and moon o
 ## Shadows
 
 Whatever stands in the way of the sun casts a shadow, and at night of the moon, when it is the stronger light: the
-land, everything solid, thrown stones, and she herself, limb by limb. A shadow takes away the direct light only. The
+land, everything solid, thrown stones, and she herself, limb by limb and with her sword. A shadow takes away the direct light only. The
 light of the sky stays, so by day a shadow is bluish and never black, and under a full moon it is faint. It is as long
 as the light is low (a post of 2 m throws 3.46 m at 30 degrees), sharp at the foot, and softer by 9 mm for every metre
 from what casts it, because the sun is a disc and not a point. In the evening the shadow of a hill fills the valley.

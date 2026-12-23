@@ -5,6 +5,7 @@
 #include <math.h>
 
 #include "hero_body.h"
+#include "hero_sword_draw.h"
 #include "scene.h"
 #include "view_shadows.h"
 
@@ -14,6 +15,7 @@
 #define CELLS_PER_METRE 16
 #define COLS 320
 #define ROWS 90
+#define SHEATHED_RODS 3 /* sheath, hilt, guard */
 
 typedef struct {
     Scene scene;
@@ -31,7 +33,7 @@ FIXTURE(Standing, standing_setup, standing_teardown)
 TEST_F(Standing, her_body_casts_from_the_soles_to_the_crown) {
     const Shadows *shadows = cast_at(fixture, SOLSTICE_DAY, 9);
     const float ground_m = shadows->focus.z;
-    CHECK_INT(shadows->hero_count, parts_of_her());
+    CHECK_INT(shadows->hero_count, parts_of_her() + SHEATHED_RODS);
     CHECK_INT(shadows->hero_count, shadows->count); /* scene flat has nothing else */
     float lowest_m = INFINITY, highest_m = -INFINITY;
     for (int32_t i = 0; i < shadows->hero_count; i++) {
@@ -59,6 +61,27 @@ TEST_F(Standing, sun_by_day_moon_by_night_and_nothing_without_either) {
     CHECK(shadows->on);
     CHECK_NEAR(vec3_dot(shadows->to_light, sim_sky(sim)->moon_dir), 1, 1e-4f);
     CHECK(!cast_at(fixture, NEW_MOON_DAY, 0)->on);
+}
+
+/* the drawn blade: as long a shadow as she and it are, seen in the pieces it is drawn with */
+TEST_F(Standing, drawn_sword_casts_with_her) {
+    const int32_t sheathed = cast_at(fixture, SOLSTICE_DAY, 9)->hero_count;
+    Input in = input_neutral();
+    in.pressed[ACT_ATTACK] = in.held[ACT_ATTACK] = true;
+    scene_step(&fixture->scene, &in);
+    in = input_neutral();
+    for (int32_t i = 0; i < SIM_HZ / 2; i++) {
+        scene_step(&fixture->scene, &in);
+    }
+    scene_draw(&fixture->scene, 1, &fixture->out);
+    const Shadows *shadows = &fixture->out.shadows;
+    CHECK(shadows->hero_count > sheathed);
+    SwordRod rods[SWORD_RODS];
+    const int32_t count = hero_sword_rods(&fixture->scene.sim.sword, 1, rods);
+    CHECK_INT(shadows->hero_count, parts_of_her() + count);
+    const ShadowCaster *point = &shadows->casters[shadows->hero_count - 1];
+    CHECK_NEAR(point->b[0], rods[count - 1].b.x, 1e-6f);
+    CHECK_NEAR(point->b[2], rods[count - 1].b.z, 1e-6f);
 }
 
 /* 12 m east of her, outside the picture: only a low sun behind it brings its shadow in */
@@ -106,7 +129,7 @@ static int32_t shapes_in(const Shadows *shadows) {
     return shadows->on ? shadows->count - shadows->hero_count : -1;
 }
 
-/* the whole table, both sides */
+/* the whole table of her body, both sides */
 static int32_t parts_of_her(void) {
     int32_t parts = 0;
     for (int32_t i = 0; i < BODY_ROD_COUNT; i++) {

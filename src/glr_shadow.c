@@ -32,7 +32,7 @@ enum {
 #define STRIP_FULL_M "0.5"
 #define STRIP_END_M "5.0"
 #define OWN_M "0.06"         /* a figure cell so near to a caster is a part of it */
-#define HERS_BESIDE_M "1.5"  /* she is drawn within this of her feet ... */
+#define HERS_BESIDE_M "2.2"  /* she and her blade are drawn within this of her feet ... */
 #define HERS_ABOVE_M "2.8"   /* ... and up or down to here */
 #define NOTHING_THERE "1e38" /* DEPTH_FAR_M is more */
 

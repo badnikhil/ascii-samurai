@@ -1,5 +1,7 @@
 #include "hero_shadow.h"
 
+#include "hero_sword_draw.h"
+
 static void cast_oval(Shadows *shadows, const BodyAxes *axes, Vec3 middle, Vec3 half);
 
 void hero_cast_shadow(const Skeleton *body, float alpha, Shadows *shadows) {
@@ -27,6 +29,14 @@ void hero_cast_shadow(const Skeleton *body, float alpha, Shadows *shadows) {
                                          body_axes_vector(axes, (Vec3){ s.fwd_m, 0, s.up_m }));
             cast_oval(shadows, axes, middle, (Vec3){ s.half_fwd_m, s.half_left_m, s.half_fwd_m });
         }
+    }
+}
+
+void hero_cast_sword_shadow(const HeroSword *sword, float alpha, Shadows *shadows) {
+    SwordRod rods[SWORD_RODS];
+    const int32_t count = hero_sword_rods(sword, alpha, rods);
+    for (int32_t i = 0; i < count; i++) {
+        shadow_add_rod(shadows, rods[i].a, rods[i].radius_m, rods[i].b, rods[i].radius_m);
     }
 }
 
