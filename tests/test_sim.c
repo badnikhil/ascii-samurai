@@ -92,6 +92,21 @@ TEST_F(SmallSims, hero_walks_and_runs_at_the_input_speed) {
     CHECK_NEAR(hero->pos.x, FLAT_X_M + WALK_MPS, POSITION_TOLERANCE_M);
 }
 
+/* also the test of the step order: with the gait before the bodies she would be a step behind */
+TEST_F(SmallSims, her_body_goes_with_the_hero_and_faces_where_she_went) {
+    Sim *sim = &fixture->sim;
+    const Entity *hero = &sim->world.ents[add_hero_on_flat_ground(sim)];
+    const Skeleton *body = &sim->gait.body;
+    step_n(sim, &(Input){ .move = { 0, 1 }, .held[ACT_RUN] = true }, SIM_HZ);
+    CHECK_NEAR(body->joint[JOINT_PELVIS].y, hero->pos.y, 1e-4);
+    step_n(sim, &(Input){ 0 }, 2 * SIM_HZ);
+    CHECK_NEAR(body->chest.fwd.y, 1, 0.01);
+    sim_place_hero(sim, (Vec2){ 5, 6 });
+    CHECK_NEAR(body->joint[JOINT_ANKLE + SIDE_LEFT].y, 6, 0.2);
+    CHECK_NEAR(body->prev[JOINT_HEAD].x, 5, 0.1);
+    CHECK_NEAR(body->chest.fwd.y, 1, 0.01);
+}
+
 /* also the test of the step order: with the bodies before the input the rise comes a step late */
 TEST_F(SmallSims, step_with_the_jump_key_already_lifts_the_hero) {
     Sim *sim = &fixture->sim;
