@@ -53,7 +53,7 @@ static const Vec3 THONG[4] = {
 };
 
 static void cut_foot(const Vec3 *middles, const Vec2 *halves, int32_t rows, int32_t cols,
-                      const FormCut *cut);
+                     const FormCut *cut);
 static void share_with_toes(int32_t cols, int32_t rows, const Vec3 *middles);
 static BodyAxes axes_on_bone(Vec3 bone_up, Vec3 left);
 static void cut_leg(float from_m, float to_m, float more_m, int32_t rows, uint8_t stuff);
@@ -74,7 +74,7 @@ void hero_foot_cut(int32_t side) {
         halves[row] = (Vec2){ m[0], m[1] };
     }
     cut_foot(middles, halves, FOOT_ROWS, FOOT_COLS,
-              &(FormCut){ FOOT_COLS, FOOT_ROWS, true, STUFF_SHIRT, 0.42f, NULL });
+             &(FormCut){ FOOT_COLS, FOOT_ROWS, true, STUFF_SHIRT });
     share_with_toes(FOOT_COLS, FOOT_ROWS, middles);
 
     for (int32_t row = 0; row < SOLE_ROWS; row++) {
@@ -86,7 +86,7 @@ void hero_foot_cut(int32_t side) {
                                SOLE_THICK_M / 2 + 0.001f };
     }
     cut_foot(middles, halves, SOLE_ROWS, SOLE_COLS,
-              &(FormCut){ SOLE_COLS, SOLE_ROWS, true, STUFF_SHOE, 0.42f, NULL });
+             &(FormCut){ SOLE_COLS, SOLE_ROWS, true, STUFF_SHOE });
     share_with_toes(SOLE_COLS, SOLE_ROWS, middles);
 
     for (int32_t strap = 0; strap < 2; strap++) {
@@ -98,14 +98,14 @@ void hero_foot_cut(int32_t side) {
             halves[row] = (Vec2){ 0.0052f, 0.0035f };
         }
         cut_foot(middles, halves, THONG_ROWS, THONG_COLS,
-                  &(FormCut){ THONG_COLS, THONG_ROWS, true, STUFF_SASH, 0, NULL });
+                 &(FormCut){ THONG_COLS, THONG_ROWS, true, STUFF_SASH });
         share_with_toes(THONG_COLS, THONG_ROWS, middles);
     }
 }
 
 /* a pipe through the middles */
 static void cut_foot(const Vec3 *middles, const Vec2 *halves, int32_t rows, int32_t cols,
-                      const FormCut *cut) {
+                     const FormCut *cut) {
     MeshRing rings[MESH_RINGS_MAX];
     Vec3 points[MESH_RINGS_MAX * FOOT_COLS];
     for (int32_t row = 0; row < rows; row++) {
@@ -145,7 +145,7 @@ static void cut_leg(float from_m, float to_m, float more_m, int32_t rows, uint8_
                         : shape_smooth(KNEE_UP_M + 0.05f, KNEE_UP_M - 0.05f, up_m);
         }
     }
-    const FormCut cut = { LEG_COLS, rows, true, stuff, is_sock ? 0.45f : 0, NULL };
+    const FormCut cut = { LEG_COLS, rows, true, stuff };
     form_cut(&cut, points);
     form_set_shares(shares);
 }

@@ -1,7 +1,8 @@
 /* hero_form: her shapes, cut once and put on her in every picture. A form is a net of points with
- * normals, surface coordinates and places for its letters, all worked out when it is cut; a picture
- * only moves the points and lets the letters follow them. What is rigid goes with one frame, what
- * bends at a joint lies between two, cloth and fingers bring their points along.
+ * normals, surface coordinates and the weave that its letters are laid by, all worked out when it
+ * is cut; a picture only moves the points, and the letters stay where they are in the cloth. What
+ * is rigid goes with one frame, what bends at a joint lies between two, cloth and fingers bring
+ * their points along.
  *
  * Forms are put on in the order they were cut in, all of them, in every picture: so a letter keeps
  * its number and its seed for good, and never jumps. */
@@ -25,8 +26,6 @@ typedef struct {
     int32_t cols, rows; /* seen from outside, columns go to the right and rows go down */
     bool closed;        /* the last column is joined to the first */
     uint8_t stuff;
-    float letter; /* the size of its letters against those on her clothes; 0: it has none */
-    bool (*has_letter)(Vec2 place); /* NULL: everywhere */
 } FormCut;
 
 /* Cutting: once, at the first picture. */
@@ -49,16 +48,15 @@ typedef struct {
     Vec3 origin;
     int32_t next;         /* the form whose turn it is */
     int32_t first_vertex; /* of all, in the mesh */
-    int32_t unseen;       /* a form without letters in this picture, -1: none */
 } FormFitting;
 FormFitting forms_begin(SolidMesh *mesh, Vec3 origin);
 void form_put(FormFitting *fit, const FormFrame *frame);
 void form_put_between(FormFitting *fit, const FormFrame *a, const FormFrame *b);
 /* cols * rows places in the world */
 void form_put_points(FormFitting *fit, const Vec3 *points);
-/* out of sight: all of it at one place, without letters */
+/* out of sight: all of it at one place */
 void form_put_nothing(FormFitting *fit, Vec3 at);
-/* after the last form: the triangles and the letters */
+/* after the last form: the triangles */
 void forms_end(FormFitting *fit);
 
 /* where a point of the standing figure is now */

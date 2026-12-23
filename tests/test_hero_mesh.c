@@ -1,5 +1,5 @@
 /* Her mesh in every move she knows, and in a gale: nothing turned inside out, no hole where two
- * parts meet, nothing torn, and letters that stay where and what they are. */
+ * parts meet, nothing torn, letters that stay where they are, and no skin beside the mask. */
 #include "check.h"
 
 #include <stdlib.h>
@@ -25,15 +25,16 @@ enum {
     PART_ROBE = 1,
     PART_WAISTBAND = 5,
     PART_FACE = 8,
-    PART_HAND = 24,
-    PART_HAKAMA = 36,
-    PART_SLEEVE = 37,
-    PART_LEG = 49,
+    PART_MASK = 22, /* then its plates and cords */
+    PART_HAND = 30,
+    PART_HAKAMA = 42,
+    PART_SLEEVE = 43,
+    PART_LEG = 55,
     PART_SOCK,
     PART_FOOT,
-    PART_BLADE = 61,
-    PART_HILT = 63,
-    PART_COUNT = 70
+    PART_BLADE = 67,
+    PART_HILT = 69,
+    PART_COUNT = 76
 };
 #define PARTS_OF_A_HAND 6
 #define PARTS_OF_A_LEG 6
@@ -55,7 +56,7 @@ static bool studio_open(Studio *s) {
     Settings settings;
     settings_defaults(&settings);
     const SceneConfig config = { scene_find("hero"), { .seed = settings.seed }, VIEW_SIDE, 16 };
-    if (!scene_init(&s->scene, &config) || !mesh_init(&s->mesh, 24000, 130000, 60000)) {
+    if (!scene_init(&s->scene, &config) || !mesh_init(&s->mesh, 28000, 150000, 1)) {
         return false;
     }
     put_her_on(s);
@@ -207,7 +208,8 @@ TEST_F(Studio, nothing_is_torn_and_every_net_is_closed) {
             }
             const bool is_sleeve = p == PART_SLEEVE || p == PART_SLEEVE + 1;
             CHECK(longest_m < (is_sleeve ? LONGEST_IN_SLEEVE_M : LONGEST_EDGE_M));
-            const bool is_open = p >= PART_ROBE && p <= PART_ROBE + 2; /* and the two collars */
+            const bool is_open = (p >= PART_ROBE && p <= PART_ROBE + 2) || /* the two collars */
+                                 (p >= PART_MASK && p <= PART_MASK + 3);   /* and its plates */
             for (int32_t i = 0; i < part->vertices && !is_open; i += cols) {
                 CHECK(vec3_len(vec3_sub(v[i].pos, v[i + cols - 1].pos)) < 1e-6f);
             }
@@ -266,47 +268,81 @@ TEST_F(Studio, surface_coordinates_run_on_without_a_jump) {
     CHECK(largest < 0.34f); /* a ring of three rows has thirds */
 }
 
-TEST_F(Studio, letters_keep_their_number_and_their_seeds) {
+/* the letters are laid by it on the card: what does not change here cannot jump there */
+TEST_F(Studio, the_weave_of_her_clothes_never_changes) {
     const SolidMesh *m = &fixture->mesh;
-    const int32_t count = m->letter_count; /* with the blade in its sheath */
-    uint32_t *seeds = malloc((size_t)count * sizeof *seeds);
-    REQUIRE(seeds != NULL && count > 3000);
-    for (int32_t i = 0; i < count; i++) {
-        seeds[i] = m->letters[i].seed;
-    }
+    const int32_t count = m->vertex_count;
+    MeshVertex *first = malloc((size_t)count * sizeof *first);
+    REQUIRE(first != NULL);
+    memcpy(first, m->vertices, (size_t)count * sizeof *first);
     while (next_move(fixture, 41)) {
-        int32_t at = 0, wrong = 0;
-        for (int32_t i = 0; i < m->letter_count; i++) {
-            if (m->letters[i].stuff == STUFF_BLADE) {
-                continue; /* the one part that comes and goes */
-            }
-            wrong += at >= count || m->letters[i].seed != seeds[at];
-            at++;
+        int32_t wrong = 0;
+        CHECK_INT(m->vertex_count, count);
+        for (int32_t i = 0; i < count; i++) {
+            const MeshVertex *v = &m->vertices[i];
+            wrong += v->part != first[i].part || v->weave.x < 0 || v->weave.x > 1 ||
+                     vec3_len(vec3_sub(v->weave, first[i].weave)) > 0;
         }
-        CHECK_INT(at, count);
         CHECK_INT(wrong, 0);
     }
-    free(seeds);
+    free(first);
 }
 
-TEST_F(Studio, letters_come_smaller_and_more_when_asked_for) {
-    const int32_t before = fixture->mesh.letter_count;
-    mesh_scale_letters(&fixture->mesh, 0.5f);
-    put_her_on(fixture);
-    CHECK(fixture->mesh.letter_count > 3 * before);
-    CHECK_INT(fixture->mesh.left_out, 0);
+/* how far from `from` along `way` the part is met; a large number where it is not */
+static float met_at_m(const Studio *s, int32_t nth, Vec3 from, Vec3 way) {
+    const SolidMesh *m = &s->mesh;
+    const Part *part = &s->part[nth];
+    float nearest_m = 1e9f;
+    for (int32_t i = part->first_index; i < part->first_index + part->indices; i += 3) {
+        const Vec3 a = m->vertices[m->indices[i]].pos;
+        const Vec3 ab = vec3_sub(m->vertices[m->indices[i + 1]].pos, a);
+        const Vec3 ac = vec3_sub(m->vertices[m->indices[i + 2]].pos, a);
+        const Vec3 square = vec3_cross(way, ac), to_a = vec3_sub(from, a);
+        const float area = vec3_dot(ab, square);
+        if (fabsf(area) < 1e-14f) {
+            continue;
+        }
+        const Vec3 other = vec3_cross(to_a, ab);
+        const float u = vec3_dot(to_a, square) / area, v = vec3_dot(way, other) / area;
+        const float far_m = vec3_dot(ac, other) / area;
+        if (u >= 0 && v >= 0 && u + v <= 1 && far_m > 0) {
+            nearest_m = fminf(nearest_m, far_m);
+        }
+    }
+    return nearest_m;
+}
+
+/* The owner's word: no skin of her face from any side. From her brow to her chin and round to the
+ * ears the mask lies over it. */
+TEST_F(Studio, the_mask_covers_her_whole_face) {
+    const Part *face = &fixture->part[PART_FACE];
+    const BodyPose pose = body_pose_at(&fixture->scene.sim.gait.body, 1);
+    const BodyAxes *head = &pose.axes[TURNS_WITH_HEAD];
+    const Vec3 skull = vec3_sub(pose.joint[JOINT_HEAD], pose.joint[JOINT_PELVIS]);
+    int32_t looked_at = 0, bare = 0;
+    for (int32_t i = face->first_vertex; i < face->first_vertex + face->vertices; i++) {
+        const MeshVertex *v = &fixture->mesh.vertices[i];
+        const Vec3 at = vec3_sub(v->pos, skull);
+        const float up_m = vec3_dot(at, head->up), ahead_m = vec3_dot(at, head->fwd);
+        const Vec3 out = vec3_norm(vec3_sub(at, vec3_scale(head->up, up_m)));
+        if (up_m > 0.060f || up_m < -0.100f || ahead_m < 0.010f) {
+            continue;
+        }
+        looked_at++;
+        bare += met_at_m(fixture, PART_MASK, v->pos, out) > 0.05f; /* the chin stands out most */
+    }
+    CHECK(looked_at > 200);
+    CHECK_INT(bare, 0);
 }
 
 TEST_F(Studio, the_same_arguments_give_the_same_mesh) {
     SolidMesh other;
     next_move(fixture, 60);
-    REQUIRE(mesh_init(&other, 24000, 130000, 60000));
+    REQUIRE(mesh_init(&other, 28000, 150000, 1));
     add_her(&other, &fixture->scene);
     const SolidMesh *m = &fixture->mesh;
     CHECK_INT(other.vertex_count, m->vertex_count);
-    CHECK_INT(other.letter_count, m->letter_count);
     CHECK(memcmp(other.vertices, m->vertices, (size_t)m->vertex_count * sizeof *m->vertices) == 0);
-    CHECK(memcmp(other.letters, m->letters, (size_t)m->letter_count * sizeof *m->letters) == 0);
     mesh_shutdown(&other);
 }
 

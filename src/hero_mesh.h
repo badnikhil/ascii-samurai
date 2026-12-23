@@ -8,8 +8,10 @@
 #include "hero_draw.h"
 #include "solid_mesh.h"
 
-#define STUFF_FACE STUFF_COUNT /* skin with a face on it, after those of hero_body.h */
-#define HERO_FINE_LETTER 0.58f /* letters on face, neck and hands against those on her clothes */
+#define STUFF_MASK 28   /* lacquer; 15 to 27 are ThingStuff (look_set.h) */
+#define STUFF_THROAT 29 /* the plates under it */
+#define STUFF_HOOD 30   /* dark cloth round her head and neck, under the mask */
+#define STUFF_UNDER 31  /* that, and lower the white collar she wears under the robe */
 
 /* places are counted from `origin`; adds to what the mesh holds */
 void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float alpha);

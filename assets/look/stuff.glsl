@@ -1,7 +1,8 @@
 // what she and things are made of; the numbers are hero_body.h's BodyStuff, then the face, wood, stone
 const int SKIN = 0, SHIRT = 1, SLEEVE = 2, LEGGINGS = 3, SHOE = 4, HAIR = 5, TAIL = 6, SASH = 7;
-const int SHEATH = 8, HILT = 9, COLLAR = 10, HAKAMA = 11, GUARD = 12, BLADE = 13, FACE = 14;
-const int WOOD = 15, STONE = 16;
+const int SHEATH = 8, HILT = 9, COLLAR = 10, HAKAMA = 11, GUARD = 12, BLADE = 13; // 14 was her bare face
+const int WOOD = 15, STONE = 16, MASK = 28, THROAT = 29, HOOD = 30, UNDER = 31; // from 15 to 27 it is a thing
+bool is_thing(int stuff) { return stuff >= WOOD && stuff < MASK; }
 const vec3 STUFF[17] = vec3[](
     vec3(240, 188, 156), vec3(222, 214, 199), vec3(222, 214, 199), vec3(32, 36, 86),
     vec3(128, 92, 72), vec3(50, 38, 50), vec3(50, 38, 50), vec3(236, 40, 44), vec3(120, 24, 34),
@@ -9,67 +10,32 @@ const vec3 STUFF[17] = vec3[](
     vec3(226, 240, 255), vec3(240, 188, 156), vec3(150, 112, 74), vec3(142, 142, 150));
 vec3 linear(vec3 srgb) { return pow(srgb / 255.0, vec3(2.2)); }
 
-// Her face, painted in metres from the middle of the skull: x to her left, y up. hero_head.h spreads
-// a square of this side over it. Returns the colour, a = how much of it lies on the skin.
+// Her mask, painted in metres from the middle of the skull: x to her left, y up; hero_head.c spreads a square of
+// this side over it. edge: 0 on its edge, 1 a finger's breadth inside. Two plates of dark lacquer
+// with a line of gold along the edge and the seam (MASK_SEAM in hero_head.c), slits for the eyes, and one red
+// stroke from each inner corner out and up over the brow. No mouth: a mask that shows nothing.
 const float FACE_SQUARE_M = 0.24;
-vec4 over(vec4 under, vec3 colour, float cover) {
-    float a = cover + under.a * (1.0 - cover);
-    return vec4((colour * cover + under.rgb * under.a * (1.0 - cover)) / max(a, 1e-4), a);
-}
-vec4 face_paint(vec2 place) {
-    vec2 at = vec2(place.x - 0.5, 0.5 - place.y) * FACE_SQUARE_M;
-    float soft = clamp(fwidth(at.x), 0.0004, 0.0016);
-    if (abs(at.x) > 0.066 || at.y > 0.040 || at.y < -0.090) return vec4(0.0);
-    const vec3 LASH = vec3(0.012, 0.008, 0.012), CREASE = vec3(0.36, 0.13, 0.08);
-    vec2 side = vec2(abs(at.x), at.y);
-    vec4 paint = vec4(0.0);
-    // a warm shade on the cheeks, beside the nose and round the eyes
-    vec2 cheek = (side - vec2(0.039, -0.031)) / vec2(0.017, 0.013);
-    paint = over(paint, vec3(0.86, 0.27, 0.20), 0.34 * exp(-dot(cheek, cheek)));
-    vec2 lid = (side - vec2(0.032, 0.007)) / vec2(0.019, 0.008);
-    paint = over(paint, vec3(0.52, 0.20, 0.14), 0.32 * exp(-dot(lid, lid)));
-    vec2 flank = (side - vec2(0.0095, -0.032)) / vec2(0.0035, 0.012);
-    paint = over(paint, vec3(0.50, 0.21, 0.13), 0.12 * exp(-dot(flank, flank)));
-    // the eyes: almonds, the outer corner a little higher
-    vec2 eye_at = side - vec2(0.0310, -0.0020);
-    float u = eye_at.x / 0.0180, arch = max(1.0 - u * u, 0.0);
-    float y = eye_at.y - 0.0022 * u;
-    float top = 0.0092 * pow(arch, 0.62), foot = -0.0054 * pow(arch, 0.8);
-    float open = smoothstep(-soft, soft, top - y) * smoothstep(-soft, soft, y - foot) * step(abs(u), 1.0);
-    paint = over(paint, vec3(0.86, 0.87, 0.90) * mix(1.0, 0.55, smoothstep(top - 0.005, top, y)), open);
-    float from_iris = length(eye_at - vec2(-0.0004, 0.0012));
-    vec3 iris = mix(vec3(0.17, 0.065, 0.03), vec3(0.03, 0.014, 0.012), smoothstep(0.0068, 0.0030, from_iris));
-    iris = mix(iris, LASH, smoothstep(0.0058, 0.0072, from_iris));
-    paint = over(paint, iris, open * smoothstep(0.0076 + soft, 0.0076 - soft, from_iris));
-    vec2 spark = at - vec2(at.x < 0.0 ? -0.0310 : 0.0310, 0.0) - vec2(0.0024, 0.0026);
-    paint = over(paint, vec3(1.0), open * smoothstep(0.0019 + soft, 0.0019 - soft, length(spark)));
-    // lashes: thicker outwards, drawn out past the corner
-    float reach = clamp((u + 1.0) / 2.22, 0.0, 1.0);
-    float line = 0.0012 + 0.0022 * reach * smoothstep(1.24, 0.95, u);
-    float lash_at = u > 0.86 ? 0.0092 * pow(0.26, 0.62) - (u - 0.86) * 0.0022 : top;
-    float lash = smoothstep(line + soft, line - soft, abs(y - lash_at - line * 0.4)) * step(-1.03, u) * smoothstep(1.24, 1.16, u);
-    paint = over(paint, LASH, lash);
-    paint = over(paint, CREASE, 0.55 * smoothstep(0.0007 + soft, 0.0, abs(y - foot)) * step(abs(u), 0.95));
-    paint = over(paint, CREASE, 0.50 * smoothstep(0.0006 + soft, 0.0, abs(y - top - 0.0052)) * step(abs(u - 0.05), 0.88));
-    // brows: they rise outwards and fall at the end
-    float w = (side.x - 0.0125) / 0.0375;
-    float brow_y = 0.0182 + 0.0062 * sin(clamp(w, 0.0, 1.0) * 2.2) - 0.0030 * w * w;
-    float brow = 0.0021 * smoothstep(-0.04, 0.16, w) * mix(1.0, 0.30, smoothstep(0.45, 1.0, w));
-    paint = over(paint, vec3(0.045, 0.026, 0.026), 0.90 * smoothstep(brow + soft, brow - soft, abs(side.y - brow_y)) * step(0.0, w) * step(w, 1.0));
-    // nostrils and the shade under the nose
-    vec2 nostril = (side - vec2(0.0054, -0.0440)) / vec2(0.0030, 0.0013);
-    paint = over(paint, vec3(0.23, 0.06, 0.04), 0.75 * smoothstep(1.3, 0.5, length(nostril)));
-    // the mouth: a bow above, fuller below
-    float m = side.x / 0.0205, corner = max(1.0 - m * m, 0.0);
-    float between = -0.0617 + 0.0021 * m * m - 0.0007 * exp(-pow(side.x / 0.004, 2.0));
-    float upper = between + 0.0066 * pow(corner, 0.75) - 0.0014 * exp(-pow(side.x / 0.0036, 2.0));
-    float lower = between - 0.0082 * pow(corner, 0.62);
-    float lips = smoothstep(-soft, soft, upper - at.y) * smoothstep(-soft, soft, at.y - lower) * step(m, 1.0);
-    vec3 red = at.y > between ? vec3(0.50, 0.055, 0.065) : vec3(0.68, 0.105, 0.110);
-    red += 0.20 * exp(-pow(length((at - vec2(0.0, -0.0667)) / vec2(0.0075, 0.0014)), 2.0));
-    paint = over(paint, red, 0.92 * lips);
-    paint = over(paint, vec3(0.16, 0.015, 0.02), 0.85 * smoothstep(0.0006 + soft, 0.0, abs(at.y - between)) * smoothstep(1.04, 0.96, m));
-    return paint;
+vec4 mask_paint(vec2 place, float edge) { // a: how much it gleams
+    vec2 at = vec2(place.x - 0.5, 0.5 - place.y) * FACE_SQUARE_M, side = vec2(abs(at.x), at.y);
+    float soft = clamp(fwidth(at.x), 0.0003, 0.0016);
+    const vec3 RED = vec3(0.62, 0.018, 0.022);
+    vec4 gold = vec4(linear(vec3(232, 178, 84)), 0.7), black = vec4(0.0);
+    vec4 paint = vec4(linear(vec3(58, 50, 66)), 1.0);
+    float seam = side.y + 0.0470 - 0.55 * max(side.x - 0.014, 0.0);
+    if (seam < 0.0) paint.rgb = linear(vec3(44, 38, 50));
+    // three cuts to breathe through, on each side of the keel
+    float cut = abs(fract((side.x - 0.0105) / 0.0075) - 0.5) * 0.0075;
+    float is_cut = step(0.0105, side.x) * step(side.x, 0.033) * smoothstep(0.0115, 0.0100, abs(side.y + 0.0700 - 0.30 * side.x));
+    paint = mix(paint, black, smoothstep(0.0011 + soft, 0.0011 - soft, cut) * is_cut);
+    float w = (side.x - 0.009) / 0.050, stroke = 0.0036 * smoothstep(0.0, 0.25, w) * smoothstep(1.0, 0.4, w);
+    paint = mix(paint, vec4(RED, 0.6), smoothstep(soft, -soft, abs(side.y - 0.0110 - 0.36 * side.x) - stroke));
+    float u = (side.x - 0.0330) / 0.0215, slit = 0.0042 * sqrt(max(1.0 - u * u, 0.0));
+    float y = side.y + 0.0035 - 0.0065 * u;
+    paint = mix(paint, gold, 0.8 * smoothstep(soft, -soft, abs(y) - slit - 0.0022) * step(y, 0.0));
+    paint = mix(paint, black, smoothstep(soft, -soft, abs(y) - slit - 0.0009));
+    paint = mix(paint, vec4(0.20, 0.26, 0.34, 0.0), 0.6 * smoothstep(0.0020 + soft, 0.0020 - soft, length(vec2(u * 0.0215 + 0.002, y))));
+    paint = mix(paint, gold, smoothstep(0.0010 + soft, 0.0010 - soft, abs(seam)));
+    return mix(paint, gold, smoothstep(0.55, 0.35, edge));
 }
 // for things that lie so close to the cloth that it would swallow them
 float nearer_m(int stuff) { return 0.0; }
@@ -101,10 +67,6 @@ vec3 hilt_colour(vec2 place) {
 }
 vec3 stuff_colour(int stuff, vec2 place) {
     vec3 colour = linear(STUFF[stuff]);
-    if (stuff == FACE) {
-        vec4 paint = face_paint(place);
-        colour = mix(colour, paint.rgb, paint.a);
-    }
     if (stuff == HILT) colour = hilt_colour(place);
     if (stuff == SHEATH) colour *= 1.4;
     if (stuff == HAKAMA && place.y > 0.955) colour = linear(vec3(196, 164, 92)); // a border
@@ -113,4 +75,29 @@ vec3 stuff_colour(int stuff, vec2 place) {
     if (stuff == COLLAR && place.x > 1.0)
         colour = linear(STUFF[SHIRT]) * (place.x > 1.85 ? 0.30 : 0.82);
     return colour;
+}
+// Her head and its armour: colour, and how much it gleams. weave: see MeshVertex.
+vec4 armour_paint(int stuff, vec2 place, vec3 weave) {
+    const vec3 RED = vec3(0.62, 0.018, 0.022);
+    vec3 gold = linear(vec3(232, 178, 84)), hood = linear(vec3(40, 40, 62));
+    if (stuff == MASK) { // from its rim, metres: MASK_TOP_M and MASK_FOOT_M; beside the ears the rim is 13 mm of the net
+        float up_m = (0.5 - place.y) * FACE_SQUARE_M;
+        return mask_paint(place, min(min(weave.x, 1.0 - weave.x) * weave.z - 0.013, min(0.069 - up_m, up_m + 0.115)) / 0.009);
+    }
+    if (stuff == THROAT) { // pairs of red cord hold each plate to the one above
+        float down = weave.y / 0.0415, pair = abs(abs(fract(weave.x * 5.0) - 0.5) - 0.075);
+        vec3 colour = mix(linear(vec3(58, 50, 66)), RED, smoothstep(0.045, 0.025, pair) * step(down, 0.62));
+        return vec4(mix(colour, gold, smoothstep(0.76, 0.80, down)), 0.6);
+    }
+    if (stuff == UNDER) { // NECK in hero_dress.c: from 0.606 m down to 0.330
+        float up_m = 0.606 - 0.276 * place.y, left_m = 0.075 * sin(place.x * 6.2831853);
+        float soft = clamp(fwidth(up_m), 0.0003, 0.002);
+        // two white edges that cross, the left one over the right one
+        float over_ = left_m - 0.80 * (up_m - 0.470), under_ = -left_m - 0.80 * (up_m - 0.470);
+        float open_ = min(over_, under_); // above both of them the hood shows
+        if (cos(place.x * 6.2831853) < 0.0) open_ = 0.505 - up_m;
+        vec3 white = linear(vec3(232, 230, 224)) * mix(0.35, 1.0, smoothstep(0.0, 0.003, abs(over_)));
+        return vec4(mix(hood, white, smoothstep(-soft, soft, min(max(open_, max(over_, under_) * step(up_m, 0.470)), 0.505 - up_m))), 0.0);
+    }
+    return vec4(hood, 0.0);
 }
