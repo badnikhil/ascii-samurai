@@ -343,6 +343,8 @@ TEST_F(Picture, sky_glyph_is_hidden_by_solid_cells_and_by_ink) {
     REQUIRE(render_and_count(fixture, (Probe){ INK, SKY_GLYPH }, &count));
     CHECK_INT(count.inside, CELL_PX - 3 * 9 - 3 * 6);
     CHECK_INT(count.outside, 0);
+    REQUIRE(render_and_count(fixture, (Probe){ FINE_INK, SKY_GLYPH }, &count));
+    CHECK_INT(count.inside + count.outside, FINE_PX); /* the figure keeps its own colour */
 }
 
 static bool picture_setup(Picture *fixture) {

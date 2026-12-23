@@ -1,6 +1,7 @@
 #include "check.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "celestial.h"
@@ -214,7 +215,7 @@ TEST_F(Night, stars_come_out_through_the_dusk) {
     CHECK(before > 1500);
 }
 
-/* the screen shows about a fifth of the sphere: 513 stars to magnitude 4 in all of it */
+/* the screen shows a quarter of the sphere: 513 stars to magnitude 4 in all of it */
 TEST_F(Night, full_moon_leaves_the_brightest_hundred_or_so) {
     const int32_t moonlit = draw_at(fixture, FULL_MOON_DAY, 0).count;
     CHECK(moonlit > 50 && moonlit < 130);
@@ -233,6 +234,31 @@ TEST_F(Night, twinkling_is_slight_overhead_and_strong_near_the_horizon) {
     const float high = brightness_swing(fixture, 60), low = brightness_swing(fixture, 8);
     CHECK(high > 0.002f && high < 0.03f);
     CHECK(low > 0.08f && low < 0.35f);
+}
+
+/* low in the sky, where it swings most: never more than a tenth of full brightness in a frame */
+TEST_F(Night, twinkling_has_no_jumps) {
+    const Stars *star = sky_of(3, 180, 63);
+    Drawn before = draw(fixture, star, (StarTime){ 0, 0, DARK });
+    int32_t largest = 0;
+    for (int32_t frame = 1; frame < 600; frame++) {
+        const Drawn now = draw(fixture, star, (StarTime){ 0, frame / 60.0, DARK });
+        const int32_t change = abs(now.cell.g - before.cell.g);
+        largest = change > largest ? change : largest;
+        before = now;
+    }
+    CHECK(largest > 0 && largest <= 25);
+}
+
+/* a screen faster than 60 Hz asks between two steps */
+TEST_F(Night, twinkling_goes_on_between_two_steps) {
+    const Stars *star = sky_of(3, 180, 63);
+    const Drawn whole_step_on = draw(fixture, star, (StarTime){ 0, 1.1 + 1 / 60.0, DARK });
+    const Drawn at_step = draw(fixture, star, (StarTime){ 0, 1.1, DARK });
+    fixture->frame.alpha = 1;
+    const Drawn drawn_ahead = draw(fixture, star, (StarTime){ 0, 1.1, DARK });
+    CHECK_INT(drawn_ahead.cell.g, whole_step_on.cell.g);
+    CHECK(at_step.cell.g != whole_step_on.cell.g);
 }
 
 /* 20 seconds at 60 frames a second, far from the pole, where the sky moves fast, up and to the

@@ -54,7 +54,6 @@ static inline void sky_put(Grid *sky, ScreenPos at, Cell cell) {
     sky->cells[i] = cell;
     sky->depth_m[i] = at.depth_m;
     sky->flags[i] = (uint8_t)(steps_y << 4 | steps_x);
-    sky_mark_reached(&sky->cells[home]);
     sky_mark_reached(&sky->cells[home + 1]);
     sky_mark_reached(&sky->cells[home + sky->cols]);
     sky_mark_reached(&sky->cells[home + sky->cols + 1]);
