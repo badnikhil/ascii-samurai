@@ -166,3 +166,14 @@ static int32_t inked_cells(const Grid *grid) {
     }
     return inked;
 }
+
+TEST(text_leaves_the_cell_under_a_space_as_it_is) {
+    Grid grid;
+    REQUIRE(grid_init(&grid, 3, 1));
+    grid_put(&grid, (CellPos){ 1, 0 }, cell_glyph(GLYPH_PLATE, (Rgb){ 0, 0, 0 }));
+    grid_text(&grid, (CellPos){ 0, 0 }, "a b", (Rgb){ 5, 5, 5 });
+    CHECK_INT(grid.cells[0].glyph, 'a' - GLYPH_FIRST);
+    CHECK_INT(grid.cells[1].glyph, GLYPH_PLATE);
+    CHECK_INT(grid.cells[2].glyph, 'b' - GLYPH_FIRST);
+    grid_free(&grid);
+}

@@ -43,6 +43,12 @@ float hud_stats_worst_ms(const HudStats *s,
                          int32_t *out_age); /* worst in the history, frames ago */
 void hud_draw(Grid *g, HudMode mode, const HudStats *s, const HudInfo *info);
 
+/* a bordered, titled plate for whatever else draws on the overlay grid (the pause menu) */
+typedef struct {
+    int32_t col, row, w, h;
+} HudBox;
+void hud_panel(Grid *g, HudBox box, const char *title);
+
 /* the pure pieces, exposed for the tests */
 int32_t hud_bar_cells(float value_ms, float budget_ms, int32_t width); /* filled cells, 0..width */
 Rgb hud_budget_colour(float value_ms,

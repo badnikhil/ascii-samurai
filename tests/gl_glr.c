@@ -102,6 +102,12 @@ TEST(atlas_path_names_the_cell_size) {
     CHECK(strcmp(path, "assets/atlas_6x12.raw") == 0);
 }
 
+TEST(only_some_cell_sizes_are_baked) {
+    CHECK(atlas_is_baked(6, 12));
+    CHECK(atlas_is_baked(3, 6));
+    CHECK(!atlas_is_baked(8, 12)); /* a size the settings allow */
+}
+
 TEST_F(Picture, glyph_lights_exactly_its_own_cell_in_its_colour) {
     PixelCount count;
     grid_put(&fixture->out.world, (CellPos){ INK_COL, INK_ROW }, cell_of('#', INK));

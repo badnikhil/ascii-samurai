@@ -1,8 +1,9 @@
 /* glr: the OpenGL renderer. A core-profile context (4.3 wanted, 3.3 accepted), GL functions loaded
  * by name through the platform, and one full-screen glyph pass over an ordered list of cell layers
- * (grid + atlas + scroll each, bottom first; an overlay layer may darken what is under it with
- * GLYPH_PLATE). Later passes (light, shadow, reflection, grading) are more full-screen programs
- * over cell-resolution textures; the CPU never writes pixels in the window path. */
+ * (grid + atlas + scroll each, bottom first; an overlay layer darkens the world behind its text
+ * and its GLYPH_PLATE cells). Later passes (light, shadow, reflection, grading) are more
+ * full-screen programs over cell-resolution textures; the CPU never writes pixels in the window
+ * path. */
 #ifndef GLR_H
 #define GLR_H
 #include <stdbool.h>
@@ -23,7 +24,8 @@ typedef struct {
     const Grid *grid;
     const Atlas *atlas; /* its cell size is the layer's cell size */
     Vec2 scroll_cells;  /* sub-cell scroll, fraction of this layer's cell */
-    bool overlay;       /* GLYPH_PLATE cells darken the layers below */
+    bool overlay;       /* every cell but GLYPH_NONE sits on a plate that darkens what is below */
+    float dim_below;    /* 0..1: how much darker the layers below this one get, all over */
 } GlrLayer;
 
 typedef struct { /* what one glr_draw composites, bottom layer first */
@@ -34,7 +36,7 @@ typedef struct { /* what one glr_draw composites, bottom layer first */
 static inline void glr_frame_push(GlrFrame *f, const Grid *grid, const Atlas *atlas, Vec2 scroll,
                                   bool overlay) {
     if (f->count < GLR_MAX_LAYERS) {
-        f->layers[f->count++] = (GlrLayer){ grid, atlas, scroll, overlay };
+        f->layers[f->count++] = (GlrLayer){ grid, atlas, scroll, overlay, 0 };
     }
 }
 
@@ -48,7 +50,8 @@ typedef void *(*GlrProcLoader)(const char *name);
 MUST_CHECK bool atlas_init(Atlas *a, int32_t cw, int32_t ch); /* all glyphs blank */
 MUST_CHECK bool atlas_load(Atlas *a, const char *path);
 void atlas_path(int32_t cw, int32_t ch, char *out_path,
-                size_t n); /* "assets/atlas_<cw>x<ch>.raw" */
+                size_t n);                   /* "assets/atlas_<cw>x<ch>.raw" */
+bool atlas_is_baked(int32_t cw, int32_t ch); /* is there a file for this cell size? */
 void atlas_free(Atlas *a);
 
 /* the layout (grid sizes, atlases, count) is fixed at init; glr_draw reads the same frame's cells

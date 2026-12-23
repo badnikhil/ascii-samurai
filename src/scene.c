@@ -67,6 +67,15 @@ void scene_step(Scene *s, const Input *in) {
     ground_debug_step(&s->ground_debug, clock_calendar_dt_s(sim_clock(&s->sim)));
 }
 
+void scene_set_display(Scene *s, ViewKind view, float cells_per_metre) {
+    s->view = view;
+    if (s->base_cells_per_metre != cells_per_metre) {
+        s->zoom = 0;
+        s->base_cells_per_metre = cells_per_metre;
+        s->camera.cells_per_metre = cells_per_metre;
+    }
+}
+
 void scene_run_steps(Scene *s, InputState *input, int32_t steps) {
     for (int32_t i = 0; i < steps; i++) {
         Input in;
