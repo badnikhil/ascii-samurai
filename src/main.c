@@ -20,8 +20,8 @@
 #define MS_PER_S 1000.0
 #define HUD_CELL_W 12 /* the HUD reads better at the larger atlas size on 1920x1080 */
 #define HUD_CELL_H 24
-#define HUD_FULL_CELL_MIN_FB_W \
-    960 /* a smaller picture halves the cells, or the panels do not fit */
+/* a smaller picture halves the HUD cells, or the panels do not fit */
+#define HUD_FULL_CELL_MIN_FB_W 960
 #define HUD_FULL_CELL_MIN_FB_H 540
 #define PAUSED_DIM 0.6f /* how much darker the world gets behind the pause menu */
 
@@ -386,8 +386,7 @@ static void handle_menu(App *app) {
         [MENU_KEY_SELECT] = ACT_MENU_SELECT, [MENU_KEY_BACK] = ACT_MENU,
     };
     bool paused = menu_is_open(&app->menu);
-    app->settings.view =
-        app->scene.view; /* V may have switched it: the menu shows the one in use */
+    app->settings.view = app->scene.view; /* V may have switched it */
     Settings before = app->settings;
     for (int32_t key = 0; key < MENU_KEY_COUNT; key++) {
         if (app->in.pressed[ACTION_OF[key]]) {
@@ -446,7 +445,7 @@ static void usage(void) {
     fprintf(stderr,
             "usage: game [--windowed] [--hud off|compact|full] [--view topdown|side] [--seed N]\n"
             "            [--headless --frames N --dump <frame>:<still.ppm> ...]\n"
-            "            [--menu main|settings]   a headless still with the pause menu drawn\n"
+            "            [--menu main|settings]   start with the pause menu open (for stills)\n"
             "settings: %s (key=value)\n",
             SETTINGS_PATH);
 }

@@ -37,7 +37,16 @@ view, the seed and the feature toggles (`combat=0`). Command-line flags override
 | Z | zoom, cycling 16 (default, 20 m across) -> 8 (wide, 40 m) -> 32 (close) -> 16 cells per metre |
 | F1 | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) |
 | F11 | toggle fullscreen |
-| Esc | quit |
+| Esc | pause menu |
+
+## Pause menu
+
+Esc stops the world where it is and opens Resume / Settings / Quit. Up / Down or W / S moves, Enter or Space
+selects, Esc goes back one level (from the menu itself: resume).
+
+Settings lists the options with their values; Left / Right or A / D changes one. Zoom, fullscreen and view change
+at once, the others say "needs restart". Leaving the screen writes `settings.cfg`: only the values changed there,
+so `--windowed`, `--view` and `--seed` stay one-run flags, and your comments and other lines are kept.
 
 ## Test, bench, stills
 
@@ -52,6 +61,7 @@ view, the seed and the feature toggles (`combat=0`). Command-line flags override
     make stills     # headless stills at step 300: both views, and the HUD compact / full
                     # (build/still-topdown.ppm, still-side.ppm, still-hud-compact.ppm, still-hud-full.ppm)
     ./game --headless --frames 600 --view side --dump 300:build/x.ppm   # any still from the scripted run
+    ./game --headless --frames 31 --menu settings --dump 30:build/menu.ppm   # the menu (or: --menu main)
 
 Headless simulation needs no display; the GL picture tests, the GL bench lines and the stills open a
 hidden window and are skipped (and say so) without one.
@@ -77,4 +87,4 @@ warning with the file and the line, and that key takes its default:
 
 On/off keys take `1`/`0`, `true`/`false`, `yes`/`no` or `on`/`off`. Out-of-range numbers are rejected, not
 clamped. A key set twice takes its last line (with a warning). A missing key, or no file at all, means the
-defaults.
+defaults. `make atlas` bakes glyphs for 6x12 and 12x24 cells; any other cell size starts the game at 6x12.
