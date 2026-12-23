@@ -42,6 +42,7 @@ typedef struct {
 } App;
 
 static bool parse_args(App *app, int argc, char **argv);
+static bool parse_value_arg(App *app, const char *key, const char *value);
 static bool parse_dump(Args *a, const char *spec);
 static bool app_init(App *app);
 static void app_free(App *app);
@@ -89,9 +90,6 @@ static bool parse_args(App *app, int argc, char **argv) {
     a->frames = 600;
     for (int i = 1; i < argc; i++) {
         const char *key = argv[i], *value = i + 1 < argc ? argv[i + 1] : NULL;
-        bool takes_value =
-            value && (!strcmp(key, "--view") || !strcmp(key, "--frames") ||
-                      !strcmp(key, "--seed") || !strcmp(key, "--dump") || !strcmp(key, "--hud"));
         if (!strcmp(key, "--headless")) {
             a->headless = true;
         } else if (!strcmp(key, "--test")) {
@@ -100,32 +98,41 @@ static bool parse_args(App *app, int argc, char **argv) {
             a->bench = true;
         } else if (!strcmp(key, "--debug")) {
             a->hud = HUD_FULL;
-        } else if (takes_value && !strcmp(key, "--hud")) {
-            if (!parse_hud_mode(value, &a->hud)) {
-                return false;
-            }
         } else if (!strcmp(key, "--windowed")) {
             s->fullscreen = false;
-        } else if (takes_value && !strcmp(key, "--view")) {
-            char line[PATH_CHARS];
-            snprintf(line, sizeof line, "view=%s", value);
-            if (!settings_parse_line(s, line)) {
-                return false;
-            }
-        } else if (takes_value && !strcmp(key, "--frames")) {
-            a->frames = atoi(value);
-        } else if (takes_value && !strcmp(key, "--seed")) {
-            s->seed = (uint32_t)atoi(value);
-        } else if (takes_value && !strcmp(key, "--dump")) {
-            if (!parse_dump(a, value)) {
-                return false;
-            }
+        } else if (value && parse_value_arg(app, key, value)) {
+            i++;
         } else {
             return false;
         }
-        i += takes_value;
     }
     return s->cell_w % FINE_SCALE == 0 && s->cell_h % FINE_SCALE == 0 && s->fb_w > 0 && s->fb_h > 0;
+}
+
+/* the arguments that take a value; false when the key is unknown or the value is bad */
+static bool parse_value_arg(App *app, const char *key, const char *value) {
+    Args *a = &app->args;
+    Settings *s = &app->settings;
+    if (!strcmp(key, "--view")) {
+        char line[PATH_CHARS];
+        snprintf(line, sizeof line, "view=%s", value);
+        return settings_parse_line(s, line);
+    }
+    if (!strcmp(key, "--hud")) {
+        return parse_hud_mode(value, &a->hud);
+    }
+    if (!strcmp(key, "--frames")) {
+        a->frames = atoi(value);
+        return true;
+    }
+    if (!strcmp(key, "--seed")) {
+        s->seed = (uint32_t)atoi(value);
+        return true;
+    }
+    if (!strcmp(key, "--dump")) {
+        return parse_dump(a, value);
+    }
+    return false;
 }
 
 static bool parse_dump(Args *a, const char *spec) { /* "<frame>:<path.ppm>" */

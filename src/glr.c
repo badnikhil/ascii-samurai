@@ -29,11 +29,12 @@
     X(PFNGLFINISHPROC, glFinish)                                                                   \
     X(PFNGLGENTEXTURESPROC, glGenTextures)                                                         \
     X(PFNGLBINDTEXTUREPROC, glBindTexture)                                                         \
-    X(PFNGLACTIVETEXTUREPROC, glActiveTexture) X(PFNGLTEXPARAMETERIPROC, glTexParameteri) X(       \
-        PFNGLTEXIMAGE2DPROC, glTexImage2D) X(PFNGLTEXSUBIMAGE2DPROC, glTexSubImage2D)              \
-        X(PFNGLPIXELSTOREIPROC, glPixelStorei) X(PFNGLDELETETEXTURESPROC, glDeleteTextures) X(     \
-            PFNGLCREATESHADERPROC, glCreateShader) X(PFNGLSHADERSOURCEPROC, glShaderSource)        \
-            X(PFNGLCOMPILESHADERPROC, glCompileShader) X(PFNGLGETSHADERIVPROC, glGetShaderiv) X(   \
+    X(PFNGLACTIVETEXTUREPROC, glActiveTexture)                                                     \
+    X(PFNGLTEXPARAMETERIPROC, glTexParameteri) X(PFNGLTEXIMAGE2DPROC, glTexImage2D) X(             \
+        PFNGLTEXSUBIMAGE2DPROC, glTexSubImage2D) X(PFNGLPIXELSTOREIPROC, glPixelStorei)            \
+        X(PFNGLDELETETEXTURESPROC, glDeleteTextures) X(PFNGLCREATESHADERPROC, glCreateShader) X(   \
+            PFNGLSHADERSOURCEPROC, glShaderSource) X(PFNGLCOMPILESHADERPROC, glCompileShader)      \
+            X(PFNGLGETSHADERIVPROC, glGetShaderiv) X(                                              \
                 PFNGLGETSHADERINFOLOGPROC,                                                         \
                 glGetShaderInfoLog) X(PFNGLDELETESHADERPROC,                                       \
                                       glDeleteShader) X(PFNGLCREATEPROGRAMPROC, glCreateProgram)   \
@@ -151,6 +152,7 @@ static bool layer_init(LayerSlot *slot, const GlrLayer *layer, int32_t index);
 static bool texture_create(GLuint *out_tex, int32_t unit);
 static bool atlas_upload(GLuint tex, int32_t unit, const Atlas *a);
 static bool glyph_pass_init(Pass *p, int32_t layer_count);
+static void glyph_pass_bind_layer(const Pass *p, LayerSlot *slot, int32_t i);
 static bool build_glyph_source(char *out_src, size_t n, int32_t layer_count);
 static GLuint compile(GLenum type, const char *src);
 static bool gl_ok(const char *stage);
@@ -443,21 +445,26 @@ static bool glyph_pass_init(Pass *p, int32_t layer_count) {
     p->u_viewport = glGetUniformLocation(p->program, "uViewport");
     glUniform2f(glGetUniformLocation(p->program, "uFb"), (float)R.cfg.fb_w, (float)R.cfg.fb_h);
     glUniform1f(glGetUniformLocation(p->program, "uGlyphs"), (float)GLYPH_COUNT);
-    char name[NAME_CHARS];
     for (int32_t i = 0; i < layer_count; i++) {
-        LayerSlot *slot = &R.layer[i];
-        snprintf(name, sizeof name, "uState%d", i);
-        glUniform1i(glGetUniformLocation(p->program, name), i * UNITS_PER_LAYER);
-        snprintf(name, sizeof name, "uAtlas%d", i);
-        glUniform1i(glGetUniformLocation(p->program, name), i * UNITS_PER_LAYER + 1);
-        snprintf(name, sizeof name, "uGrid%d", i);
-        glUniform2f(glGetUniformLocation(p->program, name), (float)slot->cols, (float)slot->rows);
-        snprintf(name, sizeof name, "uCell%d", i);
-        glUniform2f(glGetUniformLocation(p->program, name), (float)slot->cw, (float)slot->ch);
-        snprintf(name, sizeof name, "uScroll%d", i);
-        slot->u_scroll = glGetUniformLocation(p->program, name);
+        glyph_pass_bind_layer(p, &R.layer[i], i);
     }
     return gl_ok("glyph pass");
+}
+
+/* the per-layer uniforms: texture units, grid and cell size; the scroll location is kept for
+ * glr_draw */
+static void glyph_pass_bind_layer(const Pass *p, LayerSlot *slot, int32_t i) {
+    char name[NAME_CHARS];
+    snprintf(name, sizeof name, "uState%d", i);
+    glUniform1i(glGetUniformLocation(p->program, name), i * UNITS_PER_LAYER);
+    snprintf(name, sizeof name, "uAtlas%d", i);
+    glUniform1i(glGetUniformLocation(p->program, name), i * UNITS_PER_LAYER + 1);
+    snprintf(name, sizeof name, "uGrid%d", i);
+    glUniform2f(glGetUniformLocation(p->program, name), (float)slot->cols, (float)slot->rows);
+    snprintf(name, sizeof name, "uCell%d", i);
+    glUniform2f(glGetUniformLocation(p->program, name), (float)slot->cw, (float)slot->ch);
+    snprintf(name, sizeof name, "uScroll%d", i);
+    slot->u_scroll = glGetUniformLocation(p->program, name);
 }
 
 /* GLSL 3.30 cannot index sampler arrays dynamically, so the source names each layer's uniforms */
