@@ -15,6 +15,7 @@ int32_t test_world_run(void);             /* tests/test_world.c */
 int32_t test_view_run(const Settings *s); /* both views + scene determinism: tests/test_view.c */
 int32_t test_input_run(void);             /* keys, actions, edges per step: tests/test_input.c */
 int32_t test_input_script_run(void); /* the step-per-line file, replay: tests/test_input_script.c */
+int32_t test_platform_run(void);     /* SDL events and gamepad to input: tests/test_platform.c */
 int32_t test_gl_run(void);       /* atlas file layout + the glyph pass picture: tests/test_gl.c */
 int32_t test_timestep_run(void); /* the fixed-step accumulator: tests/test_timestep.c */
 int32_t test_hud_run(void);      /* layout helpers, stats, panels: tests/test_hud.c */
