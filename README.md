@@ -32,7 +32,7 @@ view, the seed and the feature toggles (`combat=0`). Command-line flags override
 | W A S D / arrows | walk (W = north) |
 | Shift | run |
 | J / Space | jump (primary action) |
-| K | secondary action (unused yet) |
+| K | throw a stone the way the marker last walked: it flies, bounces, rolls and comes to rest |
 | V | switch view: top-down / side |
 | Z | zoom, cycling 16 (default, 20 m across) -> 8 (wide, 40 m) -> 32 (close) -> 16 cells per metre |
 | F1 | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) |

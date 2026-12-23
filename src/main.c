@@ -166,7 +166,9 @@ static bool app_init(App *app) {
         goto fail;
     }
     hud_stats_init(&app->stats);
-    scene_init(&app->scene, s->seed, s->view, s->cells_per_metre);
+    if (!scene_init(&app->scene, s->seed, s->view, s->cells_per_metre)) {
+        goto fail;
+    }
     return true;
 fail:
     app_free(app);
@@ -174,6 +176,7 @@ fail:
 }
 
 static void app_free(App *app) {
+    scene_shutdown(&app->scene);
     view_out_free(&app->out);
     grid_free(&app->hud);
     atlas_free(&app->hud_atlas);

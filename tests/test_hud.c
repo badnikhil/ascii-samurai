@@ -179,10 +179,10 @@ static int32_t test_tiny_grid_does_not_overflow(void) {
 static int32_t test_world_hash_unchanged_by_hud(void) {
     int32_t failures = 0;
     Scene scene;
-    scene_init(&scene, 7, VIEW_TOPDOWN, 8);
     ViewOut out;
     Grid hud;
-    if (!view_out_init(&out, 40, 20) || !grid_init(&hud, HUD_COLS, HUD_ROWS)) {
+    if (!scene_init(&scene, 7, VIEW_TOPDOWN, 8) || !view_out_init(&out, 40, 20) ||
+        !grid_init(&hud, HUD_COLS, HUD_ROWS)) {
         CHECK(false, "fixtures");
         return failures;
     }
@@ -196,6 +196,7 @@ static int32_t test_world_hash_unchanged_by_hud(void) {
           "the HUD never touches the world grids");
     grid_free(&hud);
     view_out_free(&out);
+    scene_shutdown(&scene);
     return failures;
 }
 
