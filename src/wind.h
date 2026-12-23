@@ -1,6 +1,6 @@
 /* wind: the horizontal air velocity around the hero, one field that everything outdoors reads.
  * It is the wind at 10 m over open grass, on a grid that reaches 57 m around the hero, made of
- *   - a mean that turns and freshens slowly by itself, or is held (wind_set_mean),
+ *   - a mean that follows the weather, or is held (wind_set_mean),
  *   - gusts with the spectrum of real wind, a pattern that drifts with the mean, and
  *   - now and then a gust front: a line across the wind that overtakes the pattern.
  * wind_step works the whole grid out once; after it every question in the same step reads the
@@ -67,12 +67,12 @@ typedef struct { /* sample i is at (x0_m + i * dx_m, y_m) */
     float height_factor; /* wind_height_factor of the row's height */
 } WindRow;
 
-/* centre_m: where the grid is centred; calendar_day: clock_calendar_day, for the weather */
-void wind_init(WindField *wind, uint32_t seed, Vec2 centre_m, double calendar_day);
-void wind_step(WindField *wind, Vec2 centre_m, double calendar_day, float dt_s);
+/* centre_m: where the grid is centred; weather_mps: the mean at 10 m that the weather asks for */
+void wind_init(WindField *wind, uint32_t seed, Vec2 centre_m, Vec2 weather_mps);
+void wind_step(WindField *wind, Vec2 centre_m, Vec2 weather_mps, float dt_s);
 /* holds the mean at this velocity at 10 m from now on, until wind_follow_weather */
 void wind_set_mean(WindField *wind, Vec2 mean_mps);
-void wind_follow_weather(WindField *wind); /* the mean goes back to changing by itself */
+void wind_follow_weather(WindField *wind); /* the mean goes back to the weather */
 uint32_t wind_hash(const WindField *wind);
 
 /* wind_at_ref times height_factor at every sample of the row */

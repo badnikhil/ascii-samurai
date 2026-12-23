@@ -29,6 +29,7 @@ TEST(rows_read_in_a_players_words) {
 TEST(each_row_knows_its_place_in_the_menu) {
     Settings s = default_settings();
     CHECK_INT(settings_view(&s, row_of("cells_per_metre")).menu, SETTING_LIVE);
+    CHECK_INT(settings_view(&s, row_of("rain")).menu, SETTING_LIVE);
     CHECK_INT(settings_view(&s, row_of("seed")).menu, SETTING_RESTART);
     CHECK_INT(settings_view(&s, row_of("combat")).menu, SETTING_LOCKED);
     CHECK_INT(settings_view(&s, row_of("fb_width")).menu, SETTING_FILE_ONLY);

@@ -42,6 +42,9 @@ bool scene_init(Scene *s, const SceneConfig *config) {
     }
     s->marker = world_add_entity(&s->sim.world, (Vec3){ 0 }, HERO_RADIUS_M, HERO_HEIGHT_M);
     sim_set_hero(&s->sim, s->marker);
+    if (!s->def->has_weather) {
+        sim_hold_weather(&s->sim, REGIME_CLEAR);
+    }
     s->def->setup(&s->sim);
     s->camera = (CameraRig){ .cells_per_metre = config->cells_per_metre };
     s->base_cells_per_metre = config->cells_per_metre;

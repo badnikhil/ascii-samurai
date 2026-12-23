@@ -33,6 +33,12 @@ static const Rgbf BELT_ROSE = { 1.0f, .30f, .45f };
 #define MOON_HALO 4.5f
 #define MOON_HALO_HALF_LUX 0.05f
 
+/* The covered sky is three times as bright overhead as at the horizon (the overcast sky of the CIE)
+ * and as bright on the whole as the clear one. */
+#define COVERED_ZENITH 1.5f
+#define COVERED_HORIZON 0.5f
+
+static void cover_with_clouds(SkyDome *sky, const SkyLight *light);
 static Rgbf blend(Rgbf a, Rgbf b, float t);
 
 SkyDome sky_dome_of(const SkyLight *light, Vec3 sun, Vec3 moon) {
@@ -46,7 +52,7 @@ SkyDome sky_dome_of(const SkyLight *light, Vec3 sun, Vec3 moon) {
     const float t =
         clampf((altitude_deg - a->altitude_deg) / (b->altitude_deg - a->altitude_deg), 0, 1);
     const float other_lux = MOON_HALO_HALF_LUX + light->sky_lux + light->sun_lux;
-    return (SkyDome){
+    SkyDome sky = {
         .zenith = blend(a->zenith, b->zenith, t),
         .horizon = blend(a->horizon, b->horizon, t),
         .glow = blend(a->glow, b->glow, t),
@@ -60,6 +66,21 @@ SkyDome sky_dome_of(const SkyLight *light, Vec3 sun, Vec3 moon) {
         .moon = moon,
         .sun_side = vec2_norm((Vec2){ sun.x, sun.y }),
     };
+    cover_with_clouds(&sky, light);
+    return sky;
+}
+
+/* a grey veil over all of it, of the colour of the light that comes through */
+static void cover_with_clouds(SkyDome *sky, const SkyLight *light) {
+    const float open = sky_light_open_part(light);
+    const float bright = 0.5f * rgbf_luminance(rgbf_add(sky->zenith, sky->horizon));
+    const Rgbf grey = rgbf_scaled(light->sky_rgb, bright);
+    sky->zenith = blend(rgbf_scaled(grey, COVERED_ZENITH), sky->zenith, open);
+    sky->horizon = blend(rgbf_scaled(grey, COVERED_HORIZON), sky->horizon, open);
+    sky->glow = rgbf_scaled(sky->glow, open);
+    sky->belt = rgbf_scaled(sky->belt, open);
+    sky->shadow *= open;
+    sky->sun_halo = rgbf_scaled(sky->sun_halo, open);
 }
 
 static Rgbf blend(Rgbf a, Rgbf b, float t) {

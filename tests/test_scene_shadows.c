@@ -62,6 +62,7 @@ static bool shadows_setup(ShadowScene *fixture) {
     if (!fixture->def || !sim_init(&fixture->sim, &(SimConfig){ .seed = SEED })) {
         return false;
     }
+    sim_hold_weather(&fixture->sim, REGIME_CLEAR);
     fixture->def->setup(&fixture->sim);
     return true;
 }

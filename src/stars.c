@@ -70,6 +70,7 @@ static const Rgb SPECK_COLOUR = { 176, 186, 214 };
 #define SKY_MAGNITUDE_ZERO 12.58f
 #define LIMIT_IN_PERFECT_DARK 7.93f
 #define LIMIT_FALL_TERM 4.316f
+#define CLOUDS_LET_THROUGH 1e-6f /* at least, so that the loss has a size; no star is left */
 
 /* Loss of light on the way through more air than overhead, per air mass. The air mass of Rozenberg
  * (1966), 1 / (s + 0.025 exp(-11 s)), needs only the sine s of the altitude: 1 overhead, 40 on the
@@ -168,7 +169,9 @@ void stars_init(Stars *stars, uint32_t seed) {
 StarTime star_time_at(const SimClock *clock, const SkyLight *light) {
     const double longitude = sun_ecliptic_longitude_rad(clock->day_of_year, clock->day_s);
     return (StarTime){ celestial_sidereal_angle_rad(clock_calendar_day(clock), longitude),
-                       (double)clock->step / SIM_HZ, stars_limiting_magnitude(light->sky_lux) };
+                       (double)clock->step / SIM_HZ,
+                       stars_limiting_magnitude(light->sky_lux) +
+                           2.5f * log10f(fmaxf(sky_light_disc_seen(light), CLOUDS_LET_THROUGH)) };
 }
 
 float stars_limiting_magnitude(float sky_lux) {

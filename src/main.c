@@ -329,7 +329,7 @@ static bool app_init(App *app) {
     app->look.tricks_off = app->args.tricks_off;
     hud_stats_init(&app->stats);
     SceneConfig scene_config = { .def = app->args.scene,
-                                 .sim = { .seed = s->seed },
+                                 .sim = { .seed = s->seed, .rain_pct = s->rain_pct },
                                  .view = s->view,
                                  .cells_per_metre = s->cells_per_metre };
     if (!scene_init(&app->scene, &scene_config)) {
@@ -461,6 +461,9 @@ static void draw_hud(App *app) {
     hud_draw(&app->hud, app->ui.hud, &app->stats, &info);
     if (app->scene.def->debug_layers & DEBUG_LAYER_WIND) {
         scene_panel_wind_line(&app->scene, &app->hud);
+    }
+    if (app->scene.def->debug_layers & DEBUG_LAYER_WEATHER) {
+        scene_panel_weather_line(&app->scene, &app->hud);
     }
 }
 
