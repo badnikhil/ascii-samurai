@@ -32,7 +32,9 @@ static bool display_available(void);
 static bool write_test_atlas(const Atlas *a);
 static bool open_hidden_renderer(const Atlas *world, const Atlas *fine, const ViewOut *out);
 static bool count_ppm_pixels(const char *path, PixelCount *out_count);
-static int32_t check_ink_lands_in_its_cell(const ViewOut *out);
+static GlrFrame test_frame(const Atlas *world, const Atlas *fine, const ViewOut *out);
+static int32_t check_ink_lands_in_its_cell(const Atlas *world, const Atlas *fine,
+                                           const ViewOut *out);
 
 int32_t test_gl_run(void) {
     return test_atlas_file_round_trip() + test_gl_glyph_lights_its_cell();
@@ -88,7 +90,7 @@ static int32_t test_gl_glyph_lights_its_cell(void) {
         CHECK(false, "hidden GL window + offscreen renderer");
         goto done;
     }
-    failures += check_ink_lands_in_its_cell(&out);
+    failures += check_ink_lands_in_its_cell(&world, &fine, &out);
     glr_shutdown();
 done:
     if (opened) {
@@ -104,14 +106,21 @@ static bool display_available(void) {
     return getenv("DISPLAY") || getenv("WAYLAND_DISPLAY");
 }
 
+static GlrFrame test_frame(const Atlas *world, const Atlas *fine, const ViewOut *out) {
+    GlrFrame f = { 0 };
+    glr_frame_push(&f, &out->world, world, (Vec2){ 0, 0 }, false);
+    glr_frame_push(&f, &out->fine, fine, (Vec2){ 0, 0 }, false);
+    return f;
+}
+
 static bool open_hidden_renderer(const Atlas *world, const Atlas *fine, const ViewOut *out) {
     PlatformConfig pc = { TEST_FB_W, TEST_FB_H, WINDOW_HIDDEN };
-    GlrConfig gc = { TEST_FB_W,      TEST_FB_H, out->world.cols, out->world.rows, out->fine.cols,
-                     out->fine.rows, true };
+    GlrConfig gc = { TEST_FB_W, TEST_FB_H, true };
+    GlrFrame layout = test_frame(world, fine, out);
     if (!platform_open(pc)) {
         return false;
     }
-    if (!glr_init(platform_gl_proc, gc, (AtlasPair){ world, fine })) {
+    if (!glr_init(platform_gl_proc, gc, &layout)) {
         platform_close();
         return false;
     }
@@ -119,9 +128,11 @@ static bool open_hidden_renderer(const Atlas *world, const Atlas *fine, const Vi
 }
 
 /* draws the grid through the offscreen renderer and checks the read-back pixels */
-static int32_t check_ink_lands_in_its_cell(const ViewOut *out) {
+static int32_t check_ink_lands_in_its_cell(const Atlas *world, const Atlas *fine,
+                                           const ViewOut *out) {
     int32_t failures = 0;
-    glr_draw(&out->world, &out->fine, (Vec2){ 0, 0 });
+    GlrFrame frame = test_frame(world, fine, out);
+    glr_draw(&frame);
     CHECK(glr_read_ppm(TEST_PPM), "read back to ppm");
     PixelCount count;
     CHECK(count_ppm_pixels(TEST_PPM, &count), "ppm header and size");

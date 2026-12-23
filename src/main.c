@@ -6,26 +6,23 @@
 #include <string.h>
 
 #include "glr.h"
+#include "hud.h"
 #include "platform.h"
 #include "scene.h"
 #include "selftest.h"
 #include "settings.h"
+#include "timestep.h"
 
 #define SETTINGS_PATH "settings.cfg"
-#define MAX_STEPS_PER_FRAME 4
 #define MAX_DUMPS 16
-#define FPS_WINDOW_FRAMES 30
-#define HUD_LINE_CHARS 200
 #define PATH_CHARS 64
 #define MS_PER_S 1000.0
-
-static const Rgb HUD_COLOUR = { 160, 160, 170 };
-static const Rgb HUD_DIM = { 110, 110, 120 };
-static const char *HUD_KEYS = "wasd/arrows walk  shift run  j/space jump  v "
-                              "view  z zoom  f1 hud  f11 fullscreen  esc quit";
+#define HUD_CELL_W 12 /* the HUD reads better at the larger atlas size on 1920x1080 */
+#define HUD_CELL_H 24
 
 typedef struct {
-    bool headless, test, bench, debug;
+    bool headless, test, bench;
+    HudMode hud;
     int32_t frames;
     int32_t ndump, dump_frame[MAX_DUMPS];
     const char *dump_path[MAX_DUMPS];
@@ -34,22 +31,29 @@ typedef struct {
 typedef struct {
     Settings settings;
     Args args;
-    Atlas world_atlas, fine_atlas;
+    Atlas world_atlas, fine_atlas, hud_atlas;
     ViewOut out;
+    Grid hud;
     Scene scene;
     Input in;
-    double ms_step, ms_draw, ms_submit, fps;
+    HudStats stats;
+    double ms_step, ms_draw, ms_submit;
+    double frame_start_s;
 } App;
 
 static bool parse_args(App *app, int argc, char **argv);
+static bool parse_value_arg(App *app, const char *key, const char *value);
 static bool parse_dump(Args *a, const char *spec);
 static bool app_init(App *app);
 static void app_free(App *app);
+static GlrFrame app_frame(const App *app);
 static bool open_renderer(App *app, WindowMode mode);
 static void app_step(App *app);
 static void app_draw(App *app, float alpha);
 static void app_submit(App *app);
 static void draw_hud(App *app);
+static bool parse_hud_mode(const char *name, HudMode *out_mode);
+static void record_frame_stats(App *app);
 static int run_headless(App *app);
 static int run_window(App *app);
 static void handle_toggles(App *app);
@@ -86,8 +90,6 @@ static bool parse_args(App *app, int argc, char **argv) {
     a->frames = 600;
     for (int i = 1; i < argc; i++) {
         const char *key = argv[i], *value = i + 1 < argc ? argv[i + 1] : NULL;
-        bool takes_value = value && (!strcmp(key, "--view") || !strcmp(key, "--frames") ||
-                                     !strcmp(key, "--seed") || !strcmp(key, "--dump"));
         if (!strcmp(key, "--headless")) {
             a->headless = true;
         } else if (!strcmp(key, "--test")) {
@@ -95,29 +97,42 @@ static bool parse_args(App *app, int argc, char **argv) {
         } else if (!strcmp(key, "--bench")) {
             a->bench = true;
         } else if (!strcmp(key, "--debug")) {
-            a->debug = true;
+            a->hud = HUD_FULL;
         } else if (!strcmp(key, "--windowed")) {
             s->fullscreen = false;
-        } else if (takes_value && !strcmp(key, "--view")) {
-            char line[PATH_CHARS];
-            snprintf(line, sizeof line, "view=%s", value);
-            if (!settings_parse_line(s, line)) {
-                return false;
-            }
-        } else if (takes_value && !strcmp(key, "--frames")) {
-            a->frames = atoi(value);
-        } else if (takes_value && !strcmp(key, "--seed")) {
-            s->seed = (uint32_t)atoi(value);
-        } else if (takes_value && !strcmp(key, "--dump")) {
-            if (!parse_dump(a, value)) {
-                return false;
-            }
+        } else if (value && parse_value_arg(app, key, value)) {
+            i++;
         } else {
             return false;
         }
-        i += takes_value;
     }
     return s->cell_w % FINE_SCALE == 0 && s->cell_h % FINE_SCALE == 0 && s->fb_w > 0 && s->fb_h > 0;
+}
+
+/* the arguments that take a value; false when the key is unknown or the value is bad */
+static bool parse_value_arg(App *app, const char *key, const char *value) {
+    Args *a = &app->args;
+    Settings *s = &app->settings;
+    if (!strcmp(key, "--view")) {
+        char line[PATH_CHARS];
+        snprintf(line, sizeof line, "view=%s", value);
+        return settings_parse_line(s, line);
+    }
+    if (!strcmp(key, "--hud")) {
+        return parse_hud_mode(value, &a->hud);
+    }
+    if (!strcmp(key, "--frames")) {
+        a->frames = atoi(value);
+        return true;
+    }
+    if (!strcmp(key, "--seed")) {
+        s->seed = (uint32_t)atoi(value);
+        return true;
+    }
+    if (!strcmp(key, "--dump")) {
+        return parse_dump(a, value);
+    }
+    return false;
 }
 
 static bool parse_dump(Args *a, const char *spec) { /* "<frame>:<path.ppm>" */
@@ -145,6 +160,12 @@ static bool app_init(App *app) {
     if (!view_out_init(&app->out, s->fb_w / s->cell_w, s->fb_h / s->cell_h)) {
         goto fail;
     }
+    atlas_path(HUD_CELL_W, HUD_CELL_H, path, sizeof path);
+    if (!atlas_load(&app->hud_atlas, path) ||
+        !grid_init(&app->hud, s->fb_w / HUD_CELL_W, s->fb_h / HUD_CELL_H)) {
+        goto fail;
+    }
+    hud_stats_init(&app->stats);
     if (!scene_init(&app->scene, s->seed, s->view, s->cells_per_metre)) {
         goto fail;
     }
@@ -157,24 +178,31 @@ fail:
 static void app_free(App *app) {
     scene_shutdown(&app->scene);
     view_out_free(&app->out);
+    grid_free(&app->hud);
+    atlas_free(&app->hud_atlas);
     atlas_free(&app->world_atlas);
     atlas_free(&app->fine_atlas);
+}
+
+/* the layers glr composites, bottom first: the scrolled world and figure grids, then the HUD
+ * overlay */
+static GlrFrame app_frame(const App *app) {
+    GlrFrame f = { 0 };
+    glr_frame_push(&f, &app->out.world, &app->world_atlas, app->out.scroll, false);
+    glr_frame_push(&f, &app->out.fine, &app->fine_atlas, app->out.scroll, false);
+    glr_frame_push(&f, &app->hud, &app->hud_atlas, (Vec2){ 0, 0 }, true);
+    return f;
 }
 
 static bool open_renderer(App *app, WindowMode mode) {
     const Settings *s = &app->settings;
     PlatformConfig pc = { s->fb_w, s->fb_h, mode };
-    GlrConfig gc = { s->fb_w,
-                     s->fb_h,
-                     app->out.world.cols,
-                     app->out.world.rows,
-                     app->out.fine.cols,
-                     app->out.fine.rows,
-                     mode == WINDOW_HIDDEN };
+    GlrConfig gc = { s->fb_w, s->fb_h, mode == WINDOW_HIDDEN };
+    GlrFrame layout = app_frame(app);
     if (!platform_open(pc)) {
         return false;
     }
-    if (!glr_init(platform_gl_proc, gc, (AtlasPair){ &app->world_atlas, &app->fine_atlas })) {
+    if (!glr_init(platform_gl_proc, gc, &layout)) {
         platform_close();
         return false;
     }
@@ -184,43 +212,57 @@ static bool open_renderer(App *app, WindowMode mode) {
 static void app_step(App *app) {
     double t0 = platform_seconds();
     scene_step(&app->scene, &app->in);
-    app->in.pressed[ACT_PRIMARY] = false; /* edges are consumed by the first step */
-    app->in.pressed[ACT_VIEW] = false;
-    app->in.pressed[ACT_ZOOM] = false;
+    input_consume_sim(&app->in);
     app->ms_step = (platform_seconds() - t0) * MS_PER_S;
 }
 
 static void app_draw(App *app, float alpha) {
     double t0 = platform_seconds();
     scene_draw(&app->scene, alpha, &app->out);
-    if (app->args.debug) {
-        draw_hud(app);
-    }
+    draw_hud(app);
     app->ms_draw = (platform_seconds() - t0) * MS_PER_S;
 }
 
 static void app_submit(App *app) {
     double t0 = platform_seconds();
-    glr_draw(&app->out.world, &app->out.fine, app->out.scroll);
+    GlrFrame frame = app_frame(app);
+    glr_draw(&frame);
     app->ms_submit = (platform_seconds() - t0) * MS_PER_S;
 }
 
 static void draw_hud(App *app) {
-    char line[HUD_LINE_CHARS];
     const Scene *s = &app->scene;
-    const Entity *m = &s->sim.world.ents[s->marker];
-    snprintf(line, sizeof line, "fps %.0f  cpu step %.2f draw %.2f submit %.2f ms  gpu %.2f ms  %s",
-             app->fps, app->ms_step, app->ms_draw, app->ms_submit, (double)glr_gpu_ms(),
-             glr_renderer());
-    grid_text(&app->out.world, (CellPos){ 1, 1 }, line, HUD_COLOUR);
-    snprintf(line, sizeof line,
-             "view %s  zoom %.0f cells/m  grid %dx%d  marker %.1f %.1f %.2f m  "
-             "step %u",
-             view_of(s->view)->name, (double)s->camera.cells_per_metre, app->out.world.cols - 1,
-             app->out.world.rows - 1, (double)m->pos.x, (double)m->pos.y, (double)m->pos.z,
-             sim_step_count(&s->sim));
-    grid_text(&app->out.world, (CellPos){ 1, 2 }, line, HUD_COLOUR);
-    grid_text(&app->out.world, (CellPos){ 1, 3 }, HUD_KEYS, HUD_DIM);
+    HudInfo info = { glr_renderer_short(),      glr_gl_version(),
+                     view_of(s->view)->name,    (float)MS_PER_S / (float)platform_display_hz(),
+                     s->camera.cells_per_metre, s->camera.look_at.x,
+                     s->camera.look_at.y,       sim_step_count(&s->sim),
+                     sim_seed(&s->sim),         (float)sim_time_s(&s->sim),
+                     s->sim.world.nents };
+    hud_draw(&app->hud, app->args.hud, &app->stats, &info);
+}
+
+static bool parse_hud_mode(const char *name, HudMode *out_mode) {
+    if (!strcmp(name, "off")) {
+        *out_mode = HUD_OFF;
+    } else if (!strcmp(name, "compact")) {
+        *out_mode = HUD_COMPACT;
+    } else if (!strcmp(name, "full")) {
+        *out_mode = HUD_FULL;
+    } else {
+        return false;
+    }
+    return true;
+}
+
+/* one display frame's timings into the smoothed statistics; the frame time is wall time between
+ * frames */
+static void record_frame_stats(App *app) {
+    double now = platform_seconds();
+    float frame_ms = app->frame_start_s > 0 ? (float)((now - app->frame_start_s) * MS_PER_S) : 0;
+    app->frame_start_s = now;
+    HudSample sample = { frame_ms, (float)app->ms_step, (float)app->ms_draw, (float)app->ms_submit,
+                         glr_gpu_ms() };
+    hud_stats_record(&app->stats, sample);
 }
 
 static int run_headless(App *app) {
@@ -233,12 +275,16 @@ static int run_headless(App *app) {
     for (int32_t f = 0; f < a->frames; f++) {
         scene_script(&app->in, sim_step_count(&app->scene.sim));
         app_step(app);
-        app_draw(app, 0.0f);
+        app_draw(app, 1.0f);
+        if (need_gl) {
+            app_submit(app);
+            glr_finish(); /* no swap here: finish so the GPU timer and the still are complete */
+        }
+        record_frame_stats(app);
         sum_step += app->ms_step;
         sum_draw += app->ms_draw;
         for (int32_t d = 0; d < a->ndump; d++) {
             if (a->dump_frame[d] == f) {
-                app_submit(app);
                 if (!glr_read_ppm(a->dump_path[d])) {
                     fprintf(stderr, "main: cannot write %s\n", a->dump_path[d]);
                 }
@@ -259,31 +305,24 @@ static int run_window(App *app) {
     if (!open_renderer(app, app->settings.fullscreen ? WINDOW_FULLSCREEN : WINDOW_SHOWN)) {
         return 1;
     }
-    const double step_s = SIM_DT_S;
-    double prev = platform_seconds(), accumulator = 0, fps_t0 = prev;
-    int32_t fps_n = 0;
+    Timestep clock = { 0 };
+    double prev = platform_seconds();
     while (!app->in.pressed[ACT_QUIT]) {
         platform_poll(&app->in);
         handle_toggles(app);
         double now = platform_seconds();
-        accumulator = fmin(accumulator + (now - prev), MAX_STEPS_PER_FRAME * step_s);
+        int32_t steps = timestep_advance(&clock, now - prev);
         prev = now;
-        while (accumulator >= step_s) {
+        for (int32_t i = 0; i < steps; i++) {
             app_step(app);
-            accumulator -= step_s;
         }
-        app_draw(app, (float)(accumulator / step_s));
+        app_draw(app, timestep_alpha(&clock));
         int32_t w, h;
         platform_drawable_size(&w, &h);
         glr_set_window(w, h);
         app_submit(app);
         platform_swap();
-        if (++fps_n == FPS_WINDOW_FRAMES) {
-            double t = platform_seconds();
-            app->fps = FPS_WINDOW_FRAMES / (t - fps_t0);
-            fps_t0 = t;
-            fps_n = 0;
-        }
+        record_frame_stats(app);
     }
     glr_shutdown();
     platform_close();
@@ -292,7 +331,7 @@ static int run_window(App *app) {
 
 static void handle_toggles(App *app) {
     if (app->in.pressed[ACT_DEBUG]) {
-        app->args.debug = !app->args.debug;
+        app->args.hud = (HudMode)((app->args.hud + 1) % HUD_MODE_COUNT);
     }
     if (app->in.pressed[ACT_FULLSCREEN]) {
         platform_toggle_fullscreen();
@@ -305,7 +344,7 @@ static void handle_toggles(App *app) {
 
 static void usage(void) {
     fprintf(stderr,
-            "usage: game [--windowed] [--debug] [--view topdown|side] [--seed N]\n"
+            "usage: game [--windowed] [--hud off|compact|full] [--view topdown|side] [--seed N]\n"
             "            [--headless --frames N --dump <frame>:<still.ppm> ...] "
             "[--test] [--bench]\n"
             "settings: %s (key=value)\n",

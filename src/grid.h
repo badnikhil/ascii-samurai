@@ -8,9 +8,23 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define GLYPH_COUNT 95 /* printable ASCII 32..126 */
+#define GLYPH_COUNT 109      /* 95 printable ASCII + the box-drawing and block glyphs below */
+#define GLYPH_ASCII_COUNT 95 /* glyph index = character code - GLYPH_FIRST */
 #define GLYPH_FIRST 32
-#define GLYPH_NONE 0 /* the space glyph: the cell stays black */
+#define GLYPH_NONE 0    /* the space glyph: the cell stays black (transparent in an overlay) */
+#define GLYPH_PLATE 255 /* overlay only: no ink, the layer darkens what is under it */
+
+/* baked after ASCII by tools/bake_atlas.py, in this order */
+enum {
+    GLYPH_BOX_H = GLYPH_ASCII_COUNT,  /* ─ */
+    GLYPH_BOX_V,                      /* │ */
+    GLYPH_BOX_TL,                     /* ┌ */
+    GLYPH_BOX_TR,                     /* ┐ */
+    GLYPH_BOX_BL,                     /* └ */
+    GLYPH_BOX_BR,                     /* ┘ */
+    GLYPH_BLOCK_1,                    /* ▁ one eighth, then ▂ ▃ ▄ ▅ ▆ ▇ */
+    GLYPH_BLOCK_8 = GLYPH_BLOCK_1 + 7 /* █ full */
+};
 #define MUST_CHECK __attribute__((warn_unused_result))
 
 typedef struct {
@@ -33,8 +47,12 @@ void grid_clear(Grid *g);
 void grid_text(Grid *g, CellPos at, const char *text, Rgb colour); /* clipped at the right edge */
 uint32_t grid_hash(const Grid *g); /* FNV-1a: the determinism check */
 
+static inline Cell cell_glyph(uint8_t glyph, Rgb colour) {
+    return (Cell){ glyph, colour.r, colour.g, colour.b };
+}
+
 static inline Cell cell_of(char ch, Rgb colour) {
-    bool printable = ch >= GLYPH_FIRST && ch < GLYPH_FIRST + GLYPH_COUNT;
+    bool printable = ch >= GLYPH_FIRST && ch < GLYPH_FIRST + GLYPH_ASCII_COUNT;
     uint8_t glyph = printable ? (uint8_t)(ch - GLYPH_FIRST) : GLYPH_NONE;
     return (Cell){ glyph, colour.r, colour.g, colour.b };
 }

@@ -1,9 +1,8 @@
-/* glr: the OpenGL renderer. A core-profile context (4.3 wanted, 3.3 accepted),
- * GL functions loaded by name through the platform, the pre-baked atlases as R8
- * textures, the two cell grids as RGBA8 textures, and the pipeline as a list of
- * full-screen passes over cell-resolution textures. Today the list holds one
- * pass, the glyph stamp; light, shadow, reflection and grading passes slot in
- * behind it. The CPU never writes pixels. */
+/* glr: the OpenGL renderer. A core-profile context (4.3 wanted, 3.3 accepted), GL functions loaded
+ * by name through the platform, and one full-screen glyph pass over an ordered list of cell layers
+ * (grid + atlas + scroll each, bottom first; an overlay layer may darken what is under it with
+ * GLYPH_PLATE). Later passes (light, shadow, reflection, grading) are more full-screen programs
+ * over cell-resolution textures; the CPU never writes pixels in the window path. */
 #ifndef GLR_H
 #define GLR_H
 #include <stdbool.h>
@@ -13,19 +12,37 @@
 #include "grid.h"
 #include "vec.h"
 
+#define GLR_MAX_LAYERS 4
+
 typedef struct {
     int32_t cw, ch;
-    uint8_t *bits;
-} Atlas; /* GLYPH_COUNT glyphs of cw*ch bytes, 0 or 255 */
+    uint8_t *bits; /* GLYPH_COUNT glyphs of cw*ch bytes, 0 or 255 */
+} Atlas;
+
 typedef struct {
-    const Atlas *world, *fine;
-} AtlasPair;
+    const Grid *grid;
+    const Atlas *atlas; /* its cell size is the layer's cell size */
+    Vec2 scroll_cells;  /* sub-cell scroll, fraction of this layer's cell */
+    bool overlay;       /* GLYPH_PLATE cells darken the layers below */
+} GlrLayer;
+
+typedef struct { /* what one glr_draw composites, bottom layer first */
+    GlrLayer layers[GLR_MAX_LAYERS];
+    int32_t count;
+} GlrFrame;
+
+static inline void glr_frame_push(GlrFrame *f, const Grid *grid, const Atlas *atlas, Vec2 scroll,
+                                  bool overlay) {
+    if (f->count < GLR_MAX_LAYERS) {
+        f->layers[f->count++] = (GlrLayer){ grid, atlas, scroll, overlay };
+    }
+}
+
 typedef struct {
-    int32_t fb_w, fb_h; /* the framebuffer the passes render at */
-    int32_t cols, rows; /* world grid; the fine grid is FINE_SCALE x */
-    int32_t fine_cols, fine_rows;
-    bool offscreen; /* render into an FBO for glr_read_ppm instead of the window */
+    int32_t fb_w, fb_h; /* the framebuffer the pass renders at */
+    bool offscreen;     /* render into an FBO for glr_read_ppm instead of the window */
 } GlrConfig;
+
 typedef void *(*GlrProcLoader)(const char *name);
 
 MUST_CHECK bool atlas_init(Atlas *a, int32_t cw, int32_t ch); /* all glyphs blank */
@@ -34,12 +51,16 @@ void atlas_path(int32_t cw, int32_t ch, char *out_path,
                 size_t n); /* "assets/atlas_<cw>x<ch>.raw" */
 void atlas_free(Atlas *a);
 
-MUST_CHECK bool glr_init(GlrProcLoader load, GlrConfig config, AtlasPair atlases);
+/* the layout (grid sizes, atlases, count) is fixed at init; glr_draw reads the same frame's cells
+ * each time */
+MUST_CHECK bool glr_init(GlrProcLoader load, GlrConfig config, const GlrFrame *layout);
 void glr_set_window(int32_t win_w, int32_t win_h); /* letterbox the fb into the drawable */
-void glr_draw(const Grid *world, const Grid *fine,
-              Vec2 scroll_cells);               /* scroll: fraction of a world cell */
+void glr_draw(const GlrFrame *frame);
 MUST_CHECK bool glr_read_ppm(const char *path); /* the last offscreen frame */
-const char *glr_renderer(void);
-float glr_gpu_ms(void); /* GPU time of the previous draw */
+const char *glr_renderer(void);                 /* full renderer and version string */
+const char *glr_renderer_short(void);           /* for the HUD: name only */
+const char *glr_gl_version(void);               /* "4.6" */
+float glr_gpu_ms(void);                         /* last available draw time */
+void glr_finish(void);                          /* wait for the GPU (bench only) */
 void glr_shutdown(void);
 #endif

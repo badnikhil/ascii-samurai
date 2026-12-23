@@ -1,6 +1,7 @@
 #include "platform.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <time.h>
 
 #include <SDL.h>
@@ -14,6 +15,9 @@
 #define SWAP_VSYNC 1
 #define SWAP_IMMEDIATE 0
 #define NS_PER_S 1e-9
+#define DISPLAY_HZ_FALLBACK 60
+#define PRIME_OFFLOAD_VAR "__NV_PRIME_RENDER_OFFLOAD"
+#define PRIME_VENDOR_VAR "__GLX_VENDOR_LIBRARY_NAME"
 
 /* SDL allows one window and context per process here; they are hidden behind
  * this API */
@@ -24,11 +28,29 @@ static bool fullscreen;
 static SDL_Rect window_rect(PlatformConfig config);
 static Uint32 window_flags(WindowMode mode);
 static SDL_GLContext make_context(int major, int minor);
+static bool open_window_and_context(PlatformConfig config);
+static bool prime_offload_requested(void);
 static Action action_of(SDL_Keycode key);
 static float axis(const Uint8 *keys, SDL_Scancode plus_a, SDL_Scancode plus_b, SDL_Scancode minus_a,
                   SDL_Scancode minus_b);
 
+/* with the NVIDIA PRIME offload variables set, a failed context falls back to the integrated GPU
+ * once */
 bool platform_open(PlatformConfig config) {
+    if (open_window_and_context(config)) {
+        return true;
+    }
+    if (!prime_offload_requested()) {
+        return false;
+    }
+    fprintf(stderr,
+            "warning: no GL context on the NVIDIA GPU, falling back to the integrated GPU\n");
+    unsetenv(PRIME_OFFLOAD_VAR);
+    unsetenv(PRIME_VENDOR_VAR);
+    return open_window_and_context(config);
+}
+
+static bool open_window_and_context(PlatformConfig config) {
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         fprintf(stderr, "SDL init: %s\n", SDL_GetError());
         return false;
@@ -37,24 +59,40 @@ bool platform_open(PlatformConfig config) {
     window = SDL_CreateWindow(WINDOW_TITLE, r.x, r.y, r.w, r.h, window_flags(config.mode));
     if (!window) {
         fprintf(stderr, "SDL window: %s\n", SDL_GetError());
+        platform_close();
         return false;
     }
     context = make_context(GL_MAJOR_WANTED, GL_MINOR_WANTED);
     if (!context) {
-        fprintf(stderr,
-                "GL %d.%d unavailable (%s); falling back to %d.%d, compute shaders "
-                "will be off\n",
+        fprintf(stderr, "GL %d.%d unavailable (%s); trying %d.%d, compute shaders will be off\n",
                 GL_MAJOR_WANTED, GL_MINOR_WANTED, SDL_GetError(), GL_MAJOR_FALLBACK,
                 GL_MINOR_FALLBACK);
         context = make_context(GL_MAJOR_FALLBACK, GL_MINOR_FALLBACK);
     }
     if (!context) {
         fprintf(stderr, "GL context: %s\n", SDL_GetError());
+        platform_close();
         return false;
     }
-    SDL_GL_SetSwapInterval(config.mode == WINDOW_HIDDEN ? SWAP_IMMEDIATE : SWAP_VSYNC);
+    if (SDL_GL_SetSwapInterval(config.mode == WINDOW_HIDDEN ? SWAP_IMMEDIATE : SWAP_VSYNC) != 0) {
+        fprintf(stderr, "SDL swap interval: %s (continuing without vsync control)\n",
+                SDL_GetError());
+    }
     fullscreen = config.mode == WINDOW_FULLSCREEN;
     return true;
+}
+
+static bool prime_offload_requested(void) {
+    return getenv(PRIME_OFFLOAD_VAR) != NULL;
+}
+
+int32_t platform_display_hz(void) {
+    SDL_DisplayMode mode;
+    int display = SDL_GetWindowDisplayIndex(window);
+    if (display < 0 || SDL_GetCurrentDisplayMode(display, &mode) != 0 || mode.refresh_rate <= 0) {
+        return DISPLAY_HZ_FALLBACK;
+    }
+    return mode.refresh_rate;
 }
 
 void *platform_gl_proc(const char *name) {
@@ -62,9 +100,6 @@ void *platform_gl_proc(const char *name) {
 }
 
 void platform_poll(Input *in) {
-    for (int32_t i = 0; i < ACT_COUNT; i++) {
-        in->pressed[i] = false;
-    }
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_QUIT) {
@@ -95,16 +130,22 @@ void platform_swap(void) {
 }
 
 void platform_toggle_fullscreen(void) {
-    fullscreen = !fullscreen;
-    SDL_SetWindowFullscreen(window, fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+    bool want = !fullscreen;
+    if (SDL_SetWindowFullscreen(window, want ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) != 0) {
+        fprintf(stderr, "SDL fullscreen: %s\n", SDL_GetError());
+        return;
+    }
+    fullscreen = want;
 }
 
 void platform_close(void) {
     if (context) {
         SDL_GL_DeleteContext(context);
+        context = NULL;
     }
     if (window) {
         SDL_DestroyWindow(window);
+        window = NULL;
     }
     SDL_Quit();
 }
@@ -122,8 +163,10 @@ static SDL_Rect window_rect(PlatformConfig config) {
     if (config.mode == WINDOW_HIDDEN) {
         return r;
     }
-    SDL_Rect usable;
-    SDL_GetDisplayUsableBounds(0, &usable);
+    SDL_Rect usable = { 0, 0, config.fb_w, config.fb_h };
+    if (SDL_GetDisplayUsableBounds(0, &usable) != 0) {
+        fprintf(stderr, "SDL display bounds: %s (using the framebuffer size)\n", SDL_GetError());
+    }
     r.h = usable.h - WINDOW_MARGIN_PX;
     r.w = r.h * config.fb_w / config.fb_h;
     if (r.w > usable.w - WINDOW_MARGIN_PX) {

@@ -16,5 +16,10 @@ int32_t test_terrain_run(void); /* heightfield storage and sampler: tests/test_t
 int32_t test_world_run(void);   /* tests/test_world.c */
 int32_t test_sim_run(void);     /* step order, hero input, sim hash: tests/test_sim.c */
 int32_t test_view_run(const Settings *s); /* both views + scene determinism: tests/test_view.c */
-int32_t test_gl_run(void); /* atlas file layout + the glyph pass picture: tests/test_gl.c */
+int32_t test_gl_run(void);
+int32_t test_input_run(void);
+int32_t test_hud_run(void); /* layout helpers, stats, panels: tests/test_hud.c */
+/* timestep accumulator + key-edge latch: tests/test_input.c */ /* atlas file layout + the glyph
+                                                                   pass picture: tests/test_gl.c
+                                                                 */
 #endif
