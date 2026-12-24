@@ -410,13 +410,18 @@ TEST_F(Lane, shadows_of_a_lantern_are_not_those_of_another_moment) {
         }
         go_to_hour(fixture, 22);
         wind_set_mean(&fixture->scene.sim.wind, (Vec2){ 14, 6 });
+        const Input still = input_neutral();
+        for (int32_t i = 0; i < SIM_HZ; i++) { /* the lamps feel it from the next step on */
+            scene_step(&fixture->scene, &still);
+        }
         if (round == 0) {
             REQUIRE(take(fixture, (Change){ 0 }, whole));
         }
         REQUIRE(take(fixture, later, round > 0 ? fresh : other));
     }
     CHECK(pixels_apart(whole, fresh) > 1000);
-    CHECK(pixels_apart(other, fresh) < 300); /* a lamp may sway a little before it is drawn anew */
+    /* a lamp may sway a little before it is drawn anew: 294; 10033 when it never is */
+    CHECK(pixels_apart(other, fresh) < 2000);
 }
 
 static const Vec2 STONE_LANTERN = { 2.55f, 0.15f }; /* LANE_LANTERN_M */
@@ -502,10 +507,20 @@ TEST_F(Lane, light_of_a_door_is_stopped_by_her_and_the_house) {
 }
 
 TEST_F(Lane, lantern_swings_and_paper_goes_dark_with_its_house) {
-    wind_set_mean(&fixture->scene.sim.wind, (Vec2){ 14, 6 });
-    REQUIRE(take(fixture, (Change){ 0 }, whole)); /* by day no flame flickers */
-    REQUIRE(take(fixture, (Change){ .later_s = 0.5f }, other));
-    CHECK(changed_in(whole, other, (PixelBox){ 0, 0, FB_W, FB_H }) > 200); /* 625 */
+    static const Vec2 WINDS[] = { { 0, 0 }, { 14, 6 } };
+    const Input still = input_neutral();
+    int32_t swung[2];
+    for (int32_t w = 0; w < 2; w++) {
+        wind_set_mean(&fixture->scene.sim.wind, WINDS[w]);
+        for (int32_t i = 0; i < SIM_HZ; i++) { /* the lamps feel it from the next step on */
+            scene_step(&fixture->scene, &still);
+        }
+        REQUIRE(take(fixture, (Change){ 0 }, whole)); /* by day no flame flickers */
+        REQUIRE(take(fixture, (Change){ .later_s = 0.5f }, other));
+        swung[w] = changed_in(whole, other, (PixelBox){ 0, 0, FB_W, FB_H });
+    }
+    CHECK_INT(swung[0], 0);
+    CHECK(swung[1] > 200); /* 1723 and 1278 on two cards */
     const PixelBox paper = box_at(fixture, (Vec2){ 1.0f, 2.85f }, 1.5f, 6);
     go_to_hour(fixture, 22);
     REQUIRE(take(fixture, (Change){ 0 }, whole));
