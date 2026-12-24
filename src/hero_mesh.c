@@ -157,14 +157,12 @@ static HandPose hand_pose(const HeroFigure *her, const BodyPose *pose, int32_t s
         hero_sword_channel_at(sword, side == SIDE_LEFT ? SWORD_LEFT : SWORD_RIGHT, alpha), 0, 1);
     const float on_mouth =
         side == SIDE_LEFT ? clampf(hero_sword_channel_at(sword, SWORD_LEFT_MOUTH, alpha), 0, 1) : 0;
-    HandGrip grip = { fist, hero_sword_at(sword, alpha).axes.fwd, on_hilt };
-    if (on_mouth > on_hilt) {
-        const Vec3 to_tip = hero_sheath_at(sword, alpha).to_tip;
-        grip = (HandGrip){ vec3_add(fist, vec3_scale(to_tip, SHEATH_GRIP_M * on_mouth)),
-                           vec3_scale(to_tip, -1), on_mouth };
-    }
-    /* open while it goes from the one to the other */
-    grip.weight = clampf(1 - 2 * (1 - grip.weight), 0, 1);
-    return (HandPose){ pose->joint[JOINT_ELBOW + side], wrist, tip, &pose->axes[TURNS_WITH_CHEST],
-                       grip };
+    const Vec3 to_tip = hero_sheath_at(sword, alpha).to_tip;
+    return (HandPose){ pose->joint[JOINT_ELBOW + side],
+                       wrist,
+                       tip,
+                       &pose->axes[TURNS_WITH_CHEST],
+                       { fist, hero_sword_at(sword, alpha).axes.fwd, on_hilt },
+                       { vec3_add(fist, vec3_scale(to_tip, SHEATH_GRIP_M * on_mouth)),
+                         vec3_scale(to_tip, -1), on_mouth } };
 }
