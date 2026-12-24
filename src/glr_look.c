@@ -295,7 +295,7 @@ static GLuint program_from(const char *common, const char *ramp, const char *stu
                            const char *body) {
     static const char *const STAGES[2] = {
         "#version 330 core\n#define VERTEX\n#define fwidth(x) 0.1\n" SHARED_NUMBERS,
-        "#version 330 core\n" SHARED_NUMBERS
+        "#version 330 core\n#extension GL_ARB_conservative_depth : enable\n" SHARED_NUMBERS
     };
     char *source[2];
     const size_t size = 4 * SHADER_CHARS;

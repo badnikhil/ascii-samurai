@@ -1,14 +1,23 @@
 // The ground and the fresh water of the wild land. Where people keep it, it is land.glsl.
 #ifdef VERTEX
 out vec3 vPos;
+out vec4 vGround; // the parts of Slow: what changes over metres is worked out at the corners
+out vec3 vSlow;
 void main() {
     bool hole;
     vPos = land_point(hole);
+    Slow slow = slow_of(vPos.xy);
+    vGround = slow.ground;
+    vSlow = vec3(slow.crest, slow.clumps, slow.drift);
     gl_Position = hole ? vec4(2.0, 2.0, 2.0, 1.0) : to_screen * vec4(vPos, 1.0);
 }
 #else
 in vec3 vPos;
+in vec4 vGround;
+in vec3 vSlow;
+#ifdef GL_ARB_conservative_depth
 layout(depth_greater) out float gl_FragDepth; // so that the card still leaves out what is hidden
+#endif
 out vec4 outColour;
 const float DAY_GAIN = 0.62; // she leads
 const float MOON_GAIN = 4.2; // the moon must still draw the shape of the land
@@ -314,7 +323,7 @@ void main() {
     int kind = kind_at(xy, place, water);
     float wet = max(smoothstep(-0.14, -0.02, water.x), kind == WET_SAND ? mix(0.35, 0.85, smoothstep(0.34, 0.06, height_at(xy) - origin.w)) : 0.0);
     vec4 low = vec4(0.0); // the low layer of the meadow, up to its edge
-    if (!is_wet && kind != ROCK && kind != SAND && kind != WET_SAND) low = low_grass(vPos, slow_of(xy), stage_of(vPos, normal_at(xy, 0.7)), vec3(0.0));
+    if (!is_wet && kind != ROCK && kind != SAND && kind != WET_SAND) low = low_grass(vPos, Slow(vGround, vSlow.x, vSlow.y, vSlow.z), stage_of(vPos, normal_at(xy, 0.7)), vec3(0.0));
     // the dear part, the ground itself, only where it is seen: not under closed grass, not at the bottom of deep still water
     bool is_hidden = low.a > 0.97 || (is_wet && water.x > 0.40 && length(water.yz) < STILL_MPS);
     vec3 seen = is_hidden ? vec3(0.0) : lit_ground(xy, place, kind, -water.w, wet);
