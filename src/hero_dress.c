@@ -32,7 +32,8 @@ static const float BODY[][4] = {
     { 0.165f, 0.1130f, 0.0800f, 0.0720f }, { 0.110f, 0.1290f, 0.0850f, 0.0870f },
     { 0.060f, 0.1500f, 0.0920f, 0.1030f },
 };
-/* the skin under it, up into the jaw; the last: how far the middle lies ahead */
+/* her neck and breast under it, wrapped in cloth, up into the jaw; the last: how far the middle
+ * lies ahead */
 static const float NECK[][5] = {
     { 0.606f, 0.0440f, 0.0450f, 0.0480f,  0.0060f },
     { 0.585f, 0.0450f, 0.0440f, 0.0490f,  0.0030f },
@@ -68,6 +69,7 @@ static const float COLLAR_EDGE[][2] = {
 #define COLLAR_NAPE_WIDE 0.62f /* of its breadth in front */
 #define TUCK_M 0.0045f         /* the folds where the robe goes into the sash */
 #define TUCKS 13
+#define ROBE_FOOT_IN_M 0.022f
 
 /* the collar across, from the opening outwards: how far, and how high over the cloth */
 static const Vec2 COLLAR_OUTER[COLLAR_COLS] = { { 0.0005f, -0.0060f }, { 0, 0.0050f },
@@ -88,7 +90,6 @@ static const Belt WAISTBAND = { { 0.176f, 0.140f }, 0.012f, 0.0035f, 1, STUFF_LE
 
 static Vec3 body_surface(float turn_rad, float up_m);
 static void cut_neck(void);
-static float neck_relief(float left_m, float up_m);
 static void cut_robe(void);
 static float edge_turn(float up_m);
 static float robe_lift(float turn_rad, float up_m);
@@ -159,29 +160,14 @@ static void cut_neck(void) {
         for (int32_t col = 0; col < NECK_COLS; col++) {
             const float turn_rad = TAU_F * (float)col / NECK_COLS;
             const float ahead = cosf(turn_rad), aside = sinf(turn_rad);
-            Vec3 at = { m[3] + ahead * (ahead > 0 ? m[1] : m[2]), aside * m[0], up_m };
-            if (ahead > 0) {
-                at.x += neck_relief(at.y, up_m) * shape_smooth(0, 0.4f, ahead);
-            }
-            points[col + row * NECK_COLS] = at;
+            points[col + row * NECK_COLS] =
+                (Vec3){ m[3] + ahead * (ahead > 0 ? m[1] : m[2]), aside * m[0], up_m };
             shares[col + row * NECK_COLS] = shape_smooth(STAND_NECK_M - 0.02f, 0.600f, up_m);
         }
     }
-    const FormCut cut = { NECK_COLS, NECK_ROWS, true, STUFF_SKIN, HERO_FINE_LETTER, NULL };
+    const FormCut cut = { NECK_COLS, NECK_ROWS, true, STUFF_UNDER };
     form_cut(&cut, points);
     form_set_shares(shares);
-}
-
-/* collar bones, the hollow between them, and the two muscles from there to behind her ears */
-static float neck_relief(float left_m, float up_m) {
-    const float aside_m = fabsf(left_m);
-    const float bone_up_m = 0.462f + 0.16f * aside_m;
-    const float bone = shape_bell(up_m - bone_up_m, 0.0065f) * shape_smooth(0.006f, 0.02f, aside_m);
-    const float hollow = shape_bell(aside_m, 0.010f) * shape_bell(up_m - 0.470f, 0.010f);
-    const float muscle_aside_m = 0.010f + 0.32f * (up_m - 0.470f);
-    const float muscle = shape_bell(aside_m - muscle_aside_m, 0.0065f) *
-                         shape_smooth(0.462f, 0.485f, up_m) * shape_smooth(0.60f, 0.55f, up_m);
-    return 0.0050f * bone - 0.0055f * hollow + 0.0030f * muscle;
 }
 
 /* Two halves of cloth that lie over each other in front: from the edge of the left one round her
@@ -213,7 +199,7 @@ static void cut_robe(void) {
             points[col + row * ROBE_COLS] = hero_dress_body(turn_rad, up_m, lift_m);
         }
     }
-    const FormCut cut = { ROBE_COLS, ROBE_ROWS, false, STUFF_SHIRT, 1, NULL };
+    const FormCut cut = { ROBE_COLS, ROBE_ROWS, false, STUFF_SHIRT };
     form_cut(&cut, points);
     share_with_chest(points, ROBE_COLS * ROBE_ROWS);
 }
@@ -239,7 +225,8 @@ static float robe_lift(float turn_rad, float up_m) {
                         shape_smooth(0.47f, 0.42f, up_m) * shape_smooth(0.28f, 0.34f, up_m) *
                         shape_smooth(0.05f, 0.6f, fabsf(sinf(turn_rad)));
     const float under = shape_smooth(sash_up_m, sash_up_m - 0.02f, up_m); /* pressed flat there */
-    return (tuck + drape) * (1 - under) + over_sash - 0.002f * under;
+    const float foot = shape_smooth(SASH.up_m[1], SASH.up_m[1] - 0.03f, up_m); /* off the pleats */
+    return (tuck + drape) * (1 - under) + over_sash - 0.002f * under - ROBE_FOOT_IN_M * foot;
 }
 
 /* The collar goes from the sash on her left side up the right half, behind her neck and down the
@@ -269,7 +256,7 @@ static void cut_collar(const Vec2 across[COLLAR_COLS], int32_t layer) {
                 hero_dress_body(turn_on_body(on), on.z, lift_m + robe_lift(turn_on_body(on), on.z));
         }
     }
-    const FormCut cut = { COLLAR_COLS, COLLAR_ROWS, false, STUFF_COLLAR, 0.62f, NULL };
+    const FormCut cut = { COLLAR_COLS, COLLAR_ROWS, false, STUFF_COLLAR };
     form_cut(&cut, points);
     Vec2 places[COLLAR_COLS * COLLAR_ROWS]; /* those of the outer one begin at 1 */
     for (int32_t i = 0; i < COLLAR_COLS * COLLAR_ROWS; i++) {
@@ -329,7 +316,7 @@ static void cut_belt(const Belt *belt) {
                 hero_dress_body(turn_rad, lerpf(belt->up_m[0], belt->up_m[1], down), lift_m);
         }
     }
-    const FormCut cut = { BELT_COLS, BELT_ROWS, true, belt->stuff, 0.8f, NULL };
+    const FormCut cut = { BELT_COLS, BELT_ROWS, true, belt->stuff };
     form_cut(&cut, points);
     share_with_chest(points, BELT_COLS * BELT_ROWS);
 }
@@ -350,7 +337,7 @@ static void cut_plate(void) {
             points[col + row * PLATE_COLS] = hero_dress_body(turn_rad, up_m, lift_m);
         }
     }
-    const FormCut cut = { PLATE_COLS, PLATE_ROWS, true, STUFF_LEGGINGS, 0.7f, NULL };
+    const FormCut cut = { PLATE_COLS, PLATE_ROWS, true, STUFF_LEGGINGS };
     form_cut(&cut, points);
     share_with_chest(points, PLATE_COLS * PLATE_ROWS);
 }
@@ -368,7 +355,7 @@ static void cut_knot(void) {
                                 (Vec2){ 0.022f * wide * pinch, 0.015f * wide });
     }
     mesh_net_round(rings, KNOT_ROWS, KNOT_COLS, points);
-    const FormCut cut = { KNOT_COLS, KNOT_ROWS, true, STUFF_SASH, 0.6f, NULL };
+    const FormCut cut = { KNOT_COLS, KNOT_ROWS, true, STUFF_SASH };
     form_cut(&cut, points);
 }
 

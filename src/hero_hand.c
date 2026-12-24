@@ -84,10 +84,10 @@ void hero_hand_cut(int32_t side) {
         }
     }
     mesh_net_round(rings, PALM_ROWS, PALM_COLS, points);
-    const FormCut palm = { PALM_COLS, PALM_ROWS, true, STUFF_SKIN, HERO_FINE_LETTER, NULL };
+    const FormCut palm = { PALM_COLS, PALM_ROWS, true, STUFF_SKIN };
     form_cut(&palm, points);
     form_set_shares(shares);
-    const FormCut finger = { FINGER_COLS, FINGER_ROWS, true, STUFF_SKIN, 0, NULL };
+    const FormCut finger = { FINGER_COLS, FINGER_ROWS, true, STUFF_SKIN };
     for (int32_t i = 0; i < FINGERS; i++) {
         finger_points(&FINGER[i], out, 0, points);
         form_cut(&finger, points);

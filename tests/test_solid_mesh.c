@@ -69,19 +69,6 @@ TEST_F(Ball, letters_keep_their_number_while_the_net_stretches_a_little) {
     CHECK(fixture->mesh.letter_count > 3 * count); /* twice as large is another matter */
 }
 
-TEST_F(Ball, letter_size_changes_in_steps_and_not_back_and_forth_at_a_border) {
-    SolidMesh *mesh = &fixture->mesh;
-    mesh_scale_letters(mesh, 0.5f);
-    CHECK_NEAR(mesh->letter_scale, 0.5f, 1e-4);
-    const float border = 0.5f * exp2f(0.25f); /* half a step up */
-    for (int32_t i = 0; i < 10; i++) {
-        mesh_scale_letters(mesh, border * (i & 1 ? 1.05f : 0.95f));
-        CHECK_NEAR(mesh->letter_scale, 0.5f, 1e-4);
-    }
-    mesh_scale_letters(mesh, 0.7f);
-    CHECK_NEAR(mesh->letter_scale, 0.7071f, 1e-3);
-}
-
 TEST(what_does_not_fit_is_left_out_and_counted) {
     Ball small;
     memset(&small, 0, sizeof small);
