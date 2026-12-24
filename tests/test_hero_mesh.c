@@ -6,6 +6,8 @@
 #include <string.h>
 
 #include "hero_form.h"
+#include "hero_head.h"
+#include "hero_katana.h"
 #include "hero_mesh.h"
 #include "hero_shape.h"
 #include "scene.h"
@@ -26,15 +28,16 @@ enum {
     PART_WAISTBAND = 5,
     PART_FACE = 8,
     PART_MASK = 22, /* then its plates and cords */
-    PART_HAND = 30,
-    PART_HAKAMA = 42,
-    PART_SLEEVE = 43,
-    PART_LEG = 55,
+    PART_EYE = 29,
+    PART_HAND = 31,
+    PART_HAKAMA = 43,
+    PART_SLEEVE = 44,
+    PART_LEG = 56,
     PART_SOCK,
     PART_FOOT,
-    PART_BLADE = 67,
-    PART_HILT = 69,
-    PART_COUNT = 76
+    PART_BLADE = 68,
+    PART_HILT = 70,
+    PART_COUNT = 77
 };
 #define PARTS_OF_A_HAND 6
 #define PARTS_OF_A_LEG 6
@@ -167,6 +170,9 @@ TEST_F(Studio, all_her_parts_are_there_and_there_is_room_for_them) {
 TEST_F(Studio, no_part_is_ever_inside_out) {
     while (next_move(fixture, 23)) {
         for (int32_t i = 0; i < fixture->part_count; i++) {
+            if (i == PART_EYE || i == PART_EYE + 1) {
+                continue; /* a patch has no inside */
+            }
             const bool is_hidden = i == PART_BLADE && fabsf(volume_m3(fixture, i)) < SMALLEST_M3;
             CHECK(is_hidden || volume_m3(fixture, i) > SMALLEST_M3);
         }
@@ -209,7 +215,8 @@ TEST_F(Studio, nothing_is_torn_and_every_net_is_closed) {
             const bool is_sleeve = p == PART_SLEEVE || p == PART_SLEEVE + 1;
             CHECK(longest_m < (is_sleeve ? LONGEST_IN_SLEEVE_M : LONGEST_EDGE_M));
             const bool is_open = (p >= PART_ROBE && p <= PART_ROBE + 2) || /* the two collars */
-                                 (p >= PART_MASK && p <= PART_MASK + 3);   /* and its plates */
+                                 (p >= PART_MASK && p <= PART_MASK + 2) || /* and its plates */
+                                 p == PART_EYE || p == PART_EYE + 1;
             for (int32_t i = 0; i < part->vertices && !is_open; i += cols) {
                 CHECK(vec3_len(vec3_sub(v[i].pos, v[i + cols - 1].pos)) < 1e-6f);
             }
@@ -348,9 +355,9 @@ static float met_at_m(const Studio *s, int32_t nth, Vec3 from, Vec3 way) {
     return nearest_m;
 }
 
-/* The owner's word: no skin of her face from any side. From her brow to her chin and round to the
- * ears the mask lies over it. */
-TEST_F(Studio, the_mask_covers_her_whole_face) {
+/* The owner's word: only her eyes are free. From under them to her chin the mask lies over her
+ * face; that nothing else on her head is skin the test of the parts knows. */
+TEST_F(Studio, the_mask_covers_her_face_up_to_her_eyes) {
     const Part *face = &fixture->part[PART_FACE];
     const BodyPose pose = body_pose_at(&fixture->scene.sim.gait.body, 1);
     const BodyAxes *head = &pose.axes[TURNS_WITH_HEAD];
@@ -361,14 +368,57 @@ TEST_F(Studio, the_mask_covers_her_whole_face) {
         const Vec3 at = vec3_sub(v->pos, skull);
         const float up_m = vec3_dot(at, head->up), ahead_m = vec3_dot(at, head->fwd);
         const Vec3 out = vec3_norm(vec3_sub(at, vec3_scale(head->up, up_m)));
-        if (up_m > 0.060f || up_m < -0.100f || ahead_m < 0.010f) {
+        if (up_m > -0.022f || up_m < -0.100f || ahead_m < 0.045f) {
             continue;
         }
         looked_at++;
         bare += met_at_m(fixture, PART_MASK, v->pos, out) > 0.05f; /* the chin stands out most */
     }
-    CHECK(looked_at > 200);
+    CHECK(looked_at > 60);
     CHECK_INT(bare, 0);
+}
+
+/* The camera stands 42 to 48 degrees above her. When she looks towards it nothing is before her
+ * eyes: no lock of hair, no edge of the mask. */
+TEST_F(Studio, nothing_hangs_over_her_eyes) {
+    while (next_move(fixture, 37)) {
+        const BodyPose pose = body_pose_at(&fixture->scene.sim.gait.body, 1);
+        const BodyAxes *head = &pose.axes[TURNS_WITH_HEAD];
+        const Vec3 skull = vec3_sub(pose.joint[JOINT_HEAD], pose.joint[JOINT_PELVIS]);
+        const Vec3 way = body_axes_vector(head, (Vec3){ cosf(0.8f), 0, sinf(0.8f) });
+        for (int32_t side = 0; side < SIDE_COUNT; side++) {
+            const Vec3 at = { HEAD_EYE_M.x + 0.012f, HEAD_EYE_M.y * side_sign(side), HEAD_EYE_M.z };
+            const Vec3 eye = vec3_add(skull, body_axes_vector(head, at));
+            for (int32_t nth = PART_FACE; nth < PART_HAND; nth++) {
+                CHECK(nth == PART_EYE + side || met_at_m(fixture, nth, eye, way) > 1);
+            }
+        }
+    }
+}
+
+/* What the owner saw: the guard in her sleeve. While she wears the sword its middle line meets
+ * neither the left sleeve nor her hakama nor a hand, and no blade is drawn beside it. */
+TEST_F(Studio, the_sword_she_wears_goes_through_nothing) {
+    int32_t worn = 0;
+    while (next_move(fixture, 7)) {
+        const HeroSword *sword = &fixture->scene.sim.sword;
+        const BodyPose pose = body_pose_at(&fixture->scene.sim.gait.body, 1);
+        const KatanaPlace katana = hero_katana_at(sword, &pose, 1);
+        if (!katana.is_in || sword->channel[SWORD_RIGHT] > 0 || sword->channel[SWORD_LEFT] > 0 ||
+            sword->channel[SWORD_LEFT_MOUTH] > 0) {
+            continue;
+        }
+        worn++;
+        const Vec3 way = katana.worn.axes.fwd;
+        const Vec3 pommel =
+            vec3_sub(vec3_sub(katana.worn.at, pose.joint[JOINT_PELVIS]), vec3_scale(way, HILT_M));
+        const float long_m = HILT_M + 0.70f; /* to just before the end of the sheath */
+        CHECK(met_at_m(fixture, PART_HAKAMA, pommel, way) > long_m);
+        CHECK(met_at_m(fixture, PART_SLEEVE + SIDE_LEFT, pommel, way) > long_m);
+        CHECK(met_at_m(fixture, PART_HAND, pommel, way) > long_m);
+        CHECK(fabsf(volume_m3(fixture, PART_BLADE)) < SMALLEST_M3);
+    }
+    CHECK(worn > 60);
 }
 
 TEST_F(Studio, the_same_arguments_give_the_same_mesh) {

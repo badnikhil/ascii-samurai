@@ -1,6 +1,7 @@
 #include "hero_dress.h"
 
 #include "hero_body.h"
+#include "hero_katana.h"
 #include "hero_mesh.h"
 #include "hero_shape.h"
 
@@ -301,6 +302,7 @@ static float turn_on_body(Vec3 at) {
 }
 
 static void cut_belt(const Belt *belt) {
+    const KatanaPlace katana = hero_katana_rest();
     Vec3 points[BELT_COLS * BELT_ROWS];
     for (int32_t row = 0; row < BELT_ROWS; row++) {
         const float down = (float)row / (BELT_ROWS - 1);
@@ -312,8 +314,12 @@ static void cut_belt(const Belt *belt) {
             const float fold = fabsf(sinf(PI_F * (float)belt->turns * (down + slant)));
             const float lift_m =
                 is_edge ? -0.004f : belt->lift_m + belt->bulge_m * powf(fold, 0.5f);
-            points[col + row * BELT_COLS] =
+            const Vec3 at =
                 hero_dress_body(turn_rad, lerpf(belt->up_m[0], belt->up_m[1], down), lift_m);
+            /* the sheath goes through under it */
+            const float out_m = hero_katana_clear_m(&katana, at, (Vec3){ 0, 1, 0 }, 0.004f);
+            const float is_over = is_edge ? 0 : shape_smooth(0.06f, 0.035f, out_m);
+            points[col + row * BELT_COLS] = (Vec3){ at.x, at.y + out_m * is_over, at.z };
         }
     }
     const FormCut cut = { BELT_COLS, BELT_ROWS, true, belt->stuff };
