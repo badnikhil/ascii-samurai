@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "glr_gl.h"
+#include "glr_rain.h"
 #include "hero_mesh.h"
 
 #define SHADER_CHARS 40000
@@ -54,11 +55,12 @@ enum {
     UNIT_CELLS,
     UNIT_HER_LIGHT,
     UNIT_HER_FORM,
+    UNIT_TOPS,
     UNIT_COUNT
 };
 static const char *const SAMPLERS[UNIT_COUNT] = {
     "uGlyphs",    "uHeight",  "uTuftMap", "uTuftNear", "uLean",     "uWind",    "uShadowNear",
-    "uShadowFar", "uPicture", "uGlow",    "uCells",    "uHerLight", "uHerForm",
+    "uShadowFar", "uPicture", "uGlow",    "uCells",    "uHerLight", "uHerForm", "uTops",
 };
 
 typedef enum {
@@ -71,14 +73,16 @@ typedef enum {
     PROGRAM_POND,
     PROGRAM_GRASS,
     PROGRAM_SEEDS,
+    PROGRAM_RAIN,
     PROGRAM_GLOW,
     PROGRAM_DEVELOP,
     PROGRAM_OVERLAY,
     PROGRAM_COUNT
 } ProgramId;
-static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",  "her_under", "her",     "things",
-                                                     "land",  "sea",       "pond",    "grass",
-                                                     "seeds", "glow",      "develop", "overlay" };
+static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",   "her_under", "her",  "things",
+                                                     "land",   "sea",       "pond", "grass",
+                                                     "seeds",  "rain",      "glow", "develop",
+                                                     "overlay" };
 
 typedef struct {
     int32_t samples;      /* per pixel */
@@ -216,6 +220,7 @@ void glr_look_shutdown(void) {
                             L.hero.letter_vao, L.things.mesh_vao, L.things.letter_vao,
                             L.set.mesh_vao,    L.set.letter_vao };
     glDeleteVertexArrays(sizeof vaos / sizeof vaos[0], vaos);
+    glr_rain_shutdown();
     free(L.hero.sent);
     free(L.things.sent);
     free(L.set.sent);
@@ -336,6 +341,7 @@ static void textures_init(void) {
     flat_texture(UNIT_WIND, GL_LINEAR);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RG32F, WIND_NODES, WIND_NODES, 0, GL_RG, GL_FLOAT, NULL);
     flat_texture(UNIT_CELLS, GL_NEAREST);
+    flat_texture(UNIT_TOPS, GL_NEAREST);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, L.text_cols, L.text_rows, 0, GL_RGBA, GL_UNSIGNED_BYTE,
                  NULL);
     for (int32_t i = 0; i < 2; i++) {
@@ -448,6 +454,7 @@ static void buffers_init(void) {
     mesh_buffers_init(&L.hero);
     mesh_buffers_init(&L.things);
     mesh_buffers_init(&L.set);
+    glr_rain_init();
     glBindVertexArray(L.empty_vao);
 }
 
@@ -713,7 +720,9 @@ static void draw_picture(const LookScene *look) {
     glEnable(GL_BLEND);
     glDepthMask(GL_FALSE);
     draw_all_letters(look);
-    if (!is_off(look, LOOK_SEEDS)) {
+    glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_TOPS);
+    glr_rain_draw(L.program[PROGRAM_RAIN], look);
+    if (!is_off(look, LOOK_SEEDS) && look->rain->rate_mm_h <= 0) { /* wet ones do not fly */
         glBindVertexArray(L.empty_vao);
         use(PROGRAM_SEEDS, PASS_PICTURE);
         glDrawArrays(GL_TRIANGLES, 0, SEEDS * VERTICES_PER_LETTER);

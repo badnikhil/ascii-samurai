@@ -1,5 +1,5 @@
 /* platform: the SDL boundary. The window with its GL core context, the GL
- * function loader for glr, the clock, and keyboard + gamepad events translated
+ * function loader for glr, the sound card, the clock, and keyboard + gamepad events translated
  * into input.h's keys. Headless simulation never touches it; picture checks
  * open it hidden. */
 #ifndef PLATFORM_H
@@ -16,6 +16,9 @@ typedef struct {
     WindowMode mode;
 } PlatformConfig;
 
+/* asks for the next `frames` samples of both ears; on a thread of its own: it must not wait */
+typedef void (*PlatformHear)(void *listener, float *out_stereo, int32_t frames);
+
 /* there while the NVIDIA driver is loaded */
 #define PLATFORM_NVIDIA_DRIVER "/proc/driver/nvidia/version"
 
@@ -30,6 +33,10 @@ int32_t platform_display_hz(void);     /* refresh rate of the window's display *
 void platform_drawable_size(int32_t *out_w, int32_t *out_h);
 void platform_swap(void);
 void platform_set_fullscreen(bool want); /* no change: nothing happens */
+bool platform_has_focus(void);           /* the keys go to the window */
+/* Samples go to the sound card from now on until platform_close; `listener` must live as long.
+ * Where there is none that says so on stderr, and the game stays silent. */
+void platform_open_sound(PlatformHear hear, void *listener);
 void platform_close(void);
 double platform_seconds(void);
 #endif
