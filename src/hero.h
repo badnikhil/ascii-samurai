@@ -80,6 +80,9 @@ void hero_note_motion(Hero *hero, const Entity *body, float dt_s);
 HeroMotion hero_motion(const Hero *hero, const Entity *body);
 uint32_t hero_hash(const Hero *hero);
 
+/* The slope her feet have to hold her on, rise over run to the east and to the north: that over
+ * half a metre around her, and level when she stands on something. */
+Vec2 hero_slope_under(const Terrain *terrain, Vec3 pos);
 /* How her pace depends on the slope along her way, rise over run: 1 on the level. */
 float hero_slope_factor(float slope);
 /* and on the grass she wades through: 1 without any */

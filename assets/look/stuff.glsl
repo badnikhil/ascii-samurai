@@ -2,20 +2,21 @@
 const int SKIN = 0, SHIRT = 1, SLEEVE = 2, LEGGINGS = 3, SHOE = 4, HAIR = 5, TAIL = 6, SASH = 7;
 const int SHEATH = 8, HILT = 9, COLLAR = 10, HAKAMA = 11, GUARD = 12, BLADE = 13; // 14 was her bare face
 const int WOOD = 15, STONE = 16, MASK = 28, THROAT = 29, HOOD = 30, UNDER = 31; // from 15 to 27 it is a thing
-bool is_thing(int stuff) { return stuff >= WOOD && stuff < MASK; }
+const int SHOJI = 40, LANTERN = 41, FLAME = 42, SET_WOOD = 43, SET_TILE = 46, SET_TATAMI = 47, SET_STONE = 49, SET_LEAF = 52, WARM_STONE = 57; // from 40 on: SET_ of look_set.h
+bool is_thing(int stuff) { return stuff >= WOOD && stuff < MASK || stuff >= SHOJI && stuff < 64; } // from 64 on: people
 const vec3 STUFF[17] = vec3[](
     vec3(240, 188, 156), vec3(222, 214, 199), vec3(222, 214, 199), vec3(32, 36, 86),
     vec3(128, 92, 72), vec3(50, 38, 50), vec3(50, 38, 50), vec3(236, 40, 44), vec3(120, 24, 34),
     vec3(92, 96, 128), vec3(236, 40, 44), vec3(74, 86, 176), vec3(224, 176, 84),
     vec3(226, 240, 255), vec3(240, 188, 156), vec3(150, 112, 74), vec3(142, 142, 150));
 // the villagers: villager_mesh.h's FolkStuff, colours of earth
-const int FOLK = 32, FOLK_FACE = 33, FOLK_WHITE_HAIR = 35, FOLK_STRAW = 36, FOLK_WOOD = 43, FOLK_WICKER = 44, FOLK_LEAVES = 45;
+const int FOLK = 64, FOLK_FACE = 65, FOLK_HAIR = 66, FOLK_WHITE_HAIR = 67, FOLK_STRAW = 68, FOLK_WOOD = 75, FOLK_WICKER = 76, FOLK_LEAVES = 77;
 const vec3 FOLK_STUFF[14] = vec3[](
     vec3(206, 156, 122), vec3(214, 164, 130), vec3(44, 38, 38), vec3(158, 154, 148), vec3(166, 138, 84),
     vec3(112, 80, 60), vec3(136, 100, 56), vec3(146, 132, 108), vec3(58, 56, 66), vec3(52, 42, 38),
     vec3(98, 114, 140), vec3(120, 88, 56), vec3(138, 104, 60), vec3(80, 92, 50));
 bool is_folk(int stuff) { return stuff >= FOLK; }
-bool is_folk_cloth(int stuff) { return stuff >= 37 && stuff <= 42; }
+bool is_folk_cloth(int stuff) { return stuff > FOLK_STRAW && stuff < FOLK_WOOD; }
 vec3 linear(vec3 srgb) { return pow(srgb / 255.0, vec3(2.2)); }
 
 // Her mask, painted in metres from the middle of the skull: x to her left, y up; hero_head.c spreads a square of
@@ -158,6 +159,6 @@ float glyph_for(int stuff, vec2 cell, int part) {
     const float FALLING[8] = float[](15.0, 60.0, 1.0, 8.0, 9.0, 73.0, 17.0, 92.0); // / \ ! ( ) i 1 |
     const float SMOOTH[8] = float[](13.0, 29.0, 26.0, 13.0, 29.0, 94.0, 11.0, 13.0); // - = : - = ~ + -
     const float ROUGH[8] = float[](88.0, 11.0, 29.0, 3.0, 5.0, 10.0, 40.0, 79.0); // x + = # % * H o
-    if (is_cloth(stuff) || stuff == HAIR || stuff == TAIL || stuff == BLADE || stuff == 34 || stuff == FOLK_WHITE_HAIR) return FALLING[seed & 7u];
+    if (is_cloth(stuff) || stuff == HAIR || stuff == TAIL || stuff == BLADE || stuff == FOLK_HAIR || stuff == FOLK_WHITE_HAIR) return FALLING[seed & 7u];
     return is_smooth(stuff) || stuff == HOOD || stuff == FOLK || stuff == FOLK_FACE || stuff == FOLK_WOOD ? SMOOTH[seed & 7u] : ROUGH[seed & 7u];
 }

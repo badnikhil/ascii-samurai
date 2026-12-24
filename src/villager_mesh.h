@@ -11,8 +11,8 @@
 #define VILLAGER_VERTICES 40000
 #define VILLAGER_INDICES 220000
 
-typedef enum { /* stuff.glsl reads these as well: after her armour (hero_mesh.h) */
-               FOLK_SKIN = 32,
+typedef enum { /* stuff.glsl reads these as well: after look_set.h's SET_ */
+               FOLK_SKIN = 64,
                FOLK_FACE,
                FOLK_HAIR,
                FOLK_WHITE_HAIR,

@@ -63,6 +63,7 @@ typedef struct { /* the ground under her */
 } Foothold;
 
 static Foothold foothold_at(const Entity *body, const HeroFooting *footing, Vec2 way);
+static bool is_on_terrain(const Terrain *t, Vec3 pos);
 static Vec2 slope_felt(const Terrain *t, Vec2 at);
 static Vec2 velocity_wanted(Vec2 move, float pace_mps, const Foothold *foothold);
 static Vec2 along_the_rock(Vec2 move, const Foothold *foothold);
@@ -185,9 +186,9 @@ float hero_grass_factor(float grass_m) {
 static Foothold foothold_at(const Entity *body, const HeroFooting *footing, Vec2 way) {
     const Terrain *t = footing->terrain;
     const Vec2 at = { body->pos.x, body->pos.y };
-    const bool on_terrain = body->pos.z <= terrain_height(t, at.x, at.y) + ON_TERRAIN_M;
+    const bool on_terrain = is_on_terrain(t, body->pos);
     const Vec2 level = { 0, 0 };
-    const Vec2 slope = on_terrain ? slope_felt(t, at) : level;
+    const Vec2 slope = hero_slope_under(t, body->pos);
     const Vec2 ahead = on_terrain ? slope_felt(t, vec2_add(at, vec2_scale(way, FOOTING_M))) : level;
     const SurfaceQuery *q = footing->surface;
     const float friction = q->materials[surface_material_at(q, at.x, at.y)].friction;
@@ -198,6 +199,15 @@ static Foothold foothold_at(const Entity *body, const HeroFooting *footing, Vec2
                        .ahead = ahead,
                        .holds = friction,
                        .pace_factor = hero_grass_factor(footing->grass_m) };
+}
+
+Vec2 hero_slope_under(const Terrain *terrain, Vec3 pos) {
+    return is_on_terrain(terrain, pos) ? slope_felt(terrain, (Vec2){ pos.x, pos.y })
+                                       : (Vec2){ 0, 0 };
+}
+
+static bool is_on_terrain(const Terrain *t, Vec3 pos) {
+    return pos.z <= terrain_height(t, pos.x, pos.y) + ON_TERRAIN_M;
 }
 
 static Vec2 slope_felt(const Terrain *t, Vec2 at) {
