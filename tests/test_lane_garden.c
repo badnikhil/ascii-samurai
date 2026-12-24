@@ -14,6 +14,20 @@ static int32_t solids_at(const Scene *scene, Vec2 off_m, float radius_m) {
                                   4);
 }
 
+/* what she could not step over there */
+static bool is_barred(const Scene *scene, Vec2 off_m) {
+    const Vec2 at = vec2_add((Vec2)LANE_AT_M, off_m);
+    const Colliders *solids = &scene->sim.colliders;
+    ColliderId found[4];
+    const int32_t count = colliders_query_circle(solids, at, 0.25f, found, 4);
+    bool barred = false;
+    for (int32_t i = 0; i < count; i++) {
+        const float ground_m = terrain_height(&scene->sim.terrain, at.x, at.y);
+        barred = barred || colliders_get(solids, found[i])->shape.z1 > ground_m + 0.1f;
+    }
+    return barred;
+}
+
 static bool lane_open(Scene *scene) {
     const SceneConfig config = {
         .def = scene_find("lane"), .sim = { .seed = 7 }, .view = VIEW_WORLD, .cells_per_metre = 16
@@ -35,7 +49,7 @@ static FootingKind footing_under_her(const Scene *scene) {
     return footing_of_hero(sim, scene->def->paved_at, sim->world.ents[sim->hero_entity].pos).kind;
 }
 
-/* From outside the gate over every stepping stone she meets nothing; what looks solid is. */
+/* From outside the gate over every stepping stone nothing bars her; what looks solid is. */
 TEST(lane_garden_leaves_the_way_open_and_stands_firm) {
     Scene scene;
     REQUIRE(lane_open(&scene));
@@ -44,7 +58,7 @@ TEST(lane_garden_leaves_the_way_open_and_stands_firm) {
         const Vec2 to = { LANE_STONES[i].x, LANE_STONES[i].y };
         for (int32_t step = 0; step <= 10; step++) {
             const Vec2 at = vec2_add(from, vec2_scale(vec2_sub(to, from), 0.1f * (float)step));
-            CHECK_INT(solids_at(&scene, at, 0.25f), 0);
+            CHECK(!is_barred(&scene, at));
         }
         from = to;
     }
@@ -74,8 +88,8 @@ TEST(she_steps_onto_the_stones_at_the_pond_and_the_one_at_the_door) {
     for (int32_t i = 0; i < count; i++) {
         const Vec3 foot = stones[i].foot;
         sim_place_hero(sim, vec2_add(middle, (Vec2){ foot.x, foot.y }));
-        const float up_m = height_after(sim, &still, 2);
-        CHECK(up_m > foot.z + stones[i].size.z - 1e-3f && up_m < 0.1f); /* a neighbour is higher */
+        const float up_m = height_after(sim, &still, 60);
+        CHECK(up_m > foot.z + stones[i].size.z - 1e-3f && up_m < 0.12f); /* a neighbour is higher */
         CHECK_INT(footing_under_her(&scene), FOOTING_STONE);            /* in the water too */
     }
     const Vec2 before = { middle.x + 0.5f * (LANE_STEP_M.x + LANE_STEP_M.z),
@@ -133,8 +147,8 @@ TEST(her_feet_are_shown_on_the_flat_stones_not_in_them) {
     const float on_earth_m = ankle_shown(&scene, &look);
     for (int32_t i = 0; i < LANE_FLAGS; i++) {
         sim_place_hero(&scene.sim, vec2_add(middle, (Vec2){ LANE_STONES[i].x, LANE_STONES[i].y }));
-        CHECK_NEAR(height_after(&scene.sim, &still, 60), 0, 1e-3f); /* the sim knows nothing */
-        CHECK_NEAR(ankle_shown(&scene, &look) - on_earth_m, look.set.steps[i].up_m, 0.005f);
+        CHECK_NEAR(height_after(&scene.sim, &still, 60), LANE_FLAG_UP_M, 1e-3f);
+        CHECK_NEAR(ankle_shown(&scene, &look) - on_earth_m, LANE_FLAG_UP_M, 0.005f);
     }
     look_scene_shutdown(&look);
     scene_shutdown(&scene);

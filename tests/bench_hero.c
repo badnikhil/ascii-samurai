@@ -28,11 +28,11 @@ BENCH(hero_gait_step, "hero_gait_step", BENCH_PART, GAIT_BUDGET_US) {
         return; /* timed nothing: the run fails */
     }
     HeroMotion motion = { .pos = { 10, 50, 0 }, .vel = { 1.35f, 0, 0 }, .grounded = true };
-    hero_gait_stand(&gait, &motion, &ground);
+    hero_gait_stand(&gait, &motion, &(EntitySurroundings){ &ground, NULL });
     while (bench_next_frame(bench)) {
         motion.pos.x += motion.vel.x * SIM_DT_S;
         bench_begin(bench);
-        hero_gait_step(&gait, &motion, &ground, SIM_DT_S);
+        hero_gait_step(&gait, &motion, &(EntitySurroundings){ &ground, NULL }, SIM_DT_S);
         bench_end(bench);
     }
     terrain_shutdown(&ground);
@@ -47,12 +47,13 @@ BENCH(hero_sword_step, "hero_sword, all of its step", BENCH_PART, SWORD_BUDGET_U
     }
     const HeroMotion motion = { .pos = { 50, 50, 0 }, .grounded = true };
     const SwordSurroundings around = { .terrain = &ground };
-    hero_gait_stand(&gait, &motion, &ground);
+    hero_gait_stand(&gait, &motion, &(EntitySurroundings){ &ground, NULL });
     hero_sword_put_on(&sword, &gait.body);
     for (int32_t i = 0; bench_next_frame(bench); i++) {
         Input in = { 0 };
         in.pressed[ACT_ATTACK] = i % CUT_EVERY_STEPS == 0;
-        hero_gait_step(&gait, &motion, &ground, SIM_DT_S); /* takes back what the arms did */
+        hero_gait_step(&gait, &motion, &(EntitySurroundings){ &ground, NULL },
+                       SIM_DT_S); /* takes back what the arms did */
         bench_begin(bench);
         hero_sword_step(&sword, &in, false, SIM_DT_S);
         gait.stance = hero_sword_stance(&sword);

@@ -224,8 +224,8 @@ TEST_F(Lane, her_eyes_shine_in_the_pond) {
     const float open = 1, shut = 0;
     const Input still = input_neutral();
     int32_t shine = 0, left = 0;
-    turn_to_camera(fixture, 120 * PI_F / 180, 25 * PI_F / 180, 16);
     for (int32_t i = 0; i < 6; i++) {
+        turn_to_camera(fixture, (115 + 2 * (float)i) * PI_F / 180, 25 * PI_F / 180, 16);
         REQUIRE(take(fixture, (Change){ .eyes_open = &open }, whole));
         REQUIRE(take(fixture, (Change){ .eyes_open = &shut }, other));
         const Vec2 lane = LANE_AT_M;
@@ -394,6 +394,7 @@ TEST_F(Lane, rain_behind_the_house_is_not_seen_through_it) {
         const int32_t iy = rain->first_iy + ((i / RAIN_CELLS - rain->first_iy) & (RAIN_CELLS - 1));
         const bool is_behind = (float)iy * RAIN_CELL_M > lane.y + LANE_HOUSE_NORTH_M + 0.2f;
         rain->highest_m[i] = is_behind ? 0 : 100;
+        rain->floor_surface[i] = RAIN_ON_GROUND; /* over solid things the set says how high */
     }
     rain->cover_count = 0; /* no drips */
     REQUIRE(take_rain(fixture, (Change){ 0 }));

@@ -21,6 +21,11 @@ typedef struct {
     Vec3 pos, prev, vel; /* prev = pos at the previous step, for render interpolation */
     float radius_m, height_m;
     float wade_depth_m; /* goes no deeper than this into the sea */
+    /* Up and down things so high it steps in its gait, lifted and let down by climb_mps; 0: only
+     * what is lower than 0.1 m, at once. */
+    float step_m, climb_mps;
+    float off_floor_m; /* on its way up a step below 0, down one above 0 ... */
+    float lifts_mps;   /* ... and how fast it rises just now */
     bool grounded;
 } Entity;
 
@@ -47,6 +52,15 @@ typedef struct { /* borrowed for a step */
  * low and flat on top, under what is over the head. Entities do not notice each other. The speed
  * over the ground is cut to radius_m per step, 13 m/s for the hero. */
 void entity_step(Entity *e, const EntitySurroundings *around, float dt_s);
+/* The highest top within radius_m of a point, no higher than `most_m`; -INFINITY without. One more
+ * than a kerb above from_m is wide enough for a foot. Within rim_m around that it counts too, the
+ * lower the farther: what is on its way there has to be so high by then. */
+typedef struct {
+    Vec2 at;
+    float radius_m, rim_m;
+    float from_m, most_m;
+} TopQuery;
+float top_under_m(const Colliders *colliders, const TopQuery *query);
 /* Only the way round, for a walk of one's own: out of every collider beside it, straight away from
  * the surface, and the velocity with it, so that what is left of a step goes along a wall. Several
  * rounds, because the way out of one may lead into the next. Move by less than radius_m at a time,

@@ -388,6 +388,71 @@ TEST_F(Ground, a_jumper_lands_on_a_low_block_and_walks_off_it) {
     CHECK(walker->pos.x > 15);
 }
 
+/* Up a block of 0.4 m at 0.5 m/s: she rises from 0.14 m before its edge, not at once and not faster
+ * than she climbs, and comes down behind it in the same time. What is higher than 0.45 m, or as
+ * thin as a stake, stops her. */
+TEST_F(Ground, a_climber_walks_over_what_is_no_higher_than_her_step) {
+    static const struct {
+        Shape shape;
+        bool is_step;
+    } THINGS[] = {
+        { { { 12, FLAT_Y_M }, { 0.5f, 0.5f }, 0, 0, 0.40f, false }, true },
+        { { { 12, FLAT_Y_M }, { 0.5f, 0.5f }, 0, 0, 0.44f, false }, true },
+        { { { 12, FLAT_Y_M }, { 0.5f, 0.5f }, 0, 0, 0.46f, false }, false },
+        { { { 12, FLAT_Y_M }, { 0, 0 }, 0.05f, 0, 0.40f, false }, false },
+        { { { 12, FLAT_Y_M }, { 0, 0 }, 0.30f, 0, 0.10f, true }, false },
+    };
+    for (size_t i = 0; i < sizeof THINGS / sizeof THINGS[0]; i++) {
+        Colliders one;
+        REQUIRE(colliders_init(&one, 2));
+        CHECK(colliders_add(&one, &THINGS[i].shape, &SURFACE_WOOD) != COLLIDER_NONE);
+        Entity e = { .pos = { 11, FLAT_Y_M, 0 },
+                     .radius_m = RADIUS_M,
+                     .height_m = HEIGHT_M,
+                     .step_m = 0.45f,
+                     .climb_mps = 0.5f,
+                     .grounded = true };
+        float highest_m = 0, fastest_mps = 0, farthest_m = 0;
+        for (int32_t k = 0; k < 4 * SIM_HZ; k++) {
+            walk(&e, (Vec2){ 1, 0 }, 0.5f);
+            entity_step(&e, &(EntitySurroundings){ &fixture->terrain, &one }, SIM_DT_S);
+            highest_m = fmaxf(highest_m, e.pos.z);
+            fastest_mps = fmaxf(fastest_mps, fabsf(e.pos.z - e.prev.z) * SIM_HZ);
+            farthest_m = fmaxf(farthest_m, e.pos.x);
+            CHECK(e.grounded);
+        }
+        if (THINGS[i].is_step) {
+            CHECK_NEAR(highest_m, THINGS[i].shape.z1, EPS_M);
+            CHECK_NEAR(fastest_mps, 0.5, 1e-3);
+            CHECK_NEAR(farthest_m, 13, 0.01); /* nothing held her */
+        } else {
+            CHECK(farthest_m < 12);
+        }
+        colliders_shutdown(&one);
+    }
+}
+
+/* half way up a step she jumps as high as from the ground, and lands on the step */
+TEST_F(Ground, a_climber_jumps_off_half_way_up_a_step) {
+    stand(fixture, shape_wall((Vec3){ 12, FLAT_Y_M, 0 }, (Vec2){ 0.5f, 0.5f }, 0.4f));
+    Entity *e = add_marker(&fixture->world, (Vec3){ 11.4f, FLAT_Y_M, 0 });
+    e->step_m = 0.45f;
+    e->climb_mps = 0.5f;
+    e->grounded = true;
+    step_times(fixture, SIM_HZ * 2 / 5);
+    CHECK_NEAR(e->pos.z, 0.5 * (0.4 - 0.1 / 2), 0.01); /* up to speed in 0.1 s */
+    entity_jump(e);
+    step_times(fixture, 1);
+    CHECK(!e->grounded);
+    float top_m = 0;
+    for (int32_t i = 0; i < 2 * SIM_HZ; i++) {
+        step_times(fixture, 1);
+        top_m = fmaxf(top_m, e->pos.z);
+    }
+    CHECK_NEAR(top_m, 0.175 + (double)(JUMP_MPS * JUMP_MPS / (2 * GRAVITY_MPS2)), 0.04);
+    CHECK_NEAR(e->pos.z, 0.4, EPS_M);
+}
+
 /* A roof of 6 m x 4 m at 2 m, and she is 1.7: jumping on the spot, and walking in with a jump, she
  * bumps her head and is not moved aside. In no step does she go farther than she walks. */
 TEST_F(Ground, a_jump_under_a_roof_ends_at_the_roof) {

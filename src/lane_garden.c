@@ -66,8 +66,6 @@ static const SetWeave RAIL = { "==-=", SET_BAMBOO, { 0.080f, 0.090f }, 1.7f, 0.1
 static const SetWeave TIMBER = { "|lH|", SET_WOOD, { 0.070f, 0.115f }, 1.9f, 0.15f };
 static const SetWeave CROSSBAR = { "=", SET_WOOD, { 0.070f, 0.100f }, 1.2f, 0.15f };
 
-#define FLAG_UP_M 0.08f
-
 static void add_flat_stone(LookSet *set, Vec3 foot, Vec3 size, int32_t seed);
 static void add_boulder(LookSet *set, Vec4 at_size, int32_t seed);
 static void add_shore(LookSet *set);
@@ -83,8 +81,7 @@ void lane_garden_build(LookSet *set) {
     static const SetWeave LEAVES = { "&%8@&", SET_LEAF, { 0.072f, 0.084f }, 1.9f, 0.35f };
     for (int32_t i = 0; i < LANE_FLAGS; i++) {
         const Vec4 at = LANE_STONES[i];
-        add_flat_stone(set, (Vec3){ at.x, at.y, 0 }, (Vec3){ at.z, at.w, FLAG_UP_M }, 900 + i);
-        set->steps[set->step_count++] = (LookStep){ { at.x, at.y }, { at.z, at.w }, FLAG_UP_M };
+        add_flat_stone(set, (Vec3){ at.x, at.y, 0 }, (Vec3){ at.z, at.w, LANE_FLAG_UP_M }, 900 + i);
     }
     for (int32_t i = 0; i < LANE_ROCKS; i++) {
         add_boulder(set, LANE_ROCKS_M[i], 940 + i);

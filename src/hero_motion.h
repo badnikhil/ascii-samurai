@@ -11,6 +11,8 @@
 #define HERO_RUN_MPS 4.5f
 #define HERO_SPRINT_MPS 6.5f
 
+#define HERO_STEP_M 0.45f /* she steps up and down things so high in her gait */
+
 typedef struct { /* over level ground */
     float walk_mps, run_mps;
     float sprint_mps; /* no faster than run_mps: she does not sprint */
