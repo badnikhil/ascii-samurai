@@ -26,14 +26,14 @@ flat out vec3 vColour, vSide;
 flat out float vRadius, vTall, vAge, vSigns, vWide; // vSigns: round half a stem, or along a leaf
 flat out uint vSeed;
 const int STEM_JOINTS = 14;
-// The lean of the simulation, and what the front of a gust adds that is running through the grass as well
-// (wave_at): the slender ones give way more. crest: 0 between the fronts, 1 where it blows hardest.
+// A culm bends as the simulation says and no further: it is far too slow to bow to the front of a
+// gust that runs through the grass (wave_at). Its leaves are not: they turn up their pale sides.
+// crest: 0 between the fronts, 1 where it blows hardest.
 vec2 lean_;
 float crest;
 void lean_now() {
-    float slender = clamp(aFoot.w / (aForm.x * 267.0), 0.6, 1.5);
     crest = aLeafy > 0.5 ? wave_at(aFoot.xy) : 0.0;
-    lean_ = aLean.xy + gusts.xy * wave.z * 0.55 * slender * crest;
+    lean_ = aLean.xy;
 }
 
 // how far along the culm, 0..1 -> where that is. The slope from upright is lean * s^2 (bamboo.h).
