@@ -3,6 +3,7 @@
 #include <math.h>
 
 #include "hash.h"
+#include "look_lamps.h"
 
 #define ROUND 16
 #define EAVE_UP_M 2.75f
@@ -13,6 +14,7 @@
 #define ROOF_COLS 13
 #define ROOF_ROWS 6
 #define DOORS 5
+#define LATTICE { 4, 5 } /* as in things.glsl */
 #define NEEDLES_PER_CLOUD 520
 #define CLOUDS 9
 #define LOOK_YAW_RAD (PI_F / 3) /* stones carry their letters upright for this camera */
@@ -173,6 +175,7 @@ static void add_doors(LookSet *set) {
                                { x + wide - 0.10f, south, WALL_UP_M - 0.25f },
                                { x + 0.10f, south, FLOOR_UP_M + 0.05f },
                                { x + wide - 0.10f, south, FLOOR_UP_M + 0.05f } };
+        const LampMark paper = look_lamps_mark(set);
         add_sheet(set, door, is_lit ? THING_PAPER : THING_PLANK, (Vec2){ 0.070f, 0.105f });
         const Vec3 frame[4] = { { x, south + 0.01f, WALL_UP_M },
                                 { x + wide, south + 0.01f, WALL_UP_M },
@@ -182,6 +185,8 @@ static void add_doors(LookSet *set) {
         mesh_add_net(&set->mesh, &wall);
         if (is_lit) {
             add_lamp(set, (Vec3){ x + 0.5f * wide, south - 0.75f, 1.0f }, 0.42f);
+            look_lamps_behind(set, &(LampDoor){ door[0], door[1], door[2], LATTICE });
+            look_lamps_own(set, paper, 0);
         }
     }
 }
@@ -210,10 +215,13 @@ static void add_stone_lantern(LookSet *set) {
     static const Vec2 SHAFT[] = { { 0.19f, 0.84f }, { 0.27f, 0.81f }, { 0.25f, 0.72f },
                                   { 0.11f, 0.64f }, { 0.10f, 0.22f }, { 0.20f, 0.16f },
                                   { 0.30f, 0.12f }, { 0.32f, 0.0f } };
+    const LampMark mark = look_lamps_mark(set);
     add_turned(set, LANE_LANTERN_M, CAP, 8, 6, THING_STONE);
     add_turned(set, LANE_LANTERN_M, BOX, 3, 6, THING_FIRE);
     add_turned(set, LANE_LANTERN_M, SHAFT, 8, 6, THING_STONE);
-    add_lamp(set, vec3_add(LANE_LANTERN_M, (Vec3){ -0.15f, -0.25f, 0.95f }), 0.95f);
+    add_lamp(set, vec3_add(LANE_LANTERN_M, (Vec3){ 0, 0, 1.02f }), 0.95f);
+    look_lamps_is_flame(set);
+    look_lamps_own(set, mark, 0);
 }
 
 static void add_paper_lantern(LookSet *set, Vec3 at) {
@@ -221,9 +229,12 @@ static void add_paper_lantern(LookSet *set, Vec3 at) {
                                   { 0.22f, 0.0f },  { 0.215f, -0.12f }, { 0.17f, -0.24f },
                                   { 0.09f, -0.30f } };
     static const Vec2 LID[] = { { 0.01f, 0.36f }, { 0.10f, 0.35f }, { 0.10f, 0.29f } };
+    const LampMark mark = look_lamps_mark(set);
     add_turned(set, at, PAPER, 7, 12, THING_LAMP);
     add_turned(set, at, LID, 3, 8, THING_POST);
-    add_lamp(set, vec3_add(at, (Vec3){ 0, -0.35f, -0.3f }), 0.55f);
+    add_lamp(set, at, 0.55f);
+    look_lamps_hangs(set, 0.65f);
+    look_lamps_own(set, mark, 0);
 }
 
 /* Its letters stand in the rows of the picture, each where the eye meets the stone. */

@@ -16,7 +16,8 @@ typedef struct { /* as the vertex shader reads it */
     Vec3 normal; /* unit, outwards */
     Vec2 place;  /* across and down the net, 0..1 */
     Vec3 weave;  /* hers only: share of the way across, metres down, metres across there */
-    uint8_t stuff, part, spare[2]; /* part: hers only: which of her forms, from 1 */
+    /* part: which of her forms, from 1; of a thing: which lamp it belongs to, from 1, or 0 */
+    uint8_t stuff, part, spare[2];
 } MeshVertex;
 
 typedef struct { /* a letter on a surface, the same */
@@ -26,7 +27,7 @@ typedef struct { /* a letter on a surface, the same */
     Vec2 half_m; /* of its cell, across and down */
     Vec2 place;
     uint32_t seed;
-    uint8_t stuff, spare[3];
+    uint8_t stuff, lamp, spare[2]; /* lamp: as MeshVertex.part of a thing */
 } MeshLetter;
 
 #define MESH_KEPT 96 /* nets whose letters keep their number */

@@ -40,6 +40,7 @@ typedef struct { /* the sides of the picture, to ask what is in it */
 
 static void collect_her(LookScene *look, const LookFrom *from);
 static void collect_set(LookScene *look, const LookFrom *from);
+static void collect_lamps(LookScene *look, const Sim *sim);
 static void collect_things(LookScene *look, const LookFrom *from);
 static void collect_stones(LookScene *look, const LookFrom *from);
 static void add_shape(LookScene *look, const Shape *shape);
@@ -103,6 +104,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     mesh_clear(&look->things);
     collect_her(look, from);
     collect_set(look, from);
+    collect_lamps(look, sim);
     collect_things(look, from);
     collect_stones(look, from);
     collect_grass(&look->grass, &sim->grass, from->alpha);
@@ -136,12 +138,25 @@ static void collect_set(LookScene *look, const LookFrom *from) {
     LookSet *set = &look->set;
     mesh_clear(&set->mesh);
     set->lamp_count = 0;
+    memset(set->lamp, 0, sizeof set->lamp);
     set->pond = (Vec4){ 0, 0, 0, 0 };
     look->dressed_by = from->dress;
     if (from->dress) {
         from->dress(set);
         set->at.z = terrain_height(look->terrain, set->at.x, set->at.y);
     }
+}
+
+static void collect_lamps(LookScene *look, const Sim *sim) {
+    const LampMoment moment = { .sky = sim_sky(sim),
+                                .wind = &sim->wind,
+                                .calendar_day = clock_calendar_day(sim_clock(sim)),
+                                .time_s = look->time_s,
+                                .seed = rng_stream_seed(sim_seed(sim), RNG_STREAM_LAMPS),
+                                .dusk = look->light.lamps,
+                                .origin = look->origin,
+                                .her = look->her };
+    look_lamps_collect(&look->lamps, &look->set, &moment);
 }
 
 static void collect_things(LookScene *look, const LookFrom *from) {

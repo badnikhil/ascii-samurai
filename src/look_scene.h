@@ -8,6 +8,7 @@
 
 #include "eye.h"
 #include "grass.h"
+#include "look_lamps.h"
 #include "look_set.h"
 #include "look_tricks.h"
 #include "mat4.h"
@@ -95,6 +96,7 @@ typedef struct LookScene {
     SolidMesh hero, things;
     LookSet set; /* mesh: owned. Built once, when `dressed_by` changes */
     void (*dressed_by)(LookSet *set);
+    LookLamps lamps; /* of the set, at this moment */
     const Terrain *terrain;
     LookGrass grass;
     LookTile *tiles; /* owned */
