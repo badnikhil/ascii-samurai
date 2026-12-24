@@ -21,6 +21,7 @@ typedef struct {
     Menu menu;
     Timestep clock;
     DebugPace pace;
+    bool no_slow_time; /* for this run, whatever the setting says */
 } Ui;
 
 /* After the platform fed this frame's keys: acts on them and returns the simulation steps to run

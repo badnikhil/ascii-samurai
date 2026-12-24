@@ -204,6 +204,35 @@ TEST_F(Window, wav_of_a_headless_run_has_its_length_and_is_not_silent) {
     fclose(file);
 }
 
+/* What the app has to pass on: the setting to the picture, slow time to the film. */
+TEST_F(Window, dimming_follows_its_setting) {
+    App *app = fixture->app;
+    app->scene.view = VIEW_WORLD;
+    app->scene.blow.breath_steps = 25;
+    app->ui.settings.blow_dim = false;
+    app_draw(app, 1);
+    CHECK_NEAR(app->look.blow.dim, 0, 0);
+    app->ui.settings.blow_dim = true;
+    app_draw(app, 1);
+    CHECK(app->look.blow.dim > 0.6f);
+}
+
+TEST_F(Window, film_shows_slow_time_and_look_off_blow_ends_it) {
+    App *app = fixture->app;
+    app->args.film_path = "/dev/null";
+    app->args.frames = 12;
+    app->scene.view = VIEW_WORLD;
+    app->scene.blow.breath_steps = 1;
+    const uint64_t before = (uint64_t)sim_step_count(&app->scene.sim);
+    REQUIRE(run_headless(app) == 0);
+    const uint64_t steps = (uint64_t)sim_step_count(&app->scene.sim) - before;
+    CHECK(steps >= 5 && steps <= 9);
+    char *argv[] = { "game", "--view", "world", "--look-off", "blow" };
+    REQUIRE(restart(app, argv, 5));
+    app->scene.blow.breath_steps = 1;
+    CHECK_NEAR(ui_pace(&app->ui, &app->scene), 1, 0);
+}
+
 TEST_F(Window, sound_file_needs_a_headless_run) {
     char *argv[] = { "game", "--wav", "x.wav", "--headless" };
     CHECK(!parse_args(fixture->app, 3, argv));

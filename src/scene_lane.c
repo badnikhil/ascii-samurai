@@ -51,7 +51,7 @@ static void setup(Sim *sim) {
         shape_post((Vec3){ at.x + LANE_LANTERN_M.x, at.y + LANE_LANTERN_M.y, ground }, 0.3f, 1.5f);
     fence_in(sim, (Vec3){ at.x, at.y, ground });
     colliders_add(&sim->colliders, &house, &SURFACE_HARD_SOIL);
-    colliders_add(&sim->colliders, &pine, &SURFACE_HARD_SOIL);
+    colliders_add(&sim->colliders, &pine, &SURFACE_WOOD);
     colliders_add(&sim->colliders, &lantern, &SURFACE_HARD_SOIL);
     add_covers(sim, ground);
     sow(sim);
@@ -131,13 +131,13 @@ static void fence_in(Sim *sim, Vec3 at) {
     for (int32_t i = 0; i < 2; i++) {
         const Shape post = shape_post((Vec3){ at.x + round[i].x, at.y + round[i].y, at.z },
                                       round[i].z, round[i].w);
-        colliders_add(&sim->colliders, &post, &SURFACE_HARD_SOIL);
+        colliders_add(&sim->colliders, &post, &SURFACE_WOOD);
     }
     for (int32_t i = 0; i < LANE_ROCKS + LANE_SHRUBS; i++) {
         const Vec4 lump = i < LANE_ROCKS ? LANE_ROCKS_M[i] : LANE_SHRUBS_M[i - LANE_ROCKS];
         const Shape post =
             shape_post((Vec3){ at.x + lump.x, at.y + lump.y, at.z }, 0.85f * lump.z, lump.w);
-        colliders_add(&sim->colliders, &post, &SURFACE_HARD_SOIL);
+        colliders_add(&sim->colliders, &post, i < LANE_ROCKS ? &SURFACE_HARD_SOIL : &SURFACE_WOOD);
     }
     ShoreStone stones[LANE_SHORE_MAX];
     const int32_t count = lane_shore(stones);

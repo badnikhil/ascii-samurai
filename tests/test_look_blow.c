@@ -379,6 +379,91 @@ TEST_F(Yard, breath_is_held_once_in_a_second_and_a_half) {
     CHECK_INT(blow->breath_steps, 0);
 }
 
+TEST_F(Yard, arc_is_of_the_cut_alone) {
+    HeroSword *sword = &fixture->scene.sim.sword;
+    sim_place_hero(&fixture->scene.sim, (Vec2){ 56, 49 });
+    idle(fixture, SETTLE_STEPS);
+    step(fixture, true);
+    for (int32_t i = 0; i < DRAW_CUT_STEPS && !is_band(fixture); i++) {
+        step(fixture, false);
+        look_at(fixture, 1);
+    }
+    REQUIRE(fixture->look.blow.letter_count > 40);
+    memset(sword->trail_cuts, 0, sizeof sword->trail_cuts); /* as fast, but she only raises it */
+    look_at(fixture, 1);
+    CHECK_INT(fixture->look.blow.letter_count, 0);
+}
+
+TEST_F(Yard, line_on_a_wall_lies_on_the_wall) {
+    Scene *scene = &fixture->scene;
+    const Vec3 start = sim_hero_motion(&scene->sim).pos;
+    const float wall_m = start.x + 7.15f - 0.2f; /* the block of scene slash, its near side */
+    sim_place_hero(&scene->sim, (Vec2){ wall_m - 1, start.y });
+    idle(fixture, SETTLE_STEPS);
+    step(fixture, true);
+    for (int32_t i = 0; i < DRAW_CUT_STEPS && scene->blow.mark_count == 0; i++) {
+        step(fixture, false);
+    }
+    REQUIRE(scene->blow.mark_count == 1);
+    CHECK(scene->blow.marks[0].is_line);
+    idle(fixture, ARC_GONE_STEPS);
+    look_at(fixture, 1);
+    int32_t count = 0;
+    for (int32_t i = 0; i < fixture->look.blow.letter_count; i++) {
+        const BlowLetter *letter = &fixture->look.blow.letters[i];
+        if (letter->white == 1) {
+            CHECK_NEAR(letter->pos.x + fixture->look.origin.x, wall_m, 0.02f);
+            count++;
+        }
+    }
+    CHECK(count >= 3);
+}
+
+TEST_F(Yard, ninth_mark_takes_the_place_of_the_oldest) {
+    Blow *blow = &fixture->scene.blow;
+    HeroSword *sword = &fixture->scene.sim.sword;
+    sword->last_strike = (BladeStrike){ .kind = STRIKE_THROWN,
+                                        .energy_j = 40,
+                                        .collider = COLLIDER_NONE,
+                                        .body = BODY_NONE,
+                                        .normal = { 1, 0, 0 } };
+    for (int32_t i = 0; i <= BLOW_MARKS; i++) {
+        sword->steps_since_strike = 0;
+        blow_step(blow, &fixture->scene.sim);
+        CHECK_INT(blow->mark_count, i < BLOW_MARKS ? i + 1 : BLOW_MARKS);
+    }
+    CHECK_INT(blow->next_mark, 1);
+    CHECK_INT(blow->marks[0].age, 0);
+    CHECK_INT(blow->marks[1].age, BLOW_MARKS - 1);
+}
+
+TEST_F(Yard, letters_stop_when_the_list_is_full) {
+    Blow *blow = &fixture->scene.blow;
+    for (int32_t i = 0; i < BLOW_MARKS; i++) {
+        blow->marks[i] = (BlowMark){
+            .right = { 30, 0, 0 }, .ahead = { 0, 30, 0 }, .to_rad = TAU_F, .strength = 1, .age = 6
+        };
+    }
+    blow->mark_count = BLOW_MARKS;
+    look_at(fixture, 1);
+    CHECK_INT(fixture->look.blow.letter_count, BLOW_LETTERS);
+}
+
+TEST_F(Yard, stone_that_flies_off_leaves_sparks_alone) {
+    Blow *blow = &fixture->scene.blow;
+    HeroSword *sword = &fixture->scene.sim.sword;
+    sword->last_strike = (BladeStrike){
+        .kind = STRIKE_KNOCKED, .energy_j = 40, .collider = COLLIDER_NONE, .normal = { 1, 0, 0 }
+    }; /* any body */
+    sword->steps_since_strike = 0;
+    blow_step(blow, &fixture->scene.sim);
+    REQUIRE(blow->mark_count == 1);
+    blow->marks[0].age = 6;
+    look_at(fixture, 1);
+    CHECK(kind_count(fixture, BLOW_SPARK) >= 4);
+    CHECK_INT(kind_count(fixture, 1), 0);
+}
+
 TEST_F(Yard, dimming_can_be_switched_off) {
     fixture->scene.blow.breath_steps = 25;
     look_at(fixture, 1);
