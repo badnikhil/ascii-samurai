@@ -26,16 +26,15 @@ vec3 lit_air() {
     float long_ = length(way), sum = 0.0;
     float deep_m = long_ * 2.0 * ORBIT_NEAR_M / max(1.0 - (texture(uDepth, vUv).r * 2.0 - 1.0), 1e-4);
     way /= long_;
-    int left = air.z > 0.0 ? 4 : LAMPS_SHINING; // the light picture has the air of a few
-    for (int i = 0; i < lamp_count.x && left > 0; i++) {
-        if (lamp_now[i].w <= 0.0 || (i < LAMPS_WITH_SHADOW && lamp_door[i].z > 0.0)) continue;
-        left--;
+    for (int i = 0; i < lamp_count.x; i++) {
+        float halo = air.z > 0.0 ? lamp_halo[i / 4][i % 4] : 1.0; // the light picture has the air of a few
+        if (lamp_now[i].w * halo <= 0.0 || (i < LAMPS_WITH_SHADOW && lamp_door[i].z > 0.0)) continue;
         vec3 to = lamp_now[i].xyz - eye.xyz;
         float along = dot(to, way), far2 = dot(to, to) - along * along;
         if (far2 > AIR_REACH_M * AIR_REACH_M) continue;
         float far_m = sqrt(far2 + AIR_ROUND_M * AIR_ROUND_M), edge = 1.0 - far2 / (AIR_REACH_M * AIR_REACH_M);
         float seen = (atan((deep_m - along) / far_m) + atan(along / far_m)) / far_m;
-        sum += lamp_now[i].w * seen * edge * edge * smoothstep(-0.8, -0.1, deep_m - along); // none in front of what hides it
+        sum += lamp_now[i].w * halo * seen * edge * edge * smoothstep(-0.8, -0.1, deep_m - along); // none in front of what hides it
     }
     return WARM * sum * lamp_ground.w * AIR_SHINES;
 }

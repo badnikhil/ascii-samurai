@@ -25,6 +25,7 @@ typedef struct { /* lamps.glsl: Lamps; fours only, so C lays it out as std140 do
     Vec4 now[LAMPS_SHINING], rest[LAMPS_SHINING];
     Vec4 inside[LAMPS_WITH_SHADOW], door[LAMPS_WITH_SHADOW];
     Vec4 across[LAMPS_WITH_SHADOW], up[LAMPS_WITH_SHADOW], ahead[LAMPS_WITH_SHADOW];
+    float halo[LAMPS_SHINING];
     Vec4 ground;
     int32_t count[4];
 } LampBlock;
@@ -146,6 +147,7 @@ void glr_lamps_upload(const LookScene *look) {
         const LampLight *light = &lamps->lights[i];
         block.now[i] = with_w(light->at, light->now);
         block.rest[i] = with_w(light->rest, light->steady);
+        block.halo[i] = light->halo;
         if (light->steady > 0) {
             block.count[0] = i + 1;
         }

@@ -155,28 +155,54 @@ TEST_F(Yard, lamp_of_no_house_burns_all_night) {
     CHECK_NEAR(fixture->lamps.state[1].w, 0, 1e-6f);
 }
 
+/* sixteen lamps of a house round her, and one of the street behind them */
+TEST_F(Yard, lamps_that_are_out_make_room_for_one_that_burns) {
+    for (int32_t i = 0; i < LAMPS_SHINING; i++) {
+        add_lamp(fixture, 0.1f * (float)i, 0);
+        look_lamps_is_flame(&fixture->set);
+    }
+    add_lamp(fixture, 6, 0);
+    fixture->moment.calendar_day = at_hour(26);
+    look_lamps_collect(&fixture->lamps, &fixture->set, &fixture->moment);
+    const LampLight *street = light_of(fixture, LAMPS_SHINING);
+    REQUIRE(street);
+    CHECK_NEAR(street->steady, 0.5f, 1e-6f);
+    CHECK_NEAR(street->halo, 1, 1e-6f);
+    /* as long as they burn they are nearer */
+    fixture->moment.calendar_day = at_hour(21);
+    look_lamps_collect(&fixture->lamps, &fixture->set, &fixture->moment);
+    CHECK(!light_of(fixture, LAMPS_SHINING));
+}
+
 TEST_F(Yard, nothing_jumps_when_she_walks_past_a_row_of_lamps) {
     for (int32_t i = 0; i < 40; i++) {
         add_lamp(fixture, (float)i, 2);
         look_lamps_is_flame(&fixture->set);
     }
-    float shadow[40] = { 0 }, light_now[40] = { 0 };
+    float shadow[40] = { 0 }, light_now[40] = { 0 }, halo[40] = { 0 };
     for (int32_t step = 0; step < 700; step++) {
-        fixture->moment.her.x = 5 + 0.04f * (float)step;
+        fixture->moment.her.x = fixture->set.at.x + 5 + 0.04f * (float)step;
         LampLight before[LAMPS_SHINING];
         memcpy(before, fixture->lamps.lights, sizeof before);
         look_lamps_collect(&fixture->lamps, &fixture->set, &fixture->moment);
+        int32_t halos = 0;
         for (int32_t i = 0; i < 40; i++) {
             const LampLight *light = light_of(fixture, i);
             const float s = light ? light->shadow : 0, n = light ? light->steady : 0;
+            const float h = light ? light->halo : 0;
+            halos += h > 0;
             if (step > 0) {
                 CHECK_NEAR(s, shadow[i], 0.06f);
                 CHECK_NEAR(n, light_now[i], 0.06f);
+                CHECK_NEAR(h, halo[i], 0.1f);
             }
             shadow[i] = s;
             light_now[i] = n;
+            halo[i] = h;
         }
-        for (int32_t i = 0; step > 0 && i < LAMPS_WITH_SHADOW; i++) { /* it keeps its place */
+        CHECK(halos >= LAMPS_WITH_HALO - 1 && halos <= LAMPS_WITH_HALO);
+        CHECK_NEAR(halo[(int32_t)(5.5f + 0.04f * (float)step)], 1, 1e-6f); /* where she stands */
+        for (int32_t i = 0; step > 0 && i < LAMPS_WITH_SHADOW; i++) {      /* it keeps its place */
             for (int32_t j = 0; j < LAMPS_WITH_SHADOW; j++) {
                 CHECK(before[i].lamp < 0 || before[i].lamp != fixture->lamps.lights[j].lamp ||
                       i == j);
