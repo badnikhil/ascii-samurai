@@ -173,7 +173,7 @@ void main() {
         colour = colour * mix(1.3, 0.90, lit_rgb.w) + vec3(0.10, 0.17, 0.17) * 1.3 * gleam * (luck < 0.50 ? 0.35 : luck < 0.85 ? 0.9 : 2.6);
     }
     vec3 light = stage_of(mix(root, top, 0.7), normalize(vec3(0.0, 0.0, 1.0) + to_light.xyz * lit_rgb.w)) * mix(0.30, 1.0, stand_shade(xy, long_ * 0.8));
-    vColour = colour * (light * 1.2 + 0.13) * (is_flower ? 1.0 : is_down ? FULLER : mix(1.0, 0.82, vNear) * FULLER * mix(1.0, 1.12, lit_rgb.w)) * (1.0 + 0.75 * max(crest, 0.0) * min(push * 2.5, 1.0));
+    vColour = colour * (light * 1.2 + 0.13) * (is_flower ? 1.0 : is_down ? FULLER : mix(1.0, 0.82, vNear) * FULLER * mix(1.0, counts.w != 0 ? 0.72 : 1.12, lit_rgb.w)) * (1.0 + 0.75 * max(crest, 0.0) * min(push * 2.5, 1.0));
     vMost = 0.85 / max(luminance(vColour), 1e-3);
 }
 #else

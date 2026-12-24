@@ -26,8 +26,8 @@ void main() {
     float wave = swell(centre + mod(origin.xy, 1024.0), screen.w);
 
     vec3 heaven = sky_colour(from);
-    heaven = mix(heaven / max(luminance(heaven), 1e-3), vec3(0.55, 1.10, 1.15), 0.72); // the water's own green in it
-    heaven *= mix(0.016, 0.085, direct.w); // a mirror so steep gives little back
+    heaven = mix(heaven / max(luminance(heaven), 1e-3), vec3(0.62, 1.12, 0.98), 0.78); // the water's own green in it
+    heaven *= mix(0.016, 0.052, direct.w); // a mirror so steep gives little back
     // the bank on the far side: the way the light came, was there grass in it?
     float bank = 0.0;
     vec2 to = from.xy / length(from.xy);
@@ -39,14 +39,14 @@ void main() {
     }
     vec3 mirror = mix(heaven, vec3(0.012, 0.045, 0.022) * (0.4 + 0.9 * luminance(lit_rgb.rgb)), bank * 0.85);
     float depth = 1.0 - smoothstep(0.35, 1.0, shore); // it is dark in the middle
-    vec3 deep = vec3(0.0022, 0.0085, 0.0095) * mix(1.0, 2.0, direct.w) * mix(1.5, 0.75, depth);
+    vec3 deep = vec3(0.0022, 0.0085, 0.0095) * mix(1.0, 1.5, direct.w) * mix(1.5, 0.75, depth);
     vec3 lamp = lamp_light(vec3(centre, vPos.z), vec3(0.0, 0.0, 1.0));
-    vec3 body = deep + mirror * (0.05 + 0.14 * wave * wave) + lamp * 0.006;
+    vec3 body = deep + mirror * 0.09 + lamp * 0.006;
 
     // every cell has its sign and keeps it; the swell runs through them as light
     int glyph = int[](94, 13, 94, 29, 94, 14, 13, 94)[seed & 7u]; // ~ - ~ = ~ . - ~
     if (bank > 0.5) glyph = int[](92, 7, 1, 92)[seed & 3u];      // | ' ! |
-    float light = 0.20 + 1.5 * wave * wave * (0.6 + 0.8 * unit(hash_u(seed ^ 3u)));
+    float light = 0.20 + mix(0.55, 1.5 * wave * wave, direct.w) * (0.6 + 0.8 * unit(hash_u(seed ^ 3u)));
     vec3 sign_ = (deep * 1.6 + mirror) * light + lamp * 0.05 * wave;
     float crest = smoothstep(0.80, 0.93, wave + 0.10 * unit(more)) * (1.0 - bank);
     sign_ += heaven * 2.6 * crest;
