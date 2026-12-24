@@ -89,7 +89,7 @@ TEST_F(Yard, rain_stands_on_earth_and_goes_into_sand) {
     CHECK(dried > 0.05);
     fixture->terrain.sea_level_m = -1; /* the yard is a beach now */
     fixture->grass.fields_hash++;
-    step_n(fixture, HOUR_STEPS / 4);
+    step_n(fixture, HOUR_STEPS); /* the hollows hold more than two centimetres */
     CHECK_NEAR(mean_mm(fixture), PUDDLES_SKIN_MM, 0.05);
 }
 
@@ -200,6 +200,7 @@ static bool yard_setup(Yard *fixture) {
     rain_init(&fixture->rain, SEED);
     fixture->air.temp_c = 20;
     fixture->air.dew_point_c = 12;
+    fixture->air.wind_mean_mps = (Vec2){ 3, 0 };
     fixture->air.is_held = true;
     fixture->around =
         (PuddlesAround){ &fixture->air,   &fixture->sky,  &fixture->terrain, &fixture->colliders,

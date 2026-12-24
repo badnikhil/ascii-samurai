@@ -190,18 +190,17 @@ TEST_F(Game, rain_key_goes_from_dry_to_a_downpour_and_back) {
     CHECK_INT(air->regime, REGIME_CLEAR);
 }
 
-TEST(rain_key_calms_a_wind_that_is_held_until_the_rain_is_over) {
+TEST(rain_key_gives_the_island_its_own_weather_back) {
     Game game = { 0 };
-    if (CHECK(game_open(&game, scene_find("meadow"), true))) {
-        const WindField *wind = &game.scene.sim.wind;
-        const Vec2 dry_mps = wind->mean_mps;
+    if (CHECK(game_open(&game, scene_find("island"), true))) {
+        const Atmosphere *air = &game.scene.sim.atmosphere;
         tap(&game, KEY_R);
-        CHECK_NEAR(vec2_len(wind->mean_mps), 3, 0.01);
+        CHECK(air->is_held);
         for (int32_t i = 0; i < 3; i++) {
             tap(&game, KEY_R);
         }
-        CHECK_NEAR(wind->mean_mps.x, dry_mps.x, 0);
-        CHECK_NEAR(wind->mean_mps.y, dry_mps.y, 0);
+        CHECK(!air->is_held);
+        CHECK_NEAR(air->held_rain_mm_h, 0, 0);
     }
     game_teardown(&game);
 }

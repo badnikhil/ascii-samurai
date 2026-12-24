@@ -37,7 +37,7 @@
                         X(PFNGLUNIFORM1IPROC, glUniform1i) X(PFNGLUNIFORM1FPROC, glUniform1f) X(   \
                             PFNGLUNIFORM2FPROC, glUniform2f) X(PFNGLUNIFORM4FPROC, glUniform4f)    \
                             X(PFNGLUNIFORM3FPROC, glUniform3f)                                     \
-                            X(PFNGLUNIFORM2FVPROC, glUniform2fv)                                   \
+                            X(PFNGLUNIFORM2FVPROC, glUniform2fv) X(PFNGLUNIFORM4FVPROC, glUniform4fv)                                   \
                             X(PFNGLGENVERTEXARRAYSPROC,                                            \
                               glGenVertexArrays) X(PFNGLBINDVERTEXARRAYPROC, glBindVertexArray)    \
                                 X(PFNGLDELETEVERTEXARRAYSPROC, glDeleteVertexArrays) X(            \
@@ -82,6 +82,7 @@
     X(PFNGLVERTEXATTRIBDIVISORPROC, glVertexAttribDivisor)                                         \
     X(PFNGLDRAWELEMENTSPROC, glDrawElements)                                                       \
     X(PFNGLDRAWARRAYSINSTANCEDPROC, glDrawArraysInstanced)                                         \
+    X(PFNGLDRAWELEMENTSINSTANCEDPROC, glDrawElementsInstanced)                                     \
     X(PFNGLTEXIMAGE3DPROC, glTexImage3D)                                                           \
     X(PFNGLGENRENDERBUFFERSPROC, glGenRenderbuffers)                                               \
     X(PFNGLBINDRENDERBUFFERPROC, glBindRenderbuffer)                                               \

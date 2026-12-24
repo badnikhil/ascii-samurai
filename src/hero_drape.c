@@ -7,6 +7,7 @@
 
 #define SKIRT_COLS 120 /* 3 degrees each */
 #define SKIRT_ROWS 16
+#define SKIRT_SHOWN 0.84f   /* of the cloth's length: its hem leaves the feet to be seen */
 #define SKIRT_LINING_ROWS 2 /* turned in at the hem */
 #define SKIRT_NODE_COLS 12
 #define SKIRT_STEPS (SKIRT_COLS / SKIRT_NODE_COLS)
@@ -215,7 +216,8 @@ static void skirt_surface(const Drape *drape, Vec3 *points) {
                 hero_cloth_at(drape->cloth, piece->first + col + row * piece->cols, drape->alpha);
         }
         for (int32_t row = 0; row < SKIRT_ROWS; row++) {
-            column[col][row] = shape_way(nodes, piece->rows, (float)row / (SKIRT_ROWS - 1));
+            column[col][row] =
+                shape_way(nodes, piece->rows, SKIRT_SHOWN * (float)row / (SKIRT_ROWS - 1));
         }
     }
     for (int32_t col = 0; col < SKIRT_COLS; col++) {

@@ -701,6 +701,7 @@ static void usage(FILE *out) {
         "            [--menu main|settings]   start with the pause menu open (for stills)\n"
         "            [--start DAY:HOUR]   the world begins on day 1..365 at that hour: 186:23.5\n"
         "            [--rain MM]   it rains so many mm an hour: 1 light, 4 steady, 20 a downpour\n"
+        "                          (in frost none is seen)\n"
         "            [--night dark|readable]\n"
         "            [--orbit YAW:PITCH:DISTANCE]   the world view's camera, degrees and metres\n"
         "            [--turn DEG]   and it goes round her, degrees a second\n"

@@ -18,6 +18,7 @@
 #define BINS_PER_MM 2
 #define BINS 12
 #define HISTOGRAM_STEPS 6000
+#define DEGREES 57.29578
 
 typedef struct {
     Rain rain, other;
@@ -36,10 +37,12 @@ static bool yard_setup(Yard *fixture);
 static void yard_teardown(Yard *fixture);
 static void step_n(Yard *yard, Rain *rain, int32_t steps);
 static void set_wind(Yard *yard, float east_mps);
+static double lean_deg(Vec3 mps, float yaw_rad, float per_ahead, float per_high);
 static double flux_share(double slope, double from_mm, double to_mm);
 static double speed_of(double d_mm);
 static Counted count_landings(const Rain *rain, Vec2 low, Vec2 high);
 static RainCover flat_roof(void);
+static int32_t low_drops(const Rain *rain);
 
 FIXTURE(Yard, yard_setup, yard_teardown)
 
@@ -124,8 +127,8 @@ TEST_F(Yard, light_rain_steady_rain_and_downpour_have_more_and_more_drops) {
     CHECK(before <= RAIN_DROPS_MAX);
 }
 
-/* 5 m/s aside and 8 down: 32 degrees */
-TEST_F(Yard, drop_of_3_mm_slants_32_degrees_in_a_wind_of_5) {
+/* 0.38 r / sqrt(r^2 + 1.65^2) with r = 5 / 8.0: 7.7 degrees */
+TEST_F(Yard, drop_of_3_mm_leans_a_little_in_a_wind_of_5) {
     set_wind(fixture, 5);
     fixture->air.rain_rate_mm_h = 50;
     step_n(fixture, &fixture->rain, SETTLE_STEPS);
@@ -133,21 +136,39 @@ TEST_F(Yard, drop_of_3_mm_slants_32_degrees_in_a_wind_of_5) {
     int32_t seen = 0;
     for (int32_t i = 0; i < rain->count; i++) {
         if (rain->z_m[i] > 7.5f && fabsf(rain->diameter_mm[i] - 3) < 0.2f) {
-            CHECK_NEAR(atan2(rain->east_mps[i], rain->fall_mps[i]) * 57.29578, 32, 1);
+            CHECK_NEAR(atan2(rain->east_mps[i], rain->fall_mps[i]) * DEGREES, 7.7, 0.5);
             seen++;
         }
     }
     CHECK(seen > 5);
 }
 
-/* 5 m/s and 0.3 of the 11 above them against 8 down: 46 degrees */
-TEST_F(Yard, rain_of_a_storm_leans_and_does_not_lie_flat) {
-    set_wind(fixture, 16);
-    fixture->air.rain_rate_mm_h = 16;
-    step_n(fixture, &fixture->rain, SETTLE_STEPS);
-    const Rain *rain = &fixture->rain;
-    for (int32_t i = 0; i < rain->count; i++) {
-        CHECK(rain->east_mps[i] < 8.4f && rain->east_mps[i] > 4);
+/* seen from the usual camera, from the near one, from above and from the side: each drop comes down
+ * on the picture, from whatever side the wind blows */
+TEST_F(Yard, rain_reads_as_falling_in_every_wind_and_view) {
+    static const struct {
+        float mps;
+        double least_deg, most_deg; /* the middling drop, with the wind across the usual camera */
+    } WINDS[] = { { 2.5f, 7, 14 }, { 9, 18, 28 }, { 20, 24, 32 } };
+    for (size_t w = 0; w < sizeof WINDS / sizeof WINDS[0]; w++) {
+        Rain *rain = &fixture->rain;
+        set_wind(fixture, WINDS[w].mps);
+        fixture->air.rain_rate_mm_h = 4;
+        step_n(fixture, rain, 5 * SETTLE_STEPS);
+        double worst = 0;
+        for (int32_t i = 0; i < rain->count; i++) {
+            const Vec3 mps = { rain->east_mps[i], rain->north_mps[i], -rain->fall_mps[i] };
+            for (int32_t turn = 0; turn < 24; turn++) {
+                const float yaw = (float)turn * PI_F / 12;
+                worst = fmax(worst, lean_deg(mps, yaw, 0.743f, 0.669f)); /* 48 degrees down */
+                worst = fmax(worst, lean_deg(mps, yaw, 0.669f, 0.743f));
+                worst = fmax(worst, lean_deg(mps, yaw, 1, 0.7f));
+                worst = fmax(worst, lean_deg(mps, yaw, 0, 1));
+            }
+        }
+        CHECK(worst < 40);
+        const double across = atan2(rain->slant.x, 0.669) * DEGREES;
+        CHECK(across > WINDS[w].least_deg && across < WINDS[w].most_deg);
     }
 }
 
@@ -188,12 +209,12 @@ TEST_F(Yard, nothing_falls_under_a_roof_and_wind_moves_the_dry_patch) {
     set_wind(fixture, 5);
     step_n(fixture, rain, 3 * SETTLE_STEPS);
     CHECK(count_landings(rain, low, high).ground_in > 0);
-    /* a drop of 1.45 mm (half the water is in larger ones) falls at 5.3 m/s: 3 m lower it is
-     * 5 * 0.83 / 5.3 * 3 = 2.3 m farther east */
-    CHECK_NEAR(rain->slant.x, 0.78, 0.01);
+    /* a drop of 1.45 mm (half the water is in larger ones) falls at 5.3 m/s, the wind is 5 * 0.83:
+     * 0.38 * 0.783 / sqrt(0.783^2 + 1.65^2) = 0.163, 0.5 m farther east when it is 3 m lower */
+    CHECK_NEAR(rain->slant.x, 0.163, 0.003);
     CHECK_NEAR(rain_rate_at(rain, (Vec2){ roof.at.x + 2.3f, roof.at.y }), 0, 0);
-    CHECK_NEAR(rain_rate_at(rain, (Vec2){ roof.at.x + 3.9f, roof.at.y }), 0, 0);
-    CHECK(rain_rate_at(rain, roof.at) > 1);
+    CHECK(rain_rate_at(rain, (Vec2){ roof.at.x - 1.9f, roof.at.y }) > 1);
+    CHECK(rain_rate_at(rain, (Vec2){ roof.at.x + 2.9f, roof.at.y }) > 1);
 }
 
 /* a sloping roof, no wind: what it catches comes down in a row before its lower edge */
@@ -221,6 +242,73 @@ TEST_F(Yard, roof_drips_from_its_lower_edge_what_it_has_caught) {
     }
     CHECK(caught_mm3 > 2000);
     CHECK_REL(dripped_mm3, caught_mm3, 0.15); /* the last ones hang or are on their way */
+}
+
+/* she stands 9 m west of the middle of a roof of 4 m, then 11 m: the box ends 10.2 m from her */
+TEST_F(Yard, eaves_drip_nowhere_but_at_the_roof) {
+    RainCover roof = flat_roof();
+    roof.rise.y = 0.5f;
+    Rain *rain = &fixture->rain;
+    REQUIRE(rain_add_cover(rain, &roof));
+    fixture->air.rain_rate_mm_h = 20;
+    set_wind(fixture, 6);
+    int32_t dripped = 0;
+    for (int32_t i = 0; i < 1500; i++) {
+        fixture->around.centre_m = (Vec2){ roof.at.x - (i < 900 ? 9.0f : 11.0f), roof.at.y };
+        uint32_t from = rain->landed;
+        step_n(fixture, rain, 1);
+        for (; from != rain->landed; from++) {
+            const RainLanding *landing = &rain->landings[from % RAIN_LANDINGS];
+            if (landing->diameter_mm == 5) {
+                CHECK_NEAR(landing->at.x, roof.at.x, 2.01 + 0.8);
+                dripped++;
+            }
+        }
+    }
+    CHECK(dripped > 20);
+}
+
+/* a shelf of 2 cm, thinner than a step of the fall */
+TEST_F(Yard, thin_cover_lets_nothing_through) {
+    RainCover shelf = flat_roof();
+    shelf.thick_m = 0.02f;
+    Rain *rain = &fixture->rain;
+    REQUIRE(rain_add_cover(rain, &shelf));
+    fixture->air.rain_rate_mm_h = 20;
+    step_n(fixture, rain, 5 * SETTLE_STEPS);
+    const Vec2 low = { shelf.at.x - 1.8f, shelf.at.y - 1.8f };
+    CHECK_INT(count_landings(rain, low, (Vec2){ low.x + 3.6f, low.y + 3.6f }).ground_in, 0);
+    CHECK_NEAR(rain_rate_at(rain, shelf.at), 0, 0);
+}
+
+/* a pillar 4 m high: its windward side is hit all the way up, not only its top */
+TEST_F(Yard, drops_that_the_wind_drives_against_a_side_land_on_the_side) {
+    const Shape pillar = shape_post((Vec3){ 66, 64, 0 }, 1, 4);
+    const SurfaceProps stone = { 0 };
+    Rain *rain = &fixture->rain;
+    REQUIRE(colliders_add(&fixture->colliders, &pillar, &stone) != COLLIDER_NONE);
+    set_wind(fixture, 15);
+    fixture->air.rain_rate_mm_h = 20;
+    step_n(fixture, rain, 10 * SETTLE_STEPS);
+    int32_t low = 0, high = 0;
+    for (uint32_t i = 0; i < rain->landed && i < RAIN_LANDINGS; i++) {
+        const RainLanding *landing = &rain->landings[i];
+        low += landing->surface == RAIN_ON_SOLID && landing->at.z < 2;
+        high += landing->surface == RAIN_ON_SOLID && landing->at.z == 4;
+    }
+    CHECK(low > 0);
+    CHECK(high > low);
+}
+
+TEST_F(Yard, hash_sees_what_hangs_on_a_roof_and_the_slant) {
+    const RainCover roof = flat_roof();
+    REQUIRE(rain_add_cover(&fixture->rain, &roof));
+    const uint32_t before = rain_hash(&fixture->rain);
+    fixture->rain.covers[0].held_mm3 = 1;
+    const uint32_t wet = rain_hash(&fixture->rain);
+    CHECK(wet != before);
+    fixture->rain.slant.y = 0.1f;
+    CHECK(rain_hash(&fixture->rain) != wet);
 }
 
 TEST_F(Yard, rain_is_thicker_in_some_places_and_right_on_average) {
@@ -369,6 +457,39 @@ TEST_F(Yard, full_list_of_covers_takes_no_more) {
     CHECK_INT(fixture->rain.cover_count, RAIN_COVERS_MAX);
 }
 
+/* set by --rain, another hour, another place: in the next step it rains everywhere round her */
+TEST(air_is_full_of_drops_at_once_when_the_weather_or_her_place_is_set) {
+    static Scene scene;
+    REQUIRE(scene_init(&scene, &(SceneConfig){ .def = scene_find("meadow"),
+                                               .sim = { .seed = SEED },
+                                               .cells_per_metre = 16 }));
+    const Input still = input_neutral();
+    const Rain *rain = &scene.sim.rain;
+    scene_hold_rain(&scene, 4);
+    scene_step(&scene, &still);
+    const int32_t all = rain->count;
+    CHECK(all > 1000);
+    CHECK(low_drops(rain) > all / 4);
+    sim_place_hero(&scene.sim, (Vec2){ 20, 20 });
+    scene_step(&scene, &still);
+    CHECK(low_drops(rain) > all / 4);
+    CHECK_NEAR(rain->x_m[0], 20, 11);
+    scene_shutdown(&scene);
+}
+
+TEST_F(Yard, air_is_full_at_once_when_she_is_put_on_a_height) {
+    terrain_add_hill(&fixture->terrain, (Vec2){ 100, 100 }, 40, 60);
+    fixture->around.centre_m = (Vec2){ 20, 20 };
+    fixture->air.rain_rate_mm_h = 4;
+    step_n(fixture, &fixture->rain, SETTLE_STEPS);
+    const int32_t all = fixture->rain.count;
+    fixture->around.centre_m = (Vec2){ 100, 100 };
+    step_n(fixture, &fixture->rain, 1);
+    CHECK(fixture->rain.base_m > 20);
+    CHECK_REL(fixture->rain.count, all, 0.4);
+    CHECK(low_drops(&fixture->rain) > all / 4);
+}
+
 TEST(in_the_lane_the_house_and_the_pine_keep_the_rain_off) {
     static Scene scene;
     REQUIRE(scene_init(&scene, &(SceneConfig){ .def = scene_find("lane"),
@@ -430,6 +551,14 @@ static void set_wind(Yard *yard, float east_mps) {
     }
 }
 
+/* from upright on a picture on which a metre ahead rises so much, and a metre up so much */
+static double lean_deg(Vec3 mps, float yaw_rad, float per_ahead, float per_high) {
+    const double ahead = (double)(mps.x * cosf(yaw_rad) + mps.y * sinf(yaw_rad));
+    const double across = (double)(mps.x * sinf(yaw_rad) - mps.y * cosf(yaw_rad));
+    const double up = ahead * (double)per_ahead + (double)(mps.z * per_high);
+    return atan2(fabs(across), -up) * DEGREES;
+}
+
 /* the drops between two sizes that pass a level, by adding up small slices of them */
 static double flux_share(double slope, double from_mm, double to_mm) {
     const int32_t slices = 2000;
@@ -465,4 +594,12 @@ static Counted count_landings(const Rain *rain, Vec2 low, Vec2 high) {
 /* 4 m by 4 m, 3 m high */
 static RainCover flat_roof(void) {
     return (RainCover){ { 66, 65 }, { 2, 2 }, 3.2f, 0.2f, { 0, 0 }, false, RAIN_ON_ROOF, 0 };
+}
+
+static int32_t low_drops(const Rain *rain) {
+    int32_t low = 0;
+    for (int32_t i = 0; i < rain->count; i++) {
+        low += rain->z_m[i] < rain->base_m + 0.5f * RAIN_HIGH_M;
+    }
+    return low;
 }

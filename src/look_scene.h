@@ -106,8 +106,8 @@ typedef struct LookScene {
     LookGrass grass;
     LookWater *water; /* owned: the cells of grass.awake */
     float mirror_m;   /* the height of the still water that shows what stands round it */
-    bool has_mirror;
-    LookTile *tiles; /* owned */
+    bool has_mirror, has_puddles; /* a pond or puddles; puddles */
+    LookTile *tiles;              /* owned */
     int32_t tile_count;
     Vec4 spheres[LOOK_SPHERES]; /* what darkens the ground it stands on; w: radius */
     int32_t sphere_count;

@@ -50,7 +50,6 @@ vec3 ground_albedo(vec2 xy, float height, vec3 normal, vec2 aside, out float gra
 }
 const float ROW_M = 0.104, COL_M = 0.054; // of the letters, as the eye sees them
 const float PAVING_BY_DAY = 0.62; // how bright its marks are by day: a floor, and she stands on it
-const float PUDDLE_MM = 1.4; // less than this is wet ground
 const vec3 BLACK = vec3(0.0009, 0.0010, 0.0018);
 
 void main() {
@@ -76,46 +75,49 @@ void main() {
     vec2 patch_at = centre + origin.xy;
     float patch_ = 0.5 + 0.25 * sin(patch_at.x * 1.9 + 1.7 * sin(patch_at.y * 0.9)) + 0.25 * sin(patch_at.y * 2.3 + 1.3 * sin(patch_at.x * 1.1));
     float level = clamp(lit * (0.62 + 0.45 * patch_) + 0.30 * (unit(seed) - 0.5), 0.0, 0.999);
-    const int MARKS[10] = int[](94, 27, 29, 94, 11, 29, 28, 30, 11, 29); // ~ ; = ~ + = < > + =
-    float glyph = float(MARKS[int(level * 10.0)]); // every cell has its letter; the light dims it
-    bool is_wild = counts.w == 0; // calm and dark, a dot here and there
-    if (is_wild) glyph = unit(hash_u(seed ^ 3u)) > 0.10 ? 0.0 : (seed & 3u) == 0u ? 7.0 : 14.0; // ' .
+    // calm and dark, a dot here and there
+    float glyph = unit(hash_u(seed ^ 3u)) > 0.10 ? 0.0 : (seed & 3u) == 0u ? 7.0 : 14.0; // ' .
     vec2 in_letter = vec2(at.x, (1.0 - at.y - 0.14) / 0.72); // black between the rows
     float ink = ink_at(glyph, clamp(in_letter, 0.0, 1.0)) * step(abs(in_letter.y - 0.5), 0.5);
     ink *= 1.0 - step(0.35, grassy); // the grass stands on black
     vec2 water = water_at(vPos.xy);
     float shore = pond_at(vPos.xy);
-    if (shore < 1.0) { // only the marks on the water are land; between them one looks through
-        float row = floor(grid.y * 1.0), drift = grid.x * 0.8 + 0.35 * sin(screen.w * 0.6 + row);
-        uint mark = hash_at(ivec2(floor(drift), row), 9u);
-        float wet = ink_at(94.0, clamp(vec2(fract(drift), in_letter.y), 0.0, 1.0)) * step(abs(in_letter.y - 0.5), 0.5);
-        bool is_edge = shore > 0.955;
-        if (wet < 0.5 || unit(mark) > (is_edge ? 0.75 : 0.055)) discard;
-        outColour = vec4(vec3(0.10, 0.17, 0.30) * (is_edge ? 0.9 : 0.6) + lamp_light(pos, normal) * 0.25, 1.0);
+    if (shore < 1.0) discard; // pond.glsl
+    float puddle = puddle_at(vPos.xy, water);
+    if (puddle > 0.0) { // a hole too, with a lit line of signs along its edge
+        bool is_edge = puddle < 1.8;
+        float line = ink_at((seed & 3u) == 0u ? 13.0 : 94.0, clamp(in_letter, 0.0, 1.0)) * step(abs(in_letter.y - 0.5), 0.5); // - ~
+        if (!is_edge || line < 0.35) discard;
+        vec3 rim = mix(vec3(0.075, 0.105, 0.165), vec3(0.30, 0.34, 0.38), lit_rgb.w) + lamps_mirrored(pos, 0.6) * 0.8;
+        outColour = vec4(rim * (0.6 + 0.4 * unit(hash_u(seed))), 1.0);
         return;
     }
-    if (water.y > PUDDLE_MM) { // as in the pond: what stands round it is seen between the marks
-        float row = floor(grid.y), drift = grid.x * 0.8 + 0.7 * sin(screen.w * 0.9 + row * 1.7) + 0.3 * sin(screen.w * 2.3 + row);
-        uint mark = hash_at(ivec2(floor(drift), row), 9u);
-        // bands of light that go over it, broken into signs
-        vec2 there = centre + mod(origin.xy, 1024.0);
-        float swell = 0.5 + 0.3 * sin(dot(there, vec2(2.9, 5.3)) + screen.w * 1.5) + 0.3 * sin(dot(there, vec2(-4.1, 3.7)) - screen.w * 1.1);
-        bool is_rim = water.y < PUDDLE_MM + 0.9;
-        float shows = is_rim ? 0.9 : mix(0.10, 0.85, smoothstep(0.25, 0.9, swell));
-        const float WAVES[4] = float[](94.0, 13.0, 29.0, 94.0); // ~ - = ~
-        float line = ink_at(is_rim ? 94.0 : WAVES[mark & 3u], clamp(vec2(fract(drift), in_letter.y), 0.0, 1.0)) * step(abs(in_letter.y - 0.5), 0.5);
-        vec3 way = normalize(vPos - eye.xyz);
-        way.z = -way.z;
-        vec3 sky_there = sky_colour(way);
-        sky_there *= mix(0.34, 0.95, lit_rgb.w) / max(luminance(sky_there), 0.01);
-        sky_there = mix(vec3(0.20, 0.34, 0.62), sky_there, lit_rgb.w);
-        vec3 seen = sky_there * (is_rim ? 0.55 : 0.45 + 0.55 * swell) + lamps_mirrored(vPos, 1.0) * 3.0;
-        if (line < 0.35 || unit(hash_u(mark)) > shows) discard;
-        outColour = vec4(seen, 1.0);
+    vec3 gleam = water.x == 0.0 ? vec3(0.0) : water.x * lamps_mirrored(pos, 0.0); // wet earth is dark, and shines towards a lamp
+    if (counts.w != 0) { // trodden earth, browner and lighter than the water: crumbs, moss in drifts, fallen needles
+        uint kind_ = seed ^ 23u;
+        float moss = smoothstep(0.52, 0.80, patch_ + 0.35 * (unit(seed) - 0.5)), open = 0.0;
+        for (int i = 0; i < 4; i++) { // the map knows cells only: a frayed edge out of four looks at it
+            vec2 look = vec2(float(i & 1), float(i >> 1)) * 0.7 - 0.35 + 0.22 * sin(patch_at.yx * vec2(5.3, 4.1) + float(i));
+            open += 0.25 - 0.25 * smoothstep(0.05, 0.6, textureLod(uTuftMap, (vPos.xy + look - map.xy) / map.zw, 0.0).r);
+        }
+        float bare = step(0.5, open + 0.5 * (unit(hash_u(kind_)) - 0.5));
+        uint kind = hash_u(seed ^ 11u);
+        bool is_needle = unit(kind) < 0.10 && moss < 0.5;
+        float crumb = float(moss > 0.5 ? int[](2, 5, 7, 2)[kind >> 9 & 3u] : is_needle ? int[](15, 60, 13, 15)[kind >> 9 & 3u] : int[](14, 26, 7, 14, 12, 14, 27, 26)[kind >> 9 & 7u]); // " % ' "   / \ - /   . : ' . , . ; :
+        vec3 what = moss > 0.5 ? vec3(0.050, 0.098, 0.030) : is_needle ? vec3(0.21, 0.115, 0.045) : vec3(0.120, 0.082, 0.052);
+        float mark = ink_at(crumb, clamp(in_letter, 0.0, 1.0)) * step(abs(in_letter.y - 0.5), 0.5) * bare;
+        // the soil itself has no cells: its drifts and shadows run smoothly under the signs
+        vec2 here = vPos.xy + origin.xy;
+        float drift = 0.5 + 0.25 * sin(here.x * 1.9 + 1.7 * sin(here.y * 0.9)) + 0.25 * sin(here.y * 2.3 + 1.3 * sin(here.x * 1.1));
+        vec3 soil = mix(vec3(0.0105, 0.0070, 0.0046), vec3(0.0055, 0.0090, 0.0044), smoothstep(0.50, 0.80, drift)) * mix(0.40, 1.0, smoothstep(0.1, 0.9, open)); // under the grass it goes on, darker
+        float by_day = mix(0.55, 1.0, shade_rgb.w);
+        vec3 fall = stage * by_day + 0.16, fall_here = stage_of(vPos, normal) * mix(0.25, 1.0, stand_shade(vPos.xy, 0.0)) * by_day + 0.16;
+        float dark = mix(1.0, 0.55, water.x);
+        outColour = vec4(BLACK + (soil * fall_here + what * mark * (0.45 + 0.55 * unit(hash_u(kind))) * fall) * dark + gleam * (0.02 + 0.5 * mark), 1.0);
         return;
     }
     colour *= mix(1.0, 0.55, water.x);
-    colour += water.x * lamps_mirrored(pos, 0.0) * 1.8 / max(stage * mix(0.75, 1.35, level) + 0.14, 0.05);
+    colour += gleam * 1.8 / max(stage * mix(0.75, 1.35, level) + 0.14, 0.05);
     outColour = vec4(BLACK + colour * (stage * mix(0.75, 1.35, level) + 0.14) * ink * mix(PAVING_BY_DAY, 1.0, shade_rgb.w), 1.0);
 }
 #endif

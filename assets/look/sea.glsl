@@ -24,6 +24,7 @@ vec3 waves(vec2 xy, float t) {
     return vec3(slope, height);
 }
 void main() {
+    if (air.w > 0.0 && height_at(vPos.xy) > origin.w + 0.5) discard; // under the land: a puddle is a hole in it
     float far = length(vPos - eye.xyz);
     vec3 way = (vPos - eye.xyz) / far;
     float size = exp2(ceil(log2(18.0 * far / screen.z / 0.06))) * 0.06;

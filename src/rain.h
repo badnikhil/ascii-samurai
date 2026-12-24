@@ -8,10 +8,15 @@
  * crowns, which keep it off what is below them. Whoever builds one adds it with rain_add_cover.
  * What a roof catches drips from its lower edge.
  *
+ * The box is smaller than a picture from far away. The drops leave it on one side and come in on
+ * the other, so a view shows them again beside it, shifted by whole boxes, down to
+ * rain_over_floor_m.
+ *
  * For readers: rain_rate_at (how hard it rains on a spot, 0 under a roof), and `landings`: the last
  * drops that came down, with where, when, how big and on what. */
 #ifndef RAIN_H
 #define RAIN_H
+#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -28,9 +33,13 @@
 #define RAIN_DROPS_MAX 8192
 #define RAIN_LANDINGS 4096 /* a power of two: a second of a downpour */
 #define RAIN_COVERS_MAX 32
-#define RAIN_LEAST_MM 0.5f  /* nobody sees a smaller one fall */
-#define RAIN_MOST_MM 6.0f   /* larger ones break up */
-#define RAIN_THINNED 520.0f /* above 20 mm/h only the drops grow, not their number */
+#define RAIN_LEAST_MM 0.5f /* nobody sees a smaller one fall */
+#define RAIN_MOST_MM 6.0f  /* larger ones break up */
+/* By eye. From 4 to 20 mm/h the drops bring down what the rate says to a few percent. Below that
+ * the ones too small to see are missing (a sixth of 0.05 mm/h); above, the drops grow but there are
+ * no more of them: half of 100 mm/h. rain_rate_at always has all of it. */
+#define RAIN_THINNED 520.0f
+#define RAIN_FADES_M 1.5f /* below the lid of the box, where a drop comes into the picture */
 
 typedef enum {
     RAIN_ON_GROUND,
@@ -43,8 +52,9 @@ typedef enum {
 
 typedef struct { /* a roof's slope or a cushion of leaves: a plate over a rectangle or an ellipse */
     Vec2 at, half_m;
-    float top_m, thick_m; /* the height in the world of its upper side at `at` */
-    Vec2 rise;            /* of the upper side, metres per metre east and north */
+    float top_m,
+        thick_m; /* the height in the world of its upper side at `at`; at least 0.16 thick */
+    Vec2 rise;   /* of the upper side, metres per metre east and north */
     bool is_round;
     RainSurface surface;
     float held_mm3; /* on a roof or leaves: what has landed and not yet dripped, times 6 / pi */
@@ -62,8 +72,8 @@ typedef struct {
     Rng rng;
     uint32_t curtain_seed;
     float rate_mm_h; /* what falls as drops, not as snow, in the open; the mean of the curtains */
-    uint32_t step;   /* the last one it rained in */
-    bool is_new;     /* the air is filled at once in the next step */
+    uint32_t step;
+    bool is_new; /* the air is filled at once in the next step */
 
     int32_t count; /* of the drops: each array holds so many */
     float x_m[RAIN_DROPS_MAX], y_m[RAIN_DROPS_MAX], z_m[RAIN_DROPS_MAX];
@@ -115,6 +125,15 @@ uint32_t rain_hash(const Rain *rain);
 /* mm/h that reach the ground there, slanting in below roofs as the wind makes it; 0 farther from
  * her than the box */
 float rain_rate_at(const Rain *rain, Vec2 at_m);
+
+/* for the pictures: how far a drop has yet to fall */
+float rain_over_floor_m(const Rain *rain, int32_t drop);
+/* when a picture shows so much more than the box that only a share of the drops is drawn: always
+ * the same ones, as a drop keeps its size */
+static inline bool rain_drop_is_kept(const Rain *rain, int32_t drop, float share) {
+    const float key = rain->diameter_mm[drop] * 977.3f;
+    return key - floorf(key) < share;
+}
 
 /* the physics, by the rain rate or the diameter */
 float rain_fall_mps(float diameter_mm);
