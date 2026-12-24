@@ -60,10 +60,10 @@ void main() {
     vec3 sky_in = sky_colour(sent), light = stage_of(vec3(vPos.xy, origin.w), normal) * mix(2.6, 1.0, lit_rgb.w);
     vec3 body = mix(vec3(0.008, 0.045, 0.075), vec3(0.030, 0.150, 0.150), exp(-depth / 0.9));
     body = mix(body, vec3(0.160, 0.140, 0.095), 0.75 * exp(-depth / 0.16)); // sand under it
-    vec3 seen = body * light * (0.55 + 0.8 * ruffle) * (1.0 - 0.55 * max(face, 0.8 * trough)) + (vec3(0.05, 0.13, 0.14) * light + 0.25 * sky_in) * swell + sky_in * (0.10 + 0.22 * smoothstep(0.52, 0.80, ruffle + 0.8 * wave.z));
-    if (lit_rgb.w < 0.5) seen += direct.rgb * pow(max(dot(sent, to_light.xyz), 0.0), 60.0) * 1.2 * smoothstep(0.55, 0.85, ruffle); // the moon
     float coarse = max(px_m / 0.0098, 1.0);
     vec2 over = signs_on(place + 0.5, px_m, vec2(0.170, 0.080) * coarse, along, 0.22, 0.80, 42u, FOUR(94, 29, 13, 94));
+    vec3 seen = body * light * (0.55 + 0.8 * ruffle) * (1.0 - 0.55 * max(face, 0.8 * trough)) + (vec3(0.05, 0.13, 0.14) * light + 0.25 * sky_in) * swell * (0.25 + 1.5 * over.x) + sky_in * (0.10 + 0.22 * smoothstep(0.52, 0.80, ruffle + 0.8 * wave.z));
+    if (lit_rgb.w < 0.5) seen += direct.rgb * pow(max(dot(sent, to_light.xyz), 0.0), 60.0) * 1.2 * smoothstep(0.55, 0.85, ruffle); // the moon
     vec2 froth = signs_on(drift, px_m, vec2(0.050, 0.060) * coarse, along, 6.28, 1.0, 43u, FOUR(79, 10, 67, 6));
     vec2 bubble = signs_on(drift + 0.6, px_m, vec2(0.062, 0.074) * coarse, along, 6.28, 0.35, 44u, FOUR(79, 16, 8, 14));
     vec3 colour = seen * mix(0.22, 0.35 + 1.5 * smoothstep(0.35, 0.80, ruffle) * (0.5 + 0.8 * over.y), over.x);
@@ -71,7 +71,7 @@ void main() {
     colour += sun_on_water() * share * (0.03 + 0.08 * over.x + 1.3 * over.x * sun_spark(share, over.y, smoothstep(0.25, 0.75, ruffle + 0.8 * wave.z)));
     // where there is less foam there are fewer signs of it, none paler
     float shown = froth.x * smoothstep(froth.y - 0.12, froth.y + 0.12, foam * 1.15 - 0.10), ring = bubble.x * step(bubble.y, foam);
-    float white = max(max(shown * (0.42 + 0.35 * froth.y), 0.95 * ring), 0.13 * smoothstep(0.3, 0.9, foam));
+    float white = max(max(shown * (0.42 + 0.35 * froth.y), 0.95 * ring), 0.05 * smoothstep(0.3, 0.9, foam));
     outColour = vec4(vec3(0.0009, 0.0010, 0.0018) + mix(colour * mix(2.2, 1.0, lit_rgb.w), vec3(0.60, 0.68, 0.70) * less_orange(light) * mix(1.7, 1.0, lit_rgb.w), white), 1.0);
 }
 #endif
