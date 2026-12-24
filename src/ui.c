@@ -20,6 +20,10 @@ int32_t ui_frame(Ui *ui, InputState *input, Scene *scene, double elapsed_s) {
     return debug_pace_steps(&ui->pace, input, &ui->clock, elapsed_s);
 }
 
+bool ui_is_paused(const Ui *ui) {
+    return menu_is_open(&ui->menu) || ui->pace.paused;
+}
+
 void ui_close(Ui *ui) {
     if (menu_has_unsaved(&ui->menu)) {
         save_settings(ui);

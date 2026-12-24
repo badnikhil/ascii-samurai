@@ -22,6 +22,7 @@
 #include "grass_draw.h"
 #include "trees_draw.h"
 /*  9 precipitation */
+#include "rain_draw.h"
 /* 10 water */
 /* 11 ground */
 /* 12 fire */
@@ -70,6 +71,7 @@ void view_topdown_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *
     grass_draw_topdown(&scene->sim->grass, &scene->sim->terrain, frame, out);
     trees_draw_topdown(&scene->sim->trees, &scene->sim->terrain, frame, out);
     /*  9 precipitation */
+    rain_draw_topdown(&scene->sim->rain, frame, out);
     /* 10 water */
     /* 11 ground */
     /* 12 fire */

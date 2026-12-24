@@ -13,7 +13,7 @@ ln -sfn ../../assets assets
 for seconds in 2 5 15; do
     rm -f run.script
     status=0
-    env -u DISPLAY -u WAYLAND_DISPLAY SDL_VIDEODRIVER=offscreen \
+    env -u DISPLAY -u WAYLAND_DISPLAY SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy \
         timeout --preserve-status -k 5 -s INT $seconds \
         "$game" --scene flat --windowed --record run.script > out.txt 2>&1 || status=$?
     if grep -Eq '^(SDL init|SDL window|GL context):' out.txt; then
