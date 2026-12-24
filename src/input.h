@@ -66,6 +66,7 @@ typedef enum {
     ACT_THROW,
     ACT_CROUCH,
     ACT_SIT,
+    ACT_BOW,
     ACT_PAUSE,
     ACT_VIEW,
     ACT_ZOOM,

@@ -52,6 +52,7 @@ screen, and S is towards you. In the 3D view W is away from the camera, which al
 | F | right shoulder | throw a stone the way you last walked; hold for up to a second to throw harder | `throw` |
 | C | left shoulder | crouch while held (no use yet) | `crouch` |
 | X | left stick click | sit (no use yet) | `sit` |
+| B | | bow, standing and with the sword away; the people near her bow back | `bow` |
 | V | Back | switch view: top-down / side / 3D | `view` |
 | Mouse wheel | | 3D view: nearer, farther; Z changes between the usual distance and a close one | |
 | Z | right stick click | zoom, cycling the zoom from the settings (20 m across by default) -> twice as wide -> twice as close -> back | `zoom` |
@@ -167,6 +168,12 @@ is the blow against solid things, and `src/cut.h` what the blade swept over in a
 `./game --scene hero` is level ground at noon in a wind to watch her on (with `--debug`, keys 1 to 4 change the wind),
 `./game --scene bones` the same with her skeleton instead of her body, the left arm and leg in red. Z twice shows her
 close.
+
+On the island an old man with a stick, a woman with a basket and a farmer with a carrying pole live on the paths round
+the village (`src/villagers.h`). They walk as she does on bodies of their own, stand, work a little, make room, look at
+her, bow back (B) and step away from the drawn sword; run into one and he stumbles, but nobody can be hurt.
+`./game --scene villagers --debug --view world` puts the three beside her: keys 1 to 4 let them walk, stand, work, and
+change day and night.
 
 ## How she moves
 

@@ -4,6 +4,7 @@
 
 #include "hero_shadow.h"
 #include "sim.h"
+#include "villager_draw.h"
 
 /* below this part of all the light the sun or the moon draws no shadow that could be seen */
 #define FAINTEST_SHADOW 0.01f
@@ -40,6 +41,8 @@ void view_cast_shadows(const ViewScene *scene, const ViewFrame *frame, Shadows *
     shadow_end_hero(out);
     /*  0 terrain */
     cast_land(&sim->terrain, out);
+    /*  5 agents decide */
+    villagers_cast_shadows(&sim->villagers, frame->alpha, out);
     /*  6 bodies */
     cast_colliders(&sim->colliders, &seen, out);
     cast_stones(&sim->stones, &sim->bodies, frame->alpha, out);

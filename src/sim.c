@@ -22,6 +22,7 @@
 enum { HERO_GRASS_PARTS = SIDE_COUNT + 1, HERO_TREADS = 2 * SIDE_COUNT };
 #define PERCENT 100.0f
 #define HERO_RUNS_ABOVE_MPS 2.0f
+#define HER_BOW_RAD 0.7f /* 40 degrees: to those she respects */
 #define LEG_AHEAD_S 0.5f /* a step of hers: so far ahead she has not trodden yet */
 #define ON_TERRAIN_M 0.01f
 /* What rolls bends the shoots in its way flat. Per square metre and metre of their length that is
@@ -47,6 +48,8 @@ static float weights_on_sole(float speed_mps);
 static void hero_end_step(Sim *sim, const Entity *before);
 static void stand_gait_still(Sim *sim);
 static Vec2 activity_centre(const Sim *sim);
+static void hero_step_bow(Sim *sim, const Input *in);
+static VillagersAround around_villagers(Sim *sim);
 
 bool sim_init(Sim *sim, const SimConfig *config) {
     return sim_init_with_terrain(sim, config, SIM_TERRAIN_POSTS_X, SIM_TERRAIN_POSTS_Y);
@@ -83,6 +86,7 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
               sim->atmosphere.wind_mean_mps);
     /*  5 agents decide */
     hero_init(&sim->hero);
+    villagers_init(&sim->villagers, rng_stream_seed(config->seed, RNG_STREAM_VILLAGERS));
     /*  6 bodies */
     world_init(&sim->world, config->seed);
     sim->hero_body = BODY_NONE;
@@ -145,7 +149,8 @@ void sim_set_hero(Sim *sim, int32_t entity) {
     if (sim->hero_body != BODY_NONE) {
         bodies_remove(&sim->bodies, sim->hero_body);
     }
-    sim->hero_body = is_entity ? hero_body_add(&sim->bodies, &sim->world.ents[entity]) : BODY_NONE;
+    sim->hero_body =
+        is_entity ? hero_body_add(&sim->bodies, &sim->world.ents[entity], HERO_MASS_KG) : BODY_NONE;
     stand_gait_still(sim);
 }
 
@@ -169,6 +174,11 @@ void sim_place_hero(Sim *sim, Vec2 at_m) {
     stand_gait_still(sim);
 }
 
+bool sim_add_villager(Sim *sim, const VillagerSpawn *spawn) {
+    const VillagersAround around = around_villagers(sim);
+    return villagers_add(&sim->villagers, spawn, &around);
+}
+
 /* The order is the contract between systems: a system reads what ran earlier in the same step,
  * or the previous step's values of what runs later. The terrain (0) has no step. Camera follow
  * (16) is view state: the caller steps it after sim_step. */
@@ -186,6 +196,9 @@ void sim_step(Sim *sim, const Input *in) {
     hero_apply_throw(sim, in); /* before the new step: with the speed she really has */
     hero_sword_step(&sim->sword, in, sim->gait.running, SIM_DT_S);
     const Entity hero_before = hero_apply_input(sim, in, &surface);
+    hero_step_bow(sim, in);
+    const VillagersAround around = around_villagers(sim);
+    villagers_walk(&sim->villagers, &around);
     /*  6 bodies */
     world_step(&sim->world, &sim->terrain, &sim->colliders, SIM_DT_S);
     hero_carry_body(sim);
@@ -194,15 +207,18 @@ void sim_step(Sim *sim, const Input *in) {
     bodies_step(&sim->bodies, &(BodySurroundings){ &sim->terrain, &ground, &sim->colliders },
                 SIM_DT_S);
     hero_end_step(sim, &hero_before);
+    villagers_feel(&sim->villagers, &around);
     /*  7 hero body */
     if (sim->hero_entity != SIM_NO_HERO) {
         const HeroMotion motion = sim_hero_motion(sim);
         sim->gait.stance = hero_sword_stance(&sim->sword);
+        sim->gait.stance.bow_rad = hero_bow_rad(&sim->bow, HER_BOW_RAD);
         hero_gait_step(&sim->gait, &motion, &sim->terrain, SIM_DT_S);
         const SwordSurroundings near = { &sim->terrain, &sim->colliders, &sim->bodies };
         hero_sword_hold(&sim->sword, &sim->gait.body, &near, SIM_DT_S);
         hero_cloth_step(&sim->outfit, &sim->gait.body, &sim->wind, &sim->terrain, SIM_DT_S);
     }
+    villagers_pose(&sim->villagers, &around);
     /*  8 vegetation */
     ground_step(&sim->ground, activity_centre(sim), &sim->clock);
     grass_step_trail(&sim->grass, &sim->clock);
@@ -248,6 +264,7 @@ uint32_t sim_hash(const Sim *sim) {
         /*  5 agents decide */
         (uint32_t)sim->hero_entity,
         hero_hash(&sim->hero),
+        villagers_hash(&sim->villagers),
         /*  6 bodies */
         colliders_hash(&sim->colliders),
         world_hash(&sim->world),
@@ -257,6 +274,7 @@ uint32_t sim_hash(const Sim *sim) {
         /*  7 hero body */
         hero_gait_hash(&sim->gait),
         hero_sword_hash(&sim->sword),
+        fnv1a_bytes(FNV1A_OFFSET_BASIS, &sim->bow, sizeof sim->bow),
         hero_cloth_hash(&sim->outfit),
         /*  8 vegetation */
         ground_hash(&sim->ground),
@@ -337,6 +355,29 @@ static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *su
     hero_step_control(&sim->hero, hero, &hers,
                       &(HeroFooting){ &sim->terrain, surface, SIM_DT_S, grass_m });
     return *hero;
+}
+
+/* only standing, and with the sword in its sheath */
+static void hero_step_bow(Sim *sim, const Input *in) {
+    const bool may = sim->hero_entity != SIM_NO_HERO && sim->sword.move == MOVE_SHEATHED &&
+                     sim->gait.vigour < 0.1f && vec2_len(in->move) <= 0;
+    if (may && in->pressed[ACT_BOW]) {
+        hero_bow_begin(&sim->bow);
+    }
+    hero_bow_step(&sim->bow, may, SIM_DT_S);
+}
+
+static VillagersAround around_villagers(Sim *sim) {
+    const bool is_there = sim->hero_entity != SIM_NO_HERO;
+    return (VillagersAround){
+        .ground = { &sim->terrain, &sim->colliders },
+        .bodies = &sim->bodies,
+        .her = { .pos = is_there ? sim->world.ents[sim->hero_entity].pos : (Vec3){ 0, 0, 0 },
+                 .is_there = is_there,
+                 .armed = is_there && sim->sword.move != MOVE_SHEATHED,
+                 .bows = sim->bow.hold_s > 0 && sim->bow.depth > 0.3f },
+        .dt_s = SIM_DT_S,
+    };
 }
 
 /* How high it stands where her legs go next, m: under her she has trodden it down already. On a
@@ -472,6 +513,7 @@ static void stand_gait_still(Sim *sim) {
     if (sim->hero_entity == SIM_NO_HERO) {
         sim->gait = (HeroGait){ 0 };
         sim->sword = (HeroSword){ 0 };
+        sim->bow = (HeroBow){ 0 };
         sim->outfit = (HeroCloth){ 0 };
         return;
     }

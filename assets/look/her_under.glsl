@@ -30,6 +30,7 @@ float fold_m() {
     if (vStuff == SHIRT) // from the shoulders into the sash
         return 0.0045 * ridge(round_ * 5.0 + down * 3.0 + 1.1 * sin(round_ * 2.0)) * smoothstep(0.15, 0.55, down);
     if (vStuff == SASH) return 0.0030 * ridge(down * TURN * 3.0 + 0.5 * sin(round_));
+    if (is_folk_cloth(vStuff)) return 0.0050 * ridge(round_ * 5.0 + 1.2 * sin(down * 6.0 + float(vPart))) * smoothstep(0.0, 0.3, down);
     return 0.0;
 }
 // the way the surface faces with something so high upon it (Mikkelsen, Bump mapping unparametrized surfaces)
@@ -57,17 +58,18 @@ void main() {
     float tone = tone_of(dot(normal, key)) * mix(1.0, 0.80 + 0.35 * sun, to_light.w) * fold_open(vStuff, vPlace);
     // the arm and the leg on the far side stand back
     float behind_m = dot(vPos.xy - her.xy, normalize(fwd.xy));
-    tone *= mix(1.0, 0.74, smoothstep(0.04, 0.30, behind_m));
+    if (is_folk(vStuff)) tone *= 0.80; // nobody is as bright as she is
+    else tone *= mix(1.0, 0.74, smoothstep(0.04, 0.30, behind_m));
     vec3 tint = mix(vec3(1.10, 1.18, 1.32), mix(vec3(1.0), lit_rgb.rgb / luminance(lit_rgb.rgb), 0.30) * 1.55, lit_rgb.w);
 
     float gleam = 0.0;
     vec3 colour = vec3(0.0);
-    if (vStuff < MASK) {
+    if (vStuff < MASK || is_folk(vStuff)) {
         colour = stuff_colour(vStuff, vPlace); // washed in the shade, its full colour in the light
         colour = mix(quiet(vStuff, colour), colour * (vStuff == HAKAMA ? 1.35 : 1.0), smoothstep(0.4, 0.9, tone));
     }
     float shine = pow(max(dot(normal, normalize(key + to_eye)), 0.0), 24.0);
-    if (vStuff >= MASK) {
+    if (vStuff >= MASK && !is_folk(vStuff)) {
         vec4 paint = armour_paint(vStuff, vPlace, vWeave, inside);
         colour = paint.rgb;
         gleam = paint.a * (0.75 * shine + 0.25 * pow(max(dot(normal, normalize(key + to_eye)), 0.0), 5.0));

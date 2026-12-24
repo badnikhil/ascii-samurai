@@ -7,6 +7,7 @@
 #include "grass_trail.h"
 #include "hero_mesh.h"
 #include "sim.h"
+#include "villager_mesh.h"
 #include "world.h"
 
 #define HERO_VERTICES 28000
@@ -39,6 +40,7 @@ typedef struct { /* the sides of the picture, to ask what is in it */
 } Sight;
 
 static void collect_her(LookScene *look, const LookFrom *from);
+static void collect_folk(LookScene *look, const LookFrom *from);
 static void collect_set(LookScene *look, const LookFrom *from);
 static void collect_things(LookScene *look, const LookFrom *from);
 static void collect_stones(LookScene *look, const LookFrom *from);
@@ -64,6 +66,7 @@ bool look_scene_init(LookScene *look) {
     look->grass.lean = malloc(NEAR_CELLS * sizeof *look->grass.lean);
     if (!look->tiles || !look->grass.near || !look->grass.lean ||
         !mesh_init(&look->hero, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
+        !mesh_init(&look->folk, VILLAGER_VERTICES, VILLAGER_INDICES, 1) ||
         !mesh_init(&look->things, THING_VERTICES, THING_INDICES, THING_LETTERS) ||
         !mesh_init(&look->set.mesh, THING_VERTICES, THING_INDICES, THING_LETTERS)) {
         fprintf(stderr, "look: out of memory\n");
@@ -82,6 +85,7 @@ void look_scene_shutdown(LookScene *look) {
     free(look->grass.near);
     free(look->grass.lean);
     mesh_shutdown(&look->hero);
+    mesh_shutdown(&look->folk);
     mesh_shutdown(&look->things);
     mesh_shutdown(&look->set.mesh);
     *look = (LookScene){ 0 };
@@ -100,11 +104,13 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
         (float)fmod(sim_time_s(sim) + ((double)from->alpha - 1) * (double)SIM_DT_S, TIME_AGAIN_S);
     look->sphere_count = 0;
     mesh_clear(&look->hero);
+    mesh_clear(&look->folk);
     mesh_clear(&look->things);
     collect_her(look, from);
     collect_set(look, from);
     collect_things(look, from);
     collect_stones(look, from);
+    collect_folk(look, from);
     collect_grass(&look->grass, &sim->grass, from->alpha);
     collect_tiles(look);
     collect_wind(look, &sim->wind);
@@ -127,6 +133,17 @@ static void collect_her(LookScene *look, const LookFrom *from) {
         add_sphere(look, pose.joint[joint_of(JOINT_KNEE, (Side)side)], 0.16f);
     }
     add_sphere(look, pose.joint[JOINT_PELVIS], 0.24f);
+}
+
+static void collect_folk(LookScene *look, const LookFrom *from) {
+    const Villagers *folk = &from->sim->villagers;
+    for (int32_t i = 0; i < folk->count; i++) {
+        const Villager *v = &folk->all[i];
+        if (!v->sleeps) {
+            villager_mesh_add(&look->folk, v, look->origin, from->alpha);
+            add_sphere(look, entity_at(&v->body, from->alpha), 0.24f);
+        }
+    }
 }
 
 static void collect_set(LookScene *look, const LookFrom *from) {

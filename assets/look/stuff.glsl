@@ -8,6 +8,14 @@ const vec3 STUFF[17] = vec3[](
     vec3(128, 92, 72), vec3(50, 38, 50), vec3(50, 38, 50), vec3(236, 40, 44), vec3(120, 24, 34),
     vec3(92, 96, 128), vec3(236, 40, 44), vec3(74, 86, 176), vec3(224, 176, 84),
     vec3(226, 240, 255), vec3(240, 188, 156), vec3(150, 112, 74), vec3(142, 142, 150));
+// the villagers: villager_mesh.h's FolkStuff, colours of earth
+const int FOLK = 32, FOLK_FACE = 33, FOLK_WHITE_HAIR = 35, FOLK_STRAW = 36, FOLK_WOOD = 43, FOLK_WICKER = 44, FOLK_LEAVES = 45;
+const vec3 FOLK_STUFF[14] = vec3[](
+    vec3(206, 156, 122), vec3(214, 164, 130), vec3(44, 38, 38), vec3(158, 154, 148), vec3(166, 138, 84),
+    vec3(112, 80, 60), vec3(136, 100, 56), vec3(146, 132, 108), vec3(58, 56, 66), vec3(52, 42, 38),
+    vec3(98, 114, 140), vec3(120, 88, 56), vec3(138, 104, 60), vec3(80, 92, 50));
+bool is_folk(int stuff) { return stuff >= FOLK; }
+bool is_folk_cloth(int stuff) { return stuff >= 37 && stuff <= 42; }
 vec3 linear(vec3 srgb) { return pow(srgb / 255.0, vec3(2.2)); }
 
 // Her mask, painted in metres from the middle of the skull: x to her left, y up; hero_head.c spreads a square of
@@ -62,7 +70,21 @@ vec3 hilt_colour(vec2 place) {
     float cross_ = min(abs(fract(at.x + at.y) - 0.5), abs(fract(at.x - at.y) - 0.5));
     return linear(mix(vec3(214, 206, 190), STUFF[HILT], smoothstep(0.30, 0.20, cross_)));
 }
+// A bare face on an egg, its front at place.x 0.25: brows, eyes, the shade of the nose, a mouth.
+vec3 folk_colour(int stuff, vec2 place) {
+    vec3 colour = linear(FOLK_STUFF[clamp(stuff - FOLK, 0, 13)]);
+    if (stuff == FOLK_FACE) {
+        vec2 at = vec2(abs(place.x - 0.25), place.y);
+        float eye = smoothstep(0.026, 0.016, abs(at.y - 0.50)) * smoothstep(0.030, 0.038, at.x) * smoothstep(0.098, 0.088, at.x);
+        float brow = smoothstep(0.018, 0.010, abs(at.y - 0.42 - 0.15 * at.x)) * smoothstep(0.022, 0.030, at.x) * smoothstep(0.108, 0.098, at.x);
+        float mouth = smoothstep(0.015, 0.008, abs(at.y - 0.71)) * smoothstep(0.046, 0.036, at.x);
+        float nose = smoothstep(0.010, 0.005, abs(at.y - 0.61)) * smoothstep(0.024, 0.016, at.x);
+        colour *= 1.0 - 0.94 * max(max(eye, 0.8 * brow), max(0.6 * mouth, 0.4 * nose));
+    }
+    return colour;
+}
 vec3 stuff_colour(int stuff, vec2 place) {
+    if (is_folk(stuff)) return folk_colour(stuff, place);
     vec3 colour = linear(STUFF[stuff]);
     if (stuff == HILT) colour = hilt_colour(place);
     if (stuff == SHEATH) colour *= 1.4;
@@ -105,11 +127,13 @@ vec4 armour_paint(int stuff, vec2 place, vec3 weave, bool inside) {
 const float LETTER_M = 0.064; // THE size of her letters at the usual distance, USUAL_M away: 9 px of 1080
 const float USUAL_M = 24.0;
 bool is_smooth(int stuff) { return stuff == MASK || stuff == THROAT || stuff == SKIN || stuff == BLADE; }
-bool is_cloth(int stuff) { return stuff == SHIRT || stuff == SLEEVE || stuff == COLLAR || stuff == HAKAMA || stuff == UNDER || stuff == LEGGINGS; }
-float finer_of(int stuff) { return stuff == MASK || stuff == THROAT ? 0.50 : stuff == SKIN ? 0.70 : 1.0; }
-float ground_of(int stuff, float light) { return mix(0.08, stuff == MASK || stuff == THROAT ? 0.55 : 0.34, smoothstep(0.35, 0.95, light)); }
+bool is_cloth(int stuff) { return stuff == SHIRT || stuff == SLEEVE || stuff == COLLAR || stuff == HAKAMA || stuff == UNDER || stuff == LEGGINGS || is_folk_cloth(stuff); }
+float finer_of(int stuff) { return stuff == FOLK_FACE ? 0.55 : is_folk(stuff) ? 1.25 : stuff == MASK || stuff == THROAT ? 0.50 : stuff == SKIN ? 0.70 : 1.0; }
+float ground_of(int stuff, float light) { if (is_folk(stuff)) return mix(0.07, stuff == FOLK_FACE ? 0.55 : 0.26, smoothstep(0.25, 0.80, light));
+    return mix(0.08, stuff == MASK || stuff == THROAT ? 0.55 : 0.34, smoothstep(0.35, 0.95, light)); }
 // on the mask they are fine and quiet: its slits and its seam must show through them
-float ink_of(int stuff, float light) { return stuff == MASK || stuff == THROAT ? 1.9 : mix(1.5, 5.5, smoothstep(0.12, 0.50, light)); }
+float ink_of(int stuff, float light) { if (is_folk(stuff)) return stuff == FOLK_FACE ? 1.5 : mix(1.2, 3.4, smoothstep(0.12, 0.50, light));
+    return stuff == MASK || stuff == THROAT ? 1.9 : mix(1.5, 5.5, smoothstep(0.12, 0.50, light)); }
 // Letters of a row: by how long it is, in powers of two, so that the columns go on where the form gets narrow.
 float cols_of(vec3 weave, float tall_m) { return exp2(max(floor(log2(max(weave.z, 1e-3) / (0.48 * tall_m)) + 0.5), 0.0)); }
 // Each column starts somewhere else: rows in step would read as knitting.
@@ -134,6 +158,6 @@ float glyph_for(int stuff, vec2 cell, int part) {
     const float FALLING[8] = float[](15.0, 60.0, 1.0, 8.0, 9.0, 73.0, 17.0, 92.0); // / \ ! ( ) i 1 |
     const float SMOOTH[8] = float[](13.0, 29.0, 26.0, 13.0, 29.0, 94.0, 11.0, 13.0); // - = : - = ~ + -
     const float ROUGH[8] = float[](88.0, 11.0, 29.0, 3.0, 5.0, 10.0, 40.0, 79.0); // x + = # % * H o
-    if (is_cloth(stuff) || stuff == HAIR || stuff == TAIL || stuff == BLADE) return FALLING[seed & 7u];
-    return is_smooth(stuff) || stuff == HOOD ? SMOOTH[seed & 7u] : ROUGH[seed & 7u];
+    if (is_cloth(stuff) || stuff == HAIR || stuff == TAIL || stuff == BLADE || stuff == 34 || stuff == FOLK_WHITE_HAIR) return FALLING[seed & 7u];
+    return is_smooth(stuff) || stuff == HOOD || stuff == FOLK || stuff == FOLK_FACE || stuff == FOLK_WOOD ? SMOOTH[seed & 7u] : ROUGH[seed & 7u];
 }

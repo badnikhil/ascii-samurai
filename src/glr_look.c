@@ -55,9 +55,8 @@ enum {
     UNIT_COUNT
 };
 static const char *const SAMPLERS[UNIT_COUNT] = {
-    "uGlyphs",     "uHeight",    "uTuftMap", "uTuftNear", "uLean",  "uWind",
-    "uShadowNear", "uShadowFar", "uPicture", "uGlow",     "uCells",
-    "uHerLight",   "uHerForm",
+    "uGlyphs",    "uHeight",  "uTuftMap", "uTuftNear", "uLean",     "uWind",    "uShadowNear",
+    "uShadowFar", "uPicture", "uGlow",    "uCells",    "uHerLight", "uHerForm",
 };
 
 typedef enum {
@@ -112,7 +111,7 @@ static struct {
     GLuint shadow_fbo[2], samples_fbo, samples_colour, samples_depth, picture_fbo, glow_fbo;
     GLuint her_fbo, her_depth;
     GLuint frame_buffer, empty_vao, grass_vao, tiles;
-    MeshBuffers hero, things, set;
+    MeshBuffers hero, folk, things, set;
     void (*set_from)(LookSet *set); /* whose set the card has */
     const float *height_from;       /* the terrain that uHeight holds */
     uint32_t map_hash;
@@ -207,13 +206,16 @@ void glr_look_shutdown(void) {
     const GLuint buffers[] = { L.frame_buffer,   L.tiles,          L.hero.vertices,
                                L.hero.indices,   L.hero.letters,   L.things.vertices,
                                L.things.indices, L.things.letters, L.set.vertices,
-                               L.set.indices,    L.set.letters };
+                               L.set.indices,    L.set.letters,    L.folk.vertices,
+                               L.folk.indices,   L.folk.letters };
     glDeleteBuffers(sizeof buffers / sizeof buffers[0], buffers);
     const GLuint vaos[] = { L.empty_vao,       L.grass_vao,       L.hero.mesh_vao,
                             L.hero.letter_vao, L.things.mesh_vao, L.things.letter_vao,
-                            L.set.mesh_vao,    L.set.letter_vao };
+                            L.set.mesh_vao,    L.set.letter_vao,  L.folk.mesh_vao,
+                            L.folk.letter_vao };
     glDeleteVertexArrays(sizeof vaos / sizeof vaos[0], vaos);
     free(L.hero.sent);
+    free(L.folk.sent);
     free(L.things.sent);
     free(L.set.sent);
     memset(&L, 0, sizeof L);
@@ -442,6 +444,7 @@ static void buffers_init(void) {
     glEnableVertexAttribArray(0);
     glVertexAttribDivisor(0, 1);
     mesh_buffers_init(&L.hero);
+    mesh_buffers_init(&L.folk);
     mesh_buffers_init(&L.things);
     mesh_buffers_init(&L.set);
     glBindVertexArray(L.empty_vao);
@@ -498,6 +501,7 @@ static void upload(const LookScene *look, const GlrLayer *text) {
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, L.text_cols, L.text_rows, GL_RGBA, GL_UNSIGNED_BYTE,
                     text->grid->cells);
     upload_mesh(&L.hero, &look->hero);
+    upload_mesh(&L.folk, &look->folk);
     upload_mesh(&L.things, &look->things);
     if (L.set_from != look->dressed_by) {
         upload_mesh(&L.set, &look->set.mesh);
@@ -674,6 +678,7 @@ static void draw_picture(const LookScene *look) {
         glEnable(GL_CULL_FACE);
         glCullFace(GL_FRONT);
         draw_mesh(&L.hero, &look->hero, (Vec3){ 0, 0, 0 }, PASS_OUTLINE);
+        draw_mesh(&L.folk, &look->folk, (Vec3){ 0, 0, 0 }, PASS_OUTLINE);
         glDisable(GL_CULL_FACE);
     }
     draw_land(look, PASS_PICTURE);
@@ -730,6 +735,7 @@ static void draw_land(const LookScene *look, LookPass pass) {
 static void draw_bodies(const LookScene *look, LookPass pass) {
     if (pass != PASS_SHADOW_FAR) { /* too coarse for her: she would shade herself */
         draw_mesh(&L.hero, &look->hero, (Vec3){ 0, 0, 0 }, pass);
+        draw_mesh(&L.folk, &look->folk, (Vec3){ 0, 0, 0 }, pass);
     }
     draw_other_bodies(look, pass);
 }
@@ -773,6 +779,8 @@ static void draw_her(const LookScene *look, ProgramId id) {
     use(id, PASS_PICTURE);
     glBindVertexArray(L.hero.mesh_vao);
     glDrawElements(GL_TRIANGLES, look->hero.index_count, GL_UNSIGNED_INT, NULL);
+    glBindVertexArray(L.folk.mesh_vao);
+    glDrawElements(GL_TRIANGLES, look->folk.index_count, GL_UNSIGNED_INT, NULL);
 }
 
 static void draw_grass(const LookScene *look) {

@@ -45,7 +45,7 @@ void main() {
     if (inside) normal = -normal;
     float open = contact_at(vPos, normal) * 0.5 + 0.5;
     vec3 light = her_light(vPos, normal, open) * fold_open(vStuff, vPlace);
-    vec3 colour = vStuff >= MASK ? armour_paint(vStuff, vPlace, vWeave, inside).rgb : quiet(vStuff, stuff_colour(vStuff, vPlace));
+    vec3 colour = vStuff >= MASK && !is_folk(vStuff) ? armour_paint(vStuff, vPlace, vWeave, inside).rgb : quiet(vStuff, stuff_colour(vStuff, vPlace));
     float bright = clamp(luminance(light) * 0.6, 0.0, 1.0);
     vec2 q = letters_at(vWeave, vPart, cols, tall_m), cell = floor(q);
     float ink = has(LETTERS) ? glyph_ink(glyph_for(vStuff, cell, vPart), q - cell, dx, dy, bright) : 0.0;

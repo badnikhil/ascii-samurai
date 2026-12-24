@@ -31,12 +31,14 @@
 #include "wind.h"
 /*  5 agents decide */
 #include "hero.h"
+#include "villagers.h"
 /*  6 bodies */
 #include "bodies.h"
 #include "colliders.h"
 #include "stones.h"
 #include "world.h"
 /*  7 hero body */
+#include "hero_bow.h"
 #include "hero_cloth.h"
 #include "hero_gait.h"
 #include "hero_sword.h"
@@ -103,6 +105,7 @@ typedef struct Sim {
     /*  5 agents decide */
     int32_t hero_entity; /* index in world.ents of the body the input drives, or SIM_NO_HERO */
     Hero hero;           /* what moves that body */
+    Villagers villagers; /* none until a scene adds some: sim_add_villager */
     /*  6 bodies */
     Colliders colliders; /* the solid things that do not move, added by whoever owns them */
     World world;
@@ -112,6 +115,7 @@ typedef struct Sim {
     /*  7 hero body */
     HeroGait gait;    /* her joints; follows the hero entity, zeroed without one */
     HeroSword sword;  /* the same */
+    HeroBow bow;      /* the same */
     HeroCloth outfit; /* her hair and clothes; the same */
     /*  8 vegetation */
     GroundGrid ground; /* the 0.25 m grid; ahead of the first system that keeps its fields on it */
@@ -136,6 +140,8 @@ void sim_shutdown(Sim *sim); /* safe after a failed sim_init and when called twi
 void sim_set_hero(Sim *sim, int32_t entity);     /* an index that is no entity means no hero */
 void sim_set_hero_pace(Sim *sim, HeroPace pace); /* HERO_WALK_MPS and so on until then */
 void sim_place_hero(Sim *sim, Vec2 at_m); /* onto the ground there, at rest; no hero: nothing */
+/* False when there are enough of them. His path stays borrowed: of sim->biomes, or for ever. */
+bool sim_add_villager(Sim *sim, const VillagerSpawn *spawn);
 void sim_step(Sim *sim, const Input *in); /* one fixed step of SIM_DT_S */
 /* clock_set_calendar, and the weather and the light of that moment with it */
 void sim_set_calendar(Sim *sim, int32_t day_of_year, double day_s);
