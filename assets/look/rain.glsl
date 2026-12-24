@@ -11,8 +11,9 @@ uniform vec4 uTopsAt;    // the south-west corner of what it knows, from the ori
 out vec2 vAt;
 flat out vec4 vColour;
 flat out float vGlyph;
+flat out float vSoft; // 1: out of focus
 
-const float QUOTE = 7.0, CLOSE = 9.0, STAR = 10.0, COMMA = 12.0, DASH = 13.0, DOT = 14.0, COLON = 26.0; // code - 32
+const float PERCENT = 5.0, AND = 6.0, QUOTE = 7.0, CLOSE = 9.0, STAR = 10.0, COMMA = 12.0, DASH = 13.0, DOT = 14.0, COLON = 26.0; // code - 32
 const float RING = 79.0, TICK = 64.0, BAR = 92.0, TILDE = 94.0;
 const float GROUND = 0.0, SOLID = 1.0, ROOF = 2.0, LEAVES = 3.0, WATER = 4.0; // RainSurface
 const float HIGH_M = 9.0, FADES_M = 1.5, GRAVITY = 9.81;
@@ -43,9 +44,11 @@ vec2 top_at(vec2 xy) { // its height from the origin, and what it is
 }
 float grass_at(vec2 xy) { vec4 tuft = tuft_at(xy, vec2(0.0)); return tuft.g * 2.55 * step(0.1, tuft.r); }
 float px_per_m(vec3 pos) { return screen.z / max(dot(pos - eye.xyz, fwd.xyz), 0.1); }
-// upright to the eye, tall_px high on a picture of 1080 lines, `wide` of its own breadth, turned to the right at its upper end
+// close by a letter is larger, but by less than the thing: rain stays fine
+float larger(vec3 pos) { return clamp(sqrt(px_per_m(pos) * 1080.0 / screen.y / 140.0), 0.85, 2.0); }
+// upright to the eye, tall_px high on a picture of 1080 lines seen from 24 m, `wide` of its own breadth, turned to the right at its upper end
 void put_letter(float glyph, vec3 pos, float tall_px, float wide, float turn, float nearer_m) {
-    vec2 corner = CORNER[gl_VertexID % 6], at = corner * vec2(0.5 * wide, 1.0) * tall_px * 0.5 * screen.y / 1080.0;
+    vec2 corner = CORNER[gl_VertexID % 6], at = corner * vec2(0.5 * wide, 1.0) * tall_px * larger(pos) * 0.5 * screen.y / 1080.0;
     vec2 way = vec2(sin(turn), cos(turn));
     at = vec2(at.x * way.y + at.y * way.x, at.y * way.y - at.x * way.x);
     vGlyph = glyph;
@@ -59,7 +62,7 @@ void put_streak(vec3 pos, vec3 speed, int letters, float tall_px, float wide, fl
     int nth = gl_VertexID / 6;
     if (nth >= letters) return;
     vec2 way = vec2(dot(speed, right.xyz), dot(speed, up.xyz));
-    float turn = atan(way.x, way.y), step_m = tall_px * 0.62 * screen.y / 1080.0 / (px_per_m(pos) * max(length(way), 0.1));
+    float turn = atan(way.x, way.y), step_m = tall_px * larger(pos) * 0.62 * screen.y / 1080.0 / (px_per_m(pos) * max(length(way), 0.1));
     turn -= 3.14159265 * round(turn / 3.14159265);
     const float SIGN[5] = float[](BAR, COLON, QUOTE, BAR, DOT);
     uint own = hash_u(lottery);
@@ -100,7 +103,7 @@ void passing() {
     pos.xy += uRain.yz * 0.8 * -pos.z;
     pos += middle;
     if (length(pos - her.xyz) < 5.0) return;
-    put_streak(pos, speed, 5, mix(20.0, 30.0, draw()), 0.5, 0.34 * clamp(edge, 0.0, 1.0) * mix(0.5, 1.0, draw()));
+    put_streak(pos, speed, 5, mix(13.0, 19.0, draw()), 0.5, 0.34 * clamp(edge, 0.0, 1.0) * mix(0.5, 1.0, draw()));
 }
 // where they land: on something hard a crown of a few signs that jump, among grass a spark, on water rings
 void landing() {
@@ -114,18 +117,25 @@ void landing() {
     vec3 pos = vec3(xy, top.x);
     vec4 light = water_light(pos);
     if (top.y == WATER || (top.y == GROUND && pond_at(xy) < 0.97)) {
-        float part = age / mix(0.6, 1.1, strong);
-        if (nth >= LETTERS_OF_RING || part >= 1.0 || other > 0.6) return;
         if (top.y == GROUND) pos.z = water_z();
-        float turn = float(nth) * 6.2831853 / float(LETTERS_OF_RING), radius = 0.015 + mix(0.10, 0.20, strong * strong) * age;
-        vec2 on = vec2(cos(turn), sin(turn));
+        if (other < mix(0.45, 0.92, smoothstep(3.0, 18.0, uRain.x))) { // no ring: the water glitters, rough with rain
+            float gone = fract(turns * 5.0);
+            if (nth > 0) return;
+            vColour = vec4(light.rgb, min(light.a * 1.1 * (1.0 - gone) * mix(0.3, 1.0, strong * strong), 1.0));
+            put_letter(strong > 0.7 ? TILDE : strong > 0.35 ? DASH : QUOTE, pos, mix(6.0, 10.0, strong), 1.0, 0.0, 0.05);
+            return;
+        }
+        strong = strong * strong * strong; // most are tiny
+        float part = age / mix(0.35, 1.1, strong);
+        if (nth >= LETTERS_OF_RING || part >= 1.0) return;
+        float turn = float(nth) * 6.2831853 / float(LETTERS_OF_RING), radius = 0.012 + mix(0.07, 0.24, strong) * age;
+        vec2 on = vec2(cos(turn), sin(turn) * 0.8); // by eye a little flatter than they lie
         pos.xy += (right.xy * on.x + normalize(fwd.xy) * on.y) * radius;
-        vec2 flat_ = vec2(on.x, on.y * -fwd.z); // the ring as it lies on the picture, and the way along it
         float along = atan(-on.y, on.x * -fwd.z);
-        float tall_px = 6.2831853 * radius * px_per_m(pos) / float(LETTERS_OF_RING) * 1.5 * 1080.0 / screen.y;
-        float thin = clamp(tall_px / 5.0, 0.3, 1.0); // while it is small its letters lie on each other
-        vColour = vec4(light.rgb, min(light.a * 0.8 * thin * (1.0 - part) * (1.0 - part), 1.0));
-        put_letter(CLOSE, pos, clamp(tall_px, 4.0, 9.0), 0.8, along, 0.05);
+        float tall_px = 6.2831853 * radius * px_per_m(pos) / float(LETTERS_OF_RING) * 1.6 * 1080.0 / screen.y / larger(pos);
+        float thin = clamp(tall_px / 4.0, 0.3, 1.0); // while it is small its letters lie on each other
+        vColour = vec4(light.rgb, min(light.a * 0.85 * thin * (1.0 - part) / (1.0 + 9.0 * radius), 1.0));
+        put_letter(CLOSE, pos, clamp(tall_px, 3.5, 8.0), 0.55, along, 0.05);
         return;
     }
     // Only the drops that burst are seen on the hard things. A crown opens upwards, breaks into drops, and is
@@ -143,22 +153,28 @@ void landing() {
         turn = side * 0.5 * (1.0 - part);
         glyph = part < 0.45 ? (nth == 0 ? BAR : QUOTE) : (each & 1u) == 0u ? DOT : COMMA;
     }
-    float shows = (is_soft ? 0.8 : 1.7) * (1.0 - part * part) * mix(0.5, 1.0, strong);
+    float shows = (is_soft ? 0.8 : top.y == GROUND ? 1.8 : 2.3) * (1.0 - part * part) * mix(0.5, 1.0, strong);
     vColour = vec4(light.rgb * 1.1, min(light.a * shows, 1.0));
     put_letter(glyph, pos, tall_px, 1.0, turn, 0.05);
 }
-// in a downpour the burst drops hang over roof and ground as a haze that the wind takes along
+// In a downpour the burst drops hang over roof and ground: tiny signs that jump about, and the breath of large
+// ones that the wind takes along, so faint that only many together are a veil. It is thicker farther off.
 void haze() {
     lottery = hash_u(uint(gl_InstanceID) ^ hash_u(uint(uTile.w) + 11u));
     if (gl_VertexID >= 6) return;
-    float lives = mix(0.5, 1.0, draw()), turns = draw() + screen.w / lives, part = fract(turns);
+    bool is_breath = gl_InstanceID % 6 == 0;
+    float lives = mix(1.8, 3.6, draw()) * (is_breath ? 1.0 : 0.2), turns = draw() + screen.w / lives, part = fract(turns);
     lottery ^= hash_u(uint(int(floor(turns))));
     vec2 xy = uTile.xy + vec2(draw(), draw()) * uTile.z, top = top_at(xy);
-    if (top.y == LEAVES) return;
-    vec3 pos = vec3(xy + uRain.yz * 1.2 * part, top.x + grass_at(xy) + (0.04 + 0.30 * draw() * draw()) * sqrt(part));
+    float over = is_breath ? mix(0.1, 0.8, draw()) : 0.30 * draw() * draw();
+    vec3 pos = vec3(xy + uRain.yz * 2.5 * (is_breath ? part - 0.5 : 0.3 * part), top.x + grass_at(xy) + over);
+    float farther = dot(pos - eye.xyz, fwd.xyz) / max(dot(her.xyz - eye.xyz, fwd.xyz), 1.0);
     vec4 light = water_light(pos);
-    vColour = vec4(light.rgb, light.a * 0.75 * sin(part * 3.14159) * (top.y == ROOF ? 1.5 : 1.0));
-    put_letter(draw() < 0.6 ? DOT : draw() < 0.5 ? QUOTE : TILDE, pos, 5.5, 1.0, 0.0, 0.05);
+    float shows = sin(part * 3.14159) * (top.y == ROOF ? 1.3 : 1.0);
+    vSoft = is_breath ? 1.0 : 0.0;
+    vColour = vec4(light.rgb, light.a * shows * (is_breath ? 0.068 * smoothstep(0.70, 1.35, farther) : 0.5));
+    if (is_breath) put_letter(draw() < 0.5 ? PERCENT : AND, pos, mix(110.0, 230.0, draw()), 2.4, 0.4 * (draw() - 0.5), 0.10);
+    else put_letter(draw() < 0.6 ? DOT : QUOTE, pos, 6.0, 1.0, 0.0, 0.05);
 }
 // Along the lower edge of a roof hangs a row of drops; each fills, lets go and falls faster and faster.
 void drip() {
@@ -202,7 +218,7 @@ void on_her() {
 }
 void main() {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    vAt = vec2(0.0); vColour = vec4(0.0); vGlyph = 0.0;
+    vAt = vec2(0.0); vColour = vec4(0.0); vGlyph = 0.0; vSoft = 0.0;
     if (uKind == 0) falling();
     else if (uKind == 1) passing();
     else if (uKind == 2) landing();
@@ -214,11 +230,18 @@ void main() {
 in vec2 vAt;
 flat in vec4 vColour;
 flat in float vGlyph;
+flat in float vSoft;
 out vec4 outColour;
 void main() {
     // so small that the stroke of a letter is thinner than a pixel: ink_at would take it for paper
-    float ink = smoothstep(0.06, 0.40, texture(uGlyphs, vec3(vAt, vGlyph)).r) * vColour.a;
-    if (ink < 0.02) discard;
+    float ink = smoothstep(0.06, 0.40, texture(uGlyphs, vec3(vAt, vGlyph)).r);
+    if (vSoft > 0.0) { // only its breath is left, and that ends before the edge of the letter
+        vec2 off = vAt * 2.0 - 1.0;
+        float whole = max(1.0 - dot(off, off), 0.0), lod = log2(float(textureSize(uGlyphs, 0).y)) - 2.0;
+        ink = textureLod(uGlyphs, vec3(vAt, vGlyph), lod).r * whole * whole * 2.0;
+    }
+    ink *= vColour.a;
+    if (ink < 0.001) discard;
     outColour = vec4(vColour.rgb, ink);
 }
 #endif

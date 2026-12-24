@@ -7,17 +7,18 @@
 
 #define TILE_M (RAIN_BOX_M / 2) /* the rain is drawn in squares, those that are in the picture */
 #define TILES_ASIDE 4           /* so many at most beside hers */
-#define ALL_WITHIN_M 26.0f      /* from farther away only a share of the signs is drawn */
-#define SLANTS_M 3.0f           /* a drop may be so far beside its square */
+#define USUAL_M 24.0f           /* farther off there are fewer signs to a square, nearer more */
+#define NEAR_MOST 4.0f
+#define SLANTS_M 3.0f /* a drop may be so far beside its square */
 #define DOWNPOUR_MM_H 20.0f
-#define MORE_SIGNS_POWER 0.35f /* by eye: harder rain has more signs */
-#define HAZE_FROM_MM_H 6.0f
+#define MORE_SIGNS_POWER 0.17f /* by eye: harder rain has more signs */
+#define HAZE_FROM_MM_H 7.0f
 #define DRIPS_APART_M 0.09f /* as in rain.glsl */
 #define SEEN_FROM_MM_H 0.02f
 
 typedef enum { FALLING, PASSING, LANDING, HAZE, DRIP, ON_HER, PARTS } Part; /* as in rain.glsl */
 /* by eye: in a downpour, in a square or in all; and the letters of each */
-static const float MOST[PARTS] = { 11000, 90, 3000, 3000, 0, 18 };
+static const float MOST[PARTS] = { 11000, 90, 3600, 2100, 0, 18 };
 static const int32_t LETTERS[PARTS] = { 4, 5, 16, 1, 4, 3 };
 
 static struct {
@@ -79,9 +80,9 @@ static void draw_part(uint32_t program, Part part, int32_t count) {
 
 static void draw_tiles(uint32_t program, const LookScene *look) {
     const float rate = look->rain->rate_mm_h;
-    const float near = ALL_WITHIN_M / vec3_len(vec3_sub(look->camera.eye, look->her));
-    const float much =
-        fminf(powf(rate / DOWNPOUR_MM_H, MORE_SIGNS_POWER), 1.4f) * fminf(near * near, 1);
+    const float near = USUAL_M / vec3_len(vec3_sub(look->camera.eye, look->her));
+    const float signs = fminf(near < 1 ? near * near : powf(near, 1.5f), NEAR_MOST);
+    const float much = signs * fminf(powf(rate / DOWNPOUR_MM_H, MORE_SIGNS_POWER), 1.4f);
     const float hazy = clampf((rate - HAZE_FROM_MM_H) / (DOWNPOUR_MM_H - HAZE_FROM_MM_H), 0, 1);
     const int32_t first_x = floor_to_i32(look->her.x / TILE_M) - TILES_ASIDE;
     const int32_t first_y = floor_to_i32(look->her.y / TILE_M) - TILES_ASIDE;
@@ -96,7 +97,7 @@ static void draw_tiles(uint32_t program, const LookScene *look) {
                     corner.y - look->origin.y, TILE_M, (float)((ix & 255) + (iy & 255) * 256));
         draw_part(program, FALLING, (int32_t)(MOST[FALLING] * much));
         draw_part(program, LANDING, (int32_t)(MOST[LANDING] * much));
-        draw_part(program, HAZE, (int32_t)(MOST[HAZE] * hazy * fminf(near * near, 1)));
+        draw_part(program, HAZE, (int32_t)(MOST[HAZE] * hazy * signs));
     }
 }
 

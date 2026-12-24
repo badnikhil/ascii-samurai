@@ -81,8 +81,13 @@ static void draw_drop(const Rain *rain, int32_t i, Boxes boxes, const ViewFrame 
     const Vec3 end = { rain->x_m[i], rain->y_m[i], rain->z_m[i] };
     const Vec3 at = vec3_sub(end, vec3_scale(speed, (1 - f->alpha) * SIM_DT_S));
     const float lid_m = rain->base_m + RAIN_HIGH_M;
-    const float begins = clampf((lid_m - at.z) / RAIN_FADES_M, 0, 1);
-    const float ends = clampf(rain_over_floor_m(rain, i) / RAIN_FADES_M, 0, 1);
+    /* Each comes and goes at its own height. A dim one would be a dark mark before a bright sky. */
+    const float own_m =
+        RAIN_FADES_M * (rain->diameter_mm[i] * 311.7f - floorf(rain->diameter_mm[i] * 311.7f));
+    if (at.z > lid_m - own_m) {
+        return;
+    }
+    const bool ends = rain_over_floor_m(rain, i) < RAIN_FADES_M - own_m;
     const bool is_side = f->row_per_y_m == 0;
     for (int32_t z = 0; z <= boxes.z1; z++) {
         for (int32_t y = boxes.y0; y <= boxes.y1; y++) {
@@ -91,9 +96,10 @@ static void draw_drop(const Rain *rain, int32_t i, Boxes boxes, const ViewFrame 
                                      (float)z * (RAIN_HIGH_M - RAIN_FADES_M) };
                 const bool is_hers = x == 0 && y == 0 && z == 0;
                 const Streak streak = { vec3_add(at, shift), speed, rain->diameter_mm[i] };
-                SlabLook look = slab_look(f, streak.at, is_side ? VIEW_SIDE : VIEW_TOPDOWN);
-                look.brightness *= begins * (is_hers ? 1 : ends);
-                draw_streak(&streak, f, g, look);
+                if (is_hers || !ends) {
+                    draw_streak(&streak, f, g,
+                                slab_look(f, streak.at, is_side ? VIEW_SIDE : VIEW_TOPDOWN));
+                }
             }
         }
     }
@@ -101,9 +107,8 @@ static void draw_drop(const Rain *rain, int32_t i, Boxes boxes, const ViewFrame 
 
 static void draw_streak(const Streak *streak, const ViewFrame *f, Grid *g, SlabLook look) {
     const ScreenPos head = on_figure_grid(f, streak->at);
-    if (look.slab == SLAB_OUT || look.brightness < 0.05f ||
-        !(head.col >= 0 && head.row >= 0 && head.col < (float)g->cols &&
-          head.row < (float)g->rows)) {
+    if (look.slab == SLAB_OUT || !(head.col >= 0 && head.row >= 0 && head.col < (float)g->cols &&
+                                   head.row < (float)g->rows)) {
         return;
     }
     const ScreenPos tail =
