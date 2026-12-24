@@ -35,7 +35,7 @@ layout(depth_greater) out float gl_FragDepth; // so that the card still leaves o
 #endif
 out vec4 outColour;
 const float DAY_GAIN = 0.62; // she leads
-const float MOON_GAIN = 4.2; // the moon must still draw the shape of the land
+const float MOON_GAIN = 2.0; // the moon must still draw the shape of the land
 // as in ground_material.h
 const int EARTH = 0, SAND = 1, WET_SAND = 2, ROCK = 3, PEBBLES = 4, LITTER = 5, SHEATHS = 6, MUD = 7, TRODDEN = 8;
 const vec3 TINT[9] = vec3[](
@@ -256,7 +256,7 @@ vec3 still_water(vec2 top, float z, float deep, vec3 bed, float px_m) {
     vec3 heaven = sky_colour(from);
     heaven = mix(heaven / max(luminance(heaven), 1e-3), vec3(0.62, 1.12, 0.98), 0.70) * mix(0.016, 0.052, direct.w);
     float middle = smoothstep(0.05, 0.9, deep), bottom = smoothstep(0.34, 0.03, deep);
-    vec3 dark = vec3(0.0022, 0.0085, 0.0095) * mix(1.0, 1.5, direct.w) * mix(1.5, 0.75, middle);
+    vec3 dark = vec3(0.0022, 0.0085, 0.0095) * mix(0.6, 1.5, direct.w) * mix(1.5, 0.75, middle);
     vec3 body = mix(dark + heaven * 0.09, bed * 0.22, bottom * 0.7);
     float glyph = one_of((seed & 4u) == 0u ? FOUR(94, 13, 94, 29) : FOUR(94, 14, 13, 94), seed); // ~ - ~ = ~ . - ~
     float light = 0.20 + mix(0.55, 1.5 * wave * wave, direct.w) * (0.6 + 0.8 * unit(hash_u(seed ^ 3u)));
@@ -356,7 +356,7 @@ vec3 water_over(vec4 water, vec2 top, vec4 stone, float not_shaded, vec3 bed, fl
     // as the pond of the lane: an even dark body, the sky in it, the green of the water over both
     vec3 heaven = sky_colour(normalize(vec3(way_in.xy, -way_in.z)));
     heaven = mix(heaven / max(luminance(heaven), 1e-3), mix(vec3(0.55, 1.02, 1.12), vec3(0.62, 1.12, 0.98), direct.w), 0.70) * mix(0.030, 0.060, direct.w);
-    vec3 dark = vec3(0.0022, 0.0085, 0.0095) * mix(1.0, 1.5, direct.w) + 0.12 * heaven;
+    vec3 dark = vec3(0.0022, 0.0085, 0.0095) * mix(0.6, 1.5, direct.w) + 0.12 * heaven;
     vec3 colour = (dark * 2.2 + heaven) * (0.45 + 0.9 * smoothstep(0.42, 0.55, drawn));
     vec3 of_sea = vec3(0.022, 0.110, 0.130) * light;
     dark = mix(dark, of_sea * 0.16, met);
@@ -428,8 +428,13 @@ void main() {
     if (kind == WET_SAND) seen += 0.10 * sky_colour(normalize(vec3(way_in.xy, -way_in.z))) * smoothstep(0.30, 0.02, z - origin.w);
     if (is_wet) {
         seen = water_over(water, top, stone, not_shaded, seen, px_m, way_in);
+        seen *= mix(1.0, mix(cloud_light(xy), 1.0, smoothstep(0.25, 0.50, luminance(seen))), to_light.w); // foam stays white
     } else if (low.a <= 0.97) {
-        if (!is_hidden) seen *= kind_signs(place, px_m, kind);
+        if (!is_hidden) {
+            float signs = kind_signs(place, px_m, kind);
+            if (kind == EARTH || kind == MUD || kind == TRODDEN) signs = mix(0.70, signs, mix(0.60, 0.85, lit_rgb.w)) * mix(0.67, 0.85, lit_rgb.w); // soil is dull
+            seen *= signs;
+        }
         vec3 light = less_orange(stage_with(not_shaded, vPos, up)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w);
         if (max(large.x, small.x) > -0.45) {
             seen = boulder_over(seen, place, small, 0.36, light, px_m, 1.0 - 0.45 * wet);

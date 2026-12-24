@@ -43,7 +43,7 @@ void main() {
         vec3 fill = vStuff == 21 || vStuff == 22 ? vec3(0.050, 0.011, 0.0012) : vStuff == 23 ? vec3(0.5, 0.16, 0.03) : vec3(0.0009, 0.0010, 0.0018);
         if (vStuff == 21 || vStuff == 22) fill = mix(paper_by_day(stage_of(vPos + vNormal * 0.02, normalize(vNormal))) * 0.42, fill, lamps_left());
         if (vStuff == 23) fill *= lamps_left();
-        if (vStuff == SHOJI || vStuff == LANTERN) fill = mix(vec3(0.20, 0.18, 0.14), vec3(0.060, 0.016, 0.003), lamps_left());
+        if (vStuff == SHOJI || vStuff == LANTERN) fill = mix(vec3(0.155, 0.140, 0.108), vec3(0.060, 0.016, 0.003), lamps_left());
         if (vStuff == SET_WOOD) fill = mix(vec3(0.015, 0.010, 0.006), vec3(0.010, 0.0045, 0.0018), lamps_left());
         if (vStuff == SET_STONE || vStuff == WARM_STONE || vStuff == SET_LEAF) { // closed bodies: light above, dark at the side, face by face
             vec3 flat_ = normalize(cross(dFdx(vPos), dFdy(vPos)));

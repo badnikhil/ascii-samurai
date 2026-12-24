@@ -12,6 +12,7 @@
 #include "look_land.h"
 #include "look_life.h"
 #include "look_blow.h"
+#include "look_clouds.h"
 #include "look_set.h"
 #include "look_tricks.h"
 #include "mat4.h"
@@ -131,6 +132,7 @@ typedef struct LookScene {
     LookGusts gusts;
     LookWave wave;
     LookLife life;
+    LookClouds clouds;
     Vec2 air_m;       /* how far the wind has blown, modulo 8 LOOK_SEED_BOX_M */
     float time_s;     /* of the sim, for waves and seeds */
     const Rain *rain; /* the sim's; its places count from the world's corner */

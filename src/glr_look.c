@@ -49,6 +49,7 @@ typedef char each_ground_has_two_layers[COMBED_LAYER == 2 * GROUND_MATERIALS ? 1
 #define SHARED(name) "#define " #name " " GLSL_INT(name) "\n"
 /* clang-format off */
 #define SHARED_NUMBERS                                                                             \
+    SHARED(CLOUD_ROUND_M) SHARED(CLOUD_SHADE) SHARED(CLOUD_SOFT)                                   \
     SHARED(LOOK_SPHERES) SHARED(LOOK_GUST_BINS) SHARED(LOOK_LAMPS) SHARED(LOOK_FRONT_M)            \
     SHARED(LOOK_SEED_BOX_M) SHARED(LOOK_LEAN_MAX_RAD) SHARED(ORBIT_NEAR_M)                         \
     SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(MASK_DEEP_M)                    \
@@ -58,6 +59,7 @@ typedef char each_ground_has_two_layers[COMBED_LAYER == 2 * GROUND_MATERIALS ? 1
 /* clang-format on */
 
 enum {
+    UNIT_CLOUDS,
     UNIT_GLYPHS,
     UNIT_HEIGHT,
     UNIT_TUFT_MAP,
@@ -82,6 +84,7 @@ enum {
 };
 /* clang-format off */
 static const char *const SAMPLERS[UNIT_COUNT] = {
+    [UNIT_CLOUDS] = "uClouds",
     [UNIT_GLYPHS] = "uGlyphs",
     [UNIT_HEIGHT] = "uHeight",
     [UNIT_TUFT_MAP] = "uTuftMap",
@@ -172,7 +175,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     int32_t counts[4];
     Vec4 gusts;
     float over_mean[LOOK_GUST_BINS];
-    Vec4 lamps[LOOK_LAMPS], wave, pond, lit, shade, eyes[SIDE_COUNT], air, fresh, flood, fly_light;
+    Vec4 lamps[LOOK_LAMPS], wave, pond, lit, shade, eyes[SIDE_COUNT], air, fresh, flood, fly_light, clouds;
 } FrameBlock;
 
 typedef struct { /* a mesh on the card */
@@ -212,6 +215,7 @@ static bool fbo_is_whole(const char *name);
 static void buffers_init(void);
 static void corners_init(void);
 static void mesh_buffers_init(MeshBuffers *buffers);
+static void clouds_init(void);
 static void flat_texture(int32_t unit, GLint filter);
 static void upload(const LookScene *look, const GlrLayer *text);
 static void upload_block(const LookScene *look);
@@ -455,8 +459,22 @@ static bool strew_signs(void) {
     return ok;
 }
 
+static void clouds_init(void) {
+    uint8_t *map = look_clouds_map();
+    flat_texture(UNIT_CLOUDS, GL_LINEAR);
+    if (map) { /* without it the land is all in the same light */
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, CLOUD_TEXELS, CLOUD_TEXELS, 0, GL_RED,
+                     GL_UNSIGNED_BYTE, map);
+    }
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    free(map);
+}
+
 static void textures_init(void) {
     grain_init();
+    clouds_init();
     flat_texture(UNIT_HEIGHT, GL_LINEAR);
     flat_texture(UNIT_TUFT_MAP, GL_NEAREST);
     /* plain earth without water, should there be no memory for the land */
@@ -726,6 +744,8 @@ static void upload_block(const LookScene *look) {
         .flood = { look->mirror_m - o.z, look->has_puddles, look->is_wet, 0 },
         .fly_light = { look->life.light_first_m.x, look->life.light_first_m.y,
                        1 / (LOOK_FLY_LIGHT_COLS * LOOK_FLY_LIGHT_CELL_M), look->life.fly_count > 0 },
+        .clouds = { fmodf(look->clouds.corner_m.x + o.x, CLOUD_ROUND_M),
+                    fmodf(look->clouds.corner_m.y + o.y, CLOUD_ROUND_M), look->clouds.share, 0 },
     };
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
     add_wind(&block, look);
