@@ -508,6 +508,7 @@ static void koi_live(Sim *sim) {
         .sky = &sim->sky,
         .bodies = &sim->bodies,
         .water_c = climate_on(sim->clock.day_of_year).temp_c + sim->atmosphere.warmer_c,
+        .rain_mm_h = sim->atmosphere.rain_rate_mm_h,
     };
     koi_step(&sim->koi, &around, SIM_DT_S);
 }

@@ -23,9 +23,6 @@
 #define MORNING_S (3.0 * 3600)
 #define FULL_MOON_LUX 0.25f
 #define FULL_MOON_KEEPS 0.5f
-#define DRIZZLE_MM_H 0.1f
-#define RAIN_MM_H 1.0f
-#define RAIN_SHARE 0.25f
 #define CALM_MPS 1.2f /* at the height they fly at */
 #define WINDY_MPS 2.8f
 #define FLIGHT_HEIGHT_M 1.0f
@@ -52,7 +49,8 @@
 #define SPEED_MPS 0.38f
 #define STEERS_PER_S 1.6f
 #define TURNS_RAD_PER_SQRT_S 0.9f
-#define HOME_PULL_PER_S 0.10f /* m/s for each metre beyond ROAM_M */
+#define HOME_PULL_PER_S 0.25f /* m/s for each metre beyond ROAM_M */
+#define MOST_PULL_MPS 1.5f    /* against any wind they still fly in */
 #define ROAM_M 2.0f
 #define CARRIED 0.45f /* the part of the wind that they do not fly against */
 #define LOWEST_M 0.35f
@@ -113,7 +111,7 @@ void fireflies_step(Fireflies *flies, const FirefliesAround *around, float dt_s)
     const float speed = around->has_her ? vec2_len(around->her_mps) : 0;
     const float warmer = around->air->temp_c - PERIOD_AT_C;
     const Evening evening = {
-        .calm = fireflies_calm(around->air, around->wind->mean_mps),
+        .calm = fireflies_calm(around->wind->mean_mps),
         .period_s = PERIOD_S * clampf(1 - FASTER_PER_C * warmer, 0.8f, 1.4f),
         .dt_s = dt_s,
         .height_factor = wind_height_factor(FLIGHT_HEIGHT_M, WIND_ROUGHNESS_SHORT_GRASS_M),
@@ -149,7 +147,7 @@ float fireflies_share(const SimClock *clock, const SkyLight *sky, const Atmosphe
     const float day = (float)clock->day_of_year;
     const float season =
         smoothf(FIRST_DAY, FULL_FROM_DAY, day) * (1 - smoothf(FULL_TO_DAY, LAST_DAY, day));
-    if (season <= 0) {
+    if (season <= 0 || air->rain_rate_mm_h > 0) { /* none in the rain */
         return 0;
     }
     const float dusk = 1 - smoothf(logf(DARK_LUX), logf(DUSK_LUX), logf(sky->sky_lux + 1e-6f));
@@ -161,16 +159,14 @@ float fireflies_share(const SimClock *clock, const SkyLight *sky, const Atmosphe
         hour *= 1 - smoothf((float)MORNING_S - 3600, (float)MORNING_S, (float)clock->day_s);
     }
     const float moon = clampf(sky->moon_lux * fmaxf(sky->moon_dir.z, 0) / FULL_MOON_LUX, 0, 1);
-    const float wet = smoothf(DRIZZLE_MM_H, RAIN_MM_H, air->rain_rate_mm_h);
     return season * dusk * hour * smoothf(NONE_BELOW_C, ALL_ABOVE_C, air->temp_c) *
-           lerpf(1, FULL_MOON_KEEPS, moon) * lerpf(1, RAIN_SHARE, wet);
+           lerpf(1, FULL_MOON_KEEPS, moon);
 }
 
-float fireflies_calm(const Atmosphere *air, Vec2 wind_10m_mps) {
+float fireflies_calm(Vec2 wind_10m_mps) {
     const float mps = vec2_len(wind_10m_mps) *
                       wind_height_factor(FLIGHT_HEIGHT_M, WIND_ROUGHNESS_SHORT_GRASS_M);
-    return (1 - smoothf(CALM_MPS, WINDY_MPS, mps)) *
-           (1 - smoothf(0, DRIZZLE_MM_H, air->rain_rate_mm_h));
+    return 1 - smoothf(CALM_MPS, WINDY_MPS, mps);
 }
 
 /* The square repeats: of all its homes the one nearest to her. */
@@ -305,7 +301,7 @@ static void fly_on(Fireflies *flies, Firefly *fly, const FirefliesAround *around
     const Vec2 to_home = vec2_sub(fly->home_m, (Vec2){ fly->now.x, fly->now.y });
     const float far = vec2_len(to_home);
     if (far > ROAM_M && fly->startled_s <= 0) {
-        const float pull = fminf(HOME_PULL_PER_S * (far - ROAM_M), 2 * SPEED_MPS);
+        const float pull = fminf(HOME_PULL_PER_S * (far - ROAM_M), MOST_PULL_MPS);
         wanted = vec2_add(wanted, vec2_scale(to_home, pull / far));
     }
     const Vec2 wind = wind_at_ref(around->wind, fly->now.x, fly->now.y);

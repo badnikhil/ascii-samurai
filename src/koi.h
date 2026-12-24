@@ -66,6 +66,7 @@ typedef struct { /* what they notice, borrowed for a step */
     const SkyLight *sky;
     const Bodies *bodies; /* its impacts of this step */
     float water_c;
+    float rain_mm_h;
 } KoiAround;
 
 void koi_init(Koi *koi, uint32_t seed);
@@ -76,6 +77,8 @@ uint32_t koi_hash(const Koi *koi);
 
 /* 0 in the middle, 1 on the shore: the outline of pond_at in assets/look/common.glsl */
 float koi_shore(const KoiPond *pond, Vec2 at_m);
+/* true for a thing this low over the pond: it has sunk, which the ground under it does not know */
+bool koi_covers(const KoiPond *pond, Vec3 at_m);
 /* how lively carp are in water of so many degrees by the light of `sky`, 0..1 */
 float koi_liveliness(float water_c, const SkyLight *sky);
 KoiPose koi_pose_at(const KoiFish *fish, float alpha); /* between prev (0) and now (1) */

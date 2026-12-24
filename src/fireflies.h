@@ -1,7 +1,7 @@
 /* fireflies: the genji firefly on warm evenings of early summer. The males fly slowly over the
  * grass and near water and flash every two seconds; each sees the flashes round it and hurries a
- * little, so that a group falls into step. The wind carries them, rain and wind send them to the
- * tips of the grass, and whoever runs through scatters them. Out of their season and hours there
+ * little, so that a group falls into step. The wind carries them, a strong one sends them to the
+ * tips of the grass, in the rain there are none, and whoever runs through scatters them. Out of their season and hours there
  * is nothing to work out. They read the world and change nothing in it.
  *
  * They live in a square round her that repeats itself: one that she leaves behind has its next
@@ -73,8 +73,8 @@ uint32_t fireflies_hash(const Fireflies *flies);
 
 /* how many are out by the season, the hour, the light and the weather: 0 none .. 1 a good evening */
 float fireflies_share(const SimClock *clock, const SkyLight *sky, const Atmosphere *air);
-/* how well they can fly in the mean wind and the rain: 1 still and dry .. 0 they sit */
-float fireflies_calm(const Atmosphere *air, Vec2 wind_10m_mps);
+/* how well they can fly in the mean wind: 1 still .. 0 they sit */
+float fireflies_calm(Vec2 wind_10m_mps);
 /* 0 no two flash together .. 1 all at once, of those of the males that are out (length of the
  * mean of their phases as points of a circle) */
 float fireflies_order(const Fireflies *flies);

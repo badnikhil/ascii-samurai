@@ -20,6 +20,7 @@ const SceneDef scene_fireflies = {
 
 static void setup(Sim *sim) {
     grass_sow(&sim->grass, sim_land(sim));
+    sim_hold_weather(sim, REGIME_CLEAR); /* they do not come out in the rain */
     wind_set_mean(&sim->wind, (Vec2)BREATH_MPS);
     sim_set_calendar(sim, JUNE_DAY, EVENING_S);
 }

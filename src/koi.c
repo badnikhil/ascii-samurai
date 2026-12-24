@@ -45,6 +45,8 @@
 #define UNDER_MOST_M 0.32f
 #define UNDER_SHY_M 0.45f
 #define UNDER_AT_HER_M 0.05f
+#define UNDER_RAIN_M 0.10f /* so much deeper in the rain */
+#define FULL_RAIN_MM_H 2.0f
 #define SINKS_PER_S 0.6f
 #define OVER_GROUND 0.8f /* of the depth, at most */
 
@@ -63,6 +65,7 @@
 #define TOUCHES_PER_S 0.35f /* of one at her feet */
 #define RISES_PER_S 0.012f  /* of one that cruises */
 #define STONE_RING 3.0f
+#define SUNK_BELOW_M 0.15f /* over the surface: a stone that lies on the ground there */
 
 typedef struct {
     Vec2 way;    /* where it would like to go; its length is how much */
@@ -145,6 +148,11 @@ float koi_shore(const KoiPond *pond, Vec2 at_m) {
     return vec2_len(at) + 0.07f * sinf(3 * turn + 1) + 0.04f * sinf(5 * turn);
 }
 
+bool koi_covers(const KoiPond *pond, Vec3 at_m) {
+    return pond->half_m.x > 0 && at_m.z < pond->surface_m + SUNK_BELOW_M &&
+           koi_shore(pond, (Vec2){ at_m.x, at_m.y }) < 1;
+}
+
 static void notice(Koi *koi, const KoiAround *around, float dt_s) {
     const Bodies *bodies = around->bodies;
     for (int32_t i = 0; i < bodies->impact_count; i++) {
@@ -221,6 +229,7 @@ static Wish wish_of(const Koi *koi, const KoiFish *fish, const KoiAround *around
         const float push = wish.is_at_her ? 2.0f : 9.0f;
         wish.way = vec2_add(wish.way, vec2_scale(in, push * close));
     }
+    wish.under_m += UNDER_RAIN_M * smoothf(0, FULL_RAIN_MM_H, around->rain_mm_h);
     wish.pace *= koi->liveliness;
     wish.under_m = lerpf(pond->deep_m, wish.under_m, smoothf(0.05f, 0.5f, koi->liveliness));
     return wish;

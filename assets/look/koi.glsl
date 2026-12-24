@@ -69,7 +69,7 @@ void draw_ring() {
     float radius = 0.02 + RING_MPS * ring.z - 0.10 * float(crest) , old = ring.z / 3.0;
     float letter = 0.055 * max(1.0, 8.0 * length(eye.xyz - her.xyz) / screen.z / 0.055);
     int count = min(int(6.2831853 * radius / letter), 48);
-    if (radius < 0.03 || nth % 48 >= count) { hide(); return; }
+    if (count < 8 || nth % 48 >= count) { hide(); return; }
     float turn = 6.2831853 * (float(nth % 48) + 0.5 * float(crest)) / float(count);
     vec2 out_ = vec2(cos(turn), sin(turn)), xy = ring.xy + out_ * radius;
     if (pond_at(xy) > 0.94) { hide(); return; }
@@ -106,7 +106,7 @@ void main() {
     if (nth < SLICES) {
         float s = (float(nth) + 0.5 + 0.5 * corner.x) / float(SLICES) * TAIL_END;
         vGlyph = -1.0;
-        vColour = vec4(koi_colour(s, 0.0) * light * mix(0.30, 0.13, close_by(px_per_m)), 0.93);
+        vColour = vec4(koi_colour(s, 0.0) * light * mix(0.22, 0.075, close_by(px_per_m)), 0.93);
         gl_Position = to_screen * vec4(on_fish(s, corner.y), 1.0);
         return;
     }
@@ -123,12 +123,12 @@ void main() {
         vec3 centre = on_fish(s, t), ahead = on_fish(s - 0.02, t) - on_fish(s + 0.02, t);
         vec2 to = normalize(ahead.xy), left = vec2(-to.y, to.x);
         float high = wide / float(here); // half of it
-        pos = centre + vec3(to * corner.x * broad * 0.47 + left * corner.y * high * 0.92, 0.0) * long_;
+        pos = centre + vec3(to * corner.x * broad * 0.47 + left * corner.y * high * 1.18, 0.0) * long_;
         uint seed = hash_at(ivec2(col, row), uint(uKoi[gl_InstanceID * 3 + 2].y * 65535.0));
         // it is round: the side to the light is bright, the flanks go into the dark
         float round_ = sqrt(max(1.0 - 0.80 * t * t, 0.0)) * (1.0 + 0.22 * dot(left, normalize(up.xy)) * t);
         seed_light = round_ * (0.86 + 0.28 * unit(seed));
-        const int SCALES[6] = int[](29, 88, 40, 56, 46, 3);  // = x H X N #
+        const int SCALES[6] = int[](56, 40, 5, 46, 40, 3);   // X H % N H #
         const int FIN[4] = int[](29, 13, 94, 29);             // = - ~ =
         vGlyph = s > 0.95 ? float(FIN[seed & 3u]) : float(SCALES[clamp(int(seed_light * 6.0 - 0.6 + 1.2 * (unit(hash_u(seed)) - 0.5)), 0, 5)]);
         if (rows > 3 && s > 0.055 && s < 0.055 + broad && (row == 0 || row == here - 1)) { vGlyph = 79.0; seed_light = 0.12; } // eyes: o
@@ -139,14 +139,14 @@ void main() {
         int fin = nth / 9, ray = nth % 9 / 3, step_ = nth % 3;
         float side = (fin & 1) == 0 ? -1.0 : 1.0;
         bool is_front = fin < 2;
-        float root = is_front ? 0.25 + 0.030 * float(ray) : 0.52 + 0.025 * float(ray), reach = is_front ? 0.17 : 0.09;
+        float root = is_front ? 0.25 + 0.030 * float(ray) : 0.52 + 0.025 * float(ray), reach = is_front ? 0.19 : 0.11;
         s = root; t = side;
         vec3 foot = on_fish(root, side * 0.92), ahead = on_fish(root - 0.02, 0.0) - on_fish(root + 0.02, 0.0);
         vec2 to = normalize(ahead.xy), left = vec2(-to.y, to.x) * side;
-        float turn = 0.95 + 0.30 * float(ray) + 0.16 * sin(shape.z * 0.5 + side) - 0.30 * min(shape.w, 1.5);
+        float turn = 0.80 + 0.34 * float(ray) + 0.16 * sin(shape.z * 0.5 + side) - 0.30 * min(shape.w, 1.5);
         vec2 way = left * cos(turn - 0.5) - to * sin(turn - 0.5), across = vec2(-way.y, way.x);
-        pos = foot + vec3(way * (reach * (float(step_) + 0.5 + 0.5 * corner.x) / 3.0) + across * corner.y * tall * 0.36, -0.02) * long_;
-        vGlyph = float(int[](29, 13, 94)[(ray + step_) % 3]); // = - ~
+        pos = foot + vec3(way * (reach * (float(step_) + 0.5 + 0.5 * corner.x) / 3.0) + across * corner.y * (0.018 + 0.010 * float(step_)), -0.02) * long_;
+        vGlyph = float(int[](29, 29, 13)[step_]); // = = -
         seed_light = 0.62 - 0.12 * float(step_);
     }
     vColour = vec4(koi_colour(s, t) * light * seed_light * 1.35, 0.96);
