@@ -8,6 +8,7 @@
 
 #include "eye.h"
 #include "grass.h"
+#include "look_clippings.h"
 #include "look_set.h"
 #include "look_tricks.h"
 #include "mat4.h"
@@ -40,8 +41,9 @@ LookLight look_light(const SkyLight *sky, const Eye *eye, NightMode night);
 #define LOOK_TILES_MAX 4000 /* all within GRASS_REACH_M: some 3 850 */
 #define LOOK_SPHERES 16
 
-typedef struct {                          /* one cell of the grass, as the shader reads it */
-    uint8_t cover, length_cm, way, lying; /* way: grass_way_code of the lying ones */
+typedef struct { /* one cell of the grass, as the shader reads it */
+    /* way: grass_way_code of the lying ones; where none lie, how much is cut off, 255: all */
+    uint8_t cover, length_cm, way, lying;
 } LookTuft;
 
 #define LOOK_LEAN_MAX_RAD 2.0f /* of the numbers below */
@@ -101,6 +103,7 @@ typedef struct LookScene {
     void (*dressed_by)(LookSet *set);
     const Terrain *terrain;
     LookGrass grass;
+    LookClippings clippings;
     LookTile *tiles; /* owned */
     int32_t tile_count;
     Vec4 spheres[LOOK_SPHERES]; /* what darkens the ground it stands on; w: radius */

@@ -50,6 +50,7 @@
 /* 12 fire */
 /* 13 objects */
 /* 14 particles */
+#include "clippings.h"
 /* 15 light sources */
 
 #define SIM_NO_HERO (-1)
@@ -124,6 +125,7 @@ typedef struct Sim {
     /* 12 fire */
     /* 13 objects */
     /* 14 particles */
+    Clippings clippings; /* of the grass */
     /* 15 light sources */
 } Sim;
 

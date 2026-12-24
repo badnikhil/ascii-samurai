@@ -287,6 +287,37 @@ TEST_F(Lane, picture_in_the_pond_leaves_the_rest_as_it_was) {
     CHECK_INT(pixels_apart(whole, other), 0);
 }
 
+/* one top of cut grass in the air a metre before her: a few letters, and only there */
+TEST_F(Studio, cut_top_in_the_air_is_drawn) {
+    Sim *sim = &fixture->scene.sim;
+    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    Clipping piece = { .at = sim->world.ents[sim->hero_entity].pos,
+                       .way = { 1, 0, 0 },
+                       .length_m = 0.5f };
+    piece.at.y -= 1;
+    piece.at.z += 1;
+    clippings_add(&sim->clippings, &piece);
+    REQUIRE(take(fixture, (Change){ 0 }, other));
+    const int32_t apart = pixels_apart(whole, other);
+    CHECK(apart > 0);
+    CHECK(apart < FB_W * FB_H / 50);
+}
+
+/* the picture takes the length from the simulation: shorter grass, and the same once it is back */
+TEST_F(Studio, cut_grass_is_drawn_shorter_until_it_has_grown) {
+    Grass *grass = &fixture->scene.sim.grass;
+    const size_t cells = (size_t)grass->grid->cols * (size_t)grass->grid->rows;
+    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    for (size_t i = 0; i < cells; i++) {
+        grass->length_cm[i] = (uint8_t)(grass->length_cm[i] / 3);
+    }
+    REQUIRE(take(fixture, (Change){ 0 }, other));
+    CHECK(pixels_apart(whole, other) > FB_W * FB_H / 20);
+    memcpy(grass->length_cm, grass->max_length_cm, cells);
+    REQUIRE(take(fixture, (Change){ 0 }, other));
+    CHECK_INT(pixels_apart(whole, other), 0);
+}
+
 static bool meadow_setup(Studio *fixture) {
     return studio_setup(fixture, "meadow");
 }

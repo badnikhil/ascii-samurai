@@ -83,6 +83,34 @@ TEST_F(Walk, who_stands_makes_no_step) {
     CHECK_INT(go(fixture, REST, false, SECONDS(5)).sounds, 0);
 }
 
+TEST_F(Walk, grass_that_falls_to_the_blade_is_heard) {
+    Sim *sim = &fixture->sim;
+    sow_all(&sim->grass, 90);
+    Input in = input_neutral();
+    in.pressed[ACT_ATTACK] = true; /* draws, and is on guard after it */
+    sim_step(sim, &in);
+    in.pressed[ACT_ATTACK] = false;
+    go(fixture, REST, false, SECONDS(2));
+    in.held[ACT_CROUCH] = in.pressed[ACT_ATTACK] = true;
+    sim_step(sim, &in);
+    int32_t cuts = 0, heard = 0;
+    for (int32_t i = 0; i < SECONDS(1); i++) {
+        step(fixture, REST, false);
+        if (sim->grass.mown.shoots > 0) {
+            const HearingFrom from = { .sim = sim, .screen_right = EAST };
+            SoundStep with, without;
+            Hearing one = fixture->hearing, other = fixture->hearing;
+            hearing_step(&one, &from, &with);
+            sim->grass.mown.shoots = 0;
+            hearing_step(&other, &from, &without);
+            heard += with.strike_count > without.strike_count;
+            cuts++;
+        }
+    }
+    CHECK(cuts >= 5);
+    CHECK_INT(heard, cuts);
+}
+
 TEST_F(Walk, being_put_elsewhere_makes_no_step) {
     sim_place_hero(&fixture->sim, (Vec2){ 30, 30 });
     CHECK_INT(go(fixture, REST, false, SECONDS(1)).sounds, 0);

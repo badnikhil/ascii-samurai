@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "grass_bodies.h"
+#include "grass_growth.h"
 #include "grass_wind.h"
 
 /* PERF: built twice, the loader takes the AVX2 copy where the CPU has it; the bits are the same.
@@ -18,10 +19,12 @@
 
 enum { SWAY_CELLS = GROUND_ACTIVE_COLS * GROUND_ACTIVE_ROWS };
 
-/* Zoysia: culms to 0.2 m (Flora of Taiwan). Imperata: 0.9 m in June (Kii-Oshima). */
+/* Zoysia: culms to 0.2 m (Flora of Taiwan), 15 000 shoots in turf that is often cut. Imperata:
+ * 0.9 m in June (Kii-Oshima), up to 729 shoots (Kuju). The sections are leaves with their sheaths,
+ * estimated: 3 mm wide and 0.2 mm thick, 10 mm and 0.3 mm. */
 const GrassSpeciesRow GRASS_SPECIES[GRASS_SPECIES_COUNT] = {
-    [GRASS_ZOYSIA] = { 0.05f, 0.20f },
-    [GRASS_IMPERATA] = { 0.40f, 0.90f },
+    [GRASS_ZOYSIA] = { 0.05f, 0.20f, 15000, 0.6e-6f },
+    [GRASS_IMPERATA] = { 0.40f, 0.90f, 700, 3e-6f },
 };
 
 static void move_field(float **field, float **scratch, GroundRect from, GroundRect to);
@@ -64,7 +67,8 @@ bool grass_init(Grass *grass, GroundGrid *grid, uint32_t seed) {
         goto fail;
     }
     grass_eddies_init(grass->eddies, seed);
-    if (!ground_layer_register(grid, (GroundLayer){ "trail", grass, grass_trail_catch_up })) {
+    if (!ground_layer_register(grid, (GroundLayer){ "trail", grass, grass_trail_catch_up }) ||
+        !ground_layer_register(grid, (GroundLayer){ "growth", grass, grass_growth_catch_up })) {
         goto fail;
     }
     grass_fields_changed(grass);

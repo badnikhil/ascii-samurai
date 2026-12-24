@@ -129,6 +129,56 @@ TEST_F(Meadow, grass_leans_in_the_picture_as_it_does_in_the_simulation) {
     CHECK(most > 0.05f);
 }
 
+/* twenty in one place, every other one in the air: those that lie sink into the heap once they have
+ * lain there for a while, and slowly; none goes in the step in which it lands */
+TEST_F(Meadow, cut_tops_come_to_rest_slowly_and_few_of_a_heap_stay) {
+    static const struct {
+        float down_s, lies, shown_of_ten;
+    } AT[] = { { 1 / 60.0f, 0.0f, 10 },
+               { 0.15f, 0.5f, 10 },
+               { 1.0f, 1.0f, 10 },
+               { 4.5f, 1.0f, 7.5f },
+               { CLIPPING_SETTLES_S, 1.0f, 5 } };
+    Sim *sim = &fixture->scene.sim;
+    Clipping piece = { .at = sim->world.ents[sim->hero_entity].pos,
+                       .way = { 1, 0, 0 },
+                       .length_m = 0.4f };
+    for (int32_t i = 0; i < 20; i++) {
+        clippings_add(&sim->clippings, &piece);
+    }
+    for (size_t t = 0; t < sizeof AT / sizeof AT[0]; t++) {
+        for (int32_t i = 0; i < 20; i += 2) {
+            sim->clippings.pieces[i].down_s = AT[t].down_s;
+        }
+        collect(fixture, &fixture->look);
+        const LookClippings *look = &fixture->look.clippings;
+        float shown = 0, lies = 0;
+        for (int32_t i = 0; i < look->count; i++) {
+            shown += look->pieces[i].shown;
+            lies = fmaxf(lies, look->pieces[i].lies);
+        }
+        CHECK_NEAR(shown, 10 + AT[t].shown_of_ten, 0.2);
+        CHECK_NEAR(lies, AT[t].lies, 0.1);
+    }
+}
+
+/* trodden long grass lies, trodden stubble stands: the picture is told how much was cut off */
+TEST_F(Meadow, stubble_is_told_from_grass_that_was_trodden_down) {
+    Grass *grass = &fixture->scene.sim.grass;
+    const GroundRect awake = grass->sway_rect;
+    const int32_t cell = ground_index(grass->grid, awake.ix0 + 9, awake.iy0 + 9);
+    const LookTuft *tuft = &fixture->look.grass.near[9 * GROUND_ACTIVE_COLS + 9];
+    grass->max_length_cm[cell] = 80;
+    grass->length_cm[cell] = 80;
+    grass->lying[cell] = UINT8_MAX;
+    collect(fixture, &fixture->look);
+    CHECK(tuft->lying > 0);
+    grass->length_cm[cell] = 20;
+    collect(fixture, &fixture->look);
+    CHECK_INT(tuft->lying, 0);
+    CHECK_INT(tuft->way, 191); /* three quarters of 255 */
+}
+
 /* a blink is short, comes in every few seconds and shuts them wholly; two eyes on her head */
 TEST_F(Meadow, her_eyes_are_open_and_blink_now_and_then) {
     const Input in = input_neutral();
