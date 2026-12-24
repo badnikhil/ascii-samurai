@@ -1,0 +1,153 @@
+/* The fall: from every pose of the scene bandits, whatever pushes him, he ends lying still, whole
+ * and above the ground. */
+#include "fall.h"
+
+#include <string.h>
+
+#include "check.h"
+#include "scene.h"
+
+#define POSES 5
+#define PUSHES 5
+#define LONG_S 6.0f
+
+typedef struct {
+    Scene scene;
+} Men;
+static bool men_setup(Men *fixture);
+static void men_teardown(Men *fixture);
+FIXTURE(Men, men_setup, men_teardown);
+
+static const Vec3 PUSH[PUSHES] = {
+    { 0, 0, 0 }, { 0, -1.8f, 0 }, { 0, 2.2f, 0.4f }, { 1.6f, -0.4f, 0 }, { -3.0f, -3.0f, 0.5f }
+};
+
+static void take_pose(Men *men, int32_t pose);
+static float bone_off_m(const Skeleton *s, const BodyBuild *b);
+static float lowest_m(const Skeleton *s);
+
+TEST_F(Men, he_ends_lying_still_whole_and_above_the_ground) {
+    for (int32_t pose = 0; pose < POSES; pose++) {
+        take_pose(fixture, pose);
+        for (int32_t i = 0; i < BANDIT_KINDS * PUSHES; i++) {
+            const Bandit *man = &fixture->scene.sim.bandits.all[i % BANDIT_KINDS];
+            const BodyBuild build = bandit_build(man->kind);
+            const float ground_m = terrain_height(&fixture->scene.sim.terrain, 64, 64);
+            Skeleton body = man->body;
+            Fall fall;
+            fall_begin(&fall, &body, PUSH[i / BANDIT_KINDS], &build, (uint32_t)i);
+            float off_m = 0, low_m = 1, jump_m = 0, turned = 1;
+            float neck_low_m = 9, rises_m = 0;
+            for (int32_t step = 0; step < (int32_t)(LONG_S * 60); step++) {
+                fall_step(&fall, &body, ground_m, 1.0f / 60);
+                off_m = fmaxf(off_m, bone_off_m(&body, &build));
+                low_m = fminf(low_m, lowest_m(&body) - ground_m);
+                turned = fminf(turned, vec3_dot(body.pelvis.left, body.chest.left));
+                const float neck_m = step > 20 ? body.joint[JOINT_NECK].z : 9;
+                neck_low_m = fminf(neck_low_m, neck_m);
+                rises_m = fmaxf(rises_m, neck_m < 9 ? neck_m - neck_low_m : 0);
+                for (int32_t k = 0; k < JOINT_COUNT; k++) {
+                    jump_m = fmaxf(jump_m, vec3_len(vec3_sub(body.joint[k], body.prev[k])));
+                }
+            }
+            CHECK(fall.rests);
+            CHECK(fall.age_s < 0.95f * LONG_S); /* still, not stopped */
+            CHECK(memcmp(body.joint, body.prev, sizeof body.joint) == 0);
+            CHECK(off_m < 0.0005f);
+            CHECK(low_m > -0.02f);
+            CHECK(rises_m < 0.15f); /* he does not get up again */
+            CHECK(turned > -0.2f);  /* the hips against the breast: about 100 degrees */
+            CHECK(jump_m < 0.22f);  /* 13 m/s: no limb flies off */
+            CHECK(body.joint[JOINT_PELVIS].z - ground_m < 0.30f);
+            CHECK(body.joint[JOINT_HEAD].z - ground_m < 0.45f);
+        }
+    }
+}
+
+TEST_F(Men, a_fall_is_the_same_at_60_and_at_960_steps_a_second) {
+    take_pose(fixture, 1);
+    const Bandit *man = &fixture->scene.sim.bandits.all[BANDIT_HEAVY];
+    const BodyBuild build = bandit_build(man->kind);
+    Skeleton slow = man->body, fast = man->body;
+    Fall a, b;
+    fall_begin(&a, &slow, PUSH[1], &build, 4);
+    fall_begin(&b, &fast, PUSH[1], &build, 4);
+    float apart_m = 0;
+    for (int32_t step = 0; step < 180; step++) {
+        fall_step(&a, &slow, 0, 1.0f / 60);
+        for (int32_t i = 0; i < 16; i++) {
+            fall_step(&b, &fast, 0, 1.0f / 960);
+        }
+        for (int32_t k = 0; k < JOINT_COUNT; k++) {
+            apart_m = fmaxf(apart_m, vec3_len(vec3_sub(slow.joint[k], fast.joint[k])));
+        }
+    }
+    CHECK(apart_m < 0.03f); /* at most one small step apart */
+}
+
+TEST_F(Men, his_hips_go_down_before_his_head_and_three_men_fall_differently) {
+    Vec3 head[BANDIT_KINDS];
+    take_pose(fixture, 0);
+    for (int32_t i = 0; i < BANDIT_KINDS; i++) {
+        const Bandit *man = &fixture->scene.sim.bandits.all[BANDIT_THROWER];
+        const BodyBuild build = bandit_build(man->kind);
+        Skeleton body = man->body;
+        Fall fall;
+        fall_begin(&fall, &body, (Vec3){ 0, 0, 0 }, &build, (uint32_t)i);
+        for (int32_t step = 0; step < 24; step++) {
+            fall_step(&fall, &body, 0, 1.0f / 60);
+        }
+        const Vec3 *now = body.joint, *then = man->body.joint;
+        const float hips_m = then[JOINT_PELVIS].z - now[JOINT_PELVIS].z;
+        CHECK(hips_m > 0.10f);
+        const Vec3 trunk = vec3_sub(now[JOINT_NECK], now[JOINT_PELVIS]);
+        CHECK(trunk.z > 0.6f * vec3_len(trunk)); /* the knees gave, the back is still up */
+        for (int32_t step = 0; step < 300; step++) {
+            fall_step(&fall, &body, 0, 1.0f / 60);
+        }
+        head[i] = body.joint[JOINT_HEAD];
+    }
+    CHECK(vec3_len(vec3_sub(head[0], head[1])) > 0.15f);
+    CHECK(vec3_len(vec3_sub(head[1], head[2])) > 0.15f);
+    CHECK(vec3_len(vec3_sub(head[0], head[2])) > 0.15f);
+}
+
+static bool men_setup(Men *fixture) {
+    const SceneConfig config = { scene_find("bandits"), { .seed = 7 }, VIEW_TOPDOWN, 16 };
+    return scene_init(&fixture->scene, &config);
+}
+
+static void men_teardown(Men *fixture) {
+    scene_shutdown(&fixture->scene);
+}
+
+/* 0: as the scene begins, then by its keys */
+static void take_pose(Men *men, int32_t pose) {
+    if (pose > 0) {
+        men->scene.def->on_key(&men->scene.sim, pose - 1);
+    }
+}
+
+static float bone_off_m(const Skeleton *s, const BodyBuild *b) {
+    const struct {
+        Joint a, b;
+        float long_m;
+    } BONE[] = { { JOINT_SHOULDER, JOINT_ELBOW, b->upper_arm_m },
+                 { JOINT_ELBOW, JOINT_WRIST, b->forearm_m },
+                 { JOINT_HIP, JOINT_KNEE, b->thigh_m },
+                 { JOINT_KNEE, JOINT_ANKLE, b->shank_m } };
+    float off_m = 0;
+    for (int32_t i = 0; i < 8; i++) {
+        const Vec3 way = vec3_sub(s->joint[BONE[i / 2].a + i % 2], s->joint[BONE[i / 2].b + i % 2]);
+        off_m = fmaxf(off_m, fabsf(vec3_len(way) - BONE[i / 2].long_m));
+    }
+    return off_m;
+}
+
+static float lowest_m(const Skeleton *s) {
+    float low_m = s->joint[0].z;
+    for (int32_t i = 0; i < JOINT_COUNT; i++) {
+        low_m = fminf(low_m, s->joint[i].z);
+    }
+    return low_m;
+}
