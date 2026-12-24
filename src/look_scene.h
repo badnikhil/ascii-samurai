@@ -14,6 +14,7 @@
 #include "look_blow.h"
 #include "look_clouds.h"
 #include "look_bamboo.h"
+#include "hero_shown.h"
 #include "look_set.h"
 #include "look_tricks.h"
 #include "mat4.h"
@@ -113,6 +114,7 @@ typedef struct LookScene {
     LookLight light;
     SolidMesh hero, things;
     LookBamboo bamboo;
+    HeroShown shown;
     LookSet set; /* mesh: owned. Built once, when `dressed_by` changes */
     void (*dressed_by)(LookSet *set);
     VillageLook village; /* owned */
