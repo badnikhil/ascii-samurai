@@ -99,6 +99,9 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     if (!grass_init(&sim->grass, &sim->ground, rng_stream_seed(config->seed, RNG_STREAM_GRASS))) {
         goto fail;
     }
+    if (!trees_init(&sim->trees, TREES_DEFAULT_CAPACITY)) {
+        goto fail;
+    }
     /*  9 precipitation */
     /* 10 water */
     /* 11 ground */
@@ -122,6 +125,7 @@ void sim_shutdown(Sim *sim) {
     /* 10 water */
     /*  9 precipitation */
     /*  8 vegetation */
+    trees_shutdown(&sim->trees);
     grass_shutdown(&sim->grass);
     ground_shutdown(&sim->ground);
     /*  7 hero body */
@@ -209,6 +213,7 @@ void sim_step(Sim *sim, const Input *in) {
     grass_step_wind(&sim->grass, &sim->wind);
     grass_step(&sim->grass, SIM_DT_S);
     bodies_touch_grass(sim);
+    trees_step(&sim->trees, &sim->wind, activity_centre(sim), SIM_DT_S);
     /*  9 precipitation */
     /* 10 water */
     /* 11 ground */
@@ -261,6 +266,7 @@ uint32_t sim_hash(const Sim *sim) {
         /*  8 vegetation */
         ground_hash(&sim->ground),
         grass_hash(&sim->grass),
+        trees_hash(&sim->trees),
         /*  9 precipitation */
         /* 10 water */
         /* 11 ground */

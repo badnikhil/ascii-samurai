@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "glr_gl.h"
+#include "glr_trees.h"
 #include "hero_mesh.h"
 
 #define SHADER_CHARS 40000
@@ -69,14 +70,17 @@ typedef enum {
     PROGRAM_SEA,
     PROGRAM_GRASS,
     PROGRAM_SEEDS,
+    PROGRAM_TREE_BODY,
+    PROGRAM_TREE_SIGNS,
     PROGRAM_GLOW,
     PROGRAM_DEVELOP,
     PROGRAM_OVERLAY,
     PROGRAM_COUNT
 } ProgramId;
-static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh", "her_under", "her",    "things",
-                                                     "land", "sea",       "grass",  "seeds",
-                                                     "glow", "develop",   "overlay" };
+static const char *const PROGRAMS[PROGRAM_COUNT] = {
+    "mesh",  "her_under", "her",        "things", "land",    "sea",    "grass",
+    "seeds", "tree_body", "tree_signs", "glow",   "develop", "overlay"
+};
 
 typedef struct {
     int32_t samples;    /* per pixel */
@@ -167,7 +171,8 @@ bool glr_look_init(const GlrLookConfig *config) {
     glGenTextures(UNIT_COUNT, L.texture);
     textures_init();
     buffers_init();
-    if (!glyphs_init() || !targets_init() || !programs_init() || !glr_gl_ok("the 3D picture")) {
+    if (!glyphs_init() || !targets_init() || !programs_init() || !glr_trees_init() ||
+        !glr_gl_ok("the 3D picture")) {
         glr_look_shutdown();
         return false;
     }
@@ -213,6 +218,7 @@ void glr_look_shutdown(void) {
                             L.hero.letter_vao, L.things.mesh_vao, L.things.letter_vao,
                             L.set.mesh_vao,    L.set.letter_vao };
     glDeleteVertexArrays(sizeof vaos / sizeof vaos[0], vaos);
+    glr_trees_shutdown();
     free(L.hero.sent);
     free(L.things.sent);
     free(L.set.sent);
@@ -499,6 +505,7 @@ static void upload(const LookScene *look, const GlrLayer *text) {
                     text->grid->cells);
     upload_mesh(&L.hero, &look->hero);
     upload_mesh(&L.things, &look->things);
+    glr_trees_upload(&look->trees);
     if (L.set_from != look->dressed_by) {
         upload_mesh(&L.set, &look->set.mesh);
         L.set_from = look->dressed_by;
@@ -658,6 +665,8 @@ static void draw_shadows(const LookScene *look) {
         glClear(GL_DEPTH_BUFFER_BIT);
         draw_land(look, pass);
         draw_bodies(look, pass);
+        use(PROGRAM_TREE_BODY, pass);
+        glr_trees_draw_shadows(L.program[PROGRAM_TREE_BODY], &look->trees);
     }
     glDisable(GL_POLYGON_OFFSET_FILL);
 }
@@ -669,6 +678,10 @@ static void draw_picture(const LookScene *look) {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     draw_her(look, PROGRAM_HER);
     draw_other_bodies(look, PASS_PICTURE);
+    use(PROGRAM_TREE_BODY, PASS_PICTURE);
+    glr_trees_draw_bodies(L.program[PROGRAM_TREE_BODY], &look->trees);
+    use(PROGRAM_TREE_SIGNS, PASS_PICTURE);
+    glr_trees_draw_signs(L.program[PROGRAM_TREE_SIGNS], &look->trees);
     draw_grass(look);
     if (!is_off(look, LOOK_OUTLINE)) {
         glEnable(GL_CULL_FACE);

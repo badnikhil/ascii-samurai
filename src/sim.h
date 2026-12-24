@@ -43,6 +43,7 @@
 /*  8 vegetation */
 #include "grass.h"
 #include "ground.h"
+#include "trees.h"
 /*  9 precipitation */
 /* 10 water */
 /* 11 ground */
@@ -116,6 +117,7 @@ typedef struct Sim {
     /*  8 vegetation */
     GroundGrid ground; /* the 0.25 m grid; ahead of the first system that keeps its fields on it */
     Grass grass;       /* bare until a scene sows it; a layer of the grid, for its trails */
+    Trees trees;       /* none until a scene plants them */
     /*  9 precipitation */
     /* 10 water */
     /* 11 ground */

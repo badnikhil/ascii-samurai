@@ -42,6 +42,7 @@ static void collect_her(LookScene *look, const LookFrom *from);
 static void collect_set(LookScene *look, const LookFrom *from);
 static void collect_things(LookScene *look, const LookFrom *from);
 static void collect_stones(LookScene *look, const LookFrom *from);
+static void collect_trees(LookScene *look, const LookFrom *from);
 static void add_shape(LookScene *look, const Shape *shape);
 static void add_wall(LookScene *look, const Shape *shape);
 static void add_ball(LookScene *look, Vec3 centre, float radius_m, uint8_t stuff);
@@ -62,7 +63,7 @@ bool look_scene_init(LookScene *look) {
     look->tiles = malloc(LOOK_TILES_MAX * sizeof *look->tiles);
     look->grass.near = malloc(NEAR_CELLS * sizeof *look->grass.near);
     look->grass.lean = malloc(NEAR_CELLS * sizeof *look->grass.lean);
-    if (!look->tiles || !look->grass.near || !look->grass.lean ||
+    if (!look->tiles || !look->grass.near || !look->grass.lean || !look_trees_init(&look->trees) ||
         !mesh_init(&look->hero, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
         !mesh_init(&look->things, THING_VERTICES, THING_INDICES, THING_LETTERS) ||
         !mesh_init(&look->set.mesh, THING_VERTICES, THING_INDICES, THING_LETTERS)) {
@@ -81,6 +82,7 @@ void look_scene_shutdown(LookScene *look) {
     free(look->grass.map);
     free(look->grass.near);
     free(look->grass.lean);
+    look_trees_shutdown(&look->trees);
     mesh_shutdown(&look->hero);
     mesh_shutdown(&look->things);
     mesh_shutdown(&look->set.mesh);
@@ -105,6 +107,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     collect_set(look, from);
     collect_things(look, from);
     collect_stones(look, from);
+    collect_trees(look, from);
     collect_grass(&look->grass, &sim->grass, from->alpha);
     collect_tiles(look);
     collect_wind(look, &sim->wind);
@@ -151,7 +154,7 @@ static void collect_things(LookScene *look, const LookFrom *from) {
     const Colliders *colliders = &from->sim->colliders;
     for (int32_t id = 0; id < colliders->id_end; id++) {
         const Collider *thing = colliders_get(colliders, id);
-        if (thing->alive &&
+        if (thing->alive && thing->is_prop && /* others are the body of something drawn elsewhere */
             vec2_len(vec2_sub(thing->shape.at, (Vec2){ look->her.x, look->her.y })) <
                 THING_REACH_M) {
             add_shape(look, &thing->shape);
@@ -167,6 +170,22 @@ static void collect_stones(LookScene *look, const LookFrom *from) {
         add_ball(look, at, STONE_RADIUS_M, THING_STONE);
         add_sphere(look, at, STONE_RADIUS_M);
     }
+}
+
+static void collect_trees(LookScene *look, const LookFrom *from) {
+    const Sim *sim = from->sim;
+    look_trees_collect(&look->trees, &(TreesSeen){
+                                         .trees = &sim->trees,
+                                         .camera = &look->camera,
+                                         .origin = look->origin,
+                                         .about = from->orbit->follow,
+                                         .to_light = look->light.to_light,
+                                         .wind_mps = sim->wind.mean_mps,
+                                         .aspect = look->aspect,
+                                         .alpha = from->alpha,
+                                         .time_s = look->time_s,
+                                         .day_of_year = sim->clock.day_of_year,
+                                     });
 }
 
 static void add_shape(LookScene *look, const Shape *shape) {

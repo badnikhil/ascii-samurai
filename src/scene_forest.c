@@ -1,0 +1,11 @@
+/* scene forest: the island again, with the places where its trees are to be judged. They are in
+ * the forest on the island of the default seed; another seed has something else there. */
+#include "scene_list.h"
+
+const SceneDef scene_forest = {
+    .name = "forest",
+    .summary = "the island: inside its thick forest, at the edge of it, by a single tree",
+    .ground = SIM_GROUND_ISLAND,
+    .setup = scene_island_setup,
+    .places = { { "inside", { 630, 502 } }, { "edge", { 600, 480 } }, { "meadow", { 560, 330 } } },
+};

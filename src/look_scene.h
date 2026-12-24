@@ -10,6 +10,7 @@
 #include "grass.h"
 #include "look_set.h"
 #include "look_tricks.h"
+#include "look_trees.h"
 #include "mat4.h"
 #include "orbit.h"
 #include "rgbf.h"
@@ -96,6 +97,7 @@ typedef struct LookScene {
     LookSet set; /* mesh: owned. Built once, when `dressed_by` changes */
     void (*dressed_by)(LookSet *set);
     const Terrain *terrain;
+    LookTrees trees;
     LookGrass grass;
     LookTile *tiles; /* owned */
     int32_t tile_count;
