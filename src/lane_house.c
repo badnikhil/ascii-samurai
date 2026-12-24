@@ -372,7 +372,7 @@ static void add_oil_lamp(LookSet *set, Vec3 foot) {
     set_box(set, vec3_add(foot, (Vec3){ -half - 0.04f, -half - 0.04f, 0 }),
             vec3_add(foot, (Vec3){ half + 0.04f, half + 0.04f, 0.045f }), &BOARD_EDGE, &BOARD_EDGE);
     set_lamp(set, vec3_add(foot, (Vec3){ 0, 0, 0.40f }), 0.75f);
-    look_lamps_is_flame(set);
+    look_lamps_is_in_room(set);
     look_lamps_own(set, mark, 0);
 }
 

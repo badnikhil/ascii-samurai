@@ -5,7 +5,7 @@ layout(std140) uniform Lamps {
     vec4 lamp_now[LAMPS_SHINING];          // the few that shine here: place from the origin; w: how strong, 0: none
     vec4 lamp_rest[LAMPS_SHINING];         // the same without wind and flicker
     vec4 lamp_inside[LAMPS_WITH_SHADOW];  // behind a door: the flame in the room; w: how much their shadows count
-    vec4 lamp_door[LAMPS_WITH_SHADOW];    // squares of its lattice, across and down; how near its shadows begin, 0: no door
+    vec4 lamp_door[LAMPS_WITH_SHADOW];    // squares of its lattice, across and down; how near its shadows begin, 0: no door; w: 1 of a lamp in a room
     vec4 lamp_across[LAMPS_WITH_SHADOW], lamp_up[LAMPS_WITH_SHADOW], lamp_ahead[LAMPS_WITH_SHADOW]; // seen from that flame
     vec4 lamp_halo[LAMPS_SHINING / 4];   // how much each lights the air in the light picture
     vec4 lamp_ground;                    // the land that uLampGround shows: its south-west corner, its side; w: how much light hangs in the air
@@ -106,7 +106,7 @@ vec2 lamp_sums(vec3 pos, vec3 normal, vec2 wrap) { // for two things that share 
                 vec3 in_ = lamp_inside[i].xyz - pos;
                 float deep2 = dot(in_, in_);
                 vec2 faces = max(mix(vec2(dot(normal, in_) / sqrt(deep2)), vec2(1.0), wrap), 0.0);
-                light = light * DOOR_GLOW + (max(faces.x, faces.y) > 0.0 && deep2 < LAMP_REACH_M * LAMP_REACH_M ? DOOR_THROUGH * faces * lamp_falls(deep2) * through_door(i, pos, off_m) : vec2(0.0));
+                light = light * DOOR_GLOW * smoothstep(-0.4, 0.4, on_door(i, pos).z) + (max(faces.x, faces.y) > 0.0 && deep2 < LAMP_REACH_M * LAMP_REACH_M ? DOOR_THROUGH * faces * lamp_falls(deep2) * through_door(i, pos, off_m) : vec2(0.0));
             } else if (max(light.x, light.y) > 0.0 && lamp_inside[i].w > 0.0) {
                 light *= lamp_free(i, off_m, lamp_now[i].xyz);
             }

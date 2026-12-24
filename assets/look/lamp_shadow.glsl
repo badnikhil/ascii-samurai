@@ -13,5 +13,10 @@ void main() {
     if (lets_light_through(stuff)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // or a lantern would shade all round it
 }
 #else
-void main() {}
+uniform float uThere; // below 1 it is a sieve with so much left, which the soft edges make into a paler shadow
+void main() {
+    ivec2 at = ivec2(gl_FragCoord.xy) & 3;
+    int odd = at.x ^ at.y, own = (odd & 1) << 3 | (at.y & 1) << 2 | (odd & 2) | at.y >> 1; // 0 to 15, neighbours far apart
+    if ((float(own) + 0.5) / 16.0 > uThere) discard;
+}
 #endif

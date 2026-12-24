@@ -29,6 +29,7 @@ vec3 lit_air() {
         float along = dot(to, way), far2 = dot(to, to) - along * along;
         if (far2 > AIR_REACH_M * AIR_REACH_M) continue;
         float far_m = sqrt(far2 + AIR_ROUND_M * AIR_ROUND_M), edge = 1.0 - far2 / (AIR_REACH_M * AIR_REACH_M);
+        if (i < LAMPS_WITH_SHADOW && lamp_door[i].w > 0.0) halo *= lamp_free(i, eye.xyz + way * min(along, deep_m - 0.05), lamp_now[i].xyz); // where the ray comes nearest to it
         float seen = (atan((deep_m - along) / far_m) + atan(along / far_m)) / far_m;
         sum += lamp_now[i].w * halo * seen * edge * edge * smoothstep(-0.8, -0.1, deep_m - along); // none in front of what hides it
     }

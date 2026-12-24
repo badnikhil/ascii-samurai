@@ -10,12 +10,13 @@
 #define BLOCK_BINDING 1
 #define HER_MIDDLE_M 0.9f
 #define HER_REACH_M 1.7f /* round her middle, with the sword held out */
-#define HER_SHADOW_M                                                                              \
-    5.0f               /* farther from a lamp hers is too faint; she has four times the triangles \
-                        * of the house */
-#define MOVED_M 4e-3f  /* a lantern that sways: the edge of a shadow is softer than that */
-#define LETTER_LAMPS 8 /* attribute of things.glsl */
-#define GROUND_M 32    /* a side of the ground whose light is worked out once, round her */
+#define HER_SHADOW_M                                                                \
+    5.0f /* farther from a lamp hers is too faint; she has four times the triangles \
+          * of the house */
+#define HER_FADES_M 1.0f /* and over so much of the way it grows pale */
+#define MOVED_M 4e-3f    /* a lantern that sways: the edge of a shadow is softer than that */
+#define LETTER_LAMPS 8   /* attribute of things.glsl */
+#define GROUND_M 32      /* a side of the ground whose light is worked out once, round her */
 #define GROUND_TEXELS (GROUND_M * 16)
 #define SQRT_2 1.41421356f
 #define SWINGS_M 0.6f /* no lantern gets farther from its place in a storm */
@@ -153,7 +154,8 @@ void glr_lamps_upload(const LookScene *look) {
         }
         if (i < LAMPS_WITH_SHADOW) {
             block.inside[i] = with_w(light->inside, light->shadow);
-            block.door[i] = (Vec4){ light->squares.x, light->squares.y, light->door_near_m, 0 };
+            block.door[i] =
+                (Vec4){ light->squares.x, light->squares.y, light->door_near_m, light->is_in_room };
             block.across[i] = light->to_door[0];
             block.up[i] = light->to_door[1];
             block.ahead[i] = light->to_door[2];
@@ -259,8 +261,10 @@ static void draw_light(const LookScene *look, int32_t i, GLuint program, const L
     glUniform1i(glGetUniformLocation(program, "uLight"), i);
     for (int32_t face = 0; face < (is_door ? 1 : FACES); face++) {
         const Vec3 from = is_door ? light->inside : light->at;
-        const bool is_near = look->has_her && vec3_len(vec3_sub(her_middle, from)) < HER_SHADOW_M;
-        const bool sees_her = is_near && (is_door || face_sees_her(light, face, her_middle));
+        const float there =
+            clampf((HER_SHADOW_M - vec3_len(vec3_sub(her_middle, from))) / HER_FADES_M, 0, 1);
+        const bool sees_her =
+            look->has_her && there > 0 && (is_door || face_sees_her(light, face, her_middle));
         if (!is_new && !sees_her && !drawn->has_her[face]) {
             continue;
         }
@@ -269,12 +273,14 @@ static void draw_light(const LookScene *look, int32_t i, GLuint program, const L
                                   i * FACES + face);
         glClear(GL_DEPTH_BUFFER_BIT);
         glUniform1i(glGetUniformLocation(program, "uFace"), is_door ? -1 : face);
+        glUniform1f(glGetUniformLocation(program, "uThere"), 1);
         place_mesh(program, set);
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, L.lists[i]); /* the vertex array keeps this one */
         glDrawElements(GL_TRIANGLES, drawn->first[face + 1] - drawn->first[face], GL_UNSIGNED_INT,
                        (const void *)((size_t)drawn->first[face] * sizeof *L.list));
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, set->indices);
         if (sees_her) {
+            glUniform1f(glGetUniformLocation(program, "uThere"), there);
             place_mesh(program, her);
             glDrawElements(GL_TRIANGLES, her->mesh->index_count, GL_UNSIGNED_INT, NULL);
         }

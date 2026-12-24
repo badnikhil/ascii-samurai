@@ -22,6 +22,7 @@ LampMark look_lamps_mark(const LookSet *set);
  * lamp is out. The lamps of a house share its number. */
 void look_lamps_own(LookSet *set, LampMark since, uint8_t house);
 void look_lamps_is_flame(LookSet *set);
+void look_lamps_is_in_room(LookSet *set); /* a flame with walls round it */
 void look_lamps_hangs(LookSet *set, float cord_m);
 typedef struct {
     Vec3 left_up, right_up, left_low; /* its paper, seen from outside */
@@ -41,6 +42,7 @@ typedef struct {
     Vec4 to_door[3]; /* a place, from the origin, as (across, up, ahead) seen from that flame: */
     float door_near_m; /* the paper is -ahead .. ahead both ways and so far ahead; 0: no door */
     Vec2 squares;
+    bool is_in_room; /* walls stop its light in the air too */
 } LampLight;
 
 typedef struct {
