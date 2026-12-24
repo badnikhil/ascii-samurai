@@ -77,7 +77,7 @@ vec3 boulder_over(vec3 under, vec2 place, vec4 stone, float net_m, vec3 light, f
     if (stone.x < 0.0) return under;
     float round_ = 1.0 - smoothstep(0.0, 0.55, stone.x), facing = 1.0 + 0.65 * round_ * dot(out_, way);
     vec3 paint = mix(vec3(0.25, 0.255, 0.275), vec3(0.29, 0.25, 0.20), step(0.6, stone.y)) * (0.65 + 0.7 * fract(stone.y * 13.0)) * damp;
-    float moss = smoothstep(0.52, 0.66, grain(place, 4.0).r + 0.12 * stone.x) * step(0.45, fract(stone.y * 31.0));
+    float moss = smoothstep(0.52, 0.66, rough_at(place, 4.0) + 0.12 * stone.x) * step(0.45, fract(stone.y * 31.0));
     paint = mix(paint, vec3(0.13, 0.19, 0.055), 0.7 * moss);
     vec2 worn = signs_on(place, px_m, vec2(0.058, 0.074), vec2(0.86, -0.50), 2.2, 0.78, 14u, FOUR(32, 40, 6, 24)); // @ H & 8
     float edge_m = stone.x * net_m * 0.33;
@@ -88,7 +88,7 @@ vec3 boulder_over(vec3 under, vec2 place, vec4 stone, float net_m, vec3 light, f
 }
 // Which way the ripples of the sand run, and where in a ripple a place is
 float ripple_at(vec2 place) {
-    vec2 bent = vec2(grain(place, 21.0).r, grain(place + 7.0, 34.0).r) - 0.5;
+    vec2 bent = vec2(rough_at(place, 21.0), rough_at(place + 7.0, 34.0)) - 0.5;
     return dot(place, vec2(0.42, 0.91)) * 19.0 + bent.x * 15.0 + bent.y * 34.0;
 }
 const float ROCK_M = 1.9;
@@ -97,10 +97,10 @@ vec2 rock_beds(vec2 place) { // the blocks lie longer than they are deep
 }
 // The small shape of the ground. x: how high, metres; y: how bright by itself, about 1
 vec2 shape_of(int kind, vec2 place, float trodden) {
-    float broad = grain(place, 63.0).r, rough = grain(place, 9.0).r, fine = grain(place, 2.6).r;
+    float broad = rough_at(place, 63.0), rough = rough_at(place, 9.0), fine = rough_at(place, 2.6);
     float tone = 0.45 + 1.1 * broad, high = 0.05 * rough + 0.02 * fine;
     if (kind == SAND || kind == WET_SAND) {
-        float phase = ripple_at(place), whole = smoothstep(0.30, 0.62, grain(place + 31.0, 27.0).r);
+        float phase = ripple_at(place), whole = smoothstep(0.30, 0.62, rough_at(place + 31.0, 27.0));
         high = 0.09 * rough + (0.034 * sin(phase) + 0.009 * sin(2.0 * phase + 1.0)) * whole;
         tone = 0.72 + 0.4 * broad + 0.24 * whole * sin(phase + 0.8) + 0.25 * (fine - 0.5);
         if (kind == WET_SAND) { high *= 0.35; tone = 0.7 + 0.5 * rough; }
@@ -108,7 +108,7 @@ vec2 shape_of(int kind, vec2 place, float trodden) {
         vec2 warped = rock_beds(place);
         vec3 block = stones(warped, ROCK_M, 1.0, 0.16), part = stones(warped + 5.0, 0.70, 1.0, 0.13);
         vec3 mass = stones(warped + 9.0, 5.2, 1.0, 0.10);
-        float open_ = smoothstep(0.36, 0.60, grain(place + 17.0, 23.0).r); // elsewhere the blocks have grown together
+        float open_ = smoothstep(0.36, 0.60, rough_at(place + 17.0, 23.0)); // elsewhere the blocks have grown together
         float crack = mix(1.0, smoothstep(0.015, 0.08, block.z), open_) * mix(1.0, smoothstep(0.01, 0.06, part.z), 0.6 * (1.0 - open_));
         crack *= smoothstep(0.010, 0.045, mass.z);
         // ledges: it breaks off in steps, each with a bright lip over a dark foot
@@ -123,7 +123,7 @@ vec2 shape_of(int kind, vec2 place, float trodden) {
         tone = (0.25 + 0.55 * small.y) * smoothstep(0.10, 0.6, small.x) * (0.7 + 0.6 * broad);
     } else if (kind == TRODDEN) {
         float middle = smoothstep(0.55, 0.95, trodden);
-        float rut = exp(-pow((trodden - 0.76 - 0.06 * (grain(place, 5.0).r - 0.5)) / 0.05, 2.0)) * smoothstep(0.25, 0.5, grain(place, 24.0).r);
+        float rut = exp(-pow((trodden - 0.76 - 0.06 * (rough_at(place, 5.0) - 0.5)) / 0.05, 2.0)) * smoothstep(0.25, 0.5, rough_at(place, 24.0));
         // where all walk, as on a village square, carts have left their wheels' two tracks
         float across = dot(place, vec2(0.34, 0.94)) + 1.6 * sin(0.11 * dot(place, vec2(0.94, -0.34))) + 0.25 * (rough - 0.5), wheel = abs(abs(mod(across, 6.5) - 3.25) - 0.62);
         rut = max(rut, smoothstep(0.17, 0.07, wheel) * smoothstep(0.60, 0.80, trodden));
@@ -153,7 +153,7 @@ vec3 lit_ground(vec2 xy, vec2 place, int kind, float trodden, float wet, float n
     float hollow = clamp(1.0 - 3.0 * vHollow, 0.55, 1.25);
     vec4 tuft = textureLod(uTuftMap, (xy + (grain(place, 7.0).rg - 0.5) * 2.2 + (grain(place, 1.3).rg - 0.5) * 0.8 - map.xy) / map.zw, 0.0);
     vec3 tint = TINT[kind];
-    float moss = kind == ROCK ? smoothstep(0.60, 0.74, grain(place, 14.0).r) * smoothstep(0.65, 0.9, normal.z) : 0.0;
+    float moss = kind == ROCK ? smoothstep(0.60, 0.74, rough_at(place, 14.0)) * smoothstep(0.65, 0.9, normal.z) : 0.0;
     tint = mix(tint, vec3(0.105, 0.150, 0.045), 0.8 * moss);
     if (kind != ROCK) tint = mix(tint, vec3(0.085, 0.105, 0.040), 0.75 * smoothstep(0.10, 0.6, tuft.r)); // under the grass
     vec3 stage = less_orange(stage_with(not_shaded, vPos, normal)) * mix(0.45, 1.0, air.z > 0.0 ? vShade : stand_shade(xy, 0.0));
@@ -197,13 +197,13 @@ int kind_at(vec2 xy, vec2 place, vec4 water, float z) {
     if (kind == TRODDEN) kind = EARTH;
     if (water.x > -0.22 - 0.25 * broad.r) return PEBBLES; // the bank
     float above = z - origin.w; // the sea washes the sand in a bent line
-    if (kind == SAND || kind == WET_SAND) kind = above < 0.30 + 0.10 * (grain(place, 17.0).r - 0.5) + 0.07 * (grain(place, 0.8).g - 0.5) ? WET_SAND : SAND;
+    if (kind == SAND || kind == WET_SAND) kind = above < 0.30 + 0.10 * (rough_at(place, 17.0) - 0.5) + 0.07 * (grain(place, 0.8).g - 0.5) ? WET_SAND : SAND;
     return kind;
 }
 // what the sea has left on the sand: shells everywhere, more in a line as high as the last flood
 vec3 washed_up(vec2 xy, vec2 place, float px_m, int kind, vec3 seen, vec3 light) {
     float above = height_at(xy) - origin.w;
-    float line = exp(-pow((above - 0.42 - 0.12 * (grain(place, 19.0).r - 0.5)) / 0.018, 2.0)) * smoothstep(0.42, 0.62, grain(place, 8.0).r);
+    float line = exp(-pow((above - 0.42 - 0.12 * (rough_at(place, 19.0) - 0.5)) / 0.018, 2.0)) * smoothstep(0.42, 0.62, rough_at(place, 8.0));
     vec2 shell = signs_on(place + 0.9, px_m, vec2(0.050, 0.060), vec2(1.0, 0.0), 6.28, 0.005 + 0.05 * line, 22u, FOUR(8, 67, 32, 10));
     return mix(seen, vec3(0.62, 0.55, 0.47) * light, shell.x);
 }
@@ -229,7 +229,7 @@ float threads(vec2 place, vec2 way, float speed, float px_m) {
     return sum;
 }
 float swell(vec2 at, float t) { // 0..1, slow: as on the pond of the lane, and breaths of wind that wander over it
-    float air_ = grain(at * vec2(0.7, 1.0) + vec2(-0.20, 0.13) * t, 57.0).r - 0.5, airs = grain(at + vec2(-0.31, 0.10) * t, 23.0).r - 0.5;
+    float air_ = rough_at(at * vec2(0.7, 1.0) + vec2(-0.20, 0.13) * t, 57.0) - 0.5, airs = rough_at(at + vec2(-0.31, 0.10) * t, 23.0) - 0.5;
     at += 0.9 * vec2(airs, air_);
     return 0.51 + 0.75 * air_ + 0.35 * airs + 0.16 * sin(dot(at, vec2(2.1, 3.7)) - t * 0.9) + 0.12 * sin(dot(at, vec2(-3.3, 5.1)) - t * 1.3) + 0.07 * sin(dot(at, vec2(6.7, 2.3)) - t * 1.7);
 }
@@ -337,7 +337,7 @@ vec3 water_over(vec4 water, vec2 top, vec4 stone, float not_shaded, vec3 bed, fl
     vec2 side = vec2(-way.y, way.x), from_her = top - her.xy;
     float collar = smoothstep(-0.30, -0.06, stone.x), tail = 0.0;
     collar = max(collar, smoothstep(0.52, 0.40, length(from_her)) * step(0.05, deep)); // and round her knees
-    float drawn = threads(place, way, speed, px_m), line = drawn + 0.05 * (grain(place, 33.0).r - 0.5);
+    float drawn = threads(place, way, speed, px_m), line = drawn + 0.05 * (rough_at(place, 33.0) - 0.5);
     if (line > 0.490 && line < 0.590) { // elsewhere a wake changes nothing
         for (int i = 1; i < 8; i += 2) { // behind it the water runs apart
             float far = 0.17 * float(i);
@@ -347,10 +347,10 @@ vec3 water_over(vec4 water, vec2 top, vec4 stone, float not_shaded, vec3 bed, fl
         tail *= smoothstep(0.05, 0.3, speed);
     }
     float bright = smoothstep(0.525, 0.590, line + 0.035 * tail), foam = smoothstep(0.50, 0.56, drawn + 0.05 * (collar - 0.6));
-    float edge = deep > 0.045 ? 0.0 : 0.7 * smoothstep(0.045, 0.01, deep) * smoothstep(0.52, 0.66, grain(place - way * screen.w * 0.2, 3.0).r + 0.12);
+    float edge = deep > 0.045 ? 0.0 : 0.7 * smoothstep(0.045, 0.01, deep) * smoothstep(0.52, 0.66, rough_at(place - way * screen.w * 0.2, 3.0) + 0.12);
     foam = max(foam * collar, 0.6 * edge);
     // where it runs into the sea: the colour of that comes in, and a thin line of waves breaks against it
-    float over_sea = vPos.z + deep - sea_ends(top, deep), met = smoothstep(0.22, 0.02, over_sea);
+    float over_sea = vPos.z + deep - sea_ends(top, deep, vPos.z + deep), met = smoothstep(0.22, 0.02, over_sea);
     foam = max(foam, foam_at_mouth(place, over_sea));
     // as the pond of the lane: an even dark body, the sky in it, the green of the water over both
     vec3 heaven = sky_colour(normalize(vec3(way_in.xy, -way_in.z)));
@@ -378,22 +378,24 @@ void main() {
     vec2 xy = vPos.xy, place = to_world(xy);
     vec3 way_in = vPos - eye.xyz;
     float far = length(way_in), px_m = far / screen.z;
+    seen_from_m = max(far, fwd.w);
     vec4 water = water_at(xy);
     float z = height_at(xy);
     // The pond is level, whatever its bed is like; and the rings of the land dip a little where they meet.
     bool is_pond = length(water.yz) < STILL_MPS && abs(fresh.z - z - water.x) < 0.3;
-    float ends = sea_ends(xy, water.x);
+    float ends = sea_ends(xy, water.x, z + water.x);
     if (z < origin.w && z + water.x < ends) { // a bed under the sea, but at a mouth the eye may meet the river over it first
         vec2 top = xy + way_in.xy / way_in.z * (origin.w - z);
         vec4 there = water_at(top);
         float level = height_at(top) + max(there.x, 0.0);
-        if (there.x > 0.0 && level > sea_ends(top, there.x)) {
+        float ends_there = sea_ends(top, there.x, level);
+        if (there.x > 0.0 && level > ends_there) {
             water = vec4(level - z, there.yzw);
-            ends = sea_ends(top, there.x);
+            ends = ends_there;
         }
     }
     float over_sea = z + water.x - ends;
-    if (water.x > -0.6) water.x += 0.16 * (grain(place, 4.6).r - 0.5) + 0.05 * (grain(place, 1.1).r - 0.5); // no bank is straight
+    if (water.x > -0.6) water.x += 0.16 * (rough_at(place, 4.6) - 0.5) + 0.05 * (rough_at(place, 1.1) - 0.5); // no bank is straight
     if (over_sea > 0.0) water.x = max(water.x, ends + 0.005 - z); // there sea.glsl leaves the bed to the river
     bool is_wet = water.x > 0.0 && z + water.x > ends;
     if (is_wet && is_pond) water.x = max(fresh.z - vPos.z, 0.01);
@@ -436,7 +438,7 @@ void main() {
         if (water.w > 0.05) { // a brook: threads of water between the stones
             vec3 light_here = stage_with(not_shaded, vPos, up) * mix(MOON_GAIN, 1.0, lit_rgb.w);
             float drawn = threads(place, water.yz / max(length(water.yz), 0.05), length(water.yz), px_m);
-            float in_it = smoothstep(0.16, 0.42, water.w + 0.25 * (grain(place, 5.0).r - 0.5));
+            float in_it = smoothstep(0.16, 0.42, water.w + 0.25 * (rough_at(place, 5.0) - 0.5));
             vec2 mark = signs_on(place, px_m, vec2(0.085, 0.068), water.yz / max(length(water.yz), 0.05), 0.3, 0.95, 33u, FOUR(94, 29, 13, 94));
             seen = mix(seen, (vec3(0.02, 0.05, 0.065) + vec3(0.22, 0.32, 0.38) * smoothstep(0.50, 0.58, drawn)) * light_here * mark.x, in_it);
         }
