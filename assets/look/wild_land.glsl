@@ -10,7 +10,7 @@ void main() {
 in vec3 vPos;
 out vec4 outColour;
 const float DAY_GAIN = 0.62; // she leads
-const float MOON_GAIN = 3.4; // the moon must still draw the shape of the land
+const float MOON_GAIN = 4.2; // the moon must still draw the shape of the land
 // as in ground_material.h
 const int EARTH = 0, SAND = 1, WET_SAND = 2, ROCK = 3, PEBBLES = 4, LITTER = 5, SHEATHS = 6, MUD = 7, TRODDEN = 8;
 // The signs of each: close ones that shut the surface, and larger ones strewn over them. code - 32
@@ -18,10 +18,10 @@ const ivec4 CLOSE[9] = ivec4[](
     ivec4(5, 3, 10, 6), ivec4(5, 26, 10, 27), ivec4(94, 29, 5, 13), ivec4(3, 5, 29, 15), ivec4(6, 16, 5, 32),
     ivec4(6, 5, 10, 94), ivec4(15, 29, 60, 5), ivec4(94, 29, 5, 63), ivec4(5, 3, 6, 10));
 const ivec4 STREWN[9] = ivec4[](
-    ivec4(12, 27, 2, 94), ivec4(14, 94, 13, 7), ivec4(94, 13, 63, 94), ivec4(15, 60, 13, 63), ivec4(79, 16, 8, 67),
+    ivec4(12, 27, 2, 94), ivec4(14, 94, 13, 7), ivec4(94, 13, 63, 94), ivec4(3, 5, 26, 6), ivec4(79, 16, 8, 67),
     ivec4(12, 8, 94, 9), ivec4(15, 60, 8, 13), ivec4(94, 63, 8, 13), ivec4(12, 14, 94, 26));
 const vec3 TINT[9] = vec3[](
-    vec3(0.150, 0.100, 0.062), vec3(0.520, 0.390, 0.235), vec3(0.170, 0.142, 0.115), vec3(0.270, 0.270, 0.290),
+    vec3(0.150, 0.100, 0.062), vec3(0.520, 0.390, 0.235), vec3(0.330, 0.255, 0.170), vec3(0.270, 0.270, 0.290),
     vec3(0.230, 0.225, 0.215), vec3(0.200, 0.092, 0.040), vec3(0.300, 0.240, 0.120), vec3(0.085, 0.078, 0.050),
     vec3(0.390, 0.268, 0.165));
 
@@ -135,6 +135,8 @@ vec3 lit_ground(vec2 xy, vec2 place, int kind, float trodden, float wet) {
     float z = height_at(xy), hollow = clamp(1.0 - 1.3 * (around - z), 0.55, 1.25);
     vec4 tuft = textureLod(uTuftMap, (xy + (grain(place, 7.0).rg - 0.5) * 2.2 + (grain(place, 1.3).rg - 0.5) * 0.8 - map.xy) / map.zw, 0.0);
     vec3 tint = TINT[kind];
+    float moss = kind == ROCK ? smoothstep(0.60, 0.74, grain(place, 14.0).r) * smoothstep(0.65, 0.9, normal.z) : 0.0;
+    tint = mix(tint, vec3(0.105, 0.150, 0.045), 0.8 * moss);
     if (kind != ROCK) tint = mix(tint, vec3(0.085, 0.105, 0.040), 0.75 * smoothstep(0.10, 0.6, tuft.r)); // under the grass
     vec3 stage = stage_of(vec3(xy, z), normal) * mix(0.45, 1.0, stand_shade(xy, 0.0));
     float slant = clamp(1.0 - 0.95 * rise, 0.18, 1.9);
@@ -171,7 +173,7 @@ int kind_at(vec2 xy, vec2 place, vec4 water) {
     if (kind == TRODDEN) kind = EARTH;
     if (water.x > -0.22 - 0.25 * (grain(place, 5.0).r - 0.5)) return PEBBLES; // the bank
     float above = height_at(xy) - origin.w; // the sea washes the sand in a bent line
-    if (kind == SAND || kind == WET_SAND) kind = above < 0.26 + 0.18 * (grain(place, 17.0).r - 0.5) ? WET_SAND : SAND;
+    if (kind == SAND || kind == WET_SAND) kind = above < 0.30 + 0.10 * (grain(place, 17.0).r - 0.5) + 0.07 * (grain(place, 0.8).g - 0.5) ? WET_SAND : SAND;
     return kind;
 }
 // what the sea has left on the sand: shells everywhere, weed in a line as high as the last flood
@@ -180,7 +182,7 @@ vec3 washed_up(vec2 xy, vec2 place, float px_m, int kind, vec3 seen, vec3 light)
     float above = height_at(xy) - origin.w;
     float line = exp(-pow((above - 0.42 - 0.12 * (grain(place, 19.0).r - 0.5)) / 0.018, 2.0)) * smoothstep(0.42, 0.62, grain(place, 8.0).r);
     vec2 weed = signs_on(place + 0.2, px_m, vec2(0.09, 0.12), vec2(0.91, -0.42), 4.0, 0.7 * line, 21u, ivec4(94, 91, 6, 93));
-    vec2 shell = signs_on(place + 0.9, px_m, vec2(0.080, 0.095), vec2(1.0, 0.0), 6.28, 0.010 + 0.07 * line, 22u, ivec4(8, 67, 32, 10));
+    vec2 shell = signs_on(place + 0.9, px_m, vec2(0.050, 0.060), vec2(1.0, 0.0), 6.28, 0.005 + 0.05 * line, 22u, ivec4(8, 67, 32, 10));
     seen = mix(seen, vec3(0.060, 0.062, 0.024) * light, weed.x);
     return mix(seen, vec3(0.62, 0.55, 0.47) * light, shell.x);
 }
@@ -208,14 +210,20 @@ vec3 water_over(vec4 water, vec2 bed_place, vec3 bed, float px_m, vec3 way_in) {
     vec2 way = speed > 0.02 ? water.yz / speed : vec2(0.91, -0.42);
     vec3 light = stage_of(vec3(top, vPos.z + deep), vec3(0.0, 0.0, 1.0)) * mix(MOON_GAIN, 1.0, lit_rgb.w);
     // stones that stand out of it, and what the water does below them
-    float white = smoothstep(-0.26, -0.05, river_stone(place).x);
-    for (int i = 1; i < 9; i++) white = max(white, smoothstep(-0.12, 0.35, river_stone(place - way * 0.14 * float(i)).x) * (1.0 - 0.12 * float(i)));
-    white *= smoothstep(0.05, 0.3, speed);
+    vec2 side = vec2(-way.y, way.x), from_her = top - her.xy;
+    float collar = smoothstep(-0.30, -0.06, river_stone(place).x), tail = 0.0;
+    collar = max(collar, smoothstep(0.52, 0.40, length(from_her)) * step(0.05, deep)); // and round her knees
+    for (int i = 1; i < 8; i++) { // behind it the water runs apart
+        float far = 0.17 * float(i);
+        float edges = max(river_stone(place - way * far + side * far * 0.32).x, river_stone(place - way * far - side * far * 0.32).x);
+        tail = max(tail, smoothstep(-0.20, 0.15, edges) * (1.0 - 0.13 * float(i)));
+    }
+    tail *= smoothstep(0.05, 0.3, speed);
     float drawn = speed > 0.05 ? threads(place, way, speed) : 0.5 + 0.12 * sin(dot(place, vec2(0.42, 0.91)) * 5.0 + 6.0 * grain(place + screen.w * 0.05, 17.0).r);
     float calm = grain(place - way * speed * 0.0, 33.0).r;
-    float bright = smoothstep(0.525, 0.590, drawn + 0.05 * (calm - 0.5)), foam = smoothstep(0.535, 0.57, drawn + 0.05 * white);
+    float bright = smoothstep(0.525, 0.590, drawn + 0.05 * (calm - 0.5) + 0.035 * tail), foam = smoothstep(0.50, 0.56, drawn + 0.05 * (collar - 0.6));
     float edge = 0.7 * smoothstep(0.045, 0.01, deep) * smoothstep(0.52, 0.66, grain(place - way * screen.w * 0.2, 3.0).r + 0.12);
-    foam = max(foam * smoothstep(0.1, 0.5, white), 0.8 * edge);
+    foam = max(foam * collar, 0.6 * edge);
     // as the pond of the lane: an even dark body, the sky in it, the green of the water over both
     vec3 heaven = sky_colour(normalize(vec3(way_in.xy, -way_in.z)));
     heaven = mix(heaven / max(luminance(heaven), 1e-3), mix(vec3(0.55, 1.02, 1.12), vec3(0.62, 1.12, 0.98), direct.w), 0.70) * mix(0.030, 0.060, direct.w);
@@ -227,7 +235,7 @@ vec3 water_over(vec4 water, vec2 bed_place, vec3 bed, float px_m, vec3 way_in) {
     float coarse = max(px_m / 0.0098, 1.0);
     vec2 mark = signs_on(place, px_m, vec2(0.082, 0.062) * coarse, way, 0.30, 0.92, 32u, ivec4(94, 29, 13, 94));
     vec3 body = mix(dark, bed * 0.30, exp(-5.5 * deep)) + colour * 0.16 * max(bright, foam);
-    if (deep > 0.05 && mark.x < 0.25 && max(bright, foam) < 0.3 && is_her_picture(top)) gl_FragDepth = 1.0; // she is drawn there later, upside down
+    if (speed < 0.10 && deep > 0.05 && mark.x < 0.25 && max(bright, foam) < 0.3 && is_her_picture(top)) gl_FragDepth = 1.0; // she is drawn there later, upside down
     return mix(body, colour * (0.70 + 0.6 * mark.y), mark.x);
 }
 
@@ -237,9 +245,10 @@ void main() {
     vec3 way_in = vPos - eye.xyz;
     float far = length(way_in), px_m = far / screen.z;
     vec4 water = water_at(xy);
+    if (water.x > -0.6) water.x += 0.16 * (grain(place, 4.6).r - 0.5) + 0.05 * (grain(place, 1.1).r - 0.5); // no bank is straight
     bool is_wet = water.x > 0.0 && height_at(xy) + water.x > origin.w + 0.02;
     int kind = kind_at(xy, place, water);
-    float wet = max(smoothstep(-0.14, -0.02, water.x), kind == WET_SAND ? 0.55 : 0.0);
+    float wet = max(smoothstep(-0.14, -0.02, water.x), kind == WET_SAND ? mix(0.35, 0.85, smoothstep(0.34, 0.06, height_at(xy) - origin.w)) : 0.0);
     vec3 seen = lit_ground(xy, place, kind, -water.w, wet);
     if (kind == WET_SAND) seen += 0.10 * sky_colour(normalize(vec3(way_in.xy, -way_in.z))) * smoothstep(0.30, 0.02, height_at(xy) - origin.w);
     if (is_wet) {
