@@ -137,8 +137,8 @@ static void hold_arm_off_sword(BodyPose *pose, const KatanaPlace *katana, float 
     for (int32_t i = 0; i <= ARM_LOOKS; i++) {
         const Vec3 at = vec3_lerp(elbow, hand, (float)i / ARM_LOOKS), arm = vec3_sub(at, shoulder);
         const float down_m = fmaxf(-vec3_dot(arm, hips->up), ARM_LEAST_M);
-        turn_rad = fmaxf(turn_rad,
-                         hero_katana_clear_m(katana, at, hips->left, ARM_OFF_SWORD_M) / down_m);
+        turn_rad =
+            fmaxf(turn_rad, hero_katana_clear_m(katana, at, hips->left, ARM_OFF_SWORD_M) / down_m);
     }
     turn_arm(pose, SIDE_LEFT, vec3_scale(hips->fwd, fminf(turn_rad, ARM_OUT_MAX_RAD) * free));
 }

@@ -70,8 +70,8 @@ static const float STRAND[STRANDS][4] = {
 #define SASH_HALF_M 0.027f
 #define SASH_OFF_HIPS_M 0.022f
 #define STRAP_THICK_M 0.0028f
-#define CLOTH_OFF_SWORD_M 0.014f
-#define SASH_OFF_SWORD_M 0.030f
+/* how far off the sword cloth is laid, and how far it is moved at most: further tears a sleeve */
+static const Vec2 CLOTH_OFF_SWORD_M = { 0.014f, 0.14f }, SASH_OFF_SWORD_M = { 0.030f, 1 };
 
 static float pleat_out[SKIRT_COLS]; /* -1..1: how far each column stands out */
 static float soft_out[SKIRT_COLS];
@@ -87,7 +87,7 @@ static Vec3 off_her_hips(const BodyAxes *axes, Vec3 pelvis, Vec3 at, int32_t col
 static Vec3 beside_her_hips(const BodyAxes *axes, Vec3 pelvis, Vec3 at);
 static void pleat_skirt(const Vec3 *smooth, Vec3 *points);
 static void turn_in_hem(const Vec3 *smooth, Vec3 *points);
-static void lay_by_sword(const Drape *drape, Vec3 out, float room_m, Vec3 *points, int32_t count);
+static void lay_by_sword(const Drape *drape, Vec3 out, Vec2 room, Vec3 *points, int32_t count);
 static Vec3 under_sword(const Drape *drape);
 static void put_sleeve(FormFitting *fit, const Drape *drape, int32_t side);
 static void put_tail(FormFitting *fit, const Drape *drape);
@@ -315,10 +315,10 @@ static void turn_in_hem(const Vec3 *smooth, Vec3 *points) {
 
 /* Cloth does not go through the sword she wears: it is moved along `out` to that side of it. A
  * tenth of the way is left, so that what lay deeper still does. */
-static void lay_by_sword(const Drape *drape, Vec3 out, float room_m, Vec3 *points, int32_t count) {
+static void lay_by_sword(const Drape *drape, Vec3 out, Vec2 room, Vec3 *points, int32_t count) {
     for (int32_t i = 0; i < count; i++) {
-        const float way_m = hero_katana_clear_m(drape->katana, points[i], out, room_m);
-        points[i] = vec3_add(points[i], vec3_scale(out, 0.9f * way_m));
+        const float way_m = hero_katana_clear_m(drape->katana, points[i], out, room.x);
+        points[i] = vec3_add(points[i], vec3_scale(out, 0.9f * fminf(way_m, room.y)));
     }
 }
 

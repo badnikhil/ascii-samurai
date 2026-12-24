@@ -37,8 +37,8 @@ static const float SKULL[][5] = {
     { -0.1140f, 0.0110f,  0.0590f,  0.0440f,  0.0510f },
     { -0.1155f, 0.0010f,  0.0520f,  0.0505f,  0.0513f },
 };
-/* Her half mask, a menpo: from the bridge of the nose to the chin and round to the ears. It juts out
- * further down, so that who looks from above sees its planes and not its edge.
+/* Her half mask, a menpo: from the bridge of the nose to the chin and round to the ears. It juts
+ * out further down, so that who looks from above sees its planes and not its edge.
  * up, half breadth, front, where it is broadest */
 static const float MASK[][4] = {
     {  0.0100f, 0.0740f, 0.0880f, -0.0060f }, { -0.0200f, 0.0750f, 0.0920f, -0.0040f },
@@ -51,17 +51,17 @@ static const float MASK_EDGES[][3] = {
     {  34, -0.0190f, -0.1060f }, { 50, -0.0110f, -0.0930f }, { 68,  0.0010f, -0.0770f },
     {  86, -0.0050f, -0.0620f }, { 100, -0.0180f, -0.0480f },
 };
-/* What stands out of it: to the side, up, by how much, half its size to the side and up. */
+/* What stands out of it: to the side, up, by how much, half its size to the side and up. No mouth:
+ * it is a plate, smooth from the nose to the chin. */
 static const float MASK_RELIEF[][5] = {
-    { 0.0400f, -0.0340f,  0.0075f, 0.0170f, 0.0110f }, /* cheekbones, high */
-    { 0.0000f, -0.0710f, -0.0070f, 0.0270f, 0.0090f }, /* the mouth */
-    { 0.0000f, -0.1040f,  0.0090f, 0.0190f, 0.0120f }, /* the chin */
-    { 0.0330f, -0.0900f, -0.0045f, 0.0110f, 0.0170f }, /* hollow beside it */
+    { 0.0390f, -0.0330f,  0.0060f, 0.0190f, 0.0130f }, /* cheekbones */
+    { 0.0000f, -0.1000f,  0.0080f, 0.0200f, 0.0170f }, /* the chin */
+    { 0.0360f, -0.0800f, -0.0040f, 0.0140f, 0.0200f }, /* hollow beside it */
 };
-/* the nose: up, how far out, half its breadth */
+/* the nose, low and soft: up, how far out, half its breadth */
 static const float MASK_NOSE[][3] = {
-    {  0.002f, 0.0040f, 0.0050f }, { -0.018f, 0.0100f, 0.0065f }, { -0.036f, 0.0150f, 0.0095f },
-    { -0.046f, 0.0165f, 0.0120f }, { -0.053f, 0.0080f, 0.0130f }, { -0.062f, 0.0000f, 0.0130f },
+    {  0.002f, 0.0020f, 0.0070f }, { -0.018f, 0.0050f, 0.0085f }, { -0.036f, 0.0080f, 0.0115f },
+    { -0.046f, 0.0085f, 0.0135f }, { -0.058f, 0.0045f, 0.0160f }, { -0.074f, 0.0000f, 0.0180f },
 };
 /* The plates that hang under its chin, the lower one wider: up, how far ahead of the middle of the
  * skull, half breadth. */
@@ -76,10 +76,10 @@ static const float HAIRLINE[][2] = {
 };
 /* clang-format on */
 
-#define MASK_COLS 53
-#define MASK_ROWS 40
+#define MASK_COLS 45
+#define MASK_ROWS 27
 #define MASK_ROUND_RAD (100 * SHAPE_RAD) /* so far round her head */
-#define MASK_ROLL_M 0.0032f              /* its edge is rolled outwards */
+#define MASK_ROLL_M 0.0060f              /* its edge is rolled outwards: a rim */
 #define THROAT_COLS 25
 #define THROAT_ROWS 5
 #define THROAT_ROUND_RAD (74 * SHAPE_RAD)
@@ -291,12 +291,12 @@ static void cut_mask(void) {
             if (is_back) {
                 at = vec3_sub(at, vec3_scale(out, 0.018f));
             } else {
-                at = vec3_add(at, vec3_scale(out, MASK_ROLL_M * shape_bell(to_edge, 0.05f)));
+                at = vec3_add(at, vec3_scale(out, MASK_ROLL_M * shape_bell(to_edge, 0.06f)));
                 at.x += mask_relief(at.y, up_m) * shape_smooth(-0.1f, 0.4f, ahead);
             }
             points[col + row * MASK_COLS] = at;
-            places[col + row * MASK_COLS] = (Vec2){ 0.5f + at.y / FACE_SQUARE_M,
-                                                    0.5f - up_m / FACE_SQUARE_M };
+            places[col + row * MASK_COLS] =
+                (Vec2){ 0.5f + at.y / FACE_SQUARE_M, 0.5f - up_m / FACE_SQUARE_M };
         }
     }
     const FormCut cut = { MASK_COLS, MASK_ROWS, false, STUFF_MASK };

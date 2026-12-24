@@ -12,47 +12,45 @@ const vec3 STUFF[17] = vec3[](
 vec3 linear(vec3 srgb) { return pow(srgb / 255.0, vec3(2.2)); }
 
 // Her half mask, painted in metres from the middle of the skull: x to her left, y up. edge: 0 on its edge, 1 a
-// finger's breadth inside. Red lacquer with a line of gold along the edge, a dark mouth with teeth, two lines that
-// run from the nose round it.
+// finger's breadth inside. One smooth plate of dark red lacquer: a rim of gold, a groove from each wing of the
+// nose out to the jaw where two plates meet, and a small gold crest on the chin.
 vec4 mask_paint(vec2 place, float edge) { // a: how much it gleams
     vec2 at = vec2(place.x - 0.5, 0.5 - place.y) * FACE_SQUARE_M, side = vec2(abs(at.x), at.y);
     float soft = clamp(fwidth(at.y), 0.0003, 0.0016);
-    vec4 paint = vec4(linear(vec3(206, 34, 34)), 0.55);
-    paint.rgb *= mix(1.0, 0.55, smoothstep(0.036, 0.064, side.x)); // the cheek turns away
-    float from = side.x / 0.031, mouth = 0.0085 * sqrt(max(1.0 - from * from, 0.0)), y = side.y + 0.0720 + 0.007 * from * from;
-    float line_ = abs(side.x - 0.0165 - 0.62 * max(-0.046 - side.y, 0.0)) - 0.0012;
-    paint.rgb *= mix(1.0, 0.25, smoothstep(soft, -soft, line_) * step(-0.080, side.y) * step(side.y, -0.044));
-    paint = mix(paint, vec4(0.004, 0.001, 0.001, 0.0), smoothstep(soft, -soft, abs(y) - mouth));
-    float tooth = smoothstep(0.42, 0.30, abs(fract(at.x / 0.0085) - 0.5)) * step(side.x, 0.024);
-    paint = mix(paint, vec4(linear(vec3(236, 222, 190)), 0.2), tooth * smoothstep(soft, -soft, abs(y - 0.0024) - 0.0036));
-    return mix(paint, vec4(linear(vec3(232, 178, 84)), 0.7), smoothstep(0.62, 0.48, edge));
+    vec4 paint = vec4(linear(vec3(176, 20, 28)), 1.0);
+    float groove = side.x - 0.0175 - 0.50 * max(-0.050 - side.y, 0.0), low = step(side.y, -0.044); // plates meet here
+    paint.rgb *= mix(1.0, 0.12, low * smoothstep(soft, -soft, abs(groove) - 0.0012));
+    paint.rgb *= mix(1.0, 1.9, low * smoothstep(soft, -soft, abs(groove - 0.0024) - 0.0010)); // the edge of the outer one
+    paint.rgb *= mix(1.0, 0.10, smoothstep(0.74, 0.86, edge) * smoothstep(1.02, 0.90, edge)); // a shade inside the rim
+    vec3 gold = linear(vec3(232, 178, 84));
+    float crest = side.x / 0.0075 + abs(side.y + 0.0930) / 0.0105 - 1.0;
+    paint = mix(paint, vec4(gold, 0.8), smoothstep(0.1, -0.1, crest));
+    return mix(paint, vec4(gold, 0.8), smoothstep(0.78, 0.66, edge));
 }
 
-// Her eyes: the pale blue of her blade, the one light that is hers.
-const vec3 EYE_LIGHT = vec3(0.16, 0.58, 1.0);
 // far off they are drawn higher, or they would be less than a pixel high
 vec3 eye_grown(int stuff, vec3 pos) {
     if (stuff != EYE) return pos;
     vec3 middle = distance(pos, eyes[0].xyz) < distance(pos, eyes[1].xyz) ? eyes[0].xyz : eyes[1].xyz;
     vec3 off = pos - middle; // higher, not broader: they stay two
     float far = 1.0 - close_by(screen.z / length(eye.xyz - middle));
-    return middle + off * (1.0 - 0.10 * far) + up.xyz * dot(off, up.xyz) * 1.7 * far;
+    return middle + off * (1.0 - 0.28 * far) + up.xyz * dot(off, up.xyz) * 0.9 * far;
 }
 // how far a place on the patch is inside the lids: above 0 in the eye. place.x: 0 at the nose .. 1
 float in_eye(vec2 place, float open) {
     float across = (place.x - 0.5) / 0.44, down = (place.y - 0.5) * 2.0;
     float lid = 0.62 * pow(max(1.0 - across * across, 0.0), 0.75);
-    return down < 0.0 ? lid * (2.0 * open - 1.0) + down : lid - down;
+    return min(lid * (2.0 * open - 1.0) + down, lid - down); // the upper lid comes down to the lower one
 }
 // what they throw on hair and mask close by
 vec3 eye_light(vec3 pos, vec3 normal) {
-    float sum = 0.0, far = 1.0 - close_by(screen.z / length(eye.xyz - eyes[0].xyz));
+    float sum = 0.0;
     for (int i = 0; i < 2; i++) {
         vec3 way = eyes[i].xyz - pos;
         float far2 = dot(way, way);
-        sum += eyes[i].w * max(0.35 + 0.65 * dot(way, normal) / sqrt(far2 + 1e-6), 0.0) * exp(-far2 / mix(0.0011, 0.0024, far));
+        sum += eyes[i].w * max(0.35 + 0.65 * dot(way, normal) / sqrt(far2 + 1e-6), 0.0) * exp(-far2 / 0.0011);
     }
-    return EYE_LIGHT * sum * mix(1.0, 1.6, far);
+    return EYE_LIGHT * sum;
 }
 // for things that lie so close to the cloth that it would swallow them
 float nearer_m(int stuff) { return stuff == EYE ? 0.012 : 0.0; }
@@ -98,7 +96,7 @@ vec4 armour_paint(int stuff, vec2 place, vec3 weave, bool inside) {
     vec3 gold = linear(vec3(232, 178, 84)), hood = linear(vec3(40, 40, 62));
     if (stuff == MASK) { // outside its rim the net goes back to the skin: 25 mm above and 21 beside
         float down_m = weave.y - 0.0252;
-        return inside ? vec4(0.01, 0.004, 0.005, 0.0) : mask_paint(place, min(min(weave.x, 1.0 - weave.x) * weave.z - 0.021, min(down_m, 0.30 * (MASK_DEEP_M - down_m))) / 0.010);
+        return inside ? vec4(0.01, 0.004, 0.005, 0.0) : mask_paint(place, min(min(weave.x, 1.0 - weave.x) * weave.z - 0.021, min(down_m, 0.20 * (MASK_DEEP_M - down_m))) / 0.010);
     }
     if (stuff == THROAT) { // pairs of red cord hold each plate to the one above
         if (inside) return vec4(linear(vec3(44, 38, 50)), 0.2);
@@ -125,15 +123,33 @@ const float USUAL_M = 24.0;
 bool is_smooth(int stuff) { return stuff == MASK || stuff == THROAT || stuff == SKIN || stuff == BLADE; }
 bool is_cloth(int stuff) { return stuff == SHIRT || stuff == SLEEVE || stuff == COLLAR || stuff == HAKAMA || stuff == UNDER || stuff == LEGGINGS; }
 float finer_of(int stuff) { return stuff == MASK || stuff == THROAT ? 0.75 : stuff == SKIN ? 0.80 : 1.0; }
-float ground_of(int stuff, float light) { return mix(0.08, stuff == MASK || stuff == THROAT ? 0.55 : 0.34, smoothstep(0.35, 0.95, light)); }
-// on the mask they are fine and quiet: its slits and its seam must show through them
-float ink_of(int stuff, float light) { return stuff == MASK || stuff == THROAT ? 1.9 : mix(1.5, 5.5, smoothstep(0.12, 0.50, light)); }
+float ground_of(int stuff, float light) {
+    if (stuff == MASK) return 0.85; // lacquer: a closed coat
+    return mix(0.08, stuff == MASK || stuff == THROAT ? 0.55 : 0.34, smoothstep(0.35, 0.95, light));
+}
+// on the mask they are fine and quiet, as if under the lacquer
+float ink_of(int stuff, float light) { return stuff == MASK ? 1.35 : stuff == THROAT ? 1.9 : mix(1.5, 5.5, smoothstep(0.12, 0.50, light)); }
 // Letters of a row: by how long it is, in powers of two, so that the columns go on where the form gets narrow.
 float cols_of(vec3 weave, float tall_m) { return exp2(max(floor(log2(max(weave.z, 1e-3) / (0.48 * tall_m)) + 0.5), 0.0)); }
 // Each column starts somewhere else: rows in step would read as knitting.
 vec2 letters_at(vec3 weave, int part, float cols, float tall_m) {
     float across = clamp(weave.x, 0.0, 1.0) * cols;
     return vec2(across, weave.y / tall_m + unit(hash_u(uint(across) + uint(part) * 977u)));
+}
+// The robe hangs: its columns sway along the folds, or they would stand in line like knitting.
+bool is_robe(int stuff) { return stuff == SHIRT || stuff == SLEEVE || stuff == COLLAR; }
+vec3 hung(int stuff, vec3 weave, int part) {
+    if (!is_robe(stuff)) return weave;
+    float sway_m = 0.022 * sin(weave.y * 17.0 + float(part)) + 0.012 * sin(weave.y * 41.0 + weave.x * 9.0);
+    weave.x += clamp(sway_m / max(weave.z, 0.05), -0.12, 0.12) * 4.0 * weave.x * (1.0 - weave.x);
+    return weave;
+}
+// and each of its letters has its own size and leans its own way; cell: which letter, at: 0..1 in it
+mat2 own_way(int stuff, vec2 cell, int part) {
+    if (!is_robe(stuff)) return mat2(1.0);
+    uint seed = hash_at(ivec2(cell) + ivec2(0, part * 512), 191u);
+    float lean = 1.1 * (unit(seed) - 0.5), size = mix(0.80, 1.35, unit(hash_u(seed)));
+    return mat2(cos(lean), sin(lean), -sin(lean), cos(lean)) * size;
 }
 // bold: 0 thin .. 1 heavy; light makes a letter heavier, not another one
 float glyph_ink(float glyph, vec2 at, vec2 dx, vec2 dy, float bold) {

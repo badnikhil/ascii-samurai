@@ -1,5 +1,5 @@
-/* hero_head: her mask, her eyes, the hood under them, the hair on her head and the bow in it, as rigid forms
- * round the middle of the skull. The mask is painted by assets/look/stuff.glsl. */
+/* hero_head: her mask, her eyes, the hood under them, the hair on her head and the bow in it, as
+ * rigid forms round the middle of the skull. The mask is painted by assets/look/stuff.glsl. */
 #ifndef HERO_HEAD_H
 #define HERO_HEAD_H
 #include "hero_form.h"

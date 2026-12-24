@@ -12,13 +12,13 @@
 #define STUFF_THROAT 29 /* the plates under it */
 #define STUFF_HOOD 30   /* dark cloth round her head and neck, under the mask */
 #define STUFF_EYE 32
-#define STUFF_UNDER 31  /* that, and lower the white collar she wears under the robe */
+#define STUFF_UNDER 31 /* that, and lower the white collar she wears under the robe */
 
 /* stuff.glsl reads these as well. MeshVertex.place on her mask is a share of a square so wide,
  * seen from the front, its middle in the middle of the skull. */
 #define FACE_SQUARE_M 0.24f
-#define MASK_DEEP_M 0.154f        /* from its upper edge to the lower one, over nose and chin */
-#define PLEAT_STEEP 0.13f         /* the share of a pleat that is its short side */
+#define MASK_DEEP_M 0.154f /* from its upper edge to the lower one, over nose and chin */
+#define PLEAT_STEEP 0.13f  /* the share of a pleat that is its short side */
 
 /* places are counted from `origin`; adds to what the mesh holds */
 void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float alpha);

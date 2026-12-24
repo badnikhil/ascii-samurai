@@ -147,8 +147,8 @@ static void collect_her(LookScene *look, const LookFrom *from) {
     add_sphere(look, pose.joint[JOINT_PELVIS], 0.24f);
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const Vec3 eye = { HEAD_EYE_M.x, HEAD_EYE_M.y * side_sign(side), HEAD_EYE_M.z };
-        look->eyes[side] = vec3_add(pose.joint[JOINT_HEAD],
-                                    body_axes_vector(&pose.axes[TURNS_WITH_HEAD], eye));
+        look->eyes[side] =
+            vec3_add(pose.joint[JOINT_HEAD], body_axes_vector(&pose.axes[TURNS_WITH_HEAD], eye));
     }
     look->eyes_open = eyes_open_at(look->time_s);
 }

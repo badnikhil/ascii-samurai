@@ -105,6 +105,30 @@ TEST_F(Meadow, grass_leans_in_the_picture_as_it_does_in_the_simulation) {
     CHECK(most > 0.05f);
 }
 
+/* a blink is short, comes in every few seconds and shuts them wholly; two eyes on her head */
+TEST_F(Meadow, her_eyes_are_open_and_blink_now_and_then) {
+    const Input in = input_neutral();
+    int32_t looks = 0, open = 0, blinks = 0;
+    float before = 1;
+    for (int32_t i = 0; i < 1320; i++) { /* 22 s: four times BLINK_EVERY_S */
+        scene_step(&fixture->scene, &in);
+        if (i % 3) {
+            continue;
+        }
+        collect(fixture, &fixture->look);
+        const LookScene *look = &fixture->look;
+        CHECK(look->eyes_open >= 0 && look->eyes_open <= 1);
+        looks++;
+        open += look->eyes_open > 0.99f;
+        blinks += look->eyes_open < 0.02f && before >= 0.02f;
+        before = look->eyes_open;
+        CHECK_NEAR(vec3_len(vec3_sub(look->eyes[0], look->eyes[1])), 0.062f, 1e-4f);
+        CHECK(look->eyes[0].z - look->her.z > 1.2f);
+    }
+    CHECK(open > looks * 8 / 10);
+    CHECK(blinks >= 3 && blinks <= 5);
+}
+
 TEST(tricks_are_switched_off_by_name) {
     uint32_t off = 0;
     CHECK(look_tricks_parse("glow", &off) && off == LOOK_GLOW);

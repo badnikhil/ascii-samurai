@@ -41,9 +41,9 @@ float covered(vec2 px, float far, float reach_px) {
 }
 struct Sheet { vec3 colour; float ink; };
 // one size of letters; tall_m: how high they are
-Sheet letters(float tall_m, vec2 dWx, vec2 dWy) {
-    float cols = cols_of(vWeave, tall_m);
-    vec2 q = letters_at(vWeave, vPart, cols, tall_m);
+Sheet letters(vec3 weave, float tall_m, vec2 dWx, vec2 dWy) {
+    float cols = cols_of(weave, tall_m);
+    vec2 q = letters_at(weave, vPart, cols, tall_m);
     vec2 dx = vec2(dWx.x * cols, dWx.y / tall_m), dy = vec2(dWy.x * cols, dWy.y / tall_m);
     vec2 cell = floor(q), to_middle = cell + 0.5 - q;
     float turn = dx.x * dy.y - dx.y * dy.x;
@@ -53,10 +53,12 @@ Sheet letters(float tall_m, vec2 dWx, vec2 dWy) {
     if (!is_mine(form_at(middle))) middle = gl_FragCoord.xy;
     vec4 light = light_at(middle);
     float glyph = glyph_for(vStuff, cell, vPart);
-    return Sheet(light.rgb, glyph_ink(glyph, (q - cell - 0.5) / vec2(1.0, 1.08) + 0.5, dx, dy, light.a));
+    mat2 own = own_way(vStuff, cell, vPart);
+    return Sheet(light.rgb, glyph_ink(glyph, own * (q - cell - 0.5) / vec2(1.0, 1.08) + 0.5, own * dx, own * dy, light.a));
 }
 void main() {
-    vec2 dWx = vec2(dFdx(vWeave.x), dFdx(vWeave.y)), dWy = vec2(dFdy(vWeave.x), dFdy(vWeave.y));
+    vec3 weave = hung(vStuff, vWeave, vPart);
+    vec2 dWx = dFdx(weave.xy), dWy = dFdy(weave.xy);
     vec2 px = gl_FragCoord.xy;
     vec4 form = form_at(px), light = light_at(px);
     for (int i = 0; i < 4 && !is_mine(form); i++) { // on her edge the pixel's middle is not hers
@@ -71,9 +73,9 @@ void main() {
     float level = GAIN * log(USUAL_M / length(eye.xyz - her.xyz)) / log(FINER), whole = floor(level);
     float next = smoothstep(0.40, 0.60, level - whole);
     float tall_m = LETTER_M * pow(FINER, -whole) * finer_of(vStuff);
-    Sheet sheet = letters(next < 1.0 ? tall_m : tall_m / FINER, dWx, dWy);
+    Sheet sheet = letters(weave, next < 1.0 ? tall_m : tall_m / FINER, dWx, dWy);
     if (next > 0.0 && next < 1.0) {
-        Sheet finer = letters(tall_m / FINER, dWx, dWy);
+        Sheet finer = letters(weave, tall_m / FINER, dWx, dWy);
         sheet = Sheet(mix(sheet.colour, finer.colour, next), mix(sheet.ink, finer.ink, next));
     }
     float near = close_by(px_per_m);
