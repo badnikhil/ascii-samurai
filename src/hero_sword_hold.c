@@ -2,6 +2,7 @@
 
 #include <math.h>
 
+#include "clock.h"
 #include "rotation.h"
 #include "sword_room.h"
 
@@ -180,6 +181,11 @@ SwordHold hero_sword_at(const HeroSword *sword, float alpha) {
 Sheath hero_sheath_at(const HeroSword *sword, float alpha) {
     return (Sheath){ vec3_lerp(sword->prev_sheath.mouth, sword->sheath.mouth, alpha),
                      vec3_norm(vec3_lerp(sword->prev_sheath.to_tip, sword->sheath.to_tip, alpha)) };
+}
+
+/* the step before is not kept: the rate is by what the channel changed since */
+float hero_sword_channel_at(const HeroSword *sword, int32_t channel, float alpha) {
+    return sword->channel[channel] - (1 - alpha) * SIM_DT_S * sword->rate[channel];
 }
 
 /* A cut that has no room to begin gives way to one that has. The draw waits until she has walked

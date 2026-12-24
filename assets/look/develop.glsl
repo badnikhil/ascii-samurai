@@ -1,13 +1,22 @@
 // light to colours of the screen
 #ifdef VERTEX
+uniform sampler2D uPicture;
 out vec2 vUv;
+flat out vec4 vEyes[2]; // w: how bright the eye is in the picture, 0 when something covers it
 void main() {
+    for (int i = 0; i < 2; i++) {
+        vec3 at = eye_on_screen(i), sum = vec3(0.0);
+        for (int tap = 0; tap < 9; tap++)
+            sum += textureLod(uPicture, (at.xy + (vec2(tap % 3, tap / 3) - 1.0) * 0.12 * at.z) / screen.xy, 0.0).rgb;
+        vEyes[i] = vec4(at, clamp((sum.b - sum.r) / 9.0, 0.0, 1.0) * eyes[i].w);
+    }
     vec2 p = vec2((gl_VertexID & 1) * 4 - 1, (gl_VertexID & 2) * 2 - 1);
     vUv = p * 0.5 + 0.5;
     gl_Position = vec4(p, 0.0, 1.0);
 }
 #else
 in vec2 vUv;
+flat in vec4 vEyes[2];
 uniform sampler2D uPicture, uGlow;
 out vec4 outColour;
 void main() {
@@ -15,6 +24,10 @@ void main() {
     if (has(GLOW)) {
         vec3 glow = textureLod(uGlow, vUv, 1.5).rgb * 0.22 + textureLod(uGlow, vUv, 3.0).rgb * 0.22
                   + textureLod(uGlow, vUv, 4.5).rgb * 0.18;
+        for (int i = 0; i < 2; i++) {
+            float off = distance(vUv * screen.xy, vEyes[i].xy) / vEyes[i].z;
+            glow += EYE_LIGHT * vEyes[i].w * (0.13 * exp(-off * off) + 0.035 * exp(-0.12 * off * off));
+        }
         seen += glow * mix(0.10, 1.0, shade_rgb.w); // a glow belongs to the dark
     }
     vec2 off = (vUv - 0.5) * vec2(1.0, 0.8);
