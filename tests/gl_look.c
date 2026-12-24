@@ -110,9 +110,9 @@ TEST_F(Island, ground_is_closed_and_lies_still) {
     int32_t black = 0;
     for (int32_t i = 0; i < FB_W * FB_H; i++) {
         const uint8_t *px = whole + i * 3;
-        black += px[0] < 14 && px[1] < 14 && px[2] < 14;
+        black += px[0] < 25 && px[1] < 25 && px[2] < 25; /* the night between letters: 14 to 20 */
     }
-    CHECK(black < FB_W * FB_H / 10); /* her outline, shadows between tufts */
+    CHECK(black < FB_W * FB_H / 100); /* her outline, shadows between tufts */
     const Vec3 her = fixture->look.her;
     const PixelBox earth = box_round(fixture, (Vec3){ her.x - 2, her.y - 0.5f, her.z }, 15);
     for (int32_t i = 0; i < SIM_HZ; i++) {
