@@ -360,6 +360,7 @@ typedef struct { /* an arm in its sleeve: along it 0 shoulder .. 1 wrist */
 } SleeveArm;
 
 static void lay_arm(const Drape *drape, int32_t side, SleeveArm *arm);
+static void ease_folded_bag(float straight, SleeveArm *arm);
 static void find_down(const BodyAxes *chest, SleeveArm *arm);
 static float evenly(const Vec3 *way, int32_t count, float share);
 static void sleeve_ring(const SleeveArm *arm, int32_t row, float smaller_m, Vec3 *points);
@@ -440,7 +441,24 @@ static void lay_arm(const Drape *drape, int32_t side, SleeveArm *arm) {
             arm->bag[row] = (Vec3){ 0, 0, 0 };
         }
     }
+    ease_folded_bag(vec3_dot(vec3_norm(vec3_sub(elbow, shoulder)),
+                             vec3_norm(vec3_sub(wrist, elbow))),
+                    arm);
     find_down(chest, arm);
+}
+
+/* With the arm folded sharply the bag hangs from the elbow alone, a spike out of a pipe: then the
+ * rows beside it take their part. `straight`: 1 a stretched arm, -1 one folded flat. */
+static void ease_folded_bag(float straight, SleeveArm *arm) {
+    const float share = 0.5f * shape_smooth(-0.25f, -0.65f, straight);
+    for (int32_t pass = 0; pass < 6 && share > 0; pass++) {
+        Vec3 was[SLEEVE_ROWS];
+        memcpy(was, arm->bag, sizeof was);
+        for (int32_t row = 1; row < SLEEVE_ROWS - 1; row++) {
+            arm->bag[row] =
+                vec3_lerp(was[row], vec3_lerp(was[row - 1], was[row + 1], 0.5f), share);
+        }
+    }
 }
 
 /* Where the arm points along the cloth that hangs from it, the bag is short and its own way spins

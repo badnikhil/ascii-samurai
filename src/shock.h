@@ -8,14 +8,17 @@
 #include "vec.h"
 
 #define SHOCK_MPS 13.0f     /* how fast the ring runs, slow enough to be seen */
-#define SHOCK_WIND_MPS 15.0f /* the wind in it where it begins */
+#define SHOCK_WIND_MPS 12.0f /* the wind in it where it begins */
 #define SHOCK_WIDE_M 0.55f
+#define SHOCK_DRAGS 2.2f
+#define SHOCK_NEAR_M 0.9f
 #define SHOCK_FADES_S 0.45f
 #define SHOCK_LASTS_S 1.6f
 
 typedef struct {
     bool is_on;
     Vec3 at;
+    Vec2 along; /* unit: the way the blow went; near by the air goes that way too */
     float age_s;
 } Shock;
 
@@ -31,6 +34,8 @@ static inline Vec2 shock_wind(const Shock *shock, Vec2 at) {
     /* a steep front and a longer tail */
     const float wide_m = behind_m < 0 ? 0.4f * SHOCK_WIDE_M : 1.6f * SHOCK_WIDE_M;
     const float share = expf(-(behind_m / wide_m) * (behind_m / wide_m));
-    return vec2_scale(off, SHOCK_WIND_MPS * share * shock_left(shock) / fmaxf(far_m, 0.05f));
+    const float drags = SHOCK_DRAGS * expf(-far_m / SHOCK_NEAR_M);
+    const Vec2 way = vec2_add(vec2_scale(off, 1 / fmaxf(far_m, 0.05f)), vec2_scale(shock->along, drags));
+    return vec2_scale(way, SHOCK_WIND_MPS * share * shock_left(shock) / fmaxf(vec2_len(way), 0.1f));
 }
 #endif

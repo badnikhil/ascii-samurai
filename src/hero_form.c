@@ -3,7 +3,7 @@
 #include <assert.h>
 #include <string.h>
 
-#define FORMS_MAX 96
+#define FORMS_MAX 112
 #define POINTS_MAX 40000
 #define INDICES_MAX 220000
 typedef struct {

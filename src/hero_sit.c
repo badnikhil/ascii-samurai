@@ -32,11 +32,11 @@ static const Vec3 SWORD_LIES_WAY = { -1.0f, -0.10f, 0 };
 
 /* The catch. The fingers take the blade so far from the middle of her skull and from its point: a
  * hand's breadth is left before her face. */
-#define FACE_TO_FINGERS_M 0.325f
+#define FACE_TO_FINGERS_M 0.285f
 #define THROUGH_M 0.075f
 /* along the hand from the wrist, and towards the thumb: between the two fingers (hero_hand.c) */
-#define NIP_ALONG_M 0.128f
-#define NIP_ASIDE_M 0.0185f
+#define NIP_ALONG_M 0.138f
+#define NIP_ASIDE_M 0.0181f
 #define REACH_S 0.17f        /* 0.7 m from her thigh, 7 m/s at the most */
 #define READY_S 0.012f       /* her hand is there so long before the steel */
 #define NIP_S 0.004f

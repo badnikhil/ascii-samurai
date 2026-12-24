@@ -135,7 +135,7 @@ void hero_hand_put(FormFitting *fit, int32_t side, const HandPose *pose) {
  * wide between their middle bones; before that they are a hand's gap apart. The others shut. */
 static Finger finger_laid(int32_t nth, const HandLaid *laid) {
     static const float FLAT[3] = { 5, 13, 8 }, OUT[3] = { 1, 5, 3 };
-    static const float APART[2] = { 11, -8 }, NIPS[2] = { 3.7f, -1.3f };
+    static const float APART[2] = { 11, -8 }, NIPS[2] = { 2.2f, -0.9f };
     Finger finger = FINGER[nth];
     for (int32_t i = 0; i < 3; i++) {
         finger.open[i] = lerpf(finger.open[i], FLAT[i], laid->weight);

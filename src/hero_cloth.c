@@ -413,8 +413,12 @@ static void feel_wind(HeroCloth *outfit, const Skeleton *body, const WindField *
         const Vec2 mean = vec2_scale(open_wind, share);
         const Vec2 eddy = vec2_scale(eddies[i], EDDY_SPREAD * vec2_len(mean));
         const Vec2 at = { outfit->origin.x + cloth->pos[i].x, outfit->origin.y + cloth->pos[i].y };
-        const Vec2 shock =
-            outfit->shock.is_on ? shock_wind(&outfit->shock, at) : (Vec2){ 0, 0 };
+        const bool is_ribbon = i >= cloth->pieces[OUTFIT_RIBBON_LEFT].first &&
+                               i < cloth->pieces[OUTFIT_SLEEVE_LEFT].first;
+        /* it lies against her head: a gust from the front would stand it up like horns */
+        const Vec2 shock = outfit->shock.is_on ? vec2_scale(shock_wind(&outfit->shock, at),
+                                                            is_ribbon ? 0.2f : 1)
+                                               : (Vec2){ 0, 0 };
         cloth->air_mps[i] = (Vec3){ mean.x + eddy.x + shock.x, mean.y + eddy.y + shock.y, 0 };
     }
     /* she falls into the air under the hem */
