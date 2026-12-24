@@ -25,6 +25,7 @@ static struct {
     GLuint rock, rock_vao, leaves, leaves_vao, corners, signs_vao, empty_vao, textures[2];
     uint32_t sent; /* the hash of the fall that the card has */
     uint32_t first_unit;
+    bool has_corners; /* without them no sign is drawn */
 } F;
 
 static void leaves_init(void);
@@ -58,12 +59,13 @@ void glr_fall_init(void) {
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, F.corners);
     static const uint32_t ORDER[INDICES] = { 0, 1, 2, 0, 2, 3 };
     uint32_t *corners = malloc(SIGNS_MAX * INDICES * sizeof *corners);
-    if (corners) { /* without them there is no water, no more */
+    if (corners) {
         for (int32_t i = 0; i < SIGNS_MAX * INDICES; i++) {
             corners[i] = (uint32_t)(i / INDICES * CORNERS) + ORDER[i % INDICES];
         }
         glBufferData(GL_ELEMENT_ARRAY_BUFFER, SIGNS_MAX * INDICES * (GLsizeiptr)sizeof *corners,
                      corners, GL_STATIC_DRAW);
+        F.has_corners = true;
     } else {
         fprintf(stderr, "look: out of memory for the signs of the waterfall\n");
     }
@@ -154,7 +156,7 @@ void glr_fall_draw_rock(uint32_t program, const LookScene *look, bool is_picture
 }
 
 void glr_fall_draw_water(const FallPrograms *programs, const LookScene *look, bool is_light) {
-    if (!look->fall.is_there || !is_near(look)) {
+    if (!look->fall.is_there || !F.has_corners || !is_near(look)) {
         return;
     }
     const float far_m = vec3_len(vec3_sub(look->camera.eye, look->waterfall->lip));

@@ -5,6 +5,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "hidden_gl.h"
 #include "look_scene.h"
@@ -15,6 +16,7 @@
 #define STEPS 60
 #define DAY 186
 #define BOW_H 15.5 /* the sun 42 degrees off the point opposite the middle of the picture */
+#define EVENING_H 16.5
 #define CELL_W 8
 #define CELL_H 16
 
@@ -40,6 +42,10 @@ static Box box_at(const FallView *view, Vec2 local, float up_m, int32_t half_px)
 static int32_t changed_in(Box box);
 static int32_t rows_down(Box box);
 static float grey(const uint8_t *px, int32_t x, int32_t y);
+static void stand_at(FallView *view, Vec2 local);
+static float brightness(const uint8_t *px, Box box);
+static float blueness(const uint8_t *px, Box box);
+static float darkest_fifth(Box box);
 static float redness_at(const FallView *view, float degrees);
 
 FIXTURE(FallView, view_setup, view_teardown)
@@ -82,6 +88,65 @@ TEST_F(FallView, rock_lies_still_while_the_water_goes) {
     CHECK(changed_in(rock) < 28 * 28 / 6);
     CHECK(changed_in(wall) < 28 * 28 / 6);
     CHECK(changed_in(sheet) > 28 * 28 / 3);
+}
+
+/* From the edge above it: the stream runs over the columns there. Once an unseen plate of the
+ * mirror lay over it, and she stood on dry stone. */
+TEST_F(FallView, stream_is_seen_from_above_too) {
+    stand_at(fixture, (Vec2){ -4.0f, -0.5f });
+    REQUIRE(take(fixture, 0, true, one));
+    const Box stream = box_at(fixture, (Vec2){ -2.2f, 1.6f }, 7.4f, 12);
+    CHECK(blueness(one, stream) > 8); /* the rock under it is grey */
+    LookFall *fall = &fixture->look.fall;
+    const Vec4 stone = fall->stones[0];
+    CHECK(stone.z > 0); /* and it knows what stands in it: foam lies round that */
+    const Box foam = box_at(fixture, (Vec2){ stone.x, stone.y }, 7.5f, 34);
+    memset(fall->stones, 0, sizeof fall->stones);
+    REQUIRE(take(fixture, 0, true, other));
+    CHECK(changed_in(foam) > 60);
+}
+
+/* each part is left out by what it is drawn from; if it were not drawn, nothing would change */
+TEST_F(FallView, ferns_and_the_shadow_of_the_rock_are_there) {
+    LookFall *fall = &fixture->look.fall;
+    const Box whole = { 0, 0, FB_W, FB_H };
+    scene_start_at(&fixture->scene, DAY, EVENING_H * 3600); /* the west wall shades the pool */
+    REQUIRE(take(fixture, 0, true, one));
+    const int32_t leaves = fall->leaf_count, rock = fall->rock_count;
+    fall->leaf_count = 0;
+    REQUIRE(take(fixture, 0, true, other));
+    CHECK(changed_in(whole) > 400);
+    fall->leaf_count = leaves;
+    const Box pool = box_at(fixture, (Vec2){ 3.0f, 3.0f }, 0, 8); /* in the shade of the wall */
+    const float shaded = brightness(one, pool);
+    fall->rock_count = 0;
+    REQUIRE(take(fixture, 0, true, other));
+    CHECK(brightness(other, pool) > 1.15f * shaded);
+    fall->rock_count = rock;
+}
+
+TEST_F(FallView, pool_is_green_water_with_white_foam_at_the_foot) {
+    REQUIRE(take(fixture, 0, true, one));
+    const Box foot = box_at(fixture, (Vec2){ 2.4f, 0.9f }, 0, 14);
+    const Box calm = box_at(fixture, (Vec2){ 5.0f, 0.5f }, 0, 14);
+    CHECK(blueness(one, calm) > 10);
+    CHECK(brightness(one, foot) > 1.6f * brightness(one, calm));
+    /* between the signs the water is milky there: 110, and 57 without the surface of the pool */
+    const Box churned = box_at(fixture, (Vec2){ 3, -1.5f }, 0, 8);
+    CHECK(darkest_fifth(churned) > 80);
+    /* and foam lies thick to both sides: 187, and 152 without its signs */
+    const Box left = box_at(fixture, (Vec2){ 2, 2 }, 0, 8);
+    const Box right = box_at(fixture, (Vec2){ 2, -2 }, 0, 8);
+    CHECK(darkest_fifth(left) + darkest_fifth(right) > 2 * 170);
+}
+
+/* Her hem hangs as high as shallow water: without foam she stands on it, not in it. */
+TEST_F(FallView, water_breaks_round_her) {
+    stand_at(fixture, (Vec2){ 5.4f, -0.4f });
+    REQUIRE(take(fixture, 0, true, one));
+    const Box beside = box_at(fixture, (Vec2){ 5.9f, -0.3f }, 0, 9);
+    const Box away = box_at(fixture, (Vec2){ 5.9f, -2.0f }, 0, 9);
+    CHECK(brightness(one, beside) > 1.25f * brightness(one, away));
 }
 
 /* A drop throws red back at 42.1 degrees from the point opposite the sun and violet at 40.7. */
@@ -189,6 +254,54 @@ static int32_t changed_in(Box box) {
         }
     }
     return count;
+}
+
+static void stand_at(FallView *view, Vec2 local) {
+    sim_place_hero(&view->scene.sim, waterfall_world(&view->scene.sim.waterfall, local));
+    const Input still = input_neutral();
+    for (int32_t i = 0; i < 2 * STEPS; i++) {
+        scene_step(&view->scene, &still);
+    }
+    CHECK(take(view, 0, true, one)); /* the camera of box_at */
+}
+
+/* means of a box, 0..255 */
+static float brightness(const uint8_t *px, Box box) {
+    float sum = 0;
+    for (int32_t y = box.top; y < box.bottom; y++) {
+        for (int32_t x = box.left; x < box.right; x++) {
+            sum += grey(px, x, y);
+        }
+    }
+    return sum / (float)((box.right - box.left) * (box.bottom - box.top));
+}
+
+/* a fifth of the pixels of the first picture are darker than this: what lies between the signs */
+static float darkest_fifth(Box box) {
+    const int32_t all = (box.right - box.left) * (box.bottom - box.top);
+    for (int32_t level = 0; level < 256; level++) {
+        int32_t darker = 0;
+        for (int32_t y = box.top; y < box.bottom; y++) {
+            for (int32_t x = box.left; x < box.right; x++) {
+                darker += grey(one, x, y) < (float)level;
+            }
+        }
+        if (5 * darker >= all) {
+            return (float)level;
+        }
+    }
+    return 255;
+}
+
+static float blueness(const uint8_t *px, Box box) {
+    float sum = 0;
+    for (int32_t y = box.top; y < box.bottom; y++) {
+        for (int32_t x = box.left; x < box.right; x++) {
+            const uint8_t *at = px + (x + y * FB_W) * 3;
+            sum += (float)at[2] - (float)at[0];
+        }
+    }
+    return sum / (float)((box.right - box.left) * (box.bottom - box.top));
 }
 
 /* how far the first picture has to be moved down to be most like the second one */

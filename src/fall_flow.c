@@ -11,8 +11,8 @@
 #define SLOWEST_MPS 0.9f    /* for lanes that carry next to nothing */
 #define STEP_S (FALL_MOMENT_S / 8)
 #define STEPS_A_MOMENT 8
-/* Where a sheet of so much water a metre (q) comes apart: 6 q^0.32 metres down (Horeni 1956, as the
- * books on overfalls quote it). */
+/* Where a sheet of so much water a metre (q) comes apart: 6 q^0.32 metres down (Horeni 1956; 5.89
+ * q^0.319 in HR Wallingford report SR 242). */
 #define WHOLE_M 6.0f
 #define WHOLE_POWER 0.32f
 #define BRINK_DEPTH \

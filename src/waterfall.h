@@ -19,7 +19,6 @@
 #define FALL_POOL_DEEP_M 0.95f /* chest deep: she can stand everywhere */
 #define FALL_WALLS_M 15.0f     /* so far down the stream rock stands on both sides */
 #define FALL_SILL_M 0.12f      /* the stream is so much lower behind the sill of the pool */
-#define FALL_LEDGE_M 0.12f     /* of the floor behind the water, over the pool */
 #define FALL_CAVE_M 1.9f       /* so far the rock is hollowed out behind the lip */
 #define FALL_CAVE_HIGH_M 3.4f  /* and so high */
 #define FALL_CAVE_HALF_M 3.3f
@@ -28,6 +27,7 @@ typedef struct { /* a point in the middle of the stream */
     Vec2 at;
     float level_m, half_m; /* the surface there, and half its width */
     float along_m;         /* from the lip, below 0 above it */
+    float full;            /* 0 where it wells out of the ground .. 1 all of it */
 } FallLinePoint;
 
 typedef struct {

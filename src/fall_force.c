@@ -8,6 +8,7 @@
 #define WADER_PUSH_N \
     130.0f /* what a person can keep up against the water, a quarter of her weight: assumed */
 #define BODY_WEIGHT_N (55.0f * GRAVITY_MPS2)
+#define RESTS_MPS 0.05f
 #define REACH_M 14.0f /* nothing of the fall is farther from the lip */
 #define FAR_FROM_IT_M 80.0f
 
@@ -59,6 +60,9 @@ void fall_carry_bodies(const FallWater *water, Bodies *bodies, float dt_s) {
         Vec3 now = vel, mps;
         /* it takes the speed of the water as fast as the mass that strikes it is against its own */
         const float kg_s = arrives_kg_s(water, at, r, &mps);
+        if (kg_s <= 0 && vec3_len(vel) < RESTS_MPS) {
+            continue; /* it lies on the bottom, and may sleep */
+        }
         now = vec3_lerp(now, mps, 1 - expf(-kg_s / mass * dt_s));
         if (fall_depth_m(water, at) > 0) { /* drag of a ball in water, and what it weighs less */
             const float drag_per_m =

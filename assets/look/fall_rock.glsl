@@ -42,8 +42,9 @@ float lit_on_rock(vec3 pos, vec3 normal) {
 }
 float bump(float x, float half_) { return smoothstep(half_, 0.0, abs(x)); }
 void main() {
-    if (uPass != 0) { outColour = vec4(1.0); return; }
+    // before the depth: what the vertex shader has lifted to the surface would lie on it as a plate that nobody sees
     if (uMirror > 0.0 && vPos.z < water_z() + 0.001) discard;
+    if (uPass != 0) { outColour = vec4(1.0); return; }
     if (uMirror > 0.0) { // PERF: most of the pool and all of the stream below it show no mirror; there it is not worked out
         // vPos is the thing itself; its image lies where the eye meets the water on the way to it
         vec3 image = vec3(vPos.xy, 2.0 * water_z() - vPos.z) - eye.xyz;

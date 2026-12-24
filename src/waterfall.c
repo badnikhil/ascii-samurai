@@ -22,6 +22,10 @@
 #define SEEN_FROM_X (-0.5f)
 #define SEEN_FROM_Y (-0.8660254f)
 #define FACES_LEAST 0.94f
+#define TRIES 12            /* places that are looked at closely, the best first */
+#define TRIES_APART_M 12.0f /* a place next to a bad one is as bad */
+#define PATH_CUT_M 0.05f    /* so little is no cut */
+#define FREE_OF_ROCK_M 2.0f /* so far before the face the stream has to stay */
 
 /* a small stream swells fast: assumed, not looked up */
 #define FULLEST 3.0f
@@ -32,10 +36,14 @@
 #define BED_STEEP 0.35f
 
 /* the gorge */
-#define ABOVE_M 22.0f     /* so far above the lip the bed is laid */
+#define ABOVE_M 34.0f  /* so far above the lip the bed is laid: there it is a spring, */
+#define SWELLS_M 24.0f /* and over so many metres it gets as broad as it is */
+#define SPRING_HALF_M 0.12f
+#define SPRING_DEEP_M 0.05f
 #define GATHERS_M 7.0f    /* over so many metres the stream spreads to the width of the lip */
 #define BASIN_LONG_M 6.3f /* the rock stands in a bow round the pool: half its size */
 #define BASIN_WIDE_M 7.0f
+#define BANKS_M 2.5f     /* so far into its banks the level of a stream goes on */
 #define THRESHOLD_M 1.3f /* the land drops so far behind the face that columns hide its slope */
 #define POOL_SLOPE 0.30f /* of its shores: her shoes hold on it everywhere, also under the fall */
 #define STREAM_FALLS 0.010f
@@ -52,6 +60,11 @@ typedef struct {
     float high_m, score;
 } FallSite;
 
+typedef struct { /* looked at closely, and not fit */
+    Vec2 lip[TRIES];
+    int32_t count;
+} Refused;
+
 typedef struct {
     Terrain *t;
     const Biomes *biomes;
@@ -59,7 +72,11 @@ typedef struct {
     int32_t x0, y0, x1, y1; /* the posts that may change */
 } Digging;
 
-static FallSite best_site(const Terrain *t, const Biomes *biomes);
+static bool find_place(Waterfall *fall, const Terrain *t, const Biomes *biomes);
+static bool runs_into_rock(const Waterfall *fall);
+static bool cuts_a_path(const Waterfall *fall, const Terrain *t, const Biomes *biomes);
+static bool is_refused(const Refused *refused, Vec2 at);
+static FallSite best_site(const Terrain *t, const Biomes *biomes, const Refused *refused);
 static FallSite rate_site(const Terrain *t, const Biomes *biomes, int32_t post, float high_m);
 static float walls_at(const Terrain *t, const FallSite *site);
 static bool is_near_a_place(const Biomes *biomes, Vec2 lip);
@@ -69,6 +86,7 @@ static int32_t upstream(const Terrain *t, int32_t post);
 static Vec2 place_of(const Terrain *t, int32_t post);
 static void lay_line(Waterfall *fall, const Terrain *t, const FallSite *site);
 static float bed_rise_m(float up_m);
+static float deep_above_m(float up_m, float full);
 static void lay_line_above(Waterfall *fall, const Terrain *t, const FallSite *site);
 static void add_point(Waterfall *fall, FallLinePoint point);
 static float flow_of(float root_m, float steep);
@@ -87,16 +105,15 @@ void waterfall_make(Waterfall *fall, Terrain *t, Biomes *biomes) {
     if (!t->catchment || !biomes->biome) {
         return;
     }
-    const FallSite site = best_site(t, biomes);
-    if (site.score <= 0) {
+    if (!find_place(fall, t, biomes)) {
+        memset(fall, 0, sizeof *fall);
         return;
     }
-    lay_line(fall, t, &site);
+    fall->is_there = true;
     const Digging digging = reach_of(fall, t, biomes);
     dig(&digging);
     note_water(&digging, biomes);
     terrain_update_height_bounds(t);
-    fall->is_there = true;
     fall->fullness = 1;
     fall->hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, &fall->lip, sizeof fall->lip);
     fall->hash = fnv1a_bytes(fall->hash, &fall->way, sizeof fall->way);
@@ -104,14 +121,66 @@ void waterfall_make(Waterfall *fall, Terrain *t, Biomes *biomes) {
     fall->hash = fnv1a_bytes(fall->hash, &t->posts_hash, sizeof t->posts_hash);
 }
 
-static FallSite best_site(const Terrain *t, const Biomes *biomes) {
+/* The best place whose stream, once it is laid, keeps out of the rock and off the paths. */
+static bool find_place(Waterfall *fall, const Terrain *t, const Biomes *biomes) {
+    Refused refused = { 0 };
+    for (int32_t i = 0; i < TRIES; i++) {
+        const FallSite site = best_site(t, biomes, &refused);
+        if (site.score <= 0) {
+            return false;
+        }
+        memset(fall, 0, sizeof *fall);
+        lay_line(fall, t, &site);
+        if (!runs_into_rock(fall) && !cuts_a_path(fall, t, biomes)) {
+            return true;
+        }
+        refused.lip[refused.count++] = place_of(t, site.post);
+    }
+    return false;
+}
+
+static bool runs_into_rock(const Waterfall *fall) {
+    for (int32_t i = 0; i < fall->line_count; i++) {
+        const Vec2 local = waterfall_local(fall, fall->line[i].at);
+        if (fall->line[i].along_m >= WAY_OVER_M && local.x < FALL_WALLS_M + 1 &&
+            waterfall_before_face_m(local) < FREE_OF_ROCK_M) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool cuts_a_path(const Waterfall *fall, const Terrain *t, const Biomes *biomes) {
+    const PathSpan last = biomes->paths[PLACE_COUNT - 1];
+    for (int32_t i = 0; i < last.first + last.count; i++) {
+        const Vec2 at = biomes->path_points[i];
+        const float height_m = terrain_height(t, at.x, at.y);
+        const Vec2 off = { at.x - fall->lip.x, at.y - fall->lip.y };
+        if (vec2_len(off) < 2 * GORGE_MOST_M &&
+            dug_height(fall, at, height_m) < height_m - PATH_CUT_M) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool is_refused(const Refused *refused, Vec2 at) {
+    for (int32_t i = 0; i < refused->count; i++) {
+        if (vec2_len(vec2_sub(at, refused->lip[i])) < TRIES_APART_M) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static FallSite best_site(const Terrain *t, const Biomes *biomes, const Refused *refused) {
     FallSite best = { 0 };
     for (int32_t post = 0; post < t->posts_x * t->posts_y; post++) {
         const float root_m = terrain_post_root_m(t, post);
         const Vec2 off = vec2_sub(place_of(t, post), biomes->places[PLACE_VILLAGE].at_m);
         const float far_m = vec2_len(off);
         if (root_m < LEAST_ROOT_M || root_m > MOST_ROOT_M || far_m > FAR_MOST_M ||
-            far_m < FAR_LEAST_M) {
+            far_m < FAR_LEAST_M || is_refused(refused, place_of(t, post))) {
             continue;
         }
         for (float high_m = LEAST_HIGH_M; high_m <= MOST_HIGH_M; high_m += HIGH_STEP_M) {
@@ -252,7 +321,7 @@ static void lay_line(Waterfall *fall, const Terrain *t, const FallSite *site) {
                                          down_m > 0 ? fall->level_m -
                                                           FALL_SILL_M * clampf(down_m - 7, 0, 1)
                                                     : lip_m + 0.12f,
-                                         down_m > 0 ? STREAM_HALF_M : FALL_LIP_HALF_M, down_m });
+                                         down_m > 0 ? STREAM_HALF_M : FALL_LIP_HALF_M, down_m, 1 });
     }
     int32_t post = site->post;
     float steep = 0, along_m = 0;
@@ -263,7 +332,8 @@ static void lay_line(Waterfall *fall, const Terrain *t, const FallSite *site) {
         post = next;
         const float level_m = fall->level_m - FALL_SILL_M - STREAM_FALLS * along_m;
         if (along_m >= WAY_OVER_M) {
-            add_point(fall, (FallLinePoint){ place_of(t, post), level_m, STREAM_HALF_M, along_m });
+            add_point(fall,
+                      (FallLinePoint){ place_of(t, post), level_m, STREAM_HALF_M, along_m, 1 });
         }
         if (along_m > GORGE_MOST_M || t->height[post] < level_m - STREAM_DEEP_M) {
             break;
@@ -283,6 +353,12 @@ static float bed_rise_m(float up_m) {
     return BED_LEVEL * fminf(up_m, LEVEL_FOR_M) + BED_STEEP * fmaxf(up_m - LEVEL_FOR_M, 0);
 }
 
+/* how deep the stream is so far above the lip */
+static float deep_above_m(float up_m, float full) {
+    const float spread = clampf(1 - up_m / GATHERS_M, 0, 1);
+    return lerpf(SPRING_DEEP_M, lerpf(0.20f, 0.12f, spread), full);
+}
+
 /* the old stream, which gathers to the width of the lip */
 static void lay_line_above(Waterfall *fall, const Terrain *t, const FallSite *site) {
     const Vec2 lip = place_of(t, site->post);
@@ -297,13 +373,19 @@ static void lay_line_above(Waterfall *fall, const Terrain *t, const FallSite *si
         along_m += vec2_len(vec2_sub(place_of(t, from), place_of(t, post)));
         above[count++] = post = from;
     }
+    const float top_m = count > 0 ? vec2_len(vec2_sub(place_of(t, above[count - 1]), lip)) : 0;
     for (int32_t i = count - 1; i >= 0; i--) {
         const Vec2 at = place_of(t, above[i]);
         const float up_m = vec2_len(vec2_sub(at, lip));
         const float spread = clampf(1 - up_m / GATHERS_M, 0, 1);
-        const float bed_m = fminf(t->height[above[i]] - 0.05f, lip_m + bed_rise_m(up_m));
-        add_point(fall, (FallLinePoint){ at, bed_m + lerpf(0.20f, 0.12f, spread),
-                                         lerpf(1.1f, FALL_LIP_HALF_M, spread * spread), -up_m });
+        /* up there it wells out of the ground; it has cut in all the deeper the more it is */
+        const float full = clampf((top_m - up_m) / SWELLS_M, 0, 1);
+        const float ground_m = t->height[above[i]] - SPRING_DEEP_M;
+        const float bed_m = lerpf(ground_m, fminf(ground_m, lip_m + bed_rise_m(up_m)), full);
+        add_point(fall, (FallLinePoint){ at, bed_m + deep_above_m(up_m, full),
+                                         lerpf(lerpf(SPRING_HALF_M, 1.1f, full), FALL_LIP_HALF_M,
+                                               spread * spread),
+                                         -up_m, full });
     }
 }
 
@@ -392,8 +474,7 @@ static float above_the_lip(const Waterfall *fall, Vec2 at_m, float natural_m) {
     if (near->along_m > 0.5f) {
         return natural_m;
     }
-    const float bed_m =
-        near->level_m - lerpf(0.12f, 0.20f, clampf(-near->along_m / GATHERS_M, 0, 1));
+    const float bed_m = near->level_m - deep_above_m(-near->along_m, near->full);
     return fminf(natural_m, bed_m + BANK_SLOPE * fmaxf(far_m - near->half_m, 0));
 }
 
@@ -445,7 +526,9 @@ bool waterfall_level_at(const Waterfall *fall, Vec2 at_m, float *out_level_m) {
     float far_m;
     const FallLinePoint *near = nearest_on_line(fall, at_m, &far_m);
     *out_level_m = near->level_m;
-    return far_m < near->half_m + 3 && (near->along_m <= 0) == !is_dug_to_the_floor(local);
+    /* the stream above ends at the face; the one below begins there and goes where it likes */
+    const bool is_its_side = near->along_m <= 0 ? !is_dug_to_the_floor(local) : local.x > 0;
+    return far_m < near->half_m + BANKS_M * near->full + 0.5f && is_its_side;
 }
 
 Vec2 waterfall_way_at(const Waterfall *fall, Vec2 at_m) {
@@ -459,7 +542,6 @@ Vec2 waterfall_way_at(const Waterfall *fall, Vec2 at_m) {
 /* nothing grows in the water, and it sounds and splashes like that of a river */
 static void note_water(const Digging *digging, Biomes *biomes) {
     const Terrain *t = digging->t;
-    digging->fall->is_there = true;
     for (int32_t y = digging->y0; y <= digging->y1; y++) {
         for (int32_t x = digging->x0; x <= digging->x1; x++) {
             const Vec2 at_m = { (float)x, (float)y };

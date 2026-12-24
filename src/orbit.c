@@ -72,6 +72,9 @@ static float pitch_at(float distance_m) {
 }
 
 void orbit_move_in(Orbit *orbit, float clicks) {
+    if (clicks != 0 && orbit->least_m > orbit->wanted_m) {
+        orbit->wanted_m = orbit->distance_m; /* a click goes from what he sees */
+    }
     orbit->wanted_m = clampf(orbit->wanted_m * powf(PER_CLICK, -clicks), NEAREST_M, FARTHEST_M);
 }
 

@@ -252,11 +252,11 @@ static Input seen_from_camera(const Scene *s, const Input *in) {
 }
 
 /* What the camera follows: her feet. Before the waterfall it looks at a point over her, so that she
- * stands low in the picture, and steps back until all of the fall is in it. */
+ * stands low in the picture, and steps back: from there pool and fall are in it, but for the edge
+ * at its top, which wants 40 m. Whoever has turned the wheel keeps his own distance. */
 static Vec3 look_at_the_fall(Scene *s) {
     Vec3 seen = s->sim.world.ents[s->marker].pos;
     const float share = waterfall_draws_the_eye(&s->sim.waterfall, (Vec2){ seen.x, seen.y });
-    s->chose_distance = s->chose_distance && share > 0;
     s->orbit.least_m = s->chose_distance ? 0
                                          : lerpf(fminf(s->orbit.wanted_m, FALL_SEEN_FROM_M),
                                                  FALL_SEEN_FROM_M, share);
@@ -269,8 +269,10 @@ static void orbit_her(Scene *s, const Input *in) {
     if (scene_is_world_view(s)) {
         orbit_move_in(&s->orbit, in->wheel);
     }
-    if (in->wheel != 0 || in->pressed[ACT_ZOOM]) {
-        s->chose_distance = true;
+    if (in->wheel != 0) {
+        s->chose_distance = true; /* from now on it stays where he puts it */
+    } else if (in->pressed[ACT_ZOOM]) {
+        s->chose_distance = s->orbit.stage != 0; /* back at the usual one the fall may move it */
     }
     orbit_step(&s->orbit, look_at_the_fall(s), SIM_DT_S);
 }

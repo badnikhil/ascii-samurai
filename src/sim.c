@@ -310,6 +310,7 @@ uint32_t sim_hash(const Sim *sim) {
         /*  9 precipitation */
         rain_hash(&sim->rain),
         /* 10 water */
+        fnv1a_bytes(FNV1A_OFFSET_BASIS, &sim->waterfall.fullness, sizeof sim->waterfall.fullness),
         /* 11 ground */
         /* 12 fire */
         /* 13 objects */

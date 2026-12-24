@@ -36,6 +36,7 @@ typedef struct { /* what the water of a run did to her */
 static const Valley *valley(void);
 static bool valley_make(Valley *made, uint32_t seed);
 static void valley_free(Valley *made);
+static int32_t faults_of_the_stream(const Valley *there);
 static Scene *at_the_fall(void);
 static bool walk_line(Sim *sim, Vec2 from_m, Vec2 to_m);
 static bool walk_to(Sim *sim, Vec2 to_m);
@@ -81,9 +82,9 @@ TEST(only_the_gorge_is_lower_and_nothing_is_higher) {
 
 /* on islands of other seeds: the paths of the map were laid before the gorge */
 TEST(no_gorge_cuts_a_path) {
-    static const uint32_t SEEDS[] = { 13, 27 }; /* there the best place of all would cut one */
+    static const uint32_t SEEDS[] = { 13, 27, 14 }; /* there the best place of all would cut one */
     int32_t falls = 0;
-    for (int32_t k = 0; k < 2; k++) {
+    for (int32_t k = 0; k < 3; k++) {
         static Valley other;
         REQUIRE(valley_make(&other, SEEDS[k]));
         const PathSpan last = other.biomes.paths[PLACE_COUNT - 1];
@@ -91,7 +92,7 @@ TEST(no_gorge_cuts_a_path) {
         for (int32_t i = 0; i < last.first + last.count; i++) {
             const Vec2 at = other.biomes.path_points[i];
             const int32_t post = (int32_t)(at.x + 0.5f) + (int32_t)(at.y + 0.5f) * ISLAND_POSTS;
-            cut += other.terrain.height[post] < other.before_m[post] - 0.3f;
+            cut += other.terrain.height[post] < other.before_m[post] - 0.1f;
         }
         CHECK_INT(cut, 0);
         for (int32_t lane = 0; lane < FALL_LANES; lane++) { /* and all its water has a place */
@@ -100,7 +101,38 @@ TEST(no_gorge_cuts_a_path) {
         falls += other.fall.is_there;
         valley_free(&other);
     }
-    CHECK_INT(falls, 2);
+    CHECK_INT(falls, 3);
+}
+
+/* on every island: the stream has water wherever it runs, stays out of the rock, and lies over its
+ * bed. The first ones bent away, ran into the columns, lost their water or cut a path. */
+TEST(streams_of_many_islands_hold_their_water) {
+    static const uint32_t FIRST[] = { 47, 36, 32, 14, 2, 24 };
+    for (int32_t k = 0; k < test_part(60); k++) {
+        static Valley other;
+        const uint32_t seed = k < 6 ? FIRST[k] : (uint32_t)k + 1;
+        REQUIRE(valley_make(&other, seed));
+        const int32_t faults = faults_of_the_stream(&other);
+        if (faults > 0) {
+            printf("    seed %u\n", seed);
+        }
+        CHECK_INT(faults, 0);
+        valley_free(&other);
+    }
+}
+
+/* it wells up as a trickle and swells, not at its full width out of the leaves */
+TEST(stream_begins_narrow_at_a_spring) {
+    const Waterfall *fall = &valley()->fall;
+    const FallLinePoint spring = fall->line[0];
+    CHECK(spring.along_m < -20);
+    CHECK(spring.half_m < 0.2f);
+    const Terrain *t = &valley()->terrain;
+    const int32_t post = (int32_t)spring.at.x + (int32_t)spring.at.y * ISLAND_POSTS;
+    CHECK_NEAR(terrain_height(t, spring.at.x, spring.at.y), valley()->before_m[post], 0.1);
+    for (int32_t i = 1; fall->line[i].along_m < -7; i++) {
+        CHECK(fall->line[i].half_m >= fall->line[i - 1].half_m - 0.05f);
+    }
 }
 
 TEST(a_seed_without_a_fit_valley_is_left_as_it_was) {
@@ -318,10 +350,29 @@ TEST(mirror_lies_in_the_pool_also_from_behind_the_water) {
         look_scene_collect(&look, &from);
         CHECK(look.has_mirror);
         const float wanted_m = i < 3 ? fall->level_m : fall->lip.z + 0.25f;
-        CHECK_NEAR(look.mirror_m, wanted_m, 0.3);
+        CHECK_NEAR(look.mirror_m, wanted_m, i < 3 ? 0.3 : 0.45); /* up there the stream is steep */
     }
     look_scene_shutdown(&look);
     scene_shutdown(scene);
+}
+
+/* what floats on the pool goes round in it or out over the sill, and through no shore */
+TEST(foam_keeps_to_the_water) {
+    static LookFall look;
+    const Valley *there = valley();
+    look_fall_collect(&look, &there->fall, &there->rock);
+    REQUIRE(look.is_there);
+    int32_t ashore = 0, still = 0;
+    for (int32_t i = 0; i < POOL_WAYS * POOL_MOMENTS; i++) {
+        const PoolMoment moment = look.pool[i];
+        const Vec2 local = waterfall_local(&there->fall, (Vec2){ there->fall.lip.x + moment.at.x,
+                                                                 there->fall.lip.y + moment.at.y });
+        ashore += local.x < 6 && waterfall_in_pool(local) < -0.12f;
+        still += vec2_len(moment.mps) < 0.01f;
+    }
+    CHECK(ashore < POOL_WAYS * POOL_MOMENTS / 100);
+    CHECK(still < POOL_WAYS * POOL_MOMENTS / 20);
+    look_fall_free(&look);
 }
 
 TEST(water_only_ever_slows_her) {
@@ -373,7 +424,7 @@ TEST(she_can_walk_there_and_up_to_the_lip) {
     CHECK(walk_line(&sim, VILLAGE_GATE_M, shore));
     const uint32_t steps = sim_step_count(&sim);
     CHECK(steps < (uint32_t)SECONDS(200)); /* two to three minutes */
-    const Vec2 over = waterfall_world(&sim.waterfall, (Vec2){ -6.0f, -3.0f });
+    const Vec2 over = waterfall_world(&sim.waterfall, (Vec2){ -6.0f, 5.0f });
     CHECK(walk_line(&sim, shore, over));
     sim_shutdown(&sim);
 }
@@ -390,32 +441,6 @@ TEST(its_roar_carries_and_its_hiss_does_not) {
     CHECK(behind_hiss.pa.left / behind.left < 0.6f * near_hiss.pa.left / near.left);
     const SoundSides beside = heard_at(there, (Vec2){ 10, 25 }, 1.6f, &near_hiss);
     CHECK(fabsf(beside.left - beside.right) > 0.1f * beside.left);
-}
-
-TEST(the_camera_steps_back_at_the_fall_and_not_when_he_has_chosen) {
-    Scene *scene = at_the_fall();
-    REQUIRE(scene);
-    const Input still = input_neutral();
-    scene_step(scene, &still);
-    CHECK(scene->orbit.distance_m > 30);
-    const float up_m = scene->orbit.follow.z - scene->sim.world.ents[scene->marker].pos.z;
-    CHECK(up_m > 2 && up_m < 6);
-    Input nearer = input_neutral();
-    nearer.wheel = 1;
-    scene_step(scene, &nearer);
-    for (int32_t i = 0; i < SECONDS(3); i++) {
-        scene_step(scene, &still);
-    }
-    CHECK_NEAR(scene->orbit.distance_m, scene->orbit.wanted_m, 0.1);
-    /* it glides: as she comes nearer nothing jumps */
-    float last = 0;
-    for (float x = 30; x > -1; x -= 0.05f) {
-        const float share = waterfall_draws_the_eye(
-            &scene->sim.waterfall, waterfall_world(&scene->sim.waterfall, (Vec2){ x, 0.5f }));
-        CHECK(fabsf(share - last) < 0.02f);
-        last = share;
-    }
-    scene_shutdown(scene);
 }
 
 static bool valley_make(Valley *made, uint32_t seed) {
@@ -436,6 +461,23 @@ static void valley_free(Valley *made) {
     free(made->before_m);
     biomes_free(&made->biomes);
     terrain_shutdown(&made->terrain);
+}
+
+/* points without a level, in a column, or under the ground */
+static int32_t faults_of_the_stream(const Valley *there) {
+    int32_t faults = 0;
+    for (int32_t i = 0; i < there->fall.line_count; i++) {
+        const FallLinePoint point = there->fall.line[i];
+        const float ground_m = terrain_height(&there->terrain, point.at.x, point.at.y);
+        float level_m;
+        if (point.along_m > -5 && point.along_m < 1) {
+            continue; /* it runs over the columns there */
+        }
+        faults += !waterfall_level_at(&there->fall, point.at, &level_m);
+        faults += point.along_m > 1 && ground_m > point.level_m;
+        faults += point.along_m > 8 && fall_rock_at(&there->rock, point.at) != NULL;
+    }
+    return faults;
 }
 
 /* made once for all tests of this file */

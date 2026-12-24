@@ -57,5 +57,5 @@ void look_fall_free(LookFall *fall); /* safe on a zeroed one */
 /* writes the water of the fall into the map of the land that was just made */
 void look_fall_wet_land(LookLand *land, const Waterfall *fall, const Terrain *t);
 /* how fast the water of the pool goes at a point of waterfall_local, m/s, local too */
-Vec2 look_fall_current(const Waterfall *fall, Vec2 local);
+Vec2 look_fall_current(Vec2 local);
 #endif

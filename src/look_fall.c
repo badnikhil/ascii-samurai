@@ -339,8 +339,7 @@ static Vec3 corner_at(const RockCut *cut, const FallColumn *column, int32_t corn
 
 /* Away from the foot of the fall on all sides, less the farther out; back along both shores in two
  * eddies; and out with the stream. Along the shore, never through it. */
-Vec2 look_fall_current(const Waterfall *fall, Vec2 local) {
-    (void)fall;
+Vec2 look_fall_current(Vec2 local) {
     const Vec2 off = { local.x - 1.9f, local.y * 0.75f }; /* the foot is broader than long */
     const float far_m = vec2_len(off);
     const float out =
@@ -374,13 +373,13 @@ static void lay_ways(LookFall *out, const Waterfall *fall, const Vec2 foot) {
         const float far = 0.1f + 0.9f * hash_unit(way, 0, SALT_WAY);
         Vec2 at = { foot.x + 1.05f * far * cosf(turn) - 0.10f, 2.8f * far * sinf(turn) };
         for (int32_t moment = 0; moment < POOL_MOMENTS; moment++) {
-            const Vec2 mps = look_fall_current(fall, at);
+            const Vec2 mps = look_fall_current(at);
             const Vec2 world = vec2_sub(waterfall_world(fall, at), lip);
             const Vec2 going =
                 vec2_sub(waterfall_world(fall, vec2_add(at, mps)), waterfall_world(fall, at));
             out->pool[moment + way * POOL_MOMENTS] = (PoolMoment){ world, going };
             for (int32_t step = 0; step < 5; step++) {
-                at = vec2_add(at, vec2_scale(look_fall_current(fall, at), POOL_MOMENT_S / 5));
+                at = vec2_add(at, vec2_scale(look_fall_current(at), POOL_MOMENT_S / 5));
             }
         }
     }
