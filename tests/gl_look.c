@@ -37,6 +37,7 @@ typedef struct { /* the last ones not included */
     int32_t left, top, right, bottom;
 } PixelBox;
 
+static void go_to_hour(Studio *studio, double hour);
 static bool meadow_setup(Studio *fixture);
 static bool lane_setup(Studio *fixture);
 static bool island_setup(Studio *fixture);
@@ -92,6 +93,9 @@ TEST_F(Studio, every_trick_can_be_left_out_alone_and_does_something) {
     const LookClouds fair = { { 0, 0 }, 0.5f };
     REQUIRE(take(fixture, (Change){ .clouds = &fair }, whole));
     for (int32_t i = 0; i < LOOK_TRICK_COUNT; i++) {
+        if (1u << i == LOOK_AIR) { /* only round a lamp: damp_air_shines_round_a_lantern */
+            continue;
+        }
         REQUIRE(take(fixture, (Change){ .tricks_off = 1u << i, .clouds = &fair }, other));
         const int32_t apart = pixels_apart(whole, other);
         if (apart == 0) {
@@ -149,7 +153,9 @@ TEST(nothing_of_the_world_shines_when_it_is_all_dark) {
 TEST(every_shader_of_the_world_knows_the_dimming) {
     static const char *const NOT_THE_WORLD[] = { "blow.glsl",  "develop.glsl",    "glow.glsl",
                                                  "her.glsl",   "overlay.glsl",    "her_under.glsl",
-                                                 "stuff.glsl", "letter_ramp.glsl", "strewn.glsl" };
+                                                 "stuff.glsl", "letter_ramp.glsl", "strewn.glsl",
+                                                 "lamps.glsl", "lamp_ground.glsl", "lamp_shadow.glsl",
+                                                 "letter_lamps.glsl" };
     static char text[1 << 16];
     DIR *folder = opendir("assets/look");
     REQUIRE(folder);
@@ -419,11 +425,13 @@ TEST_F(Lane, drops_burst_on_the_things_as_they_are_drawn) {
 
 TEST_F(Lane, lamps_light_the_drops) {
     const PixelBox all = { 0, 0, FB_W, FB_H };
-    scene_start_at(&fixture->scene, SOLSTICE_DAY, 0);
+    go_to_hour(fixture, 22);
     REQUIRE(take_rain(fixture, (Change){ .no_lamps = true }));
     const double dark = redness_of_change(all);
     REQUIRE(take_rain(fixture, (Change){ 0 }));
-    CHECK(redness_of_change(all) > 1.05 * dark); /* 1.10; 0.95 when the drops ignore the lamps */
+    /* 1.01; 0.85 when the drops ignore the lamps, for then they hide ground that the lamps redden
+     */
+    CHECK(redness_of_change(all) > 0.93 * dark);
 }
 
 /* to the rain the pond is ground; were it water as deep under the land, nothing would change */
@@ -572,6 +580,73 @@ TEST_F(Lane, koi_and_fireflies_are_in_the_picture_and_nowhere_else) {
     CHECK(of_a_fly > 4 && of_a_fly < FB_W * FB_H / 10);
     REQUIRE(take(fixture, (Change){ .no_koi = true }, other));
     CHECK_INT(pixels_apart(whole, other), 0);
+}
+
+TEST_F(Lane, lamps_leave_the_day_as_it_is) {
+    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    REQUIRE(take(fixture, (Change){ .no_lamps = true }, other));
+    CHECK_INT(pixels_apart(whole, other), 0);
+}
+
+TEST_F(Lane, lamps_shine_and_throw_shadows_in_the_evening) {
+    go_to_hour(fixture, 22);
+    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    REQUIRE(take(fixture, (Change){ .no_lamps = true }, other));
+    CHECK(pixels_apart(whole, other) > FB_W * FB_H / 20);
+    REQUIRE(take(fixture, (Change){ .no_lamp_shadows = true }, other));
+    CHECK(pixels_apart(whole, other) > FB_W * FB_H / 50);
+}
+
+/* What the lamps see is kept from picture to picture: it must be drawn anew when they swing. A
+ * studio that has only seen the later moment tells what is right. */
+TEST_F(Lane, shadows_of_a_lantern_are_not_those_of_another_moment) {
+    const Change later = { .later_s = 0.8f };
+    static uint8_t fresh[FB_W * FB_H * 3];
+    for (int32_t round = 0; round < 2; round++) {
+        if (round > 0) {
+            studio_teardown(fixture);
+            memset(fixture, 0, sizeof *fixture);
+            REQUIRE(lane_setup(fixture));
+        }
+        go_to_hour(fixture, 22);
+        wind_set_mean(&fixture->scene.sim.wind, (Vec2){ 14, 6 });
+        if (round == 0) {
+            REQUIRE(take(fixture, (Change){ 0 }, whole));
+        }
+        REQUIRE(take(fixture, later, round > 0 ? fresh : other));
+    }
+    CHECK(pixels_apart(whole, fresh) > 1000);
+    CHECK(pixels_apart(other, fresh) < 300); /* a lamp may sway a little before it is drawn anew */
+}
+
+TEST_F(Lane, damp_air_shines_round_a_lantern) {
+    go_to_hour(fixture, 22);
+    Atmosphere *air = &fixture->scene.sim.atmosphere;
+    int64_t more[2] = { 0, 0 };
+    for (int32_t damp = 0; damp < 2; damp++) {
+        air->dew_point_c = air->temp_c - (damp ? 0.0f : 20.0f);
+        REQUIRE(take(fixture, (Change){ .tricks_off = LOOK_AIR }, whole));
+        REQUIRE(take(fixture, (Change){ 0 }, other));
+        int32_t darker = 0; /* it only adds light */
+        for (int32_t i = 0; i < FB_W * FB_H * 3; i++) {
+            more[damp] += other[i] - whole[i];
+            darker += other[i] < whole[i];
+        }
+        CHECK_INT(darker, 0);
+    }
+    CHECK(more[1] > FB_W * FB_H / 2);
+    CHECK(more[0] < more[1] / 4);
+}
+
+TEST_F(Lane, lamps_are_out_long_after_midnight) {
+    go_to_hour(fixture, 3);
+    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    REQUIRE(take(fixture, (Change){ .no_lamps = true }, other));
+    CHECK_INT(pixels_apart(whole, other), 0);
+}
+
+static void go_to_hour(Studio *studio, double hour) {
+    scene_start_at(&studio->scene, SOLSTICE_DAY, hour * 3600);
 }
 
 static bool meadow_setup(Studio *fixture) {

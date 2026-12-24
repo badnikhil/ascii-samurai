@@ -69,8 +69,9 @@ void main() {
     vec3 earth = ground_albedo(centre, pos.z, normal, (vec2(unit(seed), unit(hash_u(seed))) - 0.5) * 0.4, grassy);
     // muted: a lavender grey with a breath of the earth's own colour
     vec3 colour = mix(vec3(0.40, 0.38, 0.52), earth / max(luminance(earth), 0.02) * 0.30, 0.22);
-    vec3 stage = stage_of(pos, normal) * mix(0.25, 1.0, stand_shade(centre, 0.0));
-    float lit = luminance(stage);
+    float open_;
+    vec3 stage = stage_unlit(pos, normal, open_) * mix(0.25, 1.0, stand_shade(centre, 0.0));
+    float lit = luminance(stage + lamp_light_still(pos, normal)); // chooses the sign
     vec2 patch_at = centre + origin.xy;
     float patch_ = 0.5 + 0.25 * sin(patch_at.x * 1.9 + 1.7 * sin(patch_at.y * 0.9)) + 0.25 * sin(patch_at.y * 2.3 + 1.3 * sin(patch_at.x * 1.1));
     float level = clamp(lit * (0.62 + 0.45 * patch_) + 0.30 * (unit(seed) - 0.5), 0.0, 0.999);
@@ -99,7 +100,9 @@ void main() {
         float drift = 0.5 + 0.25 * sin(here.x * 1.9 + 1.7 * sin(here.y * 0.9)) + 0.25 * sin(here.y * 2.3 + 1.3 * sin(here.x * 1.1));
         vec3 soil = mix(vec3(0.0105, 0.0070, 0.0046), vec3(0.0055, 0.0090, 0.0044), smoothstep(0.50, 0.80, drift)) * mix(0.40, 1.0, smoothstep(0.1, 0.9, open)); // under the grass it goes on, darker
         float by_day = mix(1.25, 1.0, shade_rgb.w); // or the toe takes the soil away
-        vec3 fall = stage * by_day + 0.16, fall_here = stage_of(vPos, normal) * mix(0.25, 1.0, stand_shade(vPos.xy, 0.0)) * by_day + 0.16;
+        // the lamps shine under the stand of grass that hides sun and moon, and are asked once for soil and signs
+        vec3 lamps = (lamp_seen(lamp_on_land(vPos).x) + fly_lit(vPos)) * mix(0.35, 1.0, open_);
+        vec3 fall = (stage + lamps) * by_day + 0.16, fall_here = (stage_unlit(vPos, normal, open_) * mix(0.25, 1.0, stand_shade(vPos.xy, 0.0)) + lamps) * by_day + 0.16;
         float dark = mix(1.0, 0.55, water.x) * (1.0 - band);
         outColour = vec4((BLACK + (soil * fall_here + what * mark * (0.45 + 0.55 * unit(hash_u(kind))) * fall) * dark + gleam * (0.02 + 0.5 * mark)) * world_left(), 1.0);
         return;

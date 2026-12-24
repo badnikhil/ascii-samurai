@@ -27,12 +27,12 @@ float draw() { lottery = hash_u(lottery + 0x9e3779b9u); return unit(lottery); }
 // How bright water is there: hardly at all before a night sky, a little by day, and near a lamp as much as it gives.
 vec4 water_light(vec3 pos) {
     float sum = 0.0;
-    for (int i = 0; i < counts.z && shade_rgb.w > 0.0; i++) {
-        vec3 way = lamps[i].xyz - pos;
+    for (int i = 0; i < lamp_count.x; i++) {
+        vec3 way = lamp_now[i].xyz - pos;
         float far2 = dot(way, way);
-        sum += lamps[i].w / (far2 + 0.35) * exp(-far2 * 0.05);
+        sum += lamp_now[i].w / (far2 + 0.35) * exp(-far2 * 0.05);
     }
-    sum = min(sum * 1.6 * shade_rgb.w, 1.0);
+    sum = min(sum * 1.6, 1.0);
     vec3 hour = mix(vec3(0.50, 0.62, 0.85), vec3(0.93, 0.98, 1.05), lit_rgb.w);
     return vec4(mix(hour, vec3(1.25, 0.86, 0.50), sum), mix(0.44, 0.66, lit_rgb.w) + sum);
 }

@@ -290,58 +290,6 @@ TEST_F(Place, picture_has_room_for_all_of_it) {
     village_look_free(&look);
 }
 
-/* no more than the card takes, and the nearest of them: a lamp may not jump on beside her */
-TEST_F(Place, lamps_are_the_nearest_and_the_farthest_is_out) {
-    enum { MAX = 5 };
-    static VillageLook look;
-    village_look_collect(&look, &fixture->village, &fixture->terrain);
-    const Vec3 near_m = { look.at.x + 3, look.at.y - 8, look.at.z };
-    Vec4 lamps[MAX];
-    CHECK_INT(village_look_lamps(&look, near_m, lamps, MAX), MAX);
-    float farthest = 0;
-    for (int32_t i = 0; i < MAX; i++) {
-        const Vec3 at = { lamps[i].x, lamps[i].y, lamps[i].z };
-        farthest = fmaxf(farthest, vec3_len(vec3_sub(at, near_m)));
-    }
-    int32_t nearer = 0;
-    for (int32_t i = 0; i < look.lamp_count; i++) {
-        const Vec3 at = { look.at.x + look.lamps[i].x, look.at.y + look.lamps[i].y,
-                          look.at.z + look.lamps[i].z };
-        nearer += vec3_len(vec3_sub(at, near_m)) < farthest - 0.001f;
-    }
-    CHECK(nearer < MAX);
-    village_look_free(&look);
-}
-
-/* she walks across the village: none is there or gone from one step to the next */
-TEST_F(Place, lamps_fade_before_they_are_left_out) {
-    enum { MAX = 5 };
-    static VillageLook look;
-    village_look_collect(&look, &fixture->village, &fixture->terrain);
-    float was[VILLAGE_LAMPS_MAX] = { 0 }, most = 0;
-    int32_t seen = 0;
-    for (int32_t step = 0; step < 400; step++) {
-        const Vec3 near_m = { look.at.x - 40 + 0.2f * (float)step, look.at.y + 2, look.at.z };
-        Vec4 lamps[MAX];
-        const int32_t count = village_look_lamps(&look, near_m, lamps, MAX);
-        for (int32_t i = 0; i < look.lamp_count; i++) {
-            float now = 0;
-            for (int32_t k = 0; k < count; k++) {
-                if (fabsf(look.lamps[i].x + look.at.x - lamps[k].x) < 1e-3f &&
-                    fabsf(look.lamps[i].y + look.at.y - lamps[k].y) < 1e-3f) {
-                    now = lamps[k].w;
-                }
-            }
-            most = step > 0 ? fmaxf(most, fabsf(now - was[i])) : 0;
-            seen += now > 0.2f;
-            was[i] = now;
-        }
-    }
-    CHECK(seen > 100);
-    CHECK(most < 0.06f); /* of 0.5: two lamps come and go by 0.2 m each in 5 m of fading */
-    village_look_free(&look);
-}
-
 static bool default_setup(Place *fixture) {
     return place_make(fixture, SEED);
 }

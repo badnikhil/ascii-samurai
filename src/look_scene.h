@@ -15,6 +15,7 @@
 #include "look_clouds.h"
 #include "look_bamboo.h"
 #include "hero_shown.h"
+#include "look_lamps.h"
 #include "look_set.h"
 #include "look_tricks.h"
 #include "mat4.h"
@@ -118,6 +119,7 @@ typedef struct LookScene {
     LookSet set; /* mesh: owned. Built once, when `dressed_by` changes */
     void (*dressed_by)(LookSet *set);
     VillageLook village; /* owned */
+    LookLamps lamps; /* of the set, at this moment */
     const Terrain *terrain;
     LookLand land;   /* owned */
     bool has_fresh; /* fresh water near her: its level, metres in the world */

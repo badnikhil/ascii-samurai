@@ -10,11 +10,9 @@
 
 /* The camera of the 3D view never turns: letters are counted so that from there they look as wide
  * and as high as they should, also on what stands aslant. */
-#define LOOK_YAW_RAD (PI_F / 3)
-#define LOOK_DOWN_RAD 0.838f
+#define SEEN_YAW_RAD (PI_F / 3)
+#define SEEN_DOWN_RAD 0.838f
 #define LEAST_FORESHORTENED 0.42f
-#define LAMP_FAR_M 26.0f /* a lamp this far from the middle of the picture is outside of it */
-#define LAMP_FADES_M 5.0f
 
 static Vec2 letter_m(FaceStuff stuff);
 static uint16_t count_of(float long_m, Vec3 along, float letter);
@@ -53,40 +51,6 @@ void village_look_collect(VillageLook *look, const Village *village, const Terra
 void village_look_free(VillageLook *look) {
     free(look->faces);
     *look = (VillageLook){ 0 };
-}
-
-int32_t village_look_lamps(const VillageLook *look, Vec3 near_m, Vec4 *out_world, int32_t max) {
-    const Vec3 from = vec3_sub(near_m, look->at);
-    float out_m = LAMP_FAR_M; /* where the nearest one stands that is left out */
-    float far_m[VILLAGE_LAMPS_MAX];
-    int32_t count = 0;
-    for (int32_t i = 0; i < look->lamp_count; i++) {
-        const Vec4 lamp = look->lamps[i];
-        const float far = hypotf(lamp.x - from.x, lamp.y - from.y);
-        if (far > LAMP_FAR_M) {
-            continue;
-        }
-        if (count == max) {
-            out_m = fminf(out_m, max > 0 ? fmaxf(far, far_m[max - 1]) : far);
-        }
-        int32_t at = count < max ? count++ : max; /* kept in order, the farthest falls out */
-        while (at > 0 && far_m[at - 1] > far) {
-            if (at < max) {
-                far_m[at] = far_m[at - 1];
-                out_world[at] = out_world[at - 1];
-            }
-            at--;
-        }
-        if (at < max) {
-            far_m[at] = far;
-            out_world[at] =
-                (Vec4){ lamp.x + look->at.x, lamp.y + look->at.y, lamp.z + look->at.z, lamp.w };
-        }
-    }
-    for (int32_t i = 0; i < count; i++) {
-        out_world[i].w *= clampf((out_m - far_m[i]) / LAMP_FADES_M, 0, 1);
-    }
-    return count;
 }
 
 void add_face(Site3 *site, const Vec3 corners[4], FaceStuff stuff) {
@@ -144,8 +108,8 @@ static Vec2 letter_m(FaceStuff stuff) {
 }
 
 static uint16_t count_of(float long_m, Vec3 along, float letter) {
-    const Vec3 ahead = { cosf(LOOK_YAW_RAD) * cosf(LOOK_DOWN_RAD),
-                         sinf(LOOK_YAW_RAD) * cosf(LOOK_DOWN_RAD), -sinf(LOOK_DOWN_RAD) };
+    const Vec3 ahead = { cosf(SEEN_YAW_RAD) * cosf(SEEN_DOWN_RAD),
+                         sinf(SEEN_YAW_RAD) * cosf(SEEN_DOWN_RAD), -sinf(SEEN_DOWN_RAD) };
     const float away = vec3_dot(along, ahead);
     const float seen = fmaxf(sqrtf(fmaxf(1 - away * away, 0)), LEAST_FORESHORTENED);
     return (uint16_t)clampf(roundf(long_m * seen / letter), 1, 60000);
@@ -220,7 +184,7 @@ void add_pole(Site3 *site, Vec3 foot, Vec3 top, Vec2 radius_m, FaceStuff stuff) 
 
 void add_leaf(Site3 *site, Vec3 foot, Vec3 tip, float half_m, FaceStuff stuff) {
     /* broad side to the camera, which stands to the south-south-west */
-    const float turn = LOOK_YAW_RAD - 0.5f * PI_F - site->plot.turn_rad;
+    const float turn = SEEN_YAW_RAD - 0.5f * PI_F - site->plot.turn_rad;
     const Vec3 side = { half_m * cosf(turn), half_m * sinf(turn), 0 };
     add_face(site,
              (Vec3[4]){ vec3_sub(tip, side), vec3_add(tip, side), vec3_sub(foot, side),

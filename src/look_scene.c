@@ -51,6 +51,7 @@ static float eyes_open_at(float time_s);
 static void collect_set(LookScene *look, const LookFrom *from);
 static void collect_village(LookScene *look, const Village *village);
 static void collect_bamboo(LookScene *look, const LookFrom *from);
+static void collect_lamps(LookScene *look, const Sim *sim);
 static void collect_things(LookScene *look, const LookFrom *from);
 static void collect_stones(LookScene *look, const LookFrom *from);
 static void add_shape(LookScene *look, const Shape *shape);
@@ -131,6 +132,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     collect_set(look, from);
     collect_her(look, from);
     collect_village(look, &sim->village);
+    collect_lamps(look, sim);
     collect_things(look, from);
     collect_stones(look, from);
     collect_bamboo(look, from);
@@ -209,6 +211,7 @@ static void collect_set(LookScene *look, const LookFrom *from) {
     LookSet *set = &look->set;
     mesh_clear(&set->mesh);
     set->lamp_count = 0;
+    memset(set->lamp, 0, sizeof set->lamp);
     set->pond = (Vec4){ 0, 0, 0, 0 };
     look->dressed_by = from->dress;
     if (from->dress) {
@@ -222,9 +225,26 @@ static void collect_village(LookScene *look, const Village *village) {
     village_look_collect(&look->village, village, look->terrain);
     if (village->is_there) {
         look->set.at = (Vec3){ 0, 0, 0 };
-        look->set.lamp_count =
-            village_look_lamps(&look->village, look->her, look->set.lamps, LOOK_LAMPS);
+        look->set.lamp_count = look->village.lamp_count;
+        for (int32_t i = 0; i < look->village.lamp_count; i++) {
+            const Vec4 lamp = look->village.lamps[i];
+            look->set.lamps[i] = (Vec4){ look->village.at.x + lamp.x, look->village.at.y + lamp.y,
+                                         look->village.at.z + lamp.z, lamp.w };
+        }
     }
+}
+
+static void collect_lamps(LookScene *look, const Sim *sim) {
+    const LampMoment moment = { .sky = sim_sky(sim),
+                                .wind = &sim->wind,
+                                .calendar_day = clock_calendar_day(sim_clock(sim)),
+                                .time_s = look->time_s,
+                                .seed = rng_stream_seed(sim_seed(sim), RNG_STREAM_LAMPS),
+                                .dusk = look->light.lamps,
+                                .origin = look->origin,
+                                .her = look->her };
+    look_lamps_collect(&look->lamps, &look->set, &moment);
+    look->lamps.haze = look_lamp_haze(atmosphere_relative_humidity(sim_atmosphere(sim)));
 }
 
 static void collect_things(LookScene *look, const LookFrom *from) {

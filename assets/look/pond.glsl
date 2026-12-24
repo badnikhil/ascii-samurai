@@ -42,15 +42,15 @@ void main() {
     vec3 mirror = mix(heaven, vec3(0.012, 0.045, 0.022) * (0.4 + 0.9 * luminance(lit_rgb.rgb)), bank * 0.85);
     float depth = 1.0 - smoothstep(0.35, 1.0, shore); // it is dark in the middle
     vec3 deep = vec3(0.0022, 0.0085, 0.0095) * mix(0.6, 1.5, direct.w) * mix(1.5, 0.75, depth);
-    vec3 lamp = lamp_light(vec3(centre, vPos.z), vec3(0.0, 0.0, 1.0));
     vec3 streak = is_puddle ? lamps_mirrored(vec3(centre, vPos.z), 1.0) : vec3(0.0);
-    vec3 body = deep + mirror * 0.09 + lamp * 0.006;
+    vec3 lamp = lamp_seen(lamp_on_land(vec3(centre, vPos.z)).x) + fly_lit(vec3(centre, vPos.z));
+    vec3 body = deep + mirror * 0.09 + lamp * 0.0035;
 
     // every cell has its sign and keeps it; the swell runs through them as light
     int glyph = int[](94, 13, 94, 29, 94, 14, 13, 94)[seed & 7u]; // ~ - ~ = ~ . - ~
     if (bank > 0.5) glyph = int[](92, 7, 1, 92)[seed & 3u];      // | ' ! |
     float light = 0.20 + mix(0.55, 1.5 * wave * wave, direct.w) * (0.6 + 0.8 * unit(hash_u(seed ^ 3u)));
-    vec3 sign_ = (deep * 1.6 + mirror) * light + lamp * 0.05 * wave;
+    vec3 sign_ = (deep * 1.6 + mirror) * light + lamp * 0.022 * wave;
     float crest = smoothstep(0.80, 0.93, wave + 0.10 * unit(more)) * (1.0 - bank);
     sign_ += heaven * 2.6 * crest;
     if (is_puddle) { // the sky lies in it: a closed blue, and signs where the swell turns them to the light
@@ -58,10 +58,13 @@ void main() {
         body = puddle_body() * (0.8 + 0.4 * wave) + streak * 0.22;
         sign_ = body * 1.6 + heaven * mix(0.6, 8.0, turned) + streak * mix(0.7, 2.6, turned);
     }
+    // a lamp on the far bank lies as a broken streak on the swell
+    if (!is_puddle) sign_ += lamp_gleam(vec3(centre, vPos.z), normalize(vec3(0.0, 0.12 * (wave - 0.5), 1.0)), 60.0) * 1.1;
 
     // the bottom, where it is not deep: pebbles and mud
     float bottom = smoothstep(0.80, 0.99, shore) * step(shore, 1.0) * (1.0 - 0.5 * crest);
-    vec3 mud = vec3(0.115, 0.085, 0.050) * (0.7 + 0.6 * unit(more)) * (stage_of(vec3(centre, vPos.z + WATER_M), vec3(0.0, 0.0, 1.0)) * 0.55 + 0.06);
+    float open;
+    vec3 mud = vec3(0.115, 0.085, 0.050) * (0.7 + 0.6 * unit(more)) * ((stage_unlit(vec3(centre, vPos.z + WATER_M), vec3(0.0, 0.0, 1.0), open) + lamp) * 0.55 + 0.06);
     if (unit(hash_u(more)) < bottom * 0.8) { glyph = int[](79, 14, 79, 26)[more & 3u]; sign_ = mix(sign_, mud * 1.5, bottom); } // o . o :
     body = mix(body, mud * 0.16, bottom * 0.7);
 

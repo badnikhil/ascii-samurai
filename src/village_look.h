@@ -6,12 +6,13 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "look_set.h"
 #include "mat4.h"
 #include "must_check.h"
 #include "village.h"
 
 #define VILLAGE_FACES_MAX 40000
-#define VILLAGE_LAMPS_MAX 96
+#define VILLAGE_LAMPS_MAX LOOK_LAMPS
 #define VILLAGE_SMOKES_MAX VILLAGE_HOUSES_MAX
 
 /* what a face is made of: the same numbers as in village.glsl */
@@ -62,7 +63,4 @@ typedef struct {
 /* does nothing when it knows this village; without memory (with a message) nothing is drawn */
 void village_look_collect(VillageLook *look, const Village *village, const Terrain *terrain);
 void village_look_free(VillageLook *look); /* safe on a zeroed one */
-/* the lamps nearest to a point, metres in the world, fading out before they are left out; returns
- * how many it wrote, at most `max` */
-int32_t village_look_lamps(const VillageLook *look, Vec3 near_m, Vec4 *out_world, int32_t max);
 #endif

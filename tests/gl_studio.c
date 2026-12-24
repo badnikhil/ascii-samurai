@@ -13,6 +13,8 @@
 #define HUD_COLS (FB_W / CELL_W)
 #define HUD_ROWS (FB_H / CELL_H)
 
+static void change_lamps(Studio *studio, const Change *change);
+
 uint8_t whole[FB_W * FB_H * 3], other[FB_W * FB_H * 3];
 
 bool studio_setup(Studio *fixture, const char *scene) {
@@ -85,10 +87,7 @@ bool take(Studio *studio, Change change, uint8_t *out_px) {
     if (change.edit) {
         change.edit(&studio->look);
     }
-    const int32_t lamps = studio->look.set.lamp_count;
-    if (change.no_lamps) {
-        studio->look.set.lamp_count = 0;
-    }
+    change_lamps(studio, &change);
     studio->look.has_mirror &= !change.no_image;
     studio->look.has_fresh &= !change.no_image;
     studio->look.mirror_m -= change.fresh_down_m;
@@ -97,9 +96,29 @@ bool take(Studio *studio, Change change, uint8_t *out_px) {
     studio->look.land.water = change.no_land ? NULL : water;
     glr_draw(&studio->picture);
     studio->look.land.water = water;
-    studio->look.set.lamp_count = lamps;
     studio->look.set.pond = pond;
     return read_picture(out_px);
+}
+
+static void change_lamps(Studio *studio, const Change *change) {
+    LookScene *look = &studio->look;
+    if (change->later_s > 0) {
+        const Sim *sim = &studio->scene.sim;
+        const LampMoment moment = { .sky = sim_sky(sim),
+                                    .wind = &sim->wind,
+                                    .calendar_day = clock_calendar_day(sim_clock(sim)),
+                                    .time_s = look->time_s + change->later_s,
+                                    .seed = 7,
+                                    .dusk = look->light.lamps,
+                                    .origin = look->origin,
+                                    .her = look->her };
+        look_lamps_collect(&look->lamps, &look->set, &moment);
+    }
+    for (int32_t i = 0; i < LAMPS_SHINING; i++) {
+        LampLight *light = &look->lamps.lights[i];
+        light->now *= !change->no_lamps;
+        light->shadow *= !change->no_lamp_shadows;
+    }
 }
 
 bool read_picture(uint8_t *out_px) {

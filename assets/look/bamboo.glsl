@@ -174,7 +174,7 @@ void leaf() {
     float tone = luck < 1.0 - 0.75 * roof * roof ? 0.36 : luck < 1.0 - 0.22 * roof * roof ? 1.05 : 2.2;
     tone *= own_light * (1.0 + 1.3 * turned * roof);
     vec3 light = mix(shade_rgb.rgb * 0.8, lit_rgb.rgb, roof * mix(0.6, faces, to_light.w));
-    vColour = green * tone * (light * 1.25 + 0.10) + green * lamp_light(at, vec3(0.0, 0.0, -1.0)) * tone;
+    vColour = green * tone * (light * 1.25 + 0.10) + green * (lamp_light(at, vec3(0.0, 0.0, -1.0)) + fly_lit(at)) * tone;
 }
 
 // Leaves that have fallen lie on the carpet of the land (land.glsl), a few sheaths of new culms among them.

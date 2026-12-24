@@ -20,6 +20,7 @@
 #define FOAM_FAR_HZ 3000.0f /* the air and the banks take the brightest from afar */
 #define FOAM_NEAR_HZ 7000.0f
 #define BUBBLES_PER_S 32.0f
+#define LAKE_SHARE 0.1f /* of the power: still water only washes along its shore */
 
 void river_sound_init(RiverSound *river, uint32_t seed) {
     *river = (RiverSound){ 0 };
@@ -36,6 +37,12 @@ bool river_runs_at(const Sim *sim, Vec2 at_m) {
            vec2_len(vec2_sub(at_m, pond->at_m)) > POND_REACHES * pond->radius_m && footing_is_wet(sim, at_m);
 }
 
+/* the pond of the island */
+static bool is_lake_at(const Sim *sim, Vec2 at_m) {
+    const Terrain *t = &sim->terrain;
+    return terrain_height(t, at_m.x, at_m.y) > t->sea_level_m && footing_is_wet(sim, at_m);
+}
+
 static void ask_a_row(RiverSound *river, const Sim *sim, const Ears *ears) {
     if (river->next_row == 0) {
         river->middle_m = (Vec2){ ears->at.x, ears->at.y };
@@ -44,12 +51,13 @@ static void ask_a_row(RiverSound *river, const Sim *sim, const Ears *ears) {
     for (int32_t col = 0; col < ROWS; col++) {
         const Vec2 at = { river->middle_m.x + (float)(col - ROWS / 2) * SQUARE_M,
                           river->middle_m.y + (float)(river->next_row - ROWS / 2) * SQUARE_M };
-        if (!river_runs_at(sim, at)) {
+        const bool runs = river_runs_at(sim, at);
+        if (!runs && !is_lake_at(sim, at)) {
             continue;
         }
         const Vec3 way = { at.x - ears->at.x, at.y - ears->at.y, STATURE_M };
         const SoundSides sides = ears_sides(ears, way);
-        const float power = SQUARE_M * SQUARE_M / vec3_dot(way, way);
+        const float power = (runs ? 1 : LAKE_SHARE) * SQUARE_M * SQUARE_M / vec3_dot(way, way);
         river->sum.left += power * sides.left * sides.left;
         river->sum.right += power * sides.right * sides.right;
     }

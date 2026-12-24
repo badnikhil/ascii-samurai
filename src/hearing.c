@@ -17,11 +17,11 @@
 /* TASTE: so much of her own speed is wind to her. Whoever runs stops noticing that rush, and at its
  * full level a run over bare ground was louder than her sword. */
 #define OWN_WIND_NOTICED 0.5f
-/* TASTE: above this, a wind of some 6 m/s at her ears, 3 parts in 10 of the true range in dB: the
+/* TASTE: above this, a wind of some 6 m/s at her ears, 2 parts in 10 of the true range in dB: the
  * limiter would bend a gale, and her steps with it. A storm still sounds higher and more restless.
  */
 #define WIND_FULL_PA 0.0225f
-#define WIND_FULL_POWER 0.3f
+#define WIND_FULL_POWER 0.2f
 /* In a cross wind the ear in the lee is the loud one: the air breaks away from the head there. How
  * much louder is an assumption, 6 dB between the two. */
 #define WIND_LEE_PART 0.33f

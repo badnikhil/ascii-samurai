@@ -56,9 +56,9 @@ TEST(river_is_heard_from_its_side_and_not_far_from_it) {
     heard_at(sim, bank, vec2_scale(way, -1), &turned);
     CHECK_REL(turned.left, pa.right, 1e-3);
     CHECK(level_db(beside) > 45 && level_db(beside) < 66);
-    const float away = heard_at(sim, vec2_sub(river, vec2_scale(way, 30)), way, &pa);
+    const float away = heard_at(sim, vec2_add(river, vec2_scale(way, 45)), way, &pa); /* beyond it */
     CHECK(away < 0.5f * beside);
-    printf("    beside it %.1f dB, 30 m away %.1f\n", (double)level_db(beside), (double)level_db(away));
+    printf("    beside it %.1f dB, 45 m away %.1f\n", (double)level_db(beside), (double)level_db(away));
     sim_shutdown(sim);
     free(sim);
 }

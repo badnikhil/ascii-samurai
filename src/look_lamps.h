@@ -1,0 +1,67 @@
+/* look_lamps: lanterns and lit doors as lights of the 3D picture: which of them burn at this hour,
+ * how each flame flickers, how a lantern swings in the wind, and which few light the picture. The
+ * sim knows nothing of it. glr_lamps.c works out their shadows, lamps.glsl their light. */
+#ifndef LOOK_LAMPS_H
+#define LOOK_LAMPS_H
+#include "look_set.h"
+#include "sky_light.h"
+#include "wind.h"
+
+#define LAMPS_SHINING 16    /* the lamps nearest to her light a picture, */
+#define LAMPS_WITH_SHADOW 8 /* and the first of them throw shadows */
+#define LAMP_REACH_M 9.0f   /* no light farther from a lamp than this */
+
+/* ---- for who builds a LookSet: what the lamp is that was put into the table last ---- */
+
+typedef struct { /* how much a set held at some moment */
+    int32_t vertices, letters;
+} LampMark;
+LampMark look_lamps_mark(const LookSet *set);
+/* What was added since the mark is this lamp's: it swings with it, and its paper is dark when the
+ * lamp is out. The lamps of a house share its number. */
+void look_lamps_own(LookSet *set, LampMark since, uint8_t house);
+void look_lamps_is_flame(LookSet *set);
+void look_lamps_hangs(LookSet *set, float cord_m);
+typedef struct {
+    Vec3 left_up, right_up, left_low; /* its paper, seen from outside */
+    Vec2 squares;
+} LampDoor;
+void look_lamps_behind(LookSet *set, const LampDoor *door);
+
+/* ---- one display frame ---- */
+
+typedef struct {
+    int32_t lamp;      /* its number in the set; -1: nothing here */
+    Vec3 at, rest;     /* the light now, and when nothing moves it; from LampMoment.origin */
+    float now, steady; /* how strong; steady: without flicker, by which signs are chosen */
+    float shadow;      /* 0..1: how much its shadows count */
+    Vec3 inside;       /* LAMP_DOOR: the flame in the room */
+    Vec4 to_door[3];   /* a place, from the origin, as (across, up, ahead) seen from that flame: */
+    float door_near_m; /* the paper is -ahead .. ahead both ways and so far ahead; 0: no door */
+    Vec2 squares;
+} LampLight;
+
+typedef struct {
+    Vec4 state[LOOK_LAMPS];          /* tilt east and north, height of the hook, 0 out .. 1 lit */
+    LampLight lights[LAMPS_SHINING]; /* a lamp keeps its place here as long as it is near */
+    float haze;                      /* look_lamp_haze */
+} LookLamps;
+
+typedef struct {
+    const SkyLight *sky;
+    const WindField *wind;
+    double calendar_day; /* clock_calendar_day */
+    float time_s;        /* of play */
+    uint32_t seed;       /* of RNG_STREAM_LAMPS */
+    float dusk;          /* LookLight.lamps */
+    Vec3 origin, her;    /* metres in the world */
+} LampMoment;
+void look_lamps_collect(LookLamps *lamps, const LookSet *set, const LampMoment *moment);
+
+/* 0..1: does the lamp burn? It is lit when the sun is low, and blown out late in the evening. */
+float look_lamp_lit(double calendar_day, float sun_z, uint8_t house, int32_t lamp, uint32_t seed);
+/* 0..1: how much of their light hangs in the air: damp air shows it, dry air does not */
+float look_lamp_haze(float relative_humidity);
+/* about 1: soft, with a rare dip */
+float look_lamp_flicker(float time_s, uint32_t seed);
+#endif

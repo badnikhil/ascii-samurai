@@ -15,10 +15,9 @@ layout(std140) uniform Frame {
     vec4 wind;          // node 0 from the origin; the mean wind
     vec4 screen;        // width, height, pixels per metre at 1 m, seconds
     vec4 spheres[LOOK_SPHERES];
-    ivec4 counts;       // spheres, bits of the tricks that are off, lamps, 1 where people keep the ground
+    ivec4 counts;       // spheres, bits of the tricks that are off, -, 1 where people keep the ground
     vec4 gusts;         // the way the wind blows; bin 0 along it, from the origin; bins to a metre
     vec4 over_mean[LOOK_GUST_BINS / 4]; // the wind on lines across that way, against its mean
-    vec4 lamps[LOOK_LAMPS];     // from the origin; w: how strong
     vec4 wave;          // of the wind in the grass: how far along in the air the origin is, metres; how far from her any sphere darkens the ground; lean, rad
     vec4 pond;          // its middle from the origin, half its size; 0: none
     vec4 lit_rgb;       // ground and grass in the light; w: 1 day, 0 night
@@ -42,7 +41,7 @@ uniform sampler2D uRough;   // its r
 uniform sampler2DShadow uShadowNear, uShadowFar;
 
 const int FILL = 0, LETTERS = 1, LIGHTS = 2, GRASS = 3, SHADOW = 4, CONTACT = 5, RIM = 6, GLOW = 7;
-const int OUTLINE = 8, SEEDS = 9, BLOW = 10, TOE = 11, CLOUDS = 12; // as in look_tricks.h
+const int OUTLINE = 8, SEEDS = 9, BLOW = 10, TOE = 11, CLOUDS = 12, AIR = 13; // as in look_tricks.h
 bool has(int trick) { return (counts.y & (1 << trick)) == 0; }
 
 uint hash_u(uint x) {
@@ -154,18 +153,7 @@ vec3 light_on(vec3 pos, vec3 normal, float open) {
     return direct.rgb * facing * lit + sky.rgb * open * mix(0.35, 1.0, above);
 }
 
-// warm, and gone a few steps away
-vec3 lamp_light(vec3 pos, vec3 normal) {
-    float sum = 0.0;
-    for (int i = 0; i < counts.z; i++) {
-        vec3 way = lamps[i].xyz - pos;
-        float far2 = dot(way, way), facing = dot(normal, way) / sqrt(far2 + 1e-4);
-        sum += lamps[i].w * max(0.25 + 0.75 * facing, 0.0) / (far2 + 0.25) * exp(-far2 * 0.09);
-    }
-    vec3 light = vec3(1.0, 0.43, 0.115) * sum * 2.4;
-    if (fly_light.w > 0.0) light += vec3(0.50, 1.0, 0.13) * 1.3 * textureLod(uFlyLight, (pos.xy - fly_light.xy) * fly_light.z, 0.0).r;
-    return light;
-}
+vec3 lamp_light(vec3 pos, vec3 normal); // lamps.glsl
 // 1 on the shore of the pond, less in the water
 float pond_at(vec2 xy) {
     if (pond.z <= 0.0) return 9.0;
@@ -230,34 +218,30 @@ vec2 rain_on(vec2 xy) {
     if (flood.z == 0.0 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec2(0.0, -PUDDLE_MM);
     return textureLod(uRainOnLand, uv, 0.0).rg * vec2(1.0, LOOK_WATER_MM) - vec2(0.0, PUDDLE_MM);
 }
-float wet_at(vec2 xy) { return rain_on(xy).x; }
-float puddle_at(vec2 xy) { return rain_on(xy).y; }
-// The lamps as wet ground or still water throws them to the eye: a streak towards whoever looks, the longer the
-// rougher it is. tight: 1 a mirror, 0 wet earth.
-vec3 lamps_mirrored(vec3 pos, float tight) {
-    vec3 way = normalize(pos - eye.xyz);
-    way.z = -way.z;
-    float sum = 0.0;
-    for (int i = 0; i < counts.z; i++) {
-        vec3 to = lamps[i].xyz - pos;
-        float far = length(to), aside = dot(to / far, right.xyz), over = to.z / far - way.z;
-        sum += lamps[i].w * exp(-aside * aside * mix(30.0, 160.0, tight) - over * over * mix(2.0, 2.6, tight)) / (0.6 + 0.35 * far);
-    }
-    return vec3(1.0, 0.50, 0.16) * sum;
-}
 
 // The light on the ground and the grass as a picture on black needs it: its colour is that of sun or moon,
 // its strength runs only from shadow to light. The hour is told by the colour (look_light.c), not by the dark.
 // How a place faces the light counts only as far as the light throws shadows: at dusk, when neither sun nor
 // moon does, it changes from one to the other, and nobody may see that.
-// not_shaded: lit_at of the place, for whoever asks more than once there
-vec3 stage_with(float not_shaded, vec3 pos, vec3 normal) {
+float wet_at(vec2 xy) { return rain_on(xy).x; }
+float puddle_at(vec2 xy) { return rain_on(xy).y; }
+// Without the lamps; open: how much of the sky is over the place; not_shaded: lit_at of it, for whoever asks more than once there
+vec3 stage_unlit(float not_shaded, vec3 pos, vec3 normal, out float open) {
     float faces = clamp(0.35 + 1.1 * dot(normal, to_light.xyz), 0.0, 1.0);
     float lit = not_shaded * max(mix(lit_rgb.w, faces, to_light.w), sky.w);
-    float open = contact_at(pos, normal);
-    return mix(shade_rgb.rgb, lit_rgb.rgb, lit) * open + lamp_light(pos, normal) * mix(0.35, 1.0, open);
+    open = contact_at(pos, normal);
+    return mix(shade_rgb.rgb, lit_rgb.rgb, lit) * open;
 }
-vec3 stage_of(vec3 pos, vec3 normal) { return stage_with(lit_at(pos, normal), pos, normal); }
+vec3 stage_unlit(vec3 pos, vec3 normal, out float open) { return stage_unlit(lit_at(pos, normal), pos, normal, open); }
+// of the fireflies; never let it choose a sign, it swells and fades
+vec3 fly_lit(vec3 pos) {
+    return fly_light.w > 0.0 ? vec3(0.50, 1.0, 0.13) * 1.3 * textureLod(uFlyLight, (pos.xy - fly_light.xy) * fly_light.z, 0.0).r : vec3(0.0);
+}
+vec3 stage_of(vec3 pos, vec3 normal) {
+    float open;
+    vec3 stage = stage_unlit(pos, normal, open);
+    return stage + (lamp_light(pos, normal) + fly_lit(pos)) * mix(0.35, 1.0, open);
+}
 
 // paper by day: pale and warm, dim under the eaves
 vec3 paper_by_day(vec3 stage) { return vec3(0.80, 0.63, 0.40) * (0.42 + 0.34 * stage); }
@@ -265,16 +249,15 @@ vec3 paper_by_day(vec3 stage) { return vec3(0.80, 0.63, 0.40) * (0.42 + 0.34 * s
 // not for the light: that chooses the letters too, and they would change. Not for her, nor for what shines itself.
 float world_left() { return 1.0 - air.w; }
 float world_left(bool is_lamp) { return is_lamp ? mix(world_left(), 1.0, shade_rgb.w) : world_left(); }
-float lamps_left() { return mix(0.05, 1.0, shade_rgb.w); }
 
 // She is lit like someone on a stage: by day and by night the brightest thing in the picture.
-vec3 her_light(vec3 pos, vec3 normal, float open) {
+vec3 her_light(vec3 pos, vec3 normal, float open, vec3 lamps) {
     // by day her white stays white, with a breath of the hour
     vec3 tint = mix(vec3(0.90, 0.98, 1.10), mix(vec3(1.0), lit_rgb.rgb / luminance(lit_rgb.rgb), 0.30) * 1.55, lit_rgb.w);
     float key = mix(0.25, max(dot(normal, to_light.xyz), 0.0) * lit_at(pos, normal), to_light.w);
     // a lamp of her own over the left shoulder of whoever looks: the camera never turns, nor does it
     float side = max(dot(normal, normalize(cross(right.xyz, fwd.xyz) * 0.55 - right.xyz * 0.75 - fwd.xyz * 0.55)), 0.0);
-    return tint * (0.10 + 0.55 * key + 1.65 * side) * open + 0.6 * lamp_light(pos, normal);
+    return tint * (0.10 + 0.55 * key + 1.65 * side) * open + 0.6 * lamps;
 }
 // Her eyes: the pale blue of her blade, the one light that is hers. Where they are in the picture, and how far their
 // glow reaches, in pixels.

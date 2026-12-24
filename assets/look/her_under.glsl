@@ -87,7 +87,7 @@ void main() {
     }
     if (!has(LIGHTS)) gleam = 0.0;
     vec3 of_eyes = eye_light(vPos, normal) * mix(0.55, 0.30, lit_rgb.w);
-    vec3 seen = (colour + 0.07) * of_eyes + colour * tint * tone + 0.6 * colour * lamp_light(vPos, normal) + tint * gleam;
+    vec3 seen = (colour + 0.07) * of_eyes + colour * tint * tone + colour * (0.9 * lamp_light(vPos, normal) + 0.6 * fly_lit(vPos)) + tint * gleam;
     seen *= mix(1.22, 1.0, close_by(screen.z / length(eye.xyz - vPos))); // far off she leads the eye
     outLight = vec4(seen, clamp(tone + gleam + luminance(of_eyes), 0.0, 1.0));
     outForm = vec4(dot(normal, right.xyz), dot(normal, up_), length(eye.xyz - vPos), float(vPart));

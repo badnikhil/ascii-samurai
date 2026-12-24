@@ -24,13 +24,13 @@
 
 /* What a long straight shore does to an ear BEACH_M from the water. Bolin and Abom (2010) measured
  * airborne surf against wave height; from memory 60 dB at 0.4 m and 78 dB at 2 m, NOT looked up.
- * TASTE: SEA_DB is 6 dB less, and 4 parts in 10 of the range in dB, or a storm would leave the
+ * TASTE: SEA_DB is 7 dB less, and 1 part in 10 of the range in dB, or a storm would leave the
  * mixer no room. */
 #define BEACH_M 10.0f
 #define TABLE_HEIGHT_M 0.4f
-#define SEA_DB 54.0f
+#define SEA_DB 53.0f
 #define DB_PER_TENFOLD_HEIGHT 25.8f
-#define RANGE_POWER 0.4f
+#define RANGE_POWER 0.1f
 #define NEAREST_M 4.0f /* a wave breaks before it is at the water's edge */
 /* from about here on nobody can tell one wave from another; TASTE */
 #define SINGLE_WAVES_M 45.0f

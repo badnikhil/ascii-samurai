@@ -37,3 +37,6 @@ fireflies_draw_2 162ca1e1
 bamboo_seed 2cdf910c
 bamboo_draw_1 9bd4689b
 bamboo_draw_2 ce277cf8
+lamps_seed 88613ebb
+lamps_draw_1 42300015
+lamps_draw_2 0462a08c

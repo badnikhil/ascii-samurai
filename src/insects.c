@@ -39,7 +39,7 @@
 
 /* TASTE: levels, far below what a cricket does at 1 m (a tree cricket is quoted with 70 dB and
  * more), so that the wind stays in front */
-#define FAR_CRICKETS_DB 27.0f
+#define FAR_CRICKETS_DB 47.0f
 #define FAR_CRICKETS_HZ 4100.0f
 #define FAR_CRICKETS_WIDE_HZ 420.0f
 #define CICADAS_DB 36.0f
@@ -58,9 +58,9 @@ typedef struct {       /* at SONG_TABLE_C */
 /* From memory of how they sound, no recordings were measured: TASTE. */
 /* clang-format off */
 static const CricketSong SONGS[] = {
-    { 1.00f,  8, 0.021f, 2900, 54, 1.00f }, /* tree cricket: even chirps */
-    { 0.62f,  5, 0.040f, 3900, 55, 0.93f }, /* field cricket: koro-koro */
-    { 0.42f, 17, 0.024f, 4350, 51, 1.03f }, /* bell cricket: riin, riin, swelling */
+    { 1.00f,  8, 0.021f, 2900, 66, 1.00f }, /* tree cricket: even chirps */
+    { 0.62f,  5, 0.040f, 3900, 67, 0.93f }, /* field cricket: koro-koro */
+    { 0.42f, 17, 0.024f, 4350, 63, 1.03f }, /* bell cricket: riin, riin, swelling */
 };
 /* clang-format on */
 #define SONG_COUNT ((int32_t)(sizeof SONGS / sizeof SONGS[0]))
