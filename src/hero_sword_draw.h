@@ -16,6 +16,8 @@ typedef struct {
 
 /* the sheath, the hilt, the guard and as much of the blade as is out; returns how many */
 int32_t hero_sword_rods(const HeroSword *sword, float alpha, SwordRod out_rods[SWORD_RODS]);
+/* how much of the blade is out of the sheath, 0 .. BLADE_M */
+float hero_sword_out_m(const SwordHold *hold, const Sheath *sheath);
 /* on her own grid, after her body */
 void sword_trail_draw(const HeroSword *sword, const ViewFrame *hers, Grid *grid);
 /* For debugging: all that the blade cut over in the steps it remembers, every step in another
