@@ -151,8 +151,9 @@ stop and turn.
 
 Her ponytail and its ribbon, the hanging sleeves, the ends of her sash and her pleated hakama are cloth and hair with
 weight: they swing on when she stops, stream and flutter in the wind, billow when she comes down from a jump and stay
-outside her body. In the two flat views the drawing of her is a simple one; in the 3D view she wears a mask of dark
-lacquer, and her clothes are made of small signs.
+outside her body. In the two flat views the drawing of her is a simple one; in the 3D view she has a face,
+black hair tied high and a red cloth scarf over her nose, its two ends loose in the wind, and her clothes are made of
+small signs.
 
 J draws her katana and cuts with it in one motion, level from her left to her right. The blade stays out, and each
 further press gives the next cut: down across the body with half a step forward, then up again. While she runs J is

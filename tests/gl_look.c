@@ -617,13 +617,18 @@ TEST_F(Lane, shadows_of_a_lantern_are_not_those_of_another_moment) {
         }
         go_to_hour(fixture, 22);
         wind_set_mean(&fixture->scene.sim.wind, (Vec2){ 14, 6 });
+        const Input still = input_neutral();
+        for (int32_t i = 0; i < SIM_HZ; i++) { /* the lamps feel it from the next step on */
+            scene_step(&fixture->scene, &still);
+        }
         if (round == 0) {
             REQUIRE(take(fixture, (Change){ 0 }, whole));
         }
         REQUIRE(take(fixture, later, round > 0 ? fresh : other));
     }
     CHECK(pixels_apart(whole, fresh) > 1000);
-    CHECK(pixels_apart(other, fresh) < 300); /* a lamp may sway a little before it is drawn anew */
+    /* a lamp may sway a little before it is drawn anew: 294; 10033 when it never is */
+    CHECK(pixels_apart(other, fresh) < 2000);
 }
 
 static const Vec2 STONE_LANTERN = { 2.55f, 0.15f }; /* LANE_LANTERN_M */
