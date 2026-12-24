@@ -3,6 +3,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "rgbf.h"
 #include "view.h"
@@ -289,6 +290,47 @@ TEST(stream_bed_is_an_unbroken_band_of_pebbles) {
     view_out_free(&out);
 }
 
+typedef struct {
+    int32_t soil[COLS], asked;
+} LateSoil;
+
+/* litter where it is wanted, and what would be seen at once where it is not */
+static void lay_late(void *from, int32_t row, const int32_t *wanted) {
+    (void)row;
+    LateSoil *late = from;
+    for (int32_t i = 0; i < COLS; i++) {
+        late->soil[i] = wanted[i] ? GROUND_LITTER : GROUND_TRODDEN;
+        late->asked += wanted[i];
+    }
+}
+
+/* on a hillside where some cells are rock, and on a beach half in the sea */
+TEST(map_is_asked_only_where_it_shows) {
+    static const struct {
+        Vec2 rise;
+        float at_origin_m;
+    } GROUNDS[] = { { { 0, 0.6f }, 50 }, { { 0.1f, 0 }, -0.3f } };
+    for (int32_t k = 0; k < 2; k++) {
+        const LookSpan span = { 0, 0, COLS, 1 };
+        Plane plane;
+        lay_plane(&plane, span, GROUNDS[k].rise, GROUNDS[k].at_origin_m);
+        for (int32_t i = 0; i < COLS; i++) {
+            plane.soil[i] = GROUND_LITTER;
+        }
+        LateSoil late = { { 0 }, 0 };
+        LookRelief relief = relief_of(&plane);
+        relief.soil = late.soil;
+        relief.lay_soil = lay_late;
+        relief.from = &late;
+        LookMemory memory = { .row = INT32_MIN };
+        LookCode codes[COLS], codes_late[COLS];
+        looks_of(&plane, 0, span, codes);
+        ground_look_row(&FINE, 0, span, &relief, &memory, codes_late);
+        CHECK(memcmp(codes, codes_late, sizeof codes) == 0);
+        CHECK(late.asked > 0 && late.asked < COLS);
+    }
+}
+
 static void lay_plane(Plane *plane, LookSpan span, Vec2 rise, float at_origin_m) {
     for (int32_t i = 0; i < 3 * (COLS + 2); i++) {
         const float x = look_x(&FINE, span.col - 1 + i % (COLS + 2));
@@ -304,9 +346,15 @@ static void lay_plane(Plane *plane, LookSpan span, Vec2 rise, float at_origin_m)
 }
 
 static LookRelief relief_of(const Plane *plane) {
-    return (LookRelief){ plane->height_m[0], plane->height_m[1], plane->height_m[2],
-                         plane->rise_north,  plane->rise_east,   plane->stream_root_m,
-                         plane->soil };
+    return (LookRelief){ plane->height_m[0],
+                         plane->height_m[1],
+                         plane->height_m[2],
+                         plane->rise_north,
+                         plane->rise_east,
+                         plane->stream_root_m,
+                         plane->soil,
+                         NULL,
+                         NULL };
 }
 
 static void looks_of(const Plane *plane, float sea_level_m, LookSpan span, LookCode *out_codes) {

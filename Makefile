@@ -12,7 +12,9 @@
 #   make bench ONLY=view         only the bench lines whose name contains the text
 CC      = gcc
 WARN    = -Wall -Wextra -Werror -Wshadow -Wdouble-promotion -Wfloat-conversion
-CFLAGS  = -std=c99 $(WARN) -D_POSIX_C_SOURCE=200809L -Isrc -Itests $(shell pkg-config --cflags sdl2)
+# -ffp-contract=off: a multiplication and an addition made one would round otherwise, and give
+# another island for the same seed
+CFLAGS  = -std=c99 -ffp-contract=off $(WARN) -D_POSIX_C_SOURCE=200809L -Isrc -Itests $(shell pkg-config --cflags sdl2)
 LDLIBS  = $(shell pkg-config --libs sdl2) -lm
 # -O2 alone vectorises only loops whose trip count is a constant; the cost model lets it vectorise the
 # plain row loops of every per-cell system as well (float read-modify-write 0.36 -> 0.10 ns per cell).
