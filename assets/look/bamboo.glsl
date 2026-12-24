@@ -23,18 +23,27 @@ flat out vec3 vColour, vSide;
 flat out float vGlyph, vRadius, vTall, vAge;
 flat out uint vSeed;
 const int STEM_JOINTS = 14;
+// The lean of the simulation, and what the front of a gust adds that is running through the grass as well
+// (wave_at): the slender ones give way more. crest: 0 between the fronts, 1 where it blows hardest.
+vec2 lean_;
+float crest;
+void lean_now() {
+    float slender = clamp(aFoot.w / (aForm.x * 267.0), 0.6, 1.5);
+    crest = aLeafy > 0.5 ? wave_at(aFoot.xy) : 0.0;
+    lean_ = aLean.xy + gusts.xy * wave.z * 0.55 * slender * crest;
+}
 
 // how far along the culm, 0..1 -> where that is. The slope from upright is lean * s^2 (bamboo.h).
 vec3 on_culm(float s) {
-    float lean = length(aLean.xy), s2 = s * s, l2 = lean * lean, s4 = s2 * s2;
-    vec2 way = lean > 1e-4 ? aLean.xy / lean : vec2(0.0);
+    float lean = length(lean_), s2 = s * s, l2 = lean * lean, s4 = s2 * s2;
+    vec2 way = lean > 1e-4 ? lean_ / lean : vec2(0.0);
     float aside = lean * s2 * s * (1.0 / 3.0 - l2 * s4 * (1.0 / 42.0 - l2 * s4 / 1320.0));
     float up = s * (1.0 - l2 * s4 * (0.1 - l2 * s4 / 216.0));
     return aFoot.xyz + aFoot.w * vec3(way * aside, up);
 }
 vec3 culm_way(float s) {
-    float lean = length(aLean.xy), tilt = lean * s * s;
-    return vec3(lean > 1e-4 ? aLean.xy / lean * sin(tilt) : vec2(0.0), cos(tilt));
+    float lean = length(lean_), tilt = lean * s * s;
+    return vec3(lean > 1e-4 ? lean_ / lean * sin(tilt) : vec2(0.0), cos(tilt));
 }
 // The lens stands in the grove too: what is right before it is not in the picture.
 float before_lens(vec3 pos) { return smoothstep(0.16, 0.30, length(pos - eye.xyz) / length(her.xyz - eye.xyz)); }
@@ -73,7 +82,7 @@ void leaf() {
     float s = mix(aForm.y, 1.0, 1.0 - (1.0 - high) * (1.0 - high) * 0.55 - 0.45 * (1.0 - high));
     float turn = float(twig) * 2.4 + 1.2 * unit(hash_u(own)) + 6.2831853 * unit(aSeed);
     vec3 way = culm_way(s), out_ = vec3(cos(turn), sin(turn), 0.0);
-    float reach = mix(1.25, 0.30, smoothstep(0.35, 1.0, s)) * (0.65 + 0.5 * unit(hash_u(own ^ 3u)));
+    float reach = mix(1.05, 0.22, smoothstep(0.35, 1.0, s)) * (0.65 + 0.5 * unit(hash_u(own ^ 3u)));
     // the crown lags behind its culm, and its twigs stream in the wind
     vec2 blow = wind_at(aFoot.xy) * 0.54;
     vec3 lag = vec3(-aLean.zw * s * s * 0.45 + blow * 0.045, 0.0);
@@ -104,15 +113,18 @@ void leaf() {
     // Dark inside and below, light where the crown sees the sky and faces the light: worked out from its
     // place in the crown, for the swaying shadow of one leaf on another would only flicker.
     float roof = clamp((s - aForm.y) / (1.0 - aForm.y) * 0.75 + 0.35 * along, 0.0, 1.0);
+    roof = max(roof, 0.9 * (1.0 - smoothstep(0.22, 0.45, aForm.y))); // at the edge it is light down to the ground
     float faces = 0.5 + 0.5 * dot(normalize(vec3(out_.xy * along, 0.55)), to_light.xyz);
     float luck = unit(hash_u(two ^ 11u));
     vec3 green = mix(vec3(0.045, 0.175, 0.050), vec3(0.150, 0.270, 0.050), unit(hash_u(aSeed ^ 21u)) * 0.6 + 0.4 * unit(own));
     if (unit(hash_u(two ^ 17u)) > 0.985) green = vec3(0.36, 0.28, 0.08); // a dry one
     // the deeper in the crown, the fewer catch the light; a gust turns the pale undersides up, and so it is seen
     // to run over the grove
-    float turned = smoothstep(3.0, 7.5, length(blow)) * roof * step(0.35, unit(hash_u(two ^ 13u)));
-    green = mix(green, vec3(0.30, 0.42, 0.25), turned * 0.75);
-    float tone = luck < 1.0 - 0.55 * roof ? 0.22 : luck < 1.0 - 0.18 * roof ? 0.80 : 2.0;
+    float turned = smoothstep(0.1, 0.9, crest) * step(0.25, unit(hash_u(two ^ 13u)));
+    green = mix(green, vec3(0.21, 0.36, 0.15), turned * 0.75);
+    float own_light = 0.35 + 1.1 * unit(hash_u(aSeed ^ 23u)); // so that one crown stands out from the next
+    float tone = luck < 1.0 - 0.75 * roof * roof ? 0.26 : luck < 1.0 - 0.22 * roof * roof ? 1.05 : 2.2;
+    tone *= own_light * (1.0 + 1.3 * turned * roof);
     vec3 light = mix(shade_rgb.rgb * 0.8, lit_rgb.rgb, roof * mix(0.6, faces, to_light.w));
     vColour = green * tone * (light * 1.25 + 0.10) + green * lamp_light(at, vec3(0.0, 0.0, -1.0)) * tone;
 }
@@ -165,6 +177,7 @@ void main() {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     vAt = vec2(0.0); vUp = 0.0; vPos = vec3(0.0); vColour = vec3(0.0); vSide = vec3(1.0, 0.0, 0.0);
     vGlyph = 0.0; vRadius = aForm.x; vTall = aFoot.w; vAge = aLeafy > 0.5 ? unit(hash_u(aSeed ^ 31u)) : -1.0; vSeed = aSeed;
+    lean_now();
     if (uPart == STEMS) stem();
     else if (uPart == LEAVES) leaf();
     else if (uPart == LITTER) on_ground();

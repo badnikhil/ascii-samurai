@@ -35,12 +35,13 @@ static uint8_t whole[FB_W * FB_H * 3], other[FB_W * FB_H * 3];
 
 typedef struct { /* what differs from the scene's own picture */
     uint32_t tricks_off;
-    bool no_pond;
+    bool no_pond, no_bamboo;
     const float *wave_at_m;
 } Change;
 
 static bool meadow_setup(Studio *fixture);
 static bool lane_setup(Studio *fixture);
+static bool grove_setup(Studio *fixture);
 static bool studio_setup(Studio *fixture, const char *scene);
 static void studio_teardown(Studio *fixture);
 static bool take(Studio *studio, Change change, uint8_t *out_px);
@@ -50,6 +51,8 @@ static int32_t pixels_apart(const uint8_t *a, const uint8_t *b);
 FIXTURE(Studio, meadow_setup, studio_teardown)
 typedef Studio Lane;
 FIXTURE(Lane, lane_setup, studio_teardown)
+typedef Studio Grove;
+FIXTURE(Grove, grove_setup, studio_teardown)
 
 TEST_F(Studio, same_moment_gives_the_same_picture) {
     REQUIRE(take(fixture, (Change){ 0 }, whole));
@@ -109,12 +112,24 @@ TEST_F(Lane, picture_in_the_pond_leaves_the_rest_as_it_was) {
     CHECK_INT(pixels_apart(whole, other), 0);
 }
 
+TEST_F(Grove, bamboo_is_in_the_picture_and_leaves_no_trace_when_it_is_gone) {
+    REQUIRE(take(fixture, (Change){ .no_bamboo = true }, whole));
+    REQUIRE(take(fixture, (Change){ 0 }, other));
+    CHECK(pixels_apart(whole, other) > FB_W * FB_H / 20);
+    REQUIRE(take(fixture, (Change){ .no_bamboo = true }, other));
+    CHECK_INT(pixels_apart(whole, other), 0);
+}
+
 static bool meadow_setup(Studio *fixture) {
     return studio_setup(fixture, "meadow");
 }
 
 static bool lane_setup(Studio *fixture) {
     return studio_setup(fixture, "lane");
+}
+
+static bool grove_setup(Studio *fixture) {
+    return studio_setup(fixture, "bamboo");
 }
 
 static bool studio_setup(Studio *fixture, const char *scene) {
@@ -164,6 +179,9 @@ static bool take(Studio *studio, Change change, uint8_t *out_px) {
     const Vec4 pond = studio->look.set.pond;
     if (change.no_pond) {
         studio->look.set.pond.z = 0;
+    }
+    for (int32_t i = 0; change.no_bamboo && i < BAMBOO_GROUPS; i++) {
+        studio->look.bamboo.group[i].count = 0;
     }
     glr_draw(&studio->picture);
     studio->look.set.pond = pond;

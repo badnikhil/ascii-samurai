@@ -14,7 +14,7 @@ const SceneDef scene_bamboo = {
     .ground = SIM_GROUND_ISLAND,
     .setup = setup,
     .places = { { "in the grove", { 445.5f, 421.0f } },
-                { "before it", { 408.0f, 409.0f } },
+                { "before it", { 416.0f, 412.0f } },
                 { "on the path", { 441.0f, 428.0f } },
                 { "among the culms", { 452.0f, 440.0f } } },
     .on_key = scene_wind_key,

@@ -130,10 +130,10 @@ TEST_F(Grove, gust_goes_through_it_as_a_wave) {
         mean_e += (double)east[step] / count;
     }
     for (int32_t step = lag; step < count - lag; step++) {
-        const double here = west[step] - mean_w;
-        same += here * (east[step] - mean_e);
-        late += here * (east[step + lag] - mean_e);
-        early += here * (east[step - lag] - mean_e);
+        const double here = (double)west[step] - mean_w;
+        same += here * ((double)east[step] - mean_e);
+        late += here * ((double)east[step + lag] - mean_e);
+        early += here * ((double)east[step - lag] - mean_e);
     }
     CHECK(late > same);
     CHECK(late > early);
