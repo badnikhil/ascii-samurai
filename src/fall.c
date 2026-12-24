@@ -265,8 +265,9 @@ static void small_step(Fall *fall, float ground_m) {
     /* once down, his last motion goes out of him, and with it the trembling of ropes that pull
      * against each other */
     const float calm = clampf((fall->down_s - CALMS_FROM_S) / CALMS_FOR_S, 0, 1);
+    const float all = clampf((fall->down_s - CALMS_FROM_S) / CALMS_FOR_S - 1, 0, 1);
     for (int32_t i = 0; i < JOINT_COUNT; i++) {
-        fall->at[i] = vec3_lerp(fall->at[i], began[i], 0.9f * calm * calm);
+        fall->at[i] = vec3_lerp(fall->at[i], began[i], calm * calm * (0.9f + 0.1f * all));
         fall->was[i] = vec3_lerp(fall->was[i], fall->at[i], calm * calm);
     }
     fall->still_s = is_down && lies_still(fall, began) ? fall->still_s + FALL_DT_S : 0;
