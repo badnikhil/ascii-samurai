@@ -13,6 +13,7 @@
 
 #define BLOW_MARKS 8 /* still bright; one more replaces the oldest */
 #define BLOW_LETTERS 2400
+#define BLOW_NEAR 4096
 
 struct Sim;
 struct LookScene;
@@ -28,6 +29,7 @@ typedef struct { /* where the blade met a thing: a piece of a loop round it, or 
     Vec3 normal;
     Vec3 hit, away; /* what flies off begins there and goes about that way */
     bool is_wood;
+    bool flies; /* a loose stone: it is gone at once, and only sparks stay behind */
     uint32_t seed;
 } BlowMark;
 
@@ -68,7 +70,8 @@ typedef struct {
     BlowLetter letters[BLOW_LETTERS];
     int32_t letter_count;
     BlowTrace traces[BLOW_MARKS];
-    float dim; /* blow_dim, or 0 when that is switched off */
+    int32_t near[BLOW_NEAR], near_count; /* the first corner of each face round the last mark */
+    float dim;                           /* blow_dim, or 0 when that is switched off */
 } LookBlow;
 
 /* what of it is in the picture that look_scene_collect has just collected */

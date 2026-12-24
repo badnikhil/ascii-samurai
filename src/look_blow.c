@@ -86,10 +86,11 @@ static float band_light(float row, float light, float inner);
 static int32_t every_nth(float seen);
 static void add_halo(LookScene *look, Vec3 at, float light);
 static const BlowTrace *trace_of(LookScene *look, const BlowMark *mark, int32_t nth);
-static void trace_along(const LookSet *set, const BlowMark *mark, const Vec3 *way,
+static void note_near(LookScene *look, const BlowMark *mark);
+static void trace_along(const LookScene *look, const BlowMark *mark, const Vec3 *way,
                         BlowTrace *trace);
-static bool way_to_face(const LookSet *set, const BlowMark *mark, Vec3 *out_way);
-static bool first_seen(const LookSet *set, Vec3 from, Vec3 way, float *in_out_m);
+static bool way_to_face(const LookScene *look, const BlowMark *mark, Vec3 *out_way);
+static bool first_seen(const LookScene *look, Vec3 from, Vec3 way, float *in_out_m);
 static void add_mark(LookScene *look, const BlowMark *mark, const BlowTrace *trace, float alpha);
 static Vec3 stroke_place(const BlowMark *mark, const BlowTrace *trace, float share, float least_m);
 static void add_sparks(LookScene *look, const BlowMark *mark, Vec3 from, float alpha);
@@ -179,6 +180,7 @@ static BlowMark mark_of(const Blow *blow, const BladeStrike *strike, const HeroS
     mark.away = vec3_norm(vec3_add(strike->normal, vec3_scale(sweep->edge, 0.6f)));
     mark.is_wood = strike->collider != COLLIDER_NONE &&
                    colliders_get(&sim->colliders, strike->collider)->surface.cut_j_per_m2 > 0;
+    mark.flies = strike->body != BODY_NONE;
     mark.seed = hash2_u32(blow->next_mark, (int32_t)(sim_step_count(sim) & INT32_MAX), SPARK_SALT);
     if (shape.half_m.x > 0 || shape.half_m.y > 0) {
         lay_on_wall(&mark, &shape, plane, strike->normal);
@@ -248,7 +250,7 @@ void look_blow_collect(LookScene *look, const Blow *blow, const Sim *sim, bool d
     add_arc(look, blow, &sim->sword, alpha);
     for (int32_t i = 0; i < blow->mark_count; i++) {
         const BlowTrace *trace = trace_of(look, &blow->marks[i], i);
-        if (!trace->is_bare) {
+        if (!trace->is_bare && !blow->marks[i].flies) {
             add_mark(look, &blow->marks[i], trace, alpha);
         }
         const Vec3 from = trace->count > 0 ? trace->at[trace->count / 2] : blow->marks[i].hit;
@@ -373,16 +375,43 @@ static const BlowTrace *trace_of(LookScene *look, const BlowMark *mark, int32_t 
         return trace;
     }
     Vec3 way;
-    trace_along(&look->set, mark, NULL, trace);
-    if (trace->count == 0 && way_to_face(&look->set, mark, &way)) {
-        trace_along(&look->set, mark, &way, trace);
+    note_near(look, mark);
+    trace_along(look, mark, NULL, trace);
+    if (trace->count == 0 && way_to_face(look, mark, &way)) {
+        trace_along(look, mark, &way, trace);
     }
     trace->is_bare = trace->count == 0;
     return trace;
 }
 
+/* The faces that a ray of this mark can meet: 40 rays against all of the lane took 1 ms. */
+static void note_near(LookScene *look, const BlowMark *mark) {
+    const SolidMesh *mesh = &look->set.mesh;
+    const Vec3 at = vec3_sub(mark->hit, look->set.at);
+    const float reach_m =
+        MARK_OUT_M + MARK_DEEP_M + (is_whole(mark) ? 2 * vec3_len(mark->right) : MARK_PART_M);
+    const float middle[3] = { at.x, at.y, at.z };
+    int32_t count = 0;
+    /* ponytail: what is over BLOW_NEAR is not looked at; at the lantern there are 700 */
+    for (int32_t i = 0; i + 2 < mesh->index_count && count < BLOW_NEAR; i += 3) {
+        const Vec3 a = mesh->vertices[mesh->indices[i]].pos;
+        const Vec3 b = mesh->vertices[mesh->indices[i + 1]].pos;
+        const Vec3 c = mesh->vertices[mesh->indices[i + 2]].pos;
+        const float corner[3][3] = { { a.x, b.x, c.x }, { a.y, b.y, c.y }, { a.z, b.z, c.z } };
+        bool is_near = true;
+        for (int32_t k = 0; k < 3 && is_near; k++) {
+            const float *on = corner[k];
+            is_near = fminf(on[0], fminf(on[1], on[2])) < middle[k] + reach_m &&
+                      fmaxf(on[0], fmaxf(on[1], on[2])) > middle[k] - reach_m;
+        }
+        look->blow.near[count] = i;
+        count += is_near;
+    }
+    look->blow.near_count = count;
+}
+
 /* Straight inwards, or all of it along `way`. Only the longest piece without a break is kept. */
-static void trace_along(const LookSet *set, const BlowMark *mark, const Vec3 *way,
+static void trace_along(const LookScene *look, const BlowMark *mark, const Vec3 *way,
                         BlowTrace *trace) {
     Vec3 places[BLOW_TRACE], before = { 0, 0, 0 };
     int32_t run = 0;
@@ -394,7 +423,7 @@ static void trace_along(const LookSet *set, const BlowMark *mark, const Vec3 *wa
         const Vec3 from = vec3_sub(at, vec3_scale(in, MARK_OUT_M));
         const float deep_m = way ? MARK_DEEP_M : mark->is_line ? MARK_OUT_M : vec3_len(off);
         float in_m = MARK_OUT_M + deep_m;
-        if (!first_seen(set, from, in, &in_m)) {
+        if (!first_seen(look, from, in, &in_m)) {
             run = 0;
             continue;
         }
@@ -413,7 +442,7 @@ static void trace_along(const LookSet *set, const BlowMark *mark, const Vec3 *wa
 }
 
 /* level, from where the blade hit: the nearest face about the way it went */
-static bool way_to_face(const LookSet *set, const BlowMark *mark, Vec3 *out_way) {
+static bool way_to_face(const LookScene *look, const BlowMark *mark, Vec3 *out_way) {
     float near_m = MARK_DEEP_M;
     bool is_found = false;
     if (vec2_len((Vec2){ mark->normal.x, mark->normal.y }) < 0.1f) {
@@ -422,7 +451,7 @@ static bool way_to_face(const LookSet *set, const BlowMark *mark, Vec3 *out_way)
     for (int32_t i = -MARK_FAN; i <= MARK_FAN; i++) {
         const float to_rad = atan2f(-mark->normal.y, -mark->normal.x) + MARK_FAN_RAD * (float)i;
         const Vec3 way = { cosf(to_rad), sinf(to_rad), 0 };
-        if (first_seen(set, mark->hit, way, &near_m)) {
+        if (first_seen(look, mark->hit, way, &near_m)) {
             *out_way = way;
             is_found = true;
         }
@@ -431,11 +460,12 @@ static bool way_to_face(const LookSet *set, const BlowMark *mark, Vec3 *out_way)
 }
 
 /* whether a face lies within *in_out_m of `from`, and then how far (Moller and Trumbore 1997) */
-static bool first_seen(const LookSet *set, Vec3 from, Vec3 way, float *in_out_m) {
+static bool first_seen(const LookScene *look, Vec3 from, Vec3 way, float *in_out_m) {
+    const LookSet *set = &look->set;
     const Vec3 at = vec3_sub(from, set->at);
     bool is_seen = false;
-    for (int32_t i = 0; i + 2 < set->mesh.index_count; i += 3) {
-        const uint32_t *corner = &set->mesh.indices[i];
+    for (int32_t i = 0; i < look->blow.near_count; i++) {
+        const uint32_t *corner = &set->mesh.indices[look->blow.near[i]];
         const Vec3 a = set->mesh.vertices[corner[0]].pos;
         const Vec3 ab = vec3_sub(set->mesh.vertices[corner[1]].pos, a);
         const Vec3 ac = vec3_sub(set->mesh.vertices[corner[2]].pos, a);

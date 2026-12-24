@@ -366,6 +366,7 @@ static bool app_init(App *app) {
         goto fail;
     }
     app->look.tricks_off = app->args.tricks_off;
+    app->ui.no_slow_time = app->args.tricks_off & LOOK_BLOW;
     hud_stats_init(&app->stats);
     SceneConfig scene_config = { .def = app->args.scene,
                                  .sim = { .seed = s->seed, .rain_pct = s->rain_pct },

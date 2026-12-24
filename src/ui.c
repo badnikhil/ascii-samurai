@@ -23,7 +23,9 @@ int32_t ui_frame(Ui *ui, InputState *input, Scene *scene, double elapsed_s) {
 }
 
 float ui_pace(const Ui *ui, const Scene *scene) {
-    return ui->settings.blow_slow && scene_is_world_view(scene) ? blow_pace(&scene->blow) : 1;
+    return !ui->no_slow_time && ui->settings.blow_slow && scene_is_world_view(scene)
+               ? blow_pace(&scene->blow)
+               : 1;
 }
 
 bool ui_is_paused(const Ui *ui) {

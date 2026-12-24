@@ -2,6 +2,7 @@
  * picture, and that every trick can be left out on its own. Not how it looks. */
 #include "check.h"
 
+#include <dirent.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,6 +26,8 @@
 /* Rain changes one pixel in so many at the least. So small a picture has letters of four pixels,
  * and one card draws their strokes three times as wide as another: 1 in 5 or 1 in 16. */
 #define RAIN_SHARE 30
+#define HER_PX 130 /* she, her glow and her picture in the pond: so far to each side at 11 m */
+#define UNLIT 3    /* of 255 */
 #define CELL_W 8
 #define CELL_H 16
 #define HUD_COLS (FB_W / CELL_W)
@@ -44,7 +47,8 @@ static uint8_t whole[FB_W * FB_H * 3], other[FB_W * FB_H * 3];
 
 typedef struct { /* what differs from the scene's own picture */
     uint32_t tricks_off;
-    bool no_pond, no_lamps, no_dim;
+    bool no_pond, no_lamps, no_dim, all_dark;
+    const BlowLetter *letter; /* one more, from the picture's origin */
     const float *wave_at_m;
     float back; /* so much of a step before its end */
     const float *eyes_open;
@@ -68,6 +72,7 @@ static PixelBox box_round(const Studio *studio, Vec3 at, int32_t half_px);
 static void rain_mask(uint8_t *out);
 static void turn_to_camera(Studio *studio, float yaw_rad, float pitch_rad, float distance_m);
 static int32_t shining_in(const uint8_t *px, PixelBox box);
+static int32_t lit_in(const uint8_t *px, PixelBox box);
 static int32_t brighter_in(const uint8_t *a, const uint8_t *b, PixelBox box);
 static double to_the_right(const uint8_t *from, const uint8_t *to, CellPos off);
 static double redness_of_change(PixelBox box);
@@ -124,6 +129,91 @@ TEST_F(Studio, dimming_darkens_the_world_and_not_her) {
     const Vec3 breast = vec3_add(fixture->look.her, (Vec3){ 0, 0, 1.15f });
     const PixelBox her = box_round(fixture, breast, 3);
     CHECK_INT(changed_in(whole, other, her), 0);
+}
+
+/* Every shader of the world has to multiply its finished colour by world_left(). With nothing left
+ * of its light only she is seen, in every scene there is: what still shines belongs to a shader
+ * that forgot. By day, or the lamps would burn on. */
+TEST(nothing_of_the_world_shines_when_it_is_all_dark) {
+    static Studio studio;
+    for (int32_t i = 0; i < scene_count(); i++) {
+        memset(&studio, 0, sizeof studio);
+        if (!studio_setup(&studio, scene_at(i)->name)) {
+            return; /* no display, or it has failed already */
+        }
+        turn_to_camera(&studio, studio.scene.orbit.yaw_rad, 0.75f, 11);
+        REQUIRE(take(&studio, (Change){ 0 }, whole));
+        REQUIRE(take(&studio, (Change){ .all_dark = true }, other));
+        const PixelBox left = { 0, 0, FB_W / 2 - HER_PX, FB_H };
+        const PixelBox right = { FB_W / 2 + HER_PX, 0, FB_W, FB_H };
+        const int32_t shine = lit_in(other, left) + lit_in(other, right);
+        if (shine > 0) {
+            printf("    %s: %d pixels shine\n", scene_at(i)->name, shine);
+        }
+        CHECK_INT(shine, 0);
+        CHECK(lit_in(whole, left) + lit_in(whole, right) > FB_W * FB_H / 10);
+        studio_teardown(&studio);
+    }
+}
+
+/* and those that no picture of a test shows: a new file in assets/look counts by itself */
+TEST(every_shader_of_the_world_knows_the_dimming) {
+    static const char *const NOT_THE_WORLD[] = { "blow.glsl",  "develop.glsl",    "glow.glsl",
+                                                 "her.glsl",   "overlay.glsl",    "her_under.glsl",
+                                                 "stuff.glsl", "letter_ramp.glsl" };
+    static char text[1 << 16];
+    DIR *folder = opendir("assets/look");
+    REQUIRE(folder);
+    int32_t count = 0;
+    for (const struct dirent *entry; (entry = readdir(folder));) {
+        bool is_world = strstr(entry->d_name, ".glsl") != NULL;
+        for (size_t i = 0; i < sizeof NOT_THE_WORLD / sizeof NOT_THE_WORLD[0]; i++) {
+            is_world = is_world && strcmp(entry->d_name, NOT_THE_WORLD[i]) != 0;
+        }
+        if (!is_world) {
+            continue;
+        }
+        char path[300];
+        snprintf(path, sizeof path, "assets/look/%s", entry->d_name);
+        FILE *file = fopen(path, "rb");
+        REQUIRE(file);
+        text[fread(text, 1, sizeof text - 1, file)] = '\0';
+        fclose(file);
+        if (!strstr(text, "world_left(")) {
+            printf("    %s does not multiply by world_left()\n", path);
+        }
+        CHECK(strstr(text, "world_left("));
+        count++;
+    }
+    closedir(folder);
+    CHECK(count >= 9);
+}
+
+/* an L is no letter of hers, but it tells left from right and above from below */
+TEST_F(Studio, letters_of_a_blow_are_not_mirrored) {
+    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    const Vec3 eye = fixture->look.camera.eye, to_eye = vec3_norm(vec3_sub(eye, fixture->look.her));
+    const Vec3 at = vec3_add(fixture->look.her, vec3_scale(to_eye, 3));
+    const Vec3 right = vec3_norm(vec3_cross((Vec3){ 0, 0, 1 }, to_eye));
+    for (int32_t side = -1; side <= 1; side += 2) { /* whichever way she cut */
+        const Vec3 along = vec3_scale(right, 0.5f * (float)side);
+        const BlowLetter letter = { .pos = vec3_sub(at, fixture->look.origin),
+                                    .along = along,
+                                    .over = vec3_cross(to_eye, right),
+                                    .light = 1,
+                                    .white = 1,
+                                    .glyph = 'L' - ' ' };
+        REQUIRE(take(fixture, (Change){ .letter = &letter }, other));
+        const PixelBox box = box_round(fixture, at, 60);
+        const int32_t x = (box.left + box.right) / 2, y = (box.top + box.bottom) / 2;
+        const PixelBox above_left = { box.left, box.top, x, y },
+                       above_right = { x, box.top, box.right, y };
+        const PixelBox below_right = { x, y, box.right, box.bottom };
+        const int32_t left = brighter_in(other, whole, above_left);
+        CHECK(left > 50);
+        CHECK(left > 2 * brighter_in(other, whole, above_right));
+        CHECK(brighter_in(other, whole, below_right) > 2 * brighter_in(other, whole, above_right));
+    }
 }
 
 /* each of them, open; and shut there is next to nothing left of the light */
@@ -363,6 +453,12 @@ static bool take(Studio *studio, Change change, uint8_t *out_px) {
     look_scene_collect(&studio->look, &from);
     look_blow_collect(&studio->look, &studio->scene.blow, &studio->scene.sim, !change.no_dim);
     studio->look.tricks_off = change.tricks_off;
+    if (change.all_dark) {
+        studio->look.blow.dim = 1;
+    }
+    if (change.letter) {
+        studio->look.blow.letters[studio->look.blow.letter_count++] = *change.letter;
+    }
     if (change.eyes_open) {
         studio->look.eyes_open = *change.eyes_open;
     }
@@ -469,6 +565,17 @@ static int32_t shining_in(const uint8_t *px, PixelBox box) {
         for (int32_t x = box.left; x < box.right; x++) {
             const uint8_t *at = px + (size_t)(y * FB_W + x) * 3;
             count += at[2] > 150 && at[2] > at[0] + 30;
+        }
+    }
+    return count;
+}
+
+static int32_t lit_in(const uint8_t *px, PixelBox box) {
+    int32_t count = 0;
+    for (int32_t y = box.top; y < box.bottom; y++) {
+        for (int32_t x = box.left; x < box.right; x++) {
+            const uint8_t *at = px + (size_t)(y * FB_W + x) * 3;
+            count += at[0] > UNLIT || at[1] > UNLIT || at[2] > UNLIT;
         }
     }
     return count;
