@@ -34,6 +34,7 @@ typedef struct { /* what the water of a run did to her */
 
 static const Valley *valley(void);
 static bool valley_make(Valley *made, uint32_t seed);
+static void valley_free(Valley *made);
 static Scene *at_the_fall(void);
 static bool walk_line(Sim *sim, Vec2 from_m, Vec2 to_m);
 static bool walk_to(Sim *sim, Vec2 to_m);
@@ -76,6 +77,27 @@ TEST(only_the_gorge_is_lower_and_nothing_is_higher) {
     CHECK(changed > 300 && changed < 2500);
 }
 
+/* on islands of other seeds: the paths of the map were laid before the gorge */
+TEST(no_gorge_cuts_a_path) {
+    static const uint32_t SEEDS[] = { 13, 27 }; /* there the best place of all would cut one */
+    int32_t falls = 0;
+    for (int32_t k = 0; k < 2; k++) {
+        static Valley other;
+        REQUIRE(valley_make(&other, SEEDS[k]));
+        const PathSpan last = other.biomes.paths[PLACE_COUNT - 1];
+        int32_t cut = 0;
+        for (int32_t i = 0; i < last.first + last.count; i++) {
+            const Vec2 at = other.biomes.path_points[i];
+            const int32_t post = (int32_t)(at.x + 0.5f) + (int32_t)(at.y + 0.5f) * ISLAND_POSTS;
+            cut += other.terrain.height[post] < other.before_m[post] - 0.3f;
+        }
+        CHECK_INT(cut, 0);
+        falls += other.fall.is_there;
+        valley_free(&other);
+    }
+    CHECK_INT(falls, 2);
+}
+
 TEST(a_seed_without_a_fit_valley_is_left_as_it_was) {
     static Valley other;
     REQUIRE(valley_make(&other, NO_FALL_SEED));
@@ -85,9 +107,7 @@ TEST(a_seed_without_a_fit_valley_is_left_as_it_was) {
     float level_m;
     CHECK(!waterfall_level_at(&other.fall, HOME_M, &level_m));
     CHECK_NEAR(waterfall_draws_the_eye(&other.fall, HOME_M), 0, 0);
-    free(other.before_m);
-    biomes_free(&other.biomes);
-    terrain_shutdown(&other.terrain);
+    valley_free(&other);
 }
 
 /* along the middle of the stream: the lip over the pool by the height of the fall at once, and from
@@ -207,6 +227,38 @@ TEST(she_wades_slowly_is_pressed_down_under_it_and_comes_through_behind) {
     scene_shutdown(scene);
 }
 
+/* against a column that stands free in the basin: she comes no nearer than her own width lets her */
+TEST(columns_are_solid) {
+    Scene *scene = at_the_fall();
+    REQUIRE(scene);
+    const FallRock *rock = &scene->sim.fall_rock;
+    int32_t tried = 0;
+    for (int32_t i = 0; i < rock->count && tried < 3; i++) {
+        const FallColumn *column = &rock->columns[i];
+        const Vec2 local = waterfall_local(&scene->sim.waterfall, column->at);
+        const Vec2 before = { local.x + 1.6f, local.y * 0.75f };
+        const Vec2 from = waterfall_world(&scene->sim.waterfall, before);
+        if (local.x < 1.5f || local.x > 6 || column->top_m < scene->sim.waterfall.level_m + 1 ||
+            fall_rock_at(rock, from) || waterfall_before_face_m(before) < 0.8f) {
+            continue;
+        }
+        tried++;
+        sim_place_hero(&scene->sim, from);
+        float nearest_m = INFINITY;
+        for (int32_t step = 0; step < SECONDS(3); step++) {
+            const Vec3 at = scene->sim.world.ents[scene->sim.hero_entity].pos;
+            const Vec2 way = vec2_sub(column->at, (Vec2){ at.x, at.y });
+            nearest_m = fminf(nearest_m, vec2_len(way));
+            Input in = input_neutral();
+            in.move = vec2_norm(way);
+            sim_step(&scene->sim, &in);
+        }
+        CHECK(nearest_m > 0.4f);
+    }
+    CHECK(tried > 0);
+    scene_shutdown(scene);
+}
+
 TEST(water_only_ever_slows_her) {
     CHECK_NEAR(fall_pace_factor(WALK_MPS, 0, 0), 1, 0.01);
     float last = 1.01f;
@@ -313,6 +365,12 @@ static bool valley_make(Valley *made, uint32_t seed) {
     fall_rock_make(&made->rock, &made->fall, &made->terrain);
     fall_flow_make(&made->flow, &made->fall, &made->rock);
     return true;
+}
+
+static void valley_free(Valley *made) {
+    free(made->before_m);
+    biomes_free(&made->biomes);
+    terrain_shutdown(&made->terrain);
 }
 
 /* made once for all tests of this file */

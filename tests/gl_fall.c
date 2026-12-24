@@ -71,6 +71,7 @@ TEST_F(FallView, signs_fall_from_one_picture_to_the_next) {
 
 TEST_F(FallView, rock_lies_still_while_the_water_goes) {
     const Box rock = box_at(fixture, (Vec2){ 5.0f, -8.0f }, 6.8f, 14);
+    const Box wall = box_at(fixture, (Vec2){ 3.0f, 6.4f }, 3.5f, 14);
     const Box sheet = box_at(fixture, (Vec2){ 1.2f, 0.4f }, 3.5f, 14);
     REQUIRE(take(fixture, 0, true, one));
     const Input still = input_neutral();
@@ -79,6 +80,7 @@ TEST_F(FallView, rock_lies_still_while_the_water_goes) {
     }
     REQUIRE(take(fixture, 0, true, other));
     CHECK(changed_in(rock) < 28 * 28 / 6);
+    CHECK(changed_in(wall) < 28 * 28 / 6);
     CHECK(changed_in(sheet) > 28 * 28 / 3);
 }
 
