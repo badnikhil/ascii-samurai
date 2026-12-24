@@ -29,6 +29,14 @@ static const Vec3 REST_WAY = { -0.860f, 0.170f, -0.470f };
 /* cloth that lies over it comes down this far beside it: steeper, it leaps as the sword goes by */
 #define DRAPE_M 0.12f
 
+/* her forearm so near to the empty sheath, axis to axis, lies on it ... */
+#define ARM_ON_IT_M 0.060f
+#define ARM_CLEAR_M 0.110f
+#define ARM_LOOKS 8
+/* ... which then goes so far back and down */
+#define MOUTH_BACK_M 0.20f
+#define MOUTH_DOWN_M 0.03f
+
 /* clang-format off */
 /* along, half its height and its breadth */
 static const float SHEATH[][3] = {
@@ -42,6 +50,7 @@ static const float HILT[][3] = {
 };
 /* clang-format on */
 
+static Vec3 behind_her_arm(const BodyPose *pose, const FormFrame *worn, float on_hilt);
 static FormFrame sheath_frame(Vec3 mouth, Vec3 to_tip, Vec3 edge);
 static float curve_at(float along_m);
 static void cut_blade(void);
@@ -90,11 +99,33 @@ KatanaPlace hero_katana_at(const HeroSword *sword, const BodyPose *pose, float a
     KatanaPlace place = { .held = { hold.base, hold.axes, { 0, 0, 0 } },
                           .worn = sheath_frame(mouth, to_tip, edge),
                           .is_in = vec3_len(vec3_sub(hold.base, sheath.mouth)) < IN_SHEATH_M };
+    if (!place.is_in) {
+        place.worn.at =
+            behind_her_arm(pose, &place.worn, hero_sword_channel_at(sword, SWORD_LEFT, alpha));
+    }
     if (place.is_in && rest > 0) {
         place.held.at = vec3_add(mouth, vec3_scale(vec3_sub(hold.base, sheath.mouth), 1 - rest));
         place.held.axes = place.worn.axes;
     }
     return place;
+}
+
+/* With both hands on a sword held low her left arm lies across the empty sheath, and its mouth
+ * would come out of her sleeve: it is pushed back under her arm. Not for an arm that only swings
+ * by. */
+static Vec3 behind_her_arm(const BodyPose *pose, const FormFrame *worn, float on_hilt) {
+    const Vec3 elbow = pose->joint[JOINT_ELBOW + SIDE_LEFT];
+    const Vec3 wrist = pose->joint[JOINT_WRIST + SIDE_LEFT];
+    float near_m = 1;
+    for (int32_t i = 0; i <= ARM_LOOKS; i++) {
+        const Vec3 off = vec3_sub(vec3_lerp(elbow, wrist, (float)i / ARM_LOOKS), worn->at);
+        const float along_m = clampf(vec3_dot(off, worn->axes.fwd), 0, SHEATH_M);
+        near_m = fminf(near_m, vec3_len(vec3_sub(off, vec3_scale(worn->axes.fwd, along_m))));
+    }
+    const float share = on_hilt * shape_smooth(ARM_CLEAR_M, ARM_ON_IT_M, near_m);
+    return vec3_add(worn->at,
+                    vec3_add(vec3_scale(worn->axes.fwd, share * MOUTH_BACK_M),
+                             vec3_scale(pose->axes[TURNS_WITH_PELVIS].up, share * -MOUTH_DOWN_M)));
 }
 
 KatanaPlace hero_katana_rest(void) {
