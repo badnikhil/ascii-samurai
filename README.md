@@ -225,8 +225,8 @@ each; with `--debug` their keys 1 to 4 do something, and F1 hides the panel.
 
 ## Sound
 
-You hear the wind at her ears, the grass that moves around her, and each of her steps. All of it is worked out from
-what the simulation does at that moment; there are no recordings.
+You hear the wind at her ears, the grass that moves around her, each of her steps, her sword and the stones she
+throws. All of it is worked out from what the simulation does at that moment; there are no recordings.
 
 - **Wind**: louder and higher the harder it blows past her head, also when she runs through calm air. Left and right
   are those of the screen.
@@ -235,6 +235,10 @@ what the simulation does at that moment; there are no recordings.
 - **Steps**: every foot that lands, as hard as she comes down on it, on soil, grass, sand, wet sand, stone, pebbles,
   wood or water. Walking it is a heel and then a ball, running mostly the whole sole at once. Where a slope is too
   steep to hold her, her feet scrape.
+- **Sword**: it slides out of the scabbard and back, and the guard clicks as it is home. The air whistles past the
+  blade, higher and louder the faster its tip is; a slow move is silent. On stone the blade rings, wood knocks and
+  creaks as she pulls it out.
+- **Stones**: each bounce, as hard as the blow and by what they hit, another stone too; they rumble as they roll.
 
 `sound=0` in `settings.cfg` or the settings screen switches it off, `volume=0` to `100` sets how loud (70). It fades
 out in the pause and while another window has the keyboard. Without a sound card the game says so once and goes on.
