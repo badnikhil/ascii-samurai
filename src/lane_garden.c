@@ -66,6 +66,8 @@ static const SetWeave RAIL = { "==-=", SET_BAMBOO, { 0.080f, 0.090f }, 1.7f, 0.1
 static const SetWeave TIMBER = { "|lH|", SET_WOOD, { 0.070f, 0.115f }, 1.9f, 0.15f };
 static const SetWeave CROSSBAR = { "=", SET_WOOD, { 0.070f, 0.100f }, 1.2f, 0.15f };
 
+#define FLAG_UP_M 0.08f
+
 static void add_flat_stone(LookSet *set, Vec3 foot, Vec3 size, int32_t seed);
 static void add_boulder(LookSet *set, Vec4 at_size, int32_t seed);
 static void add_shore(LookSet *set);
@@ -81,7 +83,8 @@ void lane_garden_build(LookSet *set) {
     static const SetWeave LEAVES = { "&%8@&", SET_LEAF, { 0.072f, 0.084f }, 1.9f, 0.35f };
     for (int32_t i = 0; i < LANE_FLAGS; i++) {
         const Vec4 at = LANE_STONES[i];
-        add_flat_stone(set, (Vec3){ at.x, at.y, 0 }, (Vec3){ at.z, at.w, 0.08f }, 900 + i);
+        add_flat_stone(set, (Vec3){ at.x, at.y, 0 }, (Vec3){ at.z, at.w, FLAG_UP_M }, 900 + i);
+        set->steps[set->step_count++] = (LookStep){ { at.x, at.y }, { at.z, at.w }, FLAG_UP_M };
     }
     for (int32_t i = 0; i < LANE_ROCKS; i++) {
         add_boulder(set, LANE_ROCKS_M[i], 940 + i);
@@ -132,10 +135,6 @@ static void add_flat_stone(LookSet *set, Vec3 foot, Vec3 size, int32_t seed) {
                                            size.z * UP[i / ROUND] });
     }
     mesh_add_net(&set->mesh, &(MeshNet){ points, ROUND, 4, true, stuff, MESH_KEPT });
-    if (set->step_count < LOOK_STEPS) {
-        set->steps[set->step_count++] =
-            (LookStep){ { foot.x, foot.y }, { size.x, size.y }, size.z };
-    }
     const int32_t rim = (int32_t)(PI_F * (size.x + size.y) / 0.070f);
     for (int32_t i = 0; i < rim; i++) {
         const float turn = TAU_F * (float)i / (float)rim, out = 0.90f * stone_reach(turn, seed);
@@ -218,10 +217,11 @@ static void add_boulder(LookSet *set, Vec4 at_size, int32_t seed) {
 }
 
 /* A row of field stones round the water, no two alike, open where the boulders and irises stand. */
-static void add_shore(LookSet *set) {
+int32_t lane_shore(ShoreStone stones[LANE_SHORE_MAX]) {
+    const Vec4 pond = LANE_POND_M;
     float turn = 0.2f;
-    for (int32_t i = 0; turn < TAU_F + 0.1f; i++) {
-        const Vec4 pond = set->pond;
+    int32_t count = 0;
+    for (int32_t i = 0; turn < TAU_F + 0.1f && count < LANE_SHORE_MAX; i++) {
         const float half = 0.13f + 0.30f * powf(hash_unit(i, 0, 77), 1.6f);
         /* the water's edge, as pond_at in common.glsl has it */
         const float out = 1.03f - 0.07f * sinf(3 * turn + 1) - 0.04f * sinf(5 * turn);
@@ -233,12 +233,21 @@ static void add_shore(LookSet *set) {
             is_free = is_free && vec2_len(off) > 0.8f * LANE_ROCKS_M[rock].z + 0.5f * half;
         }
         if (is_free) {
-            add_flat_stone(set, foot,
-                           (Vec3){ half, (0.60f + 0.35f * hash_unit(i, 2, 77)) * half,
-                                   0.06f + 0.08f * hash_unit(i, 1, 77) },
-                           1000 + i);
+            stones[count++] = (ShoreStone){ foot,
+                                            { half, (0.60f + 0.35f * hash_unit(i, 2, 77)) * half,
+                                              0.06f + 0.055f * hash_unit(i, 1, 77) },
+                                            1000 + i };
         }
         turn += 2.05f * half / hypotf(pond.z * sinf(turn), pond.w * cosf(turn));
+    }
+    return count;
+}
+
+static void add_shore(LookSet *set) {
+    ShoreStone stones[LANE_SHORE_MAX];
+    const int32_t count = lane_shore(stones);
+    for (int32_t i = 0; i < count; i++) {
+        add_flat_stone(set, stones[i].foot, stones[i].size, stones[i].seed);
     }
 }
 

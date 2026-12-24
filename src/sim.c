@@ -100,6 +100,7 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
         goto fail;
     }
     /*  9 precipitation */
+    rain_init(&sim->rain, rng_stream_seed(config->seed, RNG_STREAM_RAIN));
     /* 10 water */
     /* 11 ground */
     /* 12 fire */
@@ -210,6 +211,10 @@ void sim_step(Sim *sim, const Input *in) {
     grass_step(&sim->grass, SIM_DT_S);
     bodies_touch_grass(sim);
     /*  9 precipitation */
+    rain_step(&sim->rain,
+              &(RainAround){ &sim->atmosphere, &sim->wind, &sim->terrain, &sim->colliders,
+                             activity_centre(sim), sim->clock.step },
+              SIM_DT_S);
     /* 10 water */
     /* 11 ground */
     /* 12 fire */
@@ -229,6 +234,11 @@ void sim_set_rain_pct(Sim *sim, int32_t rain_pct) {
 
 void sim_hold_weather(Sim *sim, Regime regime) {
     atmosphere_hold(&sim->atmosphere, regime);
+    settle_weather(sim);
+}
+
+void sim_hold_rain(Sim *sim, float rate_mm_h) {
+    atmosphere_hold_rain(&sim->atmosphere, rate_mm_h);
     settle_weather(sim);
 }
 
@@ -262,6 +272,7 @@ uint32_t sim_hash(const Sim *sim) {
         ground_hash(&sim->ground),
         grass_hash(&sim->grass),
         /*  9 precipitation */
+        rain_hash(&sim->rain),
         /* 10 water */
         /* 11 ground */
         /* 12 fire */
@@ -307,6 +318,7 @@ HeroMotion sim_hero_motion(const Sim *sim) {
 static void settle_weather(Sim *sim) {
     atmosphere_settle(&sim->atmosphere, clock_calendar_day(&sim->clock));
     sky_of_moment(sim);
+    rain_settle(&sim->rain);
     if (!sim->wind.mean_is_held) {
         wind_init(&sim->wind, sim->wind.seed, activity_centre(sim), sim->atmosphere.wind_mean_mps);
     }

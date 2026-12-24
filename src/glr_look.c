@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "glr_gl.h"
+#include "glr_rain.h"
 #include "glr_village.h"
 #include "hero_mesh.h"
 
@@ -22,10 +23,10 @@
 #define VERTICES_PER_LETTER 6
 #define CORNERS 4 /* of a blade; grass.glsl counts them by this too */
 #define INDICES_PER_BLADE 6
-#define BLADES_ON_A_TILE 900.0f /* at full cover */
-#define LYING_ON_A_TILE 1.25f   /* so many times as many where they lie */
-#define BLADES_MAX 1125         /* the two multiplied; their corners fit 16 bits */
-#define ALL_BLADES_M 8.0f       /* a picture higher than this has fewer and broader ones */
+#define BLADES_ON_A_TILE 1300.0f /* at full cover */
+#define LYING_ON_A_TILE 1.25f    /* so many times as many where they lie */
+#define BLADES_MAX 1625          /* the two multiplied; their corners fit 16 bits */
+#define ALL_BLADES_M 8.0f        /* a picture higher than this has fewer and broader ones */
 #define SEEDS 420
 #define RING_SQUARES 64 /* as in land.glsl */
 #define RINGS 7
@@ -55,11 +56,12 @@ enum {
     UNIT_CELLS,
     UNIT_HER_LIGHT,
     UNIT_HER_FORM,
+    UNIT_TOPS,
     UNIT_COUNT
 };
 static const char *const SAMPLERS[UNIT_COUNT] = {
     "uGlyphs",    "uHeight",  "uTuftMap", "uTuftNear", "uLean",     "uWind",    "uShadowNear",
-    "uShadowFar", "uPicture", "uGlow",    "uCells",    "uHerLight", "uHerForm",
+    "uShadowFar", "uPicture", "uGlow",    "uCells",    "uHerLight", "uHerForm", "uTops",
 };
 
 typedef enum {
@@ -72,6 +74,7 @@ typedef enum {
     PROGRAM_POND,
     PROGRAM_GRASS,
     PROGRAM_SEEDS,
+    PROGRAM_RAIN,
     PROGRAM_GLOW,
     PROGRAM_DEVELOP,
     PROGRAM_OVERLAY,
@@ -79,16 +82,16 @@ typedef enum {
     PROGRAM_SMOKE,
     PROGRAM_COUNT
 } ProgramId;
-static const char *const PROGRAMS[PROGRAM_COUNT] = {
-    "mesh",  "her_under", "her",     "things",  "land",    "sea",  "pond", "grass",
-    "seeds", "glow",      "develop", "overlay", "village", "smoke"
-};
+static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",    "her_under", "her",  "things",
+                                                     "land",    "sea",       "pond", "grass",
+                                                     "seeds",   "rain",      "glow", "develop",
+                                                     "overlay", "village",   "smoke" };
 
 typedef struct {
     int32_t samples;      /* per pixel */
     float blades, bigger; /* how many of the blades of grass, and how much larger their letters */
 } LookWork;
-static const LookWork FULL = { 4, 1, 1 }, LIGHT = { 2, 0.36f, 1.45f };
+static const LookWork FULL = { 4, 1, 1 }, LIGHT = { 2, 0.25f, 1.50f };
 
 typedef enum { PASS_PICTURE, PASS_SHADOW_NEAR, PASS_SHADOW_FAR, PASS_OUTLINE } LookPass;
 
@@ -221,6 +224,7 @@ void glr_look_shutdown(void) {
                             L.hero.letter_vao, L.things.mesh_vao, L.things.letter_vao,
                             L.set.mesh_vao,    L.set.letter_vao };
     glDeleteVertexArrays(sizeof vaos / sizeof vaos[0], vaos);
+    glr_rain_shutdown();
     glr_village_shutdown();
     free(L.hero.sent);
     free(L.things.sent);
@@ -342,6 +346,7 @@ static void textures_init(void) {
     flat_texture(UNIT_WIND, GL_LINEAR);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RG32F, WIND_NODES, WIND_NODES, 0, GL_RG, GL_FLOAT, NULL);
     flat_texture(UNIT_CELLS, GL_NEAREST);
+    flat_texture(UNIT_TOPS, GL_NEAREST);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, L.text_cols, L.text_rows, 0, GL_RGBA, GL_UNSIGNED_BYTE,
                  NULL);
     for (int32_t i = 0; i < 2; i++) {
@@ -454,6 +459,7 @@ static void buffers_init(void) {
     mesh_buffers_init(&L.hero);
     mesh_buffers_init(&L.things);
     mesh_buffers_init(&L.set);
+    glr_rain_init();
     glr_village_init();
     glBindVertexArray(L.empty_vao);
 }
@@ -572,7 +578,7 @@ static void upload_block(const LookScene *look) {
                     look->dressed_by != NULL },
         .lit = vec4_of_light(light->lit, light->day),
         .shade = vec4_of_light(light->shade, light->lamps),
-        .air = { look->air_m.x, look->air_m.y, 0, 0 },
+        .air = { look->air_m.x, look->air_m.y, L.work == &LIGHT, 0 },
     };
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
     add_wind(&block, look);
@@ -724,7 +730,9 @@ static void draw_picture(const LookScene *look) {
     draw_all_letters(look);
     use(PROGRAM_SMOKE, PASS_PICTURE);
     glr_village_draw_smoke(&look->village, look->origin, place_of(PROGRAM_SMOKE, "uSmoke"));
-    if (!is_off(look, LOOK_SEEDS)) {
+    glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_TOPS);
+    glr_rain_draw(L.program[PROGRAM_RAIN], look);
+    if (!is_off(look, LOOK_SEEDS) && look->rain->rate_mm_h <= 0) { /* wet ones do not fly */
         glBindVertexArray(L.empty_vao);
         use(PROGRAM_SEEDS, PASS_PICTURE);
         glDrawArrays(GL_TRIANGLES, 0, SEEDS * VERTICES_PER_LETTER);

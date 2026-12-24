@@ -55,6 +55,9 @@ static const SetWeave LOGS = { "=-==~", SET_BEAM, { 0.080f, 0.135f }, 1.1f, 0.30
 static const SetWeave MATS = { "=#==#=", SET_TATAMI, { 0.065f, 0.080f }, 0.9f, 0.12f };
 static const SetWeave MAT_EDGES = { "#", SET_INDIGO, { 0.050f, 0.050f }, 0.8f, 0.0f };
 
+const Vec4 LANE_STEP_M = { OPEN_WEST_M + 0.05f, SOUTH - LANE_DECK_M - 0.56f, OPEN_WEST_M + 1.40f,
+                           SOUTH - LANE_DECK_M - 0.04f };
+
 static void add_frame(LookSet *set);
 static void add_veranda(LookSet *set);
 static void add_doors(LookSet *set);
@@ -123,10 +126,10 @@ static void add_veranda(LookSet *set) {
     const SetFace end = set_face_west(WEST, SOUTH, FLOOR_M);
     set_cover(set, &end, (Vec2){ LANE_DECK_M, 0.11f }, &BOARD_EDGE);
 
-    const float west = OPEN_WEST_M + 0.05f, top = 0.22f;
+    const float west = LANE_STEP_M.x, top = LANE_STEP_UP_M;
     static const SetWeave BARE = { "%&:8o;%", SET_STONE, { 0.075f, 0.105f }, 1.3f, 0.2f };
     static const SetWeave RIM = { "=", SET_STONE, { 0.075f, 0.085f }, 1.9f, 0.1f };
-    set_box(set, (Vec3){ west, front - 0.56f, 0 }, (Vec3){ west + 1.35f, front - 0.04f, top },
+    set_box(set, (Vec3){ west, LANE_STEP_M.y, 0 }, (Vec3){ LANE_STEP_M.z, LANE_STEP_M.w, top },
             &BARE, &BARE);
     const SetFace lip = set_face_up(west, front - 0.475f, top + 0.01f);
     set_signs(set, &lip, (Vec2){ 1.35f, 0.085f }, &RIM); /* the edge one steps on */

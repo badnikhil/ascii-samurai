@@ -14,5 +14,12 @@ extern const Vec4 LANE_FENCE_LINES[LANE_FENCES]; /* from x, y to x, y */
 extern const Vec4 LANE_GATE_POSTS;               /* the two, x, y and x, y */
 extern const Vec4 LANE_ROCKS_M[LANE_ROCKS];      /* x, y, half the breadth, height */
 extern const Vec4 LANE_SHRUBS_M[LANE_SHRUBS];    /* the same */
+#define LANE_SHORE_MAX 48
+typedef struct { /* a field stone at the pond, low enough to step on */
+    Vec3 foot,
+        size; /* half its length and breadth, and how high its upper face lies over the foot */
+    int32_t seed;
+} ShoreStone;
+int32_t lane_shore(ShoreStone stones[LANE_SHORE_MAX]); /* how many there are */
 void lane_garden_build(LookSet *set);
 #endif

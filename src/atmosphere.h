@@ -46,6 +46,7 @@ typedef struct {
     /* its own */
     AtmosphereConfig config;
     bool is_held;
+    float held_rain_mm_h;   /* 0: as much as the regime has */
     double calendar_day;    /* the moment the values above stand at */
     int32_t hour;           /* of the calendar, counted from its first */
     Regime ahead;           /* the regime of the hour after it */
@@ -65,6 +66,8 @@ void atmosphere_step(Atmosphere *air, double calendar_day, float dt_s);
 void atmosphere_settle(Atmosphere *air, double calendar_day);
 /* Holds one regime; the air gets there in about 20 real seconds, however fast the calendar runs */
 void atmosphere_hold(Atmosphere *air, Regime regime);
+/* the same with a regime that has about so much rain, and exactly so much of it; 0: a clear sky */
+void atmosphere_hold_rain(Atmosphere *air, float rate_mm_h);
 void atmosphere_release(Atmosphere *air); /* the chain goes on where the calendar is */
 /* How often it rains from now on. The weather is then that of the new share, past and future, and
  * the air goes there with its usual lags. */

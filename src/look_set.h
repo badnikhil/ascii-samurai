@@ -9,7 +9,7 @@
 #include "solid_mesh.h"
 
 #define LOOK_LAMPS 12
-#define LOOK_STEPS 48
+#define LOOK_STEPS 9
 
 /* what things are made of: the numbers after hero_mesh's, as in things.glsl */
 typedef enum {
@@ -49,7 +49,8 @@ typedef enum {
     SET_END
 } ThingStuff;
 
-typedef struct { /* a flat stone that a foot stands on; the sim walks on level ground */
+typedef struct { /* a flat stone too low for the sim to know: her feet are lifted
+                  * onto it in the picture */
     Vec2 at, half_m;
     float up_m;
 } LookStep;
