@@ -7,18 +7,15 @@ layout(std140) uniform Lamps {
     vec4 lamp_inside[LAMPS_WITH_SHADOW];  // behind a door: the flame in the room; w: how much their shadows count
     vec4 lamp_door[LAMPS_WITH_SHADOW];    // squares of its lattice, across and down; how near its shadows begin, 0: no door
     vec4 lamp_across[LAMPS_WITH_SHADOW], lamp_up[LAMPS_WITH_SHADOW], lamp_ahead[LAMPS_WITH_SHADOW]; // seen from that flame
+    vec4 lamp_ground;                    // the land that uLampGround shows: its south-west corner, its side
     ivec4 lamp_count;                    // so many places of lamp_now are in use, some of them empty
 };
+uniform sampler2D uLampGround;
 uniform sampler2DArrayShadow uLampDepth; // six ways round for each of the first lamps
 const vec3 WARM = vec3(1.0, 0.43, 0.115);
-// By eye, from the light that falls on a place to the light of the picture: what is little sinks into the night, so
-// that it stays dark between the lamps and a shadow is one; and there is a most that any place gets, under a lamp.
-const float LAMP_GAIN = 12.0, LAMP_LITTLE = 0.7, LAMP_MOST = 2.8;
-vec3 lamp_seen(float sum) {
-    float light = sum * LAMP_GAIN;
-    light *= light / (light + LAMP_LITTLE + 1e-6);
-    return WARM * LAMP_MOST * (1.0 - exp(-light / LAMP_MOST));
-}
+// By eye: how bright the light of a lamp of strength 1 is a metre away, and the most that any place gets
+const float LAMP_GAIN = 7.0, LAMP_MOST = 2.8;
+vec3 lamp_seen(float sum) { return WARM * LAMP_MOST * (1.0 - exp(-sum * LAMP_GAIN / LAMP_MOST)); }
 const float LAMP_NEAR_M = 0.12, LAMP_WIDER = 1.02; // a face sees a little past its edge, for the soft edge there
 
 // a thing that hangs from a lamp's hook, where the wind holds it; lamp: from 1, 0: stands still
@@ -95,7 +92,7 @@ float through_door(int i, vec3 pos, vec3 off_m) {
 const float DOOR_GLOW = 0.06, DOOR_THROUGH = 24.0; // what the paper scatters, and what comes straight through; by eye
 
 // wrap: how much of it a side gets that looks away, 0 for a wall and more for a blade, which has no side
-vec3 lamp_light_on(vec3 pos, vec3 normal, float wrap) {
+float lamp_sum(vec3 pos, vec3 normal, float wrap) {
     float sum = 0.0;
     vec3 off_m = pos + normal * 0.03;
     for (int i = 0; i < lamp_count.x; i++) {
@@ -114,9 +111,17 @@ vec3 lamp_light_on(vec3 pos, vec3 normal, float wrap) {
         }
         sum += lamp_now[i].w * light;
     }
-    return lamp_seen(sum);
+    return sum;
 }
-vec3 lamp_light(vec3 pos, vec3 normal) { return lamp_light_on(pos, normal, 0.10); }
+const float ON_SOIL = 0.30, ON_BLADES = 0.60; // crumbs and blades: some of them face any lamp
+vec3 lamp_light(vec3 pos, vec3 normal) { return lamp_seen(lamp_sum(pos, normal, 0.10)); }
+// the same from lamp_ground.glsl, as far as it reaches; x: on the soil, y: on what stands there
+vec2 lamp_on_land(vec3 pos) {
+    if (lamp_count.x == 0) return vec2(0.0);
+    vec2 at = (pos.xy - lamp_ground.xy) / lamp_ground.z;
+    if (all(greaterThan(at, vec2(0.002))) && all(lessThan(at, vec2(0.998)))) return textureLod(uLampGround, at, 0.0).rg;
+    return vec2(lamp_sum(pos, vec3(0.0, 0.0, 1.0), ON_SOIL));
+}
 
 // The same as if nothing moved or stood in the way. Which sign stands somewhere goes by this one: it must
 // not change when a flame flickers or when she passes.

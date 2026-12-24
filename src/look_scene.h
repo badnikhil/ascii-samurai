@@ -8,6 +8,7 @@
 
 #include "eye.h"
 #include "grass.h"
+#include "look_clouds.h"
 #include "look_lamps.h"
 #include "look_set.h"
 #include "look_tricks.h"
@@ -15,6 +16,7 @@
 #include "orbit.h"
 #include "rain.h"
 #include "rgbf.h"
+#include "skeleton.h"
 #include "solid_mesh.h"
 #include "wind.h"
 
@@ -92,6 +94,8 @@ typedef struct LookScene {
     float aspect; /* of the picture, breadth to height */
     Vec3 origin;  /* all places are counted from here: whole metres near her */
     Vec3 her;     /* her feet */
+    Vec3 eyes[SIDE_COUNT];
+    float eyes_open; /* 0..1: she blinks now and then */
     bool has_her;
     LookLight light;
     SolidMesh hero, things;
@@ -109,7 +113,8 @@ typedef struct LookScene {
     Vec2 wind_mean_mps;
     LookGusts gusts;
     LookWave wave;
-    Vec2 air_m;          /* how far the wind has blown, modulo 8 LOOK_SEED_BOX_M */
+    Vec2 air_m; /* how far the wind has blown, modulo 8 LOOK_SEED_BOX_M */
+    LookClouds clouds;
     float time_s;        /* of the sim, for waves and seeds */
     const Rain *rain;    /* the sim's; its places count from the world's corner */
     float back_s;        /* so long before the end of the step is the moment of the picture */

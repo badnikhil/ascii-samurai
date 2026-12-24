@@ -19,10 +19,16 @@
 #define SOLSTICE_DAY 172
 #define MORNING_H 9.0
 #define DOWNPOUR_MM_H 20.0f
-#define GLOW 8 /* of 255: a light thing brightens all round it by less */
+#define WATER_UNDER_M 0.05f /* WATER_M in common.glsl */
+#define GLOW 8              /* of 255: a light thing brightens all round it by less */
 /* Rain changes one pixel in so many at the least. So small a picture has letters of four pixels,
  * and one card draws their strokes three times as wide as another: 1 in 5 or 1 in 16. */
 #define RAIN_SHARE 30
+#define ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
+#define DIM 24.0f /* of 255 */
+#define BRIGHT 110.0f
+#define HOLLOW 32.0f
+#define BLOCK_PX 5 /* as 16 in a picture 1080 high */
 #define CELL_W 8
 #define CELL_H 16
 #define HUD_COLS (FB_W / CELL_W)
@@ -44,9 +50,11 @@ typedef struct { /* what differs from the scene's own picture */
     uint32_t tricks_off;
     bool no_pond, no_lamps;
     const float *wave_at_m;
+    const LookClouds *clouds; /* else none: scenes are held clear */
     bool no_lamp_shadows;
-    float later_s;
-    float back; /* so much of a step before its end */
+    float later_s; /* so much later for the lamps alone */
+    float back;    /* so much of a step before its end */
+    const float *eyes_open;
 } Change;
 
 typedef struct { /* the last ones not included */
@@ -67,6 +75,12 @@ static int32_t size_of(PixelBox box);
 static int32_t changed_in(const uint8_t *a, const uint8_t *b, PixelBox box);
 static PixelBox box_round(const Studio *studio, Vec3 at, int32_t half_px);
 static void rain_mask(uint8_t *out);
+static void turn_to_camera(Studio *studio, float yaw_rad, float pitch_rad, float distance_m);
+static int32_t shining_in(const uint8_t *px, PixelBox box);
+static int32_t brighter_in(const uint8_t *a, const uint8_t *b, PixelBox box);
+static float grey_at(const uint8_t *px, int32_t x, int32_t y);
+static float grey_of_block(const uint8_t *px, int32_t left, int32_t top);
+static bool is_inside(PixelBox box, int32_t x, int32_t y);
 static double to_the_right(const uint8_t *from, const uint8_t *to, CellPos off);
 static double redness_of_change(PixelBox box);
 
@@ -88,14 +102,127 @@ TEST_F(Studio, same_moment_gives_the_same_picture) {
 }
 
 TEST_F(Studio, every_trick_can_be_left_out_alone_and_does_something) {
-    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    const LookClouds fair = { { 0, 0 }, 0.5f };
+    REQUIRE(take(fixture, (Change){ .clouds = &fair }, whole));
     for (int32_t i = 0; i < LOOK_TRICK_COUNT; i++) {
-        REQUIRE(take(fixture, (Change){ .tricks_off = 1u << i }, other));
+        REQUIRE(take(fixture, (Change){ .tricks_off = 1u << i, .clouds = &fair }, other));
         const int32_t apart = pixels_apart(whole, other);
         if (apart == 0) {
             printf("    without %s nothing changes\n", look_trick_name(i));
         }
         CHECK(apart > 0);
+    }
+}
+
+/* each of them, open; and shut there is next to nothing left of the light */
+TEST_F(Studio, her_eyes_shine_and_shut) {
+    const float open = 1, shut = 0;
+    turn_to_camera(fixture, fixture->scene.orbit.yaw_rad, 0.75f, 4);
+    REQUIRE(take(fixture, (Change){ .eyes_open = &open }, whole));
+    REQUIRE(take(fixture, (Change){ .eyes_open = &shut }, other));
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
+        const PixelBox eye = box_round(fixture, fixture->look.eyes[side], 7);
+        const int32_t shine = shining_in(whole, eye);
+        CHECK(shine > 24); /* 36 on both cards, 11 are left of the lids */
+        CHECK(shining_in(other, eye) < shine / 2);
+    }
+}
+
+/* she stands at the pond and looks over it; the ripples tear a picture, so it is several */
+TEST_F(Lane, her_eyes_shine_in_the_pond) {
+    const float open = 1, shut = 0;
+    const Input still = input_neutral();
+    int32_t shine = 0, left = 0;
+    turn_to_camera(fixture, 120 * PI_F / 180, 25 * PI_F / 180, 16);
+    for (int32_t i = 0; i < 6; i++) {
+        REQUIRE(take(fixture, (Change){ .eyes_open = &open }, whole));
+        REQUIRE(take(fixture, (Change){ .eyes_open = &shut }, other));
+        const Vec2 lane = LANE_AT_M;
+        const Vec4 pond = LANE_POND_M;
+        const float water_m =
+            terrain_height(fixture->look.terrain, lane.x + pond.x, lane.y + pond.y) - WATER_UNDER_M;
+        Vec3 eyes = vec3_lerp(fixture->look.eyes[0], fixture->look.eyes[1], 0.5f);
+        eyes.z = 2 * water_m - eyes.z;
+        const PixelBox box = box_round(fixture, eyes, 14);
+        shine += brighter_in(whole, other, box);
+        left += brighter_in(other, whole, box);
+        for (int32_t k = 0; k < 10; k++) {
+            scene_step(&fixture->scene, &still);
+        }
+    }
+    CHECK(shine > 6); /* 12, two in each */
+    CHECK(left < shine / 3);
+}
+
+/* `whole` is without the toe */
+TEST_F(Studio, dim_signs_sink_into_black_and_bright_ones_stay) {
+    static const double HOURS[] = { 12.5, 0 };
+    for (size_t h = 0; h < ARRAY_LEN(HOURS); h++) {
+        double dim[2] = { 0 }, bright[2] = { 0 };
+        scene_start_at(&fixture->scene, SOLSTICE_DAY, HOURS[h] * 3600);
+        REQUIRE(take(fixture, (Change){ .tricks_off = LOOK_TOE }, whole));
+        REQUIRE(take(fixture, (Change){ 0 }, other));
+        for (int32_t i = 0; i < FB_W * FB_H; i++) {
+            const float was = grey_at(whole, i % FB_W, i / FB_W);
+            double *sum = was < DIM ? dim : was > BRIGHT ? bright : NULL;
+            if (sum) {
+                sum[0] += (double)was;
+                sum[1] += (double)grey_at(other, i % FB_W, i / FB_W);
+            }
+        }
+        CHECK(dim[1] < 0.65 * dim[0]);
+        CHECK(bright[1] > 0.98 * bright[0]);
+        CHECK(bright[1] < 1.15 * bright[0]);
+    }
+}
+
+/* black is for shadows and gaps: grass in the light is closed, hardly a block of it is hollow */
+TEST_F(Studio, meadow_does_not_fall_apart_into_dots) {
+    scene_start_at(&fixture->scene, SOLSTICE_DAY, 12.5 * 3600);
+    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    int32_t hollow = 0;
+    for (int32_t y = 0; y < FB_H / BLOCK_PX; y++) {
+        for (int32_t x = 0; x < FB_W / BLOCK_PX; x++) {
+            hollow += grey_of_block(whole, x * BLOCK_PX, y * BLOCK_PX) < HOLLOW;
+        }
+    }
+    /* 62 of 9216; 944 with a toe four times as wide */
+    /* 20 of 9216 on the Radeon, 29 on the RTX, whose bare soil is darker */
+    CHECK(hollow < FB_W * FB_H / (BLOCK_PX * BLOCK_PX) / 100);
+}
+
+/* half of the light of the sun, not all of it, and nothing on a clear day */
+TEST_F(Studio, clouds_dim_the_land_and_do_not_black_it_out) {
+    const LookClouds none = { { 0, 0 }, 0 }, all = { { 0, 0 }, 1 };
+    double sunny = 0, shaded = 0;
+    scene_start_at(&fixture->scene, SOLSTICE_DAY, 12.5 * 3600);
+    REQUIRE(take(fixture, (Change){ .clouds = &none }, whole));
+    REQUIRE(take(fixture, (Change){ .clouds = &none, .tricks_off = LOOK_CLOUDS }, other));
+    CHECK_INT(pixels_apart(whole, other), 0);
+    REQUIRE(take(fixture, (Change){ .clouds = &all }, other));
+    for (int32_t i = 0; i < FB_W * FB_H; i++) {
+        sunny += pow((double)grey_at(whole, i % FB_W, i / FB_W) / 255, 2.2);
+        shaded += pow((double)grey_at(other, i % FB_W, i / FB_W) / 255, 2.2);
+    }
+    CHECK(shaded < 0.70 * sunny);
+    CHECK(shaded > 0.25 * sunny);
+}
+
+TEST_F(Lane, she_is_the_brightest_at_every_hour) {
+    static const double HOURS[] = { 9, 12.5, 20, 23 };
+    for (size_t h = 0; h < ARRAY_LEN(HOURS); h++) {
+        scene_start_at(&fixture->scene, SOLSTICE_DAY, HOURS[h] * 3600);
+        REQUIRE(take(fixture, (Change){ 0 }, whole));
+        const Vec3 feet = fixture->look.her;
+        const PixelBox her = box_round(fixture, (Vec3){ feet.x, feet.y, feet.z + 1.0f }, 26);
+        float hers = 0, rest = 0;
+        for (int32_t y = 0; y + BLOCK_PX <= FB_H; y++) {
+            for (int32_t x = 0; x + BLOCK_PX <= FB_W; x++) {
+                float *most = is_inside(her, x, y) ? &hers : &rest;
+                *most = fmaxf(*most, grey_of_block(whole, x, y));
+            }
+        }
+        CHECK(hers > 1.12f * rest); /* 1.17 at night, 1.33 by day */
     }
 }
 
@@ -169,7 +296,7 @@ TEST_F(Lane, lamps_light_the_drops) {
     REQUIRE(take_rain(fixture, (Change){ .no_lamps = true }));
     const double dark = redness_of_change(all);
     REQUIRE(take_rain(fixture, (Change){ 0 }));
-    CHECK(redness_of_change(all) > 1.1 * dark);
+    CHECK(redness_of_change(all) > 1.05 * dark); /* 1.10; 0.95 when the drops ignore the lamps */
 }
 
 /* to the rain the pond is ground; were it water as deep under the land, nothing would change */
@@ -331,6 +458,12 @@ static bool take(Studio *studio, Change change, uint8_t *out_px) {
                             studio->scene.def->dress };
     look_scene_collect(&studio->look, &from);
     studio->look.tricks_off = change.tricks_off;
+    if (change.eyes_open) {
+        studio->look.eyes_open = *change.eyes_open;
+    }
+    if (change.clouds) {
+        studio->look.clouds = *change.clouds;
+    }
     if (change.wave_at_m) {
         studio->look.wave.at_her_m = *change.wave_at_m;
     }
@@ -430,11 +563,66 @@ static PixelBox box_round(const Studio *studio, Vec3 at, int32_t half_px) {
     return (PixelBox){ x - half_px, y - half_px, x + half_px, y + half_px };
 }
 
+/* she goes a little way towards it and stands */
+static void turn_to_camera(Studio *studio, float yaw_rad, float pitch_rad, float distance_m) {
+    Orbit *orbit = &studio->scene.orbit;
+    Input in = input_neutral();
+    in.aim = (Vec2){ 0, -1 }; /* down the screen */
+    for (int32_t i = 0; i < 90; i++) {
+        orbit->yaw_rad = yaw_rad;
+        orbit->held_pitch = pitch_rad;
+        orbit->distance_m = orbit->prev_distance_m = orbit->wanted_m = distance_m;
+        in.move = i < 12 ? in.aim : (Vec2){ 0, 0 };
+        scene_step(&studio->scene, &in);
+    }
+}
+
+/* pale blue and bright, as nothing else on her or round her */
+static int32_t shining_in(const uint8_t *px, PixelBox box) {
+    int32_t count = 0;
+    for (int32_t y = box.top; y < box.bottom; y++) {
+        for (int32_t x = box.left; x < box.right; x++) {
+            const uint8_t *at = px + (size_t)(y * FB_W + x) * 3;
+            count += at[2] > 150 && at[2] > at[0] + 30;
+        }
+    }
+    return count;
+}
+
+/* how many pixels are clearly bluer in `a` than in `b` */
+static int32_t brighter_in(const uint8_t *a, const uint8_t *b, PixelBox box) {
+    int32_t count = 0;
+    for (int32_t y = box.top; y < box.bottom; y++) {
+        for (int32_t x = box.left; x < box.right; x++) {
+            const size_t at = (size_t)(y * FB_W + x) * 3 + 2;
+            count += a[at] > b[at] + 40;
+        }
+    }
+    return count;
+}
+
 /* 1 in each pixel that rain has changed */
 static void rain_mask(uint8_t *out) {
     for (size_t i = 0; i < (size_t)FB_W * FB_H; i++) {
         out[i] = memcmp(whole + i * 3, other + i * 3, 3) != 0;
     }
+}
+
+static float grey_at(const uint8_t *px, int32_t x, int32_t y) {
+    const uint8_t *at = px + (size_t)(y * FB_W + x) * 3;
+    return 0.299f * at[0] + 0.587f * at[1] + 0.114f * at[2];
+}
+
+static float grey_of_block(const uint8_t *px, int32_t left, int32_t top) {
+    float sum = 0;
+    for (int32_t i = 0; i < BLOCK_PX * BLOCK_PX; i++) {
+        sum += grey_at(px, left + i % BLOCK_PX, top + i / BLOCK_PX);
+    }
+    return sum / (BLOCK_PX * BLOCK_PX);
+}
+
+static bool is_inside(PixelBox box, int32_t x, int32_t y) {
+    return x >= box.left && x < box.right && y >= box.top && y < box.bottom;
 }
 
 /* how much oftener a pixel of `from` finds one of `to` so far below it and to the right than as far

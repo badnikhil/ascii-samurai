@@ -5,6 +5,8 @@
 #include <string.h>
 
 #include "grass_trail.h"
+#include "hash.h"
+#include "hero_head.h"
 #include "hero_mesh.h"
 #include "sim.h"
 #include "world.h"
@@ -27,6 +29,9 @@
 #define WAVE_MPS 4.0f
 #define GUST_ACROSS_M 45.0f /* how far to the sides the lines of the gusts are averaged */
 #define THING_LETTER_M 0.075f
+#define BLINK_EVERY_S 5.5f
+#define BLINK_S 0.55f
+#define BLINK_SALT 0xb11cu
 #define STONE_LETTER_M 0.022f
 #define BALL_COLS 18
 #define BALL_RINGS 10
@@ -39,6 +44,7 @@ typedef struct { /* the sides of the picture, to ask what is in it */
 } Sight;
 
 static void collect_her(LookScene *look, const LookFrom *from);
+static float eyes_open_at(float time_s);
 static float step_up_at(const LookSet *set, Vec3 at);
 static void collect_set(LookScene *look, const LookFrom *from);
 static void collect_lamps(LookScene *look, const Sim *sim);
@@ -113,7 +119,9 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     collect_wind(look, &sim->wind);
     look->rain = &sim->rain;
     look->back_s = (1 - from->alpha) * SIM_DT_S;
-    look->air_m = air_at(&sim->wind, (1 - from->alpha) * SIM_DT_S);
+    look->air_m = air_at(&sim->wind, look->back_s);
+    look->clouds =
+        look_clouds_at(&sim->wind, sim_sky(sim)->cloud_cover, sim_seed(sim), look->back_s);
 }
 
 static void collect_her(LookScene *look, const LookFrom *from) {
@@ -143,6 +151,22 @@ static void collect_her(LookScene *look, const LookFrom *from) {
         add_sphere(look, pose.joint[joint_of(JOINT_KNEE, (Side)side)], 0.16f);
     }
     add_sphere(look, pose.joint[JOINT_PELVIS], 0.24f);
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
+        const Vec3 eye = { HEAD_EYE_M.x, HEAD_EYE_M.y * side_sign(side), HEAD_EYE_M.z };
+        look->eyes[side] =
+            vec3_add(pose.joint[JOINT_HEAD], body_axes_vector(&pose.axes[TURNS_WITH_HEAD], eye));
+    }
+    look->eyes_open = eyes_open_at(look->time_s);
+}
+
+/* One blink in every BLINK_EVERY_S, at a moment of its own: they close fast and open slowly. */
+static float eyes_open_at(float time_s) {
+    const float nth = floorf(time_s / BLINK_EVERY_S);
+    const float at_s = (BLINK_EVERY_S - BLINK_S) * hash_unit((int32_t)nth, 0, BLINK_SALT);
+    const float since_s = time_s - nth * BLINK_EVERY_S - at_s;
+    const float shut = clampf(since_s / (0.3f * BLINK_S), 0, 1);
+    const float open = clampf((since_s - 0.45f * BLINK_S) / (0.55f * BLINK_S), 0, 1);
+    return 1 - shut * (1 - open * open * (3 - 2 * open));
 }
 
 /* how high the flat stones lift what stands there; a foot comes up while it swings over the rim */

@@ -14,6 +14,7 @@ typedef struct { /* triangles, on the card too, and where they lie from the orig
     Vec3 from;
 } LampMesh;
 
+/* takes two texture units, from `unit` on */
 MUST_CHECK bool glr_lamps_init(int32_t unit, int32_t texels);
 void glr_lamps_shutdown(void);
 MUST_CHECK bool glr_lamps_bind_block(GLuint program); /* in use */
@@ -21,4 +22,6 @@ void glr_lamps_upload(const LookScene *look);
 /* `program`: lamp_shadow.glsl. Only what has changed since the last picture is drawn. */
 void glr_lamps_draw(const LookScene *look, GLuint program, const LampMesh *set,
                     const LampMesh *her);
+/* `program`: lamp_ground.glsl; some vertex array has to be bound */
+void glr_lamps_draw_ground(const LookScene *look, GLuint program);
 #endif

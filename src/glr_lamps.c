@@ -14,6 +14,8 @@
     5.0f              /* farther from a lamp hers is too faint; she has four times the triangles \
                        * of the house */
 #define MOVED_M 1e-4f /* rounding, where she walks and the origin with her; the wind moves more */
+#define GROUND_M 32   /* a side of the ground whose light is worked out once, round her */
+#define GROUND_TEXELS (GROUND_M * 16)
 #define SQRT_2 1.41421356f
 #define SWINGS_M 0.6f /* no lantern gets farther from its place in a storm */
 
@@ -22,6 +24,7 @@ typedef struct { /* lamps.glsl: Lamps; fours only, so C lays it out as std140 do
     Vec4 now[LAMPS_SHINING], rest[LAMPS_SHINING];
     Vec4 inside[LAMPS_WITH_SHADOW], door[LAMPS_WITH_SHADOW];
     Vec4 across[LAMPS_WITH_SHADOW], up[LAMPS_WITH_SHADOW], ahead[LAMPS_WITH_SHADOW];
+    Vec4 ground;
     int32_t count[4];
 } LampBlock;
 
@@ -34,13 +37,14 @@ typedef struct { /* what the pictures of one light were made of */
 } Drawn;
 
 static struct {
-    GLuint fbo, depth, block, lists[LAMPS_WITH_SHADOW];
+    GLuint fbo, depth, ground_fbo, ground, block, lists[LAMPS_WITH_SHADOW];
     uint32_t *list; /* where one is put together: indices of triangles */
     int32_t list_max;
     int32_t unit, texels;
     Drawn drawn[LAMPS_WITH_SHADOW];
 } L;
 
+static bool ground_light_init(void);
 static void draw_light(const LookScene *look, int32_t i, GLuint program, const LampMesh *set,
                        const LampMesh *her);
 static bool note_moved(Drawn *drawn, const LookScene *look, const LampLight *light);
@@ -77,6 +81,26 @@ bool glr_lamps_init(int32_t unit, int32_t texels) {
         fprintf(stderr, "look: this card has no framebuffer for the lamps\n");
         return false;
     }
+    return ground_light_init();
+}
+
+static bool ground_light_init(void) {
+    glGenTextures(1, &L.ground);
+    glGenFramebuffers(1, &L.ground_fbo);
+    glActiveTexture(GL_TEXTURE0 + (GLenum)L.unit + 1);
+    glBindTexture(GL_TEXTURE_2D, L.ground);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RG16F, GROUND_TEXELS, GROUND_TEXELS, 0, GL_RG, GL_FLOAT,
+                 NULL);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindFramebuffer(GL_FRAMEBUFFER, L.ground_fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, L.ground, 0);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        fprintf(stderr, "look: this card has no framebuffer for the light on the ground\n");
+        return false;
+    }
     return true;
 }
 
@@ -85,7 +109,9 @@ void glr_lamps_shutdown(void) {
         return;
     }
     glDeleteFramebuffers(1, &L.fbo);
+    glDeleteFramebuffers(1, &L.ground_fbo);
     glDeleteTextures(1, &L.depth);
+    glDeleteTextures(1, &L.ground);
     glDeleteBuffers(1, &L.block);
     glDeleteBuffers(LAMPS_WITH_SHADOW, L.lists);
     free(L.list);
@@ -94,6 +120,7 @@ void glr_lamps_shutdown(void) {
 
 bool glr_lamps_bind_block(GLuint program) {
     glUniform1i(glGetUniformLocation(program, "uLampDepth"), L.unit);
+    glUniform1i(glGetUniformLocation(program, "uLampGround"), L.unit + 1);
     const GLuint block = glGetUniformBlockIndex(program, "Lamps");
     if (block == GL_INVALID_INDEX) { /* a program without lamps */
         return true;
@@ -128,11 +155,16 @@ void glr_lamps_upload(const LookScene *look) {
             block.ahead[i] = light->to_door[2];
         }
     }
+    /* from a whole metre, as the origin is: so its texels lie still on the land */
+    block.ground = (Vec4){ floorf(look->her.x - look->origin.x) - GROUND_M / 2,
+                           floorf(look->her.y - look->origin.y) - GROUND_M / 2, GROUND_M, 0 };
     glBindBuffer(GL_UNIFORM_BUFFER, L.block);
     glBufferData(GL_UNIFORM_BUFFER, sizeof block, &block, GL_STREAM_DRAW);
     glBindBufferBase(GL_UNIFORM_BUFFER, BLOCK_BINDING, L.block);
     glActiveTexture(GL_TEXTURE0 + (GLenum)L.unit);
     glBindTexture(GL_TEXTURE_2D_ARRAY, L.depth);
+    glActiveTexture(GL_TEXTURE0 + (GLenum)L.unit + 1);
+    glBindTexture(GL_TEXTURE_2D, L.ground);
 }
 
 static Vec4 with_w(Vec3 v, float w) {
@@ -153,6 +185,22 @@ void glr_lamps_draw(const LookScene *look, GLuint program, const LampMesh *set,
         }
     }
     glDisable(GL_POLYGON_OFFSET_FILL);
+}
+
+void glr_lamps_draw_ground(const LookScene *look, GLuint program) {
+    bool shines = false;
+    for (int32_t i = 0; i < LAMPS_SHINING; i++) {
+        shines |= look->lamps.lights[i].steady > 0;
+    }
+    if (!shines) { /* nobody looks at it then: lamp_on_land */
+        return;
+    }
+    glUseProgram(program);
+    glBindFramebuffer(GL_FRAMEBUFFER, L.ground_fbo);
+    glViewport(0, 0, GROUND_TEXELS, GROUND_TEXELS);
+    glDisable(GL_DEPTH_TEST);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glEnable(GL_DEPTH_TEST);
 }
 
 static void draw_light(const LookScene *look, int32_t i, GLuint program, const LampMesh *set,

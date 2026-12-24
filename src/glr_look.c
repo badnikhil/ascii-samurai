@@ -37,13 +37,15 @@
 #define SHARED(name) "#define " #name " " GLSL_INT(name) "\n"
 /* clang-format off */
 #define SHARED_NUMBERS                                                                             \
+    SHARED(CLOUD_ROUND_M) SHARED(CLOUD_SHADE) SHARED(CLOUD_SOFT)                                   \
     SHARED(LOOK_SPHERES) SHARED(LOOK_GUST_BINS) SHARED(LOOK_LAMPS) SHARED(LOOK_FRONT_M)            \
     SHARED(LOOK_SEED_BOX_M) SHARED(LOOK_LEAN_MAX_RAD) SHARED(ORBIT_NEAR_M)                         \
     SHARED(LAMPS_SHINING) SHARED(LAMPS_WITH_SHADOW) SHARED(LAMP_REACH_M)                           \
-    SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(MASK_SEAM_UP_M) SHARED(MASK_SEAM_RISE)
+    SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(MASK_DEEP_M)
 /* clang-format on */
 
 enum {
+    UNIT_CLOUDS,
     UNIT_GLYPHS,
     UNIT_HEIGHT,
     UNIT_TUFT_MAP,
@@ -62,8 +64,9 @@ enum {
     UNIT_LAMPS = UNIT_COUNT /* glr_lamps.c has it */
 };
 static const char *const SAMPLERS[UNIT_COUNT] = {
-    "uGlyphs",    "uHeight",  "uTuftMap", "uTuftNear", "uLean",     "uWind",    "uShadowNear",
-    "uShadowFar", "uPicture", "uGlow",    "uCells",    "uHerLight", "uHerForm", "uTops",
+    "uClouds", "uGlyphs", "uHeight",     "uTuftMap",   "uTuftNear",
+    "uLean",   "uWind",   "uShadowNear", "uShadowFar", "uPicture",
+    "uGlow",   "uCells",  "uHerLight",   "uHerForm",   "uTops",
 };
 
 typedef enum {
@@ -81,12 +84,13 @@ typedef enum {
     PROGRAM_DEVELOP,
     PROGRAM_OVERLAY,
     PROGRAM_LAMP_SHADOW,
+    PROGRAM_LAMP_GROUND,
     PROGRAM_COUNT
 } ProgramId;
-static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",    "her_under",  "her",  "things",
-                                                     "land",    "sea",        "pond", "grass",
-                                                     "seeds",   "rain",       "glow", "develop",
-                                                     "overlay", "lamp_shadow" };
+static const char *const PROGRAMS[PROGRAM_COUNT] = {
+    "mesh",  "her_under", "her",  "things",  "land",    "sea",         "pond",       "grass",
+    "seeds", "rain",      "glow", "develop", "overlay", "lamp_shadow", "lamp_ground"
+};
 
 typedef struct {
     int32_t samples;      /* per pixel */
@@ -105,7 +109,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     int32_t counts[4];
     Vec4 gusts;
     float over_mean[LOOK_GUST_BINS];
-    Vec4 wave, pond, lit, shade, air;
+    Vec4 wave, pond, lit, shade, eyes[SIDE_COUNT], air;
 } FrameBlock;
 
 typedef struct { /* a mesh on the card */
@@ -141,6 +145,7 @@ static bool fbo_is_whole(const char *name);
 static void buffers_init(void);
 static void corners_init(void);
 static void mesh_buffers_init(MeshBuffers *buffers);
+static void clouds_init(void);
 static void flat_texture(int32_t unit, GLint filter);
 static void upload(const LookScene *look, const GlrLayer *text);
 static void upload_block(const LookScene *look);
@@ -340,7 +345,21 @@ static bool glyphs_init(void) {
     return true;
 }
 
+static void clouds_init(void) {
+    uint8_t *map = look_clouds_map();
+    flat_texture(UNIT_CLOUDS, GL_LINEAR);
+    if (map) { /* without it the land is all in the same light */
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, CLOUD_TEXELS, CLOUD_TEXELS, 0, GL_RED,
+                     GL_UNSIGNED_BYTE, map);
+    }
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    free(map);
+}
+
 static void textures_init(void) {
+    clouds_init();
     flat_texture(UNIT_HEIGHT, GL_LINEAR);
     flat_texture(UNIT_TUFT_MAP, GL_NEAREST);
     flat_texture(UNIT_TUFT_NEAR, GL_NEAREST);
@@ -589,6 +608,9 @@ static void upload_block(const LookScene *look) {
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
     add_wind(&block, look);
     add_set(&block, look);
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
+        block.eyes[side] = vec4_of(vec3_sub(look->eyes[side], o), look->eyes_open);
+    }
     glBindBuffer(GL_UNIFORM_BUFFER, L.frame_buffer);
     glBufferData(GL_UNIFORM_BUFFER, sizeof block, &block, GL_STREAM_DRAW);
 }
@@ -600,7 +622,11 @@ static void add_wind(FrameBlock *block, const LookScene *look) {
                            gusts->first_m - vec2_dot(o, gusts->heading), 1 / LOOK_GUST_BIN_M };
     memcpy(block->over_mean, gusts->over_mean, sizeof block->over_mean);
     const float ahead_m = vec2_dot((Vec2){ look->her.x - o.x, look->her.y - o.y }, gusts->heading);
-    block->wave = (Vec4){ look->wave.at_her_m - ahead_m, 0, look->wave.lean_rad, 0 };
+    const LookClouds *clouds = &look->clouds;
+    block->wave =
+        (Vec4){ look->wave.at_her_m - ahead_m, fmodf(clouds->corner_m.x + o.x, CLOUD_ROUND_M),
+                look->wave.lean_rad, fmodf(clouds->corner_m.y + o.y, CLOUD_ROUND_M) };
+    block->air.w = clouds->share;
 }
 
 static void add_set(FrameBlock *block, const LookScene *look) {
@@ -697,6 +723,8 @@ static void draw_lamp_shadows(const LookScene *look) {
                            vec3_sub(look->set.at, look->origin) };
     const LampMesh her = { L.hero.mesh_vao, L.hero.indices, &look->hero, { 0, 0, 0 } };
     glr_lamps_draw(look, L.program[PROGRAM_LAMP_SHADOW], &set, &her);
+    glBindVertexArray(L.empty_vao);
+    glr_lamps_draw_ground(look, L.program[PROGRAM_LAMP_GROUND]);
 }
 
 static void draw_picture(const LookScene *look) {

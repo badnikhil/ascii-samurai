@@ -13,7 +13,9 @@ out vec3 vPos, vNormal, vWeave;
 out vec2 vPlace;
 flat out int vStuff, vPart;
 void main() {
-    vPos = swung(aPos + uFrom, is_thing(int(aStuff)) ? aPart : 0u); vNormal = aNormal; vPlace = aPlace; vStuff = int(aStuff); vWeave = aWeave; vPart = int(aPart);
+    vPos = uMirror > 0.0 ? eye_grown(int(aStuff), aPos + uFrom) : aPos + uFrom;
+    if (is_thing(int(aStuff))) vPos = swung(vPos, aPart);
+    vNormal = aNormal; vPlace = aPlace; vStuff = int(aStuff); vWeave = aWeave; vPart = int(aPart);
     if (uPass == 1 || uPass == 2) {
         gl_Position = to_shadow[uPass - 1] * vec4(vPos, 1.0);
         return;
@@ -39,7 +41,7 @@ void main() {
         vec3 fill = vStuff == 21 || vStuff == 22 ? vec3(0.050, 0.011, 0.0012) : vStuff == 23 ? vec3(0.5, 0.16, 0.03) : vec3(0.0009, 0.0010, 0.0018);
         if (vStuff == 21 || vStuff == 22) fill = mix(paper_dark(stage_of(vPos + vNormal * 0.02, normalize(vNormal))) * 0.42, fill, paper_lit(uint(vPart)));
         if (vStuff == 23) fill *= paper_lit(uint(vPart));
-        if (vStuff == SHOJI || vStuff == LANTERN) fill = mix(vec3(0.20, 0.18, 0.14) * no_light_behind(), vec3(0.060, 0.016, 0.003), paper_lit(uint(vPart)));
+        if (vStuff == SHOJI || vStuff == LANTERN) fill = mix(vec3(0.155, 0.140, 0.108) * no_light_behind(), vec3(0.060, 0.016, 0.003), paper_lit(uint(vPart)));
         if (vStuff == SET_WOOD) fill = mix(vec3(0.015, 0.010, 0.006), vec3(0.010, 0.0045, 0.0018), lamps_left());
         if (vStuff == SET_STONE || vStuff == WARM_STONE || vStuff == SET_LEAF) { // closed bodies: light above, dark at the side, face by face
             vec3 flat_ = normalize(cross(dFdx(vPos), dFdy(vPos)));
@@ -61,6 +63,7 @@ void main() {
     vec3 normal = normalize(vNormal), to_eye = normalize(seen_from() - vPos);
     bool inside = dot(normal, to_eye) < 0.0;
     if (inside) normal = -normal;
+    if (vStuff == EYE && in_eye(vPlace, eyes[0].w) > 0.0) { outColour = vec4((EYE_LIGHT * 1.1 + vec3(1.0, 1.25, 1.2)) * in_water(), 1.0); return; }
     float open = contact_at(vPos, normal) * 0.5 + 0.5;
     vec3 light = her_light(vPos, normal, open) * fold_open(vStuff, vPlace);
     vec3 colour = vStuff >= MASK ? armour_paint(vStuff, vPlace, vWeave, inside).rgb : quiet(vStuff, stuff_colour(vStuff, vPlace));
