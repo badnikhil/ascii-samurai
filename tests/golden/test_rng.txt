@@ -28,9 +28,9 @@ rain_draw_2 9569a390
 puddles_seed cba92806
 puddles_draw_1 a6e7ab9d
 puddles_draw_2 211068b7
-koi_seed cba92806
-koi_draw_1 a6e7ab9d
-koi_draw_2 211068b7
-fireflies_seed dba1c0f8
-fireflies_draw_1 32cb9c57
-fireflies_draw_2 696ac217
+koi_seed dba1c0f8
+koi_draw_1 32cb9c57
+koi_draw_2 696ac217
+fireflies_seed 92bd4e06
+fireflies_draw_1 ec3a0f2e
+fireflies_draw_2 162ca1e1

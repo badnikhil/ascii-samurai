@@ -74,8 +74,6 @@ bool scene_init(Scene *s, const SceneConfig *config) {
         sim_place_hero(&s->sim, at);
         camera_come_to_rest(&s->camera, s->view, s->sim.world.ents[s->marker].pos.z);
         orbit_come_to(&s->orbit, s->sim.world.ents[s->marker].pos);
-        fprintf(stderr, "place %s: middle %.1f %.1f, radius %.1f m\n", start, (double)there->at_m.x,
-                (double)there->at_m.y, (double)there->radius_m);
     }
     return true;
 }

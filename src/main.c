@@ -763,6 +763,7 @@ static void window_frame(App *app, double elapsed_s) {
     platform_poll(app->input);
     int32_t steps = ui_frame(&app->ui, app->input, &app->scene, elapsed_s);
     platform_set_fullscreen(app->ui.settings.fullscreen);
+    platform_show_pointer(menu_is_open(&app->ui.menu));
     app->is_hushed = ui_is_paused(&app->ui) || !platform_has_focus();
     app_run_steps(app, steps);
     if (app->is_hushed) {

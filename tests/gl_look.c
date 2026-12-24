@@ -55,7 +55,7 @@ static uint8_t whole[FB_W * FB_H * 3], other[FB_W * FB_H * 3];
 
 typedef struct { /* what differs from the scene's own picture */
     uint32_t tricks_off;
-    bool no_pond, no_lamps, no_image, no_land, no_dim;
+    bool no_pond, no_lamps, no_image, no_land, no_dim, no_bamboo;
     float fresh_down_m; /* the level beside her is told so much too low */
     const float *wave_at_m;
     float back; /* so much of a step before its end */
@@ -71,6 +71,7 @@ typedef struct { /* the last ones not included */
 static bool meadow_setup(Studio *fixture);
 static bool lane_setup(Studio *fixture);
 static bool island_setup(Studio *fixture);
+static bool grove_setup(Studio *fixture);
 static bool studio_setup(Studio *fixture, const char *scene);
 static void studio_teardown(Studio *fixture);
 static bool take(Studio *studio, Change change, uint8_t *out_px);
@@ -103,6 +104,8 @@ typedef Studio Lane;
 FIXTURE(Lane, lane_setup, studio_teardown)
 typedef Studio Island;
 FIXTURE(Island, island_setup, studio_teardown)
+typedef Studio Grove;
+FIXTURE(Grove, grove_setup, studio_teardown)
 
 TEST_F(Studio, same_moment_gives_the_same_picture) {
     REQUIRE(take(fixture, (Change){ 0 }, whole));
@@ -519,6 +522,14 @@ TEST_F(Lane, koi_and_fireflies_are_in_the_picture_and_nowhere_else) {
     CHECK_INT(pixels_apart(whole, other), 0);
 }
 
+TEST_F(Grove, bamboo_is_in_the_picture_and_leaves_no_trace_when_it_is_gone) {
+    REQUIRE(take(fixture, (Change){ .no_bamboo = true }, whole));
+    REQUIRE(take(fixture, (Change){ 0 }, other));
+    CHECK(pixels_apart(whole, other) > FB_W * FB_H / 20);
+    REQUIRE(take(fixture, (Change){ .no_bamboo = true }, other));
+    CHECK_INT(pixels_apart(whole, other), 0);
+}
+
 static bool meadow_setup(Studio *fixture) {
     return studio_setup(fixture, "meadow");
 }
@@ -529,6 +540,10 @@ static bool island_setup(Studio *fixture) {
 
 static bool lane_setup(Studio *fixture) {
     return studio_setup(fixture, "lane");
+}
+
+static bool grove_setup(Studio *fixture) {
+    return studio_setup(fixture, "bamboo");
 }
 
 static bool studio_setup(Studio *fixture, const char *scene) {
@@ -591,6 +606,9 @@ static bool take(Studio *studio, Change change, uint8_t *out_px) {
     const Vec4 pond = studio->look.set.pond;
     if (change.no_pond) {
         studio->look.set.pond.z = 0;
+    }
+    for (int32_t i = 0; change.no_bamboo && i < BAMBOO_GROUPS; i++) {
+        studio->look.bamboo.group[i].count = 0;
     }
     const int32_t lamps = studio->look.set.lamp_count;
     if (change.no_lamps) {

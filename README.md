@@ -395,6 +395,7 @@ feet; grass hides the water below it.
 
     ./game --scene lane --view world --start 200:19.2 --rain 4     # steady rain at dusk; 1 is light, 20 a downpour
     ./game --scene meadow --view world --debug                     # R: more rain, and none after the hardest
+    ./game --scene bamboo --view world --debug                     # the grove; F5 to F8: places, keys 1 to 4: the wind
 
     ./game --scene weather --debug                # the figures at the top; keys 1 to 4: worse weather, better,
     ./game --scene weather --debug --view side    # just before a rain, let it change by itself

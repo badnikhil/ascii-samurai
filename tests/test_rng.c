@@ -114,6 +114,7 @@ TEST(recorded_streams_have_not_changed) {
         { RNG_STREAM_PUDDLES, "puddles_seed", "puddles_draw_1", "puddles_draw_2" },
         { RNG_STREAM_KOI, "koi_seed", "koi_draw_1", "koi_draw_2" },
         { RNG_STREAM_FIREFLIES, "fireflies_seed", "fireflies_draw_1", "fireflies_draw_2" },
+        { RNG_STREAM_BAMBOO, "bamboo_seed", "bamboo_draw_1", "bamboo_draw_2" },
     };
     const int32_t count = sizeof streams / sizeof streams[0];
     CHECK_INT(count, RNG_STREAM_COUNT); /* a new stream needs its row here */

@@ -51,6 +51,7 @@ static float eyes_open_at(float time_s);
 static float step_up_at(const LookSet *set, Vec3 at);
 static void collect_set(LookScene *look, const LookFrom *from);
 static void collect_village(LookScene *look, const Village *village);
+static void collect_bamboo(LookScene *look, const LookFrom *from);
 static void collect_things(LookScene *look, const LookFrom *from);
 static void collect_stones(LookScene *look, const LookFrom *from);
 static void add_shape(LookScene *look, const Shape *shape);
@@ -81,7 +82,7 @@ bool look_scene_init(LookScene *look) {
     look->grass.lean = malloc(NEAR_CELLS * sizeof *look->grass.lean);
     look->wet = malloc(NEAR_CELLS * sizeof *look->wet);
     if (!look->tiles || !look->grass.near || !look->grass.lean || !look->wet ||
-        !look_clippings_init(&look->clippings) ||
+        !look_clippings_init(&look->clippings) || !look_bamboo_init(&look->bamboo) ||
         !mesh_init(&look->hero, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
         !mesh_init(&look->things, THING_VERTICES, THING_INDICES, THING_LETTERS) ||
         !mesh_init(&look->set.mesh, THING_VERTICES, THING_INDICES, THING_LETTERS)) {
@@ -104,6 +105,7 @@ void look_scene_shutdown(LookScene *look) {
     free(look->grass.lean);
     free(look->wet);
     look_clippings_shutdown(&look->clippings);
+    look_bamboo_shutdown(&look->bamboo);
     mesh_shutdown(&look->hero);
     mesh_shutdown(&look->things);
     mesh_shutdown(&look->set.mesh);
@@ -130,6 +132,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     collect_village(look, &sim->village);
     collect_things(look, from);
     collect_stones(look, from);
+    collect_bamboo(look, from);
     collect_grass(&look->grass, &sim->grass, from->alpha);
     collect_water(look, &sim->puddles, &sim->grass);
     const LookMoment moment = { look->origin, (1 - from->alpha) * SIM_DT_S,
@@ -247,7 +250,7 @@ static void collect_things(LookScene *look, const LookFrom *from) {
     const Colliders *colliders = &from->sim->colliders;
     for (int32_t id = 0; id < colliders->id_end; id++) {
         const Collider *thing = colliders_get(colliders, id);
-        if (thing->alive && !village_owns(&from->sim->village, id) &&
+        if (thing->alive && thing->is_prop && !village_owns(&from->sim->village, id) &&
             vec2_len(vec2_sub(thing->shape.at, (Vec2){ look->her.x, look->her.y })) <
                 THING_REACH_M) {
             add_shape(look, &thing->shape);
@@ -266,6 +269,18 @@ static void collect_stones(LookScene *look, const LookFrom *from) {
         add_ball(look, at, STONE_RADIUS_M, THING_STONE);
         add_sphere(look, at, STONE_RADIUS_M);
     }
+}
+
+static void collect_bamboo(LookScene *look, const LookFrom *from) {
+    const BambooSight sight = { .camera = look->camera,
+                                .across = ORBIT_HALF_VIEW * look->aspect,
+                                .over = ORBIT_HALF_VIEW,
+                                .origin = look->origin,
+                                .her = look->her,
+                                .to_light = look->light.to_light,
+                                .shadow_near_m = LOOK_SHADOW_NEAR_M,
+                                .back_s = (1 - from->alpha) * SIM_DT_S };
+    look_bamboo_collect(&look->bamboo, &from->sim->bamboo, &sight);
 }
 
 static void add_shape(LookScene *look, const Shape *shape) {

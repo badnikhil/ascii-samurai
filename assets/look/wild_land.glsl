@@ -34,6 +34,7 @@ in float vUnder, vHollow, vShade;
 layout(depth_greater) out float gl_FragDepth; // so that the card still leaves out what is hidden
 #endif
 out vec4 outColour;
+uniform sampler2D uFallen; // where leaves of bamboo lie, a point for each metre of the land
 const float DAY_GAIN = 0.62; // she leads
 const float MOON_GAIN = 2.0; // the moon must still draw the shape of the land
 // as in ground_material.h
@@ -433,6 +434,11 @@ void main() {
         if (!is_hidden) {
             float signs = kind_signs(place, px_m, kind);
             if (kind == EARTH || kind == MUD || kind == TRODDEN) signs = mix(0.70, signs, mix(0.60, 0.85, lit_rgb.w)) * mix(0.67, 0.85, lit_rgb.w); // soil is dull
+            vec2 at = xy + origin.xy; // a carpet of straw: it ends in tongues and islands, not along a line
+            float frayed = 0.5 * sin(at.x * 2.3 + 1.7 * sin(at.y * 1.9)) + 0.3 * sin(at.y * 4.1 + 1.5 * sin(at.x * 3.7)) + 0.2 * sin(at.x * 8.3 + 2.0 * sin(at.y * 6.1));
+            float fallen = texture(uFallen, (at + 0.5) / vec2(textureSize(uFallen, 0))).r;
+            fallen = smoothstep(0.28, 0.62, fallen + (0.20 * frayed + 0.25 * (vSlow.y - 0.5)) * step(0.004, fallen));
+            seen = mix(seen, luminance(seen) * vec3(1.65, 1.28, 0.66), fallen);
             seen *= signs;
         }
         vec3 light = less_orange(stage_with(not_shaded, vPos, up)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w);

@@ -104,13 +104,28 @@ TEST(picture_never_reaches_the_horizon) {
     terrain_shutdown(&level);
 }
 
-TEST(ground_stands_still_while_she_walks_about_in_the_middle) {
-    Orbit orbit = orbit_start((Vec3){ 64, 64, 0 });
-    for (int32_t i = 0; i < 4 * SIM_HZ; i++) {
-        const float turn = (float)i * SIM_DT_S * 2;
-        orbit_step(&orbit, (Vec3){ 64 + 1.4f * cosf(turn), 64 + 1.4f * sinf(turn), 0 }, SIM_DT_S);
-        CHECK(orbit.follow.x == 64 && orbit.follow.y == 64);
+/* at every distance: near the middle while she walks, and in it soon after she stops */
+TEST(she_comes_back_to_the_middle_at_every_zoom) {
+    Terrain level;
+    REQUIRE(terrain_init(&level, POSTS, POSTS));
+    for (int32_t i = 0; i < 8 * 4; i++) {
+        const float way = (float)(i % 8) * TAU_F / 8;
+        Orbit orbit = orbit_start((Vec3){ 64, 64, 0 });
+        orbit.wanted_m = (const float[]){ 7, 11, 24, 40 }[i / 8]; /* it zooms while she walks */
+        Vec3 feet = { 64, 64, 0 };
+        for (int32_t step = 0; step < 4 * SIM_HZ; step++) {
+            const float mps = step < 2 * SIM_HZ ? 1.4f : 0;
+            feet.x += mps * cosf(way) * SIM_DT_S;
+            feet.y += mps * sinf(way) * SIM_DT_S;
+            orbit_step(&orbit, feet, SIM_DT_S);
+            const OrbitView view = orbit_view(&orbit, &level, 1);
+            const Mat4 to_screen = orbit_matrix(&view, (Vec3){ 0, 0, 0 }, ASPECT);
+            const float aside = fabsf(on_screen(&to_screen, feet).x);
+            CHECK(aside < 0.1f); /* 1 is the edge */
+            CHECK(step < 3 * SIM_HZ || aside < 0.01f);
+        }
     }
+    terrain_shutdown(&level);
 }
 
 TEST(she_never_leaves_the_picture_at_a_sprint) {
@@ -191,7 +206,7 @@ TEST(camera_catches_up_with_her_and_the_wheel_stops_at_both_ends) {
     for (int32_t i = 0; i < 4 * SIM_HZ; i++) {
         orbit_step(&orbit, (Vec3){ 30, 0, 1 }, SIM_DT_S);
     }
-    CHECK(orbit.follow.x > 25 && orbit.follow.x < 30);
+    CHECK(fabsf(orbit.follow.x - 30) < 0.01f);
     CHECK_NEAR(orbit.follow.z, 1, 1e-2);
     orbit_move_in(&orbit, 500);
     const float nearest_m = orbit.wanted_m;
