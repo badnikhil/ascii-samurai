@@ -27,7 +27,7 @@
 #define ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
 #define DIM 24.0f /* of 255 */
 #define BRIGHT 110.0f
-#define HOLLOW 40.0f
+#define HOLLOW 32.0f
 #define BLOCK_PX 5 /* as 16 in a picture 1080 high */
 #define CELL_W 8
 #define CELL_H 16
@@ -183,7 +183,8 @@ TEST_F(Studio, meadow_does_not_fall_apart_into_dots) {
         }
     }
     /* 62 of 9216; 944 with a toe four times as wide */
-    CHECK(hollow < FB_W * FB_H / (BLOCK_PX * BLOCK_PX) / 50);
+    /* 20 of 9216 on the Radeon, 29 on the RTX, whose bare soil is darker */
+    CHECK(hollow < FB_W * FB_H / (BLOCK_PX * BLOCK_PX) / 100);
 }
 
 /* half of the light of the sun, not all of it, and nothing on a clear day */
