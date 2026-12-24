@@ -14,27 +14,26 @@
 #define VILLAGE_LAMPS_MAX 96
 #define VILLAGE_SMOKES_MAX VILLAGE_HOUSES_MAX
 
-typedef enum {            /* what a face is made of: the same numbers as in village.glsl */
-               FACE_DARK, /* under a floor, in a well: nothing to see, and nothing behind it either
-                           */
-               FACE_WOOD, /* posts and beams, one letter after the other along them */
-               FACE_BOARDS,
-               FACE_THATCH,
-               FACE_THATCH_END, /* cut straws at the eaves */
-               FACE_BUNDLE,     /* the ridge: bark and bound straw */
-               FACE_PLASTER,
-               FACE_PAPER,
-               FACE_DOOR,
-               FACE_TILE,
-               FACE_STONE,
-               FACE_SOIL,
-               FACE_LEAF, /* leaves, fish and folded paper are only the letter, no body under it */
-               FACE_FISH,
-               FACE_ROPE,
-               FACE_RED,  /* the painted wood of a torii */
-               FACE_CANE, /* of fences and racks */
-               FACE_WHITE,
-               FACE_LOGS /* firewood, seen from its ends */
+/* what a face is made of: the same numbers as in village.glsl */
+typedef enum {
+    FACE_DARK, /* under a floor, in a well: nothing to see, and nothing behind it */
+    FACE_WOOD, /* posts and beams, one letter after the other along them */
+    FACE_BOARDS,
+    FACE_THATCH,
+    FACE_THATCH_END, /* cut straws at the eaves */
+    FACE_BUNDLE,     /* the ridge: bark and bound straw */
+    FACE_PLASTER,
+    FACE_PAPER,
+    FACE_DOOR,
+    FACE_TILE,
+    FACE_STONE,
+    FACE_SOIL,
+    FACE_LEAF, /* leaves, fish and folded paper are only the letter, no body under it */
+    FACE_FISH,
+    FACE_RED,  /* the painted wood of a torii */
+    FACE_CANE, /* of fences and racks */
+    FACE_WHITE,
+    FACE_LOGS /* firewood, seen from its ends */
 } FaceStuff;
 
 typedef struct {         /* as the shader reads it */

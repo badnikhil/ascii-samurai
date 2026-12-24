@@ -117,10 +117,10 @@ static Vec2 letter_m(FaceStuff stuff) {
     case FACE_PAPER: return (Vec2){ 0.066f, 0.105f };
     case FACE_SOIL: return (Vec2){ 0.080f, 0.130f };
     case FACE_LEAF:
-    case FACE_ROPE:
     case FACE_WHITE: return (Vec2){ 9, 9 }; /* one */
     case FACE_FISH: return (Vec2){ 9, 0.12f };
-    case FACE_LOGS: return (Vec2){ 0.080f, 0.090f };
+    case FACE_LOGS: return (Vec2){ 0.115f, 0.115f };
+    case FACE_TILE: return (Vec2){ 0.150f, 0.165f }; /* a letter is a tile */
     default: return (Vec2){ 0.060f, 0.100f };
     }
 }
