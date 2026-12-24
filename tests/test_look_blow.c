@@ -5,6 +5,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "lane_set.h"
 #include "look_scene.h"
 #include "physics_constants.h"
 #include "scene.h"
@@ -79,7 +80,7 @@ TEST_F(Yard, no_letter_is_ahead_of_the_blade) {
     }
 }
 
-TEST_F(Yard, struck_post_gets_one_ring_round_it) {
+TEST_F(Yard, struck_post_gets_one_stroke_where_it_was_hit) {
     const Vec3 start = fixture->scene.sim.world.ents[fixture->scene.marker].pos;
     const Blow *blow = &fixture->scene.blow;
     step(fixture, true);
@@ -92,14 +93,75 @@ TEST_F(Yard, struck_post_gets_one_ring_round_it) {
     CHECK_NEAR(mark->middle.y, start.y, 1e-3f);
     CHECK(mark->middle.z > start.z + 0.8f && mark->middle.z < start.z + 1.9f);
     CHECK(vec3_len(mark->right) > 0.08f && vec3_len(mark->right) < 0.12f); /* a post of 16 cm */
-    CHECK_NEAR(mark->to_rad - mark->from_rad, TAU_F, 1e-3f);
+    CHECK_NEAR(mark->to_rad - mark->from_rad, 2.4f, 1e-3f); /* the side that was hit, no ring */
+    const float hit_rad = 0.5f * (mark->from_rad + mark->to_rad);
+    CHECK_NEAR(cosf(hit_rad), vec3_norm(vec3_sub(mark->hit, mark->middle)).x, 0.05f);
     idle(fixture, 10);
     CHECK_INT(blow->mark_count, 1); /* the blade sticks in it for a while, that is one blow */
     look_at(fixture, 1);
-    CHECK(fixture->look.blow.letter_count > 8);
+    CHECK(fixture->look.blow.letter_count > 4);
     idle(fixture, 30);
     look_at(fixture, 1);
     CHECK_INT(fixture->look.blow.letter_count, 0);
+}
+
+/* the edge meets a thing in several steps on its way through */
+TEST_F(Yard, one_thing_met_in_many_steps_is_one_mark) {
+    Blow *blow = &fixture->scene.blow;
+    HeroSword *sword = &fixture->scene.sim.sword;
+    step(fixture, true);
+    for (int32_t i = 0; i < DRAW_CUT_STEPS && blow->mark_count == 0; i++) {
+        step(fixture, false);
+    }
+    REQUIRE(blow->mark_count == 1);
+    for (int32_t i = 0; i < 5; i++) {
+        sword->steps_since_strike = 0;
+        blow_step(blow, &fixture->scene.sim);
+    }
+    CHECK_INT(blow->mark_count, 1);
+    sword->last_strike.kind = STRIKE_THROUGH;
+    for (int32_t i = 0; i < 10; i++) {
+        sword->steps_since_strike = i == 9 ? 0 : 1;
+        blow_step(blow, &fixture->scene.sim);
+    }
+    REQUIRE(blow->mark_count == 2); /* a later blow is another */
+    CHECK_NEAR(blow->marks[1].to_rad - blow->marks[1].from_rad, TAU_F, 1e-3f); /* cut through */
+}
+
+/* the lantern is a round post to the sim, and slimmer in the picture where its fire burns */
+TEST(mark_lies_on_the_stone_that_is_seen) {
+    static Yard lane;
+    const SceneConfig config = {
+        .def = scene_find("lane"), .sim = { .seed = 7 }, .view = VIEW_WORLD, .cells_per_metre = 16
+    };
+    REQUIRE(scene_init(&lane.scene, &config));
+    REQUIRE(look_scene_init(&lane.look));
+    const Vec2 at = LANE_AT_M;
+    const Vec2 lantern = { at.x + LANE_LANTERN_M.x, at.y + LANE_LANTERN_M.y };
+    sim_place_hero(&lane.scene.sim, (Vec2){ lantern.x - 1.1f, lantern.y });
+    idle(&lane, SETTLE_STEPS);
+    step(&lane, true);
+    for (int32_t i = 0; i < DRAW_CUT_STEPS && lane.scene.blow.mark_count == 0; i++) {
+        step(&lane, false);
+    }
+    REQUIRE(lane.scene.blow.mark_count == 1);
+    const BlowMark *mark = &lane.scene.blow.marks[0];
+    CHECK_NEAR(hypotf(mark->hit.x - lantern.x, mark->hit.y - lantern.y), 0.3f, 0.02f);
+    idle(&lane, 6);
+    look_at(&lane, 1);
+    int32_t count = 0;
+    for (int32_t i = 0; i < lane.look.blow.letter_count; i++) {
+        const BlowLetter *letter = &lane.look.blow.letters[i];
+        if (letter->white == 1 && letter->glyph >= 0) {
+            const Vec3 pos = vec3_add(letter->pos, lane.look.origin);
+            const float off_m = hypotf(pos.x - lantern.x, pos.y - lantern.y);
+            CHECK(off_m > 0.1f && off_m < 0.29f);
+            CHECK(pos.x < lantern.x + 0.1f); /* her side */
+            count++;
+        }
+    }
+    CHECK(count >= 3);
+    yard_teardown(&lane);
 }
 
 TEST_F(Yard, cut_through_the_air_marks_nothing) {

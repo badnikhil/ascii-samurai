@@ -15,8 +15,8 @@ void main() {
     vec3 along = dot(cross(aAlong, aOver), eye.xyz - aPos) < 0.0 ? -aAlong : aAlong;
     vAt = corner * vec2(0.5, -0.5) + 0.5;
     vGlyph = aLook.z;
-    vLeft = min(1.0, 1.6 * aLook.x);
-    vColour = mix(vec3(0.85, 1.12, 1.55), vec3(2.15, 2.65, 3.2), min(aLook.y, 1.0)) * mix(0.5, 1.0, aLook.x);
+    vLeft = min(1.0, 2.0 * aLook.x);
+    vColour = mix(vec3(1.05, 1.40, 1.90), vec3(2.8, 3.4, 4.1), min(aLook.y, 1.0)) * mix(0.6, 1.0, aLook.x);
     if (aLook.y > 1.5) vColour = aLook.y > 2.5 ? vec3(0.95, 0.66, 0.36) : mix(vec3(1.6, 0.45, 0.10), vec3(3.0, 2.2, 1.2), aLook.x); // a splinter; a spark cools
     gl_Position = to_screen * vec4(aPos + along * corner.x + aOver * corner.y, 1.0);
     gl_Position.z -= nearer_z(0.03, gl_Position.w);
@@ -30,7 +30,7 @@ void main() {
     if (vGlyph < 0.0) { // the glow; a glow belongs to the dark
         vec2 off = vAt * 2.0 - 1.0;
         float soft = max(1.0 - dot(off, off), 0.0);
-        outColour = vec4(0.22, 0.62, 1.25, 0.06 * soft * soft * vLeft * mix(0.3, 1.0, shade_rgb.w));
+        outColour = vec4(0.22, 0.62, 1.25, 0.03 * soft * soft * vLeft * mix(0.3, 1.0, shade_rgb.w));
         return;
     }
     float ink = ink_at(vGlyph, vAt) * vLeft;

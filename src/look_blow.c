@@ -32,8 +32,10 @@
 #define MARK_OFF_M 0.015f       /* so far off the thing */
 #define MARK_LEAST_LETTERS 1.7f /* its radius: a loop round a thin thing must still be one */
 #define MARK_LETTER 0.8f        /* of the arc's */
-#define MARK_PART_M 0.45f       /* round a thick thing it is no loop: so far to each side */
-#define MARK_LINE_M 0.30f       /* half of a line on a wall */
+#define MARK_PART_M 0.16f       /* a stroke where the blade touched: so far to each side */
+#define MARK_PART_MOST_RAD 1.2f /* of a thin thing only the side that was hit */
+#define MARK_OUT_M 0.3f         /* what is seen may stand out so far from the solid thing */
+#define MARK_LINE_M 0.16f       /* half of a line on a wall */
 #define MARK_STEEPEST 0.35f     /* m/m; one as steep as the blow is often seen as a mere line */
 #define SPARK_STEPS 24.0f       /* what flies off is gone after so many */
 #define SPARK_LETTER 1.0f       /* of the arc's */
@@ -75,8 +77,12 @@ static void add_arc_column(LookScene *look, const ArcPlace *at, const ArcPlace *
 static float band_light(float row, float light, float inner);
 static int32_t every_nth(float seen);
 static void add_halo(LookScene *look, Vec3 at, float light);
-static void add_mark(LookScene *look, const BlowMark *mark, float alpha);
+static const BlowTrace *trace_of(LookScene *look, const BlowMark *mark, int32_t nth);
+static bool first_seen(const LookSet *set, Vec3 from, Vec3 way, float *in_out_m);
+static void add_mark(LookScene *look, const BlowMark *mark, const BlowTrace *trace, float alpha);
+static Vec3 stroke_place(const BlowMark *mark, const BlowTrace *trace, float share, float least_m);
 static void add_sparks(LookScene *look, const BlowMark *mark, float alpha);
+static bool is_whole(const BlowMark *mark);
 static Vec3 mark_place(const BlowMark *mark, float share, float least_m);
 static void add_letter(LookScene *look, BlowLetter letter);
 static int32_t trail_slot(const HeroSword *sword, int32_t back);
@@ -158,6 +164,7 @@ static BlowMark mark_of(const Blow *blow, const BladeStrike *strike, const HeroS
         shape.radius_m = sim->bodies.radius_m[strike->body];
     }
     mark.middle = mark.hit = strike->at;
+    mark.normal = strike->normal;
     mark.away = vec3_norm(vec3_add(strike->normal, vec3_scale(sweep->edge, 0.6f)));
     mark.is_wood = strike->collider != COLLIDER_NONE &&
                    colliders_get(&sim->colliders, strike->collider)->surface.cut_j_per_m2 > 0;
@@ -169,7 +176,9 @@ static BlowMark mark_of(const Blow *blow, const BladeStrike *strike, const HeroS
     lay_round(&mark, &shape, plane);
     const Vec3 out = vec3_sub(strike->at, mark.middle);
     const float at_rad = atan2f(vec3_dot(out, mark.ahead), vec3_dot(out, mark.right));
-    const float half_rad = fminf(MARK_PART_M / fmaxf(vec3_len(mark.right), 1e-3f), PI_F);
+    const float part_rad =
+        fminf(MARK_PART_M / fmaxf(vec3_len(mark.right), 1e-3f), MARK_PART_MOST_RAD);
+    const float half_rad = strike->kind == STRIKE_THROUGH ? PI_F : part_rad;
     mark.from_rad = at_rad - half_rad;
     mark.to_rad = at_rad + half_rad;
     return mark;
@@ -227,7 +236,7 @@ void look_blow_collect(LookScene *look, const Blow *blow, const Sim *sim, bool d
     look->blow.dim = dims ? blow_dim(blow, alpha) : 0;
     add_arc(look, blow, &sim->sword, alpha);
     for (int32_t i = 0; i < blow->mark_count; i++) {
-        add_mark(look, &blow->marks[i], alpha);
+        add_mark(look, &blow->marks[i], trace_of(look, &blow->marks[i], i), alpha);
         add_sparks(look, &blow->marks[i], alpha);
     }
 }
@@ -337,7 +346,50 @@ static int32_t every_nth(float seen) {
     return nth;
 }
 
-static void add_mark(LookScene *look, const BlowMark *mark, float alpha) {
+/* Along the solid thing, and from there inwards to the first face of the scenery. */
+static const BlowTrace *trace_of(LookScene *look, const BlowMark *mark, int32_t nth) {
+    BlowTrace *trace = &look->blow.traces[nth];
+    if (trace->seed == mark->seed) {
+        return trace;
+    }
+    *trace = (BlowTrace){ .seed = mark->seed };
+    for (int32_t i = 0; i < BLOW_TRACE; i++) {
+        const Vec3 at = mark_place(mark, (float)i / (BLOW_TRACE - 1), 0);
+        const Vec3 off = vec3_sub(at, mark->middle);
+        const Vec3 out = mark->is_line ? mark->normal : vec3_norm((Vec3){ off.x, off.y, 0 });
+        const Vec3 from = vec3_add(at, vec3_scale(out, MARK_OUT_M));
+        float in_m = MARK_OUT_M + (mark->is_line ? MARK_OUT_M : vec3_len(off));
+        if (first_seen(&look->set, from, vec3_scale(out, -1), &in_m)) {
+            trace->at[trace->count++] = vec3_sub(from, vec3_scale(out, in_m - MARK_OFF_M));
+        }
+    }
+    return trace;
+}
+
+/* whether a face lies within *in_out_m of `from`, and then how far (Moller and Trumbore 1997) */
+static bool first_seen(const LookSet *set, Vec3 from, Vec3 way, float *in_out_m) {
+    const Vec3 at = vec3_sub(from, set->at);
+    bool is_seen = false;
+    for (int32_t i = 0; i + 2 < set->mesh.index_count; i += 3) {
+        const uint32_t *corner = &set->mesh.indices[i];
+        const Vec3 a = set->mesh.vertices[corner[0]].pos;
+        const Vec3 ab = vec3_sub(set->mesh.vertices[corner[1]].pos, a);
+        const Vec3 ac = vec3_sub(set->mesh.vertices[corner[2]].pos, a);
+        const Vec3 p = vec3_cross(way, ac), s = vec3_sub(at, a), q = vec3_cross(s, ab);
+        const float det = vec3_dot(ab, p);
+        if (fabsf(det) < 1e-9f) {
+            continue;
+        }
+        const float u = vec3_dot(s, p) / det, v = vec3_dot(way, q) / det, m = vec3_dot(ac, q) / det;
+        if (u >= 0 && v >= 0 && u + v <= 1 && m > 0 && m < *in_out_m) {
+            *in_out_m = m;
+            is_seen = true;
+        }
+    }
+    return is_seen;
+}
+
+static void add_mark(LookScene *look, const BlowMark *mark, const BlowTrace *trace, float alpha) {
     const float age = (float)mark->age - 1 + alpha;
     const float left = clampf((MARK_STEPS - age) / (MARK_STEPS - MARK_BRIGHT_STEPS), 0, 1);
     if (age < 0 || left <= 0) {
@@ -345,16 +397,18 @@ static void add_mark(LookScene *look, const BlowMark *mark, float alpha) {
     }
     const float high_m = MARK_LETTER * letter_height(look), broad_m = LETTER_BROAD * high_m;
     const float least_m = MARK_LEAST_LETTERS * high_m;
-    const float r = fmaxf(vec3_len(mark->right), least_m);
-    const float long_m = mark->is_line ? 2 * r : r * (mark->to_rad - mark->from_rad);
+    const Vec3 ends[2] = { stroke_place(mark, trace, 0, least_m),
+                           stroke_place(mark, trace, 1, least_m) };
+    const float long_m = is_whole(mark) ? TAU_F * fmaxf(vec3_len(mark->right), least_m)
+                                        : vec3_len(vec3_sub(ends[1], ends[0]));
     const int32_t count = 1 + (int32_t)(long_m / broad_m);
     for (int32_t i = 0; i < count; i++) {
         const float share = ((float)i + 0.5f) / (float)count, half = 0.5f / (float)count;
         if (share * MARK_OPENS_STEPS > age) {
             return;
         }
-        const Vec3 pos = mark_place(mark, share, least_m);
-        const Vec3 along = vec3_sub(mark_place(mark, share + half, least_m), pos);
+        const Vec3 pos = stroke_place(mark, trace, share, least_m);
+        const Vec3 along = vec3_sub(stroke_place(mark, trace, share + half, least_m), pos);
         const Vec3 to_eye = vec3_sub(look->camera.eye, pos);
         const Vec3 over = vec3_scale(vec3_norm(vec3_cross(to_eye, along)), 0.5f * high_m);
         add_letter(look, (BlowLetter){ .pos = pos,
@@ -394,6 +448,19 @@ static void add_sparks(LookScene *look, const BlowMark *mark, float alpha) {
                                        .white = mark->is_wood ? BLOW_SPLINTER : BLOW_SPARK,
                                        .glyph = sign_of(signs, own >> 8) });
     }
+}
+
+static bool is_whole(const BlowMark *mark) {
+    return !mark->is_line && mark->to_rad - mark->from_rad > 2 * MARK_PART_MOST_RAD;
+}
+
+static Vec3 stroke_place(const BlowMark *mark, const BlowTrace *trace, float share, float least_m) {
+    if (trace->count < 2) {
+        return mark_place(mark, share, is_whole(mark) ? least_m : 0);
+    }
+    const float at = clampf(share, 0, 1) * (float)(trace->count - 1);
+    const int32_t i = at < (float)(trace->count - 2) ? (int32_t)at : trace->count - 2;
+    return vec3_lerp(trace->at[i], trace->at[i + 1], at - (float)i);
 }
 
 static Vec3 mark_place(const BlowMark *mark, float share, float least_m) {
