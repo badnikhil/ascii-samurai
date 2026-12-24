@@ -26,10 +26,6 @@ const float TURN = 6.2831853;
 float ridge(float at) { return pow(0.5 + 0.5 * sin(at), 3.0); }
 float fold_m() {
     float round_ = vPlace.x * TURN, down = vPlace.y;
-    if (vStuff == SLEEVE) // from the bend of the arm down and round the bag
-        return 0.0060 * ridge(round_ * 2.0 + down * 9.0 + 1.3 * sin(down * 5.0)) * smoothstep(0.05, 0.25, down) * smoothstep(1.0, 0.80, down);
-    if (vStuff == SHIRT) // from the shoulders into the sash
-        return 0.0045 * ridge(round_ * 5.0 + down * 3.0 + 1.1 * sin(round_ * 2.0)) * smoothstep(0.15, 0.55, down);
     if (vStuff == SASH) return 0.0030 * ridge(down * TURN * 3.0 + 0.5 * sin(round_));
     if (is_bandit_cloth(vStuff) && vWeave.z > 0.40) // pulled from the shoulder and round the elbow, gathered at the belt
         return 0.0085 * ridge(round_ * 3.0 + 9.0 * vWeave.y + 1.4 * sin(7.0 * vWeave.y + float(vPart))) + 0.0040 * ridge(round_ * 7.0 - 5.0 * vWeave.y + 2.0 * sin(round_ + 11.0 * vWeave.y));
@@ -109,6 +105,6 @@ void main() {
     seen *= hatless;
     seen *= mix(1.22, 1.0, close_by(screen.z / length(eye.xyz - vPos))); // far off she leads the eye
     outLight = vec4(seen, clamp((tone + gleam) * hatless + luminance(of_eyes), 0.0, 1.0));
-    outForm = vec4(dot(normal, right.xyz), dot(normal, up_), length(eye.xyz - vPos), float(vPart));
+    outForm = vec4(dot(normal, right.xyz), dot(normal, up_), length(eye.xyz - vPos), float(cloth_of(vStuff, vPart)));
 }
 #endif

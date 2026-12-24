@@ -63,7 +63,7 @@ static bool studio_open(Studio *s) {
     Settings settings;
     settings_defaults(&settings);
     const SceneConfig config = { scene_find("hero"), { .seed = settings.seed }, VIEW_SIDE, 16 };
-    if (!scene_init(&s->scene, &config) || !mesh_init(&s->mesh, 40000, 220000, 1)) {
+    if (!scene_init(&s->scene, &config) || !mesh_init(&s->mesh, 44000, 250000, 1)) {
         return false;
     }
     put_her_on(s);
@@ -482,7 +482,7 @@ TEST_F(Studio, the_empty_sheath_stays_out_of_her_sleeve) {
 TEST_F(Studio, the_same_arguments_give_the_same_mesh) {
     SolidMesh other;
     next_move(fixture, 60);
-    REQUIRE(mesh_init(&other, 40000, 220000, 1));
+    REQUIRE(mesh_init(&other, 44000, 250000, 1));
     add_her(&other, &fixture->scene);
     const SolidMesh *m = &fixture->mesh;
     CHECK_INT(other.vertex_count, m->vertex_count);

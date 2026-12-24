@@ -121,6 +121,9 @@ float pleat_open(float turn_deg) {
     if (t < 0.0) return 0.62;
     return t < 1.0 - PLEAT_STEEP ? t / (1.0 - PLEAT_STEEP) : (1.0 - t) / PLEAT_STEEP;
 }
+const float SEAM_AT = 10.0 / 35.0; // of the way down a sleeve: OVER_ROWS and HANG_ROWS in hero_sleeve.c
+const float CLOTH_WIDE_M = 1.28;   // DRESS_CLOTH_WIDE_M in hero_dress.h
+const int ROBE_PART = 2;           // the number of the robe's form
 float fold_open(int stuff, vec2 place) {
     if (stuff == SLEEVE && place.y > 1.0) return 0.45; // the lining
     if (stuff != HAKAMA) return 1.0;
@@ -138,7 +141,8 @@ vec3 stuff_colour(int stuff, vec2 place) {
     if (stuff == HILT) colour = hilt_colour(place);
     if (stuff == SHEATH) colour *= 1.4;
     if (stuff == HAKAMA && place.y > 0.955) colour = linear(vec3(196, 164, 92)); // a border
-    if (stuff == SLEEVE && place.y > 0.945) colour = linear(vec3(206, 22, 30));
+    if (stuff == SLEEVE && place.y > 0.990) colour = linear(vec3(206, 22, 30)); // the lining, it looks out a little
+    if (stuff == SLEEVE) colour *= 1.0 - 0.45 * smoothstep(0.0045 + fwidth(place.y), 0.0015, abs(place.y - SEAM_AT)); // the seam on her upper arm
     // the inner collar is red, the outer one of the cloth of the robe, with a seam along its edge
     if (stuff == COLLAR && place.x > 1.0)
         colour = linear(STUFF[SHIRT]) * (place.x > 1.85 ? 0.30 : 0.82);
@@ -194,39 +198,36 @@ vec4 armour_paint(int stuff, vec2 place, vec3 weave, bool inside) {
 // HER SIGNS: a dark ground closes her outline and carries the folds, the signs on it carry the light.
 const float LETTER_M = 0.064; // THE size of her letters at the usual distance, USUAL_M away: 9 px of 1080
 const float USUAL_M = 24.0;
+bool is_robe(int stuff) { return stuff == SHIRT || stuff == SLEEVE || stuff == COLLAR; }
 bool is_skin(int stuff) { return stuff == SKIN || stuff == FACE || stuff == EYE || stuff == BANDIT || stuff == BANDIT_FACE; }
 bool is_smooth(int stuff) { return is_skin(stuff) || stuff == BLADE || stuff == BANDIT_STEEL || stuff == BANDIT_LACQUER || stuff == BANDIT_LINING; }
 bool is_cloth(int stuff) { return stuff == SHIRT || stuff == SLEEVE || stuff == COLLAR || stuff == HAKAMA || stuff == UNDER || stuff == LEGGINGS; }
-float finer_of(int stuff) { return is_skin(stuff) ? 0.50 : is_bandit(stuff) ? (stuff == BANDIT_STEEL || stuff == BANDIT_GRIP ? 0.40 : 0.55) : stuff == SCARF || stuff == HAIR || stuff == TAIL ? 0.75 : stuff == HAT ? 0.55 : 1.0; }
+float finer_of(int stuff) { return is_skin(stuff) ? 0.50 : is_robe(stuff) ? 0.62 : is_bandit(stuff) ? (stuff == BANDIT_STEEL || stuff == BANDIT_GRIP ? 0.40 : 0.55) : stuff == SCARF || stuff == HAIR || stuff == TAIL ? 0.75 : stuff == HAT ? 0.55 : 1.0; }
 float ground_of(int stuff, float light) {
     if (is_skin(stuff)) return 0.86; // a closed skin
     if (stuff == HAIR || stuff == TAIL || stuff == BANDIT_HAIR) return 0.70;
+    if (is_robe(stuff)) return mix(0.26, 0.46, smoothstep(0.15, 0.80, light)); // close silk: its folds are seen between the signs
     if (stuff == BANDIT_STEEL || stuff == BANDIT_LACQUER) return 0.80;
     if (is_bandit(stuff)) return mix(0.22, 0.52, smoothstep(0.15, 0.80, light)); // closed cloth: its folds are seen between the signs
     return mix(0.08, stuff == SCARF ? 0.50 : 0.34, smoothstep(0.35, 0.95, light));
 }
-float ink_of(int stuff, float light) { return is_skin(stuff) ? 1.16 : stuff == BANDIT_STEEL || stuff == BANDIT_HAIR ? 1.4 : is_bandit(stuff) ? mix(1.2, 2.6, smoothstep(0.12, 0.50, light)) : stuff == HAIR || stuff == TAIL ? 1.7 : stuff == SCARF || stuff == SASH ? mix(1.4, 2.9, smoothstep(0.12, 0.50, light)) : mix(1.5, 5.5, smoothstep(0.12, 0.50, light)); }
+float ink_of(int stuff, float light) { return is_robe(stuff) ? mix(1.25, 2.50, smoothstep(0.12, 0.60, light)) : is_skin(stuff) ? 1.16 : stuff == BANDIT_STEEL || stuff == BANDIT_HAIR ? 1.4 : is_bandit(stuff) ? mix(1.2, 2.6, smoothstep(0.12, 0.50, light)) : stuff == HAIR || stuff == TAIL ? 1.7 : stuff == SCARF || stuff == SASH ? mix(1.4, 2.9, smoothstep(0.12, 0.50, light)) : mix(1.5, 5.5, smoothstep(0.12, 0.50, light)); }
 // Letters of a row: by how long it is, in powers of two, so that the columns go on where the form gets narrow.
-float cols_of(vec3 weave, float tall_m) { return exp2(max(floor(log2(max(weave.z, 1e-3) / (0.48 * tall_m)) + 0.5), 0.0)); }
+bool is_woven(vec3 weave) { return abs(weave.z - CLOTH_WIDE_M) < 1e-3; }
+float cols_of(vec3 weave, float tall_m) { return is_woven(weave) ? CLOTH_WIDE_M / (0.50 * tall_m) : exp2(max(floor(log2(max(weave.z, 1e-3) / (0.48 * tall_m)) + 0.5), 0.0)); }
 // Each column starts somewhere else: rows in step would read as knitting.
 vec2 letters_at(vec3 weave, int part, float cols, float tall_m) {
     float across = clamp(weave.x, 0.0, 1.0) * cols;
+    if (is_woven(weave)) return vec2(across, weave.y / tall_m + 0.5 * floor(across)); // woven
     return vec2(across, weave.y / tall_m + unit(hash_u(uint(across) + uint(part) * 977u)));
 }
-// The robe hangs: its columns sway along the folds, or they would stand in line like knitting.
-bool is_robe(int stuff) { return stuff == SHIRT || stuff == SLEEVE || stuff == COLLAR; }
-vec3 hung(int stuff, vec3 weave, int part) {
-    if (!is_robe(stuff)) return weave;
-    float sway_m = 0.022 * sin(weave.y * 17.0 + float(part)) + 0.012 * sin(weave.y * 41.0 + weave.x * 9.0);
-    weave.x += clamp(sway_m / max(weave.z, 0.05), -0.12, 0.12) * 4.0 * weave.x * (1.0 - weave.x);
-    return weave;
-}
-// and each of its letters has its own size and leans its own way; cell: which letter, at: 0..1 in it
-mat2 own_way(int stuff, vec2 cell, int part) {
-    if (!is_robe(stuff)) return mat2(1.0);
-    uint seed = hash_at(ivec2(cell) + ivec2(0, part * 512), 191u);
-    float lean = 1.1 * (unit(seed) - 0.5), size = mix(0.80, 1.35, unit(hash_u(seed)));
-    return mat2(cos(lean), sin(lean), -sin(lean), cos(lean)) * size;
+// Robe and sleeves are one silk: they count their threads together (hero_dress_cloth in hero_dress.c), so its signs go
+// on from her breast over her shoulder into the sleeve. Twill, and in it lozenges woven the other way: they show by the lean of the signs alone.
+bool is_silk(int stuff) { return stuff == SHIRT || stuff == SLEEVE; }
+int cloth_of(int stuff, int part) { return stuff == SLEEVE ? ROBE_PART : part; }
+float silk_sign(vec2 cloth_m) {
+    vec2 at = abs(fract(cloth_m / vec2(0.090, 0.140)) - 0.5), next = 0.5 - at;
+    return min(at.x + at.y, next.x + next.y) < 0.27 ? 60.0 : 15.0; // \ or /
 }
 // bold: 0 thin .. 1 heavy; light makes a letter heavier, not another one
 float glyph_ink(float glyph, vec2 at, vec2 dx, vec2 dy, float bold) {
@@ -241,7 +242,7 @@ float glyph_ink(float glyph, vec2 at, vec2 dx, vec2 dy, float bold) {
 // Which sign stands in a cell: by its place in the cloth and nothing else, so that it stays the same letter while she
 // moves and the light goes over it. What falls has signs that fall with it: rows of x and = read as knitting.
 float glyph_for(int stuff, vec2 cell, int part) {
-    if (stuff == HAT || stuff == BANDIT_STRAW || is_bandit_cloth(stuff)) return (int(cell.x) + int(cell.y) & 3) < 2 ? 15.0 : 60.0; // the plait: strokes that lean one way and the other
+    if (stuff == HAT || is_robe(stuff) || stuff == BANDIT_STRAW || is_bandit_cloth(stuff)) return (int(cell.x) + int(cell.y) & 3) < 2 ? 15.0 : 60.0; // the plait: strokes that lean one way and the other
     uint seed = hash_at(ivec2(cell) + ivec2(0, part * 512), 77u);
     const float FALLING[8] = float[](15.0, 60.0, 1.0, 8.0, 9.0, 73.0, 17.0, 92.0); // / \ ! ( ) i 1 |
     const float SMOOTH[8] = float[](13.0, 29.0, 26.0, 13.0, 29.0, 94.0, 11.0, 13.0); // - = : - = ~ + -
