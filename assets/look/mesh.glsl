@@ -13,7 +13,7 @@ out vec3 vPos, vNormal, vWeave;
 out vec2 vPlace;
 flat out int vStuff, vPart;
 void main() {
-    vPos = aPos + uFrom; vNormal = aNormal; vPlace = aPlace; vStuff = int(aStuff); vWeave = aWeave; vPart = int(aPart);
+    vPos = uMirror > 0.0 ? eye_grown(int(aStuff), aPos + uFrom) : aPos + uFrom; vNormal = aNormal; vPlace = aPlace; vStuff = int(aStuff); vWeave = aWeave; vPart = int(aPart);
     if (uPass == 1 || uPass == 2) {
         // A low sun shines under her hem: two lines and then a block. There the shadow of the skirt reaches down.
         if (vStuff == HAKAMA && counts.w == 0) vPos.z -= 0.17 * aPlace.y * aPlace.y * smoothstep(0.5, 0.25, to_light.z);
@@ -65,6 +65,7 @@ void main() {
     vec3 normal = normalize(vNormal), to_eye = normalize(seen_from() - vPos);
     bool inside = dot(normal, to_eye) < 0.0;
     if (inside) normal = -normal;
+    if (vStuff == EYE && in_eye(vPlace, eyes[0].w) > 0.0) { outColour = vec4((EYE_LIGHT * 1.1 + vec3(1.0, 1.25, 1.2)) * in_water(), 1.0); return; }
     float open = contact_at(vPos, normal) * 0.5 + 0.5;
     vec3 light = her_light(vPos, normal, open) * fold_open(vStuff, vPlace);
     vec3 colour = vStuff >= MASK ? armour_paint(vStuff, vPlace, vWeave, inside).rgb : quiet(vStuff, stuff_colour(vStuff, vPlace));

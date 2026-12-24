@@ -62,6 +62,15 @@ void main() {
     float tall = max(tuft.g * 2.55, 0.09) * mix(0.50, 1.15, unit(hash_u(clump ^ 5u))) * mix(0.75, 1.05, ground.w) * mix(1.0, 1.25, arching);
     vRise = mix(1.0, 0.72, out_) * mix(0.42, 1.0, unit(hash_u(most)));
     float long_ = tall * vRise;
+    // where none lie, b says how much was cut off: the blades end evenly there, those that reached so far
+    float cut_off = tuft.a > 0.0 ? 0.0 : tuft.b;
+    bool is_cut = false;
+    if (cut_off > 0.02) {
+        float whole = long_ / max(1.0 - cut_off, 0.05);
+        long_ = min(whole, tuft.g * 2.55 * (0.92 + 0.16 * unit(hash_u(seed ^ 0x96u))));
+        is_cut = long_ < whole;
+        if (is_cut) vRise = 1.0; // pale up to its end
+    }
 
     // which way: the wind of the simulation, the wave that runs through it, and its own
     vec2 near_uv = (xy - awake.xy) / awake.zw;
@@ -77,6 +86,7 @@ void main() {
     float most_rad = mix(UP_TO_RAD, 0.70, beside_her * her.w);
     lean *= most_rad * tanh(bent / most_rad) / max(bent, 1e-4);
     lean += splay * mix(0.42, 0.75, arching) + 0.16 * (vec2(unit(hash_u(seed ^ 0x55u)), unit(hash_u(seed ^ 0x56u))) - 0.5);
+    if (is_cut) lean *= 0.5; // short and stiff
     // trodden: taken from some way off, and not all of them flat, so that the trail frays at its edges,
     // the more the longer ago she went there
     float fresh = 1.0 - smoothstep(6.0, 10.0, length(xy - her.xy));
@@ -117,7 +127,7 @@ void main() {
     vSeed = most;
     // a seed head: on arching blades, in drifts; so many rows of small signs, by its length on the picture
     float drift = 0.5 + 0.3 * sin(at.x * 0.8 + 1.7 * sin(at.y * 0.5)) + 0.2 * sin(at.y * 1.1);
-    if (!is_down && long_ > 0.30 && arching > 0.0 && unit(hash_u(seed ^ 0x61u)) < SEED_HEADS * smoothstep(0.40, 0.75, drift))
+    if (!is_down && !is_cut && long_ > 0.30 && arching > 0.0 && unit(hash_u(seed ^ 0x61u)) < SEED_HEADS * smoothstep(0.40, 0.75, drift))
         vPlume = clamp(floor(long_ * (1.0 - PLUME_FROM) * per_m / mix(5.5, 9.0, vNear)), 3.0, 16.0);
     // it leaves the ground upright and bends on the way: so far is the middle off the straight line
     vec4 over = to_screen * vec4(mix(root, top, 0.5) - vec3(reach.xy * 0.25, 0.0), 1.0);
@@ -159,6 +169,7 @@ void main() {
     float wave_light = gust_light(crest);
     vColour = colour * (on_grass(light, is_down ? 0.4 : 0.25) * 1.25 + 0.12) * wave_light * mix(1.0, counts.w != 0 ? 0.65 : 1.0, lit_rgb.w); // in the lane a step back by day
     vTips = mix(colour, luminance(colour) * GOLDEN, max(GOLD, 0.30 + 0.50 * smoothstep(0.05, 0.45, (light.r - light.b) / max(light.r, 1e-3)))) * (light * 2.5 + 0.10) * wave_light * mix(0.6, 1.0, unit(hash_u(seed ^ 0x62u)));
+    if (is_cut) vTips = vec3(0.52, 0.62, 0.31) * (light + 0.05) * mix(0.35, 1.0, luck); // the inside of a stem, as the stubs of low_grass
 }
 #else
 in vec2 vAt;

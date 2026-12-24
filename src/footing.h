@@ -27,6 +27,11 @@ typedef struct {
  * the simulation says */
 typedef bool (*PavedAt)(Vec2 at_m, FootingKind *out_kind);
 
-/* `sole`: the point on the ground under the hero's ankle */
-Footing footing_of_hero(const Sim *sim, Vec3 sole);
+/* what the ground is made of there; what stands on it does not count. paved_at: NULL for none */
+Footing footing_of_ground(const Sim *sim, PavedAt paved_at, Vec3 at);
+/* what a solid thing with that surface is made of */
+FootingKind footing_of_surface(const SurfaceProps *surface);
+/* The solid thing she stands on, else the ground, paved or not. `sole`: the point on the ground
+ * under the hero's ankle */
+Footing footing_of_hero(const Sim *sim, PavedAt paved_at, Vec3 sole);
 #endif

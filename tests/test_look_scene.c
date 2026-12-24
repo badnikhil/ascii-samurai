@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "fnv.h"
+#include "hero_mesh.h"
 #include "look_scene.h"
 #include "look_tricks.h"
 #include "scene.h"
@@ -21,6 +22,7 @@ static bool meadow_setup(Meadow *fixture);
 static void meadow_teardown(Meadow *fixture);
 static void collect(const Meadow *m, LookScene *out);
 static uint32_t mesh_hash(const SolidMesh *mesh);
+static Vec3 eye_in_mesh(const LookScene *look, int32_t side);
 static bool has_tile_at(const LookScene *look, float x, float y);
 
 FIXTURE(Meadow, meadow_setup, meadow_teardown)
@@ -125,6 +127,81 @@ TEST_F(Meadow, grass_leans_in_the_picture_as_it_does_in_the_simulation) {
         most = fmaxf(most, fabsf(shown));
     }
     CHECK(most > 0.05f);
+}
+
+/* twenty in one place, every other one in the air: those that lie sink into the heap once they have
+ * lain there for a while, and slowly; none goes in the step in which it lands */
+TEST_F(Meadow, cut_tops_come_to_rest_slowly_and_few_of_a_heap_stay) {
+    static const struct {
+        float down_s, lies, shown_of_ten;
+    } AT[] = { { 1 / 60.0f, 0.0f, 10 },
+               { 0.15f, 0.5f, 10 },
+               { 1.0f, 1.0f, 10 },
+               { 4.5f, 1.0f, 7.5f },
+               { CLIPPING_SETTLES_S, 1.0f, 5 } };
+    Sim *sim = &fixture->scene.sim;
+    Clipping piece = { .at = sim->world.ents[sim->hero_entity].pos,
+                       .way = { 1, 0, 0 },
+                       .length_m = 0.4f };
+    for (int32_t i = 0; i < 20; i++) {
+        clippings_add(&sim->clippings, &piece);
+    }
+    for (size_t t = 0; t < sizeof AT / sizeof AT[0]; t++) {
+        for (int32_t i = 0; i < 20; i += 2) {
+            sim->clippings.pieces[i].down_s = AT[t].down_s;
+        }
+        collect(fixture, &fixture->look);
+        const LookClippings *look = &fixture->look.clippings;
+        float shown = 0, lies = 0;
+        for (int32_t i = 0; i < look->count; i++) {
+            shown += look->pieces[i].shown;
+            lies = fmaxf(lies, look->pieces[i].lies);
+        }
+        CHECK_NEAR(shown, 10 + AT[t].shown_of_ten, 0.2);
+        CHECK_NEAR(lies, AT[t].lies, 0.1);
+    }
+}
+
+/* trodden long grass lies, trodden stubble stands: the picture is told how much was cut off */
+TEST_F(Meadow, stubble_is_told_from_grass_that_was_trodden_down) {
+    Grass *grass = &fixture->scene.sim.grass;
+    const GroundRect awake = grass->sway_rect;
+    const int32_t cell = ground_index(grass->grid, awake.ix0 + 9, awake.iy0 + 9);
+    const LookTuft *tuft = &fixture->look.grass.near[9 * GROUND_ACTIVE_COLS + 9];
+    grass->max_length_cm[cell] = 80;
+    grass->length_cm[cell] = 80;
+    grass->lying[cell] = UINT8_MAX;
+    collect(fixture, &fixture->look);
+    CHECK(tuft->lying > 0);
+    grass->length_cm[cell] = 20;
+    collect(fixture, &fixture->look);
+    CHECK_INT(tuft->lying, 0);
+    CHECK_INT(tuft->way, 191); /* three quarters of 255 */
+}
+
+/* a blink is short, comes in every few seconds and shuts them wholly; two eyes on her head */
+TEST_F(Meadow, her_eyes_are_open_and_blink_now_and_then) {
+    const Input in = input_neutral();
+    int32_t looks = 0, open = 0, blinks = 0;
+    float before = 1;
+    for (int32_t i = 0; i < 1320; i++) { /* 22 s: four times BLINK_EVERY_S */
+        scene_step(&fixture->scene, &in);
+        if (i % 3) {
+            continue;
+        }
+        collect(fixture, &fixture->look);
+        const LookScene *look = &fixture->look;
+        CHECK(look->eyes_open >= 0 && look->eyes_open <= 1);
+        looks++;
+        open += look->eyes_open > 0.99f;
+        blinks += look->eyes_open < 0.02f && before >= 0.02f;
+        before = look->eyes_open;
+        for (int32_t side = 0; side < SIDE_COUNT; side++) { /* where her mesh has them */
+            CHECK(vec3_len(vec3_sub(look->eyes[side], eye_in_mesh(look, side))) < 0.015f);
+        }
+    }
+    CHECK(open > looks * 8 / 10);
+    CHECK(blinks >= 3 && blinks <= 5);
 }
 
 TEST_F(Meadow, grass_that_has_risen_again_is_told_no_way_to_lie) {
@@ -341,6 +418,24 @@ static void collect(const Meadow *m, LookScene *out) {
     const LookFrom from = { &m->scene.sim, &m->scene.orbit, &m->scene.eye,      NIGHT_DARK,
                             0.5f,          ASPECT,          m->scene.def->dress };
     look_scene_collect(out, &from);
+}
+
+/* the middle of the patch it is painted on; the left one comes first */
+static Vec3 eye_in_mesh(const LookScene *look, int32_t side) {
+    Vec3 sum = { 0, 0, 0 };
+    int32_t count = 0, first_part = 0;
+    for (int32_t i = 0; i < look->hero.vertex_count; i++) {
+        const MeshVertex *v = &look->hero.vertices[i];
+        if (v->stuff != STUFF_EYE) {
+            continue;
+        }
+        first_part = first_part ? first_part : v->part;
+        if (v->part - first_part == side) {
+            sum = vec3_add(sum, v->pos);
+            count++;
+        }
+    }
+    return vec3_add(look->origin, vec3_scale(sum, 1 / fmaxf((float)count, 1)));
 }
 
 static uint32_t mesh_hash(const SolidMesh *mesh) {

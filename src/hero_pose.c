@@ -69,8 +69,9 @@ void hero_pose_trunk(HeroGait *gait, Vec3 at, Stride stride) {
         vec2_scale(facing, lerpf(WALK_LEAN, RUN_LEAN, gait->run) * gait->vigour + stance->lean);
     lean = vec2_add(lean, vec2_scale(gait->accel, PUSH_LEAN_SHARE / GRAVITY_MPS2));
     float steepness = vec2_len(lean);
-    if (steepness > LEAN_MAX) {
-        lean = vec2_scale(lean, LEAN_MAX / steepness);
+    const float most = fmaxf(LEAN_MAX, stance->lean); /* what she does on purpose may be more */
+    if (steepness > most) {
+        lean = vec2_scale(lean, most / steepness);
     }
     lean = vec2_add(lean, vec2_scale(gait->strives, STRIVE_LEAN));
     lean =

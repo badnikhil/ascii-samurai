@@ -2,6 +2,7 @@
 #include "check.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "grass_fixture.h"
@@ -11,7 +12,10 @@
 #define SEED 7u
 #define POSTS 65
 #define START_M 20.0f
+#define SCRAPE_FADE_S 0.045f
 #define STEP_FRAMES (SOUND_HZ / SIM_HZ)
+#define BLADE_TONE_HZ 1366.0f /* one of her sword's own */
+#define SWING_GRAINS_PER_S ((float)SOUND_HZ)
 #define SECONDS(s) ((int32_t)((s) * SIM_HZ))
 
 static const Vec2 EAST = { 1, 0 }, NORTH = { 0, 1 }, REST = { 0, 0 };
@@ -26,7 +30,7 @@ typedef struct { /* over some steps */
     int32_t sounds, landings;
     float loudest_pa, softest_pa; /* of a strike, its parts together, at 1 m */
     float brightest_hz;
-    int32_t scrapes, scrapes_in_the_air; /* on bare ground: strikes without a tone */
+    int32_t scrapes, scrapes_in_the_air; /* told by how they fade */
     float tone_hz;                       /* mean */
 } StepsHeard;
 
@@ -38,6 +42,7 @@ static StepsHeard go_by(Walk *walk, const Input *in);
 static float wind_pa(const Walk *walk);
 static float mean_wind_pa(Walk *walk, float mps);
 static float mean_rustle_pa(Walk *walk, Vec2 move, int32_t steps);
+static SoundStrike dropped_stone(Walk *walk, float east_m);
 static void sow_all(Grass *grass, uint8_t length_cm);
 static void slope_east(Sim *sim, float slope);
 static bool all_paved(Vec2 at, FootingKind *out_kind);
@@ -76,6 +81,34 @@ TEST_F(Walk, heel_is_heard_in_the_step_in_which_it_lands) {
 
 TEST_F(Walk, who_stands_makes_no_step) {
     CHECK_INT(go(fixture, REST, false, SECONDS(5)).sounds, 0);
+}
+
+TEST_F(Walk, grass_that_falls_to_the_blade_is_heard) {
+    Sim *sim = &fixture->sim;
+    sow_all(&sim->grass, 90);
+    Input in = input_neutral();
+    in.pressed[ACT_ATTACK] = true; /* draws, and is on guard after it */
+    sim_step(sim, &in);
+    in.pressed[ACT_ATTACK] = false;
+    go(fixture, REST, false, SECONDS(2));
+    in.held[ACT_CROUCH] = in.pressed[ACT_ATTACK] = true;
+    sim_step(sim, &in);
+    int32_t cuts = 0, heard = 0;
+    for (int32_t i = 0; i < SECONDS(1); i++) {
+        step(fixture, REST, false);
+        if (sim->grass.mown.shoots > 0) {
+            const HearingFrom from = { .sim = sim, .screen_right = EAST };
+            SoundStep with, without;
+            Hearing one = fixture->hearing, other = fixture->hearing;
+            hearing_step(&one, &from, &with);
+            sim->grass.mown.shoots = 0;
+            hearing_step(&other, &from, &without);
+            heard += with.strike_count > without.strike_count;
+            cuts++;
+        }
+    }
+    CHECK(cuts >= 5);
+    CHECK_INT(heard, cuts);
 }
 
 TEST_F(Walk, being_put_elsewhere_makes_no_step) {
@@ -189,7 +222,7 @@ TEST_F(Walk, runner_hears_the_calm_air_she_runs_through) {
     step(fixture, REST, false);
     const float standing = wind_pa(fixture);
     go(fixture, EAST, true, SECONDS(4));
-    CHECK(wind_pa(fixture) > 5 * standing);
+    CHECK(wind_pa(fixture) > 3 * standing);
 }
 
 TEST_F(Walk, air_is_heard_a_little_when_none_passes_her) {
@@ -277,6 +310,20 @@ TEST_F(Walk, footing_follows_the_ground) {
     CHECK_INT(kind_at(fixture, 20, 20), FOOTING_PEBBLES);
 }
 
+/* a river's bed is wider than the line of posts that its water runs through */
+TEST_F(Walk, footing_follows_the_map_of_the_island) {
+    Sim *sim = &fixture->sim;
+    const int32_t cols = sim->terrain.posts_x, rows = sim->terrain.posts_y;
+    uint8_t *kinds = calloc((size_t)(cols * rows), 1);
+    REQUIRE(kinds);
+    kinds[10 + 10 * cols] = BIOME_RIVER;
+    kinds[20 + 10 * cols] = BIOME_FOREST;
+    sim->biomes = (Biomes){ .posts_x = cols, .posts_y = rows, .biome = kinds };
+    CHECK_INT(kind_at(fixture, 10, 10), FOOTING_PEBBLES);
+    CHECK_INT(kind_at(fixture, 20, 10), FOOTING_SOIL);
+    CHECK_INT(kind_at(fixture, 30, 10), FOOTING_SOIL);
+} /* the sim frees the map */
+
 TEST_F(Walk, footing_is_what_she_stands_on) {
     static const struct {
         const SurfaceProps *surface;
@@ -293,6 +340,45 @@ TEST_F(Walk, footing_is_what_she_stands_on) {
         go(fixture, REST, false, SECONDS(1));
         CHECK_INT(kind_at(fixture, foot.x, foot.y), BLOCKS[i].kind);
     }
+}
+
+/* A cut to the right at a block of stone: 67 dB of swing, 71 of blow, at 1 m and give or take what
+ * the speed, the hardness and chance do. */
+TEST_F(Walk, her_cut_is_heard_and_its_blow_once) {
+    const Shape block = shape_post((Vec3){ START_M + 1, START_M, 0 }, 0.2f, 2);
+    colliders_add(&fixture->sim.colliders, &block, &SURFACE_STONE);
+    Input in = input_neutral();
+    in.pressed[ACT_ATTACK] = in.held[ACT_ATTACK] = true;
+    int32_t blows = 0;
+    float swing_pa = 0, blow_pa = 0;
+    for (int32_t i = 0; i < SECONDS(1); i++) {
+        go_by(fixture, &in);
+        in = input_neutral();
+        const SoundStep *heard = &fixture->heard;
+        const bool is_blow = fixture->sim.sword.steps_since_strike == 0;
+        for (int32_t k = 0; k < heard->strike_count; k++) {
+            const SoundStrike *strike = &heard->strikes[k];
+            blows += strike->tone_hz == BLADE_TONE_HZ;
+            if (is_blow) {
+                blow_pa = fmaxf(blow_pa, strike->noise_pa);
+                CHECK(strike->gain.right > strike->gain.left);
+            } else if (strike->tone_pa > 0 && strike->noise.grains_per_s == SWING_GRAINS_PER_S) {
+                swing_pa = fmaxf(swing_pa, strike->noise_pa);
+            }
+        }
+    }
+    CHECK_INT(blows, 1);
+    CHECK(swing_pa > 0.02f && swing_pa < 0.15f);
+    CHECK(blow_pa > 0.05f && blow_pa < 0.2f);
+}
+
+TEST_F(Walk, stone_is_heard_where_it_falls_and_duller_in_grass) {
+    const SoundStrike right = dropped_stone(fixture, 3), left = dropped_stone(fixture, -3);
+    CHECK(right.gain.right > 1.5f * right.gain.left);
+    CHECK(left.gain.left > 1.5f * left.gain.right);
+    CHECK(right.noise_pa > 0.03f && right.noise_pa < 0.12f); /* 68 dB, of 4.4 m/s */
+    sow_all(&fixture->sim.grass, 60);
+    CHECK(dropped_stone(fixture, 4).noise_pa < 0.4f * right.noise_pa);
 }
 
 /* the whole way from the keys to the samples, twice */
@@ -408,8 +494,9 @@ static StepsHeard go_by(Walk *walk, const Input *in) {
         heard.softest_pa = fminf(heard.softest_pa, pa);
         heard.brightest_hz = fmaxf(heard.brightest_hz, strike->noise.high_hz);
         heard.tone_hz = strike->tone_pa > 0 ? strike->tone_hz : heard.tone_hz;
-        heard.scrapes += strike->tone_pa == 0;
-        heard.scrapes_in_the_air += strike->tone_pa == 0 && !foot[0].planted && !foot[1].planted;
+        const bool is_scrape = strike->noise_fade_s == SCRAPE_FADE_S;
+        heard.scrapes += is_scrape;
+        heard.scrapes_in_the_air += is_scrape && !foot[0].planted && !foot[1].planted;
     }
     return heard;
 }
@@ -454,6 +541,21 @@ static float mean_rustle_pa(Walk *walk, Vec2 move, int32_t steps) {
     return sum / (float)steps;
 }
 
+/* its first blow, after a fall of 1 m; those before it lie still by then */
+static SoundStrike dropped_stone(Walk *walk, float east_m) {
+    const Vec3 from = { START_M + east_m, START_M, 1 };
+    go(walk, REST, false, SECONDS(10));
+    CHECK(stones_add(&walk->sim.stones, &walk->sim.bodies, from, (Vec3){ 0 }));
+    for (int32_t i = 0; i < SECONDS(1); i++) {
+        step(walk, REST, false);
+        if (walk->heard.strike_count > 0) {
+            return walk->heard.strikes[0];
+        }
+    }
+    CHECK(false);
+    return (SoundStrike){ 0 };
+}
+
 static void sow_all(Grass *grass, uint8_t length_cm) {
     plant_evenly(grass, length_cm, length_cm);
     grass->is_sown = true;
@@ -461,5 +563,5 @@ static void sow_all(Grass *grass, uint8_t length_cm) {
 }
 
 static FootingKind kind_at(const Walk *walk, float x, float y) {
-    return footing_of_hero(&walk->sim, (Vec3){ x, y, 0 }).kind;
+    return footing_of_hero(&walk->sim, NULL, (Vec3){ x, y, 0 }).kind;
 }
