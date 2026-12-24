@@ -159,9 +159,11 @@ void main() {
     float open;
     vec3 light = stage_unlit(mix(root, top, 0.7), normalize(vec3(0.0, 0.0, 1.0) + to_light.xyz * lit_rgb.w), open) * mix(0.42, 1.0, stand_shade(xy, long_ * 0.8));
     // a blade has no side: whatever way the lamp stands, some of it faces there
-    light += lamp_seen(lamp_on_land(root).y) * mix(0.35, 1.0, open);
+    vec3 lamps = lamp_seen(lamp_on_land(root).y) * mix(0.35, 1.0, open);
+    light += lamps;
     float wave_light = gust_light(crest);
     vColour = colour * (on_grass(light, is_down ? 0.4 : 0.25) * 1.25 + 0.12) * wave_light * mix(1.0, counts.w != 0 ? 0.90 : 1.0, lit_rgb.w); // in the lane a step back by day
+    vColour += luminance(colour) * lamps * 2.2; // green gives little of so red a light back, its wax and dry tips do
     vTips = mix(colour, luminance(colour) * GOLDEN, max(GOLD, 0.30 + 0.50 * smoothstep(0.05, 0.45, (light.r - light.b) / max(light.r, 1e-3)))) * (light * mix(MOON_ON_TIPS, 2.5, lit_rgb.w) + 0.10) * wave_light * mix(0.6, 1.0, unit(hash_u(seed ^ 0x62u)));
 }
 #else

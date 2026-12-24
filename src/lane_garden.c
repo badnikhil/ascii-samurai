@@ -363,7 +363,7 @@ static void add_stone_lantern(LookSet *set) {
         set_box(set, (Vec3){ at.x - 0.03f, at.y - 0.03f, 0.90f },
                 (Vec3){ at.x + 0.03f, at.y + 0.03f, 1.25f }, &GREY, &GREY);
     }
-    set_lamp(set, vec3_add(LANE_LANTERN_M, (Vec3){ 0, 0, 1.12f }), 0.65f);
+    set_lamp(set, vec3_add(LANE_LANTERN_M, (Vec3){ 0, 0, 1.12f }), 1.80f);
     look_lamps_is_flame(set);
     look_lamps_own(set, mark, 0);
 }
