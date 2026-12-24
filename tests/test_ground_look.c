@@ -3,6 +3,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "rgbf.h"
 #include "view.h"
@@ -16,6 +17,7 @@ static const LookLattice FINE = { 1 / CPM, CELL_ASPECT / CPM, { 0, 0 } };
 
 typedef struct { /* a plane, in a row of cells and its neighbours */
     float height_m[3][COLS + 2], rise_north[COLS], rise_east[COLS], stream_root_m[COLS];
+    int32_t soil[COLS];
 } Plane;
 
 static void lay_plane(Plane *plane, LookSpan span, Vec2 rise, float at_origin_m);
@@ -24,27 +26,38 @@ static void looks_of(const Plane *plane, float sea_level_m, LookSpan span, LookC
 static int32_t paper_kind(LookCode code);
 static int32_t mark_of(LookCode code);
 
-TEST(material_follows_height_slope_and_streams) {
+TEST(material_follows_height_slope_streams_and_the_map) {
     static const struct {
         GroundPlace place;
         GroundMaterial material;
     } PLACES[] = {
-        { { 5, 0.1f, 10 }, GROUND_EARTH },    { { INFINITY, 0, 0 }, GROUND_EARTH },
-        { { 0.7f, 0.1f, 10 }, GROUND_SAND },  { { 0.1f, 0.1f, 10 }, GROUND_WET_SAND },
-        { { -3, 0.1f, 0 }, GROUND_WET_SAND }, { { 20, 0.7f, 10 }, GROUND_ROCK },
-        { { 0.1f, 0.7f, 10 }, GROUND_ROCK },  { { 5, 0.1f, 30 }, GROUND_PEBBLES },
-        { { 5, 0.7f, 30 }, GROUND_PEBBLES }, /* a stream has washed its stones over the rock */
+        { { 5, 0.1f, 10, GROUND_EARTH }, GROUND_EARTH },
+        { { INFINITY, 0, 0, GROUND_EARTH }, GROUND_EARTH },
+        { { 0.7f, 0.1f, 10, GROUND_EARTH }, GROUND_SAND },
+        { { 0.1f, 0.1f, 10, GROUND_EARTH }, GROUND_WET_SAND },
+        { { -3, 0.1f, 0, GROUND_SAND }, GROUND_WET_SAND },
+        { { 20, 0.7f, 10, GROUND_EARTH }, GROUND_ROCK },
+        { { 0.1f, 0.7f, 10, GROUND_EARTH }, GROUND_ROCK },
+        { { 5, 0.1f, 30, GROUND_EARTH }, GROUND_PEBBLES },
+        /* a stream has washed its stones over the rock */
+        { { 5, 0.7f, 30, GROUND_EARTH }, GROUND_PEBBLES },
+        /* what the map says, where the shape of the land has no say; a marsh by the sea is none */
+        { { 5, 0.1f, 10, GROUND_LITTER }, GROUND_LITTER },
+        { { 0.7f, 0.1f, 10, GROUND_MUD }, GROUND_MUD },
+        { { 0.1f, 0.1f, 10, GROUND_MUD }, GROUND_MUD },
+        { { 20, 0.7f, 10, GROUND_LITTER }, GROUND_ROCK },
+        { { 5, 0.1f, 30, GROUND_TRODDEN }, GROUND_PEBBLES },
     };
-    for (int32_t i = 0; i < 9; i++) {
+    for (size_t i = 0; i < sizeof PLACES / sizeof PLACES[0]; i++) {
         CHECK_INT(ground_material_at(PLACES[i].place), PLACES[i].material);
     }
 }
 
 TEST(soil_thins_out_on_slopes_until_the_rock_is_bare) {
-    CHECK_NEAR(ground_soil_m((GroundPlace){ 5, 0, 0 }), 1.6, 1e-6);
-    CHECK_NEAR(ground_soil_m((GroundPlace){ 5, 0.3f, 0 }), 1.6, 1e-6);
-    CHECK_NEAR(ground_soil_m((GroundPlace){ 5, 0.45f, 0 }), 0.8, 1e-6);
-    CHECK_NEAR(ground_soil_m((GroundPlace){ 5, 0.7f, 0 }), 0, 0);
+    CHECK_NEAR(ground_soil_m((GroundPlace){ 5, 0, 0, GROUND_EARTH }), 1.6, 1e-6);
+    CHECK_NEAR(ground_soil_m((GroundPlace){ 5, 0.3f, 0, GROUND_EARTH }), 1.6, 1e-6);
+    CHECK_NEAR(ground_soil_m((GroundPlace){ 5, 0.45f, 0, GROUND_EARTH }), 0.8, 1e-6);
+    CHECK_NEAR(ground_soil_m((GroundPlace){ 5, 0.7f, 0, GROUND_EARTH }), 0, 0);
 }
 
 /* A crumb is brighter ink on the same paper, or every crumb would lie in a box of its own. All
@@ -277,6 +290,47 @@ TEST(stream_bed_is_an_unbroken_band_of_pebbles) {
     view_out_free(&out);
 }
 
+typedef struct {
+    int32_t soil[COLS], asked;
+} LateSoil;
+
+/* litter where it is wanted, and what would be seen at once where it is not */
+static void lay_late(void *from, int32_t row, const int32_t *wanted) {
+    (void)row;
+    LateSoil *late = from;
+    for (int32_t i = 0; i < COLS; i++) {
+        late->soil[i] = wanted[i] ? GROUND_LITTER : GROUND_TRODDEN;
+        late->asked += wanted[i];
+    }
+}
+
+/* on a hillside where some cells are rock, and on a beach half in the sea */
+TEST(map_is_asked_only_where_it_shows) {
+    static const struct {
+        Vec2 rise;
+        float at_origin_m;
+    } GROUNDS[] = { { { 0, 0.6f }, 50 }, { { 0.1f, 0 }, -0.3f } };
+    for (int32_t k = 0; k < 2; k++) {
+        const LookSpan span = { 0, 0, COLS, 1 };
+        Plane plane;
+        lay_plane(&plane, span, GROUNDS[k].rise, GROUNDS[k].at_origin_m);
+        for (int32_t i = 0; i < COLS; i++) {
+            plane.soil[i] = GROUND_LITTER;
+        }
+        LateSoil late = { { 0 }, 0 };
+        LookRelief relief = relief_of(&plane);
+        relief.soil = late.soil;
+        relief.lay_soil = lay_late;
+        relief.from = &late;
+        LookMemory memory = { .row = INT32_MIN };
+        LookCode codes[COLS], codes_late[COLS];
+        looks_of(&plane, 0, span, codes);
+        ground_look_row(&FINE, 0, span, &relief, &memory, codes_late);
+        CHECK(memcmp(codes, codes_late, sizeof codes) == 0);
+        CHECK(late.asked > 0 && late.asked < COLS);
+    }
+}
+
 static void lay_plane(Plane *plane, LookSpan span, Vec2 rise, float at_origin_m) {
     for (int32_t i = 0; i < 3 * (COLS + 2); i++) {
         const float x = look_x(&FINE, span.col - 1 + i % (COLS + 2));
@@ -287,12 +341,20 @@ static void lay_plane(Plane *plane, LookSpan span, Vec2 rise, float at_origin_m)
         plane->rise_north[i] = rise.y;
         plane->rise_east[i] = rise.x;
         plane->stream_root_m[i] = 0;
+        plane->soil[i] = GROUND_EARTH;
     }
 }
 
 static LookRelief relief_of(const Plane *plane) {
-    return (LookRelief){ plane->height_m[0], plane->height_m[1], plane->height_m[2],
-                         plane->rise_north,  plane->rise_east,   plane->stream_root_m };
+    return (LookRelief){ plane->height_m[0],
+                         plane->height_m[1],
+                         plane->height_m[2],
+                         plane->rise_north,
+                         plane->rise_east,
+                         plane->stream_root_m,
+                         plane->soil,
+                         NULL,
+                         NULL };
 }
 
 static void looks_of(const Plane *plane, float sea_level_m, LookSpan span, LookCode *out_codes) {

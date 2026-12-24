@@ -129,6 +129,7 @@ TEST(topdown_level_ground_shows_the_projected_place) {
     const ViewFrame f = draw_topdown(&w, (Vec3){ 40.3f, 50.6f, 0 }, 8, &out);
     const LookLattice lattice = { 1 / f.cpm, 1 / f.rpm, { 0, 0 } };
     float level[GROUND_LOOK_COLS + 2], no_streams[GROUND_LOOK_COLS] = { 0 };
+    const int32_t soil[GROUND_LOOK_COLS] = { GROUND_EARTH };
     for (int32_t i = 0; i < GROUND_LOOK_COLS + 2; i++) {
         level[i] = PLATEAU_HEIGHT_M;
     }
@@ -136,7 +137,8 @@ TEST(topdown_level_ground_shows_the_projected_place) {
     for (int32_t row = 0; row < out.world.rows; row++) {
         const float y = f.origin.y - ((float)row + 0.5f) / f.rpm - PLATEAU_HEIGHT_M * OBLIQUE_Z;
         const LookSpan span = { f.origin_col, floor_to_i32(-y * f.rpm), GROUND_LOOK_COLS, 1 };
-        const LookRelief relief = { level, level, level, no_streams, no_streams, no_streams };
+        const LookRelief relief = { level,      level, level, no_streams, no_streams,
+                                    no_streams, soil,  NULL,  NULL };
         LookMemory memory = { .row = INT32_MIN };
         LookCode codes[GROUND_LOOK_COLS];
         ground_look_row(&lattice, TERRAIN_NO_SEA, span, &relief, &memory, codes);

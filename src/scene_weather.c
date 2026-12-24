@@ -39,7 +39,7 @@ const SceneDef scene_weather = {
 
 static void setup(Sim *sim) {
     terrain_add_hill(&sim->terrain, HILL_CENTRE_M, HILL_HEIGHT_M, HILL_RADIUS_M);
-    grass_sow(&sim->grass, &sim->terrain);
+    grass_sow(&sim->grass, sim_land(sim));
     for (size_t i = 0; i < sizeof POSTS_M / sizeof POSTS_M[0]; i++) {
         const Vec3 foot = { START_X_M + POSTS_M[i].x, START_Y_M + POSTS_M[i].y, 0 };
         const Shape post = shape_post(foot, 0.12f, 2);

@@ -191,6 +191,18 @@ TEST(on_the_island_she_starts_at_home_on_dry_ground_and_can_walk) {
     scene_shutdown(&scene);
 }
 
+/* the home of this island lies in the bed of a river */
+TEST(on_an_island_with_a_wet_home_she_starts_beside_the_water) {
+    Scene scene;
+    const SceneConfig config = { scene_find("island"), { .seed = 9 }, VIEW_TOPDOWN, 16 };
+    REQUIRE(scene_init(&scene, &config));
+    const Biomes *biomes = &scene.sim.biomes;
+    const Vec3 her = scene.sim.world.ents[scene.marker].pos;
+    CHECK_INT(biomes_at(biomes, ISLAND_HOME_X_M, ISLAND_HOME_Y_M), BIOME_RIVER);
+    CHECK(biomes_at(biomes, her.x, her.y) != BIOME_RIVER);
+    scene_shutdown(&scene);
+}
+
 TEST_F(ScriptedRun, scene_raises_one_hill_on_level_ground) {
     const Terrain *terrain = &fixture->scene.sim.terrain;
     CHECK_NEAR(terrain_height(terrain, HILL_X_M, HILL_Y_M), HILL_HEIGHT_M, 1e-4);

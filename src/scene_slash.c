@@ -58,7 +58,7 @@ const SceneDef scene_slash = {
 
 static void setup(Sim *sim) {
     sim_set_calendar(sim, CLOCK_START_DAY_OF_YEAR, START_HOUR * CLOCK_HOUR_S);
-    grass_sow(&sim->grass, &sim->terrain);
+    grass_sow(&sim->grass, sim_land(sim));
     grass_clear(&sim->grass, (Vec2){ START_X_M - BARE_WEST_M, START_Y_M - BARE_SOUTH_M },
                 (Vec2){ START_X_M + BARE_EAST_M, START_Y_M + BARE_NORTH_M });
     Colliders *solid = &sim->colliders;

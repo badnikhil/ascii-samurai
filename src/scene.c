@@ -156,6 +156,15 @@ void scene_draw(const Scene *s, float alpha, ViewOut *out) {
     }
 }
 
+Vec2 scene_map_point(const Scene *s, const ViewOut *out, Vec2 at_m) {
+    const Camera camera = map_camera(&s->sim.terrain, out->world.rows);
+    const ViewScene scene = { .sim = &s->sim, .camera = &camera, .alpha = 1 };
+    const ViewFrame frame = view_frame_make(VIEW_TOPDOWN, &scene, &out->world);
+    const float height_m = terrain_height(&s->sim.terrain, at_m.x, at_m.y);
+    const ScreenPos at = view_project(&frame, (Vec3){ at_m.x, at_m.y, height_m });
+    return (Vec2){ at.col / (float)(out->world.cols - 1), at.row / (float)(out->world.rows - 1) };
+}
+
 /* the grid has a spare column and row that are not on the screen */
 static CameraShot shot_of(const Scene *s, float alpha, const Grid *world_grid) {
     return (CameraShot){ s->view, alpha, entity_at(&s->sim.world.ents[s->marker], alpha),
@@ -202,7 +211,9 @@ void scene_script(const Scene *s, Input *in) {
 
 /* the camera jumps along, instead of travelling there */
 static void go_to_place(Scene *s, int32_t place) {
-    sim_place_hero(&s->sim, s->def->places[place].at_m);
+    const Vec2 at_m = s->def->places[place].at_m;
+    const Sim *sim = &s->sim;
+    sim_place_hero(&s->sim, place == 0 ? biomes_start(&sim->biomes, &sim->terrain, at_m) : at_m);
     camera_come_to_rest(&s->camera, s->view, s->sim.world.ents[s->marker].pos.z);
     orbit_come_to(&s->orbit, s->sim.world.ents[s->marker].pos);
 }
