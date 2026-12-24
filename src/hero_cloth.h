@@ -1,6 +1,7 @@
 /* hero_cloth: what flows on her: the ponytail and the two tails of its ribbon, the hanging sleeves
- * of her kimono, the ends of her sash and the hakama. It is moved by her joints, whatever moves
- * those, by gravity and by the wind, and lies on her body (hero_body.h). It moves nothing itself.
+ * of her kimono, the ends of her sash and of her scarf and the hakama. It is moved by her joints,
+ * whatever moves those, by gravity and by the wind, and lies on her body (hero_body.h). It moves
+ * nothing itself.
  */
 #ifndef HERO_CLOTH_H
 #define HERO_CLOTH_H
@@ -21,6 +22,8 @@ typedef enum {
     OUTFIT_SASH_LEFT,
     OUTFIT_SASH_RIGHT,
     OUTFIT_HAKAMA,
+    OUTFIT_SCARF_LONG, /* its two ends, from the knot at the back of her neck */
+    OUTFIT_SCARF_SHORT,
     OUTFIT_COUNT
 } OutfitPart;
 

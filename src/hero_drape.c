@@ -24,6 +24,8 @@
 #define STRAP_COLS 6
 #define STRAP_ROWS 14
 #define WAY_MAX 12
+#define END_COLS 20 /* of the scarf: ten on each side of the cloth */
+#define END_ROWS 26
 
 /* clang-format off */
 /* The pleats of a hakama: five in front, two behind. Degrees round her from the front, which way
@@ -92,6 +94,8 @@ static Vec3 under_sword(const Drape *drape);
 static void put_sleeve(FormFitting *fit, const Drape *drape, int32_t side);
 static void put_tail(FormFitting *fit, const Drape *drape);
 static void put_strap(FormFitting *fit, const Drape *drape, OutfitPart part);
+static void cut_scarf_end(void);
+static void put_scarf_end(FormFitting *fit, const Drape *drape, OutfitPart part);
 static int32_t way_of(const Drape *drape, OutfitPart part, Vec3 *way);
 static void carry_sides(const Vec3 *middles, int32_t count, Vec3 first, Vec3 *alongs, Vec3 *sides);
 
@@ -117,6 +121,9 @@ void hero_drape_cut(void) {
     for (int32_t i = 0; i < 2 * SIDE_COUNT; i++) {
         cut_pipe(STRAP_COLS, STRAP_ROWS, STUFF_SASH);
     }
+    for (int32_t i = 0; i < SIDE_COUNT; i++) {
+        cut_scarf_end();
+    }
 }
 
 void hero_drape_put(FormFitting *fit, const Drape *drape) {
@@ -128,6 +135,8 @@ void hero_drape_put(FormFitting *fit, const Drape *drape) {
     put_strap(fit, drape, OUTFIT_RIBBON_RIGHT);
     put_strap(fit, drape, OUTFIT_SASH_LEFT);
     put_strap(fit, drape, OUTFIT_SASH_RIGHT);
+    put_scarf_end(fit, drape, OUTFIT_SCARF_LONG);
+    put_scarf_end(fit, drape, OUTFIT_SCARF_SHORT);
 }
 
 /* the pattern of something long: letters are counted by it */
@@ -557,5 +566,50 @@ static void put_strap(FormFitting *fit, const Drape *drape, OutfitPart part) {
                                 (Vec2){ half_m, is_end ? 1e-4f : STRAP_THICK_M });
     }
     mesh_net_round(rings, STRAP_ROWS, STRAP_COLS, points);
+    form_put_points(fit, points);
+}
+
+/* ---- scarf ---- */
+
+static void cut_scarf_end(void) {
+    Vec3 points[END_COLS * END_ROWS];
+    for (int32_t i = 0; i < END_COLS * END_ROWS; i++) {
+        const float turn = TAU_F * (float)(i % END_COLS) / END_COLS;
+        points[i] = (Vec3){ 0.032f * cosf(turn), 0.032f * sinf(turn),
+                            -0.70f * (float)(i / END_COLS) / (END_ROWS - 1) };
+    }
+    const FormCut cut = { END_COLS, END_ROWS, true, STUFF_SCARF };
+    form_cut(&cut, points);
+}
+
+/* Between the two edges that the cloth has the rest of it lies in folds: deep where it comes out of
+ * the knot, shallow at its end. */
+static void put_scarf_end(FormFitting *fit, const Drape *drape, OutfitPart part) {
+    const ClothPiece *piece = &drape->cloth->cloth.pieces[part];
+    const BodyAxes *hips = &drape->pose->axes[TURNS_WITH_PELVIS];
+    Vec3 edge[2][WAY_MAX], points[END_COLS * END_ROWS];
+    for (int32_t i = 0; i < piece->cols * piece->rows; i++) {
+        edge[i % piece->cols][i / piece->cols] =
+            beside_her_hips(hips, drape->pose->joint[JOINT_PELVIS],
+                            hero_cloth_at(drape->cloth, piece->first + i, drape->alpha));
+    }
+    for (int32_t row = 0; row < END_ROWS; row++) {
+        const float t = (float)row / (END_ROWS - 1);
+        const Vec3 a = shape_way(edge[0], piece->rows, t), b = shape_way(edge[1], piece->rows, t);
+        const Vec3 along = vec3_sub(shape_way(edge[0], piece->rows, fminf(t + 0.03f, 1)),
+                                    shape_way(edge[0], piece->rows, fmaxf(t - 0.03f, 0)));
+        const Vec3 half = vec3_scale(vec3_sub(b, a), 0.58f), middle = vec3_lerp(a, b, 0.5f);
+        const Vec3 out = vec3_norm(vec3_cross(half, along));
+        const bool is_end = row == 0 || row == END_ROWS - 1;
+        const float deep_m = lerpf(0.013f, 0.0045f, shape_smooth(0, 0.8f, t));
+        for (int32_t col = 0; col < END_COLS; col++) {
+            const float turn = TAU_F * (float)col / END_COLS, across = cosf(turn);
+            const float wave =
+                sinf(5.2f * across + 3.0f * t + (float)part) * (0.75f + 0.25f * sinf(9 * t));
+            const float off_m = deep_m * wave + (is_end ? 1e-4f : 0.0026f) * sinf(turn);
+            points[col + row * END_COLS] =
+                vec3_add(middle, vec3_add(vec3_scale(half, across), vec3_scale(out, off_m)));
+        }
+    }
     form_put_points(fit, points);
 }

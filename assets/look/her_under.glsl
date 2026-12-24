@@ -63,20 +63,16 @@ void main() {
 
     float gleam = 0.0;
     vec3 colour = vec3(0.0);
-    if (vStuff < MASK) {
+    if (vStuff < SCARF) {
         colour = stuff_colour(vStuff, vPlace); // washed in the shade, its full colour in the light
         colour = mix(quiet(vStuff, colour), colour * (vStuff == HAKAMA ? 1.35 : 1.0), smoothstep(0.4, 0.9, tone));
     }
     float shine = pow(max(dot(normal, normalize(key + to_eye)), 0.0), 24.0);
-    if (vStuff >= MASK) {
+    if (vStuff >= SCARF) {
         vec4 paint = armour_paint(vStuff, vPlace, vWeave, inside);
         colour = paint.rgb;
-        if (vStuff == MASK) tone = max(tone, 0.26); // its planes are seen on her dark side too
+        if (vStuff == SCARF) { tone = max(tone, 0.13); colour *= mix(0.62, 1.22, smoothstep(0.25, 0.95, tone)); } // paler along its folds
         gleam = paint.a * (0.75 * shine + 0.25 * pow(max(dot(normal, normalize(key + to_eye)), 0.0), 5.0));
-        // lacquer: what lights it stands in it with a clear edge
-        // (from low on the left, as her face looks down from the one who sees her)
-        vec3 half_way = normalize(-0.74 * fwd.xyz - 0.52 * up_ - 0.50 * right.xyz);
-        if (vStuff == MASK && !inside) gleam = paint.a * (0.10 * smoothstep(0.80, 0.97, dot(normal, half_way)) + 0.42 * smoothstep(0.984, 0.991, dot(normal, half_way)));
     } else if (vStuff == HAIR || vStuff == TAIL) {
         float strands = fract(vWeave.x * floor(max(vWeave.z, 0.02) / 0.012) + 0.25 * sin(vWeave.y * 21.0));
         colour = linear(vec3(46, 38, 58)) * (0.35 + 0.95 * smoothstep(0.0, 0.35, strands));

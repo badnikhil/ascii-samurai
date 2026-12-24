@@ -37,6 +37,11 @@
 #define SLEEVE_ROWS 3
 #define SLEEVE_COL_M ((UPPER_ARM_M / 2 + FOREARM_M) / (SLEEVE_COLS - 1))
 #define SASH_ROWS 4
+#define SCARF_COLS 2
+#define SCARF_ROWS 9
+#define SCARF_WIDE_M 0.105f /* spread out; it is gathered in the knot */
+#define SCARF_KNOT_WIDE 0.40f
+static const float SCARF_LENGTH_M[2] = { 0.80f, 0.60f }; /* the long end and the short one */
 #define HAKAMA_COLS 12
 #define HAKAMA_ROWS 5
 
@@ -62,7 +67,7 @@
 #define NOISE_SPREAD 0.164f /* of noise2, sqrt(0.0268) */
 #define EDDY_SEED 0x636C6F74u
 
-typedef enum { KIND_TAIL, KIND_RIBBON, KIND_SLEEVE, KIND_SASH, KIND_HAKAMA } OutfitKind;
+typedef enum { KIND_TAIL, KIND_RIBBON, KIND_SLEEVE, KIND_SASH, KIND_HAKAMA, KIND_SCARF } OutfitKind;
 
 typedef struct {
     ClothPiece piece;
@@ -95,6 +100,10 @@ static const OutfitCloth CLOTHS[] = {
           .fold = HAKAMA_FOLD, .bend = 0.85f, .damping_per_s = 2.0f,
           .drag_per_m = DRAG_PER_M(0.20f) },
         { LOWER_BODY, 0.02f } },
+    [KIND_SCARF] = { /* light wool */
+        { .cols = SCARF_COLS, .rows = SCARF_ROWS, .held_rows = 1, .fold = 0.72f, .bend = 0.6f,
+          .damping_per_s = 1.5f, .drag_per_m = DRAG_PER_M(0.24f) },
+        { UPPER_BODY | LOWER_BODY, 0.045f } },
 };
 static const struct {
     OutfitKind kind;
@@ -108,6 +117,8 @@ static const struct {
     [OUTFIT_SASH_LEFT] = { KIND_SASH, SIDE_LEFT },
     [OUTFIT_SASH_RIGHT] = { KIND_SASH, SIDE_RIGHT },
     [OUTFIT_HAKAMA] = { KIND_HAKAMA, SIDE_LEFT },
+    [OUTFIT_SCARF_LONG] = { KIND_SCARF, SIDE_LEFT },
+    [OUTFIT_SCARF_SHORT] = { KIND_SCARF, SIDE_RIGHT },
 };
 /* clang-format on */
 
@@ -122,7 +133,7 @@ static const Vec2 COLUMN_SIDES[HAKAMA_COLS] = {
 
 #define NODES_PER_PIECE_MAX (HAKAMA_COLS * HAKAMA_ROWS)
 
-static Vec3 open_place(OutfitKind kind, int32_t col, int32_t row);
+static Vec3 open_place(int32_t part, int32_t col, int32_t row);
 static Vec3 hakama_open_place(int32_t col, int32_t row);
 static Vec3 held_place(int32_t part, const BodyPose *pose, int32_t col, int32_t row);
 static Vec3 sleeve_seam(const BodyPose *pose, int32_t side, int32_t col);
@@ -146,7 +157,7 @@ void hero_cloth_dress(HeroCloth *outfit, const Skeleton *body) {
         const ClothPiece *piece = &CLOTHS[OUTFIT[part].kind].piece;
         Vec3 open[NODES_PER_PIECE_MAX];
         for (int32_t i = 0; i < piece->cols * piece->rows; i++) {
-            open[i] = open_place(OUTFIT[part].kind, i % piece->cols, i / piece->cols);
+            open[i] = open_place(part, i % piece->cols, i / piece->cols);
         }
         cloth_add(&outfit->cloth, *piece, open);
     }
@@ -181,7 +192,8 @@ uint32_t hero_cloth_hash(const HeroCloth *outfit) {
 }
 
 /* The shape of a part spread out: only distances count, so it hangs anywhere. */
-static Vec3 open_place(OutfitKind kind, int32_t col, int32_t row) {
+static Vec3 open_place(int32_t part, int32_t col, int32_t row) {
+    const OutfitKind kind = OUTFIT[part].kind;
     const float down = (float)row / (float)(CLOTHS[kind].piece.rows - 1);
     switch (kind) {
     case KIND_TAIL: {
@@ -193,6 +205,9 @@ static Vec3 open_place(OutfitKind kind, int32_t col, int32_t row) {
     case KIND_SLEEVE: return (Vec3){ SLEEVE_COL_M * (float)col, 0, -SLEEVE_DROP_M * down };
     case KIND_HAKAMA: return hakama_open_place(col, row);
     case KIND_RIBBON: return (Vec3){ 0, 0, -RIBBON_LENGTH_M * down };
+    case KIND_SCARF:
+        return (Vec3){ 0, SCARF_WIDE_M * ((float)col - 0.5f),
+                       -SCARF_LENGTH_M[OUTFIT[part].side] * down };
     case KIND_SASH: break;
     }
     return (Vec3){ 0, 0, -SASH_LENGTH_M * down };
@@ -229,6 +244,16 @@ static Vec3 held_place(int32_t part, const BodyPose *pose, int32_t col, int32_t 
         return body_point(pose, &waist, side);
     }
     case KIND_RIBBON: return body_point(pose, &KNOT, side);
+    case KIND_SCARF: { /* out of the knot, the short end beside the long one, nearer to her */
+        const float aside_m = SCARF_KNOT_WIDE * SCARF_WIDE_M * ((float)col - 0.5f);
+        const BodyPoint knot = { JOINT_WAIST,
+                                 JOINT_WAIST,
+                                 0,
+                                 TURNS_WITH_CHEST,
+                                 { side == SIDE_LEFT ? -0.118f : -0.100f,
+                                   (side == SIDE_LEFT ? -0.048f : -0.082f) + aside_m, 0.256f } };
+        return body_point(pose, &knot, SIDE_LEFT);
+    }
     case KIND_SASH: break;
     }
     return body_point(pose, &BOW, side);
@@ -263,8 +288,7 @@ static void hang_on(HeroCloth *outfit, const BodyPose *pose) {
         for (int32_t i = 0; i < piece->cols * piece->rows; i++) {
             const int32_t col = i % piece->cols, row = i / piece->cols;
             const int32_t from = row < last_held ? row : last_held;
-            const Vec3 below = vec3_sub(open_place(OUTFIT[part].kind, col, row),
-                                        open_place(OUTFIT[part].kind, col, from));
+            const Vec3 below = vec3_sub(open_place(part, col, row), open_place(part, col, from));
             const Vec3 at = vec3_add(held_place(part, pose, col, from),
                                      body_axes_vector(&pose->axes[TURNS_WITH_PELVIS], below));
             cloth->pos[piece->first + i] = vec3_sub(at, outfit->origin);
