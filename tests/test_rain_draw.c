@@ -73,8 +73,10 @@ TEST_F(Shower, large_drop_leaves_a_crown_a_small_one_a_spot_and_water_a_ring) {
     rain_draw_topdown(rain, &frame, &fixture->out);
     CHECK_INT(cells_with(&fixture->out.fine, '.'), 1);
     grid_clear(&fixture->out.fine);
-    rain->landings[0].surface = RAIN_ON_WATER;
-    rain->step = 130; /* a crown would be over */
+    rain->step = 130;
+    rain_draw_topdown(rain, &frame, &fixture->out);
+    CHECK_INT(drawn_cells(&fixture->out.fine), 0);
+    rain->landings[0].surface = RAIN_ON_WATER; /* a ring still runs */
     rain_draw_topdown(rain, &frame, &fixture->out);
     CHECK_INT(cells_with(&fixture->out.fine, '('), 1);
     CHECK_INT(cells_with(&fixture->out.fine, ')'), 1);

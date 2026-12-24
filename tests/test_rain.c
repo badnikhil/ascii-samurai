@@ -477,6 +477,19 @@ TEST(air_is_full_of_drops_at_once_when_the_weather_or_her_place_is_set) {
     scene_shutdown(&scene);
 }
 
+TEST_F(Yard, air_is_full_at_once_when_she_is_put_on_a_height) {
+    terrain_add_hill(&fixture->terrain, (Vec2){ 100, 100 }, 40, 60);
+    fixture->around.centre_m = (Vec2){ 20, 20 };
+    fixture->air.rain_rate_mm_h = 4;
+    step_n(fixture, &fixture->rain, SETTLE_STEPS);
+    const int32_t all = fixture->rain.count;
+    fixture->around.centre_m = (Vec2){ 100, 100 };
+    step_n(fixture, &fixture->rain, 1);
+    CHECK(fixture->rain.base_m > 20);
+    CHECK_REL(fixture->rain.count, all, 0.4);
+    CHECK(low_drops(&fixture->rain) > all / 4);
+}
+
 TEST(in_the_lane_the_house_and_the_pine_keep_the_rain_off) {
     static Scene scene;
     REQUIRE(scene_init(&scene, &(SceneConfig){ .def = scene_find("lane"),

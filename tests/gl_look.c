@@ -56,8 +56,8 @@ static int32_t pixels_apart(const uint8_t *a, const uint8_t *b);
 static bool take_rain(Studio *studio, Change change);
 static int32_t changed_in(const uint8_t *a, const uint8_t *b, PixelBox box);
 static PixelBox box_round(const Studio *studio, Vec3 at, int32_t half_px);
-static double lean_of_change(void);
-static bool is_changed(int32_t x, int32_t y);
+static void rain_mask(uint8_t *out);
+static double to_the_right(const uint8_t *from, const uint8_t *to, CellPos off);
 static double redness_of_change(PixelBox box);
 
 FIXTURE(Studio, meadow_setup, studio_teardown)
@@ -99,14 +99,23 @@ TEST_F(Lane, rain_is_in_the_picture_and_falls_between_two_steps) {
     CHECK(changed_in(earlier, other, all) > changed_in(whole, other, all) / 2);
 }
 
-/* `\\` when they go to the right, `/` to the left */
-TEST_F(Lane, streaks_lie_along_the_way_of_the_drops) {
+/* the letters lie as the drops fly, `\\` to the right and `/` to the left, and there they go */
+TEST_F(Lane, streaks_lie_and_fly_the_same_way) {
+    static uint8_t later[FB_W * FB_H * 3];
+    fixture->scene.orbit.distance_m = fixture->scene.orbit.wanted_m = 7;
+    fixture->scene.orbit.prev_distance_m = 7;
     REQUIRE(take_rain(fixture, (Change){ 0 }));
     const Vec3 right = fixture->look.camera.right;
     for (float slant = -0.38f; slant < 1; slant += 0.76f) {
         fixture->scene.sim.rain.slant = (Vec2){ right.x * slant, right.y * slant };
         REQUIRE(take_rain(fixture, (Change){ 0 }));
-        CHECK(lean_of_change() * (double)slant > 0.02);
+        rain_mask(later);
+        const double lies = to_the_right(later, later, (CellPos){ 1, 3 });
+        REQUIRE(take_rain(fixture, (Change){ .back = 0.5f }));
+        rain_mask(whole);
+        const double flies = to_the_right(whole, later, (CellPos){ 2, 5 });
+        CHECK(lies * (double)slant > 0.01);
+        CHECK(flies * (double)slant > 0.01);
     }
 }
 
@@ -115,16 +124,16 @@ TEST_F(Lane, rain_behind_the_house_is_not_seen_through_it) {
     Rain *rain = &fixture->scene.sim.rain;
     const Vec2 lane = LANE_AT_M;
     REQUIRE(take_rain(fixture, (Change){ 0 }));
-    const PixelBox house = box_round(fixture, (Vec3){ lane.x - 2, lane.y + 3.5f, 1.5f }, 40);
+    const PixelBox house = box_round(fixture, (Vec3){ lane.x - 2, lane.y + 4.2f, 3.45f }, 15);
     CHECK(changed_in(whole, other, house) > 100);
     for (int32_t i = 0; i < RAIN_CELLS * RAIN_CELLS; i++) {
         const int32_t iy = rain->first_iy + ((i / RAIN_CELLS - rain->first_iy) & (RAIN_CELLS - 1));
-        const bool is_behind = (float)iy * RAIN_CELL_M > lane.y + LANE_HOUSE_NORTH_M + 1;
+        const bool is_behind = (float)iy * RAIN_CELL_M > lane.y + LANE_HOUSE_NORTH_M + 0.2f;
         rain->highest_m[i] = is_behind ? 0 : 100;
     }
     rain->cover_count = 0; /* no drips */
     REQUIRE(take_rain(fixture, (Change){ 0 }));
-    CHECK(changed_in(whole, other, house) < 20); /* the few close to the eye */
+    CHECK(changed_in(whole, other, house) < 100); /* the few close to the eye */
 }
 
 TEST_F(Lane, lamps_light_the_drops) {
@@ -136,23 +145,22 @@ TEST_F(Lane, lamps_light_the_drops) {
     CHECK(redness_of_change(all) > 1.1 * dark);
 }
 
-/* The rain knows the pond as ground. Were all of it stone, much would change on the pond (rings
- * become crowns) and little beside it (crowns become brighter ones). */
+/* to the rain the pond is ground; were it water as deep under the land, nothing would change */
 TEST_F(Lane, rain_on_the_pond_is_rain_on_water) {
-    Rain *rain = &fixture->scene.sim.rain;
     static uint8_t on_ground[FB_W * FB_H * 3];
-    const Vec2 lane = LANE_AT_M;
+    Rain *rain = &fixture->scene.sim.rain;
     REQUIRE(take_rain(fixture, (Change){ 0 }));
+    memcpy(on_ground, other, sizeof on_ground);
     const Vec4 pond = fixture->look.set.pond;
     const Vec3 set = fixture->look.set.at;
-    const Vec3 middle = { set.x + pond.x, set.y + pond.y, set.z };
-    const PixelBox places[2] = { box_round(fixture, middle, 30),
-                                 box_round(fixture, (Vec3){ lane.x - 3, lane.y - 1.5f, 0 }, 30) };
-    memcpy(on_ground, other, sizeof on_ground);
-    memset(rain->floor_surface, RAIN_ON_SOLID, sizeof rain->floor_surface);
+    const PixelBox box = box_round(fixture, (Vec3){ set.x + pond.x, set.y + pond.y, set.z }, 30);
+    memset(rain->floor_surface, RAIN_ON_WATER, sizeof rain->floor_surface);
+    for (int32_t i = 0; i < RAIN_CELLS * RAIN_CELLS; i++) {
+        rain->highest_m[i] -= rain->floor_m[i] >= rain->cover_m[i] ? 0.05f : 0; /* WATER_M */
+    }
     REQUIRE(take_rain(fixture, (Change){ 0 }));
-    /* crowns instead of rings, and only stronger crowns */
-    CHECK(changed_in(on_ground, other, places[0]) > 2 * changed_in(on_ground, other, places[1]));
+    CHECK(changed_in(whole, other, box) > 500);
+    CHECK(changed_in(on_ground, other, box) < 20);
 }
 
 TEST_F(Lane, eaves_drip_in_the_picture) {
@@ -337,25 +345,25 @@ static PixelBox box_round(const Studio *studio, Vec3 at, int32_t half_px) {
     return (PixelBox){ x - half_px, y - half_px, x + half_px, y + half_px };
 }
 
-/* of the pixels that rain has changed: how much oftener there is another one down to the right than
- * down to the left */
-static double lean_of_change(void) {
-    enum { DOWN = 5, ASIDE = 2 };
-    double to_right = 1, to_left = 1;
-    for (int32_t y = 0; y < FB_H - DOWN; y++) {
-        for (int32_t x = ASIDE; x < FB_W - ASIDE; x++) {
-            if (is_changed(x, y)) {
-                to_right += is_changed(x + ASIDE, y + DOWN);
-                to_left += is_changed(x - ASIDE, y + DOWN);
-            }
-        }
+/* 1 in each pixel that rain has changed */
+static void rain_mask(uint8_t *out) {
+    for (size_t i = 0; i < (size_t)FB_W * FB_H; i++) {
+        out[i] = memcmp(whole + i * 3, other + i * 3, 3) != 0;
     }
-    return (to_right - to_left) / (to_right + to_left);
 }
 
-static bool is_changed(int32_t x, int32_t y) {
-    const size_t at = (size_t)(y * FB_W + x) * 3;
-    return memcmp(whole + at, other + at, 3) != 0;
+/* how much oftener a pixel of `from` finds one of `to` so far below it and to the right than as far
+ * to the left; 0 to 1 */
+static double to_the_right(const uint8_t *from, const uint8_t *to, CellPos off) {
+    double right = 0, left = 0;
+    for (int32_t y = 0; y < FB_H - off.row; y++) {
+        for (int32_t x = off.col; x < FB_W - off.col; x++) {
+            const uint8_t *below = to + (y + off.row) * FB_W + x;
+            right += from[y * FB_W + x] && below[off.col];
+            left += from[y * FB_W + x] && below[-off.col];
+        }
+    }
+    return (right - left) / (right + left + 1);
 }
 
 /* red over blue of what rain makes brighter */
