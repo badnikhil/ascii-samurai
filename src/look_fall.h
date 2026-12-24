@@ -18,6 +18,15 @@ typedef struct { /* a corner of a face, as the vertex shader reads it */
 
 #define LOOK_FALL_VERTICES (FALL_COLUMNS_MAX * (FALL_CORNERS * 3 + FALL_CORNERS * 6))
 
+typedef struct { /* one sign of a fern or of hanging grass, as the vertex shader reads it */
+    Vec3 at;     /* its middle, metres from the lip */
+    Vec3 along;  /* the way it points, unit */
+    Vec2 size;   /* metres, across and along */
+    Vec2 sways;  /* how far it is from its root, 0..1, and how bright it is by itself */
+    uint32_t glyph; /* code - 32; above 255: a number of its plant */
+} FallLeaf;
+#define LOOK_FALL_LEAVES 16000
+
 /* On the pool: where foam is that so many moments ago came up at the foot of the fall. */
 #define POOL_WAYS 64
 #define POOL_MOMENTS 128
@@ -30,6 +39,8 @@ typedef struct {
 typedef struct {
     FallVertex *rock; /* owned: triangles */
     int32_t rock_count;
+    FallLeaf *leaves; /* owned */
+    int32_t leaf_count;
     PoolMoment *pool; /* owned: POOL_WAYS rows of POOL_MOMENTS */
     uint32_t made_of; /* the hash of the rock it was made from */
     bool is_there;

@@ -14,7 +14,7 @@ out vec2 vAt;
 flat out vec4 vColour;
 flat out float vGlyph;
 const float LANES = 64.0, MOMENTS = 128.0, MOMENT_S = 1.0 / 48.0;
-const float SHUTTER_S = 1.0 / 20.0;
+const float SHUTTER_S = 1.0 / 17.0;
 vec4 way_at(float lane, float age) {
     return textureLod(uFallWays, vec2((clamp(age / MOMENT_S, 0.0, MOMENTS - 1.0) + 0.5) / MOMENTS, clamp(lane, 0.5, LANES - 0.5) / LANES), 0.0);
 }
@@ -28,7 +28,7 @@ void main() {
     int id = gl_VertexID >> 2, kind = 0;
     for (int i = 0; i < 3 && id >= uParts[i]; i++) { id -= uParts[i]; kind++; }
     uint name = hash_at(ivec2(id, kind), 0xfa11u);
-    float period = kind == 3 ? mix(0.55, 1.25, unit(hash_u(name ^ 9u))) : 2.2, turns = screen.w / period + unit(name), age = fract(turns) * period;
+    float period = kind == 3 ? mix(0.50, 1.15, unit(hash_u(name ^ 9u))) : 2.2, turns = screen.w / period + unit(name), age = fract(turns) * period;
     uint own = hash_u(name ^ uint(int(floor(turns))) * 0x9e3779b1u), more = hash_u(own), most = hash_u(more);
     float a = unit(own), b = unit(more), c = unit(most), d = unit(hash_u(most));
     vec3 down = vec3(uFall.xy, 0.0), side = vec3(-uFall.y, uFall.x, 0.0), head, tail;
@@ -43,25 +43,26 @@ void main() {
         float fell = -now.z;
         // a strand goes apart the farther it falls, and the wind takes what is thin
         float loose = broken * (kind == 2 ? 1.0 : 0.38), out_ = (c - 0.5) * loose * (0.5 + 0.10 * fell), beside = (d - 0.5) * loose * (0.35 + 0.09 * fell);
-        vec3 blown = vec3(wind.zw, 0.0) * age * age * (kind == 2 ? 0.055 : 0.016) * broken;
+        float outer = smoothstep(0.74, 0.98, abs(a * 2.0 - 1.0)); // the thin strands at both ends: the wind has them
+        vec3 blown = vec3(wind.zw, 0.0) * age * age * (kind == 2 ? 0.055 : 0.014 + 0.05 * outer * d) * broken;
         vec3 off = down * (out_ + (kind == 0 ? -0.10 : kind == 2 ? 0.16 * broken : 0.03)) + side * beside + blown;
         head = now.xyz + off;
         tail = before.xyz + off;
         // what the sheet still is: whole and clear above, then more and more of it holes
-        float hole = hole_of(broken) + (kind == 0 ? -0.08 : 0.0);
+        float hole = hole_of(broken) + (kind == 0 ? -0.10 : 0.05 * outer * broken);
         shown = smoothstep(hole, hole + 0.05, amount) * smoothstep(0.0, 0.10, age);
         shown *= step(-uFall.z + 0.02, now.z); // it is in the pool
-        float clot = smoothstep(hole + 0.02, hole + 0.13, amount), rim = smoothstep(0.86, 0.98, abs(a * 2.0 - 1.0));
-        float white = mix(0.10, 0.30 + 0.95 * clot, broken) + 0.25 * rim;
-        if (kind == 0) white *= 0.45;
+        float clot = smoothstep(hole + 0.03, hole + 0.17, amount), rim = smoothstep(0.86, 0.98, abs(a * 2.0 - 1.0));
+        float white = mix(0.07, 0.24 + 1.15 * clot * clot, broken) + 0.25 * rim;
+        if (kind == 0) white = 0.10 + 0.16 * clot; // deep in the shade behind the others
         if (kind == 2) white = mix(0.5, 1.25, b);
-        light = white * mix(0.7, 1.3, b);
+        light = white * mix(0.55, 1.35, c);
         colour.rgb = mix(vec3(0.34, 0.52, 0.58), vec3(0.86, 0.94, 1.0), smoothstep(0.1, 0.6, white));
-        thick = kind == 2 ? mix(0.018, 0.042, d * d) : mix(0.030, 0.080, b * b);
+        thick = kind == 2 ? mix(0.014, 0.036, d * d) : kind == 0 ? mix(0.030, 0.060, b) : mix(0.014, 0.048, b * b);
         // | l ! 1 I i above; heavier ones where it is white
         uint pick = most >> 5;
         glyph = broken < 0.35 || kind == 0 ? one_of(FOUR(92, 76, 1, 92), pick)
-              : kind == 2 ? one_of((pick & 4u) == 0u ? FOUR(14, 26, 7, 10) : FOUR(79, 1, 27, 14), pick) // . : ' * o ! ; .
+              : kind == 2 ? one_of((pick & 4u) == 0u ? FOUR(14, 7, 7, 12) : FOUR(1, 26, 92, 14), pick) // . ' ' , ! : | .
               : one_of((pick & 4u) == 0u ? FOUR(92, 76, 40, 92) : FOUR(1, 5, 24, 73), pick); // | H & l % X 8 i
     } else { // thrown up where it lands, and where it strikes a ledge
         bool on_ledge = uStrikeCount > 0 && (id & 3) == 0;
@@ -76,14 +77,14 @@ void main() {
         tail = at + vel * then - vec3(0.0, 0.0, 4.9 * then * then);
         shown = smoothstep(0.0, 0.05, age) * smoothstep(0.18, 0.34, amount) * step(on_ledge ? strike.z - 1.4 : -uFall.z, head.z);
         light = mix(0.55, 1.3, b);
-        thick = mix(0.028, 0.075, d);
+        thick = mix(0.020, 0.058, d * d);
         glyph = one_of((most & 4u) == 0u ? FOUR(10, 79, 14, 7) : FOUR(26, 11, 10, 2), most >> 7); // * o . ' : + * "
         colour.rgb = vec3(0.90, 0.96, 1.0);
     }
     head += uLip; tail += uLip;
     vec3 middle = 0.5 * (head + tail), to_eye = normalize(eye.xyz - middle), along = head - tail;
     float px = length(eye.xyz - middle) / screen.z;
-    thick = max(thick, 2.6 * px);
+    thick = max(thick, 2.0 * px);
     float long_ = max(length(along), thick * 2.0);
     along = length(along) > 1e-4 ? normalize(along) : vec3(0.0, 0.0, -1.0);
     vec3 across = normalize(cross(along, to_eye));

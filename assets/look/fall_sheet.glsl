@@ -33,9 +33,11 @@ void main() {
     float ends = smoothstep(0.0, 2.5, min(lane, 64.0 - lane));
     float lit = mix(1.0, textureLod(uShadowFar, ((to_shadow[1] * vec4(vPos + vec3(uFall.xy, 0.0) * 0.3, 1.0)).xyz * 0.5 + 0.5) - vec3(0.0, 0.0, 0.0016), 0.0), to_light.w);
     vec3 stage = on_foam(lit) * mix(1.75, 0.80, lit_rgb.w);
-    vec3 clear_ = vec3(0.020, 0.052, 0.058) + vec3(0.13, 0.21, 0.23) * thread_ * thread_;
+    // glass at the edge: it bends over, and one line of it throws the sky into the eye
+    float bend = exp(-pow((fell - 0.10) / 0.10, 2.0));
+    vec3 clear_ = vec3(0.014, 0.042, 0.046) + vec3(0.12, 0.20, 0.21) * pow(thread_, 3.0) + vec3(0.20, 0.27, 0.29) * bend * (0.35 + 0.65 * thread_);
     vec3 white = vec3(0.20, 0.275, 0.31) * (0.35 + 0.9 * thread_);
-    float alpha = mix(0.62, 0.80 * veil * (0.45 + 0.55 * thread_), smoothstep(0.0, 0.8, broken)) * ends * smoothstep(-0.02, 0.06, fell + 0.06);
-    outColour = vec4(mix(clear_, white, smoothstep(0.1, 0.9, broken)) * stage, alpha);
+    float alpha = mix(0.46 + 0.3 * bend, 0.78 * veil * (0.45 + 0.55 * thread_), smoothstep(0.15, 0.95, broken)) * ends * smoothstep(-0.02, 0.06, fell + 0.06);
+    outColour = vec4(mix(clear_, white, smoothstep(0.25, 0.95, broken)) * stage, alpha);
 }
 #endif

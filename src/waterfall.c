@@ -238,7 +238,8 @@ static void lay_line(Waterfall *fall, const Terrain *t, const FallSite *site) {
     }
     for (float down_m = 0; down_m < WAY_OVER_M; down_m += 1) {
         add_point(fall, (FallLinePoint){ vec2_add(lip, vec2_scale(site->way, down_m)),
-                                         down_m > 0 ? fall->level_m : lip_m + 0.12f,
+                                         down_m > 0 ? fall->level_m - FALL_SILL_M * clampf(down_m - 7, 0, 1)
+                                                    : lip_m + 0.12f,
                                          down_m > 0 ? STREAM_HALF_M : FALL_LIP_HALF_M, down_m });
     }
     int32_t post = site->post;
@@ -249,7 +250,7 @@ static void lay_line(Waterfall *fall, const Terrain *t, const FallSite *site) {
         along_m += vec2_len(vec2_sub(place_of(t, next), place_of(t, post)));
         steep = along_m < WAY_OVER_M ? (t->height[site->post] - t->height[next]) / along_m : steep;
         post = next;
-        const float level_m = fall->level_m - STREAM_FALLS * along_m;
+        const float level_m = fall->level_m - FALL_SILL_M - STREAM_FALLS * along_m;
         if (along_m >= WAY_OVER_M) {
             add_point(fall, (FallLinePoint){ place_of(t, post), level_m, STREAM_HALF_M, along_m });
         }

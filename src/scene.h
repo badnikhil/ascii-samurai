@@ -39,6 +39,7 @@ typedef struct {
     float base_cells_per_metre;
     Orbit orbit; /* the camera of the world view */
     bool lacks_world_view;
+    bool chose_distance; /* he turned the wheel at the waterfall: the camera leaves it alone */
 } Scene;
 
 MUST_CHECK bool scene_init(Scene *s, const SceneConfig *config);

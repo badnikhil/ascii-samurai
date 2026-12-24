@@ -56,6 +56,7 @@
                                                                   glGetQueryObjectui64v)           \
                                                                     X(PFNGLDELETEQUERIESPROC,      \
                                                                       glDeleteQueries)             \
+    X(PFNGLCOLORMASKPROC, glColorMask)                                                             \
     X(PFNGLUNIFORM4IVPROC, glUniform4iv)                                                           \
     X(PFNGLUNIFORM4FVPROC, glUniform4fv)                                                           \
     X(PFNGLGENERATEMIPMAPPROC, glGenerateMipmap)                                                   \

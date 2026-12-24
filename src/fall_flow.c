@@ -61,7 +61,7 @@ void fall_flow_make(FallFlow *flow, const Waterfall *fall, const FallRock *rock)
 static float share_of_lane(int32_t lane) {
     const float u = ((float)lane + 0.5f) / FALL_LANES * 2 - 1;
     const float end = 1 - u * u * u * u * u * u;
-    const float lows = 0.62f + 0.30f * sinf(5.3f * u + 0.6f) + 0.22f * sinf(11.7f * u + 2.1f);
+    const float lows = 0.70f + 0.24f * sinf(5.3f * u + 0.6f) + 0.20f * sinf(11.7f * u + 2.1f);
     return fmaxf(end * lows, 0.04f);
 }
 

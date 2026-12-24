@@ -9,13 +9,15 @@
 #define NET 128 /* columns and rows of the net that may be asked for a neighbour */
 #define CRACK_M 0.012f
 #define SALT_WAY 0x666f616du
+#define FROND_SIGNS 12
+#define BEFORE_BASIN_M 6.0f /* towards here hangs what grows on the edges */
 #define SPREADS_MPS 1.15f /* how fast the water runs away from the foot of the fall */
 #define SPREADS_M 1.9f    /* half of that is left so far out */
 #define TURNS_MPS 0.15f   /* of the two eddies beside the way of the stream */
 #define STREAM_MPS 0.55f
 #define WALL_M 0.8f /* so near the shore the water goes along it */
 #define SHOWN_FLOW_MPS 0.8f
-#define POOL_ENDS_M 6.4f /* there the picture has a river; before it a mirror with foam on it */
+#define POOL_ENDS_M 7.4f /* there the picture has a river; before it a mirror with foam on it */
 
 typedef struct {
     LookFall *out;
@@ -31,6 +33,10 @@ static void add_top(RockCut *cut, const FallColumn *column, float height_m, floa
 static void add_side(RockCut *cut, const FallColumn *column, int32_t side);
 static void add_vertex(RockCut *cut, FallVertex vertex);
 static Vec3 corner_at(const RockCut *cut, const FallColumn *column, int32_t corner, float z);
+static void add_fallen(RockCut *cut, const FallenColumn *piece);
+static void plant_on(RockCut *cut, const FallColumn *column);
+static void grow_fern(RockCut *cut, const FallColumn *column, uint32_t seed);
+static void hang_grass(RockCut *cut, const FallColumn *column, uint32_t seed);
 static void lay_ways(LookFall *out, const Waterfall *fall, const Vec2 foot);
 
 void look_fall_collect(LookFall *out, const Waterfall *fall, const FallRock *rock) {
@@ -53,6 +59,10 @@ void look_fall_collect(LookFall *out, const Waterfall *fall, const FallRock *roc
     cut->fall = fall;
     cut->rock = rock;
     cut_rock(cut);
+    out->leaf_count = 0;
+    for (int32_t i = 0; i < rock->count; i++) {
+        plant_on(cut, &rock->columns[i]);
+    }
     free(cut);
     lay_ways(out, fall, (Vec2){ 1.8f, 0 });
 }
@@ -60,6 +70,7 @@ void look_fall_collect(LookFall *out, const Waterfall *fall, const FallRock *roc
 void look_fall_free(LookFall *fall) {
     free(fall->rock);
     free(fall->pool);
+    free(fall->leaves);
     *fall = (LookFall){ 0 };
 }
 
@@ -70,7 +81,10 @@ static bool make_room(LookFall *out) {
     if (!out->pool) {
         out->pool = malloc(POOL_WAYS * POOL_MOMENTS * sizeof *out->pool);
     }
-    if (!out->rock || !out->pool) {
+    if (!out->leaves) {
+        out->leaves = malloc(LOOK_FALL_LEAVES * sizeof *out->leaves);
+    }
+    if (!out->rock || !out->pool || !out->leaves) {
         fprintf(stderr, "look: out of memory for the waterfall\n");
         return false;
     }
@@ -88,6 +102,136 @@ static void cut_rock(RockCut *cut) {
         add_top(cut, column, column->top_m, 1);
         for (int32_t side = 0; side < FALL_CORNERS; side++) {
             add_side(cut, column, side);
+        }
+    }
+    for (int32_t i = 0; i < FALLEN_COLUMNS; i++) {
+        add_fallen(cut, &rock->fallen[i]);
+    }
+}
+
+/* a prism that lies: six faces and its two broken ends */
+static void add_fallen(RockCut *cut, const FallenColumn *piece) {
+    const Vec3 along = vec3_norm(vec3_sub(piece->to, piece->from));
+    const Vec3 aside = vec3_norm(vec3_cross(along, (Vec3){ 0, 0, 1 }));
+    const Vec3 up = vec3_cross(aside, along);
+    const float long_m = vec3_len(vec3_sub(piece->to, piece->from));
+    const float roll = unit_from_u32(piece->bits);
+    Vec3 round[FALL_CORNERS + 1];
+    for (int32_t i = 0; i <= FALL_CORNERS; i++) {
+        const int32_t corner = i % FALL_CORNERS;
+        const float turn = PI_F / 3 * ((float)corner + roll);
+        const float wide = piece->radius_m *
+                           (0.88f + 0.24f * hash_unit(corner, (int32_t)piece->bits, SALT_WAY));
+        round[i] = vec3_add(vec3_scale(aside, wide * cosf(turn)), vec3_scale(up, wide * sinf(turn)));
+    }
+    const Vec3 lip = cut->fall->lip;
+    const Vec3 from = vec3_sub(piece->from, lip), to = vec3_sub(piece->to, lip);
+    for (int32_t i = 0; i < FALL_CORNERS; i++) {
+        const Vec3 a = round[i], b = round[i + 1];
+        const float wide_m = vec3_len(vec3_sub(b, a));
+        const Vec3 out = vec3_norm(vec3_add(a, b));
+        const Vec2 size = { wide_m, long_m };
+        const uint32_t bits = piece->bits + (uint32_t)i;
+        const FallVertex corners[4] = { { vec3_add(from, a), out, { 0, 0 }, size, bits },
+                                        { vec3_add(from, b), out, { wide_m, 0 }, size, bits },
+                                        { vec3_add(to, b), out, { wide_m, long_m }, size, bits },
+                                        { vec3_add(to, a), out, { 0, long_m }, size, bits } };
+        static const int32_t ORDER[6] = { 0, 1, 2, 0, 2, 3 };
+        for (int32_t k = 0; k < 6; k++) {
+            add_vertex(cut, corners[ORDER[k]]);
+        }
+        for (int32_t end = 0; end < 2; end++) {
+            const Vec3 middle = end ? to : from;
+            const Vec3 normal = end ? along : vec3_scale(along, -1);
+            const Vec2 flat = { wide_m, 0 };
+            add_vertex(cut, (FallVertex){ vec3_add(middle, a), normal, { 0, 0 }, flat, bits });
+            add_vertex(cut, (FallVertex){ vec3_add(middle, b), normal, { wide_m, 0 }, flat, bits });
+            add_vertex(cut, (FallVertex){ middle, normal, { wide_m / 2, wide_m * 0.87f }, flat, bits });
+        }
+    }
+}
+
+static void add_leaf(RockCut *cut, FallLeaf leaf) {
+    if (cut->out->leaf_count < LOOK_FALL_LEAVES) {
+        cut->out->leaves[cut->out->leaf_count++] = leaf;
+    }
+}
+
+/* Ferns root in the cracks of tops that stay damp and are not washed; grass hangs over the edges
+ * of the upper ones. */
+static void plant_on(RockCut *cut, const FallColumn *column) {
+    const Vec2 local = waterfall_local(cut->fall, column->at);
+    const float beside_m = fabsf(local.y) - FALL_LIP_HALF_M;
+    const float up_m = column->top_m - cut->fall->level_m;
+    const bool is_in_stream = beside_m < 0.35f && local.x < 3;
+    const uint32_t luck = hash_u32(column->bits ^ 0xfe12u);
+    if (is_in_stream || up_m < 0.15f || column->foot_m > cut->fall->level_m) {
+        return;
+    }
+    const float before_m = waterfall_before_face_m(local);
+    const float damp = clampf(1.1f - beside_m / 9, 0.25f, 1);
+    if (unit_from_u32(luck) < 0.34f * damp) {
+        grow_fern(cut, column, luck);
+    } else if (before_m > -1.4f && before_m < 0.6f && unit_from_u32(luck) < 0.80f) {
+        hang_grass(cut, column, luck);
+    }
+}
+
+/* a rosette of fronds that arch out and hang at their tips; each is a row of signs, the leaflets on
+ * both sides shorter towards the tip */
+static void grow_fern(RockCut *cut, const FallColumn *column, uint32_t seed) {
+    static const char LEAFLETS[] = "vYvwW";
+    const float big = 0.30f + 0.34f * unit_from_u32(hash_u32(seed));
+    const int32_t fronds = 5 + (int32_t)(seed >> 8 & 3u);
+    const Vec2 off = { 0.30f * (unit_from_u32(hash_u32(seed ^ 11u)) - 0.5f),
+                       0.30f * (unit_from_u32(hash_u32(seed ^ 13u)) - 0.5f) };
+    const Vec3 root = { column->at.x + off.x - cut->fall->lip.x,
+                        column->at.y + off.y - cut->fall->lip.y, column->top_m - cut->fall->lip.z };
+    for (int32_t frond = 0; frond < fronds; frond++) {
+        const uint32_t own = hash_u32(seed + 100u + (uint32_t)frond);
+        const float turn = TAU_F * ((float)frond + 0.7f * unit_from_u32(own)) / (float)fronds;
+        const float long_m = big * (0.75f + 0.5f * unit_from_u32(hash_u32(own)));
+        const Vec2 out = { cosf(turn), sinf(turn) };
+        for (int32_t i = 0; i < FROND_SIGNS; i++) {
+            const float share = ((float)i + 0.6f) / FROND_SIGNS;
+            const float rise = 0.95f * share - 1.15f * share * share;
+            const float slope = 0.95f - 2.3f * share;
+            const Vec3 at = { root.x + out.x * long_m * share, root.y + out.y * long_m * share,
+                              root.z + 0.03f + long_m * rise };
+            const Vec3 along = vec3_norm((Vec3){ out.x, out.y, slope });
+            const float wide_m = 0.40f * long_m * (1.02f - share) * (0.45f + 1.1f * share);
+            const uint32_t glyph = (uint32_t)(LEAFLETS[(own >> (i & 7)) % 5u] - ' ');
+            add_leaf(cut, (FallLeaf){ at, along, { wide_m, 0.125f * long_m },
+                                      { share, 0.55f + 0.7f * unit_from_u32(hash_u32(own + (uint32_t)i)) },
+                                      glyph | (seed << 8) });
+        }
+    }
+}
+
+/* tufts over the edge that is nearest to the pool */
+static void hang_grass(RockCut *cut, const FallColumn *column, uint32_t seed) {
+    static const char BLADES[] = "/|l)(";
+    const Vec2 local = waterfall_local(cut->fall, column->at);
+    const Vec2 to_pool = vec2_norm(vec2_sub((Vec2){ BEFORE_BASIN_M, 0 }, local));
+    const Vec2 out = vec2_norm(vec2_sub(waterfall_world(cut->fall, vec2_add(local, to_pool)),
+                                        waterfall_world(cut->fall, local)));
+    const int32_t blades = 10 + (int32_t)(seed >> 9 & 7u);
+    for (int32_t blade = 0; blade < blades; blade++) {
+        const uint32_t own = hash_u32(seed + 300u + (uint32_t)blade);
+        const float aside = 0.56f * (unit_from_u32(own) - 0.5f);
+        const float long_m = 0.20f + 0.34f * unit_from_u32(hash_u32(own));
+        const Vec3 root = { column->at.x + 0.27f * out.x - aside * out.y - cut->fall->lip.x,
+                            column->at.y + 0.27f * out.y + aside * out.x - cut->fall->lip.y,
+                            column->top_m - cut->fall->lip.z };
+        for (int32_t i = 0; i < 4; i++) {
+            const float share = ((float)i + 0.5f) / 4;
+            const float over = 0.45f * sinf(1.5f * share) * long_m;
+            const float down = long_m * (0.25f * share - 1.15f * share * share);
+            const Vec3 at = { root.x + out.x * over, root.y + out.y * over, root.z + 0.03f + down };
+            const Vec3 along = vec3_norm((Vec3){ 0.5f * out.x, 0.5f * out.y, 0.25f - 2.3f * share });
+            add_leaf(cut, (FallLeaf){ at, along, { 0.040f, 0.36f * long_m },
+                                      { share, 0.5f + 0.8f * unit_from_u32(hash_u32(own ^ 9u)) },
+                                      (uint32_t)(BLADES[own % 5u] - ' ') | (seed << 8) });
         }
     }
 }

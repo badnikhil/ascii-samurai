@@ -25,6 +25,7 @@ static float rim_height(const Waterfall *fall, const Terrain *t, Vec2 local, flo
 static float broken_top(const Waterfall *fall, Vec2 local, float before_m, uint32_t bits,
                         float rim_m);
 static float ledge_top(const Waterfall *fall, Vec2 local, float before_m, uint32_t bits);
+static void drop_columns(FallRock *rock, const Waterfall *fall, const Terrain *t);
 
 void fall_rock_make(FallRock *rock, const Waterfall *fall, const Terrain *t) {
     memset(rock, 0, sizeof *rock);
@@ -37,6 +38,7 @@ void fall_rock_make(FallRock *rock, const Waterfall *fall, const Terrain *t) {
             add_column(rock, fall, t, col, row);
         }
     }
+    drop_columns(rock, fall, t);
     for (int32_t i = 0; i < rock->count; i++) {
         const FallColumn *column = &rock->columns[i];
         rock->hash = fnv1a_bytes(rock->hash, column->corner, sizeof column->corner);
@@ -134,13 +136,58 @@ static float ledge_top(const Waterfall *fall, Vec2 local, float before_m, uint32
     return fall->level_m - 1;
 }
 
-void fall_rock_add_colliders(const FallRock *rock, Colliders *colliders) {
+/* some lie in the pool and some on its shores, half sunk; none where one walks in or where the
+ * water comes down */
+static void drop_columns(FallRock *rock, const Waterfall *fall, const Terrain *t) {
+    /* the middle from the lip, the way it points (rad), how long, how high over the ground */
+    static const struct {
+        Vec2 at;
+        float turn, long_m, up_m, tilt;
+    } LIE[FALLEN_COLUMNS] = {
+        { { 4.1f, 3.5f }, 0.5f, 1.9f, 0.42f, 0.16f },   { { 2.9f, 4.9f }, 2.3f, 1.3f, 0.20f, 0.05f },
+        { { 5.6f, 4.6f }, 1.3f, 1.2f, 0.12f, -0.08f },  { { 3.4f, -4.4f }, 1.0f, 1.6f, 0.38f, -0.2f },
+        { { 1.9f, -4.9f }, 2.7f, 1.1f, 0.15f, 0.1f },   { { 7.9f, 4.9f }, 0.2f, 1.0f, 0.14f, 0.04f },
+        { { 11.2f, 5.3f }, 1.9f, 1.4f, 0.16f, 0.05f },  { { 9.6f, -5.6f }, 2.5f, 1.2f, 0.14f, 0.03f },
+        { { 5.2f, 2.3f }, 2.0f, 0.9f, 0.30f, 0.25f }
+    };
+    for (int32_t i = 0; i < FALLEN_COLUMNS; i++) {
+        const uint32_t bits = hash_u32(SALT_COLUMN + 5000u + (uint32_t)i);
+        const Vec2 along = { cosf(LIE[i].turn), sinf(LIE[i].turn) };
+        const Vec2 end = vec2_scale(along, LIE[i].long_m / 2);
+        const Vec2 a = waterfall_world(fall, vec2_sub(LIE[i].at, end));
+        const Vec2 b = waterfall_world(fall, vec2_add(LIE[i].at, end));
+        const Vec2 middle = vec2_lerp(a, b, 0.5f);
+        const float z = terrain_height(t, middle.x, middle.y) + LIE[i].up_m;
+        const float rise = LIE[i].tilt * LIE[i].long_m / 2;
+        rock->fallen[i] = (FallenColumn){ { a.x, a.y, z - rise },
+                                          { b.x, b.y, z + rise },
+                                          0.27f + 0.07f * unit_from_u32(bits),
+                                          bits };
+    }
+}
+
+void fall_rock_add_colliders(FallRock *rock, Colliders *colliders) {
     for (int32_t i = 0; i < rock->count; i++) {
         const FallColumn *column = &rock->columns[i];
         const Shape post =
             shape_post((Vec3){ column->at.x, column->at.y, column->foot_m }, ROUND_M,
                        column->top_m - column->foot_m);
         (void)colliders_add(colliders, &post, &SURFACE_STONE);
+    }
+    rock->collider_count = rock->count;
+    for (int32_t i = 0; i < FALLEN_COLUMNS && rock->count > 0; i++) {
+        const FallenColumn *piece = &rock->fallen[i];
+        const float long_m = vec3_len(vec3_sub(piece->to, piece->from));
+        const int32_t posts = (int32_t)(long_m / piece->radius_m) + 1;
+        for (int32_t k = 0; k < posts; k++) {
+            const Vec3 at =
+                vec3_lerp(piece->from, piece->to, ((float)k + 0.5f) / (float)posts);
+            const Shape post = shape_post((Vec3){ at.x, at.y, at.z - FOOT_DEEP_M },
+                                          piece->radius_m * 0.95f,
+                                          FOOT_DEEP_M + 0.85f * piece->radius_m);
+            (void)colliders_add(colliders, &post, &SURFACE_STONE);
+            rock->collider_count++;
+        }
     }
 }
 

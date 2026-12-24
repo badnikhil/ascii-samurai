@@ -101,6 +101,8 @@ typedef enum {
     PROGRAM_STREWN,
     PROGRAM_CLIPPINGS,
     PROGRAM_FALL_ROCK,
+    PROGRAM_FALL_LEAF,
+    PROGRAM_FALL_BASIN,
     PROGRAM_FALL_SHEET,
     PROGRAM_FALL_WATER,
     PROGRAM_FALL_POOL,
@@ -110,7 +112,7 @@ typedef enum {
 static const char *const PROGRAMS[PROGRAM_COUNT] = {
     "mesh",  "her_under", "her",  "things", "land",    "wild_land", "sea",    "pond",
     "grass", "seeds",     "rain", "glow",   "develop", "overlay",   "strewn", "clippings",
-    "fall_rock", "fall_sheet", "fall_water", "fall_pool", "fall_mist"
+    "fall_rock", "fall_leaf", "fall_basin", "fall_sheet", "fall_water", "fall_pool", "fall_mist"
 };
 
 typedef struct {
@@ -844,7 +846,7 @@ static void draw_picture(const LookScene *look) {
     glEnable(GL_BLEND);
     glDepthMask(GL_FALSE);
     draw_all_letters(look);
-    const FallPrograms falls = { L.program[PROGRAM_FALL_SHEET], L.program[PROGRAM_FALL_WATER], L.program[PROGRAM_FALL_POOL],
+    const FallPrograms falls = { L.program[PROGRAM_FALL_LEAF], L.program[PROGRAM_FALL_BASIN], L.program[PROGRAM_FALL_SHEET], L.program[PROGRAM_FALL_WATER], L.program[PROGRAM_FALL_POOL],
                                  L.program[PROGRAM_FALL_MIST] };
     glr_fall_draw_water(&falls, look, L.work == &LIGHT);
     glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_TOPS);
@@ -896,7 +898,7 @@ static void draw_other_bodies(const LookScene *look, LookPass pass) {
     draw_mesh(&L.things, &look->things, (Vec3){ 0, 0, 0 }, pass);
     draw_mesh(&L.set, &look->set.mesh, vec3_sub(look->set.at, look->origin), pass);
     use(PROGRAM_FALL_ROCK, pass);
-    glr_fall_draw_rock(L.program[PROGRAM_FALL_ROCK], look);
+    glr_fall_draw_rock(L.program[PROGRAM_FALL_ROCK], look, pass == PASS_PICTURE);
 }
 
 static void draw_mesh(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from, LookPass pass) {

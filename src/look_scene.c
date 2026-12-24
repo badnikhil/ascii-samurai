@@ -227,7 +227,7 @@ static void collect_things(LookScene *look, const LookFrom *from) {
     }
     const Colliders *colliders = &from->sim->colliders;
     /* the columns of the waterfall are the first ones, and have a picture of their own */
-    for (int32_t id = from->sim->fall_rock.count; id < colliders->id_end; id++) {
+    for (int32_t id = from->sim->fall_rock.collider_count; id < colliders->id_end; id++) {
         const Collider *thing = colliders_get(colliders, id);
         if (thing->alive &&
             vec2_len(vec2_sub(thing->shape.at, (Vec2){ look->her.x, look->her.y })) <
