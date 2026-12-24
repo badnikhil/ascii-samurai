@@ -25,11 +25,12 @@ vec3 waves(vec2 xy, float t) {
 }
 void main() {
     // no sea where the ground or fresh water is higher: it showed through rivers and the sunk hems of land.glsl
-    if (height_at(vPos.xy) + max(water_at(vPos.xy).x, 0.0) > origin.w + 0.02) discard;
+    float bed = height_at(vPos.xy), river = max(water_at(vPos.xy).x, 0.0), over_sea = bed + river - sea_ends(vPos.xy, river);
+    if (over_sea > 0.0) discard;
     float far = length(vPos - eye.xyz), px_m = far / screen.z;
     vec3 way = (vPos - eye.xyz) / far;
     vec2 place = vPos.xy + mod(origin.xy, 1024.0);
-    float depth = max(origin.w - height_at(vPos.xy), 0.0);
+    float depth = max(origin.w - bed, 0.0);
     vec2 out_ = vec2(height_at(vPos.xy - vec2(3.0, 0.0)) - height_at(vPos.xy + vec2(3.0, 0.0)), height_at(vPos.xy - vec2(0.0, 3.0)) - height_at(vPos.xy + vec2(0.0, 3.0)));
     out_ = length(out_) > 0.05 ? normalize(out_) : vec2(0.91, -0.42); // away from the land
     out_ = normalize(mix(out_, vec2(0.35, -0.94), smoothstep(0.25, 0.9, depth)) + 1e-4); // farther out along the swell, or it would turn in circles over every hollow
@@ -53,6 +54,7 @@ void main() {
     float run = depth + 0.04 * sin(screen.w * 0.75 + 5.0 * bent) + 0.05 * (grain(drift, 5.0).r - 0.5);
     float hem = smoothstep(0.045, 0.015, run), film = smoothstep(0.16, 0.05, run) * smoothstep(0.52, 0.64, flakes);
     float foam = max(crest * broken, max(broken * lace, max(max(0.75 * hem, 0.6 * film), swell * smoothstep(0.62, 0.85, torn + 0.3 * (grain(place, 5.0).r - 0.5)) * 0.55)));
+    foam = max(foam, river > 0.0 ? foam_at_mouth(place, over_sea) : 0.0);
     swell = max(swell, ring_round_her(vPos.xy, origin.w));
     // small waves of the wind on it all
     vec3 wave = waves(place, screen.w);

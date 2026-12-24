@@ -163,6 +163,7 @@ static void flat_texture(int32_t unit, GLint filter);
 static void upload(const LookScene *look, const GlrLayer *text);
 static void upload_block(const LookScene *look);
 static void add_wind(FrameBlock *block, const LookScene *look);
+static float contact_reach_m(const LookScene *look);
 static void add_set(FrameBlock *block, const LookScene *look);
 static Mat4 shadow_matrix(const LookScene *look, float half_m);
 static void upload_land(const LookScene *look);
@@ -664,7 +665,21 @@ static void add_wind(FrameBlock *block, const LookScene *look) {
                            gusts->first_m - vec2_dot(o, gusts->heading), 1 / LOOK_GUST_BIN_M };
     memcpy(block->over_mean, gusts->over_mean, sizeof block->over_mean);
     const float ahead_m = vec2_dot((Vec2){ look->her.x - o.x, look->her.y - o.y }, gusts->heading);
-    block->wave = (Vec4){ look->wave.at_her_m - ahead_m, 0, look->wave.lean_rad, 0 };
+    block->wave =
+        (Vec4){ look->wave.at_her_m - ahead_m, contact_reach_m(look), look->wave.lean_rad, 0 };
+}
+
+/* How far from her any of the spheres still darkens the ground: farther than that the picture does
+ * not ask them. At 20 radii one takes 1/400 of the light. */
+static float contact_reach_m(const LookScene *look) {
+    float reach_m = 0;
+    for (int32_t i = 0; i < look->sphere_count; i++) {
+        const Vec4 ball = look->spheres[i]; /* from the origin */
+        const Vec2 from_her = { ball.x + look->origin.x - look->her.x,
+                                ball.y + look->origin.y - look->her.y };
+        reach_m = fmaxf(reach_m, vec2_len(from_her) + 20 * ball.w);
+    }
+    return reach_m;
 }
 
 static void add_set(FrameBlock *block, const LookScene *look) {

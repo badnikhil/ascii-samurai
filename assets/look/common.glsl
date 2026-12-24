@@ -19,7 +19,7 @@ layout(std140) uniform Frame {
     vec4 gusts;         // the way the wind blows; bin 0 along it, from the origin; bins to a metre
     vec4 over_mean[LOOK_GUST_BINS / 4]; // the wind on lines across that way, against its mean
     vec4 lamps[LOOK_LAMPS];     // from the origin; w: how strong
-    vec4 wave;          // of the wind in the grass: how far along in the air the origin is, metres; -; lean, rad
+    vec4 wave;          // of the wind in the grass: how far along in the air the origin is, metres; how far from her any sphere darkens the ground; lean, rad
     vec4 pond;          // its middle from the origin, half its size; 0: none
     vec4 lit_rgb;       // ground and grass in the light; w: 1 day, 0 night
     vec4 shade_rgb;     // and out of it; w: 1 when the lamps are lit
@@ -124,7 +124,7 @@ float lit_at(vec3 pos, vec3 normal) {
 }
 // the sky that feet and stones hide from a place on the ground
 float contact_at(vec3 pos, vec3 normal) {
-    if (!has(CONTACT)) return 1.0;
+    if (!has(CONTACT) || distance(pos.xy, her.xy) > wave.y) return 1.0;
     float open = 1.0;
     for (int i = 0; i < counts.x; i++) {
         vec3 way = spheres[i].xyz - pos;
@@ -322,6 +322,18 @@ vec4 grain(vec2 place, float round_m) {
 // How much larger the signs of ground and water are from far away, or they would be dust. In steps: were it
 // smooth, their net would bend into circles.
 float coarse_at(float px_m) { return max(ceil(px_m / 0.0098 * 2.0) * 0.5, 1.0); }
+// Where a river runs out into the sea: up to this level it is still river. The surface falls 5 cm a metre there,
+// so this frays the border over 1 to 2 m; wild_land.glsl and sea.glsl must draw it at the same place.
+float sea_ends(vec2 xy, float water_m) {
+    vec2 place = xy + mod(origin.xy, 1024.0);
+    return origin.w + 0.02 + (water_m > 0.0 ? 0.05 + 0.15 * (grain(place, 9.0).r - 0.5) + 0.07 * (grain(place, 2.3).r - 0.5) : 0.0);
+}
+// torn patches of foam on both sides of that border; over_m: how far the surface lies above sea_ends
+float foam_at_mouth(vec2 place, float over_m) {
+    if (abs(over_m) > 0.05) return 0.0;
+    float flakes = 0.5 * grain(place + vec2(0.05, -0.08) * screen.w, 9.0).g + 0.5 * grain(place + 3.0, 3.6).r;
+    return 0.8 * smoothstep(0.05, 0.015, abs(over_m)) * smoothstep(0.50, 0.60, flakes);
+}
 // The signs that make a surface: closely strewn over it, each at a place, a size and a turn of its own, one
 // over the other. They lie still; it is the light on the surface that draws. x: ink, y: a number of the sign.
 // dir: the way they lie, turn: how far they stray from it.
