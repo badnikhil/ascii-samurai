@@ -173,12 +173,12 @@ TEST(mark_lies_on_the_stone_that_is_seen) {
     yard_teardown(&lane);
 }
 
-/* The house is solid from the edge of its veranda, and the pine leans out of its post: the mark is
- * on the doors and on the bark. Three cuts at each. */
+/* The doors from the boards of the veranda, the end of the house, and the pine, which leans out of
+ * its post: the mark is on the doors and on the bark. Three cuts at each. */
 TEST(mark_lies_on_a_face_or_is_left_out) {
     const struct {
         Vec2 from_m, looks; /* of LANE_AT_M */
-    } cases[] = { { { 0, 1.1f }, { 0, 1 } },
+    } cases[] = { { { 0, 1.1f + LANE_DECK_M }, { 0, 1 } },
                   { { 2.5f, 4.0f }, { -1, 0 } },
                   { { 4.7f, 1.4f }, { 0, -1 } },
                   { { 3.6f, 0.3f }, { 1, 0 } },
