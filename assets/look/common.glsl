@@ -23,6 +23,7 @@ layout(std140) uniform Frame {
     vec4 pond;          // its middle from the origin, half its size; 0: none
     vec4 lit_rgb;       // ground and grass in the light; w: 1 day, 0 night
     vec4 shade_rgb;     // and out of it; w: 1 when the lamps are lit
+    vec4 eyes[2];       // the middle of hers, left and right; w: 0 closed .. 1 open
     vec4 air;           // how far the wind has carried what floats in it, modulo 8 LOOK_SEED_BOX_M
 };
 uniform sampler2DArray uGlyphs;

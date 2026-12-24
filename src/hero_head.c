@@ -37,24 +37,36 @@ static const float SKULL[][5] = {
     { -0.1140f, 0.0110f,  0.0590f,  0.0440f,  0.0510f },
     { -0.1155f, 0.0010f,  0.0520f,  0.0505f,  0.0513f },
 };
-/* The mask that hides her face, over the oval of her head: plain lacquer in two plates, no
- * portrait. What stands out of it: to the side, up, by how much, half its size to the side and
- * up. */
+/* Her half mask, a menpo: from the bridge of the nose to the chin and round to the ears. It juts out
+ * further down, so that who looks from above sees its planes and not its edge.
+ * up, half breadth, front, where it is broadest */
+static const float MASK[][4] = {
+    {  0.0100f, 0.0740f, 0.0880f, -0.0060f }, { -0.0200f, 0.0750f, 0.0920f, -0.0040f },
+    { -0.0500f, 0.0720f, 0.0970f,  0.0000f }, { -0.0800f, 0.0640f, 0.1030f,  0.0080f },
+    { -0.1050f, 0.0510f, 0.1060f,  0.0200f }, { -0.1220f, 0.0400f, 0.0990f,  0.0260f },
+};
+/* degrees round her head from the front: its upper and its lower edge */
+static const float MASK_EDGES[][3] = {
+    {   0,  0.0020f, -0.1210f }, {  9, -0.0030f, -0.1200f }, { 20, -0.0170f, -0.1160f },
+    {  34, -0.0190f, -0.1060f }, { 50, -0.0110f, -0.0930f }, { 68,  0.0010f, -0.0770f },
+    {  86, -0.0050f, -0.0620f }, { 100, -0.0180f, -0.0480f },
+};
+/* What stands out of it: to the side, up, by how much, half its size to the side and up. */
 static const float MASK_RELIEF[][5] = {
-    { 0.0320f, -0.0040f, -0.0075f, 0.0200f, 0.0080f }, /* the hollows of the eyes */
-    { 0.0450f, -0.0270f,  0.0060f, 0.0150f, 0.0120f }, /* cheekbones, high */
-    { 0.0000f, -0.1000f,  0.0140f, 0.0130f, 0.0220f }, /* the chin runs out into a point */
+    { 0.0400f, -0.0340f,  0.0075f, 0.0170f, 0.0110f }, /* cheekbones, high */
+    { 0.0000f, -0.0710f, -0.0070f, 0.0270f, 0.0090f }, /* the mouth */
+    { 0.0000f, -0.1040f,  0.0090f, 0.0190f, 0.0120f }, /* the chin */
+    { 0.0330f, -0.0900f, -0.0045f, 0.0110f, 0.0170f }, /* hollow beside it */
 };
-/* the keel down its middle: up, how far out, half its breadth */
+/* the nose: up, how far out, half its breadth */
 static const float MASK_NOSE[][3] = {
-    {  0.030f, 0.0060f, 0.0040f }, {  0.004f, 0.0080f, 0.0045f }, { -0.014f, 0.0120f, 0.0052f },
-    { -0.032f, 0.0165f, 0.0064f }, { -0.040f, 0.0175f, 0.0074f }, { -0.047f, 0.0100f, 0.0110f },
-    { -0.070f, 0.0090f, 0.0130f }, { -0.115f, 0.0060f, 0.0100f },
+    {  0.002f, 0.0040f, 0.0050f }, { -0.018f, 0.0100f, 0.0065f }, { -0.036f, 0.0150f, 0.0095f },
+    { -0.046f, 0.0165f, 0.0120f }, { -0.053f, 0.0080f, 0.0130f }, { -0.062f, 0.0000f, 0.0130f },
 };
-/* The plates that hang under its chin, each half under the one above and wider: up, how far ahead
- * of the middle of the skull, half breadth. */
+/* The plates that hang under its chin, the lower one wider: up, how far ahead of the middle of the
+ * skull, half breadth. */
 static const float THROAT[][3] = {
-    { -0.1020f, 0.0720f, 0.0560f }, { -0.1290f, 0.0850f, 0.0740f }, { -0.1560f, 0.1000f, 0.0940f },
+    { -0.1090f, 0.0680f, 0.0560f }, { -0.1380f, 0.0800f, 0.0720f },
 };
 /* where the hair begins: degrees round the head from the front, up */
 static const float HAIRLINE[][2] = {
@@ -66,18 +78,18 @@ static const float HAIRLINE[][2] = {
 
 #define MASK_COLS 53
 #define MASK_ROWS 40
-#define MASK_ROUND_RAD (118 * SHAPE_RAD) /* so far round her head, over the ears */
-#define MASK_TOP_M 0.069f                /* under the hair over her brow */
-#define MASK_FOOT_M (-0.1150f)
-#define MASK_LIFT_M 0.0065f /* off the skin */
-#define MASK_ROLL_M 0.0028f /* its edge is rolled outwards */
-#define MASK_BROW_M 0.0075f
+#define MASK_ROUND_RAD (100 * SHAPE_RAD) /* so far round her head */
+#define MASK_ROLL_M 0.0032f              /* its edge is rolled outwards */
 #define THROAT_COLS 25
 #define THROAT_ROWS 5
 #define THROAT_ROUND_RAD (74 * SHAPE_RAD)
 #define THROAT_HIGH_M 0.0320f /* one plate */
 #define THROAT_FLARE_M 0.0110f
-#define MASK_JAW_M 0.0090f /* the lower plate lies on the upper one and stands off her jaw */
+#define EYE_COLS 9
+#define EYE_ROWS 5
+#define EYE_LIFT_M 0.0045f /* off the cloth over her face */
+#define EYE_SLANT 0.20f    /* its outer corner is higher */
+#define EYE_TILT 0.45f     /* it looks up a little, to where she is seen from */
 #define CORDS 4
 
 /* the hair combed back over the skull: an egg round this middle */
@@ -99,29 +111,30 @@ typedef struct { /* a strand that lies before the rest */
     float wide_m, thick_m;
     bool is_loose; /* its end swings */
 } HairLock;
-/* over the brow, parted a little to her left, then beside her cheeks; from the middle outwards */
+/* over the brow and off to both sides, clear of her eyes, then beside her cheeks; from the middle
+ * outwards */
 static const HairLock LOCKS[] = {
-    { { { 0.030f, 0.010f, 0.106f },
-        { 0.066f, 0.018f, 0.088f },
-        { 0.090f, 0.028f, 0.060f },
-        { 0.092f, 0.040f, 0.034f },
-        { 0.080f, 0.052f, 0.014f } },
+    { { { 0.0300f, 0.0100f, 0.1060f },
+        { 0.0660f, 0.0190f, 0.0890f },
+        { 0.0870f, 0.0320f, 0.0680f },
+        { 0.0850f, 0.0450f, 0.0480f },
+        { 0.0740f, 0.0560f, 0.0280f } },
       0.0125f,
       0.0050f,
       false },
-    { { { 0.030f, 0.004f, 0.107f },
-        { 0.068f, 0.000f, 0.089f },
-        { 0.093f, -0.004f, 0.062f },
-        { 0.0975f, -0.008f, 0.040f },
-        { 0.0955f, -0.010f, 0.022f } },
+    { { { 0.0300f, 0.0040f, 0.1070f },
+        { 0.0680f, 0.0000f, 0.0900f },
+        { 0.0925f, -0.0040f, 0.0680f },
+        { 0.0965f, -0.0070f, 0.0530f },
+        { 0.0955f, -0.0090f, 0.0400f } },
       0.0110f,
       0.0048f,
       false },
-    { { { 0.028f, -0.004f, 0.107f },
-        { 0.066f, -0.014f, 0.088f },
-        { 0.090f, -0.024f, 0.060f },
-        { 0.0925f, -0.036f, 0.036f },
-        { 0.082f, -0.049f, 0.016f } },
+    { { { 0.0280f, -0.0040f, 0.1070f },
+        { 0.0660f, -0.0150f, 0.0890f },
+        { 0.0870f, -0.0280f, 0.0680f },
+        { 0.0855f, -0.0420f, 0.0480f },
+        { 0.0745f, -0.0545f, 0.0270f } },
       0.0125f,
       0.0050f,
       false },
@@ -186,9 +199,10 @@ static const Vec3 BOW_LOOP_WAY = { -0.10f, 0.94f, 0.32f };
 
 static void cut_face(void);
 static Vec3 skull_at(float turn_rad, float up_m);
-static Vec2 face_place(Vec3 at, float turn_rad);
 static void cut_mask(void);
+static Vec3 mask_at(float turn_rad, float up_m);
 static float mask_relief(float left_m, float up_m);
+static void cut_eye(int32_t side);
 static void cut_throat(int32_t nth);
 static void cut_cord(int32_t nth);
 static void cut_hair(void);
@@ -213,6 +227,8 @@ void hero_head_cut(void) {
     for (int32_t i = 0; i < CORDS; i++) {
         cut_cord(i);
     }
+    cut_eye(SIDE_LEFT);
+    cut_eye(SIDE_RIGHT);
 }
 
 void hero_head_put(FormFitting *fit, const FormFrame *head, const FormFrame *loose) {
@@ -224,8 +240,8 @@ void hero_head_put(FormFitting *fit, const FormFrame *head, const FormFrame *loo
     form_put(fit, head); /* the loops and the knot of the bow */
     form_put(fit, head);
     form_put(fit, head);
-    form_put(fit, head); /* the mask, its plates and its cords */
-    for (int32_t i = 0; i < SHAPE_COUNT(THROAT) + CORDS; i++) {
+    form_put(fit, head); /* the mask, its plates and its cords, her eyes */
+    for (int32_t i = 0; i < SHAPE_COUNT(THROAT) + CORDS + SIDE_COUNT; i++) {
         form_put(fit, head);
     }
 }
@@ -243,13 +259,6 @@ static void cut_face(void) {
     form_cut(&cut, points);
 }
 
-/* Behind her ears the paper goes on sideways, or the face would be there again. */
-static Vec2 face_place(Vec3 at, float turn_rad) {
-    const float behind_m = fmaxf(fabsf(turn_rad) - PI_F / 2, 0) * 0.07f;
-    const float left_m = at.y + (turn_rad < 0 ? -behind_m : behind_m);
-    return (Vec2){ 0.5f + left_m / FACE_SQUARE_M, 0.5f - at.z / FACE_SQUARE_M };
-}
-
 /* the oval of her head, without a face on it */
 static Vec3 skull_at(float turn_rad, float up_m) {
     float m[4];
@@ -260,29 +269,34 @@ static Vec3 skull_at(float turn_rad, float up_m) {
     return (Vec3){ m[3] + reach_m * flat, m[0] * aside, up_m };
 }
 
-/* From ear to ear and from under her hair to under her chin; at the edge it is rolled outwards and
- * goes back to the skin, so that no one sees behind it. */
+/* At its edge it is rolled outwards and goes back to the skin, so that no one sees behind it. */
 static void cut_mask(void) {
     Vec3 points[MASK_COLS * MASK_ROWS];
     Vec2 places[MASK_COLS * MASK_ROWS];
     for (int32_t row = 0; row < MASK_ROWS; row++) {
         const float down = clampf(((float)row - 1) / (MASK_ROWS - 3), 0, 1);
-        const float up_m = lerpf(MASK_TOP_M, MASK_FOOT_M, down);
         for (int32_t col = 0; col < MASK_COLS; col++) {
             const float s = clampf(2 * ((float)col - 1) / (MASK_COLS - 3) - 1, -1, 1);
             const float turn_rad = MASK_ROUND_RAD * lerpf(s, s * s * s, 0.35f);
             const bool is_back =
                 row == 0 || row == MASK_ROWS - 1 || col == 0 || col == MASK_COLS - 1;
-            const Vec3 skull = skull_at(turn_rad, up_m);
+            float edge_m[2];
+            shape_measure(MASK_EDGES[0], SHAPE_COUNT(MASK_EDGES), 3, fabsf(turn_rad) / SHAPE_RAD,
+                          edge_m);
+            const float up_m = lerpf(edge_m[0], edge_m[1], down);
             const float ahead = cosf(turn_rad);
-            const float to_edge = fminf(fminf(down, 1 - down) * 2.2f, 1 - fabsf(s));
-            const float lift_m =
-                is_back ? -0.004f : MASK_LIFT_M + MASK_ROLL_M * shape_bell(to_edge, 0.05f);
-            Vec3 at =
-                vec3_add(skull, vec3_scale(vec3_norm((Vec3){ ahead, sinf(turn_rad), 0 }), lift_m));
-            at.x += is_back ? 0 : mask_relief(at.y, up_m) * shape_smooth(-0.3f, 0.2f, ahead);
+            const Vec3 out = { ahead, sinf(turn_rad), 0 };
+            const float to_edge = fminf(fminf(down, 1 - down) * 1.4f, 1 - fabsf(s));
+            Vec3 at = mask_at(turn_rad, up_m);
+            if (is_back) {
+                at = vec3_sub(at, vec3_scale(out, 0.018f));
+            } else {
+                at = vec3_add(at, vec3_scale(out, MASK_ROLL_M * shape_bell(to_edge, 0.05f)));
+                at.x += mask_relief(at.y, up_m) * shape_smooth(-0.1f, 0.4f, ahead);
+            }
             points[col + row * MASK_COLS] = at;
-            places[col + row * MASK_COLS] = face_place(at, turn_rad);
+            places[col + row * MASK_COLS] = (Vec2){ 0.5f + at.y / FACE_SQUARE_M,
+                                                    0.5f - up_m / FACE_SQUARE_M };
         }
     }
     const FormCut cut = { MASK_COLS, MASK_ROWS, false, STUFF_MASK };
@@ -290,7 +304,14 @@ static void cut_mask(void) {
     form_set_places(places);
 }
 
-/* Its brows are two ridges that rise outwards from the root of the nose: that alone is stern. */
+static Vec3 mask_at(float turn_rad, float up_m) {
+    float m[3];
+    shape_measure(MASK[0], SHAPE_COUNT(MASK), 4, up_m, m);
+    const float ahead = cosf(turn_rad);
+    const float flat = ahead > 0 ? powf(ahead, 0.80f) : ahead;
+    return (Vec3){ m[2] + (m[1] - m[2]) * flat, m[0] * sinf(turn_rad), up_m };
+}
+
 static float mask_relief(float left_m, float up_m) {
     const float aside_m = fabsf(left_m);
     float nose[2];
@@ -300,12 +321,28 @@ static float mask_relief(float left_m, float up_m) {
         const float *f = MASK_RELIEF[i];
         out_m += f[2] * shape_bell(up_m - f[1], f[4]) * shape_bell(aside_m - f[0], f[3]);
     }
-    const float seam_up_m = MASK_SEAM_UP_M + MASK_SEAM_RISE * fmaxf(aside_m - 0.014f, 0);
-    out_m += MASK_JAW_M * shape_smooth(seam_up_m + 0.002f, seam_up_m - 0.002f, up_m);
-    const float brow_up_m = 0.0100f + 0.36f * aside_m;
-    return out_m + MASK_BROW_M * shape_bell(up_m - brow_up_m, 0.0050f) *
-                       shape_smooth(0.003f, 0.012f, aside_m) *
-                       shape_smooth(0.062f, 0.046f, aside_m);
+    return out_m;
+}
+
+/* A patch on the dark cloth between hair and mask; her.glsl paints the eye on it. */
+static void cut_eye(int32_t side) {
+    Vec3 points[EYE_COLS * EYE_ROWS];
+    Vec2 places[EYE_COLS * EYE_ROWS];
+    for (int32_t i = 0; i < EYE_COLS * EYE_ROWS; i++) {
+        const float right = 2 * (float)(i % EYE_COLS) / (EYE_COLS - 1) - 1;
+        const float over = 1 - 2 * (float)(i / EYE_COLS) / (EYE_ROWS - 1);
+        const float left_m = HEAD_EYE_M.y * side_sign(side) + right * HEAD_EYE_HALF_M.x;
+        const float outer = right * side_sign(side);
+        const float up_m =
+            HEAD_EYE_M.z + over * HEAD_EYE_HALF_M.y + EYE_SLANT * outer * HEAD_EYE_HALF_M.x;
+        const Vec3 skin = skull_at(asinf(clampf(left_m / 0.0712f, -1, 1)), HEAD_EYE_M.z);
+        points[i] =
+            (Vec3){ skin.x + EYE_LIFT_M - EYE_TILT * over * HEAD_EYE_HALF_M.y, left_m, up_m };
+        places[i] = (Vec2){ 0.5f + 0.5f * outer, 0.5f - 0.5f * over };
+    }
+    const FormCut cut = { EYE_COLS, EYE_ROWS, false, STUFF_EYE };
+    form_cut(&cut, points);
+    form_set_places(places);
 }
 
 static void cut_throat(int32_t nth) {
@@ -332,7 +369,7 @@ static void cut_cord(int32_t nth) {
     enum { ROWS = 20, COLS = 6 };
     MeshRing rings[ROWS];
     Vec3 points[ROWS * COLS];
-    const float out = side_sign(nth % 2), from_up_m = nth < 2 ? 0.020f : -0.058f;
+    const float out = side_sign(nth % 2), from_up_m = nth < 2 ? -0.016f : -0.044f;
     for (int32_t row = 0; row < ROWS; row++) {
         const float t = (float)row / (ROWS - 1);
         const float turn_rad = lerpf(MASK_ROUND_RAD - 0.10f, PI_F, t);
