@@ -113,7 +113,7 @@ typedef struct LookScene {
     float eyes_open; /* 0..1: she blinks now and then */
     bool has_her;
     LookLight light;
-    SolidMesh hero, things;
+    SolidMesh hero, folk, things; /* folk: the bandits, drawn as she is */
     LookBamboo bamboo;
     HeroShown shown;
     LookSet set; /* mesh: owned. Built once, when `dressed_by` changes */

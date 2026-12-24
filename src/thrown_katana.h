@@ -8,7 +8,12 @@
 #include "skeleton.h"
 #include "vec.h"
 
-typedef enum { KATANA_NOWHERE, KATANA_FLIES, KATANA_HELD } KatanaState;
+typedef enum {
+    KATANA_NOWHERE,
+    KATANA_FLIES,
+    KATANA_HELD,   /* by whatever holds it */
+    KATANA_GRIPPED /* by its hilt, in her right hand */
+} KatanaState;
 
 typedef struct { /* axes.fwd from the guard to the tip, axes.up out of the edge */
     Vec3 guard;

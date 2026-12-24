@@ -180,6 +180,15 @@ static HandPose hand_pose(const HeroFigure *her, const BodyPose *pose, int32_t s
         side == SIDE_LEFT ? clampf(hero_sword_channel_at(sword, SWORD_LEFT_MOUTH, alpha), 0, 1) : 0;
     const Vec3 to_tip = hero_sheath_at(sword, alpha).to_tip;
     HandLaid laid = { .weight = 0 };
+    if (side == SIDE_RIGHT && her->thrown && her->thrown->state == KATANA_GRIPPED) {
+        const Vec3 hilt = katana_at(her->thrown, alpha).axes.fwd;
+        return (HandPose){ .elbow = pose->joint[JOINT_ELBOW + side],
+                           .wrist = wrist,
+                           .tip = tip,
+                           .chest = &pose->axes[TURNS_WITH_CHEST],
+                           .grip = { fist, hilt, 1 },
+                           .laid = laid };
+    }
     if (her->sit && her->sit->sits) {
         const SitHand hand = hero_sit_hand_at(her->sit, side, alpha);
         laid = (HandLaid){ hand.axes, 1, hand.two, hand.nips };

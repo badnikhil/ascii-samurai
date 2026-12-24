@@ -67,10 +67,10 @@ static const float RIDGE[][2] = {
 /* clang-format on */
 
 /* where a sleeve goes on in the robe: its middle, how far up, down and round her it reaches */
-#define ARMHOLE_UP_M 0.405f
-#define ARMHOLE_ABOVE_M 0.080f
-#define ARMHOLE_BELOW_M 0.095f
-#define ARMHOLE_WIDE_RAD (42 * SHAPE_RAD)
+#define ARMHOLE_UP_M 0.390f
+#define ARMHOLE_ABOVE_M 0.097f
+#define ARMHOLE_BELOW_M 0.085f
+#define ARMHOLE_WIDE_RAD (50 * SHAPE_RAD)
 #define ARMHOLE_UNDER_M (-0.0012f)
 
 #define COLLAR_NAPE_UP_M 0.528f /* the collar behind her neck */

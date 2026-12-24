@@ -27,6 +27,8 @@ float ridge(float at) { return pow(0.5 + 0.5 * sin(at), 3.0); }
 float fold_m() {
     float round_ = vPlace.x * TURN, down = vPlace.y;
     if (vStuff == SASH) return 0.0030 * ridge(down * TURN * 3.0 + 0.5 * sin(round_));
+    if (is_bandit_cloth(vStuff) && vWeave.z > 0.40) // pulled from the shoulder and round the elbow, gathered at the belt
+        return 0.0085 * ridge(round_ * 3.0 + 9.0 * vWeave.y + 1.4 * sin(7.0 * vWeave.y + float(vPart))) + 0.0040 * ridge(round_ * 7.0 - 5.0 * vWeave.y + 2.0 * sin(round_ + 11.0 * vWeave.y));
     return 0.0;
 }
 // the way the surface faces with something so high upon it (Mikkelsen, Bump mapping unparametrized surfaces)

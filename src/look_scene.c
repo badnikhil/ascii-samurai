@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "bandit_mesh.h"
 #include "grass_trail.h"
 #include "hash.h"
 #include "hero_hat.h"
@@ -49,6 +50,7 @@ typedef struct { /* the sides of the picture, to ask what is in it */
 } Sight;
 
 static void collect_her(LookScene *look, const LookFrom *from);
+static void collect_folk(LookScene *look, const LookFrom *from);
 static float eyes_open_at(float time_s);
 static void collect_set(LookScene *look, const LookFrom *from);
 static void collect_village(LookScene *look, const Village *village);
@@ -88,6 +90,7 @@ bool look_scene_init(LookScene *look) {
         !look_clippings_init(&look->clippings) || !look_bamboo_init(&look->bamboo) ||
         !mesh_init(&look->hero, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
         !hero_shown_init(&look->shown, HERO_VERTICES) ||
+        !mesh_init(&look->folk, BANDIT_VERTICES, BANDIT_INDICES, 1) ||
         !mesh_init(&look->things, THING_VERTICES, THING_INDICES, THING_LETTERS) ||
         !mesh_init(&look->set.mesh, THING_VERTICES, THING_INDICES, THING_LETTERS)) {
         fprintf(stderr, "look: out of memory\n");
@@ -111,6 +114,7 @@ void look_scene_shutdown(LookScene *look) {
     look_clippings_shutdown(&look->clippings);
     look_bamboo_shutdown(&look->bamboo);
     mesh_shutdown(&look->hero);
+    mesh_shutdown(&look->folk);
     hero_shown_shutdown(&look->shown);
     mesh_shutdown(&look->things);
     mesh_shutdown(&look->set.mesh);
@@ -130,9 +134,11 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->time_s = (float)fmod(picture_time_s(from), TIME_AGAIN_S);
     look->sphere_count = 0;
     mesh_clear(&look->hero);
+    mesh_clear(&look->folk);
     mesh_clear(&look->things);
     collect_set(look, from);
     collect_her(look, from);
+    collect_folk(look, from);
     collect_village(look, &sim->village);
     collect_lamps(look, sim);
     collect_things(look, from);
@@ -207,6 +213,15 @@ static void collect_her(LookScene *look, const LookFrom *from) {
         look->hat_up = hat.axes.up;
     }
     look->eyes_open = sim->sit.sits ? sim->sit.eyes_open : eyes_open_at(look->time_s);
+}
+
+static void collect_folk(LookScene *look, const LookFrom *from) {
+    const Bandits *bandits = &from->sim->bandits;
+    for (int32_t i = 0; i < bandits->count; i++) {
+        const Bandit *bandit = &bandits->all[i];
+        bandit_mesh_add(&look->folk, bandit, look->origin, from->alpha);
+        add_sphere(look, skeleton_joint_at(&bandit->body, JOINT_PELVIS, from->alpha), 0.24f);
+    }
 }
 
 /* One blink in every BLINK_EVERY_S, at a moment of its own: they close fast and open slowly. */

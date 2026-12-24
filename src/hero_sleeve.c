@@ -178,6 +178,10 @@ void hero_sleeve_put(FormFitting *fit, const Drape *drape, int32_t side) {
     form_put_points(fit, points);
 }
 
+float hero_sleeve_slid(Vec3 elbow, Vec3 wrist) {
+    return shape_smooth(0.35f, 0.90f, vec3_norm(vec3_sub(wrist, elbow)).z);
+}
+
 static void lay_arm(const Drape *drape, int32_t side, SleeveArm *arm) {
     const Vec3 *joint = drape->pose->joint;
     const BodyAxes *chest = &drape->pose->axes[TURNS_WITH_CHEST];
@@ -185,7 +189,7 @@ static void lay_arm(const Drape *drape, int32_t side, SleeveArm *arm) {
     const Vec3 wrist = drape->wrist[side];
     const Vec3 upper = vec3_norm(vec3_sub(elbow, shoulder)), fore = vec3_norm(vec3_sub(wrist, elbow));
     const float straight = vec3_dot(upper, fore);
-    arm->gathered = shape_smooth(0.35f, 0.90f, fore.z);
+    arm->gathered = hero_sleeve_slid(elbow, wrist);
     arm->bent = shape_smooth(0.9f, -0.2f, straight);
     arm->long_m = (1 - SEAM_ON_ARM) * UPPER_ARM_M + CUFF_ON_ARM * FOREARM_M;
     arm->elbow = (1 - SEAM_ON_ARM) * UPPER_ARM_M / arm->long_m;

@@ -93,7 +93,7 @@ void main() {
         vec2 by = vec2(i < 2 ? 1 - 2 * i : 0, i < 2 ? 0 : 5 - 2 * i);
         vec4 there = form_at(px + by * 1.0);
         if (!is_mine(there) && there.w > NOBODY) line = max(line, smoothstep(0.002, 0.008, form.z - there.z));
-        else if (is_silk(vStuff)) line = max(line, smoothstep(0.015, 0.045, form.z - there.z)); // her sleeve before her breast is the same cloth
+        else if (is_silk(vStuff)) line = max(line, 0.6 * smoothstep(0.020, 0.060, form.z - there.z)); // her sleeve before her breast is the same cloth
     }
     if (has(OUTLINE)) seen *= 1.0 - 0.85 * line;
     // the thin edge of light on the side of the moon or the lamp: up and to the left
