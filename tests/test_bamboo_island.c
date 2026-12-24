@@ -70,7 +70,7 @@ TEST_F(Island, culms_and_tall_shoots_stop_her) {
         ++*of_its_kind;
         CHECK_NEAR(nearest_on_a_walk_m(sim, culm), culm->radius_m + HERO_RADIUS_M, 0.02);
         const Shape shape = colliders_get(&sim->colliders, culm->collider)->shape;
-        CHECK(shape.z1 > culm->ground_m + (bamboo_is_shoot(culm) ? 0.5f : 8.0f));
+        CHECK(shape.z1 > culm->ground_m + 0.55f * culm->height_m); /* into its leaves */
     }
     CHECK_INT(culms, KNOCKS_ON);
     CHECK_INT(shoots, KNOCKS_ON);

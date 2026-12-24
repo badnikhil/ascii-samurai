@@ -6,6 +6,7 @@
 
 typedef Studio Grove;
 static bool grove_setup(Studio *fixture);
+static void stand_at(Studio *studio, Vec2 at_m);
 FIXTURE(Grove, grove_setup, studio_teardown)
 
 static void without_bamboo(LookScene *look) {
@@ -64,6 +65,7 @@ TEST_F(Grove, no_bamboo_right_before_the_lens) {
 }
 
 TEST_F(Grove, bamboo_has_leaves) {
+    stand_at(fixture, (Vec2){ 438, 450 }); /* where the crowns hang low into the picture */
     REQUIRE(take(fixture, (Change){ 0 }, whole));
     REQUIRE(take(fixture, (Change){ .edit = without_leaves }, other));
     CHECK(pixels_apart(whole, other) > FB_W * FB_H / 9); /* twigs alone: a seventeenth */
@@ -90,5 +92,17 @@ TEST_F(Grove, front_of_a_gust_does_not_whip_the_bamboo) {
 }
 
 static bool grove_setup(Studio *fixture) {
-    return studio_setup(fixture, "bamboo");
+    if (!studio_setup(fixture, "bamboo")) {
+        return false;
+    }
+    stand_at(fixture, (Vec2){ 445.5f, 421.0f }); /* deep in the grove */
+    return true;
+}
+
+static void stand_at(Studio *studio, Vec2 at_m) {
+    const Input still = input_neutral();
+    sim_place_hero(&studio->scene.sim, at_m);
+    for (int32_t i = 0; i < 2 * SIM_HZ; i++) {
+        scene_step(&studio->scene, &still);
+    }
 }
