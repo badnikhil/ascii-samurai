@@ -254,6 +254,36 @@ TEST_F(Yard, hard_blow_holds_the_breath_and_lets_go) {
     CHECK_NEAR(blow_pace(blow), 1, 0);
 }
 
+/* 50 to 60 J from where one stands to cut, 1 J where only the point brushes the stone */
+TEST(plain_cut_at_the_lantern_holds_the_breath_and_a_graze_does_not) {
+    const struct {
+        float from_m; /* of the lantern's middle */
+        bool holds;
+    } cases[] = { { 0.9f, true }, { 1.1f, true }, { 1.3f, true }, { 1.6f, false } };
+    for (int32_t i = 0; i < 4; i++) {
+        static Scene lane;
+        const SceneConfig config = { .def = scene_find("lane"),
+                                     .sim = { .seed = 7 },
+                                     .view = VIEW_WORLD,
+                                     .cells_per_metre = 16 };
+        REQUIRE(scene_init(&lane, &config));
+        const Vec2 at = LANE_AT_M;
+        sim_place_hero(&lane.sim, (Vec2){ at.x + LANE_LANTERN_M.x - cases[i].from_m,
+                                          at.y + LANE_LANTERN_M.y });
+        bool touched = false, held = false;
+        for (int32_t k = 0; k < SETTLE_STEPS + DRAW_CUT_STEPS; k++) {
+            Input in = input_neutral();
+            in.pressed[ACT_ATTACK] = in.held[ACT_ATTACK] = k == SETTLE_STEPS;
+            scene_step(&lane, &in);
+            touched = touched || lane.sim.sword.steps_since_strike == 0;
+            held = held || lane.blow.breath_steps > 0;
+        }
+        CHECK(touched);
+        CHECK_INT(held, cases[i].holds);
+        scene_shutdown(&lane);
+    }
+}
+
 TEST_F(Yard, breath_is_held_once_in_a_second_and_a_half) {
     Blow *blow = &fixture->scene.blow;
     HeroSword *sword = &fixture->scene.sim.sword;

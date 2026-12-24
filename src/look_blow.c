@@ -44,7 +44,8 @@
 #define SPARK_SLOWEST_MPS 1.5f
 #define SPARK_FASTEST_MPS 4.5f /* taste, as is how many there are; their way is a throw */
 #define SPARK_SALT 0x5baau
-#define BREATH_FROM_J 10.0f /* a culm of bamboo and more; a twig is not worth it */
+/* a culm of bamboo and more; a cut that lands gives 40 to 110 J, a graze or a twig less than 10 */
+#define BREATH_FROM_J 10.0f
 #define BREATH_AGAIN_STEPS 90
 #define DIM_MOST 0.65f
 #define DIM_FALLS_S 0.30f
