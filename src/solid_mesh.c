@@ -5,8 +5,7 @@
 
 #include "hash.h"
 
-#define SCALE_HELD_STEPS 0.75f /* half a step would be the border */
-#define KEPT_WITHIN 1.35f      /* the number of letters may be off by this ratio */
+#define KEPT_WITHIN 1.35f /* the number of letters may be off by this ratio */
 
 static Vec3 net_point(const MeshNet *net, int32_t col, int32_t row);
 static Vec3 normal_at(const MeshNet *net, int32_t col, int32_t row);
@@ -17,9 +16,7 @@ static float row_at(const float *share, int32_t rows, float v);
 static int32_t clamp_row(const MeshNet *net, int32_t row);
 
 bool mesh_init(SolidMesh *mesh, int32_t vertices, int32_t indices, int32_t letters) {
-    *mesh = (SolidMesh){
-        .vertex_max = vertices, .index_max = indices, .letter_max = letters, .letter_scale = 1
-    };
+    *mesh = (SolidMesh){ .vertex_max = vertices, .index_max = indices, .letter_max = letters };
     mesh->vertices = malloc((size_t)vertices * sizeof *mesh->vertices);
     mesh->indices = malloc((size_t)indices * sizeof *mesh->indices);
     mesh->letters = malloc((size_t)letters * sizeof *mesh->letters);
@@ -56,7 +53,10 @@ void mesh_add_net(SolidMesh *mesh, const MeshNet *net) {
             const Vec2 place = { (float)col / (float)(cols - 1),
                                  (float)row / (float)(net->rows - 1) };
             mesh->vertices[mesh->vertex_count++] = (MeshVertex){
-                net_point(net, col, row), normal_at(net, col, row), place, net->stuff, { 0 }
+                .pos = net_point(net, col, row),
+                .normal = normal_at(net, col, row),
+                .place = place,
+                .stuff = net->stuff,
             };
         }
     }
@@ -76,15 +76,7 @@ void mesh_add_net(SolidMesh *mesh, const MeshNet *net) {
 
 /* Every other row starts half a letter further on, like bricks: columns of letters would read as
  * stripes. */
-void mesh_scale_letters(SolidMesh *mesh, float wanted) {
-    const float off = log2f(wanted / mesh->letter_scale) * 2; /* in steps */
-    if (fabsf(off) > SCALE_HELD_STEPS) {
-        mesh->letter_scale = exp2f(roundf(log2f(wanted) * 2) / 2);
-    }
-}
-
 void mesh_add_letters(SolidMesh *mesh, const MeshNet *net, Vec2 cell_m) {
-    cell_m = vec2_scale(cell_m, mesh->letter_scale);
     float share[MESH_RINGS_MAX];
     const Vec2 size_m = { measure_across(net), measure_down(net, share) };
     const LetterCount count =
