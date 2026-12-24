@@ -34,8 +34,11 @@
 /* strewn.glsl: pictures of signs, two for each kind of ground */
 #define STREWN_TEXELS 1024
 #define STREWN_CELLS 64 /* each of the size of one sign */
-#define STREWN_LAYERS (2 * GROUND_MATERIALS)
+#define COMBED_LAYER 18 /* the current of rivers, behind those of the signs */
+#define STREWN_LAYERS (COMBED_LAYER + 1)
 #define FIRST_UNIT 24 /* the flat views keep theirs, below */
+
+typedef char each_ground_has_two_layers[COMBED_LAYER == 2 * GROUND_MATERIALS ? 1 : -1];
 
 /* numbers of the headers that the shaders use too, by the same names */
 #define SHARED(name) "#define " #name " " GLSL_INT(name) "\n"
@@ -45,7 +48,8 @@
     SHARED(LOOK_SEED_BOX_M) SHARED(LOOK_LEAN_MAX_RAD) SHARED(ORBIT_NEAR_M)                         \
     SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(MASK_SEAM_UP_M) SHARED(MASK_SEAM_RISE)  \
     SHARED(LOOK_DEEP_M) SHARED(LOOK_FAST_MPS) SHARED(GRAIN_TEXELS)   \
-    SHARED(STREWN_TEXELS) SHARED(STREWN_CELLS) "#define STREWN_TALL 1.375\n"
+    SHARED(STREWN_TEXELS) SHARED(STREWN_CELLS) SHARED(COMBED_LAYER)   \
+    "#define STREWN_TALL 1.375\n#define COMBED_M 8.0\n"
 /* clang-format on */
 
 enum {

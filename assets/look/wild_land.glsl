@@ -208,14 +208,23 @@ vec3 washed_up(vec2 xy, vec2 place, float px_m, int kind, vec3 seen, vec3 light)
     return mix(seen, vec3(0.62, 0.55, 0.47) * light, shell.x);
 }
 
-// the current as an ink brush draws it: noise drawn out along the way of the water, which goes with it
-float threads(vec2 place, vec2 way, float speed) {
-    float sum = 0.0;
+// The current as an ink brush draws it: combed noise (strewn.glsl), which goes with the water. It is combed one
+// way only, so it is laid down turned in WAYS ways, and the two next to that of the water are mixed.
+float combed(vec2 at, vec2 way, float lod) {
+    const float WAYS = 16.0;
+    float turn = fract(atan(way.y, way.x) / 3.14159265) * WAYS, part = fract(turn), sum = 0.0;
+    for (int k = 0; k < 2; k++) {
+        float a = mod(floor(turn) + float(k), WAYS) * 3.14159265 / WAYS;
+        vec2 along = vec2(cos(a), sin(a)), uv = vec2(dot(at, along), dot(at, vec2(-along.y, along.x))) / COMBED_M;
+        sum += (textureLod(uStrewn, vec3(uv, float(COMBED_LAYER)), lod).r - 0.5) * (k == 0 ? 1.0 - part : part);
+    }
+    return 0.5 + sum / length(vec2(1.0 - part, part)); // a mixture is flatter than each of the two
+}
+float threads(vec2 place, vec2 way, float speed, float px_m) {
+    float sum = 0.0, lod = max(log2(px_m / COMBED_M * float(STREWN_TEXELS)), 0.0);
     for (int k = 0; k < 2; k++) { // two pictures in turn, each carried along for a while and then set back
-        float phase = fract(screen.w / 2.4 + 0.5 * float(k)), one = 0.0;
-        vec2 at = place - way * speed * 2.4 * (phase - 0.5) + float(k) * 5.3;
-        for (int i = -7; i <= 7; i++) one += grain(at + way * float(i) * 0.12, 8.0).g; // no longer steps than its grains
-        sum += one / 15.0 * (1.0 - abs(2.0 * phase - 1.0));
+        float phase = fract(screen.w / 2.4 + 0.5 * float(k));
+        sum += combed(place - way * speed * 2.4 * (phase - 0.5) + float(k) * 5.3, way, lod) * (1.0 - abs(2.0 * phase - 1.0));
     }
     return sum;
 }
@@ -301,7 +310,7 @@ vec3 water_over(vec4 water, vec2 bed_place, vec3 bed, float px_m, vec3 way_in) {
         tail = max(tail, smoothstep(-0.20, 0.15, edges) * (1.0 - 0.13 * float(i)));
     }
     tail *= smoothstep(0.05, 0.3, speed);
-    float drawn = threads(place, way, speed);
+    float drawn = threads(place, way, speed, px_m);
     float calm = grain(place - way * speed * 0.0, 33.0).r;
     float bright = smoothstep(0.525, 0.590, drawn + 0.05 * (calm - 0.5) + 0.035 * tail), foam = smoothstep(0.50, 0.56, drawn + 0.05 * (collar - 0.6));
     float edge = 0.7 * smoothstep(0.045, 0.01, deep) * smoothstep(0.52, 0.66, grain(place - way * screen.w * 0.2, 3.0).r + 0.12);
@@ -356,7 +365,7 @@ void main() {
         seen = washed_up(xy, place, px_m, kind, seen, stage_with(not_shaded, vPos, up) * mix(MOON_GAIN, 1.0, lit_rgb.w));
         if (water.w > 0.05) { // a brook: threads of water between the stones
             vec3 light_here = stage_with(not_shaded, vPos, up) * mix(MOON_GAIN, 1.0, lit_rgb.w);
-            float drawn = threads(place, water.yz / max(length(water.yz), 0.05), length(water.yz));
+            float drawn = threads(place, water.yz / max(length(water.yz), 0.05), length(water.yz), px_m);
             float in_it = smoothstep(0.16, 0.42, water.w + 0.25 * (grain(place, 5.0).r - 0.5));
             vec2 mark = signs_on(place, px_m, vec2(0.085, 0.068), water.yz / max(length(water.yz), 0.05), 0.3, 0.95, 33u, ivec4(94, 29, 13, 94));
             seen = mix(seen, (vec3(0.02, 0.05, 0.065) + vec3(0.22, 0.32, 0.38) * smoothstep(0.50, 0.58, drawn)) * light_here * mark.x, in_it);

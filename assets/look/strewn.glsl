@@ -1,5 +1,5 @@
 // The signs of the ground, strewn once at the start into pictures that repeat without a seam: two for each
-// kind of ground. The ground then looks them up. r: ink as the font has it, g: a number of the sign.
+// kind of ground, and one of noise for running water. The ground then looks them up. r: ink as the font has it, g: a number of the sign.
 #ifdef VERTEX
 out vec2 vCell;
 void main() {
@@ -20,7 +20,17 @@ const ivec4 STREWN[9] = ivec4[](
     ivec4(12, 8, 94, 9), ivec4(15, 60, 8, 13), ivec4(94, 63, 8, 13), ivec4(12, 14, 94, 26));
 const float SHARE[2] = float[](0.60, 0.34); // of the cells that have one
 const int SAND = 1, WET_SAND = 2, ROCK = 3; // as in ground_material.h
+// noise drawn out along x, as an ink brush draws a current; it repeats after COMBED_M
+float combed() {
+    float sum = 0.0;
+    for (int i = -7; i <= 7; i++) sum += textureLod(uGrain, vCell / float(STREWN_CELLS) + vec2(float(i) * 0.12 / COMBED_M, 0.0), 0.0).g; // no longer steps than its grains
+    return sum / 15.0;
+}
 void main() {
+    if (uLayer == COMBED_LAYER) {
+        outColour = vec4(combed(), 0.0, 0.0, 1.0);
+        return;
+    }
     int kind = uLayer / 2, lot = uLayer % 2;
     ivec4 set = lot == 0 ? CLOSE[kind] : STREWN[kind];
     // along x lies the way of the signs; how far they stray from it
