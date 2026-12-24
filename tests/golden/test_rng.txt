@@ -25,3 +25,6 @@ atmosphere_draw_2 86cfbe07
 rain_seed a009245a
 rain_draw_1 55481a9d
 rain_draw_2 9569a390
+puddles_seed cba92806
+puddles_draw_1 a6e7ab9d
+puddles_draw_2 211068b7

@@ -14,6 +14,7 @@
 #include "look_tricks.h"
 #include "mat4.h"
 #include "orbit.h"
+#include "puddles.h"
 #include "rain.h"
 #include "rgbf.h"
 #include "skeleton.h"
@@ -63,6 +64,11 @@ typedef struct {
     uint8_t lying_share[256]; /* of LookTuft.lying, by Grass.lying */
 } LookGrass;
 
+#define LOOK_WATER_MM 20    /* deeper puddles look the same */
+typedef struct {            /* the water on one awake cell, as the shader reads it */
+    uint8_t wetness, depth; /* 255: as wet as ground gets; LOOK_WATER_MM */
+} LookWet;
+
 typedef struct { /* a square of ground with blades on it, in sight */
     float x, y;  /* its south-west corner, whole metres in the world */
 } LookTile;
@@ -106,9 +112,12 @@ typedef struct LookScene {
     VillageLook village; /* owned */
     const Terrain *terrain;
     LookLand land;   /* owned */
-    bool has_mirror; /* fresh water near her: its level, metres in the world */
-    float mirror_m;
+    bool has_fresh; /* fresh water near her: its level, metres in the world */
+    float fresh_m;
     LookGrass grass;
+    LookWet *wet;   /* owned: the cells of grass.awake */
+    float mirror_m; /* the height of the still water that shows what stands round it */
+    bool has_mirror, is_wet, has_puddles; /* a pond, a lake or puddles; anything; puddles */
     LookClippings clippings;
     LookTile *tiles; /* owned */
     int32_t tile_count;
@@ -119,9 +128,10 @@ typedef struct LookScene {
     Vec2 wind_mean_mps;
     LookGusts gusts;
     LookWave wave;
-    Vec2 air_m;          /* how far the wind has blown, modulo 8 LOOK_SEED_BOX_M */
-    float time_s;        /* of the sim, for waves and seeds */
-    const Rain *rain;    /* the sim's; its places count from the world's corner */
+    Vec2 air_m;       /* how far the wind has blown, modulo 8 LOOK_SEED_BOX_M */
+    float time_s;     /* of the sim, for waves and seeds */
+    const Rain *rain; /* the sim's; its places count from the world's corner */
+    const Puddles *puddles;
     float back_s;        /* so long before the end of the step is the moment of the picture */
     uint32_t tricks_off; /* LOOK_ bits */
 } LookScene;

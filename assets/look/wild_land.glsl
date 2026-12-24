@@ -4,11 +4,12 @@ out vec3 vPos;
 out vec4 vGround; // the parts of Slow: what changes over metres is worked out at the corners
 out vec3 vSlow;
 out vec4 vForm; // the slope east and north, over a metre and over three; the ground is made of posts a metre apart
+out float vUnder;  // so far under the finer ring
 out float vHollow; // how much lower it lies than what is round it
 out float vShade;  // what tall grass leaves of the light there, for the light picture
 void main() {
     bool hole;
-    vPos = land_point(hole);
+    vPos = land_point(hole, vUnder);
     Slow slow = slow_of(vPos.xy);
     vGround = slow.ground;
     vSlow = vec3(slow.crest, slow.clumps, slow.drift);
@@ -28,7 +29,7 @@ in vec3 vPos;
 in vec4 vGround;
 in vec3 vSlow;
 in vec4 vForm;
-in float vHollow, vShade;
+in float vUnder, vHollow, vShade;
 #ifdef GL_ARB_conservative_depth
 layout(depth_greater) out float gl_FragDepth; // so that the card still leaves out what is hidden
 #endif
@@ -378,6 +379,7 @@ void main() {
     vec2 xy = vPos.xy, place = to_world(xy);
     vec3 way_in = vPos - eye.xyz;
     float far = length(way_in), px_m = far / screen.z;
+    if (vUnder > 0.0 && flood.y > 0.0 && puddle_at(xy - way_in.xy * (vUnder / -way_in.z)) > 0.0) discard; // seen through a puddle of the ring above
     vec4 water = water_at(xy);
     float z = height_at(xy);
     // The pond is level, whatever its bed is like; and the rings of the land dip a little where they meet.
@@ -406,10 +408,13 @@ void main() {
     }
     int kind = kind_at(xy, place, water, z);
     vec3 up = vec3(0.0, 0.0, 1.0), form = normalize(vec3(-vForm.xy, 1.0));
+    vec2 rained = is_wet || kind == SAND || kind == WET_SAND ? vec2(0.0, -1.0) : rain_on(xy);
+    if (rained.y > 0.0) discard; // a hole for pond.glsl
     bool is_still = is_wet && length(water.yz) < STILL_MPS;
     bool is_deep = is_wet && water.x > (is_still ? 0.40 : 0.75); // the bed is not seen
     float not_shaded = is_still && is_deep ? 1.0 : is_wet ? lit_at(vec3(top, vPos.z + water.x), up) : lit_at(vPos, form); // the shadow maps are asked once
     float wet = max(smoothstep(-0.14, -0.02, water.x), kind == WET_SAND ? mix(0.35, 0.85, smoothstep(0.34, 0.06, z - origin.w)) : 0.0);
+    wet = max(wet, rained.x);
     vec4 low = vec4(0.0); // the low layer of the meadow, up to its edge
     if (!is_wet && kind != ROCK && kind != SAND && kind != WET_SAND) low = low_grass(vPos, Slow(vGround, vSlow.x, vSlow.y, vSlow.z), stage_with(not_shaded, vPos, form), vec3(0.0));
     vec4 large = vec4(-1.0), small = vec4(-1.0); // stones of the bank

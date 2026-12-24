@@ -2,14 +2,16 @@
 #ifdef VERTEX
 uniform int uPass;
 out vec3 vPos;
+out float vUnder; // so far under the finer ring
 void main() {
     bool hole;
-    vPos = land_point(hole);
+    vPos = land_point(hole, vUnder);
     gl_Position = (uPass == 0 ? to_screen : to_shadow[uPass - 1]) * vec4(vPos, 1.0);
     if (hole) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }
 #else
 in vec3 vPos;
+in float vUnder;
 uniform int uPass;
 out vec4 outColour;
 
@@ -34,6 +36,23 @@ vec3 ground_albedo(vec2 xy, float height, vec3 normal, vec2 aside, out float gra
 
 void main() {
     if (uPass != 0) { outColour = vec4(1.0); return; }
+    if (vUnder > 0.0 && flood.y > 0.0) { // seen through a puddle of the ring above, where the water belongs
+        vec3 up_ = eye.xyz - vPos;
+        if (puddle_at(vPos.xy + up_.xy * (vUnder / up_.z)) > 0.0) discard;
+    }
+    vec2 water = rain_on(vPos.xy), along = vPos.xy + mod(origin.xy, 1024.0);
+    float puddle = water.y, px_m = length(vPos - eye.xyz) / screen.z;
+    float in_m = puddle / max(length(vec2(dFdx(puddle), dFdy(puddle))), 1e-5) * px_m; // so far from the edge
+    // the rim catches the light in some places and is lost in others
+    float caught = smoothstep(0.40, 0.85, 0.5 + 0.3 * sin(dot(along, vec2(3.1, 1.7)) + 1.3 * sin(along.y * 2.3)) + 0.2 * sin(dot(along, vec2(-2.3, 4.9))));
+    if (puddle > 0.0) { // a hole too, for pond.glsl
+        float rim = caught * (1.0 - smoothstep(0.0, 0.06, in_m));
+        if (rim < 0.02) discard;
+        vec3 light = mix(vec3(0.05, 0.08, 0.13), vec3(0.17, 0.21, 0.25), lit_rgb.w) + lamps_mirrored(vPos, 0.6) * 0.5;
+        outColour = vec4(puddle_body() + light * rim, 1.0);
+        return;
+    }
+    float band = water.x * 0.75 * smoothstep(-0.30, 0.0, in_m) * (1.0 - 0.4 * caught); // soaked: darkest where the water begins
     // The rows run across the picture and lie on the land: the camera never turns, so they stand still
     // under her feet and are upright letters all the same.
     vec2 across = right.xy, ahead = normalize(fwd.xy);
@@ -60,8 +79,8 @@ void main() {
     vec2 in_letter = vec2(at.x, (1.0 - at.y - 0.14) / 0.72); // black between the rows
     float ink = ink_at(glyph, clamp(in_letter, 0.0, 1.0)) * step(abs(in_letter.y - 0.5), 0.5);
     ink *= 1.0 - step(0.35, grassy); // the grass stands on black
-    float shore = pond_at(vPos.xy);
-    if (shore < 1.0) discard; // pond.glsl
+    if (pond_at(vPos.xy) < 1.0) discard; // pond.glsl
+    vec3 gleam = water.x == 0.0 ? vec3(0.0) : water.x * lamps_mirrored(pos, 0.0); // wet earth is dark, and shines towards a lamp
     if (counts.w != 0) { // trodden earth, browner and lighter than the water: crumbs, moss in drifts, fallen needles
         uint kind_ = seed ^ 23u;
         float moss = smoothstep(0.52, 0.80, patch_ + 0.35 * (unit(seed) - 0.5)), open = 0.0;
@@ -81,9 +100,12 @@ void main() {
         vec3 soil = mix(vec3(0.0105, 0.0070, 0.0046), vec3(0.0055, 0.0090, 0.0044), smoothstep(0.50, 0.80, drift)) * mix(0.40, 1.0, smoothstep(0.1, 0.9, open)); // under the grass it goes on, darker
         float by_day = mix(0.55, 1.0, shade_rgb.w);
         vec3 fall = stage * by_day + 0.16, fall_here = stage_of(vPos, normal) * mix(0.25, 1.0, stand_shade(vPos.xy, 0.0)) * by_day + 0.16;
-        outColour = vec4(BLACK + soil * fall_here + what * mark * (0.45 + 0.55 * unit(hash_u(kind))) * fall, 1.0);
+        float dark = mix(1.0, 0.55, water.x) * (1.0 - band);
+        outColour = vec4(BLACK + (soil * fall_here + what * mark * (0.45 + 0.55 * unit(hash_u(kind))) * fall) * dark + gleam * (0.02 + 0.5 * mark), 1.0);
         return;
     }
+    colour *= mix(1.0, 0.55, water.x) * (1.0 - band);
+    colour += gleam * 1.8 / max(stage * mix(0.75, 1.35, level) + 0.14, 0.05);
     outColour = vec4(BLACK + colour * (stage * mix(0.75, 1.35, level) + 0.14) * ink * mix(GROUND_BY_DAY, 1.0, shade_rgb.w), 1.0);
 }
 #endif

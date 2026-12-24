@@ -377,7 +377,14 @@ keep them off what is below (`rain_add_cover`; so far the house and the pine of 
 things), and the eaves drip. Drops over a millimetre burst where they land. `rain_rate_at` says how hard it rains on a
 spot, `landings` which drops came down last. The 3D view shows a sample of its own (`assets/look/rain.glsl`): far more
 and finer drops, made on the graphics card from the rate, the slant and the map of what they fall on. In frost (below
-0.5 C) no drops fall, not even with `--rain` or the key R; snow is not drawn, and rain leaves nothing wet.
+0.5 C) no drops fall, not even with `--rain` or the key R; snow is not drawn.
+
+`src/puddles.c` keeps the water on the ground, one number for each cell of 25 cm. Rain wets the ground, what is more
+runs to where the ground is lower and stands there, soaks in by the kind of soil (sand takes all of it, trodden earth
+little) and dries by air and sun over hours of the calendar; far from her a place is caught up when she comes back.
+`puddles_wetness_at` and `puddles_depth_mm` answer for a spot. So far only the 3D view shows it: wet earth and stone
+are darker and shine towards a lamp, puddles mirror the house, the lamps and the sky, take rings, and splash under her
+feet; grass hides the water below it.
 
     ./game --scene lane --view world --start 200:19.2 --rain 4     # steady rain at dusk; 1 is light, 20 a downpour
     ./game --scene meadow --view world --debug                     # R: more rain, and none after the hardest

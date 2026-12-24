@@ -46,6 +46,7 @@
 /*  9 precipitation */
 #include "rain.h"
 /* 10 water */
+#include "puddles.h"
 /* 11 ground */
 /* 12 fire */
 /* 13 objects */
@@ -122,6 +123,7 @@ typedef struct Sim {
     /*  9 precipitation */
     Rain rain; /* the drops round her; a scene adds what keeps them off (rain_add_cover) */
     /* 10 water */
+    Puddles puddles; /* what of it lies on the ground, by the cells of the ground grid */
     /* 11 ground */
     /* 12 fire */
     /* 13 objects */

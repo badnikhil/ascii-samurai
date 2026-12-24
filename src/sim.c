@@ -107,6 +107,10 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     /*  9 precipitation */
     rain_init(&sim->rain, rng_stream_seed(config->seed, RNG_STREAM_RAIN));
     /* 10 water */
+    if (!puddles_init(&sim->puddles, &sim->ground,
+                      rng_stream_seed(config->seed, RNG_STREAM_PUDDLES))) {
+        goto fail;
+    }
     /* 11 ground */
     /* 12 fire */
     /* 13 objects */
@@ -130,6 +134,7 @@ void sim_shutdown(Sim *sim) {
     /* 12 fire */
     /* 11 ground */
     /* 10 water */
+    puddles_shutdown(&sim->puddles);
     /*  9 precipitation */
     /*  8 vegetation */
     grass_shutdown(&sim->grass);
@@ -227,6 +232,12 @@ void sim_step(Sim *sim, const Input *in) {
                              activity_centre(sim), sim->clock.step },
               SIM_DT_S);
     /* 10 water */
+    puddles_step(&sim->puddles,
+                 &(PuddlesAround){ &sim->atmosphere, &sim->sky, &sim->terrain, &sim->colliders,
+                                   &sim->grass, &sim->rain, &sim->clock });
+    if (sim->hero_entity != SIM_NO_HERO) {
+        puddles_tread(&sim->puddles, &sim->gait, &sim->rain);
+    }
     /* 11 ground */
     /* 12 fire */
     /* 13 objects */
@@ -288,6 +299,7 @@ uint32_t sim_hash(const Sim *sim) {
         /*  9 precipitation */
         rain_hash(&sim->rain),
         /* 10 water */
+        puddles_hash(&sim->puddles),
         /* 11 ground */
         /* 12 fire */
         /* 13 objects */

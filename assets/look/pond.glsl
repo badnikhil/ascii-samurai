@@ -1,10 +1,11 @@
-// the water of the pond, behind all that is mirrored or swims in it: signs on a dark blue-green, the sky
+// the water of the pond and of the puddles, behind all that is mirrored or swims in it: signs on a dark blue-green, the sky
 // in them, the grass of the bank, and near the edge the bottom
 #ifdef VERTEX
 out vec3 vPos;
 void main() {
     const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
-    vPos = vec3(pond.xy + CORNER[gl_VertexID] * pond.zw * 1.2, water_z());
+    vec2 at = flood.y > 0.0 ? awake.xy + (0.5 + 0.5 * CORNER[gl_VertexID]) * awake.zw : pond.xy + CORNER[gl_VertexID] * pond.zw * 1.2;
+    vPos = vec3(at, water_z());
     gl_Position = (to_screen * vec4(vPos, 1.0)).xyww; // as far as can be: it fills the hole in the land and hides nothing
 }
 #else
@@ -17,7 +18,8 @@ float swell(vec2 at, float t) { // 0..1, slow: a breath on a garden pond
 }
 void main() {
     float shore = pond_at(vPos.xy), night = 1.0 - direct.w;
-    if (shore > 1.05) discard;
+    bool is_puddle = shore > 1.05;
+    if (is_puddle && flood.y == 0.0) discard;
     vec2 across = right.xy, ahead = normalize(fwd.xy), abs_xy = vPos.xy + mod(origin.xy, 1024.0);
     vec2 grid = vec2(dot(abs_xy, across), dot(abs_xy, ahead)) / CELL_M, cell = floor(grid), at = grid - cell;
     uint seed = hash_at(ivec2(cell), 91u), more = hash_u(seed);
@@ -26,12 +28,12 @@ void main() {
     float wave = swell(centre + mod(origin.xy, 1024.0), screen.w);
 
     vec3 heaven = sky_colour(from);
-    heaven = mix(heaven / max(luminance(heaven), 1e-3), vec3(0.62, 1.12, 0.98), 0.78); // the water's own green in it
+    heaven = mix(heaven / max(luminance(heaven), 1e-3), vec3(0.62, 1.12, 0.98), is_puddle ? 0.15 : 0.78); // the water's own green in it
     heaven *= mix(0.016, 0.052, direct.w); // a mirror so steep gives little back
     // the bank on the far side: the way the light came, was there grass in it?
     float bank = 0.0;
     vec2 to = from.xy / length(from.xy);
-    for (int i = 1; i < 5; i++) {
+    for (int i = 1; i < 5 && !is_puddle; i++) {
         float far = 0.11 * float(i);
         vec2 there = centre + to * far;
         vec4 tuft = tuft_at(there, vec2(0.0));
@@ -41,6 +43,7 @@ void main() {
     float depth = 1.0 - smoothstep(0.35, 1.0, shore); // it is dark in the middle
     vec3 deep = vec3(0.0022, 0.0085, 0.0095) * mix(1.0, 1.5, direct.w) * mix(1.5, 0.75, depth);
     vec3 lamp = lamp_light(vec3(centre, vPos.z), vec3(0.0, 0.0, 1.0));
+    vec3 streak = is_puddle ? lamps_mirrored(vec3(centre, vPos.z), 1.0) : vec3(0.0);
     vec3 body = deep + mirror * 0.09 + lamp * 0.006;
 
     // every cell has its sign and keeps it; the swell runs through them as light
@@ -50,6 +53,11 @@ void main() {
     vec3 sign_ = (deep * 1.6 + mirror) * light + lamp * 0.05 * wave;
     float crest = smoothstep(0.80, 0.93, wave + 0.10 * unit(more)) * (1.0 - bank);
     sign_ += heaven * 2.6 * crest;
+    if (is_puddle) { // the sky lies in it: a closed blue, and signs where the swell turns them to the light
+        float turned = smoothstep(0.42, 0.80, wave + 0.35 * (unit(more) - 0.5));
+        body = puddle_body() * (0.8 + 0.4 * wave) + streak * 0.22;
+        sign_ = body * 1.6 + heaven * mix(0.6, 8.0, turned) + streak * mix(0.7, 2.6, turned);
+    }
 
     // the bottom, where it is not deep: pebbles and mud
     float bottom = smoothstep(0.80, 0.99, shore) * step(shore, 1.0) * (1.0 - 0.5 * crest);

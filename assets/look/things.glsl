@@ -98,6 +98,11 @@ void main() {
         if (stuff == SET_TILE) seen *= mix(0.40, 0.65, lamps_left());
         if (stuff == FLAME) seen = vec3(2.0, 1.1, 0.35) * tone;
     }
+    if (aNormal.z > 0.3 && (stuff == FLAG || stuff == ROCK || stuff == PLANK || (stuff >= SHOJI && stuff != LANTERN && stuff != FLAME && stuff != SET_TILE))) {
+        // wet boards and stones: darker, and here and there a sign that the sky or a lamp lights up
+        float wet = wet_at(pos.xy), glint = smoothstep(0.72, 1.0, other);
+        if (wet > 0.0) seen = seen * (1.0 - 0.38 * wet) + wet * (lamps_mirrored(pos, 0.3) * (0.10 + 0.9 * glint) + mix(vec3(0.05, 0.07, 0.12), vec3(0.26, 0.29, 0.32), lit_rgb.w) * glint);
+    }
     if (stuff == NEEDLE) seen *= min(1.0, mix(0.70, 0.33, lit_rgb.w) / max(luminance(seen), 1e-3)); // no single needle glows, by day none outshines her
     if (stuff == FLAG || stuff == ROCK) seen *= mix(1.0, 0.42, lit_rgb.w); // or they outshine her
     bool is_sign = stuff == NEEDLE || stuff == BARK; // it turns to the eye

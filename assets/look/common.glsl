@@ -26,13 +26,14 @@ layout(std140) uniform Frame {
     vec4 eyes[2];       // the middle of hers, left and right; w: 0 closed .. 1 open
     vec4 air;           // how far the wind has carried what floats in it, modulo 8 LOOK_SEED_BOX_M; z: 1 in the light picture
     vec4 fresh;         // the level of rivers and ponds of the land beside her, from the origin; y: 1 if there is any; z: the level of the pond
+    vec4 flood;         // x: the height of the still water that mirrors; from the origin; y: 1 with puddles; z: 1 when anything is wet
 };
 uniform sampler2DArray uGlyphs;
 uniform sampler2D uHeight;
 uniform usampler2D uGround; // a GroundMaterial for each metre
 uniform sampler2D uWater;   // look_land.h
 uniform sampler2D uGrain;   // look_grain.h
-uniform sampler2D uTuftMap, uTuftNear, uLean, uWind;
+uniform sampler2D uTuftMap, uTuftNear, uLean, uWind, uRainOnLand;
 uniform sampler2DShadow uShadowNear, uShadowFar;
 
 const int FILL = 0, LETTERS = 1, LIGHTS = 2, GRASS = 3, SHADOW = 4, CONTACT = 5, RIM = 6, GLOW = 7;
@@ -160,31 +161,63 @@ float pond_at(vec2 xy) {
     return length(at) + 0.07 * sin(3.0 * turn + 1.0) + 0.04 * sin(5.0 * turn);
 }
 // In still water one sees what an eye below it would see: the same picture is drawn a second time
-// from there, and the land has a hole where the pond is.
-const float WATER_M = 0.05; // so deep under the land
+// from there, and the land has a hole where the pond or a puddle is.
+const float WATER_M = 0.05; // so deep under the land the pond lies
+const float PUDDLE_MM = 4.0; // less than this is wet ground
 uniform float uMirror;      // 1: this is that second picture
-float water_z() { return pond.z > 0.0 ? height_at(pond.xy) - WATER_M : fresh.x; }
+float water_z() { return flood.x; }
 vec3 mirrored(vec3 pos) {
     if (uMirror > 0.0) {
         float z = water_z();
         pos.z = 2.0 * z - pos.z;
-        pos.xy += right.xy * 0.018 * sin(pos.z * 17.0 + screen.w * 1.7);
+        pos.xy += right.xy * (0.018 * sin(pos.z * 17.0 + screen.w * 1.7) + 0.012 * sin(pos.z * 41.0 - screen.w * 3.1));
     }
     return pos;
 }
 vec3 seen_from() { return uMirror > 0.0 ? vec3(eye.xy, 2.0 * water_z() - eye.z) : eye.xyz; }
-float in_water() { return uMirror > 0.0 ? 0.55 : 1.0; }
 #ifndef VERTEX
+// in the second picture: where on the water one looks, from the origin
+vec2 at_water() {
+    vec3 way = fwd.xyz + (right.xyz * (gl_FragCoord.x - 0.5 * screen.x) + up.xyz * (gl_FragCoord.y - 0.5 * screen.y)) / screen.z;
+    return eye.xy + way.xy * ((water_z() - eye.z) / way.z);
+}
+bool is_puddle_at(vec2 at) { return flood.y > 0.0 && pond_at(at) > 1.05 && water_at(at).x <= 0.0; } // no pond, no lake
+float in_water() { return uMirror == 0.0 ? 1.0 : is_puddle_at(at_water()) ? 0.85 : 0.55; }
+vec3 puddle_body() { return mix(vec3(0.0040, 0.0085, 0.0170), vec3(0.0130, 0.0260, 0.0480), direct.w); }
 // whether a ripple has turned this row of the water away from what it mirrors, so that one sees the water
 bool is_torn(float more) { // more: 0 as a wall, less: more whole
     if (uMirror == 0.0) return false;
-    vec3 way = fwd.xyz + (right.xyz * (gl_FragCoord.x - 0.5 * screen.x) + up.xyz * (gl_FragCoord.y - 0.5 * screen.y)) / screen.z;
-    vec2 at = eye.xy + way.xy * ((water_z() - eye.z) / way.z) + mod(origin.xy, 1024.0);
+    vec2 at = at_water();
+    if (is_puddle_at(at)) more -= 0.10;
+    at += mod(origin.xy, 1024.0);
     float row = dot(at, normalize(fwd.xy)) / 0.075, own = unit(hash_u(uint(int(floor(row)) + 4096)));
     float open = sin(dot(at, right.xy) * (4.0 + 4.0 * own) + 40.0 * own + screen.w * (0.5 + 0.5 * own));
     return open > 0.62 - more + 0.9 * abs(fract(row) - 0.5);
 }
 #endif
+
+// The rain on the ground. x: how wet it is, 0..1; y: over 0 in a puddle, and so many mm deeper than its rim.
+// One sample, and none in dry weather: every pixel of the ground asks.
+vec2 rain_on(vec2 xy) {
+    vec2 uv = (xy + 0.06 * sin((xy + mod(origin.xy, 1024.0)).yx * 2.9) - awake.xy) / awake.zw;
+    if (flood.z == 0.0 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec2(0.0, -PUDDLE_MM);
+    return textureLod(uRainOnLand, uv, 0.0).rg * vec2(1.0, LOOK_WATER_MM) - vec2(0.0, PUDDLE_MM);
+}
+float wet_at(vec2 xy) { return rain_on(xy).x; }
+float puddle_at(vec2 xy) { return rain_on(xy).y; }
+// The lamps as wet ground or still water throws them to the eye: a streak towards whoever looks, the longer the
+// rougher it is. tight: 1 a mirror, 0 wet earth.
+vec3 lamps_mirrored(vec3 pos, float tight) {
+    vec3 way = normalize(pos - eye.xyz);
+    way.z = -way.z;
+    float sum = 0.0;
+    for (int i = 0; i < counts.z; i++) {
+        vec3 to = lamps[i].xyz - pos;
+        float far = length(to), aside = dot(to / far, right.xyz), over = to.z / far - way.z;
+        sum += lamps[i].w * exp(-aside * aside * mix(30.0, 160.0, tight) - over * over * mix(2.0, 2.6, tight)) / (0.6 + 0.35 * far);
+    }
+    return vec3(1.0, 0.50, 0.16) * sum;
+}
 
 // The light on the ground and the grass as a picture on black needs it: its colour is that of sun or moon,
 // its strength runs only from shadow to light. The hour is told by the colour (look_light.c), not by the dark.
@@ -368,7 +401,8 @@ vec2 signs_on(vec2 at_m, float px_m, vec2 cell_m, vec2 dir, float turn, float sh
 uniform vec4 uRing; // of the land: the middle from the origin; the size of a square; 1: with a hole
 const int N = 64;
 // a corner of the net that the land is drawn with; hole: a finer ring lies there
-vec3 land_point(out bool hole) {
+// under: so far it lies under the finer ring
+vec3 land_point(out bool hole, out float under) {
     int quad = gl_VertexID / 6, corner = gl_VertexID % 6;
     ivec2 at = ivec2(quad % N, quad / N) + ivec2(corner == 1 || corner == 2 || corner == 4 ? 1 : 0,
                                                  corner == 2 || corner == 4 || corner == 5 ? 1 : 0);
@@ -384,7 +418,8 @@ vec3 land_point(out bool hole) {
     // The finer ring inside may lie one square off the middle: this one goes on under its edge. It dips only
     // where it is covered: a dip that shows lies in its own shadow when the sun is low.
     ivec2 off = abs(at - N / 2);
-    if (uRing.w > 0.0 && max(off.x, off.y) < N / 4 - 1) z -= 0.4 * uRing.z;
+    under = uRing.w > 0.0 && max(off.x, off.y) < N / 4 - 1 ? 0.4 * uRing.z : 0.0;
+    z -= under;
     hole = uRing.w > 0.0 && all(greaterThanEqual(from, ivec2(2 - N / 4))) && all(lessThan(from, ivec2(N / 4 - 2)));
     return vec3(xy, z);
 }
