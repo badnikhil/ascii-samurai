@@ -15,9 +15,14 @@ static float grass_at(const Grass *grass, Vec3 sole);
 
 Footing footing_of_hero(const Sim *sim, Vec3 sole) {
     Footing footing = { 0 };
-    if (!stands_on_a_thing(sim, &footing.kind)) {
-        footing.kind = kind_of_ground(&sim->terrain, sole);
-        footing.grass_m = footing.kind == FOOTING_WATER ? 0 : grass_at(&sim->grass, sole);
+    return stands_on_a_thing(sim, &footing.kind) ? footing : footing_of_ground(sim, NULL, sole);
+}
+
+Footing footing_of_ground(const Sim *sim, PavedAt paved_at, Vec3 at) {
+    Footing footing = { 0 };
+    if (!paved_at || !paved_at((Vec2){ at.x, at.y }, &footing.kind)) {
+        footing.kind = kind_of_ground(&sim->terrain, at);
+        footing.grass_m = footing.kind == FOOTING_WATER ? 0 : grass_at(&sim->grass, at);
     }
     return footing;
 }

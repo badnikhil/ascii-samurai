@@ -222,6 +222,76 @@ TEST(restless_bed_swells_and_falls) {
     CHECK(spread[1] > 2);
 }
 
+TEST(held_tone_glides_to_its_second_pitch_and_then_dies_away) {
+    start_silent();
+    SoundStep step = one_tone(1000, 0.5f * FULL_PA);
+    step.strikes[0].hold_s = 1;
+    step.strikes[0].tone_to_hz = 2000;
+    CHECK(sound_post(&sound, &step));
+    listen(SECOND / 2);
+    const Heard middle = listen(SECOND / 10), late = listen(3 * SECOND / 10);
+    CHECK_NEAR(middle.crossings, 2 * 0.1 * 1550, 6); /* the mean of 1500 and 1600 Hz */
+    CHECK_NEAR(late.crossings, 2 * 0.3 * 1750, 12);
+    CHECK_REL(late.peak, 0.5f, 0.03); /* as loud as it began */
+    listen(SECOND / 5);               /* held for 0.1 s more, then twice its fade */
+    CHECK(listen(SECOND / 10).peak < 0.1f);
+}
+
+TEST(repeats_come_in_time_each_with_its_part_of_the_one_before) {
+    start_silent();
+    SoundStep step = one_tone(1000, 0.4f * FULL_PA);
+    step.strikes[0].tone_fade_s = 0.005f;
+    step.strikes[0].delay_s = 0.5f; /* the fade from 0 is over */
+    step.strikes[0].repeats = 3;
+    step.strikes[0].repeat_s = 0.1f;
+    step.strikes[0].repeat_gain = 0.5f;
+    CHECK(sound_post(&sound, &step));
+    listen(SECOND / 2);
+    float before = 0;
+    for (int32_t i = 0; i < 4; i++) {
+        const float peak = listen(SECOND / 20).peak;
+        CHECK(i == 0 || fabsf(peak / before - 0.5f) < 0.03f);
+        CHECK(peak > 0.03f);
+        CHECK(listen(SECOND / 20).peak < 0.01f * peak); /* the gap */
+        before = peak;
+    }
+    CHECK_NEAR(listen(SECOND / 5).peak, 0, 0.0); /* and no fifth */
+}
+
+TEST(bed_that_rings_has_its_pitch_and_the_pressure_that_was_asked_for) {
+    static const float GRAINS_PER_S[] = { SOUND_HZ, 2000 };
+    for (int32_t i = 0; i < 2; i++) {
+        start_silent();
+        SoundStep step = { .loudness = 1 };
+        step.bed[SOUND_BED_CRICKETS] = (SoundBed){ .pa = { 0.1f * FULL_PA, 0 },
+                                                   .noise = { 1, 1, GRAINS_PER_S[i] },
+                                                   .ring_hz = 4000,
+                                                   .ring_width_hz = 300 };
+        CHECK(sound_post(&sound, &step));
+        listen(SECOND);
+        const Heard heard = listen(4 * SECOND);
+        CHECK_REL(heard.rms, 0.1f, 0.1);
+        CHECK_REL(heard.crossings, 4.0 * 2 * 4000, 0.03);
+    }
+}
+
+TEST(choir_never_takes_a_voice_from_a_step) {
+    start_silent();
+    SoundStep step = one_tone(100, 0.001f);
+    step.strikes[0].tone_fade_s = 10;
+    CHECK(sound_post(&sound, &step));
+    step = one_tone(3000, 0.01f); /* all of them louder than that one */
+    step.strikes[0].is_choir = true;
+    step.strikes[0].tone_fade_s = 10;
+    for (int32_t i = 0; i < SOUND_VOICES + SOUND_CHOIR_VOICES; i++) {
+        CHECK(sound_post(&sound, &step));
+        listen(1);
+    }
+    CHECK_INT(sound.cut_voices, SOUND_VOICES);
+    CHECK(sound.voice[0].active && sound.voice[0].tone_hz < 200);
+    CHECK(!sound.voice[1].active);
+}
+
 /* Each post says its own number as its loudness: the one that was taken last has to show it, or it
  * was read before it was whole. */
 TEST(posts_of_another_thread_arrive_whole_and_in_order) {

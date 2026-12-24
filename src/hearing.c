@@ -61,7 +61,6 @@ typedef struct {
     int32_t hole_cells;    /* and not those of the ring inside */
 } RustleRing;
 
-static Ears her_ears(const HearingFrom *from);
 static void hear_wind(const HearingFrom *from, const Ears *ears, SoundBed *out);
 static void hear_grass(const HearingFrom *from, const Ears *ears, SoundBed *out);
 static void add_ring(const Grass *grass, const Ears *ears, RustleRing ring, Rustle *sum);
@@ -72,15 +71,14 @@ void hearing_init(Hearing *hearing, const Sim *sim) {
 }
 
 void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
-    const Ears ears = her_ears(from);
+    const Ears ears = hearing_ears(from);
     *out = (SoundStep){ 0 };
     hear_wind(from, &ears, &out->bed[SOUND_BED_WIND]);
     hear_grass(from, &ears, &out->bed[SOUND_BED_GRASS]);
     footsteps_hear(&hearing->steps, from->sim, from->paved_at, &ears, out);
 }
 
-/* without a hero: a head's height over the middle of the ground */
-static Ears her_ears(const HearingFrom *from) {
+Ears hearing_ears(const HearingFrom *from) {
     const Sim *sim = from->sim;
     Vec3 at = sim->gait.body.joint[JOINT_HEAD];
     if (sim->hero_entity == SIM_NO_HERO) {

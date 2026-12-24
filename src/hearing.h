@@ -9,7 +9,8 @@
  *         ears_place(&ears, where_it_is, strike);
  *     }
  * footsteps.c is the example. A thing that rings in several tones is several strikes. To add one
- * that goes on: a value of SoundBedKind and a function like hear_wind. */
+ * that goes on: a value of SoundBedKind and a function like hear_wind. Sea, weather and animals
+ * are in nature.h. */
 #ifndef HEARING_H
 #define HEARING_H
 #include "footsteps.h"
@@ -26,6 +27,8 @@ typedef struct { /* borrowed for a call */
     PavedAt paved_at;  /* or NULL */
 } HearingFrom;
 
+/* without a hero: a head's height over the middle of the ground */
+Ears hearing_ears(const HearingFrom *from);
 void hearing_init(Hearing *hearing, const Sim *sim);
 /* after each step of the simulation; loudness is left 0 */
 void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out);

@@ -47,7 +47,9 @@ BENCH(sound_mix, "1/60 s of sound, all voices (its own thread)", BENCH_OFF_FRAME
     static Sound sound;
     SoundStep step = { .loudness = 1 };
     for (int32_t kind = 0; kind < SOUND_BEDS; kind++) {
-        step.bed[kind] = (SoundBed){ { 0.01f, 0.01f }, { 100, 5000, SOUND_HZ }, 0.3f, 3 };
+        step.bed[kind] = (SoundBed){
+            .pa = { 0.01f, 0.01f }, .noise = { 100, 5000, SOUND_HZ }, .unrest = 0.3f, .unrest_hz = 3
+        };
     }
     SoundStrike *strike;
     while ((strike = sound_step_add(&step))) {
@@ -57,7 +59,8 @@ BENCH(sound_mix, "1/60 s of sound, all voices (its own thread)", BENCH_OFF_FRAME
                                  .noise_pa = 0.01f,
                                  .noise_fade_s = 0.2f,
                                  .noise = { 100, 5000, SOUND_HZ },
-                                 .gain = { 1, 1 } };
+                                 .gain = { 1, 1 },
+                                 .is_choir = step.strike_count % 3 == 0 };
     }
     sound_init(&sound, 1);
     while (bench_next_frame(bench)) {

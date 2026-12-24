@@ -19,11 +19,15 @@ SoundSides ears_sides(const Ears *ears, Vec3 way) {
     return (SoundSides){ sqrtf((middle - tilt) / middle), sqrtf((middle + tilt) / middle) };
 }
 
+float ears_air_hz(float far_m) {
+    return sqrtf(CORNER_DB / (AIR_DB_PER_M_HZ2 * far_m));
+}
+
 void ears_place(const Ears *ears, Vec3 source, SoundStrike *strike) {
     const Vec3 way = vec3_sub(source, ears->at);
     const float far_m = fmaxf(vec3_len(way), NEAREST_M);
     const SoundSides sides = ears_sides(ears, way);
     strike->gain = (SoundSides){ sides.left / far_m, sides.right / far_m };
-    strike->air_hz = sqrtf(CORNER_DB / (AIR_DB_PER_M_HZ2 * far_m));
+    strike->air_hz = ears_air_hz(far_m);
     strike->delay_s += far_m / SOUND_SPEED_MPS;
 }
