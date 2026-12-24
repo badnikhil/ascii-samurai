@@ -36,12 +36,14 @@
 #define SHARED(name) "#define " #name " " GLSL_INT(name) "\n"
 /* clang-format off */
 #define SHARED_NUMBERS                                                                             \
+    SHARED(CLOUD_ROUND_M) SHARED(CLOUD_SHADE) SHARED(CLOUD_SOFT)                                   \
     SHARED(LOOK_SPHERES) SHARED(LOOK_GUST_BINS) SHARED(LOOK_LAMPS) SHARED(LOOK_FRONT_M)            \
     SHARED(LOOK_SEED_BOX_M) SHARED(LOOK_LEAN_MAX_RAD) SHARED(ORBIT_NEAR_M)                         \
     SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(MASK_DEEP_M)
 /* clang-format on */
 
 enum {
+    UNIT_CLOUDS,
     UNIT_GLYPHS,
     UNIT_HEIGHT,
     UNIT_TUFT_MAP,
@@ -59,6 +61,7 @@ enum {
     UNIT_COUNT
 };
 static const char *const SAMPLERS[UNIT_COUNT] = {
+    "uClouds",
     "uGlyphs",    "uHeight",  "uTuftMap", "uTuftNear", "uLean",     "uWind",    "uShadowNear",
     "uShadowFar", "uPicture", "uGlow",    "uCells",    "uHerLight", "uHerForm", "uTops",
 };
@@ -137,6 +140,7 @@ static bool fbo_is_whole(const char *name);
 static void buffers_init(void);
 static void corners_init(void);
 static void mesh_buffers_init(MeshBuffers *buffers);
+static void clouds_init(void);
 static void flat_texture(int32_t unit, GLint filter);
 static void upload(const LookScene *look, const GlrLayer *text);
 static void upload_block(const LookScene *look);
@@ -329,7 +333,21 @@ static bool glyphs_init(void) {
     return true;
 }
 
+static void clouds_init(void) {
+    uint8_t *map = look_clouds_map();
+    flat_texture(UNIT_CLOUDS, GL_LINEAR);
+    if (map) { /* without it the land is all in the same light */
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, CLOUD_TEXELS, CLOUD_TEXELS, 0, GL_RED,
+                     GL_UNSIGNED_BYTE, map);
+    }
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    free(map);
+}
+
 static void textures_init(void) {
+    clouds_init();
     flat_texture(UNIT_HEIGHT, GL_LINEAR);
     flat_texture(UNIT_TUFT_MAP, GL_NEAREST);
     flat_texture(UNIT_TUFT_NEAR, GL_NEAREST);
@@ -591,7 +609,11 @@ static void add_wind(FrameBlock *block, const LookScene *look) {
                            gusts->first_m - vec2_dot(o, gusts->heading), 1 / LOOK_GUST_BIN_M };
     memcpy(block->over_mean, gusts->over_mean, sizeof block->over_mean);
     const float ahead_m = vec2_dot((Vec2){ look->her.x - o.x, look->her.y - o.y }, gusts->heading);
-    block->wave = (Vec4){ look->wave.at_her_m - ahead_m, 0, look->wave.lean_rad, 0 };
+    const LookClouds *clouds = &look->clouds;
+    block->wave =
+        (Vec4){ look->wave.at_her_m - ahead_m, fmodf(clouds->corner_m.x + o.x, CLOUD_ROUND_M),
+                look->wave.lean_rad, fmodf(clouds->corner_m.y + o.y, CLOUD_ROUND_M) };
+    block->air.w = clouds->share;
 }
 
 static void add_set(FrameBlock *block, const LookScene *look) {

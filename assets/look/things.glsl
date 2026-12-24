@@ -90,11 +90,11 @@ void main() {
         float tone = aPlace.y;
         glyph = aPlace.x;
         seen = MADE_OF[min(stuff - SHOJI, 17)] * stage * tone * 0.8;
-        if (stuff == SHOJI) seen = mix(vec3(0.98, 0.90, 0.74) * (0.86 + 0.14 * stage), mix(vec3(0.95, 0.27, 0.045), vec3(1.60, 0.92, 0.38), clamp(tone - 0.2, 0.0, 1.0)) * tone, lamps_left()) * mix(0.50, 0.74, lamps_left());
-        if (stuff == LANTERN) seen = mix(vec3(1.0, 0.94, 0.80) * (0.76 + 0.15 * stage), mix(vec3(0.95, 0.16, 0.02), vec3(2.0, 0.95, 0.32), pow(clamp(facing, 0.0, 1.0), 1.5)) * tone, lamps_left()) * mix(0.47, 0.60, lamps_left());
+        if (stuff == SHOJI) seen = mix(vec3(0.98, 0.90, 0.74) * (0.86 + 0.14 * stage), mix(vec3(0.95, 0.27, 0.045), vec3(1.60, 0.92, 0.38), clamp(tone - 0.2, 0.0, 1.0)) * tone, lamps_left()) * mix(0.29, 0.72, lamps_left());
+        if (stuff == LANTERN) seen = mix(vec3(1.0, 0.94, 0.80) * (0.76 + 0.15 * stage), mix(vec3(0.95, 0.16, 0.02), vec3(2.0, 0.95, 0.32), pow(clamp(facing, 0.0, 1.0), 1.5)) * tone, lamps_left()) * mix(0.29, 0.56, lamps_left());
         // what the sky throws in under the eaves by day; and tiles that do not outshine her
-        if (stuff == SET_WOOD || stuff == SET_TATAMI) seen *= mix(stuff == SET_WOOD ? 2.3 : 3.0, 1.0, lamps_left());
-        if (stuff == SET_STONE || stuff == WARM_STONE) seen *= mix(0.55, 1.0, lamps_left());
+        if (stuff == SET_WOOD || stuff == SET_TATAMI) seen *= mix(stuff == SET_WOOD ? 2.3 : 3.0, stuff == SET_WOOD ? 0.80 : 1.0, lamps_left());
+        if (stuff == SET_STONE || stuff == WARM_STONE) seen *= mix(0.55, 1.0, lamps_left()) * min(1.0, 0.24 / max(luminance(seen), 1e-3)); // the sill beside a flame outshone her
         if (stuff == SET_TILE) seen *= mix(0.40, 0.65, lamps_left());
         if (stuff == FLAME) seen = vec3(2.0, 1.1, 0.35) * tone;
     }

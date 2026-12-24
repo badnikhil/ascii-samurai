@@ -19,20 +19,21 @@ layout(std140) uniform Frame {
     vec4 gusts;         // the way the wind blows; bin 0 along it, from the origin; bins to a metre
     vec4 over_mean[LOOK_GUST_BINS / 4]; // the wind on lines across that way, against its mean
     vec4 lamps[LOOK_LAMPS];     // from the origin; w: how strong
-    vec4 wave;          // of the wind in the grass: how far along in the air the origin is, metres; -; lean, rad
+    vec4 wave;          // of the wind in the grass: how far along in the air the origin is, metres; lean, rad (z); y, w: where the origin is on the map of the clouds, metres (air.w: the share of the land under them)
     vec4 pond;          // its middle from the origin, half its size; 0: none
     vec4 lit_rgb;       // ground and grass in the light; w: 1 day, 0 night
     vec4 shade_rgb;     // and out of it; w: 1 when the lamps are lit
     vec4 eyes[2];       // the middle of hers, left and right; w: 0 closed .. 1 open
     vec4 air;           // how far the wind has carried what floats in it, modulo 8 LOOK_SEED_BOX_M; z: 1 in the light picture
 };
+uniform sampler2D uClouds;  // look_clouds.h
 uniform sampler2DArray uGlyphs;
 uniform sampler2D uHeight;
 uniform sampler2D uTuftMap, uTuftNear, uLean, uWind;
 uniform sampler2DShadow uShadowNear, uShadowFar;
 
 const int FILL = 0, LETTERS = 1, LIGHTS = 2, GRASS = 3, SHADOW = 4, CONTACT = 5, RIM = 6, GLOW = 7;
-const int OUTLINE = 8, SEEDS = 9; // as in look_tricks.h
+const int OUTLINE = 8, SEEDS = 9, TOE = 10, CLOUDS = 11; // as in look_tricks.h
 bool has(int trick) { return (counts.y & (1 << trick)) == 0; }
 
 uint hash_u(uint x) {
@@ -71,6 +72,12 @@ float shadow_tap(sampler2DShadow map, vec3 at) {
     }
     return sum * 0.25;
 }
+// what the clouds leave of the light of sun or moon: 1 between their shadows
+float cloud_light(vec2 xy) {
+    if (!has(CLOUDS) || air.w <= 0.0) return 1.0;
+    float level = mix(-CLOUD_SOFT, 1.0 + CLOUD_SOFT, air.w), here = textureLod(uClouds, (xy + wave.yw) / CLOUD_ROUND_M, 0.0).r;
+    return 1.0 - CLOUD_SHADE * (1.0 - smoothstep(level - CLOUD_SOFT, level + CLOUD_SOFT, here));
+}
 // 1 in the light, 0 in shadow
 float lit_at(vec3 pos, vec3 normal) {
     if (!has(SHADOW)) return 1.0;
@@ -83,7 +90,7 @@ float lit_at(vec3 pos, vec3 normal) {
     if (all(greaterThan(at, vec3(0.01))) && all(lessThan(at, vec3(0.99)))) {
         lit = min(lit, shadow_tap(uShadowFar, vec3(at.xy, at.z - 0.0012)));
     }
-    return mix(1.0, lit, to_light.w);
+    return mix(1.0, lit * cloud_light(pos.xy), to_light.w);
 }
 // the sky that feet and stones hide from a place on the ground
 float contact_at(vec3 pos, vec3 normal) {
@@ -308,7 +315,7 @@ vec4 low_grass(vec3 pos, Slow slow, vec3 stage, vec3 earth) {
     vec4 ground = slow.ground;
     float crest = slow.crest, clumps = slow.clumps, drift = slow.drift, lawn = 1.0 - smoothstep(0.10, 0.40, here.g * 2.55); // short: this layer is all there is
     vec3 light = stage * mix(0.45, 1.0, stand_shade(pos.xy, 0.05));
-    vec3 lit = on_grass(light, 0.30) * 1.2 + 0.12;
+    vec3 lit = on_grass(light, 0.30) * mix(mix(8.0, 3.4, to_light.w), 1.2, lit_rgb.w) + 0.12; // by the moon the signs, not the soil
     float cut = here.a > 0.0 ? 0.0 : smoothstep(0.12, 0.35, here.b); // where nothing lies, b is the share cut off
     float level = mix(0.55, 1.35, ground.w) * mix(0.50, 1.50, clumps) * mix(0.55, 1.20, lawn) * mix(1.0, gust_light(crest), mix(0.5, 1.0, lawn));
     float wind = clamp(dot(gusts.xy, across), -1.0, 1.0) * (0.12 + 0.45 * max(crest, 0.0));

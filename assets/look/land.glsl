@@ -124,7 +124,7 @@ void main() {
         vec2 here = vPos.xy + origin.xy;
         float drift = 0.5 + 0.25 * sin(here.x * 1.9 + 1.7 * sin(here.y * 0.9)) + 0.25 * sin(here.y * 2.3 + 1.3 * sin(here.x * 1.1));
         vec3 soil = mix(vec3(0.0105, 0.0070, 0.0046), vec3(0.0055, 0.0090, 0.0044), smoothstep(0.50, 0.80, drift)) * mix(0.40, 1.0, smoothstep(0.1, 0.9, open)); // under the grass it goes on, darker
-        float by_day = mix(0.55, 1.0, shade_rgb.w);
+        float by_day = mix(1.25, 1.0, shade_rgb.w); // or the toe takes the soil away
         vec3 fall = stage * by_day + 0.16, fall_here = stage_of(vPos, normal) * mix(0.25, 1.0, stand_shade(vPos.xy, 0.0)) * by_day + 0.16;
         outColour = vec4(BLACK + soil * fall_here + what * mark * (0.45 + 0.55 * unit(hash_u(kind))) * fall, 1.0);
         return;

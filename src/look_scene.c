@@ -117,7 +117,9 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     collect_wind(look, &sim->wind);
     look->rain = &sim->rain;
     look->back_s = (1 - from->alpha) * SIM_DT_S;
-    look->air_m = air_at(&sim->wind, (1 - from->alpha) * SIM_DT_S);
+    look->air_m = air_at(&sim->wind, look->back_s);
+    look->clouds =
+        look_clouds_at(&sim->wind, sim_sky(sim)->cloud_cover, sim_seed(sim), look->back_s);
 }
 
 static void collect_her(LookScene *look, const LookFrom *from) {

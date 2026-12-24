@@ -15,6 +15,15 @@ void main() {
     gl_Position = vec4(p, 0.0, 1.0);
 }
 #else
+// Dim ink sinks into black and bright ink stays, else the picture is one even carpet. What is as bright as the toe
+// (x) keeps half of its light, what is as bright as y all of it. Under a high sun the ground is bright, else it is not.
+const vec2 TOE_BY_DAY = vec2(0.016, 0.10), TOE_BY_NIGHT = vec2(0.013, 0.040);
+vec3 with_toe(vec3 seen) {
+    vec2 toe = mix(TOE_BY_NIGHT, TOE_BY_DAY, smoothstep(0.10, 0.60, to_sun.z));
+    float level = luminance(seen) / toe.x, kept = toe.y / toe.x;
+    level *= sqrt(level);
+    return seen * level / (level + 1.0) * (1.0 + 1.0 / (kept * sqrt(kept)));
+}
 in vec2 vUv;
 flat in vec4 vEyes[2];
 uniform sampler2D uPicture, uGlow;
@@ -33,6 +42,7 @@ void main() {
     vec2 off = (vUv - 0.5) * vec2(1.0, 0.8);
     seen *= 1.0 - 0.45 * dot(off, off);
     seen *= 1.25;
+    if (has(TOE)) seen = with_toe(max(seen, 0.0));
     seen = seen * (1.0 + seen / 9.0) / (1.0 + seen * 0.85);
     float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     outColour = vec4(pow(max(seen, 0.0), vec3(1.0 / 2.2)) + (noise - 0.5) / 255.0, 1.0);

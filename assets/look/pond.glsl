@@ -39,7 +39,7 @@ void main() {
     }
     vec3 mirror = mix(heaven, vec3(0.012, 0.045, 0.022) * (0.4 + 0.9 * luminance(lit_rgb.rgb)), bank * 0.85);
     float depth = 1.0 - smoothstep(0.35, 1.0, shore); // it is dark in the middle
-    vec3 deep = vec3(0.0022, 0.0085, 0.0095) * mix(1.0, 1.5, direct.w) * mix(1.5, 0.75, depth);
+    vec3 deep = vec3(0.0022, 0.0085, 0.0095) * mix(0.6, 1.5, direct.w) * mix(1.5, 0.75, depth);
     vec3 lamp = lamp_light(vec3(centre, vPos.z), vec3(0.0, 0.0, 1.0));
     vec3 body = deep + mirror * 0.09 + lamp * 0.006;
 
@@ -70,7 +70,7 @@ void main() {
     float shine = ink_at((star >> 9 & 3u) == 0u ? 11.0 : 10.0, clamp(in_star, 0.0, 1.0)) * float(in_box); // + *
     // close by a second, fainter row lies between the rows
     float between = ink_at(94.0, vec2(fract(grid.x + 0.37), 1.0 - fract(grid.y + 0.5))) * (1.0 - ink) * (1.0 - bottom);
-    vec3 seen = mix(body, sign_, max(ink, 0.30 * between)) + vec3(0.50, 0.58, 0.72) * shine * is_star * (0.25 + 0.9 * unit(hash_u(star))) * smoothstep(0.15, 0.55, swell(centre * 1.7, screen.w * 1.3));
+    vec3 seen = mix(body, sign_, max(ink, 0.30 * between)) * mix(1.0, cloud_light(centre), to_light.w) + vec3(0.50, 0.58, 0.72) * shine * is_star * (0.25 + 0.9 * unit(hash_u(star))) * smoothstep(0.15, 0.55, swell(centre * 1.7, screen.w * 1.3));
     outColour = vec4(seen, 1.0);
 }
 #endif

@@ -8,6 +8,7 @@
 
 #include "eye.h"
 #include "grass.h"
+#include "look_clouds.h"
 #include "look_set.h"
 #include "look_tricks.h"
 #include "mat4.h"
@@ -110,7 +111,8 @@ typedef struct LookScene {
     Vec2 wind_mean_mps;
     LookGusts gusts;
     LookWave wave;
-    Vec2 air_m;          /* how far the wind has blown, modulo 8 LOOK_SEED_BOX_M */
+    Vec2 air_m; /* how far the wind has blown, modulo 8 LOOK_SEED_BOX_M */
+    LookClouds clouds;
     float time_s;        /* of the sim, for waves and seeds */
     const Rain *rain;    /* the sim's; its places count from the world's corner */
     float back_s;        /* so long before the end of the step is the moment of the picture */
