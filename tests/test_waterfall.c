@@ -94,6 +94,9 @@ TEST(no_gorge_cuts_a_path) {
             cut += other.terrain.height[post] < other.before_m[post] - 0.3f;
         }
         CHECK_INT(cut, 0);
+        for (int32_t lane = 0; lane < FALL_LANES; lane++) { /* and all its water has a place */
+            CHECK(other.flow.lands_s[lane] < (FALL_MOMENTS - 0.5f) * FALL_MOMENT_S);
+        }
         falls += other.fall.is_there;
         valley_free(&other);
     }

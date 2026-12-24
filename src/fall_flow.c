@@ -133,7 +133,7 @@ static void follow_lane(FallFlow *flow, const FallPlace *place, const LipLane *l
             fall_a_step(&parcel, flow, place, flow->share[lane]);
         }
         if (parcel.is_down) {
-            flow->lands_s[lane] = (float)(i + 1) * FALL_MOMENT_S;
+            flow->lands_s[lane] = fminf((float)(i + 1), FALL_MOMENTS - 1) * FALL_MOMENT_S;
         }
     }
 }
