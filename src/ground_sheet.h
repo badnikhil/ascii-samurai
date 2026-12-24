@@ -9,9 +9,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "biomes.h"
 #include "ground_look.h"
 #include "must_check.h"
-#include "terrain.h"
 
 typedef struct { /* cells of the world, see LookLattice; col1 and row1 are the first outside */
     int32_t col0, row0, col1, row1;
@@ -21,7 +21,8 @@ typedef struct { /* what the cells depend on besides their place; the cut on the
     LookLattice lattice;
     const float *height;
     const uint16_t *catchment;
-    uint32_t posts_hash;
+    const uint8_t *biome;
+    uint32_t posts_hash, biomes_hash;
     float sea_level_m;
 } SheetSource;
 
@@ -33,6 +34,11 @@ typedef struct {
     SheetRect known; /* the cells that are right for `source` */
 } GroundSheet;
 
+/* What a point of the ground is made of, for ground_material_at: the same as the cells of the view
+ * from above get, without the frays of their borders. `bits`: see biomes_spot. For whoever draws
+ * the ground another way; not inline, so not for each cell in each frame. */
+GroundPlace ground_place_at(MappedLand land, Vec2 at_m, uint32_t bits);
+
 MUST_CHECK bool ground_sheet_init(GroundSheet *sheet, int32_t screen_cols);
 void ground_sheet_free(GroundSheet *sheet); /* safe on a zeroed one */
 
@@ -40,7 +46,7 @@ void ground_sheet_free(GroundSheet *sheet); /* safe on a zeroed one */
 
 /* These make sure that the cells of `rect` are there, at most screen_cols + 2 columns: in a sheet
  * of the ground from above, and in one of the cut. */
-void ground_sheet_cover(GroundSheet *sheet, const Terrain *t, const LookLattice *lattice,
+void ground_sheet_cover(GroundSheet *sheet, MappedLand land, const LookLattice *lattice,
                         SheetRect rect);
 void ground_sheet_cover_cut(GroundSheet *sheet, const LookLattice *lattice, SheetRect rect);
 
