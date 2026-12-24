@@ -48,6 +48,7 @@ void look_land_collect(LookLand *out, MappedLand land) {
     out->height = t->height;
     out->posts_hash = t->posts_hash;
     out->biomes_hash = biomes_hash(land.biomes);
+    out->pond_level_m = land.biomes->pond_level_m;
     out->made++;
     if (!make_room(out, t)) {
         return;
@@ -222,8 +223,8 @@ static void lay_round(const Survey *survey, int32_t middle, int32_t reach) {
 static LookWater water_at(const Survey *survey, int32_t x, int32_t y) {
     const Terrain *t = survey->from.terrain;
     const int32_t post = x + y * t->posts_x;
-    const float depth_m = level_at(survey->from, x, y) - t->height[post];
-    const bool is_pond = biomes_at(survey->from.biomes, (float)x, (float)y) == BIOME_POND;
+    const float level_m = level_at(survey->from, x, y), depth_m = level_m - t->height[post];
+    const bool is_pond = level_m == survey->from.biomes->pond_level_m; /* with its shore */
     const Vec2 flow = is_pond ? (Vec2){ 0, 0 } : flow_round(survey, x, y);
     const bool is_brook = !is_pond && is_stream(t, post);
     return (LookWater){ part_code(depth_m, LOOK_DEEP_M), part_code(flow.x, LOOK_FAST_MPS),

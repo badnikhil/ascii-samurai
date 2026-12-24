@@ -594,7 +594,7 @@ static void upload_block(const LookScene *look) {
         .lit = vec4_of_light(light->lit, light->day),
         .shade = vec4_of_light(light->shade, light->lamps),
         .air = { look->air_m.x, look->air_m.y, 0, 0 },
-        .fresh = { look->mirror_m - o.z, look->has_mirror, 0, 0 },
+        .fresh = { look->mirror_m - o.z, look->has_mirror, look->land.pond_level_m - o.z, 0 },
     };
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
     add_wind(&block, look);

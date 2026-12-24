@@ -24,7 +24,7 @@ layout(std140) uniform Frame {
     vec4 lit_rgb;       // ground and grass in the light; w: 1 day, 0 night
     vec4 shade_rgb;     // and out of it; w: 1 when the lamps are lit
     vec4 air;           // how far the wind has carried what floats in it, modulo 8 LOOK_SEED_BOX_M
-    vec4 fresh;         // the level of rivers and ponds of the land beside her, from the origin; y: 1 if there is any
+    vec4 fresh;         // the level of rivers and ponds of the land beside her, from the origin; y: 1 if there is any; z: the level of the pond
 };
 uniform sampler2DArray uGlyphs;
 uniform sampler2D uHeight;

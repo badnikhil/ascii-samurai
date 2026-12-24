@@ -26,6 +26,7 @@ typedef struct {
     LookWater *water;    /* owned */
     const float *height; /* these three: the land that it was made from; `height` is borrowed */
     uint32_t posts_hash, biomes_hash;
+    float pond_level_m;
     uint32_t made; /* how many lands so far: a new number when the card has to load it again */
 } LookLand;
 
