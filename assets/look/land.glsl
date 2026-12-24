@@ -17,9 +17,10 @@ void main() {
     } else if (at.y == 0 || at.y == N) {
         if (at.x % 2 == 1) z = 0.5 * (height_at(xy - vec2(uRing.z, 0)) + height_at(xy + vec2(uRing.z, 0)));
     }
-    // The finer ring inside may lie one square off the middle: this one goes on under its edge.
+    // The finer ring inside may lie one square off the middle: this one goes on under its edge. It dips only
+    // where it is covered: a dip that shows lies in its own shadow when the sun is low.
     ivec2 off = abs(at - N / 2);
-    if (uRing.w > 0.0 && max(off.x, off.y) < N / 4) z -= 0.4 * uRing.z;
+    if (uRing.w > 0.0 && max(off.x, off.y) < N / 4 - 1) z -= 0.4 * uRing.z;
     vPos = vec3(xy, z);
     gl_Position = (uPass == 0 ? to_screen : to_shadow[uPass - 1]) * vec4(vPos, 1.0);
     bool hole = uRing.w > 0.0 && all(greaterThanEqual(from, ivec2(2 - N / 4))) && all(lessThan(from, ivec2(N / 4 - 2)));
@@ -52,8 +53,23 @@ const float ROW_M = 0.104, COL_M = 0.054; // of the letters, as the eye sees the
 const float PAVING_BY_DAY = 0.62; // how bright its marks are by day: a floor, and she stands on it
 const vec3 BLACK = vec3(0.0009, 0.0010, 0.0018);
 
+// The wild ground: a dark soil without cells, green under grass, and on it signs so close that no void is left.
+vec3 meadow_ground() {
+    ivec2 size = textureSize(uTuftMap, 0); // between its cells the map is made smooth here, or one sees them
+    vec2 cells = (vPos.xy - map.xy) / map.zw * vec2(size) - 0.5, on = smoothstep(0.0, 1.0, fract(cells));
+    vec4 grows; // at the four cells round this place
+    for (int i = 0; i < 4; i++) grows[i] = smoothstep(0.02, 0.30, texelFetch(uTuftMap, clamp(ivec2(floor(cells)) + ivec2(i & 1, i >> 1), ivec2(0), size - 1), 0).r);
+    float grown = mix(mix(grows.x, grows.y, on.x), mix(grows.z, grows.w, on.x), on.y), grassy;
+    vec3 normal = normal_at(vPos.xy, 0.7), light = stage_of(vPos, normal);
+    vec3 earth = ground_albedo(vPos.xy, vPos.z, normal, vec2(0.0), grassy);
+    vec3 soil = mix(vec3(0.0080, 0.0078, 0.0058), vec3(0.0045, 0.0115, 0.0050) * mix(0.6, 1.3, meadow_at(vPos.xy + origin.xy).w), grown);
+    soil *= on_grass(light, 0.35) * mix(1.0, 0.6, grown) + 0.16;
+    vec4 low = low_grass(vPos, light, mix(earth, vec3(luminance(earth)), 0.45) * 0.8);
+    return BLACK + mix(soil, low.rgb, low.a);
+}
 void main() {
     if (uPass != 0) { outColour = vec4(1.0); return; }
+    if (counts.w == 0 && pond_at(vPos.xy) >= 1.0) { outColour = vec4(meadow_ground(), 1.0); return; }
     // The rows run across the picture and lie on the land: the camera never turns, so they stand still
     // under her feet and are upright letters all the same.
     vec2 across = right.xy, ahead = normalize(fwd.xy);
