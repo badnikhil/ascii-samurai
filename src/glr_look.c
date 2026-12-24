@@ -78,6 +78,7 @@ enum {
     UNIT_GROUND,
     UNIT_WATER,
     UNIT_GRAIN,
+    UNIT_ROUGH,
     UNIT_STREWN,
     UNIT_TOPS,
     UNIT_RAIN_ON_LAND,
@@ -104,6 +105,7 @@ static const char *const SAMPLERS[UNIT_COUNT] = {
     [UNIT_GROUND] = "uGround",
     [UNIT_WATER] = "uWater",
     [UNIT_GRAIN] = "uGrain",
+    [UNIT_ROUGH] = "uRough",
     [UNIT_STREWN] = "uStrewn",
     [UNIT_TOPS] = "uTops",
     [UNIT_RAIN_ON_LAND] = "uRainOnLand",
@@ -388,7 +390,7 @@ static GLuint program_from(const char *common, const char *ramp, const char *stu
                            const char *body) {
     static const char *const STAGES[2] = {
         "#version 330 core\n#define VERTEX\n#define fwidth(x) 0.1\n" SHARED_NUMBERS,
-        "#version 330 core\n#extension GL_ARB_conservative_depth : enable\n" SHARED_NUMBERS
+        "#version 330 core\n" SHARED_NUMBERS
     };
     char *source[2];
     const size_t size = 4 * SHADER_CHARS;
@@ -432,13 +434,17 @@ static void grain_init(void) {
     if (!texels) { /* smooth ground, no more */
         return;
     }
-    flat_texture(UNIT_GRAIN, GL_LINEAR);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, GRAIN_TEXELS, GRAIN_TEXELS, 0, GL_RGBA,
-                 GL_UNSIGNED_BYTE, texels);
-    glGenerateMipmap(GL_TEXTURE_2D);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    static const int32_t UNIT[2] = { UNIT_GRAIN, UNIT_ROUGH };
+    static const GLint KEPT[2] = { GL_RGBA8, GL_R8 };
+    for (int32_t i = 0; i < 2; i++) {
+        flat_texture(UNIT[i], GL_LINEAR);
+        glTexImage2D(GL_TEXTURE_2D, 0, KEPT[i], GRAIN_TEXELS, GRAIN_TEXELS, 0, GL_RGBA,
+                     GL_UNSIGNED_BYTE, texels);
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    }
     free(texels);
 }
 

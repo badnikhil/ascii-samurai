@@ -38,6 +38,7 @@ uniform sampler2D uWater;   // look_land.h
 uniform sampler2D uGrain;   // look_grain.h
 uniform sampler2D uTuftMap, uTuftNear, uLean, uWind, uRainOnLand;
 uniform sampler2D uFlyLight; // of the fireflies, by the ground under them
+uniform sampler2D uRough;   // its r
 uniform sampler2DShadow uShadowNear, uShadowFar;
 
 const int FILL = 0, LETTERS = 1, LIGHTS = 2, GRASS = 3, SHADOW = 4, CONTACT = 5, RIM = 6, GLOW = 7;
@@ -186,6 +187,20 @@ vec3 mirrored(vec3 pos) {
     }
     return pos;
 }
+// Where a mirrored place comes in the picture. In fresh water of the land it lies in the surface, not deep under it: so
+// it is in front of the bed, and the water need not write a depth of its own (that took a tenth of the whole picture's
+// time: the card then leaves out hidden ground much later). A little of the true depth is left, for bodies hide each other.
+// A puddle is a hole in the land with its water far behind: there the true depth is right.
+vec4 laid_in_water(vec3 image) { // image: mirrored already
+    vec4 at = to_screen * vec4(image, 1.0);
+    if (uMirror > 0.0 && pond.z <= 0.0 && fresh.y > 0.0) {
+        vec3 way = image - eye.xyz;
+        vec4 surface = to_screen * vec4(eye.xyz + way * min((water_z() - eye.z) / way.z, 1.0), 1.0);
+        at.z = mix(surface.z / surface.w * at.w, at.z, 0.05);
+    }
+    return at;
+}
+vec4 mirrored_on_screen(vec3 pos) { return laid_in_water(mirrored(pos)); }
 vec3 seen_from() { return uMirror > 0.0 ? vec3(eye.xy, 2.0 * water_z() - eye.z) : eye.xyz; }
 #ifndef VERTEX
 // in the second picture: where on the water one looks, from the origin
@@ -372,23 +387,26 @@ const float ROW_M = 0.104, COL_M = 0.054; // of the letters, as the eye sees the
 const float GROUND_BY_DAY = 0.62; // how bright its signs are by day: she stands on it
 const vec3 BLACK = vec3(0.0009, 0.0010, 0.0018);
 // look_grain.h, laid out so that it comes round again after so many metres
-vec4 grain(vec2 place, float round_m) {
-    float texel_px = 0.9 * fwd.w / screen.z * float(GRAIN_TEXELS) / round_m;
-    return textureLod(uGrain, place / round_m, max(log2(texel_px), 0.0));
-}
+float seen_from_m = fwd.w; // how far off it is; main() may know better
+float grain_lod(float round_m) { return max(log2(0.9 * seen_from_m / screen.z * float(GRAIN_TEXELS) / round_m), 0.0); }
+vec4 grain(vec2 place, float round_m) { return textureLod(uGrain, place / round_m, grain_lod(round_m)); }
+// Its r alone, from a picture of its own a quarter the size: the card took more than half of its time for the ground
+// to fetch noise from its memory.
+float rough_at(vec2 place, float round_m) { return textureLod(uRough, place / round_m, grain_lod(round_m)).r; }
 // How much larger the signs of ground and water are from far away, or they would be dust. In steps: were it
 // smooth, their net would bend into circles.
 float coarse_at(float px_m) { return max(ceil(px_m / 0.0098 * 2.0) * 0.5, 1.0); }
 // Where a river runs out into the sea: up to this level it is still river. The surface falls 5 cm a metre there,
 // so this frays the border over 1 to 2 m; wild_land.glsl and sea.glsl must draw it at the same place.
-float sea_ends(vec2 xy, float water_m) {
+float sea_ends(vec2 xy, float water_m, float level) {
+    if (water_m <= 0.0 || abs(level - origin.w) > 0.3) return origin.w + 0.02; // dry, or far from its level
     vec2 place = xy + mod(origin.xy, 1024.0);
-    return origin.w + 0.02 + (water_m > 0.0 ? 0.05 + 0.15 * (grain(place, 9.0).r - 0.5) + 0.07 * (grain(place, 2.3).r - 0.5) : 0.0);
+    return origin.w + 0.07 + 0.15 * (rough_at(place, 9.0) - 0.5) + 0.07 * (rough_at(place, 2.3) - 0.5);
 }
 // torn patches of foam on both sides of that border; over_m: how far the surface lies above sea_ends
 float foam_at_mouth(vec2 place, float over_m) {
     if (abs(over_m) > 0.05) return 0.0;
-    float flakes = 0.5 * grain(place + vec2(0.05, -0.08) * screen.w, 9.0).g + 0.5 * grain(place + 3.0, 3.6).r;
+    float flakes = 0.5 * grain(place + vec2(0.05, -0.08) * screen.w, 9.0).g + 0.5 * rough_at(place + 3.0, 3.6);
     return 0.8 * smoothstep(0.05, 0.015, abs(over_m)) * smoothstep(0.50, 0.60, flakes);
 }
 // The signs that make a surface: closely strewn over it, each at a place, a size and a turn of its own, one

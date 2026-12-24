@@ -28,6 +28,7 @@
 #define LAKE_AT_M ((Vec2){ 444, 344 })    /* its shore: she sees herself */
 #define IN_LAKE_AT_M ((Vec2){ 448, 341 })
 #define SEA_AT_M ((Vec2){ 570, 215 }) /* in the waves */
+#define WATER_UNDER_M 0.05f           /* WATER_M in common.glsl */
 #define GLOW 8                        /* of 255: a light thing brightens all round it by less */
 /* Rain changes one pixel in so many at the least. So small a picture has letters of four pixels,
  * and one card draws their strokes three times as wide as another: 1 in 5 or 1 in 16. */

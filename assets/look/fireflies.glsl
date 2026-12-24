@@ -14,7 +14,7 @@ void main() {
     // green-yellow, and whiter at the height of the flash
     vColour = mix(vec3(0.42, 1.00, 0.08), vec3(0.80, 1.35, 0.05), aFly.w * aFly.w) * aFly.w * (uMirror > 0.0 ? 0.42 : 4.5) /* the water gives the sign back, too faint for a halo */ * world_left(true);
     vAt = vec2(corner.x, -corner.y) * 0.5 + 0.5;
-    gl_Position = to_screen * vec4(pos, 1.0);
+    gl_Position = laid_in_water(pos);
 }
 #else
 in vec2 vAt;

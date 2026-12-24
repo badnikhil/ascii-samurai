@@ -116,7 +116,7 @@ void main() {
     vEdge = stuff != NEEDLE ? 0.0 : glyph == 0.0 ? 2.0 : 1.0;
     vGlyph = glyph;
     vColour = seen * world_left(stuff == PAPER || stuff == LAMP || stuff == FIRE || stuff == SHOJI || stuff == LANTERN || stuff == FLAME);
-    gl_Position = to_screen * vec4(mirrored(pos), 1.0);
+    gl_Position = mirrored_on_screen(pos);
     gl_Position.z -= nearer_z(0.015, gl_Position.w);
 }
 #else
