@@ -30,6 +30,11 @@
 #define ROOF_ROWS 7
 #define TILE_M 0.165f
 
+/* she walks under them (1.65 m and her hair), and over them are the eaves */
+#define LANTERN_HALF_M 0.27f
+#define LANTERN_OUT_M 0.74f /* at the edge of the roof: farther in it would hide them */
+#define LANTERN_M (FLOOR_M + 1.86f + LANTERN_HALF_M)
+
 #define KOSHI_M 0.32f /* the board at the foot of a paper door */
 #define PANES_ACROSS 2
 #define PANES_DOWN 5
@@ -83,8 +88,8 @@ void lane_house_build(LookSet *set) {
     add_west_end(set);
     add_room(set);
     add_roof(set);
-    add_lantern(set, (Vec3){ WEST + 1.5f * BAY_M, SOUTH - 0.55f, 2.02f });
-    add_lantern(set, (Vec3){ WEST + 4.0f * BAY_M, SOUTH - 0.55f, 2.02f });
+    add_lantern(set, (Vec3){ WEST + 1.5f * BAY_M, SOUTH - LANTERN_OUT_M, LANTERN_M });
+    add_lantern(set, (Vec3){ WEST + 4.0f * BAY_M, SOUTH - LANTERN_OUT_M, LANTERN_M });
 }
 
 /* posts on stones carry the eaves; a beam lies on the doors */
@@ -450,10 +455,10 @@ static void add_roof(LookSet *set) {
 
 /* chochin: paper round hoops between two black rings, on a cord from the eaves */
 static void add_lantern(LookSet *set, Vec3 at) {
-    static const Vec2 PAPER[] = { { 0.11f, 0.29f },  { 0.18f, 0.22f },  { 0.21f, 0.10f },
-                                  { 0.21f, -0.10f }, { 0.18f, -0.22f }, { 0.11f, -0.29f } };
-    static const Vec2 LID[] = { { 0.01f, 0.36f }, { 0.12f, 0.355f }, { 0.12f, 0.28f } };
-    static const Vec2 FOOT[] = { { 0.115f, -0.28f }, { 0.11f, -0.35f }, { 0.01f, -0.36f } };
+    static const Vec2 PAPER[] = { { 0.083f, 0.218f },  { 0.135f, 0.165f },  { 0.158f, 0.075f },
+                                  { 0.158f, -0.075f }, { 0.135f, -0.165f }, { 0.083f, -0.218f } };
+    static const Vec2 LID[] = { { 0.01f, 0.270f }, { 0.090f, 0.266f }, { 0.090f, 0.210f } };
+    static const Vec2 FOOT[] = { { 0.086f, -0.210f }, { 0.083f, -0.263f }, { 0.01f, -0.270f } };
     static const SetWeave HOOPS = { "#8@#", SET_LANTERN, { 0.056f, 0.082f }, 1.0f, 0.08f };
     static const SetWeave RINGS = { "=", SET_BEAM, { 0.060f, 0.070f }, 1.8f, 0.1f };
     static const SetWeave CORD = { "|", SET_STRAW, { 0.045f, 0.090f }, 1.6f, 0.1f };
@@ -461,7 +466,7 @@ static void add_lantern(LookSet *set, Vec3 at) {
     set_turned(set, at, PAPER, 6, 14, &HOOPS);
     set_turned(set, at, LID, 3, 10, &RINGS);
     set_turned(set, at, FOOT, 3, 10, &RINGS);
-    const float cord = EAVE_M + 0.10f - (at.z + 0.36f);
+    const float cord = EAVE_M + 0.10f - (at.z + LANTERN_HALF_M);
     const SetFace hung = set_face_south(at.x - 0.022f, at.y, EAVE_M + 0.10f);
     set_cover(set, &hung, (Vec2){ 0.045f, cord }, &CORD);
     set_lamp(set, at, 0.55f);
