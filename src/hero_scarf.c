@@ -14,9 +14,10 @@
 /* Over nose, cheeks and jaw, from the middle of the skull: up, half breadth, front, where it is
  * broadest. Further down it stands off her, so that who looks from above sees its folds. */
 static const float ROUND_FACE[][4] = {
-    {  0.0100f, 0.0700f, 0.0870f, -0.0060f }, { -0.0200f, 0.0680f, 0.0905f, -0.0040f },
-    { -0.0500f, 0.0650f, 0.0940f,  0.0000f }, { -0.0800f, 0.0595f, 0.0960f,  0.0060f },
-    { -0.1050f, 0.0560f, 0.0950f,  0.0100f }, { -0.1400f, 0.0580f, 0.0880f,  0.0080f },
+    {  0.0100f, 0.0700f, 0.0870f, -0.0060f }, { -0.0200f, 0.0675f, 0.0900f, -0.0040f },
+    { -0.0420f, 0.0630f, 0.0910f,  0.0000f }, { -0.0620f, 0.0570f, 0.0890f,  0.0050f },
+    { -0.0820f, 0.0505f, 0.0905f,  0.0110f }, { -0.1020f, 0.0450f, 0.0925f,  0.0170f },
+    { -0.1200f, 0.0460f, 0.0820f,  0.0140f }, { -0.1400f, 0.0520f, 0.0780f,  0.0080f },
 };
 /* its upper edge: degrees round her head from the front. Over the middle of the nose and her
  * cheekbones, under her ears and her hair */
@@ -24,10 +25,11 @@ static const float UPPER_EDGE[][2] = {
     { 0, -0.0120f }, { 10, -0.0140f }, { 22, -0.0205f }, { 40, -0.0240f }, { 60, -0.0225f },
     { 80, -0.0240f }, { 100, -0.0330f }, { 120, -0.0440f }, { 150, -0.0550f }, { 180, -0.0580f },
 };
-/* the nose under it, softer than it is: up, how far out, half its breadth */
+/* the nose and the chin under it, softer than they are: up, how far out, half its breadth */
 static const float NOSE[][3] = {
-    {  0.004f, 0.0030f, 0.0110f }, { -0.018f, 0.0070f, 0.0130f }, { -0.036f, 0.0110f, 0.0170f },
-    { -0.050f, 0.0090f, 0.0220f }, { -0.074f, 0.0020f, 0.0260f },
+    {  0.004f, 0.0030f, 0.0100f }, { -0.012f, 0.0095f, 0.0110f }, { -0.026f, 0.0155f, 0.0125f },
+    { -0.037f, 0.0190f, 0.0140f }, { -0.047f, 0.0110f, 0.0170f }, { -0.060f, 0.0020f, 0.0220f },
+    { -0.074f, 0.0010f, 0.0240f }, { -0.098f, 0.0070f, 0.0170f }, { -0.116f, 0.0010f, 0.0200f },
 };
 /* clang-format on */
 #define LOWER_EDGE_M (-0.134f)
@@ -42,9 +44,9 @@ typedef struct {                  /* a loose turn round her neck, in the standin
     float with_head, turned;      /* 0 goes with the chest .. 1 with the head */
 } Loop;
 static const Loop LOOPS[] = {
-    { 0.084f, 0.080f, 0.014f, 0.542f, 0.012f, 0.020f, 0.025f, 0.65f, 0.0f },
-    { 0.096f, 0.092f, 0.017f, 0.516f, 0.022f, 0.022f, 0.026f, 0.25f, 2.1f },
-    { 0.108f, 0.101f, 0.025f, 0.498f, 0.040f, 0.018f, 0.028f, 0.00f, 4.0f },
+    { 0.076f, 0.071f, 0.014f, 0.536f, 0.014f, 0.018f, 0.022f, 0.65f, 0.0f },
+    { 0.089f, 0.084f, 0.017f, 0.514f, 0.024f, 0.020f, 0.024f, 0.25f, 2.1f },
+    { 0.102f, 0.095f, 0.025f, 0.497f, 0.042f, 0.017f, 0.026f, 0.00f, 4.0f },
 };
 static const Vec3 KNOT_M = { -0.098f, -0.080f, 0.518f };
 

@@ -5,7 +5,7 @@ const int WOOD = 15, STONE = 16, SCARF = 28, FACE = 29, HOOD = 30, UNDER = 31, E
 const int SHOJI = 40, LANTERN = 41, FLAME = 42, SET_WOOD = 43, SET_TILE = 46, SET_TATAMI = 47, SET_STONE = 49, SET_LEAF = 52, WARM_STONE = 57; // from 40 on: SET_ of look_set.h
 bool is_thing(int stuff) { return stuff >= WOOD && stuff < SCARF || stuff >= SHOJI; }
 const vec3 STUFF[17] = vec3[](
-    vec3(240, 188, 156), vec3(222, 214, 199), vec3(222, 214, 199), vec3(32, 36, 86),
+    vec3(240, 196, 168), vec3(222, 214, 199), vec3(222, 214, 199), vec3(32, 36, 86),
     vec3(128, 92, 72), vec3(50, 38, 50), vec3(50, 38, 50), vec3(206, 22, 30), vec3(120, 24, 34),
     vec3(92, 96, 128), vec3(206, 22, 30), vec3(74, 86, 176), vec3(224, 176, 84),
     vec3(226, 240, 255), vec3(240, 188, 156), vec3(150, 112, 74), vec3(142, 142, 150));
@@ -132,15 +132,16 @@ vec4 armour_paint(int stuff, vec2 place, vec3 weave, bool inside) {
 // HER SIGNS: a dark ground closes her outline and carries the folds, the signs on it carry the light.
 const float LETTER_M = 0.064; // THE size of her letters at the usual distance, USUAL_M away: 9 px of 1080
 const float USUAL_M = 24.0;
-bool is_smooth(int stuff) { return stuff == SKIN || stuff == FACE || stuff == EYE || stuff == BLADE; }
+bool is_skin(int stuff) { return stuff == SKIN || stuff == FACE || stuff == EYE; }
+bool is_smooth(int stuff) { return is_skin(stuff) || stuff == BLADE; }
 bool is_cloth(int stuff) { return stuff == SHIRT || stuff == SLEEVE || stuff == COLLAR || stuff == HAKAMA || stuff == UNDER || stuff == LEGGINGS; }
-float finer_of(int stuff) { return stuff == FACE || stuff == EYE ? 0.50 : stuff == SCARF || stuff == HAIR || stuff == TAIL ? 0.75 : stuff == SKIN ? 0.80 : 1.0; }
+float finer_of(int stuff) { return is_skin(stuff) ? 0.50 : stuff == SCARF || stuff == HAIR || stuff == TAIL ? 0.75 : 1.0; }
 float ground_of(int stuff, float light) {
-    if (stuff == FACE || stuff == EYE) return 0.86; // a closed skin
+    if (is_skin(stuff)) return 0.86; // a closed skin
     if (stuff == HAIR || stuff == TAIL) return 0.70;
     return mix(0.08, stuff == SCARF ? 0.50 : 0.34, smoothstep(0.35, 0.95, light));
 }
-float ink_of(int stuff, float light) { return stuff == FACE || stuff == EYE ? 1.16 : stuff == HAIR || stuff == TAIL ? 1.7 : stuff == SCARF || stuff == SASH ? mix(1.4, 2.9, smoothstep(0.12, 0.50, light)) : mix(1.5, 5.5, smoothstep(0.12, 0.50, light)); }
+float ink_of(int stuff, float light) { return is_skin(stuff) ? 1.16 : stuff == HAIR || stuff == TAIL ? 1.7 : stuff == SCARF || stuff == SASH ? mix(1.4, 2.9, smoothstep(0.12, 0.50, light)) : mix(1.5, 5.5, smoothstep(0.12, 0.50, light)); }
 // Letters of a row: by how long it is, in powers of two, so that the columns go on where the form gets narrow.
 float cols_of(vec3 weave, float tall_m) { return exp2(max(floor(log2(max(weave.z, 1e-3) / (0.48 * tall_m)) + 0.5), 0.0)); }
 // Each column starts somewhere else: rows in step would read as knitting.

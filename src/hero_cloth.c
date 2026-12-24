@@ -76,6 +76,7 @@ typedef struct {
 
 #define UPPER_BODY (STUFF_BIT(STUFF_HAIR) | STUFF_BIT(STUFF_SKIN) | STUFF_BIT(STUFF_SHIRT))
 #define LOWER_BODY STUFF_BIT(STUFF_LEGGINGS)
+#define ARMS STUFF_BIT(STUFF_SLEEVE)
 
 /* clang-format off */
 static const OutfitCloth CLOTHS[] = {
@@ -103,7 +104,7 @@ static const OutfitCloth CLOTHS[] = {
     [KIND_SCARF] = { /* light wool */
         { .cols = SCARF_COLS, .rows = SCARF_ROWS, .held_rows = 1, .fold = 0.72f, .bend = 0.6f,
           .damping_per_s = 1.5f, .drag_per_m = DRAG_PER_M(0.24f) },
-        { UPPER_BODY | LOWER_BODY, 0.045f } },
+        { UPPER_BODY | LOWER_BODY | ARMS, 0.050f } },
 };
 static const struct {
     OutfitKind kind;
@@ -251,7 +252,7 @@ static Vec3 held_place(int32_t part, const BodyPose *pose, int32_t col, int32_t 
                                  0,
                                  TURNS_WITH_CHEST,
                                  { side == SIDE_LEFT ? -0.114f : -0.100f,
-                                   (side == SIDE_LEFT ? -0.058f : -0.108f) + aside_m, 0.256f } };
+                                   (side == SIDE_LEFT ? -0.050f : -0.092f) + aside_m, 0.256f } };
         return body_point(pose, &knot, SIDE_LEFT);
     }
     case KIND_SASH: break;
@@ -316,7 +317,7 @@ static void move_with_body(HeroCloth *outfit, const Skeleton *body, const float 
     Cloth *cloth = &outfit->cloth;
     BodySolids solids[2];
     BodyPose pose = body_pose_at(body, 0);
-    body_solids_at(&solids[0], &pose, outfit->origin, UPPER_BODY | LOWER_BODY);
+    body_solids_at(&solids[0], &pose, outfit->origin, UPPER_BODY | LOWER_BODY | ARMS);
     cloth_begin_step(cloth);
     pose = body_pose_at(body, 1);
     hold_to_body(outfit, &pose);
@@ -325,7 +326,7 @@ static void move_with_body(HeroCloth *outfit, const Skeleton *body, const float 
         const BodySolids *was = &solids[i % 2];
         BodySolids *now = &solids[(i + 1) % 2];
         pose = body_pose_at(body, (float)(i + 1) / CLOTH_SUBSTEPS);
-        body_solids_at(now, &pose, outfit->origin, UPPER_BODY | LOWER_BODY);
+        body_solids_at(now, &pose, outfit->origin, UPPER_BODY | LOWER_BODY | ARMS);
         cloth_fall(cloth, i, dt_s);
         cloth_hold_links(cloth);
         keep_legs_inside(outfit, &pose); /* the links have pulled the hakama over them */

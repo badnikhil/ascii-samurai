@@ -72,11 +72,6 @@ void main() {
     if (vStuff >= SCARF) {
         vec4 paint = armour_paint(vStuff, vPlace, vWeave, inside);
         colour = paint.rgb;
-        if (vStuff == FACE || vStuff == EYE) { // soft, and warm where the light leaves it
-            tone = 0.34 + 0.66 * smoothstep(-0.35, 0.62, dot(normal, key)) * mix(1.0, 0.85 + 0.25 * sun, to_light.w);
-            colour *= mix(vec3(1.10, 0.80, 0.72), vec3(1.0), smoothstep(0.35, 0.95, tone));
-        }
-        if (vStuff == FACE || vStuff == EYE) tone *= mix(0.80, 1.0, lit_rgb.w);
         if (vStuff == SCARF) { tone = max(tone, 0.13); colour *= mix(0.62, 1.22, smoothstep(0.25, 0.95, tone)); } // paler along its folds
         gleam = paint.a * (0.75 * shine + 0.25 * pow(max(dot(normal, normalize(key + to_eye)), 0.0), 5.0));
     } else if (vStuff == HAIR || vStuff == TAIL) {
@@ -91,9 +86,15 @@ void main() {
         float slide = dot(way, normalize(key + to_eye * 0.8)) + 0.10 * (one - 0.5) + 0.07 * (lock_ - 0.5);
         gleam = (0.17 * pow(max(1.0 - slide * slide, 0.0), 60.0) + 0.010 * pow(max(1.0 - slide * slide, 0.0), 8.0)) * (0.35 + 0.9 * one) * smoothstep(-0.1, 0.5, dot(normal, key));
         if (vStuff == TAIL) gleam *= 0.10 + 0.75 * exp(-pow((vPlace.y - 0.24 - 0.07 * lock_) / 0.09, 2.0)); // it hangs straight: one band, not all of it
-        else gleam *= mix(0.30, 1.0, smoothstep(0.03, 0.10, vWeave.z)); // thin locks
+        else gleam *= mix(0.75, 1.0, smoothstep(0.03, 0.10, vWeave.z)); // thin locks
     } else if (vStuff == BLADE || vStuff == GUARD || vStuff == SHEATH) {
         gleam = shine;
+    }
+    if (is_skin(vStuff)) { // soft, and warm where the light leaves it
+        colour = vStuff == SKIN ? linear(STUFF[SKIN]) : colour;
+        tone = 0.34 + 0.66 * smoothstep(-0.35, 0.62, dot(normal, key)) * mix(1.0, 0.85 + 0.25 * sun, to_light.w);
+        colour *= mix(vec3(1.10, 0.80, 0.72), vec3(1.0), smoothstep(0.35, 0.95, tone));
+        tone *= mix(0.80, 1.0, lit_rgb.w);
     }
     if (!has(LIGHTS)) gleam = 0.0;
     vec3 of_eyes = eye_light(vPos, normal) * mix(0.20, 0.03, lit_rgb.w);

@@ -57,8 +57,8 @@ static const float NOSE[][3] = {
 };
 /* where the hair begins: degrees round the head from the front, up; over the ear and down behind */
 static const float HAIRLINE[][2] = {
-    { 0, 0.066f }, { 20, 0.065f }, { 40, 0.058f }, { 54, 0.044f }, { 66, 0.022f }, { 74, -0.003f },
-    { 80, 0.006f }, { 87, 0.020f }, { 96, 0.018f }, { 103, 0.000f }, { 110, -0.026f },
+    { 0, 0.066f }, { 20, 0.065f }, { 40, 0.058f }, { 54, 0.043f }, { 66, 0.026f }, { 74, 0.012f },
+    { 80, 0.010f }, { 87, 0.018f }, { 96, 0.018f }, { 103, 0.000f }, { 110, -0.026f },
     { 120, -0.046f }, { 160, -0.066f }, { 180, -0.070f },
 };
 /* clang-format on */
@@ -79,8 +79,6 @@ static const Vec3 HAIR_MIDDLE_M = { -0.010f, 0, 0.004f };
 #define HAIR_RIDGE_DEEP 0.006f /* as a comb leaves it; the hairs themselves are painted */
 #define HAIR_TIED_M 0.016f     /* the radius of the hair where it is tied */
 #define HAIR_TIED_FROM 0.72f   /* from this share of its way it draws together */
-/* the way the tail starts, as the rod of hero_body.h that the cloth hangs on */
-static const Vec3 HAIR_TAIL_WAY = { -0.910f, 0, -0.414f };
 
 typedef struct { /* a strand of hair, thin at its end */
     Vec3 way[5]; /* (forward, left, up) */
@@ -309,8 +307,10 @@ static Vec3 hair_at(Vec3 from, float turn_rad, float back) {
     const float radius = lerpf(high, 1 + ridge, shape_smooth(-0.05f, 0.22f, back));
     const Vec3 combed = off_egg(vec3_scale(way, radius));
 
-    const Vec3 up = { -HAIR_TAIL_WAY.z * -1, 0, HAIR_TAIL_WAY.x * -1 };
-    const Vec3 round = vec3_add(vec3_scale(up, cosf(turn_rad)), (Vec3){ 0, sinf(turn_rad), 0 });
+    /* it comes to the tie from the side it starts on: so no two hairs cross on the way */
+    const Vec3 side = vec3_sub(a, vec3_scale(b, vec3_dot(a, b)));
+    const Vec3 round =
+        vec3_norm((Vec3){ side.x * HAIR_BACK_M, side.y * HAIR_SIDE_M, side.z * HAIR_UP_M });
     const Vec3 tied = vec3_add(HEAD_TIE_M, vec3_scale(round, HAIR_TIED_M));
     return vec3_lerp(combed, tied, shape_smooth(HAIR_TIED_FROM, 1, back));
 }
@@ -344,8 +344,9 @@ static void cut_strands(const HairLock *locks, int32_t count, bool are_loose) {
         const bool is_end = row == 0 || row == STRAND_ROWS - 1;
         const float wide =
             is_end ? 1e-3f : (0.75f + 0.25f * shape_smooth(0, 0.4f, t)) * powf(1 - t * t, 0.7f);
-        rings[i] = shape_ring(at, along, vec3_cross(along, off_head),
-                              (Vec2){ lock->wide_m * wide, lock->thick_m * wide });
+        rings[i] = shape_ring(
+            at, along, vec3_cross(along, off_head),
+            (Vec2){ lock->wide_m * wide, lock->thick_m * wide * shape_smooth(-0.1f, 0.5f, t) });
         for (int32_t col = 0; col < STRAND_COLS; col++) {
             shares[col + i * STRAND_COLS] = are_loose ? t * t : 0;
         }
@@ -406,7 +407,7 @@ static void cut_fringe(void) {
 static void cut_wisps(void) {
     HairLock locks[WISPS];
     for (int32_t i = 0; i < WISPS; i++) {
-        const float turn_rad = PI_F * (2 * any(i, 6) - 1) * 0.95f;
+        const float turn_rad = side_sign(i % 2) * PI_F * lerpf(0.16f, 0.95f, any(i, 6));
         const float from = lerpf(0.05f, 0.70f, any(i, 7)), goes = lerpf(0.12f, 0.28f, any(i, 8));
         const Vec3 root = hairline_at(turn_rad);
         for (int32_t k = 0; k < 5; k++) {

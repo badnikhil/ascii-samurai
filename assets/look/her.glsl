@@ -87,7 +87,7 @@ void main() {
     if (has(LETTERS)) seen = mix(seen, sheet.colour * ink_of(vStuff, light.a), sheet.ink);
 
     // where one form lies over another: a soft shade, and close to the edge a dark line
-    if (has(CONTACT)) seen *= 1.0 - (vStuff == FACE || vStuff == EYE ? 0.42 : 0.80) * smoothstep(0.05, 0.55, covered(px, form.z, 0.050 * px_per_m));
+    if (has(CONTACT)) seen *= 1.0 - (is_skin(vStuff) ? 0.42 : 0.80) * smoothstep(0.05, 0.55, covered(px, form.z, 0.050 * px_per_m));
     float line = 0.0, rim = 0.0;
     for (int i = 0; i < 4; i++) {
         vec2 by = vec2(i < 2 ? 1 - 2 * i : 0, i < 2 ? 0 : 5 - 2 * i);
@@ -106,13 +106,14 @@ void main() {
     if (vStuff == EYE) { // white, iris, pupil and lashes; the iris is the light. From far off only that is left.
         float open = eyes[0].w, inner = in_eye(vPlace, open), soft = clamp(fwidth(vPlace.y) * 2.0, 0.02, 0.6);
         float iris = iris_at(vPlace), round_ = clamp(fwidth(iris), 0.03, 0.5), day = lit_rgb.w;
-        vec3 white = vec3(0.80, 0.84, 0.92) * (0.25 + 0.75 * luminance(light.rgb) * 1.6) * (1.0 - 0.45 * smoothstep(0.30, 0.0, eye_lids(vPlace, open).y * -1.0));
+        vec3 white = vec3(0.92, 0.90, 0.92) * light.rgb / max(max(light.r, max(light.g, light.b)), 1e-3) * min(luminance(light.rgb) * 1.25, 0.85) * mix(0.30, 1.0, smoothstep(0.0, 0.42, -eye_lids(vPlace, open).y)) * mix(0.55, 1.0, smoothstep(1.0, 0.62, abs(vPlace.x - 0.5) / 0.40));
         vec3 blue = EYE_LIGHT * mix(2.3, 1.1, smoothstep(0.40, 0.90, iris)) + vec3(0.05, 0.14, 0.12) * smoothstep(0.9, 0.4, iris);
         blue *= 0.80 + 0.22 * sin(atan(1.0 - 2.0 * vPlace.y, vPlace.x - 0.5) * 17.0) * smoothstep(0.35, 0.6, iris);
-        blue *= mix(0.42, 1.0, smoothstep(0.02, 0.34, -eye_lids(vPlace, open).y)); // in the shade of the lid
+        blue *= mix(0.30, 1.0, smoothstep(0.02, 0.44, -eye_lids(vPlace, open).y)); // in the shade of the lid
         blue *= mix(1.0, 0.16, smoothstep(0.80, 0.98, iris)); // its dark edge
         blue *= mix(0.02, 1.0, smoothstep(0.40 - round_, 0.40 + round_, iris)); // the pupil
         blue += 1.6 * smoothstep(0.17, 0.10, length(vec2((vPlace.x - 0.5) * 2.0 / 0.370 + 0.28, (0.95 - 2.0 * vPlace.y) / 0.61 - 0.30)));
+        blue *= mix(1.0, 0.42 + 0.75 * luminance(light.rgb), 0.55) * mix(0.95, 0.80, day);
         vec3 eye_ = mix(blue, white, smoothstep(1.0 - round_, 1.0 + round_, iris));
         eye_ = mix(EYE_LIGHT * 2.2 + vec3(0.6, 1.0, 1.1), eye_, near);
         seen = mix(seen, eye_, smoothstep(-soft, soft, inner));
