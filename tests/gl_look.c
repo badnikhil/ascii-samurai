@@ -225,15 +225,16 @@ TEST_F(Studio, her_eyes_shine_and_shut) {
     }
 }
 
-/* she stands at the pond and looks over it; the ripples tear a picture, so it is several */
+/* she stands at the pond and looks over it, without a koi that swims across; the ripples tear a
+ * picture, so it is several */
 TEST_F(Lane, her_eyes_shine_in_the_pond) {
     const float open = 1, shut = 0;
     const Input still = input_neutral();
     int32_t shine = 0, left = 0;
     for (int32_t i = 0; i < 6; i++) {
         turn_to_camera(fixture, (115 + 2 * (float)i) * PI_F / 180, 25 * PI_F / 180, 16);
-        REQUIRE(take(fixture, (Change){ .eyes_open = &open }, whole));
-        REQUIRE(take(fixture, (Change){ .eyes_open = &shut }, other));
+        REQUIRE(take(fixture, (Change){ .no_koi = true, .eyes_open = &open }, whole));
+        REQUIRE(take(fixture, (Change){ .no_koi = true, .eyes_open = &shut }, other));
         const Vec2 lane = LANE_AT_M;
         const Vec4 pond = LANE_POND_M;
         const float water_m =

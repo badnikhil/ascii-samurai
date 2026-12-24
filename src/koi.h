@@ -15,11 +15,14 @@
 #define KOI_MAX 9
 #define KOI_RINGS 16
 #define KOI_RING_LASTS_S 3.0f
+#define KOI_RING_MPS 0.23f /* the slowest wave on water: (4 g tension / density) ^ 1/4 */
+#define KOI_ROCKS 4
 
 typedef struct {
     Vec2 middle_m, half_m; /* half its size; half_m.x is 0 where there is no pond */
     float surface_m;       /* height of the water */
     float deep_m;          /* in the middle */
+    Vec3 rocks[KOI_ROCKS]; /* that stand in it: x, y, radius; 0 for none */
 } KoiPond;
 
 typedef struct {

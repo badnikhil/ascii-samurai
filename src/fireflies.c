@@ -63,11 +63,15 @@
 #define SITS_FOR_S 14.0f
 #define COMES_OUT_PER_S 0.7f
 #define LANDS_PER_S 1.8f
+#define LANDS_MPS 0.4f /* and no faster than it flies */
+#define WALL_ROOM_M 0.15f
+#define WALLS_MAX 4
 
 #define RUNS_MPS 2.2f
 #define RUN_REACH_M 2.0f
 #define TOUCH_REACH_M 0.45f
 #define STARTLED_S 2.2f
+#define GOES_DARK_PER_S 6.0f
 #define DARK_FOR_S 0.8f /* the last part of it: then the light comes back */
 #define FLEES_MPS 1.7f
 
@@ -80,19 +84,23 @@ typedef struct { /* the same for all of them in a step */
     bool she_runs, she_moves;
 } Evening;
 
+static Evening evening_of(const FirefliesAround *around, float dt_s);
 static void find_home(Firefly *fly, const Fireflies *flies, int32_t index,
                       const FirefliesAround *around);
 static int32_t square_of(float centre_m, float in_square_m);
 static float liking_of(Vec2 at_m, const FirefliesAround *around);
 static bool is_near_water_or_wood(Vec2 at_m, const FirefliesAround *around);
+static bool is_over_pond(const KoiPond *pond, Vec2 at_m);
 static Vec3 grass_tip(Vec2 at_m, const FirefliesAround *around);
 static void live(Fireflies *flies, Firefly *fly, const FirefliesAround *around,
                  const Evening *evening);
 static void startle(Fireflies *flies, Firefly *fly, const FirefliesAround *around,
                     const Evening *evening);
-static void land_or_take_off(Fireflies *flies, Firefly *fly, const Evening *evening);
+static void land_or_take_off(Fireflies *flies, Firefly *fly, const FirefliesAround *around,
+                             const Evening *evening);
 static void fly_on(Fireflies *flies, Firefly *fly, const FirefliesAround *around,
                    const Evening *evening);
+static void go_round(Firefly *fly, const Colliders *colliders);
 static void sit(Firefly *fly, const FirefliesAround *around, float dt_s);
 static bool flash_on(Fireflies *flies, Firefly *fly, const Evening *evening);
 static float seen_from(const Fireflies *flies, int32_t cell);
@@ -111,16 +119,7 @@ void fireflies_step(Fireflies *flies, const FirefliesAround *around, float dt_s)
         flies->is_placed = false;
         return;
     }
-    const float speed = around->has_her ? vec2_len(around->her_mps) : 0;
-    const float warmer = around->air->temp_c - PERIOD_AT_C;
-    const Evening evening = {
-        .calm = fireflies_calm(around->wind->mean_mps),
-        .period_s = PERIOD_S * clampf(1 - FASTER_PER_C * warmer, 0.8f, 1.4f),
-        .dt_s = dt_s,
-        .height_factor = wind_height_factor(FLIGHT_HEIGHT_M, WIND_ROUGHNESS_SHORT_GRASS_M),
-        .she_runs = speed > RUNS_MPS,
-        .she_moves = speed > 0.2f,
-    };
+    const Evening evening = evening_of(around, dt_s);
     float begun[FIREFLIES_SIGHT_CELLS * FIREFLIES_SIGHT_CELLS] = { 0 };
     flies->out_count = 0;
     for (int32_t i = 0; i < FIREFLIES_MAX; i++) {
@@ -144,6 +143,19 @@ void fireflies_step(Fireflies *flies, const FirefliesAround *around, float dt_s)
     }
     flies->is_placed = true;
     memcpy(flies->flashes, begun, sizeof begun);
+}
+
+static Evening evening_of(const FirefliesAround *around, float dt_s) {
+    const float speed = around->has_her ? vec2_len(around->her_mps) : 0;
+    const float warmer = around->air->temp_c - PERIOD_AT_C;
+    return (Evening){
+        .calm = fireflies_calm(around->wind->mean_mps),
+        .period_s = PERIOD_S * clampf(1 - FASTER_PER_C * warmer, 0.8f, 1.4f),
+        .dt_s = dt_s,
+        .height_factor = wind_height_factor(FLIGHT_HEIGHT_M, WIND_ROUGHNESS_SHORT_GRASS_M),
+        .she_runs = speed > RUNS_MPS,
+        .she_moves = speed > 0.2f,
+    };
 }
 
 float fireflies_share(const SimClock *clock, const SkyLight *sky, const Atmosphere *air) {
@@ -210,6 +222,9 @@ static float liking_of(Vec2 at_m, const FirefliesAround *around) {
         at_m.y > around->land.terrain->last_y_m) {
         return 0;
     }
+    if (is_over_pond(around->pond, at_m)) { /* the map of the grass does not know of it */
+        return 0;
+    }
     const int32_t cell = ground_index_at(grass->grid, at_m);
     const float cover = (float)grass->cover[cell] / UINT8_MAX;
     const float tall_m = (float)grass->length_cm[cell] * GRASS_M_PER_CM;
@@ -236,6 +251,10 @@ static bool is_near_water_or_wood(Vec2 at_m, const FirefliesAround *around) {
     return false;
 }
 
+static bool is_over_pond(const KoiPond *pond, Vec2 at_m) {
+    return pond->half_m.x > 0 && koi_shore(pond, at_m) < 1.05f;
+}
+
 /* where a shoot ends as it sways */
 static Vec3 grass_tip(Vec2 at_m, const FirefliesAround *around) {
     const Grass *grass = around->grass;
@@ -255,7 +274,7 @@ static Vec3 grass_tip(Vec2 at_m, const FirefliesAround *around) {
 static void live(Fireflies *flies, Firefly *fly, const FirefliesAround *around,
                  const Evening *evening) {
     startle(flies, fly, around, evening);
-    land_or_take_off(flies, fly, evening);
+    land_or_take_off(flies, fly, around, evening);
     if (fly->flies) {
         fly_on(flies, fly, around, evening);
     } else {
@@ -282,10 +301,14 @@ static void startle(Fireflies *flies, Firefly *fly, const FirefliesAround *aroun
     fly->phase = rng_unit(&flies->rng); /* and out of step */
 }
 
-static void land_or_take_off(Fireflies *flies, Firefly *fly, const Evening *evening) {
+static void land_or_take_off(Fireflies *flies, Firefly *fly, const FirefliesAround *around,
+                             const Evening *evening) {
     fly->left_s -= evening->dt_s;
     if (fly->startled_s > 0 || fly->left_s > 0) {
         return;
+    }
+    if (fly->flies && is_over_pond(around->pond, (Vec2){ fly->now.x, fly->now.y })) {
+        return; /* nothing to sit on yet */
     }
     const bool will_fly = !fly->is_female && rng_unit(&flies->rng) < evening->calm &&
                           (!fly->flies || rng_unit(&flies->rng) < 0.3f);
@@ -318,13 +341,37 @@ static void fly_on(Fireflies *flies, Firefly *fly, const FirefliesAround *around
     fly->mps = vec3_lerp(fly->mps, (Vec3){ wanted.x, wanted.y, climb }, part);
     fly->now = vec3_add(fly->now, vec3_scale(fly->mps, dt_s));
     fly->now.z = fmaxf(fly->now.z, ground_m + 0.05f);
+    if (around->colliders) {
+        go_round(fly, around->colliders);
+    }
+}
+
+/* it turns off a wall as it comes near, and is never in it */
+static void go_round(Firefly *fly, const Colliders *colliders) {
+    ColliderId near[WALLS_MAX];
+    const int32_t count = colliders_query_circle(colliders, (Vec2){ fly->now.x, fly->now.y },
+                                                 WALL_ROOM_M, near, WALLS_MAX);
+    for (int32_t i = 0; i < count; i++) {
+        const ShapeGap gap = shape_gap(&colliders_get(colliders, near[i])->shape, fly->now);
+        if (gap.gap_m >= WALL_ROOM_M) {
+            continue;
+        }
+        const float against = fminf(vec3_dot(fly->mps, gap.normal), 0);
+        fly->mps = vec3_sub(fly->mps, vec3_scale(gap.normal, against));
+        fly->now = vec3_sub(fly->now, vec3_scale(gap.normal, fminf(gap.gap_m, 0)));
+        if (fabsf(gap.normal.z) < 0.5f) {
+            fly->turn_rad = atan2f(gap.normal.y, gap.normal.x) + fly->luck - 0.5f;
+        }
+    }
 }
 
 /* on the tip of the shoot under it, down to which it glides */
 static void sit(Firefly *fly, const FirefliesAround *around, float dt_s) {
     const Vec3 to = vec3_sub(grass_tip((Vec2){ fly->now.x, fly->now.y }, around), fly->now);
     fly->mps = (Vec3){ 0, 0, 0 };
-    fly->now.z += to.z * fminf(LANDS_PER_S * dt_s, 1);
+    const float most_m = LANDS_MPS * dt_s; /* the tip it sits on may sway faster than that */
+    const float moves_m = to.z * fminf(LANDS_PER_S * dt_s, 1);
+    fly->now.z += to.z < 0 ? fmaxf(moves_m, -most_m) : moves_m;
 }
 
 /* true when a flash begins */
@@ -342,7 +389,8 @@ static bool flash_on(Fireflies *flies, Firefly *fly, const Evening *evening) {
     }
     const float bright = (fly->is_female ? FEMALE_GLOW : 1) * fly->out;
     const float calm = 1 - smoothf(0, DARK_FOR_S, fly->startled_s);
-    fly->glow = bright * calm * glow_after(fly->phase * fly->period_s);
+    const float wanted = bright * calm * glow_after(fly->phase * fly->period_s);
+    fly->glow = fmaxf(wanted, fly->glow - GOES_DARK_PER_S * evening->dt_s);
     return begins && fly->startled_s <= 0;
 }
 
@@ -391,8 +439,11 @@ uint32_t fireflies_hash(const Fireflies *flies) {
         const Firefly *fly = &flies->fly[i];
         const float state[] = { fly->now.x,    fly->now.y,    fly->now.z,  fly->mps.x,
                                 fly->mps.y,    fly->mps.z,    fly->out,    fly->phase,
-                                fly->period_s, fly->turn_rad, fly->left_s, fly->startled_s };
+                                fly->period_s, fly->turn_rad, fly->left_s, fly->startled_s,
+                                fly->up_m,     fly->glow };
+        const int32_t home[] = { fly->home_ix, fly->home_iy, fly->flies };
         hash = fnv1a_bytes(hash, state, sizeof state);
+        hash = fnv1a_bytes(hash, home, sizeof home);
     }
     return fnv1a_bytes(hash, flies->flashes, sizeof flies->flashes);
 }

@@ -44,5 +44,5 @@ typedef struct {
 
 /* her_m and origin: of the picture, metres in the world */
 void look_life_collect(LookLife *life, const struct Sim *sim, Vec3 origin, float alpha);
-KoiVariety koi_variety(const Koi *koi, int32_t index);
+KoiVariety koi_variety(int32_t index);
 #endif

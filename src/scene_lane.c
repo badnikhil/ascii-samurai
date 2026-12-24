@@ -12,9 +12,6 @@
 #define NIGHT_S (22.5 * 3600)
 #define GRASS_CM 30
 #define FULL_COVER 235
-/* the water of lane_dress: its middle and half its size, for the ear alone */
-#define POND_AT_M { 0.75f, -2.2f }
-#define POND_HALF_M { 3.4f, 1.95f }
 #define WATER_UNDER_M 0.05f /* the edge, as WATER_M in common.glsl */
 #define BREEZE_MPS { 1.6f, 0.5f }
 
@@ -52,14 +49,19 @@ static void setup(Sim *sim) {
     fence_in(sim, (Vec3){ at.x, at.y, ground });
     colliders_add(&sim->colliders, &house, &SURFACE_HARD_SOIL);
     colliders_add(&sim->colliders, &pine, &SURFACE_WOOD);
-    colliders_add(&sim->colliders, &lantern, &SURFACE_HARD_SOIL);
+    colliders_add(&sim->colliders, &lantern, &SURFACE_STONE);
     add_covers(sim, ground);
     sow(sim);
     const Vec4 pond = LANE_POND_M;
-    koi_live_in(&sim->koi, (KoiPond){ { at.x + pond.x, at.y + pond.y },
-                                      { pond.z, pond.w },
-                                      ground - WATER_UNDER_M,
-                                      LANE_POND_DEEP_M });
+    KoiPond water = { .middle_m = { at.x + pond.x, at.y + pond.y },
+                      .half_m = { pond.z, pond.w },
+                      .surface_m = ground - WATER_UNDER_M,
+                      .deep_m = LANE_POND_DEEP_M };
+    for (int32_t i = 0; i < LANE_ROCKS; i++) {
+        const Vec4 rock = LANE_ROCKS_M[i];
+        water.rocks[i] = (Vec3){ at.x + rock.x, at.y + rock.y, rock.z };
+    }
+    koi_live_in(&sim->koi, water);
     wind_set_mean(&sim->wind, (Vec2)BREEZE_MPS);
     sim_set_calendar(sim, NIGHT_DAY, NIGHT_S);
 }
@@ -137,7 +139,7 @@ static void fence_in(Sim *sim, Vec3 at) {
         const Vec4 lump = i < LANE_ROCKS ? LANE_ROCKS_M[i] : LANE_SHRUBS_M[i - LANE_ROCKS];
         const Shape post =
             shape_post((Vec3){ at.x + lump.x, at.y + lump.y, at.z }, 0.85f * lump.z, lump.w);
-        colliders_add(&sim->colliders, &post, i < LANE_ROCKS ? &SURFACE_HARD_SOIL : &SURFACE_WOOD);
+        colliders_add(&sim->colliders, &post, i < LANE_ROCKS ? &SURFACE_STONE : &SURFACE_WOOD);
     }
     ShoreStone stones[LANE_SHORE_MAX];
     const int32_t count = lane_shore(stones);
@@ -195,8 +197,8 @@ static float bare_at(Vec2 at_m) {
 
 static bool paved_at(Vec2 at_m, FootingKind *out_kind) {
     const Vec2 at = vec2_sub(at_m, (Vec2)LANE_AT_M);
-    const Vec2 pond = POND_AT_M, half = POND_HALF_M;
-    if (vec2_len((Vec2){ (at.x - pond.x) / half.x, (at.y - pond.y) / half.y }) < 1) {
+    const Vec4 pond = LANE_POND_M;
+    if (vec2_len((Vec2){ (at.x - pond.x) / pond.z, (at.y - pond.y) / pond.w }) < 1) {
         *out_kind = FOOTING_WATER;
         return true;
     }

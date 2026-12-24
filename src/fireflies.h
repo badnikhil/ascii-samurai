@@ -15,6 +15,7 @@
 #include "atmosphere.h"
 #include "biomes.h"
 #include "clock.h"
+#include "colliders.h"
 #include "grass.h"
 #include "koi.h"
 #include "rng.h"
@@ -65,7 +66,8 @@ typedef struct { /* what they notice, borrowed for a step */
     const WindField *wind;
     MappedLand land;
     const Grass *grass;
-    const KoiPond *pond; /* water that the map does not know */
+    const KoiPond *pond;        /* water that the map does not know */
+    const Colliders *colliders; /* what they fly round; NULL: nothing */
 } FirefliesAround;
 
 void fireflies_init(Fireflies *flies, uint32_t seed);

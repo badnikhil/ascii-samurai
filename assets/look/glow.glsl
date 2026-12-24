@@ -17,7 +17,7 @@ uniform sampler2D uPicture, uGlow, uDepth;
 uniform int uStep;     // 0 what is bright, 1 down, 2 up
 uniform float uShare; // of the coarser copy
 out vec4 outColour;
-const float AIR_REACH_M = 3.5, AIR_ROUND_M = 0.16, AIR_SHINES = 0.0266; // by eye; the second: about the paper itself
+const float AIR_REACH_M = 3.5, AIR_ROUND_M = 0.16, AIR_WIDEST = 0.16, AIR_SHINES = 0.0266; // by eye; the second: about the paper itself; the third: against the way to the lamp, half the height of the picture
 // The light of the lamps that damp air scatters to the eye, all along the line of sight as far as the picture is
 // deep there: so a post in front of a lamp stays dark. Doors are left out, their light comes from a whole wall.
 vec3 lit_air() {
@@ -31,8 +31,9 @@ vec3 lit_air() {
         if (lamp_now[i].w * halo <= 0.0 || (i < LAMPS_WITH_SHADOW && lamp_door[i].z > 0.0)) continue;
         vec3 to = lamp_now[i].xyz - eye.xyz;
         float along = dot(to, way), far2 = dot(to, to) - along * along;
-        if (far2 > AIR_REACH_M * AIR_REACH_M) continue;
-        float far_m = sqrt(far2 + AIR_ROUND_M * AIR_ROUND_M), edge = 1.0 - far2 / (AIR_REACH_M * AIR_REACH_M);
+        float reach = min(AIR_REACH_M, AIR_WIDEST * along); // close to the eye it would fill the whole picture
+        if (reach <= 0.0 || far2 > reach * reach) continue;
+        float far_m = sqrt(far2 + AIR_ROUND_M * AIR_ROUND_M), edge = 1.0 - far2 / (reach * reach);
         float seen = (atan((deep_m - along) / far_m) + atan(along / far_m)) / far_m;
         sum += lamp_now[i].w * halo * seen * edge * edge * smoothstep(-0.8, -0.1, deep_m - along); // none in front of what hides it
     }

@@ -6,10 +6,17 @@
 
 #include "clock.h"
 #include "koi.h"
+#include "physics_constants.h"
 
 #define DT_S (1.0f / 60)
 #define SEED 7
-#define POND ((KoiPond){ { 20, 30 }, { 3.4f, 1.95f }, -0.05f, 0.7f })
+#define POND                               \
+    ((KoiPond){ .middle_m = { 20, 30 },    \
+                .half_m = { 3.4f, 1.95f }, \
+                .surface_m = -0.05f,       \
+                .deep_m = 0.7f,            \
+                .rocks = { { 16.5f, 29.2f, 0.66f } } })
+#define WIDE_L 0.11f /* half the breadth of a koi, in parts of its length */
 #define WARM 20.0f
 #define JUNE_DAY 172
 #define TEN_H 10.0
@@ -31,6 +38,8 @@ static Vec2 nose(const KoiFish *fish);
 static float mean_far_from(const Koi *koi, Vec2 at_m);
 static float mean_under(const Koi *koi);
 static float mean_speed_lps(const Koi *koi);
+static float shoved_mps(const KoiFish *fish);
+static float inside_m(const KoiFish *a, const KoiFish *b);
 
 TEST(pond_gets_five_to_nine_of_40_to_70_cm) {
     int32_t fewest = KOI_MAX, most = 0;
@@ -50,9 +59,10 @@ TEST(pond_gets_five_to_nine_of_40_to_70_cm) {
 }
 
 /* also with stones falling and somebody running round the edge */
-TEST_F(Water, no_nose_leaves_the_water_and_no_body_jumps) {
+TEST_F(Water, nobody_leaves_the_water_or_is_thrown_or_swims_into_a_rock) {
     Water *w = fixture;
-    float farthest = 0, longest_way_m = 0;
+    const Vec3 rock = POND.rocks[0];
+    float farthest = 0, shove_mps = 0, quickest_lps = 0, to_rock_m = 9;
     const int32_t steps = test_part(5 * 60 * 60);
     for (int32_t i = 0; i < steps; i++) {
         const float turn = 0.6f * (float)i * DT_S;
@@ -67,15 +77,18 @@ TEST_F(Water, no_nose_leaves_the_water_and_no_body_jumps) {
         for (int32_t k = 0; k < w->koi.count; k++) {
             const KoiFish *fish = &w->koi.fish[k];
             farthest = fmaxf(farthest, koi_shore(&w->koi.pond, nose(fish)));
-            const Vec2 way = vec2_sub(fish->now.at_m, fish->prev.at_m);
-            longest_way_m = fmaxf(longest_way_m, vec2_len(way));
+            shove_mps = fmaxf(shove_mps, shoved_mps(fish));
+            quickest_lps = fmaxf(quickest_lps, fish->speed_mps / fish->length_m);
+            to_rock_m = fminf(to_rock_m, vec2_len(vec2_sub(nose(fish), (Vec2){ rock.x, rock.y })));
             CHECK(fish->now.under_m > 0 && fish->now.under_m <= POND.deep_m);
         }
     }
-    printf("    nose at %.2f of the shore, %.3f m a step at most\n", (double)farthest,
-           (double)longest_way_m);
+    printf("    nose at %.2f of the shore, pushed by %.2f m/s, %.1f lengths a second at most\n",
+           (double)farthest, (double)shove_mps, (double)quickest_lps);
     CHECK(farthest < 0.96f);
-    CHECK(longest_way_m < 0.12f);
+    CHECK(shove_mps < 0.3f); /* what it does not swim itself */
+    CHECK(quickest_lps < 4.1f);
+    CHECK(to_rock_m > rock.z);
 }
 
 /* three minutes of their day, whole in every build: they go about, beat and glide, and use the
@@ -93,7 +106,7 @@ TEST_F(Water, they_cruise_with_beats_and_glides) {
     }
     printf("    beats %.2f of the time, %.2f lengths a second, over %.1f m\n",
            (double)(beats / all), (double)mean_speed_lps(&w->koi), (double)(east - west));
-    CHECK(beats / all > 0.2f && beats / all < 0.8f);
+    CHECK(beats / all > 0.2f && beats / all < 0.5f); /* a glide lasts longer (Wu 2007) */
     CHECK(mean_speed_lps(&w->koi) > 0.2f && mean_speed_lps(&w->koi) < 1.2f);
     CHECK(east - west > 2.0f);
 }
@@ -152,12 +165,67 @@ TEST_F(Water, they_gather_at_the_surface_where_she_stands_and_flee_when_she_runs
     printf("    from her %.2f m, then %.2f m, %.2f m deep\n", (double)before_m, (double)after_m,
            (double)mean_under(&w->koi));
     CHECK(after_m < 1.5f);
-    CHECK(mean_under(&w->koi) < 0.15f);
+    float highest_m = 1;
+    for (int32_t i = 0; i < w->koi.count; i++) {
+        highest_m = fminf(highest_m, w->koi.fish[i].now.under_m);
+    }
+    CHECK(highest_m < 0.08f); /* and others below those */
+    CHECK(mean_under(&w->koi) < 0.25f);
     CHECK(w->koi.rung > 0); /* a mouth at the surface */
     w->around.her_mps = (Vec2){ 4, 0 };
     swim_for(w, 1);
     CHECK(mean_far_from(&w->koi, w->around.her_m) > after_m + 0.5f);
     CHECK(w->koi.fish[0].shy_s > 0);
+}
+
+/* they crowd at her feet: where two cross, one is deeper than the other */
+TEST_F(Water, those_that_cross_pass_over_and_under_each_other) {
+    Water *w = fixture;
+    w->around.has_her = true;
+    w->around.her_m = (Vec2){ 20, 27.7f };
+    swim_for(w, 10);
+    int32_t crossing = 0, in_each_other = 0, pairs = 0;
+    for (int32_t i = 0; i < 60 * 60; i++) {
+        koi_step(&w->koi, &w->around, DT_S);
+        for (int32_t k = 0; k < w->koi.count * w->koi.count; k++) {
+            const KoiFish *a = &w->koi.fish[k / w->koi.count], *b = &w->koi.fish[k % w->koi.count];
+            if (a < b) {
+                const bool crosses = inside_m(a, b) > 0.01f;
+                pairs++;
+                crossing += crosses;
+                in_each_other +=
+                    crosses && fabsf(a->now.under_m - b->now.under_m) < WIDE_L * a->length_m;
+            }
+        }
+    }
+    printf("    %d of %d pairs cross, %d at the same depth\n", crossing, pairs, in_each_other);
+    CHECK(crossing > 0);
+    CHECK(in_each_other < pairs / 25); /* near the shore there is no room below */
+}
+
+/* one that comes from beside another turns away from it */
+TEST_F(Water, two_that_meet_make_room) {
+    Water *w = fixture;
+    float apart_m[2];
+    for (int32_t far = 0; far < 2; far++) {
+        REQUIRE(water_setup(w));
+        w->koi.count = 2;
+        w->koi.fish[0].now = (KoiPose){ .at_m = { 20, 30 }, .under_m = 0.2f };
+        w->koi.fish[1].now = (KoiPose){ .at_m = { 20, 30.3f + (float)far }, .under_m = 0.2f };
+        w->koi.fish[0].wander_rad = w->koi.fish[1].wander_rad = 0;
+        w->koi.fish[0].speed_mps = w->koi.fish[1].speed_mps = 0.3f;
+        swim_for(w, 1.5f);
+        const Vec2 way = vec2_sub(w->koi.fish[1].now.at_m, w->koi.fish[0].now.at_m);
+        apart_m[far] = way.y - 0.3f - (float)far;
+    }
+    printf("    apart by %.2f m more when near, %.2f when far\n", (double)apart_m[0],
+           (double)apart_m[1]);
+    CHECK(apart_m[0] > apart_m[1] + 0.08f);
+}
+
+/* (4 g tension / density) ^ 1/4, water at 20 degrees; the shader draws them by it */
+TEST(rings_run_as_the_slowest_wave_on_water) {
+    CHECK_NEAR(KOI_RING_MPS, pow(4 * (double)GRAVITY_MPS2 * 0.0728 / 998, 0.25), 0.005);
 }
 
 TEST_F(Water, rain_sends_them_a_little_deeper) {
@@ -243,12 +311,33 @@ static void swim_for(Water *water, float seconds) {
 
 static void drop_stone(Water *water, Vec2 at_m) {
     water->bodies.impacts[0].pos = (Vec3){ at_m.x, at_m.y, 0 };
+    water->bodies.impacts[0].normal_speed_mps = 5;
     water->bodies.impact_count = 1;
 }
 
 static Vec2 nose(const KoiFish *fish) {
     const Vec2 ahead = vec2_rot((Vec2){ 1, 0 }, fish->now.heading_rad);
     return vec2_add(fish->now.at_m, vec2_scale(ahead, fish->length_m / 2));
+}
+
+/* how fast it moves beyond what it swims */
+static float shoved_mps(const KoiFish *fish) {
+    const Vec2 ahead = vec2_rot((Vec2){ 1, 0 }, fish->now.heading_rad);
+    const Vec2 way = vec2_scale(vec2_sub(fish->now.at_m, fish->prev.at_m), 1 / DT_S);
+    return vec2_len(vec2_sub(way, vec2_scale(ahead, fish->speed_mps)));
+}
+
+/* how deep two bodies are in each other, seen from above; below 0: apart */
+static float inside_m(const KoiFish *a, const KoiFish *b) {
+    float nearest = INFINITY;
+    for (int32_t i = 0; i < 25; i++) {
+        const Vec2 off_a = { ((float)(i % 5) - 2) * 0.18f * a->length_m, 0 };
+        const Vec2 off_b = { ((float)(i / 5) - 2) * 0.18f * b->length_m, 0 };
+        const Vec2 at_a = vec2_add(a->now.at_m, vec2_rot(off_a, a->now.heading_rad));
+        const Vec2 at_b = vec2_add(b->now.at_m, vec2_rot(off_b, b->now.heading_rad));
+        nearest = fminf(nearest, vec2_len(vec2_sub(at_a, at_b)));
+    }
+    return WIDE_L * (a->length_m + b->length_m) - nearest;
 }
 
 static float mean_far_from(const Koi *koi, Vec2 at_m) {

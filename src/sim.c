@@ -13,6 +13,7 @@
 #include "physics_constants.h"
 #include "rng.h"
 
+#define STILL_MPS 0.05f /* of a stone in a pond */
 #define HERO_SOLE_WIDTH_M 0.09f
 #define HERO_SOLE_M2 0.022f /* 25 cm long */
 /* A foot on its way bends the shoots under it over, and some of them fold: as many as this part of
@@ -52,6 +53,7 @@ static float weights_on_sole(float speed_mps);
 static void hero_end_step(Sim *sim, const Entity *before);
 static void stand_gait_still(Sim *sim);
 static Vec2 activity_centre(const Sim *sim);
+static void sink_stones(Sim *sim);
 static void koi_live(Sim *sim);
 static void fireflies_live(Sim *sim);
 
@@ -251,6 +253,7 @@ void sim_step(Sim *sim, const Input *in) {
         puddles_tread(&sim->puddles, &sim->gait, &sim->rain);
     }
     koi_live(sim);
+    sink_stones(sim);
     /* 11 ground */
     /* 12 fire */
     /* 13 objects */
@@ -581,6 +584,21 @@ static Vec2 activity_centre(const Sim *sim) {
     return (Vec2){ hero.x, hero.y };
 }
 
+/* The ground under a pond does not know of its water. What has gone in stays where it went in. */
+static void sink_stones(Sim *sim) {
+    const Stones *stones = &sim->stones;
+    const int32_t count = stones->thrown < STONES_MAX ? stones->thrown : STONES_MAX;
+    for (int32_t i = 0; i < count && sim->koi.pond.half_m.x > 0; i++) {
+        const BodyId id = stones->ids[i];
+        const Vec2 mps = { sim->bodies.vel_x[id], sim->bodies.vel_y[id] };
+        const bool is_moving = vec2_len(mps) > STILL_MPS || sim->bodies.vel_z[id] > STILL_MPS;
+        if (is_moving && koi_covers(&sim->koi.pond, bodies_pos_at(&sim->bodies, id, 1))) {
+            const Vec3 sinks = { 0, 0, fminf(sim->bodies.vel_z[id], 0) };
+            (void)bodies_set_velocity(&sim->bodies, id, sinks);
+        }
+    }
+}
+
 /* A pond is as warm as the days have been, not as the hour is. */
 static void koi_live(Sim *sim) {
     const HeroMotion her = sim_hero_motion(sim);
@@ -609,6 +627,7 @@ static void fireflies_live(Sim *sim) {
         .land = sim_land(sim),
         .grass = &sim->grass,
         .pond = &sim->koi.pond,
+        .colliders = &sim->colliders,
     };
     fireflies_step(&sim->fireflies, &around, SIM_DT_S);
 }

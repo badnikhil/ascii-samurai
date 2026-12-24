@@ -134,6 +134,56 @@ TEST_F(Evening, wind_carries_them_and_a_strong_one_sets_them_down) {
     CHECK(flying(&fixture->flies) < in_still_air / 5);
 }
 
+/* all that fly at the start of a breeze are a little to the east after it */
+TEST_F(Evening, a_breeze_carries_them) {
+    float east_m[2];
+    for (int32_t run = 0; run < 2; run++) {
+        const Vec2 mean = { run == 0 ? 0 : 2.5f, 0 };
+        wind_set_mean(&fixture->scene.sim.wind, mean);
+        fireflies_init(&fixture->flies, SEED);
+        float sum = 0, count = 0;
+        for (int32_t i = 0; i < 40 * SIM_HZ; i++) {
+            wind_step(&fixture->scene.sim.wind, HERE, mean, SIM_DT_S);
+            fireflies_step(&fixture->flies, &fixture->around, SIM_DT_S);
+        }
+        for (int32_t i = 0; i < FIREFLIES_MAX; i++) {
+            const Firefly *fly = &fixture->flies.fly[i];
+            sum += fly->flies ? fly->now.x - fly->home_m.x : 0;
+            count += fly->flies;
+        }
+        east_m[run] = sum / fmaxf(count, 1);
+    }
+    printf("    %.2f m east of home in still air, %.2f in a breeze\n", (double)east_m[0],
+           (double)east_m[1]);
+    CHECK(east_m[1] > east_m[0] + 0.3f);
+}
+
+/* never quicker than they fly, down to the grass and not to water; the light fades, too */
+TEST_F(Evening, they_land_and_go_dark_softly) {
+    static bool flew[FIREFLIES_MAX];
+    float quickest_mps = 0, darkens = 0;
+    int32_t landings = 0;
+    const int32_t steps = 30 * SIM_HZ; /* the first ones land after some seconds */
+    for (int32_t step = 0; step < steps; step++) {
+        fixture->around.has_her = step % 600 > 500; /* she runs through now and then */
+        fixture->around.her_mps = (Vec2){ 4, 0 };
+        live_for(fixture, SIM_DT_S);
+        for (int32_t i = 0; i < FIREFLIES_MAX && step > 0; i++) {
+            const Firefly *fly = &fixture->flies.fly[i];
+            const bool lands = flew[i] && !fly->flies && fly->out > 0;
+            landings += lands;
+            flew[i] = fly->flies;
+            quickest_mps = fmaxf(quickest_mps, lands ? (fly->prev.z - fly->now.z) / SIM_DT_S : 0);
+            darkens = fmaxf(darkens, fly->out > 0 ? fly->prev_glow - fly->glow : 0);
+        }
+    }
+    printf("    %d landings, at %.2f m/s at most; darker by %.2f a step\n", landings,
+           (double)quickest_mps, (double)darkens);
+    CHECK(landings > 10);
+    CHECK(quickest_mps < 0.45f);
+    CHECK(darkens < 0.15f);
+}
+
 TEST_F(Evening, they_stay_near_home_and_over_the_ground) {
     float highest = 0, farthest = 0;
     const int32_t seconds = test_part(120);

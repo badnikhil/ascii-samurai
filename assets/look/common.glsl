@@ -235,7 +235,7 @@ vec3 stage_unlit(float not_shaded, vec3 pos, vec3 normal, out float open) {
 vec3 stage_unlit(vec3 pos, vec3 normal, out float open) { return stage_unlit(lit_at(pos, normal), pos, normal, open); }
 // of the fireflies; never let it choose a sign, it swells and fades
 vec3 fly_lit(vec3 pos) {
-    return fly_light.w > 0.0 ? vec3(0.50, 1.0, 0.13) * 1.3 * textureLod(uFlyLight, (pos.xy - fly_light.xy) * fly_light.z, 0.0).r : vec3(0.0);
+    return fly_light.w > 0.0 ? vec3(1.05, 0.95, 0.06) * 1.3 * textureLod(uFlyLight, (pos.xy - fly_light.xy) * fly_light.z, 0.0).r : vec3(0.0);
 }
 vec3 stage_of(vec3 pos, vec3 normal) {
     float open;
