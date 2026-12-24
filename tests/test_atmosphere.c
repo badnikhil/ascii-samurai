@@ -443,6 +443,8 @@ TEST(hash_sees_a_change_in_every_part_of_the_state) {
     CHECK(hash_moved(&air, &hash));
     air.config.seed++;
     CHECK(hash_moved(&air, &hash));
+    air.held_rain_mm_h = 4;
+    CHECK(hash_moved(&air, &hash));
 }
 
 static bool weather_setup(Weather *fixture) {

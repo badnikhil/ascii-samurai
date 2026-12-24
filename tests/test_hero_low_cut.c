@@ -8,6 +8,7 @@
 #include "grass_fixture.h"
 #include "hero_pose.h"
 #include "sim.h"
+#include "sword_room.h"
 
 #define START_E_M 64.1f
 #define START_N_M 63.4f
@@ -270,6 +271,20 @@ TEST_F(Mower, nobody_leaps_out_of_the_lunge) {
     fixture->in.pressed[ACT_JUMP] = true;
     wait_steps(fixture, SIM_HZ / 6);
     CHECK_NEAR(fixture->sim.world.ents[fixture->sim.hero_entity].pos.z, 0, 0.01);
+}
+
+/* a stone block at her right, where the blade begins once she is down: a low one is no hindrance */
+TEST_F(Mower, room_for_the_low_cut_is_asked_where_she_will_be_down) {
+    on_guard(fixture);
+    static const float HIGH_M[] = { 0.15f, 0.5f };
+    Sim *sim = &fixture->sim;
+    for (int32_t i = 0; i < 2; i++) {
+        const Shape block = shape_post((Vec3){ START_E_M, START_N_M - 0.95f, 0 }, 0.35f, HIGH_M[i]);
+        const ColliderId id = colliders_add(&sim->colliders, &block, &SURFACE_WOOD);
+        CHECK(sword_has_room(&sim->sword, &sim->gait.body, &sim->colliders, MOVE_LOW_CUT) ==
+              (i == 0));
+        colliders_remove(&sim->colliders, id);
+    }
 }
 
 /* A post in the way: the blade sticks in the thick one and she gets it back, as in her other cuts.

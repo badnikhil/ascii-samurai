@@ -40,7 +40,6 @@ typedef struct { /* the blade at a moment, and how much of an arc it leaves ther
     float strength;
 } TrailEdge;
 
-static float steel_out_m(const SwordHold *hold, const Sheath *sheath);
 static Vec3 on_blade(const SwordHold *hold, float along_m);
 static int32_t trail_slot(const HeroSword *sword, int32_t back);
 static TrailEdge trail_edge(const HeroSword *sword, int32_t back, float age);
@@ -65,7 +64,7 @@ int32_t hero_sword_rods(const HeroSword *sword, float alpha, SwordRod out_rods[S
     out_rods[count++] = (SwordRod){ pommel, hold.base, HILT_RADIUS_M, STUFF_HILT };
     out_rods[count++] = (SwordRod){ vec3_sub(hold.base, guard), vec3_add(hold.base, guard),
                                     GUARD_RADIUS_M, STUFF_GUARD };
-    const float out_m = steel_out_m(&hold, &sheath);
+    const float out_m = hero_sword_out_m(&hold, &sheath);
     if (out_m < 0.02f) {
         return count;
     }
@@ -78,7 +77,7 @@ int32_t hero_sword_rods(const HeroSword *sword, float alpha, SwordRod out_rods[S
 }
 
 /* where the blade is decides, not what she is doing: on its way to the sheath it is still whole */
-static float steel_out_m(const SwordHold *hold, const Sheath *sheath) {
+float hero_sword_out_m(const SwordHold *hold, const Sheath *sheath) {
     const Vec3 to_mouth = vec3_sub(sheath->mouth, hold->base);
     const float along_m = vec3_dot(to_mouth, sheath->to_tip);
     const float off_m = vec3_len(vec3_sub(to_mouth, vec3_scale(sheath->to_tip, along_m)));

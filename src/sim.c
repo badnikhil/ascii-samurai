@@ -101,6 +101,7 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
         goto fail;
     }
     /*  9 precipitation */
+    rain_init(&sim->rain, rng_stream_seed(config->seed, RNG_STREAM_RAIN));
     /* 10 water */
     /* 11 ground */
     /* 12 fire */
@@ -216,6 +217,10 @@ void sim_step(Sim *sim, const Input *in) {
     bodies_touch_grass(sim);
     blade_meets_grass(sim);
     /*  9 precipitation */
+    rain_step(&sim->rain,
+              &(RainAround){ &sim->atmosphere, &sim->wind, &sim->terrain, &sim->colliders,
+                             activity_centre(sim), sim->clock.step },
+              SIM_DT_S);
     /* 10 water */
     /* 11 ground */
     /* 12 fire */
@@ -239,8 +244,14 @@ void sim_hold_weather(Sim *sim, Regime regime) {
     settle_weather(sim);
 }
 
+void sim_hold_rain(Sim *sim, float rate_mm_h) {
+    atmosphere_hold_rain(&sim->atmosphere, rate_mm_h);
+    settle_weather(sim);
+}
+
 uint32_t sim_hash(const Sim *sim) {
-    /* clang-format off: a line for each */
+    /* a line for each, so that branches do not meet */
+    /* clang-format off */
     const uint32_t parts[] = {
         sim->seed,
         /*  0 terrain */
@@ -253,15 +264,23 @@ uint32_t sim_hash(const Sim *sim) {
         /*  4 wind field */
         wind_hash(&sim->wind),
         /*  5 agents decide */
-        (uint32_t)sim->hero_entity, hero_hash(&sim->hero),
+        (uint32_t)sim->hero_entity,
+        hero_hash(&sim->hero),
         /*  6 bodies */
-        colliders_hash(&sim->colliders), world_hash(&sim->world), bodies_hash(&sim->bodies),
-        (uint32_t)sim->hero_body, stones_hash(&sim->stones),
+        colliders_hash(&sim->colliders),
+        world_hash(&sim->world),
+        bodies_hash(&sim->bodies),
+        (uint32_t)sim->hero_body,
+        stones_hash(&sim->stones),
         /*  7 hero body */
-        hero_gait_hash(&sim->gait), hero_sword_hash(&sim->sword), hero_cloth_hash(&sim->outfit),
+        hero_gait_hash(&sim->gait),
+        hero_sword_hash(&sim->sword),
+        hero_cloth_hash(&sim->outfit),
         /*  8 vegetation */
-        ground_hash(&sim->ground), grass_hash(&sim->grass),
+        ground_hash(&sim->ground),
+        grass_hash(&sim->grass),
         /*  9 precipitation */
+        rain_hash(&sim->rain),
         /* 10 water */
         /* 11 ground */
         /* 12 fire */
@@ -309,6 +328,7 @@ HeroMotion sim_hero_motion(const Sim *sim) {
 static void settle_weather(Sim *sim) {
     atmosphere_settle(&sim->atmosphere, clock_calendar_day(&sim->clock));
     sky_of_moment(sim);
+    rain_settle(&sim->rain);
     if (!sim->wind.mean_is_held) {
         wind_init(&sim->wind, sim->wind.seed, activity_centre(sim), sim->atmosphere.wind_mean_mps);
     }

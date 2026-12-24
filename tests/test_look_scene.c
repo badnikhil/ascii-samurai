@@ -36,6 +36,28 @@ TEST_F(Meadow, clouds_take_the_blue_out_of_the_sky_and_hide_the_sun) {
     CHECK(closed.zenith.b < clear.zenith.b);
 }
 
+/* under it rain shows against the grass: a quarter less than with the 1.0 of a white paper */
+TEST_F(Meadow, light_of_an_overcast_noon_is_dull) {
+    SkyLight sky = *sim_sky(&fixture->scene.sim);
+    sky.sun_dir = (Vec3){ 0.2f, 0, 0.98f };
+    sky = sky_light_under_clouds(&sky, 1);
+    const LookLight closed = look_light(&sky, &fixture->scene.eye, NIGHT_READABLE);
+    CHECK_NEAR(rgbf_luminance(closed.lit), 0.77, 0.04);
+}
+
+/* a quarter into a step: what moves is drawn three quarters of a step back */
+TEST_F(Meadow, drops_move_between_two_steps) {
+    const LookFrom from = { &fixture->scene.sim,
+                            &fixture->scene.orbit,
+                            &fixture->scene.eye,
+                            NIGHT_READABLE,
+                            0.25f,
+                            ASPECT,
+                            NULL };
+    look_scene_collect(&fixture->look, &from);
+    CHECK_NEAR(fixture->look.back_s, 0.75 / 60, 1e-6);
+}
+
 TEST_F(Meadow, hour_is_told_by_the_colour_of_the_light) {
     const Eye *eye = &fixture->scene.eye;
     SkyLight sky = *sim_sky(&fixture->scene.sim);
@@ -105,23 +127,37 @@ TEST_F(Meadow, grass_leans_in_the_picture_as_it_does_in_the_simulation) {
     CHECK(most > 0.05f);
 }
 
-/* of a heap in one place two are shown, of what is in the air every one */
-TEST_F(Meadow, few_of_a_heap_of_cut_tops_are_shown_but_all_that_fly) {
+/* twenty in one place, every other one in the air: those that lie sink into the heap once they have
+ * lain there for a while, and slowly; none goes in the step in which it lands */
+TEST_F(Meadow, cut_tops_come_to_rest_slowly_and_few_of_a_heap_stay) {
+    static const struct {
+        float down_s, lies, shown_of_ten;
+    } AT[] = { { 1 / 60.0f, 0.0f, 10 },
+               { 0.15f, 0.5f, 10 },
+               { 1.0f, 1.0f, 10 },
+               { 4.5f, 1.0f, 7.5f },
+               { CLIPPING_SETTLES_S, 1.0f, 5 } };
     Sim *sim = &fixture->scene.sim;
     Clipping piece = { .at = sim->world.ents[sim->hero_entity].pos,
                        .way = { 1, 0, 0 },
                        .length_m = 0.4f };
     for (int32_t i = 0; i < 20; i++) {
-        piece.down_s = i % 2 == 0 ? CLIPPING_SETTLES_S : 0;
         clippings_add(&sim->clippings, &piece);
     }
-    collect(fixture, &fixture->look);
-    int32_t lying = 0;
-    for (int32_t i = 0; i < fixture->look.clippings.count; i++) {
-        lying += fixture->look.clippings.pieces[i].lies > 0;
+    for (size_t t = 0; t < sizeof AT / sizeof AT[0]; t++) {
+        for (int32_t i = 0; i < 20; i += 2) {
+            sim->clippings.pieces[i].down_s = AT[t].down_s;
+        }
+        collect(fixture, &fixture->look);
+        const LookClippings *look = &fixture->look.clippings;
+        float shown = 0, lies = 0;
+        for (int32_t i = 0; i < look->count; i++) {
+            shown += look->pieces[i].shown;
+            lies = fmaxf(lies, look->pieces[i].lies);
+        }
+        CHECK_NEAR(shown, 10 + AT[t].shown_of_ten, 0.2);
+        CHECK_NEAR(lies, AT[t].lies, 0.1);
     }
-    CHECK_INT(lying, 2);
-    CHECK_INT(fixture->look.clippings.count, 12);
 }
 
 /* trodden long grass lies, trodden stubble stands: the picture is told how much was cut off */
@@ -139,6 +175,24 @@ TEST_F(Meadow, stubble_is_told_from_grass_that_was_trodden_down) {
     collect(fixture, &fixture->look);
     CHECK_INT(tuft->lying, 0);
     CHECK_INT(tuft->way, 191); /* three quarters of 255 */
+}
+
+TEST_F(Meadow, grass_that_has_risen_again_is_told_no_way_to_lie) {
+    Grass *grass = &fixture->scene.sim.grass;
+    const int32_t cells = grass->grid->cols * grass->grid->rows;
+    memset(grass->lying_way, 77, (size_t)cells);
+    for (int32_t i = 0; i < cells; i++) {
+        grass->lying[i] = i % 2 ? UINT8_MAX : 0;
+    }
+    collect(fixture, &fixture->look);
+    int32_t down = 0, wrong = 0;
+    for (int32_t i = 0; i < GROUND_ACTIVE_COLS * GROUND_ACTIVE_ROWS; i++) {
+        const LookTuft tuft = fixture->look.grass.near[i];
+        down += tuft.lying > 0;
+        wrong += tuft.way != (tuft.lying ? 77 : 0);
+    }
+    CHECK_INT(down, GROUND_ACTIVE_COLS * GROUND_ACTIVE_ROWS / 2);
+    CHECK_INT(wrong, 0);
 }
 
 TEST(tricks_are_switched_off_by_name) {

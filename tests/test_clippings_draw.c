@@ -64,6 +64,21 @@ TEST_F(Stage, it_is_drawn_where_it_is) {
     CHECK_INT(moved.at.row, low.at.row);
 }
 
+TEST_F(Stage, both_flat_views_show_it) {
+    static const ViewKind VIEWS[] = { VIEW_SIDE, VIEW_TOPDOWN };
+    const ViewScene scene = {
+        .sim = &fixture->sim, .camera = &fixture->camera, .alpha = 1, .focus = MIDDLE
+    };
+    fixture->sim.clippings.pieces[0].way = (Vec3){ 1, 0, 0 };
+    for (int32_t i = 0; i < 2; i++) {
+        view_draw(VIEWS[i], &scene, &fixture->out);
+        const uint32_t before = view_out_hash(&fixture->out);
+        fixture->sim.clippings.pieces[0].at.x += 1;
+        view_draw(VIEWS[i], &scene, &fixture->out);
+        CHECK(view_out_hash(&fixture->out) != before);
+    }
+}
+
 static bool stage_setup(Stage *fixture) {
     if (!sim_init_with_terrain(&fixture->sim, &(SimConfig){ .seed = 1 }, 48, 48)) {
         return false;

@@ -6,9 +6,8 @@
 #include "ground.h"
 #include "hash.h"
 
-#define PILE_SHOWS                                                                \
-    2 /* the first to come down in a cell; the rest sinks in between the stubble: \
-       */
+/* The first to come down in a cell are seen; the rest sinks in between the stubble. */
+#define PILE_SHOWS 5
 #define LIES_IN_SIGHT_S 3.5f /* longer than any two of one blow come down after each other */
 #define SINKS_IN_S 2.0f
 #define COMES_TO_REST_S 0.3f /* so long the light of the open air takes to leave it */

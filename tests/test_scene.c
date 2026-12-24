@@ -136,6 +136,18 @@ TEST(card_without_the_world_view_shows_the_other_two) {
     scene_shutdown(&scene);
 }
 
+/* for the ears: what is on the right of the picture is heard on the right */
+TEST(right_of_the_screen_turns_with_the_world_views_camera) {
+    Scene scene;
+    REQUIRE(scene_init(&scene, &TEST_CONFIG));
+    scene.orbit.yaw_rad = 0; /* from the west, looking east: right is south */
+    CHECK_NEAR(scene_screen_right(&scene).x, 1, 1e-6);
+    scene.view = VIEW_WORLD;
+    CHECK_NEAR(scene_screen_right(&scene).x, 0, 1e-6);
+    CHECK_NEAR(scene_screen_right(&scene).y, -1, 1e-6);
+    scene_shutdown(&scene);
+}
+
 TEST_F(ScriptedRun, map_key_shows_the_whole_ground_and_back) {
     Scene *scene = &fixture->scene;
     ViewOut *out = &fixture->out;
