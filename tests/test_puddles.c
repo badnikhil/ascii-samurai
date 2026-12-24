@@ -24,6 +24,7 @@ typedef struct {
     GroundGrid grid;
     Rain rain;
     SimClock clock;
+    Biomes biomes; /* no map */
     PuddlesAround around;
 } Yard;
 
@@ -33,6 +34,8 @@ static void step_n(Yard *yard, int32_t steps);
 static void soil_everywhere(Yard *yard, uint8_t cover);
 static uint64_t water_in(const Puddles *p, GroundRect rect);
 static double mean_mm(const Yard *yard);
+static double share_under_water(const Yard *yard);
+static void ground_changes(Yard *yard);
 static float level_m(const Yard *yard, GroundCell cell);
 static uint16_t *water_at(Yard *yard, Vec2 at);
 
@@ -47,6 +50,7 @@ TEST_F(Yard, dry_weather_leaves_the_ground_dry) {
 /* time stands: no rain, no soaking, no drying; only the flow is left */
 TEST_F(Yard, water_that_runs_is_neither_lost_nor_made) {
     clock_set_time_scale(&fixture->clock, 0);
+    step_n(fixture, TURNS); /* the dry minutes before the start are over */
     *water_at(fixture, (Vec2){ 30, 31 }) = 60000;
     *water_at(fixture, (Vec2){ 33, 32 }) = 45000;
     const uint64_t before = water_in(&fixture->puddles, ground_bounds(&fixture->grid));
@@ -80,15 +84,17 @@ TEST_F(Yard, water_runs_downhill_and_comes_to_rest_level) {
     CHECK_INT(*water_at(fixture, (Vec2){ 32, 38 }), 0);
 }
 
-/* 10 mm of rain in an hour: trodden earth lets 2 in, sand all of it, and the skin stays wet */
+/* 10 mm of rain in an hour: trodden earth lets 6 in and the mud in its hollows 2, sand all of it,
+ * and the skin stays wet */
 TEST_F(Yard, rain_stands_on_earth_and_goes_into_sand) {
     fixture->rain.rate_mm_h = 10;
     step_n(fixture, HOUR_STEPS);
     const double dried = fixture->puddles.sum.drying / (double)PUDDLES_UNITS_PER_MM;
-    CHECK_NEAR(mean_mm(fixture), 10 - 2 - dried, 0.15);
+    CHECK(mean_mm(fixture) > 10 - 6 - dried);
+    CHECK(mean_mm(fixture) < 10 - 2 - dried);
     CHECK(dried > 0.05);
     fixture->terrain.sea_level_m = -1; /* the yard is a beach now */
-    fixture->grass.fields_hash++;
+    ground_changes(fixture);
     step_n(fixture, HOUR_STEPS); /* the hollows hold more than two centimetres */
     CHECK_NEAR(mean_mm(fixture), PUDDLES_SKIN_MM, 0.05);
 }
@@ -101,22 +107,70 @@ TEST_F(Yard, turf_takes_what_earth_leaves_standing) {
     CHECK_NEAR(puddles_wetness_at(&fixture->puddles, (Vec2)MIDDLE), 1, 0.05);
 }
 
-/* the hollows of level ground: some of it under water, most of it not */
+/* the hollows of level trodden ground: wet after minutes, puddles after an hour, never a lake */
 TEST_F(Yard, level_ground_has_puddles_and_ways_between_them) {
+    fixture->rain.rate_mm_h = 4;
+    step_n(fixture, HOUR_STEPS / 6);
+    CHECK_NEAR(share_under_water(fixture), 0, 0);
+    step_n(fixture, HOUR_STEPS * 5 / 6);
+    CHECK(share_under_water(fixture) < 0.10);
     fixture->rain.rate_mm_h = 20;
-    step_n(fixture, 600);
-    fixture->rain.rate_mm_h = 0;
-    step_n(fixture, 600);
-    int32_t puddle = 0, all = 0;
-    const GroundRect rect = ground_clip(&fixture->grid, fixture->grid.active);
+    step_n(fixture, HOUR_STEPS / 6);
+    CHECK(share_under_water(fixture) > 0.10);
+    CHECK(share_under_water(fixture) < 0.50);
+}
+
+TEST_F(Yard, each_ground_of_the_map_has_its_own_thirst) {
+    static const Biome WETTER[] = { BIOME_RIVER, BIOME_FOREST, BIOME_PATH, BIOME_WETLAND };
+    static uint8_t map[POSTS * POSTS];
+    double left[4];
+    fixture->rain.rate_mm_h = 45;
+    fixture->biomes = (Biomes){ .posts_x = POSTS, .posts_y = POSTS, .biome = map };
+    for (int32_t i = 0; i < 4; i++) {
+        memset(map, WETTER[i], sizeof map);
+        ground_changes(fixture);
+        memset(fixture->puddles.water, 0, 256 * 256 * sizeof(uint16_t));
+        step_n(fixture, HOUR_STEPS / 4);
+        left[i] = mean_mm(fixture);
+    }
+    CHECK_NEAR(left[0], 0, 0.7); /* what fell since its last turn, and the skin */
+    CHECK(left[1] > left[0]);
+    CHECK(left[2] > left[1] + 3);
+    CHECK(left[3] > left[2] + 0.5);
+}
+
+/* the grass goes by blocks of a metre; a puddle that reached it would be cut off straight */
+TEST_F(Yard, puddles_end_before_the_grass) {
+    const GroundGrid *grid = &fixture->grid;
+    for (int32_t i = 0; i < grid->cols * grid->rows; i++) {
+        fixture->grass.cover[i] = i / grid->cols % 32 < 12 ? 0 : 255; /* paths 3 m wide */
+    }
+    ground_changes(fixture);
+    fixture->rain.rate_mm_h = 20;
+    step_n(fixture, HOUR_STEPS / 2);
+    int32_t middle = 0, edge = 0;
+    const GroundRect rect = ground_clip(grid, grid->active);
     for (int32_t iy = rect.iy0; iy < rect.iy1; iy++) {
-        for (int32_t ix = rect.ix0; ix < rect.ix1; ix++, all++) {
-            const Vec2 at = ground_cell_centre((GroundCell){ ix, iy });
-            puddle += puddles_depth_mm(&fixture->puddles, at) >= PUDDLES_DEEP_MM;
+        for (int32_t ix = rect.ix0; ix < rect.ix1; ix++) {
+            const bool is_deep =
+                puddles_depth_mm(&fixture->puddles, ground_cell_centre((GroundCell){ ix, iy })) >=
+                PUDDLES_DEEP_MM;
+            middle += is_deep && (iy % 32 == 5 || iy % 32 == 6);
+            edge += is_deep && (iy % 32 == 0 || iy % 32 == 11);
         }
     }
-    CHECK(puddle > all / 20);
-    CHECK(puddle < all / 2);
+    CHECK(middle > 50);
+    CHECK(edge < middle / 5);
+}
+
+/* a rain held from the start is ten minutes old: the ground is dark, the puddles are to come */
+TEST_F(Yard, held_rain_began_ten_minutes_ago) {
+    atmosphere_hold_rain(&fixture->air, 20);
+    atmosphere_settle(&fixture->air, clock_calendar_day(&fixture->clock));
+    fixture->rain.rate_mm_h = 20;
+    step_n(fixture, TURNS);
+    CHECK_NEAR(puddles_wetness_at(&fixture->puddles, (Vec2)MIDDLE), 1, 0);
+    CHECK(share_under_water(fixture) < 0.05);
 }
 
 TEST_F(Yard, sun_and_wind_dry_the_ground_within_hours) {
@@ -158,7 +212,7 @@ TEST_F(Yard, ground_that_slept_has_had_its_rain_and_its_drying) {
     clock_set_calendar(&fixture->clock, fixture->clock.day_of_year, fixture->clock.day_s + 3600);
     step_n(fixture, TURNS);
     CHECK_NEAR(puddles_wetness_at(&fixture->puddles, (Vec2)MIDDLE), 1, 0);
-    CHECK(mean_mm(fixture) > 2);
+    CHECK(mean_mm(fixture) > (double)PUDDLES_SKIN_MM - 0.05);
     CHECK(mean_mm(fixture) < 4);
     atmosphere_hold_rain(&fixture->air, 0);
     atmosphere_settle(&fixture->air, clock_calendar_day(&fixture->clock));
@@ -204,7 +258,7 @@ static bool yard_setup(Yard *fixture) {
     fixture->air.is_held = true;
     fixture->around =
         (PuddlesAround){ &fixture->air,   &fixture->sky,  &fixture->terrain, &fixture->colliders,
-                         &fixture->grass, &fixture->rain, &fixture->clock };
+                         &fixture->grass, &fixture->rain, &fixture->clock,   &fixture->biomes };
     const GroundRect extent = { 0, 0, 256, 256 };
     if (!terrain_init(&fixture->terrain, POSTS, POSTS) ||
         !colliders_init(&fixture->colliders, 16) ||
@@ -235,7 +289,7 @@ static void step_n(Yard *yard, int32_t steps) {
 
 static void soil_everywhere(Yard *yard, uint8_t cover) {
     memset(yard->grass.cover, cover, (size_t)yard->grid.cols * (size_t)yard->grid.rows);
-    yard->grass.fields_hash++;
+    ground_changes(yard);
 }
 
 static uint64_t water_in(const Puddles *p, GroundRect rect) {
@@ -252,6 +306,22 @@ static uint64_t water_in(const Puddles *p, GroundRect rect) {
 static double mean_mm(const Yard *yard) {
     return (double)water_in(&yard->puddles, yard->grid.active) /
            ((double)PUDDLES_CELLS * (double)PUDDLES_UNITS_PER_MM);
+}
+
+static double share_under_water(const Yard *yard) {
+    int32_t puddle = 0, all = 0;
+    const GroundRect rect = ground_clip(&yard->grid, yard->grid.active);
+    for (int32_t iy = rect.iy0; iy < rect.iy1; iy++) {
+        for (int32_t ix = rect.ix0; ix < rect.ix1; ix++, all++) {
+            const Vec2 at = ground_cell_centre((GroundCell){ ix, iy });
+            puddle += puddles_depth_mm(&yard->puddles, at) >= PUDDLES_DEEP_MM;
+        }
+    }
+    return (double)puddle / all;
+}
+
+static void ground_changes(Yard *yard) {
+    yard->grass.fields_hash++;
 }
 
 static float level_m(const Yard *yard, GroundCell cell) {
