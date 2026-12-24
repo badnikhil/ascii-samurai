@@ -44,6 +44,7 @@ typedef struct {
 typedef struct {
     Vec4 state[LOOK_LAMPS];          /* tilt east and north, height of the hook, 0 out .. 1 lit */
     LampLight lights[LAMPS_SHINING]; /* a lamp keeps its place here as long as it is near */
+    float haze;                      /* look_lamp_haze */
 } LookLamps;
 
 typedef struct {
@@ -59,6 +60,8 @@ void look_lamps_collect(LookLamps *lamps, const LookSet *set, const LampMoment *
 
 /* 0..1: does the lamp burn? It is lit when the sun is low, and blown out late in the evening. */
 float look_lamp_lit(double calendar_day, float sun_z, uint8_t house, int32_t lamp, uint32_t seed);
+/* 0..1: how much of their light hangs in the air: damp air shows it, dry air does not */
+float look_lamp_haze(float relative_humidity);
 /* about 1: soft, with a rare dip */
 float look_lamp_flicker(float time_s, uint32_t seed);
 #endif

@@ -79,6 +79,11 @@
     X(PFNGLVERTEXATTRIBPOINTERPROC, glVertexAttribPointer)                                         \
     X(PFNGLVERTEXATTRIBIPOINTERPROC, glVertexAttribIPointer)                                       \
     X(PFNGLENABLEVERTEXATTRIBARRAYPROC, glEnableVertexAttribArray)                                 \
+    X(PFNGLTRANSFORMFEEDBACKVARYINGSPROC, glTransformFeedbackVaryings)                             \
+    X(PFNGLBEGINTRANSFORMFEEDBACKPROC, glBeginTransformFeedback)                                   \
+    X(PFNGLENDTRANSFORMFEEDBACKPROC, glEndTransformFeedback)                                       \
+    X(PFNGLVERTEXATTRIB4FPROC, glVertexAttrib4f)                                                   \
+    X(PFNGLDISABLEVERTEXATTRIBARRAYPROC, glDisableVertexAttribArray)                               \
     X(PFNGLVERTEXATTRIBDIVISORPROC, glVertexAttribDivisor)                                         \
     X(PFNGLDRAWELEMENTSPROC, glDrawElements)                                                       \
     X(PFNGLDRAWARRAYSINSTANCEDPROC, glDrawArraysInstanced)                                         \

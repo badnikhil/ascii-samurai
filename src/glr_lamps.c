@@ -10,11 +10,12 @@
 #define BLOCK_BINDING 1
 #define HER_MIDDLE_M 0.9f
 #define HER_REACH_M 1.7f /* round her middle, with the sword held out */
-#define HER_SHADOW_M                                                                             \
-    5.0f              /* farther from a lamp hers is too faint; she has four times the triangles \
-                       * of the house */
-#define MOVED_M 1e-4f /* rounding, where she walks and the origin with her; the wind moves more */
-#define GROUND_M 32   /* a side of the ground whose light is worked out once, round her */
+#define HER_SHADOW_M                                                                              \
+    5.0f               /* farther from a lamp hers is too faint; she has four times the triangles \
+                        * of the house */
+#define MOVED_M 4e-3f  /* a lantern that sways: the edge of a shadow is softer than that */
+#define LETTER_LAMPS 8 /* attribute of things.glsl */
+#define GROUND_M 32    /* a side of the ground whose light is worked out once, round her */
 #define GROUND_TEXELS (GROUND_M * 16)
 #define SQRT_2 1.41421356f
 #define SWINGS_M 0.6f /* no lantern gets farther from its place in a storm */
@@ -45,6 +46,7 @@ static struct {
 } L;
 
 static bool ground_light_init(void);
+static bool is_any_lit(const LookScene *look);
 static void draw_light(const LookScene *look, int32_t i, GLuint program, const LampMesh *set,
                        const LampMesh *her);
 static bool note_moved(Drawn *drawn, const LookScene *look, const LampLight *light);
@@ -156,8 +158,9 @@ void glr_lamps_upload(const LookScene *look) {
         }
     }
     /* from a whole metre, as the origin is: so its texels lie still on the land */
-    block.ground = (Vec4){ floorf(look->her.x - look->origin.x) - GROUND_M / 2,
-                           floorf(look->her.y - look->origin.y) - GROUND_M / 2, GROUND_M, 0 };
+    block.ground =
+        (Vec4){ floorf(look->her.x - look->origin.x) - GROUND_M / 2,
+                floorf(look->her.y - look->origin.y) - GROUND_M / 2, GROUND_M, look->lamps.haze };
     glBindBuffer(GL_UNIFORM_BUFFER, L.block);
     glBufferData(GL_UNIFORM_BUFFER, sizeof block, &block, GL_STREAM_DRAW);
     glBindBufferBase(GL_UNIFORM_BUFFER, BLOCK_BINDING, L.block);
@@ -187,16 +190,53 @@ void glr_lamps_draw(const LookScene *look, GLuint program, const LampMesh *set,
     glDisable(GL_POLYGON_OFFSET_FILL);
 }
 
-void glr_lamps_draw_ground(const LookScene *look, GLuint program) {
+static bool is_any_lit(const LookScene *look) {
     bool shines = false;
     for (int32_t i = 0; i < LAMPS_SHINING; i++) {
         shines |= look->lamps.lights[i].steady > 0;
     }
-    if (!shines) { /* nobody looks at it then: lamp_on_land */
+    return shines;
+}
+
+bool glr_lamps_keep_letters(GLuint program) {
+    static const char *const KEPT = "vLamps";
+    glTransformFeedbackVaryings(program, 1, &KEPT, GL_INTERLEAVED_ATTRIBS);
+    glLinkProgram(program);
+    GLint linked;
+    glGetProgramiv(program, GL_LINK_STATUS, &linked);
+    return linked;
+}
+
+void glr_lamps_light_letters(const LookScene *look, GLuint program, GLuint vao, GLuint out,
+                             int32_t count, Vec3 from) {
+    glBindVertexArray(vao);
+    glDisableVertexAttribArray(LETTER_LAMPS); /* then it is dark: the value of no array */
+    glVertexAttrib4f(LETTER_LAMPS, 0, 0, 0, 1);
+    if (count == 0 || !is_any_lit(look)) {
         return;
     }
     glUseProgram(program);
-    glBindFramebuffer(GL_FRAMEBUFFER, L.ground_fbo);
+    glUniform3f(glGetUniformLocation(program, "uFrom"), from.x, from.y, from.z);
+    glBindBuffer(GL_ARRAY_BUFFER, out);
+    glBufferData(GL_ARRAY_BUFFER, count * (GLsizeiptr)sizeof(Vec2), NULL, GL_STREAM_COPY);
+    glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, out);
+    glEnable(GL_RASTERIZER_DISCARD);
+    glBeginTransformFeedback(GL_POINTS);
+    glDrawArraysInstanced(GL_POINTS, 0, 1, count);
+    glEndTransformFeedback();
+    glDisable(GL_RASTERIZER_DISCARD);
+    glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, 0);
+    glVertexAttribPointer(LETTER_LAMPS, 2, GL_FLOAT, GL_FALSE, 0, NULL);
+    glVertexAttribDivisor(LETTER_LAMPS, 1);
+    glEnableVertexAttribArray(LETTER_LAMPS);
+}
+
+void glr_lamps_draw_ground(const LookScene *look, GLuint program) {
+    glBindFramebuffer(GL_FRAMEBUFFER, L.ground_fbo); /* lets go of the shadows: they are read now */
+    if (!is_any_lit(look)) {                         /* nobody looks at it then: lamp_on_land */
+        return;
+    }
+    glUseProgram(program);
     glViewport(0, 0, GROUND_TEXELS, GROUND_TEXELS);
     glDisable(GL_DEPTH_TEST);
     glDrawArrays(GL_TRIANGLES, 0, 3);

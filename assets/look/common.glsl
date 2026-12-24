@@ -32,7 +32,7 @@ uniform sampler2D uTuftMap, uTuftNear, uLean, uWind;
 uniform sampler2DShadow uShadowNear, uShadowFar;
 
 const int FILL = 0, LETTERS = 1, LIGHTS = 2, GRASS = 3, SHADOW = 4, CONTACT = 5, RIM = 6, GLOW = 7;
-const int OUTLINE = 8, SEEDS = 9, TOE = 10, CLOUDS = 11; // as in look_tricks.h
+const int OUTLINE = 8, SEEDS = 9, TOE = 10, CLOUDS = 11, AIR = 12; // as in look_tricks.h
 bool has(int trick) { return (counts.y & (1 << trick)) == 0; }
 
 uint hash_u(uint x) {
@@ -166,13 +166,13 @@ vec3 stage_of(vec3 pos, vec3 normal) {
 vec3 paper_by_day(vec3 stage) { return vec3(0.80, 0.63, 0.40) * (0.42 + 0.34 * stage); }
 
 // She is lit like someone on a stage: by day and by night the brightest thing in the picture.
-vec3 her_light(vec3 pos, vec3 normal, float open) {
+vec3 her_light(vec3 pos, vec3 normal, float open, vec3 lamps) {
     // by day her white stays white, with a breath of the hour
     vec3 tint = mix(vec3(0.90, 0.98, 1.10), mix(vec3(1.0), lit_rgb.rgb / luminance(lit_rgb.rgb), 0.30) * 1.55, lit_rgb.w);
     float key = mix(0.25, max(dot(normal, to_light.xyz), 0.0) * lit_at(pos, normal), to_light.w);
     // a lamp of her own over the left shoulder of whoever looks: the camera never turns, nor does it
     float side = max(dot(normal, normalize(cross(right.xyz, fwd.xyz) * 0.55 - right.xyz * 0.75 - fwd.xyz * 0.55)), 0.0);
-    return tint * (0.10 + 0.55 * key + 1.65 * side) * open + 0.6 * lamp_light(pos, normal);
+    return tint * (0.10 + 0.55 * key + 1.65 * side) * open + 0.6 * lamps;
 }
 // Her eyes: the pale blue of her blade, the one light that is hers. Where they are in the picture, and how far their
 // glow reaches, in pixels.

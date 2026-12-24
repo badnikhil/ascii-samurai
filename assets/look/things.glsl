@@ -8,6 +8,7 @@ layout(location = 4) in vec2 aPlace;
 layout(location = 5) in uint aSeed;
 layout(location = 6) in uint aStuff;
 layout(location = 7) in uint aLamp;
+layout(location = 8) in vec2 aLamps; // letter_lamps.glsl
 uniform vec3 uFrom;
 out vec2 vAt;
 flat out vec3 vColour;
@@ -29,10 +30,10 @@ void main() {
     vec3 across = normalize(cross(aNormal, aGrain));
     float any = unit(aSeed), other = unit(hash_u(aSeed ^ 5u));
     float open;
-    vec3 unlit = stage_unlit(pos + aNormal * 0.02, aNormal, open), lamps = lamp_light(pos + aNormal * 0.02, aNormal);
+    vec3 unlit = stage_unlit(pos + aNormal * 0.02, aNormal, open), lamps = lamp_seen(aLamps.x);
     unlit += vec3(0.80, 0.90, 1.15) * 0.22 * max(facing, 0.0); // the side to the eye is never quite black
     vec3 stage = unlit + lamps * mix(0.35, 1.0, open);
-    vec3 still = unlit + lamp_light_still(aPos + uFrom, aNormal) * mix(0.35, 1.0, open); // chooses the sign
+    vec3 still = unlit + lamp_seen_still(aLamps.y) * mix(0.35, 1.0, open); // chooses the sign
     float level = clamp(pow(luminance(still), 0.6) * (0.55 + 0.45 * facing) + 0.24 * (any - 0.5), 0.0, 0.999);
     int step_ = int(level * 8.0);
     vec3 colour = vec3(0.36, 0.34, 0.50);
@@ -102,6 +103,7 @@ void main() {
         if (stuff == SET_TILE) seen *= mix(0.40, 0.65, lamps_left());
         if (stuff == FLAME) seen = vec3(2.0, 1.1, 0.35) * tone;
     }
+    if (stuff == NEEDLE) seen += luminance(colour) * lamps * 1.6; // so red a light finds little in their green, more in their wax
     if (stuff == NEEDLE) seen *= min(1.0, mix(0.70, 0.33, lit_rgb.w) / max(luminance(seen), 1e-3)); // no single needle glows, by day none outshines her
     if (stuff == FLAG || stuff == ROCK) seen *= mix(1.0, 0.42, lit_rgb.w); // or they outshine her
     bool is_sign = stuff == NEEDLE || stuff == BARK; // it turns to the eye

@@ -22,6 +22,11 @@ void glr_lamps_upload(const LookScene *look);
 /* `program`: lamp_shadow.glsl. Only what has changed since the last picture is drawn. */
 void glr_lamps_draw(const LookScene *look, GLuint program, const LampMesh *set,
                     const LampMesh *her);
+/* Has the program keep what its vertices say instead of painting; once, before its first use. */
+MUST_CHECK bool glr_lamps_keep_letters(GLuint program);
+/* `vao`: letters, one each instance; `out` becomes their attribute 8 while lamps shine */
+void glr_lamps_light_letters(const LookScene *look, GLuint program, GLuint vao, GLuint out,
+                             int32_t count, Vec3 from);
 /* `program`: lamp_ground.glsl; some vertex array has to be bound */
 void glr_lamps_draw_ground(const LookScene *look, GLuint program);
 #endif

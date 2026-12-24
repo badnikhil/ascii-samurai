@@ -209,6 +209,7 @@ static void collect_lamps(LookScene *look, const Sim *sim) {
                                 .origin = look->origin,
                                 .her = look->her };
     look_lamps_collect(&look->lamps, &look->set, &moment);
+    look->lamps.haze = look_lamp_haze(atmosphere_relative_humidity(sim_atmosphere(sim)));
 }
 
 static void collect_things(LookScene *look, const LookFrom *from) {

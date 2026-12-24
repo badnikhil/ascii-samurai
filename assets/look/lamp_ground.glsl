@@ -12,6 +12,6 @@ in vec2 vXy;
 out vec4 outLight;
 void main() {
     vec3 pos = vec3(vXy, height_at(vXy)), upright = vec3(0.0, 0.0, 1.0);
-    outLight = vec4(lamp_sum(pos, upright, ON_SOIL), lamp_sum(pos + upright * 0.25, upright, ON_BLADES), 0.0, 1.0);
+    outLight = vec4(lamp_sums(pos, upright, vec2(ON_SOIL, ON_BLADES)), 0.0, 1.0);
 }
 #endif

@@ -7,7 +7,7 @@ layout(std140) uniform Lamps {
     vec4 lamp_inside[LAMPS_WITH_SHADOW];  // behind a door: the flame in the room; w: how much their shadows count
     vec4 lamp_door[LAMPS_WITH_SHADOW];    // squares of its lattice, across and down; how near its shadows begin, 0: no door
     vec4 lamp_across[LAMPS_WITH_SHADOW], lamp_up[LAMPS_WITH_SHADOW], lamp_ahead[LAMPS_WITH_SHADOW]; // seen from that flame
-    vec4 lamp_ground;                    // the land that uLampGround shows: its south-west corner, its side
+    vec4 lamp_ground;                    // the land that uLampGround shows: its south-west corner, its side; w: how much light hangs in the air
     ivec4 lamp_count;                    // so many places of lamp_now are in use, some of them empty
 };
 uniform sampler2D uLampGround;
@@ -92,20 +92,21 @@ float through_door(int i, vec3 pos, vec3 off_m) {
 const float DOOR_GLOW = 0.06, DOOR_THROUGH = 24.0; // what the paper scatters, and what comes straight through; by eye
 
 // wrap: how much of it a side gets that looks away, 0 for a wall and more for a blade, which has no side
-float lamp_sum(vec3 pos, vec3 normal, float wrap) {
-    float sum = 0.0;
+vec2 lamp_sums(vec3 pos, vec3 normal, vec2 wrap) { // for two things that share a place
+    vec2 sum = vec2(0.0);
     vec3 off_m = pos + normal * 0.03;
     for (int i = 0; i < lamp_count.x; i++) {
         vec3 way = lamp_now[i].xyz - pos;
         float far2 = dot(way, way);
         if (lamp_now[i].w <= 0.0 || far2 > LAMP_REACH_M * LAMP_REACH_M) continue;
-        float facing = max(mix(dot(normal, way) / sqrt(far2 + 1e-4), 1.0, wrap), 0.0), light = lamp_falls(far2) * facing;
+        vec2 facing = max(mix(vec2(dot(normal, way) / sqrt(far2 + 1e-4)), vec2(1.0), wrap), 0.0), light = lamp_falls(far2) * facing;
         if (i < LAMPS_WITH_SHADOW) {
             if (lamp_door[i].z > 0.0) {
                 vec3 in_ = lamp_inside[i].xyz - pos;
-                float deep2 = dot(in_, in_), faces = max(mix(dot(normal, in_) / sqrt(deep2), 1.0, wrap), 0.0);
-                light = light * DOOR_GLOW + (faces > 0.0 && deep2 < LAMP_REACH_M * LAMP_REACH_M ? DOOR_THROUGH * faces * lamp_falls(deep2) * through_door(i, pos, off_m) : 0.0);
-            } else if (light > 0.0 && lamp_inside[i].w > 0.0) {
+                float deep2 = dot(in_, in_);
+                vec2 faces = max(mix(vec2(dot(normal, in_) / sqrt(deep2)), vec2(1.0), wrap), 0.0);
+                light = light * DOOR_GLOW + (max(faces.x, faces.y) > 0.0 && deep2 < LAMP_REACH_M * LAMP_REACH_M ? DOOR_THROUGH * faces * lamp_falls(deep2) * through_door(i, pos, off_m) : vec2(0.0));
+            } else if (max(light.x, light.y) > 0.0 && lamp_inside[i].w > 0.0) {
                 light *= lamp_free(i, off_m, lamp_now[i].xyz);
             }
         }
@@ -113,6 +114,7 @@ float lamp_sum(vec3 pos, vec3 normal, float wrap) {
     }
     return sum;
 }
+float lamp_sum(vec3 pos, vec3 normal, float wrap) { return lamp_sums(pos, normal, vec2(wrap)).x; }
 const float ON_SOIL = 0.30, ON_BLADES = 0.60; // crumbs and blades: some of them face any lamp
 vec3 lamp_light(vec3 pos, vec3 normal) { return lamp_seen(lamp_sum(pos, normal, 0.10)); }
 // the same from lamp_ground.glsl, as far as it reaches; x: on the soil, y: on what stands there
@@ -125,15 +127,17 @@ vec2 lamp_on_land(vec3 pos) {
 
 // The same as if nothing moved or stood in the way. Which sign stands somewhere goes by this one: it must
 // not change when a flame flickers or when she passes.
-vec3 lamp_light_still(vec3 pos, vec3 normal) {
+float lamp_sum_still(vec3 pos, vec3 normal) {
     float sum = 0.0;
     for (int i = 0; i < lamp_count.x; i++) {
         vec3 way = lamp_rest[i].xyz - pos;
         float far2 = dot(way, way), facing = dot(normal, way) / sqrt(far2 + 1e-4);
         sum += lamp_rest[i].w * max(0.25 + 0.75 * facing, 0.0) / (far2 + 0.25) * exp(-far2 * 0.09);
     }
-    return WARM * sum * 2.4;
+    return sum;
 }
+vec3 lamp_seen_still(float sum) { return WARM * sum * 2.4; }
+vec3 lamp_light_still(vec3 pos, vec3 normal) { return lamp_seen_still(lamp_sum_still(pos, normal)); }
 // lamps mirrored in what is wet or smooth
 vec3 lamp_gleam(vec3 pos, vec3 normal, float sharp) {
     float sum = 0.0;

@@ -41,7 +41,10 @@
 #define DOOR_LAMP_IN_M 2.2f /* so far behind the paper stands the lamp in the room */
 #define DOOR_LAMP_UP 0.70f  /* of the paper's height */
 #define DOOR_CLEAR_M 0.05f  /* the paper and its frame do not shade themselves */
-#define FADE_M 1.5f         /* a lamp loses its shadow, or its light, over so much distance */
+#define DRY_AIR 0.55f       /* relative humidity: at the first a lamp has no halo yet, */
+#define DAMP_AIR 0.95f      /* at the second it hangs in mist */
+#define HAZE_WHEN_DRY 0.04f
+#define FADE_M 1.5f /* a lamp loses its shadow, or its light, over so much distance */
 
 typedef struct {
     int32_t lamp;
@@ -123,6 +126,11 @@ float look_lamp_flicker(float time_s, uint32_t seed) {
     const float fast = noise2(time_s * FLICKER_FAST_HZ, row, seed + 2) - 0.5f;
     const float dip = fmaxf(noise2(time_s * DIP_HZ, row, seed + 3) - DIP_FROM, 0);
     return 1 + FLICKER_SLOW * slow + FLICKER * quick + FLICKER_FAST * fast - DIP * dip;
+}
+
+float look_lamp_haze(float relative_humidity) {
+    const float damp = clampf((relative_humidity - DRY_AIR) / (DAMP_AIR - DRY_AIR), 0, 1);
+    return HAZE_WHEN_DRY + (1 - HAZE_WHEN_DRY) * damp;
 }
 
 void look_lamps_collect(LookLamps *lamps, const LookSet *set, const LampMoment *moment) {

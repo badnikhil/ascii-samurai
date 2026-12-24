@@ -11,13 +11,36 @@ void main() {
 #else
 in vec2 vUv;
 flat in vec3 vEyes[2];
-uniform sampler2D uPicture;
+uniform sampler2D uPicture, uDepth;
 out vec4 outColour;
+const float AIR_REACH_M = 3.5, AIR_ROUND_M = 0.16, AIR_SHINES = 0.028; // by eye; the second: about the paper itself
+// The light of the lamps that damp air scatters to the eye, all along the line of sight as far as the picture is
+// deep there: so a post in front of a lamp stays dark. Doors are left out, their light comes from a whole wall.
+vec3 lit_air() {
+    vec2 off = (vUv - 0.5) * screen.xy / screen.z;
+    vec3 way = fwd.xyz + right.xyz * off.x + up.xyz * off.y;
+    float long_ = length(way), sum = 0.0;
+    float deep_m = long_ * 2.0 * ORBIT_NEAR_M / max(1.0 - (texture(uDepth, vUv).r * 2.0 - 1.0), 1e-4);
+    way /= long_;
+    int left = air.z > 0.0 ? 4 : LAMPS_SHINING; // the light picture has the air of a few
+    for (int i = 0; i < lamp_count.x && left > 0; i++) {
+        if (lamp_now[i].w <= 0.0 || (i < LAMPS_WITH_SHADOW && lamp_door[i].z > 0.0)) continue;
+        left--;
+        vec3 to = lamp_now[i].xyz - eye.xyz;
+        float along = dot(to, way), far2 = dot(to, to) - along * along;
+        if (far2 > AIR_REACH_M * AIR_REACH_M) continue;
+        float far_m = sqrt(far2 + AIR_ROUND_M * AIR_ROUND_M), edge = 1.0 - far2 / (AIR_REACH_M * AIR_REACH_M);
+        float seen = (atan((deep_m - along) / far_m) + atan(along / far_m)) / far_m;
+        sum += lamp_now[i].w * seen * edge * edge * smoothstep(-0.8, -0.1, deep_m - along); // none in front of what hides it
+    }
+    return WARM * sum * lamp_ground.w * AIR_SHINES;
+}
 void main() {
     vec3 seen = max(texture(uPicture, vUv).rgb, 0.0);
     // her eyes have a glow of their own (develop.glsl): the coarse levels would set it beside her face
     for (int i = 0; i < 2; i++) seen *= smoothstep(0.7, 1.0, distance(vUv * screen.xy, vEyes[i].xy) / vEyes[i].z);
     float level = luminance(seen);
     outColour = vec4(min(seen * smoothstep(0.75, 1.7, level), 2.2), 1.0);
+    if (has(AIR) && lamp_count.x > 0) outColour.rgb += lit_air();
 }
 #endif

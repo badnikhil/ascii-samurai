@@ -219,6 +219,14 @@ TEST_F(Yard, things_added_since_the_mark_belong_to_the_lamp) {
     CHECK_INT(set->lamp[1].house, 7);
 }
 
+TEST(damp_air_shines_and_dry_air_hardly) {
+    CHECK(look_lamp_haze(0.30f) < 0.06f);
+    CHECK_NEAR(look_lamp_haze(1), 1, 1e-6);
+    for (float humidity = 0.56f; humidity < 0.94f; humidity += 0.05f) {
+        CHECK(look_lamp_haze(humidity + 0.05f) > look_lamp_haze(humidity));
+    }
+}
+
 static bool yard_setup(Yard *yard) {
     if (!mesh_init(&yard->set.mesh, 16, 16, 16)) {
         return false;

@@ -60,13 +60,14 @@ enum {
     UNIT_HER_LIGHT,
     UNIT_HER_FORM,
     UNIT_TOPS,
+    UNIT_DEPTH,
     UNIT_COUNT,
     UNIT_LAMPS = UNIT_COUNT /* glr_lamps.c has it */
 };
 static const char *const SAMPLERS[UNIT_COUNT] = {
-    "uClouds", "uGlyphs", "uHeight",     "uTuftMap",   "uTuftNear",
-    "uLean",   "uWind",   "uShadowNear", "uShadowFar", "uPicture",
-    "uGlow",   "uCells",  "uHerLight",   "uHerForm",   "uTops",
+    "uClouds",   "uGlyphs",     "uHeight",    "uTuftMap", "uTuftNear", "uLean",
+    "uWind",     "uShadowNear", "uShadowFar", "uPicture", "uGlow",     "uCells",
+    "uHerLight", "uHerForm",    "uTops",      "uDepth",
 };
 
 typedef enum {
@@ -85,11 +86,12 @@ typedef enum {
     PROGRAM_OVERLAY,
     PROGRAM_LAMP_SHADOW,
     PROGRAM_LAMP_GROUND,
+    PROGRAM_LETTER_LAMPS,
     PROGRAM_COUNT
 } ProgramId;
 static const char *const PROGRAMS[PROGRAM_COUNT] = {
-    "mesh",  "her_under", "her",  "things",  "land",    "sea",         "pond",       "grass",
-    "seeds", "rain",      "glow", "develop", "overlay", "lamp_shadow", "lamp_ground"
+    "mesh",  "her_under", "her",  "things",  "land",    "sea",         "pond",        "grass",
+    "seeds", "rain",      "glow", "develop", "overlay", "lamp_shadow", "lamp_ground", "letter_lamps"
 };
 
 typedef struct {
@@ -113,7 +115,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
 } FrameBlock;
 
 typedef struct { /* a mesh on the card */
-    GLuint vertices, indices, letters, mesh_vao, letter_vao;
+    GLuint vertices, indices, letters, letter_lamps, mesh_vao, letter_vao;
     uint32_t *sent; /* owned: the indices there. Hers never change, and they are a third of her */
     int32_t sent_count, sent_max;
 } MeshBuffers;
@@ -168,7 +170,7 @@ static void set_mirror(bool is_on);
 static void draw_her_under(const LookScene *look);
 static void draw_her(const LookScene *look, ProgramId id);
 static void draw_grass(const LookScene *look);
-static void develop(const GlrLayer *text, GlrTarget target);
+static void develop(const LookScene *look, const GlrLayer *text, GlrTarget target);
 static void use(ProgramId id, LookPass pass);
 static GLint place_of(ProgramId id, const char *name);
 static bool is_off(const LookScene *look, uint32_t trick);
@@ -207,7 +209,7 @@ void glr_look_draw(const LookScene *look, const GlrLayer *text, GlrTarget target
     draw_her_under(look);
     draw_picture(look);
     glDisable(GL_DEPTH_TEST);
-    develop(text, target);
+    develop(look, text, target);
     glClearColor(0, 0, 0, 1); /* what is beside the flat views */
 }
 
@@ -225,10 +227,14 @@ void glr_look_shutdown(void) {
     glDeleteFramebuffers(sizeof fbos / sizeof fbos[0], fbos);
     const GLuint renderbuffers[] = { L.samples_colour, L.samples_depth, L.her_depth };
     glDeleteRenderbuffers(3, renderbuffers);
-    const GLuint buffers[] = { L.frame_buffer,   L.tiles,          L.hero.vertices,
-                               L.hero.indices,   L.hero.letters,   L.things.vertices,
-                               L.things.indices, L.things.letters, L.set.vertices,
-                               L.set.indices,    L.set.letters,    L.corners };
+    const GLuint buffers[] = { L.frame_buffer,      L.tiles,
+                               L.hero.vertices,     L.hero.indices,
+                               L.hero.letters,      L.things.vertices,
+                               L.things.indices,    L.things.letters,
+                               L.set.vertices,      L.set.indices,
+                               L.set.letters,       L.corners,
+                               L.hero.letter_lamps, L.things.letter_lamps,
+                               L.set.letter_lamps };
     glDeleteBuffers(sizeof buffers / sizeof buffers[0], buffers);
     const GLuint vaos[] = { L.empty_vao,       L.grass_vao,       L.hero.mesh_vao,
                             L.hero.letter_vao, L.things.mesh_vao, L.things.letter_vao,
@@ -255,7 +261,7 @@ static bool programs_init(void) {
     for (int32_t i = 0; i < PROGRAM_COUNT && ok; i++) {
         ok = read_shader(PROGRAMS[i], body, SHADER_CHARS);
         L.program[i] = ok ? program_from((const char *[]){ common, lamps, ramp, stuff, body }) : 0;
-        if (!L.program[i]) {
+        if (!L.program[i] || (i == PROGRAM_LETTER_LAMPS && !glr_lamps_keep_letters(L.program[i]))) {
             fprintf(stderr, "look: the shader %s does not work\n", PROGRAMS[i]);
             ok = false;
             break;
@@ -383,6 +389,9 @@ static void textures_init(void) {
     }
     flat_texture(UNIT_PICTURE, GL_LINEAR);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R11F_G11F_B10F, L.width, L.height, 0, GL_RGB, GL_FLOAT, NULL);
+    flat_texture(UNIT_DEPTH, GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32F, L.width, L.height, 0, GL_DEPTH_COMPONENT,
+                 GL_FLOAT, NULL);
     flat_texture(UNIT_GLOW, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, GLOW_MIPS);
@@ -437,6 +446,8 @@ static bool targets_init(void) {
     glBindFramebuffer(GL_FRAMEBUFFER, L.picture_fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
                            L.texture[UNIT_PICTURE], 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D,
+                           L.texture[UNIT_DEPTH], 0);
     if (!fbo_is_whole("picture")) {
         return false;
     }
@@ -504,6 +515,7 @@ static void mesh_buffers_init(MeshBuffers *buffers) {
     glGenBuffers(1, &buffers->vertices);
     glGenBuffers(1, &buffers->indices);
     glGenBuffers(1, &buffers->letters);
+    glGenBuffers(1, &buffers->letter_lamps);
     glGenVertexArrays(1, &buffers->mesh_vao);
     glBindVertexArray(buffers->mesh_vao);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffers->indices);
@@ -725,6 +737,11 @@ static void draw_lamp_shadows(const LookScene *look) {
     glr_lamps_draw(look, L.program[PROGRAM_LAMP_SHADOW], &set, &her);
     glBindVertexArray(L.empty_vao);
     glr_lamps_draw_ground(look, L.program[PROGRAM_LAMP_GROUND]);
+    const GLuint letters = L.program[PROGRAM_LETTER_LAMPS];
+    glr_lamps_light_letters(look, letters, L.set.letter_vao, L.set.letter_lamps,
+                            look->set.mesh.letter_count, set.from);
+    glr_lamps_light_letters(look, letters, L.things.letter_vao, L.things.letter_lamps,
+                            look->things.letter_count, (Vec3){ 0, 0, 0 });
 }
 
 static void draw_picture(const LookScene *look) {
@@ -864,11 +881,12 @@ static void draw_grass(const LookScene *look) {
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
 }
 
-static void develop(const GlrLayer *text, GlrTarget target) {
+static void develop(const LookScene *look, const GlrLayer *text, GlrTarget target) {
+    const bool is_air_lit = look->light.lamps > 0 && !is_off(look, LOOK_AIR);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, L.samples_fbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, L.picture_fbo);
-    glBlitFramebuffer(0, 0, L.width, L.height, 0, 0, L.width, L.height, GL_COLOR_BUFFER_BIT,
-                      GL_NEAREST);
+    glBlitFramebuffer(0, 0, L.width, L.height, 0, 0, L.width, L.height,
+                      GL_COLOR_BUFFER_BIT | (is_air_lit ? GL_DEPTH_BUFFER_BIT : 0), GL_NEAREST);
     glBindVertexArray(L.empty_vao);
     glBindFramebuffer(GL_FRAMEBUFFER, L.glow_fbo);
     glViewport(0, 0, L.width / GLOW_SCALE, L.height / GLOW_SCALE);
