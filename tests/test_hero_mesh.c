@@ -123,13 +123,6 @@ static bool next_move(Studio *s, int32_t steps) {
     return s->step <= SHOW_STEPS;
 }
 
-/* as carried() and turned() in common.glsl; `is_place` 0: a direction */
-static Vec3 boned(const FormBone *b, Vec3 v, float is_place) {
-    return (Vec3){ b->x.x * v.x + b->y.x * v.y + b->z.x * v.z + b->at.x * is_place,
-                   b->x.y * v.x + b->y.y * v.y + b->z.y * v.z + b->at.y * is_place,
-                   b->x.z * v.x + b->y.z * v.y + b->z.z * v.z + b->at.z * is_place };
-}
-
 static Vec3 corner(const SolidMesh *m, int32_t index) {
     return m->vertices[m->indices[index]].pos;
 }
@@ -409,12 +402,8 @@ TEST_F(Studio, bones_carry_her_to_the_same_places) {
         REQUIRE(carried.vertex_count == fixture->mesh.vertex_count);
         for (int32_t i = 0; i < carried.vertex_count; i++) {
             const MeshVertex *v = &carried.vertices[i], *built = &fixture->mesh.vertices[i];
-            const FormBone *bone = bones.of[v->part];
-            const float share = (float)v->share / 255;
-            const Vec3 pos =
-                vec3_lerp(boned(&bone[0], v->pos, 1), boned(&bone[1], v->pos, 1), share);
-            const Vec3 out =
-                vec3_lerp(boned(&bone[0], v->normal, 0), boned(&bone[1], v->normal, 0), share);
+            const Vec3 pos = form_carried(&bones, v, v->pos, 1);
+            const Vec3 out = form_carried(&bones, v, v->normal, 0);
             furthest_m = fmaxf(furthest_m, vec3_len(vec3_sub(pos, built->pos)));
             if (v->stuff != STUFF_BLADE) { /* a sheathed one is a single point, without normals */
                 most_turned = fmaxf(most_turned, vec3_len(vec3_sub(out, built->normal)));

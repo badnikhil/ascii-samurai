@@ -80,6 +80,20 @@ void form_put_nothing(FormFitting *fit, Vec3 at);
 /* after the last form: the triangles */
 void forms_end(FormFitting *fit);
 
+/* Where the bones carry a vertex, from the origin: what carried() and turned() in common.glsl do.
+ * `is_place` 1: `v` is a place, 0: a direction. */
+static inline Vec3 form_carried(const FormBones *bones, const MeshVertex *vertex, Vec3 v,
+                                float is_place) {
+    Vec3 to[2];
+    for (int32_t i = 0; i < 2; i++) {
+        const FormBone *b = &bones->of[vertex->part][i];
+        to[i] = (Vec3){ b->x.x * v.x + b->y.x * v.y + b->z.x * v.z + b->at.x * is_place,
+                        b->x.y * v.x + b->y.y * v.y + b->z.y * v.z + b->at.y * is_place,
+                        b->x.z * v.x + b->y.z * v.y + b->z.z * v.z + b->at.z * is_place };
+    }
+    return vec3_lerp(to[0], to[1], (float)vertex->share / 255);
+}
+
 /* where a point of the standing figure is now */
 static inline Vec3 form_frame_point(const FormFrame *frame, Vec3 stand) {
     return vec3_add(frame->at, body_axes_vector(&frame->axes, vec3_sub(stand, frame->stand)));
