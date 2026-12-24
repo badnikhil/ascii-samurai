@@ -79,7 +79,7 @@ vec3 meadow_ground() {
     float fallen = texture(uFallen, (vPos.xy + origin.xy + 0.5) / vec2(textureSize(uFallen, 0))).r; // a carpet of straw
     vec2 at = vPos.xy + origin.xy; // it ends in tongues and islands, not along a line
     float frayed = 0.5 * sin(at.x * 2.3 + 1.7 * sin(at.y * 1.9)) + 0.3 * sin(at.y * 4.1 + 1.5 * sin(at.x * 3.7)) + 0.2 * sin(at.x * 8.3 + 2.0 * sin(at.y * 6.1));
-    fallen = smoothstep(0.28, 0.62, fallen + 0.20 * frayed + 0.25 * (vSlow.y - 0.5));
+    fallen = step(0.01, fallen) * smoothstep(0.28, 0.62, fallen + 0.20 * frayed + 0.25 * (vSlow.y - 0.5));
     earth = mix(earth, vec3(0.245, 0.192, 0.100), fallen);
     soil = mix(soil, vec3(0.046, 0.034, 0.017) * (light + 0.25), fallen * 0.85);
     vec4 low = low_grass(vPos, Slow(vGround, vSlow.x, vSlow.y, vSlow.z), light, earth);
