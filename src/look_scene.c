@@ -306,8 +306,11 @@ static void collect_map(LookGrass *out, const Grass *grass) {
 }
 
 static LookTuft tuft_at(const LookGrass *look, const Grass *grass, int32_t cell) {
-    return (LookTuft){ grass->cover[cell], grass->length_cm[cell], grass->lying_way[cell],
-                       look->lying_share[grass->lying[cell]] };
+    const uint8_t lying = look->lying_share[grass->lying[cell]];
+    /* where nothing lies the way is 0: low_grass in common.glsl takes it there for the share cut
+     * off */
+    return (LookTuft){ grass->cover[cell], grass->length_cm[cell],
+                       lying ? grass->lying_way[cell] : 0, lying };
 }
 
 /* PERF: the squares round the camera out to GRASS_REACH_M, 3 850 of them. Its right-hand axis is
