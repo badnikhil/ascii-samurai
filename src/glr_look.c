@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "glr_clippings.h"
 #include "glr_gl.h"
 #include "glr_rain.h"
 #include "hero_mesh.h"
@@ -79,12 +80,13 @@ typedef enum {
     PROGRAM_GLOW,
     PROGRAM_DEVELOP,
     PROGRAM_OVERLAY,
+    PROGRAM_CLIPPINGS,
     PROGRAM_COUNT
 } ProgramId;
-static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",   "her_under", "her",  "things",
-                                                     "land",   "sea",       "pond", "grass",
-                                                     "seeds",  "rain",      "glow", "develop",
-                                                     "overlay" };
+static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",    "her_under", "her",  "things",
+                                                     "land",    "sea",       "pond", "grass",
+                                                     "seeds",   "rain",      "glow", "develop",
+                                                     "overlay", "clippings" };
 
 typedef struct {
     int32_t samples;      /* per pixel */
@@ -223,6 +225,7 @@ void glr_look_shutdown(void) {
                             L.hero.letter_vao, L.things.mesh_vao, L.things.letter_vao,
                             L.set.mesh_vao,    L.set.letter_vao };
     glDeleteVertexArrays(sizeof vaos / sizeof vaos[0], vaos);
+    glr_clippings_shutdown();
     glr_rain_shutdown();
     free(L.hero.sent);
     free(L.things.sent);
@@ -460,6 +463,7 @@ static void buffers_init(void) {
     mesh_buffers_init(&L.hero);
     mesh_buffers_init(&L.things);
     mesh_buffers_init(&L.set);
+    glr_clippings_init();
     glr_rain_init();
     glBindVertexArray(L.empty_vao);
 }
@@ -832,6 +836,8 @@ static void draw_grass(const LookScene *look) {
     const int32_t all = (int32_t)(LYING_ON_A_TILE * (float)blades);
     glDrawElementsInstanced(GL_TRIANGLES, all * INDICES_PER_BLADE, GL_UNSIGNED_SHORT, NULL,
                             look->tile_count);
+    use(PROGRAM_CLIPPINGS, PASS_PICTURE);
+    glr_clippings_draw(&look->clippings);
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
 }
 

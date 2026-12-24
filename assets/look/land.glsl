@@ -77,6 +77,10 @@ vec3 meadow_ground(float wet) {
     vec3 soil = mix(vec3(0.0080, 0.0078, 0.0058), vec3(0.0045, 0.0115, 0.0050) * mix(0.6, 1.3, vGround.w), grown);
     soil *= on_grass(light, 0.35) * mix(1.0, 0.6, grown) + 0.16;
     vec4 low = low_grass(vPos, Slow(vGround, vSlow.x, vSlow.y, vSlow.z), light, mix(earth, vec3(luminance(earth)), 0.45) * 0.8);
+    if (wet > 0.0) { // it shows between stubble as on bare ground
+        vec4 here = tuft_at(vPos.xy, vec2(0.0));
+        if (here.a == 0.0) grown *= 1.0 - smoothstep(0.12, 0.35, here.b); // as in low_grass
+    }
     return BLACK + mix(soil, low.rgb, low.a) * mix(1.0, 0.55, wet * (1.0 - grown));
 }
 void main() {

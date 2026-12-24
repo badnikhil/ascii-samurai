@@ -41,6 +41,7 @@
 #define GRASS_DRAG_PER_RAD 0.675f
 #define GRASS_MAX_LEAN_RAD 1.45f /* the shoot lies on the ground */
 #define GRASS_M_PER_CM 0.01f
+#define GRASS_KG_M3 800.0f   /* fresh: mostly water, with some air in it */
 #define GRASS_TALLEST_M 1.0f /* no blade reaches further than this from its foot */
 
 typedef enum {
@@ -85,7 +86,15 @@ typedef struct { /* where an obstacle was in an earlier step */
 
 typedef struct {
     float min_length_m, max_length_m; /* full-grown shoots, from the poorest to the best spot */
+    float shoots_per_m2, section_m2;  /* where they cover the ground; one shoot cut across */
 } GrassSpeciesRow;
+
+/* What a blade cut in the last step: for whoever makes its sound. All 0 when it cut nothing. */
+typedef struct {
+    Vec3 at; /* the middle of it, by the energy */
+    float shoots, kg;
+    float energy_j; /* that it took out of the blade */
+} GrassMown;
 
 typedef struct {
     GroundGrid *grid; /* borrowed for as long as the grass lives */
@@ -119,7 +128,8 @@ typedef struct {
     int32_t path_count[GRASS_PATH_STEPS];
     GrassTrodden *trodden; /* owned, one per awake cell (grass_bodies.c) */
     uint32_t step;         /* of grass_step_bodies */
-    uint32_t trail_hash;   /* of every tread so far, also on ground that sleeps now */
+    uint32_t trail_hash;   /* of every tread and cut so far, also on ground that sleeps now */
+    GrassMown mown;        /* by grass_step_cuts */
 } Grass;
 
 typedef struct { /* a tuft's motion */

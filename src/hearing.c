@@ -83,6 +83,8 @@ void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
     hear_grass(from, &ears, &out->bed[SOUND_BED_GRASS]);
     /* the last ones are left out when a step is full */
     sword_sounds_hear(&hearing->sword, from->sim, &ears, out);
+    const GrassMown *mown = &from->sim->grass.mown;
+    sword_sounds_mow(&hearing->sword, mown->at, mown->shoots, &ears, out);
     footsteps_hear(&hearing->steps, from->sim, from->paved_at, &ears, out);
     stone_sounds_hear(&hearing->stones, from->sim, from->paved_at, &ears, out);
 }

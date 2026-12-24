@@ -37,7 +37,8 @@
 #define BALL_RINGS 10
 #define CELLS_PER_M 4  /* 1 / GROUND_CELL_M */
 #define GRASS_HIDES 20 /* units of water for each step of cover: thin grass hides a puddle too */
-#define POND_UNDER_LAND_M 0.05f /* WATER_M in common.glsl */
+#define CUT_SHOWS (UINT8_MAX / 8) /* share cut off: mown to the eye, as in low_grass */
+#define POND_UNDER_LAND_M 0.05f   /* WATER_M in common.glsl */
 
 typedef struct { /* the sides of the picture, to ask what is in it */
     Vec3 fwd, right, up;
@@ -60,8 +61,10 @@ static void collect_map(LookGrass *out, const Grass *grass);
 static void collect_water(LookScene *look, const Puddles *puddles, const Grass *grass);
 static LookWet wet_cell(uint32_t water, uint32_t cover);
 static uint32_t cover_over(const Grass *grass, int32_t ix, int32_t iy);
+static uint32_t cover_of(const Grass *grass, int32_t ix, int32_t iy);
 static void round_off(LookWet *wet, int32_t stride);
 static LookTuft tuft_at(const LookGrass *look, const Grass *grass, int32_t cell);
+static uint8_t share_cut(const Grass *grass, int32_t cell);
 static int16_t lean_code(float rad);
 static void collect_tiles(LookScene *look);
 static Sight sight_of(const LookScene *look);
@@ -77,6 +80,7 @@ bool look_scene_init(LookScene *look) {
     look->grass.lean = malloc(NEAR_CELLS * sizeof *look->grass.lean);
     look->wet = malloc(NEAR_CELLS * sizeof *look->wet);
     if (!look->tiles || !look->grass.near || !look->grass.lean || !look->wet ||
+        !look_clippings_init(&look->clippings) ||
         !mesh_init(&look->hero, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
         !mesh_init(&look->things, THING_VERTICES, THING_INDICES, THING_LETTERS) ||
         !mesh_init(&look->set.mesh, THING_VERTICES, THING_INDICES, THING_LETTERS)) {
@@ -96,6 +100,7 @@ void look_scene_shutdown(LookScene *look) {
     free(look->grass.near);
     free(look->grass.lean);
     free(look->wet);
+    look_clippings_shutdown(&look->clippings);
     mesh_shutdown(&look->hero);
     mesh_shutdown(&look->things);
     mesh_shutdown(&look->set.mesh);
@@ -122,6 +127,9 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     collect_stones(look, from);
     collect_grass(&look->grass, &sim->grass, from->alpha);
     collect_water(look, &sim->puddles, &sim->grass);
+    const LookMoment moment = { look->origin, (1 - from->alpha) * SIM_DT_S,
+                                sim->ground.calendar_day };
+    look_clippings_collect(&look->clippings, &sim->clippings, &moment);
     collect_tiles(look);
     collect_wind(look, &sim->wind);
     look->rain = &sim->rain;
@@ -385,23 +393,27 @@ static LookWet wet_cell(uint32_t water, uint32_t cover) {
                       (uint8_t)(depth < 255 ? depth : 255) };
 }
 
-/* The grass over a cell (of the world). A gap of one metre, as sowing leaves them, is hidden by the
- * blades on both sides of it. */
+/* The grass over a cell (of the world); mown grass hides nothing. A gap of one metre, as sowing
+ * leaves them, is hidden by the blades on both sides of it. */
 static uint32_t cover_over(const Grass *grass, int32_t ix, int32_t iy) {
-    const uint8_t *cover = grass->cover;
     const GroundGrid *grid = grass->grid;
-    const uint8_t own = cover[ground_index(grid, ix, iy)];
+    const uint32_t own = cover_of(grass, ix, iy);
     const int32_t col = ix - grid->origin_ix, row = iy - grid->origin_iy;
     if (own > 0 || col < CELLS_PER_M || row < CELLS_PER_M || col >= grid->cols - CELLS_PER_M ||
         row >= grid->rows - CELLS_PER_M) {
         return own;
     }
-    const uint8_t west = cover[ground_index(grid, ix - CELLS_PER_M, iy)];
-    const uint8_t east = cover[ground_index(grid, ix + CELLS_PER_M, iy)];
-    const uint8_t south = cover[ground_index(grid, ix, iy - CELLS_PER_M)];
-    const uint8_t north = cover[ground_index(grid, ix, iy + CELLS_PER_M)];
-    const uint8_t across = west < east ? west : east, along = south < north ? south : north;
+    const uint32_t west = cover_of(grass, ix - CELLS_PER_M, iy);
+    const uint32_t east = cover_of(grass, ix + CELLS_PER_M, iy);
+    const uint32_t south = cover_of(grass, ix, iy - CELLS_PER_M);
+    const uint32_t north = cover_of(grass, ix, iy + CELLS_PER_M);
+    const uint32_t across = west < east ? west : east, along = south < north ? south : north;
     return across > along ? across : along;
+}
+
+static uint32_t cover_of(const Grass *grass, int32_t ix, int32_t iy) {
+    const int32_t cell = ground_index(grass->grid, ix, iy);
+    return share_cut(grass, cell) > CUT_SHOWS ? 0 : grass->cover[cell];
 }
 
 /* A quarter of each neighbour along the stride, so that a shore has no corners where the cells
@@ -439,10 +451,17 @@ static void collect_map(LookGrass *out, const Grass *grass) {
 
 static LookTuft tuft_at(const LookGrass *look, const Grass *grass, int32_t cell) {
     const uint8_t lying = look->lying_share[grass->lying[cell]];
-    /* where nothing lies the way is 0: low_grass in common.glsl takes it there for the share cut
-     * off */
-    return (LookTuft){ grass->cover[cell], grass->length_cm[cell],
-                       lying ? grass->lying_way[cell] : 0, lying };
+    const uint8_t cut = share_cut(grass, cell);
+    const bool is_stubble = cut > UINT8_MAX / 3; /* too short and stiff to be trodden flat */
+    return is_stubble || lying == 0
+               ? (LookTuft){ grass->cover[cell], grass->length_cm[cell], cut, 0 }
+               : (LookTuft){ grass->cover[cell], grass->length_cm[cell], grass->lying_way[cell],
+                             lying };
+}
+
+static uint8_t share_cut(const Grass *grass, int32_t cell) {
+    const int32_t full_cm = grass->max_length_cm[cell], cm = grass->length_cm[cell];
+    return cm < full_cm ? (uint8_t)(UINT8_MAX * (full_cm - cm) / full_cm) : 0;
 }
 
 /* PERF: the squares round the camera out to GRASS_REACH_M, 3 850 of them. Its right-hand axis is
