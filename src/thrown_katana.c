@@ -13,7 +13,8 @@ static Vec3 balance_of(const KatanaPose *pose);
 /* The way there is worked out backwards from its end. */
 void katana_throw(ThrownKatana *katana, const KatanaThrow *how) {
     const float t = how->flight_s;
-    const Vec3 end_mps = vec3_scale(how->hits.axes.fwd, how->speed_mps), end = balance_of(&how->hits);
+    const Vec3 end_mps = vec3_scale(how->hits.axes.fwd, how->speed_mps),
+               end = balance_of(&how->hits);
     KatanaPose pose = { .axes = turned(&how->hits.axes, vec3_scale(how->spin_radps, -t)) };
     *katana = (ThrownKatana){ .state = KATANA_FLIES, .spin_radps = how->spin_radps };
     katana->vel_mps = vec3_add(end_mps, (Vec3){ 0, 0, GRAVITY_MPS2 * t });
@@ -60,8 +61,8 @@ float katana_curve_m(float along_m) {
 
 uint32_t katana_hash(const ThrownKatana *katana) {
     const uint8_t state = (uint8_t)katana->state;
-    const Vec3 all[] = { katana->pose.guard,       katana->pose.axes.fwd, katana->pose.axes.left,
-                         katana->pose.axes.up,     katana->balance,       katana->vel_mps,
+    const Vec3 all[] = { katana->pose.guard,   katana->pose.axes.fwd, katana->pose.axes.left,
+                         katana->pose.axes.up, katana->balance,       katana->vel_mps,
                          katana->spin_radps };
     return fnv1a_bytes(fnv1a_bytes(FNV1A_OFFSET_BASIS, &state, sizeof state), all, sizeof all);
 }

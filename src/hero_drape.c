@@ -246,8 +246,7 @@ static void skirt_surface(const Drape *drape, Vec3 *points) {
                 hero_cloth_at(drape->cloth, piece->first + col + row * piece->cols, drape->alpha);
         }
         for (int32_t row = 0; row < SKIRT_ROWS; row++) {
-            column[col][row] =
-                shape_way(nodes, piece->rows, shown * (float)row / (SKIRT_ROWS - 1));
+            column[col][row] = shape_way(nodes, piece->rows, shown * (float)row / (SKIRT_ROWS - 1));
         }
     }
     for (int32_t col = 0; col < SKIRT_COLS; col++) {
@@ -446,9 +445,16 @@ static void lay_arm(const Drape *drape, int32_t side, SleeveArm *arm) {
             arm->bag[row] = (Vec3){ 0, 0, 0 };
         }
     }
-    ease_folded_bag(vec3_dot(vec3_norm(vec3_sub(elbow, shoulder)),
-                             vec3_norm(vec3_sub(wrist, elbow))),
-                    arm);
+    if (drape->cloth
+            ->is_seated) { /* out of an arm held up the bag hangs along it, the cuff round it */
+        const float up = shape_smooth(0.35f, 0.85f, vec3_norm(vec3_sub(wrist, elbow)).z);
+        for (int32_t row = 1; row < SLEEVE_ROWS; row++) {
+            const float by_wrist = shape_smooth(0.55f, 0.95f, (float)row / (SLEEVE_ROWS - 1));
+            arm->bag[row] = vec3_scale(arm->bag[row], 1 - 0.72f * up * by_wrist);
+        }
+    }
+    ease_folded_bag(
+        vec3_dot(vec3_norm(vec3_sub(elbow, shoulder)), vec3_norm(vec3_sub(wrist, elbow))), arm);
     find_down(chest, arm);
 }
 
@@ -460,8 +466,7 @@ static void ease_folded_bag(float straight, SleeveArm *arm) {
         Vec3 was[SLEEVE_ROWS];
         memcpy(was, arm->bag, sizeof was);
         for (int32_t row = 1; row < SLEEVE_ROWS - 1; row++) {
-            arm->bag[row] =
-                vec3_lerp(was[row], vec3_lerp(was[row - 1], was[row + 1], 0.5f), share);
+            arm->bag[row] = vec3_lerp(was[row], vec3_lerp(was[row - 1], was[row + 1], 0.5f), share);
         }
     }
 }

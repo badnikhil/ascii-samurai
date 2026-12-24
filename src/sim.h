@@ -48,8 +48,8 @@
 /*  9 precipitation */
 #include "rain.h"
 /* 10 water */
-#include "puddles.h"
 #include "koi.h"
+#include "puddles.h"
 /* 11 ground */
 /* 12 fire */
 /* 13 objects */
@@ -120,10 +120,10 @@ typedef struct Sim {
     BodyId hero_body; /* the hero as the other bodies feel her: carried along */
     Stones stones;
     /*  7 hero body */
-    HeroGait gait;    /* her joints; follows the hero entity, zeroed without one */
-    HeroSword sword;  /* the same */
-    HeroCloth outfit; /* her hair and clothes; the same */
-    HeroSit sit;      /* zeroed: she is on her feet */
+    HeroGait gait;     /* her joints; follows the hero entity, zeroed without one */
+    HeroSword sword;   /* the same */
+    HeroCloth outfit;  /* her hair and clothes; the same */
+    HeroSit sit;       /* zeroed: she is on her feet */
     bool hero_has_hat; /* for the 3D view alone */
     /*  8 vegetation */
     GroundGrid ground; /* the 0.25 m grid; ahead of the first system that keeps its fields on it */
@@ -133,12 +133,12 @@ typedef struct Sim {
     Rain rain; /* the drops round her; a scene adds what keeps them off (rain_add_cover) */
     /* 10 water */
     Puddles puddles; /* what of it lies on the ground, by the cells of the ground grid */
-    Koi koi; /* none until a scene has a pond for them (koi_live_in) */
+    Koi koi;         /* none until a scene has a pond for them (koi_live_in) */
     /* 11 ground */
     /* 12 fire */
     /* 13 objects */
     ThrownKatana thrown;
-    Shock shock; /* of a blade that was stopped */
+    Shock shock;     /* of a blade that was stopped */
     Village village; /* none until a scene lays one out; its solid things are in `colliders` */
     /* 14 particles */
     Clippings clippings; /* of the grass */
@@ -154,7 +154,7 @@ MUST_CHECK bool sim_init(Sim *sim, const SimConfig *config);
 MUST_CHECK bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x,
                                       int32_t posts_y);
 void sim_shutdown(Sim *sim); /* safe after a failed sim_init and when called twice */
-void sim_set_hero(Sim *sim, int32_t entity);     /* an index that is no entity means no hero */
+void sim_set_hero(Sim *sim, int32_t entity); /* an index that is no entity means no hero */
 /* She sits there on her heels, at once, and stays: keys move her no more. */
 void sim_seat_hero(Sim *sim, Vec3 at, float heading_rad);
 /* at her who sits, from that side of the way she faces (to the left above 0); she will catch it */

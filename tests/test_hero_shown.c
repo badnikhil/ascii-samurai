@@ -93,7 +93,8 @@ TEST_F(Screen, nothing_but_the_blade_jumps_between_two_pictures) {
         mesh_clear(&fixture->mesh);
         hero_mesh_add(&fixture->mesh, &her, pose.joint[JOINT_PELVIS], alpha);
         const float by_itself_m = longest_way_m(fixture, &hips, true, fixture->made);
-        hero_shown_glide(&fixture->shown, &fixture->mesh, &hips, (double)i / (60 * PICTURES), INT32_MAX);
+        hero_shown_glide(&fixture->shown, &fixture->mesh, &hips, (double)i / (60 * PICTURES),
+                         INT32_MAX);
         const float glided_m = longest_way_m(fixture, &hips, false, fixture->drawn);
         hands_m = i > 0 ? fmaxf(hands_m, by_itself_m) : 0;
         shown_m = i > 0 ? fmaxf(shown_m, glided_m) : 0;

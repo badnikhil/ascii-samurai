@@ -24,7 +24,8 @@ KatanaPlace hero_katana_laid(const KatanaPose *laid);
  * it; 0 for what is there already and what is not near. */
 float hero_katana_clear_m(const KatanaPlace *katana, Vec3 at, Vec3 out, float room_m);
 void hero_katana_put(FormFitting *fit, const KatanaPlace *katana);
-/* another one, without a sheath, cut and put on after hers; NULL or nowhere: out of sight at `hidden` */
+/* another one, without a sheath, cut and put on after hers; NULL or nowhere: out of sight at
+ * `hidden` */
 void hero_katana_cut_thrown(void);
 int32_t hero_katana_thrown_vertices(void); /* the last so many of her mesh */
 void hero_katana_put_thrown(FormFitting *fit, const ThrownKatana *thrown, Vec3 hidden, float alpha);

@@ -56,6 +56,7 @@
 #define CATCH_SLOWS_S 0.14f
 #define CATCH_FLASH_S 0.0016f /* three pictures of a film that runs 34 times slower */
 #define CATCH_RAYS 9
+#define CATCH_LATE_S 0.0011f
 #define CATCH_DROPS 160
 #define CATCH_STRAWS 70
 #define CATCH_SALT 0xca7cu
@@ -73,7 +74,8 @@
 
 /* no vowel, no P and no S, so that no word can stand there (letter_ramp.glsl) */
 static const char TIP_SIGNS[] = "=#%=", OUTER_SIGNS[] = "+=x-", INNER_SIGNS[] = "-:.'";
-static const char MARK_SIGNS[] = "#%#X", SPARK_SIGNS[] = "*+'.", SPLINTER_SIGNS[] = "/-\\'", CATCH_SIGNS[] = "----", DROP_SIGNS[] = "o'*o";
+static const char MARK_SIGNS[] = "#%#X", SPARK_SIGNS[] = "*+'.", SPLINTER_SIGNS[] = "/-\\'",
+                  CATCH_SIGNS[] = "----", DROP_SIGNS[] = "o'*o";
 
 typedef struct { /* a place of the arc, along the way of the tip */
     BladeLine blade;
@@ -559,12 +561,13 @@ static void add_sparks(LookScene *look, const BlowMark *mark, Vec3 from, float a
     }
 }
 
-/* A blade that is stopped between two fingers: a short flash, then sparks: long thin streaks the way
- * the steel went, falling as they cool. And the ring of the blow throws drops out of the water. All
- * from how long ago it was, nothing is stored. */
+/* A blade that is stopped between two fingers: a short flash, then sparks: long thin streaks the
+ * way the steel went, falling as they cool. And the ring of the blow throws drops out of the water.
+ * All from how long ago it was, nothing is stored. */
 static void add_catch(LookScene *look, const Sim *sim) {
     const HeroSit *sit = &sim->sit;
-    const float held_s = sit->held_s - look->back_s;
+    /* first one sees her fingers close */
+    const float held_s = sit->held_s - look->back_s - CATCH_LATE_S;
     if (!sit->sits || sit->held_s < 0 || held_s < 0) {
         return;
     }
@@ -583,7 +586,8 @@ static void add_catch(LookScene *look, const Sim *sim) {
     }
 }
 
-static void add_streak(LookScene *look, Vec3 pos, Vec3 half_way, float half_thick_m, BlowLetter as) {
+static void add_streak(LookScene *look, Vec3 pos, Vec3 half_way, float half_thick_m,
+                       BlowLetter as) {
     const Vec3 to_eye = vec3_sub(look->camera.eye, pos);
     as.pos = pos;
     as.along = half_way;
@@ -595,9 +599,10 @@ static void add_catch_flash(LookScene *look, Vec3 at, float left) {
     const Vec3 right = look->camera.right, up = look->camera.up;
     for (int32_t i = 0; i < CATCH_RAYS; i++) {
         const float turn = PI_F * ((float)i + 0.5f * hash_unit(i, 1, CATCH_SALT)) / CATCH_RAYS;
-        const float half_m = lerpf(0.05f, 0.17f, hash_unit(i, 2, CATCH_SALT)) * (0.4f + 0.6f * left);
+        const float half_m =
+            lerpf(0.03f, 0.085f, hash_unit(i, 2, CATCH_SALT)) * (0.4f + 0.6f * left);
         const Vec3 way = vec3_add(vec3_scale(right, cosf(turn)), vec3_scale(up, sinf(turn)));
-        add_streak(look, at, vec3_scale(way, half_m), 0.012f,
+        add_streak(look, at, vec3_scale(way, half_m), 0.007f,
                    (BlowLetter){ .light = left, .white = BLOW_SPARK, .glyph = '-' - ' ' });
     }
 }
@@ -639,32 +644,40 @@ static void add_catch_straw(LookScene *look, int32_t i, Vec3 from, Vec3 along, f
         return;
     }
     const Vec3 up = { 0, 0, 1 }, side = vec3_cross(up, along);
-    const float aside = hash_unit(i, 22, CATCH_SALT) - 0.5f, mps = lerpf(0.8f, 3.4f, hash_unit(i, 23, CATCH_SALT));
+    const float aside = hash_unit(i, 22, CATCH_SALT) - 0.5f,
+                mps = lerpf(0.8f, 3.4f, hash_unit(i, 23, CATCH_SALT));
     const Vec3 begins = vec3_add(vec3_add(from, vec3_scale(along, 0.09f + 0.10f * aside * aside)),
                                  vec3_scale(side, 0.26f * aside));
-    const Vec3 way = vec3_norm(vec3_add(
-        vec3_add(vec3_scale(along, 0.5f - hash_unit(i, 24, CATCH_SALT)), vec3_scale(side, 1.6f * aside)),
-        vec3_scale(up, 0.15f + 0.9f * hash_unit(i, 25, CATCH_SALT))));
+    const Vec3 way =
+        vec3_norm(vec3_add(vec3_add(vec3_scale(along, 0.5f - hash_unit(i, 24, CATCH_SALT)),
+                                    vec3_scale(side, 1.6f * aside)),
+                           vec3_scale(up, 0.15f + 0.9f * hash_unit(i, 25, CATCH_SALT))));
     /* light: the air stops it, then it sinks */
     const float slow_s = 0.10f, way_m = mps * slow_s * (1 - expf(-t / slow_s));
     Vec3 pos = vec3_add(begins, vec3_scale(way, way_m));
     pos.z -= 0.45f * (t - 0.09f * (1 - expf(-t / 0.09f)));
-    const float turn = 9 * t * (hash_unit(i, 26, CATCH_SALT) - 0.5f) + 6 * hash_unit(i, 27, CATCH_SALT);
-    const Vec3 lies = vec3_add(vec3_scale(look->camera.right, cosf(turn)), vec3_scale(look->camera.up, sinf(turn)));
+    const float turn =
+        9 * t * (hash_unit(i, 26, CATCH_SALT) - 0.5f) + 6 * hash_unit(i, 27, CATCH_SALT);
+    const Vec3 lies = vec3_add(vec3_scale(look->camera.right, cosf(turn)),
+                               vec3_scale(look->camera.up, sinf(turn)));
     const float half_m = lerpf(0.0015f, 0.0080f, powf(hash_unit(i, 28, CATCH_SALT), 2));
     add_streak(look, pos, vec3_scale(lies, half_m), 0.0028f,
-               (BlowLetter){ .light = 0.8f * (1 - t / lives_s), .white = BLOW_SPLINTER, .glyph = sign_of(SPLINTER_SIGNS, (uint32_t)i) });
+               (BlowLetter){ .light = 0.8f * (1 - t / lives_s) * shape_smooth(0, 0.03f, t),
+                             .white = BLOW_SPLINTER,
+                             .glyph = sign_of(SPLINTER_SIGNS, (uint32_t)i) });
 }
 
 /* out of the water that is near her, as the ring comes by */
 static void add_catch_drop(LookScene *look, int32_t i, Vec3 from, float held_s) {
     const float turn = TAU_F * hash_unit(i, 11, CATCH_SALT);
     const float far_m = lerpf(0.9f, 3.6f, hash_unit(i, 12, CATCH_SALT));
-    const float t = held_s - far_m / SHOCK_MPS, up_mps = lerpf(1.2f, 3.2f, hash_unit(i, 13, CATCH_SALT)) / (0.7f + 0.3f * far_m);
+    const float t = held_s - far_m / SHOCK_MPS,
+                up_mps = lerpf(1.2f, 3.2f, hash_unit(i, 13, CATCH_SALT)) / (0.7f + 0.3f * far_m);
     const Vec2 out = { cosf(turn), sinf(turn) };
     const Vec2 at = { from.x + far_m * out.x, from.y + far_m * out.y };
     float level_m;
-    if (t < 0 || t > 2 * up_mps / GRAVITY_MPS2 || !look_land_level_near(&look->land, at, &level_m) ||
+    if (t < 0 || t > 2 * up_mps / GRAVITY_MPS2 ||
+        !look_land_level_near(&look->land, at, &level_m) ||
         level_m < terrain_height(look->terrain, at.x, at.y) + 0.03f) {
         return;
     }
@@ -673,8 +686,9 @@ static void add_catch_drop(LookScene *look, int32_t i, Vec3 from, float held_s) 
     const Vec3 pos = { at.x + out_mps * t * out.x, at.y + out_mps * t * out.y,
                        level_m + up_mps * t - 0.5f * GRAVITY_MPS2 * t * t };
     const float size_m = lerpf(0.008f, 0.020f, hash_unit(i, 15, CATCH_SALT));
-    add_streak(look, pos, vec3_scale(vec3_norm(vel), size_m * 1.3f), size_m * 0.8f,
-               (BlowLetter){ .light = 0.35f, .white = 0.4f, .glyph = sign_of(DROP_SIGNS, (uint32_t)i) });
+    add_streak(
+        look, pos, vec3_scale(vec3_norm(vel), size_m * 1.3f), size_m * 0.8f,
+        (BlowLetter){ .light = 0.35f, .white = 0.4f, .glyph = sign_of(DROP_SIGNS, (uint32_t)i) });
 }
 
 static bool is_whole(const BlowMark *mark) {

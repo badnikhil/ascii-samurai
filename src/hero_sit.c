@@ -38,15 +38,16 @@ static const Vec3 SWORD_LIES_WAY = { -1.0f, -0.10f, 0 };
 /* along the hand from the wrist, and towards the thumb: between the two fingers (hero_hand.c) */
 #define NIP_ALONG_M 0.138f
 #define NIP_ASIDE_M 0.0181f
-#define REACH_S 0.17f        /* 0.7 m from her thigh, 7 m/s at the most */
-#define READY_S 0.012f       /* her hand is there so long before the steel */
+#define REACH_S 0.17f  /* 0.7 m from her thigh, 7 m/s at the most */
+#define READY_S 0.012f /* her hand is there so long before the steel */
 #define NIP_S 0.004f
-#define GIVES_M 0.045f       /* her arm gives so far ... */
-#define GIVES_S 0.028f       /* ... at this moment */
-#define DIPS_M 0.020f        /* and then the weight pulls it down before she holds it */
-#define DROOPS_RAD 0.060f    /* the hilt hangs a little: she holds 1.1 kg half a metre from its middle */
+#define GIVES_M 0.045f /* her arm gives so far ... */
+#define GIVES_S 0.028f /* ... at this moment */
+#define DIPS_M 0.020f  /* and then the weight pulls it down before she holds it */
+#define DROOPS_RAD \
+    0.060f /* the hilt hangs a little: she holds 1.1 kg half a metre from its middle */
 #define OFF_S 0.004f
-#define TREMBLE_RAD 0.050f   /* the blade, flat on: taste, as is how long it goes on */
+#define TREMBLE_RAD 0.050f /* the blade, flat on: taste, as is how long it goes on */
 #define TREMBLE_HZ 8.5f
 #define TREMBLE_S 0.45f
 #define SHIVER_RAD 0.020f
@@ -80,8 +81,9 @@ void hero_sit_down(HeroSit *sit, Vec3 at, float heading_rad) {
                       .held_s = -1,
                       .to_thrower = { cosf(heading_rad), sinf(heading_rad), 0 } };
     const Vec3 way = vec3_norm(vec3_sub(on_her(sit, SWORD_LIES_WAY), at));
-    sit->laid = (KatanaPose){ on_her(sit, SWORD_LIES_M),
-                              body_axes_from((Vec3){ 0, 0, 1 }, vec3_cross(way, (Vec3){ 0, 0, 1 })) };
+    sit->laid =
+        (KatanaPose){ on_her(sit, SWORD_LIES_M),
+                      body_axes_from((Vec3){ 0, 0, 1 }, vec3_cross(way, (Vec3){ 0, 0, 1 })) };
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         sit->hand[side] = sit->hand_prev[side] = hand_rests(sit, side);
     }
@@ -94,8 +96,9 @@ KatanaThrow hero_sit_throw_at(HeroSit *sit, float from_rad, float speed_mps, flo
     /* a turn about its own blade that nobody sees in so short a time, and its point sinks with the
      * bow of its way */
     const Vec3 along = vec3_scale(sit->to_thrower, -1);
-    const Vec3 spin = vec3_add(vec3_scale(along, 2.5f),
-                               vec3_scale(vec3_cross(along, (Vec3){ 0, 0, 1 }), -9.81f / speed_mps));
+    const Vec3 spin =
+        vec3_add(vec3_scale(along, 2.5f),
+                 vec3_scale(vec3_cross(along, (Vec3){ 0, 0, 1 }), -9.81f / speed_mps));
     return (KatanaThrow){ blade_in_fingers(sit, 0), speed_mps, flight_s, spin };
 }
 
@@ -162,10 +165,10 @@ SitHand hero_sit_hand_at(const HeroSit *sit, int32_t side, float alpha) {
 /* her joints are in the hash of the gait, the blade in its own */
 uint32_t hero_sit_hash(const HeroSit *sit) {
     const uint8_t sits = sit->sits;
-    const float state[] = { sit->at.x,     sit->at.y,      sit->at.z,     sit->heading_rad,
-                            sit->time_s,   sit->eyes_open, sit->look.at,  sit->look.vel,
-                            sit->look_to,  sit->bow.at,    sit->reach_s,   sit->held_s,   sit->to_thrower.x,
-                            sit->to_thrower.y };
+    const float state[] = { sit->at.x,         sit->at.y,        sit->at.z,    sit->heading_rad,
+                            sit->time_s,       sit->eyes_open,   sit->look.at, sit->look.vel,
+                            sit->look_to,      sit->bow.at,      sit->reach_s, sit->held_s,
+                            sit->to_thrower.x, sit->to_thrower.y };
     return fnv1a_bytes(fnv1a_bytes(FNV1A_OFFSET_BASIS, &sits, sizeof sits), state, sizeof state);
 }
 
@@ -243,9 +246,8 @@ static void pose_arm(HeroSit *sit, Skeleton *body, int32_t side) {
     const float reach = side == SIDE_RIGHT ? least_jerk(sit->reach_s / REACH_S) : 0;
     const Vec3 shoulder =
         vec3_add(body->joint[JOINT_NECK],
-                 body_axes_vector(&body->chest,
-                                  (Vec3){ 0, out * HALF_SHOULDERS_M,
-                                          SHOULDER_UP_M + BREATH_SHOULDERS_M * in }));
+                 body_axes_vector(&body->chest, (Vec3){ 0, out * HALF_SHOULDERS_M,
+                                                        SHOULDER_UP_M + BREATH_SHOULDERS_M * in }));
     SitHand hand = hand_rests(sit, side);
     Vec3 wrist = on_her(sit, (Vec3){ HAND_RESTS_M.x, out * HAND_RESTS_M.y, HAND_RESTS_M.z });
     /* elbows out a little and back; the one that is raised hangs under its hand */
@@ -254,9 +256,11 @@ static void pose_arm(HeroSit *sit, Skeleton *body, int32_t side) {
         const SitHand nips = hand_nips(sit);
         const Vec3 turn = rotation_between(&hand.axes, &nips.axes);
         const Vec3 aside = vec3_scale(nips.axes.left, NIP_ASIDE_M * out);
-        const Vec3 there = vec3_sub(vec3_sub(nip_place(sit), aside),
-                                    vec3_scale(nips.axes.fwd, NIP_ALONG_M));
-        wrist = vec3_lerp(wrist, there, reach);
+        const Vec3 there =
+            vec3_sub(vec3_sub(nip_place(sit), aside), vec3_scale(nips.axes.fwd, NIP_ALONG_M));
+        /* first out beside her and then straight up, not across her */
+        const Vec3 beside = { there.x, there.y, lerpf(wrist.z, there.z, 0.25f) };
+        wrist = vec3_lerp(vec3_lerp(wrist, beside, reach), vec3_lerp(beside, there, reach), reach);
         hand.axes = body_axes_from(rotation_apply(vec3_scale(turn, reach), hand.axes.left),
                                    rotation_apply(vec3_scale(turn, reach), hand.axes.up));
         hand.two = least_jerk(1.6f * reach);
@@ -274,7 +278,8 @@ static void pose_arm(HeroSit *sit, Skeleton *body, int32_t side) {
 
 static SitHand hand_rests(const HeroSit *sit, int32_t side) {
     const float out = side_sign(side);
-    const Vec3 at = on_her(sit, (Vec3){ HAND_RESTS_WAY.x, out * HAND_RESTS_WAY.y, HAND_RESTS_WAY.z });
+    const Vec3 at =
+        on_her(sit, (Vec3){ HAND_RESTS_WAY.x, out * HAND_RESTS_WAY.y, HAND_RESTS_WAY.z });
     const Vec3 fingers = vec3_norm(vec3_sub(at, sit->at));
     const Vec3 over = vec3_sub(on_her(sit, (Vec3){ 0.42f, 0.10f * out, 0.90f }), sit->at);
     return (SitHand){ body_axes_from(vec3_cross(fingers, over), vec3_scale(over, -1)), 0, 0 };
@@ -308,8 +313,9 @@ static KatanaPose blade_in_fingers(const HeroSit *sit, float through_m) {
     const Vec3 edge = rotation_apply(droop, up);
     KatanaPose pose = { .axes = body_axes_from(vec3_cross(edge, fwd), edge) };
     const float along_m = BLADE_M - through_m;
-    pose.guard = vec3_sub(nip_place(sit),
-                          body_axes_vector(&pose.axes, (Vec3){ along_m, 0, katana_curve_m(along_m) }));
+    pose.guard =
+        vec3_sub(nip_place(sit),
+                 body_axes_vector(&pose.axes, (Vec3){ along_m, 0, katana_curve_m(along_m) }));
     return pose;
 }
 

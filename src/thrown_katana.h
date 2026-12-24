@@ -24,9 +24,9 @@ typedef struct {
 } ThrownKatana;
 
 typedef struct {
-    KatanaPose hits;  /* its pose as it arrives */
-    float speed_mps;  /* and how fast it goes then, along its own blade */
-    float flight_s;   /* it leaves the hand so long before */
+    KatanaPose hits; /* its pose as it arrives */
+    float speed_mps; /* and how fast it goes then, along its own blade */
+    float flight_s;  /* it leaves the hand so long before */
     Vec3 spin_radps;
 } KatanaThrow;
 

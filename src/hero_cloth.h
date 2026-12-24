@@ -30,9 +30,10 @@ typedef enum {
 } OutfitPart;
 
 typedef struct {
-    Cloth cloth; /* its pieces by OutfitPart */
-    Vec3 origin; /* what its places are counted from: a whole metre near her */
-    bool is_seated; /* the hakama lies over her folded legs and on the floor: other pleats lie open */
+    Cloth cloth;    /* its pieces by OutfitPart */
+    Vec3 origin;    /* what its places are counted from: a whole metre near her */
+    bool is_seated; /* the hakama lies over her folded legs and on the floor: other pleats lie open
+                     */
     float floor_m;  /* on what she sits, metres in the world */
     Shock shock;    /* a gust of its own */
 } HeroCloth;

@@ -6,7 +6,8 @@
 
 #define STONE_X_M 345.0f
 #define STONE_Y_M 376.0f
-#define STONE_HALF_M 0.68f /* of the round solid thing under her; the stone that is seen is wider */
+#define STONE_HALF_M 0.68f /* of the round solid thing under her; the stone that is seen is wider \
+                            */
 #define STONE_UP_M 0.17f
 #define FACES_RAD 0.7f
 #define EVENING_DAY 172
@@ -28,7 +29,8 @@ const SceneDef scene_duel = {
     .placed = sit_down,
     .places = { { "the stone", { STONE_X_M, STONE_Y_M } } },
     .on_key = on_key,
-    .key_names = { "throw a katana at her", "she opens her eyes", "she looks round", "she shuts them" },
+    .key_names = { "throw a katana at her", "she opens her eyes", "she looks round",
+                   "she shuts them" },
     .dress = dress,
 };
 
@@ -42,8 +44,8 @@ static void setup(Sim *sim) {
 static void sit_down(Sim *sim) {
     sim->hero_has_hat = true;
     const float ground_m = terrain_height(&sim->terrain, STONE_X_M, STONE_Y_M);
-    const Shape stone =
-        shape_post((Vec3){ STONE_X_M, STONE_Y_M, ground_m - 0.2f }, STONE_HALF_M, STONE_UP_M + 0.2f);
+    const Shape stone = shape_post((Vec3){ STONE_X_M, STONE_Y_M, ground_m - 0.2f }, STONE_HALF_M,
+                                   STONE_UP_M + 0.2f);
     colliders_add(&sim->colliders, &stone, &SURFACE_STONE);
     sim_seat_hero(sim, (Vec3){ STONE_X_M, STONE_Y_M, ground_m + STONE_UP_M }, FACES_RAD);
 }

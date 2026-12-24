@@ -57,7 +57,8 @@ static float miss_m(const Sim *sim) {
     const KatanaPose *pose = &sim->thrown.pose;
     const Vec3 off = vec3_sub(nip, pose->guard);
     const float along_m = vec3_dot(off, pose->axes.fwd);
-    const Vec3 on = vec3_add(pose->guard, body_axes_vector(&pose->axes, (Vec3){ along_m, 0, katana_curve_m(along_m) }));
+    const Vec3 on = vec3_add(
+        pose->guard, body_axes_vector(&pose->axes, (Vec3){ along_m, 0, katana_curve_m(along_m) }));
     return vec3_len(vec3_sub(nip, on));
 }
 
@@ -84,7 +85,8 @@ TEST_F(Sitting, katana_flies_free_and_arrives_when_and_as_it_should) {
     for (int32_t i = 0; i < 30; i++) {
         katana_step(&katana, FLIGHT_S / 30);
     }
-    CHECK_NEAR(katana.balance.z, from_z + up_mps * FLIGHT_S - 0.5f * 9.80665f * FLIGHT_S * FLIGHT_S, 2e-3f);
+    CHECK_NEAR(katana.balance.z, from_z + up_mps * FLIGHT_S - 0.5f * 9.80665f * FLIGHT_S * FLIGHT_S,
+               2e-3f);
     CHECK_NEAR(vec3_len(vec3_sub(katana_tip(&katana.pose), katana_tip(&how.hits))), 0, 3e-3f);
     CHECK_NEAR(vec3_dot(katana.pose.axes.fwd, how.hits.axes.fwd), 1, 1e-4f);
 }
@@ -104,7 +106,7 @@ TEST_F(Sitting, blade_lies_between_her_fingers_from_the_catch_on) {
     }
     const Vec3 face = sim->gait.body.joint[JOINT_HEAD];
     const float left_m = vec3_len(vec3_sub(katana_tip(&sim->thrown.pose), face));
-    CHECK(left_m > 0.17f && left_m < 0.28f); /* a hand's breadth before it */
+    CHECK(left_m > 0.27f && left_m < 0.36f); /* a finger's breadth before the brim of a hat */
 }
 
 TEST_F(Sitting, blade_does_not_jump_as_it_is_caught) {
@@ -147,9 +149,11 @@ TEST_F(Sitting, keys_do_not_move_her_who_sits) {
 }
 
 TEST(ring_of_air_runs_out_and_dies_away) {
-    const Shock early = { true, { 0, 0, 1 }, { 1, 0 }, 0.05f }, late = { true, { 0, 0, 1 }, { 1, 0 }, 0.40f };
+    const Shock early = { true, { 0, 0, 1 }, { 1, 0 }, 0.05f },
+                late = { true, { 0, 0, 1 }, { 1, 0 }, 0.40f };
     CHECK(vec2_len(shock_wind(&early, (Vec2){ 0.6f, 0 })) > 6);
     CHECK(vec2_len(shock_wind(&early, (Vec2){ 5, 0 })) < 0.01f);
     CHECK(shock_wind(&late, (Vec2){ 0, 5.2f }).y > 2); /* out from the middle */
-    CHECK(vec2_len(shock_wind(&late, (Vec2){ 0, 5.2f })) < vec2_len(shock_wind(&early, (Vec2){ 0.6f, 0 })));
+    CHECK(vec2_len(shock_wind(&late, (Vec2){ 0, 5.2f })) <
+          vec2_len(shock_wind(&early, (Vec2){ 0.6f, 0 })));
 }

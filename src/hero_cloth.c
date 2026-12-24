@@ -337,7 +337,8 @@ static void hang_on(HeroCloth *outfit, const BodyPose *pose) {
         for (int32_t i = 0; i < piece->cols * piece->rows; i++) {
             const int32_t col = i % piece->cols, row = i / piece->cols;
             const int32_t from = row < last_held ? row : last_held;
-            const Vec3 below = vec3_sub(open_place(outfit, part, col, row), open_place(outfit, part, col, from));
+            const Vec3 below =
+                vec3_sub(open_place(outfit, part, col, row), open_place(outfit, part, col, from));
             const Vec3 at = vec3_add(held_place(part, pose, col, from),
                                      body_axes_vector(&pose->axes[TURNS_WITH_PELVIS], below));
             cloth->pos[piece->first + i] = vec3_sub(at, outfit->origin);
@@ -415,9 +416,12 @@ static void feel_wind(HeroCloth *outfit, const Skeleton *body, const WindField *
         const Vec2 at = { outfit->origin.x + cloth->pos[i].x, outfit->origin.y + cloth->pos[i].y };
         const bool is_ribbon = i >= cloth->pieces[OUTFIT_RIBBON_LEFT].first &&
                                i < cloth->pieces[OUTFIT_SLEEVE_LEFT].first;
+        /* of the arm that catches: thrown open, one would look into it */
+        const bool is_sleeve = outfit->is_seated && i >= cloth->pieces[OUTFIT_SLEEVE_LEFT].first &&
+                               i < cloth->pieces[OUTFIT_SASH_LEFT].first;
+        const float gives = is_ribbon ? 0.2f : is_sleeve ? 0.35f : 1;
         /* it lies against her head: a gust from the front would stand it up like horns */
-        const Vec2 shock = outfit->shock.is_on ? vec2_scale(shock_wind(&outfit->shock, at),
-                                                            is_ribbon ? 0.2f : 1)
+        const Vec2 shock = outfit->shock.is_on ? vec2_scale(shock_wind(&outfit->shock, at), gives)
                                                : (Vec2){ 0, 0 };
         cloth->air_mps[i] = (Vec3){ mean.x + eddy.x + shock.x, mean.y + eddy.y + shock.y, 0 };
     }

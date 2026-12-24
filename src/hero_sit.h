@@ -14,10 +14,10 @@
 #include "skeleton.h"
 #include "thrown_katana.h"
 
-typedef struct { /* a hand, for the picture; the skeleton ends in a line from the wrist */
-    BodyAxes axes;    /* fwd along the fingers, up out of the palm (hero_hand.h) */
-    float two;        /* 0 all of it at rest .. 1 index and middle finger out, the others shut */
-    float nips;       /* and those two: 0 apart .. 1 on a blade between them */
+typedef struct {   /* a hand, for the picture; the skeleton ends in a line from the wrist */
+    BodyAxes axes; /* fwd along the fingers, up out of the palm (hero_hand.h) */
+    float two;     /* 0 all of it at rest .. 1 index and middle finger out, the others shut */
+    float nips;    /* and those two: 0 apart .. 1 on a blade between them */
 } SitHand;
 
 typedef struct {

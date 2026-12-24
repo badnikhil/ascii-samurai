@@ -145,8 +145,7 @@ void hero_head_cut(void) {
     cut_eye(SIDE_RIGHT);
 }
 
-void hero_head_put(FormFitting *fit, const FormFrame *head, const FormFrame *loose,
-                   bool has_hat) {
+void hero_head_put(FormFitting *fit, const FormFrame *head, const FormFrame *loose, bool has_hat) {
     for (int32_t i = 0; i < 6; i++) { /* her face, her ears, her hair */
         form_put(fit, head);
     }

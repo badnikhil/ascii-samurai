@@ -103,7 +103,7 @@ void main() {
     if (vStuff == HAIR || vStuff == TAIL) tint = mix(tint, vec3(0.80, 1.02, 1.55), 0.7);
     vec3 seen = (colour + 0.07) * of_eyes + colour * tint * tone + colour * (0.9 * lamp_light(vPos, normal) + 0.6 * fly_lit(vPos)) + tint * gleam;
     float hatless = vStuff == HAT ? 1.0 : hat_leaves(vPos, vec3(0.0)) * mix(0.20, 1.0, hat_leaves(vPos, key));
-    if (vStuff == FACE) hatless *= mix(0.18, 1.0, hatless); // nobody sees a face under it
+    if (vStuff == FACE || vStuff == EYE) hatless *= hatless * hatless; // nobody sees a face under it
     seen *= hatless;
     seen *= mix(1.22, 1.0, close_by(screen.z / length(eye.xyz - vPos))); // far off she leads the eye
     outLight = vec4(seen, clamp((tone + gleam) * hatless + luminance(of_eyes), 0.0, 1.0));

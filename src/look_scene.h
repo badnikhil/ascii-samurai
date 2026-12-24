@@ -8,14 +8,14 @@
 
 #include "eye.h"
 #include "grass.h"
+#include "hero_shown.h"
+#include "look_bamboo.h"
+#include "look_blow.h"
 #include "look_clippings.h"
+#include "look_clouds.h"
+#include "look_lamps.h"
 #include "look_land.h"
 #include "look_life.h"
-#include "look_blow.h"
-#include "look_clouds.h"
-#include "look_bamboo.h"
-#include "hero_shown.h"
-#include "look_lamps.h"
 #include "look_set.h"
 #include "look_tricks.h"
 #include "mat4.h"
@@ -119,9 +119,9 @@ typedef struct LookScene {
     LookSet set; /* mesh: owned. Built once, when `dressed_by` changes */
     void (*dressed_by)(LookSet *set);
     VillageLook village; /* owned */
-    LookLamps lamps; /* of the set, at this moment */
+    LookLamps lamps;     /* of the set, at this moment */
     const Terrain *terrain;
-    LookLand land;   /* owned */
+    LookLand land;  /* owned */
     bool has_fresh; /* fresh water near her: its level, metres in the world */
     float fresh_m;
     LookGrass grass;
@@ -144,9 +144,9 @@ typedef struct LookScene {
     float time_s;     /* of the sim, for waves and seeds */
     const Rain *rain; /* the sim's; its places count from the world's corner */
     const Puddles *puddles;
-    float back_s;        /* so long before the end of the step is the moment of the picture */
-    LookBlow blow;       /* look_blow_collect fills it, after look_scene_collect */
-    Vec4 hat;            /* its apex from the origin; w: its radius, 0 without one */
+    float back_s;  /* so long before the end of the step is the moment of the picture */
+    LookBlow blow; /* look_blow_collect fills it, after look_scene_collect */
+    Vec4 hat;      /* its apex from the origin; w: its radius, 0 without one */
     Vec3 hat_up;
     Vec4 shock;          /* x, y; how far its ring has come, metres; how strong it is, 0..1 */
     uint32_t tricks_off; /* LOOK_ bits */

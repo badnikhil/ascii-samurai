@@ -464,8 +464,10 @@ static void shock_goes_on(Sim *sim) {
     Shock *shock = &sim->shock;
     const float held_s = sim->sit.held_s;
     if (held_s >= 0 && held_s < SHOCK_LASTS_S) {
-        *shock = (Shock){ true, shock->is_on ? shock->at : katana_tip(&sim->thrown.pose),
-                          { -sim->sit.to_thrower.x, -sim->sit.to_thrower.y }, held_s };
+        *shock = (Shock){ true,
+                          shock->is_on ? shock->at : katana_tip(&sim->thrown.pose),
+                          { -sim->sit.to_thrower.x, -sim->sit.to_thrower.y },
+                          held_s };
         grass_feel_shock(&sim->grass, shock, SIM_DT_S);
     } else {
         *shock = (Shock){ 0 };

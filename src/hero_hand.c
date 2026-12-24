@@ -6,7 +6,8 @@
 #include "rotation.h"
 
 #define PALM_COLS 14
-#define PALM_ROWS 14
+#define ARM_ROWS 2 /* of the forearm: farther in, a bent elbow would push it out of the sleeve */
+#define PALM_ROWS (ARM_ROWS + 14)
 #define FINGER_COLS 8
 #define FINGER_ROWS 9
 #define FINGERS 4 /* without the thumb */
@@ -17,7 +18,9 @@
 /* clang-format off */
 /* along, half its breadth and thickness, the middle towards the thumb and the palm */
 static const float PALM[][5] = {
-    { -0.080f, 0.0120f, 0.0120f, 0,       0       }, /* thin: it ends unseen in the sleeve */
+    { -0.120f, 0.0100f, 0.0100f, 0,       0       }, /* thin: it ends unseen in the sleeve */
+    { -0.100f, 0.0255f, 0.0225f, 0,       0       },
+    { -0.080f, 0.0250f, 0.0215f, 0,       0       },
     { -0.045f, 0.0235f, 0.0195f, 0,       0       },
     { -0.012f, 0.0225f, 0.0160f, 0,       0       },
     {  0.004f, 0.0230f, 0.0148f, 0,       0       },
@@ -78,9 +81,12 @@ void hero_hand_cut(int32_t side) {
     MeshRing rings[PALM_ROWS];
     Vec3 points[PALM_ROWS * PALM_COLS];
     float shares[PALM_ROWS * PALM_COLS];
-    const float from_m = PALM[0][0], to_m = PALM[SHAPE_COUNT(PALM) - 1][0];
+    const float from_m = PALM[ARM_ROWS][0], to_m = PALM[SHAPE_COUNT(PALM) - 1][0];
     for (int32_t row = 0; row < PALM_ROWS; row++) {
-        const float along_m = lerpf(from_m, to_m, (float)row / (PALM_ROWS - 1));
+        const float along_m =
+            row < ARM_ROWS
+                ? PALM[row][0]
+                : lerpf(from_m, to_m, (float)(row - ARM_ROWS) / (PALM_ROWS - ARM_ROWS - 1));
         float m[4];
         shape_measure(PALM[0], SHAPE_COUNT(PALM), 5, along_m, m);
         rings[row] = shape_ring((Vec3){ along_m, m[2] * out, m[3] }, (Vec3){ 1, 0, 0 },
@@ -131,8 +137,8 @@ void hero_hand_put(FormFitting *fit, int32_t side, const HandPose *pose) {
     }
 }
 
-/* On her thigh the fingers are nearly flat. Two of them out hold a blade as thick as a finger-nail is
- * wide between their middle bones; before that they are a hand's gap apart. The others shut. */
+/* On her thigh the fingers are nearly flat. Two of them out hold a blade as thick as a finger-nail
+ * is wide between their middle bones; before that they are a hand's gap apart. The others shut. */
 static Finger finger_laid(int32_t nth, const HandLaid *laid) {
     static const float FLAT[3] = { 5, 13, 8 }, OUT[3] = { 1, 5, 3 };
     static const float APART[2] = { 11, -8 }, NIPS[2] = { 2.2f, -0.9f };

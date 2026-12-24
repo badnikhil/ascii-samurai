@@ -5,16 +5,16 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "glr_clippings.h"
-#include "glr_blow.h"
 #include "glr_bamboo.h"
+#include "glr_blow.h"
+#include "glr_clippings.h"
 #include "glr_gl.h"
 #include "glr_glow.h"
-#include "glr_life.h"
 #include "glr_lamps.h"
+#include "glr_life.h"
 #include "glr_rain.h"
-#include "ground_material.h"
 #include "glr_village.h"
+#include "ground_material.h"
 #include "hero_hat.h"
 #include "hero_mesh.h"
 #include "look_grain.h"
@@ -196,7 +196,8 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     int32_t counts[4];
     Vec4 gusts;
     float over_mean[LOOK_GUST_BINS];
-    Vec4 wave, pond, lit, shade, eyes[SIDE_COUNT], air, fresh, flood, fly_light, clouds, shock, hat, hat_up;
+    Vec4 wave, pond, lit, shade, eyes[SIDE_COUNT], air, fresh, flood, fly_light, clouds, shock, hat,
+        hat_up;
 } FrameBlock;
 
 typedef struct { /* a mesh on the card */
@@ -282,8 +283,7 @@ bool glr_look_init(const GlrLookConfig *config) {
     buffers_init();
     if (!glyphs_init() || !targets_init() ||
         !glr_lamps_init(FIRST_UNIT + UNIT_LAMPS, L.work->lamp_texels) || !programs_init() ||
-        !strew_signs() ||
-        !glr_gl_ok("the 3D picture")) {
+        !strew_signs() || !glr_gl_ok("the 3D picture")) {
         glr_look_shutdown();
         return false;
     }
@@ -318,8 +318,8 @@ void glr_look_shutdown(void) {
         glDeleteProgram(L.program[i]);
     }
     glDeleteTextures(UNIT_COUNT, L.texture);
-    const GLuint fbos[] = { L.shadow_fbo[0], L.shadow_fbo[1], L.samples_fbo,
-                            L.picture_fbo,   L.her_fbo };
+    const GLuint fbos[] = { L.shadow_fbo[0], L.shadow_fbo[1], L.samples_fbo, L.picture_fbo,
+                            L.her_fbo };
     glDeleteFramebuffers(sizeof fbos / sizeof fbos[0], fbos);
     const GLuint renderbuffers[] = { L.samples_colour, L.samples_depth, L.her_depth };
     glDeleteRenderbuffers(3, renderbuffers);
@@ -778,7 +778,8 @@ static void upload_block(const LookScene *look) {
                   look->wind_mean_mps.y },
         .screen = { (float)L.width, (float)L.height, (float)L.height / (2 * ORBIT_HALF_VIEW),
                     look->time_s },
-        .counts = { look->sphere_count, (int32_t)look->tricks_off, 0, look->dressed_by && !look->set.is_in_the_wild },
+        .counts = { look->sphere_count, (int32_t)look->tricks_off, 0,
+                    look->dressed_by && !look->set.is_in_the_wild },
         .lit = vec4_of_light(light->lit, light->day),
         .shade = vec4_of_light(light->shade, light->lamps),
         .air = { look->air_m.x, look->air_m.y, L.work == &LIGHT,
@@ -786,7 +787,8 @@ static void upload_block(const LookScene *look) {
         .fresh = { look->fresh_m - o.z, look->has_fresh, look->land.pond_level_m - o.z, 0 },
         .flood = { look->mirror_m - o.z, look->has_puddles, look->is_wet, 0 },
         .fly_light = { look->life.light_first_m.x, look->life.light_first_m.y,
-                       1 / (LOOK_FLY_LIGHT_COLS * LOOK_FLY_LIGHT_CELL_M), look->life.fly_count > 0 },
+                       1 / (LOOK_FLY_LIGHT_COLS * LOOK_FLY_LIGHT_CELL_M),
+                       look->life.fly_count > 0 },
         .clouds = { fmodf(look->clouds.corner_m.x + o.x, CLOUD_ROUND_M),
                     fmodf(look->clouds.corner_m.y + o.y, CLOUD_ROUND_M), look->clouds.share, 0 },
         .shock = look->shock,

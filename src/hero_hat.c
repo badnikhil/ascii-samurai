@@ -55,8 +55,7 @@ static void cut_plait(void) {
         if (col < HAT_COLS) {
             const float turn = TAU_F * (float)col / HAT_COLS;
             const float up_m = HAT_APEX_M - hero_hat_down_m(out_m) - (is_top ? 0 : THICK_M);
-            points[col + row * HAT_COLS] =
-                (Vec3){ out_m * cosf(turn), out_m * sinf(turn), up_m };
+            points[col + row * HAT_COLS] = (Vec3){ out_m * cosf(turn), out_m * sinf(turn), up_m };
         }
     }
     form_cut(&(FormCut){ HAT_COLS, HAT_ROWS, true, STUFF_HAT }, points);
@@ -71,12 +70,18 @@ static void cut_fray(void) {
         const float any = hash_unit(col, 1, 0x4a7u), turn = TAU_F * (float)col / FRAY_COLS;
         const float sticks_m = any < 0.72f ? 0.0006f : 0.0065f * (any - 0.70f) / 0.30f;
         const float out_m = HAT_RADIUS_M - 0.004f + (i < FRAY_COLS ? 0 : 0.004f + sticks_m);
-        const float aside = turn + 0.03f * (hash_unit(col, 2, 0x4a7u) - 0.5f) * (i < FRAY_COLS ? 0 : 1);
+        const float aside =
+            turn + 0.03f * (hash_unit(col, 2, 0x4a7u) - 0.5f) * (i < FRAY_COLS ? 0 : 1);
         points[i] = (Vec3){ out_m * cosf(aside), out_m * sinf(aside),
                             HAT_APEX_M - hero_hat_down_m(HAT_RADIUS_M) - 0.5f * THICK_M -
                                 (i < FRAY_COLS ? 0 : 0.6f * sticks_m) };
     }
     form_cut(&(FormCut){ FRAY_COLS, 2, true, STUFF_HAT }, points);
+    Vec2 places[(FRAY_COLS + 1) * 2];
+    for (int32_t i = 0; i < (FRAY_COLS + 1) * 2; i++) { /* it goes on where the plait ends */
+        places[i] = (Vec2){ (float)(i % (FRAY_COLS + 1)) / FRAY_COLS, i > FRAY_COLS ? 1 : 0.97f };
+    }
+    form_set_places(places);
 }
 
 /* from inside the hat past her ear into the scarf */

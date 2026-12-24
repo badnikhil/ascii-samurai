@@ -15,7 +15,7 @@
 #include "scene_list.h"
 #include "settings.h"
 
-#define PARTS_MAX 96
+#define PARTS_MAX 112
 #define GALE_MPS 18.0f
 /* of any triangle: torn cloth would have longer ones; a sleeve is closed across its bag */
 #define LONGEST_EDGE_M 0.20f
@@ -39,7 +39,9 @@ enum {
     PART_FOOT,
     PART_BLADE = 82,
     PART_HILT = 84,
-    PART_COUNT = 91
+    PART_HAT = 91,    /* its frayed rim and two cords; out of sight, as is */
+    PART_THROWN = 95, /* a katana that is thrown at her */
+    PART_COUNT = 100
 };
 #define PARTS_OF_A_HAND 6
 #define PARTS_OF_A_LEG 6
@@ -175,7 +177,8 @@ TEST_F(Studio, no_part_is_ever_inside_out) {
             if (i == PART_EYE || i == PART_EYE + 1) {
                 continue; /* a patch has no inside */
             }
-            const bool is_hidden = i == PART_BLADE && fabsf(volume_m3(fixture, i)) < SMALLEST_M3;
+            const bool is_hidden =
+                (i == PART_BLADE || i >= PART_HAT) && fabsf(volume_m3(fixture, i)) < SMALLEST_M3;
             CHECK(is_hidden || volume_m3(fixture, i) > SMALLEST_M3);
         }
     }

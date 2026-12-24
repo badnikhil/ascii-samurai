@@ -63,7 +63,6 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
     const FormFrame ends = { loose.at, loose.axes, { 0, 0, 0 } };
     hero_head_put(&fit, &skull, &ends, her->has_hat);
     const FormFrame hat = hero_hat_frame(&skull, her->sit, (1 - alpha) * SIM_DT_S);
-    hero_hat_put(&fit, &hat, her->has_hat);
     hero_scarf_put(&fit, &trunk);
     Drape drape = { .pose = &pose,
                     .cloth = her->outfit,
@@ -87,6 +86,7 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
         }
     }
     hero_katana_put(&fit, &katana);
+    hero_hat_put(&fit, &hat, her->has_hat);
     hero_katana_put_thrown(&fit, her->thrown, pose.joint[JOINT_PELVIS], alpha);
     forms_end(&fit);
 }
@@ -94,7 +94,6 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
 static void cut_all(void) {
     hero_dress_cut();
     hero_head_cut();
-    hero_hat_cut();
     hero_scarf_cut();
     hero_hand_cut(SIDE_LEFT);
     hero_hand_cut(SIDE_RIGHT);
@@ -102,6 +101,7 @@ static void cut_all(void) {
     hero_foot_cut(SIDE_LEFT);
     hero_foot_cut(SIDE_RIGHT);
     hero_katana_cut();
+    hero_hat_cut();
     hero_katana_cut_thrown();
     forms_finish();
 }

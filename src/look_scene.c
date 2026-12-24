@@ -175,8 +175,8 @@ static void collect_her(LookScene *look, const LookFrom *from) {
     const float level_m = look->has_fresh ? fmaxf(look->fresh_m, sea_m) : sea_m;
     const float carried_m = look_carried_m(look->her.z, level_m);
     look->her.z += carried_m;
-    const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword, &sim->sit, &sim->thrown,
-                             sim->hero_has_hat };
+    const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword,
+                             &sim->sit,  &sim->thrown, sim->hero_has_hat };
     const Vec3 origin = { look->origin.x, look->origin.y, look->origin.z - carried_m };
     hero_mesh_add(&look->hero, &her, origin, from->alpha);
     BodyPose pose = body_pose_at(&sim->gait.body, from->alpha);
@@ -201,8 +201,7 @@ static void collect_her(LookScene *look, const LookFrom *from) {
     look->hat = (Vec4){ 0 };
     if (sim->hero_has_hat) {
         const FormFrame skull = { pose.joint[JOINT_HEAD], pose.axes[TURNS_WITH_HEAD], { 0, 0, 0 } };
-        const FormFrame hat =
-            hero_hat_frame(&skull, &sim->sit, (1 - from->alpha) * SIM_DT_S);
+        const FormFrame hat = hero_hat_frame(&skull, &sim->sit, (1 - from->alpha) * SIM_DT_S);
         const Vec3 at = vec3_sub(form_frame_point(&hat, (Vec3){ 0, 0, HAT_APEX_M }), look->origin);
         look->hat = (Vec4){ at.x, at.y, at.z, HAT_RADIUS_M };
         look->hat_up = hat.axes.up;
@@ -420,16 +419,15 @@ static int16_t lean_code(float rad) {
 }
 
 /* One picture is drawn from below the water, so all of it lies at one height: that of the pond, of
- * fresh water beside her, or of the ground where she is. ponytail: on a slope the puddles far from her show things out of
- * place; a second plane when somebody sees it. */
+ * fresh water beside her, or of the ground where she is. ponytail: on a slope the puddles far from
+ * her show things out of place; a second plane when somebody sees it. */
 static void collect_water(LookScene *look, const Puddles *puddles, const Grass *grass) {
     const Vec4 pond = look->set.pond;
     const Vec2 her = { look->her.x, look->her.y };
     const Vec2 at = pond.z > 0 ? (Vec2){ look->set.at.x + pond.x, look->set.at.y + pond.y } : her;
-    look->mirror_m = look->has_fresh && pond.z <= 0
-                         ? look->fresh_m
-                         : terrain_height(look->terrain, at.x, at.y) -
-                               (pond.z > 0 ? POND_UNDER_LAND_M : 0);
+    look->mirror_m = look->has_fresh && pond.z <= 0 ? look->fresh_m
+                                                    : terrain_height(look->terrain, at.x, at.y) -
+                                                          (pond.z > 0 ? POND_UNDER_LAND_M : 0);
     look->is_wet = look->has_puddles = false;
     memset(look->wet, 0, NEAR_CELLS * sizeof *look->wet);
     const GroundRect awake = look->grass.awake, rect = ground_clip(puddles->grid, awake);

@@ -72,7 +72,7 @@ typedef struct LookSet {
     LookLamp lamp[LOOK_LAMPS];
     int32_t lamp_count;
     bool is_in_the_wild; /* it stands on the island, whose ground and water go on round it */
-    Vec4 pond; /* its middle from `at` and half its size; 0: none */
+    Vec4 pond;           /* its middle from `at` and half its size; 0: none */
 } LookSet;
 
 #define LOOK_YAW_RAD \
