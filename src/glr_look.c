@@ -5,19 +5,22 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "glr_clippings.h"
-#include "glr_blow.h"
 #include "glr_bamboo.h"
+#include "glr_blow.h"
+#include "glr_clippings.h"
 #include "glr_gl.h"
 #include "glr_glow.h"
-#include "glr_life.h"
 #include "glr_lamps.h"
+#include "glr_life.h"
 #include "glr_rain.h"
-#include "ground_material.h"
 #include "glr_village.h"
+#include "ground_material.h"
 #include "hero_mesh.h"
 #include "look_grain.h"
 
+/* Her finer forms have fewer triangles from here on: 14 m on 1080 lines. */
+#define HER_FAR_PX_PER_M 240.0f
+#define BONES_BINDING 2 /* of the uniform blocks; Frame is 0 */
 #define SHADER_CHARS 40000
 #define PATH_CHARS 64
 #define SHADOW_TEXELS 2048
@@ -55,7 +58,7 @@ typedef char each_ground_has_two_layers[COMBED_LAYER == 2 * GROUND_MATERIALS ? 1
     SHARED(LOOK_SPHERES) SHARED(LOOK_GUST_BINS) SHARED(LOOK_LAMPS) SHARED(LOOK_FRONT_M)            \
     SHARED(LOOK_SEED_BOX_M) SHARED(LOOK_LEAN_MAX_RAD) SHARED(ORBIT_NEAR_M)                         \
     SHARED(LAMPS_SHINING) SHARED(LAMPS_WITH_SHADOW) SHARED(LAMP_REACH_M)                           \
-    SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP)                                                       \
+    SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(FORMS_MAX)                                                       \
     SHARED(LOOK_DEEP_M) SHARED(LOOK_FAST_MPS) SHARED(GRAIN_TEXELS)                                 \
     SHARED(STREWN_TEXELS) SHARED(STREWN_CELLS) SHARED(COMBED_LAYER) SHARED(LOOK_WATER_MM)          \
     SHARED(KOI_RING_MPS)                                                                           \
@@ -212,7 +215,7 @@ static struct {
     GLuint texture[UNIT_COUNT];
     GLuint shadow_fbo[2], samples_fbo, samples_colour, samples_depth, picture_fbo;
     GLuint her_fbo, her_depth;
-    GLuint frame_buffer, empty_vao, grass_vao, tiles, corners;
+    GLuint frame_buffer, bones, empty_vao, grass_vao, tiles, corners;
     MeshBuffers hero, things, set;
     void (*set_from)(LookSet *set); /* whose set the card has */
     uint32_t fallen_hash;           /* of the bamboo whose leaves uFallen holds */
@@ -246,6 +249,7 @@ static Mat4 shadow_matrix(const LookScene *look, float half_m);
 static void upload_land(const LookScene *look);
 static void upload_mesh(MeshBuffers *buffers, const SolidMesh *mesh);
 static bool is_sent(MeshBuffers *buffers, const SolidMesh *mesh);
+static void upload_her(const LookScene *look);
 static void draw_shadows(const LookScene *look);
 static void draw_lamp_shadows(const LookScene *look);
 static void draw_picture(const LookScene *look);
@@ -258,7 +262,7 @@ static void draw_village(const LookScene *look, LookPass pass);
 static void draw_things(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from);
 static void set_mirror(bool is_on);
 static void draw_her_under(const LookScene *look);
-static void draw_her(const LookScene *look, ProgramId id);
+static void draw_her(const LookScene *look, ProgramId id, LookPass pass);
 static void draw_grass(const LookScene *look);
 static void draw_bamboo(const LookScene *look, LookPass pass);
 static void draw_under_bamboo(const LookScene *look);
@@ -281,8 +285,7 @@ bool glr_look_init(const GlrLookConfig *config) {
     buffers_init();
     if (!glyphs_init() || !targets_init() ||
         !glr_lamps_init(FIRST_UNIT + UNIT_LAMPS, L.work->lamp_texels) || !programs_init() ||
-        !strew_signs() ||
-        !glr_gl_ok("the 3D picture")) {
+        !strew_signs() || !glr_gl_ok("the 3D picture")) {
         glr_look_shutdown();
         return false;
     }
@@ -297,6 +300,7 @@ void glr_look_draw(const LookScene *look, const GlrLayer *text, GlrTarget target
     }
     upload(look, text);
     glBindBufferBase(GL_UNIFORM_BUFFER, 0, L.frame_buffer);
+    glBindBufferBase(GL_UNIFORM_BUFFER, BONES_BINDING, L.bones);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
     draw_shadows(look);
@@ -317,8 +321,8 @@ void glr_look_shutdown(void) {
         glDeleteProgram(L.program[i]);
     }
     glDeleteTextures(UNIT_COUNT, L.texture);
-    const GLuint fbos[] = { L.shadow_fbo[0], L.shadow_fbo[1], L.samples_fbo,
-                            L.picture_fbo,   L.her_fbo };
+    const GLuint fbos[] = { L.shadow_fbo[0], L.shadow_fbo[1], L.samples_fbo, L.picture_fbo,
+                            L.her_fbo };
     glDeleteFramebuffers(sizeof fbos / sizeof fbos[0], fbos);
     const GLuint renderbuffers[] = { L.samples_colour, L.samples_depth, L.her_depth };
     glDeleteRenderbuffers(3, renderbuffers);
@@ -329,7 +333,7 @@ void glr_look_shutdown(void) {
                                L.set.vertices,      L.set.indices,
                                L.set.letters,       L.corners,
                                L.hero.letter_lamps, L.things.letter_lamps,
-                               L.set.letter_lamps };
+                               L.set.letter_lamps,  L.bones };
     glDeleteBuffers(sizeof buffers / sizeof buffers[0], buffers);
     const GLuint vaos[] = { L.empty_vao,       L.grass_vao,       L.hero.mesh_vao,
                             L.hero.letter_vao, L.things.mesh_vao, L.things.letter_vao,
@@ -378,6 +382,10 @@ static bool programs_init(void) {
 }
 
 static bool bind_block(GLuint program) {
+    const GLuint bones = glGetUniformBlockIndex(program, "Bones");
+    if (bones != GL_INVALID_INDEX) {
+        glUniformBlockBinding(program, bones, BONES_BINDING);
+    }
     const GLuint block = glGetUniformBlockIndex(program, "Frame");
     if (block == GL_INVALID_INDEX) { /* a program that reads nothing of it */
         return true;
@@ -638,6 +646,9 @@ static bool fbo_is_whole(const char *name) {
 static void buffers_init(void) {
     glGenVertexArrays(1, &L.empty_vao);
     glGenBuffers(1, &L.frame_buffer);
+    glGenBuffers(1, &L.bones);
+    glBindBuffer(GL_UNIFORM_BUFFER, L.bones);
+    glBufferData(GL_UNIFORM_BUFFER, sizeof(((FormBones *)0)->of), NULL, GL_STREAM_DRAW);
     glGenVertexArrays(1, &L.grass_vao);
     glGenBuffers(1, &L.tiles);
     glBindVertexArray(L.grass_vao);
@@ -687,7 +698,8 @@ static void mesh_buffers_init(MeshBuffers *buffers) {
     glVertexAttribIPointer(3, 1, GL_UNSIGNED_BYTE, vertex, FIELD(MeshVertex, stuff));
     glVertexAttribPointer(4, 3, GL_FLOAT, GL_FALSE, vertex, FIELD(MeshVertex, weave));
     glVertexAttribIPointer(5, 1, GL_UNSIGNED_BYTE, vertex, FIELD(MeshVertex, part));
-    for (GLuint i = 0; i < 6; i++) {
+    glVertexAttribPointer(6, 1, GL_UNSIGNED_BYTE, GL_TRUE, vertex, FIELD(MeshVertex, share));
+    for (GLuint i = 0; i < 7; i++) {
         glEnableVertexAttribArray(i);
     }
     glGenVertexArrays(1, &buffers->letter_vao);
@@ -728,7 +740,7 @@ static void upload(const LookScene *look, const GlrLayer *text) {
                     text->grid->cells);
     glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_FLY_LIGHT);
     glr_life_upload_light(&look->life);
-    upload_mesh(&L.hero, &look->hero);
+    upload_her(look);
     upload_mesh(&L.things, &look->things);
     if (L.set_from != look->dressed_by) {
         upload_mesh(&L.set, &look->set.mesh);
@@ -785,7 +797,8 @@ static void upload_block(const LookScene *look) {
         .fresh = { look->fresh_m - o.z, look->has_fresh, look->land.pond_level_m - o.z, 0 },
         .flood = { look->mirror_m - o.z, look->has_puddles, look->is_wet, 0 },
         .fly_light = { look->life.light_first_m.x, look->life.light_first_m.y,
-                       1 / (LOOK_FLY_LIGHT_COLS * LOOK_FLY_LIGHT_CELL_M), look->life.fly_count > 0 },
+                       1 / (LOOK_FLY_LIGHT_COLS * LOOK_FLY_LIGHT_CELL_M),
+                       look->life.fly_count > 0 },
         .clouds = { fmodf(look->clouds.corner_m.x + o.x, CLOUD_ROUND_M),
                     fmodf(look->clouds.corner_m.y + o.y, CLOUD_ROUND_M), look->clouds.share, 0 },
     };
@@ -893,6 +906,35 @@ static void upload_mesh(MeshBuffers *buffers, const SolidMesh *mesh) {
                  mesh->letters, GL_STREAM_DRAW);
 }
 
+/* PERF: her forms go to the card once, and both sets of their triangles with them. A picture brings
+ * their bones and the points of what bends freely: a quarter of her, and none of the triangles. */
+static void upload_her(const LookScene *look) {
+    const SolidMesh *mesh = &look->hero;
+    if (mesh->vertex_count == 0) {
+        return;
+    }
+    const FormBones *bones = &look->bones;
+    glBindBuffer(GL_UNIFORM_BUFFER, L.bones);
+    glBufferData(GL_UNIFORM_BUFFER, sizeof bones->of, bones->of, GL_STREAM_DRAW);
+    glBindVertexArray(L.hero.mesh_vao);
+    glBindBuffer(GL_ARRAY_BUFFER, L.hero.vertices);
+    const GLsizeiptr one = sizeof(MeshVertex), index = sizeof(uint32_t);
+    if (L.hero.sent_count == mesh->vertex_count) {
+        glBufferSubData(GL_ARRAY_BUFFER, bones->moving_first * one,
+                        (bones->moving_end - bones->moving_first) * one,
+                        mesh->vertices + bones->moving_first);
+        return;
+    }
+    L.hero.sent_count = mesh->vertex_count;
+    glBufferData(GL_ARRAY_BUFFER, mesh->vertex_count * one, mesh->vertices, GL_DYNAMIC_DRAW);
+    int32_t near_count, far_count;
+    const uint32_t *near = forms_indices(false, &near_count);
+    const uint32_t *far = forms_indices(true, &far_count);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, (near_count + far_count) * index, NULL, GL_STATIC_DRAW);
+    glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, near_count * index, near);
+    glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, near_count * index, far_count * index, far);
+}
+
 /* whether the card has these triangles already; if not, they are noted as sent */
 static bool is_sent(MeshBuffers *buffers, const SolidMesh *mesh) {
     const size_t size = (size_t)mesh->index_count * sizeof *mesh->indices;
@@ -929,9 +971,17 @@ static void draw_shadows(const LookScene *look) {
 }
 
 static void draw_lamp_shadows(const LookScene *look) {
-    const LampMesh set = { L.set.mesh_vao, L.set.indices, &look->set.mesh,
-                           vec3_sub(look->set.at, look->origin) };
-    const LampMesh her = { L.hero.mesh_vao, L.hero.indices, &look->hero, { 0, 0, 0 } };
+    const LampMesh set = { L.set.mesh_vao,
+                           L.set.indices,
+                           &look->set.mesh,
+                           vec3_sub(look->set.at, look->origin),
+                           0,
+                           look->set.mesh.index_count };
+    int32_t near_count, far_count; /* the coarse ones are fine enough for a shadow */
+    forms_indices(false, &near_count);
+    forms_indices(true, &far_count);
+    const LampMesh her = { L.hero.mesh_vao, L.hero.indices, &look->hero,
+                           { 0, 0, 0 },     near_count,     far_count };
     glr_lamps_draw(look, L.program[PROGRAM_LAMP_SHADOW], &set, &her);
     glBindVertexArray(L.empty_vao);
     glr_lamps_draw_ground(look, L.program[PROGRAM_LAMP_GROUND]);
@@ -947,7 +997,7 @@ static void draw_picture(const LookScene *look) {
     glViewport(0, 0, L.width, L.height);
     glClearColor(0.0009f, 0.0010f, 0.0018f, 1); /* as BLACK in land.glsl: deep water */
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    draw_her(look, PROGRAM_HER);
+    draw_her(look, PROGRAM_HER, PASS_PICTURE);
     draw_other_bodies(look, PASS_PICTURE);
     draw_village(look, PASS_PICTURE);
     draw_bamboo(look, PASS_PICTURE);
@@ -955,7 +1005,7 @@ static void draw_picture(const LookScene *look) {
     if (!is_off(look, LOOK_OUTLINE)) {
         glEnable(GL_CULL_FACE);
         glCullFace(GL_FRONT);
-        draw_mesh(&L.hero, &look->hero, (Vec3){ 0, 0, 0 }, PASS_OUTLINE);
+        draw_her(look, PROGRAM_MESH, PASS_OUTLINE);
         glDisable(GL_CULL_FACE);
     }
     draw_land(look, PASS_PICTURE);
@@ -1035,7 +1085,7 @@ static void draw_land(const LookScene *look, LookPass pass) {
 
 static void draw_bodies(const LookScene *look, LookPass pass) {
     if (pass != PASS_SHADOW_FAR) { /* too coarse for her: she would shade herself */
-        draw_mesh(&L.hero, &look->hero, (Vec3){ 0, 0, 0 }, pass);
+        draw_her(look, PROGRAM_MESH, pass);
     }
     draw_other_bodies(look, pass);
 }
@@ -1072,13 +1122,26 @@ static void draw_her_under(const LookScene *look) {
     glClearBufferfv(GL_COLOR, 0, NO_LIGHT);
     glClearBufferfv(GL_COLOR, 1, NOBODY);
     glClear(GL_DEPTH_BUFFER_BIT);
-    draw_her(look, PROGRAM_HER_UNDER);
+    draw_her(look, PROGRAM_HER_UNDER, PASS_PICTURE);
 }
 
-static void draw_her(const LookScene *look, ProgramId id) {
-    use(id, PASS_PICTURE);
+static void draw_her(const LookScene *look, ProgramId id, LookPass pass) {
+    if (look->hero.vertex_count == 0) {
+        return;
+    }
+    use(id, pass);
+    if (id == PROGRAM_MESH) {
+        glUniform3f(place_of(id, "uFrom"), 0, 0, 0);
+    }
+    const float away_m = vec3_len(vec3_sub(look->camera.eye, look->her));
+    const bool is_far = pass == PASS_SHADOW_NEAR || /* its texels are coarser than her hairs */
+                        (float)L.height / (2 * ORBIT_HALF_VIEW) < HER_FAR_PX_PER_M * away_m;
+    int32_t near_count, count;
+    forms_indices(false, &near_count);
+    forms_indices(is_far, &count);
     glBindVertexArray(L.hero.mesh_vao);
-    glDrawElements(GL_TRIANGLES, look->hero.index_count, GL_UNSIGNED_INT, NULL);
+    glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_INT,
+                   (const void *)(is_far ? (size_t)near_count * sizeof(uint32_t) : 0));
 }
 
 static void draw_grass(const LookScene *look) {

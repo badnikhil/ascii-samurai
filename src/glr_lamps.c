@@ -282,7 +282,8 @@ static void draw_light(const LookScene *look, int32_t i, GLuint program, const L
         if (sees_her) {
             glUniform1f(glGetUniformLocation(program, "uThere"), there);
             place_mesh(program, her);
-            glDrawElements(GL_TRIANGLES, her->mesh->index_count, GL_UNSIGNED_INT, NULL);
+            glDrawElements(GL_TRIANGLES, her->count, GL_UNSIGNED_INT,
+                           (const void *)((size_t)her->first * sizeof(uint32_t)));
         }
     }
 }

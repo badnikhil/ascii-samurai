@@ -168,6 +168,7 @@ static void cut_neck(void) {
     }
     const FormCut cut = { NECK_COLS, NECK_ROWS, true, STUFF_UNDER };
     form_cut(&cut, points);
+    form_set_far(2, 2, NECK_ROWS);
     form_set_shares(shares);
 }
 

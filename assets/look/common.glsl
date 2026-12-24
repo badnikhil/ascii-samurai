@@ -30,6 +30,16 @@ layout(std140) uniform Frame {
     vec4 clouds;        // where the origin is on the map of the clouds, metres; z: the share of the land under them
 };
 uniform sampler2D uClouds;  // look_clouds.h
+layout(std140) uniform Bones { vec4 bones[2 * 4 * (FORMS_MAX + 1)]; }; // FormBones in hero_form.h: for each part x, y, z and where from, twice
+vec3 turned(vec3 v, uint part, float share) {
+    int i = int(part) * 8;
+    return mix(bones[i].xyz * v.x + bones[i + 1].xyz * v.y + bones[i + 2].xyz * v.z,
+               bones[i + 4].xyz * v.x + bones[i + 5].xyz * v.y + bones[i + 6].xyz * v.z, share);
+}
+vec3 carried(vec3 p, uint part, float share) {
+    int i = int(part) * 8;
+    return turned(p, part, share) + mix(bones[i + 3].xyz, bones[i + 7].xyz, share);
+}
 uniform sampler2DArray uGlyphs;
 uniform sampler2D uHeight;
 uniform usampler2D uGround; // a GroundMaterial for each metre

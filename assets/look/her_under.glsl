@@ -6,12 +6,13 @@ layout(location = 2) in vec2 aPlace;
 layout(location = 3) in uint aStuff;
 layout(location = 4) in vec3 aWeave;
 layout(location = 5) in uint aPart;
+layout(location = 6) in float aShare;
 out vec3 vPos, vNormal, vWeave;
 out vec2 vPlace;
 flat out int vStuff, vPart;
 void main() {
-    vPos = aPos; vNormal = aNormal; vPlace = aPlace; vWeave = aWeave; vStuff = int(aStuff); vPart = int(aPart);
-    gl_Position = to_screen * vec4(eye_grown(vStuff, aPos), 1.0);
+    vPos = carried(aPos, aPart, aShare); vNormal = turned(aNormal, aPart, aShare); vPlace = aPlace; vWeave = aWeave; vStuff = int(aStuff); vPart = int(aPart);
+    gl_Position = to_screen * vec4(eye_grown(vStuff, vPos), 1.0);
     gl_Position.z -= nearer_z(nearer_m(vStuff), gl_Position.w);
 }
 #else

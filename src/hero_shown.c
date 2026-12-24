@@ -16,13 +16,14 @@ void hero_shown_shutdown(HeroShown *shown) {
     *shown = (HeroShown){ 0 };
 }
 
-void hero_shown_glide(HeroShown *shown, SolidMesh *mesh, const FormFrame *hips, double time_s) {
+void hero_shown_glide(HeroShown *shown, SolidMesh *mesh, VertexRange moving, const FormFrame *hips,
+                      double time_s) {
     const double since_s = time_s - shown->time_s;
-    const int32_t count = mesh->vertex_count < shown->max ? mesh->vertex_count : shown->max;
+    const int32_t count = moving.end < shown->max ? moving.end : shown->max;
     const bool goes_on = count == shown->count && since_s > 0 && since_s < FORGETS_S;
     const float most_m = SHOWN_MOST_MPS * (float)since_s;
     const BodyAxes *axes = &hips->axes;
-    for (int32_t i = 0; i < count; i++) {
+    for (int32_t i = moving.first; i < count; i++) {
         MeshVertex *vertex = &mesh->vertices[i];
         const Vec3 off = vec3_sub(vertex->pos, hips->at);
         const Vec3 at = { vec3_dot(off, axes->fwd), vec3_dot(off, axes->left),

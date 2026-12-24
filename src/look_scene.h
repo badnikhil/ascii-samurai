@@ -8,14 +8,14 @@
 
 #include "eye.h"
 #include "grass.h"
+#include "hero_shown.h"
+#include "look_bamboo.h"
+#include "look_blow.h"
 #include "look_clippings.h"
+#include "look_clouds.h"
+#include "look_lamps.h"
 #include "look_land.h"
 #include "look_life.h"
-#include "look_blow.h"
-#include "look_clouds.h"
-#include "look_bamboo.h"
-#include "hero_shown.h"
-#include "look_lamps.h"
 #include "look_set.h"
 #include "look_tricks.h"
 #include "mat4.h"
@@ -113,15 +113,16 @@ typedef struct LookScene {
     float eyes_open; /* 0..1: she blinks now and then */
     bool has_her;
     LookLight light;
-    SolidMesh hero, things;
+    SolidMesh hero, things; /* hero: her forms as they were cut; `bones` carries them */
+    FormBones bones;
     LookBamboo bamboo;
     HeroShown shown;
     LookSet set; /* mesh: owned. Built once, when `dressed_by` changes */
     void (*dressed_by)(LookSet *set);
     VillageLook village; /* owned */
-    LookLamps lamps; /* of the set, at this moment */
+    LookLamps lamps;     /* of the set, at this moment */
     const Terrain *terrain;
-    LookLand land;   /* owned */
+    LookLand land;  /* owned */
     bool has_fresh; /* fresh water near her: its level, metres in the world */
     float fresh_m;
     LookGrass grass;

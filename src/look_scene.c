@@ -12,7 +12,7 @@
 #include "world.h"
 
 #define HERO_VERTICES 40000
-#define HERO_INDICES 220000
+#define HERO_INDICES 1 /* the card has them from hero_form */
 #define HERO_LETTERS 1 /* hers are drawn by the card, in her.glsl */
 #define THING_VERTICES 60000
 #define THING_INDICES 300000
@@ -127,7 +127,6 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->light = look_light(sim_sky(sim), from->eye, from->night);
     look->time_s = (float)fmod(picture_time_s(from), TIME_AGAIN_S);
     look->sphere_count = 0;
-    mesh_clear(&look->hero);
     mesh_clear(&look->things);
     collect_set(look, from);
     collect_her(look, from);
@@ -164,6 +163,7 @@ static void collect_her(LookScene *look, const LookFrom *from) {
     look->has_fresh =
         look_land_level_near(&look->land, (Vec2){ look->her.x, look->her.y }, &look->fresh_m);
     if (!look->has_her) {
+        mesh_clear(&look->hero);
         return;
     }
     const float sea_m = look->terrain->sea_level_m;
@@ -172,7 +172,7 @@ static void collect_her(LookScene *look, const LookFrom *from) {
     look->her.z += carried_m;
     const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword };
     const Vec3 origin = { look->origin.x, look->origin.y, look->origin.z - carried_m };
-    hero_mesh_add(&look->hero, &her, origin, from->alpha);
+    hero_mesh_add(&look->hero, &her, origin, from->alpha, &look->bones);
     BodyPose pose = body_pose_at(&sim->gait.body, from->alpha);
     for (int32_t joint = 0; joint < JOINT_COUNT; joint++) {
         pose.joint[joint].z += carried_m;
@@ -180,7 +180,8 @@ static void collect_her(LookScene *look, const LookFrom *from) {
     const FormFrame hips = { vec3_sub(pose.joint[JOINT_PELVIS], look->origin),
                              pose.axes[TURNS_WITH_PELVIS],
                              { 0, 0, 0 } };
-    hero_shown_glide(&look->shown, &look->hero, &hips, picture_time_s(from));
+    const VertexRange moving = { look->bones.moving_first, look->bones.moving_end };
+    hero_shown_glide(&look->shown, &look->hero, moving, &hips, picture_time_s(from));
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         add_sphere(look, pose.joint[joint_of(JOINT_ANKLE, (Side)side)], 0.13f);
         add_sphere(look, pose.joint[joint_of(JOINT_KNEE, (Side)side)], 0.16f);
@@ -403,16 +404,15 @@ static int16_t lean_code(float rad) {
 }
 
 /* One picture is drawn from below the water, so all of it lies at one height: that of the pond, of
- * fresh water beside her, or of the ground where she is. ponytail: on a slope the puddles far from her show things out of
- * place; a second plane when somebody sees it. */
+ * fresh water beside her, or of the ground where she is. ponytail: on a slope the puddles far from
+ * her show things out of place; a second plane when somebody sees it. */
 static void collect_water(LookScene *look, const Puddles *puddles, const Grass *grass) {
     const Vec4 pond = look->set.pond;
     const Vec2 her = { look->her.x, look->her.y };
     const Vec2 at = pond.z > 0 ? (Vec2){ look->set.at.x + pond.x, look->set.at.y + pond.y } : her;
-    look->mirror_m = look->has_fresh && pond.z <= 0
-                         ? look->fresh_m
-                         : terrain_height(look->terrain, at.x, at.y) -
-                               (pond.z > 0 ? POND_UNDER_LAND_M : 0);
+    look->mirror_m = look->has_fresh && pond.z <= 0 ? look->fresh_m
+                                                    : terrain_height(look->terrain, at.x, at.y) -
+                                                          (pond.z > 0 ? POND_UNDER_LAND_M : 0);
     look->is_wet = look->has_puddles = false;
     memset(look->wet, 0, NEAR_CELLS * sizeof *look->wet);
     const GroundRect awake = look->grass.awake, rect = ground_clip(puddles->grid, awake);

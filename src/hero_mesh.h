@@ -6,6 +6,7 @@
 #define HERO_MESH_H
 #include "hero_body.h"
 #include "hero_draw.h"
+#include "hero_form.h"
 #include "solid_mesh.h"
 
 #define STUFF_SCARF 28 /* 15 to 27 are ThingStuff (look_set.h) */
@@ -19,6 +20,8 @@
 #define FACE_SQUARE_M 0.24f
 #define PLEAT_STEEP 0.13f /* the share of a pleat that is its short side */
 
-/* places are counted from `origin`; adds to what the mesh holds */
-void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float alpha);
+/* Places are counted from `origin`. Without `bones` it adds to what the mesh holds; with them the
+ * mesh is hers alone, and stays as it is from picture to picture (forms_begin). */
+void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float alpha,
+                   FormBones *bones);
 #endif
