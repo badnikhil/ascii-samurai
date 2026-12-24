@@ -346,6 +346,12 @@ void main() {
     float z = height_at(xy);
     // The pond is level, whatever its bed is like; and the rings of the land dip a little where they meet.
     bool is_pond = length(water.yz) < STILL_MPS && abs(fresh.z - z - water.x) < 0.3;
+    if (z < origin.w && z + water.x < origin.w + 0.02) { // a bed under the sea, but at a mouth the eye may meet the river over it first
+        vec2 top = xy + way_in.xy / way_in.z * (origin.w - z);
+        vec4 there = water_at(top);
+        float level = height_at(top) + max(there.x, 0.0);
+        if (level > origin.w + 0.02 && there.x > 0.0) water = vec4(level - z, there.yzw);
+    }
     float over_sea = z + water.x - origin.w;
     if (water.x > -0.6) water.x += 0.16 * (grain(place, 4.6).r - 0.5) + 0.05 * (grain(place, 1.1).r - 0.5); // no bank is straight
     if (over_sea > 0.02) water.x = max(water.x, origin.w + 0.025 - z); // there sea.glsl leaves the bed to the river

@@ -114,7 +114,7 @@ TEST_F(Studio, every_trick_can_be_left_out_alone_and_does_something) {
 TEST_F(Island, ground_is_closed_and_lies_still) {
     stand_at(fixture, VILLAGE_AT_M);
     REQUIRE(take(fixture, (Change){ .no_land = true }, other)); /* no memory for it: plain earth */
-    CHECK(share_of_blue(other) < 0.02);
+    CHECK(share_of_blue(other) < 0.005);
     REQUIRE(take(fixture, (Change){ 0 }, whole));
     int32_t black = 0;
     for (int32_t i = 0; i < FB_W * FB_H; i++) {
