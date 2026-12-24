@@ -12,7 +12,7 @@
 #define CLOUD_SHADE 0.5f     /* so much of the light a cloud takes away */
 /* half the breadth of an edge, as a share of the map: some 8 m from light to shade, as the sun,
  * half a degree wide, makes it under a cloud 1000 m high */
-#define CLOUD_SOFT 0.10f
+#define CLOUD_SOFT 0.05f
 
 typedef struct {
     Vec2 corner_m; /* where on the map the world's corner lies, 0 .. CLOUD_ROUND_M */
