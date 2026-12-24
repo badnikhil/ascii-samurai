@@ -30,6 +30,9 @@ typedef struct {
 typedef struct {
     LookCulm *culms; /* owned; the groups one after the other */
     LookCulms group[BAMBOO_GROUPS];
+    const uint8_t *fallen; /* the dead leaves, Bamboo.fallen; NULL where no bamboo grows */
+    int32_t fallen_cols, fallen_rows;
+    uint32_t planted_hash; /* changes with them */
 } LookBamboo;
 
 typedef struct {

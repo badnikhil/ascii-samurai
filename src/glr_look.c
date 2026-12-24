@@ -58,11 +58,13 @@ enum {
     UNIT_HER_LIGHT,
     UNIT_HER_FORM,
     UNIT_TOPS,
+    UNIT_FALLEN,
     UNIT_COUNT
 };
 static const char *const SAMPLERS[UNIT_COUNT] = {
     "uGlyphs",    "uHeight",  "uTuftMap", "uTuftNear", "uLean",     "uWind",    "uShadowNear",
     "uShadowFar", "uPicture", "uGlow",    "uCells",    "uHerLight", "uHerForm", "uTops",
+    "uFallen",
 };
 
 typedef enum {
@@ -123,6 +125,7 @@ static struct {
     GLuint frame_buffer, empty_vao, grass_vao, tiles, corners;
     MeshBuffers hero, things, set;
     void (*set_from)(LookSet *set); /* whose set the card has */
+    uint32_t fallen_hash;           /* of the bamboo whose leaves uFallen holds */
     const float *height_from;       /* the terrain that uHeight holds */
     uint32_t map_hash;
     bool has_map;
@@ -349,6 +352,7 @@ static void textures_init(void) {
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RG32F, WIND_NODES, WIND_NODES, 0, GL_RG, GL_FLOAT, NULL);
     flat_texture(UNIT_CELLS, GL_NEAREST);
     flat_texture(UNIT_TOPS, GL_NEAREST);
+    flat_texture(UNIT_FALLEN, GL_LINEAR);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, L.text_cols, L.text_rows, 0, GL_RGBA, GL_UNSIGNED_BYTE,
                  NULL);
     for (int32_t i = 0; i < 2; i++) {
@@ -637,6 +641,11 @@ static void upload_land(const LookScene *look) {
                      land->height);
         L.has_map = false;
     }
+    if (L.fallen_hash != look->bamboo.planted_hash) {
+        L.fallen_hash = look->bamboo.planted_hash;
+        glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_FALLEN);
+        glr_bamboo_fallen(&look->bamboo);
+    }
     const LookGrass *grass = &look->grass;
     if (grass->map && (!L.has_map || L.map_hash != grass->map_hash)) {
         L.has_map = true;
@@ -841,15 +850,17 @@ static void draw_bamboo(const LookScene *look, LookPass pass) {
     use(PROGRAM_BAMBOO, pass);
     glr_bamboo_draw(L.program[PROGRAM_BAMBOO], BAMBOO_STEMS, culms, leafage);
     glr_bamboo_draw(L.program[PROGRAM_BAMBOO], BAMBOO_LEAVES, culms, leafage);
+    if (pass == PASS_PICTURE) { /* too thin to throw a shadow */
+        glr_bamboo_draw(L.program[PROGRAM_BAMBOO], BAMBOO_TWIGS, culms, leafage);
+    }
 }
 
-/* what lies there and the light in the air: signs without a body, blended over the land */
+/* what lies there, blended over the land */
 static void draw_under_bamboo(const LookScene *look) {
     const LookCulms culms = look->bamboo.group[BAMBOO_IN_SIGHT];
     const BambooLeafage leafage = leafage_of(look, PASS_PICTURE);
     use(PROGRAM_BAMBOO, PASS_PICTURE);
     glr_bamboo_draw(L.program[PROGRAM_BAMBOO], BAMBOO_LITTER, culms, leafage);
-    glr_bamboo_draw(L.program[PROGRAM_BAMBOO], BAMBOO_SHAFTS, culms, leafage);
 }
 
 /* From far off fewer and larger leaves: as many signs in the picture, and as much roof. */

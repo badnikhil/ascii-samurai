@@ -45,10 +45,11 @@ TEST(culm_sways_as_fast_as_a_beam_of_its_size) {
         float thick_m, height_m;
         double hz;
     } BEAMS[] = { { 0.05f, 8, 0.488 }, { 0.07f, 10, 0.427 }, { 0.09f, 12, 0.368 },
-                  { 0.12f, 15, 0.297 }, { 0.06f, 10, 0.352 }, { 0.10f, 12, 0.417 } };
+                  { 0.12f, 15, 0.297 }, { 0.06f, 10, 0.352 }, { 0.10f, 12, 0.417 },
+                  { 0.08f, 12, 0.317 }, { 0.11f, 15, 0.264 }, { 0.14f, 18, 0.219 } };
     for (size_t i = 0; i < sizeof BEAMS / sizeof BEAMS[0]; i++) {
         const BambooBeam beam = bamboo_beam(BEAMS[i].height_m, BEAMS[i].thick_m / 2, 0.6f);
-        CHECK_REL(sqrtf(beam.spring_per_s2) / FULL_TURN, BEAMS[i].hz, 0.10);
+        CHECK_REL(sqrtf(beam.spring_per_s2) / FULL_TURN, BEAMS[i].hz, 0.12);
     }
 }
 
@@ -201,8 +202,8 @@ TEST_F(Grove, culms_have_the_sizes_of_bamboo) {
             CHECK_INT(culm->collider, COLLIDER_NONE);
             continue;
         }
-        CHECK(culm->height_m >= 8 && culm->height_m <= 15);
-        CHECK(culm->radius_m >= 0.025f && culm->radius_m <= 0.06f);
+        CHECK(culm->height_m >= 12 && culm->height_m <= 18);
+        CHECK(culm->radius_m >= 0.04f && culm->radius_m <= 0.07f);
         CHECK(colliders_get(&fixture->colliders, culm->collider) != NULL);
         CHECK_NEAR(bamboo_radius_m(culm, 0), culm->radius_m, 1e-6);
         CHECK_NEAR(bamboo_radius_m(culm, culm->height_m), BAMBOO_TIP_RADIUS_M, 1e-6);

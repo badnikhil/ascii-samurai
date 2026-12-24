@@ -3,9 +3,10 @@
 #include <stddef.h>
 
 #define STEM_JOINTS 14 /* as in bamboo.glsl */
-#define LEAVES 384     /* of one culm, all of them */
-#define LITTER 90
-#define SHAFT_SIGNS 46
+#define TWIGS 40       /* and as many leaves as fit on them, as in bamboo.glsl */
+#define LEAVES (TWIGS * 2 * 7)
+#define TWIG_PARTS 2
+#define LITTER 120
 #define CORNERS 6
 
 static struct {
@@ -21,6 +22,15 @@ void glr_bamboo_shutdown(void) {
     glDeleteVertexArrays(1, &B.vao);
     glDeleteBuffers(1, &B.instances);
     B.vao = B.instances = 0;
+}
+
+void glr_bamboo_fallen(const LookBamboo *look) {
+    static const uint8_t NONE = 0;
+    const bool grows = look->fallen != NULL;
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, grows ? look->fallen_cols : 1,
+                 grows ? look->fallen_rows : 1, 0, GL_RED, GL_UNSIGNED_BYTE,
+                 grows ? look->fallen : &NONE);
 }
 
 void glr_bamboo_upload(const LookBamboo *look) {
@@ -53,7 +63,7 @@ void glr_bamboo_draw(GLuint program, BambooPart part, LookCulms culms, BambooLea
         return;
     }
     point_at(culms.first);
-    const float leaves = LEAVES * leafage.share;
+    const float leaves = (part == BAMBOO_LITTER ? LITTER : LEAVES) * leafage.share;
     glUniform1i(glGetUniformLocation(program, "uPart"), part);
     glUniform2f(glGetUniformLocation(program, "uLeaves"), leaves, leafage.larger);
     switch (part) {
@@ -61,13 +71,11 @@ void glr_bamboo_draw(GLuint program, BambooPart part, LookCulms culms, BambooLea
         glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 2 * STEM_JOINTS, culms.count);
         break;
     case BAMBOO_LEAVES:
+    case BAMBOO_LITTER:
         glDrawArraysInstanced(GL_TRIANGLES, 0, ((int32_t)leaves + 1) * CORNERS, culms.count);
         break;
-    case BAMBOO_LITTER:
-        glDrawArraysInstanced(GL_TRIANGLES, 0, LITTER * CORNERS, culms.count);
-        break;
-    case BAMBOO_SHAFTS:
-        glDrawArraysInstanced(GL_TRIANGLES, 0, SHAFT_SIGNS * CORNERS, culms.count);
+    case BAMBOO_TWIGS:
+        glDrawArraysInstanced(GL_TRIANGLES, 0, TWIGS * TWIG_PARTS * CORNERS, culms.count);
         break;
     }
 }

@@ -7,6 +7,7 @@
 
 #include "fnv.h"
 #include "hash.h"
+#include "noise.h"
 #include "physics_constants.h"
 
 /* The wood: Young's modulus along the grain 10 to 15 GPa, 700 kg/m^3 dry (structural tests of moso;
@@ -33,6 +34,13 @@
 #define CLEAR_M 0.8f  /* so far from ways and water */
 #define EDGE_M 3.0f   /* so far in the light of the open land reaches */
 #define EDGE_DENSER 1.45f
+#define GROUP_M 7.0f  /* so far it is from one thicket to the next */
+#define GAP_BELOW 0.36f /* of the noise, 0..1: here nothing stands; and from there on */
+#define GROUP_STEEP 5.0f
+#define GROUP_DENSEST 1.5f /* times the density of the land */
+#define LEANING_SHARE 0.04f /* of the culms, pushed over by snow or a storm */
+#define FALLEN_M 3.0f       /* so far from a culm its leaves come down */
+#define FALLEN_UNDER 110.0f /* of 255, right under one crown */
 #define SHOOT_SHARE 0.07f /* of the squares left empty */
 #define KNOWS_M 1.6f      /* neighbours farther apart than this cannot meet */
 #define NEAR_PER_CULM 12
@@ -57,10 +65,12 @@ typedef struct { /* two culms that have come into each other */
 static bool reserve(Bamboo *bamboo, const Biomes *map);
 static void plant_tile(const Planting *planting, int32_t tile_x, int32_t tile_y);
 static bool is_clear(const Biomes *map, Vec2 at_m);
+static float group_at(Vec2 at_m, uint32_t seed);
 static float edge_at(const Biomes *map, Vec2 at_m);
 static void add_culm(const Planting *planting, Vec2 at_m, float edge, uint32_t bits);
 static void add_shoot(const Planting *planting, Vec2 at_m, uint32_t bits);
 static void add(const Planting *planting, const BambooCulm *culm);
+static void drop_leaves(Bamboo *bamboo, const BambooCulm *culm);
 static void set_moving(Bamboo *bamboo, int32_t culm, Vec2 rest);
 static void find_neighbours(Bamboo *bamboo);
 static int32_t neighbours_of(const Bamboo *bamboo, int32_t culm, int32_t *out);
@@ -102,11 +112,13 @@ static bool reserve(Bamboo *bamboo, const Biomes *map) {
     bamboo->first = malloc((tiles + 1) * sizeof *bamboo->first);
     bamboo->culms = malloc(BAMBOO_MAX * sizeof *bamboo->culms);
     bamboo->near_first = malloc((BAMBOO_MAX + 1) * sizeof *bamboo->near_first);
+    bamboo->fallen = calloc(tiles, BAMBOO_TILE_M * BAMBOO_TILE_M);
     bamboo->near = malloc(BAMBOO_MAX * NEAR_PER_CULM * sizeof *bamboo->near);
     float **const FIELDS[] = { &bamboo->lean_x, &bamboo->lean_y, &bamboo->rate_x,
                                &bamboo->rate_y, &bamboo->rest_x, &bamboo->rest_y,
                                &bamboo->spring, &bamboo->push,   &bamboo->mobility };
-    bool ok = bamboo->first && bamboo->culms && bamboo->near_first && bamboo->near;
+    bool ok = bamboo->first && bamboo->culms && bamboo->near_first && bamboo->near &&
+              bamboo->fallen;
     for (size_t i = 0; i < sizeof FIELDS / sizeof FIELDS[0]; i++) {
         *FIELDS[i] = calloc(BAMBOO_MAX, sizeof **FIELDS[i]);
         ok = ok && *FIELDS[i];
@@ -118,7 +130,7 @@ void bamboo_shutdown(Bamboo *bamboo) {
     void *const HELD[] = { bamboo->first,    bamboo->culms,  bamboo->near_first, bamboo->near,
                            bamboo->lean_x,   bamboo->lean_y, bamboo->rate_x,     bamboo->rate_y,
                            bamboo->rest_x,   bamboo->rest_y, bamboo->spring,     bamboo->push,
-                           bamboo->mobility };
+                           bamboo->mobility, bamboo->fallen };
     for (size_t i = 0; i < sizeof HELD / sizeof HELD[0]; i++) {
         free(HELD[i]);
     }
@@ -138,7 +150,8 @@ static void plant_tile(const Planting *planting, int32_t tile_x, int32_t tile_y)
             continue;
         }
         const float edge = edge_at(map, at), luck = part_of(bits, 3);
-        const float share = density * SQUARE_M * SQUARE_M * lerpf(1, EDGE_DENSER, edge);
+        const float share = density * SQUARE_M * SQUARE_M * lerpf(1, EDGE_DENSER, edge) *
+                            group_at(at, planting->seed);
         if (luck < share) {
             add_culm(planting, at, edge, bits);
         } else if (luck > 1 - SHOOT_SHARE * (1 - share)) {
@@ -170,6 +183,12 @@ static bool is_clear(const Biomes *map, Vec2 at_m) {
     return true;
 }
 
+/* Moso stands in thickets with gaps between them: 0 in a gap .. GROUP_DENSEST */
+static float group_at(Vec2 at_m, uint32_t seed) {
+    const float noise = noise2(at_m.x / GROUP_M, at_m.y / GROUP_M, seed);
+    return clampf((noise - GAP_BELOW) * GROUP_STEEP, 0, GROUP_DENSEST);
+}
+
 /* 0 inside a grove .. 1 where half of what is round it is open land. Ways and brooks are too
  * narrow to let the light in. */
 static float edge_at(const Biomes *map, Vec2 at_m) {
@@ -182,13 +201,13 @@ static float edge_at(const Biomes *map, Vec2 at_m) {
     return fminf((float)open / 4, 1);
 }
 
-/* 5 to 12 cm thick and 8 to 15 m tall, the thick ones taller, those at the edge lower and leafy
- * down to a man's height */
+/* 8 to 14 cm thick and 12 to 18 m tall as moso is, most of them thick, the thick ones taller; those
+ * at the edge lower and leafy down to a man's height */
 static void add_culm(const Planting *planting, Vec2 at_m, float edge, uint32_t bits) {
-    const float thick = 0.5f * (part_of(bits, 4) + part_of(bits, 5)) * (1 - 0.35f * edge);
+    const float thick = fmaxf(part_of(bits, 4), part_of(bits, 5)) * (1 - 0.35f * edge);
     BambooCulm culm = { .x_m = at_m.x, .y_m = at_m.y, .seed = bits };
-    culm.radius_m = 0.5f * lerpf(0.05f, 0.12f, thick);
-    culm.height_m = clampf(lerpf(8, 15, thick) + 2 * (part_of(bits, 6) - 0.5f), 8, 15);
+    culm.radius_m = 0.5f * lerpf(0.08f, 0.14f, thick);
+    culm.height_m = clampf(lerpf(12, 18, thick) + 2 * (part_of(bits, 6) - 0.5f), 12, 18);
     culm.leaf_from = lerpf(0.50f, 0.16f, edge) + 0.10f * part_of(bits, 7);
     culm.ground_m = terrain_height(planting->land.terrain, at_m.x, at_m.y);
     const Shape shape = shape_post((Vec3){ at_m.x, at_m.y, culm.ground_m - culm.radius_m },
@@ -200,7 +219,7 @@ static void add_culm(const Planting *planting, Vec2 at_m, float edge, uint32_t b
 /* as thick as it will be when it is grown, and too low to be in anybody's way */
 static void add_shoot(const Planting *planting, Vec2 at_m, uint32_t bits) {
     BambooCulm shoot = { .x_m = at_m.x, .y_m = at_m.y, .seed = bits };
-    shoot.radius_m = 0.5f * lerpf(0.06f, 0.11f, part_of(bits, 4));
+    shoot.radius_m = 0.5f * lerpf(0.08f, 0.14f, part_of(bits, 4));
     shoot.height_m = lerpf(0.2f, 1.5f, part_of(bits, 5) * part_of(bits, 6));
     shoot.leaf_from = 1;
     shoot.ground_m = terrain_height(planting->land.terrain, at_m.x, at_m.y);
@@ -215,9 +234,30 @@ static void add(const Planting *planting, const BambooCulm *culm) {
     }
     bamboo->culms[bamboo->count] = *culm;
     const float way = TAU_F * part_of(culm->seed, 8), part = part_of(culm->seed, 9);
-    const float rest_rad = culm->leaf_from < 1 ? lerpf(0.12f, 0.75f, part * part) : 0;
+    float rest_rad = culm->leaf_from < 1 ? lerpf(0.12f, 0.75f, part * part) : 0;
+    if (rest_rad > 0 && part_of(culm->seed, 10) < LEANING_SHARE) {
+        rest_rad = lerpf(0.9f, 1.3f, part);
+    }
     set_moving(bamboo, bamboo->count, vec2_rot((Vec2){ rest_rad, 0 }, way));
     bamboo->count++;
+    if (rest_rad > 0) {
+        drop_leaves(bamboo, culm);
+    }
+}
+
+static void drop_leaves(Bamboo *bamboo, const BambooCulm *culm) {
+    const int32_t cols = bamboo->tiles_x * BAMBOO_TILE_M, rows = bamboo->tiles_y * BAMBOO_TILE_M;
+    const int32_t reach = (int32_t)FALLEN_M, side = 2 * reach + 1;
+    const int32_t x0 = floor_to_i32(culm->x_m) - reach, y0 = floor_to_i32(culm->y_m) - reach;
+    for (int32_t i = 0; i < side * side; i++) {
+        const int32_t x = x0 + i % side, y = y0 + i / side;
+        const float off_m = hypotf((float)x - culm->x_m, (float)y - culm->y_m);
+        if (x < 0 || y < 0 || x >= cols || y >= rows || off_m >= FALLEN_M) {
+            continue;
+        }
+        uint8_t *lies = &bamboo->fallen[x + y * cols];
+        *lies = (uint8_t)fminf(*lies + FALLEN_UNDER * (1 - off_m / FALLEN_M), 255);
+    }
 }
 
 static void set_moving(Bamboo *bamboo, int32_t culm, Vec2 rest) {
@@ -233,7 +273,7 @@ static void set_moving(Bamboo *bamboo, int32_t culm, Vec2 rest) {
 }
 
 /* The first way of bending of a tapered tube, by Rayleigh's quotient with the slope s^2, which lies
- * within a tenth of the exact first frequency for these sizes. Gravity takes some of the stiffness
+ * within some 11 % of the exact first frequency for these sizes. Gravity takes some of the stiffness
  * away: the leaves hang over as it bends. */
 BambooBeam bamboo_beam(float height_m, float radius_m, float leaf_from) {
     const float slice_m = height_m / BEAM_SLICES;

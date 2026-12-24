@@ -62,6 +62,8 @@ const float ROW_M = 0.104, COL_M = 0.054; // of the letters, as the eye sees the
 const float PAVING_BY_DAY = 0.62; // how bright its marks are by day: a floor, and she stands on it
 const vec3 BLACK = vec3(0.0009, 0.0010, 0.0018);
 
+uniform sampler2D uFallen; // where leaves of bamboo lie, a point for each metre of the land
+
 // The wild ground: a dark soil without cells, green under grass, and on it signs so close that no void is left.
 vec3 meadow_ground() {
     ivec2 size = textureSize(uTuftMap, 0); // between its cells the map is made smooth here, or one sees them
@@ -73,7 +75,12 @@ vec3 meadow_ground() {
     vec3 earth = ground_albedo(vPos.xy, vPos.z, normal, vec2(0.0), grassy);
     vec3 soil = mix(vec3(0.0080, 0.0078, 0.0058), vec3(0.0045, 0.0115, 0.0050) * mix(0.6, 1.3, vGround.w), grown);
     soil *= on_grass(light, 0.35) * mix(1.0, 0.6, grown) + 0.16;
-    vec4 low = low_grass(vPos, Slow(vGround, vSlow.x, vSlow.y, vSlow.z), light, mix(earth, vec3(luminance(earth)), 0.45) * 0.8);
+    earth = mix(earth, vec3(luminance(earth)), 0.45) * 0.8;
+    float fallen = texture(uFallen, (vPos.xy + origin.xy + 0.5) / vec2(textureSize(uFallen, 0))).r; // a carpet of straw
+    fallen = smoothstep(0.25, 0.65, fallen + 0.25 * (vSlow.y - 0.5));
+    earth = mix(earth, vec3(0.330, 0.262, 0.140), fallen);
+    soil = mix(soil, vec3(0.046, 0.034, 0.017) * (light + 0.25), fallen * 0.85);
+    vec4 low = low_grass(vPos, Slow(vGround, vSlow.x, vSlow.y, vSlow.z), light, earth);
     return BLACK + mix(soil, low.rgb, low.a);
 }
 void main() {

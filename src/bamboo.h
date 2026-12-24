@@ -49,6 +49,8 @@ typedef struct {
     float *push;      /* rad/s^2 for each (m/s)^2 of wind at its crown */
     float *mobility;  /* 1 / its moment of inertia about its foot, as it bends, 1/(kg m^2) */
     int32_t *near_first, *near; /* near[near_first[i] .. near_first[i + 1]]: neighbours above i */
+    uint8_t *fallen;  /* how thick the dead leaves lie, 0 .. 255: tiles_x * BAMBOO_TILE_M points in a
+                       * row, one for each metre */
     uint32_t planted_hash;
     uint32_t step;
     uint32_t knocked; /* so many so far: the last one is knocks[(knocked - 1) % BAMBOO_KNOCKS] */

@@ -40,6 +40,10 @@ void look_bamboo_collect(LookBamboo *look, const Bamboo *bamboo, const BambooSig
     const int32_t x1 = floor_to_i32((sight->her.x + REACH_M) / tile_m);
     const int32_t y0 = floor_to_i32((sight->her.y - REACH_M) / tile_m);
     const int32_t y1 = floor_to_i32((sight->her.y + REACH_M) / tile_m);
+    look->fallen = bamboo->fallen;
+    look->fallen_cols = bamboo->tiles_x * BAMBOO_TILE_M;
+    look->fallen_rows = bamboo->tiles_y * BAMBOO_TILE_M;
+    look->planted_hash = bamboo->planted_hash;
     for (int32_t group = 0; group < BAMBOO_GROUPS; group++) {
         look->group[group] = (LookCulms){ group * GROUP_MAX, 0 };
     }
