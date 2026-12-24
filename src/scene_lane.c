@@ -10,6 +10,7 @@
 #define NIGHT_S (22.5 * 3600)
 #define GRASS_CM 30
 #define FULL_COVER 235
+#define WATER_UNDER_M 0.05f /* the edge, as WATER_M in common.glsl */
 #define BREEZE_MPS { 1.6f, 0.5f }
 
 static void setup(Sim *sim);
@@ -43,6 +44,11 @@ static void setup(Sim *sim) {
     colliders_add(&sim->colliders, &pine, &SURFACE_HARD_SOIL);
     colliders_add(&sim->colliders, &lantern, &SURFACE_HARD_SOIL);
     sow(sim);
+    const Vec4 pond = LANE_POND_M;
+    koi_live_in(&sim->koi, (KoiPond){ { at.x + pond.x, at.y + pond.y },
+                                      { pond.z, pond.w },
+                                      ground - WATER_UNDER_M,
+                                      LANE_POND_DEEP_M });
     wind_set_mean(&sim->wind, (Vec2)BREEZE_MPS);
     sim_set_calendar(sim, NIGHT_DAY, NIGHT_S);
 }

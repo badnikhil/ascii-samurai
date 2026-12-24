@@ -38,6 +38,7 @@
                             PFNGLUNIFORM2FPROC, glUniform2f) X(PFNGLUNIFORM4FPROC, glUniform4f)    \
                             X(PFNGLUNIFORM3FPROC, glUniform3f)                                     \
                             X(PFNGLUNIFORM2FVPROC, glUniform2fv)                                   \
+                            X(PFNGLUNIFORM4FVPROC, glUniform4fv)                                   \
                             X(PFNGLGENVERTEXARRAYSPROC,                                            \
                               glGenVertexArrays) X(PFNGLBINDVERTEXARRAYPROC, glBindVertexArray)    \
                                 X(PFNGLDELETEVERTEXARRAYSPROC, glDeleteVertexArrays) X(            \

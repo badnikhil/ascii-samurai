@@ -33,6 +33,12 @@ static inline int32_t floor_to_i32(float v) {
     return (int32_t)((uint32_t)truncated - (uint32_t)((float)truncated > v));
 }
 
+/* 0 up to lo, 1 from hi on, and no corner between */
+static inline float smoothf(float lo, float hi, float v) {
+    const float t = clampf((v - lo) / (hi - lo), 0, 1);
+    return t * t * (3 - 2 * t);
+}
+
 static inline Vec2 vec2_add(Vec2 a, Vec2 b) {
     return (Vec2){ a.x + b.x, a.y + b.y };
 }

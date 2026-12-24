@@ -45,10 +45,12 @@
 #include "ground.h"
 /*  9 precipitation */
 /* 10 water */
+#include "koi.h"
 /* 11 ground */
 /* 12 fire */
 /* 13 objects */
 /* 14 particles */
+#include "fireflies.h"
 /* 15 light sources */
 
 #define SIM_NO_HERO (-1)
@@ -118,10 +120,12 @@ typedef struct Sim {
     Grass grass;       /* bare until a scene sows it; a layer of the grid, for its trails */
     /*  9 precipitation */
     /* 10 water */
+    Koi koi; /* none until a scene has a pond for them (koi_live_in) */
     /* 11 ground */
     /* 12 fire */
     /* 13 objects */
     /* 14 particles */
+    Fireflies fireflies;
     /* 15 light sources */
 } Sim;
 
