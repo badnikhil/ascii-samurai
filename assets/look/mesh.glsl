@@ -21,7 +21,7 @@ void main() {
         return;
     }
     float grow = uPass == 3 ? 2.4 / screen.z * length(vPos - eye.xyz) : 0.0;
-    gl_Position = to_screen * vec4(mirrored(vPos + aNormal * grow), 1.0);
+    gl_Position = mirrored_on_screen(vPos + aNormal * grow);
     gl_Position.z -= nearer_z(nearer_m(vStuff), gl_Position.w);
 }
 #else

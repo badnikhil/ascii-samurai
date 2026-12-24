@@ -173,6 +173,18 @@ vec3 mirrored(vec3 pos) {
     }
     return pos;
 }
+// Where a mirrored place comes in the picture. In fresh water of the land it lies in the surface, not deep under it: so
+// it is in front of the bed, and the water need not write a depth of its own (that took a tenth of the whole picture's
+// time: the card then leaves out hidden ground much later). A little of the true depth is left, for bodies hide each other.
+vec4 mirrored_on_screen(vec3 pos) {
+    vec4 at = to_screen * vec4(mirrored(pos), 1.0);
+    if (uMirror > 0.0 && pond.z <= 0.0) {
+        vec3 way = mirrored(pos) - eye.xyz;
+        vec4 surface = to_screen * vec4(eye.xyz + way * min((water_z() - eye.z) / way.z, 1.0), 1.0);
+        at.z = mix(surface.z / surface.w * at.w, at.z, 0.05);
+    }
+    return at;
+}
 vec3 seen_from() { return uMirror > 0.0 ? vec3(eye.xy, 2.0 * water_z() - eye.z) : eye.xyz; }
 float in_water() { return uMirror > 0.0 ? 0.55 : 1.0; }
 #ifndef VERTEX

@@ -29,9 +29,6 @@ in vec4 vGround;
 in vec3 vSlow;
 in vec4 vForm;
 in float vHollow, vShade;
-#ifdef GL_ARB_conservative_depth
-layout(depth_greater) out float gl_FragDepth; // so that the card still leaves out what is hidden
-#endif
 out vec4 outColour;
 const float DAY_GAIN = 0.62; // she leads
 const float MOON_GAIN = 4.2; // the moon must still draw the shape of the land
@@ -325,12 +322,7 @@ float near_river_stone(vec2 place) {
 vec3 water_over(vec4 water, vec2 top, vec4 stone, float not_shaded, vec3 bed, float px_m, vec3 way_in) {
     vec2 place = to_world(top);
     float speed = length(water.yz), deep = water.x;
-    if (speed < STILL_MPS) {
-        // She and the bank are drawn into it later, upside down: it lies behind all that is nearer than 75 m,
-        // but in its own order, for the sunk hem of a coarser ring lies under it.
-        if (fresh.y > 0.0) gl_FragDepth = mix(0.998, 1.0, gl_FragCoord.z);
-        return still_water(top, vPos.z + deep, deep, bed, px_m);
-    }
+    if (speed < STILL_MPS) return still_water(top, vPos.z + deep, deep, bed, px_m); // she and the bank are drawn into it later, upside down
     vec2 way = speed > 0.02 ? water.yz / speed : vec2(0.91, -0.42);
     vec3 light = less_orange(stage_with(not_shaded, vec3(top, vPos.z + deep), vec3(0.0, 0.0, 1.0))) * mix(MOON_GAIN, 1.0, lit_rgb.w);
     // stones that stand out of it, and what the water does below them
@@ -374,7 +366,6 @@ vec3 on_river_stone(vec3 stage) {
     return max(less_orange(stage) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w), 0.40 * less_orange(lit_rgb.rgb) * mix(MOON_GAIN, 1.0, lit_rgb.w));
 }
 void main() {
-    gl_FragDepth = gl_FragCoord.z;
     vec2 xy = vPos.xy, place = to_world(xy);
     vec3 way_in = vPos - eye.xyz;
     float far = length(way_in), px_m = far / screen.z;
