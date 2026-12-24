@@ -78,11 +78,12 @@ TEST_F(Water, no_nose_leaves_the_water_and_no_body_jumps) {
     CHECK(longest_way_m < 0.12f);
 }
 
-/* an hour of their day: they go about, beat and glide, and use the whole pond */
+/* three minutes of their day, whole in every build: they go about, beat and glide, and use the
+ * whole pond */
 TEST_F(Water, they_cruise_with_beats_and_glides) {
     Water *w = fixture;
     float beats = 0, all = 0, east = -99, west = 99;
-    const int32_t steps = test_part(3 * 60 * 60);
+    const int32_t steps = 3 * 60 * 60;
     for (int32_t i = 0; i < steps; i++) {
         koi_step(&w->koi, &w->around, DT_S);
         beats += w->koi.fish[0].now.beat_share > 0.5f;
