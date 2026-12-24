@@ -11,7 +11,6 @@ flat out float vGlyph; // below 0: the body, all of it
 const int SLICES = 16, COLS = 56, ROWS = 6; // as in glr_life.c
 const float TAIL_END = 1.17, TAIL_FROM = 0.93;
 const int FINS = 4 * 9, TAIL_RAYS = 5, RAY_SIGNS = 4;
-const float RING_MPS = 0.23; // the slowest wave on water: (4 g tension / density) ^ 1/4
 const float SEEN_DEEP = 0.72; // water is as deep as this part of itself looks, from this camera (index 1.33)
 const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
 
@@ -27,8 +26,8 @@ vec2 bent_by_water(vec2 xy, float under) {
     vec2 off = vec2(sin(xy.x * 13.0 + xy.y * 5.0 + screen.w * 1.9), sin(xy.y * 11.0 - xy.x * 6.0 + screen.w * 1.6)) * 0.022;
     for (int i = 0; i < uRings; i++) {
         vec2 way = xy - uRing[i].xy;
-        float far = length(way), past = far - RING_MPS * uRing[i].z;
-        off += way / max(far, 0.02) * 0.05 * min(uRing[i].w, 2.0) * sin(past * 50.0) * exp(-past * past * 180.0) * exp(-uRing[i].z * 0.8);
+        float far = length(way), past = far - KOI_RING_MPS * uRing[i].z;
+        off += way / max(far, 0.02) * 0.022 * min(uRing[i].w, 1.5) * sin(past * 30.0) * exp(-past * past * 90.0) * exp(-uRing[i].z * 0.8);
     }
     return off * clamp(under * 3.0, 0.15, 1.0);
 }
@@ -67,18 +66,21 @@ void hide() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }
 void draw_ring() {
     vec4 ring = uRing[gl_InstanceID];
     int nth = gl_VertexID / 6, crest = nth / 48;
-    float radius = 0.02 + RING_MPS * ring.z - 0.10 * float(crest) , old = ring.z / 3.0;
+    float radius = 0.02 + KOI_RING_MPS * ring.z - 0.10 * float(crest) , old = ring.z / 3.0;
     float letter = 0.055 * max(1.0, 8.0 * length(eye.xyz - her.xyz) / screen.z / 0.055);
     letter = min(letter, radius * 0.42); // a small ring has small signs: never fewer than 14, or it has corners
-    int count = min(int(6.2831853 * radius / letter), 48);
-    if (radius < 0.05 || nth % 48 >= count) { hide(); return; }
-    float turn = 6.2831853 * (float(nth % 48) + 0.5 * float(crest)) / float(count);
+    // each sign keeps its place on the ring and only moves outwards: 12 at first, and where the gaps have grown
+    // so wide that there is room, new ones come in softly between them, twice as many each time
+    int place = nth % 48, among = (place & 3) == 0 ? 12 : (place & 1) == 0 ? 24 : 48;
+    float room = 6.2831853 * radius / letter, comes = among == 12 ? 1.0 : smoothstep(0.75, 1.05, room / float(among));
+    if (radius < 0.05 || comes <= 0.0) { hide(); return; }
+    float turn = 6.2831853 * (float(place) + 0.5 * float(crest)) / 48.0;
     vec2 out_ = vec2(cos(turn), sin(turn)), xy = ring.xy + out_ * radius;
     if (pond_at(xy) > 0.94) { hide(); return; }
-    vGlyph = (nth & 3) == 3 ? 13.0 : 94.0; // ~ and now and then -, each lying along the ring
+    vGlyph = place % 5 == 3 ? 13.0 : 94.0; // ~ and now and then -, each lying along the ring
     vec3 pos = vec3(xy, water_z() + 0.004);
     vec3 light = stage_of(pos, vec3(0.0, 0.0, 1.0));
-    vColour = vec4(vec3(0.42, 0.56, 0.74) * (light * 0.55 + 0.16), min(0.45 + 0.3 * ring.w, 1.0) * (1.0 - old) * (1.0 - old) * (crest == 0 ? 1.0 : 0.55));
+    vColour = vec4(vec3(0.42, 0.56, 0.74) * (light * 0.55 + 0.16), min(0.45 + 0.3 * ring.w, 1.0) * (1.0 - old) * (1.0 - old) * (crest == 0 ? 1.0 : 0.55) * comes);
     pos.xy += (vec2(out_.y, -out_.x) * vAt.x * 0.56 + out_ * vAt.y * 0.9) * letter;
     gl_Position = to_screen * vec4(pos, 1.0);
 }
@@ -99,7 +101,7 @@ void main() {
     float px_per_m = screen.z / length(eye.xyz - middle);
     // by day the pond is black and what swims in it is lit through the surface, the deeper the less and the bluer
     vec3 light = (stage_of(middle, vec3(0.0, 0.0, 1.0)) * mix(0.42, 0.62, direct.w) + mix(0.006, 0.030, direct.w)) * exp(-under * vec3(2.3, 1.6, 1.4));
-    int rows = clamp(int(0.22 * long_ * px_per_m / 9.0 + 0.5), 2, ROWS);
+    int rows = clamp(int(0.22 * long_ * screen.z / length(eye.xyz - her.xyz) / 9.0 + 0.5), 2, ROWS); // by the zoom, not by where it swims: its letters stay its own
     float tall = 0.22 / float(rows), broad = tall * 0.60; // of a letter, in parts of the length
     if (nth < SLICES) {
         float s = min((float(nth) + 0.5 + 0.5 * corner.x) / float(SLICES) * TAIL_END, 0.97); // the tail is rays only
@@ -127,7 +129,7 @@ void main() {
         float round_ = sqrt(max(1.0 - 0.80 * t * t, 0.0)) * (1.0 + 0.22 * dot(left, normalize(up.xy)) * t);
         seed_light = round_ * (0.86 + 0.28 * unit(seed));
         const int SCALES[6] = int[](56, 40, 5, 46, 40, 3);   // X H % N H #
-        vGlyph = float(SCALES[clamp(int(seed_light * 6.0 - 0.6 + 1.2 * (unit(hash_u(seed)) - 0.5)), 0, 5)]);
+        vGlyph = float(SCALES[clamp(int(sqrt(max(1.0 - 0.80 * t * t, 0.0)) * 5.6 - 0.6 + 1.2 * (unit(hash_u(seed)) - 0.5)), 0, 5)]);
         if (rows > 3 && s > 0.055 && s < 0.055 + broad && (row == 0 || row == here - 1)) { vGlyph = 79.0; seed_light = 0.12; } // eyes: o
     } else if (nth >= COLS * ROWS + FINS) {
         // the tail: rays that open like a fan, the outer ones the longest

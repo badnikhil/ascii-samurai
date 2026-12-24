@@ -23,11 +23,10 @@ void look_life_collect(LookLife *life, const Sim *sim, Vec3 origin, float alpha)
 }
 
 /* the first ones are as different as they can be, so that every pond has all the colours */
-KoiVariety koi_variety(const Koi *koi, int32_t index) {
+KoiVariety koi_variety(int32_t index) {
     static const KoiVariety FIRST[KOI_MAX] = { KOI_KOHAKU, KOI_OGON,   KOI_SANKE,
                                                KOI_SHOWA,  KOI_KOHAKU, KOI_UTSURI,
                                                KOI_KOHAKU, KOI_OGON,   KOI_SANKE };
-    (void)koi;
     return FIRST[index];
 }
 
@@ -39,7 +38,7 @@ static void collect_koi(LookLife *life, const Koi *koi, Vec3 origin, float alpha
         const LookKoi one = {
             { pose.at_m.x - origin.x, pose.at_m.y - origin.y, -pose.under_m, pose.heading_rad },
             { fish->length_m, pose.bend_rad, pose.beat_rad, pose.beat_share },
-            { (float)koi_variety(koi, i), unit_from_u32(hash_u32(fish->looks ^ 0x6b6f69u)), 0, 0 }
+            { (float)koi_variety(i), unit_from_u32(hash_u32(fish->looks ^ 0x6b6f69u)), 0, 0 }
         };
         int32_t to = i;
         while (to > 0 && life->koi[to - 1].at.z > one.at.z) {

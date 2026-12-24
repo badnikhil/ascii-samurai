@@ -6,6 +6,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "hidden_gl.h"
 #include "look_scene.h"
@@ -75,6 +76,26 @@ TEST_F(Studio, halo_of_a_firefly_lies_round_it) {
            (double)narrowest_px);
     CHECK(narrowest_px > WIDE_PX);
     CHECK(worst_px < FAR_OFF_PX);
+}
+
+/* what look_life worked out reaches the grass, and is yellow and green, not blue */
+TEST_F(Studio, light_of_a_firefly_falls_on_the_grass) {
+    LookLife *life = &fixture->look.life;
+    life->flies[0] = (Vec4){ 2, 0, 1, 0.03f }; /* itself next to nothing */
+    life->fly_count = 1;
+    life->light_first_m = (Vec2){ -16, -16 };
+    memset(life->light, 0, sizeof life->light);
+    REQUIRE(take(fixture, LOOK_GLOW, dark[0]));
+    for (int32_t i = 0; i < LOOK_FLY_LIGHT_COLS * LOOK_FLY_LIGHT_COLS; i++) {
+        life->light[i] = 0.5f;
+    }
+    REQUIRE(take(fixture, LOOK_GLOW, lit[0]));
+    double more[3] = { 0, 0, 0 };
+    for (size_t i = 0; i < sizeof dark[0]; i++) {
+        more[i % 3] += lit[0][i] - dark[0][i];
+    }
+    CHECK(more[1] / FB_W / FB_H > 1);
+    CHECK(more[0] > more[2]);
 }
 
 static bool studio_setup(Studio *fixture) {

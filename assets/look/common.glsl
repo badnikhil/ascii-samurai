@@ -116,7 +116,7 @@ vec3 lamp_light(vec3 pos, vec3 normal) {
         sum += lamps[i].w * max(0.25 + 0.75 * facing, 0.0) / (far2 + 0.25) * exp(-far2 * 0.09);
     }
     vec3 light = vec3(1.0, 0.43, 0.115) * sum * 2.4;
-    if (fly_light.w > 0.0) light += vec3(0.50, 1.0, 0.13) * 1.3 * textureLod(uFlyLight, (pos.xy - fly_light.xy) * fly_light.z, 0.0).r;
+    if (fly_light.w > 0.0) light += vec3(1.05, 0.95, 0.06) * 1.3 * textureLod(uFlyLight, (pos.xy - fly_light.xy) * fly_light.z, 0.0).r;
     return light;
 }
 // 1 on the shore of the pond, less in the water
