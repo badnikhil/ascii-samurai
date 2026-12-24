@@ -70,6 +70,8 @@ static const float STRAND[STRANDS][4] = {
 #define SASH_HALF_M 0.027f
 #define SASH_OFF_HIPS_M 0.022f
 #define STRAP_THICK_M 0.0028f
+/* how far off the sword cloth is laid, and how far it is moved at most: further tears a sleeve */
+static const Vec2 CLOTH_OFF_SWORD_M = { 0.014f, 0.14f }, SASH_OFF_SWORD_M = { 0.030f, 1 };
 
 static float pleat_out[SKIRT_COLS]; /* -1..1: how far each column stands out */
 static float soft_out[SKIRT_COLS];
@@ -85,6 +87,8 @@ static Vec3 off_her_hips(const BodyAxes *axes, Vec3 pelvis, Vec3 at, int32_t col
 static Vec3 beside_her_hips(const BodyAxes *axes, Vec3 pelvis, Vec3 at);
 static void pleat_skirt(const Vec3 *smooth, Vec3 *points);
 static void turn_in_hem(const Vec3 *smooth, Vec3 *points);
+static void lay_by_sword(const Drape *drape, Vec3 out, Vec2 room, Vec3 *points, int32_t count);
+static Vec3 under_sword(const Drape *drape);
 static void put_sleeve(FormFitting *fit, const Drape *drape, int32_t side);
 static void put_tail(FormFitting *fit, const Drape *drape);
 static void put_strap(FormFitting *fit, const Drape *drape, OutfitPart part);
@@ -199,6 +203,7 @@ static void put_skirt(FormFitting *fit, const Drape *drape) {
     skirt_surface(drape, smooth);
     pleat_skirt(smooth, points);
     turn_in_hem(smooth, points);
+    lay_by_sword(drape, under_sword(drape), CLOTH_OFF_SWORD_M, points, SKIRT_COLS * SKIRT_ALL_ROWS);
     form_put_points(fit, points);
 }
 
@@ -308,6 +313,21 @@ static void turn_in_hem(const Vec3 *smooth, Vec3 *points) {
     }
 }
 
+/* Cloth does not go through the sword she wears: it is moved along `out` to that side of it. A
+ * tenth of the way is left, so that what lay deeper still does. */
+static void lay_by_sword(const Drape *drape, Vec3 out, Vec2 room, Vec3 *points, int32_t count) {
+    for (int32_t i = 0; i < count; i++) {
+        const float way_m = hero_katana_clear_m(drape->katana, points[i], out, room.x);
+        points[i] = vec3_add(points[i], vec3_scale(out, 0.9f * fminf(way_m, room.y)));
+    }
+}
+
+/* The sheath lies on her hakama and on the ends of the sash: down and in towards her. */
+static Vec3 under_sword(const Drape *drape) {
+    const BodyAxes *hips = &drape->pose->axes[TURNS_WITH_PELVIS];
+    return vec3_norm(vec3_sub(vec3_scale(hips->left, -0.5f), hips->up));
+}
+
 /* ---- sleeves ---- */
 
 typedef struct { /* an arm in its sleeve: along it 0 shoulder .. 1 wrist */
@@ -333,6 +353,10 @@ static void put_sleeve(FormFitting *fit, const Drape *drape, int32_t side) {
         for (int32_t col = 0; col < SLEEVE_COLS && i == SLEEVE_LINING_ROWS - 1; col++) {
             ring[col] = vec3_lerp(arm.middle[SLEEVE_ROWS - 2], ring[col], 0.02f);
         }
+    }
+    if (side == SIDE_LEFT) { /* it lies over the sword */
+        lay_by_sword(drape, drape->pose->axes[TURNS_WITH_PELVIS].left, CLOTH_OFF_SWORD_M, points,
+                     SLEEVE_ALL_ROWS * SLEEVE_COLS);
     }
     form_put_points(fit, points);
 }
@@ -517,6 +541,9 @@ static void put_strap(FormFitting *fit, const Drape *drape, OutfitPart part) {
         if (!is_ribbon) {
             middle[row] = beside_her_hips(axes, drape->pose->joint[JOINT_PELVIS], middle[row]);
         }
+    }
+    if (!is_ribbon) {
+        lay_by_sword(drape, under_sword(drape), SASH_OFF_SWORD_M, middle, STRAP_ROWS);
     }
     carry_sides(middle, STRAP_ROWS, axes->left, along, side);
     MeshRing rings[STRAP_ROWS];

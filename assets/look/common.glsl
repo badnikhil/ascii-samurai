@@ -23,6 +23,7 @@ layout(std140) uniform Frame {
     vec4 pond;          // its middle from the origin, half its size; 0: none
     vec4 lit_rgb;       // ground and grass in the light; w: 1 day, 0 night
     vec4 shade_rgb;     // and out of it; w: 1 when the lamps are lit
+    vec4 eyes[2];       // the middle of hers, left and right; w: 0 closed .. 1 open
     vec4 air;           // how far the wind has carried what floats in it, modulo 8 LOOK_SEED_BOX_M; z: 1 in the light picture
     vec4 fly_light;     // of uFlyLight: its corner from the origin, 1 / its size, 1 when there is a light
 };
@@ -174,6 +175,13 @@ vec3 her_light(vec3 pos, vec3 normal, float open) {
     // a lamp of her own over the left shoulder of whoever looks: the camera never turns, nor does it
     float side = max(dot(normal, normalize(cross(right.xyz, fwd.xyz) * 0.55 - right.xyz * 0.75 - fwd.xyz * 0.55)), 0.0);
     return tint * (0.10 + 0.55 * key + 1.65 * side) * open + 0.6 * lamp_light(pos, normal);
+}
+// Her eyes: the pale blue of her blade, the one light that is hers. Where they are in the picture, and how far their
+// glow reaches, in pixels.
+const vec3 EYE_LIGHT = vec3(0.16, 0.58, 1.0);
+vec3 eye_on_screen(int side) {
+    vec4 at = to_screen * vec4(eyes[side].xyz, 1.0);
+    return vec3((at.xy / at.w * 0.5 + 0.5) * screen.xy, max(0.034 * screen.z / length(eye.xyz - eyes[side].xyz), 5.0));
 }
 // 0 at the usual distance, 1 close by, where her clothes are loose letters on black
 float close_by(float px_per_m) { return smoothstep(150.0, 280.0, px_per_m); }
