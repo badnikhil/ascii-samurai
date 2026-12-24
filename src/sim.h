@@ -48,6 +48,7 @@
 /* 11 ground */
 /* 12 fire */
 /* 13 objects */
+#include "village.h"
 /* 14 particles */
 /* 15 light sources */
 
@@ -121,6 +122,7 @@ typedef struct Sim {
     /* 11 ground */
     /* 12 fire */
     /* 13 objects */
+    Village village; /* none until a scene lays one out; its solid things are in `colliders` */
     /* 14 particles */
     /* 15 light sources */
 } Sim;

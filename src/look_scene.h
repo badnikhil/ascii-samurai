@@ -14,6 +14,7 @@
 #include "orbit.h"
 #include "rgbf.h"
 #include "solid_mesh.h"
+#include "village_look.h"
 #include "wind.h"
 
 struct Sim;
@@ -95,6 +96,7 @@ typedef struct LookScene {
     SolidMesh hero, things;
     LookSet set; /* mesh: owned. Built once, when `dressed_by` changes */
     void (*dressed_by)(LookSet *set);
+    VillageLook village; /* owned */
     const Terrain *terrain;
     LookGrass grass;
     LookTile *tiles; /* owned */

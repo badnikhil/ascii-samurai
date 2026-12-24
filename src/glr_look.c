@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "glr_gl.h"
+#include "glr_village.h"
 #include "hero_mesh.h"
 
 #define SHADER_CHARS 40000
@@ -72,11 +73,14 @@ typedef enum {
     PROGRAM_GLOW,
     PROGRAM_DEVELOP,
     PROGRAM_OVERLAY,
+    PROGRAM_VILLAGE,
+    PROGRAM_SMOKE,
     PROGRAM_COUNT
 } ProgramId;
 static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh", "her_under", "her",    "things",
                                                      "land", "sea",       "grass",  "seeds",
-                                                     "glow", "develop",   "overlay" };
+                                                     "glow", "develop",   "overlay", "village",
+                                                     "smoke" };
 
 typedef struct {
     int32_t samples;    /* per pixel */
@@ -146,6 +150,7 @@ static void draw_bodies(const LookScene *look, LookPass pass);
 static void draw_other_bodies(const LookScene *look, LookPass pass);
 static void draw_mesh(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from, LookPass pass);
 static void draw_all_letters(const LookScene *look);
+static void draw_village(const LookScene *look, LookPass pass);
 static void draw_things(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from);
 static void set_mirror(bool is_on);
 static void draw_her_under(const LookScene *look);
@@ -213,6 +218,7 @@ void glr_look_shutdown(void) {
                             L.hero.letter_vao, L.things.mesh_vao, L.things.letter_vao,
                             L.set.mesh_vao,    L.set.letter_vao };
     glDeleteVertexArrays(sizeof vaos / sizeof vaos[0], vaos);
+    glr_village_shutdown();
     free(L.hero.sent);
     free(L.things.sent);
     free(L.set.sent);
@@ -444,6 +450,7 @@ static void buffers_init(void) {
     mesh_buffers_init(&L.hero);
     mesh_buffers_init(&L.things);
     mesh_buffers_init(&L.set);
+    glr_village_init();
     glBindVertexArray(L.empty_vao);
 }
 
@@ -658,6 +665,7 @@ static void draw_shadows(const LookScene *look) {
         glClear(GL_DEPTH_BUFFER_BIT);
         draw_land(look, pass);
         draw_bodies(look, pass);
+        draw_village(look, pass);
     }
     glDisable(GL_POLYGON_OFFSET_FILL);
 }
@@ -669,6 +677,7 @@ static void draw_picture(const LookScene *look) {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     draw_her(look, PROGRAM_HER);
     draw_other_bodies(look, PASS_PICTURE);
+    draw_village(look, PASS_PICTURE);
     draw_grass(look);
     if (!is_off(look, LOOK_OUTLINE)) {
         glEnable(GL_CULL_FACE);
@@ -694,6 +703,8 @@ static void draw_picture(const LookScene *look) {
     glEnable(GL_BLEND);
     glDepthMask(GL_FALSE);
     draw_all_letters(look);
+    use(PROGRAM_SMOKE, PASS_PICTURE);
+    glr_village_draw_smoke(&look->village, look->origin, place_of(PROGRAM_SMOKE, "uSmoke"));
     if (!is_off(look, LOOK_SEEDS)) {
         glBindVertexArray(L.empty_vao);
         use(PROGRAM_SEEDS, PASS_PICTURE);
@@ -701,6 +712,13 @@ static void draw_picture(const LookScene *look) {
     }
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
+}
+
+static void draw_village(const LookScene *look, LookPass pass) {
+    use(PROGRAM_VILLAGE, pass);
+    glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+    glr_village_draw(&look->village, look->origin, place_of(PROGRAM_VILLAGE, "uFrom"));
+    glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
 }
 
 static void set_mirror(bool is_on) {
