@@ -22,6 +22,7 @@ flat out uint vSeed;
 flat out vec3 vRamps;  // how fast that grows on the three ways between them
 flat out vec2 vCurve;  // and the same as one smooth curve
 flat out float vFirst; // how much of a sign its last one is, at the tip
+flat out float vMost; // brighter than so many times its colour is none of its signs
 flat out float vNear; // 0: signs that the eye joins to a line, 1: signs that it reads
 const float TILE_M = 2.0;
 const uint TUFTS = 46u; // on a tile; fewer blades make all of them thinner, and none is lost
@@ -41,7 +42,7 @@ void main() {
     const vec2 CORNER[4] = vec2[](vec2(-1, 0), vec2(1, 0), vec2(1, 1), vec2(-1, 1));
     vec2 corner = CORNER[gl_VertexID % 4];
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    vAt = vec2(0.0); vKinks = vec4(0.3, 0.7, 0.0, 0.0); vLine = vec4(0.0, 1.0, 1.0, 1.0); vSeed = 0u; vNear = 0.0; vRamps = vec3(0.0); vCurve = vec2(0.0); vFirst = 1.0; vRise = 0.0; vGlyph = -1.0; vColour = vec3(0.0);
+    vAt = vec2(0.0); vKinks = vec4(0.3, 0.7, 0.0, 0.0); vLine = vec4(0.0, 1.0, 1.0, 1.0); vSeed = 0u; vNear = 0.0; vRamps = vec3(0.0); vCurve = vec2(0.0); vMost = 1.0; vFirst = 1.0; vRise = 0.0; vGlyph = -1.0; vColour = vec3(0.0);
     uint nth = uint(gl_VertexID / 4);
     uint seed = hash_at(ivec2(aTile), 1000u + nth), more = hash_u(seed), most = hash_u(more);
     uint clump = hash_at(ivec2(aTile), 900000u + nth % TUFTS);
@@ -51,6 +52,10 @@ void main() {
     uint square = nth % TUFTS * 19u % (NET * NET);
     vec2 middle = (vec2(square % NET, square / NET) + vec2(unit(clump), unit(hash_u(clump)))) * TILE_M / float(NET);
     vec2 xy = aTile - origin.xy + middle + splay * 0.19, at = xy + origin.xy;
+
+    // out of the picture, however long it is and wherever the wind lays it
+    vec4 there = to_screen * vec4(xy, height_at(xy), 1.0);
+    if (any(greaterThan(abs(there.xy), vec2(there.w) + 1.6 * screen.z * 2.0 / screen.xy))) return;
 
     vec4 tuft = tuft_at(xy, (vec2(unit(hash_u(seed ^ 0x31u)), unit(hash_u(seed ^ 0x32u))) - 0.5) * 0.3);
     if (int(nth) >= uUpright && tuft_at(xy, vec2(0.0)).a < 0.02) return;
@@ -82,7 +87,7 @@ void main() {
     fresh *= smoothstep(0.08, 0.20, trod.a); // and not once it has risen
     vec2 trail = way_of(trod.b * 6.2831853 * 255.0 / 256.0) * 0.45;
     // and it thins out, with shorter blades that point anywhere, where bare ground ends it
-    float middle_ = smoothstep(0.0, 0.20, min(tuft_at(xy - trail, vec2(0.0)).r, tuft_at(xy + trail, vec2(0.0)).r));
+    float middle_ = trod.a <= 0.0 ? 1.0 : smoothstep(0.0, 0.20, min(tuft_at(xy - trail, vec2(0.0)).r, tuft_at(xy + trail, vec2(0.0)).r));
     bool is_down = unit(hash_u(seed ^ 0x77u)) < trod.a * mix(1.3, 2.4, fresh);
     if (int(nth) >= uUpright && !is_down) return;
     if (is_down && unit(hash_u(seed ^ 0x7cu)) > mix(0.50, 1.0, middle_)) return;
@@ -169,6 +174,7 @@ void main() {
     }
     vec3 light = stage_of(mix(root, top, 0.7), normalize(vec3(0.0, 0.0, 1.0) + to_light.xyz * lit_rgb.w)) * mix(0.30, 1.0, stand_shade(xy, long_ * 0.8));
     vColour = colour * (light * 1.2 + 0.13) * (is_flower ? 1.0 : is_down ? FULLER : mix(1.0, 0.82, vNear) * FULLER * mix(1.0, 1.12, lit_rgb.w)) * (1.0 + 0.75 * max(crest, 0.0) * min(push * 2.5, 1.0));
+    vMost = 0.85 / max(luminance(vColour), 1e-3);
 }
 #else
 in vec2 vAt;
@@ -178,7 +184,7 @@ flat in vec3 vColour;
 flat in uint vSeed;
 flat in vec3 vRamps;
 flat in vec2 vCurve;
-flat in float vFirst, vNear;
+flat in float vFirst, vNear, vMost;
 out vec4 outColour;
 const float TONE[4] = float[](0.06, 0.32, 0.95, 1.95);
 const vec3 BLACK = vec3(0.0009, 0.0010, 0.0018); // as in land.glsl
@@ -211,7 +217,7 @@ void main() {
     bool is_wavy = (vSeed & 1024u) != 0u, has_sign = vGlyph > -1.5 && unit(vSeed) < sign_share(vNear);
     float letters = vLine.w;
     // most pixels are beside the blade: out with them before the work begins
-    if (abs(vAt.x - aside_at(vAt.y)) > (has_sign && vAt.y * letters > letters - 2.0 ? 0.5 : vGlyph < -1.5 ? 0.30 : mix(0.15, 0.22, vNear)) * vLine.z / letters + 1.0) discard;
+    if (abs(vAt.x - aside_at(vAt.y)) > (has_sign && vAt.y * letters > letters - 2.0 ? 0.5 : vGlyph < -1.5 ? 0.18 : mix(0.07, 0.16, vNear)) * vLine.z / letters + 1.0) discard;
     float down = clamp(1.0 - vAt.y, 0.0, 1.0);
     down = (vNear > 0.0 ? pow(down, crowd()) : down) * letters;
     float nth = max(floor(down - vFirst + 0.5), 0.0);
@@ -260,8 +266,6 @@ void main() {
     float ink = smoothstep(0.12, 0.55, textureLod(uGlyphs, vec3(at, glyph), log2(per_px) - 0.4).r);
     if (ink < 0.1) discard;
     float tone = vGlyph < -1.5 ? 0.55 + 0.75 * vAt.y : max(TONE[int(min(vAt.y * vRise * 4.0, 3.0))], 0.24 * vNear);
-    vec3 seen = vColour * tone;
-    seen *= min(1.0, 0.85 / max(luminance(seen), 1e-3)); // no single letter glows
-    outColour = vec4(seen + BLACK, ink);
+    outColour = vec4(vColour * min(tone, vMost) + BLACK, ink); // no single letter glows
 }
 #endif
