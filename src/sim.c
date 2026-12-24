@@ -73,6 +73,11 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     if (island && !biomes_make(&sim->biomes, &sim->terrain, &places)) {
         goto fail;
     }
+    if (island) {
+        waterfall_make(&sim->waterfall, &sim->terrain, &sim->biomes);
+        fall_rock_make(&sim->fall_rock, &sim->waterfall, &sim->terrain);
+        fall_flow_make(&sim->fall_flow, &sim->waterfall, &sim->fall_rock);
+    }
     /*  1 clock and calendar */
     clock_init(&sim->clock);
     /*  2 sky */
@@ -96,6 +101,7 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
                      &(BodiesConfig){ BODIES_DEFAULT_CAPACITY, AIR_DENSITY_KGM3, true })) {
         goto fail;
     }
+    fall_rock_add_colliders(&sim->fall_rock, &sim->colliders);
     /*  7 hero body */
     /*  8 vegetation */
     if (!ground_init(&sim->ground, ground_extent_of(&sim->terrain), &sim->clock)) {

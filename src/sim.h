@@ -20,6 +20,9 @@
 #include "biomes.h"
 #include "terrain.h"
 #include "terrain_island.h"
+#include "fall_flow.h"
+#include "fall_rock.h"
+#include "waterfall.h"
 /*  1 clock and calendar */
 #include "clock.h"
 /*  2 sky */
@@ -93,6 +96,9 @@ typedef struct Sim {
     /*  0 terrain */
     Terrain terrain; /* owned: allocated by sim_init, freed by sim_shutdown */
     Biomes biomes;   /* the map of it; empty on level ground, which is all meadow */
+    Waterfall waterfall; /* cut into it; is_there is false where there is none */
+    FallRock fall_rock;
+    FallFlow fall_flow;
     /*  1 clock and calendar */
     SimClock clock;
     /*  2 sky */

@@ -9,6 +9,7 @@
 #include "eye.h"
 #include "grass.h"
 #include "look_clippings.h"
+#include "look_fall.h"
 #include "look_land.h"
 #include "look_set.h"
 #include "look_tricks.h"
@@ -104,6 +105,10 @@ typedef struct LookScene {
     void (*dressed_by)(LookSet *set);
     const Terrain *terrain;
     LookLand land;   /* owned */
+    LookFall fall;   /* owned */
+    const Waterfall *waterfall; /* these two: the sim's */
+    const FallFlow *fall_flow;
+    float fall_much; /* how much water it has, 1 in dry weather */
     bool has_mirror; /* fresh water near her: its level, metres in the world */
     float mirror_m;
     LookGrass grass;

@@ -1,5 +1,6 @@
 #include "scene.h"
 
+#define FALL_UP_SHARE 0.42f /* of the height of the picture, straight up: she stands in its lower third */
 #define TIME_SCALE_COUNT 3
 
 static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, wide, close */
@@ -32,6 +33,7 @@ static ViewKind shown_view(const Scene *s, ViewKind view);
 static void apply_view_keys(Scene *s, const Input *in);
 static void apply_debug_keys(Scene *s, const Input *in);
 static Input seen_from_camera(const Scene *s, const Input *in);
+static float up_at_the_fall_m(const Scene *s, Vec3 feet);
 static void orbit_her(Scene *s, const Input *in);
 static void apply_clock_keys(Scene *s, const Input *in);
 static void next_rain(Scene *s);
@@ -211,11 +213,15 @@ void scene_script(const Scene *s, Input *in) {
 
 /* the camera jumps along, instead of travelling there */
 static void go_to_place(Scene *s, int32_t place) {
-    const Vec2 at_m = s->def->places[place].at_m;
     const Sim *sim = &s->sim;
+    const bool is_fall = place == 0 && s->def->starts_at_fall && sim->waterfall.is_there;
+    const Vec2 at_m =
+        is_fall ? waterfall_shore(&sim->waterfall) : s->def->places[place].at_m;
     sim_place_hero(&s->sim, place == 0 ? biomes_start(&sim->biomes, &sim->terrain, at_m) : at_m);
     camera_come_to_rest(&s->camera, s->view, s->sim.world.ents[s->marker].pos.z);
-    orbit_come_to(&s->orbit, s->sim.world.ents[s->marker].pos);
+    Vec3 seen = s->sim.world.ents[s->marker].pos;
+    seen.z += up_at_the_fall_m(s, seen);
+    orbit_come_to(&s->orbit, seen);
 }
 
 static void apply_view_keys(Scene *s, const Input *in) {
@@ -243,11 +249,21 @@ static Input seen_from_camera(const Scene *s, const Input *in) {
     return out;
 }
 
+/* Before the waterfall she stands low in the picture, so that one sees up to its lip: the camera
+ * looks at a point over her. */
+static float up_at_the_fall_m(const Scene *s, Vec3 feet) {
+    const float picture_m = 2 * ORBIT_HALF_VIEW * s->orbit.distance_m;
+    return FALL_UP_SHARE * picture_m *
+           waterfall_draws_the_eye(&s->sim.waterfall, (Vec2){ feet.x, feet.y });
+}
+
 static void orbit_her(Scene *s, const Input *in) {
     if (scene_is_world_view(s)) {
         orbit_move_in(&s->orbit, in->wheel);
     }
-    orbit_step(&s->orbit, s->sim.world.ents[s->marker].pos, SIM_DT_S);
+    Vec3 seen = s->sim.world.ents[s->marker].pos;
+    seen.z += up_at_the_fall_m(s, seen);
+    orbit_step(&s->orbit, seen, SIM_DT_S);
 }
 
 /* The debug keys that change the world. They come with a step's Input like any other key, so a

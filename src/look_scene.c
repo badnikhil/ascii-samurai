@@ -87,6 +87,7 @@ bool look_scene_init(LookScene *look) {
 
 void look_scene_shutdown(LookScene *look) {
     look_land_free(&look->land);
+    look_fall_free(&look->fall);
     free(look->tiles);
     free(look->grass.map);
     free(look->grass.near);
@@ -101,7 +102,15 @@ void look_scene_shutdown(LookScene *look) {
 void look_scene_collect(LookScene *look, const LookFrom *from) {
     const Sim *sim = from->sim;
     look->terrain = &sim->terrain;
+    const uint32_t lands = look->land.made;
     look_land_collect(&look->land, sim_land(sim));
+    look->waterfall = &sim->waterfall;
+    look->fall_flow = &sim->fall_flow;
+    look->fall_much = 1;
+    look_fall_collect(&look->fall, &sim->waterfall, &sim->fall_rock);
+    if (look->land.made != lands) {
+        look_fall_wet_land(&look->land, &sim->waterfall, &sim->terrain);
+    }
     look->camera = orbit_view(from->orbit, &sim->terrain, from->alpha);
     const Vec3 about = from->orbit->follow;
     look->origin = (Vec3){ floorf(about.x), floorf(about.y), floorf(about.z) };
@@ -217,7 +226,8 @@ static void collect_things(LookScene *look, const LookFrom *from) {
         return;
     }
     const Colliders *colliders = &from->sim->colliders;
-    for (int32_t id = 0; id < colliders->id_end; id++) {
+    /* the columns of the waterfall are the first ones, and have a picture of their own */
+    for (int32_t id = from->sim->fall_rock.count; id < colliders->id_end; id++) {
         const Collider *thing = colliders_get(colliders, id);
         if (thing->alive &&
             vec2_len(vec2_sub(thing->shape.at, (Vec2){ look->her.x, look->her.y })) <

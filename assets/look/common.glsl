@@ -473,3 +473,22 @@ vec4 low_grass(vec3 pos, Slow slow, vec3 stage, vec3 earth) {
     }
     return vec4(sum.rgb / max(sum.a, 1e-3), sum.a);
 }
+
+// How much water is in the sheet there: threads that wander slowly, and the clots that fall in them. Both belong to the
+// moment at which that water came over the edge, so they fall with it.
+float water_in(float lane, float born) {
+    // the picture of the noise comes round again: gone through aslant, by the golden section, it does not do so within hours
+    float threads_ = textureLod(uRough, vec2(lane * 0.031 + born * 0.0266, born * 0.043), 0.0).r;
+    float clots = textureLod(uRough, vec2(lane * 0.057 + 0.37 + born * 0.315, born * 0.51), 0.0).r;
+    float fine = textureLod(uRough, vec2(lane * 0.19 + 0.11 + born * 0.680, born * 1.10), 0.0).r;
+    return 0.45 * threads_ + 0.33 * clots + 0.22 * fine;
+}
+uniform vec4 uShares[16]; // how much of the water each lane has, against the mean; more after rain
+float share_of(float lane) { int i = clamp(int(lane), 0, 63); return 0.13 * (clamp(uShares[i >> 2][i & 3], 0.0, 1.8) - 1.0); }
+float hole_of(float broken) { return mix(0.22, 0.40, broken); } // more water than this: there it is no hole
+// the light on white water: whiter than on stone, for it throws back the whole sky with the sun
+vec3 on_foam(float lit) {
+    vec3 sun = less_orange(lit_rgb.rgb);
+    sun = mix(sun, luminance(sun) * vec3(0.90, 0.98, 1.04), 0.65 * lit_rgb.w * smoothstep(0.12, 0.5, to_sun.z));
+    return mix(shade_rgb.rgb * 1.9 + 0.06, sun, lit);
+}

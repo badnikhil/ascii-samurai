@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "glr_clippings.h"
+#include "glr_fall.h"
 #include "glr_gl.h"
 #include "glr_rain.h"
 #include "ground_material.h"
@@ -99,11 +100,17 @@ typedef enum {
     PROGRAM_OVERLAY,
     PROGRAM_STREWN,
     PROGRAM_CLIPPINGS,
+    PROGRAM_FALL_ROCK,
+    PROGRAM_FALL_SHEET,
+    PROGRAM_FALL_WATER,
+    PROGRAM_FALL_POOL,
+    PROGRAM_FALL_MIST,
     PROGRAM_COUNT
 } ProgramId;
 static const char *const PROGRAMS[PROGRAM_COUNT] = {
     "mesh",  "her_under", "her",  "things", "land",    "wild_land", "sea",    "pond",
-    "grass", "seeds",     "rain", "glow",   "develop", "overlay",   "strewn", "clippings"
+    "grass", "seeds",     "rain", "glow",   "develop", "overlay",   "strewn", "clippings",
+    "fall_rock", "fall_sheet", "fall_water", "fall_pool", "fall_mist"
 };
 
 typedef struct {
@@ -250,6 +257,7 @@ void glr_look_shutdown(void) {
     glDeleteVertexArrays(sizeof vaos / sizeof vaos[0], vaos);
     glr_clippings_shutdown();
     glr_rain_shutdown();
+    glr_fall_shutdown();
     free(L.hero.sent);
     free(L.things.sent);
     free(L.set.sent);
@@ -540,6 +548,7 @@ static void buffers_init(void) {
     mesh_buffers_init(&L.set);
     glr_clippings_init();
     glr_rain_init();
+    glr_fall_init();
     glBindVertexArray(L.empty_vao);
 }
 
@@ -605,6 +614,7 @@ static void upload(const LookScene *look, const GlrLayer *text) {
     glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_CELLS);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, L.text_cols, L.text_rows, GL_RGBA, GL_UNSIGNED_BYTE,
                     text->grid->cells);
+    glr_fall_upload(look, FIRST_UNIT + UNIT_COUNT);
     upload_mesh(&L.hero, &look->hero);
     upload_mesh(&L.things, &look->things);
     if (L.set_from != look->dressed_by) {
@@ -834,6 +844,9 @@ static void draw_picture(const LookScene *look) {
     glEnable(GL_BLEND);
     glDepthMask(GL_FALSE);
     draw_all_letters(look);
+    const FallPrograms falls = { L.program[PROGRAM_FALL_SHEET], L.program[PROGRAM_FALL_WATER], L.program[PROGRAM_FALL_POOL],
+                                 L.program[PROGRAM_FALL_MIST] };
+    glr_fall_draw_water(&falls, look, L.work == &LIGHT);
     glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_TOPS);
     glr_rain_draw(L.program[PROGRAM_RAIN], look);
     if (!is_off(look, LOOK_SEEDS) && look->rain->rate_mm_h <= 0) { /* wet ones do not fly */
@@ -846,8 +859,8 @@ static void draw_picture(const LookScene *look) {
 }
 
 static void set_mirror(bool is_on) {
-    static const ProgramId MIRRORED[] = { PROGRAM_MESH, PROGRAM_THINGS };
-    for (int32_t i = 0; i < 2; i++) {
+    static const ProgramId MIRRORED[] = { PROGRAM_MESH, PROGRAM_THINGS, PROGRAM_FALL_ROCK };
+    for (int32_t i = 0; i < 3; i++) {
         use(MIRRORED[i], PASS_PICTURE);
         glUniform1f(place_of(MIRRORED[i], "uMirror"), is_on);
     }
@@ -882,6 +895,8 @@ static void draw_bodies(const LookScene *look, LookPass pass) {
 static void draw_other_bodies(const LookScene *look, LookPass pass) {
     draw_mesh(&L.things, &look->things, (Vec3){ 0, 0, 0 }, pass);
     draw_mesh(&L.set, &look->set.mesh, vec3_sub(look->set.at, look->origin), pass);
+    use(PROGRAM_FALL_ROCK, pass);
+    glr_fall_draw_rock(L.program[PROGRAM_FALL_ROCK], look);
 }
 
 static void draw_mesh(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from, LookPass pass) {
