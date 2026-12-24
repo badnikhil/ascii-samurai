@@ -29,7 +29,7 @@
 #define WAY_MAX 12
 #define END_COLS 20 /* of the scarf: ten on each side of the cloth */
 #define END_ROWS 26
-#define PAST_MOST_M 0.14f
+#define PAST_MOST_M 0.18f
 
 /* clang-format off */
 /* The pleats of a hakama: five in front, two behind. Degrees round her from the front, which way
@@ -104,7 +104,7 @@ typedef struct { /* what the ends of the scarf pass, on which side and how far f
     Vec3 out;
     float room_m;
 } Past;
-static void lay_past(const Drape *drape, const Past *past, Vec3 *points, int32_t count);
+static float way_past_m(const Drape *drape, const Past *past, Vec3 at);
 static void put_scarf_end(FormFitting *fit, const Drape *drape, OutfitPart part);
 static int32_t way_of(const Drape *drape, OutfitPart part, Vec3 *way);
 static void carry_sides(const Vec3 *middles, int32_t count, Vec3 first, Vec3 *alongs, Vec3 *sides);
@@ -630,22 +630,21 @@ static void cut_scarf_end(void) {
     form_cut(&cut, points);
 }
 
-/* They hang to the right of her hair and behind the rest: moved along `out` past the middle of
- * another piece of cloth, where they come near it. */
-static void lay_past(const Drape *drape, const Past *past, Vec3 *points, int32_t count) {
+/* They hang to the right of her hair and behind the rest: how far `at` has to go along `out` to
+ * pass a piece of cloth that it is near to. One that lies far behind it is in nobody's way. */
+static float way_past_m(const Drape *drape, const Past *past, Vec3 at) {
     const ClothPiece *other = &drape->cloth->cloth.pieces[past->part];
-    for (int32_t i = 1; i < count; i++) {
-        float push_m = 0;
-        for (int32_t node = 0; node < other->cols * other->rows; node++) {
-            const Vec3 off =
-                vec3_sub(points[i], hero_cloth_at(drape->cloth, other->first + node, drape->alpha));
-            const float over_m = vec3_dot(off, past->out);
-            const float beside_m = vec3_len(vec3_sub(off, vec3_scale(past->out, over_m)));
-            push_m = fmaxf(push_m, (past->room_m - over_m) *
-                                       shape_smooth(2.4f * past->room_m, past->room_m, beside_m));
-        }
-        points[i] = vec3_add(points[i], vec3_scale(past->out, fminf(push_m, PAST_MOST_M)));
+    const float room_m = past->room_m;
+    float way_m = 0;
+    for (int32_t node = 0; node < other->cols * other->rows; node++) {
+        const Vec3 off =
+            vec3_sub(at, hero_cloth_at(drape->cloth, other->first + node, drape->alpha));
+        const float over_m = vec3_dot(off, past->out);
+        const float beside_m = vec3_len(vec3_sub(off, vec3_scale(past->out, over_m)));
+        way_m = fmaxf(way_m, (room_m - over_m) * shape_smooth(2.4f * room_m, room_m, beside_m) *
+                                 shape_smooth(-2.4f * room_m, -room_m, over_m));
     }
+    return way_m;
 }
 
 /* Between the two edges that the cloth has the rest of it lies in folds: deep where it comes out of
@@ -656,8 +655,7 @@ static void put_scarf_end(FormFitting *fit, const Drape *drape, OutfitPart part)
     Vec3 edge[2][WAY_MAX], points[END_COLS * END_ROWS];
     for (int32_t i = 0; i < piece->cols * piece->rows; i++) {
         edge[i % piece->cols][i / piece->cols] =
-            beside_her_hips(hips, drape->pose->joint[JOINT_PELVIS],
-                            hero_cloth_at(drape->cloth, piece->first + i, drape->alpha));
+            hero_cloth_at(drape->cloth, piece->first + i, drape->alpha);
     }
     const Vec3 behind = vec3_scale(hips->fwd, -1);
     const Past pasts[] = {
@@ -667,11 +665,34 @@ static void put_scarf_end(FormFitting *fit, const Drape *drape, OutfitPart part)
         { OUTFIT_SLEEVE_LEFT, behind, 0.100f },
         { OUTFIT_TAIL, vec3_scale(drape->pose->axes[TURNS_WITH_CHEST].left, -1), 0.066f },
     };
-    for (int32_t i = 0; i < 4 * SHAPE_COUNT(pasts); i++) { /* twice: one may push it into another */
-        lay_past(drape, &pasts[i / 2 % SHAPE_COUNT(pasts)], edge[i % 2], piece->rows);
+    /* both edges go together: pushed one by one they would stretch the cloth to a sail */
+    Vec3 pushed[WAY_MAX + 1] = { { 0, 0, 0 } };
+    for (int32_t row = 1; row < piece->rows; row++) {
+        const Vec3 middle = vec3_lerp(edge[0][row], edge[1][row], 0.5f);
+        pushed[row] =
+            vec3_sub(beside_her_hips(hips, drape->pose->joint[JOINT_PELVIS], middle), middle);
+        for (int32_t i = 0; i <= 2 * SHAPE_COUNT(pasts); i++) { /* twice, and the sword at last */
+            const Vec3 a = vec3_add(edge[0][row], pushed[row]),
+                       b = vec3_add(edge[1][row], pushed[row]);
+            const bool is_sword = i == 2 * SHAPE_COUNT(pasts);
+            const Past *past = &pasts[i % SHAPE_COUNT(pasts)];
+            const float way_m = is_sword
+                                    ? fmaxf(hero_katana_clear_m(drape->katana, a, behind, 0.030f),
+                                            hero_katana_clear_m(drape->katana, b, behind, 0.030f))
+                                    : fmaxf(way_past_m(drape, past, a), way_past_m(drape, past, b));
+            pushed[row] = vec3_add(
+                pushed[row], vec3_scale(is_sword ? behind : past->out, fminf(way_m, PAST_MOST_M)));
+        }
+        const float most = PAST_MOST_M / fmaxf(vec3_len(pushed[row]), PAST_MOST_M);
+        pushed[row] = vec3_scale(pushed[row], most);
     }
-    lay_by_sword(drape, behind, (Vec2){ 0.030f, 0.14f }, edge[0], piece->rows);
-    lay_by_sword(drape, behind, (Vec2){ 0.030f, 0.14f }, edge[1], piece->rows);
+    pushed[piece->rows] = pushed[piece->rows - 1];
+    for (int32_t row = 1; row < piece->rows; row++) {
+        const Vec3 round = vec3_lerp(pushed[row - 1], pushed[row + 1], 0.5f);
+        const Vec3 by = vec3_lerp(pushed[row], round, 0.5f);
+        edge[0][row] = vec3_add(edge[0][row], by);
+        edge[1][row] = vec3_add(edge[1][row], by);
+    }
     for (int32_t row = 0; row < END_ROWS; row++) {
         const float t = (float)row / (END_ROWS - 1);
         const Vec3 a = shape_way(edge[0], piece->rows, t), b = shape_way(edge[1], piece->rows, t);

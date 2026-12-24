@@ -388,6 +388,26 @@ TEST_F(Studio, the_scarf_covers_her_face_up_to_her_nose) {
     CHECK_INT(covered, 0);
 }
 
+/* What the ends of the scarf pass moves both their edges together. One by one it stretched them to
+ * a sail behind her back while she put the sword away. */
+TEST_F(Studio, the_ends_of_the_scarf_stay_ribbons) {
+    const int32_t cols = 21, half_round = 10, rows = 26; /* as cut_scarf_end cuts them */
+    float widest_m = 0;
+    while (next_move(fixture, 3)) {
+        for (int32_t end = 0; end < 2; end++) {
+            const MeshVertex *v =
+                fixture->mesh.vertices + fixture->part[PART_ENDS + end].first_vertex;
+            CHECK_INT(v->stuff, STUFF_SCARF);
+            for (int32_t row = 0; row < rows; row++) {
+                const Vec3 wide = vec3_sub(v[row * cols + half_round].pos, v[row * cols].pos);
+                widest_m = fmaxf(widest_m, vec3_len(wide));
+            }
+        }
+    }
+    CHECK(widest_m > 0.08f);
+    CHECK(widest_m < 0.16f);
+}
+
 /* The camera stands 42 to 48 degrees above her. When she looks towards it nothing is before her
  * eyes: no lock of hair, no edge of the scarf. */
 TEST_F(Studio, nothing_hangs_over_her_eyes) {
