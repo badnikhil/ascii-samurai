@@ -13,6 +13,8 @@
 #define RAIL_M 0.11f
 #define BOARDS_UP_M 0.95f
 #define DECK_THICK_M 0.09f
+#define FLAT_STONE_UP_M 0.07f
+#define FLAT_STONE_LAYERS 4
 #define STEP_UP_M 0.21f
 #define CROSS_EVERY_M 1.05f
 #define TILE_RIDGE_M 0.13f
@@ -34,6 +36,7 @@ static void add_bay(Site3 *site, const WallLine *line, int32_t bay, const House 
 static void add_paper(Site3 *site, const WallLine *line, Vec2 span);
 static void add_veranda(Site3 *site, const House *house);
 static void add_steps(Site3 *site, const House *house);
+static void add_flat_stone(Site3 *site, float x, float y);
 static void add_stores(Site3 *site, const House *house);
 static void add_barrel(Site3 *site, float x, float y);
 static void add_roof(Site3 *site, const House *house);
@@ -204,10 +207,24 @@ static void add_steps(Site3 *site, const House *house) {
     for (int32_t i = 0; i < 3; i++) { /* and a few to walk on */
         const float at_x = x + 0.35f * (any_of(site) - 0.5f);
         const float at_y =
-            front - 0.36f * (float)(steps > 0 ? steps : 0) - 0.55f - 0.72f * (float)i;
-        const float half = 0.24f + 0.08f * any_of(site), up = ground_at(site, at_x, at_y) + 0.05f;
-        add_box(site, (Vec3){ at_x - 1.25f * half, at_y - 0.8f * half, up - 0.4f },
-                (Vec3){ at_x + 1.25f * half, at_y + 0.8f * half, up }, FACE_STONE);
+            front - 0.36f * (float)(steps > 0 ? steps : 0) - 0.60f - 0.82f * (float)i;
+        add_flat_stone(site, at_x, at_y);
+    }
+}
+
+/* its upper side, and the same a little lower: from the camera that is seen as its thickness */
+static void add_flat_stone(Site3 *site, float x, float y) {
+    const float wide = 0.40f + 0.10f * any_of(site), deep = wide * (0.68f + 0.12f * any_of(site));
+    const float up = ground_at(site, x, y);
+    for (int32_t i = 1; i <= FLAT_STONE_LAYERS; i++) {
+        const float z = up + FLAT_STONE_UP_M * (float)i / FLAT_STONE_LAYERS;
+        add_face_lit(site,
+                     (Vec3[4]){ { x - wide, y + deep, z },
+                                { x + wide, y + deep, z },
+                                { x - wide, y - deep, z },
+                                { x + wide, y - deep, z } },
+                     FACE_STEP, i == FLAT_STONE_LAYERS ? 1 : 0);
+        site->look->faces[site->look->face_count - 1].seed = site->seed; /* one stone, one shape */
     }
 }
 

@@ -164,7 +164,7 @@ static void add_rack(Site3 *site) {
 
 /* hung up by its tail, split and flat: tail, belly, head */
 static void add_fish(Site3 *site, float x, Vec2 at) {
-    const float long_m = 0.30f + 0.08f * any_of(site), wide = 0.055f,
+    const float long_m = 0.30f + 0.08f * any_of(site), wide = 0.065f,
                 askew = 0.05f * (any_of(site) - 0.5f);
     const float y = at.x - 0.035f, top = at.y;
     add_face(site,

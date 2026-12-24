@@ -5,10 +5,10 @@ out vec2 vAt;
 flat out float vGlyph, vInk;
 flat out vec3 vColour;
 const float LIFE_S = 9.0;
-const int PUFFS = 150; // as in glr_village.c
+const int PUFFS = 260; // as in glr_village.c
 void main() {
     const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
-    const float MARKS[8] = float[](8.0, 9.0, 94.0, 67.0, 26.0, 94.0, 88.0, 3.0); // ( ) ~ c : ~ x #
+    const float MARKS[8] = float[](8.0, 9.0, 94.0, 67.0, 26.0, 94.0, 9.0, 94.0); // ( ) ~ c : ~ ) ~
     vec2 corner = CORNER[gl_VertexID % 6];
     int puff = gl_VertexID / 6;
     // each letter comes again and again; every time from another place and on another way
@@ -21,7 +21,7 @@ void main() {
     vec2 billow = 0.10 * s * vec2(sin(1.1 * s + 5.0 * uSmoke.w), cos(0.9 * s + 9.0 * uSmoke.w));
     vec3 pos = uSmoke.xyz + vec3(blown + billow, 0.62 * s - 0.018 * s * s);
     pos += vec3(any - 0.5, other - 0.5, 0.7 * (third - 0.5)) * wide * 2.0;
-    float tall = 0.10 + 0.016 * s;
+    float tall = 0.075 + 0.012 * s;
     pos += (right.xyz * corner.x * 0.5 + up.xyz * corner.y) * tall;
     float thin = smoothstep(0.0, 0.08, age) * pow(1.0 - age, 1.4);
     vInk = 0.62 * thin * mix(1.0, 0.35, lamps_left()); // at night the fire is banked
