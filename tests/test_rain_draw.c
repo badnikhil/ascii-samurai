@@ -26,7 +26,6 @@ static int32_t drawn_cells(const Grid *grid);
 static void add_drop(Rain *rain, Vec3 at, Vec3 speed);
 static void rain_everywhere(Shower *shower);
 static int32_t cells_in(const Grid *grid, CellRect rect);
-static int32_t brightest_of(const Grid *grid);
 
 FIXTURE(Shower, shower_setup, shower_teardown)
 
@@ -61,7 +60,6 @@ TEST_F(Shower, side_view_shows_the_slant_of_a_drop) {
 TEST_F(Shower, large_drop_leaves_a_crown_a_small_one_a_spot_and_water_a_ring) {
     Rain *rain = &fixture->sim.rain;
     const ViewFrame frame = frame_of(fixture, VIEW_TOPDOWN);
-    add_drop(rain, (Vec3){ 0, 0, 5 }, (Vec3){ 0, 0, -8 }); /* out of the picture: it rains */
     rain->step = 100;
     rain->landed = 1;
     rain->landings[0] = (RainLanding){
@@ -109,23 +107,25 @@ TEST_F(Shower, rain_fills_a_picture_that_is_wider_and_higher_than_its_box) {
     }
 }
 
-TEST_F(Shower, drop_comes_into_the_picture_little_by_little) {
-    const ViewFrame frame = frame_of(fixture, VIEW_TOPDOWN);
+/* a dim one would be a dark mark before a bright sky */
+TEST_F(Shower, drops_come_into_the_picture_each_at_its_own_height) {
+    enum { DROPS = 60 };
+    const ViewFrame frame = frame_of(fixture, VIEW_SIDE);
     Rain *rain = &fixture->sim.rain;
-    int32_t before = -1;
-    for (float under_lid_m = 0; under_lid_m < 2; under_lid_m += 0.5f) {
+    int32_t drawn[3] = { 0 };
+    for (int32_t i = 0; i < 3 * DROPS; i++) {
+        const float under_lid_m = 0.001f + 0.5f * RAIN_FADES_M * (float)(i % 3);
         rain->count = 0;
-        add_drop(rain, (Vec3){ LOOKED_AT_M.x, LOOKED_AT_M.y, RAIN_HIGH_M - under_lid_m },
-                 (Vec3){ 0, 0, -8 });
-        /* seen from above it is farther up the picture */
-        rain->y_m[0] -= (RAIN_HIGH_M - under_lid_m) * 0.7f;
+        rain->base_m = 1 + under_lid_m - RAIN_HIGH_M;
+        add_drop(rain, (Vec3){ LOOKED_AT_M.x, LOOKED_AT_M.y, 1 }, (Vec3){ 0, 0, -8 });
+        rain->diameter_mm[0] = 1 + 0.07f * (float)(i / 3);
         grid_clear(&fixture->out.fine);
-        rain_draw_topdown(rain, &frame, &fixture->out);
-        const int32_t brightest = brightest_of(&fixture->out.fine);
-        CHECK(under_lid_m > 0 ? brightest > before || brightest > 200 : brightest == 0);
-        before = brightest;
+        rain_draw_side(rain, &frame, &fixture->out);
+        drawn[i % 3] += drawn_cells(&fixture->out.fine) > 0;
     }
-    CHECK(before > 200);
+    CHECK(drawn[0] <= 1);
+    CHECK_REL(drawn[1], DROPS / 2, 0.4);
+    CHECK_INT(drawn[2], DROPS);
 }
 
 TEST_F(Shower, both_flat_pictures_have_the_rain_in_them) {
@@ -157,6 +157,9 @@ static bool shower_setup(Shower *fixture) {
         !view_out_init(&fixture->out, COLS, ROWS)) {
         return false;
     }
+    /* the box of the drops lies round her */
+    fixture->sim.rain.first_ix = (int32_t)(LOOKED_AT_M.x / RAIN_CELL_M) - RAIN_CELLS / 2;
+    fixture->sim.rain.first_iy = (int32_t)(LOOKED_AT_M.y / RAIN_CELL_M) - RAIN_CELLS / 2;
     grid_clear(&fixture->out.fine);
     return true;
 }
@@ -219,13 +222,4 @@ static int32_t cells_in(const Grid *grid, CellRect rect) {
         }
     }
     return count;
-}
-
-static int32_t brightest_of(const Grid *grid) {
-    int32_t most = 0;
-    for (int32_t i = 0; i < grid->cols * grid->rows; i++) {
-        const Cell *cell = &grid->cells[i];
-        most = cell->glyph != GLYPH_NONE && cell->b > most ? cell->b : most;
-    }
-    return most;
 }
