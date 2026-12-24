@@ -63,10 +63,8 @@ static void fence_in(Sim *sim, Vec3 at) {
         colliders_add(&sim->colliders, &fence, &SURFACE_HARD_SOIL);
     }
     const Vec4 gate = LANE_GATE_POSTS;
-    const Vec4 round[] = { { gate.x, gate.y, 0.12f, 2.0f },
-                           { gate.z, gate.w, 0.12f, 2.0f },
-                           { LANE_BASIN_M.x, LANE_BASIN_M.y, 0.40f, 0.52f } };
-    for (int32_t i = 0; i < 3; i++) {
+    const Vec4 round[] = { { gate.x, gate.y, 0.12f, 2.0f }, { gate.z, gate.w, 0.12f, 2.0f } };
+    for (int32_t i = 0; i < 2; i++) {
         const Shape post = shape_post((Vec3){ at.x + round[i].x, at.y + round[i].y, at.z },
                                       round[i].z, round[i].w);
         colliders_add(&sim->colliders, &post, &SURFACE_HARD_SOIL);
@@ -108,7 +106,7 @@ static float bare_at(Vec2 at_m) {
     float bare = 0.25f - vec2_len((Vec2){ at_m.x - x, at_m.y - y });
     for (int32_t i = 0; i < LANE_FLAGS; i++) {
         const Vec2 away = { at_m.x - LANE_STONES[i].x, at_m.y - LANE_STONES[i].y };
-        bare = fmaxf(bare, 0.72f - vec2_len(away));
+        bare = fmaxf(bare, 0.86f - vec2_len(away));
     }
     return bare;
 }

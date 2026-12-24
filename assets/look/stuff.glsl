@@ -2,7 +2,7 @@
 const int SKIN = 0, SHIRT = 1, SLEEVE = 2, LEGGINGS = 3, SHOE = 4, HAIR = 5, TAIL = 6, SASH = 7;
 const int SHEATH = 8, HILT = 9, COLLAR = 10, HAKAMA = 11, GUARD = 12, BLADE = 13; // 14 was her bare face
 const int WOOD = 15, STONE = 16, MASK = 28, THROAT = 29, HOOD = 30, UNDER = 31; // from 15 to 27 it is a thing
-const int SHOJI = 40, LANTERN = 41, FLAME = 42; // from 40 on: SET_ of look_set.h
+const int SHOJI = 40, LANTERN = 41, FLAME = 42, SET_WOOD = 43, SET_TILE = 46, SET_TATAMI = 47, SET_STONE = 49, SET_LEAF = 52; // from 40 on: SET_ of look_set.h
 bool is_thing(int stuff) { return stuff >= WOOD && stuff < MASK || stuff >= SHOJI; }
 const vec3 STUFF[17] = vec3[](
     vec3(240, 188, 156), vec3(222, 214, 199), vec3(222, 214, 199), vec3(32, 36, 86),

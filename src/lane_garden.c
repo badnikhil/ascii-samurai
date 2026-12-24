@@ -18,7 +18,7 @@
 #define EYE_YAW_RAD (PI_F / 3)
 #define EYE_DOWN_RAD 0.84f
 
-typedef struct { /* a stone, a rock, a clipped shrub, the water in a bowl */
+typedef struct { /* a clipped shrub */
     Vec3 foot;
     Vec2 half_m;
     float up_m, flat; /* its height; the more, the flatter its top and the steeper its side */
@@ -35,68 +35,185 @@ const Vec4 LANE_FENCE_LINES[LANE_FENCES] = {
 };
 const Vec4 LANE_GATE_POSTS = { -8.7f, -0.20f, -8.7f, -1.60f };
 const Vec4 LANE_ROCKS_M[LANE_ROCKS] = {
-    { 4.35f, -1.35f, 0.62f, 0.58f },  { 3.60f, -0.65f, 0.36f, 0.30f },
-    { -2.35f, -3.00f, 0.44f, 0.40f }, { -1.60f, -3.75f, 0.28f, 0.20f },
-    { 2.70f, -4.15f, 0.55f, 0.42f },  { 3.55f, -3.75f, 0.30f, 0.22f },
-    { -2.75f, -2.35f, 0.24f, 0.18f },
+    { 4.45f, -1.10f, 0.80f, 0.95f },
+    { 3.30f, -0.45f, 0.48f, 0.50f },
+    { -2.75f, -3.00f, 0.66f, 0.70f },
 };
 const Vec4 LANE_SHRUBS_M[LANE_SHRUBS] = {
     { 5.9f, 3.9f, 0.70f, 0.85f },   { 4.9f, 4.2f, 0.50f, 0.60f },   { -7.7f, 1.3f, 0.60f, 0.72f },
     { -7.6f, -3.2f, 0.65f, 0.75f }, { 5.35f, -2.2f, 0.52f, 0.55f },
 };
-const Vec3 LANE_BASIN_M = { 2.75f, 3.25f, 0 };
 
-static const SetWeave GREY = { "%8&%0", SET_STONE, { 0.066f, 0.090f }, 1.2f, 0.20f };
+static const SetWeave GREY = { "%8&%0", SET_STONE, { 0.066f, 0.080f }, 1.2f, 0.20f };
 static const SetWeave CANES = { "|||I", SET_BAMBOO, { 0.080f, 0.120f }, 2.0f, 0.20f };
 static const SetWeave RAIL = { "==-=", SET_BAMBOO, { 0.080f, 0.090f }, 1.7f, 0.15f };
 static const SetWeave TIMBER = { "|lH|", SET_WOOD, { 0.070f, 0.115f }, 1.9f, 0.15f };
 static const SetWeave CROSSBAR = { "=", SET_WOOD, { 0.070f, 0.100f }, 1.2f, 0.15f };
 
+static void add_flat_stone(LookSet *set, Vec3 foot, Vec3 size, int32_t seed);
+static void add_boulder(LookSet *set, Vec4 at_size, int32_t seed);
+static void add_shore(LookSet *set);
 static void add_mound(LookSet *set, const Mound *mound, const SetWeave *weave);
 static void add_sign_of_mound(LookSet *set, const Mound *mound, const SetWeave *weave, Vec3 at,
                               Vec3 normal, uint32_t seed);
 static void add_stone_lantern(LookSet *set);
 static void add_fence(LookSet *set, Vec4 line);
 static void add_gate(LookSet *set);
-static void add_basin(LookSet *set);
 static void add_irises(LookSet *set, Vec2 middle, uint32_t seed);
 
 void lane_garden_build(LookSet *set) {
-    static const SetWeave LEAVES = { "&%8@&", SET_LEAF, { 0.075f, 0.095f }, 1.5f, 0.35f };
-    static const SetWeave WORN = { "%8&0%", SET_STONE, { 0.068f, 0.092f }, 1.0f, 0.25f };
-    for (int32_t i = 0; i < LANE_FLAGS + LANE_ROCKS + LANE_SHRUBS; i++) {
-        const uint32_t seed = 900 + (uint32_t)i;
-        Mound mound = { .rough = 0.07f, .turned = TAU_F * hash_unit(1, 1, seed), .seed = seed };
-        const SetWeave *weave = &WORN;
-        if (i < LANE_FLAGS) {
-            const Vec4 stone = LANE_STONES[i];
-            mound.foot = (Vec3){ stone.x, stone.y, 0 };
-            mound.half_m = (Vec2){ stone.z, stone.w };
-            mound.up_m = 0.09f;
-            mound.flat = 6;
-        } else {
-            const bool is_rock = i < LANE_FLAGS + LANE_ROCKS;
-            const Vec4 lump =
-                is_rock ? LANE_ROCKS_M[i - LANE_FLAGS] : LANE_SHRUBS_M[i - LANE_FLAGS - LANE_ROCKS];
-            weave = is_rock ? &GREY : &LEAVES;
-            mound.foot = (Vec3){ lump.x, lump.y, 0 };
-            mound.half_m = (Vec2){ lump.z, 0.8f * lump.z };
-            mound.up_m = lump.w;
-            mound.flat = is_rock ? 2.6f : 2.2f;
-            mound.rough = is_rock ? 0.12f : 0.05f;
-            mound.on_top = is_rock ? SET_MOSS : SET_BLOSSOM;
-            mound.top_share = i % 2 == 1 ? 0 : is_rock ? 0.55f : 0.22f;
-        }
-        add_mound(set, &mound, weave);
+    static const SetWeave LEAVES = { "&%8@&", SET_LEAF, { 0.072f, 0.084f }, 1.9f, 0.35f };
+    for (int32_t i = 0; i < LANE_FLAGS; i++) {
+        const Vec4 at = LANE_STONES[i];
+        add_flat_stone(set, (Vec3){ at.x, at.y, 0 }, (Vec3){ at.z, at.w, 0.11f }, 900 + i);
+    }
+    for (int32_t i = 0; i < LANE_ROCKS; i++) {
+        add_boulder(set, LANE_ROCKS_M[i], 940 + i);
+    }
+    add_shore(set);
+    for (int32_t i = 0; i < LANE_SHRUBS; i++) {
+        const Vec4 lump = LANE_SHRUBS_M[i];
+        const Mound shrub = { .foot = { lump.x, lump.y, 0 },
+                              .half_m = { lump.z, 0.8f * lump.z },
+                              .up_m = lump.w,
+                              .flat = 2.2f,
+                              .rough = 0.05f,
+                              .turned = (float)i,
+                              .on_top = SET_BLOSSOM,
+                              .top_share = i % 2 == 0 ? 0.22f : 0,
+                              .seed = 960 + (uint32_t)i };
+        add_mound(set, &shrub, &LEAVES);
     }
     for (int32_t i = 0; i < LANE_FENCES; i++) {
         add_fence(set, LANE_FENCE_LINES[i]);
     }
     add_stone_lantern(set);
     add_gate(set);
-    add_basin(set);
     add_irises(set, (Vec2){ -2.45f, -1.35f }, 41);
     add_irises(set, (Vec2){ 3.55f, -2.95f }, 42);
+}
+
+/* A stone is a closed grey body, light above and dark at its side (mesh.glsl), and its signs follow
+ * it: a line of them along the rim of its upper face, a few scars thrown inside. Signs in rows made
+ * a grid of it that nobody took for a stone. */
+static float stone_reach(float turn, int32_t seed) {
+    const float turned = TAU_F * hash_unit(1, 1, (uint32_t)seed);
+    return 1 + 0.07f * sinf(2 * turn + turned) + 0.05f * sinf(3 * turn + 2 * turned) +
+           0.025f * sinf(5 * turn + 3 * turned);
+}
+
+static void add_flat_stone(LookSet *set, Vec3 foot, Vec3 size, int32_t seed) {
+    static const float OUT[] = { 0.001f, 0.93f, 1.0f, 1.03f }, UP[] = { 1.0f, 1.0f, 0.86f, -0.2f };
+    static const char SKIN[] = "%o&:8c%s";
+    Vec3 points[4 * ROUND];
+    for (int32_t i = 0; i < 4 * ROUND; i++) {
+        const float turn = TAU_F * (float)(i % ROUND) / ROUND;
+        const float reach = OUT[i / ROUND] * stone_reach(turn, seed);
+        points[i] = vec3_add(foot, (Vec3){ size.x * reach * cosf(turn), size.y * reach * sinf(turn),
+                                           size.z * UP[i / ROUND] });
+    }
+    mesh_add_net(&set->mesh, &(MeshNet){ points, ROUND, 4, true, SET_STONE, MESH_KEPT });
+    const int32_t rim = (int32_t)(PI_F * (size.x + size.y) / 0.070f);
+    for (int32_t i = 0; i < rim; i++) {
+        const float turn = TAU_F * (float)i / (float)rim, out = 0.90f * stone_reach(turn, seed);
+        const SetFace face = { vec3_add(foot, (Vec3){ size.x * out * cosf(turn),
+                                                      size.y * out * sinf(turn), size.z + 0.002f }),
+                               { -sinf(turn), cosf(turn), 0 },
+                               { cosf(turn), sinf(turn), 0 } };
+        set_sign(set, &face, &(SetSign){ { 0, 0 }, { 0.075f, 0.110f }, SET_STONE, '=', 1.7f });
+    }
+    /* worn signs, each a little out of its row and turned its own way: a skin and no grid */
+    const float wide = 0.068f, deep = 0.092f;
+    const int32_t cols = (int32_t)(size.x / wide) + 1, rows = (int32_t)(size.y / deep) + 1;
+    for (int32_t iy = -rows; iy <= rows; iy++) {
+        for (int32_t ix = -cols; ix <= cols; ix++) {
+            const uint32_t by = hash2_u32(ix, iy, (uint32_t)seed);
+            const Vec2 off = { wide * ((float)ix + 0.5f * (float)(iy & 1) +
+                                       0.5f * (hash_unit(0, 1, by) - 0.5f)),
+                               deep * ((float)iy + 0.7f * (hash_unit(0, 2, by) - 0.5f)) };
+            const Vec2 share = { off.x / size.x, off.y / size.y };
+            if (vec2_len(share) > 0.80f * stone_reach(atan2f(share.y, share.x), seed)) {
+                continue;
+            }
+            const float turn = -0.52f + 1.1f * (hash_unit(0, 3, by) - 0.5f);
+            const SetFace face = { vec3_add(foot, (Vec3){ off.x, off.y, size.z + 0.002f }),
+                                   { cosf(turn), sinf(turn), 0 },
+                                   { sinf(turn), -cosf(turn), 0 } };
+            set_sign(set, &face,
+                     &(SetSign){ { 0, 0 },
+                                 { 0.072f, 0.105f },
+                                 SET_STONE,
+                                 SKIN[by % (sizeof SKIN - 1)],
+                                 0.55f + 0.45f * hash_unit(0, 4, by) });
+        }
+    }
+}
+
+/* broken, not turned: few corners, each pushed in or out, so that the light falls on faces */
+static void add_boulder(LookSet *set, Vec4 at_size, int32_t seed) {
+    enum { COLS = 8, RINGS = 5, TRIES = 3 };
+    static const float DOWN[RINGS] = { 0.001f, 0.42f, 0.85f, 1.25f, 1.62f };
+    static const char MOSS[] = "%&*\"", SCARS[] = "%/&\\8o";
+    Vec3 points[RINGS * COLS];
+    for (int32_t i = 0; i < RINGS * COLS; i++) {
+        const int32_t row = i / COLS;
+        const float turn =
+            TAU_F * ((float)(i % COLS) + 0.45f * hash_unit(i, 0, (uint32_t)seed)) / COLS;
+        const float push = row == 0 ? 1 : 0.82f + 0.30f * hash_unit(i, 1, (uint32_t)seed);
+        const float wide = at_size.z * powf(sinf(DOWN[row]), 0.75f) * push;
+        points[i] =
+            (Vec3){ at_size.x + wide * cosf(turn), at_size.y + 0.8f * wide * sinf(turn),
+                    at_size.w * (cosf(DOWN[row]) + (row == 0 ? 0 : 0.10f * (push - 0.97f))) };
+    }
+    const MeshNet net = { points, COLS, RINGS, true, SET_STONE, MESH_KEPT };
+    mesh_add_net(&set->mesh, &net);
+    const int32_t count = (int32_t)(at_size.z * at_size.w * 900);
+    for (int32_t i = 0; i < count; i++) {
+        const float u = hash_unit(i, 5, (uint32_t)seed), v = sqrtf(hash_unit(i, 6, (uint32_t)seed));
+        const float bit = 0.02f, any = hash_unit(i, 7, (uint32_t)seed);
+        const Vec3 at = mesh_net_at(&net, u, v);
+        const Vec3 across =
+            vec3_norm(vec3_sub(mesh_net_at(&net, u + bit, v), mesh_net_at(&net, u - bit, v)));
+        Vec3 down = vec3_sub(mesh_net_at(&net, u, v + bit), mesh_net_at(&net, u, v - bit));
+        const Vec3 normal = vec3_norm(vec3_cross(down, across));
+        down = vec3_cross(across, normal);
+        const SetFace face = { vec3_add(at, vec3_scale(normal, 0.01f)), across, down };
+        /* moss lies on the side of the north, where the sun does not dry it */
+        const bool is_moss =
+            normal.z > 0.55f && sinf(4 * at.x + (float)seed) + 2 * (at.y - at_size.y) > 0.1f;
+        const int32_t nth = (int32_t)(any * 9973);
+        set_sign(set, &face,
+                 &(SetSign){ { 0, 0 },
+                             { 0.075f, 0.100f },
+                             is_moss ? SET_MOSS : SET_STONE,
+                             is_moss ? MOSS[nth % 4] : SCARS[nth % 6],
+                             is_moss ? 1.3f : 0.25f + 1.05f * normal.z * normal.z });
+    }
+}
+
+/* A row of field stones round the water, no two alike, open where the boulders and irises stand. */
+static void add_shore(LookSet *set) {
+    float turn = 0.2f;
+    for (int32_t i = 0; turn < TAU_F + 0.1f; i++) {
+        const Vec4 pond = set->pond;
+        const float half = 0.13f + 0.30f * powf(hash_unit(i, 0, 77), 1.6f);
+        /* the water's edge, as pond_at in common.glsl has it */
+        const float out = 1.03f - 0.07f * sinf(3 * turn + 1) - 0.04f * sinf(5 * turn);
+        const Vec3 foot = { pond.x + pond.z * out * cosf(turn), pond.y + pond.w * out * sinf(turn),
+                            -0.02f };
+        bool is_free = i % 7 < 5; /* the grass comes down to the water between the groups */
+        for (int32_t rock = 0; rock < LANE_ROCKS; rock++) {
+            const Vec2 off = { foot.x - LANE_ROCKS_M[rock].x, foot.y - LANE_ROCKS_M[rock].y };
+            is_free = is_free && vec2_len(off) > 0.8f * LANE_ROCKS_M[rock].z + 0.5f * half;
+        }
+        if (is_free) {
+            add_flat_stone(set, foot,
+                           (Vec3){ half, (0.60f + 0.35f * hash_unit(i, 2, 77)) * half,
+                                   0.06f + 0.08f * hash_unit(i, 1, 77) },
+                           1000 + i);
+        }
+        turn += 2.05f * half / hypotf(pond.z * sinf(turn), pond.w * cosf(turn));
+    }
 }
 
 /* how high the mound is over its foot at a share of its breadth, and how far it reaches that way */
@@ -140,8 +257,12 @@ static void add_mound(LookSet *set, const Mound *mound, const SetWeave *weave) {
     const int32_t rows = (int32_t)((reach_m + mound->up_m) / weave->cell_m.y) + 1;
     for (int32_t iy = -rows; iy <= rows; iy++) {
         for (int32_t ix = -cols; ix <= cols; ix++) {
-            Vec3 at = vec3_add(mound->foot, vec3_add(vec3_scale(right, (float)ix * weave->cell_m.x),
-                                                     vec3_scale(up, (float)iy * weave->cell_m.y)));
+            const uint32_t by = hash2_u32(ix, iy, mound->seed);
+            const float aside =
+                (float)ix + 0.5f * (float)(iy & 1) + 0.6f * (hash_unit(0, 1, by) - 0.5f);
+            const float high = (float)iy + 0.7f * (hash_unit(0, 2, by) - 0.5f);
+            Vec3 at = vec3_add(mound->foot, vec3_add(vec3_scale(right, aside * weave->cell_m.x),
+                                                     vec3_scale(up, high * weave->cell_m.y)));
             at = vec3_add(at, vec3_scale(to_eye, 0.5f * STEPS * step_m));
             int32_t step = 0;
             while (step < STEPS && mound_over(mound, at) < 0) {
@@ -156,8 +277,10 @@ static void add_mound(LookSet *set, const Mound *mound, const SetWeave *weave) {
             const Vec3 north = vec3_add(at, (Vec3){ 0, a_bit, 0 });
             const Vec3 normal = vec3_norm(
                 (Vec3){ here - mound_over(mound, east), here - mound_over(mound, north), a_bit });
-            add_sign_of_mound(set, mound, weave, at, normal, hash2_u32(ix, iy, mound->seed));
-            set->mesh.letters[set->mesh.letter_count - 1].grain = vec3_scale(up, -1);
+            add_sign_of_mound(set, mound, weave, at, normal, by);
+            MeshLetter *letter = &set->mesh.letters[set->mesh.letter_count - 1];
+            letter->grain = vec3_scale(up, -1);
+            letter->half_m.y *= 1.35f; /* the letter leaves its box half empty: rows close up */
         }
     }
 }
@@ -171,7 +294,8 @@ static void add_sign_of_mound(LookSet *set, const Mound *mound, const SetWeave *
                      weave->stuff,
                      weave->signs[seed % strlen(weave->signs)],
                      weave->tone * (1 + weave->uneven * (2 * hash_unit(1, 0, seed) - 1)) };
-    sign.tone *= 0.30f + 0.80f * normal.z * normal.z * high;
+    const float lit = fmaxf(vec3_dot(normal, vec3_norm((Vec3){ -0.75f, 0.1f, 1 })), 0);
+    sign.tone *= mound->up_m < 0.15f ? 0.75f : 0.16f + 1.25f * lit * lit * lit * sqrtf(high);
     if (high > 0.55f && hash_unit(2, 0, seed) < mound->top_share) {
         sign.stuff = mound->on_top;
         sign.tone *= mound->on_top == SET_BLOSSOM ? 1.7f : 1.0f;
@@ -276,28 +400,6 @@ static void add_gate(LookSet *set) {
         const SetFace rail = set_face_south(x + 0.08f, north - 0.045f, 0.42f + 0.55f * (float)i);
         set_cover(set, &rail, (Vec2){ 0.92f, 0.06f }, &RAIL);
     }
-}
-
-/* tsukubai: a round stone that holds water, a cane that brings it, a ladle across */
-static void add_basin(LookSet *set) {
-    static const Vec2 BOWL[] = {
-        { 0.24f, 0.50f }, { 0.36f, 0.52f }, { 0.41f, 0.40f }, { 0.40f, 0.18f }, { 0.34f, 0.0f }
-    };
-    static const SetWeave RIPPLES = { "~-~", SET_WATER, { 0.075f, 0.080f }, 2.2f, 0.2f };
-    const Vec3 at = LANE_BASIN_M;
-    set_turned(set, at, BOWL, 5, 14, &GREY);
-    const Mound water = { .foot = vec3_add(at, (Vec3){ 0, 0, 0.44f }),
-                          .half_m = { 0.27f, 0.27f },
-                          .up_m = 0.03f,
-                          .flat = 8,
-                          .seed = 7 };
-    add_mound(set, &water, &RIPPLES);
-    set_box(set, vec3_add(at, (Vec3){ -0.04f, 0.50f, 0 }),
-            vec3_add(at, (Vec3){ 0.04f, 0.58f, 0.95f }), &CANES, &CANES);
-    set_box(set, vec3_add(at, (Vec3){ -0.03f, 0.08f, 0.78f }),
-            vec3_add(at, (Vec3){ 0.03f, 0.60f, 0.84f }), &CANES, &CANES);
-    set_box(set, vec3_add(at, (Vec3){ -0.42f, -0.10f, 0.53f }),
-            vec3_add(at, (Vec3){ 0.30f, -0.05f, 0.57f }), &RAIL, &RAIL);
 }
 
 /* upright leaves in a clump at the water, a few violet flowers over them */

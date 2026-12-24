@@ -2,6 +2,7 @@
 
 #include <math.h>
 
+#include "hash.h"
 #include "lane_set.h"
 #include "set_build.h"
 
@@ -29,17 +30,17 @@
 #define TILE_M 0.165f
 
 #define KOSHI_M 0.32f /* the board at the foot of a paper door */
-#define PANES_ACROSS 3
-#define PANES_DOWN 6
-#define BAR_M 0.030f
-#define FRAME_M 0.050f
+#define PANES_ACROSS 2
+#define PANES_DOWN 5
+#define BAR_M 0.036f
+#define FRAME_M 0.075f
 
 #define OPEN_BAY 2 /* its right door stands open */
 #define WALL_BAY 0
 #define OPEN_WEST_M (WEST + OPEN_BAY * BAY_M + 0.42f)
 #define ROOM_DEEP_M 2.6f
 
-static const SetWeave BOARDS = { "=-=~=-==", SET_WOOD, { 0.075f, 0.125f }, 0.80f, 0.30f };
+static const SetWeave BOARDS = { "==#=H=#=", SET_WOOD, { 0.068f, 0.085f }, 1.0f, 0.12f };
 static const SetWeave BOARD_EDGE = { "====-", SET_WOOD, { 0.075f, 0.10f }, 1.25f, 0.15f };
 static const SetWeave OLD_BOARDS = { "||l|!:|i", SET_BEAM, { 0.080f, 0.125f }, 0.75f, 0.35f };
 static const SetWeave POSTS = { "|l|H|I", SET_BEAM, { 0.055f, 0.110f }, 1.5f, 0.15f };
@@ -51,7 +52,7 @@ static const SetWeave RIDGE_ROWS = { "=", SET_TILE, { 0.100f, 0.085f }, 1.3f, 0.
 static const SetWeave STONES = { "oO%8o0", SET_STONE, { 0.070f, 0.090f }, 0.9f, 0.25f };
 static const SetWeave LOG_ENDS = { "O@O0", SET_WOOD, { 0.135f, 0.135f }, 1.0f, 0.40f };
 static const SetWeave LOGS = { "=-==~", SET_BEAM, { 0.080f, 0.135f }, 1.1f, 0.30f };
-static const SetWeave MATS = { "=-==-=", SET_TATAMI, { 0.065f, 0.080f }, 0.9f, 0.12f };
+static const SetWeave MATS = { "=#==#=", SET_TATAMI, { 0.065f, 0.080f }, 0.9f, 0.12f };
 static const SetWeave MAT_EDGES = { "#", SET_INDIGO, { 0.050f, 0.050f }, 0.8f, 0.0f };
 
 static void add_frame(LookSet *set);
@@ -105,10 +106,15 @@ static void add_frame(LookSet *set) {
 /* boards along the house, black between them; before the open door a stone to step from, and on it
  * her sandals */
 static void add_veranda(LookSet *set) {
-    enum { BOARD_COUNT = 6 };
+    enum { BOARD_COUNT = 5 };
     const float front = SOUTH - LANE_DECK_M, wide = LANE_DECK_M / BOARD_COUNT;
-    const SetFace floor = set_face_up(WEST, SOUTH, FLOOR_M);
-    set_cover(set, &floor, (Vec2){ EAST - WEST, BOARD_COUNT * wide }, &BOARDS);
+    for (int32_t i = 0; i < BOARD_COUNT; i++) { /* long ones, each of its own shade */
+        SetWeave board = BOARDS;
+        board.tone *= 0.80f + 0.40f * hash_unit(i, 0, 5);
+        const SetFace floor = set_face_up(WEST, SOUTH - wide * (float)i, FLOOR_M);
+        set_body(set, &floor, (Vec2){ EAST - WEST, wide }, SET_WOOD);
+        set_signs(set, &floor, (Vec2){ EAST - WEST, wide - 0.022f }, &board);
+    }
     const SetFace edge = set_face_south(WEST, front, FLOOR_M);
     set_cover(set, &edge, (Vec2){ EAST - WEST, 0.11f }, &BOARD_EDGE);
     const SetFace under = set_face_south(WEST, front + 0.12f, FLOOR_M - 0.11f);
@@ -117,12 +123,16 @@ static void add_veranda(LookSet *set) {
     set_cover(set, &end, (Vec2){ LANE_DECK_M, 0.11f }, &BOARD_EDGE);
 
     const float west = OPEN_WEST_M + 0.05f, top = 0.22f;
-    set_box(set, (Vec3){ west, front - 0.46f, 0 }, (Vec3){ west + 1.05f, front - 0.04f, top },
-            &STONES, &STONES);
+    static const SetWeave BARE = { " .  ' ,  -  ", SET_STONE, { 0.075f, 0.105f }, 1.3f, 0.2f };
+    static const SetWeave RIM = { "=", SET_STONE, { 0.075f, 0.085f }, 1.9f, 0.1f };
+    set_box(set, (Vec3){ west, front - 0.56f, 0 }, (Vec3){ west + 1.35f, front - 0.04f, top },
+            &BARE, &BARE);
+    const SetFace lip = set_face_up(west, front - 0.475f, top + 0.01f);
+    set_signs(set, &lip, (Vec2){ 1.35f, 0.085f }, &RIM); /* the edge one steps on */
     const SetFace slab = set_face_up(west, front - 0.04f, top + 0.02f);
     for (int32_t i = 0; i < 2; i++) {
         const float x = 0.42f + 0.17f * (float)i;
-        set_sign(set, &slab, &(SetSign){ { x, 0.21f }, { 0.13f, 0.30f }, SET_STRAW, '0', 2.0f });
+        set_sign(set, &slab, &(SetSign){ { x, 0.21f }, { 0.13f, 0.30f }, SET_STRAW, '0', 1.3f });
         set_sign(set, &slab, &(SetSign){ { x, 0.17f }, { 0.10f, 0.15f }, SET_RED, 'v', 2.0f });
     }
 }
@@ -139,7 +149,7 @@ static void add_doors(LookSet *set) {
         }
         add_shoji(set, west, SOUTH + 0.02f);
         add_shoji(set, west + 0.5f * BAY_M, SOUTH + 0.05f);
-        set_lamp(set, (Vec3){ west + 0.5f * BAY_M, SOUTH - 0.75f, 1.0f }, 0.40f);
+        set_lamp(set, (Vec3){ west + 0.5f * BAY_M, SOUTH - 0.65f, 0.95f }, 0.70f);
     }
 }
 
@@ -152,7 +162,7 @@ static void add_shoji(LookSet *set, float west, float y) {
     const Vec2 pane = { (wide - 2 * FRAME_M) / PANES_ACROSS,
                         (high - KOSHI_M - 2 * FRAME_M) / PANES_DOWN };
     const Vec2 clear = { pane.x - BAR_M, pane.y - BAR_M };
-    enum { ACROSS = 3, DOWN = 2 };
+    enum { ACROSS = 5, DOWN = 3 };
     const Vec2 cell = { clear.x / ACROSS, clear.y / DOWN };
     set_body(set, &door, (Vec2){ wide, high }, SET_BEAM);
     for (int32_t row = 0; row < PANES_DOWN; row++) {
@@ -189,7 +199,7 @@ static void add_shoji(LookSet *set, float west, float y) {
         for (int32_t side = 0; side < 2; side++) {
             const float x = side == 0 ? 0.5f * FRAME_M : wide - 0.5f * FRAME_M;
             set_sign(set, &bars,
-                     &(SetSign){ { x, down }, { 0.050f, high / 14 }, SET_BEAM, '|', 1.6f });
+                     &(SetSign){ { x, down }, { 0.075f, high / 14 }, SET_WOOD, 'H', 1.3f });
         }
     }
     const SetFace board = set_face_south(west + FRAME_M, y - 0.012f, FLOOR_M + KOSHI_M);
@@ -222,8 +232,7 @@ static float light_behind(Vec2 at_m) {
 }
 
 static char dense_sign(float tone, uint32_t nth) {
-    static const char DIM[] = "+x=+", HALF[] = "%HZN", BRIGHT[] = "#@&8";
-    return (tone < 0.35f ? DIM : tone < 0.75f ? HALF : BRIGHT)[nth & 3u];
+    return (tone < 0.55f ? "%H8N" : "#@&8")[nth & 3u];
 }
 
 /* the bay at the west: boards, plaster, a window with bars */
@@ -313,8 +322,8 @@ static void add_room(LookSet *set) {
     set_box(set, vec3_add(table, (Vec3){ -0.36f, -0.22f, 0.22f }),
             vec3_add(table, (Vec3){ 0.36f, 0.22f, 0.29f }), &BEAMS, &board);
     const SetFace top = set_face_up(table.x - 0.36f, table.y + 0.22f, FLOOR_M + 0.31f);
-    set_sign(set, &top, &(SetSign){ { 0.24f, 0.24f }, { 0.12f, 0.16f }, SET_PLASTER, 'o', 2.4f });
-    set_sign(set, &top, &(SetSign){ { 0.48f, 0.18f }, { 0.16f, 0.20f }, SET_RED, 'O', 2.2f });
+    set_sign(set, &top, &(SetSign){ { 0.24f, 0.24f }, { 0.12f, 0.16f }, SET_PLASTER, 'o', 1.5f });
+    set_sign(set, &top, &(SetSign){ { 0.48f, 0.18f }, { 0.16f, 0.20f }, SET_RED, 'O', 1.6f });
     const SetWeave cloth = { "%#%", SET_RED, { 0.07f, 0.09f }, 1.0f, 0.2f };
     set_box(set, (Vec3){ -2.62f, SOUTH + 0.84f, FLOOR_M },
             (Vec3){ -2.18f, SOUTH + 1.26f, FLOOR_M + 0.07f }, &cloth, &cloth);
@@ -331,7 +340,7 @@ static void add_oil_lamp(LookSet *set, Vec3 foot) {
             vec3_add(foot, (Vec3){ half + 0.02f, half + 0.02f, 0.22f }), &BEAMS, &BEAMS);
     set_box(set, vec3_add(foot, (Vec3){ -0.03f, -0.03f, 0 }),
             vec3_add(foot, (Vec3){ 0.03f, 0.03f, 0.16f }), &POSTS, &POSTS);
-    set_lamp(set, vec3_add(foot, (Vec3){ -0.35f, -0.30f, 0.65f }), 0.95f);
+    set_lamp(set, vec3_add(foot, (Vec3){ -0.35f, -0.30f, 0.65f }), 0.75f);
 }
 
 /* u: along the ridge as seen from outside; v: from the ridge down to the eaves */
@@ -360,7 +369,12 @@ static void add_roof(LookSet *set) {
                          &(MeshNet){ points, ROOF_COLS, ROOF_ROWS, false, SET_TILE, MESH_KEPT });
             break;
         }
+        const int32_t first = set->mesh.letter_count;
         set_net(set, points, ROOF_COLS, ROOF_ROWS, false, &TILES);
+        for (int32_t i = first; i < set->mesh.letter_count; i++) { /* dimmer towards the eaves */
+            const float high = (set->mesh.letters[i].pos.z - EAVE_M) / (RIDGE_M - EAVE_M);
+            set->mesh.letters[i].place.y *= lerpf(0.50f, 1.15f, clampf(high, 0, 1));
+        }
     }
     for (int32_t col = 0; col < ROOF_COLS; col++) {
         const float u = (float)col / (ROOF_COLS - 1);
@@ -407,7 +421,7 @@ static void add_lantern(LookSet *set, Vec3 at) {
                                   { 0.21f, -0.10f }, { 0.18f, -0.22f }, { 0.11f, -0.29f } };
     static const Vec2 LID[] = { { 0.01f, 0.36f }, { 0.12f, 0.355f }, { 0.12f, 0.28f } };
     static const Vec2 FOOT[] = { { 0.115f, -0.28f }, { 0.11f, -0.35f }, { 0.01f, -0.36f } };
-    static const SetWeave HOOPS = { "==-=", SET_LANTERN, { 0.055f, 0.074f }, 1.0f, 0.08f };
+    static const SetWeave HOOPS = { "#8@#", SET_LANTERN, { 0.056f, 0.082f }, 1.0f, 0.08f };
     static const SetWeave RINGS = { "=", SET_BEAM, { 0.060f, 0.070f }, 1.8f, 0.1f };
     static const SetWeave CORD = { "|", SET_STRAW, { 0.045f, 0.090f }, 1.6f, 0.1f };
     set_turned(set, at, PAPER, 6, 14, &HOOPS);

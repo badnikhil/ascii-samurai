@@ -75,13 +75,9 @@ void main() {
     vec2 patch_at = centre + origin.xy;
     float patch_ = 0.5 + 0.25 * sin(patch_at.x * 1.9 + 1.7 * sin(patch_at.y * 0.9)) + 0.25 * sin(patch_at.y * 2.3 + 1.3 * sin(patch_at.x * 1.1));
     float level = clamp(lit * (0.62 + 0.45 * patch_) + 0.30 * (unit(seed) - 0.5), 0.0, 0.999);
-    // Trodden soil and gravel: pebbles thrown at random, in drifts, black between them. The cell
-    // chooses the sign, the light only dims it.
-    const int PEBBLES[10] = int[](14, 12, 26, 14, 7, 79, 14, 12, 26, 7); // . , : . ' o . , : '
-    uint thrown = hash_u(seed ^ 5u);
-    float glyph = unit(thrown) < 0.30 + 0.45 * patch_ ? float(PEBBLES[int(thrown >> 8u) % 10]) : 0.0;
-    bool is_wild = counts.w == 0; // calm and dark, a dot here and there
-    if (is_wild) glyph = unit(hash_u(seed ^ 3u)) > 0.10 ? 0.0 : (seed & 3u) == 0u ? 7.0 : 14.0; // ' .
+    // calm and dark, a dot here and there
+    // the soil of the lane is as calm: what lies on it has to be seen, not the ground
+    float glyph = unit(hash_u(seed ^ 3u)) > 0.10 ? 0.0 : (seed & 3u) == 0u ? 7.0 : 14.0; // ' .
     vec2 in_letter = vec2(at.x, (1.0 - at.y - 0.14) / 0.72); // black between the rows
     float ink = ink_at(glyph, clamp(in_letter, 0.0, 1.0)) * step(abs(in_letter.y - 0.5), 0.5);
     ink *= 1.0 - step(0.35, grassy); // the grass stands on black

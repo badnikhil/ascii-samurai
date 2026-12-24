@@ -37,7 +37,15 @@ void main() {
         vec3 fill = vStuff == 21 || vStuff == 22 ? vec3(0.050, 0.011, 0.0012) : vStuff == 23 ? vec3(0.5, 0.16, 0.03) : vec3(0.0009, 0.0010, 0.0018);
         if (vStuff == 21 || vStuff == 22) fill = mix(paper_by_day(stage_of(vPos + vNormal * 0.02, normalize(vNormal))) * 0.42, fill, lamps_left());
         if (vStuff == 23) fill *= lamps_left();
-        if (vStuff == SHOJI || vStuff == LANTERN) fill = mix(vec3(0.075, 0.072, 0.062), vec3(0.060, 0.016, 0.003), lamps_left());
+        if (vStuff == SHOJI || vStuff == LANTERN) fill = mix(vec3(0.20, 0.18, 0.14), vec3(0.060, 0.016, 0.003), lamps_left());
+        if (vStuff == SET_WOOD) fill = mix(vec3(0.015, 0.010, 0.006), vec3(0.010, 0.0045, 0.0018), lamps_left());
+        if (vStuff == SET_STONE || vStuff == SET_LEAF) { // closed bodies: light above, dark at the side, face by face
+            vec3 flat_ = normalize(cross(dFdx(vPos), dFdy(vPos)));
+            if (dot(flat_, seen_from() - vPos) < 0.0) flat_ = -flat_;
+            vec3 paint = vStuff == SET_STONE ? vec3(0.42, 0.43, 0.48) : vec3(0.05, 0.13, 0.045);
+            float up = max(flat_.z, 0.0);
+            fill = paint * (stage_of(vPos + flat_ * 0.02, flat_) + vec3(0.05, 0.055, 0.07)) * mix(0.03, mix(0.10, 0.24, lamps_left()), up * up);
+        }
         outColour = vec4(max(fill * in_water(), vec3(0.0009, 0.0010, 0.0018)), 1.0); // no blacker than the water
         return;
     }
