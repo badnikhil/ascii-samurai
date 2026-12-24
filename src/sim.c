@@ -583,12 +583,7 @@ static void sink_stones(Sim *sim) {
         const BodyId id = stones->ids[i];
         const Vec2 mps = { sim->bodies.vel_x[id], sim->bodies.vel_y[id] };
         const bool is_moving = vec2_len(mps) > STILL_MPS || sim->bodies.vel_z[id] > STILL_MPS;
-        bool is_in = koi_covers(&sim->koi.pond, bodies_pos_at(&sim->bodies, id, 1));
-        for (int32_t hit = 0; hit < sim->bodies.impact_count; hit++) { /* and is above it again */
-            const GroundImpact *impact = &sim->bodies.impacts[hit];
-            is_in = is_in || (impact->body == id && koi_covers(&sim->koi.pond, impact->pos));
-        }
-        if (is_moving && is_in) {
+        if (is_moving && koi_covers(&sim->koi.pond, bodies_pos_at(&sim->bodies, id, 1))) {
             const Vec3 sinks = { 0, 0, fminf(sim->bodies.vel_z[id], 0) };
             (void)bodies_set_velocity(&sim->bodies, id, sinks);
         }

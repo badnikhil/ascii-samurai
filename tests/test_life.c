@@ -70,7 +70,7 @@ TEST_F(Lane, fireflies_come_out_on_a_june_evening_round_the_house_and_not_in_it)
     CHECK_INT(on_water, 0);
 }
 
-/* thrown in from all sides: it goes under once, with one ring, and stays there */
+/* tossed and hurled in from all sides: it goes under once, with one ring, and stays there */
 TEST_F(Lane, stone_in_the_pond_stays_in_the_pond) {
     Sim *sim = &fixture->scene.sim;
     const KoiPond *pond = &sim->koi.pond;
@@ -78,7 +78,8 @@ TEST_F(Lane, stone_in_the_pond_stays_in_the_pond) {
         const Vec2 way = vec2_rot((Vec2){ 1, 0 }, (float)i);
         const Vec3 hand = { pond->middle_m.x - way.x, pond->middle_m.y - way.y,
                             pond->surface_m + 1.5f };
-        REQUIRE(stones_add(&sim->stones, &sim->bodies, hand, (Vec3){ 2 * way.x, 2 * way.y, 1.5f }));
+        REQUIRE(stones_add(&sim->stones, &sim->bodies, hand,
+                           (Vec3){ 2 * way.x, 2 * way.y, i % 2 ? -8 : 1.5f }));
         const BodyId stone = sim->stones.ids[i];
         const uint32_t rung = sim->koi.rung;
         bool is_under = false, came_up = false;
