@@ -131,7 +131,7 @@ TEST_F(Meadow, looking_changes_nothing_in_the_world_and_twice_gives_the_same) {
 TEST_F(Meadow, she_fits_into_the_mesh_and_every_part_of_her_is_near_her) {
     collect(fixture, &fixture->look);
     const LookScene *look = &fixture->look;
-    CHECK(look->has_her && look->hero.letter_count > 1000);
+    CHECK(look->has_her && look->hero.vertex_count > 10000);
     CHECK_INT(look->hero.left_out, 0);
     CHECK_INT(look->things.left_out, 0);
     const Vec3 middle = vec3_add(vec3_sub(look->her, look->origin), (Vec3){ 0, 0, 0.9f });
@@ -139,12 +139,6 @@ TEST_F(Meadow, she_fits_into_the_mesh_and_every_part_of_her_is_near_her) {
         const MeshVertex *v = &look->hero.vertices[i];
         CHECK(isfinite(v->normal.x) && vec3_len(vec3_sub(v->pos, middle)) < 2.0f);
     }
-}
-
-TEST_F(Meadow, closest_camera_still_has_room_for_all_her_letters) {
-    fixture->scene.orbit.distance_m = fixture->scene.orbit.prev_distance_m = 7;
-    collect(fixture, &fixture->look);
-    CHECK_INT(fixture->look.hero.left_out, 0);
 }
 
 /* a tile left out of the picture is a hole in the meadow */

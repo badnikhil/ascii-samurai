@@ -48,7 +48,6 @@ static const float STRAND[STRANDS][4] = {
     { 235, 0.026f, 0.84f, 0.0110f }, { 305, 0.038f, 0.93f, 0.0105f },
 };
 /* clang-format on */
-#define PLEAT_STEEP 0.13f /* the share of a pleat that is its short side */
 #define PLEAT_WAIST_M 0.0015f
 #define PLEAT_HEM_M 0.030f
 #define PLEAT_SOFT_M 0.010f /* loose folds at her sides, at the hem */
@@ -56,7 +55,9 @@ static const float STRAND[STRANDS][4] = {
 
 #define ARM_POINTS 6
 #define SLEEVE_IN_HER_M 0.030f /* its radius where it begins, in her trunk; then by her */
-#define SLEEVE_BY_SHOULDER_M 0.049f
+#define SLEEVE_BY_SHOULDER_M 0.046f
+#define SHOULDER_FALLS_M \
+    0.014f /* the seam lies lower than the joint, or it stands up like a puff */
 #define SLEEVE_BY_WRIST_M 0.045f
 #define LINING_IN_M 0.008f
 #define SLEEVE_BAG_M 0.014f     /* half the thickness of the bag at its lower edge */
@@ -76,8 +77,7 @@ static float turn_cos[SKIRT_COLS], turn_sin[SKIRT_COLS];
 static void cut_skirt(void);
 static float pleat_at(float turn_deg);
 static void set_lined_places(int32_t cols, int32_t rows, int32_t all_rows);
-static bool is_outside(Vec2 place);
-static void cut_pipe(int32_t cols, int32_t rows, uint8_t stuff, float letter);
+static void cut_pipe(int32_t cols, int32_t rows, uint8_t stuff);
 static void put_skirt(FormFitting *fit, const Drape *drape);
 static void skirt_surface(const Drape *drape, Vec3 *points);
 static Vec3 off_her_hips(const BodyAxes *axes, Vec3 pelvis, Vec3 at, int32_t col);
@@ -101,16 +101,16 @@ void hero_drape_cut(void) {
             const float radius_m = lerpf(0.049f, 0.090f, shape_smooth(0.3f, 0.7f, down));
             points[i] = (Vec3){ radius_m * cosf(turn), radius_m * sinf(turn), -0.60f * down };
         }
-        const FormCut cut = { SLEEVE_COLS, SLEEVE_ALL_ROWS, true, STUFF_SLEEVE, 1, is_outside };
+        const FormCut cut = { SLEEVE_COLS, SLEEVE_ALL_ROWS, true, STUFF_SLEEVE };
         form_cut(&cut, points);
         set_lined_places(SLEEVE_COLS, SLEEVE_ROWS, SLEEVE_ALL_ROWS);
     }
-    cut_pipe(TAIL_COLS, TAIL_ROWS, STUFF_TAIL, 0.8f);
+    cut_pipe(TAIL_COLS, TAIL_ROWS, STUFF_TAIL);
     for (int32_t i = 0; i < STRANDS; i++) {
-        cut_pipe(STRAND_COLS, STRAND_ROWS, STUFF_TAIL, 0.7f);
+        cut_pipe(STRAND_COLS, STRAND_ROWS, STUFF_TAIL);
     }
     for (int32_t i = 0; i < 2 * SIDE_COUNT; i++) {
-        cut_pipe(STRAP_COLS, STRAP_ROWS, STUFF_SASH, 0.65f);
+        cut_pipe(STRAP_COLS, STRAP_ROWS, STUFF_SASH);
     }
 }
 
@@ -126,7 +126,7 @@ void hero_drape_put(FormFitting *fit, const Drape *drape) {
 }
 
 /* the pattern of something long: letters are counted by it */
-static void cut_pipe(int32_t cols, int32_t rows, uint8_t stuff, float letter) {
+static void cut_pipe(int32_t cols, int32_t rows, uint8_t stuff) {
     const bool is_ribbon = stuff == STUFF_SASH;
     Vec3 points[TAIL_COLS * TAIL_ROWS];
     for (int32_t i = 0; i < cols * rows; i++) {
@@ -135,7 +135,7 @@ static void cut_pipe(int32_t cols, int32_t rows, uint8_t stuff, float letter) {
         const float radius_m = is_ribbon ? 0.014f : 0.022f * (1.1f - down);
         points[i] = (Vec3){ radius_m * cosf(turn), radius_m * sinf(turn), -0.45f * down };
     }
-    const FormCut cut = { cols, rows, true, stuff, letter, NULL };
+    const FormCut cut = { cols, rows, true, stuff };
     form_cut(&cut, points);
 }
 
@@ -158,7 +158,7 @@ static void cut_skirt(void) {
                 (Vec3){ wide_m * turn_cos[col], wide_m * turn_sin[col], -0.92f * down };
         }
     }
-    const FormCut cut = { SKIRT_COLS, SKIRT_ALL_ROWS, true, STUFF_HAKAMA, 1, is_outside };
+    const FormCut cut = { SKIRT_COLS, SKIRT_ALL_ROWS, true, STUFF_HAKAMA };
     form_cut(&cut, points);
     set_lined_places(SKIRT_COLS, SKIRT_ROWS, SKIRT_ALL_ROWS);
 }
@@ -171,10 +171,6 @@ static void set_lined_places(int32_t cols, int32_t rows, int32_t all_rows) {
                             (float)(i / (cols + 1)) / (float)(rows - 1) };
     }
     form_set_places(places);
-}
-
-static bool is_outside(Vec2 place) {
-    return place.y <= 1;
 }
 
 /* A knife pleat: a long slope out and a short one back. stuff.glsl darkens by the same rule. */
@@ -348,8 +344,9 @@ static void lay_arm(const Drape *drape, int32_t side, SleeveArm *arm) {
     /* from inside her trunk */
     const Vec3 in =
         vec3_add(vec3_scale(chest->left, -0.055f * side_sign(side)), vec3_scale(chest->up, 0.014f));
+    const Vec3 seam = vec3_sub(shoulder, vec3_scale(chest->up, SHOULDER_FALLS_M));
     const Vec3 way[ARM_POINTS] = {
-        vec3_add(shoulder, in),           shoulder,
+        vec3_add(shoulder, in),           seam,
         vec3_lerp(shoulder, elbow, 0.5f), elbow,
         vec3_lerp(elbow, wrist, 0.5f),    vec3_lerp(elbow, wrist, 0.98f)
     };
