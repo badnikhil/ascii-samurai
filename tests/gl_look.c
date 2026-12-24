@@ -51,9 +51,10 @@ typedef struct { /* what differs from the scene's own picture */
     bool no_pond, no_lamps;
     const float *wave_at_m;
     const LookClouds *clouds; /* else none: scenes are held clear */
-    bool no_lamp_shadows;
-    float later_s; /* so much later for the lamps alone */
-    float back;    /* so much of a step before its end */
+    bool no_lamp_shadows, no_her;
+    const Vec2 *only_lamp; /* the one nearest to this place of the lane, the others are out */
+    float later_s;         /* so much later for the lamps alone */
+    float back;            /* so much of a step before its end */
     const float *eyes_open;
 } Change;
 
@@ -83,6 +84,9 @@ static float grey_of_block(const uint8_t *px, int32_t left, int32_t top);
 static bool is_inside(PixelBox box, int32_t x, int32_t y);
 static double to_the_right(const uint8_t *from, const uint8_t *to, CellPos off);
 static double redness_of_change(PixelBox box);
+static double red_in(const uint8_t *px, PixelBox box);
+static PixelBox box_at(const Studio *studio, Vec2 lane, float up_m, int32_t half_px);
+static void place_her(Studio *studio, Vec2 lane);
 
 FIXTURE(Studio, meadow_setup, studio_teardown)
 typedef Studio Lane;
@@ -415,6 +419,157 @@ TEST_F(Lane, shadows_of_a_lantern_are_not_those_of_another_moment) {
     CHECK(pixels_apart(other, fresh) < 300); /* a lamp may sway a little before it is drawn anew */
 }
 
+static const Vec2 STONE_LANTERN = { 2.55f, 0.15f }; /* LANE_LANTERN_M */
+
+/* She stands beside the only lamp: the ground behind her, as seen from it, is darker than without
+ * her, and in the three other directions it is as it was. */
+TEST_F(Lane, her_shadow_lies_behind_her_as_the_lamp_sees_it) {
+    static const Vec2 WAYS[] = { { -0.8f, 0.6f }, { -0.8f, -0.6f } };
+    go_to_hour(fixture, 22);
+    for (size_t w = 0; w < ARRAY_LEN(WAYS); w++) {
+        place_her(fixture, vec2_add(STONE_LANTERN, vec2_scale(WAYS[w], 1.2f)));
+        REQUIRE(take(fixture, (Change){ .only_lamp = &STONE_LANTERN }, whole));
+        REQUIRE(take(fixture, (Change){ .only_lamp = &STONE_LANTERN, .no_her = true }, other));
+        Vec2 to = WAYS[w];
+        for (int32_t turn = 0; turn < 4; turn++) {
+            const Vec2 at = vec2_add(STONE_LANTERN, vec2_scale(to, 2.6f));
+            const PixelBox box = box_at(fixture, at, 0.05f, 7);
+            if (turn == 0) { /* 0.4 and 0.7 of it */
+                CHECK(red_in(whole, box) < 0.85 * red_in(other, box));
+            } else {
+                CHECK_NEAR(red_in(whole, box), red_in(other, box), 0.5);
+            }
+            to = (Vec2){ -to.y, to.x };
+        }
+    }
+}
+
+/* on the soil by the pond 38 and 3 of 255 on one card, 18 and 3 on the other; light that stayed the
+ * same all the way would be 1.8 and 3.6 times as bright near by, for it comes in ever flatter */
+TEST_F(Lane, light_of_a_lamp_falls_off_with_the_distance) {
+    static const Vec2 WAY = { -0.8f, -0.6f };
+    go_to_hour(fixture, 22);
+    REQUIRE(take(fixture, (Change){ .only_lamp = &STONE_LANTERN, .no_her = true }, whole));
+    REQUIRE(take(fixture, (Change){ .no_lamps = true, .no_her = true }, other));
+    double light[2];
+    for (int32_t i = 0; i < 2; i++) {
+        const Vec2 at = vec2_add(STONE_LANTERN, vec2_scale(WAY, i ? 4.0f : 1.6f));
+        const PixelBox box = box_at(fixture, at, 0.05f, 7);
+        light[i] = red_in(whole, box) - red_in(other, box);
+    }
+    CHECK(light[1] > 1);
+    CHECK(light[0] > 5 * light[1]);
+}
+
+TEST_F(Lane, grass_and_she_take_the_light_of_a_lamp) {
+    go_to_hour(fixture, 22);
+    place_her(fixture, (Vec2){ 2.2f, 1.4f });
+    double light[2];
+    for (int32_t bare = 0; bare < 2; bare++) {
+        const uint32_t off = bare ? LOOK_GRASS : 0;
+        REQUIRE(take(fixture, (Change){ .only_lamp = &STONE_LANTERN, .tricks_off = off }, whole));
+        REQUIRE(take(fixture, (Change){ .no_lamps = true, .tricks_off = off }, other));
+        const PixelBox box = box_at(fixture, (Vec2){ 3.8f, 1.4f }, 0.1f, 9);
+        light[bare] = red_in(whole, box) - red_in(other, box);
+    }
+    CHECK(light[0] > 1.1 * light[1]); /* more than the soil under it: 24 and 19 */
+    const Vec3 breast = vec3_add(fixture->look.her, (Vec3){ 0, 0, 1.1f });
+    const PixelBox on_her = box_round(fixture, breast, 8);
+    CHECK(red_in(whole, on_her) > red_in(other, on_her) + 15); /* 29 */
+}
+
+TEST_F(Lane, light_of_a_door_is_stopped_by_her_and_the_house) {
+    static const Vec2 DOOR = { 0.8f, 2.25f }; /* the eastern one */
+    go_to_hour(fixture, 22);
+    place_her(fixture, (Vec2){ 0.8f, 1.2f });
+    REQUIRE(take(fixture, (Change){ .only_lamp = &DOOR }, whole));
+    REQUIRE(take(fixture, (Change){ .only_lamp = &DOOR, .no_her = true }, other));
+    const PixelBox behind = box_at(fixture, (Vec2){ 0.8f, -0.1f }, 0.05f, 7);
+    const PixelBox beside = box_at(fixture, (Vec2){ -0.6f, -0.1f }, 0.05f, 7);
+    CHECK(red_in(whole, behind) < 0.75 * red_in(other, behind)); /* 0.5 */
+    CHECK_NEAR(red_in(whole, beside), red_in(other, beside), 0.5);
+    place_her(fixture, (Vec2){ 0, 9 });
+    turn_to_camera(fixture, 1.5f * PI_F, 0.9f, 24);
+    static const Vec2 DOORS[] = { { 0.8f, 2.25f }, { -4.0f, 2.25f } };
+    for (size_t d = 0; d < ARRAY_LEN(DOORS); d++) {
+        REQUIRE(take(fixture, (Change){ .only_lamp = &DOORS[d] }, whole));
+        REQUIRE(take(fixture, (Change){ .no_lamps = true }, other));
+        for (int32_t x = -4; x < 2; x++) {
+            const PixelBox box = box_at(fixture, (Vec2){ (float)x, 7.5f }, 0.05f, 10);
+            CHECK_NEAR(red_in(whole, box), red_in(other, box), 0.05);
+        }
+    }
+}
+
+TEST_F(Lane, lantern_swings_and_paper_goes_dark_with_its_house) {
+    wind_set_mean(&fixture->scene.sim.wind, (Vec2){ 14, 6 });
+    REQUIRE(take(fixture, (Change){ 0 }, whole)); /* by day no flame flickers */
+    REQUIRE(take(fixture, (Change){ .later_s = 0.5f }, other));
+    CHECK(changed_in(whole, other, (PixelBox){ 0, 0, FB_W, FB_H }) > 200); /* 625 */
+    const PixelBox paper = box_at(fixture, (Vec2){ 1.0f, 2.85f }, 1.5f, 6);
+    go_to_hour(fixture, 22);
+    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    go_to_hour(fixture, 3);
+    REQUIRE(take(fixture, (Change){ 0 }, other));
+    CHECK(red_in(other, paper) < 0.6 * red_in(whole, paper)); /* 58 of 157 */
+}
+
+/* she between the lamp and the eye: the air behind her does not shine through her */
+TEST_F(Lane, halo_stays_behind_what_stands_before_it) {
+    go_to_hour(fixture, 22);
+    const float yaw = 1.0f, pitch = 0.35f;
+    const Vec2 to_eye = { -cosf(yaw), -sinf(yaw) };
+    const Vec2 before = vec2_add(STONE_LANTERN, vec2_scale(to_eye, 1.1f));
+    place_her(fixture, before);
+    turn_to_camera(fixture, yaw, pitch, 9);
+    place_her(fixture, before);
+    fixture->scene.sim.atmosphere.dew_point_c = fixture->scene.sim.atmosphere.temp_c;
+    const uint32_t off = LOOK_AIR;
+    REQUIRE(take(fixture, (Change){ .only_lamp = &STONE_LANTERN }, whole));
+    REQUIRE(take(fixture, (Change){ .only_lamp = &STONE_LANTERN, .tricks_off = off }, other));
+    const Vec3 her = fixture->look.her;
+    const PixelBox on_her = box_round(fixture, vec3_add(her, (Vec3){ 0, 0, 0.65f }), 5);
+    PixelBox beside = box_round(fixture, vec3_add(her, (Vec3){ 0, 0, 1 }), 5);
+    beside.left += 90;
+    beside.right += 90;
+    const double hers = red_in(whole, on_her) - red_in(other, on_her);
+    const double air = red_in(whole, beside) - red_in(other, beside);
+    CHECK(air > 20);
+    CHECK(hers < 0.22 * air); /* 0.16; 0.29 and more if what hides the lamp has some before it */
+}
+
+/* from HER_SHADOW_M on a lamp throws none of hers; it must not stop there at once */
+TEST_F(Lane, her_shadow_grows_pale_before_it_ends) {
+    go_to_hour(fixture, 22);
+    double gone[2];
+    for (int32_t i = 0; i < 2; i++) {
+        const float far = i ? 4.6f : 3.8f;
+        place_her(fixture, vec2_add(STONE_LANTERN, (Vec2){ 0, -far }));
+        REQUIRE(take(fixture, (Change){ .only_lamp = &STONE_LANTERN }, whole));
+        REQUIRE(take(fixture, (Change){ .only_lamp = &STONE_LANTERN, .no_her = true }, other));
+        const Vec2 behind = vec2_add(STONE_LANTERN, (Vec2){ 0, -far - 1.3f });
+        const PixelBox box = box_at(fixture, behind, 0.05f, 7);
+        gone[i] = 1 - red_in(whole, box) / red_in(other, box);
+    }
+    CHECK(gone[0] > 0.4);                 /* 0.58 */
+    CHECK(gone[1] > 0 && gone[1] < 0.16); /* 0.08; 0.25 when it is as dark up to its end */
+}
+
+TEST_F(Lane, halo_of_the_lamp_in_the_room_ends_at_the_back_wall) {
+    static const Vec2 ROOM = { -1.72f, 3.92f };
+    go_to_hour(fixture, 22);
+    place_her(fixture, (Vec2){ 0, 9 });
+    turn_to_camera(fixture, 1.5f * PI_F, 0.78f, 18);
+    fixture->scene.sim.atmosphere.dew_point_c = fixture->scene.sim.atmosphere.temp_c;
+    REQUIRE(take(fixture, (Change){ .only_lamp = &ROOM }, whole));
+    REQUIRE(take(fixture, (Change){ .only_lamp = &ROOM, .tricks_off = LOOK_AIR }, other));
+    int64_t more = 0;
+    for (int32_t i = 0; i < FB_W * FB_H * 3; i++) {
+        more += whole[i] - other[i];
+    }
+    CHECK(more < 10000); /* 1072; 101284 through the wall */
+}
+
 TEST_F(Lane, damp_air_shines_round_a_lantern) {
     go_to_hour(fixture, 22);
     Atmosphere *air = &fixture->scene.sim.atmosphere;
@@ -527,9 +682,20 @@ static void change_lamps(Studio *studio, const Change *change) {
                                     .her = look->her };
         look_lamps_collect(&look->lamps, &look->set, &moment);
     }
+    look->has_her &= !change->no_her;
+    int32_t only = -1;
+    float least_m = INFINITY;
+    for (int32_t i = 0; change->only_lamp && i < look->set.lamp_count; i++) {
+        const Vec2 way = { look->set.lamps[i].x - change->only_lamp->x,
+                           look->set.lamps[i].y - change->only_lamp->y };
+        if (vec2_len(way) < least_m) {
+            least_m = vec2_len(way);
+            only = i;
+        }
+    }
     for (int32_t i = 0; i < LAMPS_SHINING; i++) {
         LampLight *light = &look->lamps.lights[i];
-        light->now *= !change->no_lamps;
+        light->now *= !change->no_lamps && (only < 0 || light->lamp == only);
         light->shadow *= !change->no_lamp_shadows;
     }
 }
@@ -687,4 +853,25 @@ static double redness_of_change(PixelBox box) {
         }
     }
     return red / blue;
+}
+
+static double red_in(const uint8_t *px, PixelBox box) {
+    double sum = 0;
+    for (int32_t y = box.top; y < box.bottom; y++) {
+        for (int32_t x = box.left; x < box.right; x++) {
+            sum += px[(y * FB_W + x) * 3];
+        }
+    }
+    return sum / size_of(box);
+}
+
+static PixelBox box_at(const Studio *studio, Vec2 lane, float up_m, int32_t half_px) {
+    const Vec3 at = studio->look.set.at;
+    return box_round(studio, (Vec3){ at.x + lane.x, at.y + lane.y, at.z + up_m }, half_px);
+}
+
+/* the camera stays where it is */
+static void place_her(Studio *studio, Vec2 lane) {
+    const Vec2 at = LANE_AT_M;
+    sim_place_hero(&studio->scene.sim, vec2_add(at, lane));
 }
