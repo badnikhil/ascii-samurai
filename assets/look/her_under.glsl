@@ -46,6 +46,7 @@ float tone_of(float facing) {
     return 0.09 + 0.36 * smoothstep(-0.25, 0.10, facing) + 0.55 * smoothstep(0.18, 0.52, facing);
 }
 void main() {
+    if (is_under_water(vPos)) discard;
     float high_m = fold_m();
     vec3 to_eye = normalize(eye.xyz - vPos), geometry = normalize(vNormal);
     bool inside = dot(geometry, to_eye) < 0.0;

@@ -9,6 +9,7 @@
 #include "eye.h"
 #include "grass.h"
 #include "look_clippings.h"
+#include "look_land.h"
 #include "look_set.h"
 #include "look_tricks.h"
 #include "mat4.h"
@@ -102,6 +103,9 @@ typedef struct LookScene {
     LookSet set; /* mesh: owned. Built once, when `dressed_by` changes */
     void (*dressed_by)(LookSet *set);
     const Terrain *terrain;
+    LookLand land;   /* owned */
+    bool has_mirror; /* fresh water near her: its level, metres in the world */
+    float mirror_m;
     LookGrass grass;
     LookClippings clippings;
     LookTile *tiles; /* owned */

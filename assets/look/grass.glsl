@@ -182,7 +182,6 @@ flat in vec2 vCurve;
 flat in vec3 vTips;
 flat in float vFirst, vNear, vPlume;
 out vec4 outColour;
-const vec3 BLACK = vec3(0.0009, 0.0010, 0.0018); // as in land.glsl
 const uint LYING[2] = uint[](FOUR(94, 94, 13, 94), FOUR(94, 13, 94, 29)); // ~ - =
 const uint FEET = FOUR(12, 7, 27, 12); // , ' ; ,
 const vec2 MARK[4] = vec2[](vec2(37.0, 30.0), vec2(14.5, 28.0), vec2(30.0, 34.0), vec2(37.0, 30.0)); // the middle of their ink, its length

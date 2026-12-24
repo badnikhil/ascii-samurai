@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "glr_gl.h"
 #include "hidden_gl.h"
 #include "lane_set.h"
 #include "look_scene.h"
@@ -21,6 +22,11 @@
 #define DOWNPOUR_MM_H 20.0f
 #define WATER_UNDER_M 0.05f /* WATER_M in common.glsl */
 #define GLOW 8              /* of 255: a light thing brightens all round it by less */
+#define VILLAGE_AT_M ((Vec2){ 541, 385 }) /* trodden earth, on the island of seed 7 */
+#define LAKE_AT_M ((Vec2){ 444, 344 })    /* its shore: she sees herself */
+#define IN_LAKE_AT_M ((Vec2){ 448, 341 })
+#define SEA_AT_M ((Vec2){ 570, 215 }) /* in the waves */
+#define GLOW 8                        /* of 255: a light thing brightens all round it by less */
 /* Rain changes one pixel in so many at the least. So small a picture has letters of four pixels,
  * and one card draws their strokes three times as wide as another: 1 in 5 or 1 in 16. */
 #define RAIN_SHARE 30
@@ -43,7 +49,8 @@ static uint8_t whole[FB_W * FB_H * 3], other[FB_W * FB_H * 3];
 
 typedef struct { /* what differs from the scene's own picture */
     uint32_t tricks_off;
-    bool no_pond, no_lamps;
+    bool no_pond, no_lamps, no_image, no_land;
+    float fresh_down_m; /* the level beside her is told so much too low */
     const float *wave_at_m;
     float back; /* so much of a step before its end */
     const float *eyes_open;
@@ -55,10 +62,17 @@ typedef struct { /* the last ones not included */
 
 static bool meadow_setup(Studio *fixture);
 static bool lane_setup(Studio *fixture);
+static bool island_setup(Studio *fixture);
 static bool studio_setup(Studio *fixture, const char *scene);
 static void studio_teardown(Studio *fixture);
 static bool take(Studio *studio, Change change, uint8_t *out_px);
 static bool read_picture(uint8_t *out_px);
+static void stand_at(Studio *studio, Vec2 at_m);
+static void lake_shows_her_upside_down(Studio *studio);
+static void lake_hides_what_of_her_is_under_it(Studio *studio);
+static void there_is_a_sea_and_none_in_the_village(Studio *studio);
+static double roughness(const uint8_t *px, PixelBox box);
+static double share_of_blue(const uint8_t *px);
 static int32_t pixels_apart(const uint8_t *a, const uint8_t *b);
 static bool take_rain(Studio *studio, Change change);
 static int32_t size_of(PixelBox box);
@@ -74,6 +88,8 @@ static double redness_of_change(PixelBox box);
 FIXTURE(Studio, meadow_setup, studio_teardown)
 typedef Studio Lane;
 FIXTURE(Lane, lane_setup, studio_teardown)
+typedef Studio Island;
+FIXTURE(Island, island_setup, studio_teardown)
 
 TEST_F(Studio, same_moment_gives_the_same_picture) {
     REQUIRE(take(fixture, (Change){ 0 }, whole));
@@ -138,6 +154,37 @@ TEST_F(Lane, her_eyes_shine_in_the_pond) {
     }
     CHECK(shine > 6); /* 12, two in each */
     CHECK(left < shine / 3);
+}
+
+/* on the ground of the village: no black land, and its signs stay where they are */
+TEST_F(Island, ground_is_closed_and_lies_still) {
+    stand_at(fixture, VILLAGE_AT_M);
+    REQUIRE(take(fixture, (Change){ .no_land = true }, other)); /* no memory for it: plain earth */
+    CHECK(share_of_blue(other) < 0.005);
+    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    int32_t black = 0;
+    for (int32_t i = 0; i < FB_W * FB_H; i++) {
+        const uint8_t *px = whole + i * 3;
+        black += px[0] < 25 && px[1] < 25 && px[2] < 25; /* the night between letters: 14 to 20 */
+    }
+    CHECK(black < FB_W * FB_H / 100); /* her outline, shadows between tufts */
+    const Vec3 her = fixture->look.her;
+    const PixelBox earth = box_round(fixture, (Vec3){ her.x - 2, her.y - 0.5f, her.z }, 15);
+    CHECK(roughness(whole, earth) > 5); /* signs lie on it: bare earth is smooth */
+    const Input still = input_neutral();
+    for (int32_t i = 0; i < SIM_HZ; i++) {
+        scene_step(&fixture->scene, &still);
+    }
+    REQUIRE(take(fixture, (Change){ 0 }, other));
+    CHECK(changed_in(whole, other, earth) < size_of(earth) / 20);
+}
+
+/* one island for them all: it takes seconds to make */
+TEST_F(Island, water_of_the_lake_and_of_the_sea) {
+    lake_shows_her_upside_down(fixture);
+    lake_hides_what_of_her_is_under_it(fixture);
+    there_is_a_sea_and_none_in_the_village(fixture);
+    CHECK(glr_gl_ok("the island"));
 }
 
 TEST_F(Lane, rain_is_in_the_picture_and_falls_between_two_steps) {
@@ -322,6 +369,10 @@ static bool meadow_setup(Studio *fixture) {
     return studio_setup(fixture, "meadow");
 }
 
+static bool island_setup(Studio *fixture) {
+    return studio_setup(fixture, "island");
+}
+
 static bool lane_setup(Studio *fixture) {
     return studio_setup(fixture, "lane");
 }
@@ -381,7 +432,12 @@ static bool take(Studio *studio, Change change, uint8_t *out_px) {
     if (change.no_lamps) {
         studio->look.set.lamp_count = 0;
     }
+    studio->look.has_mirror &= !change.no_image;
+    studio->look.mirror_m -= change.fresh_down_m;
+    LookWater *water = studio->look.land.water;
+    studio->look.land.water = change.no_land ? NULL : water;
     glr_draw(&studio->picture);
+    studio->look.land.water = water;
     studio->look.set.lamp_count = lamps;
     studio->look.set.pond = pond;
     return read_picture(out_px);
@@ -402,6 +458,68 @@ static bool read_picture(uint8_t *out_px) {
     is_read = is_read && fread(out_px, 1, size, file) == size;
     fclose(file);
     return is_read;
+}
+
+static void lake_shows_her_upside_down(Studio *studio) {
+    stand_at(studio, LAKE_AT_M);
+    REQUIRE(take(studio, (Change){ .no_image = true }, whole));
+    REQUIRE(take(studio, (Change){ 0 }, other));
+    REQUIRE(studio->look.has_mirror);
+    const Vec3 her = studio->look.her;
+    const float chest_m = 2 * studio->look.mirror_m - (her.z + 1.1f);
+    const PixelBox image = box_round(studio, (Vec3){ her.x, her.y, chest_m }, 8);
+    CHECK(changed_in(whole, other, image) > size_of(image) / 4);
+}
+
+static void lake_hides_what_of_her_is_under_it(Studio *studio) {
+    stand_at(studio, IN_LAKE_AT_M);
+    REQUIRE(take(studio, (Change){ .fresh_down_m = 50 }, whole));
+    REQUIRE(take(studio, (Change){ 0 }, other));
+    const Vec3 her = studio->look.her;
+    const float deep_m = studio->look.mirror_m - her.z;
+    CHECK(deep_m > 0.4f);
+    const PixelBox legs = box_round(studio, (Vec3){ her.x, her.y, her.z + deep_m / 3 }, 6);
+    const PixelBox head = box_round(studio, (Vec3){ her.x, her.y, her.z + 1.45f }, 4);
+    CHECK(changed_in(whole, other, legs) > size_of(legs) / 2);
+    CHECK(changed_in(whole, other, head) < size_of(head) / 8);
+}
+
+static void there_is_a_sea_and_none_in_the_village(Studio *studio) {
+    stand_at(studio, SEA_AT_M);
+    REQUIRE(take(studio, (Change){ 0 }, whole));
+    CHECK(share_of_blue(whole) > 0.15);
+    stand_at(studio, VILLAGE_AT_M);
+    REQUIRE(take(studio, (Change){ 0 }, whole));
+    CHECK(share_of_blue(whole) < 0.02);
+}
+
+/* and the camera comes to rest */
+static void stand_at(Studio *studio, Vec2 at_m) {
+    const Input still = input_neutral();
+    sim_place_hero(&studio->scene.sim, at_m);
+    for (int32_t i = 0; i < 3 * SIM_HZ; i++) {
+        scene_step(&studio->scene, &still);
+    }
+}
+
+/* how much the green of a pixel differs from that of the next one, on average, of 255 */
+static double roughness(const uint8_t *px, PixelBox box) {
+    double sum = 0;
+    for (int32_t y = box.top; y < box.bottom; y++) {
+        for (int32_t x = box.left; x < box.right; x++) {
+            const size_t at = (size_t)(y * FB_W + x) * 3 + 1;
+            sum += abs(px[at] - px[at + 3]);
+        }
+    }
+    return sum / size_of(box);
+}
+
+static double share_of_blue(const uint8_t *px) {
+    int32_t blue = 0;
+    for (size_t i = 0; i < (size_t)FB_W * FB_H; i++) {
+        blue += px[i * 3 + 2] > px[i * 3] + 20;
+    }
+    return (double)blue / (FB_W * FB_H);
 }
 
 static int32_t pixels_apart(const uint8_t *a, const uint8_t *b) {

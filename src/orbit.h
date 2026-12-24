@@ -24,6 +24,7 @@ typedef struct {
 
 typedef struct {              /* one display frame's camera */
     Vec3 eye, fwd, right, up; /* metres in the world; unit vectors */
+    float far_m;              /* from the eye to the point it looks at */
 } OrbitView;
 
 Orbit orbit_start(Vec3 feet);

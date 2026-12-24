@@ -8,7 +8,9 @@
 #include "glr_clippings.h"
 #include "glr_gl.h"
 #include "glr_rain.h"
+#include "ground_material.h"
 #include "hero_mesh.h"
+#include "look_grain.h"
 
 #define SHADER_CHARS 40000
 #define PATH_CHARS 64
@@ -31,7 +33,14 @@
 #define RING_SQUARES 64 /* as in land.glsl */
 #define RINGS 7
 #define RING_CELL_M 0.5f /* of the innermost ring */
-#define FIRST_UNIT 24    /* the flat views keep theirs, below */
+/* strewn.glsl: pictures of signs, two for each kind of ground */
+#define STREWN_TEXELS 1024
+#define STREWN_CELLS 64 /* each of the size of one sign */
+#define COMBED_LAYER 18 /* the current of rivers, behind those of the signs */
+#define STREWN_LAYERS (COMBED_LAYER + 1)
+#define FIRST_UNIT 24 /* the flat views keep theirs, below */
+
+typedef char each_ground_has_two_layers[COMBED_LAYER == 2 * GROUND_MATERIALS ? 1 : -1];
 
 /* numbers of the headers that the shaders use too, by the same names */
 #define SHARED(name) "#define " #name " " GLSL_INT(name) "\n"
@@ -39,7 +48,10 @@
 #define SHARED_NUMBERS                                                                             \
     SHARED(LOOK_SPHERES) SHARED(LOOK_GUST_BINS) SHARED(LOOK_LAMPS) SHARED(LOOK_FRONT_M)            \
     SHARED(LOOK_SEED_BOX_M) SHARED(LOOK_LEAN_MAX_RAD) SHARED(ORBIT_NEAR_M)                         \
-    SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(MASK_DEEP_M)
+    SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(MASK_DEEP_M)                    \
+    SHARED(LOOK_DEEP_M) SHARED(LOOK_FAST_MPS) SHARED(GRAIN_TEXELS)                                 \
+    SHARED(STREWN_TEXELS) SHARED(STREWN_CELLS) SHARED(COMBED_LAYER)                                \
+    "#define STREWN_TALL 1.375\n#define COMBED_M 8.0\n"
 /* clang-format on */
 
 enum {
@@ -56,12 +68,17 @@ enum {
     UNIT_CELLS,
     UNIT_HER_LIGHT,
     UNIT_HER_FORM,
+    UNIT_GROUND,
+    UNIT_WATER,
+    UNIT_GRAIN,
+    UNIT_STREWN,
     UNIT_TOPS,
     UNIT_COUNT
 };
 static const char *const SAMPLERS[UNIT_COUNT] = {
-    "uGlyphs",    "uHeight",  "uTuftMap", "uTuftNear", "uLean",     "uWind",    "uShadowNear",
-    "uShadowFar", "uPicture", "uGlow",    "uCells",    "uHerLight", "uHerForm", "uTops",
+    "uGlyphs",     "uHeight",    "uTuftMap", "uTuftNear", "uLean",   "uWind",
+    "uShadowNear", "uShadowFar", "uPicture", "uGlow",     "uCells",  "uHerLight",
+    "uHerForm",    "uGround",    "uWater",   "uGrain",    "uStrewn", "uTops",
 };
 
 typedef enum {
@@ -70,6 +87,7 @@ typedef enum {
     PROGRAM_HER,
     PROGRAM_THINGS,
     PROGRAM_LAND,
+    PROGRAM_WILD_LAND,
     PROGRAM_SEA,
     PROGRAM_POND,
     PROGRAM_GRASS,
@@ -79,12 +97,29 @@ typedef enum {
     PROGRAM_DEVELOP,
     PROGRAM_OVERLAY,
     PROGRAM_CLIPPINGS,
+    PROGRAM_STREWN,
     PROGRAM_COUNT
 } ProgramId;
-static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",    "her_under", "her",  "things",
-                                                     "land",    "sea",       "pond", "grass",
-                                                     "seeds",   "rain",      "glow", "develop",
-                                                     "overlay", "clippings" };
+/* clang-format off */
+static const char *const PROGRAMS[PROGRAM_COUNT] = {
+    [PROGRAM_MESH] = "mesh",
+    [PROGRAM_HER_UNDER] = "her_under",
+    [PROGRAM_HER] = "her",
+    [PROGRAM_THINGS] = "things",
+    [PROGRAM_LAND] = "land",
+    [PROGRAM_WILD_LAND] = "wild_land",
+    [PROGRAM_SEA] = "sea",
+    [PROGRAM_POND] = "pond",
+    [PROGRAM_GRASS] = "grass",
+    [PROGRAM_SEEDS] = "seeds",
+    [PROGRAM_RAIN] = "rain",
+    [PROGRAM_GLOW] = "glow",
+    [PROGRAM_DEVELOP] = "develop",
+    [PROGRAM_OVERLAY] = "overlay",
+    [PROGRAM_CLIPPINGS] = "clippings",
+    [PROGRAM_STREWN] = "strewn",
+};
+/* clang-format on */
 
 typedef struct {
     int32_t samples;      /* per pixel */
@@ -102,7 +137,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     int32_t counts[4];
     Vec4 gusts;
     float over_mean[LOOK_GUST_BINS];
-    Vec4 lamps[LOOK_LAMPS], wave, pond, lit, shade, eyes[SIDE_COUNT], air;
+    Vec4 lamps[LOOK_LAMPS], wave, pond, lit, shade, eyes[SIDE_COUNT], air, fresh;
 } FrameBlock;
 
 typedef struct { /* a mesh on the card */
@@ -123,6 +158,7 @@ static struct {
     MeshBuffers hero, things, set;
     void (*set_from)(LookSet *set); /* whose set the card has */
     const float *height_from;       /* the terrain that uHeight holds */
+    uint32_t land_made;             /* and the LookLand of uGround and uWater */
     uint32_t map_hash;
     bool has_map;
 } L;
@@ -133,6 +169,8 @@ static bool read_shader(const char *name, char *out, size_t size);
 static GLuint program_from(const char *common, const char *ramp, const char *stuff,
                            const char *body);
 static bool glyphs_init(void);
+static void grain_init(void);
+static bool strew_signs(void);
 static void textures_init(void);
 static bool targets_init(void);
 static bool fbo_is_whole(const char *name);
@@ -143,6 +181,7 @@ static void flat_texture(int32_t unit, GLint filter);
 static void upload(const LookScene *look, const GlrLayer *text);
 static void upload_block(const LookScene *look);
 static void add_wind(FrameBlock *block, const LookScene *look);
+static float contact_reach_m(const LookScene *look);
 static void add_set(FrameBlock *block, const LookScene *look);
 static Mat4 shadow_matrix(const LookScene *look, float half_m);
 static void upload_land(const LookScene *look);
@@ -176,7 +215,8 @@ bool glr_look_init(const GlrLookConfig *config) {
     glGenTextures(UNIT_COUNT, L.texture);
     textures_init();
     buffers_init();
-    if (!glyphs_init() || !targets_init() || !programs_init() || !glr_gl_ok("the 3D picture")) {
+    if (!glyphs_init() || !targets_init() || !programs_init() || !strew_signs() ||
+        !glr_gl_ok("the 3D picture")) {
         glr_look_shutdown();
         return false;
     }
@@ -186,7 +226,8 @@ bool glr_look_init(const GlrLookConfig *config) {
 void glr_look_draw(const LookScene *look, const GlrLayer *text, GlrTarget target) {
     for (int32_t i = 0; i < UNIT_COUNT; i++) {
         glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + (GLenum)i);
-        glBindTexture(i == UNIT_GLYPHS ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_2D, L.texture[i]);
+        const bool is_array = i == UNIT_GLYPHS || i == UNIT_STREWN;
+        glBindTexture(is_array ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_2D, L.texture[i]);
     }
     upload(look, text);
     glBindBufferBase(GL_UNIFORM_BUFFER, 0, L.frame_buffer);
@@ -293,7 +334,7 @@ static GLuint program_from(const char *common, const char *ramp, const char *stu
                            const char *body) {
     static const char *const STAGES[2] = {
         "#version 330 core\n#define VERTEX\n#define fwidth(x) 0.1\n" SHARED_NUMBERS,
-        "#version 330 core\n" SHARED_NUMBERS
+        "#version 330 core\n#extension GL_ARB_conservative_depth : enable\n" SHARED_NUMBERS
     };
     char *source[2];
     const size_t size = 4 * SHADER_CHARS;
@@ -332,9 +373,60 @@ static bool glyphs_init(void) {
     return true;
 }
 
+static void grain_init(void) {
+    uint8_t *texels = look_grain_make();
+    if (!texels) { /* smooth ground, no more */
+        return;
+    }
+    flat_texture(UNIT_GRAIN, GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, GRAIN_TEXELS, GRAIN_TEXELS, 0, GL_RGBA,
+                 GL_UNSIGNED_BYTE, texels);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    free(texels);
+}
+
+/* The card draws them itself, once. */
+static bool strew_signs(void) {
+    glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_STREWN);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, L.texture[UNIT_STREWN]);
+    glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RG8, STREWN_TEXELS, STREWN_TEXELS, STREWN_LAYERS, 0,
+                 GL_RG, GL_UNSIGNED_BYTE, NULL);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    GLuint fbo;
+    glGenFramebuffers(1, &fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glViewport(0, 0, STREWN_TEXELS, STREWN_TEXELS);
+    glBindVertexArray(L.empty_vao);
+    use(PROGRAM_STREWN, PASS_PICTURE);
+    bool ok = true;
+    for (int32_t layer = 0; layer < STREWN_LAYERS && ok; layer++) {
+        glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, L.texture[UNIT_STREWN], 0,
+                                  layer);
+        ok = fbo_is_whole("signs of the ground");
+        glUniform1i(place_of(PROGRAM_STREWN, "uLayer"), layer);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDeleteFramebuffers(1, &fbo);
+    glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+    return ok;
+}
+
 static void textures_init(void) {
+    grain_init();
     flat_texture(UNIT_HEIGHT, GL_LINEAR);
     flat_texture(UNIT_TUFT_MAP, GL_NEAREST);
+    /* plain earth without water, should there be no memory for the land */
+    static const uint8_t EARTH = GROUND_EARTH;
+    static const int16_t DRY[4] = { -INT16_MAX, 0, 0, 0 };
+    flat_texture(UNIT_GROUND, GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8UI, 1, 1, 0, GL_RED_INTEGER, GL_UNSIGNED_BYTE, &EARTH);
+    flat_texture(UNIT_WATER, GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16_SNORM, 1, 1, 0, GL_RGBA, GL_SHORT, DRY);
     flat_texture(UNIT_TUFT_NEAR, GL_NEAREST);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, 0, GL_RGBA,
                  GL_UNSIGNED_BYTE, NULL);
@@ -343,8 +435,8 @@ static void textures_init(void) {
                  GL_SHORT, NULL);
     flat_texture(UNIT_WIND, GL_LINEAR);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RG32F, WIND_NODES, WIND_NODES, 0, GL_RG, GL_FLOAT, NULL);
-    flat_texture(UNIT_CELLS, GL_NEAREST);
     flat_texture(UNIT_TOPS, GL_NEAREST);
+    flat_texture(UNIT_CELLS, GL_NEAREST);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, L.text_cols, L.text_rows, 0, GL_RGBA, GL_UNSIGNED_BYTE,
                  NULL);
     for (int32_t i = 0; i < 2; i++) {
@@ -554,7 +646,7 @@ static void upload_block(const LookScene *look) {
         .eye = vec4_of(vec3_sub(camera->eye, o), 1),
         .right = vec4_of(camera->right, 0),
         .up = vec4_of(camera->up, 0),
-        .fwd = vec4_of(camera->fwd, 0),
+        .fwd = vec4_of(camera->fwd, camera->far_m),
         .origin = vec4_of(o, fmaxf(land->sea_level_m, -1000) - o.z),
         .her = vec4_of(vec3_sub(look->her, o), look->has_her),
         .to_light = vec4_of(light->to_light, light->shaded),
@@ -577,6 +669,7 @@ static void upload_block(const LookScene *look) {
         .lit = vec4_of_light(light->lit, light->day),
         .shade = vec4_of_light(light->shade, light->lamps),
         .air = { look->air_m.x, look->air_m.y, L.work == &LIGHT, 0 },
+        .fresh = { look->mirror_m - o.z, look->has_mirror, look->land.pond_level_m - o.z, 0 },
     };
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
     add_wind(&block, look);
@@ -595,7 +688,21 @@ static void add_wind(FrameBlock *block, const LookScene *look) {
                            gusts->first_m - vec2_dot(o, gusts->heading), 1 / LOOK_GUST_BIN_M };
     memcpy(block->over_mean, gusts->over_mean, sizeof block->over_mean);
     const float ahead_m = vec2_dot((Vec2){ look->her.x - o.x, look->her.y - o.y }, gusts->heading);
-    block->wave = (Vec4){ look->wave.at_her_m - ahead_m, 0, look->wave.lean_rad, 0 };
+    block->wave =
+        (Vec4){ look->wave.at_her_m - ahead_m, contact_reach_m(look), look->wave.lean_rad, 0 };
+}
+
+/* How far from her any of the spheres still darkens the ground: farther than that the picture does
+ * not ask them. At 20 radii one takes 1/400 of the light. */
+static float contact_reach_m(const LookScene *look) {
+    float reach_m = 0;
+    for (int32_t i = 0; i < look->sphere_count; i++) {
+        const Vec4 ball = look->spheres[i]; /* from the origin */
+        const Vec2 from_her = { ball.x + look->origin.x - look->her.x,
+                                ball.y + look->origin.y - look->her.y };
+        reach_m = fmaxf(reach_m, vec2_len(from_her) + 20 * ball.w);
+    }
+    return reach_m;
 }
 
 static void add_set(FrameBlock *block, const LookScene *look) {
@@ -634,6 +741,15 @@ static void upload_land(const LookScene *look) {
         glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, land->posts_x, land->posts_y, 0, GL_RED, GL_FLOAT,
                      land->height);
         L.has_map = false;
+    }
+    if (look->land.water && L.land_made != look->land.made) {
+        L.land_made = look->land.made;
+        glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_GROUND);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8UI, look->land.cols, look->land.rows, 0, GL_RED_INTEGER,
+                     GL_UNSIGNED_BYTE, look->land.ground);
+        glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_WATER);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16_SNORM, look->land.cols, look->land.rows, 0,
+                     GL_RGBA, GL_SHORT, look->land.water);
     }
     const LookGrass *grass = &look->grass;
     if (grass->map && (!L.has_map || L.map_hash != grass->map_hash)) {
@@ -717,6 +833,8 @@ static void draw_picture(const LookScene *look) {
         glBindVertexArray(L.empty_vao);
         use(PROGRAM_POND, PASS_PICTURE);
         glDrawArrays(GL_TRIANGLES, 0, 6);
+    }
+    if (look->set.pond.z > 0 || look->has_mirror) {
         set_mirror(true);
         draw_bodies(look, PASS_PICTURE);
         glEnable(GL_BLEND);
@@ -748,8 +866,11 @@ static void set_mirror(bool is_on) {
 
 static void draw_land(const LookScene *look, LookPass pass) {
     glBindVertexArray(L.empty_vao);
-    use(PROGRAM_LAND, pass);
-    const GLint ring_at = place_of(PROGRAM_LAND, "uRing");
+    /* where people keep the ground it is paved */
+    const bool is_wild = pass == PASS_PICTURE && !look->dressed_by;
+    const ProgramId program = is_wild ? PROGRAM_WILD_LAND : PROGRAM_LAND;
+    use(program, pass);
+    const GLint ring_at = place_of(program, "uRing");
     const Vec3 middle = pass == PASS_PICTURE ? look->camera.eye : look->her;
     for (int32_t ring = 0; ring < RINGS; ring++) {
         const float square_m = RING_CELL_M * (float)(1 << ring), snap_m = 2 * square_m;

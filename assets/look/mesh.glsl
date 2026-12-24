@@ -15,6 +15,8 @@ flat out int vStuff, vPart;
 void main() {
     vPos = uMirror > 0.0 ? eye_grown(int(aStuff), aPos + uFrom) : aPos + uFrom; vNormal = aNormal; vPlace = aPlace; vStuff = int(aStuff); vWeave = aWeave; vPart = int(aPart);
     if (uPass == 1 || uPass == 2) {
+        // A low sun shines under her hem: two lines and then a block. There the shadow of the skirt reaches down.
+        if (vStuff == HAKAMA && counts.w == 0) vPos.z -= 0.17 * aPlace.y * aPlace.y * smoothstep(0.5, 0.25, to_light.z);
         gl_Position = to_shadow[uPass - 1] * vec4(vPos, 1.0);
         return;
     }
@@ -29,8 +31,10 @@ flat in int vStuff, vPart;
 uniform int uPass;
 out vec4 outColour;
 void main() {
+    if ((uPass == 0 || uPass == 3) && uMirror <= 0.0 && is_under_water(vPos)) discard;
     if (uPass == 3) { outColour = vec4(0.0, 0.0, 0.0, 1.0); return; }
     if (uPass != 0) { outColour = vec4(1.0); return; }
+    if (uMirror > 0.0 && pond.z <= 0.0 && (vPos.z < water_z() || length(water_at(vPos.xy).yz) > STILL_MPS)) discard; // what stands in the water has no picture there, nor in a river
     if (uMirror > 0.0 && (vStuff == 25 || vStuff == 26)) discard; // BARK, NEEDLE: a pine torn by ripples is only shreds
     if (is_torn(is_thing(vStuff) ? 0.0 : -0.22)) discard;
     float tall_m = LETTER_M * finer_of(vStuff), cols = cols_of(vWeave, tall_m); // hers, in the pond

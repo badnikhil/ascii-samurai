@@ -19,15 +19,19 @@ layout(std140) uniform Frame {
     vec4 gusts;         // the way the wind blows; bin 0 along it, from the origin; bins to a metre
     vec4 over_mean[LOOK_GUST_BINS / 4]; // the wind on lines across that way, against its mean
     vec4 lamps[LOOK_LAMPS];     // from the origin; w: how strong
-    vec4 wave;          // of the wind in the grass: how far along in the air the origin is, metres; -; lean, rad
+    vec4 wave;          // of the wind in the grass: how far along in the air the origin is, metres; how far from her any sphere darkens the ground; lean, rad
     vec4 pond;          // its middle from the origin, half its size; 0: none
     vec4 lit_rgb;       // ground and grass in the light; w: 1 day, 0 night
     vec4 shade_rgb;     // and out of it; w: 1 when the lamps are lit
     vec4 eyes[2];       // the middle of hers, left and right; w: 0 closed .. 1 open
     vec4 air;           // how far the wind has carried what floats in it, modulo 8 LOOK_SEED_BOX_M; z: 1 in the light picture
+    vec4 fresh;         // the level of rivers and ponds of the land beside her, from the origin; y: 1 if there is any; z: the level of the pond
 };
 uniform sampler2DArray uGlyphs;
 uniform sampler2D uHeight;
+uniform usampler2D uGround; // a GroundMaterial for each metre
+uniform sampler2D uWater;   // look_land.h
+uniform sampler2D uGrain;   // look_grain.h
 uniform sampler2D uTuftMap, uTuftNear, uLean, uWind;
 uniform sampler2DShadow uShadowNear, uShadowFar;
 
@@ -48,10 +52,44 @@ float chance(uint bits, uint from) { return (float(bits >> from & 255u) + 0.5) /
 #define FOUR(a, b, c, d) uint((a) | (b) << 8 | (c) << 16 | (d) << 24)
 float one_of(uint four, uint pick) { return float(four >> 8u * (pick & 3u) & 255u); }
 float luminance(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+// the low sun would make earth, stone and foam one orange surface
+vec3 less_orange(vec3 light) { return mix(vec3(luminance(light)), light, mix(1.0, 0.55, lit_rgb.w)); }
 
 float height_at(vec2 xy) {
     vec2 at = xy + origin.xy, size = vec2(textureSize(uHeight, 0));
     return texture(uHeight, (clamp(at, vec2(0.0), size - 1.0) + 0.5) / size).r - origin.z;
+}
+// the fresh water over a place: how deep, metres (below 0: the ground is higher); its way, m/s; 1 in a brook
+vec4 water_at(vec2 xy) {
+    vec2 size = vec2(textureSize(uWater, 0));
+    return texture(uWater, (clamp(xy + origin.xy, vec2(0.0), size - 1.0) + 0.5) / size) * vec4(LOOK_DEEP_M, LOOK_FAST_MPS, LOOK_FAST_MPS, 1.0);
+}
+const float STILL_MPS = 0.10; // slower than any river: the pond
+// she stands in water of this level: it parts round her, and rings go out from there; 0..1
+float ring_round_her(vec2 at, float level) {
+    float from_her = length(at - her.xy), going = fract(0.45 * screen.w);
+    float close_ = smoothstep(0.13, 0.04, abs(from_her - 0.45)), out_ = smoothstep(0.10, 0.03, abs(from_her - 0.5 - 0.9 * going)) * (1.0 - going);
+    return her.z < level - 0.05 ? max(close_, out_) : 0.0;
+}
+// below the level of the fresh water of the land: hidden by it
+bool is_under_water(vec3 pos) { return pond.z <= 0.0 && fresh.y > 0.0 && pos.z < fresh.x && water_at(pos.xy).x > 0.0; }
+// The sun on water, 0..1: a place shows it when the slope of its wave is the one that throws it into the eye.
+// The slopes of wind waves are spread like a bell (Cox and Munk). way: from the eye; rough: how wide the bell is
+float sun_share(vec3 way, float rough) {
+    vec3 half_ = normalize(to_sun.xyz - way);
+    vec2 slope = half_.xy / half_.z;
+    return exp(-dot(slope, slope) / rough) * smoothstep(-0.01, 0.05, to_sun.z) * direct.w;
+}
+vec3 sun_on_water() { return mix(vec3(1.25, 0.82, 0.38), vec3(1.05, 1.0, 0.85), smoothstep(0.10, 0.70, to_sun.z)); } // a low one is gold
+// which signs of moving water light up in it; own: a number of the sign
+float sun_spark(float share, float own, float ripple) {
+    float beat = 0.5 + 0.5 * sin(screen.w * (1.3 + 1.2 * own) + 44.0 * own);
+    return smoothstep(0.98 - 0.62 * share, 1.12 - 0.62 * share, 0.62 * ripple + 0.38 * beat);
+}
+// what is left of the light of something in fresh water, by how far it is under the surface
+float under_water(vec3 pos) {
+    float over_m = water_at(pos.xy).x + height_at(pos.xy) - pos.z;
+    return over_m > 0.0 && counts.w == 0 ? 0.45 * exp(-3.0 * over_m) : 1.0;
 }
 vec3 normal_at(vec2 xy, float step_m) {
     float dx = height_at(xy + vec2(step_m, 0.0)) - height_at(xy - vec2(step_m, 0.0));
@@ -87,7 +125,7 @@ float lit_at(vec3 pos, vec3 normal) {
 }
 // the sky that feet and stones hide from a place on the ground
 float contact_at(vec3 pos, vec3 normal) {
-    if (!has(CONTACT)) return 1.0;
+    if (!has(CONTACT) || distance(pos.xy, her.xy) > wave.y) return 1.0;
     float open = 1.0;
     for (int i = 0; i < counts.x; i++) {
         vec3 way = spheres[i].xyz - pos;
@@ -125,7 +163,7 @@ float pond_at(vec2 xy) {
 // from there, and the land has a hole where the pond is.
 const float WATER_M = 0.05; // so deep under the land
 uniform float uMirror;      // 1: this is that second picture
-float water_z() { return height_at(pond.xy) - WATER_M; }
+float water_z() { return pond.z > 0.0 ? height_at(pond.xy) - WATER_M : fresh.x; }
 vec3 mirrored(vec3 pos) {
     if (uMirror > 0.0) {
         float z = water_z();
@@ -152,12 +190,14 @@ bool is_torn(float more) { // more: 0 as a wall, less: more whole
 // its strength runs only from shadow to light. The hour is told by the colour (look_light.c), not by the dark.
 // How a place faces the light counts only as far as the light throws shadows: at dusk, when neither sun nor
 // moon does, it changes from one to the other, and nobody may see that.
-vec3 stage_of(vec3 pos, vec3 normal) {
+// not_shaded: lit_at of the place, for whoever asks more than once there
+vec3 stage_with(float not_shaded, vec3 pos, vec3 normal) {
     float faces = clamp(0.35 + 1.1 * dot(normal, to_light.xyz), 0.0, 1.0);
-    float lit = lit_at(pos, normal) * max(mix(lit_rgb.w, faces, to_light.w), sky.w);
+    float lit = not_shaded * max(mix(lit_rgb.w, faces, to_light.w), sky.w);
     float open = contact_at(pos, normal);
     return mix(shade_rgb.rgb, lit_rgb.rgb, lit) * open + lamp_light(pos, normal) * mix(0.35, 1.0, open);
 }
+vec3 stage_of(vec3 pos, vec3 normal) { return stage_with(lit_at(pos, normal), pos, normal); }
 
 // paper by day: pale and warm, dim under the eaves
 vec3 paper_by_day(vec3 stage) { return vec3(0.80, 0.63, 0.40) * (0.42 + 0.34 * stage); }
@@ -278,6 +318,77 @@ float ink_at(float glyph, vec2 at) {
     float sharp = clamp(fwidth(ink) * 0.7, 0.08, 0.5);
     return smoothstep(0.42 - sharp, 0.42 + sharp, ink);
 }
+// of the ground
+const float ROW_M = 0.104, COL_M = 0.054; // of the letters, as the eye sees them
+const float GROUND_BY_DAY = 0.62; // how bright its signs are by day: she stands on it
+const vec3 BLACK = vec3(0.0009, 0.0010, 0.0018);
+// look_grain.h, laid out so that it comes round again after so many metres
+vec4 grain(vec2 place, float round_m) {
+    float texel_px = 0.9 * fwd.w / screen.z * float(GRAIN_TEXELS) / round_m;
+    return textureLod(uGrain, place / round_m, max(log2(texel_px), 0.0));
+}
+// How much larger the signs of ground and water are from far away, or they would be dust. In steps: were it
+// smooth, their net would bend into circles.
+float coarse_at(float px_m) { return max(ceil(px_m / 0.0098 * 2.0) * 0.5, 1.0); }
+// Where a river runs out into the sea: up to this level it is still river. The surface falls 5 cm a metre there,
+// so this frays the border over 1 to 2 m; wild_land.glsl and sea.glsl must draw it at the same place.
+float sea_ends(vec2 xy, float water_m) {
+    vec2 place = xy + mod(origin.xy, 1024.0);
+    return origin.w + 0.02 + (water_m > 0.0 ? 0.05 + 0.15 * (grain(place, 9.0).r - 0.5) + 0.07 * (grain(place, 2.3).r - 0.5) : 0.0);
+}
+// torn patches of foam on both sides of that border; over_m: how far the surface lies above sea_ends
+float foam_at_mouth(vec2 place, float over_m) {
+    if (abs(over_m) > 0.05) return 0.0;
+    float flakes = 0.5 * grain(place + vec2(0.05, -0.08) * screen.w, 9.0).g + 0.5 * grain(place + 3.0, 3.6).r;
+    return 0.8 * smoothstep(0.05, 0.015, abs(over_m)) * smoothstep(0.50, 0.60, flakes);
+}
+// The signs that make a surface: closely strewn over it, each at a place, a size and a turn of its own, one
+// over the other. They lie still; it is the light on the surface that draws. x: ink, y: a number of the sign.
+// dir: the way they lie, turn: how far they stray from it.
+vec2 signs_on(vec2 at_m, float px_m, vec2 cell_m, vec2 dir, float turn, float share, uint salt, uint set) {
+    vec2 base = floor(at_m / cell_m - 0.5), best = vec2(0.0);
+    for (int i = 0; i < 4; i++) {
+        vec2 cell = base + vec2(i & 1, i >> 1);
+        uint own = hash_at(ivec2(cell), salt), more = hash_u(own);
+        if (unit(more) > share) continue;
+        vec2 aside = vec2(own & 255u, (own >> 8) & 255u) / 255.0 - 0.5;
+        vec2 v = at_m - (cell + 0.5 + aside * 0.7) * cell_m;
+        float a = turn * (float((own >> 16) & 255u) / 255.0 - 0.5), big = 1.25 + 0.75 * float(own >> 24) / 255.0;
+        vec2 d = vec2(dir.x * cos(a) - dir.y * sin(a), dir.x * sin(a) + dir.y * cos(a));
+        vec2 letter = cell_m * big, in_ = vec2(dot(v, d), dot(v, vec2(d.y, -d.x))) / letter + 0.5;
+        if (any(lessThan(in_, vec2(0.0))) || any(greaterThan(in_, vec2(1.0)))) continue;
+        vec2 texels = px_m / letter * vec2(textureSize(uGlyphs, 0).xy);
+        float wide = max(texels.x, texels.y), sharp = clamp(wide * 0.12, 0.08, 0.5);
+        float ink = smoothstep(0.42 - sharp, 0.42 + sharp, textureLod(uGlyphs, vec3(in_, one_of(set, more >> 3)), log2(max(wide, 1.0))).r);
+        if (ink > best.x) best = vec2(ink, unit(hash_u(more)));
+    }
+    return best;
+}
+#ifdef VERTEX
+uniform vec4 uRing; // of the land: the middle from the origin; the size of a square; 1: with a hole
+const int N = 64;
+// a corner of the net that the land is drawn with; hole: a finer ring lies there
+vec3 land_point(out bool hole) {
+    int quad = gl_VertexID / 6, corner = gl_VertexID % 6;
+    ivec2 at = ivec2(quad % N, quad / N) + ivec2(corner == 1 || corner == 2 || corner == 4 ? 1 : 0,
+                                                 corner == 2 || corner == 4 || corner == 5 ? 1 : 0);
+    ivec2 from = ivec2(quad % N, quad / N) - N / 2;
+    vec2 xy = uRing.xy + vec2(at - N / 2) * uRing.z;
+    float z = height_at(xy);
+    // the rim of a ring has every other point on the line of the next ring's edge
+    if (at.x == 0 || at.x == N) {
+        if (at.y % 2 == 1) z = 0.5 * (height_at(xy - vec2(0, uRing.z)) + height_at(xy + vec2(0, uRing.z)));
+    } else if (at.y == 0 || at.y == N) {
+        if (at.x % 2 == 1) z = 0.5 * (height_at(xy - vec2(uRing.z, 0)) + height_at(xy + vec2(uRing.z, 0)));
+    }
+    // The finer ring inside may lie one square off the middle: this one goes on under its edge. It dips only
+    // where it is covered: a dip that shows lies in its own shadow when the sun is low.
+    ivec2 off = abs(at - N / 2);
+    if (uRing.w > 0.0 && max(off.x, off.y) < N / 4 - 1) z -= 0.4 * uRing.z;
+    hole = uRing.w > 0.0 && all(greaterThanEqual(from, ivec2(2 - N / 4))) && all(lessThan(from, ivec2(N / 4 - 2)));
+    return vec3(xy, z);
+}
+#endif
 
 // A gust as light: the grass that bows on its crest shows the sky its pale side, before and behind it is darker.
 float gust_light(float crest) { return (1.0 + 1.6 * max(crest, 0.0)) * mix(0.80, 1.0, smoothstep(-0.15, 0.25, crest)); }

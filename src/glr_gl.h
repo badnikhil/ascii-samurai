@@ -10,6 +10,7 @@
 /* clang-format off */
 #define GL_FUNCS(X)                                                                                \
     X(PFNGLGETSTRINGPROC, glGetString)                                                             \
+    X(PFNGLFRAMEBUFFERTEXTURELAYERPROC, glFramebufferTextureLayer)                                 \
     X(PFNGLGETERRORPROC, glGetError)                                                               \
     X(PFNGLGETINTEGERVPROC, glGetIntegerv)                                                         \
     X(PFNGLVIEWPORTPROC, glViewport)                                                               \

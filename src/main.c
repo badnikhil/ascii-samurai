@@ -722,6 +722,7 @@ static int run_window(App *app) {
         return 1;
     }
     platform_open_sound(mix_for_card, &app->sound);
+    hold_orbit(app, 0); /* where it starts: he can turn and zoom from there */
     double prev = platform_seconds();
     while (!input_frame_pressed(app->input, ACT_QUIT)) {
         double now = platform_seconds();

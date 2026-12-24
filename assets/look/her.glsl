@@ -6,17 +6,17 @@ layout(location = 2) in vec2 aPlace;
 layout(location = 3) in uint aStuff;
 layout(location = 4) in vec3 aWeave;
 layout(location = 5) in uint aPart;
-out vec3 vWeave;
+out vec3 vWeave, vPos;
 out vec2 vPlace;
 flat out int vStuff, vPart;
 void main() {
-    vPlace = aPlace; vWeave = aWeave; vStuff = int(aStuff); vPart = int(aPart);
+    vPos = aPos; vPlace = aPlace; vWeave = aWeave; vStuff = int(aStuff); vPart = int(aPart);
     gl_Position = to_screen * vec4(eye_grown(vStuff, aPos), 1.0);
     gl_Position.z -= nearer_z(nearer_m(vStuff), gl_Position.w);
 }
 #else
 uniform sampler2D uHerLight, uHerForm;
-in vec3 vWeave;
+in vec3 vWeave, vPos;
 in vec2 vPlace;
 flat in int vStuff, vPart;
 out vec4 outColour;
@@ -57,6 +57,7 @@ Sheet letters(vec3 weave, float tall_m, vec2 dWx, vec2 dWy) {
     return Sheet(light.rgb, glyph_ink(glyph, own * (q - cell - 0.5) / vec2(1.0, 1.08) + 0.5, own * dx, own * dy, light.a));
 }
 void main() {
+    if (is_under_water(vPos)) discard;
     vec3 weave = hung(vStuff, vWeave, vPart);
     vec2 dWx = dFdx(weave.xy), dWy = dFdy(weave.xy);
     vec2 px = gl_FragCoord.xy;
@@ -110,6 +111,6 @@ void main() {
         vec3 bright = EYE_LIGHT * 1.1 + vec3(1.0, 1.25, 1.2) * max(sign_, 1.3 - 1.3 * near);
         seen = mix(seen, bright, smoothstep(-soft, soft, inner));
     }
-    outColour = vec4(seen, 1.0);
+    outColour = vec4(seen * under_water(vPos), 1.0);
 }
 #endif
