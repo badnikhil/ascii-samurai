@@ -92,6 +92,7 @@ struct InputState {
     int32_t frame_key_count;
     float pad_axis[PAD_AXIS_COUNT];
     Vec2 aim;
+    float wheel; /* clicks not yet reported by a step */
     uint32_t throw_held_steps;
     uint32_t steps_taken;
     InputScript *recording;     /* borrowed; NULL = not recording */
@@ -217,6 +218,10 @@ void input_key_up(InputState *state, Key key) {
     }
 }
 
+void input_wheel(InputState *state, float clicks) {
+    state->wheel += clicks;
+}
+
 void input_pad_axis(InputState *state, PadAxis axis, float value) {
     state->pad_axis[axis] = value;
     Key trigger = TRIGGER_KEY[axis];
@@ -245,6 +250,7 @@ void input_tap(InputState *state, Action action) {
 
 /* edges alternate, so an even count is whole taps and an odd one is taps plus one change */
 void input_forget_presses(InputState *state) {
+    state->wheel = 0;
     for (int32_t action = 0; action < ACT_COUNT; action++) {
         bool changed = state->pending_edges[action] & 1;
         bool pressed = changed && !state->step_held[action];
@@ -268,6 +274,8 @@ bool input_frame_pressed(const InputState *state, Action action) {
 
 void input_take_step(InputState *state, float dt_s, Input *out) {
     take_device_step(state, dt_s, out);
+    out->wheel = state->wheel;
+    state->wheel = 0;
     if (state->playing) {
         *out = input_script_at(state->playing, state->steps_taken);
     }

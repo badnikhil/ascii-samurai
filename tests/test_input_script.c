@@ -227,6 +227,9 @@ static Input varied_input(Rng *rng) {
     in.aim = (Vec2){ cosf(heading), sinf(heading) };
     in.move = (Vec2){ in.aim.x * speed, in.aim.y * speed };
     in.throw_charge_s = rng_unit(rng) * 3.0f;
+    if (rng_unit(rng) < 0.5f) { /* the wheel, which is still in the other steps */
+        in.wheel = rng_unit(rng) * 4 - 2;
+    }
     for (int32_t action = 0; action < ACT_COUNT; action++) {
         uint32_t bits = rng_u32(rng);
         in.held[action] = bits & 1;
@@ -238,7 +241,7 @@ static Input varied_input(Rng *rng) {
 
 static bool inputs_equal(const Input *a, const Input *b) {
     return a->move.x == b->move.x && a->move.y == b->move.y && a->aim.x == b->aim.x &&
-           a->aim.y == b->aim.y && a->throw_charge_s == b->throw_charge_s &&
+           a->aim.y == b->aim.y && a->throw_charge_s == b->throw_charge_s && a->wheel == b->wheel &&
            !memcmp(a->held, b->held, sizeof a->held) &&
            !memcmp(a->pressed, b->pressed, sizeof a->pressed) &&
            !memcmp(a->released, b->released, sizeof a->released);

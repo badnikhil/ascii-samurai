@@ -6,6 +6,7 @@
 #include <unistd.h>
 
 #include "glr_gl.h"
+#include "glr_look.h"
 #include "glr_shadow.h"
 
 #define ATLAS_MAGIC "ATL1"
@@ -275,6 +276,7 @@ static struct {
     bool query_ready[QUERY_FRAMES];
     float gpu_ms;
     Pass glyph_pass;
+    bool has_look;
     char renderer_short[SHORT_NAME_CHARS], version[SHORT_NAME_CHARS];
 } R;
 
@@ -295,6 +297,8 @@ static bool build_glyph_source(char *out_src, size_t n, const GlrFrame *layout);
 static GLuint compile(GLenum type, const char *src);
 static bool fbo_init(void);
 static Viewport letterbox(void);
+static void draw_look(const GlrFrame *frame);
+static LookDetail detail_for_card(LookDetail wanted);
 static void timer_begin(void);
 static void timer_end(void);
 static void layer_upload(const LayerSlot *slot, const GlrLayer *layer, int32_t index);
@@ -368,11 +372,22 @@ bool glr_init(GlrProcLoader load, GlrConfig config, const GlrFrame *layout) {
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glGenQueries(QUERY_FRAMES, R.query);
     glClearColor(0, 0, 0, 1);
+    const Grid *text = layout->layers[layout->count - 1].grid;
     if (!passes_init(layout) || (config.offscreen && !fbo_init()) || !glr_gl_ok("init")) {
         glr_shutdown();
         return false;
     }
+    R.has_look = glr_look_init(&(GlrLookConfig){ config.fb_w, config.fb_h, text->cols, text->rows,
+                                                 detail_for_card(config.detail) });
+    if (!R.has_look) {
+        fprintf(stderr, "GL: going on without the 3D view\n");
+    }
+    glBindVertexArray(R.vao);
     return true;
+}
+
+bool glr_has_look(void) {
+    return R.has_look;
 }
 
 void glr_set_window(int32_t win_w, int32_t win_h) {
@@ -382,6 +397,11 @@ void glr_set_window(int32_t win_w, int32_t win_h) {
 
 void glr_draw(const GlrFrame *frame) {
     timer_begin();
+    if (frame->look) {
+        draw_look(frame);
+        timer_end();
+        return;
+    }
     for (int32_t i = 0; i < R.layer_count; i++) {
         layer_upload(&R.layer[i], &frame->layers[i], i);
     }
@@ -418,28 +438,32 @@ void glr_draw(const GlrFrame *frame) {
 }
 
 bool glr_read_ppm(const char *path) {
+    FILE *f = fopen(path, "wb");
+    if (!f) {
+        fprintf(stderr, "glr: cannot write %s\n", path);
+        return false;
+    }
+    const bool ok = glr_write_ppm(f);
+    return fclose(f) == 0 && ok;
+}
+
+bool glr_write_ppm(FILE *f) {
     if (!R.cfg.offscreen) {
         fprintf(stderr, "glr: stills need the offscreen renderer\n");
         return false;
     }
-    int32_t w = R.cfg.fb_w, h = R.cfg.fb_h;
-    uint8_t *px = malloc((size_t)w * (size_t)h * RGB_BYTES);
-    FILE *f = fopen(path, "wb");
-    bool ok = px && f;
-    if (!ok) {
-        fprintf(stderr, "glr: cannot write %s\n", path);
-    } else {
-        glBindFramebuffer(GL_FRAMEBUFFER, R.fbo);
-        glPixelStorei(GL_PACK_ALIGNMENT, 1);
-        glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, px);
-        ok = fprintf(f, "P6\n%d %d\n255\n", w, h) > 0;
-        for (int32_t y = h - 1; y >= 0 && ok; y--) { /* GL rows are bottom-up */
-            ok = fwrite(px + (size_t)y * (size_t)w * RGB_BYTES, RGB_BYTES, (size_t)w, f) ==
-                 (size_t)w;
-        }
+    const size_t w = (size_t)R.cfg.fb_w, h = (size_t)R.cfg.fb_h;
+    uint8_t *px = malloc(w * h * RGB_BYTES);
+    if (!px) {
+        fprintf(stderr, "glr: no memory for a still\n");
+        return false;
     }
-    if (f) {
-        ok = fclose(f) == 0 && ok;
+    glBindFramebuffer(GL_FRAMEBUFFER, R.fbo);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, R.cfg.fb_w, R.cfg.fb_h, GL_RGB, GL_UNSIGNED_BYTE, px);
+    bool ok = fprintf(f, "P6\n%d %d\n255\n", R.cfg.fb_w, R.cfg.fb_h) > 0;
+    for (size_t y = h; y-- > 0 && ok;) { /* GL rows are bottom-up */
+        ok = fwrite(px + y * w * RGB_BYTES, RGB_BYTES, w, f) == w;
     }
     free(px);
     return ok;
@@ -466,6 +490,7 @@ void glr_shutdown(void) {
         return;
     }
     glFinish();
+    glr_look_shutdown();
     glDeleteQueries(QUERY_FRAMES, R.query);
     glDeleteProgram(R.glyph_pass.program);
     if (R.fbo) {
@@ -705,7 +730,11 @@ static bool build_glyph_source(char *out_src, size_t n, const GlrFrame *layout) 
 }
 
 GLuint glr_program_create(const char *fragment_src) {
-    GLuint vs = compile(GL_VERTEX_SHADER, VERTEX_SRC);
+    return glr_program_link(VERTEX_SRC, fragment_src);
+}
+
+GLuint glr_program_link(const char *vertex_src, const char *fragment_src) {
+    GLuint vs = compile(GL_VERTEX_SHADER, vertex_src);
     GLuint fs = compile(GL_FRAGMENT_SHADER, fragment_src);
     if (!vs || !fs) {
         return 0;
@@ -779,6 +808,26 @@ static Viewport letterbox(void) {
     }
     float w = (float)R.cfg.fb_w * scale, h = (float)R.cfg.fb_h * scale;
     return (Viewport){ ((float)R.win_w - w) * 0.5f, ((float)R.win_h - h) * 0.5f, w, h };
+}
+
+/* The graphics part of a processor is called by its family alone ("AMD Radeon Graphics", "Mesa
+ * Intel(R) UHD Graphics"), a card by its number. */
+static LookDetail detail_for_card(LookDetail wanted) {
+    if (wanted != DETAIL_AUTO) {
+        return wanted;
+    }
+    const char *name = (const char *)glGetString(GL_RENDERER);
+    const bool is_slow = strstr(name, "Radeon Graphics") || strstr(name, "Intel");
+    return is_slow ? DETAIL_LIGHT : DETAIL_FULL;
+}
+
+static void draw_look(const GlrFrame *frame) {
+    const Viewport v = letterbox();
+    const GlrTarget target = { R.cfg.offscreen ? R.fbo : 0, v.x, v.y, v.w, v.h };
+    glBindFramebuffer(GL_FRAMEBUFFER, target.framebuffer);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glr_look_draw(frame->look, &frame->layers[frame->count - 1], target);
+    glBindVertexArray(R.vao);
 }
 
 /* reads the older query only if its result is in, so a slow GPU never stalls the CPU here */

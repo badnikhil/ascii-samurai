@@ -316,6 +316,12 @@ TEST_F(DefaultKeys, taps_during_a_pause_are_forgotten_but_a_release_is_kept) {
     CHECK_INT(take_steps_counting_presses(state, ACT_JUMP, 8), 0);
 }
 
+TEST_F(DefaultKeys, wheel_turned_in_a_pause_is_forgotten) {
+    input_wheel(fixture->state, 5);
+    input_forget_presses(fixture->state);
+    CHECK_NEAR(take_step(fixture->state).wheel, 0, EPS);
+}
+
 /* a key held through the end of a pause: what was pressed in it does nothing, the rest goes on */
 TEST_F(DefaultKeys, forgotten_presses_are_held_and_releases_are_kept) {
     InputState *state = fixture->state;
@@ -573,8 +579,9 @@ TEST(held_key_repeats_nothing) {
     CHECK(abs(tally.held_steps - (int32_t)(HOLD_S * SIM_HZ)) <= 1);
 }
 
-TEST(move_keys_mean_the_same_in_both_views) {
-    for (int32_t view = 0; view < VIEW_KIND_COUNT; view++) {
+/* the world view goes by the screen: test_look_scene.c */
+TEST(move_keys_mean_the_same_in_both_flat_views) {
+    for (int32_t view = VIEW_TOPDOWN; view <= VIEW_SIDE; view++) {
         InputState *state = default_state();
         REQUIRE(state != NULL);
         Scene scene;

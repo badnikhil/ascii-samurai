@@ -1,0 +1,21 @@
+/* hero_drape: what flows on her as closed smooth forms: the hakama with its pleats, the sleeves
+ * with a lining to look into, the ponytail in strands, the ends of the bow and of the sash. The
+ * cloth itself (hero_cloth.h) is a coarse net; here it gets its thickness and its folds. */
+#ifndef HERO_DRAPE_H
+#define HERO_DRAPE_H
+#include "hero_body.h"
+#include "hero_cloth.h"
+#include "hero_form.h"
+
+typedef struct {
+    const BodyPose *pose;
+    const HeroCloth *cloth;
+    float alpha;
+    Vec3 wrist[SIDE_COUNT];     /* of the hands as they are drawn */
+    Vec3 wrist_was[SIDE_COUNT]; /* and where the cloth takes them to be */
+    Vec3 bow, knot;             /* where the ribbon and the sash are tied */
+} Drape;
+
+void hero_drape_cut(void);
+void hero_drape_put(FormFitting *fit, const Drape *drape);
+#endif

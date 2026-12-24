@@ -1,0 +1,140 @@
+/* the camera of the world view and its matrices */
+#include "check.h"
+
+#include <math.h>
+
+#include "clock.h"
+#include "orbit.h"
+#include "rng.h"
+
+#define ASPECT (16.0f / 9.0f)
+#define POSTS 129
+#define HILL_M 14.0f
+#define CLEAR_M 0.25f /* a little less than the camera keeps: it is asked between its samples */
+#define TRIES 400
+
+typedef struct {
+    Terrain terrain;
+} Hills;
+
+static bool hills_setup(Hills *fixture);
+static void hills_teardown(Hills *fixture);
+static Vec3 on_screen(const Mat4 *to_screen, Vec3 at);
+static Vec3 feet_at(const Terrain *t, float x, float y);
+
+FIXTURE(Hills, hills_setup, hills_teardown)
+
+TEST(perspective_puts_what_is_ahead_in_the_middle_and_right_to_the_right) {
+    const OrbitView view = { { 3, 4, 5 }, { 0, 1, 0 }, { 1, 0, 0 }, { 0, 0, 1 } };
+    const Mat4 to_screen = orbit_matrix(&view, (Vec3){ 0, 0, 0 }, ASPECT);
+    const Vec3 ahead = on_screen(&to_screen, (Vec3){ 3, 14, 5 });
+    CHECK_NEAR(ahead.x, 0, 1e-5);
+    CHECK_NEAR(ahead.y, 0, 1e-5);
+    /* the edge of the picture lies half a view away */
+    const float edge_m = 10 * ORBIT_HALF_VIEW;
+    CHECK_NEAR(on_screen(&to_screen, (Vec3){ 3, 14, 5 + edge_m }).y, 1, 1e-4);
+    CHECK_NEAR(on_screen(&to_screen, (Vec3){ 3 + edge_m * ASPECT, 14, 5 }).x, 1, 1e-4);
+    /* nearer is a smaller depth, from -1 at the near plane */
+    CHECK_NEAR(on_screen(&to_screen, (Vec3){ 3, 4 + ORBIT_NEAR_M, 5 }).z, -1, 1e-3);
+    CHECK(ahead.z < on_screen(&to_screen, (Vec3){ 3, 24, 5 }).z);
+}
+
+TEST_F(Hills, camera_never_enters_the_ground_and_always_has_her_in_the_picture) {
+    Rng rng;
+    rng_seed(&rng, 3);
+    for (int32_t i = 0; i < TRIES; i++) {
+        const Vec3 feet =
+            feet_at(&fixture->terrain, 20 + 88 * rng_unit(&rng), 20 + 88 * rng_unit(&rng));
+        Orbit orbit = orbit_start(feet);
+        orbit.distance_m = orbit.prev_distance_m = 7 + 33 * rng_unit(&rng);
+        const OrbitView view = orbit_view(&orbit, &fixture->terrain, 1);
+        CHECK(view.eye.z > terrain_height(&fixture->terrain, view.eye.x, view.eye.y) + CLEAR_M);
+        const Mat4 to_screen = orbit_matrix(&view, (Vec3){ 0, 0, 0 }, ASPECT);
+        const Vec3 her = on_screen(&to_screen, vec3_add(feet, (Vec3){ 0, 0, 1 }));
+        CHECK(fabsf(her.x) < 0.5f && fabsf(her.y) < 0.5f && her.z < 1);
+    }
+}
+
+TEST(camera_rises_over_a_hill_in_its_place) {
+    Terrain steep;
+    REQUIRE(terrain_init(&steep, POSTS, POSTS));
+    Orbit orbit = orbit_start((Vec3){ 64, 64, 0 });
+    const OrbitView level = orbit_view(&orbit, &steep, 1);
+    terrain_add_hill(&steep, (Vec2){ level.eye.x, level.eye.y }, 40, 4);
+    CHECK(terrain_height(&steep, 64, 64) < 0.1f); /* she stands on the level beside it */
+    const OrbitView view = orbit_view(&orbit, &steep, 1);
+    CHECK(view.eye.z > terrain_height(&steep, view.eye.x, view.eye.y));
+    CHECK(view.eye.z > level.eye.z + 15);
+    terrain_shutdown(&steep);
+}
+
+TEST_F(Hills, she_stands_in_the_middle_small_at_first_and_large_after_the_zoom_key) {
+    const Vec3 feet = feet_at(&fixture->terrain, 10, 10); /* level ground */
+    const float least[ORBIT_DISTANCES] = { 1 / 7.0f, 0.33f }, most[] = { 1 / 5.0f, 0.55f };
+    Orbit orbit = orbit_start(feet);
+    for (int32_t stage = 0; stage < ORBIT_DISTANCES; stage++) {
+        const OrbitView view = orbit_view(&orbit, &fixture->terrain, 1);
+        const Mat4 to_screen = orbit_matrix(&view, (Vec3){ 0, 0, 0 }, ASPECT);
+        const Vec3 bottom = on_screen(&to_screen, feet);
+        const Vec3 top = on_screen(&to_screen, vec3_add(feet, (Vec3){ 0, 0, 1.65f }));
+        CHECK_NEAR(top.x, 0, 0.01);
+        CHECK(fabsf(top.y + bottom.y) < 0.1f);
+        const float share = (top.y - bottom.y) / 2;
+        CHECK(share > least[stage] && share < most[stage]);
+        orbit_next_stage(&orbit);
+        orbit_come_to(&orbit, feet);
+    }
+}
+
+/* the highest place it can see is below it: neither horizon nor sky */
+TEST(picture_never_reaches_the_horizon) {
+    Terrain level;
+    REQUIRE(terrain_init(&level, POSTS, POSTS));
+    Orbit orbit = orbit_start((Vec3){ 64, 64, 0 });
+    for (int32_t clicks = -30; clicks <= 30; clicks++) {
+        orbit = orbit_start((Vec3){ 64, 64, 0 });
+        orbit_move_in(&orbit, (float)clicks);
+        orbit_come_to(&orbit, orbit.follow);
+        const OrbitView view = orbit_view(&orbit, &level, 1);
+        CHECK(view.fwd.z + ORBIT_HALF_VIEW * view.up.z < -0.3f);
+    }
+    terrain_shutdown(&level);
+}
+
+TEST(camera_catches_up_with_her_and_the_wheel_stops_at_both_ends) {
+    Orbit orbit = orbit_start((Vec3){ 0, 0, 0 });
+    for (int32_t i = 0; i < 2 * SIM_HZ; i++) {
+        orbit_step(&orbit, (Vec3){ 3, 0, 1 }, SIM_DT_S);
+    }
+    CHECK_NEAR(orbit.follow.x, 3, 1e-3);
+    CHECK_NEAR(orbit.follow.z, 1, 1e-2);
+    orbit_move_in(&orbit, 500);
+    const float nearest_m = orbit.wanted_m;
+    orbit_move_in(&orbit, 1);
+    CHECK(orbit.wanted_m == nearest_m && nearest_m > 1);
+    orbit_move_in(&orbit, -500);
+    CHECK(orbit.wanted_m > nearest_m && orbit.wanted_m < 100);
+}
+
+static bool hills_setup(Hills *fixture) {
+    if (!terrain_init(&fixture->terrain, POSTS, POSTS)) {
+        return false;
+    }
+    fixture->terrain.sea_level_m = -5;
+    terrain_add_hill(&fixture->terrain, (Vec2){ 64, 64 }, HILL_M, 24);
+    terrain_add_hill(&fixture->terrain, (Vec2){ 90, 40 }, HILL_M / 2, 12);
+    return true;
+}
+
+static void hills_teardown(Hills *fixture) {
+    terrain_shutdown(&fixture->terrain);
+}
+
+static Vec3 on_screen(const Mat4 *to_screen, Vec3 at) {
+    const Vec4 p = mat4_point(to_screen, at);
+    return (Vec3){ p.x / p.w, p.y / p.w, p.z / p.w };
+}
+
+static Vec3 feet_at(const Terrain *t, float x, float y) {
+    return (Vec3){ x, y, terrain_height(t, x, y) };
+}

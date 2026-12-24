@@ -38,6 +38,7 @@
     /* 13 objects */ \
     /* 14 particles */ \
     /* 15 light sources */ \
+    SCENE(lane) \
     /* 16 camera, views */ \
     /* clang-format on */
 

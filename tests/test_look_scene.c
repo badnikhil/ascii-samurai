@@ -1,0 +1,319 @@
+/* what the 3D picture is told about the world, without a graphics card */
+#include "check.h"
+
+#include <math.h>
+#include <string.h>
+
+#include "fnv.h"
+#include "look_scene.h"
+#include "look_tricks.h"
+#include "scene.h"
+
+#define WALK_STEPS 90
+#define ASPECT (16.0f / 9.0f)
+
+typedef struct {
+    Scene scene;
+    LookScene look, again;
+} Meadow;
+
+static bool meadow_setup(Meadow *fixture);
+static void meadow_teardown(Meadow *fixture);
+static void collect(const Meadow *m, LookScene *out);
+static uint32_t mesh_hash(const SolidMesh *mesh);
+static bool has_tile_at(const LookScene *look, float x, float y);
+
+FIXTURE(Meadow, meadow_setup, meadow_teardown)
+
+TEST_F(Meadow, clouds_take_the_blue_out_of_the_sky_and_hide_the_sun) {
+    const Eye *eye = &fixture->scene.eye;
+    SkyLight sky = *sim_sky(&fixture->scene.sim);
+    const LookLight clear = look_light(&sky, eye, NIGHT_READABLE);
+    sky = sky_light_under_clouds(&sky, 1);
+    const LookLight closed = look_light(&sky, eye, NIGHT_READABLE);
+    CHECK(clear.zenith.b > 4 * clear.zenith.r);
+    CHECK(closed.zenith.b < 1.3f * closed.zenith.r);
+    CHECK(closed.zenith.b < clear.zenith.b);
+}
+
+TEST_F(Meadow, hour_is_told_by_the_colour_of_the_light) {
+    const Eye *eye = &fixture->scene.eye;
+    SkyLight sky = *sim_sky(&fixture->scene.sim);
+    sky.sun_dir = (Vec3){ 0.2f, 0, 0.98f };
+    const LookLight noon = look_light(&sky, eye, NIGHT_READABLE);
+    sky.sun_dir = (Vec3){ 0.99f, 0, 0.12f };
+    const LookLight evening = look_light(&sky, eye, NIGHT_READABLE);
+    CHECK(evening.lit.r / evening.lit.b > 3 * noon.lit.r / noon.lit.b);
+    CHECK(rgbf_luminance(evening.lit) > 4 * rgbf_luminance(evening.shade));
+    CHECK_NEAR(noon.lamps, 0, 1e-6f);
+    const SkyLight clouded = sky_light_under_clouds(&sky, 1);
+    const LookLight closed = look_light(&clouded, eye, NIGHT_READABLE);
+    CHECK(closed.lit.r < closed.lit.b);
+    sky = *sim_sky(&fixture->scene.sim);
+    sky.sun_dir = (Vec3){ 0.999f, 0, -0.04f }; /* it has set, and the eye still sees colours */
+    sky.sun_lux = 0;
+    const LookLight dusk = look_light(&sky, eye, NIGHT_READABLE);
+    CHECK(rgbf_luminance(dusk.lit) < 0.7f * rgbf_luminance(evening.lit));
+    CHECK_NEAR(dusk.lamps, 1, 1e-6f);
+}
+
+/* a full moon high in the sky while the sun goes down, a twentieth of a degree at a time */
+TEST_F(Meadow, nothing_flashes_when_the_moon_takes_over_from_the_sun) {
+    const Eye *eye = &fixture->scene.eye;
+    LookLight last = { 0 };
+    int32_t changes = 0;
+    for (int32_t i = 0; i < 160; i++) {
+        const float down = (float)i / 20 * PI_F / 180;
+        const Vec3 sun = { cosf(down), 0, -sinf(down) }, moon = { -0.5f, 0, 0.866f };
+        const SkyLight sky = sky_light_from(sun, moon, 0);
+        const LookLight light = look_light(&sky, eye, NIGHT_DARK);
+        if (i > 0) {
+            CHECK_NEAR(rgbf_luminance(light.sky), rgbf_luminance(last.sky), 0.02f);
+            CHECK_NEAR(light.sky.b, last.sky.b, 0.04f);
+            CHECK_NEAR(rgbf_luminance(light.lit), rgbf_luminance(last.lit), 0.1f);
+        }
+        if (i > 0 && vec3_dot(light.to_light, last.to_light) < 0.9f) {
+            changes++; /* only then may the way of the light jump */
+            CHECK(light.shaded < 0.05f && last.shaded < 0.05f);
+        }
+        last = light;
+    }
+    CHECK_INT(changes, 1);
+}
+
+TEST_F(Meadow, readable_night_keeps_a_share_of_the_light_without_a_moon) {
+    const SkyLight sky = sky_light_from((Vec3){ 0.6f, 0, -0.8f }, (Vec3){ 0, 0.6f, -0.8f }, 0);
+    const Eye eye = eye_used_to(&sky);
+    CHECK_NEAR(look_light(&sky, &eye, NIGHT_DARK).least, 0, 1e-6f);
+    CHECK(look_light(&sky, &eye, NIGHT_READABLE).least > 0.4f);
+    const SkyLight noon = *sim_sky(&fixture->scene.sim);
+    CHECK_NEAR(look_light(&noon, &fixture->scene.eye, NIGHT_READABLE).least, 0, 0.05f);
+}
+
+TEST_F(Meadow, grass_leans_in_the_picture_as_it_does_in_the_simulation) {
+    const Grass *grass = &fixture->scene.sim.grass;
+    collect(fixture, &fixture->look);
+    const LookLean *lean = fixture->look.grass.lean;
+    float most = 0;
+    for (int32_t i = 0; i < GROUND_ACTIVE_COLS * GROUND_ACTIVE_ROWS; i++) {
+        const float shown = (float)lean[i].x * (LOOK_LEAN_MAX_RAD / 32767);
+        const float before = grass->lean_x[i] - grass->rate_x[i] * SIM_DT_S;
+        const float low = fminf(before, grass->lean_x[i]), high = fmaxf(before, grass->lean_x[i]);
+        CHECK(shown > low - 1e-3f && shown < high + 1e-3f);
+        most = fmaxf(most, fabsf(shown));
+    }
+    CHECK(most > 0.05f);
+}
+
+TEST(tricks_are_switched_off_by_name) {
+    uint32_t off = 0;
+    CHECK(look_tricks_parse("glow", &off) && off == LOOK_GLOW);
+    CHECK(look_tricks_parse("letters,rim", &off) && off == (LOOK_LETTERS | LOOK_RIM));
+    CHECK(look_tricks_parse("", &off) && off == 0);
+    CHECK(!look_tricks_parse("letter", &off));
+    CHECK(!look_tricks_parse("glow,sparkle", &off));
+    for (int32_t i = 0; i < LOOK_TRICK_COUNT; i++) {
+        CHECK(look_tricks_parse(look_trick_name(i), &off) && off == 1u << i);
+    }
+}
+
+TEST_F(Meadow, looking_changes_nothing_in_the_world_and_twice_gives_the_same) {
+    const uint32_t before = sim_hash(&fixture->scene.sim);
+    collect(fixture, &fixture->look);
+    collect(fixture, &fixture->again);
+    CHECK(sim_hash(&fixture->scene.sim) == before);
+    CHECK(mesh_hash(&fixture->look.hero) == mesh_hash(&fixture->again.hero));
+    CHECK_INT(fixture->look.tile_count, fixture->again.tile_count);
+    CHECK(memcmp(fixture->look.tiles, fixture->again.tiles,
+                 (size_t)fixture->look.tile_count * sizeof *fixture->look.tiles) == 0);
+}
+
+TEST_F(Meadow, she_fits_into_the_mesh_and_every_part_of_her_is_near_her) {
+    collect(fixture, &fixture->look);
+    const LookScene *look = &fixture->look;
+    CHECK(look->has_her && look->hero.letter_count > 1000);
+    CHECK_INT(look->hero.left_out, 0);
+    CHECK_INT(look->things.left_out, 0);
+    const Vec3 middle = vec3_add(vec3_sub(look->her, look->origin), (Vec3){ 0, 0, 0.9f });
+    for (int32_t i = 0; i < look->hero.vertex_count; i++) {
+        const MeshVertex *v = &look->hero.vertices[i];
+        CHECK(isfinite(v->normal.x) && vec3_len(vec3_sub(v->pos, middle)) < 2.0f);
+    }
+}
+
+TEST_F(Meadow, closest_camera_still_has_room_for_all_her_letters) {
+    fixture->scene.orbit.distance_m = fixture->scene.orbit.prev_distance_m = 7;
+    collect(fixture, &fixture->look);
+    CHECK_INT(fixture->look.hero.left_out, 0);
+}
+
+/* a tile left out of the picture is a hole in the meadow */
+TEST_F(Meadow, every_place_in_the_picture_has_its_tile_of_grass) {
+    const float distances_m[3] = { 7, 24, 40 };
+    for (int32_t i = 0; i < 3; i++) {
+        fixture->scene.orbit.distance_m = fixture->scene.orbit.prev_distance_m = distances_m[i];
+        collect(fixture, &fixture->look);
+        const LookScene *look = &fixture->look;
+        CHECK(look->tile_count < LOOK_TILES_MAX);
+        for (int32_t sample = 0; sample < 81; sample++) {
+            const float x = (float)(sample % 9) / 4 - 1, y = (float)(sample / 9) / 4 - 1;
+            const Vec3 way = vec3_add(
+                look->camera.fwd,
+                vec3_add(vec3_scale(look->camera.right, x * ORBIT_HALF_VIEW * look->aspect),
+                         vec3_scale(look->camera.up, y * ORBIT_HALF_VIEW)));
+            const float far = (look->her.z - look->camera.eye.z) / way.z; /* level ground */
+            const Vec3 at = vec3_add(look->camera.eye, vec3_scale(way, far));
+            CHECK(has_tile_at(look, at.x, at.y));
+        }
+    }
+}
+
+/* the simulation says how fast the air drifts; the wave in the grass has no speed of its own */
+TEST_F(Meadow, wave_in_the_grass_moves_with_the_air_and_waits_when_time_stands) {
+    LookScene *look = &fixture->look;
+    const WindField *wind = &fixture->scene.sim.wind;
+    const Input still = input_neutral();
+    for (int32_t i = 0; i < SIM_HZ; i++) { /* she has walked, and comes to a stand first */
+        scene_step(&fixture->scene, &still);
+    }
+    collect(fixture, look);
+    const float before_m = look->wave.at_her_m;
+    collect(fixture, look);
+    CHECK(look->wave.at_her_m == before_m);
+    const double from_x_m = wind->drift_x_m, from_y_m = wind->drift_y_m;
+    float passed = 0, last = before_m;
+    const Vec2 air_from_m = look->air_m;
+    for (int32_t i = 0; i < SIM_HZ * 2; i++) {
+        scene_step(&fixture->scene, &still);
+        collect(fixture, look);
+        passed += remainderf(last - look->wave.at_her_m, LOOK_AIR_M);
+        last = look->wave.at_her_m;
+    }
+    const float air_m =
+        hypotf((float)(wind->drift_x_m - from_x_m), (float)(wind->drift_y_m - from_y_m));
+    CHECK(air_m > 2);
+    CHECK_NEAR(passed, air_m, 0.1f);
+    const float again_m = 8 * LOOK_SEED_BOX_M; /* and what floats in it goes as far */
+    CHECK_NEAR(remainderf(look->air_m.x - air_from_m.x, again_m), wind->drift_x_m - from_x_m, 0.1);
+    CHECK_NEAR(remainderf(look->air_m.y - air_from_m.y, again_m), wind->drift_y_m - from_y_m, 0.1);
+}
+
+TEST(set_of_the_lane_is_built_once_and_fits) {
+    static Meadow lane;
+    const SceneConfig config = {
+        .def = scene_find("lane"), .sim = { .seed = 7 }, .view = VIEW_WORLD, .cells_per_metre = 16
+    };
+    REQUIRE(scene_init(&lane.scene, &config) && look_scene_init(&lane.look));
+    collect(&lane, &lane.look);
+    const LookSet *set = &lane.look.set;
+    CHECK(set->mesh.letter_count > 5000 && set->lamp_count > 4 && set->pond.z > 0);
+    CHECK_INT(set->mesh.left_out, 0);
+    CHECK(set->mesh.letter_count < set->mesh.letter_max && set->lamp_count < LOOK_LAMPS);
+    const uint32_t hash = mesh_hash(&set->mesh);
+    const int32_t vertices = set->mesh.vertex_count;
+    collect(&lane, &lane.look);
+    CHECK(mesh_hash(&set->mesh) == hash && set->mesh.vertex_count == vertices);
+    look_scene_shutdown(&lane.look);
+    scene_shutdown(&lane.scene);
+}
+
+/* the keys as they arrive from a window: W is up on the screen, and the picture does not turn */
+TEST_F(Meadow, keys_move_her_by_the_screen_and_the_wheel_comes_nearer) {
+    static const struct {
+        Key key;
+        Vec2 on_screen;
+    } WAYS[4] = {
+        { KEY_W, { 0, 1 } }, { KEY_D, { 1, 0 } }, { KEY_S, { 0, -1 } }, { KEY_A, { -1, 0 } }
+    };
+    Scene *scene = &fixture->scene;
+    InputConfig config;
+    input_config_defaults(&config);
+    InputState *keys = input_create(&config);
+    REQUIRE(keys);
+    const float yaw_rad = scene->orbit.yaw_rad;
+    for (int32_t i = 0; i < 4; i++) {
+        input_key_down(keys, WAYS[i].key);
+        input_wheel(keys, 1);
+        const float wanted_m = scene->orbit.wanted_m;
+        scene_run_steps(scene, keys, SIM_HZ);
+        CHECK(scene->orbit.wanted_m < wanted_m && scene->orbit.yaw_rad == yaw_rad);
+        const Vec3 from = scene->sim.world.ents[scene->marker].pos;
+        scene_run_steps(scene, keys, SIM_HZ);
+        const Vec3 way = vec3_sub(scene->sim.world.ents[scene->marker].pos, from);
+        const OrbitView view = orbit_view(&scene->orbit, &scene->sim.terrain, 1);
+        const Vec3 up = { view.up.x, view.up.y, 0 };
+        const Vec2 moved =
+            vec2_norm((Vec2){ vec3_dot(way, view.right), vec3_dot(way, vec3_norm(up)) });
+        CHECK(vec3_len(way) > 0.4f); /* tall grass slows her */
+        CHECK(vec2_dot(moved, WAYS[i].on_screen) > 0.98f);
+        input_key_up(keys, WAYS[i].key);
+    }
+    input_destroy(keys);
+}
+
+TEST_F(Meadow, stone_flies_up_the_screen_when_she_aims_there) {
+    Scene *scene = &fixture->scene;
+    Input in = input_neutral();
+    in.aim = (Vec2){ 0, 1 };
+    in.released[ACT_THROW] = true;
+    in.throw_charge_s = 0.5f;
+    scene_step(scene, &in);
+    const Stones *stones = &scene->sim.stones;
+    REQUIRE(stones->thrown == 1);
+    const Vec3 from = bodies_pos_at(&scene->sim.bodies, stones->ids[0], 1);
+    const Input still = input_neutral();
+    for (int32_t i = 0; i < SIM_HZ / 6; i++) {
+        scene_step(scene, &still);
+    }
+    const Vec3 way = vec3_sub(bodies_pos_at(&scene->sim.bodies, stones->ids[0], 1), from);
+    const OrbitView view = orbit_view(&scene->orbit, &scene->sim.terrain, 1);
+    const Vec2 up = vec2_norm((Vec2){ view.up.x, view.up.y });
+    CHECK(vec2_dot(vec2_norm((Vec2){ way.x, way.y }), up) > 0.98f);
+}
+
+static bool has_tile_at(const LookScene *look, float x, float y) {
+    for (int32_t i = 0; i < look->tile_count; i++) {
+        const LookTile tile = look->tiles[i];
+        if (x >= tile.x && x <= tile.x + LOOK_TILE_M && y >= tile.y && y <= tile.y + LOOK_TILE_M) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool meadow_setup(Meadow *fixture) {
+    const SceneConfig config = {
+        .def = scene_find("meadow"), .sim = { .seed = 7 }, .view = VIEW_WORLD, .cells_per_metre = 16
+    };
+    if (!scene_init(&fixture->scene, &config) || !look_scene_init(&fixture->look) ||
+        !look_scene_init(&fixture->again)) {
+        return false;
+    }
+    Input in = input_neutral();
+    in.move = (Vec2){ 0, 1 };
+    for (int32_t i = 0; i < WALK_STEPS; i++) {
+        scene_step(&fixture->scene, &in);
+    }
+    return true;
+}
+
+static void meadow_teardown(Meadow *fixture) {
+    look_scene_shutdown(&fixture->look);
+    look_scene_shutdown(&fixture->again);
+    scene_shutdown(&fixture->scene);
+}
+
+static void collect(const Meadow *m, LookScene *out) {
+    const LookFrom from = { &m->scene.sim, &m->scene.orbit, &m->scene.eye,      NIGHT_DARK,
+                            0.5f,          ASPECT,          m->scene.def->dress };
+    look_scene_collect(out, &from);
+}
+
+static uint32_t mesh_hash(const SolidMesh *mesh) {
+    uint32_t hash = FNV1A_OFFSET_BASIS;
+    for (int32_t i = 0; i < mesh->letter_count; i++) {
+        hash = fnv1a_bytes(hash, &mesh->letters[i].pos, sizeof mesh->letters[i].pos);
+        hash = fnv1a_bytes(hash, &mesh->letters[i].seed, sizeof mesh->letters[i].seed);
+    }
+    return hash;
+}

@@ -11,6 +11,7 @@
 #include "eye.h"
 #include "input.h"
 #include "must_check.h"
+#include "orbit.h"
 #include "scene_list.h"
 #include "sim.h"
 #include "view.h"
@@ -36,6 +37,8 @@ typedef struct {
     uint32_t debug_layers; /* the SceneDef's, and whatever else is asked for */
     bool map;              /* the whole ground from above instead of the view around her */
     float base_cells_per_metre;
+    Orbit orbit; /* the camera of the world view */
+    bool lacks_world_view;
 } Scene;
 
 MUST_CHECK bool scene_init(Scene *s, const SceneConfig *config);
@@ -45,6 +48,8 @@ void scene_step(Scene *s, const Input *in);
 /* what the picture shows from now on. Called every frame; a zoom other than the present one is
  * also the new default stage of Z. */
 void scene_set_display(Scene *s, ViewKind view, float cells_per_metre);
+/* for a card that cannot draw the world view: whoever asks for it gets the one from above */
+void scene_give_up_world_view(Scene *s);
 /* how far back from the middle the hero stands while she runs; none in a new scene */
 void scene_set_look_ahead(Scene *s, int32_t percent_of_screen);
 /* a display frame's share of the simulation: `steps` steps, each on its own Input from `input` */
@@ -54,6 +59,8 @@ void scene_start_at(Scene *s, int32_t day_of_year, double day_s);
 /* how the eye sees the world's light in the scene's view */
 GlrGrade scene_grade(const Scene *s, NightMode night);
 void scene_draw(const Scene *s, float alpha, ViewOut *out);
+/* is the picture a LookScene, not the grids that scene_draw fills? */
+bool scene_is_world_view(const Scene *s);
 /* the next step's input in a headless run: the scene's own script stands in for the keyboard */
 void scene_script(const Scene *s, Input *in);
 #endif

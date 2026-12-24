@@ -1,0 +1,19 @@
+/* lane_set: a night corner of a village: a low house with a tiled roof and lit paper doors,
+ * lanterns, a pine, flat stones along the way and a black pond. Places are metres from LANE_AT_M;
+ * the camera looks north-north-east. */
+#ifndef LANE_SET_H
+#define LANE_SET_H
+#include "look_set.h"
+
+#define LANE_AT_M { 64.0f, 64.0f }
+#define LANE_HOUSE_WEST_M -6.4f
+#define LANE_HOUSE_EAST_M 1.6f
+#define LANE_HOUSE_SOUTH_M 2.9f
+#define LANE_HOUSE_NORTH_M 6.6f
+#define LANE_DECK_M 0.9f /* the veranda before the house is so deep */
+#define LANE_FLAGS 13
+
+extern const Vec4 LANE_STONES[]; /* the flat ones: x, y, half their length and breadth */
+extern const Vec3 LANE_PINE_M, LANE_LANTERN_M; /* their feet */
+void lane_dress(LookSet *set);
+#endif

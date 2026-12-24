@@ -26,6 +26,7 @@ works with a warning). Run everything from the repo root.
     make run-igpu   # the same on the Radeon iGPU
     ./game --windowed --hud full       # a window with the full debug HUD
     ./game --view side                 # start in the side view
+    ./game --view world                # start in the 3D view
     ./game --scene pins --debug        # posts, a pen and a pyramid: stones that collide (keys 1 to 4)
     ./game --scene core --debug        # a named scene with the debug HUD and the debug keys on;
                                        # an unknown name prints the list of scenes
@@ -37,8 +38,8 @@ none until you change something in the pause menu's settings (see "Settings file
 
 ## Keys
 
-Movement is in world directions in both views: W is always north. In the side view that is into the
-screen, and S is towards you.
+In the two flat views movement is in world directions: W is always north. In the side view that is into the
+screen, and S is towards you. In the 3D view W is away from the camera, which always looks the same way.
 
 | Key | Gamepad | Action | `settings.cfg` name |
 |---|---|---|---|
@@ -51,7 +52,8 @@ screen, and S is towards you.
 | F | right shoulder | throw a stone the way you last walked; hold for up to a second to throw harder | `throw` |
 | C | left shoulder | crouch while held (no use yet) | `crouch` |
 | X | left stick click | sit (no use yet) | `sit` |
-| V | Back | switch view: top-down / side | `view` |
+| V | Back | switch view: top-down / side / 3D | `view` |
+| Mouse wheel | | 3D view: nearer, farther; Z changes between the usual distance and a close one | |
 | Z | right stick click | zoom, cycling the zoom from the settings (20 m across by default) -> twice as wide -> twice as close -> back | `zoom` |
 | M | | map: the whole island from above, and back; a height line every 10 m; a red mark with a blinking frame shows where she is; always in the light of noon | `map` |
 | F1 | | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) | `debug_hud` |
@@ -111,6 +113,23 @@ screen while she is on the ground; then the picture slides until she is at her p
 
 She is drawn on a grid of her own that moves with her (`ViewOut.hero`), so neither she nor the ground shakes
 on the screen at any display rate. The camera is no part of the simulation.
+
+## The 3D view
+
+The third view (V, or `--view world`) looks down on the same world from high above, always the same way, and glides
+after her; W is up on the screen. Everything in it is made of characters on black: those of the ground stand in level
+rows, those of her clothes lie on the cloth and move with it, and the light picks each of them. `--scene lane` is a
+corner of a village by night, made for this view.
+
+| Option | Meaning |
+|---|---|
+| `--detail auto\|full\|light` | work for the graphics card; `auto` picks `light` on graphics built into a processor. Also `detail=` in `settings.cfg` |
+| `--orbit YAW:PITCH:DISTANCE` | hold the camera there: degrees and metres |
+| `--turn DEGREES` | with `--orbit`: go round her, degrees a second |
+| `--look-off NAME[,NAME...]` | leave out parts of the picture, to see what each does; a wrong name lists them |
+| `--film FILE` | with `--headless`: write every frame to FILE as PPM pictures, for example a pipe to ffmpeg |
+
+The shaders are in `assets/look/` and are read when the game starts.
 
 ## The samurai
 
@@ -238,7 +257,8 @@ hidden window and are skipped (and say so) without one.
 An input script is a text file with one line per 60 Hz step: the move and aim vectors, the throw charge,
 then the actions by name (`run` = held, `+jump` = pressed this step, `-throw` = released this step). The
 same seed, scene, settings and script give the same run: `--play` under `--headless` prints the same grid hash
-as a headless recording made with the same settings, view and `--frames`. Recording holds half an hour
+and sim hash as a headless recording made with the same settings, view and `--frames`. In the 3D view only the
+sim hash tells two runs apart: there is no grid. Recording holds half an hour
 of play; past the end of a script the played input is neutral.
 
 ### Adding tests and bench lines
