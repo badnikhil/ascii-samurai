@@ -56,6 +56,7 @@ static void rain_mask(uint8_t *out);
 static void turn_to_camera(Studio *studio, float yaw_rad, float pitch_rad, float distance_m);
 static int32_t shining_in(const uint8_t *px, PixelBox box);
 static int32_t lit_in(const uint8_t *px, PixelBox box);
+static int32_t sum_in(const uint8_t *px, PixelBox box, int32_t channel);
 static int32_t brighter_in(const uint8_t *a, const uint8_t *b, PixelBox box);
 static float grey_at(const uint8_t *px, int32_t x, int32_t y);
 static float grey_of_block(const uint8_t *px, int32_t left, int32_t top);
@@ -225,9 +226,13 @@ TEST_F(Studio, her_eyes_shine_and_shut) {
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const PixelBox eye = box_round(fixture, fixture->look.eyes[side], 7);
         const int32_t shine = shining_in(whole, eye);
-        CHECK(shine > 24); /* 93 and 34; the skin beside the second one is in the light */
-        CHECK(shining_in(other, eye) < shine / 2);
+        CHECK(shine > 18); /* 23 to 33 on two cards; 4 or 5 are left of the lids */
+        CHECK(shining_in(other, eye) < shine / 3);
     }
+    /* two lights, not one: between them is skin, and no blue haze */
+    const Vec3 middle = vec3_lerp(fixture->look.eyes[0], fixture->look.eyes[1], 0.5f);
+    const PixelBox between = box_round(fixture, middle, 3);
+    CHECK(sum_in(whole, between, 0) > sum_in(whole, between, 2));
 }
 
 /* she stands at the pond and looks over it, without a koi that swims across; the ripples tear a
@@ -972,6 +977,17 @@ static int32_t lit_in(const uint8_t *px, PixelBox box) {
         }
     }
     return count;
+}
+
+/* of red 0, green 1 or blue 2 */
+static int32_t sum_in(const uint8_t *px, PixelBox box, int32_t channel) {
+    int32_t sum = 0;
+    for (int32_t y = box.top; y < box.bottom; y++) {
+        for (int32_t x = box.left; x < box.right; x++) {
+            sum += px[(size_t)(y * FB_W + x) * 3 + (size_t)channel];
+        }
+    }
+    return sum;
 }
 
 /* how many pixels are clearly bluer in `a` than in `b` */
