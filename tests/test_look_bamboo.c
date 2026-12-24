@@ -90,6 +90,24 @@ TEST_F(Rows, culm_comes_with_its_lean_at_the_moment_of_the_picture) {
     CHECK_NEAR(culm.foot.z, -1, 1e-5);
 }
 
+TEST_F(Rows, shoots_are_only_drawn_in_their_season) {
+    int32_t drawn[2];
+    for (int32_t i = 0; i < CULMS; i++) {
+        fixture->culms[i].leaf_from = i % 2 ? 1 : 0.5f;
+    }
+    for (int32_t in_season = 0; in_season < 2; in_season++) {
+        fixture->bamboo.shoots_stand = in_season;
+        look_bamboo_collect(&fixture->look, &fixture->bamboo, &fixture->sight);
+        const LookCulms seen = fixture->look.group[BAMBOO_IN_SIGHT];
+        drawn[in_season] = 0;
+        for (int32_t i = seen.first; i < seen.first + seen.count; i++) {
+            drawn[in_season] += fixture->look.culms[i].has_leaves == 0;
+        }
+    }
+    CHECK_INT(drawn[0], 0);
+    CHECK(drawn[1] > 10);
+}
+
 static bool rows_setup(Rows *fixture) {
     fixture->bamboo = (Bamboo){ .count = CULMS,
                                 .tiles_x = TILES,
