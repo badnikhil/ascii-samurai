@@ -32,7 +32,8 @@ typedef struct { /* what differs from the scene's own picture */
     float fresh_down_m; /* the level beside her is told so much too low */
     bool all_dark;
     const BlowLetter *letter; /* one more, from the picture's origin */
-    bool no_lamp_shadows;
+    bool no_lamp_shadows, no_her;
+    const Vec2 *only_lamp; /* the one nearest to this place of the lane, the others are out */
     float later_s; /* so much later for the lamps alone */
     const float *wave_at_m;
     float back; /* so much of a step before its end */

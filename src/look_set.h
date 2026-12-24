@@ -49,10 +49,11 @@ typedef enum {
 } ThingStuff;
 
 typedef enum {
-    LAMP_PLAIN, /* shines as long as it is dark, and nothing stops its light */
-    LAMP_FLAME, /* stands; what is round it throws shadows */
-    LAMP_HANGS, /* the same, and it swings in the wind */
-    LAMP_DOOR   /* a lamp in the room behind a paper door: light falls through the lattice */
+    LAMP_PLAIN,   /* shines as long as it is dark, and nothing stops its light */
+    LAMP_FLAME,   /* stands; what is round it throws shadows */
+    LAMP_IN_ROOM, /* the same, and its halo ends at the walls */
+    LAMP_HANGS,   /* a flame that swings in the wind */
+    LAMP_DOOR     /* a lamp in the room behind a paper door: light falls through the lattice */
 } LampKind;
 
 /* what a lamp is, beside its place in LookSet.lamps; look_lamps.h fills it in */

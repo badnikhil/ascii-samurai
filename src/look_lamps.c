@@ -84,6 +84,10 @@ void look_lamps_is_flame(LookSet *set) {
     last_lamp(set)->kind = LAMP_FLAME;
 }
 
+void look_lamps_is_in_room(LookSet *set) {
+    last_lamp(set)->kind = LAMP_IN_ROOM;
+}
+
 void look_lamps_hangs(LookSet *set, float cord_m) {
     LookLamp *lamp = last_lamp(set);
     lamp->kind = LAMP_HANGS;
@@ -283,6 +287,7 @@ static void shine(LampLight *light, const LookLamps *lamps, const LookSet *set,
     light->now =
         light->steady * state.w * look_lamp_flicker(moment->time_s, hash2_u32(i, 0, moment->seed));
     light->door_near_m = 0;
+    light->is_in_room = set->lamp[i].kind == LAMP_IN_ROOM;
     if (set->lamp[i].kind == LAMP_DOOR) {
         look_through_door(light, &set->lamp[i], from);
     }

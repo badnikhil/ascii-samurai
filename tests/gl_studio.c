@@ -1,5 +1,6 @@
 #include "gl_studio.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -114,9 +115,20 @@ static void change_lamps(Studio *studio, const Change *change) {
                                     .her = look->her };
         look_lamps_collect(&look->lamps, &look->set, &moment);
     }
+    look->has_her &= !change->no_her;
+    int32_t only = -1;
+    float least_m = INFINITY;
+    for (int32_t i = 0; change->only_lamp && i < look->set.lamp_count; i++) {
+        const Vec2 way = { look->set.lamps[i].x - change->only_lamp->x,
+                           look->set.lamps[i].y - change->only_lamp->y };
+        if (vec2_len(way) < least_m) {
+            least_m = vec2_len(way);
+            only = i;
+        }
+    }
     for (int32_t i = 0; i < LAMPS_SHINING; i++) {
         LampLight *light = &look->lamps.lights[i];
-        light->now *= !change->no_lamps;
+        light->now *= !change->no_lamps && (only < 0 || light->lamp == only);
         light->shadow *= !change->no_lamp_shadows;
     }
 }
