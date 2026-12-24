@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "glr_gl.h"
+#include "ground_material.h"
 #include "hero_mesh.h"
 #include "look_grain.h"
 
@@ -30,7 +31,11 @@
 #define RING_SQUARES 64 /* as in land.glsl */
 #define RINGS 7
 #define RING_CELL_M 0.5f /* of the innermost ring */
-#define FIRST_UNIT 24    /* the flat views keep theirs, below */
+/* strewn.glsl: pictures of signs, two for each kind of ground */
+#define STREWN_TEXELS 1024
+#define STREWN_CELLS 64 /* each of the size of one sign */
+#define STREWN_LAYERS (2 * GROUND_MATERIALS)
+#define FIRST_UNIT 24 /* the flat views keep theirs, below */
 
 /* numbers of the headers that the shaders use too, by the same names */
 #define SHARED(name) "#define " #name " " GLSL_INT(name) "\n"
@@ -39,7 +44,8 @@
     SHARED(LOOK_SPHERES) SHARED(LOOK_GUST_BINS) SHARED(LOOK_LAMPS) SHARED(LOOK_FRONT_M)            \
     SHARED(LOOK_SEED_BOX_M) SHARED(LOOK_LEAN_MAX_RAD) SHARED(ORBIT_NEAR_M)                         \
     SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(MASK_SEAM_UP_M) SHARED(MASK_SEAM_RISE)  \
-    SHARED(LOOK_DEEP_M) SHARED(LOOK_FAST_MPS) SHARED(GRAIN_TEXELS)
+    SHARED(LOOK_DEEP_M) SHARED(LOOK_FAST_MPS) SHARED(GRAIN_TEXELS)   \
+    SHARED(STREWN_TEXELS) SHARED(STREWN_CELLS) "#define STREWN_TALL 1.375\n"
 /* clang-format on */
 
 enum {
@@ -59,12 +65,13 @@ enum {
     UNIT_GROUND,
     UNIT_WATER,
     UNIT_GRAIN,
+    UNIT_STREWN,
     UNIT_COUNT
 };
 static const char *const SAMPLERS[UNIT_COUNT] = {
-    "uGlyphs",     "uHeight",    "uTuftMap", "uTuftNear", "uLean",  "uWind",
-    "uShadowNear", "uShadowFar", "uPicture", "uGlow",     "uCells", "uHerLight",
-    "uHerForm",    "uGround",    "uWater",   "uGrain",
+    "uGlyphs",     "uHeight",    "uTuftMap", "uTuftNear", "uLean",   "uWind",
+    "uShadowNear", "uShadowFar", "uPicture", "uGlow",     "uCells",  "uHerLight",
+    "uHerForm",    "uGround",    "uWater",   "uGrain",    "uStrewn",
 };
 
 typedef enum {
@@ -81,12 +88,13 @@ typedef enum {
     PROGRAM_GLOW,
     PROGRAM_DEVELOP,
     PROGRAM_OVERLAY,
+    PROGRAM_STREWN,
     PROGRAM_COUNT
 } ProgramId;
-static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",   "her_under", "her",  "things",
-                                                     "land",   "wild_land", "sea",  "pond",
-                                                     "grass",  "seeds",     "glow", "develop",
-                                                     "overlay" };
+static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",    "her_under", "her",  "things",
+                                                     "land",    "wild_land", "sea",  "pond",
+                                                     "grass",   "seeds",     "glow", "develop",
+                                                     "overlay", "strewn" };
 
 typedef struct {
     int32_t samples;      /* per pixel */
@@ -137,6 +145,7 @@ static GLuint program_from(const char *common, const char *ramp, const char *stu
                            const char *body);
 static bool glyphs_init(void);
 static void grain_init(void);
+static bool strew_signs(void);
 static void textures_init(void);
 static bool targets_init(void);
 static bool fbo_is_whole(const char *name);
@@ -180,7 +189,8 @@ bool glr_look_init(const GlrLookConfig *config) {
     glGenTextures(UNIT_COUNT, L.texture);
     textures_init();
     buffers_init();
-    if (!glyphs_init() || !targets_init() || !programs_init() || !glr_gl_ok("the 3D picture")) {
+    if (!glyphs_init() || !targets_init() || !programs_init() || !strew_signs() ||
+        !glr_gl_ok("the 3D picture")) {
         glr_look_shutdown();
         return false;
     }
@@ -347,6 +357,34 @@ static void grain_init(void) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
     free(texels);
+}
+
+/* The card draws them itself, once. */
+static bool strew_signs(void) {
+    glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_STREWN);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, L.texture[UNIT_STREWN]);
+    glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RG8, STREWN_TEXELS, STREWN_TEXELS, STREWN_LAYERS, 0,
+                 GL_RG, GL_UNSIGNED_BYTE, NULL);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    GLuint fbo;
+    glGenFramebuffers(1, &fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glViewport(0, 0, STREWN_TEXELS, STREWN_TEXELS);
+    glBindVertexArray(L.empty_vao);
+    use(PROGRAM_STREWN, PASS_PICTURE);
+    bool ok = true;
+    for (int32_t layer = 0; layer < STREWN_LAYERS && ok; layer++) {
+        glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, L.texture[UNIT_STREWN], 0,
+                                  layer);
+        ok = fbo_is_whole("signs of the ground");
+        glUniform1i(place_of(PROGRAM_STREWN, "uLayer"), layer);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDeleteFramebuffers(1, &fbo);
+    glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+    return ok;
 }
 
 static void textures_init(void) {

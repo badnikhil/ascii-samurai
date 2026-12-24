@@ -160,12 +160,14 @@ bool is_torn(float more) { // more: 0 as a wall, less: more whole
 // its strength runs only from shadow to light. The hour is told by the colour (look_light.c), not by the dark.
 // How a place faces the light counts only as far as the light throws shadows: at dusk, when neither sun nor
 // moon does, it changes from one to the other, and nobody may see that.
-vec3 stage_of(vec3 pos, vec3 normal) {
+// not_shaded: lit_at of the place, for whoever asks more than once there
+vec3 stage_with(float not_shaded, vec3 pos, vec3 normal) {
     float faces = clamp(0.35 + 1.1 * dot(normal, to_light.xyz), 0.0, 1.0);
-    float lit = lit_at(pos, normal) * max(mix(lit_rgb.w, faces, to_light.w), sky.w);
+    float lit = not_shaded * max(mix(lit_rgb.w, faces, to_light.w), sky.w);
     float open = contact_at(pos, normal);
     return mix(shade_rgb.rgb, lit_rgb.rgb, lit) * open + lamp_light(pos, normal) * mix(0.35, 1.0, open);
 }
+vec3 stage_of(vec3 pos, vec3 normal) { return stage_with(lit_at(pos, normal), pos, normal); }
 
 // paper by day: pale and warm, dim under the eaves
 vec3 paper_by_day(vec3 stage) { return vec3(0.80, 0.63, 0.40) * (0.42 + 0.34 * stage); }
