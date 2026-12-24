@@ -54,7 +54,6 @@
 
 #define SOLE_HOLDS_M 0.10f /* a step carries a foot that is no farther off its edge */
 #define FOOT_RIM_M 0.15f
-#define LEAP_M 0.12f /* a foot that would have to be set down farther off is not there yet */
 #define FOOT_CLEARS_MPS 4.0f /* it is pulled up over an edge no faster */
 
 /* how fast a foot in the air turns at most */
@@ -316,8 +315,7 @@ static void land(HeroGait *gait, const GaitStep *now, int32_t side, Strike strik
     foot->pitch_rad = strike.pitch_rad;
     const Vec3 ankle = vec3_add(foot->path, vec3_scale(foot->path_vel, strike.in_s));
     set_down(gait, now, side, (Vec2){ ankle.x, ankle.y });
-    if (now->around->colliders &&
-        (!foot->planted || vec3_len(vec3_sub(foot->ankle, before.ankle)) > LEAP_M)) {
+    if (now->around->colliders && !foot->planted) {
         *foot = before;
         feel_for_ground(gait, now, side);
     }

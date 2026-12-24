@@ -288,11 +288,11 @@ TEST_F(Play, no_foot_goes_below_the_ground) {
     CHECK_NEAR(lowest_m, 0, 0.002);
 }
 
-/* a key turns it by up to 180 degrees at once */
 /* a low stone, a flight of the village's and a high block, at a walk and at a run: every foot comes
  * down on a top, none slides, and her hips do not jump */
 TEST_F(Play, she_goes_up_and_down_steps_in_her_gait) {
     static const Flight FLIGHTS[] = { { 1, 0.08f, 0.6f }, { 3, 0.21f, 0.36f }, { 1, 0.42f, 1 } };
+    static const float ANKLE_MPS[] = { 6.5f, 8, 18, 12, 12, 12 }; /* a swinging foot */
     for (int32_t i = 0; i < 6; i++) {
         put_in_the_middle(fixture);
         Input key = { .move = { 1, 0 } };
@@ -304,12 +304,13 @@ TEST_F(Play, she_goes_up_and_down_steps_in_her_gait) {
         CHECK(c.set_down >= 6);
         const bool runs = i >= 3;
         CHECK(runs || c.in_air == 0);
-        CHECK(c.ankle_mps < 18);
+        CHECK(c.ankle_mps < ANKLE_MPS[i]);
         CHECK(c.hips_mps < (runs ? 2.5f : 1.3f));
         CHECK(c.hips_jerk_m < (runs ? 0.016f : 0.006f));
     }
 }
 
+/* a key turns it by up to 180 degrees at once */
 TEST_F(Play, head_never_snaps_round) {
     float widest_rad = 0;
     for (int32_t step = 0; step < PLAY_STEPS; step++) {
