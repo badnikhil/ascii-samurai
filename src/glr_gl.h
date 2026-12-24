@@ -71,6 +71,7 @@
     X(PFNGLGENBUFFERSPROC, glGenBuffers)                                                           \
     X(PFNGLBINDBUFFERPROC, glBindBuffer)                                                           \
     X(PFNGLBUFFERDATAPROC, glBufferData)                                                           \
+    X(PFNGLBUFFERSUBDATAPROC, glBufferSubData)                                                     \
     X(PFNGLDELETEBUFFERSPROC, glDeleteBuffers)                                                     \
     X(PFNGLBINDBUFFERBASEPROC, glBindBufferBase)                                                   \
     X(PFNGLGETUNIFORMBLOCKINDEXPROC, glGetUniformBlockIndex)                                       \

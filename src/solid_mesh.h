@@ -16,7 +16,8 @@ typedef struct { /* as the vertex shader reads it */
     Vec3 normal; /* unit, outwards */
     Vec2 place;  /* across and down the net, 0..1 */
     Vec3 weave;  /* hers only: share of the way across, metres down, metres across there */
-    uint8_t stuff, part, spare[2]; /* part: hers only: which of her forms, from 1 */
+    uint8_t stuff, part;           /* part: hers only: which of her forms, from 1 */
+    uint8_t share, spare;          /* 0..255 between its two bones, see FormBones */
 } MeshVertex;
 
 typedef struct { /* a letter on a surface, the same */

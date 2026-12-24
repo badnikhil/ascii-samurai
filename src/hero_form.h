@@ -11,6 +11,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "mat4.h"
 #include "skeleton.h"
 #include "solid_mesh.h"
 
@@ -39,8 +40,25 @@ void form_set_shares(const float *shares);
 /* Surface coordinates of the last one in place of those that count columns and rows. A closed form
  * needs them for one column more: at its seam the first one comes again, with other coordinates. */
 void form_set_places(const Vec2 *places);
+/* Seen from afar only every so many columns and rows of the last one have triangles. Where one net
+ * holds many strands, `strand_rows` are the rows of one: its ends stay; else all of its rows. */
+void form_set_far(int32_t every_col, int32_t every_row, int32_t strand_rows);
 void forms_finish(void);
 int32_t form_count(void);
+/* the triangles of all of them, as cut or as seen from afar */
+const uint32_t *forms_indices(bool is_far, int32_t *out_count);
+
+/* What carries her forms on the card: a point p of one that is rigid is at x * p.x + y * p.y +
+ * z * p.z + at. Two for each, the second one for its share between two frames. */
+#define FORMS_MAX 96
+typedef struct {
+    Vec4 x, y, z, at;
+} FormBone;
+typedef struct {
+    FormBone of[FORMS_MAX + 1]
+               [2]; /* by MeshVertex.part; those that bring their points stand still */
+    int32_t moving_first, moving_end; /* the vertices that are new in each picture */
+} FormBones;
 
 /* Putting on, for one picture. */
 typedef struct {
@@ -48,8 +66,11 @@ typedef struct {
     Vec3 origin;
     int32_t next;         /* the form whose turn it is */
     int32_t first_vertex; /* of all, in the mesh */
+    FormBones *bones;     /* or NULL */
 } FormFitting;
-FormFitting forms_begin(SolidMesh *mesh, Vec3 origin);
+/* Without `bones` every point is worked out and added to the mesh. With them the mesh holds her
+ * forms as they were cut, without triangles; only what bends freely is written anew. */
+FormFitting forms_begin(SolidMesh *mesh, Vec3 origin, FormBones *bones);
 void form_put(FormFitting *fit, const FormFrame *frame);
 void form_put_between(FormFitting *fit, const FormFrame *a, const FormFrame *b);
 /* cols * rows places in the world */

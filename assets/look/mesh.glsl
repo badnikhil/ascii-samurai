@@ -7,20 +7,23 @@ layout(location = 2) in vec2 aPlace;
 layout(location = 3) in uint aStuff;
 layout(location = 4) in vec3 aWeave;
 layout(location = 5) in uint aPart;
+layout(location = 6) in float aShare;
 uniform int uPass; // 0 the picture, 1 + n shadow map n, 3 the outline
 uniform vec3 uFrom; // where the mesh lies
 out vec3 vPos, vNormal, vWeave;
 out vec2 vPlace;
 flat out int vStuff, vPart;
 void main() {
-    vPos = uMirror > 0.0 ? eye_grown(int(aStuff), aPos + uFrom) : aPos + uFrom; vNormal = aNormal; vPlace = aPlace; vStuff = int(aStuff); vWeave = aWeave; vPart = int(aPart);
+    bool is_hers = aPart > 0u;
+    vPos = is_hers ? carried(aPos, aPart, aShare) : aPos + uFrom; vNormal = is_hers ? turned(aNormal, aPart, aShare) : aNormal;
+    if (uMirror > 0.0) vPos = eye_grown(int(aStuff), vPos); vPlace = aPlace; vStuff = int(aStuff); vWeave = aWeave; vPart = int(aPart);
     if (uPass == 1 || uPass == 2) {
         gl_Position = to_shadow[uPass - 1] * vec4(vPos, 1.0);
         return;
     }
     if (uPass == 3 && (vStuff == HAIR || vStuff == TAIL)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } // single hairs are thinner than a line
     float grow = uPass == 3 ? 2.4 / screen.z * length(vPos - eye.xyz) : 0.0;
-    gl_Position = to_screen * vec4(mirrored(vPos + aNormal * grow), 1.0);
+    gl_Position = to_screen * vec4(mirrored(vPos + vNormal * grow), 1.0);
     gl_Position.z -= nearer_z(nearer_m(vStuff), gl_Position.w);
 }
 #else

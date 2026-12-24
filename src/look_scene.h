@@ -8,6 +8,7 @@
 
 #include "eye.h"
 #include "grass.h"
+#include "hero_form.h"
 #include "look_set.h"
 #include "look_tricks.h"
 #include "mat4.h"
@@ -97,7 +98,8 @@ typedef struct LookScene {
     float eyes_open; /* 0..1: she blinks now and then */
     bool has_her;
     LookLight light;
-    SolidMesh hero, things;
+    SolidMesh hero, things; /* hero: her forms as they were cut; `bones` carries them */
+    FormBones bones;
     LookSet set; /* mesh: owned. Built once, when `dressed_by` changes */
     void (*dressed_by)(LookSet *set);
     VillageLook village; /* owned */

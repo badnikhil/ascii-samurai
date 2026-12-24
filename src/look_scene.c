@@ -12,7 +12,7 @@
 #include "world.h"
 
 #define HERO_VERTICES 40000
-#define HERO_INDICES 220000
+#define HERO_INDICES 1 /* the card has them from hero_form */
 #define HERO_LETTERS 1 /* hers are drawn by the card, in her.glsl */
 #define THING_VERTICES 60000
 #define THING_INDICES 300000
@@ -107,7 +107,6 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->time_s =
         (float)fmod(sim_time_s(sim) + ((double)from->alpha - 1) * (double)SIM_DT_S, TIME_AGAIN_S);
     look->sphere_count = 0;
-    mesh_clear(&look->hero);
     mesh_clear(&look->things);
     collect_set(look, from);
     collect_her(look, from);
@@ -127,11 +126,12 @@ static void collect_her(LookScene *look, const LookFrom *from) {
     look->has_her = sim->hero_entity != SIM_NO_HERO;
     look->her = from->orbit->follow;
     if (!look->has_her) {
+        mesh_clear(&look->hero);
         return;
     }
     look->her = entity_at(&sim->world.ents[sim->hero_entity], from->alpha);
     const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword };
-    hero_mesh_add(&look->hero, &her, look->origin, from->alpha);
+    hero_mesh_add(&look->hero, &her, look->origin, from->alpha, &look->bones);
     const BodyPose pose = body_pose_at(&sim->gait.body, from->alpha);
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         add_sphere(look, pose.joint[joint_of(JOINT_ANKLE, (Side)side)], 0.13f);
