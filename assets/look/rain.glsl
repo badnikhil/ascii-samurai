@@ -72,11 +72,10 @@ void put_streak(vec3 pos, vec3 speed, int letters, float tall_px, float wide, fl
     put_letter(glyph, pos - speed * (float(nth) * step_m), tall_px, wide, turn, 0.0);
 }
 
-// most are a sign or two, so small and faint that they are only a veil; some are streaks
-void falling() {
-    lottery = hash_u(uint(gl_InstanceID) ^ hash_u(uint(uTile.w)));
-    float size = draw(), bright = draw();
-    bool is_streak = size < mix(0.16, 0.30, smoothstep(1.0, 20.0, uRain.x));
+// most are one sign, so small and faint that they are only a veil; some are streaks
+void falling(bool is_streak) {
+    lottery = hash_u(uint(gl_InstanceID) ^ hash_u(uint(uTile.w) + (is_streak ? 1u : 0u)));
+    float bright = draw();
     float fast = is_streak ? mix(5.5, 8.5, bright) : mix(3.0, 5.0, bright);
     float turns = draw() + screen.w * fast / HIGH_M, part = fract(turns);
     lottery ^= hash_u(uint(int(floor(turns)))); // each time somewhere else
@@ -87,7 +86,7 @@ void falling() {
     if (pos.z < top_at(pos.xy).x) return;
     float begins = clamp(down / FADES_M, 0.0, 1.0);
     bright = mix(0.30, 1.0, bright * bright) * begins;
-    if (is_streak) put_streak(pos, speed, size < 0.08 ? 4 : 3, mix(10.0, 15.0, draw()), 0.8, bright);
+    if (is_streak) put_streak(pos, speed, draw() < 0.35 ? 4 : 3, mix(10.0, 15.0, draw()), 0.8, bright);
     else put_streak(pos, speed, 1, mix(7.0, 11.0, draw()), 0.9, 0.7 * bright);
 }
 // a few between the eye and the place: long, soft, soon gone
@@ -105,9 +104,9 @@ void passing() {
     if (length(pos - her.xyz) < 5.0) return;
     put_streak(pos, speed, 5, mix(13.0, 19.0, draw()), 0.5, 0.34 * clamp(edge, 0.0, 1.0) * mix(0.5, 1.0, draw()));
 }
-// where they land: on something hard a crown of a few signs that jump, among grass a spark, on water rings
-void landing() {
-    lottery = hash_u(uint(gl_InstanceID) ^ hash_u(uint(uTile.w) + 5u));
+// where they land: on something hard a crown of a few signs that jump, among grass a spark, on water a glitter; and rings
+void landing(bool is_ring) {
+    lottery = hash_u(uint(gl_InstanceID) ^ hash_u(uint(uTile.w) + (is_ring ? 6u : 5u)));
     int nth = gl_VertexID / 6;
     float lives = 1.1, turns = draw() + screen.w / lives, age = fract(turns) * lives;
     lottery ^= hash_u(uint(int(floor(turns))));
@@ -115,10 +114,12 @@ void landing() {
     float strong = draw(), other = draw();
     uint each = hash_u(lottery + uint(nth) * 101u);
     vec3 pos = vec3(xy, top.x);
+    bool is_water = top.y == WATER || (top.y == GROUND && pond_at(xy) < 0.97);
+    if (is_ring && !is_water) return;
     vec4 light = water_light(pos);
-    if (top.y == WATER || (top.y == GROUND && pond_at(xy) < 0.97)) {
+    if (is_water) {
         if (top.y == GROUND) pos.z = water_z();
-        if (other < mix(0.45, 0.92, smoothstep(3.0, 18.0, uRain.x))) { // no ring: the water glitters, rough with rain
+        if (!is_ring) { // the water is rough with rain
             float gone = fract(turns * 5.0);
             if (nth > 0) return;
             vColour = vec4(light.rgb, min(light.a * 1.1 * (1.0 - gone) * mix(0.3, 1.0, strong * strong), 1.0));
@@ -157,6 +158,13 @@ void landing() {
     vColour = vec4(light.rgb * 1.1, min(light.a * shows, 1.0));
     put_letter(glyph, pos, tall_px, 1.0, turn, 0.05);
 }
+// little of the veil hangs between the eye and her
+float clear_of_her(vec3 pos) {
+    vec3 to_her = her.xyz + vec3(0.0, 0.0, 0.8) - eye.xyz, way = normalize(to_her), to = pos - eye.xyz;
+    float along = dot(to, way);
+    if (her.w < 0.5 || along > length(to_her) + 0.4) return 1.0;
+    return mix(0.15, 1.0, smoothstep(0.7, 2.0, length(to - way * along)));
+}
 // In a downpour the burst drops hang over roof and ground: tiny signs that jump about, and the breath of large
 // ones that the wind takes along, so faint that only many together are a veil. It is thicker farther off.
 void haze() {
@@ -172,7 +180,7 @@ void haze() {
     vec4 light = water_light(pos);
     float shows = sin(part * 3.14159) * (top.y == ROOF ? 1.3 : 1.0);
     vSoft = is_breath ? 1.0 : 0.0;
-    vColour = vec4(light.rgb, light.a * shows * (is_breath ? 0.068 * smoothstep(0.70, 1.35, farther) : 0.5));
+    vColour = vec4(light.rgb, light.a * shows * (is_breath ? 0.060 * smoothstep(0.70, 1.35, farther) * clear_of_her(pos) : 0.5));
     if (is_breath) put_letter(draw() < 0.5 ? PERCENT : AND, pos, mix(110.0, 230.0, draw()), 2.4, 0.4 * (draw() - 0.5), 0.10);
     else put_letter(draw() < 0.6 ? DOT : QUOTE, pos, 6.0, 1.0, 0.0, 0.05);
 }
@@ -219,12 +227,12 @@ void on_her() {
 void main() {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     vAt = vec2(0.0); vColour = vec4(0.0); vGlyph = 0.0; vSoft = 0.0;
-    if (uKind == 0) falling();
-    else if (uKind == 1) passing();
-    else if (uKind == 2) landing();
-    else if (uKind == 3) haze();
-    else if (uKind == 4) drip();
-    else on_her();
+    if (uKind < 2) falling(uKind == 1);
+    else if (uKind < 4) landing(uKind == 3);
+    else if (uKind == 4) haze();
+    else if (uKind == 5) drip();
+    else if (uKind == 6) on_her();
+    else passing();
 }
 #else
 in vec2 vAt;

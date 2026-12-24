@@ -16,10 +16,11 @@
 #define DRIPS_APART_M 0.09f /* as in rain.glsl */
 #define SEEN_FROM_MM_H 0.02f
 
-typedef enum { FALLING, PASSING, LANDING, HAZE, DRIP, ON_HER, PARTS } Part; /* as in rain.glsl */
+/* as in rain.glsl */
+typedef enum { VEIL, STREAKS, LANDING, RINGS, HAZE, DRIP, ON_HER, PASSING, PARTS } Part;
 /* by eye: in a downpour, in a square or in all; and the letters of each */
-static const float MOST[PARTS] = { 11000, 90, 3600, 2100, 0, 18 };
-static const int32_t LETTERS[PARTS] = { 4, 5, 16, 1, 4, 3 };
+static const float MOST[PARTS] = { 7700, 3300, 3300, 1300, 2100, 0, 18, 90 };
+static const int32_t LETTERS[PARTS] = { 1, 4, 5, 16, 1, 4, 3, 5 };
 
 static struct {
     GLuint vao;
@@ -95,8 +96,10 @@ static void draw_tiles(uint32_t program, const LookScene *look) {
         }
         glUniform4f(glGetUniformLocation(program, "uTile"), corner.x - look->origin.x,
                     corner.y - look->origin.y, TILE_M, (float)((ix & 255) + (iy & 255) * 256));
-        draw_part(program, FALLING, (int32_t)(MOST[FALLING] * much));
+        draw_part(program, VEIL, (int32_t)(MOST[VEIL] * much));
+        draw_part(program, STREAKS, (int32_t)(MOST[STREAKS] * much * much / signs));
         draw_part(program, LANDING, (int32_t)(MOST[LANDING] * much));
+        draw_part(program, RINGS, (int32_t)(MOST[RINGS] * signs * lerpf(1, 0.35f, hazy)));
         draw_part(program, HAZE, (int32_t)(MOST[HAZE] * hazy * signs));
     }
 }
