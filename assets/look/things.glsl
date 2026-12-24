@@ -110,7 +110,7 @@ void main() {
     pos += (across * corner.x * aHalf.x * fill.x + aGrain * corner.y * aHalf.y * fill.y) * size + aNormal * 0.006;
     vEdge = stuff != NEEDLE ? 0.0 : glyph == 0.0 ? 2.0 : 1.0;
     vGlyph = glyph;
-    vColour = seen;
+    vColour = seen * world_left(stuff == PAPER || stuff == LAMP || stuff == FIRE || stuff == SHOJI || stuff == LANTERN || stuff == FLAME);
     gl_Position = to_screen * vec4(mirrored(pos), 1.0);
     gl_Position.z -= nearer_z(0.015, gl_Position.w);
 }
@@ -127,7 +127,7 @@ void main() {
         vec2 off = vAt * 2.0 - 1.0;
         float spike = abs(fract(atan(off.y, off.x) / 6.2831853 * SPIKES) - 0.5) * 2.0;
         if (length(off) > mix(0.60, 1.0, spike)) discard;
-        outColour = vec4(DARK, 1.0);
+        outColour = vec4(DARK * world_left(), 1.0);
         return;
     }
     float ink = ink_at(vGlyph, vAt);

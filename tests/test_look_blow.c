@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "look_scene.h"
+#include "physics_constants.h"
 #include "scene.h"
 
 #define POST_EAST_M 1.0f /* of the start, in scene slash */
@@ -29,6 +30,11 @@ static void look_at(Yard *yard, float alpha);
 static void remember(Yard *yard);
 static int32_t still_there(const Yard *yard);
 static int32_t fresh_letters(const Yard *yard);
+static bool is_of_mark(const BlowLetter *letter);
+static bool is_band(const Yard *yard);
+static float least_row_apart(const Yard *yard);
+static int32_t kind_count(const Yard *yard, float kind);
+static Vec3 splinter_at(const Yard *yard);
 
 FIXTURE(Yard, yard_setup, yard_teardown)
 
@@ -109,6 +115,111 @@ TEST_F(Yard, cut_through_the_air_marks_nothing) {
     }
     CHECK(most > 100);
     CHECK_INT(fixture->scene.blow.mark_count, 0);
+    CHECK_INT(fixture->scene.blow.breath_steps, 0); /* grass and air: the arc and nothing else */
+}
+
+TEST_F(Yard, band_seen_along_the_blade_is_no_thread) {
+    const float yaw = fixture->scene.orbit.yaw_rad;
+    step(fixture, true);
+    for (int32_t i = 0; i < DRAW_CUT_STEPS && !is_band(fixture); i++) {
+        step(fixture, false);
+        look_at(fixture, 1);
+    }
+    REQUIRE(is_band(fixture));
+    for (int32_t way = 0; way < 12; way++) { /* from all sides, and as flat as the camera goes */
+        fixture->scene.orbit.yaw_rad = yaw + (float)way * 0.52f;
+        look_at(fixture, 1);
+        CHECK(least_row_apart(fixture) > 0.5f * 0.75f); /* of a letter's height, as they are seen */
+    }
+}
+
+TEST_F(Yard, sparks_fly_off_and_fall) {
+    const Blow *blow = &fixture->scene.blow;
+    step(fixture, true);
+    for (int32_t i = 0; i < DRAW_CUT_STEPS && blow->mark_count == 0; i++) {
+        step(fixture, false);
+    }
+    REQUIRE(blow->mark_count == 1);
+    CHECK(blow->marks[0].is_wood);
+    idle(fixture, 2);
+    look_at(fixture, 1);
+    const int32_t count = kind_count(fixture, BLOW_SPLINTER);
+    CHECK(count >= 4 && count <= 10);
+    CHECK_INT(kind_count(fixture, BLOW_SPARK), 0);
+    const Vec3 a = splinter_at(fixture);
+    idle(fixture, 6);
+    look_at(fixture, 1);
+    const Vec3 b = splinter_at(fixture);
+    idle(fixture, 6);
+    look_at(fixture, 1);
+    const Vec3 c = splinter_at(fixture);
+    const float t = 6 * SIM_DT_S; /* the second difference of a throw is g t^2, sideways nothing */
+    CHECK_NEAR(a.z - 2 * b.z + c.z, -GRAVITY_MPS2 * t * t, 2e-3f);
+    CHECK_NEAR(a.x - 2 * b.x + c.x, 0, 2e-3f);
+    CHECK(vec3_len(vec3_sub(b, a)) > 0.1f);
+    idle(fixture, 12);
+    look_at(fixture, 1);
+    CHECK_INT(kind_count(fixture, BLOW_SPLINTER), 0);
+}
+
+TEST_F(Yard, hard_blow_holds_the_breath_and_lets_go) {
+    Blow *blow = &fixture->scene.blow;
+    step(fixture, true);
+    for (int32_t i = 0; i < DRAW_CUT_STEPS && blow->breath_steps == 0; i++) {
+        CHECK_NEAR(blow_dim(blow, 1), 0, 0);
+        CHECK_NEAR(blow_pace(blow), 1, 0);
+        step(fixture, false);
+    }
+    REQUIRE(blow->breath_steps == 1);
+    float dimmest = 0, before = blow_dim(blow, 0), slowest = blow_pace(blow), real_s = 0;
+    CHECK_NEAR(before, 0, 0);
+    int32_t slow_steps = 0;
+    for (int32_t i = 0; i < 60; i++) {
+        const float dim = blow_dim(blow, 1), pace = blow_pace(blow);
+        CHECK(fabsf(dim - before) < 0.06f); /* never a flash */
+        slow_steps += pace < 1;
+        real_s += pace < 1 ? SIM_DT_S / pace : 0;
+        slowest = fminf(slowest, pace);
+        dimmest = fmaxf(dimmest, dim);
+        before = dim;
+        step(fixture, false);
+    }
+    CHECK_NEAR(dimmest, 0.65f, 1e-3f); /* 0.35 of the light is left */
+    CHECK_NEAR(slowest, 0.4f, 1e-3f);
+    CHECK(real_s > 0.2f && real_s < 0.35f);
+    CHECK(slow_steps > 0);
+    CHECK_NEAR(blow_dim(blow, 1), 0, 0);
+    CHECK_NEAR(blow_pace(blow), 1, 0);
+}
+
+TEST_F(Yard, breath_is_held_once_in_a_second_and_a_half) {
+    Blow *blow = &fixture->scene.blow;
+    HeroSword *sword = &fixture->scene.sim.sword;
+    int32_t began[4] = { 0 }, count = 0;
+    for (int32_t i = 0; i < 200; i++) { /* a hard blow in every step */
+        sword->steps_since_strike = 0;
+        sword->last_strike.kind = STRIKE_THROUGH;
+        sword->last_strike.energy_j = 40;
+        blow_step(blow, &fixture->scene.sim);
+        if (blow->breath_steps == 1 && count < 4) {
+            began[count++] = i;
+        }
+    }
+    REQUIRE(count >= 2);
+    CHECK_INT(began[0], 0);
+    CHECK_INT(began[1], 90);
+    blow->breath_steps = 0;
+    sword->last_strike.energy_j = 5; /* a twig */
+    blow_step(blow, &fixture->scene.sim);
+    CHECK_INT(blow->breath_steps, 0);
+}
+
+TEST_F(Yard, dimming_can_be_switched_off) {
+    fixture->scene.blow.breath_steps = 25;
+    look_at(fixture, 1);
+    CHECK(fixture->look.blow.dim > 0.6f);
+    look_blow_collect(&fixture->look, &fixture->scene.blow, &fixture->scene.sim, false);
+    CHECK_NEAR(fixture->look.blow.dim, 0, 0);
 }
 
 static bool yard_setup(Yard *fixture) {
@@ -145,7 +256,7 @@ static void look_at(Yard *yard, float alpha) {
         16 / 9.0f,        yard->scene.def->dress
     };
     look_scene_collect(&yard->look, &from);
-    look_blow_collect(&yard->look, &yard->scene.blow, &yard->scene.sim);
+    look_blow_collect(&yard->look, &yard->scene.blow, &yard->scene.sim, true);
 }
 
 static void remember(Yard *yard) {
@@ -158,7 +269,8 @@ static void remember(Yard *yard) {
 static int32_t fresh_letters(const Yard *yard) {
     int32_t fresh = 0;
     for (int32_t i = 0; i < yard->before_count; i++) {
-        fresh += yard->before[i].light > 0.15f && yard->before[i].white < 1;
+        fresh += yard->before[i].light > 0.15f && yard->before[i].glyph >= 0 &&
+                 !is_of_mark(&yard->before[i]);
     }
     return fresh;
 }
@@ -173,7 +285,56 @@ static int32_t still_there(const Yard *yard) {
             const BlowLetter *now = &yard->look.blow.letters[k];
             is_there = now->glyph == old->glyph && vec3_len(vec3_sub(now->pos, at)) < SAME_PLACE_M;
         }
-        found += is_there && old->light > 0.15f && old->white < 1;
+        found += is_there && old->light > 0.15f && old->glyph >= 0 && !is_of_mark(old);
     }
     return found;
+}
+
+/* of a ring or a line, or what flew off: the arc is never quite white */
+static bool is_of_mark(const BlowLetter *letter) {
+    return letter->white >= 1;
+}
+
+/* several rows one after the other: the newest column at full speed */
+static bool is_band(const Yard *yard) {
+    const LookBlow *blow = &yard->look.blow;
+    int32_t bright = 0;
+    for (int32_t i = 0; i < blow->letter_count; i++) {
+        bright += blow->letters[i].white > 0.4f && !is_of_mark(&blow->letters[i]);
+    }
+    return bright > 20;
+}
+
+/* how far apart two neighbours in a column are to the eye, in letter heights: the least of all */
+static float least_row_apart(const Yard *yard) {
+    const LookBlow *blow = &yard->look.blow;
+    float least = 1e9f;
+    for (int32_t i = 1; i < blow->letter_count; i++) {
+        const BlowLetter *a = &blow->letters[i - 1], *b = &blow->letters[i];
+        const bool is_column = vec3_len(vec3_sub(a->over, b->over)) < 1e-6f;
+        if (is_column && a->glyph >= 0 && b->glyph >= 0 && !is_of_mark(a) && !is_of_mark(b)) {
+            const float high_m = 2 * vec3_len(a->over);
+            const float apart_m = fabsf(vec3_dot(vec3_sub(b->pos, a->pos), a->over)) / (high_m / 2);
+            least = fminf(least, apart_m / high_m);
+        }
+    }
+    return least;
+}
+
+static int32_t kind_count(const Yard *yard, float kind) {
+    int32_t count = 0;
+    for (int32_t i = 0; i < yard->look.blow.letter_count; i++) {
+        count += yard->look.blow.letters[i].white == kind;
+    }
+    return count;
+}
+
+/* the first of them, in the world */
+static Vec3 splinter_at(const Yard *yard) {
+    for (int32_t i = 0; i < yard->look.blow.letter_count; i++) {
+        if (yard->look.blow.letters[i].white == BLOW_SPLINTER) {
+            return vec3_add(yard->look.blow.letters[i].pos, yard->look.origin);
+        }
+    }
+    return (Vec3){ 0, 0, 0 };
 }

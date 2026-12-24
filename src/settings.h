@@ -29,6 +29,7 @@ typedef struct {
     NightMode night;    /* how dark nights are shown */
     HeroPace hero_pace; /* her speeds on level ground */
     uint32_t seed;
+    bool blow_dim, blow_slow; /* after a hard blow in the 3D view (look_blow.h) */
     int32_t rain_pct; /* how often it clouds over and rains, 100 = as in Kyoto */
     bool combat;      /* optional later feature, off by default ("ask later") */
     bool sound;

@@ -576,7 +576,8 @@ static void upload_block(const LookScene *look) {
                     look->dressed_by != NULL },
         .lit = vec4_of_light(light->lit, light->day),
         .shade = vec4_of_light(light->shade, light->lamps),
-        .air = { look->air_m.x, look->air_m.y, L.work == &LIGHT, 0 },
+        .air = { look->air_m.x, look->air_m.y, L.work == &LIGHT,
+                 (look->tricks_off & LOOK_BLOW) ? 0 : look->blow.dim },
     };
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
     add_wind(&block, look);

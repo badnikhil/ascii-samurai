@@ -78,7 +78,7 @@ vec3 meadow_ground() {
 }
 void main() {
     if (uPass != 0) { outColour = vec4(1.0); return; }
-    if (counts.w == 0 && pond_at(vPos.xy) >= 1.0) { outColour = vec4(meadow_ground(), 1.0); return; }
+    if (counts.w == 0 && pond_at(vPos.xy) >= 1.0) { outColour = vec4(meadow_ground() * world_left(), 1.0); return; }
     // The rows run across the picture and lie on the land: the camera never turns, so they stand still
     // under her feet and are upright letters all the same.
     vec2 across = right.xy, ahead = normalize(fwd.xy);
@@ -126,9 +126,9 @@ void main() {
         vec3 soil = mix(vec3(0.0105, 0.0070, 0.0046), vec3(0.0055, 0.0090, 0.0044), smoothstep(0.50, 0.80, drift)) * mix(0.40, 1.0, smoothstep(0.1, 0.9, open)); // under the grass it goes on, darker
         float by_day = mix(0.55, 1.0, shade_rgb.w);
         vec3 fall = stage * by_day + 0.16, fall_here = stage_of(vPos, normal) * mix(0.25, 1.0, stand_shade(vPos.xy, 0.0)) * by_day + 0.16;
-        outColour = vec4(BLACK + soil * fall_here + what * mark * (0.45 + 0.55 * unit(hash_u(kind))) * fall, 1.0);
+        outColour = vec4((BLACK + soil * fall_here + what * mark * (0.45 + 0.55 * unit(hash_u(kind))) * fall) * world_left(), 1.0);
         return;
     }
-    outColour = vec4(BLACK + colour * (stage * mix(0.75, 1.35, level) + 0.14) * ink * mix(PAVING_BY_DAY, 1.0, shade_rgb.w), 1.0);
+    outColour = vec4((BLACK + colour * (stage * mix(0.75, 1.35, level) + 0.14) * ink * mix(PAVING_BY_DAY, 1.0, shade_rgb.w)) * world_left(), 1.0);
 }
 #endif

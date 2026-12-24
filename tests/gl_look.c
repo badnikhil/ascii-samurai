@@ -44,7 +44,7 @@ static uint8_t whole[FB_W * FB_H * 3], other[FB_W * FB_H * 3];
 
 typedef struct { /* what differs from the scene's own picture */
     uint32_t tricks_off;
-    bool no_pond, no_lamps;
+    bool no_pond, no_lamps, no_dim;
     const float *wave_at_m;
     float back; /* so much of a step before its end */
     const float *eyes_open;
@@ -105,6 +105,25 @@ TEST_F(Studio, every_trick_can_be_left_out_alone_and_does_something) {
         }
         CHECK(apart > 0);
     }
+}
+
+/* it takes light and gives none; what it takes from her is only the glow of the world on her */
+TEST_F(Studio, dimming_darkens_the_world_and_not_her) {
+    fixture->scene.blow.breath_steps = 25;
+    REQUIRE(take(fixture, (Change){ .no_dim = true }, whole));
+    REQUIRE(take(fixture, (Change){ 0 }, other));
+    int64_t was = 0, is = 0;
+    int32_t brighter = 0;
+    for (int32_t i = 0; i < FB_W * FB_H * 3; i++) {
+        was += whole[i];
+        is += other[i];
+        brighter += other[i] > whole[i] + 1;
+    }
+    CHECK_INT(brighter, 0);
+    CHECK(is < was * 3 / 4);
+    const Vec3 breast = vec3_add(fixture->look.her, (Vec3){ 0, 0, 1.15f });
+    const PixelBox her = box_round(fixture, breast, 3);
+    CHECK_INT(changed_in(whole, other, her), 0);
 }
 
 /* each of them, open; and shut there is next to nothing left of the light */
@@ -342,7 +361,7 @@ static bool take(Studio *studio, Change change, uint8_t *out_px) {
                             1 - change.back,         (float)FB_W / FB_H,
                             studio->scene.def->dress };
     look_scene_collect(&studio->look, &from);
-    look_blow_collect(&studio->look, &studio->scene.blow, &studio->scene.sim);
+    look_blow_collect(&studio->look, &studio->scene.blow, &studio->scene.sim, !change.no_dim);
     studio->look.tricks_off = change.tricks_off;
     if (change.eyes_open) {
         studio->look.eyes_open = *change.eyes_open;
