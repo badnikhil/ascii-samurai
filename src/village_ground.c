@@ -13,6 +13,8 @@
 #define FENCE_TALL_M 1.25f
 #define RACK_TALL_M 2.0f
 #define WELL_TALL_M 0.85f
+#define BENCH_TALL_M 0.44f
+#define CART_TALL_M 0.85f
 #define TORII_POST_M 0.19f
 #define TORII_TALL_M 4.2f
 #define INTO_GROUND_M 0.5f
@@ -57,6 +59,25 @@ bool plots_meet(const Plot *a, const Plot *b, float margin_m) {
         }
     }
     return true;
+}
+
+float plot_drop(const Terrain *t, const Plot *plot, float *out_low, float *out_high) {
+    float low_m = INFINITY, high_m = -INFINITY;
+    const Vec2 east = vec2_rot((Vec2){ 1, 0 }, plot->turn_rad); /* once: this is asked very often */
+    for (int32_t i = 0; i < 81; i++) {
+        const Vec2 local = { plot->half_m.x * ((float)(i % 9) / 4 - 1),
+                             plot->half_m.y * ((float)(i / 9) / 4 - 1) };
+        const Vec2 at = vec2_add(plot->at_m, (Vec2){ local.x * east.x - local.y * east.y,
+                                                     local.x * east.y + local.y * east.x });
+        const float height_m = terrain_height(t, at.x, at.y);
+        low_m = fminf(low_m, height_m);
+        high_m = fmaxf(high_m, height_m);
+    }
+    if (out_low) {
+        *out_low = low_m;
+        *out_high = high_m;
+    }
+    return high_m - low_m;
 }
 
 float house_roof_m(const House *house, Vec2 at) {
@@ -108,6 +129,20 @@ void village_add_colliders(Village *village, const Terrain *t, Colliders *collid
     if (village->has_well) {
         const Shape well = shape_post((Vec3){ 0, 0, 0 }, village->well.half_m.x, WELL_TALL_M);
         add_line(village->well.at_m, village->well.at_m, &well, t, colliders);
+    }
+    if (village->has_bench) {
+        const Plot *bench = &village->bench;
+        const Shape seat = shape_post((Vec3){ 0, 0, 0 }, bench->half_m.y, BENCH_TALL_M);
+        add_line(plot_to_world(bench, (Vec2){ bench->half_m.y - bench->half_m.x, 0 }),
+                 plot_to_world(bench, (Vec2){ bench->half_m.x - bench->half_m.y, 0 }), &seat, t,
+                 colliders);
+    }
+    if (village->has_cart) {
+        const Plot *cart = &village->cart;
+        const Shape bed = shape_post((Vec3){ 0, 0, 0 }, cart->half_m.y, CART_TALL_M);
+        add_line(plot_to_world(cart, (Vec2){ cart->half_m.y - cart->half_m.x, 0 }),
+                 plot_to_world(cart, (Vec2){ cart->half_m.x - cart->half_m.y, 0 }), &bed, t,
+                 colliders);
     }
     if (village->has_torii) {
         const Shape post = shape_post((Vec3){ 0, 0, 0 }, TORII_POST_M, TORII_TALL_M);
@@ -203,4 +238,21 @@ static bool is_bare(const Village *village, Vec2 at) {
         bare = plot_gap(&village->racks[i], at) < 0.5f;
     }
     return bare || (village->has_torii && plot_gap(&village->torii, at) < BARE_ROUND_WAY_M - 0.6f);
+}
+
+bool is_on_one_bank(const Biomes *map, Vec2 middle, Vec2 at) {
+    const int32_t steps = 1 + (int32_t)vec2_len(vec2_sub(at, middle));
+    for (int32_t i = 0; i <= steps; i++) {
+        const Vec2 p = vec2_lerp(middle, at, (float)i / (float)steps);
+        const Biome biome = biomes_at(map, p.x, p.y);
+        if (biome == BIOME_RIVER || biome == BIOME_SEA || biome == BIOME_POND) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool can_be_built_on(Biome biome) {
+    return biome == BIOME_VILLAGE || biome == BIOME_MEADOW || biome == BIOME_PATH ||
+           biome == BIOME_FOREST || biome == BIOME_BAMBOO;
 }

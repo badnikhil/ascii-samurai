@@ -28,7 +28,7 @@ typedef enum {
     FACE_TILE,
     FACE_STONE,
     FACE_SOIL,
-    FACE_LEAF, /* leaves, fish and folded paper are only the letter, no body under it */
+    FACE_LEAF, /* leaves and folded paper are only the letter, no body under it */
     FACE_FISH,
     FACE_RED,  /* the painted wood of a torii */
     FACE_CANE, /* of fences and racks */

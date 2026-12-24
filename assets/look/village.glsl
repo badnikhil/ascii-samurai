@@ -1,5 +1,7 @@
 // The village: flat faces of wood, thatch, paper and stone. A letter belongs to its place on its face; on every
 // face they are counted so that whole ones fit. Farther away one letter stands where four stood.
+const int DARK = 0, TIMBER = 1, BOARDS = 2, THATCH = 3, THATCH_END = 4, BUNDLE = 5, PLASTER = 6, PAPER = 7, DOOR = 8;
+const int TILE = 9, BLOCK = 10, SOIL = 11, LEAF = 12, FISH = 13, RED = 14, CANE = 15, WHITE = 16, LOGS = 17, STEP = 18; // as FaceStuff
 #ifdef VERTEX
 layout(location = 0) in vec3 aAboveLeft;
 layout(location = 1) in vec3 aAboveRight;
@@ -36,6 +38,8 @@ void main() {
     vSeed = aSeed;
     vPos = at + uFrom;
     gl_Position = (uPass == 0 ? to_screen : to_shadow[max(uPass, 1) - 1]) * vec4(vPos, 1.0);
+    // a wall or roof that turns its back to the eye is behind its own house; small things are open, or have two sides
+    if (uPass == 0 && vSize.x * vSize.y > 0.6 && dot(vNormal, eye.xyz - vPos) < 0.0) gl_Position = vec4(0.0, 0.0, -9.0, 1.0);
 }
 #else
 in vec3 vPos;
@@ -47,8 +51,6 @@ flat in int vStuff;
 flat in uint vSeed;
 uniform int uPass;
 out vec4 outColour;
-const int DARK = 0, TIMBER = 1, BOARDS = 2, THATCH = 3, THATCH_END = 4, BUNDLE = 5, PLASTER = 6, PAPER = 7, DOOR = 8;
-const int TILE = 9, BLOCK = 10, SOIL = 11, LEAF = 12, FISH = 13, RED = 14, CANE = 15, WHITE = 16, LOGS = 17, STEP = 18; // as FaceStuff
 // the materials of the house in the lane (MADE_OF in things.glsl), so that all houses are of one country
 const vec3 WOOD_IS = vec3(0.50, 0.33, 0.20), BEAM_IS = vec3(0.24, 0.17, 0.14), PLASTER_IS = vec3(0.86, 0.82, 0.74), TILE_IS = vec3(0.24, 0.30, 0.46);
 const vec3 STRAW_IS = vec3(0.70, 0.54, 0.26), STONE_IS = vec3(0.42, 0.43, 0.48), RED_IS = vec3(0.62, 0.07, 0.05), BAMBOO_IS = vec3(0.48, 0.50, 0.20);
@@ -100,7 +102,7 @@ Letter letter_of(vec2 cell, vec2 count, vec2 at_m, uint seed) {
     if (vStuff == RED) return Letter(is_long ? 29.0 : (seed & 3u) == 0u ? 40.0 : 92.0, RED_IS, 1.35 * uneven);
     if (vStuff == CANE) return Letter(is_long ? 29.0 : 92.0, mix(BAMBOO_IS, STRAW_IS, 0.6 * unit(vSeed)), 1.0);
     if (vStuff == LEAF) return Letter(float(GREEN[vSeed & 3u]), mix(vec3(0.16, 0.38, 0.10), vec3(0.36, 0.62, 0.20), unit(hash_u(vSeed))), 1.0);
-    if (vStuff == FISH) return Letter(cell.y < 0.5 ? 88.0 : cell.y > count.y - 1.5 ? 54.0 : 16.0, vec3(0.70, 0.72, 0.74), 1.4); // x 0 V: tail, belly, head
+    if (vStuff == FISH) return Letter((seed & 1u) == 0u ? 8.0 : 9.0, vec3(0.74, 0.78, 0.84), 1.5 * uneven); // ( ) : scales
     if (vStuff == WHITE) return Letter(58.0, vec3(0.95, 0.95, 0.92), 1.2); // Z
     return Letter(0.0, vec3(0.10, 0.10, 0.13), 0.5);
 }
@@ -170,13 +172,14 @@ void main() {
     float ink = glyph_ink(letter.glyph, in_cell, dx_m / step_m, dy_m / step_m, 0.35);
     vec3 seen = letter.colour * letter.bright * stage * mix(1.0, 0.62, lit_rgb.w);
     if (vStuff == THATCH || vStuff == TILE || vStuff == BUNDLE) seen *= mix(0.50, 0.80, lit_rgb.w); // wide surfaces: they outshine neither her nor the windows
-    if (vStuff == LEAF || vStuff == WHITE || vStuff == FISH) {
+    if (vStuff == LEAF || vStuff == WHITE) {
         outColour = vec4(seen, ink);
         if (ink < 0.05) discard;
         return;
     }
     // closed: the thing itself, dark, light above and darker at its sides
     vec3 body = letter.colour * stage * mix(0.022, 0.042, lamps_left()) * mix(0.55, 1.0, abs(normal.z));
+    if (vStuff == FISH) body = letter.colour * stage * 0.10; // pale: it is told from the grass by its form
     outColour = vec4(mix(max(body, NIGHT_BODY), seen, ink), 1.0);
 }
 #endif

@@ -6,7 +6,7 @@
 
 #define VERTICES_PER_FACE 6
 #define VERTICES_PER_LETTER 6
-#define PUFFS 260 /* letters over each roof, as in smoke.glsl */
+#define PUFFS 1900 /* letters over each roof, as in smoke.glsl */
 
 static struct {
     GLuint vao, faces, smoke_vao;

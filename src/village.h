@@ -80,6 +80,8 @@ typedef struct {
     int32_t fence_count;
     bool has_well;
     Plot well;
+    bool has_bench, has_cart;
+    Plot bench, cart; /* on the square; the cart is long along x */
     bool has_torii;
     Plot torii;                              /* the way goes through along y */
     ColliderId first_collider, end_collider; /* its own: from the first up to the end */
@@ -108,6 +110,12 @@ Vec2 plot_to_world(const Plot *plot, Vec2 local_m);
 Vec2 plot_to_local(const Plot *plot, Vec2 at_m);
 /* how far a place is from a plot; below 0 inside */
 float plot_gap(const Plot *plot, Vec2 at_m);
+/* between the highest and the lowest ground under it, and both when out_low is there */
+float plot_drop(const Terrain *t, const Plot *plot, float *out_low, float *out_high);
+/* whether a house may stand in such country */
+bool can_be_built_on(Biome biome);
+/* no river, pond or sea between the two places */
+bool is_on_one_bank(const Biomes *map, Vec2 middle, Vec2 at);
 /* whether two plots, the first grown by margin_m, share any ground */
 bool plots_meet(const Plot *a, const Plot *b, float margin_m);
 #endif

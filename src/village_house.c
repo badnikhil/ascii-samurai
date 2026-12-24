@@ -47,6 +47,7 @@ static void add_gable_window(Site3 *site, const House *house, float side);
 
 void house_add_faces(VillageLook *look, const House *house, const Terrain *terrain) {
     Site3 site = { look, terrain, house->walls, house->floor_m, house->seed };
+    add_roof(&site, house); /* first: what it hides is not painted */
     for (int32_t wall = 0; wall < WALL_COUNT; wall++) {
         add_wall(&site, house, (HouseWall)wall);
     }
@@ -55,7 +56,6 @@ void house_add_faces(VillageLook *look, const House *house, const Terrain *terra
     }
     add_steps(&site, house);
     add_stores(&site, house);
-    add_roof(&site, house);
 }
 
 static WallLine wall_line(const House *house, HouseWall wall) {
