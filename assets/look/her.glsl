@@ -52,6 +52,7 @@ Sheet letters(float tall_m, vec2 dWx, vec2 dWy) {
     return Sheet(light.rgb, glyph_ink(glyph, (q - cell - 0.5) / vec2(1.0, 1.08) + 0.5, dx, dy, light.a));
 }
 void main() {
+    if (is_under_water(vPos)) discard;
     vec2 dWx = vec2(dFdx(vWeave.x), dFdx(vWeave.y)), dWy = vec2(dFdy(vWeave.x), dFdy(vWeave.y));
     vec2 px = gl_FragCoord.xy;
     vec4 form = form_at(px), light = light_at(px);

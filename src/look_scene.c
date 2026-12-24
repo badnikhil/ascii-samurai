@@ -108,8 +108,6 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     collect_her(look, from);
     collect_things(look, from);
     collect_stones(look, from);
-    look->has_mirror =
-        look_land_level_near(&look->land, (Vec2){ look->her.x, look->her.y }, &look->mirror_m);
     collect_grass(&look->grass, &sim->grass, from->alpha);
     collect_tiles(look);
     collect_wind(look, &sim->wind);
@@ -119,11 +117,17 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
 static void collect_her(LookScene *look, const LookFrom *from) {
     const Sim *sim = from->sim;
     look->has_her = sim->hero_entity != SIM_NO_HERO;
-    look->her = from->orbit->follow;
+    look->her = look->has_her ? entity_at(&sim->world.ents[sim->hero_entity], from->alpha)
+                              : from->orbit->follow;
+    look->has_mirror =
+        look_land_level_near(&look->land, (Vec2){ look->her.x, look->her.y }, &look->mirror_m);
     if (!look->has_her) {
         return;
     }
-    look->her = entity_at(&sim->world.ents[sim->hero_entity], from->alpha);
+    const float sea_m = look->terrain->sea_level_m;
+    const float level_m = look->has_mirror ? fmaxf(look->mirror_m, sea_m) : sea_m;
+    const float carried_m = look_carried_m(look->her.z, level_m);
+    look->her.z += carried_m;
     HeroGait gait = sim->gait; /* for the picture alone her feet stand on the stones, not in them */
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const float was_m = step_up_at(&look->set, gait.body.prev[JOINT_ANKLE + side]);
@@ -134,8 +138,12 @@ static void collect_her(LookScene *look, const LookFrom *from) {
         }
     }
     const HeroFigure her = { &gait, &sim->outfit, &sim->sword };
-    hero_mesh_add(&look->hero, &her, look->origin, from->alpha);
-    const BodyPose pose = body_pose_at(&gait.body, from->alpha);
+    const Vec3 origin = { look->origin.x, look->origin.y, look->origin.z - carried_m };
+    hero_mesh_add(&look->hero, &her, origin, from->alpha);
+    BodyPose pose = body_pose_at(&gait.body, from->alpha);
+    for (int32_t joint = 0; joint < JOINT_COUNT; joint++) {
+        pose.joint[joint].z += carried_m;
+    }
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         add_sphere(look, pose.joint[joint_of(JOINT_ANKLE, (Side)side)], 0.13f);
         add_sphere(look, pose.joint[joint_of(JOINT_KNEE, (Side)side)], 0.16f);

@@ -38,9 +38,9 @@ const float MOON_GAIN = 4.2; // the moon must still draw the shape of the land
 // as in ground_material.h
 const int EARTH = 0, SAND = 1, WET_SAND = 2, ROCK = 3, PEBBLES = 4, LITTER = 5, SHEATHS = 6, MUD = 7, TRODDEN = 8;
 const vec3 TINT[9] = vec3[](
-    vec3(0.150, 0.100, 0.062), vec3(0.520, 0.390, 0.235), vec3(0.330, 0.255, 0.170), vec3(0.270, 0.270, 0.290),
+    vec3(0.150, 0.100, 0.062), vec3(0.440, 0.350, 0.235), vec3(0.290, 0.235, 0.170), vec3(0.270, 0.270, 0.290),
     vec3(0.230, 0.225, 0.215), vec3(0.200, 0.092, 0.040), vec3(0.300, 0.240, 0.120), vec3(0.085, 0.078, 0.050),
-    vec3(0.390, 0.268, 0.165));
+    vec3(0.335, 0.238, 0.150));
 
 vec2 to_world(vec2 xy) { return xy + mod(origin.xy, 1024.0); }
 int ground_at(vec2 place) {
@@ -124,8 +124,11 @@ vec2 shape_of(int kind, vec2 place, float trodden) {
     } else if (kind == TRODDEN) {
         float middle = smoothstep(0.55, 0.95, trodden);
         float rut = exp(-pow((trodden - 0.76 - 0.06 * (grain(place, 5.0).r - 0.5)) / 0.05, 2.0)) * smoothstep(0.25, 0.5, grain(place, 24.0).r);
+        // where all walk, as on a village square, carts have left their wheels' two tracks
+        float across = dot(place, vec2(0.34, 0.94)) + 1.6 * sin(0.11 * dot(place, vec2(0.94, -0.34))) + 0.25 * (rough - 0.5), wheel = abs(abs(mod(across, 6.5) - 3.25) - 0.62);
+        rut = max(rut, smoothstep(0.17, 0.07, wheel) * smoothstep(0.60, 0.80, trodden));
         high = 0.05 * rough * (1.0 - 0.6 * middle) + 0.018 * fine - 0.05 * middle - 0.09 * rut;
-        tone = (0.50 + 0.35 * broad + 0.62 * middle) * (0.75 + 0.5 * fine) * (1.0 - 0.6 * rut);
+        tone = (0.50 + 0.35 * broad + 0.62 * middle) * (0.75 + 0.5 * fine) * (1.0 - 0.65 * rut);
     } else if (kind == LITTER || kind == SHEATHS) {
         vec3 leaf = stones(place, 0.11, 1.0, 0.25);
         high = 0.03 * leaf.x + 0.04 * rough;
@@ -153,7 +156,7 @@ vec3 lit_ground(vec2 xy, vec2 place, int kind, float trodden, float wet, float n
     float moss = kind == ROCK ? smoothstep(0.60, 0.74, grain(place, 14.0).r) * smoothstep(0.65, 0.9, normal.z) : 0.0;
     tint = mix(tint, vec3(0.105, 0.150, 0.045), 0.8 * moss);
     if (kind != ROCK) tint = mix(tint, vec3(0.085, 0.105, 0.040), 0.75 * smoothstep(0.10, 0.6, tuft.r)); // under the grass
-    vec3 stage = stage_with(not_shaded, vPos, normal) * mix(0.45, 1.0, air.z > 0.0 ? vShade : stand_shade(xy, 0.0));
+    vec3 stage = less_orange(stage_with(not_shaded, vPos, normal)) * mix(0.45, 1.0, air.z > 0.0 ? vShade : stand_shade(xy, 0.0));
     float slant = clamp(1.0 - 0.95 * rise, 0.18, 1.9);
     vec3 seen = tint * max(here.y, 0.05) * slant * hollow * mix(1.0, 0.42, wet) * (stage + 0.05);
     seen *= mix(MOON_GAIN, DAY_GAIN, lit_rgb.w);
@@ -197,14 +200,12 @@ int kind_at(vec2 xy, vec2 place, vec4 water, float z) {
     if (kind == SAND || kind == WET_SAND) kind = above < 0.30 + 0.10 * (grain(place, 17.0).r - 0.5) + 0.07 * (grain(place, 0.8).g - 0.5) ? WET_SAND : SAND;
     return kind;
 }
-// what the sea has left on the sand: shells everywhere, weed in a line as high as the last flood
+// what the sea has left on the sand: shells everywhere, more in a line as high as the last flood
 vec3 washed_up(vec2 xy, vec2 place, float px_m, int kind, vec3 seen, vec3 light) {
     if (kind != SAND && kind != WET_SAND) return seen;
     float above = height_at(xy) - origin.w;
     float line = exp(-pow((above - 0.42 - 0.12 * (grain(place, 19.0).r - 0.5)) / 0.018, 2.0)) * smoothstep(0.42, 0.62, grain(place, 8.0).r);
-    vec2 weed = signs_on(place + 0.2, px_m, vec2(0.09, 0.12), vec2(0.91, -0.42), 4.0, 0.7 * line, 21u, ivec4(94, 91, 6, 93));
     vec2 shell = signs_on(place + 0.9, px_m, vec2(0.050, 0.060), vec2(1.0, 0.0), 6.28, 0.005 + 0.05 * line, 22u, ivec4(8, 67, 32, 10));
-    seen = mix(seen, vec3(0.060, 0.062, 0.024) * light, weed.x);
     return mix(seen, vec3(0.62, 0.55, 0.47) * light, shell.x);
 }
 
@@ -256,6 +257,10 @@ vec3 still_water(vec2 top, float z, float deep, vec3 bed, float px_m) {
     int glyph = int[](94, 13, 94, 29, 94, 14, 13, 94)[seed & 7u]; // ~ - ~ = ~ . - ~
     float light = 0.20 + mix(0.55, 1.5 * wave * wave, direct.w) * (0.6 + 0.8 * unit(hash_u(seed ^ 3u)));
     float crest = smoothstep(0.76, 0.92, wave + 0.10 * unit(more));
+    // she stands in it: the water parts round her, and rings go out from there
+    float from_her = length(centre - her.xy), going = fract(0.45 * screen.w);
+    float ring = her.z < z ? max(smoothstep(0.13, 0.04, abs(from_her - 0.45)), smoothstep(0.10, 0.03, abs(from_her - 0.5 - 0.9 * going)) * (1.0 - going)) : 0.0;
+    crest = max(crest, ring);
     vec3 sign_ = (dark * 1.6 + heaven) * light + heaven * mix(vec3(2.6), 3.0 * lit_rgb.rgb / max(luminance(lit_rgb.rgb), 1e-3), 0.85 * lit_rgb.w) * crest; // a low sun gilds the crests
     bottom *= 1.0 - 0.5 * crest;
     if (unit(hash_u(more)) < bottom * 0.8) { glyph = int[](79, 14, 79, 26)[more & 3u]; sign_ = mix(sign_, bed * 1.3, bottom); } // o . o :
@@ -273,20 +278,13 @@ vec3 still_water(vec2 top, float z, float deep, vec3 bed, float px_m) {
     vec3 above = sky_colour(from);
     body += above * skims * 0.8;
     sign_ += above * skims * (0.6 + 1.6 * crest);
-    // The sun on the water: a cell shows it when the slope of its wave is the one that throws it into the eye.
-    // The slopes of wind waves are spread like a bell (Cox and Munk); each cell passes through them in its own time.
-    vec3 half_ = normalize(to_sun.xyz - way);
-    vec2 slope = half_.xy / half_.z;
-    float share = exp(-dot(slope, slope) / 0.020) * smoothstep(-0.01, 0.05, to_sun.z) * direct.w;
-    float beat = screen.w * (1.3 + 1.2 * unit(hash_u(seed ^ 11u))) + 6.2832 * unit(hash_u(seed ^ 12u));
+    float share = sun_share(way, 0.020);
     vec2 from_her_way = place + across * off.x + ahead * off.y; // small waves, their crests across the way to the sun
     float ripple = 0.5 + 0.25 * sin(dot(from_her_way, vec2(3.1, 9.7)) - screen.w * 2.1 + 5.0 * wave) + 0.25 * sin(dot(from_her_way, vec2(-7.9, 6.3)) - screen.w * 1.7);
-    float turn = 0.62 * ripple + 0.38 * (0.5 + 0.5 * sin(beat));
-    float sun_on = smoothstep(0.98 - 0.62 * share, 1.12 - 0.62 * share, turn);
+    float sun_on = sun_spark(share, unit(hash_u(seed ^ 11u)), ripple);
     float disc = ink_of(int[](94, 29, 94, 10)[seed >> 7 & 3u], at, cell_px); // ~ = ~ *
     vec3 seen = mix(body, sign_, max(ink, 0.30 * between));
-    vec3 sun_rgb = mix(vec3(1.25, 0.82, 0.38), vec3(1.05, 1.0, 0.85), smoothstep(0.10, 0.70, to_sun.z)); // a low one is gold
-    seen += sun_rgb * (0.045 * share + share * 0.10 * disc + 1.5 * sun_on * disc);
+    seen += sun_on_water() * (0.045 * share + share * 0.10 * disc + 1.5 * sun_on * disc);
     return seen + vec3(0.50, 0.58, 0.72) * shine * (0.25 + 0.9 * unit(hash_u(star))) * smoothstep(0.15, 0.55, swell(place * 1.7, screen.w * 1.3));
 }
 const float STILL_MPS = 0.10; // slower than any river: the pond
@@ -299,7 +297,7 @@ vec3 water_over(vec4 water, vec2 bed_place, vec3 bed, float px_m, vec3 way_in) {
         return still_water(top, vPos.z + deep, deep, bed, px_m);
     }
     vec2 way = speed > 0.02 ? water.yz / speed : vec2(0.91, -0.42);
-    vec3 light = stage_of(vec3(top, vPos.z + deep), vec3(0.0, 0.0, 1.0)) * mix(MOON_GAIN, 1.0, lit_rgb.w);
+    vec3 light = less_orange(stage_of(vec3(top, vPos.z + deep), vec3(0.0, 0.0, 1.0))) * mix(MOON_GAIN, 1.0, lit_rgb.w);
     // stones that stand out of it, and what the water does below them
     vec2 side = vec2(-way.y, way.x), from_her = top - her.xy;
     float collar = smoothstep(-0.30, -0.06, river_stone(place).x), tail = 0.0;
@@ -326,7 +324,8 @@ vec3 water_over(vec4 water, vec2 bed_place, vec3 bed, float px_m, vec3 way_in) {
     float coarse = max(px_m / 0.0098, 1.0);
     vec2 mark = signs_on(place, px_m, vec2(0.082, 0.062) * coarse, way, 0.30, 0.92, 32u, ivec4(94, 29, 13, 94));
     vec3 body = mix(dark, bed * 0.30, exp(-5.5 * deep)) + colour * 0.16 * max(bright, foam);
-    return mix(body, colour * (0.70 + 0.6 * mark.y), mark.x);
+    float share = sun_share(normalize(way_in), 0.035), spark = sun_spark(share, mark.y, smoothstep(0.40, 0.60, drawn)) * mark.x;
+    return mix(body, colour * (0.70 + 0.6 * mark.y), mark.x) + sun_on_water() * share * (0.04 + 0.08 * mark.x + 1.3 * spark);
 }
 
 void main() {
@@ -355,7 +354,7 @@ void main() {
         seen = water_over(water, place, seen, px_m, way_in);
     } else if (!is_hidden) {
         seen *= kind_signs(place, px_m, kind);
-        vec3 light = stage_with(not_shaded, vPos, up) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w);
+        vec3 light = less_orange(stage_with(not_shaded, vPos, up)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w);
         if (kind == PEBBLES) {
             seen = boulder_over(seen, place, boulder(place + 4.0, 0.36, 0.75, 62u), 0.36, light, px_m, 1.0 - 0.45 * wet);
             seen = boulder_over(seen, place, boulder(place, 0.95, 0.42, 63u), 0.95, light, px_m, 1.0 - 0.45 * wet);
@@ -376,7 +375,7 @@ void main() {
         vec2 top = to_world(xy + way_in.xy / way_in.z * max(water.x, 0.0));
         vec4 stone = river_stone(top);
         if (stone.x > 0.0) gl_FragDepth = gl_FragCoord.z;
-        vec3 light = stage_of(vPos + vec3(0.0, 0.0, 0.1), vec3(0.0, 0.0, 1.0)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w);
+        vec3 light = less_orange(stage_of(vPos + vec3(0.0, 0.0, 0.1), vec3(0.0, 0.0, 1.0))) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w);
         seen = boulder_over(seen, top, stone, 1.5, light, px_m, 0.85);
     }
     outColour = vec4(BLACK + seen, 1.0);

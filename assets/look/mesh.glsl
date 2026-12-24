@@ -29,6 +29,7 @@ flat in int vStuff, vPart;
 uniform int uPass;
 out vec4 outColour;
 void main() {
+    if ((uPass == 0 || uPass == 3) && uMirror <= 0.0 && is_under_water(vPos)) discard;
     if (uPass == 3) { outColour = vec4(0.0, 0.0, 0.0, 1.0); return; }
     if (uPass != 0) { outColour = vec4(1.0); return; }
     if (uMirror > 0.0 && pond.z <= 0.0 && vPos.z < water_z()) discard; // what stands in the water has no picture there

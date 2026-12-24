@@ -45,9 +45,13 @@ void main() {
     swell *= smoothstep(0.7, 1.8, depth) * smoothstep(0.30, 0.55, torn);
     float trough = smoothstep(0.05, 0.40, row) * smoothstep(0.48, 0.40, row) * smoothstep(0.7, 1.8, depth);
     vec2 drift = place + out_ * 0.12 * sin(screen.w * 0.75) + vec2(0.05, 0.03) * screen.w;
-    float lace = 1.0 - smoothstep(0.03, 0.20, grain(drift, 14.0).b), fine = 1.0 - smoothstep(0.05, 0.3, grain(drift + 3.0, 6.0).b);
-    float wash = smoothstep(0.11, 0.01, depth + 0.05 * sin(screen.w * 0.75 + 5.0 * bent));
-    float foam = max(crest * broken, max(back * broken * max(lace, 0.7 * fine), max(wash * max(max(lace, fine), 0.55), swell * smoothstep(0.62, 0.85, torn + 0.3 * (grain(place, 5.0).r - 0.5)) * 0.55)));
+    // its foam tears into flakes, and there are fewer the farther the crest has left them behind
+    float flakes = 0.55 * grain(drift + along * 2.0 * bent, 9.0).g + 0.45 * grain(drift + 3.0, 3.6).r;
+    float lace = back * smoothstep(0.62 - 0.17 * back, 0.72 - 0.15 * back, flakes);
+    // on the sand: a thin bright hem, behind it a few flakes
+    float run = depth + 0.04 * sin(screen.w * 0.75 + 5.0 * bent) + 0.05 * (grain(drift, 5.0).r - 0.5);
+    float hem = smoothstep(0.045, 0.015, run), film = smoothstep(0.16, 0.05, run) * smoothstep(0.52, 0.64, flakes);
+    float foam = max(crest * broken, max(broken * lace, max(max(0.75 * hem, 0.6 * film), swell * smoothstep(0.62, 0.85, torn + 0.3 * (grain(place, 5.0).r - 0.5)) * 0.55)));
     // small waves of the wind on it all
     vec3 wave = waves(place, screen.w);
     float ruffle = grain(place + vec2(0.35, -0.22) * screen.w, 19.0).r + 0.5 * (grain(place - vec2(0.2, 0.3) * screen.w, 7.0).r - 0.5);
@@ -57,13 +61,17 @@ void main() {
     vec3 body = mix(vec3(0.008, 0.045, 0.075), vec3(0.030, 0.150, 0.150), exp(-depth / 0.9));
     body = mix(body, vec3(0.160, 0.140, 0.095), 0.75 * exp(-depth / 0.16)); // sand under it
     vec3 seen = body * light * (0.55 + 0.8 * ruffle) * (1.0 - 0.55 * max(face, 0.8 * trough)) + (vec3(0.05, 0.13, 0.14) * light + 0.25 * sky_in) * swell + sky_in * (0.10 + 0.22 * smoothstep(0.52, 0.80, ruffle + 0.8 * wave.z));
-    seen += direct.rgb * pow(max(dot(sent, to_light.xyz), 0.0), 60.0) * 1.2 * smoothstep(0.55, 0.85, ruffle);
+    if (lit_rgb.w < 0.5) seen += direct.rgb * pow(max(dot(sent, to_light.xyz), 0.0), 60.0) * 1.2 * smoothstep(0.55, 0.85, ruffle); // the moon
     float coarse = max(px_m / 0.0098, 1.0);
     vec2 over = signs_on(place + 0.5, px_m, vec2(0.170, 0.080) * coarse, along, 0.22, 0.80, 42u, ivec4(94, 29, 13, 94));
     vec2 froth = signs_on(drift, px_m, vec2(0.050, 0.060) * coarse, along, 6.28, 1.0, 43u, ivec4(79, 10, 67, 6));
     vec2 bubble = signs_on(drift + 0.6, px_m, vec2(0.062, 0.074) * coarse, along, 6.28, 0.35, 44u, ivec4(79, 16, 8, 14));
     vec3 colour = seen * mix(0.22, 0.35 + 1.5 * smoothstep(0.35, 0.80, ruffle) * (0.5 + 0.8 * over.y), over.x);
-    float white = clamp(foam * 1.15, 0.0, 1.0) * mix(mix(0.12, 0.35 + 0.35 * froth.y, froth.x), 1.0, bubble.x);
-    outColour = vec4(vec3(0.0009, 0.0010, 0.0018) + mix(colour * mix(2.2, 1.0, lit_rgb.w), vec3(0.60, 0.68, 0.70) * light * mix(1.7, 1.0, lit_rgb.w), white), 1.0);
+    float share = sun_share(way, 0.045);
+    colour += sun_on_water() * share * (0.03 + 0.08 * over.x + 1.3 * over.x * sun_spark(share, over.y, smoothstep(0.25, 0.75, ruffle + 0.8 * wave.z)));
+    // where there is less foam there are fewer signs of it, none paler
+    float shown = froth.x * smoothstep(froth.y - 0.12, froth.y + 0.12, foam * 1.15 - 0.10), ring = bubble.x * step(bubble.y, foam);
+    float white = max(max(shown * (0.42 + 0.35 * froth.y), 0.95 * ring), 0.13 * smoothstep(0.3, 0.9, foam));
+    outColour = vec4(vec3(0.0009, 0.0010, 0.0018) + mix(colour * mix(2.2, 1.0, lit_rgb.w), vec3(0.60, 0.68, 0.70) * less_orange(light) * mix(1.7, 1.0, lit_rgb.w), white), 1.0);
 }
 #endif

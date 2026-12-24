@@ -38,4 +38,7 @@ void look_land_free(LookLand *land); /* safe on a zeroed one */
 /* The level of the fresh water round a point, without a jump as the point moves. False: none is
  * near. */
 bool look_land_level_near(const LookLand *land, Vec2 at_m, float *out_level_m);
+/* How far water of this level lifts whoever stands in it at foot_m, metres: they wade up to the
+ * chest, and where it is deeper it carries them. For the picture alone. */
+float look_carried_m(float foot_m, float level_m);
 #endif

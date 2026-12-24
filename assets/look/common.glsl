@@ -46,6 +46,8 @@ uint hash_at(ivec2 cell, uint salt) {
 }
 float unit(uint bits) { return float(bits >> 8) * (1.0 / 16777216.0); }
 float luminance(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+// the low sun would make earth, stone and foam one orange surface
+vec3 less_orange(vec3 light) { return mix(vec3(luminance(light)), light, mix(1.0, 0.55, lit_rgb.w)); }
 
 float height_at(vec2 xy) {
     vec2 at = xy + origin.xy, size = vec2(textureSize(uHeight, 0));
@@ -55,6 +57,21 @@ float height_at(vec2 xy) {
 vec4 water_at(vec2 xy) {
     vec2 size = vec2(textureSize(uWater, 0));
     return texture(uWater, (clamp(xy + origin.xy, vec2(0.0), size - 1.0) + 0.5) / size) * vec4(LOOK_DEEP_M, LOOK_FAST_MPS, LOOK_FAST_MPS, 1.0);
+}
+// below the level of the fresh water of the land: hidden by it
+bool is_under_water(vec3 pos) { return pond.z <= 0.0 && fresh.y > 0.0 && pos.z < fresh.x && water_at(pos.xy).x > 0.0; }
+// The sun on water, 0..1: a place shows it when the slope of its wave is the one that throws it into the eye.
+// The slopes of wind waves are spread like a bell (Cox and Munk). way: from the eye; rough: how wide the bell is
+float sun_share(vec3 way, float rough) {
+    vec3 half_ = normalize(to_sun.xyz - way);
+    vec2 slope = half_.xy / half_.z;
+    return exp(-dot(slope, slope) / rough) * smoothstep(-0.01, 0.05, to_sun.z) * direct.w;
+}
+vec3 sun_on_water() { return mix(vec3(1.25, 0.82, 0.38), vec3(1.05, 1.0, 0.85), smoothstep(0.10, 0.70, to_sun.z)); } // a low one is gold
+// which signs of moving water light up in it; own: a number of the sign
+float sun_spark(float share, float own, float ripple) {
+    float beat = 0.5 + 0.5 * sin(screen.w * (1.3 + 1.2 * own) + 44.0 * own);
+    return smoothstep(0.98 - 0.62 * share, 1.12 - 0.62 * share, 0.62 * ripple + 0.38 * beat);
 }
 // what is left of the light of something in fresh water, by how far it is under the surface
 float under_water(vec3 pos) {
