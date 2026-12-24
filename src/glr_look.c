@@ -22,10 +22,10 @@
 #define VERTICES_PER_LETTER 6
 #define CORNERS 4 /* of a blade; grass.glsl counts them by this too */
 #define INDICES_PER_BLADE 6
-#define BLADES_ON_A_TILE 900.0f /* at full cover */
-#define LYING_ON_A_TILE 1.25f   /* so many times as many where they lie */
-#define BLADES_MAX 1125         /* the two multiplied; their corners fit 16 bits */
-#define ALL_BLADES_M 8.0f       /* a picture higher than this has fewer and broader ones */
+#define BLADES_ON_A_TILE 1300.0f /* at full cover */
+#define LYING_ON_A_TILE 1.25f    /* so many times as many where they lie */
+#define BLADES_MAX 1625          /* the two multiplied; their corners fit 16 bits */
+#define ALL_BLADES_M 8.0f        /* a picture higher than this has fewer and broader ones */
 #define SEEDS 420
 #define RING_SQUARES 64 /* as in land.glsl */
 #define RINGS 7

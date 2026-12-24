@@ -271,6 +271,10 @@ void main() {
             seen = mix(seen, (vec3(0.02, 0.05, 0.065) + vec3(0.22, 0.32, 0.38) * smoothstep(0.50, 0.58, drawn)) * light_here * mark.x, in_it);
         }
     }
+    if (!is_wet && kind != ROCK && kind != SAND && kind != WET_SAND) { // the low layer of the meadow, up to its edge
+        vec4 low = low_grass(vPos, stage_of(vPos, normal_at(xy, 0.7)), vec3(0.0));
+        seen = mix(seen, low.rgb, low.a);
+    }
     if (water.x > -1.2 && -water.w < 0.3) { // some stand in the river, some half on its bank
         vec2 top = to_world(xy - way_in.xy / way_in.z * max(water.x, 0.0));
         vec4 stone = river_stone(top);
