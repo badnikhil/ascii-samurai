@@ -17,12 +17,11 @@
 #define SEEN_FROM_MM_H 0.02f
 
 /* as in rain.glsl */
-typedef enum { VEIL, STREAKS, LANDING, RINGS, FAR, DRIP, ON_HER, PASSING, FOOT, PRINT, PARTS } Part;
+typedef enum { VEIL, STREAKS, LANDING, RINGS, FAR, DRIP, ON_HER, PASSING, FOOT, PARTS } Part;
 /* by eye: in a downpour, in a square or in all; and the letters of each */
-static const float MOST[PARTS] = { 7700, 3300, 3300, 1300, 9000, 0, 18, 90, 0, 0 };
-static const int32_t LETTERS[PARTS] = { 1, 4, 5, 16, 4, 4, 3, 5, 26, 13 };
+static const float MOST[PARTS] = { 7700, 3300, 3300, 1300, 9000, 0, 18, 90, 0 };
+static const int32_t LETTERS[PARTS] = { 1, 4, 5, 16, 4, 4, 3, 5, 26 };
 #define LETTERS_MOST 26
-#define PRINT_LASTS_S 180.0f /* three hours of the calendar */
 #define SEA_NEAR_M 1.0f
 #define FEET 4                /* as in rain.glsl */
 #define FOOT_LIVES_S 0.7f     /* as in rain.glsl */
@@ -51,7 +50,6 @@ static void set_rain(uint32_t program, const LookScene *look);
 static void draw_part(uint32_t program, Part part, int32_t count);
 static void draw_tiles(uint32_t program, const LookScene *look, float share);
 static bool has_water(const LookScene *look, Vec2 corner_m);
-static void draw_prints(uint32_t program, const LookScene *look);
 static void draw_drips(uint32_t program, const LookScene *look);
 static void draw_feet(uint32_t program, const LookScene *look);
 static bool is_over(const Rain *rain);
@@ -76,7 +74,6 @@ void glr_rain_draw(uint32_t program, const LookScene *look, float share) {
     const float much = fminf(powf(rate / DOWNPOUR_MM_H, MORE_SIGNS_POWER), 1.4f);
     glUseProgram(program);
     glBindVertexArray(R.vao);
-    draw_prints(program, look);
     if (!look->rain->has_map || is_over(look->rain)) {
         return;
     }
@@ -295,26 +292,6 @@ static bool has_water(const LookScene *look, Vec2 corner_m) {
         }
     }
     return false;
-}
-
-static void draw_prints(uint32_t program, const LookScene *look) {
-    const Puddles *puddles = look->puddles;
-    Vec4 prints[PUDDLES_PRINTS];
-    int32_t count = 0;
-    for (uint32_t i = 0; i < PUDDLES_PRINTS && i < puddles->printed; i++) {
-        const PuddlesPrint *one = &puddles->prints[i];
-        const float age_s = (float)(look->rain->step - one->step) / SIM_HZ;
-        const float fresh = puddles_wetness_at(puddles, (Vec2){ one->at.x, one->at.y }) *
-                            (1 - age_s / PRINT_LASTS_S);
-        if (fresh > 0) {
-            prints[count++] = (Vec4){ one->at.x - look->origin.x, one->at.y - look->origin.y,
-                                      one->heading_rad, fresh };
-        }
-    }
-    if (count > 0) {
-        glUniform4fv(glGetUniformLocation(program, "uPrints"), count, &prints[0].x);
-        draw_part(program, PRINT, count);
-    }
 }
 
 /* unless all of the square, as high as the rain, lies beyond one side of the picture */

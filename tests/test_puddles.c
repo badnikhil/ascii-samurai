@@ -186,34 +186,6 @@ TEST_F(Yard, her_foot_splashes_once_and_only_where_water_stands) {
     CHECK_INT(fixture->rain.landed, splashed);
 }
 
-/* bare earth that is wet through keeps her prints; dry earth, turf and a puddle do not */
-TEST_F(Yard, her_foot_leaves_a_print_in_wet_earth_alone) {
-    static const struct {
-        uint8_t cover;
-        uint16_t water;
-        uint32_t prints;
-    } CASES[] = { { 0, PUDDLES_SKIN, 1 },
-                  { 0, PUDDLES_SKIN - 1, 0 },
-                  { 255, PUDDLES_SKIN, 0 },
-                  { 0, PUDDLES_SKIN + 500, 0 } };
-    HeroGait gait = { .vigour = 1, .heading_rad = 0.5f };
-    Foot *foot = &gait.foot[SIDE_LEFT];
-    foot->sole = (Vec3){ 32, 32, 0 };
-    for (size_t i = 0; i < sizeof CASES / sizeof *CASES; i++) {
-        soil_everywhere(fixture, CASES[i].cover);
-        step_n(fixture, TURNS);
-        *water_at(fixture, (Vec2)MIDDLE) = CASES[i].water;
-        const uint32_t before = fixture->puddles.printed, hash = puddles_hash(&fixture->puddles);
-        foot->planted = false;
-        puddles_tread(&fixture->puddles, &gait, &fixture->rain);
-        foot->planted = true;
-        puddles_tread(&fixture->puddles, &gait, &fixture->rain);
-        CHECK_INT(fixture->puddles.printed - before, CASES[i].prints);
-        CHECK(CASES[i].prints == 0 || puddles_hash(&fixture->puddles) != hash);
-    }
-    CHECK_NEAR(fixture->puddles.prints[0].heading_rad, 0.5f, 0);
-}
-
 TEST_F(Yard, same_rain_leaves_the_same_puddles) {
     fixture->rain.rate_mm_h = 12;
     step_n(fixture, 900);

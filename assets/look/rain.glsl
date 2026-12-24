@@ -7,7 +7,6 @@ uniform vec4 uTile;      // the south-west corner of a square of rain, from the 
 uniform vec4 uRain;      // mm/h; east and north for each metre down; the ground at her feet, from the origin
 uniform vec4 uEdge;      // the lower edge of a roof, or a crown of leaves: from x, to x, y, z
 uniform float uDeep;     // 0 for a roof; the crown reaches so far to both sides of y
-uniform vec4 uPrints[48]; // her footprints: x, y from the origin, which way, how fresh 0..1
 uniform vec4 uFeet[4];   // where her foot came down in water, from the origin, and how long ago
 uniform sampler2D uTops; // height in the world and RainSurface, for cells of the world, over and over
 uniform vec4 uTopsAt;    // the south-west corner of what it knows, from the origin; its side; 1 / the side of a cell
@@ -233,25 +232,6 @@ void foot() {
     vColour = vec4(light.rgb * 1.2, min(light.a * 1.8, 1.0));
     put_letter((nth & 1) == 0 ? QUOTE : DOT, pos, 10.0, 1.0, 0.0, 0.10);
 }
-// a footprint in wet earth: a rim of signs in the shape of a sole, and the sky in the water between
-void footprint() {
-    const int RIM = 10;
-    vec4 print = uPrints[gl_InstanceID];
-    int nth = gl_VertexID / 4;
-    vec2 ahead = vec2(cos(print.z), sin(print.z)), aside = vec2(-ahead.y, ahead.x), on;
-    bool is_rim = nth < RIM;
-    float turn = float(nth) * 6.2831853 / float(RIM);
-    on = is_rim ? vec2(0.135 * cos(turn), (0.044 + 0.012 * cos(turn)) * sin(turn)) : vec2(0.09 * float(nth - RIM - 1), 0.0);
-    vec2 xy = print.xy + ahead * (on.x + 0.05) + aside * on.y;
-    vec3 pos = vec3(xy, height_at(xy));
-    vec4 light = water_light(pos);
-    vec2 along = ahead * -sin(turn) * 0.135 + aside * cos(turn) * 0.05;
-    float tilt = atan(dot(along, right.xy), dot(along, normalize(fwd.xy)) * -fwd.z);
-    tilt -= 3.14159265 * round(tilt / 3.14159265);
-    float shine = is_rim ? 0.55 : 0.75 + 0.25 * sin(screen.w * 1.3 + print.x * 9.0 + float(nth));
-    vColour = vec4(is_rim ? light.rgb * vec3(0.75, 0.66, 0.60) : light.rgb * vec3(0.55, 0.80, 1.15), min(light.a * shine * print.w, 1.0));
-    put_letter(is_rim ? BAR : TILDE, pos, is_rim ? 6.0 : 8.0, 1.0, is_rim ? tilt : 0.0, 0.05);
-}
 void main() {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     vAt = vec2(0.0); vColour = vec4(0.0); vGlyph = 0.0;
@@ -261,8 +241,7 @@ void main() {
     else if (uKind == 5) drip();
     else if (uKind == 6) on_her();
     else if (uKind == 7) passing();
-    else if (uKind == 8) foot();
-    else footprint();
+    else foot();
 }
 #else
 in vec2 vAt;
