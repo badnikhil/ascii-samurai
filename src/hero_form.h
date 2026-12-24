@@ -67,6 +67,7 @@ typedef struct {
     int32_t next;         /* the form whose turn it is */
     int32_t first_vertex; /* of all, in the mesh */
     FormBones *bones;     /* or NULL */
+    bool by_points;       /* from here on the points are worked out in spite of them */
 } FormFitting;
 /* Without `bones` every point is worked out and added to the mesh. With them the mesh holds her
  * forms as they were cut, without triangles; only what bends freely is written anew. */

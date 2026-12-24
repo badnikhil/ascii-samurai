@@ -12,6 +12,7 @@
 
 /* Her finer forms have fewer triangles from here on: 14 m on 1080 lines. */
 #define HER_FAR_PX_PER_M 240.0f
+#define BONES_BINDING 2 /* of the uniform blocks; Frame is 0 */
 #define SHADER_CHARS 40000
 #define PATH_CHARS 64
 #define SHADOW_TEXELS 2048
@@ -195,7 +196,7 @@ void glr_look_draw(const LookScene *look, const GlrLayer *text, GlrTarget target
     }
     upload(look, text);
     glBindBufferBase(GL_UNIFORM_BUFFER, 0, L.frame_buffer);
-    glBindBufferBase(GL_UNIFORM_BUFFER, 1, L.bones);
+    glBindBufferBase(GL_UNIFORM_BUFFER, BONES_BINDING, L.bones);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
     draw_shadows(look);
@@ -268,7 +269,7 @@ static bool programs_init(void) {
 static bool bind_block(GLuint program) {
     const GLuint bones = glGetUniformBlockIndex(program, "Bones");
     if (bones != GL_INVALID_INDEX) {
-        glUniformBlockBinding(program, bones, 1);
+        glUniformBlockBinding(program, bones, BONES_BINDING);
     }
     const GLuint block = glGetUniformBlockIndex(program, "Frame");
     if (block == GL_INVALID_INDEX) { /* a program that reads nothing of it */

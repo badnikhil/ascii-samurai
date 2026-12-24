@@ -14,7 +14,7 @@ out vec3 vPos, vNormal, vWeave;
 out vec2 vPlace;
 flat out int vStuff, vPart;
 void main() {
-    bool is_hers = aPart > 0u;
+    bool is_hers = !is_thing(int(aStuff));
     vPos = is_hers ? carried(aPos, aPart, aShare) : aPos + uFrom; vNormal = is_hers ? turned(aNormal, aPart, aShare) : aNormal;
     if (uMirror > 0.0) vPos = eye_grown(int(aStuff), vPos); vPlace = aPlace; vStuff = int(aStuff); vWeave = aWeave; vPart = int(aPart);
     if (uPass == 1 || uPass == 2) {

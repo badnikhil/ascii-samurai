@@ -178,7 +178,7 @@ static Vec3 normal_at_pole(const Form *form, const Vec3 *points, int32_t col, in
 
 FormFitting forms_begin(SolidMesh *mesh, Vec3 origin, FormBones *bones) {
     assert(F.is_cut);
-    FormFitting fit = { mesh, origin, 0, bones ? 0 : mesh->vertex_count, bones };
+    FormFitting fit = { mesh, origin, 0, bones ? 0 : mesh->vertex_count, bones, false };
     if (bones && mesh->vertex_count != F.point_count) {
         stand_still(&fit);
     }
@@ -235,7 +235,7 @@ void form_put(FormFitting *fit, const FormFrame *frame) {
 }
 
 void form_put_between(FormFitting *fit, const FormFrame *a, const FormFrame *b) {
-    if (fit->bones) {
+    if (fit->bones && !fit->by_points) {
         carry(fit, a, b);
         return;
     }
@@ -278,7 +278,7 @@ void form_put_points(FormFitting *fit, const Vec3 *given) {
 }
 
 void form_put_nothing(FormFitting *fit, Vec3 at) {
-    if (fit->bones) {
+    if (fit->bones && !fit->by_points) {
         const FormFrame nowhere = { .at = at };
         carry(fit, &nowhere, &nowhere);
         return;

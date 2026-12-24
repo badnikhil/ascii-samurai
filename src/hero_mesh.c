@@ -56,6 +56,8 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
     const FormFrame ends = { loose.at, loose.axes, { 0, 0, 0 } };
     hero_head_put(&fit, &skull, &ends);
     hero_scarf_put(&fit, &trunk);
+    /* hands, cloth and sword touch each other: what moves one of them has to find all as points */
+    fit.by_points = true;
     Drape drape = { .pose = &pose,
                     .cloth = her->outfit,
                     .alpha = alpha,
