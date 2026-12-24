@@ -34,6 +34,7 @@ static void settle_weather(Sim *sim);
 static void sky_of_moment(Sim *sim);
 static GroundRect ground_extent_of(const Terrain *terrain);
 static void hero_apply_throw(Sim *sim, const Input *in);
+static void step_deer(Sim *sim);
 static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surface);
 static float grass_before(const Grass *grass, const Entity *hero);
 static void hero_carry_body(Sim *sim);
@@ -83,6 +84,7 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
               sim->atmosphere.wind_mean_mps);
     /*  5 agents decide */
     hero_init(&sim->hero);
+    deer_init(&sim->deer, rng_stream_seed(config->seed, RNG_STREAM_DEER));
     /*  6 bodies */
     world_init(&sim->world, config->seed);
     sim->hero_body = BODY_NONE;
@@ -186,8 +188,12 @@ void sim_step(Sim *sim, const Input *in) {
     hero_apply_throw(sim, in); /* before the new step: with the speed she really has */
     hero_sword_step(&sim->sword, in, sim->gait.running, SIM_DT_S);
     const Entity hero_before = hero_apply_input(sim, in, &surface);
+    step_deer(sim);
     /*  6 bodies */
     world_step(&sim->world, &sim->terrain, &sim->colliders, SIM_DT_S);
+    if (sim->hero_entity != SIM_NO_HERO) {
+        deer_keep_out(&sim->deer, &sim->world.ents[sim->hero_entity]);
+    }
     hero_carry_body(sim);
     SurfaceProps lawns[GRASS_LENGTHS];
     const SurfaceQuery ground = surface_by_grass(&sim->grass, lawns);
@@ -248,6 +254,7 @@ uint32_t sim_hash(const Sim *sim) {
         /*  5 agents decide */
         (uint32_t)sim->hero_entity,
         hero_hash(&sim->hero),
+        deer_hash(&sim->deer),
         /*  6 bodies */
         colliders_hash(&sim->colliders),
         world_hash(&sim->world),
@@ -358,6 +365,20 @@ static void hero_apply_throw(Sim *sim, const Input *in) {
     }
 }
 
+static void step_deer(Sim *sim) {
+    const bool has_her = sim->hero_entity != SIM_NO_HERO;
+    deer_step(&sim->deer, &sim->bodies,
+              &(DeerSurroundings){ .land = sim_land(sim),
+                                   .colliders = &sim->colliders,
+                                   .wind = &sim->wind,
+                                   .her = has_her ? &sim->world.ents[sim->hero_entity] : NULL,
+                                   .she_cuts = has_her && hero_sword_in_cut(&sim->sword),
+                                   .she_strikes = has_her && sim->sword.steps_since_strike == 0 &&
+                                                  sim->sword.last_strike.kind != STRIKE_NONE,
+                                   .daylight = deer_daylight(sky_light_ground_lux(&sim->sky)),
+                                   .dt_s = SIM_DT_S });
+}
+
 static void hero_carry_body(Sim *sim) {
     if (sim->hero_body != BODY_NONE) {
         const HeroBody body = { &sim->bodies, sim->hero_body };
@@ -379,8 +400,8 @@ static SurfaceQuery surface_by_grass(const Grass *grass, SurfaceProps out_lawns[
 /* Of the hero it is her legs and hips that push the grass aside, not the capsule that the other
  * bodies feel, and the feet that are down that tread on it. */
 static void bodies_touch_grass(Sim *sim) {
-    BodyProxy bodies[HERO_GRASS_PARTS + GRASS_MAX_OBSTACLES];
-    GrassTread treads[HERO_TREADS];
+    BodyProxy bodies[HERO_GRASS_PARTS + DEER_GRASS_PARTS + GRASS_MAX_OBSTACLES];
+    GrassTread treads[HERO_TREADS + DEER_GRASS_PARTS];
     GrassTouch touch = { .terrain = &sim->terrain, .bodies = bodies, .treads = treads };
     BodyProxy *others = bodies;
     if (sim->hero_entity != SIM_NO_HERO) {
@@ -388,6 +409,8 @@ static void bodies_touch_grass(Sim *sim) {
         others += HERO_GRASS_PARTS;
         touch.tread_count = hero_treads(sim, treads);
     }
+    touch.tread_count += deer_treads(&sim->deer, treads + touch.tread_count);
+    others += deer_legs_in_grass(&sim->deer, others);
     touch.body_count = (int32_t)(others - bodies) +
                        bodies_proxies(&sim->bodies, others, GRASS_MAX_OBSTACLES, sim->hero_body);
     grass_step_bodies(&sim->grass, &touch, SIM_DT_S);

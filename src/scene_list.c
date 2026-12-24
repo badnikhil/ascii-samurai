@@ -23,6 +23,7 @@
     SCENE(windtunnel) \
     /*  5 agents decide */ \
     SCENE(slope) \
+    SCENE(deer) \
     /*  6 bodies */ \
     SCENE(pins) \
     /*  7 hero body */ \

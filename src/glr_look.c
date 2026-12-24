@@ -55,9 +55,8 @@ enum {
     UNIT_COUNT
 };
 static const char *const SAMPLERS[UNIT_COUNT] = {
-    "uGlyphs",     "uHeight",    "uTuftMap", "uTuftNear", "uLean",  "uWind",
-    "uShadowNear", "uShadowFar", "uPicture", "uGlow",     "uCells",
-    "uHerLight",   "uHerForm",
+    "uGlyphs",    "uHeight",  "uTuftMap", "uTuftNear", "uLean",     "uWind",    "uShadowNear",
+    "uShadowFar", "uPicture", "uGlow",    "uCells",    "uHerLight", "uHerForm",
 };
 
 typedef enum {
@@ -65,6 +64,7 @@ typedef enum {
     PROGRAM_HER_UNDER,
     PROGRAM_HER,
     PROGRAM_THINGS,
+    PROGRAM_DEER,
     PROGRAM_LAND,
     PROGRAM_SEA,
     PROGRAM_GRASS,
@@ -74,9 +74,9 @@ typedef enum {
     PROGRAM_OVERLAY,
     PROGRAM_COUNT
 } ProgramId;
-static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh", "her_under", "her",    "things",
-                                                     "land", "sea",       "grass",  "seeds",
-                                                     "glow", "develop",   "overlay" };
+static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",  "her_under", "her",     "things",
+                                                     "deer",  "land",      "sea",     "grass",
+                                                     "seeds", "glow",      "develop", "overlay" };
 
 typedef struct {
     int32_t samples;    /* per pixel */
@@ -112,7 +112,7 @@ static struct {
     GLuint shadow_fbo[2], samples_fbo, samples_colour, samples_depth, picture_fbo, glow_fbo;
     GLuint her_fbo, her_depth;
     GLuint frame_buffer, empty_vao, grass_vao, tiles;
-    MeshBuffers hero, things, set;
+    MeshBuffers hero, things, set, deer;
     void (*set_from)(LookSet *set); /* whose set the card has */
     const float *height_from;       /* the terrain that uHeight holds */
     uint32_t map_hash;
@@ -144,6 +144,7 @@ static void draw_picture(const LookScene *look);
 static void draw_land(const LookScene *look, LookPass pass);
 static void draw_bodies(const LookScene *look, LookPass pass);
 static void draw_other_bodies(const LookScene *look, LookPass pass);
+static void draw_deer(const LookScene *look);
 static void draw_mesh(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from, LookPass pass);
 static void draw_all_letters(const LookScene *look);
 static void draw_things(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from);
@@ -207,15 +208,18 @@ void glr_look_shutdown(void) {
     const GLuint buffers[] = { L.frame_buffer,   L.tiles,          L.hero.vertices,
                                L.hero.indices,   L.hero.letters,   L.things.vertices,
                                L.things.indices, L.things.letters, L.set.vertices,
-                               L.set.indices,    L.set.letters };
+                               L.set.indices,    L.set.letters,    L.deer.vertices,
+                               L.deer.indices,   L.deer.letters };
     glDeleteBuffers(sizeof buffers / sizeof buffers[0], buffers);
     const GLuint vaos[] = { L.empty_vao,       L.grass_vao,       L.hero.mesh_vao,
                             L.hero.letter_vao, L.things.mesh_vao, L.things.letter_vao,
-                            L.set.mesh_vao,    L.set.letter_vao };
+                            L.set.mesh_vao,    L.set.letter_vao,  L.deer.mesh_vao,
+                            L.deer.letter_vao };
     glDeleteVertexArrays(sizeof vaos / sizeof vaos[0], vaos);
     free(L.hero.sent);
     free(L.things.sent);
     free(L.set.sent);
+    free(L.deer.sent);
     memset(&L, 0, sizeof L);
 }
 
@@ -444,6 +448,7 @@ static void buffers_init(void) {
     mesh_buffers_init(&L.hero);
     mesh_buffers_init(&L.things);
     mesh_buffers_init(&L.set);
+    mesh_buffers_init(&L.deer);
     glBindVertexArray(L.empty_vao);
 }
 
@@ -499,6 +504,7 @@ static void upload(const LookScene *look, const GlrLayer *text) {
                     text->grid->cells);
     upload_mesh(&L.hero, &look->hero);
     upload_mesh(&L.things, &look->things);
+    upload_mesh(&L.deer, &look->deer);
     if (L.set_from != look->dressed_by) {
         upload_mesh(&L.set, &look->set.mesh);
         L.set_from = look->dressed_by;
@@ -669,11 +675,13 @@ static void draw_picture(const LookScene *look) {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     draw_her(look, PROGRAM_HER);
     draw_other_bodies(look, PASS_PICTURE);
+    draw_deer(look);
     draw_grass(look);
     if (!is_off(look, LOOK_OUTLINE)) {
         glEnable(GL_CULL_FACE);
         glCullFace(GL_FRONT);
         draw_mesh(&L.hero, &look->hero, (Vec3){ 0, 0, 0 }, PASS_OUTLINE);
+        draw_mesh(&L.deer, &look->deer, (Vec3){ 0, 0, 0 }, PASS_OUTLINE);
         glDisable(GL_CULL_FACE);
     }
     draw_land(look, PASS_PICTURE);
@@ -737,6 +745,16 @@ static void draw_bodies(const LookScene *look, LookPass pass) {
 static void draw_other_bodies(const LookScene *look, LookPass pass) {
     draw_mesh(&L.things, &look->things, (Vec3){ 0, 0, 0 }, pass);
     draw_mesh(&L.set, &look->set.mesh, vec3_sub(look->set.at, look->origin), pass);
+    if (pass != PASS_PICTURE) {
+        draw_mesh(&L.deer, &look->deer, (Vec3){ 0, 0, 0 }, pass);
+    }
+}
+
+static void draw_deer(const LookScene *look) {
+    use(PROGRAM_DEER, PASS_PICTURE);
+    glUniform1f(place_of(PROGRAM_DEER, "uSummer"), look->summer);
+    glBindVertexArray(L.deer.mesh_vao);
+    glDrawElements(GL_TRIANGLES, look->deer.index_count, GL_UNSIGNED_INT, NULL);
 }
 
 static void draw_mesh(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from, LookPass pass) {

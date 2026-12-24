@@ -19,4 +19,6 @@ const SceneDef scene_island = {
 
 static void setup(Sim *sim) {
     grass_sow(&sim->grass, sim_land(sim)); /* on the island that sim_init has made */
+    const Vec2 start = { ISLAND_HOME_X_M, ISLAND_HOME_Y_M };
+    deer_settle(&sim->deer, &sim->bodies, sim_land(sim), deer_home_near(sim_land(sim), start), 7);
 }

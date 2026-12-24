@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "deer_mesh.h"
 #include "grass_trail.h"
 #include "hero_mesh.h"
 #include "sim.h"
@@ -42,6 +43,7 @@ static void collect_her(LookScene *look, const LookFrom *from);
 static void collect_set(LookScene *look, const LookFrom *from);
 static void collect_things(LookScene *look, const LookFrom *from);
 static void collect_stones(LookScene *look, const LookFrom *from);
+static void collect_deer(LookScene *look, const LookFrom *from);
 static void add_shape(LookScene *look, const Shape *shape);
 static void add_wall(LookScene *look, const Shape *shape);
 static void add_ball(LookScene *look, Vec3 centre, float radius_m, uint8_t stuff);
@@ -65,6 +67,7 @@ bool look_scene_init(LookScene *look) {
     if (!look->tiles || !look->grass.near || !look->grass.lean ||
         !mesh_init(&look->hero, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
         !mesh_init(&look->things, THING_VERTICES, THING_INDICES, THING_LETTERS) ||
+        !mesh_init(&look->deer, DEER_MESH_VERTICES, DEER_MESH_INDICES, 1) ||
         !mesh_init(&look->set.mesh, THING_VERTICES, THING_INDICES, THING_LETTERS)) {
         fprintf(stderr, "look: out of memory\n");
         look_scene_shutdown(look);
@@ -83,6 +86,7 @@ void look_scene_shutdown(LookScene *look) {
     free(look->grass.lean);
     mesh_shutdown(&look->hero);
     mesh_shutdown(&look->things);
+    mesh_shutdown(&look->deer);
     mesh_shutdown(&look->set.mesh);
     *look = (LookScene){ 0 };
 }
@@ -101,10 +105,12 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->sphere_count = 0;
     mesh_clear(&look->hero);
     mesh_clear(&look->things);
+    mesh_clear(&look->deer);
     collect_her(look, from);
     collect_set(look, from);
     collect_things(look, from);
     collect_stones(look, from);
+    collect_deer(look, from);
     collect_grass(&look->grass, &sim->grass, from->alpha);
     collect_tiles(look);
     collect_wind(look, &sim->wind);
@@ -166,6 +172,20 @@ static void collect_stones(LookScene *look, const LookFrom *from) {
         const Vec3 at = bodies_pos_at(&from->sim->bodies, stones->ids[i], from->alpha);
         add_ball(look, at, STONE_RADIUS_M, THING_STONE);
         add_sphere(look, at, STONE_RADIUS_M);
+    }
+}
+
+static void collect_deer(LookScene *look, const LookFrom *from) {
+    const DeerHerd *herd = &from->sim->deer;
+    look->summer = deer_summer_coat(sim_clock(from->sim));
+    for (int32_t i = 0; i < herd->count; i++) {
+        const Entity *body = &herd->deer[i].body;
+        if (vec3_len(vec3_sub(body->pos, look->her)) < THING_REACH_M) {
+            deer_mesh_add(&look->deer, &herd->deer[i], look->origin, from->alpha);
+            Vec3 under = entity_at(body, from->alpha);
+            under.z += 0.62f * body->height_m;
+            add_sphere(look, under, 0.40f * body->height_m);
+        }
     }
 }
 

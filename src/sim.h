@@ -30,6 +30,7 @@
 /*  4 wind field */
 #include "wind.h"
 /*  5 agents decide */
+#include "deer.h"
 #include "hero.h"
 /*  6 bodies */
 #include "bodies.h"
@@ -103,6 +104,7 @@ typedef struct Sim {
     /*  5 agents decide */
     int32_t hero_entity; /* index in world.ents of the body the input drives, or SIM_NO_HERO */
     Hero hero;           /* what moves that body */
+    DeerHerd deer;       /* none until a scene settles them */
     /*  6 bodies */
     Colliders colliders; /* the solid things that do not move, added by whoever owns them */
     World world;
