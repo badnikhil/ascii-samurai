@@ -10,7 +10,7 @@
 
 #define PALM_COLS 14
 #define ARM_ROWS 2 /* of the forearm: farther in, a bent elbow would push it out of the sleeve */
-#define ARM_BARED 0.75f /* so much more of it is there in an arm held up */
+#define ARM_BARED 0.95f /* so much more of it is there in an arm held up */
 #define PALM_ROWS (ARM_ROWS + 14)
 #define FINGER_COLS 8
 #define FINGER_ROWS 9

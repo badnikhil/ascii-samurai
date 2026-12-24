@@ -72,6 +72,7 @@ static const float RIDGE[][2] = {
 #define ARMHOLE_BELOW_M 0.085f
 #define ARMHOLE_WIDE_RAD (50 * SHAPE_RAD)
 #define ARMHOLE_UNDER_M (-0.0012f)
+#define UNDER_SLEEVE_M 0.014f
 
 #define COLLAR_NAPE_UP_M 0.528f /* the collar behind her neck */
 #define COLLAR_FOOT_UP_M 0.225f /* its ends, in the sash */
@@ -109,6 +110,8 @@ static Vec3 body_surface(float turn_rad, float up_m);
 static void cut_neck(void);
 static void cut_robe(void);
 static float robe_turn(float edge_rad, int32_t col);
+static float under_sleeve(float turn_rad, float up_m);
+static float halves_lift(float turn_rad, float up_m);
 static float edge_turn(float up_m);
 static float robe_lift(float turn_rad, float up_m);
 static float turn_on_body(Vec3 at);
@@ -206,15 +209,12 @@ static void cut_robe(void) {
             const float nape =
                 shape_smooth(0.05f, 0.42f, fminf(round, 1 - round)) * shape_smooth(0.35f, 0, down);
             const float up_m = edge_up_m + (COLLAR_NAPE_UP_M - 0.006f - top_m) * nape;
-            float lift_m = robe_lift(turn_rad, up_m);
-            /* past the opening the right half lies under the left one */
-            lift_m += round < 0.5f ? OVER_LEFT_M * shape_smooth(1.9f, 0.9f, turn_rad)
-                                   : -0.002f * shape_smooth(TAU_F - 1.9f, TAU_F - 0.9f, turn_rad);
+            float lift_m = halves_lift(turn_rad, up_m);
             /* pressed down under the collar, which would not hide it everywhere otherwise */
             const float under_collar =
                 fmaxf(shape_smooth(0.075f, 0.045f, fminf(round, 1 - round)),
                       nape * shape_smooth(0.034f, 0.022f, COLLAR_NAPE_UP_M - up_m));
-            lift_m -= 0.004f * under_collar;
+            lift_m -= 0.004f * under_collar + UNDER_SLEEVE_M * under_sleeve(turn_rad, up_m);
             points[col + row * ROBE_COLS] = hero_dress_body(turn_rad, up_m, lift_m);
             const bool in_front = col < ROBE_FRONT_COLS || col >= ROBE_COLS - ROBE_FRONT_COLS;
             weave[col + row * ROBE_COLS] =
@@ -268,16 +268,30 @@ ArmholePoint hero_dress_armhole(int32_t side, float turn_rad) {
     const float up_m =
         ARMHOLE_UP_M + high * (high > 0 ? ARMHOLE_ABOVE_M : ARMHOLE_BELOW_M);
     const float from_side = ahead * ARMHOLE_WIDE_RAD;
-    const float round_rad = 0.5f * PI_F - from_side; /* on her left */
-    const float next_rad = 0.5f * PI_F - 0.9f * from_side;
+    const float middle_rad = (side == SIDE_LEFT ? 0.5f : 1.5f) * PI_F;
+    const float round_rad = middle_rad - side_sign(side) * from_side;
+    const float next_rad = middle_rad - 0.9f * side_sign(side) * from_side;
     const float next_up_m = lerpf(up_m, ARMHOLE_UP_M, 0.1f);
-    Vec3 at = hero_dress_body(round_rad, up_m, ARMHOLE_UNDER_M);
-    Vec3 next = hero_dress_body(next_rad, next_up_m, ARMHOLE_UNDER_M);
-    Vec2 cloth_m = hero_dress_cloth(round_rad, up_m, ahead >= 0);
-    at.y *= side_sign(side);
-    next.y *= side_sign(side);
-    cloth_m.x *= side_sign(side);
-    return (ArmholePoint){ at, vec3_norm(vec3_sub(next, at)), cloth_m };
+    const float lift_m = halves_lift(round_rad, up_m) + ARMHOLE_UNDER_M;
+    const Vec3 at = hero_dress_body(round_rad, up_m, lift_m);
+    const Vec3 next = hero_dress_body(next_rad, next_up_m, lift_m);
+    return (ArmholePoint){ at, vec3_norm(vec3_sub(next, at)),
+                           hero_dress_cloth(round_rad, up_m, ahead >= 0) };
+}
+
+/* 0..1: where the cloth that goes on into a sleeve lies over the robe, which gives way under it */
+static float under_sleeve(float turn_rad, float up_m) {
+    const float aside = (fabsf(remainderf(turn_rad, TAU_F)) - 0.5f * PI_F) / ARMHOLE_WIDE_RAD;
+    const float over_m = up_m - ARMHOLE_UP_M;
+    const float high = over_m / (over_m > 0 ? ARMHOLE_ABOVE_M : ARMHOLE_BELOW_M);
+    return shape_smooth(1, 0.7f, hypotf(aside, high));
+}
+
+/* past the opening the right half lies under the left one */
+static float halves_lift(float turn_rad, float up_m) {
+    return robe_lift(turn_rad, up_m) +
+           (turn_rad < PI_F ? OVER_LEFT_M * shape_smooth(1.9f, 0.9f, turn_rad)
+                            : -0.002f * shape_smooth(TAU_F - 1.9f, TAU_F - 0.9f, turn_rad));
 }
 
 /* how far round her the edge of the left half is at this height; of the right one the negative */
