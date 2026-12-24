@@ -6,6 +6,9 @@
 #include <time.h>
 
 #include <SDL.h>
+#include <unistd.h>
+
+#include "sound.h"
 
 #define WINDOW_TITLE "ascii-samurai"
 #define WINDOW_MARGIN_PX 60
@@ -18,6 +21,7 @@
 #define S_PER_NS 1e-9
 #define PAD_AXIS_FULL 32767.0f
 #define DISPLAY_HZ_FALLBACK 60
+#define SOUND_BLOCK_FRAMES 512 /* 11 ms; the buffers of SDL and the sound server come on top */
 #define PRIME_OFFLOAD_VAR "__NV_PRIME_RENDER_OFFLOAD"
 #define PRIME_VENDOR_VAR "__GLX_VENDOR_LIBRARY_NAME"
 
@@ -29,6 +33,8 @@ static bool fullscreen;
 /* ponytail: one gamepad, the first plugged in; a second is ignored until it is plugged in
  * again after the first has gone. Player slots when there is a second player. */
 static SDL_GameController *pad;
+static SDL_AudioDeviceID sound_card; /* 0: none */
+static PlatformHear hear_next;
 
 /* SDL scancodes outside the three runs key_of_scancode handles; the rest are KEY_NONE */
 static const uint8_t KEY_OF_SCANCODE[SDL_NUM_SCANCODES] = {
@@ -79,6 +85,7 @@ static const uint8_t KEY_OF_PAD_BUTTON[SDL_CONTROLLER_BUTTON_MAX] = {
     [SDL_CONTROLLER_BUTTON_DPAD_RIGHT] = KEY_PAD_RIGHT,
 };
 
+static void fill_sound(void *listener, Uint8 *bytes, int byte_count);
 static SDL_Rect window_rect(PlatformConfig config);
 static Uint32 window_flags(WindowMode mode);
 static SDL_GLContext make_context(int major, int minor);
@@ -90,6 +97,14 @@ static Key key_of_scancode(SDL_Scancode code);
 static Key key_of_pad_button(Uint8 button);
 static bool open_window_and_context(PlatformConfig config);
 static bool prime_offload_requested(void);
+
+void platform_prefer_nvidia(const char *driver_file) {
+    if (getenv(PRIME_OFFLOAD_VAR) || getenv(PRIME_VENDOR_VAR) || access(driver_file, F_OK) != 0) {
+        return;
+    }
+    setenv(PRIME_OFFLOAD_VAR, "1", 1);
+    setenv(PRIME_VENDOR_VAR, "nvidia", 1);
+}
 
 /* with the NVIDIA PRIME offload variables set, a failed context falls back to the integrated GPU
  * once */
@@ -143,7 +158,8 @@ static bool open_window_and_context(PlatformConfig config) {
 }
 
 static bool prime_offload_requested(void) {
-    return getenv(PRIME_OFFLOAD_VAR) != NULL;
+    const char *offload = getenv(PRIME_OFFLOAD_VAR);
+    return offload && strcmp(offload, "0") != 0;
 }
 
 int32_t platform_display_hz(void) {
@@ -189,7 +205,37 @@ void platform_set_fullscreen(bool want) {
     }
 }
 
+bool platform_has_focus(void) {
+    return (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0;
+}
+
+void platform_open_sound(PlatformHear hear, void *listener) {
+    const SDL_AudioSpec wanted = { .freq = SOUND_HZ,
+                                   .format = AUDIO_F32SYS,
+                                   .channels = SOUND_CHANNELS,
+                                   .samples = SOUND_BLOCK_FRAMES,
+                                   .callback = fill_sound,
+                                   .userdata = listener };
+    hear_next = hear;
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO) == 0) {
+        sound_card = SDL_OpenAudioDevice(NULL, 0, &wanted, NULL, 0);
+    }
+    if (!sound_card) {
+        fprintf(stderr, "SDL sound: %s; the game goes on without\n", SDL_GetError());
+        return;
+    }
+    SDL_PauseAudioDevice(sound_card, 0);
+}
+
+static void fill_sound(void *listener, Uint8 *bytes, int byte_count) {
+    hear_next(listener, (float *)(void *)bytes, byte_count / (int)(SOUND_CHANNELS * sizeof(float)));
+}
+
 void platform_close(void) {
+    if (sound_card) {
+        SDL_CloseAudioDevice(sound_card);
+        sound_card = 0;
+    }
     if (pad) {
         SDL_GameControllerClose(pad);
         pad = NULL;

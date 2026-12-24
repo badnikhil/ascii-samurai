@@ -24,7 +24,7 @@ static const Rgbf LIT_NIGHT = { 0.75f, 0.92f, 1.00f }, SHADE_NIGHT = { 0.040f, 0
 static const Rgbf LIT_HIGH = { 1.75f, 1.75f, 1.45f }, SHADE_HIGH = { 0.120f, 0.170f, 0.230f };
 static const Rgbf LIT_HALF = { 2.15f, 1.50f, 0.68f }, SHADE_HALF = { 0.060f, 0.120f, 0.240f };
 static const Rgbf LIT_LOW = { 2.20f, 0.86f, 0.30f }, SHADE_LOW = { 0.070f, 0.060f, 0.210f };
-static const Rgbf LIT_GREY = { 0.95f, 1.02f, 1.08f }, LIT_DUSK = { 0.50f, 0.56f, 0.80f };
+static const Rgbf LIT_GREY = { 0.72f, 0.78f, 0.85f }, LIT_DUSK = { 0.50f, 0.56f, 0.80f };
 #define READABLE_LEAST 0.55f  /* of LIT_NIGHT, without a moon */
 #define LAMPS_OUT_SUN_Z 0.17f /* people light them when the sun is 10 degrees high */
 
