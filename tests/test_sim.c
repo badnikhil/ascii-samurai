@@ -425,6 +425,8 @@ TEST_F(SmallSims, sim_hash_sees_a_change_in_every_part) {
     grass_pluck(&sim->grass, (Vec2){ 0.5f, 0 });
     CHECK(hash_moved(sim, &hash));
     /*  9 precipitation */
+    sim->rain.landed++;
+    CHECK(hash_moved(sim, &hash));
     /* 10 water */
     sim->koi.count++;
     CHECK(hash_moved(sim, &hash));
@@ -526,6 +528,7 @@ TEST_F(SmallSims, each_seeded_system_hashes_apart_for_two_seeds) {
     grass_sow(&fixture->other_seed.grass, sim_land(other));
     CHECK(grass_hash(&other->grass) != grass_hash(&sim->grass));
     /*  9 precipitation */
+    CHECK(rain_hash(&other->rain) != rain_hash(&sim->rain));
     /* 10 water */
     CHECK(koi_hash(&other->koi) != koi_hash(&sim->koi));
     /* 11 ground */

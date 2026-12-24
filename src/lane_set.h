@@ -11,8 +11,8 @@
 #define LANE_HOUSE_SOUTH_M 2.9f
 #define LANE_HOUSE_NORTH_M 6.6f
 #define LANE_DECK_M 0.9f /* the veranda before the house is so deep */
-#define LANE_FLAGS 13
-#define LANE_POND_M { 0.75f, -2.2f, 3.4f, 1.95f } /* its middle and half its size */
+#define LANE_FLAGS 9
+#define LANE_POND_M { 0.75f, -2.2f, 3.4f, 1.95f } /* its middle, half its size */
 #define LANE_POND_DEEP_M 0.7f
 
 extern const Vec4 LANE_STONES[]; /* the flat ones: x, y, half their length and breadth */

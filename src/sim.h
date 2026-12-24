@@ -44,6 +44,7 @@
 #include "grass.h"
 #include "ground.h"
 /*  9 precipitation */
+#include "rain.h"
 /* 10 water */
 #include "koi.h"
 /* 11 ground */
@@ -119,6 +120,7 @@ typedef struct Sim {
     GroundGrid ground; /* the 0.25 m grid; ahead of the first system that keeps its fields on it */
     Grass grass;       /* bare until a scene sows it; a layer of the grid, for its trails */
     /*  9 precipitation */
+    Rain rain; /* the drops round her; a scene adds what keeps them off (rain_add_cover) */
     /* 10 water */
     Koi koi; /* none until a scene has a pond for them (koi_live_in) */
     /* 11 ground */
@@ -147,6 +149,7 @@ void sim_set_rain_pct(Sim *sim, int32_t rain_pct); /* as in SimConfig, from now 
 /* holds the weather, there at once with its light and wind: for the setup of a scene that needs a
  * certain sky. atmosphere_hold goes there slowly */
 void sim_hold_weather(Sim *sim, Regime regime);
+void sim_hold_rain(Sim *sim, float rate_mm_h); /* the same with so much rain; 0: a clear sky */
 
 uint32_t sim_hash(const Sim *sim); /* over all sim state; never depends on the view or the camera */
 uint32_t sim_seed(const Sim *sim);

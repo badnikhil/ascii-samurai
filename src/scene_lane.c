@@ -2,6 +2,8 @@
  * lanterns, a pine and a pond among short grass. The sim knows its colliders only. */
 #include <math.h>
 
+#include "lane_garden.h"
+#include "lane_house.h"
 #include "lane_set.h"
 #include "scene_list.h"
 
@@ -10,12 +12,18 @@
 #define NIGHT_S (22.5 * 3600)
 #define GRASS_CM 30
 #define FULL_COVER 235
+/* the water of lane_dress: its middle and half its size, for the ear alone */
+#define POND_AT_M { 0.75f, -2.2f }
+#define POND_HALF_M { 3.4f, 1.95f }
 #define WATER_UNDER_M 0.05f /* the edge, as WATER_M in common.glsl */
 #define BREEZE_MPS { 1.6f, 0.5f }
 
 static void setup(Sim *sim);
+static void fence_in(Sim *sim, Vec3 at);
 static void sow(Sim *sim);
+static void add_covers(Sim *sim, float ground_m);
 static float bare_at(Vec2 at_m);
+static bool paved_at(Vec2 at_m, FootingKind *out_kind);
 
 const SceneDef scene_lane = {
     .name = "lane",
@@ -26,6 +34,7 @@ const SceneDef scene_lane = {
     .on_key = scene_wind_key,
     .key_names = SCENE_WIND_KEY_NAMES,
     .dress = lane_dress,
+    .paved_at = paved_at,
 };
 
 static void setup(Sim *sim) {
@@ -40,9 +49,11 @@ static void setup(Sim *sim) {
         shape_post((Vec3){ at.x + LANE_PINE_M.x, at.y + LANE_PINE_M.y, ground }, 0.2f, 3.0f);
     const Shape lantern =
         shape_post((Vec3){ at.x + LANE_LANTERN_M.x, at.y + LANE_LANTERN_M.y, ground }, 0.3f, 1.5f);
+    fence_in(sim, (Vec3){ at.x, at.y, ground });
     colliders_add(&sim->colliders, &house, &SURFACE_HARD_SOIL);
     colliders_add(&sim->colliders, &pine, &SURFACE_HARD_SOIL);
     colliders_add(&sim->colliders, &lantern, &SURFACE_HARD_SOIL);
+    add_covers(sim, ground);
     sow(sim);
     const Vec4 pond = LANE_POND_M;
     koi_live_in(&sim->koi, (KoiPond){ { at.x + pond.x, at.y + pond.y },
@@ -51,6 +62,95 @@ static void setup(Sim *sim) {
                                       LANE_POND_DEEP_M });
     wind_set_mean(&sim->wind, (Vec2)BREEZE_MPS);
     sim_set_calendar(sim, NIGHT_DAY, NIGHT_S);
+}
+
+/* What keeps the rain off, as lane_house.c and lane_pine.c build it: the roof with its eaves, the
+ * veranda, the nine clouds of the pine. */
+static void add_covers(Sim *sim, float ground_m) {
+    const float eave_m = 2.95f, ridge_m = 4.75f, eave_out_m = 0.70f, gable_out_m = 0.40f;
+    const Vec2 at = LANE_AT_M;
+    const float middle_x = 0.5f * (LANE_HOUSE_WEST_M + LANE_HOUSE_EAST_M);
+    const float ridge_y = 0.5f * (LANE_HOUSE_SOUTH_M + LANE_HOUSE_NORTH_M);
+    const Vec2 slope = { 0.5f * (LANE_HOUSE_EAST_M - LANE_HOUSE_WEST_M) + gable_out_m,
+                         0.5f * (ridge_y - LANE_HOUSE_SOUTH_M + eave_out_m) };
+    static const Vec4 CLOUDS[] = {
+        /* x, y and the height of its top, half its breadth */
+        { 0.50f, 0.15f, 3.90f, 0.75f },   { -1.25f, -0.10f, 2.70f, 0.85f },
+        { -1.15f, -0.95f, 1.95f, 0.65f }, { -0.35f, 0.40f, 3.40f, 0.70f },
+        { 0.55f, -0.65f, 2.60f, 0.70f },  { 1.15f, -0.15f, 3.20f, 0.75f },
+        { -1.55f, 0.65f, 2.15f, 0.65f },  { 0.75f, 0.85f, 2.75f, 0.75f },
+        { 1.35f, 0.25f, 2.15f, 0.60f }
+    };
+    for (int32_t side = -1; side <= 1; side += 2) {
+        const RainCover roof = { { at.x + middle_x, at.y + ridge_y + (float)side * slope.y },
+                                 slope,
+                                 ground_m + 0.5f * (eave_m + ridge_m),
+                                 0.35f,
+                                 { 0, (float)-side * 0.5f * (ridge_m - eave_m) / slope.y },
+                                 false,
+                                 RAIN_ON_ROOF,
+                                 0 };
+        (void)rain_add_cover(&sim->rain, &roof);
+    }
+    const RainCover veranda = { { at.x + middle_x, at.y + LANE_HOUSE_SOUTH_M - LANE_DECK_M / 2 },
+                                { slope.x - gable_out_m, LANE_DECK_M / 2 },
+                                ground_m + 0.45f,
+                                0.1f,
+                                { 0, 0 },
+                                false,
+                                RAIN_ON_SOLID,
+                                0 };
+    (void)rain_add_cover(&sim->rain, &veranda);
+    for (size_t i = 0; i < sizeof CLOUDS / sizeof CLOUDS[0]; i++) {
+        const Vec4 cloud = CLOUDS[i];
+        const RainCover crown = { .at = { at.x + LANE_PINE_M.x + cloud.x,
+                                          at.y + LANE_PINE_M.y + cloud.y },
+                                  .half_m = { cloud.w, 0.8f * cloud.w },
+                                  .top_m = ground_m + cloud.z,
+                                  .thick_m = 0.4f,
+                                  .is_round = true,
+                                  .surface = RAIN_ON_LEAVES };
+        (void)rain_add_cover(&sim->rain, &crown);
+    }
+}
+
+/* the solid things of the garden; at: its middle on the ground */
+static void fence_in(Sim *sim, Vec3 at) {
+    const float thick = 0.06f;
+    for (int32_t i = 0; i < LANE_FENCES; i++) {
+        const Vec4 line = LANE_FENCE_LINES[i];
+        const Vec3 middle = { at.x + 0.5f * (line.x + line.z), at.y + 0.5f * (line.y + line.w),
+                              at.z };
+        const Vec2 half_m = { 0.5f * fabsf(line.z - line.x) + thick,
+                              0.5f * fabsf(line.w - line.y) + thick };
+        const Shape fence = shape_wall(middle, half_m, LANE_FENCE_M);
+        colliders_add(&sim->colliders, &fence, &SURFACE_HARD_SOIL);
+    }
+    const Vec4 gate = LANE_GATE_POSTS;
+    const Vec4 round[] = { { gate.x, gate.y, 0.12f, 2.0f }, { gate.z, gate.w, 0.12f, 2.0f } };
+    for (int32_t i = 0; i < 2; i++) {
+        const Shape post = shape_post((Vec3){ at.x + round[i].x, at.y + round[i].y, at.z },
+                                      round[i].z, round[i].w);
+        colliders_add(&sim->colliders, &post, &SURFACE_HARD_SOIL);
+    }
+    for (int32_t i = 0; i < LANE_ROCKS + LANE_SHRUBS; i++) {
+        const Vec4 lump = i < LANE_ROCKS ? LANE_ROCKS_M[i] : LANE_SHRUBS_M[i - LANE_ROCKS];
+        const Shape post =
+            shape_post((Vec3){ at.x + lump.x, at.y + lump.y, at.z }, 0.85f * lump.z, lump.w);
+        colliders_add(&sim->colliders, &post, &SURFACE_HARD_SOIL);
+    }
+    ShoreStone stones[LANE_SHORE_MAX];
+    const int32_t count = lane_shore(stones);
+    for (int32_t i = 0; i < count; i++) { /* so low that she steps onto them */
+        const Vec3 size = stones[i].size;
+        const Shape post = shape_post(vec3_add(at, stones[i].foot), sqrtf(size.x * size.y), size.z);
+        colliders_add(&sim->colliders, &post, &SURFACE_HARD_SOIL);
+    }
+    const Vec4 slab = LANE_STEP_M;
+    const Shape step =
+        shape_wall((Vec3){ at.x + 0.5f * (slab.x + slab.z), at.y + 0.5f * (slab.y + slab.w), at.z },
+                   (Vec2){ 0.5f * (slab.z - slab.x), 0.5f * (slab.w - slab.y) }, LANE_STEP_UP_M);
+    colliders_add(&sim->colliders, &step, &SURFACE_HARD_SOIL);
 }
 
 static void sow(Sim *sim) {
@@ -82,7 +182,24 @@ static float bare_at(Vec2 at_m) {
     float bare = 0.25f - vec2_len((Vec2){ at_m.x - x, at_m.y - y });
     for (int32_t i = 0; i < LANE_FLAGS; i++) {
         const Vec2 away = { at_m.x - LANE_STONES[i].x, at_m.y - LANE_STONES[i].y };
-        bare = fmaxf(bare, 0.72f - vec2_len(away));
+        bare = fmaxf(bare, 0.86f - vec2_len(away));
     }
     return bare;
+}
+
+static bool paved_at(Vec2 at_m, FootingKind *out_kind) {
+    const Vec2 at = vec2_sub(at_m, (Vec2)LANE_AT_M);
+    const Vec2 pond = POND_AT_M, half = POND_HALF_M;
+    if (vec2_len((Vec2){ (at.x - pond.x) / half.x, (at.y - pond.y) / half.y }) < 1) {
+        *out_kind = FOOTING_WATER;
+        return true;
+    }
+    for (int32_t i = 0; i < LANE_FLAGS; i++) {
+        const Vec4 stone = LANE_STONES[i];
+        if (vec2_len((Vec2){ (at.x - stone.x) / stone.z, (at.y - stone.y) / stone.w }) < 1) {
+            *out_kind = FOOTING_STONE;
+            return true;
+        }
+    }
+    return false;
 }

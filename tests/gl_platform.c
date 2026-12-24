@@ -4,6 +4,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <SDL.h>
@@ -13,6 +14,8 @@
 #include "timestep.h"
 
 #define EPS 1e-5f
+#define OFFLOAD "__NV_PRIME_RENDER_OFFLOAD"
+#define VENDOR "__GLX_VENDOR_LIBRARY_NAME"
 #define PAD_NAME_PREFIX "pad_"
 #define AXIS_FULL 32767 /* SDL's axis range is -32768..32767 */
 #define AXIS_FULL_NEGATIVE (-32768)
@@ -61,8 +64,36 @@ static Input poll_with_axis(InputState *state, SDL_Joystick *stick, SDL_GameCont
                             Sint16 value);
 static Input poll_and_step(InputState *state);
 static bool holds_nothing(const Input *in);
+static char *copy_of_env(const char *name);
+static void set_env(const char *name, const char *value);
+static bool env_is(const char *name, const char *value);
 
 FIXTURE(SdlInput, sdl_input_setup, sdl_input_teardown)
+
+/* a file that is there stands for the driver */
+TEST(nvidia_card_is_taken_unless_it_is_missing_or_the_player_chose) {
+    static const struct {
+        const char *driver, *offload, *vendor; /* before */
+        const char *offload_after, *vendor_after;
+    } CASES[] = {
+        { "/", NULL, NULL, "1", "nvidia" },
+        { "/no/such/driver", NULL, NULL, NULL, NULL },
+        { "/", "0", NULL, "0", NULL },
+        { "/", NULL, "mesa", NULL, "mesa" },
+    };
+    char *const was[] = { copy_of_env(OFFLOAD), copy_of_env(VENDOR) };
+    for (int32_t i = 0; i < 4; i++) {
+        set_env(OFFLOAD, CASES[i].offload);
+        set_env(VENDOR, CASES[i].vendor);
+        platform_prefer_nvidia(CASES[i].driver);
+        CHECK(env_is(OFFLOAD, CASES[i].offload_after));
+        CHECK(env_is(VENDOR, CASES[i].vendor_after));
+    }
+    set_env(OFFLOAD, was[0]);
+    set_env(VENDOR, was[1]);
+    free(was[0]);
+    free(was[1]);
+}
 
 TEST_F(SdlInput, every_key_name_is_that_key_in_sdl) {
     (void)fixture; /* each key needs a state of its own; the fixture runs SDL */
@@ -315,4 +346,23 @@ static bool holds_nothing(const Input *in) {
     static const bool NOTHING[ACT_COUNT];
     return !memcmp(in->held, NOTHING, sizeof NOTHING) &&
            !memcmp(in->pressed, NOTHING, sizeof NOTHING);
+}
+
+/* NULL when it is not set */
+static char *copy_of_env(const char *name) {
+    const char *value = getenv(name);
+    return value ? strdup(value) : NULL;
+}
+
+static void set_env(const char *name, const char *value) {
+    if (value) {
+        setenv(name, value, 1);
+    } else {
+        unsetenv(name);
+    }
+}
+
+static bool env_is(const char *name, const char *value) {
+    const char *is = getenv(name);
+    return is && value ? strcmp(is, value) == 0 : is == value;
 }
