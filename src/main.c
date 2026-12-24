@@ -127,6 +127,9 @@ int main(int argc, char **argv) {
         free(app);
         return 2;
     }
+    if (!app->args.headless) { /* stills and tests keep the card they were given */
+        platform_prefer_nvidia(PLATFORM_NVIDIA_DRIVER);
+    }
     int rc = 1;
     if (app->args.almanac_day) {
         almanac_print(stdout, app->args.almanac_day, SITE_LATITUDE_RAD);
