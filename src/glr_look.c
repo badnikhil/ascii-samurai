@@ -7,6 +7,7 @@
 
 #include "glr_clippings.h"
 #include "glr_gl.h"
+#include "glr_glow.h"
 #include "glr_life.h"
 #include "glr_rain.h"
 #include "hero_mesh.h"
@@ -17,8 +18,6 @@
 #define SHADOW_NEAR_M 5.5f /* half the breadth of the sharp shadow map */
 #define SHADOW_FAR_M 80.0f
 #define SHADOW_DEEP_M 160.0f /* half its depth */
-#define GLOW_SCALE 4         /* the glow is that much coarser than the picture */
-#define GLOW_MIPS 6
 #define LETTER_W 24
 #define LETTER_H 48
 #define VERTICES_PER_LETTER 6
@@ -126,7 +125,7 @@ static struct {
     const LookWork *work;
     GLuint program[PROGRAM_COUNT];
     GLuint texture[UNIT_COUNT];
-    GLuint shadow_fbo[2], samples_fbo, samples_colour, samples_depth, picture_fbo, glow_fbo;
+    GLuint shadow_fbo[2], samples_fbo, samples_colour, samples_depth, picture_fbo;
     GLuint her_fbo, her_depth;
     GLuint frame_buffer, empty_vao, grass_vao, tiles, corners;
     MeshBuffers hero, things, set;
@@ -218,7 +217,7 @@ void glr_look_shutdown(void) {
     }
     glDeleteTextures(UNIT_COUNT, L.texture);
     const GLuint fbos[] = { L.shadow_fbo[0], L.shadow_fbo[1], L.samples_fbo,
-                            L.picture_fbo,   L.glow_fbo,      L.her_fbo };
+                            L.picture_fbo,   L.her_fbo };
     glDeleteFramebuffers(sizeof fbos / sizeof fbos[0], fbos);
     const GLuint renderbuffers[] = { L.samples_colour, L.samples_depth, L.her_depth };
     glDeleteRenderbuffers(3, renderbuffers);
@@ -234,6 +233,7 @@ void glr_look_shutdown(void) {
     glr_clippings_shutdown();
     glr_rain_shutdown();
     glr_life_shutdown();
+    glr_glow_shutdown();
     free(L.hero.sent);
     free(L.things.sent);
     free(L.set.sent);
@@ -369,12 +369,6 @@ static void textures_init(void) {
     }
     flat_texture(UNIT_PICTURE, GL_LINEAR);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R11F_G11F_B10F, L.width, L.height, 0, GL_RGB, GL_FLOAT, NULL);
-    flat_texture(UNIT_GLOW, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, GLOW_MIPS);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R11F_G11F_B10F, L.width / GLOW_SCALE, L.height / GLOW_SCALE,
-                 0, GL_RGB, GL_FLOAT, NULL);
-    glGenerateMipmap(GL_TEXTURE_2D);
     flat_texture(UNIT_FLY_LIGHT, GL_LINEAR);
     glr_life_light_init();
     for (int32_t unit = UNIT_HER_LIGHT; unit <= UNIT_HER_FORM; unit++) {
@@ -428,11 +422,7 @@ static bool targets_init(void) {
     if (!fbo_is_whole("picture")) {
         return false;
     }
-    glGenFramebuffers(1, &L.glow_fbo);
-    glBindFramebuffer(GL_FRAMEBUFFER, L.glow_fbo);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
-                           L.texture[UNIT_GLOW], 0);
-    if (!fbo_is_whole("glow")) {
+    if (!glr_glow_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height)) {
         return false;
     }
     glGenFramebuffers(1, &L.her_fbo);
@@ -866,12 +856,8 @@ static void develop(const GlrLayer *text, GlrTarget target) {
     glBlitFramebuffer(0, 0, L.width, L.height, 0, 0, L.width, L.height, GL_COLOR_BUFFER_BIT,
                       GL_NEAREST);
     glBindVertexArray(L.empty_vao);
-    glBindFramebuffer(GL_FRAMEBUFFER, L.glow_fbo);
-    glViewport(0, 0, L.width / GLOW_SCALE, L.height / GLOW_SCALE);
     use(PROGRAM_GLOW, PASS_PICTURE);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
-    glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_GLOW);
-    glGenerateMipmap(GL_TEXTURE_2D);
+    glr_glow_draw(L.program[PROGRAM_GLOW]);
     glBindFramebuffer(GL_FRAMEBUFFER, target.framebuffer);
     glViewport((GLint)target.x, (GLint)target.y, (GLsizei)target.w, (GLsizei)target.h);
     use(PROGRAM_DEVELOP, PASS_PICTURE);

@@ -22,8 +22,10 @@ out vec4 outColour;
 void main() {
     vec3 seen = texture(uPicture, vUv).rgb;
     if (has(GLOW)) {
-        vec3 glow = textureLod(uGlow, vUv, 1.5).rgb * 0.22 + textureLod(uGlow, vUv, 3.0).rgb * 0.22
-                  + textureLod(uGlow, vUv, 4.5).rgb * 0.18;
+        vec2 half_texel = 0.5 / vec2(textureSize(uGlow, 0));
+        vec3 glow = vec3(0.0);
+        for (int tap = 0; tap < 4; tap++)
+            glow += textureLod(uGlow, vUv + (vec2(tap & 1, tap >> 1) * 2.0 - 1.0) * half_texel, 0.0).rgb * 0.18 / 4.0;
         for (int i = 0; i < 2; i++) {
             float off = distance(vUv * screen.xy, vEyes[i].xy) / vEyes[i].z;
             glow += EYE_LIGHT * vEyes[i].w * (0.13 * exp(-off * off) + 0.035 * exp(-0.12 * off * off));
