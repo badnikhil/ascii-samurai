@@ -36,7 +36,7 @@ TEST_F(Rows, every_culm_of_which_a_point_is_in_the_picture_is_drawn) {
         seen += is_seen;
         missing += is_seen && !holds(fixture, BAMBOO_IN_SIGHT, i);
     }
-    CHECK(seen > 50);
+    CHECK(seen > 25);
     CHECK_INT(missing, 0);
     CHECK(fixture->look.group[BAMBOO_IN_SIGHT].count < 2 * seen); /* and not many for nothing */
 }

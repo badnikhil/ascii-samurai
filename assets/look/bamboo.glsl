@@ -5,6 +5,7 @@ uniform int uPart, uPass; // uPass: 0 the picture, 1 + n shadow map n
 uniform vec2 uLeaves;     // how many on a culm, how much larger each is
 const int STEMS = 0, LEAVES = 1, LITTER = 2, SHAFTS = 3;
 const float TIP_M = 0.005; // as BAMBOO_TIP_RADIUS_M
+const float LEAF_WIDE = 0.23; // of its length
 
 // Joints: 15 cm long at the ground, 40 higher up. The number of joints below a height, and the length there.
 float joints_below(float up) { return (up + 1.5 * log((0.40 - 0.25 * exp(-up / 1.5)) / 0.15)) / 0.40; }
@@ -46,7 +47,7 @@ vec3 culm_way(float s) {
     return vec3(lean > 1e-4 ? lean_ / lean * sin(tilt) : vec2(0.0), cos(tilt));
 }
 // The lens stands in the grove too: what is right before it is not in the picture.
-float before_lens(vec3 pos) { return smoothstep(0.16, 0.30, length(pos - eye.xyz) / length(her.xyz - eye.xyz)); }
+float before_lens(vec3 pos) { return smoothstep(0.18, 0.42, length(pos - eye.xyz) / length(her.xyz - eye.xyz)); }
 vec4 to_picture(vec3 pos) { return (uPass == 0 ? to_screen : to_shadow[uPass - 1]) * vec4(pos, 1.0); }
 vec3 to_viewer(vec3 pos) { return uPass == 0 ? normalize(eye.xyz - pos) : to_light.xyz; }
 
@@ -98,15 +99,15 @@ void leaf() {
     vec3 hang = normalize(out_ * (0.55 + 0.3 * cos(spread)) + aside_ * sin(spread + shiver) + lag * 1.5
                           + vec3(0.0, 0.0, -0.80 * cos(spread) + 0.5 * shiver));
     vec3 look = to_viewer(at);
-    float size = 0.105 * (0.75 + 0.5 * unit(hash_u(two ^ 5u))) * uLeaves.y * grown;
+    float size = 0.066 * (0.75 + 0.5 * unit(hash_u(two ^ 5u))) * uLeaves.y * grown;
     if (uPass == 0) size *= before_lens(at);
     vec3 flat_ = hang - look * dot(hang, look);
     float seen = length(flat_);
     vec3 down = flat_ / max(seen, 1e-3), across = cross(down, look);
     float long_ = mix(0.45, 1.0, seen); // one that points at the eye is short
-    vec3 pos = at + hang * size + (across * corner.x * 0.36 - down * corner.y * long_) * size;
+    vec3 pos = at + hang * size + (across * corner.x * LEAF_WIDE - down * corner.y * long_) * size;
     vAt = corner * 0.5 + 0.5;
-    const float SIGNS[8] = float[](92.0, 8.0, 9.0, 76.0, 92.0, 12.0, 7.0, 1.0); // | ( ) l | , ' !
+    const float SIGNS[8] = float[](92.0, 15.0, 1.0, 76.0, 92.0, 73.0, 60.0, 26.0); // | / ! l | i \ :
     vGlyph = SIGNS[two & 7u];
     gl_Position = to_picture(pos);
     if (uPass != 0) return;
@@ -135,14 +136,14 @@ void on_ground() {
     uint one = hash_u(aSeed ^ uint(gl_VertexID / 6 + 1) * 0x9e3779b1u), two = hash_u(one), three = hash_u(two);
     float turn = 6.2831853 * unit(one), far = 1.05 * sqrt(unit(two));
     vec2 xy = aFoot.xy + vec2(cos(turn), sin(turn)) * far;
-    bool is_sheath = (three & 7u) == 0u;
-    float size = is_sheath ? 0.120 : 0.070, spin = 6.2831853 * unit(three);
+    bool is_sheath = (three & 15u) == 0u;
+    float size = is_sheath ? 0.090 : 0.060, spin = 6.2831853 * unit(three);
     vec3 normal = normal_at(xy, 0.5);
     vec3 grain = normalize(cross(normal, vec3(cos(spin), sin(spin), 0.0))), across = cross(grain, normal);
     vec3 pos = vec3(xy, height_at(xy) + 0.012);
     vec3 light = stage_of(pos, normal);
     const float SIGNS[8] = float[](13.0, 94.0, 12.0, 15.0, 9.0, 29.0, 7.0, 13.0); // - ~ , / ) = ' -
-    vGlyph = is_sheath ? ((three & 8u) == 0u ? 91.0 : 93.0) : SIGNS[three >> 4 & 7u]; // { }
+    vGlyph = is_sheath ? ((three & 16u) == 0u ? 91.0 : 93.0) : SIGNS[three >> 5 & 7u]; // { }
     vec3 straw = mix(vec3(0.30, 0.22, 0.11), vec3(0.42, 0.36, 0.22), unit(hash_u(three)));
     vColour = straw * (light * 0.85 + 0.05) * (0.25 + 0.75 * unit(hash_u(three ^ 5u)));
     vAt = corner * 0.5 + 0.5;
@@ -202,12 +203,13 @@ vec4 stem() {
     // three rows of signs in a joint: the lowest is the ring, a joint has one or two columns
     float cols = wide > 0.031 && !is_shoot ? 2.0 : 1.0, rows = 3.0;
     vec2 q = vec2((vAt.x * 0.5 + 0.5) * cols, in_joint * rows), cell = floor(q), in_cell = q - cell;
-    float ink_max = ink_at(29.0, vec2(in_cell.x, 1.0 - in_cell.y)); // =
     uint own = hash_u(vSeed ^ uint(joint * 8.0 + cell.y * 2.0 + cell.x + 1.0) * 0x9e3779b1u);
     const uint SIGNS = FOUR(92, 76, 1, 73); // | l ! i
-    float ink = ink_at(is_shoot ? ((own & 1u) == 0u ? 62.0 : 15.0) : (own & 4u) != 0u ? 92.0 : one_of(SIGNS, own), vec2(in_cell.x, 1.0 - in_cell.y));
-    bool is_ring = cell.y < 0.5;
-    if (is_ring && !is_shoot) ink = ink_max;
+    bool is_ring = cell.y < 0.5 && !is_shoot;
+    float glyph = is_ring ? 29.0 : is_shoot ? ((own & 1u) == 0u ? 62.0 : 15.0) : (own & 4u) != 0u ? 92.0 : one_of(SIGNS, own); // =, ^ /
+    // the size of a sign from what runs on across the edge of its cell, or a line of dots shows there
+    vec2 smooth_ = vec2(vAt.x * 0.5 * cols, -nodes * rows);
+    float ink = smoothstep(0.20, 0.62, textureGrad(uGlyphs, vec3(in_cell.x, 1.0 - in_cell.y, glyph), dFdx(smooth_), dFdy(smooth_)).r);
     // the light where the sign is, on a round stem
     float x = (cell.x + 0.5) / cols * 2.0 - 1.0;
     vec3 look = normalize(eye.xyz - vPos), normal = normalize(vSide * x * 0.9 + look * sqrt(max(1.0 - x * x * 0.81, 0.0)));
@@ -221,7 +223,9 @@ vec4 stem() {
 }
 
 void main() {
-    float ink = ink_at(max(vGlyph, 0.0), vAt);
+    // the sign of a leaf keeps its own proportions, and the leaf cuts it
+    vec2 at = uPart == LEAVES ? vec2(0.5 + (vAt.x - 0.5) * LEAF_WIDE / 0.30, vAt.y) : vAt;
+    float ink = ink_at(vGlyph, at);
     vec2 round_ = (vAt - 0.5) * 2.0;
     // the leaf itself: slim, broadest above its middle, pointed at both ends
     float broad = (1.0 - round_.y * round_.y) * (1.0 - 0.25 * round_.y), edge = broad - abs(round_.x);

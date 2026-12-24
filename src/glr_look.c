@@ -854,6 +854,9 @@ static void draw_under_bamboo(const LookScene *look) {
 
 /* From far off fewer and larger leaves: as many signs in the picture, and as much roof. */
 static BambooLeafage leafage_of(const LookScene *look, LookPass pass) {
+    if (pass == PASS_SHADOW_NEAR) { /* seen sharply: each its own shadow */
+        return (BambooLeafage){ 1, 1 };
+    }
     if (pass != PASS_PICTURE) {
         return (BambooLeafage){ BAMBOO_SHADOW_LEAVES, 1.7f };
     }
