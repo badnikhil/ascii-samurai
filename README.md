@@ -24,6 +24,8 @@ works with a warning). Run everything from the repo root.
     make run        # play, fullscreen 1920x1080 per settings.cfg, on the RTX 2050 (PRIME offload);
                     # if the NVIDIA context cannot be made it falls back to the Radeon with a warning
     make run-igpu   # the same on the Radeon iGPU
+    ./game          # in a window it takes the NVIDIA card by itself when its driver is there;
+                    # __NV_PRIME_RENDER_OFFLOAD=0 ./game asks for the integrated one
     ./game --windowed --hud full       # a window with the full debug HUD
     ./game --view side                 # start in the side view
     ./game --view world                # start in the 3D view
@@ -87,6 +89,7 @@ A game key that you bind to a debug action (`key_debug_pause=w`) does nothing in
 | [ ] | an hour back / forward | `debug_hour_back` `debug_hour_forward` |
 | - = | a day back / forward | `debug_day_back` `debug_day_forward` |
 | T | time scale of the calendar: 60 (default) -> 600 -> 1 -> 60 | `debug_time_scale` |
+| R | rain: light (1 mm an hour), steady (4), a downpour (20), none; each comes within 20 seconds | `debug_rain` |
 | F5 to F8 | go to the scene's places, as many as it has | `debug_place_1` to `debug_place_4` |
 | 1 to 4 | the scene's own keys, if it has any | `debug_scene_1` to `debug_scene_4` |
 
@@ -219,15 +222,33 @@ lays it flat for some hours, and a line walked again and again wears down to a p
 rest in the grass costs hardly any drawing time. `--scene meadow`, `--scene windtunnel` and `--scene pins` show one
 each; with `--debug` their keys 1 to 4 do something, and F1 hides the panel.
 
+## Sound
+
+You hear the wind at her ears, the grass that moves around her, and each of her steps. All of it is worked out from
+what the simulation does at that moment; there are no recordings.
+
+- **Wind**: louder and higher the harder it blows past her head, also when she runs through calm air. Left and right
+  are those of the screen.
+- **Grass**: as loud as its tips are fast, from gusts and from her own legs. Long grass sounds lower, dry winter
+  grass louder, wet grass quieter.
+- **Steps**: every foot that lands, as hard as she comes down on it, on soil, grass, sand, wet sand, stone, pebbles,
+  wood or water. Walking it is a heel and then a ball, running mostly the whole sole at once. Where a slope is too
+  steep to hold her, her feet scrape.
+
+`sound=0` in `settings.cfg` or the settings screen switches it off, `volume=0` to `100` sets how loud (70). It fades
+out in the pause and while another window has the keyboard. Without a sound card the game says so once and goes on.
+
+    ./game --headless --frames 1500 --wav build/x.wav    # all that is heard, as a file; nothing is played
+
 ## Pause menu
 
 Esc stops the world where it is and opens Resume / Settings / Quit. Up / Down or W / S moves, Enter or Space
 selects, Esc goes back one level (from the menu itself: resume).
 
-Settings lists the options with their values; Left / Right or A / D changes one. Zoom, fullscreen, view, nights and
-rain change at once, a new world seed "needs restart". Leaving the screen writes the values changed there into
-`settings.cfg` as it is at that moment. All other lines stay as they are, also ones you edited while the game was
-running, and `--windowed`, `--view`, `--night` and `--seed` stay one-run flags. If the file cannot be written, the
+Settings lists the options with their values; Left / Right or A / D changes one. Zoom, fullscreen, view, nights,
+rain, sound and volume change at once, a new world seed "needs restart". Leaving the screen writes the values changed
+there into `settings.cfg` as it is at that moment. All other lines stay as they are, also ones you edited while the
+game was running, and `--windowed`, `--view`, `--night` and `--seed` stay one-run flags. If the file cannot be written, the
 menu says "Not saved".
 
 ## Test, bench, stills
@@ -317,8 +338,20 @@ often, so that half of all new games in summer meet a storm within five hours of
 fair morning: its first twelve hours are never worse than fair. An hour before it rains out of an open sky the clouds
 close and the wind rises and turns to the south-east. Below 2 C the rain counts as sleet, below 0.5 C as snow. Many
 clear nights, most of them in October and November, end calm and at the dew point, where fog will lie. Clouds take the
-sun and the shadows first, then make the day grey, and hide the stars at night. Rain is a number so far: no drops are
-drawn, and clouds have no shapes.
+sun and the shadows first, then make the day grey, and hide the stars at night. Clouds have no
+shapes yet.
+
+`src/rain.c` lets the drops fall in a box of 20 by 20 by 9 metres that goes with her. The rain rate gives their sizes
+(Marshall and Palmer 1948), the size the speed (Atlas 1973: 2 mm fall at 6.5 m/s), the wind at their height the slant
+(by eye it levels off, so that rain never lies flat), and drifting curtains make it thicker here and thinner there. One drop is there for 520 real ones. Roofs and crowns
+keep them off what is below (`rain_add_cover`; so far the house and the pine of the lane, on the island only solid
+things), and the eaves drip. Drops over a millimetre burst where they land. `rain_rate_at` says how hard it rains on a
+spot, `landings` which drops came down last. The 3D view shows a sample of its own (`assets/look/rain.glsl`): far more
+and finer drops, made on the graphics card from the rate, the slant and the map of what they fall on. In frost (below
+0.5 C) no drops fall, not even with `--rain` or the key R; snow is not drawn, and rain leaves nothing wet.
+
+    ./game --scene lane --view world --start 200:19.2 --rain 4     # steady rain at dusk; 1 is light, 20 a downpour
+    ./game --scene meadow --view world --debug                     # R: more rain, and none after the hardest
 
     ./game --scene weather --debug                # the figures at the top; keys 1 to 4: worse weather, better,
     ./game --scene weather --debug --view side    # just before a rain, let it change by itself
