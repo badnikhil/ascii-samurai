@@ -68,6 +68,38 @@ TEST_F(Studio, light_comes_through_the_paper_by_night_only) {
     CHECK(glowing[0] * 10 < glowing[1]);
 }
 
+/* under the eaves and beside the walls it is dark: more of it than her own shadow alone */
+TEST_F(Studio, houses_throw_shadows) {
+    const House *house = &fixture->scene.sim.village.houses[0];
+    stand_at(fixture, house, -house->walls.half_m.y - BEFORE_M, NOON_H);
+    const int32_t faces = fixture->look.village.face_count;
+    int64_t darker[2];
+    for (int32_t i = 0; i < 2; i++) {
+        Light with, without;
+        fixture->look.village.face_count = i ? faces : 0;
+        fixture->look.tricks_off = 0;
+        REQUIRE(take(fixture, &with));
+        fixture->look.tricks_off = LOOK_SHADOW;
+        REQUIRE(take(fixture, &without));
+        darker[i] = without.sum - with.sum;
+    }
+    fixture->look.tricks_off = 0;
+    CHECK(darker[1] > 3 * darker[0]);
+}
+
+/* the solid posts are for the flat views */
+TEST_F(Studio, plain_posts_are_not_drawn_over_the_houses) {
+    Village *village = &fixture->scene.sim.village;
+    const House *house = &village->houses[0];
+    const ColliderId end = village->end_collider;
+    stand_at(fixture, house, -house->walls.half_m.y - BEFORE_M, NOON_H);
+    const int32_t vertices = fixture->look.things.vertex_count;
+    village->end_collider = village->first_collider;
+    stand_at(fixture, house, -house->walls.half_m.y - BEFORE_M, NOON_H);
+    village->end_collider = end;
+    CHECK(fixture->look.things.vertex_count > vertices + 1000);
+}
+
 TEST_F(Studio, smoke_is_over_the_roofs_by_day) {
     const Village *village = &fixture->scene.sim.village;
     int32_t with_fire = 0;

@@ -15,7 +15,6 @@
 #define DECK_THICK_M 0.09f
 #define FLAT_STONE_UP_M 0.07f
 #define FLAT_STONE_LAYERS 4
-#define STEP_UP_M 0.21f
 #define CROSS_EVERY_M 1.05f
 #define TILE_RIDGE_M 0.13f
 #define LIT_SHARE 0.85f /* of the windows, in the evening */
@@ -33,12 +32,12 @@ static void add_wall(Site3 *site, const House *house, HouseWall wall);
 static void add_post(Site3 *site, const WallLine *line, float along_m, float top_m);
 static void add_rail(Site3 *site, const WallLine *line, Vec2 span, Vec2 up);
 static void add_bay(Site3 *site, const WallLine *line, int32_t bay, const House *house);
-static void add_paper(Site3 *site, const WallLine *line, Vec2 span);
+static bool add_paper(Site3 *site, const WallLine *line, Vec2 span);
 static void add_veranda(Site3 *site, const House *house);
-static void add_steps(Site3 *site, const House *house);
+static void add_steps(Site3 *site, const HouseParts *parts);
 static void add_flat_stone(Site3 *site, float x, float y);
-static void add_stores(Site3 *site, const House *house);
-static void add_barrel(Site3 *site, float x, float y);
+static void add_stores(Site3 *site, const House *house, const HouseParts *parts);
+static void add_barrel(Site3 *site, Vec2 at, Vec2 half_and_tall_m);
 static void add_roof(Site3 *site, const House *house);
 static void add_slope(Site3 *site, const House *house, bool is_front);
 static void add_end(Site3 *site, const House *house, float side);
@@ -54,8 +53,9 @@ void house_add_faces(VillageLook *look, const House *house, const Terrain *terra
     if (house->veranda_m > 0) {
         add_veranda(&site, house);
     }
-    add_steps(&site, house);
-    add_stores(&site, house);
+    const HouseParts parts = house_parts(house, terrain);
+    add_steps(&site, &parts);
+    add_stores(&site, house, &parts);
 }
 
 static WallLine wall_line(const House *house, HouseWall wall) {
@@ -150,9 +150,10 @@ static void add_bay(Site3 *site, const WallLine *line, int32_t bay, const House 
         add_wall_face(site, line, (Vec2){ span.x, middle }, (Vec2){ 0, DOOR_UP_M }, FACE_DOOR);
         add_wall_face(site, line, (Vec2){ middle, span.y }, (Vec2){ 0, DOOR_UP_M }, FACE_DOOR);
     } else {
-        add_paper(site, line, (Vec2){ span.x, middle });
-        add_paper(site, line, (Vec2){ middle, span.y });
-        if (site->look->lamp_count < VILLAGE_LAMPS_MAX && (bay & 1) == 0) {
+        const bool left_glows = add_paper(site, line, (Vec2){ span.x, middle });
+        const bool right_glows = add_paper(site, line, (Vec2){ middle, span.y });
+        if ((left_glows || right_glows) && site->look->lamp_count < VILLAGE_LAMPS_MAX &&
+            (bay & 1) == 0) {
             const Vec3 at = on_wall(line, middle, 0.75f, 1.0f);
             const Vec2 xy = plot_to_world(&site->plot, (Vec2){ at.x, at.y });
             site->look->lamps[site->look->lamp_count++] =
@@ -164,8 +165,9 @@ static void add_bay(Site3 *site, const WallLine *line, int32_t bay, const House 
             on_wall(line, middle + 0.03f, 0.03f, DOOR_UP_M), FACE_WOOD);
 }
 
-/* one sliding door: a frame, a low board, and paper on a lattice */
-static void add_paper(Site3 *site, const WallLine *line, Vec2 span) {
+/* one sliding door: a frame, a low board, and paper on a lattice; says whether light is behind it
+ */
+static bool add_paper(Site3 *site, const WallLine *line, Vec2 span) {
     const float glow = any_of(site) < LIT_SHARE ? 0.75f + 0.25f * any_of(site) : 0;
     add_wall_face(site, line, span, (Vec2){ 0, 0.34f }, FACE_BOARDS);
     add_face_lit(site,
@@ -173,6 +175,7 @@ static void add_paper(Site3 *site, const WallLine *line, Vec2 span) {
                             on_wall(line, span.y, 0, DOOR_UP_M), on_wall(line, span.x, 0, 0.34f),
                             on_wall(line, span.y, 0, 0.34f) },
                  FACE_PAPER, glow);
+    return glow > 0;
 }
 
 static void add_veranda(Site3 *site, const House *house) {
@@ -193,22 +196,18 @@ static void add_veranda(Site3 *site, const House *house) {
 }
 
 /* flat stones before the door, up from the ground */
-static void add_steps(Site3 *site, const House *house) {
-    const float bay_m = 2 * house->walls.half_m.x / (float)house->bays_x;
-    const float x = -house->walls.half_m.x + bay_m * ((float)house->door + 0.5f);
-    const float front = -house->walls.half_m.y - house->veranda_m;
-    const float ground = ground_at(site, x, front - 0.4f);
-    const int32_t steps = (int32_t)ceilf(-ground / STEP_UP_M) - 1;
-    for (int32_t i = 0; i < steps; i++) {
-        const float top = -STEP_UP_M * (float)(i + 1), y = front - 0.36f * (float)(i + 1);
-        add_box(site, (Vec3){ x - 0.62f, y, ground - 0.3f }, (Vec3){ x + 0.62f, y + 0.40f, top },
-                FACE_STONE);
+static void add_steps(Site3 *site, const HouseParts *parts) {
+    const Vec2 from = parts->steps_from_m;
+    const float ground = ground_at(site, from.x, from.y - 0.4f);
+    for (int32_t i = 0; i < parts->step_count; i++) {
+        const float top = -HOUSE_STEP_UP_M * (float)(i + 1);
+        const float y = from.y - HOUSE_STEP_DEEP_M * (float)(i + 1);
+        add_box(site, (Vec3){ from.x - HOUSE_STEP_HALF_M, y, ground - 0.3f },
+                (Vec3){ from.x + HOUSE_STEP_HALF_M, y + 0.40f, top }, FACE_STONE);
     }
     for (int32_t i = 0; i < 3; i++) { /* and a few to walk on */
-        const float at_x = x + 0.35f * (any_of(site) - 0.5f);
-        const float at_y =
-            front - 0.36f * (float)(steps > 0 ? steps : 0) - 0.60f - 0.82f * (float)i;
-        add_flat_stone(site, at_x, at_y);
+        const float out = HOUSE_STEP_DEEP_M * (float)parts->step_count + 0.60f + 0.82f * (float)i;
+        add_flat_stone(site, from.x + 0.35f * (any_of(site) - 0.5f), from.y - out);
     }
 }
 
@@ -218,43 +217,36 @@ static void add_flat_stone(Site3 *site, float x, float y) {
     const float up = ground_at(site, x, y);
     for (int32_t i = 1; i <= FLAT_STONE_LAYERS; i++) {
         const float z = up + FLAT_STONE_UP_M * (float)i / FLAT_STONE_LAYERS;
-        add_face_lit(site,
-                     (Vec3[4]){ { x - wide, y + deep, z },
-                                { x + wide, y + deep, z },
-                                { x - wide, y - deep, z },
-                                { x + wide, y - deep, z } },
-                     FACE_STEP, i == FLAT_STONE_LAYERS ? 1 : 0);
-        site->look->faces[site->look->face_count - 1].seed = site->seed; /* one stone, one shape */
+        VillageFace *face = add_face_lit(site,
+                                         (Vec3[4]){ { x - wide, y + deep, z },
+                                                    { x + wide, y + deep, z },
+                                                    { x - wide, y - deep, z },
+                                                    { x + wide, y - deep, z } },
+                                         FACE_STEP, i == FLAT_STONE_LAYERS ? 1 : 0);
+        if (face) {
+            face->seed = site->seed; /* one stone, one shape */
+        }
     }
 }
 
 /* firewood under the eaves of one end, barrels beside the door */
-static void add_stores(Site3 *site, const House *house) {
-    if (house->kind == HOUSE_STORE) {
-        return;
+static void add_stores(Site3 *site, const House *house, const HouseParts *parts) {
+    if (parts->has_wood) {
+        const Vec2 low = parts->wood_low, high = parts->wood_high;
+        const float ground = ground_at(site, low.x, 0.5f * (low.y + high.y));
+        add_box(site, (Vec3){ low.x, low.y, ground - 0.3f },
+                (Vec3){ high.x, high.y, parts->wood_top_m - house->floor_m }, FACE_LOGS);
     }
-    const Vec2 half = house->walls.half_m;
-    const float side = any_of(site) < 0.75f ? -1 : 1; /* mostly the west, which the camera sees */
-    const float x = side * (half.x + 0.10f), out = x + side * 0.42f;
-    const float from = -half.y + 0.4f, to = from + (0.35f + 0.4f * any_of(site)) * 2 * half.y;
-    const float ground = ground_at(site, out, 0.5f * (from + to));
-    const Vec3 low = { out, from, ground - 0.3f },
-               high = { x, to, ground + 1.15f + 0.3f * any_of(site) };
-    add_box(site, low, high, FACE_LOGS);
-    const float bay_m = 2 * half.x / (float)house->bays_x;
-    const float door_x = -half.x + bay_m * ((float)house->door + 0.5f);
-    const int32_t barrels = 1 + (int32_t)(2.5f * any_of(site));
-    for (int32_t i = 0; i < barrels; i++) {
-        const float to_corner = house->door ? 1 : -1;
-        add_barrel(site, door_x + to_corner * (1.25f + 0.62f * (float)i),
-                   -half.y - house->veranda_m - 0.42f);
+    for (int32_t i = 0; i < parts->barrel_count; i++) {
+        add_barrel(site, parts->barrels[i],
+                   (Vec2){ parts->barrel_half_m[i], parts->barrel_tall_m[i] });
     }
 }
 
 /* staves and three hoops */
-static void add_barrel(Site3 *site, float x, float y) {
-    const float ground = ground_at(site, x, y), wide = 0.24f + 0.05f * any_of(site);
-    const float tall = 0.55f + 0.2f * any_of(site);
+static void add_barrel(Site3 *site, Vec2 at, Vec2 half_and_tall_m) {
+    const float x = at.x, y = at.y, ground = ground_at(site, x, y);
+    const float wide = half_and_tall_m.x, tall = half_and_tall_m.y;
     add_pole(site, (Vec3){ x, y, ground - 0.2f }, (Vec3){ x, y, ground + tall },
              (Vec2){ wide * 0.86f, wide }, FACE_BOARDS);
     for (int32_t i = 0; i < 2; i++) {

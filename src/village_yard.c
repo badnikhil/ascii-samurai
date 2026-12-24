@@ -24,7 +24,7 @@ static void add_fence(Site3 *site, float long_m);
 static void add_rack(Site3 *site);
 static void add_fish(Site3 *site, float x, Vec2 at);
 static void add_well(Site3 *site);
-static void add_bucket(Site3 *site, float x, float y);
+static void add_bucket(Site3 *site, Vec2 at);
 static void add_bench(Site3 *site);
 static void add_cart(Site3 *site);
 static void add_wheel(Site3 *site, float x, float y);
@@ -50,6 +50,9 @@ void yard_add_faces(VillageLook *look, const Village *village, const Terrain *te
         site.plot = village->well;
         site.base_m = ground_at(&(Site3){ .terrain = terrain, .plot = site.plot }, 0, 0);
         add_well(&site);
+        for (int32_t i = 0; i < VILLAGE_BUCKETS; i++) {
+            add_bucket(&site, plot_to_local(&site.plot, village_bucket_m(village, i)));
+        }
         site.base_m = 0;
     }
     if (village->has_bench) {
@@ -238,13 +241,12 @@ static void add_well(Site3 *site) {
     add_beam(site, (Vec3){ 0.05f, 0, 2.0f }, (Vec3){ 0.05f, 0, 1.12f }, 0.014f, FACE_CANE);
     add_pole(site, (Vec3){ 0.05f, 0, 0.84f }, (Vec3){ 0.05f, 0, 1.12f }, (Vec2){ 0.12f, 0.15f },
              FACE_WOOD);
-    add_bucket(site, -half - 0.45f, -half - 0.15f);
-    add_bucket(site, -half - 0.10f, -half - 0.50f);
 }
 
 /* staves, a hoop, water in it, and a handle over it */
-static void add_bucket(Site3 *site, float x, float y) {
-    const float ground = ground_at(site, x, y), wide = 0.17f, top = ground + 0.30f;
+static void add_bucket(Site3 *site, Vec2 at) {
+    const float x = at.x, y = at.y, ground = ground_at(site, x, y), wide = VILLAGE_BUCKET_HALF_M;
+    const float top = ground + VILLAGE_BUCKET_TALL_M;
     add_pole(site, (Vec3){ x, y, ground - 0.05f }, (Vec3){ x, y, top },
              (Vec2){ wide * 0.84f, wide }, FACE_BOARDS);
     add_pole(site, (Vec3){ x, y, ground + 0.19f }, (Vec3){ x, y, ground + 0.24f },
@@ -336,7 +338,7 @@ static void add_torii(Site3 *site) {
         const Vec3 a = { u * wide, 0, TORII_UP_M + up }, b = { v * wide, 0, TORII_UP_M + next };
         const Vec3 down = { 0, 0, -0.21f }, over = { 0, 0, 0.16f };
         add_beam(site, vec3_add(a, down), vec3_add(b, down), 0.115f, FACE_RED);
-        add_beam(site, vec3_add(a, over), vec3_add(b, over), 0.165f, FACE_DARK);
+        add_beam(site, vec3_add(a, over), vec3_add(b, over), 0.165f, FACE_WOOD);
         add_beam(site, a, b, 0.14f, FACE_RED);
     }
     add_paper_rope(site, half - 0.12f, tie - 0.10f);

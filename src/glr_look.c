@@ -743,9 +743,7 @@ static void draw_picture(const LookScene *look) {
 
 static void draw_village(const LookScene *look, LookPass pass) {
     use(PROGRAM_VILLAGE, pass);
-    glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
     glr_village_draw(&look->village, look->origin, place_of(PROGRAM_VILLAGE, "uFrom"));
-    glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
 }
 
 static void set_mirror(bool is_on) {

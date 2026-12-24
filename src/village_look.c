@@ -27,7 +27,7 @@ void village_look_collect(VillageLook *look, const Village *village, const Terra
     }
     look->made_from = village;
     look->middle_m = village->middle_m;
-    look->face_count = look->lamp_count = look->smoke_count = look->left_out = 0;
+    look->face_count = look->lamp_count = look->smoke_count = look->left_out = look->cut_count = 0;
     look->made++;
     if (!village->is_there) {
         return;
@@ -45,6 +45,9 @@ void village_look_collect(VillageLook *look, const Village *village, const Terra
         house_add_faces(look, &village->houses[i], terrain);
     }
     yard_add_faces(look, village, terrain);
+    memmove(&look->faces[look->face_count - look->cut_count],
+            &look->faces[VILLAGE_FACES_MAX - look->cut_count],
+            (size_t)look->cut_count * sizeof *look->faces);
 }
 
 void village_look_free(VillageLook *look) {
@@ -54,6 +57,7 @@ void village_look_free(VillageLook *look) {
 
 int32_t village_look_lamps(const VillageLook *look, Vec3 near_m, Vec4 *out_world, int32_t max) {
     const Vec3 from = vec3_sub(near_m, look->at);
+    float out_m = LAMP_FAR_M; /* where the nearest one stands that is left out */
     float far_m[VILLAGE_LAMPS_MAX];
     int32_t count = 0;
     for (int32_t i = 0; i < look->lamp_count; i++) {
@@ -61,6 +65,9 @@ int32_t village_look_lamps(const VillageLook *look, Vec3 near_m, Vec4 *out_world
         const float far = hypotf(lamp.x - from.x, lamp.y - from.y);
         if (far > LAMP_FAR_M) {
             continue;
+        }
+        if (count == max) {
+            out_m = fminf(out_m, max > 0 ? fmaxf(far, far_m[max - 1]) : far);
         }
         int32_t at = count < max ? count++ : max; /* kept in order, the farthest falls out */
         while (at > 0 && far_m[at - 1] > far) {
@@ -72,9 +79,12 @@ int32_t village_look_lamps(const VillageLook *look, Vec3 near_m, Vec4 *out_world
         }
         if (at < max) {
             far_m[at] = far;
-            out_world[at] = (Vec4){ lamp.x + look->at.x, lamp.y + look->at.y, lamp.z + look->at.z,
-                                    lamp.w * clampf((LAMP_FAR_M - far) / LAMP_FADES_M, 0, 1) };
+            out_world[at] =
+                (Vec4){ lamp.x + look->at.x, lamp.y + look->at.y, lamp.z + look->at.z, lamp.w };
         }
+    }
+    for (int32_t i = 0; i < count; i++) {
+        out_world[i].w *= clampf((out_m - far_m[i]) / LAMP_FADES_M, 0, 1);
     }
     return count;
 }
@@ -83,13 +93,17 @@ void add_face(Site3 *site, const Vec3 corners[4], FaceStuff stuff) {
     add_face_lit(site, corners, stuff, 0);
 }
 
-void add_face_lit(Site3 *site, const Vec3 corners[4], FaceStuff stuff, float glow) {
+VillageFace *add_face_lit(Site3 *site, const Vec3 corners[4], FaceStuff stuff, float glow) {
     VillageLook *look = site->look;
     if (look->face_count == VILLAGE_FACES_MAX) {
         look->left_out++;
-        return;
+        return NULL;
     }
-    VillageFace *face = &look->faces[look->face_count++];
+    const bool is_cut = stuff == FACE_LEAF || stuff == FACE_WHITE || stuff == FACE_STEP;
+    look->face_count++; /* the cut ones gather at the far end and come down when all are there */
+    look->cut_count += is_cut;
+    VillageFace *face = &look->faces[is_cut ? VILLAGE_FACES_MAX - look->cut_count
+                                            : look->face_count - look->cut_count - 1];
     *face = (VillageFace){ .stuff = (uint8_t)stuff,
                            .glow = (uint8_t)(255 * glow),
                            .seed = hash2_u32(look->face_count, 1, site->seed) };
@@ -107,6 +121,7 @@ void add_face_lit(Site3 *site, const Vec3 corners[4], FaceStuff stuff, float glo
     const Vec2 letter = letter_m(stuff);
     face->cols = count_of(fmaxf(vec3_len(above), vec3_len(below)), unit, letter.x);
     face->rows = count_of(vec3_len(down), vec3_norm(down), letter.y);
+    return face;
 }
 
 /* at the usual distance: 9 x 16 points of a picture of 1080 rows */

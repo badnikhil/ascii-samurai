@@ -25,6 +25,13 @@
 #define VILLAGE_BUILDINGS_MAX (VILLAGE_HOUSES_MAX + VILLAGE_STORES_MAX)
 #define VILLAGE_PLOTS_MAX 7
 #define VILLAGE_RACKS_MAX 4
+#define HOUSE_BARRELS_MAX 3
+#define HOUSE_STEP_UP_M 0.21f
+#define HOUSE_STEP_DEEP_M 0.36f
+#define HOUSE_STEP_HALF_M 0.62f
+#define VILLAGE_BUCKETS 2
+#define VILLAGE_BUCKET_HALF_M 0.17f
+#define VILLAGE_BUCKET_TALL_M 0.30f
 #define VILLAGE_FENCES_MAX (VILLAGE_PLOTS_MAX * 5)
 #define VILLAGE_SQUARE_M 6.5f /* so far round the middle nothing is built but the well */
 #define VILLAGE_REACH_M 48.0f /* everything of it lies within */
@@ -62,6 +69,18 @@ typedef struct {
     uint32_t seed;      /* of all that is only for the eye */
 } House;
 
+typedef struct {       /* what stands round a house, on its axes; heights in the world */
+    Vec2 steps_from_m; /* the middle of the door at the edge of the open floor; from there each step
+                          is HOUSE_STEP_DEEP_M farther out and HOUSE_STEP_UP_M lower */
+    int32_t step_count;
+    bool has_wood;            /* a stack of firewood along one end */
+    Vec2 wood_low, wood_high; /* its corners */
+    float wood_top_m;
+    Vec2 barrels[HOUSE_BARRELS_MAX];
+    float barrel_half_m[HOUSE_BARRELS_MAX], barrel_tall_m[HOUSE_BARRELS_MAX]; /* over the ground */
+    int32_t barrel_count;
+} HouseParts;
+
 typedef struct {
     Vec2 from_m, to_m;
 } Fence;
@@ -89,15 +108,20 @@ typedef struct {
 
 /* Lays the village out round PLACE_VILLAGE; on land without a map there is none. */
 void village_make(Village *village, MappedLand land, uint32_t seed);
-/* Walls, doors, verandas, fences, racks, the well and the posts of the torii become solid. They
- * are drawn as plain posts in the flat views. */
+/* Whatever stands there becomes solid. It is drawn as plain posts in the flat views. */
 void village_add_colliders(Village *village, const Terrain *terrain, Colliders *colliders);
+/* fences on all sides of a plot, with a gap on side `gate`: 0 front, then on to the left as seen
+ * from above */
+void village_fence_in(Village *village, const Plot *plot, int32_t gate);
 /* no grass under the houses, on the square and between the vegetables */
 void village_clear_grass(const Village *village, Grass *grass);
 
 /* whether something of the village stands or is kept within margin_m of a place: for whoever plants
  * trees or puts stones */
 bool village_covers(const Village *village, Vec2 at_m, float margin_m);
+/* for the picture and for what is solid alike */
+HouseParts house_parts(const House *house, const Terrain *terrain);
+Vec2 village_bucket_m(const Village *village, int32_t i); /* beside the well */
 /* the height of the top of the roof over a place, -INFINITY where there is none */
 float house_roof_m(const House *house, Vec2 at_m);
 

@@ -57,16 +57,18 @@ const vec3 STRAW_IS = vec3(0.70, 0.54, 0.26), STONE_IS = vec3(0.42, 0.43, 0.48),
 const vec3 SHOJI_IS = vec3(0.92, 0.88, 0.76), SHOJI_DARK = vec3(0.95, 0.27, 0.045), SHOJI_HOT = vec3(1.60, 0.92, 0.38); // by day; lit from behind
 const vec3 NIGHT_BODY = vec3(0.0009, 0.0010, 0.0018);
 
-// code - 32; none of these can spell a word
-const int STRAW[12] = int[](7, 26, 1, 15, 92, 60, 1, 9, 92, 15, 8, 92); // ' : ! / | \\ ! ) | / ( |
-const int PLANED[8] = int[](29, 29, 3, 29, 40, 29, 3, 29); // = = # = H = # =
-const int OLD[8] = int[](92, 92, 76, 92, 1, 26, 92, 92);   // | | l | ! : | |
-const int LIME[8] = int[](26, 26, 5, 26, 27, 26, 5, 14);   // : : % : ; : % .
-const int BEAMS[6] = int[](29, 29, 13, 29, 29, 94);        // = = - = = ~
-const int WORN[8] = int[](24, 6, 32, 22, 16, 3, 5, 24);    // 8 & @ 6 0 # % 8
-const int CLODS[8] = int[](5, 67, 79, 26, 88, 11, 5, 67);  // % c o : x + % c
-const int LOG_ENDS[4] = int[](16, 32, 16, 79);             // 0 @ 0 o
-const int GREEN[4] = int[](86, 57, 9, 8);                  // v Y ) (
+// code - 32, four in a number (see FOUR); none of these can spell a word
+float eight_of(uvec2 signs, uint pick) { return one_of((pick & 4u) == 0u ? signs.x : signs.y, pick); }
+const uvec3 STRAW = uvec3(FOUR(7, 26, 1, 15), FOUR(92, 60, 1, 9), FOUR(92, 15, 8, 92)); // ' : ! / | \\ ! ) | / ( |
+const uvec2 PLANED = uvec2(FOUR(29, 29, 3, 29), FOUR(40, 29, 3, 29)); // = = # = H = # =
+const uvec2 OLD = uvec2(FOUR(92, 92, 76, 92), FOUR(1, 26, 92, 92));   // | | l | ! : | |
+const uvec2 LIME = uvec2(FOUR(26, 26, 5, 26), FOUR(27, 26, 5, 14));   // : : % : ; : % .
+const uvec2 BEAMS = uvec2(FOUR(29, 29, 13, 29), FOUR(29, 94, 29, 13));        // = = - = = ~
+const uvec2 WORN = uvec2(FOUR(24, 6, 32, 22), FOUR(16, 3, 5, 24));    // 8 & @ 6 0 # % 8
+const uvec2 CLODS = uvec2(FOUR(5, 67, 79, 26), FOUR(88, 11, 5, 67));  // % c o : x + % c
+const uvec2 PANE = uvec2(FOUR(24, 6, 32, 3), FOUR(24, 6, 3, 32)); // 8 & @ #
+const uint LOG_ENDS = FOUR(16, 32, 16, 79);             // 0 @ 0 o
+const uint GREEN = FOUR(86, 57, 9, 8);                  // v Y ) (
 
 bool is_line(float cell, float step_m, float every_m) { return floor((cell + 0.5) * step_m / every_m) != floor((cell - 0.5) * step_m / every_m); }
 struct Letter { float glyph; vec3 colour; float bright; }; // bright: of the letter against others of its kind
@@ -78,30 +80,29 @@ Letter thatch(vec2 at_m, float any, float other) {
     float course = fract(at_m.y / 0.62 + 0.05 * sin(at_m.x * 2.3) + 0.03 * sin(at_m.x * 7.1)); // each lies over the next one below
     float bright = mix(0.30, 1.05, smoothstep(0.0, 0.75, course)) * mix(0.60, 1.10, other);
     if (vSize.y - at_m.y < 0.16) bright = 1.35;
-    return Letter(float(STRAW[int(any * 11.99)]), colour, bright);
+    return Letter(one_of(any < 0.3333 ? STRAW.x : any < 0.6667 ? STRAW.y : STRAW.z, uint(any * 12.0)), colour, bright);
 }
 // what stands or lies flat on a wall, a floor or a roof; the cell chooses the sign, the light only dims it
 Letter letter_of(vec2 cell, vec2 count, vec2 at_m, uint seed) {
     float any = unit(seed), other = unit(hash_u(seed ^ 5u));
-    int one = int(seed & 7u);
     bool is_long = vSize.x > vSize.y * 2.0, is_edge = cell.y < 0.5 || cell.y > count.y - 1.5;
     float uneven = mix(0.80, 1.20, other);
-    if (vStuff == TIMBER) return Letter(float(is_long ? BEAMS[seed % 6u] : (seed & 3u) == 0u ? 40 : OLD[one]), mix(BEAM_IS, WOOD_IS, 0.35), 1.35 * uneven);
-    if (vStuff == BOARDS && abs(vNormal.z) > 0.7) return Letter(float(PLANED[one]), WOOD_IS, 1.25 * mix(0.85, 1.15, unit(hash_at(ivec2(cell.y, 3), vSeed)))); // each row a board
+    if (vStuff == TIMBER) return Letter(is_long ? eight_of(BEAMS, seed) : (seed & 3u) == 0u ? 40.0 : eight_of(OLD, seed), mix(BEAM_IS, WOOD_IS, 0.35), 1.35 * uneven);
+    if (vStuff == BOARDS && abs(vNormal.z) > 0.7) return Letter(eight_of(PLANED, seed), WOOD_IS, 1.25 * mix(0.85, 1.15, unit(hash_at(ivec2(cell.y, 3), vSeed)))); // each row a board
     if (vStuff == BOARDS && is_long && vSize.y < 0.2) return Letter(29.0, WOOD_IS, 1.4 * uneven);
-    if (vStuff == BOARDS) return Letter(float(OLD[one]), mix(BEAM_IS, WOOD_IS, 0.5 * unit(hash_at(ivec2(cell.x, 3), vSeed))), 1.1 * uneven);
-    if (vStuff == DOOR) return is_line(cell.y, vSize.y / count.y, 0.47) || is_edge ? Letter(29.0, WOOD_IS, 1.5) : Letter(float(OLD[one]), mix(BEAM_IS, WOOD_IS, 0.5), 0.9 * uneven);
+    if (vStuff == BOARDS) return Letter(eight_of(OLD, seed), mix(BEAM_IS, WOOD_IS, 0.5 * unit(hash_at(ivec2(cell.x, 3), vSeed))), 1.1 * uneven);
+    if (vStuff == DOOR) return is_line(cell.y, vSize.y / count.y, 0.47) || is_edge ? Letter(29.0, WOOD_IS, 1.5) : Letter(eight_of(OLD, seed), mix(BEAM_IS, WOOD_IS, 0.5), 0.9 * uneven);
     if (vStuff == THATCH) return thatch(at_m, any, other);
-    if (vStuff == THATCH_END) return Letter(float(CLODS[one]), STRAW_IS, 0.9 * uneven);
-    if (vStuff == BUNDLE) return Letter(is_line(cell.x, vSize.x / count.x, 0.35) ? 92.0 : float(BEAMS[seed % 6u]), mix(BEAM_IS, STRAW_IS, 0.55), 1.0 * uneven);
-    if (vStuff == PLASTER) return Letter(float(LIME[one]), PLASTER_IS, 0.75 * uneven);
+    if (vStuff == THATCH_END) return Letter(eight_of(CLODS, seed), STRAW_IS, 0.9 * uneven);
+    if (vStuff == BUNDLE) return Letter(is_line(cell.x, vSize.x / count.x, 0.35) ? 92.0 : eight_of(BEAMS, seed), mix(BEAM_IS, STRAW_IS, 0.55), 1.0 * uneven);
+    if (vStuff == PLASTER) return Letter(eight_of(LIME, seed), PLASTER_IS, 0.75 * uneven);
     if (vStuff == TILE) return vSize.y - at_m.y < 0.17 ? Letter(16.0, TILE_IS, 1.5) : Letter(53.0, TILE_IS, uneven); // 0 at the eaves, U
-    if (vStuff == BLOCK) return is_edge && abs(vNormal.z) > 0.7 ? Letter(29.0, STONE_IS, 1.5) : Letter(float(WORN[one]), STONE_IS, mix(0.45, 1.0, other * other));
-    if (vStuff == SOIL) return Letter(float(CLODS[one]), vec3(0.42, 0.28, 0.17), mix(0.45, 1.0, other));
-    if (vStuff == LOGS) return Letter(float(LOG_ENDS[seed & 3u]), WOOD_IS, 1.2 * uneven);
+    if (vStuff == BLOCK) return is_edge && abs(vNormal.z) > 0.7 ? Letter(29.0, STONE_IS, 1.5) : Letter(eight_of(WORN, seed), STONE_IS, mix(0.45, 1.0, other * other));
+    if (vStuff == SOIL) return Letter(eight_of(CLODS, seed), vec3(0.42, 0.28, 0.17), mix(0.45, 1.0, other));
+    if (vStuff == LOGS) return Letter(one_of(LOG_ENDS, seed), WOOD_IS, 1.2 * uneven);
     if (vStuff == RED) return Letter(is_long ? 29.0 : (seed & 3u) == 0u ? 40.0 : 92.0, RED_IS, 1.35 * uneven);
     if (vStuff == CANE) return Letter(is_long ? 29.0 : 92.0, mix(BAMBOO_IS, STRAW_IS, 0.6 * unit(vSeed)), 1.0);
-    if (vStuff == LEAF) return Letter(float(GREEN[vSeed & 3u]), mix(vec3(0.16, 0.38, 0.10), vec3(0.36, 0.62, 0.20), unit(hash_u(vSeed))), 1.0);
+    if (vStuff == LEAF) return Letter(one_of(GREEN, vSeed), mix(vec3(0.16, 0.38, 0.10), vec3(0.36, 0.62, 0.20), unit(hash_u(vSeed))), 1.0);
     if (vStuff == FISH) return Letter((seed & 1u) == 0u ? 8.0 : 9.0, vec3(0.74, 0.78, 0.84), 1.5 * uneven); // ( ) : scales
     if (vStuff == WHITE) return Letter(58.0, vec3(0.95, 0.95, 0.92), 1.2); // Z
     return Letter(0.0, vec3(0.10, 0.10, 0.13), 0.5);
@@ -114,14 +115,14 @@ vec3 paper(vec2 dx_m, vec2 dy_m, vec3 stage) {
     vec2 pane = floor(vAt / pane_m), in_m = vAt - pane * pane_m, bar_m = vec2(max(0.018, 0.9 * px_m));
     vec2 clear_m = pane_m - 2.0 * bar_m, letters = max(floor(clear_m / max(vec2(0.066, 0.100), vec2(4.5, 8.0) * px_m) + 0.5), 1.0);
     vec2 q = (in_m - bar_m) / clear_m * letters, cell = floor(q);
-    vec3 fill = mix(vec3(0.060, 0.016, 0.003) * vGlow, vec3(0.20, 0.18, 0.14) * 0.8, day);
+    vec3 fill = mix(max(vec3(0.060, 0.016, 0.003) * vGlow, NIGHT_BODY), vec3(0.20, 0.18, 0.14) * 0.8, day);
     if (any(lessThan(in_m, bar_m)) || any(greaterThan(in_m, pane_m - bar_m))) return BEAM_IS * stage * 0.10;
     uint seed = hash_at(ivec2(cell + pane * 8.0), vSeed);
     vec2 share = (pane * pane_m + (cell + 0.5) / letters * clear_m) / vSize - vec2(0.5, 0.65);
     float tone = 0.35 + 0.85 * exp(-1.6 * dot(share, share));
     vec3 lit = mix(SHOJI_DARK, SHOJI_HOT, clamp(tone - 0.2, 0.0, 1.0)) * tone * 0.74 * vGlow;
     vec3 sign = mix(max(lit, SHOJI_IS * stage * 0.25), SHOJI_IS * (0.86 + 0.14 * stage) * 0.42, day);
-    float ink = glyph_ink(float(int[](24, 6, 32, 3, 24, 6, 3, 32)[seed & 7u]), q - cell, dx_m / clear_m * letters, dy_m / clear_m * letters, 0.5); // 8 & @ #
+    float ink = glyph_ink(eight_of(PANE, seed), q - cell, dx_m / clear_m * letters, dy_m / clear_m * letters, 0.5); // 8 & @ #
     return mix(fill, sign, ink);
 }
 
@@ -144,11 +145,12 @@ vec4 flat_stone(vec2 dx_m, vec2 dy_m, vec3 stage) {
     q.x += unit(hash_at(ivec2(floor(q.y), 5), vSeed));
     uint seed = hash_at(ivec2(floor(q)), vSeed);
     float any = unit(seed), moss = smoothstep(0.55, 0.8, 0.5 + 0.5 * sin(at.x * 3.0 + own * 9.0) * sin(at.y * 2.6 + own * 17.0));
-    float ink = glyph_ink(float(WORN[seed >> 8u & 7u]), fract(q), dx_m / step_m, dy_m / step_m, 0.3);
+    float ink = glyph_ink(eight_of(WORN, seed >> 8u), fract(q), dx_m / step_m, dy_m / step_m, 0.3);
     vec3 sign = mix(paint, vec3(0.24, 0.34, 0.08) * stage, moss) * mix(0.30, 1.0, any * any);
     return vec4(mix(paint * 0.10, sign, ink), 1.0);
 }
 
+// No `discard`: with it the card could not leave out what is behind something. What is cut out has alpha 0.
 void main() {
     if (uPass != 0) { outColour = vec4(1.0); return; }
     float size = exp2(clamp(0.5 * ceil(2.0 * log2(length(eye.xyz - her.xyz) * screen.y / screen.z / 9.0)), -1.5, 5.0));
@@ -163,7 +165,6 @@ void main() {
     if (vStuff == PAPER) { outColour = vec4(paper(dx_m, dy_m, stage), 1.0); return; }
     if (vStuff == STEP) {
         outColour = flat_stone(dx_m, dy_m, stage);
-        if (outColour.a < 0.5) discard;
         return;
     }
     Letter letter = letter_of(cell, count, (cell + 0.5) * step_m, hash_at(ivec2(cell), vSeed));
@@ -173,8 +174,7 @@ void main() {
     vec3 seen = letter.colour * letter.bright * stage * mix(1.0, 0.62, lit_rgb.w);
     if (vStuff == THATCH || vStuff == TILE || vStuff == BUNDLE) seen *= mix(0.50, 0.80, lit_rgb.w); // wide surfaces: they outshine neither her nor the windows
     if (vStuff == LEAF || vStuff == WHITE) {
-        outColour = vec4(seen, ink);
-        if (ink < 0.05) discard;
+        outColour = vec4(seen, ink < 0.05 ? 0.0 : ink);
         return;
     }
     // closed: the thing itself, dark, light above and darker at its sides

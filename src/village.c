@@ -8,22 +8,26 @@
 #define WAYS_MAX 512
 #define VILLAGE_SALT 0x76696c6cu /* keeps its chances apart from those of the other systems */
 #define TRIES 900                /* places looked at for each thing that is built */
-#define ROUNDS 4     /* each with land a little steeper and farther out than the one before */
+#define ROUNDS 8     /* each with land a little steeper and farther out than the one before */
 #define DROP_M 0.75f /* between the highest and the lowest ground under a house, at first */
-#define MORE_DROP_M 0.3f
+#define MORE_DROP_M 0.2f
+#define MOST_DROP_M 1.35f
 #define HOUSES_REACH_M 34.0f /* of their middles from that of the village */
-#define MORE_REACH_M 2.0f
+#define MORE_REACH_M 1.5f
 #define FROM_WAY_M 1.5f  /* between the middle of a path and an eave */
-#define NEAR_WAY_M 15.0f /* no house stands farther from a path */
+#define NEAR_WAY_M 15.0f /* no house stands farther from a path, at first */
 #define APART_M 1.7f     /* between two houses: one walks through there */
 #define TURNED_RAD 0.16f /* a house is that much askew at most */
 #define FLOOR_UP_M 0.38f /* over the highest ground under it */
+#define STEPS_MAX 6      /* more, and a ladder leads to the door */
+#define BENCH_FREE_M 1.0f
 #define PLOT_DROP_M 1.3f
-#define GATE_M 1.3f
 #define TORII_AT_M 27.0f /* from the middle, along the path */
 #define TORII_HALF_M 1.75f
-#define SAMPLE_M 1.4f
-#define WAY_LONG_M 3.0f /* from one point of a path to the next, see biomes.h */
+#define TORII_FREE_M 0.95f /* from the middle of a post to that of any path */
+#define SAMPLE_M 0.45f     /* a brook is a metre wide */
+#define WAY_FREE_M 0.8f    /* beside the middle of a path, up to anything solid */
+#define WAY_LONG_M 3.0f    /* from one point of a path to the next, see biomes.h */
 #define NOWHERE 1e9f
 
 typedef struct {
@@ -36,7 +40,7 @@ typedef struct { /* what is known while the village is laid out */
     Rng rng;
     Way ways[WAYS_MAX];
     int32_t way_count;
-    float drop_m, reach_m;
+    float drop_m, reach_m, near_way_m;
 } Site;
 
 typedef struct { /* what a place for something has to keep to */
@@ -48,23 +52,21 @@ static void add_houses(Site *site, HouseKind kind, int32_t wanted);
 static House house_of(Site *site, HouseKind kind);
 static bool find_house_place(Site *site, House *house);
 static float house_cost(const Site *site, const House *house, Vec2 way_at);
+static bool parts_are_bad(const Site *site, House *house);
 static void set_heights(House *house, const Terrain *t);
 static void set_bays(House *house);
 static void add_well(Site *site);
 static void add_bench_and_cart(Site *site);
 static float free_place(const Site *site, float out_m, Vec2 *out_at);
 static void add_torii(Site *site);
-static void add_racks(Site *site);
+static void add_racks(Site *site, Keep keep);
 static void add_plots(Site *site);
-static void add_fences(Village *village, const Plot *plot, int32_t gate);
-static void add_fence(Village *village, const Plot *plot, Vec2 from, Vec2 to);
 static float yard_deep(const House *house);
 static Plot lot_of(const House *house);
 static bool is_free(const Site *site, const Plot *plot, Keep keep);
 static bool is_dry_and_near(const Site *site, const Plot *plot);
 static float way_near(const Site *site, Vec2 at, Vec2 *out_at, Vec2 *out_along);
 static bool is_on_a_way(const Site *site, const Plot *plot, float margin_m);
-static float south_of(float turn_rad);
 
 void village_make(Village *village, MappedLand land, uint32_t seed) {
     memset(village, 0, sizeof *village);
@@ -73,7 +75,11 @@ void village_make(Village *village, MappedLand land, uint32_t seed) {
     }
     village->is_there = true;
     village->middle_m = land.biomes->places[PLACE_VILLAGE].at_m;
-    Site site = { .village = village, .land = land, .drop_m = DROP_M, .reach_m = HOUSES_REACH_M };
+    Site site = { .village = village,
+                  .land = land,
+                  .drop_m = DROP_M,
+                  .reach_m = HOUSES_REACH_M,
+                  .near_way_m = NEAR_WAY_M };
     rng_seed(&site.rng, seed ^ VILLAGE_SALT);
     collect_ways(&site);
     add_torii(&site);
@@ -84,11 +90,18 @@ void village_make(Village *village, MappedLand land, uint32_t seed) {
     for (int32_t round = 0; round < ROUNDS && village->house_count < houses; round++) {
         add_houses(&site, HOUSE_LARGE, VILLAGE_LARGE);
         add_houses(&site, HOUSE_FARM, houses);
-        site.drop_m += MORE_DROP_M;
+        site.drop_m = fminf(site.drop_m + MORE_DROP_M, MOST_DROP_M);
         site.reach_m += MORE_REACH_M;
+        site.near_way_m += 2 * MORE_REACH_M;
     }
-    add_houses(&site, HOUSE_STORE, village->house_count + VILLAGE_STORES_MAX);
-    add_racks(&site);
+    do {
+        add_houses(&site, HOUSE_STORE, village->house_count + VILLAGE_STORES_MAX);
+        site.reach_m += MORE_REACH_M;
+    } while (village->store_count == 0 && site.reach_m < VILLAGE_REACH_M);
+    add_racks(&site, (Keep){ 1.3f, 1.0f, 0.9f });
+    if (village->rack_count == 0) { /* closer to the houses, and on steeper ground */
+        add_racks(&site, (Keep){ 0.4f, 0.9f, 1.6f });
+    }
     add_plots(&site);
 }
 
@@ -161,14 +174,14 @@ static bool find_house_place(Site *site, House *house) {
         Vec2 way_at, along;
         house->walls.at_m =
             vec2_add(site->village->middle_m, vec2_scale((Vec2){ cosf(turn), sinf(turn) }, out));
-        if (way_near(site, house->walls.at_m, &way_at, &along) > NEAR_WAY_M) {
+        if (way_near(site, house->walls.at_m, &way_at, &along) > site->near_way_m) {
             continue;
         }
         const float way_turn = atan2f(along.y, along.x);
         house->walls.turn_rad = way_turn;
         for (int32_t quarter = 1; quarter < 4; quarter++) {
             const float other = way_turn + 0.5f * PI_F * (float)quarter;
-            if (south_of(other) > south_of(house->walls.turn_rad)) {
+            if (cosf(other) > cosf(house->walls.turn_rad)) { /* more to the south */
                 house->walls.turn_rad = other;
             }
         }
@@ -179,7 +192,7 @@ static bool find_house_place(Site *site, House *house) {
             const Keep keep = { APART_M, FROM_WAY_M, NOWHERE };
             if (plot_drop(site->land.terrain, &house->walls, NULL, NULL) <= site->drop_m &&
                 !is_on_a_way(site, &house->walls, house->eave_out_m + FROM_WAY_M) &&
-                is_free(site, &lot, keep)) {
+                !parts_are_bad(site, house) && is_free(site, &lot, keep)) {
                 least = cost;
                 best = house->walls;
             }
@@ -189,9 +202,23 @@ static bool find_house_place(Site *site, House *house) {
     return least < NOWHERE;
 }
 
-/* 1 for a front that looks south, -1 for one that looks north */
-static float south_of(float turn_rad) {
-    return cosf(turn_rad);
+/* a yard may lie on a path, but not the steps, of which there are not many, and the barrels */
+static bool parts_are_bad(const Site *site, House *house) {
+    set_heights(house, site->land.terrain);
+    const HouseParts parts = house_parts(house, site->land.terrain);
+    const float half_long_m = 0.5f * HOUSE_STEP_DEEP_M * (float)parts.step_count;
+    const Plot steps = { plot_to_world(&house->walls, (Vec2){ parts.steps_from_m.x,
+                                                              parts.steps_from_m.y - half_long_m }),
+                         { HOUSE_STEP_HALF_M, half_long_m },
+                         house->walls.turn_rad };
+    Vec2 way_at, along;
+    for (int32_t i = 0; i < parts.barrel_count; i++) {
+        const Vec2 at = plot_to_world(&house->walls, parts.barrels[i]);
+        if (way_near(site, at, &way_at, &along) < parts.barrel_half_m[i] + WAY_FREE_M) {
+            return true;
+        }
+    }
+    return parts.step_count > STEPS_MAX || is_on_a_way(site, &steps, WAY_FREE_M);
 }
 
 /* Large houses near the square, the others along the paths, storehouses beside a house: metres,
@@ -319,18 +346,23 @@ static void add_torii(Site *site) {
             continue;
         }
         const Vec2 along = vec2_sub(map->path_points[i - 1], map->path_points[i + 1]);
-        site->village->torii =
-            (Plot){ at, { TORII_HALF_M, 0.3f }, atan2f(along.y, along.x) - 0.5f * PI_F };
-        site->village->has_torii = true;
-        return;
+        const Plot torii = { at, { TORII_HALF_M, 0.3f }, atan2f(along.y, along.x) - 0.5f * PI_F };
+        const Vec2 left = plot_to_world(&torii, (Vec2){ -TORII_HALF_M, 0 });
+        const Vec2 right = plot_to_world(&torii, (Vec2){ TORII_HALF_M, 0 });
+        Vec2 way_at, way_along; /* another path may run close by */
+        if (fminf(way_near(site, left, &way_at, &way_along),
+                  way_near(site, right, &way_at, &way_along)) > TORII_FREE_M) {
+            site->village->torii = torii;
+            site->village->has_torii = true;
+            return;
+        }
     }
 }
 
 /* beside the way to the beach, from the edge of the village inwards */
-static void add_racks(Site *site) {
+static void add_racks(Site *site, Keep keep) {
     const Biomes *map = site->land.biomes;
     const PathSpan span = map->paths[PLACE_BEACH];
-    const Keep keep = { 1.3f, 1.0f, 0.9f };
     Village *village = site->village;
     for (int32_t i = span.first + 1; i + 1 < span.first + span.count; i++) {
         const Vec2 at = map->path_points[i];
@@ -366,34 +398,10 @@ static void add_plots(Site *site) {
             plot.at_m = plot_to_world(&house->walls, off);
             if (village->plot_count < VILLAGE_PLOTS_MAX && is_free(site, &plot, keep)) {
                 village->plots[village->plot_count++] = plot;
-                add_fences(village, &plot, side == 2 ? 0 : side ? 3 : 1);
+                village_fence_in(village, &plot, side == 2 ? 0 : side ? 3 : 1);
                 break;
             }
         }
-    }
-}
-
-/* on all sides, with a gap on side `gate`: 0 front, then on to the left as seen from above */
-static void add_fences(Village *village, const Plot *plot, int32_t gate) {
-    static const Vec2 CORNERS[5] = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 }, { -1, -1 } };
-    const Vec2 half = { plot->half_m.x + 0.35f, plot->half_m.y + 0.35f };
-    for (int32_t i = 0; i < 4; i++) {
-        const Vec2 from = { CORNERS[i].x * half.x, CORNERS[i].y * half.y };
-        const Vec2 to = { CORNERS[i + 1].x * half.x, CORNERS[i + 1].y * half.y };
-        if (i != gate) {
-            add_fence(village, plot, from, to);
-            continue;
-        }
-        const float open = 0.5f * GATE_M / vec2_len(vec2_sub(to, from));
-        add_fence(village, plot, from, vec2_lerp(from, to, 0.5f - open));
-        add_fence(village, plot, vec2_lerp(from, to, 0.5f + open), to);
-    }
-}
-
-static void add_fence(Village *village, const Plot *plot, Vec2 from, Vec2 to) {
-    if (village->fence_count < VILLAGE_FENCES_MAX) {
-        village->fences[village->fence_count++] =
-            (Fence){ plot_to_world(plot, from), plot_to_world(plot, to) };
     }
 }
 
@@ -415,6 +423,7 @@ static bool is_free(const Site *site, const Plot *plot, Keep keep) {
     if (!is_dry_and_near(site, plot) ||
         plot_gap(plot, village->middle_m) < VILLAGE_SQUARE_M + 0.3f ||
         (village->has_torii && plots_meet(plot, &village->torii, 2.0f)) ||
+        (village->has_bench && plots_meet(plot, &village->bench, BENCH_FREE_M)) ||
         (keep.drop_m < NOWHERE && plot_drop(site->land.terrain, plot, NULL, NULL) > keep.drop_m)) {
         return false;
     }

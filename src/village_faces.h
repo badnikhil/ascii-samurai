@@ -14,7 +14,8 @@ typedef struct { /* where something is built, and out of what its letters are dr
 
 /* corners: above left, above right, below left, below right, as seen from outside */
 void add_face(Site3 *site, const Vec3 corners[4], FaceStuff stuff);
-void add_face_lit(Site3 *site, const Vec3 corners[4], FaceStuff stuff, float glow);
+/* NULL when there is no room */
+VillageFace *add_face_lit(Site3 *site, const Vec3 corners[4], FaceStuff stuff, float glow);
 /* four sides and the top, between any two opposite corners */
 void add_box(Site3 *site, Vec3 a_corner, Vec3 b_corner, FaceStuff stuff);
 /* a square beam between two points, with its ends */

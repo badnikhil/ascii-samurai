@@ -48,7 +48,8 @@ typedef struct {         /* as the shader reads it */
 typedef struct {
     VillageFace *faces; /* owned */
     int32_t face_count, left_out;
-    Vec3 at;                       /* the middle of the village, metres in the world */
+    int32_t cut_count; /* the last of the faces: only a letter or a round stone, with holes */
+    Vec3 at;           /* the middle of the village, metres in the world */
     Vec4 lamps[VILLAGE_LAMPS_MAX]; /* from `at`; w: how strong */
     int32_t lamp_count;
     Vec4 smokes[VILLAGE_SMOKES_MAX]; /* where it leaves a roof, from `at`; w: a number of its own */
