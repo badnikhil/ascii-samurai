@@ -4,7 +4,8 @@
 #include "hash.h"
 #include "noise.h"
 
-/* where grass can grow at all: not on what ground_material_at calls sand or rock */
+/* where grass can grow at all: not on what ground_material_at calls sand or rock, and in each kind
+ * of country as BIOME_DENSITY says */
 #define PLAIN_M 1.5f /* from here on the salt does not matter any more */
 #define STEEP_SLOPE 0.4f
 #define BROOK_ROOT_M 45.0f   /* root of the area that drains through a place: water now and then */
@@ -37,7 +38,8 @@ enum {
     SALT_STRETCH = 1,             /* added to the seed: independent patterns */
     SALT_PATCH,
     SALT_CLUMP,
-    SALT_LENGTH
+    SALT_LENGTH,
+    SALT_BORDER
 };
 
 typedef struct {
@@ -50,19 +52,19 @@ typedef struct { /* one for each of SOW_COLS cells */
     float stretch[SOW_COLS], patch[SOW_COLS], clump[SOW_COLS]; /* noise, 0..1 */
 } Habitat;
 
-static Site site_at(const Terrain *t, Vec2 at);
+static Site site_at(MappedLand land, Vec2 at, Biome biome);
 static float ramp(float v, float from, float to);
-static bool lay_sites(Habitat *habitat, const Terrain *t, GroundCell west);
+static bool lay_sites(Habitat *habitat, const Grass *grass, MappedLand land, GroundCell west);
 static void lay_pattern(Habitat *habitat, uint32_t seed, GroundCell west);
 static void sow_cell(Grass *grass, GroundCell cell, const Habitat *habitat, int32_t col);
 static uint8_t length_cm_of(GrassSpecies species, float vigour);
 
-void grass_sow(Grass *grass, const Terrain *terrain) {
+void grass_sow(Grass *grass, MappedLand land) {
     const GroundRect all = ground_bounds(grass->grid);
     for (int32_t iy = all.iy0; iy < all.iy1; iy++) {
         for (int32_t ix = all.ix0; ix < all.ix1; ix += SOW_COLS) {
             Habitat habitat;
-            const bool can_grow = lay_sites(&habitat, terrain, (GroundCell){ ix, iy });
+            const bool can_grow = lay_sites(&habitat, grass, land, (GroundCell){ ix, iy });
             if (can_grow) { /* not in the sea, which is half of the map */
                 lay_pattern(&habitat, grass->seed, (GroundCell){ ix, iy });
             }
@@ -85,23 +87,27 @@ void grass_clear(Grass *grass, Vec2 min, Vec2 max) {
     grass_fields_changed(grass);
 }
 
-/* THE RULE: how well grass grows at a place, from its height, its slope and the water that comes
- * by. Everything else here is pattern. */
-static Site site_at(const Terrain *t, Vec2 at) {
+/* THE RULE: how well grass grows at a place, from its height, its slope, the water that comes by
+ * and the kind of country. Everything else here is pattern. */
+static Site site_at(MappedLand land, Vec2 at, Biome biome) {
+    const Terrain *t = land.terrain;
+    const BiomeDensity *density = &BIOME_DENSITY[biome];
     const TerrainSample ground = terrain_sample(t, at.x, at.y);
     const float height_m = (float)ground.height_m, above_sea_m = height_m - t->sea_level_m;
-    if (above_sea_m < GROUND_SHORE_M) {
+    const bool is_marsh = biome == BIOME_WETLAND; /* low, but behind the beach: no salt */
+    if (above_sea_m < (is_marsh ? GROUND_WET_SAND_M : GROUND_SHORE_M)) {
         return (Site){ 0, 0 };
     }
     const float slope = vec2_len((Vec2){ ground.slope_x, ground.slope_y });
     const float drained_root_m = sqrtf(terrain_catchment_m2(t, at.x, at.y));
     const float heights = ramp(height_m, HEIGHTS_FROM_M, HEIGHTS_M);
     const float moist = ramp(drained_root_m, MOIST_FROM_ROOT_M, MOIST_ROOT_M);
-    const float growth = ramp(above_sea_m, GROUND_SHORE_M, PLAIN_M) *
-                         (1 - ramp(slope, STEEP_SLOPE, GROUND_ROCK_SLOPE)) *
-                         (1 - ramp(drained_root_m, BROOK_ROOT_M, STREAM_ROOT_M)) *
-                         lerpf(1, HEIGHTS_GROWTH, heights);
-    return (Site){ growth, moist * MOIST_TALLER - heights * HEIGHTS_SHORTER };
+    const float growth =
+        density->grass_growth * (is_marsh ? 1 : ramp(above_sea_m, GROUND_SHORE_M, PLAIN_M)) *
+        (1 - ramp(slope, STEEP_SLOPE, GROUND_ROCK_SLOPE)) *
+        (1 - ramp(drained_root_m, BROOK_ROOT_M, STREAM_ROOT_M)) * lerpf(1, HEIGHTS_GROWTH, heights);
+    return (Site){ growth,
+                   moist * MOIST_TALLER - heights * HEIGHTS_SHORTER + density->grass_taller };
 }
 
 /* 0 up to from, 1 from to on */
@@ -110,10 +116,13 @@ static float ramp(float v, float from, float to) {
 }
 
 /* false when nothing grows at any of the cells */
-static bool lay_sites(Habitat *habitat, const Terrain *t, GroundCell west) {
+static bool lay_sites(Habitat *habitat, const Grass *grass, MappedLand land, GroundCell west) {
     float best = 0;
     for (int32_t col = 0; col < SOW_COLS; col++) {
-        habitat->site[col] = site_at(t, ground_cell_centre((GroundCell){ west.ix + col, west.iy }));
+        const GroundCell cell = { west.ix + col, west.iy };
+        const Vec2 at = ground_cell_centre(cell);
+        const uint32_t bits = hash2_u32(cell.ix, cell.iy, grass->seed + SALT_BORDER);
+        habitat->site[col] = site_at(land, at, biomes_spot(land.biomes, at, bits));
         best = habitat->site[col].growth > best ? habitat->site[col].growth : best;
     }
     return best > 0;
