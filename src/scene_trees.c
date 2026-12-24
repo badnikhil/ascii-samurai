@@ -10,7 +10,7 @@
 #define NEXT_Y_M (-7.0f)
 #define TREES_SEED 5u
 /* behind it and to its left: there the crown is in the middle of the picture */
-#define BEHIND_IT(i) { ROW_X_M + (i)*NEXT_X_M + 0.5f, ROW_Y_M + (i)*NEXT_Y_M + 7.2f }
+#define BEHIND_IT(i) { ROW_X_M + (i)*NEXT_X_M - 0.8f, ROW_Y_M + (i)*NEXT_Y_M + 4.6f }
 
 static void setup(Sim *sim);
 

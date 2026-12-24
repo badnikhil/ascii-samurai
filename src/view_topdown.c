@@ -20,6 +20,7 @@
 /*  7 hero body */
 /*  8 vegetation */
 #include "grass_draw.h"
+#include "trees_draw.h"
 /*  9 precipitation */
 /* 10 water */
 /* 11 ground */
@@ -67,6 +68,7 @@ void view_topdown_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *
     view_draw_hero(scene, frame, out);
     /*  8 vegetation */
     grass_draw_topdown(&scene->sim->grass, &scene->sim->terrain, frame, out);
+    trees_draw_topdown(&scene->sim->trees, &scene->sim->terrain, frame, out);
     /*  9 precipitation */
     /* 10 water */
     /* 11 ground */

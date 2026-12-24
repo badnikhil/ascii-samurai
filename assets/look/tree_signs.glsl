@@ -49,11 +49,11 @@ void main() {
         pos = aAt.xyz + way * share + normal * radius;
         int grain = int(aOwn.z), pick = int(aSeed >> 12 & 3u);
         turn = aOwn.w + 0.5 * turn;
-        if (grain == 0) glyph = across < -0.4 ? float(int[](8, 91, 8, 7)[pick])   // ( { ( '
-                              : across > 0.4 ? float(int[](9, 93, 9, 7)[pick])    // ) } ) '
+        if (grain == 0) glyph = across < -0.5 ? float(int[](8, 91, 8, 7)[pick])   // ( { ( '
+                              : across > 0.5 ? float(int[](9, 93, 9, 7)[pick])    // ) } ) '
                               : float(int[](92, 15, 92, 1)[pick]);                // | / | !
         else glyph = grain == 1 ? 15.0 : grain == 2 ? 60.0 : float(int[](13, 29, 94, 13)[pick]); // / \ - = ~
-        colour = aColour.rgb * mix(0.35, 1.25, any) * (0.55 + 0.45 * front.z + 0.35 * across * across);
+        colour = aColour.rgb * mix(0.35, 1.25, any) * (0.55 + 0.45 * front.z + 0.35 * across * across) * aColour.w;
         tall *= min(1.0, max(radius * 2.0 / 0.045, 0.45));
     } else {
         // the ball that the cloud is, as the eye sees it: a disc, and how far each place bulges out of it
@@ -70,7 +70,7 @@ void main() {
         pos += right.xyz * aOn.z + up.xyz * aOn.w;
         colour = mix(aColour.rgb * vec3(0.18, 0.38, 0.40), aColour.rgb, any * any) * aSign.z * mix(0.45, 1.25, aColour.w);
     }
-    vec3 seen = colour * stage_there(pos, normal, aColour.w) * 2.4 * mix(1.0, 0.55, lit_rgb.w);
+    vec3 seen = colour * stage_there(pos, normal, aColour.w) * 2.6 * mix(1.0, 0.62, lit_rgb.w);
     vColour = seen * min(1.0, MOST / max(luminance(seen), 1e-4));
     vGlyph = glyph;
     vAt = corner * vec2(0.5, -0.5) + 0.5;

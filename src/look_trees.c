@@ -21,6 +21,7 @@
 /* clouds nod on their boughs: so far for each m/s of wind, and so slowly */
 #define NOD_M_PER_MPS 0.010f
 #define NOD_RAD_S 2.6f
+#define BARK_IN_CROWN 0.45f /* the light that wood among the leaves gets */
 #define UPRIGHT_RAD 0.24f /* wood that leans more than this wears slanted signs, */
 #define LEVEL_RAD 1.15f   /* and more than this flat ones */
 #define SLANT_RAD 0.43f   /* of a / in the font */
@@ -268,9 +269,10 @@ static void collect_wood(LookTrees *look, const TreesSeen *seen, const Shown *sh
         if (thick <= 0) {
             continue;
         }
+        const float light = wood->to.z > shown->tree->crown_base_m ? BARK_IN_CROWN : 1;
         TreePart part = { { from.x, from.y, from.z, wood->from_m * thick },
                           { to.x, to.y, to.z, wood->to_m * thick },
-                          { rgb.x, rgb.y, rgb.z, 1 },
+                          { rgb.x, rgb.y, rgb.z, light },
                           { 1, unit_from_u32(wood->seed), 0, 0 } };
         if (shown->casts) {
             put(&look->cast_wood, &part);
@@ -329,8 +331,8 @@ static void set_grain(TreePart *part, const OrbitView *camera) {
 
 /* a counting sort: clouds of one pattern are drawn at one go */
 static void sort_by_pattern(LookTrees *look, const TreesSeen *seen) {
-    static const Foliage WEARS[TREE_KINDS] = { FOLIAGE_PINE, FOLIAGE_CEDAR, FOLIAGE_LEAVES,
-                                               FOLIAGE_LEAVES };
+    static const Foliage WEARS[TREE_KINDS] = { FOLIAGE_PINE, FOLIAGE_CEDAR, FOLIAGE_MAPLE,
+                                               FOLIAGE_CHERRY };
     TreeParts *out = &look->signed_clouds;
     SignRun *runs = look->by_pattern;
     for (int32_t pass = 0; pass < 2; pass++) { /* count, then place */

@@ -10,7 +10,7 @@ uniform float uWood;
 out vec3 vOn;         // on a cloud: the place on its unit ball
 flat out float vOwn;
 const int COLS = 14, ROWS = 8, SIDES = 8;
-const float INSIDE = 0.84; // of the cloud: the signs stand out over its edge
+const float INSIDE = 0.77; // of the cloud: the signs stand out over its edge
 
 void main() {
     const vec2 CORNER[6] = vec2[](vec2(0, 0), vec2(1, 0), vec2(1, 1), vec2(0, 0), vec2(1, 1), vec2(0, 1));

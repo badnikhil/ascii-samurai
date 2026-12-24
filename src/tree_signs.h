@@ -11,7 +11,7 @@
 #include "must_check.h"
 #include "vec.h"
 
-typedef enum { FOLIAGE_PINE, FOLIAGE_CEDAR, FOLIAGE_LEAVES, FOLIAGES } Foliage;
+typedef enum { FOLIAGE_PINE, FOLIAGE_CEDAR, FOLIAGE_MAPLE, FOLIAGE_CHERRY, FOLIAGES } Foliage;
 /* clouds of the left, the middle and the right of a tree: needles point outwards */
 #define SIGN_SIDES 3
 #define SIGN_SIZES 3

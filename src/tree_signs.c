@@ -33,6 +33,8 @@ typedef struct {
     Vec2 cell;                     /* from spray to spray, in heights of a letter */
     float outwards;                /* how far sprays lean out towards the sides of a cloud, rad */
     float dim, bright;             /* the light at the lower edge of a cloud and at its upper one */
+    const char *leaves; /* four signs for the strokes; NULL: needles, lines by the way they go */
+    float tall_m[SIGN_RANGES];
 } Spray;
 
 static const Spray SPRAYS[FOLIAGES] = {
@@ -52,8 +54,10 @@ static const Spray SPRAYS[FOLIAGES] = {
                          { 180, 0.85f, 0.45f, 0.4f } },
                        { 1.95f, 1.75f },
                        0.75f,
-                       0.50f,
-                       1.55f },
+                       0.22f,
+                       1.90f,
+                       NULL,
+                       { NEAR_TALL_M, FAR_TALL_M } },
     /* a hanging sprig, a fan that opens downwards */
     [FOLIAGE_CEDAR] = { "^Y^v",
                         { { 180, 0.92f, 0.95f, 1 },
@@ -66,15 +70,47 @@ static const Spray SPRAYS[FOLIAGES] = {
                           { 180, 1.80f, 0.50f, 0.5f } },
                         { 1.55f, 1.95f },
                         0.55f,
-                        0.35f,
-                        1.45f },
-    /* single leaves: every sign is a heart */
-    [FOLIAGE_LEAVES] = { "*%&x", { { 0, 0, 0, 0 } }, { 0.66f, 0.74f }, 0.25f, 0.40f, 1.50f },
+                        0.10f,
+                        2.10f,
+                        NULL,
+                        { 0.095f, 0.150f } },
+    /* a tuft of leaves that hang from one twig, the lower ones in the shade of the others */
+    [FOLIAGE_MAPLE] = { "**x*",
+                        { { 60, 0.60f, 1.15f, 0.9f },
+                          { -60, 0.60f, 1.00f, 0.9f },
+                          { 118, 0.68f, 0.70f, 0.9f },
+                          { -118, 0.68f, 0.60f, 0.9f },
+                          { 178, 0.75f, 0.45f, 0.9f },
+                          { 92, 1.15f, 0.55f, 0.6f },
+                          { -92, 1.15f, 0.55f, 0.6f },
+                          { 150, 1.25f, 0.32f, 0.6f },
+                          { -150, 1.25f, 0.32f, 0.6f } },
+                        { 1.90f, 1.50f },
+                        0.15f,
+                        0.10f,
+                        2.00f,
+                        "*x*v",
+                        { 0.115f, 0.175f } },
+    [FOLIAGE_CHERRY] = { "%&%8",
+                         { { 50, 0.62f, 1.10f, 0.9f },
+                           { -50, 0.62f, 1.00f, 0.9f },
+                           { 100, 0.66f, 0.70f, 0.9f },
+                           { -100, 0.66f, 0.65f, 0.9f },
+                           { 152, 0.72f, 0.45f, 0.9f },
+                           { -152, 0.72f, 0.40f, 0.9f },
+                           { 180, 1.25f, 0.30f, 0.7f },
+                           { 125, 1.20f, 0.38f, 0.6f },
+                           { -125, 1.20f, 0.38f, 0.6f } },
+                         { 1.80f, 1.65f },
+                         0.15f,
+                         0.10f,
+                         2.00f,
+                         "%&x*",
+                         { 0.105f, 0.165f } },
 };
-/* small dim signs where there is room between the sprays */
-static const char *const BETWEEN[FOLIAGES] = { NULL, NULL, "+~xv" };
-#define BETWEEN_TALL 0.66f
-#define BETWEEN_LIGHT 0.60f
+/* how far a cloud reaches, by the way from its middle: a few lobes, or it is an egg */
+#define LOBES 5
+#define LOBE_DEEP 0.08f
 
 typedef struct {
     TreeSigns *out;
@@ -94,7 +130,7 @@ typedef struct { /* a stroke of ink: its middle, half its length, its half bread
 
 static void lay_out_cloud(Layout *l);
 static void add_spray(Layout *l, Vec2 on, uint32_t seed);
-static void fill_between(Layout *l);
+static float reach_of(const Layout *l, Vec2 on);
 static float light_at(const Layout *l, Vec2 on);
 static void add_stroke(Layout *l, TreeSign *sign, float turn);
 static bool add_sign(Layout *l, const TreeSign *sign);
@@ -116,7 +152,8 @@ bool tree_signs_make(TreeSigns *out) {
     for (int32_t i = 0; i < SIGN_PATTERNS * SIGN_RANGES; i++) {
         const int32_t pattern = i / SIGN_RANGES, range = i % SIGN_RANGES;
         const Foliage foliage = (Foliage)(pattern / (SIGN_SIDES * SIGN_SIZES));
-        static const TreeKind WORN_BY[FOLIAGES] = { TREE_PINE, TREE_CEDAR, TREE_CHERRY };
+        static const TreeKind WORN_BY[FOLIAGES] = { TREE_PINE, TREE_CEDAR, TREE_MAPLE,
+                                                     TREE_CHERRY };
         const CloudShape shape = TREE_CLOUD_SHAPE[WORN_BY[foliage]];
         const float half_m = SIGN_CLOUD_M[pattern % SIGN_SIZES];
         const float up = hypotf(shape.deep * sinf(LOOKS_DOWN_RAD), shape.high * cosf(LOOKS_DOWN_RAD));
@@ -124,7 +161,7 @@ bool tree_signs_make(TreeSigns *out) {
                           .spray = &SPRAYS[foliage],
                           .foliage = foliage,
                           .half_m = { half_m, up * half_m },
-                          .tall_m = range == SIGNS_NEAR ? NEAR_TALL_M : FAR_TALL_M,
+                          .tall_m = SPRAYS[foliage].tall_m[range],
                           .side = (float)(pattern / SIGN_SIZES % SIGN_SIDES - 1),
                           .seed = hash2_u32(pattern, range, 500),
                           .taken = taken };
@@ -168,13 +205,15 @@ static void lay_out_cloud(Layout *l) {
         const Vec2 on = { ((float)ix + 0.5f * (float)(iy & 1) + 0.55f * loose.x) * cell.x /
                               l->half_m.x,
                           ((float)iy + 0.55f * loose.y) * cell.y / l->half_m.y };
-        if (vec2_len(on) < 0.80f + 0.22f * unit_from_u32(hash_u32(own + 3))) {
+        if (vec2_len(on) < reach_of(l, on) + 0.10f * unit_from_u32(hash_u32(own + 3))) {
             add_spray(l, on, own);
         }
     }
-    if (BETWEEN[l->foliage]) {
-        fill_between(l);
-    }
+}
+
+static float reach_of(const Layout *l, Vec2 on) {
+    const float turn = atan2f(on.y, on.x), start = 2 * PI_F * unit_from_u32(l->seed);
+    return 0.89f + LOBE_DEEP * sinf(LOBES * turn + start) * cosf(2 * turn - start);
 }
 
 static void add_spray(Layout *l, Vec2 on, uint32_t seed) {
@@ -182,10 +221,6 @@ static void add_spray(Layout *l, Vec2 on, uint32_t seed) {
     const float light = light_at(l, on), leaning = spray->outwards * (on.x + 0.8f * l->side);
     TreeSign sign = {
         .on = on,
-        .turn_rad = spray->strokes[0].share > 0
-                        ? 0
-                        : clampf(1.2f * (unit_from_u32(hash_u32(seed + 9)) - 0.5f),
-                                 -2 * TURN_MOST_RAD, 2 * TURN_MOST_RAD),
         .tall_m = l->tall_m,
         .light = light * lerpf(0.55f, 1.15f, unit_from_u32(hash_u32(seed + 4))),
         .glyph = (float)(spray->hearts[seed >> 8 & 3] - ' '),
@@ -208,25 +243,6 @@ static void add_spray(Layout *l, Vec2 on, uint32_t seed) {
     }
 }
 
-static void fill_between(Layout *l) {
-    const float tall_m = BETWEEN_TALL * l->tall_m, step_m = 0.55f * tall_m;
-    const int32_t cols = (int32_t)(l->half_m.x / step_m), rows = (int32_t)(l->half_m.y / step_m);
-    for (int32_t iy = -rows; iy <= rows; iy++) {
-        for (int32_t ix = -cols; ix <= cols; ix++) {
-            const uint32_t own = hash2_u32(ix, iy, l->seed + 77);
-            const Vec2 on = { (float)ix * step_m / l->half_m.x, (float)iy * step_m / l->half_m.y };
-            const TreeSign sign = { .on = on,
-                                    .tall_m = tall_m,
-                                    .light = BETWEEN_LIGHT * light_at(l, on),
-                                    .glyph = (float)(BETWEEN[l->foliage][own >> 8 & 3] - ' '),
-                                    .seed = own };
-            if (vec2_len(on) < 0.95f) {
-                add_sign(l, &sign);
-            }
-        }
-    }
-}
-
 /* bright at its upper edge and dim at the lower: so one cloud stands out before the next */
 static float light_at(const Layout *l, Vec2 on) {
     return lerpf(l->spray->dim, l->spray->bright, clampf(0.5f + 0.6f * on.y, 0, 1));
@@ -237,6 +253,12 @@ static void add_stroke(Layout *l, TreeSign *sign, float turn) {
     static const char UP[] = "||!|", RIGHT[] = "///v", LEFT[] = "\\\\\\v", ASIDE[] = "--=~";
     const float lean = remainderf(turn, PI_F); /* a line has no head: -90 .. 90 degrees */
     const uint32_t any = sign->seed & 3;
+    if (l->spray->leaves) {
+        sign->glyph = (float)(l->spray->leaves[any] - ' ');
+        sign->turn_rad = 2 * TURN_MOST_RAD * (unit_from_u32(hash_u32(sign->seed)) - 0.5f);
+        add_sign(l, sign);
+        return;
+    }
     float straight = 0;
     char letter = UP[any];
     if (fabsf(lean) > 1.15f) {
