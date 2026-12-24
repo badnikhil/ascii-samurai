@@ -316,9 +316,12 @@ const float GROUND_BY_DAY = 0.62; // how bright its signs are by day: she stands
 const vec3 BLACK = vec3(0.0009, 0.0010, 0.0018);
 // look_grain.h, laid out so that it comes round again after so many metres
 vec4 grain(vec2 place, float round_m) {
-    float texel_px = length(eye.xy - her.xy) * 1.35 / screen.z * float(GRAIN_TEXELS) / round_m;
+    float texel_px = 0.9 * fwd.w / screen.z * float(GRAIN_TEXELS) / round_m;
     return textureLod(uGrain, place / round_m, max(log2(texel_px), 0.0));
 }
+// How much larger the signs of ground and water are from far away, or they would be dust. In steps: were it
+// smooth, their net would bend into circles.
+float coarse_at(float px_m) { return max(ceil(px_m / 0.0098 * 2.0) * 0.5, 1.0); }
 // The signs that make a surface: closely strewn over it, each at a place, a size and a turn of its own, one
 // over the other. They lie still; it is the light on the surface that draws. x: ink, y: a number of the sign.
 // dir: the way they lie, turn: how far they stray from it.

@@ -181,7 +181,7 @@ float kind_signs(vec2 place, float px_m, int kind) {
     vec2 at = vec2(dot(place, way), dot(place, vec2(-way.y, way.x)));
     bool is_quiet = kind == SAND || kind == WET_SAND || kind == ROCK; // of one piece: the form leads
     float quiet_ = is_quiet ? 0.45 : 0.0;
-    float cell_m = (is_quiet && kind != ROCK ? 0.036 : 0.048) * max(px_m / 0.0098, 1.0); // seen from far away they are larger, or they would be dust
+    float cell_m = (is_quiet && kind != ROCK ? 0.036 : 0.048) * coarse_at(px_m);
     // Under them the ground is closed, an even dark body; each lot of signs is brighter than the one below.
     vec2 mid = strewn(at, px_m, cell_m * 1.45, kind * 2);
     if (air.z > 0.0) return mix(BODY, mix(0.62 + 0.70 * mid.y, 0.80, quiet_), mid.x); // the light picture: one lot of signs
@@ -244,7 +244,11 @@ float ink_of(float glyph, vec2 at, float cell_px) {
 vec3 still_water(vec2 top, float z, float deep, vec3 bed, float px_m) {
     vec2 CELL_M = vec2(0.066, 0.118) * exp2(max(ceil(log2(px_m / 0.0125)), 0.0)); // from far away larger ones
     vec2 across = right.xy, ahead = normalize(fwd.xy), place = to_world(top);
-    vec2 grid = vec2(dot(place, across), dot(place, ahead)) / CELL_M, cell = floor(grid), at = grid - cell;
+    vec2 grid = vec2(dot(place, across), dot(place, ahead)) / CELL_M;
+    // no ruled lines: the rows bend, each begins elsewhere, and a sign lies a little above or below its row
+    grid.y += 1.1 * sin(dot(place, vec2(1.15, 0.50))) + 0.8 * sin(dot(place, vec2(-1.95, 1.10)) + 1.7) + 0.4 * sin(dot(place, vec2(3.70, 0.90)));
+    grid.x += 31.0 * unit(hash_u(uint(int(floor(grid.y)))));
+    vec2 cell = floor(grid), at = grid - cell;
     uint seed = hash_at(ivec2(cell), 91u), more = hash_u(seed);
     vec2 off = (0.5 - at) * CELL_M, centre = top + across * off.x + ahead * off.y;
     vec3 way = normalize(vec3(centre, z) - eye.xyz), from = vec3(way.xy, -way.z);
@@ -261,6 +265,7 @@ vec3 still_water(vec2 top, float z, float deep, vec3 bed, float px_m) {
     vec3 sign_ = (dark * 1.6 + heaven) * light + heaven * mix(vec3(2.6), 3.0 * lit_rgb.rgb / max(luminance(lit_rgb.rgb), 1e-3), 0.85 * lit_rgb.w) * crest; // a low sun gilds the crests
     bottom *= 1.0 - 0.5 * crest;
     if (unit(hash_u(more)) < bottom * 0.8) { glyph = one_of(FOUR(79, 14, 79, 26), more); sign_ = mix(sign_, bed * 1.3, bottom); } // o . o :
+    at.y += 0.45 * (unit(hash_u(seed ^ 21u)) - 0.5);
     float ink = ink_of(glyph, at, cell_px);
     float between = ink_of(94.0, vec2(fract(grid.x + 0.37), fract(grid.y + 0.5)), cell_px) * (1.0 - ink) * (1.0 - bottom);
     // stars stand still in the picture; the swell puts them out and lights them again
@@ -311,15 +316,21 @@ vec3 water_over(vec4 water, vec2 bed_place, vec3 bed, float px_m, vec3 way_in) {
     float bright = smoothstep(0.525, 0.590, drawn + 0.05 * (calm - 0.5) + 0.035 * tail), foam = smoothstep(0.50, 0.56, drawn + 0.05 * (collar - 0.6));
     float edge = 0.7 * smoothstep(0.045, 0.01, deep) * smoothstep(0.52, 0.66, grain(place - way * screen.w * 0.2, 3.0).r + 0.12);
     foam = max(foam * collar, 0.6 * edge);
+    // where it runs into the sea: the colour of that comes in, and a thin line of waves breaks against it
+    float over_sea = vPos.z + deep - origin.w + 0.10 * (grain(place, 11.0).r - 0.5), met = smoothstep(0.24, 0.04, over_sea);
+    foam = max(foam, 0.8 * smoothstep(0.075, 0.035, over_sea) * smoothstep(0.50, 0.60, 0.5 * grain(place + 0.1 * way * screen.w, 9.0).g + 0.5 * grain(place + 3.0, 3.6).r));
     // as the pond of the lane: an even dark body, the sky in it, the green of the water over both
     vec3 heaven = sky_colour(normalize(vec3(way_in.xy, -way_in.z)));
     heaven = mix(heaven / max(luminance(heaven), 1e-3), mix(vec3(0.55, 1.02, 1.12), vec3(0.62, 1.12, 0.98), direct.w), 0.70) * mix(0.030, 0.060, direct.w);
     vec3 dark = vec3(0.0022, 0.0085, 0.0095) * mix(1.0, 1.5, direct.w) + 0.12 * heaven;
     vec3 colour = (dark * 2.2 + heaven) * (0.45 + 0.9 * smoothstep(0.42, 0.55, drawn));
+    vec3 of_sea = vec3(0.022, 0.110, 0.130) * light;
+    dark = mix(dark, of_sea * 0.16, met);
+    colour = mix(colour, of_sea * (0.40 + 0.9 * smoothstep(0.42, 0.55, drawn)), met);
     colour += (heaven * 3.2 + vec3(0.10, 0.13, 0.14) * light) * bright;
     colour = mix(colour, bed * vec3(0.40, 0.62, 0.66), exp(-5.5 * deep) * (1.0 - bright));
     colour = mix(colour, vec3(0.62, 0.70, 0.74) * light, foam);
-    float coarse = max(px_m / 0.0098, 1.0);
+    float coarse = coarse_at(px_m);
     vec2 mark = signs_on(place, px_m, vec2(0.082, 0.062) * coarse, way, 0.30, 0.92, 32u, FOUR(94, 29, 13, 94));
     vec3 body = mix(dark, bed * 0.30, exp(-5.5 * deep)) + colour * 0.16 * max(bright, foam);
     float share = sun_share(normalize(way_in), 0.035), spark = sun_spark(share, mark.y, smoothstep(0.40, 0.60, drawn)) * mark.x;
@@ -335,7 +346,9 @@ void main() {
     float z = height_at(xy);
     // The pond is level, whatever its bed is like; and the rings of the land dip a little where they meet.
     bool is_pond = length(water.yz) < STILL_MPS && abs(fresh.z - z - water.x) < 0.3;
+    float over_sea = z + water.x - origin.w;
     if (water.x > -0.6) water.x += 0.16 * (grain(place, 4.6).r - 0.5) + 0.05 * (grain(place, 1.1).r - 0.5); // no bank is straight
+    if (over_sea > 0.02) water.x = max(water.x, origin.w + 0.025 - z); // there sea.glsl leaves the bed to the river
     bool is_wet = water.x > 0.0 && z + water.x > origin.w + 0.02;
     int kind = kind_at(xy, place, water, z);
     vec3 up = vec3(0.0, 0.0, 1.0), form = normalize(vec3(-vForm.xy, 1.0));
@@ -374,6 +387,7 @@ void main() {
         vec4 stone = river_stone(top);
         if (stone.x > 0.0) gl_FragDepth = gl_FragCoord.z;
         vec3 light = less_orange(stage_of(vPos + vec3(0.0, 0.0, 0.1), vec3(0.0, 0.0, 1.0))) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w);
+        light = max(light, 0.40 * less_orange(lit_rgb.rgb) * mix(MOON_GAIN, 1.0, lit_rgb.w)); // the water round it does not darken in a shadow
         seen = boulder_over(seen, top, stone, 1.5, light, px_m, 0.85);
     }
     outColour = vec4(BLACK + seen, 1.0);

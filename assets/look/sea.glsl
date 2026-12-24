@@ -32,6 +32,7 @@ void main() {
     float depth = max(origin.w - height_at(vPos.xy), 0.0);
     vec2 out_ = vec2(height_at(vPos.xy - vec2(3.0, 0.0)) - height_at(vPos.xy + vec2(3.0, 0.0)), height_at(vPos.xy - vec2(0.0, 3.0)) - height_at(vPos.xy + vec2(0.0, 3.0)));
     out_ = length(out_) > 0.05 ? normalize(out_) : vec2(0.91, -0.42); // away from the land
+    out_ = normalize(mix(out_, vec2(0.35, -0.94), smoothstep(0.25, 0.9, depth)) + 1e-4); // farther out along the swell, or it would turn in circles over every hollow
     vec2 along = vec2(-out_.y, out_.x);
     // the swell comes in, stands up where it feels the ground, breaks and runs out in foam
     float bent = grain(place, 47.0).r - 0.5, torn = grain(place + along * 0.1 * screen.w, 12.0).r;
@@ -61,7 +62,7 @@ void main() {
     vec3 sky_in = sky_colour(sent), light = stage_of(vec3(vPos.xy, origin.w), normal) * mix(2.6, 1.0, lit_rgb.w);
     vec3 body = mix(vec3(0.008, 0.045, 0.075), vec3(0.030, 0.150, 0.150), exp(-depth / 0.9));
     body = mix(body, vec3(0.160, 0.140, 0.095), 0.75 * exp(-depth / 0.16)); // sand under it
-    float coarse = max(px_m / 0.0098, 1.0);
+    float coarse = coarse_at(px_m);
     vec2 over = signs_on(place + 0.5, px_m, vec2(0.170, 0.080) * coarse, along, 0.22, 0.80, 42u, FOUR(94, 29, 13, 94));
     vec3 seen = body * light * (0.55 + 0.8 * ruffle) * (1.0 - 0.55 * max(face, 0.8 * trough)) + (vec3(0.05, 0.13, 0.14) * light + 0.25 * sky_in) * swell * (0.25 + 1.5 * over.x) + sky_in * (0.10 + 0.22 * smoothstep(0.52, 0.80, ruffle + 0.8 * wave.z));
     if (lit_rgb.w < 0.5) seen += direct.rgb * pow(max(dot(sent, to_light.xyz), 0.0), 60.0) * 1.2 * smoothstep(0.55, 0.85, ruffle); // the moon

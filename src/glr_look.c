@@ -207,7 +207,8 @@ bool glr_look_init(const GlrLookConfig *config) {
 void glr_look_draw(const LookScene *look, const GlrLayer *text, GlrTarget target) {
     for (int32_t i = 0; i < UNIT_COUNT; i++) {
         glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + (GLenum)i);
-        glBindTexture(i == UNIT_GLYPHS ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_2D, L.texture[i]);
+        const bool is_array = i == UNIT_GLYPHS || i == UNIT_STREWN;
+        glBindTexture(is_array ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_2D, L.texture[i]);
     }
     upload(look, text);
     glBindBufferBase(GL_UNIFORM_BUFFER, 0, L.frame_buffer);
@@ -399,8 +400,13 @@ static void textures_init(void) {
     grain_init();
     flat_texture(UNIT_HEIGHT, GL_LINEAR);
     flat_texture(UNIT_TUFT_MAP, GL_NEAREST);
+    /* plain earth without water, should there be no memory for the land */
+    static const uint8_t EARTH = GROUND_EARTH;
+    static const int16_t DRY[4] = { -INT16_MAX, 0, 0, 0 };
     flat_texture(UNIT_GROUND, GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8UI, 1, 1, 0, GL_RED_INTEGER, GL_UNSIGNED_BYTE, &EARTH);
     flat_texture(UNIT_WATER, GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16_SNORM, 1, 1, 0, GL_RGBA, GL_SHORT, DRY);
     flat_texture(UNIT_TUFT_NEAR, GL_NEAREST);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, 0, GL_RGBA,
                  GL_UNSIGNED_BYTE, NULL);
@@ -409,8 +415,8 @@ static void textures_init(void) {
                  GL_SHORT, NULL);
     flat_texture(UNIT_WIND, GL_LINEAR);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RG32F, WIND_NODES, WIND_NODES, 0, GL_RG, GL_FLOAT, NULL);
-    flat_texture(UNIT_CELLS, GL_NEAREST);
     flat_texture(UNIT_TOPS, GL_NEAREST);
+    flat_texture(UNIT_CELLS, GL_NEAREST);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, L.text_cols, L.text_rows, 0, GL_RGBA, GL_UNSIGNED_BYTE,
                  NULL);
     for (int32_t i = 0; i < 2; i++) {
@@ -619,7 +625,7 @@ static void upload_block(const LookScene *look) {
         .eye = vec4_of(vec3_sub(camera->eye, o), 1),
         .right = vec4_of(camera->right, 0),
         .up = vec4_of(camera->up, 0),
-        .fwd = vec4_of(camera->fwd, 0),
+        .fwd = vec4_of(camera->fwd, camera->far_m),
         .origin = vec4_of(o, fmaxf(land->sea_level_m, -1000) - o.z),
         .her = vec4_of(vec3_sub(look->her, o), look->has_her),
         .to_light = vec4_of(light->to_light, light->shaded),

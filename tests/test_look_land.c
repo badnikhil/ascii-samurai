@@ -10,6 +10,7 @@
 #include "look_grain.h"
 #include "look_scene.h"
 #include "scene.h"
+#include "water_beds.h"
 
 #define DEPTH_STEP_M (LOOK_DEEP_M / INT16_MAX)
 #define CHEST_M 1.1f
@@ -23,6 +24,7 @@ static bool island_setup(Island *fixture);
 static void island_teardown(Island *fixture);
 static void collect(Island *fixture);
 static void level_does_not_jump_beside(const LookLand *land);
+static void rivers_run(const Terrain *t, const LookLand *land);
 static float depth_m(const LookLand *land, int32_t post);
 static int32_t deepest_of_the_pond(const LookLand *land);
 static float lowest_of_her(const LookScene *look);
@@ -46,6 +48,7 @@ TEST_F(Island, pond_is_level_and_stands_and_rivers_run) {
     CHECK(pond > 500 && running > 500 && trodden > 500);
     CHECK(fastest_mps < 1.01f); /* or the signs of a river would leave their squares */
     level_does_not_jump_beside(land);
+    rivers_run(&fixture->scene.sim.terrain, land);
     const uint32_t made = land->made;
     collect(fixture);
     CHECK_INT(land->made, made); /* worked out once */
@@ -94,6 +97,43 @@ TEST(noise_of_the_ground_comes_round_without_a_seam) {
     }
     free(texels);
     free(again);
+}
+
+/* downhill, and all the way into the sea: nowhere does fresh water stand but in the pond */
+static void rivers_run(const Terrain *t, const LookLand *land) {
+    int32_t standing = 0, down = 0, up = 0, mouths = 0;
+    float highest_step_m = 0;
+    for (int32_t post = 0; post < land->cols * land->rows; post++) {
+        const LookWater w = land->water[post];
+        const float level_m = land->height[post] + depth_m(land, post);
+        const float mps = hypotf(w.flow_x, w.flow_y) * (LOOK_FAST_MPS / INT16_MAX);
+        const int32_t x = post % land->cols, y = post / land->cols;
+        if (w.depth <= 0 || level_m < t->sea_level_m + 0.03f || x < 4 || y < 4 ||
+            x >= land->cols - 4 || y >= land->rows - 4 ||
+            fabsf(level_m - land->pond_level_m) < 2 * DEPTH_STEP_M) {
+            continue;
+        }
+        standing += mps < 0.1f; /* STILL_MPS in common.glsl */
+        const float to_m = 4 / fmaxf(hypotf(w.flow_x, w.flow_y), 1);
+        const int32_t there = x + (int32_t)lroundf(w.flow_x * to_m) +
+                              (y + (int32_t)lroundf(w.flow_y * to_m)) * land->cols;
+        const float there_m = land->height[there] + depth_m(land, there);
+        down += land->water[there].depth > 0 && there_m < level_m;
+        up += land->water[there].depth > 0 && there_m > level_m;
+        const int32_t beside[4] = { post - 1, post + 1, post - land->cols, post + land->cols };
+        for (int32_t i = 0; i < 4; i++) {
+            const int32_t next = beside[i];
+            if (land->height[next] < t->sea_level_m &&
+                river_level_m(t, (Vec2){ (float)(next % land->cols),
+                                         (float)(next / land->cols) }) <= t->sea_level_m) {
+                mouths++;
+                highest_step_m = fmaxf(highest_step_m, level_m - t->sea_level_m);
+            }
+        }
+    }
+    CHECK_INT(standing, 0);
+    CHECK(down > 1000 && up < down / 20);
+    CHECK(mouths > 10 && highest_step_m < 0.2f);
 }
 
 /* the mirror of the pond hangs on this level: a jump would be seen */

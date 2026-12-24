@@ -6,7 +6,9 @@
 #include "clock.h"
 #include "hero_motion.h"
 #include "orbit.h"
+#include "physics_constants.h"
 #include "rng.h"
+#include "world.h"
 
 #define ASPECT (16.0f / 9.0f)
 #define POSTS 129
@@ -26,7 +28,7 @@ static Vec3 feet_at(const Terrain *t, float x, float y);
 FIXTURE(Hills, hills_setup, hills_teardown)
 
 TEST(perspective_puts_what_is_ahead_in_the_middle_and_right_to_the_right) {
-    const OrbitView view = { { 3, 4, 5 }, { 0, 1, 0 }, { 1, 0, 0 }, { 0, 0, 1 } };
+    const OrbitView view = { { 3, 4, 5 }, { 0, 1, 0 }, { 1, 0, 0 }, { 0, 0, 1 }, 10 };
     const Mat4 to_screen = orbit_matrix(&view, (Vec3){ 0, 0, 0 }, ASPECT);
     const Vec3 ahead = on_screen(&to_screen, (Vec3){ 3, 14, 5 });
     CHECK_NEAR(ahead.x, 0, 1e-5);
@@ -132,6 +134,42 @@ TEST(she_never_leaves_the_picture_at_a_sprint) {
         }
     }
     terrain_shutdown(&level);
+}
+
+/* close to her a jump is half as high as the picture, and rock is as steep as 45 degrees */
+TEST(she_stays_in_the_picture_in_a_jump_and_on_steep_rock) {
+    for (int32_t i = 0; i < 3 * 3 * 2; i++) {
+        const float slope = (const float[]){ 0, -1, 1 }[i / 6];
+        const float mps = slope != 0 ? HERO_RUN_MPS : HERO_SPRINT_MPS;
+        const bool jumps = slope == 0;
+        const float distance_m = (const float[]){ 7, 11, 24 }[i / 2 % 3];
+        const float way = PI_F / 3 + (float)(i % 2) * PI_F; /* up and down the screen */
+        Terrain land;
+        REQUIRE(terrain_init(&land, POSTS, POSTS));
+        const Vec2 ahead = { cosf(way), sinf(way) };
+        for (int32_t post = 0; post < POSTS * POSTS; post++) {
+            const Vec2 off = { (float)(post % POSTS) - 64, (float)(post / POSTS) - 64 };
+            land.height[post] = slope * vec2_dot(off, ahead);
+        }
+        terrain_update_height_bounds(&land);
+        Orbit orbit = orbit_start((Vec3){ 64, 64, 0 });
+        orbit.distance_m = orbit.prev_distance_m = orbit.wanted_m = distance_m;
+        float worst = 0;
+        for (int32_t step = 1; step <= 2 * SIM_HZ; step++) {
+            const float t_s = (float)step * SIM_DT_S, far_m = mps * t_s;
+            const float in_air_s = fmodf(t_s, 2 * JUMP_MPS / GRAVITY_MPS2);
+            const float up_m = jumps ? JUMP_MPS * in_air_s - GRAVITY_MPS2 / 2 * in_air_s * in_air_s
+                                     : slope * far_m;
+            const Vec3 feet = { 64 + far_m * ahead.x, 64 + far_m * ahead.y, up_m };
+            orbit_step(&orbit, feet, SIM_DT_S);
+            const OrbitView view = orbit_view(&orbit, &land, 1);
+            const Mat4 to_screen = orbit_matrix(&view, (Vec3){ 0, 0, 0 }, ASPECT);
+            const float top = on_screen(&to_screen, vec3_add(feet, (Vec3){ 0, 0, 1.65f })).y;
+            worst = fmaxf(worst, fmaxf(top, -on_screen(&to_screen, feet).y));
+        }
+        CHECK_NEAR(worst, 0, 1);
+        terrain_shutdown(&land);
+    }
 }
 
 TEST(camera_starts_and_stops_without_a_jerk) {

@@ -14,7 +14,8 @@
 #define ROOM_FROM_M 5.0f
 /* at USUAL_M; nearer it is faster: she must not outrun the picture */
 #define FOLLOW_PER_S 9.0f
-#define FOLLOW_UP_PER_S 5.0f /* slower: steps and bumps do not shake the picture */
+/* slower: steps and bumps do not shake the picture; but close to her a jump would leave it */
+#define FOLLOW_UP_PER_S 5.0f
 #define ZOOM_PER_S 7.0f
 #define CLEAR_OF_GROUND_M 0.30f
 #define SIGHT_SAMPLES 12 /* between her and the camera */
@@ -45,7 +46,9 @@ void orbit_step(Orbit *orbit, Vec3 feet, float dt_s) {
     const float per_s = FOLLOW_PER_S * USUAL_M / orbit->distance_m;
     spring_step(&orbit->follow.x, &orbit->follow_mps.x, goal.x, per_s, dt_s);
     spring_step(&orbit->follow.y, &orbit->follow_mps.y, goal.y, per_s, dt_s);
-    spring_step(&orbit->follow.z, &orbit->follow_mps.z, feet.z, FOLLOW_UP_PER_S, dt_s);
+    const float near = fmaxf(USUAL_M / orbit->distance_m, 1);
+    spring_step(&orbit->follow.z, &orbit->follow_mps.z, feet.z, FOLLOW_UP_PER_S * near * near,
+                dt_s);
     orbit->distance_m = lerpf(orbit->wanted_m, orbit->distance_m, expf(-ZOOM_PER_S * dt_s));
 }
 
@@ -89,6 +92,7 @@ OrbitView orbit_view(const Orbit *orbit, const Terrain *terrain, float alpha) {
     view.fwd = vec3_norm(vec3_sub(target, view.eye));
     view.right = vec3_norm(vec3_cross(view.fwd, (Vec3){ 0, 0, 1 }));
     view.up = vec3_cross(view.right, view.fwd);
+    view.far_m = vec3_len(vec3_sub(target, view.eye));
     return view;
 }
 

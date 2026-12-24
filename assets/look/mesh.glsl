@@ -15,6 +15,8 @@ flat out int vStuff, vPart;
 void main() {
     vPos = aPos + uFrom; vNormal = aNormal; vPlace = aPlace; vStuff = int(aStuff); vWeave = aWeave; vPart = int(aPart);
     if (uPass == 1 || uPass == 2) {
+        // A low sun shines under her hem: two lines and then a block. There the shadow of the skirt reaches down.
+        if (vStuff == HAKAMA && counts.w == 0) vPos.z -= 0.17 * aPlace.y * aPlace.y * smoothstep(0.5, 0.25, to_light.z);
         gl_Position = to_shadow[uPass - 1] * vec4(vPos, 1.0);
         return;
     }

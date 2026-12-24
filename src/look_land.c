@@ -14,7 +14,11 @@
     0x80008000u       /* bits for ground_place_at: exactly here; the shader frays the borders */
 #define WATER_REACH 7 /* posts: past the banks of the widest river (water_beds.c) */
 #define FLOW_REACH 4  /* posts: so far the current of the middle carries the sides along */
-#define DOWNSTREAM_POSTS 6  /* the way and the fall of a river are taken over so many */
+#define DOWNSTREAM_POSTS 6 /* the way and the fall of a river are taken over so many */
+#define MOUTH_POSTS 14     /* from the sea: so far up a river its surface comes down to it */
+#define MOUTH_STEP_M 0.05f /* that much is left where they meet */
+#define MOUTH_SLOPE 0.05f
+#define MOUTH_DEPTH_M 0.12f /* over its bed, at least */
 #define BROOK_DEPTH_M 0.08f /* for its speed alone */
 #define MANNING_N 0.040f    /* s/m^(1/3): a natural stream with stones (Chow 1959) */
 #define SLOWEST_MPS 0.15f
@@ -23,7 +27,8 @@
 typedef struct {
     LookLand *out;
     MappedLand from;
-    Vec2 *flow; /* m/s, at the posts in the middle of rivers and brooks; else 0 */
+    Vec3 *flow; /* m/s, at the posts in the middle of rivers and brooks; else 0. z: how much lower
+                   than river_level_m the water stands there, metres */
 } Survey;
 
 static bool is_same(const LookLand *out, MappedLand land);
@@ -34,10 +39,11 @@ static void lay_water(const Survey *survey);
 static bool is_stream(const Terrain *t, int32_t post);
 static Vec2 flow_from(const Terrain *t, int32_t post);
 static int32_t next_downstream(const Terrain *t, int32_t post);
+static float drop_at_mouth(const Terrain *t, int32_t post);
 static void lay_round(const Survey *survey, int32_t middle, int32_t reach);
 static LookWater water_at(const Survey *survey, int32_t x, int32_t y);
 static float level_at(MappedLand land, int32_t x, int32_t y);
-static Vec2 flow_round(const Survey *survey, int32_t x, int32_t y);
+static Vec3 flow_round(const Survey *survey, int32_t x, int32_t y, int32_t reach);
 static int16_t part_code(float value, float whole);
 
 void look_land_collect(LookLand *out, MappedLand land) {
@@ -154,7 +160,8 @@ static void lay_water(const Survey *survey) {
     const int32_t posts = t->posts_x * t->posts_y;
     for (int32_t post = 0; post < posts; post++) {
         if (is_stream(t, post)) {
-            survey->flow[post] = flow_from(t, post);
+            const Vec2 flow = flow_from(t, post);
+            survey->flow[post] = (Vec3){ flow.x, flow.y, drop_at_mouth(t, post) };
         }
     }
     for (int32_t post = 0; post < posts; post++) {
@@ -166,9 +173,14 @@ static void lay_water(const Survey *survey) {
     }
 }
 
-/* the middle of a river or of a brook */
+/* The middle of a river or of a brook. Near the shore a river has its bed below the level of the
+ * sea; it ends where its surface has come down to that. */
 static bool is_stream(const Terrain *t, int32_t post) {
-    return terrain_post_root_m(t, post) >= RIVER_ROOT_M / 2 && t->height[post] >= t->sea_level_m;
+    if (terrain_post_root_m(t, post) < RIVER_ROOT_M / 2) {
+        return false;
+    }
+    const Vec2 at = { (float)(post % t->posts_x), (float)(post / t->posts_x) };
+    return t->height[post] >= t->sea_level_m || river_level_m(t, at) > t->sea_level_m;
 }
 
 /* Manning's formula for a broad stream: from its depth and its fall */
@@ -204,6 +216,29 @@ static int32_t next_downstream(const Terrain *t, int32_t post) {
     return next;
 }
 
+/* River_level_m keeps a river as deep as ever up to its last post, half a metre over the sea. It
+ * runs out over the beach instead. */
+static float drop_at_mouth(const Terrain *t, int32_t post) {
+    const int32_t x = post % t->posts_x, y = post / t->posts_x;
+    const float level_m = river_level_m(t, (Vec2){ (float)x, (float)y });
+    if (level_m > t->sea_level_m + MOUTH_STEP_M + MOUTH_SLOPE * MOUTH_POSTS) {
+        return 0;
+    }
+    float to_sea_m = INFINITY;
+    for (int32_t row = y - MOUTH_POSTS; row <= y + MOUTH_POSTS; row++) {
+        for (int32_t col = x - MOUTH_POSTS; col <= x + MOUTH_POSTS; col++) {
+            const float far_m = hypotf((float)(col - x), (float)(row - y));
+            if (col >= 0 && row >= 0 && col < t->posts_x && row < t->posts_y && far_m < to_sea_m &&
+                t->height[col + row * t->posts_x] < t->sea_level_m &&
+                river_level_m(t, (Vec2){ (float)col, (float)row }) <= t->sea_level_m) {
+                to_sea_m = far_m;
+            }
+        }
+    }
+    const float wanted_m = t->sea_level_m + MOUTH_STEP_M + MOUTH_SLOPE * to_sea_m;
+    return fmaxf(level_m - fmaxf(wanted_m, t->height[post] + MOUTH_DEPTH_M), 0);
+}
+
 static void lay_round(const Survey *survey, int32_t middle, int32_t reach) {
     const Terrain *t = survey->from.terrain;
     const int32_t col = middle % t->posts_x, row = middle / t->posts_x;
@@ -223,9 +258,16 @@ static void lay_round(const Survey *survey, int32_t middle, int32_t reach) {
 static LookWater water_at(const Survey *survey, int32_t x, int32_t y) {
     const Terrain *t = survey->from.terrain;
     const int32_t post = x + y * t->posts_x;
-    const float level_m = level_at(survey->from, x, y), depth_m = level_m - t->height[post];
+    const float level_m = level_at(survey->from, x, y);
     const bool is_pond = level_m == survey->from.biomes->pond_level_m; /* with its shore */
-    const Vec2 flow = is_pond ? (Vec2){ 0, 0 } : flow_round(survey, x, y);
+    Vec3 flow = { 0, 0, 0 };
+    if (!is_pond) {
+        flow = flow_round(survey, x, y, FLOW_REACH);
+        if (flow.x == 0 && flow.y == 0) { /* the far side of a broad one: it does not stand */
+            flow = flow_round(survey, x, y, WATER_REACH + 1);
+        }
+    }
+    const float depth_m = fmaxf(level_m - flow.z, t->sea_level_m) - t->height[post];
     const bool is_brook = !is_pond && is_stream(t, post);
     return (LookWater){ part_code(depth_m, LOOK_DEEP_M), part_code(flow.x, LOOK_FAST_MPS),
                         part_code(flow.y, LOOK_FAST_MPS),
@@ -243,12 +285,12 @@ static float level_at(MappedLand land, int32_t x, int32_t y) {
     return river_level_m(land.terrain, (Vec2){ (float)x, (float)y });
 }
 
-static Vec2 flow_round(const Survey *survey, int32_t x, int32_t y) {
+static Vec3 flow_round(const Survey *survey, int32_t x, int32_t y, int32_t reach) {
     const Terrain *t = survey->from.terrain;
-    Vec2 sum = { 0, 0 };
+    Vec3 sum = { 0, 0, 0 };
     float weight = 0;
-    for (int32_t row = y - FLOW_REACH; row <= y + FLOW_REACH; row++) {
-        for (int32_t col = x - FLOW_REACH; col <= x + FLOW_REACH; col++) {
+    for (int32_t row = y - reach; row <= y + reach; row++) {
+        for (int32_t col = x - reach; col <= x + reach; col++) {
             const int32_t post = col + row * t->posts_x;
             if (col < 0 || row < 0 || col >= t->posts_x || row >= t->posts_y ||
                 (survey->flow[post].x == 0 && survey->flow[post].y == 0)) {
@@ -256,11 +298,11 @@ static Vec2 flow_round(const Survey *survey, int32_t x, int32_t y) {
             }
             const float to_x = (float)(col - x), to_y = (float)(row - y);
             const float w = 1 / (1 + to_x * to_x + to_y * to_y);
-            sum = vec2_add(sum, vec2_scale(survey->flow[post], w));
+            sum = vec3_add(sum, vec3_scale(survey->flow[post], w));
             weight += w;
         }
     }
-    return weight > 0 ? vec2_scale(sum, 1 / weight) : sum;
+    return weight > 0 ? vec3_scale(sum, 1 / weight) : sum;
 }
 
 static int16_t part_code(float value, float whole) {
