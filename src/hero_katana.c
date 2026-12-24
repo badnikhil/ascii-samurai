@@ -73,9 +73,9 @@ KatanaPlace hero_katana_at(const HeroSword *sword, const BodyPose *pose, float a
     const SwordHold hold = hero_sword_at(sword, alpha);
     const Sheath sheath = hero_sheath_at(sword, alpha);
     const BodyAxes *pelvis = &pose->axes[TURNS_WITH_PELVIS];
-    const float *channel = sword->channel;
-    const float hands =
-        fmaxf(channel[SWORD_RIGHT], fmaxf(channel[SWORD_LEFT], channel[SWORD_LEFT_MOUTH]));
+    const float hands = fmaxf(hero_sword_channel_at(sword, SWORD_RIGHT, alpha),
+                              fmaxf(hero_sword_channel_at(sword, SWORD_LEFT, alpha),
+                                    hero_sword_channel_at(sword, SWORD_LEFT_MOUTH, alpha)));
     const float rest = 1 - shape_smooth(0, 1, hands);
     const Vec3 rest_at =
         vec3_add(pose->joint[JOINT_PELVIS], body_axes_vector(pelvis, REST_MOUTH_M));
@@ -83,7 +83,7 @@ KatanaPlace hero_katana_at(const HeroSword *sword, const BodyPose *pose, float a
     const Vec3 to_tip =
         vec3_norm(vec3_lerp(sheath.to_tip, body_axes_vector(pelvis, vec3_norm(REST_WAY)), rest));
     /* the sheath turns with the sword that is laid into it */
-    const float flat = clampf(channel[SWORD_SHEATH_TURN], 0, 1);
+    const float flat = clampf(hero_sword_channel_at(sword, SWORD_SHEATH_TURN, alpha), 0, 1);
     const Vec3 edge =
         body_axes_vector(pelvis, (Vec3){ flat * EDGE_FLAT_X, flat * EDGE_FLAT_Y, 1 - flat });
     KatanaPlace place = { .held = { hold.base, hold.axes, { 0, 0, 0 } },
