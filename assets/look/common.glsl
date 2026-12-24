@@ -24,7 +24,7 @@ layout(std140) uniform Frame {
     vec4 lit_rgb;       // ground and grass in the light; w: 1 day, 0 night
     vec4 shade_rgb;     // and out of it; w: 1 when the lamps are lit
     vec4 eyes[2];       // the middle of hers, left and right; w: 0 closed .. 1 open
-    vec4 air;           // how far the wind has carried what floats in it, modulo 8 LOOK_SEED_BOX_M; z: 1 in the light picture
+    vec4 air;           // how far the wind has carried what floats in it, modulo 8 LOOK_SEED_BOX_M; z: 1 in the light picture; w: how dark a blow has made the world
     vec4 fresh;         // the level of rivers and ponds of the land beside her, from the origin; y: 1 if there is any; z: the level of the pond
     vec4 flood;         // x: the height of the still water that mirrors; from the origin; y: 1 with puddles; z: 1 when anything is wet
     vec4 fly_light;     // of uFlyLight: its corner from the origin, 1 / its size, 1 when there is a light
@@ -238,6 +238,10 @@ vec3 stage_of(vec3 pos, vec3 normal) { return stage_with(lit_at(pos, normal), po
 
 // paper by day: pale and warm, dim under the eaves
 vec3 paper_by_day(vec3 stage) { return vec3(0.80, 0.63, 0.40) * (0.42 + 0.34 * stage); }
+// What the world keeps of its brightness while a hard blow holds its breath (look_blow.c). For the finished colour,
+// not for the light: that chooses the letters too, and they would change. Not for her, nor for what shines itself.
+float world_left() { return 1.0 - air.w; }
+float world_left(bool is_lamp) { return is_lamp ? mix(world_left(), 1.0, shade_rgb.w) : world_left(); }
 float lamps_left() { return mix(0.05, 1.0, shade_rgb.w); }
 
 // She is lit like someone on a stage: by day and by night the brightest thing in the picture.

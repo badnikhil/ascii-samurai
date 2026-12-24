@@ -17,11 +17,6 @@
 #define IN_SHEATH_COS 0.98f
 #define IN_SHEATH_OFF_M 0.05f
 
-/* The arc is bright for a tip this fast and nothing below; it fades within TRAIL_STEPS steps. */
-#define TRAIL_FROM_MPS 10.0f
-#define TRAIL_FULL_MPS 17.0f
-#define TRAIL_STEPS 8.0f
-#define TRAIL_ROOT 0.42f /* the part of the blade nearer to the guard leaves none */
 #define TRAIL_SPACING_CELLS 0.7f
 /* glyph_density gives '~' from here on; all before it are empty at 2 x 4 pixels, and an empty glyph
  * still wipes out the grass behind it */
@@ -100,7 +95,7 @@ void sword_trail_draw(const HeroSword *sword, const ViewFrame *hers, Grid *grid)
     edge[0] = trail_edge(sword, 0, 0);
     edge[1] = trail_edge(sword, 0, 0);
     const SwordHold hold = hero_sword_at(sword, hers->alpha);
-    edge[1].root = on_blade(&hold, TRAIL_ROOT * BLADE_M);
+    edge[1].root = on_blade(&hold, SWORD_ARC_ROOT * BLADE_M);
     edge[1].tip = on_blade(&hold, BLADE_M);
     for (int32_t i = 1; i < SWORD_TRAIL_STEPS; i++) {
         edge[i + 1] = trail_edge(sword, i, (float)i - 1 + hers->alpha);
@@ -186,10 +181,11 @@ static int32_t trail_slot(const HeroSword *sword, int32_t back) {
 /* the blade as it was `back` steps before the newest, seen `age` steps after */
 static TrailEdge trail_edge(const HeroSword *sword, int32_t back, float age) {
     const int32_t at = trail_slot(sword, back);
-    const float left = clampf(1 - age / TRAIL_STEPS, 0, 1);
-    const float fast =
-        clampf((sword->trail_mps[at] - TRAIL_FROM_MPS) / (TRAIL_FULL_MPS - TRAIL_FROM_MPS), 0, 1);
-    return (TrailEdge){ vec3_lerp(sword->trail[at][0], sword->trail[at][1], TRAIL_ROOT),
+    const float left = clampf(1 - age / SWORD_ARC_STEPS, 0, 1);
+    const float fast = clampf((sword->trail_mps[at] - SWORD_ARC_FROM_MPS) /
+                                  (SWORD_ARC_FULL_MPS - SWORD_ARC_FROM_MPS),
+                              0, 1);
+    return (TrailEdge){ vec3_lerp(sword->trail[at][0], sword->trail[at][1], SWORD_ARC_ROOT),
                         sword->trail[at][1], fast * left };
 }
 

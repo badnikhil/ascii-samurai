@@ -146,8 +146,7 @@ static int32_t shown_row(const Settings *settings, int32_t nth) {
 }
 
 /* In the middle, or beside the full debug panel if it would cover that and there is room.
- * A panel larger than the screen starts at its top left, so labels and values stay in sight.
- * ponytail: rows past the bottom are cut; scroll once there are more than about 38 settings. */
+ * A panel larger than the screen starts at its top left, so labels and values stay in sight. */
 static HudBox centred_box(const Grid *overlay, int32_t w, int32_t items) {
     int32_t h = items + PANEL_PAD_ROWS;
     int32_t col = (overlay->cols - w) / 2, row = (overlay->rows - h) / 2;
@@ -181,8 +180,10 @@ static void draw_settings(const Menu *menu, const Settings *settings, Grid *over
     int32_t count = shown_count(settings);
     HudBox box = centred_box(overlay, SETTINGS_W, count);
     hud_panel(overlay, box, "SETTINGS");
-    for (int32_t nth = 0; nth < count; nth++) {
-        CellPos at = { box.col, box.row + 2 + nth };
+    const int32_t room = overlay->rows - box.row - 2; /* a small picture scrolls with the cursor */
+    const int32_t first = menu->cursor >= room ? menu->cursor - room + 1 : 0;
+    for (int32_t nth = first; nth < count; nth++) {
+        CellPos at = { box.col, box.row + 2 + nth - first };
         draw_setting_row(overlay, at, settings_view(settings, shown_row(settings, nth)),
                          nth == menu->cursor);
     }

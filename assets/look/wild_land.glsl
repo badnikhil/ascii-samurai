@@ -403,7 +403,7 @@ void main() {
     vec4 stone = water.x > -2.0 ? river_stone(to_world(top)) : vec4(-1.0);
     if (stone.x > 0.0) { // nothing is seen of what is under it
         vec3 stage = stage_of(vec3(top, vPos.z + max(water.x, 0.0) + 0.1), vec3(0.0, 0.0, 1.0));
-        outColour = vec4(BLACK + boulder_over(vec3(0.0), to_world(top), stone, RIVER_STONE_M, on_river_stone(stage), px_m, 0.85), 1.0);
+        outColour = vec4((BLACK + boulder_over(vec3(0.0), to_world(top), stone, RIVER_STONE_M, on_river_stone(stage), px_m, 0.85)) * world_left(), 1.0);
         return;
     }
     int kind = kind_at(xy, place, water, z);
@@ -448,6 +448,6 @@ void main() {
     }
     seen = mix(seen, low.rgb, low.a);
     if (stone.x > -0.45) seen = boulder_over(seen, to_world(top), stone, RIVER_STONE_M, vec3(0.0), px_m, 0.85); // its shade
-    outColour = vec4(BLACK + seen, 1.0);
+    outColour = vec4((BLACK + seen) * world_left(), 1.0);
 }
 #endif

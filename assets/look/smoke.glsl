@@ -43,6 +43,6 @@ out vec4 outColour;
 void main() {
     float ink = ink_at(vGlyph, vAt) * vInk;
     if (ink < 0.01) discard;
-    outColour = vec4(vColour, ink);
+    outColour = vec4(vColour * world_left(), ink);
 }
 #endif

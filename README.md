@@ -136,7 +136,8 @@ On still, mild June evenings fireflies come out over the grass, most of them nea
 | `--orbit YAW:PITCH:DISTANCE` | hold the camera there: degrees and metres |
 | `--turn DEGREES` | with `--orbit`: go round her, degrees a second |
 | `--look-off NAME[,NAME...]` | leave out parts of the picture, to see what each does; a wrong name lists them |
-| `--film FILE` | with `--headless`: write every frame to FILE as PPM pictures, for example a pipe to ffmpeg |
+| `--film FILE` | with `--headless`: write every frame to FILE as PPM pictures, for example a pipe to ffmpeg; slow time after a hard blow is in it |
+| `--blow_dim 0`, `--blow_slow 0` | a hard blow does not darken the world, does not slow time; also in the settings screen |
 
 The shaders are in `assets/look/` and are read when the game starts.
 
@@ -281,7 +282,7 @@ Esc stops the world where it is and opens Resume / Settings / Quit. Up / Down or
 selects, Esc goes back one level (from the menu itself: resume).
 
 Settings lists the options with their values; Left / Right or A / D changes one. Zoom, fullscreen, view, nights,
-rain, sound and volume change at once, a new world seed "needs restart". Leaving the screen writes the values changed
+rain, what a hard blow does in the 3D view, sound and volume change at once, a new world seed "needs restart". Leaving the screen writes the values changed
 there into `settings.cfg` as it is at that moment. All other lines stay as they are, also ones you edited while the
 game was running, and `--windowed`, `--view`, `--night` and `--seed` stay one-run flags. If the file cannot be written, the
 menu says "Not saved".

@@ -297,7 +297,10 @@ TEST(panel_wider_than_the_screen_keeps_label_and_value) {
     REQUIRE(grid_init(&overlay, SMALLEST_COLS, SMALLEST_ROWS));
     menu_draw(&menu, &s, &overlay);
     CHECK(row_with(&overlay, "> zoom", line) >= 0 && strstr(line, "< 20 m across"));
-    CHECK(row_with(&overlay, "enemies", line) >= 0); /* down to the last row */
+    menu = open_settings_at(&s, "combat");
+    grid_clear(&overlay);
+    menu_draw(&menu, &s, &overlay);
+    CHECK(row_with(&overlay, "> enemies", line) >= 0); /* it scrolls down to the last row */
     grid_free(&overlay);
 }
 

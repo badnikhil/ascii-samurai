@@ -26,7 +26,8 @@ typedef struct {
 /* After the platform fed this frame's keys: acts on them and returns the simulation steps to run
  * now, none while the menu is open. Quit in the menu is a press of ACT_QUIT. */
 int32_t ui_frame(Ui *ui, InputState *input, Scene *scene, double elapsed_s);
-bool ui_is_paused(const Ui *ui);  /* by the menu or the debug key */
+float ui_pace(const Ui *ui, const Scene *scene); /* game seconds per second, by a hard blow */
+bool ui_is_paused(const Ui *ui);                 /* by the menu or the debug key */
 void ui_close(Ui *ui);            /* saves what the menu changed and has not saved yet */
 float ui_world_dim(const Ui *ui); /* 0..1: how much darker the world is drawn */
 #endif

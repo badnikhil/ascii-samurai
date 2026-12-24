@@ -11,6 +11,7 @@
 #include "look_clippings.h"
 #include "look_land.h"
 #include "look_life.h"
+#include "look_blow.h"
 #include "look_set.h"
 #include "look_tricks.h"
 #include "mat4.h"
@@ -135,6 +136,7 @@ typedef struct LookScene {
     const Rain *rain; /* the sim's; its places count from the world's corner */
     const Puddles *puddles;
     float back_s;        /* so long before the end of the step is the moment of the picture */
+    LookBlow blow;       /* look_blow_collect fills it, after look_scene_collect */
     uint32_t tricks_off; /* LOOK_ bits */
 } LookScene;
 

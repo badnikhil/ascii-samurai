@@ -8,6 +8,12 @@
 
 #define SWORD_RODS 8
 
+/* The arc is bright for a tip this fast and nothing below; it fades within SWORD_ARC_STEPS. */
+#define SWORD_ARC_FROM_MPS 10.0f
+#define SWORD_ARC_FULL_MPS 17.0f
+#define SWORD_ARC_STEPS 8.0f
+#define SWORD_ARC_ROOT 0.42f /* the part of the blade nearer to the guard leaves none */
+
 typedef struct {
     Vec3 a, b;
     float radius_m;

@@ -76,6 +76,6 @@ void main() {
     // where there is less foam there are fewer signs of it, none paler
     float shown = froth.x * smoothstep(froth.y - 0.12, froth.y + 0.12, foam * 1.15 - 0.10), ring = bubble.x * step(bubble.y, foam);
     float white = max(max(shown * (0.42 + 0.35 * froth.y), 0.95 * ring), 0.05 * smoothstep(0.3, 0.9, foam));
-    outColour = vec4(vec3(0.0009, 0.0010, 0.0018) + mix(colour * mix(2.2, 1.0, lit_rgb.w), vec3(0.60, 0.68, 0.70) * less_orange(light) * mix(1.7, 1.0, lit_rgb.w), white), 1.0);
+    outColour = vec4((vec3(0.0009, 0.0010, 0.0018) + mix(colour * mix(2.2, 1.0, lit_rgb.w), vec3(0.60, 0.68, 0.70) * less_orange(light) * mix(1.7, 1.0, lit_rgb.w), white)) * world_left(), 1.0);
 }
 #endif

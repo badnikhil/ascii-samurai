@@ -173,7 +173,7 @@ static bool parse_value_arg(App *app, const char *key, const char *value) {
     Args *a = &app->args;
     Settings *s = &app->ui.settings;
     if (!strcmp(key, "--view") || !strcmp(key, "--seed") || !strcmp(key, "--night") ||
-        !strcmp(key, "--detail")) {
+        !strcmp(key, "--detail") || !strcmp(key, "--blow_dim") || !strcmp(key, "--blow_slow")) {
         /* a settings row, for this run */
         char line[PATH_CHARS];
         snprintf(line, sizeof line, "%s=%s", key + strlen("--"), value);
@@ -519,6 +519,7 @@ static void app_draw(App *app, float alpha) {
                                 (float)s->fb_w / (float)s->fb_h,
                                 app->scene.def->dress };
         look_scene_collect(&app->look, &from);
+        look_blow_collect(&app->look, &app->scene.blow, &app->scene.sim, s->blow_dim);
     }
     draw_hud(app);
     menu_draw(&app->ui.menu, &app->ui.settings, &app->hud);
@@ -602,11 +603,16 @@ static int run_headless(App *app) {
     }
     float *cpu_ms = gpu_ms + room, *both_ms = cpu_ms + room;
     double t0 = platform_seconds(), sum_step = 0, sum_draw = 0;
+    float shown = 1; /* of the last step: all of it, but in a film whose time runs slower */
     for (int32_t f = 0; f < a->frames; f++) {
-        if (a->play_path) {
-            app_run_steps(app, 1);
-        } else {
-            app_step_built_in_script(app);
+        shown += film ? ui_pace(&app->ui, &app->scene) : 1;
+        if (shown > 1) {
+            shown -= 1;
+            if (a->play_path) {
+                app_run_steps(app, 1);
+            } else {
+                app_step_built_in_script(app);
+            }
         }
         if (wav.file) {
             float stereo[STEP_SOUND_FRAMES * SOUND_CHANNELS];
@@ -614,7 +620,7 @@ static int run_headless(App *app) {
             wav_write(&wav, stereo, STEP_SOUND_FRAMES);
         }
         hold_orbit(app, f);
-        app_draw(app, 1.0f);
+        app_draw(app, shown);
         if (need_gl) {
             app_submit(app);
             glr_finish(); /* no swap here: finish so the GPU timer and the still are complete */

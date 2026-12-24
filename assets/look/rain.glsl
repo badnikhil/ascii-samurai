@@ -253,6 +253,6 @@ void main() {
     float ink = smoothstep(0.06, 0.40, texture(uGlyphs, vec3(vAt, vGlyph)).r);
     ink *= vColour.a;
     if (ink < 0.004) discard;
-    outColour = vec4(vColour.rgb, ink);
+    outColour = vec4(vColour.rgb * world_left(), ink);
 }
 #endif

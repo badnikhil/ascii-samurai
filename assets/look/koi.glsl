@@ -170,6 +170,6 @@ out vec4 outColour;
 void main() {
     float letter = ink_at(max(vGlyph, 0.0), vAt), ink = vGlyph < 0.0 ? 1.0 : letter;
     if (ink < 0.03) discard;
-    outColour = vec4(vColour.rgb, ink * vColour.w);
+    outColour = vec4(vColour.rgb * world_left(), ink * vColour.w);
 }
 #endif

@@ -216,7 +216,7 @@ void main() {
         float seed_ink = smoothstep(0.06, 0.40, textureLod(uGlyphs, vec3(in_, one_of(SEED, own)), log2(units) - 0.5).r);
         if (seed_ink < 0.1) discard;
         vec3 silver = (max(luminance(vTips), 0.02) * 1.7 + 0.03) * mix(vec3(1.0), vTips / max(luminance(vTips), 1e-3), 0.25);
-        outColour = vec4(min(silver * mix(0.40, 1.25, unit(hash_u(own))), vec3(0.75)) + BLACK, seed_ink);
+        outColour = vec4((min(silver * mix(0.40, 1.25, unit(hash_u(own))), vec3(0.75)) + BLACK) * world_left(), seed_ink);
         return;
     }
     // Which of its letters is here: they are counted from the tip, so that only the one in the dark at
@@ -270,6 +270,6 @@ void main() {
     vec3 seen = vGlyph < -1.5 ? vColour * (0.75 + 0.75 * up_)
               : vColour * mix(0.10, 1.15, smoothstep(0.05, 0.85, rise)) + vTips * smoothstep(0.62, 1.0, rise);
     seen *= min(1.0, 0.80 / max(luminance(seen), 1e-3));
-    outColour = vec4(seen + BLACK, ink);
+    outColour = vec4((seen + BLACK) * world_left(), ink);
 }
 #endif

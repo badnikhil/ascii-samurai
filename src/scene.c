@@ -61,6 +61,7 @@ bool scene_init(Scene *s, const SceneConfig *config) {
     s->map = false;
     s->lacks_world_view = false;
     s->orbit = orbit_start(s->sim.world.ents[s->marker].pos);
+    s->blow = (Blow){ 0 };
     s->debug_layers = s->def->debug_layers;
     go_to_place(s, 0);
     const char *start = getenv("GAME_PLACE"); /* preview only: a PlaceKind, she stands south of it */
@@ -88,6 +89,7 @@ void scene_step(Scene *s, const Input *in) {
     apply_debug_keys(s, in);
     const Input turned = seen_from_camera(s, in);
     sim_step(&s->sim, &turned);
+    blow_step(&s->blow, &s->sim);
     orbit_her(s, in);
     const Entity *m = &s->sim.world.ents[s->marker];
     camera_step(&s->camera, s->view, &s->sim.terrain, m);

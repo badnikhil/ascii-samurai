@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "glr_clippings.h"
+#include "glr_blow.h"
 #include "glr_gl.h"
 #include "glr_life.h"
 #include "glr_rain.h"
@@ -118,6 +119,7 @@ typedef enum {
     PROGRAM_RAIN,
     PROGRAM_KOI,
     PROGRAM_FIREFLIES,
+    PROGRAM_BLOW,
     PROGRAM_GLOW,
     PROGRAM_DEVELOP,
     PROGRAM_OVERLAY,
@@ -142,6 +144,7 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_RAIN] = "rain",
     [PROGRAM_KOI] = "koi",
     [PROGRAM_FIREFLIES] = "fireflies",
+    [PROGRAM_BLOW] = "blow",
     [PROGRAM_GLOW] = "glow",
     [PROGRAM_DEVELOP] = "develop",
     [PROGRAM_OVERLAY] = "overlay",
@@ -300,6 +303,7 @@ void glr_look_shutdown(void) {
     glr_rain_shutdown();
     glr_village_shutdown();
     glr_life_shutdown();
+    glr_blow_shutdown();
     free(L.hero.sent);
     free(L.things.sent);
     free(L.set.sent);
@@ -593,6 +597,7 @@ static void buffers_init(void) {
     glr_rain_init();
     glr_village_init();
     glr_life_init();
+    glr_blow_init();
     glBindVertexArray(L.empty_vao);
 }
 
@@ -715,7 +720,8 @@ static void upload_block(const LookScene *look) {
                     look->dressed_by != NULL },
         .lit = vec4_of_light(light->lit, light->day),
         .shade = vec4_of_light(light->shade, light->lamps),
-        .air = { look->air_m.x, look->air_m.y, L.work == &LIGHT, 0 },
+        .air = { look->air_m.x, look->air_m.y, L.work == &LIGHT,
+                 (look->tricks_off & LOOK_BLOW) ? 0 : look->blow.dim },
         .fresh = { look->fresh_m - o.z, look->has_fresh, look->land.pond_level_m - o.z, 0 },
         .flood = { look->mirror_m - o.z, look->has_puddles, look->is_wet, 0 },
         .fly_light = { look->life.light_first_m.x, look->life.light_first_m.y,
@@ -911,6 +917,7 @@ static void draw_picture(const LookScene *look) {
         glDrawArrays(GL_TRIANGLES, 0, SEEDS * VERTICES_PER_LETTER);
     }
     glr_life_draw_fireflies(L.program[PROGRAM_FIREFLIES], &look->life);
+    glr_blow_draw(L.program[PROGRAM_BLOW], look);
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
 }

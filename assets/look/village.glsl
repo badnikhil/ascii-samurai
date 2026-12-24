@@ -162,9 +162,9 @@ void main() {
     vec3 normal = dot(vNormal, eye.xyz - vPos) < 0.0 ? -vNormal : vNormal;
     vec3 stage = stage_of(middle + normal * 0.03, normal);
     stage += mix(vec3(0.10, 0.12, 0.16), vec3(0.62, 0.60, 0.57), lit_rgb.w) * (0.35 + 0.65 * abs(dot(normal, fwd.xyz))); // the side to the eye is never quite black
-    if (vStuff == PAPER) { outColour = vec4(paper(dx_m, dy_m, stage), 1.0); return; }
+    if (vStuff == PAPER) { outColour = vec4(paper(dx_m, dy_m, stage) * world_left(true), 1.0); return; }
     if (vStuff == STEP) {
-        outColour = flat_stone(dx_m, dy_m, stage);
+        outColour = flat_stone(dx_m, dy_m, stage) * vec4(vec3(world_left()), 1.0);
         return;
     }
     Letter letter = letter_of(cell, count, (cell + 0.5) * step_m, hash_at(ivec2(cell), vSeed));
@@ -174,12 +174,12 @@ void main() {
     vec3 seen = letter.colour * letter.bright * stage * mix(1.0, 0.62, lit_rgb.w);
     if (vStuff == THATCH || vStuff == TILE || vStuff == BUNDLE) seen *= mix(0.50, 0.80, lit_rgb.w); // wide surfaces: they outshine neither her nor the windows
     if (vStuff == LEAF || vStuff == WHITE) {
-        outColour = vec4(seen, ink < 0.05 ? 0.0 : ink);
+        outColour = vec4(seen * world_left(), ink < 0.05 ? 0.0 : ink);
         return;
     }
     // closed: the thing itself, dark, light above and darker at its sides
     vec3 body = letter.colour * stage * mix(0.022, 0.042, lamps_left()) * mix(0.55, 1.0, abs(normal.z));
     if (vStuff == FISH) body = letter.colour * stage * 0.10; // pale: it is told from the grass by its form
-    outColour = vec4(mix(max(body, NIGHT_BODY), seen, ink), 1.0);
+    outColour = vec4(mix(max(body, NIGHT_BODY), seen, ink) * world_left(), 1.0);
 }
 #endif

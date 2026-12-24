@@ -79,6 +79,6 @@ void main() {
     // close by a second, fainter row lies between the rows
     float between = ink_at(94.0, vec2(fract(grid.x + 0.37), 1.0 - fract(grid.y + 0.5))) * (1.0 - ink) * (1.0 - bottom);
     vec3 seen = mix(body, sign_, max(ink, 0.30 * between)) + vec3(0.50, 0.58, 0.72) * shine * is_star * (0.25 + 0.9 * unit(hash_u(star))) * smoothstep(0.15, 0.55, swell(centre * 1.7, screen.w * 1.3));
-    outColour = vec4(seen, 1.0);
+    outColour = vec4(seen * world_left(), 1.0);
 }
 #endif

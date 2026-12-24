@@ -49,7 +49,7 @@ void main() {
         float rim = caught * (1.0 - smoothstep(0.0, 0.06, in_m));
         if (rim < 0.02) discard;
         vec3 light = mix(vec3(0.05, 0.08, 0.13), vec3(0.17, 0.21, 0.25), lit_rgb.w) + lamps_mirrored(vPos, 0.6) * 0.5;
-        outColour = vec4(puddle_body() + light * rim, 1.0);
+        outColour = vec4((puddle_body() + light * rim) * world_left(), 1.0);
         return;
     }
     float band = water.x * 0.75 * smoothstep(-0.30, 0.0, in_m) * (1.0 - 0.4 * caught); // soaked: darkest where the water begins
@@ -101,11 +101,11 @@ void main() {
         float by_day = mix(0.55, 1.0, shade_rgb.w);
         vec3 fall = stage * by_day + 0.16, fall_here = stage_of(vPos, normal) * mix(0.25, 1.0, stand_shade(vPos.xy, 0.0)) * by_day + 0.16;
         float dark = mix(1.0, 0.55, water.x) * (1.0 - band);
-        outColour = vec4(BLACK + (soil * fall_here + what * mark * (0.45 + 0.55 * unit(hash_u(kind))) * fall) * dark + gleam * (0.02 + 0.5 * mark), 1.0);
+        outColour = vec4((BLACK + (soil * fall_here + what * mark * (0.45 + 0.55 * unit(hash_u(kind))) * fall) * dark + gleam * (0.02 + 0.5 * mark)) * world_left(), 1.0);
         return;
     }
     colour *= mix(1.0, 0.55, water.x) * (1.0 - band);
     colour += gleam * 1.8 / max(stage * mix(0.75, 1.35, level) + 0.14, 0.05);
-    outColour = vec4(BLACK + colour * (stage * mix(0.75, 1.35, level) + 0.14) * ink * mix(GROUND_BY_DAY, 1.0, shade_rgb.w), 1.0);
+    outColour = vec4((BLACK + colour * (stage * mix(0.75, 1.35, level) + 0.14) * ink * mix(GROUND_BY_DAY, 1.0, shade_rgb.w)) * world_left(), 1.0);
 }
 #endif
