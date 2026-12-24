@@ -22,7 +22,28 @@ typedef enum {
     THING_FLAG,
     THING_BARK,
     THING_NEEDLE,
-    THING_ROCK
+    THING_ROCK,
+    /* what set_build.h covers things with: a letter brings its own sign and brightness */
+    SET_FIRST = 40,
+    SET_SHOJI = SET_FIRST, /* paper of a door, light behind it by night */
+    SET_LANTERN,           /* paper of a lantern, the same */
+    SET_FLAME,
+    SET_WOOD, /* pale, planed */
+    SET_BEAM, /* dark, old */
+    SET_PLASTER,
+    SET_TILE,
+    SET_TATAMI,
+    SET_STRAW,
+    SET_STONE,
+    SET_RED,
+    SET_INDIGO,
+    SET_LEAF,
+    SET_MOSS,
+    SET_BAMBOO,
+    SET_BLOSSOM,
+    SET_IRIS,
+    SET_WATER,
+    SET_END
 } ThingStuff;
 
 typedef struct LookSet {
