@@ -26,6 +26,7 @@
 #define FRAMES_TO_SETTLE 20
 #define SETTINGS_PATH "settings.cfg"
 #define MAX_DUMPS 16
+#define PLACE_OFF_MOST_M 200.0f /* --place: farther off is another place */
 #define RAIN_MOST_MM_H 200 /* the hardest hour ever measured had 305 */
 #define DEG (PI_F / 180)
 #define STEP_SOUND_FRAMES (SOUND_HZ / SIM_HZ)
@@ -45,6 +46,9 @@ typedef struct {
     int32_t almanac_day; /* --almanac: print that day's sun and moon and exit; 0 = not asked */
     int32_t start_day;   /* --start: the calendar day and hour the world begins at; 0 = not asked */
     double start_hour;
+    bool has_place; /* --place: she starts there */
+    PlaceKind place;
+    Vec2 off_place_m;
     bool has_rain; /* --rain: so much of it is held */
     float rain_mm_h;
     int32_t ndump, dump_frame[MAX_DUMPS];
@@ -83,6 +87,7 @@ static bool parse_value_arg(App *app, const char *key, const char *value);
 static bool parse_dump(Args *a, const char *spec);
 static bool parse_start(Args *a, const char *spec);
 static bool parse_scene(Args *a, const char *name);
+static bool parse_place(Args *a, const char *spec);
 static bool parse_rain(Args *a, const char *text);
 static bool parse_orbit(Args *a, const char *spec);
 static bool parse_tricks(Args *a, const char *names);
@@ -203,6 +208,9 @@ static bool parse_value_arg(App *app, const char *key, const char *value) {
     if (!strcmp(key, "--start")) {
         return parse_start(a, value);
     }
+    if (!strcmp(key, "--place")) {
+        return parse_place(a, value);
+    }
     if (!strcmp(key, "--rain")) {
         return parse_rain(a, value);
     }
@@ -280,6 +288,23 @@ static bool parse_start(Args *a, const char *spec) {
     a->start_hour = strtod(hour_text, &end);
     a->start_day = (int32_t)day;
     return end != hour_text && *end == '\0' && a->start_hour >= 0 && a->start_hour < 24;
+}
+
+/* "<name>" or "<name>:<east>:<north>": metres from the middle of the place */
+static bool parse_place(Args *a, const char *spec) {
+    const size_t length = strcspn(spec, ":");
+    const char *off = spec + length;
+    for (int32_t i = 0; i < PLACE_COUNT; i++) {
+        if (strlen(PLACE_NAMES[i]) == length && !strncmp(PLACE_NAMES[i], spec, length)) {
+            a->place = (PlaceKind)i;
+            a->has_place = true;
+        }
+    }
+    Vec2 *by = &a->off_place_m;
+    int end = 0;
+    const bool is_off = sscanf(off, ":%f:%f%n", &by->x, &by->y, &end) == 2 && off[end] == '\0' &&
+                        fabsf(by->x) <= PLACE_OFF_MOST_M && fabsf(by->y) <= PLACE_OFF_MOST_M;
+    return a->has_place && (*off == '\0' || is_off);
 }
 
 static bool parse_rain(Args *a, const char *text) {
@@ -382,6 +407,11 @@ static bool app_init(App *app) {
     }
     scene_set_look_ahead(&app->scene, s->look_ahead_pct);
     sim_set_hero_pace(&app->scene.sim, s->hero_pace);
+    if (app->args.has_place && !scene_go_to(&app->scene, app->args.place, app->args.off_place_m)) {
+        fprintf(stderr, "main: --place is for the island, not for the scene \"%s\"\n",
+                app->scene.def->name);
+        goto fail;
+    }
     if (app->args.start_day) { /* wins over the day and hour of the scene */
         scene_start_at(&app->scene, app->args.start_day, app->args.start_hour * CLOCK_HOUR_S);
     }
@@ -734,29 +764,11 @@ static int run_window(App *app) {
     }
     platform_open_sound(mix_for_card, &app->sound);
     hold_orbit(app, 0); /* where it starts: he can turn and zoom from there */
-    enum { TENTHS = 1000 }; /* frames by how long they took, in tenths of a millisecond */
-    static int32_t took[TENTHS];
-    int32_t frames = 0;
     double prev = platform_seconds();
     while (!input_frame_pressed(app->input, ACT_QUIT)) {
         double now = platform_seconds();
-        const double tenths = (now - prev) * 1e4;
-        if (++frames > 150) { /* the first ones still set up */
-            took[tenths < TENTHS - 1 ? (int32_t)tenths : TENTHS - 1]++;
-        }
         window_frame(app, now - prev);
         prev = now;
-    }
-    for (int32_t i = 0, sum = 0, half = -1, counted = frames - 150; i < TENTHS && counted > 0; i++) {
-        sum += took[i];
-        if (half < 0 && sum * 2 >= counted) {
-            half = i;
-        }
-        if ((double)sum >= 0.99 * counted) {
-            printf("you played at %.0f fps (half of the frames), 99 of 100 above %.0f fps\n",
-                   1e4 / (half + 0.5), 1e4 / (i + 1.0));
-            break;
-        }
     }
     ui_close(&app->ui);
     glr_shutdown();
@@ -803,6 +815,8 @@ static void usage(FILE *out) {
         "            [--headless --frames N --dump <frame>:<still.ppm> ...]\n"
         "            [--menu main|settings]   start with the pause menu open (for stills)\n"
         "            [--start DAY:HOUR]   the world begins on day 1..365 at that hour: 186:23.5\n"
+        "            [--place NAME[:EAST:NORTH]]   on the island: metres from its middle; village,\n"
+        "                          pond, ford, beach, bamboo, shrine hill, forest, pass, north shore\n"
         "            [--rain MM]   it rains so many mm an hour: 1 light, 4 steady, 20 a downpour\n"
         "                          (in frost none is seen)\n"
         "            [--night dark|readable]\n"

@@ -1,8 +1,5 @@
 #include "scene.h"
 
-#include <stdio.h>
-#include <stdlib.h>
-
 #define TIME_SCALE_COUNT 3
 
 static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, wide, close */
@@ -31,6 +28,7 @@ static Camera map_camera(const Terrain *t, int32_t screen_rows);
 static GlrGrade map_grade(NightMode night);
 static void mark_her_on_map(const ViewScene *scene, ViewOut *out);
 static void go_to_place(Scene *s, int32_t place);
+static void stand_her_at(Scene *s, Vec2 at_m);
 static ViewKind shown_view(const Scene *s, ViewKind view);
 static void apply_view_keys(Scene *s, const Input *in);
 static void apply_debug_keys(Scene *s, const Input *in);
@@ -64,17 +62,6 @@ bool scene_init(Scene *s, const SceneConfig *config) {
     s->blow = (Blow){ 0 };
     s->debug_layers = s->def->debug_layers;
     go_to_place(s, 0);
-    const char *start = getenv("GAME_PLACE"); /* preview only: a PlaceKind, she stands south of it */
-    if (start && s->def->ground == SIM_GROUND_ISLAND) {
-        const NamedPlace *there = &sim_land(&s->sim).biomes->places[atoi(start) % PLACE_COUNT];
-        const char *off = getenv("GAME_OFF_M");
-        const char *east = getenv("GAME_EAST_M");
-        const Vec2 at = { there->at_m.x + (east ? (float)atof(east) : 0.0f),
-                          there->at_m.y - (off ? (float)atof(off) : 0.0f) };
-        sim_place_hero(&s->sim, at);
-        camera_come_to_rest(&s->camera, s->view, s->sim.world.ents[s->marker].pos.z);
-        orbit_come_to(&s->orbit, s->sim.world.ents[s->marker].pos);
-    }
     return true;
 }
 
@@ -130,6 +117,14 @@ void scene_run_steps(Scene *s, InputState *input, int32_t steps) {
 void scene_start_at(Scene *s, int32_t day_of_year, double day_s) {
     sim_set_calendar(&s->sim, day_of_year, day_s);
     s->eye = eye_used_to(sim_sky(&s->sim));
+}
+
+bool scene_go_to(Scene *s, PlaceKind place, Vec2 off_m) {
+    if (s->def->ground != SIM_GROUND_ISLAND) {
+        return false;
+    }
+    stand_her_at(s, vec2_add(sim_land(&s->sim).biomes->places[place].at_m, off_m));
+    return true;
 }
 
 void scene_hold_rain(Scene *s, float rate_mm_h) {
@@ -225,11 +220,15 @@ void scene_script(const Scene *s, Input *in) {
     }
 }
 
-/* the camera jumps along, instead of travelling there */
 static void go_to_place(Scene *s, int32_t place) {
     const Vec2 at_m = s->def->places[place].at_m;
     const Sim *sim = &s->sim;
-    sim_place_hero(&s->sim, place == 0 ? biomes_start(&sim->biomes, &sim->terrain, at_m) : at_m);
+    stand_her_at(s, place == 0 ? biomes_start(&sim->biomes, &sim->terrain, at_m) : at_m);
+}
+
+/* the camera jumps along, instead of travelling there */
+static void stand_her_at(Scene *s, Vec2 at_m) {
+    sim_place_hero(&s->sim, at_m);
     camera_come_to_rest(&s->camera, s->view, s->sim.world.ents[s->marker].pos.z);
     orbit_come_to(&s->orbit, s->sim.world.ents[s->marker].pos);
 }

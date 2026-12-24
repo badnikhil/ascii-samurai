@@ -149,7 +149,7 @@ static bool open_window_and_context(PlatformConfig config) {
         platform_close();
         return false;
     }
-    if (SDL_GL_SetSwapInterval(config.mode == WINDOW_HIDDEN || getenv("NOVSYNC") ? SWAP_IMMEDIATE : SWAP_VSYNC) != 0) {
+    if (SDL_GL_SetSwapInterval(config.mode == WINDOW_HIDDEN ? SWAP_IMMEDIATE : SWAP_VSYNC) != 0) {
         fprintf(stderr, "SDL swap interval: %s (continuing without vsync control)\n",
                 SDL_GetError());
     }

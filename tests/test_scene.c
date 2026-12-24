@@ -387,3 +387,20 @@ TEST(new_zoom_is_shown_as_chosen_and_z_starts_from_it) {
     CHECK_NEAR(scene.camera.cells_per_metre, 10.0f, 0.0);
     scene_shutdown(&scene);
 }
+
+TEST(she_starts_at_a_place_of_the_island_and_nowhere_else) {
+    static Scene scene;
+    SceneConfig config = TEST_CONFIG;
+    config.def = scene_find("island");
+    REQUIRE(scene_init(&scene, &config));
+    const Vec2 pond_m = sim_land(&scene.sim).biomes->places[PLACE_POND].at_m;
+    CHECK(scene_go_to(&scene, PLACE_POND, (Vec2){ 17, -2 }));
+    const Vec3 her = scene.sim.world.ents[scene.marker].pos;
+    CHECK_NEAR(her.x, pond_m.x + 17, 1e-3f);
+    CHECK_NEAR(her.y, pond_m.y - 2, 1e-3f);
+    scene_shutdown(&scene);
+    config.def = scene_find("flat");
+    REQUIRE(scene_init(&scene, &config));
+    CHECK(!scene_go_to(&scene, PLACE_POND, (Vec2){ 0, 0 }));
+    scene_shutdown(&scene);
+}
