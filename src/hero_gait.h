@@ -39,9 +39,11 @@ typedef struct {      /* what she does with her trunk besides walking: all 0 is 
     float split_m;    /* the right foot so far ahead of the left one, when she stands */
     float steady;     /* 0 .. 1: her shoulders no longer swing against her steps */
     bool upright;     /* she does not lean into the push of her feet */
+    float bow_rad;    /* bent forward from the hips, back straight */
 } HeroStance;
 
 typedef struct {
+    const BodyBuild *build; /* borrowed: whose body it is, hers or a villager's */
     Skeleton body;
     HeroStance stance; /* set by whoever uses her arms, before hero_gait_step */
     Foot foot[SIDE_COUNT];
@@ -64,6 +66,9 @@ typedef struct {
 
 /* standing still at motion->pos, turned to motion->heading_rad */
 void hero_gait_stand(HeroGait *gait, const HeroMotion *motion, const Terrain *terrain);
+/* the same for another body than hers, which stays borrowed */
+void hero_gait_stand_as(HeroGait *gait, const BodyBuild *build, const HeroMotion *motion,
+                        const Terrain *terrain);
 /* one step, after the motion's own */
 void hero_gait_step(HeroGait *gait, const HeroMotion *motion, const Terrain *terrain, float dt_s);
 uint32_t hero_gait_hash(const HeroGait *gait);

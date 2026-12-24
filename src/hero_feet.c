@@ -50,11 +50,11 @@
 #define SURE_REACH 0.99f      /* of the leg's, so that on a slope these are */
 #define TOES_ROUNDS 6         /* halvings: to 1 degree */
 #define TOES_LAST_RAD (-1.3f) /* the steepest a foot stands on its ball before it lets go */
-#define LEG_REACH_M (0.9995f * (THIGH_M + SHANK_M))
+#define LEG_REACH 0.9995f     /* of thigh and shank */
 
 /* how fast a foot in the air turns at most */
 #define FOOT_TURN_MAX_RADPS 16.0f
-#define SWING_REACH_M (0.99f * (THIGH_M + SHANK_M)) /* a leg in the air is not thrown straight */
+#define SWING_REACH 0.99f /* of the same: a leg in the air is not thrown straight */
 #define HANG_EASE_S 0.15f /* feet of a jumper come under her in this time */
 #define HANG_TUCK_M 0.16f
 #define HANG_STAGGER_M 0.12f
@@ -74,9 +74,9 @@ static void touch_down(HeroGait *gait, const GaitStep *now, int32_t side);
 static void roll_on_ground(HeroGait *gait, const GaitStep *now, int32_t side);
 static bool keep_on_ground(HeroGait *gait, int32_t side);
 static void lift(Foot *foot);
-static void plant(Foot *foot, Vec3 sole);
+static void plant(const BodyBuild *build, Foot *foot, Vec3 sole);
 static void swing_to_landing(HeroGait *gait, const GaitStep *now, int32_t side);
-static void stay_above_ground(const GaitStep *now, Foot *foot);
+static void stay_above_ground(const BodyBuild *build, const GaitStep *now, Foot *foot);
 static void land(HeroGait *gait, const GaitStep *now, int32_t side, Strike strike);
 static void set_down(HeroGait *gait, const GaitStep *now, int32_t side, Vec2 at);
 static void hang_in_air(HeroGait *gait, const GaitStep *now, int32_t side);
@@ -86,11 +86,12 @@ static float way_to_rest(const HeroGait *gait, Vec2 vel);
 static Vec2 way_in(const HeroGait *gait, const GaitStep *now, float in_s);
 static Vec3 on_ground(const GaitStep *now, Vec2 at);
 static float strike_pitch(const HeroGait *gait);
-static Vec3 ankle_over(Vec3 sole, float heading_rad, float pitch_rad);
+static Vec3 ankle_over(const BodyBuild *build, Vec3 sole, float heading_rad, float pitch_rad);
 static Vec3 hip_in(const HeroGait *gait, const GaitStep *now, int32_t side, float in_s);
-static float drop_to_reach(Vec3 hip, Vec3 ankle);
-static float level_reach(float height_m);
-static bool reaches(Vec3 hip, Vec3 ankle);
+static float drop_to_reach(const BodyBuild *build, Vec3 hip, Vec3 ankle);
+static float leg_reach_m(const BodyBuild *build);
+static float level_reach(const BodyBuild *build, float height_m);
+static bool reaches(const BodyBuild *build, Vec3 hip, Vec3 ankle);
 static Vec2 within(Vec2 middle, Vec2 at, float radius_m);
 static void pull_into_reach(HeroGait *gait, int32_t side);
 static void glide(Foot *foot, Arrival to, float dt_s);
@@ -100,7 +101,7 @@ static float smooth(float t);
 void hero_foot_stand(HeroGait *gait, const GaitStep *now, int32_t side) {
     Foot *foot = &gait->foot[side];
     foot->heading_rad = gait->heading_rad + side_sign(side) * STAND_TOES_OUT_RAD;
-    plant(foot, landing_place(gait, now, side));
+    plant(gait->build, foot, landing_place(gait, now, side));
 }
 
 void hero_foot_step(HeroGait *gait, const GaitStep *now, int32_t side) {
@@ -204,7 +205,7 @@ static void roll_on_ground(HeroGait *gait, const GaitStep *now, int32_t side) {
     const float most = PITCH_MAX_RADPS * now->dt_s;
     foot->pitch_rad += clampf(pitch - foot->pitch_rad, -most, most);
     const Vec3 before = foot->ankle;
-    foot->ankle = ankle_over(foot->sole, foot->heading_rad, foot->pitch_rad);
+    foot->ankle = ankle_over(gait->build, foot->sole, foot->heading_rad, foot->pitch_rad);
     const bool stays = keep_on_ground(gait, side);
     foot->path_vel = vec3_scale(vec3_sub(foot->ankle, before), 1 / now->dt_s);
     if (!stays) {
@@ -216,21 +217,22 @@ static void roll_on_ground(HeroGait *gait, const GaitStep *now, int32_t side) {
  * then it has to leave the ground. */
 static bool keep_on_ground(HeroGait *gait, int32_t side) {
     Foot *foot = &gait->foot[side];
-    const Vec3 hip = hero_pose_hip(&gait->body, side);
-    if (reaches(hip, foot->ankle)) {
+    const Vec3 hip = hero_pose_hip(gait, side);
+    if (reaches(gait->build, hip, foot->ankle)) {
         return true;
     }
     float flat = fminf(foot->pitch_rad, 0), steep = TOES_LAST_RAD;
-    if (!reaches(hip, ankle_over(foot->sole, foot->heading_rad, steep))) {
+    if (!reaches(gait->build, hip, ankle_over(gait->build, foot->sole, foot->heading_rad, steep))) {
         return false;
     }
     for (int32_t i = 0; i < TOES_ROUNDS; i++) {
         const float middle = (flat + steep) / 2;
-        const bool enough = reaches(hip, ankle_over(foot->sole, foot->heading_rad, middle));
+        const bool enough = reaches(gait->build, hip,
+                                    ankle_over(gait->build, foot->sole, foot->heading_rad, middle));
         *(enough ? &steep : &flat) = middle;
     }
     foot->pitch_rad = steep;
-    foot->ankle = ankle_over(foot->sole, foot->heading_rad, foot->pitch_rad);
+    foot->ankle = ankle_over(gait->build, foot->sole, foot->heading_rad, foot->pitch_rad);
     return true;
 }
 
@@ -244,11 +246,11 @@ static void lift(Foot *foot) {
 }
 
 /* its stance may begin a moment later; it stays until that is over */
-static void plant(Foot *foot, Vec3 sole) {
+static void plant(const BodyBuild *build, Foot *foot, Vec3 sole) {
     foot->planted = true;
     foot->may_lift = false;
     foot->sole = sole;
-    foot->ankle = ankle_over(sole, foot->heading_rad, foot->pitch_rad);
+    foot->ankle = ankle_over(build, sole, foot->heading_rad, foot->pitch_rad);
     foot->path_vel = (Vec3){ 0 };
 }
 
@@ -270,7 +272,7 @@ static void swing_to_landing(HeroGait *gait, const GaitStep *now, int32_t side) 
     }
     foot->swing += (1 - foot->swing) * share;
     const Vec3 sole = landing_place(gait, now, side), vel = now->motion->vel;
-    Vec3 landing = ankle_over(sole, heading, strike_pitch(gait));
+    Vec3 landing = ankle_over(gait->build, sole, heading, strike_pitch(gait));
     Vec3 arrival = { vel.x * ARRIVAL_SHARE, vel.y * ARRIVAL_SHARE, 0 };
     glide(foot, (Arrival){ .at = landing, .vel = arrival, .in_s = left_s }, now->dt_s);
     foot->pitch_rad = lerpf(foot->lift_pitch_rad, strike_pitch(gait),
@@ -279,13 +281,13 @@ static void swing_to_landing(HeroGait *gait, const GaitStep *now, int32_t side) 
                                fminf(RUN_LIFT_S * now->speed_mps, RUN_LIFT_MAX_M), gait->run);
     foot->ankle = foot->path;
     foot->ankle.z += lift_m * lift_shape(foot->swing);
-    stay_above_ground(now, foot);
+    stay_above_ground(gait->build, now, foot);
     pull_into_reach(gait, side);
 }
 
-static void stay_above_ground(const GaitStep *now, Foot *foot) {
+static void stay_above_ground(const BodyBuild *build, const GaitStep *now, Foot *foot) {
     const Vec3 ground = on_ground(now, (Vec2){ foot->ankle.x, foot->ankle.y });
-    foot->ankle.z = fmaxf(foot->ankle.z, ankle_over(ground, 0, foot->pitch_rad).z);
+    foot->ankle.z = fmaxf(foot->ankle.z, ankle_over(build, ground, 0, foot->pitch_rad).z);
 }
 
 /* Down where its way has led it: the place it was meant for may have changed with her speed in this
@@ -301,16 +303,18 @@ static void land(HeroGait *gait, const GaitStep *now, int32_t side, Strike strik
  * the foot waits over it for the hips, which are on their way down for it. */
 static void set_down(HeroGait *gait, const GaitStep *now, int32_t side, Vec2 at) {
     Foot *foot = &gait->foot[side];
-    const Vec3 hip = hero_pose_hip(&gait->body, side);
-    const Vec3 over = ankle_over((Vec3){ 0, 0, 0 }, foot->heading_rad, foot->pitch_rad);
+    const Vec3 hip = hero_pose_hip(gait, side);
+    const Vec3 over =
+        ankle_over(gait->build, (Vec3){ 0, 0, 0 }, foot->heading_rad, foot->pitch_rad);
     Vec3 sole = on_ground(now, (Vec2){ at.x - over.x, at.y - over.y });
-    for (int32_t i = 0; i < SET_DOWN_ROUNDS && !reaches(hip, vec3_add(sole, over)); i++) {
-        const float reach_m = SURE_REACH * level_reach(hip.z - sole.z - over.z);
+    for (int32_t i = 0; i < SET_DOWN_ROUNDS && !reaches(gait->build, hip, vec3_add(sole, over));
+         i++) {
+        const float reach_m = SURE_REACH * level_reach(gait->build, hip.z - sole.z - over.z);
         at = within((Vec2){ hip.x, hip.y }, at, reach_m);
         sole = on_ground(now, (Vec2){ at.x - over.x, at.y - over.y });
     }
-    if (reaches(hip, vec3_add(sole, over))) {
-        plant(foot, sole);
+    if (reaches(gait->build, hip, vec3_add(sole, over))) {
+        plant(gait->build, foot, sole);
     } else {
         pull_into_reach(gait, side);
     }
@@ -327,13 +331,13 @@ static void hang_in_air(HeroGait *gait, const GaitStep *now, int32_t side) {
     const float aside_m = side_sign(side) * STAND_HALF_WIDTH_M;
     Vec3 place = { pos.x + fwd.x * ahead_m - fwd.y * aside_m,
                    pos.y + fwd.y * ahead_m + fwd.x * aside_m,
-                   pos.z + ANKLE_HEIGHT_M + fminf(room_m, HANG_TUCK_M) };
+                   pos.z + gait->build->ankle_m + fminf(room_m, HANG_TUCK_M) };
     place = vec3_add(place, vec3_scale(vel, HANG_EASE_S));
     glide(foot, (Arrival){ .at = place, .vel = vel, .in_s = HANG_EASE_S }, now->dt_s);
     foot->pitch_rad =
         lerpf(foot->pitch_rad, -fminf(room_m, 0.5f), 1 - expf(-now->dt_s / HANG_EASE_S));
     foot->ankle = foot->path;
-    stay_above_ground(now, foot);
+    stay_above_ground(gait->build, now, foot);
     pull_into_reach(gait, side);
 }
 
@@ -354,7 +358,7 @@ static Vec3 landing_place(const HeroGait *gait, const GaitStep *now, int32_t sid
     const float ahead_s = lerpf(WALK_STANCE_AHEAD, RUN_STANCE_AHEAD, gait->run) * now->stride.duty /
                           now->stride.rate_hz;
     const Vec2 vel = { m->vel.x, m->vel.y };
-    Vec2 push = vec2_scale(gait->accel, HIP_HEIGHT_M / GRAVITY_MPS2);
+    Vec2 push = vec2_scale(gait->accel, gait->build->hip_m / GRAVITY_MPS2);
     const float push_m = vec2_len(push);
     push = push_m > PUSH_MAX_M ? vec2_scale(push, PUSH_MAX_M / push_m) : push;
     Vec2 ahead = vec2_sub(way_in(gait, now, swing_s + ahead_s), push);
@@ -373,8 +377,8 @@ static Vec3 landing_place(const HeroGait *gait, const GaitStep *now, int32_t sid
     at.y += fwd.y * stagger_m + fwd.x * aside_m;
     /* no further from the hip, as it will be then, than the leg reaches with the hips sunk a bit */
     const Vec3 hip = hip_in(gait, now, side, swing_s), ground = on_ground(now, at);
-    const float height_m = hip.z - ground.z - ANKLE_HEIGHT_M - LANDING_SINK_M;
-    return on_ground(now, within((Vec2){ hip.x, hip.y }, at, level_reach(height_m)));
+    const float height_m = hip.z - ground.z - gait->build->ankle_m - LANDING_SINK_M;
+    return on_ground(now, within((Vec2){ hip.x, hip.y }, at, level_reach(gait->build, height_m)));
 }
 
 /* How far she goes in in_s. In a curve that is a chord, half as much turned as her way will be by
@@ -413,44 +417,44 @@ static float strike_pitch(const HeroGait *gait) {
 }
 
 /* Toes up, the foot turns on its heel; heel up, on its ball. */
-static Vec3 ankle_over(Vec3 sole, float heading_rad, float pitch_rad) {
-    const float pivot_m = pitch_rad > 0 ? -HEEL_BACK_M : BALL_AHEAD_M;
+static Vec3 ankle_over(const BodyBuild *build, Vec3 sole, float heading_rad, float pitch_rad) {
+    const float pivot_m = pitch_rad > 0 ? -build->heel_back_m : build->ball_ahead_m;
     const float c = cosf(pitch_rad), s = sinf(pitch_rad);
-    const float ahead_m = pivot_m - pivot_m * c - ANKLE_HEIGHT_M * s;
+    const float ahead_m = pivot_m - pivot_m * c - build->ankle_m * s;
     return (Vec3){ sole.x + cosf(heading_rad) * ahead_m, sole.y + sinf(heading_rad) * ahead_m,
-                   sole.z - pivot_m * s + ANKLE_HEIGHT_M * c };
+                   sole.z - pivot_m * s + build->ankle_m * c };
 }
 
 bool hero_foot_is_behind(const HeroGait *gait, int32_t side) {
     const Foot *foot = &gait->foot[side];
-    const Vec3 leg = vec3_sub(foot->sole, hero_pose_hip(&gait->body, side));
+    const Vec3 leg = vec3_sub(foot->sole, hero_pose_hip(gait, side));
     return leg.x * cosf(foot->heading_rad) + leg.y * sinf(foot->heading_rad) < 0;
 }
 
 float hero_foot_sink_wanted(const HeroGait *gait, const GaitStep *now, int32_t side) {
     const Foot *foot = &gait->foot[side];
-    Vec3 hip = hero_pose_hip(&gait->body, side), ankle;
+    Vec3 hip = hero_pose_hip(gait, side), ankle;
     if (!now->motion->grounded) {
         return 0;
     }
     if (foot->planted) {
-        ankle = ankle_over(foot->sole, foot->heading_rad,
+        ankle = ankle_over(gait->build, foot->sole, foot->heading_rad,
                            hero_foot_is_behind(gait, side) ? TOES_LAST_RAD : 0);
     } else {
         const float left_s = time_to_strike(gait, now, side);
         if (left_s > SINK_AHEAD_S) {
             return 0;
         }
-        ankle = ankle_over(landing_place(gait, now, side), gait->heading_rad, 0);
+        ankle = ankle_over(gait->build, landing_place(gait, now, side), gait->heading_rad, 0);
         hip = hip_in(gait, now, side, left_s);
     }
-    const float needed_m = drop_to_reach(hip, ankle);
+    const float needed_m = drop_to_reach(gait->build, hip, ankle);
     return needed_m > SINK_MAX_M ? 0 : fmaxf(needed_m, 0);
 }
 
 /* where the hip will be if she goes on like this, before it sinks */
 static Vec3 hip_in(const HeroGait *gait, const GaitStep *now, int32_t side, float in_s) {
-    const Vec3 hip = hero_pose_hip(&gait->body, side);
+    const Vec3 hip = hero_pose_hip(gait, side);
     const Vec2 way = way_in(gait, now, in_s);
     const float then = gait->phase + now->stride.rate_hz * in_s;
     const float rise_m = hero_pose_hip_height(gait, now->posture, then) -
@@ -459,21 +463,25 @@ static Vec3 hip_in(const HeroGait *gait, const GaitStep *now, int32_t side, floa
 }
 
 /* how much lower the hip has to be; infinite when the ankle is further away than the leg is long */
-static float drop_to_reach(Vec3 hip, Vec3 ankle) {
+static float drop_to_reach(const BodyBuild *build, Vec3 hip, Vec3 ankle) {
     const Vec3 leg = vec3_sub(hip, ankle);
-    const float room_sq = LEG_REACH_M * LEG_REACH_M - leg.x * leg.x - leg.y * leg.y;
+    const float room_sq = leg_reach_m(build) * leg_reach_m(build) - leg.x * leg.x - leg.y * leg.y;
     return room_sq < 0 ? INFINITY : leg.z - sqrtf(room_sq);
 }
 
-/* how far to the side of a hip so high above it an ankle can be */
-static float level_reach(float height_m) {
-    return sqrtf(fmaxf(LEG_REACH_M * LEG_REACH_M - height_m * height_m, 0));
+static float leg_reach_m(const BodyBuild *build) {
+    return LEG_REACH * (build->thigh_m + build->shank_m);
 }
 
-static bool reaches(Vec3 hip, Vec3 ankle) {
+/* how far to the side of a hip so high above it an ankle can be */
+static float level_reach(const BodyBuild *build, float height_m) {
+    return sqrtf(fmaxf(leg_reach_m(build) * leg_reach_m(build) - height_m * height_m, 0));
+}
+
+static bool reaches(const BodyBuild *build, Vec3 hip, Vec3 ankle) {
     const Vec3 leg = vec3_sub(ankle, hip);
     const float slack = 1 + 1e-5f; /* set down at the very end of the reach is within it */
-    return vec3_dot(leg, leg) <= LEG_REACH_M * LEG_REACH_M * slack;
+    return vec3_dot(leg, leg) <= leg_reach_m(build) * leg_reach_m(build) * slack;
 }
 
 static Vec2 within(Vec2 middle, Vec2 at, float radius_m) {
@@ -484,11 +492,12 @@ static Vec2 within(Vec2 middle, Vec2 at, float radius_m) {
 
 static void pull_into_reach(HeroGait *gait, int32_t side) {
     Foot *foot = &gait->foot[side];
-    const Vec3 hip = hero_pose_hip(&gait->body, side);
+    const Vec3 hip = hero_pose_hip(gait, side);
     const Vec3 leg = vec3_sub(foot->ankle, hip);
     const float reach_m = vec3_len(leg);
-    if (!foot->planted && reach_m > SWING_REACH_M) {
-        const Vec3 back = vec3_scale(leg, SWING_REACH_M / reach_m - 1);
+    const float swing_reach_m = SWING_REACH * (gait->build->thigh_m + gait->build->shank_m);
+    if (!foot->planted && reach_m > swing_reach_m) {
+        const Vec3 back = vec3_scale(leg, swing_reach_m / reach_m - 1);
         foot->ankle = vec3_add(foot->ankle, back);
         foot->path = vec3_add(foot->path, back); /* it goes on from there */
     }

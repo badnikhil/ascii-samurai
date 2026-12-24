@@ -34,6 +34,21 @@
 
 typedef enum { SIDE_LEFT, SIDE_RIGHT, SIDE_COUNT } Side;
 
+/* The lengths above for whoever walks as she does with another body. */
+typedef struct {
+    float hip_m, ankle_m, thigh_m, shank_m;
+    float upper_arm_m, forearm_m, hand_m;
+    float half_hips_m, half_shoulders_m;
+    float heel_back_m, ball_ahead_m, toe_ahead_m;
+    float to_waist_m, to_neck_m, to_head_m; /* up the spine, each from the one before */
+    float shoulder_over_neck_m;
+    float step; /* the length of a step against hers of the same legs and speed: the old and the
+                   laden take shorter ones, and more of them */
+} BodyBuild;
+extern const BodyBuild HER_BUILD;
+/* the same person larger or smaller */
+BodyBuild body_build_scaled(const BodyBuild *build, float times);
+
 typedef enum {
     JOINT_PELVIS, /* midway between the hip joints */
     JOINT_WAIST,  /* the lowest ribs, where the trunk turns against the pelvis */
