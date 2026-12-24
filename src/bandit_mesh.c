@@ -13,7 +13,8 @@
 #define TAIL_COLS 28
 #define TAIL_ROWS 9
 #define TORN_SALT 0x70f2u
-#define LOCKS 15
+#define LOCKS 22
+#define FRINGE 7 /* of them fall over his face */
 
 typedef struct { /* what makes the three different; shares and times are of her measures */
     BanditStuff shirt, trousers, collar, belt;
@@ -38,6 +39,7 @@ typedef struct {            /* a limb: its three joints and which way is where r
 } Limb;
 
 static void add_shirt(BanditFigure *f, const Dress *dress);
+static void add_sleeve(BanditFigure *f, int32_t side, const Dress *dress);
 static void smooth_shoulder(BanditFigure *f, int32_t first, int32_t side);
 static void add_collar(BanditFigure *f, const Dress *dress);
 static void add_belt(BanditFigure *f, const Dress *dress);
@@ -46,7 +48,10 @@ static void add_arm(BanditFigure *f, int32_t side, const Dress *dress);
 static void add_leg(BanditFigure *f, int32_t side, const Dress *dress);
 static void add_foot(BanditFigure *f, int32_t side);
 static void add_head(BanditFigure *f);
+static void add_face(BanditFigure *f);
 static void add_long_hair(BanditFigure *f);
+static void lock_before(const BanditFigure *f, float aside, float own, Vec3 way[5]);
+static void lock_behind(const BanditFigure *f, float turn, Vec2 own, Vec3 way[5]);
 static void add_hat(BanditFigure *f);
 static void add_egg(BanditFigure *f, Vec3 at, Vec3 half_m, BanditStuff stuff);
 static Limb arm_of(const BanditFigure *f, int32_t side);
@@ -98,6 +103,7 @@ void bandit_net(BanditFigure *f, const NetCut *cut, const Vec3 *points) {
     for (int32_t i = first; i < f->mesh->vertex_count; i++) {
         MeshVertex *vertex = &f->mesh->vertices[i];
         vertex->weave = (Vec3){ vertex->place.x, vertex->place.y * cut->long_m, cut->round_m };
+        vertex->place.y += cut->mark;
         vertex->part = (uint8_t)f->part;
     }
     f->part++;
@@ -151,35 +157,51 @@ static void add_shirt(BanditFigure *f, const Dress *dress) {
                     { SHAPE[i][1] * wide, SHAPE[i][2] * dress->trunk * f->size } };
     }
     const int32_t part = f->part;
-    bandit_pipe(f, &(NetCut){ ROWS, SHIRT_COLS, dress->shirt, 0.56f, 0.92f }, hoops);
+    bandit_pipe(f, &(NetCut){ ROWS, SHIRT_COLS, dress->shirt, 0.56f, 0.92f, BANDIT_MARK_TRUNK },
+                hoops);
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
-        const Limb arm = arm_of(f, side);
-        const float s = f->size, thick = 0.5f * (1 + dress->arm);
-        const Vec3 neck = on_chest(f, (Vec3){ 0, 0.050f * side_sign(side), -0.042f });
-        const Vec3 half = on_chest(f, (Vec3){ 0, 0.105f * side_sign(side) * broad, -0.048f });
-        const float end = dress->sleeve_end, end_m = dress->sleeve_m * s;
-        enum { SLEEVE_ROWS = 12, ON_TRUNK = 2 };
-        Hoop sleeve[SLEEVE_ROWS];
-        /* the first two lie in the slope of the shoulder, as deep as the trunk is there */
-        sleeve[0] = (Hoop){ neck, arm.side[0], { 0.040f * s, 0.062f * dress->trunk * s } };
-        sleeve[1] = (Hoop){ half, arm.side[0], { 0.054f * thick * s, 0.082f * dress->trunk * s } };
-        for (int32_t i = ON_TRUNK; i < SLEEVE_ROWS - 2; i++) {
-            const float t = (float)(i - ON_TRUNK) / (float)(SLEEVE_ROWS - 3 - ON_TRUNK);
-            const float upper_m = lerpf(0.074f, 0.060f, shape_smooth(0, 0.5f, t)) * thick * s;
-            const float wide_m = lerpf(upper_m, end_m, shape_smooth(0.3f, 1, t));
-            sleeve[i] =
-                limb_hoop(&arm, 0.04f + (end - 0.04f) * t, (Vec2){ wide_m, 0.92f * wide_m });
-        }
-        /* over its edge and back inside */
-        sleeve[SLEEVE_ROWS - 2] =
-            limb_hoop(&arm, end - 0.01f, (Vec2){ 0.93f * end_m, 0.86f * end_m });
-        sleeve[SLEEVE_ROWS - 1] =
-            limb_hoop(&arm, end - 0.22f, (Vec2){ 0.80f * end_m, 0.74f * end_m });
         f->part = part;
         const int32_t first = f->mesh->vertex_count;
-        bandit_pipe(f, &(NetCut){ SLEEVE_ROWS, SHIRT_COLS, dress->shirt, 0.66f, 0.46f }, sleeve);
+        add_sleeve(f, side, dress);
         smooth_shoulder(f, first, side);
     }
+}
+
+/* From the neck over the shoulder down the arm in one curve. It begins as deep as the trunk is. */
+static void add_sleeve(BanditFigure *f, int32_t side, const Dress *dress) {
+    enum { ROWS = 20, WAY = 8, OUTSIDE = ROWS - 2 };
+    /* along the way 0 .. 1: half its height, and its depth against the trunk's (0) or itself (1) */
+    const Limb arm = arm_of(f, side);
+    const float s = f->size, thick = 0.5f * (1 + dress->arm), out = side_sign(side);
+    const float broad = bandit_build(f->man->kind).half_shoulders_m / HALF_SHOULDERS_M;
+    const float end = dress->sleeve_end, end_m = dress->sleeve_m * s;
+    const Vec3 way[WAY] = {
+        on_chest(f, (Vec3){ 0, 0.040f * out, -0.050f }),
+        on_chest(f, (Vec3){ 0, 0.095f * out * broad / s, -0.066f }),
+        vec3_add(limb_at(&arm, 0.10f), vec3_scale(f->pose.axes[TURNS_WITH_CHEST].up, -0.012f * s)),
+        limb_at(&arm, 0.10f + 0.20f * (end - 0.10f)),
+        limb_at(&arm, 0.10f + 0.40f * (end - 0.10f)),
+        limb_at(&arm, 0.10f + 0.60f * (end - 0.10f)),
+        limb_at(&arm, 0.10f + 0.80f * (end - 0.10f)),
+        limb_at(&arm, end),
+    };
+    const Vec3 up = f->pose.axes[TURNS_WITH_CHEST].up;
+    Hoop hoops[ROWS];
+    for (int32_t i = 0; i < OUTSIDE; i++) {
+        const float t = (float)i / (OUTSIDE - 1), on_arm = shape_smooth(0.10f, 0.34f, t);
+        const float share = fmaxf((t * (WAY - 1) - 2) / (WAY - 3), 0) * end;
+        const float upper_m = lerpf(0.052f, 0.064f, on_arm) * thick * s;
+        const float half_m = lerpf(upper_m, end_m, shape_smooth(0.45f, 1, t));
+        const float deep_m =
+            lerpf(0.080f * dress->trunk * s, half_m, shape_smooth(0.05f, 0.42f, t));
+        const Vec3 bone = vec3_lerp(arm.side[0], arm.side[1], shape_smooth(0.8f, 1.2f, share));
+        hoops[i] =
+            (Hoop){ shape_way(way, WAY, t), vec3_lerp(up, bone, on_arm), { half_m, deep_m } };
+    }
+    /* over its edge and back inside */
+    hoops[ROWS - 2] = limb_hoop(&arm, end - 0.01f, (Vec2){ 0.93f * end_m, 0.93f * end_m });
+    hoops[ROWS - 1] = limb_hoop(&arm, end - 0.22f, (Vec2){ 0.80f * end_m, 0.80f * end_m });
+    bandit_pipe(f, &(NetCut){ ROWS, SHIRT_COLS, dress->shirt, 0.70f, 0.46f, 0 }, hoops);
 }
 
 /* Where the sleeve comes out of the trunk its light goes over into that of the trunk: the way it
@@ -205,27 +227,31 @@ static void smooth_shoulder(BanditFigure *f, int32_t first, int32_t side) {
 
 /* two bands from the nape round the neck, his left one over the right */
 static void add_collar(BanditFigure *f, const Dress *dress) {
-    static const Vec3 BAND[] = { { -0.060f, 0.020f, 0.022f },
-                                 { 0.002f, 0.072f, 0.014f },
-                                 { 0.086f, 0.050f, -0.050f },
-                                 { 0.118f, -0.008f, -0.150f },
-                                 { 0.122f, -0.075f, -0.262f } };
-    enum { ROWS = 12 };
+    static const Vec3 BAND[] = { { -0.066f, 0.016f, 0.026f },
+                                 { -0.006f, 0.066f, 0.012f },
+                                 { 0.085f, 0.056f, -0.040f },
+                                 { 0.114f, 0.016f, -0.130f },
+                                 { 0.119f, -0.040f, -0.230f } };
+    const Vec3 under = { 0.112f, -0.098f, 0.150f }; /* the belt, from the pelvis */
+    enum { ROWS = 16, WAY = SHAPE_COUNT(BAND) + 1 };
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const float over_m = side == SIDE_LEFT ? 0.007f : 0;
-        Vec3 way[SHAPE_COUNT(BAND)];
+        Vec3 way[WAY];
         for (int32_t i = 0; i < SHAPE_COUNT(BAND); i++) {
             const float deep = i > 0 ? dress->trunk : 1;
-            way[i] = on_chest(f, (Vec3){ BAND[i].x * deep + over_m,
-                                         BAND[i].y * side_sign(side) * deep, BAND[i].z });
+            way[i] =
+                on_chest(f, (Vec3){ BAND[i].x * deep + over_m, BAND[i].y * side_sign(side) * deep,
+                                    BAND[i].z + 0.06f * fmaxf(dress->trunk - 1, 0) });
         }
+        way[WAY - 1] = on_hips(f, (Vec3){ under.x * dress->trunk + over_m,
+                                          under.y * side_sign(side) * dress->trunk, under.z });
         Hoop hoops[ROWS];
         for (int32_t i = 0; i < ROWS; i++) {
-            hoops[i] = (Hoop){ shape_way(way, SHAPE_COUNT(BAND), (float)i / (ROWS - 1)),
+            hoops[i] = (Hoop){ shape_way(way, WAY, (float)i / (ROWS - 1)),
                                vec3_scale(f->pose.axes[TURNS_WITH_CHEST].left, -1),
-                               { 0.024f * f->size, 0.011f * f->size } };
+                               { 0.027f * f->size, 0.0075f * f->size } };
         }
-        bandit_pipe(f, &(NetCut){ ROWS, 8, dress->collar, 0.42f, 0.09f }, hoops);
+        bandit_pipe(f, &(NetCut){ ROWS, 8, dress->collar, 0.42f, 0.09f, 0 }, hoops);
     }
 }
 
@@ -240,7 +266,7 @@ static void add_belt(BanditFigure *f, const Dress *dress) {
                            { 0.156f * s * dress->trunk + BULGE_M[i],
                              0.117f * s * dress->trunk + BULGE_M[i] } };
     }
-    bandit_pipe(f, &(NetCut){ 5, SHIRT_COLS, dress->belt, 2.4f * dress->belt_m, 0.95f }, hoops);
+    bandit_pipe(f, &(NetCut){ 5, SHIRT_COLS, dress->belt, 2.4f * dress->belt_m, 0.95f, 0 }, hoops);
 }
 
 /* The skirts of the coat go round both legs and follow them, each column that leg it is nearer to;
@@ -277,9 +303,9 @@ static void add_tails(BanditFigure *f, const Dress *dress) {
             points[col + row * TAIL_COLS] = vec3_lerp(waist, place, shape_smooth(0, 0.30f, t));
         }
     }
-    bandit_net(f,
-               &(NetCut){ TAIL_ROWS, TAIL_COLS, dress->shirt, 0.1f + dress->tails * 0.88f, 1.0f },
-               points);
+    bandit_net(
+        f, &(NetCut){ TAIL_ROWS, TAIL_COLS, dress->shirt, 0.1f + dress->tails * 0.88f, 1.0f, 0 },
+        points);
 }
 
 static void add_arm(BanditFigure *f, int32_t side, const Dress *dress) {
@@ -293,7 +319,7 @@ static void add_arm(BanditFigure *f, int32_t side, const Dress *dress) {
                                       { 0.7f, 1.09f }, { 0.98f, 1.08f }, { 1.0f, 0.90f } };
     Limb arm = arm_of(f, side);
     arm.joint[2] = bandit_hand(f, side); /* the wrist of the hand as it is drawn */
-    add_limb(f, &arm, &(NetCut){ LIMB_ROWS, LIMB_COLS, BANDIT_SKIN, 0.56f, 0.26f }, ARM,
+    add_limb(f, &arm, &(NetCut){ LIMB_ROWS, LIMB_COLS, BANDIT_SKIN, 0.56f, 0.26f, 0 }, ARM,
              dress->arm);
     float wrap[6][2];
     for (int32_t i = 0; i < 6; i++) {
@@ -304,7 +330,7 @@ static void add_arm(BanditFigure *f, int32_t side, const Dress *dress) {
         wrap[i][0] = at;
         wrap[i][1] = thick_m * WRAP[i][1];
     }
-    add_limb(f, &arm, &(NetCut){ 6, LIMB_COLS, BANDIT_WRAP, 0.14f, 0.24f }, wrap, dress->arm);
+    add_limb(f, &arm, &(NetCut){ 6, LIMB_COLS, BANDIT_WRAP, 0.14f, 0.24f, 0 }, wrap, dress->arm);
 }
 
 /* wide trousers, drawn in below the knee, and shins bound with cloth */
@@ -322,9 +348,9 @@ static void add_leg(BanditFigure *f, int32_t side, const Dress *dress) {
         { 2.06f, 0.028f },
     };
     const Limb leg = leg_of(f, side);
-    add_limb(f, &leg, &(NetCut){ LIMB_ROWS, SHIRT_COLS, dress->trousers, 0.64f, 0.64f }, TROUSER,
+    add_limb(f, &leg, &(NetCut){ LIMB_ROWS, SHIRT_COLS, dress->trousers, 0.64f, 0.64f, 0 }, TROUSER,
              dress->leg);
-    add_limb(f, &leg, &(NetCut){ LIMB_ROWS, LIMB_COLS, BANDIT_WRAP, 0.38f, 0.30f }, SHIN,
+    add_limb(f, &leg, &(NetCut){ LIMB_ROWS, LIMB_COLS, BANDIT_WRAP, 0.38f, 0.30f, 0 }, SHIN,
              dress->leg);
 }
 
@@ -349,7 +375,7 @@ static void add_foot(BanditFigure *f, int32_t side) {
         { vec3_lerp(ball, vec3_add(toe, lift), 0.75f), right, { 0.040f * s, 0.016f * s } },
         { vec3_add(toe, vec3_scale(lift, 0.6f)), right, { 0.004f, 0.004f } },
     };
-    bandit_pipe(f, &(NetCut){ 7, LIMB_COLS, BANDIT_BELT, 0.27f, 0.24f }, foot);
+    bandit_pipe(f, &(NetCut){ 7, LIMB_COLS, BANDIT_BELT, 0.27f, 0.24f, 0 }, foot);
 }
 
 static void add_head(BanditFigure *f) {
@@ -364,59 +390,120 @@ static void add_head(BanditFigure *f) {
           { 0.050f * thick, 0.054f * thick } },
         { on_chest(f, (Vec3){ 0, 0, -0.045f }), side, { 0.062f * thick, 0.062f * thick } },
     };
-    bandit_pipe(f, &(NetCut){ 3, LIMB_COLS, BANDIT_SKIN, 0.12f, 0.34f }, neck);
-    add_egg(f, (Vec3){ 0, 0, 0 }, (Vec3){ 0.080f, 0.096f, 0.118f }, BANDIT_FACE);
+    bandit_pipe(f, &(NetCut){ 3, LIMB_COLS, BANDIT_SKIN, 0.12f, 0.34f, 0 }, neck);
+    add_face(f);
     if (kind == BANDIT_QUICK) {
         add_egg(f, (Vec3){ -0.006f, 0, -0.052f }, (Vec3){ 0.090f, 0.110f, 0.074f }, BANDIT_CLOTH);
         add_egg(f, (Vec3){ -0.026f, 0, 0.030f }, (Vec3){ 0.088f, 0.088f, 0.104f }, BANDIT_HAIR);
         add_hat(f);
         return;
     }
-    add_egg(f, (Vec3){ 0.094f, 0, -0.016f }, (Vec3){ 0.014f, 0.015f, 0.028f }, BANDIT_FACE);
-    add_egg(f, (Vec3){ -0.028f, 0, 0.020f }, (Vec3){ 0.090f, 0.088f, 0.108f }, BANDIT_HAIR);
+    add_egg(f, (Vec3){ -0.006f, 0, 0.034f }, (Vec3){ 0.090f, 0.097f, 0.102f }, BANDIT_HAIR);
     if (kind == BANDIT_HEAVY) { /* a knot on top, a thick beard */
         add_egg(f, (Vec3){ -0.070f, 0, 0.128f }, (Vec3){ 0.026f, 0.046f, 0.024f }, BANDIT_HAIR);
-        add_egg(f, (Vec3){ 0.030f, 0, -0.082f }, (Vec3){ 0.070f, 0.064f, 0.054f }, BANDIT_HAIR);
+        add_egg(f, (Vec3){ 0.022f, 0, -0.088f }, (Vec3){ 0.073f, 0.079f, 0.054f }, BANDIT_HAIR);
         return;
     }
     add_long_hair(f);
 }
 
+/* A lean hard face: brows that stand over deep sockets, a nose, cheekbones, a jaw. Its front is at
+ * place.x 0.25, its middle at place.y 0.5; the paint (bandit_face) lies by the same numbers. */
+static void add_face(BanditFigure *f) {
+    enum { ROWS = 28, COLS = 28 };
+    const bool is_broad = f->man->kind == BANDIT_HEAVY;
+    const BodyAxes *head = &f->pose.axes[TURNS_WITH_HEAD];
+    Vec3 points[ROWS * COLS];
+    for (int32_t row = 0; row < ROWS; row++) {
+        const float turn = PI_F * (0.004f + 0.992f * (float)row / (ROWS - 1));
+        const float up_m = 0.118f * cosf(turn), wide = sinf(turn);
+        const float jaw = shape_smooth(-0.02f, -0.10f, up_m) * (is_broad ? 0.02f : 0.14f);
+        for (int32_t col = 0; col < COLS; col++) {
+            const float round_ = TAU_F * (float)col / COLS, front = sinf(round_);
+            const float right_m = 0.079f * cosf(round_) * wide * (1 + 0.10f * is_broad - jaw);
+            const float ahead_m = 0.094f * front * powf(wide, 0.85f), off_m = fabsf(right_m);
+            float out_m = 0;
+            if (front > 0) {
+                const float brow =
+                    shape_bell(up_m - 0.022f, 0.010f) * shape_smooth(0.066f, 0.040f, off_m);
+                const float socket =
+                    shape_bell(up_m - 0.002f, 0.013f) * shape_bell(off_m - 0.031f, 0.018f);
+                const float nose = shape_bell(off_m, 0.0095f) *
+                                   shape_smooth(-0.046f, -0.034f, up_m) *
+                                   shape_smooth(0.026f, -0.030f, up_m);
+                const float cheek =
+                    shape_bell(up_m + 0.026f, 0.016f) * shape_bell(off_m - 0.050f, 0.017f);
+                const float hollow =
+                    shape_bell(up_m + 0.062f, 0.020f) * shape_bell(off_m - 0.044f, 0.016f);
+                const float lips = shape_bell(up_m + 0.062f, 0.010f) * shape_bell(off_m, 0.022f);
+                const float chin = shape_bell(up_m + 0.096f, 0.014f) * shape_bell(off_m, 0.022f);
+                out_m = 0.006f * brow - 0.013f * socket + 0.024f * nose + 0.006f * cheek -
+                        0.007f * hollow + 0.004f * lips + 0.010f * chin;
+            }
+            points[col + row * COLS] =
+                vec3_add(f->pose.joint[JOINT_HEAD],
+                         body_axes_vector(head, (Vec3){ ahead_m + out_m, -right_m, up_m }));
+        }
+    }
+    bandit_net(f, &(NetCut){ ROWS, COLS, BANDIT_FACE, 0.37f, 0.50f, 0 }, points);
+}
+
 /* Loose locks from the crown over face, shoulders and back. They lie on his body, whichever way
  * that lies. */
 static void add_long_hair(BanditFigure *f) {
-    enum { ROWS = 9 };
+    enum { ROWS = 11 };
     const int32_t part = f->part;
     for (int32_t i = 0; i < LOCKS; i++) {
-        /* round from beside one eye over the nape to beside the other */
-        const float share = (float)i / (LOCKS - 1), turn = lerpf(-2.55f, 2.55f, share);
-        const float back = cosf(turn), left = sinf(turn);
-        const float own = hash_unit(i, 3, TORN_SALT), other = hash_unit(i, 4, TORN_SALT);
-        const float long_m = lerpf(0.20f, 0.40f, own) * (back > -0.2f ? 1 : 0.62f);
-        const Vec3 way[5] = {
-            on_head(f, (Vec3){ -0.030f - 0.020f * back, 0.020f * left, 0.118f }),
-            on_head(f, (Vec3){ -0.030f - 0.094f * back, 0.088f * left, 0.040f }),
-            on_head(f, (Vec3){ -0.022f - 0.106f * back, 0.098f * left, -0.075f }),
-            on_chest(f, (Vec3){ -0.020f - 0.118f * back, 0.110f * left, -0.035f - 0.25f * long_m }),
-            on_chest(f, (Vec3){ -0.030f - 0.130f * back + 0.03f * (other - 0.5f),
-                                (0.118f + 0.05f * (other - 0.3f)) * left, -long_m }),
-        };
+        const float own = hash_unit(i, 3, TORN_SALT), other = hash_unit(i, 4, TORN_SALT) - 0.5f;
+        Vec3 way[5];
+        if (i < FRINGE) {
+            lock_before(f, ((float)i + 0.5f + other) / FRINGE * 2 - 1, own, way);
+        } else { /* round from beside one eye over the nape to beside the other */
+            const float share = (float)(i - FRINGE) / (LOCKS - FRINGE - 1);
+            lock_behind(f, lerpf(-2.3f, 2.3f, share) + 0.10f * other, (Vec2){ own, other }, way);
+        }
+        const float widest_m = i < FRINGE ? lerpf(0.005f, 0.011f, own) : lerpf(0.014f, 0.027f, own);
         Hoop hoops[ROWS];
         for (int32_t row = 0; row < ROWS; row++) {
             const float t = (float)row / (ROWS - 1);
-            const float wide_m = lerpf(0.026f, 0.021f, own) * (1 - 0.93f * t * t * t);
+            const float wide_m =
+                widest_m * (0.6f + 0.4f * shape_smooth(0, 0.3f, t)) * (1 - 0.95f * t * t * t);
             const Vec3 at = shape_way(way, 5, t);
             const Vec3 middle = vec3_lerp(on_head(f, (Vec3){ -0.03f, 0, 0 }),
-                                          on_chest(f, (Vec3){ 0, 0, -0.2f }), t);
+                                          on_chest(f, (Vec3){ 0, 0, -0.2f }), i < FRINGE ? 0 : t);
             /* flat on him */
-            const Vec3 out = vec3_sub(at, middle),
-                       down = vec3_sub(shape_way(way, 5, fminf(t + 0.1f, 1)),
+            const Vec3 down = vec3_sub(shape_way(way, 5, fminf(t + 0.1f, 1)),
                                        shape_way(way, 5, fmaxf(t - 0.1f, 0)));
-            hoops[row] = (Hoop){ at, vec3_cross(down, out), { wide_m, 0.38f * wide_m } };
+            hoops[row] =
+                (Hoop){ at, vec3_cross(down, vec3_sub(at, middle)), { wide_m, 0.38f * wide_m } };
         }
         f->part = part; /* one head of hair */
-        bandit_pipe(f, &(NetCut){ ROWS, 8, BANDIT_HAIR, 0.5f, 0.10f }, hoops);
+        bandit_pipe(f, &(NetCut){ ROWS, 8, BANDIT_HAIR, 0.5f, 0.10f, 0 }, hoops);
     }
+}
+
+/* from the parting over brow and cheek; aside: -1 .. 1 */
+static void lock_before(const BanditFigure *f, float aside, float own, Vec3 way[5]) {
+    const float low_m = lerpf(-0.010f, -0.130f, own), out = 0.074f * aside;
+    way[0] = on_head(f, (Vec3){ 0.010f, 0.3f * out, 0.134f });
+    way[1] = on_head(f, (Vec3){ 0.082f - 0.030f * aside * aside, 0.7f * out, 0.088f });
+    way[2] = on_head(f, (Vec3){ 0.108f - 0.040f * aside * aside, out, 0.040f });
+    way[3] = on_head(f, (Vec3){ 0.112f - 0.044f * aside * aside, 1.12f * out, 0.5f * low_m });
+    way[4] = on_head(f, (Vec3){ 0.104f - 0.044f * aside * aside, 1.02f * out, low_m });
+}
+
+/* turn: 0 at the nape, above 0 to his left */
+static void lock_behind(const BanditFigure *f, float turn, Vec2 own, Vec3 way[5]) {
+    const float back = cosf(turn), left = sinf(turn);
+    const float long_m = lerpf(0.14f, 0.40f, own.x) * (back > -0.2f ? 1 : 0.6f),
+                wave_m = 0.034f * own.y;
+    way[0] = on_head(f, (Vec3){ -0.020f - 0.020f * back, 0.020f * left, 0.134f });
+    way[1] = on_head(f, (Vec3){ -0.020f - 0.098f * back, 0.090f * left, 0.050f });
+    way[2] = on_head(f, (Vec3){ -0.022f - 0.104f * back + wave_m, 0.097f * left, -0.070f });
+    way[3] = on_chest(f, (Vec3){ -0.020f - 0.116f * back - wave_m, (0.112f + wave_m) * left,
+                                 -0.035f - 0.25f * long_m });
+    way[4] = on_chest(
+        f, (Vec3){ -0.030f - 0.126f * back + wave_m, (0.122f + 2 * wave_m) * left, -long_m });
 }
 
 /* a wide low cone of straw, drawn down over the eyes */
@@ -434,7 +521,7 @@ static void add_hat(BanditFigure *f) {
                     vec3_scale(f->pose.axes[TURNS_WITH_HEAD].left, -1),
                     { r, r } };
     }
-    bandit_pipe(f, &(NetCut){ SHAPE_COUNT(CONE), TAIL_COLS, BANDIT_STRAW, 0.56f, 1.0f }, hoops);
+    bandit_pipe(f, &(NetCut){ SHAPE_COUNT(CONE), TAIL_COLS, BANDIT_STRAW, 0.56f, 1.0f, 0 }, hoops);
 }
 
 /* half its size to the side, ahead and up, turned with the head */
@@ -449,7 +536,7 @@ static void add_egg(BanditFigure *f, Vec3 at, Vec3 half_m, BanditStuff stuff) {
                            vec3_scale(head->left, -1),
                            { half_m.x * wide, half_m.y * wide } };
     }
-    bandit_pipe(f, &(NetCut){ ROWS, 16, stuff, PI_F * half_m.z, TAU_F * half_m.x }, hoops);
+    bandit_pipe(f, &(NetCut){ ROWS, 16, stuff, PI_F * half_m.z, TAU_F * half_m.x, 0 }, hoops);
 }
 
 /* Round the upper bone each limb is turned from how it rests by the shortest way, and round the
