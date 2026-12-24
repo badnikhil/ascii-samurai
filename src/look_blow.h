@@ -49,7 +49,8 @@ float blow_pace(const Blow *blow);             /* simulated seconds for each rea
 #define BLOW_TRACE 17
 typedef struct { /* a mark as it lies on what is seen: a solid thing is simpler than its picture */
     uint32_t seed; /* the mark's; it is worked out once */
-    int32_t count; /* 0: nothing is drawn round there but the solid thing itself */
+    int32_t count; /* 0: along the solid thing itself, or: */
+    bool is_bare;  /* no face near: no mark */
     Vec3 at[BLOW_TRACE];
 } BlowTrace;
 
