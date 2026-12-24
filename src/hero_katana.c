@@ -26,7 +26,8 @@ static const Vec3 REST_WAY = { -0.860f, 0.170f, -0.470f };
 #define PIPE_ROUND_M 0.021f /* hilt and sheath with their fittings, to keep off */
 #define GUARD_MORE_M 0.019f
 #define GUARD_NEAR_M 0.025f
-#define DRAPE_M 0.03f /* cloth that lies over it comes down this far beside it */
+/* cloth that lies over it comes down this far beside it: steeper, it leaps as the sword goes by */
+#define DRAPE_M 0.12f
 
 /* clang-format off */
 /* along, half its height and its breadth */
