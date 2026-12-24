@@ -421,6 +421,31 @@ TEST_F(Studio, the_sword_she_wears_goes_through_nothing) {
     CHECK(worn > 60);
 }
 
+/* She stands with the drawn sword held low: her arm lies across the sheath, the sleeve over it. */
+TEST_F(Studio, the_empty_sheath_stays_out_of_her_sleeve) {
+    enum { DRAWS = 20, STANDS = 140, ENDS = 200 };
+    int32_t inside = 0;
+    for (int32_t i = 0; i < ENDS; i++) {
+        Input in = input_neutral();
+        in.pressed[ACT_ATTACK] = i == DRAWS || i == DRAWS + 35;
+        scene_step(&fixture->scene, &in);
+        if (i < STANDS || i % 10 > 0) {
+            continue;
+        }
+        put_her_on(fixture);
+        const Sim *sim = &fixture->scene.sim;
+        const BodyPose pose = body_pose_at(&sim->gait.body, 1);
+        const KatanaPlace katana = hero_katana_at(&sim->sword, &pose, 1);
+        CHECK(!katana.is_in);
+        const Vec3 mouth = vec3_sub(katana.worn.at, sim->gait.body.joint[JOINT_PELVIS]);
+        for (int32_t k = 0; k < 20; k++) {
+            const Vec3 at = vec3_add(mouth, vec3_scale(katana.worn.axes.fwd, 0.01f * (float)k));
+            inside += times_round(fixture, PART_SLEEVE, at) > 0.5f;
+        }
+    }
+    CHECK_INT(inside, 0);
+}
+
 TEST_F(Studio, the_same_arguments_give_the_same_mesh) {
     SolidMesh other;
     next_move(fixture, 60);
