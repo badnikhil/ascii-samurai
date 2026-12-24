@@ -25,3 +25,9 @@ atmosphere_draw_2 86cfbe07
 rain_seed a009245a
 rain_draw_1 55481a9d
 rain_draw_2 9569a390
+koi_seed cba92806
+koi_draw_1 a6e7ab9d
+koi_draw_2 211068b7
+fireflies_seed dba1c0f8
+fireflies_draw_1 32cb9c57
+fireflies_draw_2 696ac217
