@@ -4,6 +4,7 @@
 #include <math.h>
 
 #include "clock.h"
+#include "hero_motion.h"
 #include "orbit.h"
 #include "rng.h"
 
@@ -101,12 +102,58 @@ TEST(picture_never_reaches_the_horizon) {
     terrain_shutdown(&level);
 }
 
+TEST(ground_stands_still_while_she_walks_about_in_the_middle) {
+    Orbit orbit = orbit_start((Vec3){ 64, 64, 0 });
+    for (int32_t i = 0; i < 4 * SIM_HZ; i++) {
+        const float turn = (float)i * SIM_DT_S * 2;
+        orbit_step(&orbit, (Vec3){ 64 + 1.4f * cosf(turn), 64 + 1.4f * sinf(turn), 0 }, SIM_DT_S);
+        CHECK(orbit.follow.x == 64 && orbit.follow.y == 64);
+    }
+}
+
+TEST(she_never_leaves_the_picture_at_a_sprint) {
+    Terrain level;
+    REQUIRE(terrain_init(&level, POSTS, POSTS));
+    for (int32_t i = 0; i < 8 * 5; i++) {
+        const float way = (float)(i % 8) * TAU_F / 8;
+        const float distance_m = (const float[]){ 7, 11, 16, 24, 40 }[i / 8];
+        const Vec3 start = { 64 - 6 * cosf(way), 64 - 6 * sinf(way), 0 };
+        Orbit orbit = orbit_start(start);
+        orbit.distance_m = orbit.prev_distance_m = orbit.wanted_m = distance_m;
+        for (int32_t step = 1; step <= 2 * SIM_HZ; step++) {
+            const float far_m = HERO_SPRINT_MPS * (float)step * SIM_DT_S;
+            const Vec3 feet = { start.x + far_m * cosf(way), start.y + far_m * sinf(way), 0 };
+            orbit_step(&orbit, feet, SIM_DT_S);
+            const OrbitView view = orbit_view(&orbit, &level, 1);
+            const Mat4 to_screen = orbit_matrix(&view, (Vec3){ 0, 0, 0 }, ASPECT);
+            const Vec3 bottom = on_screen(&to_screen, feet);
+            const Vec3 top = on_screen(&to_screen, vec3_add(feet, (Vec3){ 0, 0, 1.0f }));
+            CHECK(fabsf(bottom.x) < 1 && bottom.y > -1 && top.y < 1);
+        }
+    }
+    terrain_shutdown(&level);
+}
+
+TEST(camera_starts_and_stops_without_a_jerk) {
+    Orbit orbit = orbit_start((Vec3){ 0, 0, 0 });
+    float x_m = 0, most_mps = 0;
+    Vec3 before = orbit.follow_mps;
+    for (int32_t i = 0; i < 6 * SIM_HZ; i++) {
+        x_m += i < 3 * SIM_HZ ? HERO_SPRINT_MPS * SIM_DT_S : 0;
+        orbit_step(&orbit, (Vec3){ x_m, 0, 0 }, SIM_DT_S);
+        most_mps = fmaxf(most_mps, vec3_len(vec3_sub(orbit.follow_mps, before)));
+        before = orbit.follow_mps;
+    }
+    CHECK(most_mps > 0.05f && most_mps < 0.4f); /* in one step; nailed to her it were 6.5 */
+    CHECK(vec3_len(orbit.follow_mps) < 1e-3f);
+}
+
 TEST(camera_catches_up_with_her_and_the_wheel_stops_at_both_ends) {
     Orbit orbit = orbit_start((Vec3){ 0, 0, 0 });
-    for (int32_t i = 0; i < 2 * SIM_HZ; i++) {
-        orbit_step(&orbit, (Vec3){ 3, 0, 1 }, SIM_DT_S);
+    for (int32_t i = 0; i < 4 * SIM_HZ; i++) {
+        orbit_step(&orbit, (Vec3){ 30, 0, 1 }, SIM_DT_S);
     }
-    CHECK_NEAR(orbit.follow.x, 3, 1e-3);
+    CHECK(orbit.follow.x > 25 && orbit.follow.x < 30);
     CHECK_NEAR(orbit.follow.z, 1, 1e-2);
     orbit_move_in(&orbit, 500);
     const float nearest_m = orbit.wanted_m;

@@ -9,7 +9,11 @@
 #define FARTHEST_M 40.0f
 #define PER_CLICK 1.12f     /* the wheel changes the distance by this ratio */
 #define LOOK_HEIGHT_M 0.85f /* over her feet: her sash */
-#define FOLLOW_PER_S 7.0f
+#define ROOM_WIDE 0.15f     /* she walks this far off the middle, by the distance of the camera */
+#define ROOM_DEEP 0.08f     /* the same up and down, but nearer than this she fills the picture */
+#define ROOM_FROM_M 5.0f
+/* at USUAL_M; nearer it is faster: she must not outrun the picture */
+#define FOLLOW_PER_S 9.0f
 #define FOLLOW_UP_PER_S 5.0f /* slower: steps and bumps do not shake the picture */
 #define ZOOM_PER_S 7.0f
 #define CLEAR_OF_GROUND_M 0.30f
@@ -18,6 +22,7 @@
 static const float STAGES_M[ORBIT_DISTANCES] = { USUAL_M, CLOSE_M };
 
 static float pitch_at(float distance_m);
+static Vec2 where_to_stand(const Orbit *orbit, Vec3 feet);
 static void spring_step(float *value, float *rate, float target, float omega_per_s, float dt_s);
 static float lift_over_ground(const Terrain *terrain, Vec3 target, Vec3 eye);
 
@@ -36,10 +41,25 @@ void orbit_come_to(Orbit *orbit, Vec3 feet) {
 void orbit_step(Orbit *orbit, Vec3 feet, float dt_s) {
     orbit->prev = orbit->follow;
     orbit->prev_distance_m = orbit->distance_m;
-    spring_step(&orbit->follow.x, &orbit->follow_mps.x, feet.x, FOLLOW_PER_S, dt_s);
-    spring_step(&orbit->follow.y, &orbit->follow_mps.y, feet.y, FOLLOW_PER_S, dt_s);
+    const Vec2 goal = where_to_stand(orbit, feet);
+    const float per_s = FOLLOW_PER_S * USUAL_M / orbit->distance_m;
+    spring_step(&orbit->follow.x, &orbit->follow_mps.x, goal.x, per_s, dt_s);
+    spring_step(&orbit->follow.y, &orbit->follow_mps.y, goal.y, per_s, dt_s);
     spring_step(&orbit->follow.z, &orbit->follow_mps.z, feet.z, FOLLOW_UP_PER_S, dt_s);
     orbit->distance_m = lerpf(orbit->wanted_m, orbit->distance_m, expf(-ZOOM_PER_S * dt_s));
+}
+
+/* The camera stands still while she walks about in the middle of the picture: she moves, not the
+ * world. It comes along only by as much as she is over the edge of that room. */
+static Vec2 where_to_stand(const Orbit *orbit, Vec3 feet) {
+    const Vec2 off = vec2_rot((Vec2){ feet.x - orbit->follow.x, feet.y - orbit->follow.y },
+                              -orbit->yaw_rad); /* x: away from the camera, y: to the left */
+    const float deep_m = ROOM_DEEP * (orbit->distance_m - ROOM_FROM_M),
+                wide_m = ROOM_WIDE * orbit->distance_m;
+    const Vec2 over = { off.x - clampf(off.x, -deep_m, deep_m),
+                        off.y - clampf(off.y, -wide_m, wide_m) };
+    const Vec2 move = vec2_rot(over, orbit->yaw_rad);
+    return (Vec2){ orbit->follow.x + move.x, orbit->follow.y + move.y };
 }
 
 static float pitch_at(float distance_m) {

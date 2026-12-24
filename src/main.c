@@ -639,6 +639,7 @@ static int run_window(App *app) {
     if (!open_renderer(app, app->ui.settings.fullscreen ? WINDOW_FULLSCREEN : WINDOW_SHOWN)) {
         return 1;
     }
+    hold_orbit(app, 0); /* where it starts: he can turn and zoom from there */
     double prev = platform_seconds();
     while (!input_frame_pressed(app->input, ACT_QUIT)) {
         double now = platform_seconds();
