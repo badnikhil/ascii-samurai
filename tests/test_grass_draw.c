@@ -160,7 +160,7 @@ TEST_F(Stage, meadow_stays_where_it_is_when_she_walks) {
     static const float ZOOMS[] = { 8, 16, 32 };
     ViewOut after;
     REQUIRE(view_out_init(&after, SCREEN_COLS, SCREEN_ROWS));
-    grass_sow(&fixture->sim.grass, &fixture->sim.terrain);
+    grass_sow(&fixture->sim.grass, sim_land(&fixture->sim));
     for (int32_t i = 0; i < 6; i++) {
         const float cpm = ZOOMS[i / 2], cell_east_m = 1 / cpm, cell_north_m = CELL_ASPECT / cpm;
         const bool is_north = i % 2 == 1;

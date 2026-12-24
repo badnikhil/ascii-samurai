@@ -63,9 +63,9 @@ static void time_ground(Bench *bench, ViewKind view, Vec2 place, float zoom_per_
             grid_clear(&out.world);
             bench_begin(bench);
             if (view == VIEW_TOPDOWN) {
-                terrain_draw_topdown(terrain, &sim.clock, &view_frame, &out);
+                terrain_draw_topdown(sim_land(&sim), &sim.clock, &view_frame, &out);
             } else {
-                terrain_draw_side(terrain, &sim.clock, &view_frame, &out);
+                terrain_draw_side(sim_land(&sim), &sim.clock, &view_frame, &out);
             }
             bench_end(bench);
         }
