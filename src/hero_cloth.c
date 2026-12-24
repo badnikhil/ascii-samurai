@@ -250,8 +250,8 @@ static Vec3 held_place(int32_t part, const BodyPose *pose, int32_t col, int32_t 
                                  JOINT_WAIST,
                                  0,
                                  TURNS_WITH_CHEST,
-                                 { side == SIDE_LEFT ? -0.118f : -0.100f,
-                                   (side == SIDE_LEFT ? -0.048f : -0.082f) + aside_m, 0.256f } };
+                                 { side == SIDE_LEFT ? -0.114f : -0.100f,
+                                   (side == SIDE_LEFT ? -0.058f : -0.108f) + aside_m, 0.256f } };
         return body_point(pose, &knot, SIDE_LEFT);
     }
     case KIND_SASH: break;

@@ -1,5 +1,6 @@
 #include "hero_drape.h"
 
+#include "hash.h"
 #include "hero_dress.h"
 #include "hero_head.h"
 #include "hero_mesh.h"
@@ -20,12 +21,14 @@
 #define TAIL_ROWS 22
 #define STRAND_COLS 6
 #define STRAND_ROWS 16
-#define STRANDS 5
+#define STRANDS 15
 #define STRAP_COLS 6
 #define STRAP_ROWS 14
 #define WAY_MAX 12
 #define END_COLS 20 /* of the scarf: ten on each side of the cloth */
 #define END_ROWS 26
+#define OFF_TAIL_M 0.055f /* the middle of her hair */
+#define OFF_TAIL_MOST_M 0.12f
 
 /* clang-format off */
 /* The pleats of a hakama: five in front, two behind. Degrees round her from the front, which way
@@ -42,13 +45,8 @@ static const float HIPS[][4] = {
 };
 /* the ponytail: down it 0..1, its radius */
 static const float TAIL_RADIUS[][2] = {
-    { 0, 0.0150f }, { 0.08f, 0.0190f }, { 0.25f, 0.0270f }, { 0.45f, 0.0275f }, { 0.7f, 0.0190f },
-    { 0.9f, 0.0080f }, { 1, 0.0008f },
-};
-/* strands beside it: which way off its middle, degrees; how far; where it ends; radius */
-static const float STRAND[STRANDS][4] = {
-    { 20, 0.030f, 1.00f, 0.0100f }, { 95, 0.040f, 0.90f, 0.0105f }, { 165, 0.034f, 0.96f, 0.0100f },
-    { 235, 0.026f, 0.84f, 0.0110f }, { 305, 0.038f, 0.93f, 0.0105f },
+    { 0, 0.0140f }, { 0.08f, 0.0170f }, { 0.25f, 0.0225f }, { 0.45f, 0.0215f }, { 0.7f, 0.0130f },
+    { 0.9f, 0.0045f }, { 1, 0.0006f },
 };
 /* clang-format on */
 #define PLEAT_WAIST_M 0.0015f
@@ -95,6 +93,7 @@ static void put_sleeve(FormFitting *fit, const Drape *drape, int32_t side);
 static void put_tail(FormFitting *fit, const Drape *drape);
 static void put_strap(FormFitting *fit, const Drape *drape, OutfitPart part);
 static void cut_scarf_end(void);
+static void lay_by_tail(const Drape *drape, Vec3 *points, int32_t count);
 static void put_scarf_end(FormFitting *fit, const Drape *drape, OutfitPart part);
 static int32_t way_of(const Drape *drape, OutfitPart part, Vec3 *way);
 static void carry_sides(const Vec3 *middles, int32_t count, Vec3 first, Vec3 *alongs, Vec3 *sides);
@@ -518,7 +517,12 @@ static void put_tail(FormFitting *fit, const Drape *drape) {
     form_put_points(fit, points);
 
     for (int32_t i = 0; i < STRANDS; i++) {
-        const float *s = STRAND[i], turn = s[0] * SHAPE_RAD;
+        /* beside it: which way off its middle, how far, where it ends, its radius */
+        const float s[4] = { 24.0f * (float)i + 14 * hash_unit(i, 1, 0x7461696Cu),
+                             lerpf(0.016f, 0.036f, hash_unit(i, 2, 0x7461696Cu)),
+                             lerpf(0.70f, 1, sqrtf(hash_unit(i, 3, 0x7461696Cu))),
+                             lerpf(0.0032f, 0.0075f, hash_unit(i, 4, 0x7461696Cu)) };
+        const float turn = s[0] * SHAPE_RAD;
         for (int32_t row = 0; row < STRAND_ROWS; row++) {
             const float t = (float)row / (STRAND_ROWS - 1), down = lerpf(0.04f, s[2], t);
             const int32_t at = (int32_t)(down * (TAIL_ROWS - 1) + 0.5f);
@@ -582,6 +586,24 @@ static void cut_scarf_end(void) {
     form_cut(&cut, points);
 }
 
+/* The ends hang to the right of her hair, and so they pass it. */
+static void lay_by_tail(const Drape *drape, Vec3 *points, int32_t count) {
+    const ClothPiece *tail = &drape->cloth->cloth.pieces[OUTFIT_TAIL];
+    const Vec3 right = vec3_scale(drape->pose->axes[TURNS_WITH_CHEST].left, -1);
+    for (int32_t i = 1; i < count; i++) {
+        float push_m = 0;
+        for (int32_t row = 0; row < tail->rows; row++) {
+            const Vec3 hair = hero_cloth_at(drape->cloth, tail->first + row, drape->alpha);
+            const Vec3 off = vec3_sub(points[i], hair);
+            const float right_m = vec3_dot(off, right);
+            const float past_m = vec3_len(vec3_sub(off, vec3_scale(right, right_m)));
+            push_m = fmaxf(push_m, (OFF_TAIL_M - right_m) *
+                                       shape_smooth(2.4f * OFF_TAIL_M, OFF_TAIL_M, past_m));
+        }
+        points[i] = vec3_add(points[i], vec3_scale(right, fminf(push_m, OFF_TAIL_MOST_M)));
+    }
+}
+
 /* Between the two edges that the cloth has the rest of it lies in folds: deep where it comes out of
  * the knot, shallow at its end. */
 static void put_scarf_end(FormFitting *fit, const Drape *drape, OutfitPart part) {
@@ -593,6 +615,8 @@ static void put_scarf_end(FormFitting *fit, const Drape *drape, OutfitPart part)
             beside_her_hips(hips, drape->pose->joint[JOINT_PELVIS],
                             hero_cloth_at(drape->cloth, piece->first + i, drape->alpha));
     }
+    lay_by_tail(drape, edge[0], piece->rows);
+    lay_by_tail(drape, edge[1], piece->rows);
     for (int32_t row = 0; row < END_ROWS; row++) {
         const float t = (float)row / (END_ROWS - 1);
         const Vec3 a = shape_way(edge[0], piece->rows, t), b = shape_way(edge[1], piece->rows, t);

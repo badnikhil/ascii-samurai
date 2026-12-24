@@ -18,6 +18,7 @@ void main() {
         gl_Position = to_shadow[uPass - 1] * vec4(vPos, 1.0);
         return;
     }
+    if (uPass == 3 && (vStuff == HAIR || vStuff == TAIL)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } // single hairs are thinner than a line
     float grow = uPass == 3 ? 2.4 / screen.z * length(vPos - eye.xyz) : 0.0;
     gl_Position = to_screen * vec4(mirrored(vPos + aNormal * grow), 1.0);
     gl_Position.z -= nearer_z(nearer_m(vStuff), gl_Position.w);
@@ -58,6 +59,7 @@ void main() {
         outColour = vec4(max(fill * in_water(), uMirror > 0.0 ? vec3(0.0022, 0.0075, 0.0080) : vec3(0.0009, 0.0010, 0.0018)), 1.0); // no blacker than the water
         return;
     }
+    if (is_off_eye(vStuff, vPlace)) discard;
     vec3 normal = normalize(vNormal), to_eye = normalize(seen_from() - vPos);
     bool inside = dot(normal, to_eye) < 0.0;
     if (inside) normal = -normal;

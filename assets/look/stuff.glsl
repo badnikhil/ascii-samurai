@@ -1,13 +1,13 @@
 // what she and things are made of; the numbers are hero_body.h's BodyStuff, then things, then her armour
 const int SKIN = 0, SHIRT = 1, SLEEVE = 2, LEGGINGS = 3, SHOE = 4, HAIR = 5, TAIL = 6, SASH = 7;
 const int SHEATH = 8, HILT = 9, COLLAR = 10, HAKAMA = 11, GUARD = 12, BLADE = 13; // 14 was her bare face
-const int WOOD = 15, STONE = 16, SCARF = 28, HOOD = 30, UNDER = 31, EYE = 32; // from 15 to 27 it is a thing
+const int WOOD = 15, STONE = 16, SCARF = 28, FACE = 29, HOOD = 30, UNDER = 31, EYE = 32; // from 15 to 27 it is a thing
 const int SHOJI = 40, LANTERN = 41, FLAME = 42, SET_WOOD = 43, SET_TILE = 46, SET_TATAMI = 47, SET_STONE = 49, SET_LEAF = 52, WARM_STONE = 57; // from 40 on: SET_ of look_set.h
 bool is_thing(int stuff) { return stuff >= WOOD && stuff < SCARF || stuff >= SHOJI; }
 const vec3 STUFF[17] = vec3[](
     vec3(240, 188, 156), vec3(222, 214, 199), vec3(222, 214, 199), vec3(32, 36, 86),
-    vec3(128, 92, 72), vec3(50, 38, 50), vec3(50, 38, 50), vec3(236, 40, 44), vec3(120, 24, 34),
-    vec3(92, 96, 128), vec3(236, 40, 44), vec3(74, 86, 176), vec3(224, 176, 84),
+    vec3(128, 92, 72), vec3(50, 38, 50), vec3(50, 38, 50), vec3(206, 22, 30), vec3(120, 24, 34),
+    vec3(92, 96, 128), vec3(206, 22, 30), vec3(74, 86, 176), vec3(224, 176, 84),
     vec3(226, 240, 255), vec3(240, 188, 156), vec3(150, 112, 74), vec3(142, 142, 150));
 vec3 linear(vec3 srgb) { return pow(srgb / 255.0, vec3(2.2)); }
 
@@ -19,24 +19,46 @@ vec3 eye_grown(int stuff, vec3 pos) {
     float far = 1.0 - close_by(screen.z / length(eye.xyz - middle));
     return middle + off * (1.0 - 0.28 * far) + up.xyz * dot(off, up.xyz) * 0.9 * far;
 }
-// how far a place on the patch is inside the lids: above 0 in the eye. place.x: 0 at the nose .. 1
-float in_eye(vec2 place, float open) {
-    float across = (place.x - 0.5) / 0.44, down = (place.y - 0.5) * 2.0;
-    float lid = 0.62 * pow(max(1.0 - across * across, 0.0), 0.75);
-    return min(lid * (2.0 * open - 1.0) + down, lid - down); // the upper lid comes down to the lower one
+// Her eye on its patch, x -1 at the nose .. 1, y -1 .. 1 up. x: how far inside the lids (above 0 in the eye), y: how
+// far over the edge of the upper lid, z: how far under that of the lower one.
+vec3 eye_lids(vec2 place, float open) {
+    float x = (place.x - 0.5) / 0.40, y = 1.0 - 2.0 * place.y;
+    float over = 0.50 * pow(max(1.0 - pow(abs(x - 0.10 * (1.0 - x * x)), 2.4), 0.0), 0.62) + 0.06 * x;
+    float under = -0.36 * pow(max(1.0 - x * x, 0.0), 0.75) + 0.06 * x;
+    over = mix(under + 0.02, over, open);
+    float past = 0.8 * max(abs(x) - 1.0, 0.0);
+    return vec3(min(over - y, y - under) - past, y - over + past, under - y + past);
 }
+float in_eye(vec2 place, float open) { return eye_lids(place, open).x; }
+// The rim of lashes: heavy over the eye and drawn out at the outer corner, a thin line below.
+float lashes(vec2 place, float open) {
+    float x = (place.x - 0.5) / 0.40, y = 1.0 - 2.0 * place.y, soft = clamp(fwidth(place.y) * 2.0, 0.03, 0.4);
+    vec3 lids = eye_lids(place, open);
+    float heavy = mix(0.17, 0.32, smoothstep(-0.9, 0.6, x)) * smoothstep(-1.10, -0.7, x) * smoothstep(1.22, 0.95, x);
+    float rim = smoothstep(soft, -soft, abs(lids.y - 0.5 * heavy) - 0.55 * heavy);
+    float tail_ = smoothstep(soft, -soft, abs(y - 0.10 - 0.55 * (x - 0.90)) - 0.13 * smoothstep(1.24, 0.95, x)) * step(0.80, x) * step(x, 1.24);
+    return max(rim, tail_);
+}
+float under_lid(vec2 place, float open) {
+    float x = (place.x - 0.5) / 0.40;
+    return smoothstep(0.10, 0.0, abs(eye_lids(place, open).z - 0.03)) * smoothstep(1.05, 0.5, abs(x)) * (0.35 + 0.4 * smoothstep(-0.2, 0.9, x));
+}
+// outside of all that the patch is not there: her skin is
+bool is_off_eye(int stuff, vec2 place) { return stuff == EYE && in_eye(place, eyes[0].w) < 0.015 && lashes(place, eyes[0].w) < 0.5; }
+// Her iris: how far from its middle, 1 at its edge
+float iris_at(vec2 place) { return length(vec2((place.x - 0.5) * 2.0 / 0.370, (1.0 - 2.0 * place.y - 0.05) / 0.61)); }
 // what they throw on hair and scarf close by
 vec3 eye_light(vec3 pos, vec3 normal) {
     float sum = 0.0;
     for (int i = 0; i < 2; i++) {
         vec3 way = eyes[i].xyz - pos;
         float far2 = dot(way, way);
-        sum += eyes[i].w * max(0.35 + 0.65 * dot(way, normal) / sqrt(far2 + 1e-6), 0.0) * exp(-far2 / 0.0011);
+        sum += eyes[i].w * max(0.35 + 0.65 * dot(way, normal) / sqrt(far2 + 1e-6), 0.0) * exp(-far2 / 0.0006);
     }
     return EYE_LIGHT * sum;
 }
 // for things that lie so close to the cloth that it would swallow them
-float nearer_m(int stuff) { return stuff == EYE ? 0.012 : 0.0; }
+float nearer_m(int stuff) { return stuff == EYE ? 0.0060 : 0.0; }
 
 // How open a place on the hakama is: dark in the depth of its pleats. The same pleats as PLEATS in
 // hero_drape.c: five in front, two behind.
@@ -66,15 +88,33 @@ vec3 stuff_colour(int stuff, vec2 place) {
     if (stuff == HILT) colour = hilt_colour(place);
     if (stuff == SHEATH) colour *= 1.4;
     if (stuff == HAKAMA && place.y > 0.955) colour = linear(vec3(196, 164, 92)); // a border
-    if (stuff == SLEEVE && place.y > 0.945) colour = linear(vec3(236, 40, 44));
+    if (stuff == SLEEVE && place.y > 0.945) colour = linear(vec3(206, 22, 30));
     // the inner collar is red, the outer one of the cloth of the robe, with a seam along its edge
     if (stuff == COLLAR && place.x > 1.0)
         colour = linear(STUFF[SHIRT]) * (place.x > 1.85 ? 0.30 : 0.82);
     return colour;
 }
+// Her skin and her eyebrows, in metres from the middle of the skull: x to a side, y up.
+vec3 face_colour(vec2 place) {
+    vec2 at = vec2(abs(place.x - 0.5), 0.5 - place.y) * FACE_SQUARE_M;
+    vec3 skin = linear(vec3(240, 196, 168));
+    vec2 cheek = (at - vec2(0.046, -0.022)) / vec2(0.020, 0.014), lid = (at - vec2(0.031, 0.0125)) / vec2(0.018, 0.006);
+    skin = mix(skin, linear(vec3(232, 150, 128)), 0.42 * exp(-dot(cheek, cheek)));
+    skin = mix(skin, linear(vec3(188, 124, 108)), 0.50 * exp(-dot(lid, lid))); // over her eyes
+    // from the nose out and up, thin at the end; at its beginning the hairs stand
+    float t = (at.x - 0.0125) / 0.0430, middle = 0.0205 + 0.0125 * t - 0.0098 * t * t;
+    float half_ = 0.0034 * smoothstep(-0.10, 0.18, t) * (1.0 - 0.80 * smoothstep(0.30, 1.02, t)), soft = clamp(fwidth(at.y), 0.0005, 0.004);
+    float brow = smoothstep(soft, -soft, abs(at.y - middle) - half_) * step(0.0, 1.03 - t) * step(-0.1, t);
+    // the bridge of her nose: a shade beside it, a light along it
+    float beside = exp(-pow((at.x - 0.0105) / 0.0042, 2.0)) * smoothstep(-0.040, -0.004, at.y) * smoothstep(0.024, 0.010, at.y);
+    skin *= mix(vec3(1.0), vec3(0.80, 0.66, 0.60), 0.75 * beside);
+    skin *= 1.0 + 0.16 * exp(-pow(at.x / 0.0038, 2.0)) * smoothstep(0.020, 0.002, at.y);
+    return mix(skin, linear(vec3(26, 20, 26)), 0.97 * brow);
+}
 // Her scarf, her hood and her collar: colour, and how much it gleams. inside: seen from within
 vec4 armour_paint(int stuff, vec2 place, vec3 weave, bool inside) {
     vec3 hood = linear(vec3(40, 40, 62));
+    if (stuff == FACE || stuff == EYE) return vec4(face_colour(place), 0.0);
     if (stuff == SCARF) return vec4(linear(STUFF[SASH]) * (inside ? 0.25 : 0.92), 0.0);
     if (stuff == UNDER) { // NECK in hero_dress.c: from 0.606 m down to 0.330
         float up_m = 0.606 - 0.276 * place.y, left_m = 0.075 * sin(place.x * 6.2831853);
@@ -92,13 +132,15 @@ vec4 armour_paint(int stuff, vec2 place, vec3 weave, bool inside) {
 // HER SIGNS: a dark ground closes her outline and carries the folds, the signs on it carry the light.
 const float LETTER_M = 0.064; // THE size of her letters at the usual distance, USUAL_M away: 9 px of 1080
 const float USUAL_M = 24.0;
-bool is_smooth(int stuff) { return stuff == SKIN || stuff == BLADE; }
+bool is_smooth(int stuff) { return stuff == SKIN || stuff == FACE || stuff == EYE || stuff == BLADE; }
 bool is_cloth(int stuff) { return stuff == SHIRT || stuff == SLEEVE || stuff == COLLAR || stuff == HAKAMA || stuff == UNDER || stuff == LEGGINGS; }
-float finer_of(int stuff) { return stuff == SCARF ? 0.75 : stuff == SKIN ? 0.80 : 1.0; }
+float finer_of(int stuff) { return stuff == FACE || stuff == EYE ? 0.50 : stuff == SCARF || stuff == HAIR || stuff == TAIL ? 0.75 : stuff == SKIN ? 0.80 : 1.0; }
 float ground_of(int stuff, float light) {
+    if (stuff == FACE || stuff == EYE) return 0.86; // a closed skin
+    if (stuff == HAIR || stuff == TAIL) return 0.70;
     return mix(0.08, stuff == SCARF ? 0.50 : 0.34, smoothstep(0.35, 0.95, light));
 }
-float ink_of(int stuff, float light) { return mix(1.5, 5.5, smoothstep(0.12, 0.50, light)); }
+float ink_of(int stuff, float light) { return stuff == FACE || stuff == EYE ? 1.16 : stuff == HAIR || stuff == TAIL ? 1.7 : stuff == SCARF || stuff == SASH ? mix(1.4, 2.9, smoothstep(0.12, 0.50, light)) : mix(1.5, 5.5, smoothstep(0.12, 0.50, light)); }
 // Letters of a row: by how long it is, in powers of two, so that the columns go on where the form gets narrow.
 float cols_of(vec3 weave, float tall_m) { return exp2(max(floor(log2(max(weave.z, 1e-3) / (0.48 * tall_m)) + 0.5), 0.0)); }
 // Each column starts somewhere else: rows in step would read as knitting.

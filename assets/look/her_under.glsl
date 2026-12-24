@@ -46,6 +46,7 @@ float tone_of(float facing) {
     return 0.09 + 0.36 * smoothstep(-0.25, 0.10, facing) + 0.55 * smoothstep(0.18, 0.52, facing);
 }
 void main() {
+    if (is_off_eye(vStuff, vPlace)) discard;
     float high_m = fold_m();
     vec3 to_eye = normalize(eye.xyz - vPos), geometry = normalize(vNormal);
     bool inside = dot(geometry, to_eye) < 0.0;
@@ -71,17 +72,32 @@ void main() {
     if (vStuff >= SCARF) {
         vec4 paint = armour_paint(vStuff, vPlace, vWeave, inside);
         colour = paint.rgb;
+        if (vStuff == FACE || vStuff == EYE) { // soft, and warm where the light leaves it
+            tone = 0.34 + 0.66 * smoothstep(-0.35, 0.62, dot(normal, key)) * mix(1.0, 0.85 + 0.25 * sun, to_light.w);
+            colour *= mix(vec3(1.10, 0.80, 0.72), vec3(1.0), smoothstep(0.35, 0.95, tone));
+        }
+        if (vStuff == FACE || vStuff == EYE) tone *= mix(0.80, 1.0, lit_rgb.w);
         if (vStuff == SCARF) { tone = max(tone, 0.13); colour *= mix(0.62, 1.22, smoothstep(0.25, 0.95, tone)); } // paler along its folds
         gleam = paint.a * (0.75 * shine + 0.25 * pow(max(dot(normal, normalize(key + to_eye)), 0.0), 5.0));
     } else if (vStuff == HAIR || vStuff == TAIL) {
-        float strands = fract(vWeave.x * floor(max(vWeave.z, 0.02) / 0.012) + 0.25 * sin(vWeave.y * 21.0));
-        colour = linear(vec3(46, 38, 58)) * (0.35 + 0.95 * smoothstep(0.0, 0.35, strands));
-        gleam = 0.34 * pow(max(dot(normal, normalize(key + to_eye * 0.6)), 0.0), 9.0) * smoothstep(0.1, 0.5, strands);
+        // Near black, each hair a little lighter or darker than the next, and across them all one soft band of light:
+        // along a hair the light slides (Kajiya and Kay), so the band follows the flow, not the form.
+        float hair = vWeave.x * floor(max(vWeave.z, 0.004) / 0.0022), one = unit(hash_u(uint(max(hair, 0.0)) + uint(vPart) * 131u));
+        float lock_ = 0.5 + 0.5 * sin(vWeave.x * vWeave.z * 420.0 + 2.0 * sin(vWeave.y * 19.0) + float(vPart));
+        vec2 wx = vec2(dFdx(vWeave.x), dFdy(vWeave.x)), wy = vec2(dFdx(vWeave.y), dFdy(vWeave.y));
+        vec3 way = dFdx(vPos) * wx.y - dFdy(vPos) * wx.x; // where weave.x stays the same
+        way = normalize(way + 1e-7);
+        colour = linear(vec3(30, 30, 44)) * (0.45 + 0.55 * one + 0.35 * lock_) * mix(0.55, 1.0, smoothstep(0.0, 0.18, abs(fract(hair) - 0.5)));
+        float slide = dot(way, normalize(key + to_eye * 0.8)) + 0.10 * (one - 0.5) + 0.07 * (lock_ - 0.5);
+        gleam = (0.17 * pow(max(1.0 - slide * slide, 0.0), 60.0) + 0.010 * pow(max(1.0 - slide * slide, 0.0), 8.0)) * (0.35 + 0.9 * one) * smoothstep(-0.1, 0.5, dot(normal, key));
+        if (vStuff == TAIL) gleam *= 0.10 + 0.75 * exp(-pow((vPlace.y - 0.24 - 0.07 * lock_) / 0.09, 2.0)); // it hangs straight: one band, not all of it
+        else gleam *= mix(0.30, 1.0, smoothstep(0.03, 0.10, vWeave.z)); // thin locks
     } else if (vStuff == BLADE || vStuff == GUARD || vStuff == SHEATH) {
         gleam = shine;
     }
     if (!has(LIGHTS)) gleam = 0.0;
-    vec3 of_eyes = eye_light(vPos, normal) * mix(0.55, 0.30, lit_rgb.w);
+    vec3 of_eyes = eye_light(vPos, normal) * mix(0.20, 0.03, lit_rgb.w);
+    if (vStuff == HAIR || vStuff == TAIL) tint = mix(tint, vec3(0.80, 1.02, 1.55), 0.7);
     vec3 seen = (colour + 0.07) * of_eyes + colour * tint * tone + 0.6 * colour * lamp_light(vPos, normal) + tint * gleam;
     seen *= mix(1.22, 1.0, close_by(screen.z / length(eye.xyz - vPos))); // far off she leads the eye
     outLight = vec4(seen, clamp(tone + gleam + luminance(of_eyes), 0.0, 1.0));

@@ -14,15 +14,15 @@
 /* Over nose, cheeks and jaw, from the middle of the skull: up, half breadth, front, where it is
  * broadest. Further down it stands off her, so that who looks from above sees its folds. */
 static const float ROUND_FACE[][4] = {
-    {  0.0100f, 0.0745f, 0.0890f, -0.0060f }, { -0.0200f, 0.0765f, 0.0930f, -0.0040f },
-    { -0.0500f, 0.0760f, 0.0965f, -0.0010f }, { -0.0800f, 0.0710f, 0.0985f,  0.0040f },
-    { -0.1050f, 0.0660f, 0.0980f,  0.0080f }, { -0.1400f, 0.0620f, 0.0900f,  0.0080f },
+    {  0.0100f, 0.0700f, 0.0870f, -0.0060f }, { -0.0200f, 0.0680f, 0.0905f, -0.0040f },
+    { -0.0500f, 0.0650f, 0.0940f,  0.0000f }, { -0.0800f, 0.0595f, 0.0960f,  0.0060f },
+    { -0.1050f, 0.0560f, 0.0950f,  0.0100f }, { -0.1400f, 0.0580f, 0.0880f,  0.0080f },
 };
-/* its upper edge: degrees round her head from the front. Over the bridge of the nose, below her
- * eyes, under her ears and her hair */
+/* its upper edge: degrees round her head from the front. Over the middle of the nose and her
+ * cheekbones, under her ears and her hair */
 static const float UPPER_EDGE[][2] = {
-    { 0, 0.0030f }, { 9, -0.0020f }, { 20, -0.0165f }, { 34, -0.0190f }, { 50, -0.0120f },
-    { 68, -0.0060f }, { 86, -0.0120f }, { 110, -0.0320f }, { 140, -0.0500f }, { 180, -0.0580f },
+    { 0, -0.0120f }, { 10, -0.0140f }, { 22, -0.0205f }, { 40, -0.0240f }, { 60, -0.0225f },
+    { 80, -0.0240f }, { 100, -0.0330f }, { 120, -0.0440f }, { 150, -0.0550f }, { 180, -0.0580f },
 };
 /* the nose under it, softer than it is: up, how far out, half its breadth */
 static const float NOSE[][3] = {
@@ -46,7 +46,7 @@ static const Loop LOOPS[] = {
     { 0.096f, 0.092f, 0.017f, 0.516f, 0.022f, 0.022f, 0.026f, 0.25f, 2.1f },
     { 0.108f, 0.101f, 0.025f, 0.498f, 0.040f, 0.018f, 0.028f, 0.00f, 4.0f },
 };
-static const Vec3 KNOT_M = { -0.098f, -0.062f, 0.520f };
+static const Vec3 KNOT_M = { -0.098f, -0.080f, 0.518f };
 
 static void cut_face(void);
 static void cut_loop(const Loop *loop);
@@ -99,7 +99,8 @@ static void cut_face(void) {
         const float hangs_m = up_m + 0.016f * ahead + 0.006f * sinf(2 * turn_rad + 5 * lap);
         const float folds = 0.7f * fold(TAU_F * hangs_m / 0.0165f + 1.3f * sinf(3 * turn_rad)) +
                             0.3f * fold(TAU_F * hangs_m / 0.0100f + 2 * aside + 1);
-        float lift_m = 0.003f + LAP_M * edge + FOLD_M * folds * shape_smooth(0, 0.08f, down);
+        float lift_m = 0.002f + LAP_M * edge * shape_smooth(-0.2f, 0.5f, down) +
+                       FOLD_M * folds * shape_smooth(0, 0.08f, down);
         lift_m = row == 0 ? -0.012f : lift_m;
         points[i] = vec3_add(at, (Vec3){ lift_m * ahead, lift_m * aside, STAND_HEAD_M });
     }
@@ -140,7 +141,7 @@ static void cut_knot(void) {
     for (int32_t row = 0; row < KNOT_ROWS; row++) {
         const float turn = PI_F * (float)row / (KNOT_ROWS - 1);
         const float wide = fmaxf(sinf(turn), 0.01f) * (1 + 0.12f * sinf(5 * turn));
-        const Vec3 at = vec3_add(KNOT_M, (Vec3){ 0, -0.026f * cosf(turn), 0.004f * cosf(turn) });
+        const Vec3 at = vec3_add(KNOT_M, (Vec3){ 0, -0.034f * cosf(turn), 0.004f * cosf(turn) });
         rings[row] = shape_ring(at, (Vec3){ 0, 1, 0 }, (Vec3){ 0, 0, 1 },
                                 (Vec2){ 0.026f * wide, 0.021f * wide });
     }
