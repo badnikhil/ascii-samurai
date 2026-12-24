@@ -8,6 +8,7 @@ void main() {
 }
 #else
 in vec3 vPos;
+layout(depth_greater) out float gl_FragDepth; // so that the card still leaves out what is hidden
 out vec4 outColour;
 const float DAY_GAIN = 0.62; // she leads
 const float MOON_GAIN = 4.2; // the moon must still draw the shape of the land
@@ -127,7 +128,7 @@ vec2 shape_of(int kind, vec2 place, float trodden) {
 vec3 lit_ground(vec2 xy, vec2 place, int kind, float trodden, float wet) {
     vec2 way = to_light.xy / max(length(to_light.xy), 0.05);
     const float STEP_M = 0.035;
-    vec2 here = shape_of(kind, place, trodden), there = shape_of(kind, place + way * STEP_M, trodden);
+    vec2 here = shape_of(kind, place, trodden), there = air.z > 0.0 && kind != ROCK && kind != SAND ? here : shape_of(kind, place + way * STEP_M, trodden); // the light picture: flat
     float rise = clamp((there.x - here.x) / STEP_M, -1.0, 1.0); // towards the light: this side turns from it
     vec3 normal = normal_at(xy, 1.5);
     normal = normalize(vec3(normal.xy * 1.8, normal.z)); // told a little more strongly than it is
@@ -162,6 +163,7 @@ float kind_signs(vec2 place, float px_m, int kind) {
     vec2 mid = signs_on(place + 0.37, px_m, small * 1.45, dir, turn, 0.60, 12u, CLOSE[kind]);
     vec2 top = signs_on(place + 0.71, px_m, small * 1.9, dir, turn, 0.34, 13u, STREWN[kind]);
     float quiet_ = kind == SAND || kind == WET_SAND || kind == ROCK ? 0.45 : 0.0; // of one piece: the form leads
+    if (air.z > 0.0) return mix(BODY, mix(0.62 + 0.70 * mid.y, 0.80, quiet_), mid.x); // the light picture: one lot of signs
     float seen = mix(BODY, mix(0.50 + 0.55 * mid.y, 0.72, quiet_), mid.x);
     return mix(seen, mix(0.95 + 0.80 * top.y, 1.05, quiet_), top.x);
 }
@@ -238,7 +240,25 @@ vec3 still_water(vec2 top, float z, float deep, vec3 bed, float px_m) {
     vec2 in_star = (fract(heaven_at) - 0.3 - 0.4 * vec2(unit(hash_u(star ^ 1u)), unit(hash_u(star ^ 2u)))) * (eye.z - z) / SKY_CELLS;
     in_star = vec2(dot(in_star, across), dot(in_star, ahead)) / CELL_M + 0.5;
     float shine = ink_of((star >> 9 & 3u) == 0u ? 11 : 10, in_star, cell_px) * step(unit(star), 0.11) * step(direct.w, 0.5) * night * (1.0 - bottom); // + *
+    // the sky by Fresnel's law: little from above, much where the eye skims over the water
+    float skims = 0.02 + 0.98 * pow(1.0 - from.z, 5.0);
+    vec3 above = sky_colour(from);
+    body += above * skims * 0.8;
+    sign_ += above * skims * (0.6 + 1.6 * crest);
+    // The sun on the water: a cell shows it when the slope of its wave is the one that throws it into the eye.
+    // The slopes of wind waves are spread like a bell (Cox and Munk); each cell passes through them in its own time.
+    vec3 half_ = normalize(to_sun.xyz - way);
+    vec2 slope = half_.xy / half_.z;
+    float share = exp(-dot(slope, slope) / 0.020) * smoothstep(-0.01, 0.05, to_sun.z) * direct.w;
+    float beat = screen.w * (1.3 + 1.2 * unit(hash_u(seed ^ 11u))) + 6.2832 * unit(hash_u(seed ^ 12u));
+    vec2 from_her_way = place + across * off.x + ahead * off.y; // small waves, their crests across the way to the sun
+    float ripple = 0.5 + 0.25 * sin(dot(from_her_way, vec2(3.1, 9.7)) - screen.w * 2.1 + 5.0 * wave) + 0.25 * sin(dot(from_her_way, vec2(-7.9, 6.3)) - screen.w * 1.7);
+    float turn = 0.62 * ripple + 0.38 * (0.5 + 0.5 * sin(beat));
+    float sun_on = smoothstep(0.98 - 0.62 * share, 1.12 - 0.62 * share, turn);
+    float disc = ink_of(int[](94, 29, 94, 10)[seed >> 7 & 3u], at, cell_px); // ~ = ~ *
     vec3 seen = mix(body, sign_, max(ink, 0.30 * between));
+    vec3 sun_rgb = mix(vec3(1.25, 0.82, 0.38), vec3(1.05, 1.0, 0.85), smoothstep(0.10, 0.70, to_sun.z)); // a low one is gold
+    seen += sun_rgb * (0.045 * share + share * 0.10 * disc + 1.5 * sun_on * disc);
     return seen + vec3(0.50, 0.58, 0.72) * shine * (0.25 + 0.9 * unit(hash_u(star))) * smoothstep(0.15, 0.55, swell(place * 1.7, screen.w * 1.3));
 }
 const float STILL_MPS = 0.10; // slower than any river: the pond
@@ -293,12 +313,16 @@ void main() {
     bool is_wet = water.x > 0.0 && height_at(xy) + water.x > origin.w + 0.02;
     int kind = kind_at(xy, place, water);
     float wet = max(smoothstep(-0.14, -0.02, water.x), kind == WET_SAND ? mix(0.35, 0.85, smoothstep(0.34, 0.06, height_at(xy) - origin.w)) : 0.0);
-    vec3 seen = lit_ground(xy, place, kind, -water.w, wet);
+    vec4 low = vec4(0.0); // the low layer of the meadow, up to its edge
+    if (!is_wet && kind != ROCK && kind != SAND && kind != WET_SAND) low = low_grass(vPos, slow_of(xy), stage_of(vPos, normal_at(xy, 0.7)), vec3(0.0));
+    // the dear part, the ground itself, only where it is seen: not under closed grass, not at the bottom of deep still water
+    bool is_hidden = low.a > 0.97 || (is_wet && water.x > 0.40 && length(water.yz) < STILL_MPS);
+    vec3 seen = is_hidden ? vec3(0.0) : lit_ground(xy, place, kind, -water.w, wet);
     if (kind == WET_SAND) seen += 0.10 * sky_colour(normalize(vec3(way_in.xy, -way_in.z))) * smoothstep(0.30, 0.02, height_at(xy) - origin.w);
     if (is_wet) {
         if (is_pond) water.x = max(fresh.z - vPos.z, 0.01);
         seen = water_over(water, place, seen, px_m, way_in);
-    } else {
+    } else if (!is_hidden) {
         seen *= kind_signs(place, px_m, kind);
         vec3 light = stage_of(vPos, vec3(0.0, 0.0, 1.0)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w);
         if (kind == PEBBLES) {
@@ -316,10 +340,7 @@ void main() {
             seen = mix(seen, (vec3(0.02, 0.05, 0.065) + vec3(0.22, 0.32, 0.38) * smoothstep(0.50, 0.58, drawn)) * light_here * mark.x, in_it);
         }
     }
-    if (!is_wet && kind != ROCK && kind != SAND && kind != WET_SAND) { // the low layer of the meadow, up to its edge
-        vec4 low = low_grass(vPos, stage_of(vPos, normal_at(xy, 0.7)), vec3(0.0));
-        seen = mix(seen, low.rgb, low.a);
-    }
+    seen = mix(seen, low.rgb, low.a);
     if (water.x > -1.2 && -water.w < 0.3 && length(water.yz) > STILL_MPS) { // some stand in the river, some half on its bank
         vec2 top = to_world(xy + way_in.xy / way_in.z * max(water.x, 0.0));
         vec4 stone = river_stone(top);

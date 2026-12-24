@@ -92,7 +92,7 @@ typedef struct {
     int32_t samples;      /* per pixel */
     float blades, bigger; /* how many of the blades of grass, and how much larger their letters */
 } LookWork;
-static const LookWork FULL = { 4, 1, 1 }, LIGHT = { 2, 0.36f, 1.45f };
+static const LookWork FULL = { 4, 1, 1 }, LIGHT = { 2, 0.25f, 1.50f };
 
 typedef enum { PASS_PICTURE, PASS_SHADOW_NEAR, PASS_SHADOW_FAR, PASS_OUTLINE } LookPass;
 
@@ -593,7 +593,7 @@ static void upload_block(const LookScene *look) {
                     look->dressed_by != NULL },
         .lit = vec4_of_light(light->lit, light->day),
         .shade = vec4_of_light(light->shade, light->lamps),
-        .air = { look->air_m.x, look->air_m.y, 0, 0 },
+        .air = { look->air_m.x, look->air_m.y, L.work == &LIGHT, 0 },
         .fresh = { look->mirror_m - o.z, look->has_mirror, look->land.pond_level_m - o.z, 0 },
     };
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
