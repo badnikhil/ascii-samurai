@@ -23,8 +23,8 @@ typedef struct {
 } KoiPond;
 
 typedef struct {
-    Vec2 at_m;        /* the middle of the body */
-    float under_m;    /* so far below the surface */
+    Vec2 at_m;     /* the middle of the body */
+    float under_m; /* so far below the surface */
     float heading_rad;
     float bend_rad;   /* from tail to nose, positive to the left: a turn goes through the body */
     float beat_rad;   /* where in its beat the tail is; not wrapped between two steps */
@@ -36,11 +36,11 @@ typedef struct {
     float length_m;
     uint32_t looks; /* what its colours and patches are taken from */
     float speed_mps, turn_radps;
-    float wander_rad;  /* where it would go by itself, against the round of the others */
-    float stroke_s;    /* above 0: beats for so long; below: glides */
-    float fright_s;    /* so long it still flees */
-    float shy_s;       /* and so long it stays deep and away from the edge */
-    Vec2 flees;        /* unit */
+    float wander_rad; /* where it would go by itself, against the round of the others */
+    float stroke_s;   /* above 0: beats for so long; below: glides */
+    float fright_s;   /* so long it still flees */
+    float shy_s;      /* and so long it stays deep and away from the edge */
+    Vec2 flees;       /* unit */
 } KoiFish;
 
 typedef struct { /* on the water, where a mouth or a stone touched it */
@@ -54,9 +54,9 @@ typedef struct {
     int32_t count;
     KoiFish fish[KOI_MAX];
     KoiRing rings[KOI_RINGS];
-    uint32_t rung;     /* rings since the start; ring n is rings[n % KOI_RINGS] */
-    float watched_s;   /* so long somebody has stood still at the edge */
-    float liveliness;  /* 0 asleep .. 1 a warm day */
+    uint32_t rung;    /* rings since the start; ring n is rings[n % KOI_RINGS] */
+    float watched_s;  /* so long somebody has stood still at the edge */
+    float liveliness; /* 0 asleep .. 1 a warm day */
     Rng rng;
 } Koi;
 

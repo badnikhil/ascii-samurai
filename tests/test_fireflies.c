@@ -11,10 +11,13 @@
 #define JUNE_DAY 164 /* near the new moon */
 #define QUARTER_TO_NINE_S (20.75 * 3600)
 #define WARM_C 21.0f
+#define DAMP_DEW_C 17.0f
+#define DRY_DEW_C -2.0f
 #define HERE ((Vec2){ 42, 71 }) /* in the tall grass of the scene */
 #define GROUP_M 6.0f
 
-typedef struct { /* the ground, the grass and the wind of the scene; the evening is the test's own */
+typedef struct { /* the ground, the grass and the wind of the scene; the evening is the test's own
+                  */
     Scene scene;
     Fireflies flies;
     SimClock clock;
@@ -48,7 +51,7 @@ TEST_F(Evening, they_come_in_june_after_dusk_and_at_no_other_time) {
     CHECK_NEAR(share_at(fixture, 20, 20.75), 0, 0);
 }
 
-TEST_F(Evening, cold_rain_and_a_full_moon_keep_them_in) {
+TEST_F(Evening, cold_rain_dry_air_and_a_full_moon_keep_them_in) {
     const float best = share_at(fixture, JUNE_DAY, 20.75);
     fixture->air.temp_c = 12;
     CHECK_NEAR(share_at(fixture, JUNE_DAY, 20.75), 0, 0);
@@ -58,6 +61,9 @@ TEST_F(Evening, cold_rain_and_a_full_moon_keep_them_in) {
     fixture->air.rain_rate_mm_h = 0;
     CHECK_NEAR(fireflies_calm((Vec2){ 0, 0 }), 1, 0);
     CHECK_NEAR(fireflies_calm((Vec2){ 9, 0 }), 0, 0);
+    fixture->air.dew_point_c = DRY_DEW_C;
+    CHECK(share_at(fixture, JUNE_DAY, 20.75) < 0.6f * best);
+    fixture->air.dew_point_c = DAMP_DEW_C;
     fixture->sky.moon_lux = 0.3f;
     fixture->sky.moon_dir = (Vec3){ 0, 0, 1 };
     CHECK(fireflies_share(&fixture->clock, &fixture->sky, &fixture->air) < 0.6f * best);
@@ -109,9 +115,8 @@ TEST_F(Evening, a_group_falls_into_step) {
             after += order_near(&fixture->flies, HERE) / SIM_HZ;
         }
     }
-    printf("    %d out, order %.2f, after %d min %.2f, of all %.2f\n",
-           fixture->flies.out_count, (double)first, minutes, (double)after,
-           (double)fireflies_order(&fixture->flies));
+    printf("    %d out, order %.2f, after %d min %.2f, of all %.2f\n", fixture->flies.out_count,
+           (double)first, minutes, (double)after, (double)fireflies_order(&fixture->flies));
     CHECK(first < 0.5f);
     CHECK(after > 0.8f);
 }
@@ -205,9 +210,9 @@ TEST_F(Evening, same_seed_lives_the_same_and_by_day_nothing_moves) {
 }
 
 static bool evening_setup(Evening *fixture) {
-    const SceneConfig config = {
-        .def = scene_find("fireflies"), .sim = { .seed = SEED }, .cells_per_metre = 16
-    };
+    const SceneConfig config = { .def = scene_find("fireflies"),
+                                 .sim = { .seed = SEED },
+                                 .cells_per_metre = 16 };
     if (!config.def || !scene_init(&fixture->scene, &config)) {
         return false;
     }
@@ -216,6 +221,7 @@ static bool evening_setup(Evening *fixture) {
     set_time(fixture, JUNE_DAY, QUARTER_TO_NINE_S / 3600);
     fixture->air = sim->atmosphere;
     fixture->air.temp_c = WARM_C;
+    fixture->air.dew_point_c = DAMP_DEW_C;
     fixture->air.rain_rate_mm_h = 0;
     fixture->around = (FirefliesAround){ .centre_m = HERE,
                                          .clock = &fixture->clock,

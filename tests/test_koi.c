@@ -148,8 +148,8 @@ TEST_F(Water, they_gather_at_the_surface_where_she_stands_and_flee_when_she_runs
     const float before_m = mean_far_from(&w->koi, w->around.her_m);
     swim_for(w, 40);
     const float after_m = mean_far_from(&w->koi, w->around.her_m);
-    printf("    from her %.2f m, then %.2f m, %.2f m deep\n", (double)before_m,
-           (double)after_m, (double)mean_under(&w->koi));
+    printf("    from her %.2f m, then %.2f m, %.2f m deep\n", (double)before_m, (double)after_m,
+           (double)mean_under(&w->koi));
     CHECK(after_m < 1.5f);
     CHECK(mean_under(&w->koi) < 0.15f);
     CHECK(w->koi.rung > 0); /* a mouth at the surface */
@@ -225,8 +225,8 @@ static bool water_setup(Water *fixture) {
     koi_init(&fixture->koi, SEED);
     koi_live_in(&fixture->koi, POND);
     fixture->sky = sky_light_at(&clock);
-    fixture->around = (KoiAround){ .sky = &fixture->sky, .bodies = &fixture->bodies,
-                                   .water_c = WARM };
+    fixture->around =
+        (KoiAround){ .sky = &fixture->sky, .bodies = &fixture->bodies, .water_c = WARM };
     return true;
 }
 

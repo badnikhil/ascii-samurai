@@ -5,7 +5,7 @@
 #include "glr_gl.h"
 
 /* as in koi.glsl */
-#define FISH_VERTICES ((16 + 56 * 6 + 2 * 2 * 9) * 6)
+#define FISH_VERTICES ((16 + 56 * 6 + 2 * 2 * 9 + 5 * 4) * 6)
 #define RING_LETTERS 96
 #define FLY_LETTERS 1
 

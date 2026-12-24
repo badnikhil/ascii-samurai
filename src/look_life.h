@@ -19,13 +19,13 @@ typedef struct { /* as koi.glsl reads it */
     Vec4 looks;  /* KoiVariety, a number of its own 0..1 */
 } LookKoi;
 
-typedef enum { /* the names that breeders give the colours; as in koi.glsl */
-    KOI_KOHAKU, /* white with red */
-    KOI_OGON,   /* gold all over */
-    KOI_SANKE,  /* white with red and some black */
-    KOI_SHOWA,  /* black with red and white */
-    KOI_UTSURI, /* black and white */
-    KOI_VARIETIES
+typedef enum {             /* the names that breeders give the colours; as in koi.glsl */
+               KOI_KOHAKU, /* white with red */
+               KOI_OGON,   /* gold all over */
+               KOI_SANKE,  /* white with red and some black */
+               KOI_SHOWA,  /* black with red and white */
+               KOI_UTSURI, /* black and white */
+               KOI_VARIETIES
 } KoiVariety;
 
 #define LOOK_FLY_LIGHT_COLS 128 /* the lit square of ground round her, in LOOK_FLY_LIGHT_CELL_M */

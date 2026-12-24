@@ -46,7 +46,9 @@ BENCH(fireflies_step, "fireflies_step (a good evening)", BENCH_PART, STEP_BUDGET
 }
 
 static bool open_at(Scene *scene, const char *name, double hour) {
-    const SceneConfig config = { .def = scene_find(name), .sim = { .seed = 7 }, .cells_per_metre = 16 };
+    const SceneConfig config = { .def = scene_find(name),
+                                 .sim = { .seed = 7 },
+                                 .cells_per_metre = 16 };
     if (!scene_init(scene, &config)) {
         return false;
     }

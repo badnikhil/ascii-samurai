@@ -68,8 +68,8 @@
 #define SUNK_BELOW_M 0.15f /* over the surface: a stone that lies on the ground there */
 
 typedef struct {
-    Vec2 way;    /* where it would like to go; its length is how much */
-    float pace;  /* of the cruising speed */
+    Vec2 way;   /* where it would like to go; its length is how much */
+    float pace; /* of the cruising speed */
     float under_m;
     bool is_at_her;
 } Wish;
@@ -164,8 +164,7 @@ static void notice(Koi *koi, const KoiAround *around, float dt_s) {
     }
     const float speed = around->has_her ? vec2_len(around->her_mps) : 0;
     const Vec2 edge = edge_near(&koi->pond, around->her_m);
-    const bool is_near =
-        around->has_her && vec2_len(vec2_sub(around->her_m, edge)) < HER_REACH_M;
+    const bool is_near = around->has_her && vec2_len(vec2_sub(around->her_m, edge)) < HER_REACH_M;
     if (is_near && speed > RUNS_MPS) {
         frighten(koi, around->her_m, RUN_FRIGHT_M);
     } else if (is_near && speed > STANDS_MPS && koi_shore(&koi->pond, around->her_m) < 1) {

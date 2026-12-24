@@ -12,7 +12,7 @@ void main() {
     float size = max(0.055, 13.0 * far / screen.z) * mix(0.70, 1.05, aFly.w); // half its height
     pos += (right.xyz * corner.x * 0.5 + up.xyz * corner.y) * size;
     // green-yellow, and whiter at the height of the flash
-    vColour = mix(vec3(0.42, 1.00, 0.08), vec3(0.95, 1.35, 0.32), aFly.w * aFly.w) * 6.5 * aFly.w * (uMirror > 0.0 ? 0.45 : 1.0);
+    vColour = mix(vec3(0.42, 1.00, 0.08), vec3(0.80, 1.35, 0.05), aFly.w * aFly.w) * aFly.w * (uMirror > 0.0 ? 0.42 : 4.5) /* the water gives the sign back, too faint for a halo */;
     vAt = vec2(corner.x, -corner.y) * 0.5 + 0.5;
     gl_Position = to_screen * vec4(pos, 1.0);
 }
@@ -21,7 +21,7 @@ in vec2 vAt;
 flat in vec3 vColour;
 out vec4 outColour;
 void main() {
-    float ink = ink_at(10.0, vAt); // *
+    float ink = ink_at(79.0, vAt); // o: the stars in the water are * and +
     if (ink < 0.03) discard;
     outColour = vec4(vColour, ink);
 }

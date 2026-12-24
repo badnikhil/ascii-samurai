@@ -21,6 +21,9 @@
 #define FEW_FROM_S (23.5 * 3600)
 #define LATE_SHARE 0.22f
 #define MORNING_S (3.0 * 3600)
+#define DRY_AIR 0.30f /* relative humidity; by eye, a clear June night here has 0.5 */
+#define DAMP_AIR 0.55f
+#define DRY_KEEPS 0.4f
 #define FULL_MOON_LUX 0.25f
 #define FULL_MOON_KEEPS 0.5f
 #define CALM_MPS 1.2f /* at the height they fly at */
@@ -41,7 +44,7 @@
 #define FEMALE_GLOW 0.55f
 /* Pulses that hurry the neighbours, the more the nearer they are to their own flash, bring all of
  * them into step (Mirollo and Strogatz 1990). */
-#define HURRY 0.035f
+#define HURRY 0.010f
 #define MOST_SEEN 4.0f
 #define SIGHT_CELL_M (FIREFLIES_BOX_M / FIREFLIES_SIGHT_CELLS)
 
@@ -69,7 +72,7 @@
 #define FLEES_MPS 1.7f
 
 #define WATER_REACH_M 6.0f
-#define FIELD_LIKING 0.75f /* of tall grass far from water */
+#define FIELD_LIKING 0.75f /* of tall grass far from water and trees */
 
 typedef struct { /* the same for all of them in a step */
     float calm, period_s, dt_s;
@@ -81,7 +84,7 @@ static void find_home(Firefly *fly, const Fireflies *flies, int32_t index,
                       const FirefliesAround *around);
 static int32_t square_of(float centre_m, float in_square_m);
 static float liking_of(Vec2 at_m, const FirefliesAround *around);
-static bool is_near_water(Vec2 at_m, const FirefliesAround *around);
+static bool is_near_water_or_wood(Vec2 at_m, const FirefliesAround *around);
 static Vec3 grass_tip(Vec2 at_m, const FirefliesAround *around);
 static void live(Fireflies *flies, Firefly *fly, const FirefliesAround *around,
                  const Evening *evening);
@@ -159,13 +162,14 @@ float fireflies_share(const SimClock *clock, const SkyLight *sky, const Atmosphe
         hour *= 1 - smoothf((float)MORNING_S - 3600, (float)MORNING_S, (float)clock->day_s);
     }
     const float moon = clampf(sky->moon_lux * fmaxf(sky->moon_dir.z, 0) / FULL_MOON_LUX, 0, 1);
+    const float damp = smoothf(DRY_AIR, DAMP_AIR, atmosphere_relative_humidity(air));
     return season * dusk * hour * smoothf(NONE_BELOW_C, ALL_ABOVE_C, air->temp_c) *
-           lerpf(1, FULL_MOON_KEEPS, moon);
+           lerpf(DRY_KEEPS, 1, damp) * lerpf(1, FULL_MOON_KEEPS, moon);
 }
 
 float fireflies_calm(Vec2 wind_10m_mps) {
-    const float mps = vec2_len(wind_10m_mps) *
-                      wind_height_factor(FLIGHT_HEIGHT_M, WIND_ROUGHNESS_SHORT_GRASS_M);
+    const float mps =
+        vec2_len(wind_10m_mps) * wind_height_factor(FLIGHT_HEIGHT_M, WIND_ROUGHNESS_SHORT_GRASS_M);
     return 1 - smoothf(CALM_MPS, WINDY_MPS, mps);
 }
 
@@ -210,10 +214,10 @@ static float liking_of(Vec2 at_m, const FirefliesAround *around) {
     const float cover = (float)grass->cover[cell] / UINT8_MAX;
     const float tall_m = (float)grass->length_cm[cell] * GRASS_M_PER_CM;
     const float stand = smoothf(0.2f, 0.6f, cover) * smoothf(0.08f, 0.30f, tall_m);
-    return stand * (is_near_water(at_m, around) ? 1 : FIELD_LIKING);
+    return stand * (is_near_water_or_wood(at_m, around) ? 1 : FIELD_LIKING);
 }
 
-static bool is_near_water(Vec2 at_m, const FirefliesAround *around) {
+static bool is_near_water_or_wood(Vec2 at_m, const FirefliesAround *around) {
     const KoiPond *pond = around->pond;
     if (pond->half_m.x > 0 && vec2_len(vec2_sub(at_m, pond->middle_m)) <
                                   fmaxf(pond->half_m.x, pond->half_m.y) + WATER_REACH_M) {
@@ -225,7 +229,7 @@ static bool is_near_water(Vec2 at_m, const FirefliesAround *around) {
         const float y = at_m.y + (float)(i / 3 - 1) * WATER_REACH_M;
         const Biome there = biomes_at(map, x, y);
         if (there == BIOME_RIVER || there == BIOME_POND || there == BIOME_WETLAND ||
-            there == BIOME_BROOK) {
+            there == BIOME_BROOK || there == BIOME_FOREST || there == BIOME_BAMBOO) {
             return true;
         }
     }

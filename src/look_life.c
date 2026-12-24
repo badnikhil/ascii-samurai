@@ -55,9 +55,9 @@ static void collect_rings(LookLife *life, const Koi *koi, Vec3 origin) {
     for (int32_t i = 0; i < KOI_RINGS && koi->count > 0; i++) {
         const KoiRing *ring = &koi->rings[i];
         if (ring->age_s < KOI_RING_LASTS_S) {
-            life->rings[life->ring_count++] = (Vec4){ ring->at_m.x - origin.x,
-                                                      ring->at_m.y - origin.y, ring->age_s,
-                                                      ring->strength };
+            life->rings[life->ring_count++] =
+                (Vec4){ ring->at_m.x - origin.x, ring->at_m.y - origin.y, ring->age_s,
+                        ring->strength };
         }
     }
 }
