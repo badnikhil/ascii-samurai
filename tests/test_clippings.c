@@ -79,10 +79,19 @@ TEST_F(Air, all_come_to_lie_on_the_ground_and_stay) {
         }
     }
     CHECK(deepest_m < 1e-4f);
-    CHECK_INT(fixture->clippings.first_flying, 200);
+    step(fixture, (int32_t)(CLIPPING_SETTLES_S * SIM_HZ));
+    CHECK_INT(fixture->clippings.first_awake, 200);
     const uint32_t lies = clippings_hash(&fixture->clippings);
     step(fixture, SIM_HZ);
     CHECK_INT(clippings_hash(&fixture->clippings), lies);
+}
+
+TEST_F(Air, what_falls_into_the_sea_stays_on_it) {
+    fixture->terrain.sea_level_m = 1.5f; /* over a bed at 0 */
+    const Clipping piece = lying_across(3);
+    clippings_add(&fixture->clippings, &piece);
+    step(fixture, 4 * SIM_HZ);
+    CHECK_NEAR(fixture->clippings.pieces[0].at.z, 1.52, 0.011);
 }
 
 TEST_F(Air, spin_dies_away_and_never_turns_back) {
@@ -108,7 +117,7 @@ TEST_F(Air, newest_take_the_place_of_the_oldest) {
     CHECK_INT(clippings_count(&fixture->clippings), CLIPPINGS_MAX);
     CHECK_NEAR(fixture->clippings.pieces[4].length_m, CLIPPINGS_MAX + 5, 0);
     CHECK_NEAR(fixture->clippings.pieces[5].length_m, 6, 0);
-    CHECK_INT(fixture->clippings.made - fixture->clippings.first_flying, CLIPPINGS_MAX);
+    CHECK_INT(fixture->clippings.made - fixture->clippings.first_awake, CLIPPINGS_MAX);
 }
 
 TEST(piece_dries_over_days) {
@@ -132,7 +141,7 @@ TEST_F(Air, every_part_of_a_piece_is_in_the_hash) {
         CHECK(clippings_hash(&fixture->clippings) != before);
         *parts[i] = was;
     }
-    p->is_down = true;
+    p->down_s = 1;
     CHECK(clippings_hash(&fixture->clippings) != before);
 }
 

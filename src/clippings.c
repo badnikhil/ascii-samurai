@@ -41,8 +41,8 @@ void clippings_shutdown(Clippings *clippings) {
 
 void clippings_add(Clippings *clippings, const Clipping *piece) {
     clippings->pieces[clippings->made++ % CLIPPINGS_MAX] = *piece;
-    if (clippings->made - clippings->first_flying > CLIPPINGS_MAX) {
-        clippings->first_flying++;
+    if (clippings->made - clippings->first_awake > CLIPPINGS_MAX) {
+        clippings->first_awake++;
     }
 }
 
@@ -54,13 +54,15 @@ void clipping_strike(Clipping *piece, Vec3 blade_mps) {
 
 void clippings_step(Clippings *clippings, const WindField *wind, const Terrain *terrain,
                     float dt_s) {
-    for (uint32_t n = clippings->first_flying; n != clippings->made; n++) {
+    for (uint32_t n = clippings->first_awake; n != clippings->made; n++) {
         Clipping *piece = &clippings->pieces[n % CLIPPINGS_MAX];
-        if (!piece->is_down) {
+        if (piece->down_s > 0) {
+            piece->down_s = fminf(piece->down_s + dt_s, CLIPPING_SETTLES_S);
+        } else {
             fly(piece, wind, terrain, dt_s);
         }
-        if (piece->is_down && n == clippings->first_flying) {
-            clippings->first_flying++;
+        if (piece->down_s >= CLIPPING_SETTLES_S && n == clippings->first_awake) {
+            clippings->first_awake++;
         }
     }
 }
@@ -70,7 +72,7 @@ uint32_t clippings_hash(const Clippings *clippings) {
     for (uint32_t i = 0; i < clippings_count(clippings); i++) {
         const Clipping *p = &clippings->pieces[i];
         const Vec3 ways[] = { p->at, p->vel_mps, p->way, p->spin_rad_s };
-        const float rest[] = { p->length_m, p->cut_day, p->is_down };
+        const float rest[] = { p->length_m, p->cut_day, p->down_s };
         hash = fnv1a_bytes(hash, ways, sizeof ways);
         hash = fnv1a_bytes(hash, rest, sizeof rest);
     }
@@ -113,12 +115,13 @@ static Vec3 turned(Vec3 way, Vec3 spin_rad_s, float dt_s) {
     return vec3_norm(vec3_add(vec3_scale(way, cosf(angle)), to));
 }
 
-/* No end goes under the ground: what comes down on one is laid flat by the rest of its fall. */
+/* No end goes under level ground: what comes down on one is laid flat by the rest of its fall.
+ * ponytail: on a slope it lies level too, one end a little in the soil; ask for the normal there */
 static void touch_ground(Clipping *piece, float ground_m, float lies_m) {
     const float up_m = piece->at.z - ground_m;
     if (up_m <= lies_m) {
         piece->at.z = ground_m + lies_m;
-        piece->is_down = true;
+        piece->down_s = SIM_DT_S;
         piece->vel_mps = piece->spin_rad_s = (Vec3){ 0, 0, 0 };
     }
     const float steepest = fminf(2 * fmaxf(up_m, lies_m) / piece->length_m, 1);

@@ -3,10 +3,11 @@
 #ifdef VERTEX
 layout(location = 0) in vec3 aAt;
 layout(location = 1) in vec3 aWay;   // from the cut end to the tip
-layout(location = 2) in vec3 aState; // length, metres; how dry; 1 when it lies
+layout(location = 2) in vec4 aState; // length, metres; how dry; 0 in the air .. 1 at rest; how much of it is shown
 out vec2 vAt;
 flat out vec3 vColour;
 flat out float vGlyph;
+flat out float vShown;
 const int MOST = 8; // of one piece at most; VERTICES_PER_PIECE in glr_clippings.c
 const float SLANT_RAD = 0.43; // of a / in the font
 const float TURN_RAD = 0.21;  // no letter is turned further, or it is none
@@ -17,7 +18,7 @@ void main() {
     int nth = gl_VertexID / 6;
     uint seed = hash_u(floatBitsToUint(aState.x));
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    vAt = vec2(0.0); vColour = vec3(0.0); vGlyph = 13.0;
+    vAt = vec2(0.0); vColour = vec3(0.0); vGlyph = 13.0; vShown = aState.w;
 
     // larger than what stands, or a row of them in the air is a line and no letters; they grow more slowly than the picture does
     float per_m = screen.z / max(dot(aAt - eye.xyz, fwd.xyz), 0.1);
@@ -49,11 +50,12 @@ void main() {
     // half of a letter that lies would be in the ground
     gl_Position.z -= nearer_z(0.04 * aState.z, gl_Position.w);
 
-    bool is_cut_end = nth == 0 && kind != 3 && aState.z == 0.0; // on the ground the stubble has the light ends
+    bool is_cut_end = nth == 0 && kind != 3;
     vec3 green = mix(vec3(0.10, 0.30, 0.13), vec3(0.19, 0.36, 0.07), lit_rgb.w);
-    vec3 fresh = is_cut_end ? vec3(0.42, 0.52, 0.30) : green * (0.8 + 0.5 * unit(hash_u(seed)));
+    vec3 fresh = green * (0.8 + 0.5 * unit(hash_u(seed)));
+    if (is_cut_end) fresh = mix(vec3(0.42, 0.52, 0.30), fresh, aState.z); // on the ground the stubble has the light ends
     vec3 colour = mix(fresh, vec3(0.34, 0.27, 0.11), aState.y);
-    colour *= mix(3.0, 0.30, aState.z); // in the air nothing stands before it; on the ground it is in the shade of what stands
+    colour *= 3.0 * pow(0.1, aState.z); // in the air nothing stands before it; on the ground it is in the shade of what stands
     vColour = colour * (stage_of(aAt, vec3(0.0, 0.0, 1.0)) * 1.2 + 0.13);
     vColour *= min(1.0, 0.95 / max(luminance(vColour), 1e-3));
 }
@@ -61,10 +63,11 @@ void main() {
 in vec2 vAt;
 flat in vec3 vColour;
 flat in float vGlyph;
+flat in float vShown;
 out vec4 outColour;
 void main() {
     float ink = ink_at(vGlyph, vAt);
     if (ink < 0.1) discard;
-    outColour = vec4(vColour, ink);
+    outColour = vec4(vColour, ink * vShown);
 }
 #endif

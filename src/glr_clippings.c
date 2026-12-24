@@ -19,7 +19,7 @@ void glr_clippings_init(void) {
 #define FIELD(member) (const void *)offsetof(LookPiece, member)
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, size, FIELD(at));
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, size, FIELD(way));
-    glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, size, FIELD(length_m)); /* and the next two */
+    glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, size, FIELD(length_m)); /* and the next 3 */
 #undef FIELD
     for (GLuint i = 0; i < 3; i++) {
         glEnableVertexAttribArray(i);

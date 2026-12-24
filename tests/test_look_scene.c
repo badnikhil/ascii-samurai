@@ -112,7 +112,7 @@ TEST_F(Meadow, few_of_a_heap_of_cut_tops_are_shown_but_all_that_fly) {
                        .way = { 1, 0, 0 },
                        .length_m = 0.4f };
     for (int32_t i = 0; i < 20; i++) {
-        piece.is_down = i % 2 == 0;
+        piece.down_s = i % 2 == 0 ? CLIPPING_SETTLES_S : 0;
         clippings_add(&sim->clippings, &piece);
     }
     collect(fixture, &fixture->look);

@@ -50,7 +50,7 @@ BENCH(clippings, "clippings_step (200 in the air)", BENCH_PART, FLYING_BUDGET_US
                 clipping_strike(&piece, (Vec3){ 15, 5, 0 });
                 clippings_add(&sim.clippings, &piece);
             }
-            sim.clippings.first_flying = sim.clippings.made - FLYING;
+            sim.clippings.first_awake = sim.clippings.made - FLYING;
             bench_begin(bench);
             clippings_step(&sim.clippings, &sim.wind, &sim.terrain, SIM_DT_S);
             bench_end(bench);

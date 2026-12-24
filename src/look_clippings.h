@@ -10,7 +10,8 @@ typedef struct { /* as clippings.glsl reads it */
     Vec3 way;    /* unit, from the cut end to the tip */
     float length_m;
     float dryness; /* 0 fresh .. 1 hay */
-    float lies;    /* 1 on the ground, 0 in the air */
+    float lies;    /* 0 in the air .. 1 on the ground for a moment */
+    float shown;   /* 1 .. 0, once it has gone under in a heap */
 } LookPiece;
 
 typedef struct {

@@ -12,9 +12,11 @@
 #include "vec.h"
 #include "wind.h"
 
-/* ponytail: some 40 blows through tall grass; older litter is gone. A mown field that stays needs a
+/* ponytail: some 88 blows through tall grass; older litter is gone. A mown field that stays needs a
  * share of litter in each ground cell */
 #define CLIPPINGS_MAX 8192
+/* long enough for the picture to let the light on it and what is too much of a heap fade */
+#define CLIPPING_SETTLES_S 6.0f
 
 typedef struct {
     Vec3 at; /* its middle */
@@ -23,13 +25,13 @@ typedef struct {
     Vec3 spin_rad_s; /* at right angles to it */
     float length_m;
     float cut_day; /* clock_calendar_day */
-    bool is_down;
+    float down_s;  /* since it came down, up to CLIPPING_SETTLES_S; 0 in the air */
 } Clipping;
 
 typedef struct {
     Clipping *pieces; /* owned; piece n since the start is pieces[n % CLIPPINGS_MAX] */
     uint32_t made;
-    uint32_t first_flying; /* all before this one lie */
+    uint32_t first_awake; /* all before this one have settled */
 } Clippings;
 
 MUST_CHECK bool clippings_init(Clippings *clippings); /* false, with a message: out of memory */
@@ -59,7 +61,8 @@ static inline float clipping_dryness(const Clipping *piece, double calendar_day)
 
 /* where it was before_s seconds before the last step ended */
 static inline Vec3 clipping_at(const Clipping *piece, float before_s) {
-    return piece->is_down ? piece->at : vec3_sub(piece->at, vec3_scale(piece->vel_mps, before_s));
+    return piece->down_s > 0 ? piece->at
+                             : vec3_sub(piece->at, vec3_scale(piece->vel_mps, before_s));
 }
 
 static inline Vec3 clipping_way(const Clipping *piece, float before_s) {
