@@ -39,7 +39,7 @@
 #define SHARED_NUMBERS                                                                             \
     SHARED(LOOK_SPHERES) SHARED(LOOK_GUST_BINS) SHARED(LOOK_LAMPS) SHARED(LOOK_FRONT_M)            \
     SHARED(LOOK_SEED_BOX_M) SHARED(LOOK_LEAN_MAX_RAD) SHARED(ORBIT_NEAR_M)                         \
-    SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(MASK_SEAM_UP_M) SHARED(MASK_SEAM_RISE)
+    SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(MASK_DEEP_M)
 /* clang-format on */
 
 enum {
@@ -103,7 +103,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     int32_t counts[4];
     Vec4 gusts;
     float over_mean[LOOK_GUST_BINS];
-    Vec4 lamps[LOOK_LAMPS], wave, pond, lit, shade, air;
+    Vec4 lamps[LOOK_LAMPS], wave, pond, lit, shade, eyes[SIDE_COUNT], air;
 } FrameBlock;
 
 typedef struct { /* a mesh on the card */
@@ -583,6 +583,9 @@ static void upload_block(const LookScene *look) {
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
     add_wind(&block, look);
     add_set(&block, look);
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
+        block.eyes[side] = vec4_of(vec3_sub(look->eyes[side], o), look->eyes_open);
+    }
     glBindBuffer(GL_UNIFORM_BUFFER, L.frame_buffer);
     glBufferData(GL_UNIFORM_BUFFER, sizeof block, &block, GL_STREAM_DRAW);
 }
