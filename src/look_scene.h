@@ -12,6 +12,7 @@
 #include "look_tricks.h"
 #include "mat4.h"
 #include "orbit.h"
+#include "puddles.h"
 #include "rain.h"
 #include "rgbf.h"
 #include "solid_mesh.h"
@@ -28,10 +29,10 @@ typedef struct {
     Rgbf horizon, zenith; /* colours of the air */
     Rgbf glow;            /* and of a low sun in it, round where it stands */
     Vec3 to_sun;
-    float day;       /* 0 night .. 1 day: how much of the colours the eye sees */
-    float lamps;     /* 0 out .. 1 lit */
-    float shaded;    /* 0..1: how much of the direct light casts a shadow worth drawing */
-    float least;     /* 0..1: the light that ground and grass always get, for a readable night */
+    float day;    /* 0 night .. 1 day: how much of the colours the eye sees */
+    float lamps;  /* 0 out .. 1 lit */
+    float shaded; /* 0..1: how much of the direct light casts a shadow worth drawing */
+    float least;  /* 0..1: the light that ground and grass always get, for a readable night */
 } LookLight;
 LookLight look_light(const SkyLight *sky, const Eye *eye, NightMode night);
 
@@ -57,6 +58,11 @@ typedef struct {
     LookLean *lean;           /* owned, the same cells */
     uint8_t lying_share[256]; /* of LookTuft.lying, by Grass.lying */
 } LookGrass;
+
+#define LOOK_WATER_MM 20    /* deeper puddles look the same */
+typedef struct {            /* the water on one awake cell, as the shader reads it */
+    uint8_t wetness, depth; /* 255: as wet as ground gets; LOOK_WATER_MM */
+} LookWater;
 
 typedef struct { /* a square of ground with blades on it, in sight */
     float x, y;  /* its south-west corner, whole metres in the world */
@@ -98,6 +104,9 @@ typedef struct LookScene {
     void (*dressed_by)(LookSet *set);
     const Terrain *terrain;
     LookGrass grass;
+    LookWater *water; /* owned: the cells of grass.awake */
+    float mirror_m;   /* the height of the still water that shows what stands round it */
+    bool has_mirror;
     LookTile *tiles; /* owned */
     int32_t tile_count;
     Vec4 spheres[LOOK_SPHERES]; /* what darkens the ground it stands on; w: radius */

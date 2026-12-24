@@ -9,6 +9,7 @@
 #define DROP_FIELDS 7
 #define DROP_LETTERS 2   /* as in rain.glsl */
 #define SPLASH_LETTERS 8 /* as in rain.glsl */
+#define SPLASH_LIVES_STEPS SIM_HZ
 
 static struct {
     GLuint drop_vao, splash_vao, fields[DROP_FIELDS], landings;
@@ -41,7 +42,9 @@ void glr_rain_init(void) {
 }
 
 void glr_rain_draw(uint32_t program, const Rain *rain, float back_s) {
-    if (rain->count == 0) { /* the last drops of a rain come down before the last splash is over */
+    const uint32_t last = rain->landings[(rain->landed - 1) % RAIN_LANDINGS].step;
+    const bool is_still = rain->landed == 0 || rain->step - last > SPLASH_LIVES_STEPS;
+    if (rain->count == 0 && is_still) {
         return;
     }
     glUseProgram(program);

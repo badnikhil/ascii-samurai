@@ -50,6 +50,7 @@ vec3 ground_albedo(vec2 xy, float height, vec3 normal, vec2 aside, out float gra
 }
 const float ROW_M = 0.104, COL_M = 0.054; // of the letters, as the eye sees them
 const float PAVING_BY_DAY = 0.62; // how bright its marks are by day: a floor, and she stands on it
+const float PUDDLE_MM = 1.4; // less than this is wet ground
 const vec3 BLACK = vec3(0.0009, 0.0010, 0.0018);
 
 void main() {
@@ -82,6 +83,7 @@ void main() {
     vec2 in_letter = vec2(at.x, (1.0 - at.y - 0.14) / 0.72); // black between the rows
     float ink = ink_at(glyph, clamp(in_letter, 0.0, 1.0)) * step(abs(in_letter.y - 0.5), 0.5);
     ink *= 1.0 - step(0.35, grassy); // the grass stands on black
+    vec2 water = water_at(vPos.xy);
     float shore = pond_at(vPos.xy);
     if (shore < 1.0) { // only the marks on the water are land; between them one looks through
         float row = floor(grid.y * 1.0), drift = grid.x * 0.8 + 0.35 * sin(screen.w * 0.6 + row);
@@ -92,6 +94,28 @@ void main() {
         outColour = vec4(vec3(0.10, 0.17, 0.30) * (is_edge ? 0.9 : 0.6) + lamp_light(pos, normal) * 0.25, 1.0);
         return;
     }
+    if (water.y > PUDDLE_MM) { // as in the pond: what stands round it is seen between the marks
+        float row = floor(grid.y), drift = grid.x * 0.8 + 0.7 * sin(screen.w * 0.9 + row * 1.7) + 0.3 * sin(screen.w * 2.3 + row);
+        uint mark = hash_at(ivec2(floor(drift), row), 9u);
+        // bands of light that go over it, broken into signs
+        vec2 there = centre + mod(origin.xy, 1024.0);
+        float swell = 0.5 + 0.3 * sin(dot(there, vec2(2.9, 5.3)) + screen.w * 1.5) + 0.3 * sin(dot(there, vec2(-4.1, 3.7)) - screen.w * 1.1);
+        bool is_rim = water.y < PUDDLE_MM + 0.9;
+        float shows = is_rim ? 0.9 : mix(0.10, 0.85, smoothstep(0.25, 0.9, swell));
+        const float WAVES[4] = float[](94.0, 13.0, 29.0, 94.0); // ~ - = ~
+        float line = ink_at(is_rim ? 94.0 : WAVES[mark & 3u], clamp(vec2(fract(drift), in_letter.y), 0.0, 1.0)) * step(abs(in_letter.y - 0.5), 0.5);
+        vec3 way = normalize(vPos - eye.xyz);
+        way.z = -way.z;
+        vec3 sky_there = sky_colour(way);
+        sky_there *= mix(0.34, 0.95, lit_rgb.w) / max(luminance(sky_there), 0.01);
+        sky_there = mix(vec3(0.20, 0.34, 0.62), sky_there, lit_rgb.w);
+        vec3 seen = sky_there * (is_rim ? 0.55 : 0.45 + 0.55 * swell) + lamps_mirrored(vPos, 1.0) * 3.0;
+        if (line < 0.35 || unit(hash_u(mark)) > shows) discard;
+        outColour = vec4(seen, 1.0);
+        return;
+    }
+    colour *= mix(1.0, 0.55, water.x);
+    colour += water.x * lamps_mirrored(pos, 0.0) * 1.8 / max(stage * mix(0.75, 1.35, level) + 0.14, 0.05);
     outColour = vec4(BLACK + colour * (stage * mix(0.75, 1.35, level) + 0.14) * ink * mix(PAVING_BY_DAY, 1.0, shade_rgb.w), 1.0);
 }
 #endif

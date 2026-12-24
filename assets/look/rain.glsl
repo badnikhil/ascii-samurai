@@ -77,9 +77,10 @@ void splash() {
     int nth = gl_VertexID / 6;
     vec3 pos = aLanding.xyz - origin.xyz;
     uint seed = hash_u(aStep * 7919u + uint(gl_InstanceID)), own = hash_u(seed + uint(nth) * 101u);
+    bool is_foot = aSurface.x == 5u, is_puddle = aSurface.x == 0u && water_at(pos.xy).y > 1.5;
     bool is_pond = pond_at(pos.xy) < 0.98 && aSurface.x == 0u;
     float letter_m = 0.13, strong = smoothstep(0.5, 3.0, aLanding.w);
-    if (is_pond || aSurface.x == 4u) { // a ring of ) runs out over the water, a quarter of a metre in a second
+    if (is_pond || is_puddle || aSurface.x == 4u) { // a ring of ) runs out over the water, a quarter of a metre in a second
         float lives = mix(0.45, 1.0, strong), part = age / lives;
         if (nth >= 8 || part >= 1.0 || age < 0.0) return;
         if (is_pond) pos.z = water_z();
@@ -92,15 +93,15 @@ void splash() {
     }
     // among grass it bursts on the blades
     vec4 tuft = tuft_at(pos.xy, vec2(0.0));
-    if (aSurface.x == 0u) pos.z += tuft.g * 2.55 * step(0.1, tuft.r) * mix(0.4, 0.95, unit(seed));
+    if (aSurface.x == 0u || is_foot) pos.z += tuft.g * 2.55 * step(0.1, tuft.r) * mix(0.4, 0.95, unit(seed));
     bool bursts = aSurface.y == 1u;
     float lives = bursts ? mix(0.24, 0.40, strong) : 0.12, part = age / lives;
-    if (part >= 1.0 || age < 0.0 || nth > (bursts ? 5 : 0)) return;
+    if (part >= 1.0 || age < 0.0 || nth > (is_foot ? 7 : bursts ? 5 : 0)) return;
     if (nth == 0) { // where it struck: a spot that opens
         vGlyph = !bursts ? DOT : part < 0.35 ? RING : TILDE;
         letter_m *= bursts ? mix(0.8, 1.5, part) : 0.9;
     } else {
-        float turn = (float(nth) + unit(own)) * 6.2831853 / 5.0, speed = mix(0.7, 1.5, unit(hash_u(own))) * mix(0.8, 1.2, strong);
+        float turn = (float(nth) + unit(own)) * 6.2831853 / 5.0, speed = mix(0.7, 1.5, unit(hash_u(own))) * mix(0.8, 1.2, strong) * (is_foot ? 1.5 : 1.0);
         pos.xy += vec2(cos(turn), sin(turn)) * speed * 0.9 * age;
         pos.z += max(speed * 0.95 * age - 4.905 * age * age, 0.0);
         vGlyph = part < 0.5 ? QUOTE : (own & 1u) == 0u ? DOT : COMMA;

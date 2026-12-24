@@ -42,6 +42,8 @@
 #define NOTHING_M -1e9f
 #define DRIP_MM 5.0f /* what hangs on an edge falls when it is so large */
 #define DRIP_BEGINS_MPS 0.3f
+#define DRIP_MM3 (DRIP_MM * DRIP_MM * DRIP_MM) /* as held_mm3 */
+#define LEAVES_DRIP_S 40.0f /* a crown has lost two thirds of its water after so long; by eye */
 
 typedef struct {
     int32_t ix0, iy0, ix1, iy1; /* cells of the world, the last ones not included */
@@ -66,6 +68,9 @@ static void wrap_and_land(Rain *rain, const RainAround *around, int32_t wanted);
 static bool comes_down(const Rain *rain, int32_t drop, int32_t cell);
 static void land(Rain *rain, int32_t drop, int32_t cell);
 static void drip(Rain *rain, const WindField *wind);
+static Vec3 on_eaves(Rain *rain, const RainCover *roof);
+static Vec3 under_leaves(Rain *rain, const RainCover *leaves);
+static bool leaves_drip(const Rain *rain);
 static void remove_drop(Rain *rain, int32_t drop);
 static void put_new_drop(Rain *rain, const WindField *wind, int32_t drop);
 static void fill_air(Rain *rain, const WindField *wind, int32_t wanted);
@@ -95,12 +100,12 @@ void rain_settle(Rain *rain) {
 
 void rain_step(Rain *rain, const RainAround *around, float dt_s) {
     rain->rate_mm_h = falling_mm_h(around->air);
+    rain->step = around->step;
     const int32_t wanted = drops_wanted(rain->rate_mm_h);
-    if (wanted == 0 && rain->count == 0) {
+    if (wanted == 0 && rain->count == 0 && !leaves_drip(rain)) {
         rain->is_new = false;
         return;
     }
-    rain->step = around->step;
     rain->drift_m = (Vec2){ (float)around->wind->drift_x_m, (float)around->wind->drift_y_m };
     move_box(rain, around);
     if (rain->is_new) {
@@ -378,30 +383,58 @@ static void land(Rain *rain, int32_t drop, int32_t cell) {
         .surface = on_floor ? rain->floor_surface[cell] : (uint8_t)cover->surface,
         .has_crown = rain_has_crown(d_mm, rain->fall_mps[drop]),
     };
-    if (!on_floor && cover->surface == RAIN_ON_ROOF) {
+    if (!on_floor && cover->surface != RAIN_ON_SOLID) {
         cover->held_mm3 += d_mm * d_mm * d_mm;
     }
 }
 
-/* One drop at a time falls off the lower edge of a roof, somewhere along it. ponytail: the edges
- * run east-west, as the walls do. */
+/* A roof lets all go at once, leaves a little at a time: they drip on when the rain is over. */
 static void drip(Rain *rain, const WindField *wind) {
     for (int32_t i = 0; i < rain->cover_count; i++) {
-        RainCover *roof = &rain->covers[i];
-        while (roof->held_mm3 >= DRIP_MM * DRIP_MM * DRIP_MM && rain->count < RAIN_DROPS_MAX) {
-            const float down_m = roof->rise.y > 0 ? -roof->half_m.y : roof->half_m.y;
-            const float along = 2 * rng_unit(&rain->rng) - 1;
+        RainCover *cover = &rain->covers[i];
+        while (cover->held_mm3 >= DRIP_MM3 && rain->count < RAIN_DROPS_MAX) {
+            const bool is_roof = cover->surface == RAIN_ON_ROOF;
+            if (!is_roof &&
+                rng_unit(&rain->rng) * LEAVES_DRIP_S * SIM_HZ * DRIP_MM3 > cover->held_mm3) {
+                break;
+            }
             const int32_t drop = rain->count++;
-            roof->held_mm3 -= DRIP_MM * DRIP_MM * DRIP_MM;
+            const Vec3 from = is_roof ? on_eaves(rain, cover) : under_leaves(rain, cover);
+            cover->held_mm3 -= DRIP_MM3;
             put_new_drop(rain, wind, drop);
-            rain->x_m[drop] = roof->at.x + along * roof->half_m.x;
-            rain->y_m[drop] = roof->at.y + down_m * (1 + RAIN_CELL_M / roof->half_m.y);
-            rain->z_m[drop] = roof->top_m + down_m * roof->rise.y - roof->thick_m;
+            rain->x_m[drop] = from.x;
+            rain->y_m[drop] = from.y;
+            rain->z_m[drop] = from.z;
             rain->diameter_mm[drop] = DRIP_MM;
             rain->east_mps[drop] = rain->north_mps[drop] = 0;
             rain->fall_mps[drop] = DRIP_BEGINS_MPS;
         }
     }
+}
+
+/* Somewhere along the lower edge. ponytail: the edges run east-west, as the walls do. */
+static Vec3 on_eaves(Rain *rain, const RainCover *roof) {
+    const float down_m = roof->rise.y > 0 ? -roof->half_m.y : roof->half_m.y;
+    const float along = 2 * rng_unit(&rain->rng) - 1;
+    return (Vec3){ roof->at.x + along * roof->half_m.x,
+                   roof->at.y + down_m * (1 + RAIN_CELL_M / roof->half_m.y),
+                   roof->top_m + down_m * roof->rise.y - roof->thick_m };
+}
+
+static Vec3 under_leaves(Rain *rain, const RainCover *leaves) {
+    const float turn = 2 * PI_F * rng_unit(&rain->rng), out = sqrtf(rng_unit(&rain->rng));
+    return (Vec3){ leaves->at.x + out * cosf(turn) * leaves->half_m.x,
+                   leaves->at.y + out * sinf(turn) * leaves->half_m.y,
+                   leaves->top_m - leaves->thick_m };
+}
+
+static bool leaves_drip(const Rain *rain) {
+    for (int32_t i = 0; i < rain->cover_count; i++) {
+        if (rain->covers[i].held_mm3 >= DRIP_MM3) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static void remove_drop(Rain *rain, int32_t drop) {
@@ -515,6 +548,13 @@ float rain_rate_at(const Rain *rain, Vec2 at_m) {
 }
 
 /* the map follows from the land, the colliders and the covers */
+void rain_splash(Rain *rain, Vec3 at) {
+    rain->landings[rain->landed++ % RAIN_LANDINGS] =
+        (RainLanding){ at, RAIN_MOST_MM, rain->step, RAIN_BY_FOOT, 1 };
+    rain->landings[rain->landed++ % RAIN_LANDINGS] =
+        (RainLanding){ at, RAIN_MOST_MM, rain->step, RAIN_ON_WATER, 0 };
+}
+
 uint32_t rain_hash(const Rain *rain) {
     const size_t drops = (size_t)rain->count * sizeof(float);
     uint32_t hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, &rain->rng.state, sizeof rain->rng.state);

@@ -23,11 +23,11 @@ layout(std140) uniform Frame {
     vec4 pond;          // its middle from the origin, half its size; 0: none
     vec4 lit_rgb;       // ground and grass in the light; w: 1 day, 0 night
     vec4 shade_rgb;     // and out of it; w: 1 when the lamps are lit
-    vec4 air;           // how far the wind has carried what floats in it, modulo 8 LOOK_SEED_BOX_M
+    vec4 air;           // how far the wind has carried what floats in it, modulo 8 LOOK_SEED_BOX_M; z: the still water
 };
 uniform sampler2DArray uGlyphs;
 uniform sampler2D uHeight;
-uniform sampler2D uTuftMap, uTuftNear, uLean, uWind;
+uniform sampler2D uTuftMap, uTuftNear, uLean, uWind, uWater;
 uniform sampler2DShadow uShadowNear, uShadowFar;
 
 const int FILL = 0, LETTERS = 1, LIGHTS = 2, GRASS = 3, SHADOW = 4, CONTACT = 5, RIM = 6, GLOW = 7;
@@ -116,20 +116,39 @@ float pond_at(vec2 xy) {
     return length(at) + 0.07 * sin(3.0 * turn + 1.0) + 0.04 * sin(5.0 * turn);
 }
 // In still water one sees what an eye below it would see: the same picture is drawn a second time
-// from there, and the land has a hole where the pond is.
-const float WATER_M = 0.05; // so deep under the land
+// from there, and the land has a hole where the pond or a puddle is.
 uniform float uMirror;      // 1: this is that second picture
-float water_z() { return height_at(pond.xy) - WATER_M; }
+float water_z() { return air.z; }
 vec3 mirrored(vec3 pos) {
     if (uMirror > 0.0) {
         float z = water_z();
         pos.z = 2.0 * z - pos.z;
-        pos.xy += right.xy * 0.018 * sin(pos.z * 17.0 + screen.w * 1.7);
+        pos.xy += right.xy * (0.018 * sin(pos.z * 17.0 + screen.w * 1.7) + 0.012 * sin(pos.z * 41.0 - screen.w * 3.1));
     }
     return pos;
 }
 vec3 seen_from() { return uMirror > 0.0 ? vec3(eye.xy, 2.0 * water_z() - eye.z) : eye.xyz; }
 float in_water() { return uMirror > 0.0 ? 0.60 : 1.0; }
+
+// the rain on the ground: how wet it is, 0..1, and how many mm of water stand on it
+vec2 water_at(vec2 xy) {
+    xy += 0.05 * sin(xy.yx * 7.3 + origin.yx * 7.3) + 0.03 * sin(xy.yx * 17.0 + origin.yx * 17.0); // no cells in the shore
+    vec2 uv = (xy - awake.xy) / awake.zw;
+    return all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0))) ? textureLod(uWater, uv, 0.0).rg * vec2(1.0, LOOK_WATER_MM) : vec2(0.0);
+}
+// The lamps as wet ground or still water throws them to the eye: a streak towards whoever looks, the longer the
+// rougher it is. tight: 1 a mirror, 0 wet earth.
+vec3 lamps_mirrored(vec3 pos, float tight) {
+    vec3 way = normalize(pos - eye.xyz);
+    way.z = -way.z;
+    float sum = 0.0;
+    for (int i = 0; i < counts.z; i++) {
+        vec3 to = lamps[i].xyz - pos;
+        float far = length(to), aside = dot(to / far, right.xyz), over = to.z / far - way.z;
+        sum += lamps[i].w * exp(-aside * aside * mix(30.0, 160.0, tight) - over * over * mix(5.0, 16.0, tight)) / (0.6 + 0.35 * far);
+    }
+    return vec3(1.0, 0.50, 0.16) * sum;
+}
 
 // The light on the ground and the grass as a picture on black needs it: its colour is that of sun or moon,
 // its strength runs only from shadow to light. The hour is told by the colour (look_light.c), not by the dark.

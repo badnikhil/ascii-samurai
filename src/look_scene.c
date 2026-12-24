@@ -31,6 +31,7 @@
 #define BALL_COLS 18
 #define BALL_RINGS 10
 #define CELLS_PER_M 4 /* 1 / GROUND_CELL_M */
+#define POND_UNDER_LAND_M 0.02f
 
 typedef struct { /* the sides of the picture, to ask what is in it */
     Vec3 fwd, right, up;
@@ -48,6 +49,7 @@ static void add_ball(LookScene *look, Vec3 centre, float radius_m, uint8_t stuff
 static void add_sphere(LookScene *look, Vec3 at, float radius_m);
 static void collect_grass(LookGrass *out, const Grass *grass, float alpha);
 static void collect_map(LookGrass *out, const Grass *grass);
+static void collect_water(LookScene *look, const Puddles *puddles);
 static LookTuft tuft_at(const LookGrass *look, const Grass *grass, int32_t cell);
 static int16_t lean_code(float rad);
 static void collect_tiles(LookScene *look);
@@ -62,7 +64,8 @@ bool look_scene_init(LookScene *look) {
     look->tiles = malloc(LOOK_TILES_MAX * sizeof *look->tiles);
     look->grass.near = malloc(NEAR_CELLS * sizeof *look->grass.near);
     look->grass.lean = malloc(NEAR_CELLS * sizeof *look->grass.lean);
-    if (!look->tiles || !look->grass.near || !look->grass.lean ||
+    look->water = malloc(NEAR_CELLS * sizeof *look->water);
+    if (!look->tiles || !look->grass.near || !look->grass.lean || !look->water ||
         !mesh_init(&look->hero, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
         !mesh_init(&look->things, THING_VERTICES, THING_INDICES, THING_LETTERS) ||
         !mesh_init(&look->set.mesh, THING_VERTICES, THING_INDICES, THING_LETTERS)) {
@@ -81,6 +84,7 @@ void look_scene_shutdown(LookScene *look) {
     free(look->grass.map);
     free(look->grass.near);
     free(look->grass.lean);
+    free(look->water);
     mesh_shutdown(&look->hero);
     mesh_shutdown(&look->things);
     mesh_shutdown(&look->set.mesh);
@@ -106,6 +110,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     collect_things(look, from);
     collect_stones(look, from);
     collect_grass(&look->grass, &sim->grass, from->alpha);
+    collect_water(look, &sim->puddles);
     collect_tiles(look);
     collect_wind(look, &sim->wind);
     look->rain = &sim->rain;
@@ -284,6 +289,34 @@ static void collect_grass(LookGrass *out, const Grass *grass, float alpha) {
 static int16_t lean_code(float rad) {
     const float part = rad * (1 / LOOK_LEAN_MAX_RAD);
     return (int16_t)(32767.0f * (part > 1 ? 1 : part < -1 ? -1 : part));
+}
+
+/* One picture is drawn from below the water, so all of it lies at one height: that of the pond, or
+ * of the ground where she is. ponytail: on a slope the puddles far from her show things out of
+ * place; a second plane when somebody sees it. */
+static void collect_water(LookScene *look, const Puddles *puddles) {
+    const Vec4 pond = look->set.pond;
+    const Vec2 her = { look->her.x, look->her.y };
+    const Vec2 at = pond.z > 0 ? (Vec2){ look->set.at.x + pond.x, look->set.at.y + pond.y } : her;
+    look->mirror_m =
+        terrain_height(look->terrain, at.x, at.y) - (pond.z > 0 ? POND_UNDER_LAND_M : 0);
+    look->has_mirror = pond.z > 0;
+    memset(look->water, 0, NEAR_CELLS * sizeof *look->water);
+    const GroundRect awake = look->grass.awake;
+    const GroundRect rect = ground_clip(puddles->grid, awake);
+    for (int32_t iy = rect.iy0; iy < rect.iy1; iy++) {
+        const uint16_t *from = puddles->water + ground_index(puddles->grid, rect.ix0, iy);
+        LookWater *to = look->water + rect.ix0 - awake.ix0 + (iy - awake.iy0) * GROUND_ACTIVE_COLS;
+        uint32_t most = 0;
+        for (int32_t i = 0; i < rect.ix1 - rect.ix0; i++) {
+            const uint32_t water = from[i], on = water > PUDDLES_SKIN ? water - PUDDLES_SKIN : 0;
+            const uint32_t depth = on * 255 / (LOOK_WATER_MM * (uint32_t)PUDDLES_UNITS_PER_MM);
+            const uint32_t wet = water < PUDDLES_SKIN ? water * 255 / PUDDLES_SKIN : 255;
+            to[i] = (LookWater){ (uint8_t)wet, (uint8_t)(depth < 255 ? depth : 255) };
+            most = depth > most ? depth : most;
+        }
+        look->has_mirror |= most > 255 * PUDDLES_DEEP_MM / LOOK_WATER_MM;
+    }
 }
 
 /* one cell of sixteen stands for its metre */
