@@ -18,6 +18,7 @@
 #define STEPS 60
 #define SOLSTICE_DAY 172
 #define MORNING_H 9.0
+#define NIGHT_H 23
 #define DOWNPOUR_MM_H 20.0f
 #define WATER_UNDER_M 0.05f /* WATER_M in common.glsl */
 #define GLOW 8              /* of 255: a light thing brightens all round it by less */
@@ -100,16 +101,17 @@ TEST_F(Studio, every_trick_can_be_left_out_alone_and_does_something) {
     }
 }
 
-/* each of them, open; and shut there is next to nothing left of the light */
+/* by night: each of them, open; and shut there is next to nothing left of the light */
 TEST_F(Studio, her_eyes_shine_and_shut) {
     const float open = 1, shut = 0;
+    scene_start_at(&fixture->scene, SOLSTICE_DAY, NIGHT_H * 3600);
     turn_to_camera(fixture, fixture->scene.orbit.yaw_rad, 0.75f, 4);
     REQUIRE(take(fixture, (Change){ .eyes_open = &open }, whole));
     REQUIRE(take(fixture, (Change){ .eyes_open = &shut }, other));
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const PixelBox eye = box_round(fixture, fixture->look.eyes[side], 7);
         const int32_t shine = shining_in(whole, eye);
-        CHECK(shine > 24); /* 36 on both cards, 11 are left of the lids */
+        CHECK(shine > 24); /* 93 and 34; the skin beside the second one is in the light */
         CHECK(shining_in(other, eye) < shine / 2);
     }
 }

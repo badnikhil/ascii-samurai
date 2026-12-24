@@ -79,7 +79,7 @@ void main() {
         Sheet finer = letters(weave, tall_m / FINER, dWx, dWy);
         sheet = Sheet(mix(sheet.colour, finer.colour, next), mix(sheet.ink, finer.ink, next));
     }
-    float near = close_by(px_per_m);
+    float near = vStuff == EYE ? smoothstep(270.0, 540.0, px_per_m) : close_by(px_per_m); // an eye of few pixels is a light, no picture
     vec3 seen = (has(FILL) ? light.rgb * ground_of(vStuff, light.a) : vec3(0.0));
     // where one colour meets another the border goes straight through the letters
     vec3 other = normalize(sheet.colour + 1e-3) - normalize(light.rgb + 1e-3);
@@ -115,7 +115,7 @@ void main() {
         blue += 1.6 * smoothstep(0.17, 0.10, length(vec2((vPlace.x - 0.5) * 2.0 / 0.370 + 0.28, (0.95 - 2.0 * vPlace.y) / 0.61 - 0.30)));
         blue *= mix(1.45, 0.80 * mix(1.0, 0.42 + 0.75 * luminance(light.rgb), 0.55), day); // it is a light of its own
         vec3 eye_ = mix(blue, white, smoothstep(1.0 - round_, 1.0 + round_, iris));
-        eye_ = mix((EYE_LIGHT * 2.2 + vec3(0.6, 1.0, 1.1)) * mix(2.4, 1.0, day), eye_, near);
+        eye_ = mix((EYE_LIGHT * 2.2 + vec3(0.15, 0.55, 0.65)) * mix(1.5, 1.0, day), eye_, near);
         seen = mix(seen, eye_, smoothstep(-soft, soft, inner));
         seen = mix(seen, vec3(0.012, 0.010, 0.014), max(lashes(vPlace, open), 0.6 * under_lid(vPlace, open)) * mix(0.10, 1.0, near)); // far off only the light is left
     }
