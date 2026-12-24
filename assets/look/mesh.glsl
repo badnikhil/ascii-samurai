@@ -13,12 +13,12 @@ out vec3 vPos, vNormal, vWeave;
 out vec2 vPlace;
 flat out int vStuff, vPart;
 void main() {
-    vPos = aPos + uFrom; vNormal = aNormal; vPlace = aPlace; vStuff = int(aStuff); vWeave = aWeave; vPart = int(aPart);
+    vPos = uMirror > 0.0 ? eye_grown(int(aStuff), aPos + uFrom) : aPos + uFrom; vNormal = aNormal; vPlace = aPlace; vStuff = int(aStuff); vWeave = aWeave; vPart = int(aPart);
     if (uPass == 1 || uPass == 2) {
         gl_Position = to_shadow[uPass - 1] * vec4(vPos, 1.0);
         return;
     }
-    float grow = uPass == 3 ? 1.6 / screen.z * length(vPos - eye.xyz) : 0.0;
+    float grow = uPass == 3 ? 2.4 / screen.z * length(vPos - eye.xyz) : 0.0;
     gl_Position = to_screen * vec4(mirrored(vPos + aNormal * grow), 1.0);
     gl_Position.z -= nearer_z(nearer_m(vStuff), gl_Position.w);
 }
@@ -31,18 +31,37 @@ out vec4 outColour;
 void main() {
     if (uPass == 3) { outColour = vec4(0.0, 0.0, 0.0, 1.0); return; }
     if (uPass != 0) { outColour = vec4(1.0); return; }
+    if (uMirror > 0.0 && (vStuff == 25 || vStuff == 26)) discard; // BARK, NEEDLE: a pine torn by ripples is only shreds
+    if (is_torn(is_thing(vStuff) ? 0.0 : -0.22)) discard;
     float tall_m = LETTER_M * finer_of(vStuff), cols = cols_of(vWeave, tall_m); // hers, in the pond
     vec2 to_cell = vec2(cols, 1.0 / tall_m), dx = dFdx(vWeave.xy) * to_cell, dy = dFdy(vWeave.xy) * to_cell;
     if (is_thing(vStuff)) { // paper glows a little between its letters
         vec3 fill = vStuff == 21 || vStuff == 22 ? vec3(0.050, 0.011, 0.0012) : vStuff == 23 ? vec3(0.5, 0.16, 0.03) : vec3(0.0009, 0.0010, 0.0018);
         if (vStuff == 21 || vStuff == 22) fill = mix(paper_by_day(stage_of(vPos + vNormal * 0.02, normalize(vNormal))) * 0.42, fill, lamps_left());
         if (vStuff == 23) fill *= lamps_left();
-        outColour = vec4(max(fill * in_water(), vec3(0.0009, 0.0010, 0.0018)), 1.0); // no blacker than the water
+        if (vStuff == SHOJI || vStuff == LANTERN) fill = mix(vec3(0.20, 0.18, 0.14), vec3(0.060, 0.016, 0.003), lamps_left());
+        if (vStuff == SET_WOOD) fill = mix(vec3(0.015, 0.010, 0.006), vec3(0.010, 0.0045, 0.0018), lamps_left());
+        if (vStuff == SET_STONE || vStuff == WARM_STONE || vStuff == SET_LEAF) { // closed bodies: light above, dark at the side, face by face
+            vec3 flat_ = normalize(cross(dFdx(vPos), dFdy(vPos)));
+            if (dot(flat_, seen_from() - vPos) < 0.0) flat_ = -flat_;
+            vec3 paint = vStuff == SET_STONE ? vec3(0.42, 0.43, 0.48) : vStuff == WARM_STONE ? vec3(0.50, 0.42, 0.33) : vec3(0.05, 0.13, 0.045);
+            float up = max(flat_.z, 0.0);
+            fill = paint * (stage_of(vPos + flat_ * 0.02, flat_) + vec3(0.05, 0.055, 0.07)) * mix(0.03, mix(0.055, 0.13, lamps_left()), up * up);
+            // its skin, under the larger signs: small ones without a gap, so that no plain plate is left close by
+            vec2 on_it = up > 0.5 ? vPos.xy + mod(origin.xy, 1024.0) : vec2(dot(vPos.xy + mod(origin.xy, 1024.0), normalize(vec2(-flat_.y, flat_.x) + 1e-5)), vPos.z);
+            on_it = up > 0.5 ? vec2(dot(on_it, right.xy), dot(on_it, normalize(fwd.xy))) / vec2(0.034, 0.066) : on_it / vec2(0.034, 0.056);
+            on_it.x += 0.5 * float(int(floor(on_it.y)) & 1) + 0.23 * sin(floor(on_it.y) * 2.4);
+            uint own = hash_at(ivec2(floor(on_it)), 53u);
+            float skin = ink_at(float(int[](5, 56, 3, 88, 11, 10, 40, 6)[own & 7u]), vec2(fract(on_it.x), 1.0 - fract(on_it.y))); // % X # x + * H &
+            fill *= mix(1.0, mix(0.22, 1.5 + 1.1 * unit(hash_u(own)), skin), 0.35 + 0.65 * close_by(screen.z / length(eye.xyz - vPos)));
+        }
+        outColour = vec4(max(fill * in_water(), uMirror > 0.0 ? vec3(0.0022, 0.0075, 0.0080) : vec3(0.0009, 0.0010, 0.0018)), 1.0); // no blacker than the water
         return;
     }
     vec3 normal = normalize(vNormal), to_eye = normalize(seen_from() - vPos);
     bool inside = dot(normal, to_eye) < 0.0;
     if (inside) normal = -normal;
+    if (vStuff == EYE && in_eye(vPlace, eyes[0].w) > 0.0) { outColour = vec4((EYE_LIGHT * 1.1 + vec3(1.0, 1.25, 1.2)) * in_water(), 1.0); return; }
     float open = contact_at(vPos, normal) * 0.5 + 0.5;
     vec3 light = her_light(vPos, normal, open) * fold_open(vStuff, vPlace);
     vec3 colour = vStuff >= MASK ? armour_paint(vStuff, vPlace, vWeave, inside).rgb : quiet(vStuff, stuff_colour(vStuff, vPlace));

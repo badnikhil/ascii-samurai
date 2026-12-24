@@ -11,7 +11,8 @@ out vec2 vPlace;
 flat out int vStuff, vPart;
 void main() {
     vPos = aPos; vNormal = aNormal; vPlace = aPlace; vWeave = aWeave; vStuff = int(aStuff); vPart = int(aPart);
-    gl_Position = to_screen * vec4(aPos, 1.0);
+    gl_Position = to_screen * vec4(eye_grown(vStuff, aPos), 1.0);
+    gl_Position.z -= nearer_z(nearer_m(vStuff), gl_Position.w);
 }
 #else
 in vec3 vPos, vNormal, vWeave;
@@ -70,7 +71,12 @@ void main() {
     if (vStuff >= MASK) {
         vec4 paint = armour_paint(vStuff, vPlace, vWeave, inside);
         colour = paint.rgb;
+        if (vStuff == MASK) tone = max(tone, 0.26); // its planes are seen on her dark side too
         gleam = paint.a * (0.75 * shine + 0.25 * pow(max(dot(normal, normalize(key + to_eye)), 0.0), 5.0));
+        // lacquer: what lights it stands in it with a clear edge
+        // (from low on the left, as her face looks down from the one who sees her)
+        vec3 half_way = normalize(-0.74 * fwd.xyz - 0.52 * up_ - 0.50 * right.xyz);
+        if (vStuff == MASK && !inside) gleam = paint.a * (0.10 * smoothstep(0.80, 0.97, dot(normal, half_way)) + 0.42 * smoothstep(0.984, 0.991, dot(normal, half_way)));
     } else if (vStuff == HAIR || vStuff == TAIL) {
         float strands = fract(vWeave.x * floor(max(vWeave.z, 0.02) / 0.012) + 0.25 * sin(vWeave.y * 21.0));
         colour = linear(vec3(46, 38, 58)) * (0.35 + 0.95 * smoothstep(0.0, 0.35, strands));
@@ -79,8 +85,10 @@ void main() {
         gleam = shine;
     }
     if (!has(LIGHTS)) gleam = 0.0;
-    vec3 seen = colour * tint * tone + 0.6 * colour * lamp_light(vPos, normal) + tint * gleam;
-    outLight = vec4(seen, clamp(tone + gleam, 0.0, 1.0));
+    vec3 of_eyes = eye_light(vPos, normal) * mix(0.55, 0.30, lit_rgb.w);
+    vec3 seen = (colour + 0.07) * of_eyes + colour * tint * tone + 0.6 * colour * lamp_light(vPos, normal) + tint * gleam;
+    seen *= mix(1.22, 1.0, close_by(screen.z / length(eye.xyz - vPos))); // far off she leads the eye
+    outLight = vec4(seen, clamp(tone + gleam + luminance(of_eyes), 0.0, 1.0));
     outForm = vec4(dot(normal, right.xyz), dot(normal, up_), length(eye.xyz - vPos), float(vPart));
 }
 #endif

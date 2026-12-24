@@ -30,7 +30,8 @@ RELEASE = -O2 -fvect-cost-model=dynamic -fno-trapping-math -fno-math-errno -fali
 DEBUG   = -O0 -g -fsanitize=address,undefined -fno-sanitize-recover=all
 ATLAS   = $(patsubst %,assets/atlas_%.raw,2x4 3x6 4x8 6x12 12x24 24x48)
 NVIDIA  = __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia
-RUN     = nice -n 19
+# tests and stills never make the speakers sound
+RUN     = env SDL_AUDIODRIVER=dummy nice -n 19
 LSAN    = LSAN_OPTIONS=suppressions=tests/lsan.supp:print_suppressions=0
 
 # Every list is a wildcard, so a new module, test file or bench file is found by its name
@@ -188,7 +189,7 @@ run: game
 	$(NVIDIA) ./game
 
 run-igpu: game
-	./game
+	__NV_PRIME_RENDER_OFFLOAD=0 ./game
 
 clean:
 	rm -rf game game-debug build

@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "fnv.h"
+#include "hero_mesh.h"
 #include "look_scene.h"
 #include "look_tricks.h"
 #include "scene.h"
@@ -21,6 +22,7 @@ static bool meadow_setup(Meadow *fixture);
 static void meadow_teardown(Meadow *fixture);
 static void collect(const Meadow *m, LookScene *out);
 static uint32_t mesh_hash(const SolidMesh *mesh);
+static Vec3 eye_in_mesh(const LookScene *look, int32_t side);
 static bool has_tile_at(const LookScene *look, float x, float y);
 
 FIXTURE(Meadow, meadow_setup, meadow_teardown)
@@ -34,6 +36,28 @@ TEST_F(Meadow, clouds_take_the_blue_out_of_the_sky_and_hide_the_sun) {
     CHECK(clear.zenith.b > 4 * clear.zenith.r);
     CHECK(closed.zenith.b < 1.3f * closed.zenith.r);
     CHECK(closed.zenith.b < clear.zenith.b);
+}
+
+/* under it rain shows against the grass: a quarter less than with the 1.0 of a white paper */
+TEST_F(Meadow, light_of_an_overcast_noon_is_dull) {
+    SkyLight sky = *sim_sky(&fixture->scene.sim);
+    sky.sun_dir = (Vec3){ 0.2f, 0, 0.98f };
+    sky = sky_light_under_clouds(&sky, 1);
+    const LookLight closed = look_light(&sky, &fixture->scene.eye, NIGHT_READABLE);
+    CHECK_NEAR(rgbf_luminance(closed.lit), 0.77, 0.04);
+}
+
+/* a quarter into a step: what moves is drawn three quarters of a step back */
+TEST_F(Meadow, drops_move_between_two_steps) {
+    const LookFrom from = { &fixture->scene.sim,
+                            &fixture->scene.orbit,
+                            &fixture->scene.eye,
+                            NIGHT_READABLE,
+                            0.25f,
+                            ASPECT,
+                            NULL };
+    look_scene_collect(&fixture->look, &from);
+    CHECK_NEAR(fixture->look.back_s, 0.75 / 60, 1e-6);
 }
 
 TEST_F(Meadow, hour_is_told_by_the_colour_of_the_light) {
@@ -103,6 +127,49 @@ TEST_F(Meadow, grass_leans_in_the_picture_as_it_does_in_the_simulation) {
         most = fmaxf(most, fabsf(shown));
     }
     CHECK(most > 0.05f);
+}
+
+/* a blink is short, comes in every few seconds and shuts them wholly; two eyes on her head */
+TEST_F(Meadow, her_eyes_are_open_and_blink_now_and_then) {
+    const Input in = input_neutral();
+    int32_t looks = 0, open = 0, blinks = 0;
+    float before = 1;
+    for (int32_t i = 0; i < 1320; i++) { /* 22 s: four times BLINK_EVERY_S */
+        scene_step(&fixture->scene, &in);
+        if (i % 3) {
+            continue;
+        }
+        collect(fixture, &fixture->look);
+        const LookScene *look = &fixture->look;
+        CHECK(look->eyes_open >= 0 && look->eyes_open <= 1);
+        looks++;
+        open += look->eyes_open > 0.99f;
+        blinks += look->eyes_open < 0.02f && before >= 0.02f;
+        before = look->eyes_open;
+        for (int32_t side = 0; side < SIDE_COUNT; side++) { /* where her mesh has them */
+            CHECK(vec3_len(vec3_sub(look->eyes[side], eye_in_mesh(look, side))) < 0.015f);
+        }
+    }
+    CHECK(open > looks * 8 / 10);
+    CHECK(blinks >= 3 && blinks <= 5);
+}
+
+TEST_F(Meadow, grass_that_has_risen_again_is_told_no_way_to_lie) {
+    Grass *grass = &fixture->scene.sim.grass;
+    const int32_t cells = grass->grid->cols * grass->grid->rows;
+    memset(grass->lying_way, 77, (size_t)cells);
+    for (int32_t i = 0; i < cells; i++) {
+        grass->lying[i] = i % 2 ? UINT8_MAX : 0;
+    }
+    collect(fixture, &fixture->look);
+    int32_t down = 0, wrong = 0;
+    for (int32_t i = 0; i < GROUND_ACTIVE_COLS * GROUND_ACTIVE_ROWS; i++) {
+        const LookTuft tuft = fixture->look.grass.near[i];
+        down += tuft.lying > 0;
+        wrong += tuft.way != (tuft.lying ? 77 : 0);
+    }
+    CHECK_INT(down, GROUND_ACTIVE_COLS * GROUND_ACTIVE_ROWS / 2);
+    CHECK_INT(wrong, 0);
 }
 
 TEST(tricks_are_switched_off_by_name) {
@@ -301,6 +368,24 @@ static void collect(const Meadow *m, LookScene *out) {
     const LookFrom from = { &m->scene.sim, &m->scene.orbit, &m->scene.eye,      NIGHT_DARK,
                             0.5f,          ASPECT,          m->scene.def->dress };
     look_scene_collect(out, &from);
+}
+
+/* the middle of the patch it is painted on; the left one comes first */
+static Vec3 eye_in_mesh(const LookScene *look, int32_t side) {
+    Vec3 sum = { 0, 0, 0 };
+    int32_t count = 0, first_part = 0;
+    for (int32_t i = 0; i < look->hero.vertex_count; i++) {
+        const MeshVertex *v = &look->hero.vertices[i];
+        if (v->stuff != STUFF_EYE) {
+            continue;
+        }
+        first_part = first_part ? first_part : v->part;
+        if (v->part - first_part == side) {
+            sum = vec3_add(sum, v->pos);
+            count++;
+        }
+    }
+    return vec3_add(look->origin, vec3_scale(sum, 1 / fmaxf((float)count, 1)));
 }
 
 static uint32_t mesh_hash(const SolidMesh *mesh) {

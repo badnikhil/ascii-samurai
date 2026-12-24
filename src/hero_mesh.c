@@ -15,11 +15,19 @@
 #define HAND_ASIDE_M 0.245f
 #define HAND_LOW_M 0.12f
 #define HAND_BESIDE_M 0.26f
+/* the middle of her arm in its sleeve passes the sword at this distance */
+#define ARM_OFF_SWORD_M 0.048f
+#define ARM_LEAST_M 0.12f
+#define ARM_OUT_MAX_RAD 0.6f
+#define ARM_LOOKS 4
 #define LOOSE_LAG 0.45f /* the strands at her temples follow the head by so much less */
 
 static void cut_all(void);
 static TrunkFrames trunk_frames(const BodyPose *pose);
-static void hold_arms_off(BodyPose *pose, const HeroSword *sword);
+static void hold_arms_off(BodyPose *pose, const HeroSword *sword, const KatanaPlace *katana,
+                          float alpha);
+static void turn_arm(BodyPose *pose, int32_t side, Vec3 turn);
+static void hold_arm_off_sword(BodyPose *pose, const KatanaPlace *katana, float free);
 static HandPose hand_pose(const HeroFigure *her, const BodyPose *pose, int32_t side, float alpha);
 
 /* Which order the parts come in is their number for good: cut_all and this go through them alike.
@@ -31,7 +39,8 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
     BodyPose pose = body_pose_at(&her->gait->body, alpha);
     const Vec3 left_was = pose.joint[JOINT_WRIST + SIDE_LEFT];
     const Vec3 right_was = pose.joint[JOINT_WRIST + SIDE_RIGHT];
-    hold_arms_off(&pose, her->sword);
+    const KatanaPlace katana = hero_katana_at(her->sword, &pose, alpha);
+    hold_arms_off(&pose, her->sword, &katana, alpha);
     const TrunkFrames trunk = trunk_frames(&pose);
     FormFitting fit = forms_begin(mesh, origin);
     hero_dress_put(&fit, &trunk);
@@ -49,7 +58,8 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
                     .alpha = alpha,
                     .bow = form_frame_point(&skull, HEAD_BOW_M),
                     .knot = form_frame_point(&trunk.pelvis, DRESS_KNOT_M),
-                    .wrist_was = { left_was, right_was } };
+                    .wrist_was = { left_was, right_was },
+                    .katana = &katana };
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const HandPose hand = hand_pose(her, &pose, side, alpha);
         drape.wrist[side] = hero_hand_frame(side, &hand).at;
@@ -59,7 +69,7 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         hero_foot_put(&fit, side, &pose);
     }
-    hero_katana_put(&fit, her->sword, &pose.axes[TURNS_WITH_PELVIS], alpha);
+    hero_katana_put(&fit, &katana);
     forms_end(&fit);
 }
 
@@ -85,12 +95,14 @@ static TrunkFrames trunk_frames(const BodyPose *pose) {
 
 /* The skeleton knows nothing of pleats. An arm that would hang into them is swung out from the
  * shoulder, for the picture only; one that holds the sword stays where it is. */
-static void hold_arms_off(BodyPose *pose, const HeroSword *sword) {
+static void hold_arms_off(BodyPose *pose, const HeroSword *sword, const KatanaPlace *katana,
+                          float alpha) {
     const BodyAxes *hips = &pose->axes[TURNS_WITH_PELVIS];
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
-        const float held = side == SIDE_RIGHT ? sword->channel[SWORD_RIGHT]
-                                              : fmaxf(sword->channel[SWORD_LEFT],
-                                                      sword->channel[SWORD_LEFT_MOUTH]);
+        const float held = side == SIDE_RIGHT
+                               ? hero_sword_channel_at(sword, SWORD_RIGHT, alpha)
+                               : fmaxf(hero_sword_channel_at(sword, SWORD_LEFT, alpha),
+                                       hero_sword_channel_at(sword, SWORD_LEFT_MOUTH, alpha));
         const Vec3 shoulder = pose->joint[JOINT_SHOULDER + side];
         const Vec3 palm =
             vec3_lerp(pose->joint[JOINT_WRIST + side], pose->joint[JOINT_HAND + side], 0.5f);
@@ -102,12 +114,36 @@ static void hold_arms_off(BodyPose *pose, const HeroSword *sword) {
                              (1 - clampf(held, 0, 1));
         const float out_m = fmaxf(HAND_ASIDE_M - aside_m, 0) * beside;
         const float long_m = fmaxf(vec3_len(vec3_sub(palm, shoulder)), 0.1f);
-        const Vec3 turn = vec3_scale(hips->fwd, out_m / long_m * side_sign(side));
-        for (int32_t joint = JOINT_ELBOW; joint <= JOINT_HAND; joint += SIDE_COUNT) {
-            const Vec3 arm = vec3_sub(pose->joint[joint + side], shoulder);
-            pose->joint[joint + side] = vec3_add(shoulder, rotation_apply(turn, arm));
+        turn_arm(pose, side, vec3_scale(hips->fwd, out_m / long_m * side_sign(side)));
+        if (side == SIDE_LEFT) {
+            hold_arm_off_sword(pose, katana, 1 - clampf(held, 0, 1));
         }
     }
+}
+
+/* from the shoulder, as a whole */
+static void turn_arm(BodyPose *pose, int32_t side, Vec3 turn) {
+    const Vec3 shoulder = pose->joint[JOINT_SHOULDER + side];
+    for (int32_t joint = JOINT_ELBOW; joint <= JOINT_HAND; joint += SIDE_COUNT) {
+        const Vec3 arm = vec3_sub(pose->joint[joint + side], shoulder);
+        pose->joint[joint + side] = vec3_add(shoulder, rotation_apply(turn, arm));
+    }
+}
+
+/* Her left arm hangs and swings outside of the sword she wears. */
+static void hold_arm_off_sword(BodyPose *pose, const KatanaPlace *katana, float free) {
+    const BodyAxes *hips = &pose->axes[TURNS_WITH_PELVIS];
+    const Vec3 shoulder = pose->joint[JOINT_SHOULDER + SIDE_LEFT];
+    const Vec3 elbow = pose->joint[JOINT_ELBOW + SIDE_LEFT];
+    const Vec3 hand = pose->joint[JOINT_HAND + SIDE_LEFT];
+    float turn_rad = 0;
+    for (int32_t i = 0; i <= ARM_LOOKS; i++) {
+        const Vec3 at = vec3_lerp(elbow, hand, (float)i / ARM_LOOKS), arm = vec3_sub(at, shoulder);
+        const float down_m = fmaxf(-vec3_dot(arm, hips->up), ARM_LEAST_M);
+        turn_rad =
+            fmaxf(turn_rad, hero_katana_clear_m(katana, at, hips->left, ARM_OFF_SWORD_M) / down_m);
+    }
+    turn_arm(pose, SIDE_LEFT, vec3_scale(hips->fwd, fminf(turn_rad, ARM_OUT_MAX_RAD) * free));
 }
 
 /* The right hand holds the hilt, the left one the hilt or the mouth of the sheath. Where the fist
@@ -117,9 +153,10 @@ static HandPose hand_pose(const HeroFigure *her, const BodyPose *pose, int32_t s
     const HeroSword *sword = her->sword;
     const Vec3 wrist = pose->joint[JOINT_WRIST + side], tip = pose->joint[JOINT_HAND + side];
     const Vec3 fist = vec3_lerp(wrist, tip, 0.5f);
-    const float on_hilt =
-        clampf(sword->channel[side == SIDE_LEFT ? SWORD_LEFT : SWORD_RIGHT], 0, 1);
-    const float on_mouth = side == SIDE_LEFT ? clampf(sword->channel[SWORD_LEFT_MOUTH], 0, 1) : 0;
+    const float on_hilt = clampf(
+        hero_sword_channel_at(sword, side == SIDE_LEFT ? SWORD_LEFT : SWORD_RIGHT, alpha), 0, 1);
+    const float on_mouth =
+        side == SIDE_LEFT ? clampf(hero_sword_channel_at(sword, SWORD_LEFT_MOUTH, alpha), 0, 1) : 0;
     HandGrip grip = { fist, hero_sword_at(sword, alpha).axes.fwd, on_hilt };
     if (on_mouth > on_hilt) {
         const Vec3 to_tip = hero_sheath_at(sword, alpha).to_tip;

@@ -6,6 +6,10 @@ static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, w
 /* what the time scale key cycles through: real time, the default, a game day in 2.4 minutes */
 static const float TIME_SCALES[TIME_SCALE_COUNT] = { 1.0f, CLOCK_TIME_SCALE_DEFAULT, 600.0f };
 
+/* what the rain key goes through: light, steady, a downpour */
+#define RAIN_RATE_COUNT 3
+static const float RAIN_RATES_MM_H[RAIN_RATE_COUNT] = { 1, 4, 20 };
+
 /* where she is on the map: a block that is always there, and a frame round it that blinks */
 #define MARK_BLINKS_PER_S 1
 #define MARK_FLAGS (CELL_SOLID | CELL_EMISSIVE)
@@ -30,6 +34,7 @@ static void apply_debug_keys(Scene *s, const Input *in);
 static Input seen_from_camera(const Scene *s, const Input *in);
 static void orbit_her(Scene *s, const Input *in);
 static void apply_clock_keys(Scene *s, const Input *in);
+static void next_rain(Scene *s);
 static float next_time_scale(float time_scale);
 
 bool scene_init(Scene *s, const SceneConfig *config) {
@@ -111,12 +116,22 @@ void scene_start_at(Scene *s, int32_t day_of_year, double day_s) {
     s->eye = eye_used_to(sim_sky(&s->sim));
 }
 
+void scene_hold_rain(Scene *s, float rate_mm_h) {
+    sim_hold_rain(&s->sim, rate_mm_h);
+    s->eye = eye_used_to(sim_sky(&s->sim));
+}
+
 GlrGrade scene_grade(const Scene *s, NightMode night) {
     return s->map ? map_grade(night) : eye_grade(&s->eye, sim_sky(&s->sim), night, s->view);
 }
 
 bool scene_is_world_view(const Scene *s) {
     return s->view == VIEW_WORLD && !s->map;
+}
+
+Vec2 scene_screen_right(const Scene *s) {
+    const Vec2 right = { 1, 0 }; /* both flat views show east there */
+    return scene_is_world_view(s) ? orbit_to_ground(&s->orbit, right) : right;
 }
 
 void scene_draw(const Scene *s, float alpha, ViewOut *out) {
@@ -239,6 +254,9 @@ static void orbit_her(Scene *s, const Input *in) {
  * recorded run replays them. Without --debug no key is bound to them. */
 static void apply_debug_keys(Scene *s, const Input *in) {
     apply_clock_keys(s, in);
+    if (in->pressed[ACT_DEBUG_RAIN]) {
+        next_rain(s);
+    }
     for (int32_t place = 0; place < SCENE_PLACES; place++) {
         if (in->pressed[ACT_DEBUG_PLACE_1 + place] && s->def->places[place].name) {
             go_to_place(s, place);
@@ -264,6 +282,23 @@ static void apply_clock_keys(Scene *s, const Input *in) {
     }
     if (in->pressed[ACT_DEBUG_TIME_SCALE]) {
         clock_set_time_scale(clock, next_time_scale(clock->time_scale));
+    }
+}
+
+/* It comes in 20 s, as every weather that is held. After the hardest the scene has its own again.
+ */
+static void next_rain(Scene *s) {
+    Atmosphere *air = &s->sim.atmosphere;
+    for (int32_t i = 0; i < RAIN_RATE_COUNT; i++) {
+        if (RAIN_RATES_MM_H[i] > air->held_rain_mm_h) {
+            atmosphere_hold_rain(air, RAIN_RATES_MM_H[i]);
+            return;
+        }
+    }
+    if (s->def->has_weather) {
+        atmosphere_release(air);
+    } else {
+        atmosphere_hold(air, REGIME_CLEAR);
     }
 }
 
