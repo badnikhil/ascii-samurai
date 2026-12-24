@@ -55,7 +55,7 @@ static void cast_body(const Skeleton *body, float alpha, Shadows *shadows) {
 }
 
 static void cast_outfit(const HeroCloth *outfit, float alpha, Shadows *shadows) {
-    for (int32_t part = 0; part < OUTFIT_COUNT; part++) {
+    for (int32_t part = 0; part <= OUTFIT_HAKAMA; part++) { /* the flat views have no scarf */
         if (part == OUTFIT_HAKAMA) {
             cast_hakama(outfit, alpha, shadows);
         } else if (part == OUTFIT_SLEEVE_LEFT || part == OUTFIT_SLEEVE_RIGHT) {

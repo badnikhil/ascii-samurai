@@ -6,6 +6,7 @@
 #include "hero_hand.h"
 #include "hero_head.h"
 #include "hero_katana.h"
+#include "hero_scarf.h"
 #include "hero_shape.h"
 #include "rotation.h"
 
@@ -53,6 +54,7 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
     const FormFrame skull = { trunk.head.at, trunk.head.axes, { 0, 0, 0 } };
     const FormFrame ends = { loose.at, loose.axes, { 0, 0, 0 } };
     hero_head_put(&fit, &skull, &ends);
+    hero_scarf_put(&fit, &trunk);
     Drape drape = { .pose = &pose,
                     .cloth = her->outfit,
                     .alpha = alpha,
@@ -76,6 +78,7 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
 static void cut_all(void) {
     hero_dress_cut();
     hero_head_cut();
+    hero_scarf_cut();
     hero_hand_cut(SIDE_LEFT);
     hero_hand_cut(SIDE_RIGHT);
     hero_drape_cut();

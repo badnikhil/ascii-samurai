@@ -25,6 +25,7 @@ void main() {
         gl_Position = to_shadow[uPass - 1] * vec4(vPos, 1.0);
         return;
     }
+    if (uPass == 3 && (vStuff == HAIR || vStuff == TAIL)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } // single hairs are thinner than a line
     float grow = uPass == 3 ? 2.4 / screen.z * length(vPos - eye.xyz) : 0.0;
     gl_Position = mirrored_on_screen(vPos + aNormal * grow);
     gl_Position.z -= nearer_z(nearer_m(vStuff), gl_Position.w);
@@ -75,13 +76,14 @@ void main() {
         outColour = vec4(max(fill * in_water(), least) * left, 1.0); // no blacker than the water
         return;
     }
+    if (is_off_eye(vStuff, vPlace)) discard;
     vec3 normal = normalize(vNormal), to_eye = normalize(seen_from() - vPos);
     bool inside = dot(normal, to_eye) < 0.0;
     if (inside) normal = -normal;
     if (vStuff == EYE && in_eye(vPlace, eyes[0].w) > 0.0) { outColour = vec4((EYE_LIGHT * 1.1 + vec3(1.0, 1.25, 1.2)) * in_water(), 1.0); return; }
     float open = contact_at(vPos, normal) * 0.5 + 0.5;
     vec3 light = her_light(vPos, normal, open, lamp_seen(vLamps) + fly_lit(vPos)) * fold_open(vStuff, vPlace);
-    vec3 colour = vStuff >= MASK ? armour_paint(vStuff, vPlace, vWeave, inside).rgb : quiet(vStuff, stuff_colour(vStuff, vPlace));
+    vec3 colour = vStuff >= SCARF ? armour_paint(vStuff, vPlace, vWeave, inside).rgb : quiet(vStuff, stuff_colour(vStuff, vPlace));
     float bright = clamp(luminance(light) * 0.6, 0.0, 1.0);
     vec2 q = letters_at(vWeave, vPart, cols, tall_m), cell = floor(q);
     float ink = has(LETTERS) ? glyph_ink(glyph_for(vStuff, cell, vPart), q - cell, dx, dy, bright) : 0.0;

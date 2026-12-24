@@ -37,9 +37,9 @@ void main() {
             glow += textureLod(uGlow, vUv + (vec2(tap & 1, tap >> 1) * 2.0 - 1.0) * half_texel, 0.0).rgb * 0.18 / 4.0;
         for (int i = 0; i < 2; i++) {
             float off = distance(vUv * screen.xy, vEyes[i].xy) / vEyes[i].z;
-            glow += EYE_LIGHT * vEyes[i].w * (0.13 * exp(-off * off) + 0.035 * exp(-0.12 * off * off));
+            glow += EYE_LIGHT * vEyes[i].w * mix(0.42 * exp(-1.6 * off * off) + 0.040 * exp(-0.15 * off * off), 0.130 * exp(-2.4 * off * off) + 0.014 * exp(-0.35 * off * off), smoothstep(5.5, 16.0, vEyes[i].z));
         }
-        seen += glow * mix(0.10, 1.0, shade_rgb.w); // a glow belongs to the dark
+        seen += glow * mix(0.03, 1.0, shade_rgb.w); // a glow belongs to the dark
     }
     vec2 off = (vUv - 0.5) * vec2(1.0, 0.8);
     seen *= 1.0 - 0.45 * dot(off, off);

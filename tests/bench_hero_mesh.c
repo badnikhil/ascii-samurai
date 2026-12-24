@@ -17,7 +17,7 @@ BENCH(hero_mesh_add, "hero_mesh_add (walking)", BENCH_PART, MESH_BUDGET_US) {
     if (!scene_init(&scene, &config)) {
         return; /* timed nothing: the run fails */
     }
-    if (mesh_init(&mesh, 28000, 150000, 1)) {
+    if (mesh_init(&mesh, 40000, 220000, 1)) {
         const Input east = { .move = { 1, 0 } };
         const HeroFigure her = { &scene.sim.gait, &scene.sim.outfit, &scene.sim.sword };
         while (bench_next_frame(bench)) {

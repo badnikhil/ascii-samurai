@@ -1,5 +1,6 @@
 /* Her mesh in every move she knows, and in a gale: nothing turned inside out, no hole where two
- * parts meet, nothing torn, letters that stay where they are, and no skin beside the mask. */
+ * parts meet, nothing torn, letters that stay where they are, and her face hidden below her eyes.
+ */
 #include "check.h"
 
 #include <stdlib.h>
@@ -27,17 +28,18 @@ enum {
     PART_ROBE = 1,
     PART_WAISTBAND = 5,
     PART_FACE = 8,
-    PART_MASK = 22, /* then its plates and cords */
-    PART_EYE = 29,
-    PART_HAND = 31,
-    PART_HAKAMA = 43,
-    PART_SLEEVE = 44,
-    PART_LEG = 56,
+    PART_EYE = 19,
+    PART_SCARF = 21, /* then its loops, its knot */
+    PART_HAND = 26,
+    PART_HAKAMA = 38,
+    PART_SLEEVE = 39,
+    PART_ENDS = 68, /* of the scarf */
+    PART_LEG = 70,
     PART_SOCK,
     PART_FOOT,
-    PART_BLADE = 68,
-    PART_HILT = 70,
-    PART_COUNT = 77
+    PART_BLADE = 82,
+    PART_HILT = 84,
+    PART_COUNT = 91
 };
 #define PARTS_OF_A_HAND 6
 #define PARTS_OF_A_LEG 6
@@ -59,7 +61,7 @@ static bool studio_open(Studio *s) {
     Settings settings;
     settings_defaults(&settings);
     const SceneConfig config = { scene_find("hero"), { .seed = settings.seed }, VIEW_SIDE, 16 };
-    if (!scene_init(&s->scene, &config) || !mesh_init(&s->mesh, 28000, 150000, 1)) {
+    if (!scene_init(&s->scene, &config) || !mesh_init(&s->mesh, 40000, 220000, 1)) {
         return false;
     }
     put_her_on(s);
@@ -215,7 +217,6 @@ TEST_F(Studio, nothing_is_torn_and_every_net_is_closed) {
             const bool is_sleeve = p == PART_SLEEVE || p == PART_SLEEVE + 1;
             CHECK(longest_m < (is_sleeve ? LONGEST_IN_SLEEVE_M : LONGEST_EDGE_M));
             const bool is_open = (p >= PART_ROBE && p <= PART_ROBE + 2) || /* the two collars */
-                                 (p >= PART_MASK && p <= PART_MASK + 2) || /* and its plates */
                                  p == PART_EYE || p == PART_EYE + 1;
             for (int32_t i = 0; i < part->vertices && !is_open; i += cols) {
                 CHECK(vec3_len(vec3_sub(v[i].pos, v[i + cols - 1].pos)) < 1e-6f);
@@ -295,7 +296,8 @@ TEST_F(Studio, the_weave_of_her_clothes_never_changes) {
     free(first);
 }
 
-/* Only her hands are bare; and each part has its own number, which her outlines are drawn by. */
+/* Her hands are bare, her face has a stuff of its own; and each part has its own number, which her
+ * outlines are drawn by. */
 TEST_F(Studio, only_her_hands_are_skin_and_each_part_has_its_number) {
     CHECK_INT(fixture->part_count, PART_COUNT);
     for (int32_t nth = 0; nth < fixture->part_count; nth++) {
@@ -355,31 +357,39 @@ static float met_at_m(const Studio *s, int32_t nth, Vec3 from, Vec3 way) {
     return nearest_m;
 }
 
-/* The owner's word: only her eyes are free. From under them to her chin the mask lies over her
- * face; that nothing else on her head is skin the test of the parts knows. */
-TEST_F(Studio, the_mask_covers_her_face_up_to_her_eyes) {
+/* The owner's word: her face stays hidden. From the middle of the nose to her chin and round to her
+ * ears the scarf lies over it; over that her eyes and brows are free. */
+TEST_F(Studio, the_scarf_covers_her_face_up_to_her_nose) {
     const Part *face = &fixture->part[PART_FACE];
     const BodyPose pose = body_pose_at(&fixture->scene.sim.gait.body, 1);
     const BodyAxes *head = &pose.axes[TURNS_WITH_HEAD];
     const Vec3 skull = vec3_sub(pose.joint[JOINT_HEAD], pose.joint[JOINT_PELVIS]);
-    int32_t looked_at = 0, bare = 0;
+    int32_t looked_at = 0, bare = 0, free = 0, covered = 0;
     for (int32_t i = face->first_vertex; i < face->first_vertex + face->vertices; i++) {
         const MeshVertex *v = &fixture->mesh.vertices[i];
         const Vec3 at = vec3_sub(v->pos, skull);
         const float up_m = vec3_dot(at, head->up), ahead_m = vec3_dot(at, head->fwd);
         const Vec3 out = vec3_norm(vec3_sub(at, vec3_scale(head->up, up_m)));
-        if (up_m > -0.022f || up_m < -0.100f || ahead_m < 0.045f) {
+        if (ahead_m < 0.030f || up_m < -0.105f || up_m > 0.030f) {
             continue;
         }
-        looked_at++;
-        bare += met_at_m(fixture, PART_MASK, v->pos, out) > 0.05f; /* the chin stands out most */
+        const bool is_over =
+            met_at_m(fixture, PART_SCARF, vec3_sub(v->pos, vec3_scale(out, 0.001f)), out) < 0.05f;
+        if (up_m < -0.030f) {
+            looked_at++;
+            bare += !is_over;
+        } else if (up_m > -0.008f) {
+            free++;
+            covered += is_over;
+        }
     }
-    CHECK(looked_at > 60);
+    CHECK(looked_at > 60 && free > 60);
     CHECK_INT(bare, 0);
+    CHECK_INT(covered, 0);
 }
 
 /* The camera stands 42 to 48 degrees above her. When she looks towards it nothing is before her
- * eyes: no lock of hair, no edge of the mask. */
+ * eyes: no lock of hair, no edge of the scarf. */
 TEST_F(Studio, nothing_hangs_over_her_eyes) {
     while (next_move(fixture, 37)) {
         const BodyPose pose = body_pose_at(&fixture->scene.sim.gait.body, 1);
@@ -449,7 +459,7 @@ TEST_F(Studio, the_empty_sheath_stays_out_of_her_sleeve) {
 TEST_F(Studio, the_same_arguments_give_the_same_mesh) {
     SolidMesh other;
     next_move(fixture, 60);
-    REQUIRE(mesh_init(&other, 28000, 150000, 1));
+    REQUIRE(mesh_init(&other, 40000, 220000, 1));
     add_her(&other, &fixture->scene);
     const SolidMesh *m = &fixture->mesh;
     CHECK_INT(other.vertex_count, m->vertex_count);
