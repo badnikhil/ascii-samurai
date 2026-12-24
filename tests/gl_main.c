@@ -80,6 +80,14 @@ TEST_F(Window, game_starts_with_the_rain_of_the_settings) {
     CHECK_NEAR(sim_atmosphere(&app->scene.sim)->config.rain_share, 0.5f, 0.0);
 }
 
+TEST_F(Window, game_starts_in_the_rain_of_its_argument) {
+    App *app = fixture->app;
+    app_free(app);
+    REQUIRE(parse_value_arg(app, "--rain", "8"));
+    REQUIRE(app_init(app));
+    CHECK_NEAR(sim_atmosphere(&app->scene.sim)->rain_rate_mm_h, 8, 0.1);
+}
+
 TEST_F(Window, f11_and_the_setting_switch_the_window) {
     App *app = fixture->app;
     REQUIRE(open_renderer(app, WINDOW_SHOWN));
@@ -413,6 +421,21 @@ TEST(start_argument_is_read_whole) {
     CHECK(parse_value_arg(app, "--start", "365:23.5"));
     CHECK_INT(app->args.start_day, 365);
     CHECK_NEAR(app->args.start_hour, 23.5, 0.0);
+    free(app);
+}
+
+TEST(rain_argument_is_read_whole_and_the_game_starts_in_that_rain) {
+    App *app = new_app();
+    REQUIRE(app);
+    static const char *const REFUSED[] = { "", "x", "8mm", "-1", "nan", "inf", "201" };
+    for (size_t i = 0; i < sizeof REFUSED / sizeof REFUSED[0]; i++) {
+        CHECK(!parse_value_arg(app, "--rain", REFUSED[i]));
+        CHECK(!app->args.has_rain);
+    }
+    CHECK(parse_value_arg(app, "--rain", "0"));
+    CHECK(app->args.has_rain);
+    CHECK(parse_value_arg(app, "--rain", "8.5"));
+    CHECK_NEAR(app->args.rain_mm_h, 8.5, 0);
     free(app);
 }
 
