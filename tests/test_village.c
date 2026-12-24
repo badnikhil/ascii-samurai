@@ -159,6 +159,42 @@ TEST_F(Place, steps_firewood_and_barrels_are_as_high_as_they_look) {
     CHECK(steps > 10 && stacks >= VILLAGE_HOUSES_MIN && barrels >= VILLAGE_HOUSES_MIN);
 }
 
+/* without a jump, from the ground before the steps to the open floor */
+TEST_F(Place, she_walks_up_to_every_veranda) {
+    const SurfaceQuery soil = surface_uniform(&SURFACE_HARD_SOIL);
+    int32_t climbed = 0;
+    for (int32_t i = 0; i < fixture->village.house_count; i++) {
+        const House *house = &fixture->village.houses[i];
+        const HouseParts parts = house_parts(house, &fixture->terrain);
+        if (house->veranda_m == 0) {
+            continue;
+        }
+        const float out_m = HOUSE_STEP_DEEP_M * (float)parts.step_count + 0.6f;
+        const Vec2 door = plot_to_world(
+            &house->walls, (Vec2){ parts.steps_from_m.x, parts.steps_from_m.y + 0.3f });
+        const Vec2 from = plot_to_world(
+            &house->walls, (Vec2){ parts.steps_from_m.x, parts.steps_from_m.y - out_m });
+        Hero hero;
+        hero_init(&hero);
+        Entity she = { .radius_m = HERO_RADIUS_M, .height_m = HERO_HEIGHT_M, .grounded = true };
+        entity_place(&she,
+                     (Vec3){ from.x, from.y, terrain_height(&fixture->terrain, from.x, from.y) });
+        Input in = input_neutral();
+        in.move = vec2_norm(vec2_sub(door, from));
+        for (int32_t step = 0; step < 10 * SIM_HZ; step++) {
+            hero_step_control(
+                &hero, &she, &in,
+                &(HeroFooting){ &fixture->terrain, &soil, SIM_DT_S, 0, &fixture->colliders });
+            entity_step(&she, &(EntitySurroundings){ &fixture->terrain, &fixture->colliders },
+                        SIM_DT_S);
+            hero_note_motion(&hero, &she, SIM_DT_S);
+        }
+        CHECK_NEAR(she.pos.z, house->floor_m, 1e-3);
+        climbed++;
+    }
+    CHECK(climbed >= 3);
+}
+
 TEST_F(Place, a_river_parts_two_banks) {
     const Vec2 middle = fixture->village.middle_m;
     CHECK(is_on_one_bank(&fixture->biomes, middle, (Vec2){ middle.x + 2, middle.y }));

@@ -140,6 +140,12 @@ static void fence_in(Sim *sim, Vec3 at) {
         const Shape post = shape_post(vec3_add(at, stones[i].foot), sqrtf(size.x * size.y), size.z);
         colliders_add(&sim->colliders, &post, &SURFACE_HARD_SOIL);
     }
+    for (int32_t i = 0; i < LANE_FLAGS; i++) {
+        const Vec4 flag = LANE_STONES[i];
+        const Shape post = shape_post((Vec3){ at.x + flag.x, at.y + flag.y, at.z },
+                                      sqrtf(flag.z * flag.w), LANE_FLAG_UP_M);
+        colliders_add(&sim->colliders, &post, &SURFACE_HARD_SOIL);
+    }
     const Vec4 slab = LANE_STEP_M;
     const Shape step =
         shape_wall((Vec3){ at.x + 0.5f * (slab.x + slab.z), at.y + 0.5f * (slab.y + slab.w), at.z },

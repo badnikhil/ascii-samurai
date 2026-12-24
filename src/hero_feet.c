@@ -52,6 +52,11 @@
 #define TOES_LAST_RAD (-1.3f) /* the steepest a foot stands on its ball before it lets go */
 #define LEG_REACH_M (0.9995f * (THIGH_M + SHANK_M))
 
+#define SOLE_HOLDS_M 0.10f /* a step carries a foot that is no farther off its edge */
+#define FOOT_RIM_M 0.15f
+#define LEAP_M 0.12f /* a foot that would have to be set down farther off is not there yet */
+#define FOOT_CLEARS_MPS 4.0f /* it is pulled up over an edge no faster */
+
 /* how fast a foot in the air turns at most */
 #define FOOT_TURN_MAX_RADPS 16.0f
 #define SWING_REACH_M (0.99f * (THIGH_M + SHANK_M)) /* a leg in the air is not thrown straight */
@@ -76,8 +81,9 @@ static bool keep_on_ground(HeroGait *gait, int32_t side);
 static void lift(Foot *foot);
 static void plant(Foot *foot, Vec3 sole);
 static void swing_to_landing(HeroGait *gait, const GaitStep *now, int32_t side);
-static void stay_above_ground(const GaitStep *now, Foot *foot);
+static void stay_above_ground(const GaitStep *now, Foot *foot, float was_m);
 static void land(HeroGait *gait, const GaitStep *now, int32_t side, Strike strike);
+static void feel_for_ground(HeroGait *gait, const GaitStep *now, int32_t side);
 static void set_down(HeroGait *gait, const GaitStep *now, int32_t side, Vec2 at);
 static void hang_in_air(HeroGait *gait, const GaitStep *now, int32_t side);
 static float heading_down(const HeroGait *gait, const GaitStep *now, float in_s);
@@ -85,6 +91,7 @@ static Vec3 landing_place(const HeroGait *gait, const GaitStep *now, int32_t sid
 static float way_to_rest(const HeroGait *gait, Vec2 vel);
 static Vec2 way_in(const HeroGait *gait, const GaitStep *now, float in_s);
 static Vec3 on_ground(const GaitStep *now, Vec2 at);
+static Vec3 ground_near(const GaitStep *now, Vec2 at, float rim_m);
 static float strike_pitch(const HeroGait *gait);
 static Vec3 ankle_over(Vec3 sole, float heading_rad, float pitch_rad);
 static Vec3 hip_in(const HeroGait *gait, const GaitStep *now, int32_t side, float in_s);
@@ -202,12 +209,17 @@ static void roll_on_ground(HeroGait *gait, const GaitStep *now, int32_t side) {
         pitch = -lerpf(TOE_OFF_WALK_RAD, TOE_OFF_RUN_RAD, gait->run) * gait->vigour * rise * rise;
     }
     const float most = PITCH_MAX_RADPS * now->dt_s;
+    const Foot before = *foot;
     foot->pitch_rad += clampf(pitch - foot->pitch_rad, -most, most);
-    const Vec3 before = foot->ankle;
     foot->ankle = ankle_over(foot->sole, foot->heading_rad, foot->pitch_rad);
-    const bool stays = keep_on_ground(gait, side);
-    foot->path_vel = vec3_scale(vec3_sub(foot->ankle, before), 1 / now->dt_s);
-    if (!stays) {
+    if (keep_on_ground(gait, side)) {
+        foot->path_vel = vec3_scale(vec3_sub(foot->ankle, before.ankle), 1 / now->dt_s);
+    } else {
+        if (gait->run < 0.5f) { /* a walker's goes on from where it was, up on its ball */
+            *foot = before;
+        } else {
+            foot->path_vel = vec3_scale(vec3_sub(foot->ankle, before.ankle), 1 / now->dt_s);
+        }
         lift(foot);
     }
 }
@@ -277,24 +289,52 @@ static void swing_to_landing(HeroGait *gait, const GaitStep *now, int32_t side) 
                             smooth(foot->swing / lerpf(0.7f, 0.95f, gait->run)));
     const float lift_m = lerpf(lerpf(STEP_LIFT_M, WALK_LIFT_M, gait->vigour),
                                fminf(RUN_LIFT_S * now->speed_mps, RUN_LIFT_MAX_M), gait->run);
+    const float was_m = foot->ankle.z;
     foot->ankle = foot->path;
     foot->ankle.z += lift_m * lift_shape(foot->swing);
-    stay_above_ground(now, foot);
+    stay_above_ground(now, foot, was_m);
     pull_into_reach(gait, side);
 }
 
-static void stay_above_ground(const GaitStep *now, Foot *foot) {
-    const Vec3 ground = on_ground(now, (Vec2){ foot->ankle.x, foot->ankle.y });
-    foot->ankle.z = fmaxf(foot->ankle.z, ankle_over(ground, 0, foot->pitch_rad).z);
+/* was_m: how high the ankle was a step ago. The side of a step does not throw it up at once. */
+static void stay_above_ground(const GaitStep *now, Foot *foot, float was_m) {
+    const Vec2 at = { foot->ankle.x, foot->ankle.y };
+    const float over_m = ankle_over((Vec3){ 0, 0, 0 }, 0, foot->pitch_rad).z;
+    const float top_m = ground_near(now, at, FOOT_RIM_M).z + over_m;
+    const float earth_m = now->motion->grounded && now->around->colliders
+                              ? terrain_height(now->around->terrain, at.x, at.y) + over_m
+                              : top_m;
+    const float most_m = fmaxf(was_m + FOOT_CLEARS_MPS * now->dt_s, earth_m);
+    foot->ankle.z = fmaxf(foot->ankle.z, fminf(top_m, most_m));
 }
 
 /* Down where its way has led it: the place it was meant for may have changed with her speed in this
  * very step, and a foot does not leap. */
 static void land(HeroGait *gait, const GaitStep *now, int32_t side, Strike strike) {
     Foot *foot = &gait->foot[side];
+    const Foot before = *foot;
     foot->pitch_rad = strike.pitch_rad;
     const Vec3 ankle = vec3_add(foot->path, vec3_scale(foot->path_vel, strike.in_s));
     set_down(gait, now, side, (Vec2){ ankle.x, ankle.y });
+    if (now->around->colliders &&
+        (!foot->planted || vec3_len(vec3_sub(foot->ankle, before.ankle)) > LEAP_M)) {
+        *foot = before;
+        feel_for_ground(gait, now, side);
+    }
+}
+
+/* Off a step the ground is lower than her leg reaches: the foot goes on with her, on its way down
+ * there, until it does. */
+static void feel_for_ground(HeroGait *gait, const GaitStep *now, int32_t side) {
+    Foot *foot = &gait->foot[side];
+    const Vec3 vel = { now->motion->vel.x, now->motion->vel.y, 0 };
+    const Vec3 sole = landing_place(gait, now, side);
+    const Vec3 at = ankle_over(sole, foot->heading_rad, foot->pitch_rad);
+    const float was_m = foot->ankle.z;
+    glide(foot, (Arrival){ .at = at, .vel = vel, .in_s = SWING_MIN_S }, now->dt_s);
+    foot->ankle = foot->path;
+    stay_above_ground(now, foot, was_m);
+    pull_into_reach(gait, side);
 }
 
 /* As near to `at` as the leg reaches from where the hips are. Where there is no ground within reach
@@ -320,7 +360,7 @@ static void set_down(HeroGait *gait, const GaitStep *now, int32_t side, Vec2 at)
 static void hang_in_air(HeroGait *gait, const GaitStep *now, int32_t side) {
     Foot *foot = &gait->foot[side];
     const Vec3 pos = now->motion->pos, vel = now->motion->vel;
-    const float room_m = fmaxf(pos.z - terrain_height(now->terrain, pos.x, pos.y), 0);
+    const float room_m = fmaxf(pos.z - terrain_height(now->around->terrain, pos.x, pos.y), 0);
     const Vec2 fwd = { cosf(gait->heading_rad), sinf(gait->heading_rad) };
     const float ahead_m =
         side == (int32_t)hero_leading_side(gait) ? HANG_STAGGER_M : -HANG_STAGGER_M;
@@ -332,8 +372,9 @@ static void hang_in_air(HeroGait *gait, const GaitStep *now, int32_t side) {
     glide(foot, (Arrival){ .at = place, .vel = vel, .in_s = HANG_EASE_S }, now->dt_s);
     foot->pitch_rad =
         lerpf(foot->pitch_rad, -fminf(room_m, 0.5f), 1 - expf(-now->dt_s / HANG_EASE_S));
+    const float was_m = foot->ankle.z;
     foot->ankle = foot->path;
-    stay_above_ground(now, foot);
+    stay_above_ground(now, foot, was_m);
     pull_into_reach(gait, side);
 }
 
@@ -398,13 +439,21 @@ static float way_to_rest(const HeroGait *gait, Vec2 vel) {
     return slows > 0 ? speed_mps * speed_mps * speed_mps / (2 * slows) : INFINITY;
 }
 
-/* She may stand on something the terrain does not know, so the ground elsewhere is hers and the
- * difference the terrain makes. */
 static Vec3 on_ground(const GaitStep *now, Vec2 at) {
+    return ground_near(now, at, 0);
+}
+
+/* The terrain, or the thing on it that carries a foot there. A foot on its way comes up over the
+ * rim before the edge. */
+static Vec3 ground_near(const GaitStep *now, Vec2 at, float rim_m) {
+    const Terrain *t = now->around->terrain;
     const Vec3 pos = now->motion->pos;
-    float rise_m =
-        terrain_height(now->terrain, at.x, at.y) - terrain_height(now->terrain, pos.x, pos.y);
-    return (Vec3){ at.x, at.y, pos.z + rise_m };
+    const float ground_m = terrain_height(t, at.x, at.y), under_m = terrain_height(t, pos.x, pos.y);
+    if (!now->motion->grounded || !now->around->colliders) { /* at her own height, wherever */
+        return (Vec3){ at.x, at.y, pos.z + ground_m - under_m };
+    }
+    const TopQuery query = { at, SOLE_HOLDS_M, rim_m, pos.z, pos.z + HERO_STEP_M };
+    return (Vec3){ at.x, at.y, fmaxf(ground_m, top_under_m(now->around->colliders, &query)) };
 }
 
 /* a runner of her pace lands on the middle of the foot, a walker on the heel */

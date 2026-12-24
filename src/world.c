@@ -7,9 +7,16 @@
 
 #define STEP_DOWN_MAX_M 0.1f /* a grounded entity follows ground that drops this much in a step */
 #define STEP_UP_MAX_M 0.1f   /* ... and steps onto what is no higher than this */
-#define HEAD_SLACK_M 1e-3f   /* a head this far in a ceiling is still under it */
-#define TOUCHING_M 1e-4f     /* overlaps smaller than this are contact */
-#define ELBOW_ROOM_M 1e-3f   /* what is left of an overlap after the rounds, at most */
+#define STEP_HALF_M 0.18f    /* a top narrower than twice this is a stake or a bucket, no step */
+/* A climber's weight is over a step when the middle of it is so near; round it there is a rim that
+ * neither carries nor stops. */
+#define CARRIES_WITHIN_M 0.14f
+#define RIM_SLOPE 3.0f
+#define CLIMB_EASE_S 0.1f
+#define ON_A_THING_M 1e-3f /* higher above the terrain than this it stands on something */
+#define HEAD_SLACK_M 1e-3f /* a head this far in a ceiling is still under it */
+#define TOUCHING_M 1e-4f   /* overlaps smaller than this are contact */
+#define ELBOW_ROOM_M 1e-3f /* what is left of an overlap after the rounds, at most */
 #define NEAR_COLLIDERS_MAX 16
 #define GO_AROUND_ROUNDS 4
 #define WAY_ROUNDS 6 /* between posts and deep water */
@@ -28,6 +35,10 @@ static bool entity_wade_back(Entity *e, const Terrain *terrain);
 static bool has_room(const Entity *e, const EntitySurroundings *around);
 static bool is_inside_something(const Entity *e, const EntitySurroundings *around);
 static bool is_beside(const Entity *e, const Shape *s);
+static bool climbs(const Entity *e, const Shape *s);
+static float nearer(Entity *e, float gap_m, float dt_s);
+static bool stood_on_a_thing(const Entity *e, const Terrain *terrain);
+static void step_over(Entity *e, const Room *room, const Terrain *terrain, float dt_s);
 static Room room_for(const Entity *e, const EntitySurroundings *around);
 static uint32_t entity_hash(uint32_t hash, const Entity *e);
 
@@ -84,6 +95,7 @@ void entity_place(Entity *e, Vec3 feet) {
     e->pos = feet;
     e->prev = feet;
     e->vel = (Vec3){ 0 };
+    e->off_floor_m = e->lifts_mps = 0;
 }
 
 void entity_step(Entity *e, const EntitySurroundings *around, float dt_s) {
@@ -91,17 +103,52 @@ void entity_step(Entity *e, const EntitySurroundings *around, float dt_s) {
     e->vel.z -= GRAVITY_MPS2 * dt_s;
     entity_move_sideways(e, around, dt_s);
     Room room = room_for(e, around);
+    if (e->step_m > 0 && e->grounded && e->pos.z - room.floor_m <= e->step_m) {
+        step_over(e, &room, around->terrain, dt_s);
+        return;
+    }
     e->pos.z += e->vel.z * dt_s;
     if (e->pos.z + e->height_m > room.ceiling_m) {
         e->pos.z = room.ceiling_m - e->height_m;
         e->vel.z = fminf(e->vel.z, 0);
     }
     bool follows_ground = e->grounded && e->pos.z - room.floor_m <= STEP_DOWN_MAX_M;
-    e->grounded = e->pos.z <= room.floor_m || follows_ground;
+    /* who jumps off half way up a step is still under its top */
+    const bool jumps_through = e->off_floor_m < 0 && e->vel.z > 0;
+    e->grounded = (e->pos.z <= room.floor_m && !jumps_through) || follows_ground;
+    e->off_floor_m = jumps_through ? fminf(e->pos.z - room.floor_m, 0) : 0;
+    e->lifts_mps = 0;
     if (e->grounded) {
         e->pos.z = room.floor_m;
         e->vel.z = 0;
     }
+}
+
+/* On the terrain the feet follow it at once. Onto a thing and off it the weight is lifted and let
+ * down at the climber's own rate, and never sinks into the ground. */
+static void step_over(Entity *e, const Room *room, const Terrain *terrain, float dt_s) {
+    const float ground_m = terrain_height(terrain, e->pos.x, e->pos.y);
+    const float gap_m = e->pos.z - room->floor_m;
+    const bool steps =
+        room->floor_m > ground_m || e->off_floor_m != 0 || stood_on_a_thing(e, terrain);
+    e->off_floor_m = steps ? nearer(e, gap_m, dt_s) : 0;
+    e->lifts_mps = e->off_floor_m != 0 ? e->lifts_mps : 0;
+    e->pos.z = fmaxf(room->floor_m + e->off_floor_m, ground_m);
+    e->off_floor_m = e->pos.z - room->floor_m;
+    e->vel.z = 0;
+}
+
+/* what is left of the gap after a step: gathers speed and slows down again over CLIMB_EASE_S */
+static float nearer(Entity *e, float gap_m, float dt_s) {
+    const float gains = e->climb_mps / CLIMB_EASE_S;
+    const float wants_mps = copysignf(fminf(e->climb_mps, sqrtf(2 * gains * fabsf(gap_m))), -gap_m);
+    e->lifts_mps += clampf(wants_mps - e->lifts_mps, -gains * dt_s, gains * dt_s);
+    const float left_m = gap_m + e->lifts_mps * dt_s;
+    return fabsf(gap_m) < ON_A_THING_M || left_m * gap_m <= 0 ? 0 : left_m;
+}
+
+static bool stood_on_a_thing(const Entity *e, const Terrain *terrain) {
+    return e->prev.z > terrain_height(terrain, e->prev.x, e->prev.y) + ON_A_THING_M;
 }
 
 /* Around what stands there and back out of water that is too deep, in turn until neither moves her:
@@ -209,9 +256,19 @@ static float underside_of(const Shape *s) {
     return s->z0 - (s->round_ends ? s->radius_m : 0);
 }
 
+static bool is_wide_enough(const Shape *s) {
+    return !s->round_ends && fminf(s->half_m.x, s->half_m.y) + s->radius_m >= STEP_HALF_M;
+}
+
+/* A step for its gait. In the air there is none but the one it has jumped off from half way up. */
+static bool climbs(const Entity *e, const Shape *s) {
+    const float most_m = e->grounded ? e->step_m : ELBOW_ROOM_M - e->off_floor_m;
+    return e->step_m > 0 && is_wide_enough(s) && top_of(s) <= e->pos.z + most_m;
+}
+
 /* not over her head and too high to step on */
 static bool is_beside(const Entity *e, const Shape *s) {
-    return top_of(s) > e->pos.z + STEP_UP_MAX_M &&
+    return top_of(s) > e->pos.z + STEP_UP_MAX_M && !climbs(e, s) &&
            underside_of(s) < e->pos.z + e->height_m - HEAD_SLACK_M;
 }
 
@@ -229,13 +286,32 @@ static Room room_for(const Entity *e, const EntitySurroundings *around) {
             room.is_taken = room.is_taken || e->radius_m - at.gap_m > ELBOW_ROOM_M;
             continue;
         }
-        if (top_of(s) <= e->pos.z + STEP_UP_MAX_M) {
-            room.floor_m = fmaxf(room.floor_m, top_of(s));
+        if (top_of(s) <= e->pos.z + STEP_UP_MAX_M || climbs(e, s)) {
+            const float gap_m = shape_footprint_gap(s, (Vec2){ e->pos.x, e->pos.y }).gap_m;
+            const bool carries = e->step_m == 0 || gap_m < CARRIES_WITHIN_M;
+            room.floor_m = carries ? fmaxf(room.floor_m, top_of(s)) : room.floor_m;
         } else {
             room.ceiling_m = fminf(room.ceiling_m, underside_of(s));
         }
     }
     return room;
+}
+
+float top_under_m(const Colliders *colliders, const TopQuery *query) {
+    ColliderId near[NEAR_COLLIDERS_MAX];
+    const int32_t count = colliders_query_circle(
+        colliders, query->at, query->radius_m + query->rim_m, near, NEAR_COLLIDERS_MAX);
+    float highest_m = -INFINITY;
+    for (int32_t i = 0; i < count; i++) {
+        const Shape *s = &colliders_get(colliders, near[i])->shape;
+        const float top_m = top_of(s);
+        const bool holds = top_m <= query->from_m + STEP_UP_MAX_M || is_wide_enough(s);
+        if (holds && top_m <= query->most_m) {
+            const float off_m = shape_footprint_gap(s, query->at).gap_m - query->radius_m;
+            highest_m = fmaxf(highest_m, top_m - RIM_SLOPE * fmaxf(off_m, 0));
+        }
+    }
+    return highest_m;
 }
 
 /* field by field: the bytes after `grounded` are padding */
@@ -246,5 +322,9 @@ static uint32_t entity_hash(uint32_t hash, const Entity *e) {
     hash = fnv1a_bytes(hash, &e->radius_m, sizeof e->radius_m);
     hash = fnv1a_bytes(hash, &e->height_m, sizeof e->height_m);
     hash = fnv1a_bytes(hash, &e->wade_depth_m, sizeof e->wade_depth_m);
+    if (e->step_m > 0) {
+        const float steps[] = { e->step_m, e->climb_mps, e->off_floor_m, e->lifts_mps };
+        hash = fnv1a_bytes(hash, steps, sizeof steps);
+    }
     return fnv1a_bytes(hash, &e->grounded, sizeof e->grounded);
 }

@@ -30,6 +30,11 @@
 /* Tobler's hiking function: exp(-3.5 |slope + 0.05|) */
 #define TOBLER_STEEPNESS 3.5f
 #define TOBLER_FASTEST_SLOPE (-0.05f)
+/* Up stairs of 0.58 people walk 0.5 m a second over the ground (Fruin 1971): walking at 1.35 m/s
+ * they climb 0.46 m a second on top of that. Who runs climbs faster in the same measure, 1.5 m/s,
+ * which is what the fit do in a stair test (Margaria 1966). */
+#define CLIMB_OF_PACE (0.46f / HERO_WALK_MPS)
+#define STEPS_FELT_M 0.36f /* each way: together a step of hers */
 /* Walking through light brush takes 1.2 times the work of a road, through heavy brush 1.5 times
  * (Pandolf, Givoni and Goldman 1977). Taken for grass of 0.4 and 1 m. */
 #define GRASS_WORK_PER_M 0.5f
@@ -63,6 +68,8 @@ typedef struct { /* the ground under her */
 } Foothold;
 
 static Foothold foothold_at(const Entity *body, const HeroFooting *footing, Vec2 way);
+static float steps_along(const Entity *body, const HeroFooting *footing, Vec2 way);
+static float floor_at(const Entity *body, const HeroFooting *footing, Vec2 at);
 static bool is_on_terrain(const Terrain *t, Vec3 pos);
 static Vec2 slope_felt(const Terrain *t, Vec2 at);
 static Vec2 velocity_wanted(Vec2 move, float pace_mps, const Foothold *foothold);
@@ -106,6 +113,8 @@ void hero_step_control(Hero *hero, Entity *body, const Input *in, const HeroFoot
     const Vec2 move = way_wanted(hero, in);
     const Foothold foothold = foothold_at(body, footing, vec2_norm(move));
     const float pace_mps = pace_wanted(hero, in, dt_s);
+    body->step_m = HERO_STEP_M;
+    body->climb_mps = CLIMB_OF_PACE * fmaxf(pace_mps, hero->pace.walk_mps);
     const Vec2 free = without(along_the_rock(move, &foothold), hero->kept_off);
     const Vec2 wanted = velocity_wanted(free, pace_mps, &foothold);
     hero->kept_off = (Vec2){ 0, 0 };
@@ -178,6 +187,10 @@ float hero_slope_factor(float slope) {
                 (fabsf(slope - TOBLER_FASTEST_SLOPE) - fabsf(TOBLER_FASTEST_SLOPE)));
 }
 
+float hero_steps_factor(float slope) {
+    return 1 / (1 + fabsf(slope) / CLIMB_OF_PACE);
+}
+
 /* the same power as on a road: it goes with the ground's factor times the square of her speed */
 float hero_grass_factor(float grass_m) {
     return 1 / sqrtf(1 + GRASS_WORK_PER_M * grass_m);
@@ -198,7 +211,25 @@ static Foothold foothold_at(const Entity *body, const HeroFooting *footing, Vec2
                        .grip_mps2 = friction * GRAVITY_MPS2 * sqrtf(upright_sq),
                        .ahead = ahead,
                        .holds = friction,
-                       .pace_factor = hero_grass_factor(footing->grass_m) };
+                       .pace_factor = hero_grass_factor(footing->grass_m) *
+                                      hero_steps_factor(steps_along(body, footing, way)) };
+}
+
+/* The rise over run of the things she steps on, from as far behind her to as far ahead, less what
+ * the terrain does by itself. So every step slows her for its height, wherever she meets it.
+ * What is more than that is an edge to fall from. */
+static float steps_along(const Entity *body, const HeroFooting *footing, Vec2 way) {
+    const Vec2 at = { body->pos.x, body->pos.y }, reach = vec2_scale(way, STEPS_FELT_M);
+    const float rise_m =
+        floor_at(body, footing, vec2_add(at, reach)) - floor_at(body, footing, vec2_sub(at, reach));
+    return fabsf(rise_m) > HERO_STEP_M ? 0 : rise_m / (2 * STEPS_FELT_M);
+}
+
+/* how much higher than the terrain she would stand there */
+static float floor_at(const Entity *body, const HeroFooting *footing, Vec2 at) {
+    const TopQuery query = { at, 0, 0, body->pos.z, body->pos.z + HERO_STEP_M };
+    return fmaxf(
+        top_under_m(footing->colliders, &query) - terrain_height(footing->terrain, at.x, at.y), 0);
 }
 
 Vec2 hero_slope_under(const Terrain *terrain, Vec3 pos) {

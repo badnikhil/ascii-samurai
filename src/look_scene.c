@@ -45,7 +45,6 @@ typedef struct { /* the sides of the picture, to ask what is in it */
 
 static void collect_her(LookScene *look, const LookFrom *from);
 static float eyes_open_at(float time_s);
-static float step_up_at(const LookSet *set, Vec3 at);
 static void collect_set(LookScene *look, const LookFrom *from);
 static void collect_village(LookScene *look, const Village *village);
 static void collect_things(LookScene *look, const LookFrom *from);
@@ -131,20 +130,9 @@ static void collect_her(LookScene *look, const LookFrom *from) {
         return;
     }
     look->her = entity_at(&sim->world.ents[sim->hero_entity], from->alpha);
-    HeroGait gait = sim->gait; /* for the picture alone her feet stand on the stones, not in them */
-    /* in the air, or on something solid, she is up already */
-    const float rise_m = look->her.z - terrain_height(&sim->terrain, look->her.x, look->her.y);
-    for (int32_t side = 0; side < SIDE_COUNT; side++) {
-        const float was_m = step_up_at(&look->set, gait.body.prev[JOINT_ANKLE + side]);
-        const float up_m = step_up_at(&look->set, gait.body.joint[JOINT_ANKLE + side]);
-        for (int32_t joint = JOINT_ANKLE; joint <= JOINT_TOE; joint += SIDE_COUNT) {
-            gait.body.prev[joint + side].z += fmaxf(was_m - rise_m, 0);
-            gait.body.joint[joint + side].z += fmaxf(up_m - rise_m, 0);
-        }
-    }
-    const HeroFigure her = { &gait, &sim->outfit, &sim->sword };
+    const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword };
     hero_mesh_add(&look->hero, &her, look->origin, from->alpha);
-    const BodyPose pose = body_pose_at(&gait.body, from->alpha);
+    const BodyPose pose = body_pose_at(&sim->gait.body, from->alpha);
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         add_sphere(look, pose.joint[joint_of(JOINT_ANKLE, (Side)side)], 0.13f);
         add_sphere(look, pose.joint[joint_of(JOINT_KNEE, (Side)side)], 0.16f);
@@ -168,19 +156,6 @@ static float eyes_open_at(float time_s) {
     return 1 - shut * (1 - open * open * (3 - 2 * open));
 }
 
-/* how high the flat stones lift what stands there; a foot comes up while it swings over the rim */
-static float step_up_at(const LookSet *set, Vec3 at) {
-    float up_m = 0;
-    for (int32_t i = 0; i < set->step_count; i++) {
-        const LookStep *step = &set->steps[i];
-        const Vec2 off = { (at.x - set->at.x - step->at.x) / step->half_m.x,
-                           (at.y - set->at.y - step->at.y) / step->half_m.y };
-        const float on = clampf((1.25f - vec2_len(off)) / 0.25f, 0, 1);
-        up_m = fmaxf(up_m, step->up_m * on * on * (3 - 2 * on));
-    }
-    return up_m;
-}
-
 static void collect_set(LookScene *look, const LookFrom *from) {
     if (look->dressed_by == from->dress) {
         return;
@@ -188,7 +163,6 @@ static void collect_set(LookScene *look, const LookFrom *from) {
     LookSet *set = &look->set;
     mesh_clear(&set->mesh);
     set->lamp_count = 0;
-    set->step_count = 0;
     set->pond = (Vec4){ 0, 0, 0, 0 };
     look->dressed_by = from->dress;
     if (from->dress) {

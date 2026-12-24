@@ -65,12 +65,12 @@ static void sink_hips(HeroGait *gait, const GaitStep *now);
 static void hold_hips_down(HeroGait *gait, const GaitStep *now);
 static float eased(float from, float to, float share);
 
-void hero_gait_stand(HeroGait *gait, const HeroMotion *motion, const Terrain *terrain) {
+void hero_gait_stand(HeroGait *gait, const HeroMotion *motion, const EntitySurroundings *around) {
     memset(gait, 0, sizeof *gait);
     gait->heading_rad = motion->heading_rad;
     gait->facing_rad = motion->facing_rad;
     const Stride none = stride_at(0, 0);
-    GaitStep now = { motion, terrain, 0, 0, true, none, none };
+    GaitStep now = { motion, around, 0, 0, true, none, none };
     hero_pose_trunk(gait, motion->pos, none);
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         hero_foot_stand(gait, &now, side);
@@ -82,11 +82,12 @@ void hero_gait_stand(HeroGait *gait, const HeroMotion *motion, const Terrain *te
     skeleton_begin_step(&gait->body);
 }
 
-void hero_gait_step(HeroGait *gait, const HeroMotion *motion, const Terrain *terrain, float dt_s) {
+void hero_gait_step(HeroGait *gait, const HeroMotion *motion, const EntitySurroundings *around,
+                    float dt_s) {
     assert(isfinite(motion->vel.x + motion->vel.y + motion->pos.z + motion->facing_rad));
     skeleton_begin_step(&gait->body);
     GaitStep now = { .motion = motion,
-                     .terrain = terrain,
+                     .around = around,
                      .dt_s = dt_s,
                      .speed_mps = vec2_len((Vec2){ motion->vel.x, motion->vel.y }),
                      .creeps = creeps(motion) };
@@ -157,9 +158,9 @@ static float climb_before(const HeroGait *gait, const GaitStep *now) {
     const Vec2 fwd = { cosf(gait->heading_rad), sinf(gait->heading_rad) };
     const float forward_mps = fmaxf(fwd.x * m->vel.x + fwd.y * m->vel.y, 0);
     const float effort = fminf(forward_mps / CLIMB_FULL_MPS + vec2_len(m->strives), 1);
-    const float rise_m = terrain_height(now->terrain, m->pos.x + fwd.x * CLIMB_FELT_M,
+    const float rise_m = terrain_height(now->around->terrain, m->pos.x + fwd.x * CLIMB_FELT_M,
                                         m->pos.y + fwd.y * CLIMB_FELT_M) -
-                         terrain_height(now->terrain, m->pos.x, m->pos.y);
+                         terrain_height(now->around->terrain, m->pos.x, m->pos.y);
     return m->grounded ? effort * clampf(rise_m / CLIMB_FELT_M, 0, 1) : 0;
 }
 

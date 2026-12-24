@@ -199,7 +199,8 @@ void sim_step(Sim *sim, const Input *in) {
     if (sim->hero_entity != SIM_NO_HERO) {
         const HeroMotion motion = sim_hero_motion(sim);
         sim->gait.stance = hero_sword_stance(&sim->sword);
-        hero_gait_step(&sim->gait, &motion, &sim->terrain, SIM_DT_S);
+        hero_gait_step(&sim->gait, &motion, &(EntitySurroundings){ &sim->terrain, &sim->colliders },
+                       SIM_DT_S);
         const SwordSurroundings near = { &sim->terrain, &sim->colliders, &sim->bodies };
         hero_sword_hold(&sim->sword, &sim->gait.body, &near, SIM_DT_S);
         hero_cloth_step(&sim->outfit, &sim->gait.body, &sim->wind, &sim->terrain, SIM_DT_S);
@@ -347,7 +348,7 @@ static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *su
     const EntitySurroundings around = { &sim->terrain, &sim->colliders };
     const Input hers = hero_keep_distance(&she, &around, in);
     hero_step_control(&sim->hero, hero, &hers,
-                      &(HeroFooting){ &sim->terrain, surface, SIM_DT_S, grass_m });
+                      &(HeroFooting){ &sim->terrain, surface, SIM_DT_S, grass_m, &sim->colliders });
     return *hero;
 }
 
@@ -488,7 +489,7 @@ static void stand_gait_still(Sim *sim) {
         return;
     }
     const HeroMotion motion = sim_hero_motion(sim);
-    hero_gait_stand(&sim->gait, &motion, &sim->terrain);
+    hero_gait_stand(&sim->gait, &motion, &(EntitySurroundings){ &sim->terrain, &sim->colliders });
     hero_sword_put_on(&sim->sword, &sim->gait.body);
     hero_cloth_dress(&sim->outfit, &sim->gait.body);
 }
