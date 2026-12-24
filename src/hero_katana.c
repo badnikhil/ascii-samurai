@@ -47,18 +47,16 @@ static float curve_at(float along_m) {
 }
 
 void hero_katana_cut(void) {
-    const FormCut gold = { PIPE_COLS, 4, true, STUFF_GUARD, 0.42f, NULL };
+    const FormCut gold = { PIPE_COLS, 4, true, STUFF_GUARD };
     cut_blade();
     cut_guard();
-    cut_pipe(HILT, SHAPE_COUNT(HILT),
-             &(FormCut){ PIPE_COLS, PIPE_ROWS, true, STUFF_HILT, 0.45f, NULL });
+    cut_pipe(HILT, SHAPE_COUNT(HILT), &(FormCut){ PIPE_COLS, PIPE_ROWS, true, STUFF_HILT });
     cut_fitting(-0.022f, 0.018f, 0.0012f, &gold);
     cut_fitting(-0.311f, 0.024f, 0.0012f, &gold);
     /* the sheath */
-    cut_pipe(SHEATH, SHAPE_COUNT(SHEATH),
-             &(FormCut){ PIPE_COLS, PIPE_ROWS, true, STUFF_SHEATH, 0.65f, NULL });
+    cut_pipe(SHEATH, SHAPE_COUNT(SHEATH), &(FormCut){ PIPE_COLS, PIPE_ROWS, true, STUFF_SHEATH });
     cut_fitting(0.700f, 0.031f, 0.0012f, &gold);
-    cut_fitting(0.085f, 0.030f, 0.0038f, &(FormCut){ PIPE_COLS, 4, true, STUFF_SASH, 0, NULL });
+    cut_fitting(0.085f, 0.030f, 0.0038f, &(FormCut){ PIPE_COLS, 4, true, STUFF_SASH });
     cut_cord();
 }
 
@@ -110,7 +108,7 @@ static void cut_blade(void) {
             points[col + row * BLADE_COLS] = across[col];
         }
     }
-    const FormCut cut = { BLADE_COLS, BLADE_ROWS, true, STUFF_BLADE, 0.45f, NULL };
+    const FormCut cut = { BLADE_COLS, BLADE_ROWS, true, STUFF_BLADE };
     form_cut(&cut, points);
 }
 
@@ -145,7 +143,7 @@ static void cut_guard(void) {
                        (Vec2){ ACROSS[row][1], 0.94f * ACROSS[row][1] });
     }
     mesh_net_round(rings, 6, GUARD_COLS, points);
-    const FormCut cut = { GUARD_COLS, 6, true, STUFF_GUARD, 0.42f, NULL };
+    const FormCut cut = { GUARD_COLS, 6, true, STUFF_GUARD };
     form_cut(&cut, points);
 }
 
@@ -186,6 +184,6 @@ static void cut_cord(void) {
             shape_ring(shape_way(WAY, 6, t), along, (Vec3){ 0, 1, 0 }, (Vec2){ 0.0042f, 0.0042f });
     }
     mesh_net_round(rings, ROWS, COLS, points);
-    const FormCut cut = { COLS, ROWS, true, STUFF_SASH, 0, NULL };
+    const FormCut cut = { COLS, ROWS, true, STUFF_SASH };
     form_cut(&cut, points);
 }

@@ -1,4 +1,4 @@
-/* Her mesh for one picture, walking in the wind, with the letters of the usual camera distance. */
+/* Her mesh for one picture, walking in the wind. */
 #include "bench.h"
 
 #include "hero_mesh.h"
@@ -7,9 +7,8 @@
 #include "settings.h"
 
 #define MESH_BUDGET_US 350
-#define USUAL_LETTERS 0.71f /* look_scene.c, for a camera 4.7 m away */
 
-BENCH(hero_mesh_add, "hero_mesh_add (walking, 4.7 m away)", BENCH_PART, MESH_BUDGET_US) {
+BENCH(hero_mesh_add, "hero_mesh_add (walking)", BENCH_PART, MESH_BUDGET_US) {
     Settings settings;
     Scene scene;
     SolidMesh mesh;
@@ -18,10 +17,9 @@ BENCH(hero_mesh_add, "hero_mesh_add (walking, 4.7 m away)", BENCH_PART, MESH_BUD
     if (!scene_init(&scene, &config)) {
         return; /* timed nothing: the run fails */
     }
-    if (mesh_init(&mesh, 24000, 130000, 60000)) {
+    if (mesh_init(&mesh, 28000, 150000, 1)) {
         const Input east = { .move = { 1, 0 } };
         const HeroFigure her = { &scene.sim.gait, &scene.sim.outfit, &scene.sim.sword };
-        mesh_scale_letters(&mesh, USUAL_LETTERS);
         while (bench_next_frame(bench)) {
             scene_step(&scene, &east);
             mesh_clear(&mesh);

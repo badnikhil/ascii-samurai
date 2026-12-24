@@ -9,9 +9,9 @@
 #include "sim.h"
 #include "world.h"
 
-#define HERO_VERTICES 24000
-#define HERO_INDICES 130000
-#define HERO_LETTERS 60000
+#define HERO_VERTICES 28000
+#define HERO_INDICES 150000
+#define HERO_LETTERS 1 /* hers are drawn by the card, in her.glsl */
 #define THING_VERTICES 60000
 #define THING_INDICES 300000
 #define THING_LETTERS 60000
@@ -26,12 +26,8 @@
 #define WAVE_RAD 0.45f /* so far it bends the grass more in a wind of WAVE_MPS */
 #define WAVE_MPS 4.0f
 #define GUST_ACROSS_M 45.0f /* how far to the sides the lines of the gusts are averaged */
-#define LETTERS_GROW_M \
-    7.7f /* her letters are the cloth's; when the picture shows more, they grow */
 #define THING_LETTER_M 0.075f
 #define STONE_LETTER_M 0.022f
-#define PROP_STUFF (STUFF_FACE + 1)
-#define STONE_STUFF (STUFF_FACE + 2)
 #define BALL_COLS 18
 #define BALL_RINGS 10
 #define CELLS_PER_M 4 /* 1 / GROUND_CELL_M */
@@ -43,7 +39,6 @@ typedef struct { /* the sides of the picture, to ask what is in it */
 } Sight;
 
 static void collect_her(LookScene *look, const LookFrom *from);
-static float letter_scale(const LookScene *look);
 static void collect_set(LookScene *look, const LookFrom *from);
 static void collect_things(LookScene *look, const LookFrom *from);
 static void collect_stones(LookScene *look, const LookFrom *from);
@@ -124,7 +119,6 @@ static void collect_her(LookScene *look, const LookFrom *from) {
         return;
     }
     look->her = entity_at(&sim->world.ents[sim->hero_entity], from->alpha);
-    mesh_scale_letters(&look->hero, letter_scale(look));
     const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword };
     hero_mesh_add(&look->hero, &her, look->origin, from->alpha);
     const BodyPose pose = body_pose_at(&sim->gait.body, from->alpha);
@@ -133,11 +127,6 @@ static void collect_her(LookScene *look, const LookFrom *from) {
         add_sphere(look, pose.joint[joint_of(JOINT_KNEE, (Side)side)], 0.16f);
     }
     add_sphere(look, pose.joint[JOINT_PELVIS], 0.24f);
-}
-
-static float letter_scale(const LookScene *look) {
-    const float far_m = vec3_len(vec3_sub(look->her, look->camera.eye));
-    return fmaxf(2 * ORBIT_HALF_VIEW * far_m / LETTERS_GROW_M, 1);
 }
 
 static void collect_set(LookScene *look, const LookFrom *from) {
@@ -175,14 +164,14 @@ static void collect_stones(LookScene *look, const LookFrom *from) {
     const int32_t count = stones->thrown < STONES_MAX ? stones->thrown : STONES_MAX;
     for (int32_t i = 0; i < count; i++) {
         const Vec3 at = bodies_pos_at(&from->sim->bodies, stones->ids[i], from->alpha);
-        add_ball(look, at, STONE_RADIUS_M, STONE_STUFF);
+        add_ball(look, at, STONE_RADIUS_M, THING_STONE);
         add_sphere(look, at, STONE_RADIUS_M);
     }
 }
 
 static void add_shape(LookScene *look, const Shape *shape) {
     if (shape->round_ends) {
-        add_ball(look, (Vec3){ shape->at.x, shape->at.y, shape->z0 }, shape->radius_m, STONE_STUFF);
+        add_ball(look, (Vec3){ shape->at.x, shape->at.y, shape->z0 }, shape->radius_m, THING_STONE);
         add_sphere(look, (Vec3){ shape->at.x, shape->at.y, shape->z0 }, shape->radius_m);
         return;
     }
@@ -203,7 +192,7 @@ static void add_shape(LookScene *look, const Shape *shape) {
     mesh_net_round(rings, 4, BALL_COLS, points);
     /* the lids apart from the wall: a normal has no middle way between them */
     for (int32_t part = 0; part < 3; part++) {
-        const MeshNet net = { points + part * BALL_COLS, BALL_COLS, 2, true, PROP_STUFF,
+        const MeshNet net = { points + part * BALL_COLS, BALL_COLS, 2, true, THING_PROP,
                               MESH_KEPT + (uint32_t)part };
         mesh_add_net(&look->things, &net);
         mesh_add_letters(&look->things, &net, (Vec2){ THING_LETTER_M * 0.6f, THING_LETTER_M });
@@ -225,7 +214,7 @@ static void add_wall(LookScene *look, const Shape *shape) {
         const Vec3 side[4] = {
             { a.x, a.y, top }, { b.x, b.y, top }, { a.x, a.y, foot }, { b.x, b.y, foot }
         };
-        const MeshNet net = { side, 2, 2, false, PROP_STUFF, MESH_KEPT + (uint32_t)i };
+        const MeshNet net = { side, 2, 2, false, THING_PROP, MESH_KEPT + (uint32_t)i };
         mesh_add_net(&look->things, &net);
         mesh_add_letters(&look->things, &net, letter);
     }
@@ -233,7 +222,7 @@ static void add_wall(LookScene *look, const Shape *shape) {
                           { middle.x + half.x, middle.y + half.y, top },
                           { middle.x - half.x, middle.y - half.y, top },
                           { middle.x + half.x, middle.y - half.y, top } };
-    const MeshNet net = { lid, 2, 2, false, PROP_STUFF, MESH_KEPT + 9 };
+    const MeshNet net = { lid, 2, 2, false, THING_PROP, MESH_KEPT + 9 };
     mesh_add_net(&look->things, &net);
     mesh_add_letters(&look->things, &net, letter);
 }
