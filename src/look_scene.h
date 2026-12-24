@@ -15,6 +15,7 @@
 #include "orbit.h"
 #include "rain.h"
 #include "rgbf.h"
+#include "skeleton.h"
 #include "solid_mesh.h"
 #include "wind.h"
 
@@ -93,6 +94,8 @@ typedef struct LookScene {
     float aspect; /* of the picture, breadth to height */
     Vec3 origin;  /* all places are counted from here: whole metres near her */
     Vec3 her;     /* her feet */
+    Vec3 eyes[SIDE_COUNT];
+    float eyes_open; /* 0..1: she blinks now and then */
     bool has_her;
     LookLight light;
     SolidMesh hero, things;

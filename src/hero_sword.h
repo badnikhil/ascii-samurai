@@ -130,6 +130,7 @@ void hero_sword_hold(HeroSword *sword, Skeleton *body, const SwordSurroundings *
 /* between the last two steps, for the drawing */
 SwordHold hero_sword_at(const HeroSword *sword, float alpha);
 Sheath hero_sheath_at(const HeroSword *sword, float alpha);
+float hero_sword_channel_at(const HeroSword *sword, int32_t channel, float alpha);
 /* kinetic energy of a sword whose guard and tip move like that */
 float sword_energy_j(Vec3 base_vel, Vec3 tip_vel);
 uint32_t hero_sword_hash(const HeroSword *sword);

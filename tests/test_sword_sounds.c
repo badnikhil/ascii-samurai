@@ -12,6 +12,7 @@
 #define START_M 30.0f
 #define RING_HZ 1366.0f /* one of the blade's own tones */
 #define STONE_M 0.2f
+#define SLIDE_GRAINS_PER_S 20000.0f
 
 static const Ears EARS = { { START_M, START_M, 1.5f }, { 1, 0 } };
 
@@ -29,9 +30,11 @@ typedef struct {
 static bool fencer_setup(Fencer *fixture);
 static void fencer_teardown(Fencer *fixture);
 static void step(Fencer *f, Action pressed);
+static void step_with(Fencer *f, const Input *in);
 static Loudest play(Fencer *f, Action pressed, int32_t steps);
 static bool strike_with(Fencer *f, float half_m, const SurfaceProps *surface);
 static float ring_pa(const SoundStep *heard, float *out_fade_s);
+static bool has_tone(const SoundStep *heard, float hz);
 static Loudest loudest(const SoundStep *heard);
 static Loudest swung(Fencer *f, float tip_mps, bool flat);
 
@@ -55,8 +58,9 @@ TEST_F(Fencer, cut_is_heard_and_a_guard_is_not) {
 TEST_F(Fencer, faster_blade_whistles_higher_and_louder) {
     const Loudest slow = swung(fixture, 8, false), fast = swung(fixture, 24, false);
     CHECK_REL(fast.tone_hz / slow.tone_hz, 3, 1e-3);
-    CHECK_REL(fast.noise_pa / slow.noise_pa, 27, 0.25); /* 10 % each way */
-    CHECK_REL(fast.tone_hz, 0.2f * 24 / 0.007f, 1e-3);  /* 686 Hz */
+    CHECK_REL(fast.noise_pa / slow.noise_pa, 27, 0.25);              /* 10 % each way */
+    CHECK_REL(fast.tone_hz, 0.2f * 24 / 0.007f, 1e-3);               /* 686 Hz */
+    CHECK_REL(fixture->heard.strikes[0].gain.left, 1 / 0.41f, 1e-3); /* it is the tip */
     CHECK_INT(swung(fixture, 5, false).count, 0);
 }
 
@@ -79,10 +83,57 @@ TEST_F(Fencer, guard_clicks_once_as_the_blade_is_home) {
         }
         slides += fixture->sounds.out_m < was_m && fixture->heard.strike_count > 0;
         CHECK(!click || fixture->sounds.out_m < 0.01f);
+        CHECK(!click || has_tone(&fixture->heard, 430)); /* the knock */
         clicks += click;
     }
     CHECK_INT(clicks, 1);
     CHECK(slides > SIM_HZ / 4);
+}
+
+/* the blade works in its sheath then */
+TEST_F(Fencer, guard_clicks_once_on_the_run_too) {
+    static const Vec2 WAYS[4] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
+    const int32_t rounds = 20, round_steps = 5 * SIM_HZ + 7;
+    int32_t clicks = 0;
+    for (int32_t i = 0; i < rounds * round_steps; i++) {
+        Input in = input_neutral();
+        in.move = WAYS[i / SIM_HZ % 4];
+        in.held[ACT_RUN] = true;
+        in.pressed[ACT_ATTACK] = i % round_steps == 0;
+        in.pressed[ACT_SHEATHE] = i % round_steps == 2 * SIM_HZ;
+        step_with(fixture, &in);
+        clicks += has_tone(&fixture->heard, 2300);
+    }
+    CHECK_INT(clicks, rounds);
+}
+
+TEST_F(Fencer, drawing_slides) {
+    int32_t slides = 0;
+    for (int32_t i = 0; i < SIM_HZ; i++) {
+        step(fixture, i == 0 ? ACT_ATTACK : ACT_COUNT);
+        for (int32_t k = 0; k < fixture->heard.strike_count; k++) {
+            slides += fixture->heard.strikes[k].noise.grains_per_s == SLIDE_GRAINS_PER_S;
+        }
+    }
+    CHECK(slides >= 2);
+}
+
+TEST_F(Fencer, being_put_elsewhere_with_the_sword_drawn_is_silent) {
+    play(fixture, ACT_ATTACK, SIM_HZ);
+    CHECK(fixture->sounds.out_m == BLADE_M);
+    sim_place_hero(&fixture->sim, (Vec2){ START_M + 5, START_M });
+    CHECK_INT(play(fixture, ACT_COUNT, SIM_HZ).count, 0);
+}
+
+TEST_F(Fencer, soft_thing_thuds_and_a_loose_stone_rings) {
+    REQUIRE(strike_with(fixture, STONE_M, &SURFACE_HARD_SOIL));
+    CHECK(has_tone(&fixture->heard, 120));
+    CHECK_NEAR(ring_pa(&fixture->heard, NULL), 0, 0.0);
+    fixture->sim.sword.last_strike.collider = COLLIDER_NONE;
+    fixture->heard = (SoundStep){ 0 };
+    sword_sounds_hear(&fixture->sounds, &fixture->sim, &EARS, &fixture->heard);
+    CHECK(has_tone(&fixture->heard, 1800));
+    CHECK(ring_pa(&fixture->heard, NULL) > 0);
 }
 
 TEST_F(Fencer, stone_makes_the_blade_ring_and_wood_does_not) {
@@ -103,6 +154,7 @@ TEST_F(Fencer, thick_post_knocks_lower_than_a_thin_one) {
         REQUIRE(fencer_setup(fixture));
         REQUIRE(strike_with(fixture, i == 0 ? 0.06f : 0.15f, &SURFACE_WOOD));
         hz[i] = fixture->heard.strikes[0].tone_hz;
+        CHECK(fixture->heard.strikes[0].noise_pa < 0.2f); /* 70 dB, and up to 5 more */
     }
     CHECK_REL(hz[0] / hz[1], 2.5f, 0.25); /* 12 % each way */
 }
@@ -174,7 +226,11 @@ static void step(Fencer *f, Action pressed) {
     if (pressed != ACT_COUNT) {
         in.pressed[pressed] = in.held[pressed] = true;
     }
-    sim_step(&f->sim, &in);
+    step_with(f, &in);
+}
+
+static void step_with(Fencer *f, const Input *in) {
+    sim_step(&f->sim, in);
     f->heard = (SoundStep){ 0 };
     sword_sounds_hear(&f->sounds, &f->sim, &EARS, &f->heard);
 }
@@ -214,6 +270,17 @@ static float ring_pa(const SoundStep *heard, float *out_fade_s) {
         }
     }
     return 0;
+}
+
+/* a row of the table, its pitch up to 12 % off; not the blade's own tones, which are exact */
+static bool has_tone(const SoundStep *heard, float hz) {
+    for (int32_t i = 0; i < heard->strike_count; i++) {
+        const SoundStrike *strike = &heard->strikes[i];
+        if (strike->tone_pa > 0 && fabsf(strike->tone_hz / hz - 1) < 0.121f) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static Loudest loudest(const SoundStep *heard) {

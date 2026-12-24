@@ -13,6 +13,8 @@
 #define START_M 20.0f
 #define SCRAPE_FADE_S 0.045f
 #define STEP_FRAMES (SOUND_HZ / SIM_HZ)
+#define BLADE_TONE_HZ 1366.0f /* one of her sword's own */
+#define SWING_GRAINS_PER_S ((float)SOUND_HZ)
 #define SECONDS(s) ((int32_t)((s) * SIM_HZ))
 
 static const Vec2 EAST = { 1, 0 }, NORTH = { 0, 1 }, REST = { 0, 0 };
@@ -39,6 +41,7 @@ static StepsHeard go_by(Walk *walk, const Input *in);
 static float wind_pa(const Walk *walk);
 static float mean_wind_pa(Walk *walk, float mps);
 static float mean_rustle_pa(Walk *walk, Vec2 move, int32_t steps);
+static SoundStrike dropped_stone(Walk *walk, float east_m);
 static void sow_all(Grass *grass, uint8_t length_cm);
 static void slope_east(Sim *sim, float slope);
 static bool all_paved(Vec2 at, FootingKind *out_kind);
@@ -324,6 +327,45 @@ TEST_F(Walk, footing_is_what_she_stands_on) {
     }
 }
 
+/* A cut to the right at a block of stone: 67 dB of swing, 71 of blow, at 1 m and give or take what
+ * the speed, the hardness and chance do. */
+TEST_F(Walk, her_cut_is_heard_and_its_blow_once) {
+    const Shape block = shape_post((Vec3){ START_M + 1, START_M, 0 }, 0.2f, 2);
+    colliders_add(&fixture->sim.colliders, &block, &SURFACE_STONE);
+    Input in = input_neutral();
+    in.pressed[ACT_ATTACK] = in.held[ACT_ATTACK] = true;
+    int32_t blows = 0;
+    float swing_pa = 0, blow_pa = 0;
+    for (int32_t i = 0; i < SECONDS(1); i++) {
+        go_by(fixture, &in);
+        in = input_neutral();
+        const SoundStep *heard = &fixture->heard;
+        const bool is_blow = fixture->sim.sword.steps_since_strike == 0;
+        for (int32_t k = 0; k < heard->strike_count; k++) {
+            const SoundStrike *strike = &heard->strikes[k];
+            blows += strike->tone_hz == BLADE_TONE_HZ;
+            if (is_blow) {
+                blow_pa = fmaxf(blow_pa, strike->noise_pa);
+                CHECK(strike->gain.right > strike->gain.left);
+            } else if (strike->tone_pa > 0 && strike->noise.grains_per_s == SWING_GRAINS_PER_S) {
+                swing_pa = fmaxf(swing_pa, strike->noise_pa);
+            }
+        }
+    }
+    CHECK_INT(blows, 1);
+    CHECK(swing_pa > 0.02f && swing_pa < 0.15f);
+    CHECK(blow_pa > 0.05f && blow_pa < 0.2f);
+}
+
+TEST_F(Walk, stone_is_heard_where_it_falls_and_duller_in_grass) {
+    const SoundStrike right = dropped_stone(fixture, 3), left = dropped_stone(fixture, -3);
+    CHECK(right.gain.right > 1.5f * right.gain.left);
+    CHECK(left.gain.left > 1.5f * left.gain.right);
+    CHECK(right.noise_pa > 0.03f && right.noise_pa < 0.12f); /* 68 dB, of 4.4 m/s */
+    sow_all(&fixture->sim.grass, 60);
+    CHECK(dropped_stone(fixture, 4).noise_pa < 0.4f * right.noise_pa);
+}
+
 /* the whole way from the keys to the samples, twice */
 TEST(same_seed_gives_the_same_samples_and_the_sim_does_not_notice) {
     static Scene scenes[3];
@@ -482,6 +524,21 @@ static float mean_rustle_pa(Walk *walk, Vec2 move, int32_t steps) {
         sum += walk->heard.bed[SOUND_BED_GRASS].pa.left;
     }
     return sum / (float)steps;
+}
+
+/* its first blow, after a fall of 1 m; those before it lie still by then */
+static SoundStrike dropped_stone(Walk *walk, float east_m) {
+    const Vec3 from = { START_M + east_m, START_M, 1 };
+    go(walk, REST, false, SECONDS(10));
+    CHECK(stones_add(&walk->sim.stones, &walk->sim.bodies, from, (Vec3){ 0 }));
+    for (int32_t i = 0; i < SECONDS(1); i++) {
+        step(walk, REST, false);
+        if (walk->heard.strike_count > 0) {
+            return walk->heard.strikes[0];
+        }
+    }
+    CHECK(false);
+    return (SoundStrike){ 0 };
 }
 
 static void sow_all(Grass *grass, uint8_t length_cm) {

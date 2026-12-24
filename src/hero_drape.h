@@ -6,6 +6,7 @@
 #include "hero_body.h"
 #include "hero_cloth.h"
 #include "hero_form.h"
+#include "hero_katana.h"
 
 typedef struct {
     const BodyPose *pose;
@@ -14,6 +15,7 @@ typedef struct {
     Vec3 wrist[SIDE_COUNT];     /* of the hands as they are drawn */
     Vec3 wrist_was[SIDE_COUNT]; /* and where the cloth takes them to be */
     Vec3 bow, knot;             /* where the ribbon and the sash are tied */
+    const KatanaPlace *katana;
 } Drape;
 
 void hero_drape_cut(void);

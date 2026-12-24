@@ -8,6 +8,7 @@
 typedef struct {
     Rng rng;
     float out_m;    /* of the sheath, in the last step */
+    bool is_out;    /* well out since the guard last clicked */
     Vec3 chest_fwd; /* where her chest faced then */
     int32_t cloth_in_steps;
 } SwordSounds;

@@ -98,6 +98,23 @@ TEST_F(Yard, rolling_stone_rumbles_until_it_lies) {
     CHECK_INT(fixture->rolls, 0);
 }
 
+/* more stones roll than a step has places, and the last of them is hit */
+TEST_F(Yard, blow_is_heard_through_the_rolling_of_many) {
+    Bodies *b = &fixture->sim.bodies;
+    const int32_t count = SOUND_STEP_STRIKES + 4;
+    for (int32_t i = 0; i < count; i++) {
+        const Vec3 at = { AT_M + 0.2f * (float)i, AT_M, STONE_RADIUS_M };
+        CHECK(stones_add(&fixture->sim.stones, b, at, (Vec3){ 0, 2, 0 }));
+    }
+    play(fixture, 2);
+    CHECK(bodies_set_velocity(b, fixture->sim.stones.ids[count - 1], (Vec3){ -4, 0, 0 }));
+    fixture->sounds.roll_in_steps = 1; /* now they are due */
+    SoundStep heard = { 0 };
+    stone_sounds_hear(&fixture->sounds, &fixture->sim, NULL, &EARS, &heard);
+    CHECK_INT(heard.strike_count, SOUND_STEP_STRIKES);
+    CHECK(heard.strikes[0].tone_pa > 0);
+}
+
 /* it leaves the hand at 12 m/s, and that is no blow; nor is a new stone in an old one's place */
 TEST_F(Yard, throwing_makes_no_sound_of_a_blow) {
     wall_beside(fixture);

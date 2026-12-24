@@ -19,7 +19,8 @@
 #define SOLSTICE_DAY 172
 #define MORNING_H 9.0
 #define DOWNPOUR_MM_H 20.0f
-#define GLOW 8 /* of 255: a light thing brightens all round it by less */
+#define WATER_UNDER_M 0.05f /* WATER_M in common.glsl */
+#define GLOW 8              /* of 255: a light thing brightens all round it by less */
 /* Rain changes one pixel in so many at the least. So small a picture has letters of four pixels,
  * and one card draws their strokes three times as wide as another: 1 in 5 or 1 in 16. */
 #define RAIN_SHARE 30
@@ -45,6 +46,7 @@ typedef struct { /* what differs from the scene's own picture */
     bool no_pond, no_lamps;
     const float *wave_at_m;
     float back; /* so much of a step before its end */
+    const float *eyes_open;
 } Change;
 
 typedef struct { /* the last ones not included */
@@ -63,6 +65,9 @@ static int32_t size_of(PixelBox box);
 static int32_t changed_in(const uint8_t *a, const uint8_t *b, PixelBox box);
 static PixelBox box_round(const Studio *studio, Vec3 at, int32_t half_px);
 static void rain_mask(uint8_t *out);
+static void turn_to_camera(Studio *studio, float yaw_rad, float pitch_rad, float distance_m);
+static int32_t shining_in(const uint8_t *px, PixelBox box);
+static int32_t brighter_in(const uint8_t *a, const uint8_t *b, PixelBox box);
 static double to_the_right(const uint8_t *from, const uint8_t *to, CellPos off);
 static double redness_of_change(PixelBox box);
 
@@ -93,6 +98,46 @@ TEST_F(Studio, every_trick_can_be_left_out_alone_and_does_something) {
         }
         CHECK(apart > 0);
     }
+}
+
+/* each of them, open; and shut there is next to nothing left of the light */
+TEST_F(Studio, her_eyes_shine_and_shut) {
+    const float open = 1, shut = 0;
+    turn_to_camera(fixture, fixture->scene.orbit.yaw_rad, 0.75f, 4);
+    REQUIRE(take(fixture, (Change){ .eyes_open = &open }, whole));
+    REQUIRE(take(fixture, (Change){ .eyes_open = &shut }, other));
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
+        const PixelBox eye = box_round(fixture, fixture->look.eyes[side], 7);
+        const int32_t shine = shining_in(whole, eye);
+        CHECK(shine > 24); /* 36 on both cards, 11 are left of the lids */
+        CHECK(shining_in(other, eye) < shine / 2);
+    }
+}
+
+/* she stands at the pond and looks over it; the ripples tear a picture, so it is several */
+TEST_F(Lane, her_eyes_shine_in_the_pond) {
+    const float open = 1, shut = 0;
+    const Input still = input_neutral();
+    int32_t shine = 0, left = 0;
+    turn_to_camera(fixture, 120 * PI_F / 180, 25 * PI_F / 180, 16);
+    for (int32_t i = 0; i < 6; i++) {
+        REQUIRE(take(fixture, (Change){ .eyes_open = &open }, whole));
+        REQUIRE(take(fixture, (Change){ .eyes_open = &shut }, other));
+        const Vec2 lane = LANE_AT_M;
+        const Vec4 pond = LANE_POND_M;
+        const float water_m =
+            terrain_height(fixture->look.terrain, lane.x + pond.x, lane.y + pond.y) - WATER_UNDER_M;
+        Vec3 eyes = vec3_lerp(fixture->look.eyes[0], fixture->look.eyes[1], 0.5f);
+        eyes.z = 2 * water_m - eyes.z;
+        const PixelBox box = box_round(fixture, eyes, 14);
+        shine += brighter_in(whole, other, box);
+        left += brighter_in(other, whole, box);
+        for (int32_t k = 0; k < 10; k++) {
+            scene_step(&fixture->scene, &still);
+        }
+    }
+    CHECK(shine > 6); /* 12, two in each */
+    CHECK(left < shine / 3);
 }
 
 TEST_F(Lane, rain_is_in_the_picture_and_falls_between_two_steps) {
@@ -322,6 +367,9 @@ static bool take(Studio *studio, Change change, uint8_t *out_px) {
                             studio->scene.def->dress };
     look_scene_collect(&studio->look, &from);
     studio->look.tricks_off = change.tricks_off;
+    if (change.eyes_open) {
+        studio->look.eyes_open = *change.eyes_open;
+    }
     if (change.wave_at_m) {
         studio->look.wave.at_her_m = *change.wave_at_m;
     }
@@ -402,6 +450,44 @@ static PixelBox box_round(const Studio *studio, Vec3 at, int32_t half_px) {
     const int32_t y = FB_H / 2 - (int32_t)(vec3_dot(way, view->up) * px_per_m);
     CHECK(x >= half_px && y >= half_px && x + half_px <= FB_W && y + half_px <= FB_H);
     return (PixelBox){ x - half_px, y - half_px, x + half_px, y + half_px };
+}
+
+/* she goes a little way towards it and stands */
+static void turn_to_camera(Studio *studio, float yaw_rad, float pitch_rad, float distance_m) {
+    Orbit *orbit = &studio->scene.orbit;
+    Input in = input_neutral();
+    in.aim = (Vec2){ 0, -1 }; /* down the screen */
+    for (int32_t i = 0; i < 90; i++) {
+        orbit->yaw_rad = yaw_rad;
+        orbit->held_pitch = pitch_rad;
+        orbit->distance_m = orbit->prev_distance_m = orbit->wanted_m = distance_m;
+        in.move = i < 12 ? in.aim : (Vec2){ 0, 0 };
+        scene_step(&studio->scene, &in);
+    }
+}
+
+/* pale blue and bright, as nothing else on her or round her */
+static int32_t shining_in(const uint8_t *px, PixelBox box) {
+    int32_t count = 0;
+    for (int32_t y = box.top; y < box.bottom; y++) {
+        for (int32_t x = box.left; x < box.right; x++) {
+            const uint8_t *at = px + (size_t)(y * FB_W + x) * 3;
+            count += at[2] > 150 && at[2] > at[0] + 30;
+        }
+    }
+    return count;
+}
+
+/* how many pixels are clearly bluer in `a` than in `b` */
+static int32_t brighter_in(const uint8_t *a, const uint8_t *b, PixelBox box) {
+    int32_t count = 0;
+    for (int32_t y = box.top; y < box.bottom; y++) {
+        for (int32_t x = box.left; x < box.right; x++) {
+            const size_t at = (size_t)(y * FB_W + x) * 3 + 2;
+            count += a[at] > b[at] + 40;
+        }
+    }
+    return count;
 }
 
 /* 1 in each pixel that rain has changed */
