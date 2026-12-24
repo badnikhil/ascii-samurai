@@ -40,17 +40,18 @@ static const SwordKey RUNNING_CUT[] = {
     { RAISE_S, { 68, 0.48f, 112,  -12,  -24, 0.08f, 0.05f, 0,       1, 0, 0,        0, 0 } },
     { CUT_END_S, { -40, 0.52f, -32,  12,   20, 0.02f, 0.01f, 0,       1, 0, 0,        0, 0 } },
 };
-/* A deep lunge: in studies of it the front knee bends by 104 to 113 degrees, and fencers lean 21 to
- * 43 degrees forward in theirs. She is down before the blade comes round. */
+/* A deep lunge: the front knee bends by 104 to 113 degrees in studies of the exercise, and fencers
+ * lean 21 to 43 degrees forward in theirs (abstracts only, see no more in it than the order). She is down before the blade comes round. */
 static const SwordKey LOW_CUT[] = {
-    { 0,    { 62, 0.36f, 118,   -20,  -36, 0.75f, 0.36f, 0.55f,   1, 1, 0,        0, 0 } },
-    { 0.24f, { 62, 0.36f, 118,  -20,  -36, 0.75f, 0.36f, 0.55f,   1, 1, 0,        0, 0 } },
-    { 0.59f, { -44, 0.38f, -50,  16,   26, 0.85f, 0.38f, 0.55f,   1, 1, 0,        0, 0 } },
+    { 0,    { 62, 0.44f, 118,   -20,  -36, 0.75f, 0.32f, 0.55f,   1, 1, 0,        0, 0 } },
+    { 0.24f, { 62, 0.44f, 118,  -20,  -36, 0.75f, 0.32f, 0.55f,   1, 1, 0,        0, 0 } },
+    { 0.59f, { -44, 0.46f, -50,  16,   26, 0.85f, 0.32f, 0.55f,   1, 1, 0,        0, 0 } },
 };
+/* her hands stop sooner and her hips turn further, or her left arm would be in her front thigh */
 static const SwordKey LOW_RETURN[] = {
-    { 0,    { 62, 0.36f, 118,    20,   36, 0.75f, 0.36f, 0.55f,   1, 1, 0,        0, 0 } },
-    { 0.24f, { 62, 0.36f, 118,   20,   36, 0.75f, 0.36f, 0.55f,   1, 1, 0,        0, 0 } },
-    { 0.59f, { -44, 0.38f, -50, -16,  -26, 0.85f, 0.38f, 0.55f,   1, 1, 0,        0, 0 } },
+    { 0,    { 62, 0.44f, 118,    20,   36, 0.75f, 0.32f, 0.55f,   1, 1, 0,        0, 0 } },
+    { 0.24f, { 62, 0.44f, 118,   20,   36, 0.75f, 0.32f, 0.55f,   1, 1, 0,        0, 0 } },
+    { 0.59f, { -34, 0.46f, -50, -24,  -26, 0.85f, 0.32f, 0.55f,   1, 1, 0,        0, 0 } },
 };
 static const SwordKey SHAKE_OFF[] = {
     { 0,    { 12, 0.50f, 46,     -6,  -10, 0.02f, 0.05f, 0.34f,   1, 0, 1,        0, 0 } },
@@ -97,9 +98,9 @@ const SwordMove SWORD_MOVES[MOVE_COUNT] = {
                        .over_s = 0.88f, .then = MOVE_SHEATHED, .next = MOVE_DRAW },
     [MOVE_LOW_CUT] = { "low cut", KEYS(LOW_CUT), .cut_key = 2, .from_deg = 0, .gather_s = 0.40f,
                        .over_s = 0.74f, .then = MOVE_GUARD, .next = MOVE_FALLING_CUT,
-                       .reach = { 0.62f, 0.36f, 0.44f }, .hands_low_m = 0.49f, .point_low = 0.17f },
+                       .reach = { 0.62f, 0.36f, 0.44f }, .hands_low_m = 0.51f, .point_low = 0.21f },
     [MOVE_LOW_RETURN] = { "low cut back", KEYS(LOW_RETURN), .cut_key = 2, .from_deg = 180,
                           .gather_s = 0.40f, .over_s = 0.74f, .then = MOVE_GUARD,
                           .next = MOVE_FALLING_CUT, .reach = { 0.62f, 0.36f, 0.44f },
-                          .hands_low_m = 0.49f, .point_low = 0.17f },
+                          .hands_low_m = 0.54f, .point_low = 0.21f },
 };

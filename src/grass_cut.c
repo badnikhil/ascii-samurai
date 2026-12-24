@@ -15,7 +15,9 @@
 #define KICK_SPREAD 0.5f /* of the blade's push, more or less */
 #define ASTRAY_MPS 0.5f  /* and any way, as they brush against each other */
 #define CELL_M2 (GROUND_CELL_M * GROUND_CELL_M)
-enum { MAX_TUFTS = 512 }; /* the blade and the grass round it cover some 14 x 14 cells */
+/* The blade and the grass round it cover some 14 x 14 cells. A blade twice as long or fast needs
+ * more: beyond this many the rest stays standing. */
+enum { MAX_TUFTS = 512 };
 
 typedef struct { /* one stands for the shoots of its cell */
     GroundCell cell;
@@ -217,7 +219,8 @@ static void throw_tops(const Grass *grass, const Tuft *tuft, const Meeting *by, 
     }
 }
 
-/* trail_hash: so that the hash still knows of it when this ground sleeps */
+/* The whole cell, what lies trodden in it too: it has one length.
+ * trail_hash: so that the hash still knows of it when this ground sleeps */
 static void shorten(Grass *grass, Tuft *tuft, const Tops *tops) {
     const float left_cm = roundf(tops->length_m / GRASS_M_PER_CM);
     grass->length_cm[tuft->index] = (uint8_t)fmaxf(left_cm, 1);

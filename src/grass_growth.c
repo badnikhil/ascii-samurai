@@ -65,6 +65,9 @@ static void grow(Grass *grass, GroundRect awake, double from_day, double to_day)
         return;
     }
     const float warm_days = grass_warm_days(to_day - ticks / TICKS_PER_DAY, to_day);
+    if (warm_days == 0) {
+        return; /* winter; and no rounding gives or takes a centimetre */
+    }
     const uint32_t tick = (uint32_t)(int64_t)floor(to_day * TICKS_PER_DAY);
     for (int32_t iy = rect.iy0; iy < rect.iy1; iy++) {
         for (int32_t ix = rect.ix0; ix < rect.ix1; ix++) {

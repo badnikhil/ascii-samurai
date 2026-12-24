@@ -26,6 +26,11 @@
 #define WAITS_S 0.1f
 #define GAINS_MPS 0.1f
 
+/* Into a low cut she steps quickly, and no foot leaves the ground any more when it could not be
+ * back before the blow. */
+#define LUNGE_STRIDES_HZ 2.2f
+#define LAST_LIFT_S 0.17f
+
 /* From the ground up: in a cut each part of her starts and ends its turn after the one below it, as
  * shares of the cut's time. */
 static const float CUT_FROM[SWORD_CHANNELS] = {
@@ -46,6 +51,7 @@ void hero_sword_put_on(HeroSword *sword, const Skeleton *body) {
     memset(sword, 0, sizeof *sword);
     sword->gather_s = SWORD_MOVES[MOVE_SHEATHED].gather_s;
     sword->pace = 1;
+    sword->ground.up = (Vec3){ 0, 0, 1 };
     sword->inside = COLLIDER_NONE;
     sword->steps_since_strike = SWORD_TRAIL_STEPS;
     posture(&SWORD_MOVES[MOVE_SHEATHED], 0, sword->channel);
@@ -122,13 +128,18 @@ void hero_sword_wait(HeroSword *sword, float goes_mps) {
 
 HeroStance hero_sword_stance(const HeroSword *sword) {
     const float *channel = sword->channel;
+    const SwordMove *move = &SWORD_MOVES[sword->move];
+    const bool lunges = move->hands_low_m > 0 && hero_sword_in_cut(sword);
+    const float blow_s = move->keys[move->cut_key > 0 ? move->cut_key - 1 : 0].at_s;
     return (HeroStance){ .pelvis_rad = channel[SWORD_PELVIS],
                          .chest_rad = channel[SWORD_CHEST],
                          .lean = channel[SWORD_LEAN],
                          .sink_m = channel[SWORD_SINK],
                          .split_m = channel[SWORD_SPLIT],
                          .steady = clampf(channel[SWORD_RIGHT], 0, 1),
-                         .upright = hero_sword_in_cut(sword) };
+                         .upright = hero_sword_in_cut(sword),
+                         .strides_hz = lunges ? LUNGE_STRIDES_HZ : 0,
+                         .stands_fast = lunges && sword->time_s > blow_s - LAST_LIFT_S };
 }
 
 float hero_sword_left_over(const HeroSword *sword, float at_first, float rate) {

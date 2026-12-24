@@ -58,7 +58,7 @@ static float begins_off_m(const HeroSword *sword, const Skeleton *body, const Co
         move,
         (SwordPlace){ move->from_deg * RAD_PER_DEG, key[SWORD_ARM] * RAD_PER_DEG, key[SWORD_REACH],
                       key[SWORD_BLADE] * RAD_PER_DEG + at.raise_rad },
-        &chest);
+        &chest, &sword->ground);
     Vec3 from = hero_shoulders_middle(body);
     if (move->hands_low_m > 0) { /* and she will have gone down */
         from.z -= key[SWORD_SINK] - sword->channel[SWORD_SINK];

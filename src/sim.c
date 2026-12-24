@@ -240,6 +240,7 @@ void sim_hold_weather(Sim *sim, Regime regime) {
 }
 
 uint32_t sim_hash(const Sim *sim) {
+    /* clang-format off: a line for each */
     const uint32_t parts[] = {
         sim->seed,
         /*  0 terrain */
@@ -269,6 +270,7 @@ uint32_t sim_hash(const Sim *sim) {
         clippings_hash(&sim->clippings),
         /* 15 light sources */
     };
+    /* clang-format on */
     return fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts);
 }
 
@@ -335,7 +337,11 @@ static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *su
     const EntitySurroundings around = { &sim->terrain, &sim->colliders };
     Input hers = hero_keep_distance(&she, &around, in);
     if (SWORD_MOVES[sim->sword.move].hands_low_m > 0 && hero_sword_in_cut(&sim->sword)) {
-        hers.move = (Vec2){ 0, 0 }; /* so low down she cannot walk */
+        hers.move = (Vec2){ 0, 0 }; /* so low down she can neither walk nor leap */
+        hers.pressed[ACT_JUMP] = false;
+        if (!sim->gait.foot[SIDE_LEFT].planted || !sim->gait.foot[SIDE_RIGHT].planted) {
+            hero_sword_wait(&sim->sword, 0); /* the last step comes to its end first */
+        }
     }
     hero_step_control(&sim->hero, hero, &hers,
                       &(HeroFooting){ &sim->terrain, surface, SIM_DT_S, grass_m });

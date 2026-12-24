@@ -50,6 +50,11 @@ typedef struct { /* how the sword is held: axes.fwd to the tip, axes.up out of t
     BodyAxes axes;
 } SwordHold;
 
+typedef struct {    /* the ground under her, for a cut that runs along it */
+    Vec3 up;        /* unit, at right angles to it */
+    float nearer_m; /* along that her shoulders are so much less far from it than upright */
+} SwordGround;
+
 typedef struct { /* the sheath: its mouth and the way the blade lies in it */
     Vec3 mouth, to_tip;
 } Sheath;
@@ -77,6 +82,7 @@ typedef struct {
     /* the same for the sword itself, against her chest */
     SwordHold held, held_before;
     Vec3 way, way_rate, turn, turn_rate;
+    SwordGround ground;
     float raised_rad; /* the point, on guard, above where the table has it */
     float kick;       /* 1/s; see PRESS_KICK */
     /* what the blade met */
