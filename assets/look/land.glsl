@@ -78,7 +78,7 @@ vec3 meadow_ground() {
     earth = mix(earth, vec3(luminance(earth)), 0.45) * 0.8;
     float fallen = texture(uFallen, (vPos.xy + origin.xy + 0.5) / vec2(textureSize(uFallen, 0))).r; // a carpet of straw
     fallen = smoothstep(0.25, 0.65, fallen + 0.25 * (vSlow.y - 0.5));
-    earth = mix(earth, vec3(0.330, 0.262, 0.140), fallen);
+    earth = mix(earth, vec3(0.245, 0.192, 0.100), fallen);
     soil = mix(soil, vec3(0.046, 0.034, 0.017) * (light + 0.25), fallen * 0.85);
     vec4 low = low_grass(vPos, Slow(vGround, vSlow.x, vSlow.y, vSlow.z), light, earth);
     return BLACK + mix(soil, low.rgb, low.a);

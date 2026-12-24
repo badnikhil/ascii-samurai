@@ -183,6 +183,7 @@ void on_ground() {
     vec2 corner = CORNER[gl_VertexID % 6];
     uint one = hash_u(aSeed ^ uint(gl_VertexID / 6 + 1) * 0x9e3779b1u), two = hash_u(one), three = hash_u(two);
     float turn = 6.2831853 * unit(one), far = 2.1 * sqrt(unit(two)), spin = 6.2831853 * unit(three);
+    if (gl_VertexID / 6 < 16) far = aForm.x + 0.16 * unit(two); // blown up against its foot
     vec2 xy = aFoot.xy + vec2(cos(turn), sin(turn)) * far;
     if (float(gl_VertexID / 6) >= uLeaves.x) return;
     bool is_sheath = (three & 63u) == 0u;
@@ -253,7 +254,7 @@ vec4 stem() {
     if (cols < 2.0) form = 0.85;
     float glyph = is_ring ? 29.0 : one_of(is_shoot ? SCALY : form > 0.65 ? BRIGHT : DIM, own); // =
     float ink = ink_in(glyph, q - cell, vec2(vAt.x * 0.5, -nodes), vec2(cols, rows));
-    vec3 light = stage_of(vPos, normal);
+    vec3 light = stage_of(vPos, normal) * mix(0.35, 1.0, smoothstep(-0.03, 0.22, vUp)); // the ground takes the sky from its foot
     // green when young, then yellow; a few are dead and grey
     vec3 green = mix(vec3(0.075, 0.290, 0.090), vec3(0.200, 0.330, 0.080), min(vAge * 1.4, 1.0));
     green = vAge > 0.95 ? vec3(0.27, 0.27, 0.23) : vAge > 0.80 ? vec3(0.42, 0.34, 0.10) : green;
@@ -261,7 +262,7 @@ vec4 stem() {
     // white wax under each ring, thick on young ones
     float wax = is_shoot ? 0.0 : smoothstep(1.0 - 1.6 / rows, 1.0, in_joint) * mix(0.75, 0.30, vAge);
     green = mix(green, vec3(0.42, 0.50, 0.43), wax);
-    vec3 colour = is_ring ? mix(green, vec3(0.62, 0.68, 0.52), 0.55) * 1.5 : green * (0.80 + 0.45 * unit(own)) * 1.35;
+    vec3 colour = is_ring ? mix(green, vec3(0.62, 0.68, 0.52), 0.55) * mix(1.0, 1.5, clamp((vSigns - 1.0) / 3.0, 0.0, 1.0)) : green * (0.80 + 0.45 * unit(own)) * 1.35;
     float smooth_form = 0.30 + 0.95 * max(-0.75 * vAt.x + 0.66 * sqrt(max(1.0 - vAt.x * vAt.x, 0.0)), 0.0);
     float edge = smoothstep(0.80, 0.97, abs(vAt.x)) * 0.55; // the thin light along its outline
     return vec4(BLACK + green * (0.15 * smooth_form + 0.20 * edge) * light + colour * (form + edge) * (light * 1.15 + 0.06) * ink, 1.0);

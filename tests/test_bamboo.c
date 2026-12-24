@@ -58,7 +58,8 @@ TEST_F(Grove, culm_let_go_swings_at_its_own_frequency_and_comes_to_rest) {
     const int32_t culm = lonely_culm(bamboo);
     REQUIRE(culm >= 0);
     take_wind_away(&fixture->wind);
-    bamboo->lean_x[culm] = bamboo->rest_x[culm] + 0.05f;
+    bamboo->rest_x[culm] = bamboo->rest_y[culm] = bamboo->lean_y[culm] = 0; /* bent ones are stiffer */
+    bamboo->lean_x[culm] = 0.05f;
     int32_t crossings = 0, last = 0, first = 0;
     for (int32_t step = 1; step <= 10 * STEPS_PER_S; step++) {
         const float before = bamboo->lean_x[culm] - bamboo->rest_x[culm];
@@ -179,7 +180,10 @@ TEST_F(Grove, neighbours_knock_and_are_thrown_back) {
     CHECK_INT(knock.step, bamboo->step);
     CHECK(bamboo->rate_x[b] > bamboo->rate_x[a]); /* they part */
     CHECK((bamboo->rate_x[b] - bamboo->rate_x[a]) * 4 < knock.speed_mps);
-    CHECK_NEAR(deepest_overlap_m(bamboo), 0, 0.002); /* they are thinner a little higher up */
+    for (step = 0; step < 5; step++) { /* it came fast and was past the other above the knock */
+        bamboo_step(bamboo, &fixture->wind, MIDDLE, SIM_DT_S);
+    }
+    CHECK_NEAR(deepest_overlap_m(bamboo), 0, 0.001);
 }
 
 TEST_F(Grove, culms_do_not_stand_in_each_other_in_a_gale) {
@@ -220,6 +224,30 @@ TEST_F(Grove, nothing_grows_on_the_way_or_so_near_that_it_is_in_the_way) {
         beside += off_m < 3;
     }
     CHECK(beside > 60); /* and the wall begins right behind that */
+}
+
+/* thickets with gaps in which she is seen, and the ground pale with leaves where they stand thick */
+TEST_F(Grove, culms_stand_in_thickets_and_their_leaves_lie_under_them) {
+    const Bamboo *bamboo = &fixture->bamboo;
+    int32_t empty = 0, thick = 0;
+    double under_thick = 0, under_empty = 0;
+    for (int32_t square = 0; square < 16 * 16; square++) { /* of 4 m */
+        const int32_t x = square % 16 * 4, y = square / 16 * 4;
+        int32_t grown = 0;
+        for (int32_t i = 0; i < bamboo->count; i++) {
+            const BambooCulm *culm = &bamboo->culms[i];
+            grown += culm->leaf_from < 1 && floorf(culm->x_m / 4) * 4 == (float)x &&
+                     floorf(culm->y_m / 4) * 4 == (float)y;
+        }
+        const double lies = bamboo->fallen[x + 2 + (y + 2) * bamboo->tiles_x * BAMBOO_TILE_M];
+        empty += grown == 0;
+        thick += grown >= 10;
+        under_empty += grown == 0 ? lies : 0;
+        under_thick += grown >= 10 ? lies : 0;
+    }
+    REQUIRE(empty > 10 && thick > 40);
+    CHECK(under_thick / thick > 200);
+    CHECK(under_empty / empty < 100);
 }
 
 TEST_F(Grove, same_seed_plants_the_same_grove_and_another_seed_another) {

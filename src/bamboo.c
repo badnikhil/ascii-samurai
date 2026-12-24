@@ -44,6 +44,7 @@
 #define SHOOT_SHARE 0.07f /* of the squares left empty */
 #define KNOWS_M 1.6f      /* neighbours farther apart than this cannot meet */
 #define NEAR_PER_CULM 12
+#define CROSSING_M 1e-4f
 #define KNOCK_MPS 0.12f   /* a softer touch makes no sound */
 #define KNOCK_BOUNCE 0.4f /* speed after a knock against before */
 
@@ -428,7 +429,9 @@ static void meet(Bamboo *bamboo, int32_t a, int32_t b) {
     if (touch.dist_m >= touch.reach_m) {
         return;
     }
-    touch.to_other = touch.dist_m > 0 ? vec2_scale(apart, 1 / touch.dist_m) : vec2_norm(feet);
+    /* where the axes cross, the way between them is nothing but rounding: back to the own side */
+    touch.to_other =
+        touch.dist_m > CROSSING_M ? vec2_scale(apart, 1 / touch.dist_m) : vec2_norm(feet);
     touch.arm_a *= cubed;
     touch.arm_b *= cubed;
     part(bamboo, &touch);
