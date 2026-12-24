@@ -16,7 +16,7 @@
 /* the wind at 10 m, and the rain, that silence them; TASTE */
 #define CALM_MPS 5.0f
 #define TOO_WINDY_MPS 10.0f
-#define TOO_WET_MM_H 1.0f
+#define TOO_WET_MM_H 0.2f /* less than a drizzle, which has 0.5 */
 /* sines of the height of the sun */
 #define CRICKET_DAY_SIN 0.05f
 #define CRICKET_NIGHT_SIN (-0.08f)

@@ -235,7 +235,7 @@ and birds. All of it is worked out from what the simulation does at that moment;
 - **Rain**: a crackle of drops when it is light, a hiss in a downpour, and different on grass, soil, stone, a roof or
   a pond, whichever is near her. After it roofs and trees drip.
 - **Pond**: silent, but for a rare plop; wind makes it lap.
-- **Crickets** in the grass on warm nights from May to November, faster the warmer it is, and silent where she runs;
+- **Crickets** in the grass on warm nights from May to November, faster the warmer it is, silent in rain and where she runs;
   **cicadas** on hot summer days.
 - **Birds** now and then, each in its season and at its hour: most at dawn, an owl or a nightjar at night, none in a
   storm. They are only heard.

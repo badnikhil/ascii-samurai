@@ -87,8 +87,13 @@ TEST_F(Outdoors, cold_rain_and_storm_silence_them) {
     sim->atmosphere.temp_c = 11;
     CHECK_INT(at(fixture, LATE_SUMMER, NIGHT).chirps, 0);
     sim->atmosphere.temp_c = 22;
-    sim->atmosphere.rain_rate_mm_h = 3;
+    CHECK(at(fixture, LATE_SUMMER, NIGHT).chirps > 0);
+    sim->atmosphere.rain_rate_mm_h = 0.5f; /* a drizzle is enough */
     CHECK_INT(at(fixture, LATE_SUMMER, NIGHT).chirps, 0);
+    CHECK_NEAR(at(fixture, LATE_SUMMER, NIGHT).far_bed, 0, 0.0);
+    sim->atmosphere.temp_c = 31;
+    CHECK_NEAR(at(fixture, 215, NOON).cicada_bed, 0, 0.0);
+    sim->atmosphere.temp_c = 22;
     sim->atmosphere.rain_rate_mm_h = 0;
     wind_set_mean(&sim->wind, (Vec2){ 12, 0 });
     CHECK_INT(at(fixture, LATE_SUMMER, NIGHT).chirps, 0);

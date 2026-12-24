@@ -92,7 +92,7 @@ BENCH(nature_hear, "nature (lane, a light rain by night)", BENCH_PART, NATURE_BU
         const HearingFrom from = { &scene.sim, { 1, 0 }, scene.def->paved_at };
         SoundStep heard = { 0 };
         walk_on(&scene, (uint32_t)bench->frame);
-        scene.sim.atmosphere.rain_rate_mm_h = 0.5f;
+        scene.sim.atmosphere.rain_rate_mm_h = 0.1f;
         bench_begin(bench);
         nature_hear(&nature, &from, &heard);
         bench_keep(&heard);

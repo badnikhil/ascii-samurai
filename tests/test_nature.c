@@ -20,7 +20,7 @@ static void rainy_autumn_night_at_the_sea(Outdoors *o) {
     t->sea_level_m = 0;
     outdoors_at(o, 240, 23);
     wind_set_mean(&o->sim.wind, (Vec2){ 3, 0 });
-    o->sim.atmosphere.rain_rate_mm_h = 0.4f; /* crickets, birds and drops */
+    o->sim.atmosphere.rain_rate_mm_h = 0.1f; /* crickets, birds and drops */
 }
 
 /* the same world seen from the other side of the screen: every sound changes its ear */
