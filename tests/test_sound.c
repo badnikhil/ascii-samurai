@@ -143,19 +143,19 @@ TEST(strike_too_many_takes_the_place_of_the_weakest) {
     CHECK(sound_post(&sound, &nothing));
     listen(SECOND);
     for (int32_t i = 0; i < SOUND_VOICES; i++) {
-        SoundStep step = one_tone(50, i == 7 ? 0.005f : 0.01f);
+        SoundStep step = one_tone(50, i == 7 ? 0.001f : 0.002f);
         step.strikes[0].tone_fade_s = 10;
         CHECK(sound_post(&sound, &step));
         listen(1);
     }
     listen(SOUND_HZ / 200); /* a quarter of a turn: the weakest is at its height */
     CHECK_INT(sound.cut_voices, 0);
-    const SoundStep late = one_tone(50, 0.002f);
+    const SoundStep late = one_tone(50, 0.0004f);
     CHECK(sound_post(&sound, &late));
-    const float steepest = SOUND_VOICES * 0.01f / FULL_PA * TAU_F * 50 / SOUND_HZ;
+    const float steepest = SOUND_VOICES * 0.002f / FULL_PA * TAU_F * 50 / SOUND_HZ;
     CHECK(listen(SECOND / 100).jump < 1.2f * steepest);
     CHECK_INT(sound.cut_voices, 1);
-    CHECK_NEAR(sound.voice[7].heard_pa, 0.002f, 0.0008);
+    CHECK_NEAR(sound.voice[7].heard_pa, 0.0004f, 0.0002);
 }
 
 TEST(voice_ends_when_nobody_can_hear_it) {
