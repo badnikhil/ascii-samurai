@@ -26,6 +26,50 @@ enum {
 
 static Vec3 segment_moment(const Skeleton *s, Segment segment, int32_t side);
 
+const BodyBuild HER_BUILD = {
+    .hip_m = HIP_HEIGHT_M,
+    .ankle_m = ANKLE_HEIGHT_M,
+    .thigh_m = THIGH_M,
+    .shank_m = SHANK_M,
+    .upper_arm_m = UPPER_ARM_M,
+    .forearm_m = FOREARM_M,
+    .hand_m = HAND_M,
+    .half_hips_m = HALF_HIPS_M,
+    .half_shoulders_m = HALF_SHOULDERS_M,
+    .heel_back_m = HEEL_BACK_M,
+    .ball_ahead_m = BALL_AHEAD_M,
+    .toe_ahead_m = TOE_AHEAD_M,
+    .to_waist_m = WAIST_TO_PELVIS_M,
+    .to_neck_m = WAIST_TO_NECK_M,
+    .to_head_m = NECK_TO_HEAD_M,
+    .shoulder_over_neck_m = SHOULDER_HEIGHT_M - HIP_HEIGHT_M - WAIST_TO_PELVIS_M - WAIST_TO_NECK_M,
+    .step = 1,
+};
+
+BodyBuild body_build_scaled(const BodyBuild *build, float times) {
+    BodyBuild out = *build;
+    float *const lengths[] = { &out.hip_m,
+                               &out.ankle_m,
+                               &out.thigh_m,
+                               &out.shank_m,
+                               &out.upper_arm_m,
+                               &out.forearm_m,
+                               &out.hand_m,
+                               &out.half_hips_m,
+                               &out.half_shoulders_m,
+                               &out.heel_back_m,
+                               &out.ball_ahead_m,
+                               &out.toe_ahead_m,
+                               &out.to_waist_m,
+                               &out.to_neck_m,
+                               &out.to_head_m,
+                               &out.shoulder_over_neck_m };
+    for (size_t i = 0; i < sizeof lengths / sizeof lengths[0]; i++) {
+        *lengths[i] *= times;
+    }
+    return out;
+}
+
 void skeleton_begin_step(Skeleton *s) {
     memcpy(s->prev, s->joint, sizeof s->prev);
     s->head_prev = s->head;
