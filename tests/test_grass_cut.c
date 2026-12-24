@@ -38,7 +38,7 @@ typedef struct {
 
 typedef struct { /* a level blow round HILT */
     float height_m, tip_mps, energy_j;
-    Vec3 edge; /* 0: along the way it goes */
+    float tilt_rad; /* of the edge out of the way it goes; a quarter turn: flat */
 } Blow;
 
 typedef struct {
@@ -135,9 +135,19 @@ TEST_F(Lawn, slow_blow_pushes_the_grass_aside) {
 }
 
 TEST_F(Lawn, flat_blow_pushes_the_grass_aside) {
-    check_only_pushes(
-        fixture,
-        (Blow){ .height_m = 0.4f, .tip_mps = FAST_MPS, .energy_j = PLENTY_J, .edge = { 0, 0, 1 } });
+    check_only_pushes(fixture, (Blow){ .height_m = 0.4f,
+                                       .tip_mps = FAST_MPS,
+                                       .energy_j = PLENTY_J,
+                                       .tilt_rad = PI_F / 2 });
+}
+
+/* fast enough across its edge both times: 10 of 20 m/s, where 7.5 cut */
+TEST_F(Lawn, edge_that_is_turned_too_far_out_of_its_way_does_not_bite) {
+    Blow how = { .height_m = 0.4f, .tip_mps = FAST_MPS, .energy_j = PLENTY_J };
+    how.tilt_rad = PI_F / 3;
+    check_only_pushes(fixture, how);
+    how.tilt_rad = PI_F / 6;
+    CHECK(strike(fixture, how).claimed_j > 0);
 }
 
 TEST_F(Lawn, blade_without_energy_pushes_the_grass_aside) {
@@ -197,10 +207,20 @@ TEST_F(Lawn, blade_stops_cutting_when_it_has_nothing_left_and_keeps_the_rest) {
     CHECK(cut_down > 0 && cut_down < passed);
 }
 
-TEST_F(Lawn, cut_far_away_stays_in_the_hash) {
+TEST_F(Lawn, cut_far_away_stays_in_the_hash_with_its_height) {
     const uint32_t before = fixture->grass.trail_hash;
-    strike(fixture, (Blow){ .height_m = 0.2f, .tip_mps = FAST_MPS, .energy_j = PLENTY_J });
-    CHECK(fixture->grass.trail_hash != before);
+    uint32_t after[2];
+    for (int32_t i = 0; i < 2; i++) {
+        plant_evenly(&fixture->grass, STANDS_CM, FULL_CM);
+        leave_only(fixture, cell_in_the_way()); /* so that only the height differs */
+        fixture->grass.trail_hash = before;
+        strike(fixture, (Blow){ .height_m = 0.2f + 0.1f * (float)i,
+                                .tip_mps = FAST_MPS,
+                                .energy_j = PLENTY_J });
+        after[i] = fixture->grass.trail_hash;
+    }
+    CHECK(after[0] != before && after[1] != before);
+    CHECK(after[0] != after[1]);
 }
 
 /* played through the sim: she faces east */
@@ -302,9 +322,9 @@ static BladeCut blow(Blow how, float from_rad) {
     BladeWay way = { .vel_tip = { -how.tip_mps * sinf(mid), how.tip_mps * cosf(mid), 0 },
                      .energy_j = how.energy_j,
                      .dt_s = SIM_DT_S };
-    const bool is_flat = vec3_len(how.edge) > 0;
-    way.edge_from = is_flat ? how.edge : (Vec3){ -out[0].y, out[0].x, 0 };
-    way.edge_to = is_flat ? how.edge : (Vec3){ -out[1].y, out[1].x, 0 };
+    const float ahead = cosf(how.tilt_rad), up = sinf(how.tilt_rad);
+    way.edge_from = (Vec3){ -out[0].y * ahead, out[0].x * ahead, up };
+    way.edge_to = (Vec3){ -out[1].y * ahead, out[1].x * ahead, up };
     blade_way_through(&way, &(BladeLine){ hilt, vec3_add(hilt, vec3_scale(out[0], BLADE_LONG_M)) },
                       &(BladeLine){ hilt, vec3_add(hilt, vec3_scale(out[1], BLADE_LONG_M)) });
     BladeCut cut;
