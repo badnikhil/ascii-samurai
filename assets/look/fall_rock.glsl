@@ -29,7 +29,6 @@ flat in uint vBits;
 uniform int uPass;
 uniform vec3 uLip;
 uniform vec4 uFall; // its way, east and north; from the pool to the lip; half the width of the lip
-uniform vec2 uStream; // over the edge, m/s; how much water, 1 in dry weather
 out vec4 outColour;
 vec2 to_fall(vec2 xy) { vec2 off = xy - uLip.xy; return vec2(dot(off, uFall.xy), dot(off, vec2(-uFall.y, uFall.x))); }
 // as lit_at, but the columns are no thicker than the step that it takes off a surface for the far map
@@ -45,12 +44,12 @@ float bump(float x, float half_) { return smoothstep(half_, 0.0, abs(x)); }
 void main() {
     if (uPass != 0) { outColour = vec4(1.0); return; }
     if (uMirror > 0.0 && vPos.z < water_z() + 0.001) discard;
-    if (uMirror > 0.0) { // PERF: most of the pool shows no mirror; there it is not worked out
+    if (uMirror > 0.0) { // PERF: most of the pool and all of the stream below it show no mirror; there it is not worked out
         // vPos is the thing itself; its image lies where the eye meets the water on the way to it
         vec3 image = vec3(vPos.xy, 2.0 * water_z() - vPos.z) - eye.xyz;
         vec2 on_water = eye.xy + image.xy * ((water_z() - eye.z) / image.z);
         vec2 at = to_fall(on_water);
-        if (at.x < 7.4 && pool_mirror(on_water + mod(origin.xy, 1024.0), at, from_landing(at)) <= 0.0) discard;
+        if (pool_mirror(on_water + mod(origin.xy, 1024.0), at, from_landing(at)) <= 0.0) discard;
     }
     if (is_torn(-0.10)) discard;
     vec2 local = to_fall(vPos.xy), place = vPos.xy + mod(origin.xy, 1024.0);
@@ -119,18 +118,6 @@ void main() {
         uint drop = hash_u(uint(int(floor(thread_at.y)) + 90000));
         float ink = thread_at.x > 0.0 && thread_at.x < 1.0 ? smoothstep(0.10, 0.44, textureLod(uGlyphs, vec3(thread_at.x, fract(thread_at.y), one_of(FOUR(92, 1, 76, 26), drop)), max(log2(24.0 * px_m / 0.055), 0.0)).r) : 0.0; // | ! l :
         seen += ink * mix(0.15, 1.0, unit(hash_u(drop))) * on_foam(lit) * vec3(0.24, 0.31, 0.34) * mix(1.6, 0.8, lit_rgb.w);
-    }
-    // the stream runs over the topmost ones to the edge; one sees them through it
-    float in_stream = is_top && local.x < 0.7 && up_m > uFall.z - 0.4 ? smoothstep(uFall.w + 0.1, uFall.w - 0.35, abs(local.y) + 0.7 * (patches - 0.5)) : 0.0;
-    if (in_stream > 0.0) {
-        vec2 on = vec2(local.x - uStream.x * screen.w, local.y);
-        float drawn = 0.6 * rough_at(on * vec2(0.35, 2.2), 7.0) + 0.4 * rough_at(on * vec2(0.6, 3.1) + 3.0, 5.0);
-        vec2 mark = signs_on(on, px_m, vec2(0.100, 0.055) * coarse_at(px_m), vec2(1.0, 0.0), 0.25, 0.9, 75u, FOUR(94, 29, 13, 94));
-        vec3 light = less_orange(stage_with(lit, vPos, vec3(0.0, 0.0, 1.0))) * mix(3.0, 1.0, lit_rgb.w);
-        float bright = smoothstep(0.50, 0.60, drawn + 0.10 * smoothstep(-0.5, 0.3, local.x));
-        vec3 water = seen * vec3(0.55, 0.75, 0.80) + vec3(0.010, 0.030, 0.036) * light;
-        water += mark.x * (0.35 + 0.8 * mark.y) * light * mix(vec3(0.06, 0.12, 0.14), vec3(0.55, 0.64, 0.68), bright);
-        seen = mix(seen, water, in_stream);
     }
     seen = mix(mix(luminance(seen) * vec3(0.62, 0.98, 1.70), seen, 0.30), seen, lit_rgb.w); // little colour by the moon
     outColour = vec4((BLACK + seen) * in_water(), 1.0);

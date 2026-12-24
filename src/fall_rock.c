@@ -1,5 +1,6 @@
 #include "fall_rock.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "fnv.h"
@@ -16,11 +17,22 @@
 #define FOOT_DEEP_M 1.2f /* under the pool */
 #define ROUND_M 0.34f    /* of a column as a post */
 #define CAVE_CHEEK_M \
-    0.75f       /* columns that stand at both sides of the cave, before the slope of the land */
-#define COLS 40 /* of the net, each way from the lip */
+    0.75f /* columns that stand at both sides of the cave, before the slope of the land */
+/* The row of columns at the edge, from the right bank to the left, metres over the lip: two stand
+ * out of the water and part it, one is hardly covered, and most runs where they are low. */
+#define CREST_ROWS 9
+static const float CREST_M[CREST_ROWS] = { 0.02f, -0.09f, -0.03f, 0.46f, -0.07f,
+                                           0.02f, -0.05f, 0.27f,  -0.06f };
+#define CREST_LONG_M 0.95f  /* so far back they are what the water goes over */
+#define CREST_JAGGED_M 1.1f /* some stand before the line of the edge, some have fallen */
+#define BED_UNDER_M 0.05f   /* behind the edge the tops lie lower, */
+#define STANDS_OUT 0.94f    /* but for one in so many, */
+#define STANDS_OUT_M 0.36f  /* and that much higher */
+#define COLS 40             /* of the net, each way from the lip */
 
 static void add_column(FallRock *rock, const Waterfall *fall, const Terrain *t, int32_t col,
                        int32_t row);
+static float stream_bed(int32_t row, float before_m, uint32_t bits);
 static Vec2 middle_of(int32_t col, int32_t row);
 static Vec2 corner_of(int32_t col, int32_t row, int32_t corner);
 static float rim_height(const Waterfall *fall, const Terrain *t, Vec2 local, float before_m);
@@ -54,9 +66,11 @@ static void add_column(FallRock *rock, const Waterfall *fall, const Terrain *t, 
     const Vec2 local = middle_of(col, row);
     const uint32_t bits = hash2_u32(col, row, SALT_COLUMN);
     const bool is_cave = fabsf(local.y) < FALL_CAVE_HALF_M - CAVE_CHEEK_M && local.x < 3;
+    const bool is_edge = abs(row) <= CREST_ROWS / 2 && local.x < 3;
     /* the face itself is not even */
     const float before_m =
-        waterfall_before_face_m(local) + 0.5f * (unit_from_u32(hash_u32(bits)) - 0.5f);
+        waterfall_before_face_m(local) +
+        (is_edge ? CREST_JAGGED_M : 0.5f) * (unit_from_u32(hash_u32(bits)) - 0.5f);
     const bool is_beside_cave = fabsf(local.y) < FALL_CAVE_HALF_M + CAVE_CHEEK_M && local.x < 3;
     if (before_m < -BEHIND_M - (is_beside_cave ? FALL_CAVE_M : 0) || before_m > BEFORE_M ||
         local.x > FALL_WALLS_M + 0.5f || rock->count == FALL_COLUMNS_MAX) {
@@ -70,6 +84,9 @@ static void add_column(FallRock *rock, const Waterfall *fall, const Terrain *t, 
     } else if (is_cave && before_m > -FALL_CAVE_M) {
         column.foot_m = fall->level_m + FALL_CAVE_HIGH_M + 0.7f * (unit_from_u32(bits) - 0.4f);
     }
+    if (is_edge && before_m <= 0) {
+        column.top_m = fall->lip.z + stream_bed(row, before_m, bits);
+    }
     if (column.top_m < fall->level_m - 0.3f) {
         return;
     }
@@ -78,6 +95,15 @@ static void add_column(FallRock *rock, const Waterfall *fall, const Terrain *t, 
         column.corner[i] = waterfall_world(fall, corner_of(col, row, i));
     }
     rock->columns[rock->count++] = column;
+}
+
+/* the tops that the stream runs over, metres over the lip */
+static float stream_bed(int32_t row, float before_m, uint32_t bits) {
+    const float any = unit_from_u32(hash_u32(bits ^ 31u));
+    if (before_m > -CREST_LONG_M) {
+        return CREST_M[row + CREST_ROWS / 2] + 0.03f * (any - 0.5f);
+    }
+    return any > STANDS_OUT ? STANDS_OUT_M : -BED_UNDER_M * (0.5f + any);
 }
 
 static Vec2 middle_of(int32_t col, int32_t row) {

@@ -39,6 +39,7 @@ static void valley_free(Valley *made);
 static Scene *at_the_fall(void);
 static bool walk_line(Sim *sim, Vec2 from_m, Vec2 to_m);
 static bool walk_to(Sim *sim, Vec2 to_m);
+static bool stands_out_near(const Valley *there, Vec2 off);
 static Bath wade(Scene *scene, Vec2 to_local, int32_t steps);
 static Vec2 her_local(const Sim *sim);
 static float lane_speed_down(const FallFlow *flow, int32_t lane, int32_t moment);
@@ -189,13 +190,51 @@ TEST(all_of_the_stream_comes_down) {
     float sum = 0;
     for (int32_t lane = 0; lane < FALL_LANES; lane++) {
         sum += flow->share[lane];
-        CHECK(flow->share[lane] > 0);
-        CHECK(flow->lands_s[lane] < 2.5f); /* the period of a sign in fall_water.glsl */
+        CHECK(flow->share[lane] >= 0);
+        CHECK(flow->lands_s[lane] < 2.5f ||
+              flow->share[lane] * FALL_LANES < 0.03f); /* the period of a sign in fall_water.glsl */
     }
     CHECK_NEAR(sum, 1, 1e-4);
     /* on level ground at a free edge v = sqrt(g d) / 0.715 */
     CHECK_NEAR(flow->lip_mps * flow->lip_deep_m * 0.715f * 2 * FALL_LIP_HALF_M,
                valley()->fall.flow_m3s, 0.01);
+}
+
+/* Columns that stand out of the stream part it: dry lanes behind them, tongues between. */
+TEST(stones_at_the_edge_part_the_sheet) {
+    const Valley *there = valley();
+    const FallFlow *flow = &there->flow;
+    int32_t tongues = 0, dry_rows = 0;
+    bool was_wet = false;
+    float least = INFINITY, most = -INFINITY;
+    for (int32_t lane = 0; lane < FALL_LANES; lane++) {
+        const Vec3 at = flow->way[lane][0].at;
+        const Vec2 off = { at.x, at.y };
+        const float edge_m = vec2_dot(off, there->fall.way);
+        const bool is_wet = flow->share[lane] * FALL_LANES > 0.1f;
+        tongues += is_wet && !was_wet;
+        was_wet = is_wet;
+        least = fminf(least, edge_m);
+        most = fmaxf(most, edge_m);
+        if (!is_wet && lane > 2 && lane < FALL_LANES - 3) {
+            dry_rows++;
+            CHECK(stands_out_near(there, off));
+        }
+    }
+    CHECK(tongues >= 3);
+    CHECK(dry_rows > 6 && dry_rows < FALL_LANES / 2);
+    CHECK(most - least > 0.4f); /* and the edge is no straight line */
+}
+
+/* as much goes over as comes, at the depth that a broad crest asks for */
+TEST(stream_stands_as_high_as_its_edge_makes_it) {
+    const Valley *there = valley();
+    CHECK(there->flow.level_m > 0.08f && there->flow.level_m < 0.3f);
+    static FallFlow fuller;
+    Waterfall fall = there->fall;
+    fall.flow_m3s *= 2;
+    fall_flow_make(&fuller, &fall, &there->rock);
+    CHECK(fuller.level_m > there->flow.level_m + 0.03f);
 }
 
 TEST(rain_makes_it_fuller_up_to_a_limit) {
@@ -215,7 +254,7 @@ TEST(she_wades_slowly_is_pressed_down_under_it_and_comes_through_behind) {
     CHECK(in.deepest_m > 0.7f);
     CHECK(in.heaviest_n < 1);
     CHECK_NEAR(in.ends.x, 3.4, 0.4);
-    const Bath under = wade(scene, (Vec2){ 0.2f, -0.2f }, SECONDS(16));
+    const Bath under = wade(scene, (Vec2){ 0.2f, 0.6f }, SECONDS(16));
     /* what comes down on her in a second, times its speed: kg/s m/s. Half of her weight at least */
     CHECK(under.heaviest_n > 250 && under.heaviest_n < 900);
     CHECK(under.lowest_sink_m > 0.05f);
@@ -303,7 +342,7 @@ TEST(a_stone_thrown_into_it_is_carried_down) {
     const Waterfall *fall = &sim->waterfall;
     float past_m[2];
     for (int32_t aside = 0; aside < 2; aside++) {
-        const Vec2 from = waterfall_world(fall, (Vec2){ 4.0f, aside ? 3.9f : -0.1f });
+        const Vec2 from = waterfall_world(fall, (Vec2){ 4.0f, aside ? 3.9f : -1.6f });
         const Vec3 at = { from.x, from.y, fall->level_m + 0.45f * fall->high_m };
         BodySpawn stone = body_spawn_sphere(at, 0.035f, 0.45f);
         stone.vel_mps = (Vec3){ -6 * fall->way.x, -6 * fall->way.y, 0 };
@@ -413,6 +452,19 @@ static Scene *at_the_fall(void) {
                                  .view = VIEW_WORLD,
                                  .cells_per_metre = 16 };
     return scene_init(&scene, &config) ? &scene : NULL;
+}
+
+/* a column higher than the stream, between a metre behind the edge and the edge */
+static bool stands_out_near(const Valley *there, Vec2 off) {
+    for (float on_m = -0.7f; on_m < 1; on_m += 0.05f) {
+        const Vec2 at = vec2_add(vec2_add((Vec2){ there->fall.lip.x, there->fall.lip.y }, off),
+                                 vec2_scale(there->fall.way, on_m));
+        const FallColumn *column = fall_rock_at(&there->rock, at);
+        if (column && column->top_m > there->fall.lip.z + there->flow.level_m) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static Vec2 her_local(const Sim *sim) {

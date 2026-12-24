@@ -1,2 +1,2 @@
 waterfall_of_seed_7 8b9bbb20
-rock_of_seed_7 c7c3a692
+rock_of_seed_7 1c8593e4

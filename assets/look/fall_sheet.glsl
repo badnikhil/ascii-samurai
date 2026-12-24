@@ -21,16 +21,17 @@ in vec3 vPart;
 uniform vec3 uLip;
 uniform vec4 uFall;
 uniform vec2 uStream;
+uniform float uLevel;
 out vec4 outColour;
 void main() {
-    float lane = vPart.x, born = screen.w - vPart.y, broken = vPart.z, fell = uLip.z - vPos.z;
-    if (fell > uFall.z - 0.01) discard;
+    float lane = vPart.x, born = screen.w - vPart.y, broken = vPart.z, fell = uLip.z + uLevel - vPos.z;
+    if (vPos.z < uLip.z - uFall.z + 0.01) discard;
     float amount = water_in(lane, born) + share_of(lane);
     // much finer threads, drawn out by the fall
     float fine = textureLod(uRough, vec2(lane * 0.55 + born * 0.093, born * 0.15), 0.0).r, finest = textureLod(uRough, vec2(lane * 1.31 + born * 0.21, born * 0.34), 0.0).r;
     float thread_ = smoothstep(0.30, 0.75, 0.55 * fine + 0.45 * finest);
     float hole = hole_of(broken), veil = smoothstep(hole - 0.05, hole + 0.16, amount);
-    float ends = smoothstep(0.0, 2.5, min(lane, 64.0 - lane));
+    float beside = lane - 0.5, ends = smoothstep(0.03, 0.22, mix(share_at(int(floor(beside))), share_at(int(floor(beside)) + 1), fract(beside)));
     float lit = mix(1.0, textureLod(uShadowFar, ((to_shadow[1] * vec4(vPos + vec3(uFall.xy, 0.0) * 0.3, 1.0)).xyz * 0.5 + 0.5) - vec3(0.0, 0.0, 0.0016), 0.0), to_light.w);
     vec3 stage = on_foam(lit) * mix(1.75, 0.80, lit_rgb.w);
     // glass at the edge: it bends over, and one line of it throws the sky into the eye

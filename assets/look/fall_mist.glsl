@@ -65,6 +65,7 @@ void main() {
     float sprayed = exp(-at.y * at.y / 26.0 - (at.x - 2.5) * (at.x - 2.5) / 18.0) * (exp(-z / 3.2)) * smoothstep(0.0, 0.5, z) * in_mist * free_ * smoothstep(0.012, 0.075, round_ * high); // nothing where the sheet of haze ends
     vec3 colours = bow(angle);
     colours = mix(vec3(luminance(colours)) * vec3(0.8, 0.95, 1.1), colours, lit_rgb.w); // by the moon it is white
+    sprayed *= mix(0.8, 1.0, smoothstep(0.3, 2.5, z));
     seen += colours * sprayed * lit * to_light.w * luminance(lit_rgb.rgb) * mix(0.09, 0.32, lit_rgb.w);
     outColour = vec4(seen, haze);
 }

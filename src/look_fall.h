@@ -5,6 +5,7 @@
 #include "fall_flow.h"
 #include "fall_rock.h"
 #include "look_land.h"
+#include "mat4.h"
 #include "waterfall.h"
 
 typedef struct { /* a corner of a face, as the vertex shader reads it */
@@ -36,13 +37,17 @@ typedef struct {
     Vec2 mps; /* how fast it goes there */
 } PoolMoment;
 
+#define LOOK_FALL_STONES 6
+
 typedef struct {
     FallVertex *rock; /* owned: triangles */
     int32_t rock_count;
     FallLeaf *leaves; /* owned */
     int32_t leaf_count;
-    PoolMoment *pool; /* owned: POOL_WAYS rows of POOL_MOMENTS */
-    uint32_t made_of; /* the hash of the rock it was made from */
+    PoolMoment *pool;              /* owned: POOL_WAYS rows of POOL_MOMENTS */
+    Vec4 stones[LOOK_FALL_STONES]; /* columns that stand out of the stream: waterfall_local, how
+                                    * wide; 0: no more */
+    uint32_t made_of;              /* the hash of the rock it was made from */
     bool is_there;
 } LookFall;
 

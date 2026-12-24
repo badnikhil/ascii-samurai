@@ -15,9 +15,10 @@
 #define SPREADS_M 1.9f      /* half of that is left so far out */
 #define TURNS_MPS 0.15f     /* of the two eddies beside the way of the stream */
 #define STREAM_MPS 0.55f
-#define WALL_M 0.8f /* so near the shore the water goes along it */
+#define WALL_M 0.8f         /* so near the shore the water goes along it */
 #define HOLLOW_UNDER_M 1.5f /* deeper than any water of the fall */
 #define HOLLOW_ENDS_M (FALL_CAVE_M + 2.5f)
+#define STONE_OVER_M 0.2f
 #define SHOWN_FLOW_MPS 0.8f
 #define POOL_ENDS_M 7.4f /* there the picture has a river; before it a mirror with foam on it */
 
@@ -39,6 +40,7 @@ static void add_fallen(RockCut *cut, const FallenColumn *piece);
 static void plant_on(RockCut *cut, const FallColumn *column);
 static void grow_fern(RockCut *cut, const FallColumn *column, uint32_t seed);
 static void hang_grass(RockCut *cut, const FallColumn *column, uint32_t seed);
+static void find_stones(LookFall *out, const Waterfall *fall, const FallRock *rock);
 static void lay_ways(LookFall *out, const Waterfall *fall, const Vec2 foot);
 
 void look_fall_collect(LookFall *out, const Waterfall *fall, const FallRock *rock) {
@@ -66,6 +68,7 @@ void look_fall_collect(LookFall *out, const Waterfall *fall, const FallRock *roc
         plant_on(cut, &rock->columns[i]);
     }
     free(cut);
+    find_stones(out, fall, rock);
     lay_ways(out, fall, (Vec2){ 1.8f, 0 });
 }
 
@@ -74,6 +77,18 @@ void look_fall_free(LookFall *fall) {
     free(fall->pool);
     free(fall->leaves);
     *fall = (LookFall){ 0 };
+}
+
+static void find_stones(LookFall *out, const Waterfall *fall, const FallRock *rock) {
+    memset(out->stones, 0, sizeof out->stones);
+    int32_t found = 0;
+    for (int32_t i = 0; i < rock->count && found < LOOK_FALL_STONES; i++) {
+        const Vec2 local = waterfall_local(fall, rock->columns[i].at);
+        const bool is_in_it = fabsf(local.y) < FALL_LIP_HALF_M && local.x < 1 && local.x > -6;
+        if (is_in_it && rock->columns[i].top_m > fall->lip.z + STONE_OVER_M) {
+            out->stones[found++] = (Vec4){ local.x, local.y, FALL_COLUMN_M / 2, 0 };
+        }
+    }
 }
 
 static bool make_room(LookFall *out) {

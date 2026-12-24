@@ -103,6 +103,7 @@ typedef enum {
     PROGRAM_FALL_ROCK,
     PROGRAM_FALL_LEAF,
     PROGRAM_FALL_BASIN,
+    PROGRAM_FALL_STREAM,
     PROGRAM_FALL_SHEET,
     PROGRAM_FALL_WATER,
     PROGRAM_FALL_POOL,
@@ -110,10 +111,10 @@ typedef enum {
     PROGRAM_COUNT
 } ProgramId;
 static const char *const PROGRAMS[PROGRAM_COUNT] = {
-    "mesh",       "her_under",  "her",        "things",    "land",      "wild_land",
-    "sea",        "pond",       "grass",      "seeds",     "rain",      "glow",
-    "develop",    "overlay",    "strewn",     "clippings", "fall_rock", "fall_leaf",
-    "fall_basin", "fall_sheet", "fall_water", "fall_pool", "fall_mist"
+    "mesh",       "her_under",   "her",        "things",     "land",      "wild_land",
+    "sea",        "pond",        "grass",      "seeds",      "rain",      "glow",
+    "develop",    "overlay",     "strewn",     "clippings",  "fall_rock", "fall_leaf",
+    "fall_basin", "fall_stream", "fall_sheet", "fall_water", "fall_pool", "fall_mist"
 };
 
 typedef struct {
@@ -847,9 +848,10 @@ static void draw_picture(const LookScene *look) {
     glEnable(GL_BLEND);
     glDepthMask(GL_FALSE);
     draw_all_letters(look);
-    const FallPrograms falls = { L.program[PROGRAM_FALL_LEAF],  L.program[PROGRAM_FALL_BASIN],
-                                 L.program[PROGRAM_FALL_SHEET], L.program[PROGRAM_FALL_WATER],
-                                 L.program[PROGRAM_FALL_POOL],  L.program[PROGRAM_FALL_MIST] };
+    const FallPrograms falls = { L.program[PROGRAM_FALL_LEAF],   L.program[PROGRAM_FALL_BASIN],
+                                 L.program[PROGRAM_FALL_STREAM], L.program[PROGRAM_FALL_SHEET],
+                                 L.program[PROGRAM_FALL_WATER],  L.program[PROGRAM_FALL_POOL],
+                                 L.program[PROGRAM_FALL_MIST] };
     glr_fall_draw_water(&falls, look, L.work == &LIGHT);
     glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_TOPS);
     glr_rain_draw(L.program[PROGRAM_RAIN], look);

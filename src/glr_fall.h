@@ -13,7 +13,7 @@ void glr_fall_upload(const LookScene *look, uint32_t first_unit);
 /* the program is in use, with its uPass and uMirror; is_picture: it is seen, not a shadow map */
 void glr_fall_draw_rock(uint32_t program, const LookScene *look, bool is_picture);
 typedef struct {
-    uint32_t leaf, basin, sheet, water, pool, mist; /* programs */
+    uint32_t leaf, basin, stream, sheet, water, pool, mist; /* programs */
 } FallPrograms;
 /* over the finished land; blending is on and depth is not written */
 void glr_fall_draw_water(const FallPrograms *programs, const LookScene *look, bool is_light);

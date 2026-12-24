@@ -486,7 +486,8 @@ float water_in(float lane, float born) {
     return 0.46 * threads_ + 0.30 * clots + 0.16 * fine + 0.24 * beat - 0.07;
 }
 uniform vec4 uShares[16]; // how much of the water each lane has, against the mean; more after rain
-float share_of(float lane) { int i = clamp(int(lane), 0, 63); return 0.13 * (clamp(uShares[i >> 2][i & 3], 0.0, 1.8) - 1.0); }
+float share_at(int i) { i = clamp(i, 0, 63); return uShares[i >> 2][i & 3]; } // of an even share: 0 behind a stone that stands out, 3 where the edge is low
+float share_of(float lane) { float s = share_at(int(lane)); return 0.11 * (min(s, 2.4) - 1.0) - smoothstep(0.16, 0.03, s); }
 float hole_of(float broken) { return mix(0.20, 0.445, broken); } // more water than this: there it is no hole
 // the light on white water: whiter than on stone, for it throws back the whole sky with the sun
 vec3 on_foam(float lit) {

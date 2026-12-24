@@ -30,6 +30,7 @@ typedef struct {
     FallStrike strikes[FALL_STRIKES_MAX]; /* on ledges */
     int32_t strike_count;
     Vec3 foot;        /* the middle of where it lands, from the lip */
+    float level_m;    /* of the stream over the edge, from the lip */
     float lip_mps;    /* how fast it goes over the edge */
     float lip_deep_m; /* how deep it is there */
     float whole_m;    /* so far down the sheet stays whole */

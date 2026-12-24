@@ -12,8 +12,9 @@
 #define CORNERS 4
 #define INDICES 6
 #define MIST_SHEETS 5
-#define MIST_QUADS (16 * 9)                 /* the net of a sheet, as in fall_mist.glsl */
-#define SHEET_QUADS (60 * (FALL_LANES - 1)) /* as in fall_sheet.glsl */
+#define MIST_QUADS (16 * 9)                  /* the net of a sheet, as in fall_mist.glsl */
+#define SHEET_QUADS (60 * (FALL_LANES - 1))  /* as in fall_sheet.glsl */
+#define STREAM_QUADS (20 * (FALL_LANES + 1)) /* as in fall_stream.glsl */
 #define USUAL_M 24.0f
 
 /* signs behind, in the sheet, before it, thrown up; and on the pool; at the usual distance */
@@ -166,6 +167,11 @@ void glr_fall_draw_water(const FallPrograms *programs, const LookScene *look, bo
     tell_place(programs->basin, look);
     glBindVertexArray(F.empty_vao);
     glDrawArrays(GL_TRIANGLES, 0, INDICES);
+    glUseProgram(programs->stream);
+    tell_place(programs->stream, look);
+    glUniform4fv(glGetUniformLocation(programs->stream, "uStones"), LOOK_FALL_STONES,
+                 &look->fall.stones[0].x);
+    glDrawArrays(GL_TRIANGLES, 0, STREAM_QUADS * INDICES);
     glBindVertexArray(F.signs_vao);
     glUseProgram(programs->pool);
     tell_place(programs->pool, look);
@@ -216,6 +222,7 @@ static void tell_place(uint32_t program, const LookScene *look) {
                 FALL_LIP_HALF_M);
     glUniform2f(glGetUniformLocation(program, "uStream"), look->fall_flow->lip_mps,
                 look->fall_much);
+    glUniform1f(glGetUniformLocation(program, "uLevel"), look->fall_flow->level_m);
     float shares[FALL_LANES];
     for (int32_t lane = 0; lane < FALL_LANES; lane++) {
         shares[lane] = look->fall_flow->share[lane] * FALL_LANES * look->fall_much;
