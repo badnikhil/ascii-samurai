@@ -123,7 +123,7 @@ static void add_veranda(LookSet *set) {
     set_cover(set, &end, (Vec2){ LANE_DECK_M, 0.11f }, &BOARD_EDGE);
 
     const float west = OPEN_WEST_M + 0.05f, top = 0.22f;
-    static const SetWeave BARE = { " .  ' ,  -  ", SET_STONE, { 0.075f, 0.105f }, 1.3f, 0.2f };
+    static const SetWeave BARE = { "%&:8o;%", SET_STONE, { 0.075f, 0.105f }, 1.3f, 0.2f };
     static const SetWeave RIM = { "=", SET_STONE, { 0.075f, 0.085f }, 1.9f, 0.1f };
     set_box(set, (Vec3){ west, front - 0.56f, 0 }, (Vec3){ west + 1.35f, front - 0.04f, top },
             &BARE, &BARE);

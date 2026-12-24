@@ -129,7 +129,18 @@ vec3 mirrored(vec3 pos) {
     return pos;
 }
 vec3 seen_from() { return uMirror > 0.0 ? vec3(eye.xy, 2.0 * water_z() - eye.z) : eye.xyz; }
-float in_water() { return uMirror > 0.0 ? 0.60 : 1.0; }
+float in_water() { return uMirror > 0.0 ? 0.55 : 1.0; }
+#ifndef VERTEX
+// whether a ripple has turned this row of the water away from what it mirrors, so that one sees the water
+bool is_torn(float more) { // more: 0 as a wall, 1 as a crown of needles
+    if (uMirror == 0.0) return false;
+    vec3 way = fwd.xyz + (right.xyz * (gl_FragCoord.x - 0.5 * screen.x) + up.xyz * (gl_FragCoord.y - 0.5 * screen.y)) / screen.z;
+    vec2 at = eye.xy + way.xy * ((water_z() - eye.z) / way.z) + mod(origin.xy, 1024.0);
+    float row = dot(at, normalize(fwd.xy)) / 0.075, own = unit(hash_u(uint(int(floor(row)) + 4096)));
+    float open = sin(dot(at, right.xy) * (4.0 + 4.0 * own) + 40.0 * own + screen.w * (0.5 + 0.5 * own));
+    return open > 0.62 - 1.02 * more + 0.9 * abs(fract(row) - 0.5);
+}
+#endif
 
 // The light on the ground and the grass as a picture on black needs it: its colour is that of sun or moon,
 // its strength runs only from shadow to light. The hour is told by the colour (look_light.c), not by the dark.

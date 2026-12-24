@@ -14,10 +14,6 @@
 #define CANE_M 0.080f
 #define RAILS 3
 
-/* The camera never turns: as LOOK_YAW_RAD in look_frame. */
-#define EYE_YAW_RAD (PI_F / 3)
-#define EYE_DOWN_RAD 0.84f
-
 typedef struct { /* a clipped shrub */
     Vec3 foot;
     Vec2 half_m;
@@ -27,6 +23,26 @@ typedef struct { /* a clipped shrub */
     float top_share;
     uint32_t seed;
 } Mound;
+
+typedef struct { /* flowers of a kind that stand together */
+    Vec2 at_m;
+    float half_m, high_m;
+    int32_t stems, bloom_every;
+    uint8_t bloom; /* its stuff */
+    Vec2 bloom_m;
+    float tone;
+    uint32_t seed;
+} Clump;
+
+/* irises at the water, white asters in the grass */
+#define CLUMPS 5
+static const Clump FLOWERS[CLUMPS] = {
+    { { -2.45f, -1.35f }, 0.42f, 0.55f, 40, 4, SET_IRIS, { 0.17f, 0.19f }, 2.2f, 41 },
+    { { 3.55f, -2.95f }, 0.42f, 0.55f, 40, 4, SET_IRIS, { 0.17f, 0.19f }, 2.2f, 42 },
+    { { -4.55f, 1.05f }, 0.34f, 0.58f, 26, 2, SET_PLASTER, { 0.13f, 0.15f }, 1.5f, 43 },
+    { { 5.60f, 1.30f }, 0.40f, 0.58f, 30, 2, SET_PLASTER, { 0.13f, 0.15f }, 1.5f, 44 },
+    { { -5.60f, -2.40f }, 0.36f, 0.58f, 26, 2, SET_PLASTER, { 0.13f, 0.15f }, 1.5f, 45 },
+};
 
 const Vec4 LANE_FENCE_LINES[LANE_FENCES] = {
     { -8.7f, 4.6f, -8.7f, -0.05f },
@@ -59,7 +75,7 @@ static void add_sign_of_mound(LookSet *set, const Mound *mound, const SetWeave *
 static void add_stone_lantern(LookSet *set);
 static void add_fence(LookSet *set, Vec4 line);
 static void add_gate(LookSet *set);
-static void add_irises(LookSet *set, Vec2 middle, uint32_t seed);
+static void add_flowers(LookSet *set, const Clump *clump);
 
 void lane_garden_build(LookSet *set) {
     static const SetWeave LEAVES = { "&%8@&", SET_LEAF, { 0.072f, 0.084f }, 1.9f, 0.35f };
@@ -89,8 +105,9 @@ void lane_garden_build(LookSet *set) {
     }
     add_stone_lantern(set);
     add_gate(set);
-    add_irises(set, (Vec2){ -2.45f, -1.35f }, 41);
-    add_irises(set, (Vec2){ 3.55f, -2.95f }, 42);
+    for (int32_t i = 0; i < CLUMPS; i++) {
+        add_flowers(set, &FLOWERS[i]);
+    }
 }
 
 /* A stone is a closed grey body, light above and dark at its side (mesh.glsl), and its signs follow
@@ -104,7 +121,9 @@ static float stone_reach(float turn, int32_t seed) {
 
 static void add_flat_stone(LookSet *set, Vec3 foot, Vec3 size, int32_t seed) {
     static const float OUT[] = { 0.001f, 0.93f, 1.0f, 1.03f }, UP[] = { 1.0f, 1.0f, 0.86f, -0.2f };
-    static const char SKIN[] = "%o&:8c%s";
+    static const char SKIN[] = "%8&@0#%6";
+    const uint8_t stuff = seed % 3 == 1 ? SET_WARM_STONE : SET_STONE;
+    const float shade = 0.80f + 0.35f * hash_unit(7, 7, (uint32_t)seed);
     Vec3 points[4 * ROUND];
     for (int32_t i = 0; i < 4 * ROUND; i++) {
         const float turn = TAU_F * (float)(i % ROUND) / ROUND;
@@ -112,7 +131,7 @@ static void add_flat_stone(LookSet *set, Vec3 foot, Vec3 size, int32_t seed) {
         points[i] = vec3_add(foot, (Vec3){ size.x * reach * cosf(turn), size.y * reach * sinf(turn),
                                            size.z * UP[i / ROUND] });
     }
-    mesh_add_net(&set->mesh, &(MeshNet){ points, ROUND, 4, true, SET_STONE, MESH_KEPT });
+    mesh_add_net(&set->mesh, &(MeshNet){ points, ROUND, 4, true, stuff, MESH_KEPT });
     const int32_t rim = (int32_t)(PI_F * (size.x + size.y) / 0.070f);
     for (int32_t i = 0; i < rim; i++) {
         const float turn = TAU_F * (float)i / (float)rim, out = 0.90f * stone_reach(turn, seed);
@@ -120,7 +139,7 @@ static void add_flat_stone(LookSet *set, Vec3 foot, Vec3 size, int32_t seed) {
                                                       size.y * out * sinf(turn), size.z + 0.002f }),
                                { -sinf(turn), cosf(turn), 0 },
                                { cosf(turn), sinf(turn), 0 } };
-        set_sign(set, &face, &(SetSign){ { 0, 0 }, { 0.075f, 0.110f }, SET_STONE, '=', 1.7f });
+        set_sign(set, &face, &(SetSign){ { 0, 0 }, { 0.075f, 0.110f }, stuff, '=', 1.7f });
     }
     /* worn signs, each a little out of its row and turned its own way: a skin and no grid */
     const float wide = 0.068f, deep = 0.092f;
@@ -139,12 +158,15 @@ static void add_flat_stone(LookSet *set, Vec3 foot, Vec3 size, int32_t seed) {
             const SetFace face = { vec3_add(foot, (Vec3){ off.x, off.y, size.z + 0.002f }),
                                    { cosf(turn), sinf(turn), 0 },
                                    { sinf(turn), -cosf(turn), 0 } };
+            /* moss creeps in from one side */
+            const float side = share.x * cosf((float)seed) + share.y * sinf((float)seed);
+            const bool is_moss = seed % 5 < 3 && side + 0.35f * hash_unit(0, 5, by) > 0.62f;
             set_sign(set, &face,
                      &(SetSign){ { 0, 0 },
-                                 { 0.072f, 0.105f },
-                                 SET_STONE,
-                                 SKIN[by % (sizeof SKIN - 1)],
-                                 0.55f + 0.45f * hash_unit(0, 4, by) });
+                                 { 0.084f, 0.122f },
+                                 is_moss ? SET_MOSS : stuff,
+                                 is_moss ? "%\"&*"[by >> 9 & 3u] : SKIN[by % (sizeof SKIN - 1)],
+                                 shade * (0.45f + 0.70f * hash_unit(0, 4, by)) });
         }
     }
 }
@@ -167,7 +189,7 @@ static void add_boulder(LookSet *set, Vec4 at_size, int32_t seed) {
     }
     const MeshNet net = { points, COLS, RINGS, true, SET_STONE, MESH_KEPT };
     mesh_add_net(&set->mesh, &net);
-    const int32_t count = (int32_t)(at_size.z * at_size.w * 900);
+    const int32_t count = (int32_t)(at_size.z * at_size.w * 1150);
     for (int32_t i = 0; i < count; i++) {
         const float u = hash_unit(i, 5, (uint32_t)seed), v = sqrtf(hash_unit(i, 6, (uint32_t)seed));
         const float bit = 0.02f, any = hash_unit(i, 7, (uint32_t)seed);
@@ -184,7 +206,7 @@ static void add_boulder(LookSet *set, Vec4 at_size, int32_t seed) {
         const int32_t nth = (int32_t)(any * 9973);
         set_sign(set, &face,
                  &(SetSign){ { 0, 0 },
-                             { 0.075f, 0.100f },
+                             { 0.088f, 0.120f },
                              is_moss ? SET_MOSS : SET_STONE,
                              is_moss ? MOSS[nth % 4] : SCARS[nth % 6],
                              is_moss ? 1.3f : 0.25f + 1.05f * normal.z * normal.z });
@@ -239,9 +261,7 @@ static float mound_over(const Mound *mound, Vec3 at) {
 static void add_mound(LookSet *set, const Mound *mound, const SetWeave *weave) {
     enum { RINGS = 9, STEPS = 120 };
     const float step_m = 0.012f, reach_m = fmaxf(mound->half_m.x, mound->half_m.y) * 1.3f;
-    const Vec3 to_eye = { -cosf(EYE_YAW_RAD) * cosf(EYE_DOWN_RAD),
-                          -sinf(EYE_YAW_RAD) * cosf(EYE_DOWN_RAD), sinf(EYE_DOWN_RAD) };
-    const Vec3 right = { sinf(EYE_YAW_RAD), -cosf(EYE_YAW_RAD), 0 };
+    const Vec3 to_eye = look_to_eye(), right = look_picture_right();
     const Vec3 up = vec3_cross(to_eye, right);
     Vec3 points[RINGS * ROUND];
     for (int32_t i = 0; i < RINGS * ROUND; i++) {
@@ -402,17 +422,17 @@ static void add_gate(LookSet *set) {
     }
 }
 
-/* upright leaves in a clump at the water, a few violet flowers over them */
-static void add_irises(LookSet *set, Vec2 middle, uint32_t seed) {
-    enum { STEMS = 40, PIECES = 4 };
-    for (int32_t i = 0; i < STEMS; i++) {
-        const float turn = TAU_F * hash_unit(i, 0, seed),
-                    out = 0.42f * sqrtf(hash_unit(i, 1, seed));
-        const float high = 0.40f + 0.28f * hash_unit(i, 2, seed);
-        const SetFace stem =
-            set_face_south(middle.x + out * cosf(turn), middle.y + out * sinf(turn), high);
+/* A clump of flowers: each a stem with leaves at its foot, and on some of them the bloom. */
+static void add_flowers(LookSet *set, const Clump *clump) {
+    enum { PIECES = 4 };
+    for (int32_t i = 0; i < clump->stems; i++) {
+        const float turn = TAU_F * hash_unit(i, 0, clump->seed);
+        const float out = clump->half_m * sqrtf(hash_unit(i, 1, clump->seed));
+        const float high = clump->high_m * (0.75f + 0.40f * hash_unit(i, 2, clump->seed));
+        const float part = high / PIECES;
+        const SetFace stem = set_face_south(clump->at_m.x + out * cosf(turn),
+                                            clump->at_m.y + out * sinf(turn), high);
         for (int32_t piece = 0; piece < PIECES; piece++) {
-            const float part = high / PIECES;
             set_sign(set, &stem,
                      &(SetSign){ { 0, part * ((float)piece + 0.5f) },
                                  { 0.075f, part },
@@ -420,9 +440,9 @@ static void add_irises(LookSet *set, Vec2 middle, uint32_t seed) {
                                  "|/\\|"[i & 3],
                                  2.6f - 0.4f * (float)piece });
         }
-        if (i % 4 == 0) {
+        if (i % clump->bloom_every == 0) {
             set_sign(set, &stem,
-                     &(SetSign){ { 0, -0.04f }, { 0.17f, 0.19f }, SET_IRIS, '*', 2.2f });
+                     &(SetSign){ { 0, -0.04f }, clump->bloom_m, clump->bloom, '*', clump->tone });
         }
     }
 }
