@@ -494,7 +494,9 @@ static void sleeve_ring(const SleeveArm *arm, int32_t row, float smaller_m, Vec3
               SLEEVE_BY_WRIST_M, shape_smooth(0.2f, 0.6f, t)) -
         smaller_m;
     const Vec3 down = arm->down[row], side = vec3_cross(arm->along[row], down);
-    const Vec3 bag = arm->bag[row];
+    /* what flies up against the rest of the sleeve would draw its lower edge through her arm */
+    const float against_m = fminf(vec3_dot(arm->bag[row], down), 0);
+    const Vec3 bag = vec3_sub(arm->bag[row], vec3_scale(down, against_m));
     const float bag_m = vec3_len(bag), long_m = fmaxf(bag_m - smaller_m, 0);
     const float full = row == 0 ? 0.02f : 1;
     /* flat only where the bag hangs the way the ring looks */
