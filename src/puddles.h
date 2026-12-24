@@ -12,6 +12,7 @@
 #include <stdint.h>
 
 #include "atmosphere.h"
+#include "biomes.h"
 #include "clock.h"
 #include "colliders.h"
 #include "grass.h"
@@ -33,7 +34,17 @@ enum {
     PUDDLES_TILES = GROUND_ACTIVE_TILES_X * GROUND_ACTIVE_TILES_Y
 };
 
-typedef enum { SOIL_TURF, SOIL_EARTH, SOIL_SAND, SOIL_ROCK, SOIL_SEA, SOIL_COUNT } Soil;
+typedef enum {
+    SOIL_TURF,
+    SOIL_EARTH,
+    SOIL_TRODDEN, /* paths and yards */
+    SOIL_SILT,    /* the bottom of puddles, and bog */
+    SOIL_LITTER,  /* under trees */
+    SOIL_SAND,
+    SOIL_ROCK,
+    SOIL_WATER, /* sea, pond, beds of streams: what runs in is gone */
+    SOIL_COUNT
+} Soil;
 
 typedef struct { /* so much since the start, in units */
     double rain, drying, soaked[SOIL_COUNT];
@@ -65,6 +76,7 @@ typedef struct {
     const Grass *grass;
     const Rain *rain;
     const SimClock *clock;
+    const Biomes *biomes; /* a zeroed one where there is no map */
 } PuddlesAround;
 
 MUST_CHECK bool puddles_init(Puddles *puddles, const GroundGrid *grid, uint32_t seed);

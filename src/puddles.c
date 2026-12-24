@@ -21,15 +21,18 @@
 #define DENT_DEEP_M 0.0015f
 #define TRODDEN_M 0.012f /* bare ground lies lower than the turf beside it */
 #define TURF_COVER 60    /* of 255: less grass than this is bare ground */
+/* Fine mud seals the bottom of the hollows in bare earth, so a puddle outlives the wet ground. */
+#define SILT_BELOW_M 0.010f
 
-#define SAND_BELOW_M 1.2f /* over the sea, as land.glsl colours it */
-#define ROCK_SLOPE 0.6f
+#define STREAM_BLEND \
+    0.4f               /* what blending would leave of a stream at its own post, as in footing.c */
 #define WALL_UP_M 5.0f /* no water stands so high: a house is an island */
 #define EAVES_M 0.25f  /* the drops off a roof come down on a strip as wide as a cell */
 #define EAVES_SHARE_MOST 12.0f
 
-#define SLEEP_DAYS 3.0   /* older rain has gone from any ground */
-#define RUN_OFF_LEFT 300 /* units: what a long rain leaves on open ground; the rest ran off */
+#define HELD_SINCE_MIN 10.0 /* a weather that is held at the start has been there so long */
+#define SLEEP_DAYS 3.0      /* older rain has gone from any ground */
+#define FILM_LEFT 100       /* units: what a rain nobody watched leaves at most; the rest ran off */
 
 enum {
     ROWS = GROUND_ACTIVE_TILES_Y,
@@ -38,9 +41,18 @@ enum {
     SHAPES_MAX = 16
 };
 
-/* mm/h into wet soil: a lawn on loam, earth trodden hard, sand, rock (Horton's final rates: 8 to
- * 20, 1 to 5, over 25). The sea takes all. */
-static const float SOAKS_MM_H[SOIL_COUNT] = { 12, 2, 60, 0.1f, 1e6f };
+/* mm/h into wet soil, estimated within the usual ranges: a meadow full of roots takes a downpour,
+ * earth that is trodden daily 5 to 10, mud hardly any. */
+static const float SOAKS_MM_H[SOIL_COUNT] = {
+    [SOIL_TURF] = 25,   [SOIL_EARTH] = 15, [SOIL_TRODDEN] = 6, [SOIL_SILT] = 2,
+    [SOIL_LITTER] = 40, [SOIL_SAND] = 60,  [SOIL_ROCK] = 0.1f, [SOIL_WATER] = 1e6f,
+};
+
+static const uint8_t SOIL_OF[GROUND_MATERIALS] = {
+    [GROUND_EARTH] = SOIL_EARTH,    [GROUND_SAND] = SOIL_SAND,     [GROUND_WET_SAND] = SOIL_SAND,
+    [GROUND_ROCK] = SOIL_ROCK,      [GROUND_PEBBLES] = SOIL_WATER, [GROUND_LITTER] = SOIL_LITTER,
+    [GROUND_SHEATHS] = SOIL_LITTER, [GROUND_MUD] = SOIL_SILT,      [GROUND_TRODDEN] = SOIL_TRODDEN,
+};
 
 typedef struct {
     uint32_t rain, drying, soaked[SOIL_COUNT];
@@ -72,6 +84,7 @@ static void survey_tile(Puddles *p, const PuddlesAround *around, int32_t tx, int
 static Solids solids_in(const Colliders *colliders, Vec2 middle_m);
 static bool stands_on(const Solids *solids, Vec2 at);
 static Soil soil_at(const PuddlesAround *around, Vec2 at, int32_t cell);
+static float turf_round(const Grass *grass, GroundCell cell);
 static float hollow_at(uint32_t seed, Vec2 at);
 static uint8_t rain_share_at(const Rain *rain, Vec2 at);
 static void wake_tile(Puddles *p, const PuddlesAround *around, int32_t tx, int32_t ty);
@@ -151,11 +164,11 @@ void puddles_step(Puddles *p, const PuddlesAround *around) {
     }
 }
 
-/* A weather that is held is held from now on: it has not rained for days already. */
+/* A weather that is held has not rained for days already. */
 static void begin(Puddles *p, const PuddlesAround *around) {
     p->has_begun = true;
     for (int32_t i = 0; around->air->is_held && i < p->grid->tile_cols * p->grid->tile_rows; i++) {
-        p->tile_day[i] = clock_calendar_day(around->clock);
+        p->tile_day[i] = clock_calendar_day(around->clock) - HELD_SINCE_MIN / (24 * 60);
     }
 }
 
@@ -219,11 +232,16 @@ static void survey_tile(Puddles *p, const PuddlesAround *around, int32_t tx, int
         const GroundCell cell = { tx * TILE + i % TILE, ty * TILE + i / TILE };
         const Vec2 at = ground_cell_centre(cell);
         const int32_t to = near_index(cell.ix, cell.iy);
-        const Soil soil = soil_at(around, at, ground_index(p->grid, cell.ix, cell.iy));
+        const float hollow_m = hollow_at(p->seed, at);
+        const float bare = 1 - turf_round(around->grass, cell);
         const float up_m = stands_on(&solids, at)
                                ? WALL_UP_M
-                               : hollow_at(p->seed, at) - (soil == SOIL_TURF ? 0 : TRODDEN_M);
+                               : fmaxf(hollow_m, 0) + (fminf(hollow_m, 0) - TRODDEN_M) * bare;
         const float ground_m = terrain_height(around->terrain, at.x, at.y);
+        Soil soil = soil_at(around, at, ground_index(p->grid, cell.ix, cell.iy));
+        if ((soil == SOIL_TRODDEN || soil == SOIL_EARTH) && hollow_m < -SILT_BELOW_M) {
+            soil = SOIL_SILT;
+        }
         p->bed[to] = (int32_t)lroundf((ground_m + up_m) * UNITS_PER_M);
         p->soil[to] = (uint8_t)soil;
         p->rain_share[to] = up_m == WALL_UP_M ? 0 : rain_share_at(around->rain, at);
@@ -254,18 +272,40 @@ static bool stands_on(const Solids *solids, Vec2 at) {
 }
 
 static Soil soil_at(const PuddlesAround *around, Vec2 at, int32_t cell) {
-    const TerrainSample ground = terrain_sample(around->terrain, at.x, at.y);
-    const float above_sea_m = (float)ground.height_m - around->terrain->sea_level_m;
-    if (above_sea_m < 0) {
-        return SOIL_SEA;
+    const Terrain *terrain = around->terrain;
+    const TerrainSample ground = terrain_sample(terrain, at.x, at.y);
+    const Biome biome = biomes_at(around->biomes, at.x, at.y);
+    const GroundPlace place = {
+        .above_sea_m = (float)ground.height_m - terrain->sea_level_m,
+        .slope = vec2_len((Vec2){ ground.slope_x, ground.slope_y }),
+        .stream_root_m = STREAM_BLEND * sqrtf(terrain_catchment_m2(terrain, at.x, at.y)),
+        .soil = BIOME_GROUND[biome],
+    };
+    if (place.above_sea_m < 0 || biome == BIOME_POND) {
+        return SOIL_WATER;
     }
-    if (vec2_len((Vec2){ ground.slope_x, ground.slope_y }) > ROCK_SLOPE) {
-        return SOIL_ROCK;
+    const Soil soil = (Soil)SOIL_OF[ground_material_at(place)];
+    if (soil != SOIL_EARTH && soil != SOIL_TRODDEN) {
+        return soil;
     }
-    if (above_sea_m < SAND_BELOW_M) {
-        return SOIL_SAND;
+    if (around->grass->cover[cell] >= TURF_COVER) {
+        return SOIL_TURF;
     }
-    return around->grass->cover[cell] < TURF_COVER ? SOIL_EARTH : SOIL_TURF;
+    return around->biomes->biome ? soil : SOIL_TRODDEN; /* a yard: without a map all is meadow */
+}
+
+/* 1 on turf, 0 from a metre beside it. The ground rises to it gently, so the water ends in a curve
+ * before the grass and not at its cells. */
+static float turf_round(const Grass *grass, GroundCell cell) {
+    int32_t turf = 0, all = 0;
+    for (int32_t i = 0; i < 25; i++) {
+        const int32_t ix = cell.ix + 2 * (i % 5 - 2), iy = cell.iy + 2 * (i / 5 - 2);
+        if (ground_contains(grass->grid, ix, iy)) {
+            turf += grass->cover[ground_index(grass->grid, ix, iy)] >= TURF_COVER;
+            all++;
+        }
+    }
+    return fminf(2 * (float)turf / (float)all, 1);
 }
 
 static float hollow_at(uint32_t seed, Vec2 at) {
@@ -314,7 +354,7 @@ static void wake_tile(Puddles *p, const PuddlesAround *around, int32_t tx, int32
             const uint32_t left = after(0, taken.rain * (p->rain_share[near + k] > 0),
                                         taken.soaked[p->soil[near + k]], taken.drying);
             const uint32_t old = after(water[k], 0, taken.soaked[p->soil[near + k]], taken.drying);
-            const uint32_t new_water = left < RUN_OFF_LEFT ? left : RUN_OFF_LEFT;
+            const uint32_t new_water = left < FILM_LEFT ? left : FILM_LEFT;
             water[k] = (uint16_t)(old > new_water ? old : new_water);
         }
     }

@@ -234,7 +234,7 @@ void sim_step(Sim *sim, const Input *in) {
     /* 10 water */
     puddles_step(&sim->puddles,
                  &(PuddlesAround){ &sim->atmosphere, &sim->sky, &sim->terrain, &sim->colliders,
-                                   &sim->grass, &sim->rain, &sim->clock });
+                                   &sim->grass, &sim->rain, &sim->clock, &sim->biomes });
     if (sim->hero_entity != SIM_NO_HERO) {
         puddles_tread(&sim->puddles, &sim->gait, &sim->rain);
     }

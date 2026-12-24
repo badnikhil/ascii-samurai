@@ -54,7 +54,7 @@ BENCH(puddles_step, "puddles_step in a downpour", BENCH_PART, 100.0) {
     }
     Sim *sim = &scene->sim;
     const PuddlesAround around = { &sim->atmosphere, &sim->sky,  &sim->terrain, &sim->colliders,
-                                   &sim->grass,      &sim->rain, &sim->clock };
+                                   &sim->grass,      &sim->rain, &sim->clock,   &sim->biomes };
     while (bench_next_frame(bench)) {
         clock_step(&sim->clock);
         bench_begin(bench);
