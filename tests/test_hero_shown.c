@@ -13,11 +13,11 @@
 
 #define PICTURES 4 /* in a step of 1/60 s: 240 Hz */
 #define MOST_M 0.0601f
-#define VERTICES 28000
+#define VERTICES 40000
 #define PLAY_STEPS 230 /* then she does it all again, going another way */
 /* MeshVertex.part of palm and fingers */
-#define FIRST_OF_HANDS 32
-#define LAST_OF_HANDS 43
+#define FIRST_OF_HANDS 27
+#define LAST_OF_HANDS 38
 
 typedef struct {
     Scene scene;
@@ -30,7 +30,7 @@ static bool screen_open(Screen *s) {
     Settings settings;
     settings_defaults(&settings);
     const SceneConfig config = { scene_find("hero"), { .seed = settings.seed }, VIEW_SIDE, 16 };
-    return scene_init(&s->scene, &config) && mesh_init(&s->mesh, VERTICES, 150000, 1) &&
+    return scene_init(&s->scene, &config) && mesh_init(&s->mesh, VERTICES, 220000, 1) &&
            hero_shown_init(&s->shown, VERTICES);
 }
 
