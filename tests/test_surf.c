@@ -90,7 +90,7 @@ TEST_F(Outdoors, wind_makes_the_sea_louder) {
     wind_set_mean(&fixture->sim.wind, (Vec2){ 4, 0 });
     const float breeze = all_of(listen(fixture, 120));
     wind_set_mean(&fixture->sim.wind, (Vec2){ 10, 0 });
-    CHECK(all_of(listen(fixture, 120)) > 4 * breeze);
+    CHECK(all_of(listen(fixture, 120)) > 1.4f * breeze); /* RANGE_POWER: little, for the mix */
 }
 
 TEST_F(Outdoors, sea_is_heard_from_its_side) {

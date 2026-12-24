@@ -3,11 +3,11 @@
 /* TASTE, all of it. How often a place of the map is tried: only one on a pond is heard, so a large
  * pond is livelier than a small one. */
 #define PLOPS_PER_S 0.22f
-#define LAPS_PER_S_MPS 7.0f
-#define LAPS_FROM_MPS (-0.8f) /* of the mean wind at 10 m: a shore is never quite silent */
-#define LAPS_PER_S_MOST 45.0f
+#define LAPS_PER_S_MPS 2.2f
+#define LAPS_FROM_MPS 1.0f /* of the mean wind at 10 m */
+#define LAPS_PER_S_MOST 14.0f
 #define PLOP_DB 62.0f
-#define LAP_DB 54.0f
+#define LAP_DB 46.0f
 
 static bool is_pond_somewhere(PondSound *pond, const Sim *sim, const Surroundings *around,
                               Vec3 *out_at);

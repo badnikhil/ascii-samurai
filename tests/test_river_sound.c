@@ -56,9 +56,11 @@ TEST(river_is_heard_from_its_side_and_not_far_from_it) {
     heard_at(sim, bank, vec2_scale(way, -1), &turned);
     CHECK_REL(turned.left, pa.right, 1e-3);
     CHECK(level_db(beside) > 45 && level_db(beside) < 66);
-    const float away = heard_at(sim, vec2_add(river, vec2_scale(way, 45)), way, &pa); /* beyond it */
-    CHECK(away < 0.5f * beside);
-    printf("    beside it %.1f dB, 45 m away %.1f\n", (double)level_db(beside), (double)level_db(away));
+    const Vec2 hill = sim_land(sim).biomes->places[PLACE_SHRINE].at_m;
+    const float away = heard_at(sim, hill, way, &pa);
+    CHECK(away < 0.4f * beside);
+    printf("    beside it %.1f dB, on the hill of the shrine %.4f Pa\n", (double)level_db(beside),
+           (double)away);
     sim_shutdown(sim);
     free(sim);
 }
