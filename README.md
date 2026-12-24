@@ -220,8 +220,8 @@ each; with `--debug` their keys 1 to 4 do something, and F1 hides the panel.
 
 ## Sound
 
-You hear the wind at her ears, the grass that moves around her, and each of her steps. All of it is worked out from
-what the simulation does at that moment; there are no recordings.
+You hear the wind at her ears, the grass that moves around her, each of her steps, and the island: sea, rain, insects
+and birds. All of it is worked out from what the simulation does at that moment; there are no recordings.
 
 - **Wind**: louder and higher the harder it blows past her head, also when she runs through calm air. Left and right
   are those of the screen.
@@ -230,6 +230,15 @@ what the simulation does at that moment; there are no recordings.
 - **Steps**: every foot that lands, as hard as she comes down on it, on soil, grass, sand, wet sand, stone, pebbles,
   wood or water. Walking it is a heel and then a ball, running mostly the whole sole at once. Where a slope is too
   steep to hold her, her feet scrape.
+- **Sea**: from far a low murmur, near the shore single waves that break and hiss back, each at its own time and place.
+  Wind makes them higher.
+- **Rain**: a crackle of drops when it is light, a hiss in a downpour, and different on grass, soil, stone, a roof or
+  a pond, whichever is near her. After it roofs and trees drip.
+- **Pond**: silent, but for a rare plop; wind makes it lap.
+- **Crickets** in the grass on warm nights from May to November, faster the warmer it is, and silent where she runs;
+  **cicadas** on hot summer days.
+- **Birds** now and then, each in its season and at its hour: most at dawn, an owl or a nightjar at night, none in a
+  storm. They are only heard.
 
 `sound=0` in `settings.cfg` or the settings screen switches it off, `volume=0` to `100` sets how loud (70). It fades
 out in the pause and while another window has the keyboard. Without a sound card the game says so once and goes on.

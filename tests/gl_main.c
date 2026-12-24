@@ -148,6 +148,21 @@ TEST_F(Window, flat_stones_of_the_lane_are_heard_under_her_feet) {
     }
 }
 
+TEST_F(Window, crickets_are_heard_in_a_summer_night) {
+    App *app = fixture->app;
+    char *argv[] = { "game", "--scene", "meadow", "--start", "230:22.5" };
+    app_free(app);
+    REQUIRE(parse_args(app, 5, argv) && app_init(app));
+    int32_t chirps = 0;
+    for (int32_t i = 0; i < 5 * SIM_HZ; i++) {
+        app_run_steps(app, 1);
+        for (int32_t k = 0; k < app->heard.strike_count; k++) {
+            chirps += app->heard.strikes[k].is_choir;
+        }
+    }
+    CHECK(chirps > 5);
+}
+
 TEST_F(Window, sound_can_be_switched_off) {
     App *app = fixture->app;
     app->ui.settings.sound = false;
@@ -491,7 +506,7 @@ static float tone_of_a_landing_hz(App *app, Vec2 at) {
     for (int32_t i = 0; i < 2 * SIM_HZ; i++) {
         app_run_steps(app, 1);
         for (int32_t k = 0; k < app->heard.strike_count; k++) {
-            if (app->heard.strikes[k].tone_pa > 0) {
+            if (app->heard.strikes[k].tone_pa > 0 && !app->heard.strikes[k].is_choir) {
                 return app->heard.strikes[k].tone_hz;
             }
         }

@@ -1,0 +1,25 @@
+#include "nature.h"
+
+/* the footsteps have seed + 1 */
+enum { SEED_SURF = 2, SEED_POND, SEED_RAIN, SEED_INSECTS, SEED_BIRDS };
+
+void nature_init(Nature *nature, const Sim *sim) {
+    const uint32_t seed = sim_seed(sim);
+    nature->around = (Surroundings){ 0 };
+    surf_init(&nature->surf, hash_u32(seed + SEED_SURF));
+    pond_sound_init(&nature->pond, hash_u32(seed + SEED_POND));
+    rain_sound_init(&nature->rain, hash_u32(seed + SEED_RAIN));
+    insects_init(&nature->insects, hash_u32(seed + SEED_INSECTS));
+    birds_init(&nature->birds, hash_u32(seed + SEED_BIRDS));
+}
+
+void nature_hear(Nature *nature, const HearingFrom *from, SoundStep *out) {
+    const Sim *sim = from->sim;
+    const Ears ears = hearing_ears(from);
+    surroundings_follow(&nature->around, sim, from->paved_at, (Vec2){ ears.at.x, ears.at.y });
+    surf_hear(&nature->surf, sim, &ears, out);
+    pond_sound_hear(&nature->pond, sim, &nature->around, &ears, out);
+    rain_sound_hear(&nature->rain, sim, &nature->around, &ears, out);
+    insects_hear(&nature->insects, sim, &ears, out);
+    birds_hear(&nature->birds, sim, &ears, out);
+}
