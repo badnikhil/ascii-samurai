@@ -340,7 +340,7 @@ vec4 low_grass(vec3 pos, Slow slow, vec3 stage, vec3 earth) {
         float ink = smoothstep(0.08, 0.42, textureLod(uGlyphs, vec3(in_ / vec2(24.0, 48.0), glyph), log2(units / (cell_m * px_per_m)) - 0.5).r);
         if (net == 3) ink *= near;
         vec3 colour = is_bare ? earth * mix(0.45, 1.3, chance(most, 16u)) : is_clover ? ground.rgb * vec3(0.72, 0.80, 0.80) * mix(0.6, 1.3, chance(most, 16u)) : ground.rgb * mix(0.45, 1.40, chance(most, 16u));
-        if (is_stub) colour = mix(vec3(0.52, 0.62, 0.31), ground.rgb * 1.5, 0.75 * near) * mix(0.55, 1.15, chance(most, 16u)); // the pale inside of the stems
+        if (is_stub) colour = mix(vec3(0.52, 0.62, 0.31), ground.rgb * 1.5, 0.5 * near) * mix(0.55, 1.15, chance(most, 16u)); // the pale inside of the stems
         else if (!is_bare) colour = mix(colour, luminance(colour) * vec3(0.42, 1.10, 0.95), GOLD) * level * mix(1.0, 0.12, cut) * (net == 3 ? 0.50 : net == 0 ? 0.65 : 1.0) * (0.85 + 0.5 * from.y);
         sum = mix(sum, vec4(colour * (is_bare ? on_grass(light, 0.35) + 0.12 : lit), 1.0), ink);
     }
