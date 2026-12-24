@@ -145,6 +145,16 @@ TEST_F(Yard, sixteen_nearest_lamps_shine_and_the_first_eight_throw_shadows) {
     CHECK_NEAR(nearest->shadow, 1, 1e-6f);
 }
 
+TEST_F(Yard, lamp_of_no_house_burns_all_night) {
+    add_lamp(fixture, 1, 0);
+    add_lamp(fixture, 2, 0);
+    look_lamps_is_flame(&fixture->set);
+    fixture->moment.calendar_day = at_hour(26);
+    look_lamps_collect(&fixture->lamps, &fixture->set, &fixture->moment);
+    CHECK_NEAR(fixture->lamps.state[0].w, 1, 1e-6f);
+    CHECK_NEAR(fixture->lamps.state[1].w, 0, 1e-6f);
+}
+
 TEST_F(Yard, nothing_jumps_when_she_walks_past_a_row_of_lamps) {
     for (int32_t i = 0; i < 40; i++) {
         add_lamp(fixture, (float)i, 2);

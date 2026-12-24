@@ -50,7 +50,7 @@ typedef enum {
 } ThingStuff;
 
 typedef enum {
-    LAMP_PLAIN, /* shines, and nothing stops its light */
+    LAMP_PLAIN, /* shines as long as it is dark, and nothing stops its light */
     LAMP_FLAME, /* stands; what is round it throws shadows */
     LAMP_HANGS, /* the same, and it swings in the wind */
     LAMP_DOOR   /* a lamp in the room behind a paper door: light falls through the lattice */
