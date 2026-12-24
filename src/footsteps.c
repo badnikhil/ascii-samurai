@@ -207,8 +207,7 @@ static void hear_scraping(Footsteps *steps, const Sim *sim, PavedAt paved_at, co
 /* How fast she goes down a slope that is steeper than her feet hold, as in hero.c; else 0. The gait
  * never moves a foot that is down, so her body has to tell how fast it slides. */
 static float slides_mps(const Sim *sim, const HeroMotion *motion) {
-    const TerrainSample ground = terrain_sample(&sim->terrain, motion->pos.x, motion->pos.y);
-    const Vec2 slope = { ground.slope_x, ground.slope_y };
+    const Vec2 slope = hero_slope_under(&sim->terrain, motion->pos);
     const float steep = vec2_len(slope);
     if (!motion->grounded || steep <= SURFACE_SHORT_GRASS.friction) {
         return 0;

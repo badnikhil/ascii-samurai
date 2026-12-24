@@ -117,6 +117,18 @@ TEST_F(Walk, feet_that_slide_scrape) {
     CHECK_INT(heard.scrapes_in_the_air, 0);
 }
 
+/* a wide block with a level top, on that same slope */
+TEST_F(Walk, level_top_over_a_steep_slope_does_not_scrape) {
+    Sim *sim = &fixture->sim;
+    slope_east(sim, 0.9f);
+    const Shape block = shape_wall((Vec3){ 40, 30, 0 }, (Vec2){ 6, 6 }, 45);
+    colliders_add(&sim->colliders, &block, &SURFACE_STONE);
+    entity_place(&sim->world.ents[sim->hero_entity], (Vec3){ 42, 30, 45.1f });
+    go(fixture, REST, false, SECONDS(1));
+    CHECK_INT(go(fixture, vec2_scale(EAST, -1), false, SECONDS(2)).scrapes, 0);
+    CHECK_NEAR(sim_hero_motion(sim).pos.z, 45, 0.02);
+}
+
 /* to and fro at a run, on the level and on a slope that just holds her */
 TEST_F(Walk, feet_that_hold_do_not_scrape) {
     for (int32_t i = 0; i < 2; i++) {

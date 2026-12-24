@@ -114,7 +114,8 @@ static void start_strike(Sound *sound, const SoundStrike *strike) {
                                        fmaxf(strike->gain.left, strike->gain.right) };
 }
 
-/* one that is over, else the weakest: what has just happened is always heard */
+/* One that is over, else the weakest, even for a new one that is weaker still. One that is on its
+ * way to her ears counts as loud as it will be, and can lose its place before it is heard. */
 static SoundVoice *free_voice(Sound *sound) {
     SoundVoice *weakest = &sound->voice[0];
     for (int32_t i = 0; i < SOUND_VOICES; i++) {

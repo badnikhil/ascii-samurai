@@ -133,6 +133,7 @@ TEST(delayed_strike_waits_that_long) {
     step.strikes[0].delay_s = 0.1f;
     CHECK(sound_post(&sound, &step));
     CHECK_NEAR(listen(SECOND / 10).peak, 0, 0.0);
+    CHECK(sound.voice[0].heard_pa > 0.4f * FULL_PA); /* others know how loud it will be */
     CHECK(listen(SECOND / 100).peak > 0.1f);
 }
 
@@ -156,6 +157,7 @@ TEST(strike_too_many_takes_the_place_of_the_weakest) {
     CHECK(listen(SECOND / 100).jump < 1.2f * steepest);
     CHECK_INT(sound.cut_voices, 1);
     CHECK_NEAR(sound.voice[7].heard_pa, 0.0004f, 0.0002);
+    CHECK_NEAR(sound.cut[0], 0, 1e-4); /* nothing of it is left */
 }
 
 TEST(voice_ends_when_nobody_can_hear_it) {
