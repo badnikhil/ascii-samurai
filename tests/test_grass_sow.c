@@ -2,6 +2,7 @@
 
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "grass_sow.h"
 #include "sim.h"
@@ -12,6 +13,7 @@
 
 typedef struct {
     Terrain terrain;
+    Biomes biomes; /* none, if a test makes none */
     SimClock clock;
     GroundGrid grid;
     Grass grass;
@@ -27,6 +29,8 @@ static bool land_setup(Land *fixture);
 static void land_teardown(Land *fixture);
 static Growth sow_folds(Land *land, float height_m, float slope);
 static Growth growth_of(const Grass *grass, GroundRect rect);
+static bool has_near(const Biomes *biomes, Vec2 at_m, Biome biome);
+static bool has_only(const Biomes *biomes, Vec2 at_m, Biome biome);
 
 FIXTURE(Land, land_setup, land_teardown)
 
@@ -77,11 +81,34 @@ TEST_F(Land, streams_run_bare_and_moist_ground_grows_taller) {
     CHECK(moist.tall > dry.tall + 0.1f);
 }
 
+/* the whole ground of one kind at a time */
+TEST_F(Land, every_kind_of_country_has_its_own_share_of_grass) {
+    static uint8_t kinds[POSTS * POSTS];
+    const Growth without_map = sow_folds(fixture, 5, 0);
+    fixture->biomes = (Biomes){ .posts_x = POSTS, .posts_y = POSTS, .biome = kinds };
+    Growth of[BIOME_COUNT];
+    for (int32_t biome = 0; biome < BIOME_COUNT; biome++) {
+        memset(kinds, biome, sizeof kinds);
+        of[biome] = sow_folds(fixture, 5, 0);
+        CHECK((BIOME_DENSITY[biome].grass_growth > 0) == (of[biome].tufts > 0));
+    }
+    CHECK_NEAR(of[BIOME_MEADOW].cover, without_map.cover, 0);
+    CHECK(of[BIOME_FOREST].cover < 0.6f * of[BIOME_MEADOW].cover);
+    CHECK(of[BIOME_BAMBOO].cover < 0.3f * of[BIOME_FOREST].cover);
+    CHECK(of[BIOME_WETLAND].tall > of[BIOME_MEADOW].tall + 0.1f);
+    CHECK(of[BIOME_VILLAGE].tall < of[BIOME_MEADOW].tall - 0.1f);
+    memset(kinds, BIOME_WETLAND,
+           sizeof kinds); /* it may lie as low as a beach, but not in the sea */
+    CHECK(sow_folds(fixture, 0.8f, 0).cover > 0.5f);
+    CHECK_INT(sow_folds(fixture, 0.1f, 0).tufts, 0);
+    fixture->biomes = (Biomes){ 0 };
+}
+
 /* the island the game starts on */
 TEST(island_is_green_around_home_bare_at_the_shore_and_the_same_for_the_same_seed) {
     static Sim sim;
     REQUIRE(sim_init(&sim, &(SimConfig){ .seed = 7, .ground = SIM_GROUND_ISLAND }));
-    grass_sow(&sim.grass, &sim.terrain);
+    grass_sow(&sim.grass, sim_land(&sim));
     const uint32_t first = sim.grass.fields_hash;
     const int32_t home_ix = (int32_t)ISLAND_HOME_X_M * 4, home_iy = (int32_t)ISLAND_HOME_Y_M * 4;
     const GroundRect home = { home_ix - 160, home_iy - 80, home_ix + 160, home_iy + 160 };
@@ -90,10 +117,13 @@ TEST(island_is_green_around_home_bare_at_the_shore_and_the_same_for_the_same_see
     for (int32_t i = 0; i < sim.ground.cols * sim.ground.rows; i += 7) {
         const GroundCell cell = { i % sim.ground.cols, i / sim.ground.cols };
         const Vec2 at = ground_cell_centre(cell);
-        wrong += sim.grass.cover[i] > 0 && terrain_height(&sim.terrain, at.x, at.y) < 1.2f;
+        const float low_m = terrain_height(&sim.terrain, at.x, at.y);
+        const bool is_marsh = has_near(&sim.biomes, at, BIOME_WETLAND);
+        wrong += sim.grass.cover[i] > 0 && low_m < (is_marsh ? 0.22f : 1.2f);
+        wrong += sim.grass.cover[i] > 0 && has_only(&sim.biomes, at, BIOME_PATH);
     }
     CHECK_INT(wrong, 0);
-    grass_sow(&sim.grass, &sim.terrain);
+    grass_sow(&sim.grass, sim_land(&sim));
     CHECK(sim.grass.fields_hash == first);
     sim_shutdown(&sim);
 }
@@ -123,7 +153,7 @@ static Growth sow_folds(Land *land, float height_m, float slope) {
         t->height[i] = height_m + slope * (float)((along_m < 12 ? along_m : 24 - along_m) - 6);
     }
     terrain_update_height_bounds(t);
-    grass_sow(&land->grass, t);
+    grass_sow(&land->grass, (MappedLand){ t, &land->biomes });
     /* without the last metre, where the ground runs on level beyond the last post */
     return growth_of(&land->grass, (GroundRect){ 0, 0, (POSTS - 1) * 4, (POSTS - 1) * 4 });
 }
@@ -141,4 +171,23 @@ static Growth growth_of(const Grass *grass, GroundRect rect) {
     growth.cover /= (float)((rect.ix1 - rect.ix0) * (rect.iy1 - rect.iy0));
     growth.tall /= growth.tufts ? (float)growth.tufts : 1;
     return growth;
+}
+
+/* within the border's reach */
+static bool has_near(const Biomes *biomes, Vec2 at_m, Biome biome) {
+    bool found = false;
+    for (int32_t i = 0; i < 25; i++) {
+        const Vec2 aside_m = { (float)(i % 5) - 2, (float)(i / 5) - 2 };
+        found |= biomes_at(biomes, at_m.x + aside_m.x, at_m.y + aside_m.y) == biome;
+    }
+    return found;
+}
+
+static bool has_only(const Biomes *biomes, Vec2 at_m, Biome biome) {
+    bool only = true;
+    for (int32_t i = 0; i < 9; i++) {
+        const Vec2 aside_m = { (float)(i % 3) - 1, (float)(i / 3) - 1 };
+        only &= biomes_at(biomes, at_m.x + aside_m.x, at_m.y + aside_m.y) == biome;
+    }
+    return only;
 }

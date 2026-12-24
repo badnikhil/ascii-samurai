@@ -1,8 +1,10 @@
 /* ground_material: what bare ground is made of at a place. ground_material_at is the one rule, and
- * both views draw by it. It is a plain guess from the shape of the land; a map of soils and
- * habitats replaces it. */
+ * both views draw by it: the shape of the land says where rock, sand and the beds of brooks are,
+ * and the map of the island (biomes.h) what lies there otherwise. */
 #ifndef GROUND_MATERIAL_H
 #define GROUND_MATERIAL_H
+#include <stdbool.h>
+#include <stdint.h>
 
 #define GROUND_SHORE_M 1.2f     /* above the sea: up to here it is sand */
 #define GROUND_ROCK_SLOPE 0.6f  /* 31 degrees: no soil stays on it */
@@ -15,6 +17,10 @@ typedef enum {
     GROUND_WET_SAND,
     GROUND_ROCK,
     GROUND_PEBBLES,
+    GROUND_LITTER,  /* of leaves, under trees */
+    GROUND_SHEATHS, /* and dead leaves of bamboo: paler */
+    GROUND_MUD,
+    GROUND_TRODDEN, /* earth that is walked on every day */
     GROUND_MATERIALS
 } GroundMaterial;
 
@@ -24,16 +30,19 @@ typedef struct {
     /* root of the area whose water runs through here, blended over the posts around: 0.25 to 0.56
      * of the one at the stream's own post, square metres */
     float stream_root_m;
+    int32_t soil; /* the GroundMaterial of the map there; GROUND_EARTH without a map */
 } GroundPlace;
 
 /* PERF: inline and without a branch, so that a loop over a row of places is vectorised */
 static inline GroundMaterial ground_material_at(GroundPlace place) {
-    GroundMaterial material = GROUND_EARTH;
-    material = place.above_sea_m < GROUND_SHORE_M ? GROUND_SAND : material;
-    material = place.above_sea_m < GROUND_WET_SAND_M ? GROUND_WET_SAND : material;
+    int32_t material = place.soil;
+    const bool is_low = place.above_sea_m < GROUND_SHORE_M;
+    material = is_low & (material == GROUND_EARTH) ? GROUND_SAND : material;
+    const bool is_washed = place.above_sea_m < GROUND_WET_SAND_M;
+    material = is_washed & (material == GROUND_SAND) ? GROUND_WET_SAND : material;
     material = place.slope > GROUND_ROCK_SLOPE ? GROUND_ROCK : material;
     material = place.stream_root_m > GROUND_BED_ROOT_M ? GROUND_PEBBLES : material;
-    return material;
+    return (GroundMaterial)material;
 }
 
 #define GROUND_SOIL_M 1.6f          /* how deep the rock lies under level ground, on average */

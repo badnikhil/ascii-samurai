@@ -51,7 +51,7 @@ void view_topdown_frame(ViewFrame *f, Vec3 look_at) {
  * whom: depth does. */
 void view_topdown_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out) {
     /*  0 terrain */
-    terrain_draw_topdown(&scene->sim->terrain, &scene->sim->clock, frame, out);
+    terrain_draw_topdown(sim_land(scene->sim), &scene->sim->clock, frame, out);
     grass_shade_ground(&scene->sim->grass, frame, &out->world);
     /*  1 clock and calendar */
     /*  2 sky */

@@ -5,9 +5,12 @@
 #include "ground_look.h"
 
 #define MAP_RIVER_SIDE_M 100 /* the map draws streams that drain a square of this side, 1 ha */
-#define MAP_RIVER_LIFT_ROWS 2
+#define MAP_RIVER_LIFT_ROWS 2.0f
+#define MAP_PATH_LIFT_ROWS 2.5f
 #define MAP_RIVER_PAPER 4 /* step of cell_paper */
+#define MAP_PATH_PAPER 11
 static const Rgb MAP_RIVER = { 140, 215, 255 };
+static const Rgb MAP_PATH = { 255, 236, 190 };
 
 typedef struct { /* one ground pass: what its row loop reads and writes */
     const ViewFrame *frame;
@@ -26,7 +29,7 @@ typedef struct {        /* columns of a row that lie side by side in the sheet t
 static LookLattice lattice_of(const ViewFrame *f);
 static void draw_ground_rows(const GroundPass *pass, int32_t nearest, int32_t farthest);
 static void draw_ground_run(const GroundPass *pass, int32_t row, ColumnRun run);
-static void draw_map_rivers(const Terrain *t, const ViewFrame *f, Grid *grid);
+static void draw_map_lines(MappedLand land, const ViewFrame *f, Grid *grid);
 
 /* Near (south) to far. Every column remembers the highest grid row it has filled. A sample that
  * lands above that mark fills down to it, so a slope facing the camera leaves no gap; one that
@@ -34,8 +37,9 @@ static void draw_map_rivers(const Terrain *t, const ViewFrame *f, Grid *grid);
  * that would fill grid row r if it were flat at sea level. The rows sampled beyond the screen grow
  * with the relief in sight, not with the peak at the other end of the island; a relief that needs
  * more of them than the sheet holds is drawn in bands. */
-void terrain_draw_topdown(const Terrain *t, const SimClock *clock, const ViewFrame *f,
+void terrain_draw_topdown(MappedLand land, const SimClock *clock, const ViewFrame *f,
                           ViewOut *out) {
+    const Terrain *t = land.terrain;
     const GroundPass pass = { .frame = f,
                               .grid = &out->world,
                               .top_rows = out->top_rows,
@@ -53,13 +57,13 @@ void terrain_draw_topdown(const Terrain *t, const SimClock *clock, const ViewFra
     const int32_t band = GROUND_SHEET_ROWS - 2; /* with a row more on each side */
     for (int32_t row = nearest; row >= farthest; row -= band) {
         const int32_t last = row - band + 1 > farthest ? row - band + 1 : farthest;
-        ground_sheet_cover(&out->ground_sheet, t, &pass.lattice,
+        ground_sheet_cover(&out->ground_sheet, land, &pass.lattice,
                            (SheetRect){ f->origin_col, f->origin_row + last - 1,
                                         f->origin_col + f->cols, f->origin_row + row + 2 });
         draw_ground_rows(&pass, row, last);
     }
     if (look_is_map(&pass.lattice)) {
-        draw_map_rivers(t, f, &out->world);
+        draw_map_lines(land, f, &out->world);
     }
 }
 
@@ -133,20 +137,28 @@ static void draw_ground_run(const GroundPass *pass, int32_t row, ColumnRun run) 
     }
 }
 
-/* A stream is one post wide and a cell of the map covers dozens, so the cells cannot look for the
- * streams: the streams look for their cells. */
-static void draw_map_rivers(const Terrain *t, const ViewFrame *f, Grid *grid) {
+/* A stream or a path is a few posts wide and a cell of the map covers dozens, so the cells cannot
+ * look for them: they look for their cells. Paths over rivers: there is the ford. */
+static void draw_map_lines(MappedLand land, const ViewFrame *f, Grid *grid) {
+    const Terrain *t = land.terrain;
     const FlaggedCell water = { cell_of('~', MAP_RIVER),
                                 (uint8_t)(CELL_SOLID | cell_paper(MAP_RIVER_PAPER)) };
-    for (int32_t post = 0; t->catchment && post < t->posts_x * t->posts_y; post++) {
-        if (t->catchment[post] < CATCHMENT_STEPS_PER_M * MAP_RIVER_SIDE_M ||
-            t->height[post] < t->sea_level_m) {
+    const FlaggedCell path = { cell_of(':', MAP_PATH),
+                               (uint8_t)(CELL_SOLID | cell_paper(MAP_PATH_PAPER)) };
+    for (int32_t post = 0; post < t->posts_x * t->posts_y; post++) {
+        const bool is_path = land.biomes->biome && land.biomes->biome[post] == BIOME_PATH;
+        const bool is_river = t->catchment &&
+                              t->catchment[post] >= CATCHMENT_STEPS_PER_M * MAP_RIVER_SIDE_M &&
+                              t->height[post] >= t->sea_level_m;
+        if (!is_path && !is_river) {
             continue;
         }
-        Vec3 at = { (float)(post % t->posts_x), (float)(post / t->posts_x), t->height[post] };
-        ScreenPos on_screen = view_project(f, at);
-        CellPos cell = { floor_to_i32(on_screen.col), floor_to_i32(on_screen.row) };
+        const Vec3 at = { (float)(post % t->posts_x), (float)(post / t->posts_x), t->height[post] };
+        const ScreenPos on_screen = view_project(f, at);
+        const CellPos cell = { floor_to_i32(on_screen.col), floor_to_i32(on_screen.row) };
         /* in front of the ground of its own cell */
-        grid_put_flagged(grid, cell, on_screen.depth_m - MAP_RIVER_LIFT_ROWS / f->rpm, water);
+        const float lift_rows = is_path ? MAP_PATH_LIFT_ROWS : MAP_RIVER_LIFT_ROWS;
+        grid_put_flagged(grid, cell, on_screen.depth_m - lift_rows / f->rpm,
+                         is_path ? path : water);
     }
 }

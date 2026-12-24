@@ -2,6 +2,7 @@
 #include "check.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "grass_fixture.h"
@@ -308,6 +309,20 @@ TEST_F(Walk, footing_follows_the_ground) {
     }
     CHECK_INT(kind_at(fixture, 20, 20), FOOTING_PEBBLES);
 }
+
+/* a river's bed is wider than the line of posts that its water runs through */
+TEST_F(Walk, footing_follows_the_map_of_the_island) {
+    Sim *sim = &fixture->sim;
+    const int32_t cols = sim->terrain.posts_x, rows = sim->terrain.posts_y;
+    uint8_t *kinds = calloc((size_t)(cols * rows), 1);
+    REQUIRE(kinds);
+    kinds[10 + 10 * cols] = BIOME_RIVER;
+    kinds[20 + 10 * cols] = BIOME_FOREST;
+    sim->biomes = (Biomes){ .posts_x = cols, .posts_y = rows, .biome = kinds };
+    CHECK_INT(kind_at(fixture, 10, 10), FOOTING_PEBBLES);
+    CHECK_INT(kind_at(fixture, 20, 10), FOOTING_SOIL);
+    CHECK_INT(kind_at(fixture, 30, 10), FOOTING_SOIL);
+} /* the sim frees the map */
 
 TEST_F(Walk, footing_is_what_she_stands_on) {
     static const struct {

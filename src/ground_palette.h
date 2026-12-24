@@ -1,18 +1,23 @@
 /* ground_palette: the colours of the ground and the sea. A paper is what a cell shows round its ink
- * (CELL_PAPER), one for each material; a mark is a glyph and how bright it stands on the paper. */
+ * (CELL_PAPER), one for each material and, on the map, for each kind of country; a mark is a glyph
+ * and how bright it stands on the paper. */
 #ifndef GROUND_PALETTE_H
 #define GROUND_PALETTE_H
 #include <stdint.h>
 
+#include "biome.h"
 #include "grid.h"
 #include "ground_material.h"
+#include "rgbf.h"
 
 enum {
     /* papers after those of the materials */
     GROUND_TURF = GROUND_MATERIALS, /* earth so far off that its grass is only a colour */
     GROUND_SUBSOIL,
     GROUND_SEA,
-    GROUND_PAPERS
+    GROUND_NEAR_PAPERS,
+    GROUND_ON_MAP = GROUND_NEAR_PAPERS, /* one for each Biome, bright and far apart */
+    GROUND_PAPERS = GROUND_ON_MAP + BIOME_COUNT
 };
 #define GROUND_MARKS 16 /* the most marks a paper has */
 #define GROUND_SHADES 64
@@ -59,9 +64,13 @@ enum {
     BEHIND_MARKS
 };
 typedef struct {
-    FlaggedCell cells[BEHIND_MAX_M + 1][GROUND_PAPERS][BEHIND_MARKS];
+    FlaggedCell cells[BEHIND_MAX_M + 1][GROUND_NEAR_PAPERS][BEHIND_MARKS];
 } BehindPalette;
 
 void ground_palette_make(GroundPalette *palette);
 void ground_behind_make(BehindPalette *palette);
+/* the colour of level ground of a material close by, before any light and mark; linear */
+Rgbf ground_paper(GroundMaterial material);
+/* the colour of level ground of that kind on the map, as its cells show it */
+Rgb ground_map_colour(Biome biome);
 #endif

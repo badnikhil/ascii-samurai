@@ -278,7 +278,7 @@ TEST_F(SmallSims, wind_moves_the_grass_in_the_same_step) {
 /* the grass after the ground, or its sway would lag a tile behind the hero */
 TEST_F(SmallSims, sway_of_the_grass_follows_the_awake_ground_in_the_same_step) {
     Sim *sim = &fixture->sim;
-    grass_sow(&sim->grass, &sim->terrain);
+    grass_sow(&sim->grass, sim_land(sim));
     add_hero_on_flat_ground(sim);
     const Input idle = { 0 };
     sim_step(sim, &idle);
@@ -382,6 +382,8 @@ TEST_F(SmallSims, sim_hash_sees_a_change_in_every_part) {
     /*  0 terrain */
     sim->terrain.height[0] += 1.0f;
     terrain_update_height_bounds(&sim->terrain);
+    CHECK(hash_moved(sim, &hash));
+    sim->biomes.hash++;
     CHECK(hash_moved(sim, &hash));
     /*  1 clock and calendar */
     sim->clock.day_s += 1.0;
@@ -518,8 +520,8 @@ TEST_F(SmallSims, each_seeded_system_hashes_apart_for_two_seeds) {
     /*  8 vegetation */
     CHECK_INT(ground_hash(&other->ground), ground_hash(&sim->ground));
     CHECK_INT(grass_hash(&other->grass), grass_hash(&sim->grass)); /* bare */
-    grass_sow(&fixture->sim.grass, &sim->terrain);
-    grass_sow(&fixture->other_seed.grass, &other->terrain);
+    grass_sow(&fixture->sim.grass, sim_land(sim));
+    grass_sow(&fixture->other_seed.grass, sim_land(other));
     CHECK(grass_hash(&other->grass) != grass_hash(&sim->grass));
     /*  9 precipitation */
     CHECK(rain_hash(&other->rain) != rain_hash(&sim->rain));

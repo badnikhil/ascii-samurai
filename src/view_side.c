@@ -53,7 +53,7 @@ void view_side_frame(ViewFrame *f, Vec3 look_at) {
  * whom: depth does. */
 void view_side_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out) {
     /*  0 terrain */
-    terrain_draw_side(&scene->sim->terrain, &scene->sim->clock, frame, out);
+    terrain_draw_side(sim_land(scene->sim), &scene->sim->clock, frame, out);
     /*  1 clock and calendar */
     /*  2 sky */
     sky_draw_side(&scene->sim->sky, frame, out);

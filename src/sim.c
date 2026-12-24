@@ -69,6 +69,10 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
                  : terrain_init(&sim->terrain, posts_x, posts_y))) {
         goto fail;
     }
+    const PlacesConfig places = { config->seed, { ISLAND_HOME_X_M, ISLAND_HOME_Y_M } };
+    if (island && !biomes_make(&sim->biomes, &sim->terrain, &places)) {
+        goto fail;
+    }
     /*  1 clock and calendar */
     clock_init(&sim->clock);
     /*  2 sky */
@@ -145,6 +149,7 @@ void sim_shutdown(Sim *sim) {
     /*  2 sky */
     /*  1 clock and calendar */
     /*  0 terrain */
+    biomes_free(&sim->biomes);
     terrain_shutdown(&sim->terrain);
     memset(sim, 0, sizeof *sim);
 }
@@ -267,6 +272,7 @@ uint32_t sim_hash(const Sim *sim) {
         sim->seed,
         /*  0 terrain */
         terrain_hash(&sim->terrain),
+        biomes_hash(&sim->biomes),
         /*  1 clock and calendar */
         clock_hash(&sim->clock),
         /*  2 sky: worked out from the clock, the seed and the clouds alone */
