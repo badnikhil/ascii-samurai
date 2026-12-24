@@ -7,6 +7,7 @@ layout(std140) uniform Lamps {
     vec4 lamp_inside[LAMPS_WITH_SHADOW];  // behind a door: the flame in the room; w: how much their shadows count
     vec4 lamp_door[LAMPS_WITH_SHADOW];    // squares of its lattice, across and down; how near its shadows begin, 0: no door
     vec4 lamp_across[LAMPS_WITH_SHADOW], lamp_up[LAMPS_WITH_SHADOW], lamp_ahead[LAMPS_WITH_SHADOW]; // seen from that flame
+    vec4 lamp_halo[LAMPS_SHINING / 4];   // how much each lights the air in the light picture
     vec4 lamp_ground;                    // the land that uLampGround shows: its south-west corner, its side; w: how much light hangs in the air
     ivec4 lamp_count;                    // so many places of lamp_now are in use, some of them empty
 };

@@ -9,6 +9,7 @@
 
 #define LAMPS_SHINING 16    /* the lamps nearest to her light a picture, */
 #define LAMPS_WITH_SHADOW 8 /* and the first of them throw shadows */
+#define LAMPS_WITH_HALO 4   /* so many light the air round them in the light picture */
 #define LAMP_REACH_M 9.0f   /* no light farther from a lamp than this */
 
 /* ---- for who builds a LookSet: what the lamp is that was put into the table last ---- */
@@ -35,8 +36,9 @@ typedef struct {
     Vec3 at, rest;     /* the light now, and when nothing moves it; from LampMoment.origin */
     float now, steady; /* how strong; steady: without flicker, by which signs are chosen */
     float shadow;      /* 0..1: how much its shadows count */
-    Vec3 inside;       /* LAMP_DOOR: the flame in the room */
-    Vec4 to_door[3];   /* a place, from the origin, as (across, up, ahead) seen from that flame: */
+    float halo;      /* 0..1: the same of its light in the air, in the light picture; 0 of a door */
+    Vec3 inside;     /* LAMP_DOOR: the flame in the room */
+    Vec4 to_door[3]; /* a place, from the origin, as (across, up, ahead) seen from that flame: */
     float door_near_m; /* the paper is -ahead .. ahead both ways and so far ahead; 0: no door */
     Vec2 squares;
 } LampLight;
