@@ -15,7 +15,8 @@ typedef struct { /* as the vertex shader reads it */
     Vec3 pos;    /* metres from the mesh's origin */
     Vec3 normal; /* unit, outwards */
     Vec2 place;  /* across and down the net, 0..1 */
-    uint8_t stuff, spare[3];
+    Vec3 weave;  /* hers only: share of the way across, metres down, metres across there */
+    uint8_t stuff, part, spare[2]; /* part: hers only: which of her forms, from 1 */
 } MeshVertex;
 
 typedef struct { /* a letter on a surface, the same */
@@ -44,7 +45,6 @@ typedef struct {
     /* Cloth stretches a little all the time. If its letters were counted anew for each picture, all
      * of them would jump whenever the count changes. */
     LetterCount kept[MESH_KEPT];
-    float letter_scale; /* mesh_add_letters makes its cells this much larger; 1 from mesh_init */
 } SolidMesh;
 
 typedef struct {
@@ -68,10 +68,7 @@ void mesh_shutdown(SolidMesh *mesh);
 void mesh_clear(SolidMesh *mesh);
 /* The outside is where `down` x `across` points: seen from there the columns go to the right. */
 void mesh_add_net(SolidMesh *mesh, const MeshNet *net);
-/* Letters as large as asked for (1 = as the nets say), in steps of the square root of two. The step
- * changes only when it is clearly wrong: at a border the letters would jump back and forth. */
-void mesh_scale_letters(SolidMesh *mesh, float wanted);
-/* one letter for each cell_m * letter_scale of the spread-out net */
+/* one letter for each cell_m of the spread-out net */
 void mesh_add_letters(SolidMesh *mesh, const MeshNet *net, Vec2 cell_m);
 /* the points of a net round the rings, `cols` to a ring, from the first ring to the last */
 void mesh_net_round(const MeshRing *rings, int32_t ring_count, int32_t cols, Vec3 *out_points);

@@ -64,6 +64,9 @@
     X(PFNGLBLENDFUNCPROC, glBlendFunc)                                                             \
     X(PFNGLPOLYGONOFFSETPROC, glPolygonOffset)                                                     \
     X(PFNGLDRAWBUFFERPROC, glDrawBuffer)                                                           \
+    X(PFNGLDRAWBUFFERSPROC, glDrawBuffers)                                                         \
+    X(PFNGLCLEARBUFFERFVPROC, glClearBufferfv)                                                     \
+    X(PFNGLRENDERBUFFERSTORAGEPROC, glRenderbufferStorage)                                         \
     X(PFNGLREADBUFFERPROC, glReadBuffer)                                                           \
     X(PFNGLGENBUFFERSPROC, glGenBuffers)                                                           \
     X(PFNGLBINDBUFFERPROC, glBindBuffer)                                                           \
