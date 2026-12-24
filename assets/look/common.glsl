@@ -63,6 +63,13 @@ vec4 water_at(vec2 xy) {
     vec2 size = vec2(textureSize(uWater, 0));
     return texture(uWater, (clamp(xy + origin.xy, vec2(0.0), size - 1.0) + 0.5) / size) * vec4(LOOK_DEEP_M, LOOK_FAST_MPS, LOOK_FAST_MPS, 1.0);
 }
+const float STILL_MPS = 0.10; // slower than any river: the pond
+// she stands in water of this level: it parts round her, and rings go out from there; 0..1
+float ring_round_her(vec2 at, float level) {
+    float from_her = length(at - her.xy), going = fract(0.45 * screen.w);
+    float close_ = smoothstep(0.13, 0.04, abs(from_her - 0.45)), out_ = smoothstep(0.10, 0.03, abs(from_her - 0.5 - 0.9 * going)) * (1.0 - going);
+    return her.z < level - 0.05 ? max(close_, out_) : 0.0;
+}
 // below the level of the fresh water of the land: hidden by it
 bool is_under_water(vec3 pos) { return pond.z <= 0.0 && fresh.y > 0.0 && pos.z < fresh.x && water_at(pos.xy).x > 0.0; }
 // The sun on water, 0..1: a place shows it when the slope of its wave is the one that throws it into the eye.

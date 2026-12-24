@@ -32,7 +32,7 @@ void main() {
     if ((uPass == 0 || uPass == 3) && uMirror <= 0.0 && is_under_water(vPos)) discard;
     if (uPass == 3) { outColour = vec4(0.0, 0.0, 0.0, 1.0); return; }
     if (uPass != 0) { outColour = vec4(1.0); return; }
-    if (uMirror > 0.0 && pond.z <= 0.0 && vPos.z < water_z()) discard; // what stands in the water has no picture there
+    if (uMirror > 0.0 && pond.z <= 0.0 && (vPos.z < water_z() || length(water_at(vPos.xy).yz) > STILL_MPS)) discard; // what stands in the water has no picture there, nor in a river
     if (uMirror > 0.0 && (vStuff == 25 || vStuff == 26)) discard; // BARK, NEEDLE: a pine torn by ripples is only shreds
     if (is_torn(is_thing(vStuff) ? 0.0 : -0.22)) discard;
     float tall_m = LETTER_M * finer_of(vStuff), cols = cols_of(vWeave, tall_m); // hers, in the pond

@@ -257,10 +257,7 @@ vec3 still_water(vec2 top, float z, float deep, vec3 bed, float px_m) {
     float glyph = one_of((seed & 4u) == 0u ? FOUR(94, 13, 94, 29) : FOUR(94, 14, 13, 94), seed); // ~ - ~ = ~ . - ~
     float light = 0.20 + mix(0.55, 1.5 * wave * wave, direct.w) * (0.6 + 0.8 * unit(hash_u(seed ^ 3u)));
     float crest = smoothstep(0.76, 0.92, wave + 0.10 * unit(more));
-    // she stands in it: the water parts round her, and rings go out from there
-    float from_her = length(centre - her.xy), going = fract(0.45 * screen.w);
-    float ring = her.z < z ? max(smoothstep(0.13, 0.04, abs(from_her - 0.45)), smoothstep(0.10, 0.03, abs(from_her - 0.5 - 0.9 * going)) * (1.0 - going)) : 0.0;
-    crest = max(crest, ring);
+    crest = max(crest, ring_round_her(centre, z));
     vec3 sign_ = (dark * 1.6 + heaven) * light + heaven * mix(vec3(2.6), 3.0 * lit_rgb.rgb / max(luminance(lit_rgb.rgb), 1e-3), 0.85 * lit_rgb.w) * crest; // a low sun gilds the crests
     bottom *= 1.0 - 0.5 * crest;
     if (unit(hash_u(more)) < bottom * 0.8) { glyph = one_of(FOUR(79, 14, 79, 26), more); sign_ = mix(sign_, bed * 1.3, bottom); } // o . o :
@@ -287,7 +284,6 @@ vec3 still_water(vec2 top, float z, float deep, vec3 bed, float px_m) {
     seen += sun_on_water() * (0.045 * share + share * 0.10 * disc + 1.5 * sun_on * disc);
     return seen + vec3(0.50, 0.58, 0.72) * shine * (0.25 + 0.9 * unit(hash_u(star))) * smoothstep(0.15, 0.55, swell(place * 1.7, screen.w * 1.3));
 }
-const float STILL_MPS = 0.10; // slower than any river: the pond
 vec4 river_stone(vec2 place) { return boulder(place, 1.5, 0.24, 61u); }
 vec3 water_over(vec4 water, vec2 bed_place, vec3 bed, float px_m, vec3 way_in) {
     vec2 top = vPos.xy + way_in.xy / way_in.z * water.x, place = to_world(top); // the eye meets the surface first

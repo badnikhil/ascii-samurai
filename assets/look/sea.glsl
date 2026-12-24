@@ -52,6 +52,7 @@ void main() {
     float run = depth + 0.04 * sin(screen.w * 0.75 + 5.0 * bent) + 0.05 * (grain(drift, 5.0).r - 0.5);
     float hem = smoothstep(0.045, 0.015, run), film = smoothstep(0.16, 0.05, run) * smoothstep(0.52, 0.64, flakes);
     float foam = max(crest * broken, max(broken * lace, max(max(0.75 * hem, 0.6 * film), swell * smoothstep(0.62, 0.85, torn + 0.3 * (grain(place, 5.0).r - 0.5)) * 0.55)));
+    swell = max(swell, ring_round_her(vPos.xy, origin.w));
     // small waves of the wind on it all
     vec3 wave = waves(place, screen.w);
     float ruffle = grain(place + vec2(0.35, -0.22) * screen.w, 19.0).r + 0.5 * (grain(place - vec2(0.2, 0.3) * screen.w, 7.0).r - 0.5);
