@@ -113,11 +113,11 @@ void main() {
         blue *= mix(1.0, 0.16, smoothstep(0.80, 0.98, iris)); // its dark edge
         blue *= mix(0.02, 1.0, smoothstep(0.40 - round_, 0.40 + round_, iris)); // the pupil
         blue += 1.6 * smoothstep(0.17, 0.10, length(vec2((vPlace.x - 0.5) * 2.0 / 0.370 + 0.28, (0.95 - 2.0 * vPlace.y) / 0.61 - 0.30)));
-        blue *= mix(1.0, 0.42 + 0.75 * luminance(light.rgb), 0.55) * mix(0.95, 0.80, day);
+        blue *= mix(1.45, 0.80 * mix(1.0, 0.42 + 0.75 * luminance(light.rgb), 0.55), day); // it is a light of its own
         vec3 eye_ = mix(blue, white, smoothstep(1.0 - round_, 1.0 + round_, iris));
-        eye_ = mix(EYE_LIGHT * 2.2 + vec3(0.6, 1.0, 1.1), eye_, near);
+        eye_ = mix((EYE_LIGHT * 2.2 + vec3(0.6, 1.0, 1.1)) * mix(2.4, 1.0, day), eye_, near);
         seen = mix(seen, eye_, smoothstep(-soft, soft, inner));
-        seen = mix(seen, vec3(0.012, 0.010, 0.014), max(lashes(vPlace, open), 0.6 * under_lid(vPlace, open)) * mix(0.45, 1.0, near));
+        seen = mix(seen, vec3(0.012, 0.010, 0.014), max(lashes(vPlace, open), 0.6 * under_lid(vPlace, open)) * mix(0.10, 1.0, near)); // far off only the light is left
     }
     outColour = vec4(seen, 1.0);
 }

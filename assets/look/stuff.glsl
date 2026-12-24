@@ -17,13 +17,13 @@ vec3 eye_grown(int stuff, vec3 pos) {
     vec3 middle = distance(pos, eyes[0].xyz) < distance(pos, eyes[1].xyz) ? eyes[0].xyz : eyes[1].xyz;
     vec3 off = pos - middle; // higher, not broader: they stay two
     float far = 1.0 - close_by(screen.z / length(eye.xyz - middle));
-    return middle + off * (1.0 - 0.28 * far) + up.xyz * dot(off, up.xyz) * 0.9 * far;
+    return middle + off * (1.0 - 0.28 * far) + up.xyz * dot(off, up.xyz) * 1.7 * far;
 }
 // Her eye on its patch, x -1 at the nose .. 1, y -1 .. 1 up. x: how far inside the lids (above 0 in the eye), y: how
 // far over the edge of the upper lid, z: how far under that of the lower one.
 vec3 eye_lids(vec2 place, float open) {
     float x = (place.x - 0.5) / 0.40, y = 1.0 - 2.0 * place.y;
-    float over = 0.50 * pow(max(1.0 - pow(abs(x - 0.10 * (1.0 - x * x)), 2.4), 0.0), 0.62) + 0.06 * x;
+    float over = 0.42 * pow(max(1.0 - pow(abs(x - 0.10 * (1.0 - x * x)), 2.4), 0.0), 0.62) + 0.06 * x;
     float under = -0.36 * pow(max(1.0 - x * x, 0.0), 0.75) + 0.06 * x;
     over = mix(under + 0.02, over, open);
     float past = 0.8 * max(abs(x) - 1.0, 0.0);
@@ -34,7 +34,7 @@ float in_eye(vec2 place, float open) { return eye_lids(place, open).x; }
 float lashes(vec2 place, float open) {
     float x = (place.x - 0.5) / 0.40, y = 1.0 - 2.0 * place.y, soft = clamp(fwidth(place.y) * 2.0, 0.03, 0.4);
     vec3 lids = eye_lids(place, open);
-    float heavy = mix(0.17, 0.32, smoothstep(-0.9, 0.6, x)) * smoothstep(-1.10, -0.7, x) * smoothstep(1.22, 0.95, x);
+    float heavy = mix(0.20, 0.36, smoothstep(-0.9, 0.6, x)) * smoothstep(-1.10, -0.7, x) * smoothstep(1.22, 0.95, x);
     float rim = smoothstep(soft, -soft, abs(lids.y - 0.5 * heavy) - 0.55 * heavy);
     float tail_ = smoothstep(soft, -soft, abs(y - 0.10 - 0.55 * (x - 0.90)) - 0.13 * smoothstep(1.24, 0.95, x)) * step(0.80, x) * step(x, 1.24);
     return max(rim, tail_);
@@ -102,6 +102,9 @@ vec3 face_colour(vec2 place) {
     skin = mix(skin, linear(vec3(232, 150, 128)), 0.42 * exp(-dot(cheek, cheek)));
     skin = mix(skin, linear(vec3(188, 124, 108)), 0.50 * exp(-dot(lid, lid))); // over her eyes
     // from the nose out and up, thin at the end; at its beginning the hairs stand
+    // the shade of the scarf on her cheek; UPPER_EDGE in hero_scarf.c
+    float edge_y = -0.0125 - 0.0115 * smoothstep(0.004, 0.040, at.x);
+    skin *= mix(vec3(0.62, 0.42, 0.40), vec3(1.0), smoothstep(0.0, 0.0085, at.y - edge_y));
     float t = (at.x - 0.0125) / 0.0430, middle = 0.0205 + 0.0125 * t - 0.0098 * t * t;
     float half_ = 0.0034 * smoothstep(-0.10, 0.18, t) * (1.0 - 0.80 * smoothstep(0.30, 1.02, t)), soft = clamp(fwidth(at.y), 0.0005, 0.004);
     float brow = smoothstep(soft, -soft, abs(at.y - middle) - half_) * step(0.0, 1.03 - t) * step(-0.1, t);

@@ -103,8 +103,8 @@ static const OutfitCloth CLOTHS[] = {
         { LOWER_BODY, 0.02f } },
     [KIND_SCARF] = { /* light wool */
         { .cols = SCARF_COLS, .rows = SCARF_ROWS, .held_rows = 1, .fold = 0.72f, .bend = 0.6f,
-          .damping_per_s = 1.5f, .drag_per_m = DRAG_PER_M(0.24f) },
-        { UPPER_BODY | LOWER_BODY | ARMS, 0.050f } },
+          .damping_per_s = 3.0f, .drag_per_m = DRAG_PER_M(0.24f) },
+        { UPPER_BODY | LOWER_BODY | ARMS, 0.058f } },
 };
 static const struct {
     OutfitKind kind;

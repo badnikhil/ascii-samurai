@@ -101,8 +101,8 @@ static void cut_face(void) {
         const float hangs_m = up_m + 0.016f * ahead + 0.006f * sinf(2 * turn_rad + 5 * lap);
         const float folds = 0.7f * fold(TAU_F * hangs_m / 0.0165f + 1.3f * sinf(3 * turn_rad)) +
                             0.3f * fold(TAU_F * hangs_m / 0.0100f + 2 * aside + 1);
-        float lift_m = 0.002f + LAP_M * edge * shape_smooth(-0.2f, 0.5f, down) +
-                       FOLD_M * folds * shape_smooth(0, 0.08f, down);
+        float lift_m = 0.0012f + LAP_M * edge * shape_smooth(0, 0.35f, down) +
+                       FOLD_M * folds * shape_smooth(0, 0.14f, down);
         lift_m = row == 0 ? -0.012f : lift_m;
         points[i] = vec3_add(at, (Vec3){ lift_m * ahead, lift_m * aside, STAND_HEAD_M });
     }

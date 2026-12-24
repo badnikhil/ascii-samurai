@@ -12,8 +12,8 @@
 #define HAIR_COLS 110
 #define HAIR_ROWS 26
 #define STRAND_COLS 6
-#define STRAND_ROWS 12
-#define FRINGE 46
+#define STRAND_ROWS 10
+#define FRINGE 54
 #define WISPS 26 /* loose hairs at the outline */
 #define LOOP_COLS 10
 #define LOOP_ROWS 9
@@ -87,15 +87,15 @@ typedef struct { /* a strand of hair, thin at its end */
 /* two on each side hang before her ears, over the scarf; to her left, the others are their mirror
  * image */
 static const HairLock LOOSE[] = {
-    { { { 0.040f, 0.0600f, 0.060f },
-        { 0.047f, 0.0740f, 0.020f },
+    { { { 0.024f, 0.0560f, 0.066f },
+        { 0.042f, 0.0735f, 0.030f },
         { 0.052f, 0.0850f, -0.025f },
         { 0.054f, 0.0880f, -0.062f },
         { 0.053f, 0.0860f, -0.104f } },
       0.0036f,
       0.0020f },
-    { { { 0.030f, 0.0640f, 0.056f },
-        { 0.038f, 0.0780f, 0.014f },
+    { { { 0.016f, 0.0600f, 0.062f },
+        { 0.033f, 0.0765f, 0.024f },
         { 0.044f, 0.0900f, -0.022f },
         { 0.043f, 0.0930f, -0.046f },
         { 0.042f, 0.0930f, -0.074f } },
@@ -125,7 +125,7 @@ static void cut_ear(int32_t side);
 static float face_relief(float left_m, float up_m);
 static Vec3 face_at(float turn_rad, float up_m);
 static void cut_strands(const HairLock *locks, int32_t count, bool are_loose);
-static void cut_loose(void);
+static void cut_loose(int32_t side);
 static void cut_fringe(void);
 static void cut_wisps(void);
 static float any(int32_t nth, int32_t of);
@@ -138,7 +138,8 @@ void hero_head_cut(void) {
     cut_hair();
     cut_fringe();
     cut_wisps();
-    cut_loose();
+    cut_loose(SIDE_LEFT);
+    cut_loose(SIDE_RIGHT);
     cut_bow();
     cut_eye(SIDE_LEFT);
     cut_eye(SIDE_RIGHT);
@@ -148,6 +149,7 @@ void hero_head_put(FormFitting *fit, const FormFrame *head, const FormFrame *loo
     for (int32_t i = 0; i < 6; i++) { /* her face, her ears, her hair */
         form_put(fit, head);
     }
+    form_put_between(fit, head, loose);
     form_put_between(fit, head, loose);
     form_put(fit, head); /* the loops and the knot of the bow */
     form_put(fit, head);
@@ -175,9 +177,6 @@ static void cut_face(void) {
                       &hair_up_m);
         const float deeper = 1 - 0.13f * shape_smooth(0.004f, 0.022f, at.z - hair_up_m);
         at = vec3_add(HAIR_MIDDLE_M, vec3_scale(vec3_sub(at, HAIR_MIDDLE_M), deeper));
-        if (at.x < 0) { /* nothing is painted behind */
-            places[i].x = 1;
-        }
         if (col < FACE_COLS) {
             points[col + row * FACE_COLS] = at;
         }
@@ -222,7 +221,7 @@ static void cut_ear(int32_t side) {
     for (int32_t i = 0; i < EAR_COLS * EAR_ROWS; i++) {
         const float turn = out * TAU_F * (float)(i % EAR_COLS) / EAR_COLS;
         const int32_t row = i / EAR_COLS;
-        const float c = cosf(turn), n = sinf(turn) * out; /* to the front n > 0 */
+        const float c = cosf(turn), n = sinf(turn); /* to the front n > 0 */
         const float high_m = c > 0 ? 0.026f : 0.026f,
                     wide_m = lerpf(0.0140f, 0.0090f, fmaxf(-c, 0));
         const float rise_m = RISES[row] * (n > 0.5f && row > 3 ? 0.35f : 1);
@@ -329,7 +328,7 @@ static Vec3 off_egg(Vec3 at) {
 /* One form for all of them: each begins and ends in a point, so nothing is seen of the way from one
  * to the next. */
 static void cut_strands(const HairLock *locks, int32_t count, bool are_loose) {
-    enum { MOST = FORM_POINTS_MAX / STRAND_COLS / STRAND_ROWS };
+    enum { MOST = FORM_POINTS_MAX / (STRAND_COLS + 1) / STRAND_ROWS };
     MeshRing rings[MOST * STRAND_ROWS];
     Vec3 points[MOST * STRAND_ROWS * STRAND_COLS];
     float shares[MOST * STRAND_ROWS * STRAND_COLS];
@@ -342,8 +341,9 @@ static void cut_strands(const HairLock *locks, int32_t count, bool are_loose) {
                                     shape_way(lock->way, 5, fmaxf(t - 0.04f, 0)));
         const Vec3 off_head = vec3_norm((Vec3){ at.x + 0.02f, at.y, fmaxf(at.z, 0) });
         const bool is_end = row == 0 || row == STRAND_ROWS - 1;
-        const float wide =
-            is_end ? 1e-3f : (0.75f + 0.25f * shape_smooth(0, 0.4f, t)) * powf(1 - t * t, 0.7f);
+        const float wide = is_end ? 1e-3f
+                                  : (0.75f + 0.25f * shape_smooth(0, 0.4f, t)) *
+                                        powf(1 - t, 0.55f) * (1 + 0.5f * t);
         rings[i] = shape_ring(
             at, along, vec3_cross(along, off_head),
             (Vec2){ lock->wide_m * wide, lock->thick_m * wide * shape_smooth(-0.1f, 0.5f, t) });
@@ -357,16 +357,17 @@ static void cut_strands(const HairLock *locks, int32_t count, bool are_loose) {
     form_set_shares(shares);
 }
 
-static void cut_loose(void) {
-    HairLock locks[2 * SHAPE_COUNT(LOOSE)];
-    for (int32_t i = 0; i < 2 * SHAPE_COUNT(LOOSE); i++) {
-        locks[i] = LOOSE[i / 2];
+static void cut_loose(int32_t side) {
+    HairLock locks[SHAPE_COUNT(LOOSE)];
+    for (int32_t i = 0; i < SHAPE_COUNT(LOOSE); i++) {
+        locks[i] = LOOSE[i];
         for (int32_t k = 0; k < 5; k++) {
-            locks[i].way[k].y *= side_sign(i % 2);
-            locks[i].way[k].z += i % 2 == 0 || k < 2 ? 0 : 0.004f * (float)(k - 1); /* no mirror */
+            locks[i].way[k].y *= side_sign(side);
+            locks[i].way[k].z +=
+                side == SIDE_LEFT || k < 2 ? 0 : 0.004f * (float)(k - 1); /* no mirror */
         }
     }
-    cut_strands(locks, 2 * SHAPE_COUNT(LOOSE), true);
+    cut_strands(locks, SHAPE_COUNT(LOOSE), true);
 }
 
 /* 0 .. 1 */
@@ -379,20 +380,27 @@ static float any(int32_t nth, int32_t of) {
 static void cut_fringe(void) {
     HairLock locks[FRINGE];
     for (int32_t i = 0; i < FRINGE; i++) {
-        const float from_deg = lerpf(-60, 60, ((float)i + 0.9f * any(i, 0)) / FRINGE);
+        const int32_t layer = i % 3; /* 0 lies nearest to her skin and is the longest */
+        const float from_deg = lerpf(-61, 61, ((float)i + 0.9f * any(i, 0)) / FRINGE);
         const float away = from_deg < PARTED_DEG ? -1.0f : 1.0f;
         const float to_deg = from_deg + away * lerpf(3, 20, any(i, 1));
         const float aside = shape_smooth(18, 62, fabsf(to_deg));
-        const float end_up_m =
-            lerpf(0.031f, -0.004f, aside) + 0.022f * (any(i, 2) - 0.35f) * (1 - 0.5f * aside);
+        const float is_long = any(i, 12) > 0.84f ? 0.010f : 0;
+        const float end_up_m = lerpf(0.030f, -0.004f, aside) + 0.0065f * (float)layer +
+                               (0.017f * (any(i, 2) - 0.4f) - is_long) * (1 - 0.6f * aside);
         const Vec3 root = hairline_at(from_deg * SHAPE_RAD);
-        const Vec3 under = hair_at(root, from_deg * SHAPE_RAD, lerpf(0.10f, 0.30f, any(i, 11)));
-        locks[i].way[0] = vec3_sub(under, vec3_scale(vec3_norm(under), 0.004f));
-        for (int32_t k = 1; k < 5; k++) {
-            const float t = (float)k / 4, deg = lerpf(from_deg, to_deg, t * t);
-            const float up_m = lerpf(root.z + 0.010f, end_up_m, powf(t, 1.25f));
+        const float back = lerpf(0.10f, 0.42f, any(i, 11));
+        for (int32_t k = 0; k < 2; k++) { /* it comes out of the combed hair by and by */
+            const Vec3 at = hair_at(root, from_deg * SHAPE_RAD, k == 0 ? back : 0.45f * back);
+            const float off_m = k == 0 ? -0.0025f : 0.0006f + 0.0009f * (float)layer;
+            locks[i].way[k] =
+                vec3_add(at, vec3_scale(vec3_norm(vec3_sub(at, HAIR_MIDDLE_M)), off_m));
+        }
+        for (int32_t k = 2; k < 5; k++) {
+            const float t = (float)(k - 1) / 3, deg = lerpf(from_deg, to_deg, t * t);
+            const float up_m = lerpf(root.z + 0.012f, end_up_m, powf(t, 1.15f));
             const float off_m =
-                0.0050f + 0.0060f * sinf(PI_F * (0.25f + 0.62f * t)) + 0.002f * any(i, 3);
+                lerpf(0.0085f, 0.0040f, t) + 0.0016f * (float)layer + 0.0015f * any(i, 3);
             const Vec3 skin = face_at(deg * SHAPE_RAD, up_m);
             locks[i].way[k] = vec3_add(
                 skin, vec3_scale((Vec3){ cosf(deg * SHAPE_RAD), sinf(deg * SHAPE_RAD), 0 }, off_m));

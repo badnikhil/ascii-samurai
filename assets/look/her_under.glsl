@@ -72,21 +72,22 @@ void main() {
     if (vStuff >= SCARF) {
         vec4 paint = armour_paint(vStuff, vPlace, vWeave, inside);
         colour = paint.rgb;
-        if (vStuff == SCARF) { tone = max(tone, 0.13); colour *= mix(0.62, 1.22, smoothstep(0.25, 0.95, tone)); } // paler along its folds
+        if (vStuff == SCARF) { tone = mix(tone, 0.13 + 0.87 * smoothstep(-0.30, 0.65, dot(normal, key)), 0.6); tone = max(tone, 0.13); colour *= mix(0.62, 1.22, smoothstep(0.25, 0.95, tone)); } // paler along its folds
         gleam = paint.a * (0.75 * shine + 0.25 * pow(max(dot(normal, normalize(key + to_eye)), 0.0), 5.0));
     } else if (vStuff == HAIR || vStuff == TAIL) {
         // Near black, each hair a little lighter or darker than the next, and across them all one soft band of light:
         // along a hair the light slides (Kajiya and Kay), so the band follows the flow, not the form.
         float hair = vWeave.x * floor(max(vWeave.z, 0.004) / 0.0022), one = unit(hash_u(uint(max(hair, 0.0)) + uint(vPart) * 131u));
-        float lock_ = 0.5 + 0.5 * sin(vWeave.x * vWeave.z * 420.0 + 2.0 * sin(vWeave.y * 19.0) + float(vPart));
+        float lock_ = 0.5 + 0.5 * sin(vWeave.x * 150.0 + 1.6 * sin(vWeave.x * 47.0) + 0.9 * sin(vWeave.y * 19.0) + float(vPart));
         vec2 wx = vec2(dFdx(vWeave.x), dFdy(vWeave.x)), wy = vec2(dFdx(vWeave.y), dFdy(vWeave.y));
         vec3 way = dFdx(vPos) * wx.y - dFdy(vPos) * wx.x; // where weave.x stays the same
         way = normalize(way + 1e-7);
-        colour = linear(vec3(30, 30, 44)) * (0.45 + 0.55 * one + 0.35 * lock_) * mix(0.55, 1.0, smoothstep(0.0, 0.18, abs(fract(hair) - 0.5)));
+        colour = linear(vec3(30, 30, 44)) * (0.22 + 0.45 * one + 1.15 * lock_ * lock_) * mix(0.55, 1.0, smoothstep(0.0, 0.18, abs(fract(hair) - 0.5)));
         float slide = dot(way, normalize(key + to_eye * 0.8)) + 0.10 * (one - 0.5) + 0.07 * (lock_ - 0.5);
         gleam = (0.17 * pow(max(1.0 - slide * slide, 0.0), 60.0) + 0.010 * pow(max(1.0 - slide * slide, 0.0), 8.0)) * (0.35 + 0.9 * one) * smoothstep(-0.1, 0.5, dot(normal, key));
         if (vStuff == TAIL) gleam *= 0.10 + 0.75 * exp(-pow((vPlace.y - 0.24 - 0.07 * lock_) / 0.09, 2.0)); // it hangs straight: one band, not all of it
-        else gleam *= mix(0.75, 1.0, smoothstep(0.03, 0.10, vWeave.z)); // thin locks
+        else if (vWeave.z > 0.10) gleam *= smoothstep(0.02, 0.16, vPlace.y) * mix(0.25, 1.0, lock_) * mix(1.0, 0.12, smoothstep(0.30, 0.55, vPlace.y)); // over her brow, not a ring round the crown
+        else gleam *= mix(0.22, 1.0, smoothstep(0.03, 0.10, vWeave.z)); // thin locks
     } else if (vStuff == BLADE || vStuff == GUARD || vStuff == SHEATH) {
         gleam = shine;
     }
