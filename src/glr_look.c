@@ -9,6 +9,7 @@
 #include "glr_gl.h"
 #include "glr_rain.h"
 #include "ground_material.h"
+#include "glr_village.h"
 #include "hero_mesh.h"
 #include "look_grain.h"
 
@@ -75,11 +76,28 @@ enum {
     UNIT_TOPS,
     UNIT_COUNT
 };
+/* clang-format off */
 static const char *const SAMPLERS[UNIT_COUNT] = {
-    "uGlyphs",     "uHeight",    "uTuftMap", "uTuftNear", "uLean",   "uWind",
-    "uShadowNear", "uShadowFar", "uPicture", "uGlow",     "uCells",  "uHerLight",
-    "uHerForm",    "uGround",    "uWater",   "uGrain",    "uStrewn", "uTops",
+    [UNIT_GLYPHS] = "uGlyphs",
+    [UNIT_HEIGHT] = "uHeight",
+    [UNIT_TUFT_MAP] = "uTuftMap",
+    [UNIT_TUFT_NEAR] = "uTuftNear",
+    [UNIT_LEAN] = "uLean",
+    [UNIT_WIND] = "uWind",
+    [UNIT_SHADOW_NEAR] = "uShadowNear",
+    [UNIT_SHADOW_FAR] = "uShadowFar",
+    [UNIT_PICTURE] = "uPicture",
+    [UNIT_GLOW] = "uGlow",
+    [UNIT_CELLS] = "uCells",
+    [UNIT_HER_LIGHT] = "uHerLight",
+    [UNIT_HER_FORM] = "uHerForm",
+    [UNIT_GROUND] = "uGround",
+    [UNIT_WATER] = "uWater",
+    [UNIT_GRAIN] = "uGrain",
+    [UNIT_STREWN] = "uStrewn",
+    [UNIT_TOPS] = "uTops",
 };
+/* clang-format on */
 
 typedef enum {
     PROGRAM_MESH,
@@ -98,6 +116,8 @@ typedef enum {
     PROGRAM_OVERLAY,
     PROGRAM_CLIPPINGS,
     PROGRAM_STREWN,
+    PROGRAM_VILLAGE,
+    PROGRAM_SMOKE,
     PROGRAM_COUNT
 } ProgramId;
 /* clang-format off */
@@ -118,6 +138,8 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_OVERLAY] = "overlay",
     [PROGRAM_CLIPPINGS] = "clippings",
     [PROGRAM_STREWN] = "strewn",
+    [PROGRAM_VILLAGE] = "village",
+    [PROGRAM_SMOKE] = "smoke",
 };
 /* clang-format on */
 
@@ -194,6 +216,7 @@ static void draw_bodies(const LookScene *look, LookPass pass);
 static void draw_other_bodies(const LookScene *look, LookPass pass);
 static void draw_mesh(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from, LookPass pass);
 static void draw_all_letters(const LookScene *look);
+static void draw_village(const LookScene *look, LookPass pass);
 static void draw_things(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from);
 static void set_mirror(bool is_on);
 static void draw_her_under(const LookScene *look);
@@ -265,6 +288,7 @@ void glr_look_shutdown(void) {
     glDeleteVertexArrays(sizeof vaos / sizeof vaos[0], vaos);
     glr_clippings_shutdown();
     glr_rain_shutdown();
+    glr_village_shutdown();
     free(L.hero.sent);
     free(L.things.sent);
     free(L.set.sent);
@@ -551,6 +575,7 @@ static void buffers_init(void) {
     mesh_buffers_init(&L.set);
     glr_clippings_init();
     glr_rain_init();
+    glr_village_init();
     glBindVertexArray(L.empty_vao);
 }
 
@@ -804,6 +829,7 @@ static void draw_shadows(const LookScene *look) {
         glClear(GL_DEPTH_BUFFER_BIT);
         draw_land(look, pass);
         draw_bodies(look, pass);
+        draw_village(look, pass);
     }
     glDisable(GL_POLYGON_OFFSET_FILL);
 }
@@ -815,6 +841,7 @@ static void draw_picture(const LookScene *look) {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     draw_her(look, PROGRAM_HER);
     draw_other_bodies(look, PASS_PICTURE);
+    draw_village(look, PASS_PICTURE);
     draw_grass(look);
     if (!is_off(look, LOOK_OUTLINE)) {
         glEnable(GL_CULL_FACE);
@@ -845,6 +872,8 @@ static void draw_picture(const LookScene *look) {
     glEnable(GL_BLEND);
     glDepthMask(GL_FALSE);
     draw_all_letters(look);
+    use(PROGRAM_SMOKE, PASS_PICTURE);
+    glr_village_draw_smoke(&look->village, look->origin, place_of(PROGRAM_SMOKE, "uSmoke"));
     glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_TOPS);
     glr_rain_draw(L.program[PROGRAM_RAIN], look);
     if (!is_off(look, LOOK_SEEDS) && look->rain->rate_mm_h <= 0) { /* wet ones do not fly */
@@ -854,6 +883,11 @@ static void draw_picture(const LookScene *look) {
     }
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
+}
+
+static void draw_village(const LookScene *look, LookPass pass) {
+    use(PROGRAM_VILLAGE, pass);
+    glr_village_draw(&look->village, look->origin, place_of(PROGRAM_VILLAGE, "uFrom"));
 }
 
 static void set_mirror(bool is_on) {

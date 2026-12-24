@@ -47,6 +47,7 @@ static void collect_her(LookScene *look, const LookFrom *from);
 static float eyes_open_at(float time_s);
 static float step_up_at(const LookSet *set, Vec3 at);
 static void collect_set(LookScene *look, const LookFrom *from);
+static void collect_village(LookScene *look, const Village *village);
 static void collect_things(LookScene *look, const LookFrom *from);
 static void collect_stones(LookScene *look, const LookFrom *from);
 static void add_shape(LookScene *look, const Shape *shape);
@@ -87,6 +88,7 @@ bool look_scene_init(LookScene *look) {
 
 void look_scene_shutdown(LookScene *look) {
     look_land_free(&look->land);
+    village_look_free(&look->village);
     free(look->tiles);
     free(look->grass.map);
     free(look->grass.near);
@@ -115,6 +117,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     mesh_clear(&look->things);
     collect_set(look, from);
     collect_her(look, from);
+    collect_village(look, &sim->village);
     collect_things(look, from);
     collect_stones(look, from);
     collect_grass(&look->grass, &sim->grass, from->alpha);
@@ -212,6 +215,16 @@ static void collect_set(LookScene *look, const LookFrom *from) {
     }
 }
 
+/* its lamps take the place of those of a set: a scene has one or the other */
+static void collect_village(LookScene *look, const Village *village) {
+    village_look_collect(&look->village, village, look->terrain);
+    if (village->is_there) {
+        look->set.at = (Vec3){ 0, 0, 0 };
+        look->set.lamp_count =
+            village_look_lamps(&look->village, look->her, look->set.lamps, LOOK_LAMPS);
+    }
+}
+
 static void collect_things(LookScene *look, const LookFrom *from) {
     if (from->dress) { /* its colliders are the things of the set */
         return;
@@ -219,7 +232,7 @@ static void collect_things(LookScene *look, const LookFrom *from) {
     const Colliders *colliders = &from->sim->colliders;
     for (int32_t id = 0; id < colliders->id_end; id++) {
         const Collider *thing = colliders_get(colliders, id);
-        if (thing->alive &&
+        if (thing->alive && !village_owns(&from->sim->village, id) &&
             vec2_len(vec2_sub(thing->shape.at, (Vec2){ look->her.x, look->her.y })) <
                 THING_REACH_M) {
             add_shape(look, &thing->shape);

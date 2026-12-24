@@ -19,4 +19,7 @@ const SceneDef scene_island = {
 
 static void setup(Sim *sim) {
     grass_sow(&sim->grass, sim_land(sim)); /* on the island that sim_init has made */
+    village_make(&sim->village, sim_land(sim), sim->seed);
+    village_add_colliders(&sim->village, &sim->terrain, &sim->colliders);
+    village_clear_grass(&sim->village, &sim->grass);
 }

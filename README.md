@@ -214,9 +214,17 @@ at worst); `Biomes` keeps their lines. Where home lies in a river bed she starts
 The map (M) shows all this with a legend.
 For the pond and the rivers `src/water_beds.c` presses beds into the land of `terrain_generate`, once, at the start: deep
 enough that their water will stay between the banks. Where the rivers end the sea comes in.
-Trees, bamboo, houses and fresh water are still to come: until then a wood is a floor of leaves, a grove one of pale
+Trees, bamboo and fresh water are still to come: until then a wood is a floor of leaves, a grove one of pale
 sheaths, and the pond and the rivers are dry beds; `biomes_water_level_m` says how high their water will stand. How
 dense each kind will be stands in `src/biome_density.c`.
+
+### The village
+
+`src/village.c` lays out a fishing and farming village on the village ground of the map, along its paths and from the
+seed: eight to twelve houses with thatched roofs, two of them large, storehouses, a well, vegetable plots with fences,
+racks for fish and a torii on the way to the shrine. `src/village_ground.c` makes all of it solid and says what stands
+round a house, `src/village_look.c`, `village_house.c` and `village_yard.c` build it out of flat faces for the 3D view,
+and `assets/look/village.glsl` writes the letters on them. The flat views show it as plain posts.
 
 ### What the ground looks like
 

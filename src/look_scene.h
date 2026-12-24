@@ -18,6 +18,7 @@
 #include "rgbf.h"
 #include "skeleton.h"
 #include "solid_mesh.h"
+#include "village_look.h"
 #include "wind.h"
 
 struct Sim;
@@ -102,6 +103,7 @@ typedef struct LookScene {
     SolidMesh hero, things;
     LookSet set; /* mesh: owned. Built once, when `dressed_by` changes */
     void (*dressed_by)(LookSet *set);
+    VillageLook village; /* owned */
     const Terrain *terrain;
     LookLand land;   /* owned */
     bool has_mirror; /* fresh water near her: its level, metres in the world */
