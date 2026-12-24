@@ -347,7 +347,7 @@ static void collect_water(LookScene *look, const Puddles *puddles, const Grass *
     for (int32_t i = 0; look->is_wet && i < NEAR_CELLS; i++) {
         look->has_puddles |= look->wet[i].depth > 255 * PUDDLES_DEEP_MM / LOOK_WATER_MM;
     }
-    if (look->is_wet) {
+    for (int32_t i = 0; look->is_wet && i < 2; i++) {
         round_off(look->wet, 1);
         round_off(look->wet, GROUND_ACTIVE_COLS);
     }
@@ -385,13 +385,12 @@ static uint32_t cover_over(const Grass *grass, int32_t ix, int32_t iy) {
 /* A quarter of each neighbour along the stride, so that a shore has no corners where the cells
  * have. It runs over the seam from row to row: there is nothing to see so far out. */
 static void round_off(LookWet *wet, int32_t stride) {
-    LookWet before[GROUND_ACTIVE_COLS]; /* the last `stride` cells as they were */
-    memcpy(before, wet, (size_t)stride * sizeof *wet);
-    for (int32_t i = stride; i < NEAR_CELLS - stride; i++) {
-        const LookWet was = wet[i], last = before[i % stride], next = wet[i + stride];
-        wet[i].wetness = (uint8_t)((last.wetness + 2 * was.wetness + next.wetness) / 4);
-        wet[i].depth = (uint8_t)((last.depth + 2 * was.depth + next.depth) / 4);
-        before[i % stride] = was;
+    enum { BYTES = NEAR_CELLS * sizeof(LookWet) };
+    uint8_t was[BYTES], *restrict out = (uint8_t *)wet;
+    const int32_t step = stride * (int32_t)sizeof *wet;
+    memcpy(was, wet, BYTES);
+    for (int32_t i = step; i < BYTES - step; i++) {
+        out[i] = (uint8_t)((was[i - step] + 2 * was[i] + was[i + step]) >> 2);
     }
 }
 
@@ -417,8 +416,11 @@ static void collect_map(LookGrass *out, const Grass *grass) {
 }
 
 static LookTuft tuft_at(const LookGrass *look, const Grass *grass, int32_t cell) {
-    return (LookTuft){ grass->cover[cell], grass->length_cm[cell], grass->lying_way[cell],
-                       look->lying_share[grass->lying[cell]] };
+    const uint8_t lying = look->lying_share[grass->lying[cell]];
+    /* where nothing lies the way is 0: low_grass in common.glsl takes it there for the share cut
+     * off */
+    return (LookTuft){ grass->cover[cell], grass->length_cm[cell],
+                       lying ? grass->lying_way[cell] : 0, lying };
 }
 
 /* PERF: the squares round the camera out to GRASS_REACH_M, 3 850 of them. Its right-hand axis is

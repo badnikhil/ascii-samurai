@@ -385,7 +385,6 @@ static void level_pairs(Cells a, Cells b, int32_t count, int32_t stride) {
     }
 }
 
-/* only bare earth that is wet through keeps one */
 void puddles_tread(Puddles *p, const HeroGait *gait, Rain *rain) {
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const Foot *foot = &gait->foot[side];

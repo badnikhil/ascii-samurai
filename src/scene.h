@@ -62,6 +62,8 @@ GlrGrade scene_grade(const Scene *s, NightMode night);
 void scene_draw(const Scene *s, float alpha, ViewOut *out);
 /* is the picture a LookScene, not the grids that scene_draw fills? */
 bool scene_is_world_view(const Scene *s);
+/* the way over the ground that goes to the right on the screen, a unit vector */
+Vec2 scene_screen_right(const Scene *s);
 /* the next step's input in a headless run: the scene's own script stands in for the keyboard */
 void scene_script(const Scene *s, Input *in);
 #endif

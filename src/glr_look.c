@@ -22,10 +22,10 @@
 #define VERTICES_PER_LETTER 6
 #define CORNERS 4 /* of a blade; grass.glsl counts them by this too */
 #define INDICES_PER_BLADE 6
-#define BLADES_ON_A_TILE 900.0f /* at full cover */
-#define LYING_ON_A_TILE 1.25f   /* so many times as many where they lie */
-#define BLADES_MAX 1125         /* the two multiplied; their corners fit 16 bits */
-#define ALL_BLADES_M 8.0f       /* a picture higher than this has fewer and broader ones */
+#define BLADES_ON_A_TILE 1300.0f /* at full cover */
+#define LYING_ON_A_TILE 1.25f    /* so many times as many where they lie */
+#define BLADES_MAX 1625          /* the two multiplied; their corners fit 16 bits */
+#define ALL_BLADES_M 8.0f        /* a picture higher than this has fewer and broader ones */
 #define SEEDS 420
 #define RING_SQUARES 64 /* as in land.glsl */
 #define RINGS 7
@@ -91,7 +91,7 @@ typedef struct {
     float blades, bigger; /* how many of the blades of grass, and how much larger their letters */
     float rain;           /* how many of the signs of the rain */
 } LookWork;
-static const LookWork FULL = { 4, 1, 1, 1 }, LIGHT = { 2, 0.36f, 1.45f, 0.5f };
+static const LookWork FULL = { 4, 1, 1, 1 }, LIGHT = { 2, 0.25f, 1.50f, 0.5f };
 
 typedef enum { PASS_PICTURE, PASS_SHADOW_NEAR, PASS_SHADOW_FAR, PASS_OUTLINE } LookPass;
 
@@ -581,7 +581,7 @@ static void upload_block(const LookScene *look) {
                     look->dressed_by != NULL },
         .lit = vec4_of_light(light->lit, light->day),
         .shade = vec4_of_light(light->shade, light->lamps),
-        .air = { look->air_m.x, look->air_m.y, 0, 0 },
+        .air = { look->air_m.x, look->air_m.y, L.work == &LIGHT, 0 },
         .flood = { look->mirror_m - o.z, look->has_puddles, look->is_wet, 0 },
     };
     memcpy(block.spheres, look->spheres, sizeof block.spheres);

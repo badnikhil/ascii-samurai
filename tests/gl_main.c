@@ -21,6 +21,7 @@ static bool window_setup(Window *fixture);
 static void window_teardown(Window *fixture);
 static App *new_app(void);
 static void push_key(SDL_Scancode code);
+static float tone_of_a_landing_hz(App *app, Vec2 at);
 static float dim_of_the_world(const App *app);
 static bool hud_shows(const App *app, const char *text);
 static bool window_is_fullscreen(void);
@@ -114,6 +115,99 @@ TEST_F(Window, closing_the_window_ends_the_loop_and_saves) {
     settings_defaults(&loaded);
     CHECK_INT(settings_load(&loaded, app->ui.settings_path, NULL), 0);
     CHECK_NEAR(loaded.cells_per_metre, 12.0f, 0.0);
+}
+
+/* the offscreen window has no focus unless it is given: then a step is heard, paused it is not */
+TEST_F(Window, game_that_is_paused_goes_silent) {
+    App *app = fixture->app;
+    REQUIRE(open_renderer(app, WINDOW_SHOWN));
+    app_run_steps(app, 1);
+    CHECK_NEAR(app->heard.loudness, 0.49f, 1e-6f); /* 70 %, squared */
+    push_key(SDL_SCANCODE_ESCAPE);
+    window_frame(app, FRAME_S);
+    CHECK_NEAR(app->heard.loudness, 0, 0.0);
+    CHECK_INT(app->heard.strike_count, 0);
+    glr_shutdown();
+}
+
+/* also the one step that this frame runs is posted in silence */
+TEST_F(Window, game_behind_another_window_is_silent) {
+    App *app = fixture->app;
+    REQUIRE(open_renderer(app, WINDOW_SHOWN));
+    SDL_HideWindow(SDL_GetKeyboardFocus());
+    REQUIRE(!platform_has_focus());
+    window_frame(app, FRAME_S);
+    CHECK_INT(app->sound.posted, 2);
+    CHECK_NEAR(app->sound.queue[0].loudness, 0, 0.0);
+    CHECK_NEAR(app->heard.loudness, 0, 0.0);
+    glr_shutdown();
+}
+
+/* but not in the flat views, which do not show them */
+TEST_F(Window, flat_stones_of_the_lane_are_heard_under_her_feet) {
+    static char *VIEWS[] = { "world", "topdown" };
+    App *app = fixture->app;
+    for (int32_t i = 0; i < 2; i++) {
+        char *argv[] = { "game", "--scene", "lane", "--view", VIEWS[i] };
+        app_free(app);
+        REQUIRE(parse_args(app, 5, argv) && app_init(app));
+        CHECK_NEAR(tone_of_a_landing_hz(app, (Vec2){ 64 - 7.6f, 64 - 0.9f }), i == 0 ? 165 : 72,
+                   i == 0 ? 20 : 9);
+    }
+}
+
+TEST_F(Window, sound_can_be_switched_off) {
+    App *app = fixture->app;
+    app->ui.settings.sound = false;
+    app_run_steps(app, 1);
+    CHECK_NEAR(app->heard.loudness, 0, 0.0);
+}
+
+/* prints one warning */
+TEST_F(Window, game_without_a_sound_card_goes_on) {
+    App *app = fixture->app;
+    SDL_SetHintWithPriority(SDL_HINT_AUDIODRIVER, "there is none", SDL_HINT_OVERRIDE);
+    SDL_Event close = { .type = SDL_QUIT };
+    SDL_PushEvent(&close);
+    CHECK_INT(run_window(app), 0);
+}
+
+TEST_F(Window, sound_card_takes_what_was_posted) {
+    App *app = fixture->app;
+    app_run_steps(app, 1);
+    platform_open_sound(mix_for_card, &app->sound);
+    for (int32_t i = 0; i < 100 && __atomic_load_n(&app->sound.taken, __ATOMIC_ACQUIRE) == 0; i++) {
+        SDL_Delay(10);
+    }
+    platform_close();
+    CHECK_INT(app->sound.taken, 1);
+}
+
+/* the file holds what the settings make of it, a step of the simulation after the other */
+TEST_F(Window, wav_of_a_headless_run_has_its_length_and_is_not_silent) {
+    App *app = fixture->app;
+    app->args.wav_path = test_tmp_path("heard.wav");
+    app->args.frames = 30;
+    CHECK_INT(run_headless(app), 0);
+    FILE *file = fopen(app->args.wav_path, "rb");
+    REQUIRE(file);
+    fseek(file, 0, SEEK_END);
+    CHECK_INT(ftell(file), 44 + 24000 * 4);
+    int16_t last[200] = { 0 }; /* its last 2 ms */
+    fseek(file, -(long)sizeof last, SEEK_END);
+    CHECK_INT(fread(last, sizeof *last, 200, file), 200);
+    int32_t most = 0;
+    for (int32_t i = 0; i < 200; i++) {
+        most = abs(last[i]) > most ? abs(last[i]) : most;
+    }
+    CHECK(most > 10);
+    fclose(file);
+}
+
+TEST_F(Window, sound_file_needs_a_headless_run) {
+    char *argv[] = { "game", "--wav", "x.wav", "--headless" };
+    CHECK(!parse_args(fixture->app, 3, argv));
+    CHECK(parse_args(fixture->app, 4, argv));
 }
 
 /* prints one warning */
@@ -358,6 +452,7 @@ TEST(seed_argument_is_checked_like_the_settings_line) {
 
 static bool window_setup(Window *fixture) {
     SDL_SetHintWithPriority(SDL_HINT_VIDEODRIVER, "offscreen", SDL_HINT_OVERRIDE);
+    SDL_SetHintWithPriority(SDL_HINT_AUDIODRIVER, "dummy", SDL_HINT_OVERRIDE); /* no speaker */
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         test_skip(TEST_SITE("SDL has no offscreen driver here"));
         return false;
@@ -408,6 +503,23 @@ static void press_hour_pause_and_place(App *app) {
 
 static void start_at_winter_noon(Sim *sim) {
     sim_set_calendar(sim, 355, 12 * CLOCK_HOUR_S);
+}
+
+/* she jumps there; 0 when nothing is heard */
+static float tone_of_a_landing_hz(App *app, Vec2 at) {
+    Sim *sim = &app->scene.sim;
+    sim_place_hero(sim, at);
+    app_run_steps(app, 1);
+    entity_jump(&sim->world.ents[sim->hero_entity]);
+    for (int32_t i = 0; i < 2 * SIM_HZ; i++) {
+        app_run_steps(app, 1);
+        for (int32_t k = 0; k < app->heard.strike_count; k++) {
+            if (app->heard.strikes[k].tone_pa > 0) {
+                return app->heard.strikes[k].tone_hz;
+            }
+        }
+    }
+    return 0;
 }
 
 static void push_key(SDL_Scancode code) {

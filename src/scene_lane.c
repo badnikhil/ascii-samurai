@@ -12,6 +12,9 @@
 #define NIGHT_S (22.5 * 3600)
 #define GRASS_CM 30
 #define FULL_COVER 235
+/* the water of lane_dress: its middle and half its size, for the ear alone */
+#define POND_AT_M { 0.75f, -2.2f }
+#define POND_HALF_M { 3.4f, 1.95f }
 #define BREEZE_MPS { 1.6f, 0.5f }
 
 static void setup(Sim *sim);
@@ -19,6 +22,7 @@ static void fence_in(Sim *sim, Vec3 at);
 static void sow(Sim *sim);
 static void add_covers(Sim *sim, float ground_m);
 static float bare_at(Vec2 at_m);
+static bool paved_at(Vec2 at_m, FootingKind *out_kind);
 
 const SceneDef scene_lane = {
     .name = "lane",
@@ -29,6 +33,7 @@ const SceneDef scene_lane = {
     .on_key = scene_wind_key,
     .key_names = SCENE_WIND_KEY_NAMES,
     .dress = lane_dress,
+    .paved_at = paved_at,
 };
 
 static void setup(Sim *sim) {
@@ -133,13 +138,13 @@ static void fence_in(Sim *sim, Vec3 at) {
     for (int32_t i = 0; i < count; i++) { /* so low that she steps onto them */
         const Vec3 size = stones[i].size;
         const Shape post = shape_post(vec3_add(at, stones[i].foot), sqrtf(size.x * size.y), size.z);
-        colliders_add(&sim->colliders, &post, &SURFACE_HARD_SOIL);
+        colliders_add(&sim->colliders, &post, &SURFACE_STONE);
     }
     const Vec4 slab = LANE_STEP_M;
     const Shape step =
         shape_wall((Vec3){ at.x + 0.5f * (slab.x + slab.z), at.y + 0.5f * (slab.y + slab.w), at.z },
                    (Vec2){ 0.5f * (slab.z - slab.x), 0.5f * (slab.w - slab.y) }, LANE_STEP_UP_M);
-    colliders_add(&sim->colliders, &step, &SURFACE_HARD_SOIL);
+    colliders_add(&sim->colliders, &step, &SURFACE_STONE);
 }
 
 static void sow(Sim *sim) {
@@ -174,4 +179,21 @@ static float bare_at(Vec2 at_m) {
         bare = fmaxf(bare, 0.86f - vec2_len(away));
     }
     return bare;
+}
+
+static bool paved_at(Vec2 at_m, FootingKind *out_kind) {
+    const Vec2 at = vec2_sub(at_m, (Vec2)LANE_AT_M);
+    const Vec2 pond = POND_AT_M, half = POND_HALF_M;
+    if (vec2_len((Vec2){ (at.x - pond.x) / half.x, (at.y - pond.y) / half.y }) < 1) {
+        *out_kind = FOOTING_WATER;
+        return true;
+    }
+    for (int32_t i = 0; i < LANE_FLAGS; i++) {
+        const Vec4 stone = LANE_STONES[i];
+        if (vec2_len((Vec2){ (at.x - stone.x) / stone.z, (at.y - stone.y) / stone.w }) < 1) {
+            *out_kind = FOOTING_STONE;
+            return true;
+        }
+    }
+    return false;
 }

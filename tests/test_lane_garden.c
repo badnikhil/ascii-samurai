@@ -1,5 +1,6 @@
 #include "check.h"
 
+#include "footing.h"
 #include "lane_garden.h"
 #include "lane_house.h"
 #include "lane_set.h"
@@ -27,6 +28,11 @@ static float height_after(Sim *sim, const Input *in, int32_t steps) {
     }
     const Vec3 at = sim->world.ents[sim->hero_entity].pos;
     return at.z - terrain_height(&sim->terrain, at.x, at.y);
+}
+
+static FootingKind footing_under_her(const Scene *scene) {
+    const Sim *sim = &scene->sim;
+    return footing_of_hero(sim, scene->def->paved_at, sim->world.ents[sim->hero_entity].pos).kind;
 }
 
 /* From outside the gate over every stepping stone she meets nothing; what looks solid is. */
@@ -70,6 +76,7 @@ TEST(she_steps_onto_the_stones_at_the_pond_and_the_one_at_the_door) {
         sim_place_hero(sim, vec2_add(middle, (Vec2){ foot.x, foot.y }));
         const float up_m = height_after(sim, &still, 2);
         CHECK(up_m > foot.z + stones[i].size.z - 1e-3f && up_m < 0.1f); /* a neighbour is higher */
+        CHECK_INT(footing_under_her(&scene), FOOTING_STONE);            /* in the water too */
     }
     const Vec2 before = { middle.x + 0.5f * (LANE_STEP_M.x + LANE_STEP_M.z),
                           middle.y + LANE_STEP_M.y - 0.6f };
@@ -77,6 +84,29 @@ TEST(she_steps_onto_the_stones_at_the_pond_and_the_one_at_the_door) {
     north.move = (Vec2){ 0, 1 };
     sim_place_hero(sim, before);
     CHECK_NEAR(height_after(sim, &north, 240), LANE_STEP_UP_M, 1e-3f);
+    CHECK_INT(footing_under_her(&scene), FOOTING_STONE);
+    scene_shutdown(&scene);
+}
+
+/* dropped from 1 m: 0.83 of its speed is left, so 0.69 of its height; of the earth 0.09 */
+TEST(stone_springs_back_from_the_step_stone) {
+    Scene scene;
+    REQUIRE(lane_open(&scene));
+    Sim *sim = &scene.sim;
+    const Vec2 at = vec2_add((Vec2)LANE_AT_M, (Vec2){ 0.5f * (LANE_STEP_M.x + LANE_STEP_M.z),
+                                                      0.5f * (LANE_STEP_M.y + LANE_STEP_M.w) });
+    const float top_m = terrain_height(&sim->terrain, at.x, at.y) + LANE_STEP_UP_M + STONE_RADIUS_M;
+    REQUIRE(stones_add(&sim->stones, &sim->bodies, (Vec3){ at.x, at.y, top_m + 1 }, (Vec3){ 0 }));
+    const Input still = input_neutral();
+    float highest_m = 0;
+    bool is_back = false;
+    for (int32_t i = 0; i < SIM_HZ; i++) {
+        sim_step(sim, &still);
+        is_back = is_back || sim->bodies.vel_z[sim->stones.ids[0]] > 0;
+        const float up_m = sim->bodies.pos_z[sim->stones.ids[0]] - top_m;
+        highest_m = is_back ? fmaxf(highest_m, up_m) : 0;
+    }
+    CHECK_NEAR(highest_m, 0.69f, 0.03f);
     scene_shutdown(&scene);
 }
 

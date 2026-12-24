@@ -127,6 +127,24 @@ TEST_F(Meadow, grass_leans_in_the_picture_as_it_does_in_the_simulation) {
     CHECK(most > 0.05f);
 }
 
+TEST_F(Meadow, grass_that_has_risen_again_is_told_no_way_to_lie) {
+    Grass *grass = &fixture->scene.sim.grass;
+    const int32_t cells = grass->grid->cols * grass->grid->rows;
+    memset(grass->lying_way, 77, (size_t)cells);
+    for (int32_t i = 0; i < cells; i++) {
+        grass->lying[i] = i % 2 ? UINT8_MAX : 0;
+    }
+    collect(fixture, &fixture->look);
+    int32_t down = 0, wrong = 0;
+    for (int32_t i = 0; i < GROUND_ACTIVE_COLS * GROUND_ACTIVE_ROWS; i++) {
+        const LookTuft tuft = fixture->look.grass.near[i];
+        down += tuft.lying > 0;
+        wrong += tuft.way != (tuft.lying ? 77 : 0);
+    }
+    CHECK_INT(down, GROUND_ACTIVE_COLS * GROUND_ACTIVE_ROWS / 2);
+    CHECK_INT(wrong, 0);
+}
+
 TEST(tricks_are_switched_off_by_name) {
     uint32_t off = 0;
     CHECK(look_tricks_parse("glow", &off) && off == LOOK_GLOW);
