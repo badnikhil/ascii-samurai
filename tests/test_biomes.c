@@ -54,7 +54,7 @@ static Vec2 point_of(int32_t post);
 static bool walk_to(Sim *sim, const Reach *reach, int32_t post);
 static float level_at(int32_t from, int32_t to, float part);
 
-/* saves rely on it: it never changes again */
+/* saves rely on all of these: they never change again */
 TEST(the_same_seed_gives_the_same_map) {
     CHECK_GOLDEN("dug_land_of_seed_7", terrain_hash(&default_island()->terrain));
     CHECK_GOLDEN("map_of_seed_7", biomes_hash(&default_island()->biomes));
@@ -62,6 +62,24 @@ TEST(the_same_seed_gives_the_same_map) {
     REQUIRE(island_make(&again, SEED));
     CHECK_INT(biomes_hash(&again.biomes), biomes_hash(&default_island()->biomes));
     island_free(&again);
+}
+
+/* seed 7 does not show every limit: here are a pond that lies low (20), and hard ways and shores */
+TEST(other_islands_never_change_either) {
+    static const struct {
+        uint32_t seed;
+        const char *land, *map;
+    } HELD[] = { { 20, "dug_land_of_seed_20", "map_of_seed_20" },
+                 { 42, "dug_land_of_seed_42", "map_of_seed_42" },
+                 { 146, "dug_land_of_seed_146", "map_of_seed_146" },
+                 { 2213070494u, "dug_land_of_seed_2213070494", "map_of_seed_2213070494" } };
+    for (int32_t i = 0; i < test_part(4); i++) {
+        Island island;
+        REQUIRE(island_make(&island, HELD[i].seed));
+        CHECK_GOLDEN(HELD[i].land, terrain_hash(&island.terrain));
+        CHECK_GOLDEN(HELD[i].map, biomes_hash(&island.biomes));
+        island_free(&island);
+    }
 }
 
 TEST(the_default_map_keeps_its_promises) {
