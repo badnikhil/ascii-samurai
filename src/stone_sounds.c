@@ -60,6 +60,8 @@ void stone_sounds_hear(StoneSounds *sounds, const Sim *sim, PavedAt paved_at, co
                        SoundStep *out) {
     const Stones *stones = &sim->stones;
     const int32_t first = stones->thrown > STONES_MAX ? stones->thrown - STONES_MAX : 0;
+    Stone rolling[STONES_MAX];
+    int32_t roll_count = 0;
     sounds->roll_in_steps =
         sounds->roll_in_steps > 0 ? sounds->roll_in_steps - 1 : ROLL_EVERY_STEPS - 1;
     for (int32_t n = first; n < stones->thrown; n++) {
@@ -79,9 +81,12 @@ void stone_sounds_hear(StoneSounds *sounds, const Sim *sim, PavedAt paved_at, co
             add_stone(sounds, &stone, &thing, stone.mass_kg * by_mps / TABLE_NS, ears, out);
         } else if (sounds->roll_in_steps == 0 && bodies_is_grounded(&sim->bodies, stone.id) &&
                    vec3_len(stone.vel_mps) > ROLLS_FROM_MPS) {
-            thing = footing_of_ground(sim, paved_at, stone.at);
-            add_roll(sounds, &stone, &thing, ears, out);
+            rolling[roll_count++] = stone;
         }
+    }
+    for (int32_t i = 0; i < roll_count; i++) { /* a full step leaves out these, not the blows */
+        const Footing under = footing_of_ground(sim, paved_at, rolling[i].at);
+        add_roll(sounds, &rolling[i], &under, ears, out);
     }
     sounds->thrown = stones->thrown;
 }

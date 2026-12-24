@@ -25,6 +25,9 @@
 #define SLIDE_TABLE_MPS 2.0f
 #define SLIDE_MAX_MPS 5.0f
 #define GUARD_MEETS_M 0.006f /* so near its mouth the collar of the blade wedges in it */
+/* As she runs the blade still works in its sheath, by up to 14 mm: that makes no sound. */
+#define WELL_OUT_M 0.05f
+#define PLACED_M 0.3f /* so far home in one step: she was put elsewhere, and her sword on her */
 
 /* A blow is as loud as the root of the energy it takes: that is its momentum. */
 #define BLOW_TABLE_J 40.0f
@@ -65,6 +68,7 @@ static const StruckSound
     CLOTH       = {    0, 0.010f,  0, 0.025f, 0.050f, 46, {  900, 5000, 12000 } };
 /* clang-format on */
 
+static void look_anew(SwordSounds *sounds, const Sim *sim);
 static void hear_sheath(SwordSounds *sounds, const HeroSword *sword, const Ears *ears,
                         SoundStep *out);
 static void hear_swing(SwordSounds *sounds, const SwordSweep *sweep, const Ears *ears,
@@ -82,9 +86,9 @@ static float out_of_sheath_m(const HeroSword *sword);
 static float moved_mps(Vec3 from, Vec3 to);
 
 void sword_sounds_init(SwordSounds *sounds, const Sim *sim) {
-    *sounds = (SwordSounds){ .out_m = out_of_sheath_m(&sim->sword),
-                             .chest_fwd = sim->gait.body.chest.fwd };
+    *sounds = (SwordSounds){ 0 };
     rng_seed(&sounds->rng, hash_u32(sim_seed(sim) + 2));
+    look_anew(sounds, sim);
 }
 
 void sword_sounds_hear(SwordSounds *sounds, const Sim *sim, const Ears *ears, SoundStep *out) {
@@ -92,6 +96,10 @@ void sword_sounds_hear(SwordSounds *sounds, const Sim *sim, const Ears *ears, So
         return;
     }
     const HeroSword *sword = &sim->sword;
+    if (sounds->out_m - out_of_sheath_m(sword) > PLACED_M) {
+        look_anew(sounds, sim);
+        return;
+    }
     if (sword->steps_since_strike == 0) {
         hear_blow(sounds, sim, ears, out);
     }
@@ -113,16 +121,27 @@ void sword_sounds_mow(SwordSounds *sounds, Vec3 at, float shoots, const Ears *ea
     }
 }
 
+static void look_anew(SwordSounds *sounds, const Sim *sim) {
+    sounds->out_m = out_of_sheath_m(&sim->sword);
+    sounds->is_out = sounds->out_m > WELL_OUT_M;
+    sounds->chest_fwd = sim->gait.body.chest.fwd;
+}
+
 static void hear_sheath(SwordSounds *sounds, const HeroSword *sword, const Ears *ears,
                         SoundStep *out) {
     const float was_m = sounds->out_m, out_m = out_of_sheath_m(sword);
     const float slides_mps = fminf(fabsf(out_m - was_m) * SIM_HZ, SLIDE_MAX_MPS);
     const Vec3 mouth = sword->sheath.mouth;
     sounds->out_m = out_m;
+    sounds->is_out = sounds->is_out || out_m > WELL_OUT_M;
+    if (!sounds->is_out) {
+        return;
+    }
     if (slides_mps > SLIDE_FROM_MPS) {
         add(sounds, &SLIDE, slides_mps / SLIDE_TABLE_MPS, mouth, ears, out);
     }
-    if (was_m > GUARD_MEETS_M && out_m <= GUARD_MEETS_M) {
+    if (out_m <= GUARD_MEETS_M) {
+        sounds->is_out = false;
         add(sounds, &GUARD_CLICK, 1, mouth, ears, out);
         add(sounds, &GUARD_KNOCK, 1, mouth, ears, out);
     }
