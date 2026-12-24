@@ -14,6 +14,9 @@
 /* TASTE: so much of it is let through, -30 dB. One stops noticing the rush at one's own ears; at
  * its true level nothing else could be heard in a breeze. */
 #define WIND_NOTICED 0.032f
+/* TASTE: so much of her own speed is wind to her. Whoever runs stops noticing that rush, and at its
+ * full level a run over bare ground was louder than her sword. */
+#define OWN_WIND_NOTICED 0.5f
 /* TASTE: above this, a wind of some 6 m/s at her ears, 3 parts in 10 of the true range in dB: the
  * limiter would bend a gale, and her steps with it. A storm still sounds higher and more restless.
  */
@@ -69,6 +72,8 @@ static float dryness(const SimClock *clock);
 
 void hearing_init(Hearing *hearing, const Sim *sim) {
     footsteps_init(&hearing->steps, sim);
+    sword_sounds_init(&hearing->sword, sim);
+    stone_sounds_init(&hearing->stones, sim);
 }
 
 void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
@@ -76,7 +81,12 @@ void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
     *out = (SoundStep){ 0 };
     hear_wind(from, &ears, &out->bed[SOUND_BED_WIND]);
     hear_grass(from, &ears, &out->bed[SOUND_BED_GRASS]);
+    /* the last ones are left out when a step is full */
+    sword_sounds_hear(&hearing->sword, from->sim, &ears, out);
+    const GrassMown *mown = &from->sim->grass.mown;
+    sword_sounds_mow(&hearing->sword, mown->at, mown->shoots, &ears, out);
     footsteps_hear(&hearing->steps, from->sim, from->paved_at, &ears, out);
+    stone_sounds_hear(&hearing->stones, from->sim, from->paved_at, &ears, out);
 }
 
 /* without a hero: a head's height over the middle of the ground */
@@ -97,7 +107,7 @@ static void hear_wind(const HearingFrom *from, const Ears *ears, SoundBed *out) 
     const float share = wind_height_factor(height_m, WIND_ROUGHNESS_SHORT_GRASS_M);
     const Vec3 goes = sim_hero_motion(sim).vel;
     const Vec2 past = vec2_sub(vec2_scale(wind_at_ref(&sim->wind, ears->at.x, ears->at.y), share),
-                               (Vec2){ goes.x, goes.y });
+                               vec2_scale((Vec2){ goes.x, goes.y }, OWN_WIND_NOTICED));
     const float speed_mps = fmaxf(vec2_len(past), WIND_CALM_MPS);
     const float true_pa =
         WIND_NOTICED * WIND_TABLE_PA * powf(speed_mps / WIND_TABLE_MPS, WIND_POWER);

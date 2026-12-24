@@ -5,19 +5,23 @@
  * (keep here what you must remember of the step before), then
  *     SoundStrike *strike = sound_step_add(out);
  *     if (strike) {
- *         *strike = (SoundStrike){ levels at 1 m, tone, noise, fades };
+ *         *strike = struck(&rng, &A_ROW_OF_A_TABLE, hardness); (struck.h)
  *         ears_place(&ears, where_it_is, strike);
  *     }
- * footsteps.c is the example. A thing that rings in several tones is several strikes. To add one
+ * stone_sounds.c is the example. A thing that rings in several tones is several strikes. To add one
  * that goes on: a value of SoundBedKind and a function like hear_wind. */
 #ifndef HEARING_H
 #define HEARING_H
 #include "footsteps.h"
 #include "sim.h"
 #include "sound.h"
+#include "stone_sounds.h"
+#include "sword_sounds.h"
 
 typedef struct {
     Footsteps steps;
+    SwordSounds sword;
+    StoneSounds stones;
 } Hearing;
 
 typedef struct { /* borrowed for a call */

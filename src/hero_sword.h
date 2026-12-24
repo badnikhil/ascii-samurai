@@ -50,12 +50,17 @@ typedef struct { /* how the sword is held: axes.fwd to the tip, axes.up out of t
     BodyAxes axes;
 } SwordHold;
 
+typedef struct {    /* the ground under her, for a cut that runs along it */
+    Vec3 up;        /* unit, at right angles to it */
+    float nearer_m; /* along that her shoulders are so much less far from it than upright */
+} SwordGround;
+
 typedef struct { /* the sheath: its mouth and the way the blade lies in it */
     Vec3 mouth, to_tip;
 } Sheath;
 
 /* the last key, pressed while a cut was under way: it comes after the cut */
-typedef enum { WISH_NONE, WISH_CUT, WISH_SHEATHE } SwordWish;
+typedef enum { WISH_NONE, WISH_CUT, WISH_SHEATHE, WISH_LOW_CUT } SwordWish;
 
 typedef struct { /* what the sword is moved among; without colliders or bodies: NULL */
     const Terrain *terrain;
@@ -70,12 +75,14 @@ typedef struct {
     bool begun;     /* in this very step */
     float waited_s; /* for room, in vain */
     SwordWish wish;
+    bool mows_back; /* the next low cut comes from her left */
     /* The move's postures and, dying away, what she did as it began. Angles in radians. */
     float channel[SWORD_CHANNELS], rate[SWORD_CHANNELS];
     float left_over[SWORD_CHANNELS], left_over_rate[SWORD_CHANNELS];
     /* the same for the sword itself, against her chest */
     SwordHold held, held_before;
     Vec3 way, way_rate, turn, turn_rate;
+    SwordGround ground;
     float raised_rad; /* the point, on guard, above where the table has it */
     float kick;       /* 1/s; see PRESS_KICK */
     /* what the blade met */
@@ -123,6 +130,7 @@ void hero_sword_hold(HeroSword *sword, Skeleton *body, const SwordSurroundings *
 /* between the last two steps, for the drawing */
 SwordHold hero_sword_at(const HeroSword *sword, float alpha);
 Sheath hero_sheath_at(const HeroSword *sword, float alpha);
+float hero_sword_channel_at(const HeroSword *sword, int32_t channel, float alpha);
 /* kinetic energy of a sword whose guard and tip move like that */
 float sword_energy_j(Vec3 base_vel, Vec3 tip_vel);
 uint32_t hero_sword_hash(const HeroSword *sword);

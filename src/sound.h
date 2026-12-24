@@ -21,7 +21,7 @@
 #define SOUND_HZ 48000
 #define SOUND_CHANNELS 2      /* left, right, left, ... */
 #define SOUND_VOICES 32       /* strikes heard at once; one more takes the place of the weakest */
-#define SOUND_STEP_STRIKES 8  /* in one post */
+#define SOUND_STEP_STRIKES 16 /* in one post */
 #define SOUND_QUEUE_STEPS 64u /* a power of 2 */
 
 typedef struct {

@@ -23,6 +23,7 @@ layout(std140) uniform Frame {
     vec4 pond;          // its middle from the origin, half its size; 0: none
     vec4 lit_rgb;       // ground and grass in the light; w: 1 day, 0 night
     vec4 shade_rgb;     // and out of it; w: 1 when the lamps are lit
+    vec4 eyes[2];       // the middle of hers, left and right; w: 0 closed .. 1 open
     vec4 air;           // how far the wind has carried what floats in it, modulo 8 LOOK_SEED_BOX_M; z: 1 in the light picture
 };
 uniform sampler2DArray uGlyphs;
@@ -171,6 +172,13 @@ vec3 her_light(vec3 pos, vec3 normal, float open) {
     float side = max(dot(normal, normalize(cross(right.xyz, fwd.xyz) * 0.55 - right.xyz * 0.75 - fwd.xyz * 0.55)), 0.0);
     return tint * (0.10 + 0.55 * key + 1.65 * side) * open + 0.6 * lamp_light(pos, normal);
 }
+// Her eyes: the pale blue of her blade, the one light that is hers. Where they are in the picture, and how far their
+// glow reaches, in pixels.
+const vec3 EYE_LIGHT = vec3(0.16, 0.58, 1.0);
+vec3 eye_on_screen(int side) {
+    vec4 at = to_screen * vec4(eyes[side].xyz, 1.0);
+    return vec3((at.xy / at.w * 0.5 + 0.5) * screen.xy, max(0.034 * screen.z / length(eye.xyz - eyes[side].xyz), 5.0));
+}
 // 0 at the usual distance, 1 close by, where her clothes are loose letters on black
 float close_by(float px_per_m) { return smoothstep(150.0, 280.0, px_per_m); }
 // indigo that has been washed: her hakama and leggings
@@ -291,7 +299,7 @@ vec4 low_grass(vec3 pos, Slow slow, vec3 stage, vec3 earth) {
     const float CELL_M[4] = float[](0.054, 0.046, 0.066, 0.029), TURN[4] = float[](0.38, -0.61, 1.02, 0.17);
     const uint STROKES[2] = uint[](FOUR(15, 92, 12, 60), FOUR(86, 7, 15, 89)); // / | , \ and v ' / y
     const uint EARTH[2] = uint[](FOUR(94, 14, 26, 29), FOUR(94, 12, 13, 27)); // ~ . : = and ~ , - ;
-    const uint STUBS = FOUR(7, 26, 7, 2), CLOVER = FOUR(5, 6, 10, 6); // ' : ' " and % & * &
+    const uint STUBS = FOUR(7, 7, 92, 12), CLOVER = FOUR(5, 6, 10, 6); // ' ' | , and % & * &
     float off_m = length(eye.xyz - her.xyz), flat_ = max(-fwd.z, 0.2);
     float size = exp2(max(ceil(log2(off_m * screen.y / screen.z / 9.0)), 0.0));
     float near = 1.0 - smoothstep(9.0, 16.0, off_m); // close by there is a fourth net, of fine signs
@@ -321,7 +329,7 @@ vec4 low_grass(vec3 pos, Slow slow, vec3 stage, vec3 earth) {
         float big = mix(is_light ? 0.85 : 0.60, 1.0, chance(seed, 0u));
         from -= (vec2(chance(seed, 8u), chance(seed, 16u)) - 0.5) * (1.0 - big);
         from = turned(wind + 1.5 * (chance(seed, 24u) - 0.5)) * from;
-        bool is_stub = !is_bare && chance(more, 24u) < 0.85 * cut; // the light end of a cut blade, seen from above
+        bool is_stub = !is_bare && chance(more, 24u) < 0.65 * cut; // the light end of a cut blade, seen from above
         bool is_clover = !is_bare && !is_stub && cut < 0.5 && drift > 0.70 && chance(most, 8u) < (drift - 0.70) * 4.0 && lawn > 0.3;
         bool is_first = (most & 4u) == 0u; // written out: no table, see FOUR
         uint four = is_bare ? (is_first ? EARTH[0] : EARTH[1]) : is_stub ? STUBS : is_clover ? CLOVER : is_first ? STROKES[0] : STROKES[1];
@@ -332,8 +340,8 @@ vec4 low_grass(vec3 pos, Slow slow, vec3 stage, vec3 earth) {
         float ink = smoothstep(0.08, 0.42, textureLod(uGlyphs, vec3(in_ / vec2(24.0, 48.0), glyph), log2(units / (cell_m * px_per_m)) - 0.5).r);
         if (net == 3) ink *= near;
         vec3 colour = is_bare ? earth * mix(0.45, 1.3, chance(most, 16u)) : is_clover ? ground.rgb * vec3(0.72, 0.80, 0.80) * mix(0.6, 1.3, chance(most, 16u)) : ground.rgb * mix(0.45, 1.40, chance(most, 16u));
-        if (is_stub) colour = vec3(0.56, 0.52, 0.25) * mix(0.45, 1.30, chance(most, 16u)) * mix(1.0, 0.75, lit_rgb.w);
-        else if (!is_bare) colour = mix(colour, luminance(colour) * vec3(0.42, 1.10, 0.95), GOLD) * level * mix(1.0, 0.25, cut) * (net == 3 ? 0.50 : net == 0 ? 0.65 : 1.0) * (0.85 + 0.5 * from.y);
+        if (is_stub) colour = mix(vec3(0.52, 0.62, 0.31), ground.rgb * 1.5, 0.5 * near) * mix(0.55, 1.15, chance(most, 16u)); // the pale inside of the stems
+        else if (!is_bare) colour = mix(colour, luminance(colour) * vec3(0.42, 1.10, 0.95), GOLD) * level * mix(1.0, 0.12, cut) * (net == 3 ? 0.50 : net == 0 ? 0.65 : 1.0) * (0.85 + 0.5 * from.y);
         sum = mix(sum, vec4(colour * (is_bare ? on_grass(light, 0.35) + 0.12 : lit), 1.0), ink);
     }
     return vec4(sum.rgb / max(sum.a, 1e-3), sum.a);

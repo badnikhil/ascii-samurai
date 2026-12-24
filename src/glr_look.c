@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "glr_bamboo.h"
+#include "glr_clippings.h"
 #include "glr_gl.h"
 #include "glr_rain.h"
 #include "hero_mesh.h"
@@ -27,9 +28,9 @@
 #define BLADES_MAX 1625          /* the two multiplied; their corners fit 16 bits */
 #define ALL_BLADES_M 8.0f        /* a picture higher than this has fewer and broader ones */
 #define SEEDS 420
-#define BAMBOO_ALL_LEAVES_M 20.0f /* seen from farther a culm has fewer and larger ones */
+#define BAMBOO_ALL_LEAVES_M 20.0f  /* seen from farther a culm has fewer and larger ones */
 #define BAMBOO_SHADOW_LEAVES 0.35f /* the share that throws a shadow */
-#define RING_SQUARES 64 /* as in land.glsl */
+#define RING_SQUARES 64            /* as in land.glsl */
 #define RINGS 7
 #define RING_CELL_M 0.5f /* of the innermost ring */
 #define FIRST_UNIT 24    /* the flat views keep theirs, below */
@@ -40,7 +41,7 @@
 #define SHARED_NUMBERS                                                                             \
     SHARED(LOOK_SPHERES) SHARED(LOOK_GUST_BINS) SHARED(LOOK_LAMPS) SHARED(LOOK_FRONT_M)            \
     SHARED(LOOK_SEED_BOX_M) SHARED(LOOK_LEAN_MAX_RAD) SHARED(ORBIT_NEAR_M)                         \
-    SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(MASK_SEAM_UP_M) SHARED(MASK_SEAM_RISE)
+    SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(MASK_DEEP_M)
 /* clang-format on */
 
 enum {
@@ -62,9 +63,9 @@ enum {
     UNIT_COUNT
 };
 static const char *const SAMPLERS[UNIT_COUNT] = {
-    "uGlyphs",    "uHeight",  "uTuftMap", "uTuftNear", "uLean",     "uWind",    "uShadowNear",
-    "uShadowFar", "uPicture", "uGlow",    "uCells",    "uHerLight", "uHerForm", "uTops",
-    "uFallen",
+    "uGlyphs", "uHeight",     "uTuftMap",   "uTuftNear", "uLean",
+    "uWind",   "uShadowNear", "uShadowFar", "uPicture",  "uGlow",
+    "uCells",  "uHerLight",   "uHerForm",   "uTops",     "uFallen",
 };
 
 typedef enum {
@@ -82,12 +83,13 @@ typedef enum {
     PROGRAM_GLOW,
     PROGRAM_DEVELOP,
     PROGRAM_OVERLAY,
+    PROGRAM_CLIPPINGS,
     PROGRAM_COUNT
 } ProgramId;
-static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",   "her_under", "her",  "things",
-                                                     "land",   "sea",       "pond", "grass",
-                                                     "seeds",  "rain",      "bamboo", "glow",
-                                                     "develop", "overlay" };
+static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",    "her_under", "her",      "things",
+                                                     "land",    "sea",       "pond",     "grass",
+                                                     "seeds",   "rain",      "bamboo",   "glow",
+                                                     "develop", "overlay",   "clippings" };
 
 typedef struct {
     int32_t samples;      /* per pixel */
@@ -105,7 +107,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     int32_t counts[4];
     Vec4 gusts;
     float over_mean[LOOK_GUST_BINS];
-    Vec4 lamps[LOOK_LAMPS], wave, pond, lit, shade, air;
+    Vec4 lamps[LOOK_LAMPS], wave, pond, lit, shade, eyes[SIDE_COUNT], air;
 } FrameBlock;
 
 typedef struct { /* a mesh on the card */
@@ -229,6 +231,7 @@ void glr_look_shutdown(void) {
                             L.hero.letter_vao, L.things.mesh_vao, L.things.letter_vao,
                             L.set.mesh_vao,    L.set.letter_vao };
     glDeleteVertexArrays(sizeof vaos / sizeof vaos[0], vaos);
+    glr_clippings_shutdown();
     glr_rain_shutdown();
     glr_bamboo_shutdown();
     free(L.hero.sent);
@@ -465,6 +468,7 @@ static void buffers_init(void) {
     mesh_buffers_init(&L.hero);
     mesh_buffers_init(&L.things);
     mesh_buffers_init(&L.set);
+    glr_clippings_init();
     glr_rain_init();
     glr_bamboo_init();
     glBindVertexArray(L.empty_vao);
@@ -590,6 +594,9 @@ static void upload_block(const LookScene *look) {
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
     add_wind(&block, look);
     add_set(&block, look);
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
+        block.eyes[side] = vec4_of(vec3_sub(look->eyes[side], o), look->eyes_open);
+    }
     glBindBuffer(GL_UNIFORM_BUFFER, L.frame_buffer);
     glBufferData(GL_UNIFORM_BUFFER, sizeof block, &block, GL_STREAM_DRAW);
 }
@@ -840,6 +847,8 @@ static void draw_grass(const LookScene *look) {
     const int32_t all = (int32_t)(LYING_ON_A_TILE * (float)blades);
     glDrawElementsInstanced(GL_TRIANGLES, all * INDICES_PER_BLADE, GL_UNSIGNED_SHORT, NULL,
                             look->tile_count);
+    use(PROGRAM_CLIPPINGS, PASS_PICTURE);
+    glr_clippings_draw(&look->clippings);
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
 }
 

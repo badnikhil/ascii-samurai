@@ -1,2 +1,10 @@
 map_of_seed_7 bbfbce1e
 dug_land_of_seed_7 02e29869
+dug_land_of_seed_20 10f4b897
+map_of_seed_20 9d9f1df7
+dug_land_of_seed_42 5946f519
+map_of_seed_42 0bf93120
+dug_land_of_seed_146 9fb6dafc
+map_of_seed_146 98856118
+dug_land_of_seed_2213070494 dc81be33
+map_of_seed_2213070494 61272fb7

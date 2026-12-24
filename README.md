@@ -52,7 +52,7 @@ screen, and S is towards you. In the 3D view W is away from the camera, which al
 | K | Y | shake the blood off the blade and put it away | `sheathe` |
 | E | B | interact (no use yet) | `interact` |
 | F | right shoulder | throw a stone the way you last walked; hold for up to a second to throw harder | `throw` |
-| C | left shoulder | crouch while held (no use yet) | `crouch` |
+| C | left shoulder | hold it and press J: one low level cut, for grass; alone it does nothing yet | `crouch` |
 | X | left stick click | sit (no use yet) | `sit` |
 | V | Back | switch view: top-down / side / 3D | `view` |
 | Mouse wheel | | 3D view: nearer, farther; Z changes between the usual distance and a close one | |
@@ -205,11 +205,13 @@ and limits the slopes, and `src/terrain.h` answers height, slope, normal and how
 ### The map of the island
 
 `src/biomes.h` says for every square metre what it is: meadow, forest, bamboo grove, wetland, beach, rock, river bed,
-pond bed, brook, path or village ground. It is worked out at the start from the land and the seed and never changes. Nine
-places are found on the land as it is (`src/biome_places.h`): the village ground just north of the start, a pond, a
-ford, a beach, a bamboo grove, a hill for a shrine, a wood, a pass over the ridge and the shore north of it. Paths of
-trodden earth lead to all of them (`src/footways.h`): across rivers and not along them, and from one step to the next
-never steeper than 20 degrees; `Biomes` keeps their lines. The map (M) shows all this with a legend.
+pond bed, brook, path or village ground. It is worked out at the start from the land and the seed and never changes.
+Nine places are found on the land as it is (`src/biome_places.h`): the village ground just north of the start, a pond,
+a ford, a beach, a bamboo grove, a hill for a shrine, a wood, a pass over the ridge and the shore north of it. Paths
+of trodden earth lead to all of them (`src/footways.h`): across rivers and not along them, and gently, on the default
+island nowhere steeper than 20 degrees from one point to the next (on 40 of 305 islands a piece is steeper, 26 degrees
+at worst); `Biomes` keeps their lines. Where home lies in a river bed she starts at the first dry point of the path.
+The map (M) shows all this with a legend.
 For the pond and the rivers `src/water_beds.c` presses beds into the land of `terrain_generate`, once, at the start: deep
 enough that their water will stay between the banks. Where the rivers end the sea comes in.
 Trees, bamboo, houses and fresh water are still to come: until then a wood is a floor of leaves, a grove one of pale
@@ -219,12 +221,13 @@ dense each kind will be stands in `src/biome_density.c`.
 ### What the ground looks like
 
 `src/ground_material.h` holds the one rule for what lies where: earth, sand below 1.2 m, wet sand at the water, rock
-on steep slopes, pebbles in stream beds, and where the shape of the land does not say, what the map of the island has there. What the ground is made of goes by the slope over one metre round a place, so
-rock has frayed borders and not straight ones. `src/ground_palette.c` has the colours and the glyphs of each,
-`src/ground_look.c` the patterns (crumbs, ripples, cracks, height lines, waves, and the soil in the cut of the side
-view), and `src/terrain_draw_topdown.c` and `src/terrain_draw_side.c` put them on the picture. Away from the map,
-earth shows height lines only where it rises by more than 12 cm a metre. A pattern belongs to a place in the world,
-so `src/ground_sheet.c` keeps it from frame to frame and only works out what comes into sight.
+on steep slopes, pebbles in stream beds, and where the shape of the land does not say, what the map of the island has
+there. What the ground is made of goes by the slope over one metre round a place, so rock has frayed borders and not
+straight ones. `src/ground_palette.c` has the colours and the glyphs of each, `src/ground_look.c` the patterns
+(crumbs, ripples, cracks, height lines, waves, and the soil in the cut of the side view), and
+`src/terrain_draw_topdown.c` and `src/terrain_draw_side.c` put them on the picture. Away from the map, earth shows
+height lines only where it rises by more than 12 cm a metre. A pattern belongs to a place in the world, so
+`src/ground_sheet.c` keeps it from frame to frame and only works out what comes into sight.
 
 ## Grass, wind and solid things
 
@@ -238,8 +241,8 @@ each; with `--debug` their keys 1 to 4 do something, and F1 hides the panel.
 
 ## Sound
 
-You hear the wind at her ears, the grass that moves around her, and each of her steps. All of it is worked out from
-what the simulation does at that moment; there are no recordings.
+You hear the wind at her ears, the grass that moves around her, each of her steps, her sword and the stones she
+throws. All of it is worked out from what the simulation does at that moment; there are no recordings.
 
 - **Wind**: louder and higher the harder it blows past her head, also when she runs through calm air. Left and right
   are those of the screen.
@@ -248,6 +251,10 @@ what the simulation does at that moment; there are no recordings.
 - **Steps**: every foot that lands, as hard as she comes down on it, on soil, grass, sand, wet sand, stone, pebbles,
   wood or water. Walking it is a heel and then a ball, running mostly the whole sole at once. Where a slope is too
   steep to hold her, her feet scrape.
+- **Sword**: it slides out of the scabbard and back, and the guard clicks as it is home. The air whistles past the
+  blade, higher and louder the faster its tip is; a slow move is silent. On stone the blade rings, wood knocks and
+  creaks as she pulls it out.
+- **Stones**: each bounce, as hard as the blow and by what they hit, another stone too; they rumble as they roll.
 
 `sound=0` in `settings.cfg` or the settings screen switches it off, `volume=0` to `100` sets how loud (70). It fades
 out in the pause and while another window has the keyboard. Without a sound card the game says so once and goes on.

@@ -9,12 +9,14 @@
 #include "eye.h"
 #include "grass.h"
 #include "look_bamboo.h"
+#include "look_clippings.h"
 #include "look_set.h"
 #include "look_tricks.h"
 #include "mat4.h"
 #include "orbit.h"
 #include "rain.h"
 #include "rgbf.h"
+#include "skeleton.h"
 #include "solid_mesh.h"
 #include "wind.h"
 
@@ -29,10 +31,10 @@ typedef struct {
     Rgbf horizon, zenith; /* colours of the air */
     Rgbf glow;            /* and of a low sun in it, round where it stands */
     Vec3 to_sun;
-    float day;       /* 0 night .. 1 day: how much of the colours the eye sees */
-    float lamps;     /* 0 out .. 1 lit */
-    float shaded;    /* 0..1: how much of the direct light casts a shadow worth drawing */
-    float least;     /* 0..1: the light that ground and grass always get, for a readable night */
+    float day;    /* 0 night .. 1 day: how much of the colours the eye sees */
+    float lamps;  /* 0 out .. 1 lit */
+    float shaded; /* 0..1: how much of the direct light casts a shadow worth drawing */
+    float least;  /* 0..1: the light that ground and grass always get, for a readable night */
 } LookLight;
 LookLight look_light(const SkyLight *sky, const Eye *eye, NightMode night);
 
@@ -40,8 +42,9 @@ LookLight look_light(const SkyLight *sky, const Eye *eye, NightMode night);
 #define LOOK_TILES_MAX 4000 /* all within GRASS_REACH_M: some 3 850 */
 #define LOOK_SPHERES 16
 
-typedef struct {                          /* one cell of the grass, as the shader reads it */
-    uint8_t cover, length_cm, way, lying; /* way: grass_way_code of the lying ones */
+typedef struct { /* one cell of the grass, as the shader reads it */
+    /* way: grass_way_code of the lying ones; where none lie, how much is cut off, 255: all */
+    uint8_t cover, length_cm, way, lying;
 } LookTuft;
 
 #define LOOK_LEAN_MAX_RAD 2.0f /* of the numbers below */
@@ -85,7 +88,7 @@ typedef struct {
 } LookWave;
 
 #define LOOK_SHADOW_NEAR_M 5.5f /* half the breadth of the sharp shadow map */
-#define LOOK_SEED_BOX_M 26.0f /* the seeds in the air fill a square of this size round her */
+#define LOOK_SEED_BOX_M 26.0f   /* the seeds in the air fill a square of this size round her */
 
 typedef struct LookScene {
     OrbitView camera;
@@ -93,6 +96,8 @@ typedef struct LookScene {
     float aspect; /* of the picture, breadth to height */
     Vec3 origin;  /* all places are counted from here: whole metres near her */
     Vec3 her;     /* her feet */
+    Vec3 eyes[SIDE_COUNT];
+    float eyes_open; /* 0..1: she blinks now and then */
     bool has_her;
     LookLight light;
     SolidMesh hero, things;
@@ -101,6 +106,7 @@ typedef struct LookScene {
     void (*dressed_by)(LookSet *set);
     const Terrain *terrain;
     LookGrass grass;
+    LookClippings clippings;
     LookTile *tiles; /* owned */
     int32_t tile_count;
     Vec4 spheres[LOOK_SPHERES]; /* what darkens the ground it stands on; w: radius */

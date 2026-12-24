@@ -2,6 +2,7 @@
 
 #include <math.h>
 
+#include "clock.h"
 #include "rotation.h"
 #include "sword_room.h"
 
@@ -26,6 +27,10 @@ static const Vec3 EDGE_FLAT = { 0.48f, 0.87f, 0 };
 #define TURN_MAX_RADPS 18.0f
 #define HAND_AHEAD_M 0.2f
 #define TIP_ABOVE_GROUND_M 0.01f
+/* The slope she stands on, over so far each way: the length of her lunge. A low cut goes along it
+ * up to 20 degrees; on a steeper one her arms and knees would not take the hilt there. */
+#define FEELS_SLOPE_M 0.5f
+#define FOLLOWS_SLOPE 0.364f
 /* In a thing it could not cut through the blade sticks for STUCK_S. It comes free at once when she
  * walks or turns away from it: when her hands would have to be so far from where they were. Her
  * arms reach that far from wherever she cuts. */
@@ -61,6 +66,7 @@ static void raise_point(HeroSword *sword, const Skeleton *body, const Colliders 
                         float dt_s);
 static SwordHold hold_wanted(const HeroSword *sword, const Skeleton *body);
 static SwordHold hold_in_line(const HeroSword *sword, const Skeleton *body);
+static SwordGround ground_under(const Skeleton *body, const Terrain *terrain);
 static Sheath sheath_now(const HeroSword *sword, const Skeleton *body);
 static void start_from_what_is_held(HeroSword *sword, const SwordHold *wanted, float dt_s);
 static Vec3 vec3_kicked(const HeroSword *sword, Vec3 way, Vec3 rate);
@@ -105,6 +111,7 @@ void hero_sword_lay_in(HeroSword *sword, const Skeleton *body) {
 
 void hero_sword_hold(HeroSword *sword, Skeleton *body, const SwordSurroundings *around,
                      float dt_s) {
+    sword->ground = ground_under(body, around->terrain);
     if (sword->begun) {
         find_room(sword, body, around->colliders);
     }
@@ -182,6 +189,11 @@ Sheath hero_sheath_at(const HeroSword *sword, float alpha) {
                      vec3_norm(vec3_lerp(sword->prev_sheath.to_tip, sword->sheath.to_tip, alpha)) };
 }
 
+/* the step before is not kept: the rate is by what the channel changed since */
+float hero_sword_channel_at(const HeroSword *sword, int32_t channel, float alpha) {
+    return sword->channel[channel] - (1 - alpha) * SIM_DT_S * sword->rate[channel];
+}
+
 /* A cut that has no room to begin gives way to one that has. The draw waits until she has walked
  * back as far as the hilt needs. */
 static void find_room(HeroSword *sword, const Skeleton *body, const Colliders *colliders) {
@@ -215,9 +227,47 @@ static SwordHold hold_wanted(const HeroSword *sword, const Skeleton *body) {
     const float *channel = sword->channel;
     return move->in_line
                ? hold_in_line(sword, body)
-               : hero_sword_free_hold((SwordPlace){ move->from_deg * RAD_PER_DEG,
+               : hero_sword_move_hold(move,
+                                      (SwordPlace){ move->from_deg * RAD_PER_DEG,
                                                     channel[SWORD_ARM], channel[SWORD_REACH],
-                                                    channel[SWORD_BLADE] + sword->raised_rad });
+                                                    channel[SWORD_BLADE] + sword->raised_rad },
+                                      &body->chest, &sword->ground);
+}
+
+SwordHold hero_sword_move_hold(const SwordMove *move, SwordPlace place, const BodyAxes *chest,
+                               const SwordGround *ground) {
+    SwordHold hold = hero_sword_free_hold(place);
+    if (move->hands_low_m == 0) {
+        return hold;
+    }
+    const Vec3 upright = { 0, 0, 1 }; /* within the frame that lies along the ground */
+    const Vec3 fwd = vec3_cross((Vec3){ chest->left.x, chest->left.y, 0 }, ground->up);
+    const BodyAxes level = body_axes_from(vec3_cross(ground->up, fwd), ground->up);
+    const Vec3 blade = hold.axes.fwd, palm = vec3_sub(hold.base, vec3_scale(blade, RIGHT_GRIP_M));
+    const float across = sqrtf(1 - move->point_low * move->point_low);
+    const Vec3 hangs = vec3_sub(vec3_scale(blade, across), vec3_scale(upright, move->point_low));
+    hold.axes = axes_along(hangs, hold.axes.up);
+    const Vec3 low = vec3_sub(palm, vec3_scale(upright, move->hands_low_m - ground->nearer_m));
+    const BodyAxes axes = axes_from_within(&level, &hold.axes);
+    const Vec3 base = vec3_add(low, vec3_scale(hangs, RIGHT_GRIP_M));
+    return (SwordHold){ against(chest, body_axes_vector(&level, base)),
+                        axes_against(chest, &axes) };
+}
+
+static SwordGround ground_under(const Skeleton *body, const Terrain *terrain) {
+    const Vec3 at = body->joint[JOINT_PELVIS];
+    const float per_m = 1 / (2 * FEELS_SLOPE_M);
+    Vec2 slope = { (terrain_height(terrain, at.x + FEELS_SLOPE_M, at.y) -
+                    terrain_height(terrain, at.x - FEELS_SLOPE_M, at.y)) *
+                       per_m,
+                   (terrain_height(terrain, at.x, at.y + FEELS_SLOPE_M) -
+                    terrain_height(terrain, at.x, at.y - FEELS_SLOPE_M)) *
+                       per_m };
+    slope = vec2_scale(slope, fminf(1, FOLLOWS_SLOPE / fmaxf(vec2_len(slope), 1e-6f)));
+    const Vec3 up = vec3_norm((Vec3){ -slope.x, -slope.y, 1 });
+    const Vec3 soil = { at.x, at.y, terrain_height(terrain, at.x, at.y) };
+    const Vec3 shoulders = vec3_sub(hero_shoulders_middle(body), soil);
+    return (SwordGround){ up, shoulders.z - vec3_dot(shoulders, up) };
 }
 
 SwordHold hero_sword_free_hold(SwordPlace place) {

@@ -43,6 +43,11 @@ typedef struct {
      * kind of country, or GROUND_EARTH where there is none and the shape of the land says it all.
      */
     const int32_t *soil;
+    /* Lays `soil` for those cells of the row that are `wanted`, not 0: sea, rock and pebbles are
+     * what they are whatever the map says. NULL: it is laid already.
+     * PERF: saves about a tenth of the time on bare rock. */
+    void (*lay_soil)(void *from, int32_t row, const int32_t *wanted);
+    void *from;
 } LookRelief;
 
 typedef struct { /* of the row south of the present one, for the cracks in the rock */
