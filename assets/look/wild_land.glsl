@@ -430,7 +430,7 @@ void main() {
             vec2 at = xy + origin.xy; // a carpet of straw: it ends in tongues and islands, not along a line
             float frayed = 0.5 * sin(at.x * 2.3 + 1.7 * sin(at.y * 1.9)) + 0.3 * sin(at.y * 4.1 + 1.5 * sin(at.x * 3.7)) + 0.2 * sin(at.x * 8.3 + 2.0 * sin(at.y * 6.1));
             float fallen = texture(uFallen, (at + 0.5) / vec2(textureSize(uFallen, 0))).r;
-            fallen = smoothstep(0.28, 0.62, fallen + (0.20 * frayed + 0.25 * (vSlow.y - 0.5)) * step(0.004, fallen));
+            fallen = step(0.01, fallen) * smoothstep(0.28, 0.62, fallen + 0.20 * frayed + 0.25 * (vSlow.y - 0.5));
             seen = mix(seen, luminance(seen) * vec3(1.65, 1.28, 0.66), fallen);
             seen *= signs;
         }

@@ -28,7 +28,7 @@ typedef struct { /* what does not change */
     float height_m, radius_m; /* at the ground */
     float leaf_from;          /* share of the height where its leaves begin; 1: a young shoot */
     uint32_t seed;
-    ColliderId collider;
+    ColliderId collider; /* COLLIDER_NONE: a shoot she can step over, or one out of season */
 } BambooCulm;
 
 typedef struct { /* two culms that struck each other: for the sound */
@@ -37,6 +37,10 @@ typedef struct { /* two culms that struck each other: for the sound */
     float radius_m;  /* the mean of the two there */
     uint32_t step;   /* Bamboo.step in which it was */
 } BambooKnock;
+
+typedef struct { /* all four belong to them */
+    int32_t x0, x1, y0, y1;
+} BambooTiles;
 
 typedef struct {
     int32_t count;
@@ -52,16 +56,20 @@ typedef struct {
     int32_t *near_first, *near; /* near[near_first[i] .. near_first[i + 1]]: neighbours above i */
     uint8_t *fallen; /* how thick the dead leaves lie, 0 .. 255: tiles_x * BAMBOO_TILE_M points in a
                       * row, one for each metre */
+    bool shoots_stand; /* for some weeks of the year */
+    BambooTiles awake; /* in the last step */
     uint32_t planted_hash;
     uint32_t step;
     uint32_t knocked; /* so many so far: the last one is knocks[(knocked - 1) % BAMBOO_KNOCKS] */
     BambooKnock knocks[BAMBOO_KNOCKS];
 } Bamboo;
 
-/* Nothing grows where there is no map. False, with a message, when the memory is not there; then
- * nothing is held. */
+/* Nothing grows where there is no map; the shoots wait for bamboo_set_day. False, with a message,
+ * when the memory is not there; then nothing is held. */
 MUST_CHECK bool bamboo_plant(Bamboo *bamboo, MappedLand land, Colliders *colliders, uint32_t seed);
 void bamboo_shutdown(Bamboo *bamboo); /* safe on a zeroed one */
+/* The young shoots come in April and are gone in July. */
+void bamboo_set_day(Bamboo *bamboo, Colliders *colliders, int32_t day_of_year);
 void bamboo_step(Bamboo *bamboo, const WindField *wind, Vec2 centre_m, float dt_s);
 uint32_t bamboo_hash(const Bamboo *bamboo);
 
@@ -78,6 +86,9 @@ typedef struct {
 /* the culms of the tiles x0 .. x1 (inclusive, clipped) of one row lie one after the other */
 BambooRun bamboo_run(const Bamboo *bamboo, int32_t row, int32_t x0, int32_t x1);
 
+static inline bool bamboo_is_shoot(const BambooCulm *culm) {
+    return culm->leaf_from >= 1;
+}
 static inline float bamboo_radius_m(const BambooCulm *culm, float up_m) {
     return culm->radius_m + (BAMBOO_TIP_RADIUS_M - culm->radius_m) * up_m / culm->height_m;
 }

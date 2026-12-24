@@ -33,9 +33,9 @@
 #define BLADES_MAX 1625          /* the two multiplied; their corners fit 16 bits */
 #define ALL_BLADES_M 8.0f        /* a picture higher than this has fewer and broader ones */
 #define SEEDS 420
-#define BAMBOO_ALL_LEAVES_M 20.0f /* seen from farther a culm has fewer and larger ones */
+#define BAMBOO_ALL_LEAVES_M 20.0f  /* seen from farther a culm has fewer and larger ones */
 #define BAMBOO_SHADOW_LEAVES 0.35f /* the share that throws a shadow */
-#define RING_SQUARES 64 /* as in land.glsl */
+#define RING_SQUARES 64            /* as in land.glsl */
 #define RINGS 7
 #define RING_CELL_M 0.5f /* of the innermost ring */
 /* strewn.glsl: pictures of signs, two for each kind of ground */

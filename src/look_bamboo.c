@@ -4,9 +4,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define GROUP_MAX 2500      /* culms; from 40 m, in the thickest grove, some 900 are in sight */
-#define REACH_M 60.0f       /* no picture shows ground farther from her */
-#define CROWN_M 1.9f        /* so far from the line foot to top leaves and what lies there reach */
+#define GROUP_MAX 2500 /* culms; from 40 m, in the thickest grove, some 900 are in sight */
+#define REACH_M 60.0f  /* no picture shows ground farther from her */
+/* Leaves and litter reach so far from an upright culm. The top of one that leans is some metres
+ * farther out: from 11 to 40 m away none was found missing for it. */
+#define CROWN_M 1.9f
 #define LONGEST_SHADOW 5.0f /* times the height; longer ones are too faint to miss */
 
 typedef struct { /* what a culm is, told by three points: foot, top, end of its shadow */
@@ -55,6 +57,9 @@ void look_bamboo_collect(LookBamboo *look, const Bamboo *bamboo, const BambooSig
     for (int32_t row = y0; row <= y1; row++) {
         const BambooRun run = bamboo_run(bamboo, row, x0, x1);
         for (int32_t i = run.from; i < run.to; i++) {
+            if (bamboo_is_shoot(&bamboo->culms[i]) && !bamboo->shoots_stand) {
+                continue;
+            }
             const Reach reach = reach_of(&bamboo->culms[i], picture.shadow);
             /* the light passes through all that lies between foot, top and the end of the shadow */
             const bool shades_far = are_seen(sight, reach.points, 3);
@@ -146,5 +151,5 @@ static LookCulm culm_of(const Bamboo *bamboo, int32_t i, const BambooSight *sigh
                        culm->radius_m,
                        culm->leaf_from,
                        culm->seed,
-                       culm->leaf_from < 1 };
+                       !bamboo_is_shoot(culm) };
 }

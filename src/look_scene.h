@@ -100,7 +100,7 @@ typedef struct {
 } LookWave;
 
 #define LOOK_SHADOW_NEAR_M 5.5f /* half the breadth of the sharp shadow map */
-#define LOOK_SEED_BOX_M 26.0f /* the seeds in the air fill a square of this size round her */
+#define LOOK_SEED_BOX_M 26.0f   /* the seeds in the air fill a square of this size round her */
 
 typedef struct LookScene {
     OrbitView camera;

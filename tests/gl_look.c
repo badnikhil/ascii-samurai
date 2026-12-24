@@ -8,19 +8,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "gl_studio.h"
 #include "glr_gl.h"
-#include "hidden_gl.h"
 #include "lane_set.h"
 #include "look_scene.h"
 #include "look_tricks.h"
-#include "scene.h"
 
-#define FB_W 640
-#define FB_H 360
-#define STEPS 60
 #define CUT_STEPS 20 /* of the draw cut: its arc is at its brightest */
-#define SOLSTICE_DAY 172
-#define MORNING_H 9.0
 #define DOWNPOUR_MM_H 20.0f
 #define WATER_UNDER_M 0.05f /* WATER_M in common.glsl */
 #define GLOW 8              /* of 255: a light thing brightens all round it by less */
@@ -28,8 +22,6 @@
 #define LAKE_AT_M ((Vec2){ 444, 344 })    /* its shore: she sees herself */
 #define IN_LAKE_AT_M ((Vec2){ 448, 341 })
 #define SEA_AT_M ((Vec2){ 570, 215 }) /* in the waves */
-#define WATER_UNDER_M 0.05f           /* WATER_M in common.glsl */
-#define GLOW 8                        /* of 255: a light thing brightens all round it by less */
 /* Rain changes one pixel in so many at the least. So small a picture has letters of four pixels,
  * and one card draws their strokes three times as wide as another: 1 in 5 or 1 in 16. */
 #define RAIN_SHARE 30
@@ -40,35 +32,6 @@
 #define BLOCK_PX 5 /* as 16 in a picture 1080 high */
 #define HER_PX 130 /* she, her glow and her picture in the pond: so far to each side at 11 m */
 #define UNLIT 3    /* of 255 */
-#define CELL_W 8
-#define CELL_H 16
-#define HUD_COLS (FB_W / CELL_W)
-#define HUD_ROWS (FB_H / CELL_H)
-
-typedef struct {
-    Scene scene;
-    LookScene look;
-    Atlas atlas;
-    Grid hud;
-    GlrFrame picture;
-    bool gl_open;
-} Studio;
-
-/* too large for the stack */
-static uint8_t whole[FB_W * FB_H * 3], other[FB_W * FB_H * 3];
-
-typedef struct { /* what differs from the scene's own picture */
-    uint32_t tricks_off;
-    bool no_pond, no_lamps, no_image, no_land, no_dim, no_bamboo;
-    float fresh_down_m; /* the level beside her is told so much too low */
-    bool all_dark;
-    const BlowLetter *letter; /* one more, from the picture's origin */
-    const float *wave_at_m;
-    float back; /* so much of a step before its end */
-    bool no_koi, a_firefly;
-    const LookClouds *clouds; /* else none: scenes are held clear */
-    const float *eyes_open;
-} Change;
 
 typedef struct { /* the last ones not included */
     int32_t left, top, right, bottom;
@@ -77,18 +40,12 @@ typedef struct { /* the last ones not included */
 static bool meadow_setup(Studio *fixture);
 static bool lane_setup(Studio *fixture);
 static bool island_setup(Studio *fixture);
-static bool grove_setup(Studio *fixture);
-static bool studio_setup(Studio *fixture, const char *scene);
-static void studio_teardown(Studio *fixture);
-static bool take(Studio *studio, Change change, uint8_t *out_px);
-static bool read_picture(uint8_t *out_px);
 static void stand_at(Studio *studio, Vec2 at_m);
 static void lake_shows_her_upside_down(Studio *studio);
 static void lake_hides_what_of_her_is_under_it(Studio *studio);
 static void there_is_a_sea_and_none_in_the_village(Studio *studio);
 static double roughness(const uint8_t *px, PixelBox box);
 static double share_of_blue(const uint8_t *px);
-static int32_t pixels_apart(const uint8_t *a, const uint8_t *b);
 static bool take_rain(Studio *studio, Change change);
 static int32_t size_of(PixelBox box);
 static int32_t changed_in(const uint8_t *a, const uint8_t *b, PixelBox box);
@@ -111,8 +68,6 @@ typedef Studio Lane;
 FIXTURE(Lane, lane_setup, studio_teardown)
 typedef Studio Island;
 FIXTURE(Island, island_setup, studio_teardown)
-typedef Studio Grove;
-FIXTURE(Grove, grove_setup, studio_teardown)
 
 TEST_F(Studio, same_moment_gives_the_same_picture) {
     REQUIRE(take(fixture, (Change){ 0 }, whole));
@@ -618,14 +573,6 @@ TEST_F(Lane, koi_and_fireflies_are_in_the_picture_and_nowhere_else) {
     CHECK_INT(pixels_apart(whole, other), 0);
 }
 
-TEST_F(Grove, bamboo_is_in_the_picture_and_leaves_no_trace_when_it_is_gone) {
-    REQUIRE(take(fixture, (Change){ .no_bamboo = true }, whole));
-    REQUIRE(take(fixture, (Change){ 0 }, other));
-    CHECK(pixels_apart(whole, other) > FB_W * FB_H / 20);
-    REQUIRE(take(fixture, (Change){ .no_bamboo = true }, other));
-    CHECK_INT(pixels_apart(whole, other), 0);
-}
-
 static bool meadow_setup(Studio *fixture) {
     return studio_setup(fixture, "meadow");
 }
@@ -636,114 +583,6 @@ static bool island_setup(Studio *fixture) {
 
 static bool lane_setup(Studio *fixture) {
     return studio_setup(fixture, "lane");
-}
-
-static bool grove_setup(Studio *fixture) {
-    return studio_setup(fixture, "bamboo");
-}
-
-static bool studio_setup(Studio *fixture, const char *scene) {
-    if (!hidden_gl_display_available()) {
-        test_skip(TEST_SITE("no display for the hidden GL window"));
-        return false;
-    }
-    const SceneConfig config = {
-        .def = scene_find(scene), .sim = { .seed = 7 }, .view = VIEW_WORLD, .cells_per_metre = 16
-    };
-    if (!scene_init(&fixture->scene, &config) || !look_scene_init(&fixture->look) ||
-        !atlas_init(&fixture->atlas, CELL_W, CELL_H) ||
-        !grid_init(&fixture->hud, HUD_COLS, HUD_ROWS)) {
-        return false;
-    }
-    scene_start_at(&fixture->scene, SOLSTICE_DAY, MORNING_H * 3600);
-    const Input still = input_neutral();
-    for (int32_t i = 0; i < STEPS; i++) {
-        scene_step(&fixture->scene, &still);
-    }
-    glr_frame_push(&fixture->picture, &fixture->hud, &fixture->atlas, (Vec2){ 0, 0 }, true);
-    fixture->picture.look = &fixture->look;
-    fixture->gl_open = hidden_gl_open((FramebufferSize){ FB_W, FB_H }, &fixture->picture);
-    return fixture->gl_open && glr_has_look(); /* else the shaders do not work */
-}
-
-static void studio_teardown(Studio *fixture) {
-    if (fixture->gl_open) {
-        hidden_gl_close();
-    }
-    grid_free(&fixture->hud);
-    atlas_free(&fixture->atlas);
-    look_scene_shutdown(&fixture->look);
-    scene_shutdown(&fixture->scene);
-}
-
-static bool take(Studio *studio, Change change, uint8_t *out_px) {
-    const LookFrom from = { &studio->scene.sim,      &studio->scene.orbit,
-                            &studio->scene.eye,      NIGHT_DARK,
-                            1 - change.back,         (float)FB_W / FB_H,
-                            studio->scene.def->dress };
-    look_scene_collect(&studio->look, &from);
-    look_blow_collect(&studio->look, &studio->scene.blow, &studio->scene.sim, !change.no_dim);
-    studio->look.tricks_off = change.tricks_off;
-    if (change.all_dark) {
-        studio->look.blow.dim = 1;
-    }
-    if (change.letter) {
-        studio->look.blow.letters[studio->look.blow.letter_count++] = *change.letter;
-    }
-    if (change.eyes_open) {
-        studio->look.eyes_open = *change.eyes_open;
-    }
-    if (change.clouds) {
-        studio->look.clouds = *change.clouds;
-    }
-    if (change.wave_at_m) {
-        studio->look.wave.at_her_m = *change.wave_at_m;
-    }
-    LookLife *life = &studio->look.life;
-    life->koi_count = change.no_koi ? 0 : life->koi_count;
-    if (change.a_firefly) { /* beside her head */
-        life->flies[0] = (Vec4){ 0.8f, 0, 1.6f, 1 };
-        life->fly_count = 1;
-    }
-    const Vec4 pond = studio->look.set.pond;
-    if (change.no_pond) {
-        studio->look.set.pond.z = 0;
-    }
-    for (int32_t i = 0; change.no_bamboo && i < BAMBOO_GROUPS; i++) {
-        studio->look.bamboo.group[i].count = 0;
-    }
-    const int32_t lamps = studio->look.set.lamp_count;
-    if (change.no_lamps) {
-        studio->look.set.lamp_count = 0;
-    }
-    studio->look.has_mirror &= !change.no_image;
-    studio->look.has_fresh &= !change.no_image;
-    studio->look.mirror_m -= change.fresh_down_m;
-    studio->look.fresh_m -= change.fresh_down_m;
-    LookWater *water = studio->look.land.water;
-    studio->look.land.water = change.no_land ? NULL : water;
-    glr_draw(&studio->picture);
-    studio->look.land.water = water;
-    studio->look.set.lamp_count = lamps;
-    studio->look.set.pond = pond;
-    return read_picture(out_px);
-}
-
-static bool read_picture(uint8_t *out_px) {
-    FILE *file = tmpfile();
-    if (!file) {
-        return false;
-    }
-    char header[32];
-    const size_t size = (size_t)FB_W * FB_H * 3;
-    bool is_read = glr_write_ppm(file);
-    rewind(file);
-    for (int32_t line = 0; is_read && line < 3; line++) { /* P6, the size, 255 */
-        is_read = fgets(header, sizeof header, file) != NULL;
-    }
-    is_read = is_read && fread(out_px, 1, size, file) == size;
-    fclose(file);
-    return is_read;
 }
 
 static void lake_shows_her_upside_down(Studio *studio) {
@@ -807,14 +646,6 @@ static double share_of_blue(const uint8_t *px) {
         blue += px[i * 3 + 2] > px[i * 3] + 20;
     }
     return (double)blue / (FB_W * FB_H);
-}
-
-static int32_t pixels_apart(const uint8_t *a, const uint8_t *b) {
-    int32_t apart = 0;
-    for (int32_t i = 0; i < FB_W * FB_H; i++) {
-        apart += memcmp(a + (size_t)i * 3, b + (size_t)i * 3, 3) != 0;
-    }
-    return apart;
 }
 
 /* `whole` is the moment without rain, `other` with it */

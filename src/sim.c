@@ -235,6 +235,7 @@ void sim_step(Sim *sim, const Input *in) {
     grass_step(&sim->grass, SIM_DT_S);
     bodies_touch_grass(sim);
     blade_meets_grass(sim);
+    bamboo_set_day(&sim->bamboo, &sim->colliders, sim->clock.day_of_year);
     bamboo_step(&sim->bamboo, &sim->wind, activity_centre(sim), SIM_DT_S);
     /*  9 precipitation */
     rain_step(&sim->rain,

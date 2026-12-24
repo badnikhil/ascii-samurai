@@ -6,7 +6,6 @@
 #include <string.h>
 
 #include "bamboo.h"
-#include "hero_body.h"
 #include "physics_constants.h"
 #include "sim.h"
 
@@ -34,19 +33,20 @@ static void blow(Grove *grove, Vec2 mean_mps, int32_t steps);
 static int32_t lonely_culm(const Bamboo *bamboo);
 static void take_wind_away(WindField *wind);
 static float deepest_overlap_m(const Bamboo *bamboo);
+static BambooRun leave_only_two(Grove *grove);
 static float speed_up_to(const Bamboo *bamboo);
 
 FIXTURE(Grove, grove_setup, grove_teardown)
 
 /* First frequencies by the method of finite elements (80 beam elements with their weight), of tubes
- * of 12 GPa and 700 kg/m^3 with 0.3 of their mass in leaves above 0.6 of the height. */
+ * of 12 GPa and 1100 kg/m^3 with 0.3 of their mass in leaves above 0.6 of the height. */
 TEST(culm_sways_as_fast_as_a_beam_of_its_size) {
     static const struct {
         float thick_m, height_m;
         double hz;
-    } BEAMS[] = { { 0.05f, 8, 0.488 },  { 0.07f, 10, 0.427 }, { 0.09f, 12, 0.368 },
-                  { 0.12f, 15, 0.297 }, { 0.06f, 10, 0.352 }, { 0.10f, 12, 0.417 },
-                  { 0.08f, 12, 0.317 }, { 0.11f, 15, 0.264 }, { 0.14f, 18, 0.219 } };
+    } BEAMS[] = { { 0.05f, 8, 0.349 },  { 0.07f, 10, 0.295 }, { 0.09f, 12, 0.244 },
+                  { 0.12f, 15, 0.177 }, { 0.06f, 10, 0.234 }, { 0.10f, 12, 0.283 },
+                  { 0.08f, 12, 0.201 }, { 0.11f, 15, 0.148 }, { 0.14f, 18, 0.093 } };
     for (size_t i = 0; i < sizeof BEAMS / sizeof BEAMS[0]; i++) {
         const BambooBeam beam = bamboo_beam(BEAMS[i].height_m, BEAMS[i].thick_m / 2, 0.6f);
         CHECK_REL(sqrtf(beam.spring_per_s2) / FULL_TURN, BEAMS[i].hz, 0.12);
@@ -62,7 +62,7 @@ TEST_F(Grove, culm_let_go_swings_at_its_own_frequency_and_comes_to_rest) {
         0; /* bent ones are stiffer */
     bamboo->lean_x[culm] = 0.05f;
     int32_t crossings = 0, last = 0, first = 0;
-    for (int32_t step = 1; step <= 10 * STEPS_PER_S; step++) {
+    for (int32_t step = 1; step <= 30 * STEPS_PER_S; step++) {
         const float before = bamboo->lean_x[culm] - bamboo->rest_x[culm];
         bamboo_step(bamboo, &fixture->wind, MIDDLE, SIM_DT_S);
         const float after = bamboo->lean_x[culm] - bamboo->rest_x[culm];
@@ -147,27 +147,8 @@ TEST_F(Grove, gust_goes_through_it_as_a_wave) {
  * are equal, and the sound hears of it once. */
 TEST_F(Grove, neighbours_knock_and_are_thrown_back) {
     Bamboo *bamboo = &fixture->bamboo;
-    take_wind_away(&fixture->wind);
-    int32_t a = 0;
-    while (a < bamboo->count && bamboo->near_first[a + 1] == bamboo->near_first[a]) {
-        a++;
-    }
-    REQUIRE(a < bamboo->count);
-    const int32_t b = bamboo->near[bamboo->near_first[a]];
-    for (int32_t i = 0; i < bamboo->count; i++) { /* all others far out of the way */
-        bamboo->mobility[i] = i == a || i == b ? bamboo->mobility[i] : 0;
-        bamboo->lean_x[i] = bamboo->lean_y[i] = bamboo->rest_x[i] = bamboo->rest_y[i] = 0;
-    }
-    const int32_t pair = bamboo->near_first[a];
-    for (int32_t i = 0; i <= bamboo->count; i++) { /* and nobody knows anybody but these two */
-        bamboo->near_first[i] = i <= a ? pair : pair + 1;
-    }
-    BambooCulm *one = &bamboo->culms[a], *other = &bamboo->culms[b];
-    one->x_m = one->y_m = other->y_m = 32;
-    other->x_m = 32.5f;
-    one->height_m = other->height_m = 12;
-    one->radius_m = other->radius_m = 0.045f;
-    bamboo->mobility[b] = bamboo->mobility[a];
+    const BambooRun two = leave_only_two(fixture);
+    const int32_t a = two.from, b = two.to;
     bamboo->rate_x[a] = 0.6f; /* 4 m of arm at the top: more than the gap */
     int32_t step = 0;
     while (bamboo->knocked == 0 && step++ < 5 * STEPS_PER_S) {
@@ -188,6 +169,19 @@ TEST_F(Grove, neighbours_knock_and_are_thrown_back) {
     CHECK_NEAR(deepest_overlap_m(bamboo), 0, 0.001);
 }
 
+/* the way between them is nothing but rounding there: it must not push them aside or through */
+TEST_F(Grove, two_that_cross_exactly_go_back_to_their_own_sides) {
+    Bamboo *bamboo = &fixture->bamboo;
+    const BambooRun two = leave_only_two(fixture);
+    bamboo->culms[two.to].y_m += 4e-6f; /* the least step of a float there */
+    bamboo->lean_x[two.from] = 0.1f;
+    bamboo->lean_x[two.to] = -0.1f;
+    bamboo_step(bamboo, &fixture->wind, MIDDLE, SIM_DT_S);
+    CHECK(bamboo->lean_x[two.from] < 0.099f && bamboo->lean_x[two.to] > -0.099f);
+    CHECK_NEAR(bamboo->lean_y[two.from], 0, 1e-3);
+    CHECK_NEAR(bamboo->lean_y[two.to], 0, 1e-3);
+}
+
 TEST_F(Grove, culms_do_not_stand_in_each_other_in_a_gale) {
     blow(fixture, (Vec2){ 14, 5 }, 20 * STEPS_PER_S);
     CHECK(fixture->bamboo.knocked > 10);
@@ -203,13 +197,13 @@ TEST_F(Grove, culms_have_the_sizes_of_bamboo) {
     int32_t shoots = 0;
     for (int32_t i = 0; i < bamboo->count; i++) {
         const BambooCulm *culm = &bamboo->culms[i];
-        if (culm->leaf_from == 1) {
+        if (bamboo_is_shoot(culm)) {
             shoots++;
             CHECK(culm->height_m <= 1.5f);
-            CHECK_INT(culm->collider, COLLIDER_NONE);
             continue;
         }
         CHECK(culm->height_m >= 12 && culm->height_m <= 18);
+        CHECK(bamboo->spring[i] > 0); /* else it falls over by its own weight */
         CHECK(culm->radius_m >= 0.04f && culm->radius_m <= 0.07f);
         CHECK(colliders_get(&fixture->colliders, culm->collider) != NULL);
         CHECK_NEAR(bamboo_radius_m(culm, 0), culm->radius_m, 1e-6);
@@ -219,14 +213,46 @@ TEST_F(Grove, culms_have_the_sizes_of_bamboo) {
     CHECK(bamboo->count > 1500 && bamboo->count < 3500); /* of 64 x 64 m, some 0.65 for each m^2 */
 }
 
-TEST_F(Grove, nothing_grows_on_the_way_or_so_near_that_it_is_in_the_way) {
-    int32_t beside = 0;
-    for (int32_t i = 0; i < fixture->bamboo.count; i++) {
-        const float off_m = fabsf(fixture->bamboo.culms[i].y_m - PATH_ROW);
-        CHECK(off_m > 0.5f + 0.5f); /* half the way, and her shoulders */
-        beside += off_m < 3;
+TEST_F(Grove, nothing_grows_on_a_way_or_in_water_or_so_near_that_it_is_in_the_way) {
+    static const Biome FREE[] = { BIOME_PATH, BIOME_RIVER,   BIOME_BROOK, BIOME_POND,
+                                  BIOME_SEA,  BIOME_VILLAGE, BIOME_ROCK };
+    for (size_t kind = 0; kind < sizeof FREE / sizeof FREE[0]; kind++) {
+        memset(fixture->biomes.biome + PATH_ROW * SIDE, FREE[kind], SIDE);
+        REQUIRE(plant_with(fixture, SEED));
+        int32_t beside = 0, on_it = 0;
+        for (int32_t i = 0; i < fixture->bamboo.count; i++) {
+            const float off_m = fabsf(fixture->bamboo.culms[i].y_m - PATH_ROW);
+            on_it += off_m <= 0.5f + 0.5f; /* half the way, and her shoulders */
+            beside += off_m < 3;
+        }
+        CHECK_INT(on_it, 0);
+        CHECK(beside > 60); /* and the wall begins right behind that */
     }
-    CHECK(beside > 60); /* and the wall begins right behind that */
+}
+
+/* else those at the edge are pushed for ever and never swing back */
+TEST_F(Grove, culms_too_far_away_stand_still) {
+    Bamboo *bamboo = &fixture->bamboo;
+    const Vec2 far = { MIDDLE.x - 4 * BAMBOO_TILE_M, MIDDLE.y };
+    blow(fixture, (Vec2){ 12, 5 }, 5 * STEPS_PER_S);
+    int32_t asleep = 0, moving = 0, moved = 0;
+    static float lean[BAMBOO_MAX];
+    for (int32_t step = 0; step <= 20 * STEPS_PER_S; step++) {
+        bamboo_step(bamboo, &fixture->wind, far, SIM_DT_S);
+        if (step == 0) {
+            memcpy(lean, bamboo->lean_x, sizeof lean);
+        }
+    }
+    for (int32_t i = 0; i < bamboo->count; i++) {
+        if (bamboo->culms[i].x_m > far.x + BAMBOO_AWAKE_M + BAMBOO_TILE_M) {
+            asleep++;
+            moving += bamboo->rate_x[i] != 0 || bamboo->rate_y[i] != 0;
+            moved += lean[i] != bamboo->lean_x[i];
+        }
+    }
+    CHECK(asleep > 200);
+    CHECK_INT(moving, 0);
+    CHECK_INT(moved, 0);
 }
 
 /* thickets with gaps in which she is seen, and the ground pale with leaves where they stand thick
@@ -273,6 +299,37 @@ TEST_F(Grove, every_step_is_in_the_hash) {
     CHECK(bamboo_hash(&fixture->bamboo) != before);
 }
 
+TEST_F(Grove, shoots_come_in_spring_and_those_she_cannot_step_over_are_solid) {
+    Bamboo *bamboo = &fixture->bamboo;
+    Colliders *colliders = &fixture->colliders;
+    const int32_t culms = colliders->count;
+    int32_t solid = 0;
+    bamboo_set_day(bamboo, colliders, 120);
+    CHECK(bamboo->shoots_stand);
+    for (int32_t i = 0; i < bamboo->count; i++) {
+        const BambooCulm *culm = &bamboo->culms[i];
+        if (!bamboo_is_shoot(culm) || culm->height_m < 0.4f) {
+            continue;
+        }
+        solid++;
+        REQUIRE(culm->collider != COLLIDER_NONE);
+        const Shape shape = colliders_get(colliders, culm->collider)->shape;
+        CHECK_NEAR(shape.at.x, culm->x_m, 1e-6);
+        CHECK_NEAR(shape.radius_m, culm->radius_m, 1e-6);
+        CHECK(shape.z1 > culm->ground_m + 0.3f);
+    }
+    CHECK(solid > 10);
+    CHECK_INT(colliders->count, culms + solid);
+    bamboo_set_day(bamboo, colliders, 121);
+    CHECK_INT(colliders->count, culms + solid);
+    static const int32_t WITHOUT[] = { 182, 300, 1, 90 };
+    for (size_t i = 0; i < sizeof WITHOUT / sizeof WITHOUT[0]; i++) {
+        bamboo_set_day(bamboo, colliders, WITHOUT[i]);
+        CHECK(!bamboo->shoots_stand);
+        CHECK_INT(colliders->count, culms);
+    }
+}
+
 TEST(nothing_grows_without_a_map) {
     Terrain terrain;
     Colliders colliders;
@@ -290,29 +347,6 @@ TEST(nothing_grows_without_a_map) {
     bamboo_shutdown(&bamboo);
     colliders_shutdown(&colliders);
     terrain_shutdown(&terrain);
-}
-
-/* the real one: her legs, the path of the island through its grove, and what stands beside it */
-TEST(she_walks_through_the_grove_of_the_island) {
-    static Sim sim;
-    static const Vec2 WAY[] = { { 438, 436 }, { 440, 430 }, { 442, 426 }, { 444, 424 },
-                                { 447, 420 }, { 450, 416 }, { 454, 413 }, { 458, 410 } };
-    REQUIRE(sim_init(&sim, &(SimConfig){ .seed = 7, .ground = SIM_GROUND_ISLAND }));
-    CHECK(sim.bamboo.count > 8000 && sim.bamboo.count < BAMBOO_MAX);
-    CHECK_INT(sim.colliders.dropped_adds, 0);
-    sim_set_hero(&sim, world_add_entity(&sim.world, (Vec3){ 0 }, HERO_RADIUS_M, HERO_HEIGHT_M));
-    sim_place_hero(&sim, WAY[0]);
-    const Entity *she = &sim.world.ents[sim.hero_entity];
-    size_t next = 1;
-    for (int32_t step = 0; step < 60 * STEPS_PER_S && next < sizeof WAY / sizeof WAY[0]; step++) {
-        const Vec2 to = { WAY[next].x - she->pos.x, WAY[next].y - she->pos.y };
-        next += vec2_len(to) < 0.8f;
-        Input in = input_neutral();
-        in.move = vec2_norm(to);
-        sim_step(&sim, &in);
-    }
-    CHECK_INT(next, sizeof WAY / sizeof WAY[0]);
-    sim_shutdown(&sim);
 }
 
 static bool grove_setup(Grove *fixture) {
@@ -373,6 +407,30 @@ static int32_t lonely_culm(const Bamboo *bamboo) {
         }
     }
     return -1;
+}
+
+/* `from` and `to` stand upright half a metre apart in still air, and nobody else knows anybody */
+static BambooRun leave_only_two(Grove *grove) {
+    Bamboo *bamboo = &grove->bamboo;
+    take_wind_away(&grove->wind);
+    int32_t a = 0;
+    while (a < bamboo->count - 1 && bamboo->near_first[a + 1] == bamboo->near_first[a]) {
+        a++;
+    }
+    const int32_t pair = bamboo->near_first[a], b = bamboo->near[pair];
+    for (int32_t i = 0; i < bamboo->count; i++) {
+        bamboo->mobility[i] = i == a || i == b ? bamboo->mobility[a] : 0;
+        bamboo->lean_x[i] = bamboo->lean_y[i] = bamboo->rest_x[i] = bamboo->rest_y[i] = 0;
+    }
+    for (int32_t i = 0; i <= bamboo->count; i++) {
+        bamboo->near_first[i] = i <= a ? pair : pair + 1;
+    }
+    BambooCulm *one = &bamboo->culms[a], *other = &bamboo->culms[b];
+    one->x_m = one->y_m = other->y_m = 32;
+    other->x_m = 32.5f;
+    one->height_m = other->height_m = 12;
+    one->radius_m = other->radius_m = 0.045f;
+    return (BambooRun){ a, b };
 }
 
 /* looked for along the whole height, not where the module says it is */

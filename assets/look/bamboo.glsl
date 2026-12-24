@@ -21,7 +21,7 @@ layout(location = 3) in uint aSeed;
 layout(location = 4) in float aLeafy;
 out vec2 vAt;
 out float vUp;
-out vec3 vPos;
+out vec3 vPos; // of what has fallen: the light there
 flat out vec3 vColour, vSide;
 flat out float vRadius, vTall, vAge, vSigns, vWide; // vSigns: round half a stem, or along a leaf
 flat out uint vSeed;
@@ -194,11 +194,14 @@ void on_ground() {
     vec3 pos = vec3(xy, height_at(xy) + 0.012);
     vec3 straw = mix(vec3(0.30, 0.22, 0.11), vec3(0.50, 0.44, 0.27), unit(hash_u(three)));
     if (is_sheath) straw = vec3(0.26, 0.15, 0.07);
-    vColour = straw * (stage_of(pos, normal) * 0.85 + 0.05) * (0.35 + 0.65 * unit(hash_u(three ^ 5u)));
+    vColour = straw * (0.35 + 0.65 * unit(hash_u(three ^ 5u)));
     vAt = corner * 0.5 + 0.5;
     vSeed = three;
     vSigns = clamp(signs_on(1.6 * size, pos, 10.0, unit(two)), 1.0, 5.0);
-    gl_Position = to_screen * vec4(pos + (across * corner.x * vWide - grain * corner.y) * size, 1.0);
+    pos += (across * corner.x * vWide - grain * corner.y) * size;
+    // the light at each corner for itself: the edge of a moving shadow slides over it, it does not go out at once
+    vPos = stage_of(pos, normal) * 0.85 + 0.05;
+    gl_Position = to_screen * vec4(pos, 1.0);
     gl_Position.z -= nearer_z(0.02, gl_Position.w);
 }
 
@@ -278,7 +281,7 @@ vec4 leaf() {
     float ink = ink_in(glyph, vec2(at.x, row - cell), at, vec2(1.0));
     vec2 off = (vAt - 0.5) * 2.0;
     float broad = (1.0 - off.y * off.y) * (1.0 - 0.25 * off.y), edge = broad - abs(off.x);
-    return vec4(BLACK + vColour * (ink + (uPart == LITTER ? 0.50 : 0.20)), clamp(0.5 + edge / max(fwidth(edge), 1e-4), 0.0, 1.0));
+    return vec4(BLACK + (uPart == LITTER ? vColour * vPos * (ink + 0.50) : vColour * (ink + 0.20)), clamp(0.5 + edge / max(fwidth(edge), 1e-4), 0.0, 1.0));
 }
 
 vec4 twig() {
