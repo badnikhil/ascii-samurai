@@ -7,6 +7,7 @@
 
 #include "glr_gl.h"
 #include "hero_mesh.h"
+#include "look_grain.h"
 
 #define SHADER_CHARS 40000
 #define PATH_CHARS 64
@@ -36,7 +37,7 @@
     SHARED(LOOK_SPHERES) SHARED(LOOK_GUST_BINS) SHARED(LOOK_LAMPS) SHARED(LOOK_FRONT_M)            \
     SHARED(LOOK_SEED_BOX_M) SHARED(LOOK_LEAN_MAX_RAD) SHARED(ORBIT_NEAR_M)                         \
     SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(MASK_SEAM_UP_M) SHARED(MASK_SEAM_RISE)  \
-    SHARED(LOOK_DEEP_M) SHARED(LOOK_FAST_MPS)
+    SHARED(LOOK_DEEP_M) SHARED(LOOK_FAST_MPS) SHARED(GRAIN_TEXELS)
 /* clang-format on */
 
 enum {
@@ -55,12 +56,13 @@ enum {
     UNIT_HER_FORM,
     UNIT_GROUND,
     UNIT_WATER,
+    UNIT_GRAIN,
     UNIT_COUNT
 };
 static const char *const SAMPLERS[UNIT_COUNT] = {
-    "uGlyphs", "uHeight",     "uTuftMap",   "uTuftNear", "uLean",
-    "uWind",   "uShadowNear", "uShadowFar", "uPicture",  "uGlow",
-    "uCells",  "uHerLight",   "uHerForm",   "uGround",   "uWater",
+    "uGlyphs",     "uHeight",    "uTuftMap", "uTuftNear", "uLean",  "uWind",
+    "uShadowNear", "uShadowFar", "uPicture", "uGlow",     "uCells", "uHerLight",
+    "uHerForm",    "uGround",    "uWater",   "uGrain",
 };
 
 typedef enum {
@@ -130,6 +132,7 @@ static bool read_shader(const char *name, char *out, size_t size);
 static GLuint program_from(const char *common, const char *ramp, const char *stuff,
                            const char *body);
 static bool glyphs_init(void);
+static void grain_init(void);
 static void textures_init(void);
 static bool targets_init(void);
 static bool fbo_is_whole(const char *name);
@@ -326,7 +329,23 @@ static bool glyphs_init(void) {
     return true;
 }
 
+static void grain_init(void) {
+    uint8_t *texels = look_grain_make();
+    if (!texels) { /* smooth ground, no more */
+        return;
+    }
+    flat_texture(UNIT_GRAIN, GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, GRAIN_TEXELS, GRAIN_TEXELS, 0, GL_RGBA,
+                 GL_UNSIGNED_BYTE, texels);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    free(texels);
+}
+
 static void textures_init(void) {
+    grain_init();
     flat_texture(UNIT_HEIGHT, GL_LINEAR);
     flat_texture(UNIT_TUFT_MAP, GL_NEAREST);
     flat_texture(UNIT_GROUND, GL_NEAREST);

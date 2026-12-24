@@ -9,141 +9,229 @@ void main() {
 #else
 in vec3 vPos;
 out vec4 outColour;
-// One look for each GroundMaterial: earth, sand, wet sand, rock, pebbles, litter, sheaths, mud,
-// trodden. They are told apart by their signs, by how close these stand and by colour; all are dim.
-const int LOOKS = 9, KINDS = 5; // of signs in each
-const int SIGNS[LOOKS * KINDS] = int[]( // code - 32
-    14, 12,  7, 14, 14,   // earth     . , ' . .
-    94, 13, 94, 14, 94,   // sand      ~ - ~ . ~
-    13, 63, 14, 13, 63,   // wet sand  - _ . - _
-    15, 60, 63,  3, 15,   // rock      / \ _ # /   (the way it falls says which)
-    79, 47, 16, 14, 79,   // pebbles   o O 0 . o
-    12,  7, 94,  2, 10,   // litter    , ' ~ " *
-    15, 60, 13, 29, 15,   // sheaths   / \ - = /
-    94, 63, 14, 94, 13,   // mud       ~ _ . ~ -
-    26, 13, 29, 14, 13);  // trodden   : - = . -
-const float SHARE[LOOKS] = float[](0.13, 0.85, 0.30, 0.62, 0.72, 0.42, 0.46, 0.34, 0.62); // of the cells with a sign
-const float LOOSE[LOOKS] = float[](0.45, 0.05, 0.10, 0.10, 0.35, 0.45, 0.25, 0.20, 0.08); // 0: in rows
-const vec3 TINT[LOOKS] = vec3[](
-    vec3(0.42, 0.25, 0.14), vec3(0.74, 0.53, 0.24), vec3(0.27, 0.26, 0.24),
-    vec3(0.27, 0.29, 0.37), vec3(0.46, 0.50, 0.52), vec3(0.62, 0.20, 0.06),
-    vec3(0.62, 0.52, 0.18), vec3(0.18, 0.20, 0.11), vec3(0.66, 0.40, 0.21));
-const float COARSER_M = 30.0; // from so far away the signs are twice as large, or they could not be read
+const float DAY_GAIN = 0.62; // she leads
+const float MOON_GAIN = 3.4; // the moon must still draw the shape of the land
+// as in ground_material.h
+const int EARTH = 0, SAND = 1, WET_SAND = 2, ROCK = 3, PEBBLES = 4, LITTER = 5, SHEATHS = 6, MUD = 7, TRODDEN = 8;
+// The signs of each: close ones that shut the surface, and larger ones strewn over them. code - 32
+const ivec4 CLOSE[9] = ivec4[](
+    ivec4(5, 3, 10, 6), ivec4(5, 26, 10, 27), ivec4(94, 29, 5, 13), ivec4(3, 5, 29, 15), ivec4(6, 16, 5, 32),
+    ivec4(6, 5, 10, 94), ivec4(15, 29, 60, 5), ivec4(94, 29, 5, 63), ivec4(5, 3, 6, 10));
+const ivec4 STREWN[9] = ivec4[](
+    ivec4(12, 27, 2, 94), ivec4(14, 94, 13, 7), ivec4(94, 13, 63, 94), ivec4(15, 60, 13, 63), ivec4(79, 16, 8, 67),
+    ivec4(12, 8, 94, 9), ivec4(15, 60, 8, 13), ivec4(94, 63, 8, 13), ivec4(12, 14, 94, 26));
+const vec3 TINT[9] = vec3[](
+    vec3(0.150, 0.100, 0.062), vec3(0.520, 0.390, 0.235), vec3(0.170, 0.142, 0.115), vec3(0.270, 0.270, 0.290),
+    vec3(0.230, 0.225, 0.215), vec3(0.200, 0.092, 0.040), vec3(0.300, 0.240, 0.120), vec3(0.085, 0.078, 0.050),
+    vec3(0.390, 0.268, 0.165));
 
-// The ink of a letter of the given size on the ground. Not ink_at: that goes by the differences between pixels, and
-// at the edge of a letter those leap and leave a bare line. This may also be asked in a branch.
-float ink_on_ground(float glyph, vec2 at, vec2 letter_m) {
-    vec2 texels = length(eye.xyz - vPos) / screen.z / letter_m * vec2(textureSize(uGlyphs, 0).xy); // in one pixel
-    float wide = max(texels.x, texels.y), sharp = clamp(wide * 0.12, 0.08, 0.5);
-    return smoothstep(0.42 - sharp, 0.42 + sharp, textureLod(uGlyphs, vec3(at, glyph), log2(max(wide, 1.0))).r);
+vec2 to_world(vec2 xy) { return xy + mod(origin.xy, 1024.0); }
+int ground_at(vec2 place) {
+    return int(texelFetch(uGround, ivec2(clamp(place + 0.5, vec2(0.0), vec2(textureSize(uGround, 0)) - 1.0)), 0).r);
 }
-uint ground_at(vec2 xy) {
-    return min(texelFetch(uGround, ivec2(clamp(xy + origin.xy + 0.5, vec2(0.0), vec2(textureSize(uGround, 0)) - 1.0)), 0).r, uint(LOOKS - 1));
+// round stones or blocks, lying apart from each other. x: how high, 0..1, y: a number of the stone, z: to its border
+vec3 stones(vec2 place, float stone_m, float share, float round_) {
+    vec4 g = grain(place, stone_m * 32.0);
+    float own = texelFetch(uGrain, ivec2(floor(fract(place / (stone_m * 32.0)) * float(GRAIN_TEXELS))), 0).a;
+    float here = step(1.0 - share, own);
+    return vec3(smoothstep(0.03, round_, g.b) * here, fract(own * 57.0), g.b);
 }
-float patches(vec2 at) { return 0.5 + 0.25 * sin(at.x * 1.9 + 1.7 * sin(at.y * 0.9)) + 0.25 * sin(at.y * 2.3 + 1.3 * sin(at.x * 1.1)); }
-// The signs of one size. Each belongs to its cell of the land and to nothing else, so none ever changes.
-vec3 wild_signs(vec2 xy, float size) {
-    vec2 across = right.xy, ahead = normalize(fwd.xy);
-    vec2 cell_m = vec2(COL_M, ROW_M / 0.75) * size, abs_xy = xy + mod(origin.xy, 1024.0);
-    vec2 grid = vec2(dot(abs_xy, across), dot(abs_xy, ahead)) / cell_m, cell = floor(grid), at = grid - cell;
-    uint seed = hash_at(ivec2(cell), 77u + uint(size)), own = hash_u(seed), more = hash_u(own);
-    vec2 aside = (0.5 - at) * cell_m, centre = xy + across * aside.x + ahead * aside.y;
-    vec2 fray = vec2(unit(own), unit(more)) - 0.5; // of the borders: each sign takes its kind from half a metre round
-    int kind = int(ground_at(centre + fray * 1.1));
-    float share = SHARE[kind];
-    vec2 place = centre + origin.xy;
-    if (kind == 1) { // sand lies in ripples, some of them broken
-        float ripple = dot(place, ahead) * 9.0 + 1.6 * sin(dot(place, across) * 1.3) + 0.9 * sin(dot(place, across) * 3.1 + place.y * 0.7);
-        share *= smoothstep(-0.1, 0.7, sin(ripple));
-    } else if (kind == 3) {
-        share *= mix(0.45, 1.25, patches(place));
+// Which way the ripples of the sand run, and where in a ripple a place is
+float ripple_at(vec2 place) {
+    vec2 bent = vec2(grain(place, 21.0).r, grain(place + 7.0, 34.0).r) - 0.5;
+    return dot(place, vec2(0.42, 0.91)) * 19.0 + bent.x * 15.0 + bent.y * 34.0;
+}
+const float ROCK_M = 1.9;
+vec2 rock_beds(vec2 place) { // the blocks lie longer than they are deep
+    return vec2(dot(place, vec2(0.80, 0.60)), dot(place, vec2(-0.60, 0.80)) * 1.8) + (grain(place, 13.0).rg - 0.5) * 0.4;
+}
+// The small shape of the ground. x: how high, metres; y: how bright by itself, about 1
+vec2 shape_of(int kind, vec2 place, float trodden) {
+    float broad = grain(place, 63.0).r, rough = grain(place, 9.0).r, fine = grain(place, 2.6).r;
+    float tone = 0.45 + 1.1 * broad, high = 0.05 * rough + 0.02 * fine;
+    if (kind == SAND || kind == WET_SAND) {
+        float phase = ripple_at(place), whole = smoothstep(0.30, 0.62, grain(place + 31.0, 27.0).r);
+        high = 0.09 * rough + (0.034 * sin(phase) + 0.009 * sin(2.0 * phase + 1.0)) * whole;
+        tone = 0.72 + 0.4 * broad + 0.24 * whole * sin(phase + 0.8) + 0.25 * (fine - 0.5);
+        if (kind == WET_SAND) { high *= 0.35; tone = 0.7 + 0.5 * rough; }
+    } else if (kind == ROCK) {
+        vec2 warped = rock_beds(place);
+        vec3 block = stones(warped, ROCK_M, 1.0, 0.16), part = stones(warped + 5.0, 0.70, 1.0, 0.13);
+        vec3 mass = stones(warped + 9.0, 5.2, 1.0, 0.10);
+        float open_ = smoothstep(0.36, 0.60, grain(place + 17.0, 23.0).r); // elsewhere the blocks have grown together
+        float crack = mix(1.0, smoothstep(0.015, 0.08, block.z), open_) * mix(1.0, smoothstep(0.01, 0.06, part.z), 0.6 * (1.0 - open_));
+        crack *= smoothstep(0.010, 0.045, mass.z);
+        // ledges: it breaks off in steps, each with a bright lip over a dark foot
+        float step_ = fract((height_at(place - mod(origin.xy, 1024.0)) + 0.55 * (rough - 0.5) + 0.35 * block.y) / 0.85);
+        float ledge = 1.0 - 0.80 * smoothstep(0.20, 0.10, step_) + 0.55 * smoothstep(0.80, 0.97, step_);
+        vec2 leans = vec2(cos(block.y * 6.28), sin(block.y * 6.28)) * 0.55 + vec2(cos(part.y * 6.28), sin(part.y * 6.28)) * 0.22;
+        high = 0.14 * block.x + 0.03 * part.x + 0.03 * fine + dot(place, leans); // each face looks another way
+        tone = ledge * (0.45 + 0.55 * mix(mass.y, fract(block.y * 7.0), 0.35 + 0.4 * open_) * 1.7) * (0.8 + 0.4 * part.y) * (0.04 + 0.96 * crack) * (0.75 + 0.5 * rough);
+    } else if (kind == PEBBLES) {
+        vec3 big = stones(place, 0.46, 0.30, 0.42), small = stones(place + 3.0, 0.21, 0.95, 0.62);
+        bool is_big = big.x > 0.25; // round, not of the shape of its cell
+        high = is_big ? 0.03 + 0.10 * big.x : 0.045 * small.x;
+        tone = is_big ? 0.75 + 0.75 * big.y : (0.35 + 0.95 * small.y) * smoothstep(0.12, 0.55, small.x);
+        tone *= 0.7 + 0.6 * broad;
+    } else if (kind == TRODDEN) {
+        float middle = smoothstep(0.55, 0.95, trodden);
+        float rut = exp(-pow((trodden - 0.80) / 0.055, 2.0)) * smoothstep(0.35, 0.6, grain(place, 24.0).r + 0.1);
+        vec3 stone = stones(place, 0.34, 0.16 - 0.08 * middle, 0.5);
+        float line = abs(grain(place, 15.0).r - 0.5), root = smoothstep(0.022, 0.004, line) * smoothstep(0.85, 0.6, trodden);
+        high = 0.05 * rough * (1.0 - 0.6 * middle) + 0.018 * fine - 0.05 * middle - 0.09 * rut + 0.07 * stone.x + 0.05 * root;
+        tone = (0.50 + 0.35 * broad + 0.62 * middle) * (0.75 + 0.5 * fine) * (1.0 - 0.6 * rut);
+        tone = mix(tone, 1.0 + 0.7 * stone.y, smoothstep(0.1, 0.4, stone.x));
+        tone = mix(tone, 0.45, root * 0.7);
+    } else if (kind == LITTER || kind == SHEATHS) {
+        vec3 leaf = stones(place, 0.11, 1.0, 0.25);
+        high = 0.03 * leaf.x + 0.04 * rough;
+        tone = (0.45 + 0.9 * leaf.y) * (0.5 + 0.9 * broad) * (0.5 + 0.5 * leaf.x);
+    } else if (kind == MUD) {
+        high *= 0.4;
+        tone = 0.5 + 0.9 * rough;
+    } else {
+        vec3 clod = stones(place, 0.24, 0.55, 0.35);
+        high += 0.025 * clod.x;
+        tone = (0.45 + 1.0 * broad) * (0.7 + 0.45 * fine) * (0.85 + 0.35 * clod.x * clod.y);
     }
-    vec4 tuft = textureLod(uTuftMap, (centre + fray * 0.4 - map.xy) / map.zw, 0.0);
-    float loose = LOOSE[kind];
-    vec2 off = (vec2(unit(hash_u(more)), unit(hash_u(more ^ 9u))) - 0.5) * loose;
-    vec2 letter = vec2(1.0, 0.75) * (1.0 - loose * vec2(1.0, 0.6)); // of its cell
-    vec2 in_letter = (vec2(at.x, 1.0 - at.y) - 0.5 - off) / letter + 0.5;
-    // PERF: most of the land is black, and nothing more is asked for there. The grass stands on black too.
-    if (unit(hash_u(seed ^ 3u)) > share || tuft.r >= 0.35 || max(abs(in_letter.x - 0.5), abs(in_letter.y - 0.5)) > 0.5) return vec3(0.0);
-    int nth = int(more >> 5) % KINDS, glyph = SIGNS[kind * KINDS + nth];
-    vec3 normal = normal_at(centre, 0.7);
-    if (kind == 3 && nth < 3) { // cracks run down the rock
-        vec2 down = vec2(dot(normal.xy, across), dot(normal.xy, ahead));
-        glyph = abs(down.x) < 0.5 * abs(down.y) ? (nth == 0 ? 92 : 13) : down.x * down.y > 0.0 ? 15 : 60;
-    }
-    float ink = ink_on_ground(float(glyph), in_letter, cell_m * letter);
-    if (ink < 0.02) return vec3(0.0);
-    vec3 stage = stage_of(vec3(centre, height_at(centre)), normal) * mix(0.25, 1.0, stand_shade(centre, 0.0));
-    float own_light = 0.65 + 0.7 * unit(hash_u(seed ^ 17u));
-    if (kind == 5 && (more & 7u) == 0u) own_light *= 2.0; // a leaf that is still bright
-    return TINT[kind] * (stage + 0.10) * own_light * ink;
+    return vec2(high, tone);
 }
-vec3 wild_ground(vec2 xy) {
-    float coarse = smoothstep(COARSER_M - 2.0, COARSER_M + 2.0, length(eye.xyz - her.xyz));
-    vec3 seen = coarse < 1.0 ? wild_signs(xy, 1.0) * (1.0 - coarse) : vec3(0.0);
-    return coarse > 0.0 ? seen + wild_signs(xy, 2.0) * coarse : seen;
+// The colour of the land where it is seen, without its signs
+vec3 lit_ground(vec2 xy, vec2 place, int kind, float trodden, float wet) {
+    vec2 way = to_light.xy / max(length(to_light.xy), 0.05);
+    const float STEP_M = 0.035;
+    vec2 here = shape_of(kind, place, trodden), there = shape_of(kind, place + way * STEP_M, trodden);
+    float rise = clamp((there.x - here.x) / STEP_M, -1.0, 1.0); // towards the light: this side turns from it
+    vec3 normal = normal_at(xy, 1.5);
+    normal = normalize(vec3(normal.xy * 1.8, normal.z)); // told a little more strongly than it is
+    float around = 0.25 * (height_at(xy + vec2(3.0, 0.0)) + height_at(xy - vec2(3.0, 0.0)) + height_at(xy + vec2(0.0, 3.0)) + height_at(xy - vec2(0.0, 3.0)));
+    float z = height_at(xy), hollow = clamp(1.0 - 1.3 * (around - z), 0.55, 1.25);
+    vec4 tuft = textureLod(uTuftMap, (xy + (grain(place, 7.0).rg - 0.5) * 2.2 + (grain(place, 1.3).rg - 0.5) * 0.8 - map.xy) / map.zw, 0.0);
+    vec3 tint = TINT[kind];
+    if (kind != ROCK) tint = mix(tint, vec3(0.085, 0.105, 0.040), 0.75 * smoothstep(0.10, 0.6, tuft.r)); // under the grass
+    vec3 stage = stage_of(vec3(xy, z), normal) * mix(0.45, 1.0, stand_shade(xy, 0.0));
+    float slant = clamp(1.0 - 0.95 * rise, 0.18, 1.9);
+    vec3 seen = tint * max(here.y, 0.05) * slant * hollow * mix(1.0, 0.42, wet) * (stage + 0.05);
+    seen *= mix(MOON_GAIN, DAY_GAIN, lit_rgb.w);
+    return mix(mix(luminance(seen) * vec3(0.62, 0.98, 1.70), seen, 0.38), seen, lit_rgb.w); // little colour by the moon
+}
+vec4 kind_signs(vec2 place, float px_m, int kind) { // x: ink, y: how bright this sign is
+    vec2 dir = vec2(0.91, -0.42);
+    float turn = 6.28;
+    if (kind == SAND || kind == WET_SAND) turn = 0.9;
+    if (kind == ROCK) { // hatched, each face its own way
+        float a = 6.28 * stones(rock_beds(place), ROCK_M, 1.0, 0.16).y;
+        dir = vec2(cos(a), sin(a));
+        turn = 0.5;
+    }
+    vec2 small = kind == SAND || kind == WET_SAND ? vec2(0.036, 0.050) : vec2(0.048, 0.066);
+    float coarse = max(px_m / 0.0098, 1.0); // seen from far away they are larger, or they would be dust
+    small *= coarse;
+    vec2 low = signs_on(place, px_m, small, dir, turn, 1.0, 11u, CLOSE[kind]);
+    vec2 mid = signs_on(place + 0.37, px_m, small * 1.45, dir, turn, 0.62, 12u, CLOSE[kind]);
+    vec2 top = signs_on(place + 0.71, px_m, small * 1.9, dir, turn, 0.40, 13u, STREWN[kind]);
+    // each lot is brighter than what it lies on, so that every sign can be read
+    vec2 seen = vec2(low.x, 0.26 + 0.16 * low.y);
+    seen = mix(seen, vec2(1.0, 0.55 + 0.45 * mid.y), mid.x);
+    seen = mix(seen, vec2(1.0, 1.05 + 0.85 * top.y), top.x);
+    if (kind == SAND || kind == WET_SAND || kind == ROCK) seen.y = mix(0.85, seen.y, 0.55); // of one piece: the form leads
+    return vec4(seen, top);
+}
+int kind_at(vec2 xy, vec2 place, vec4 water) {
+    vec2 aside = (grain(place, 11.0).rg - 0.5) * 2.8 + (grain(place, 2.1).rg - 0.5) * 1.5;
+    float ragged = 0.5 + 0.32 * (grain(place, 6.0).r - 0.5) + 0.25 * (grain(place, 1.7).r - 0.5);
+    if (-water.w > ragged) return TRODDEN;
+    int kind = ground_at(xy + origin.xy + aside);
+    if (kind == TRODDEN) kind = EARTH;
+    if (water.x > -0.22 - 0.25 * (grain(place, 5.0).r - 0.5)) return PEBBLES; // the bank
+    float above = height_at(xy) - origin.w; // the sea washes the sand in a bent line
+    if (kind == SAND || kind == WET_SAND) kind = above < 0.26 + 0.18 * (grain(place, 17.0).r - 0.5) ? WET_SAND : SAND;
+    return kind;
+}
+// what the sea has left on the sand: shells everywhere, weed in a line as high as the last flood
+vec3 washed_up(vec2 xy, vec2 place, float px_m, int kind, vec3 seen, vec3 light) {
+    if (kind != SAND && kind != WET_SAND) return seen;
+    float above = height_at(xy) - origin.w;
+    float line = exp(-pow((above - 0.42 - 0.12 * (grain(place, 19.0).r - 0.5)) / 0.018, 2.0)) * smoothstep(0.42, 0.62, grain(place, 8.0).r);
+    vec2 weed = signs_on(place + 0.2, px_m, vec2(0.09, 0.12), vec2(0.91, -0.42), 4.0, 0.7 * line, 21u, ivec4(94, 91, 6, 93));
+    vec2 shell = signs_on(place + 0.9, px_m, vec2(0.080, 0.095), vec2(1.0, 0.0), 6.28, 0.010 + 0.07 * line, 22u, ivec4(8, 67, 32, 10));
+    seen = mix(seen, vec3(0.060, 0.062, 0.024) * light, weed.x);
+    return mix(seen, vec3(0.62, 0.55, 0.47) * light, shell.x);
 }
 
-// Marks that ride on a current: each comes up somewhere in its square of a net, goes the way of the water
-// there for a moment and is gone. x: ink, y: how bright.
-// PERF: no mark comes farther than one square from the middle of its own (START, LIFE_S and FASTEST_MPS in
-// look_land.c see to it), so that the four nearest squares are all that a pixel has to ask.
-const vec2 NET_M = vec2(0.56, 0.48), MARK_M = vec2(0.058, 0.105);
-const float LIFE_S = 0.6, START = 0.44; // START: of its square, where a mark may come up
-const uint LAYERS = 3u; // of marks
-vec2 current_marks(vec2 xy, float bank) {
-    vec2 across = right.xy, ahead = normalize(fwd.xy), abs_xy = xy + mod(origin.xy, 1024.0);
-    vec2 at_m = vec2(dot(abs_xy, across), dot(abs_xy, ahead)), seen = vec2(0.0);
-    for (int i = 0; i < 4; i++) {
-        vec2 cell = floor(at_m / NET_M - 0.5) + vec2(i % 2, i / 2), to = (cell + 0.5) * NET_M - at_m;
-        vec2 way = water_at(xy + across * to.x + ahead * to.y).yz;
-        way = vec2(dot(way, across), dot(way, ahead));
-        bool is_level = abs(way.x) > 1.6 * abs(way.y), is_upright = abs(way.y) > 2.4 * abs(way.x);
-        for (uint layer = 0u; layer < LAYERS; layer++) {
-            uint seed = hash_at(ivec2(cell), 300u + layer);
-            float age = screen.w / LIFE_S + unit(seed), part = fract(age);
-            uint now = hash_u(seed ^ hash_u(uint(age)));
-            vec2 start = (vec2(unit(hash_u(now)), unit(hash_u(now ^ 5u))) - 0.5) * NET_M * START;
-            vec2 in_ = (-to - start - way * LIFE_S * (part - 0.5)) / MARK_M + 0.5;
-            float wide = is_level ? float(1u + (now >> 10) % 3u) : 1.0; // letters
-            if (unit(now) > 0.95 + bank || any(lessThan(in_, vec2(0.0))) || in_.x > wide || in_.y > 1.0) continue;
-            bool odd = (now & 256u) != 0u;
-            float glyph = is_level ? (odd ? 94.0 : 13.0) : is_upright ? (odd ? 8.0 : 9.0) : way.x * way.y > 0.0 ? 15.0 : 60.0;
-            float ink = ink_on_ground(glyph, vec2(fract(in_.x), 1.0 - in_.y), MARK_M);
-            float bright = smoothstep(0.0, 0.25, part) * smoothstep(1.0, 0.7, part) * (0.45 + 1.1 * unit(now ^ 77u));
-            if (ink * bright > seen.x * seen.y) seen = vec2(ink, bright);
-        }
+// the current as an ink brush draws it: noise drawn out along the way of the water, which goes with it
+float threads(vec2 place, vec2 way, float speed) {
+    float sum = 0.0;
+    for (int k = 0; k < 2; k++) { // two pictures in turn, each carried along for a while and then set back
+        float phase = fract(screen.w / 2.4 + 0.5 * float(k)), one = 0.0;
+        vec2 at = place - way * speed * 2.4 * (phase - 0.5) + float(k) * 5.3;
+        for (int i = -6; i <= 6; i++) one += grain(at + way * float(i) * 0.24, 8.0).g;
+        sum += one / 13.0 * (1.0 - abs(2.0 * phase - 1.0));
     }
-    return seen;
+    return sum;
 }
-// the marks of water that stands, as on the pond of the lane
-vec2 still_marks(vec2 xy, float bank) {
-    vec2 abs_xy = xy + mod(origin.xy, 1024.0), grid = vec2(dot(abs_xy, right.xy) / COL_M, dot(abs_xy, normalize(fwd.xy)) / (ROW_M / 0.75));
-    float row = floor(grid.y), drift = grid.x * 0.8 + 0.35 * sin(screen.w * 0.6 + row);
-    uint mark = hash_at(ivec2(floor(drift), row), 9u);
-    float ink = ink_on_ground(94.0, vec2(fract(drift), clamp((1.0 - fract(grid.y) - 0.14) / 0.72, 0.0, 1.0)), vec2(COL_M, ROW_M));
-    return vec2(ink * step(unit(mark), mix(0.055, 0.60, bank)), 0.8);
-}
-// Water over the ground at vPos: the eye meets its surface before the bed. One sees the marks on it, then the
-// signs of a shallow bed, and else through a hole what is mirrored.
-vec3 through_water(vec4 water, float mpers) {
-    vec3 way = eye.xyz - vPos;
-    vec2 top = vPos.xy + way.xy * max(water.x, 0.0) / way.z;
-    float bank = 1.0 - smoothstep(0.03, 0.12, water.x);
-    vec2 mark = mpers > 0.05 ? current_marks(top, bank * 0.1) : still_marks(top, bank);
-    vec3 bed = wild_ground(vPos.xy) * (water.x > 0.0 ? vec3(0.22, 0.38, 0.52) * exp(-7.0 * water.x) : vec3(0.6));
-    if (mark.x < 0.4 && water.x > 0.0 && max(bed.r, bed.g) < 0.004) discard;
-    vec3 colour = mix(vec3(0.16, 0.30, 0.52), vec3(0.24, 0.52, 0.80), lit_rgb.w);
-    vec3 light = stage_of(vec3(top, vPos.z + water.x), vec3(0.0, 0.0, 1.0));
-    return mix(bed, colour * (0.45 + 0.75 * light) * mark.y, mark.x);
+vec3 water_over(vec4 water, vec2 bed_place, vec3 bed, float px_m, vec3 way_in) {
+    vec2 top = vPos.xy - way_in.xy / way_in.z * water.x, place = to_world(top); // the eye meets the surface first
+    float speed = length(water.yz), deep = water.x;
+    vec2 way = speed > 0.02 ? water.yz / speed : vec2(0.91, -0.42);
+    vec3 light = stage_of(vec3(top, vPos.z + deep), vec3(0.0, 0.0, 1.0)) * mix(MOON_GAIN, 1.0, lit_rgb.w);
+    // stones that stand out of it, and what the water does below them
+    float shoal = smoothstep(0.75, 0.15, deep);
+    vec3 rock = stones(place, 0.75, 0.13 * shoal, 0.55);
+    float white = smoothstep(0.12, 0.38, rock.x);
+    for (int i = 1; i < 5; i++) white = max(white, stones(place - way * 0.28 * float(i), 0.75, 0.13 * shoal, 0.55).x * (1.0 - 0.2 * float(i)));
+    white *= smoothstep(0.05, 0.3, speed);
+    float drawn = speed > 0.05 ? threads(place, way, speed) : 0.5 + 0.12 * sin(dot(place, vec2(0.42, 0.91)) * 5.0 + 6.0 * grain(place + screen.w * 0.05, 17.0).r);
+    float calm = grain(place - way * speed * 0.0, 33.0).r;
+    float bright = smoothstep(0.530, 0.585, drawn + 0.05 * (calm - 0.5)), foam = smoothstep(0.535, 0.57, drawn + 0.05 * white);
+    float edge = smoothstep(0.06, 0.01, deep) * smoothstep(0.45, 0.62, grain(place - way * screen.w * 0.2, 3.0).r + 0.12);
+    foam = max(foam * smoothstep(0.1, 0.5, white), 0.8 * edge);
+    // dark, with the sky in it
+    vec3 mirrored_way = vec3(way_in.xy, -way_in.z);
+    vec3 sky_in = sky_colour(normalize(mirrored_way + vec3(0.25 * way * (drawn - 0.5) * 8.0, 0.0)));
+    vec3 body = vec3(0.012, 0.042, 0.058) * light + 0.16 * sky_in * (0.5 + 0.9 * calm);
+    vec3 colour = body * (0.55 + 0.9 * smoothstep(0.42, 0.56, drawn));
+    colour += (vec3(0.20, 0.31, 0.36) * light + 0.55 * sky_in) * bright;
+    colour = mix(colour, bed * vec3(0.40, 0.62, 0.66), exp(-5.5 * deep) * (1.0 - bright));
+    colour = mix(colour, vec3(0.62, 0.70, 0.74) * light, foam);
+    if (rock.x > 0.42) { // lit from above, dark and wet at the foot
+        vec2 to_sun_ = to_light.xy / max(length(to_light.xy), 0.05);
+        float rise = stones(place + to_sun_ * 0.05, 0.75, 0.13 * shoal, 0.55).x - rock.x;
+        vec4 signs = kind_signs(place, px_m, PEBBLES);
+        return vec3(0.24, 0.24, 0.235) * light * (0.25 + 0.75 * smoothstep(0.42, 0.9, rock.x)) * clamp(1.0 - 3.0 * rise, 0.3, 1.8) * (0.7 + 0.6 * rock.y) * signs.x * signs.y;
+    }
+    float coarse = max(px_m / 0.0098, 1.0);
+    vec2 low = signs_on(place, px_m, vec2(0.066, 0.052) * coarse, way, 0.35, 1.0, 31u, ivec4(94, 29, 94, 5));
+    vec2 over = signs_on(place + 0.5, px_m, vec2(0.095, 0.075) * coarse, way, 0.30, 0.72, 32u, ivec4(94, 29, 13, 94));
+    float ink = max(low.x * 0.42, over.x);
+    if (ink < 0.25 && deep > 0.12 && uMirror < 0.5) discard; // between them one sees what is mirrored
+    return colour * ink * (0.65 + 0.8 * over.y) * mix(2.6, 1.0, lit_rgb.w);
 }
 
 void main() {
-    vec4 water = water_at(vPos.xy);
-    bool is_wet = water.x > 0.0 && height_at(vPos.xy) + water.x > origin.w + 0.02;
-    bool is_brook = water.w > 0.45 + 0.25 * sin(1.7 * (vPos.x + origin.x) + 2.0 * sin(1.3 * (vPos.y + origin.y)));
-    if (!is_wet) water.x = 0.0;
-    vec3 seen = is_wet || is_brook ? through_water(water, length(water.yz)) : wild_ground(vPos.xy);
-    outColour = vec4(BLACK + seen * mix(GROUND_BY_DAY, 1.0, shade_rgb.w), 1.0);
+    vec2 xy = vPos.xy, place = to_world(xy);
+    vec3 way_in = vPos - eye.xyz;
+    float far = length(way_in), px_m = far / screen.z;
+    vec4 water = water_at(xy);
+    bool is_wet = water.x > 0.0 && height_at(xy) + water.x > origin.w + 0.02;
+    int kind = kind_at(xy, place, water);
+    float wet = max(smoothstep(-0.14, -0.02, water.x), kind == WET_SAND ? 0.55 : 0.0);
+    vec3 seen = lit_ground(xy, place, kind, -water.w, wet);
+    if (kind == WET_SAND) seen += 0.10 * sky_colour(normalize(vec3(way_in.xy, -way_in.z))) * smoothstep(0.30, 0.02, height_at(xy) - origin.w);
+    if (is_wet) {
+        seen = water_over(water, place, seen, px_m, way_in);
+    } else {
+        vec4 signs = kind_signs(place, px_m, kind);
+        seen *= signs.x * signs.y;
+        seen = washed_up(xy, place, px_m, kind, seen, stage_of(vPos, vec3(0.0, 0.0, 1.0)) * mix(MOON_GAIN, 1.0, lit_rgb.w));
+        if (water.w > 0.05) { // a brook: threads of water between the stones
+            vec3 light_here = stage_of(vPos, vec3(0.0, 0.0, 1.0)) * mix(MOON_GAIN, 1.0, lit_rgb.w);
+            float drawn = threads(place, water.yz / max(length(water.yz), 0.05), length(water.yz));
+            float in_it = smoothstep(0.16, 0.42, water.w + 0.25 * (grain(place, 5.0).r - 0.5));
+            vec2 mark = signs_on(place, px_m, vec2(0.085, 0.068), water.yz / max(length(water.yz), 0.05), 0.3, 0.95, 33u, ivec4(94, 29, 13, 94));
+            seen = mix(seen, (vec3(0.02, 0.05, 0.065) + vec3(0.22, 0.32, 0.38) * smoothstep(0.50, 0.58, drawn)) * light_here * mark.x, in_it);
+        }
+    }
+    outColour = vec4(BLACK + seen, 1.0);
 }
 #endif

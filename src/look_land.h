@@ -16,7 +16,8 @@
 typedef struct {            /* one post, as the shader reads it: four parts of 32767 */
     int16_t depth;          /* of the water at rest; below 0: the ground is higher */
     int16_t flow_x, flow_y; /* east and north */
-    int16_t trickle;        /* of a brook, which has no bed: water between pebbles */
+    int16_t way; /* above 0: a brook, which has no bed: water between pebbles; below 0: how much of
+                    the ground round it is trodden, so that a path has a middle and an edge */
 } LookWater;
 
 typedef struct {

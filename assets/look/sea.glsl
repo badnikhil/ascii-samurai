@@ -26,38 +26,45 @@ vec3 waves(vec2 xy, float t) {
 void main() {
     // no sea where the ground or fresh water is higher: it showed through rivers and the sunk hems of land.glsl
     if (height_at(vPos.xy) + max(water_at(vPos.xy).x, 0.0) > origin.w + 0.02) discard;
-    float far = length(vPos - eye.xyz);
+    float far = length(vPos - eye.xyz), px_m = far / screen.z;
     vec3 way = (vPos - eye.xyz) / far;
-    float size = exp2(ceil(log2(18.0 * far / screen.z / 0.06))) * 0.06;
-    vec2 cell_m = vec2(0.6, 1.0) * size * vec2(1.0, 1.6);
-    vec2 grid = (vPos.xy + mod(origin.xy, 1024.0)) / cell_m, cell = floor(grid), at = grid - cell;
-    vec2 centre = vPos.xy + (0.5 - at) * cell_m;
-    uint seed = hash_at(ivec2(cell), 77u);
-    vec2 place = centre + origin.xy; // in the world: the origin goes with her
+    vec2 place = vPos.xy + mod(origin.xy, 1024.0);
+    float depth = max(origin.w - height_at(vPos.xy), 0.0);
+    vec2 out_ = vec2(height_at(vPos.xy - vec2(3.0, 0.0)) - height_at(vPos.xy + vec2(3.0, 0.0)), height_at(vPos.xy - vec2(0.0, 3.0)) - height_at(vPos.xy + vec2(0.0, 3.0)));
+    out_ = length(out_) > 0.05 ? normalize(out_) : vec2(0.91, -0.42); // away from the land
+    vec2 along = vec2(-out_.y, out_.x);
+    // the swell comes in, stands up where it feels the ground, breaks and runs out in foam
+    float bent = grain(place, 47.0).r - 0.5, torn = grain(place + along * 0.1 * screen.w, 12.0).r;
+    float at = 6.6 * sqrt(depth + 0.02) + 3.2 * bent + 0.75 * screen.w, part = fract(at / 6.2831853); // 0: the crest, then its back
+    float near = smoothstep(2.6, 0.7, depth) * smoothstep(0.30, 0.50, torn + 0.15);
+    float crest = exp(-pow((part - 0.5) / 0.055, 2.0)) * near, face = smoothstep(0.30, 0.47, part) * step(part, 0.5) * near;
+    float back = smoothstep(1.0, 0.52, part) * step(0.5, part) * near;
+    float broken = smoothstep(1.1, 0.45, depth);
+    // farther out it comes in long low rows
+    float row = fract(dot(place, out_) * 0.23 + 1.9 * bent + 0.11 * screen.w), swell = smoothstep(0.38, 0.50, row) * smoothstep(0.56, 0.50, row);
+    swell *= smoothstep(0.7, 1.8, depth) * smoothstep(0.42, 0.62, torn);
+    float trough = smoothstep(0.10, 0.38, row) * smoothstep(0.50, 0.38, row) * smoothstep(0.7, 1.8, depth);
+    vec2 drift = place + out_ * 0.12 * sin(screen.w * 0.75) + vec2(0.05, 0.03) * screen.w;
+    float lace = 1.0 - smoothstep(0.03, 0.20, grain(drift, 14.0).b), fine = 1.0 - smoothstep(0.05, 0.3, grain(drift + 3.0, 6.0).b);
+    float wash = smoothstep(0.17, 0.02, depth + 0.05 * sin(screen.w * 0.75 + 5.0 * bent));
+    float foam = max(crest * broken, max(back * broken * max(lace, 0.7 * fine), max(wash * max(max(lace, fine), 0.55), swell * smoothstep(0.62, 0.74, torn) * 0.8)));
+    // small waves of the wind on it all
     vec3 wave = waves(place, screen.w);
-    float calm = clamp(12.0 / far, 0.12, 1.0);
-    vec3 normal = normalize(vec3(-wave.xy * calm * 2.0, 1.0));
-    float fresnel = 0.03 + 0.97 * pow(1.0 - clamp(dot(-way, normal), 0.0, 1.0), 5.0);
-    vec3 mirrored = reflect(way, normal);
-    mirrored.z = abs(mirrored.z);
-    vec3 glint = direct.rgb * pow(max(dot(mirrored, to_light.xyz), 0.0), 160.0) * 9.0;
-    float depth = origin.w - height_at(centre);
-    float shallow = exp(-max(depth, 0.0) / 1.3);
-    vec3 deep = mix(vec3(0.006, 0.035, 0.050), vec3(0.03, 0.17, 0.155), shallow);
-    float up = clamp(to_light.z, 0.0, 1.0);
-    vec3 seen = deep * (direct.rgb * up * 0.9 + sky.rgb) + fresnel * sky_colour(mirrored) * 2.0 + glint;
-    float crest = smoothstep(0.02, 0.10, wave.z);
-    float run = sin(depth * 7.0 + screen.w * 1.3 + 0.5 * sin(place.x * 0.7) + 0.6 * sin(place.y * 0.45));
-    float torn = unit(hash_u(seed)) + 0.25 * sin(place.x * 1.9 + place.y * 1.3 + screen.w * 0.8);
-    float foam = smoothstep(0.75, 0.05, depth) * smoothstep(0.0, 0.9, run) + smoothstep(0.10, 0.02, depth) * 0.7;
-    foam *= smoothstep(0.15, 0.55, torn);
-    foam = clamp(foam, 0.0, 1.0);
-    seen = mix(seen, vec3(0.85, 0.9, 0.95) * (direct.rgb * up + sky.rgb), foam);
-    float level = clamp(crest * 0.45 + unit(seed) * 0.25 + foam + luminance(glint) * 1.2, 0.0, 1.0);
-    //                     ' '  .   -   ~   ~   =   ~   =   o   O
-    int glyph = int[](14, 13, 13, 94, 94, 29, 94, 29, 79, 47)[int(level * 9.0)];
-    float ink = ink_at(float(glyph), vec2(at.x, 1.0 - at.y)) * smoothstep(0.02, 0.10, level);
-    float flat_ = smoothstep(0.30, 0.05, -way.z) * 0.6;
-    outColour = vec4(mix(seen * (0.34 - 0.22 * foam), seen * (0.9 + level), mix(ink, 0.4, flat_)), 1.0);
+    float ruffle = grain(place + vec2(0.35, -0.22) * screen.w, 19.0).r + 0.5 * (grain(place - vec2(0.2, 0.3) * screen.w, 7.0).r - 0.5);
+    vec3 normal = normalize(vec3(-wave.xy * 1.6 + out_ * (0.5 * face - 0.3 * back), 1.0)), sent = reflect(way, normal);
+    sent.z = abs(sent.z);
+    vec3 sky_in = sky_colour(sent), light = stage_of(vec3(vPos.xy, origin.w), normal) * mix(2.6, 1.0, lit_rgb.w);
+    vec3 body = mix(vec3(0.008, 0.045, 0.075), vec3(0.030, 0.150, 0.150), exp(-depth / 0.9));
+    body = mix(body, vec3(0.160, 0.140, 0.095), 0.75 * exp(-depth / 0.16)); // sand under it
+    vec3 seen = body * light * (0.55 + 0.8 * ruffle) * (1.0 - 0.55 * max(face, 0.8 * trough)) + (vec3(0.05, 0.13, 0.14) * light + 0.25 * sky_in) * swell + sky_in * (0.10 + 0.22 * smoothstep(0.52, 0.80, ruffle + 0.8 * wave.z));
+    seen += direct.rgb * pow(max(dot(sent, to_light.xyz), 0.0), 60.0) * 1.2 * smoothstep(0.55, 0.85, ruffle);
+    float coarse = max(px_m / 0.0098, 1.0);
+    vec2 low = signs_on(place, px_m, vec2(0.070, 0.056) * coarse, along, 0.5, 1.0, 41u, ivec4(94, 29, 94, 5));
+    vec2 over = signs_on(place + 0.5, px_m, vec2(0.110, 0.084) * coarse, along, 0.5, 0.72, 42u, ivec4(94, 29, 13, 94));
+    vec2 froth = signs_on(drift, px_m, vec2(0.050, 0.060) * coarse, along, 6.28, 1.0, 43u, ivec4(79, 10, 67, 6));
+    vec2 bubble = signs_on(drift + 0.6, px_m, vec2(0.085, 0.10) * coarse, along, 6.28, 0.5, 44u, ivec4(79, 16, 8, 14));
+    vec3 colour = seen * max(low.x * 0.42, over.x * (0.75 + 0.7 * over.y));
+    float white = clamp(foam * 1.15, 0.0, 1.0) * max(froth.x * (0.25 + 0.45 * froth.y), bubble.x);
+    outColour = vec4(vec3(0.0009, 0.0010, 0.0018) + mix(colour * mix(2.2, 1.0, lit_rgb.w), vec3(0.60, 0.68, 0.70) * light, white), 1.0);
 }
 #endif

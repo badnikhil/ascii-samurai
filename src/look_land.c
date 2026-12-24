@@ -29,6 +29,7 @@ typedef struct {
 static bool is_same(const LookLand *out, MappedLand land);
 static bool make_room(LookLand *out, const Terrain *t);
 static void lay_ground(LookLand *out, MappedLand land);
+static void lay_ways(LookLand *out);
 static void lay_water(const Survey *survey);
 static bool is_stream(const Terrain *t, int32_t post);
 static Vec2 flow_from(const Terrain *t, int32_t post);
@@ -52,6 +53,7 @@ void look_land_collect(LookLand *out, MappedLand land) {
         return;
     }
     lay_ground(out, land);
+    lay_ways(out);
     if (!land.biomes->biome || !t->catchment) {
         return;
     }
@@ -127,6 +129,21 @@ static void lay_ground(LookLand *out, MappedLand land) {
     for (int32_t post = 0; post < out->cols * out->rows; post++) {
         const Vec2 at = { (float)(post % out->cols), (float)(post / out->cols) };
         out->ground[post] = (uint8_t)ground_material_at(ground_place_at(land, at, NO_ASIDE));
+    }
+}
+
+/* the share of trodden posts round each; those near it count most */
+static void lay_ways(LookLand *out) {
+    static const float WEIGHT[5] = { 1 / 16.0f, 4 / 16.0f, 6 / 16.0f, 4 / 16.0f, 1 / 16.0f };
+    for (int32_t y = 2; y < out->rows - 2; y++) {
+        for (int32_t x = 2; x < out->cols - 2; x++) {
+            float sum = 0;
+            for (int32_t i = 0; i < 25; i++) {
+                const int32_t post = x + i % 5 - 2 + (y + i / 5 - 2) * out->cols;
+                sum += out->ground[post] == GROUND_TRODDEN ? WEIGHT[i % 5] * WEIGHT[i / 5] : 0;
+            }
+            out->water[x + y * out->cols].way = part_code(-sum, 1);
+        }
     }
 }
 
@@ -210,7 +227,8 @@ static LookWater water_at(const Survey *survey, int32_t x, int32_t y) {
     const Vec2 flow = is_pond ? (Vec2){ 0, 0 } : flow_round(survey, x, y);
     const bool is_brook = !is_pond && is_stream(t, post);
     return (LookWater){ part_code(depth_m, LOOK_DEEP_M), part_code(flow.x, LOOK_FAST_MPS),
-                        part_code(flow.y, LOOK_FAST_MPS), is_brook ? INT16_MAX : 0 };
+                        part_code(flow.y, LOOK_FAST_MPS),
+                        is_brook ? INT16_MAX : survey->out->water[post].way };
 }
 
 /* The pond's level goes on to the posts all round it, so that the ground makes the shore. */

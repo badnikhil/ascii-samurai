@@ -30,6 +30,7 @@ uniform sampler2DArray uGlyphs;
 uniform sampler2D uHeight;
 uniform usampler2D uGround; // a GroundMaterial for each metre
 uniform sampler2D uWater;   // look_land.h
+uniform sampler2D uGrain;   // look_grain.h
 uniform sampler2D uTuftMap, uTuftNear, uLean, uWind;
 uniform sampler2DShadow uShadowNear, uShadowFar;
 
@@ -254,6 +255,33 @@ float ink_at(float glyph, vec2 at) {
 const float ROW_M = 0.104, COL_M = 0.054; // of the letters, as the eye sees them
 const float GROUND_BY_DAY = 0.62; // how bright its signs are by day: she stands on it
 const vec3 BLACK = vec3(0.0009, 0.0010, 0.0018);
+// look_grain.h, laid out so that it comes round again after so many metres
+vec4 grain(vec2 place, float round_m) {
+    float texel_px = length(eye.xy - her.xy) * 1.35 / screen.z * float(GRAIN_TEXELS) / round_m;
+    return textureLod(uGrain, place / round_m, max(log2(texel_px), 0.0));
+}
+// The signs that make a surface: closely strewn over it, each at a place, a size and a turn of its own, one
+// over the other. They lie still; it is the light on the surface that draws. x: ink, y: a number of the sign.
+// dir: the way they lie, turn: how far they stray from it.
+vec2 signs_on(vec2 at_m, float px_m, vec2 cell_m, vec2 dir, float turn, float share, uint salt, ivec4 set) {
+    vec2 base = floor(at_m / cell_m - 0.5), best = vec2(0.0);
+    for (int i = 0; i < 4; i++) {
+        vec2 cell = base + vec2(i & 1, i >> 1);
+        uint own = hash_at(ivec2(cell), salt), more = hash_u(own);
+        if (unit(more) > share) continue;
+        vec2 aside = vec2(own & 255u, (own >> 8) & 255u) / 255.0 - 0.5;
+        vec2 v = at_m - (cell + 0.5 + aside * 0.7) * cell_m;
+        float a = turn * (float((own >> 16) & 255u) / 255.0 - 0.5), big = 1.25 + 0.75 * float(own >> 24) / 255.0;
+        vec2 d = vec2(dir.x * cos(a) - dir.y * sin(a), dir.x * sin(a) + dir.y * cos(a));
+        vec2 letter = cell_m * big, in_ = vec2(dot(v, d), dot(v, vec2(d.y, -d.x))) / letter + 0.5;
+        if (any(lessThan(in_, vec2(0.0))) || any(greaterThan(in_, vec2(1.0)))) continue;
+        vec2 texels = px_m / letter * vec2(textureSize(uGlyphs, 0).xy);
+        float wide = max(texels.x, texels.y), sharp = clamp(wide * 0.12, 0.08, 0.5);
+        float ink = smoothstep(0.42 - sharp, 0.42 + sharp, textureLod(uGlyphs, vec3(in_, float(set[(more >> 3) & 3u])), log2(max(wide, 1.0))).r);
+        if (ink > best.x) best = vec2(ink, unit(hash_u(more)));
+    }
+    return best;
+}
 #ifdef VERTEX
 uniform vec4 uRing; // of the land: the middle from the origin; the size of a square; 1: with a hole
 const int N = 64;
