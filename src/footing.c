@@ -12,9 +12,9 @@ static bool stands_on_a_thing(const Sim *sim, FootingKind *out_kind);
 static FootingKind kind_of_ground(const Terrain *terrain, Vec3 sole);
 static float grass_at(const Grass *grass, Vec3 sole);
 
-Footing footing_of_hero(const Sim *sim, Vec3 sole) {
+Footing footing_of_hero(const Sim *sim, PavedAt paved_at, Vec3 sole) {
     Footing footing = { 0 };
-    return stands_on_a_thing(sim, &footing.kind) ? footing : footing_of_ground(sim, NULL, sole);
+    return stands_on_a_thing(sim, &footing.kind) ? footing : footing_of_ground(sim, paved_at, sole);
 }
 
 Footing footing_of_ground(const Sim *sim, PavedAt paved_at, Vec3 at) {

@@ -463,5 +463,5 @@ static void sow_all(Grass *grass, uint8_t length_cm) {
 }
 
 static FootingKind kind_at(const Walk *walk, float x, float y) {
-    return footing_of_hero(&walk->sim, (Vec3){ x, y, 0 }).kind;
+    return footing_of_hero(&walk->sim, NULL, (Vec3){ x, y, 0 }).kind;
 }

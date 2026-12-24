@@ -112,11 +112,7 @@ static float landing_mps(const Footsteps *steps, const Sim *sim, int32_t side) {
 }
 
 static Tread tread_at(const Sim *sim, PavedAt paved_at, Vec3 at, float hardness) {
-    Tread tread = { at, footing_of_hero(sim, at), hardness };
-    if (paved_at && paved_at((Vec2){ at.x, at.y }, &tread.footing.kind)) {
-        tread.footing.grass_m = 0;
-    }
-    return tread;
+    return (Tread){ at, footing_of_hero(sim, paved_at, at), hardness };
 }
 
 /* the push that stops the foot, against that of a walker's heel */
