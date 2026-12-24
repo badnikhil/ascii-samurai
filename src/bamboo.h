@@ -4,8 +4,8 @@
  * simulation pushes it, neighbours knock against each other. She and the bodies meet its collider.
  *
  * How a culm bends: at the share s of its length it is tipped by lean * s^2 (radians, from upright,
- * the way of the vector `lean`), so its axis is aside by height * lean * s^3 / 3. Everything along a
- * culm is a function of the height (bamboo_radius_m, bamboo_aside_m), so that it can be cut
+ * the way of the vector `lean`), so its axis is aside by height * lean * s^3 / 3. Everything along
+ * a culm is a function of the height (bamboo_radius_m, bamboo_aside_m), so that it can be cut
  * anywhere. */
 #ifndef BAMBOO_H
 #define BAMBOO_H
@@ -17,11 +17,11 @@
 #include "must_check.h"
 #include "wind.h"
 
-#define BAMBOO_MAX 32768      /* culms; seed 7 has some 15 000 */
-#define BAMBOO_TILE_M 8       /* culms lie in memory by tiles of this size, row after row */
-#define BAMBOO_AWAKE_M 32.0f  /* those farther from the centre than this stand still */
+#define BAMBOO_MAX 32768     /* culms; seed 7 has some 15 000 */
+#define BAMBOO_TILE_M 8      /* culms lie in memory by tiles of this size, row after row */
+#define BAMBOO_AWAKE_M 32.0f /* those farther from the centre than this stand still */
 #define BAMBOO_TIP_RADIUS_M 0.005f
-#define BAMBOO_KNOCKS 64      /* a power of two */
+#define BAMBOO_KNOCKS 64 /* a power of two */
 
 typedef struct { /* what does not change */
     float x_m, y_m, ground_m;
@@ -41,16 +41,17 @@ typedef struct { /* two culms that struck each other: for the sound */
 typedef struct {
     int32_t count;
     int32_t tiles_x, tiles_y;
-    int32_t *first;     /* of each tile, and one more: the culms of tile t are first[t] .. first[t + 1] */
-    BambooCulm *culms;  /* and all below: `count` of each */
+    int32_t
+        *first; /* of each tile, and one more: the culms of tile t are first[t] .. first[t + 1] */
+    BambooCulm *culms;                        /* and all below: `count` of each */
     float *lean_x, *lean_y, *rate_x, *rate_y; /* rad, rad/s */
     float *rest_x, *rest_y;                   /* where it hangs in still air */
-    float *spring;    /* 1/s^2: the square of its angular frequency */
-    float *push;      /* rad/s^2 for each (m/s)^2 of wind at its crown */
-    float *mobility;  /* 1 / its moment of inertia about its foot, as it bends, 1/(kg m^2) */
+    float *spring;                            /* 1/s^2: the square of its angular frequency */
+    float *push;                              /* rad/s^2 for each (m/s)^2 of wind at its crown */
+    float *mobility; /* 1 / its moment of inertia about its foot, as it bends, 1/(kg m^2) */
     int32_t *near_first, *near; /* near[near_first[i] .. near_first[i + 1]]: neighbours above i */
-    uint8_t *fallen;  /* how thick the dead leaves lie, 0 .. 255: tiles_x * BAMBOO_TILE_M points in a
-                       * row, one for each metre */
+    uint8_t *fallen; /* how thick the dead leaves lie, 0 .. 255: tiles_x * BAMBOO_TILE_M points in a
+                      * row, one for each metre */
     uint32_t planted_hash;
     uint32_t step;
     uint32_t knocked; /* so many so far: the last one is knocks[(knocked - 1) % BAMBOO_KNOCKS] */
@@ -64,7 +65,7 @@ void bamboo_shutdown(Bamboo *bamboo); /* safe on a zeroed one */
 void bamboo_step(Bamboo *bamboo, const WindField *wind, Vec2 centre_m, float dt_s);
 uint32_t bamboo_hash(const Bamboo *bamboo);
 
-typedef struct { /* how a culm of a size answers to a push */
+typedef struct {        /* how a culm of a size answers to a push */
     float inertia_kgm2; /* about its foot, as it bends */
     float spring_per_s2;
     float push; /* as Bamboo.push */

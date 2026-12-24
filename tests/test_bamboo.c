@@ -44,7 +44,7 @@ TEST(culm_sways_as_fast_as_a_beam_of_its_size) {
     static const struct {
         float thick_m, height_m;
         double hz;
-    } BEAMS[] = { { 0.05f, 8, 0.488 }, { 0.07f, 10, 0.427 }, { 0.09f, 12, 0.368 },
+    } BEAMS[] = { { 0.05f, 8, 0.488 },  { 0.07f, 10, 0.427 }, { 0.09f, 12, 0.368 },
                   { 0.12f, 15, 0.297 }, { 0.06f, 10, 0.352 }, { 0.10f, 12, 0.417 },
                   { 0.08f, 12, 0.317 }, { 0.11f, 15, 0.264 }, { 0.14f, 18, 0.219 } };
     for (size_t i = 0; i < sizeof BEAMS / sizeof BEAMS[0]; i++) {
@@ -58,7 +58,8 @@ TEST_F(Grove, culm_let_go_swings_at_its_own_frequency_and_comes_to_rest) {
     const int32_t culm = lonely_culm(bamboo);
     REQUIRE(culm >= 0);
     take_wind_away(&fixture->wind);
-    bamboo->rest_x[culm] = bamboo->rest_y[culm] = bamboo->lean_y[culm] = 0; /* bent ones are stiffer */
+    bamboo->rest_x[culm] = bamboo->rest_y[culm] = bamboo->lean_y[culm] =
+        0; /* bent ones are stiffer */
     bamboo->lean_x[culm] = 0.05f;
     int32_t crossings = 0, last = 0, first = 0;
     for (int32_t step = 1; step <= 10 * STEPS_PER_S; step++) {
@@ -82,7 +83,8 @@ TEST_F(Grove, culm_let_go_swings_at_its_own_frequency_and_comes_to_rest) {
 
 TEST_F(Grove, grove_stands_still_in_still_air) {
     take_wind_away(&fixture->wind);
-    for (int32_t step = 0; step < 60 * STEPS_PER_S; step++) { /* those that hang into each other part */
+    for (int32_t step = 0; step < 60 * STEPS_PER_S;
+         step++) { /* those that hang into each other part */
         bamboo_step(&fixture->bamboo, &fixture->wind, MIDDLE, SIM_DT_S);
     }
     const uint32_t knocked = fixture->bamboo.knocked;
@@ -189,7 +191,8 @@ TEST_F(Grove, neighbours_knock_and_are_thrown_back) {
 TEST_F(Grove, culms_do_not_stand_in_each_other_in_a_gale) {
     blow(fixture, (Vec2){ 14, 5 }, 20 * STEPS_PER_S);
     CHECK(fixture->bamboo.knocked > 10);
-    CHECK(deepest_overlap_m(&fixture->bamboo) < 0.02f); /* one pass a step: a few push each other in */
+    CHECK(deepest_overlap_m(&fixture->bamboo) <
+          0.02f); /* one pass a step: a few push each other in */
     for (int32_t i = 0; i < fixture->bamboo.count; i++) {
         REQUIRE(isfinite(fixture->bamboo.lean_x[i]) && isfinite(fixture->bamboo.lean_y[i]));
     }
@@ -226,7 +229,8 @@ TEST_F(Grove, nothing_grows_on_the_way_or_so_near_that_it_is_in_the_way) {
     CHECK(beside > 60); /* and the wall begins right behind that */
 }
 
-/* thickets with gaps in which she is seen, and the ground pale with leaves where they stand thick */
+/* thickets with gaps in which she is seen, and the ground pale with leaves where they stand thick
+ */
 TEST_F(Grove, culms_stand_in_thickets_and_their_leaves_lie_under_them) {
     const Bamboo *bamboo = &fixture->bamboo;
     int32_t empty = 0, thick = 0;
@@ -381,10 +385,10 @@ static float deepest_overlap_m(const Bamboo *bamboo) {
             for (float up_m = 0.5f; up_m < fminf(one->height_m, other->height_m); up_m += 0.1f) {
                 const float arm_a = up_m * up_m * up_m / (3 * one->height_m * one->height_m);
                 const float arm_b = up_m * up_m * up_m / (3 * other->height_m * other->height_m);
-                const float dx = other->x_m + arm_b * bamboo->lean_x[b] - one->x_m -
-                                 arm_a * bamboo->lean_x[a];
-                const float dy = other->y_m + arm_b * bamboo->lean_y[b] - one->y_m -
-                                 arm_a * bamboo->lean_y[a];
+                const float dx =
+                    other->x_m + arm_b * bamboo->lean_x[b] - one->x_m - arm_a * bamboo->lean_x[a];
+                const float dy =
+                    other->y_m + arm_b * bamboo->lean_y[b] - one->y_m - arm_a * bamboo->lean_y[a];
                 const float touch_m = bamboo_radius_m(one, up_m) + bamboo_radius_m(other, up_m);
                 deepest_m = fmaxf(deepest_m, touch_m - sqrtf(dx * dx + dy * dy));
             }

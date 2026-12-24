@@ -4,10 +4,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define GROUP_MAX 2500       /* culms; from 40 m, in the thickest grove, some 900 are in sight */
-#define REACH_M 60.0f        /* no picture shows ground farther from her */
-#define CROWN_M 1.9f         /* so far from the line foot to top leaves and what lies there reach */
-#define LONGEST_SHADOW 5.0f  /* times the height; longer ones are too faint to miss */
+#define GROUP_MAX 2500      /* culms; from 40 m, in the thickest grove, some 900 are in sight */
+#define REACH_M 60.0f       /* no picture shows ground farther from her */
+#define CROWN_M 1.9f        /* so far from the line foot to top leaves and what lies there reach */
+#define LONGEST_SHADOW 5.0f /* times the height; longer ones are too faint to miss */
 
 typedef struct { /* what a culm is, told by three points: foot, top, end of its shadow */
     Vec3 points[3];
@@ -120,6 +120,11 @@ static LookCulm culm_of(const Bamboo *bamboo, int32_t i, const BambooSight *sigh
     const Vec2 lean = { bamboo->lean_x[i] - sight->back_s * rate.x,
                         bamboo->lean_y[i] - sight->back_s * rate.y };
     return (LookCulm){ vec3_sub((Vec3){ culm->x_m, culm->y_m, culm->ground_m }, sight->origin),
-                       culm->height_m, lean, rate, culm->radius_m, culm->leaf_from, culm->seed,
+                       culm->height_m,
+                       lean,
+                       rate,
+                       culm->radius_m,
+                       culm->leaf_from,
+                       culm->seed,
                        culm->leaf_from < 1 };
 }

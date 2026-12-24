@@ -27,22 +27,23 @@
 /* wind at the crowns against that at 10 m over open land: the log law 2.5 m over the plane at which
  * the canopy (0.67 of its height) stops the wind, roughness 0.5 m */
 #define CROWN_WIND 0.54f
-#define STIFFER_RAD 1.0f /* bent so far it is twice as stiff: the leaves no longer face the wind */
+#define STIFFER_RAD 1.0f /* bent so far it is twice as stiff: the leaves no longer face the wind \
+                          */
 
 #define SQUARE_M 1.0f /* at most one culm stands in each */
 #define JITTER 0.72f  /* of the square: two are never nearer than the rest of it */
 #define CLEAR_M 0.8f  /* so far from ways and water */
 #define EDGE_M 3.0f   /* so far in the light of the open land reaches */
 #define EDGE_DENSER 1.45f
-#define GROUP_M 7.0f  /* so far it is from one thicket to the next */
+#define GROUP_M 7.0f    /* so far it is from one thicket to the next */
 #define GAP_BELOW 0.36f /* of the noise, 0..1: here nothing stands; and from there on */
 #define GROUP_STEEP 5.0f
-#define GROUP_DENSEST 1.5f /* times the density of the land */
+#define GROUP_DENSEST 1.5f  /* times the density of the land */
 #define LEANING_SHARE 0.04f /* of the culms, pushed over by snow or a storm */
 #define FALLEN_M 3.0f       /* so far from a culm its leaves come down */
 #define FALLEN_UNDER 110.0f /* of 255, right under one crown */
-#define SHOOT_SHARE 0.07f /* of the squares left empty */
-#define KNOWS_M 1.6f      /* neighbours farther apart than this cannot meet */
+#define SHOOT_SHARE 0.07f   /* of the squares left empty */
+#define KNOWS_M 1.6f        /* neighbours farther apart than this cannot meet */
 #define NEAR_PER_CULM 12
 #define CROSSING_M 1e-4f
 #define KNOCK_MPS 0.12f   /* a softer touch makes no sound */
@@ -118,8 +119,8 @@ static bool reserve(Bamboo *bamboo, const Biomes *map) {
     float **const FIELDS[] = { &bamboo->lean_x, &bamboo->lean_y, &bamboo->rate_x,
                                &bamboo->rate_y, &bamboo->rest_x, &bamboo->rest_y,
                                &bamboo->spring, &bamboo->push,   &bamboo->mobility };
-    bool ok = bamboo->first && bamboo->culms && bamboo->near_first && bamboo->near &&
-              bamboo->fallen;
+    bool ok =
+        bamboo->first && bamboo->culms && bamboo->near_first && bamboo->near && bamboo->fallen;
     for (size_t i = 0; i < sizeof FIELDS / sizeof FIELDS[0]; i++) {
         *FIELDS[i] = calloc(BAMBOO_MAX, sizeof **FIELDS[i]);
         ok = ok && *FIELDS[i];
@@ -274,8 +275,8 @@ static void set_moving(Bamboo *bamboo, int32_t culm, Vec2 rest) {
 }
 
 /* The first way of bending of a tapered tube, by Rayleigh's quotient with the slope s^2, which lies
- * within some 11 % of the exact first frequency for these sizes. Gravity takes some of the stiffness
- * away: the leaves hang over as it bends. */
+ * within some 11 % of the exact first frequency for these sizes. Gravity takes some of the
+ * stiffness away: the leaves hang over as it bends. */
 BambooBeam bamboo_beam(float height_m, float radius_m, float leaf_from) {
     const float slice_m = height_m / BEAM_SLICES;
     float wood_kg = 0, inertia = 0, stiffness = 0, weight = 0, leaf_inertia = 0, leaf_weight = 0;
@@ -461,7 +462,8 @@ static void part(Bamboo *bamboo, const Touch *touch) {
     if (closing_mps > KNOCK_MPS) {
         const BambooCulm *one = &bamboo->culms[a];
         const Vec3 at = { one->x_m + touch->arm_a * bamboo->lean_x[a],
-                          one->y_m + touch->arm_a * bamboo->lean_y[a], one->ground_m + touch->up_m };
+                          one->y_m + touch->arm_a * bamboo->lean_y[a],
+                          one->ground_m + touch->up_m };
         bamboo->knocks[bamboo->knocked++ % BAMBOO_KNOCKS] =
             (BambooKnock){ at, closing_mps, touch->reach_m / 2, bamboo->step };
     }

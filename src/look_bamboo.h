@@ -17,10 +17,10 @@ typedef struct { /* one culm as bamboo.glsl takes it; places from LookScene.orig
 } LookCulm;
 
 typedef enum { /* for whom the culms are drawn */
-    BAMBOO_IN_SIGHT,
-    BAMBOO_SHADES_NEAR, /* into the sharp shadow map round her */
-    BAMBOO_SHADES_FAR,
-    BAMBOO_GROUPS
+               BAMBOO_IN_SIGHT,
+               BAMBOO_SHADES_NEAR, /* into the sharp shadow map round her */
+               BAMBOO_SHADES_FAR,
+               BAMBOO_GROUPS
 } BambooGroup;
 
 typedef struct {

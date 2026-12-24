@@ -5,16 +5,17 @@
 #include "glr_gl.h"
 #include "look_bamboo.h"
 
-typedef enum {       /* as uPart in bamboo.glsl */
-    BAMBOO_STEMS,    /* closed dark bodies with their signs */
-    BAMBOO_LEAVES,
-    BAMBOO_TWIGS,    /* each out of a joint of its culm, with two fans of leaves */
-    BAMBOO_LITTER    /* fallen leaves and sheaths; blended, after the land */
+typedef enum {               /* as uPart in bamboo.glsl */
+               BAMBOO_STEMS, /* closed dark bodies with their signs */
+               BAMBOO_LEAVES,
+               BAMBOO_TWIGS, /* each out of a joint of its culm, with two fans of leaves */
+               BAMBOO_LITTER /* fallen leaves and sheaths; blended, after the land */
 } BambooPart;
 
 void glr_bamboo_init(void);
 void glr_bamboo_shutdown(void);
-void glr_bamboo_fallen(const LookBamboo *look); /* the dead leaves, into the texture that is bound */
+void glr_bamboo_fallen(
+    const LookBamboo *look); /* the dead leaves, into the texture that is bound */
 void glr_bamboo_upload(const LookBamboo *look);
 /* with the program in use; leaves: how many a culm has, as a share, and how much larger each is */
 typedef struct {

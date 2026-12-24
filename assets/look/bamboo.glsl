@@ -182,7 +182,7 @@ void on_ground() {
     const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
     vec2 corner = CORNER[gl_VertexID % 6];
     uint one = hash_u(aSeed ^ uint(gl_VertexID / 6 + 1) * 0x9e3779b1u), two = hash_u(one), three = hash_u(two);
-    float turn = 6.2831853 * unit(one), far = 2.1 * sqrt(unit(two)), spin = 6.2831853 * unit(three);
+    float turn = 6.2831853 * unit(one), far = (gl_VertexID / 6 % 5 == 0 ? 3.7 : 2.1) * sqrt(unit(two)), spin = 6.2831853 * unit(three);
     if (gl_VertexID / 6 < 16) far = aForm.x + 0.16 * unit(two); // blown up against its foot
     vec2 xy = aFoot.xy + vec2(cos(turn), sin(turn)) * far;
     if (float(gl_VertexID / 6) >= uLeaves.x) return;
@@ -239,21 +239,23 @@ vec4 stem() {
     float round_ = asin(clamp(vAt.x, -0.999, 0.999)) / 3.1415927 + 0.5;
     float cols = max(floor(vSigns * wide / vRadius + 0.5), 1.0);
     float rows = clamp(floor(long_m * cols / (6.3 * wide) + 0.5), 3.0, 12.0);
-    // each column has its own number of signs in a joint: side by side they would read as lines of writing
-    float col = floor(round_ * cols), more = hash_u(vSeed ^ uint(joint * 8.0 + col + 1.0) * 0x85ebca77u) % 3u == 0u ? 0.0 : 1.0;
-    if ((uint(col) & 1u) != 0u) more += 1.0;
-    float ring = 1.0 / rows, above = (in_joint - ring) / (1.0 - ring) * (rows - 2.0 + more);
+    // each column has its own number of signs in a joint, every other one begins half a sign higher: side by side
+    // they would read as lines of writing
+    float col = floor(round_ * cols), odd = mod(col, 2.0);
+    float many = rows - 1.0 - float(hash_u(vSeed ^ uint(joint * 8.0 + col + 1.0) * 0x85ebca77u) % 3u == 0u) + odd;
+    float ring = 1.0 / rows, above = (in_joint - ring) / (1.0 - ring) * (many + 0.5 * odd) - 0.5 * odd;
     vec2 q = vec2(round_ * cols, in_joint < ring ? in_joint * rows : 1.0 + above), cell = floor(q);
     uint own = hash_u(vSeed ^ uint(joint * 128.0 + cell.y * 8.0 + cell.x + 1.0) * 0x9e3779b1u);
     bool is_ring = cell.y < 0.5 && !is_shoot;
-    const uint BRIGHT = FOUR(76, 92, 17, 41), DIM = FOUR(1, 92, 73, 92), SCALY = FOUR(62, 15, 62, 92); // l | 1 I and ! | i | and ^ / ^ |
+    const uint BRIGHT = FOUR(92, 1, 92, 26), DIM = FOUR(26, 7, 92, 7), SCALY = FOUR(62, 15, 62, 92); // | ! | : and : ' | ' and ^ / ^ |
     float x = sin(((cell.x + 0.5) / cols - 0.5) * 3.1415927); // where the sign is
     vec3 look = normalize(eye.xyz - vPos), normal = normalize(vSide * x + look * sqrt(max(1.0 - x * x, 0.0)));
     // the form: the sun stands high and lights both sides alike, so one side is given more, as on her
     float form = 0.30 + 0.95 * max(-0.75 * x + 0.66 * sqrt(max(1.0 - x * x, 0.0)), 0.0);
     if (cols < 2.0) form = 0.85;
     float glyph = is_ring ? 29.0 : one_of(is_shoot ? SCALY : form > 0.65 ? BRIGHT : DIM, own); // =
-    float ink = ink_in(glyph, q - cell, vec2(vAt.x * 0.5, -nodes), vec2(cols, rows));
+    if (!is_ring && !is_shoot && (own >> 8 & 31u) == 0u) glyph = 41.0; // now and then an I
+    float ink = ink_in(glyph, q - cell, vec2(vAt.x * 0.5, -nodes), vec2(cols, rows)) * step(0.0, max(above, ring - in_joint));
     vec3 light = stage_of(vPos, normal) * mix(0.35, 1.0, smoothstep(-0.03, 0.22, vUp)); // the ground takes the sky from its foot
     // green when young, then yellow; a few are dead and grey
     vec3 green = mix(vec3(0.075, 0.290, 0.090), vec3(0.200, 0.330, 0.080), min(vAge * 1.4, 1.0));
@@ -265,7 +267,7 @@ vec4 stem() {
     vec3 colour = is_ring ? mix(green, vec3(0.62, 0.68, 0.52), 0.55) * mix(1.0, 1.5, clamp((vSigns - 1.0) / 3.0, 0.0, 1.0)) : green * (0.80 + 0.45 * unit(own)) * 1.35;
     float smooth_form = 0.30 + 0.95 * max(-0.75 * vAt.x + 0.66 * sqrt(max(1.0 - vAt.x * vAt.x, 0.0)), 0.0);
     float edge = smoothstep(0.80, 0.97, abs(vAt.x)) * 0.55; // the thin light along its outline
-    return vec4(BLACK + green * (0.15 * smooth_form + 0.20 * edge) * light + colour * (form + edge) * (light * 1.15 + 0.06) * ink, 1.0);
+    return vec4(BLACK + green * (0.20 * smooth_form + 0.20 * edge) * light + colour * (form + edge) * (light * 1.15 + 0.06) * ink, 1.0);
 }
 
 // A leaf, on its twig or fallen: slim, broadest above its middle, pointed at both ends, and signs along it.
