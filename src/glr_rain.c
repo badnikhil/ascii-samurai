@@ -12,15 +12,15 @@
 #define SLANTS_M 3.0f /* a drop may be so far beside its square */
 #define DOWNPOUR_MM_H 20.0f
 #define MORE_SIGNS_POWER 0.17f /* by eye: harder rain has more signs */
-#define HAZE_FROM_MM_H 7.0f
+#define FAR_FROM_MM_H 7.0f
 #define DRIPS_APART_M 0.09f /* as in rain.glsl */
 #define SEEN_FROM_MM_H 0.02f
 
 /* as in rain.glsl */
-typedef enum { VEIL, STREAKS, LANDING, RINGS, HAZE, DRIP, ON_HER, PASSING, PARTS } Part;
+typedef enum { VEIL, STREAKS, LANDING, RINGS, FAR, DRIP, ON_HER, PASSING, PARTS } Part;
 /* by eye: in a downpour, in a square or in all; and the letters of each */
-static const float MOST[PARTS] = { 7700, 3300, 3300, 1300, 2100, 0, 18, 90 };
-static const int32_t LETTERS[PARTS] = { 1, 4, 5, 16, 1, 4, 3, 5 };
+static const float MOST[PARTS] = { 7700, 3300, 3300, 1300, 9000, 0, 18, 90 };
+static const int32_t LETTERS[PARTS] = { 1, 4, 5, 16, 4, 4, 3, 5 };
 
 static struct {
     GLuint vao;
@@ -84,7 +84,7 @@ static void draw_tiles(uint32_t program, const LookScene *look) {
     const float near = USUAL_M / vec3_len(vec3_sub(look->camera.eye, look->her));
     const float signs = fminf(near < 1 ? near * near : powf(near, 1.5f), NEAR_MOST);
     const float much = signs * fminf(powf(rate / DOWNPOUR_MM_H, MORE_SIGNS_POWER), 1.4f);
-    const float hazy = clampf((rate - HAZE_FROM_MM_H) / (DOWNPOUR_MM_H - HAZE_FROM_MM_H), 0, 1);
+    const float hard = clampf((rate - FAR_FROM_MM_H) / (DOWNPOUR_MM_H - FAR_FROM_MM_H), 0, 1);
     const int32_t first_x = floor_to_i32(look->her.x / TILE_M) - TILES_ASIDE;
     const int32_t first_y = floor_to_i32(look->her.y / TILE_M) - TILES_ASIDE;
     for (int32_t i = 0; i < (2 * TILES_ASIDE + 1) * (2 * TILES_ASIDE + 1); i++) {
@@ -99,8 +99,8 @@ static void draw_tiles(uint32_t program, const LookScene *look) {
         draw_part(program, VEIL, (int32_t)(MOST[VEIL] * much));
         draw_part(program, STREAKS, (int32_t)(MOST[STREAKS] * much * much / signs));
         draw_part(program, LANDING, (int32_t)(MOST[LANDING] * much));
-        draw_part(program, RINGS, (int32_t)(MOST[RINGS] * signs * lerpf(1, 0.35f, hazy)));
-        draw_part(program, HAZE, (int32_t)(MOST[HAZE] * hazy * signs));
+        draw_part(program, RINGS, (int32_t)(MOST[RINGS] * signs * lerpf(1, 0.35f, hard)));
+        draw_part(program, FAR, (int32_t)(MOST[FAR] * hard * signs));
     }
 }
 
