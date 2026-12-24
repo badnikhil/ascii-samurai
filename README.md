@@ -205,12 +205,13 @@ and limits the slopes, and `src/terrain.h` answers height, slope, normal and how
 ### The map of the island
 
 `src/biomes.h` says for every square metre what it is: meadow, forest, bamboo grove, wetland, beach, rock, river bed,
-pond bed, brook, path or village ground. It is worked out at the start from the land and the seed and never changes. Nine
-places are found on the land as it is (`src/biome_places.h`): the village ground just north of the start, a pond, a
-ford, a beach, a bamboo grove, a hill for a shrine, a wood, a pass over the ridge and the shore north of it. Paths of
-trodden earth lead to all of them (`src/footways.h`): across rivers and not along them, and gently, on the default island
-nowhere steeper than 20 degrees from one point to the next (on 40 of 305 islands a piece is steeper, 26 degrees at
-worst); `Biomes` keeps their lines. Where home lies in a river bed she starts at the first dry point of the path. The map (M) shows all this with a legend.
+pond bed, brook, path or village ground. It is worked out at the start from the land and the seed and never changes.
+Nine places are found on the land as it is (`src/biome_places.h`): the village ground just north of the start, a pond,
+a ford, a beach, a bamboo grove, a hill for a shrine, a wood, a pass over the ridge and the shore north of it. Paths
+of trodden earth lead to all of them (`src/footways.h`): across rivers and not along them, and gently, on the default
+island nowhere steeper than 20 degrees from one point to the next (on 40 of 305 islands a piece is steeper, 26 degrees
+at worst); `Biomes` keeps their lines. Where home lies in a river bed she starts at the first dry point of the path.
+The map (M) shows all this with a legend.
 For the pond and the rivers `src/water_beds.c` presses beds into the land of `terrain_generate`, once, at the start: deep
 enough that their water will stay between the banks. Where the rivers end the sea comes in.
 Trees, bamboo, houses and fresh water are still to come: until then a wood is a floor of leaves, a grove one of pale
@@ -220,12 +221,13 @@ dense each kind will be stands in `src/biome_density.c`.
 ### What the ground looks like
 
 `src/ground_material.h` holds the one rule for what lies where: earth, sand below 1.2 m, wet sand at the water, rock
-on steep slopes, pebbles in stream beds, and where the shape of the land does not say, what the map of the island has there. What the ground is made of goes by the slope over one metre round a place, so
-rock has frayed borders and not straight ones. `src/ground_palette.c` has the colours and the glyphs of each,
-`src/ground_look.c` the patterns (crumbs, ripples, cracks, height lines, waves, and the soil in the cut of the side
-view), and `src/terrain_draw_topdown.c` and `src/terrain_draw_side.c` put them on the picture. Away from the map,
-earth shows height lines only where it rises by more than 12 cm a metre. A pattern belongs to a place in the world,
-so `src/ground_sheet.c` keeps it from frame to frame and only works out what comes into sight.
+on steep slopes, pebbles in stream beds, and where the shape of the land does not say, what the map of the island has
+there. What the ground is made of goes by the slope over one metre round a place, so rock has frayed borders and not
+straight ones. `src/ground_palette.c` has the colours and the glyphs of each, `src/ground_look.c` the patterns
+(crumbs, ripples, cracks, height lines, waves, and the soil in the cut of the side view), and
+`src/terrain_draw_topdown.c` and `src/terrain_draw_side.c` put them on the picture. Away from the map, earth shows
+height lines only where it rises by more than 12 cm a metre. A pattern belongs to a place in the world, so
+`src/ground_sheet.c` keeps it from frame to frame and only works out what comes into sight.
 
 ## Grass, wind and solid things
 
