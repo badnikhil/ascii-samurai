@@ -2,6 +2,7 @@
 #include "check.h"
 
 #include <math.h>
+#include <pthread.h>
 #include <string.h>
 
 #include "sound.h"
@@ -11,6 +12,7 @@
 #define FULL_PA 0.15f /* what the mixer makes a full sample of */
 #define BLOCK 480     /* frames */
 #define SECOND SOUND_HZ
+#define THREAD_POSTS 100000
 #define WAY_TOO_LOUD_PA 50.0f
 /* what noise that is cut off at once leaps by, against the largest step it takes by itself */
 #define MOST_JUMP 1.2f
@@ -27,6 +29,7 @@ static void start_silent(void);
 static SoundStep low_noise(float pa);
 static SoundStep one_tone(float hz, float pa);
 static Heard listen(int32_t frames);
+static void *post_numbers(void *unused);
 
 TEST(silence_in_is_silence_out) {
     start_silent();
@@ -133,26 +136,106 @@ TEST(delayed_strike_waits_that_long) {
     CHECK(listen(SECOND / 100).peak > 0.1f);
 }
 
-TEST(strike_too_many_is_dropped_and_counted) {
+/* the weakest of them, and it does not click: every tone here is slow */
+TEST(strike_too_many_takes_the_place_of_the_weakest) {
     start_silent();
-    SoundStep step = one_tone(100, 0.01f * FULL_PA);
-    while (step.strike_count < SOUND_STEP_STRIKES) {
-        step.strikes[step.strike_count++] = step.strikes[0];
-    }
-    CHECK(sound_step_add(&step) == NULL);
-    const int32_t posts = SOUND_VOICES / SOUND_STEP_STRIKES;
-    for (int32_t i = 0; i < posts; i++) {
+    const SoundStep nothing = { .loudness = 1 };
+    CHECK(sound_post(&sound, &nothing));
+    listen(SECOND);
+    for (int32_t i = 0; i < SOUND_VOICES; i++) {
+        SoundStep step = one_tone(50, i == 7 ? 0.001f : 0.002f);
+        step.strikes[0].tone_fade_s = 10;
         CHECK(sound_post(&sound, &step));
+        listen(1);
     }
-    listen(1);
-    CHECK_INT(sound.dropped_strikes, 0);
+    listen(SOUND_HZ / 200); /* a quarter of a turn: the weakest is at its height */
+    CHECK_INT(sound.cut_voices, 0);
+    const SoundStep late = one_tone(50, 0.0004f);
+    CHECK(sound_post(&sound, &late));
+    const float steepest = SOUND_VOICES * 0.002f / FULL_PA * TAU_F * 50 / SOUND_HZ;
+    CHECK(listen(SECOND / 100).jump < 1.2f * steepest);
+    CHECK_INT(sound.cut_voices, 1);
+    CHECK_NEAR(sound.voice[7].heard_pa, 0.0004f, 0.0002);
+}
+
+TEST(voice_ends_when_nobody_can_hear_it) {
+    start_silent();
+    SoundStep step = one_tone(100, 0.5f * FULL_PA); /* 1e-4 Pa after 6.6 times its fade */
     CHECK(sound_post(&sound, &step));
-    listen(1);
-    CHECK_INT(sound.dropped_strikes, SOUND_STEP_STRIKES);
-    listen(SECOND); /* they are over: there is room again */
+    listen(SECOND / 4);
+    CHECK(sound.voice[0].active);
+    listen(SECOND / 8);
+    CHECK(!sound.voice[0].active);
+    step.strikes[0].gain = (SoundSides){ 0.01f, 0.01f }; /* far away: sooner */
     CHECK(sound_post(&sound, &step));
-    listen(1);
-    CHECK_INT(sound.dropped_strikes, SOUND_STEP_STRIKES);
+    listen(SECOND / 5);
+    CHECK(!sound.voice[0].active);
+}
+
+TEST(strike_on_one_side_is_silent_on_the_other) {
+    start_silent();
+    SoundStep step = one_tone(500, 0.5f * FULL_PA);
+    step.strikes[0].gain = (SoundSides){ 0, 1 };
+    float stereo[2 * BLOCK], left = 0, right = 0;
+    CHECK(sound_post(&sound, &step));
+    sound_mix(&sound, stereo, BLOCK);
+    for (int32_t i = 0; i < BLOCK; i++) {
+        left = fmaxf(left, fabsf(stereo[2 * i]));
+        right = fmaxf(right, fabsf(stereo[2 * i + 1]));
+    }
+    CHECK_NEAR(left, 0, 0.0);
+    CHECK(right > 0.02f); /* it still fades in */
+}
+
+/* 20 dB at ten times the corner */
+TEST(air_takes_what_is_high) {
+    float peak[2];
+    for (int32_t i = 0; i < 2; i++) {
+        start_silent();
+        SoundStep step = one_tone(5000, 0.5f * FULL_PA);
+        step.strikes[0].air_hz = i == 0 ? 0 : 500;
+        CHECK(sound_post(&sound, &step));
+        peak[i] = listen(SECOND / 4).peak;
+    }
+    CHECK_REL(peak[0] / peak[1], 10, 0.4);
+}
+
+TEST(restless_bed_swells_and_falls) {
+    float spread[2];
+    for (int32_t i = 0; i < 2; i++) {
+        start_silent();
+        SoundStep step = low_noise(0.1f * FULL_PA);
+        step.bed[SOUND_BED_WIND].noise = (SoundNoise){ 1000, 8000, SOUND_HZ };
+        step.bed[SOUND_BED_WIND].unrest = i == 0 ? 0 : 0.5f;
+        step.bed[SOUND_BED_WIND].unrest_hz = 1;
+        CHECK(sound_post(&sound, &step));
+        listen(SECOND);
+        float least = 1, most = 0;
+        for (int32_t k = 0; k < 40; k++) {
+            const float rms = listen(SECOND / 10).rms;
+            least = fminf(least, rms);
+            most = fmaxf(most, rms);
+        }
+        spread[i] = most / least;
+    }
+    CHECK(spread[0] < 1.3f);
+    CHECK(spread[1] > 2);
+}
+
+/* Each post says its own number as its loudness: the one that was taken last has to show it, or it
+ * was read before it was whole. */
+TEST(posts_of_another_thread_arrive_whole_and_in_order) {
+    start_silent();
+    pthread_t poster;
+    REQUIRE(pthread_create(&poster, NULL, post_numbers, NULL) == 0);
+    int32_t wrong = 0;
+    while (sound.taken < THREAD_POSTS) {
+        float stereo[2];
+        sound_mix(&sound, stereo, 1);
+        wrong += sound.taken > 0 && sound.wanted_loudness != (float)sound.taken;
+    }
+    pthread_join(poster, NULL);
+    CHECK_INT(wrong, 0);
 }
 
 TEST(post_is_refused_while_nobody_mixes) {
@@ -180,6 +263,15 @@ TEST(samples_do_not_depend_on_how_the_card_asks_for_them) {
         sound_mix(&sound, parts + 2 * at, n);
     }
     CHECK(memcmp(whole, parts, sizeof whole) == 0);
+}
+
+static void *post_numbers(void *unused) {
+    SoundStep step = { 0 };
+    for (int32_t i = 1; i <= THREAD_POSTS;) {
+        step.loudness = (float)i;
+        i += sound_post(&sound, &step);
+    }
+    return unused;
 }
 
 static void start_silent(void) {

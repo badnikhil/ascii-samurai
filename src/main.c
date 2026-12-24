@@ -67,6 +67,7 @@ typedef struct {
     LookScene look; /* the picture of the world view */
     Hearing hearing;
     SoundStep heard; /* in the last step */
+    bool is_hushed;  /* paused, or another window has the keyboard */
     Sound sound;     /* its mixing side belongs to the sound card's thread */
     double ms_step, ms_draw, ms_submit;
     double frame_start_s;
@@ -89,7 +90,7 @@ static bool open_renderer(App *app, WindowMode mode);
 static void app_run_steps(App *app, int32_t steps);
 static void app_hear(App *app);
 static void app_hush(App *app);
-static float loudness_of(const Settings *s);
+static float loudness_of(const App *app);
 static void mix_for_card(void *sound, float *out_stereo, int32_t frames);
 static void app_step_built_in_script(App *app);
 static bool save_recording(const App *app);
@@ -157,7 +158,7 @@ static bool parse_args(App *app, int argc, char **argv) {
             return false;
         }
     }
-    return !(a->record_path && a->play_path);
+    return !(a->record_path && a->play_path) && (a->headless || !a->wav_path);
 }
 
 /* the arguments that take a value; false when the key is unknown or the value is bad */
@@ -443,10 +444,11 @@ static void app_step_built_in_script(App *app) {
 }
 
 static void app_hear(App *app) {
+    /* the flat views do not show what the scene painted on its ground */
     const HearingFrom from = { &app->scene.sim, scene_screen_right(&app->scene),
-                               app->scene.def->paved_at };
+                               scene_is_world_view(&app->scene) ? app->scene.def->paved_at : NULL };
     hearing_step(&app->hearing, &from, &app->heard);
-    app->heard.loudness = loudness_of(&app->ui.settings);
+    app->heard.loudness = loudness_of(app);
     sound_post(&app->sound, &app->heard); /* lost where nobody listens */
 }
 
@@ -458,9 +460,10 @@ static void app_hush(App *app) {
 }
 
 /* squared: half of the way sounds about half as loud */
-static float loudness_of(const Settings *s) {
+static float loudness_of(const App *app) {
+    const Settings *s = &app->ui.settings;
     const float part = (float)s->volume_pct / 100;
-    return s->sound ? part * part : 0;
+    return s->sound && !app->is_hushed ? part * part : 0;
 }
 
 static void mix_for_card(void *sound, float *out_stereo, int32_t frames) {
@@ -563,13 +566,14 @@ static int run_headless(App *app) {
         fprintf(stderr, "main: cannot write %s\n", a->film_path);
         return 1;
     }
-    Wav wav = { 0 };
-    if (a->wav_path && !wav_open(&wav, a->wav_path)) {
-        return 1;
-    }
     const int32_t room = a->frames > 0 ? a->frames : 1;
     float *gpu_ms = calloc((size_t)room * 3, sizeof *gpu_ms);
     if (!gpu_ms) {
+        return 1;
+    }
+    Wav wav = { 0 };
+    if (a->wav_path && !wav_open(&wav, a->wav_path)) {
+        free(gpu_ms);
         return 1;
     }
     float *cpu_ms = gpu_ms + room, *both_ms = cpu_ms + room;
@@ -710,8 +714,9 @@ static void window_frame(App *app, double elapsed_s) {
     platform_poll(app->input);
     int32_t steps = ui_frame(&app->ui, app->input, &app->scene, elapsed_s);
     platform_set_fullscreen(app->ui.settings.fullscreen);
+    app->is_hushed = ui_is_paused(&app->ui) || !platform_has_focus();
     app_run_steps(app, steps);
-    if (ui_is_paused(&app->ui) || !platform_has_focus()) {
+    if (app->is_hushed) {
         app_hush(app);
     }
     app_draw(app, timestep_alpha(&app->ui.clock));

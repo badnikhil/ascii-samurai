@@ -20,7 +20,7 @@
 
 #define SOUND_HZ 48000
 #define SOUND_CHANNELS 2      /* left, right, left, ... */
-#define SOUND_VOICES 32       /* strikes heard at once; one more is dropped and counted */
+#define SOUND_VOICES 32       /* strikes heard at once; one more takes the place of the weakest */
 #define SOUND_STEP_STRIKES 16 /* in one post */
 #define SOUND_QUEUE_STEPS 64u /* a power of 2 */
 
@@ -82,6 +82,7 @@ typedef struct {
     SoundFilter filter;
     float low, high, air, air_share;
     SoundSides gain;
+    float heard_pa; /* its parts together, now or when it begins, in the nearer ear */
 } SoundVoice;
 
 typedef struct {
@@ -97,7 +98,9 @@ typedef struct {
     SoundBedEar ear[SOUND_BEDS][SOUND_CHANNELS];
     SoundVoice voice[SOUND_VOICES];
     int32_t until_tick;
-    uint32_t dropped_strikes;
+    float cut[SOUND_CHANNELS]; /* what the voices that gave way leave behind: it dies away */
+    float cut_keeps;
+    uint32_t cut_voices; /* so many gave way */
 } Sound;
 
 void sound_init(Sound *sound, uint32_t seed); /* silence */

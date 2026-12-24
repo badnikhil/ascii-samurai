@@ -1,9 +1,10 @@
 #include "hearing.h"
 
 /* The rush of wind at an ear: 84.9 dB at 10 mph and 120.3 dB at 60 mph, so p grows with U^2.27
- * (Seidman et al. 2017, cyclists in a wind tunnel). Its spectrum is flat below some 300 Hz and
- * falls by 6 dB an octave above (reviews of hearing aids in wind); that corner is an eddy's rate,
- * so it goes with the speed. That it is 300 Hz at just this speed is an assumption. */
+ * (Seidman et al. 2017, cyclists in a wind tunnel; read as a snippet of the abstract). Its spectrum
+ * is flat below some 300 Hz and falls by 6 dB an octave above (reviews of hearing aids in wind);
+ * that corner is an eddy's rate, so it goes with the speed. That it is 300 Hz at just this speed is
+ * an assumption. */
 #define WIND_TABLE_MPS 4.47f
 #define WIND_TABLE_PA 0.352f
 #define WIND_POWER 2.27f
@@ -16,6 +17,11 @@
 /* TASTE: so much of her own speed is wind to her. Whoever runs stops noticing that rush, and at its
  * full level a run over bare ground was louder than her sword. */
 #define OWN_WIND_NOTICED 0.5f
+/* TASTE: above this, a wind of some 6 m/s at her ears, 3 parts in 10 of the true range in dB: the
+ * limiter would bend a gale, and her steps with it. A storm still sounds higher and more restless.
+ */
+#define WIND_FULL_PA 0.0225f
+#define WIND_FULL_POWER 0.3f
 /* In a cross wind the ear in the lee is the loud one: the air breaks away from the head there. How
  * much louder is an assumption, 6 dB between the two. */
 #define WIND_LEE_PART 0.33f
@@ -101,8 +107,10 @@ static void hear_wind(const HearingFrom *from, const Ears *ears, SoundBed *out) 
     const Vec2 past = vec2_sub(vec2_scale(wind_at_ref(&sim->wind, ears->at.x, ears->at.y), share),
                                vec2_scale((Vec2){ goes.x, goes.y }, OWN_WIND_NOTICED));
     const float speed_mps = fmaxf(vec2_len(past), WIND_CALM_MPS);
-    const float rush_pa =
+    const float true_pa =
         WIND_NOTICED * WIND_TABLE_PA * powf(speed_mps / WIND_TABLE_MPS, WIND_POWER);
+    const float range = true_pa > WIND_FULL_PA ? WIND_FULL_POWER : 1;
+    const float rush_pa = WIND_FULL_PA * powf(true_pa / WIND_FULL_PA, range);
     const float pa = sqrtf(rush_pa * rush_pa + STILL_AIR_PA * STILL_AIR_PA);
     const float stillness = STILL_AIR_PA * STILL_AIR_PA / (pa * pa);
     const float high_hz =
@@ -111,7 +119,7 @@ static void hear_wind(const HearingFrom *from, const Ears *ears, SoundBed *out) 
     out->pa =
         (SoundSides){ pa * (1 - WIND_LEE_PART * to_right), pa * (1 + WIND_LEE_PART * to_right) };
     out->noise = (SoundNoise){ WIND_LOWEST_HZ, high_hz, SOUND_HZ };
-    out->unrest = WIND_POWER * WIND_EDDY_SPREAD;
+    out->unrest = range * WIND_POWER * WIND_EDDY_SPREAD;
     out->unrest_hz = speed_mps / WIND_EDDY_M;
 }
 

@@ -227,8 +227,9 @@ throws. All of it is worked out from what the simulation does at that moment; th
   are those of the screen.
 - **Grass**: as loud as its tips are fast, from gusts and from her own legs. Long grass sounds lower, dry winter
   grass louder, wet grass quieter.
-- **Steps**: one heel and one ball for every foot that lands, as hard as she comes down on it, on soil, grass, sand,
-  wet sand, stone, pebbles, wood or water. Feet that slide scrape.
+- **Steps**: every foot that lands, as hard as she comes down on it, on soil, grass, sand, wet sand, stone, pebbles,
+  wood or water. Walking it is a heel and then a ball, running mostly the whole sole at once. Where a slope is too
+  steep to hold her, her feet scrape.
 - **Sword**: it slides out of the scabbard and back, and the guard clicks as it is home. The air whistles past the
   blade, higher and louder the faster its tip is; a slow move is silent. On stone the blade rings, wood knocks and
   creaks as she pulls it out.
