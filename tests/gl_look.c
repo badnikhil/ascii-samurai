@@ -65,6 +65,7 @@ static PixelBox box_round(const Studio *studio, Vec3 at, int32_t half_px);
 static void rain_mask(uint8_t *out);
 static double to_the_right(const uint8_t *from, const uint8_t *to, CellPos off);
 static double redness_of_change(PixelBox box);
+static void flood(Studio *studio, Vec2 at, uint16_t mm);
 
 FIXTURE(Studio, meadow_setup, studio_teardown)
 typedef Studio Lane;
@@ -184,6 +185,31 @@ TEST_F(Lane, rain_on_the_pond_is_rain_on_water) {
     REQUIRE(take_rain(fixture, (Change){ 0 }));
     CHECK(changed_in(whole, other, box) > size_of(box) / RAIN_SHARE);
     CHECK(changed_in(on_ground, other, box) < 20);
+}
+
+/* the ground opens on water, which is blue at night and gives the lamps back */
+TEST_F(Lane, a_puddle_is_water_that_mirrors_the_lamps) {
+    static uint8_t unlit[FB_W * FB_H * 3];
+    scene_start_at(&fixture->scene, SOLSTICE_DAY, 0);
+    const Vec2 lane = LANE_AT_M;
+    const Vec2 at = { lane.x - 0.4f,
+                      lane.y + 1.8f }; /* nothing lit is mirrored here but the lamps themselves */
+    flood(fixture, at, 0);
+    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    const PixelBox box = box_round(fixture, (Vec3){ at.x, at.y, fixture->look.set.at.z }, 8);
+    flood(fixture, at, 10);
+    REQUIRE(take(fixture, (Change){ .no_lamps = true }, unlit));
+    REQUIRE(take(fixture, (Change){ 0 }, other));
+    CHECK(changed_in(whole, other, box) > size_of(box) / 2);
+    CHECK(changed_in(unlit, other, box) > size_of(box) / RAIN_SHARE);
+    int32_t blue = 0;
+    for (int32_t y = box.top; y < box.bottom; y++) {
+        for (int32_t x = box.left; x < box.right; x++) {
+            const uint8_t *px = unlit + (size_t)(y * FB_W + x) * 3;
+            blue += px[2] > px[0];
+        }
+    }
+    CHECK(blue > size_of(box) / 2);
 }
 
 TEST_F(Lane, eaves_drip_in_the_picture) {
@@ -395,6 +421,17 @@ static double to_the_right(const uint8_t *from, const uint8_t *to, CellPos off) 
 }
 
 /* red over blue of what rain makes brighter */
+static void flood(Studio *studio, Vec2 at, uint16_t mm) {
+    Puddles *puddles = &studio->scene.sim.puddles;
+    for (float y = -0.8f; y <= 0.8f; y += GROUND_CELL_M) {
+        for (float x = -0.8f; x <= 0.8f; x += GROUND_CELL_M) {
+            const Vec2 cell = { at.x + x, at.y + y };
+            puddles->water[ground_index_at(puddles->grid, cell)] =
+                (uint16_t)(PUDDLES_SKIN + mm * PUDDLES_UNITS_PER_MM);
+        }
+    }
+}
+
 static double redness_of_change(PixelBox box) {
     double red = 0, blue = 1;
     for (int32_t y = box.top; y < box.bottom; y++) {
