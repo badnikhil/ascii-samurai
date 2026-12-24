@@ -53,7 +53,7 @@ static void lay_heights(Swath *swath, int32_t row, float *out_heights);
 static void lay_posts(Swath *swath, int32_t near_post);
 static void lay_rise(Swath *swath, int32_t row);
 static void lay_streams(Swath *swath, int32_t row);
-static void lay_soil(Swath *swath, int32_t row);
+static void lay_soil(void *from, int32_t row, const int32_t *wanted);
 static void lay_brooks(const Swath *swath, int32_t post, float *out_brooks);
 static float brook_at(const Terrain *t, int32_t post, float at_x);
 static Blend blend_at(float from_middle);
@@ -200,6 +200,7 @@ static void work_out_swath(GroundSheet *sheet, const MappedLand *land, SheetRect
     for (int32_t i = 0; i < swath.cols; i++) {
         swath.bend_m[i] = bend_at(look_x(&swath.lattice, swath.col + i * stride));
     }
+    memset(swath.soil, 0, sizeof swath.soil); /* GROUND_EARTH, where there is no map */
     float *south = swath.heights[0], *here = swath.heights[1], *north = swath.heights[2];
     lay_heights(&swath, rect.row1, south);
     lay_heights(&swath, rect.row1 - 1, here);
@@ -207,10 +208,11 @@ static void work_out_swath(GroundSheet *sheet, const MappedLand *land, SheetRect
         lay_rise(&swath, row); /* before the posts go on to the next row */
         lay_heights(&swath, row - 1, north);
         lay_streams(&swath, row);
-        lay_soil(&swath, row);
-        const LookRelief relief = {
-            south, here, north, swath.rise_north, swath.rise_east, swath.stream_root_m, swath.soil
-        };
+        const LookRelief relief = { south,           here,
+                                    north,           swath.rise_north,
+                                    swath.rise_east, swath.stream_root_m,
+                                    swath.soil,      land->biomes->biome ? lay_soil : NULL,
+                                    &swath };
         LookCode codes[GROUND_LOOK_COLS];
         ground_look_row(&swath.lattice, swath.terrain->sea_level_m,
                         (LookSpan){ swath.col, row, swath.cols, stride }, &relief, &swath.memory,
@@ -321,17 +323,19 @@ static void lay_streams(Swath *swath, int32_t row) {
     }
 }
 
-/* see LookRelief.soil */
-static void lay_soil(Swath *swath, int32_t row) {
+/* see LookRelief */
+static void lay_soil(void *from, int32_t row, const int32_t *wanted) {
+    Swath *swath = from;
     const float y = ground_y(swath, row);
     const uint32_t row_key = hash_u32((uint32_t)row + SALT_SOIL * HASH_SALT_MUL);
     const bool is_map = look_is_map(&swath->lattice);
     for (int32_t i = 0; i < swath->cols; i++) {
+        if (!wanted[i]) {
+            continue;
+        }
         const int32_t col = swath->col + i * swath->stride;
         const float x = look_x(&swath->lattice, col);
-        if (!swath->biomes->biome) {
-            swath->soil[i] = GROUND_EARTH;
-        } else if (is_map) {
+        if (is_map) {
             swath->soil[i] = GROUND_ON_MAP + (int32_t)biomes_at(swath->biomes, x, y);
         } else {
             const uint32_t bits = hash_u32((uint32_t)col + row_key);

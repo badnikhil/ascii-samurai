@@ -112,14 +112,17 @@ typedef struct { /* a span of cells, field by field */
     float to_north[GROUND_LOOK_COLS], to_east[GROUND_LOOK_COLS]; /* rise over run */
     float slope[GROUND_LOOK_COLS]; /* the steepest way, over a metre at least */
     uint32_t chance[GROUND_LOOK_COLS];
+    float above_sea_m[GROUND_LOOK_COLS]; /* frayed */
     int32_t material[GROUND_LOOK_COLS], shade[GROUND_LOOK_COLS];
-    LookCode tidal[GROUND_LOOK_COLS]; /* 0: dry at any time */
+    int32_t shows_soil[GROUND_LOOK_COLS]; /* else the map has no say */
+    LookCode tidal[GROUND_LOOK_COLS];     /* 0: dry at any time */
 } Places;
 
 static float pattern_scale(const LookLattice *lattice, float finest_m_per_col);
 static void lay_noise(Places *places, const LookLattice *lattice, LookSpan span);
 static void judge_places(Places *restrict places, const LookLattice *lattice, float sea_level_m,
                          LookSpan span, const LookRelief *restrict relief);
+static void put_soil(Places *places, LookSpan span, const LookRelief *relief);
 static int32_t look_cell(int32_t paper, int32_t mark, int32_t shade);
 static int32_t sea_on_map(float above_sea_m);
 static int32_t mark_of(GroundMaterial material, Spot spot);
@@ -155,8 +158,14 @@ void ground_look_row(const LookLattice *lattice, float sea_level_m, LookSpan spa
     Places places;
     lay_noise(&places, lattice, span);
     judge_places(&places, lattice, sea_level_m, span, relief);
+    if (relief->lay_soil) {
+        relief->lay_soil(relief->from, span.row, places.shows_soil);
+    }
     float south_blocks[2][GROUND_LOOK_COLS + 1];
     const bool is_map = look_is_map(lattice);
+    if (!is_map) {
+        put_soil(&places, span, relief);
+    }
     const float scale = 1 / pattern_scale(lattice, RIPPLE_M_PER_COL);
     const float y = look_y(lattice, span.row) * scale;
     const float lines_per_m =
@@ -258,7 +267,7 @@ ROW_CLONES static void judge_places(Places *restrict places, const LookLattice *
                                     slope + fray * FRAY_SLOPE + scatter * SCATTER_SLOPE,
                                     relief->stream_root_m[i] *
                                         (BED_NARROWEST + BED_FRAY * broad + BED_SCATTER * scatter),
-                                    is_map ? GROUND_EARTH : relief->soil[i] };
+                                    GROUND_EARTH };
         const float light = to_north + WEST_LIGHT * to_east;
         const float stops = SLOPE_STOPS * light / (1 + fabsf(light));
         const float shade = stops * GROUND_SHADES_PER_STOP + GROUND_LEVEL_SHADE + 0.5f + scatter;
@@ -268,12 +277,26 @@ ROW_CLONES static void judge_places(Places *restrict places, const LookLattice *
         const LookCode tidal = GROUND_TIDAL | (uint32_t)(int32_t)units |
                                (uint32_t)(int32_t)(broad * TIDAL_NOISE_MAX) << TIDAL_NOISE_SHIFT |
                                (uint32_t)dry_shade << TIDAL_HEIGHT_BITS;
-        places->material[i] = (int32_t)ground_material_at(place);
+        const int32_t material = (int32_t)ground_material_at(place);
+        const bool is_bare = (material == GROUND_ROCK) | (material == GROUND_PEBBLES);
+        places->above_sea_m[i] = place.above_sea_m;
+        places->material[i] = material;
+        places->shows_soil[i] = (above_sea_m >= SWASH_M) & (is_map | !is_bare);
         places->shade[i] = dry_shade;
         places->tidal[i] = above_sea_m < SWASH_M ? tidal : 0;
         places->slope[i] = slope;
         places->to_north[i] = to_north;
         places->to_east[i] = to_east;
+    }
+}
+
+/* the slope and the stream have had their say: 0 for both */
+static void put_soil(Places *places, LookSpan span, const LookRelief *relief) {
+    for (int32_t i = 0; i < span.count; i++) {
+        if (places->shows_soil[i]) {
+            places->material[i] = (int32_t)ground_material_at(
+                (GroundPlace){ places->above_sea_m[i], 0, 0, relief->soil[i] });
+        }
     }
 }
 
