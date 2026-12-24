@@ -313,8 +313,8 @@ static void add_arm(BanditFigure *f, int32_t side, const Dress *dress) {
     static const float ARM[LIMB_ROWS][2] = {
         { 0.10f, 0.046f },  { 0.30f, 0.050f }, { 0.50f, 0.049f }, { 0.70f, 0.043f },
         { 0.88f, 0.039f },  { 1.00f, 0.040f }, { 1.12f, 0.044f }, { 1.28f, 0.045f },
-        { 1.45f, 0.041f },  { 1.62f, 0.035f }, { 1.78f, 0.030f }, { 1.92f, 0.0265f },
-        { 2.00f, 0.0245f },
+        { 1.45f, 0.041f },  { 1.62f, 0.035f }, { 1.78f, 0.0285f }, { 1.92f, 0.0235f },
+        { 2.00f, 0.0170f },
     };
     static const float WRAP[6][2] = { { 0.0f, 0.90f }, { 0.02f, 1.07f }, { 0.3f, 1.09f },
                                       { 0.7f, 1.09f }, { 0.98f, 1.08f }, { 1.0f, 0.90f } };
@@ -509,7 +509,7 @@ static void lock_behind(const BanditFigure *f, float turn, Vec2 own, Vec3 way[5]
 /* a tight cloth over head and neck that leaves the eyes free, its knot and two ends at the nape */
 static void add_hood(BanditFigure *f) {
     const int32_t part = f->part;
-    add_egg(f, (Vec3){ -0.004f, 0, 0.033f }, (Vec3){ 0.093f, 0.100f, 0.105f }, BANDIT_CLOTH);
+    add_egg(f, (Vec3){ -0.012f, 0, 0.054f }, (Vec3){ 0.093f, 0.100f, 0.086f }, BANDIT_CLOTH);
     f->part = part; /* one cloth */
     add_egg(f, (Vec3){ -0.030f, 0, -0.034f }, (Vec3){ 0.090f, 0.086f, 0.096f }, BANDIT_CLOTH);
     f->part = part;
