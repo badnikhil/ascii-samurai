@@ -7,6 +7,7 @@
 
 #include "glr_gl.h"
 #include "glr_rain.h"
+#include "hero_mesh.h"
 
 #define SHADER_CHARS 40000
 #define PATH_CHARS 64
@@ -34,7 +35,8 @@
 /* clang-format off */
 #define SHARED_NUMBERS                                                                             \
     SHARED(LOOK_SPHERES) SHARED(LOOK_GUST_BINS) SHARED(LOOK_LAMPS) SHARED(LOOK_FRONT_M)            \
-    SHARED(LOOK_SEED_BOX_M) SHARED(LOOK_LEAN_MAX_RAD) SHARED(ORBIT_NEAR_M)
+    SHARED(LOOK_SEED_BOX_M) SHARED(LOOK_LEAN_MAX_RAD) SHARED(ORBIT_NEAR_M)                         \
+    SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(MASK_SEAM_UP_M) SHARED(MASK_SEAM_RISE)
 /* clang-format on */
 
 enum {
@@ -49,16 +51,20 @@ enum {
     UNIT_PICTURE,
     UNIT_GLOW,
     UNIT_CELLS,
+    UNIT_HER_LIGHT,
+    UNIT_HER_FORM,
     UNIT_COUNT
 };
 static const char *const SAMPLERS[UNIT_COUNT] = {
     "uGlyphs",     "uHeight",    "uTuftMap", "uTuftNear", "uLean",  "uWind",
     "uShadowNear", "uShadowFar", "uPicture", "uGlow",     "uCells",
+    "uHerLight",   "uHerForm",
 };
 
 typedef enum {
     PROGRAM_MESH,
-    PROGRAM_LETTERS,
+    PROGRAM_HER_UNDER,
+    PROGRAM_HER,
     PROGRAM_THINGS,
     PROGRAM_LAND,
     PROGRAM_SEA,
@@ -70,9 +76,9 @@ typedef enum {
     PROGRAM_OVERLAY,
     PROGRAM_COUNT
 } ProgramId;
-static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh", "letters", "things", "land",
-                                                     "sea",  "grass",   "seeds",  "rain",
-                                                     "glow", "develop", "overlay" };
+static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",  "her_under", "her",  "things",
+                                                     "land",  "sea",       "grass", "seeds",
+                                                     "rain",  "glow",      "develop", "overlay" };
 
 typedef struct {
     int32_t samples;    /* per pixel */
@@ -106,6 +112,7 @@ static struct {
     GLuint program[PROGRAM_COUNT];
     GLuint texture[UNIT_COUNT];
     GLuint shadow_fbo[2], samples_fbo, samples_colour, samples_depth, picture_fbo, glow_fbo;
+    GLuint her_fbo, her_depth;
     GLuint frame_buffer, empty_vao, grass_vao, tiles;
     MeshBuffers hero, things, set;
     void (*set_from)(LookSet *set); /* whose set the card has */
@@ -138,11 +145,13 @@ static void draw_shadows(const LookScene *look);
 static void draw_picture(const LookScene *look);
 static void draw_land(const LookScene *look, LookPass pass);
 static void draw_bodies(const LookScene *look, LookPass pass);
+static void draw_other_bodies(const LookScene *look, LookPass pass);
 static void draw_mesh(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from, LookPass pass);
 static void draw_all_letters(const LookScene *look);
 static void draw_things(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from);
 static void set_mirror(bool is_on);
-static void draw_letters(const LookScene *look, const MeshBuffers *buffers, const SolidMesh *mesh);
+static void draw_her_under(const LookScene *look);
+static void draw_her(const LookScene *look, ProgramId id);
 static void draw_grass(const LookScene *look);
 static void develop(const GlrLayer *text, GlrTarget target);
 static void use(ProgramId id, LookPass pass);
@@ -177,6 +186,7 @@ void glr_look_draw(const LookScene *look, const GlrLayer *text, GlrTarget target
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
     draw_shadows(look);
+    draw_her_under(look);
     draw_picture(look);
     glDisable(GL_DEPTH_TEST);
     develop(text, target);
@@ -191,11 +201,11 @@ void glr_look_shutdown(void) {
         glDeleteProgram(L.program[i]);
     }
     glDeleteTextures(UNIT_COUNT, L.texture);
-    const GLuint fbos[] = { L.shadow_fbo[0], L.shadow_fbo[1], L.samples_fbo, L.picture_fbo,
-                            L.glow_fbo };
+    const GLuint fbos[] = { L.shadow_fbo[0], L.shadow_fbo[1], L.samples_fbo,
+                            L.picture_fbo,   L.glow_fbo,      L.her_fbo };
     glDeleteFramebuffers(sizeof fbos / sizeof fbos[0], fbos);
-    const GLuint renderbuffers[] = { L.samples_colour, L.samples_depth };
-    glDeleteRenderbuffers(2, renderbuffers);
+    const GLuint renderbuffers[] = { L.samples_colour, L.samples_depth, L.her_depth };
+    glDeleteRenderbuffers(3, renderbuffers);
     const GLuint buffers[] = { L.frame_buffer,   L.tiles,          L.hero.vertices,
                                L.hero.indices,   L.hero.letters,   L.things.vertices,
                                L.things.indices, L.things.letters, L.set.vertices,
@@ -343,6 +353,10 @@ static void textures_init(void) {
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R11F_G11F_B10F, L.width / GLOW_SCALE, L.height / GLOW_SCALE,
                  0, GL_RGB, GL_FLOAT, NULL);
     glGenerateMipmap(GL_TEXTURE_2D);
+    for (int32_t unit = UNIT_HER_LIGHT; unit <= UNIT_HER_FORM; unit++) {
+        flat_texture(unit, GL_NEAREST);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, L.width, L.height, 0, GL_RGBA, GL_FLOAT, NULL);
+    }
 }
 
 static void flat_texture(int32_t unit, GLint filter) {
@@ -394,7 +408,22 @@ static bool targets_init(void) {
     glBindFramebuffer(GL_FRAMEBUFFER, L.glow_fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
                            L.texture[UNIT_GLOW], 0);
-    return fbo_is_whole("glow");
+    if (!fbo_is_whole("glow")) {
+        return false;
+    }
+    glGenFramebuffers(1, &L.her_fbo);
+    glGenRenderbuffers(1, &L.her_depth);
+    glBindFramebuffer(GL_FRAMEBUFFER, L.her_fbo);
+    glBindRenderbuffer(GL_RENDERBUFFER, L.her_depth);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT32F, L.width, L.height);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, L.her_depth);
+    static const GLenum TARGETS[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
+    for (int32_t i = 0; i < 2; i++) {
+        glFramebufferTexture2D(GL_FRAMEBUFFER, TARGETS[i], GL_TEXTURE_2D,
+                               L.texture[UNIT_HER_LIGHT + i], 0);
+    }
+    glDrawBuffers(2, TARGETS);
+    return fbo_is_whole("her");
 }
 
 static bool fbo_is_whole(const char *name) {
@@ -436,7 +465,9 @@ static void mesh_buffers_init(MeshBuffers *buffers) {
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, vertex, FIELD(MeshVertex, normal));
     glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, vertex, FIELD(MeshVertex, place));
     glVertexAttribIPointer(3, 1, GL_UNSIGNED_BYTE, vertex, FIELD(MeshVertex, stuff));
-    for (GLuint i = 0; i < 4; i++) {
+    glVertexAttribPointer(4, 3, GL_FLOAT, GL_FALSE, vertex, FIELD(MeshVertex, weave));
+    glVertexAttribIPointer(5, 1, GL_UNSIGNED_BYTE, vertex, FIELD(MeshVertex, part));
+    for (GLuint i = 0; i < 6; i++) {
         glEnableVertexAttribArray(i);
     }
     glGenVertexArrays(1, &buffers->letter_vao);
@@ -640,7 +671,8 @@ static void draw_picture(const LookScene *look) {
     glViewport(0, 0, L.width, L.height);
     glClearColor(0.0009f, 0.0010f, 0.0018f, 1); /* as BLACK in land.glsl: deep water */
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    draw_bodies(look, PASS_PICTURE);
+    draw_her(look, PROGRAM_HER);
+    draw_other_bodies(look, PASS_PICTURE);
     draw_grass(look);
     if (!is_off(look, LOOK_OUTLINE)) {
         glEnable(GL_CULL_FACE);
@@ -677,8 +709,8 @@ static void draw_picture(const LookScene *look) {
 }
 
 static void set_mirror(bool is_on) {
-    static const ProgramId MIRRORED[] = { PROGRAM_MESH, PROGRAM_LETTERS, PROGRAM_THINGS };
-    for (int32_t i = 0; i < 3; i++) {
+    static const ProgramId MIRRORED[] = { PROGRAM_MESH, PROGRAM_THINGS };
+    for (int32_t i = 0; i < 2; i++) {
         use(MIRRORED[i], PASS_PICTURE);
         glUniform1f(place_of(MIRRORED[i], "uMirror"), is_on);
     }
@@ -704,6 +736,10 @@ static void draw_bodies(const LookScene *look, LookPass pass) {
     if (pass != PASS_SHADOW_FAR) { /* too coarse for her: she would shade herself */
         draw_mesh(&L.hero, &look->hero, (Vec3){ 0, 0, 0 }, pass);
     }
+    draw_other_bodies(look, pass);
+}
+
+static void draw_other_bodies(const LookScene *look, LookPass pass) {
     draw_mesh(&L.things, &look->things, (Vec3){ 0, 0, 0 }, pass);
     draw_mesh(&L.set, &look->set.mesh, vec3_sub(look->set.at, look->origin), pass);
 }
@@ -718,7 +754,6 @@ static void draw_mesh(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 fr
 static void draw_all_letters(const LookScene *look) {
     draw_things(&L.things, &look->things, (Vec3){ 0, 0, 0 });
     draw_things(&L.set, &look->set.mesh, vec3_sub(look->set.at, look->origin));
-    draw_letters(look, &L.hero, &look->hero);
 }
 
 static void draw_things(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from) {
@@ -728,16 +763,21 @@ static void draw_things(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 
     glDrawArraysInstanced(GL_TRIANGLES, 0, VERTICES_PER_LETTER, mesh->letter_count);
 }
 
-static void draw_letters(const LookScene *look, const MeshBuffers *buffers, const SolidMesh *mesh) {
-    static const uint32_t SHEETS[2] = { LOOK_LETTERS, LOOK_LIGHTS };
-    use(PROGRAM_LETTERS, PASS_PICTURE);
-    glBindVertexArray(buffers->letter_vao);
-    for (int32_t sheet = 0; sheet < 2; sheet++) {
-        if (!is_off(look, SHEETS[sheet])) {
-            glUniform1i(place_of(PROGRAM_LETTERS, "uSheet"), sheet);
-            glDrawArraysInstanced(GL_TRIANGLES, 0, VERTICES_PER_LETTER, mesh->letter_count);
-        }
-    }
+/* What her letters are chosen by: her light and her forms as the eye sees them, a pixel each. */
+static void draw_her_under(const LookScene *look) {
+    static const float NO_LIGHT[4] = { 0, 0, 0, 0 }, NOBODY[4] = { 0, 0, 1000, 0 };
+    glBindFramebuffer(GL_FRAMEBUFFER, L.her_fbo);
+    glViewport(0, 0, L.width, L.height);
+    glClearBufferfv(GL_COLOR, 0, NO_LIGHT);
+    glClearBufferfv(GL_COLOR, 1, NOBODY);
+    glClear(GL_DEPTH_BUFFER_BIT);
+    draw_her(look, PROGRAM_HER_UNDER);
+}
+
+static void draw_her(const LookScene *look, ProgramId id) {
+    use(id, PASS_PICTURE);
+    glBindVertexArray(L.hero.mesh_vao);
+    glDrawElements(GL_TRIANGLES, look->hero.index_count, GL_UNSIGNED_INT, NULL);
 }
 
 static void draw_grass(const LookScene *look) {

@@ -3,46 +3,26 @@
 #include <assert.h>
 #include <string.h>
 
-#include "hash.h"
-
 #define FORMS_MAX 96
-#define POINTS_MAX 24000
-#define INDICES_MAX 130000
-#define SPOTS_MAX 60000
-
-/* a letter on her clothes: about half the size of one on the ground */
-static const Vec2 LETTER_M = { 0.0250f, 0.0420f };
-#define LETTER_LEAST \
-    0.45f /* a row this much shorter than a letter gets none: the tip of a strand */
-
+#define POINTS_MAX 28000
+#define INDICES_MAX 150000
 typedef struct {
     int32_t first, cols,
         rows; /* its points; a closed form has the seam twice: `place` jumps there */
     bool closed, lies_between;
     uint8_t stuff;
-    float letter;
-    bool (*has_letter)(Vec2 place);
 } Form;
-
-typedef struct { /* where a letter is in the net: right and below of a point */
-    uint32_t point, seed;
-    float right, down;
-    Vec2 half_m, place;
-    int16_t cols; /* to the point below */
-    uint8_t stuff;
-} LetterSpot;
 
 /* Her forms never change, so there is one set of them for the whole run. */
 static struct {
     bool is_cut;
-    int32_t form_count, point_count, index_count, spot_count, spots_left_out;
-    float letter_scale; /* that the spots are made for */
+    int32_t form_count, point_count, index_count;
     Form form[FORMS_MAX];
     Vec3 point[POINTS_MAX], normal[POINTS_MAX];
     Vec2 place[POINTS_MAX];
+    Vec3 weave[POINTS_MAX]; /* see MeshVertex */
     float share[POINTS_MAX];
     uint32_t index[INDICES_MAX];
-    LetterSpot spot[SPOTS_MAX];
 } F;
 
 static void cut_indices(const Form *form);
@@ -51,14 +31,8 @@ static Vec3 normal_at_pole(const Form *form, const Vec3 *points, int32_t col, in
 static MeshVertex *take_vertices(FormFitting *fit, const Form *form);
 static void add_shifted(uint32_t *restrict out, const uint32_t *restrict from, int32_t count,
                         uint32_t shift);
-static void lay_letters(float letter_scale);
-static void lay_letters_on(const Form *form, uint32_t salt);
+static void weave_of(const Form *form);
 static float rows_down(const Form *form, float *out_down_m);
-static float place_in(const float *way_m, int32_t count, float at_m);
-static void lay_row(const Form *form, float row, float tall_m, int32_t nth, uint32_t salt);
-static void put_letters(const FormFitting *fit);
-static void blend(MeshLetter *letter, const MeshVertex *const v[4], const float weight[4]);
-
 bool forms_are_cut(void) {
     return F.is_cut;
 }
@@ -72,8 +46,7 @@ void form_cut(const FormCut *cut, const Vec3 *points) {
     assert(!F.is_cut && F.form_count < FORMS_MAX && F.point_count + count <= POINTS_MAX);
     assert(count <= FORM_POINTS_MAX);
     Form *form = &F.form[F.form_count++];
-    *form = (Form){ F.point_count, cols,       cut->rows,   cut->closed,
-                    false,         cut->stuff, cut->letter, cut->has_letter };
+    *form = (Form){ F.point_count, cols, cut->rows, cut->closed, false, cut->stuff };
     for (int32_t row = 0; row < cut->rows; row++) {
         for (int32_t col = 0; col < cols; col++) {
             const int32_t at = form->first + col + row * cols;
@@ -85,6 +58,7 @@ void form_cut(const FormCut *cut, const Vec3 *points) {
     normals_of(form, F.point + form->first, F.normal + form->first);
     F.point_count += count;
     cut_indices(form);
+    weave_of(form);
 }
 
 /* for the last form, of its points without the second seam */
@@ -153,7 +127,7 @@ static Vec3 normal_at_pole(const Form *form, const Vec3 *points, int32_t col, in
 
 FormFitting forms_begin(SolidMesh *mesh, Vec3 origin) {
     assert(F.is_cut);
-    return (FormFitting){ mesh, origin, 0, mesh->vertex_count, -1 };
+    return (FormFitting){ mesh, origin, 0, mesh->vertex_count };
 }
 
 void form_put(FormFitting *fit, const FormFrame *frame) {
@@ -201,7 +175,6 @@ void form_put_points(FormFitting *fit, const Vec3 *given) {
 
 void form_put_nothing(FormFitting *fit, Vec3 at) {
     const Form *form = &F.form[fit->next];
-    fit->unseen = fit->next;
     MeshVertex *vertex = take_vertices(fit, form);
     for (int32_t i = 0; vertex && i < form->cols * form->rows; i++) {
         vertex[i].pos = vec3_sub(at, fit->origin);
@@ -219,10 +192,14 @@ static MeshVertex *take_vertices(FormFitting *fit, const Form *form) {
         return NULL;
     }
     MeshVertex *vertex = mesh->vertices + mesh->vertex_count;
+    const uint8_t part = (uint8_t)fit->next; /* counted already */
     const Vec2 *place = F.place + form->first;
+    const Vec3 *weave = F.weave + form->first;
     for (int32_t i = 0; i < count; i++) {
         vertex[i].place = place[i];
+        vertex[i].weave = weave[i];
         vertex[i].stuff = form->stuff;
+        vertex[i].part = part;
         memset(vertex[i].spare, 0, sizeof vertex[i].spare);
     }
     mesh->vertex_count += count;
@@ -240,10 +217,6 @@ void forms_end(FormFitting *fit) {
     add_shifted(mesh->indices + mesh->index_count, F.index, F.index_count,
                 (uint32_t)fit->first_vertex);
     mesh->index_count += F.index_count;
-    if (F.letter_scale != mesh->letter_scale) {
-        lay_letters(mesh->letter_scale);
-    }
-    put_letters(fit);
 }
 
 /* PERF: `restrict` and a count that nothing can change let gcc do four at a time: 95 000 of them
@@ -255,27 +228,23 @@ static void add_shifted(uint32_t *restrict out, const uint32_t *restrict from, i
     }
 }
 
-/* The camera came nearer or went away: her letters are counted anew. */
-static void lay_letters(float letter_scale) {
-    F.letter_scale = letter_scale;
-    F.spot_count = F.spots_left_out = 0;
-    for (int32_t i = 0; i < F.form_count; i++) {
-        if (F.form[i].letter > 0) {
-            lay_letters_on(&F.form[i], (uint32_t)i + 1);
-        }
-    }
-}
-
-/* Rows of equal height, and in each as many letters as it is long: they are all of one size,
- * whether the form gets narrow there or not. */
-static void lay_letters_on(const Form *form, uint32_t salt) {
+/* Where a point lies in the cloth when that is spread out: the letters are laid by it. */
+static void weave_of(const Form *form) {
     float down_m[FORM_POINTS_MAX / 2];
-    const float long_m = rows_down(form, down_m);
-    const float letter_m = LETTER_M.y * form->letter * F.letter_scale;
-    const int32_t rows = (int32_t)fmaxf(roundf(long_m / letter_m), 1);
-    const float tall_m = long_m / (float)rows;
-    for (int32_t i = 0; i < rows; i++) {
-        lay_row(form, place_in(down_m, form->rows, ((float)i + 0.5f) * tall_m), tall_m, i, salt);
+    rows_down(form, down_m);
+    for (int32_t row = 0; row < form->rows; row++) {
+        const Vec3 *here = F.point + form->first + row * form->cols;
+        Vec3 *weave = F.weave + form->first + row * form->cols;
+        float right_m = 0;
+        for (int32_t col = 0; col < form->cols; col++) {
+            right_m += col > 0 ? vec3_len(vec3_sub(here[col], here[col - 1])) : 0;
+            weave[col] = (Vec3){ right_m, down_m[row], 0 };
+        }
+        for (int32_t col = 0; col < form->cols; col++) {
+            weave[col].z = right_m;
+            weave[col].x =
+                right_m > 0 ? weave[col].x / right_m : (float)col / (float)(form->cols - 1);
+        }
     }
 }
 
@@ -292,112 +261,4 @@ static float rows_down(const Form *form, float *out_down_m) {
         out_down_m[row] = out_down_m[row - 1] + longest_m;
     }
     return out_down_m[form->rows - 1];
-}
-
-/* the place, in points, that lies `at_m` along a way whose points lie at way_m */
-static float place_in(const float *way_m, int32_t count, float at_m) {
-    int32_t i = 1;
-    while (i < count - 1 && way_m[i] < at_m) {
-        i++;
-    }
-    const float step_m = fmaxf(way_m[i] - way_m[i - 1], 1e-9f);
-    return (float)(i - 1) + clampf((at_m - way_m[i - 1]) / step_m, 0, 1);
-}
-
-/* Every other row starts half a letter further on, like bricks: columns of letters would read as
- * stripes. */
-static void lay_row(const Form *form, float row, float tall_m, int32_t nth, uint32_t salt) {
-    float right_m[FORM_POINTS_MAX / 2];
-    const int32_t row0 = (int32_t)fminf(row, (float)(form->rows - 2));
-    const float down = row - (float)row0;
-    const int32_t first = form->first + row0 * form->cols;
-    right_m[0] = 0;
-    for (int32_t col = 1; col < form->cols; col++) {
-        const int32_t at = first + col;
-        const Vec3 here = vec3_lerp(F.point[at], F.point[at + form->cols], down);
-        const Vec3 before = vec3_lerp(F.point[at - 1], F.point[at - 1 + form->cols], down);
-        right_m[col] = right_m[col - 1] + vec3_len(vec3_sub(here, before));
-    }
-    const float long_m = right_m[form->cols - 1];
-    const float letter_m = LETTER_M.x * form->letter * F.letter_scale;
-    if (long_m < LETTER_LEAST * letter_m) {
-        return;
-    }
-    const int32_t count = (int32_t)fmaxf(roundf(long_m / letter_m), 1);
-    const float shift = form->closed && nth % 2 ? 0.25f : 0;
-    for (int32_t i = 0; i < count; i++) {
-        const float at_m = long_m * ((float)i + 0.5f + shift) / (float)count;
-        const float col = place_in(right_m, form->cols, at_m);
-        const int32_t col0 = (int32_t)fminf(col, (float)(form->cols - 2));
-        const float right = col - (float)col0;
-        const int32_t point = first + col0;
-        const Vec2 *p = F.place + point;
-        const Vec2 place = vec2_lerp(vec2_lerp(p[0], p[1], right),
-                                     vec2_lerp(p[form->cols], p[form->cols + 1], right), down);
-        if (form->has_letter && !form->has_letter(place)) {
-            continue;
-        }
-        if (F.spot_count == SPOTS_MAX) {
-            F.spots_left_out++;
-            return;
-        }
-        F.spot[F.spot_count++] =
-            (LetterSpot){ .point = (uint32_t)point,
-                          .cols = (int16_t)form->cols,
-                          .right = right,
-                          .down = down,
-                          .half_m = { 0.5f * long_m / (float)count, 0.5f * tall_m },
-                          .place = place,
-                          .seed = hash2_u32(i, nth, salt),
-                          .stuff = form->stuff };
-    }
-}
-
-static void put_letters(const FormFitting *fit) {
-    SolidMesh *mesh = fit->mesh;
-    int32_t count = F.spot_count;
-    if (mesh->letter_count + count > mesh->letter_max) {
-        count = mesh->letter_max - mesh->letter_count;
-    }
-    mesh->left_out += F.spot_count - count + F.spots_left_out;
-    const MeshVertex *vertices = mesh->vertices + fit->first_vertex;
-    MeshLetter *letter = mesh->letters + mesh->letter_count;
-    const int32_t skip_from = fit->unseen < 0 ? F.point_count : F.form[fit->unseen].first;
-    const int32_t skip_to = fit->unseen < 0 || fit->unseen + 1 == F.form_count
-                                ? F.point_count
-                                : F.form[fit->unseen + 1].first;
-    for (int32_t i = 0; i < count; i++) {
-        const LetterSpot *spot = &F.spot[i];
-        if ((int32_t)spot->point >= skip_from && (int32_t)spot->point < skip_to) {
-            continue;
-        }
-        const MeshVertex *a = vertices + spot->point, *b = a + 1;
-        const MeshVertex *c = a + spot->cols, *d = c + 1;
-        const float x = spot->right, y = spot->down;
-        blend(letter, (const MeshVertex *[4]){ a, b, c, d },
-              (const float[4]){ (1 - x) * (1 - y), x * (1 - y), (1 - x) * y, x * y });
-        letter->grain =
-            vec3_norm(vec3_sub(vec3_lerp(c->pos, d->pos, x), vec3_lerp(a->pos, b->pos, x)));
-        letter->half_m = spot->half_m;
-        letter->place = spot->place;
-        letter->seed = spot->seed;
-        letter->stuff = spot->stuff;
-        memset(letter->spare, 0, sizeof letter->spare);
-        letter++;
-    }
-    mesh->letter_count = (int32_t)(letter - mesh->letters);
-}
-
-/* The place and the normal between four points. PERF: six numbers in one loop without a call: with
- * vec3_lerp and a root for the normal a letter took 12 ns, so it takes 8. */
-static void blend(MeshLetter *letter, const MeshVertex *const v[4], const float weight[4]) {
-    const float *a = &v[0]->pos.x, *b = &v[1]->pos.x, *c = &v[2]->pos.x, *d = &v[3]->pos.x;
-    float sum[6];
-    for (int32_t i = 0; i < 6; i++) {
-        sum[i] = a[i] * weight[0] + b[i] * weight[1] + c[i] * weight[2] + d[i] * weight[3];
-    }
-    letter->pos = (Vec3){ sum[0], sum[1], sum[2] };
-    const Vec3 normal = { sum[3], sum[4], sum[5] };
-    /* one over the root of a number near 1; the sum of unit vectors that differ is shorter */
-    letter->normal = vec3_scale(normal, 1.5f - 0.5f * vec3_dot(normal, normal));
 }

@@ -1,12 +1,8 @@
-/* hero_head: her face, ears, the hair on her head and the bow in it, as rigid forms round the
- * middle of the skull. The colours of the face are painted by assets/look/stuff.glsl. */
+/* hero_head: her mask, the hood under it, the hair on her head and the bow in it, as rigid forms
+ * round the middle of the skull. The mask is painted by assets/look/stuff.glsl. */
 #ifndef HERO_HEAD_H
 #define HERO_HEAD_H
 #include "hero_form.h"
-
-/* Surface coordinates of the face: the middle of its square is the middle of the skull, seen from
- * the front, this wide and high. stuff.glsl counts them back into metres. */
-#define FACE_SQUARE_M 0.24f
 
 /* where the hair is tied, (forward, left, up) from the middle of the skull */
 static const Vec3 HEAD_TIE_M = { -0.118f, 0, 0.056f };
