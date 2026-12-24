@@ -47,6 +47,7 @@ static void lay_paths(Biomes *biomes, const PlaceWays *ways, Vec2 home_m);
 static PathSpan lay_line(Biomes *biomes, const Footways *ways, Vec2 to_m, int32_t first);
 static void stamp(Biomes *biomes, Vec2 at_m, float radius_m, Biome biome);
 static bool can_become(Biome old, Biome now);
+static bool is_wet(const Biomes *biomes, const Terrain *t, Vec2 at_m);
 static uint32_t hash_all(const Biomes *biomes);
 
 const uint8_t BIOME_GROUND[BIOME_COUNT] = {
@@ -109,7 +110,24 @@ uint32_t biomes_hash(const Biomes *biomes) {
     return biomes->hash;
 }
 
+Vec2 biomes_start(const Biomes *biomes, const Terrain *t, Vec2 home_m) {
+    const PathSpan way = biomes->paths[PLACE_VILLAGE]; /* empty without a map */
+    Vec2 at_m = home_m;
+    for (int32_t i = 0; i < way.count && is_wet(biomes, t, at_m); i++) {
+        at_m = biomes->path_points[way.first + i];
+    }
+    return at_m;
+}
+
+/* in the bed of a brook too, although it has no level of its own */
+static bool is_wet(const Biomes *biomes, const Terrain *t, Vec2 at_m) {
+    const Biome here = biomes_at(biomes, at_m.x, at_m.y);
+    return here == BIOME_RIVER || here == BIOME_BROOK ||
+           terrain_height(t, at_m.x, at_m.y) < biomes_water_level_m(biomes, t, at_m);
+}
+
 float biomes_water_level_m(const Biomes *biomes, const Terrain *t, Vec2 at_m) {
+    at_m = (Vec2){ terrain_clamp(at_m.x, t->last_x_m), terrain_clamp(at_m.y, t->last_y_m) };
     for (int32_t i = 0; i < 4; i++) { /* the posts round the point: the shore lies between two */
         const float x = at_m.x + (float)(i % 2) - 0.5f, y = at_m.y + (float)(i / 2) - 0.5f;
         if (biomes_at(biomes, x, y) == BIOME_POND) {

@@ -14,6 +14,7 @@
 #define MOST_STEP 0.364f       /* rise over run, 20 degrees */
 #define ARRIVED_M 3.0f         /* from the middle of a place; the path ends there */
 #define MOST_WADING_M 15.0f    /* a river of 7 m, crossed aslant at a ford */
+#define MOST_FROM_HOME_M 30.0f /* the start is moved out of a river, not to another place */
 #define LEAST_SHARE 0.02f      /* of the land, for each kind of country */
 #define HERO_RUNS_INTO_M 2.0f  /* she has gone round a corner when she is so near to it */
 #define HERO_LOOKS_AHEAD 6     /* posts along the way */
@@ -100,6 +101,34 @@ TEST(other_seeds_give_other_maps_that_keep_them_too) {
     }
 }
 
+/* On every island: first those of the seeds 1 to 150 whose home lies in a river or a brook, and in
+ * a soak all the 150. */
+TEST(she_appears_on_dry_land_by_her_home) {
+    static const uint32_t WET[] = { 9, 17, 22, 24, 31, 38, 45, 58, 72, 84, 128, 132 };
+    enum { WET_HOMES = sizeof WET / sizeof WET[0], ALL = 150 };
+    const int32_t share = test_share(WET_HOMES);
+    const int32_t count = share < WET_HOMES + ALL ? share : WET_HOMES + ALL;
+    int32_t moved = 0;
+    float farthest_m = 0;
+    for (int32_t i = 0; i < count; i++) {
+        Island island;
+        REQUIRE(island_make(&island, i < WET_HOMES ? WET[i] : (uint32_t)(i - WET_HOMES + 1)));
+        const Terrain *t = &island.terrain;
+        const Vec2 at_m = biomes_start(&island.biomes, t, HOME_M);
+        const float from_home_m = vec2_len(vec2_sub(at_m, HOME_M));
+        const Biome here = biomes_at(&island.biomes, at_m.x, at_m.y);
+        CHECK(here != BIOME_RIVER && here != BIOME_BROOK);
+        CHECK(terrain_height(t, at_m.x, at_m.y) >= biomes_water_level_m(&island.biomes, t, at_m));
+        CHECK(i >= WET_HOMES || from_home_m > 0);
+        moved += from_home_m > 0;
+        farthest_m = fmaxf(farthest_m, from_home_m);
+        island_free(&island);
+    }
+    printf("    start: moved on %d of %d islands, by %.1f m at most\n", moved, count,
+           (double)farthest_m);
+    CHECK(farthest_m < MOST_FROM_HOME_M);
+}
+
 TEST(country_changes_in_a_band_and_not_along_a_line) {
     static uint8_t halves[64 * 64];
     for (int32_t i = 0; i < 64 * 64; i++) {
@@ -131,6 +160,7 @@ TEST(water_at_rest_stands_at_the_level_of_the_sea_or_the_pond) {
     CHECK_NEAR(biomes_water_level_m(biomes, t, (Vec2){ 3, 3 }), t->sea_level_m, 0);
     CHECK_NEAR(biomes_water_level_m(biomes, t, HOME_M), t->sea_level_m, 0);
     CHECK_INT(biomes_at(biomes, NAN, NAN), BIOME_SEA); /* the first post */
+    CHECK_NEAR(biomes_water_level_m(biomes, t, (Vec2){ NAN, NAN }), t->sea_level_m, 0);
     const Vec2 pond_m = biomes->places[PLACE_POND].at_m, ford_m = biomes->places[PLACE_FORD].at_m;
     CHECK_NEAR(biomes_water_level_m(biomes, t, pond_m), biomes->pond_level_m, 0);
     CHECK_INT(biomes_at(biomes, ford_m.x, ford_m.y), BIOME_RIVER);
@@ -455,7 +485,8 @@ static void check_paths(const Island *island) {
             const float step_m = vec2_len(vec2_sub(b, a));
             const float climb =
                 fabsf(terrain_height(t, b.x, b.y) - terrain_height(t, a.x, a.y)) / step_m;
-            const bool wades = biomes_at(biomes, middle.x, middle.y) == BIOME_RIVER;
+            const Biome there = biomes_at(biomes, middle.x, middle.y);
+            const bool wades = there == BIOME_RIVER || there == BIOME_SEA; /* a river's mouth */
             wading_m = wades ? wading_m + step_m : 0;
             longest_m = fmaxf(longest_m, wading_m);
             steepest = fmaxf(steepest, climb);

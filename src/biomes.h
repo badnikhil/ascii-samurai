@@ -44,7 +44,8 @@ typedef struct { /* the ground and what is on it, for those who draw or plant it
 
 /* Chooses the places on the land as it is, digs the pond and the beds of the rivers into it (see
  * water_beds.h), then says what everything is: so call it once, on new land. False (with a message)
- * when the memory is not there, and then nothing is held. */
+ * when the memory is not there; then nothing is held, but the land may be dug already: give it up
+ * too. */
 MUST_CHECK bool biomes_make(Biomes *biomes, Terrain *t, const PlacesConfig *config);
 void biomes_free(Biomes *biomes); /* safe on a zeroed one */
 uint32_t biomes_hash(const Biomes *biomes);
@@ -62,6 +63,10 @@ extern const uint8_t BIOME_GROUND[BIOME_COUNT]; /* a GroundMaterial each */
  * PERF: some 0.2 us a point beside a river and away from it: once for each cell at the start,
  * never in a frame. */
 float biomes_water_level_m(const Biomes *biomes, const Terrain *t, Vec2 at_m);
+
+/* Where she appears: at home, and where that lies in water, on the first point of the path from
+ * there to the village that does not. */
+Vec2 biomes_start(const Biomes *biomes, const Terrain *t, Vec2 home_m);
 
 /* the post nearest to a point, which may lie outside the map */
 static inline int32_t biomes_post(const Biomes *biomes, float x, float y) {
