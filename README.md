@@ -24,6 +24,8 @@ works with a warning). Run everything from the repo root.
     make run        # play, fullscreen 1920x1080 per settings.cfg, on the RTX 2050 (PRIME offload);
                     # if the NVIDIA context cannot be made it falls back to the Radeon with a warning
     make run-igpu   # the same on the Radeon iGPU
+    ./game          # in a window it takes the NVIDIA card by itself when its driver is there;
+                    # __NV_PRIME_RENDER_OFFLOAD=0 ./game asks for the integrated one
     ./game --windowed --hud full       # a window with the full debug HUD
     ./game --view side                 # start in the side view
     ./game --view world                # start in the 3D view
