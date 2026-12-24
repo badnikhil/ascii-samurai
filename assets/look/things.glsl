@@ -11,7 +11,8 @@ layout(location = 7) in uint aLamp;
 uniform vec3 uFrom;
 out vec2 vAt;
 flat out vec3 vColour;
-flat out float vGlyph; // below 0: a needle, and how long it is for its breadth
+flat out float vGlyph;
+flat out float vEdge; // 1: a dark edge round it, so that it stands before the one behind; 2: nothing but dark
 const int TILE = 17, RIDGE = 18, PLANK = 19, POST = 20, PAPER = 21, LAMP = 22, FIRE = 23, FLAG = 24, BARK = 25, NEEDLE = 26, ROCK = 27;
 
 // code - 32, thin to dense
@@ -28,9 +29,9 @@ void main() {
     vec3 across = normalize(cross(aNormal, aGrain));
     float any = unit(aSeed), other = unit(hash_u(aSeed ^ 5u));
     float open;
-    vec3 unlit = stage_unlit(pos + aNormal * 0.02, aNormal, open);
+    vec3 unlit = stage_unlit(pos + aNormal * 0.02, aNormal, open), lamps = lamp_light(pos + aNormal * 0.02, aNormal);
     unlit += vec3(0.80, 0.90, 1.15) * 0.22 * max(facing, 0.0); // the side to the eye is never quite black
-    vec3 lamps = lamp_light(pos + aNormal * 0.02, aNormal), stage = unlit + lamps * mix(0.35, 1.0, open);
+    vec3 stage = unlit + lamps * mix(0.35, 1.0, open);
     vec3 still = unlit + lamp_light_still(aPos + uFrom, aNormal) * mix(0.35, 1.0, open); // chooses the sign
     float level = clamp(pow(luminance(still), 0.6) * (0.55 + 0.45 * facing) + 0.24 * (any - 0.5), 0.0, 0.999);
     int step_ = int(level * 8.0);
@@ -57,11 +58,13 @@ void main() {
         colour = vec3(0.40, 0.42, 0.66);
         glyph = float(ROUGH[step_]);
     } else if (stuff == BARK) {
-        colour = vec3(0.34, 0.25, 0.30);
-        glyph = float(int[](93, 91, 7, 92)[aSeed & 3u]); // } { ' |
+        colour = vec3(0.46, 0.31, 0.36);
+        glyph = aPlace.x;
+        colour *= aPlace.y;
     } else if (stuff == NEEDLE) {
-        colour = mix(vec3(0.05, 0.26, 0.22), vec3(0.16, 0.50, 0.42), any * any);
-        colour *= 0.35 + 0.75 * clamp(aNormal.z, 0.0, 1.0);
+        glyph = aPlace.x;
+        colour = mix(vec3(0.04, 0.30, 0.25), vec3(0.22, 0.78, 0.62), any * any);
+        colour *= aPlace.y * 4.6;
     }
     vec3 seen = colour * stage * (0.75 + 0.5 * level);
     if (stuff == TILE || stuff == RIDGE) seen = colour * (0.30 * stage + 0.32 + 0.7 * lamps);
@@ -84,21 +87,32 @@ void main() {
         bool is_lattice = stuff == PAPER && (glyph == 92.0 || glyph == 13.0);
         seen = mix(paper_dark(stage) * (is_lattice ? 0.15 : 0.95), seen, paper_lit(aLamp));
     }
-    if (stuff == FLAG || stuff == ROCK) seen += lamp_gleam(pos, aNormal, 9.0) * 0.10; // worn smooth
-    if (stuff == FLAG || stuff == ROCK) seen *= mix(1.0, 0.42, lit_rgb.w); // or they outshine her
-    float size = facing < 0.04 ? 0.0 : 1.0;
-    vAt = corner * 0.5 + 0.5;
-    if (stuff == NEEDLE) {
-        // a stroke in space, but never thinner than a pixel and a half
-        vec3 look = way / far;
-        across = normalize(cross(aGrain, look));
-        float thick = max(aHalf.x, 1.0 * far / screen.z), reach = aHalf.y + thick;
-        pos += (across * corner.x * thick * 1.6 - aGrain * corner.y * reach) * size;
-        vAt = corner * vec2(1.6, reach / thick);
-        glyph = -aHalf.y / thick;
-    } else {
-        pos += (across * corner.x * aHalf.x * fill.x + aGrain * corner.y * aHalf.y * fill.y) * size + aNormal * 0.006;
+    if (stuff >= SHOJI) { // the letter brings its sign and its brightness: set_build.h
+        const vec3 MADE_OF[18] = vec3[](vec3(0.92, 0.88, 0.76), vec3(0.92, 0.86, 0.72), vec3(1.0), vec3(0.50, 0.33, 0.20), vec3(0.24, 0.17, 0.14),
+            vec3(0.86, 0.82, 0.74), vec3(0.24, 0.30, 0.46), vec3(0.46, 0.46, 0.20), vec3(0.70, 0.54, 0.26), vec3(0.42, 0.43, 0.48), vec3(0.62, 0.07, 0.05), vec3(0.10, 0.14, 0.42),
+            vec3(0.10, 0.26, 0.09), vec3(0.24, 0.34, 0.08), vec3(0.48, 0.50, 0.20), vec3(0.75, 0.16, 0.30), vec3(0.36, 0.22, 0.80), vec3(0.50, 0.42, 0.33));
+        float tone = aPlace.y, burns = paper_lit(aLamp);
+        glyph = aPlace.x;
+        seen = MADE_OF[min(stuff - SHOJI, 17)] * stage * tone * 0.8;
+        if (stuff == SHOJI) seen = mix(vec3(0.98, 0.90, 0.74) * (0.86 + 0.14 * stage) * no_light_behind(), mix(vec3(0.95, 0.27, 0.045), vec3(1.60, 0.92, 0.38), clamp(tone - 0.2, 0.0, 1.0)) * tone, burns) * mix(0.50, 0.74, burns);
+        if (stuff == LANTERN) seen = mix(vec3(1.0, 0.94, 0.80) * (0.76 + 0.15 * stage) * no_light_behind(), mix(vec3(0.95, 0.16, 0.02), vec3(2.0, 0.95, 0.32), pow(clamp(facing, 0.0, 1.0), 1.5)) * tone, burns) * mix(0.47, 0.60, burns);
+        // what the sky throws in under the eaves by day; and tiles that do not outshine her
+        if (stuff == SET_WOOD || stuff == SET_TATAMI) seen *= mix(stuff == SET_WOOD ? 2.3 : 3.0, 1.0, lamps_left());
+        if (stuff == SET_STONE || stuff == WARM_STONE) seen *= mix(0.55, 1.0, lamps_left());
+        if (stuff == SET_TILE) seen *= mix(0.40, 0.65, lamps_left());
+        if (stuff == FLAME) seen = vec3(2.0, 1.1, 0.35) * tone;
     }
+    if (stuff == NEEDLE) seen *= min(1.0, mix(0.70, 0.33, lit_rgb.w) / max(luminance(seen), 1e-3)); // no single needle glows, by day none outshines her
+    if (stuff == FLAG || stuff == ROCK) seen *= mix(1.0, 0.42, lit_rgb.w); // or they outshine her
+    bool is_sign = stuff == NEEDLE || stuff == BARK; // it turns to the eye
+    float size = is_sign ? 1.0 - uMirror : facing < 0.04 ? 0.0 : 1.0; // the pine is left out of the water
+    vAt = corner * 0.5 + 0.5;
+    if (is_sign) { // in the plane of the picture, or it is squeezed
+        across = normalize(cross(way, aGrain));
+        fill = vec2(1.0);
+    }
+    pos += (across * corner.x * aHalf.x * fill.x + aGrain * corner.y * aHalf.y * fill.y) * size + aNormal * 0.006;
+    vEdge = stuff != NEEDLE ? 0.0 : glyph == 0.0 ? 2.0 : 1.0;
     vGlyph = glyph;
     vColour = seen;
     gl_Position = to_screen * vec4(mirrored(pos), 1.0);
@@ -107,14 +121,22 @@ void main() {
 #else
 in vec2 vAt;
 flat in vec3 vColour;
-flat in float vGlyph;
+flat in float vGlyph, vEdge;
 out vec4 outColour;
+const float SPIKES = 11.0;
+const vec3 DARK = vec3(0.0009, 0.0010, 0.0018); // as in land.glsl
 void main() {
-    float letter = ink_at(max(vGlyph, 0.0), vAt);
-    float off = length(vec2(vAt.x, vAt.y - clamp(vAt.y, vGlyph, -vGlyph)));
-    float soft = max(fwidth(vAt.x), 0.05);
-    float ink = vGlyph < 0.0 ? smoothstep(1.0 + soft, 1.0 - soft, off) : letter;
-    if (ink < 0.03) discard;
-    outColour = vec4(vColour * in_water(), ink);
+    if (is_torn(0.0)) discard;
+    if (vEdge > 1.5) { // the inside of a spray, ragged as needles are: one does not look through a crown
+        vec2 off = vAt * 2.0 - 1.0;
+        float spike = abs(fract(atan(off.y, off.x) / 6.2831853 * SPIKES) - 0.5) * 2.0;
+        if (length(off) > mix(0.60, 1.0, spike)) discard;
+        outColour = vec4(DARK, 1.0);
+        return;
+    }
+    float ink = ink_at(vGlyph, vAt);
+    float cover = max(ink, vEdge * smoothstep(0.04, 0.22, texture(uGlyphs, vec3(vAt, vGlyph), 1.5).r));
+    if (cover < 0.03) discard;
+    outColour = vec4(vColour * in_water() * ink / cover, cover);
 }
 #endif

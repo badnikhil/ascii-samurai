@@ -20,8 +20,10 @@
 #define FRONT_LAG_S (35 * MINUTE_S) /* clouds and wind */
 #define AIR_LAG_S (20 * MINUTE_S)   /* warmth and vapour */
 #define RAIN_LAG_S (10 * MINUTE_S)
-#define HELD_LAG_S (20.0f / 3) /* real; 95 % of the way in 20 s */
-#define RAIN_TRACE_MM_H 0.05f  /* the last of a shower */
+#define HELD_LAG_S (20.0f / 3)  /* real; 95 % of the way in 20 s */
+#define HELD_DRIZZLE_BELOW 1.5f /* mm/h: the regime for a rain that is held */
+#define HELD_MODERATE_BELOW 8.0f
+#define RAIN_TRACE_MM_H 0.05f /* the last of a shower */
 #define STEP_S 0.999    /* calendar; shorter steps would get lost in the rounding of a float */
 #define SETTLE_DAYS 0.5 /* after twenty lags nothing is left of where the air began */
 
@@ -93,6 +95,7 @@ typedef struct { /* the parts of the way to the target that are still to go afte
 } WayLeft;
 
 static float allowed_share(float rain_share);
+static Regime regime_with_rain(float rate_mm_h);
 static void start_at(Atmosphere *air, double calendar_day);
 static void advance_to(Atmosphere *air, double calendar_day);
 static WayLeft way_left_after(float calendar_s);
@@ -149,11 +152,19 @@ void atmosphere_step(Atmosphere *air, double calendar_day, float dt_s) {
 
 void atmosphere_hold(Atmosphere *air, Regime regime) {
     air->is_held = true;
+    air->held_rain_mm_h = 0;
     enter_hour(air, air->hour, regime);
+}
+
+void atmosphere_hold_rain(Atmosphere *air, float rate_mm_h) {
+    air->is_held = true;
+    air->held_rain_mm_h = rate_mm_h;
+    enter_hour(air, air->hour, regime_with_rain(rate_mm_h));
 }
 
 void atmosphere_release(Atmosphere *air) {
     air->is_held = false;
+    air->held_rain_mm_h = 0;
     enter_hour(air, air->hour, regime_of_hour(&air->config, air->hour));
 }
 
@@ -205,12 +216,23 @@ uint32_t atmosphere_hash(const Atmosphere *air) {
     uint32_t hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, values, sizeof values);
     hash = fnv1a_bytes(hash, chain, sizeof chain);
     hash = fnv1a_bytes(hash, &air->calendar_day, sizeof air->calendar_day);
+    if (air->held_rain_mm_h > 0) {
+        hash = fnv1a_bytes(hash, &air->held_rain_mm_h, sizeof air->held_rain_mm_h);
+    }
     return fnv1a_bytes(hash, &air->config.seed, sizeof air->config.seed);
 }
 
 /* NaN becomes 0 */
 static float allowed_share(float rain_share) {
     return fminf(fmaxf(rain_share, 0), ATMOSPHERE_RAIN_SHARE_MAX);
+}
+
+/* a storm is more than its rain: it is not among them */
+static Regime regime_with_rain(float rate_mm_h) {
+    return rate_mm_h <= 0                    ? REGIME_CLEAR
+           : rate_mm_h < HELD_DRIZZLE_BELOW  ? REGIME_DRIZZLE
+           : rate_mm_h < HELD_MODERATE_BELOW ? REGIME_RAIN
+                                             : REGIME_HEAVY_RAIN;
 }
 
 /* on the way to what this moment asks for, wherever the values are */
@@ -342,6 +364,9 @@ static AirTarget target_of(const Atmosphere *air) {
     target.cloud_cover = fmaxf(target.cloud_cover, soon.cloud_cover);
     if (vec2_len(soon.wind_mps) > vec2_len(target.wind_mps)) {
         target.wind_mps = soon.wind_mps;
+    }
+    if (air->held_rain_mm_h > 0) {
+        target.rain_rate_mm_h = air->held_rain_mm_h;
     }
     return target;
 }

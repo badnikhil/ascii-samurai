@@ -83,6 +83,7 @@
     X(PFNGLDRAWELEMENTSPROC, glDrawElements)                                                       \
     X(PFNGLDRAWARRAYSINSTANCEDPROC, glDrawArraysInstanced)                                         \
     X(PFNGLFRAMEBUFFERTEXTURELAYERPROC, glFramebufferTextureLayer)                                 \
+    X(PFNGLDRAWELEMENTSINSTANCEDPROC, glDrawElementsInstanced)                                     \
     X(PFNGLTEXIMAGE3DPROC, glTexImage3D)                                                           \
     X(PFNGLGENRENDERBUFFERSPROC, glGenRenderbuffers)                                               \
     X(PFNGLBINDRENDERBUFFERPROC, glBindRenderbuffer)                                               \

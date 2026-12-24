@@ -1,0 +1,78 @@
+// the water of the pond, behind all that is mirrored or swims in it: signs on a dark blue-green, the sky
+// in them, the grass of the bank, and near the edge the bottom
+#ifdef VERTEX
+out vec3 vPos;
+void main() {
+    const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
+    vPos = vec3(pond.xy + CORNER[gl_VertexID] * pond.zw * 1.2, water_z());
+    gl_Position = (to_screen * vec4(vPos, 1.0)).xyww; // as far as can be: it fills the hole in the land and hides nothing
+}
+#else
+in vec3 vPos;
+out vec4 outColour;
+const vec2 CELL_M = vec2(0.066, 0.118);
+
+float swell(vec2 at, float t) { // 0..1, slow: a breath on a garden pond
+    return 0.5 + 0.20 * sin(dot(at, vec2(2.1, 3.7)) - t * 0.9) + 0.17 * sin(dot(at, vec2(-3.3, 5.1)) - t * 1.3) + 0.13 * sin(dot(at, vec2(6.7, 2.3)) - t * 1.7);
+}
+void main() {
+    float shore = pond_at(vPos.xy), night = 1.0 - direct.w;
+    if (shore > 1.05) discard;
+    vec2 across = right.xy, ahead = normalize(fwd.xy), abs_xy = vPos.xy + mod(origin.xy, 1024.0);
+    vec2 grid = vec2(dot(abs_xy, across), dot(abs_xy, ahead)) / CELL_M, cell = floor(grid), at = grid - cell;
+    uint seed = hash_at(ivec2(cell), 91u), more = hash_u(seed);
+    vec2 off = (0.5 - at) * CELL_M, centre = vPos.xy + across * off.x + ahead * off.y;
+    vec3 way = normalize(vec3(centre, vPos.z) - eye.xyz), from = vec3(way.xy, -way.z); // what it mirrors comes from there
+    float wave = swell(centre + mod(origin.xy, 1024.0), screen.w);
+
+    vec3 heaven = sky_colour(from);
+    heaven = mix(heaven / max(luminance(heaven), 1e-3), vec3(0.62, 1.12, 0.98), 0.78); // the water's own green in it
+    heaven *= mix(0.016, 0.052, direct.w); // a mirror so steep gives little back
+    // the bank on the far side: the way the light came, was there grass in it?
+    float bank = 0.0;
+    vec2 to = from.xy / length(from.xy);
+    for (int i = 1; i < 5; i++) {
+        float far = 0.11 * float(i);
+        vec2 there = centre + to * far;
+        vec4 tuft = tuft_at(there, vec2(0.0));
+        bank = max(bank, step(1.02, pond_at(there)) * step(0.2, tuft.r) * smoothstep(-0.05, 0.12, tuft.g * 2.55 - far * from.z / length(from.xy)));
+    }
+    vec3 mirror = mix(heaven, vec3(0.012, 0.045, 0.022) * (0.4 + 0.9 * luminance(lit_rgb.rgb)), bank * 0.85);
+    float depth = 1.0 - smoothstep(0.35, 1.0, shore); // it is dark in the middle
+    vec3 deep = vec3(0.0022, 0.0085, 0.0095) * mix(1.0, 1.5, direct.w) * mix(1.5, 0.75, depth);
+    vec3 lamp = lamp_light(vec3(centre, vPos.z), vec3(0.0, 0.0, 1.0));
+    vec3 body = deep + mirror * 0.09 + lamp * 0.006;
+
+    // every cell has its sign and keeps it; the swell runs through them as light
+    int glyph = int[](94, 13, 94, 29, 94, 14, 13, 94)[seed & 7u]; // ~ - ~ = ~ . - ~
+    if (bank > 0.5) glyph = int[](92, 7, 1, 92)[seed & 3u];      // | ' ! |
+    float light = 0.20 + mix(0.55, 1.5 * wave * wave, direct.w) * (0.6 + 0.8 * unit(hash_u(seed ^ 3u)));
+    vec3 sign_ = (deep * 1.6 + mirror) * light + lamp * 0.05 * wave;
+    float crest = smoothstep(0.80, 0.93, wave + 0.10 * unit(more)) * (1.0 - bank);
+    sign_ += heaven * 2.6 * crest;
+    // a lamp on the far bank lies as a broken streak on the swell
+    sign_ += lamp_gleam(vec3(centre, vPos.z), normalize(vec3(0.0, 0.12 * (wave - 0.5), 1.0)), 60.0) * 0.5;
+
+    // the bottom, where it is not deep: pebbles and mud
+    float bottom = smoothstep(0.80, 0.99, shore) * step(shore, 1.0) * (1.0 - 0.5 * crest);
+    vec3 mud = vec3(0.115, 0.085, 0.050) * (0.7 + 0.6 * unit(more)) * (stage_of(vec3(centre, vPos.z + WATER_M), vec3(0.0, 0.0, 1.0)) * 0.55 + 0.06);
+    if (unit(hash_u(more)) < bottom * 0.8) { glyph = int[](79, 14, 79, 26)[more & 3u]; sign_ = mix(sign_, mud * 1.5, bottom); } // o . o :
+    body = mix(body, mud * 0.16, bottom * 0.7);
+
+    // stars stand still in the picture, as far things do; the swell puts them out and lights them again
+    const float SKY_CELLS = 40.0; // to a way as long as the eye is high
+    vec2 heaven_at = (vPos.xy - eye.xy) / (eye.z - vPos.z) * SKY_CELLS, star_cell = floor(heaven_at);
+    uint star = hash_at(ivec2(star_cell), 7u);
+    float is_star = step(unit(star), 0.11) * night * step(direct.w, 0.5) * (1.0 - bank) * (1.0 - bottom);
+    float ink = ink_at(float(glyph), vec2(at.x, 1.0 - at.y));
+    // the sign has its own small box somewhere in the cell of the sky, as large as one on the water
+    vec2 in_star = (fract(heaven_at) - 0.3 - 0.4 * vec2(unit(hash_u(star ^ 1u)), unit(hash_u(star ^ 2u)))) * (eye.z - vPos.z) / SKY_CELLS;
+    in_star = vec2(dot(in_star, across), -dot(in_star, ahead)) / CELL_M + 0.5;
+    bool in_box = all(greaterThan(in_star, vec2(0.02))) && all(lessThan(in_star, vec2(0.98)));
+    float shine = ink_at((star >> 9 & 3u) == 0u ? 11.0 : 10.0, clamp(in_star, 0.0, 1.0)) * float(in_box); // + *
+    // close by a second, fainter row lies between the rows
+    float between = ink_at(94.0, vec2(fract(grid.x + 0.37), 1.0 - fract(grid.y + 0.5))) * (1.0 - ink) * (1.0 - bottom);
+    vec3 seen = mix(body, sign_, max(ink, 0.30 * between)) + vec3(0.50, 0.58, 0.72) * shine * is_star * (0.25 + 0.9 * unit(hash_u(star))) * smoothstep(0.15, 0.55, swell(centre * 1.7, screen.w * 1.3));
+    outColour = vec4(seen, 1.0);
+}
+#endif

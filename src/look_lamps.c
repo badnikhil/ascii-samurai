@@ -13,9 +13,9 @@
 #define LIT_SUN_Z_LAST -0.06f /* 3.5 below the horizon: the last one */
 #define OUT_FIRST_H 23.25     /* and so late the first goes to bed */
 #define OUT_LAST_H 25.5
-#define ROOM_APART_H 0.12     /* the rooms of a house one after the other */
-#define KINDLE_SUN_Z 0.0025f  /* about a minute of a sinking sun, a second of play */
-#define BLOWN_OUT_H 0.004     /* 14 s of the day, a quarter of a second of play */
+#define ROOM_APART_H 0.12    /* the rooms of a house one after the other */
+#define KINDLE_SUN_Z 0.0025f /* about a minute of a sinking sun, a second of play */
+#define BLOWN_OUT_H 0.004    /* 14 s of the day, a quarter of a second of play */
 
 /* A flame that breathes: gradient noise of three speeds, all below the 12 Hz that LIGHT-03 allows.
  * By eye: at most 3 % from one frame to the next, or it looks like a bad lamp. */
@@ -38,10 +38,10 @@
 #define SWING_PART 0.55f /* of the lean, back and forth about it; by eye */
 #define TILT_MAX 0.55f
 
-#define DOOR_LAMP_IN_M 2.2f  /* so far behind the paper stands the lamp in the room */
-#define DOOR_LAMP_UP 0.70f    /* of the paper's height */
-#define DOOR_CLEAR_M 0.05f    /* the paper and its frame do not shade themselves */
-#define FADE_M 1.5f           /* a lamp loses its shadow, or its light, over so much distance */
+#define DOOR_LAMP_IN_M 2.2f /* so far behind the paper stands the lamp in the room */
+#define DOOR_LAMP_UP 0.70f  /* of the paper's height */
+#define DOOR_CLEAR_M 0.05f  /* the paper and its frame do not shade themselves */
+#define FADE_M 1.5f         /* a lamp loses its shadow, or its light, over so much distance */
 
 typedef struct {
     int32_t lamp;
@@ -53,7 +53,7 @@ static float hour_draw(uint8_t house, int32_t night, uint32_t seed);
 static Vec4 state_of(const LookSet *set, int32_t i, const LampMoment *moment);
 static Vec2 tilt_of(const LampMoment *moment, Vec3 at, float cord_m, int32_t i);
 static int32_t nearest(const LookLamps *lamps, const LookSet *set, const LampMoment *moment,
-                       Near out_near[LOOK_LIGHTS + 1]);
+                       Near out_near[LAMPS_SHINING + 1]);
 static void keep_places(LampLight *lights, int32_t places, const Near *near, int32_t count);
 static float fade(const Near *near, int32_t count, int32_t places, int32_t lamp);
 static void shine(LampLight *light, const LookLamps *lamps, const LookSet *set,
@@ -129,23 +129,23 @@ void look_lamps_collect(LookLamps *lamps, const LookSet *set, const LampMoment *
     for (int32_t i = 0; i < set->lamp_count; i++) {
         lamps->state[i] = state_of(set, i, moment);
     }
-    Near near[LOOK_LIGHTS + 1];
+    Near near[LAMPS_SHINING + 1];
     const int32_t count = nearest(lamps, set, moment, near);
-    keep_places(lamps->lights, LOOK_LIGHTS_FULL, near, count);
-    keep_places(lamps->lights + LOOK_LIGHTS_FULL, LOOK_LIGHTS - LOOK_LIGHTS_FULL,
-                near + LOOK_LIGHTS_FULL, count - LOOK_LIGHTS_FULL);
-    for (int32_t i = 0; i < LOOK_LIGHTS; i++) {
+    keep_places(lamps->lights, LAMPS_WITH_SHADOW, near, count);
+    keep_places(lamps->lights + LAMPS_WITH_SHADOW, LAMPS_SHINING - LAMPS_WITH_SHADOW,
+                near + LAMPS_WITH_SHADOW, count - LAMPS_WITH_SHADOW);
+    for (int32_t i = 0; i < LAMPS_SHINING; i++) {
         LampLight *light = &lamps->lights[i];
         if (light->lamp < 0) {
             *light = (LampLight){ .lamp = -1 };
             continue;
         }
         shine(light, lamps, set, moment);
-        const float share = fade(near, count, LOOK_LIGHTS, light->lamp);
+        const float share = fade(near, count, LAMPS_SHINING, light->lamp);
         light->now *= share;
         light->steady *= share;
-        light->shadow = i < LOOK_LIGHTS_FULL && set->lamp[light->lamp].kind != LAMP_PLAIN
-                            ? fade(near, count, LOOK_LIGHTS_FULL, light->lamp)
+        light->shadow = i < LAMPS_WITH_SHADOW && set->lamp[light->lamp].kind != LAMP_PLAIN
+                            ? fade(near, count, LAMPS_WITH_SHADOW, light->lamp)
                             : 0;
     }
 }
@@ -154,8 +154,8 @@ static Vec4 state_of(const LookSet *set, int32_t i, const LampMoment *moment) {
     const LookLamp *lamp = &set->lamp[i];
     const Vec4 at = set->lamps[i];
     const Vec3 world = { set->at.x + at.x, set->at.y + at.y, set->at.z + at.z };
-    const float lit = look_lamp_lit(moment->calendar_day, moment->sky->sun_dir.z, lamp->house, i,
-                                    moment->seed);
+    const float lit =
+        look_lamp_lit(moment->calendar_day, moment->sky->sun_dir.z, lamp->house, i, moment->seed);
     if (lamp->kind != LAMP_HANGS) {
         return (Vec4){ 0, 0, 0, lit };
     }
@@ -186,7 +186,7 @@ static Vec2 tilt_of(const LampMoment *moment, Vec3 at, float cord_m, int32_t i) 
 
 /* Those that burn, the nearest first; one more than there are lights, for `fade`. */
 static int32_t nearest(const LookLamps *lamps, const LookSet *set, const LampMoment *moment,
-                       Near out_near[LOOK_LIGHTS + 1]) {
+                       Near out_near[LAMPS_SHINING + 1]) {
     int32_t count = 0;
     for (int32_t i = 0; i < set->lamp_count; i++) {
         if (lamps->state[i].w <= 0 && moment->dusk <= 0) {
@@ -195,14 +195,14 @@ static int32_t nearest(const LookLamps *lamps, const LookSet *set, const LampMom
         const Vec2 way = { set->at.x + set->lamps[i].x - moment->her.x,
                            set->at.y + set->lamps[i].y - moment->her.y };
         const Near here = { i, vec2_len(way) };
-        int32_t to = count < LOOK_LIGHTS + 1 ? count++ : LOOK_LIGHTS + 1;
+        int32_t to = count < LAMPS_SHINING + 1 ? count++ : LAMPS_SHINING + 1;
         while (to > 0 && out_near[to - 1].far_m > here.far_m) {
-            if (to < LOOK_LIGHTS + 1) {
+            if (to < LAMPS_SHINING + 1) {
                 out_near[to] = out_near[to - 1];
             }
             to--;
         }
-        if (to < LOOK_LIGHTS + 1) {
+        if (to < LAMPS_SHINING + 1) {
             out_near[to] = here;
         }
     }
@@ -212,7 +212,7 @@ static int32_t nearest(const LookLamps *lamps, const LookSet *set, const LampMom
 /* Who has a place and is still among the first keeps it: its shadow map need not be drawn anew. */
 static void keep_places(LampLight *lights, int32_t places, const Near *near, int32_t count) {
     const int32_t wanted = count < places ? count : places;
-    bool has_place[LOOK_LIGHTS] = { false };
+    bool has_place[LAMPS_SHINING] = { false };
     for (int32_t p = 0; p < places; p++) {
         bool stays = false;
         for (int32_t n = 0; n < wanted; n++) {
@@ -259,8 +259,8 @@ static void shine(LampLight *light, const LookLamps *lamps, const LookSet *set,
     light->rest = vec3_add(from, (Vec3){ at.x, at.y, at.z });
     light->at = vec3_add(light->rest, (Vec3){ state.x * cord_m, state.y * cord_m, 0 });
     light->steady = at.w * moment->dusk;
-    light->now = light->steady * state.w *
-                 look_lamp_flicker(moment->time_s, hash2_u32(i, 0, moment->seed));
+    light->now =
+        light->steady * state.w * look_lamp_flicker(moment->time_s, hash2_u32(i, 0, moment->seed));
     light->door_near_m = 0;
     if (set->lamp[i].kind == LAMP_DOOR) {
         look_through_door(light, &set->lamp[i], from);

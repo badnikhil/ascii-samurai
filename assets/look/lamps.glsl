@@ -2,11 +2,11 @@
 // which lamps there are and how they burn, glr_lamps.c draws what each of them sees.
 layout(std140) uniform Lamps {
     vec4 lamp_state[LOOK_LAMPS];         // of every lamp of the set: its tilt east and north, height of its hook, lit
-    vec4 lamp_now[LOOK_LIGHTS];          // the few that shine here: place from the origin; w: how strong, 0: none
-    vec4 lamp_rest[LOOK_LIGHTS];         // the same without wind and flicker
-    vec4 lamp_inside[LOOK_LIGHTS_FULL];  // behind a door: the flame in the room; w: how much their shadows count
-    vec4 lamp_door[LOOK_LIGHTS_FULL];    // squares of its lattice, across and down; how near its shadows begin, 0: no door
-    vec4 lamp_across[LOOK_LIGHTS_FULL], lamp_up[LOOK_LIGHTS_FULL], lamp_ahead[LOOK_LIGHTS_FULL]; // seen from that flame
+    vec4 lamp_now[LAMPS_SHINING];          // the few that shine here: place from the origin; w: how strong, 0: none
+    vec4 lamp_rest[LAMPS_SHINING];         // the same without wind and flicker
+    vec4 lamp_inside[LAMPS_WITH_SHADOW];  // behind a door: the flame in the room; w: how much their shadows count
+    vec4 lamp_door[LAMPS_WITH_SHADOW];    // squares of its lattice, across and down; how near its shadows begin, 0: no door
+    vec4 lamp_across[LAMPS_WITH_SHADOW], lamp_up[LAMPS_WITH_SHADOW], lamp_ahead[LAMPS_WITH_SHADOW]; // seen from that flame
     ivec4 lamp_count;                    // so many places of lamp_now are in use, some of them empty
 };
 uniform sampler2DArrayShadow uLampDepth; // six ways round for each of the first lamps
@@ -29,8 +29,10 @@ vec3 swung(vec3 pos, uint lamp) {
 }
 // how bright the paper of that lamp is, 0.05 .. 1; 0: of no lamp
 float paper_lit(uint lamp) { return mix(0.05, 1.0, shade_rgb.w * (lamp == 0u ? 1.0 : lamp_state[lamp - 1u].w)); }
+float lamps_left() { return paper_lit(0u); }
 // paper with no light behind it: by night no more than a pale thing in the dark
-vec3 paper_dark(vec3 stage) { return paper_by_day(stage) * mix(1.0, 0.16, shade_rgb.w); }
+float no_light_behind() { return mix(1.0, 0.16, shade_rgb.w); }
+vec3 paper_dark(vec3 stage) { return paper_by_day(stage) * no_light_behind(); }
 
 // a way from a lamp as one of the six faces round it sees it: aside, up, ahead
 vec3 on_face(vec3 way, int face) {
@@ -101,7 +103,7 @@ vec3 lamp_light_on(vec3 pos, vec3 normal, float wrap) {
         float far2 = dot(way, way);
         if (lamp_now[i].w <= 0.0 || far2 > LAMP_REACH_M * LAMP_REACH_M) continue;
         float facing = max(mix(dot(normal, way) / sqrt(far2 + 1e-4), 1.0, wrap), 0.0), light = lamp_falls(far2) * facing;
-        if (i < LOOK_LIGHTS_FULL) {
+        if (i < LAMPS_WITH_SHADOW) {
             if (lamp_door[i].z > 0.0) {
                 vec3 in_ = lamp_inside[i].xyz - pos;
                 float deep2 = dot(in_, in_), faces = max(mix(dot(normal, in_) / sqrt(deep2), 1.0, wrap), 0.0);

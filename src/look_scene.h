@@ -13,6 +13,7 @@
 #include "look_tricks.h"
 #include "mat4.h"
 #include "orbit.h"
+#include "rain.h"
 #include "rgbf.h"
 #include "solid_mesh.h"
 #include "wind.h"
@@ -28,10 +29,10 @@ typedef struct {
     Rgbf horizon, zenith; /* colours of the air */
     Rgbf glow;            /* and of a low sun in it, round where it stands */
     Vec3 to_sun;
-    float day;       /* 0 night .. 1 day: how much of the colours the eye sees */
-    float lamps;     /* 0 out .. 1 lit */
-    float shaded;    /* 0..1: how much of the direct light casts a shadow worth drawing */
-    float least;     /* 0..1: the light that ground and grass always get, for a readable night */
+    float day;    /* 0 night .. 1 day: how much of the colours the eye sees */
+    float lamps;  /* 0 out .. 1 lit */
+    float shaded; /* 0..1: how much of the direct light casts a shadow worth drawing */
+    float least;  /* 0..1: the light that ground and grass always get, for a readable night */
 } LookLight;
 LookLight look_light(const SkyLight *sky, const Eye *eye, NightMode night);
 
@@ -110,6 +111,8 @@ typedef struct LookScene {
     LookWave wave;
     Vec2 air_m;          /* how far the wind has blown, modulo 8 LOOK_SEED_BOX_M */
     float time_s;        /* of the sim, for waves and seeds */
+    const Rain *rain;    /* the sim's; its places count from the world's corner */
+    float back_s;        /* so long before the end of the step is the moment of the picture */
     uint32_t tricks_off; /* LOOK_ bits */
 } LookScene;
 

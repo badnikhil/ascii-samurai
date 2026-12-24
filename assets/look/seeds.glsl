@@ -31,7 +31,7 @@ void main() {
     bool is_straw = (more & 3u) == 0u;
     vec3 along = right.xyz, over = up.xyz;
     pos += (along * corner.x * 0.62 + over * corner.y) * size;
-    vGlyph = is_straw ? 13.0 : (more & 4u) == 0u ? 10.0 : 7.0;
+    vGlyph = is_straw ? 13.0 : 7.0; // - '
     vColour = vec4((is_straw ? vec3(0.75, 0.62, 0.25) : vec3(0.85, 0.88, 0.8)) * (direct.rgb * 0.75 + sky.rgb), show_);
     vAt = vec2(corner.x, -corner.y) * 0.5 + 0.5;
     gl_Position = to_screen * vec4(pos, 1.0);

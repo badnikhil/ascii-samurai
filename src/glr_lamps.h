@@ -8,9 +8,9 @@
 #include "glr_gl.h"
 #include "look_scene.h"
 
-typedef struct { /* triangles on the card, and where they lie from the origin */
-    GLuint vao;
-    int32_t index_count;
+typedef struct { /* triangles, on the card too, and where they lie from the origin */
+    GLuint vao, indices;
+    const SolidMesh *mesh;
     Vec3 from;
 } LampMesh;
 

@@ -2,21 +2,26 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define FACES 6
-#define LAYERS (LOOK_LIGHTS_FULL * FACES)
+#define LAYERS (LAMPS_WITH_SHADOW * FACES)
 #define BLOCK_BINDING 1
 #define HER_MIDDLE_M 0.9f
 #define HER_REACH_M 1.7f /* round her middle, with the sword held out */
-#define MOVED_M 1e-4f    /* rounding, where she walks and the origin with her; the wind moves more */
+#define HER_SHADOW_M                                                                             \
+    5.0f              /* farther from a lamp hers is too faint; she has four times the triangles \
+                       * of the house */
+#define MOVED_M 1e-4f /* rounding, where she walks and the origin with her; the wind moves more */
 #define SQRT_2 1.41421356f
+#define SWINGS_M 0.6f /* no lantern gets farther from its place in a storm */
 
 typedef struct { /* lamps.glsl: Lamps; fours only, so C lays it out as std140 does */
     Vec4 state[LOOK_LAMPS];
-    Vec4 now[LOOK_LIGHTS], rest[LOOK_LIGHTS];
-    Vec4 inside[LOOK_LIGHTS_FULL], door[LOOK_LIGHTS_FULL];
-    Vec4 across[LOOK_LIGHTS_FULL], up[LOOK_LIGHTS_FULL], ahead[LOOK_LIGHTS_FULL];
+    Vec4 now[LAMPS_SHINING], rest[LAMPS_SHINING];
+    Vec4 inside[LAMPS_WITH_SHADOW], door[LAMPS_WITH_SHADOW];
+    Vec4 across[LAMPS_WITH_SHADOW], up[LAMPS_WITH_SHADOW], ahead[LAMPS_WITH_SHADOW];
     int32_t count[4];
 } LampBlock;
 
@@ -25,19 +30,25 @@ typedef struct { /* what the pictures of one light were made of */
     void (*dressed_by)(LookSet *set);
     Vec3 at_m; /* in the world */
     bool is_drawn, has_her[FACES];
+    int32_t first[FACES + 1]; /* what of the set each face sees, in the light's own list */
 } Drawn;
 
 static struct {
-    GLuint fbo, depth, block;
+    GLuint fbo, depth, block, lists[LAMPS_WITH_SHADOW];
+    uint32_t *list; /* where one is put together: indices of triangles */
+    int32_t list_max;
     int32_t unit, texels;
-    Drawn drawn[LOOK_LIGHTS_FULL];
+    Drawn drawn[LAMPS_WITH_SHADOW];
 } L;
 
 static void draw_light(const LookScene *look, int32_t i, GLuint program, const LampMesh *set,
                        const LampMesh *her);
 static bool note_moved(Drawn *drawn, const LookScene *look, const LampLight *light);
+static void list_faces(int32_t i, const LampLight *light, const LampMesh *set);
+static Vec3 seen_on(const LampLight *light, int32_t face, Vec3 at, bool at_rest);
+static bool sees_triangle(const Vec3 seen[3], float room_m);
 static bool face_sees_her(const LampLight *light, int32_t face, Vec3 her);
-static void draw_mesh(GLuint program, const LampMesh *mesh);
+static void place_mesh(GLuint program, const LampMesh *mesh);
 static Vec4 with_w(Vec3 v, float w);
 
 bool glr_lamps_init(int32_t unit, int32_t texels) {
@@ -47,6 +58,7 @@ bool glr_lamps_init(int32_t unit, int32_t texels) {
     glGenTextures(1, &L.depth);
     glGenFramebuffers(1, &L.fbo);
     glGenBuffers(1, &L.block);
+    glGenBuffers(LAMPS_WITH_SHADOW, L.lists);
     glActiveTexture(GL_TEXTURE0 + (GLenum)unit);
     glBindTexture(GL_TEXTURE_2D_ARRAY, L.depth);
     glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_DEPTH_COMPONENT24, texels, texels, LAYERS, 0,
@@ -75,6 +87,8 @@ void glr_lamps_shutdown(void) {
     glDeleteFramebuffers(1, &L.fbo);
     glDeleteTextures(1, &L.depth);
     glDeleteBuffers(1, &L.block);
+    glDeleteBuffers(LAMPS_WITH_SHADOW, L.lists);
+    free(L.list);
     memset(&L, 0, sizeof L);
 }
 
@@ -99,17 +113,16 @@ void glr_lamps_upload(const LookScene *look) {
     const LookLamps *lamps = &look->lamps;
     LampBlock block = { 0 };
     memcpy(block.state, lamps->state, sizeof block.state);
-    for (int32_t i = 0; i < LOOK_LIGHTS; i++) {
+    for (int32_t i = 0; i < LAMPS_SHINING; i++) {
         const LampLight *light = &lamps->lights[i];
         block.now[i] = with_w(light->at, light->now);
         block.rest[i] = with_w(light->rest, light->steady);
         if (light->steady > 0) {
             block.count[0] = i + 1;
         }
-        if (i < LOOK_LIGHTS_FULL) {
+        if (i < LAMPS_WITH_SHADOW) {
             block.inside[i] = with_w(light->inside, light->shadow);
-            block.door[i] =
-                (Vec4){ light->squares.x, light->squares.y, light->door_near_m, 0 };
+            block.door[i] = (Vec4){ light->squares.x, light->squares.y, light->door_near_m, 0 };
             block.across[i] = light->to_door[0];
             block.up[i] = light->to_door[1];
             block.ahead[i] = light->to_door[2];
@@ -133,7 +146,7 @@ void glr_lamps_draw(const LookScene *look, GLuint program, const LampMesh *set,
     glViewport(0, 0, L.texels, L.texels);
     glEnable(GL_POLYGON_OFFSET_FILL);
     glPolygonOffset(1.5f, 2);
-    for (int32_t i = 0; i < LOOK_LIGHTS_FULL; i++) {
+    for (int32_t i = 0; i < LAMPS_WITH_SHADOW; i++) {
         const LampLight *light = &look->lamps.lights[i];
         if (light->lamp >= 0 && light->now > 0 && light->shadow > 0) {
             draw_light(look, i, program, set, her);
@@ -147,14 +160,16 @@ static void draw_light(const LookScene *look, int32_t i, GLuint program, const L
     const LampLight *light = &look->lamps.lights[i];
     const bool is_door = light->door_near_m > 0;
     Drawn *drawn = &L.drawn[i];
+    if (!drawn->is_drawn || drawn->lamp != light->lamp || drawn->dressed_by != look->dressed_by) {
+        list_faces(i, light, set);
+    }
     const bool is_new = note_moved(drawn, look, light);
     const Vec3 her_middle =
         vec3_add(vec3_sub(look->her, look->origin), (Vec3){ 0, 0, HER_MIDDLE_M });
     glUniform1i(glGetUniformLocation(program, "uLight"), i);
     for (int32_t face = 0; face < (is_door ? 1 : FACES); face++) {
         const Vec3 from = is_door ? light->inside : light->at;
-        const bool is_near = look->has_her && vec3_len(vec3_sub(her_middle, from)) <
-                                                  LAMP_REACH_M + HER_REACH_M;
+        const bool is_near = look->has_her && vec3_len(vec3_sub(her_middle, from)) < HER_SHADOW_M;
         const bool sees_her = is_near && (is_door || face_sees_her(light, face, her_middle));
         if (!is_new && !sees_her && !drawn->has_her[face]) {
             continue;
@@ -164,42 +179,112 @@ static void draw_light(const LookScene *look, int32_t i, GLuint program, const L
                                   i * FACES + face);
         glClear(GL_DEPTH_BUFFER_BIT);
         glUniform1i(glGetUniformLocation(program, "uFace"), is_door ? -1 : face);
-        draw_mesh(program, set);
+        place_mesh(program, set);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, L.lists[i]); /* the vertex array keeps this one */
+        glDrawElements(GL_TRIANGLES, drawn->first[face + 1] - drawn->first[face], GL_UNSIGNED_INT,
+                       (const void *)((size_t)drawn->first[face] * sizeof *L.list));
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, set->indices);
         if (sees_her) {
-            draw_mesh(program, her);
+            place_mesh(program, her);
+            glDrawElements(GL_TRIANGLES, her->mesh->index_count, GL_UNSIGNED_INT, NULL);
         }
     }
 }
 
-/* Whether the pictures are out of date; if so they are noted as drawn.
- * ponytail: a lantern that swings has all its six pictures drawn anew each time, with the whole
- * set; when sets grow past some 100 000 triangles, draw only what is within LAMP_REACH_M. */
+/* Sorts the triangles of the set by the faces that see them, once for a lamp. */
+static void list_faces(int32_t i, const LampLight *light, const LampMesh *set) {
+    const SolidMesh *mesh = set->mesh;
+    const bool is_door = light->door_near_m > 0;
+    Drawn *drawn = &L.drawn[i];
+    memset(drawn->first, 0, sizeof drawn->first);
+    if (L.list_max < mesh->index_count * FACES) {
+        uint32_t *more = realloc(L.list, (size_t)mesh->index_count * FACES * sizeof *more);
+        if (!more) {
+            return; /* it shines without shadows */
+        }
+        L.list = more;
+        L.list_max = mesh->index_count * FACES;
+    }
+    int32_t count = 0;
+    for (int32_t face = 0; face < FACES; face++) {
+        drawn->first[face] = count;
+        for (int32_t t = 0; t < mesh->index_count && (face == 0 || !is_door); t += 3) {
+            Vec3 seen[3];
+            for (int32_t c = 0; c < 3; c++) {
+                const Vec3 at = vec3_add(mesh->vertices[mesh->indices[t + c]].pos, set->from);
+                seen[c] = seen_on(light, face, at, true);
+            }
+            if (sees_triangle(seen, is_door ? 0 : SWINGS_M)) {
+                memcpy(&L.list[count], &mesh->indices[t], 3 * sizeof *L.list);
+                count += 3;
+            }
+        }
+    }
+    drawn->first[FACES] = count;
+    glBindVertexArray(0);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, L.lists[i]);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)((size_t)count * sizeof *L.list), L.list,
+                 GL_STATIC_DRAW);
+}
+
+/* aside, up, ahead: as on_face and on_door in lamps.glsl */
+static Vec3 seen_on(const LampLight *light, int32_t face, Vec3 at, bool at_rest) {
+    if (light->door_near_m > 0) {
+        const Vec4 *to = light->to_door;
+        return (Vec3){ to[0].x * at.x + to[0].y * at.y + to[0].z * at.z + to[0].w,
+                       to[1].x * at.x + to[1].y * at.y + to[1].z * at.z + to[1].w,
+                       to[2].x * at.x + to[2].y * at.y + to[2].z * at.z + to[2].w };
+    }
+    const Vec3 way = vec3_sub(at, at_rest ? light->rest : light->at);
+    const float to = face % 2 == 0 ? 1.0f : -1.0f;
+    return face < 2   ? (Vec3){ way.y, way.z, way.x * to }
+           : face < 4 ? (Vec3){ way.x, way.z, way.y * to }
+                      : (Vec3){ way.x, way.y, way.z * to };
+}
+
+/* no, if all of it lies beyond one side of the pyramid; room_m: so far the lamp may move */
+static bool sees_triangle(const Vec3 seen[3], float room_m) {
+    const float room = room_m * 2 + 0.01f;
+    int32_t beyond[6] = { 0 };
+    for (int32_t c = 0; c < 3; c++) {
+        const float wide = seen[c].z * 1.03f + room; /* a little more than LAMP_WIDER */
+        beyond[0] += seen[c].x > wide;
+        beyond[1] += -seen[c].x > wide;
+        beyond[2] += seen[c].y > wide;
+        beyond[3] += -seen[c].y > wide;
+        beyond[4] += seen[c].z < -room;
+        beyond[5] += seen[c].z > LAMP_REACH_M + room;
+    }
+    for (int32_t i = 0; i < 6; i++) {
+        if (beyond[i] == 3) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* Whether the pictures are out of date; if so they are noted as drawn. */
 static bool note_moved(Drawn *drawn, const LookScene *look, const LampLight *light) {
     const Vec3 at_m = vec3_add(light->at, look->origin);
     if (drawn->is_drawn && drawn->lamp == light->lamp && drawn->dressed_by == look->dressed_by &&
         vec3_len(vec3_sub(at_m, drawn->at_m)) < MOVED_M) {
         return false;
     }
-    *drawn = (Drawn){ .lamp = light->lamp,
-                      .dressed_by = look->dressed_by,
-                      .at_m = at_m,
-                      .is_drawn = true };
+    drawn->lamp = light->lamp;
+    drawn->dressed_by = look->dressed_by;
+    drawn->at_m = at_m;
+    drawn->is_drawn = true;
     return true;
 }
 
-/* as on_face in lamps.glsl: a quarter of the way round, seen as a pyramid */
+/* a quarter of the way round, seen as a pyramid */
 static bool face_sees_her(const LampLight *light, int32_t face, Vec3 her) {
-    const Vec3 way = vec3_sub(her, light->at);
-    const float to = face % 2 == 0 ? 1.0f : -1.0f;
-    const Vec3 seen = face < 2   ? (Vec3){ way.y, way.z, way.x * to }
-                      : face < 4 ? (Vec3){ way.x, way.z, way.y * to }
-                                 : (Vec3){ way.x, way.y, way.z * to };
+    const Vec3 seen = seen_on(light, face, her, false);
     const float room = seen.z + HER_REACH_M * SQRT_2;
     return seen.z > -HER_REACH_M && fabsf(seen.x) < room && fabsf(seen.y) < room;
 }
 
-static void draw_mesh(GLuint program, const LampMesh *mesh) {
+static void place_mesh(GLuint program, const LampMesh *mesh) {
     glUniform3f(glGetUniformLocation(program, "uFrom"), mesh->from.x, mesh->from.y, mesh->from.z);
     glBindVertexArray(mesh->vao);
-    glDrawElements(GL_TRIANGLES, mesh->index_count, GL_UNSIGNED_INT, NULL);
 }

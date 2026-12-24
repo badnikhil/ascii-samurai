@@ -1,4 +1,5 @@
-/* Lanterns and lit doors: when they burn, how they flicker and swing, and which light the picture. */
+/* Lanterns and lit doors: when they burn, how they flicker and swing, and which light the picture.
+ */
 #include "check.h"
 
 #include <math.h>
@@ -76,7 +77,8 @@ TEST(houses_light_up_one_after_the_other_as_the_sun_sinks) {
     CHECK(steps >= 6);
 }
 
-/* LIGHT-03 asks for a mean of 1 within 1 % over a minute; a stroboscope changes by half in a frame */
+/* LIGHT-03 asks for a mean of 1 within 1 % over a minute; a stroboscope changes by half in a frame
+ */
 TEST(flame_flickers_softly_about_its_mean) {
     for (uint32_t seed = 1; seed <= 5; seed++) {
         const int32_t frames = 600 * FRAMES_PER_S;
@@ -105,7 +107,8 @@ TEST_F(Yard, lantern_hangs_straight_in_a_calm_and_leans_with_the_wind) {
     wind_set_mean(&fixture->wind, (Vec2){ 0, 0 });
     look_lamps_collect(&fixture->lamps, &fixture->set, &fixture->moment);
     CHECK_NEAR(vec2_len((Vec2){ fixture->lamps.state[0].x, fixture->lamps.state[0].y }), 0, 0.02f);
-    /* pure drag against weight, on average: 0.5 rho CdA v^2 / W, v by the log law at 2 m */
+    /* drag against weight, 0.5 rho CdA v^2 / W: the log law makes 3.9 m/s of it at 2 m, so 0.31,
+     * and 0.28 where the lean levels off; gusts add a little */
     wind_set_mean(&fixture->wind, (Vec2){ 6, 0 });
     float east = 0, north = 0, most = 0;
     for (int32_t i = 0; i < 40 * FRAMES_PER_S; i++) {
@@ -118,7 +121,7 @@ TEST_F(Yard, lantern_hangs_straight_in_a_calm_and_leans_with_the_wind) {
         most = fmaxf(most, fabsf(tilt.x));
     }
     const LampLight *light = light_of(fixture, 0);
-    CHECK(east > 0.03f && east < 0.30f);
+    CHECK_NEAR(east, 0.30f, 0.08f);
     CHECK(fabsf(north) < 0.5f * east);
     CHECK(most < 0.9f);
     /* its light goes with it */
@@ -134,8 +137,8 @@ TEST_F(Yard, sixteen_nearest_lamps_shine_and_the_first_eight_throw_shadows) {
     for (int32_t i = 0; i < 40; i++) {
         const float x = fixture->set.lamps[i].x;
         const LampLight *light = light_of(fixture, i);
-        CHECK((light != NULL) == (x < LOOK_LIGHTS));
-        CHECK((light && light->shadow > 0) == (x < LOOK_LIGHTS_FULL));
+        CHECK((light != NULL) == (x < LAMPS_SHINING));
+        CHECK((light && light->shadow > 0) == (x < LAMPS_WITH_SHADOW));
     }
     const LampLight *nearest = light_of(fixture, 0);
     REQUIRE(nearest);
@@ -150,7 +153,7 @@ TEST_F(Yard, nothing_jumps_when_she_walks_past_a_row_of_lamps) {
     float shadow[40] = { 0 }, light_now[40] = { 0 };
     for (int32_t step = 0; step < 700; step++) {
         fixture->moment.her.x = 5 + 0.04f * (float)step;
-        LampLight before[LOOK_LIGHTS];
+        LampLight before[LAMPS_SHINING];
         memcpy(before, fixture->lamps.lights, sizeof before);
         look_lamps_collect(&fixture->lamps, &fixture->set, &fixture->moment);
         for (int32_t i = 0; i < 40; i++) {
@@ -163,8 +166,8 @@ TEST_F(Yard, nothing_jumps_when_she_walks_past_a_row_of_lamps) {
             shadow[i] = s;
             light_now[i] = n;
         }
-        for (int32_t i = 0; step > 0 && i < LOOK_LIGHTS_FULL; i++) { /* it keeps its place */
-            for (int32_t j = 0; j < LOOK_LIGHTS_FULL; j++) {
+        for (int32_t i = 0; step > 0 && i < LAMPS_WITH_SHADOW; i++) { /* it keeps its place */
+            for (int32_t j = 0; j < LAMPS_WITH_SHADOW; j++) {
                 CHECK(before[i].lamp < 0 || before[i].lamp != fixture->lamps.lights[j].lamp ||
                       i == j);
             }
@@ -175,9 +178,7 @@ TEST_F(Yard, nothing_jumps_when_she_walks_past_a_row_of_lamps) {
 /* paper 1.4 m wide and 1.9 m high that looks south, and a flame behind it */
 TEST_F(Yard, flame_behind_a_door_shines_through_the_paper_and_nowhere_else) {
     add_lamp(fixture, 2, -0.7f);
-    const LampDoor door = {
-        { 1.3f, 0, 2.4f }, { 2.7f, 0, 2.4f }, { 1.3f, 0, 0.5f }, { 4, 5 }
-    };
+    const LampDoor door = { { 1.3f, 0, 2.4f }, { 2.7f, 0, 2.4f }, { 1.3f, 0, 0.5f }, { 4, 5 } };
     look_lamps_behind(&fixture->set, &door);
     look_lamps_collect(&fixture->lamps, &fixture->set, &fixture->moment);
     const LampLight *light = light_of(fixture, 0);
@@ -191,7 +192,8 @@ TEST_F(Yard, flame_behind_a_door_shines_through_the_paper_and_nowhere_else) {
     CHECK_NEAR(low.x / low.z, -1, 1e-4f);
     CHECK_NEAR(low.y / low.z, -1, 1e-4f);
     /* on the way on from the flame through that corner it stays the corner */
-    const Vec3 way = vec3_sub(vec3_add(at, door.left_low), vec3_add(light->inside, fixture->moment.origin));
+    const Vec3 way =
+        vec3_sub(vec3_add(at, door.left_low), vec3_add(light->inside, fixture->moment.origin));
     const Vec3 beyond = from_door(
         light, vec3_add(vec3_add(light->inside, fixture->moment.origin), vec3_scale(way, 2.5f)));
     CHECK_NEAR(beyond.x / beyond.z, -1, 1e-3f);
@@ -254,7 +256,7 @@ static float lit_at(double hour, float sun_z, int32_t house) {
 }
 
 static const LampLight *light_of(const Yard *yard, int32_t lamp) {
-    for (int32_t i = 0; i < LOOK_LIGHTS; i++) {
+    for (int32_t i = 0; i < LAMPS_SHINING; i++) {
         if (yard->lamps.lights[i].lamp == lamp) {
             return &yard->lamps.lights[i];
         }

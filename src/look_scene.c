@@ -39,6 +39,7 @@ typedef struct { /* the sides of the picture, to ask what is in it */
 } Sight;
 
 static void collect_her(LookScene *look, const LookFrom *from);
+static float step_up_at(const LookSet *set, Vec3 at);
 static void collect_set(LookScene *look, const LookFrom *from);
 static void collect_lamps(LookScene *look, const Sim *sim);
 static void collect_things(LookScene *look, const LookFrom *from);
@@ -102,14 +103,16 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->sphere_count = 0;
     mesh_clear(&look->hero);
     mesh_clear(&look->things);
-    collect_her(look, from);
     collect_set(look, from);
+    collect_her(look, from);
     collect_lamps(look, sim);
     collect_things(look, from);
     collect_stones(look, from);
     collect_grass(&look->grass, &sim->grass, from->alpha);
     collect_tiles(look);
     collect_wind(look, &sim->wind);
+    look->rain = &sim->rain;
+    look->back_s = (1 - from->alpha) * SIM_DT_S;
     look->air_m = air_at(&sim->wind, (1 - from->alpha) * SIM_DT_S);
 }
 
@@ -121,14 +124,38 @@ static void collect_her(LookScene *look, const LookFrom *from) {
         return;
     }
     look->her = entity_at(&sim->world.ents[sim->hero_entity], from->alpha);
-    const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword };
-    hero_mesh_add(&look->hero, &her, look->origin, from->alpha);
-    const BodyPose pose = body_pose_at(&sim->gait.body, from->alpha);
+    HeroGait gait = sim->gait; /* for the picture alone her feet stand on the stones, not in them */
+    /* in the air, or on something solid, she is up already */
+    const float rise_m = look->her.z - terrain_height(&sim->terrain, look->her.x, look->her.y);
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
-        add_sphere(look, pose.joint[joint_of(JOINT_ANKLE, (Side)side)], 0.09f);
+        const float was_m = step_up_at(&look->set, gait.body.prev[JOINT_ANKLE + side]);
+        const float up_m = step_up_at(&look->set, gait.body.joint[JOINT_ANKLE + side]);
+        for (int32_t joint = JOINT_ANKLE; joint <= JOINT_TOE; joint += SIDE_COUNT) {
+            gait.body.prev[joint + side].z += fmaxf(was_m - rise_m, 0);
+            gait.body.joint[joint + side].z += fmaxf(up_m - rise_m, 0);
+        }
+    }
+    const HeroFigure her = { &gait, &sim->outfit, &sim->sword };
+    hero_mesh_add(&look->hero, &her, look->origin, from->alpha);
+    const BodyPose pose = body_pose_at(&gait.body, from->alpha);
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
+        add_sphere(look, pose.joint[joint_of(JOINT_ANKLE, (Side)side)], 0.13f);
         add_sphere(look, pose.joint[joint_of(JOINT_KNEE, (Side)side)], 0.16f);
     }
     add_sphere(look, pose.joint[JOINT_PELVIS], 0.24f);
+}
+
+/* how high the flat stones lift what stands there; a foot comes up while it swings over the rim */
+static float step_up_at(const LookSet *set, Vec3 at) {
+    float up_m = 0;
+    for (int32_t i = 0; i < set->step_count; i++) {
+        const LookStep *step = &set->steps[i];
+        const Vec2 off = { (at.x - set->at.x - step->at.x) / step->half_m.x,
+                           (at.y - set->at.y - step->at.y) / step->half_m.y };
+        const float on = clampf((1.25f - vec2_len(off)) / 0.25f, 0, 1);
+        up_m = fmaxf(up_m, step->up_m * on * on * (3 - 2 * on));
+    }
+    return up_m;
 }
 
 static void collect_set(LookScene *look, const LookFrom *from) {
@@ -139,6 +166,7 @@ static void collect_set(LookScene *look, const LookFrom *from) {
     mesh_clear(&set->mesh);
     set->lamp_count = 0;
     memset(set->lamp, 0, sizeof set->lamp);
+    set->step_count = 0;
     set->pond = (Vec4){ 0, 0, 0, 0 };
     look->dressed_by = from->dress;
     if (from->dress) {
@@ -321,8 +349,11 @@ static void collect_map(LookGrass *out, const Grass *grass) {
 }
 
 static LookTuft tuft_at(const LookGrass *look, const Grass *grass, int32_t cell) {
-    return (LookTuft){ grass->cover[cell], grass->length_cm[cell], grass->lying_way[cell],
-                       look->lying_share[grass->lying[cell]] };
+    const uint8_t lying = look->lying_share[grass->lying[cell]];
+    /* where nothing lies the way is 0: low_grass in common.glsl takes it there for the share cut
+     * off */
+    return (LookTuft){ grass->cover[cell], grass->length_cm[cell],
+                       lying ? grass->lying_way[cell] : 0, lying };
 }
 
 /* PERF: the squares round the camera out to GRASS_REACH_M, 3 850 of them. Its right-hand axis is

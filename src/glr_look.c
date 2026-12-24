@@ -7,6 +7,7 @@
 
 #include "glr_gl.h"
 #include "glr_lamps.h"
+#include "glr_rain.h"
 #include "hero_mesh.h"
 
 #define SHADER_CHARS 40000
@@ -20,9 +21,11 @@
 #define LETTER_W 24
 #define LETTER_H 48
 #define VERTICES_PER_LETTER 6
-#define VERTICES_PER_BLADE 6
-#define BLADES_ON_A_TILE 1200.0f /* at full cover */
-#define BLADE_WIDE_M 0.0048f     /* half of one */
+#define CORNERS 4 /* of a blade; grass.glsl counts them by this too */
+#define INDICES_PER_BLADE 6
+#define BLADES_ON_A_TILE 1300.0f /* at full cover */
+#define LYING_ON_A_TILE 1.25f    /* so many times as many where they lie */
+#define BLADES_MAX 1625          /* the two multiplied; their corners fit 16 bits */
 #define ALL_BLADES_M 8.0f        /* a picture higher than this has fewer and broader ones */
 #define SEEDS 420
 #define RING_SQUARES 64 /* as in land.glsl */
@@ -36,7 +39,7 @@
 #define SHARED_NUMBERS                                                                             \
     SHARED(LOOK_SPHERES) SHARED(LOOK_GUST_BINS) SHARED(LOOK_LAMPS) SHARED(LOOK_FRONT_M)            \
     SHARED(LOOK_SEED_BOX_M) SHARED(LOOK_LEAN_MAX_RAD) SHARED(ORBIT_NEAR_M)                         \
-    SHARED(LOOK_LIGHTS) SHARED(LOOK_LIGHTS_FULL) SHARED(LAMP_REACH_M)                              \
+    SHARED(LAMPS_SHINING) SHARED(LAMPS_WITH_SHADOW) SHARED(LAMP_REACH_M)                           \
     SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(MASK_SEAM_UP_M) SHARED(MASK_SEAM_RISE)
 /* clang-format on */
 
@@ -54,13 +57,13 @@ enum {
     UNIT_CELLS,
     UNIT_HER_LIGHT,
     UNIT_HER_FORM,
+    UNIT_TOPS,
     UNIT_COUNT,
     UNIT_LAMPS = UNIT_COUNT /* glr_lamps.c has it */
 };
 static const char *const SAMPLERS[UNIT_COUNT] = {
-    "uGlyphs",     "uHeight",    "uTuftMap", "uTuftNear", "uLean",  "uWind",
-    "uShadowNear", "uShadowFar", "uPicture", "uGlow",     "uCells",
-    "uHerLight",   "uHerForm",
+    "uGlyphs",    "uHeight",  "uTuftMap", "uTuftNear", "uLean",     "uWind",    "uShadowNear",
+    "uShadowFar", "uPicture", "uGlow",    "uCells",    "uHerLight", "uHerForm", "uTops",
 };
 
 typedef enum {
@@ -70,24 +73,27 @@ typedef enum {
     PROGRAM_THINGS,
     PROGRAM_LAND,
     PROGRAM_SEA,
+    PROGRAM_POND,
     PROGRAM_GRASS,
     PROGRAM_SEEDS,
+    PROGRAM_RAIN,
     PROGRAM_GLOW,
     PROGRAM_DEVELOP,
     PROGRAM_OVERLAY,
     PROGRAM_LAMP_SHADOW,
     PROGRAM_COUNT
 } ProgramId;
-static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh", "her_under", "her",    "things",
-                                                     "land", "sea",       "grass",  "seeds",
-                                                     "glow", "develop",   "overlay", "lamp_shadow" };
+static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",    "her_under",  "her",  "things",
+                                                     "land",    "sea",        "pond", "grass",
+                                                     "seeds",   "rain",       "glow", "develop",
+                                                     "overlay", "lamp_shadow" };
 
 typedef struct {
-    int32_t samples;    /* per pixel */
-    float blades, wide; /* how many of the blades of grass, and how much wider these are */
+    int32_t samples;      /* per pixel */
+    float blades, bigger; /* how many of the blades of grass, and how much larger their letters */
     int32_t lamp_texels, lamp_taps; /* of the shadows of a lamp */
 } LookWork;
-static const LookWork FULL = { 4, 1, 1, 512, 4 }, LIGHT = { 2, 0.36f, 1.45f, 256, 1 };
+static const LookWork FULL = { 4, 1, 1, 512, 4 }, LIGHT = { 2, 0.25f, 1.50f, 256, 1 };
 
 typedef enum { PASS_PICTURE, PASS_SHADOW_NEAR, PASS_SHADOW_FAR, PASS_OUTLINE } LookPass;
 
@@ -116,7 +122,7 @@ static struct {
     GLuint texture[UNIT_COUNT];
     GLuint shadow_fbo[2], samples_fbo, samples_colour, samples_depth, picture_fbo, glow_fbo;
     GLuint her_fbo, her_depth;
-    GLuint frame_buffer, empty_vao, grass_vao, tiles;
+    GLuint frame_buffer, empty_vao, grass_vao, tiles, corners;
     MeshBuffers hero, things, set;
     void (*set_from)(LookSet *set); /* whose set the card has */
     const float *height_from;       /* the terrain that uHeight holds */
@@ -133,6 +139,7 @@ static void textures_init(void);
 static bool targets_init(void);
 static bool fbo_is_whole(const char *name);
 static void buffers_init(void);
+static void corners_init(void);
 static void mesh_buffers_init(MeshBuffers *buffers);
 static void flat_texture(int32_t unit, GLint filter);
 static void upload(const LookScene *look, const GlrLayer *text);
@@ -173,7 +180,8 @@ bool glr_look_init(const GlrLookConfig *config) {
     textures_init();
     buffers_init();
     if (!glyphs_init() || !targets_init() ||
-        !glr_lamps_init(FIRST_UNIT + UNIT_LAMPS, L.work->lamp_texels) || !programs_init() || !glr_gl_ok("the 3D picture")) {
+        !glr_lamps_init(FIRST_UNIT + UNIT_LAMPS, L.work->lamp_texels) || !programs_init() ||
+        !glr_gl_ok("the 3D picture")) {
         glr_look_shutdown();
         return false;
     }
@@ -215,12 +223,13 @@ void glr_look_shutdown(void) {
     const GLuint buffers[] = { L.frame_buffer,   L.tiles,          L.hero.vertices,
                                L.hero.indices,   L.hero.letters,   L.things.vertices,
                                L.things.indices, L.things.letters, L.set.vertices,
-                               L.set.indices,    L.set.letters };
+                               L.set.indices,    L.set.letters,    L.corners };
     glDeleteBuffers(sizeof buffers / sizeof buffers[0], buffers);
     const GLuint vaos[] = { L.empty_vao,       L.grass_vao,       L.hero.mesh_vao,
                             L.hero.letter_vao, L.things.mesh_vao, L.things.letter_vao,
                             L.set.mesh_vao,    L.set.letter_vao };
     glDeleteVertexArrays(sizeof vaos / sizeof vaos[0], vaos);
+    glr_rain_shutdown();
     free(L.hero.sent);
     free(L.things.sent);
     free(L.set.sent);
@@ -343,6 +352,7 @@ static void textures_init(void) {
     flat_texture(UNIT_WIND, GL_LINEAR);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RG32F, WIND_NODES, WIND_NODES, 0, GL_RG, GL_FLOAT, NULL);
     flat_texture(UNIT_CELLS, GL_NEAREST);
+    flat_texture(UNIT_TOPS, GL_NEAREST);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, L.text_cols, L.text_rows, 0, GL_RGBA, GL_UNSIGNED_BYTE,
                  NULL);
     for (int32_t i = 0; i < 2; i++) {
@@ -451,10 +461,24 @@ static void buffers_init(void) {
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(LookTile), NULL);
     glEnableVertexAttribArray(0);
     glVertexAttribDivisor(0, 1);
+    corners_init();
     mesh_buffers_init(&L.hero);
     mesh_buffers_init(&L.things);
     mesh_buffers_init(&L.set);
+    glr_rain_init();
     glBindVertexArray(L.empty_vao);
+}
+
+/* The two triangles of a blade share two corners: so each of the four is worked out once. */
+static void corners_init(void) {
+    static const uint16_t ORDER[INDICES_PER_BLADE] = { 0, 1, 2, 0, 2, 3 };
+    static uint16_t corners[BLADES_MAX * INDICES_PER_BLADE];
+    for (int32_t i = 0; i < BLADES_MAX * INDICES_PER_BLADE; i++) {
+        corners[i] = (uint16_t)(i / INDICES_PER_BLADE * CORNERS + ORDER[i % INDICES_PER_BLADE]);
+    }
+    glGenBuffers(1, &L.corners);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, L.corners);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof corners, corners, GL_STATIC_DRAW);
 }
 
 static void mesh_buffers_init(MeshBuffers *buffers) {
@@ -557,11 +581,10 @@ static void upload_block(const LookScene *look) {
                   look->wind_mean_mps.y },
         .screen = { (float)L.width, (float)L.height, (float)L.height / (2 * ORBIT_HALF_VIEW),
                     look->time_s },
-        .counts = { look->sphere_count, (int32_t)look->tricks_off, 0,
-                    look->dressed_by != NULL },
+        .counts = { look->sphere_count, (int32_t)look->tricks_off, 0, look->dressed_by != NULL },
         .lit = vec4_of_light(light->lit, light->day),
         .shade = vec4_of_light(light->shade, light->lamps),
-        .air = { look->air_m.x, look->air_m.y, 0, 0 },
+        .air = { look->air_m.x, look->air_m.y, L.work == &LIGHT, 0 },
     };
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
     add_wind(&block, look);
@@ -670,9 +693,9 @@ static void draw_shadows(const LookScene *look) {
 }
 
 static void draw_lamp_shadows(const LookScene *look) {
-    const LampMesh set = { L.set.mesh_vao, look->set.mesh.index_count,
+    const LampMesh set = { L.set.mesh_vao, L.set.indices, &look->set.mesh,
                            vec3_sub(look->set.at, look->origin) };
-    const LampMesh her = { L.hero.mesh_vao, look->hero.index_count, { 0, 0, 0 } };
+    const LampMesh her = { L.hero.mesh_vao, L.hero.indices, &look->hero, { 0, 0, 0 } };
     glr_lamps_draw(look, L.program[PROGRAM_LAMP_SHADOW], &set, &her);
 }
 
@@ -698,6 +721,9 @@ static void draw_picture(const LookScene *look) {
     }
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     if (look->set.pond.z > 0) { /* seen through the hole that the pond is in the land */
+        glBindVertexArray(L.empty_vao);
+        use(PROGRAM_POND, PASS_PICTURE);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
         set_mirror(true);
         draw_bodies(look, PASS_PICTURE);
         glEnable(GL_BLEND);
@@ -708,7 +734,9 @@ static void draw_picture(const LookScene *look) {
     glEnable(GL_BLEND);
     glDepthMask(GL_FALSE);
     draw_all_letters(look);
-    if (!is_off(look, LOOK_SEEDS)) {
+    glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_TOPS);
+    glr_rain_draw(L.program[PROGRAM_RAIN], look);
+    if (!is_off(look, LOOK_SEEDS) && look->rain->rate_mm_h <= 0) { /* wet ones do not fly */
         glBindVertexArray(L.empty_vao);
         use(PROGRAM_SEEDS, PASS_PICTURE);
         glDrawArrays(GL_TRIANGLES, 0, SEEDS * VERTICES_PER_LETTER);
@@ -799,9 +827,12 @@ static void draw_grass(const LookScene *look) {
     const int32_t blades = (int32_t)(BLADES_ON_A_TILE * share * L.work->blades);
     use(PROGRAM_GRASS, PASS_PICTURE);
     glBindVertexArray(L.grass_vao);
-    glUniform1f(place_of(PROGRAM_GRASS, "uWide"), BLADE_WIDE_M * L.work->wide / share);
+    glUniform1f(place_of(PROGRAM_GRASS, "uBigger"), L.work->bigger / sqrtf(share));
     glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
-    glDrawArraysInstanced(GL_TRIANGLES, 0, blades * VERTICES_PER_BLADE, look->tile_count);
+    glUniform1i(place_of(PROGRAM_GRASS, "uUpright"), blades);
+    const int32_t all = (int32_t)(LYING_ON_A_TILE * (float)blades);
+    glDrawElementsInstanced(GL_TRIANGLES, all * INDICES_PER_BLADE, GL_UNSIGNED_SHORT, NULL,
+                            look->tile_count);
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
 }
 

@@ -3,6 +3,8 @@
 uniform vec4 uRing; // the middle from the origin; the size of a square; 1: with a hole
 uniform int uPass;
 out vec3 vPos;
+out vec4 vGround; // the parts of Slow
+out vec3 vSlow;
 const int N = 64;
 void main() {
     int quad = gl_VertexID / 6, corner = gl_VertexID % 6;
@@ -17,16 +19,24 @@ void main() {
     } else if (at.y == 0 || at.y == N) {
         if (at.x % 2 == 1) z = 0.5 * (height_at(xy - vec2(uRing.z, 0)) + height_at(xy + vec2(uRing.z, 0)));
     }
-    // The finer ring inside may lie one square off the middle: this one goes on under its edge.
+    // The finer ring inside may lie one square off the middle: this one goes on under its edge. It dips only
+    // where it is covered: a dip that shows lies in its own shadow when the sun is low.
     ivec2 off = abs(at - N / 2);
-    if (uRing.w > 0.0 && max(off.x, off.y) < N / 4) z -= 0.4 * uRing.z;
+    if (uRing.w > 0.0 && max(off.x, off.y) < N / 4 - 1) z -= 0.4 * uRing.z;
     vPos = vec3(xy, z);
+    vGround = vec4(0.0); vSlow = vec3(0.0);
+    if (uPass == 0 && counts.w == 0) {
+        Slow slow = slow_of(xy);
+        vGround = slow.ground; vSlow = vec3(slow.crest, slow.clumps, slow.drift);
+    }
     gl_Position = (uPass == 0 ? to_screen : to_shadow[uPass - 1]) * vec4(vPos, 1.0);
     bool hole = uRing.w > 0.0 && all(greaterThanEqual(from, ivec2(2 - N / 4))) && all(lessThan(from, ivec2(N / 4 - 2)));
     if (hole) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }
 #else
 in vec3 vPos;
+in vec4 vGround;
+in vec3 vSlow;
 uniform int uPass;
 out vec4 outColour;
 
@@ -52,8 +62,23 @@ const float ROW_M = 0.104, COL_M = 0.054; // of the letters, as the eye sees the
 const float PAVING_BY_DAY = 0.62; // how bright its marks are by day: a floor, and she stands on it
 const vec3 BLACK = vec3(0.0009, 0.0010, 0.0018);
 
+// The wild ground: a dark soil without cells, green under grass, and on it signs so close that no void is left.
+vec3 meadow_ground() {
+    ivec2 size = textureSize(uTuftMap, 0); // between its cells the map is made smooth here, or one sees them
+    vec2 cells = (vPos.xy - map.xy) / map.zw * vec2(size) - 0.5, on = smoothstep(0.0, 1.0, fract(cells));
+    vec4 grows; // at the four cells round this place
+    for (int i = 0; i < 4; i++) grows[i] = smoothstep(0.02, 0.30, texelFetch(uTuftMap, clamp(ivec2(floor(cells)) + ivec2(i & 1, i >> 1), ivec2(0), size - 1), 0).r);
+    float grown = mix(mix(grows.x, grows.y, on.x), mix(grows.z, grows.w, on.x), on.y), grassy;
+    vec3 normal = normal_at(vPos.xy, 0.7), light = stage_of(vPos, normal);
+    vec3 earth = ground_albedo(vPos.xy, vPos.z, normal, vec2(0.0), grassy);
+    vec3 soil = mix(vec3(0.0080, 0.0078, 0.0058), vec3(0.0045, 0.0115, 0.0050) * mix(0.6, 1.3, vGround.w), grown);
+    soil *= on_grass(light, 0.35) * mix(1.0, 0.6, grown) + 0.16;
+    vec4 low = low_grass(vPos, Slow(vGround, vSlow.x, vSlow.y, vSlow.z), light, mix(earth, vec3(luminance(earth)), 0.45) * 0.8);
+    return BLACK + mix(soil, low.rgb, low.a);
+}
 void main() {
     if (uPass != 0) { outColour = vec4(1.0); return; }
+    if (counts.w == 0 && pond_at(vPos.xy) >= 1.0) { outColour = vec4(meadow_ground(), 1.0); return; }
     // The rows run across the picture and lie on the land: the camera never turns, so they stand still
     // under her feet and are upright letters all the same.
     vec2 across = right.xy, ahead = normalize(fwd.xy);
@@ -70,32 +95,43 @@ void main() {
     vec3 earth = ground_albedo(centre, pos.z, normal, (vec2(unit(seed), unit(hash_u(seed))) - 0.5) * 0.4, grassy);
     // muted: a lavender grey with a breath of the earth's own colour
     vec3 colour = mix(vec3(0.40, 0.38, 0.52), earth / max(luminance(earth), 0.02) * 0.30, 0.22);
-    float open, under = mix(0.25, 1.0, stand_shade(centre, 0.0));
-    vec3 unlit = stage_unlit(pos, normal, open);
-    float lit = luminance(unlit * under + lamp_light_still(pos, normal) * mix(0.35, 1.0, open)); // chooses the sign
+    float open_;
+    vec3 stage = stage_unlit(pos, normal, open_) * mix(0.25, 1.0, stand_shade(centre, 0.0));
+    float lit = luminance(stage + lamp_light_still(pos, normal)); // chooses the sign
     vec2 patch_at = centre + origin.xy;
     float patch_ = 0.5 + 0.25 * sin(patch_at.x * 1.9 + 1.7 * sin(patch_at.y * 0.9)) + 0.25 * sin(patch_at.y * 2.3 + 1.3 * sin(patch_at.x * 1.1));
     float level = clamp(lit * (0.62 + 0.45 * patch_) + 0.30 * (unit(seed) - 0.5), 0.0, 0.999);
-    const int MARKS[10] = int[](94, 27, 29, 94, 11, 29, 28, 30, 11, 29); // ~ ; = ~ + = < > + =
-    float glyph = float(MARKS[int(level * 10.0)]); // every cell has its letter; the light dims it
-    bool is_wild = counts.w == 0; // calm and dark, a dot here and there
-    if (is_wild) glyph = unit(hash_u(seed ^ 3u)) > 0.10 ? 0.0 : (seed & 3u) == 0u ? 7.0 : 14.0; // ' .
+    // calm and dark, a dot here and there
+    float glyph = unit(hash_u(seed ^ 3u)) > 0.10 ? 0.0 : (seed & 3u) == 0u ? 7.0 : 14.0; // ' .
     vec2 in_letter = vec2(at.x, (1.0 - at.y - 0.14) / 0.72); // black between the rows
     float ink = ink_at(glyph, clamp(in_letter, 0.0, 1.0)) * step(abs(in_letter.y - 0.5), 0.5);
     ink *= 1.0 - step(0.35, grassy); // the grass stands on black
     float shore = pond_at(vPos.xy);
-    if (shore < 1.0) { // only the marks on the water are land; between them one looks through
-        float row = floor(grid.y * 1.0), drift = grid.x * 0.8 + 0.35 * sin(screen.w * 0.6 + row);
-        uint mark = hash_at(ivec2(floor(drift), row), 9u);
-        float wet = ink_at(94.0, clamp(vec2(fract(drift), in_letter.y), 0.0, 1.0)) * step(abs(in_letter.y - 0.5), 0.5);
-        bool is_edge = shore > 0.955;
-        if (wet < 0.5 || unit(mark) > (is_edge ? 0.75 : 0.055)) discard;
-        vec3 lamps = lamp_light(pos, normal);
-        outColour = vec4(vec3(0.10, 0.17, 0.30) * (is_edge ? 0.9 : 0.6) + lamps * 0.25 + lamp_gleam(pos, normalize(vec3(0.10 * sin(screen.w * 1.1 + row * 1.7), 0.0, 1.0)), 60.0) * 1.2, 1.0);
+    if (shore < 1.0) discard; // pond.glsl
+    if (counts.w != 0) { // trodden earth, browner and lighter than the water: crumbs, moss in drifts, fallen needles
+        uint kind_ = seed ^ 23u;
+        float moss = smoothstep(0.52, 0.80, patch_ + 0.35 * (unit(seed) - 0.5)), open = 0.0;
+        for (int i = 0; i < 4; i++) { // the map knows cells only: a frayed edge out of four looks at it
+            vec2 look = vec2(float(i & 1), float(i >> 1)) * 0.7 - 0.35 + 0.22 * sin(patch_at.yx * vec2(5.3, 4.1) + float(i));
+            open += 0.25 - 0.25 * smoothstep(0.05, 0.6, textureLod(uTuftMap, (vPos.xy + look - map.xy) / map.zw, 0.0).r);
+        }
+        float bare = step(0.5, open + 0.5 * (unit(hash_u(kind_)) - 0.5));
+        uint kind = hash_u(seed ^ 11u);
+        bool is_needle = unit(kind) < 0.10 && moss < 0.5;
+        float crumb = float(moss > 0.5 ? int[](2, 5, 7, 2)[kind >> 9 & 3u] : is_needle ? int[](15, 60, 13, 15)[kind >> 9 & 3u] : int[](14, 26, 7, 14, 12, 14, 27, 26)[kind >> 9 & 7u]); // " % ' "   / \ - /   . : ' . , . ; :
+        vec3 what = moss > 0.5 ? vec3(0.050, 0.098, 0.030) : is_needle ? vec3(0.21, 0.115, 0.045) : vec3(0.120, 0.082, 0.052);
+        float mark = ink_at(crumb, clamp(in_letter, 0.0, 1.0)) * step(abs(in_letter.y - 0.5), 0.5) * bare;
+        // the soil itself has no cells: its drifts and shadows run smoothly under the signs
+        vec2 here = vPos.xy + origin.xy;
+        float drift = 0.5 + 0.25 * sin(here.x * 1.9 + 1.7 * sin(here.y * 0.9)) + 0.25 * sin(here.y * 2.3 + 1.3 * sin(here.x * 1.1));
+        vec3 soil = mix(vec3(0.0105, 0.0070, 0.0046), vec3(0.0055, 0.0090, 0.0044), smoothstep(0.50, 0.80, drift)) * mix(0.40, 1.0, smoothstep(0.1, 0.9, open)); // under the grass it goes on, darker
+        float by_day = mix(0.55, 1.0, shade_rgb.w);
+        // the lamps shine under the stand of grass that hides sun and moon, and are asked once for soil and signs
+        vec3 lamps = lamp_light(vPos, normal) * mix(0.35, 1.0, open_);
+        vec3 fall = (stage + lamps) * by_day + 0.16, fall_here = (stage_unlit(vPos, normal, open_) * mix(0.25, 1.0, stand_shade(vPos.xy, 0.0)) + lamps) * by_day + 0.16;
+        outColour = vec4(BLACK + soil * fall_here + what * mark * (0.45 + 0.55 * unit(hash_u(kind))) * fall, 1.0);
         return;
     }
-    // PERF: nine pixels in ten are black between the signs; they need not ask every lamp
-    vec3 stage = unlit * under + (ink > 0.0 ? lamp_light(pos, normal) * mix(0.35, 1.0, open) : vec3(0.0));
     outColour = vec4(BLACK + colour * (stage * mix(0.75, 1.35, level) + 0.14) * ink * mix(PAVING_BY_DAY, 1.0, shade_rgb.w), 1.0);
 }
 #endif
