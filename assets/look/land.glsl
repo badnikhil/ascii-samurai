@@ -49,6 +49,7 @@ vec3 ground_albedo(vec2 xy, float height, vec3 normal, vec2 aside, out float gra
     return mix(colour, meadow, smoothstep(0.1, 0.6, grassy));
 }
 const float ROW_M = 0.104, COL_M = 0.054; // of the letters, as the eye sees them
+const float PAVING_BY_DAY = 0.62; // how bright its marks are by day: a floor, and she stands on it
 const vec3 BLACK = vec3(0.0009, 0.0010, 0.0018);
 
 void main() {
@@ -91,6 +92,6 @@ void main() {
         outColour = vec4(vec3(0.10, 0.17, 0.30) * (is_edge ? 0.9 : 0.6) + lamp_light(pos, normal) * 0.25, 1.0);
         return;
     }
-    outColour = vec4(BLACK + colour * (stage * mix(0.75, 1.35, level) + 0.14) * ink, 1.0);
+    outColour = vec4(BLACK + colour * (stage * mix(0.75, 1.35, level) + 0.14) * ink * mix(PAVING_BY_DAY, 1.0, shade_rgb.w), 1.0);
 }
 #endif

@@ -83,7 +83,7 @@ void main() {
         bool is_lattice = stuff == PAPER && (glyph == 92.0 || glyph == 13.0);
         seen = mix(paper_by_day(stage) * (is_lattice ? 0.15 : 0.95), seen, lamps_left());
     }
-    if (stuff == NEEDLE) seen *= min(1.0, 0.70 / max(luminance(seen), 1e-3)); // no single needle glows
+    if (stuff == NEEDLE) seen *= min(1.0, mix(0.70, 0.33, lit_rgb.w) / max(luminance(seen), 1e-3)); // no single needle glows, by day none outshines her
     if (stuff == FLAG || stuff == ROCK) seen *= mix(1.0, 0.42, lit_rgb.w); // or they outshine her
     bool is_sign = stuff == NEEDLE || stuff == BARK; // it turns to the eye, also to the one in the water
     float size = facing < 0.04 && !is_sign ? 0.0 : 1.0;
