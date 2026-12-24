@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "glr_gl.h"
+#include "glr_lamps.h"
 #include "hero_mesh.h"
 
 #define SHADER_CHARS 40000
@@ -35,6 +36,7 @@
 #define SHARED_NUMBERS                                                                             \
     SHARED(LOOK_SPHERES) SHARED(LOOK_GUST_BINS) SHARED(LOOK_LAMPS) SHARED(LOOK_FRONT_M)            \
     SHARED(LOOK_SEED_BOX_M) SHARED(LOOK_LEAN_MAX_RAD) SHARED(ORBIT_NEAR_M)                         \
+    SHARED(LOOK_LIGHTS) SHARED(LOOK_LIGHTS_FULL) SHARED(LAMP_REACH_M)                              \
     SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(MASK_SEAM_UP_M) SHARED(MASK_SEAM_RISE)
 /* clang-format on */
 
@@ -52,7 +54,8 @@ enum {
     UNIT_CELLS,
     UNIT_HER_LIGHT,
     UNIT_HER_FORM,
-    UNIT_COUNT
+    UNIT_COUNT,
+    UNIT_LAMPS = UNIT_COUNT /* glr_lamps.c has it */
 };
 static const char *const SAMPLERS[UNIT_COUNT] = {
     "uGlyphs",     "uHeight",    "uTuftMap", "uTuftNear", "uLean",  "uWind",
@@ -72,17 +75,19 @@ typedef enum {
     PROGRAM_GLOW,
     PROGRAM_DEVELOP,
     PROGRAM_OVERLAY,
+    PROGRAM_LAMP_SHADOW,
     PROGRAM_COUNT
 } ProgramId;
 static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh", "her_under", "her",    "things",
                                                      "land", "sea",       "grass",  "seeds",
-                                                     "glow", "develop",   "overlay" };
+                                                     "glow", "develop",   "overlay", "lamp_shadow" };
 
 typedef struct {
     int32_t samples;    /* per pixel */
     float blades, wide; /* how many of the blades of grass, and how much wider these are */
+    int32_t lamp_texels, lamp_taps; /* of the shadows of a lamp */
 } LookWork;
-static const LookWork FULL = { 4, 1, 1 }, LIGHT = { 2, 0.36f, 1.45f };
+static const LookWork FULL = { 4, 1, 1, 512, 4 }, LIGHT = { 2, 0.36f, 1.45f, 256, 1 };
 
 typedef enum { PASS_PICTURE, PASS_SHADOW_NEAR, PASS_SHADOW_FAR, PASS_OUTLINE } LookPass;
 
@@ -94,7 +99,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     int32_t counts[4];
     Vec4 gusts;
     float over_mean[LOOK_GUST_BINS];
-    Vec4 lamps[LOOK_LAMPS], wave, pond, lit, shade, air;
+    Vec4 wave, pond, lit, shade, air;
 } FrameBlock;
 
 typedef struct { /* a mesh on the card */
@@ -122,8 +127,7 @@ static struct {
 static bool programs_init(void);
 static bool bind_block(GLuint program);
 static bool read_shader(const char *name, char *out, size_t size);
-static GLuint program_from(const char *common, const char *ramp, const char *stuff,
-                           const char *body);
+static GLuint program_from(const char *const parts[5]);
 static bool glyphs_init(void);
 static void textures_init(void);
 static bool targets_init(void);
@@ -140,6 +144,7 @@ static void upload_land(const LookScene *look);
 static void upload_mesh(MeshBuffers *buffers, const SolidMesh *mesh);
 static bool is_sent(MeshBuffers *buffers, const SolidMesh *mesh);
 static void draw_shadows(const LookScene *look);
+static void draw_lamp_shadows(const LookScene *look);
 static void draw_picture(const LookScene *look);
 static void draw_land(const LookScene *look, LookPass pass);
 static void draw_bodies(const LookScene *look, LookPass pass);
@@ -167,7 +172,8 @@ bool glr_look_init(const GlrLookConfig *config) {
     glGenTextures(UNIT_COUNT, L.texture);
     textures_init();
     buffers_init();
-    if (!glyphs_init() || !targets_init() || !programs_init() || !glr_gl_ok("the 3D picture")) {
+    if (!glyphs_init() || !targets_init() ||
+        !glr_lamps_init(FIRST_UNIT + UNIT_LAMPS, L.work->lamp_texels) || !programs_init() || !glr_gl_ok("the 3D picture")) {
         glr_look_shutdown();
         return false;
     }
@@ -184,6 +190,7 @@ void glr_look_draw(const LookScene *look, const GlrLayer *text, GlrTarget target
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
     draw_shadows(look);
+    draw_lamp_shadows(look);
     draw_her_under(look);
     draw_picture(look);
     glDisable(GL_DEPTH_TEST);
@@ -195,6 +202,7 @@ void glr_look_shutdown(void) {
     if (!L.is_on) {
         return;
     }
+    glr_lamps_shutdown();
     for (int32_t i = 0; i < PROGRAM_COUNT; i++) {
         glDeleteProgram(L.program[i]);
     }
@@ -220,25 +228,26 @@ void glr_look_shutdown(void) {
 }
 
 static bool programs_init(void) {
-    char *text = malloc(4 * SHADER_CHARS);
+    char *text = malloc(5 * SHADER_CHARS);
     if (!text) {
         return false;
     }
     char *common = text, *ramp = text + SHADER_CHARS, *stuff = ramp + SHADER_CHARS;
-    char *body = stuff + SHADER_CHARS;
+    char *body = stuff + SHADER_CHARS, *lamps = body + SHADER_CHARS;
     bool ok = read_shader("common", common, SHADER_CHARS) &&
               read_shader("letter_ramp", ramp, SHADER_CHARS) &&
-              read_shader("stuff", stuff, SHADER_CHARS);
+              read_shader("stuff", stuff, SHADER_CHARS) &&
+              read_shader("lamps", lamps, SHADER_CHARS);
     for (int32_t i = 0; i < PROGRAM_COUNT && ok; i++) {
         ok = read_shader(PROGRAMS[i], body, SHADER_CHARS);
-        L.program[i] = ok ? program_from(common, ramp, stuff, body) : 0;
+        L.program[i] = ok ? program_from((const char *[]){ common, lamps, ramp, stuff, body }) : 0;
         if (!L.program[i]) {
             fprintf(stderr, "look: the shader %s does not work\n", PROGRAMS[i]);
             ok = false;
             break;
         }
         glUseProgram(L.program[i]);
-        ok = bind_block(L.program[i]);
+        ok = bind_block(L.program[i]) && glr_lamps_bind_block(L.program[i]);
         for (int32_t unit = 0; unit < UNIT_COUNT; unit++) {
             glUniform1i(glGetUniformLocation(L.program[i], SAMPLERS[unit]), FIRST_UNIT + unit);
         }
@@ -278,18 +287,19 @@ static bool read_shader(const char *name, char *out, size_t size) {
     return ok;
 }
 
-static GLuint program_from(const char *common, const char *ramp, const char *stuff,
-                           const char *body) {
+static GLuint program_from(const char *const parts[5]) {
     static const char *const STAGES[2] = {
         "#version 330 core\n#define VERTEX\n#define fwidth(x) 0.1\n" SHARED_NUMBERS,
         "#version 330 core\n" SHARED_NUMBERS
     };
     char *source[2];
-    const size_t size = 4 * SHADER_CHARS;
+    const size_t size = 5 * SHADER_CHARS;
     for (int32_t i = 0; i < 2; i++) {
         source[i] = malloc(size);
         if (source[i]) {
-            snprintf(source[i], size, "%s%s\n%s\n%s\n%s", STAGES[i], common, ramp, stuff, body);
+            snprintf(source[i], size, "%s#define LAMP_TAPS_PER_PIXEL %d\n%s\n%s\n%s\n%s\n%s",
+                     STAGES[i], L.work->lamp_taps, parts[0], parts[1], parts[2], parts[3],
+                     parts[4]);
         }
     }
     const GLuint program = source[0] && source[1] ? glr_program_link(source[0], source[1]) : 0;
@@ -476,8 +486,9 @@ static void mesh_buffers_init(MeshBuffers *buffers) {
     glVertexAttribPointer(4, 2, GL_FLOAT, GL_FALSE, letter, FIELD(MeshLetter, place));
     glVertexAttribIPointer(5, 1, GL_UNSIGNED_INT, letter, FIELD(MeshLetter, seed));
     glVertexAttribIPointer(6, 1, GL_UNSIGNED_BYTE, letter, FIELD(MeshLetter, stuff));
+    glVertexAttribIPointer(7, 1, GL_UNSIGNED_BYTE, letter, FIELD(MeshLetter, lamp));
 #undef FIELD
-    for (GLuint i = 0; i < 7; i++) {
+    for (GLuint i = 0; i < 8; i++) {
         glEnableVertexAttribArray(i);
         glVertexAttribDivisor(i, 1);
     }
@@ -485,6 +496,7 @@ static void mesh_buffers_init(MeshBuffers *buffers) {
 
 static void upload(const LookScene *look, const GlrLayer *text) {
     upload_block(look);
+    glr_lamps_upload(look);
     upload_land(look);
     glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_TUFT_NEAR);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, GL_RGBA,
@@ -545,7 +557,7 @@ static void upload_block(const LookScene *look) {
                   look->wind_mean_mps.y },
         .screen = { (float)L.width, (float)L.height, (float)L.height / (2 * ORBIT_HALF_VIEW),
                     look->time_s },
-        .counts = { look->sphere_count, (int32_t)look->tricks_off, look->set.lamp_count,
+        .counts = { look->sphere_count, (int32_t)look->tricks_off, 0,
                     look->dressed_by != NULL },
         .lit = vec4_of_light(light->lit, light->day),
         .shade = vec4_of_light(light->shade, light->lamps),
@@ -570,11 +582,6 @@ static void add_wind(FrameBlock *block, const LookScene *look) {
 
 static void add_set(FrameBlock *block, const LookScene *look) {
     const Vec3 at = vec3_sub(look->set.at, look->origin);
-    for (int32_t i = 0; i < look->set.lamp_count; i++) {
-        const Vec4 lamp = look->set.lamps[i];
-        block->lamps[i] =
-            (Vec4){ at.x + lamp.x, at.y + lamp.y, at.z + lamp.z, lamp.w * look->light.lamps };
-    }
     const Vec4 pond = look->set.pond;
     block->pond = (Vec4){ at.x + pond.x, at.y + pond.y, pond.z, pond.w };
 }
@@ -660,6 +667,13 @@ static void draw_shadows(const LookScene *look) {
         draw_bodies(look, pass);
     }
     glDisable(GL_POLYGON_OFFSET_FILL);
+}
+
+static void draw_lamp_shadows(const LookScene *look) {
+    const LampMesh set = { L.set.mesh_vao, look->set.mesh.index_count,
+                           vec3_sub(look->set.at, look->origin) };
+    const LampMesh her = { L.hero.mesh_vao, look->hero.index_count, { 0, 0, 0 } };
+    glr_lamps_draw(look, L.program[PROGRAM_LAMP_SHADOW], &set, &her);
 }
 
 static void draw_picture(const LookScene *look) {

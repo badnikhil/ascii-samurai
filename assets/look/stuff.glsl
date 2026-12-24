@@ -3,6 +3,8 @@ const int SKIN = 0, SHIRT = 1, SLEEVE = 2, LEGGINGS = 3, SHOE = 4, HAIR = 5, TAI
 const int SHEATH = 8, HILT = 9, COLLAR = 10, HAKAMA = 11, GUARD = 12, BLADE = 13; // 14 was her bare face
 const int WOOD = 15, STONE = 16, MASK = 28, THROAT = 29, HOOD = 30, UNDER = 31; // from 15 to 27 it is a thing
 bool is_thing(int stuff) { return stuff >= WOOD && stuff < MASK; }
+// the paper of a lantern and the flame in a stone one: they throw no shadow by lamplight
+bool lets_light_through(int stuff) { return stuff == 22 || stuff == 23; }
 const vec3 STUFF[17] = vec3[](
     vec3(240, 188, 156), vec3(222, 214, 199), vec3(222, 214, 199), vec3(32, 36, 86),
     vec3(128, 92, 72), vec3(50, 38, 50), vec3(50, 38, 50), vec3(236, 40, 44), vec3(120, 24, 34),

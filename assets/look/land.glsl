@@ -70,8 +70,9 @@ void main() {
     vec3 earth = ground_albedo(centre, pos.z, normal, (vec2(unit(seed), unit(hash_u(seed))) - 0.5) * 0.4, grassy);
     // muted: a lavender grey with a breath of the earth's own colour
     vec3 colour = mix(vec3(0.40, 0.38, 0.52), earth / max(luminance(earth), 0.02) * 0.30, 0.22);
-    vec3 stage = stage_of(pos, normal) * mix(0.25, 1.0, stand_shade(centre, 0.0));
-    float lit = luminance(stage);
+    float open, under = mix(0.25, 1.0, stand_shade(centre, 0.0));
+    vec3 unlit = stage_unlit(pos, normal, open);
+    float lit = luminance(unlit * under + lamp_light_still(pos, normal) * mix(0.35, 1.0, open)); // chooses the sign
     vec2 patch_at = centre + origin.xy;
     float patch_ = 0.5 + 0.25 * sin(patch_at.x * 1.9 + 1.7 * sin(patch_at.y * 0.9)) + 0.25 * sin(patch_at.y * 2.3 + 1.3 * sin(patch_at.x * 1.1));
     float level = clamp(lit * (0.62 + 0.45 * patch_) + 0.30 * (unit(seed) - 0.5), 0.0, 0.999);
@@ -89,9 +90,12 @@ void main() {
         float wet = ink_at(94.0, clamp(vec2(fract(drift), in_letter.y), 0.0, 1.0)) * step(abs(in_letter.y - 0.5), 0.5);
         bool is_edge = shore > 0.955;
         if (wet < 0.5 || unit(mark) > (is_edge ? 0.75 : 0.055)) discard;
-        outColour = vec4(vec3(0.10, 0.17, 0.30) * (is_edge ? 0.9 : 0.6) + lamp_light(pos, normal) * 0.25, 1.0);
+        vec3 lamps = lamp_light(pos, normal);
+        outColour = vec4(vec3(0.10, 0.17, 0.30) * (is_edge ? 0.9 : 0.6) + lamps * 0.25 + lamp_gleam(pos, normalize(vec3(0.10 * sin(screen.w * 1.1 + row * 1.7), 0.0, 1.0)), 60.0) * 1.2, 1.0);
         return;
     }
+    // PERF: nine pixels in ten are black between the signs; they need not ask every lamp
+    vec3 stage = unlit * under + (ink > 0.0 ? lamp_light(pos, normal) * mix(0.35, 1.0, open) : vec3(0.0));
     outColour = vec4(BLACK + colour * (stage * mix(0.75, 1.35, level) + 0.14) * ink * mix(PAVING_BY_DAY, 1.0, shade_rgb.w), 1.0);
 }
 #endif

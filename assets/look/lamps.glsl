@@ -1,0 +1,141 @@
+// Lanterns and lit doors: the light that falls from them and what stands in its way. look_lamps.c says
+// which lamps there are and how they burn, glr_lamps.c draws what each of them sees.
+layout(std140) uniform Lamps {
+    vec4 lamp_state[LOOK_LAMPS];         // of every lamp of the set: its tilt east and north, height of its hook, lit
+    vec4 lamp_now[LOOK_LIGHTS];          // the few that shine here: place from the origin; w: how strong, 0: none
+    vec4 lamp_rest[LOOK_LIGHTS];         // the same without wind and flicker
+    vec4 lamp_inside[LOOK_LIGHTS_FULL];  // behind a door: the flame in the room; w: how much their shadows count
+    vec4 lamp_door[LOOK_LIGHTS_FULL];    // squares of its lattice, across and down; how near its shadows begin, 0: no door
+    vec4 lamp_across[LOOK_LIGHTS_FULL], lamp_up[LOOK_LIGHTS_FULL], lamp_ahead[LOOK_LIGHTS_FULL]; // seen from that flame
+    ivec4 lamp_count;                    // so many places of lamp_now are in use, some of them empty
+};
+uniform sampler2DArrayShadow uLampDepth; // six ways round for each of the first lamps
+const vec3 WARM = vec3(1.0, 0.43, 0.115);
+// By eye, from the light that falls on a place to the light of the picture: what is little sinks into the night, so
+// that it stays dark between the lamps and a shadow is one; and there is a most that any place gets, under a lamp.
+const float LAMP_GAIN = 12.0, LAMP_LITTLE = 0.7, LAMP_MOST = 2.8;
+vec3 lamp_seen(float sum) {
+    float light = sum * LAMP_GAIN;
+    light *= light / (light + LAMP_LITTLE + 1e-6);
+    return WARM * LAMP_MOST * (1.0 - exp(-light / LAMP_MOST));
+}
+const float LAMP_NEAR_M = 0.12, LAMP_WIDER = 1.02; // a face sees a little past its edge, for the soft edge there
+
+// a thing that hangs from a lamp's hook, where the wind holds it; lamp: from 1, 0: stands still
+vec3 swung(vec3 pos, uint lamp) {
+    if (lamp == 0u) return pos;
+    vec4 state = lamp_state[lamp - 1u];
+    return pos + vec3(state.xy * (state.z - pos.z), 0.0);
+}
+// how bright the paper of that lamp is, 0.05 .. 1; 0: of no lamp
+float paper_lit(uint lamp) { return mix(0.05, 1.0, shade_rgb.w * (lamp == 0u ? 1.0 : lamp_state[lamp - 1u].w)); }
+// paper with no light behind it: by night no more than a pale thing in the dark
+vec3 paper_dark(vec3 stage) { return paper_by_day(stage) * mix(1.0, 0.16, shade_rgb.w); }
+
+// a way from a lamp as one of the six faces round it sees it: aside, up, ahead
+vec3 on_face(vec3 way, int face) {
+    float to = (face & 1) == 0 ? 1.0 : -1.0;
+    return face < 2 ? vec3(way.yz, way.x * to) : face < 4 ? vec3(way.xz, way.y * to) : vec3(way.xy, way.z * to);
+}
+int face_of(vec3 way) {
+    vec3 a = abs(way);
+    return a.x >= a.y && a.x >= a.z ? (way.x > 0.0 ? 0 : 1) : a.y >= a.z ? (way.y > 0.0 ? 2 : 3) : (way.z > 0.0 ? 4 : 5);
+}
+vec3 on_door(int i, vec3 pos) {
+    return vec3(dot(lamp_across[i], vec4(pos, 1.0)), dot(lamp_up[i], vec4(pos, 1.0)), dot(lamp_ahead[i], vec4(pos, 1.0)));
+}
+// seen: aside, up, ahead -> a place for gl_Position
+vec4 lamp_clip(vec3 seen, float near_m) {
+    float deep = LAMP_REACH_M - near_m;
+    return vec4(seen.xy, ((LAMP_REACH_M + near_m) * seen.z - 2.0 * LAMP_REACH_M * near_m) / deep, seen.z);
+}
+#ifdef VERTEX
+const int LAMP_TAPS = 1; // the letters and blades beside it make the edge soft
+#else
+const int LAMP_TAPS = LAMP_TAPS_PER_PIXEL;
+#endif
+// there is no textureLod for such a picture; this one asks for no slopes either
+float lamp_read(vec2 at, float layer, float deep) { return textureGrad(uLampDepth, vec4(at, layer, deep), vec2(0.0), vec2(0.0)); }
+float lamp_tap(vec3 seen, float near_m, float layer) {
+    vec4 clip = lamp_clip(vec3(seen.xy, seen.z - 0.02), near_m);
+    vec3 at = vec3(seen.xy / seen.z, clip.z / clip.w) * 0.5 + 0.5;
+    if (LAMP_TAPS == 1) return lamp_read(at.xy, layer, at.z);
+    // a flame is some 3 cm across: the farther a place, the smaller that looks from there
+    float sum = 0.0, wide = 1.0 / float(textureSize(uLampDepth, 0).x) + 0.010 / seen.z;
+    for (int i = 0; i < 4; i++) sum += lamp_read(at.xy + (vec2(i & 1, i >> 1) * 1.6 - 0.8 + vec2(i >> 1, -(i & 1)) * 0.5) * wide, layer, at.z);
+    return sum * 0.25;
+}
+// 1 where that lamp's light arrives. off_m: the place, moved off its own surface
+float lamp_free(int i, vec3 off_m, vec3 from) {
+    vec3 way = off_m - from;
+    int face = face_of(way);
+    vec3 seen = on_face(way, face);
+    if (seen.z < LAMP_NEAR_M) return 1.0;
+    seen.xy /= LAMP_WIDER;
+    return mix(1.0, lamp_tap(seen, LAMP_NEAR_M, float(i * 6 + face)), lamp_inside[i].w);
+}
+// inverse square, brought to nothing at LAMP_REACH_M
+float lamp_falls(float far2) {
+    float part = far2 / (LAMP_REACH_M * LAMP_REACH_M), left = max(1.0 - part * part, 0.0);
+    return left * left / (far2 + 0.05);
+}
+// Through the lattice of a door: bars of light, sharp close to it and softer farther on, for the flame is no point.
+float through_door(int i, vec3 pos, vec3 off_m) {
+    vec3 seen = on_door(i, off_m);
+    float near_m = lamp_door[i].z;
+    if (seen.z < near_m || any(greaterThan(abs(seen.xy), vec2(seen.z)))) return 0.0;
+    vec2 at = vec2(seen.x, -seen.y) / seen.z * 0.5 + 0.5, bar = abs(fract(at * lamp_door[i].xy - 0.02) - 0.5);
+    float soft = 0.02 + 0.06 * (1.0 - near_m / seen.z);
+    vec2 open = 1.0 - smoothstep(0.42 - soft, 0.42 + soft, bar);
+    vec2 edge = smoothstep(0.0, 0.03, at) * smoothstep(0.0, 0.03, 1.0 - at);
+    return open.x * open.y * edge.x * edge.y * lamp_tap(seen, near_m, float(i * 6));
+}
+const float DOOR_GLOW = 0.06, DOOR_THROUGH = 24.0; // what the paper scatters, and what comes straight through; by eye
+
+// wrap: how much of it a side gets that looks away, 0 for a wall and more for a blade, which has no side
+vec3 lamp_light_on(vec3 pos, vec3 normal, float wrap) {
+    float sum = 0.0;
+    vec3 off_m = pos + normal * 0.03;
+    for (int i = 0; i < lamp_count.x; i++) {
+        vec3 way = lamp_now[i].xyz - pos;
+        float far2 = dot(way, way);
+        if (lamp_now[i].w <= 0.0 || far2 > LAMP_REACH_M * LAMP_REACH_M) continue;
+        float facing = max(mix(dot(normal, way) / sqrt(far2 + 1e-4), 1.0, wrap), 0.0), light = lamp_falls(far2) * facing;
+        if (i < LOOK_LIGHTS_FULL) {
+            if (lamp_door[i].z > 0.0) {
+                vec3 in_ = lamp_inside[i].xyz - pos;
+                float deep2 = dot(in_, in_), faces = max(mix(dot(normal, in_) / sqrt(deep2), 1.0, wrap), 0.0);
+                light = light * DOOR_GLOW + (faces > 0.0 && deep2 < LAMP_REACH_M * LAMP_REACH_M ? DOOR_THROUGH * faces * lamp_falls(deep2) * through_door(i, pos, off_m) : 0.0);
+            } else if (light > 0.0 && lamp_inside[i].w > 0.0) {
+                light *= lamp_free(i, off_m, lamp_now[i].xyz);
+            }
+        }
+        sum += lamp_now[i].w * light;
+    }
+    return lamp_seen(sum);
+}
+vec3 lamp_light(vec3 pos, vec3 normal) { return lamp_light_on(pos, normal, 0.10); }
+
+// The same as if nothing moved or stood in the way. Which sign stands somewhere goes by this one: it must
+// not change when a flame flickers or when she passes.
+vec3 lamp_light_still(vec3 pos, vec3 normal) {
+    float sum = 0.0;
+    for (int i = 0; i < lamp_count.x; i++) {
+        vec3 way = lamp_rest[i].xyz - pos;
+        float far2 = dot(way, way), facing = dot(normal, way) / sqrt(far2 + 1e-4);
+        sum += lamp_rest[i].w * max(0.25 + 0.75 * facing, 0.0) / (far2 + 0.25) * exp(-far2 * 0.09);
+    }
+    return WARM * sum * 2.4;
+}
+// lamps mirrored in what is wet or smooth
+vec3 lamp_gleam(vec3 pos, vec3 normal, float sharp) {
+    float sum = 0.0;
+    vec3 to_eye = normalize(seen_from() - pos);
+    for (int i = 0; i < lamp_count.x; i++) {
+        vec3 way = lamp_now[i].xyz - pos;
+        float far2 = dot(way, way);
+        if (lamp_now[i].w <= 0.0 || far2 > LAMP_REACH_M * LAMP_REACH_M) continue;
+        sum += lamp_now[i].w * lamp_falls(far2) * sqrt(far2) * pow(max(dot(normal, normalize(normalize(way) + to_eye)), 0.0), sharp);
+    }
+    return WARM * sum;
+}

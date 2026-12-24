@@ -13,7 +13,7 @@ out vec3 vPos, vNormal, vWeave;
 out vec2 vPlace;
 flat out int vStuff, vPart;
 void main() {
-    vPos = aPos + uFrom; vNormal = aNormal; vPlace = aPlace; vStuff = int(aStuff); vWeave = aWeave; vPart = int(aPart);
+    vPos = swung(aPos + uFrom, is_thing(int(aStuff)) ? aPart : 0u); vNormal = aNormal; vPlace = aPlace; vStuff = int(aStuff); vWeave = aWeave; vPart = int(aPart);
     if (uPass == 1 || uPass == 2) {
         gl_Position = to_shadow[uPass - 1] * vec4(vPos, 1.0);
         return;
@@ -35,8 +35,8 @@ void main() {
     vec2 to_cell = vec2(cols, 1.0 / tall_m), dx = dFdx(vWeave.xy) * to_cell, dy = dFdy(vWeave.xy) * to_cell;
     if (is_thing(vStuff)) { // paper glows a little between its letters
         vec3 fill = vStuff == 21 || vStuff == 22 ? vec3(0.050, 0.011, 0.0012) : vStuff == 23 ? vec3(0.5, 0.16, 0.03) : vec3(0.0009, 0.0010, 0.0018);
-        if (vStuff == 21 || vStuff == 22) fill = mix(paper_by_day(stage_of(vPos + vNormal * 0.02, normalize(vNormal))) * 0.42, fill, lamps_left());
-        if (vStuff == 23) fill *= lamps_left();
+        if (vStuff == 21 || vStuff == 22) fill = mix(paper_dark(stage_of(vPos + vNormal * 0.02, normalize(vNormal))) * 0.42, fill, paper_lit(uint(vPart)));
+        if (vStuff == 23) fill *= paper_lit(uint(vPart));
         outColour = vec4(max(fill * in_water(), vec3(0.0009, 0.0010, 0.0018)), 1.0); // no blacker than the water
         return;
     }

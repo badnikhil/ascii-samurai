@@ -1,0 +1,24 @@
+/* glr_lamps: what the lamps near her see, as depth pictures, for their shadows; and the numbers of
+ * lamps.glsl. Part of glr_look, which gives it its shader and its meshes. */
+#ifndef GLR_LAMPS_H
+#define GLR_LAMPS_H
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "glr_gl.h"
+#include "look_scene.h"
+
+typedef struct { /* triangles on the card, and where they lie from the origin */
+    GLuint vao;
+    int32_t index_count;
+    Vec3 from;
+} LampMesh;
+
+MUST_CHECK bool glr_lamps_init(int32_t unit, int32_t texels);
+void glr_lamps_shutdown(void);
+MUST_CHECK bool glr_lamps_bind_block(GLuint program); /* in use */
+void glr_lamps_upload(const LookScene *look);
+/* `program`: lamp_shadow.glsl. Only what has changed since the last picture is drawn. */
+void glr_lamps_draw(const LookScene *look, GLuint program, const LampMesh *set,
+                    const LampMesh *her);
+#endif

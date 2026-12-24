@@ -37,13 +37,17 @@ typedef struct { /* what differs from the scene's own picture */
     uint32_t tricks_off;
     bool no_pond;
     const float *wave_at_m;
+    bool no_lamps, no_lamp_shadows;
+    float later_s;
 } Change;
 
+static void go_to_hour(Studio *studio, double hour);
 static bool meadow_setup(Studio *fixture);
 static bool lane_setup(Studio *fixture);
 static bool studio_setup(Studio *fixture, const char *scene);
 static void studio_teardown(Studio *fixture);
 static bool take(Studio *studio, Change change, uint8_t *out_px);
+static void change_lamps(Studio *studio, const Change *change);
 static bool read_picture(uint8_t *out_px);
 static int32_t pixels_apart(const uint8_t *a, const uint8_t *b);
 
@@ -109,6 +113,42 @@ TEST_F(Lane, picture_in_the_pond_leaves_the_rest_as_it_was) {
     CHECK_INT(pixels_apart(whole, other), 0);
 }
 
+TEST_F(Lane, lamps_leave_the_day_as_it_is) {
+    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    REQUIRE(take(fixture, (Change){ .no_lamps = true }, other));
+    CHECK_INT(pixels_apart(whole, other), 0);
+}
+
+TEST_F(Lane, lamps_shine_and_throw_shadows_in_the_evening) {
+    go_to_hour(fixture, 22);
+    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    REQUIRE(take(fixture, (Change){ .no_lamps = true }, other));
+    CHECK(pixels_apart(whole, other) > FB_W * FB_H / 20);
+    REQUIRE(take(fixture, (Change){ .no_lamp_shadows = true }, other));
+    CHECK(pixels_apart(whole, other) > FB_W * FB_H / 50);
+}
+
+/* what the lamps see is kept from picture to picture: it must be drawn anew when they swing */
+TEST_F(Lane, shadows_of_a_lantern_are_not_those_of_another_moment) {
+    go_to_hour(fixture, 22);
+    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    REQUIRE(take(fixture, (Change){ .later_s = 0.8f }, other));
+    CHECK(pixels_apart(whole, other) > 100);
+    REQUIRE(take(fixture, (Change){ 0 }, other));
+    CHECK_INT(pixels_apart(whole, other), 0);
+}
+
+TEST_F(Lane, lamps_are_out_long_after_midnight) {
+    go_to_hour(fixture, 3);
+    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    REQUIRE(take(fixture, (Change){ .no_lamps = true }, other));
+    CHECK_INT(pixels_apart(whole, other), 0);
+}
+
+static void go_to_hour(Studio *studio, double hour) {
+    scene_start_at(&studio->scene, SOLSTICE_DAY, hour * 3600);
+}
+
 static bool meadow_setup(Studio *fixture) {
     return studio_setup(fixture, "meadow");
 }
@@ -165,9 +205,31 @@ static bool take(Studio *studio, Change change, uint8_t *out_px) {
     if (change.no_pond) {
         studio->look.set.pond.z = 0;
     }
+    change_lamps(studio, &change);
     glr_draw(&studio->picture);
     studio->look.set.pond = pond;
     return read_picture(out_px);
+}
+
+static void change_lamps(Studio *studio, const Change *change) {
+    LookScene *look = &studio->look;
+    if (change->later_s > 0) {
+        const Sim *sim = &studio->scene.sim;
+        const LampMoment moment = { .sky = sim_sky(sim),
+                                    .wind = &sim->wind,
+                                    .calendar_day = clock_calendar_day(sim_clock(sim)),
+                                    .time_s = look->time_s + change->later_s,
+                                    .seed = 7,
+                                    .dusk = look->light.lamps,
+                                    .origin = look->origin,
+                                    .her = look->her };
+        look_lamps_collect(&look->lamps, &look->set, &moment);
+    }
+    for (int32_t i = 0; i < LOOK_LIGHTS; i++) {
+        LampLight *light = &look->lamps.lights[i];
+        light->now *= !change->no_lamps;
+        light->shadow *= !change->no_lamp_shadows;
+    }
 }
 
 static bool read_picture(uint8_t *out_px) {

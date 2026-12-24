@@ -12,6 +12,7 @@ flat out vec3 vColour;
 const float TILE_M = 2.0;
 const uint TUFT = 26u; // blades in one
 const uint NET = 7u;   // squares along a side of the tile
+const vec3 LAMP_ON_GRASS = vec3(0.050, 0.075, 0.040); // by eye
 const float UP_TO_RAD = 0.95; // off upright: a storm lays it no flatter, or nothing would stand
 
 // 0..1 in patches of a few metres
@@ -123,8 +124,13 @@ void main() {
         float gleam = 1.6 * mix(0.4, 1.0, pow(max(across_it, 0.0), 6.0)) * (0.35 + 0.65 * to_light.w) * mix(1.0, 0.40, lit_rgb.w);
         colour = colour * mix(1.3, 0.90, lit_rgb.w) + vec3(0.10, 0.17, 0.17) * gleam * (luck < 0.50 ? 0.25 : luck < 0.85 ? 0.9 : 2.6);
     }
-    vec3 light = stage_of(mix(root, top, 0.7), normalize(vec3(0.0, 0.0, 1.0) + to_light.xyz * lit_rgb.w)) * mix(0.30, 1.0, stand_shade(xy, long_ * 0.8));
-    vColour = colour * (light * 1.2 + 0.13) * (1.0 + 0.75 * max(crest, 0.0) * min(push * 2.5, 1.0));
+    float open, under = mix(0.30, 1.0, stand_shade(xy, long_ * 0.8));
+    vec3 at_tip = mix(root, top, 0.7);
+    vec3 light = stage_unlit(at_tip, normalize(vec3(0.0, 0.0, 1.0) + to_light.xyz * lit_rgb.w), open) * under;
+    // a blade has no side: whatever way the lamp stands, some of it faces there, and its skin gleams warm
+    vec3 lamps = lamp_light_on(at_tip, vec3(0.0, 0.0, 1.0), 0.6) * mix(0.35, 1.0, open);
+    vec3 gleam = LAMP_ON_GRASS * lamps * (is_flower ? 0.0 : luck < 0.62 ? 0.25 : luck < 0.86 ? 0.8 : 2.0);
+    vColour = (colour * ((light + lamps) * 1.2 + 0.13) + gleam) * (1.0 + 0.75 * max(crest, 0.0) * min(push * 2.5, 1.0));
 }
 #else
 in vec2 vAt;

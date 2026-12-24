@@ -82,6 +82,7 @@
     X(PFNGLVERTEXATTRIBDIVISORPROC, glVertexAttribDivisor)                                         \
     X(PFNGLDRAWELEMENTSPROC, glDrawElements)                                                       \
     X(PFNGLDRAWARRAYSINSTANCEDPROC, glDrawArraysInstanced)                                         \
+    X(PFNGLFRAMEBUFFERTEXTURELAYERPROC, glFramebufferTextureLayer)                                 \
     X(PFNGLTEXIMAGE3DPROC, glTexImage3D)                                                           \
     X(PFNGLGENRENDERBUFFERSPROC, glGenRenderbuffers)                                               \
     X(PFNGLBINDRENDERBUFFERPROC, glBindRenderbuffer)                                               \

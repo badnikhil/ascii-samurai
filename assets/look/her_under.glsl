@@ -79,7 +79,7 @@ void main() {
         gleam = shine;
     }
     if (!has(LIGHTS)) gleam = 0.0;
-    vec3 seen = colour * tint * tone + 0.6 * colour * lamp_light(vPos, normal) + tint * gleam;
+    vec3 seen = colour * tint * tone + 0.9 * colour * lamp_light(vPos, normal) + tint * gleam;
     outLight = vec4(seen, clamp(tone + gleam, 0.0, 1.0));
     outForm = vec4(dot(normal, right.xyz), dot(normal, up_), length(eye.xyz - vPos), float(vPart));
 }

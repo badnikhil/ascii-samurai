@@ -7,6 +7,7 @@ layout(location = 3) in vec2 aHalf;
 layout(location = 4) in vec2 aPlace;
 layout(location = 5) in uint aSeed;
 layout(location = 6) in uint aStuff;
+layout(location = 7) in uint aLamp;
 uniform vec3 uFrom;
 out vec2 vAt;
 flat out vec3 vColour;
@@ -22,13 +23,16 @@ void main() {
     const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
     vec2 corner = CORNER[gl_VertexID % 6];
     int stuff = int(aStuff);
-    vec3 pos = aPos + uFrom, way = seen_from() - pos;
+    vec3 pos = swung(aPos + uFrom, aLamp), way = seen_from() - pos;
     float far = length(way), facing = dot(aNormal, way) / far;
     vec3 across = normalize(cross(aNormal, aGrain));
     float any = unit(aSeed), other = unit(hash_u(aSeed ^ 5u));
-    vec3 stage = stage_of(pos + aNormal * 0.02, aNormal);
-    stage += vec3(0.80, 0.90, 1.15) * 0.22 * max(facing, 0.0); // the side to the eye is never quite black
-    float level = clamp(pow(luminance(stage), 0.6) * (0.55 + 0.45 * facing) + 0.24 * (any - 0.5), 0.0, 0.999);
+    float open;
+    vec3 unlit = stage_unlit(pos + aNormal * 0.02, aNormal, open);
+    unlit += vec3(0.80, 0.90, 1.15) * 0.22 * max(facing, 0.0); // the side to the eye is never quite black
+    vec3 lamps = lamp_light(pos + aNormal * 0.02, aNormal), stage = unlit + lamps * mix(0.35, 1.0, open);
+    vec3 still = unlit + lamp_light_still(aPos + uFrom, aNormal) * mix(0.35, 1.0, open); // chooses the sign
+    float level = clamp(pow(luminance(still), 0.6) * (0.55 + 0.45 * facing) + 0.24 * (any - 0.5), 0.0, 0.999);
     int step_ = int(level * 8.0);
     vec3 colour = vec3(0.36, 0.34, 0.50);
     float glyph = float(ROUGH[step_]);
@@ -60,7 +64,7 @@ void main() {
         colour *= 0.35 + 0.75 * clamp(aNormal.z, 0.0, 1.0);
     }
     vec3 seen = colour * stage * (0.75 + 0.5 * level);
-    if (stuff == TILE || stuff == RIDGE) seen = colour * (0.30 * stage + 0.32 + 0.7 * lamp_light(pos, aNormal));
+    if (stuff == TILE || stuff == RIDGE) seen = colour * (0.30 * stage + 0.32 + 0.7 * lamps);
     if (stuff == PAPER) {
         // a lattice in front of the paper; the light stands low behind it and to one side
         vec2 bar = abs(fract(aPlace * vec2(4.0, 5.0) - 0.02) - 0.5);
@@ -78,8 +82,9 @@ void main() {
     }
     if (stuff == PAPER || stuff == LAMP || stuff == FIRE) { // by day paper and stone, no longer a light
         bool is_lattice = stuff == PAPER && (glyph == 92.0 || glyph == 13.0);
-        seen = mix(paper_by_day(stage) * (is_lattice ? 0.15 : 0.95), seen, lamps_left());
+        seen = mix(paper_dark(stage) * (is_lattice ? 0.15 : 0.95), seen, paper_lit(aLamp));
     }
+    if (stuff == FLAG || stuff == ROCK) seen += lamp_gleam(pos, aNormal, 9.0) * 0.10; // worn smooth
     if (stuff == FLAG || stuff == ROCK) seen *= mix(1.0, 0.42, lit_rgb.w); // or they outshine her
     float size = facing < 0.04 ? 0.0 : 1.0;
     vAt = corner * 0.5 + 0.5;
