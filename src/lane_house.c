@@ -65,6 +65,7 @@ static void add_wall_bay(LookSet *set);
 static void add_west_end(LookSet *set);
 static void add_barred_window(LookSet *set, const SetFace *wall, Vec2 at_m, Vec2 size_m);
 static void add_room(LookSet *set);
+static void add_tea(LookSet *set, Vec3 on);
 static void add_oil_lamp(LookSet *set, Vec3 foot);
 static void add_roof(LookSet *set);
 static Vec3 roof_at(float u, float v, bool is_front);
@@ -132,7 +133,7 @@ static void add_veranda(LookSet *set) {
     const SetFace slab = set_face_up(west, front - 0.04f, top + 0.02f);
     for (int32_t i = 0; i < 2; i++) {
         const float x = 0.42f + 0.17f * (float)i;
-        set_sign(set, &slab, &(SetSign){ { x, 0.21f }, { 0.13f, 0.30f }, SET_STRAW, '0', 1.3f });
+        set_sign(set, &slab, &(SetSign){ { x, 0.21f }, { 0.13f, 0.30f }, SET_STRAW, '0', 0.9f });
         set_sign(set, &slab, &(SetSign){ { x, 0.17f }, { 0.10f, 0.15f }, SET_RED, 'v', 2.0f });
     }
 }
@@ -311,35 +312,49 @@ static void add_room(LookSet *set) {
         const SetFace edge = set_face_up(west, SOUTH + 0.85f * (float)i, FLOOR_M + 0.006f);
         set_cover(set, &edge, (Vec2){ east - west, 0.06f }, &MAT_EDGES);
     }
-    const SetFace across = set_face_up(-1.95f, SOUTH + 0.85f, FLOOR_M + 0.007f);
-    set_cover(set, &across, (Vec2){ 0.05f, 0.85f }, &MAT_EDGES);
     const SetFace wall = set_face_south(west, back, WALL_TOP_M);
     const SetWeave papered = { "  .:' ", SET_PLASTER, { 0.08f, 0.12f }, 0.6f, 0.3f };
     set_cover(set, &wall, (Vec2){ east - west, WALL_TOP_M - FLOOR_M }, &papered);
 
     const Vec3 table = { -2.02f, SOUTH + 0.52f, FLOOR_M };
-    const SetWeave board = { "=", SET_WOOD, { 0.065f, 0.085f }, 2.6f, 0.15f };
+    const SetWeave board = { "=", SET_WOOD, { 0.065f, 0.085f }, 1.7f, 0.10f };
     set_box(set, vec3_add(table, (Vec3){ -0.36f, -0.22f, 0.22f }),
             vec3_add(table, (Vec3){ 0.36f, 0.22f, 0.29f }), &BEAMS, &board);
-    const SetFace top = set_face_up(table.x - 0.36f, table.y + 0.22f, FLOOR_M + 0.31f);
-    set_sign(set, &top, &(SetSign){ { 0.24f, 0.24f }, { 0.12f, 0.16f }, SET_PLASTER, 'o', 1.5f });
-    set_sign(set, &top, &(SetSign){ { 0.48f, 0.18f }, { 0.16f, 0.20f }, SET_RED, 'O', 1.6f });
+    add_tea(set, vec3_add(table, (Vec3){ 0, 0, 0.29f }));
     const SetWeave cloth = { "%#%", SET_RED, { 0.07f, 0.09f }, 1.0f, 0.2f };
     set_box(set, (Vec3){ -2.62f, SOUTH + 0.84f, FLOOR_M },
             (Vec3){ -2.18f, SOUTH + 1.26f, FLOOR_M + 0.07f }, &cloth, &cloth);
     add_oil_lamp(set, (Vec3){ -1.72f, SOUTH + 1.02f, FLOOR_M });
 }
 
-/* andon: a paper box on a stand of black wood */
+/* one pot and one cup */
+static void add_tea(LookSet *set, Vec3 on) {
+    static const Vec2 POT[] = { { 0.012f, 0.165f }, { 0.022f, 0.150f }, { 0.020f, 0.135f },
+                                { 0.060f, 0.125f }, { 0.088f, 0.080f }, { 0.080f, 0.030f },
+                                { 0.050f, 0.0f } };
+    static const Vec2 CUP[] = { { 0.036f, 0.065f }, { 0.034f, 0.030f }, { 0.022f, 0.0f } };
+    static const SetWeave IRON = { "%#", SET_STONE, { 0.034f, 0.040f }, 1.5f, 0.10f };
+    static const SetWeave CHINA = { "#", SET_PLASTER, { 0.030f, 0.032f }, 1.3f, 0 };
+    set_turned(set, vec3_add(on, (Vec3){ -0.10f, 0.02f, 0 }), POT, 7, 12, &IRON);
+    set_turned(set, vec3_add(on, (Vec3){ 0.16f, -0.08f, 0 }), CUP, 3, 8, &CHINA);
+    const SetFace rim = set_face_up(on.x + 0.16f, on.y - 0.08f, on.z + 0.068f);
+    set_sign(set, &rim, &(SetSign){ { 0, 0 }, { 0.095f, 0.120f }, SET_PLASTER, 'O', 1.4f });
+}
+
+/* andon: paper in a frame of four posts that stand on a foot */
 static void add_oil_lamp(LookSet *set, Vec3 foot) {
     const SetWeave paper = { "#@#8", SET_LANTERN, { 0.055f, 0.080f }, 1.15f, 0.10f };
     const float half = 0.115f;
     set_box(set, vec3_add(foot, (Vec3){ -half, -half, 0.22f }),
             vec3_add(foot, (Vec3){ half, half, 0.58f }), &paper, &paper);
-    set_box(set, vec3_add(foot, (Vec3){ -half - 0.02f, -half - 0.02f, 0.16f }),
-            vec3_add(foot, (Vec3){ half + 0.02f, half + 0.02f, 0.22f }), &BEAMS, &BEAMS);
-    set_box(set, vec3_add(foot, (Vec3){ -0.03f, -0.03f, 0 }),
-            vec3_add(foot, (Vec3){ 0.03f, 0.03f, 0.16f }), &POSTS, &POSTS);
+    const SetWeave post = { "|", SET_WOOD, { 0.030f, 0.075f }, 1.6f, 0.1f };
+    for (int32_t i = 0; i < 4; i++) {
+        const float x = (i & 1 ? half : -half), y = (i & 2 ? half : -half);
+        set_box(set, vec3_add(foot, (Vec3){ x - 0.016f, y - 0.016f, 0 }),
+                vec3_add(foot, (Vec3){ x + 0.016f, y + 0.016f, 0.60f }), &post, &post);
+    }
+    set_box(set, vec3_add(foot, (Vec3){ -half - 0.04f, -half - 0.04f, 0 }),
+            vec3_add(foot, (Vec3){ half + 0.04f, half + 0.04f, 0.045f }), &BOARD_EDGE, &BOARD_EDGE);
     set_lamp(set, vec3_add(foot, (Vec3){ -0.35f, -0.30f, 0.65f }), 0.75f);
 }
 
