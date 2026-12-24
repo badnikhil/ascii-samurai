@@ -17,19 +17,28 @@ vec3 linear(vec3 srgb) { return pow(srgb / 255.0, vec3(2.2)); }
 const int BANDIT = 80, BANDIT_FACE = 81, BANDIT_HAIR = 82, BANDIT_COAT = 83, BANDIT_BLUE = 84, BANDIT_RUST = 85, BANDIT_WRAP = 86;
 const int BANDIT_BELT = 87, BANDIT_CLOTH = 88, BANDIT_STRAW = 89, BANDIT_STEEL = 90, BANDIT_IRON = 91, BANDIT_GRIP = 92, BANDIT_LACQUER = 93, BANDIT_LINING = 94;
 const vec3 BANDIT_STUFF[15] = vec3[](
-    vec3(186, 138, 110), vec3(186, 138, 110), vec3(30, 28, 34), vec3(74, 77, 88), vec3(48, 60, 92), vec3(112, 70, 48),
+    vec3(186, 138, 110), vec3(186, 138, 110), vec3(30, 28, 34), vec3(66, 69, 80), vec3(42, 50, 72), vec3(92, 58, 44),
     vec3(136, 126, 108), vec3(40, 38, 44), vec3(56, 57, 68), vec3(132, 106, 66), vec3(190, 204, 222), vec3(70, 64, 60),
     vec3(44, 46, 58), vec3(44, 32, 32), vec3(5, 5, 6));
 bool is_bandit(int stuff) { return stuff >= BANDIT; }
 bool is_bandit_cloth(int stuff) { return stuff >= BANDIT_COAT && stuff <= BANDIT_CLOTH; }
 vec4 bandit_paint(int stuff, vec2 place, vec3 weave) { // a: how much it gleams
     vec3 colour = linear(BANDIT_STUFF[clamp(stuff - BANDIT, 0, 14)]);
-    if (stuff == BANDIT_FACE) { // an egg, its front at place.x 0.25: brows, eyes, a mouth; from the brow up in shade
-        vec2 at = vec2(abs(place.x - 0.25), place.y);
-        float eye_ = smoothstep(0.030, 0.018, abs(at.y - 0.50)) * smoothstep(0.028, 0.038, at.x) * smoothstep(0.106, 0.094, at.x);
-        float brow = smoothstep(0.024, 0.014, abs(at.y - 0.425 + 0.22 * (at.x - 0.03))) * smoothstep(0.012, 0.022, at.x) * smoothstep(0.122, 0.108, at.x); // drawn down at the nose
-        float mouth = smoothstep(0.016, 0.008, abs(at.y - 0.71)) * smoothstep(0.050, 0.038, at.x);
-        colour *= 1.0 - 0.96 * max(max(eye_, brow), 0.7 * mouth);
+    if (stuff == BANDIT_FACE) { // add_face in bandit_mesh.c. Narrow eyes under drawn brows
+        vec2 at = vec2((place.x - 0.25) * 0.50, (0.5 - place.y) * 0.37), off = vec2(abs(at.x), at.y);
+        float soft = clamp(fwidth(at.y), 0.0004, 0.006), t = (off.x - 0.014) / 0.042;
+        float lid = 0.0036 * pow(max(1.0 - pow(abs(t - 0.5) * 2.0, 2.0), 0.0), 0.7), in_eye_ = smoothstep(soft, -soft, abs(off.y - 0.001 - 0.10 * (off.x - 0.034)) - lid);
+        float iris = smoothstep(0.0068, 0.0052, length(vec2(off.x - 0.034, off.y - 0.002)));
+        colour = mix(colour, mix(vec3(0.34, 0.31, 0.29), vec3(0.012, 0.010, 0.010), iris), in_eye_);
+        float upper = smoothstep(soft, -soft, abs(off.y - 0.0025 - 0.10 * (off.x - 0.034) - lid) - 0.0012) * step(0.0, t) * step(t, 1.0);
+        float brow = smoothstep(soft, -soft, abs(off.y - 0.0135 - 0.30 * (off.x - 0.012)) - 0.0042 * smoothstep(1.15, 0.5, t)) * step(-0.12, t) * step(t, 1.12);
+        float mouth = smoothstep(soft, -soft, abs(at.y + 0.0605 + 0.16 * at.x * at.x / 0.02) - 0.0013) * smoothstep(0.026, 0.021, off.x);
+        colour *= 1.0 - 0.93 * max(max(upper, brow), 0.8 * mouth);
+        colour *= mix(vec3(0.42, 0.40, 0.42), vec3(1.0), smoothstep(-0.050, -0.030, at.y + 0.10 * step(0.075, off.x)) * 0.6 + 0.4); // stubble
+    }
+    if (place.y >= 4.0 && stuff >= BANDIT_COAT && stuff <= BANDIT_RUST) { // the trunk, BANDIT_MARK_TRUNK: his chest is bare between the collars
+        float left_m = -0.16 * cos(place.x * 6.2831853), down_m = 0.56 * (place.y - 4.0);
+        if (sin(place.x * 6.2831853) > 0.0 && abs(left_m) < 0.066 - 0.42 * max(down_m - 0.045, 0.0)) return vec4(linear(BANDIT_STUFF[0]) * 0.8, 0.0);
     }
     if (stuff == BANDIT_HAIR) {
         float strand = unit(hash_u(uint(max(weave.x * floor(max(weave.z, 0.02) / 0.0030), 0.0))));
