@@ -42,8 +42,7 @@ typedef struct {
     float heel_back_m, ball_ahead_m, toe_ahead_m;
     float to_waist_m, to_neck_m, to_head_m; /* up the spine, each from the one before */
     float shoulder_over_neck_m;
-    float step; /* the length of a step against hers of the same legs and speed: the old and the
-                   laden take shorter ones, and more of them */
+    float step; /* the length of a step against hers of the same legs and speed */
 } BodyBuild;
 extern const BodyBuild HER_BUILD;
 /* the same person larger or smaller */

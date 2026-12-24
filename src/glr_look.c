@@ -215,7 +215,7 @@ static struct {
     GLuint shadow_fbo[2], samples_fbo, samples_colour, samples_depth, picture_fbo;
     GLuint her_fbo, her_depth;
     GLuint frame_buffer, empty_vao, grass_vao, tiles, corners;
-    MeshBuffers hero, things, set;
+    MeshBuffers hero, folk, things, set;
     void (*set_from)(LookSet *set); /* whose set the card has */
     uint32_t fallen_hash;           /* of the bamboo whose leaves uFallen holds */
     const float *height_from;       /* the terrain that uHeight holds */
@@ -330,11 +330,14 @@ void glr_look_shutdown(void) {
                                L.set.vertices,      L.set.indices,
                                L.set.letters,       L.corners,
                                L.hero.letter_lamps, L.things.letter_lamps,
-                               L.set.letter_lamps };
+                               L.set.letter_lamps,  L.folk.vertices,
+                               L.folk.indices,      L.folk.letters,
+                               L.folk.letter_lamps };
     glDeleteBuffers(sizeof buffers / sizeof buffers[0], buffers);
     const GLuint vaos[] = { L.empty_vao,       L.grass_vao,       L.hero.mesh_vao,
                             L.hero.letter_vao, L.things.mesh_vao, L.things.letter_vao,
-                            L.set.mesh_vao,    L.set.letter_vao };
+                            L.set.mesh_vao,    L.set.letter_vao,  L.folk.mesh_vao,
+                            L.folk.letter_vao };
     glDeleteVertexArrays(sizeof vaos / sizeof vaos[0], vaos);
     glr_clippings_shutdown();
     glr_rain_shutdown();
@@ -344,6 +347,7 @@ void glr_look_shutdown(void) {
     glr_bamboo_shutdown();
     glr_glow_shutdown();
     free(L.hero.sent);
+    free(L.folk.sent);
     free(L.things.sent);
     free(L.set.sent);
     memset(&L, 0, sizeof L);
@@ -648,6 +652,7 @@ static void buffers_init(void) {
     glVertexAttribDivisor(0, 1);
     corners_init();
     mesh_buffers_init(&L.hero);
+    mesh_buffers_init(&L.folk);
     mesh_buffers_init(&L.things);
     mesh_buffers_init(&L.set);
     glr_clippings_init();
@@ -730,6 +735,7 @@ static void upload(const LookScene *look, const GlrLayer *text) {
     glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_FLY_LIGHT);
     glr_life_upload_light(&look->life);
     upload_mesh(&L.hero, &look->hero);
+    upload_mesh(&L.folk, &look->folk);
     upload_mesh(&L.things, &look->things);
     if (L.set_from != look->dressed_by) {
         upload_mesh(&L.set, &look->set.mesh);
@@ -962,6 +968,7 @@ static void draw_picture(const LookScene *look) {
         glEnable(GL_CULL_FACE);
         glCullFace(GL_FRONT);
         draw_mesh(&L.hero, &look->hero, (Vec3){ 0, 0, 0 }, PASS_OUTLINE);
+        draw_mesh(&L.folk, &look->folk, (Vec3){ 0, 0, 0 }, PASS_OUTLINE);
         glDisable(GL_CULL_FACE);
     }
     draw_land(look, PASS_PICTURE);
@@ -1042,6 +1049,7 @@ static void draw_land(const LookScene *look, LookPass pass) {
 static void draw_bodies(const LookScene *look, LookPass pass) {
     if (pass != PASS_SHADOW_FAR) { /* too coarse for her: she would shade herself */
         draw_mesh(&L.hero, &look->hero, (Vec3){ 0, 0, 0 }, pass);
+        draw_mesh(&L.folk, &look->folk, (Vec3){ 0, 0, 0 }, pass);
     }
     draw_other_bodies(look, pass);
 }
@@ -1085,6 +1093,8 @@ static void draw_her(const LookScene *look, ProgramId id) {
     use(id, PASS_PICTURE);
     glBindVertexArray(L.hero.mesh_vao);
     glDrawElements(GL_TRIANGLES, look->hero.index_count, GL_UNSIGNED_INT, NULL);
+    glBindVertexArray(L.folk.mesh_vao);
+    glDrawElements(GL_TRIANGLES, look->folk.index_count, GL_UNSIGNED_INT, NULL);
 }
 
 static void draw_grass(const LookScene *look) {
