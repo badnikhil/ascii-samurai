@@ -104,13 +104,13 @@ typedef struct LookScene {
     LookSet set; /* mesh: owned. Built once, when `dressed_by` changes */
     void (*dressed_by)(LookSet *set);
     const Terrain *terrain;
-    LookLand land;   /* owned */
-    LookFall fall;   /* owned */
+    LookLand land;              /* owned */
+    LookFall fall;              /* owned */
     const Waterfall *waterfall; /* these two: the sim's */
     const FallFlow *fall_flow;
-    float fall_much; /* how much water it has, 1 in dry weather */
+    float fall_much;   /* how much water it has, 1 in dry weather */
     float fall_on_her; /* 0..1: how much of it breaks on her */
-    bool has_mirror; /* fresh water near her: its level, metres in the world */
+    bool has_mirror;   /* fresh water near her: its level, metres in the world */
     float mirror_m;
     LookGrass grass;
     LookClippings clippings;

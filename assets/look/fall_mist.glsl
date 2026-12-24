@@ -46,14 +46,14 @@ void main() {
     vec2 at = vec2(dot(off, uFall.xy), dot(off, vec2(-uFall.y, uFall.x))) - wind_ * 0.16 * z; // it drifts as it rises
     float round_ = exp(-at.y * at.y / 7.5 - (at.x - 2.0) * (at.x - 2.0) / 9.0);
     float high = exp(-z / 1.5) + 0.32 * exp(-(z - 2.0) * (z - 2.0) / 9.0);
-    if (round_ * high < 0.02) discard; // nothing to see there
+    if (round_ * high < 0.012) discard; // nothing to see there
     // it wells up in puffs and tears
     float across = dot(vPos.xy + mod(origin.xy, 1024.0), right.xy) - dot(wind.zw, right.xy) * 0.55 * screen.w, t = screen.w;
     float broad = textureLod(uRough, vec2(across / 9.0 + 0.37 * vSheet, (z - 0.75 * t) / 7.0 + 0.61 * vSheet), 0.0).r;
     float fine = textureLod(uRough, vec2((across + 0.9 * broad) / 3.7 - 0.021 * t, (z - 1.15 * t) / 3.1 + 0.23 * vSheet), 0.0).r;
     float puffs = smoothstep(0.30, 0.72, 0.62 * broad + 0.38 * fine);
     float free_ = smoothstep(0.0, 1.8, vFree);
-    float much = free_ * round_ * high * puffs * smoothstep(0.0, 0.7, z) * mix(0.55, 0.85, clamp(uStream.y - 0.6, 0.0, 1.0));
+    float much = free_ * (round_ * high - 0.012) * puffs * smoothstep(0.0, 0.7, z) * mix(0.55, 0.85, clamp(uStream.y - 0.6, 0.0, 1.0));
     float haze = 1.0 - exp(-0.75 * much);
     vec3 way = normalize(vPos - eye.xyz);
     float lit = vLit;
@@ -62,10 +62,10 @@ void main() {
     vec3 seen = light * haze;
     float angle = degrees(acos(clamp(dot(way, -to_light.xyz), -1.0, 1.0)));
     float in_mist = 0.25 + 0.75 * puffs;
-    float sprayed = exp(-at.y * at.y / 26.0 - (at.x - 2.5) * (at.x - 2.5) / 18.0) * (exp(-z / 3.2)) * smoothstep(0.0, 0.5, z) * in_mist * free_;
+    float sprayed = exp(-at.y * at.y / 26.0 - (at.x - 2.5) * (at.x - 2.5) / 18.0) * (exp(-z / 3.2)) * smoothstep(0.0, 0.5, z) * in_mist * free_ * smoothstep(0.012, 0.075, round_ * high); // nothing where the sheet of haze ends
     vec3 colours = bow(angle);
     colours = mix(vec3(luminance(colours)) * vec3(0.8, 0.95, 1.1), colours, lit_rgb.w); // by the moon it is white
-    seen += colours * sprayed * lit * to_light.w * luminance(lit_rgb.rgb) * mix(0.07, 0.24, lit_rgb.w);
+    seen += colours * sprayed * lit * to_light.w * luminance(lit_rgb.rgb) * mix(0.09, 0.32, lit_rgb.w);
     outColour = vec4(seen, haze);
 }
 #endif

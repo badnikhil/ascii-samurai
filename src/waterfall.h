@@ -12,16 +12,16 @@
 #include "terrain.h"
 
 #define FALL_LINE_MAX 160
-#define FALL_LIP_HALF_M 2.6f     /* half the width over which the water is spread at the lip */
-#define FALL_POOL_LONG_M 3.6f    /* half the size of the pool, down the stream and across */
+#define FALL_LIP_HALF_M 2.6f  /* half the width over which the water is spread at the lip */
+#define FALL_POOL_LONG_M 3.6f /* half the size of the pool, down the stream and across */
 #define FALL_POOL_WIDE_M 4.7f
-#define FALL_POOL_AT_M 3.6f      /* its middle, from the lip */
-#define FALL_POOL_DEEP_M 0.95f   /* chest deep: she can stand everywhere */
-#define FALL_WALLS_M 15.0f       /* so far down the stream rock stands on both sides */
-#define FALL_SILL_M 0.12f         /* the stream is so much lower behind the sill of the pool */
-#define FALL_LEDGE_M 0.12f       /* of the floor behind the water, over the pool */
-#define FALL_CAVE_M 1.9f         /* so far the rock is hollowed out behind the lip */
-#define FALL_CAVE_HIGH_M 3.4f    /* and so high */
+#define FALL_POOL_AT_M 3.6f    /* its middle, from the lip */
+#define FALL_POOL_DEEP_M 0.95f /* chest deep: she can stand everywhere */
+#define FALL_WALLS_M 15.0f     /* so far down the stream rock stands on both sides */
+#define FALL_SILL_M 0.12f      /* the stream is so much lower behind the sill of the pool */
+#define FALL_LEDGE_M 0.12f     /* of the floor behind the water, over the pool */
+#define FALL_CAVE_M 1.9f       /* so far the rock is hollowed out behind the lip */
+#define FALL_CAVE_HIGH_M 3.4f  /* and so high */
 #define FALL_CAVE_HALF_M 3.3f
 
 typedef struct { /* a point in the middle of the stream */
@@ -32,10 +32,10 @@ typedef struct { /* a point in the middle of the stream */
 
 typedef struct {
     bool is_there;
-    Vec3 lip;     /* the middle of the edge, on the rock */
-    Vec2 way;     /* unit: where the water goes there */
-    float high_m; /* from the pool's surface to the lip */
-    float level_m; /* of the pool */
+    Vec3 lip;       /* the middle of the edge, on the rock */
+    Vec2 way;       /* unit: where the water goes there */
+    float high_m;   /* from the pool's surface to the lip */
+    float level_m;  /* of the pool */
     float flow_m3s; /* in dry weather */
     float fullness; /* how many times that it is now: see waterfall_follow_rain */
     FallLinePoint line[FALL_LINE_MAX]; /* from above the lip down to where the old bed goes on */

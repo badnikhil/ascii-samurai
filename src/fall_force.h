@@ -21,6 +21,7 @@ float fall_weight_n(const FallWater *water, Vec3 feet, float radius_m, float hei
 /* The fastest one can go through water of this depth with such a load, against the same pace on dry
  * ground: 1 on dry ground without any, never 0. */
 float fall_pace_factor(float pace_mps, float depth_m, float weight_n);
-/* takes the bodies along that are in the sheet, and holds up those in the pool; after bodies_step */
+/* takes the bodies along that are in the sheet, and holds up those in the pool; after bodies_step
+ */
 void fall_carry_bodies(const FallWater *water, Bodies *bodies, float dt_s);
 #endif

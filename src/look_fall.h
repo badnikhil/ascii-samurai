@@ -10,19 +10,19 @@
 typedef struct { /* a corner of a face, as the vertex shader reads it */
     Vec3 pos;    /* metres from the lip */
     Vec3 normal;
-    Vec2 on;     /* metres across the face and down from its upper edge; on a top: x along the
-                  * edge, y from the edge inwards */
-    Vec2 size;   /* of the face; on a top: y is 0 */
+    Vec2 on;   /* metres across the face and down from its upper edge; on a top: x along the
+                * edge, y from the edge inwards */
+    Vec2 size; /* of the face; on a top: y is 0 */
     uint32_t bits;
 } FallVertex;
 
 #define LOOK_FALL_VERTICES (FALL_COLUMNS_MAX * (FALL_CORNERS * 3 + FALL_CORNERS * 6))
 
-typedef struct { /* one sign of a fern or of hanging grass, as the vertex shader reads it */
-    Vec3 at;     /* its middle, metres from the lip */
-    Vec3 along;  /* the way it points, unit */
-    Vec2 size;   /* metres, across and along */
-    Vec2 sways;  /* how far it is from its root, 0..1, and how bright it is by itself */
+typedef struct {    /* one sign of a fern or of hanging grass, as the vertex shader reads it */
+    Vec3 at;        /* its middle, metres from the lip */
+    Vec3 along;     /* the way it points, unit */
+    Vec2 size;      /* metres, across and along */
+    Vec2 sways;     /* how far it is from its root, 0..1, and how bright it is by itself */
     uint32_t glyph; /* code - 32; above 255: a number of its plant */
 } FallLeaf;
 #define LOOK_FALL_LEAVES 16000

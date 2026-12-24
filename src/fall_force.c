@@ -5,7 +5,8 @@
 #define WATER_KGM3 1000.0f
 #define WADER_WIDE_M 0.36f /* of both legs and the hips, as the water meets them */
 #define WADER_DRAG 1.0f    /* of a rounded post at this speed */
-#define WADER_PUSH_N 130.0f /* what a person can keep up against the water, a quarter of her weight: assumed */
+#define WADER_PUSH_N \
+    130.0f /* what a person can keep up against the water, a quarter of her weight: assumed */
 #define BODY_WEIGHT_N (55.0f * GRAVITY_MPS2)
 #define REACH_M 14.0f /* nothing of the fall is farther from the lip */
 #define FAR_FROM_IT_M 80.0f
@@ -95,8 +96,8 @@ static float arrives_kg_s(const FallWater *water, Vec3 at, float radius_m, Vec3 
         const float far_m = hypotf(there.x - off.x, there.y - off.y);
         /* the sheet spreads as it breaks up: some of it goes by on both sides */
         const float covered = clampf((reach_m - far_m) / lane_wide_m(), 0, 1);
-        const float part = covered * WATER_KGM3 * water->fall->flow_m3s *
-                           water->fall->fullness * flow->share[lane];
+        const float part = covered * WATER_KGM3 * water->fall->flow_m3s * water->fall->fullness *
+                           flow->share[lane];
         kg_s += part;
         sum = vec3_add(sum, vec3_scale(mps, part));
     }

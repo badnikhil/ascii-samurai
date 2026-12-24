@@ -10,12 +10,14 @@
 #define BENDS_M (0.17f * FALL_COLUMN_M)       /* no two columns have the same outline */
 #define SALT_BEND 0x62617361u
 #define SALT_COLUMN 0x6c740000u
-#define BEHIND_M 3.0f     /* so far behind the face there are columns: the slope of the land is under them */
-#define BEFORE_M 1.5f     /* so far before it stand those that broke off */
-#define FOOT_DEEP_M 1.2f  /* under the pool */
-#define ROUND_M 0.34f     /* of a column as a post */
-#define CAVE_CHEEK_M 0.75f /* columns that stand at both sides of the cave, before the slope of the land */
-#define COLS 40           /* of the net, each way from the lip */
+#define BEHIND_M \
+    3.0f /* so far behind the face there are columns: the slope of the land is under them */
+#define BEFORE_M 1.5f    /* so far before it stand those that broke off */
+#define FOOT_DEEP_M 1.2f /* under the pool */
+#define ROUND_M 0.34f    /* of a column as a post */
+#define CAVE_CHEEK_M \
+    0.75f       /* columns that stand at both sides of the cave, before the slope of the land */
+#define COLS 40 /* of the net, each way from the lip */
 
 static void add_column(FallRock *rock, const Waterfall *fall, const Terrain *t, int32_t col,
                        int32_t row);
@@ -144,13 +146,15 @@ static void drop_columns(FallRock *rock, const Waterfall *fall, const Terrain *t
     static const struct {
         Vec2 at;
         float turn, long_m, up_m, tilt;
-    } LIE[FALLEN_COLUMNS] = {
-        { { 4.1f, 3.5f }, 0.5f, 1.9f, 0.42f, 0.16f },   { { 2.9f, 4.9f }, 2.3f, 1.3f, 0.20f, 0.05f },
-        { { 5.6f, 4.6f }, 1.3f, 1.2f, 0.12f, -0.08f },  { { 3.4f, -4.4f }, 1.0f, 1.6f, 0.38f, -0.2f },
-        { { 1.9f, -4.9f }, 2.7f, 1.1f, 0.15f, 0.1f },   { { 7.9f, 4.9f }, 0.2f, 1.0f, 0.14f, 0.04f },
-        { { 11.2f, 5.3f }, 1.9f, 1.4f, 0.16f, 0.05f },  { { 9.6f, -5.6f }, 2.5f, 1.2f, 0.14f, 0.03f },
-        { { 5.2f, 2.3f }, 2.0f, 0.9f, 0.30f, 0.25f }
-    };
+    } LIE[FALLEN_COLUMNS] = { { { 4.1f, 3.5f }, 0.5f, 1.9f, 0.42f, 0.16f },
+                              { { 2.9f, 4.9f }, 2.3f, 1.3f, 0.20f, 0.05f },
+                              { { 5.6f, 4.6f }, 1.3f, 1.2f, 0.12f, -0.08f },
+                              { { 3.4f, -4.4f }, 1.0f, 1.6f, 0.38f, -0.2f },
+                              { { 1.9f, -4.9f }, 2.7f, 1.1f, 0.15f, 0.1f },
+                              { { 7.9f, 4.9f }, 0.2f, 1.0f, 0.14f, 0.04f },
+                              { { 11.2f, 5.3f }, 1.9f, 1.4f, 0.16f, 0.05f },
+                              { { 9.6f, -5.6f }, 2.5f, 1.2f, 0.14f, 0.03f },
+                              { { 5.2f, 2.3f }, 2.0f, 0.9f, 0.30f, 0.25f } };
     for (int32_t i = 0; i < FALLEN_COLUMNS; i++) {
         const uint32_t bits = hash_u32(SALT_COLUMN + 5000u + (uint32_t)i);
         const Vec2 along = { cosf(LIE[i].turn), sinf(LIE[i].turn) };
@@ -170,9 +174,8 @@ static void drop_columns(FallRock *rock, const Waterfall *fall, const Terrain *t
 void fall_rock_add_colliders(FallRock *rock, Colliders *colliders) {
     for (int32_t i = 0; i < rock->count; i++) {
         const FallColumn *column = &rock->columns[i];
-        const Shape post =
-            shape_post((Vec3){ column->at.x, column->at.y, column->foot_m }, ROUND_M,
-                       column->top_m - column->foot_m);
+        const Shape post = shape_post((Vec3){ column->at.x, column->at.y, column->foot_m }, ROUND_M,
+                                      column->top_m - column->foot_m);
         (void)colliders_add(colliders, &post, &SURFACE_STONE);
     }
     rock->collider_count = rock->count;
@@ -181,11 +184,10 @@ void fall_rock_add_colliders(FallRock *rock, Colliders *colliders) {
         const float long_m = vec3_len(vec3_sub(piece->to, piece->from));
         const int32_t posts = (int32_t)(long_m / piece->radius_m) + 1;
         for (int32_t k = 0; k < posts; k++) {
-            const Vec3 at =
-                vec3_lerp(piece->from, piece->to, ((float)k + 0.5f) / (float)posts);
-            const Shape post = shape_post((Vec3){ at.x, at.y, at.z - FOOT_DEEP_M },
-                                          piece->radius_m * 0.95f,
-                                          FOOT_DEEP_M + 0.85f * piece->radius_m);
+            const Vec3 at = vec3_lerp(piece->from, piece->to, ((float)k + 0.5f) / (float)posts);
+            const Shape post =
+                shape_post((Vec3){ at.x, at.y, at.z - FOOT_DEEP_M }, piece->radius_m * 0.95f,
+                           FOOT_DEEP_M + 0.85f * piece->radius_m);
             (void)colliders_add(colliders, &post, &SURFACE_STONE);
             rock->collider_count++;
         }

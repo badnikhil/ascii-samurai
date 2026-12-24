@@ -49,7 +49,8 @@ void orbit_step(Orbit *orbit, Vec3 feet, float dt_s) {
     const float near = fmaxf(USUAL_M / orbit->distance_m, 1);
     spring_step(&orbit->follow.z, &orbit->follow_mps.z, feet.z, FOLLOW_UP_PER_S * near * near,
                 dt_s);
-    orbit->distance_m = lerpf(fmaxf(orbit->wanted_m, orbit->least_m), orbit->distance_m, expf(-ZOOM_PER_S * dt_s));
+    orbit->distance_m =
+        lerpf(fmaxf(orbit->wanted_m, orbit->least_m), orbit->distance_m, expf(-ZOOM_PER_S * dt_s));
 }
 
 /* The camera stands still while she walks about in the middle of the picture: she moves, not the

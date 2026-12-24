@@ -1,5 +1,5 @@
-/* The waterfall: where it is cut into the island, that nothing else of the island changes, its rock,
- * the ways of its water, what the water does to her and to stones, and its sound. */
+/* The waterfall: where it is cut into the island, that nothing else of the island changes, its
+ * rock, the ways of its water, what the water does to her and to stones, and its sound. */
 #include "check.h"
 
 #include <math.h>
@@ -227,7 +227,8 @@ TEST(she_wades_slowly_is_pressed_down_under_it_and_comes_through_behind) {
     scene_shutdown(scene);
 }
 
-/* against a column that stands free in the basin: she comes no nearer than her own width lets her */
+/* against a column that stands free in the basin: she comes no nearer than her own width lets her
+ */
 TEST(columns_are_solid) {
     Scene *scene = at_the_fall();
     REQUIRE(scene);

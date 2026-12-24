@@ -49,9 +49,9 @@ void fall_sound_hear(const FallWater *water, const Ears *ears, SoundBed *out_roa
     const float round_her = clampf(1.4f - far_m / 9, 0, 0.85f);
     const SoundSides heard = { lerpf(side.left, 1, round_her), lerpf(side.right, 1, round_her) };
     const float far = clampf(far_m / FAR_M, 0, 1);
-    const float hiss_pa = pa * HISS_PART * expf(-far_m / HISS_GOES_M) *
-                              lerpf(1, MUFFLED_PART, behind) +
-                          ON_HER_PA * load;
+    const float hiss_pa =
+        pa * HISS_PART * expf(-far_m / HISS_GOES_M) * lerpf(1, MUFFLED_PART, behind) +
+        ON_HER_PA * load;
     out_roar->pa = (SoundSides){ pa * heard.left, pa * heard.right };
     out_roar->noise.high_hz =
         lerpf(lerpf(ROAR_HIGH_HZ, ROAR_FAR_HZ, far), MUFFLED_HZ, behind * (1 - far));
@@ -67,8 +67,9 @@ void fall_sound_hear(const FallWater *water, const Ears *ears, SoundBed *out_roa
 static float behind_the_sheet(const FallWater *water, Vec3 at) {
     const Vec2 local = waterfall_local(water->fall, (Vec2){ at.x, at.y });
     const Vec3 foot = water->flow->foot;
-    const float sheet_m =
-        waterfall_local(water->fall, (Vec2){ water->fall->lip.x + foot.x, water->fall->lip.y + foot.y }).x;
+    const float sheet_m = waterfall_local(water->fall, (Vec2){ water->fall->lip.x + foot.x,
+                                                               water->fall->lip.y + foot.y })
+                              .x;
     const float in_width = clampf((FALL_LIP_HALF_M + 0.5f - fabsf(local.y)) / 0.8f, 0, 1);
     const bool is_under = at.z < water->fall->lip.z - 1;
     return is_under ? in_width * clampf((sheet_m - 0.1f - local.x) / 0.6f, 0, 1) : 0;

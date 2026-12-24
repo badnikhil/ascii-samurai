@@ -14,7 +14,7 @@
 #include "rng.h"
 
 #define FALL_ASKS_STEPS 64u /* so often how much it has rained: 40 us */
-#define BOWS_SINK_M 0.11f /* TASTE: under a load as heavy as she is */
+#define BOWS_SINK_M 0.11f   /* TASTE: under a load as heavy as she is */
 #define BOWS_LEAN 0.16f
 #define HERO_SOLE_WIDTH_M 0.09f
 #define HERO_SOLE_M2 0.022f /* 25 cm long */

@@ -17,8 +17,8 @@ typedef struct {
     int32_t col, row;              /* its place in the net */
 } FallColumn;
 
-typedef struct { /* a piece that broke off and lies there */
-    Vec3 from, to;    /* the ends of its middle line, metres in the world */
+typedef struct {   /* a piece that broke off and lies there */
+    Vec3 from, to; /* the ends of its middle line, metres in the world */
     float radius_m;
     uint32_t bits;
 } FallenColumn;

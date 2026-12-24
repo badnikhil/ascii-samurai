@@ -1,7 +1,8 @@
 #include "scene.h"
 
 #define FALL_SEEN_FROM_M 31.0f
-#define FALL_UP_SHARE 0.42f /* of the height of the picture, straight up: she stands in its lower third */
+#define FALL_UP_SHARE \
+    0.42f /* of the height of the picture, straight up: she stands in its lower third */
 #define TIME_SCALE_COUNT 3
 
 static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, wide, close */
@@ -62,6 +63,7 @@ bool scene_init(Scene *s, const SceneConfig *config) {
     s->lacks_world_view = false;
     s->orbit = orbit_start(s->sim.world.ents[s->marker].pos);
     s->debug_layers = s->def->debug_layers;
+    s->chose_distance = false;
     go_to_place(s, 0);
     return true;
 }
@@ -216,8 +218,7 @@ void scene_script(const Scene *s, Input *in) {
 static void go_to_place(Scene *s, int32_t place) {
     const Sim *sim = &s->sim;
     const bool is_fall = place == 0 && s->def->starts_at_fall && sim->waterfall.is_there;
-    const Vec2 at_m =
-        is_fall ? waterfall_shore(&sim->waterfall) : s->def->places[place].at_m;
+    const Vec2 at_m = is_fall ? waterfall_shore(&sim->waterfall) : s->def->places[place].at_m;
     sim_place_hero(&s->sim, place == 0 ? biomes_start(&sim->biomes, &sim->terrain, at_m) : at_m);
     camera_come_to_rest(&s->camera, s->view, s->sim.world.ents[s->marker].pos.z);
     (void)look_at_the_fall(s); /* it says how far off the camera stands there, */
@@ -256,8 +257,9 @@ static Vec3 look_at_the_fall(Scene *s) {
     Vec3 seen = s->sim.world.ents[s->marker].pos;
     const float share = waterfall_draws_the_eye(&s->sim.waterfall, (Vec2){ seen.x, seen.y });
     s->chose_distance = s->chose_distance && share > 0;
-    s->orbit.least_m =
-        s->chose_distance ? 0 : lerpf(fminf(s->orbit.wanted_m, FALL_SEEN_FROM_M), FALL_SEEN_FROM_M, share);
+    s->orbit.least_m = s->chose_distance ? 0
+                                         : lerpf(fminf(s->orbit.wanted_m, FALL_SEEN_FROM_M),
+                                                 FALL_SEEN_FROM_M, share);
     s->orbit.least_m = share > 0 ? s->orbit.least_m : 0;
     seen.z += FALL_UP_SHARE * 2 * ORBIT_HALF_VIEW * s->orbit.distance_m * share;
     return seen;

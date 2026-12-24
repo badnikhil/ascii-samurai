@@ -12,7 +12,7 @@
 #define CORNERS 4
 #define INDICES 6
 #define MIST_SHEETS 5
-#define MIST_QUADS (16 * 9) /* the net of a sheet, as in fall_mist.glsl */
+#define MIST_QUADS (16 * 9)                 /* the net of a sheet, as in fall_mist.glsl */
 #define SHEET_QUADS (60 * (FALL_LANES - 1)) /* as in fall_sheet.glsl */
 #define USUAL_M 24.0f
 
@@ -32,6 +32,7 @@ static void send_ways(const LookScene *look);
 static void ways_texture(int32_t index, GLsizei width, GLsizei height, const void *texels);
 static void tell_place(uint32_t program, const LookScene *look);
 static bool is_near(const LookScene *look);
+static void draw_falling(GLuint program, const LookScene *look, float share);
 
 void glr_fall_init(void) {
     memset(&F, 0, sizeof F);
@@ -175,31 +176,36 @@ void glr_fall_draw_water(const FallPrograms *programs, const LookScene *look, bo
     glBindVertexArray(F.empty_vao);
     glDrawArrays(GL_TRIANGLES, 0, SHEET_QUADS * INDICES);
     glBindVertexArray(F.signs_vao);
-    glUseProgram(programs->water);
-    tell_place(programs->water, look);
+    draw_falling(programs->water, look, share);
+    glUseProgram(programs->mist);
+    tell_place(programs->mist, look);
+    glBindVertexArray(F.empty_vao);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    glDrawArrays(GL_TRIANGLES, 0,
+                 (is_light ? MIST_SHEETS - 1 : MIST_SHEETS) * MIST_QUADS * INDICES);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+}
+
+/* strands, clots, drops and spray, all in one call */
+static void draw_falling(GLuint program, const LookScene *look, float share) {
+    glUseProgram(program);
+    tell_place(program, look);
     int32_t parts[4], all = 0;
     for (int32_t i = 0; i < 4; i++) {
         parts[i] = (int32_t)((float)FULL_PARTS[i] * share);
         all += parts[i];
     }
-    glUniform4iv(glGetUniformLocation(programs->water, "uParts"), 1, parts);
-    glUniform1f(glGetUniformLocation(programs->water, "uOnHer"), look->fall_on_her);
+    glUniform4iv(glGetUniformLocation(program, "uParts"), 1, parts);
+    glUniform1f(glGetUniformLocation(program, "uOnHer"), look->fall_on_her);
     const FallFlow *flow = look->fall_flow;
     Vec4 strikes[FALL_STRIKES_MAX] = { { 0 } };
     for (int32_t i = 0; i < flow->strike_count; i++) {
         const FallStrike *strike = &flow->strikes[i];
         strikes[i] = (Vec4){ strike->at.x, strike->at.y, strike->at.z, strike->share };
     }
-    glUniform4fv(glGetUniformLocation(programs->water, "uStrikes"), FALL_STRIKES_MAX,
-                 &strikes[0].x);
-    glUniform1i(glGetUniformLocation(programs->water, "uStrikeCount"), flow->strike_count);
+    glUniform4fv(glGetUniformLocation(program, "uStrikes"), FALL_STRIKES_MAX, &strikes[0].x);
+    glUniform1i(glGetUniformLocation(program, "uStrikeCount"), flow->strike_count);
     glDrawElements(GL_TRIANGLES, all * INDICES, GL_UNSIGNED_INT, NULL);
-    glUseProgram(programs->mist);
-    tell_place(programs->mist, look);
-    glBindVertexArray(F.empty_vao);
-    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    glDrawArrays(GL_TRIANGLES, 0, (is_light ? MIST_SHEETS - 1 : MIST_SHEETS) * MIST_QUADS * INDICES);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 }
 
 static void tell_place(uint32_t program, const LookScene *look) {

@@ -14,7 +14,7 @@
 #define FB_H 360
 #define STEPS 60
 #define DAY 186
-#define BOW_H 15.5  /* the sun 42 degrees off the point opposite the middle of the picture */
+#define BOW_H 15.5 /* the sun 42 degrees off the point opposite the middle of the picture */
 #define CELL_W 8
 #define CELL_H 16
 
@@ -135,8 +135,13 @@ static void view_teardown(FallView *fixture) {
 
 /* back: so much of a step before its end */
 static bool take(FallView *view, float back, bool has_fall, uint8_t *out_px) {
-    const LookFrom from = { &view->scene.sim, &view->scene.orbit, &view->scene.eye, NIGHT_DARK,
-                            1 - back,         (float)FB_W / FB_H, NULL };
+    const LookFrom from = { &view->scene.sim,
+                            &view->scene.orbit,
+                            &view->scene.eye,
+                            NIGHT_DARK,
+                            1 - back,
+                            (float)FB_W / FB_H,
+                            NULL };
     look_scene_collect(&view->look, &from);
     const bool is_there = view->look.fall.is_there;
     view->look.fall.is_there = has_fall && is_there;
@@ -225,8 +230,9 @@ static float redness_at(const FallView *view, float degrees) {
         for (int32_t x = box.left; x < box.right; x++) {
             const float across = (((float)x + 0.5f) / FB_W * 2 - 1) * ORBIT_HALF_VIEW * FB_W / FB_H;
             const float up = (1 - ((float)y + 0.5f) / FB_H * 2) * ORBIT_HALF_VIEW;
-            const Vec3 way = vec3_norm(vec3_add(
-                camera->fwd, vec3_add(vec3_scale(camera->right, across), vec3_scale(camera->up, up))));
+            const Vec3 way =
+                vec3_norm(vec3_add(camera->fwd, vec3_add(vec3_scale(camera->right, across),
+                                                         vec3_scale(camera->up, up))));
             const float angle = acosf(-vec3_dot(way, sun)) * 180 / PI_F;
             if (fabsf(angle - degrees) < 0.35f) {
                 const uint8_t *at = one + (x + y * FB_W) * 3;

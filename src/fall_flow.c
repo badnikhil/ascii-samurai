@@ -12,8 +12,10 @@
  * books on overfalls quote it). */
 #define WHOLE_M 6.0f
 #define WHOLE_POWER 0.32f
-#define BRINK_DEPTH 0.715f /* at the very edge the water is thinner by this and faster (Rouse 1936) */
-/* what a ledge leaves of the speed: none of it upwards but a little spring, a part turned outwards */
+#define BRINK_DEPTH \
+    0.715f /* at the very edge the water is thinner by this and faster (Rouse 1936) */
+/* what a ledge leaves of the speed: none of it upwards but a little spring, a part turned outwards
+ */
 #define SPRINGS 0.10f
 #define THROWN_OUT 0.17f
 #define THROWN_MOST_MPS 2.0f
@@ -28,10 +30,9 @@ typedef struct {
 
 static float share_of_lane(int32_t lane);
 static void follow_lane(FallFlow *flow, const Waterfall *fall, const FallRock *rock, int32_t lane);
-static void fall_a_step(Parcel *parcel, FallFlow *flow, const Waterfall *fall,
-                        const FallRock *rock, float share);
-static const FallColumn *struck(const FallRock *rock, const Waterfall *fall, Vec3 before,
-                                Vec3 now);
+static void fall_a_step(Parcel *parcel, FallFlow *flow, const Waterfall *fall, const FallRock *rock,
+                        float share);
+static const FallColumn *struck(const FallRock *rock, const Waterfall *fall, Vec3 before, Vec3 now);
 
 void fall_flow_make(FallFlow *flow, const Waterfall *fall, const FallRock *rock) {
     memset(flow, 0, sizeof *flow);
@@ -52,8 +53,7 @@ void fall_flow_make(FallFlow *flow, const Waterfall *fall, const FallRock *rock)
         flow->share[lane] /= sum;
         follow_lane(flow, fall, rock, lane);
         const int32_t last = (int32_t)(flow->lands_s[lane] / FALL_MOMENT_S);
-        flow->foot = vec3_add(flow->foot,
-                              vec3_scale(flow->way[lane][last].at, flow->share[lane]));
+        flow->foot = vec3_add(flow->foot, vec3_scale(flow->way[lane][last].at, flow->share[lane]));
     }
 }
 
@@ -65,13 +65,13 @@ static float share_of_lane(int32_t lane) {
     return fmaxf(end * lows, 0.04f);
 }
 
-static void follow_lane(FallFlow *flow, const Waterfall *fall, const FallRock *rock,
-                        int32_t lane) {
+static void follow_lane(FallFlow *flow, const Waterfall *fall, const FallRock *rock, int32_t lane) {
     const float u = ((float)lane + 0.5f) / FALL_LANES * 2 - 1;
     const float ragged = 0.22f * (hash_unit(lane / 5, 0, SALT_LANE) - 0.5f); /* the edge itself */
-    Parcel parcel = { .at = { -FALL_BEFORE_LIP_M, u * FALL_LIP_HALF_M, flow->lip_deep_m },
-                      .vel = { flow->lip_mps * lerpf(0.85f, 1.15f, flow->share[lane] * FALL_LANES / 2),
-                               0, 0 } };
+    Parcel parcel = {
+        .at = { -FALL_BEFORE_LIP_M, u * FALL_LIP_HALF_M, flow->lip_deep_m },
+        .vel = { flow->lip_mps * lerpf(0.85f, 1.15f, flow->share[lane] * FALL_LANES / 2), 0, 0 }
+    };
     parcel.at.x += ragged;
     flow->lands_s[lane] = (FALL_MOMENTS - 1) * FALL_MOMENT_S;
     for (int32_t i = 0; i < FALL_MOMENTS; i++) {
@@ -92,8 +92,8 @@ static void follow_lane(FallFlow *flow, const Waterfall *fall, const FallRock *r
     }
 }
 
-static void fall_a_step(Parcel *parcel, FallFlow *flow, const Waterfall *fall,
-                        const FallRock *rock, float share) {
+static void fall_a_step(Parcel *parcel, FallFlow *flow, const Waterfall *fall, const FallRock *rock,
+                        float share) {
     const Vec3 before = parcel->at;
     parcel->is_over = parcel->is_over || parcel->at.x > 0.12f;
     if (parcel->is_over) {

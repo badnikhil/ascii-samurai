@@ -11,11 +11,12 @@
 #define SALT_WAY 0x666f616du
 #define FROND_SIGNS 12
 #define BEFORE_BASIN_M 6.0f /* towards here hangs what grows on the edges */
-#define SPREADS_MPS 1.15f /* how fast the water runs away from the foot of the fall */
-#define SPREADS_M 1.9f    /* half of that is left so far out */
-#define TURNS_MPS 0.15f   /* of the two eddies beside the way of the stream */
+#define SPREADS_MPS 1.15f   /* how fast the water runs away from the foot of the fall */
+#define SPREADS_M 1.9f      /* half of that is left so far out */
+#define TURNS_MPS 0.15f     /* of the two eddies beside the way of the stream */
 #define STREAM_MPS 0.55f
 #define WALL_M 0.8f /* so near the shore the water goes along it */
+#define HOLLOW_ENDS_M (FALL_CAVE_M + 2.5f)
 #define SHOWN_FLOW_MPS 0.8f
 #define POOL_ENDS_M 7.4f /* there the picture has a river; before it a mirror with foam on it */
 
@@ -120,9 +121,10 @@ static void add_fallen(RockCut *cut, const FallenColumn *piece) {
     for (int32_t i = 0; i <= FALL_CORNERS; i++) {
         const int32_t corner = i % FALL_CORNERS;
         const float turn = PI_F / 3 * ((float)corner + roll);
-        const float wide = piece->radius_m *
-                           (0.88f + 0.24f * hash_unit(corner, (int32_t)piece->bits, SALT_WAY));
-        round[i] = vec3_add(vec3_scale(aside, wide * cosf(turn)), vec3_scale(up, wide * sinf(turn)));
+        const float wide =
+            piece->radius_m * (0.88f + 0.24f * hash_unit(corner, (int32_t)piece->bits, SALT_WAY));
+        round[i] =
+            vec3_add(vec3_scale(aside, wide * cosf(turn)), vec3_scale(up, wide * sinf(turn)));
     }
     const Vec3 lip = cut->fall->lip;
     const Vec3 from = vec3_sub(piece->from, lip), to = vec3_sub(piece->to, lip);
@@ -146,7 +148,8 @@ static void add_fallen(RockCut *cut, const FallenColumn *piece) {
             const Vec2 flat = { wide_m, 0 };
             add_vertex(cut, (FallVertex){ vec3_add(middle, a), normal, { 0, 0 }, flat, bits });
             add_vertex(cut, (FallVertex){ vec3_add(middle, b), normal, { wide_m, 0 }, flat, bits });
-            add_vertex(cut, (FallVertex){ middle, normal, { wide_m / 2, wide_m * 0.87f }, flat, bits });
+            add_vertex(cut,
+                       (FallVertex){ middle, normal, { wide_m / 2, wide_m * 0.87f }, flat, bits });
         }
     }
 }
@@ -201,9 +204,12 @@ static void grow_fern(RockCut *cut, const FallColumn *column, uint32_t seed) {
             const Vec3 along = vec3_norm((Vec3){ out.x, out.y, slope });
             const float wide_m = 0.40f * long_m * (1.02f - share) * (0.45f + 1.1f * share);
             const uint32_t glyph = (uint32_t)(LEAFLETS[(own >> (i & 7)) % 5u] - ' ');
-            add_leaf(cut, (FallLeaf){ at, along, { wide_m, 0.125f * long_m },
-                                      { share, 0.55f + 0.7f * unit_from_u32(hash_u32(own + (uint32_t)i)) },
-                                      glyph | (seed << 8) });
+            add_leaf(cut, (FallLeaf){
+                              at,
+                              along,
+                              { wide_m, 0.125f * long_m },
+                              { share, 0.55f + 0.7f * unit_from_u32(hash_u32(own + (uint32_t)i)) },
+                              glyph | (seed << 8) });
         }
     }
 }
@@ -228,8 +234,11 @@ static void hang_grass(RockCut *cut, const FallColumn *column, uint32_t seed) {
             const float over = 0.45f * sinf(1.5f * share) * long_m;
             const float down = long_m * (0.25f * share - 1.15f * share * share);
             const Vec3 at = { root.x + out.x * over, root.y + out.y * over, root.z + 0.03f + down };
-            const Vec3 along = vec3_norm((Vec3){ 0.5f * out.x, 0.5f * out.y, 0.25f - 2.3f * share });
-            add_leaf(cut, (FallLeaf){ at, along, { 0.040f, 0.36f * long_m },
+            const Vec3 along =
+                vec3_norm((Vec3){ 0.5f * out.x, 0.5f * out.y, 0.25f - 2.3f * share });
+            add_leaf(cut, (FallLeaf){ at,
+                                      along,
+                                      { 0.040f, 0.36f * long_m },
                                       { share, 0.5f + 0.8f * unit_from_u32(hash_u32(own ^ 9u)) },
                                       (uint32_t)(BLADES[own % 5u] - ' ') | (seed << 8) });
         }
@@ -318,7 +327,8 @@ Vec2 look_fall_current(const Waterfall *fall, Vec2 local) {
     (void)fall;
     const Vec2 off = { local.x - 1.9f, local.y * 0.75f }; /* the foot is broader than long */
     const float far_m = vec2_len(off);
-    const float out = SPREADS_MPS * far_m / (0.4f + far_m) / (1 + far_m * far_m / (SPREADS_M * SPREADS_M));
+    const float out =
+        SPREADS_MPS * far_m / (0.4f + far_m) / (1 + far_m * far_m / (SPREADS_M * SPREADS_M));
     Vec2 way = vec2_scale(vec2_norm(off), out);
     const float x = (local.x - FALL_POOL_AT_M) / FALL_POOL_LONG_M, y = local.y / FALL_POOL_WIDE_M;
     /* two eddies that turn against each other: down the middle, back at the sides */
@@ -350,8 +360,8 @@ static void lay_ways(LookFall *out, const Waterfall *fall, const Vec2 foot) {
         for (int32_t moment = 0; moment < POOL_MOMENTS; moment++) {
             const Vec2 mps = look_fall_current(fall, at);
             const Vec2 world = vec2_sub(waterfall_world(fall, at), lip);
-            const Vec2 going = vec2_sub(waterfall_world(fall, vec2_add(at, mps)),
-                                        waterfall_world(fall, at));
+            const Vec2 going =
+                vec2_sub(waterfall_world(fall, vec2_add(at, mps)), waterfall_world(fall, at));
             out->pool[moment + way * POOL_MOMENTS] = (PoolMoment){ world, going };
             for (int32_t step = 0; step < 5; step++) {
                 at = vec2_add(at, vec2_scale(look_fall_current(fall, at), POOL_MOMENT_S / 5));
@@ -376,8 +386,9 @@ void look_fall_wet_land(LookLand *land, const Waterfall *fall, const Terrain *t)
                 continue;
             }
             const Vec2 local = waterfall_local(fall, at);
-            const bool is_pool = local.x > 0 && local.x < POOL_ENDS_M;
-            mps = vec2_scale(waterfall_way_at(fall, at), is_pool ? 0 : SHOWN_FLOW_MPS);
+            /* where nothing flows wild_land.glsl lays no stones: they would shine in the hollow */
+            const bool is_still = local.x > -HOLLOW_ENDS_M && local.x < POOL_ENDS_M;
+            mps = vec2_scale(waterfall_way_at(fall, at), is_still ? 0 : SHOWN_FLOW_MPS);
             LookWater *water = &land->water[x + y * land->cols];
             const float depth_m = level_m - t->height[x + y * t->posts_x];
             water->depth = (int16_t)(clampf(depth_m / LOOK_DEEP_M, -1, 1) * INT16_MAX);
