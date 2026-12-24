@@ -41,13 +41,13 @@ void main() {
     float back = smoothstep(1.0, 0.52, part) * step(0.5, part) * near;
     float broken = smoothstep(1.1, 0.45, depth);
     // farther out it comes in long low rows
-    float row = fract(dot(place, out_) * 0.23 + 1.9 * bent + 0.11 * screen.w), swell = smoothstep(0.38, 0.50, row) * smoothstep(0.56, 0.50, row);
-    swell *= smoothstep(0.7, 1.8, depth) * smoothstep(0.42, 0.62, torn);
-    float trough = smoothstep(0.10, 0.38, row) * smoothstep(0.50, 0.38, row) * smoothstep(0.7, 1.8, depth);
+    float row = fract(dot(place, normalize(vec2(-0.35, 0.94))) * -0.27 + 1.0 * bent + 0.11 * screen.w), swell = smoothstep(0.40, 0.49, row) * smoothstep(0.56, 0.49, row);
+    swell *= smoothstep(0.7, 1.8, depth) * smoothstep(0.30, 0.55, torn);
+    float trough = smoothstep(0.05, 0.40, row) * smoothstep(0.48, 0.40, row) * smoothstep(0.7, 1.8, depth);
     vec2 drift = place + out_ * 0.12 * sin(screen.w * 0.75) + vec2(0.05, 0.03) * screen.w;
     float lace = 1.0 - smoothstep(0.03, 0.20, grain(drift, 14.0).b), fine = 1.0 - smoothstep(0.05, 0.3, grain(drift + 3.0, 6.0).b);
     float wash = smoothstep(0.17, 0.02, depth + 0.05 * sin(screen.w * 0.75 + 5.0 * bent));
-    float foam = max(crest * broken, max(back * broken * max(lace, 0.7 * fine), max(wash * max(max(lace, fine), 0.55), swell * smoothstep(0.62, 0.74, torn) * 0.8)));
+    float foam = max(crest * broken, max(back * broken * max(lace, 0.7 * fine), max(wash * max(max(lace, fine), 0.55), swell * smoothstep(0.62, 0.85, torn + 0.3 * (grain(place, 5.0).r - 0.5)) * 0.55)));
     // small waves of the wind on it all
     vec3 wave = waves(place, screen.w);
     float ruffle = grain(place + vec2(0.35, -0.22) * screen.w, 19.0).r + 0.5 * (grain(place - vec2(0.2, 0.3) * screen.w, 7.0).r - 0.5);
@@ -59,12 +59,11 @@ void main() {
     vec3 seen = body * light * (0.55 + 0.8 * ruffle) * (1.0 - 0.55 * max(face, 0.8 * trough)) + (vec3(0.05, 0.13, 0.14) * light + 0.25 * sky_in) * swell + sky_in * (0.10 + 0.22 * smoothstep(0.52, 0.80, ruffle + 0.8 * wave.z));
     seen += direct.rgb * pow(max(dot(sent, to_light.xyz), 0.0), 60.0) * 1.2 * smoothstep(0.55, 0.85, ruffle);
     float coarse = max(px_m / 0.0098, 1.0);
-    vec2 low = signs_on(place, px_m, vec2(0.070, 0.056) * coarse, along, 0.5, 1.0, 41u, ivec4(94, 29, 94, 5));
     vec2 over = signs_on(place + 0.5, px_m, vec2(0.110, 0.084) * coarse, along, 0.5, 0.72, 42u, ivec4(94, 29, 13, 94));
     vec2 froth = signs_on(drift, px_m, vec2(0.050, 0.060) * coarse, along, 6.28, 1.0, 43u, ivec4(79, 10, 67, 6));
     vec2 bubble = signs_on(drift + 0.6, px_m, vec2(0.085, 0.10) * coarse, along, 6.28, 0.5, 44u, ivec4(79, 16, 8, 14));
-    vec3 colour = seen * max(low.x * 0.42, over.x * (0.75 + 0.7 * over.y));
-    float white = clamp(foam * 1.15, 0.0, 1.0) * max(froth.x * (0.25 + 0.45 * froth.y), bubble.x);
+    vec3 colour = seen * mix(0.20, 0.75 + 0.7 * over.y, over.x);
+    float white = clamp(foam * 1.15, 0.0, 1.0) * mix(mix(0.12, 0.35 + 0.35 * froth.y, froth.x), 1.0, bubble.x);
     outColour = vec4(vec3(0.0009, 0.0010, 0.0018) + mix(colour * mix(2.2, 1.0, lit_rgb.w), vec3(0.60, 0.68, 0.70) * light, white), 1.0);
 }
 #endif

@@ -55,19 +55,33 @@ void main() {
     vec2 patch_at = centre + origin.xy;
     float patch_ = 0.5 + 0.25 * sin(patch_at.x * 1.9 + 1.7 * sin(patch_at.y * 0.9)) + 0.25 * sin(patch_at.y * 2.3 + 1.3 * sin(patch_at.x * 1.1));
     float level = clamp(lit * (0.62 + 0.45 * patch_) + 0.30 * (unit(seed) - 0.5), 0.0, 0.999);
-    const int MARKS[10] = int[](94, 27, 29, 94, 11, 29, 28, 30, 11, 29); // ~ ; = ~ + = < > + =
-    float glyph = float(MARKS[int(level * 10.0)]); // every cell has its letter; the light dims it
+    // calm and dark, a dot here and there
+    float glyph = unit(hash_u(seed ^ 3u)) > 0.10 ? 0.0 : (seed & 3u) == 0u ? 7.0 : 14.0; // ' .
     vec2 in_letter = vec2(at.x, (1.0 - at.y - 0.14) / 0.72); // black between the rows
     float ink = ink_at(glyph, clamp(in_letter, 0.0, 1.0)) * step(abs(in_letter.y - 0.5), 0.5);
     ink *= 1.0 - step(0.35, grassy); // the grass stands on black
     float shore = pond_at(vPos.xy);
-    if (shore < 1.0) { // only the marks on the water are land; between them one looks through
-        float row = floor(grid.y * 1.0), drift = grid.x * 0.8 + 0.35 * sin(screen.w * 0.6 + row);
-        uint mark = hash_at(ivec2(floor(drift), row), 9u);
-        float wet = ink_at(94.0, clamp(vec2(fract(drift), in_letter.y), 0.0, 1.0)) * step(abs(in_letter.y - 0.5), 0.5);
-        bool is_edge = shore > 0.955;
-        if (wet < 0.5 || unit(mark) > (is_edge ? 0.75 : 0.055)) discard;
-        outColour = vec4(vec3(0.10, 0.17, 0.30) * (is_edge ? 0.9 : 0.6) + lamp_light(pos, normal) * 0.25, 1.0);
+    if (shore < 1.0) discard; // pond.glsl
+    if (counts.w != 0) { // trodden earth, browner and lighter than the water: crumbs, moss in drifts, fallen needles
+        uint kind_ = seed ^ 23u;
+        float moss = smoothstep(0.52, 0.80, patch_ + 0.35 * (unit(seed) - 0.5)), open = 0.0;
+        for (int i = 0; i < 4; i++) { // the map knows cells only: a frayed edge out of four looks at it
+            vec2 look = vec2(float(i & 1), float(i >> 1)) * 0.7 - 0.35 + 0.22 * sin(patch_at.yx * vec2(5.3, 4.1) + float(i));
+            open += 0.25 - 0.25 * smoothstep(0.05, 0.6, textureLod(uTuftMap, (vPos.xy + look - map.xy) / map.zw, 0.0).r);
+        }
+        float bare = step(0.5, open + 0.5 * (unit(hash_u(kind_)) - 0.5));
+        uint kind = hash_u(seed ^ 11u);
+        bool is_needle = unit(kind) < 0.10 && moss < 0.5;
+        float crumb = float(moss > 0.5 ? int[](2, 5, 7, 2)[kind >> 9 & 3u] : is_needle ? int[](15, 60, 13, 15)[kind >> 9 & 3u] : int[](14, 26, 7, 14, 12, 14, 27, 26)[kind >> 9 & 7u]); // " % ' "   / \ - /   . : ' . , . ; :
+        vec3 what = moss > 0.5 ? vec3(0.050, 0.098, 0.030) : is_needle ? vec3(0.21, 0.115, 0.045) : vec3(0.120, 0.082, 0.052);
+        float mark = ink_at(crumb, clamp(in_letter, 0.0, 1.0)) * step(abs(in_letter.y - 0.5), 0.5) * bare;
+        // the soil itself has no cells: its drifts and shadows run smoothly under the signs
+        vec2 here = vPos.xy + origin.xy;
+        float drift = 0.5 + 0.25 * sin(here.x * 1.9 + 1.7 * sin(here.y * 0.9)) + 0.25 * sin(here.y * 2.3 + 1.3 * sin(here.x * 1.1));
+        vec3 soil = mix(vec3(0.0105, 0.0070, 0.0046), vec3(0.0055, 0.0090, 0.0044), smoothstep(0.50, 0.80, drift)) * mix(0.40, 1.0, smoothstep(0.1, 0.9, open)); // under the grass it goes on, darker
+        float by_day = mix(0.55, 1.0, shade_rgb.w);
+        vec3 fall = stage * by_day + 0.16, fall_here = stage_of(vPos, normal) * mix(0.25, 1.0, stand_shade(vPos.xy, 0.0)) * by_day + 0.16;
+        outColour = vec4(BLACK + soil * fall_here + what * mark * (0.45 + 0.55 * unit(hash_u(kind))) * fall, 1.0);
         return;
     }
     outColour = vec4(BLACK + colour * (stage * mix(0.75, 1.35, level) + 0.14) * ink * mix(GROUND_BY_DAY, 1.0, shade_rgb.w), 1.0);

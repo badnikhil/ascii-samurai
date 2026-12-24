@@ -20,10 +20,12 @@
 #define LETTER_W 24
 #define LETTER_H 48
 #define VERTICES_PER_LETTER 6
-#define VERTICES_PER_BLADE 6
-#define BLADES_ON_A_TILE 1200.0f /* at full cover */
-#define BLADE_WIDE_M 0.0048f     /* half of one */
-#define ALL_BLADES_M 8.0f        /* a picture higher than this has fewer and broader ones */
+#define CORNERS 4 /* of a blade; grass.glsl counts them by this too */
+#define INDICES_PER_BLADE 6
+#define BLADES_ON_A_TILE 900.0f /* at full cover */
+#define LYING_ON_A_TILE 1.25f   /* so many times as many where they lie */
+#define BLADES_MAX 1125         /* the two multiplied; their corners fit 16 bits */
+#define ALL_BLADES_M 8.0f       /* a picture higher than this has fewer and broader ones */
 #define SEEDS 420
 #define RING_SQUARES 64 /* as in land.glsl */
 #define RINGS 7
@@ -73,6 +75,7 @@ typedef enum {
     PROGRAM_LAND,
     PROGRAM_WILD_LAND,
     PROGRAM_SEA,
+    PROGRAM_POND,
     PROGRAM_GRASS,
     PROGRAM_SEEDS,
     PROGRAM_GLOW,
@@ -80,13 +83,14 @@ typedef enum {
     PROGRAM_OVERLAY,
     PROGRAM_COUNT
 } ProgramId;
-static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",  "her_under", "her",     "things",
-                                                     "land",  "wild_land", "sea",     "grass",
-                                                     "seeds", "glow",      "develop", "overlay" };
+static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",   "her_under", "her",  "things",
+                                                     "land",   "wild_land", "sea",  "pond",
+                                                     "grass",  "seeds",     "glow", "develop",
+                                                     "overlay" };
 
 typedef struct {
-    int32_t samples;    /* per pixel */
-    float blades, wide; /* how many of the blades of grass, and how much wider these are */
+    int32_t samples;      /* per pixel */
+    float blades, bigger; /* how many of the blades of grass, and how much larger their letters */
 } LookWork;
 static const LookWork FULL = { 4, 1, 1 }, LIGHT = { 2, 0.36f, 1.45f };
 
@@ -117,7 +121,7 @@ static struct {
     GLuint texture[UNIT_COUNT];
     GLuint shadow_fbo[2], samples_fbo, samples_colour, samples_depth, picture_fbo, glow_fbo;
     GLuint her_fbo, her_depth;
-    GLuint frame_buffer, empty_vao, grass_vao, tiles;
+    GLuint frame_buffer, empty_vao, grass_vao, tiles, corners;
     MeshBuffers hero, things, set;
     void (*set_from)(LookSet *set); /* whose set the card has */
     const float *height_from;       /* the terrain that uHeight holds */
@@ -137,6 +141,7 @@ static void textures_init(void);
 static bool targets_init(void);
 static bool fbo_is_whole(const char *name);
 static void buffers_init(void);
+static void corners_init(void);
 static void mesh_buffers_init(MeshBuffers *buffers);
 static void flat_texture(int32_t unit, GLint filter);
 static void upload(const LookScene *look, const GlrLayer *text);
@@ -215,7 +220,7 @@ void glr_look_shutdown(void) {
     const GLuint buffers[] = { L.frame_buffer,   L.tiles,          L.hero.vertices,
                                L.hero.indices,   L.hero.letters,   L.things.vertices,
                                L.things.indices, L.things.letters, L.set.vertices,
-                               L.set.indices,    L.set.letters };
+                               L.set.indices,    L.set.letters,    L.corners };
     glDeleteBuffers(sizeof buffers / sizeof buffers[0], buffers);
     const GLuint vaos[] = { L.empty_vao,       L.grass_vao,       L.hero.mesh_vao,
                             L.hero.letter_vao, L.things.mesh_vao, L.things.letter_vao,
@@ -467,10 +472,23 @@ static void buffers_init(void) {
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(LookTile), NULL);
     glEnableVertexAttribArray(0);
     glVertexAttribDivisor(0, 1);
+    corners_init();
     mesh_buffers_init(&L.hero);
     mesh_buffers_init(&L.things);
     mesh_buffers_init(&L.set);
     glBindVertexArray(L.empty_vao);
+}
+
+/* The two triangles of a blade share two corners: so each of the four is worked out once. */
+static void corners_init(void) {
+    static const uint16_t ORDER[INDICES_PER_BLADE] = { 0, 1, 2, 0, 2, 3 };
+    static uint16_t corners[BLADES_MAX * INDICES_PER_BLADE];
+    for (int32_t i = 0; i < BLADES_MAX * INDICES_PER_BLADE; i++) {
+        corners[i] = (uint16_t)(i / INDICES_PER_BLADE * CORNERS + ORDER[i % INDICES_PER_BLADE]);
+    }
+    glGenBuffers(1, &L.corners);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, L.corners);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof corners, corners, GL_STATIC_DRAW);
 }
 
 static void mesh_buffers_init(MeshBuffers *buffers) {
@@ -719,8 +737,12 @@ static void draw_picture(const LookScene *look) {
         glDrawArrays(GL_TRIANGLES, 0, 6);
     }
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    if (look->set.pond.z > 0 ||
-        look->has_mirror) { /* seen through the holes of water in the land */
+    if (look->set.pond.z > 0) { /* seen through the hole that the pond is in the land */
+        glBindVertexArray(L.empty_vao);
+        use(PROGRAM_POND, PASS_PICTURE);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+    }
+    if (look->set.pond.z > 0 || look->has_mirror) {
         set_mirror(true);
         draw_bodies(look, PASS_PICTURE);
         glEnable(GL_BLEND);
@@ -825,9 +847,12 @@ static void draw_grass(const LookScene *look) {
     const int32_t blades = (int32_t)(BLADES_ON_A_TILE * share * L.work->blades);
     use(PROGRAM_GRASS, PASS_PICTURE);
     glBindVertexArray(L.grass_vao);
-    glUniform1f(place_of(PROGRAM_GRASS, "uWide"), BLADE_WIDE_M * L.work->wide / share);
+    glUniform1f(place_of(PROGRAM_GRASS, "uBigger"), L.work->bigger / sqrtf(share));
     glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
-    glDrawArraysInstanced(GL_TRIANGLES, 0, blades * VERTICES_PER_BLADE, look->tile_count);
+    glUniform1i(place_of(PROGRAM_GRASS, "uUpright"), blades);
+    const int32_t all = (int32_t)(LYING_ON_A_TILE * (float)blades);
+    glDrawElementsInstanced(GL_TRIANGLES, all * INDICES_PER_BLADE, GL_UNSIGNED_SHORT, NULL,
+                            look->tile_count);
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
 }
 
