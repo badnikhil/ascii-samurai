@@ -8,11 +8,13 @@
 
 #include "eye.h"
 #include "grass.h"
+#include "look_clippings.h"
 #include "look_life.h"
 #include "look_set.h"
 #include "look_tricks.h"
 #include "mat4.h"
 #include "orbit.h"
+#include "puddles.h"
 #include "rain.h"
 #include "rgbf.h"
 #include "skeleton.h"
@@ -41,8 +43,9 @@ LookLight look_light(const SkyLight *sky, const Eye *eye, NightMode night);
 #define LOOK_TILES_MAX 4000 /* all within GRASS_REACH_M: some 3 850 */
 #define LOOK_SPHERES 16
 
-typedef struct {                          /* one cell of the grass, as the shader reads it */
-    uint8_t cover, length_cm, way, lying; /* way: grass_way_code of the lying ones */
+typedef struct { /* one cell of the grass, as the shader reads it */
+    /* way: grass_way_code of the lying ones; where none lie, how much is cut off, 255: all */
+    uint8_t cover, length_cm, way, lying;
 } LookTuft;
 
 #define LOOK_LEAN_MAX_RAD 2.0f /* of the numbers below */
@@ -59,6 +62,11 @@ typedef struct {
     LookLean *lean;           /* owned, the same cells */
     uint8_t lying_share[256]; /* of LookTuft.lying, by Grass.lying */
 } LookGrass;
+
+#define LOOK_WATER_MM 20    /* deeper puddles look the same */
+typedef struct {            /* the water on one awake cell, as the shader reads it */
+    uint8_t wetness, depth; /* 255: as wet as ground gets; LOOK_WATER_MM */
+} LookWet;
 
 typedef struct { /* a square of ground with blades on it, in sight */
     float x, y;  /* its south-west corner, whole metres in the world */
@@ -102,6 +110,10 @@ typedef struct LookScene {
     void (*dressed_by)(LookSet *set);
     const Terrain *terrain;
     LookGrass grass;
+    LookWet *wet;   /* owned: the cells of grass.awake */
+    float mirror_m; /* the height of the still water that shows what stands round it */
+    bool has_mirror, is_wet, has_puddles; /* a pond or puddles; anything; puddles */
+    LookClippings clippings;
     LookTile *tiles; /* owned */
     int32_t tile_count;
     Vec4 spheres[LOOK_SPHERES]; /* what darkens the ground it stands on; w: radius */
@@ -112,9 +124,10 @@ typedef struct LookScene {
     LookGusts gusts;
     LookWave wave;
     LookLife life;
-    Vec2 air_m;          /* how far the wind has blown, modulo 8 LOOK_SEED_BOX_M */
-    float time_s;        /* of the sim, for waves and seeds */
-    const Rain *rain;    /* the sim's; its places count from the world's corner */
+    Vec2 air_m;       /* how far the wind has blown, modulo 8 LOOK_SEED_BOX_M */
+    float time_s;     /* of the sim, for waves and seeds */
+    const Rain *rain; /* the sim's; its places count from the world's corner */
+    const Puddles *puddles;
     float back_s;        /* so long before the end of the step is the moment of the picture */
     uint32_t tricks_off; /* LOOK_ bits */
 } LookScene;

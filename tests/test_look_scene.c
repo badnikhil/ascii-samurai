@@ -129,6 +129,56 @@ TEST_F(Meadow, grass_leans_in_the_picture_as_it_does_in_the_simulation) {
     CHECK(most > 0.05f);
 }
 
+/* twenty in one place, every other one in the air: those that lie sink into the heap once they have
+ * lain there for a while, and slowly; none goes in the step in which it lands */
+TEST_F(Meadow, cut_tops_come_to_rest_slowly_and_few_of_a_heap_stay) {
+    static const struct {
+        float down_s, lies, shown_of_ten;
+    } AT[] = { { 1 / 60.0f, 0.0f, 10 },
+               { 0.15f, 0.5f, 10 },
+               { 1.0f, 1.0f, 10 },
+               { 4.5f, 1.0f, 7.5f },
+               { CLIPPING_SETTLES_S, 1.0f, 5 } };
+    Sim *sim = &fixture->scene.sim;
+    Clipping piece = { .at = sim->world.ents[sim->hero_entity].pos,
+                       .way = { 1, 0, 0 },
+                       .length_m = 0.4f };
+    for (int32_t i = 0; i < 20; i++) {
+        clippings_add(&sim->clippings, &piece);
+    }
+    for (size_t t = 0; t < sizeof AT / sizeof AT[0]; t++) {
+        for (int32_t i = 0; i < 20; i += 2) {
+            sim->clippings.pieces[i].down_s = AT[t].down_s;
+        }
+        collect(fixture, &fixture->look);
+        const LookClippings *look = &fixture->look.clippings;
+        float shown = 0, lies = 0;
+        for (int32_t i = 0; i < look->count; i++) {
+            shown += look->pieces[i].shown;
+            lies = fmaxf(lies, look->pieces[i].lies);
+        }
+        CHECK_NEAR(shown, 10 + AT[t].shown_of_ten, 0.2);
+        CHECK_NEAR(lies, AT[t].lies, 0.1);
+    }
+}
+
+/* trodden long grass lies, trodden stubble stands: the picture is told how much was cut off */
+TEST_F(Meadow, stubble_is_told_from_grass_that_was_trodden_down) {
+    Grass *grass = &fixture->scene.sim.grass;
+    const GroundRect awake = grass->sway_rect;
+    const int32_t cell = ground_index(grass->grid, awake.ix0 + 9, awake.iy0 + 9);
+    const LookTuft *tuft = &fixture->look.grass.near[9 * GROUND_ACTIVE_COLS + 9];
+    grass->max_length_cm[cell] = 80;
+    grass->length_cm[cell] = 80;
+    grass->lying[cell] = UINT8_MAX;
+    collect(fixture, &fixture->look);
+    CHECK(tuft->lying > 0);
+    grass->length_cm[cell] = 20;
+    collect(fixture, &fixture->look);
+    CHECK_INT(tuft->lying, 0);
+    CHECK_INT(tuft->way, 191); /* three quarters of 255 */
+}
+
 /* a blink is short, comes in every few seconds and shuts them wholly; two eyes on her head */
 TEST_F(Meadow, her_eyes_are_open_and_blink_now_and_then) {
     const Input in = input_neutral();
@@ -226,6 +276,47 @@ TEST_F(Meadow, every_place_in_the_picture_has_its_tile_of_grass) {
             const Vec3 at = vec3_add(look->camera.eye, vec3_scale(way, far));
             CHECK(has_tile_at(look, at.x, at.y));
         }
+    }
+}
+
+/* a path of two metres shows its puddles, a bare metre in the turf does not */
+TEST_F(Meadow, grass_hides_water_and_closes_over_a_narrow_gap) {
+    Sim *sim = &fixture->scene.sim;
+    const GroundGrid *grid = sim->grass.grid;
+    collect(fixture, &fixture->look);
+    const GroundRect awake = fixture->look.grass.awake;
+    const int32_t ix = awake.ix0 + 40, iy = awake.iy0 + 40;
+    for (int32_t wide = 0; wide <= 8; wide += 4) {
+        for (int32_t i = 0; i < 24 * 24; i++) {
+            const int32_t x = i % 24 - 8, y = i / 24 - 8;
+            const int32_t cell = ground_index(grid, ix + x, iy + y);
+            const bool is_bare = x >= 0 && x < wide && y >= 0 && y < wide;
+            sim->grass.cover[cell] = is_bare ? 0 : 255;
+            sim->puddles.water[cell] = PUDDLES_SKIN + 1500; /* 15 mm */
+        }
+        collect(fixture, &fixture->look);
+        const LookWet middle = fixture->look.wet[41 + 41 * GROUND_ACTIVE_COLS];
+        CHECK_INT(middle.wetness, 255);
+        CHECK_INT(middle.depth > 0, wide == 8);
+        CHECK_INT(fixture->look.has_puddles, wide == 8);
+    }
+}
+
+TEST_F(Meadow, water_shows_where_the_grass_is_mown) {
+    Sim *sim = &fixture->scene.sim;
+    collect(fixture, &fixture->look);
+    const GroundRect awake = fixture->look.grass.awake;
+    for (int32_t mown = 0; mown < 2; mown++) {
+        for (int32_t i = 0; i < 12 * 12; i++) {
+            const int32_t cell =
+                ground_index(sim->grass.grid, awake.ix0 + 36 + i % 12, awake.iy0 + 36 + i / 12);
+            sim->grass.cover[cell] = 255;
+            sim->grass.max_length_cm[cell] = 60;
+            sim->grass.length_cm[cell] = mown ? 45 : 60;    /* as the low cut leaves it */
+            sim->puddles.water[cell] = PUDDLES_SKIN + 1500; /* 15 mm */
+        }
+        collect(fixture, &fixture->look);
+        CHECK_INT(fixture->look.wet[41 + 41 * GROUND_ACTIVE_COLS].depth > 0, mown);
     }
 }
 

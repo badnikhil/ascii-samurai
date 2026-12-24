@@ -211,7 +211,9 @@ void scene_script(const Scene *s, Input *in) {
 
 /* the camera jumps along, instead of travelling there */
 static void go_to_place(Scene *s, int32_t place) {
-    sim_place_hero(&s->sim, s->def->places[place].at_m);
+    const Vec2 at_m = s->def->places[place].at_m;
+    const Sim *sim = &s->sim;
+    sim_place_hero(&s->sim, place == 0 ? biomes_start(&sim->biomes, &sim->terrain, at_m) : at_m);
     camera_come_to_rest(&s->camera, s->view, s->sim.world.ents[s->marker].pos.z);
     orbit_come_to(&s->orbit, s->sim.world.ents[s->marker].pos);
 }

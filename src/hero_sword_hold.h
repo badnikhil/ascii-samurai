@@ -19,6 +19,9 @@ float hero_sword_kick(const HeroSword *sword, float way_by_rate, float way_sq);
 float hero_sword_turn_s(const HeroSword *sword, SwordMoveId id);
 /* against her chest, from the middle between her shoulders */
 SwordHold hero_sword_free_hold(SwordPlace place);
+/* the same for a move whose plane may lie along the ground and low: SwordMove.hands_low_m */
+SwordHold hero_sword_move_hold(const SwordMove *move, SwordPlace place, const BodyAxes *chest,
+                               const SwordGround *ground);
 Vec3 hero_shoulders_middle(const Skeleton *body);
 /* a move begins now, `kick` of its whole way per gather_s faster than what she did before */
 void hero_sword_begin(HeroSword *sword, SwordMoveId id, float kick);

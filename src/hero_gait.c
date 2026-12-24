@@ -92,6 +92,7 @@ void hero_gait_step(HeroGait *gait, const HeroMotion *motion, const Terrain *ter
                      .creeps = creeps(motion) };
     track_motion(gait, &now);
     now.stride = quick_enough_to_turn(stride_at(now.speed_mps, gait->run), motion->turn_radps);
+    now.stride.rate_hz = fmaxf(now.stride.rate_hz, gait->stance.strides_hz);
     /* she does not bounce slower than at the slowest run, or she would fall for longer and deeper
      */
     now.posture = stride_at(fmaxf(vec2_len(gait->vel), gait->run * gait_change_mps()), gait->run);

@@ -163,6 +163,8 @@ TEST_F(Panel, full_panel_shows_her_sword_and_the_speed_of_its_tip_in_one_row) {
     }
     CHECK_INT(rows, 1);
     CHECK(has_text_in_row(grid, grid->rows - 1, "J cut   K sheathe"));
+    CHECK(has_text_in_row(grid, grid->rows - 1, "C+J low cut"));
+    CHECK(has_text_in_row(grid, grid->rows - 1, "Esc menu")); /* and the row is long enough */
 }
 
 /* the last row of text stands on the border, and none hangs below it */

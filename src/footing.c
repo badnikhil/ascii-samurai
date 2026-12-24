@@ -9,7 +9,7 @@
 #define STREAM_BLEND 0.4f
 
 static bool stands_on_a_thing(const Sim *sim, FootingKind *out_kind);
-static FootingKind kind_of_ground(const Terrain *terrain, Vec3 sole);
+static FootingKind kind_of_ground(MappedLand land, Vec3 sole);
 static float grass_at(const Grass *grass, Vec3 sole);
 
 Footing footing_of_hero(const Sim *sim, PavedAt paved_at, Vec3 sole) {
@@ -20,7 +20,7 @@ Footing footing_of_hero(const Sim *sim, PavedAt paved_at, Vec3 sole) {
 Footing footing_of_ground(const Sim *sim, PavedAt paved_at, Vec3 at) {
     Footing footing = { 0 };
     if (!paved_at || !paved_at((Vec2){ at.x, at.y }, &footing.kind)) {
-        footing.kind = kind_of_ground(&sim->terrain, at);
+        footing.kind = kind_of_ground(sim_land(sim), at);
         footing.grass_m = footing.kind == FOOTING_WATER ? 0 : grass_at(&sim->grass, at);
     }
     return footing;
@@ -54,17 +54,21 @@ FootingKind footing_of_surface(const SurfaceProps *surface) {
     return surface->restitution >= SURFACE_STONE.restitution ? FOOTING_STONE : FOOTING_SOIL;
 }
 
-static FootingKind kind_of_ground(const Terrain *terrain, Vec3 sole) {
+static FootingKind kind_of_ground(MappedLand land, Vec3 sole) {
     static const FootingKind KIND_OF[GROUND_MATERIALS] = {
         [GROUND_EARTH] = FOOTING_SOIL,        [GROUND_SAND] = FOOTING_SAND,
         [GROUND_WET_SAND] = FOOTING_WET_SAND, [GROUND_ROCK] = FOOTING_STONE,
-        [GROUND_PEBBLES] = FOOTING_PEBBLES,
+        [GROUND_PEBBLES] = FOOTING_PEBBLES,   [GROUND_LITTER] = FOOTING_SOIL,
+        [GROUND_SHEATHS] = FOOTING_SOIL,      [GROUND_MUD] = FOOTING_SOIL,
+        [GROUND_TRODDEN] = FOOTING_SOIL,
     };
+    const Terrain *terrain = land.terrain;
     const TerrainSample ground = terrain_sample(terrain, sole.x, sole.y);
     const GroundPlace place = {
         .above_sea_m = (float)ground.height_m - terrain->sea_level_m,
         .slope = vec2_len((Vec2){ ground.slope_x, ground.slope_y }),
         .stream_root_m = STREAM_BLEND * sqrtf(terrain_catchment_m2(terrain, sole.x, sole.y)),
+        .soil = BIOME_GROUND[biomes_at(land.biomes, sole.x, sole.y)],
     };
     return place.above_sea_m < 0 ? FOOTING_WATER : KIND_OF[ground_material_at(place)];
 }

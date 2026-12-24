@@ -4,7 +4,7 @@
 
 static void setup(Sim *sim);
 
-/* the places lie on dry land on every island */
+/* the start may lie in the bed of a river: see biomes_start */
 const SceneDef scene_island = {
     .name = "island",
     .summary = "the island of the seed; the game starts here",

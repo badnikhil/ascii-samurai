@@ -117,7 +117,8 @@ void hero_foot_step(HeroGait *gait, const GaitStep *now, int32_t side) {
     }
     const float phase = foot_phase(gait, side);
     const bool stance_over = phase >= now->stride.duty;
-    const bool may_stay = now->creeps && hero_foot_is_home(gait, now, side);
+    const bool may_stay =
+        gait->stance.stands_fast || (now->creeps && hero_foot_is_home(gait, now, side));
     foot->may_lift = foot->may_lift || !stance_over;
     const bool carries = gait->run < 0.5f && !gait->foot[1 - side].planted;
     if (foot->planted && stance_over && foot->may_lift && !may_stay && !carries) {

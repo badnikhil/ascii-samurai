@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "glr_clippings.h"
 #include "glr_gl.h"
 #include "glr_life.h"
 #include "glr_rain.h"
@@ -39,7 +40,7 @@
 #define SHARED_NUMBERS                                                                             \
     SHARED(LOOK_SPHERES) SHARED(LOOK_GUST_BINS) SHARED(LOOK_LAMPS) SHARED(LOOK_FRONT_M)            \
     SHARED(LOOK_SEED_BOX_M) SHARED(LOOK_LEAN_MAX_RAD) SHARED(ORBIT_NEAR_M)                         \
-    SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(MASK_DEEP_M)
+    SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(MASK_DEEP_M) SHARED(LOOK_WATER_MM)
 /* clang-format on */
 
 enum {
@@ -57,13 +58,15 @@ enum {
     UNIT_HER_LIGHT,
     UNIT_HER_FORM,
     UNIT_TOPS,
+    UNIT_RAIN_ON_LAND,
     UNIT_FLY_LIGHT,
     UNIT_COUNT
 };
 static const char *const SAMPLERS[UNIT_COUNT] = {
-    "uGlyphs",     "uHeight",    "uTuftMap", "uTuftNear", "uLean",  "uWind",
-    "uShadowNear", "uShadowFar", "uPicture", "uGlow",     "uCells", "uHerLight",
-    "uHerForm",    "uTops",      "uFlyLight",
+    "uGlyphs", "uHeight",     "uTuftMap",   "uTuftNear", "uLean",
+    "uWind",   "uShadowNear", "uShadowFar", "uPicture",  "uGlow",
+    "uCells",  "uHerLight",   "uHerForm",   "uTops",     "uRainOnLand",
+    "uFlyLight",
 };
 
 typedef enum {
@@ -82,19 +85,21 @@ typedef enum {
     PROGRAM_GLOW,
     PROGRAM_DEVELOP,
     PROGRAM_OVERLAY,
+    PROGRAM_CLIPPINGS,
     PROGRAM_COUNT
 } ProgramId;
 static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",      "her_under", "her",  "things",
                                                      "land",      "sea",       "pond", "grass",
                                                      "seeds",     "rain",      "koi",
                                                      "fireflies", "glow",      "develop",
-                                                     "overlay" };
+                                                     "overlay",   "clippings" };
 
 typedef struct {
     int32_t samples;      /* per pixel */
     float blades, bigger; /* how many of the blades of grass, and how much larger their letters */
+    float rain;           /* how many of the signs of the rain */
 } LookWork;
-static const LookWork FULL = { 4, 1, 1 }, LIGHT = { 2, 0.25f, 1.50f };
+static const LookWork FULL = { 4, 1, 1, 1 }, LIGHT = { 2, 0.25f, 1.50f, 0.5f };
 
 typedef enum { PASS_PICTURE, PASS_SHADOW_NEAR, PASS_SHADOW_FAR, PASS_OUTLINE } LookPass;
 
@@ -106,7 +111,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     int32_t counts[4];
     Vec4 gusts;
     float over_mean[LOOK_GUST_BINS];
-    Vec4 lamps[LOOK_LAMPS], wave, pond, lit, shade, eyes[SIDE_COUNT], air, fly_light;
+    Vec4 lamps[LOOK_LAMPS], wave, pond, lit, shade, eyes[SIDE_COUNT], air, flood, fly_light;
 } FrameBlock;
 
 typedef struct { /* a mesh on the card */
@@ -226,6 +231,7 @@ void glr_look_shutdown(void) {
                             L.hero.letter_vao, L.things.mesh_vao, L.things.letter_vao,
                             L.set.mesh_vao,    L.set.letter_vao };
     glDeleteVertexArrays(sizeof vaos / sizeof vaos[0], vaos);
+    glr_clippings_shutdown();
     glr_rain_shutdown();
     glr_life_shutdown();
     free(L.hero.sent);
@@ -345,6 +351,9 @@ static void textures_init(void) {
     flat_texture(UNIT_LEAN, GL_NEAREST);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RG16_SNORM, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, 0, GL_RG,
                  GL_SHORT, NULL);
+    flat_texture(UNIT_RAIN_ON_LAND, GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RG8, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, 0, GL_RG,
+                 GL_UNSIGNED_BYTE, NULL);
     flat_texture(UNIT_WIND, GL_LINEAR);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RG32F, WIND_NODES, WIND_NODES, 0, GL_RG, GL_FLOAT, NULL);
     flat_texture(UNIT_CELLS, GL_NEAREST);
@@ -463,6 +472,7 @@ static void buffers_init(void) {
     mesh_buffers_init(&L.hero);
     mesh_buffers_init(&L.things);
     mesh_buffers_init(&L.set);
+    glr_clippings_init();
     glr_rain_init();
     glr_life_init();
     glBindVertexArray(L.empty_vao);
@@ -525,6 +535,9 @@ static void upload(const LookScene *look, const GlrLayer *text) {
     glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_LEAN);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, GL_RG, GL_SHORT,
                     look->grass.lean);
+    glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_RAIN_ON_LAND);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, GL_RG,
+                    GL_UNSIGNED_BYTE, look->wet);
     glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_WIND);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, WIND_NODES, WIND_NODES, GL_RG, GL_FLOAT, look->wind);
     glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_CELLS);
@@ -585,6 +598,7 @@ static void upload_block(const LookScene *look) {
         .lit = vec4_of_light(light->lit, light->day),
         .shade = vec4_of_light(light->shade, light->lamps),
         .air = { look->air_m.x, look->air_m.y, L.work == &LIGHT, 0 },
+        .flood = { look->mirror_m - o.z, look->has_puddles, look->is_wet, 0 },
         .fly_light = { look->life.light_first_m.x, look->life.light_first_m.y,
                        1 / (LOOK_FLY_LIGHT_COLS * LOOK_FLY_LIGHT_CELL_M), look->life.fly_count > 0 },
     };
@@ -723,7 +737,7 @@ static void draw_picture(const LookScene *look) {
         glDrawArrays(GL_TRIANGLES, 0, 6);
     }
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    if (look->set.pond.z > 0) { /* seen through the hole that the pond is in the land */
+    if (look->has_mirror) { /* seen through the holes that still water is in the land */
         glBindVertexArray(L.empty_vao);
         use(PROGRAM_POND, PASS_PICTURE);
         glDrawArrays(GL_TRIANGLES, 0, 6);
@@ -742,7 +756,7 @@ static void draw_picture(const LookScene *look) {
     glDepthMask(GL_FALSE);
     draw_all_letters(look);
     glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_TOPS);
-    glr_rain_draw(L.program[PROGRAM_RAIN], look);
+    glr_rain_draw(L.program[PROGRAM_RAIN], look, L.work->rain);
     if (!is_off(look, LOOK_SEEDS) && look->rain->rate_mm_h <= 0) { /* wet ones do not fly */
         glBindVertexArray(L.empty_vao);
         use(PROGRAM_SEEDS, PASS_PICTURE);
@@ -841,6 +855,8 @@ static void draw_grass(const LookScene *look) {
     const int32_t all = (int32_t)(LYING_ON_A_TILE * (float)blades);
     glDrawElementsInstanced(GL_TRIANGLES, all * INDICES_PER_BLADE, GL_UNSIGNED_SHORT, NULL,
                             look->tile_count);
+    use(PROGRAM_CLIPPINGS, PASS_PICTURE);
+    glr_clippings_draw(&look->clippings);
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
 }
 

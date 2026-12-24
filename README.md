@@ -52,7 +52,7 @@ screen, and S is towards you. In the 3D view W is away from the camera, which al
 | K | Y | shake the blood off the blade and put it away | `sheathe` |
 | E | B | interact (no use yet) | `interact` |
 | F | right shoulder | throw a stone the way you last walked; hold for up to a second to throw harder | `throw` |
-| C | left shoulder | crouch while held (no use yet) | `crouch` |
+| C | left shoulder | hold it and press J: one low level cut, for grass; alone it does nothing yet | `crouch` |
 | X | left stick click | sit (no use yet) | `sit` |
 | V | Back | switch view: top-down / side / 3D | `view` |
 | Mouse wheel | | 3D view: nearer, farther; Z changes between the usual distance and a close one | |
@@ -211,11 +211,13 @@ and limits the slopes, and `src/terrain.h` answers height, slope, normal and how
 ### The map of the island
 
 `src/biomes.h` says for every square metre what it is: meadow, forest, bamboo grove, wetland, beach, rock, river bed,
-pond bed, brook, path or village ground. It is worked out at the start from the land and the seed and never changes. Nine
-places are found on the land as it is (`src/biome_places.h`): the village ground just north of the start, a pond, a
-ford, a beach, a bamboo grove, a hill for a shrine, a wood, a pass over the ridge and the shore north of it. Paths of
-trodden earth lead to all of them (`src/footways.h`): across rivers and not along them, and from one step to the next
-never steeper than 20 degrees; `Biomes` keeps their lines. The map (M) shows all this with a legend.
+pond bed, brook, path or village ground. It is worked out at the start from the land and the seed and never changes.
+Nine places are found on the land as it is (`src/biome_places.h`): the village ground just north of the start, a pond,
+a ford, a beach, a bamboo grove, a hill for a shrine, a wood, a pass over the ridge and the shore north of it. Paths
+of trodden earth lead to all of them (`src/footways.h`): across rivers and not along them, and gently, on the default
+island nowhere steeper than 20 degrees from one point to the next (on 40 of 305 islands a piece is steeper, 26 degrees
+at worst); `Biomes` keeps their lines. Where home lies in a river bed she starts at the first dry point of the path.
+The map (M) shows all this with a legend.
 For the pond and the rivers `src/water_beds.c` presses beds into the land of `terrain_generate`, once, at the start: deep
 enough that their water will stay between the banks. Where the rivers end the sea comes in.
 Trees, bamboo, houses and fresh water are still to come: until then a wood is a floor of leaves, a grove one of pale
@@ -225,12 +227,13 @@ dense each kind will be stands in `src/biome_density.c`.
 ### What the ground looks like
 
 `src/ground_material.h` holds the one rule for what lies where: earth, sand below 1.2 m, wet sand at the water, rock
-on steep slopes, pebbles in stream beds, and where the shape of the land does not say, what the map of the island has there. What the ground is made of goes by the slope over one metre round a place, so
-rock has frayed borders and not straight ones. `src/ground_palette.c` has the colours and the glyphs of each,
-`src/ground_look.c` the patterns (crumbs, ripples, cracks, height lines, waves, and the soil in the cut of the side
-view), and `src/terrain_draw_topdown.c` and `src/terrain_draw_side.c` put them on the picture. Away from the map,
-earth shows height lines only where it rises by more than 12 cm a metre. A pattern belongs to a place in the world,
-so `src/ground_sheet.c` keeps it from frame to frame and only works out what comes into sight.
+on steep slopes, pebbles in stream beds, and where the shape of the land does not say, what the map of the island has
+there. What the ground is made of goes by the slope over one metre round a place, so rock has frayed borders and not
+straight ones. `src/ground_palette.c` has the colours and the glyphs of each, `src/ground_look.c` the patterns
+(crumbs, ripples, cracks, height lines, waves, and the soil in the cut of the side view), and
+`src/terrain_draw_topdown.c` and `src/terrain_draw_side.c` put them on the picture. Away from the map, earth shows
+height lines only where it rises by more than 12 cm a metre. A pattern belongs to a place in the world, so
+`src/ground_sheet.c` keeps it from frame to frame and only works out what comes into sight.
 
 ## Grass, wind and solid things
 
@@ -372,7 +375,14 @@ keep them off what is below (`rain_add_cover`; so far the house and the pine of 
 things), and the eaves drip. Drops over a millimetre burst where they land. `rain_rate_at` says how hard it rains on a
 spot, `landings` which drops came down last. The 3D view shows a sample of its own (`assets/look/rain.glsl`): far more
 and finer drops, made on the graphics card from the rate, the slant and the map of what they fall on. In frost (below
-0.5 C) no drops fall, not even with `--rain` or the key R; snow is not drawn, and rain leaves nothing wet.
+0.5 C) no drops fall, not even with `--rain` or the key R; snow is not drawn.
+
+`src/puddles.c` keeps the water on the ground, one number for each cell of 25 cm. Rain wets the ground, what is more
+runs to where the ground is lower and stands there, soaks in by the kind of soil (sand takes all of it, trodden earth
+little) and dries by air and sun over hours of the calendar; far from her a place is caught up when she comes back.
+`puddles_wetness_at` and `puddles_depth_mm` answer for a spot. So far only the 3D view shows it: wet earth and stone
+are darker and shine towards a lamp, puddles mirror the house, the lamps and the sky, take rings, and splash under her
+feet; grass hides the water below it.
 
     ./game --scene lane --view world --start 200:19.2 --rain 4     # steady rain at dusk; 1 is light, 20 a downpour
     ./game --scene meadow --view world --debug                     # R: more rain, and none after the hardest

@@ -71,6 +71,8 @@ static int32_t shining_in(const uint8_t *px, PixelBox box);
 static int32_t brighter_in(const uint8_t *a, const uint8_t *b, PixelBox box);
 static double to_the_right(const uint8_t *from, const uint8_t *to, CellPos off);
 static double redness_of_change(PixelBox box);
+static int32_t blue_in(const uint8_t *picture, PixelBox box);
+static void flood(Studio *studio, Vec2 at, uint16_t mm);
 
 FIXTURE(Studio, meadow_setup, studio_teardown)
 typedef Studio Lane;
@@ -232,6 +234,35 @@ TEST_F(Lane, rain_on_the_pond_is_rain_on_water) {
     CHECK(changed_in(on_ground, other, box) < 20);
 }
 
+/* the ground opens on water, which is blue at night and gives the lamps back */
+TEST_F(Lane, a_puddle_is_water_that_mirrors_the_lamps) {
+    static uint8_t unlit[FB_W * FB_H * 3];
+    scene_start_at(&fixture->scene, SOLSTICE_DAY, 0);
+    const Vec2 lane = LANE_AT_M;
+    const Vec2 at = { lane.x - 0.4f,
+                      lane.y + 1.8f }; /* nothing lit is mirrored here but the lamps themselves */
+    flood(fixture, at, 0);
+    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    const PixelBox box = box_round(fixture, (Vec3){ at.x, at.y, fixture->look.set.at.z }, 8);
+    flood(fixture, at, 10);
+    REQUIRE(take(fixture, (Change){ .no_lamps = true }, unlit));
+    REQUIRE(take(fixture, (Change){ 0 }, other));
+    CHECK(changed_in(whole, other, box) > size_of(box) / 2);
+    CHECK(changed_in(unlit, other, box) > size_of(box) / RAIN_SHARE);
+    CHECK(blue_in(unlit, box) > size_of(box) / 2);
+}
+
+/* the land is drawn in rings, and here a coarse one goes on under the edge of the finer one */
+TEST_F(Lane, a_puddle_shows_no_second_land_under_the_first) {
+    scene_start_at(&fixture->scene, SOLSTICE_DAY, 0);
+    const Vec2 lane = LANE_AT_M;
+    const Vec2 at = { lane.x - 6.3f, lane.y };
+    flood(fixture, at, 10);
+    REQUIRE(take(fixture, (Change){ .no_lamps = true }, whole));
+    const PixelBox box = box_round(fixture, (Vec3){ at.x, at.y, fixture->look.set.at.z }, 5);
+    CHECK(blue_in(whole, box) > size_of(box) * 3 / 4);
+}
+
 TEST_F(Lane, eaves_drip_in_the_picture) {
     REQUIRE(take_rain(fixture, (Change){ 0 }));
     memcpy(whole, other, sizeof whole);
@@ -299,6 +330,37 @@ TEST_F(Lane, koi_and_fireflies_are_in_the_picture_and_nowhere_else) {
     CHECK(of_koi > 100 && of_koi < FB_W * FB_H / 10);
     CHECK(of_a_fly > 4 && of_a_fly < FB_W * FB_H / 10);
     REQUIRE(take(fixture, (Change){ .no_koi = true }, other));
+    CHECK_INT(pixels_apart(whole, other), 0);
+}
+
+/* one top of cut grass in the air a metre before her: a few letters, and only there */
+TEST_F(Studio, cut_top_in_the_air_is_drawn) {
+    Sim *sim = &fixture->scene.sim;
+    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    Clipping piece = { .at = sim->world.ents[sim->hero_entity].pos,
+                       .way = { 1, 0, 0 },
+                       .length_m = 0.5f };
+    piece.at.y -= 1;
+    piece.at.z += 1;
+    clippings_add(&sim->clippings, &piece);
+    REQUIRE(take(fixture, (Change){ 0 }, other));
+    const int32_t apart = pixels_apart(whole, other);
+    CHECK(apart > 0);
+    CHECK(apart < FB_W * FB_H / 50);
+}
+
+/* the picture takes the length from the simulation: shorter grass, and the same once it is back */
+TEST_F(Studio, cut_grass_is_drawn_shorter_until_it_has_grown) {
+    Grass *grass = &fixture->scene.sim.grass;
+    const size_t cells = (size_t)grass->grid->cols * (size_t)grass->grid->rows;
+    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    for (size_t i = 0; i < cells; i++) {
+        grass->length_cm[i] = (uint8_t)(grass->length_cm[i] / 3);
+    }
+    REQUIRE(take(fixture, (Change){ 0 }, other));
+    CHECK(pixels_apart(whole, other) > FB_W * FB_H / 20);
+    memcpy(grass->length_cm, grass->max_length_cm, cells);
+    REQUIRE(take(fixture, (Change){ 0 }, other));
     CHECK_INT(pixels_apart(whole, other), 0);
 }
 
@@ -502,6 +564,29 @@ static double to_the_right(const uint8_t *from, const uint8_t *to, CellPos off) 
 }
 
 /* red over blue of what rain makes brighter */
+static void flood(Studio *studio, Vec2 at, uint16_t mm) {
+    Puddles *puddles = &studio->scene.sim.puddles;
+    for (float y = -0.8f; y <= 0.8f; y += GROUND_CELL_M) {
+        for (float x = -0.8f; x <= 0.8f; x += GROUND_CELL_M) {
+            const Vec2 cell = { at.x + x, at.y + y };
+            puddles->water[ground_index_at(puddles->grid, cell)] =
+                (uint16_t)(PUDDLES_SKIN + mm * PUDDLES_UNITS_PER_MM);
+        }
+    }
+}
+
+/* pixels of the blue of a puddle; land at night is black or grey */
+static int32_t blue_in(const uint8_t *picture, PixelBox box) {
+    int32_t blue = 0;
+    for (int32_t y = box.top; y < box.bottom; y++) {
+        for (int32_t x = box.left; x < box.right; x++) {
+            const uint8_t *px = picture + (size_t)(y * FB_W + x) * 3;
+            blue += px[2] >= px[0] + 6;
+        }
+    }
+    return blue;
+}
+
 static double redness_of_change(PixelBox box) {
     double red = 0, blue = 1;
     for (int32_t y = box.top; y < box.bottom; y++) {

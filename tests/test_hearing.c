@@ -2,6 +2,7 @@
 #include "check.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "grass_fixture.h"
@@ -80,6 +81,34 @@ TEST_F(Walk, heel_is_heard_in_the_step_in_which_it_lands) {
 
 TEST_F(Walk, who_stands_makes_no_step) {
     CHECK_INT(go(fixture, REST, false, SECONDS(5)).sounds, 0);
+}
+
+TEST_F(Walk, grass_that_falls_to_the_blade_is_heard) {
+    Sim *sim = &fixture->sim;
+    sow_all(&sim->grass, 90);
+    Input in = input_neutral();
+    in.pressed[ACT_ATTACK] = true; /* draws, and is on guard after it */
+    sim_step(sim, &in);
+    in.pressed[ACT_ATTACK] = false;
+    go(fixture, REST, false, SECONDS(2));
+    in.held[ACT_CROUCH] = in.pressed[ACT_ATTACK] = true;
+    sim_step(sim, &in);
+    int32_t cuts = 0, heard = 0;
+    for (int32_t i = 0; i < SECONDS(1); i++) {
+        step(fixture, REST, false);
+        if (sim->grass.mown.shoots > 0) {
+            const HearingFrom from = { .sim = sim, .screen_right = EAST };
+            SoundStep with, without;
+            Hearing one = fixture->hearing, other = fixture->hearing;
+            hearing_step(&one, &from, &with);
+            sim->grass.mown.shoots = 0;
+            hearing_step(&other, &from, &without);
+            heard += with.strike_count > without.strike_count;
+            cuts++;
+        }
+    }
+    CHECK(cuts >= 5);
+    CHECK_INT(heard, cuts);
 }
 
 TEST_F(Walk, being_put_elsewhere_makes_no_step) {
@@ -280,6 +309,20 @@ TEST_F(Walk, footing_follows_the_ground) {
     }
     CHECK_INT(kind_at(fixture, 20, 20), FOOTING_PEBBLES);
 }
+
+/* a river's bed is wider than the line of posts that its water runs through */
+TEST_F(Walk, footing_follows_the_map_of_the_island) {
+    Sim *sim = &fixture->sim;
+    const int32_t cols = sim->terrain.posts_x, rows = sim->terrain.posts_y;
+    uint8_t *kinds = calloc((size_t)(cols * rows), 1);
+    REQUIRE(kinds);
+    kinds[10 + 10 * cols] = BIOME_RIVER;
+    kinds[20 + 10 * cols] = BIOME_FOREST;
+    sim->biomes = (Biomes){ .posts_x = cols, .posts_y = rows, .biome = kinds };
+    CHECK_INT(kind_at(fixture, 10, 10), FOOTING_PEBBLES);
+    CHECK_INT(kind_at(fixture, 20, 10), FOOTING_SOIL);
+    CHECK_INT(kind_at(fixture, 30, 10), FOOTING_SOIL);
+} /* the sim frees the map */
 
 TEST_F(Walk, footing_is_what_she_stands_on) {
     static const struct {

@@ -25,11 +25,12 @@ layout(std140) uniform Frame {
     vec4 shade_rgb;     // and out of it; w: 1 when the lamps are lit
     vec4 eyes[2];       // the middle of hers, left and right; w: 0 closed .. 1 open
     vec4 air;           // how far the wind has carried what floats in it, modulo 8 LOOK_SEED_BOX_M; z: 1 in the light picture
+    vec4 flood;         // x: the height of the still water that mirrors; from the origin; y: 1 with puddles; z: 1 when anything is wet
     vec4 fly_light;     // of uFlyLight: its corner from the origin, 1 / its size, 1 when there is a light
 };
 uniform sampler2DArray uGlyphs;
 uniform sampler2D uHeight;
-uniform sampler2D uTuftMap, uTuftNear, uLean, uWind;
+uniform sampler2D uTuftMap, uTuftNear, uLean, uWind, uRainOnLand;
 uniform sampler2D uFlyLight; // of the fireflies, by the ground under them
 uniform sampler2DShadow uShadowNear, uShadowFar;
 
@@ -126,31 +127,62 @@ float pond_at(vec2 xy) {
     return length(at) + 0.07 * sin(3.0 * turn + 1.0) + 0.04 * sin(5.0 * turn);
 }
 // In still water one sees what an eye below it would see: the same picture is drawn a second time
-// from there, and the land has a hole where the pond is.
-const float WATER_M = 0.05; // so deep under the land
+// from there, and the land has a hole where the pond or a puddle is.
+const float WATER_M = 0.05; // so deep under the land the pond lies
+const float PUDDLE_MM = 4.0; // less than this is wet ground
 uniform float uMirror;      // 1: this is that second picture
-float water_z() { return height_at(pond.xy) - WATER_M; }
+float water_z() { return flood.x; }
 vec3 mirrored(vec3 pos) {
     if (uMirror > 0.0) {
         float z = water_z();
         pos.z = 2.0 * z - pos.z;
-        pos.xy += right.xy * 0.018 * sin(pos.z * 17.0 + screen.w * 1.7);
+        pos.xy += right.xy * (0.018 * sin(pos.z * 17.0 + screen.w * 1.7) + 0.012 * sin(pos.z * 41.0 - screen.w * 3.1));
     }
     return pos;
 }
 vec3 seen_from() { return uMirror > 0.0 ? vec3(eye.xy, 2.0 * water_z() - eye.z) : eye.xyz; }
-float in_water() { return uMirror > 0.0 ? 0.55 : 1.0; }
 #ifndef VERTEX
+// in the second picture: where on the water one looks, from the origin
+vec2 at_water() {
+    vec3 way = fwd.xyz + (right.xyz * (gl_FragCoord.x - 0.5 * screen.x) + up.xyz * (gl_FragCoord.y - 0.5 * screen.y)) / screen.z;
+    return eye.xy + way.xy * ((water_z() - eye.z) / way.z);
+}
+float in_water() { return uMirror == 0.0 ? 1.0 : pond_at(at_water()) > 1.05 ? 0.85 : 0.55; }
+vec3 puddle_body() { return mix(vec3(0.0040, 0.0085, 0.0170), vec3(0.0130, 0.0260, 0.0480), direct.w); }
 // whether a ripple has turned this row of the water away from what it mirrors, so that one sees the water
 bool is_torn(float more) { // more: 0 as a wall, less: more whole
     if (uMirror == 0.0) return false;
-    vec3 way = fwd.xyz + (right.xyz * (gl_FragCoord.x - 0.5 * screen.x) + up.xyz * (gl_FragCoord.y - 0.5 * screen.y)) / screen.z;
-    vec2 at = eye.xy + way.xy * ((water_z() - eye.z) / way.z) + mod(origin.xy, 1024.0);
+    vec2 at = at_water();
+    if (pond_at(at) > 1.05) more -= 0.10;
+    at += mod(origin.xy, 1024.0);
     float row = dot(at, normalize(fwd.xy)) / 0.075, own = unit(hash_u(uint(int(floor(row)) + 4096)));
     float open = sin(dot(at, right.xy) * (4.0 + 4.0 * own) + 40.0 * own + screen.w * (0.5 + 0.5 * own));
     return open > 0.62 - more + 0.9 * abs(fract(row) - 0.5);
 }
 #endif
+
+// The rain on the ground. x: how wet it is, 0..1; y: over 0 in a puddle, and so many mm deeper than its rim.
+// One sample, and none in dry weather: every pixel of the ground asks.
+vec2 rain_on(vec2 xy) {
+    vec2 uv = (xy + 0.06 * sin((xy + mod(origin.xy, 1024.0)).yx * 2.9) - awake.xy) / awake.zw;
+    if (flood.z == 0.0 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec2(0.0, -PUDDLE_MM);
+    return textureLod(uRainOnLand, uv, 0.0).rg * vec2(1.0, LOOK_WATER_MM) - vec2(0.0, PUDDLE_MM);
+}
+float wet_at(vec2 xy) { return rain_on(xy).x; }
+float puddle_at(vec2 xy) { return rain_on(xy).y; }
+// The lamps as wet ground or still water throws them to the eye: a streak towards whoever looks, the longer the
+// rougher it is. tight: 1 a mirror, 0 wet earth.
+vec3 lamps_mirrored(vec3 pos, float tight) {
+    vec3 way = normalize(pos - eye.xyz);
+    way.z = -way.z;
+    float sum = 0.0;
+    for (int i = 0; i < counts.z; i++) {
+        vec3 to = lamps[i].xyz - pos;
+        float far = length(to), aside = dot(to / far, right.xyz), over = to.z / far - way.z;
+        sum += lamps[i].w * exp(-aside * aside * mix(30.0, 160.0, tight) - over * over * mix(2.0, 2.6, tight)) / (0.6 + 0.35 * far);
+    }
+    return vec3(1.0, 0.50, 0.16) * sum;
+}
 
 // The light on the ground and the grass as a picture on black needs it: its colour is that of sun or moon,
 // its strength runs only from shadow to light. The hour is told by the colour (look_light.c), not by the dark.
@@ -303,7 +335,7 @@ vec4 low_grass(vec3 pos, Slow slow, vec3 stage, vec3 earth) {
     const float CELL_M[4] = float[](0.054, 0.046, 0.066, 0.029), TURN[4] = float[](0.38, -0.61, 1.02, 0.17);
     const uint STROKES[2] = uint[](FOUR(15, 92, 12, 60), FOUR(86, 7, 15, 89)); // / | , \ and v ' / y
     const uint EARTH[2] = uint[](FOUR(94, 14, 26, 29), FOUR(94, 12, 13, 27)); // ~ . : = and ~ , - ;
-    const uint STUBS = FOUR(7, 26, 7, 2), CLOVER = FOUR(5, 6, 10, 6); // ' : ' " and % & * &
+    const uint STUBS = FOUR(7, 7, 92, 12), CLOVER = FOUR(5, 6, 10, 6); // ' ' | , and % & * &
     float off_m = length(eye.xyz - her.xyz), flat_ = max(-fwd.z, 0.2);
     float size = exp2(max(ceil(log2(off_m * screen.y / screen.z / 9.0)), 0.0));
     float near = 1.0 - smoothstep(9.0, 16.0, off_m); // close by there is a fourth net, of fine signs
@@ -333,7 +365,7 @@ vec4 low_grass(vec3 pos, Slow slow, vec3 stage, vec3 earth) {
         float big = mix(is_light ? 0.85 : 0.60, 1.0, chance(seed, 0u));
         from -= (vec2(chance(seed, 8u), chance(seed, 16u)) - 0.5) * (1.0 - big);
         from = turned(wind + 1.5 * (chance(seed, 24u) - 0.5)) * from;
-        bool is_stub = !is_bare && chance(more, 24u) < 0.85 * cut; // the light end of a cut blade, seen from above
+        bool is_stub = !is_bare && chance(more, 24u) < 0.65 * cut; // the light end of a cut blade, seen from above
         bool is_clover = !is_bare && !is_stub && cut < 0.5 && drift > 0.70 && chance(most, 8u) < (drift - 0.70) * 4.0 && lawn > 0.3;
         bool is_first = (most & 4u) == 0u; // written out: no table, see FOUR
         uint four = is_bare ? (is_first ? EARTH[0] : EARTH[1]) : is_stub ? STUBS : is_clover ? CLOVER : is_first ? STROKES[0] : STROKES[1];
@@ -344,8 +376,8 @@ vec4 low_grass(vec3 pos, Slow slow, vec3 stage, vec3 earth) {
         float ink = smoothstep(0.08, 0.42, textureLod(uGlyphs, vec3(in_ / vec2(24.0, 48.0), glyph), log2(units / (cell_m * px_per_m)) - 0.5).r);
         if (net == 3) ink *= near;
         vec3 colour = is_bare ? earth * mix(0.45, 1.3, chance(most, 16u)) : is_clover ? ground.rgb * vec3(0.72, 0.80, 0.80) * mix(0.6, 1.3, chance(most, 16u)) : ground.rgb * mix(0.45, 1.40, chance(most, 16u));
-        if (is_stub) colour = vec3(0.56, 0.52, 0.25) * mix(0.45, 1.30, chance(most, 16u)) * mix(1.0, 0.75, lit_rgb.w);
-        else if (!is_bare) colour = mix(colour, luminance(colour) * vec3(0.42, 1.10, 0.95), GOLD) * level * mix(1.0, 0.25, cut) * (net == 3 ? 0.50 : net == 0 ? 0.65 : 1.0) * (0.85 + 0.5 * from.y);
+        if (is_stub) colour = mix(vec3(0.52, 0.62, 0.31), ground.rgb * 1.5, 0.5 * near) * mix(0.55, 1.15, chance(most, 16u)); // the pale inside of the stems
+        else if (!is_bare) colour = mix(colour, luminance(colour) * vec3(0.42, 1.10, 0.95), GOLD) * level * mix(1.0, 0.12, cut) * (net == 3 ? 0.50 : net == 0 ? 0.65 : 1.0) * (0.85 + 0.5 * from.y);
         sum = mix(sum, vec4(colour * (is_bare ? on_grass(light, 0.35) + 0.12 : lit), 1.0), ink);
     }
     return vec4(sum.rgb / max(sum.a, 1e-3), sum.a);
