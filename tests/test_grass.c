@@ -252,12 +252,12 @@ TEST_F(Meadow, sown_meadow_after_a_pluck_is_the_recorded_one) {
 
 TEST_F(Meadow, seed_decides_the_meadow) {
     const uint32_t first = fixture->grass.fields_hash;
-    grass_sow(&fixture->grass, &fixture->terrain);
+    grass_sow(&fixture->grass, (MappedLand){ &fixture->terrain, &(Biomes){ 0 } });
     CHECK(fixture->grass.fields_hash == first);
     Meadow other = { 0 };
     REQUIRE(meadow_setup(&other));
     other.grass.seed++;
-    grass_sow(&other.grass, &other.terrain);
+    grass_sow(&other.grass, (MappedLand){ &other.terrain, &(Biomes){ 0 } });
     int32_t changed = 0;
     const int32_t cells = fixture->grid.cols * fixture->grid.rows;
     for (int32_t i = 0; i < cells; i++) {
@@ -296,7 +296,7 @@ TEST_F(Meadow, hash_sees_what_was_sown_outside_the_active_rect) {
     const uint32_t before = grass_hash(&fixture->grass);
     const Vec2 at = ground_cell_centre(SLEEPER);
     terrain_add_hill(&fixture->terrain, at, -5.0f, 2.0f); /* a pond there */
-    grass_sow(&fixture->grass, &fixture->terrain);
+    grass_sow(&fixture->grass, (MappedLand){ &fixture->terrain, &(Biomes){ 0 } });
     CHECK(grass_hash(&fixture->grass) != before);
 }
 
@@ -430,7 +430,7 @@ static bool start_sown(Lawn *lawn, GroundRect extent) {
         !grass_init(&lawn->grass, &lawn->grid, SEED)) {
         return false;
     }
-    grass_sow(&lawn->grass, &lawn->terrain);
+    grass_sow(&lawn->grass, (MappedLand){ &lawn->terrain, &(Biomes){ 0 } });
     step(lawn, FOCUS, 1);
     return true;
 }

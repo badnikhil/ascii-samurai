@@ -25,6 +25,13 @@ typedef struct {
     [first] = { '_', to_ink, paper }, [(first) + 1] = { '/', to_ink, paper }, \
     [(first) + 2] = { '|', to_ink, paper }, [(first) + 3] = { '\\', to_ink, paper }
 
+#define MAP_LOOK(r, g, b)                            \
+    {                                                \
+        { r, g, b }, {                               \
+            PLAIN(1), LINE_MARKS(MARK_CONTOUR, 8, 1) \
+        }                                            \
+    }
+
 static const Look LOOKS[GROUND_PAPERS] = {
     [GROUND_EARTH] = { { 0.0060f, 0.0041f, 0.0024f },
                        { PLAIN(1),
@@ -68,6 +75,47 @@ static const Look LOOKS[GROUND_PAPERS] = {
                            { 'o', 5, 0.8f },
                            { 'O', 8, 1.6f },
                            { '`', 7, 1.1f } } },
+    /* leaves of last autumn, one here and there that is still bright */
+    [GROUND_LITTER] = { { 0.0052f, 0.0036f, 0.0019f },
+                        { PLAIN(1),
+                          { ',', 9, 1 },
+                          { '`', 10, 1.1f },
+                          { '\'', 11, 0.9f },
+                          { '~', 11, 1 },
+                          { '"', 12, 1 },
+                          { ',', 7, 1.1f },
+                          { '.', 11, 0.9f },
+                          LINE_MARKS(MARK_CONTOUR, 9, 1) } },
+    /* long narrow leaves and pale sheaths, criss-cross */
+    [GROUND_SHEATHS] = { { 0.0088f, 0.0072f, 0.0036f },
+                         { PLAIN(1),
+                           { '/', 8, 1.1f },
+                           { '\\', 8, 1 },
+                           { '-', 7, 1.1f },
+                           { '_', 8, 0.95f },
+                           { '/', 10, 0.95f },
+                           { '=', 9, 1.1f },
+                           { '-', 10, 1 },
+                           LINE_MARKS(MARK_CONTOUR, 9, 1) } },
+    [GROUND_MUD] = { { 0.0027f, 0.0026f, 0.0019f },
+                     { PLAIN(1),
+                       { '~', 8, 1.1f },
+                       { '.', 7, 1 },
+                       { '-', 7, 1.2f },
+                       { ',', 9, 1 },
+                       { '.', 9, 0.9f },
+                       { '_', 8, 1.1f },
+                       { 'o', 9, 1 } } },
+    [GROUND_TRODDEN] = { { 0.0092f, 0.0068f, 0.0042f },
+                         { PLAIN(1),
+                           { '.', 9, 1 },
+                           PLAIN(1.08f),
+                           { '.', 11, 1 },
+                           PLAIN(0.92f),
+                           { ',', 10, 1 },
+                           PLAIN(1.04f),
+                           { 'o', 9, 1.05f },
+                           LINE_MARKS(MARK_CONTOUR, 11, 1) } },
     [GROUND_SUBSOIL] = { { 0.0078f, 0.0050f, 0.0026f },
                          { PLAIN(1),
                            { '.', 8, 1 },
@@ -94,7 +142,21 @@ static const Look LOOKS[GROUND_PAPERS] = {
                        PLAIN(1.7f),
                        { '~', 5, 2 },
                        { '~', 3, 2.6f } } },
+    [GROUND_ON_MAP + BIOME_MEADOW] = MAP_LOOK(0.0095f, 0.0190f, 0.0060f),
+    [GROUND_ON_MAP + BIOME_SEA] = MAP_LOOK(0.0038f, 0.0093f, 0.0125f),
+    [GROUND_ON_MAP + BIOME_BEACH] = MAP_LOOK(0.0420f, 0.0300f, 0.0140f),
+    [GROUND_ON_MAP + BIOME_ROCK] = MAP_LOOK(0.0170f, 0.0170f, 0.0190f),
+    [GROUND_ON_MAP + BIOME_RIVER] = MAP_LOOK(0.0100f, 0.0260f, 0.0420f),
+    [GROUND_ON_MAP + BIOME_POND] = MAP_LOOK(0.0040f, 0.0120f, 0.0330f),
+    [GROUND_ON_MAP + BIOME_WETLAND] = MAP_LOOK(0.0036f, 0.0165f, 0.0150f),
+    [GROUND_ON_MAP + BIOME_FOREST] = MAP_LOOK(0.0022f, 0.0072f, 0.0032f),
+    [GROUND_ON_MAP + BIOME_BAMBOO] = MAP_LOOK(0.0240f, 0.0330f, 0.0028f),
+    [GROUND_ON_MAP + BIOME_PATH] = MAP_LOOK(0.0600f, 0.0500f, 0.0320f),
+    [GROUND_ON_MAP + BIOME_VILLAGE] = MAP_LOOK(0.0400f, 0.0120f, 0.0060f),
+    [GROUND_ON_MAP + BIOME_BROOK] = MAP_LOOK(0.0090f, 0.0200f, 0.0110f),
 };
+/* times the light of a paper: what the grade of the map makes of it, measured on a still */
+#define MAP_GAIN 7.0f
 static const Rgbf SEA_DEEP = { 0.0008f, 0.0017f, 0.0042f };
 
 static const Mark BEHIND[BEHIND_MARKS] = {
@@ -150,9 +212,9 @@ static FlaggedCell cell_on_paper(Rgbf paper, Mark mark) {
 }
 
 void ground_behind_make(BehindPalette *palette) {
-    for (int32_t i = 0; i < (BEHIND_MAX_M + 1) * GROUND_PAPERS * BEHIND_MARKS; i++) {
-        const int32_t far_m = i / (GROUND_PAPERS * BEHIND_MARKS);
-        const int32_t paper = i / BEHIND_MARKS % GROUND_PAPERS;
+    for (int32_t i = 0; i < (BEHIND_MAX_M + 1) * GROUND_NEAR_PAPERS * BEHIND_MARKS; i++) {
+        const int32_t far_m = i / (GROUND_NEAR_PAPERS * BEHIND_MARKS);
+        const int32_t paper = i / BEHIND_MARKS % GROUND_NEAR_PAPERS;
         const float left = expf(-(float)far_m / AIR_M);
         const Rgbf seen =
             rgbf_add(rgbf_scaled(LOOKS[paper].paper, left), rgbf_scaled(AIR, 1 - left));
@@ -166,6 +228,15 @@ void ground_behind_make(BehindPalette *palette) {
         palette->cells[far_m][paper][i % BEHIND_MARKS] =
             cell_on_paper(rgbf_scaled(seen, mark.paper), mark);
     }
+}
+
+Rgbf ground_paper(GroundMaterial material) {
+    return LOOKS[material].paper;
+}
+
+Rgb ground_map_colour(Biome biome) {
+    const Rgbf paper = rgbf_scaled(LOOKS[GROUND_ON_MAP + biome].paper, MAP_GAIN);
+    return (Rgb){ srgb(paper.r), srgb(paper.g), srgb(paper.b) };
 }
 
 static uint8_t srgb(float linear) {

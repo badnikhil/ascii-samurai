@@ -45,6 +45,7 @@
 #define CRUMBS_FROM 0.3f
 #define CRUMBS_MIN 0.04f
 #define CRUMBS_MAX 0.35f
+#define LITTER_SHARE 0.25f
 #define PEBBLE_SHARE 0.0015f
 #define FLAT_SAND_ABOVE 0.6f
 #define GRAIN_SHARE 0.024f
@@ -78,6 +79,7 @@ enum { SALT_BROAD = 0x67726f31, SALT_LEDGES, SALT_CLEFTS, SALT_GRAIN };
 
 #define RIPPLE_STEPS 8
 #define CRUMB_KINDS 6
+#define LITTER_KINDS 7
 #define PLAIN_SUBSOIL (1 << 5 | 1 << 6) /* its marks that are only another paper */
 
 /* the bits of a CutCode */
@@ -121,7 +123,9 @@ static void judge_places(Places *restrict places, const LookLattice *lattice, fl
 static int32_t look_cell(int32_t paper, int32_t mark, int32_t shade);
 static int32_t sea_on_map(float above_sea_m);
 static int32_t mark_of(GroundMaterial material, Spot spot);
+static bool has_contours(GroundMaterial material);
 static int32_t earth_mark(Spot spot);
+static int32_t litter_mark(Spot spot);
 static int32_t sand_mark(Spot spot);
 static int32_t wet_sand_mark(Spot spot);
 static int32_t subsoil_mark(Spot spot);
@@ -174,7 +178,9 @@ void ground_look_row(const LookLattice *lattice, float sea_level_m, LookSpan spa
         int32_t paper = (int32_t)material, mark = MARK_PLAIN;
         float shade = (float)places.shade[i], line_every = 1;
         if (is_map) {
-            paper = material == GROUND_EARTH ? GROUND_TURF : paper;
+            paper = relief->soil[i] != GROUND_EARTH ? relief->soil[i]
+                    : material == GROUND_EARTH      ? GROUND_TURF
+                                                    : paper;
         } else if (material == GROUND_ROCK) {
             if (memory->row != span.row) {
                 remember_blocks(memory, lattice, span, GROUND_BLOCKS_M, south_blocks);
@@ -187,7 +193,7 @@ void ground_look_row(const LookLattice *lattice, float sea_level_m, LookSpan spa
         }
         const bool is_slope = is_map || places.slope[i] > CONTOUR_SLOPE;
         if (material == GROUND_ROCK ||
-            (material == GROUND_EARTH && is_slope && spot.broad > CONTOURS_ABOVE)) {
+            (has_contours(material) && is_slope && spot.broad > CONTOURS_ABOVE)) {
             const int32_t line = contour_mark(relief->here[i + 1] * lines_per_m / line_every,
                                               places.to_north[i] * lines_per_row / line_every,
                                               places.to_east[i] * lines_per_col / line_every);
@@ -250,8 +256,9 @@ ROW_CLONES static void judge_places(Places *restrict places, const LookLattice *
         const float broad = places->broad[i], fray = broad - 0.5f, scatter = places->scatter[i];
         const GroundPlace place = { above_sea_m + fray * FRAY_M + scatter * SCATTER_M,
                                     slope + fray * FRAY_SLOPE + scatter * SCATTER_SLOPE,
-                                    relief->stream_root_m[i] * (BED_NARROWEST + BED_FRAY * broad +
-                                                                BED_SCATTER * scatter) };
+                                    relief->stream_root_m[i] *
+                                        (BED_NARROWEST + BED_FRAY * broad + BED_SCATTER * scatter),
+                                    is_map ? GROUND_EARTH : relief->soil[i] };
         const float light = to_north + WEST_LIGHT * to_east;
         const float stops = SLOPE_STOPS * light / (1 + fabsf(light));
         const float shade = stops * GROUND_SHADES_PER_STOP + GROUND_LEVEL_SHADE + 0.5f + scatter;
@@ -385,6 +392,10 @@ static int32_t mark_of(GroundMaterial material, Spot spot) {
     case GROUND_SAND: return sand_mark(spot);
     case GROUND_WET_SAND: return wet_sand_mark(spot);
     case GROUND_PEBBLES: return (int32_t)(spot.chance >> 29); /* one of the first 8 */
+    case GROUND_LITTER:
+    case GROUND_SHEATHS: return litter_mark(spot);
+    case GROUND_MUD:
+    case GROUND_TRODDEN: return earth_mark(spot);
     default: return MARK_PLAIN;
     }
 }
@@ -398,6 +409,19 @@ static int32_t earth_mark(Spot spot) {
     return is_below(spot.chance, clampf(share, CRUMBS_MIN, CRUMBS_MAX))
                ? MARK_CRUMBS + (int32_t)(spot.chance % CRUMB_KINDS)
                : MARK_PLAIN;
+}
+
+/* more leaves than bare ground */
+static int32_t litter_mark(Spot spot) {
+    return is_below(spot.chance, LITTER_SHARE) ? 1 + (int32_t)(spot.chance % LITTER_KINDS)
+                                               : MARK_PLAIN;
+}
+
+/* where the lie of the land can be read from lines: not on sand, pebbles and mud, which are level
+ */
+static bool has_contours(GroundMaterial material) {
+    return material == GROUND_EARTH || material == GROUND_LITTER || material == GROUND_SHEATHS ||
+           material == GROUND_TRODDEN;
 }
 
 /* The wind lays ripples; the noise bends them and leaves flat places between them. */

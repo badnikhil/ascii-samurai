@@ -41,10 +41,20 @@ TEST(the_default_island_has_its_shape) {
     check_shape(island());
 }
 
+/* with the pond and the river beds that the map digs */
 TEST(the_sim_is_given_the_island_of_its_seed) {
     Sim sim;
+    Terrain dug;
+    Biomes biomes;
+    const PlacesConfig places = { SEED, { ISLAND_HOME_X_M, ISLAND_HOME_Y_M } };
     REQUIRE(sim_init(&sim, &(SimConfig){ .seed = SEED, .ground = SIM_GROUND_ISLAND }));
-    CHECK_INT(terrain_hash(&sim.terrain), terrain_hash(island()));
+    REQUIRE(terrain_generate(&dug, SEED));
+    CHECK_INT(terrain_hash(&dug), terrain_hash(island()));
+    REQUIRE(biomes_make(&biomes, &dug, &places));
+    CHECK_INT(terrain_hash(&sim.terrain), terrain_hash(&dug));
+    CHECK(terrain_hash(&dug) != terrain_hash(island()));
+    biomes_free(&biomes);
+    terrain_shutdown(&dug);
     sim_shutdown(&sim);
 }
 

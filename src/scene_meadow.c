@@ -24,6 +24,6 @@ const SceneDef scene_meadow = {
 
 static void setup(Sim *sim) {
     terrain_add_hill(&sim->terrain, HILL_CENTRE_M, HILL_HEIGHT_M, HILL_RADIUS_M);
-    grass_sow(&sim->grass, &sim->terrain);
+    grass_sow(&sim->grass, sim_land(sim));
     wind_set_mean(&sim->wind, SCENE_START_WIND_MPS);
 }

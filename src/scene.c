@@ -141,6 +141,15 @@ void scene_draw(const Scene *s, float alpha, ViewOut *out) {
     }
 }
 
+Vec2 scene_map_point(const Scene *s, const ViewOut *out, Vec2 at_m) {
+    const Camera camera = map_camera(&s->sim.terrain, out->world.rows);
+    const ViewScene scene = { .sim = &s->sim, .camera = &camera, .alpha = 1 };
+    const ViewFrame frame = view_frame_make(VIEW_TOPDOWN, &scene, &out->world);
+    const float height_m = terrain_height(&s->sim.terrain, at_m.x, at_m.y);
+    const ScreenPos at = view_project(&frame, (Vec3){ at_m.x, at_m.y, height_m });
+    return (Vec2){ at.col / (float)(out->world.cols - 1), at.row / (float)(out->world.rows - 1) };
+}
+
 /* the grid has a spare column and row that are not on the screen */
 static CameraShot shot_of(const Scene *s, float alpha, const Grid *world_grid) {
     return (CameraShot){ s->view, alpha, entity_at(&s->sim.world.ents[s->marker], alpha),
