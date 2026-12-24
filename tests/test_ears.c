@@ -14,13 +14,21 @@ TEST(twice_as_far_is_half_the_pressure) {
 }
 
 TEST(thing_on_the_right_of_the_screen_is_louder_in_the_right_ear) {
-    const SoundStrike right = from(0, 4), left = from(0, -4), ahead = from(4, 0);
+    const SoundStrike right = from(0, 9), left = from(0, -9), ahead = from(9, 0);
     CHECK_NEAR(right.gain.right / right.gain.left, sqrt(10), 1e-3); /* 10 dB */
     CHECK_NEAR(left.gain.left, right.gain.right, 1e-5);
     CHECK_NEAR(ahead.gain.left, ahead.gain.right, 1e-6);
     /* the same power in both ears together */
     CHECK_NEAR(right.gain.left * right.gain.left + right.gain.right * right.gain.right,
                2 * ahead.gain.left * ahead.gain.left, 1e-5);
+}
+
+TEST(thing_in_reach_is_heard_in_both_ears) {
+    for (float far_m = 0.2f; far_m <= 2; far_m += 0.2f) {
+        const SoundStrike right = from(0, far_m);
+        CHECK(right.gain.right <= 2.001f * right.gain.left); /* 6 dB */
+        CHECK(right.gain.right > right.gain.left);
+    }
 }
 
 TEST(sound_takes_its_time) {
