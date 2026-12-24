@@ -1,0 +1,29 @@
+#!/bin/bash
+# ./play [start|sun|sunset|lake|village|beach|river|house|meadow|bamboo|SCENE] [hour] [rain mm/h] [more options of ./game]
+# without anything: on the island, near the village. Best picture: HIGH=1 ./play ...   no vsync: NOVSYNC=1 ./play ...
+cd "$(dirname "$0")" || exit 1
+s=island o= h=18 day=172 place=village
+case "$1" in ''|-*|[0-9]*) ;; *) place=$1; shift ;; esac
+case "$place" in
+  sun)     export GAME_PLACE=1 GAME_OFF_M=1 GAME_EAST_M=17; h=17.2 o=172:24:18 ;;
+  sunset)  export GAME_PLACE=1 GAME_OFF_M=2 GAME_EAST_M=17; h=18.2 o=165:15:16 ;;
+  lake)    export GAME_PLACE=1 GAME_OFF_M=18 ;;
+  village|start) export GAME_PLACE=0 GAME_OFF_M=6 ;;
+  beach)   export GAME_PLACE=3 GAME_OFF_M=11 ;;
+  river)   export GAME_PLACE=1 GAME_OFF_M=-14 GAME_EAST_M=-15 ;;
+  house)   s=lane h=19.2 ;;
+  *)       s=$place ;;
+esac
+case "$1" in [0-9]*) h=$1; shift ;; esac
+r=; case "$1" in [0-9]*) r=$1; shift ;; esac
+a=(--view world --scene "$s" --start "$day:$h")
+[ -n "$o" ] && a+=(--orbit "$o")
+[ -z "$HIGH" ] && a+=(--detail light)
+[ -n "$r" ] && a+=(--rain "$r")
+a+=($PLAY_EXTRA "$@")
+case " ${a[*]} " in *" --headless "*) exec ./game "${a[@]}" ;; esac
+# While he plays, every background job (ascii.slice) stands still; they go on when the game is closed.
+trap 'systemctl --user thaw ascii.slice 2>/dev/null' EXIT
+trap 'exit 130' INT TERM HUP
+systemctl --user freeze ascii.slice 2>/dev/null
+./game "${a[@]}"

@@ -1,5 +1,8 @@
 #include "scene.h"
 
+#include <stdio.h>
+#include <stdlib.h>
+
 #define TIME_SCALE_COUNT 3
 
 static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, wide, close */
@@ -60,6 +63,19 @@ bool scene_init(Scene *s, const SceneConfig *config) {
     s->orbit = orbit_start(s->sim.world.ents[s->marker].pos);
     s->debug_layers = s->def->debug_layers;
     go_to_place(s, 0);
+    const char *start = getenv("GAME_PLACE"); /* preview only: a PlaceKind, she stands south of it */
+    if (start && s->def->ground == SIM_GROUND_ISLAND) {
+        const NamedPlace *there = &sim_land(&s->sim).biomes->places[atoi(start) % PLACE_COUNT];
+        const char *off = getenv("GAME_OFF_M");
+        const char *east = getenv("GAME_EAST_M");
+        const Vec2 at = { there->at_m.x + (east ? (float)atof(east) : 0.0f),
+                          there->at_m.y - (off ? (float)atof(off) : 0.0f) };
+        sim_place_hero(&s->sim, at);
+        camera_come_to_rest(&s->camera, s->view, s->sim.world.ents[s->marker].pos.z);
+        orbit_come_to(&s->orbit, s->sim.world.ents[s->marker].pos);
+        fprintf(stderr, "place %s: middle %.1f %.1f, radius %.1f m\n", start, (double)there->at_m.x,
+                (double)there->at_m.y, (double)there->radius_m);
+    }
     return true;
 }
 

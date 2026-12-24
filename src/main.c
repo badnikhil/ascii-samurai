@@ -723,11 +723,29 @@ static int run_window(App *app) {
     }
     platform_open_sound(mix_for_card, &app->sound);
     hold_orbit(app, 0); /* where it starts: he can turn and zoom from there */
+    enum { TENTHS = 1000 }; /* frames by how long they took, in tenths of a millisecond */
+    static int32_t took[TENTHS];
+    int32_t frames = 0;
     double prev = platform_seconds();
     while (!input_frame_pressed(app->input, ACT_QUIT)) {
         double now = platform_seconds();
+        const double tenths = (now - prev) * 1e4;
+        if (++frames > 150) { /* the first ones still set up */
+            took[tenths < TENTHS - 1 ? (int32_t)tenths : TENTHS - 1]++;
+        }
         window_frame(app, now - prev);
         prev = now;
+    }
+    for (int32_t i = 0, sum = 0, half = -1, counted = frames - 150; i < TENTHS && counted > 0; i++) {
+        sum += took[i];
+        if (half < 0 && sum * 2 >= counted) {
+            half = i;
+        }
+        if ((double)sum >= 0.99 * counted) {
+            printf("you played at %.0f fps (half of the frames), 99 of 100 above %.0f fps\n",
+                   1e4 / (half + 0.5), 1e4 / (i + 1.0));
+            break;
+        }
     }
     ui_close(&app->ui);
     glr_shutdown();
