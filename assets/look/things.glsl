@@ -80,6 +80,17 @@ void main() {
         bool is_lattice = stuff == PAPER && (glyph == 92.0 || glyph == 13.0);
         seen = mix(paper_by_day(stage) * (is_lattice ? 0.15 : 0.95), seen, lamps_left());
     }
+    if (stuff >= SHOJI) { // the letter brings its sign and its brightness: set_build.h
+        const vec3 MADE_OF[18] = vec3[](vec3(0.92, 0.88, 0.76), vec3(0.92, 0.86, 0.72), vec3(1.0), vec3(0.50, 0.33, 0.20), vec3(0.24, 0.17, 0.14),
+            vec3(0.86, 0.82, 0.74), vec3(0.24, 0.30, 0.46), vec3(0.46, 0.46, 0.20), vec3(0.70, 0.54, 0.26), vec3(0.42, 0.43, 0.48), vec3(0.62, 0.07, 0.05), vec3(0.10, 0.14, 0.42),
+            vec3(0.10, 0.26, 0.09), vec3(0.24, 0.34, 0.08), vec3(0.48, 0.50, 0.20), vec3(0.75, 0.16, 0.30), vec3(0.36, 0.22, 0.80), vec3(0.24, 0.40, 0.55));
+        float tone = aPlace.y;
+        glyph = aPlace.x;
+        seen = MADE_OF[min(stuff - SHOJI, 17)] * stage * tone * 0.8;
+        if (stuff == SHOJI) seen = mix(MADE_OF[0] * (0.80 + 0.25 * stage), mix(vec3(0.95, 0.27, 0.045), vec3(1.60, 0.92, 0.38), clamp(tone - 0.2, 0.0, 1.0)) * tone, lamps_left());
+        if (stuff == LANTERN) seen = mix(MADE_OF[1] * (1.10 + 0.30 * stage), mix(vec3(0.95, 0.16, 0.02), vec3(2.0, 0.95, 0.32), pow(clamp(facing, 0.0, 1.0), 1.5)) * tone, lamps_left());
+        if (stuff == FLAME) seen = vec3(2.0, 1.1, 0.35) * tone;
+    }
     if (stuff == FLAG || stuff == ROCK) seen *= mix(1.0, 0.42, lit_rgb.w); // or they outshine her
     float size = facing < 0.04 ? 0.0 : 1.0;
     vAt = corner * 0.5 + 0.5;

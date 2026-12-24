@@ -37,6 +37,7 @@ void main() {
         vec3 fill = vStuff == 21 || vStuff == 22 ? vec3(0.050, 0.011, 0.0012) : vStuff == 23 ? vec3(0.5, 0.16, 0.03) : vec3(0.0009, 0.0010, 0.0018);
         if (vStuff == 21 || vStuff == 22) fill = mix(paper_by_day(stage_of(vPos + vNormal * 0.02, normalize(vNormal))) * 0.42, fill, lamps_left());
         if (vStuff == 23) fill *= lamps_left();
+        if (vStuff == SHOJI || vStuff == LANTERN) fill = mix(vec3(0.075, 0.072, 0.062), vec3(0.060, 0.016, 0.003), lamps_left());
         outColour = vec4(max(fill * in_water(), vec3(0.0009, 0.0010, 0.0018)), 1.0); // no blacker than the water
         return;
     }

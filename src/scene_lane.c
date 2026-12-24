@@ -2,6 +2,7 @@
  * lanterns, a pine and a pond among short grass. The sim knows its colliders only. */
 #include <math.h>
 
+#include "lane_garden.h"
 #include "lane_set.h"
 #include "scene_list.h"
 
@@ -13,6 +14,7 @@
 #define BREEZE_MPS { 1.6f, 0.5f }
 
 static void setup(Sim *sim);
+static void fence_in(Sim *sim, Vec3 at);
 static void sow(Sim *sim);
 static float bare_at(Vec2 at_m);
 
@@ -39,12 +41,42 @@ static void setup(Sim *sim) {
         shape_post((Vec3){ at.x + LANE_PINE_M.x, at.y + LANE_PINE_M.y, ground }, 0.2f, 3.0f);
     const Shape lantern =
         shape_post((Vec3){ at.x + LANE_LANTERN_M.x, at.y + LANE_LANTERN_M.y, ground }, 0.3f, 1.5f);
+    fence_in(sim, (Vec3){ at.x, at.y, ground });
     colliders_add(&sim->colliders, &house, &SURFACE_HARD_SOIL);
     colliders_add(&sim->colliders, &pine, &SURFACE_HARD_SOIL);
     colliders_add(&sim->colliders, &lantern, &SURFACE_HARD_SOIL);
     sow(sim);
     wind_set_mean(&sim->wind, (Vec2)BREEZE_MPS);
     sim_set_calendar(sim, NIGHT_DAY, NIGHT_S);
+}
+
+/* the solid things of the garden; at: its middle on the ground */
+static void fence_in(Sim *sim, Vec3 at) {
+    const float thick = 0.06f;
+    for (int32_t i = 0; i < LANE_FENCES; i++) {
+        const Vec4 line = LANE_FENCE_LINES[i];
+        const Vec3 middle = { at.x + 0.5f * (line.x + line.z), at.y + 0.5f * (line.y + line.w),
+                              at.z };
+        const Vec2 half_m = { 0.5f * fabsf(line.z - line.x) + thick,
+                              0.5f * fabsf(line.w - line.y) + thick };
+        const Shape fence = shape_wall(middle, half_m, LANE_FENCE_M);
+        colliders_add(&sim->colliders, &fence, &SURFACE_HARD_SOIL);
+    }
+    const Vec4 gate = LANE_GATE_POSTS;
+    const Vec4 round[] = { { gate.x, gate.y, 0.12f, 2.0f },
+                           { gate.z, gate.w, 0.12f, 2.0f },
+                           { LANE_BASIN_M.x, LANE_BASIN_M.y, 0.40f, 0.52f } };
+    for (int32_t i = 0; i < 3; i++) {
+        const Shape post = shape_post((Vec3){ at.x + round[i].x, at.y + round[i].y, at.z },
+                                      round[i].z, round[i].w);
+        colliders_add(&sim->colliders, &post, &SURFACE_HARD_SOIL);
+    }
+    for (int32_t i = 0; i < LANE_ROCKS + LANE_SHRUBS; i++) {
+        const Vec4 lump = i < LANE_ROCKS ? LANE_ROCKS_M[i] : LANE_SHRUBS_M[i - LANE_ROCKS];
+        const Shape post =
+            shape_post((Vec3){ at.x + lump.x, at.y + lump.y, at.z }, 0.85f * lump.z, lump.w);
+        colliders_add(&sim->colliders, &post, &SURFACE_HARD_SOIL);
+    }
 }
 
 static void sow(Sim *sim) {
