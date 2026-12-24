@@ -23,7 +23,7 @@ layout(std140) uniform Frame {
     vec4 pond;          // its middle from the origin, half its size; 0: none
     vec4 lit_rgb;       // ground and grass in the light; w: 1 day, 0 night
     vec4 shade_rgb;     // and out of it; w: 1 when the lamps are lit
-    vec4 air;           // how far the wind has carried what floats in it, modulo 8 LOOK_SEED_BOX_M
+    vec4 air;           // how far the wind has carried what floats in it, modulo 8 LOOK_SEED_BOX_M; z: 1 in the light picture
 };
 uniform sampler2DArray uGlyphs;
 uniform sampler2D uHeight;
@@ -262,8 +262,16 @@ mat2 turned(float by) { return mat2(cos(by), sin(by), -sin(by), cos(by)); }
 // The low layer of a meadow: small dark signs wherever grass grows, each whole in a cell of its own. The nets
 // of cells lie turned against each other and the signs are turned, shifted and of any size: the eye finds no
 // rows. a: ink. Whoever draws the ground lays this over it; it thins out over half a metre into bare earth.
-// stage: the light there (stage_of); earth: the colour of bare ground between, black: none is drawn.
-vec4 low_grass(vec3 pos, vec3 stage, vec3 earth) {
+// slow: what changes over metres only, from slow_of() at the corners of the ground's mesh, or it is worked out
+// anew in every pixel; stage: the light there (stage_of); earth: the colour of bare ground between, black: none is drawn.
+struct Slow { vec4 ground; float crest, clumps, drift; };
+Slow slow_of(vec2 xy) {
+    vec2 at = xy + mod(origin.xy, 1024.0);
+    return Slow(meadow_at(xy + origin.xy), wave_at(xy),
+                0.5 + 0.27 * sin(at.x * 3.1 + 1.8 * sin(at.y * 2.3)) + 0.23 * sin(at.y * 3.7 + 1.6 * sin(at.x * 1.9 + 1.0)),
+                0.5 + 0.28 * sin(at.x * 1.15 + 2.1 * sin(at.y * 0.83)) + 0.22 * sin(at.y * 1.43 + 1.7 * sin(at.x * 0.71)));
+}
+vec4 low_grass(vec3 pos, Slow slow, vec3 stage, vec3 earth) {
     const float CELL_M[4] = float[](0.054, 0.046, 0.066, 0.029), TURN[4] = float[](0.38, -0.61, 1.02, 0.17);
     const int STROKES[8] = int[](15, 92, 12, 60, 86, 7, 15, 89); // / | , \ v ' / y
     const int EARTH[8] = int[](94, 14, 26, 29, 94, 12, 13, 27); // ~ . : = ~ , - ;
@@ -273,19 +281,18 @@ vec4 low_grass(vec3 pos, vec3 stage, vec3 earth) {
     float near = 1.0 - smoothstep(9.0, 16.0, off_m); // close by there is a fourth net, of fine signs
     vec2 world = pos.xy + mod(origin.xy, 1024.0), across = right.xy, ahead = normalize(fwd.xy);
     vec4 here = tuft_at(pos.xy, vec2(0.0));
-    vec4 ground = meadow_at(pos.xy + origin.xy);
-    float crest = wave_at(pos.xy), lawn = 1.0 - smoothstep(0.10, 0.40, here.g * 2.55); // short: this layer is all there is
+    vec4 ground = slow.ground;
+    float crest = slow.crest, clumps = slow.clumps, drift = slow.drift, lawn = 1.0 - smoothstep(0.10, 0.40, here.g * 2.55); // short: this layer is all there is
     vec3 light = stage * mix(0.45, 1.0, stand_shade(pos.xy, 0.05));
     vec3 lit = on_grass(light, 0.30) * 1.2 + 0.12;
-    float clumps = 0.5 + 0.27 * sin(world.x * 3.1 + 1.8 * sin(world.y * 2.3)) + 0.23 * sin(world.y * 3.7 + 1.6 * sin(world.x * 1.9 + 1.0));
-    float drift = 0.5 + 0.28 * sin(world.x * 1.15 + 2.1 * sin(world.y * 0.83)) + 0.22 * sin(world.y * 1.43 + 1.7 * sin(world.x * 0.71));
     float level = mix(0.55, 1.35, ground.w) * mix(0.50, 1.50, clumps) * mix(0.55, 1.20, lawn) * mix(1.0, gust_light(crest), mix(0.5, 1.0, lawn));
     float wind = clamp(dot(gusts.xy, across), -1.0, 1.0) * (0.12 + 0.45 * max(crest, 0.0));
     float px_per_m = screen.z / max(dot(pos - eye.xyz, fwd.xyz), 0.1);
     vec2 seen = vec2(dot(world, across), dot(world, ahead) * flat_);
     vec4 sum = vec4(0.0);
-    for (int i = 0; i < (near > 0.0 ? 4 : 3); i++) {
-        int net = near > 0.0 ? (i + 3) % 4 : i; // the fine one lies under the others
+    bool is_light = air.z > 0.0; // the light picture: two nets, and their signs fill the cells
+    for (int i = is_light ? 1 : near > 0.0 ? -1 : 0; i < 3; i++) {
+        int net = i < 0 ? 3 : i; // the fine one lies under the others
         float cell_m = CELL_M[net] * size;
         vec2 grid = turned(TURN[net]) * seen / cell_m, cell = floor(grid);
         uint seed = hash_at(ivec2(cell), 77u + 13u * uint(net)), more = hash_u(seed), most = hash_u(more);
@@ -294,7 +301,7 @@ vec4 low_grass(vec3 pos, vec3 stage, vec3 earth) {
         vec4 tuft = tuft_at(centre, (vec2(unit(more), unit(most)) - 0.5) * 0.9);
         bool is_bare = unit(hash_u(most)) > smoothstep(0.02, 0.18, tuft.r) * step(0.004, tuft.g);
         if (is_bare && (earth.r <= 0.0 || net == 0)) continue;
-        float big = mix(0.60, 1.0, unit(hash_u(seed ^ 3u)));
+        float big = mix(is_light ? 0.85 : 0.60, 1.0, unit(hash_u(seed ^ 3u)));
         from -= (vec2(unit(hash_u(seed ^ 4u)), unit(hash_u(seed ^ 5u))) - 0.5) * (1.0 - big);
         from = turned(wind + 1.5 * (unit(more) - 0.5)) * from;
         bool is_clover = !is_bare && drift > 0.70 && unit(hash_u(seed ^ 6u)) < (drift - 0.70) * 4.0 && lawn > 0.3;

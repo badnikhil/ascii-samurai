@@ -3,6 +3,8 @@
 uniform vec4 uRing; // the middle from the origin; the size of a square; 1: with a hole
 uniform int uPass;
 out vec3 vPos;
+out vec4 vGround; // the parts of Slow
+out vec3 vSlow;
 const int N = 64;
 void main() {
     int quad = gl_VertexID / 6, corner = gl_VertexID % 6;
@@ -22,12 +24,19 @@ void main() {
     ivec2 off = abs(at - N / 2);
     if (uRing.w > 0.0 && max(off.x, off.y) < N / 4 - 1) z -= 0.4 * uRing.z;
     vPos = vec3(xy, z);
+    vGround = vec4(0.0); vSlow = vec3(0.0);
+    if (uPass == 0 && counts.w == 0) {
+        Slow slow = slow_of(xy);
+        vGround = slow.ground; vSlow = vec3(slow.crest, slow.clumps, slow.drift);
+    }
     gl_Position = (uPass == 0 ? to_screen : to_shadow[uPass - 1]) * vec4(vPos, 1.0);
     bool hole = uRing.w > 0.0 && all(greaterThanEqual(from, ivec2(2 - N / 4))) && all(lessThan(from, ivec2(N / 4 - 2)));
     if (hole) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }
 #else
 in vec3 vPos;
+in vec4 vGround;
+in vec3 vSlow;
 uniform int uPass;
 out vec4 outColour;
 
@@ -62,9 +71,9 @@ vec3 meadow_ground() {
     float grown = mix(mix(grows.x, grows.y, on.x), mix(grows.z, grows.w, on.x), on.y), grassy;
     vec3 normal = normal_at(vPos.xy, 0.7), light = stage_of(vPos, normal);
     vec3 earth = ground_albedo(vPos.xy, vPos.z, normal, vec2(0.0), grassy);
-    vec3 soil = mix(vec3(0.0080, 0.0078, 0.0058), vec3(0.0045, 0.0115, 0.0050) * mix(0.6, 1.3, meadow_at(vPos.xy + origin.xy).w), grown);
+    vec3 soil = mix(vec3(0.0080, 0.0078, 0.0058), vec3(0.0045, 0.0115, 0.0050) * mix(0.6, 1.3, vGround.w), grown);
     soil *= on_grass(light, 0.35) * mix(1.0, 0.6, grown) + 0.16;
-    vec4 low = low_grass(vPos, light, mix(earth, vec3(luminance(earth)), 0.45) * 0.8);
+    vec4 low = low_grass(vPos, Slow(vGround, vSlow.x, vSlow.y, vSlow.z), light, mix(earth, vec3(luminance(earth)), 0.45) * 0.8);
     return BLACK + mix(soil, low.rgb, low.a);
 }
 void main() {
