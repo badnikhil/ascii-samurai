@@ -30,7 +30,7 @@ void main() {
     int id = gl_VertexID >> 2, kind = 0;
     for (int i = 0; i < 3 && id >= uParts[i]; i++) { id -= uParts[i]; kind++; }
     uint name = hash_at(ivec2(id, kind), 0xfa11u);
-    float period = kind == 3 ? mix(0.50, 1.15, unit(hash_u(name ^ 9u))) : 2.2, turns = screen.w / period + unit(name), age = fract(turns) * period;
+    float period = kind == 3 ? mix(0.50, 1.15, unit(hash_u(name ^ 9u))) : 2.5, turns = screen.w / period + unit(name), age = fract(turns) * period;
     uint own = hash_u(name ^ uint(int(floor(turns))) * 0x9e3779b1u), more = hash_u(own), most = hash_u(more);
     float a = unit(own), b = unit(more), c = unit(most), d = unit(hash_u(most));
     vec3 down = vec3(uFall.xy, 0.0), side = vec3(-uFall.y, uFall.x, 0.0), head, tail;

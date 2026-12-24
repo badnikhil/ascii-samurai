@@ -46,7 +46,7 @@ void main() {
     vec2 at = vec2(dot(off, uFall.xy), dot(off, vec2(-uFall.y, uFall.x))) - wind_ * 0.16 * z; // it drifts as it rises
     float round_ = exp(-at.y * at.y / 7.5 - (at.x - 2.0) * (at.x - 2.0) / 9.0);
     float high = exp(-z / 1.5) + 0.32 * exp(-(z - 2.0) * (z - 2.0) / 9.0);
-    if (round_ * high < 0.03) discard; // nothing to see there
+    if (round_ * high < 0.02) discard; // nothing to see there
     // it wells up in puffs and tears
     float across = dot(vPos.xy + mod(origin.xy, 1024.0), right.xy) - dot(wind.zw, right.xy) * 0.55 * screen.w, t = screen.w;
     float broad = textureLod(uRough, vec2(across / 9.0 + 0.37 * vSheet, (z - 0.75 * t) / 7.0 + 0.61 * vSheet), 0.0).r;
@@ -62,10 +62,10 @@ void main() {
     vec3 seen = light * haze;
     float angle = degrees(acos(clamp(dot(way, -to_light.xyz), -1.0, 1.0)));
     float in_mist = 0.25 + 0.75 * puffs;
-    float sprayed = exp(-at.y * at.y / 26.0 - (at.x - 2.5) * (at.x - 2.5) / 18.0) * (exp(-z / 3.2)) * smoothstep(0.0, 0.5, z) * in_mist * free_ * smoothstep(0.0, 0.35, much);
+    float sprayed = exp(-at.y * at.y / 26.0 - (at.x - 2.5) * (at.x - 2.5) / 18.0) * (exp(-z / 3.2)) * smoothstep(0.0, 0.5, z) * in_mist * free_;
     vec3 colours = bow(angle);
     colours = mix(vec3(luminance(colours)) * vec3(0.8, 0.95, 1.1), colours, lit_rgb.w); // by the moon it is white
-    seen += colours * sprayed * lit * to_light.w * luminance(lit_rgb.rgb) * mix(0.055, 0.19, lit_rgb.w);
+    seen += colours * sprayed * lit * to_light.w * luminance(lit_rgb.rgb) * mix(0.07, 0.24, lit_rgb.w);
     outColour = vec4(seen, haze);
 }
 #endif

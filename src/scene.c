@@ -220,7 +220,9 @@ static void go_to_place(Scene *s, int32_t place) {
         is_fall ? waterfall_shore(&sim->waterfall) : s->def->places[place].at_m;
     sim_place_hero(&s->sim, place == 0 ? biomes_start(&sim->biomes, &sim->terrain, at_m) : at_m);
     camera_come_to_rest(&s->camera, s->view, s->sim.world.ents[s->marker].pos.z);
-    orbit_come_to(&s->orbit, look_at_the_fall(s));
+    (void)look_at_the_fall(s); /* it says how far off the camera stands there, */
+    orbit_come_to(&s->orbit, s->sim.world.ents[s->marker].pos);
+    orbit_come_to(&s->orbit, look_at_the_fall(s)); /* and from there how high it looks */
 }
 
 static void apply_view_keys(Scene *s, const Input *in) {
