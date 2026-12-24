@@ -56,6 +56,7 @@ void scene_set_look_ahead(Scene *s, int32_t percent_of_screen);
 void scene_run_steps(Scene *s, InputState *input, int32_t steps);
 /* another day and time of day at once, with eyes used to its light */
 void scene_start_at(Scene *s, int32_t day_of_year, double day_s);
+void scene_hold_rain(Scene *s, float rate_mm_h); /* there at once; 0: a clear sky */
 /* how the eye sees the world's light in the scene's view */
 GlrGrade scene_grade(const Scene *s, NightMode night);
 void scene_draw(const Scene *s, float alpha, ViewOut *out);
