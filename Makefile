@@ -186,7 +186,7 @@ run: game
 	$(NVIDIA) ./game
 
 run-igpu: game
-	./game
+	__NV_PRIME_RENDER_OFFLOAD=0 ./game
 
 clean:
 	rm -rf game game-debug build

@@ -16,6 +16,13 @@ typedef struct {
     WindowMode mode;
 } PlatformConfig;
 
+/* there while the NVIDIA driver is loaded */
+#define PLATFORM_NVIDIA_DRIVER "/proc/driver/nvidia/version"
+
+/* Before platform_open: asks for the NVIDIA card of a laptop with two, if its driver is there and
+ * the player's environment does not choose a card itself (__NV_PRIME_RENDER_OFFLOAD=0: the
+ * integrated one). */
+void platform_prefer_nvidia(const char *driver_file);
 MUST_CHECK bool platform_open(PlatformConfig config); /* GL 4.3 core, or 3.3 with a warning */
 void *platform_gl_proc(const char *name);
 void platform_poll(InputState *input); /* begins an input frame, then feeds it the event queue */
