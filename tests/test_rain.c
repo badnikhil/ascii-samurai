@@ -349,6 +349,7 @@ TEST_F(Yard, drops_stay_in_the_box_round_her) {
 }
 
 TEST_F(Yard, same_seed_gives_the_same_drops) {
+    set_wind(fixture, 7);
     fixture->air.rain_rate_mm_h = 10;
     step_n(fixture, &fixture->rain, SETTLE_STEPS);
     step_n(fixture, &fixture->other, SETTLE_STEPS);
