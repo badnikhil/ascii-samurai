@@ -10,8 +10,8 @@
 #define CLOUD_TEXELS 128
 #define CLOUD_ROUND_M 512.0f /* the map covers so much; then it comes again without a seam */
 #define CLOUD_SHADE 0.5f     /* so much of the light a cloud takes away */
-/* half the breadth of an edge, as a share of the map: some 8 m from light to shade, as the sun,
- * half a degree wide, makes it under a cloud 1000 m high */
+/* half the breadth of an edge, in levels of the map; by eye: at twice as much the shadows pass for
+ * patches of the grass */
 #define CLOUD_SOFT 0.05f
 
 typedef struct {
