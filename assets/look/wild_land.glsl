@@ -79,9 +79,9 @@ vec3 boulder_over(vec3 under, vec2 place, vec4 stone, float net_m, vec3 light, f
     vec3 paint = mix(vec3(0.25, 0.255, 0.275), vec3(0.29, 0.25, 0.20), step(0.6, stone.y)) * (0.65 + 0.7 * fract(stone.y * 13.0)) * damp;
     float moss = smoothstep(0.52, 0.66, grain(place, 4.0).r + 0.12 * stone.x) * step(0.45, fract(stone.y * 31.0));
     paint = mix(paint, vec3(0.13, 0.19, 0.055), 0.7 * moss);
-    vec2 worn = signs_on(place, px_m, vec2(0.058, 0.074), vec2(0.86, -0.50), 2.2, 0.78, 14u, ivec4(32, 40, 6, 24)); // @ H & 8
+    vec2 worn = signs_on(place, px_m, vec2(0.058, 0.074), vec2(0.86, -0.50), 2.2, 0.78, 14u, FOUR(32, 40, 6, 24)); // @ H & 8
     float edge_m = stone.x * net_m * 0.33;
-    vec2 rim = signs_on(place, px_m, vec2(0.050, 0.030), stone.zw, 0.0, 1.0, 15u, ivec4(13, 29, 13, 13));
+    vec2 rim = signs_on(place, px_m, vec2(0.050, 0.030), stone.zw, 0.0, 1.0, 15u, FOUR(13, 29, 13, 13));
     float line = smoothstep(0.075, 0.055, edge_m);
     float seen = mix(mix(0.22, 0.50 + 0.50 * worn.y, worn.x), mix(0.16, 1.9, rim.x), line);
     return paint * light * facing * seen;
@@ -205,7 +205,7 @@ vec3 washed_up(vec2 xy, vec2 place, float px_m, int kind, vec3 seen, vec3 light)
     if (kind != SAND && kind != WET_SAND) return seen;
     float above = height_at(xy) - origin.w;
     float line = exp(-pow((above - 0.42 - 0.12 * (grain(place, 19.0).r - 0.5)) / 0.018, 2.0)) * smoothstep(0.42, 0.62, grain(place, 8.0).r);
-    vec2 shell = signs_on(place + 0.9, px_m, vec2(0.050, 0.060), vec2(1.0, 0.0), 6.28, 0.005 + 0.05 * line, 22u, ivec4(8, 67, 32, 10));
+    vec2 shell = signs_on(place + 0.9, px_m, vec2(0.050, 0.060), vec2(1.0, 0.0), 6.28, 0.005 + 0.05 * line, 22u, FOUR(8, 67, 32, 10));
     return mix(seen, vec3(0.62, 0.55, 0.47) * light, shell.x);
 }
 
@@ -235,9 +235,9 @@ float swell(vec2 at, float t) { // 0..1, slow: as on the pond of the lane, and b
     return 0.51 + 0.75 * air_ + 0.35 * airs + 0.16 * sin(dot(at, vec2(2.1, 3.7)) - t * 0.9) + 0.12 * sin(dot(at, vec2(-3.3, 5.1)) - t * 1.3) + 0.07 * sin(dot(at, vec2(6.7, 2.3)) - t * 1.7);
 }
 // a sign in its cell, 0..1 right and up. The size is told: inside a branch the card cannot find it.
-float ink_of(int glyph, vec2 at, float cell_px) {
+float ink_of(float glyph, vec2 at, float cell_px) {
     if (any(lessThan(at, vec2(0.0))) || any(greaterThan(at, vec2(1.0)))) return 0.0;
-    return smoothstep(0.10, 0.44, textureLod(uGlyphs, vec3(at.x, 1.0 - at.y, float(glyph)), max(log2(24.0 / cell_px), 0.0)).r);
+    return smoothstep(0.10, 0.44, textureLod(uGlyphs, vec3(at.x, 1.0 - at.y, glyph), max(log2(24.0 / cell_px), 0.0)).r);
 }
 // Water that stands, drawn as pond.glsl draws that of the lane: an even dark body, on it signs that keep their
 // cell and only change their light. top: where the eye meets it; deep: metres of water there
@@ -254,7 +254,7 @@ vec3 still_water(vec2 top, float z, float deep, vec3 bed, float px_m) {
     float middle = smoothstep(0.05, 0.9, deep), bottom = smoothstep(0.34, 0.03, deep);
     vec3 dark = vec3(0.0022, 0.0085, 0.0095) * mix(1.0, 1.5, direct.w) * mix(1.5, 0.75, middle);
     vec3 body = mix(dark + heaven * 0.09, bed * 0.22, bottom * 0.7);
-    int glyph = int[](94, 13, 94, 29, 94, 14, 13, 94)[seed & 7u]; // ~ - ~ = ~ . - ~
+    float glyph = one_of((seed & 4u) == 0u ? FOUR(94, 13, 94, 29) : FOUR(94, 14, 13, 94), seed); // ~ - ~ = ~ . - ~
     float light = 0.20 + mix(0.55, 1.5 * wave * wave, direct.w) * (0.6 + 0.8 * unit(hash_u(seed ^ 3u)));
     float crest = smoothstep(0.76, 0.92, wave + 0.10 * unit(more));
     // she stands in it: the water parts round her, and rings go out from there
@@ -263,16 +263,16 @@ vec3 still_water(vec2 top, float z, float deep, vec3 bed, float px_m) {
     crest = max(crest, ring);
     vec3 sign_ = (dark * 1.6 + heaven) * light + heaven * mix(vec3(2.6), 3.0 * lit_rgb.rgb / max(luminance(lit_rgb.rgb), 1e-3), 0.85 * lit_rgb.w) * crest; // a low sun gilds the crests
     bottom *= 1.0 - 0.5 * crest;
-    if (unit(hash_u(more)) < bottom * 0.8) { glyph = int[](79, 14, 79, 26)[more & 3u]; sign_ = mix(sign_, bed * 1.3, bottom); } // o . o :
+    if (unit(hash_u(more)) < bottom * 0.8) { glyph = one_of(FOUR(79, 14, 79, 26), more); sign_ = mix(sign_, bed * 1.3, bottom); } // o . o :
     float ink = ink_of(glyph, at, cell_px);
-    float between = ink_of(94, vec2(fract(grid.x + 0.37), fract(grid.y + 0.5)), cell_px) * (1.0 - ink) * (1.0 - bottom);
+    float between = ink_of(94.0, vec2(fract(grid.x + 0.37), fract(grid.y + 0.5)), cell_px) * (1.0 - ink) * (1.0 - bottom);
     // stars stand still in the picture; the swell puts them out and lights them again
     const float SKY_CELLS = 40.0;
     vec2 heaven_at = (top - eye.xy) / (eye.z - z) * SKY_CELLS;
     uint star = hash_at(ivec2(floor(heaven_at)), 7u);
     vec2 in_star = (fract(heaven_at) - 0.3 - 0.4 * vec2(unit(hash_u(star ^ 1u)), unit(hash_u(star ^ 2u)))) * (eye.z - z) / SKY_CELLS;
     in_star = vec2(dot(in_star, across), dot(in_star, ahead)) / CELL_M + 0.5;
-    float shine = ink_of((star >> 9 & 3u) == 0u ? 11 : 10, in_star, cell_px) * step(unit(star), 0.11) * step(direct.w, 0.5) * night * (1.0 - bottom); // + *
+    float shine = ink_of((star >> 9 & 3u) == 0u ? 11.0 : 10.0, in_star, cell_px) * step(unit(star), 0.11) * step(direct.w, 0.5) * night * (1.0 - bottom); // + *
     // the sky by Fresnel's law: little from above, much where the eye skims over the water
     float skims = 0.02 + 0.98 * pow(1.0 - from.z, 5.0);
     vec3 above = sky_colour(from);
@@ -282,7 +282,7 @@ vec3 still_water(vec2 top, float z, float deep, vec3 bed, float px_m) {
     vec2 from_her_way = place + across * off.x + ahead * off.y; // small waves, their crests across the way to the sun
     float ripple = 0.5 + 0.25 * sin(dot(from_her_way, vec2(3.1, 9.7)) - screen.w * 2.1 + 5.0 * wave) + 0.25 * sin(dot(from_her_way, vec2(-7.9, 6.3)) - screen.w * 1.7);
     float sun_on = sun_spark(share, unit(hash_u(seed ^ 11u)), ripple);
-    float disc = ink_of(int[](94, 29, 94, 10)[seed >> 7 & 3u], at, cell_px); // ~ = ~ *
+    float disc = ink_of(one_of(FOUR(94, 29, 94, 10), seed >> 7), at, cell_px); // ~ = ~ *
     vec3 seen = mix(body, sign_, max(ink, 0.30 * between));
     seen += sun_on_water() * (0.045 * share + share * 0.10 * disc + 1.5 * sun_on * disc);
     return seen + vec3(0.50, 0.58, 0.72) * shine * (0.25 + 0.9 * unit(hash_u(star))) * smoothstep(0.15, 0.55, swell(place * 1.7, screen.w * 1.3));
@@ -293,7 +293,9 @@ vec3 water_over(vec4 water, vec2 bed_place, vec3 bed, float px_m, vec3 way_in) {
     vec2 top = vPos.xy + way_in.xy / way_in.z * water.x, place = to_world(top); // the eye meets the surface first
     float speed = length(water.yz), deep = water.x;
     if (speed < STILL_MPS) {
-        if (fresh.y > 0.0) gl_FragDepth = 1.0; // she and the bank are drawn into it later, upside down
+        // She and the bank are drawn into it later, upside down: it lies behind all that is nearer than 75 m,
+        // but in its own order, for the sunk hem of a coarser ring lies under it.
+        if (fresh.y > 0.0) gl_FragDepth = mix(0.998, 1.0, gl_FragCoord.z);
         return still_water(top, vPos.z + deep, deep, bed, px_m);
     }
     vec2 way = speed > 0.02 ? water.yz / speed : vec2(0.91, -0.42);
@@ -322,7 +324,7 @@ vec3 water_over(vec4 water, vec2 bed_place, vec3 bed, float px_m, vec3 way_in) {
     colour = mix(colour, bed * vec3(0.40, 0.62, 0.66), exp(-5.5 * deep) * (1.0 - bright));
     colour = mix(colour, vec3(0.62, 0.70, 0.74) * light, foam);
     float coarse = max(px_m / 0.0098, 1.0);
-    vec2 mark = signs_on(place, px_m, vec2(0.082, 0.062) * coarse, way, 0.30, 0.92, 32u, ivec4(94, 29, 13, 94));
+    vec2 mark = signs_on(place, px_m, vec2(0.082, 0.062) * coarse, way, 0.30, 0.92, 32u, FOUR(94, 29, 13, 94));
     vec3 body = mix(dark, bed * 0.30, exp(-5.5 * deep)) + colour * 0.16 * max(bright, foam);
     float share = sun_share(normalize(way_in), 0.035), spark = sun_spark(share, mark.y, smoothstep(0.40, 0.60, drawn)) * mark.x;
     return mix(body, colour * (0.70 + 0.6 * mark.y), mark.x) + sun_on_water() * share * (0.04 + 0.08 * mark.x + 1.3 * spark);
@@ -366,7 +368,7 @@ void main() {
             vec3 light_here = stage_with(not_shaded, vPos, up) * mix(MOON_GAIN, 1.0, lit_rgb.w);
             float drawn = threads(place, water.yz / max(length(water.yz), 0.05), length(water.yz), px_m);
             float in_it = smoothstep(0.16, 0.42, water.w + 0.25 * (grain(place, 5.0).r - 0.5));
-            vec2 mark = signs_on(place, px_m, vec2(0.085, 0.068), water.yz / max(length(water.yz), 0.05), 0.3, 0.95, 33u, ivec4(94, 29, 13, 94));
+            vec2 mark = signs_on(place, px_m, vec2(0.085, 0.068), water.yz / max(length(water.yz), 0.05), 0.3, 0.95, 33u, FOUR(94, 29, 13, 94));
             seen = mix(seen, (vec3(0.02, 0.05, 0.065) + vec3(0.22, 0.32, 0.38) * smoothstep(0.50, 0.58, drawn)) * light_here * mark.x, in_it);
         }
     }

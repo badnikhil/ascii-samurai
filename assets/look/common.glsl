@@ -45,6 +45,11 @@ uint hash_at(ivec2 cell, uint salt) {
     return hash_u(uint(cell.x) * 0x9e3779b1u ^ hash_u(uint(cell.y) * 0x85ebca77u ^ salt));
 }
 float unit(uint bits) { return float(bits >> 8) * (1.0 / 16777216.0); }
+float chance(uint bits, uint from) { return (float(bits >> from & 255u) + 0.5) / 256.0; } // four in one hash; never 0: no grass where none grows
+// One of four signs (code - 32) kept in one number. A table asked at a place of its own by every pixel is slow:
+// the low layer of the meadow took 0.6 ms longer with tables.
+#define FOUR(a, b, c, d) uint((a) | (b) << 8 | (c) << 16 | (d) << 24)
+float one_of(uint four, uint pick) { return float(four >> 8u * (pick & 3u) & 255u); }
 float luminance(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 // the low sun would make earth, stone and foam one orange surface
 vec3 less_orange(vec3 light) { return mix(vec3(luminance(light)), light, mix(1.0, 0.55, lit_rgb.w)); }
@@ -310,7 +315,7 @@ vec4 grain(vec2 place, float round_m) {
 // The signs that make a surface: closely strewn over it, each at a place, a size and a turn of its own, one
 // over the other. They lie still; it is the light on the surface that draws. x: ink, y: a number of the sign.
 // dir: the way they lie, turn: how far they stray from it.
-vec2 signs_on(vec2 at_m, float px_m, vec2 cell_m, vec2 dir, float turn, float share, uint salt, ivec4 set) {
+vec2 signs_on(vec2 at_m, float px_m, vec2 cell_m, vec2 dir, float turn, float share, uint salt, uint set) {
     vec2 base = floor(at_m / cell_m - 0.5), best = vec2(0.0);
     for (int i = 0; i < 4; i++) {
         vec2 cell = base + vec2(i & 1, i >> 1);
@@ -324,7 +329,7 @@ vec2 signs_on(vec2 at_m, float px_m, vec2 cell_m, vec2 dir, float turn, float sh
         if (any(lessThan(in_, vec2(0.0))) || any(greaterThan(in_, vec2(1.0)))) continue;
         vec2 texels = px_m / letter * vec2(textureSize(uGlyphs, 0).xy);
         float wide = max(texels.x, texels.y), sharp = clamp(wide * 0.12, 0.08, 0.5);
-        float ink = smoothstep(0.42 - sharp, 0.42 + sharp, textureLod(uGlyphs, vec3(in_, float(set[(more >> 3) & 3u])), log2(max(wide, 1.0))).r);
+        float ink = smoothstep(0.42 - sharp, 0.42 + sharp, textureLod(uGlyphs, vec3(in_, one_of(set, more >> 3)), log2(max(wide, 1.0))).r);
         if (ink > best.x) best = vec2(ink, unit(hash_u(more)));
     }
     return best;
@@ -373,10 +378,9 @@ Slow slow_of(vec2 xy) {
 }
 vec4 low_grass(vec3 pos, Slow slow, vec3 stage, vec3 earth) {
     const float CELL_M[4] = float[](0.054, 0.046, 0.066, 0.029), TURN[4] = float[](0.38, -0.61, 1.02, 0.17);
-    const int STROKES[8] = int[](15, 92, 12, 60, 86, 7, 15, 89); // / | , \ v ' / y
-    const int EARTH[8] = int[](94, 14, 26, 29, 94, 12, 13, 27); // ~ . : = ~ , - ;
-    const int STUBS[4] = int[](7, 26, 7, 2); // ' : ' "
-    const int CLOVER[4] = int[](5, 6, 10, 6); // % & * &
+    const uint STROKES[2] = uint[](FOUR(15, 92, 12, 60), FOUR(86, 7, 15, 89)); // / | , \ and v ' / y
+    const uint EARTH[2] = uint[](FOUR(94, 14, 26, 29), FOUR(94, 12, 13, 27)); // ~ . : = and ~ , - ;
+    const uint STUBS = FOUR(7, 26, 7, 2), CLOVER = FOUR(5, 6, 10, 6); // ' : ' " and % & * &
     float off_m = length(eye.xyz - her.xyz), flat_ = max(-fwd.z, 0.2);
     float size = exp2(max(ceil(log2(off_m * screen.y / screen.z / 9.0)), 0.0));
     float near = 1.0 - smoothstep(9.0, 16.0, off_m); // close by there is a fourth net, of fine signs
@@ -400,22 +404,24 @@ vec4 low_grass(vec3 pos, Slow slow, vec3 stage, vec3 earth) {
         uint seed = hash_at(ivec2(cell), 77u + 13u * uint(net)), more = hash_u(seed), most = hash_u(more);
         vec2 from = (grid - cell - 0.5) * turned(TURN[net]); // off the middle of the cell, upright again
         vec2 centre = pos.xy - (across * from.x + ahead * from.y / flat_) * cell_m;
-        vec4 tuft = tuft_at(centre, (vec2(unit(more), unit(most)) - 0.5) * 0.9);
-        bool is_bare = unit(hash_u(most)) > smoothstep(0.02, 0.18, tuft.r) * step(0.004, tuft.g);
+        vec4 tuft = tuft_at(centre, (vec2(chance(more, 0u), chance(more, 8u)) - 0.5) * 0.9);
+        bool is_bare = chance(more, 16u) > smoothstep(0.02, 0.18, tuft.r) * step(0.004, tuft.g);
         if (is_bare && (earth.r <= 0.0 || net == 0)) continue;
-        float big = mix(is_light ? 0.85 : 0.60, 1.0, unit(hash_u(seed ^ 3u)));
-        from -= (vec2(unit(hash_u(seed ^ 4u)), unit(hash_u(seed ^ 5u))) - 0.5) * (1.0 - big);
-        from = turned(wind + 1.5 * (unit(more) - 0.5)) * from;
-        bool is_stub = !is_bare && unit(hash_u(seed ^ 9u)) < 0.85 * cut; // the light end of a cut blade, seen from above
-        bool is_clover = !is_bare && !is_stub && cut < 0.5 && drift > 0.70 && unit(hash_u(seed ^ 6u)) < (drift - 0.70) * 4.0 && lawn > 0.3;
-        float glyph = is_bare ? float(EARTH[most >> 5 & 7u]) : is_stub ? float(STUBS[most >> 5 & 3u]) : is_clover ? float(CLOVER[most >> 5 & 3u]) : float(STROKES[most >> 5 & 7u]);
+        float big = mix(is_light ? 0.85 : 0.60, 1.0, chance(seed, 0u));
+        from -= (vec2(chance(seed, 8u), chance(seed, 16u)) - 0.5) * (1.0 - big);
+        from = turned(wind + 1.5 * (chance(seed, 24u) - 0.5)) * from;
+        bool is_stub = !is_bare && chance(more, 24u) < 0.85 * cut; // the light end of a cut blade, seen from above
+        bool is_clover = !is_bare && !is_stub && cut < 0.5 && drift > 0.70 && chance(most, 8u) < (drift - 0.70) * 4.0 && lawn > 0.3;
+        bool is_first = (most & 4u) == 0u; // written out: no table, see FOUR
+        uint four = is_bare ? (is_first ? EARTH[0] : EARTH[1]) : is_stub ? STUBS : is_clover ? CLOVER : is_first ? STROKES[0] : STROKES[1];
+        float glyph = one_of(four, most);
         float units = 40.0 / big; // of the glyph in one cell
         vec2 in_ = vec2(12.0, 27.0) + vec2(from.x, -from.y) * units;
         if (abs(in_.x - 12.0) > 12.0 || abs(in_.y - 24.0) > 24.0) continue;
         float ink = smoothstep(0.08, 0.42, textureLod(uGlyphs, vec3(in_ / vec2(24.0, 48.0), glyph), log2(units / (cell_m * px_per_m)) - 0.5).r);
         if (net == 3) ink *= near;
-        vec3 colour = is_bare ? earth * mix(0.45, 1.3, unit(hash_u(seed ^ 8u))) : is_clover ? ground.rgb * vec3(0.72, 0.80, 0.80) * mix(0.6, 1.3, unit(hash_u(seed ^ 8u))) : ground.rgb * mix(0.45, 1.40, unit(hash_u(seed ^ 8u)));
-        if (is_stub) colour = vec3(0.56, 0.52, 0.25) * mix(0.45, 1.30, unit(hash_u(seed ^ 8u))) * mix(1.0, 0.75, lit_rgb.w);
+        vec3 colour = is_bare ? earth * mix(0.45, 1.3, chance(most, 16u)) : is_clover ? ground.rgb * vec3(0.72, 0.80, 0.80) * mix(0.6, 1.3, chance(most, 16u)) : ground.rgb * mix(0.45, 1.40, chance(most, 16u));
+        if (is_stub) colour = vec3(0.56, 0.52, 0.25) * mix(0.45, 1.30, chance(most, 16u)) * mix(1.0, 0.75, lit_rgb.w);
         else if (!is_bare) colour = mix(colour, luminance(colour) * vec3(0.42, 1.10, 0.95), GOLD) * level * mix(1.0, 0.25, cut) * (net == 3 ? 0.50 : net == 0 ? 0.65 : 1.0) * (0.85 + 0.5 * from.y);
         sum = mix(sum, vec4(colour * (is_bare ? on_grass(light, 0.35) + 0.12 : lit), 1.0), ink);
     }

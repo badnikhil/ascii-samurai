@@ -129,12 +129,14 @@ static void collect_her(LookScene *look, const LookFrom *from) {
     const float carried_m = look_carried_m(look->her.z, level_m);
     look->her.z += carried_m;
     HeroGait gait = sim->gait; /* for the picture alone her feet stand on the stones, not in them */
+    /* in the air, or on something solid, she is up already */
+    const float rise_m = look->her.z - terrain_height(&sim->terrain, look->her.x, look->her.y);
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const float was_m = step_up_at(&look->set, gait.body.prev[JOINT_ANKLE + side]);
         const float up_m = step_up_at(&look->set, gait.body.joint[JOINT_ANKLE + side]);
         for (int32_t joint = JOINT_ANKLE; joint <= JOINT_TOE; joint += SIDE_COUNT) {
-            gait.body.prev[joint + side].z += was_m;
-            gait.body.joint[joint + side].z += up_m;
+            gait.body.prev[joint + side].z += fmaxf(was_m - rise_m, 0);
+            gait.body.joint[joint + side].z += fmaxf(up_m - rise_m, 0);
         }
     }
     const HeroFigure her = { &gait, &sim->outfit, &sim->sword };

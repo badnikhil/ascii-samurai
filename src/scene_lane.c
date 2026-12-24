@@ -3,6 +3,7 @@
 #include <math.h>
 
 #include "lane_garden.h"
+#include "lane_house.h"
 #include "lane_set.h"
 #include "scene_list.h"
 
@@ -75,6 +76,18 @@ static void fence_in(Sim *sim, Vec3 at) {
             shape_post((Vec3){ at.x + lump.x, at.y + lump.y, at.z }, 0.85f * lump.z, lump.w);
         colliders_add(&sim->colliders, &post, &SURFACE_HARD_SOIL);
     }
+    ShoreStone stones[LANE_SHORE_MAX];
+    const int32_t count = lane_shore(stones);
+    for (int32_t i = 0; i < count; i++) { /* so low that she steps onto them */
+        const Vec3 size = stones[i].size;
+        const Shape post = shape_post(vec3_add(at, stones[i].foot), sqrtf(size.x * size.y), size.z);
+        colliders_add(&sim->colliders, &post, &SURFACE_HARD_SOIL);
+    }
+    const Vec4 slab = LANE_STEP_M;
+    const Shape step =
+        shape_wall((Vec3){ at.x + 0.5f * (slab.x + slab.z), at.y + 0.5f * (slab.y + slab.w), at.z },
+                   (Vec2){ 0.5f * (slab.z - slab.x), 0.5f * (slab.w - slab.y) }, LANE_STEP_UP_M);
+    colliders_add(&sim->colliders, &step, &SURFACE_HARD_SOIL);
 }
 
 static void sow(Sim *sim) {

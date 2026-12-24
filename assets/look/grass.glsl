@@ -171,8 +171,8 @@ flat in vec2 vCurve;
 flat in vec3 vTips;
 flat in float vFirst, vNear, vPlume;
 out vec4 outColour;
-const int LYING[8] = int[](94, 94, 13, 94, 94, 13, 94, 29); // ~ - =
-const int FEET[4] = int[](12, 7, 27, 12); // , ' ; ,
+const uint LYING[2] = uint[](FOUR(94, 94, 13, 94), FOUR(94, 13, 94, 29)); // ~ - =
+const uint FEET = FOUR(12, 7, 27, 12); // , ' ; ,
 const vec2 MARK[4] = vec2[](vec2(37.0, 30.0), vec2(14.5, 28.0), vec2(30.0, 34.0), vec2(37.0, 30.0)); // the middle of their ink, its length
 const vec2 SLANT = vec2(0.417, 0.909); // sine and cosine of a / in the font
 const float JOINT = 1.09;      // a hair of black between two of them, or they are a bare line again
@@ -198,11 +198,11 @@ void main() {
         vec2 in_cell = vec2(beside - middle, (fract(head * vPlume) - 0.5) * row_px);
         float out_ = clamp(middle / max(broad, 1.0), -1.0, 1.0) * 0.55, units = 34.0 / row_px;
         in_cell = vec2(in_cell.x * cos(out_) - in_cell.y * sin(out_), in_cell.x * sin(out_) + in_cell.y * cos(out_));
-        const int SEED[4] = int[](7, 92, 12, 73); // ' | , i
+        const uint SEED = FOUR(7, 92, 12, 73); // ' | , i
         const float MIDDLE[4] = float[](14.5, 28.0, 37.0, 24.0);
         vec2 in_ = vec2(12.0 + in_cell.x * units, MIDDLE[own & 3u] - in_cell.y * units) / vec2(24.0, 48.0);
         if (abs(in_.x - 0.5) > 0.5 || abs(in_.y - 0.5) > 0.5) discard;
-        float seed_ink = smoothstep(0.06, 0.40, textureLod(uGlyphs, vec3(in_, SEED[own & 3u]), log2(units) - 0.5).r);
+        float seed_ink = smoothstep(0.06, 0.40, textureLod(uGlyphs, vec3(in_, one_of(SEED, own)), log2(units) - 0.5).r);
         if (seed_ink < 0.1) discard;
         vec3 silver = (max(luminance(vTips), 0.02) * 1.7 + 0.03) * mix(vec3(1.0), vTips / max(luminance(vTips), 1e-3), 0.25);
         outColour = vec4(min(silver * mix(0.40, 1.25, unit(hash_u(own))), vec3(0.75)) + BLACK, seed_ink);
@@ -238,11 +238,11 @@ void main() {
     vec2 straight = vec2(0.0, 1.0); // sine and cosine
     vec2 centre = vec2(11.9, 28.0);
     if (vGlyph < -1.5 && is_wavy) {
-        glyph = float(LYING[seed & 7u]); straight = vec2(1.0, 0.0); centre = vec2(12.0, 25.5);
+        glyph = one_of((seed & 4u) == 0u ? LYING[0] : LYING[1], seed); straight = vec2(1.0, 0.0); centre = vec2(12.0, 25.5);
         ink_long = glyph == 13.0 ? 13.0 : 20.0;
     } else if ((from <= 0.0 || nth < 0.5) && unit(seed) < 0.5 * vNear) {
         uint mark = seed >> 8 & (nth < 0.5 ? 1u : 3u); // a thin , or ' ends it
-        glyph = float(FEET[mark]); centre = vec2(12.0, MARK[mark].x); ink_long = MARK[mark].y;
+        glyph = one_of(FEET, mark); centre = vec2(12.0, MARK[mark].x); ink_long = MARK[mark].y;
     } else if (abs(bulge) > mix(0.045, 0.018, vNear) * long_px) {
         glyph = bulge < 0.0 ? 8.0 : 9.0; centre = vec2(bulge < 0.0 ? 12.5 : 10.5, 26.0); ink_long = 36.0;
     } else if (abs(seen_way.x) > 0.20 + 0.06 * unit(seed)) { // turned with the blade the two look alike: nothing jumps

@@ -16,7 +16,7 @@ const Vec3 LANE_PINE_M = { 4.7f, 0.3f, 0 }, LANE_LANTERN_M = { 2.55f, 0.15f, 0 }
 void lane_dress(LookSet *set) {
     const Vec2 at = LANE_AT_M;
     set->at = (Vec3){ at.x, at.y, 0 };
-    set->pond = (Vec4){ 0.75f, -2.2f, 3.4f, 1.95f };
+    set->pond = (Vec4)LANE_POND_M;
     lane_house_build(set);
     lane_garden_build(set);
     pine_grow(&set->mesh, LANE_PINE_M);
