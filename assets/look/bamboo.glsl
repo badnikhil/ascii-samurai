@@ -98,13 +98,13 @@ void leaf() {
     vec3 hang = normalize(out_ * (0.55 + 0.3 * cos(spread)) + aside_ * sin(spread + shiver) + lag * 1.5
                           + vec3(0.0, 0.0, -0.80 * cos(spread) + 0.5 * shiver));
     vec3 look = to_viewer(at);
-    float size = 0.085 * (0.75 + 0.5 * unit(hash_u(two ^ 5u))) * uLeaves.y * grown;
+    float size = 0.105 * (0.75 + 0.5 * unit(hash_u(two ^ 5u))) * uLeaves.y * grown;
     if (uPass == 0) size *= before_lens(at);
     vec3 flat_ = hang - look * dot(hang, look);
     float seen = length(flat_);
     vec3 down = flat_ / max(seen, 1e-3), across = cross(down, look);
     float long_ = mix(0.45, 1.0, seen); // one that points at the eye is short
-    vec3 pos = at + hang * size + (across * corner.x * 0.42 - down * corner.y * long_) * size;
+    vec3 pos = at + hang * size + (across * corner.x * 0.36 - down * corner.y * long_) * size;
     vAt = corner * 0.5 + 0.5;
     const float SIGNS[8] = float[](92.0, 8.0, 9.0, 76.0, 92.0, 12.0, 7.0, 1.0); // | ( ) l | , ' !
     vGlyph = SIGNS[two & 7u];
@@ -144,7 +144,7 @@ void on_ground() {
     const float SIGNS[8] = float[](13.0, 94.0, 12.0, 15.0, 9.0, 29.0, 7.0, 13.0); // - ~ , / ) = ' -
     vGlyph = is_sheath ? ((three & 8u) == 0u ? 91.0 : 93.0) : SIGNS[three >> 4 & 7u]; // { }
     vec3 straw = mix(vec3(0.30, 0.22, 0.11), vec3(0.42, 0.36, 0.22), unit(hash_u(three)));
-    vColour = straw * (light * 0.85 + 0.05) * (0.35 + 0.8 * unit(hash_u(three ^ 5u)));
+    vColour = straw * (light * 0.85 + 0.05) * (0.25 + 0.75 * unit(hash_u(three ^ 5u)));
     vAt = corner * 0.5 + 0.5;
     gl_Position = to_screen * vec4(pos + (across * corner.x * 0.55 - grain * corner.y) * size, 1.0);
     gl_Position.z -= nearer_z(0.02, gl_Position.w);
@@ -204,8 +204,8 @@ vec4 stem() {
     vec2 q = vec2((vAt.x * 0.5 + 0.5) * cols, in_joint * rows), cell = floor(q), in_cell = q - cell;
     float ink_max = ink_at(29.0, vec2(in_cell.x, 1.0 - in_cell.y)); // =
     uint own = hash_u(vSeed ^ uint(joint * 8.0 + cell.y * 2.0 + cell.x + 1.0) * 0x9e3779b1u);
-    const float SIGNS[8] = float[](92.0, 92.0, 76.0, 92.0, 1.0, 92.0, 73.0, 92.0); // | | l | ! | i |
-    float ink = ink_at(is_shoot ? ((own & 1u) == 0u ? 62.0 : 15.0) : SIGNS[own & 7u], vec2(in_cell.x, 1.0 - in_cell.y));
+    const uint SIGNS = FOUR(92, 76, 1, 73); // | l ! i
+    float ink = ink_at(is_shoot ? ((own & 1u) == 0u ? 62.0 : 15.0) : (own & 4u) != 0u ? 92.0 : one_of(SIGNS, own), vec2(in_cell.x, 1.0 - in_cell.y));
     bool is_ring = cell.y < 0.5;
     if (is_ring && !is_shoot) ink = ink_max;
     // the light where the sign is, on a round stem
@@ -217,18 +217,20 @@ vec4 stem() {
     float rim = 0.55 + 0.45 * unit(own);
     vec3 colour = is_ring ? mix(green, vec3(0.62, 0.68, 0.52), 0.65) * 1.5 : green * rim * 1.25;
     float edge = 1.0 - 0.55 * vAt.x * vAt.x;
-    return vec4(BLACK + green * 0.012 * light * edge + colour * (light * 1.15 + 0.06) * ink, 1.0);
+    return vec4(BLACK + green * 0.13 * light * edge + colour * (light * 1.15 + 0.06) * ink, 1.0);
 }
 
 void main() {
     float ink = ink_at(max(vGlyph, 0.0), vAt);
     vec2 round_ = (vAt - 0.5) * 2.0;
-    float leaf = 1.0 - smoothstep(0.80, 1.0, length(round_ * vec2(1.0, 0.96)));
+    // the leaf itself: slim, broadest above its middle, pointed at both ends
+    float broad = (1.0 - round_.y * round_.y) * (1.0 - 0.25 * round_.y), edge = broad - abs(round_.x);
+    float leaf = clamp(0.5 + edge / max(fwidth(edge), 1e-4), 0.0, 1.0);
     if (uPart == STEMS) {
         outColour = uPass != 0 ? vec4(1.0) : stem();
     } else if (uPart == LEAVES) {
         if (leaf < 0.5) discard;
-        outColour = vec4(BLACK + vColour * (ink + 0.012), leaf);
+        outColour = vec4(BLACK + vColour * (ink + 0.16), leaf);
     } else {
         if (ink < 0.05) discard;
         outColour = vec4(vColour, ink);

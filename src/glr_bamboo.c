@@ -3,8 +3,8 @@
 #include <stddef.h>
 
 #define STEM_JOINTS 14 /* as in bamboo.glsl */
-#define LEAVES 192     /* of one culm, all of them */
-#define LITTER 52
+#define LEAVES 264     /* of one culm, all of them */
+#define LITTER 90
 #define SHAFT_SIGNS 46
 #define CORNERS 6
 

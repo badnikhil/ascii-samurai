@@ -13,6 +13,7 @@
 #include "look_tricks.h"
 #include "mat4.h"
 #include "orbit.h"
+#include "rain.h"
 #include "rgbf.h"
 #include "solid_mesh.h"
 #include "wind.h"
@@ -111,6 +112,8 @@ typedef struct LookScene {
     LookWave wave;
     Vec2 air_m;          /* how far the wind has blown, modulo 8 LOOK_SEED_BOX_M */
     float time_s;        /* of the sim, for waves and seeds */
+    const Rain *rain;    /* the sim's; its places count from the world's corner */
+    float back_s;        /* so long before the end of the step is the moment of the picture */
     uint32_t tricks_off; /* LOOK_ bits */
 } LookScene;
 
