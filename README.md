@@ -256,8 +256,9 @@ each; with `--debug` their keys 1 to 4 do something, and F1 hides the panel.
 
 ## Sound
 
-You hear the wind at her ears, the grass that moves around her, each of her steps, her sword and the stones she
-throws. All of it is worked out from what the simulation does at that moment; there are no recordings.
+You hear the wind at her ears, the grass that moves around her, each of her steps, her sword, the stones she throws,
+and the island: sea, rivers, rain, insects and birds. All of it is worked out from what the simulation does at that
+moment; there are no recordings.
 
 - **Wind**: louder and higher the harder it blows past her head, also when she runs through calm air. Left and right
   are those of the screen.
@@ -270,6 +271,16 @@ throws. All of it is worked out from what the simulation does at that moment; th
   blade, higher and louder the faster its tip is; a slow move is silent. On stone the blade rings, wood knocks and
   creaks as she pulls it out.
 - **Stones**: each bounce, as hard as the blow and by what they hit, another stone too; they rumble as they roll.
+- **Sea**: from far a low murmur, near the shore single waves that break and hiss back, each at its own time and place.
+  Wind makes them higher.
+- **Rain**: a crackle of drops when it is light, a hiss in a downpour, and different on grass, soil, stone, a roof or
+  a pond, whichever is near her. After it roofs and trees drip.
+- **Rivers**: a rush with bubbles in it, from where the water runs. She splashes when she wades.
+- **Pond**: silent, but for a rare plop; wind makes it lap.
+- **Crickets** in the grass on warm nights from May to November, faster the warmer it is, silent in rain and where she runs;
+  **cicadas** on hot summer days.
+- **Birds** now and then, each in its season and at its hour: most at dawn, an owl or a nightjar at night, none in a
+  storm. They are only heard.
 
 `sound=0` in `settings.cfg` or the settings screen switches it off, `volume=0` to `100` sets how loud (70). It fades
 out in the pause and while another window has the keyboard. Without a sound card the game says so once and goes on.

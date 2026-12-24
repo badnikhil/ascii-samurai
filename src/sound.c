@@ -23,15 +23,22 @@
 #define UNIFORM_RMS 0.57735027f /* of a uniform number between -1 and 1 */
 
 static void take_posts(Sound *sound);
+static void glide_all(Sound *sound);
 static void start_strike(Sound *sound, const SoundStrike *strike);
-static SoundVoice *free_voice(Sound *sound);
+static SoundVoice *free_voice(Sound *sound, int32_t first, int32_t count);
+static void begin_sounding(SoundVoice *voice, float level);
+static void turn_voice(SoundVoice *voice);
+static void glide_voice(SoundVoice *voice);
 static void glide_bed(Sound *sound, int32_t kind);
 static void flutter(Sound *sound, int32_t kind);
 static void mix_beds(Sound *sound, float ears[SOUND_CHANNELS]);
 static void mix_voices(Sound *sound, float ears[SOUND_CHANNELS]);
 static float next_of_voice(SoundVoice *voice, Rng *rng);
 static SoundFilter filter_of(SoundNoise noise);
+static SoundFilter ringing_filter_of(const SoundBed *bed);
 static float filtered_grain(const SoundFilter *filter, Rng *rng, float *low, float *high);
+static float ringing_grain(const SoundFilter *filter, Rng *rng, float *last, float *before);
+static float next_grain(const SoundFilter *filter, Rng *rng);
 static float share_per_sample(float corner_hz);
 static float kept_per_sample(float fade_s);
 static float limited(float sample);
@@ -61,10 +68,7 @@ void sound_mix(Sound *sound, float *out_stereo, int32_t frames) {
     const float fades = 1 - kept_per_sample(FADE_S);
     for (int32_t i = 0; i < frames; i++) {
         if (sound->until_tick == 0) {
-            for (int32_t kind = 0; kind < SOUND_BEDS; kind++) {
-                glide_bed(sound, kind);
-                flutter(sound, kind);
-            }
+            glide_all(sound);
             sound->until_tick = TICK_SAMPLES;
         }
         sound->until_tick--;
@@ -78,6 +82,16 @@ void sound_mix(Sound *sound, float *out_stereo, int32_t frames) {
         for (int32_t ear = 0; ear < SOUND_CHANNELS; ear++) {
             *out_stereo++ = limited(ears[ear] / FULL_SCALE_PA) * sound->loudness;
         }
+    }
+}
+
+static void glide_all(Sound *sound) {
+    for (int32_t kind = 0; kind < SOUND_BEDS; kind++) {
+        glide_bed(sound, kind);
+        flutter(sound, kind);
+    }
+    for (int32_t i = 0; i < SOUND_VOICES + SOUND_CHOIR_VOICES; i++) {
+        glide_voice(&sound->voice[i]);
     }
 }
 
@@ -95,30 +109,26 @@ static void take_posts(Sound *sound) {
 }
 
 static void start_strike(Sound *sound, const SoundStrike *strike) {
-    SoundVoice *voice = free_voice(sound);
-    const float turn = TAU_F * strike->tone_hz * DT_S;
-    const float keeps = kept_per_sample(strike->tone_fade_s);
+    SoundVoice *voice = strike->is_choir ? free_voice(sound, SOUND_VOICES, SOUND_CHOIR_VOICES)
+                                         : free_voice(sound, 0, SOUND_VOICES);
     *voice = (SoundVoice){ .active = true,
+                           .strike = *strike,
                            .wait = (int32_t)(strike->delay_s * SOUND_HZ),
-                           .missing = 1,
+                           .repeats = strike->repeats,
                            .rise_keeps = kept_per_sample(strike->rise_s),
-                           .tone_x = strike->tone_pa,
-                           .turn_x = cosf(turn) * keeps,
-                           .turn_y = sinf(turn) * keeps,
-                           .noise_pa = strike->noise_pa,
-                           .noise_keeps = kept_per_sample(strike->noise_fade_s),
                            .filter = filter_of(strike->noise),
                            .air_share = strike->air_hz > 0 ? share_per_sample(strike->air_hz) : 1,
                            .gain = strike->gain,
                            .heard_pa = (fabsf(strike->tone_pa) + strike->noise_pa) *
                                        fmaxf(strike->gain.left, strike->gain.right) };
+    begin_sounding(voice, 1);
 }
 
 /* One that is over, else the weakest, even for a new one that is weaker still. One that is on its
  * way to her ears counts as loud as it will be, and can lose its place before it is heard. */
-static SoundVoice *free_voice(Sound *sound) {
-    SoundVoice *weakest = &sound->voice[0];
-    for (int32_t i = 0; i < SOUND_VOICES; i++) {
+static SoundVoice *free_voice(Sound *sound, int32_t first, int32_t count) {
+    SoundVoice *weakest = &sound->voice[first];
+    for (int32_t i = first; i < first + count; i++) {
         SoundVoice *voice = &sound->voice[i];
         if (!voice->active) {
             return voice;
@@ -131,6 +141,39 @@ static SoundVoice *free_voice(Sound *sound) {
     return weakest;
 }
 
+/* the first time, and again with each repeat */
+static void begin_sounding(SoundVoice *voice, float level) {
+    const SoundStrike *strike = &voice->strike;
+    voice->missing = 1;
+    voice->tone_x = strike->tone_pa * level;
+    voice->tone_y = 0;
+    voice->tone_hz = strike->tone_hz;
+    voice->noise_pa = strike->noise_pa * level;
+    voice->held_ticks = (int32_t)ceilf(strike->hold_s / TICK_S);
+    voice->until_repeat = (int32_t)(strike->repeat_s * SOUND_HZ);
+    turn_voice(voice);
+}
+
+static void turn_voice(SoundVoice *voice) {
+    const bool is_held = voice->held_ticks > 0;
+    const float turn = TAU_F * voice->tone_hz * DT_S;
+    const float keeps = is_held ? 1 : kept_per_sample(voice->strike.tone_fade_s);
+    voice->turn_x = cosf(turn) * keeps;
+    voice->turn_y = sinf(turn) * keeps;
+    voice->noise_keeps = is_held ? 1 : kept_per_sample(voice->strike.noise_fade_s);
+}
+
+static void glide_voice(SoundVoice *voice) {
+    if (!voice->active || voice->wait > 0 || voice->held_ticks == 0) {
+        return;
+    }
+    if (voice->strike.tone_to_hz > 0) {
+        voice->tone_hz += (voice->strike.tone_to_hz - voice->tone_hz) / (float)voice->held_ticks;
+    }
+    voice->held_ticks--;
+    turn_voice(voice);
+}
+
 /* A bed that was silent takes its colour at once: there is nothing to glide from. */
 static void glide_bed(Sound *sound, int32_t kind) {
     SoundNoise *noise = &sound->noise[kind];
@@ -139,7 +182,8 @@ static void glide_bed(Sound *sound, int32_t kind) {
     noise->low_hz = lerpf(noise->low_hz, to.low_hz, share);
     noise->high_hz = lerpf(noise->high_hz, to.high_hz, share);
     noise->grains_per_s = lerpf(noise->grains_per_s, to.grains_per_s, share);
-    sound->filter[kind] = filter_of(*noise);
+    const SoundBed *bed = &sound->wanted[kind];
+    sound->filter[kind] = bed->ring_width_hz > 0 ? ringing_filter_of(bed) : filter_of(*noise);
 }
 
 /* Each ear by itself: a random walk that is pulled back to 0 (Ornstein and Uhlenbeck). */
@@ -161,8 +205,11 @@ static void mix_beds(Sound *sound, float ears[SOUND_CHANNELS]) {
             SoundBedEar *at = &sound->ear[kind][ear];
             at->pa += (at->wanted_pa - at->pa) * (DT_S / BED_GLIDE_S);
             if (at->pa > SILENT_PA) {
+                const SoundFilter *filter = &sound->filter[kind];
                 ears[ear] +=
-                    at->pa * filtered_grain(&sound->filter[kind], &sound->rng, &at->low, &at->high);
+                    at->pa * (filter->ring_back > 0
+                                  ? ringing_grain(filter, &sound->rng, &at->low, &at->high)
+                                  : filtered_grain(filter, &sound->rng, &at->low, &at->high));
             }
         }
     }
@@ -173,7 +220,7 @@ static void mix_voices(Sound *sound, float ears[SOUND_CHANNELS]) {
         ears[ear] += sound->cut[ear];
         sound->cut[ear] *= sound->cut_keeps;
     }
-    for (int32_t i = 0; i < SOUND_VOICES; i++) {
+    for (int32_t i = 0; i < SOUND_VOICES + SOUND_CHOIR_VOICES; i++) {
         SoundVoice *voice = &sound->voice[i];
         if (!voice->active) {
             continue;
@@ -189,17 +236,22 @@ static void mix_voices(Sound *sound, float ears[SOUND_CHANNELS]) {
 }
 
 static float next_of_voice(SoundVoice *voice, Rng *rng) {
+    if (voice->repeats > 0 && voice->until_repeat-- == 0) {
+        const int32_t done = voice->strike.repeats - --voice->repeats;
+        begin_sounding(voice, powf(voice->strike.repeat_gain, (float)done));
+    }
     voice->missing *= voice->rise_keeps;
     const float x = voice->tone_x, y = voice->tone_y;
     voice->tone_x = x * voice->turn_x - y * voice->turn_y;
     voice->tone_y = x * voice->turn_y + y * voice->turn_x;
     voice->noise_pa *= voice->noise_keeps;
-    const float noise = filtered_grain(&voice->filter, rng, &voice->low, &voice->high);
+    const float noise =
+        voice->noise_pa > 0 ? filtered_grain(&voice->filter, rng, &voice->low, &voice->high) : 0;
     const float sample = (1 - voice->missing) * (y + voice->noise_pa * noise);
     voice->air += (sample - voice->air) * voice->air_share;
     voice->heard_pa =
         (fabsf(x) + fabsf(y) + voice->noise_pa) * fmaxf(voice->gain.left, voice->gain.right);
-    voice->active = voice->heard_pa > VOICE_ENDS_PA;
+    voice->active = voice->repeats > 0 || voice->heard_pa > VOICE_ENDS_PA;
     return voice->air;
 }
 
@@ -216,14 +268,40 @@ static SoundFilter filter_of(SoundNoise noise) {
                           .high_share = share_per_sample(noise.high_hz) };
 }
 
+/* Two poles at the pitch, as far inside the unit circle as the band is wide. White noise of rms 1
+ * comes out with the variance (1 + b) / ((1 - b) ((1 + b)^2 - a^2)), a and b what is kept of the
+ * last sample and of the one before it: the size makes that 1. */
+static SoundFilter ringing_filter_of(const SoundBed *bed) {
+    const float chance = clampf(bed->noise.grains_per_s * DT_S, 1e-6f, 1);
+    const float radius = expf(-PI_F * bed->ring_width_hz * DT_S);
+    const float on = 2 * radius * cosf(TAU_F * bed->ring_hz * DT_S), back = radius * radius;
+    const float variance = (1 + back) / ((1 - back) * ((1 + back) * (1 + back) - on * on));
+    return (SoundFilter){ .grain_chance = chance,
+                          .grain_size = 1 / (UNIFORM_RMS * sqrtf(chance * variance)),
+                          .ring_on = on,
+                          .ring_back = back };
+}
+
 static float filtered_grain(const SoundFilter *filter, Rng *rng, float *low, float *high) {
-    float grain = 0;
-    if (filter->grain_chance >= 1 || rng_unit(rng) < filter->grain_chance) {
-        grain = rng_range(rng, -filter->grain_size, filter->grain_size);
-    }
+    const float grain = next_grain(filter, rng);
     *low += (grain - *low) * filter->low_share;
     *high += (grain - *low - *high) * filter->high_share;
     return *high;
+}
+
+static float ringing_grain(const SoundFilter *filter, Rng *rng, float *last, float *before) {
+    const float now =
+        next_grain(filter, rng) + filter->ring_on * *last - filter->ring_back * *before;
+    *before = *last;
+    *last = now;
+    return now;
+}
+
+static float next_grain(const SoundFilter *filter, Rng *rng) {
+    if (filter->grain_chance < 1 && rng_unit(rng) >= filter->grain_chance) {
+        return 0;
+    }
+    return rng_range(rng, -filter->grain_size, filter->grain_size);
 }
 
 static float share_per_sample(float corner_hz) {

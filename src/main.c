@@ -12,6 +12,7 @@
 #include "hud.h"
 #include "input_script.h"
 #include "look_scene.h"
+#include "nature.h"
 #include "platform.h"
 #include "scene.h"
 #include "scene_panel.h"
@@ -69,6 +70,7 @@ typedef struct {
     HudStats stats;
     LookScene look; /* the picture of the world view */
     Hearing hearing;
+    Nature nature;
     SoundStep heard; /* in the last step */
     bool is_hushed;  /* paused, or another window has the keyboard */
     Sound sound;     /* its mixing side belongs to the sound card's thread */
@@ -387,6 +389,7 @@ static bool app_init(App *app) {
         scene_hold_rain(&app->scene, app->args.rain_mm_h);
     }
     hearing_init(&app->hearing, &app->scene.sim);
+    nature_init(&app->nature, &app->scene.sim);
     sound_init(&app->sound, s->seed);
     return true;
 fail:
@@ -471,6 +474,7 @@ static void app_hear(App *app) {
                                scene_is_world_view(&app->scene) ? app->scene.def->paved_at : NULL };
     hearing_step(&app->hearing, &from, &app->heard);
     app->heard.loudness = loudness_of(app);
+    nature_hear(&app->nature, &from, &app->heard);
     sound_post(&app->sound, &app->heard); /* lost where nobody listens */
 }
 
