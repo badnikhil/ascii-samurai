@@ -428,10 +428,14 @@ TEST_F(SmallSims, sim_hash_sees_a_change_in_every_part) {
     sim->rain.landed++;
     CHECK(hash_moved(sim, &hash));
     /* 10 water */
+    sim->koi.count++;
+    CHECK(hash_moved(sim, &hash));
     /* 11 ground */
     /* 12 fire */
     /* 13 objects */
     /* 14 particles */
+    sim->fireflies.rng.state++;
+    CHECK(hash_moved(sim, &hash));
     /* 15 light sources */
 }
 
@@ -526,10 +530,12 @@ TEST_F(SmallSims, each_seeded_system_hashes_apart_for_two_seeds) {
     /*  9 precipitation */
     CHECK(rain_hash(&other->rain) != rain_hash(&sim->rain));
     /* 10 water */
+    CHECK(koi_hash(&other->koi) != koi_hash(&sim->koi));
     /* 11 ground */
     /* 12 fire */
     /* 13 objects */
     /* 14 particles */
+    CHECK(fireflies_hash(&other->fireflies) != fireflies_hash(&sim->fireflies));
     /* 15 light sources */
 }
 

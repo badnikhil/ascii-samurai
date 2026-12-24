@@ -47,12 +47,14 @@
 #include "rain.h"
 /* 10 water */
 #include "puddles.h"
+#include "koi.h"
 /* 11 ground */
 /* 12 fire */
 /* 13 objects */
 #include "village.h"
 /* 14 particles */
 #include "clippings.h"
+#include "fireflies.h"
 /* 15 light sources */
 
 #define SIM_NO_HERO (-1)
@@ -124,12 +126,14 @@ typedef struct Sim {
     Rain rain; /* the drops round her; a scene adds what keeps them off (rain_add_cover) */
     /* 10 water */
     Puddles puddles; /* what of it lies on the ground, by the cells of the ground grid */
+    Koi koi; /* none until a scene has a pond for them (koi_live_in) */
     /* 11 ground */
     /* 12 fire */
     /* 13 objects */
     Village village; /* none until a scene lays one out; its solid things are in `colliders` */
     /* 14 particles */
     Clippings clippings; /* of the grass */
+    Fireflies fireflies;
     /* 15 light sources */
 } Sim;
 

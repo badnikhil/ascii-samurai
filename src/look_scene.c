@@ -140,6 +140,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->rain = &sim->rain;
     look->puddles = &sim->puddles;
     look->back_s = (1 - from->alpha) * SIM_DT_S;
+    look_life_collect(&look->life, sim, look->origin, from->alpha);
     look->air_m = air_at(&sim->wind, (1 - from->alpha) * SIM_DT_S);
 }
 
@@ -257,6 +258,9 @@ static void collect_stones(LookScene *look, const LookFrom *from) {
     const int32_t count = stones->thrown < STONES_MAX ? stones->thrown : STONES_MAX;
     for (int32_t i = 0; i < count; i++) {
         const Vec3 at = bodies_pos_at(&from->sim->bodies, stones->ids[i], from->alpha);
+        if (koi_covers(&from->sim->koi.pond, at)) {
+            continue;
+        }
         add_ball(look, at, STONE_RADIUS_M, THING_STONE);
         add_sphere(look, at, STONE_RADIUS_M);
     }

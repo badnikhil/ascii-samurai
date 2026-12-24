@@ -7,6 +7,7 @@
 
 #include "glr_clippings.h"
 #include "glr_gl.h"
+#include "glr_life.h"
 #include "glr_rain.h"
 #include "ground_material.h"
 #include "glr_village.h"
@@ -75,6 +76,7 @@ enum {
     UNIT_STREWN,
     UNIT_TOPS,
     UNIT_RAIN_ON_LAND,
+    UNIT_FLY_LIGHT,
     UNIT_COUNT
 };
 /* clang-format off */
@@ -98,6 +100,7 @@ static const char *const SAMPLERS[UNIT_COUNT] = {
     [UNIT_STREWN] = "uStrewn",
     [UNIT_TOPS] = "uTops",
     [UNIT_RAIN_ON_LAND] = "uRainOnLand",
+    [UNIT_FLY_LIGHT] = "uFlyLight",
 };
 /* clang-format on */
 
@@ -113,6 +116,8 @@ typedef enum {
     PROGRAM_GRASS,
     PROGRAM_SEEDS,
     PROGRAM_RAIN,
+    PROGRAM_KOI,
+    PROGRAM_FIREFLIES,
     PROGRAM_GLOW,
     PROGRAM_DEVELOP,
     PROGRAM_OVERLAY,
@@ -135,6 +140,8 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_GRASS] = "grass",
     [PROGRAM_SEEDS] = "seeds",
     [PROGRAM_RAIN] = "rain",
+    [PROGRAM_KOI] = "koi",
+    [PROGRAM_FIREFLIES] = "fireflies",
     [PROGRAM_GLOW] = "glow",
     [PROGRAM_DEVELOP] = "develop",
     [PROGRAM_OVERLAY] = "overlay",
@@ -162,7 +169,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     int32_t counts[4];
     Vec4 gusts;
     float over_mean[LOOK_GUST_BINS];
-    Vec4 lamps[LOOK_LAMPS], wave, pond, lit, shade, eyes[SIDE_COUNT], air, fresh, flood;
+    Vec4 lamps[LOOK_LAMPS], wave, pond, lit, shade, eyes[SIDE_COUNT], air, fresh, flood, fly_light;
 } FrameBlock;
 
 typedef struct { /* a mesh on the card */
@@ -292,6 +299,7 @@ void glr_look_shutdown(void) {
     glr_clippings_shutdown();
     glr_rain_shutdown();
     glr_village_shutdown();
+    glr_life_shutdown();
     free(L.hero.sent);
     free(L.things.sent);
     free(L.set.sent);
@@ -484,6 +492,8 @@ static void textures_init(void) {
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R11F_G11F_B10F, L.width / GLOW_SCALE, L.height / GLOW_SCALE,
                  0, GL_RGB, GL_FLOAT, NULL);
     glGenerateMipmap(GL_TEXTURE_2D);
+    flat_texture(UNIT_FLY_LIGHT, GL_LINEAR);
+    glr_life_light_init();
     for (int32_t unit = UNIT_HER_LIGHT; unit <= UNIT_HER_FORM; unit++) {
         flat_texture(unit, GL_NEAREST);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, L.width, L.height, 0, GL_RGBA, GL_FLOAT, NULL);
@@ -582,6 +592,7 @@ static void buffers_init(void) {
     glr_clippings_init();
     glr_rain_init();
     glr_village_init();
+    glr_life_init();
     glBindVertexArray(L.empty_vao);
 }
 
@@ -650,6 +661,8 @@ static void upload(const LookScene *look, const GlrLayer *text) {
     glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_CELLS);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, L.text_cols, L.text_rows, GL_RGBA, GL_UNSIGNED_BYTE,
                     text->grid->cells);
+    glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_FLY_LIGHT);
+    glr_life_upload_light(&look->life);
     upload_mesh(&L.hero, &look->hero);
     upload_mesh(&L.things, &look->things);
     if (L.set_from != look->dressed_by) {
@@ -705,6 +718,8 @@ static void upload_block(const LookScene *look) {
         .air = { look->air_m.x, look->air_m.y, L.work == &LIGHT, 0 },
         .fresh = { look->fresh_m - o.z, look->has_fresh, look->land.pond_level_m - o.z, 0 },
         .flood = { look->mirror_m - o.z, look->has_puddles, look->is_wet, 0 },
+        .fly_light = { look->life.light_first_m.x, look->life.light_first_m.y,
+                       1 / (LOOK_FLY_LIGHT_COLS * LOOK_FLY_LIGHT_CELL_M), look->life.fly_count > 0 },
     };
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
     add_wind(&block, look);
@@ -876,6 +891,10 @@ static void draw_picture(const LookScene *look) {
         draw_bodies(look, PASS_PICTURE);
         glEnable(GL_BLEND);
         draw_all_letters(look);
+        glDepthMask(GL_FALSE);
+        glr_life_draw_fireflies(L.program[PROGRAM_FIREFLIES], &look->life);
+        glr_life_draw_koi(L.program[PROGRAM_KOI], &look->life);
+        glDepthMask(GL_TRUE);
         glDisable(GL_BLEND);
         set_mirror(false);
     }
@@ -891,6 +910,7 @@ static void draw_picture(const LookScene *look) {
         use(PROGRAM_SEEDS, PASS_PICTURE);
         glDrawArrays(GL_TRIANGLES, 0, SEEDS * VERTICES_PER_LETTER);
     }
+    glr_life_draw_fireflies(L.program[PROGRAM_FIREFLIES], &look->life);
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
 }
@@ -901,8 +921,8 @@ static void draw_village(const LookScene *look, LookPass pass) {
 }
 
 static void set_mirror(bool is_on) {
-    static const ProgramId MIRRORED[] = { PROGRAM_MESH, PROGRAM_THINGS };
-    for (int32_t i = 0; i < 2; i++) {
+    static const ProgramId MIRRORED[] = { PROGRAM_MESH, PROGRAM_THINGS, PROGRAM_FIREFLIES };
+    for (int32_t i = 0; i < 3; i++) {
         use(MIRRORED[i], PASS_PICTURE);
         glUniform1f(place_of(MIRRORED[i], "uMirror"), is_on);
     }

@@ -52,6 +52,8 @@ static float weights_on_sole(float speed_mps);
 static void hero_end_step(Sim *sim, const Entity *before);
 static void stand_gait_still(Sim *sim);
 static Vec2 activity_centre(const Sim *sim);
+static void koi_live(Sim *sim);
+static void fireflies_live(Sim *sim);
 
 bool sim_init(Sim *sim, const SimConfig *config) {
     return sim_init_with_terrain(sim, config, SIM_TERRAIN_POSTS_X, SIM_TERRAIN_POSTS_Y);
@@ -111,6 +113,7 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
                       rng_stream_seed(config->seed, RNG_STREAM_PUDDLES))) {
         goto fail;
     }
+    koi_init(&sim->koi, rng_stream_seed(config->seed, RNG_STREAM_KOI));
     /* 11 ground */
     /* 12 fire */
     /* 13 objects */
@@ -118,6 +121,7 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     if (!clippings_init(&sim->clippings)) {
         goto fail;
     }
+    fireflies_init(&sim->fireflies, rng_stream_seed(config->seed, RNG_STREAM_FIREFLIES));
     /* 15 light sources */
     return true;
 fail:
@@ -238,11 +242,13 @@ void sim_step(Sim *sim, const Input *in) {
     if (sim->hero_entity != SIM_NO_HERO) {
         puddles_tread(&sim->puddles, &sim->gait, &sim->rain);
     }
+    koi_live(sim);
     /* 11 ground */
     /* 12 fire */
     /* 13 objects */
     /* 14 particles */
     clippings_step(&sim->clippings, &sim->wind, &sim->terrain, SIM_DT_S);
+    fireflies_live(sim);
     /* 15 light sources */
 }
 
@@ -300,11 +306,13 @@ uint32_t sim_hash(const Sim *sim) {
         rain_hash(&sim->rain),
         /* 10 water */
         puddles_hash(&sim->puddles),
+        koi_hash(&sim->koi),
         /* 11 ground */
         /* 12 fire */
         /* 13 objects */
         /* 14 particles */
         clippings_hash(&sim->clippings),
+        fireflies_hash(&sim->fireflies),
         /* 15 light sources */
     };
     /* clang-format on */
@@ -562,4 +570,36 @@ static Vec2 activity_centre(const Sim *sim) {
     }
     const Vec3 hero = sim->world.ents[sim->hero_entity].pos;
     return (Vec2){ hero.x, hero.y };
+}
+
+/* A pond is as warm as the days have been, not as the hour is. */
+static void koi_live(Sim *sim) {
+    const HeroMotion her = sim_hero_motion(sim);
+    const KoiAround around = {
+        .has_her = sim->hero_entity != SIM_NO_HERO,
+        .her_m = { her.pos.x, her.pos.y },
+        .her_mps = { her.vel.x, her.vel.y },
+        .sky = &sim->sky,
+        .bodies = &sim->bodies,
+        .water_c = climate_on(sim->clock.day_of_year).temp_c + sim->atmosphere.warmer_c,
+        .rain_mm_h = sim->rain.rate_mm_h,
+    };
+    koi_step(&sim->koi, &around, SIM_DT_S);
+}
+
+static void fireflies_live(Sim *sim) {
+    const HeroMotion her = sim_hero_motion(sim);
+    const FirefliesAround around = {
+        .centre_m = activity_centre(sim),
+        .has_her = sim->hero_entity != SIM_NO_HERO,
+        .her_mps = { her.vel.x, her.vel.y },
+        .clock = &sim->clock,
+        .sky = &sim->sky,
+        .air = &sim->atmosphere,
+        .wind = &sim->wind,
+        .land = sim_land(sim),
+        .grass = &sim->grass,
+        .pond = &sim->koi.pond,
+    };
+    fireflies_step(&sim->fireflies, &around, SIM_DT_S);
 }

@@ -124,6 +124,12 @@ after her; W is up on the screen. Everything in it is made of characters on blac
 rows, those of her clothes lie on the cloth and move with it, and the light picks each of them. `--scene lane` is a
 corner of a village by night, made for this view.
 
+Koi swim in the pond of the lane: they come to her when she stands at the edge and flee when she runs or a stone falls.
+On still, mild June evenings fireflies come out over the grass, most of them near water and trees.
+
+    ./game --scene lane --view world --start 172:10.5       # koi by day
+    ./game --scene fireflies --view world                   # a meadow on a June evening
+
 | Option | Meaning |
 |---|---|
 | `--detail auto\|full\|light` | work for the graphics card; `auto` picks `light` on graphics built into a processor. Also `detail=` in `settings.cfg` |

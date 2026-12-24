@@ -53,6 +53,7 @@ typedef struct { /* what differs from the scene's own picture */
     float fresh_down_m; /* the level beside her is told so much too low */
     const float *wave_at_m;
     float back; /* so much of a step before its end */
+    bool no_koi, a_firefly;
     const float *eyes_open;
 } Change;
 
@@ -396,6 +397,20 @@ TEST_F(Studio, cut_grass_is_drawn_shorter_until_it_has_grown) {
     CHECK_INT(pixels_apart(whole, other), 0);
 }
 
+/* by day and with the evening's fireflies put in by hand: both show, and leave no trace */
+TEST_F(Lane, koi_and_fireflies_are_in_the_picture_and_nowhere_else) {
+    REQUIRE(take(fixture, (Change){ .no_koi = true }, whole));
+    REQUIRE(take(fixture, (Change){ 0 }, other));
+    const int32_t of_koi = pixels_apart(whole, other);
+    REQUIRE(take(fixture, (Change){ .no_koi = true, .a_firefly = true }, other));
+    const int32_t of_a_fly = pixels_apart(whole, other);
+    printf("    koi change %d pixels, a firefly %d\n", of_koi, of_a_fly);
+    CHECK(of_koi > 100 && of_koi < FB_W * FB_H / 10);
+    CHECK(of_a_fly > 4 && of_a_fly < FB_W * FB_H / 10);
+    REQUIRE(take(fixture, (Change){ .no_koi = true }, other));
+    CHECK_INT(pixels_apart(whole, other), 0);
+}
+
 static bool meadow_setup(Studio *fixture) {
     return studio_setup(fixture, "meadow");
 }
@@ -454,6 +469,12 @@ static bool take(Studio *studio, Change change, uint8_t *out_px) {
     }
     if (change.wave_at_m) {
         studio->look.wave.at_her_m = *change.wave_at_m;
+    }
+    LookLife *life = &studio->look.life;
+    life->koi_count = change.no_koi ? 0 : life->koi_count;
+    if (change.a_firefly) { /* beside her head */
+        life->flies[0] = (Vec4){ 0.8f, 0, 1.6f, 1 };
+        life->fly_count = 1;
     }
     const Vec4 pond = studio->look.set.pond;
     if (change.no_pond) {

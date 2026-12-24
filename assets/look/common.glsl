@@ -27,6 +27,7 @@ layout(std140) uniform Frame {
     vec4 air;           // how far the wind has carried what floats in it, modulo 8 LOOK_SEED_BOX_M; z: 1 in the light picture
     vec4 fresh;         // the level of rivers and ponds of the land beside her, from the origin; y: 1 if there is any; z: the level of the pond
     vec4 flood;         // x: the height of the still water that mirrors; from the origin; y: 1 with puddles; z: 1 when anything is wet
+    vec4 fly_light;     // of uFlyLight: its corner from the origin, 1 / its size, 1 when there is a light
 };
 uniform sampler2DArray uGlyphs;
 uniform sampler2D uHeight;
@@ -34,6 +35,7 @@ uniform usampler2D uGround; // a GroundMaterial for each metre
 uniform sampler2D uWater;   // look_land.h
 uniform sampler2D uGrain;   // look_grain.h
 uniform sampler2D uTuftMap, uTuftNear, uLean, uWind, uRainOnLand;
+uniform sampler2D uFlyLight; // of the fireflies, by the ground under them
 uniform sampler2DShadow uShadowNear, uShadowFar;
 
 const int FILL = 0, LETTERS = 1, LIGHTS = 2, GRASS = 3, SHADOW = 4, CONTACT = 5, RIM = 6, GLOW = 7;
@@ -151,7 +153,9 @@ vec3 lamp_light(vec3 pos, vec3 normal) {
         float far2 = dot(way, way), facing = dot(normal, way) / sqrt(far2 + 1e-4);
         sum += lamps[i].w * max(0.25 + 0.75 * facing, 0.0) / (far2 + 0.25) * exp(-far2 * 0.09);
     }
-    return vec3(1.0, 0.43, 0.115) * sum * 2.4;
+    vec3 light = vec3(1.0, 0.43, 0.115) * sum * 2.4;
+    if (fly_light.w > 0.0) light += vec3(0.50, 1.0, 0.13) * 1.3 * textureLod(uFlyLight, (pos.xy - fly_light.xy) * fly_light.z, 0.0).r;
+    return light;
 }
 // 1 on the shore of the pond, less in the water
 float pond_at(vec2 xy) {
