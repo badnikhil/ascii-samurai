@@ -23,7 +23,7 @@ layout(std140) uniform Frame {
     vec4 pond;          // its middle from the origin, half its size; 0: none
     vec4 lit_rgb;       // ground and grass in the light; w: 1 day, 0 night
     vec4 shade_rgb;     // and out of it; w: 1 when the lamps are lit
-    vec4 air;           // how far the wind has carried what floats in it, modulo 8 LOOK_SEED_BOX_M
+    vec4 air;           // how far the wind has carried what floats in it, modulo 8 LOOK_SEED_BOX_M; z: 1 in the light picture
 };
 uniform sampler2DArray uGlyphs;
 uniform sampler2D uHeight;
@@ -31,7 +31,7 @@ uniform sampler2D uTuftMap, uTuftNear, uLean, uWind;
 uniform sampler2DShadow uShadowNear, uShadowFar;
 
 const int FILL = 0, LETTERS = 1, LIGHTS = 2, GRASS = 3, SHADOW = 4, CONTACT = 5, RIM = 6, GLOW = 7;
-const int OUTLINE = 8, SEEDS = 9, FLOWERS = 10; // as in look_tricks.h
+const int OUTLINE = 8, SEEDS = 9; // as in look_tricks.h
 bool has(int trick) { return (counts.y & (1 << trick)) == 0; }
 
 uint hash_u(uint x) {
@@ -41,6 +41,11 @@ uint hash_at(ivec2 cell, uint salt) {
     return hash_u(uint(cell.x) * 0x9e3779b1u ^ hash_u(uint(cell.y) * 0x85ebca77u ^ salt));
 }
 float unit(uint bits) { return float(bits >> 8) * (1.0 / 16777216.0); }
+float chance(uint bits, uint from) { return (float(bits >> from & 255u) + 0.5) / 256.0; } // four in one hash; never 0: no grass where none grows
+// One of four signs (code - 32) kept in one number. A table asked at a place of its own by every pixel is slow:
+// the low layer of the meadow took 0.6 ms longer with tables.
+#define FOUR(a, b, c, d) uint((a) | (b) << 8 | (c) << 16 | (d) << 24)
+float one_of(uint four, uint pick) { return float(four >> 8u * (pick & 3u) & 255u); }
 float luminance(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
 float height_at(vec2 xy) {
@@ -240,6 +245,23 @@ float stand_shade(vec2 xy, float up_m) {
     return 1.0 - under * to_light.w;
 }
 
+
+// What kind of meadow it is. Share of the tufts that arch out of one foot; of their blades with a seed head;
+// how much of the blades is gold and the low layer ink. A calm meadow: 0, 0, 0. All susuki: 1, 0.22, 0.
+// Ink and gold: 1, 0, 0.6, with 420 blades on a tile (glr_look.c).
+const float ARCHING = 0.33, SEED_HEADS = 0.22, GOLD = 0.0;
+const vec3 GOLDEN = vec3(1.42, 0.98, 0.38); // times a brightness
+// the colour of a meadow at a place of the world: soft areas some metres wide; w: how dense and light it is there
+vec4 meadow_at(vec2 at) {
+    float broad = 0.5 + 0.28 * sin(at.x * 0.43 + 1.9 * sin(at.y * 0.27 + 0.6)) + 0.22 * sin(at.y * 0.61 + 1.6 * sin(at.x * 0.35));
+    float fine = 0.5 + 0.25 * sin(at.x * 1.7 + 1.5 * sin(at.y * 1.1)) + 0.25 * sin(at.y * 1.9 + 1.3 * sin(at.x * 1.3));
+    float hue = clamp(0.5 + 0.30 * sin(at.x * 0.31 - at.y * 0.22 + 1.3 * sin(at.y * 0.4)) + 0.4 * (fine - 0.5), 0.0, 1.0);
+    vec3 colour = mix(vec3(0.030, 0.150, 0.088), vec3(0.070, 0.190, 0.050), hue);
+    colour *= mix(vec3(1.0), vec3(1.28, 1.02, 0.60), lit_rgb.w); // by day fresh, not mint
+    return vec4(colour, clamp(0.75 * broad + 0.25 * fine, 0.0, 1.0));
+}
+// Light on grass: evening warms the tips, the depth of the meadow stays green (gold on green is mustard)
+vec3 on_grass(vec3 light, float warm) { return mix(vec3(luminance(light)) * vec3(0.92, 1.03, 0.90), light, warm); }
 // how much of a glyph's cell is ink there; at: 0..1 right and down
 // Never inside an `if` that differs from pixel to pixel: the card takes the size of the letter from
 // the pixels next to this one, which would then have none.
@@ -247,4 +269,72 @@ float ink_at(float glyph, vec2 at) {
     float ink = texture(uGlyphs, vec3(at, glyph)).r;
     float sharp = clamp(fwidth(ink) * 0.7, 0.08, 0.5);
     return smoothstep(0.42 - sharp, 0.42 + sharp, ink);
+}
+
+// A gust as light: the grass that bows on its crest shows the sky its pale side, before and behind it is darker.
+float gust_light(float crest) { return (1.0 + 1.6 * max(crest, 0.0)) * mix(0.80, 1.0, smoothstep(-0.15, 0.25, crest)); }
+
+mat2 turned(float by) { return mat2(cos(by), sin(by), -sin(by), cos(by)); }
+// The low layer of a meadow: small dark signs wherever grass grows, each whole in a cell of its own. The nets
+// of cells lie turned against each other and the signs are turned, shifted and of any size: the eye finds no
+// rows. a: ink. Whoever draws the ground lays this over it; it thins out over half a metre into bare earth.
+// slow: what changes over metres only, from slow_of() at the corners of the ground's mesh, or it is worked out
+// anew in every pixel; stage: the light there (stage_of); earth: the colour of bare ground between, black: none is drawn.
+struct Slow { vec4 ground; float crest, clumps, drift; };
+Slow slow_of(vec2 xy) {
+    vec2 at = xy + mod(origin.xy, 1024.0);
+    return Slow(meadow_at(xy + origin.xy), wave_at(xy),
+                0.5 + 0.27 * sin(at.x * 3.1 + 1.8 * sin(at.y * 2.3)) + 0.23 * sin(at.y * 3.7 + 1.6 * sin(at.x * 1.9 + 1.0)),
+                0.5 + 0.28 * sin(at.x * 1.15 + 2.1 * sin(at.y * 0.83)) + 0.22 * sin(at.y * 1.43 + 1.7 * sin(at.x * 0.71)));
+}
+vec4 low_grass(vec3 pos, Slow slow, vec3 stage, vec3 earth) {
+    const float CELL_M[4] = float[](0.054, 0.046, 0.066, 0.029), TURN[4] = float[](0.38, -0.61, 1.02, 0.17);
+    const uint STROKES[2] = uint[](FOUR(15, 92, 12, 60), FOUR(86, 7, 15, 89)); // / | , \ and v ' / y
+    const uint EARTH[2] = uint[](FOUR(94, 14, 26, 29), FOUR(94, 12, 13, 27)); // ~ . : = and ~ , - ;
+    const uint STUBS = FOUR(7, 26, 7, 2), CLOVER = FOUR(5, 6, 10, 6); // ' : ' " and % & * &
+    float off_m = length(eye.xyz - her.xyz), flat_ = max(-fwd.z, 0.2);
+    float size = exp2(max(ceil(log2(off_m * screen.y / screen.z / 9.0)), 0.0));
+    float near = 1.0 - smoothstep(9.0, 16.0, off_m); // close by there is a fourth net, of fine signs
+    vec2 world = pos.xy + mod(origin.xy, 1024.0), across = right.xy, ahead = normalize(fwd.xy);
+    vec4 here = tuft_at(pos.xy, vec2(0.0));
+    vec4 ground = slow.ground;
+    float crest = slow.crest, clumps = slow.clumps, drift = slow.drift, lawn = 1.0 - smoothstep(0.10, 0.40, here.g * 2.55); // short: this layer is all there is
+    vec3 light = stage * mix(0.45, 1.0, stand_shade(pos.xy, 0.05));
+    vec3 lit = on_grass(light, 0.30) * 1.2 + 0.12;
+    float cut = here.a > 0.0 ? 0.0 : smoothstep(0.12, 0.35, here.b); // where nothing lies, b is the share cut off
+    float level = mix(0.55, 1.35, ground.w) * mix(0.50, 1.50, clumps) * mix(0.55, 1.20, lawn) * mix(1.0, gust_light(crest), mix(0.5, 1.0, lawn));
+    float wind = clamp(dot(gusts.xy, across), -1.0, 1.0) * (0.12 + 0.45 * max(crest, 0.0));
+    float px_per_m = screen.z / max(dot(pos - eye.xyz, fwd.xyz), 0.1);
+    vec2 seen = vec2(dot(world, across), dot(world, ahead) * flat_);
+    vec4 sum = vec4(0.0);
+    bool is_light = air.z > 0.0; // the light picture: two nets, and their signs fill the cells
+    for (int i = is_light ? 1 : near > 0.0 ? -1 : 0; i < 3; i++) {
+        int net = i < 0 ? 3 : i; // the fine one lies under the others
+        float cell_m = CELL_M[net] * size;
+        vec2 grid = turned(TURN[net]) * seen / cell_m, cell = floor(grid);
+        uint seed = hash_at(ivec2(cell), 77u + 13u * uint(net)), more = hash_u(seed), most = hash_u(more);
+        vec2 from = (grid - cell - 0.5) * turned(TURN[net]); // off the middle of the cell, upright again
+        vec2 centre = pos.xy - (across * from.x + ahead * from.y / flat_) * cell_m;
+        vec4 tuft = tuft_at(centre, (vec2(chance(more, 0u), chance(more, 8u)) - 0.5) * 0.9);
+        bool is_bare = chance(more, 16u) > smoothstep(0.02, 0.18, tuft.r) * step(0.004, tuft.g);
+        if (is_bare && (earth.r <= 0.0 || net == 0)) continue;
+        float big = mix(is_light ? 0.85 : 0.60, 1.0, chance(seed, 0u));
+        from -= (vec2(chance(seed, 8u), chance(seed, 16u)) - 0.5) * (1.0 - big);
+        from = turned(wind + 1.5 * (chance(seed, 24u) - 0.5)) * from;
+        bool is_stub = !is_bare && chance(more, 24u) < 0.85 * cut; // the light end of a cut blade, seen from above
+        bool is_clover = !is_bare && !is_stub && cut < 0.5 && drift > 0.70 && chance(most, 8u) < (drift - 0.70) * 4.0 && lawn > 0.3;
+        bool is_first = (most & 4u) == 0u; // written out: no table, see FOUR
+        uint four = is_bare ? (is_first ? EARTH[0] : EARTH[1]) : is_stub ? STUBS : is_clover ? CLOVER : is_first ? STROKES[0] : STROKES[1];
+        float glyph = one_of(four, most);
+        float units = 40.0 / big; // of the glyph in one cell
+        vec2 in_ = vec2(12.0, 27.0) + vec2(from.x, -from.y) * units;
+        if (abs(in_.x - 12.0) > 12.0 || abs(in_.y - 24.0) > 24.0) continue;
+        float ink = smoothstep(0.08, 0.42, textureLod(uGlyphs, vec3(in_ / vec2(24.0, 48.0), glyph), log2(units / (cell_m * px_per_m)) - 0.5).r);
+        if (net == 3) ink *= near;
+        vec3 colour = is_bare ? earth * mix(0.45, 1.3, chance(most, 16u)) : is_clover ? ground.rgb * vec3(0.72, 0.80, 0.80) * mix(0.6, 1.3, chance(most, 16u)) : ground.rgb * mix(0.45, 1.40, chance(most, 16u));
+        if (is_stub) colour = vec3(0.56, 0.52, 0.25) * mix(0.45, 1.30, chance(most, 16u)) * mix(1.0, 0.75, lit_rgb.w);
+        else if (!is_bare) colour = mix(colour, luminance(colour) * vec3(0.42, 1.10, 0.95), GOLD) * level * mix(1.0, 0.25, cut) * (net == 3 ? 0.50 : net == 0 ? 0.65 : 1.0) * (0.85 + 0.5 * from.y);
+        sum = mix(sum, vec4(colour * (is_bare ? on_grass(light, 0.35) + 0.12 : lit), 1.0), ink);
+    }
+    return vec4(sum.rgb / max(sum.a, 1e-3), sum.a);
 }
