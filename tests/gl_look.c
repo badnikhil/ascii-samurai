@@ -20,6 +20,9 @@
 #define MORNING_H 9.0
 #define DOWNPOUR_MM_H 20.0f
 #define GLOW 8 /* of 255: a light thing brightens all round it by less */
+/* Rain changes one pixel in so many at the least. So small a picture has letters of four pixels,
+ * and one card draws their strokes three times as wide as another: 1 in 5 or 1 in 16. */
+#define RAIN_SHARE 30
 #define CELL_W 8
 #define CELL_H 16
 #define HUD_COLS (FB_W / CELL_W)
@@ -56,6 +59,7 @@ static bool take(Studio *studio, Change change, uint8_t *out_px);
 static bool read_picture(uint8_t *out_px);
 static int32_t pixels_apart(const uint8_t *a, const uint8_t *b);
 static bool take_rain(Studio *studio, Change change);
+static int32_t size_of(PixelBox box);
 static int32_t changed_in(const uint8_t *a, const uint8_t *b, PixelBox box);
 static PixelBox box_round(const Studio *studio, Vec3 at, int32_t half_px);
 static void rain_mask(uint8_t *out);
@@ -127,7 +131,8 @@ TEST_F(Lane, rain_behind_the_house_is_not_seen_through_it) {
     const Vec2 lane = LANE_AT_M;
     REQUIRE(take_rain(fixture, (Change){ 0 }));
     const PixelBox house = box_round(fixture, (Vec3){ lane.x - 4.5f, lane.y + 4.2f, 3.45f }, 15);
-    CHECK(changed_in(whole, other, house) > 100);
+    const int32_t seen = changed_in(whole, other, house);
+    CHECK(seen > size_of(house) / RAIN_SHARE);
     for (int32_t i = 0; i < RAIN_CELLS * RAIN_CELLS; i++) {
         const int32_t iy = rain->first_iy + ((i / RAIN_CELLS - rain->first_iy) & (RAIN_CELLS - 1));
         const bool is_behind = (float)iy * RAIN_CELL_M > lane.y + LANE_HOUSE_NORTH_M + 0.2f;
@@ -135,7 +140,7 @@ TEST_F(Lane, rain_behind_the_house_is_not_seen_through_it) {
     }
     rain->cover_count = 0; /* no drips */
     REQUIRE(take_rain(fixture, (Change){ 0 }));
-    CHECK(changed_in(whole, other, house) < 15); /* one close to the eye */
+    CHECK(changed_in(whole, other, house) < seen / 4); /* one close to the eye */
 }
 
 /* the sim's solid things have flat tops, here all of them too high for rain; the drawn roof counts
@@ -177,7 +182,7 @@ TEST_F(Lane, rain_on_the_pond_is_rain_on_water) {
         rain->highest_m[i] -= rain->floor_m[i] >= rain->cover_m[i] ? 0.05f : 0; /* WATER_M */
     }
     REQUIRE(take_rain(fixture, (Change){ 0 }));
-    CHECK(changed_in(whole, other, box) > 500);
+    CHECK(changed_in(whole, other, box) > size_of(box) / RAIN_SHARE);
     CHECK(changed_in(on_ground, other, box) < 20);
 }
 
@@ -340,6 +345,10 @@ static bool take_rain(Studio *studio, Change change) {
     const bool is_taken = take(studio, change, whole);
     rain->rate_mm_h = DOWNPOUR_MM_H;
     return is_taken && take(studio, change, other);
+}
+
+static int32_t size_of(PixelBox box) {
+    return (box.right - box.left) * (box.bottom - box.top);
 }
 
 static int32_t changed_in(const uint8_t *a, const uint8_t *b, PixelBox box) {
