@@ -69,7 +69,7 @@
 #define FLEES_MPS 1.7f
 
 #define WATER_REACH_M 6.0f
-#define FIELD_LIKING 0.45f /* of tall grass far from water */
+#define FIELD_LIKING 0.75f /* of tall grass far from water */
 
 typedef struct { /* the same for all of them in a step */
     float calm, period_s, dt_s;

@@ -39,7 +39,7 @@
 #define ROUND 0.55f
 #define WANDER_RAD_PER_SQRT_S 0.8f
 #define WANDER_FADES_PER_S 0.25f
-#define ROOM_L 0.9f /* they keep so many lengths apart */
+#define ROOM_L 1.3f /* they keep so many lengths apart */
 #define FLOCK 0.12f
 #define UNDER_LEAST_M 0.10f
 #define UNDER_MOST_M 0.32f
@@ -243,7 +243,7 @@ static Vec2 among_others(const Koi *koi, const KoiFish *fish) {
         const float far = vec2_len(away), room = ROOM_L * fish->length_m;
         middle = vec2_add(middle, vec2_scale(koi->fish[i].now.at_m, 1 / (float)koi->count));
         if (far > 1e-4f && far < room) {
-            sum = vec2_add(sum, vec2_scale(away, 1.5f * (1 / far - 1 / room) * fish->length_m));
+            sum = vec2_add(sum, vec2_scale(away, 2.5f * (1 / far - 1 / room) * fish->length_m));
         }
     }
     return vec2_add(sum, vec2_scale(vec2_sub(middle, fish->now.at_m), FLOCK));

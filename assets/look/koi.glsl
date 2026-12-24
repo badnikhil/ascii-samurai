@@ -44,7 +44,7 @@ vec3 on_fish(float s, float t) {
     float back = sqrt(max(1.0 - t * t, 0.0)) * 0.9 * wide * step(s, 1.0) * shape.x; // it is round
     return vec3(xy + bent_by_water(xy, -at.z), water_z() + min(at.z + back, -0.01) * SEEN_DEEP);
 }
-vec3 WHITE = vec3(0.96, 0.92, 0.84), RED = vec3(0.98, 0.115, 0.022), INK = vec3(0.055, 0.065, 0.100), GOLD = vec3(1.05, 0.50, 0.055);
+const vec3 KOI_WHITE = vec3(0.96, 0.92, 0.84), KOI_RED = vec3(0.98, 0.115, 0.022), KOI_INK = vec3(0.055, 0.065, 0.100), KOI_GOLD = vec3(1.05, 0.50, 0.055);
 // the patches of its own: 0..1 with soft hills
 float patch_of(vec2 at, float own) {
     return 0.5 + 0.27 * sin(at.x * 11.0 + own * 40.0 + 1.3 * sin(at.y * 1.4 + own * 17.0)) + 0.23 * sin(at.x * 6.3 - at.y * 1.7 + own * 91.0);
@@ -54,12 +54,12 @@ vec3 koi_colour(float s, float t) {
     int kind = int(looks.x + 0.5);
     float red = patch_of(vec2(s, t), looks.y), black = patch_of(vec2(s * 1.7 + 3.0, t * 1.6), looks.y + 0.37);
     bool is_tail = s > 0.93;
-    if (kind == 1) return mix(GOLD, WHITE, is_tail ? 0.30 : 0.0) * (s < 0.2 ? 1.12 : 1.0);
-    if (kind == 4) return black > 0.52 && !is_tail ? INK : WHITE;
-    if (kind == 3) return black > 0.56 ? INK : red > 0.50 ? RED : is_tail ? INK : WHITE;
-    if (is_tail) return WHITE * 0.85;
-    if (kind == 2 && black > 0.70 && s > 0.22) return INK;
-    return red > 0.50 && s > 0.06 ? RED : WHITE;
+    if (kind == 1) return mix(KOI_GOLD, KOI_WHITE, is_tail ? 0.30 : 0.0) * (s < 0.2 ? 1.12 : 1.0);
+    if (kind == 4) return black > 0.52 && !is_tail ? KOI_INK : KOI_WHITE;
+    if (kind == 3) return black > 0.56 ? KOI_INK : red > 0.50 ? KOI_RED : is_tail ? KOI_INK : KOI_WHITE;
+    if (is_tail) return KOI_WHITE * 0.85;
+    if (kind == 2 && black > 0.70 && s > 0.22) return KOI_INK;
+    return red > 0.50 && s > 0.06 ? KOI_RED : KOI_WHITE;
 }
 void hide() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }
 
@@ -100,7 +100,7 @@ void main() {
     vec3 middle = vec3(at.xy, water_z());
     float px_per_m = screen.z / length(eye.xyz - middle);
     // by day the pond is black and what swims in it is lit through the surface, the deeper the less and the bluer
-    vec3 light = (stage_of(middle, vec3(0.0, 0.0, 1.0)) * 0.80 + 0.030) * exp(-under * vec3(2.3, 1.6, 1.4));
+    vec3 light = (stage_of(middle, vec3(0.0, 0.0, 1.0)) * 0.62 + 0.030) * exp(-under * vec3(2.3, 1.6, 1.4));
     int rows = clamp(int(0.22 * long_ * px_per_m / 9.0 + 0.5), 2, ROWS);
     float tall = 0.22 / float(rows), broad = tall * 0.60; // of a letter, in parts of the length
     if (nth < SLICES) {
@@ -139,15 +139,15 @@ void main() {
         int fin = nth / 9, ray = nth % 9 / 3, step_ = nth % 3;
         float side = (fin & 1) == 0 ? -1.0 : 1.0;
         bool is_front = fin < 2;
-        float root = is_front ? 0.25 + 0.030 * float(ray) : 0.52 + 0.025 * float(ray), reach = is_front ? 0.19 : 0.11;
+        float root = is_front ? 0.25 + 0.022 * float(ray) : 0.54 + 0.016 * float(ray), reach = is_front ? 0.150 : 0.085;
         s = root; t = side;
         vec3 foot = on_fish(root, side * 0.92), ahead = on_fish(root - 0.02, 0.0) - on_fish(root + 0.02, 0.0);
         vec2 to = normalize(ahead.xy), left = vec2(-to.y, to.x) * side;
-        float turn = 0.80 + 0.34 * float(ray) + 0.16 * sin(shape.z * 0.5 + side) - 0.30 * min(shape.w, 1.5);
+        float turn = 1.05 + 0.13 * float(ray) + 0.16 * sin(shape.z * 0.5 + side) - 0.30 * min(shape.w, 1.5);
         vec2 way = left * cos(turn - 0.5) - to * sin(turn - 0.5), across = vec2(-way.y, way.x);
-        pos = foot + vec3(way * (reach * (float(step_) + 0.5 + 0.5 * corner.x) / 3.0) + across * corner.y * (0.018 + 0.010 * float(step_)), -0.02) * long_;
+        pos = foot + vec3(way * (reach * (float(step_) + 0.5 + 0.5 * corner.x) / 3.0) + across * corner.y * (0.022 + 0.004 * float(step_)), -0.02) * long_;
         vGlyph = float(int[](29, 29, 13)[step_]); // = = -
-        seed_light = 0.62 - 0.12 * float(step_);
+        seed_light = 0.42 - 0.08 * float(step_);
     }
     vColour = vec4(koi_colour(s, t) * light * seed_light * 1.35, 0.96);
     vAt = vec2(corner.x, -corner.y) * 0.5 + 0.5;
