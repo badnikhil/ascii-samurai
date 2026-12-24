@@ -16,6 +16,7 @@
 #define FB_W 640
 #define FB_H 360
 #define STEPS 60
+#define CUT_STEPS 20 /* of the draw cut: its arc is at its brightest */
 #define SOLSTICE_DAY 172
 #define MORNING_H 9.0
 #define DOWNPOUR_MM_H 20.0f
@@ -89,6 +90,12 @@ TEST_F(Studio, same_moment_gives_the_same_picture) {
 }
 
 TEST_F(Studio, every_trick_can_be_left_out_alone_and_does_something) {
+    Input in = input_neutral();
+    in.pressed[ACT_ATTACK] = true;
+    for (int32_t i = 0; i < CUT_STEPS; i++) { /* she cuts, or there is no arc to leave out */
+        scene_step(&fixture->scene, &in);
+        in.pressed[ACT_ATTACK] = false;
+    }
     REQUIRE(take(fixture, (Change){ 0 }, whole));
     for (int32_t i = 0; i < LOOK_TRICK_COUNT; i++) {
         REQUIRE(take(fixture, (Change){ .tricks_off = 1u << i }, other));
@@ -335,6 +342,7 @@ static bool take(Studio *studio, Change change, uint8_t *out_px) {
                             1 - change.back,         (float)FB_W / FB_H,
                             studio->scene.def->dress };
     look_scene_collect(&studio->look, &from);
+    look_blow_collect(&studio->look, &studio->scene.blow, &studio->scene.sim);
     studio->look.tricks_off = change.tricks_off;
     if (change.eyes_open) {
         studio->look.eyes_open = *change.eyes_open;

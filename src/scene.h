@@ -10,6 +10,7 @@
 #include "camera.h"
 #include "eye.h"
 #include "input.h"
+#include "look_blow.h"
 #include "must_check.h"
 #include "orbit.h"
 #include "scene_list.h"
@@ -38,6 +39,7 @@ typedef struct {
     bool map;              /* the whole ground from above instead of the view around her */
     float base_cells_per_metre;
     Orbit orbit; /* the camera of the world view */
+    Blow blow;   /* and what it shows of her cuts */
     bool lacks_world_view;
 } Scene;
 

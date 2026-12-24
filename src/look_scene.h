@@ -8,6 +8,7 @@
 
 #include "eye.h"
 #include "grass.h"
+#include "look_blow.h"
 #include "look_set.h"
 #include "look_tricks.h"
 #include "mat4.h"
@@ -114,6 +115,7 @@ typedef struct LookScene {
     float time_s;        /* of the sim, for waves and seeds */
     const Rain *rain;    /* the sim's; its places count from the world's corner */
     float back_s;        /* so long before the end of the step is the moment of the picture */
+    LookBlow blow;       /* look_blow_collect fills it, after look_scene_collect */
     uint32_t tricks_off; /* LOOK_ bits */
 } LookScene;
 
