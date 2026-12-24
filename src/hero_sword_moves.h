@@ -52,6 +52,8 @@ typedef enum {
     MOVE_RUNNING_CUT,
     MOVE_SHAKE_OFF, /* the blood off the blade */
     MOVE_SHEATHE,
+    MOVE_LOW_CUT,    /* level, below her knees, from her right */
+    MOVE_LOW_RETURN, /* and back, as one mows */
     MOVE_COUNT
 } SwordMoveId;
 
@@ -72,6 +74,9 @@ typedef struct {
     SwordMoveId next; /* what the attack key gives after it */
     float step_m;     /* she steps so far forward as it begins, if she stands */
     SwordReach reach;
+    /* Not 0: the plane is level however she bends, and so far below her shoulders. The point then
+     * hangs lower than the hands, by this share of the blade's length. */
+    float hands_low_m, point_low;
 } SwordMove;
 
 extern const SwordMove SWORD_MOVES[MOVE_COUNT];

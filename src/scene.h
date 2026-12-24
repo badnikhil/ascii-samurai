@@ -62,6 +62,8 @@ void scene_hold_rain(Scene *s, float rate_mm_h); /* there at once; 0: a clear sk
 /* how the eye sees the world's light in the scene's view */
 GlrGrade scene_grade(const Scene *s, NightMode night);
 void scene_draw(const Scene *s, float alpha, ViewOut *out);
+/* where a place of the ground is on the map, in parts of the screen from its top left corner */
+Vec2 scene_map_point(const Scene *s, const ViewOut *out, Vec2 at_m);
 /* is the picture a LookScene, not the grids that scene_draw fills? */
 bool scene_is_world_view(const Scene *s);
 /* the way over the ground that goes to the right on the screen, a unit vector */

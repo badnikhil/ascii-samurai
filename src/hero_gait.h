@@ -39,6 +39,9 @@ typedef struct {      /* what she does with her trunk besides walking: all 0 is 
     float split_m;    /* the right foot so far ahead of the left one, when she stands */
     float steady;     /* 0 .. 1: her shoulders no longer swing against her steps */
     bool upright;     /* she does not lean into the push of her feet */
+    float strides_hz; /* she steps no slower than that into a posture that she needs soon */
+    bool stands_fast; /* a foot that is down stays, whether it is in its place or not, while its
+                         leg reaches it */
 } HeroStance;
 
 typedef struct {

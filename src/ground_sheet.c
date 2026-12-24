@@ -15,10 +15,12 @@
 #define BEND_M 3.0f      /* times noise that is 0.5 +- 0.16, */
 #define BEND_MOST_M 1.0f /* but no more than this */
 #define SALT_BEND 0x62656e64u
+#define SALT_SOIL 0x736f696cu
 #define ROOT_OF_CATCHMENT_STEP 0.12598816f /* 1 / sqrt(CATCHMENT_STEPS_PER_M) */
 
 typedef struct { /* the ground along some columns, on its way from south to north */
     const Terrain *terrain;
+    const Biomes *biomes;
     LookLattice lattice;
     int32_t col, cols, stride; /* the first column worked out, how many, and from one to the next */
     int32_t near_post;         /* the terrain row of posts[1] */
@@ -30,6 +32,7 @@ typedef struct { /* the ground along some columns, on its way from south to nort
     float heights[3][HEIGHT_COLS];                /* of three rows of cells */
     float rise_north[GROUND_LOOK_COLS], rise_east[GROUND_LOOK_COLS];
     float stream_root_m[GROUND_LOOK_COLS];
+    int32_t soil[GROUND_LOOK_COLS];
     LookMemory memory;
 } Swath;
 
@@ -37,22 +40,43 @@ typedef struct { /* how much each of three posts counts at a point between them 
     float before, middle, after;
 } Blend;
 
-static void cover(GroundSheet *sheet, const SheetSource *source, SheetRect rect, const Terrain *t);
+static void cover(GroundSheet *sheet, const SheetSource *source, SheetRect rect,
+                  const MappedLand *land);
 static bool same_source(const SheetSource *a, const SheetSource *b);
 static SheetRect overlap(SheetRect a, SheetRect b);
 static bool is_empty(SheetRect rect);
-static void work_out(GroundSheet *sheet, const Terrain *t, SheetRect rect);
+static void work_out(GroundSheet *sheet, const MappedLand *land, SheetRect rect);
 static void work_out_cut(GroundSheet *sheet, SheetRect rect);
 static int32_t stride_of(const LookLattice *lattice);
-static void work_out_swath(GroundSheet *sheet, const Terrain *t, SheetRect rect);
+static void work_out_swath(GroundSheet *sheet, const MappedLand *land, SheetRect rect);
 static void lay_heights(Swath *swath, int32_t row, float *out_heights);
 static void lay_posts(Swath *swath, int32_t near_post);
 static void lay_rise(Swath *swath, int32_t row);
 static void lay_streams(Swath *swath, int32_t row);
+static void lay_soil(void *from, int32_t row, const int32_t *wanted);
 static void lay_brooks(const Swath *swath, int32_t post, float *out_brooks);
+static float brook_at(const Terrain *t, int32_t post, float at_x);
 static Blend blend_at(float from_middle);
 static float ground_y(const Swath *swath, int32_t row);
 static float bend_at(float along_m);
+
+GroundPlace ground_place_at(MappedLand land, Vec2 at_m, uint32_t bits) {
+    const Terrain *t = land.terrain;
+    const float x = terrain_clamp(at_m.x, t->last_x_m), y = terrain_clamp(at_m.y, t->last_y_m);
+    const Vec2 rise = { terrain_height(t, x + 0.5f, y) - terrain_height(t, x - 0.5f, y),
+                        terrain_height(t, x, y + 0.5f) - terrain_height(t, x, y - 0.5f) };
+    float root = 0;
+    if (t->catchment) { /* as lay_streams does it */
+        const float bent = y + bend_at(x);
+        const int32_t post = floor_to_i32(bent + 0.5f);
+        const Blend by = blend_at(bent - (float)post);
+        root = by.before * brook_at(t, post - 1, x + bend_at((float)(post - 1))) +
+               by.middle * brook_at(t, post, x + bend_at((float)post)) +
+               by.after * brook_at(t, post + 1, x + bend_at((float)(post + 1)));
+    }
+    return (GroundPlace){ terrain_height(t, x, y) - t->sea_level_m, vec2_len(rise), root * root,
+                          BIOME_GROUND[biomes_spot(land.biomes, at_m, bits)] };
+}
 
 bool ground_sheet_init(GroundSheet *sheet, int32_t screen_cols) {
     *sheet = (GroundSheet){ .cols = 1, .rows = GROUND_SHEET_ROWS };
@@ -76,37 +100,42 @@ void ground_sheet_free(GroundSheet *sheet) {
     *sheet = (GroundSheet){ 0 };
 }
 
-void ground_sheet_cover(GroundSheet *sheet, const Terrain *t, const LookLattice *lattice,
+void ground_sheet_cover(GroundSheet *sheet, MappedLand land, const LookLattice *lattice,
                         SheetRect rect) {
-    const SheetSource source = { *lattice, t->height, t->catchment, t->posts_hash, t->sea_level_m };
-    cover(sheet, &source, rect, t);
+    const Terrain *t = land.terrain;
+    const SheetSource source = { *lattice,           t->height,     t->catchment,
+                                 land.biomes->biome, t->posts_hash, biomes_hash(land.biomes),
+                                 t->sea_level_m };
+    cover(sheet, &source, rect, &land);
 }
 
 void ground_sheet_cover_cut(GroundSheet *sheet, const LookLattice *lattice, SheetRect rect) {
     cover(sheet, &(SheetSource){ .lattice = *lattice }, rect, NULL);
 }
 
-/* t: NULL for a cut */
-static void cover(GroundSheet *sheet, const SheetSource *source, SheetRect rect, const Terrain *t) {
+/* land: NULL for a cut */
+static void cover(GroundSheet *sheet, const SheetSource *source, SheetRect rect,
+                  const MappedLand *land) {
     if (!same_source(source, &sheet->source)) {
         sheet->source = *source;
         sheet->known = (SheetRect){ 0 };
     }
     const SheetRect kept = overlap(sheet->known, rect);
     if (is_empty(kept)) {
-        work_out(sheet, t, rect);
+        work_out(sheet, land, rect);
     } else {
-        work_out(sheet, t, (SheetRect){ rect.col0, rect.row0, rect.col1, kept.row0 });
-        work_out(sheet, t, (SheetRect){ rect.col0, kept.row1, rect.col1, rect.row1 });
-        work_out(sheet, t, (SheetRect){ rect.col0, kept.row0, kept.col0, kept.row1 });
-        work_out(sheet, t, (SheetRect){ kept.col1, kept.row0, rect.col1, kept.row1 });
+        work_out(sheet, land, (SheetRect){ rect.col0, rect.row0, rect.col1, kept.row0 });
+        work_out(sheet, land, (SheetRect){ rect.col0, kept.row1, rect.col1, rect.row1 });
+        work_out(sheet, land, (SheetRect){ rect.col0, kept.row0, kept.col0, kept.row1 });
+        work_out(sheet, land, (SheetRect){ kept.col1, kept.row0, rect.col1, kept.row1 });
     }
     sheet->known = rect;
 }
 
 static bool same_source(const SheetSource *a, const SheetSource *b) {
     return a->height == b->height && a->catchment == b->catchment &&
-           a->posts_hash == b->posts_hash && a->sea_level_m == b->sea_level_m &&
+           a->posts_hash == b->posts_hash && a->biome == b->biome &&
+           a->biomes_hash == b->biomes_hash && a->sea_level_m == b->sea_level_m &&
            a->lattice.m_per_col == b->lattice.m_per_col &&
            a->lattice.m_per_row == b->lattice.m_per_row &&
            a->lattice.offset_m.x == b->lattice.offset_m.x &&
@@ -123,15 +152,15 @@ static bool is_empty(SheetRect rect) {
 }
 
 /* a swath of columns at a time, so that all scratch is small and of a fixed size */
-static void work_out(GroundSheet *sheet, const Terrain *t, SheetRect rect) {
+static void work_out(GroundSheet *sheet, const MappedLand *land, SheetRect rect) {
     if (is_empty(rect)) {
         return;
     }
     for (int32_t col = rect.col0; col < rect.col1; col += GROUND_LOOK_COLS) {
         const int32_t end = col + GROUND_LOOK_COLS < rect.col1 ? col + GROUND_LOOK_COLS : rect.col1;
         const SheetRect swath = { col, rect.row0, end, rect.row1 };
-        if (t) {
-            work_out_swath(sheet, t, swath);
+        if (land) {
+            work_out_swath(sheet, land, swath);
         } else {
             work_out_cut(sheet, swath);
         }
@@ -158,10 +187,11 @@ static int32_t stride_of(const LookLattice *lattice) {
     return lattice->offset_m.x != 0 || lattice->offset_m.y != 0 ? 2 : 1;
 }
 
-static void work_out_swath(GroundSheet *sheet, const Terrain *t, SheetRect rect) {
+static void work_out_swath(GroundSheet *sheet, const MappedLand *land, SheetRect rect) {
     Swath swath;
     const int32_t stride = stride_of(&sheet->source.lattice);
-    swath.terrain = t;
+    swath.terrain = land->terrain;
+    swath.biomes = land->biomes;
     swath.lattice = sheet->source.lattice;
     swath.stride = stride;
     swath.col = rect.col0 & ~(stride - 1); /* the same ones wherever the picture begins */
@@ -170,6 +200,7 @@ static void work_out_swath(GroundSheet *sheet, const Terrain *t, SheetRect rect)
     for (int32_t i = 0; i < swath.cols; i++) {
         swath.bend_m[i] = bend_at(look_x(&swath.lattice, swath.col + i * stride));
     }
+    memset(swath.soil, 0, sizeof swath.soil); /* GROUND_EARTH, where there is no map */
     float *south = swath.heights[0], *here = swath.heights[1], *north = swath.heights[2];
     lay_heights(&swath, rect.row1, south);
     lay_heights(&swath, rect.row1 - 1, here);
@@ -179,9 +210,11 @@ static void work_out_swath(GroundSheet *sheet, const Terrain *t, SheetRect rect)
         lay_streams(&swath, row);
         const LookRelief relief = { south,           here,
                                     north,           swath.rise_north,
-                                    swath.rise_east, swath.stream_root_m };
+                                    swath.rise_east, swath.stream_root_m,
+                                    swath.soil,      land->biomes->biome ? lay_soil : NULL,
+                                    &swath };
         LookCode codes[GROUND_LOOK_COLS];
-        ground_look_row(&swath.lattice, t->sea_level_m,
+        ground_look_row(&swath.lattice, swath.terrain->sea_level_m,
                         (LookSpan){ swath.col, row, swath.cols, stride }, &relief, &swath.memory,
                         codes);
         for (int32_t col = rect.col0; col < rect.col1; col++) {
@@ -290,21 +323,45 @@ static void lay_streams(Swath *swath, int32_t row) {
     }
 }
 
+/* see LookRelief */
+static void lay_soil(void *from, int32_t row, const int32_t *wanted) {
+    Swath *swath = from;
+    const float y = ground_y(swath, row);
+    const uint32_t row_key = hash_u32((uint32_t)row + SALT_SOIL * HASH_SALT_MUL);
+    const bool is_map = look_is_map(&swath->lattice);
+    for (int32_t i = 0; i < swath->cols; i++) {
+        if (!wanted[i]) {
+            continue;
+        }
+        const int32_t col = swath->col + i * swath->stride;
+        const float x = look_x(&swath->lattice, col);
+        if (is_map) {
+            swath->soil[i] = GROUND_ON_MAP + (int32_t)biomes_at(swath->biomes, x, y);
+        } else {
+            const uint32_t bits = hash_u32((uint32_t)col + row_key);
+            swath->soil[i] = BIOME_GROUND[biomes_spot(swath->biomes, (Vec2){ x, y }, bits)];
+        }
+    }
+}
+
 static void lay_brooks(const Swath *swath, int32_t post, float *out_brooks) {
-    const Terrain *t = swath->terrain;
-    const int32_t row = post < 0 ? 0 : post < t->posts_y ? post : t->posts_y - 1;
-    const uint16_t *catchment = t->catchment + (ptrdiff_t)row * t->posts_x;
     const float bend_m = bend_at((float)post);
     for (int32_t i = 0; i < swath->cols; i++) {
-        const float at_x = look_x(&swath->lattice, swath->col + i * swath->stride) + bend_m;
-        const float x = clampf(at_x, 1, t->last_x_m - 1);
-        const int32_t middle = (int32_t)(x + 0.5f);
-        const Blend by = blend_at(x - (float)middle);
-        const float before = sqrtf(catchment[middle - 1]), at = sqrtf(catchment[middle]);
-        const float after = sqrtf(catchment[middle + 1]);
-        out_brooks[i] =
-            (by.before * before + by.middle * at + by.after * after) * ROOT_OF_CATCHMENT_STEP;
+        const float x = look_x(&swath->lattice, swath->col + i * swath->stride);
+        out_brooks[i] = brook_at(swath->terrain, post, x + bend_m);
     }
+}
+
+/* the 4th root of the catchment, blended over three posts of a row */
+static float brook_at(const Terrain *t, int32_t post, float at_x) {
+    const int32_t row = post < 0 ? 0 : post < t->posts_y ? post : t->posts_y - 1;
+    const uint16_t *catchment = t->catchment + (ptrdiff_t)row * t->posts_x;
+    const float x = clampf(at_x, 1, t->last_x_m - 1);
+    const int32_t middle = (int32_t)(x + 0.5f);
+    const Blend by = blend_at(x - (float)middle);
+    const float before = sqrtf(catchment[middle - 1]), at = sqrtf(catchment[middle]);
+    const float after = sqrtf(catchment[middle + 1]);
+    return (by.before * before + by.middle * at + by.after * after) * ROOT_OF_CATCHMENT_STEP;
 }
 
 /* a quadratic B-spline; from_middle: -0.5 .. 0.5 posts */

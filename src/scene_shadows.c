@@ -63,7 +63,7 @@ static void setup(Sim *sim) {
     for (size_t i = 0; i < sizeof HILLS / sizeof HILLS[0]; i++) {
         terrain_add_hill(&sim->terrain, HILLS[i].centre_m, HILLS[i].height_m, HILLS[i].radius_m);
     }
-    grass_sow(&sim->grass, &sim->terrain);
+    grass_sow(&sim->grass, sim_land(sim));
     grass_clear(&sim->grass, (Vec2){ START_X_M - BARE_WEST_M, START_Y_M - BARE_SOUTH_M },
                 (Vec2){ START_X_M + BARE_EAST_M, START_Y_M + BARE_NORTH_M });
     for (size_t i = 0; i < sizeof PROPS / sizeof PROPS[0]; i++) {

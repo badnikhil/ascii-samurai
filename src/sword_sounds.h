@@ -16,7 +16,6 @@ typedef struct {
 void sword_sounds_init(SwordSounds *sounds, const Sim *sim);
 /* after each step of the simulation */
 void sword_sounds_hear(SwordSounds *sounds, const Sim *sim, const Ears *ears, SoundStep *out);
-/* A blade went through so many shoots of grass in this step; `at`: the middle of them.
- * Nothing calls it yet: it waits for grass that can be cut. */
+/* a blade went through so many shoots of grass in this step; `at`: the middle of them */
 void sword_sounds_mow(SwordSounds *sounds, Vec3 at, float shoots, const Ears *ears, SoundStep *out);
 #endif
