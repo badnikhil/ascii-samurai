@@ -88,9 +88,9 @@ static const OutfitCloth CLOTHS[] = {
         { .cols = 1, .rows = RIBBON_ROWS, .held_rows = 1, .bend = 0.8f, .damping_per_s = 1.5f,
           .drag_per_m = DRAG_PER_M(0.45f) },
         { UPPER_BODY, 0.02f } },
-    [KIND_SLEEVE] = { /* silk of 0.12 kg/m^2, lined, and a sleeve is a bag */
+    [KIND_SLEEVE] = { /* silk of 0.12 kg/m^2, lined; a bag full of air, so it soon stops swinging */
         { .cols = SLEEVE_COLS, .rows = SLEEVE_ROWS, .held_rows = 1, .fold = 0.4f, .bend = 0.3f,
-          .damping_per_s = 1.5f, .drag_per_m = DRAG_PER_M(4 * 0.12f) },
+          .damping_per_s = 2.25f, .drag_per_m = DRAG_PER_M(4 * 0.12f) },
         { STUFF_BIT(STUFF_SHIRT) | LOWER_BODY, 0.04f } }, /* the hakama is under it */
     [KIND_SASH] = {
         { .cols = 1, .rows = SASH_ROWS, .held_rows = 1, .bend = 0.8f, .damping_per_s = 1.5f,
