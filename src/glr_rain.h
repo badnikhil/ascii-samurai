@@ -11,6 +11,6 @@
 
 void glr_rain_init(void); /* the GL context of glr_init must be current */
 /* the texture unit that is active holds uTops of the program */
-void glr_rain_draw(uint32_t program, const LookScene *look);
+void glr_rain_draw(uint32_t program, const LookScene *look, float share);
 void glr_rain_shutdown(void);
 #endif

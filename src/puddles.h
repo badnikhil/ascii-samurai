@@ -29,6 +29,7 @@
 #define PUDDLES_DEEP_MM 2.0f /* from here on it is a puddle: rings, splashes, a mirror */
 
 enum {
+    PUDDLES_PRINTS = 48,
     PUDDLES_CELLS = GROUND_ACTIVE_COLS * GROUND_ACTIVE_ROWS,
     PUDDLES_TILES = GROUND_ACTIVE_TILES_X * GROUND_ACTIVE_TILES_Y
 };
@@ -38,6 +39,12 @@ typedef enum { SOIL_TURF, SOIL_EARTH, SOIL_SAND, SOIL_ROCK, SOIL_SEA, SOIL_COUNT
 typedef struct { /* so much since the start, in units */
     double rain, drying, soaked[SOIL_COUNT];
 } PuddlesSum;
+
+typedef struct { /* where she trod on wet earth: water gathers in it */
+    Vec3 at;     /* under the ankle */
+    float heading_rad;
+    uint32_t step; /* Rain.step */
+} PuddlesPrint;
 
 typedef struct {
     const GroundGrid *grid; /* borrowed for as long as the puddles live */
@@ -55,6 +62,8 @@ typedef struct {
     uint8_t rain_share[PUDDLES_CELLS]; /* 0 under a roof, 1 in the open, more under its eaves */
 
     bool foot_was_down[SIDE_COUNT];
+    uint32_t printed; /* so many so far: the last one is prints[(printed - 1) % PUDDLES_PRINTS] */
+    PuddlesPrint prints[PUDDLES_PRINTS];
 } Puddles;
 
 typedef struct {

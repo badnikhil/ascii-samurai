@@ -4,7 +4,7 @@
 out vec3 vPos;
 void main() {
     const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
-    vec2 at = air.w > 0.0 ? awake.xy + (0.5 + 0.5 * CORNER[gl_VertexID]) * awake.zw : pond.xy + CORNER[gl_VertexID] * pond.zw * 1.2;
+    vec2 at = flood.y > 0.0 ? awake.xy + (0.5 + 0.5 * CORNER[gl_VertexID]) * awake.zw : pond.xy + CORNER[gl_VertexID] * pond.zw * 1.2;
     vPos = vec3(at, water_z());
     gl_Position = (to_screen * vec4(vPos, 1.0)).xyww; // as far as can be: it fills the hole in the land and hides nothing
 }
@@ -19,7 +19,7 @@ float swell(vec2 at, float t) { // 0..1, slow: a breath on a garden pond
 void main() {
     float shore = pond_at(vPos.xy), night = 1.0 - direct.w;
     bool is_puddle = shore > 1.05;
-    if (is_puddle && air.w == 0.0) discard;
+    if (is_puddle && flood.y == 0.0) discard;
     vec2 across = right.xy, ahead = normalize(fwd.xy), abs_xy = vPos.xy + mod(origin.xy, 1024.0);
     vec2 grid = vec2(dot(abs_xy, across), dot(abs_xy, ahead)) / CELL_M, cell = floor(grid), at = grid - cell;
     uint seed = hash_at(ivec2(cell), 91u), more = hash_u(seed);
@@ -53,10 +53,10 @@ void main() {
     vec3 sign_ = (deep * 1.6 + mirror) * light + lamp * 0.05 * wave;
     float crest = smoothstep(0.80, 0.93, wave + 0.10 * unit(more)) * (1.0 - bank);
     sign_ += heaven * 2.6 * crest;
-    if (is_puddle) { // thin over dark earth: only its signs are light, where the swell turns them to the sky or to a lamp
+    if (is_puddle) { // the sky lies in it: a closed blue, and signs where the swell turns them to the light
         float turned = smoothstep(0.42, 0.80, wave + 0.35 * (unit(more) - 0.5));
-        body = PUDDLE_DARK * mix(1.0, 2.0, direct.w) + streak * 0.05;
-        sign_ = heaven * mix(0.9, 9.0, turned) + streak * mix(0.25, 1.0, turned);
+        body = puddle_body() * (0.8 + 0.4 * wave) + streak * 0.22;
+        sign_ = body * 1.6 + heaven * mix(0.6, 8.0, turned) + streak * mix(0.7, 2.6, turned);
     }
 
     // the bottom, where it is not deep: pebbles and mud

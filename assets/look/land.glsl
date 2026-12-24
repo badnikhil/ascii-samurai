@@ -80,18 +80,20 @@ void main() {
     vec2 in_letter = vec2(at.x, (1.0 - at.y - 0.14) / 0.72); // black between the rows
     float ink = ink_at(glyph, clamp(in_letter, 0.0, 1.0)) * step(abs(in_letter.y - 0.5), 0.5);
     ink *= 1.0 - step(0.35, grassy); // the grass stands on black
-    vec2 water = water_at(vPos.xy);
+    vec2 water = rain_on(vPos.xy);
     float shore = pond_at(vPos.xy);
     if (shore < 1.0) discard; // pond.glsl
-    float puddle = puddle_at(vPos.xy, water);
-    if (puddle > 0.0) { // a hole too, with a lit line of signs along its edge
-        bool is_edge = puddle < 1.8;
+    float puddle = water.y, px_m = length(vPos - eye.xyz) / screen.z;
+    float in_m = puddle / max(length(vec2(dFdx(puddle), dFdy(puddle))), 1e-5) * px_m; // so far from the edge
+    if (puddle > 0.0) { // a hole too, with a lit lip along its edge
+        const float LIP_M = 0.045;
+        if (in_m > LIP_M) discard;
         float line = ink_at((seed & 3u) == 0u ? 13.0 : 94.0, clamp(in_letter, 0.0, 1.0)) * step(abs(in_letter.y - 0.5), 0.5); // - ~
-        if (!is_edge || line < 0.35) discard;
-        vec3 rim = mix(vec3(0.075, 0.105, 0.165), vec3(0.30, 0.34, 0.38), lit_rgb.w) + lamps_mirrored(pos, 0.6) * 0.8;
-        outColour = vec4(rim * (0.6 + 0.4 * unit(hash_u(seed))), 1.0);
+        vec3 lip = mix(vec3(0.09, 0.13, 0.21), vec3(0.32, 0.37, 0.42), lit_rgb.w) + lamps_mirrored(pos, 0.6) * 0.8;
+        outColour = vec4(puddle_body() * 1.3 + lip * (0.30 + 0.70 * line) * (1.0 - in_m / LIP_M), 1.0);
         return;
     }
+    water.x *= 1.0 + 0.5 * smoothstep(-0.20, 0.0, in_m); // darkest where the water begins
     vec3 gleam = water.x == 0.0 ? vec3(0.0) : water.x * lamps_mirrored(pos, 0.0); // wet earth is dark, and shines towards a lamp
     if (counts.w != 0) { // trodden earth, browner and lighter than the water: crumbs, moss in drifts, fallen needles
         uint kind_ = seed ^ 23u;

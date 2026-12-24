@@ -100,7 +100,7 @@ void main() {
     }
     if (aNormal.z > 0.3 && (stuff == FLAG || stuff == ROCK || stuff == PLANK || (stuff >= SHOJI && stuff != LANTERN && stuff != FLAME && stuff != SET_TILE))) {
         // wet boards and stones: darker, and here and there a sign that the sky or a lamp lights up
-        float wet = water_at(pos.xy).x, glint = smoothstep(0.72, 1.0, other);
+        float wet = wet_at(pos.xy), glint = smoothstep(0.72, 1.0, other);
         if (wet > 0.0) seen = seen * (1.0 - 0.38 * wet) + wet * (lamps_mirrored(pos, 0.3) * (0.10 + 0.9 * glint) + mix(vec3(0.05, 0.07, 0.12), vec3(0.26, 0.29, 0.32), lit_rgb.w) * glint);
     }
     if (stuff == NEEDLE) seen *= min(1.0, mix(0.70, 0.33, lit_rgb.w) / max(luminance(seen), 1e-3)); // no single needle glows, by day none outshines her

@@ -55,7 +55,7 @@ void main() {
             float skin = ink_at(float(int[](5, 56, 3, 88, 11, 10, 40, 6)[own & 7u]), vec2(fract(on_it.x), 1.0 - fract(on_it.y))); // % X # x + * H &
             fill *= mix(1.0, mix(0.22, 1.5 + 1.1 * unit(hash_u(own)), skin), 0.35 + 0.65 * close_by(screen.z / length(eye.xyz - vPos)));
         }
-        vec3 least = uMirror == 0.0 ? vec3(0.0009, 0.0010, 0.0018) : pond_at(at_water()) < 1.05 ? vec3(0.0022, 0.0075, 0.0080) : PUDDLE_DARK;
+        vec3 least = uMirror == 0.0 ? vec3(0.0009, 0.0010, 0.0018) : pond_at(at_water()) < 1.05 ? vec3(0.0022, 0.0075, 0.0080) : 0.6 * puddle_body();
         outColour = vec4(max(fill * in_water(), least), 1.0); // no blacker than the water
         return;
     }

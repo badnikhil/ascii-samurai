@@ -31,6 +31,7 @@
 #define BALL_COLS 18
 #define BALL_RINGS 10
 #define CELLS_PER_M 4           /* 1 / GROUND_CELL_M */
+#define GRASS_HIDES 4           /* units of water for each of 255 of cover: 10 mm in closed turf */
 #define POND_UNDER_LAND_M 0.05f /* WATER_M in common.glsl */
 
 typedef struct { /* the sides of the picture, to ask what is in it */
@@ -50,7 +51,8 @@ static void add_ball(LookScene *look, Vec3 centre, float radius_m, uint8_t stuff
 static void add_sphere(LookScene *look, Vec3 at, float radius_m);
 static void collect_grass(LookGrass *out, const Grass *grass, float alpha);
 static void collect_map(LookGrass *out, const Grass *grass);
-static void collect_water(LookScene *look, const Puddles *puddles);
+static void collect_water(LookScene *look, const Puddles *puddles, const Grass *grass);
+static void round_off(LookWet *wet, int32_t stride);
 static LookTuft tuft_at(const LookGrass *look, const Grass *grass, int32_t cell);
 static int16_t lean_code(float rad);
 static void collect_tiles(LookScene *look);
@@ -65,8 +67,8 @@ bool look_scene_init(LookScene *look) {
     look->tiles = malloc(LOOK_TILES_MAX * sizeof *look->tiles);
     look->grass.near = malloc(NEAR_CELLS * sizeof *look->grass.near);
     look->grass.lean = malloc(NEAR_CELLS * sizeof *look->grass.lean);
-    look->water = malloc(NEAR_CELLS * sizeof *look->water);
-    if (!look->tiles || !look->grass.near || !look->grass.lean || !look->water ||
+    look->wet = malloc(NEAR_CELLS * sizeof *look->wet);
+    if (!look->tiles || !look->grass.near || !look->grass.lean || !look->wet ||
         !mesh_init(&look->hero, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
         !mesh_init(&look->things, THING_VERTICES, THING_INDICES, THING_LETTERS) ||
         !mesh_init(&look->set.mesh, THING_VERTICES, THING_INDICES, THING_LETTERS)) {
@@ -85,7 +87,7 @@ void look_scene_shutdown(LookScene *look) {
     free(look->grass.map);
     free(look->grass.near);
     free(look->grass.lean);
-    free(look->water);
+    free(look->wet);
     mesh_shutdown(&look->hero);
     mesh_shutdown(&look->things);
     mesh_shutdown(&look->set.mesh);
@@ -111,10 +113,11 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     collect_things(look, from);
     collect_stones(look, from);
     collect_grass(&look->grass, &sim->grass, from->alpha);
-    collect_water(look, &sim->puddles);
+    collect_water(look, &sim->puddles, &sim->grass);
     collect_tiles(look);
     collect_wind(look, &sim->wind);
     look->rain = &sim->rain;
+    look->puddles = &sim->puddles;
     look->back_s = (1 - from->alpha) * SIM_DT_S;
     look->air_m = air_at(&sim->wind, (1 - from->alpha) * SIM_DT_S);
 }
@@ -320,30 +323,51 @@ static int16_t lean_code(float rad) {
 /* One picture is drawn from below the water, so all of it lies at one height: that of the pond, or
  * of the ground where she is. ponytail: on a slope the puddles far from her show things out of
  * place; a second plane when somebody sees it. */
-static void collect_water(LookScene *look, const Puddles *puddles) {
+static void collect_water(LookScene *look, const Puddles *puddles, const Grass *grass) {
     const Vec4 pond = look->set.pond;
     const Vec2 her = { look->her.x, look->her.y };
     const Vec2 at = pond.z > 0 ? (Vec2){ look->set.at.x + pond.x, look->set.at.y + pond.y } : her;
     look->mirror_m =
         terrain_height(look->terrain, at.x, at.y) - (pond.z > 0 ? POND_UNDER_LAND_M : 0);
-    look->has_puddles = false;
-    memset(look->water, 0, NEAR_CELLS * sizeof *look->water);
-    const GroundRect awake = look->grass.awake;
-    const GroundRect rect = ground_clip(puddles->grid, awake);
+    look->is_wet = look->has_puddles = false;
+    memset(look->wet, 0, NEAR_CELLS * sizeof *look->wet);
+    const GroundRect awake = look->grass.awake, rect = ground_clip(puddles->grid, awake);
     for (int32_t iy = rect.iy0; iy < rect.iy1; iy++) {
-        const uint16_t *from = puddles->water + ground_index(puddles->grid, rect.ix0, iy);
-        LookWater *to = look->water + rect.ix0 - awake.ix0 + (iy - awake.iy0) * GROUND_ACTIVE_COLS;
-        uint32_t most = 0;
+        const int32_t first = ground_index(puddles->grid, rect.ix0, iy);
+        const uint16_t *from = puddles->water + first;
+        const uint8_t *cover = grass->cover + first;
+        LookWet *to = look->wet + rect.ix0 - awake.ix0 + (iy - awake.iy0) * GROUND_ACTIVE_COLS;
+        uint32_t most = 0, any = 0;
         for (int32_t i = 0; i < rect.ix1 - rect.ix0; i++) {
-            const uint32_t water = from[i], on = water > PUDDLES_SKIN ? water - PUDDLES_SKIN : 0;
+            const uint32_t water = from[i], hidden = PUDDLES_SKIN + cover[i] * GRASS_HIDES;
+            const uint32_t on = water > hidden ? water - hidden : 0;
             const uint32_t depth = on * 255 / (LOOK_WATER_MM * (uint32_t)PUDDLES_UNITS_PER_MM);
             const uint32_t wet = water < PUDDLES_SKIN ? water * 255 / PUDDLES_SKIN : 255;
-            to[i] = (LookWater){ (uint8_t)wet, (uint8_t)(depth < 255 ? depth : 255) };
+            to[i] = (LookWet){ (uint8_t)wet, (uint8_t)(depth < 255 ? depth : 255) };
             most = depth > most ? depth : most;
+            any |= wet;
         }
+        look->is_wet |= any > 0;
         look->has_puddles |= most > 255 * PUDDLES_DEEP_MM / LOOK_WATER_MM;
     }
+    if (look->is_wet) {
+        round_off(look->wet, 1);
+        round_off(look->wet, GROUND_ACTIVE_COLS);
+    }
     look->has_mirror = pond.z > 0 || look->has_puddles;
+}
+
+/* A quarter of each neighbour along the stride, so that a shore has no corners where the cells
+ * have. It runs over the seam from row to row: there is nothing to see so far out. */
+static void round_off(LookWet *wet, int32_t stride) {
+    LookWet before[GROUND_ACTIVE_COLS]; /* the last `stride` cells as they were */
+    memcpy(before, wet, (size_t)stride * sizeof *wet);
+    for (int32_t i = stride; i < NEAR_CELLS - stride; i++) {
+        const LookWet was = wet[i], last = before[i % stride], next = wet[i + stride];
+        wet[i].wetness = (uint8_t)((last.wetness + 2 * was.wetness + next.wetness) / 4);
+        wet[i].depth = (uint8_t)((last.depth + 2 * was.depth + next.depth) / 4);
+        before[i % stride] = was;
+    }
 }
 
 /* one cell of sixteen stands for its metre */

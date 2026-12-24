@@ -13,11 +13,12 @@
 #define FULL_SUN_LUX 1e5f
 #define SUN_DRIES 1.5f /* so many times more than the air alone; estimated */
 
-/* The hollows of a yard or a path that looks level. By eye: puddles a step or two wide. */
-#define HOLLOW_WIDE_M 1.9f
+/* The hollows of a yard or a path that looks level. By eye: puddles two or three steps wide, few,
+ * each of one piece. */
+#define HOLLOW_WIDE_M 3.4f
 #define HOLLOW_DEEP_M 0.026f
 #define DENT_WIDE_M 0.6f
-#define DENT_DEEP_M 0.006f
+#define DENT_DEEP_M 0.0015f
 #define TRODDEN_M 0.012f /* bare ground lies lower than the turf beside it */
 #define TURF_COVER 60    /* of 255: less grass than this is bare ground */
 
@@ -80,6 +81,7 @@ static void rain_and_dry(Line *line, int32_t count, const Taken *taken);
 static uint16_t after(uint32_t water, uint32_t rain, uint32_t soaked, uint32_t drying);
 static void run_off(const Line *line, int32_t count);
 static void level_pairs(Cells a, Cells b, int32_t count, int32_t stride);
+static void leave_print(Puddles *p, Vec3 at, float heading_rad, uint32_t step);
 
 static int32_t wrapped(int32_t v, int32_t size) {
     const int32_t rest = v % size;
@@ -384,6 +386,15 @@ static void level_pairs(Cells a, Cells b, int32_t count, int32_t stride) {
     }
 }
 
+/* only bare earth that is wet through keeps one */
+static void leave_print(Puddles *p, Vec3 at, float heading_rad, uint32_t step) {
+    const GroundCell cell = ground_cell_of((Vec2){ at.x, at.y });
+    if (p->soil[near_index(cell.ix, cell.iy)] == SOIL_EARTH &&
+        puddles_wetness_at(p, (Vec2){ at.x, at.y }) >= 1) {
+        p->prints[p->printed++ % PUDDLES_PRINTS] = (PuddlesPrint){ at, heading_rad, step };
+    }
+}
+
 void puddles_tread(Puddles *p, const HeroGait *gait, Rain *rain) {
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const Foot *foot = &gait->foot[side];
@@ -392,6 +403,8 @@ void puddles_tread(Puddles *p, const HeroGait *gait, Rain *rain) {
         if (lands && gait->vigour > 0 &&
             puddles_depth_mm(p, (Vec2){ foot->sole.x, foot->sole.y }) >= PUDDLES_DEEP_MM) {
             rain_splash(rain, foot->sole);
+        } else if (lands && gait->vigour > 0) {
+            leave_print(p, foot->sole, gait->heading_rad, rain->step);
         }
     }
 }
@@ -405,5 +418,6 @@ uint32_t puddles_hash(const Puddles *p) {
         hash = fnv1a_bytes(hash, p->water + ground_index(p->grid, awake.ix0, iy),
                            (size_t)(awake.ix1 - awake.ix0) * sizeof *p->water);
     }
+    hash = fnv1a_bytes(hash, p->prints, sizeof p->prints);
     return fnv1a_bytes(hash, p->foot_was_down, sizeof p->foot_was_down);
 }

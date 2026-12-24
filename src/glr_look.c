@@ -56,13 +56,13 @@ enum {
     UNIT_HER_LIGHT,
     UNIT_HER_FORM,
     UNIT_TOPS,
-    UNIT_WATER,
+    UNIT_RAIN_ON_LAND,
     UNIT_COUNT
 };
 static const char *const SAMPLERS[UNIT_COUNT] = {
     "uGlyphs", "uHeight",     "uTuftMap",   "uTuftNear", "uLean",
     "uWind",   "uShadowNear", "uShadowFar", "uPicture",  "uGlow",
-    "uCells",  "uHerLight",   "uHerForm",   "uTops",     "uWater",
+    "uCells",  "uHerLight",   "uHerForm",   "uTops",     "uRainOnLand",
 };
 
 typedef enum {
@@ -89,8 +89,9 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",   "her_under", "her
 typedef struct {
     int32_t samples;      /* per pixel */
     float blades, bigger; /* how many of the blades of grass, and how much larger their letters */
+    float rain;           /* how many of the signs of the rain */
 } LookWork;
-static const LookWork FULL = { 4, 1, 1 }, LIGHT = { 2, 0.36f, 1.45f };
+static const LookWork FULL = { 4, 1, 1, 1 }, LIGHT = { 2, 0.36f, 1.45f, 0.5f };
 
 typedef enum { PASS_PICTURE, PASS_SHADOW_NEAR, PASS_SHADOW_FAR, PASS_OUTLINE } LookPass;
 
@@ -102,7 +103,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     int32_t counts[4];
     Vec4 gusts;
     float over_mean[LOOK_GUST_BINS];
-    Vec4 lamps[LOOK_LAMPS], wave, pond, lit, shade, air;
+    Vec4 lamps[LOOK_LAMPS], wave, pond, lit, shade, air, flood;
 } FrameBlock;
 
 typedef struct { /* a mesh on the card */
@@ -340,7 +341,7 @@ static void textures_init(void) {
     flat_texture(UNIT_LEAN, GL_NEAREST);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RG16_SNORM, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, 0, GL_RG,
                  GL_SHORT, NULL);
-    flat_texture(UNIT_WATER, GL_LINEAR);
+    flat_texture(UNIT_RAIN_ON_LAND, GL_LINEAR);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RG8, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, 0, GL_RG,
                  GL_UNSIGNED_BYTE, NULL);
     flat_texture(UNIT_WIND, GL_LINEAR);
@@ -520,9 +521,9 @@ static void upload(const LookScene *look, const GlrLayer *text) {
     glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_LEAN);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, GL_RG, GL_SHORT,
                     look->grass.lean);
-    glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_WATER);
+    glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_RAIN_ON_LAND);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, GL_RG,
-                    GL_UNSIGNED_BYTE, look->water);
+                    GL_UNSIGNED_BYTE, look->wet);
     glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_WIND);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, WIND_NODES, WIND_NODES, GL_RG, GL_FLOAT, look->wind);
     glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_CELLS);
@@ -580,7 +581,8 @@ static void upload_block(const LookScene *look) {
                     look->dressed_by != NULL },
         .lit = vec4_of_light(light->lit, light->day),
         .shade = vec4_of_light(light->shade, light->lamps),
-        .air = { look->air_m.x, look->air_m.y, look->mirror_m - o.z, look->has_puddles },
+        .air = { look->air_m.x, look->air_m.y, 0, 0 },
+        .flood = { look->mirror_m - o.z, look->has_puddles, look->is_wet, 0 },
     };
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
     add_wind(&block, look);
@@ -729,7 +731,7 @@ static void draw_picture(const LookScene *look) {
     glDepthMask(GL_FALSE);
     draw_all_letters(look);
     glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_TOPS);
-    glr_rain_draw(L.program[PROGRAM_RAIN], look);
+    glr_rain_draw(L.program[PROGRAM_RAIN], look, L.work->rain);
     if (!is_off(look, LOOK_SEEDS) && look->rain->rate_mm_h <= 0) { /* wet ones do not fly */
         glBindVertexArray(L.empty_vao);
         use(PROGRAM_SEEDS, PASS_PICTURE);

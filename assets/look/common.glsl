@@ -23,11 +23,12 @@ layout(std140) uniform Frame {
     vec4 pond;          // its middle from the origin, half its size; 0: none
     vec4 lit_rgb;       // ground and grass in the light; w: 1 day, 0 night
     vec4 shade_rgb;     // and out of it; w: 1 when the lamps are lit
-    vec4 air;           // how far the wind has carried what floats in it, modulo 8 LOOK_SEED_BOX_M; z: the still water; w: 1 with puddles
+    vec4 air;           // how far the wind has carried what floats in it, modulo 8 LOOK_SEED_BOX_M
+    vec4 flood;         // x: the height of the still water that mirrors; from the origin; y: 1 with puddles; z: 1 when anything is wet
 };
 uniform sampler2DArray uGlyphs;
 uniform sampler2D uHeight;
-uniform sampler2D uTuftMap, uTuftNear, uLean, uWind, uWater;
+uniform sampler2D uTuftMap, uTuftNear, uLean, uWind, uRainOnLand;
 uniform sampler2DShadow uShadowNear, uShadowFar;
 
 const int FILL = 0, LETTERS = 1, LIGHTS = 2, GRASS = 3, SHADOW = 4, CONTACT = 5, RIM = 6, GLOW = 7;
@@ -118,10 +119,9 @@ float pond_at(vec2 xy) {
 // In still water one sees what an eye below it would see: the same picture is drawn a second time
 // from there, and the land has a hole where the pond or a puddle is.
 const float WATER_M = 0.05; // so deep under the land the pond lies
-const vec3 PUDDLE_DARK = vec3(0.0016, 0.0024, 0.0040);
-const float PUDDLE_MM = 1.4; // less than this is wet ground
+const float PUDDLE_MM = 4.0; // less than this is wet ground
 uniform float uMirror;      // 1: this is that second picture
-float water_z() { return air.z; }
+float water_z() { return flood.x; }
 vec3 mirrored(vec3 pos) {
     if (uMirror > 0.0) {
         float z = water_z();
@@ -131,18 +131,19 @@ vec3 mirrored(vec3 pos) {
     return pos;
 }
 vec3 seen_from() { return uMirror > 0.0 ? vec3(eye.xy, 2.0 * water_z() - eye.z) : eye.xyz; }
-float in_water() { return uMirror > 0.0 ? 0.55 : 1.0; }
 #ifndef VERTEX
 // in the second picture: where on the water one looks, from the origin
 vec2 at_water() {
     vec3 way = fwd.xyz + (right.xyz * (gl_FragCoord.x - 0.5 * screen.x) + up.xyz * (gl_FragCoord.y - 0.5 * screen.y)) / screen.z;
     return eye.xy + way.xy * ((water_z() - eye.z) / way.z);
 }
+float in_water() { return uMirror == 0.0 ? 1.0 : pond_at(at_water()) > 1.05 ? 0.85 : 0.55; }
+vec3 puddle_body() { return mix(vec3(0.0040, 0.0085, 0.0170), vec3(0.0130, 0.0260, 0.0480), direct.w); }
 // whether a ripple has turned this row of the water away from what it mirrors, so that one sees the water
 bool is_torn(float more) { // more: 0 as a wall, less: more whole
     if (uMirror == 0.0) return false;
     vec2 at = at_water();
-    if (pond_at(at) > 1.05) more += 0.45; // a puddle is thin, and has its signs to show
+    if (pond_at(at) > 1.05) more -= 0.10;
     at += mod(origin.xy, 1024.0);
     float row = dot(at, normalize(fwd.xy)) / 0.075, own = unit(hash_u(uint(int(floor(row)) + 4096)));
     float open = sin(dot(at, right.xy) * (4.0 + 4.0 * own) + 40.0 * own + screen.w * (0.5 + 0.5 * own));
@@ -150,20 +151,15 @@ bool is_torn(float more) { // more: 0 as a wall, less: more whole
 }
 #endif
 
-// the rain on the ground: how wet it is, 0..1, and how many mm of water stand on it
-vec2 water_at(vec2 xy) {
-    xy += 0.05 * sin(xy.yx * 7.3 + origin.yx * 7.3) + 0.03 * sin(xy.yx * 17.0 + origin.yx * 17.0); // no cells in the shore
-    vec2 uv = (xy - awake.xy) / awake.zw;
-    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec2(0.0);
-    vec2 half_ = 0.5 / vec2(textureSize(uWater, 0)), other = vec2(half_.x, -half_.y); // four looks make a round shore
-    vec2 sum = textureLod(uWater, uv + half_, 0.0).rg + textureLod(uWater, uv - half_, 0.0).rg + textureLod(uWater, uv + other, 0.0).rg + textureLod(uWater, uv - other, 0.0).rg;
-    return 0.25 * sum * vec2(1.0, LOOK_WATER_MM);
+// The rain on the ground. x: how wet it is, 0..1; y: over 0 in a puddle, and so many mm deeper than its rim.
+// One sample, and none in dry weather: every pixel of the ground asks.
+vec2 rain_on(vec2 xy) {
+    vec2 uv = (xy + 0.06 * sin((xy + mod(origin.xy, 1024.0)).yx * 2.9) - awake.xy) / awake.zw;
+    if (flood.z == 0.0 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec2(0.0, -PUDDLE_MM);
+    return textureLod(uRainOnLand, uv, 0.0).rg * vec2(1.0, LOOK_WATER_MM) - vec2(0.0, PUDDLE_MM);
 }
-// over 0: a puddle, and so many mm deeper than its rim. Between blades one sees water only when it is deep.
-float puddle_at(vec2 xy, vec2 water) {
-    if (air.w == 0.0 || water.y < PUDDLE_MM) return -1.0;
-    return water.y - PUDDLE_MM - 10.0 * textureLod(uTuftMap, (xy - map.xy) / map.zw, 0.0).r;
-}
+float wet_at(vec2 xy) { return rain_on(xy).x; }
+float puddle_at(vec2 xy) { return rain_on(xy).y; }
 // The lamps as wet ground or still water throws them to the eye: a streak towards whoever looks, the longer the
 // rougher it is. tight: 1 a mirror, 0 wet earth.
 vec3 lamps_mirrored(vec3 pos, float tight) {
@@ -173,7 +169,7 @@ vec3 lamps_mirrored(vec3 pos, float tight) {
     for (int i = 0; i < counts.z; i++) {
         vec3 to = lamps[i].xyz - pos;
         float far = length(to), aside = dot(to / far, right.xyz), over = to.z / far - way.z;
-        sum += lamps[i].w * exp(-aside * aside * mix(30.0, 160.0, tight) - over * over * mix(5.0, 16.0, tight)) / (0.6 + 0.35 * far);
+        sum += lamps[i].w * exp(-aside * aside * mix(30.0, 160.0, tight) - over * over * mix(2.0, 2.6, tight)) / (0.6 + 0.35 * far);
     }
     return vec3(1.0, 0.50, 0.16) * sum;
 }
