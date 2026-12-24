@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "fall_sound.h"
+#include "look_scene.h"
 #include "physics_constants.h"
 #include "scene.h"
 
@@ -260,8 +261,29 @@ TEST(columns_are_solid) {
     scene_shutdown(scene);
 }
 
+/* The pool lies 7 m under the stream at the lip: what it mirrors must not hang between the two. */
+TEST(mirror_lies_in_the_pool_also_from_behind_the_water) {
+    static LookScene look;
+    Scene *scene = at_the_fall();
+    REQUIRE(scene && look_scene_init(&look));
+    const Waterfall *fall = &scene->sim.waterfall;
+    static const Vec2 PLACES[] = { { -1.2f, 0.2f }, { 3, 0 }, { 6, -1 }, { -5.2f, 0 } };
+    for (int32_t i = 0; i < 4; i++) {
+        sim_place_hero(&scene->sim, waterfall_world(fall, PLACES[i]));
+        const LookFrom from = {
+            &scene->sim, &scene->orbit, &scene->eye, NIGHT_DARK, 1, 1.6f, NULL
+        };
+        look_scene_collect(&look, &from);
+        CHECK(look.has_mirror);
+        const float wanted_m = i < 3 ? fall->level_m : fall->lip.z + 0.25f;
+        CHECK_NEAR(look.mirror_m, wanted_m, 0.3);
+    }
+    look_scene_shutdown(&look);
+    scene_shutdown(scene);
+}
+
 TEST(water_only_ever_slows_her) {
-    CHECK_NEAR(fall_pace_factor(WALK_MPS, 0, 0), 1, 0.01);
+    CHECK_NEAR(fall_pace_factor(6.5f, 0, 0), 1, 0); /* not a hair on dry ground */
     float last = 1.01f;
     for (float depth_m = 0; depth_m < 1.1f; depth_m += 0.1f) {
         const float factor = fall_pace_factor(WALK_MPS, depth_m, 0);

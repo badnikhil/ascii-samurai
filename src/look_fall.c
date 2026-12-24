@@ -16,6 +16,7 @@
 #define TURNS_MPS 0.15f     /* of the two eddies beside the way of the stream */
 #define STREAM_MPS 0.55f
 #define WALL_M 0.8f /* so near the shore the water goes along it */
+#define HOLLOW_UNDER_M 1.5f /* deeper than any water of the fall */
 #define HOLLOW_ENDS_M (FALL_CAVE_M + 2.5f)
 #define SHOWN_FLOW_MPS 0.8f
 #define POOL_ENDS_M 7.4f /* there the picture has a river; before it a mirror with foam on it */
@@ -390,7 +391,9 @@ void look_fall_wet_land(LookLand *land, const Waterfall *fall, const Terrain *t)
             const bool is_still = local.x > -HOLLOW_ENDS_M && local.x < POOL_ENDS_M;
             mps = vec2_scale(waterfall_way_at(fall, at), is_still ? 0 : SHOWN_FLOW_MPS);
             LookWater *water = &land->water[x + y * land->cols];
-            const float depth_m = level_m - t->height[x + y * t->posts_x];
+            const float over_m = level_m - t->height[x + y * t->posts_x];
+            /* the step of the land under the columns: over it there is rock, not water */
+            const float depth_m = over_m < HOLLOW_UNDER_M ? over_m : -LOOK_DEEP_M;
             water->depth = (int16_t)(clampf(depth_m / LOOK_DEEP_M, -1, 1) * INT16_MAX);
             water->flow_x = (int16_t)(clampf(mps.x / LOOK_FAST_MPS, -1, 1) * INT16_MAX);
             water->flow_y = (int16_t)(clampf(mps.y / LOOK_FAST_MPS, -1, 1) * INT16_MAX);

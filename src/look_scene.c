@@ -149,8 +149,7 @@ static void collect_her(LookScene *look, const LookFrom *from) {
         look->has_her
             ? fminf(fall_weight_n(&water, look->her, HERO_RADIUS_M, HERO_HEIGHT_M) / FULL_LOAD_N, 1)
             : 0;
-    look->has_mirror =
-        look_land_level_near(&look->land, (Vec2){ look->her.x, look->her.y }, &look->mirror_m);
+    look->has_mirror = look_land_level_near(&look->land, look->her, &look->mirror_m);
     if (!look->has_her) {
         return;
     }

@@ -10,6 +10,7 @@
 #include "vec.h"
 #include "water_beds.h"
 
+#define OTHER_WATER_M 3.0f /* so far over or under her it is the other end of a waterfall */
 #define NO_ASIDE \
     0x80008000u       /* bits for ground_place_at: exactly here; the shader frays the borders */
 #define WATER_REACH 7 /* posts: past the banks of the widest river (water_beds.c) */
@@ -80,7 +81,7 @@ void look_land_free(LookLand *land) {
     *land = (LookLand){ 0 };
 }
 
-bool look_land_level_near(const LookLand *land, Vec2 at_m, float *out_level_m) {
+bool look_land_level_near(const LookLand *land, Vec3 at_m, float *out_level_m) {
     const int32_t reach = (int32_t)LOOK_MIRROR_M;
     const int32_t col = floor_to_i32(at_m.x + 0.5f), row = floor_to_i32(at_m.y + 0.5f);
     float sum = 0, weight = 0;
@@ -91,11 +92,12 @@ bool look_land_level_near(const LookLand *land, Vec2 at_m, float *out_level_m) {
             }
             const int32_t post = x + y * land->cols;
             const float depth_m = (float)land->water[post].depth * (LOOK_DEEP_M / INT16_MAX);
-            const Vec2 way = vec2_sub((Vec2){ (float)x, (float)y }, at_m);
+            const Vec2 way = { (float)x - at_m.x, (float)y - at_m.y };
             const float near = 1 - vec2_dot(way, way) / (LOOK_MIRROR_M * LOOK_MIRROR_M);
-            if (depth_m > 0 && near > 0) {
+            const float level_m = land->height[post] + depth_m;
+            if (depth_m > 0 && near > 0 && fabsf(level_m - at_m.z) < OTHER_WATER_M) {
                 const float w = near * near * near * near; /* the nearest water counts most */
-                sum += w * (land->height[post] + depth_m);
+                sum += w * level_m;
                 weight += w;
             }
         }

@@ -38,10 +38,9 @@ float fall_weight_n(const FallWater *water, Vec3 feet, float radius_m, float hei
 /* the force that drag takes grows with the square of the speed: with WADER_PUSH_N she comes to
  * `most`; and what presses her down takes from what is left to walk with */
 float fall_pace_factor(float pace_mps, float depth_m, float weight_n) {
-    const float front_m2 = fmaxf(WADER_WIDE_M * depth_m, 1e-4f);
-    const float most_mps = sqrtf(2 * WADER_PUSH_N / (WATER_KGM3 * WADER_DRAG * front_m2));
-    const float share = pace_mps / most_mps;
-    return 1 / (sqrtf(1 + share * share) * (1 + weight_n / BODY_WEIGHT_N));
+    const float front_m2 = WADER_WIDE_M * depth_m;
+    const float drag_n = 0.5f * WATER_KGM3 * WADER_DRAG * front_m2 * pace_mps * pace_mps;
+    return 1 / (sqrtf(1 + drag_n / WADER_PUSH_N) * (1 + weight_n / BODY_WEIGHT_N));
 }
 
 void fall_carry_bodies(const FallWater *water, Bodies *bodies, float dt_s) {

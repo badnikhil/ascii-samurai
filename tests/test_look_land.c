@@ -12,6 +12,7 @@
 #include "scene.h"
 #include "water_beds.h"
 
+#define POOL_ENDS_M 9.0f /* from the lip of the waterfall */
 #define DEPTH_STEP_M (LOOK_DEEP_M / INT16_MAX)
 #define CHEST_M 1.1f
 
@@ -24,7 +25,7 @@ static bool island_setup(Island *fixture);
 static void island_teardown(Island *fixture);
 static void collect(Island *fixture);
 static void level_does_not_jump_beside(const LookLand *land);
-static void rivers_run(const Terrain *t, const LookLand *land);
+static void rivers_run(const Sim *sim, const LookLand *land);
 static float depth_m(const LookLand *land, int32_t post);
 static int32_t deepest_of_the_pond(const LookLand *land);
 static float lowest_of_her(const LookScene *look);
@@ -48,7 +49,7 @@ TEST_F(Island, pond_is_level_and_stands_and_rivers_run) {
     CHECK(pond > 500 && running > 500 && trodden > 500);
     CHECK(fastest_mps < 1.01f); /* or the signs of a river would leave their squares */
     level_does_not_jump_beside(land);
-    rivers_run(&fixture->scene.sim.terrain, land);
+    rivers_run(&fixture->scene.sim, land);
     const uint32_t made = land->made;
     collect(fixture);
     CHECK_INT(land->made, made); /* worked out once */
@@ -99,8 +100,10 @@ TEST(noise_of_the_ground_comes_round_without_a_seam) {
     free(again);
 }
 
-/* downhill, and all the way into the sea: nowhere does fresh water stand but in the pond */
-static void rivers_run(const Terrain *t, const LookLand *land) {
+/* downhill, and all the way into the sea: nowhere does fresh water stand but in the pond
+ * and in the pool of the waterfall */
+static void rivers_run(const Sim *sim, const LookLand *land) {
+    const Terrain *t = &sim->terrain;
     int32_t standing = 0, down = 0, up = 0, mouths = 0;
     float highest_step_m = 0;
     for (int32_t post = 0; post < land->cols * land->rows; post++) {
@@ -111,6 +114,10 @@ static void rivers_run(const Terrain *t, const LookLand *land) {
         if (w.depth <= 0 || level_m < t->sea_level_m + 0.03f || x < 4 || y < 4 ||
             x >= land->cols - 4 || y >= land->rows - 4 ||
             fabsf(level_m - land->pond_level_m) < 2 * DEPTH_STEP_M) {
+            continue;
+        }
+        const Vec2 from_lip = waterfall_local(&sim->waterfall, (Vec2){ (float)x, (float)y });
+        if (mps < 0.1f && sim->waterfall.is_there && vec2_len(from_lip) < POOL_ENDS_M) {
             continue;
         }
         standing += mps < 0.1f; /* STILL_MPS in common.glsl */
@@ -139,7 +146,7 @@ static void rivers_run(const Terrain *t, const LookLand *land) {
 /* the mirror of the pond hangs on this level: a jump would be seen */
 static void level_does_not_jump_beside(const LookLand *land) {
     const int32_t post = deepest_of_the_pond(land);
-    Vec2 at = { (float)(post % land->cols), (float)(post / land->cols) };
+    Vec3 at = { (float)(post % land->cols), (float)(post / land->cols), land->height[post] };
     float level_m = 0, last_m = 0;
     REQUIRE(look_land_level_near(land, at, &last_m));
     CHECK_NEAR(last_m, land->pond_level_m, 2 * DEPTH_STEP_M);

@@ -27,6 +27,10 @@
 #define FULLEST 3.0f
 #define RAIN_FILLS_MM 25.0f
 
+#define LEVEL_FOR_M 7.0f
+#define BED_LEVEL 0.015f /* rise over run */
+#define BED_STEEP 0.35f
+
 /* the gorge */
 #define ABOVE_M 22.0f     /* so far above the lip the bed is laid */
 #define GATHERS_M 7.0f    /* over so many metres the stream spreads to the width of the lip */
@@ -64,6 +68,7 @@ static int32_t downstream(const Terrain *t, int32_t post);
 static int32_t upstream(const Terrain *t, int32_t post);
 static Vec2 place_of(const Terrain *t, int32_t post);
 static void lay_line(Waterfall *fall, const Terrain *t, const FallSite *site);
+static float bed_rise_m(float up_m);
 static void lay_line_above(Waterfall *fall, const Terrain *t, const FallSite *site);
 static void add_point(Waterfall *fall, FallLinePoint point);
 static float flow_of(float root_m, float steep);
@@ -273,6 +278,11 @@ static void add_point(Waterfall *fall, FallLinePoint point) {
     }
 }
 
+/* It comes level over the columns, whose tops are as high as the lip, and is steep behind them. */
+static float bed_rise_m(float up_m) {
+    return BED_LEVEL * fminf(up_m, LEVEL_FOR_M) + BED_STEEP * fmaxf(up_m - LEVEL_FOR_M, 0);
+}
+
 /* the old stream, which gathers to the width of the lip */
 static void lay_line_above(Waterfall *fall, const Terrain *t, const FallSite *site) {
     const Vec2 lip = place_of(t, site->post);
@@ -291,7 +301,7 @@ static void lay_line_above(Waterfall *fall, const Terrain *t, const FallSite *si
         const Vec2 at = place_of(t, above[i]);
         const float up_m = vec2_len(vec2_sub(at, lip));
         const float spread = clampf(1 - up_m / GATHERS_M, 0, 1);
-        const float bed_m = fminf(t->height[above[i]] - 0.05f, lip_m + 0.35f * up_m);
+        const float bed_m = fminf(t->height[above[i]] - 0.05f, lip_m + bed_rise_m(up_m));
         add_point(fall, (FallLinePoint){ at, bed_m + lerpf(0.20f, 0.12f, spread),
                                          lerpf(1.1f, FALL_LIP_HALF_M, spread * spread), -up_m });
     }
