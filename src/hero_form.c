@@ -4,8 +4,8 @@
 #include <string.h>
 
 #define FORMS_MAX 112
-#define POINTS_MAX 40000
-#define INDICES_MAX 220000
+#define POINTS_MAX 44000
+#define INDICES_MAX 250000
 typedef struct {
     int32_t first, cols,
         rows; /* its points; a closed form has the seam twice: `place` jumps there */
@@ -74,6 +74,11 @@ void form_set_shares(const float *shares) {
 void form_set_places(const Vec2 *places) {
     const Form *form = &F.form[F.form_count - 1];
     memcpy(F.place + form->first, places, (size_t)(form->cols * form->rows) * sizeof *places);
+}
+
+void form_set_weave(const Vec3 *weave) {
+    const Form *form = &F.form[F.form_count - 1];
+    memcpy(F.weave + form->first, weave, (size_t)(form->cols * form->rows) * sizeof *weave);
 }
 
 void forms_finish(void) {

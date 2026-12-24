@@ -39,6 +39,9 @@ void form_set_shares(const float *shares);
 /* Surface coordinates of the last one in place of those that count columns and rows. A closed form
  * needs them for one column more: at its seam the first one comes again, with other coordinates. */
 void form_set_places(const Vec2 *places);
+/* Where each point of the last one lies in the cloth, in place of what its own net would say: see
+ * MeshVertex.weave. As many as form_set_places. Forms cut out of one cloth go on in each other. */
+void form_set_weave(const Vec3 *weave);
 void forms_finish(void);
 int32_t form_count(void);
 
