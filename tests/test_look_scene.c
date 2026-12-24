@@ -36,6 +36,28 @@ TEST_F(Meadow, clouds_take_the_blue_out_of_the_sky_and_hide_the_sun) {
     CHECK(closed.zenith.b < clear.zenith.b);
 }
 
+/* under it rain shows against the grass: a quarter less than with the 1.0 of a white paper */
+TEST_F(Meadow, light_of_an_overcast_noon_is_dull) {
+    SkyLight sky = *sim_sky(&fixture->scene.sim);
+    sky.sun_dir = (Vec3){ 0.2f, 0, 0.98f };
+    sky = sky_light_under_clouds(&sky, 1);
+    const LookLight closed = look_light(&sky, &fixture->scene.eye, NIGHT_READABLE);
+    CHECK_NEAR(rgbf_luminance(closed.lit), 0.77, 0.04);
+}
+
+/* a quarter into a step: what moves is drawn three quarters of a step back */
+TEST_F(Meadow, drops_move_between_two_steps) {
+    const LookFrom from = { &fixture->scene.sim,
+                            &fixture->scene.orbit,
+                            &fixture->scene.eye,
+                            NIGHT_READABLE,
+                            0.25f,
+                            ASPECT,
+                            NULL };
+    look_scene_collect(&fixture->look, &from);
+    CHECK_NEAR(fixture->look.back_s, 0.75 / 60, 1e-6);
+}
+
 TEST_F(Meadow, hour_is_told_by_the_colour_of_the_light) {
     const Eye *eye = &fixture->scene.eye;
     SkyLight sky = *sim_sky(&fixture->scene.sim);

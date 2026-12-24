@@ -26,12 +26,15 @@
 #define FALLING_MAX (RAIN_DROPS_MAX - 256) /* the rest are drips */
 #define FILL_S 2.5f   /* so long it takes until the first drops of a new rain are all there */
 #define BLOWN_EVERY 4 /* steps: a drop asks for the wind that often */
-/* by eye: a strong wind takes the drops along less than it would, or the rain of a storm (16 m/s)
- * would lie flat in a view from above; so its large drops lean by 40 degrees */
-#define WIND_WHOLE_MPS 5.0f
-#define WIND_BEYOND 0.3f
+/* By eye: a drop in a wind w that is r times its speed of fall would lean by r. In a view from
+ * above rain lies flat then, and in a storm that blows away from the eye it climbs the picture. So
+ * it leans by LEAN_MOST r / sqrt(r^2 + LEAN_HALFWAY^2): on the screen of the usual camera about 10
+ * degrees in 2.5 m/s, 25 in 9 m/s, and under 40 in any wind from any side. */
+#define LEAN_MOST 0.38f
+#define LEAN_HALFWAY 1.65f
 #define WIND_LEVEL_M 0.5f /* between two heights of the table of the wind */
 #define WIND_LEVELS 28
+/* the curtains by eye */
 #define CURTAIN_M 7.0f /* from one to the next, about twice that */
 #define CURTAIN_PER_NOISE 3.6f
 #define CURTAIN_THINNEST 0.12f
@@ -40,6 +43,7 @@
 #define SIDE_M 0.4f /* a drop so far below the top of something has hit its side */
 #define COLLIDERS_NEAR_MAX 512
 #define NOTHING_M -1e9f
+#define COVER_THINNEST_M (FALL_MOST_MPS / SIM_HZ) /* or a drop is through it in one step */
 #define DRIP_MM 5.0f /* what hangs on an edge falls when it is so large */
 #define DRIP_BEGINS_MPS 0.3f
 
@@ -58,7 +62,7 @@ static Vec2 cell_middle(int32_t ix, int32_t iy);
 static int32_t cell_index(int32_t ix, int32_t iy);
 static int32_t cell_at(float x_m, float y_m);
 static void blow(Rain *rain, const WindField *wind, float dt_s);
-static Vec2 wind_on_drops(const WindField *wind, Vec2 at_m, float share);
+static Vec2 blown_along(Vec2 wind_mps, float fall_mps);
 static void wind_levels(float out_factor[WIND_LEVELS]);
 static int32_t level_of(const Rain *rain, float z_m);
 static void fall(Rain *rain, float dt_s);
@@ -66,6 +70,7 @@ static void wrap_and_land(Rain *rain, const RainAround *around, int32_t wanted);
 static bool comes_down(const Rain *rain, int32_t drop, int32_t cell);
 static void land(Rain *rain, int32_t drop, int32_t cell);
 static void drip(Rain *rain, const WindField *wind);
+static bool eaves_in_box(const Rain *rain, const RainCover *roof, Vec2 *out_x);
 static void remove_drop(Rain *rain, int32_t drop);
 static void put_new_drop(Rain *rain, const WindField *wind, int32_t drop);
 static void fill_air(Rain *rain, const WindField *wind, int32_t wanted);
@@ -84,7 +89,8 @@ bool rain_add_cover(Rain *rain, const RainCover *cover) {
     if (rain->cover_count == RAIN_COVERS_MAX) {
         return false;
     }
-    rain->covers[rain->cover_count++] = *cover;
+    rain->covers[rain->cover_count] = *cover;
+    rain->covers[rain->cover_count++].thick_m = fmaxf(cover->thick_m, COVER_THINNEST_M);
     rain->has_map = false;
     return true;
 }
@@ -94,13 +100,13 @@ void rain_settle(Rain *rain) {
 }
 
 void rain_step(Rain *rain, const RainAround *around, float dt_s) {
+    rain->step = around->step;
     rain->rate_mm_h = falling_mm_h(around->air);
     const int32_t wanted = drops_wanted(rain->rate_mm_h);
     if (wanted == 0 && rain->count == 0) {
         rain->is_new = false;
         return;
     }
-    rain->step = around->step;
     rain->drift_m = (Vec2){ (float)around->wind->drift_x_m, (float)around->wind->drift_y_m };
     move_box(rain, around);
     if (rain->is_new) {
@@ -285,7 +291,8 @@ static void blow(Rain *rain, const WindField *wind, float dt_s) {
     wind_levels(factor);
     for (int32_t i = (int32_t)(rain->step % BLOWN_EVERY); i < rain->count; i += BLOWN_EVERY) {
         const float share = factor[level_of(rain, rain->z_m[i])];
-        const Vec2 air = wind_on_drops(wind, (Vec2){ rain->x_m[i], rain->y_m[i] }, share);
+        const Vec2 mps = vec2_scale(wind_at_ref(wind, rain->x_m[i], rain->y_m[i]), share);
+        const Vec2 air = blown_along(mps, rain->fall_mps[i]);
         const float taken = fminf(BLOWN_EVERY * dt_s * GRAVITY_MPS2 / rain->fall_mps[i], 1);
         rain->east_mps[i] += (air.x - rain->east_mps[i]) * taken;
         rain->north_mps[i] += (air.y - rain->north_mps[i]) * taken;
@@ -298,17 +305,17 @@ static void blow(Rain *rain, const WindField *wind, float dt_s) {
         cell_middle(rain->first_ix + RAIN_CELLS / 2, rain->first_iy + RAIN_CELLS / 2);
     if (rain->rate_mm_h > 0) {
         const float d_mm = MEDIAN_VOLUME / rain_slope_per_mm(rain->rate_mm_h);
-        const float share = factor[WIND_LEVELS / 4];
-        rain->slant = vec2_scale(wind_on_drops(wind, middle, share), 1 / rain_fall_mps(d_mm));
+        const Vec2 mps = vec2_scale(wind_at_ref(wind, middle.x, middle.y), factor[WIND_LEVELS / 4]);
+        const float fall_mps = rain_fall_mps(d_mm);
+        rain->slant = vec2_scale(blown_along(mps, fall_mps), 1 / fall_mps);
     }
 }
 
-/* share: wind_height_factor there */
-static Vec2 wind_on_drops(const WindField *wind, Vec2 at_m, float share) {
-    const Vec2 air = vec2_scale(wind_at_ref(wind, at_m.x, at_m.y), share);
-    const float mps = vec2_len(air);
-    const float taken_mps = WIND_WHOLE_MPS + WIND_BEYOND * (mps - WIND_WHOLE_MPS);
-    return mps <= WIND_WHOLE_MPS ? air : vec2_scale(air, taken_mps / mps);
+/* so fast a drop goes aside in the end, see LEAN_MOST */
+static Vec2 blown_along(Vec2 wind_mps, float fall_mps) {
+    const float halfway_mps = LEAN_HALFWAY * fall_mps;
+    const float speeds = vec2_dot(wind_mps, wind_mps) + halfway_mps * halfway_mps;
+    return vec2_scale(wind_mps, LEAN_MOST * fall_mps / sqrtf(speeds));
 }
 
 static void wind_levels(float out_factor[WIND_LEVELS]) {
@@ -338,6 +345,10 @@ static void wrap_and_land(Rain *rain, const RainAround *around, int32_t wanted) 
     for (int32_t i = rain->count - 1; i >= 0; i--) { /* backwards: the last one fills a gap */
         const float x = rain->x_m[i] - west, y = rain->y_m[i] - south;
         const bool is_out = !(x >= 0 && x < RAIN_BOX_M && y >= 0 && y < RAIN_BOX_M);
+        if (is_out && rain->diameter_mm[i] == DRIP_MM) { /* no roof on the other side */
+            remove_drop(rain, i);
+            continue;
+        }
         if (is_out) {
             rain->x_m[i] -= RAIN_BOX_M * floorf(x / RAIN_BOX_M);
             rain->y_m[i] -= RAIN_BOX_M * floorf(y / RAIN_BOX_M);
@@ -388,13 +399,16 @@ static void land(Rain *rain, int32_t drop, int32_t cell) {
 static void drip(Rain *rain, const WindField *wind) {
     for (int32_t i = 0; i < rain->cover_count; i++) {
         RainCover *roof = &rain->covers[i];
+        Vec2 x_m;
+        if (!eaves_in_box(rain, roof, &x_m)) {
+            roof->held_mm3 = 0; /* it falls where nobody is */
+        }
         while (roof->held_mm3 >= DRIP_MM * DRIP_MM * DRIP_MM && rain->count < RAIN_DROPS_MAX) {
             const float down_m = roof->rise.y > 0 ? -roof->half_m.y : roof->half_m.y;
-            const float along = 2 * rng_unit(&rain->rng) - 1;
             const int32_t drop = rain->count++;
             roof->held_mm3 -= DRIP_MM * DRIP_MM * DRIP_MM;
             put_new_drop(rain, wind, drop);
-            rain->x_m[drop] = roof->at.x + along * roof->half_m.x;
+            rain->x_m[drop] = lerpf(x_m.x, x_m.y, rng_unit(&rain->rng));
             rain->y_m[drop] = roof->at.y + down_m * (1 + RAIN_CELL_M / roof->half_m.y);
             rain->z_m[drop] = roof->top_m + down_m * roof->rise.y - roof->thick_m;
             rain->diameter_mm[drop] = DRIP_MM;
@@ -402,6 +416,17 @@ static void drip(Rain *rain, const WindField *wind) {
             rain->fall_mps[drop] = DRIP_BEGINS_MPS;
         }
     }
+}
+
+/* from where to where, along x */
+static bool eaves_in_box(const Rain *rain, const RainCover *roof, Vec2 *out_x) {
+    const float west = (float)rain->first_ix * RAIN_CELL_M;
+    const float south = (float)rain->first_iy * RAIN_CELL_M;
+    const float edge_m = roof->half_m.y + RAIN_CELL_M;
+    const float y = roof->at.y + (roof->rise.y > 0 ? -edge_m : edge_m);
+    out_x->x = fmaxf(roof->at.x - roof->half_m.x, west);
+    out_x->y = fminf(roof->at.x + roof->half_m.x, west + RAIN_BOX_M);
+    return out_x->x < out_x->y && y >= south && y < south + RAIN_BOX_M;
 }
 
 static void remove_drop(Rain *rain, int32_t drop) {
@@ -418,13 +443,13 @@ static void remove_drop(Rain *rain, int32_t drop) {
 /* through the lid of the box, where fast drops come more often than slow ones */
 static void put_new_drop(Rain *rain, const WindField *wind, int32_t drop) {
     const Vec2 at = draw_place(rain);
-    const Vec2 blown = wind_on_drops(wind, at, 1);
     rain->diameter_mm[drop] = draw_passing_diameter(rain);
     rain->fall_mps[drop] = rain_fall_mps(rain->diameter_mm[drop]);
     rain->x_m[drop] = at.x;
     rain->y_m[drop] = at.y;
     rain->z_m[drop] =
         rain->base_m + RAIN_HIGH_M - rain->fall_mps[drop] / SIM_HZ * rng_unit(&rain->rng);
+    const Vec2 blown = blown_along(wind_at_ref(wind, at.x, at.y), rain->fall_mps[drop]);
     rain->east_mps[drop] = blown.x;
     rain->north_mps[drop] = blown.y;
 }
@@ -514,6 +539,10 @@ float rain_rate_at(const Rain *rain, Vec2 at_m) {
     return rain->rate_mm_h * thickness_at(rain, from);
 }
 
+float rain_over_floor_m(const Rain *rain, int32_t drop) {
+    return rain->z_m[drop] - rain->highest_m[cell_at(rain->x_m[drop], rain->y_m[drop])];
+}
+
 /* the map follows from the land, the colliders and the covers */
 uint32_t rain_hash(const Rain *rain) {
     const size_t drops = (size_t)rain->count * sizeof(float);
@@ -523,6 +552,7 @@ uint32_t rain_hash(const Rain *rain) {
     hash = fnv1a_bytes(hash, &rain->landed, sizeof rain->landed);
     hash = fnv1a_bytes(hash, &rain->cover_count, sizeof rain->cover_count);
     hash = fnv1a_bytes(hash, &rain->is_new, sizeof rain->is_new);
+    hash = fnv1a_bytes(hash, &rain->slant, sizeof rain->slant);
     const float *const fields[] = { rain->x_m,        rain->y_m,       rain->z_m,
                                     rain->east_mps,   rain->north_mps, rain->fall_mps,
                                     rain->diameter_mm };

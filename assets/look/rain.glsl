@@ -1,118 +1,214 @@
-// the rain: every drop is a character turned along its way, every splash a few that open and vanish
+// The rain that the eye sees. Its drops are a sample of their own, made here from the hour, the rate and the
+// slant of the rain; the ones that src/rain.c lets fall are for the ground, the sound and the flat views. Both
+// end on the same things: uTops says for each spot round her how high the topmost one is, and what it is.
 #ifdef VERTEX
-layout(location = 0) in float aX;
-layout(location = 1) in float aY;
-layout(location = 2) in float aZ;
-layout(location = 3) in float aEast;
-layout(location = 4) in float aNorth;
-layout(location = 5) in float aFall;
-layout(location = 6) in float aDiameter;
-layout(location = 7) in vec4 aLanding; // where, and the diameter
-layout(location = 8) in uint aStep;
-layout(location = 9) in uvec2 aSurface; // what it fell on; 1: it bursts
-uniform int uSplash;   // 0 the drops, 1 the splashes
-uniform float uBack;   // so many seconds before the end of the step is the picture
-uniform int uNow;      // the step
-uniform float uStep;   // seconds in one
+uniform int uKind;       // which of the parts in main()
+uniform vec4 uTile;      // the south-west corner of a square of rain, from the origin; its side; which one it is
+uniform vec4 uRain;      // mm/h; east and north for each metre down; the ground at her feet, from the origin
+uniform vec4 uEdge;      // the lower edge of a roof: from x, to x, y, z
+uniform sampler2D uTops; // height in the world and RainSurface, for cells of the world, over and over
+uniform vec4 uTopsAt;    // the south-west corner of what it knows, from the origin; its side; 1 / the side of a cell
 out vec2 vAt;
 flat out vec4 vColour;
 flat out float vGlyph;
 
-const float QUOTE = 7.0, COMMA = 12.0, DOT = 14.0, SLASH = 15.0, COLON = 26.0, RING = 79.0; // code - 32
-const float BACKSLASH = 60.0, BAR = 92.0, TILDE = 94.0, CLOSE = 9.0;
-const float SLASH_RAD = 0.40;        // how far the atlas's / leans
-const float SHUTTER_S = 0.06;        // a drop is as long as the way it falls in this time
-const float STREAK_FROM_MM = 0.75;
-const float SECOND_LETTER[4] = float[](COLON, QUOTE, COLON, BAR);
+const float QUOTE = 7.0, CLOSE = 9.0, STAR = 10.0, COMMA = 12.0, DASH = 13.0, DOT = 14.0, COLON = 26.0; // code - 32
+const float RING = 79.0, TICK = 64.0, BAR = 92.0, TILDE = 94.0;
+const float GROUND = 0.0, SOLID = 1.0, ROOF = 2.0, LEAVES = 3.0, WATER = 4.0; // RainSurface
+const float HIGH_M = 9.0, FADES_M = 1.5, GRAVITY = 9.81;
+const int LETTERS_OF_RING = 16;
 const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
 
-// The light that water throws back: a little of the sky, and of a lamp near by as much as it gives.
-vec3 light_in_water(vec3 pos) {
-    vec3 hour = mix(vec3(0.46, 0.58, 0.80), vec3(0.92, 0.98, 1.05), lit_rgb.w);
+uint lottery;
+float draw() { lottery = hash_u(lottery + 0x9e3779b9u); return unit(lottery); }
+
+// How bright water is there: hardly at all before a night sky, a little by day, and near a lamp as much as it gives.
+vec4 water_light(vec3 pos) {
     float sum = 0.0;
     for (int i = 0; i < counts.z; i++) {
         vec3 way = lamps[i].xyz - pos;
         float far2 = dot(way, way);
-        sum += lamps[i].w / (far2 + 0.5) * exp(-far2 * 0.07);
+        sum += lamps[i].w / (far2 + 0.35) * exp(-far2 * 0.05);
     }
-    return hour + vec3(1.0, 0.55, 0.20) * min(sum * 2.4, 1.6);
+    sum = min(sum * 1.6 * shade_rgb.w, 1.0);
+    vec3 hour = mix(vec3(0.50, 0.62, 0.85), vec3(0.93, 0.98, 1.05), lit_rgb.w);
+    return vec4(mix(hour, vec3(1.25, 0.86, 0.50), sum), mix(0.44, 0.66, lit_rgb.w) + sum);
 }
-// a letter upright to the eye, tall_px high, turned by `turn` to the right at its upper end
-void put_letter(vec3 pos, float tall_px, float turn, float nearer_m) {
-    vec2 corner = CORNER[gl_VertexID % 6], half_px = vec2(0.5, 1.0) * tall_px * 0.5;
-    vec2 at = corner * half_px, way = vec2(sin(turn), cos(turn));
+vec2 top_at(vec2 xy) { // its height from the origin, and what it is
+    vec2 at = xy - uTopsAt.xy;
+    if (any(lessThan(at, vec2(0.1))) || any(greaterThan(at, vec2(uTopsAt.z - 0.1)))) return vec2(height_at(xy), GROUND);
+    ivec2 cell = ivec2(floor((xy + mod(origin.xy, uTopsAt.z)) * uTopsAt.w)) & 127;
+    vec2 top = texelFetch(uTops, cell, 0).rg;
+    return vec2(top.r - origin.z, top.g);
+}
+float grass_at(vec2 xy) { vec4 tuft = tuft_at(xy, vec2(0.0)); return tuft.g * 2.55 * step(0.1, tuft.r); }
+float px_per_m(vec3 pos) { return screen.z / max(dot(pos - eye.xyz, fwd.xyz), 0.1); }
+// upright to the eye, tall_px high on a picture of 1080 lines, `wide` of its own breadth, turned to the right at its upper end
+void put_letter(float glyph, vec3 pos, float tall_px, float wide, float turn, float nearer_m) {
+    vec2 corner = CORNER[gl_VertexID % 6], at = corner * vec2(0.5 * wide, 1.0) * tall_px * 0.5 * screen.y / 1080.0;
+    vec2 way = vec2(sin(turn), cos(turn));
     at = vec2(at.x * way.y + at.y * way.x, at.y * way.y - at.x * way.x);
+    vGlyph = glyph;
     vAt = vec2(corner.x, -corner.y) * 0.5 + 0.5;
     gl_Position = to_screen * vec4(pos, 1.0);
     gl_Position.xy += at / (0.5 * screen.xy) * gl_Position.w;
     gl_Position.z -= nearer_z(nearer_m, gl_Position.w);
 }
-void drop() {
-    vec3 speed = vec3(aEast, aNorth, -aFall), pos = vec3(aX, aY, aZ) - origin.xyz - speed * uBack;
-    float far = dot(pos - eye.xyz, fwd.xyz), px_per_m = screen.z / max(far, 0.1);
-    if (far < 5.0) return;
-    vec2 way = vec2(dot(speed, right.xyz), dot(speed, up.xyz)); // as the eye sees it
-    float turn = atan(way.x, way.y);
-    turn -= 3.14159265 * round(turn / 3.14159265); // a letter has no head
-    int nth = gl_VertexID / 6; // the head, and one more on the way it came
-    float strong = smoothstep(0.6, 2.4, aDiameter), tall_px = max(length(way) * SHUTTER_S * px_per_m / 2.0, 13.0);
-    if (aDiameter < STREAK_FROM_MM) { // too small for a streak
-        if (nth > 0) return;
-        vGlyph = (hash_u(uint(gl_InstanceID)) & 1u) == 0u ? QUOTE : DOT;
-        tall_px = clamp(tall_px * 0.7, 9.0, 18.0);
-    } else {
-        vGlyph = nth == 0 ? BAR : SECOND_LETTER[hash_u(uint(gl_InstanceID)) & 3u];
-        if (vGlyph == BAR && abs(turn) > 0.5 * SLASH_RAD) {
-            vGlyph = turn > 0.0 ? SLASH : BACKSLASH;
-            turn -= sign(turn) * SLASH_RAD;
-        }
-        pos -= speed * (float(nth) * 0.85 * tall_px / max(length(way) * px_per_m, 1.0));
-    }
-    float near = clamp(21.0 / far, 0.6, 1.5);
-    vColour = vec4(light_in_water(pos), min(near * mix(0.6, 1.1, strong) * (nth == 0 ? 1.0 : 0.6), 1.0));
-    put_letter(pos, tall_px, turn, 0.0);
-}
-void splash() {
-    float age = float(uNow - int(aStep)) * uStep - uBack;
+// a column of signs on the way it came, the lowest the brightest
+void put_streak(vec3 pos, vec3 speed, int letters, float tall_px, float wide, float strong) {
     int nth = gl_VertexID / 6;
-    vec3 pos = aLanding.xyz - origin.xyz;
-    uint seed = hash_u(aStep * 7919u + uint(gl_InstanceID)), own = hash_u(seed + uint(nth) * 101u);
-    bool is_pond = pond_at(pos.xy) < 0.98 && aSurface.x == 0u;
-    float letter_m = 0.13, strong = smoothstep(0.5, 3.0, aLanding.w);
-    if (is_pond || aSurface.x == 4u) { // a ring of ) runs out over the water, a quarter of a metre in a second
-        float lives = mix(0.45, 1.0, strong), part = age / lives;
-        if (nth >= 8 || part >= 1.0 || age < 0.0) return;
-        if (is_pond) pos.z = water_z();
-        float turn = float(nth) * 0.78539816, radius = 0.05 + 0.26 * age;
-        pos.xy += (right.xy * cos(turn) + normalize(fwd.xy) * sin(turn) * 0.8) * radius;
-        vGlyph = CLOSE; // turned along the ring
-        vColour = vec4(light_in_water(pos), (1.0 - part) * mix(0.6, 1.0, strong));
-        put_letter(pos, max(0.085 * screen.z / length(pos - eye.xyz), 9.0), -turn, 0.06);
+    if (nth >= letters) return;
+    vec2 way = vec2(dot(speed, right.xyz), dot(speed, up.xyz));
+    float turn = atan(way.x, way.y), step_m = tall_px * 0.62 * screen.y / 1080.0 / (px_per_m(pos) * max(length(way), 0.1));
+    turn -= 3.14159265 * round(turn / 3.14159265);
+    const float SIGN[5] = float[](BAR, COLON, QUOTE, BAR, DOT);
+    uint own = hash_u(lottery);
+    float glyph = letters == 1 ? ((own & 1u) == 0u ? QUOTE : (own & 2u) == 0u ? DOT : TICK) : SIGN[(uint(nth) + (own & 1u)) % 5u];
+    vec4 light = water_light(pos);
+    vColour = vec4(light.rgb, min(light.a * strong * (1.0 - 0.8 * float(nth) / float(letters)), 1.0));
+    put_letter(glyph, pos - speed * (float(nth) * step_m), tall_px, wide, turn, 0.0);
+}
+
+// most are a sign or two, so small and faint that they are only a veil; some are streaks
+void falling() {
+    lottery = hash_u(uint(gl_InstanceID) ^ hash_u(uint(uTile.w)));
+    float size = draw(), bright = draw();
+    bool is_streak = size < mix(0.16, 0.30, smoothstep(1.0, 20.0, uRain.x));
+    float fast = is_streak ? mix(5.5, 8.5, bright) : mix(3.0, 5.0, bright);
+    float turns = draw() + screen.w * fast / HIGH_M, part = fract(turns);
+    lottery ^= hash_u(uint(int(floor(turns)))); // each time somewhere else
+    vec2 start = vec2(draw(), draw());
+    float down = part * HIGH_M;
+    vec3 speed = vec3(uRain.yz * (is_streak ? 0.9 : 1.15), -1.0) * fast;
+    vec3 pos = vec3(uTile.xy + start * uTile.z + speed.xy / fast * (down - 0.6 * HIGH_M), uRain.w + HIGH_M - down);
+    if (pos.z < top_at(pos.xy).x) return;
+    float begins = clamp(down / FADES_M, 0.0, 1.0);
+    bright = mix(0.30, 1.0, bright * bright) * begins;
+    if (is_streak) put_streak(pos, speed, size < 0.08 ? 4 : 3, mix(10.0, 15.0, draw()), 0.8, bright);
+    else put_streak(pos, speed, 1, mix(7.0, 11.0, draw()), 0.9, 0.7 * bright);
+}
+// a few between the eye and the place: long, soft, soon gone
+void passing() {
+    const vec3 BOX = vec3(7.0, 7.0, 6.0);
+    lottery = hash_u(uint(gl_InstanceID) + 77u);
+    float fast = mix(7.0, 9.0, draw());
+    vec3 middle = eye.xyz + fwd.xyz * 9.0, speed = vec3(uRain.yz * 0.8, -1.0) * fast;
+    vec3 pos = vec3(draw(), draw(), draw()) * BOX;
+    float gone = screen.w * fast;
+    pos = mod(pos + vec3(0.0, 0.0, -gone) - mod(origin.xyz, BOX) - middle, BOX) - 0.5 * BOX;
+    float edge = min(min(0.5 * BOX.x - abs(pos.x), 0.5 * BOX.y - abs(pos.y)), 0.5 * BOX.z - abs(pos.z));
+    pos.xy += uRain.yz * 0.8 * -pos.z;
+    pos += middle;
+    if (length(pos - her.xyz) < 5.0) return;
+    put_streak(pos, speed, 5, mix(20.0, 30.0, draw()), 0.5, 0.34 * clamp(edge, 0.0, 1.0) * mix(0.5, 1.0, draw()));
+}
+// where they land: on something hard a crown of a few signs that jump, among grass a spark, on water rings
+void landing() {
+    lottery = hash_u(uint(gl_InstanceID) ^ hash_u(uint(uTile.w) + 5u));
+    int nth = gl_VertexID / 6;
+    float lives = 1.1, turns = draw() + screen.w / lives, age = fract(turns) * lives;
+    lottery ^= hash_u(uint(int(floor(turns))));
+    vec2 xy = uTile.xy + vec2(draw(), draw()) * uTile.z, top = top_at(xy);
+    float strong = draw(), other = draw();
+    uint each = hash_u(lottery + uint(nth) * 101u);
+    vec3 pos = vec3(xy, top.x);
+    vec4 light = water_light(pos);
+    if (top.y == WATER || (top.y == GROUND && pond_at(xy) < 0.97)) {
+        float part = age / mix(0.6, 1.1, strong);
+        if (nth >= LETTERS_OF_RING || part >= 1.0 || other > 0.6) return;
+        if (top.y == GROUND) pos.z = water_z();
+        float turn = float(nth) * 6.2831853 / float(LETTERS_OF_RING), radius = 0.015 + mix(0.10, 0.20, strong * strong) * age;
+        vec2 on = vec2(cos(turn), sin(turn));
+        pos.xy += (right.xy * on.x + normalize(fwd.xy) * on.y) * radius;
+        vec2 flat_ = vec2(on.x, on.y * -fwd.z); // the ring as it lies on the picture, and the way along it
+        float along = atan(-on.y, on.x * -fwd.z);
+        float tall_px = 6.2831853 * radius * px_per_m(pos) / float(LETTERS_OF_RING) * 1.5 * 1080.0 / screen.y;
+        float thin = clamp(tall_px / 5.0, 0.3, 1.0); // while it is small its letters lie on each other
+        vColour = vec4(light.rgb, min(light.a * 0.8 * thin * (1.0 - part) * (1.0 - part), 1.0));
+        put_letter(CLOSE, pos, clamp(tall_px, 4.0, 9.0), 0.8, along, 0.05);
         return;
     }
-    // among grass it bursts on the blades
-    vec4 tuft = tuft_at(pos.xy, vec2(0.0));
-    if (aSurface.x == 0u) pos.z += tuft.g * 2.55 * step(0.1, tuft.r) * mix(0.4, 0.95, unit(seed));
-    bool bursts = aSurface.y == 1u;
-    float lives = bursts ? mix(0.24, 0.40, strong) : 0.12, part = age / lives;
-    if (part >= 1.0 || age < 0.0 || nth > (bursts ? 5 : 0)) return;
-    if (nth == 0) { // where it struck: a spot that opens
-        vGlyph = !bursts ? DOT : part < 0.35 ? RING : TILDE;
-        letter_m *= bursts ? mix(0.8, 1.5, part) : 0.9;
-    } else {
-        float turn = (float(nth) + unit(own)) * 6.2831853 / 5.0, speed = mix(0.7, 1.5, unit(hash_u(own))) * mix(0.8, 1.2, strong);
-        pos.xy += vec2(cos(turn), sin(turn)) * speed * 0.9 * age;
-        pos.z += max(speed * 0.95 * age - 4.905 * age * age, 0.0);
-        vGlyph = part < 0.5 ? QUOTE : (own & 1u) == 0u ? DOT : COMMA;
+    // Only the drops that burst are seen on the hard things. A crown opens upwards, breaks into drops, and is
+    // over in a quarter of a second. Among grass there is a spark on the blades.
+    float grass = top.y == GROUND ? grass_at(xy) : 0.0, part = age / mix(0.18, 0.32, strong);
+    bool is_soft = top.y == LEAVES || (top.y == GROUND && (grass > 0.05 || grass_at(xy + 0.12) > 0.05 || grass_at(xy - 0.12) > 0.05));
+    if (part >= 1.0 || nth > (is_soft ? 0 : strong > 0.5 ? 4 : 2)) return;
+    pos.z += grass * mix(0.5, 0.95, other);
+    float side = nth == 0 ? 0.0 : (nth & 1) == 1 ? 1.0 : -1.0, far = nth > 2 ? 1.9 : nth > 0 ? 1.0 : 0.0, tall_px = 9.0, turn = 0.0;
+    float glyph = QUOTE;
+    if (!is_soft) {
+        float fly = mix(0.6, 1.0, strong) * part * (nth > 2 ? 0.8 : 1.0);
+        pos += right.xyz * side * far * (0.022 + 0.040 * fly);
+        pos.z += (0.30 * fly - 0.30 * fly * fly) * (nth == 0 ? 1.3 : 0.8);
+        turn = side * 0.5 * (1.0 - part);
+        glyph = part < 0.45 ? (nth == 0 ? BAR : QUOTE) : (each & 1u) == 0u ? DOT : COMMA;
     }
-    vColour = vec4(light_in_water(pos), (1.0 - part * part) * mix(0.75, 1.0, strong));
-    put_letter(pos, max(letter_m * screen.z / length(pos - eye.xyz), 9.0), 0.0, 0.05);
+    float shows = (is_soft ? 0.8 : 1.7) * (1.0 - part * part) * mix(0.5, 1.0, strong);
+    vColour = vec4(light.rgb * 1.1, min(light.a * shows, 1.0));
+    put_letter(glyph, pos, tall_px, 1.0, turn, 0.05);
+}
+// in a downpour the burst drops hang over roof and ground as a haze that the wind takes along
+void haze() {
+    lottery = hash_u(uint(gl_InstanceID) ^ hash_u(uint(uTile.w) + 11u));
+    if (gl_VertexID >= 6) return;
+    float lives = mix(0.5, 1.0, draw()), turns = draw() + screen.w / lives, part = fract(turns);
+    lottery ^= hash_u(uint(int(floor(turns))));
+    vec2 xy = uTile.xy + vec2(draw(), draw()) * uTile.z, top = top_at(xy);
+    if (top.y == LEAVES) return;
+    vec3 pos = vec3(xy + uRain.yz * 1.2 * part, top.x + grass_at(xy) + (0.04 + 0.30 * draw() * draw()) * sqrt(part));
+    vec4 light = water_light(pos);
+    vColour = vec4(light.rgb, light.a * 0.75 * sin(part * 3.14159) * (top.y == ROOF ? 1.5 : 1.0));
+    put_letter(draw() < 0.6 ? DOT : draw() < 0.5 ? QUOTE : TILDE, pos, 5.5, 1.0, 0.0, 0.05);
+}
+// Along the lower edge of a roof hangs a row of drops; each fills, lets go and falls faster and faster.
+void drip() {
+    const float APART_M = 0.09;
+    lottery = hash_u(uint(gl_InstanceID) + uint(int(uEdge.z * 13.0)) * 977u);
+    int nth = gl_VertexID / 6;
+    vec3 pos = vec3(uEdge.x + (float(gl_InstanceID) + 0.4 * draw()) * APART_M, uEdge.z, uEdge.w);
+    if (pos.x > uEdge.y || nth > 3) return;
+    float every = mix(0.9, 2.6, draw()) * clamp(sqrt(6.0 / uRain.x), 0.7, 3.0), turns = draw() + screen.w / every;
+    float age = fract(turns) * every, filled = min(age / (every * 0.5), 1.0), strong = mix(0.6, 1.0, draw());
+    vec4 light = water_light(pos);
+    if (nth == 0) { // the one that hangs
+        vColour = vec4(light.rgb * 1.2, min((light.a + 0.55) * strong * mix(0.6, 1.0, filled), 1.0));
+        put_letter(filled < 0.3 ? DOT : QUOTE, pos, mix(12.0, 15.0, filled), 1.0, 0.0, 0.40);
+        return;
+    }
+    float down = 0.5 * GRAVITY * age * age, fast = GRAVITY * age, ground = top_at(pos.xy).x;
+    pos.z -= max(down - float(nth - 1) * fast * 0.012, 0.0);
+    if (pos.z < ground) return;
+    light = water_light(pos);
+    vColour = vec4(light.rgb * 1.1, min((light.a + 0.35) * strong * (1.2 - 0.3 * float(nth)), 1.0));
+    put_letter(nth == 1 ? BAR : nth == 2 ? COLON : QUOTE, pos, 11.0, 0.9, 0.0, 0.40);
+}
+// what bursts on her head, her shoulders and her sleeves
+void on_her() {
+    if (her.w < 0.5) return;
+    lottery = hash_u(uint(gl_InstanceID) + 313u);
+    int nth = gl_VertexID / 6;
+    if (nth > 2) return;
+    float lives = mix(0.25, 0.5, draw()), turns = draw() + screen.w / lives, part = fract(turns) * 2.0;
+    if (part >= 1.0) return;
+    lottery ^= hash_u(uint(int(floor(turns))));
+    float where = draw(), turn = 6.2831853 * draw(), high = where < 0.35 ? 1.60 : where < 0.8 ? 1.33 : 0.95;
+    float wide = where < 0.35 ? 0.09 : where < 0.8 ? 0.21 : 0.27, fly = part * 0.13;
+    vec3 pos = her.xyz + vec3(cos(turn) * wide, sin(turn) * wide, high);
+    turn += (float(nth) - 1.0) * 0.9;
+    pos += vec3(cos(turn), sin(turn), 0.0) * fly * 0.7 + vec3(0.0, 0.0, 0.9 * fly - 4.9 * fly * fly);
+    vec4 light = water_light(pos);
+    vColour = vec4(light.rgb * 1.2, min((light.a + 0.35) * (1.0 - part), 1.0));
+    put_letter(nth == 0 ? (part < 0.4 ? STAR : DOT) : QUOTE, pos, nth == 0 ? 7.0 : 5.5, 1.0, 0.0, 0.30);
 }
 void main() {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     vAt = vec2(0.0); vColour = vec4(0.0); vGlyph = 0.0;
-    if (uSplash == 1) splash();
-    else drop();
+    if (uKind == 0) falling();
+    else if (uKind == 1) passing();
+    else if (uKind == 2) landing();
+    else if (uKind == 3) haze();
+    else if (uKind == 4) drip();
+    else on_her();
 }
 #else
 in vec2 vAt;
@@ -120,8 +216,9 @@ flat in vec4 vColour;
 flat in float vGlyph;
 out vec4 outColour;
 void main() {
-    float ink = ink_at(vGlyph, vAt) * vColour.a;
-    if (ink < 0.03) discard;
+    // so small that the stroke of a letter is thinner than a pixel: ink_at would take it for paper
+    float ink = smoothstep(0.06, 0.40, texture(uGlyphs, vec3(vAt, vGlyph)).r) * vColour.a;
+    if (ink < 0.02) discard;
     outColour = vec4(vColour.rgb, ink);
 }
 #endif

@@ -14,8 +14,19 @@
 #define RING_STEPS 40
 static const Rgb WATER = { 165, 190, 220 };
 
+typedef struct { /* boxes of rain beside and over the one she is in; the last ones included */
+    int32_t x0, x1, y0, y1, z1;
+} Boxes;
+
+typedef struct {
+    Vec3 at, speed;
+    float d_mm;
+} Streak;
+
 static void draw_rain(const Rain *rain, const ViewFrame *f, ViewOut *out, ViewKind kind);
-static void draw_drop(const Rain *rain, int32_t i, const ViewFrame *f, Grid *g, ViewKind kind);
+static Boxes boxes_in_picture(const Rain *rain, const ViewFrame *f, ViewKind kind);
+static void draw_drop(const Rain *rain, int32_t i, Boxes boxes, const ViewFrame *f, Grid *g);
+static void draw_streak(const Streak *streak, const ViewFrame *f, Grid *g, SlabLook look);
 static void draw_splash(const Rain *rain, const RainLanding *landing, const ViewFrame *f, Grid *g,
                         ViewKind kind);
 static SlabLook slab_look(const ViewFrame *f, Vec3 at, ViewKind kind);
@@ -31,11 +42,12 @@ void rain_draw_side(const Rain *rain, const ViewFrame *frame, ViewOut *out) {
 }
 
 static void draw_rain(const Rain *rain, const ViewFrame *f, ViewOut *out, ViewKind kind) {
+    const Boxes boxes = boxes_in_picture(rain, f, kind);
+    const float beside = RAIN_BOX_M * f->cpm / (float)f->cols; /* 1: the box fills the picture */
     for (int32_t i = 0; i < rain->count; i++) {
-        draw_drop(rain, i, f, &out->fine, kind);
-    }
-    if (rain->count == 0) {
-        return;
+        if (rain_drop_is_kept(rain, i, beside * beside)) {
+            draw_drop(rain, i, boxes, f, &out->fine);
+        }
     }
     for (uint32_t back = 1; back <= rain->landed && back <= RAIN_LANDINGS; back++) {
         const RainLanding *landing = &rain->landings[(rain->landed - back) % RAIN_LANDINGS];
@@ -46,26 +58,60 @@ static void draw_rain(const Rain *rain, const ViewFrame *f, ViewOut *out, ViewKi
     }
 }
 
-static void draw_drop(const Rain *rain, int32_t i, const ViewFrame *f, Grid *g, ViewKind kind) {
-    const float back_s = (1 - f->alpha) * SIM_DT_S;
+/* from the side only the one she is in, as deep as it is, and those over it */
+static Boxes boxes_in_picture(const Rain *rain, const ViewFrame *f, ViewKind kind) {
+    const float west = f->origin.x - (float)rain->first_ix * RAIN_CELL_M;
+    Boxes boxes = { .x0 = floor_to_i32(west / RAIN_BOX_M),
+                    .x1 = floor_to_i32((west + (float)f->cols / f->cpm) / RAIN_BOX_M) };
+    if (kind == VIEW_SIDE) {
+        const float over_lid_m = f->origin.z - rain->base_m - RAIN_HIGH_M;
+        boxes.z1 = (int32_t)ceilf(fmaxf(over_lid_m, 0) / (RAIN_HIGH_M - RAIN_FADES_M));
+        return boxes;
+    }
+    const float north = f->origin.y - (float)rain->first_iy * RAIN_CELL_M +
+                        (f->origin.z - rain->base_m) * f->row_per_z_m / f->row_per_y_m;
+    const float deep_m = ((float)f->rows + RAIN_HIGH_M * f->row_per_z_m) / f->row_per_y_m;
+    boxes.y0 = floor_to_i32((north - deep_m) / RAIN_BOX_M);
+    boxes.y1 = floor_to_i32(north / RAIN_BOX_M);
+    return boxes;
+}
+
+static void draw_drop(const Rain *rain, int32_t i, Boxes boxes, const ViewFrame *f, Grid *g) {
     const Vec3 speed = { rain->east_mps[i], rain->north_mps[i], -rain->fall_mps[i] };
-    const Vec3 at =
-        vec3_sub((Vec3){ rain->x_m[i], rain->y_m[i], rain->z_m[i] }, vec3_scale(speed, back_s));
-    const ScreenPos head = on_figure_grid(f, at);
-    if (!(head.col >= 0 && head.row >= 0 && head.col < (float)g->cols &&
+    const Vec3 end = { rain->x_m[i], rain->y_m[i], rain->z_m[i] };
+    const Vec3 at = vec3_sub(end, vec3_scale(speed, (1 - f->alpha) * SIM_DT_S));
+    const float lid_m = rain->base_m + RAIN_HIGH_M;
+    const float begins = clampf((lid_m - at.z) / RAIN_FADES_M, 0, 1);
+    const float ends = clampf(rain_over_floor_m(rain, i) / RAIN_FADES_M, 0, 1);
+    const bool is_side = f->row_per_y_m == 0;
+    for (int32_t z = 0; z <= boxes.z1; z++) {
+        for (int32_t y = boxes.y0; y <= boxes.y1; y++) {
+            for (int32_t x = boxes.x0; x <= boxes.x1; x++) {
+                const Vec3 shift = { (float)x * RAIN_BOX_M, (float)y * RAIN_BOX_M,
+                                     (float)z * (RAIN_HIGH_M - RAIN_FADES_M) };
+                const bool is_hers = x == 0 && y == 0 && z == 0;
+                const Streak streak = { vec3_add(at, shift), speed, rain->diameter_mm[i] };
+                SlabLook look = slab_look(f, streak.at, is_side ? VIEW_SIDE : VIEW_TOPDOWN);
+                look.brightness *= begins * (is_hers ? 1 : ends);
+                draw_streak(&streak, f, g, look);
+            }
+        }
+    }
+}
+
+static void draw_streak(const Streak *streak, const ViewFrame *f, Grid *g, SlabLook look) {
+    const ScreenPos head = on_figure_grid(f, streak->at);
+    if (look.slab == SLAB_OUT || look.brightness < 0.05f ||
+        !(head.col >= 0 && head.row >= 0 && head.col < (float)g->cols &&
           head.row < (float)g->rows)) {
         return;
     }
-    const SlabLook look = slab_look(f, at, kind);
-    if (look.slab == SLAB_OUT) {
-        return;
-    }
-    const float d_mm = rain->diameter_mm[i];
-    const ScreenPos tail = on_figure_grid(f, vec3_sub(at, vec3_scale(speed, SHUTTER_S)));
+    const ScreenPos tail =
+        on_figure_grid(f, vec3_sub(streak->at, vec3_scale(streak->speed, SHUTTER_S)));
     const float dcol = head.col - tail.col, drow = head.row - tail.row;
     const float cells = clampf(fmaxf(fabsf(dcol), fabsf(drow)), 1, STREAK_MOST);
-    const char glyph = d_mm < DOT_BELOW_MM ? '\'' : glyph_direction(dcol, drow);
-    const float bright = brightness_of(d_mm) * look.brightness;
+    const char glyph = streak->d_mm < DOT_BELOW_MM ? '\'' : glyph_direction(dcol, drow);
+    const float bright = brightness_of(streak->d_mm) * look.brightness;
     for (int32_t k = 0; (float)k < cells; k++) { /* fainter towards its tail */
         const float part = (float)k / cells;
         const CellPos cell = { floor_to_i32(head.col - dcol * part),

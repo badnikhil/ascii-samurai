@@ -1,78 +1,144 @@
 #include "glr_rain.h"
 
-#include <stddef.h>
+#include <math.h>
 #include <string.h>
 
-#include "clock.h"
 #include "glr_gl.h"
 
-#define DROP_FIELDS 7
-#define DROP_LETTERS 2   /* as in rain.glsl */
-#define SPLASH_LETTERS 8 /* as in rain.glsl */
+#define TILE_M (RAIN_BOX_M / 2) /* the rain is drawn in squares, those that are in the picture */
+#define TILES_ASIDE 4           /* so many at most beside hers */
+#define ALL_WITHIN_M 26.0f      /* from farther away only a share of the signs is drawn */
+#define SLANTS_M 3.0f           /* a drop may be so far beside its square */
+#define DOWNPOUR_MM_H 20.0f
+#define MORE_SIGNS_POWER 0.35f /* by eye: harder rain has more signs */
+#define HAZE_FROM_MM_H 6.0f
+#define DRIPS_APART_M 0.09f /* as in rain.glsl */
+#define SEEN_FROM_MM_H 0.02f
+
+typedef enum { FALLING, PASSING, LANDING, HAZE, DRIP, ON_HER, PARTS } Part; /* as in rain.glsl */
+/* by eye: in a downpour, in a square or in all; and the letters of each */
+static const float MOST[PARTS] = { 11000, 90, 3000, 3000, 0, 18 };
+static const int32_t LETTERS[PARTS] = { 4, 5, 16, 1, 4, 3 };
 
 static struct {
-    GLuint drop_vao, splash_vao, fields[DROP_FIELDS], landings;
+    GLuint vao;
+    float tops[RAIN_CELLS * RAIN_CELLS][2];
 } R;
 
+static void upload_tops(const Rain *rain);
+static void set_rain(uint32_t program, const LookScene *look);
+static void draw_part(uint32_t program, Part part, int32_t count);
+static void draw_tiles(uint32_t program, const LookScene *look);
+static void draw_drips(uint32_t program, const LookScene *look);
+static bool is_in_picture(const LookScene *look, Vec2 corner_m);
+
 void glr_rain_init(void) {
-    glGenVertexArrays(1, &R.drop_vao);
-    glGenBuffers(DROP_FIELDS, R.fields);
-    glBindVertexArray(R.drop_vao);
-    for (GLuint i = 0; i < DROP_FIELDS; i++) {
-        glBindBuffer(GL_ARRAY_BUFFER, R.fields[i]);
-        glVertexAttribPointer(i, 1, GL_FLOAT, GL_FALSE, 0, NULL);
-        glEnableVertexAttribArray(i);
-        glVertexAttribDivisor(i, 1);
+    glGenVertexArrays(1, &R.vao);
+}
+
+void glr_rain_draw(uint32_t program, const LookScene *look) {
+    const float rate = look->rain->rate_mm_h;
+    if (rate < SEEN_FROM_MM_H || !look->rain->has_map) {
+        return;
     }
-    glGenVertexArrays(1, &R.splash_vao);
-    glGenBuffers(1, &R.landings);
-    glBindVertexArray(R.splash_vao);
-    glBindBuffer(GL_ARRAY_BUFFER, R.landings);
-    const GLsizei size = sizeof(RainLanding);
-#define FIELD(member) (const void *)offsetof(RainLanding, member)
-    glVertexAttribPointer(7, 4, GL_FLOAT, GL_FALSE, size, FIELD(at)); /* and the diameter */
-    glVertexAttribIPointer(8, 1, GL_UNSIGNED_INT, size, FIELD(step));
-    glVertexAttribIPointer(9, 2, GL_UNSIGNED_BYTE, size, FIELD(surface)); /* and has_crown */
-#undef FIELD
-    for (GLuint i = 7; i < 10; i++) {
-        glEnableVertexAttribArray(i);
-        glVertexAttribDivisor(i, 1);
+    const float much = fminf(powf(rate / DOWNPOUR_MM_H, MORE_SIGNS_POWER), 1.4f);
+    glUseProgram(program);
+    glBindVertexArray(R.vao);
+    upload_tops(look->rain);
+    set_rain(program, look);
+    draw_tiles(program, look);
+    draw_drips(program, look);
+    draw_part(program, ON_HER, (int32_t)ceilf(MOST[ON_HER] * much));
+    draw_part(program, PASSING, (int32_t)(MOST[PASSING] * much));
+}
+
+/* PERF: 128 KB each frame; only when Rain has mapped new cells, if it ever counts */
+static void upload_tops(const Rain *rain) {
+    for (int32_t i = 0; i < RAIN_CELLS * RAIN_CELLS; i++) {
+        const bool is_floor = rain->floor_m[i] >= rain->cover_m[i];
+        R.tops[i][0] = rain->highest_m[i];
+        R.tops[i][1] =
+            is_floor ? rain->floor_surface[i] : (float)rain->covers[rain->cover_id[i]].surface;
+    }
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RG32F, RAIN_CELLS, RAIN_CELLS, 0, GL_RG, GL_FLOAT, R.tops);
+}
+
+static void set_rain(uint32_t program, const LookScene *look) {
+    const Rain *rain = look->rain;
+    glUniform4f(glGetUniformLocation(program, "uRain"), rain->rate_mm_h, rain->slant.x,
+                rain->slant.y, rain->base_m - look->origin.z);
+    glUniform4f(glGetUniformLocation(program, "uTopsAt"),
+                (float)rain->first_ix * RAIN_CELL_M - look->origin.x,
+                (float)rain->first_iy * RAIN_CELL_M - look->origin.y, RAIN_BOX_M, 1 / RAIN_CELL_M);
+}
+
+static void draw_part(uint32_t program, Part part, int32_t count) {
+    glUniform1i(glGetUniformLocation(program, "uKind"), part);
+    glDrawArraysInstanced(GL_TRIANGLES, 0, LETTERS[part] * 6, count);
+}
+
+static void draw_tiles(uint32_t program, const LookScene *look) {
+    const float rate = look->rain->rate_mm_h;
+    const float near = ALL_WITHIN_M / vec3_len(vec3_sub(look->camera.eye, look->her));
+    const float much =
+        fminf(powf(rate / DOWNPOUR_MM_H, MORE_SIGNS_POWER), 1.4f) * fminf(near * near, 1);
+    const float hazy = clampf((rate - HAZE_FROM_MM_H) / (DOWNPOUR_MM_H - HAZE_FROM_MM_H), 0, 1);
+    const int32_t first_x = floor_to_i32(look->her.x / TILE_M) - TILES_ASIDE;
+    const int32_t first_y = floor_to_i32(look->her.y / TILE_M) - TILES_ASIDE;
+    for (int32_t i = 0; i < (2 * TILES_ASIDE + 1) * (2 * TILES_ASIDE + 1); i++) {
+        const int32_t ix = first_x + i % (2 * TILES_ASIDE + 1);
+        const int32_t iy = first_y + i / (2 * TILES_ASIDE + 1);
+        const Vec2 corner = { (float)ix * TILE_M, (float)iy * TILE_M };
+        if (!is_in_picture(look, corner)) {
+            continue;
+        }
+        glUniform4f(glGetUniformLocation(program, "uTile"), corner.x - look->origin.x,
+                    corner.y - look->origin.y, TILE_M, (float)((ix & 255) + (iy & 255) * 256));
+        draw_part(program, FALLING, (int32_t)(MOST[FALLING] * much));
+        draw_part(program, LANDING, (int32_t)(MOST[LANDING] * much));
+        draw_part(program, HAZE, (int32_t)(MOST[HAZE] * hazy * fminf(near * near, 1)));
     }
 }
 
-void glr_rain_draw(uint32_t program, const Rain *rain, float back_s) {
-    if (rain->count == 0) { /* the last drops of a rain come down before the last splash is over */
-        return;
+/* ponytail: the edges run east-west, as in rain.c */
+static void draw_drips(uint32_t program, const LookScene *look) {
+    const Rain *rain = look->rain;
+    for (int32_t i = 0; i < rain->cover_count; i++) {
+        const RainCover *roof = &rain->covers[i];
+        if (roof->surface != RAIN_ON_ROOF) {
+            continue;
+        }
+        const float down_m = roof->rise.y > 0 ? -roof->half_m.y : roof->half_m.y;
+        glUniform4f(glGetUniformLocation(program, "uEdge"),
+                    roof->at.x - roof->half_m.x - look->origin.x,
+                    roof->at.x + roof->half_m.x - look->origin.x,
+                    roof->at.y + down_m * 1.04f - look->origin.y,
+                    roof->top_m + down_m * roof->rise.y - look->origin.z);
+        draw_part(program, DRIP, (int32_t)(2 * roof->half_m.x / DRIPS_APART_M));
     }
-    glUseProgram(program);
-    glUniform1f(glGetUniformLocation(program, "uBack"), back_s);
-    glUniform1i(glGetUniformLocation(program, "uNow"), (GLint)rain->step);
-    glUniform1f(glGetUniformLocation(program, "uStep"), SIM_DT_S);
-    const GLint is_splash = glGetUniformLocation(program, "uSplash");
-    const int32_t landed = rain->landed < RAIN_LANDINGS ? (int32_t)rain->landed : RAIN_LANDINGS;
-    glUniform1i(is_splash, 1);
-    glBindVertexArray(R.splash_vao);
-    glBindBuffer(GL_ARRAY_BUFFER, R.landings);
-    glBufferData(GL_ARRAY_BUFFER, landed * (GLsizeiptr)sizeof(RainLanding), rain->landings,
-                 GL_STREAM_DRAW);
-    glDrawArraysInstanced(GL_TRIANGLES, 0, SPLASH_LETTERS * 6, landed);
-    const float *const fields[DROP_FIELDS] = { rain->x_m,        rain->y_m,       rain->z_m,
-                                               rain->east_mps,   rain->north_mps, rain->fall_mps,
-                                               rain->diameter_mm };
-    glUniform1i(is_splash, 0);
-    glBindVertexArray(R.drop_vao);
-    for (int32_t i = 0; i < DROP_FIELDS; i++) {
-        glBindBuffer(GL_ARRAY_BUFFER, R.fields[i]);
-        glBufferData(GL_ARRAY_BUFFER, rain->count * (GLsizeiptr)sizeof(float), fields[i],
-                     GL_STREAM_DRAW);
+}
+
+/* unless all of the square, as high as the rain, lies beyond one side of the picture */
+static bool is_in_picture(const LookScene *look, Vec2 corner_m) {
+    const OrbitView *view = &look->camera;
+    const float over = ORBIT_HALF_VIEW, across = over * look->aspect;
+    int32_t beyond[4] = { 0 };
+    for (int32_t i = 0; i < 8; i++) {
+        const Vec3 at = { corner_m.x + ((i & 1) ? TILE_M + SLANTS_M : -SLANTS_M),
+                          corner_m.y + ((i & 2) ? TILE_M + SLANTS_M : -SLANTS_M),
+                          look->rain->base_m + ((i & 4) ? RAIN_HIGH_M : -SLANTS_M) };
+        const Vec3 way = vec3_sub(at, view->eye);
+        const float far = vec3_dot(way, view->fwd);
+        const float x = vec3_dot(way, view->right), y = vec3_dot(way, view->up);
+        beyond[0] += x > far * across;
+        beyond[1] += x < -far * across;
+        beyond[2] += y > far * over;
+        beyond[3] += y < -far * over;
     }
-    glDrawArraysInstanced(GL_TRIANGLES, 0, DROP_LETTERS * 6, rain->count);
+    return beyond[0] < 8 && beyond[1] < 8 && beyond[2] < 8 && beyond[3] < 8;
 }
 
 void glr_rain_shutdown(void) {
-    const GLuint vaos[] = { R.drop_vao, R.splash_vao };
-    glDeleteVertexArrays(2, vaos);
-    glDeleteBuffers(DROP_FIELDS, R.fields);
-    glDeleteBuffers(1, &R.landings);
+    glDeleteVertexArrays(1, &R.vao);
     memset(&R, 0, sizeof R);
 }

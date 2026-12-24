@@ -39,7 +39,6 @@ typedef struct {
     float base_cells_per_metre;
     Orbit orbit; /* the camera of the world view */
     bool lacks_world_view;
-    Vec2 dry_wind_mps; /* the wind the scene holds, while it is less for a rain that is held */
 } Scene;
 
 MUST_CHECK bool scene_init(Scene *s, const SceneConfig *config);

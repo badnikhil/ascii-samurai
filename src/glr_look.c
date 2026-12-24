@@ -49,12 +49,13 @@ enum {
     UNIT_PICTURE,
     UNIT_GLOW,
     UNIT_CELLS,
+    UNIT_TOPS,
     UNIT_COUNT
 };
-static const char *const SAMPLERS[UNIT_COUNT] = {
-    "uGlyphs",     "uHeight",    "uTuftMap", "uTuftNear", "uLean",  "uWind",
-    "uShadowNear", "uShadowFar", "uPicture", "uGlow",     "uCells",
-};
+static const char *const SAMPLERS[UNIT_COUNT] = { "uGlyphs",     "uHeight",    "uTuftMap",
+                                                  "uTuftNear",   "uLean",      "uWind",
+                                                  "uShadowNear", "uShadowFar", "uPicture",
+                                                  "uGlow",       "uCells",     "uTops" };
 
 typedef enum {
     PROGRAM_MESH,
@@ -326,6 +327,7 @@ static void textures_init(void) {
     flat_texture(UNIT_WIND, GL_LINEAR);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RG32F, WIND_NODES, WIND_NODES, 0, GL_RG, GL_FLOAT, NULL);
     flat_texture(UNIT_CELLS, GL_NEAREST);
+    flat_texture(UNIT_TOPS, GL_NEAREST);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, L.text_cols, L.text_rows, 0, GL_RGBA, GL_UNSIGNED_BYTE,
                  NULL);
     for (int32_t i = 0; i < 2; i++) {
@@ -666,8 +668,9 @@ static void draw_picture(const LookScene *look) {
     glEnable(GL_BLEND);
     glDepthMask(GL_FALSE);
     draw_all_letters(look);
-    glr_rain_draw(L.program[PROGRAM_RAIN], look->rain, look->back_s);
-    if (!is_off(look, LOOK_SEEDS)) {
+    glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_TOPS);
+    glr_rain_draw(L.program[PROGRAM_RAIN], look);
+    if (!is_off(look, LOOK_SEEDS) && look->rain->rate_mm_h <= 0) { /* wet ones do not fly */
         glBindVertexArray(L.empty_vao);
         use(PROGRAM_SEEDS, PASS_PICTURE);
         glDrawArrays(GL_TRIANGLES, 0, SEEDS * VERTICES_PER_LETTER);
