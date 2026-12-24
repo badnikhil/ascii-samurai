@@ -1,28 +1,11 @@
 // the ground: letters that belong to places of the land
 #ifdef VERTEX
-uniform vec4 uRing; // the middle from the origin; the size of a square; 1: with a hole
 uniform int uPass;
 out vec3 vPos;
-const int N = 64;
 void main() {
-    int quad = gl_VertexID / 6, corner = gl_VertexID % 6;
-    ivec2 at = ivec2(quad % N, quad / N) + ivec2(corner == 1 || corner == 2 || corner == 4 ? 1 : 0,
-                                                 corner == 2 || corner == 4 || corner == 5 ? 1 : 0);
-    ivec2 from = ivec2(quad % N, quad / N) - N / 2;
-    vec2 xy = uRing.xy + vec2(at - N / 2) * uRing.z;
-    float z = height_at(xy);
-    // the rim of a ring has every other point on the line of the next ring's edge
-    if (at.x == 0 || at.x == N) {
-        if (at.y % 2 == 1) z = 0.5 * (height_at(xy - vec2(0, uRing.z)) + height_at(xy + vec2(0, uRing.z)));
-    } else if (at.y == 0 || at.y == N) {
-        if (at.x % 2 == 1) z = 0.5 * (height_at(xy - vec2(uRing.z, 0)) + height_at(xy + vec2(uRing.z, 0)));
-    }
-    // The finer ring inside may lie one square off the middle: this one goes on under its edge.
-    ivec2 off = abs(at - N / 2);
-    if (uRing.w > 0.0 && max(off.x, off.y) < N / 4) z -= 0.4 * uRing.z;
-    vPos = vec3(xy, z);
+    bool hole;
+    vPos = land_point(hole);
     gl_Position = (uPass == 0 ? to_screen : to_shadow[uPass - 1]) * vec4(vPos, 1.0);
-    bool hole = uRing.w > 0.0 && all(greaterThanEqual(from, ivec2(2 - N / 4))) && all(lessThan(from, ivec2(N / 4 - 2)));
     if (hole) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }
 #else
@@ -30,7 +13,7 @@ in vec3 vPos;
 uniform int uPass;
 out vec4 outColour;
 
-// THE one place that says what colour the land is. Biomes, paths and beds come in here.
+// What colour the land is where people keep it (scene lane). The wild land goes by its material: wild_land.glsl.
 // aside: the grass is looked up this far off, so that a field ends in single letters.
 vec3 ground_albedo(vec2 xy, float height, vec3 normal, vec2 aside, out float grassy) {
     float above_sea = height - origin.w, slope = length(normal.xy) / normal.z;
@@ -48,9 +31,6 @@ vec3 ground_albedo(vec2 xy, float height, vec3 normal, vec2 aside, out float gra
     vec3 meadow = mix(vec3(0.050, 0.120, 0.030), vec3(0.105, 0.165, 0.035), clamp(tuft.g * 1.1, 0.0, 1.0));
     return mix(colour, meadow, smoothstep(0.1, 0.6, grassy));
 }
-const float ROW_M = 0.104, COL_M = 0.054; // of the letters, as the eye sees them
-const float PAVING_BY_DAY = 0.62; // how bright its marks are by day: a floor, and she stands on it
-const vec3 BLACK = vec3(0.0009, 0.0010, 0.0018);
 
 void main() {
     if (uPass != 0) { outColour = vec4(1.0); return; }
@@ -77,8 +57,6 @@ void main() {
     float level = clamp(lit * (0.62 + 0.45 * patch_) + 0.30 * (unit(seed) - 0.5), 0.0, 0.999);
     const int MARKS[10] = int[](94, 27, 29, 94, 11, 29, 28, 30, 11, 29); // ~ ; = ~ + = < > + =
     float glyph = float(MARKS[int(level * 10.0)]); // every cell has its letter; the light dims it
-    bool is_wild = counts.w == 0; // calm and dark, a dot here and there
-    if (is_wild) glyph = unit(hash_u(seed ^ 3u)) > 0.10 ? 0.0 : (seed & 3u) == 0u ? 7.0 : 14.0; // ' .
     vec2 in_letter = vec2(at.x, (1.0 - at.y - 0.14) / 0.72); // black between the rows
     float ink = ink_at(glyph, clamp(in_letter, 0.0, 1.0)) * step(abs(in_letter.y - 0.5), 0.5);
     ink *= 1.0 - step(0.35, grassy); // the grass stands on black
@@ -92,6 +70,6 @@ void main() {
         outColour = vec4(vec3(0.10, 0.17, 0.30) * (is_edge ? 0.9 : 0.6) + lamp_light(pos, normal) * 0.25, 1.0);
         return;
     }
-    outColour = vec4(BLACK + colour * (stage * mix(0.75, 1.35, level) + 0.14) * ink * mix(PAVING_BY_DAY, 1.0, shade_rgb.w), 1.0);
+    outColour = vec4(BLACK + colour * (stage * mix(0.75, 1.35, level) + 0.14) * ink * mix(GROUND_BY_DAY, 1.0, shade_rgb.w), 1.0);
 }
 #endif

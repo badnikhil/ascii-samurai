@@ -35,7 +35,8 @@
 #define SHARED_NUMBERS                                                                             \
     SHARED(LOOK_SPHERES) SHARED(LOOK_GUST_BINS) SHARED(LOOK_LAMPS) SHARED(LOOK_FRONT_M)            \
     SHARED(LOOK_SEED_BOX_M) SHARED(LOOK_LEAN_MAX_RAD) SHARED(ORBIT_NEAR_M)                         \
-    SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(MASK_SEAM_UP_M) SHARED(MASK_SEAM_RISE)
+    SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(MASK_SEAM_UP_M) SHARED(MASK_SEAM_RISE)  \
+    SHARED(LOOK_DEEP_M) SHARED(LOOK_FAST_MPS)
 /* clang-format on */
 
 enum {
@@ -52,12 +53,14 @@ enum {
     UNIT_CELLS,
     UNIT_HER_LIGHT,
     UNIT_HER_FORM,
+    UNIT_GROUND,
+    UNIT_WATER,
     UNIT_COUNT
 };
 static const char *const SAMPLERS[UNIT_COUNT] = {
-    "uGlyphs",     "uHeight",    "uTuftMap", "uTuftNear", "uLean",  "uWind",
-    "uShadowNear", "uShadowFar", "uPicture", "uGlow",     "uCells",
-    "uHerLight",   "uHerForm",
+    "uGlyphs", "uHeight",     "uTuftMap",   "uTuftNear", "uLean",
+    "uWind",   "uShadowNear", "uShadowFar", "uPicture",  "uGlow",
+    "uCells",  "uHerLight",   "uHerForm",   "uGround",   "uWater",
 };
 
 typedef enum {
@@ -66,6 +69,7 @@ typedef enum {
     PROGRAM_HER,
     PROGRAM_THINGS,
     PROGRAM_LAND,
+    PROGRAM_WILD_LAND,
     PROGRAM_SEA,
     PROGRAM_GRASS,
     PROGRAM_SEEDS,
@@ -74,9 +78,9 @@ typedef enum {
     PROGRAM_OVERLAY,
     PROGRAM_COUNT
 } ProgramId;
-static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh", "her_under", "her",    "things",
-                                                     "land", "sea",       "grass",  "seeds",
-                                                     "glow", "develop",   "overlay" };
+static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",  "her_under", "her",     "things",
+                                                     "land",  "wild_land", "sea",     "grass",
+                                                     "seeds", "glow",      "develop", "overlay" };
 
 typedef struct {
     int32_t samples;    /* per pixel */
@@ -94,7 +98,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     int32_t counts[4];
     Vec4 gusts;
     float over_mean[LOOK_GUST_BINS];
-    Vec4 lamps[LOOK_LAMPS], wave, pond, lit, shade, air;
+    Vec4 lamps[LOOK_LAMPS], wave, pond, lit, shade, air, fresh;
 } FrameBlock;
 
 typedef struct { /* a mesh on the card */
@@ -115,6 +119,7 @@ static struct {
     MeshBuffers hero, things, set;
     void (*set_from)(LookSet *set); /* whose set the card has */
     const float *height_from;       /* the terrain that uHeight holds */
+    uint32_t land_made;             /* and the LookLand of uGround and uWater */
     uint32_t map_hash;
     bool has_map;
 } L;
@@ -324,6 +329,8 @@ static bool glyphs_init(void) {
 static void textures_init(void) {
     flat_texture(UNIT_HEIGHT, GL_LINEAR);
     flat_texture(UNIT_TUFT_MAP, GL_NEAREST);
+    flat_texture(UNIT_GROUND, GL_NEAREST);
+    flat_texture(UNIT_WATER, GL_LINEAR);
     flat_texture(UNIT_TUFT_NEAR, GL_NEAREST);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, 0, GL_RGBA,
                  GL_UNSIGNED_BYTE, NULL);
@@ -550,6 +557,7 @@ static void upload_block(const LookScene *look) {
         .lit = vec4_of_light(light->lit, light->day),
         .shade = vec4_of_light(light->shade, light->lamps),
         .air = { look->air_m.x, look->air_m.y, 0, 0 },
+        .fresh = { look->mirror_m - o.z, look->has_mirror, 0, 0 },
     };
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
     add_wind(&block, look);
@@ -604,6 +612,15 @@ static void upload_land(const LookScene *look) {
         glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, land->posts_x, land->posts_y, 0, GL_RED, GL_FLOAT,
                      land->height);
         L.has_map = false;
+    }
+    if (look->land.water && L.land_made != look->land.made) {
+        L.land_made = look->land.made;
+        glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_GROUND);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8UI, look->land.cols, look->land.rows, 0, GL_RED_INTEGER,
+                     GL_UNSIGNED_BYTE, look->land.ground);
+        glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_WATER);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16_SNORM, look->land.cols, look->land.rows, 0,
+                     GL_RGBA, GL_SHORT, look->land.water);
     }
     const LookGrass *grass = &look->grass;
     if (grass->map && (!L.has_map || L.map_hash != grass->map_hash)) {
@@ -683,7 +700,8 @@ static void draw_picture(const LookScene *look) {
         glDrawArrays(GL_TRIANGLES, 0, 6);
     }
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    if (look->set.pond.z > 0) { /* seen through the hole that the pond is in the land */
+    if (look->set.pond.z > 0 ||
+        look->has_mirror) { /* seen through the holes of water in the land */
         set_mirror(true);
         draw_bodies(look, PASS_PICTURE);
         glEnable(GL_BLEND);
@@ -713,8 +731,11 @@ static void set_mirror(bool is_on) {
 
 static void draw_land(const LookScene *look, LookPass pass) {
     glBindVertexArray(L.empty_vao);
-    use(PROGRAM_LAND, pass);
-    const GLint ring_at = place_of(PROGRAM_LAND, "uRing");
+    /* where people keep the ground it is paved */
+    const bool is_wild = pass == PASS_PICTURE && !look->dressed_by;
+    const ProgramId program = is_wild ? PROGRAM_WILD_LAND : PROGRAM_LAND;
+    use(program, pass);
+    const GLint ring_at = place_of(program, "uRing");
     const Vec3 middle = pass == PASS_PICTURE ? look->camera.eye : look->her;
     for (int32_t ring = 0; ring < RINGS; ring++) {
         const float square_m = RING_CELL_M * (float)(1 << ring), snap_m = 2 * square_m;

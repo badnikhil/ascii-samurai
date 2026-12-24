@@ -24,6 +24,8 @@ vec3 waves(vec2 xy, float t) {
     return vec3(slope, height);
 }
 void main() {
+    // no sea where the ground or fresh water is higher: it showed through rivers and the sunk hems of land.glsl
+    if (height_at(vPos.xy) + max(water_at(vPos.xy).x, 0.0) > origin.w + 0.02) discard;
     float far = length(vPos - eye.xyz);
     vec3 way = (vPos - eye.xyz) / far;
     float size = exp2(ceil(log2(18.0 * far / screen.z / 0.06))) * 0.06;

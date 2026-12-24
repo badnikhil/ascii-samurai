@@ -31,6 +31,7 @@ out vec4 outColour;
 void main() {
     if (uPass == 3) { outColour = vec4(0.0, 0.0, 0.0, 1.0); return; }
     if (uPass != 0) { outColour = vec4(1.0); return; }
+    if (uMirror > 0.0 && pond.z <= 0.0 && vPos.z < water_z()) discard; // what stands in the water has no picture there
     float tall_m = LETTER_M * finer_of(vStuff), cols = cols_of(vWeave, tall_m); // hers, in the pond
     vec2 to_cell = vec2(cols, 1.0 / tall_m), dx = dFdx(vWeave.xy) * to_cell, dy = dFdy(vWeave.xy) * to_cell;
     if (is_thing(vStuff)) { // paper glows a little between its letters

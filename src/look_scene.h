@@ -8,6 +8,7 @@
 
 #include "eye.h"
 #include "grass.h"
+#include "look_land.h"
 #include "look_set.h"
 #include "look_tricks.h"
 #include "mat4.h"
@@ -27,10 +28,10 @@ typedef struct {
     Rgbf horizon, zenith; /* colours of the air */
     Rgbf glow;            /* and of a low sun in it, round where it stands */
     Vec3 to_sun;
-    float day;       /* 0 night .. 1 day: how much of the colours the eye sees */
-    float lamps;     /* 0 out .. 1 lit */
-    float shaded;    /* 0..1: how much of the direct light casts a shadow worth drawing */
-    float least;     /* 0..1: the light that ground and grass always get, for a readable night */
+    float day;    /* 0 night .. 1 day: how much of the colours the eye sees */
+    float lamps;  /* 0 out .. 1 lit */
+    float shaded; /* 0..1: how much of the direct light casts a shadow worth drawing */
+    float least;  /* 0..1: the light that ground and grass always get, for a readable night */
 } LookLight;
 LookLight look_light(const SkyLight *sky, const Eye *eye, NightMode night);
 
@@ -96,6 +97,9 @@ typedef struct LookScene {
     LookSet set; /* mesh: owned. Built once, when `dressed_by` changes */
     void (*dressed_by)(LookSet *set);
     const Terrain *terrain;
+    LookLand land;   /* owned */
+    bool has_mirror; /* fresh water near her: its level, metres in the world */
+    float mirror_m;
     LookGrass grass;
     LookTile *tiles; /* owned */
     int32_t tile_count;

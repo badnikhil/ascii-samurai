@@ -5,15 +5,15 @@ layout(location = 0) in vec3 aPos;
 layout(location = 3) in uint aStuff;
 layout(location = 4) in vec3 aWeave;
 layout(location = 5) in uint aPart;
-out vec3 vWeave;
+out vec3 vWeave, vPos;
 flat out int vStuff, vPart;
 void main() {
-    vWeave = aWeave; vStuff = int(aStuff); vPart = int(aPart);
+    vPos = aPos; vWeave = aWeave; vStuff = int(aStuff); vPart = int(aPart);
     gl_Position = to_screen * vec4(aPos, 1.0);
 }
 #else
 uniform sampler2D uHerLight, uHerForm;
-in vec3 vWeave;
+in vec3 vWeave, vPos;
 flat in int vStuff, vPart;
 out vec4 outColour;
 const float GAIN = 0.55;
@@ -95,6 +95,6 @@ void main() {
         rim = max(rim, smoothstep(0.06, 0.16, there - form.z));
     }
     if (has(RIM)) seen += (light.rgb * 0.5 + mix(vec3(0.16, 0.21, 0.30), vec3(0.24, 0.21, 0.16), lit_rgb.w)) * rim * smoothstep(0.05, 0.35, light.a) * mix(1.7, 1.0, near);
-    outColour = vec4(min(seen, vec3(mix(2.4, 1.35, shade_rgb.w))), 1.0);
+    outColour = vec4(min(seen, vec3(mix(2.4, 1.35, shade_rgb.w))) * under_water(vPos), 1.0);
 }
 #endif

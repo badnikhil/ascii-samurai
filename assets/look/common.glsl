@@ -24,9 +24,12 @@ layout(std140) uniform Frame {
     vec4 lit_rgb;       // ground and grass in the light; w: 1 day, 0 night
     vec4 shade_rgb;     // and out of it; w: 1 when the lamps are lit
     vec4 air;           // how far the wind has carried what floats in it, modulo 8 LOOK_SEED_BOX_M
+    vec4 fresh;         // the level of rivers and ponds of the land beside her, from the origin; y: 1 if there is any
 };
 uniform sampler2DArray uGlyphs;
 uniform sampler2D uHeight;
+uniform usampler2D uGround; // a GroundMaterial for each metre
+uniform sampler2D uWater;   // look_land.h
 uniform sampler2D uTuftMap, uTuftNear, uLean, uWind;
 uniform sampler2DShadow uShadowNear, uShadowFar;
 
@@ -46,6 +49,16 @@ float luminance(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 float height_at(vec2 xy) {
     vec2 at = xy + origin.xy, size = vec2(textureSize(uHeight, 0));
     return texture(uHeight, (clamp(at, vec2(0.0), size - 1.0) + 0.5) / size).r - origin.z;
+}
+// the fresh water over a place: how deep, metres (below 0: the ground is higher); its way, m/s; 1 in a brook
+vec4 water_at(vec2 xy) {
+    vec2 size = vec2(textureSize(uWater, 0));
+    return texture(uWater, (clamp(xy + origin.xy, vec2(0.0), size - 1.0) + 0.5) / size) * vec4(LOOK_DEEP_M, LOOK_FAST_MPS, LOOK_FAST_MPS, 1.0);
+}
+// what is left of the light of something in fresh water, by how far it is under the surface
+float under_water(vec3 pos) {
+    float over_m = water_at(pos.xy).x + height_at(pos.xy) - pos.z;
+    return over_m > 0.0 && counts.w == 0 ? 0.45 * exp(-3.0 * over_m) : 1.0;
 }
 vec3 normal_at(vec2 xy, float step_m) {
     float dx = height_at(xy + vec2(step_m, 0.0)) - height_at(xy - vec2(step_m, 0.0));
@@ -119,7 +132,7 @@ float pond_at(vec2 xy) {
 // from there, and the land has a hole where the pond is.
 const float WATER_M = 0.05; // so deep under the land
 uniform float uMirror;      // 1: this is that second picture
-float water_z() { return height_at(pond.xy) - WATER_M; }
+float water_z() { return pond.z > 0.0 ? height_at(pond.xy) - WATER_M : fresh.x; }
 vec3 mirrored(vec3 pos) {
     if (uMirror > 0.0) {
         float z = water_z();
@@ -237,3 +250,31 @@ float ink_at(float glyph, vec2 at) {
     float sharp = clamp(fwidth(ink) * 0.7, 0.08, 0.5);
     return smoothstep(0.42 - sharp, 0.42 + sharp, ink);
 }
+// of the ground
+const float ROW_M = 0.104, COL_M = 0.054; // of the letters, as the eye sees them
+const float GROUND_BY_DAY = 0.62; // how bright its signs are by day: she stands on it
+const vec3 BLACK = vec3(0.0009, 0.0010, 0.0018);
+#ifdef VERTEX
+uniform vec4 uRing; // of the land: the middle from the origin; the size of a square; 1: with a hole
+const int N = 64;
+// a corner of the net that the land is drawn with; hole: a finer ring lies there
+vec3 land_point(out bool hole) {
+    int quad = gl_VertexID / 6, corner = gl_VertexID % 6;
+    ivec2 at = ivec2(quad % N, quad / N) + ivec2(corner == 1 || corner == 2 || corner == 4 ? 1 : 0,
+                                                 corner == 2 || corner == 4 || corner == 5 ? 1 : 0);
+    ivec2 from = ivec2(quad % N, quad / N) - N / 2;
+    vec2 xy = uRing.xy + vec2(at - N / 2) * uRing.z;
+    float z = height_at(xy);
+    // the rim of a ring has every other point on the line of the next ring's edge
+    if (at.x == 0 || at.x == N) {
+        if (at.y % 2 == 1) z = 0.5 * (height_at(xy - vec2(0, uRing.z)) + height_at(xy + vec2(0, uRing.z)));
+    } else if (at.y == 0 || at.y == N) {
+        if (at.x % 2 == 1) z = 0.5 * (height_at(xy - vec2(uRing.z, 0)) + height_at(xy + vec2(uRing.z, 0)));
+    }
+    // The finer ring inside may lie one square off the middle: this one goes on under its edge.
+    ivec2 off = abs(at - N / 2);
+    if (uRing.w > 0.0 && max(off.x, off.y) < N / 4) z -= 0.4 * uRing.z;
+    hole = uRing.w > 0.0 && all(greaterThanEqual(from, ivec2(2 - N / 4))) && all(lessThan(from, ivec2(N / 4 - 2)));
+    return vec3(xy, z);
+}
+#endif

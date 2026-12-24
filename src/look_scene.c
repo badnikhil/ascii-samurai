@@ -77,6 +77,7 @@ bool look_scene_init(LookScene *look) {
 }
 
 void look_scene_shutdown(LookScene *look) {
+    look_land_free(&look->land);
     free(look->tiles);
     free(look->grass.map);
     free(look->grass.near);
@@ -90,6 +91,7 @@ void look_scene_shutdown(LookScene *look) {
 void look_scene_collect(LookScene *look, const LookFrom *from) {
     const Sim *sim = from->sim;
     look->terrain = &sim->terrain;
+    look_land_collect(&look->land, sim_land(sim));
     look->camera = orbit_view(from->orbit, &sim->terrain, from->alpha);
     const Vec3 about = from->orbit->follow;
     look->origin = (Vec3){ floorf(about.x), floorf(about.y), floorf(about.z) };
@@ -105,6 +107,8 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     collect_set(look, from);
     collect_things(look, from);
     collect_stones(look, from);
+    look->has_mirror =
+        look_land_level_near(&look->land, (Vec2){ look->her.x, look->her.y }, &look->mirror_m);
     collect_grass(&look->grass, &sim->grass, from->alpha);
     collect_tiles(look);
     collect_wind(look, &sim->wind);
