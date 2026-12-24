@@ -2,15 +2,20 @@
 
 #include <assert.h>
 
+/* A way out of one solid can lead into another: so often it is looked again at most. */
+#define FREEING_ROUNDS 8
+
 typedef struct { /* a run of nodes */
     Cloth *cloth;
     int32_t first, end;
     float margin_m;
 } Nodes;
 
-static void keep_out_of_rod(Nodes nodes, const SolidRod *was, const SolidRod *now);
-static void keep_out_of_oval(Nodes nodes, const SolidOval *was, const SolidOval *now);
-static void keep_out_of_stack(Nodes nodes, int32_t index, const BodySolids *was,
+static bool keep_out_of_all(Nodes nodes, uint32_t stuffs, const BodySolids *was,
+                            const BodySolids *now);
+static bool keep_out_of_rod(Nodes nodes, const SolidRod *was, const SolidRod *now);
+static bool keep_out_of_oval(Nodes nodes, const SolidOval *was, const SolidOval *now);
+static bool keep_out_of_stack(Nodes nodes, int32_t index, const BodySolids *was,
                               const BodySolids *now);
 static bool move_out_of_slices(Vec3 *at, const BodyStack *stack, float margin_m);
 static BodySlice slice_at(const BodyStack *stack, float up_m);
@@ -45,26 +50,39 @@ void body_solids_at(BodySolids *solids, const BodyPose *pose, Vec3 origin, uint3
     }
 }
 
-/* the trunk last: a node between an arm and the trunk ends outside the trunk */
+/* First as the cloth lies there, with its thickness. The way out of the trunk may end in a
+ * shoulder: from there it goes on over the bare skin until every node is free. */
 void cloth_keep_out(Cloth *cloth, const ClothPiece *piece, ClothUnder under, const BodySolids *was,
                     const BodySolids *now) {
-    const Nodes nodes = { cloth, piece->first + piece->held_rows * piece->cols,
-                          piece->first + piece->rows * piece->cols, under.margin_m };
+    Nodes nodes = { cloth, piece->first + piece->held_rows * piece->cols,
+                    piece->first + piece->rows * piece->cols, under.margin_m };
+    bool is_pushed = keep_out_of_all(nodes, under.stuffs, was, now);
+    nodes.margin_m = 0;
+    for (int32_t round = 0; is_pushed && round < FREEING_ROUNDS; round++) {
+        is_pushed = keep_out_of_all(nodes, under.stuffs, was, now);
+    }
+}
+
+/* the trunk last: a node that does not get free ends outside the trunk; whether any was inside */
+static bool keep_out_of_all(Nodes nodes, uint32_t stuffs, const BodySolids *was,
+                            const BodySolids *now) {
+    bool is_pushed = false;
     for (int32_t i = 0; i < now->rod_count; i++) {
-        if (under.stuffs & now->rods[i].stuff) {
-            keep_out_of_rod(nodes, &was->rods[i], &now->rods[i]);
+        if (stuffs & now->rods[i].stuff) {
+            is_pushed |= keep_out_of_rod(nodes, &was->rods[i], &now->rods[i]);
         }
     }
     for (int32_t i = 0; i < now->oval_count; i++) {
-        if (under.stuffs & now->ovals[i].stuff) {
-            keep_out_of_oval(nodes, &was->ovals[i], &now->ovals[i]);
+        if (stuffs & now->ovals[i].stuff) {
+            is_pushed |= keep_out_of_oval(nodes, &was->ovals[i], &now->ovals[i]);
         }
     }
     for (int32_t i = 0; i < BODY_STACK_COUNT; i++) {
-        if (under.stuffs & STUFF_BIT(BODY_STACKS[i].stuff)) {
-            keep_out_of_stack(nodes, i, was, now);
+        if (stuffs & STUFF_BIT(BODY_STACKS[i].stuff)) {
+            is_pushed |= keep_out_of_stack(nodes, i, was, now);
         }
     }
+    return is_pushed;
 }
 
 void cloth_keep_round(Cloth *cloth, const ClothPiece *piece, int32_t row, LimbRound limb) {
@@ -82,7 +100,8 @@ void cloth_keep_round(Cloth *cloth, const ClothPiece *piece, int32_t row, LimbRo
 
 /* PERF: most nodes are outside, and the loop that finds out has no choices in it, so that it is
  * vectorised. */
-static void keep_out_of_rod(Nodes nodes, const SolidRod *was, const SolidRod *now) {
+static bool keep_out_of_rod(Nodes nodes, const SolidRod *was, const SolidRod *now) {
+    bool is_pushed = false;
     const Vec3 rod = vec3_sub(now->b, now->a);
     const float per_length_sq = 1 / fmaxf(vec3_dot(rod, rod), 1e-9f);
     const float radius_a_m = now->radius_a_m + nodes.margin_m;
@@ -106,11 +125,14 @@ static void keep_out_of_rod(Nodes nodes, const SolidRod *was, const SolidRod *no
         cloth_push_out(nodes.cloth, nodes.first + i,
                        vec3_add(on_axis, vec3_scale(off, radius_m[i] / sqrtf(off_sq[i]))),
                        vec3_sub(on_axis, vec3_lerp(was->a, was->b, along[i])));
+        is_pushed = true;
     }
+    return is_pushed;
 }
 
 /* measured in its half sizes an oval is a ball of radius 1 */
-static void keep_out_of_oval(Nodes nodes, const SolidOval *was, const SolidOval *now) {
+static bool keep_out_of_oval(Nodes nodes, const SolidOval *was, const SolidOval *now) {
+    bool is_pushed = false;
     const Vec3 half = { now->half.x + nodes.margin_m, now->half.y + nodes.margin_m,
                         now->half.z + nodes.margin_m };
     const float longest_m = fmaxf(fmaxf(half.x, half.y), half.z);
@@ -129,11 +151,14 @@ static void keep_out_of_oval(Nodes nodes, const SolidOval *was, const SolidOval 
         const Vec3 outside = vec3_add(now->centre, body_axes_vector(&now->axes, out));
         const Vec3 there_before = vec3_add(was->centre, body_axes_vector(&was->axes, out));
         cloth_push_out(nodes.cloth, i, outside, vec3_sub(outside, there_before));
+        is_pushed = true;
     }
+    return is_pushed;
 }
 
-static void keep_out_of_stack(Nodes nodes, int32_t index, const BodySolids *was,
+static bool keep_out_of_stack(Nodes nodes, int32_t index, const BodySolids *was,
                               const BodySolids *now) {
+    bool is_pushed = false;
     const BodyAxes *axes = &now->stack_axes[index];
     for (int32_t i = nodes.first; i < nodes.end; i++) {
         Vec3 at = along_axes(axes, vec3_sub(nodes.cloth->pos[i], now->stack_foot[index]));
@@ -144,7 +169,9 @@ static void keep_out_of_stack(Nodes nodes, int32_t index, const BodySolids *was,
         const Vec3 there_before =
             vec3_add(was->stack_foot[index], body_axes_vector(&was->stack_axes[index], at));
         cloth_push_out(nodes.cloth, i, outside, vec3_sub(outside, there_before));
+        is_pushed = true;
     }
+    return is_pushed;
 }
 
 Vec3 body_beside_trunk(const BodyPose *pose, Vec3 at) {
