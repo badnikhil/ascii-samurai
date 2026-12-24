@@ -32,10 +32,26 @@ uniform vec4 uFall; // its way, east and north; from the pool to the lip; half t
 uniform vec2 uStream; // over the edge, m/s; how much water, 1 in dry weather
 out vec4 outColour;
 vec2 to_fall(vec2 xy) { vec2 off = xy - uLip.xy; return vec2(dot(off, uFall.xy), dot(off, vec2(-uFall.y, uFall.x))); }
+// as lit_at, but the columns are no thicker than the step that it takes off a surface for the far map
+float lit_on_rock(vec3 pos, vec3 normal) {
+    vec3 at = (to_shadow[0] * vec4(pos + normal * 0.022, 1.0)).xyz * 0.5 + 0.5;
+    float lit = 1.0;
+    if (all(greaterThan(at, vec3(0.02))) && all(lessThan(at, vec3(0.98)))) lit = shadow_tap(uShadowNear, vec3(at.xy, at.z - 0.0006));
+    at = (to_shadow[1] * vec4(pos + normal * 0.07, 1.0)).xyz * 0.5 + 0.5;
+    float far = air.z > 0.0 ? textureLod(uShadowFar, vec3(at.xy, at.z - 0.0016), 0.0) : shadow_tap(uShadowFar, vec3(at.xy, at.z - 0.0016)); // the light picture: one look
+    return mix(1.0, min(lit, far), has(SHADOW) ? to_light.w : 0.0);
+}
 float bump(float x, float half_) { return smoothstep(half_, 0.0, abs(x)); }
 void main() {
     if (uPass != 0) { outColour = vec4(1.0); return; }
     if (uMirror > 0.0 && vPos.z < water_z() + 0.001) discard;
+    if (uMirror > 0.0) { // PERF: most of the pool shows no mirror; there it is not worked out
+        // vPos is the thing itself; its image lies where the eye meets the water on the way to it
+        vec3 image = vec3(vPos.xy, 2.0 * water_z() - vPos.z) - eye.xyz;
+        vec2 on_water = eye.xy + image.xy * ((water_z() - eye.z) / image.z);
+        vec2 at = to_fall(on_water);
+        if (at.x < 7.4 && pool_mirror(on_water + mod(origin.xy, 1024.0), at, from_landing(at)) <= 0.0) discard;
+    }
     if (is_torn(-0.10)) discard;
     vec2 local = to_fall(vPos.xy), place = vPos.xy + mod(origin.xy, 1024.0);
     bool is_top = vSize.y == 0.0;
@@ -60,7 +76,7 @@ void main() {
         return;
     }
     vec3 normal = vNormal;
-    float lit = lit_at(vPos + normal * 0.03, normal);
+    float lit = lit_on_rock(vPos, normal);
     vec3 stage = less_orange(stage_with(lit, vPos, normal));
     // the open sky lights the shaded wall, most what looks up
     stage += (0.75 * shade_rgb.rgb + 0.10 * luminance(shade_rgb.rgb)) * (0.8 + 1.4 * max(normal.z, 0.0)) * lit_rgb.w;
@@ -91,10 +107,12 @@ void main() {
     float seen_ = mix(mix(0.16, 0.42 + 0.75 * worn.y, worn.x), mix(0.14, 1.75, rim.x), line);
     vec3 seen = paint * (stage + 0.04) * seen_ * open_ * gain * (is_top ? 1.25 : 1.0);
     // wet rock shines: the sky in it, and the sun where a face throws it into the eye
+    if (wet > 0.03) {
     vec3 way = normalize(vPos - eye.xyz), back = reflect(way, normalize(normal + 0.25 * vec3(worn.y - 0.5, patches - 0.5, 0.0)));
     float glint = pow(max(dot(back, to_light.xyz), 0.0), 14.0) * lit * to_light.w, sky_in = 0.05 + 0.4 * pow(1.0 + min(dot(way, normal), 0.0), 3.0);
-    float trickle = smoothstep(0.52, 0.60, rough_at(vec2(dot(place, right.xy) * 2.2, vPos.z * 0.30 + 0.55 * screen.w), 4.1));
+    float trickle = air.z > 0.0 ? 0.3 : smoothstep(0.52, 0.60, rough_at(vec2(dot(place, right.xy) * 2.2, vPos.z * 0.30 + 0.55 * screen.w), 4.1));
     seen += wet * (1.0 - 0.6 * moss) * worn.x * open_ * (less_orange(lit_rgb.rgb) * (0.55 * glint + 0.10 * trickle * lit) + sky_colour(vec3(back.xy, abs(back.z))) * sky_in * 0.35) * mix(1.6, 1.0, lit_rgb.w);
+    }
     // thin threads of water find their way down some of the faces
     if (!is_top && (own & 15u) < 3u && beside > -0.2 && beside < 5.5 && normal.z < 0.3) {
         vec2 thread_at = vec2((vOn.x - vSize.x * (0.35 + 0.3 * other)) / 0.055 + 0.6 * sin(vOn.y * 3.0 + 9.0 * any) + 0.5, (vOn.y - 1.7 * screen.w) / 0.21 + 40.0 * any);

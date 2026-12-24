@@ -280,6 +280,7 @@ static void add_side(RockCut *cut, const FallColumn *column, int32_t side) {
     if (next && next->foot_m <= column->foot_m + 0.01f) {
         low_m = fmaxf(low_m, next->top_m - 0.02f);
     }
+    low_m = fmaxf(low_m, cut->fall->level_m - 0.25f); /* no more of it is seen under water */
     if (low_m >= column->top_m - 0.005f) {
         return;
     }
@@ -345,7 +346,7 @@ static void lay_ways(LookFall *out, const Waterfall *fall, const Vec2 foot) {
     for (int32_t way = 0; way < POOL_WAYS; way++) {
         const float turn = TAU_F * (float)way / POOL_WAYS;
         const float far = 0.1f + 0.9f * hash_unit(way, 0, SALT_WAY);
-        Vec2 at = { foot.x + 0.75f * far * cosf(turn), 2.7f * far * sinf(turn) };
+        Vec2 at = { foot.x + 1.05f * far * cosf(turn) - 0.10f, 2.8f * far * sinf(turn) };
         for (int32_t moment = 0; moment < POOL_MOMENTS; moment++) {
             const Vec2 mps = look_fall_current(fall, at);
             const Vec2 world = vec2_sub(waterfall_world(fall, at), lip);
@@ -377,9 +378,6 @@ void look_fall_wet_land(LookLand *land, const Waterfall *fall, const Terrain *t)
             const Vec2 local = waterfall_local(fall, at);
             const bool is_pool = local.x > 0 && local.x < POOL_ENDS_M;
             mps = vec2_scale(waterfall_way_at(fall, at), is_pool ? 0 : SHOWN_FLOW_MPS);
-            if (local.x < 0.5f && t->height[x + y * t->posts_x] < fall->lip.z - 0.6f) {
-                level_m = fall->level_m; /* the foot of the rock behind the water */
-            }
             LookWater *water = &land->water[x + y * land->cols];
             const float depth_m = level_m - t->height[x + y * t->posts_x];
             water->depth = (int16_t)(clampf(depth_m / LOOK_DEEP_M, -1, 1) * INT16_MAX);

@@ -55,7 +55,8 @@ static void add_column(FallRock *rock, const Waterfall *fall, const Terrain *t, 
     /* the face itself is not even */
     const float before_m =
         waterfall_before_face_m(local) + 0.5f * (unit_from_u32(hash_u32(bits)) - 0.5f);
-    if (before_m < -BEHIND_M - (is_cave ? FALL_CAVE_M : 0) || before_m > BEFORE_M ||
+    const bool is_beside_cave = fabsf(local.y) < FALL_CAVE_HALF_M + CAVE_CHEEK_M && local.x < 3;
+    if (before_m < -BEHIND_M - (is_beside_cave ? FALL_CAVE_M : 0) || before_m > BEFORE_M ||
         local.x > FALL_WALLS_M + 0.5f || rock->count == FALL_COLUMNS_MAX) {
         return;
     }

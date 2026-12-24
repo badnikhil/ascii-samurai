@@ -49,6 +49,8 @@ typedef struct { /* what she stands on, borrowed for a step of dt_s */
     const SurfaceQuery *surface;
     float dt_s;
     float grass_m; /* so high it stands before her legs */
+    float water_m; /* and so deep the water she wades through */
+    float load_n;  /* what falling water presses on her with */
 } HeroFooting;
 
 typedef struct { /* her capsule in the pool */

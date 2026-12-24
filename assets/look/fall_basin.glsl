@@ -56,10 +56,7 @@ void main() {
     vec3 ink = mix(body * 1.7 + heaven * mix(0.20, 0.55, threads_ * threads_ + 0.5 * smoothstep(5.0, 8.0, local.x)), vec3(0.50, 0.64, 0.66) * light, clamp(bright, 0.0, 1.0));
     float share = sun_share(way, 0.035), spark = sun_spark(share, mark.y, crest + 0.5 * threads_);
     vec3 seen = mix(body, ink * (0.6 + 0.7 * mark.y), mark.x) + sun_on_water() * lit * share * (0.03 + 1.2 * spark * mark.x);
-    // the mirror lies whole only between the waves and away from the fall, in pieces longer across than deep
-    vec2 seen_at = vec2(dot(place, right.xy), dot(place, normalize(fwd.xy)));
-    float piece = 0.6 * rough_at(seen_at * vec2(0.45, 2.1) + vec2(0.05, 0.10) * t, 6.0) + 0.4 * rough_at(seen_at * vec2(0.9, 4.7) - vec2(0.07, 0.16) * t, 6.0);
-    float calm = smoothstep(1.6, 4.2, r) * (1.0 - smoothstep(5.0, 6.6, local.x)), lens = smoothstep(0.42, 0.52, piece - 0.25 * crest) * calm;
+    float lens = pool_mirror(place, local, r) * (1.0 - 0.6 * crest);
     float cover = mix(0.96, 0.30, lens) * mix(0.55, 1.0, smoothstep(0.0, 0.22, deep));
     outColour = vec4(seen, max(cover, 0.9 * mark.x * bright) * (1.0 - smoothstep(0.30, 0.75, out_ + 0.35 * (mark.y - 0.5) * step(0.4, mark.x))));
 }

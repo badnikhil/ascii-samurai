@@ -23,12 +23,17 @@
 #define SEEN_FROM_Y (-0.8660254f)
 #define FACES_LEAST 0.94f
 
+/* a small stream swells fast: assumed, not looked up */
+#define FULLEST 3.0f
+#define RAIN_FILLS_MM 25.0f
+
 /* the gorge */
 #define ABOVE_M 22.0f      /* so far above the lip the bed is laid */
 #define GATHERS_M 7.0f     /* over so many metres the stream spreads to the width of the lip */
 #define BASIN_LONG_M 6.3f  /* the rock stands in a bow round the pool: half its size */
 #define BASIN_WIDE_M 7.0f
 #define THRESHOLD_M 1.3f   /* the land drops so far behind the face that columns hide its slope */
+#define POOL_SLOPE 0.30f /* of its shores: her shoes hold on it everywhere, also under the fall */
 #define STREAM_FALLS 0.010f
 #define STREAM_DEEP_M 0.24f
 #define STREAM_HALF_M 1.5f
@@ -60,6 +65,7 @@ static void lay_line(Waterfall *fall, const Terrain *t, const FallSite *site);
 static void add_point(Waterfall *fall, FallLinePoint point);
 static float flow_of(float root_m, float steep);
 static Digging reach_of(Waterfall *fall, Terrain *t, const Biomes *biomes);
+static bool is_dug_to_the_floor(Vec2 local);
 static float dug_height(const Waterfall *fall, Vec2 at_m, float natural_m);
 static float above_the_lip(const Waterfall *fall, Vec2 at_m, float natural_m);
 static float basin_floor(const Waterfall *fall, Vec2 local);
@@ -83,6 +89,7 @@ void waterfall_make(Waterfall *fall, Terrain *t, Biomes *biomes) {
     note_water(&digging, biomes);
     terrain_update_height_bounds(t);
     fall->is_there = true;
+    fall->fullness = 1;
     fall->hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, &fall->lip, sizeof fall->lip);
     fall->hash = fnv1a_bytes(fall->hash, &fall->way, sizeof fall->way);
     fall->hash = fnv1a_bytes(fall->hash, &fall->high_m, sizeof fall->high_m);
@@ -105,6 +112,10 @@ static FallSite best_site(const Terrain *t, const Biomes *biomes) {
         }
     }
     return best;
+}
+
+void waterfall_follow_rain(Waterfall *fall, float rain_mm) {
+    fall->fullness = 1 + (FULLEST - 1) * (1 - expf(-rain_mm / RAIN_FILLS_MM));
 }
 
 /* score 0: not fit. A short gorge, a high fall, one that comes towards the camera, near the
@@ -327,11 +338,15 @@ static void dig(const Digging *digging) {
     }
 }
 
+/* before the face, or in the hollow behind the water */
+static bool is_dug_to_the_floor(Vec2 local) {
+    const bool is_cave = fabsf(local.y) < FALL_CAVE_HALF_M && local.x < 3;
+    return waterfall_before_face_m(local) + (is_cave ? FALL_CAVE_M : 0) > -THRESHOLD_M;
+}
+
 static float dug_height(const Waterfall *fall, Vec2 at_m, float natural_m) {
     const Vec2 local = waterfall_local(fall, at_m);
-    const bool is_cave = fabsf(local.y) < FALL_CAVE_HALF_M && local.x < 3;
-    const float before_m = waterfall_before_face_m(local) + (is_cave ? FALL_CAVE_M : 0);
-    if (before_m <= -THRESHOLD_M) {
+    if (!is_dug_to_the_floor(local)) {
         return local.x < 0.5f * BASIN_LONG_M ? above_the_lip(fall, at_m, natural_m)
                : local.x < FALL_WALLS_M      ? natural_m
                                              : fminf(natural_m, gorge_height(fall, at_m));
@@ -358,8 +373,7 @@ static float basin_floor(const Waterfall *fall, Vec2 local) {
         const float off_m = -in * FALL_POOL_LONG_M;
         return fall->level_m + fminf(0.05f + 0.16f * off_m, 0.55f);
     }
-    const float slope = 1 - fminf(in / 0.45f, 1);
-    return fall->level_m + 0.05f - (FALL_POOL_DEEP_M + 0.05f) * (1 - slope * slope);
+    return fall->level_m + 0.05f - fminf(POOL_SLOPE * in * FALL_POOL_LONG_M, FALL_POOL_DEEP_M + 0.05f);
 }
 
 static float gorge_height(const Waterfall *fall, Vec2 at_m) {
@@ -392,16 +406,14 @@ bool waterfall_level_at(const Waterfall *fall, Vec2 at_m, float *out_level_m) {
         return false;
     }
     const Vec2 local = waterfall_local(fall, at_m);
-    if (waterfall_before_face_m(local) > -THRESHOLD_M - FALL_CAVE_M && local.x > -FALL_CAVE_M - 1 &&
-        waterfall_in_pool(local) > -0.4f && terrain_clamp(local.x, 1) >= 0 &&
-        (local.x > 0.5f)) {
+    if (is_dug_to_the_floor(local) && local.x < FALL_POOL_AT_M + FALL_POOL_LONG_M) {
         *out_level_m = fall->level_m;
-        return true;
+        return waterfall_in_pool(local) > -0.8f;
     }
     float far_m;
     const FallLinePoint *near = nearest_on_line(fall, at_m, &far_m);
     *out_level_m = near->level_m;
-    return far_m < near->half_m + 3 && (near->along_m <= 0) == (local.x <= 0.5f);
+    return far_m < near->half_m + 3 && (near->along_m <= 0) == !is_dug_to_the_floor(local);
 }
 
 Vec2 waterfall_way_at(const Waterfall *fall, Vec2 at_m) {

@@ -10,6 +10,7 @@ uniform vec2 uStream; // m/s over the edge; how much water, 1 in dry weather
 uniform ivec4 uParts; // so many signs behind, in the sheet, before it, and thrown up at its foot
 uniform vec4 uStrikes[48]; // where it strikes rock, from the lip; w: how much of it
 uniform int uStrikeCount;
+uniform float uOnHer; // 0..1: how much of it breaks on her
 out vec2 vAt;
 flat out vec4 vColour;
 flat out float vGlyph;
@@ -18,6 +19,7 @@ const float SHUTTER_S = 1.0 / 17.0;
 vec4 way_at(float lane, float age) {
     return textureLod(uFallWays, vec2((clamp(age / MOMENT_S, 0.0, MOMENTS - 1.0) + 0.5) / MOMENTS, clamp(lane, 0.5, LANES - 0.5) / LANES), 0.0);
 }
+vec2 middle_of(vec3 a, vec3 b) { return 0.5 * (a.xy + b.xy); }
 float far_lit(vec3 pos) { // one look at the far shadow map: the rock's
     vec3 at = (to_shadow[1] * vec4(pos, 1.0)).xyz * 0.5 + 0.5;
     return mix(1.0, textureLod(uShadowFar, vec3(at.xy, at.z - 0.0016), 0.0), to_light.w);
@@ -63,25 +65,41 @@ void main() {
         uint pick = most >> 5;
         glyph = broken < 0.35 || kind == 0 ? one_of(FOUR(92, 76, 1, 92), pick)
               : kind == 2 ? one_of((pick & 4u) == 0u ? FOUR(14, 7, 7, 12) : FOUR(1, 26, 92, 14), pick) // . ' ' , ! : | .
-              : one_of((pick & 4u) == 0u ? FOUR(92, 76, 40, 92) : FOUR(1, 5, 24, 73), pick); // | H & l % X 8 i
+              : one_of((pick & 12u) != 0u ? FOUR(92, 76, 1, 92) : FOUR(15, 73, 7, 76), pick); // | l ! |, now and then / i ' l
     } else { // thrown up where it lands, and where it strikes a ledge
         bool on_ledge = uStrikeCount > 0 && (id & 3) == 0;
         vec4 strike = uStrikes[on_ledge ? int(a * float(uStrikeCount)) : 0];
         float lane = a * LANES, up = mix(1.2, 4.6, b * b), turn = 6.2831853 * c;
         vec3 at = on_ledge ? strike.xyz : textureLod(uFallWays, vec2(1.0 - 0.5 / MOMENTS, lane / LANES), 0.0).xyz + down * (d - 0.35) * 0.9;
         amount = on_ledge ? 0.7 : water_in(lane, screen.w - age - 1.45) + share_of(lane);
-        if (on_ledge) up *= 0.55;
         vec3 vel = (down * (0.55 + cos(turn)) + side * sin(turn)) * mix(0.5, 2.1, d) + vec3(0.0, 0.0, up) + vec3(wind.zw, 0.0) * 0.12;
+        // a ledge throws it out and down in a fan, not up
+        if (on_ledge) vel = down * mix(0.5, 2.9, d) + side * (c - 0.42) * 2.6 + vec3(0.0, 0.0, mix(-1.2, 1.3, b * b));
         head = at + vel * age - vec3(0.0, 0.0, 4.9 * age * age);
         float then = max(age - SHUTTER_S, 0.0);
         tail = at + vel * then - vec3(0.0, 0.0, 4.9 * then * then);
-        shown = smoothstep(0.0, 0.05, age) * smoothstep(0.18, 0.34, amount) * step(on_ledge ? strike.z - 1.4 : -uFall.z, head.z);
+        shown = smoothstep(0.0, 0.05, age) * smoothstep(0.18, 0.34, amount) * step(-uFall.z, head.z);
+        bool on_her = uOnHer > 0.0 && (id & 7) == 5;
+        if (on_her) { // it bursts on her head and shoulders and flies off all round
+            float shoulder = c > 0.4 ? 1.0 : 0.0;
+            at = her.xyz - uLip + vec3(vec2(cos(turn), sin(turn)) * mix(0.08, 0.24, shoulder), mix(1.60, 1.36, shoulder));
+            vel = vec3(vec2(cos(turn), sin(turn)) * mix(0.7, 2.6, d), mix(0.2, 2.1, b * b));
+            amount = 0.16 + 0.35 * uOnHer;
+            head = at + vel * age - vec3(0.0, 0.0, 4.9 * age * age);
+            tail = at + vel * then - vec3(0.0, 0.0, 4.9 * then * then);
+            shown = smoothstep(0.0, 0.03, age) * smoothstep(0.14, 0.40, amount) * step(-uFall.z, head.z);
+        }
         light = mix(0.55, 1.3, b);
-        thick = mix(0.020, 0.058, d * d);
-        glyph = one_of((most & 4u) == 0u ? FOUR(10, 79, 14, 7) : FOUR(26, 11, 10, 2), most >> 7); // * o . ' : + * "
+        thick = mix(0.012, 0.034, d * d);
+        glyph = one_of((most & 4u) == 0u ? FOUR(10, 7, 14, 79) : FOUR(7, 11, 10, 12), most >> 7); // * ' . o ' + * ,
         colour.rgb = vec3(0.90, 0.96, 1.0);
     }
     head += uLip; tail += uLip;
+    // it does not go through her: what comes down on her runs off round her
+    vec2 beside_her = middle_of(head, tail) - her.xy;
+    float from_her = length(beside_her), low = smoothstep(her.z + 1.72, her.z + 1.45, head.z) * step(her.z - 0.5, head.z) * her.w;
+    vec2 push = beside_her / max(from_her, 0.01) * max(0.34 - from_her, 0.0) * low;
+    head.xy += push; tail.xy += push;
     vec3 middle = 0.5 * (head + tail), to_eye = normalize(eye.xyz - middle), along = head - tail;
     float px = length(eye.xyz - middle) / screen.z;
     thick = max(thick, 2.0 * px);

@@ -21,6 +21,7 @@
 #include "terrain.h"
 #include "terrain_island.h"
 #include "fall_flow.h"
+#include "fall_force.h"
 #include "fall_rock.h"
 #include "waterfall.h"
 /*  1 clock and calendar */
@@ -163,6 +164,9 @@ const SimClock *sim_clock(const Sim *sim); /* for the calendar: time of day, day
 const SkyLight *sim_sky(const Sim *sim);
 const Atmosphere *sim_atmosphere(const Sim *sim);
 HeroMotion sim_hero_motion(const Sim *sim); /* zeroed without a hero */
+static inline FallWater sim_fall_water(const Sim *sim) {
+    return (FallWater){ &sim->waterfall, &sim->fall_flow, &sim->terrain };
+}
 static inline MappedLand sim_land(const Sim *sim) {
     return (MappedLand){ &sim->terrain, &sim->biomes };
 }

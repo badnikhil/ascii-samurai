@@ -37,6 +37,7 @@ typedef struct {
     float high_m; /* from the pool's surface to the lip */
     float level_m; /* of the pool */
     float flow_m3s; /* in dry weather */
+    float fullness; /* how many times that it is now: see waterfall_follow_rain */
     FallLinePoint line[FALL_LINE_MAX]; /* from above the lip down to where the old bed goes on */
     int32_t line_count;
     uint32_t hash; /* of the fall and of all the land that it changed */
@@ -45,6 +46,10 @@ typedef struct {
 /* Looks for the best place on land that biomes_make has mapped, cuts the fall into it and notes
  * its water on the map. No fit place: is_there is false and nothing has changed. */
 void waterfall_make(Waterfall *fall, Terrain *t, Biomes *biomes);
+
+/* More water after rain: rain_mm is what came down in the last FALL_REMEMBERS_DAYS. */
+#define FALL_REMEMBERS_DAYS 0.75
+void waterfall_follow_rain(Waterfall *fall, float rain_mm);
 
 /* a point as the fall sees it: x down the stream from the lip, y to the left of that */
 static inline Vec2 waterfall_local(const Waterfall *fall, Vec2 at_m) {

@@ -12,6 +12,7 @@
 #define CORNERS 4
 #define INDICES 6
 #define MIST_SHEETS 5
+#define MIST_QUADS (16 * 9) /* the net of a sheet, as in fall_mist.glsl */
 #define SHEET_QUADS (60 * (FALL_LANES - 1)) /* as in fall_sheet.glsl */
 #define USUAL_M 24.0f
 
@@ -182,6 +183,7 @@ void glr_fall_draw_water(const FallPrograms *programs, const LookScene *look, bo
         all += parts[i];
     }
     glUniform4iv(glGetUniformLocation(programs->water, "uParts"), 1, parts);
+    glUniform1f(glGetUniformLocation(programs->water, "uOnHer"), look->fall_on_her);
     const FallFlow *flow = look->fall_flow;
     Vec4 strikes[FALL_STRIKES_MAX] = { { 0 } };
     for (int32_t i = 0; i < flow->strike_count; i++) {
@@ -196,7 +198,7 @@ void glr_fall_draw_water(const FallPrograms *programs, const LookScene *look, bo
     tell_place(programs->mist, look);
     glBindVertexArray(F.empty_vao);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    glDrawArrays(GL_TRIANGLES, 0, MIST_SHEETS * INDICES);
+    glDrawArrays(GL_TRIANGLES, 0, (is_light ? MIST_SHEETS - 1 : MIST_SHEETS) * MIST_QUADS * INDICES);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 }
 

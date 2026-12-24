@@ -798,7 +798,7 @@ static void step(Walker *w, const Input *in, int32_t steps) {
     const SurfaceQuery surface = surface_uniform(&w->props);
     for (int32_t i = 0; i < steps; i++) {
         hero_step_control(&w->hero, &w->body, in,
-                          &(HeroFooting){ &w->terrain, &surface, w->dt_s, 0 });
+                          &(HeroFooting){ &w->terrain, &surface, w->dt_s, 0, 0, 0 });
         entity_step(&w->body, &(EntitySurroundings){ &w->terrain, &w->colliders }, w->dt_s);
         hero_note_motion(&w->hero, &w->body, w->dt_s);
     }

@@ -495,3 +495,13 @@ vec3 on_foam(float lit) {
     vec3 shade = shade_rgb.rgb * 1.7 + 0.06; // in the shade it has the light of the sky, paler than stone shows it
     return mix(mix(shade, vec3(luminance(shade)) * vec3(0.92, 1.05, 1.30) * 1.5, 0.6 * lit_rgb.w), sun, lit);
 }
+// The pool's mirror lies whole only between the waves and away from the fall, in pieces longer across than deep: how much
+// of it is seen at a place. local: from the lip, down the stream and to the left; r: from the line where the water lands
+float pool_mirror(vec2 place, vec2 local, float r) {
+    float calm = smoothstep(1.6, 4.2, r) * (1.0 - smoothstep(5.0, 6.6, local.x)), t = screen.w;
+    if (calm <= 0.0) return 0.0;
+    vec2 seen_at = vec2(dot(place, right.xy), dot(place, normalize(fwd.xy)));
+    float piece = 0.6 * rough_at(seen_at * vec2(0.45, 2.1) + vec2(0.05, 0.10) * t, 6.0) + 0.4 * rough_at(seen_at * vec2(0.9, 4.7) - vec2(0.07, 0.16) * t, 6.0);
+    return smoothstep(0.42, 0.52, piece) * calm;
+}
+float from_landing(vec2 local) { return length(vec2(local.x - 1.7, max(abs(local.y) - 2.0, 0.0))); }

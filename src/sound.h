@@ -53,7 +53,13 @@ typedef struct {
     float unrest, unrest_hz; /* the level flutters by itself: by what part of it, how fast */
 } SoundBed;
 
-typedef enum { SOUND_BED_WIND, SOUND_BED_GRASS, SOUND_BEDS } SoundBedKind;
+typedef enum {
+    SOUND_BED_WIND,
+    SOUND_BED_GRASS,
+    SOUND_BED_FALL_ROAR,
+    SOUND_BED_FALL_HISS,
+    SOUND_BEDS
+} SoundBedKind;
 
 typedef struct {    /* one step of the simulation */
     float loudness; /* 0..1: the player's volume, 0 while the game is paused */

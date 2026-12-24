@@ -35,6 +35,8 @@
 #define STONE_LETTER_M 0.022f
 #define BALL_COLS 18
 #define BALL_RINGS 10
+#define FALL_MORE_SHOWN 0.6f /* what is there already hides a part of what comes in addition */
+#define FULL_LOAD_N 500.0f
 #define CELLS_PER_M 4 /* 1 / GROUND_CELL_M */
 
 typedef struct { /* the sides of the picture, to ask what is in it */
@@ -106,7 +108,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look_land_collect(&look->land, sim_land(sim));
     look->waterfall = &sim->waterfall;
     look->fall_flow = &sim->fall_flow;
-    look->fall_much = 1;
+    look->fall_much = 1 + FALL_MORE_SHOWN * (sim->waterfall.fullness - 1);
     look_fall_collect(&look->fall, &sim->waterfall, &sim->fall_rock);
     if (look->land.made != lands) {
         look_fall_wet_land(&look->land, &sim->waterfall, &sim->terrain);
@@ -142,6 +144,11 @@ static void collect_her(LookScene *look, const LookFrom *from) {
     look->has_her = sim->hero_entity != SIM_NO_HERO;
     look->her = look->has_her ? entity_at(&sim->world.ents[sim->hero_entity], from->alpha)
                               : from->orbit->follow;
+    const FallWater water = sim_fall_water(sim);
+    look->fall_on_her =
+        look->has_her
+            ? fminf(fall_weight_n(&water, look->her, HERO_RADIUS_M, HERO_HEIGHT_M) / FULL_LOAD_N, 1)
+            : 0;
     look->has_mirror =
         look_land_level_near(&look->land, (Vec2){ look->her.x, look->her.y }, &look->mirror_m);
     if (!look->has_her) {
