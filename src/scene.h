@@ -59,6 +59,8 @@ void scene_start_at(Scene *s, int32_t day_of_year, double day_s);
 /* how the eye sees the world's light in the scene's view */
 GlrGrade scene_grade(const Scene *s, NightMode night);
 void scene_draw(const Scene *s, float alpha, ViewOut *out);
+/* where a place of the ground is on the map, in parts of the screen from its top left corner */
+Vec2 scene_map_point(const Scene *s, const ViewOut *out, Vec2 at_m);
 /* is the picture a LookScene, not the grids that scene_draw fills? */
 bool scene_is_world_view(const Scene *s);
 /* the next step's input in a headless run: the scene's own script stands in for the keyboard */

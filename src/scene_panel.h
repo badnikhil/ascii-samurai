@@ -11,6 +11,8 @@ void scene_panel_info(const Scene *s, HudInfo *info);
 void scene_panel_keys(const SceneDef *def, HudInfo *info);
 /* the wind at the hero in figures, along the top edge */
 void scene_panel_wind_line(const Scene *s, Grid *hud);
+/* over the map of an island: a number at each of its places, and what they and the colours mean */
+void scene_panel_map(const Scene *s, const ViewOut *out, Grid *hud);
 /* the state of the air and what comes next, at the same place */
 void scene_panel_weather_line(const Scene *s, Grid *hud);
 #endif
