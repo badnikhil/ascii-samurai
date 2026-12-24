@@ -4,6 +4,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "hidden_gl.h"
@@ -18,6 +19,7 @@
 #define SOLSTICE_DAY 172
 #define MORNING_H 9.0
 #define DOWNPOUR_MM_H 20.0f
+#define GLOW 8 /* of 255: a light thing brightens all round it by less */
 #define CELL_W 8
 #define CELL_H 16
 #define HUD_COLS (FB_W / CELL_W)
@@ -124,7 +126,7 @@ TEST_F(Lane, rain_behind_the_house_is_not_seen_through_it) {
     Rain *rain = &fixture->scene.sim.rain;
     const Vec2 lane = LANE_AT_M;
     REQUIRE(take_rain(fixture, (Change){ 0 }));
-    const PixelBox house = box_round(fixture, (Vec3){ lane.x - 2, lane.y + 4.2f, 3.45f }, 15);
+    const PixelBox house = box_round(fixture, (Vec3){ lane.x - 4.5f, lane.y + 4.2f, 3.45f }, 15);
     CHECK(changed_in(whole, other, house) > 100);
     for (int32_t i = 0; i < RAIN_CELLS * RAIN_CELLS; i++) {
         const int32_t iy = rain->first_iy + ((i / RAIN_CELLS - rain->first_iy) & (RAIN_CELLS - 1));
@@ -133,7 +135,23 @@ TEST_F(Lane, rain_behind_the_house_is_not_seen_through_it) {
     }
     rain->cover_count = 0; /* no drips */
     REQUIRE(take_rain(fixture, (Change){ 0 }));
-    CHECK(changed_in(whole, other, house) < 100); /* the few close to the eye */
+    CHECK(changed_in(whole, other, house) < 15); /* one close to the eye */
+}
+
+/* the sim's solid things have flat tops, here all of them too high for rain; the drawn roof counts
+ */
+TEST_F(Lane, drops_burst_on_the_things_as_they_are_drawn) {
+    Rain *rain = &fixture->scene.sim.rain;
+    const Vec2 lane = LANE_AT_M;
+    REQUIRE(take_rain(fixture, (Change){ 0 }));
+    const PixelBox roof = box_round(fixture, (Vec3){ lane.x - 4.5f, lane.y + 4.2f, 3.45f }, 15);
+    for (int32_t i = 0; i < RAIN_CELLS * RAIN_CELLS; i++) {
+        rain->floor_m[i] = rain->highest_m[i] = 100;
+        rain->floor_surface[i] = RAIN_ON_SOLID;
+    }
+    REQUIRE(take_rain(fixture, (Change){ 0 }));
+    CHECK(changed_in(whole, other, roof) > 25);
+    CHECK(changed_in(whole, other, box_round(fixture, (Vec3){ lane.x, lane.y - 2, 0 }, 15)) < 15);
 }
 
 TEST_F(Lane, lamps_light_the_drops) {
@@ -329,19 +347,20 @@ static int32_t changed_in(const uint8_t *a, const uint8_t *b, PixelBox box) {
     for (int32_t y = box.top; y < box.bottom; y++) {
         for (int32_t x = box.left; x < box.right; x++) {
             const size_t at = (size_t)(y * FB_W + x) * 3;
-            changed += memcmp(a + at, b + at, 3) != 0;
+            changed += abs(a[at] - b[at]) > GLOW || abs(a[at + 2] - b[at + 2]) > GLOW;
         }
     }
     return changed;
 }
 
-/* round a place well inside the picture last taken; so many pixels to each side */
+/* round a place in the picture last taken; so many pixels to each side */
 static PixelBox box_round(const Studio *studio, Vec3 at, int32_t half_px) {
     const OrbitView *view = &studio->look.camera;
     const Vec3 way = vec3_sub(at, view->eye);
     const float px_per_m = FB_H / 2 / ORBIT_HALF_VIEW / vec3_dot(way, view->fwd);
     const int32_t x = FB_W / 2 + (int32_t)(vec3_dot(way, view->right) * px_per_m);
     const int32_t y = FB_H / 2 - (int32_t)(vec3_dot(way, view->up) * px_per_m);
+    CHECK(x >= half_px && y >= half_px && x + half_px <= FB_W && y + half_px <= FB_H);
     return (PixelBox){ x - half_px, y - half_px, x + half_px, y + half_px };
 }
 

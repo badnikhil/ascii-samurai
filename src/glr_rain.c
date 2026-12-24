@@ -22,11 +22,23 @@ typedef enum { VEIL, STREAKS, LANDING, RINGS, FAR, DRIP, ON_HER, PASSING, PARTS 
 static const float MOST[PARTS] = { 7700, 3300, 3300, 1300, 9000, 0, 18, 90 };
 static const int32_t LETTERS[PARTS] = { 1, 4, 5, 16, 4, 4, 3, 5 };
 
+#define NO_THING -1e6f
+
 static struct {
     GLuint vao;
     float tops[RAIN_CELLS * RAIN_CELLS][2];
+    /* The house and the garden as they are drawn: the height in the world of the topmost thing in
+     * each cell, from the cell set_ix, set_iy on, so that drops burst on what is seen; NO_THING:
+     * none. ponytail: a set wider than RAIN_BOX_M is cut off; none is. */
+    float set_m[RAIN_CELLS * RAIN_CELLS];
+    int32_t set_ix, set_iy;
+    bool has_set;
+    void (*set_by)(LookSet *set); /* which one it is; NULL: none */
 } R;
 
+static void map_set(const LookSet *set);
+static void map_triangle(const Vec3 corners[3]);
+static float set_height_m(int32_t ix, int32_t iy);
 static void upload_tops(const Rain *rain);
 static void set_rain(uint32_t program, const LookScene *look);
 static void draw_part(uint32_t program, Part part, int32_t count);
@@ -46,6 +58,11 @@ void glr_rain_draw(uint32_t program, const LookScene *look) {
     const float much = fminf(powf(rate / DOWNPOUR_MM_H, MORE_SIGNS_POWER), 1.4f);
     glUseProgram(program);
     glBindVertexArray(R.vao);
+    if (!R.has_set || R.set_by != look->dressed_by) {
+        R.has_set = true;
+        R.set_by = look->dressed_by;
+        map_set(&look->set);
+    }
     upload_tops(look->rain);
     set_rain(program, look);
     draw_tiles(program, look);
@@ -54,13 +71,75 @@ void glr_rain_draw(uint32_t program, const LookScene *look) {
     draw_part(program, PASSING, (int32_t)(MOST[PASSING] * much));
 }
 
+static void map_set(const LookSet *set) {
+    const SolidMesh *mesh = &set->mesh;
+    Vec2 low = { 1e6f, 1e6f };
+    for (int32_t i = 0; i < mesh->vertex_count; i++) {
+        low.x = fminf(low.x, set->at.x + mesh->vertices[i].pos.x);
+        low.y = fminf(low.y, set->at.y + mesh->vertices[i].pos.y);
+    }
+    R.set_ix = floor_to_i32(low.x / RAIN_CELL_M);
+    R.set_iy = floor_to_i32(low.y / RAIN_CELL_M);
+    for (int32_t i = 0; i < RAIN_CELLS * RAIN_CELLS; i++) {
+        R.set_m[i] = NO_THING;
+    }
+    for (int32_t i = 0; i + 2 < mesh->index_count; i += 3) {
+        Vec3 corners[3];
+        for (int32_t k = 0; k < 3; k++) {
+            corners[k] = vec3_add(set->at, mesh->vertices[mesh->indices[i + k]].pos);
+        }
+        map_triangle(corners);
+    }
+}
+
+/* the cells whose middle lies under it */
+static void map_triangle(const Vec3 corners[3]) {
+    const Vec3 a = corners[0], b = corners[1], c = corners[2];
+    const float twice = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y); /* its area */
+    if (fabsf(twice) < 1e-7f) {
+        return; /* upright */
+    }
+    const int32_t ix1 = floor_to_i32(fmaxf(a.x, fmaxf(b.x, c.x)) / RAIN_CELL_M) - R.set_ix;
+    const int32_t iy1 = floor_to_i32(fmaxf(a.y, fmaxf(b.y, c.y)) / RAIN_CELL_M) - R.set_iy;
+    const int32_t ix0 = floor_to_i32(fminf(a.x, fminf(b.x, c.x)) / RAIN_CELL_M) - R.set_ix;
+    const int32_t iy0 = floor_to_i32(fminf(a.y, fminf(b.y, c.y)) / RAIN_CELL_M) - R.set_iy;
+    for (int32_t iy = iy0; iy <= iy1 && iy < RAIN_CELLS; iy++) {
+        for (int32_t ix = ix0; ix <= ix1 && ix < RAIN_CELLS; ix++) {
+            const float x = ((float)(R.set_ix + ix) + 0.5f) * RAIN_CELL_M - a.x;
+            const float y = ((float)(R.set_iy + iy) + 0.5f) * RAIN_CELL_M - a.y;
+            const float to_b = (x * (c.y - a.y) - y * (c.x - a.x)) / twice;
+            const float to_c = (y * (b.x - a.x) - x * (b.y - a.y)) / twice;
+            float *top_m = &R.set_m[ix + iy * RAIN_CELLS];
+            if (to_b >= 0 && to_c >= 0 && to_b + to_c <= 1) {
+                *top_m = fmaxf(*top_m, a.z + to_b * (b.z - a.z) + to_c * (c.z - a.z));
+            }
+        }
+    }
+}
+
+static float set_height_m(int32_t ix, int32_t iy) {
+    ix -= R.set_ix;
+    iy -= R.set_iy;
+    const bool is_inside = ix >= 0 && iy >= 0 && ix < RAIN_CELLS && iy < RAIN_CELLS;
+    return is_inside ? R.set_m[ix + iy * RAIN_CELLS] : NO_THING;
+}
+
 /* PERF: 128 KB each frame; only when Rain has mapped new cells, if it ever counts */
 static void upload_tops(const Rain *rain) {
     for (int32_t i = 0; i < RAIN_CELLS * RAIN_CELLS; i++) {
         const bool is_floor = rain->floor_m[i] >= rain->cover_m[i];
-        R.tops[i][0] = rain->highest_m[i];
-        R.tops[i][1] =
-            is_floor ? rain->floor_surface[i] : (float)rain->covers[rain->cover_id[i]].surface;
+        const int32_t ix = i % RAIN_CELLS, iy = i / RAIN_CELLS;
+        const float seen_m =
+            set_height_m(rain->first_ix + ((ix - rain->first_ix) & (RAIN_CELLS - 1)),
+                         rain->first_iy + ((iy - rain->first_iy) & (RAIN_CELLS - 1)));
+        const uint8_t surface =
+            is_floor ? rain->floor_surface[i] : (uint8_t)rain->covers[rain->cover_id[i]].surface;
+        /* the sim's solid things are posts and walls with flat tops: what is drawn says it better
+         */
+        const bool is_drawn = seen_m > NO_THING && surface == RAIN_ON_SOLID;
+        const bool is_seen = is_drawn || seen_m > rain->highest_m[i];
+        R.tops[i][0] = is_seen ? seen_m : rain->highest_m[i];
+        R.tops[i][1] = is_seen && surface != RAIN_ON_LEAVES ? RAIN_ON_SOLID : surface;
     }
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RG32F, RAIN_CELLS, RAIN_CELLS, 0, GL_RG, GL_FLOAT, R.tops);
 }
