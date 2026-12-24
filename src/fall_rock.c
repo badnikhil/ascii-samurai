@@ -14,6 +14,7 @@
 #define BEFORE_M 1.5f     /* so far before it stand those that broke off */
 #define FOOT_DEEP_M 1.2f  /* under the pool */
 #define ROUND_M 0.34f     /* of a column as a post */
+#define CAVE_CHEEK_M 0.75f /* columns that stand at both sides of the cave, before the slope of the land */
 #define COLS 40           /* of the net, each way from the lip */
 
 static void add_column(FallRock *rock, const Waterfall *fall, const Terrain *t, int32_t col,
@@ -48,7 +49,7 @@ static void add_column(FallRock *rock, const Waterfall *fall, const Terrain *t, 
                        int32_t row) {
     const Vec2 local = middle_of(col, row);
     const uint32_t bits = hash2_u32(col, row, SALT_COLUMN);
-    const bool is_cave = fabsf(local.y) < FALL_CAVE_HALF_M && local.x < 3;
+    const bool is_cave = fabsf(local.y) < FALL_CAVE_HALF_M - CAVE_CHEEK_M && local.x < 3;
     /* the face itself is not even */
     const float before_m =
         waterfall_before_face_m(local) + 0.5f * (unit_from_u32(hash_u32(bits)) - 0.5f);
@@ -101,10 +102,12 @@ static float rim_height(const Waterfall *fall, const Terrain *t, Vec2 local, flo
     const Vec2 at = waterfall_world(fall, vec2_add(local, vec2_scale(out, back_m)));
     const float land_m = terrain_height(t, at.x, at.y) + 0.10f + 0.35f * uneven;
     const float bed_m = fall->lip.z + 0.07f * uneven;
+    /* farther back earth lies over them, and only some come out of it */
+    const float under_m = 0.55f * clampf(-1.1f - before_m, 0, 1) * (0.4f + 1.4f * fabsf(uneven));
     if (local.x > 3) {
-        return land_m;
+        return land_m - under_m;
     }
-    return lerpf(bed_m, fmaxf(land_m, bed_m + 0.3f), clampf(beside_m / 0.7f, 0, 1));
+    return lerpf(bed_m, fmaxf(land_m - under_m, bed_m + 0.3f), clampf(beside_m / 0.7f, 0, 1));
 }
 
 /* those that broke off: the farther out, the lower */

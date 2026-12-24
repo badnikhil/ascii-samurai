@@ -490,5 +490,6 @@ float hole_of(float broken) { return mix(0.22, 0.40, broken); } // more water th
 vec3 on_foam(float lit) {
     vec3 sun = less_orange(lit_rgb.rgb);
     sun = mix(sun, luminance(sun) * vec3(0.90, 0.98, 1.04), 0.65 * lit_rgb.w * smoothstep(0.12, 0.5, to_sun.z));
-    return mix(shade_rgb.rgb * 1.9 + 0.06, sun, lit);
+    vec3 shade = shade_rgb.rgb * 1.7 + 0.06; // in the shade it has the light of the sky, paler than stone shows it
+    return mix(mix(shade, vec3(luminance(shade)) * vec3(0.92, 1.05, 1.30) * 1.5, 0.6 * lit_rgb.w), sun, lit);
 }

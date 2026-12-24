@@ -14,6 +14,8 @@ flat out vec2 vSize;
 flat out uint vBits;
 void main() {
     vPos = aPos + uLip; vOn = aOn; vNormal = aNormal; vSize = aSize; vBits = aBits;
+    // a column stands on the bed: its mirror image begins at the surface, or a part of it would lie before the foam
+    if (uMirror > 0.0) vPos.z = max(vPos.z, water_z());
     gl_Position = uPass == 1 || uPass == 2 ? to_shadow[uPass - 1] * vec4(vPos, 1.0) : mirrored_on_screen(vPos);
 }
 #else
@@ -31,7 +33,7 @@ vec2 to_fall(vec2 xy) { vec2 off = xy - uLip.xy; return vec2(dot(off, uFall.xy),
 float bump(float x, float half_) { return smoothstep(half_, 0.0, abs(x)); }
 void main() {
     if (uPass != 0) { outColour = vec4(1.0); return; }
-    if (uMirror > 0.0 && vPos.z < water_z()) discard;
+    if (uMirror > 0.0 && vPos.z < water_z() + 0.001) discard;
     if (is_torn(-0.10)) discard;
     vec2 local = to_fall(vPos.xy), place = vPos.xy + mod(origin.xy, 1024.0);
     bool is_top = vSize.y == 0.0;
@@ -43,14 +45,15 @@ void main() {
     float patches = rough_at(vec2(dot(place, vec2(0.8, 0.6)), vPos.z * 0.45), 6.5);
     float wet = clamp(max(smoothstep(1.1, 0.1, beside + 1.6 * (patches - 0.5)), 1.4 * spray), 0.0, 1.0);
     wet = max(wet, smoothstep(0.35, 0.05, up_m));
+    float broad = rough_at(place + 0.6 * vPos.z, 31.0); // whole parts of the face are darker
     // it broke across, too: every drum of a column has a colour of its own
     float drum_m = mix(0.55, 1.15, any), down = is_top ? 0.0 : vOn.y + 0.31 * any, drum = floor(down / drum_m), in_drum = down - drum * drum_m;
     float tone = 0.62 + 0.55 * unit(hash_u(own ^ uint(int(drum) * 77 + 5))) + 0.35 * (patches - 0.5);
-    vec3 paint = mix(vec3(0.150, 0.158, 0.180), vec3(0.200, 0.172, 0.142), smoothstep(0.55, 0.95, other)) * tone;
+    vec3 paint = mix(vec3(0.118, 0.126, 0.146), vec3(0.168, 0.140, 0.112), smoothstep(0.62, 0.95, other)) * tone * (0.55 + 0.9 * broad);
     vec3 normal = vNormal;
     float lit = lit_at(vPos + normal * 0.03, normal);
     vec3 stage = less_orange(stage_with(lit, vPos, normal));
-    float gain = mix(3.4, 0.80, lit_rgb.w);
+    float gain = mix(2.3, 0.80, lit_rgb.w);
     vec2 cell = vec2(0.056, 0.074) * coarse_at(px_m), worn, rim;
     float edge, open_ = 1.0, line;
     if (is_top) {
@@ -93,6 +96,7 @@ void main() {
         water += mark.x * (0.35 + 0.8 * mark.y) * light * mix(vec3(0.06, 0.12, 0.14), vec3(0.55, 0.64, 0.68), bright);
         seen = mix(seen, water, in_stream);
     }
+    seen = mix(mix(luminance(seen) * vec3(0.62, 0.98, 1.70), seen, 0.30), seen, lit_rgb.w); // little colour by the moon
     outColour = vec4((BLACK + seen) * in_water(), 1.0);
 }
 #endif

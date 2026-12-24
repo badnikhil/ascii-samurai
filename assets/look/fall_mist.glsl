@@ -47,10 +47,10 @@ void main() {
     vec3 light = on_foam(lit * to_light.w * 0.8 + 0.2) * (0.60 + 0.5 * against) * mix(0.80, 0.70, lit_rgb.w);
     vec3 seen = light * haze;
     float angle = degrees(acos(clamp(dot(way, -to_light.xyz), -1.0, 1.0)));
-    float sprayed = exp(-at.y * at.y / 16.0 - (at.x - 2.5) * (at.x - 2.5) / 14.0) * (exp(-z / 3.2)) * smoothstep(0.0, 0.5, z) * (0.35 + 0.65 * puffs);
+    float sprayed = exp(-at.y * at.y / 26.0 - (at.x - 2.5) * (at.x - 2.5) / 18.0) * (exp(-z / 3.2)) * smoothstep(0.0, 0.5, z) * (0.35 + 0.65 * puffs);
     vec3 colours = bow(angle);
     colours = mix(vec3(luminance(colours)) * vec3(0.8, 0.95, 1.1), colours, lit_rgb.w); // by the moon it is white
-    seen += colours * sprayed * lit * to_light.w * luminance(lit_rgb.rgb) * mix(0.016, 0.034, lit_rgb.w);
+    seen += colours * sprayed * lit * to_light.w * luminance(lit_rgb.rgb) * mix(0.030, 0.085, lit_rgb.w);
     outColour = vec4(seen, haze);
 }
 #endif

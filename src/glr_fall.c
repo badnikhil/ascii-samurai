@@ -15,7 +15,7 @@
 #define USUAL_M 24.0f
 
 /* signs behind, in the sheet, before it, thrown up; and on the pool; at the usual distance */
-static const int32_t FULL_PARTS[4] = { 2600, 15000, 5200, 4200 }, FULL_FOAM = 7500;
+static const int32_t FULL_PARTS[4] = { 2600, 15000, 5200, 4200 }, FULL_FOAM = 14000;
 static const float LIGHT_SHARE = 0.72f; /* of them in the light picture */
 
 static struct {

@@ -74,9 +74,9 @@ void main() {
         head = at + vel * age - vec3(0.0, 0.0, 4.9 * age * age);
         float then = max(age - SHUTTER_S, 0.0);
         tail = at + vel * then - vec3(0.0, 0.0, 4.9 * then * then);
-        shown = smoothstep(0.0, 0.05, age) * smoothstep(0.36, 0.46, amount) * step(on_ledge ? strike.z - 1.4 : -uFall.z, head.z);
+        shown = smoothstep(0.0, 0.05, age) * smoothstep(0.18, 0.34, amount) * step(on_ledge ? strike.z - 1.4 : -uFall.z, head.z);
         light = mix(0.55, 1.3, b);
-        thick = mix(0.026, 0.066, d);
+        thick = mix(0.028, 0.075, d);
         glyph = one_of((most & 4u) == 0u ? FOUR(10, 79, 14, 7) : FOUR(26, 11, 10, 2), most >> 7); // * o . ' : + * "
         colour.rgb = vec3(0.90, 0.96, 1.0);
     }

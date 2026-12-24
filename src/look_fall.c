@@ -10,8 +10,8 @@
 #define CRACK_M 0.012f
 #define SALT_WAY 0x666f616du
 #define SPREADS_MPS 1.15f /* how fast the water runs away from the foot of the fall */
-#define SPREADS_M 1.5f    /* half of that is left so far out */
-#define TURNS_MPS 0.42f   /* of the two eddies beside the way of the stream */
+#define SPREADS_M 1.9f    /* half of that is left so far out */
+#define TURNS_MPS 0.15f   /* of the two eddies beside the way of the stream */
 #define STREAM_MPS 0.55f
 #define WALL_M 0.8f /* so near the shore the water goes along it */
 #define SHOWN_FLOW_MPS 0.8f
@@ -54,7 +54,7 @@ void look_fall_collect(LookFall *out, const Waterfall *fall, const FallRock *roc
     cut->rock = rock;
     cut_rock(cut);
     free(cut);
-    lay_ways(out, fall, (Vec2){ 1.9f, 0 });
+    lay_ways(out, fall, (Vec2){ 1.8f, 0 });
 }
 
 void look_fall_free(LookFall *fall) {
@@ -200,8 +200,8 @@ static void lay_ways(LookFall *out, const Waterfall *fall, const Vec2 foot) {
     const Vec2 lip = { fall->lip.x, fall->lip.y };
     for (int32_t way = 0; way < POOL_WAYS; way++) {
         const float turn = TAU_F * (float)way / POOL_WAYS;
-        const float far = 0.25f + 0.75f * hash_unit(way, 0, SALT_WAY);
-        Vec2 at = { foot.x + 0.55f * far * cosf(turn), 2.3f * far * sinf(turn) };
+        const float far = 0.1f + 0.9f * hash_unit(way, 0, SALT_WAY);
+        Vec2 at = { foot.x + 0.75f * far * cosf(turn), 2.7f * far * sinf(turn) };
         for (int32_t moment = 0; moment < POOL_MOMENTS; moment++) {
             const Vec2 mps = look_fall_current(fall, at);
             const Vec2 world = vec2_sub(waterfall_world(fall, at), lip);
