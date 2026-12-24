@@ -3,6 +3,7 @@
 uniform vec4 uRing; // the middle from the origin; the size of a square; 1: with a hole
 uniform int uPass;
 out vec3 vPos;
+out float vUnder; // so far under the finer ring
 const int N = 64;
 void main() {
     int quad = gl_VertexID / 6, corner = gl_VertexID % 6;
@@ -19,7 +20,8 @@ void main() {
     }
     // The finer ring inside may lie one square off the middle: this one goes on under its edge.
     ivec2 off = abs(at - N / 2);
-    if (uRing.w > 0.0 && max(off.x, off.y) < N / 4) z -= 0.4 * uRing.z;
+    vUnder = uRing.w > 0.0 && max(off.x, off.y) < N / 4 ? 0.4 * uRing.z : 0.0;
+    z -= vUnder;
     vPos = vec3(xy, z);
     gl_Position = (uPass == 0 ? to_screen : to_shadow[uPass - 1]) * vec4(vPos, 1.0);
     bool hole = uRing.w > 0.0 && all(greaterThanEqual(from, ivec2(2 - N / 4))) && all(lessThan(from, ivec2(N / 4 - 2)));
@@ -27,6 +29,7 @@ void main() {
 }
 #else
 in vec3 vPos;
+in float vUnder;
 uniform int uPass;
 out vec4 outColour;
 
@@ -54,6 +57,10 @@ const vec3 BLACK = vec3(0.0009, 0.0010, 0.0018);
 
 void main() {
     if (uPass != 0) { outColour = vec4(1.0); return; }
+    if (vUnder > 0.0 && flood.y > 0.0) { // seen through a puddle of the ring above, where the water belongs
+        vec3 up_ = eye.xyz - vPos;
+        if (puddle_at(vPos.xy + up_.xy * (vUnder / up_.z)) > 0.0) discard;
+    }
     // The rows run across the picture and lie on the land: the camera never turns, so they stand still
     // under her feet and are upright letters all the same.
     vec2 across = right.xy, ahead = normalize(fwd.xy);

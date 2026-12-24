@@ -30,8 +30,8 @@
 #define STONE_LETTER_M 0.022f
 #define BALL_COLS 18
 #define BALL_RINGS 10
-#define CELLS_PER_M 4           /* 1 / GROUND_CELL_M */
-#define GRASS_HIDES 4           /* units of water for each of 255 of cover: 10 mm in closed turf */
+#define CELLS_PER_M 4  /* 1 / GROUND_CELL_M */
+#define GRASS_HIDES 20 /* units of water for each step of cover: thin grass hides a puddle too */
 #define POND_UNDER_LAND_M 0.05f /* WATER_M in common.glsl */
 
 typedef struct { /* the sides of the picture, to ask what is in it */
@@ -52,6 +52,8 @@ static void add_sphere(LookScene *look, Vec3 at, float radius_m);
 static void collect_grass(LookGrass *out, const Grass *grass, float alpha);
 static void collect_map(LookGrass *out, const Grass *grass);
 static void collect_water(LookScene *look, const Puddles *puddles, const Grass *grass);
+static LookWet wet_cell(uint32_t water, uint32_t cover);
+static uint32_t cover_over(const Grass *grass, int32_t ix, int32_t iy);
 static void round_off(LookWet *wet, int32_t stride);
 static LookTuft tuft_at(const LookGrass *look, const Grass *grass, int32_t cell);
 static int16_t lean_code(float rad);
@@ -333,28 +335,51 @@ static void collect_water(LookScene *look, const Puddles *puddles, const Grass *
     memset(look->wet, 0, NEAR_CELLS * sizeof *look->wet);
     const GroundRect awake = look->grass.awake, rect = ground_clip(puddles->grid, awake);
     for (int32_t iy = rect.iy0; iy < rect.iy1; iy++) {
-        const int32_t first = ground_index(puddles->grid, rect.ix0, iy);
-        const uint16_t *from = puddles->water + first;
-        const uint8_t *cover = grass->cover + first;
-        LookWet *to = look->wet + rect.ix0 - awake.ix0 + (iy - awake.iy0) * GROUND_ACTIVE_COLS;
-        uint32_t most = 0, any = 0;
-        for (int32_t i = 0; i < rect.ix1 - rect.ix0; i++) {
-            const uint32_t water = from[i], hidden = PUDDLES_SKIN + cover[i] * GRASS_HIDES;
-            const uint32_t on = water > hidden ? water - hidden : 0;
-            const uint32_t depth = on * 255 / (LOOK_WATER_MM * (uint32_t)PUDDLES_UNITS_PER_MM);
-            const uint32_t wet = water < PUDDLES_SKIN ? water * 255 / PUDDLES_SKIN : 255;
-            to[i] = (LookWet){ (uint8_t)wet, (uint8_t)(depth < 255 ? depth : 255) };
-            most = depth > most ? depth : most;
-            any |= wet;
+        for (int32_t ix = rect.ix0; ix < rect.ix1; ix++) {
+            const uint32_t water = puddles->water[ground_index(puddles->grid, ix, iy)];
+            if (water > 0) {
+                look->wet[ix - awake.ix0 + (iy - awake.iy0) * GROUND_ACTIVE_COLS] =
+                    wet_cell(water, water > PUDDLES_SKIN ? cover_over(grass, ix, iy) : 0);
+                look->is_wet = true;
+            }
         }
-        look->is_wet |= any > 0;
-        look->has_puddles |= most > 255 * PUDDLES_DEEP_MM / LOOK_WATER_MM;
+    }
+    for (int32_t i = 0; look->is_wet && i < NEAR_CELLS; i++) {
+        look->has_puddles |= look->wet[i].depth > 255 * PUDDLES_DEEP_MM / LOOK_WATER_MM;
     }
     if (look->is_wet) {
         round_off(look->wet, 1);
         round_off(look->wet, GROUND_ACTIVE_COLS);
     }
     look->has_mirror = pond.z > 0 || look->has_puddles;
+}
+
+static LookWet wet_cell(uint32_t water, uint32_t cover) {
+    const uint32_t hidden = PUDDLES_SKIN + cover * GRASS_HIDES;
+    const uint32_t on = water > hidden ? water - hidden : 0;
+    const uint32_t depth = on * 255 / (LOOK_WATER_MM * (uint32_t)PUDDLES_UNITS_PER_MM);
+    const uint32_t wetness = water * 255 / PUDDLES_SKIN;
+    return (LookWet){ (uint8_t)(wetness < 255 ? wetness : 255),
+                      (uint8_t)(depth < 255 ? depth : 255) };
+}
+
+/* The grass over a cell (of the world). A gap of one metre, as sowing leaves them, is hidden by the
+ * blades on both sides of it. */
+static uint32_t cover_over(const Grass *grass, int32_t ix, int32_t iy) {
+    const uint8_t *cover = grass->cover;
+    const GroundGrid *grid = grass->grid;
+    const uint8_t own = cover[ground_index(grid, ix, iy)];
+    const int32_t col = ix - grid->origin_ix, row = iy - grid->origin_iy;
+    if (own > 0 || col < CELLS_PER_M || row < CELLS_PER_M || col >= grid->cols - CELLS_PER_M ||
+        row >= grid->rows - CELLS_PER_M) {
+        return own;
+    }
+    const uint8_t west = cover[ground_index(grid, ix - CELLS_PER_M, iy)];
+    const uint8_t east = cover[ground_index(grid, ix + CELLS_PER_M, iy)];
+    const uint8_t south = cover[ground_index(grid, ix, iy - CELLS_PER_M)];
+    const uint8_t north = cover[ground_index(grid, ix, iy + CELLS_PER_M)];
+    const uint8_t across = west < east ? west : east, along = south < north ? south : north;
+    return across > along ? across : along;
 }
 
 /* A quarter of each neighbour along the stride, so that a shore has no corners where the cells

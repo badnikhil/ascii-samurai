@@ -184,6 +184,29 @@ TEST_F(Meadow, every_place_in_the_picture_has_its_tile_of_grass) {
     }
 }
 
+/* a path of two metres shows its puddles, a bare metre in the turf does not */
+TEST_F(Meadow, grass_hides_water_and_closes_over_a_narrow_gap) {
+    Sim *sim = &fixture->scene.sim;
+    const GroundGrid *grid = sim->grass.grid;
+    collect(fixture, &fixture->look);
+    const GroundRect awake = fixture->look.grass.awake;
+    const int32_t ix = awake.ix0 + 40, iy = awake.iy0 + 40;
+    for (int32_t wide = 0; wide <= 8; wide += 4) {
+        for (int32_t i = 0; i < 24 * 24; i++) {
+            const int32_t x = i % 24 - 8, y = i / 24 - 8;
+            const int32_t cell = ground_index(grid, ix + x, iy + y);
+            const bool is_bare = x >= 0 && x < wide && y >= 0 && y < wide;
+            sim->grass.cover[cell] = is_bare ? 0 : 255;
+            sim->puddles.water[cell] = PUDDLES_SKIN + 1500; /* 15 mm */
+        }
+        collect(fixture, &fixture->look);
+        const LookWet middle = fixture->look.wet[41 + 41 * GROUND_ACTIVE_COLS];
+        CHECK_INT(middle.wetness, 255);
+        CHECK_INT(middle.depth > 0, wide == 8);
+        CHECK_INT(fixture->look.has_puddles, wide == 8);
+    }
+}
+
 /* the simulation says how fast the air drifts; the wave in the grass has no speed of its own */
 TEST_F(Meadow, wave_in_the_grass_moves_with_the_air_and_waits_when_time_stands) {
     LookScene *look = &fixture->look;

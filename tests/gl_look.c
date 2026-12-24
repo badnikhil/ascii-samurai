@@ -65,6 +65,7 @@ static PixelBox box_round(const Studio *studio, Vec3 at, int32_t half_px);
 static void rain_mask(uint8_t *out);
 static double to_the_right(const uint8_t *from, const uint8_t *to, CellPos off);
 static double redness_of_change(PixelBox box);
+static int32_t blue_in(const uint8_t *picture, PixelBox box);
 static void flood(Studio *studio, Vec2 at, uint16_t mm);
 
 FIXTURE(Studio, meadow_setup, studio_teardown)
@@ -202,14 +203,18 @@ TEST_F(Lane, a_puddle_is_water_that_mirrors_the_lamps) {
     REQUIRE(take(fixture, (Change){ 0 }, other));
     CHECK(changed_in(whole, other, box) > size_of(box) / 2);
     CHECK(changed_in(unlit, other, box) > size_of(box) / RAIN_SHARE);
-    int32_t blue = 0;
-    for (int32_t y = box.top; y < box.bottom; y++) {
-        for (int32_t x = box.left; x < box.right; x++) {
-            const uint8_t *px = unlit + (size_t)(y * FB_W + x) * 3;
-            blue += px[2] > px[0];
-        }
-    }
-    CHECK(blue > size_of(box) / 2);
+    CHECK(blue_in(unlit, box) > size_of(box) / 2);
+}
+
+/* the land is drawn in rings, and here a coarse one goes on under the edge of the finer one */
+TEST_F(Lane, a_puddle_shows_no_second_land_under_the_first) {
+    scene_start_at(&fixture->scene, SOLSTICE_DAY, 0);
+    const Vec2 lane = LANE_AT_M;
+    const Vec2 at = { lane.x - 3.6f, lane.y + 0.6f };
+    flood(fixture, at, 10);
+    REQUIRE(take(fixture, (Change){ .no_lamps = true }, whole));
+    const PixelBox box = box_round(fixture, (Vec3){ at.x, at.y, fixture->look.set.at.z }, 5);
+    CHECK(blue_in(whole, box) > size_of(box) * 3 / 4);
 }
 
 TEST_F(Lane, eaves_drip_in_the_picture) {
@@ -430,6 +435,18 @@ static void flood(Studio *studio, Vec2 at, uint16_t mm) {
                 (uint16_t)(PUDDLES_SKIN + mm * PUDDLES_UNITS_PER_MM);
         }
     }
+}
+
+/* pixels of the blue of a puddle; land at night is black or grey */
+static int32_t blue_in(const uint8_t *picture, PixelBox box) {
+    int32_t blue = 0;
+    for (int32_t y = box.top; y < box.bottom; y++) {
+        for (int32_t x = box.left; x < box.right; x++) {
+            const uint8_t *px = picture + (size_t)(y * FB_W + x) * 3;
+            blue += px[2] >= px[0] + 6;
+        }
+    }
+    return blue;
 }
 
 static double redness_of_change(PixelBox box) {
