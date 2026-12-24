@@ -97,8 +97,39 @@ TEST(she_steps_onto_the_stones_at_the_pond_and_the_one_at_the_door) {
     Input north = input_neutral();
     north.move = (Vec2){ 0, 1 };
     sim_place_hero(sim, before);
-    CHECK_NEAR(height_after(sim, &north, 240), LANE_STEP_UP_M, 1e-3f);
-    CHECK_INT(footing_under_her(&scene), FOOTING_STONE);
+    float on_stone_m = 0; /* over it onto the veranda, as far as the doors */
+    for (int32_t i = 0; i < 240; i++) {
+        const float up_m = height_after(sim, &north, 1);
+        on_stone_m = fabsf(up_m - LANE_STEP_UP_M) < 1e-3f ? up_m : on_stone_m;
+    }
+    CHECK_NEAR(on_stone_m, LANE_STEP_UP_M, 1e-3f);
+    CHECK_NEAR(height_after(sim, &north, 1), LANE_FLOOR_M, 1e-3f);
+    CHECK_INT(footing_under_her(&scene), FOOTING_WOOD);
+    scene_shutdown(&scene);
+}
+
+/* up without the stone, along it past the posts at a walk and a run, and down again */
+TEST(veranda_of_the_lane_carries_her) {
+    Scene scene;
+    REQUIRE(lane_open(&scene));
+    Sim *sim = &scene.sim;
+    const Vec2 middle = LANE_AT_M;
+    Input go = input_neutral();
+    sim_place_hero(sim, (Vec2){ middle.x + LANE_HOUSE_EAST_M - 0.8f,
+                                middle.y + LANE_HOUSE_SOUTH_M - LANE_DECK_M - 0.8f });
+    go.move = (Vec2){ 0, 1 };
+    CHECK_NEAR(height_after(sim, &go, 240), LANE_FLOOR_M, 1e-3f);
+    const Entity *she = &sim->world.ents[sim->hero_entity];
+    const float from_x = she->pos.x;
+    go.move = (Vec2){ -1, 0 };
+    for (int32_t i = 0; i < 180; i++) {
+        go.held[ACT_RUN] = i > 90;
+        CHECK_NEAR(height_after(sim, &go, 1), LANE_FLOOR_M, 1e-3f);
+    }
+    CHECK(from_x - she->pos.x > 3); /* no post bars her */
+    go = input_neutral();
+    go.move = (Vec2){ 0, -1 };
+    CHECK(height_after(sim, &go, 120) < 0.15f); /* the ground, or a flat stone */
     scene_shutdown(&scene);
 }
 

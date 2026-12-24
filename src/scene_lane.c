@@ -38,16 +38,27 @@ static void setup(Sim *sim) {
     const Vec2 at = LANE_AT_M;
     const float ground = terrain_height(&sim->terrain, at.x, at.y);
     const float west = LANE_HOUSE_WEST_M, east = LANE_HOUSE_EAST_M;
-    const float south = LANE_HOUSE_SOUTH_M - LANE_DECK_M, north = LANE_HOUSE_NORTH_M;
+    const float south = LANE_HOUSE_SOUTH_M, north = LANE_HOUSE_NORTH_M;
     const Shape house =
         shape_wall((Vec3){ at.x + 0.5f * (west + east), at.y + 0.5f * (south + north), ground },
                    (Vec2){ 0.5f * (east - west), 0.5f * (north - south) }, 2.7f);
+    const Shape veranda = shape_wall(
+        (Vec3){ at.x + 0.5f * (west + east), at.y + south - 0.5f * LANE_DECK_M, ground },
+        (Vec2){ 0.5f * (east - west), 0.5f * LANE_DECK_M }, LANE_FLOOR_M);
     const Shape pine =
         shape_post((Vec3){ at.x + LANE_PINE_M.x, at.y + LANE_PINE_M.y, ground }, 0.2f, 3.0f);
     const Shape lantern =
         shape_post((Vec3){ at.x + LANE_LANTERN_M.x, at.y + LANE_LANTERN_M.y, ground }, 0.3f, 1.5f);
     fence_in(sim, (Vec3){ at.x, at.y, ground });
     colliders_add(&sim->colliders, &house, &SURFACE_HARD_SOIL);
+    colliders_add(&sim->colliders, &veranda, &SURFACE_WOOD);
+    for (int32_t i = 0; i <= LANE_HOUSE_BAYS; i++) {
+        if (lane_house_has_post(i)) {
+            const Vec3 foot = { at.x + lane_house_post_x(i), at.y + LANE_POST_Y_M, ground };
+            const Shape post = shape_post(foot, 0.5f * LANE_POST_M, LANE_EAVE_M);
+            colliders_add(&sim->colliders, &post, &SURFACE_WOOD);
+        }
+    }
     colliders_add(&sim->colliders, &pine, &SURFACE_WOOD);
     colliders_add(&sim->colliders, &lantern, &SURFACE_STONE);
     add_covers(sim, ground);

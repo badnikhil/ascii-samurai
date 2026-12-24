@@ -11,16 +11,16 @@
 #define EAST LANE_HOUSE_EAST_M
 #define SOUTH LANE_HOUSE_SOUTH_M
 #define NORTH LANE_HOUSE_NORTH_M
-#define BAYS 5
+#define BAYS LANE_HOUSE_BAYS
 #define BAY_M ((EAST - WEST) / BAYS)
-#define FLOOR_M 0.45f
+#define FLOOR_M LANE_FLOOR_M
 #define DOOR_TOP_M 2.25f
 #define WALL_TOP_M 3.0f
-#define POST_M 0.11f
+#define POST_M LANE_POST_M
 
 /* Higher than most and less deep: the camera looks down by 48 degrees, and the eaves must not hide
  * the doors. */
-#define EAVE_M 2.95f
+#define EAVE_M LANE_EAVE_M
 #define EAVE_OUT_M 0.70f
 #define GABLE_OUT_M 0.40f
 #define RIDGE_M 4.75f
@@ -89,13 +89,13 @@ void lane_house_build(LookSet *set) {
 
 /* posts on stones carry the eaves; a beam lies on the doors */
 static void add_frame(LookSet *set) {
-    const float before = SOUTH - LANE_DECK_M + 0.10f;
+    const float before = LANE_POST_Y_M;
     for (int32_t i = 0; i <= BAYS; i++) {
         const float x = WEST + BAY_M * (float)i;
         set_box(set, (Vec3){ x - 0.5f * POST_M, SOUTH - 0.03f, FLOOR_M },
                 (Vec3){ x + 0.5f * POST_M, SOUTH + 0.08f, WALL_TOP_M }, &POSTS, &POSTS);
-        if (i % 2 == 1 || i == 0) {
-            const float at = i == 0 ? x + 0.06f : x;
+        if (lane_house_has_post(i)) {
+            const float at = lane_house_post_x(i);
             set_box(set, (Vec3){ at - 0.5f * POST_M, before - 0.5f * POST_M, 0.12f },
                     (Vec3){ at + 0.5f * POST_M, before + 0.5f * POST_M, EAVE_M }, &POSTS, &POSTS);
             set_box(set, (Vec3){ at - 0.17f, before - 0.17f, 0 },

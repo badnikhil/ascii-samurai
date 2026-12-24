@@ -3,6 +3,7 @@
  * (1.6 m), a door 1.8 m high. Places as in lane_set.h. */
 #ifndef LANE_HOUSE_H
 #define LANE_HOUSE_H
+#include "lane_set.h"
 #include "look_set.h"
 
 /* the stone before the open door, from x, y to x, y: solid, and no higher
@@ -10,4 +11,18 @@
 #define LANE_STEP_UP_M 0.095f
 extern const Vec4 LANE_STEP_M;
 void lane_house_build(LookSet *set);
+/* the veranda: as high as she steps at the most (HERO_STEP_M), and the posts at its front */
+#define LANE_FLOOR_M 0.45f
+#define LANE_HOUSE_BAYS 5
+#define LANE_POST_M 0.11f
+#define LANE_EAVE_M 2.95f
+#define LANE_POST_Y_M (LANE_HOUSE_SOUTH_M - LANE_DECK_M + 0.10f)
+/* i: 0 .. LANE_HOUSE_BAYS */
+static inline bool lane_house_has_post(int32_t i) {
+    return i == 0 || i % 2 == 1;
+}
+static inline float lane_house_post_x(int32_t i) {
+    const float bay_m = (LANE_HOUSE_EAST_M - LANE_HOUSE_WEST_M) / LANE_HOUSE_BAYS;
+    return LANE_HOUSE_WEST_M + bay_m * (float)i + (i == 0 ? 0.06f : 0);
+}
 #endif
