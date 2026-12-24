@@ -150,7 +150,7 @@ static void fence_in(Sim *sim, Vec3 at) {
         const Vec4 flag = LANE_STONES[i];
         const Shape post = shape_post((Vec3){ at.x + flag.x, at.y + flag.y, at.z },
                                       sqrtf(flag.z * flag.w), LANE_FLAG_UP_M);
-        colliders_add(&sim->colliders, &post, &SURFACE_HARD_SOIL);
+        colliders_add(&sim->colliders, &post, &SURFACE_STONE);
     }
     const Vec4 slab = LANE_STEP_M;
     const Shape step =

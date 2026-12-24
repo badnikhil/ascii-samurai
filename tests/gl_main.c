@@ -143,7 +143,7 @@ TEST_F(Window, game_behind_another_window_is_silent) {
     glr_shutdown();
 }
 
-/* but not in the flat views, which do not show them */
+/* in every view: they are solid, she stands on them */
 TEST_F(Window, flat_stones_of_the_lane_are_heard_under_her_feet) {
     static char *VIEWS[] = { "world", "topdown" };
     App *app = fixture->app;
@@ -151,8 +151,7 @@ TEST_F(Window, flat_stones_of_the_lane_are_heard_under_her_feet) {
         char *argv[] = { "game", "--scene", "lane", "--view", VIEWS[i] };
         app_free(app);
         REQUIRE(parse_args(app, 5, argv) && app_init(app));
-        CHECK_NEAR(tone_of_a_landing_hz(app, (Vec2){ 64 - 7.6f, 64 - 0.9f }), i == 0 ? 165 : 72,
-                   i == 0 ? 20 : 9);
+        CHECK_NEAR(tone_of_a_landing_hz(app, (Vec2){ 64 - 7.6f, 64 - 0.9f }), 165, 20);
     }
 }
 

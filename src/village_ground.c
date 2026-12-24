@@ -29,8 +29,10 @@
 
 static void add_house(const House *house, Colliders *colliders);
 static void add_parts(const House *house, const Terrain *t, Colliders *colliders);
-static void add_row(Vec2 from, Vec2 to, Shape post, Colliders *colliders);
-static void add_close_row(const Plot *plot, const Vec2 ends[2], Shape post, Colliders *colliders);
+static void add_row(Vec2 from, Vec2 to, Shape post,
+                    const SurfaceProps *surface, Colliders *colliders);
+static void add_close_row(const Plot *plot, const Vec2 ends[2], Shape post,
+                    const SurfaceProps *surface, Colliders *colliders);
 static void add_line(Vec2 from, Vec2 to, const Shape *like, const Terrain *t, Colliders *colliders);
 static void add_fence(Village *village, const Plot *plot, Vec2 from, Vec2 to);
 static bool is_bare(const Village *village, Vec2 at);
@@ -185,7 +187,7 @@ static void add_house(const House *house, Colliders *colliders) {
         const Vec2 from = { CORNERS[i].x * half.x, CORNERS[i].y * half.y };
         const Vec2 to = { CORNERS[i + 1].x * half.x, CORNERS[i + 1].y * half.y };
         add_row(plot_to_world(&house->walls, from), plot_to_world(&house->walls, to), wall,
-                colliders);
+                &SURFACE_HARD_SOIL, colliders);
     }
     const Shape floor = shape_post((Vec3){ 0, 0, foot }, WALL_POST_M, house->floor_m - foot);
     const int32_t rows = (int32_t)ceilf(house->veranda_m / WALL_STEP_M);
@@ -193,7 +195,8 @@ static void add_house(const House *house, Colliders *colliders) {
         const float out = lerpf(house->veranda_m, 0, (float)row / (float)rows) - WALL_POST_M;
         const float y = -house->walls.half_m.y - out;
         add_row(plot_to_world(&house->walls, (Vec2){ -half.x, y }),
-                plot_to_world(&house->walls, (Vec2){ half.x, y }), floor, colliders);
+                plot_to_world(&house->walls, (Vec2){ half.x, y }), floor, &SURFACE_WOOD,
+                colliders);
     }
 }
 
@@ -206,7 +209,8 @@ static void add_parts(const House *house, const Terrain *t, Colliders *colliders
         const float reach = HOUSE_STEP_HALF_M - STEP_POST_M, x = parts.steps_from_m.x;
         const float top_m = house->floor_m - HOUSE_STEP_UP_M * (float)(i + 1);
         add_close_row(&house->walls, (Vec2[2]){ { x - reach, y }, { x + reach, y } },
-                      shape_post((Vec3){ 0, 0, foot }, STEP_POST_M, top_m - foot), colliders);
+                      shape_post((Vec3){ 0, 0, foot }, STEP_POST_M, top_m - foot), &SURFACE_STONE,
+                      colliders);
     }
     if (parts.has_wood) {
         const float x = 0.5f * (parts.wood_low.x + parts.wood_high.x);
@@ -214,7 +218,7 @@ static void add_parts(const House *house, const Terrain *t, Colliders *colliders
                       (Vec2[2]){ { x, parts.wood_low.y + WOOD_POST_M },
                                  { x, parts.wood_high.y - WOOD_POST_M } },
                       shape_post((Vec3){ 0, 0, foot }, WOOD_POST_M, parts.wood_top_m - foot),
-                      colliders);
+                      &SURFACE_WOOD, colliders);
     }
     for (int32_t i = 0; i < parts.barrel_count; i++) {
         const Vec2 at = plot_to_world(&house->walls, parts.barrels[i]);
@@ -287,21 +291,23 @@ Vec2 village_bucket_m(const Village *village, int32_t i) {
 }
 
 /* posts from the first point up to the last, which the next row has as its first */
-static void add_row(Vec2 from, Vec2 to, Shape post, Colliders *colliders) {
+static void add_row(Vec2 from, Vec2 to, Shape post,
+                    const SurfaceProps *surface, Colliders *colliders) {
     const int32_t steps = (int32_t)ceilf(vec2_len(vec2_sub(to, from)) / WALL_STEP_M);
     for (int32_t i = 0; i < steps; i++) {
         post.at = vec2_lerp(from, to, (float)i / (float)steps);
-        colliders_add_prop(colliders, &post, &SURFACE_HARD_SOIL);
+        colliders_add_prop(colliders, &post, surface);
     }
 }
 
 /* the last point with it, closer together: her foot stands on them */
-static void add_close_row(const Plot *plot, const Vec2 ends[2], Shape post, Colliders *colliders) {
+static void add_close_row(const Plot *plot, const Vec2 ends[2], Shape post,
+                    const SurfaceProps *surface, Colliders *colliders) {
     const Vec2 from = plot_to_world(plot, ends[0]), to = plot_to_world(plot, ends[1]);
     const int32_t steps = (int32_t)ceilf(vec2_len(vec2_sub(to, from)) / CLOSE_STEP_M);
     for (int32_t i = 0; i <= steps; i++) {
         post.at = vec2_lerp(from, to, (float)i / (float)steps);
-        colliders_add_prop(colliders, &post, &SURFACE_HARD_SOIL);
+        colliders_add_prop(colliders, &post, surface);
     }
 }
 
