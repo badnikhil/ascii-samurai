@@ -499,7 +499,9 @@ vec4 low_grass(vec3 pos, Slow slow, vec3 stage, vec3 earth) {
     for (int i = is_light ? 1 : near > 0.0 ? -1 : 0; i < 3; i++) {
         int net = i < 0 ? 3 : i; // the fine one lies under the others
         float cell_m = CELL_M[net] * size;
-        vec2 grid = turned(TURN[net]) * seen / cell_m, cell = floor(grid);
+        vec2 grid = turned(TURN[net]) * seen / cell_m;
+        grid.x += unit(hash_at(ivec2(int(floor(grid.y)), net), 71u)); // each row begins elsewhere: from afar the cells were a woven cloth
+        vec2 cell = floor(grid);
         uint seed = hash_at(ivec2(cell), 77u + 13u * uint(net)), more = hash_u(seed), most = hash_u(more);
         vec2 from = (grid - cell - 0.5) * turned(TURN[net]); // off the middle of the cell, upright again
         vec2 centre = pos.xy - (across * from.x + ahead * from.y / flat_) * cell_m;
