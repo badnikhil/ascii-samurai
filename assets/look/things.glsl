@@ -100,8 +100,8 @@ void main() {
     }
     if (stuff == NEEDLE) seen *= min(1.0, mix(0.70, 0.33, lit_rgb.w) / max(luminance(seen), 1e-3)); // no single needle glows, by day none outshines her
     if (stuff == FLAG || stuff == ROCK) seen *= mix(1.0, 0.42, lit_rgb.w); // or they outshine her
-    bool is_sign = stuff == NEEDLE || stuff == BARK; // it turns to the eye, also to the one in the water
-    float size = facing < 0.04 && !is_sign ? 0.0 : 1.0;
+    bool is_sign = stuff == NEEDLE || stuff == BARK; // it turns to the eye
+    float size = is_sign ? 1.0 - uMirror : facing < 0.04 ? 0.0 : 1.0; // the pine is left out of the water
     vAt = corner * 0.5 + 0.5;
     if (is_sign) { // in the plane of the picture, or it is squeezed
         across = normalize(cross(way, aGrain));
@@ -109,7 +109,6 @@ void main() {
     }
     pos += (across * corner.x * aHalf.x * fill.x + aGrain * corner.y * aHalf.y * fill.y) * size + aNormal * 0.006;
     vEdge = stuff != NEEDLE ? 0.0 : glyph == 0.0 ? 2.0 : 1.0;
-    if (stuff == NEEDLE && uMirror > 0.0) seen *= 0.45; // a tree in the water is a dim one
     vGlyph = glyph;
     vColour = seen;
     gl_Position = to_screen * vec4(mirrored(pos), 1.0);
@@ -123,7 +122,7 @@ out vec4 outColour;
 const float SPIKES = 11.0;
 const vec3 DARK = vec3(0.0009, 0.0010, 0.0018); // as in land.glsl
 void main() {
-    if (is_torn(min(vEdge, 1.0))) discard;
+    if (is_torn(0.0)) discard;
     if (vEdge > 1.5) { // the inside of a spray, ragged as needles are: one does not look through a crown
         vec2 off = vAt * 2.0 - 1.0;
         float spike = abs(fract(atan(off.y, off.x) / 6.2831853 * SPIKES) - 0.5) * 2.0;

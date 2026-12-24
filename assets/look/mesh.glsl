@@ -31,7 +31,8 @@ out vec4 outColour;
 void main() {
     if (uPass == 3) { outColour = vec4(0.0, 0.0, 0.0, 1.0); return; }
     if (uPass != 0) { outColour = vec4(1.0); return; }
-    if (is_torn(vStuff == 26 ? 1.0 : 0.0)) discard; // 26: NEEDLE
+    if (uMirror > 0.0 && (vStuff == 25 || vStuff == 26)) discard; // BARK, NEEDLE: a pine torn by ripples is only shreds
+    if (is_torn(is_thing(vStuff) ? 0.0 : -0.22)) discard;
     float tall_m = LETTER_M * finer_of(vStuff), cols = cols_of(vWeave, tall_m); // hers, in the pond
     vec2 to_cell = vec2(cols, 1.0 / tall_m), dx = dFdx(vWeave.xy) * to_cell, dy = dFdy(vWeave.xy) * to_cell;
     if (is_thing(vStuff)) { // paper glows a little between its letters
@@ -54,7 +55,7 @@ void main() {
             float skin = ink_at(float(int[](5, 56, 3, 88, 11, 10, 40, 6)[own & 7u]), vec2(fract(on_it.x), 1.0 - fract(on_it.y))); // % X # x + * H &
             fill *= mix(1.0, mix(0.22, 1.5 + 1.1 * unit(hash_u(own)), skin), 0.35 + 0.65 * close_by(screen.z / length(eye.xyz - vPos)));
         }
-        outColour = vec4(max(fill * in_water(), uMirror > 0.0 ? vec3(0.0022, 0.0075, 0.0080) * (vStuff == 26 ? mix(1.0, 1.9, direct.w) : 1.0) : vec3(0.0009, 0.0010, 0.0018)), 1.0); // no blacker than the water
+        outColour = vec4(max(fill * in_water(), uMirror > 0.0 ? vec3(0.0022, 0.0075, 0.0080) : vec3(0.0009, 0.0010, 0.0018)), 1.0); // no blacker than the water
         return;
     }
     vec3 normal = normalize(vNormal), to_eye = normalize(seen_from() - vPos);

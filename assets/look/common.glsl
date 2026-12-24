@@ -132,13 +132,13 @@ vec3 seen_from() { return uMirror > 0.0 ? vec3(eye.xy, 2.0 * water_z() - eye.z) 
 float in_water() { return uMirror > 0.0 ? 0.55 : 1.0; }
 #ifndef VERTEX
 // whether a ripple has turned this row of the water away from what it mirrors, so that one sees the water
-bool is_torn(float more) { // more: 0 as a wall, 1 as a crown of needles
+bool is_torn(float more) { // more: 0 as a wall, less: more whole
     if (uMirror == 0.0) return false;
     vec3 way = fwd.xyz + (right.xyz * (gl_FragCoord.x - 0.5 * screen.x) + up.xyz * (gl_FragCoord.y - 0.5 * screen.y)) / screen.z;
     vec2 at = eye.xy + way.xy * ((water_z() - eye.z) / way.z) + mod(origin.xy, 1024.0);
     float row = dot(at, normalize(fwd.xy)) / 0.075, own = unit(hash_u(uint(int(floor(row)) + 4096)));
     float open = sin(dot(at, right.xy) * (4.0 + 4.0 * own) + 40.0 * own + screen.w * (0.5 + 0.5 * own));
-    return open > 0.62 - 1.02 * more + 0.9 * abs(fract(row) - 0.5);
+    return open > 0.62 - more + 0.9 * abs(fract(row) - 0.5);
 }
 #endif
 
