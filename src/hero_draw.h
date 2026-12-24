@@ -6,6 +6,7 @@
 #define HERO_DRAW_H
 #include "hero_cloth.h"
 #include "hero_gait.h"
+#include "hero_sit.h"
 #include "hero_sword.h"
 #include "view.h"
 
@@ -17,6 +18,8 @@ typedef struct {
     const HeroGait *gait;
     const HeroCloth *outfit;
     const HeroSword *sword;
+    const HeroSit *sit; /* these two only for the 3D view; NULL: nothing of it */
+    const ThrownKatana *thrown;
 } HeroFigure;
 
 #define HERO_TAIL_RADIUS_M 0.056f /* of the ponytail where it is thickest */

@@ -16,7 +16,8 @@ void hero_shown_shutdown(HeroShown *shown) {
     *shown = (HeroShown){ 0 };
 }
 
-void hero_shown_glide(HeroShown *shown, SolidMesh *mesh, const FormFrame *hips, double time_s) {
+void hero_shown_glide(HeroShown *shown, SolidMesh *mesh, const FormFrame *hips, double time_s,
+                      int32_t free_from) {
     const double since_s = time_s - shown->time_s;
     const int32_t count = mesh->vertex_count < shown->max ? mesh->vertex_count : shown->max;
     const bool goes_on = count == shown->count && since_s > 0 && since_s < FORGETS_S;
@@ -29,7 +30,8 @@ void hero_shown_glide(HeroShown *shown, SolidMesh *mesh, const FormFrame *hips, 
                           vec3_dot(off, axes->up) };
         const Vec3 way = vec3_sub(at, shown->at[i]);
         const float way_m2 = vec3_dot(way, way);
-        if (!goes_on || way_m2 <= most_m * most_m || vertex->stuff == STUFF_BLADE) {
+        if (!goes_on || way_m2 <= most_m * most_m || vertex->stuff == STUFF_BLADE ||
+            i >= free_from) {
             shown->at[i] = at;
             continue;
         }

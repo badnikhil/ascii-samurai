@@ -65,6 +65,7 @@ static const Vec3 THUMB_CLOSED[4] = {
 #define RIGHT_TURNS_MOST_RAD (0.5f * PI_F)
 
 static void finger_points(const Finger *finger, float out, float closed, Vec3 *points);
+static Finger finger_laid(int32_t nth, const HandLaid *laid);
 static void thumb_points(float out, float closed, Vec3 *points);
 static FormFrame open_frame(int32_t side, const HandPose *pose);
 static FormFrame closed_frame(int32_t side, const HandPose *pose, const HandGrip *grip);
@@ -118,15 +119,32 @@ void hero_hand_put(FormFitting *fit, int32_t side, const HandPose *pose) {
     Vec3 points[FINGER_ROWS * FINGER_COLS];
     for (int32_t i = 0; i <= FINGERS; i++) {
         if (i < FINGERS) {
-            finger_points(&FINGER[i], out, closed, points);
+            const Finger finger = finger_laid(i, &pose->laid);
+            finger_points(&finger, out, closed, points);
         } else {
-            thumb_points(out, closed, points);
+            thumb_points(out, fmaxf(closed, 0.9f * pose->laid.two), points);
         }
         for (int32_t k = 0; k < FINGER_ROWS * FINGER_COLS; k++) {
             points[k] = form_frame_point(&hand, points[k]);
         }
         form_put_points(fit, points);
     }
+}
+
+/* On her thigh the fingers are nearly flat. Two of them out hold a blade as thick as a finger-nail is
+ * wide between their middle bones; before that they are a hand's gap apart. The others shut. */
+static Finger finger_laid(int32_t nth, const HandLaid *laid) {
+    static const float FLAT[3] = { 5, 13, 8 }, OUT[3] = { 1, 5, 3 };
+    static const float APART[2] = { 11, -8 }, NIPS[2] = { 3.7f, -1.3f };
+    Finger finger = FINGER[nth];
+    for (int32_t i = 0; i < 3; i++) {
+        finger.open[i] = lerpf(finger.open[i], FLAT[i], laid->weight);
+        finger.open[i] = lerpf(finger.open[i], nth < 2 ? OUT[i] : FINGER[nth].closed[i], laid->two);
+    }
+    if (nth < 2) {
+        finger.spread = lerpf(finger.spread, lerpf(APART[nth], NIPS[nth], laid->nips), laid->two);
+    }
+    return finger;
 }
 
 /* Rings along three bones, one at each joint and between them, and a round tip. */
@@ -182,6 +200,10 @@ FormFrame hero_hand_frame(int32_t side, const HandPose *pose) {
     const float on_other = clampf(pose->other.weight, 0, 1);
     const float held = fminf(on_grip + on_other, 1);
     const FormFrame open = open_frame(side, pose);
+    if (held == 0 && pose->laid.weight > 0) {
+        const FormFrame laid = { pose->wrist, pose->laid.axes, { 0, 0, 0 } };
+        return turned_between(&open, &laid, pose->laid.weight, PI_F);
+    }
     if (held == 0) {
         return open;
     }

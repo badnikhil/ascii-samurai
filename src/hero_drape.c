@@ -233,6 +233,7 @@ static void skirt_surface(const Drape *drape, Vec3 *points) {
     const Vec3 pelvis = drape->pose->joint[JOINT_PELVIS];
     const BodyAxes *axes = &drape->pose->axes[TURNS_WITH_PELVIS];
     Vec3 column[SKIRT_NODE_COLS][SKIRT_ROWS];
+    const float shown = drape->cloth->is_seated ? 1 : SKIRT_SHOWN; /* on the floor all of it */
     for (int32_t col = 0; col < SKIRT_NODE_COLS; col++) {
         Vec3 nodes[WAY_MAX];
         for (int32_t row = 0; row < piece->rows; row++) {
@@ -241,7 +242,7 @@ static void skirt_surface(const Drape *drape, Vec3 *points) {
         }
         for (int32_t row = 0; row < SKIRT_ROWS; row++) {
             column[col][row] =
-                shape_way(nodes, piece->rows, SKIRT_SHOWN * (float)row / (SKIRT_ROWS - 1));
+                shape_way(nodes, piece->rows, shown * (float)row / (SKIRT_ROWS - 1));
         }
     }
     for (int32_t col = 0; col < SKIRT_COLS; col++) {

@@ -51,6 +51,10 @@
 #define SPARK_SLOWEST_MPS 1.5f
 #define SPARK_FASTEST_MPS 4.5f /* taste, as is how many there are; their way is a throw */
 #define SPARK_SALT 0x5baau
+#define CATCH_SPARKS 90 /* of a blade that is caught (add_catch) */
+#define CATCH_LASTS_S 0.55f
+#define CATCH_LETTER 0.85f
+#define CATCH_SALT 0xca7cu
 /* a culm of bamboo and more; a cut that lands gives 40 to 110 J, a graze or a twig less than 10 */
 #define BREATH_FROM_J 10.0f
 #define BREATH_AGAIN_STEPS 90
@@ -65,7 +69,7 @@
 
 /* no vowel, no P and no S, so that no word can stand there (letter_ramp.glsl) */
 static const char TIP_SIGNS[] = "=#%=", OUTER_SIGNS[] = "+=x-", INNER_SIGNS[] = "-:.'";
-static const char MARK_SIGNS[] = "#%#X", SPARK_SIGNS[] = "*+'.", SPLINTER_SIGNS[] = "/-\\'";
+static const char MARK_SIGNS[] = "#%#X", SPARK_SIGNS[] = "*+'.", SPLINTER_SIGNS[] = "/-\\'", CATCH_SIGNS[] = "-*=+";
 
 typedef struct { /* a place of the arc, along the way of the tip */
     BladeLine blade;
@@ -94,6 +98,7 @@ static bool first_seen(const LookScene *look, Vec3 from, Vec3 way, float *in_out
 static void add_mark(LookScene *look, const BlowMark *mark, const BlowTrace *trace, float alpha);
 static Vec3 stroke_place(const BlowMark *mark, const BlowTrace *trace, float share, float least_m);
 static void add_sparks(LookScene *look, const BlowMark *mark, Vec3 from, float alpha);
+static void add_catch(LookScene *look, const Sim *sim);
 static bool is_whole(const BlowMark *mark);
 static Vec3 mark_place(const BlowMark *mark, float share, float least_m);
 static void add_letter(LookScene *look, BlowLetter letter);
@@ -248,6 +253,7 @@ void look_blow_collect(LookScene *look, const Blow *blow, const Sim *sim, bool d
     const float alpha = 1 - look->back_s / SIM_DT_S;
     look->blow.dim = dims ? blow_dim(blow, alpha) : 0;
     add_arc(look, blow, &sim->sword, alpha);
+    add_catch(look, sim);
     for (int32_t i = 0; i < blow->mark_count; i++) {
         const BlowTrace *trace = trace_of(look, &blow->marks[i], i);
         if (!trace->is_bare && !blow->marks[i].flies) {
@@ -541,6 +547,47 @@ static void add_sparks(LookScene *look, const BlowMark *mark, Vec3 from, float a
                                        .light = left,
                                        .white = mark->is_wood ? BLOW_SPLINTER : BLOW_SPARK,
                                        .glyph = sign_of(signs, own >> 8) });
+    }
+}
+
+/* A blade that is stopped between two fingers: sparks spray on the way it came and off to its sides,
+ * most of them while the steel still slides. All from how long ago it was, nothing is stored. */
+static void add_catch(LookScene *look, const Sim *sim) {
+    const HeroSit *sit = &sim->sit;
+    const float held_s = sit->held_s - look->back_s;
+    if (!sit->sits || sit->held_s < 0 || held_s < 0 || held_s > CATCH_LASTS_S) {
+        return;
+    }
+    const Vec3 along = vec3_scale(sit->to_thrower, -1), up = { 0, 0, 1 };
+    const Vec3 side = vec3_cross(up, along), from = sim->shock.at;
+    const float high_m = CATCH_LETTER * letter_height(look);
+    for (int32_t i = 0; i < CATCH_SPARKS; i++) {
+        const float slides = hash_unit(i, 1, CATCH_SALT); /* where of the blade, and when */
+        const float t = held_s - 0.010f * slides * slides;
+        const float lives_s = CATCH_LASTS_S * (0.25f + 0.75f * hash_unit(i, 2, CATCH_SALT));
+        if (t < 0 || t > lives_s) {
+            continue;
+        }
+        const float any = hash_unit(i, 3, CATCH_SALT), mps = lerpf(1.2f, 7.5f, any * any);
+        const float turn = TAU_F * hash_unit(i, 4, CATCH_SALT), wide = hash_unit(i, 5, CATCH_SALT);
+        const Vec3 off = vec3_add(vec3_scale(side, cosf(turn)), vec3_scale(up, sinf(turn) + 0.25f));
+        const Vec3 way =
+            vec3_norm(vec3_add(vec3_scale(along, 0.55f - 0.9f * wide), vec3_scale(off, 0.8f)));
+        const float slowed_s = 0.12f * (1 - expf(-t / 0.12f)); /* so light a crumb the air stops */
+        Vec3 vel = vec3_scale(way, mps * expf(-t / 0.12f)), pos = vec3_add(from, vec3_scale(way, mps * slowed_s));
+        pos = vec3_sub(pos, vec3_scale(along, 0.02f * slides));
+        pos.z -= 0.35f * GRAVITY_MPS2 * t * t;
+        vel.z -= 0.7f * GRAVITY_MPS2 * t;
+        const Vec3 to_eye = vec3_sub(look->camera.eye, pos), goes = vec3_norm(vel);
+        const float left = 1 - t / lives_s, streak = 1 + 0.35f * fminf(vec3_len(vel), 6);
+        const float size_m = high_m * lerpf(0.5f, 1.1f, hash_unit(i, 6, CATCH_SALT));
+        add_letter(look,
+                   (BlowLetter){ .pos = pos,
+                                 .along = vec3_scale(goes, 0.5f * LETTER_BROAD * size_m * streak),
+                                 .over = vec3_scale(vec3_norm(vec3_cross(to_eye, goes)), 0.5f * size_m),
+                                 .light = left,
+                                 .white = BLOW_SPARK,
+                                 .glyph = sign_of(CATCH_SIGNS, (uint32_t)i) });
     }
 }
 

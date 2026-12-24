@@ -195,7 +195,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     int32_t counts[4];
     Vec4 gusts;
     float over_mean[LOOK_GUST_BINS];
-    Vec4 wave, pond, lit, shade, eyes[SIDE_COUNT], air, fresh, flood, fly_light, clouds;
+    Vec4 wave, pond, lit, shade, eyes[SIDE_COUNT], air, fresh, flood, fly_light, clouds, shock;
 } FrameBlock;
 
 typedef struct { /* a mesh on the card */
@@ -777,7 +777,7 @@ static void upload_block(const LookScene *look) {
                   look->wind_mean_mps.y },
         .screen = { (float)L.width, (float)L.height, (float)L.height / (2 * ORBIT_HALF_VIEW),
                     look->time_s },
-        .counts = { look->sphere_count, (int32_t)look->tricks_off, 0, look->dressed_by != NULL },
+        .counts = { look->sphere_count, (int32_t)look->tricks_off, 0, look->dressed_by && !look->set.is_in_the_wild },
         .lit = vec4_of_light(light->lit, light->day),
         .shade = vec4_of_light(light->shade, light->lamps),
         .air = { look->air_m.x, look->air_m.y, L.work == &LIGHT,
@@ -788,6 +788,7 @@ static void upload_block(const LookScene *look) {
                        1 / (LOOK_FLY_LIGHT_COLS * LOOK_FLY_LIGHT_CELL_M), look->life.fly_count > 0 },
         .clouds = { fmodf(look->clouds.corner_m.x + o.x, CLOUD_ROUND_M),
                     fmodf(look->clouds.corner_m.y + o.y, CLOUD_ROUND_M), look->clouds.share, 0 },
+        .shock = look->shock,
     };
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
     add_wind(&block, look);
@@ -1017,7 +1018,7 @@ static void set_mirror(bool is_on) {
 static void draw_land(const LookScene *look, LookPass pass) {
     glBindVertexArray(L.empty_vao);
     /* where people keep the ground it is paved */
-    const bool is_wild = pass == PASS_PICTURE && !look->dressed_by;
+    const bool is_wild = pass == PASS_PICTURE && (!look->dressed_by || look->set.is_in_the_wild);
     const ProgramId program = is_wild ? PROGRAM_WILD_LAND : PROGRAM_LAND;
     use(program, pass);
     const GLint ring_at = place_of(program, "uRing");

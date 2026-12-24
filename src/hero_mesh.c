@@ -40,8 +40,14 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
     BodyPose pose = body_pose_at(&her->gait->body, alpha);
     const Vec3 left_was = pose.joint[JOINT_WRIST + SIDE_LEFT];
     const Vec3 right_was = pose.joint[JOINT_WRIST + SIDE_RIGHT];
-    const KatanaPlace katana = hero_katana_at(her->sword, &pose, alpha);
-    hold_arms_off(&pose, her->sword, &katana, alpha);
+    KatanaPlace katana = hero_katana_at(her->sword, &pose, alpha);
+    if (her->sit && her->sit->sits) { /* it lies beside her */
+        katana = hero_katana_laid(&her->sit->laid);
+    }
+    const bool sits = her->sit && her->sit->sits;
+    if (!sits) {
+        hold_arms_off(&pose, her->sword, &katana, alpha);
+    }
     const TrunkFrames trunk = trunk_frames(&pose);
     FormFitting fit = forms_begin(mesh, origin);
     hero_dress_put(&fit, &trunk);
@@ -69,9 +75,14 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
     }
     hero_drape_put(&fit, &drape);
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
-        hero_foot_put(&fit, side, &pose);
+        if (sits) { /* under the hakama */
+            hero_foot_hide(&fit, pose.joint[JOINT_PELVIS]);
+        } else {
+            hero_foot_put(&fit, side, &pose);
+        }
     }
     hero_katana_put(&fit, &katana);
+    hero_katana_put_thrown(&fit, her->thrown, pose.joint[JOINT_PELVIS], alpha);
     forms_end(&fit);
 }
 
@@ -85,6 +96,7 @@ static void cut_all(void) {
     hero_foot_cut(SIDE_LEFT);
     hero_foot_cut(SIDE_RIGHT);
     hero_katana_cut();
+    hero_katana_cut_thrown();
     forms_finish();
 }
 
@@ -161,11 +173,17 @@ static HandPose hand_pose(const HeroFigure *her, const BodyPose *pose, int32_t s
     const float on_mouth =
         side == SIDE_LEFT ? clampf(hero_sword_channel_at(sword, SWORD_LEFT_MOUTH, alpha), 0, 1) : 0;
     const Vec3 to_tip = hero_sheath_at(sword, alpha).to_tip;
+    HandLaid laid = { .weight = 0 };
+    if (her->sit && her->sit->sits) {
+        const SitHand hand = hero_sit_hand_at(her->sit, side, alpha);
+        laid = (HandLaid){ hand.axes, 1, hand.two, hand.nips };
+    }
     return (HandPose){ pose->joint[JOINT_ELBOW + side],
                        wrist,
                        tip,
                        &pose->axes[TURNS_WITH_CHEST],
                        { fist, hero_sword_at(sword, alpha).axes.fwd, on_hilt },
                        { vec3_add(fist, vec3_scale(to_tip, SHEATH_GRIP_M * on_mouth)),
-                         vec3_scale(to_tip, -1), on_mouth } };
+                         vec3_scale(to_tip, -1), on_mouth },
+                       laid };
 }

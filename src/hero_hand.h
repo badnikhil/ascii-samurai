@@ -11,10 +11,17 @@ typedef struct { /* what a hand is at, as far as `weight` 0..1 */
     float weight;
 } HandGrip;
 
+typedef struct {  /* laid somewhere, not hanging: `axes` as those of hero_hand_frame */
+    BodyAxes axes;
+    float weight; /* 0..1 */
+    float two, nips; /* hero_sit.h: SitHand */
+} HandLaid;
+
 typedef struct {
     Vec3 elbow, wrist, tip;
     const BodyAxes *chest;
     HandGrip grip, other; /* it opens on its way from the one to the other */
+    HandLaid laid;        /* for a hand that grips nothing */
 } HandPose;
 
 void hero_hand_cut(int32_t side);

@@ -28,6 +28,7 @@ layout(std140) uniform Frame {
     vec4 flood;         // x: the height of the still water that mirrors; from the origin; y: 1 with puddles; z: 1 when anything is wet
     vec4 fly_light;     // of uFlyLight: its corner from the origin, 1 / its size, 1 when there is a light
     vec4 clouds;        // where the origin is on the map of the clouds, metres; z: the share of the land under them
+    vec4 shock;         // of a blow that was stopped: its middle from the origin; how far its ring has run, metres; 0..1 how strong it is
 };
 uniform sampler2D uClouds;  // look_clouds.h
 uniform sampler2DArray uGlyphs;
@@ -247,6 +248,13 @@ vec3 stage_of(vec3 pos, vec3 normal) {
 vec3 paper_by_day(vec3 stage) { return vec3(0.80, 0.63, 0.40) * (0.42 + 0.34 * stage); }
 // What the world keeps of its brightness while a hard blow holds its breath (look_blow.c). For the finished colour,
 // not for the light: that chooses the letters too, and they would change. Not for her, nor for what shines itself.
+// the ring of a stopped blow on water: one crest, and two smaller ones behind it; 0..1
+float shock_on_water(vec2 at) {
+    if (shock.w <= 0.0) return 0.0;
+    float behind = shock.z - length(at - shock.xy), sum = 0.0;
+    for (int i = 0; i < 3; i++) sum += exp(-pow((behind - 0.42 * float(i)) / (0.10 + 0.03 * float(i)), 2.0)) * (1.0 - 0.33 * float(i));
+    return min(sum * smoothstep(0.0, 0.25, shock.w), 1.0);
+}
 float world_left() { return 1.0 - air.w; }
 float world_left(bool is_lamp) { return is_lamp ? mix(world_left(), 1.0, shade_rgb.w) : world_left(); }
 

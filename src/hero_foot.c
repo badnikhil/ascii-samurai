@@ -150,6 +150,12 @@ static void cut_leg(float from_m, float to_m, float more_m, int32_t rows, uint8_
     form_set_shares(shares);
 }
 
+void hero_foot_hide(FormFitting *fit, Vec3 at) {
+    for (int32_t i = 0; i < 6; i++) { /* leg, sock, foot, sole, two straps */
+        form_put_nothing(fit, at);
+    }
+}
+
 void hero_foot_put(FormFitting *fit, int32_t side, const BodyPose *pose) {
     const Vec3 hip = pose->joint[JOINT_HIP + side], knee = pose->joint[JOINT_KNEE + side];
     const Vec3 ankle = pose->joint[JOINT_ANKLE + side], ball = pose->joint[JOINT_BALL + side];

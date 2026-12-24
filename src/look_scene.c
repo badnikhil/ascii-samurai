@@ -7,6 +7,7 @@
 #include "grass_trail.h"
 #include "hash.h"
 #include "hero_head.h"
+#include "hero_katana.h"
 #include "hero_mesh.h"
 #include "sim.h"
 #include "world.h"
@@ -143,6 +144,9 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look_clippings_collect(&look->clippings, &sim->clippings, &moment);
     collect_tiles(look);
     collect_wind(look, &sim->wind);
+    const float shock_s = fmaxf(sim->shock.age_s - (1 - from->alpha) * SIM_DT_S, 0);
+    look->shock = (Vec4){ sim->shock.at.x - look->origin.x, sim->shock.at.y - look->origin.y,
+                          SHOCK_MPS * shock_s, shock_left(&sim->shock) };
     look->rain = &sim->rain;
     look->puddles = &sim->puddles;
     look->back_s = (1 - from->alpha) * SIM_DT_S;
@@ -170,7 +174,7 @@ static void collect_her(LookScene *look, const LookFrom *from) {
     const float level_m = look->has_fresh ? fmaxf(look->fresh_m, sea_m) : sea_m;
     const float carried_m = look_carried_m(look->her.z, level_m);
     look->her.z += carried_m;
-    const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword };
+    const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword, &sim->sit, &sim->thrown };
     const Vec3 origin = { look->origin.x, look->origin.y, look->origin.z - carried_m };
     hero_mesh_add(&look->hero, &her, origin, from->alpha);
     BodyPose pose = body_pose_at(&sim->gait.body, from->alpha);
@@ -180,7 +184,8 @@ static void collect_her(LookScene *look, const LookFrom *from) {
     const FormFrame hips = { vec3_sub(pose.joint[JOINT_PELVIS], look->origin),
                              pose.axes[TURNS_WITH_PELVIS],
                              { 0, 0, 0 } };
-    hero_shown_glide(&look->shown, &look->hero, &hips, picture_time_s(from));
+    hero_shown_glide(&look->shown, &look->hero, &hips, picture_time_s(from),
+                     look->hero.vertex_count - hero_katana_thrown_vertices());
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         add_sphere(look, pose.joint[joint_of(JOINT_ANKLE, (Side)side)], 0.13f);
         add_sphere(look, pose.joint[joint_of(JOINT_KNEE, (Side)side)], 0.16f);
@@ -191,7 +196,7 @@ static void collect_her(LookScene *look, const LookFrom *from) {
         look->eyes[side] =
             vec3_add(pose.joint[JOINT_HEAD], body_axes_vector(&pose.axes[TURNS_WITH_HEAD], eye));
     }
-    look->eyes_open = eyes_open_at(look->time_s);
+    look->eyes_open = sim->sit.sits ? sim->sit.eyes_open : eyes_open_at(look->time_s);
 }
 
 /* One blink in every BLINK_EVERY_S, at a moment of its own: they close fast and open slowly. */
@@ -211,6 +216,7 @@ static void collect_set(LookScene *look, const LookFrom *from) {
     LookSet *set = &look->set;
     mesh_clear(&set->mesh);
     set->lamp_count = 0;
+    set->is_in_the_wild = false;
     memset(set->lamp, 0, sizeof set->lamp);
     set->pond = (Vec4){ 0, 0, 0, 0 };
     look->dressed_by = from->dress;

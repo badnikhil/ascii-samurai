@@ -146,6 +146,7 @@ typedef struct LookScene {
     const Puddles *puddles;
     float back_s;        /* so long before the end of the step is the moment of the picture */
     LookBlow blow;       /* look_blow_collect fills it, after look_scene_collect */
+    Vec4 shock;          /* x, y; how far its ring has come, metres; how strong it is, 0..1 */
     uint32_t tricks_off; /* LOOK_ bits */
 } LookScene;
 

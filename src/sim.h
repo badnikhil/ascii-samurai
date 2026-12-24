@@ -39,6 +39,7 @@
 /*  7 hero body */
 #include "hero_cloth.h"
 #include "hero_gait.h"
+#include "hero_sit.h"
 #include "hero_sword.h"
 /*  8 vegetation */
 #include "bamboo.h"
@@ -52,6 +53,8 @@
 /* 11 ground */
 /* 12 fire */
 /* 13 objects */
+#include "shock.h"
+#include "thrown_katana.h"
 #include "village.h"
 /* 14 particles */
 #include "clippings.h"
@@ -120,6 +123,7 @@ typedef struct Sim {
     HeroGait gait;    /* her joints; follows the hero entity, zeroed without one */
     HeroSword sword;  /* the same */
     HeroCloth outfit; /* her hair and clothes; the same */
+    HeroSit sit;      /* zeroed: she is on her feet */
     /*  8 vegetation */
     GroundGrid ground; /* the 0.25 m grid; ahead of the first system that keeps its fields on it */
     Bamboo bamboo;     /* its colliders are in `colliders`; none where there is no map */
@@ -132,6 +136,8 @@ typedef struct Sim {
     /* 11 ground */
     /* 12 fire */
     /* 13 objects */
+    ThrownKatana thrown;
+    Shock shock; /* of a blade that was stopped */
     Village village; /* none until a scene lays one out; its solid things are in `colliders` */
     /* 14 particles */
     Clippings clippings; /* of the grass */
@@ -148,6 +154,10 @@ MUST_CHECK bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t
                                       int32_t posts_y);
 void sim_shutdown(Sim *sim); /* safe after a failed sim_init and when called twice */
 void sim_set_hero(Sim *sim, int32_t entity);     /* an index that is no entity means no hero */
+/* She sits there on her heels, at once, and stays: keys move her no more. */
+void sim_seat_hero(Sim *sim, Vec3 at, float heading_rad);
+/* at her who sits, from that side of the way she faces (to the left above 0); she will catch it */
+void sim_throw_katana(Sim *sim, float from_rad, float speed_mps, float flight_s);
 void sim_set_hero_pace(Sim *sim, HeroPace pace); /* HERO_WALK_MPS and so on until then */
 void sim_place_hero(Sim *sim, Vec2 at_m); /* onto the ground there, at rest; no hero: nothing */
 void sim_step(Sim *sim, const Input *in); /* one fixed step of SIM_DT_S */

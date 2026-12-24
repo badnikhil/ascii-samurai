@@ -4,6 +4,7 @@
 #ifndef LOOK_SET_H
 #define LOOK_SET_H
 #include <math.h>
+#include <stdbool.h>
 
 #include "mat4.h"
 #include "solid_mesh.h"
@@ -70,6 +71,7 @@ typedef struct LookSet {
     Vec4 lamps[LOOK_LAMPS]; /* also from `at`; w: how strong, 1 lights a yard */
     LookLamp lamp[LOOK_LAMPS];
     int32_t lamp_count;
+    bool is_in_the_wild; /* it stands on the island, whose ground and water go on round it */
     Vec4 pond; /* its middle from `at` and half its size; 0: none */
 } LookSet;
 

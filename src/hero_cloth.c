@@ -59,6 +59,31 @@ static const float SCARF_LENGTH_M[2] = { 0.80f, 0.60f }; /* the long end and the
 #define PRESSED_ROW_M 0.222f
 #define PLEAT_SPRING_PER_S2 20.0f
 
+/* Sitting on her heels: down from the waist every other column, the front first and on to her left
+ * as far as the back, (forward, left, up) from her hip joints. In front the cloth goes over her
+ * thighs and down before her knees, at the sides and behind it lies out on the floor. Laid by eye
+ * beside pictures. */
+#define SEATED_FLOOR_M (-0.245f)
+#define SEATED_SPRING_PER_S2 260.0f /* pulled smooth, and her legs lie on what is under them */
+/* clang-format off */
+static const float SEATED[HAKAMA_COLS / 2 + 1][HAKAMA_ROWS][3] = {
+    { { 0.086f, 0, 0.170f }, { 0.175f, 0, 0.030f }, { 0.290f, 0, -0.055f },
+      { 0.400f, 0, -0.125f }, { 0.460f, 0, SEATED_FLOOR_M } },
+    { { 0.074f, 0.057f, 0.170f }, { 0.170f, 0.100f, 0.040f }, { 0.290f, 0.125f, -0.045f },
+      { 0.405f, 0.140f, -0.115f }, { 0.465f, 0.150f, SEATED_FLOOR_M } },
+    { { 0.043f, 0.099f, 0.170f }, { 0.110f, 0.185f, 0.045f }, { 0.200f, 0.235f, -0.060f },
+      { 0.285f, 0.265f, -0.165f }, { 0.330f, 0.290f, SEATED_FLOOR_M } },
+    { { 0, 0.114f, 0.170f }, { 0, 0.200f, 0.055f }, { 0.010f, 0.255f, -0.055f },
+      { 0.020f, 0.310f, -0.160f }, { 0.030f, 0.360f, SEATED_FLOOR_M } },
+    { { -0.043f, 0.099f, 0.170f }, { -0.090f, 0.175f, 0.055f }, { -0.140f, 0.225f, -0.055f },
+      { -0.180f, 0.270f, -0.165f }, { -0.210f, 0.310f, SEATED_FLOOR_M } },
+    { { -0.074f, 0.057f, 0.170f }, { -0.150f, 0.100f, 0.065f }, { -0.215f, 0.130f, -0.045f },
+      { -0.270f, 0.155f, -0.165f }, { -0.310f, 0.180f, SEATED_FLOOR_M } },
+    { { -0.086f, 0, 0.170f }, { -0.165f, 0, 0.070f }, { -0.235f, 0, -0.045f },
+      { -0.285f, 0, -0.165f }, { -0.330f, 0, SEATED_FLOOR_M } },
+};
+/* clang-format on */
+
 #define SETTLE_STEPS 40
 
 /* The wind field ends at gusts of 5 m; what makes a ribbon flutter are eddies of its own size. */
@@ -134,7 +159,9 @@ static const Vec2 COLUMN_SIDES[HAKAMA_COLS] = {
 
 #define NODES_PER_PIECE_MAX (HAKAMA_COLS * HAKAMA_ROWS)
 
-static Vec3 open_place(int32_t part, int32_t col, int32_t row);
+static void put_on(HeroCloth *outfit, const Skeleton *body);
+static Vec3 open_place(const HeroCloth *outfit, int32_t part, int32_t col, int32_t row);
+static Vec3 seated_place(int32_t col, int32_t row);
 static Vec3 hakama_open_place(int32_t col, int32_t row);
 static Vec3 held_place(int32_t part, const BodyPose *pose, int32_t col, int32_t row);
 static Vec3 sleeve_seam(const BodyPose *pose, int32_t side, int32_t col);
@@ -154,11 +181,22 @@ static void keep_above_ground(Cloth *cloth, const float *ground_m);
 
 void hero_cloth_dress(HeroCloth *outfit, const Skeleton *body) {
     memset(outfit, 0, sizeof *outfit);
+    put_on(outfit, body);
+}
+
+void hero_cloth_dress_seated(HeroCloth *outfit, const Skeleton *body, float floor_m) {
+    memset(outfit, 0, sizeof *outfit);
+    outfit->is_seated = true;
+    outfit->floor_m = floor_m;
+    put_on(outfit, body);
+}
+
+static void put_on(HeroCloth *outfit, const Skeleton *body) {
     for (int32_t part = 0; part < OUTFIT_COUNT; part++) {
         const ClothPiece *piece = &CLOTHS[OUTFIT[part].kind].piece;
         Vec3 open[NODES_PER_PIECE_MAX];
         for (int32_t i = 0; i < piece->cols * piece->rows; i++) {
-            open[i] = open_place(part, i % piece->cols, i / piece->cols);
+            open[i] = open_place(outfit, part, i % piece->cols, i / piece->cols);
         }
         cloth_add(&outfit->cloth, *piece, open);
     }
@@ -183,6 +221,9 @@ void hero_cloth_step(HeroCloth *outfit, const Skeleton *body, const WindField *w
         ground_m[i] = terrain_height(terrain, outfit->origin.x + cloth->pos[i].x,
                                      outfit->origin.y + cloth->pos[i].y) -
                       outfit->origin.z;
+        if (outfit->is_seated) { /* what she sits on is wider than all that hangs from her */
+            ground_m[i] = fmaxf(ground_m[i], outfit->floor_m - outfit->origin.z);
+        }
     }
     feel_wind(outfit, body, wind, ground_m);
     move_with_body(outfit, body, ground_m, dt_s);
@@ -193,7 +234,7 @@ uint32_t hero_cloth_hash(const HeroCloth *outfit) {
 }
 
 /* The shape of a part spread out: only distances count, so it hangs anywhere. */
-static Vec3 open_place(int32_t part, int32_t col, int32_t row) {
+static Vec3 open_place(const HeroCloth *outfit, int32_t part, int32_t col, int32_t row) {
     const OutfitKind kind = OUTFIT[part].kind;
     const float down = (float)row / (float)(CLOTHS[kind].piece.rows - 1);
     switch (kind) {
@@ -204,7 +245,8 @@ static Vec3 open_place(int32_t part, int32_t col, int32_t row) {
         return (Vec3){ 0, 0, row == 0 ? band_m : -below_band_m };
     }
     case KIND_SLEEVE: return (Vec3){ SLEEVE_COL_M * (float)col, 0, -SLEEVE_DROP_M * down };
-    case KIND_HAKAMA: return hakama_open_place(col, row);
+    case KIND_HAKAMA:
+        return outfit->is_seated ? seated_place(col, row) : hakama_open_place(col, row);
     case KIND_RIBBON: return (Vec3){ 0, 0, -RIBBON_LENGTH_M * down };
     case KIND_SCARF:
         return (Vec3){ 0, SCARF_WIDE_M * ((float)col - 0.5f),
@@ -225,6 +267,12 @@ static Vec3 hakama_open_place(int32_t col, int32_t row) {
     const float left_m =
         row == 0 ? HAKAMA_WAIST_LEFT_M : lerpf(HAKAMA_HIPS_LEFT_M, HAKAMA_HEM_LEFT_M, down);
     return (Vec3){ fwd_m * side.x, left_m * side.y, HAKAMA_TOP_M - row_m * (float)row };
+}
+
+static Vec3 seated_place(int32_t col, int32_t row) {
+    const bool is_left = col <= HAKAMA_COLS / 2;
+    const float *at = SEATED[is_left ? col : HAKAMA_COLS - col][row];
+    return (Vec3){ at[0], is_left ? at[1] : -at[1], at[2] };
 }
 
 /* where the body holds a node of a held row, in the world */
@@ -289,7 +337,7 @@ static void hang_on(HeroCloth *outfit, const BodyPose *pose) {
         for (int32_t i = 0; i < piece->cols * piece->rows; i++) {
             const int32_t col = i % piece->cols, row = i / piece->cols;
             const int32_t from = row < last_held ? row : last_held;
-            const Vec3 below = vec3_sub(open_place(part, col, row), open_place(part, col, from));
+            const Vec3 below = vec3_sub(open_place(outfit, part, col, row), open_place(outfit, part, col, from));
             const Vec3 at = vec3_add(held_place(part, pose, col, from),
                                      body_axes_vector(&pose->axes[TURNS_WITH_PELVIS], below));
             cloth->pos[piece->first + i] = vec3_sub(at, outfit->origin);
@@ -329,7 +377,9 @@ static void move_with_body(HeroCloth *outfit, const Skeleton *body, const float 
         body_solids_at(now, &pose, outfit->origin, UPPER_BODY | LOWER_BODY | ARMS);
         cloth_fall(cloth, i, dt_s);
         cloth_hold_links(cloth);
-        keep_legs_inside(outfit, &pose); /* the links have pulled the hakama over them */
+        if (!outfit->is_seated) {
+            keep_legs_inside(outfit, &pose); /* the links have pulled the hakama over them */
+        }
         for (int32_t part = 0; part < OUTFIT_COUNT; part++) {
             cloth_keep_out(cloth, &cloth->pieces[part], CLOTHS[OUTFIT[part].kind].under, was, now);
         }
@@ -362,7 +412,10 @@ static void feel_wind(HeroCloth *outfit, const Skeleton *body, const WindField *
             wind_height_factor(cloth->pos[i].z - ground_m[i], WIND_ROUGHNESS_SHORT_GRASS_M);
         const Vec2 mean = vec2_scale(open_wind, share);
         const Vec2 eddy = vec2_scale(eddies[i], EDDY_SPREAD * vec2_len(mean));
-        cloth->air_mps[i] = (Vec3){ mean.x + eddy.x, mean.y + eddy.y, 0 };
+        const Vec2 at = { outfit->origin.x + cloth->pos[i].x, outfit->origin.y + cloth->pos[i].y };
+        const Vec2 shock =
+            outfit->shock.is_on ? shock_wind(&outfit->shock, at) : (Vec2){ 0, 0 };
+        cloth->air_mps[i] = (Vec3){ mean.x + eddy.x + shock.x, mean.y + eddy.y + shock.y, 0 };
     }
     /* she falls into the air under the hem */
     const float falls_mps = (body->prev[JOINT_PELVIS].z - pelvis.z) * SIM_HZ;
@@ -397,17 +450,19 @@ static void press_pleats(HeroCloth *outfit, const BodyPose *pose, float dt_s) {
     const int32_t first = cloth->pieces[OUTFIT_HAKAMA].first;
     const BodyAxes *axes = &pose->axes[TURNS_WITH_PELVIS];
     const Vec3 pelvis = vec3_sub(pose->joint[JOINT_PELVIS], outfit->origin);
+    const float spring_per_s2 = outfit->is_seated ? SEATED_SPRING_PER_S2 : PLEAT_SPRING_PER_S2;
     for (int32_t i = HAKAMA_COLS; i < HAKAMA_COLS * HAKAMA_ROWS; i++) {
         const int32_t row = i / HAKAMA_COLS;
         const float down = (float)(row - 1) / (HAKAMA_ROWS - 2);
         const Vec2 side = COLUMN_SIDES[i % HAKAMA_COLS];
-        const Vec3 pressed = { side.x * lerpf(PRESSED_HIPS_FWD_M, PRESSED_HEM_FWD_M, down),
+        const Vec3 a_shape = { side.x * lerpf(PRESSED_HIPS_FWD_M, PRESSED_HEM_FWD_M, down),
                                side.y * lerpf(PRESSED_HIPS_LEFT_M, PRESSED_HEM_LEFT_M, down),
                                HAKAMA_TOP_M - PRESSED_ROW_M * (float)row };
+        const Vec3 pressed = outfit->is_seated ? seated_place(i % HAKAMA_COLS, row) : a_shape;
         const Vec3 place = vec3_add(pelvis, body_axes_vector(axes, pressed));
         const Vec3 off = vec3_sub(place, cloth->pos[first + i]);
         cloth->vel_mps[first + i] =
-            vec3_add(cloth->vel_mps[first + i], vec3_scale(off, PLEAT_SPRING_PER_S2 * dt_s));
+            vec3_add(cloth->vel_mps[first + i], vec3_scale(off, spring_per_s2 * dt_s));
     }
 }
 

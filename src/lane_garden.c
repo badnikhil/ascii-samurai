@@ -67,8 +67,6 @@ static const SetWeave RAIL = { "==-=", SET_BAMBOO, { 0.080f, 0.090f }, 1.7f, 0.1
 static const SetWeave TIMBER = { "|lH|", SET_WOOD, { 0.070f, 0.115f }, 1.9f, 0.15f };
 static const SetWeave CROSSBAR = { "=", SET_WOOD, { 0.070f, 0.100f }, 1.2f, 0.15f };
 
-static void add_flat_stone(LookSet *set, Vec3 foot, Vec3 size, int32_t seed);
-static void add_boulder(LookSet *set, Vec4 at_size, int32_t seed);
 static void add_shore(LookSet *set);
 static void add_mound(LookSet *set, const Mound *mound, const SetWeave *weave);
 static void add_sign_of_mound(LookSet *set, const Mound *mound, const SetWeave *weave, Vec3 at,
@@ -82,10 +80,10 @@ void lane_garden_build(LookSet *set) {
     static const SetWeave LEAVES = { "&%8@&", SET_LEAF, { 0.072f, 0.084f }, 1.9f, 0.35f };
     for (int32_t i = 0; i < LANE_FLAGS; i++) {
         const Vec4 at = LANE_STONES[i];
-        add_flat_stone(set, (Vec3){ at.x, at.y, 0 }, (Vec3){ at.z, at.w, LANE_FLAG_UP_M }, 900 + i);
+        garden_flat_stone(set, (Vec3){ at.x, at.y, 0 }, (Vec3){ at.z, at.w, LANE_FLAG_UP_M }, 900 + i);
     }
     for (int32_t i = 0; i < LANE_ROCKS; i++) {
-        add_boulder(set, LANE_ROCKS_M[i], 940 + i);
+        garden_boulder(set, LANE_ROCKS_M[i], 940 + i);
     }
     add_shore(set);
     for (int32_t i = 0; i < LANE_SHRUBS; i++) {
@@ -120,7 +118,7 @@ static float stone_reach(float turn, int32_t seed) {
            0.025f * sinf(5 * turn + 3 * turned);
 }
 
-static void add_flat_stone(LookSet *set, Vec3 foot, Vec3 size, int32_t seed) {
+void garden_flat_stone(LookSet *set, Vec3 foot, Vec3 size, int32_t seed) {
     static const float OUT[] = { 0.001f, 0.93f, 1.0f, 1.03f }, UP[] = { 1.0f, 1.0f, 0.86f, -0.2f };
     static const char SKIN[] = "%8&@0#%6";
     const uint8_t stuff = seed % 3 == 1 ? SET_WARM_STONE : SET_STONE;
@@ -173,7 +171,7 @@ static void add_flat_stone(LookSet *set, Vec3 foot, Vec3 size, int32_t seed) {
 }
 
 /* broken, not turned: few corners, each pushed in or out, so that the light falls on faces */
-static void add_boulder(LookSet *set, Vec4 at_size, int32_t seed) {
+void garden_boulder(LookSet *set, Vec4 at_size, int32_t seed) {
     enum { COLS = 8, RINGS = 5, TRIES = 3 };
     static const float DOWN[RINGS] = { 0.001f, 0.42f, 0.85f, 1.25f, 1.62f };
     static const char MOSS[] = "%&*\"", SCARS[] = "%/&\\8o";
@@ -245,7 +243,7 @@ static void add_shore(LookSet *set) {
     ShoreStone stones[LANE_SHORE_MAX];
     const int32_t count = lane_shore(stones);
     for (int32_t i = 0; i < count; i++) {
-        add_flat_stone(set, stones[i].foot, stones[i].size, stones[i].seed);
+        garden_flat_stone(set, stones[i].foot, stones[i].size, stones[i].seed);
     }
 }
 
