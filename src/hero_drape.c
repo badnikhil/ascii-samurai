@@ -69,7 +69,9 @@ static const float STRAND[STRANDS][4] = {
 #define SLEEVE_CORNER 0.55f     /* the lower corner at the hand is round: so much is left there */
 #define SLEEVE_HANGS_FROM 0.36f /* of the arm: over it the sleeve is a pipe */
 #define SLEEVE_ROUND_ARM 0.12f  /* of its height over the arm: that stays by it, the rest hangs */
-#define SLEEVE_FIRM_M 0.10f     /* a bag shorter than that does not say where down is */
+/* a cut flings the net of the cloth up over her arm; drawn so it stands there like a board */
+#define SLEEVE_FLIES_UP 0.3f
+#define SLEEVE_FIRM_M 0.10f /* a bag shorter than that does not say where down is */
 
 #define RIBBON_HALF_M 0.013f
 #define SASH_HALF_M 0.027f
@@ -410,7 +412,8 @@ static void lay_arm(const Drape *drape, int32_t side, SleeveArm *arm) {
             vec3_norm(vec3_sub(shape_way(way, ARM_POINTS, fminf(on_way + 0.09f, 1)),
                                shape_way(way, ARM_POINTS, fmaxf(on_way - 0.09f, 0))));
         const float on_cloth = clampf((t - SLEEVE_HANGS_FROM) / (1 - SLEEVE_HANGS_FROM), 0, 1);
-        const Vec3 bag = vec3_sub(shape_way(hem, piece->cols, on_cloth), at);
+        Vec3 bag = vec3_sub(shape_way(hem, piece->cols, on_cloth), at);
+        bag.z *= bag.z > 0 ? SLEEVE_FLIES_UP : 1;
         const float along_m = vec3_dot(bag, along);
         const Vec3 off = vec3_sub(bag, vec3_scale(along, along_m));
         const float hangs = SLEEVE_LONG * shape_smooth(SLEEVE_HANGS_FROM - 0.12f, 0.75f, t) *
