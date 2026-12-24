@@ -19,6 +19,14 @@
 #define EDGE_FLAT_Y 0.87f
 /* so near to its sheath the blade is in it */
 #define IN_SHEATH_M 0.05f
+/* Worn at rest, (forward, left, up) from the pelvis: the guard a fist before her sash, the hilt
+ * towards the middle of her, the sheath through the sash and out behind her left hip. */
+static const Vec3 REST_MOUTH_M = { 0.125f, 0.107f, 0.250f };
+static const Vec3 REST_WAY = { -0.860f, 0.170f, -0.470f };
+#define PIPE_ROUND_M 0.021f /* hilt and sheath with their fittings, to keep off */
+#define GUARD_MORE_M 0.019f
+#define GUARD_NEAR_M 0.025f
+#define DRAPE_M 0.03f /* cloth that lies over it comes down this far beside it */
 
 /* clang-format off */
 /* along, half its height and its breadth */
@@ -33,6 +41,7 @@ static const float HILT[][3] = {
 };
 /* clang-format on */
 
+static FormFrame sheath_frame(Vec3 mouth, Vec3 to_tip, Vec3 edge);
 static float curve_at(float along_m);
 static void cut_blade(void);
 static void cut_pipe(const float (*table)[3], int32_t table_rows, const FormCut *cut);
@@ -60,30 +69,76 @@ void hero_katana_cut(void) {
     cut_cord();
 }
 
-void hero_katana_put(FormFitting *fit, const HeroSword *sword, const BodyAxes *pelvis,
-                     float alpha) {
+KatanaPlace hero_katana_at(const HeroSword *sword, const BodyPose *pose, float alpha) {
     const SwordHold hold = hero_sword_at(sword, alpha);
     const Sheath sheath = hero_sheath_at(sword, alpha);
-    const FormFrame held = { hold.base, hold.axes, { 0, 0, 0 } };
+    const BodyAxes *pelvis = &pose->axes[TURNS_WITH_PELVIS];
+    const float hands = fmaxf(hero_sword_channel_at(sword, SWORD_RIGHT, alpha),
+                              fmaxf(hero_sword_channel_at(sword, SWORD_LEFT, alpha),
+                                    hero_sword_channel_at(sword, SWORD_LEFT_MOUTH, alpha)));
+    const float rest = 1 - shape_smooth(0, 1, hands);
+    const Vec3 rest_at =
+        vec3_add(pose->joint[JOINT_PELVIS], body_axes_vector(pelvis, REST_MOUTH_M));
+    const Vec3 mouth = vec3_lerp(sheath.mouth, rest_at, rest);
+    const Vec3 to_tip =
+        vec3_norm(vec3_lerp(sheath.to_tip, body_axes_vector(pelvis, vec3_norm(REST_WAY)), rest));
     /* the sheath turns with the sword that is laid into it */
-    const float flat = clampf(sword->channel[SWORD_SHEATH_TURN], 0, 1);
+    const float flat = clampf(hero_sword_channel_at(sword, SWORD_SHEATH_TURN, alpha), 0, 1);
     const Vec3 edge =
         body_axes_vector(pelvis, (Vec3){ flat * EDGE_FLAT_X, flat * EDGE_FLAT_Y, 1 - flat });
-    const Vec3 left = vec3_cross(edge, sheath.to_tip);
-    const FormFrame worn = { sheath.mouth,
-                             body_axes_from(left, vec3_cross(sheath.to_tip, left)),
-                             { 0, 0, 0 } };
-    const bool is_in = vec3_len(vec3_sub(hold.base, sheath.mouth)) < IN_SHEATH_M;
-    if (is_in) {
-        form_put_nothing(fit, hold.base);
+    KatanaPlace place = { .held = { hold.base, hold.axes, { 0, 0, 0 } },
+                          .worn = sheath_frame(mouth, to_tip, edge),
+                          .is_in = vec3_len(vec3_sub(hold.base, sheath.mouth)) < IN_SHEATH_M };
+    if (place.is_in && rest > 0) {
+        place.held.at = vec3_add(mouth, vec3_scale(vec3_sub(hold.base, sheath.mouth), 1 - rest));
+        place.held.axes = place.worn.axes;
+    }
+    return place;
+}
+
+KatanaPlace hero_katana_rest(void) {
+    const FormFrame worn = sheath_frame(REST_MOUTH_M, vec3_norm(REST_WAY), (Vec3){ 0, 0, 1 });
+    return (KatanaPlace){ worn, worn, true };
+}
+
+static FormFrame sheath_frame(Vec3 mouth, Vec3 to_tip, Vec3 edge) {
+    const Vec3 left = vec3_cross(edge, to_tip);
+    return (FormFrame){ mouth, body_axes_from(left, vec3_cross(to_tip, left)), { 0, 0, 0 } };
+}
+
+/* Seen along `out` the sword is a line, thick at the guard. */
+float hero_katana_clear_m(const KatanaPlace *katana, Vec3 at, Vec3 out, float room_m) {
+    const Vec3 way = katana->worn.axes.fwd, off = vec3_sub(at, katana->worn.at);
+    const Vec3 seen_way = vec3_sub(way, vec3_scale(out, vec3_dot(way, out)));
+    const Vec3 seen_off = vec3_sub(off, vec3_scale(out, vec3_dot(off, out)));
+    const float along_m =
+        clampf(vec3_dot(seen_off, seen_way) / fmaxf(vec3_dot(seen_way, seen_way), 0.01f),
+               katana->is_in ? -HILT_M : 0, SHEATH_M);
+    const Vec3 beside = vec3_sub(seen_off, vec3_scale(seen_way, along_m));
+    const float beside_m2 = vec3_dot(beside, beside);
+    const float ahead_m = along_m * vec3_dot(way, out) - vec3_dot(off, out);
+    const float most_m = PIPE_ROUND_M + GUARD_MORE_M + room_m, far_m = 2 * most_m + DRAPE_M;
+    /* PERF: nearly all of her cloth is nowhere near it; that saves 0.1 ms a picture */
+    if (ahead_m + most_m <= 0 || beside_m2 >= far_m * far_m) {
+        return 0;
+    }
+    const float guard_m = katana->is_in ? GUARD_MORE_M * shape_bell(along_m, GUARD_NEAR_M) : 0;
+    const float reach_m = PIPE_ROUND_M + guard_m + room_m;
+    return fmaxf(ahead_m + reach_m, 0) *
+           shape_smooth(2 * reach_m + DRAPE_M, reach_m, sqrtf(beside_m2));
+}
+
+void hero_katana_put(FormFitting *fit, const KatanaPlace *katana) {
+    if (katana->is_in) {
+        form_put_nothing(fit, katana->held.at);
     } else {
-        form_put(fit, &held);
+        form_put(fit, &katana->held);
     }
     for (int32_t i = 0; i < 4; i++) { /* guard, hilt and its two fittings */
-        form_put(fit, &held);
+        form_put(fit, &katana->held);
     }
     for (int32_t i = 0; i < 4; i++) { /* sheath, its end, the cord round it and hanging */
-        form_put(fit, &worn);
+        form_put(fit, &katana->worn);
     }
 }
 
