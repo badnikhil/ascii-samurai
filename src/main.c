@@ -8,6 +8,7 @@
 #include "almanac.h"
 #include "celestial.h"
 #include "glr.h"
+#include "hearing.h"
 #include "hud.h"
 #include "input_script.h"
 #include "look_scene.h"
@@ -15,14 +16,18 @@
 #include "scene.h"
 #include "scene_panel.h"
 #include "settings.h"
+#include "sound.h"
 #include "stopwatch.h"
 #include "ui.h"
 #include "view_layers.h"
+#include "wav.h"
 
 #define FRAMES_TO_SETTLE 20
 #define SETTINGS_PATH "settings.cfg"
 #define MAX_DUMPS 16
+#define RAIN_MOST_MM_H 200 /* the hardest hour ever measured had 305 */
 #define DEG (PI_F / 180)
+#define STEP_SOUND_FRAMES (SOUND_HZ / SIM_HZ)
 #define PATH_CHARS 64
 #define SCRIPT_MAX_STEPS (30 * 60 * SIM_HZ) /* half an hour of play, about 14 MB */
 #define HUD_CELL_W 12 /* the HUD reads better at the larger atlas size on 1920x1080 */
@@ -39,6 +44,8 @@ typedef struct {
     int32_t almanac_day; /* --almanac: print that day's sun and moon and exit; 0 = not asked */
     int32_t start_day;   /* --start: the calendar day and hour the world begins at; 0 = not asked */
     double start_hour;
+    bool has_rain; /* --rain: so much of it is held */
+    float rain_mm_h;
     int32_t ndump, dump_frame[MAX_DUMPS];
     const char *dump_path[MAX_DUMPS];
     const char *record_path, *play_path; /* input scripts; at most one of the two */
@@ -47,6 +54,7 @@ typedef struct {
     float turn_deg_per_s;  /* --turn: and it goes round her */
     uint32_t tricks_off;   /* --look-off */
     const char *film_path; /* --film: every frame, one PPM after the other */
+    const char *wav_path;  /* --wav: all that is heard */
 } Args;
 
 typedef struct {
@@ -60,6 +68,10 @@ typedef struct {
     InputScript script; /* the steps being recorded or played */
     HudStats stats;
     LookScene look; /* the picture of the world view */
+    Hearing hearing;
+    SoundStep heard; /* in the last step */
+    bool is_hushed;  /* paused, or another window has the keyboard */
+    Sound sound;     /* its mixing side belongs to the sound card's thread */
     double ms_step, ms_draw, ms_submit;
     double frame_start_s;
 } App;
@@ -69,6 +81,7 @@ static bool parse_value_arg(App *app, const char *key, const char *value);
 static bool parse_dump(Args *a, const char *spec);
 static bool parse_start(Args *a, const char *spec);
 static bool parse_scene(Args *a, const char *name);
+static bool parse_rain(Args *a, const char *text);
 static bool parse_orbit(Args *a, const char *spec);
 static bool parse_tricks(Args *a, const char *names);
 static void hold_orbit(App *app, int32_t frame);
@@ -79,6 +92,10 @@ static void app_free(App *app);
 static GlrFrame app_frame(const App *app);
 static bool open_renderer(App *app, WindowMode mode);
 static void app_run_steps(App *app, int32_t steps);
+static void app_hear(App *app);
+static void app_hush(App *app);
+static float loudness_of(const App *app);
+static void mix_for_card(void *sound, float *out_stereo, int32_t frames);
 static void app_step_built_in_script(App *app);
 static bool save_recording(const App *app);
 static void app_draw(App *app, float alpha);
@@ -109,6 +126,9 @@ int main(int argc, char **argv) {
         usage(stderr);
         free(app);
         return 2;
+    }
+    if (!app->args.headless) { /* stills and tests keep the card they were given */
+        platform_prefer_nvidia(PLATFORM_NVIDIA_DRIVER);
     }
     int rc = 1;
     if (app->args.almanac_day) {
@@ -145,7 +165,7 @@ static bool parse_args(App *app, int argc, char **argv) {
             return false;
         }
     }
-    return !(a->record_path && a->play_path);
+    return !(a->record_path && a->play_path) && (a->headless || !a->wav_path);
 }
 
 /* the arguments that take a value; false when the key is unknown or the value is bad */
@@ -181,6 +201,9 @@ static bool parse_value_arg(App *app, const char *key, const char *value) {
     if (!strcmp(key, "--start")) {
         return parse_start(a, value);
     }
+    if (!strcmp(key, "--rain")) {
+        return parse_rain(a, value);
+    }
     if (!strcmp(key, "--dump")) {
         return parse_dump(a, value);
     }
@@ -196,6 +219,10 @@ static bool parse_value_arg(App *app, const char *key, const char *value) {
     }
     if (!strcmp(key, "--film")) {
         a->film_path = value;
+        return true;
+    }
+    if (!strcmp(key, "--wav")) {
+        a->wav_path = value;
         return true;
     }
     if (!strcmp(key, "--record")) {
@@ -251,6 +278,14 @@ static bool parse_start(Args *a, const char *spec) {
     a->start_hour = strtod(hour_text, &end);
     a->start_day = (int32_t)day;
     return end != hour_text && *end == '\0' && a->start_hour >= 0 && a->start_hour < 24;
+}
+
+static bool parse_rain(Args *a, const char *text) {
+    char *end;
+    a->rain_mm_h = strtof(text, &end);
+    a->has_rain =
+        end != text && *end == '\0' && a->rain_mm_h >= 0 && a->rain_mm_h <= RAIN_MOST_MM_H;
+    return a->has_rain;
 }
 
 static bool parse_scene(Args *a, const char *name) {
@@ -347,6 +382,11 @@ static bool app_init(App *app) {
     if (app->args.start_day) { /* wins over the day and hour of the scene */
         scene_start_at(&app->scene, app->args.start_day, app->args.start_hour * CLOCK_HOUR_S);
     }
+    if (app->args.has_rain) {
+        scene_hold_rain(&app->scene, app->args.rain_mm_h);
+    }
+    hearing_init(&app->hearing, &app->scene.sim);
+    sound_init(&app->sound, s->seed);
     return true;
 fail:
     app_free(app);
@@ -404,7 +444,10 @@ static void app_run_steps(App *app, int32_t steps) {
         return;
     }
     double t0 = platform_seconds();
-    scene_run_steps(&app->scene, app->input, steps);
+    for (int32_t i = 0; i < steps; i++) {
+        scene_run_steps(&app->scene, app->input, 1);
+        app_hear(app);
+    }
     app->ms_step = (platform_seconds() - t0) * MS_PER_S / steps;
 }
 
@@ -417,7 +460,35 @@ static void app_step_built_in_script(App *app) {
         input_script_append(&app->script, &in);
     }
     scene_step(&app->scene, &in);
+    app_hear(app);
     app->ms_step = (platform_seconds() - t0) * MS_PER_S;
+}
+
+static void app_hear(App *app) {
+    /* the flat views do not show what the scene painted on its ground */
+    const HearingFrom from = { &app->scene.sim, scene_screen_right(&app->scene),
+                               scene_is_world_view(&app->scene) ? app->scene.def->paved_at : NULL };
+    hearing_step(&app->hearing, &from, &app->heard);
+    app->heard.loudness = loudness_of(app);
+    sound_post(&app->sound, &app->heard); /* lost where nobody listens */
+}
+
+/* no step runs, or nobody looks: what goes on fades out */
+static void app_hush(App *app) {
+    app->heard.loudness = 0;
+    app->heard.strike_count = 0;
+    sound_post(&app->sound, &app->heard);
+}
+
+/* squared: half of the way sounds about half as loud */
+static float loudness_of(const App *app) {
+    const Settings *s = &app->ui.settings;
+    const float part = (float)s->volume_pct / 100;
+    return s->sound && !app->is_hushed ? part * part : 0;
+}
+
+static void mix_for_card(void *sound, float *out_stereo, int32_t frames) {
+    sound_mix(sound, out_stereo, frames);
 }
 
 static bool save_recording(const App *app) {
@@ -524,6 +595,11 @@ static int run_headless(App *app) {
     if (!gpu_ms) {
         return 1;
     }
+    Wav wav = { 0 };
+    if (a->wav_path && !wav_open(&wav, a->wav_path)) {
+        free(gpu_ms);
+        return 1;
+    }
     float *cpu_ms = gpu_ms + room, *both_ms = cpu_ms + room;
     double t0 = platform_seconds(), sum_step = 0, sum_draw = 0;
     for (int32_t f = 0; f < a->frames; f++) {
@@ -531,6 +607,11 @@ static int run_headless(App *app) {
             app_run_steps(app, 1);
         } else {
             app_step_built_in_script(app);
+        }
+        if (wav.file) {
+            float stereo[STEP_SOUND_FRAMES * SOUND_CHANNELS];
+            sound_mix(&app->sound, stereo, STEP_SOUND_FRAMES);
+            wav_write(&wav, stereo, STEP_SOUND_FRAMES);
         }
         hold_orbit(app, f);
         app_draw(app, 1.0f);
@@ -565,11 +646,12 @@ static int run_headless(App *app) {
     if (film) {
         fclose(film);
     }
+    const bool wav_is_whole = !wav.file || wav_close(&wav, a->wav_path);
     if (need_gl) {
         glr_shutdown();
         platform_close();
     }
-    return 0;
+    return wav_is_whole ? 0 : 1;
 }
 
 static bool film_frame(FILE *film) {
@@ -639,6 +721,7 @@ static int run_window(App *app) {
     if (!open_renderer(app, app->ui.settings.fullscreen ? WINDOW_FULLSCREEN : WINDOW_SHOWN)) {
         return 1;
     }
+    platform_open_sound(mix_for_card, &app->sound);
     hold_orbit(app, 0); /* where it starts: he can turn and zoom from there */
     double prev = platform_seconds();
     while (!input_frame_pressed(app->input, ACT_QUIT)) {
@@ -656,7 +739,11 @@ static void window_frame(App *app, double elapsed_s) {
     platform_poll(app->input);
     int32_t steps = ui_frame(&app->ui, app->input, &app->scene, elapsed_s);
     platform_set_fullscreen(app->ui.settings.fullscreen);
+    app->is_hushed = ui_is_paused(&app->ui) || !platform_has_focus();
     app_run_steps(app, steps);
+    if (app->is_hushed) {
+        app_hush(app);
+    }
     app_draw(app, timestep_alpha(&app->ui.clock));
     int32_t w, h;
     platform_drawable_size(&w, &h);
@@ -686,12 +773,15 @@ static void usage(FILE *out) {
         "            [--headless --frames N --dump <frame>:<still.ppm> ...]\n"
         "            [--menu main|settings]   start with the pause menu open (for stills)\n"
         "            [--start DAY:HOUR]   the world begins on day 1..365 at that hour: 186:23.5\n"
+        "            [--rain MM]   it rains so many mm an hour: 1 light, 4 steady, 20 a downpour\n"
+        "                          (in frost none is seen)\n"
         "            [--night dark|readable]\n"
         "            [--orbit YAW:PITCH:DISTANCE]   the world view's camera, degrees and metres\n"
         "            [--turn DEG]   and it goes round her, degrees a second\n"
         "            [--detail auto|full|light]   work for the graphics card in the world view\n"
         "            [--look-off NAME,...]   leave out layers of the world view\n"
         "            [--film PATH]   with --headless: every frame as a PPM, one after the other\n"
+        "            [--wav PATH]   with --headless: all that is heard, as a sound file\n"
         "            [--almanac DAY]   the sun and the moon through day 1..365 as a table\n"
         "            [--record <input.script> | --play <input.script>]\n"
         "settings: %s (key=value)\n"

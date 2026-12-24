@@ -22,6 +22,7 @@
 /*  8 vegetation */
 #include "grass_draw.h"
 /*  9 precipitation */
+#include "rain_draw.h"
 /* 10 water */
 #include "water_draw.h"
 /* 11 ground */
@@ -74,6 +75,7 @@ void view_side_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out
     /*  8 vegetation */
     grass_draw_side(&scene->sim->grass, &scene->sim->terrain, frame, out);
     /*  9 precipitation */
+    rain_draw_side(&scene->sim->rain, frame, out);
     /* 10 water */
     water_draw_side(&scene->sim->terrain, frame, out);
     /* 11 ground */
