@@ -8,6 +8,9 @@
 #define PARTS_EACH 24
 #define ROWS_MAX 12
 #define COLS_MAX 16
+#define ROUND_BOTH                                                                 \
+    0.71f /* of the way between the legs: an oval that has both in it, also aslant \
+           */
 
 typedef struct {
     SolidMesh *mesh;
@@ -29,16 +32,19 @@ typedef struct {
     FolkStuff stuff;
     float long_m; /* at rest */
     Vec3 side;    /* column 0 is on this side; the front is a quarter further */
+    float from;   /* MeshVertex.place.y begins here */
 } Pipe;
 
 static void add_pipe(Figure *f, const Pipe *pipe, const Hoop *hoops);
 static void add_egg(Figure *f, Vec3 middle, Vec3 half_m, FolkStuff stuff);
 static void add_rod(Figure *f, Vec3 from, Vec3 to, Vec2 radius_m, FolkStuff stuff);
 static void add_trunk(Figure *f, FolkStuff stuff);
+static void add_collar(Figure *f, FolkStuff stuff);
 static void add_skirt(Figure *f, float share, FolkStuff stuff);
+static void hang_straight(const Figure *f, Hoop *hoops, int32_t rows);
 static Vec3 leg_at(const BodyPose *pose, int32_t side, float share);
 static void add_arm(Figure *f, int32_t side, FolkStuff stuff);
-static void add_leg(Figure *f, int32_t side, FolkStuff stuff);
+static void add_leg(Figure *f, int32_t side, float from);
 static void add_head(Figure *f);
 static void add_hat(Figure *f);
 static void add_pack(Figure *f);
@@ -49,7 +55,7 @@ static Vec3 from_head(const Figure *f, Vec3 at);
 static float oval_round_m(Vec2 half_m);
 
 void villager_mesh_add(SolidMesh *mesh, const Villager *v, Vec3 origin, float alpha) {
-    static const FolkStuff ROBE[VILLAGER_KINDS] = { FOLK_BROWN, FOLK_OCHRE, FOLK_HEMP };
+    static const FolkStuff ROBE[VILLAGER_KINDS] = { FOLK_ASH, FOLK_OCHRE, FOLK_HEMP };
     static const float HEM[VILLAGER_KINDS] = { 0.80f, 0.90f, 0.36f }; /* shares of the leg */
     Figure f = {
         .mesh = mesh, .v = v, .pose = body_pose_at(&v->gait.body, alpha), .origin = origin
@@ -62,10 +68,12 @@ void villager_mesh_add(SolidMesh *mesh, const Villager *v, Vec3 origin, float al
     f.part = (int32_t)((v->id * PARTS_EACH) % (UINT8_MAX + 1 - FIRST_PART - PARTS_EACH));
     const FolkStuff robe = ROBE[v->kind];
     add_trunk(&f, robe);
+    add_collar(&f, v->kind == VILLAGER_FARMER ? FOLK_SCARF : FOLK_LINEN);
     add_skirt(&f, HEM[v->kind], robe);
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         add_arm(&f, side, robe);
-        add_leg(&f, side, v->kind == VILLAGER_FARMER ? FOLK_LEGGINGS : FOLK_SKIN);
+        /* no thigh under a long robe: it would come through where he bends */
+        add_leg(&f, side, v->kind == VILLAGER_FARMER ? 0.15f : HEM[v->kind] - 0.05f);
     }
     add_head(&f);
     if (v->kind == VILLAGER_ELDER) {
@@ -102,6 +110,7 @@ static void add_pipe(Figure *f, const Pipe *pipe, const Hoop *hoops) {
         MeshVertex *vertex = &f->mesh->vertices[i];
         const Hoop *hoop = &hoops[(i - first) / (pipe->cols + 1)];
         vertex->weave = (Vec3){ vertex->place.x, vertex->place.y * pipe->long_m, hoop->round_m };
+        vertex->place.y += pipe->from;
         vertex->part = (uint8_t)(FIRST_PART + f->part);
     }
     f->part++;
@@ -117,7 +126,7 @@ static void add_egg(Figure *f, Vec3 middle, Vec3 half_m, FolkStuff stuff) {
                            { half_m.x * wide, half_m.y * wide },
                            TAU_F * half_m.x };
     }
-    add_pipe(f, &(Pipe){ 9, 12, stuff, PI_F * half_m.z, vec3_scale(head->left, -1) }, hoops);
+    add_pipe(f, &(Pipe){ 9, 12, stuff, PI_F * half_m.z, vec3_scale(head->left, -1), 0 }, hoops);
 }
 
 static void add_rod(Figure *f, Vec3 from, Vec3 to, Vec2 radius_m, FolkStuff stuff) {
@@ -126,7 +135,7 @@ static void add_rod(Figure *f, Vec3 from, Vec3 to, Vec2 radius_m, FolkStuff stuf
     /* any side that is not along the rod */
     const Vec3 way = vec3_sub(to, from);
     const Vec3 side = fabsf(way.z) > 0.7f * vec3_len(way) ? f->left : (Vec3){ 0, 0, 1 };
-    add_pipe(f, &(Pipe){ 2, 6, stuff, 1.0f, side }, hoops);
+    add_pipe(f, &(Pipe){ 2, 6, stuff, 1.0f, side, 0 }, hoops);
 }
 
 /* from the neck down to the belt, and the belt */
@@ -151,7 +160,7 @@ static void add_trunk(Figure *f, FolkStuff stuff) {
                            oval_round_m((Vec2){ 0.16f, 0.11f }) };
     }
     const Vec3 side = vec3_scale(chest->left, -1);
-    add_pipe(f, &(Pipe){ SHAPE_COUNT(SHAPE), COLS_MAX, stuff, 0.44f, side }, hoops);
+    add_pipe(f, &(Pipe){ SHAPE_COUNT(SHAPE), COLS_MAX, stuff, 0.44f, side, 0 }, hoops);
     Hoop belt[4];
     const BodyAxes *hips = &f->pose.axes[TURNS_WITH_PELVIS];
     for (int32_t i = 0; i < 4; i++) {
@@ -161,7 +170,28 @@ static void add_trunk(Figure *f, FolkStuff stuff) {
                           { hoops[6].half_m.x + bulge_m, hoops[6].half_m.y + bulge_m },
                           hoops[0].round_m };
     }
-    add_pipe(f, &(Pipe){ 4, COLS_MAX, FOLK_BELT, 0.08f, side }, belt);
+    add_pipe(f, &(Pipe){ 4, COLS_MAX, FOLK_BELT, 0.08f, side, 0 }, belt);
+}
+
+/* two bands from the nape round the neck, crossed on the chest: his left over his right */
+static void add_collar(Figure *f, FolkStuff stuff) {
+    static const float BAND[][3] = { /* forward, out and up from the neck */
+                                     { -0.062f, 0.020f, 0.022f },
+                                     { 0.000f, 0.068f, 0.020f },
+                                     { 0.084f, 0.042f, -0.040f },
+                                     { 0.106f, -0.010f, -0.130f },
+                                     { 0.122f, -0.070f, -0.225f }
+    };
+    const Vec3 side = vec3_scale(f->pose.axes[TURNS_WITH_CHEST].left, -1);
+    for (int32_t i = 0; i < SIDE_COUNT; i++) {
+        const float over_m = i == SIDE_LEFT ? 0.008f : 0;
+        Hoop hoops[SHAPE_COUNT(BAND)];
+        for (int32_t k = 0; k < SHAPE_COUNT(BAND); k++) {
+            const Vec3 at = { BAND[k][0] + over_m, BAND[k][1] * side_sign(i), BAND[k][2] };
+            hoops[k] = (Hoop){ on_chest(f, at), { 0.021f, 0.010f }, 0.06f };
+        }
+        add_pipe(f, &(Pipe){ SHAPE_COUNT(BAND), 6, stuff, 0.36f, side, 0 }, hoops);
+    }
 }
 
 /* The robe below the belt goes round both legs, down to `share` of them.
@@ -190,14 +220,32 @@ static void add_skirt(Figure *f, float share, FolkStuff stuff) {
         const Vec3 apart = vec3_sub(a, b);
         const float cloth_m = lerpf(0.088f, 0.088f - 0.022f * share, t) * size;
         const float seat = shape_smooth(0.40f, 0.05f, at);
-        hoops[i] =
-            (Hoop){ vec3_lerp(a, b, 0.5f),
-                    { 0.5f * fabsf(vec3_dot(apart, f->left)) + cloth_m,
-                      0.5f * fabsf(vec3_dot(apart, f->fwd)) + cloth_m * (1.05f + 0.35f * seat) },
-                    round_m };
+        hoops[i] = (Hoop){ vec3_lerp(a, b, 0.5f),
+                           { ROUND_BOTH * fabsf(vec3_dot(apart, f->left)) + cloth_m,
+                             ROUND_BOTH * fabsf(vec3_dot(apart, f->fwd)) +
+                                 cloth_m * (1.05f + 0.35f * seat) },
+                           round_m };
     }
+    hang_straight(f, hoops + HIP_ROWS - 1, ROWS - HIP_ROWS + 1);
     const float long_m = 0.15f * size + share * (f->v->build.thigh_m + f->v->build.shank_m);
-    add_pipe(f, &(Pipe){ ROWS, COLS_MAX, stuff, long_m, vec3_scale(f->left, -1) }, hoops);
+    add_pipe(f, &(Pipe){ ROWS, COLS_MAX, stuff, long_m, vec3_scale(f->left, -1), 1 }, hoops);
+}
+
+/* Cloth does not follow the hollow of a knee: before and behind, it hangs at least as far out as
+ * the straight line from the first ring to the last. */
+static void hang_straight(const Figure *f, Hoop *hoops, int32_t rows) {
+    const Hoop top = hoops[0], hem = hoops[rows - 1];
+    const float top_m = vec3_dot(top.middle, f->fwd), hem_m = vec3_dot(hem.middle, f->fwd);
+    for (int32_t i = 1; i < rows - 1; i++) {
+        Hoop *hoop = &hoops[i];
+        const float t = (float)i / (float)(rows - 1), at_m = vec3_dot(hoop->middle, f->fwd);
+        const float front_m =
+            fmaxf(at_m + hoop->half_m.y, lerpf(top_m + top.half_m.y, hem_m + hem.half_m.y, t));
+        const float back_m =
+            fminf(at_m - hoop->half_m.y, lerpf(top_m - top.half_m.y, hem_m - hem.half_m.y, t));
+        hoop->middle = vec3_add(hoop->middle, vec3_scale(f->fwd, 0.5f * (front_m + back_m) - at_m));
+        hoop->half_m.y = 0.5f * (front_m - back_m);
+    }
 }
 
 static Vec3 leg_at(const BodyPose *pose, int32_t side, float share) {
@@ -224,7 +272,7 @@ static void add_arm(Figure *f, int32_t side, FolkStuff stuff) {
         { vec3_add(end, vec3_scale(hang, 0.3f)), { 0.056f * s, 0.074f * s }, 0.40f },
     };
     const Vec3 out = vec3_scale(f->pose.axes[TURNS_WITH_CHEST].left, -1);
-    add_pipe(f, &(Pipe){ 5, 10, stuff, 0.42f, out }, sleeve);
+    add_pipe(f, &(Pipe){ 5, 10, stuff, 0.42f, out, 2 }, sleeve);
     /* closed round a stick or a strap it is a fist */
     const float busy = fmaxf(f->v->bow.depth, f->v->stoop);
     const float grip = f->v->kind == VILLAGER_WOMAN ? 1 - busy : side == SIDE_RIGHT ? 1 : 0;
@@ -238,10 +286,11 @@ static void add_arm(Figure *f, int32_t side, FolkStuff stuff) {
         { vec3_lerp(wrist, fingers, 0.97f * far), { 0.021f * s, 0.010f * s * thick }, 0.20f },
         { vec3_lerp(wrist, fingers, far), { 0.003f, 0.003f }, 0.20f },
     };
-    add_pipe(f, &(Pipe){ 7, 8, FOLK_SKIN, 0.30f, out }, hand);
+    add_pipe(f, &(Pipe){ 7, 8, FOLK_SKIN, 0.30f, out, 0 }, hand);
 }
 
-static void add_leg(Figure *f, int32_t side, FolkStuff stuff) {
+/* what the robe leaves to be seen, from that share of the leg on */
+static void add_leg(Figure *f, int32_t side, float from) {
     const BodyPose *pose = &f->pose;
     const Vec3 ankle = pose->joint[joint_of(JOINT_ANKLE, side)];
     const Vec3 ball = pose->joint[joint_of(JOINT_BALL, side)];
@@ -249,15 +298,14 @@ static void add_leg(Figure *f, int32_t side, FolkStuff stuff) {
     const float s = f->size;
     static const float LEG[][2] = { { 0.04f, 0.074f }, { 0.25f, 0.070f }, { 0.50f, 0.052f },
                                     { 0.66f, 0.053f }, { 0.85f, 0.037f }, { 1.00f, 0.031f } };
-    /* no thigh under a long robe: it would come through where he bends */
-    const float hidden = stuff == FOLK_LEGGINGS ? 0.15f : 0.55f;
+    const FolkStuff stuff = f->v->kind == VILLAGER_FARMER ? FOLK_LEGGINGS : FOLK_SKIN;
     Hoop hoops[SHAPE_COUNT(LEG)];
     for (int32_t i = 0; i < SHAPE_COUNT(LEG); i++) {
-        hoops[i] = (Hoop){ leg_at(pose, side, fmaxf(LEG[i][0], hidden + 0.02f * (float)i)),
+        hoops[i] = (Hoop){ leg_at(pose, side, fmaxf(LEG[i][0], from + 0.02f * (float)i)),
                            { LEG[i][1] * s, LEG[i][1] * s * 1.06f },
                            0.34f };
     }
-    add_pipe(f, &(Pipe){ SHAPE_COUNT(LEG), 10, stuff, 0.80f, vec3_scale(f->left, -1) }, hoops);
+    add_pipe(f, &(Pipe){ SHAPE_COUNT(LEG), 10, stuff, 0.80f, vec3_scale(f->left, -1), 0 }, hoops);
     /* straw sandals: from the heel over the instep to the toes */
     const Vec3 ahead = vec3_norm(vec3_sub(toe, ball)), lift = { 0, 0, 0.022f * s };
     const Vec3 under = vec3_add(ankle, (Vec3){ 0, 0, -0.030f * s });
@@ -269,7 +317,7 @@ static void add_leg(Figure *f, int32_t side, FolkStuff stuff) {
         { vec3_lerp(ball, vec3_add(toe, lift), 0.8f), { 0.033f * s, 0.014f * s }, 0.22f },
         { vec3_add(toe, vec3_scale(lift, 0.6f)), { 0.004f, 0.004f }, 0.22f },
     };
-    add_pipe(f, &(Pipe){ 6, 8, FOLK_WICKER, 0.26f, vec3_scale(f->left, -1) }, foot);
+    add_pipe(f, &(Pipe){ 6, 8, FOLK_FOOT, 0.26f, vec3_scale(f->left, -1), 0 }, foot);
 }
 
 /* No mask: a bare face, painted. What is on the head says from above who it is. */
@@ -278,8 +326,10 @@ static void add_head(Figure *f) {
     add_rod(f, from_head(f, (Vec3){ -0.01f, 0, -0.05f }), vec3_add(neck, (Vec3){ 0, 0, -0.03f }),
             (Vec2){ 0.046f, 0.052f }, FOLK_SKIN);
     add_egg(f, from_head(f, (Vec3){ 0, 0, 0 }), (Vec3){ 0.076f, 0.094f, 0.114f }, FOLK_FACE);
+    add_egg(f, from_head(f, (Vec3){ 0.094f, 0, -0.012f }), (Vec3){ 0.013f, 0.013f, 0.024f },
+            FOLK_SKIN);
     if (f->v->kind == VILLAGER_WOMAN) { /* a cloth tied over the hair, its knot behind */
-        add_egg(f, from_head(f, (Vec3){ -0.030f, 0, 0.026f }), (Vec3){ 0.090f, 0.092f, 0.104f },
+        add_egg(f, from_head(f, (Vec3){ -0.016f, 0, 0.036f }), (Vec3){ 0.090f, 0.094f, 0.098f },
                 FOLK_SCARF);
         add_egg(f, from_head(f, (Vec3){ -0.122f, 0, -0.040f }), (Vec3){ 0.046f, 0.026f, 0.024f },
                 FOLK_SCARF);
@@ -298,7 +348,7 @@ static void add_head(Figure *f) {
             { from_head(f, (Vec3){ 0.070f, 0, -0.195f }), { 0.005f, 0.005f }, 0.20f },
         };
         const Vec3 side = vec3_scale(f->pose.axes[TURNS_WITH_HEAD].left, -1);
-        add_pipe(f, &(Pipe){ 4, 8, hair, 0.14f, side }, beard);
+        add_pipe(f, &(Pipe){ 4, 8, hair, 0.14f, side, 0 }, beard);
     }
 }
 
@@ -313,7 +363,7 @@ static void add_hat(Figure *f) {
                            TAU_F * fmaxf(CONE[i][1], 0.04f) };
     }
     const Vec3 side = vec3_scale(f->pose.axes[TURNS_WITH_HEAD].left, -1);
-    add_pipe(f, &(Pipe){ SHAPE_COUNT(CONE), COLS_MAX, FOLK_STRAW, 0.46f, side }, hoops);
+    add_pipe(f, &(Pipe){ SHAPE_COUNT(CONE), COLS_MAX, FOLK_STRAW, 0.46f, side, 0 }, hoops);
 }
 
 /* the basket on her back, full of leaves, and its two straps */
@@ -335,13 +385,13 @@ static void add_pack(Figure *f) {
                            { WICKER[i][1], 0.86f * WICKER[i][1] },
                            1.06f };
     }
-    add_pipe(f, &(Pipe){ 5, COLS_MAX, FOLK_WICKER, 0.50f, side }, hoops);
+    add_pipe(f, &(Pipe){ 5, COLS_MAX, FOLK_WICKER, 0.50f, side, 0 }, hoops);
     for (int32_t i = 0; i < 4; i++) {
         hoops[i] = (Hoop){ on_chest(f, (Vec3){ -0.285f, 0, HEAP[i][0] }),
                            { HEAP[i][1], 0.86f * HEAP[i][1] },
                            0.80f };
     }
-    add_pipe(f, &(Pipe){ 4, 12, FOLK_LEAVES, 0.24f, side }, hoops);
+    add_pipe(f, &(Pipe){ 4, 12, FOLK_LEAVES, 0.24f, side, 0 }, hoops);
     for (int32_t i = 0; i < SIDE_COUNT; i++) {
         const float out = 0.105f * side_sign(i);
         const Hoop strap[4] = {
@@ -350,7 +400,7 @@ static void add_pack(Figure *f) {
             { on_chest(f, (Vec3){ 0.095f, out, -0.050f }), { 0.018f, 0.010f }, 0.06f },
             { on_chest(f, (Vec3){ 0.105f, 1.3f * out, -0.180f }), { 0.018f, 0.010f }, 0.06f },
         };
-        add_pipe(f, &(Pipe){ 4, 6, FOLK_WOOD, 0.40f, side }, strap);
+        add_pipe(f, &(Pipe){ 4, 6, FOLK_WOOD, 0.40f, side, 0 }, strap);
     }
 }
 
@@ -366,7 +416,7 @@ static void add_pole(Figure *f, float alpha) {
         hoops[i] = (Hoop){ vec3_lerp(front, back, t), { thick_m, thick_m }, 0.14f };
         hoops[i].middle.z += 0.05f * (1 - off * off); /* it bends under the load */
     }
-    add_pipe(f, &(Pipe){ ROWS, 8, FOLK_WOOD, VILLAGER_POLE_M, f->left }, hoops);
+    add_pipe(f, &(Pipe){ ROWS, 8, FOLK_WOOD, VILLAGER_POLE_M, f->left, 0 }, hoops);
     add_hanging(f, front, vec3_lerp(load->prev_basket[0], load->basket[0], alpha));
     add_hanging(f, back, vec3_lerp(load->prev_basket[1], load->basket[1], alpha));
 }
@@ -388,13 +438,13 @@ static void add_hanging(Figure *f, Vec3 end, Vec3 knot) {
                            { WICKER[i][1], WICKER[i][1] },
                            1.14f };
     }
-    add_pipe(f, &(Pipe){ 5, COLS_MAX, FOLK_WICKER, 0.36f, f->left }, hoops);
+    add_pipe(f, &(Pipe){ 5, COLS_MAX, FOLK_WICKER, 0.36f, f->left, 0 }, hoops);
     for (int32_t i = 0; i < 3; i++) {
         hoops[i] = (Hoop){ vec3_add(knot, vec3_scale(down, HEAP[i][0])),
                            { HEAP[i][1], HEAP[i][1] },
                            0.80f };
     }
-    add_pipe(f, &(Pipe){ 3, 12, FOLK_LEAVES, 0.20f, f->left }, hoops);
+    add_pipe(f, &(Pipe){ 3, 12, FOLK_LEAVES, 0.20f, f->left, 0 }, hoops);
     for (int32_t i = 0; i < SIDE_COUNT; i++) {
         const Vec3 rim = vec3_add(vec3_add(knot, vec3_scale(down, 0.04f)),
                                   vec3_scale(f->left, 0.19f * side_sign(i)));

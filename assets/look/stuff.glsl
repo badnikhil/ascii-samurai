@@ -10,13 +10,14 @@ const vec3 STUFF[17] = vec3[](
     vec3(92, 96, 128), vec3(236, 40, 44), vec3(74, 86, 176), vec3(224, 176, 84),
     vec3(226, 240, 255), vec3(240, 188, 156), vec3(150, 112, 74), vec3(142, 142, 150));
 // the villagers: villager_mesh.h's FolkStuff, colours of earth
-const int FOLK = 64, FOLK_FACE = 65, FOLK_HAIR = 66, FOLK_WHITE_HAIR = 67, FOLK_STRAW = 68, FOLK_WOOD = 75, FOLK_WICKER = 76, FOLK_LEAVES = 77;
-const vec3 FOLK_STUFF[14] = vec3[](
-    vec3(206, 156, 122), vec3(214, 164, 130), vec3(44, 38, 38), vec3(158, 154, 148), vec3(166, 138, 84),
-    vec3(112, 80, 60), vec3(136, 100, 56), vec3(146, 132, 108), vec3(58, 56, 66), vec3(52, 42, 38),
-    vec3(98, 114, 140), vec3(120, 88, 56), vec3(138, 104, 60), vec3(80, 92, 50));
+const int FOLK = 64, FOLK_FACE = 65, FOLK_HAIR = 66, FOLK_WHITE_HAIR = 67, FOLK_STRAW = 68, FOLK_ASH = 69, FOLK_OCHRE = 70, FOLK_HEMP = 71;
+const int FOLK_WOOD = 75, FOLK_WICKER = 76, FOLK_LEAVES = 77, FOLK_FOOT = 78; // 79 is linen
+const vec3 FOLK_STUFF[16] = vec3[](
+    vec3(206, 156, 122), vec3(214, 164, 130), vec3(44, 38, 38), vec3(158, 154, 148), vec3(158, 130, 80),
+    vec3(112, 112, 102), vec3(136, 100, 56), vec3(146, 132, 108), vec3(58, 56, 66), vec3(52, 42, 38),
+    vec3(98, 114, 140), vec3(120, 88, 56), vec3(138, 104, 60), vec3(80, 92, 50), vec3(134, 110, 68), vec3(188, 178, 156));
 bool is_folk(int stuff) { return stuff >= FOLK; }
-bool is_folk_cloth(int stuff) { return stuff > FOLK_STRAW && stuff < FOLK_WOOD; }
+bool is_folk_cloth(int stuff) { return stuff > FOLK_STRAW && stuff < FOLK_WOOD || stuff > FOLK_FOOT; }
 vec3 linear(vec3 srgb) { return pow(srgb / 255.0, vec3(2.2)); }
 
 // Her mask, painted in metres from the middle of the skull: x to her left, y up; hero_head.c spreads a square of
@@ -71,17 +72,41 @@ vec3 hilt_colour(vec2 place) {
     float cross_ = min(abs(fract(at.x + at.y) - 0.5), abs(fract(at.x - at.y) - 0.5));
     return linear(mix(vec3(214, 206, 190), STUFF[HILT], smoothstep(0.30, 0.20, cross_)));
 }
-// A bare face on an egg, its front at place.x 0.25: brows, eyes, the shade of the nose, a mouth.
-vec3 folk_colour(int stuff, vec2 place) {
-    vec3 colour = linear(FOLK_STUFF[clamp(stuff - FOLK, 0, 13)]);
-    if (stuff == FOLK_FACE) {
-        vec2 at = vec2(abs(place.x - 0.25), place.y);
-        float eye = smoothstep(0.026, 0.016, abs(at.y - 0.50)) * smoothstep(0.030, 0.038, at.x) * smoothstep(0.098, 0.088, at.x);
-        float brow = smoothstep(0.018, 0.010, abs(at.y - 0.42 - 0.15 * at.x)) * smoothstep(0.022, 0.030, at.x) * smoothstep(0.108, 0.098, at.x);
-        float mouth = smoothstep(0.015, 0.008, abs(at.y - 0.71)) * smoothstep(0.046, 0.036, at.x);
-        float nose = smoothstep(0.010, 0.005, abs(at.y - 0.61)) * smoothstep(0.024, 0.016, at.x);
-        colour *= 1.0 - 0.94 * max(max(eye, 0.8 * brow), max(0.6 * mouth, 0.4 * nose));
+// A bare face on an egg, its front at place.x 0.25: brows, eyes, a mouth.
+vec3 folk_face(vec2 place, vec3 skin) {
+    vec2 at = vec2(abs(place.x - 0.25), place.y);
+    float eye = smoothstep(0.036, 0.022, abs(at.y - 0.50)) * smoothstep(0.024, 0.034, at.x) * smoothstep(0.106, 0.094, at.x);
+    float brow = smoothstep(0.022, 0.012, abs(at.y - 0.40 - 0.15 * at.x)) * smoothstep(0.018, 0.028, at.x) * smoothstep(0.118, 0.106, at.x);
+    float mouth = smoothstep(0.018, 0.009, abs(at.y - 0.71)) * smoothstep(0.050, 0.038, at.x);
+    return skin * (1.0 - 0.96 * max(max(eye, 0.85 * brow), 0.7 * mouth));
+}
+// A robe crossed left over right: the bare chest between its collars, the edge of the upper side down to the hem,
+// and over it her apron. place as in villager_mesh.h.
+vec3 folk_robe(int stuff, vec2 place, vec3 cloth) {
+    float turn = place.x * 6.2831853, left_m = -0.16 * cos(turn), front = sin(turn);
+    if (place.y > 2.0) return place.y > 2.93 ? cloth * 0.5 : cloth;
+    if (place.y < 1.0) { // 0.44 m from the neck to the belt
+        if (stuff == FOLK_ASH) cloth = linear(vec3(130, 84, 54)); // his vest
+        return front > 0.0 && abs(left_m) < 0.060 - 0.62 * (0.44 * place.y - 0.03) ? linear(FOLK_STUFF[0]) * 0.8 : cloth;
     }
+    float down = place.y - 1.0;
+    if (stuff == FOLK_OCHRE && front > 0.0 && abs(left_m) < 0.118 && down < 0.74)
+        return linear(vec3(66, 82, 118)) * (down > 0.70 || abs(left_m) > 0.108 ? 0.4 : 1.0);
+    if (front > 0.0) cloth *= mix(0.15, 1.0, smoothstep(0.002, 0.009, abs(left_m + 0.075)));
+    return down > 0.95 ? cloth * 0.45 : cloth;
+}
+vec3 folk_foot(vec2 place, vec3 straw) {
+    float turn = place.x * 6.2831853, out_ = abs(cos(turn));
+    bool strap = abs(0.5 * out_ - (0.86 - place.y)) < 0.055 || abs(place.y - 0.24) < 0.04;
+    return sin(turn) < 0.25 || strap ? straw * 0.6 : linear(FOLK_STUFF[0]) * 0.55;
+}
+vec3 folk_colour(int stuff, vec2 place) {
+    vec3 colour = linear(FOLK_STUFF[clamp(stuff - FOLK, 0, 15)]);
+    if (stuff == FOLK_FACE) return folk_face(place, colour);
+    if (stuff >= FOLK_ASH && stuff <= FOLK_HEMP) return folk_robe(stuff, place, colour);
+    if (stuff == FOLK_FOOT) return folk_foot(place, colour);
+    if (stuff == FOLK_STRAW) // plaited in rounds
+        colour *= mix(0.55, 1.0, smoothstep(0.05, 0.20, abs(fract(place.y * 5.0) - 0.5)));
     return colour;
 }
 vec3 stuff_colour(int stuff, vec2 place) {
@@ -129,11 +154,11 @@ const float LETTER_M = 0.064; // THE size of her letters at the usual distance, 
 const float USUAL_M = 24.0;
 bool is_smooth(int stuff) { return stuff == MASK || stuff == THROAT || stuff == SKIN || stuff == BLADE; }
 bool is_cloth(int stuff) { return stuff == SHIRT || stuff == SLEEVE || stuff == COLLAR || stuff == HAKAMA || stuff == UNDER || stuff == LEGGINGS || is_folk_cloth(stuff); }
-float finer_of(int stuff) { return stuff == FOLK_FACE ? 0.55 : is_folk(stuff) ? 1.25 : stuff == MASK || stuff == THROAT ? 0.50 : stuff == SKIN ? 0.70 : 1.0; }
-float ground_of(int stuff, float light) { if (is_folk(stuff)) return mix(0.07, stuff == FOLK_FACE ? 0.55 : 0.26, smoothstep(0.25, 0.80, light));
+float finer_of(int stuff) { return stuff == FOLK_FACE ? 0.55 : is_folk(stuff) ? 1.10 : stuff == MASK || stuff == THROAT ? 0.50 : stuff == SKIN ? 0.70 : 1.0; }
+float ground_of(int stuff, float light) { if (is_folk(stuff)) return mix(0.07, stuff == FOLK_FACE ? 0.70 : 0.30, smoothstep(0.25, 0.80, light));
     return mix(0.08, stuff == MASK || stuff == THROAT ? 0.55 : 0.34, smoothstep(0.35, 0.95, light)); }
 // on the mask they are fine and quiet: its slits and its seam must show through them
-float ink_of(int stuff, float light) { if (is_folk(stuff)) return stuff == FOLK_FACE ? 1.5 : mix(1.2, 3.4, smoothstep(0.12, 0.50, light));
+float ink_of(int stuff, float light) { if (is_folk(stuff)) return stuff == FOLK_FACE ? 1.5 : mix(1.4, 4.2, smoothstep(0.12, 0.50, light));
     return stuff == MASK || stuff == THROAT ? 1.9 : mix(1.5, 5.5, smoothstep(0.12, 0.50, light)); }
 // Letters of a row: by how long it is, in powers of two, so that the columns go on where the form gets narrow.
 float cols_of(vec3 weave, float tall_m) { return exp2(max(floor(log2(max(weave.z, 1e-3) / (0.48 * tall_m)) + 0.5), 0.0)); }

@@ -17,7 +17,7 @@ typedef enum { /* stuff.glsl reads these as well: after look_set.h's SET_ */
                FOLK_HAIR,
                FOLK_WHITE_HAIR,
                FOLK_STRAW,
-               FOLK_BROWN, /* the old man's robe */
+               FOLK_ASH,   /* the old man's robe */
                FOLK_OCHRE, /* hers with the basket */
                FOLK_HEMP,  /* the farmer's, undyed */
                FOLK_LEGGINGS,
@@ -26,8 +26,13 @@ typedef enum { /* stuff.glsl reads these as well: after look_set.h's SET_ */
                FOLK_WOOD,
                FOLK_WICKER,
                FOLK_LEAVES,
+               FOLK_FOOT, /* bare, in a straw sandal */
+               FOLK_LINEN,
                FOLK_END
 } FolkStuff;
+
+/* MeshVertex.place.y of a robe: 0 .. 1 down the trunk, 1 .. 2 down the skirt, 2 .. 3 down a sleeve
+ */
 
 /* places are counted from `origin`; adds to what the mesh holds */
 void villager_mesh_add(SolidMesh *mesh, const Villager *v, Vec3 origin, float alpha);

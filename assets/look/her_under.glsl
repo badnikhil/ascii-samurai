@@ -58,7 +58,7 @@ void main() {
     float tone = tone_of(dot(normal, key)) * mix(1.0, 0.80 + 0.35 * sun, to_light.w) * fold_open(vStuff, vPlace);
     // the arm and the leg on the far side stand back
     float behind_m = dot(vPos.xy - her.xy, normalize(fwd.xy));
-    if (is_folk(vStuff)) tone *= 0.80; // nobody is as bright as she is
+    if (is_folk(vStuff)) tone = max(tone * 0.80, vStuff == FOLK_FACE ? 0.42 : 0.0); // nobody is as bright as she is
     else tone *= mix(1.0, 0.74, smoothstep(0.04, 0.30, behind_m));
     vec3 tint = mix(vec3(1.10, 1.18, 1.32), mix(vec3(1.0), lit_rgb.rgb / luminance(lit_rgb.rgb), 0.30) * 1.55, lit_rgb.w);
 
