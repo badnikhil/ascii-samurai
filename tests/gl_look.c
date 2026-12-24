@@ -27,7 +27,7 @@
 #define ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
 #define DIM 24.0f /* of 255 */
 #define BRIGHT 110.0f
-#define EMPTY 8.0f
+#define HOLLOW 40.0f
 #define BLOCK_PX 5 /* as 16 in a picture 1080 high */
 #define CELL_W 8
 #define CELL_H 16
@@ -172,17 +172,18 @@ TEST_F(Studio, dim_signs_sink_into_black_and_bright_ones_stay) {
     }
 }
 
-/* black is for shadows and gaps: grass in the light is closed, no block of it is empty */
+/* black is for shadows and gaps: grass in the light is closed, hardly a block of it is hollow */
 TEST_F(Studio, meadow_does_not_fall_apart_into_dots) {
     scene_start_at(&fixture->scene, SOLSTICE_DAY, 12.5 * 3600);
     REQUIRE(take(fixture, (Change){ 0 }, whole));
-    int32_t empty = 0;
+    int32_t hollow = 0;
     for (int32_t y = 0; y < FB_H / BLOCK_PX; y++) {
         for (int32_t x = 0; x < FB_W / BLOCK_PX; x++) {
-            empty += grey_of_block(whole, x * BLOCK_PX, y * BLOCK_PX) < EMPTY;
+            hollow += grey_of_block(whole, x * BLOCK_PX, y * BLOCK_PX) < HOLLOW;
         }
     }
-    CHECK(empty < FB_W * FB_H / (BLOCK_PX * BLOCK_PX) / 50);
+    /* 62 of 9216; 944 with a toe four times as wide */
+    CHECK(hollow < FB_W * FB_H / (BLOCK_PX * BLOCK_PX) / 50);
 }
 
 /* half of the light of the sun, not all of it, and nothing on a clear day */
@@ -208,7 +209,7 @@ TEST_F(Lane, she_is_the_brightest_at_every_hour) {
         scene_start_at(&fixture->scene, SOLSTICE_DAY, HOURS[h] * 3600);
         REQUIRE(take(fixture, (Change){ 0 }, whole));
         const Vec3 feet = fixture->look.her;
-        const PixelBox her = box_round(fixture, (Vec3){ feet.x, feet.y, feet.z + 0.9f }, 45);
+        const PixelBox her = box_round(fixture, (Vec3){ feet.x, feet.y, feet.z + 1.0f }, 26);
         float hers = 0, rest = 0;
         for (int32_t y = 0; y + BLOCK_PX <= FB_H; y++) {
             for (int32_t x = 0; x + BLOCK_PX <= FB_W; x++) {
@@ -216,11 +217,7 @@ TEST_F(Lane, she_is_the_brightest_at_every_hour) {
                 *most = fmaxf(*most, grey_of_block(whole, x, y));
             }
         }
-        if (hers <= rest) {
-            printf("    at %.1f h she has %.0f, the rest %.0f\n", HOURS[h], (double)hers,
-                   (double)rest);
-        }
-        CHECK(hers > rest);
+        CHECK(hers > 1.12f * rest); /* 1.17 at night, 1.33 by day */
     }
 }
 
