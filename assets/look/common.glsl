@@ -158,6 +158,20 @@ vec3 stage_of(vec3 pos, vec3 normal) {
     return mix(shade_rgb.rgb, lit_rgb.rgb, lit) * open + lamp_light(pos, normal) * mix(0.35, 1.0, open);
 }
 
+// the same for the crowns of trees, of which there are a hundred thousand signs: one tap of the far map
+float lit_there(vec3 pos) {
+    vec3 at = (to_shadow[1] * vec4(pos, 1.0)).xyz * 0.5 + 0.5;
+    if (any(lessThan(at, vec3(0.01))) || any(greaterThan(at, vec3(0.99)))) return 1.0;
+    return mix(1.0, textureLod(uShadowFar, vec3(at.xy, at.z - 0.0012), 0.0), to_light.w);
+}
+vec3 stage_there(vec3 pos, vec3 normal, float open) {
+    float faces = clamp(0.45 + 0.75 * dot(normal, to_light.xyz), 0.0, 1.0);
+    float lit = lit_there(pos + normal * 0.30) * mix(lit_rgb.w, faces, to_light.w);
+    return mix(shade_rgb.rgb * mix(0.6, 1.0, open), lit_rgb.rgb, max(lit, 0.6 * sky.w)) + lamp_light(pos, normal);
+}
+// The top of each cloud of a crown has the sky, its lower rim hardly any light: `up` goes from -1 to 1 over it.
+float sky_on(float up) { return mix(0.10, 1.20, smoothstep(-0.20, 0.95, up)); }
+
 // paper by day: pale and warm, dim under the eaves
 vec3 paper_by_day(vec3 stage) { return vec3(0.80, 0.63, 0.40) * (0.42 + 0.34 * stage); }
 float lamps_left() { return mix(0.05, 1.0, shade_rgb.w); }

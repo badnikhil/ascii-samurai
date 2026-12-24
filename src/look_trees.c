@@ -7,10 +7,13 @@
 
 #include "hash.h"
 
-#define CLOUDS_MAX 9000 /* in one picture: the thickest forest from 40 m has some 5 000 */
+#define CLOUDS_MAX 14000 /* in one list: the thickest forest throws the shadows of 8 500 */
 #define WOOD_MAX 7000
-#define SEEN_M 75.0f /* from what the camera looks at: past the upper edge of the widest picture */
-#define CAST_M 34.0f /* a shadow is looked for within so far of what the camera looks at, */
+#define SEEN_M                                                                        \
+    75.0f /* from what the camera looks at: past the upper edge of the widest picture \
+           */
+/* a shadow is looked for within so far of what the camera looks at, for each map, */
+static const float CAST_M[TREE_SHADOW_MAPS] = { 9, 34 };
 #define SHADOW_LONGEST_M 60.0f /* and no farther from the tree that throws it */
 /* the large signs of far clouds come as the small ones go; metres from the eye */
 #define FAR_FROM_M 27.0f
@@ -22,15 +25,15 @@
 #define NOD_M_PER_MPS 0.010f
 #define NOD_RAD_S 2.6f
 #define BARK_IN_CROWN 0.45f /* the light that wood among the leaves gets */
-#define UPRIGHT_RAD 0.24f /* wood that leans more than this wears slanted signs, */
-#define LEVEL_RAD 1.15f   /* and more than this flat ones */
-#define SLANT_RAD 0.43f   /* of a / in the font */
+#define UPRIGHT_RAD 0.24f   /* wood that leans more than this wears slanted signs, */
+#define LEVEL_RAD 1.15f     /* and more than this flat ones */
+#define SLANT_RAD 0.43f     /* of a / in the font */
 #define LETTER_TURN_RAD 0.24f
 
 typedef struct { /* the edges of the picture */
     Vec3 eye, fwd, right, up;
-    float across, over;                 /* tangents of half the angles of view */
-    float slack_across, slack_over;     /* what a radius counts for at a slanted edge */
+    float across, over;             /* tangents of half the angles of view */
+    float slack_across, slack_over; /* what a radius counts for at a slanted edge */
 } Edges;
 
 typedef struct { /* one tree in one frame */
@@ -39,7 +42,7 @@ typedef struct { /* one tree in one frame */
     Vec2 tip_m;
     TreeDress dress;
     float nod_m;
-    bool in_sight, casts;
+    bool in_sight, casts[TREE_SHADOW_MAPS];
 } Shown;
 
 static bool shapes_make(TreeShapes *shapes, const Trees *trees);
@@ -47,7 +50,7 @@ static void shapes_free(TreeShapes *shapes);
 static bool parts_init(TreeParts *parts, int32_t capacity);
 static Edges edges_of(const TreesSeen *seen);
 static bool is_in_sight(const Edges *edges, Vec3 middle, float radius_m);
-static bool throws_shadow(const TreesSeen *seen, const Tree *tree);
+static bool throws_shadow(const TreesSeen *seen, const Tree *tree, float reach_m);
 static void collect_tree(LookTrees *look, const TreesSeen *seen, int32_t i);
 static void collect_clouds(LookTrees *look, const TreesSeen *seen, const Shown *shown, int32_t i);
 static void collect_wood(LookTrees *look, const TreesSeen *seen, const Shown *shown, int32_t i);
@@ -61,9 +64,10 @@ static float smooth(float v, float from, float to);
 
 bool look_trees_init(LookTrees *look) {
     memset(look, 0, sizeof *look);
-    if (parts_init(&look->clouds, CLOUDS_MAX) && parts_init(&look->cast_clouds, CLOUDS_MAX) &&
+    if (parts_init(&look->clouds, CLOUDS_MAX) && parts_init(&look->cast_clouds[0], CLOUDS_MAX) &&
+        parts_init(&look->cast_clouds[1], CLOUDS_MAX) &&
         parts_init(&look->signed_clouds, 2 * CLOUDS_MAX) && parts_init(&look->wood, WOOD_MAX) &&
-        parts_init(&look->cast_wood, WOOD_MAX) &&
+        parts_init(&look->cast_wood[0], WOOD_MAX) && parts_init(&look->cast_wood[1], WOOD_MAX) &&
         parts_init(&look->signed_wood[SIGNS_NEAR], WOOD_MAX) &&
         parts_init(&look->signed_wood[SIGNS_FAR], WOOD_MAX)) {
         return true;
@@ -73,9 +77,14 @@ bool look_trees_init(LookTrees *look) {
 }
 
 void look_trees_shutdown(LookTrees *look) {
-    TreeParts *const all[] = { &look->clouds,        &look->wood,
-                               &look->cast_clouds,   &look->cast_wood,
-                               &look->signed_clouds, &look->signed_wood[SIGNS_NEAR],
+    TreeParts *const all[] = { &look->clouds,
+                               &look->wood,
+                               &look->cast_clouds[0],
+                               &look->cast_clouds[1],
+                               &look->cast_wood[0],
+                               &look->cast_wood[1],
+                               &look->signed_clouds,
+                               &look->signed_wood[SIGNS_NEAR],
                                &look->signed_wood[SIGNS_FAR] };
     for (size_t i = 0; i < sizeof all / sizeof all[0]; i++) {
         free(all[i]->items);
@@ -92,7 +101,10 @@ static bool parts_init(TreeParts *parts, int32_t capacity) {
 void look_trees_collect(LookTrees *look, const TreesSeen *seen) {
     TreeShapes *shapes = &look->shapes;
     const Trees *trees = seen->trees;
-    look->clouds.count = look->wood.count = look->cast_clouds.count = look->cast_wood.count = 0;
+    look->clouds.count = look->wood.count = 0;
+    for (int32_t map = 0; map < TREE_SHADOW_MAPS; map++) {
+        look->cast_clouds[map].count = look->cast_wood[map].count = 0;
+    }
     look->signed_wood[SIGNS_NEAR].count = look->signed_wood[SIGNS_FAR].count = 0;
     look->signed_clouds.count = 0;
     memset(look->by_pattern, 0, sizeof look->by_pattern);
@@ -178,9 +190,9 @@ static void collect_tree(LookTrees *look, const TreesSeen *seen, int32_t i) {
         .tree = tree,
         .foot = vec3_sub(tree->foot, seen->origin),
         .in_sight = is_in_sight(&edges, middle, half_m + 1.3f * tree->crown_m),
-        .casts = throws_shadow(seen, tree),
+        .casts = { throws_shadow(seen, tree, CAST_M[0]), throws_shadow(seen, tree, CAST_M[1]) },
     };
-    if (!shown.in_sight && !shown.casts) {
+    if (!shown.in_sight && !shown.casts[1]) {
         return;
     }
     shown.tip_m = vec2_lerp(sway->prev_tip_m, sway->tip_m, seen->alpha);
@@ -192,9 +204,14 @@ static void collect_tree(LookTrees *look, const TreesSeen *seen, int32_t i) {
 
 static Edges edges_of(const TreesSeen *seen) {
     const float over = ORBIT_HALF_VIEW, across = over * seen->aspect;
-    return (Edges){ seen->camera->eye, seen->camera->fwd,        seen->camera->right,
-                    seen->camera->up,  across,                   over,
-                    sqrtf(1 + across * across), sqrtf(1 + over * over) };
+    return (Edges){ seen->camera->eye,
+                    seen->camera->fwd,
+                    seen->camera->right,
+                    seen->camera->up,
+                    across,
+                    over,
+                    sqrtf(1 + across * across),
+                    sqrtf(1 + over * over) };
 }
 
 static bool is_in_sight(const Edges *edges, Vec3 middle, float radius_m) {
@@ -203,12 +220,11 @@ static bool is_in_sight(const Edges *edges, Vec3 middle, float radius_m) {
     return ahead_m > -radius_m &&
            fabsf(vec3_dot(way, edges->right)) <
                edges->across * ahead_m + radius_m * edges->slack_across &&
-           fabsf(vec3_dot(way, edges->up)) <
-               edges->over * ahead_m + radius_m * edges->slack_over;
+           fabsf(vec3_dot(way, edges->up)) < edges->over * ahead_m + radius_m * edges->slack_over;
 }
 
 /* whether its shadow, a line on level ground, comes near what the camera looks at */
-static bool throws_shadow(const TreesSeen *seen, const Tree *tree) {
+static bool throws_shadow(const TreesSeen *seen, const Tree *tree, float reach_m) {
     const Vec3 light = seen->to_light;
     const Vec2 from = { seen->about.x - tree->foot.x, seen->about.y - tree->foot.y };
     const Vec2 level = { -light.x, -light.y };
@@ -216,11 +232,10 @@ static bool throws_shadow(const TreesSeen *seen, const Tree *tree) {
     const float long_m = fminf(tree->height_m * slant / fmaxf(light.z, 0.05f), SHADOW_LONGEST_M);
     const float along_m = slant > 1e-4f ? clampf(vec2_dot(from, level) / slant, 0, long_m) : 0;
     const Vec2 nearest = vec2_scale(level, along_m / fmaxf(slant, 1e-4f));
-    return vec2_len(vec2_sub(from, nearest)) < CAST_M + tree->crown_m;
+    return vec2_len(vec2_sub(from, nearest)) < reach_m + tree->crown_m;
 }
 
-static void collect_clouds(LookTrees *look, const TreesSeen *seen, const Shown *shown,
-                           int32_t i) {
+static void collect_clouds(LookTrees *look, const TreesSeen *seen, const Shown *shown, int32_t i) {
     const TreeShapes *shapes = &look->shapes;
     const Edges edges = edges_of(seen);
     const CloudShape shape = TREE_CLOUD_SHAPE[shown->tree->kind];
@@ -244,8 +259,10 @@ static void collect_clouds(LookTrees *look, const TreesSeen *seen, const Shown *
                                 { shape.deep, shape.high, side, 0 },
                                 { rgb.x, rgb.y, rgb.z, cloud->light },
                                 { 1, own, (float)shown->tree->kind, 0 } };
-        if (shown->casts) {
-            put(&look->cast_clouds, &part);
+        for (int32_t map = 0; map < TREE_SHADOW_MAPS; map++) {
+            if (shown->casts[map]) {
+                put(&look->cast_clouds[map], &part);
+            }
         }
         if (shown->in_sight && is_in_sight(&edges, vec3_add(at, seen->origin), half_m)) {
             put(&look->clouds, &part);
@@ -254,9 +271,10 @@ static void collect_clouds(LookTrees *look, const TreesSeen *seen, const Shown *
 }
 
 static void collect_wood(LookTrees *look, const TreesSeen *seen, const Shown *shown, int32_t i) {
-    static const Vec3 BARK[TREE_KINDS] = {
-        { 0.46f, 0.31f, 0.36f }, { 0.52f, 0.27f, 0.19f }, { 0.40f, 0.36f, 0.34f }, { 0.44f, 0.31f, 0.33f }
-    };
+    static const Vec3 BARK[TREE_KINDS] = { { 0.46f, 0.31f, 0.36f },
+                                           { 0.52f, 0.27f, 0.19f },
+                                           { 0.40f, 0.36f, 0.34f },
+                                           { 0.44f, 0.31f, 0.33f } };
     const TreeShapes *shapes = &look->shapes;
     const Edges edges = edges_of(seen);
     const Vec3 rgb = BARK[shown->tree->kind];
@@ -274,8 +292,10 @@ static void collect_wood(LookTrees *look, const TreesSeen *seen, const Shown *sh
                           { to.x, to.y, to.z, wood->to_m * thick },
                           { rgb.x, rgb.y, rgb.z, light },
                           { 1, unit_from_u32(wood->seed), 0, 0 } };
-        if (shown->casts) {
-            put(&look->cast_wood, &part);
+        for (int32_t map = 0; map < TREE_SHADOW_MAPS; map++) {
+            if (shown->casts[map]) {
+                put(&look->cast_wood[map], &part);
+            }
         }
         if (!shown->in_sight || !is_in_sight(&edges, vec3_add(middle, seen->origin), half_m)) {
             continue;
@@ -370,7 +390,7 @@ static void put(TreeParts *parts, const TreePart *part) {
 }
 
 TreeDress tree_dress(const Tree *tree, int32_t day_of_year) {
-    static const Vec3 PINE = { 0.22f, 0.78f, 0.62f }, CEDAR = { 0.44f, 0.72f, 0.24f },
+    static const Vec3 PINE = { 0.22f, 0.76f, 0.52f }, CEDAR = { 0.44f, 0.72f, 0.24f },
                       MAPLE = { 0.50f, 0.86f, 0.20f }, MAPLE_RED = { 1.30f, 0.20f, 0.06f },
                       CHERRY = { 0.40f, 0.74f, 0.30f }, CHERRY_RUST = { 0.95f, 0.40f, 0.10f },
                       BLOSSOM = { 1.05f, 0.62f, 0.78f };
@@ -380,11 +400,8 @@ TreeDress tree_dress(const Tree *tree, int32_t day_of_year) {
     TreeDress dress = { PINE, 1 };
     switch ((TreeKind)tree->kind) {
     case TREE_PINE:
-    case TREE_KINDS:
-        break;
-    case TREE_CEDAR:
-        dress.colour = CEDAR;
-        break;
+    case TREE_KINDS: break;
+    case TREE_CEDAR: dress.colour = CEDAR; break;
     case TREE_MAPLE: /* in the south of Japan red about the 20th of November, day 324 */
         dress.colour = vec3_lerp(MAPLE, MAPLE_RED, smooth(day, 296, 322));
         dress.leaves = day < 200 ? smooth(day, 88, 112) : 1 - smooth(day, 334, 352);

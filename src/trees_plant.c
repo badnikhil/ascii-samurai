@@ -21,9 +21,9 @@
 #define GLADE_SHARE 0.25f
 #define STAND_SHARE 1.62f
 /* and its edge */
-#define EDGE_M 9.0f        /* as deep as this the forest is loose */
-#define EDGE_SHARE 0.55f   /* of the trees of the inside */
-#define OUTSIDE_SHARE 0.16f /* so many of them have gone out into the meadow, near it */
+#define EDGE_M 9.0f              /* as deep as this the forest is loose */
+#define EDGE_SHARE 0.55f         /* of the trees of the inside */
+#define OUTSIDE_SHARE 0.16f      /* so many of them have gone out into the meadow, near it */
 #define LOST_TO_NEIGHBOURS 1.12f /* so much more is sown, because some stand too close */
 /* which kind */
 #define KIND_M 38.0f /* one kind keeps together over so far */
@@ -91,8 +91,8 @@ static float wooded_at(const Biomes *biomes, Vec2 at) {
     for (int32_t i = 0; i < 2 * WAYS; i++) {
         const float turn = 2 * PI_F * ((float)i + 0.5f * (float)(i / WAYS)) / WAYS;
         const float out_m = i < WAYS ? EDGE_M : 0.5f * EDGE_M;
-        sum += biomes_at(biomes, at.x + out_m * cosf(turn), at.y + out_m * sinf(turn)) ==
-               BIOME_FOREST;
+        sum +=
+            biomes_at(biomes, at.x + out_m * cosf(turn), at.y + out_m * sinf(turn)) == BIOME_FOREST;
     }
     return sum / (2 * WAYS);
 }
@@ -110,9 +110,8 @@ static float trees_per_m2_at(MappedLand land, const TreesPlan *plan, Vec2 at, fl
         return BIOME_DENSITY[biome].trees_per_m2 +
                (is_meadow ? inside * OUTSIDE_SHARE * ramp(wooded, 0, 0.5f) : 0);
     }
-    const float stand =
-        ramp(noise2(at.x / STAND_M, at.y / STAND_M, plan->seed + SALT_STAND), STAND_LOW,
-             STAND_HIGH);
+    const float stand = ramp(noise2(at.x / STAND_M, at.y / STAND_M, plan->seed + SALT_STAND),
+                             STAND_LOW, STAND_HIGH);
     return inside * lerpf(GLADE_SHARE, STAND_SHARE, stand) *
            lerpf(EDGE_SHARE, 1, ramp(wooded, 0.5f, 1));
 }
@@ -167,9 +166,8 @@ static TreeKind kind_at(MappedLand land, const TreesPlan *plan, Vec2 at, float w
                         uint32_t bits) {
     const Biomes *biomes = land.biomes;
     const float moisture =
-        biomes->moisture
-            ? (float)biomes->moisture[biomes_post(biomes, at.x, at.y)] / MOISTURE_STEPS
-            : DRY_MOISTURE;
+        biomes->moisture ? (float)biomes->moisture[biomes_post(biomes, at.x, at.y)] / MOISTURE_STEPS
+                         : DRY_MOISTURE;
     const float moist = ramp(moisture, DRY_MOISTURE, MOIST_MOISTURE);
     const float up_m = terrain_height(land.terrain, at.x, at.y) - land.terrain->sea_level_m;
     const float windy = fmaxf(1 - ramp(up_m, 0.5f * SEA_WIND_M, SEA_WIND_M),

@@ -46,7 +46,7 @@ static bool sort_into_squares(Trees *trees);
 static int32_t square_of(const Trees *trees, Vec2 at);
 
 bool trees_init(Trees *trees, int32_t capacity) {
-    *trees = (Trees){ .capacity = capacity };
+    *trees = (Trees){ .capacity = capacity, .steps = 1 }; /* so none counts as stepped before */
     trees->items = malloc((size_t)capacity * sizeof *trees->items);
     trees->sway = calloc((size_t)capacity, sizeof *trees->sway);
     if (!trees->items || !trees->sway) {
@@ -67,10 +67,8 @@ void trees_shutdown(Trees *trees) {
 Tree tree_grown(TreeSort sort, Vec3 foot) {
     const TreeKindRow *row = &TREE_KIND[sort.kind];
     const float tall = hash_unit(1, 0, sort.seed), thick = 2 * hash_unit(2, 0, sort.seed) - 1;
-    const float height_m =
-        lerpf(row->low_m, row->high_m, tall) * lerpf(1, OPEN_HEIGHT, sort.open);
-    const float slender =
-        row->slender * lerpf(1, OPEN_SLENDER, sort.open) * (1 + SCATTER * thick);
+    const float height_m = lerpf(row->low_m, row->high_m, tall) * lerpf(1, OPEN_HEIGHT, sort.open);
+    const float slender = row->slender * lerpf(1, OPEN_SLENDER, sort.open) * (1 + SCATTER * thick);
     const float across_m = height_m / slender;
     return (Tree){
         .foot = foot,
@@ -209,8 +207,7 @@ void trees_step(Trees *trees, const WindField *wind, Vec2 centre_m, float dt_s) 
 /* Drag grows with the square of the wind, and past TREE_STREAMLINES_MPS with its power 1.3. */
 static Vec2 pushed_by(const TreeSway *sway, Vec2 wind_mps) {
     const float mps = vec2_len(wind_mps);
-    const float folded =
-        mps > TREE_STREAMLINES_MPS ? powf(mps / TREE_STREAMLINES_MPS, -0.7f) : 1;
+    const float folded = mps > TREE_STREAMLINES_MPS ? powf(mps / TREE_STREAMLINES_MPS, -0.7f) : 1;
     return vec2_scale(wind_mps, sway->push_per_m * mps * folded);
 }
 
@@ -220,9 +217,9 @@ uint32_t trees_hash(const Trees *trees) {
     for (int32_t i = 0; i < trees->count; i++) {
         const Tree *t = &trees->items[i];
         const TreeSway *s = &trees->sway[i];
-        const float state[] = { t->foot.x,    t->foot.y,       t->foot.z,   t->height_m,
-                                t->trunk_m,   t->crown_m,      t->crown_base_m,
-                                s->tip_m.x,   s->tip_m.y,      s->tip_mps.x, s->tip_mps.y };
+        const float state[] = { t->foot.x,  t->foot.y,    t->foot.z,       t->height_m,
+                                t->trunk_m, t->crown_m,   t->crown_base_m, s->tip_m.x,
+                                s->tip_m.y, s->tip_mps.x, s->tip_mps.y };
         const uint32_t whole[] = { t->seed, (uint32_t)t->kind, s->stepped };
         hash = fnv1a_bytes(hash, state, sizeof state);
         hash = fnv1a_bytes(hash, whole, sizeof whole);

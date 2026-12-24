@@ -11,7 +11,7 @@
 #define SIGNS_MAX 60000
 #define NEAR_TALL_M 0.078f /* 11 pixels from the usual distance */
 #define FAR_TALL_M 0.130f
-#define LETTER_WIDE 0.5f    /* a cell of the font is half as broad as high */
+#define LETTER_WIDE 0.5f     /* a cell of the font is half as broad as high */
 #define LOOKS_DOWN_RAD 0.80f /* 46 degrees: between the stages of the camera */
 #define TURN_MOST_RAD 0.24f  /* no letter is turned further than this */
 #define SLANT_RAD 0.43f      /* of a / in the font */
@@ -20,7 +20,7 @@
 #define PLAN_COLS 700
 #define PLAN_ROWS 520
 
-const float SIGN_CLOUD_M[SIGN_SIZES] = { 0.60f, 0.95f, 1.50f };
+const float SIGN_CLOUD_M[SIGN_SIZES] = { 0.50f, 0.85f, 1.40f };
 
 typedef struct { /* one sign of a spray: which way its stroke goes and how far out it stands */
     float turn_deg, out; /* clockwise from upright; in heights of a letter */
@@ -45,10 +45,8 @@ static const Spray SPRAYS[FOLIAGES] = {
                          { 28, 0.97f, 1.05f, 1 },
                          { -58, 1.04f, 0.95f, 0.9f },
                          { 58, 1.04f, 0.95f, 0.9f },
-                         { -88, 0.55f, 0.75f, 0.9f },
-                         { 88, 0.55f, 0.75f, 0.9f },
-                         { -92, 1.02f, 0.65f, 0.6f },
-                         { 92, 1.02f, 0.65f, 0.6f },
+                         { -84, 0.98f, 0.75f, 0.5f },
+                         { 84, 0.98f, 0.75f, 0.5f },
                          { -148, 0.88f, 0.50f, 0.5f },
                          { 148, 0.88f, 0.50f, 0.5f },
                          { 180, 0.85f, 0.45f, 0.4f } },
@@ -142,7 +140,7 @@ static bool put(TreeSigns *out, const TreeSign *sign);
 
 bool tree_signs_make(TreeSigns *out) {
     *out = (TreeSigns){ .signs = malloc(SIGNS_MAX * sizeof *out->signs) };
-    uint8_t(*taken)[PLAN_COLS] = malloc(PLAN_ROWS * sizeof *taken);
+    uint8_t (*taken)[PLAN_COLS] = malloc(PLAN_ROWS * sizeof *taken);
     if (!out->signs || !taken) {
         fprintf(stderr, "tree signs: out of memory\n");
         free(taken);
@@ -153,10 +151,11 @@ bool tree_signs_make(TreeSigns *out) {
         const int32_t pattern = i / SIGN_RANGES, range = i % SIGN_RANGES;
         const Foliage foliage = (Foliage)(pattern / (SIGN_SIDES * SIGN_SIZES));
         static const TreeKind WORN_BY[FOLIAGES] = { TREE_PINE, TREE_CEDAR, TREE_MAPLE,
-                                                     TREE_CHERRY };
+                                                    TREE_CHERRY };
         const CloudShape shape = TREE_CLOUD_SHAPE[WORN_BY[foliage]];
         const float half_m = SIGN_CLOUD_M[pattern % SIGN_SIZES];
-        const float up = hypotf(shape.deep * sinf(LOOKS_DOWN_RAD), shape.high * cosf(LOOKS_DOWN_RAD));
+        const float up =
+            hypotf(shape.deep * sinf(LOOKS_DOWN_RAD), shape.high * cosf(LOOKS_DOWN_RAD));
         Layout layout = { .out = out,
                           .spray = &SPRAYS[foliage],
                           .foliage = foliage,
@@ -184,8 +183,7 @@ void tree_signs_free(TreeSigns *signs) {
 int32_t tree_signs_pattern(Foliage foliage, float side, float half_m) {
     const int32_t third = side < -0.25f ? 0 : side > 0.25f ? 2 : 1;
     int32_t size = 0; /* the nearest by ratio */
-    while (size + 1 < SIGN_SIZES &&
-           half_m * half_m > SIGN_CLOUD_M[size] * SIGN_CLOUD_M[size + 1]) {
+    while (size + 1 < SIGN_SIZES && half_m * half_m > SIGN_CLOUD_M[size] * SIGN_CLOUD_M[size + 1]) {
         size++;
     }
     return ((int32_t)foliage * SIGN_SIDES + third) * SIGN_SIZES + size;
@@ -233,8 +231,8 @@ static void add_spray(Layout *l, Vec2 on, uint32_t seed) {
         if (unit_from_u32(own) > stroke->share) {
             continue;
         }
-        const float turn = stroke->turn_deg * PI_F / 180 + leaning +
-                           0.25f * (unit_from_u32(hash_u32(own)) - 0.5f);
+        const float turn =
+            stroke->turn_deg * PI_F / 180 + leaning + 0.25f * (unit_from_u32(hash_u32(own)) - 0.5f);
         const float out_m = stroke->out * l->tall_m;
         sign.aside_m = (Vec2){ sinf(turn) * out_m, cosf(turn) * out_m };
         sign.light = light * stroke->light;
@@ -250,7 +248,7 @@ static float light_at(const Layout *l, Vec2 on) {
 
 /* the letter whose stroke goes that way, clockwise from upright */
 static void add_stroke(Layout *l, TreeSign *sign, float turn) {
-    static const char UP[] = "||!|", RIGHT[] = "///v", LEFT[] = "\\\\\\v", ASIDE[] = "--=~";
+    static const char UP[] = "||!|", RIGHT[] = "///v", LEFT[] = "\\\\\\v", ASIDE[] = "--~-";
     const float lean = remainderf(turn, PI_F); /* a line has no head: -90 .. 90 degrees */
     const uint32_t any = sign->seed & 3;
     if (l->spray->leaves) {
@@ -285,8 +283,10 @@ static Ink ink_of(const Layout *l, const TreeSign *sign) {
         const char *letters;
         float up, half_long, turn_rad, thick;
     } SHAPES[] = {
-        { "|", -0.07f, 0.36f, 0, 0.06f },         { "!", 0.02f, 0.26f, 0, 0.06f },
-        { "/", -0.02f, 0.32f, SLANT_RAD, 0.06f }, { "\\", -0.02f, 0.32f, -SLANT_RAD, 0.06f },
+        { "|", -0.07f, 0.36f, 0, 0.06f },
+        { "!", 0.02f, 0.26f, 0, 0.06f },
+        { "/", -0.02f, 0.32f, SLANT_RAD, 0.06f },
+        { "\\", -0.02f, 0.32f, -SLANT_RAD, 0.06f },
         { "-~", -0.03f, 0.18f, 0.5f * PI_F, 0.06f },
         { "=", -0.03f, 0.12f, 0.5f * PI_F, 0.14f },
         { "*^", 0.15f, 0, 0, 0.20f },

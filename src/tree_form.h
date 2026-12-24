@@ -7,7 +7,7 @@
 
 #include "trees.h"
 
-#define TREE_CLOUDS_MAX 72
+#define TREE_CLOUDS_MAX 112
 #define TREE_WOOD_MAX 64
 
 typedef struct { /* a flat cushion */

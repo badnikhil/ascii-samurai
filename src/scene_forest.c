@@ -7,5 +7,8 @@ const SceneDef scene_forest = {
     .summary = "the island: inside its thick forest, at the edge of it, by a single tree",
     .ground = SIM_GROUND_ISLAND,
     .setup = scene_island_setup,
-    .places = { { "inside", { 630, 502 } }, { "edge", { 600, 480 } }, { "meadow", { 560, 330 } } },
+    .places = { { "inside", { 630, 502 } },
+                { "edge", { 600, 480 } },
+                { "lone pine", { 308, 228 } },
+                { "thickest", { 372, 732 } } },
 };

@@ -688,7 +688,7 @@ static void draw_shadows(const LookScene *look) {
         draw_land(look, pass);
         draw_bodies(look, pass);
         use(PROGRAM_TREE_BODY, pass);
-        glr_trees_draw_shadows(L.program[PROGRAM_TREE_BODY], &look->trees);
+        glr_trees_draw_shadows(L.program[PROGRAM_TREE_BODY], &look->trees, i);
     }
     glDisable(GL_POLYGON_OFFSET_FILL);
 }

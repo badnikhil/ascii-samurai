@@ -62,9 +62,9 @@ typedef struct { /* what decides the measures of a tree */
 
 typedef struct { /* what a kind is like */
     const char *name;
-    float low_m, high_m; /* heights of grown ones */
-    float slender;       /* height over diameter, among others */
-    float broad;         /* crown radius against that of the usual relation */
+    float low_m, high_m;          /* heights of grown ones */
+    float slender;                /* height over diameter, among others */
+    float broad;                  /* crown radius against that of the usual relation */
     float base_forest, base_open; /* where the crown begins, of the height */
 } TreeKindRow;
 extern const TreeKindRow TREE_KIND[TREE_KINDS];

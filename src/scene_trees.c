@@ -10,7 +10,7 @@
 #define NEXT_Y_M (-7.0f)
 #define TREES_SEED 5u
 /* behind it and to its left: there the crown is in the middle of the picture */
-#define BEHIND_IT(i) { ROW_X_M + (i)*NEXT_X_M - 0.8f, ROW_Y_M + (i)*NEXT_Y_M + 4.6f }
+#define BEHIND_IT(i) { ROW_X_M + (i) * NEXT_X_M - 0.8f, ROW_Y_M + (i) * NEXT_Y_M + 4.6f }
 
 static void setup(Sim *sim);
 
@@ -30,8 +30,9 @@ static void setup(Sim *sim) {
     grass_sow(&sim->grass, sim_land(sim));
     for (int32_t kind = 0; kind < TREE_KINDS; kind++) {
         const Vec2 at = { ROW_X_M + (float)kind * NEXT_X_M, ROW_Y_M + (float)kind * NEXT_Y_M };
-        const Tree tree = tree_grown((TreeSort){ (TreeKind)kind, 0.6f, TREES_SEED + (uint32_t)kind },
-                                     (Vec3){ at.x, at.y, 0 });
+        const Tree tree =
+            tree_grown((TreeSort){ (TreeKind)kind, 0.6f, TREES_SEED + (uint32_t)kind },
+                       (Vec3){ at.x, at.y, 0 });
         trees_add(&sim->trees, &tree);
     }
     if (!trees_settle(&sim->trees, &sim->colliders)) {

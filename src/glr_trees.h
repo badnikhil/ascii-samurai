@@ -13,6 +13,6 @@ MUST_CHECK bool glr_trees_init(void);
 void glr_trees_shutdown(void); /* safe without glr_trees_init */
 void glr_trees_upload(const LookTrees *look);
 void glr_trees_draw_bodies(uint32_t program, const LookTrees *look);
-void glr_trees_draw_shadows(uint32_t program, const LookTrees *look);
+void glr_trees_draw_shadows(uint32_t program, const LookTrees *look, int32_t map);
 void glr_trees_draw_signs(uint32_t program, const LookTrees *look);
 #endif

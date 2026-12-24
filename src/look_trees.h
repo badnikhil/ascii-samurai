@@ -12,7 +12,8 @@
 #include "tree_form.h"
 #include "tree_signs.h"
 
-typedef struct { /* one cloud or one piece of wood, as the shaders read it; places from the origin */
+typedef struct { /* one cloud or one piece of wood, as the shaders read it; places from the origin
+                  */
     Vec4 at;     /* the middle of a cloud; w: half its breadth. The thick end of wood; w: radius */
     Vec4 to;     /* cloud: x how deep and y how high for its breadth. The thin end; w: radius */
     Vec4 colour; /* of its brightest signs; w: how much light gets there, 0..1 */
@@ -35,14 +36,17 @@ typedef struct {
     int32_t made_count;
 } TreeShapes;
 
+#define TREE_SHADOW_MAPS 2
 #define TREE_SIGN_RUNS (SIGN_PATTERNS * SIGN_RANGES)
 
 typedef struct {
     TreeShapes shapes;
-    /* in sight; and what throws a shadow, in sight or not */
-    TreeParts clouds, wood, cast_clouds, cast_wood;
-    TreeParts signed_clouds;                /* those in sight again, by the pattern they wear */
-    SignRun by_pattern[TREE_SIGN_RUNS];     /* pattern * SIGN_RANGES + range */
+    TreeParts clouds, wood; /* in sight */
+    /* what throws a shadow into each of the two maps, in sight or not: 0 the sharp one round her,
+     * 1 the wide one */
+    TreeParts cast_clouds[TREE_SHADOW_MAPS], cast_wood[TREE_SHADOW_MAPS];
+    TreeParts signed_clouds;            /* those in sight again, by the pattern they wear */
+    SignRun by_pattern[TREE_SIGN_RUNS]; /* pattern * SIGN_RANGES + range */
     TreeParts signed_wood[SIGN_RANGES];
 } LookTrees;
 
