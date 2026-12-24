@@ -145,15 +145,20 @@ void hero_head_cut(void) {
     cut_eye(SIDE_RIGHT);
 }
 
-void hero_head_put(FormFitting *fit, const FormFrame *head, const FormFrame *loose) {
+void hero_head_put(FormFitting *fit, const FormFrame *head, const FormFrame *loose,
+                   bool has_hat) {
     for (int32_t i = 0; i < 6; i++) { /* her face, her ears, her hair */
         form_put(fit, head);
     }
     form_put_between(fit, head, loose);
     form_put_between(fit, head, loose);
-    form_put(fit, head); /* the loops and the knot of the bow */
-    form_put(fit, head);
-    form_put(fit, head);
+    for (int32_t i = 0; i < 3; i++) { /* the loops and the knot of the bow */
+        if (has_hat) {
+            form_put_nothing(fit, head->at);
+        } else {
+            form_put(fit, head);
+        }
+    }
     form_put(fit, head); /* her eyes */
     form_put(fit, head);
 }

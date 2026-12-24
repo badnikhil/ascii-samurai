@@ -141,8 +141,13 @@ void hero_drape_put(FormFitting *fit, const Drape *drape) {
     put_sleeve(fit, drape, SIDE_LEFT);
     put_sleeve(fit, drape, SIDE_RIGHT);
     put_tail(fit, drape);
-    put_strap(fit, drape, OUTFIT_RIBBON_LEFT);
-    put_strap(fit, drape, OUTFIT_RIBBON_RIGHT);
+    if (drape->has_hat) {
+        form_put_nothing(fit, drape->pose->joint[JOINT_HEAD]);
+        form_put_nothing(fit, drape->pose->joint[JOINT_HEAD]);
+    } else {
+        put_strap(fit, drape, OUTFIT_RIBBON_LEFT);
+        put_strap(fit, drape, OUTFIT_RIBBON_RIGHT);
+    }
     put_strap(fit, drape, OUTFIT_SASH_LEFT);
     put_strap(fit, drape, OUTFIT_SASH_RIGHT);
     put_scarf_end(fit, drape, OUTFIT_SCARF_LONG);

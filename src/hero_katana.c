@@ -4,7 +4,8 @@
 #include "hero_shape.h"
 
 #define BLADE_COLS 6
-#define BLADE_ROWS 20
+#define BLADE_ROWS 26
+#define POINT_ROWS 7
 #define PIPE_COLS 10
 #define PIPE_ROWS 16
 #define GUARD_COLS 20
@@ -211,8 +212,13 @@ void hero_katana_put(FormFitting *fit, const KatanaPlace *katana) {
 static void cut_blade(void) {
     Vec3 points[BLADE_ROWS * BLADE_COLS];
     for (int32_t row = 0; row < BLADE_ROWS; row++) {
-        const float t = (float)row / (BLADE_ROWS - 1);
-        const float along_m = t * BLADE_M;
+        /* seven rows for the point alone, or it is a chisel */
+        const float straight_m = BLADE_M - POINT_M;
+        const float along_m =
+            row < BLADE_ROWS - POINT_ROWS
+                ? straight_m * (float)row / (float)(BLADE_ROWS - POINT_ROWS)
+                : straight_m + POINT_M * (float)(row - BLADE_ROWS + POINT_ROWS) / (POINT_ROWS - 1);
+        const float t = along_m / BLADE_M;
         const float wide_m = lerpf(0.031f, 0.021f, t), thick_m = lerpf(0.0070f, 0.0050f, t);
         /* at the point the edge runs up to the back */
         const float left_m = clampf((BLADE_M - along_m) / POINT_M, 0, 1);

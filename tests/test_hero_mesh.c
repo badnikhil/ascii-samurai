@@ -77,7 +77,7 @@ FIXTURE(Studio, studio_open, studio_close)
 
 static void add_her(SolidMesh *mesh, const Scene *scene) {
     const Sim *sim = &scene->sim;
-    const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword, NULL, NULL };
+    const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword, NULL, NULL, false };
     mesh_clear(mesh);
     hero_mesh_add(mesh, &her, sim->gait.body.joint[JOINT_PELVIS], 1);
 }

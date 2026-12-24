@@ -20,6 +20,7 @@ typedef struct {
     const HeroSword *sword;
     const HeroSit *sit; /* these two only for the 3D view; NULL: nothing of it */
     const ThrownKatana *thrown;
+    bool has_hat; /* hero_hat.h */
 } HeroFigure;
 
 #define HERO_TAIL_RADIUS_M 0.056f /* of the ponytail where it is thickest */

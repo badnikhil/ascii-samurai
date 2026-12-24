@@ -40,6 +40,7 @@ static void setup(Sim *sim) {
 }
 
 static void sit_down(Sim *sim) {
+    sim->hero_has_hat = true;
     const float ground_m = terrain_height(&sim->terrain, STONE_X_M, STONE_Y_M);
     const Shape stone =
         shape_post((Vec3){ STONE_X_M, STONE_Y_M, ground_m - 0.2f }, STONE_HALF_M, STONE_UP_M + 0.2f);

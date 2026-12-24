@@ -15,6 +15,7 @@
 #include "glr_rain.h"
 #include "ground_material.h"
 #include "glr_village.h"
+#include "hero_hat.h"
 #include "hero_mesh.h"
 #include "look_grain.h"
 
@@ -195,7 +196,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     int32_t counts[4];
     Vec4 gusts;
     float over_mean[LOOK_GUST_BINS];
-    Vec4 wave, pond, lit, shade, eyes[SIDE_COUNT], air, fresh, flood, fly_light, clouds, shock;
+    Vec4 wave, pond, lit, shade, eyes[SIDE_COUNT], air, fresh, flood, fly_light, clouds, shock, hat, hat_up;
 } FrameBlock;
 
 typedef struct { /* a mesh on the card */
@@ -789,6 +790,8 @@ static void upload_block(const LookScene *look) {
         .clouds = { fmodf(look->clouds.corner_m.x + o.x, CLOUD_ROUND_M),
                     fmodf(look->clouds.corner_m.y + o.y, CLOUD_ROUND_M), look->clouds.share, 0 },
         .shock = look->shock,
+        .hat = look->hat,
+        .hat_up = vec4_of(look->hat_up, HAT_DEEP_M),
     };
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
     add_wind(&block, look);

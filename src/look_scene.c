@@ -6,6 +6,7 @@
 
 #include "grass_trail.h"
 #include "hash.h"
+#include "hero_hat.h"
 #include "hero_head.h"
 #include "hero_katana.h"
 #include "hero_mesh.h"
@@ -174,7 +175,8 @@ static void collect_her(LookScene *look, const LookFrom *from) {
     const float level_m = look->has_fresh ? fmaxf(look->fresh_m, sea_m) : sea_m;
     const float carried_m = look_carried_m(look->her.z, level_m);
     look->her.z += carried_m;
-    const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword, &sim->sit, &sim->thrown };
+    const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword, &sim->sit, &sim->thrown,
+                             sim->hero_has_hat };
     const Vec3 origin = { look->origin.x, look->origin.y, look->origin.z - carried_m };
     hero_mesh_add(&look->hero, &her, origin, from->alpha);
     BodyPose pose = body_pose_at(&sim->gait.body, from->alpha);
@@ -195,6 +197,15 @@ static void collect_her(LookScene *look, const LookFrom *from) {
         const Vec3 eye = { HEAD_EYE_M.x, HEAD_EYE_M.y * side_sign(side), HEAD_EYE_M.z };
         look->eyes[side] =
             vec3_add(pose.joint[JOINT_HEAD], body_axes_vector(&pose.axes[TURNS_WITH_HEAD], eye));
+    }
+    look->hat = (Vec4){ 0 };
+    if (sim->hero_has_hat) {
+        const FormFrame skull = { pose.joint[JOINT_HEAD], pose.axes[TURNS_WITH_HEAD], { 0, 0, 0 } };
+        const FormFrame hat =
+            hero_hat_frame(&skull, &sim->sit, (1 - from->alpha) * SIM_DT_S);
+        const Vec3 at = vec3_sub(form_frame_point(&hat, (Vec3){ 0, 0, HAT_APEX_M }), look->origin);
+        look->hat = (Vec4){ at.x, at.y, at.z, HAT_RADIUS_M };
+        look->hat_up = hat.axes.up;
     }
     look->eyes_open = sim->sit.sits ? sim->sit.eyes_open : eyes_open_at(look->time_s);
 }

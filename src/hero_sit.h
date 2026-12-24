@@ -28,6 +28,8 @@ typedef struct {
     float eyes_open, eyes_to, eyes_s; /* on their way to eyes_to, which takes a lid eyes_s */
     Glide look; /* how far her head is turned, rad, to the left; its speeds are per second */
     float look_to, look_left_s;
+    Glide bow; /* and how far bowed */
+    float bow_to, bow_left_s;
     KatanaPose laid; /* her own sword in its sheath */
     /* the katana that is thrown at her */
     Vec3 to_thrower; /* unit, level: from there it comes */
@@ -46,6 +48,7 @@ KatanaThrow hero_sit_throw_at(HeroSit *sit, float from_rad, float speed_mps, flo
 void hero_sit_step(HeroSit *sit, Skeleton *body, ThrownKatana *katana, float dt_s);
 void hero_sit_eyes(HeroSit *sit, float open, float in_s);
 void hero_sit_look(HeroSit *sit, float left_rad, float in_s); /* only her head turns */
+void hero_sit_bow(HeroSit *sit, float rad, float in_s);
 SitHand hero_sit_hand_at(const HeroSit *sit, int32_t side, float alpha);
 uint32_t hero_sit_hash(const HeroSit *sit);
 #endif

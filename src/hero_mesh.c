@@ -1,9 +1,11 @@
 #include "hero_mesh.h"
 
+#include "clock.h"
 #include "hero_drape.h"
 #include "hero_dress.h"
 #include "hero_foot.h"
 #include "hero_hand.h"
+#include "hero_hat.h"
 #include "hero_head.h"
 #include "hero_katana.h"
 #include "hero_scarf.h"
@@ -59,7 +61,9 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
                               trunk.head.stand };
     const FormFrame skull = { trunk.head.at, trunk.head.axes, { 0, 0, 0 } };
     const FormFrame ends = { loose.at, loose.axes, { 0, 0, 0 } };
-    hero_head_put(&fit, &skull, &ends);
+    hero_head_put(&fit, &skull, &ends, her->has_hat);
+    const FormFrame hat = hero_hat_frame(&skull, her->sit, (1 - alpha) * SIM_DT_S);
+    hero_hat_put(&fit, &hat, her->has_hat);
     hero_scarf_put(&fit, &trunk);
     Drape drape = { .pose = &pose,
                     .cloth = her->outfit,
@@ -67,7 +71,8 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
                     .bow = form_frame_point(&skull, HEAD_BOW_M),
                     .knot = form_frame_point(&trunk.pelvis, DRESS_KNOT_M),
                     .wrist_was = { left_was, right_was },
-                    .katana = &katana };
+                    .katana = &katana,
+                    .has_hat = her->has_hat };
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const HandPose hand = hand_pose(her, &pose, side, alpha);
         drape.wrist[side] = hero_hand_frame(side, &hand).at;
@@ -89,6 +94,7 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
 static void cut_all(void) {
     hero_dress_cut();
     hero_head_cut();
+    hero_hat_cut();
     hero_scarf_cut();
     hero_hand_cut(SIDE_LEFT);
     hero_hand_cut(SIDE_RIGHT);

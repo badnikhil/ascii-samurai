@@ -80,7 +80,7 @@ static float longest_way_m(const Screen *s, const FormFrame *hips, bool hands_on
 /* Her hands turn over slowly enough by themselves, and what else would jump glides. */
 TEST_F(Screen, nothing_but_the_blade_jumps_between_two_pictures) {
     const Sim *sim = &fixture->scene.sim;
-    const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword, NULL, NULL };
+    const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword, NULL, NULL, false };
     float hands_m = 0, shown_m = 0;
     for (int32_t i = 0; i < 2 * PLAY_STEPS * PICTURES; i++) {
         if (i % PICTURES == 0) {

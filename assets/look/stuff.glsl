@@ -1,7 +1,7 @@
 // what she and things are made of; the numbers are hero_body.h's BodyStuff, then things, then her armour
 const int SKIN = 0, SHIRT = 1, SLEEVE = 2, LEGGINGS = 3, SHOE = 4, HAIR = 5, TAIL = 6, SASH = 7;
 const int SHEATH = 8, HILT = 9, COLLAR = 10, HAKAMA = 11, GUARD = 12, BLADE = 13; // 14 was her bare face
-const int WOOD = 15, STONE = 16, SCARF = 28, FACE = 29, HOOD = 30, UNDER = 31, EYE = 32; // from 15 to 27 it is a thing
+const int WOOD = 15, STONE = 16, SCARF = 28, FACE = 29, HOOD = 30, UNDER = 31, EYE = 32, HAT = 33; // from 15 to 27 it is a thing
 const int SHOJI = 40, LANTERN = 41, FLAME = 42, SET_WOOD = 43, SET_TILE = 46, SET_TATAMI = 47, SET_STONE = 49, SET_LEAF = 52, WARM_STONE = 57; // from 40 on: SET_ of look_set.h
 // paper of a lantern and what burns in it: they throw no shadow by lamplight
 bool lets_light_through(int stuff) { return stuff == 22 || stuff == 23 || stuff == LANTERN || stuff == FLAME; }
@@ -120,6 +120,14 @@ vec3 face_colour(vec2 place) {
 vec4 armour_paint(int stuff, vec2 place, vec3 weave, bool inside) {
     vec3 hood = linear(vec3(40, 40, 62));
     if (stuff == FACE || stuff == EYE) return vec4(face_colour(place), 0.0);
+    if (stuff == HAT) { // strips of split bamboo, over two and under two
+        vec2 strip = vec2(place.x * 96.0 * max(exp2(floor(log2(max(weave.z, 0.02) / 1.65))), 0.125), weave.y / 0.0115);
+        float over_ = step(fract((floor(strip.x) + floor(strip.y)) * 0.25), 0.49), one = unit(hash_at(ivec2(strip), 71u));
+        vec3 straw = mix(linear(vec3(150, 108, 58)), linear(vec3(214, 172, 104)), 0.30 + 0.45 * over_ + 0.35 * (one - 0.5));
+        float rim_ = smoothstep(0.955, 0.965, place.y) * step(place.y, 1.0);
+        straw = mix(straw, linear(vec3(92, 58, 30)), 0.75 * rim_);
+        return vec4(straw * (place.y > 1.0 || inside ? 0.10 : 1.0), 0.10);
+    }
     if (stuff == SCARF) return vec4(linear(STUFF[SASH]) * (inside ? 0.25 : 0.92), 0.0);
     if (stuff == UNDER) { // NECK in hero_dress.c: from 0.606 m down to 0.330
         float up_m = 0.606 - 0.276 * place.y, left_m = 0.075 * sin(place.x * 6.2831853);
@@ -140,7 +148,7 @@ const float USUAL_M = 24.0;
 bool is_skin(int stuff) { return stuff == SKIN || stuff == FACE || stuff == EYE; }
 bool is_smooth(int stuff) { return is_skin(stuff) || stuff == BLADE; }
 bool is_cloth(int stuff) { return stuff == SHIRT || stuff == SLEEVE || stuff == COLLAR || stuff == HAKAMA || stuff == UNDER || stuff == LEGGINGS; }
-float finer_of(int stuff) { return is_skin(stuff) ? 0.50 : stuff == SCARF || stuff == HAIR || stuff == TAIL ? 0.75 : 1.0; }
+float finer_of(int stuff) { return is_skin(stuff) ? 0.50 : stuff == SCARF || stuff == HAIR || stuff == TAIL ? 0.75 : stuff == HAT ? 0.55 : 1.0; }
 float ground_of(int stuff, float light) {
     if (is_skin(stuff)) return 0.86; // a closed skin
     if (stuff == HAIR || stuff == TAIL) return 0.70;
@@ -182,6 +190,7 @@ float glyph_ink(float glyph, vec2 at, vec2 dx, vec2 dy, float bold) {
 // Which sign stands in a cell: by its place in the cloth and nothing else, so that it stays the same letter while she
 // moves and the light goes over it. What falls has signs that fall with it: rows of x and = read as knitting.
 float glyph_for(int stuff, vec2 cell, int part) {
+    if (stuff == HAT) return (int(cell.x) + int(cell.y) & 3) < 2 ? 15.0 : 60.0; // the plait: strokes that lean one way and the other
     uint seed = hash_at(ivec2(cell) + ivec2(0, part * 512), 77u);
     const float FALLING[8] = float[](15.0, 60.0, 1.0, 8.0, 9.0, 73.0, 17.0, 92.0); // / \ ! ( ) i 1 |
     const float SMOOTH[8] = float[](13.0, 29.0, 26.0, 13.0, 29.0, 94.0, 11.0, 13.0); // - = : - = ~ + -

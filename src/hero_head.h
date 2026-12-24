@@ -15,5 +15,6 @@ static const Vec2 HEAD_EYE_HALF_M = { 0.0205f, 0.0128f };
 
 void hero_head_cut(void);
 /* `loose`: where the ends of the strands at her temples would be, if they were a head */
-void hero_head_put(FormFitting *fit, const FormFrame *head, const FormFrame *loose);
+void hero_head_put(FormFitting *fit, const FormFrame *head, const FormFrame *loose,
+                   bool has_hat); /* then there is no bow */
 #endif

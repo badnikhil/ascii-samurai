@@ -30,9 +30,10 @@ static const Vec3 HAND_RESTS_WAY = { 0.88f, -0.30f, -0.42f }; /* the left one's 
 static const Vec3 SWORD_LIES_M = { 0.30f, -0.47f, 0.020f };
 static const Vec3 SWORD_LIES_WAY = { -1.0f, -0.10f, 0 };
 
-/* The catch. The fingers take the blade so far from the middle of her skull and from its point: a
- * hand's breadth is left before her face. */
-#define FACE_TO_FINGERS_M 0.285f
+/* The catch. The fingers take the blade so far from the middle of her upright skull and from its
+ * point: at the end a finger's breadth is left before the brim of a hat (hero_hat.h). */
+#define UNDER_EYES_M 0.040f
+#define FACE_TO_FINGERS_M 0.400f
 #define THROUGH_M 0.075f
 /* along the hand from the wrist, and towards the thumb: between the two fingers (hero_hand.c) */
 #define NIP_ALONG_M 0.138f
@@ -57,6 +58,7 @@ typedef struct { /* what the blow does to hand and blade at a moment */
     float gives_m, dips_m, droops_rad, trembles_rad;
 } Yield;
 
+static void turn_on(Glide *way, float to, float *left_s, float dt_s);
 static Vec3 on_her(const HeroSit *sit, Vec3 at);
 static float breath_at(float time_s);
 static Yield yield_at(float held_s);
@@ -104,13 +106,8 @@ void hero_sit_step(HeroSit *sit, Skeleton *body, ThrownKatana *katana, float dt_
         const float way = sit->eyes_to - sit->eyes_open, most = dt_s / sit->eyes_s;
         sit->eyes_open += clampf(way, -most, most);
     }
-    if (sit->look_left_s > dt_s) {
-        const float left_s = sit->look_left_s;
-        const Glide from = { sit->look.at, sit->look.vel * left_s, sit->look.acc * left_s * left_s };
-        const Glide to = glide_axis(from, sit->look_to, 0, dt_s / left_s);
-        sit->look = (Glide){ to.at, to.vel / left_s, to.acc / (left_s * left_s) };
-        sit->look_left_s -= dt_s;
-    }
+    turn_on(&sit->look, sit->look_to, &sit->look_left_s, dt_s);
+    turn_on(&sit->bow, sit->bow_to, &sit->bow_left_s, dt_s);
     meet_katana(sit, katana, dt_s);
     pose_trunk(sit, body);
     pose_legs(sit, body);
@@ -127,6 +124,22 @@ void hero_sit_step(HeroSit *sit, Skeleton *body, ThrownKatana *katana, float dt_
                                    rotation_apply(turn, pose.axes.up));
         katana_hold(katana, &pose);
     }
+}
+
+static void turn_on(Glide *way, float to, float *left_s, float dt_s) {
+    if (*left_s <= dt_s) {
+        return;
+    }
+    const float s = *left_s;
+    const Glide from = { way->at, way->vel * s, way->acc * s * s };
+    const Glide next = glide_axis(from, to, 0, dt_s / s);
+    *way = (Glide){ next.at, next.vel / s, next.acc / (s * s) };
+    *left_s -= dt_s;
+}
+
+void hero_sit_bow(HeroSit *sit, float rad, float in_s) {
+    sit->bow_to = rad;
+    sit->bow_left_s = in_s;
 }
 
 void hero_sit_eyes(HeroSit *sit, float open, float in_s) {
@@ -151,7 +164,7 @@ uint32_t hero_sit_hash(const HeroSit *sit) {
     const uint8_t sits = sit->sits;
     const float state[] = { sit->at.x,     sit->at.y,      sit->at.z,     sit->heading_rad,
                             sit->time_s,   sit->eyes_open, sit->look.at,  sit->look.vel,
-                            sit->look_to,  sit->reach_s,   sit->held_s,   sit->to_thrower.x,
+                            sit->look_to,  sit->bow.at,    sit->reach_s,   sit->held_s,   sit->to_thrower.x,
                             sit->to_thrower.y };
     return fnv1a_bytes(fnv1a_bytes(FNV1A_OFFSET_BASIS, &sits, sizeof sits), state, sizeof state);
 }
@@ -194,8 +207,8 @@ static void pose_trunk(const HeroSit *sit, Skeleton *body) {
     body->pelvis = body_axes((Vec3){ 0, 0, 1 }, heading, 0);
     /* her right shoulder goes along with the arm that sets out, and back with the blow */
     body->chest = body_axes(up, heading + 0.05f * reach + turned, 0);
-    body->head = body_axes(vec3_add((Vec3){ 0, 0, 1 }, vec3_scale(fwd, 0.4f * back)),
-                           heading + sit->look.at, 0);
+    const float looks = heading + sit->look.at, bowed = tanf(sit->bow.at) + 0.4f * back;
+    body->head = body_axes((Vec3){ cosf(looks) * bowed, sinf(looks) * bowed, 1 }, looks, 0);
     Vec3 *joint = body->joint;
     joint[JOINT_PELVIS] = vec3_add(sit->at, (Vec3){ 0, 0, HIPS_UP_M });
     joint[JOINT_WAIST] =
@@ -282,7 +295,7 @@ static Vec3 nip_place(const HeroSit *sit) {
     const Yield yield = yield_at(sit->held_s);
     const float eyes_m = HIPS_UP_M + WAIST_TO_PELVIS_M + WAIST_TO_NECK_M + NECK_TO_HEAD_M;
     const Vec3 back = vec3_scale(sit->to_thrower, FACE_TO_FINGERS_M - yield.gives_m);
-    return vec3_add(sit->at, (Vec3){ back.x, back.y, eyes_m - yield.dips_m });
+    return vec3_add(sit->at, (Vec3){ back.x, back.y, eyes_m - UNDER_EYES_M - yield.dips_m });
 }
 
 /* the point has come so far through between them */
