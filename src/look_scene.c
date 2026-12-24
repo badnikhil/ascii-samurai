@@ -57,6 +57,7 @@ static void collect_grass(LookGrass *out, const Grass *grass, float alpha);
 static void collect_map(LookGrass *out, const Grass *grass);
 static LookTuft tuft_at(const LookGrass *look, const Grass *grass, int32_t cell);
 static int16_t lean_code(float rad);
+static double picture_time_s(const LookFrom *from);
 static void collect_tiles(LookScene *look);
 static Sight sight_of(const LookScene *look);
 static void collect_wind(LookScene *look, const WindField *wind);
@@ -71,6 +72,7 @@ bool look_scene_init(LookScene *look) {
     look->grass.lean = malloc(NEAR_CELLS * sizeof *look->grass.lean);
     if (!look->tiles || !look->grass.near || !look->grass.lean ||
         !mesh_init(&look->hero, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
+        !hero_shown_init(&look->shown, HERO_VERTICES) ||
         !mesh_init(&look->things, THING_VERTICES, THING_INDICES, THING_LETTERS) ||
         !mesh_init(&look->set.mesh, THING_VERTICES, THING_INDICES, THING_LETTERS)) {
         fprintf(stderr, "look: out of memory\n");
@@ -89,6 +91,7 @@ void look_scene_shutdown(LookScene *look) {
     free(look->grass.near);
     free(look->grass.lean);
     mesh_shutdown(&look->hero);
+    hero_shown_shutdown(&look->shown);
     mesh_shutdown(&look->things);
     mesh_shutdown(&look->set.mesh);
     *look = (LookScene){ 0 };
@@ -103,8 +106,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->aspect = from->aspect;
     look->to_screen = orbit_matrix(&look->camera, look->origin, from->aspect);
     look->light = look_light(sim_sky(sim), from->eye, from->night);
-    look->time_s =
-        (float)fmod(sim_time_s(sim) + ((double)from->alpha - 1) * (double)SIM_DT_S, TIME_AGAIN_S);
+    look->time_s = (float)fmod(picture_time_s(from), TIME_AGAIN_S);
     look->sphere_count = 0;
     mesh_clear(&look->hero);
     mesh_clear(&look->things);
@@ -118,6 +120,10 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->rain = &sim->rain;
     look->back_s = (1 - from->alpha) * SIM_DT_S;
     look->air_m = air_at(&sim->wind, (1 - from->alpha) * SIM_DT_S);
+}
+
+static double picture_time_s(const LookFrom *from) {
+    return sim_time_s(from->sim) + ((double)from->alpha - 1) * (double)SIM_DT_S;
 }
 
 static void collect_her(LookScene *look, const LookFrom *from) {
@@ -142,6 +148,10 @@ static void collect_her(LookScene *look, const LookFrom *from) {
     const HeroFigure her = { &gait, &sim->outfit, &sim->sword };
     hero_mesh_add(&look->hero, &her, look->origin, from->alpha);
     const BodyPose pose = body_pose_at(&gait.body, from->alpha);
+    const FormFrame hips = { vec3_sub(pose.joint[JOINT_PELVIS], look->origin),
+                             pose.axes[TURNS_WITH_PELVIS],
+                             { 0, 0, 0 } };
+    hero_shown_glide(&look->shown, &look->hero, &hips, picture_time_s(from));
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         add_sphere(look, pose.joint[joint_of(JOINT_ANKLE, (Side)side)], 0.13f);
         add_sphere(look, pose.joint[joint_of(JOINT_KNEE, (Side)side)], 0.16f);
