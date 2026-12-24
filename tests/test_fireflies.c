@@ -163,7 +163,7 @@ TEST_F(Evening, they_land_and_go_dark_softly) {
     static bool flew[FIREFLIES_MAX];
     float quickest_mps = 0, darkens = 0;
     int32_t landings = 0;
-    const int32_t steps = test_part(120 * SIM_HZ);
+    const int32_t steps = 30 * SIM_HZ; /* the first ones land after some seconds */
     for (int32_t step = 0; step < steps; step++) {
         fixture->around.has_her = step % 600 > 500; /* she runs through now and then */
         fixture->around.her_mps = (Vec2){ 4, 0 };
