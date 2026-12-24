@@ -26,7 +26,11 @@ void main() {
                   + textureLod(uGlow, vUv, 4.5).rgb * 0.18;
         for (int i = 0; i < 2; i++) {
             float off = distance(vUv * screen.xy, vEyes[i].xy) / vEyes[i].z;
-            glow += EYE_LIGHT * vEyes[i].w * mix(0.42 * exp(-1.6 * off * off) + 0.040 * exp(-0.15 * off * off), 0.130 * exp(-2.4 * off * off) + 0.014 * exp(-0.35 * off * off), smoothstep(7.0, 22.0, vEyes[i].z));
+            float z = vEyes[i].z, off2 = off * off;
+            vec3 far = EYE_LIGHT * (0.42 * exp(-1.6 * off2) + 0.040 * exp(-0.15 * off2));
+            vec3 between = EYE_LIGHT * vec3(0.55, 0.90, 1.0) * (0.30 * exp(-3.2 * off2) + 0.022 * exp(-0.30 * off2)); // the eyes are 1.8 z apart: two lights, not one
+            vec3 near = EYE_LIGHT * (0.130 * exp(-2.4 * off2) + 0.014 * exp(-0.35 * off2));
+            glow += vEyes[i].w * mix(mix(far, between, smoothstep(5.0, 7.0, z)), near, smoothstep(7.0, 22.0, z));
         }
         seen += glow * mix(0.03, 1.0, shade_rgb.w); // a glow belongs to the dark
     }
