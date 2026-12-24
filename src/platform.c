@@ -6,6 +6,7 @@
 #include <time.h>
 
 #include <SDL.h>
+#include <unistd.h>
 
 #define WINDOW_TITLE "ascii-samurai"
 #define WINDOW_MARGIN_PX 60
@@ -91,6 +92,14 @@ static Key key_of_pad_button(Uint8 button);
 static bool open_window_and_context(PlatformConfig config);
 static bool prime_offload_requested(void);
 
+void platform_prefer_nvidia(const char *driver_file) {
+    if (getenv(PRIME_OFFLOAD_VAR) || getenv(PRIME_VENDOR_VAR) || access(driver_file, F_OK) != 0) {
+        return;
+    }
+    setenv(PRIME_OFFLOAD_VAR, "1", 1);
+    setenv(PRIME_VENDOR_VAR, "nvidia", 1);
+}
+
 /* with the NVIDIA PRIME offload variables set, a failed context falls back to the integrated GPU
  * once */
 bool platform_open(PlatformConfig config) {
@@ -143,7 +152,8 @@ static bool open_window_and_context(PlatformConfig config) {
 }
 
 static bool prime_offload_requested(void) {
-    return getenv(PRIME_OFFLOAD_VAR) != NULL;
+    const char *offload = getenv(PRIME_OFFLOAD_VAR);
+    return offload && strcmp(offload, "0") != 0;
 }
 
 int32_t platform_display_hz(void) {
