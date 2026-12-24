@@ -19,7 +19,8 @@
 #define SOLSTICE_DAY 172
 #define MORNING_H 9.0
 #define DOWNPOUR_MM_H 20.0f
-#define GLOW 8 /* of 255: a light thing brightens all round it by less */
+#define VILLAGE_AT_M ((Vec2){ 541, 385 }) /* trodden earth, on the island of seed 7 */
+#define GLOW 8                            /* of 255: a light thing brightens all round it by less */
 /* Rain changes one pixel in so many at the least. So small a picture has letters of four pixels,
  * and one card draws their strokes three times as wide as another: 1 in 5 or 1 in 16. */
 #define RAIN_SHARE 30
@@ -53,6 +54,7 @@ typedef struct { /* the last ones not included */
 
 static bool meadow_setup(Studio *fixture);
 static bool lane_setup(Studio *fixture);
+static bool island_setup(Studio *fixture);
 static bool studio_setup(Studio *fixture, const char *scene);
 static void studio_teardown(Studio *fixture);
 static bool take(Studio *studio, Change change, uint8_t *out_px);
@@ -69,6 +71,8 @@ static double redness_of_change(PixelBox box);
 FIXTURE(Studio, meadow_setup, studio_teardown)
 typedef Studio Lane;
 FIXTURE(Lane, lane_setup, studio_teardown)
+typedef Studio Island;
+FIXTURE(Island, island_setup, studio_teardown)
 
 TEST_F(Studio, same_moment_gives_the_same_picture) {
     REQUIRE(take(fixture, (Change){ 0 }, whole));
@@ -93,6 +97,29 @@ TEST_F(Studio, every_trick_can_be_left_out_alone_and_does_something) {
         }
         CHECK(apart > 0);
     }
+}
+
+/* on the ground of the village: no black land, and its signs stay where they are */
+TEST_F(Island, ground_is_closed_and_lies_still) {
+    const Input still = input_neutral();
+    sim_place_hero(&fixture->scene.sim, VILLAGE_AT_M);
+    for (int32_t i = 0; i < 3 * SIM_HZ; i++) { /* the camera comes to rest */
+        scene_step(&fixture->scene, &still);
+    }
+    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    int32_t black = 0;
+    for (int32_t i = 0; i < FB_W * FB_H; i++) {
+        const uint8_t *px = whole + i * 3;
+        black += px[0] < 14 && px[1] < 14 && px[2] < 14;
+    }
+    CHECK(black < FB_W * FB_H / 10); /* her outline, shadows between tufts */
+    const Vec3 her = fixture->look.her;
+    const PixelBox earth = box_round(fixture, (Vec3){ her.x - 2, her.y - 0.5f, her.z }, 15);
+    for (int32_t i = 0; i < SIM_HZ; i++) {
+        scene_step(&fixture->scene, &still);
+    }
+    REQUIRE(take(fixture, (Change){ 0 }, other));
+    CHECK(changed_in(whole, other, earth) < size_of(earth) / 20);
 }
 
 TEST_F(Lane, rain_is_in_the_picture_and_falls_between_two_steps) {
@@ -244,6 +271,10 @@ TEST_F(Lane, picture_in_the_pond_leaves_the_rest_as_it_was) {
 
 static bool meadow_setup(Studio *fixture) {
     return studio_setup(fixture, "meadow");
+}
+
+static bool island_setup(Studio *fixture) {
+    return studio_setup(fixture, "island");
 }
 
 static bool lane_setup(Studio *fixture) {
