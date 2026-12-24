@@ -68,6 +68,7 @@ typedef enum {
     PROGRAM_THINGS,
     PROGRAM_LAND,
     PROGRAM_SEA,
+    PROGRAM_POND,
     PROGRAM_GRASS,
     PROGRAM_SEEDS,
     PROGRAM_GLOW,
@@ -75,9 +76,9 @@ typedef enum {
     PROGRAM_OVERLAY,
     PROGRAM_COUNT
 } ProgramId;
-static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh", "her_under", "her",    "things",
-                                                     "land", "sea",       "grass",  "seeds",
-                                                     "glow", "develop",   "overlay" };
+static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh",  "her_under", "her",     "things",
+                                                     "land",  "sea",       "pond",    "grass",
+                                                     "seeds", "glow",      "develop", "overlay" };
 
 typedef struct {
     int32_t samples;      /* per pixel */
@@ -699,6 +700,9 @@ static void draw_picture(const LookScene *look) {
     }
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     if (look->set.pond.z > 0) { /* seen through the hole that the pond is in the land */
+        glBindVertexArray(L.empty_vao);
+        use(PROGRAM_POND, PASS_PICTURE);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
         set_mirror(true);
         draw_bodies(look, PASS_PICTURE);
         glEnable(GL_BLEND);

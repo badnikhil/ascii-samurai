@@ -83,10 +83,25 @@ void main() {
         bool is_lattice = stuff == PAPER && (glyph == 92.0 || glyph == 13.0);
         seen = mix(paper_by_day(stage) * (is_lattice ? 0.15 : 0.95), seen, lamps_left());
     }
+    if (stuff >= SHOJI) { // the letter brings its sign and its brightness: set_build.h
+        const vec3 MADE_OF[18] = vec3[](vec3(0.92, 0.88, 0.76), vec3(0.92, 0.86, 0.72), vec3(1.0), vec3(0.50, 0.33, 0.20), vec3(0.24, 0.17, 0.14),
+            vec3(0.86, 0.82, 0.74), vec3(0.24, 0.30, 0.46), vec3(0.46, 0.46, 0.20), vec3(0.70, 0.54, 0.26), vec3(0.42, 0.43, 0.48), vec3(0.62, 0.07, 0.05), vec3(0.10, 0.14, 0.42),
+            vec3(0.10, 0.26, 0.09), vec3(0.24, 0.34, 0.08), vec3(0.48, 0.50, 0.20), vec3(0.75, 0.16, 0.30), vec3(0.36, 0.22, 0.80), vec3(0.50, 0.42, 0.33));
+        float tone = aPlace.y;
+        glyph = aPlace.x;
+        seen = MADE_OF[min(stuff - SHOJI, 17)] * stage * tone * 0.8;
+        if (stuff == SHOJI) seen = mix(vec3(0.98, 0.90, 0.74) * (0.86 + 0.14 * stage), mix(vec3(0.95, 0.27, 0.045), vec3(1.60, 0.92, 0.38), clamp(tone - 0.2, 0.0, 1.0)) * tone, lamps_left()) * mix(0.50, 0.74, lamps_left());
+        if (stuff == LANTERN) seen = mix(vec3(1.0, 0.94, 0.80) * (0.76 + 0.15 * stage), mix(vec3(0.95, 0.16, 0.02), vec3(2.0, 0.95, 0.32), pow(clamp(facing, 0.0, 1.0), 1.5)) * tone, lamps_left()) * mix(0.47, 0.60, lamps_left());
+        // what the sky throws in under the eaves by day; and tiles that do not outshine her
+        if (stuff == SET_WOOD || stuff == SET_TATAMI) seen *= mix(stuff == SET_WOOD ? 2.3 : 3.0, 1.0, lamps_left());
+        if (stuff == SET_STONE || stuff == WARM_STONE) seen *= mix(0.55, 1.0, lamps_left());
+        if (stuff == SET_TILE) seen *= mix(0.40, 0.65, lamps_left());
+        if (stuff == FLAME) seen = vec3(2.0, 1.1, 0.35) * tone;
+    }
     if (stuff == NEEDLE) seen *= min(1.0, mix(0.70, 0.33, lit_rgb.w) / max(luminance(seen), 1e-3)); // no single needle glows, by day none outshines her
     if (stuff == FLAG || stuff == ROCK) seen *= mix(1.0, 0.42, lit_rgb.w); // or they outshine her
-    bool is_sign = stuff == NEEDLE || stuff == BARK; // it turns to the eye, also to the one in the water
-    float size = facing < 0.04 && !is_sign ? 0.0 : 1.0;
+    bool is_sign = stuff == NEEDLE || stuff == BARK; // it turns to the eye
+    float size = is_sign ? 1.0 - uMirror : facing < 0.04 ? 0.0 : 1.0; // the pine is left out of the water
     vAt = corner * 0.5 + 0.5;
     if (is_sign) { // in the plane of the picture, or it is squeezed
         across = normalize(cross(way, aGrain));
@@ -107,6 +122,7 @@ out vec4 outColour;
 const float SPIKES = 11.0;
 const vec3 DARK = vec3(0.0009, 0.0010, 0.0018); // as in land.glsl
 void main() {
+    if (is_torn(0.0)) discard;
     if (vEdge > 1.5) { // the inside of a spray, ragged as needles are: one does not look through a crown
         vec2 off = vAt * 2.0 - 1.0;
         float spike = abs(fract(atan(off.y, off.x) / 6.2831853 * SPIKES) - 0.5) * 2.0;
