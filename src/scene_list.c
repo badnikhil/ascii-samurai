@@ -31,6 +31,7 @@
     SCENE(bones) \
     /*  8 vegetation */ \
     SCENE(meadow) \
+    SCENE(bamboo) \
     /*  9 precipitation */ \
     /* 10 water */ \
     /* 11 ground */ \

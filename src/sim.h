@@ -41,6 +41,7 @@
 #include "hero_gait.h"
 #include "hero_sword.h"
 /*  8 vegetation */
+#include "bamboo.h"
 #include "grass.h"
 #include "ground.h"
 /*  9 precipitation */
@@ -115,6 +116,7 @@ typedef struct Sim {
     HeroCloth outfit; /* her hair and clothes; the same */
     /*  8 vegetation */
     GroundGrid ground; /* the 0.25 m grid; ahead of the first system that keeps its fields on it */
+    Bamboo bamboo;     /* its colliders are in `colliders`; none where there is no map */
     Grass grass;       /* bare until a scene sows it; a layer of the grid, for its trails */
     /*  9 precipitation */
     /* 10 water */

@@ -5,13 +5,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "glr_bamboo.h"
 #include "glr_gl.h"
 #include "hero_mesh.h"
 
 #define SHADER_CHARS 40000
 #define PATH_CHARS 64
 #define SHADOW_TEXELS 2048
-#define SHADOW_NEAR_M 5.5f /* half the breadth of the sharp shadow map */
 #define SHADOW_FAR_M 80.0f
 #define SHADOW_DEEP_M 160.0f /* half its depth */
 #define GLOW_SCALE 4         /* the glow is that much coarser than the picture */
@@ -24,6 +24,8 @@
 #define BLADE_WIDE_M 0.0048f     /* half of one */
 #define ALL_BLADES_M 8.0f        /* a picture higher than this has fewer and broader ones */
 #define SEEDS 420
+#define BAMBOO_ALL_LEAVES_M 20.0f /* seen from farther a culm has fewer and larger ones */
+#define BAMBOO_SHADOW_LEAVES 0.35f /* the share that throws a shadow */
 #define RING_SQUARES 64 /* as in land.glsl */
 #define RINGS 7
 #define RING_CELL_M 0.5f /* of the innermost ring */
@@ -69,13 +71,14 @@ typedef enum {
     PROGRAM_SEA,
     PROGRAM_GRASS,
     PROGRAM_SEEDS,
+    PROGRAM_BAMBOO,
     PROGRAM_GLOW,
     PROGRAM_DEVELOP,
     PROGRAM_OVERLAY,
     PROGRAM_COUNT
 } ProgramId;
 static const char *const PROGRAMS[PROGRAM_COUNT] = { "mesh", "her_under", "her",    "things",
-                                                     "land", "sea",       "grass",  "seeds",
+                                                     "land", "sea",       "grass",  "seeds", "bamboo",
                                                      "glow", "develop",   "overlay" };
 
 typedef struct {
@@ -151,6 +154,9 @@ static void set_mirror(bool is_on);
 static void draw_her_under(const LookScene *look);
 static void draw_her(const LookScene *look, ProgramId id);
 static void draw_grass(const LookScene *look);
+static void draw_bamboo(const LookScene *look, LookPass pass);
+static void draw_under_bamboo(const LookScene *look);
+static BambooLeafage leafage_of(const LookScene *look, LookPass pass);
 static void develop(const GlrLayer *text, GlrTarget target);
 static void use(ProgramId id, LookPass pass);
 static GLint place_of(ProgramId id, const char *name);
@@ -213,6 +219,7 @@ void glr_look_shutdown(void) {
                             L.hero.letter_vao, L.things.mesh_vao, L.things.letter_vao,
                             L.set.mesh_vao,    L.set.letter_vao };
     glDeleteVertexArrays(sizeof vaos / sizeof vaos[0], vaos);
+    glr_bamboo_shutdown();
     free(L.hero.sent);
     free(L.things.sent);
     free(L.set.sent);
@@ -444,6 +451,7 @@ static void buffers_init(void) {
     mesh_buffers_init(&L.hero);
     mesh_buffers_init(&L.things);
     mesh_buffers_init(&L.set);
+    glr_bamboo_init();
     glBindVertexArray(L.empty_vao);
 }
 
@@ -503,6 +511,7 @@ static void upload(const LookScene *look, const GlrLayer *text) {
         upload_mesh(&L.set, &look->set.mesh);
         L.set_from = look->dressed_by;
     }
+    glr_bamboo_upload(&look->bamboo);
     glBindBuffer(GL_ARRAY_BUFFER, L.tiles);
     glBufferData(GL_ARRAY_BUFFER, look->tile_count * (GLsizeiptr)sizeof(LookTile), look->tiles,
                  GL_STREAM_DRAW);
@@ -523,7 +532,7 @@ static void upload_block(const LookScene *look) {
     const Vec3 o = look->origin;
     FrameBlock block = {
         .to_screen = look->to_screen,
-        .to_shadow = { shadow_matrix(look, SHADOW_NEAR_M), shadow_matrix(look, SHADOW_FAR_M) },
+        .to_shadow = { shadow_matrix(look, LOOK_SHADOW_NEAR_M), shadow_matrix(look, SHADOW_FAR_M) },
         .eye = vec4_of(vec3_sub(camera->eye, o), 1),
         .right = vec4_of(camera->right, 0),
         .up = vec4_of(camera->up, 0),
@@ -658,6 +667,7 @@ static void draw_shadows(const LookScene *look) {
         glClear(GL_DEPTH_BUFFER_BIT);
         draw_land(look, pass);
         draw_bodies(look, pass);
+        draw_bamboo(look, pass);
     }
     glDisable(GL_POLYGON_OFFSET_FILL);
 }
@@ -669,6 +679,7 @@ static void draw_picture(const LookScene *look) {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     draw_her(look, PROGRAM_HER);
     draw_other_bodies(look, PASS_PICTURE);
+    draw_bamboo(look, PASS_PICTURE);
     draw_grass(look);
     if (!is_off(look, LOOK_OUTLINE)) {
         glEnable(GL_CULL_FACE);
@@ -694,6 +705,7 @@ static void draw_picture(const LookScene *look) {
     glEnable(GL_BLEND);
     glDepthMask(GL_FALSE);
     draw_all_letters(look);
+    draw_under_bamboo(look);
     if (!is_off(look, LOOK_SEEDS)) {
         glBindVertexArray(L.empty_vao);
         use(PROGRAM_SEEDS, PASS_PICTURE);
@@ -789,6 +801,34 @@ static void draw_grass(const LookScene *look) {
     glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
     glDrawArraysInstanced(GL_TRIANGLES, 0, blades * VERTICES_PER_BLADE, look->tile_count);
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+}
+
+static void draw_bamboo(const LookScene *look, LookPass pass) {
+    static const BambooGroup GROUP[] = { BAMBOO_IN_SIGHT, BAMBOO_SHADES_NEAR, BAMBOO_SHADES_FAR };
+    const LookCulms culms = look->bamboo.group[GROUP[pass]];
+    const BambooLeafage leafage = leafage_of(look, pass);
+    use(PROGRAM_BAMBOO, pass);
+    glr_bamboo_draw(L.program[PROGRAM_BAMBOO], BAMBOO_STEMS, culms, leafage);
+    glr_bamboo_draw(L.program[PROGRAM_BAMBOO], BAMBOO_LEAVES, culms, leafage);
+}
+
+/* what lies there and the light in the air: signs without a body, blended over the land */
+static void draw_under_bamboo(const LookScene *look) {
+    const LookCulms culms = look->bamboo.group[BAMBOO_IN_SIGHT];
+    const BambooLeafage leafage = leafage_of(look, PASS_PICTURE);
+    use(PROGRAM_BAMBOO, PASS_PICTURE);
+    glr_bamboo_draw(L.program[PROGRAM_BAMBOO], BAMBOO_LITTER, culms, leafage);
+    glr_bamboo_draw(L.program[PROGRAM_BAMBOO], BAMBOO_SHAFTS, culms, leafage);
+}
+
+/* From far off fewer and larger leaves: as many signs in the picture, and as much roof. */
+static BambooLeafage leafage_of(const LookScene *look, LookPass pass) {
+    if (pass != PASS_PICTURE) {
+        return (BambooLeafage){ BAMBOO_SHADOW_LEAVES, 1.7f };
+    }
+    const float far_m = vec3_len(vec3_sub(look->camera.eye, look->her));
+    const float share = clampf(BAMBOO_ALL_LEAVES_M / far_m, 0.4f, 1) * L.work->blades;
+    return (BambooLeafage){ share, 1 / sqrtf(share) };
 }
 
 static void develop(const GlrLayer *text, GlrTarget target) {

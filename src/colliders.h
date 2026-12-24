@@ -16,7 +16,7 @@
 #include "surface.h"
 #include "vec.h"
 
-#define COLLIDERS_DEFAULT_CAPACITY 8192
+#define COLLIDERS_DEFAULT_CAPACITY 32768
 #define COLLIDER_NONE (-1)
 #define COLLIDER_MAX_COORDINATE_M 1e6f
 #define COLLIDER_MAX_SIZE_M 1000.0f

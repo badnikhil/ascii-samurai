@@ -8,6 +8,7 @@
 
 #include "eye.h"
 #include "grass.h"
+#include "look_bamboo.h"
 #include "look_set.h"
 #include "look_tricks.h"
 #include "mat4.h"
@@ -82,6 +83,7 @@ typedef struct {
     Vec2 her_m;
 } LookWave;
 
+#define LOOK_SHADOW_NEAR_M 5.5f /* half the breadth of the sharp shadow map */
 #define LOOK_SEED_BOX_M 26.0f /* the seeds in the air fill a square of this size round her */
 
 typedef struct LookScene {
@@ -93,6 +95,7 @@ typedef struct LookScene {
     bool has_her;
     LookLight light;
     SolidMesh hero, things;
+    LookBamboo bamboo;
     LookSet set; /* mesh: owned. Built once, when `dressed_by` changes */
     void (*dressed_by)(LookSet *set);
     const Terrain *terrain;
