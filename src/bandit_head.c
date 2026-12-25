@@ -3,10 +3,12 @@
 #include "hero_shape.h"
 
 #define HAIR_SALT 0x70f2u
-#define LOCKS 22
-#define FRINGE 7 /* of them fall over his face */
-#define BEARD 76 /* strands of the wild one */
-#define TUFT 11  /* that stand out of the knot */
+#define NECK_COLS 24
+#define BREAST_DEEP_M 0.050f
+#define LOCKS 36
+#define FRINGE 8  /* of them fall over his face */
+#define BEARD 118 /* strands of the wild one */
+#define TUFT 11   /* that stand out of the knot */
 
 static void add_neck(BanditFigure *f);
 static void add_face(BanditFigure *f);
@@ -44,30 +46,37 @@ void bandit_head(BanditFigure *f) {
  * her_under.glsl. */
 static void add_neck(BanditFigure *f) {
     /* up from the neck, half the width, and how deep the trunk is there (bandit_mesh.c) */
-    static const float BREAST[][3] = { { -0.050f, 0.070f, 0.092f },
-                                       { -0.078f, 0.066f, 0.102f },
-                                       { -0.105f, 0.056f, 0.110f },
-                                       { -0.150f, 0.040f, 0.114f },
-                                       { -0.195f, 0.016f, 0.116f } };
+    static const float BREAST[][3] = { { -0.050f, 0.080f, 0.092f },
+                                       { -0.078f, 0.078f, 0.102f },
+                                       { -0.105f, 0.069f, 0.110f },
+                                       { -0.150f, 0.050f, 0.114f },
+                                       { -0.205f, 0.028f, 0.116f } };
     enum { THROAT = 4, ROWS = THROAT + SHAPE_COUNT(BREAST) };
     const bool is_heavy = f->man->kind == BANDIT_HEAVY;
     const float s = f->size, thick = (is_heavy ? 1.42f : 1.10f) * s, trunk = is_heavy ? 1.30f : 1;
-    const Vec3 side = vec3_scale(f->pose.axes[TURNS_WITH_HEAD].left, -1);
-    const Vec3 across = vec3_scale(f->pose.axes[TURNS_WITH_CHEST].left, -1);
+    const BodyAxes *head = &f->pose.axes[TURNS_WITH_HEAD], *chest = &f->pose.axes[TURNS_WITH_CHEST];
     const Vec3 top = bandit_on_head(f, (Vec3){ -0.016f, 0, -0.030f });
-    const Vec3 low = bandit_on_chest(f, (Vec3){ -0.004f, 0, -0.022f });
-    Hoop neck[ROWS] = {
-        { top, side, { 0.052f * thick, 0.056f * thick } },
-        { vec3_lerp(top, low, 0.35f), side, { 0.052f * thick, 0.055f * thick } },
-        { vec3_lerp(top, low, 0.70f), across, { 0.055f * thick, 0.055f * thick } },
-        { low, across, { 0.066f * thick, 0.058f * thick } },
-    };
-    for (int32_t i = THROAT; i < ROWS; i++) {
-        const float *row = BREAST[i - THROAT], deep_m = 0.036f;
-        const Vec3 at = { row[2] * trunk + 0.004f - deep_m, 0, row[0] };
-        neck[i] = (Hoop){ bandit_on_chest(f, at), across, { row[1] * trunk * s, deep_m * s } };
+    const Vec3 low = bandit_on_chest(f, (Vec3){ -0.004f, 0, -0.018f });
+    MeshRing rings[ROWS];
+    for (int32_t i = 0; i < ROWS; i++) {
+        /* square to head or breast: rings that lean as the way does would fold over each other */
+        const float t = (float)i / (THROAT - 1), wide_m = lerpf(0.052f, 0.064f, t * t) * thick;
+        Vec3 at = vec3_lerp(top, low, t);
+        Vec2 half_m = { wide_m, 0.056f * thick };
+        if (i >= THROAT) {
+            const float *row = BREAST[i - THROAT];
+            at = bandit_on_chest(f, (Vec3){ row[2] * trunk + 0.004f - BREAST_DEEP_M, 0, row[0] });
+            half_m = (Vec2){ row[1] * trunk * s, BREAST_DEEP_M * s };
+        }
+        const float turned = fminf(t, 1);
+        const Vec3 left = vec3_norm(vec3_lerp(head->left, chest->left, turned));
+        const Vec3 fwd = vec3_norm(vec3_lerp(head->fwd, chest->fwd, turned));
+        rings[i] = (MeshRing){ at, vec3_scale(left, -half_m.x), vec3_scale(fwd, half_m.y) };
     }
-    bandit_pipe(f, &(NetCut){ ROWS, 20, BANDIT_SKIN, 0.30f, 0.38f, BANDIT_MARK_NECK }, neck);
+    Vec3 points[ROWS * NECK_COLS];
+    mesh_net_round(rings, ROWS, NECK_COLS, points);
+    bandit_net(f, &(NetCut){ ROWS, NECK_COLS, BANDIT_SKIN, 0.30f, 0.38f, BANDIT_MARK_NECK },
+               points);
 }
 
 /* A lean hard face: brows that stand over deep sockets, a nose, cheekbones, a jaw. Its front is at
@@ -79,7 +88,10 @@ static void add_face(BanditFigure *f) {
     Vec3 points[ROWS * COLS];
     for (int32_t row = 0; row < ROWS; row++) {
         const float turn = PI_F * (0.004f + 0.992f * (float)row / (ROWS - 1));
-        const float up_m = 0.118f * cosf(turn), wide = sinf(turn);
+        /* a skull is rounder above than an egg */
+        const bool above = turn < 0.5f * PI_F;
+        const float up_m = (above ? 0.110f : 0.118f) * cosf(turn);
+        const float wide = above ? powf(sinf(turn), 0.78f) : sinf(turn);
         const float jaw = shape_smooth(-0.02f, -0.10f, up_m) * (is_rough ? 0.02f : 0.14f);
         for (int32_t col = 0; col < COLS; col++) {
             const float round_ = TAU_F * (float)col / COLS, front = sinf(round_);
@@ -124,12 +136,13 @@ static void add_long_hair(BanditFigure *f) {
         const float own = hash_unit(i, 3, HAIR_SALT), other = hash_unit(i, 4, HAIR_SALT) - 0.5f;
         Vec3 way[5];
         if (i < FRINGE) {
-            lock_before(f, ((float)i + 0.5f + other) / FRINGE * 2 - 1, own, way);
+            lock_before(f, ((float)i + 0.5f + other) / FRINGE * 1.3f - 0.3f, own, way);
         } else { /* round from beside one eye over the nape to beside the other */
             const float share = (float)(i - FRINGE) / (LOCKS - FRINGE - 1);
             lock_behind(f, lerpf(-2.3f, 2.3f, share) + 0.10f * other, (Vec2){ own, other }, way);
         }
-        const float widest_m = i < FRINGE ? lerpf(0.005f, 0.011f, own) : lerpf(0.014f, 0.027f, own);
+        const float widest_m =
+            i < FRINGE ? lerpf(0.0035f, 0.008f, own) : lerpf(0.009f, 0.018f, own);
         f->part = part; /* one head of hair */
         add_strand(f, way, widest_m, i < FRINGE ? 0 : 1);
     }
@@ -262,7 +275,7 @@ static void add_strand(BanditFigure *f, const Vec3 way[5], float widest_m, float
         const Vec3 down =
             vec3_sub(shape_way(way, 5, fminf(t + 0.1f, 1)), shape_way(way, 5, fmaxf(t - 0.1f, 0)));
         hoops[row] =
-            (Hoop){ at, vec3_cross(down, vec3_sub(at, middle)), { wide_m, 0.38f * wide_m } };
+            (Hoop){ at, vec3_cross(down, vec3_sub(at, middle)), { wide_m, 0.26f * wide_m } };
     }
     bandit_pipe(f, &(NetCut){ ROWS, 6, BANDIT_HAIR, 0.5f, 0.10f, 0 }, hoops);
 }
@@ -280,7 +293,7 @@ static void add_beard(BanditFigure *f) {
         const bool on_lip = i < 10;
         const int32_t row = (i - 10) % 3;
         const float aside = on_lip ? ((float)i - 4.5f) / 4.5f
-                                   : 2 * ((float)((i - 10) / 3) + 0.5f + 0.7f * other) / 22 - 1;
+                                   : 2 * ((float)((i - 10) / 3) + 0.5f + 0.7f * other) / 36 - 1;
         const float turn = aside * (on_lip ? 0.42f : 1.32f), ahead = cosf(turn), left = sinf(turn);
         /* rows on the cheek, along the jaw and under it */
         const float up_m = on_lip ? -0.048f : -0.040f - 0.030f * (float)row - 0.018f * ahead;
@@ -300,14 +313,14 @@ static void add_beard(BanditFigure *f) {
             way[k] = vec3_add(bandit_on_head(f, at), vec3_scale(loose, 0.13f * t * t));
         }
         f->part = part;
-        add_strand(f, way, lerpf(0.006f, 0.0125f, own), 0);
+        add_strand(f, way, lerpf(0.0035f, 0.0075f, own), 0);
     }
 }
 
 /* tied high at the back, with hairs that will not lie */
 static void add_knot(BanditFigure *f) {
     const int32_t part = f->part;
-    add_egg(f, (Vec3){ -0.066f, 0, 0.112f }, (Vec3){ 0.019f, 0.026f, 0.020f }, BANDIT_HAIR);
+    add_egg(f, (Vec3){ -0.058f, 0, 0.100f }, (Vec3){ 0.034f, 0.038f, 0.022f }, BANDIT_HAIR);
     const Vec3 loose = bandit_swung(f, SWING_HAIR, -1, 0);
     for (int32_t i = 0; i < TUFT; i++) {
         const float turn = TAU_F * ((float)i + hash_unit(i, 8, HAIR_SALT)) / TUFT;
@@ -316,7 +329,7 @@ static void add_knot(BanditFigure *f) {
         Vec3 way[5];
         for (int32_t k = 0; k < 5; k++) {
             const float t = (float)k / 4;
-            Vec3 at = vec3_add((Vec3){ -0.070f, 0, 0.122f }, vec3_scale(out, long_m * t));
+            Vec3 at = vec3_add((Vec3){ -0.064f, 0, 0.114f }, vec3_scale(out, long_m * t));
             at.z -= 1.15f * long_m * t * t;
             way[k] = vec3_add(bandit_on_head(f, at), vec3_scale(loose, 0.25f * t * t));
         }

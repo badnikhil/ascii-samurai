@@ -186,7 +186,8 @@ static void add_sleeve(BanditFigure *f, int32_t side, const Dress *dress) {
         const float upper_m = lerpf(0.052f, 0.064f, on_arm) * thick * s;
         const float half_m = lerpf(upper_m, end_m, shape_smooth(0.45f, 1, t));
         const float deep_m =
-            lerpf(0.087f * dress->trunk * s, half_m, shape_smooth(0.05f, 0.42f, t));
+            lerpf(0.087f * dress->trunk * s, half_m, shape_smooth(0.05f, 0.42f, t)) *
+            lerpf(0.45f, 1, shape_smooth(0, 0.10f, t)) /* its end is out of sight */;
         const Vec3 bone = vec3_lerp(arm.side[0], arm.side[1], shape_smooth(0.8f, 1.2f, share));
         hoops[i] =
             (Hoop){ shape_way(way, WAY, t), vec3_lerp(up, bone, on_arm), { half_m, deep_m } };
@@ -237,7 +238,7 @@ static void add_collar(BanditFigure *f, const Dress *dress) {
                                  { 0.114f, 0.016f, -0.130f },
                                  { 0.119f, -0.040f, -0.230f } };
     const Vec3 under = { 0.112f, -0.098f, 0.150f }; /* the belt, from the pelvis */
-    enum { ROWS = 16, WAY = SHAPE_COUNT(BAND) + 1 };
+    enum { ROWS = 26, WAY = SHAPE_COUNT(BAND) + 1 };
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const float over_m = side == SIDE_LEFT ? 0.007f : 0;
         Vec3 way[WAY];
@@ -254,7 +255,7 @@ static void add_collar(BanditFigure *f, const Dress *dress) {
         for (int32_t i = 0; i < ROWS; i++) {
             hoops[i] = (Hoop){ shape_way(way, WAY, (float)i / (ROWS - 1)),
                                vec3_scale(f->pose.axes[TURNS_WITH_CHEST].left, -1),
-                               { 0.027f * f->size, 0.0075f * f->size } };
+                               { 0.027f * f->size, 0.0050f * f->size } };
         }
         bandit_pipe(f, &(NetCut){ ROWS, 8, dress->collar, 0.52f, 0.15f, 0 }, hoops);
     }
