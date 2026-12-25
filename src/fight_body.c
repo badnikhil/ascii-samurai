@@ -134,11 +134,12 @@ static void fly(Fighter *f, const Fighter *was, float share) {
     f->lean = vec2_lerp(was->lean, vec2_scale(fwd, f->wants.ahead), goes);
     f->chest_rad = lerpf(was->chest_rad, f->wants.chest_rad, goes);
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
-        const Vec3 off = f->wish.feet[side];
-        f->foot[side].to = f->foot[side].from =
-            (Vec3){ f->hips.x + off.x * fwd.x - off.y * fwd.y,
-                    f->hips.y + off.x * fwd.y + off.y * fwd.x, f->hips.z + off.z };
+        f->foot[side].to = f->foot[side].from = f->wish.feet[side];
     }
+}
+
+float fight_hips_stand_m(const Fighter *fighter) {
+    return HIPS_HIGH * fighter->make.build.hip_m;
 }
 
 /* ---- the pose he goes to ---- */
