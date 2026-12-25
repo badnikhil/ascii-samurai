@@ -1,12 +1,15 @@
 #include "hero_hand.h"
 
+#include <assert.h>
+
 #include "hero_body.h"
 #include "hero_mesh.h"
 #include "hero_shape.h"
 #include "rotation.h"
 
 #define PALM_COLS 14
-#define PALM_ROWS 14
+#define ARM_ROWS 2 /* of the forearm: farther in, a bent elbow would push it out of the sleeve */
+#define PALM_ROWS (ARM_ROWS + 14)
 #define FINGER_COLS 8
 #define FINGER_ROWS 9
 #define FINGERS 4 /* without the thumb */
@@ -17,7 +20,9 @@
 /* clang-format off */
 /* along, half its breadth and thickness, the middle towards the thumb and the palm */
 static const float PALM[][5] = {
-    { -0.080f, 0.0120f, 0.0120f, 0,       0       }, /* thin: it ends unseen in the sleeve */
+    { -0.120f, 0.0100f, 0.0100f, 0,       0       }, /* thin: it ends unseen in the sleeve */
+    { -0.100f, 0.0255f, 0.0225f, 0,       0       },
+    { -0.080f, 0.0250f, 0.0215f, 0,       0       },
     { -0.045f, 0.0235f, 0.0195f, 0,       0       },
     { -0.012f, 0.0225f, 0.0160f, 0,       0       },
     {  0.004f, 0.0230f, 0.0148f, 0,       0       },
@@ -65,6 +70,10 @@ static const Vec3 THUMB_CLOSED[4] = {
 #define RIGHT_TURNS_MOST_RAD (0.5f * PI_F)
 
 static void finger_points(const Finger *finger, float out, float closed, Vec3 *points);
+static Finger finger_laid(int32_t nth, const HandLaid *laid);
+static void palm_points(float out, Vec3 *points, float *shares);
+static void digit_points(int32_t side, const HandPose *pose, int32_t nth, Vec3 *points);
+static FormFrame arm_frame(const FormFrame *hand, const HandPose *pose);
 static void thumb_points(float out, float closed, Vec3 *points);
 static FormFrame open_frame(int32_t side, const HandPose *pose);
 static FormFrame closed_frame(int32_t side, const HandPose *pose, const HandGrip *grip);
@@ -74,21 +83,9 @@ static BodyAxes hand_axes(Vec3 fingers, Vec3 thumb, int32_t side);
 
 void hero_hand_cut(int32_t side) {
     const float out = side_sign(side);
-    MeshRing rings[PALM_ROWS];
     Vec3 points[PALM_ROWS * PALM_COLS];
     float shares[PALM_ROWS * PALM_COLS];
-    const float from_m = PALM[0][0], to_m = PALM[SHAPE_COUNT(PALM) - 1][0];
-    for (int32_t row = 0; row < PALM_ROWS; row++) {
-        const float along_m = lerpf(from_m, to_m, (float)row / (PALM_ROWS - 1));
-        float m[4];
-        shape_measure(PALM[0], SHAPE_COUNT(PALM), 5, along_m, m);
-        rings[row] = shape_ring((Vec3){ along_m, m[2] * out, m[3] }, (Vec3){ 1, 0, 0 },
-                                (Vec3){ 0, 1, 0 }, (Vec2){ m[0], m[1] });
-        for (int32_t col = 0; col < PALM_COLS; col++) {
-            shares[col + row * PALM_COLS] = shape_smooth(0.012f, -0.022f, along_m);
-        }
-    }
-    mesh_net_round(rings, PALM_ROWS, PALM_COLS, points);
+    palm_points(out, points, shares);
     const FormCut palm = { PALM_COLS, PALM_ROWS, true, STUFF_SKIN };
     form_cut(&palm, points);
     form_set_shares(shares);
@@ -101,32 +98,95 @@ void hero_hand_cut(int32_t side) {
     form_cut(&finger, points);
 }
 
+/* `shares`: how far each point goes with the forearm */
+static void palm_points(float out, Vec3 *points, float *shares) {
+    MeshRing rings[PALM_ROWS];
+    const float from_m = PALM[ARM_ROWS][0], to_m = PALM[SHAPE_COUNT(PALM) - 1][0];
+    for (int32_t row = 0; row < PALM_ROWS; row++) {
+        const float along_m =
+            row < ARM_ROWS
+                ? PALM[row][0]
+                : lerpf(from_m, to_m, (float)(row - ARM_ROWS) / (PALM_ROWS - ARM_ROWS - 1));
+        float m[4];
+        shape_measure(PALM[0], SHAPE_COUNT(PALM), 5, along_m, m);
+        rings[row] = shape_ring((Vec3){ along_m, m[2] * out, m[3] }, (Vec3){ 1, 0, 0 },
+                                (Vec3){ 0, 1, 0 }, (Vec2){ m[0], m[1] });
+        for (int32_t col = 0; col < PALM_COLS; col++) {
+            shares[col + row * PALM_COLS] = shape_smooth(0.012f, -0.022f, along_m);
+        }
+    }
+    mesh_net_round(rings, PALM_ROWS, PALM_COLS, points);
+}
+
 void hero_hand_put(FormFitting *fit, int32_t side, const HandPose *pose) {
-    const float out = side_sign(side), held = fmaxf(pose->grip.weight, pose->other.weight);
-    const float closed = shape_smooth(CLOSES_FROM, 1, held);
-    const FormFrame hand = hero_hand_frame(side, pose);
-    /* the end of the forearm goes from the elbow to where the hand is */
-    const Vec3 along = vec3_norm(vec3_sub(hand.at, pose->elbow));
-    const Vec3 turn = vec3_cross(hand.axes.fwd, along);
-    const float bent = acosf(clampf(vec3_dot(hand.axes.fwd, along), -1, 1));
-    const Vec3 back = vec3_scale(turn, bent / fmaxf(vec3_len(turn), 1e-6f));
-    const FormFrame arm = { hand.at,
-                            body_axes_from(rotation_apply(back, hand.axes.left),
-                                           rotation_apply(back, hand.axes.up)),
-                            { 0, 0, 0 } };
+    const FormFrame hand = hero_hand_frame(side, pose), arm = arm_frame(&hand, pose);
     form_put_between(fit, &hand, &arm);
     Vec3 points[FINGER_ROWS * FINGER_COLS];
     for (int32_t i = 0; i <= FINGERS; i++) {
-        if (i < FINGERS) {
-            finger_points(&FINGER[i], out, closed, points);
-        } else {
-            thumb_points(out, closed, points);
-        }
+        digit_points(side, pose, i, points);
         for (int32_t k = 0; k < FINGER_ROWS * FINGER_COLS; k++) {
             points[k] = form_frame_point(&hand, points[k]);
         }
         form_put_points(fit, points);
     }
+}
+
+void hero_hand_net(int32_t side, const HandPose *pose, int32_t nth, HandNet *out) {
+    assert(PALM_ROWS * PALM_COLS <= HAND_NET_POINTS);
+    const FormFrame hand = hero_hand_frame(side, pose), arm = arm_frame(&hand, pose);
+    float shares[PALM_ROWS * PALM_COLS] = { 0 };
+    const bool is_palm = nth == 0;
+    out->cols = is_palm ? PALM_COLS : FINGER_COLS;
+    out->rows = is_palm ? PALM_ROWS : FINGER_ROWS;
+    if (is_palm) {
+        palm_points(side_sign(side), out->points, shares);
+    } else {
+        digit_points(side, pose, nth - 1, out->points);
+    }
+    for (int32_t i = 0; i < out->cols * out->rows; i++) {
+        out->points[i] = vec3_lerp(form_frame_point(&hand, out->points[i]),
+                                   form_frame_point(&arm, out->points[i]), shares[i]);
+    }
+}
+
+/* a finger, or the thumb after the last of them, in the frame of the hand */
+static void digit_points(int32_t side, const HandPose *pose, int32_t nth, Vec3 *points) {
+    const float out = side_sign(side), held = fmaxf(pose->grip.weight, pose->other.weight);
+    const float closed = shape_smooth(CLOSES_FROM, 1, held);
+    if (nth < FINGERS) {
+        const Finger finger = finger_laid(nth, &pose->laid);
+        finger_points(&finger, out, closed, points);
+    } else {
+        thumb_points(out, fmaxf(closed, 0.9f * pose->laid.two), points);
+    }
+}
+
+/* the end of the forearm goes from the elbow to where the hand is */
+static FormFrame arm_frame(const FormFrame *hand, const HandPose *pose) {
+    const Vec3 along = vec3_norm(vec3_sub(hand->at, pose->elbow));
+    const Vec3 turn = vec3_cross(hand->axes.fwd, along);
+    const float bent = acosf(clampf(vec3_dot(hand->axes.fwd, along), -1, 1));
+    const Vec3 back = vec3_scale(turn, bent / fmaxf(vec3_len(turn), 1e-6f));
+    return (FormFrame){ hand->at,
+                        body_axes_from(rotation_apply(back, hand->axes.left),
+                                       rotation_apply(back, hand->axes.up)),
+                        { 0, 0, 0 } };
+}
+
+/* On her thigh the fingers are nearly flat. Two of them out hold a blade as thick as a finger-nail
+ * is wide between their middle bones; before that they are a hand's gap apart. The others shut. */
+static Finger finger_laid(int32_t nth, const HandLaid *laid) {
+    static const float FLAT[3] = { 5, 13, 8 }, OUT[3] = { 1, 5, 3 };
+    static const float APART[2] = { 11, -8 }, NIPS[2] = { 2.2f, -0.9f };
+    Finger finger = FINGER[nth];
+    for (int32_t i = 0; i < 3; i++) {
+        finger.open[i] = lerpf(finger.open[i], FLAT[i], laid->weight);
+        finger.open[i] = lerpf(finger.open[i], nth < 2 ? OUT[i] : FINGER[nth].closed[i], laid->two);
+    }
+    if (nth < 2) {
+        finger.spread = lerpf(finger.spread, lerpf(APART[nth], NIPS[nth], laid->nips), laid->two);
+    }
+    return finger;
 }
 
 /* Rings along three bones, one at each joint and between them, and a round tip. */
@@ -182,6 +242,10 @@ FormFrame hero_hand_frame(int32_t side, const HandPose *pose) {
     const float on_other = clampf(pose->other.weight, 0, 1);
     const float held = fminf(on_grip + on_other, 1);
     const FormFrame open = open_frame(side, pose);
+    if (held == 0 && pose->laid.weight > 0) {
+        const FormFrame laid = { pose->wrist, pose->laid.axes, { 0, 0, 0 } };
+        return turned_between(&open, &laid, pose->laid.weight, PI_F);
+    }
     if (held == 0) {
         return open;
     }

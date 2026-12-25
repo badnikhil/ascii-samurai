@@ -16,7 +16,12 @@ typedef struct {
     Vec3 wrist_was[SIDE_COUNT]; /* and where the cloth takes them to be */
     Vec3 bow, knot;             /* where the ribbon and the sash are tied */
     const KatanaPlace *katana;
+    bool has_hat; /* then no ribbon is tied in her hair */
 } Drape;
+
+/* how far off the sword cloth is laid, and how far it is moved at most: further tears a sleeve */
+#define DRAPE_OFF_SWORD_M 0.014f
+#define DRAPE_OFF_SWORD_MOST_M 0.14f
 
 void hero_drape_cut(void);
 void hero_drape_put(FormFitting *fit, const Drape *drape);

@@ -79,8 +79,9 @@ TEST_F(Portrait, steel_is_as_bright_behind_her_as_in_front) {
         sword->sweep.base = sword->sweep.prev_base = (Vec3){ 60.6f, far ? 50.4f : 49.6f, 1.2f };
         sword->axes = sword->prev_axes = body_axes_from((Vec3){ 0, 1, 0 }, (Vec3){ 0, 0, 1 });
         grid_clear(&fixture->out.hero);
-        hero_draw(&(HeroFigure){ &fixture->sim.gait, &fixture->sim.outfit, sword }, &fixture->hers,
-                  &fixture->out.hero);
+        hero_draw(
+            &(HeroFigure){ &fixture->sim.gait, &fixture->sim.outfit, sword, NULL, NULL, false },
+            &fixture->hers, &fixture->out.hero);
         const ScreenPos middle = view_project(&fixture->hers, (Vec3){ 60.95f, 50, 1.2f });
         const int32_t col = floor_to_i32(middle.col * HERO_SCALE);
         for (int32_t row = 0; row < fixture->out.hero.rows; row++) {
@@ -134,8 +135,8 @@ TEST_F(Portrait, she_has_a_waist_from_the_front) {
     }
     static const HeroCloth NOTHING;
     grid_clear(&fixture->out.hero);
-    hero_draw(&(HeroFigure){ gait, &NOTHING, &fixture->sim.sword }, &fixture->hers,
-              &fixture->out.hero);
+    hero_draw(&(HeroFigure){ gait, &NOTHING, &fixture->sim.sword, NULL, NULL, false },
+              &fixture->hers, &fixture->out.hero);
     const int32_t waist = cells_to_the_right(fixture, 1.08f),
                   hips = cells_to_the_right(fixture, 0.88f);
     const int32_t shoulders = cells_to_the_right(fixture, 1.31f);
@@ -175,7 +176,8 @@ TEST_F(Portrait, a_frame_between_two_steps_shows_the_middle) {
     ViewFrame hers = fixture->hers;
     hers.alpha = 0.5f;
     const Sim *sim = &fixture->sim;
-    hero_draw(&(HeroFigure){ gait, &sim->outfit, &sim->sword }, &hers, &fixture->out.hero);
+    hero_draw(&(HeroFigure){ gait, &sim->outfit, &sim->sword, NULL, NULL, false }, &hers,
+              &fixture->out.hero);
     CHECK_INT(grid_hash(&fixture->out.hero), still);
 }
 
@@ -193,7 +195,8 @@ TEST_F(Portrait, what_is_off_the_grid_is_not_drawn) {
         hers.origin = corners[i];
         grid_clear(grid);
         const Sim *sim = &fixture->sim;
-        hero_draw(&(HeroFigure){ &sim->gait, &sim->outfit, &sim->sword }, &hers, grid);
+        hero_draw(&(HeroFigure){ &sim->gait, &sim->outfit, &sim->sword, NULL, NULL, false }, &hers,
+                  grid);
         const Box box = ink_box(grid);
         CHECK(ink_cells(grid) > 20 && ink_cells(grid) < whole / 2);
         CHECK_INT(i == 0 ? box.left : box.right, i == 0 ? 0 : grid->cols - 1);

@@ -75,6 +75,7 @@ void hearing_init(Hearing *hearing, const Sim *sim) {
     footsteps_init(&hearing->steps, sim);
     sword_sounds_init(&hearing->sword, sim);
     stone_sounds_init(&hearing->stones, sim);
+    bandit_sounds_init(&hearing->bandits, sim);
 }
 
 void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
@@ -89,6 +90,7 @@ void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
     const GrassMown *mown = &from->sim->grass.mown;
     sword_sounds_mow(&hearing->sword, mown->at, mown->shoots, &ears, out);
     footsteps_hear(&hearing->steps, from->sim, from->paved_at, &ears, out);
+    bandit_sounds_hear(&hearing->bandits, from->sim, from->paved_at, &ears, out);
     stone_sounds_hear(&hearing->stones, from->sim, from->paved_at, &ears, out);
 }
 

@@ -21,6 +21,21 @@ typedef struct {
 
 /* On the cloth over her body: turn_rad round her from the front to her left, `lift_m` off it. */
 Vec3 hero_dress_body(float turn_rad, float up_m, float lift_m);
+
+/* Robe and sleeves are one cloth and count their threads together. A place in it: metres to her
+ * left from the middle of her front or back, metres down from the shoulder. */
+#define DRESS_CLOTH_WIDE_M 1.28f
+Vec2 hero_dress_cloth(float turn_rad, float up_m, bool in_front);
+/* the same as MeshVertex.weave */
+Vec3 hero_dress_weave(Vec2 cloth_m);
+
+typedef struct { /* where the cloth goes over from the robe into a sleeve */
+    Vec3 at;     /* of the standing figure */
+    Vec3 in;     /* unit: on over the shoulder, along the cloth */
+    Vec2 cloth_m;
+} ArmholePoint;
+ArmholePoint hero_dress_armhole(int32_t side, float turn_rad);
+
 void hero_dress_cut(void);
 void hero_dress_put(FormFitting *fit, const TrunkFrames *trunk);
 #endif

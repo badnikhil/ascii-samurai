@@ -343,6 +343,9 @@ vec3 water_over(vec4 water, vec2 top, vec4 stone, float not_shaded, vec3 bed, fl
     float bright = smoothstep(0.525, 0.590, line + 0.035 * tail), foam = smoothstep(0.50, 0.56, drawn + 0.05 * (collar - 0.6));
     float edge = deep > 0.045 ? 0.0 : 0.7 * smoothstep(0.045, 0.01, deep) * smoothstep(0.52, 0.66, rough_at(place - way * screen.w * 0.2, 3.0) + 0.12);
     foam = max(foam * collar, 0.6 * edge);
+    float shocked = shock_on_water(top);
+    bright = max(bright, 0.8 * shocked);
+    foam = max(foam, shocked * smoothstep(0.42, 0.58, drawn + 0.12 * shocked));
     // where it runs into the sea: the colour of that comes in, and a thin line of waves breaks against it
     float over_sea = vPos.z + deep - sea_ends(top, deep, vPos.z + deep), met = smoothstep(0.22, 0.02, over_sea);
     foam = max(foam, foam_at_mouth(place, over_sea));

@@ -28,15 +28,19 @@ layout(std140) uniform Frame {
     vec4 flood;         // x: the height of the still water that mirrors; from the origin; y: 1 with puddles; z: 1 when anything is wet
     vec4 fly_light;     // of uFlyLight: its corner from the origin, 1 / its size, 1 when there is a light
     vec4 clouds;        // where the origin is on the map of the clouds, metres; z: the share of the land under them
+    vec4 shock;         // of a blow that was stopped: its middle from the origin; how far its ring has run, metres; 0..1 how strong it is
+    vec4 hat, hat_up;   // the apex of her hat from the origin, its radius or 0; its axis, how deep it is
 };
 uniform sampler2D uClouds;  // look_clouds.h
 layout(std140) uniform Bones { vec4 bones[2 * 4 * (FORMS_MAX + 1)]; }; // FormBones in hero_form.h: for each part x, y, z and where from, twice
 vec3 turned(vec3 v, uint part, float share) {
+    if (part > uint(FORMS_MAX)) return v; // the bandits
     int i = int(part) * 8;
     return mix(bones[i].xyz * v.x + bones[i + 1].xyz * v.y + bones[i + 2].xyz * v.z,
                bones[i + 4].xyz * v.x + bones[i + 5].xyz * v.y + bones[i + 6].xyz * v.z, share);
 }
 vec3 carried(vec3 p, uint part, float share) {
+    if (part > uint(FORMS_MAX)) return p;
     int i = int(part) * 8;
     return turned(p, part, share) + mix(bones[i + 3].xyz, bones[i + 7].xyz, share);
 }
@@ -257,6 +261,25 @@ vec3 stage_of(vec3 pos, vec3 normal) {
 vec3 paper_by_day(vec3 stage) { return vec3(0.80, 0.63, 0.40) * (0.42 + 0.34 * stage); }
 // What the world keeps of its brightness while a hard blow holds its breath (look_blow.c). For the finished colour,
 // not for the light: that chooses the letters too, and they would change. Not for her, nor for what shines itself.
+// What her hat leaves of a light that comes from `way`, and with way 0 of the light from all round: 0..1
+float hat_leaves(vec3 pos, vec3 way) {
+    if (hat.w <= 0.0) return 1.0;
+    vec3 off = pos - (hat.xyz - hat_up.xyz * hat_up.w); // from the middle of its rim
+    float under = -dot(off, hat_up.xyz), out_ = length(off + hat_up.xyz * under);
+    if (out_ > hat.w * 1.02 && under < 0.0 || under < -hat_up.w * 1.1 * (1.0 - out_ / hat.w) + 0.002 && out_ < hat.w) return 1.0; // on it or over it
+    if (way == vec3(0.0)) return 1.0 - 0.96 * smoothstep(1.15, 0.45, out_ / hat.w) * exp(-max(under, 0.0) / 0.11);
+    float rise = dot(way, hat_up.xyz);
+    if (rise <= 0.02) return under < 0.0 ? 0.0 : 1.0;
+    vec3 hit = off + way * (max(under, 0.0) / rise);
+    return smoothstep(0.90, 1.06, length(hit + hat_up.xyz * (max(under, 0.0) - 0.0) * 0.0) / hat.w);
+}
+// the ring of a stopped blow on water: one crest, and two smaller ones behind it; 0..1
+float shock_on_water(vec2 at) {
+    if (shock.w <= 0.0) return 0.0;
+    float behind = shock.z - length(at - shock.xy), sum = 0.0;
+    for (int i = 0; i < 3; i++) sum += exp(-pow((behind - 0.42 * float(i)) / (0.10 + 0.03 * float(i)), 2.0)) * (1.0 - 0.33 * float(i));
+    return min(sum * smoothstep(0.0, 0.25, shock.w), 1.0);
+}
 float world_left() { return 1.0 - air.w; }
 float world_left(bool is_lamp) { return is_lamp ? mix(world_left(), 1.0, shade_rgb.w) : world_left(); }
 

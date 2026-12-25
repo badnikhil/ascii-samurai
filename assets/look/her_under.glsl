@@ -27,11 +27,16 @@ const float TURN = 6.2831853;
 float ridge(float at) { return pow(0.5 + 0.5 * sin(at), 3.0); }
 float fold_m() {
     float round_ = vPlace.x * TURN, down = vPlace.y;
-    if (vStuff == SLEEVE) // from the bend of the arm down and round the bag
-        return 0.0060 * ridge(round_ * 2.0 + down * 9.0 + 1.3 * sin(down * 5.0)) * smoothstep(0.05, 0.25, down) * smoothstep(1.0, 0.80, down);
-    if (vStuff == SHIRT) // from the shoulders into the sash
-        return 0.0045 * ridge(round_ * 5.0 + down * 3.0 + 1.1 * sin(round_ * 2.0)) * smoothstep(0.15, 0.55, down);
     if (vStuff == SASH) return 0.0030 * ridge(down * TURN * 3.0 + 0.5 * sin(round_));
+    if (vStuff == BANDIT && vPlace.y >= 6.0 && vPlace.y < 8.0) { // BANDIT_MARK_NECK: a sinew from behind each ear to the pit of the throat, the gullet between
+        float t = vPlace.y - 6.0, turn_ = abs(fract(vPlace.x + 0.25) - 0.5) * TURN, left_m = 0.07 * sin(min(turn_, 1.57));
+        float sinews = 0.0032 * exp(-pow((turn_ - mix(1.35, 0.30, smoothstep(0.03, 0.42, t))) / 0.17, 2.0)) * smoothstep(0.52, 0.40, t);
+        float bones = 0.0026 * exp(-pow((t - 0.545 + 1.1 * left_m) / 0.034, 2.0)) * smoothstep(0.006, 0.018, left_m);
+        return sinews + bones + 0.003 * exp(-pow(turn_ / 0.20, 2.0)) * exp(-pow((t - 0.22) / 0.06, 2.0)) - 0.0012 * exp(-pow(left_m / 0.008, 2.0)) * smoothstep(0.62, 0.72, t);
+    }
+    if (is_bandit_cloth(vStuff) && vWeave.z > 0.40) { // pulled from the shoulder and round the elbow, gathered at the belt
+        return 0.0085 * ridge(round_ * 3.0 + 9.0 * vWeave.y + 1.4 * sin(7.0 * vWeave.y + float(vPart))) + 0.0040 * ridge(round_ * 7.0 - 5.0 * vWeave.y + 2.0 * sin(round_ + 11.0 * vWeave.y));
+    }
     return 0.0;
 }
 // the way the surface faces with something so high upon it (Mikkelsen, Bump mapping unparametrized surfaces)
@@ -46,6 +51,8 @@ vec3 raised(vec3 normal, float high_m) {
 float tone_of(float facing) {
     return 0.09 + 0.36 * smoothstep(-0.25, 0.10, facing) + 0.55 * smoothstep(0.18, 0.52, facing);
 }
+// Heavy silk: deep shade in a fold, a long slope into the light.
+float silk_tone(float facing) { return mix(0.10, 0.20, lit_rgb.w) + 0.32 * smoothstep(-0.40, 0.30, facing) + mix(0.58, 0.46, lit_rgb.w) * smoothstep(0.05, 0.85, facing); }
 void main() {
     if (is_under_water(vPos)) discard;
     if (is_off_eye(vStuff, vPlace)) discard;
@@ -59,6 +66,7 @@ void main() {
     vec3 key = normalize(up_ * 0.62 - right.xyz * 0.78 - fwd.xyz * 0.42);
     float sun = max(dot(normal, to_light.xyz), 0.0) * lit_at(vPos, geometry);
     float tone = tone_of(dot(normal, key)) * mix(1.0, 0.80 + 0.35 * sun, to_light.w) * fold_open(vStuff, vPlace);
+    if (is_robe(vStuff)) tone *= silk_tone(dot(normal, key)) / tone_of(dot(normal, key));
     // the arm and the leg on the far side stand back
     float behind_m = dot(vPos.xy - her.xy, normalize(fwd.xy));
     tone *= mix(1.0, 0.74, smoothstep(0.04, 0.30, behind_m));
@@ -90,6 +98,8 @@ void main() {
         if (vStuff == TAIL) gleam *= 0.10 + 0.75 * exp(-pow((vPlace.y - 0.24 - 0.07 * lock_) / 0.09, 2.0)); // it hangs straight: one band, not all of it
         else if (vWeave.z > 0.10) gleam *= smoothstep(0.02, 0.16, vPlace.y) * mix(0.25, 1.0, lock_) * mix(1.0, 0.12, smoothstep(0.30, 0.55, vPlace.y)); // over her brow, not a ring round the crown
         else gleam *= mix(0.22, 1.0, smoothstep(0.03, 0.10, vWeave.z)); // thin locks
+    } else if (is_robe(vStuff)) { // and a soft shine along the backs of its folds
+        gleam = mix(0.34, 0.14, lit_rgb.w) * pow(max(dot(normal, normalize(key + to_eye)), 0.0), 14.0) * smoothstep(0.15, 0.7, tone);
     } else if (vStuff == BLADE || vStuff == GUARD || vStuff == SHEATH) {
         gleam = shine;
     }
@@ -98,13 +108,17 @@ void main() {
         tone = 0.34 + 0.66 * smoothstep(-0.35, 0.62, dot(normal, key)) * mix(1.0, 0.85 + 0.25 * sun, to_light.w);
         colour *= mix(vec3(1.10, 0.80, 0.72), vec3(1.0), smoothstep(0.35, 0.95, tone));
         tone *= mix(0.80, 1.0, lit_rgb.w);
+        if (vPart == PALM_PART[0] || vPart == PALM_PART[1]) tone *= mix(0.06, 1.0, smoothstep(0.10, 0.32, vPlace.y)); // inside the sleeve it is dark
     }
     if (!has(LIGHTS)) gleam = 0.0;
     vec3 of_eyes = eye_light(vPos, normal) * mix(0.20, 0.03, lit_rgb.w);
     if (vStuff == HAIR || vStuff == TAIL) tint = mix(tint, vec3(0.80, 1.02, 1.55), 0.7);
     vec3 seen = (colour + 0.07) * of_eyes + colour * tint * tone + colour * (0.9 * lamp_light(vPos, normal) + 0.6 * fly_lit(vPos)) + tint * gleam;
+    float hatless = vStuff == HAT ? 1.0 : hat_leaves(vPos, vec3(0.0)) * mix(0.20, 1.0, hat_leaves(vPos, key));
+    if (vStuff == FACE || vStuff == EYE) hatless *= hatless * hatless; // nobody sees a face under it
+    seen *= hatless;
     seen *= mix(1.22, 1.0, close_by(screen.z / length(eye.xyz - vPos))); // far off she leads the eye
-    outLight = vec4(seen, clamp(tone + gleam + luminance(of_eyes), 0.0, 1.0));
-    outForm = vec4(dot(normal, right.xyz), dot(normal, up_), length(eye.xyz - vPos), float(vPart));
+    outLight = vec4(seen, clamp((tone + gleam) * hatless + luminance(of_eyes), 0.0, 1.0));
+    outForm = vec4(dot(normal, right.xyz), dot(normal, up_), length(eye.xyz - vPos), float(cloth_of(vStuff, vPart)));
 }
 #endif

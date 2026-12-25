@@ -4,10 +4,14 @@
 #include "hero_shape.h"
 
 #define BLADE_COLS 6
-#define BLADE_ROWS 20
+#define BLADE_ROWS 26
+#define POINT_ROWS 7
 #define PIPE_COLS 10
 #define PIPE_ROWS 16
 #define GUARD_COLS 20
+#define GUARD_ROWS 6
+#define FITTING_ROWS 4
+#define THROWN_FORMS 5
 
 /* In the frame of the sword: ahead along the blade from the guard, up out of the edge. The
  * blade of 71 cm is curved by 19 mm, 31 mm wide and 7 thick at the guard, 21 and 5 at the point. A
@@ -67,16 +71,46 @@ static float curve_at(float along_m) {
 
 void hero_katana_cut(void) {
     const FormCut gold = { PIPE_COLS, 4, true, STUFF_GUARD };
-    cut_blade();
-    cut_guard();
-    cut_pipe(HILT, SHAPE_COUNT(HILT), &(FormCut){ PIPE_COLS, PIPE_ROWS, true, STUFF_HILT });
-    cut_fitting(-0.022f, 0.018f, 0.0012f, &gold);
-    cut_fitting(-0.311f, 0.024f, 0.0012f, &gold);
+    hero_katana_cut_thrown();
     /* the sheath */
     cut_pipe(SHEATH, SHAPE_COUNT(SHEATH), &(FormCut){ PIPE_COLS, PIPE_ROWS, true, STUFF_SHEATH });
     cut_fitting(0.700f, 0.031f, 0.0012f, &gold);
     cut_fitting(0.085f, 0.030f, 0.0038f, &(FormCut){ PIPE_COLS, 4, true, STUFF_SASH });
     cut_cord();
+}
+
+/* blade, guard, hilt and its two fittings */
+void hero_katana_cut_thrown(void) {
+    const FormCut gold = { PIPE_COLS, 4, true, STUFF_GUARD };
+    cut_blade();
+    cut_guard();
+    cut_pipe(HILT, SHAPE_COUNT(HILT), &(FormCut){ PIPE_COLS, PIPE_ROWS, true, STUFF_HILT });
+    cut_fitting(-0.022f, 0.018f, 0.0012f, &gold);
+    cut_fitting(-0.311f, 0.024f, 0.0012f, &gold);
+}
+
+void hero_katana_put_thrown(FormFitting *fit, const ThrownKatana *thrown, Vec3 hidden,
+                            float alpha) {
+    const bool is_there = thrown && thrown->state != KATANA_NOWHERE;
+    const KatanaPose pose = is_there ? katana_at(thrown, alpha) : (KatanaPose){ 0 };
+    const FormFrame frame = { pose.guard, pose.axes, { 0, 0, 0 } };
+    for (int32_t i = 0; i < THROWN_FORMS; i++) {
+        if (is_there) {
+            form_put(fit, &frame);
+        } else {
+            form_put_nothing(fit, hidden);
+        }
+    }
+}
+
+int32_t hero_katana_thrown_vertices(void) {
+    return (BLADE_COLS + 1) * BLADE_ROWS + (GUARD_COLS + 1) * GUARD_ROWS +
+           (PIPE_COLS + 1) * (PIPE_ROWS + 2 * FITTING_ROWS);
+}
+
+KatanaPlace hero_katana_laid(const KatanaPose *laid) {
+    const FormFrame frame = { laid->guard, laid->axes, { 0, 0, 0 } };
+    return (KatanaPlace){ frame, frame, true };
 }
 
 KatanaPlace hero_katana_at(const HeroSword *sword, const BodyPose *pose, float alpha) {
@@ -178,8 +212,13 @@ void hero_katana_put(FormFitting *fit, const KatanaPlace *katana) {
 static void cut_blade(void) {
     Vec3 points[BLADE_ROWS * BLADE_COLS];
     for (int32_t row = 0; row < BLADE_ROWS; row++) {
-        const float t = (float)row / (BLADE_ROWS - 1);
-        const float along_m = t * BLADE_M;
+        /* seven rows for the point alone, or it is a chisel */
+        const float straight_m = BLADE_M - POINT_M;
+        const float along_m =
+            row < BLADE_ROWS - POINT_ROWS
+                ? straight_m * (float)row / (float)(BLADE_ROWS - POINT_ROWS)
+                : straight_m + POINT_M * (float)(row - BLADE_ROWS + POINT_ROWS) / (POINT_ROWS - 1);
+        const float t = along_m / BLADE_M;
         const float wide_m = lerpf(0.031f, 0.021f, t), thick_m = lerpf(0.0070f, 0.0050f, t);
         /* at the point the edge runs up to the back */
         const float left_m = clampf((BLADE_M - along_m) / POINT_M, 0, 1);
@@ -222,8 +261,8 @@ static void cut_guard(void) {
         { -0.0025f, 0.0010f }, { -0.0025f, 0.0350f }, { -0.0035f, 0.0375f },
         { 0.0035f, 0.0375f },  { 0.0025f, 0.0350f },  { 0.0025f, 0.0010f },
     };
-    MeshRing rings[6];
-    Vec3 points[6 * GUARD_COLS];
+    MeshRing rings[GUARD_ROWS];
+    Vec3 points[GUARD_ROWS * GUARD_COLS];
     for (int32_t row = 0; row < 6; row++) {
         rings[row] =
             shape_ring((Vec3){ ACROSS[row][0], 0, 0 }, (Vec3){ 1, 0, 0 }, (Vec3){ 0, 0, 1 },

@@ -20,8 +20,8 @@ typedef struct {
     int32_t first, end;
 } VertexRange;
 /* All of `mesh` is hers; what is not in `moving` is no place yet, but carried by bones, and with
- * her trunk nothing jumps.  `hips` is counted from its origin. The blade alone may go faster. After
- * a pause or a jump in time she is drawn as she is. */
+ * her trunk nothing jumps, or something that is thrown at her. `hips` is counted from its origin.
+ * The blade alone may go faster. After a pause or a jump in time she is drawn as she is. */
 void hero_shown_glide(HeroShown *shown, SolidMesh *mesh, VertexRange moving, const FormFrame *hips,
                       double time_s);
 #endif

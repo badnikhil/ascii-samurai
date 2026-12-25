@@ -13,6 +13,7 @@
 #define STUFF_FACE 29  /* her skin, with what is painted on it */
 #define STUFF_HOOD 30  /* dark cloth round her neck, under the scarf */
 #define STUFF_EYE 32
+#define STUFF_HAT 33
 #define STUFF_UNDER 31 /* that, and lower the white collar she wears under the robe */
 
 /* stuff.glsl reads these as well. MeshVertex.place on her face is a share of a square so wide, seen

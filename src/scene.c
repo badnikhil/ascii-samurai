@@ -67,6 +67,10 @@ bool scene_init(Scene *s, const SceneConfig *config) {
     s->debug_layers = s->def->debug_layers;
     s->chose_distance = false;
     go_to_place(s, 0);
+    if (s->def->placed) {
+        s->def->placed(&s->sim);
+        orbit_come_to(&s->orbit, s->sim.world.ents[s->marker].pos);
+    }
     return true;
 }
 
