@@ -31,6 +31,10 @@ enum { HAT = JOINT_COUNT, HILT, PLACES };
  * the hilt. */
 #define DRAWN_JUMPS_M 0.07f
 
+#define STORY_S 43
+#define TIP_M 0.02f     /* so little of it is still inside: it is out */
+#define BESIDE_M 0.012f /* the sheath is that much wider than the blade */
+
 static Scene scene;
 
 typedef struct {
@@ -211,5 +215,63 @@ TEST(nothing_that_is_drawn_of_her_jumps) {
            mesh.vertices[which].part, mesh.vertices[which].stuff, (double)most_m, (double)most_s);
     CHECK(most_m < DRAWN_JUMPS_M);
     mesh_shutdown(&mesh);
+    scene_shutdown(&scene);
+}
+
+typedef struct {    /* of her own sword as it is drawn */
+    float out_m;    /* from the mouth of the sheath to the guard */
+    float beside_m; /* so far the part inside is off the line of the sheath, at most */
+} InSheath;
+
+static InSheath in_sheath(const Sim *sim, float alpha) {
+    const HeroFigure her = figure(sim);
+    const BodyPose pose = hero_mesh_pose(&her, alpha);
+    const KatanaPlace katana = sim->sit.sits ? hero_katana_laid(&sim->sit.laid)
+                                             : hero_katana_at(&sim->sword, &pose, alpha);
+    const Vec3 mouth = katana.worn.at, way = katana.worn.axes.fwd, guard = katana.held.at;
+    InSheath in = { vec3_len(vec3_sub(guard, mouth)), 0 };
+    for (int32_t i = 0; i <= 10; i++) {
+        const Vec3 at = vec3_add(guard, vec3_scale(katana.held.axes.fwd, BLADE_M * (float)i / 10));
+        const Vec3 off = vec3_sub(at, mouth);
+        const float along_m = vec3_dot(off, way);
+        if (along_m > 0) {
+            in.beside_m = fmaxf(in.beside_m, vec3_len(vec3_sub(off, vec3_scale(way, along_m))));
+        }
+    }
+    return in;
+}
+
+/* From the start on until it is drawn, and back from the end until it was put to the mouth: what is
+ * inside lies in the line of the sheath, in every step and between two. */
+TEST(her_blade_is_inside_the_sheath_or_out_of_it) {
+    const SceneConfig config = { scene_find("fight"), { .seed = 7 }, VIEW_WORLD, 16 };
+    static InSheath seen[STORY_S * SIM_HZ * 2];
+    REQUIRE(scene_init(&scene, &config));
+    const Input none = input_neutral();
+    const int32_t count = STORY_S * SIM_HZ * 2;
+    for (int32_t i = 0; i < count; i += 2) {
+        scene_step(&scene, &none);
+        seen[i] = in_sheath(&scene.sim, 0.5f);
+        seen[i + 1] = in_sheath(&scene.sim, 1);
+    }
+    int32_t drawn = 0, put_in = count - 1, worst = 0;
+    while (drawn < count && seen[drawn].out_m < BLADE_M - TIP_M) {
+        worst = seen[drawn].beside_m > seen[worst].beside_m ? drawn : worst;
+        drawn++;
+    }
+    int32_t worst_end = put_in;
+    while (put_in > drawn && seen[put_in].out_m < BLADE_M - TIP_M) {
+        worst_end = seen[put_in].beside_m > seen[worst_end].beside_m ? put_in : worst_end;
+        put_in--;
+    }
+    const float per_s = 2 * SIM_HZ;
+    printf(
+        "drawn at %.2f s, at most %.3f m beside at %.2f s; put in from %.2f s, %.3f m at %.2f s\n",
+        (double)((float)drawn / per_s), (double)seen[worst].beside_m,
+        (double)((float)worst / per_s), (double)((float)put_in / per_s),
+        (double)seen[worst_end].beside_m, (double)((float)worst_end / per_s));
+    CHECK(drawn < count && put_in < count - SIM_HZ);
+    CHECK(seen[worst].beside_m < BESIDE_M);
+    CHECK(seen[worst_end].beside_m < BESIDE_M);
     scene_shutdown(&scene);
 }

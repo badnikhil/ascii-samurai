@@ -254,8 +254,10 @@ static void rise_leg(const DuelOpening *opening, Skeleton *body, const Skeleton 
                                     vec3_add(bends, vec3_scale(fwd, share * (1 - share))));
 }
 
+/* exactly along fwd, the edge as near to `edge` as that allows */
 static BodyAxes along(Vec3 fwd, Vec3 edge) {
-    return body_axes_from(vec3_cross(edge, fwd), edge);
+    const Vec3 left = vec3_cross(edge, fwd);
+    return body_axes_from(left, vec3_cross(fwd, left));
 }
 
 /* It goes up with her hips, clear of her knees, and round before her into the sash. */
