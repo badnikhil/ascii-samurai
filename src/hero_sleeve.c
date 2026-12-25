@@ -54,7 +54,7 @@
 #define FOLDS 0.070f /* how far they swing, against the length of the bag */
 /* folds round the arm, pulled from the shoulder: of an arm that hangs, and more in one held out */
 #define SLANT_M 0.0030f
-#define SLANT_HELD_M 0.0075f
+#define SLANT_HELD_M 0.0062f
 #define SLANT_WAVE_M 0.13f
 #define OVER_LONG_M 0.13f /* about, from the robe to the seam */
 #define LINING_IN_M 0.006f
