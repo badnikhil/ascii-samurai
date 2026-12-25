@@ -13,6 +13,21 @@ static const float RADIUS_M[SOLID_COUNT] = {
     [SOLID_THIGH + 1] = 0.070f, [SOLID_SHANK] = 0.045f,       [SOLID_SHANK + 1] = 0.045f,
 };
 
+const uint8_t SOLID_ENDS[SOLID_COUNT][2] = {
+    [SOLID_HEAD] = { JOINT_HEAD, JOINT_HEAD },
+    [SOLID_BELLY] = { JOINT_PELVIS, JOINT_WAIST },
+    [SOLID_BREAST] = { JOINT_WAIST, JOINT_NECK },
+    [SOLID_SHOULDERS] = { JOINT_SHOULDER, JOINT_SHOULDER + 1 },
+    [SOLID_ARM] = { JOINT_SHOULDER, JOINT_ELBOW },
+    [SOLID_ARM + 1] = { JOINT_SHOULDER + 1, JOINT_ELBOW + 1 },
+    [SOLID_FOREARM] = { JOINT_ELBOW, JOINT_WRIST },
+    [SOLID_FOREARM + 1] = { JOINT_ELBOW + 1, JOINT_WRIST + 1 },
+    [SOLID_THIGH] = { JOINT_HIP, JOINT_KNEE },
+    [SOLID_THIGH + 1] = { JOINT_HIP + 1, JOINT_KNEE + 1 },
+    [SOLID_SHANK] = { JOINT_KNEE, JOINT_ANKLE },
+    [SOLID_SHANK + 1] = { JOINT_KNEE + 1, JOINT_ANKLE + 1 },
+};
+
 BladeShape blade_shape(const KatanaPose *pose, float long_m) {
     BladeShape blade = { .edge = pose->axes.up, .flat = pose->axes.left, .long_m = long_m };
     const float larger = long_m / BLADE_M;
@@ -38,24 +53,11 @@ static Rounded rounded(const Skeleton *body, const Vec3 *was, int32_t a, int32_t
 
 BodyShape body_shape(const Skeleton *body, const Vec3 was[JOINT_COUNT], const BodyBuild *build,
                      float hat_radius_m, float hat_apex_m, float dt_s) {
-    static const uint8_t ENDS[SOLID_COUNT][2] = {
-        [SOLID_HEAD] = { JOINT_HEAD, JOINT_HEAD },
-        [SOLID_BELLY] = { JOINT_PELVIS, JOINT_WAIST },
-        [SOLID_BREAST] = { JOINT_WAIST, JOINT_NECK },
-        [SOLID_SHOULDERS] = { JOINT_SHOULDER, JOINT_SHOULDER + 1 },
-        [SOLID_ARM] = { JOINT_SHOULDER, JOINT_ELBOW },
-        [SOLID_ARM + 1] = { JOINT_SHOULDER + 1, JOINT_ELBOW + 1 },
-        [SOLID_FOREARM] = { JOINT_ELBOW, JOINT_WRIST },
-        [SOLID_FOREARM + 1] = { JOINT_ELBOW + 1, JOINT_WRIST + 1 },
-        [SOLID_THIGH] = { JOINT_HIP, JOINT_KNEE },
-        [SOLID_THIGH + 1] = { JOINT_HIP + 1, JOINT_KNEE + 1 },
-        [SOLID_SHANK] = { JOINT_KNEE, JOINT_ANKLE },
-        [SOLID_SHANK + 1] = { JOINT_KNEE + 1, JOINT_ANKLE + 1 },
-    };
     const float larger = build->hip_m / HIP_HEIGHT_M;
     BodyShape shape = { .hat_radius_m = hat_radius_m, .hat_deep_m = hat_apex_m };
     for (int32_t i = 0; i < SOLID_COUNT; i++) {
-        shape.part[i] = rounded(body, was, ENDS[i][0], ENDS[i][1], RADIUS_M[i] * larger, dt_s);
+        shape.part[i] =
+            rounded(body, was, SOLID_ENDS[i][0], SOLID_ENDS[i][1], RADIUS_M[i] * larger, dt_s);
     }
     /* the breast ends under the shoulders, not at the neck */
     Rounded *breast = &shape.part[SOLID_BREAST];

@@ -3,6 +3,8 @@
  * two of them: how far apart, where, and which way. */
 #ifndef FIGHT_SHAPES_H
 #define FIGHT_SHAPES_H
+#include <stdint.h>
+
 #include "skeleton.h"
 #include "thrown_katana.h"
 
@@ -50,6 +52,8 @@ typedef struct {
     bool is_inside;    /* of both pieces, not at an end of one */
 } BladeGap;
 
+/* the joints each part goes from and to */
+extern const uint8_t SOLID_ENDS[SOLID_COUNT][2];
 BladeShape blade_shape(const KatanaPose *pose, float long_m);
 /* `was` may be NULL: at rest. Joints of `was` are where they were dt_s ago. */
 BodyShape body_shape(const Skeleton *body, const Vec3 was[JOINT_COUNT], const BodyBuild *build,
