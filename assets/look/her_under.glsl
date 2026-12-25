@@ -31,8 +31,15 @@ float fold_m() {
     if (vStuff == SHIRT) // from the shoulders into the sash
         return 0.0045 * ridge(round_ * 5.0 + down * 3.0 + 1.1 * sin(round_ * 2.0)) * smoothstep(0.15, 0.55, down);
     if (vStuff == SASH) return 0.0030 * ridge(down * TURN * 3.0 + 0.5 * sin(round_));
-    if (is_bandit_cloth(vStuff) && vWeave.z > 0.40) // pulled from the shoulder and round the elbow, gathered at the belt
+    if (vStuff == BANDIT && vPlace.y >= 6.0 && vPlace.y < 8.0) { // BANDIT_MARK_NECK: a sinew from behind each ear to the pit of the throat, the gullet between
+        float t = vPlace.y - 6.0, turn_ = abs(fract(vPlace.x + 0.25) - 0.5) * TURN, left_m = 0.07 * sin(min(turn_, 1.57));
+        float sinews = 0.0045 * exp(-pow((turn_ - mix(1.35, 0.16, smoothstep(0.03, 0.42, t))) / 0.17, 2.0)) * smoothstep(0.52, 0.40, t);
+        float bones = 0.0050 * exp(-pow((t - 0.545 + 1.1 * left_m) / 0.026, 2.0)) * smoothstep(0.006, 0.018, left_m);
+        return sinews + bones + 0.003 * exp(-pow(turn_ / 0.20, 2.0)) * exp(-pow((t - 0.22) / 0.06, 2.0)) - 0.0025 * exp(-pow(left_m / 0.006, 2.0)) * smoothstep(0.62, 0.72, t);
+    }
+    if (is_bandit_cloth(vStuff) && vWeave.z > 0.40) { // pulled from the shoulder and round the elbow, gathered at the belt
         return 0.0085 * ridge(round_ * 3.0 + 9.0 * vWeave.y + 1.4 * sin(7.0 * vWeave.y + float(vPart))) + 0.0040 * ridge(round_ * 7.0 - 5.0 * vWeave.y + 2.0 * sin(round_ + 11.0 * vWeave.y));
+    }
     return 0.0;
 }
 // the way the surface faces with something so high upon it (Mikkelsen, Bump mapping unparametrized surfaces)

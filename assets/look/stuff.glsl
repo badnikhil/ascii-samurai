@@ -24,6 +24,8 @@ bool is_bandit(int stuff) { return stuff >= BANDIT; }
 bool is_bandit_cloth(int stuff) { return stuff >= BANDIT_COAT && stuff <= BANDIT_CLOTH; }
 vec4 bandit_paint(int stuff, vec2 place, vec3 weave) { // a: how much it gleams
     vec3 colour = linear(BANDIT_STUFF[clamp(stuff - BANDIT, 0, 14)]);
+    bool is_rough = place.y >= 8.0; // BANDIT_MARK_ROUGH
+    if (is_rough) place.y -= 8.0;
     if (stuff == BANDIT_FACE) { // add_face in bandit_mesh.c. Narrow eyes under drawn brows
         vec2 at = vec2((place.x - 0.25) * 0.50, (0.5 - place.y) * 0.37), off = vec2(abs(at.x), at.y);
         float soft = clamp(fwidth(at.y), 0.0004, 0.006), t = (off.x - 0.014) / 0.042;
@@ -34,11 +36,16 @@ vec4 bandit_paint(int stuff, vec2 place, vec3 weave) { // a: how much it gleams
         float brow = smoothstep(soft, -soft, abs(off.y - 0.0135 - 0.30 * (off.x - 0.012)) - 0.0042 * smoothstep(1.15, 0.5, t)) * step(-0.12, t) * step(t, 1.12);
         float mouth = smoothstep(soft, -soft, abs(at.y + 0.0605 + 0.16 * at.x * at.x / 0.02) - 0.0013) * smoothstep(0.026, 0.021, off.x);
         colour *= 1.0 - 0.93 * max(max(upper, brow), 0.8 * mouth);
-        colour *= mix(vec3(0.42, 0.40, 0.42), vec3(1.0), smoothstep(-0.050, -0.030, at.y + 0.10 * step(0.075, off.x)) * 0.6 + 0.4); // stubble
-    }
-    if (place.y >= 4.0 && stuff >= BANDIT_COAT && stuff <= BANDIT_RUST) { // the trunk, BANDIT_MARK_TRUNK: his chest is bare between the collars
-        float left_m = -0.16 * cos(place.x * 6.2831853), down_m = 0.56 * (place.y - 4.0);
-        if (sin(place.x * 6.2831853) > 0.0 && abs(left_m) < 0.066 - 0.42 * max(down_m - 0.045, 0.0)) return vec4(linear(BANDIT_STUFF[0]) * 0.8, 0.0);
+        if (is_rough) { // cropped hair to a true hairline, deep eyes, a scar through his left brow
+            float grain = unit(hash_at(ivec2(floor(at / 0.0016)), 5u)), edge_ = 0.050 + 0.016 * smoothstep(0.012, 0.040, off.x) - 0.075 * smoothstep(0.050, 0.078, off.x) + 0.005 * (grain - 0.5);
+            colour *= mix(vec3(1.0), vec3(0.20, 0.19, 0.21) * (0.55 + 0.9 * grain), smoothstep(-0.004, 0.007, at.y - edge_));
+            colour *= mix(vec3(0.34, 0.30, 0.31), vec3(1.0), smoothstep(0.55, 1.25, length((off - vec2(0.033, 0.004)) / vec2(0.026, 0.017))));
+            colour *= mix(vec3(1.0), vec3(0.40, 0.37, 0.38) * (0.7 + 0.6 * grain), smoothstep(-0.030, -0.052, at.y + 0.35 * max(off.x - 0.045, 0.0) * -1.0)); // the roots of his beard
+            float along = clamp((at.y + 0.026) / 0.076, 0.0, 1.0), scar = abs(-at.x - 0.031 - 0.007 * along - 0.0012 * sin(at.y * 420.0));
+            float cut = smoothstep(0.0022 + soft, 0.0008, scar) * step(-0.026, at.y) * step(at.y, 0.050);
+            colour = mix(colour, linear(vec3(206, 162, 140)), 0.85 * cut * (1.0 - in_eye_));
+            colour *= 1.0 - 0.45 * smoothstep(0.0012, 0.0, abs(scar - 0.0034)) * step(-0.026, at.y) * step(at.y, 0.050);
+        } else colour *= mix(vec3(0.42, 0.40, 0.42), vec3(1.0), smoothstep(-0.050, -0.030, at.y + 0.10 * step(0.075, off.x)) * 0.6 + 0.4); // stubble
     }
     if (stuff == BANDIT_HAIR) {
         float strand = unit(hash_u(uint(max(weave.x * floor(max(weave.z, 0.02) / 0.0030), 0.0))));
