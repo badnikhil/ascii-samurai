@@ -23,6 +23,7 @@ static inline float shape_bell(float off, float wide) {
 void shape_measure(const float *table, int32_t rows, int32_t cols, float key, float *out);
 /* Catmull and Rom's curve from p[1] to p[2] */
 Vec3 shape_curve(const Vec3 p[4], float t);
+void shape_weights(float t, float out[4]); /* of its four points */
 /* that curve through `count` points, t 0..1 from the first to the last */
 Vec3 shape_way(const Vec3 *points, int32_t count, float t);
 /* A ring across a pipe that runs along `along`: half its width along `side` (made square to

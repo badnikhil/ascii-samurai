@@ -526,7 +526,7 @@ TEST_F(Studio, bones_carry_her_to_the_same_places) {
             const Vec3 pos = form_carried(&bones, v, v->pos, 1);
             const Vec3 out = form_carried(&bones, v, v->normal, 0);
             furthest_m = fmaxf(furthest_m, vec3_len(vec3_sub(pos, built->pos)));
-            if (v->stuff != STUFF_BLADE) { /* a sheathed one is a single point, without normals */
+            if (vec3_len(out) > 0) { /* what is out of sight is one point, without normals */
                 most_turned = fmaxf(most_turned, vec3_len(vec3_sub(out, built->normal)));
             }
         }

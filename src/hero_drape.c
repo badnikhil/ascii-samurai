@@ -69,12 +69,24 @@ static void set_lined_places(int32_t cols, int32_t rows, int32_t all_rows);
 static void cut_pipe(int32_t cols, int32_t rows, uint8_t stuff);
 static void put_skirt(FormFitting *fit, const Drape *drape);
 static void skirt_surface(const Drape *drape, Vec3 *points);
+#define HIPS_FINE 256
+static float hips_fine[HIPS_FINE][3];
+static void hips_at(float up_m, float out[3]);
 static Vec3 off_her_hips(const BodyAxes *axes, Vec3 pelvis, Vec3 at, int32_t col);
 static Vec3 beside_her_hips(const BodyAxes *axes, Vec3 pelvis, Vec3 at);
 static void pleat_skirt(const Vec3 *smooth, Vec3 *points);
 static void turn_in_hem(const Vec3 *smooth, Vec3 *points);
 static void lay_by_sword(const Drape *drape, Vec3 out, Vec2 room, Vec3 *points, int32_t count);
 static Vec3 under_sword(const Drape *drape);
+/* PERF: what never changes, worked out when she is cut */
+typedef struct { /* one row of a strand of her hair */
+    float down, turn_cos, turn_sin, off_m, thick_m;
+    int32_t tail_row; /* the row of the tail beside it */
+} StrandRow;
+static StrandRow strand[STRANDS][STRAND_ROWS];
+static float end_across[END_COLS], end_out[END_COLS]; /* round an end of the scarf */
+static float end_wave_sin[END_COLS], end_wave_cos[END_COLS];
+static void set_strands(void);
 static void put_tail(FormFitting *fit, const Drape *drape);
 static void keep_out_of_sleeves(const SleevePlace *sleeve, Vec3 *middle);
 static void put_strap(FormFitting *fit, const Drape *drape, OutfitPart part,
@@ -94,6 +106,7 @@ void hero_drape_cut(void) {
     cut_skirt();
     hero_sleeve_cut(SIDE_LEFT);
     hero_sleeve_cut(SIDE_RIGHT);
+    set_strands();
     cut_pipe(TAIL_COLS, TAIL_ROWS, STUFF_TAIL);
     for (int32_t i = 0; i < STRANDS; i++) {
         cut_pipe(STRAND_COLS, STRAND_ROWS, STUFF_TAIL);
@@ -140,9 +153,40 @@ static void cut_pipe(int32_t cols, int32_t rows, uint8_t stuff) {
     form_cut(&cut, points);
 }
 
+/* How each strand lies beside the tail: which way off its middle, how far, where it ends, how thick
+ */
+static void set_strands(void) {
+    for (int32_t i = 0; i < STRANDS; i++) {
+        const float turn = (16.4f * (float)i * 7 + 14 * hash_unit(i, 1, 0x7461696Cu)) * SHAPE_RAD;
+        const float beside_m = lerpf(0.012f, 0.050f, hash_unit(i, 2, 0x7461696Cu));
+        const float ends = lerpf(0.70f, 1, sqrtf(hash_unit(i, 3, 0x7461696Cu)));
+        const float round_m = lerpf(0.0016f, 0.0068f, hash_unit(i, 4, 0x7461696Cu));
+        for (int32_t row = 0; row < STRAND_ROWS; row++) {
+            const float t = (float)row / (STRAND_ROWS - 1), down = lerpf(0.04f, ends, t);
+            float radius_m;
+            shape_measure(TAIL_RADIUS[0], SHAPE_COUNT(TAIL_RADIUS), 2, down, &radius_m);
+            strand[i][row] = (StrandRow){
+                .down = down,
+                .tail_row = (int32_t)(down * (TAIL_ROWS - 1) + 0.5f),
+                .turn_cos = cosf(turn + 1.6f * t),
+                .turn_sin = sinf(turn + 1.6f * t),
+                /* in the tail at first, then beside it, its end free */
+                .off_m = lerpf(0.72f * radius_m, beside_m, shape_smooth(0.35f, 1, t)),
+                .thick_m =
+                    round_m * (0.5f + 0.5f * shape_smooth(0, 0.3f, t)) * sqrtf(1.0004f - t * t),
+            };
+        }
+    }
+}
+
 /* ---- hakama ---- */
 
 static void cut_skirt(void) {
+    for (int32_t i = 0; i < HIPS_FINE; i++) {
+        const float up_m =
+            lerpf(HIPS[SHAPE_COUNT(HIPS) - 1][0], HIPS[0][0], (float)i / (HIPS_FINE - 1));
+        shape_measure(HIPS[0], SHAPE_COUNT(HIPS), 4, up_m, hips_fine[i]);
+    }
     Vec3 points[SKIRT_COLS * SKIRT_ALL_ROWS];
     for (int32_t col = 0; col < SKIRT_COLS; col++) {
         const float turn_rad = TAU_F * (float)col / SKIRT_COLS;
@@ -221,17 +265,37 @@ static void skirt_surface(const Drape *drape, Vec3 *points) {
             column[col][row] = shape_way(nodes, piece->rows, shown * (float)row / (SKIRT_ROWS - 1));
         }
     }
-    for (int32_t col = 0; col < SKIRT_COLS; col++) {
-        const int32_t node = col / SKIRT_STEPS;
-        const Vec3 *c[4];
-        for (int32_t k = 0; k < 4; k++) {
-            c[k] = column[(node + k + SKIRT_NODE_COLS - 1) % SKIRT_NODE_COLS];
+    float weight[SKIRT_STEPS][4];
+    for (int32_t step = 0; step < SKIRT_STEPS; step++) {
+        shape_weights((float)step / SKIRT_STEPS, weight[step]);
+    }
+    for (int32_t row = 0; row < SKIRT_ROWS; row++) {
+        Vec3 *here = points + row * SKIRT_COLS;
+        for (int32_t node = 0; node < SKIRT_NODE_COLS; node++) {
+            const Vec3 a = column[(node + SKIRT_NODE_COLS - 1) % SKIRT_NODE_COLS][row];
+            const Vec3 b = column[node][row], c = column[(node + 1) % SKIRT_NODE_COLS][row];
+            const Vec3 d = column[(node + 2) % SKIRT_NODE_COLS][row];
+            for (int32_t step = 0; step < SKIRT_STEPS; step++) {
+                const float *w = weight[step];
+                here[node * SKIRT_STEPS + step] =
+                    (Vec3){ w[0] * a.x + w[1] * b.x + w[2] * c.x + w[3] * d.x,
+                            w[0] * a.y + w[1] * b.y + w[2] * c.y + w[3] * d.y,
+                            w[0] * a.z + w[1] * b.z + w[2] * c.z + w[3] * d.z };
+            }
         }
-        for (int32_t row = 0; row < SKIRT_ROWS; row++) {
-            const Vec3 four[4] = { c[0][row], c[1][row], c[2][row], c[3][row] };
-            const Vec3 at = shape_curve(four, (float)(col % SKIRT_STEPS) / SKIRT_STEPS);
-            points[col + row * SKIRT_COLS] = off_her_hips(axes, pelvis, at, col);
+        for (int32_t col = 0; col < SKIRT_COLS; col++) {
+            here[col] = off_her_hips(axes, pelvis, here[col], col);
         }
+    }
+}
+
+/* PERF: HIPS, asked for every point of the hakama, from a table so fine that it is the same */
+static void hips_at(float up_m, float out[3]) {
+    const float lowest_m = HIPS[SHAPE_COUNT(HIPS) - 1][0], high_m = HIPS[0][0] - lowest_m;
+    const float at = clampf((up_m - lowest_m) / high_m, 0, 1) * (HIPS_FINE - 1);
+    const int32_t i = at < HIPS_FINE - 2 ? (int32_t)at : HIPS_FINE - 2;
+    for (int32_t k = 0; k < 3; k++) {
+        out[k] = lerpf(hips_fine[i][k], hips_fine[i + 1][k], at - (float)i);
     }
 }
 
@@ -243,7 +307,7 @@ static Vec3 off_her_hips(const BodyAxes *axes, Vec3 pelvis, Vec3 at, int32_t col
         return at;
     }
     float m[3];
-    shape_measure(HIPS[0], SHAPE_COUNT(HIPS), 4, up_m, m);
+    hips_at(up_m, m);
     const float x = vec3_dot(way, axes->fwd), y = vec3_dot(way, axes->left);
     const float ahead = x > 0 ? m[1] : m[2];
     const float inside = (x / ahead) * (x / ahead) + (y / m[0]) * (y / m[0]);
@@ -315,9 +379,10 @@ static void turn_in_hem(const Vec3 *smooth, Vec3 *points) {
 /* Cloth does not go through the sword she wears: it is moved along `out` to that side of it. A
  * tenth of the way is left, so that what lay deeper still does. */
 static void lay_by_sword(const Drape *drape, Vec3 out, Vec2 room, Vec3 *points, int32_t count) {
+    float way_m[FORM_POINTS_MAX];
+    hero_katana_clear_all(drape->katana, points, count, out, room.x, way_m);
     for (int32_t i = 0; i < count; i++) {
-        const float way_m = hero_katana_clear_m(drape->katana, points[i], out, room.x);
-        points[i] = vec3_add(points[i], vec3_scale(out, 0.9f * fminf(way_m, room.y)));
+        points[i] = vec3_add(points[i], vec3_scale(out, 0.9f * fminf(way_m[i], room.y)));
     }
 }
 
@@ -377,26 +442,15 @@ static void put_tail(FormFitting *fit, const Drape *drape) {
     form_put_points(fit, points);
 
     for (int32_t i = 0; i < STRANDS; i++) {
-        /* beside it: which way off its middle, how far, where it ends, its radius */
-        const float s[4] = { 16.4f * (float)i * 7 + 14 * hash_unit(i, 1, 0x7461696Cu),
-                             lerpf(0.012f, 0.050f, hash_unit(i, 2, 0x7461696Cu)),
-                             lerpf(0.70f, 1, sqrtf(hash_unit(i, 3, 0x7461696Cu))),
-                             lerpf(0.0016f, 0.0068f, hash_unit(i, 4, 0x7461696Cu)) };
-        const float turn = s[0] * SHAPE_RAD;
         for (int32_t row = 0; row < STRAND_ROWS; row++) {
-            const float t = (float)row / (STRAND_ROWS - 1), down = lerpf(0.04f, s[2], t);
-            const int32_t at = (int32_t)(down * (TAIL_ROWS - 1) + 0.5f);
+            const StrandRow *s = &strand[i][row];
+            const int32_t at = s->tail_row;
             const Vec3 other = vec3_cross(side[at], along[at]);
-            const Vec3 off = vec3_add(vec3_scale(side[at], cosf(turn + 1.6f * t)),
-                                      vec3_scale(other, sinf(turn + 1.6f * t)));
-            float radius_m;
-            shape_measure(TAIL_RADIUS[0], SHAPE_COUNT(TAIL_RADIUS), 2, down, &radius_m);
-            /* in the tail at first, then beside it, its end free */
-            const float off_m = lerpf(0.72f * radius_m, s[1], shape_smooth(0.35f, 1, t));
-            const float thick_m =
-                s[3] * (0.5f + 0.5f * shape_smooth(0, 0.3f, t)) * sqrtf(1.0004f - t * t);
-            rings[row] = shape_ring(vec3_add(shape_way(way, count, down), vec3_scale(off, off_m)),
-                                    along[at], off, (Vec2){ 0.7f * thick_m, thick_m });
+            const Vec3 off =
+                vec3_add(vec3_scale(side[at], s->turn_cos), vec3_scale(other, s->turn_sin));
+            rings[row] =
+                shape_ring(vec3_add(shape_way(way, count, s->down), vec3_scale(off, s->off_m)),
+                           along[at], off, (Vec2){ 0.7f * s->thick_m, s->thick_m });
         }
         mesh_net_round(rings, STRAND_ROWS, STRAND_COLS, points);
         form_put_points(fit, points);
@@ -453,6 +507,13 @@ static void put_strap(FormFitting *fit, const Drape *drape, OutfitPart part,
 /* ---- scarf ---- */
 
 static void cut_scarf_end(void) {
+    for (int32_t col = 0; col < END_COLS; col++) {
+        const float turn = TAU_F * (float)col / END_COLS;
+        end_across[col] = cosf(turn);
+        end_out[col] = sinf(turn);
+        end_wave_sin[col] = sinf(5.2f * cosf(turn));
+        end_wave_cos[col] = cosf(5.2f * cosf(turn));
+    }
     Vec3 points[END_COLS * END_ROWS];
     for (int32_t i = 0; i < END_COLS * END_ROWS; i++) {
         const float turn = TAU_F * (float)(i % END_COLS) / END_COLS;
@@ -541,12 +602,14 @@ static void put_scarf_end(FormFitting *fit, const Drape *drape, OutfitPart part)
         const float away = shape_smooth(-0.3f, 0.3f, vec3_dot(across_it, behind));
         const bool is_end = row == 0 || row == END_ROWS - 1;
         const float deep_m = lerpf(0.013f, 0.0045f, shape_smooth(0, 0.8f, t));
+        const float wave_deep = 0.75f + 0.25f * sinf(9 * t);
+        const float on_sin = sinf(3.0f * t + (float)part) * wave_deep;
+        const float on_cos = cosf(3.0f * t + (float)part) * wave_deep;
         for (int32_t col = 0; col < END_COLS; col++) {
-            const float turn = TAU_F * (float)col / END_COLS, across = cosf(turn);
-            const float wave =
-                sinf(5.2f * across + 3.0f * t + (float)part) * (0.75f + 0.25f * sinf(9 * t));
+            const float across = end_across[col];
+            const float wave = end_wave_sin[col] * on_cos + end_wave_cos[col] * on_sin;
             const float off_m =
-                deep_m * (wave + 2 * away - 1) + (is_end ? 1e-4f : 0.0026f) * sinf(turn);
+                deep_m * (wave + 2 * away - 1) + (is_end ? 1e-4f : 0.0026f) * end_out[col];
             points[col + row * END_COLS] =
                 vec3_add(middle, vec3_add(vec3_scale(half, across), vec3_scale(across_it, off_m)));
         }

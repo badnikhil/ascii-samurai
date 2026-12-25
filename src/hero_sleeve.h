@@ -10,6 +10,7 @@ void hero_sleeve_cut(int32_t side);
 typedef struct {
     Vec3 middle[SLEEVE_RINGS], along[SLEEVE_RINGS]; /* of its rings on the arm */
     Vec3 bag[SLEEVE_RINGS];                         /* from there to the lower edge */
+    float by_bag2[SLEEVE_RINGS];                    /* 1 by its length, squared */
 } SleevePlace;
 void hero_sleeve_put(FormFitting *fit, const Drape *drape, int32_t side, SleevePlace *out);
 /* How far a point of something long has to go so as not to be in the sleeve nor through it: it

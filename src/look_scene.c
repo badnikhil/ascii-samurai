@@ -193,8 +193,7 @@ static void collect_her(LookScene *look, const LookFrom *from) {
     const FormFrame hips = { vec3_sub(pose.joint[JOINT_PELVIS], look->origin),
                              pose.axes[TURNS_WITH_PELVIS],
                              { 0, 0, 0 } };
-    const VertexRange moving = { look->bones.moving_first,
-                                 look->hero.vertex_count - hero_katana_thrown_vertices() };
+    const VertexRange moving = { look->bones.moving_first, look->bones.moving_end };
     hero_shown_glide(&look->shown, &look->hero, moving, &hips, picture_time_s(from));
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         add_sphere(look, pose.joint[joint_of(JOINT_ANKLE, (Side)side)], 0.13f);
