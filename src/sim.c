@@ -7,6 +7,7 @@
 #include "grass_bodies.h"
 #include "grass_cut.h"
 #include "grass_growth.h"
+#include "grass_shock.h"
 #include "grass_trail.h"
 #include "grass_wind.h"
 #include "hero_distance.h"
@@ -45,6 +46,7 @@ static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *su
 static float grass_before(const Grass *grass, const Entity *hero);
 static float load_on(const FallWater *water, const Entity *hero);
 static void bow_under(HeroStance *stance, float load_n);
+static void shock_goes_on(Sim *sim);
 static void hero_carry_body(Sim *sim);
 static SurfaceQuery surface_by_grass(const Grass *grass, SurfaceProps out_lawns[GRASS_LENGTHS]);
 static void bodies_touch_grass(Sim *sim);
@@ -206,10 +208,35 @@ void sim_place_hero(Sim *sim, Vec2 at_m) {
     stand_gait_still(sim);
 }
 
+void sim_seat_hero(Sim *sim, Vec3 at, float heading_rad) {
+    if (sim->hero_entity == SIM_NO_HERO) {
+        return;
+    }
+    Entity *her = &sim->world.ents[sim->hero_entity];
+    entity_place(her, at);
+    her->grounded = true;
+    sim->hero.facing_rad = heading_rad;
+    hero_stand_still(&sim->hero);
+    stand_gait_still(sim);
+    hero_sit_down(&sim->sit, at, heading_rad);
+    hero_sit_step(&sim->sit, &sim->gait.body, &sim->thrown, 0);
+    skeleton_begin_step(&sim->gait.body);
+    hero_cloth_dress_seated(&sim->outfit, &sim->gait.body, at.z);
+}
+
+void sim_throw_katana(Sim *sim, float from_rad, float speed_mps, float flight_s) {
+    if (sim->sit.sits) {
+        const KatanaThrow how = hero_sit_throw_at(&sim->sit, from_rad, speed_mps, flight_s);
+        katana_throw(&sim->thrown, &how);
+    }
+}
+
 /* The order is the contract between systems: a system reads what ran earlier in the same step,
  * or the previous step's values of what runs later. The terrain (0) has no step. Camera follow
  * (16) is view state: the caller steps it after sim_step. */
 void sim_step(Sim *sim, const Input *in) {
+    const Input none = input_neutral();
+    in = sim->sit.sits ? &none : in;
     /*  1 clock and calendar */
     clock_step(&sim->clock);
     /*  2 sky: under the clouds, so after them */
@@ -242,6 +269,12 @@ void sim_step(Sim *sim, const Input *in) {
                        SIM_DT_S);
         const SwordSurroundings near = { &sim->terrain, &sim->colliders, &sim->bodies };
         hero_sword_hold(&sim->sword, &sim->gait.body, &near, SIM_DT_S);
+        katana_step(&sim->thrown, SIM_DT_S);
+        bandits_step(&sim->bandits, &sim->terrain, sim->wind.mean_mps, SIM_DT_S);
+        if (sim->sit.sits) {
+            hero_sit_step(&sim->sit, &sim->gait.body, &sim->thrown, SIM_DT_S);
+            shock_goes_on(sim);
+        }
         hero_cloth_step(&sim->outfit, &sim->gait.body, &sim->wind, &sim->terrain, SIM_DT_S);
     }
     /*  8 vegetation */
@@ -332,6 +365,7 @@ uint32_t sim_hash(const Sim *sim) {
         hero_gait_hash(&sim->gait),
         hero_sword_hash(&sim->sword),
         hero_cloth_hash(&sim->outfit),
+        hero_sit_hash(&sim->sit),
         /*  8 vegetation */
         ground_hash(&sim->ground),
         grass_hash(&sim->grass),
@@ -345,6 +379,7 @@ uint32_t sim_hash(const Sim *sim) {
         /* 11 ground */
         /* 12 fire */
         /* 13 objects */
+        katana_hash(&sim->thrown),
         /* 14 particles */
         clippings_hash(&sim->clippings),
         fireflies_hash(&sim->fireflies),
@@ -459,6 +494,22 @@ static void hero_apply_throw(Sim *sim, const Input *in) {
         StoneThrow how = { &sim->world.ents[sim->hero_entity], in->aim, in->throw_charge_s };
         stones_throw(&sim->stones, &how, &sim->bodies, &sim->colliders);
     }
+}
+
+/* it begins as the katana is stopped */
+static void shock_goes_on(Sim *sim) {
+    Shock *shock = &sim->shock;
+    const float held_s = sim->sit.held_s;
+    if (held_s >= 0 && held_s < SHOCK_LASTS_S) {
+        *shock = (Shock){ true,
+                          shock->is_on ? shock->at : katana_tip(&sim->thrown.pose),
+                          { -sim->sit.to_thrower.x, -sim->sit.to_thrower.y },
+                          held_s };
+        grass_feel_shock(&sim->grass, shock, SIM_DT_S);
+    } else {
+        *shock = (Shock){ 0 };
+    }
+    sim->outfit.shock = *shock;
 }
 
 static void hero_carry_body(Sim *sim) {
@@ -599,6 +650,8 @@ static void hero_end_step(Sim *sim, const Entity *before) {
 }
 
 static void stand_gait_still(Sim *sim) {
+    sim->sit = (HeroSit){ 0 };
+    sim->thrown = (ThrownKatana){ 0 };
     if (sim->hero_entity == SIM_NO_HERO) {
         sim->gait = (HeroGait){ 0 };
         sim->sword = (HeroSword){ 0 };

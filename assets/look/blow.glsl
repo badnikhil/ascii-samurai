@@ -18,6 +18,10 @@ void main() {
     vLeft = min(1.0, 2.0 * aLook.x);
     vColour = mix(vec3(1.05, 1.40, 1.90), vec3(2.8, 3.4, 4.1), min(aLook.y, 1.0)) * mix(0.6, 1.0, aLook.x);
     if (aLook.y > 1.5) vColour = aLook.y > 2.5 ? vec3(0.95, 0.66, 0.36) : mix(vec3(1.6, 0.45, 0.10), vec3(3.0, 2.2, 1.2), aLook.x); // a splinter; a spark cools
+    if (aLook.y > 3.5) { // dust: it has no light of its own
+        vColour = vec3(0.52, 0.44, 0.36) * world_left();
+        vLeft = 0.6 * aLook.x;
+    }
     gl_Position = to_screen * vec4(aPos + along * corner.x + aOver * corner.y, 1.0);
     gl_Position.z -= nearer_z(0.03, gl_Position.w);
 }

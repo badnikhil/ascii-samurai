@@ -32,6 +32,7 @@ typedef struct {
      * day and the hour with sim_set_calendar; --start wins over it). The
      * hero is in it already and is put at places[0] afterwards. */
     void (*setup)(Sim *sim);
+    void (*placed)(Sim *sim);                 /* once she is there; NULL: nothing */
     void (*script)(Input *in, uint32_t step); /* a headless run's input; NULL: she stands still */
     ScenePlace places[SCENE_PLACES];          /* the first is the start and must be there */
     bool starts_at_fall; /* the first is the shore of the waterfall's pool, if the seed has one */

@@ -11,14 +11,29 @@ typedef struct { /* what a hand is at, as far as `weight` 0..1 */
     float weight;
 } HandGrip;
 
+typedef struct { /* laid somewhere, not hanging: `axes` as those of hero_hand_frame */
+    BodyAxes axes;
+    float weight;    /* 0..1 */
+    float two, nips; /* hero_sit.h: SitHand */
+} HandLaid;
+
 typedef struct {
     Vec3 elbow, wrist, tip;
     const BodyAxes *chest;
     HandGrip grip, other; /* it opens on its way from the one to the other */
+    HandLaid laid;        /* for a hand that grips nothing */
 } HandPose;
 
 void hero_hand_cut(int32_t side);
 void hero_hand_put(FormFitting *fit, int32_t side, const HandPose *pose);
+#define HAND_NETS 6 /* palm, four fingers, thumb */
+#define HAND_NET_POINTS 224
+typedef struct {
+    int32_t cols, rows; /* closed */
+    Vec3 points[HAND_NET_POINTS];
+} HandNet;
+/* The nth net of such a hand in the world, for the hands of others. */
+void hero_hand_net(int32_t side, const HandPose *pose, int32_t nth, HandNet *out);
 /* from the wrist: axes.fwd to the fingers, axes.up out of the palm */
 FormFrame hero_hand_frame(int32_t side, const HandPose *pose);
 #endif

@@ -5,6 +5,7 @@
 #ifndef HERO_MESH_H
 #define HERO_MESH_H
 #include "hero_body.h"
+#include "hero_drape.h"
 #include "hero_draw.h"
 #include "hero_form.h"
 #include "solid_mesh.h"
@@ -13,6 +14,7 @@
 #define STUFF_FACE 29  /* her skin, with what is painted on it */
 #define STUFF_HOOD 30  /* dark cloth round her neck, under the scarf */
 #define STUFF_EYE 32
+#define STUFF_HAT 33
 #define STUFF_UNDER 31 /* that, and lower the white collar she wears under the robe */
 
 /* stuff.glsl reads these as well. MeshVertex.place on her face is a share of a square so wide, seen
@@ -21,7 +23,10 @@
 #define PLEAT_STEEP 0.13f /* the share of a pleat that is its short side */
 
 /* Places are counted from `origin`. Without `bones` it adds to what the mesh holds; with them the
- * mesh is hers alone, and stays as it is from picture to picture (forms_begin). */
+ * mesh is hers alone, and stays as it is from picture to picture (forms_begin). `sleeves` or NULL.
+ */
 void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float alpha,
-                   FormBones *bones);
+                   FormBones *bones, SleeveMemory *sleeves);
+/* her joints as they are drawn: arms that hang are held off the hakama */
+BodyPose hero_mesh_pose(const HeroFigure *her, float alpha);
 #endif

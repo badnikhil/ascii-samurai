@@ -13,7 +13,7 @@
 
 #define PICTURES 4 /* in a step of 1/60 s: 240 Hz */
 #define MOST_M 0.0601f
-#define VERTICES 40000
+#define VERTICES 46000
 #define PLAY_STEPS 230 /* then she does it all again, going another way */
 /* MeshVertex.part of palm and fingers */
 #define FIRST_OF_HANDS 27
@@ -30,7 +30,7 @@ static bool screen_open(Screen *s) {
     Settings settings;
     settings_defaults(&settings);
     const SceneConfig config = { scene_find("hero"), { .seed = settings.seed }, VIEW_SIDE, 16 };
-    return scene_init(&s->scene, &config) && mesh_init(&s->mesh, VERTICES, 220000, 1) &&
+    return scene_init(&s->scene, &config) && mesh_init(&s->mesh, VERTICES, 260000, 1) &&
            hero_shown_init(&s->shown, VERTICES);
 }
 
@@ -80,7 +80,7 @@ static float longest_way_m(const Screen *s, const FormFrame *hips, bool hands_on
 /* Her hands turn over slowly enough by themselves, and what else would jump glides. */
 TEST_F(Screen, nothing_but_the_blade_jumps_between_two_pictures) {
     const Sim *sim = &fixture->scene.sim;
-    const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword };
+    const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword, NULL, NULL, false };
     float hands_m = 0, shown_m = 0;
     for (int32_t i = 0; i < 2 * PLAY_STEPS * PICTURES; i++) {
         if (i % PICTURES == 0) {
@@ -91,7 +91,7 @@ TEST_F(Screen, nothing_but_the_blade_jumps_between_two_pictures) {
         const BodyPose pose = body_pose_at(&her.gait->body, alpha);
         const FormFrame hips = { { 0, 0, 0 }, pose.axes[TURNS_WITH_PELVIS], { 0, 0, 0 } };
         mesh_clear(&fixture->mesh);
-        hero_mesh_add(&fixture->mesh, &her, pose.joint[JOINT_PELVIS], alpha, NULL);
+        hero_mesh_add(&fixture->mesh, &her, pose.joint[JOINT_PELVIS], alpha, NULL, NULL);
         const float by_itself_m = longest_way_m(fixture, &hips, true, fixture->made);
         hero_shown_glide(&fixture->shown, &fixture->mesh,
                          (VertexRange){ 0, fixture->mesh.vertex_count }, &hips,

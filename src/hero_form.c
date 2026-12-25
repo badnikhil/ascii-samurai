@@ -3,8 +3,8 @@
 #include <assert.h>
 #include <string.h>
 
-#define POINTS_MAX 40000
-#define INDICES_MAX 220000
+#define POINTS_MAX 46000
+#define INDICES_MAX 260000
 #define FAR_INDICES_MAX 110000
 typedef struct {
     int32_t first, cols,
@@ -88,6 +88,11 @@ void form_set_shares(const float *shares) {
 void form_set_places(const Vec2 *places) {
     const Form *form = &F.form[F.form_count - 1];
     memcpy(F.place + form->first, places, (size_t)(form->cols * form->rows) * sizeof *places);
+}
+
+void form_set_weave(const Vec3 *weave) {
+    const Form *form = &F.form[F.form_count - 1];
+    memcpy(F.weave + form->first, weave, (size_t)(form->cols * form->rows) * sizeof *weave);
 }
 
 void form_set_far(int32_t every_col, int32_t every_row, int32_t strand_rows) {

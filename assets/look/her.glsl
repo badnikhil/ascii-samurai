@@ -27,7 +27,7 @@ const float NOBODY = 0.5;
 
 vec4 light_at(vec2 px) { return texelFetch(uHerLight, ivec2(px), 0); }
 vec4 form_at(vec2 px) { return texelFetch(uHerForm, ivec2(px), 0); }
-bool is_mine(vec4 form) { return abs(form.w - float(vPart)) < 0.5; }
+bool is_mine(vec4 form) { return abs(form.w - float(cloth_of(vStuff, vPart))) < 0.5; }
 
 // what is over a place and takes its light: 0 nothing, 1 all round
 float covered(vec2 px, float far, float reach_px) {
@@ -53,14 +53,13 @@ Sheet letters(vec3 weave, float tall_m, vec2 dWx, vec2 dWy) {
     vec2 middle = gl_FragCoord.xy + off;
     if (!is_mine(form_at(middle))) middle = gl_FragCoord.xy;
     vec4 light = light_at(middle);
-    float glyph = glyph_for(vStuff, cell, vPart);
-    mat2 own = own_way(vStuff, cell, vPart);
-    return Sheet(light.rgb, glyph_ink(glyph, own * (q - cell - 0.5) / vec2(1.0, 1.08) + 0.5, own * dx, own * dy, light.a));
+    float glyph = is_silk(vStuff) ? silk_sign(vec2((cell.x + 0.5) * weave.z / cols, (cell.y + 0.5) * tall_m)) : glyph_for(vStuff, cell, vPart);
+    return Sheet(light.rgb, glyph_ink(glyph, (q - cell - 0.5) / vec2(1.0, 1.08) + 0.5, dx, dy, light.a));
 }
 void main() {
     if (is_under_water(vPos)) discard;
     if (is_off_eye(vStuff, vPlace)) discard;
-    vec3 weave = hung(vStuff, vWeave, vPart);
+    vec3 weave = vWeave;
     vec2 dWx = dFdx(weave.xy), dWy = dFdy(weave.xy);
     vec2 px = gl_FragCoord.xy;
     vec4 form = form_at(px), light = light_at(px);
@@ -82,6 +81,7 @@ void main() {
         sheet = Sheet(mix(sheet.colour, finer.colour, next), mix(sheet.ink, finer.ink, next));
     }
     float near = vStuff == EYE ? smoothstep(270.0, 540.0, px_per_m) : close_by(px_per_m); // an eye of few pixels is a light, no picture
+    if (is_robe(vStuff)) { light.rgb *= mix(2.1, 1.0, near); sheet.colour *= mix(3.0, 1.0, near); } // white silk: from afar it is she who is seen first
     vec3 seen = (has(FILL) ? light.rgb * ground_of(vStuff, light.a) : vec3(0.0));
     // where one colour meets another the border goes straight through the letters
     vec3 other = normalize(sheet.colour + 1e-3) - normalize(light.rgb + 1e-3);
@@ -95,6 +95,7 @@ void main() {
         vec2 by = vec2(i < 2 ? 1 - 2 * i : 0, i < 2 ? 0 : 5 - 2 * i);
         vec4 there = form_at(px + by * 1.0);
         if (!is_mine(there) && there.w > NOBODY) line = max(line, smoothstep(0.002, 0.008, form.z - there.z));
+        else if (is_silk(vStuff)) line = max(line, 0.6 * smoothstep(0.020, 0.060, form.z - there.z)); // her sleeve before her breast is the same cloth
     }
     if (has(OUTLINE)) seen *= 1.0 - 0.85 * line;
     // the thin edge of light on the side of the moon or the lamp: up and to the left
@@ -121,6 +122,6 @@ void main() {
         seen = mix(seen, eye_, smoothstep(-soft, soft, inner));
         seen = mix(seen, vec3(0.012, 0.010, 0.014), max(lashes(vPlace, open), 0.6 * under_lid(vPlace, open)) * mix(0.10, 1.0, near)); // far off only the light is left
     }
-    outColour = vec4(seen * under_water(vPos), 1.0);
+    outColour = vec4(seen * under_water(vPos) * (is_bandit(vStuff) ? world_left() : 1.0), 1.0); // only she stays when the world goes dark
 }
 #endif

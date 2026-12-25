@@ -4,14 +4,17 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "bandit_mesh.h"
 #include "grass_trail.h"
 #include "hash.h"
+#include "hero_hat.h"
 #include "hero_head.h"
+#include "hero_katana.h"
 #include "hero_mesh.h"
 #include "sim.h"
 #include "world.h"
 
-#define HERO_VERTICES 40000
+#define HERO_VERTICES 46000
 #define HERO_INDICES 1 /* the card has them from hero_form */
 #define HERO_LETTERS 1 /* hers are drawn by the card, in her.glsl */
 #define THING_VERTICES 60000
@@ -49,6 +52,7 @@ typedef struct { /* the sides of the picture, to ask what is in it */
 } Sight;
 
 static void collect_her(LookScene *look, const LookFrom *from);
+static void collect_folk(LookScene *look, const LookFrom *from);
 static float eyes_open_at(float time_s);
 static void collect_set(LookScene *look, const LookFrom *from);
 static void collect_village(LookScene *look, const Village *village);
@@ -88,6 +92,7 @@ bool look_scene_init(LookScene *look) {
         !look_clippings_init(&look->clippings) || !look_bamboo_init(&look->bamboo) ||
         !mesh_init(&look->hero, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
         !hero_shown_init(&look->shown, HERO_VERTICES) ||
+        !mesh_init(&look->folk, BANDIT_VERTICES, BANDIT_INDICES, 1) ||
         !mesh_init(&look->things, THING_VERTICES, THING_INDICES, THING_LETTERS) ||
         !mesh_init(&look->set.mesh, THING_VERTICES, THING_INDICES, THING_LETTERS)) {
         fprintf(stderr, "look: out of memory\n");
@@ -112,6 +117,7 @@ void look_scene_shutdown(LookScene *look) {
     look_clippings_shutdown(&look->clippings);
     look_bamboo_shutdown(&look->bamboo);
     mesh_shutdown(&look->hero);
+    mesh_shutdown(&look->folk);
     hero_shown_shutdown(&look->shown);
     mesh_shutdown(&look->things);
     mesh_shutdown(&look->set.mesh);
@@ -138,9 +144,11 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->light = look_light(sim_sky(sim), from->eye, from->night);
     look->time_s = (float)fmod(picture_time_s(from), TIME_AGAIN_S);
     look->sphere_count = 0;
+    mesh_clear(&look->folk);
     mesh_clear(&look->things);
     collect_set(look, from);
     collect_her(look, from);
+    collect_folk(look, from);
     collect_village(look, &sim->village);
     collect_lamps(look, sim);
     collect_things(look, from);
@@ -153,6 +161,9 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look_clippings_collect(&look->clippings, &sim->clippings, &moment);
     collect_tiles(look);
     collect_wind(look, &sim->wind);
+    const float shock_s = fmaxf(sim->shock.age_s - (1 - from->alpha) * SIM_DT_S, 0);
+    look->shock = (Vec4){ sim->shock.at.x - look->origin.x, sim->shock.at.y - look->origin.y,
+                          SHOCK_MPS * shock_s, shock_left(&sim->shock) };
     look->rain = &sim->rain;
     look->puddles = &sim->puddles;
     look->back_s = (1 - from->alpha) * SIM_DT_S;
@@ -185,9 +196,11 @@ static void collect_her(LookScene *look, const LookFrom *from) {
     const float level_m = look->has_fresh ? fmaxf(look->fresh_m, sea_m) : sea_m;
     const float carried_m = look_carried_m(look->her.z, level_m);
     look->her.z += carried_m;
-    const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword };
+    const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword,
+                             &sim->sit,  &sim->thrown, sim->hero_has_hat };
     const Vec3 origin = { look->origin.x, look->origin.y, look->origin.z - carried_m };
-    hero_mesh_add(&look->hero, &her, origin, from->alpha, &look->bones);
+    look->sleeves.now_s = picture_time_s(from);
+    hero_mesh_add(&look->hero, &her, origin, from->alpha, &look->bones, &look->sleeves);
     BodyPose pose = body_pose_at(&sim->gait.body, from->alpha);
     for (int32_t joint = 0; joint < JOINT_COUNT; joint++) {
         pose.joint[joint].z += carried_m;
@@ -195,7 +208,8 @@ static void collect_her(LookScene *look, const LookFrom *from) {
     const FormFrame hips = { vec3_sub(pose.joint[JOINT_PELVIS], look->origin),
                              pose.axes[TURNS_WITH_PELVIS],
                              { 0, 0, 0 } };
-    const VertexRange moving = { look->bones.moving_first, look->bones.moving_end };
+    const VertexRange moving = { look->bones.moving_first,
+                                 look->hero.vertex_count - hero_katana_thrown_vertices() };
     hero_shown_glide(&look->shown, &look->hero, moving, &hips, picture_time_s(from));
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         add_sphere(look, pose.joint[joint_of(JOINT_ANKLE, (Side)side)], 0.13f);
@@ -207,7 +221,24 @@ static void collect_her(LookScene *look, const LookFrom *from) {
         look->eyes[side] =
             vec3_add(pose.joint[JOINT_HEAD], body_axes_vector(&pose.axes[TURNS_WITH_HEAD], eye));
     }
-    look->eyes_open = eyes_open_at(look->time_s);
+    look->hat = (Vec4){ 0 };
+    if (sim->hero_has_hat) {
+        const FormFrame skull = { pose.joint[JOINT_HEAD], pose.axes[TURNS_WITH_HEAD], { 0, 0, 0 } };
+        const FormFrame hat = hero_hat_frame(&skull, &sim->sit, (1 - from->alpha) * SIM_DT_S);
+        const Vec3 at = vec3_sub(form_frame_point(&hat, (Vec3){ 0, 0, HAT_APEX_M }), look->origin);
+        look->hat = (Vec4){ at.x, at.y, at.z, HAT_RADIUS_M };
+        look->hat_up = hat.axes.up;
+    }
+    look->eyes_open = sim->sit.sits ? sim->sit.eyes_open : eyes_open_at(look->time_s);
+}
+
+static void collect_folk(LookScene *look, const LookFrom *from) {
+    const Bandits *bandits = &from->sim->bandits;
+    for (int32_t i = 0; i < bandits->count; i++) {
+        const Bandit *bandit = &bandits->all[i];
+        bandit_mesh_add(&look->folk, bandit, look->origin, from->alpha);
+        add_sphere(look, skeleton_joint_at(&bandit->body, JOINT_PELVIS, from->alpha), 0.24f);
+    }
 }
 
 /* One blink in every BLINK_EVERY_S, at a moment of its own: they close fast and open slowly. */
@@ -227,6 +258,7 @@ static void collect_set(LookScene *look, const LookFrom *from) {
     LookSet *set = &look->set;
     mesh_clear(&set->mesh);
     set->lamp_count = 0;
+    set->is_in_the_wild = false;
     memset(set->lamp, 0, sizeof set->lamp);
     set->pond = (Vec4){ 0, 0, 0, 0 };
     look->dressed_by = from->dress;

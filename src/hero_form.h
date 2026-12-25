@@ -40,6 +40,9 @@ void form_set_shares(const float *shares);
 /* Surface coordinates of the last one in place of those that count columns and rows. A closed form
  * needs them for one column more: at its seam the first one comes again, with other coordinates. */
 void form_set_places(const Vec2 *places);
+/* Where each point of the last one lies in the cloth, in place of what its own net would say: see
+ * MeshVertex.weave. As many as form_set_places. Forms cut out of one cloth go on in each other. */
+void form_set_weave(const Vec3 *weave);
 /* Seen from afar only every so many columns and rows of the last one have triangles. Where one net
  * holds many strands, `strand_rows` are the rows of one: its ends stay; else all of its rows. */
 void form_set_far(int32_t every_col, int32_t every_row, int32_t strand_rows);
@@ -50,7 +53,7 @@ const uint32_t *forms_indices(bool is_far, int32_t *out_count);
 
 /* What carries her forms on the card: a point p of one that is rigid is at x * p.x + y * p.y +
  * z * p.z + at. Two for each, the second one for its share between two frames. */
-#define FORMS_MAX 96
+#define FORMS_MAX 112
 typedef struct {
     Vec4 x, y, z, at;
 } FormBone;

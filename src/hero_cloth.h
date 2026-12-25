@@ -5,9 +5,11 @@
  */
 #ifndef HERO_CLOTH_H
 #define HERO_CLOTH_H
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "cloth.h"
+#include "shock.h"
 #include "skeleton.h"
 #include "terrain.h"
 #include "wind.h"
@@ -28,12 +30,18 @@ typedef enum {
 } OutfitPart;
 
 typedef struct {
-    Cloth cloth; /* its pieces by OutfitPart */
-    Vec3 origin; /* what its places are counted from: a whole metre near her */
+    Cloth cloth;    /* its pieces by OutfitPart */
+    Vec3 origin;    /* what its places are counted from: a whole metre near her */
+    bool is_seated; /* the hakama lies over her folded legs and on the floor: other pleats lie open
+                     */
+    float floor_m;  /* on what she sits, metres in the world */
+    Shock shock;    /* a gust of its own */
 } HeroCloth;
 
 /* puts everything on and lets it settle in still air */
 void hero_cloth_dress(HeroCloth *outfit, const Skeleton *body);
+/* the same for one who sits on her heels (hero_sit.h) */
+void hero_cloth_dress_seated(HeroCloth *outfit, const Skeleton *body, float floor_m);
 /* one step, after that of the body */
 void hero_cloth_step(HeroCloth *outfit, const Skeleton *body, const WindField *wind,
                      const Terrain *terrain, float dt_s);

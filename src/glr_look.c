@@ -16,6 +16,7 @@
 #include "glr_rain.h"
 #include "glr_village.h"
 #include "ground_material.h"
+#include "hero_hat.h"
 #include "hero_mesh.h"
 #include "look_grain.h"
 
@@ -216,7 +217,8 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     int32_t counts[4];
     Vec4 gusts;
     float over_mean[LOOK_GUST_BINS];
-    Vec4 wave, pond, lit, shade, eyes[SIDE_COUNT], air, fresh, flood, fly_light, clouds;
+    Vec4 wave, pond, lit, shade, eyes[SIDE_COUNT], air, fresh, flood, fly_light, clouds, shock, hat,
+        hat_up;
 } FrameBlock;
 
 typedef struct { /* a mesh on the card */
@@ -234,7 +236,7 @@ static struct {
     GLuint shadow_fbo[2], samples_fbo, samples_colour, samples_depth, picture_fbo;
     GLuint her_fbo, her_depth;
     GLuint frame_buffer, bones, empty_vao, grass_vao, tiles, corners;
-    MeshBuffers hero, things, set;
+    MeshBuffers hero, folk, things, set;
     void (*set_from)(LookSet *set); /* whose set the card has */
     uint32_t fallen_hash;           /* of the bamboo whose leaves uFallen holds */
     const float *height_from;       /* the terrain that uHeight holds */
@@ -351,11 +353,14 @@ void glr_look_shutdown(void) {
                                L.set.vertices,      L.set.indices,
                                L.set.letters,       L.corners,
                                L.hero.letter_lamps, L.things.letter_lamps,
-                               L.set.letter_lamps,  L.bones };
+                               L.set.letter_lamps,  L.folk.vertices,
+                               L.folk.indices,      L.folk.letters,
+                               L.folk.letter_lamps, L.bones };
     glDeleteBuffers(sizeof buffers / sizeof buffers[0], buffers);
     const GLuint vaos[] = { L.empty_vao,       L.grass_vao,       L.hero.mesh_vao,
                             L.hero.letter_vao, L.things.mesh_vao, L.things.letter_vao,
-                            L.set.mesh_vao,    L.set.letter_vao };
+                            L.set.mesh_vao,    L.set.letter_vao,  L.folk.mesh_vao,
+                            L.folk.letter_vao };
     glDeleteVertexArrays(sizeof vaos / sizeof vaos[0], vaos);
     glr_clippings_shutdown();
     glr_rain_shutdown();
@@ -366,6 +371,7 @@ void glr_look_shutdown(void) {
     glr_glow_shutdown();
     glr_fall_shutdown();
     free(L.hero.sent);
+    free(L.folk.sent);
     free(L.things.sent);
     free(L.set.sent);
     memset(&L, 0, sizeof L);
@@ -677,6 +683,7 @@ static void buffers_init(void) {
     glVertexAttribDivisor(0, 1);
     corners_init();
     mesh_buffers_init(&L.hero);
+    mesh_buffers_init(&L.folk);
     mesh_buffers_init(&L.things);
     mesh_buffers_init(&L.set);
     glr_clippings_init();
@@ -762,6 +769,7 @@ static void upload(const LookScene *look, const GlrLayer *text) {
     glr_life_upload_light(&look->life);
     glr_fall_upload(look, FIRST_UNIT + UNIT_FALL);
     upload_her(look);
+    upload_mesh(&L.folk, &look->folk);
     upload_mesh(&L.things, &look->things);
     if (L.set_from != look->dressed_by) {
         upload_mesh(&L.set, &look->set.mesh);
@@ -810,7 +818,8 @@ static void upload_block(const LookScene *look) {
                   look->wind_mean_mps.y },
         .screen = { (float)L.width, (float)L.height, (float)L.height / (2 * ORBIT_HALF_VIEW),
                     look->time_s },
-        .counts = { look->sphere_count, (int32_t)look->tricks_off, 0, look->dressed_by != NULL },
+        .counts = { look->sphere_count, (int32_t)look->tricks_off, 0,
+                    look->dressed_by && !look->set.is_in_the_wild },
         .lit = vec4_of_light(light->lit, light->day),
         .shade = vec4_of_light(light->shade, light->lamps),
         .air = { look->air_m.x, look->air_m.y, L.work == &LIGHT,
@@ -822,6 +831,9 @@ static void upload_block(const LookScene *look) {
                        look->life.fly_count > 0 },
         .clouds = { fmodf(look->clouds.corner_m.x + o.x, CLOUD_ROUND_M),
                     fmodf(look->clouds.corner_m.y + o.y, CLOUD_ROUND_M), look->clouds.share, 0 },
+        .shock = look->shock,
+        .hat = look->hat,
+        .hat_up = vec4_of(look->hat_up, HAT_DEEP_M),
     };
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
     add_wind(&block, look);
@@ -1094,7 +1106,7 @@ static void set_mirror(bool is_on) {
 static void draw_land(const LookScene *look, LookPass pass) {
     glBindVertexArray(L.empty_vao);
     /* where people keep the ground it is paved */
-    const bool is_wild = pass == PASS_PICTURE && !look->dressed_by;
+    const bool is_wild = pass == PASS_PICTURE && (!look->dressed_by || look->set.is_in_the_wild);
     const ProgramId program = is_wild ? PROGRAM_WILD_LAND : PROGRAM_LAND;
     use(program, pass);
     const GLint ring_at = place_of(program, "uRing");
@@ -1154,13 +1166,18 @@ static void draw_her_under(const LookScene *look) {
     draw_her(look, PROGRAM_HER_UNDER, PASS_PICTURE);
 }
 
+/* and the men who are drawn as she is; no bones carry them */
 static void draw_her(const LookScene *look, ProgramId id, LookPass pass) {
-    if (look->hero.vertex_count == 0) {
-        return;
-    }
     use(id, pass);
     if (id == PROGRAM_MESH) {
         glUniform3f(place_of(id, "uFrom"), 0, 0, 0);
+    }
+    if (look->folk.index_count > 0) {
+        glBindVertexArray(L.folk.mesh_vao);
+        glDrawElements(GL_TRIANGLES, look->folk.index_count, GL_UNSIGNED_INT, NULL);
+    }
+    if (look->hero.vertex_count == 0) {
+        return;
     }
     const float away_m = vec3_len(vec3_sub(look->camera.eye, look->her));
     const bool is_far = pass == PASS_SHADOW_NEAR || /* its texels are coarser than her hairs */
