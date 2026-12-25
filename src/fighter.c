@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "clock.h"
 #include "fnv.h"
 #include "physics_constants.h"
 #include "rotation.h"
@@ -13,25 +14,33 @@
 #define HANDS_BACK_M 0.14f /* behind the guard, on average */
 #define HANDS_RADPS 38.0f  /* how stiff the arms are: of the springs that pull at the hilt */
 #define HANDS_MPS2 170.0f  /* and what they can do at most */
+#define HANDS_MOST_MPS 7.5f
 #define TURNS_RADPS2 420.0f
 #define ROLL_KGM2 0.012f
+#define LEGEND_KG 1e5f
+#define PRESSED_PER_S 40.0f
+#define ARMS_PASS_ON_N 1400.0f
 #define FACE_RADPS 9.0f
 #define FACE_MOST_RADPS 4.5f
 #define CHEST_RADPS 17.0f
 #define CHEST_MOST_RAD 0.85f
 #define LEAN_RADPS 11.0f
 #define LEAN_MOST 0.55f
-#define CUT_STEP_S 0.25f
-#define HIPS_HIGH 0.915f /* of standing upright */
+#define HIPS_HIGH 0.895f /* of standing upright */
 #define HIPS_RADPS 13.0f
 #define BODIES_APART_M 0.56f
 #define HEAD_TURNS_RAD 1.1f
-#define LUNGE_MPS 2.0f
+#define SETS_OUT_FROM 0.10f
+#define FOOT_GOES_FROM 0.50f /* of the wind-up: it comes down with the blow */
+#define STEP_IN_MOST_M 0.42f
+#define STEP_IN_MPS 1.2f
+#define FRONT_FOOT_M 0.27f
+#define POSTURE_PER_S 5.0f
 #define FREE_FROM 0.6f /* of the recovery */
 #define DEEP_M 0.0035f /* a part of a step that ends deeper is not taken */
 #define HIT_LEAST_NS 0.9f
 #define HIT_BODY 5.0f /* a hit moves a body more than its impulse: he gives way */
-#define HIT_COSTS 0.09f
+#define HIT_COSTS 0.075f
 #define REELS_S 0.42f
 #define THROWN_OFF_NS 1.0f
 #define THROWN_OFF_S 0.40f
@@ -47,6 +56,7 @@ static void phases(Fight *fight, int32_t which, float dt_s);
 static void enter(Fighter *f, FighterPhase phase, float long_s);
 static void body_moves(Fight *fight, int32_t which, const Terrain *terrain, float dt_s);
 static float legs_let_m(const Fighter *f, bool looks_ahead);
+static void dash(Fighter *f, const Terrain *terrain, float dt_s);
 static void bodies_apart(Fight *fight);
 static void pose_body(Fighter *f);
 static KatanaPose in_world(const Fighter *f, const MovePose *pose);
@@ -54,14 +64,22 @@ static MovePose in_his_frame(const Fighter *f, const KatanaPose *pose);
 static KatanaPose where_hands_go(const Fight *fight, int32_t which);
 static KatanaPose parry_pose(const Fight *fight, int32_t which);
 static void hands_pull(Fighter *f, const KatanaPose *wants, float dt_s);
+static void hands_hold(Fighter *f, float dt_s);
+static void sword_drops(Fighter *f, float dt_s);
 static SteelFighter steel_of(const Fighter *f, const Vec3 was[JOINT_COUNT], const Terrain *terrain,
                              float dt_s);
 static void take_push(Fighter *f, const SteelFighter *steel);
+static void give_way(Fight *fight, const SteelFighter steel[]);
 static void hits_tell(Fight *fight, const FightEvent *event);
 static void falls(Fighter *f, const Terrain *terrain, float dt_s);
 
 static float angle_to(float from_rad, float to_rad) {
     return remainderf(to_rad - from_rad, TAU_F);
+}
+
+static Vec3 no_more_than(Vec3 v, float most) {
+    const float is = vec3_len(v);
+    return is > most ? vec3_scale(v, most / is) : v;
 }
 
 static float size_of(const Fighter *f) { /* his arms against hers */
@@ -99,7 +117,7 @@ int32_t fight_add(Fight *fight, const FighterMake *make, const Terrain *terrain,
     f->hips =
         (Vec3){ at.x, at.y, terrain_height(terrain, at.x, at.y) + HIPS_HIGH * make->build.hip_m };
     fight_feet_begin(f->foot, &make->build, terrain, at, face_rad);
-    f->from = f->wants = move_guard();
+    f->from = f->wants = f->rests = move_posture(POSTURE_MIDDLE);
     f->chest_rad = f->wants.chest_rad;
     pose_body(f);
     f->sword.pose = in_world(f, &f->wants);
@@ -107,6 +125,33 @@ int32_t fight_add(Fight *fight, const FighterMake *make, const Terrain *terrain,
     pose_body(f);
     skeleton_begin_step(&f->body);
     return fight->count++;
+}
+
+void fight_throw(Fight *fight, int32_t who, Vec3 mps, Vec3 radps) {
+    Fighter *f = &fight->all[who];
+    f->phase = PHASE_FALLS;
+    f->phase_s = 0;
+    f->pressed = false;
+    fall_begin(&f->fall, &f->body, mps, &f->make.build, fight->seed * 7u + (uint32_t)who);
+    const Vec3 middle = f->body.joint[JOINT_WAIST];
+    for (int32_t i = 0; i < JOINT_COUNT; i++) { /* all of him, the feet as well */
+        const Vec3 at = vec3_sub(f->fall.at[i], middle);
+        const Vec3 goes = vec3_add(mps, vec3_cross(radps, at));
+        f->fall.was[i] = vec3_sub(f->fall.at[i], vec3_scale(goes, FALL_DT_S));
+    }
+    f->sword.vel_mps = vec3_add(f->sword.vel_mps, vec3_scale(mps, 0.8f));
+}
+
+void fight_push(Fight *fight, int32_t who, Vec2 mps) {
+    Fighter *f = &fight->all[who];
+    if (f->phase == PHASE_FALLS || f->make.legend) {
+        return;
+    }
+    f->pressed = false;
+    f->hips_mps.x += mps.x;
+    f->hips_mps.y += mps.y;
+    f->lean_ps = vec2_add(f->lean_ps, vec2_scale(mps, 0.8f));
+    enter(f, PHASE_REELS, REELS_S);
 }
 
 bool fighter_is_free(const Fighter *f) {
@@ -131,6 +176,7 @@ void fight_step(Fight *fight, const FighterWish wish[], const Terrain *terrain, 
     for (int32_t i = 0; i < count; i++) {
         Fighter *f = &fight->all[i];
         f->wish = wish[i];
+        f->parts_left = FIGHT_PARTS;
         skeleton_begin_step(&f->body);
         f->sword.prev = f->sword.pose;
         if (f->parried_steps >= 0) {
@@ -150,25 +196,29 @@ void fight_step(Fight *fight, const FighterWish wish[], const Terrain *terrain, 
             steel_was[i] = steel_of(f, NULL, terrain, part_s);
         }
         for (int32_t i = 0; i < count; i++) {
-            phases(fight, i, part_s);
-            body_moves(fight, i, terrain, part_s);
+            const float his_s = part_s * (1 - clampf(fight->all[i].wish.slow, 0, 0.98f));
+            phases(fight, i, his_s);
+            body_moves(fight, i, terrain, his_s);
         }
         bodies_apart(fight);
         for (int32_t i = 0; i < count; i++) {
             Fighter *f = &fight->all[i];
             if (f->phase == PHASE_FALLS) {
-                falls(f, terrain, part_s);
+                falls(f, terrain, part_s * (1 - clampf(f->wish.slow, 0, 0.98f)));
             } else {
                 pose_body(f);
             }
         }
         for (int32_t i = 0; i < count; i++) {
             Fighter *f = &fight->all[i];
+            const float his_s = part_s * (1 - clampf(f->wish.slow, 0, 0.98f));
             if (f->phase == PHASE_FALLS) {
-                f->sword.vel_mps.z -= GRAVITY_MPS2 * part_s;
+                sword_drops(f, his_s);
+            } else if (f->make.legend) {
+                hands_hold(f, part_s);
             } else {
                 const KatanaPose wants = where_hands_go(fight, i);
-                hands_pull(f, &wants, part_s);
+                hands_pull(f, &wants, his_s);
             }
         }
         for (int32_t i = 0; i < count; i++) {
@@ -187,6 +237,7 @@ void fight_step(Fight *fight, const FighterWish wish[], const Terrain *terrain, 
                 pose_body(&fight->all[i]);
             }
         }
+        give_way(fight, steel);
         for (int32_t round = 0; round <= count; round++) {
             for (int32_t i = 0; i < count; i++) {
                 steel[i] = steel_of(&fight->all[i], NULL, terrain, part_s);
@@ -257,7 +308,7 @@ static void phases(Fight *fight, int32_t which, float dt_s) {
         f->phase_s += dt_s;
         return;
     }
-    if (f->poise <= 0) {
+    if (f->poise <= 0 || (f->loses_feet && f->phase == PHASE_REELS)) {
         f->phase = PHASE_FALLS;
         f->phase_s = 0;
         f->fell = true;
@@ -265,6 +316,10 @@ static void phases(Fight *fight, int32_t which, float dt_s) {
                    fight->seed * 7u + (uint32_t)which);
         return;
     }
+    if (f->pressed && (f->phase == PHASE_CUT || f->phase == PHASE_THROUGH)) {
+        return; /* he pushes on, and gets nowhere */
+    }
+    f->pressed = false;
     const bool in_move = f->phase == PHASE_WIND_UP || f->phase == PHASE_CUT;
     f->phase_s += dt_s * (in_move ? f->make.quick * (0.85f + 0.3f * wish->hurry) : 1);
     if (f->phase == PHASE_WIND_UP && wish->breaks_off) {
@@ -308,58 +363,85 @@ static void body_moves(Fight *fight, int32_t which, const Terrain *terrain, floa
     if (f->phase == PHASE_FALLS) {
         return;
     }
+    if (f->wish.dashes) {
+        dash(f, terrain, dt_s);
+        return;
+    }
     const FighterWish *wish = &f->wish;
-    const bool reels = f->phase == PHASE_REELS, cuts = f->phase == PHASE_CUT;
+    const bool reels = f->phase == PHASE_REELS;
     const float share = f->phase_long_s > 0 ? f->phase_s / f->phase_long_s : 0;
-    if (reels) {
-        MovePose slack = move_guard();
-        slack.guard.z -= 0.10f;
-        slack.fwd = vec3_norm((Vec3){ 0.85f, 0.25f, 0.05f });
+    const MovePose posture = move_posture(wish->posture);
+    f->rests = move_between(&f->rests, &posture, fminf(POSTURE_PER_S * dt_s, 1));
+    if (wish->poses) {
+        /* hers goes on from where it is (below) */
+    } else if (reels) {
+        const MovePose slack = move_posture(POSTURE_LOW);
         f->wants = move_between(&f->from, &slack, clampf(2 * share, 0, 1));
     } else {
-        f->wants = move_pose(f->move, f->phase, share, &f->from);
+        f->wants = move_pose(f->move, f->phase, share, &f->from, &f->rests);
+    }
+    if (wish->poses) { /* within the step evenly from the last pose to this one */
+        f->wants = move_between(&f->wants, &wish->pose, 1 / (float)f->parts_left);
+        f->parts_left = f->parts_left > 1 ? f->parts_left - 1 : 1;
     }
     float to_face = wish->face_rad;
-    Vec2 want_mps = reels ? (Vec2){ 0, 0 } : wish->go_mps;
-    if (wish->at >= 0 && wish->at < fight->count) {
-        const Vec3 off = vec3_sub(fight->all[wish->at].hips, f->hips);
-        const Vec2 way = vec2_norm((Vec2){ off.x, off.y });
+    Vec2 way = { cosf(f->face_rad), sinf(f->face_rad) };
+    const float reach_m = fighter_reach_m(f);
+    float far_m = reach_m;
+    if (wish->aims || (wish->at >= 0 && wish->at < fight->count)) {
+        const Vec3 there =
+            wish->aims ? (Vec3){ wish->aim.x, wish->aim.y, 0 } : fight->all[wish->at].hips;
+        const Vec3 off = vec3_sub(there, f->hips);
+        way = vec2_norm((Vec2){ off.x, off.y });
+        far_m = hypotf(off.x, off.y);
         to_face = atan2f(off.y, off.x);
-        if (cuts && f->move != MOVE_PARRY) { /* the feet carry the cut to him */
-            const float lacks_m = hypotf(off.x, off.y) - fighter_reach_m(f);
-            want_mps = vec2_scale(way, clampf(lacks_m * 8, -0.5f, LUNGE_MPS));
-        }
     }
-    /* The hips over the ground: only a foot that stands can push them. */
-    const Vec2 front = { f->foot[SIDE_RIGHT].to.x, f->foot[SIDE_RIGHT].to.y };
-    if (!cuts) {
-        f->cut_to = front;
-    } else if (f->cut_to.x == front.x && f->cut_to.y == front.y && f->phase_s < 2 * dt_s) {
-        const float far_m = fminf(vec2_len(want_mps) * CUT_STEP_S, 0.5f);
-        f->cut_to = vec2_add(front, vec2_scale(vec2_norm(want_mps), far_m));
+    const bool strikes = f->move != MOVE_NONE && f->move != MOVE_PARRY;
+    const bool foot_goes = f->phase == PHASE_WIND_UP && share > FOOT_GOES_FROM;
+    if (strikes && f->phase == PHASE_WIND_UP) { /* the front foot carries the cut to him */
+        const float goes_m = clampf(far_m - reach_m, 0, STEP_IN_MOST_M);
+        f->cut_to = vec2_add((Vec2){ f->hips.x, f->hips.y },
+                             vec2_scale(way, goes_m + FRONT_FOOT_M * size_of(f)));
     }
-    const FeetWish feet = { f->hips,    { f->hips_mps.x, f->hips_mps.y },
-                            want_mps,   f->face_rad,
-                            cuts,       f->cut_to,
-                            wish->hurry };
+    /* the weight sets out before the foot */
+    const bool sets_out = strikes && f->phase == PHASE_WIND_UP && share > SETS_OUT_FROM;
+    const Vec2 goes_mps = reels ? (Vec2){ 0, 0 }
+                          : sets_out
+                              ? vec2_scale(way, clampf((far_m - reach_m) * 5, 0, STEP_IN_MPS))
+                              : wish->go_mps;
+    const FeetWish feet = { f->hips,
+                            { f->hips_mps.x, f->hips_mps.y },
+                            goes_mps,
+                            f->face_rad,
+                            strikes &&
+                                (foot_goes || f->phase == PHASE_CUT || f->phase == PHASE_THROUGH),
+                            f->cut_to,
+                            reels ? 1 : wish->hurry };
+    if (f->pressed) { /* his arms are folded against what stands: all of him stands there */
+        const float goes = f->hips_mps.x * way.x + f->hips_mps.y * way.y;
+        const float stays = fmaxf(goes, 0) * fminf(PRESSED_PER_S * dt_s, 1);
+        f->hips_mps.x -= way.x * stays;
+        f->hips_mps.y -= way.y * stays;
+    }
+    /* the hips are a weight that only the feet can push, and what hits him */
     const Vec2 press = fight_feet_press_for(f->foot, &feet, &f->make.build);
     const Vec2 push = fight_feet_push(f->hips, press, &f->make.build);
     f->hips_mps.x += push.x * dt_s;
     f->hips_mps.y += push.y * dt_s;
+    f->loses_feet = fight_feet_are_lost(f->foot, &feet, &f->make.build);
     fight_feet_step(f->foot, &feet, &f->make.build, terrain, dt_s);
     const Vec2 to = { f->hips.x + f->hips_mps.x * dt_s, f->hips.y + f->hips_mps.y * dt_s };
     const Vec2 held = fight_feet_hold(f->foot, to, f->hips.z, f->face_rad, &f->make.build);
     if (held.x != to.x || held.y != to.y) { /* the legs are at their end */
-        f->hips_mps.x = (held.x - f->hips.x) / dt_s;
-        f->hips_mps.y = (held.y - f->hips.y) / dt_s;
-        const float fast = hypotf(f->hips_mps.x, f->hips_mps.y);
-        if (fast > 3) {
-            f->hips_mps.x *= 3 / fast;
-            f->hips_mps.y *= 3 / fast;
-        }
+        const Vec2 is = { (held.x - f->hips.x) / dt_s, (held.y - f->hips.y) / dt_s };
+        const float fast = vec2_len(is);
+        f->hips_mps.x = is.x * fminf(1, 3 / fmaxf(fast, 1e-6f));
+        f->hips_mps.y = is.y * fminf(1, 3 / fmaxf(fast, 1e-6f));
     }
-    f->hips.x = held.x;
-    f->hips.y = held.y;
+    const float held_m = vec2_len(vec2_sub(held, to)), most_step_m = 3 * dt_s;
+    const Vec2 is_at = vec2_lerp(to, held, fminf(1, most_step_m / fmaxf(held_m, 1e-9f)));
+    f->hips.x = is_at.x;
+    f->hips.y = is_at.y;
     const float ground_m = 0.5f * (f->foot[0].to.z + f->foot[1].to.z);
     const float high_m =
         fminf(ground_m + HIPS_HIGH * f->make.build.hip_m - f->wants.down_m, legs_let_m(f, true));
@@ -385,7 +467,7 @@ static void body_moves(Fight *fight, int32_t which, const Terrain *terrain, floa
     /* he leans into what speeds him up */
     const Vec2 ahead = { cosf(f->face_rad), sinf(f->face_rad) };
     const Vec2 leans =
-        vec2_add(vec2_scale(ahead, f->wants.ahead), vec2_scale(push, 0.4f / GRAVITY_MPS2));
+        vec2_add(vec2_scale(ahead, f->wants.ahead), vec2_scale(push, 0.15f / GRAVITY_MPS2));
     f->lean_ps.x += spring(leans.x - f->lean.x, f->lean_ps.x, LEAN_RADPS, 0.8f) * dt_s;
     f->lean_ps.y += spring(leans.y - f->lean.y, f->lean_ps.y, LEAN_RADPS, 0.8f) * dt_s;
     f->lean = vec2_add(f->lean, vec2_scale(f->lean_ps, dt_s));
@@ -396,25 +478,42 @@ static void body_moves(Fight *fight, int32_t which, const Terrain *terrain, floa
     }
 }
 
-/* So high the hips can be over the feet that stand, or, looking ahead, also over where the one in
- * the air comes down: he sinks into a step before he lands. */
+/* so high the hips can be over the feet: the farther apart these are, the lower. looks_ahead: a
+ * foot in the air counts where it will stand, so he sinks into a long step before he lands */
 static float legs_let_m(const Fighter *f, bool looks_ahead) {
     const BodyBuild *b = &f->make.build;
-    const Vec2 fwd = { cosf(f->face_rad), sinf(f->face_rad) };
     float least_m = 1e9f;
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const FighterFoot *foot = &f->foot[side];
-        if (!fight_foot_stands(foot) && !looks_ahead) {
+        if (!looks_ahead && !fight_foot_stands(foot)) {
             continue;
         }
-        const Vec2 out = vec2_rot((Vec2){ 0, side_sign(side) * b->half_hips_m },
-                                  f->face_rad + f->wants.hips_rad);
-        const float on_s = looks_ahead ? fmaxf(foot->left_s, 0) : 0;
+        const float hips_rad = f->face_rad + f->wants.hips_rad, on_s = fmaxf(foot->left_s, 0);
+        const Vec2 out = vec2_rot((Vec2){ 0, side_sign(side) * b->half_hips_m }, hips_rad);
         const Vec2 off = { foot->to.x - f->hips.x - out.x - f->hips_mps.x * on_s,
                            foot->to.y - f->hips.y - out.y - f->hips_mps.y * on_s };
+        const Vec2 fwd = { cosf(foot->to_rad), sinf(foot->to_rad) };
         least_m = fminf(least_m, foot->to.z + fight_foot_lets_m(off, fwd, b));
     }
     return least_m;
+}
+
+/* She is there before an eye has followed; the feet come down under her. */
+static void dash(Fighter *f, const Terrain *terrain, float dt_s) {
+    const float share = 1 / (float)f->parts_left;
+    f->parts_left = f->parts_left > 1 ? f->parts_left - 1 : 1;
+    const Vec2 at = { f->hips.x, f->hips.y }, to = vec2_lerp(at, f->wish.dash_to, share);
+    f->hips =
+        (Vec3){ to.x, to.y, terrain_height(terrain, to.x, to.y) + HIPS_HIGH * f->make.build.hip_m };
+    f->hips_mps = (Vec3){ 0, 0, 0 };
+    f->face_radps = 0;
+    f->face_rad += share * angle_to(f->face_rad, f->wish.face_rad);
+    f->wants = f->wish.poses ? move_between(&f->wants, &f->wish.pose, share) : f->wants;
+    f->chest_rad = f->wants.chest_rad;
+    f->chest_radps = 0;
+    f->lean = f->lean_ps = (Vec2){ 0, 0 };
+    fight_feet_begin(f->foot, &f->make.build, terrain, to, f->face_rad);
+    (void)dt_s;
 }
 
 static void bodies_apart(Fight *fight) {
@@ -423,13 +522,17 @@ static void bodies_apart(Fight *fight) {
             Fighter *p = &fight->all[a], *q = &fight->all[b];
             const Vec2 way = { p->hips.x - q->hips.x, p->hips.y - q->hips.y };
             const float far_m = vec2_len(way), lacks_m = BODIES_APART_M - far_m;
-            if (p->phase == PHASE_FALLS || q->phase == PHASE_FALLS || lacks_m <= 0) {
+            if (p->phase == PHASE_FALLS || q->phase == PHASE_FALLS || lacks_m <= 0 ||
+                p->wish.dashes || q->wish.dashes) {
                 continue;
             }
             const Vec2 n = vec2_scale(way, 1 / fmaxf(far_m, 1e-4f));
             const float nears =
                 (p->hips_mps.x - q->hips_mps.x) * n.x + (p->hips_mps.y - q->hips_mps.y) * n.y;
-            const float share = q->make.body_kg / (p->make.body_kg + q->make.body_kg);
+            const float share = p->make.legend ? 0
+                                : q->make.legend
+                                    ? 1
+                                    : q->make.body_kg / (p->make.body_kg + q->make.body_kg);
             const float part = 0.02f * lacks_m; /* softly: a shove, no jump */
             const float stops = nears < 0 ? -nears : 0;
             p->hips.x += n.x * part * share;
@@ -460,7 +563,19 @@ static void pose_body(Fighter *f) {
         stance->grip[side] = 1;
     }
     stance->sword[SIDE_RIGHT] = f->sword.pose;
-    stance->both = true;
+    stance->both = !f->wish.one_hand;
+    if (f->wish.one_hand) { /* the other hangs, at ease */
+        const float c = cosf(stance->chest_rad), sn = sinf(stance->chest_rad);
+        const float size = size_of(f);
+        stance->grip[SIDE_LEFT] = 0;
+        stance->hand[SIDE_LEFT] =
+            (StanceHand){ vec3_add(f->hips, vec3_scale((Vec3){ 0.05f * c - 0.24f * sn,
+                                                               0.05f * sn + 0.24f * c, -0.02f },
+                                                       size)),
+                          { { 0.25f * c, 0.25f * sn, -0.968f },
+                            { 0.968f * c, 0.968f * sn, 0.25f },
+                            { sn, -c, 0 } } };
+    }
     stance_pose(stance, &f->make.build, &f->body);
 }
 
@@ -521,21 +636,31 @@ static KatanaPose parry_pose(const Fight *fight, int32_t which) {
     const Vec3 at = vec3_add(vec3_add(neck, body_axes_vector(&level, meets)),
                              vec3_scale(back, -0.03f + 0.14f * beats));
     const Vec3 left = vec3_cross(back, fwd);
-    return (KatanaPose){ vec3_sub(at, vec3_scale(fwd, 0.30f * f->make.blade_m)),
-                         vec3_len(left) > 0.05f ? body_axes_from(left, back) : plain.axes };
-}
-
-static Vec3 no_more_than(Vec3 v, float most) {
-    const float is = vec3_len(v);
-    return is > most ? vec3_scale(v, most / is) : v;
+    const KatanaPose there = { vec3_sub(at, vec3_scale(fwd, 0.30f * f->make.blade_m)),
+                               vec3_len(left) > 0.05f ? body_axes_from(left, back) : plain.axes };
+    if (f->phase == PHASE_CUT) {
+        return there;
+    }
+    /* from where the hands were, not in a jump */
+    const KatanaPose was = in_world(f, &f->from);
+    const float share = clampf(f->phase_s / f->phase_long_s, 0, 1);
+    const float t = share * share * (3 - 2 * share);
+    return (KatanaPose){ vec3_lerp(was.guard, there.guard, t),
+                         body_axes_from(vec3_lerp(was.axes.left, there.axes.left, t),
+                                        vec3_lerp(was.axes.up, there.axes.up, t)) };
 }
 
 /* As springs: towards where it should be and how fast that goes, as hard as hands can. */
 static void hands_pull(Fighter *f, const KatanaPose *wants, float dt_s) {
     FighterSword *sword = &f->sword;
-    const float w = HANDS_RADPS, firm = f->phase == PHASE_REELS ? 0.35f : 1;
-    const Vec3 wants_mps =
-        no_more_than(vec3_scale(vec3_sub(wants->guard, f->wants_was.guard), 1 / dt_s), 9);
+    const float w = HANDS_RADPS, firm = f->phase == PHASE_REELS ? 0.35f : f->pressed ? 0.6f : 1;
+    if (f->pressed) { /* he leans on what stands, he does not beat on it */
+        const float stays = 1 - fminf(PRESSED_PER_S * dt_s, 1);
+        sword->vel_mps = vec3_scale(sword->vel_mps, stays);
+        sword->spin_radps = vec3_scale(sword->spin_radps, stays);
+    }
+    const Vec3 wants_mps = no_more_than(
+        vec3_scale(vec3_sub(wants->guard, f->wants_was.guard), 1 / dt_s), HANDS_MOST_MPS);
     const Vec3 wants_radps =
         no_more_than(vec3_scale(rotation_between(&f->wants_was.axes, &wants->axes), 1 / dt_s), 32);
     f->wants_was = *wants;
@@ -548,8 +673,35 @@ static void hands_pull(Fighter *f, const KatanaPose *wants, float dt_s) {
     const float strong = f->make.strength * firm;
     sword->vel_mps =
         vec3_add(sword->vel_mps, vec3_scale(no_more_than(pull, HANDS_MPS2 * strong), dt_s));
+    sword->vel_mps = no_more_than(sword->vel_mps, HANDS_MOST_MPS);
     sword->spin_radps =
         vec3_add(sword->spin_radps, vec3_scale(no_more_than(twist, TURNS_RADPS2 * strong), dt_s));
+}
+
+/* Its weight pulls at its middle, ahead of the guard that its place is counted from. */
+static void sword_drops(Fighter *f, float dt_s) {
+    FighterSword *sword = &f->sword;
+    const Vec3 middle =
+        vec3_scale(sword->pose.axes.fwd, 0.5f * f->make.blade_m - 0.5f * f->make.hilt_m);
+    const Vec3 pull = { 0, 0, -GRAVITY_MPS2 * dt_s };
+    const float turn = kg_of(f) / turn_kgm2_of(f);
+    sword->vel_mps = vec3_add(sword->vel_mps, pull);
+    sword->spin_radps =
+        vec3_add(sword->spin_radps, vec3_scale(vec3_cross(middle, pull), 0.5f * turn));
+    if (sword->pose.guard.z < f->hips.z + 0.4f && f->phase_s > 0.4f) { /* it comes to rest */
+        const float stays = 1 - fminf(2.5f * dt_s, 1);
+        sword->vel_mps = vec3_scale(sword->vel_mps, stays);
+        sword->spin_radps = vec3_scale(sword->spin_radps, stays);
+    }
+}
+
+/* Hers go where they go: the speed that takes the sword there within this part of a step. */
+static void hands_hold(Fighter *f, float dt_s) {
+    FighterSword *sword = &f->sword;
+    const KatanaPose wants = in_world(f, &f->wants);
+    sword->vel_mps = vec3_scale(vec3_sub(wants.guard, sword->pose.guard), 1 / dt_s);
+    sword->spin_radps = vec3_scale(rotation_between(&sword->pose.axes, &wants.axes), 1 / dt_s);
+    f->wants_was = wants;
 }
 
 static SteelFighter steel_of(const Fighter *f, const Vec3 was[JOINT_COUNT], const Terrain *terrain,
@@ -571,6 +723,11 @@ static SteelFighter steel_of(const Fighter *f, const Vec3 was[JOINT_COUNT], cons
         .body = body_shape(&f->body, was, b, f->make.hat_radius_m, f->make.hat_apex_m, dt_s),
         .ground_m = terrain_height(terrain, f->sword.pose.guard.x, f->sword.pose.guard.y)
     };
+    if (f->make.legend) { /* no force moves it, and no arm holds it back */
+        steel.kg = steel.turn_kgm2 = steel.roll_kgm2 = LEGEND_KG;
+        steel.is_held = false;
+        steel.is_hers = true;
+    }
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const int32_t joint = JOINT_SHOULDER + side;
         steel.shoulder[side] = f->body.joint[joint];
@@ -585,16 +742,49 @@ static SteelFighter steel_of(const Fighter *f, const Vec3 was[JOINT_COUNT], cons
 /* ---- what comes back from the steel ---- */
 
 static void take_push(Fighter *f, const SteelFighter *steel) {
-    if (f->phase == PHASE_FALLS) {
+    if (f->phase == PHASE_FALLS || f->make.legend) {
         return;
     }
     const float kg = f->make.body_kg;
-    const Vec2 push = vec2_scale((Vec2){ steel->push_ns.x, steel->push_ns.y }, 1 / kg);
+    /* arms give: no blow goes through them whole */
+    const Vec3 felt = no_more_than(steel->push_ns, ARMS_PASS_ON_N * SIM_DT_S / FIGHT_PARTS);
+    const Vec2 push = vec2_scale((Vec2){ felt.x, felt.y }, 1 / kg);
     f->hips_mps.x += push.x;
     f->hips_mps.y += push.y;
     const float over_m = steel->push_height_m - f->hips.z;
     f->lean_ps = vec2_add(f->lean_ps, vec2_scale(push, 3 * clampf(over_m, -0.2f, 0.7f)));
-    f->chest_radps += steel->turn_ns_m / (0.022f * kg);
+    f->chest_radps += clampf(steel->turn_ns_m / (0.022f * kg), -0.25f, 0.25f);
+}
+
+/* A body that touches her blade is pushed off it, on its feet. */
+static void give_way(Fight *fight, const SteelFighter steel[]) {
+    for (int32_t i = 0; i < fight->count; i++) {
+        const BladeShape blade = blade_shape(&steel[i].pose, steel[i].long_m);
+        for (int32_t k = 0; steel[i].is_hers && k < fight->count; k++) {
+            Fighter *f = &fight->all[k];
+            if (k == i || f->phase == PHASE_FALLS) {
+                continue;
+            }
+            Vec2 out = { 0, 0 };
+            for (int32_t n = 0; n < SOLID_COUNT * BLADE_PIECES; n++) {
+                const BladeGap gap =
+                    blade_to_part(&blade, n % BLADE_PIECES, &steel[k].body.part[n / BLADE_PIECES]);
+                if (gap.gap_m < 0 && -gap.gap_m > vec2_len(out)) {
+                    const Vec2 way = vec2_norm((Vec2){ -gap.normal.x, -gap.normal.y });
+                    out = vec2_scale(way, -gap.gap_m);
+                }
+            }
+            if (vec2_len(out) > 0) {
+                const Vec2 way = vec2_norm(out);
+                const float goes = f->hips_mps.x * way.x + f->hips_mps.y * way.y;
+                f->hips.x += 0.5f * out.x;
+                f->hips.y += 0.5f * out.y;
+                f->hips_mps.x += way.x * fmaxf(0.4f - goes, 0);
+                f->hips_mps.y += way.y * fmaxf(0.4f - goes, 0);
+                pose_body(f);
+            }
+        }
+    }
 }
 
 static void hits_tell(Fight *fight, const FightEvent *event) {
@@ -614,6 +804,11 @@ static void hits_tell(Fight *fight, const FightEvent *event) {
         fight->event[fight->event_count++] = *event;
     }
     Fighter *who = &fight->all[event->who], *whom = &fight->all[event->whom];
+    if (event->with == MEETS_STEEL && (who->make.legend || whom->make.legend)) {
+        Fighter *f = who->make.legend ? whom : who;
+        f->pressed = f->phase == PHASE_CUT || f->phase == PHASE_THROUGH;
+        return;
+    }
     if (event->with == MEETS_STEEL) {
         Fighter *both[2] = { who, whom };
         for (int32_t k = 0; k < 2; k++) {
@@ -634,8 +829,8 @@ static void hits_tell(Fight *fight, const FightEvent *event) {
     }
     const bool in_cut = who->phase == PHASE_CUT || who->phase == PHASE_THROUGH;
     if ((event->with != MEETS_BODY && event->with != MEETS_WOOD) || event->who == event->whom ||
-        !in_cut || who->has_hit || who->move == MOVE_PARRY || whom->phase == PHASE_FALLS ||
-        event->impulse_ns < HIT_LEAST_NS) {
+        !in_cut || who->has_hit || whom->make.legend || who->move == MOVE_PARRY ||
+        whom->phase == PHASE_FALLS || event->impulse_ns < HIT_LEAST_NS) {
         return;
     }
     who->has_hit = true;

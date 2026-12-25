@@ -29,6 +29,15 @@ typedef enum {
     PHASE_FALLS    /* for good */
 } FighterPhase;
 
+typedef enum {                 /* where every move begins and ends; between them he is still */
+               POSTURE_MIDDLE, /* chudan: the end of the hilt at the navel, the point at the other's
+                                  throat */
+               POSTURE_HIGH,   /* hasso: upright beside the right shoulder */
+               POSTURE_HIDDEN, /* waki: behind the right hip, its length not to be seen */
+               POSTURE_LOW,    /* gedan: the point at his knees */
+               POSTURE_COUNT
+} FighterPosture;
+
 typedef struct {
     Vec3 guard, fwd, edge;     /* edge: out of it */
     float hips_rad, chest_rad; /* turned to the left against the way he faces; the chest too */
@@ -37,8 +46,10 @@ typedef struct {
 
 /* seconds for her; the parry has no THROUGH */
 float move_phase_s(FighterMove move, FighterPhase phase);
-MovePose move_guard(void);
-/* share 0..1 of the phase. `from`: the pose at the beginning of a WIND_UP or RECOVER */
-MovePose move_pose(FighterMove move, FighterPhase phase, float share, const MovePose *from);
+MovePose move_posture(FighterPosture posture);
+/* share 0..1 of the phase. `from`: the pose at the beginning of a WIND_UP or RECOVER; `to`: the
+ * posture he comes back to */
+MovePose move_pose(FighterMove move, FighterPhase phase, float share, const MovePose *from,
+                   const MovePose *to);
 MovePose move_between(const MovePose *a, const MovePose *b, float t);
 #endif

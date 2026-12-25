@@ -205,7 +205,9 @@ TEST_F(Walker, a_cut_takes_the_front_foot_far_ahead_once) {
     fixture->wish.hurry = 1;
     walk(fixture, (Vec2){ 1.2f, 0 }, 0, 0.3f);
     CHECK_INT(fixture->steps[SIDE_RIGHT], 1);
-    CHECK_NEAR(fixture->foot[SIDE_RIGHT].to.x, front.x + 0.38f, 0.05f);
+    /* there, or as far as he can sink into it */
+    CHECK(fixture->foot[SIDE_RIGHT].to.x > front.x + 0.25f);
+    CHECK(fixture->foot[SIDE_RIGHT].to.x < front.x + 0.40f);
     fixture->wish.cuts = false;
     walk(fixture, (Vec2){ 0, 0 }, 0, 2);
     CHECK(fixture->steps[SIDE_LEFT] >= 1); /* the hind one comes after */
