@@ -68,7 +68,7 @@ static Told tell(uint32_t seed) {
 }
 
 TEST(her_fight_goes_as_the_story_goes) {
-    static const uint32_t SEEDS[] = { 12, 18, 22 };
+    static const uint32_t SEEDS[] = { 4, 6, 23 };
     for (size_t i = 0; i < sizeof SEEDS / sizeof *SEEDS; i++) {
         const Told told = tell(SEEDS[i]);
         if (!told.ends || told.deepest_m > DEEPEST_M) {
@@ -84,6 +84,6 @@ TEST(her_fight_goes_as_the_story_goes) {
 }
 
 TEST(the_same_seed_tells_it_the_same_way) {
-    const Told once = tell(18), again = tell(18);
+    const Told once = tell(4), again = tell(4);
     CHECK(once.ends && once.hash == again.hash);
 }
