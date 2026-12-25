@@ -12,9 +12,7 @@
 #define NIGHT_S (22.5 * 3600)
 #define GRASS_CM 30
 #define FULL_COVER 235
-/* the water of lane_dress: its middle and half its size, for the ear alone */
-#define POND_AT_M { 0.75f, -2.2f }
-#define POND_HALF_M { 3.4f, 1.95f }
+#define WATER_UNDER_M 0.05f /* the edge, as WATER_M in common.glsl */
 #define BREEZE_MPS { 1.6f, 0.5f }
 
 static void setup(Sim *sim);
@@ -40,20 +38,41 @@ static void setup(Sim *sim) {
     const Vec2 at = LANE_AT_M;
     const float ground = terrain_height(&sim->terrain, at.x, at.y);
     const float west = LANE_HOUSE_WEST_M, east = LANE_HOUSE_EAST_M;
-    const float south = LANE_HOUSE_SOUTH_M - LANE_DECK_M, north = LANE_HOUSE_NORTH_M;
+    const float south = LANE_HOUSE_SOUTH_M, north = LANE_HOUSE_NORTH_M;
     const Shape house =
         shape_wall((Vec3){ at.x + 0.5f * (west + east), at.y + 0.5f * (south + north), ground },
                    (Vec2){ 0.5f * (east - west), 0.5f * (north - south) }, 2.7f);
+    const Shape veranda = shape_wall(
+        (Vec3){ at.x + 0.5f * (west + east), at.y + south - 0.5f * LANE_DECK_M, ground },
+        (Vec2){ 0.5f * (east - west), 0.5f * LANE_DECK_M }, LANE_FLOOR_M);
     const Shape pine =
         shape_post((Vec3){ at.x + LANE_PINE_M.x, at.y + LANE_PINE_M.y, ground }, 0.2f, 3.0f);
     const Shape lantern =
         shape_post((Vec3){ at.x + LANE_LANTERN_M.x, at.y + LANE_LANTERN_M.y, ground }, 0.3f, 1.5f);
     fence_in(sim, (Vec3){ at.x, at.y, ground });
     colliders_add(&sim->colliders, &house, &SURFACE_HARD_SOIL);
-    colliders_add(&sim->colliders, &pine, &SURFACE_HARD_SOIL);
-    colliders_add(&sim->colliders, &lantern, &SURFACE_HARD_SOIL);
+    colliders_add(&sim->colliders, &veranda, &SURFACE_WOOD);
+    for (int32_t i = 0; i <= LANE_HOUSE_BAYS; i++) {
+        if (lane_house_has_post(i)) {
+            const Vec3 foot = { at.x + lane_house_post_x(i), at.y + LANE_POST_Y_M, ground };
+            const Shape post = shape_post(foot, 0.5f * LANE_POST_M, LANE_EAVE_M);
+            colliders_add(&sim->colliders, &post, &SURFACE_WOOD);
+        }
+    }
+    colliders_add(&sim->colliders, &pine, &SURFACE_WOOD);
+    colliders_add(&sim->colliders, &lantern, &SURFACE_STONE);
     add_covers(sim, ground);
     sow(sim);
+    const Vec4 pond = LANE_POND_M;
+    KoiPond water = { .middle_m = { at.x + pond.x, at.y + pond.y },
+                      .half_m = { pond.z, pond.w },
+                      .surface_m = ground - WATER_UNDER_M,
+                      .deep_m = LANE_POND_DEEP_M };
+    for (int32_t i = 0; i < LANE_ROCKS; i++) {
+        const Vec4 rock = LANE_ROCKS_M[i];
+        water.rocks[i] = (Vec3){ at.x + rock.x, at.y + rock.y, rock.z };
+    }
+    koi_live_in(&sim->koi, water);
     wind_set_mean(&sim->wind, (Vec2)BREEZE_MPS);
     sim_set_calendar(sim, NIGHT_DAY, NIGHT_S);
 }
@@ -125,19 +144,25 @@ static void fence_in(Sim *sim, Vec3 at) {
     for (int32_t i = 0; i < 2; i++) {
         const Shape post = shape_post((Vec3){ at.x + round[i].x, at.y + round[i].y, at.z },
                                       round[i].z, round[i].w);
-        colliders_add(&sim->colliders, &post, &SURFACE_HARD_SOIL);
+        colliders_add(&sim->colliders, &post, &SURFACE_WOOD);
     }
     for (int32_t i = 0; i < LANE_ROCKS + LANE_SHRUBS; i++) {
         const Vec4 lump = i < LANE_ROCKS ? LANE_ROCKS_M[i] : LANE_SHRUBS_M[i - LANE_ROCKS];
         const Shape post =
             shape_post((Vec3){ at.x + lump.x, at.y + lump.y, at.z }, 0.85f * lump.z, lump.w);
-        colliders_add(&sim->colliders, &post, &SURFACE_HARD_SOIL);
+        colliders_add(&sim->colliders, &post, i < LANE_ROCKS ? &SURFACE_STONE : &SURFACE_WOOD);
     }
     ShoreStone stones[LANE_SHORE_MAX];
     const int32_t count = lane_shore(stones);
     for (int32_t i = 0; i < count; i++) { /* so low that she steps onto them */
         const Vec3 size = stones[i].size;
         const Shape post = shape_post(vec3_add(at, stones[i].foot), sqrtf(size.x * size.y), size.z);
+        colliders_add(&sim->colliders, &post, &SURFACE_STONE);
+    }
+    for (int32_t i = 0; i < LANE_FLAGS; i++) {
+        const Vec4 flag = LANE_STONES[i];
+        const Shape post = shape_post((Vec3){ at.x + flag.x, at.y + flag.y, at.z },
+                                      sqrtf(flag.z * flag.w), LANE_FLAG_UP_M);
         colliders_add(&sim->colliders, &post, &SURFACE_STONE);
     }
     const Vec4 slab = LANE_STEP_M;
@@ -183,8 +208,8 @@ static float bare_at(Vec2 at_m) {
 
 static bool paved_at(Vec2 at_m, FootingKind *out_kind) {
     const Vec2 at = vec2_sub(at_m, (Vec2)LANE_AT_M);
-    const Vec2 pond = POND_AT_M, half = POND_HALF_M;
-    if (vec2_len((Vec2){ (at.x - pond.x) / half.x, (at.y - pond.y) / half.y }) < 1) {
+    const Vec4 pond = LANE_POND_M;
+    if (vec2_len((Vec2){ (at.x - pond.x) / pond.z, (at.y - pond.y) / pond.w }) < 1) {
         *out_kind = FOOTING_WATER;
         return true;
     }

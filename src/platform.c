@@ -205,6 +205,10 @@ void platform_set_fullscreen(bool want) {
     }
 }
 
+void platform_show_pointer(bool want) {
+    SDL_ShowCursor(want ? SDL_ENABLE : SDL_DISABLE);
+}
+
 bool platform_has_focus(void) {
     return (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0;
 }

@@ -5,6 +5,7 @@
 
 #include "hash.h"
 #include "lane_set.h"
+#include "look_lamps.h"
 #include "set_build.h"
 
 #define ROUND 16
@@ -66,8 +67,6 @@ static const SetWeave RAIL = { "==-=", SET_BAMBOO, { 0.080f, 0.090f }, 1.7f, 0.1
 static const SetWeave TIMBER = { "|lH|", SET_WOOD, { 0.070f, 0.115f }, 1.9f, 0.15f };
 static const SetWeave CROSSBAR = { "=", SET_WOOD, { 0.070f, 0.100f }, 1.2f, 0.15f };
 
-#define FLAG_UP_M 0.08f
-
 static void add_flat_stone(LookSet *set, Vec3 foot, Vec3 size, int32_t seed);
 static void add_boulder(LookSet *set, Vec4 at_size, int32_t seed);
 static void add_shore(LookSet *set);
@@ -83,8 +82,7 @@ void lane_garden_build(LookSet *set) {
     static const SetWeave LEAVES = { "&%8@&", SET_LEAF, { 0.072f, 0.084f }, 1.9f, 0.35f };
     for (int32_t i = 0; i < LANE_FLAGS; i++) {
         const Vec4 at = LANE_STONES[i];
-        add_flat_stone(set, (Vec3){ at.x, at.y, 0 }, (Vec3){ at.z, at.w, FLAG_UP_M }, 900 + i);
-        set->steps[set->step_count++] = (LookStep){ { at.x, at.y }, { at.z, at.w }, FLAG_UP_M };
+        add_flat_stone(set, (Vec3){ at.x, at.y, 0 }, (Vec3){ at.z, at.w, LANE_FLAG_UP_M }, 900 + i);
     }
     for (int32_t i = 0; i < LANE_ROCKS; i++) {
         add_boulder(set, LANE_ROCKS_M[i], 940 + i);
@@ -352,6 +350,7 @@ static void add_stone_lantern(LookSet *set) {
     static const SetWeave CAP = { "%8&", SET_STONE, { 0.062f, 0.085f }, 1.0f, 0.15f };
     static const SetWeave SHINE = { "#@#8", SET_LANTERN, { 0.055f, 0.085f }, 0.75f, 0.1f };
     set_turned(set, LANE_LANTERN_M, ROOF, 8, 6, &CAP);
+    const LampMark mark = look_lamps_mark(set);
     set_turned(set, LANE_LANTERN_M, BOX, 2, 6, &SHINE);
     set_turned(set, LANE_LANTERN_M, SHAFT, 8, 6, &GREY);
     for (int32_t i = 0; i < 6; i++) { /* the stone between the windows */
@@ -361,7 +360,9 @@ static void add_stone_lantern(LookSet *set) {
         set_box(set, (Vec3){ at.x - 0.03f, at.y - 0.03f, 0.90f },
                 (Vec3){ at.x + 0.03f, at.y + 0.03f, 1.25f }, &GREY, &GREY);
     }
-    set_lamp(set, vec3_add(LANE_LANTERN_M, (Vec3){ -0.15f, -0.25f, 1.05f }), 0.65f);
+    set_lamp(set, vec3_add(LANE_LANTERN_M, (Vec3){ 0, 0, 1.12f }), 1.80f);
+    look_lamps_is_flame(set);
+    look_lamps_own(set, mark, 0);
 }
 
 /* along x or along y */

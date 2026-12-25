@@ -7,6 +7,7 @@
 #define UNDER_FOOT_MAX 8
 /* the views blend the water that runs through a post over its neighbours: this is left of it */
 #define STREAM_BLEND 0.4f
+#define WET_FROM_M 0.03f /* deep enough to splash */
 
 static bool stands_on_a_thing(const Sim *sim, FootingKind *out_kind);
 static FootingKind kind_of_ground(MappedLand land, Vec3 sole);
@@ -17,10 +18,17 @@ Footing footing_of_hero(const Sim *sim, PavedAt paved_at, Vec3 sole) {
     return stands_on_a_thing(sim, &footing.kind) ? footing : footing_of_ground(sim, paved_at, sole);
 }
 
+bool footing_is_wet(const Sim *sim, Vec2 at_m) {
+    const MappedLand land = sim_land(sim);
+    return land.biomes->biome && biomes_water_level_m(land.biomes, land.terrain, at_m) >
+                                     terrain_height(land.terrain, at_m.x, at_m.y) + WET_FROM_M;
+}
+
 Footing footing_of_ground(const Sim *sim, PavedAt paved_at, Vec3 at) {
     Footing footing = { 0 };
     if (!paved_at || !paved_at((Vec2){ at.x, at.y }, &footing.kind)) {
-        footing.kind = kind_of_ground(sim_land(sim), at);
+        const bool is_wet = footing_is_wet(sim, (Vec2){ at.x, at.y });
+        footing.kind = is_wet ? FOOTING_WATER : kind_of_ground(sim_land(sim), at);
         footing.grass_m = footing.kind == FOOTING_WATER ? 0 : grass_at(&sim->grass, at);
     }
     return footing;

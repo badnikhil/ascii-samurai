@@ -4,22 +4,23 @@
 
 #include "hash.h"
 #include "lane_set.h"
+#include "look_lamps.h"
 #include "set_build.h"
 
 #define WEST LANE_HOUSE_WEST_M
 #define EAST LANE_HOUSE_EAST_M
 #define SOUTH LANE_HOUSE_SOUTH_M
 #define NORTH LANE_HOUSE_NORTH_M
-#define BAYS 5
+#define BAYS LANE_HOUSE_BAYS
 #define BAY_M ((EAST - WEST) / BAYS)
-#define FLOOR_M 0.45f
+#define FLOOR_M LANE_FLOOR_M
 #define DOOR_TOP_M 2.25f
 #define WALL_TOP_M 3.0f
-#define POST_M 0.11f
+#define POST_M LANE_POST_M
 
 /* Higher than most and less deep: the camera looks down by 48 degrees, and the eaves must not hide
  * the doors. */
-#define EAVE_M 2.95f
+#define EAVE_M LANE_EAVE_M
 #define EAVE_OUT_M 0.70f
 #define GABLE_OUT_M 0.40f
 #define RIDGE_M 4.75f
@@ -28,6 +29,11 @@
 #define ROOF_COLS 17
 #define ROOF_ROWS 7
 #define TILE_M 0.165f
+
+/* she walks under them (1.65 m and her hair), and over them are the eaves */
+#define LANTERN_HALF_M 0.27f
+#define LANTERN_OUT_M 0.74f /* at the edge of the roof: farther in it would hide them */
+#define LANTERN_M (FLOOR_M + 1.86f + LANTERN_HALF_M)
 
 #define KOSHI_M 0.32f /* the board at the foot of a paper door */
 #define PANES_ACROSS 2
@@ -82,19 +88,19 @@ void lane_house_build(LookSet *set) {
     add_west_end(set);
     add_room(set);
     add_roof(set);
-    add_lantern(set, (Vec3){ WEST + 1.5f * BAY_M, SOUTH - 0.55f, 2.02f });
-    add_lantern(set, (Vec3){ WEST + 4.0f * BAY_M, SOUTH - 0.55f, 2.02f });
+    add_lantern(set, (Vec3){ WEST + 1.5f * BAY_M, SOUTH - LANTERN_OUT_M, LANTERN_M });
+    add_lantern(set, (Vec3){ WEST + 4.0f * BAY_M, SOUTH - LANTERN_OUT_M, LANTERN_M });
 }
 
 /* posts on stones carry the eaves; a beam lies on the doors */
 static void add_frame(LookSet *set) {
-    const float before = SOUTH - LANE_DECK_M + 0.10f;
+    const float before = LANE_POST_Y_M;
     for (int32_t i = 0; i <= BAYS; i++) {
         const float x = WEST + BAY_M * (float)i;
         set_box(set, (Vec3){ x - 0.5f * POST_M, SOUTH - 0.03f, FLOOR_M },
                 (Vec3){ x + 0.5f * POST_M, SOUTH + 0.08f, WALL_TOP_M }, &POSTS, &POSTS);
-        if (i % 2 == 1 || i == 0) {
-            const float at = i == 0 ? x + 0.06f : x;
+        if (lane_house_has_post(i)) {
+            const float at = lane_house_post_x(i);
             set_box(set, (Vec3){ at - 0.5f * POST_M, before - 0.5f * POST_M, 0.12f },
                     (Vec3){ at + 0.5f * POST_M, before + 0.5f * POST_M, EAVE_M }, &POSTS, &POSTS);
             set_box(set, (Vec3){ at - 0.17f, before - 0.17f, 0 },
@@ -142,6 +148,7 @@ static void add_veranda(LookSet *set) {
 }
 
 static void add_doors(LookSet *set) {
+    LampMark mark = look_lamps_mark(set); /* the open door goes dark with its neighbour */
     for (int32_t bay = 0; bay < BAYS; bay++) {
         const float west = WEST + BAY_M * (float)bay;
         if (bay == WALL_BAY) {
@@ -154,6 +161,14 @@ static void add_doors(LookSet *set) {
         add_shoji(set, west, SOUTH + 0.02f);
         add_shoji(set, west + 0.5f * BAY_M, SOUTH + 0.05f);
         set_lamp(set, (Vec3){ west + 0.5f * BAY_M, SOUTH - 0.65f, 0.95f }, 0.70f);
+        const float left = west + FRAME_M, right = west + BAY_M - FRAME_M;
+        const float top = DOOR_TOP_M - FRAME_M, low = FLOOR_M + KOSHI_M, y = SOUTH + 0.02f;
+        look_lamps_behind(set, &(LampDoor){ { left, y, top },
+                                            { right, y, top },
+                                            { left, y, low },
+                                            { 2 * PANES_ACROSS, PANES_DOWN } });
+        look_lamps_own(set, mark, 0);
+        mark = look_lamps_mark(set);
     }
 }
 
@@ -289,7 +304,9 @@ static void add_barred_window(LookSet *set, const SetFace *wall, Vec2 at_m, Vec2
     face.at = vec3_add(vec3_add(wall->at, vec3_scale(out, 0.012f)),
                        vec3_add(vec3_scale(wall->right, at_m.x), vec3_scale(wall->down, at_m.y)));
     const SetWeave paper = { "#%H#", SET_SHOJI, { 0.052f, 0.080f }, 0.62f, 0.15f };
+    const LampMark mark = look_lamps_mark(set);
     set_cover(set, &face, size_m, &paper);
+    look_lamps_own(set, mark, 0); /* dark when the last room is */
     face.at = vec3_add(face.at, vec3_scale(out, 0.02f));
     for (int32_t i = 0; i <= BARS; i++) {
         SetFace bar = face;
@@ -348,6 +365,7 @@ static void add_tea(LookSet *set, Vec3 on) {
 static void add_oil_lamp(LookSet *set, Vec3 foot) {
     const SetWeave paper = { "#@#8", SET_LANTERN, { 0.055f, 0.080f }, 1.15f, 0.10f };
     const float half = 0.115f;
+    const LampMark mark = look_lamps_mark(set);
     set_box(set, vec3_add(foot, (Vec3){ -half, -half, 0.22f }),
             vec3_add(foot, (Vec3){ half, half, 0.58f }), &paper, &paper);
     const SetWeave post = { "|", SET_WOOD, { 0.030f, 0.075f }, 1.6f, 0.1f };
@@ -358,7 +376,9 @@ static void add_oil_lamp(LookSet *set, Vec3 foot) {
     }
     set_box(set, vec3_add(foot, (Vec3){ -half - 0.04f, -half - 0.04f, 0 }),
             vec3_add(foot, (Vec3){ half + 0.04f, half + 0.04f, 0.045f }), &BOARD_EDGE, &BOARD_EDGE);
-    set_lamp(set, vec3_add(foot, (Vec3){ -0.35f, -0.30f, 0.65f }), 0.75f);
+    set_lamp(set, vec3_add(foot, (Vec3){ 0, 0, 0.40f }), 0.75f);
+    look_lamps_is_in_room(set);
+    look_lamps_own(set, mark, 0);
 }
 
 /* u: along the ridge as seen from outside; v: from the ridge down to the eaves */
@@ -435,18 +455,21 @@ static void add_roof(LookSet *set) {
 
 /* chochin: paper round hoops between two black rings, on a cord from the eaves */
 static void add_lantern(LookSet *set, Vec3 at) {
-    static const Vec2 PAPER[] = { { 0.11f, 0.29f },  { 0.18f, 0.22f },  { 0.21f, 0.10f },
-                                  { 0.21f, -0.10f }, { 0.18f, -0.22f }, { 0.11f, -0.29f } };
-    static const Vec2 LID[] = { { 0.01f, 0.36f }, { 0.12f, 0.355f }, { 0.12f, 0.28f } };
-    static const Vec2 FOOT[] = { { 0.115f, -0.28f }, { 0.11f, -0.35f }, { 0.01f, -0.36f } };
+    static const Vec2 PAPER[] = { { 0.083f, 0.218f },  { 0.135f, 0.165f },  { 0.158f, 0.075f },
+                                  { 0.158f, -0.075f }, { 0.135f, -0.165f }, { 0.083f, -0.218f } };
+    static const Vec2 LID[] = { { 0.01f, 0.270f }, { 0.090f, 0.266f }, { 0.090f, 0.210f } };
+    static const Vec2 FOOT[] = { { 0.086f, -0.210f }, { 0.083f, -0.263f }, { 0.01f, -0.270f } };
     static const SetWeave HOOPS = { "#8@#", SET_LANTERN, { 0.056f, 0.082f }, 1.0f, 0.08f };
     static const SetWeave RINGS = { "=", SET_BEAM, { 0.060f, 0.070f }, 1.8f, 0.1f };
     static const SetWeave CORD = { "|", SET_STRAW, { 0.045f, 0.090f }, 1.6f, 0.1f };
+    const LampMark mark = look_lamps_mark(set);
     set_turned(set, at, PAPER, 6, 14, &HOOPS);
     set_turned(set, at, LID, 3, 10, &RINGS);
     set_turned(set, at, FOOT, 3, 10, &RINGS);
-    const float cord = EAVE_M + 0.10f - (at.z + 0.36f);
+    const float cord = EAVE_M + 0.10f - (at.z + LANTERN_HALF_M);
     const SetFace hung = set_face_south(at.x - 0.022f, at.y, EAVE_M + 0.10f);
     set_cover(set, &hung, (Vec2){ 0.045f, cord }, &CORD);
-    set_lamp(set, vec3_add(at, (Vec3){ 0, -0.35f, -0.3f }), 0.55f);
+    set_lamp(set, at, 0.55f);
+    look_lamps_hangs(set, EAVE_M + 0.10f - at.z);
+    look_lamps_own(set, mark, 0);
 }

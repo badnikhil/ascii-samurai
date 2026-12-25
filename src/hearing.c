@@ -1,5 +1,7 @@
 #include "hearing.h"
 
+#include "fall_sound.h"
+
 /* The rush of wind at an ear: 84.9 dB at 10 mph and 120.3 dB at 60 mph, so p grows with U^2.27
  * (Seidman et al. 2017, cyclists in a wind tunnel; read as a snippet of the abstract). Its spectrum
  * is flat below some 300 Hz and falls by 6 dB an octave above (reviews of hearing aids in wind);
@@ -17,11 +19,11 @@
 /* TASTE: so much of her own speed is wind to her. Whoever runs stops noticing that rush, and at its
  * full level a run over bare ground was louder than her sword. */
 #define OWN_WIND_NOTICED 0.5f
-/* TASTE: above this, a wind of some 6 m/s at her ears, 3 parts in 10 of the true range in dB: the
+/* TASTE: above this, a wind of some 6 m/s at her ears, 2 parts in 10 of the true range in dB: the
  * limiter would bend a gale, and her steps with it. A storm still sounds higher and more restless.
  */
 #define WIND_FULL_PA 0.0225f
-#define WIND_FULL_POWER 0.3f
+#define WIND_FULL_POWER 0.2f
 /* In a cross wind the ear in the lee is the loud one: the air breaks away from the head there. How
  * much louder is an assumption, 6 dB between the two. */
 #define WIND_LEE_PART 0.33f
@@ -64,7 +66,6 @@ typedef struct {
     int32_t hole_cells;    /* and not those of the ring inside */
 } RustleRing;
 
-static Ears her_ears(const HearingFrom *from);
 static void hear_wind(const HearingFrom *from, const Ears *ears, SoundBed *out);
 static void hear_grass(const HearingFrom *from, const Ears *ears, SoundBed *out);
 static void add_ring(const Grass *grass, const Ears *ears, RustleRing ring, Rustle *sum);
@@ -77,10 +78,12 @@ void hearing_init(Hearing *hearing, const Sim *sim) {
 }
 
 void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
-    const Ears ears = her_ears(from);
+    const Ears ears = hearing_ears(from);
     *out = (SoundStep){ 0 };
     hear_wind(from, &ears, &out->bed[SOUND_BED_WIND]);
     hear_grass(from, &ears, &out->bed[SOUND_BED_GRASS]);
+    const FallWater water = sim_fall_water(from->sim);
+    fall_sound_hear(&water, &ears, &out->bed[SOUND_BED_FALL_ROAR], &out->bed[SOUND_BED_FALL_HISS]);
     /* the last ones are left out when a step is full */
     sword_sounds_hear(&hearing->sword, from->sim, &ears, out);
     const GrassMown *mown = &from->sim->grass.mown;
@@ -89,8 +92,7 @@ void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
     stone_sounds_hear(&hearing->stones, from->sim, from->paved_at, &ears, out);
 }
 
-/* without a hero: a head's height over the middle of the ground */
-static Ears her_ears(const HearingFrom *from) {
+Ears hearing_ears(const HearingFrom *from) {
     const Sim *sim = from->sim;
     Vec3 at = sim->gait.body.joint[JOINT_HEAD];
     if (sim->hero_entity == SIM_NO_HERO) {

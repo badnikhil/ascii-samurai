@@ -346,7 +346,7 @@ TEST_F(Walker, planted_feet_are_on_the_slope) {
     }
     terrain_update_height_bounds(t);
     fixture->motion.pos.z = terrain_height(t, fixture->motion.pos.x, fixture->motion.pos.y);
-    hero_gait_stand(&fixture->gait, &fixture->motion, t);
+    hero_gait_stand(&fixture->gait, &fixture->motion, &(EntitySurroundings){ t, NULL });
     int32_t flat = 0;
     for (int32_t i = 0; i < 6 * SIM_HZ; i++) {
         move_on(fixture, (Vec2){ 1.35f, 0 });
@@ -432,7 +432,8 @@ static bool walker_setup(Walker *fixture) {
         return false;
     }
     fixture->motion = (HeroMotion){ .pos = { RUN_START_X_M, 31.3f, 0 }, .grounded = true };
-    hero_gait_stand(&fixture->gait, &fixture->motion, &fixture->ground);
+    hero_gait_stand(&fixture->gait, &fixture->motion,
+                    &(EntitySurroundings){ &fixture->ground, NULL });
     return true;
 }
 
@@ -453,7 +454,7 @@ static void move_on(Walker *w, Vec2 vel_mps) {
     if (m->grounded) {
         m->pos.z = terrain_height(&w->ground, m->pos.x, m->pos.y);
     }
-    hero_gait_step(&w->gait, m, &w->ground, SIM_DT_S);
+    hero_gait_step(&w->gait, m, &(EntitySurroundings){ &w->ground, NULL }, SIM_DT_S);
 }
 
 static void move_for(Walker *w, Vec2 vel_mps, int32_t steps) {

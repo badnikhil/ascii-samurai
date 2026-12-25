@@ -8,7 +8,7 @@
 
 typedef struct { /* what one step of the gait works with */
     const HeroMotion *motion;
-    const Terrain *terrain;
+    const EntitySurroundings *around;
     float dt_s, speed_mps;
     bool creeps; /* slower than any walk: she steps only when she has to */
     Stride stride;

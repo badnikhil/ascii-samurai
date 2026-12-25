@@ -12,6 +12,7 @@
 #include "hud.h"
 #include "input_script.h"
 #include "look_scene.h"
+#include "nature.h"
 #include "platform.h"
 #include "scene.h"
 #include "scene_panel.h"
@@ -25,6 +26,7 @@
 #define FRAMES_TO_SETTLE 20
 #define SETTINGS_PATH "settings.cfg"
 #define MAX_DUMPS 16
+#define PLACE_OFF_MOST_M 200.0f /* --place: farther off is another place */
 #define RAIN_MOST_MM_H 200 /* the hardest hour ever measured had 305 */
 #define DEG (PI_F / 180)
 #define STEP_SOUND_FRAMES (SOUND_HZ / SIM_HZ)
@@ -44,6 +46,10 @@ typedef struct {
     int32_t almanac_day; /* --almanac: print that day's sun and moon and exit; 0 = not asked */
     int32_t start_day;   /* --start: the calendar day and hour the world begins at; 0 = not asked */
     double start_hour;
+    bool has_place; /* --place: she starts there */
+    PlaceKind place;
+    bool is_at_fall; /* that place is the waterfall, which not every seed has */
+    Vec2 off_place_m;
     bool has_rain; /* --rain: so much of it is held */
     float rain_mm_h;
     int32_t ndump, dump_frame[MAX_DUMPS];
@@ -69,6 +75,7 @@ typedef struct {
     HudStats stats;
     LookScene look; /* the picture of the world view */
     Hearing hearing;
+    Nature nature;
     SoundStep heard; /* in the last step */
     bool is_hushed;  /* paused, or another window has the keyboard */
     Sound sound;     /* its mixing side belongs to the sound card's thread */
@@ -81,6 +88,7 @@ static bool parse_value_arg(App *app, const char *key, const char *value);
 static bool parse_dump(Args *a, const char *spec);
 static bool parse_start(Args *a, const char *spec);
 static bool parse_scene(Args *a, const char *name);
+static bool parse_place(Args *a, const char *spec);
 static bool parse_rain(Args *a, const char *text);
 static bool parse_orbit(Args *a, const char *spec);
 static bool parse_tricks(Args *a, const char *names);
@@ -89,6 +97,7 @@ static bool film_frame(FILE *film);
 static void use_baked_cell_size(Settings *s);
 static bool app_init(App *app);
 static void app_free(App *app);
+static bool go_to_wanted_place(App *app);
 static GlrFrame app_frame(const App *app);
 static bool open_renderer(App *app, WindowMode mode);
 static void app_run_steps(App *app, int32_t steps);
@@ -173,7 +182,7 @@ static bool parse_value_arg(App *app, const char *key, const char *value) {
     Args *a = &app->args;
     Settings *s = &app->ui.settings;
     if (!strcmp(key, "--view") || !strcmp(key, "--seed") || !strcmp(key, "--night") ||
-        !strcmp(key, "--detail")) {
+        !strcmp(key, "--detail") || !strcmp(key, "--blow_dim") || !strcmp(key, "--blow_slow")) {
         /* a settings row, for this run */
         char line[PATH_CHARS];
         snprintf(line, sizeof line, "%s=%s", key + strlen("--"), value);
@@ -200,6 +209,9 @@ static bool parse_value_arg(App *app, const char *key, const char *value) {
     }
     if (!strcmp(key, "--start")) {
         return parse_start(a, value);
+    }
+    if (!strcmp(key, "--place")) {
+        return parse_place(a, value);
     }
     if (!strcmp(key, "--rain")) {
         return parse_rain(a, value);
@@ -278,6 +290,26 @@ static bool parse_start(Args *a, const char *spec) {
     a->start_hour = strtod(hour_text, &end);
     a->start_day = (int32_t)day;
     return end != hour_text && *end == '\0' && a->start_hour >= 0 && a->start_hour < 24;
+}
+
+/* "<name>" or "<name>:<east>:<north>": metres from the middle of the place */
+static bool parse_place(Args *a, const char *spec) {
+    static const char FALL[] = "waterfall";
+    const size_t length = strcspn(spec, ":");
+    const char *off = spec + length;
+    a->is_at_fall = length == strlen(FALL) && !strncmp(FALL, spec, length);
+    a->has_place = a->is_at_fall;
+    for (int32_t i = 0; i < PLACE_COUNT; i++) {
+        if (strlen(PLACE_NAMES[i]) == length && !strncmp(PLACE_NAMES[i], spec, length)) {
+            a->place = (PlaceKind)i;
+            a->has_place = true;
+        }
+    }
+    Vec2 *by = &a->off_place_m;
+    int end = 0;
+    const bool is_off = sscanf(off, ":%f:%f%n", &by->x, &by->y, &end) == 2 && off[end] == '\0' &&
+                        fabsf(by->x) <= PLACE_OFF_MOST_M && fabsf(by->y) <= PLACE_OFF_MOST_M;
+    return a->has_place && (*off == '\0' || is_off);
 }
 
 static bool parse_rain(Args *a, const char *text) {
@@ -366,6 +398,7 @@ static bool app_init(App *app) {
         goto fail;
     }
     app->look.tricks_off = app->args.tricks_off;
+    app->ui.no_slow_time = app->args.tricks_off & LOOK_BLOW;
     hud_stats_init(&app->stats);
     SceneConfig scene_config = { .def = app->args.scene,
                                  .sim = { .seed = s->seed, .rain_pct = s->rain_pct },
@@ -379,6 +412,11 @@ static bool app_init(App *app) {
     }
     scene_set_look_ahead(&app->scene, s->look_ahead_pct);
     sim_set_hero_pace(&app->scene.sim, s->hero_pace);
+    if (app->args.has_place && !go_to_wanted_place(app)) {
+        fprintf(stderr, "main: the scene \"%s\" with seed %u has no such --place\n",
+                app->scene.def->name, (unsigned)s->seed);
+        goto fail;
+    }
     if (app->args.start_day) { /* wins over the day and hour of the scene */
         scene_start_at(&app->scene, app->args.start_day, app->args.start_hour * CLOCK_HOUR_S);
     }
@@ -386,11 +424,18 @@ static bool app_init(App *app) {
         scene_hold_rain(&app->scene, app->args.rain_mm_h);
     }
     hearing_init(&app->hearing, &app->scene.sim);
+    nature_init(&app->nature, &app->scene.sim);
     sound_init(&app->sound, s->seed);
     return true;
 fail:
     app_free(app);
     return false;
+}
+
+static bool go_to_wanted_place(App *app) {
+    const Args *a = &app->args;
+    return a->is_at_fall ? scene_go_to_fall(&app->scene, a->off_place_m)
+                         : scene_go_to(&app->scene, a->place, a->off_place_m);
 }
 
 static void app_free(App *app) {
@@ -470,6 +515,7 @@ static void app_hear(App *app) {
                                scene_is_world_view(&app->scene) ? app->scene.def->paved_at : NULL };
     hearing_step(&app->hearing, &from, &app->heard);
     app->heard.loudness = loudness_of(app);
+    nature_hear(&app->nature, &from, &app->heard);
     sound_post(&app->sound, &app->heard); /* lost where nobody listens */
 }
 
@@ -519,6 +565,7 @@ static void app_draw(App *app, float alpha) {
                                 (float)s->fb_w / (float)s->fb_h,
                                 app->scene.def->dress };
         look_scene_collect(&app->look, &from);
+        look_blow_collect(&app->look, &app->scene.blow, &app->scene.sim, s->blow_dim);
     }
     draw_hud(app);
     menu_draw(&app->ui.menu, &app->ui.settings, &app->hud);
@@ -602,11 +649,16 @@ static int run_headless(App *app) {
     }
     float *cpu_ms = gpu_ms + room, *both_ms = cpu_ms + room;
     double t0 = platform_seconds(), sum_step = 0, sum_draw = 0;
+    float shown = 1; /* of the last step: all of it, but in a film whose time runs slower */
     for (int32_t f = 0; f < a->frames; f++) {
-        if (a->play_path) {
-            app_run_steps(app, 1);
-        } else {
-            app_step_built_in_script(app);
+        shown += film ? ui_pace(&app->ui, &app->scene) : 1;
+        if (shown > 1) {
+            shown -= 1;
+            if (a->play_path) {
+                app_run_steps(app, 1);
+            } else {
+                app_step_built_in_script(app);
+            }
         }
         if (wav.file) {
             float stereo[STEP_SOUND_FRAMES * SOUND_CHANNELS];
@@ -614,7 +666,7 @@ static int run_headless(App *app) {
             wav_write(&wav, stereo, STEP_SOUND_FRAMES);
         }
         hold_orbit(app, f);
-        app_draw(app, 1.0f);
+        app_draw(app, shown);
         if (need_gl) {
             app_submit(app);
             glr_finish(); /* no swap here: finish so the GPU timer and the still are complete */
@@ -722,6 +774,7 @@ static int run_window(App *app) {
         return 1;
     }
     platform_open_sound(mix_for_card, &app->sound);
+    hold_orbit(app, 0); /* where it starts: he can turn and zoom from there */
     double prev = platform_seconds();
     while (!input_frame_pressed(app->input, ACT_QUIT)) {
         double now = platform_seconds();
@@ -738,6 +791,7 @@ static void window_frame(App *app, double elapsed_s) {
     platform_poll(app->input);
     int32_t steps = ui_frame(&app->ui, app->input, &app->scene, elapsed_s);
     platform_set_fullscreen(app->ui.settings.fullscreen);
+    platform_show_pointer(menu_is_open(&app->ui.menu));
     app->is_hushed = ui_is_paused(&app->ui) || !platform_has_focus();
     app_run_steps(app, steps);
     if (app->is_hushed) {
@@ -772,6 +826,9 @@ static void usage(FILE *out) {
         "            [--headless --frames N --dump <frame>:<still.ppm> ...]\n"
         "            [--menu main|settings]   start with the pause menu open (for stills)\n"
         "            [--start DAY:HOUR]   the world begins on day 1..365 at that hour: 186:23.5\n"
+        "            [--place NAME[:EAST:NORTH]]   on the island: metres from its middle; village,\n"
+        "                          pond, ford, beach, bamboo, shrine hill, forest, pass, north shore,\n"
+        "                          waterfall (from its shore)\n"
         "            [--rain MM]   it rains so many mm an hour: 1 light, 4 steady, 20 a downpour\n"
         "                          (in frost none is seen)\n"
         "            [--night dark|readable]\n"

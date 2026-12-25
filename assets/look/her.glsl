@@ -6,17 +6,18 @@ layout(location = 2) in vec2 aPlace;
 layout(location = 3) in uint aStuff;
 layout(location = 4) in vec3 aWeave;
 layout(location = 5) in uint aPart;
-out vec3 vWeave;
+layout(location = 6) in float aShare;
+out vec3 vWeave, vPos;
 out vec2 vPlace;
 flat out int vStuff, vPart;
 void main() {
-    vPlace = aPlace; vWeave = aWeave; vStuff = int(aStuff); vPart = int(aPart);
-    gl_Position = to_screen * vec4(eye_grown(vStuff, aPos), 1.0);
+    vPos = carried(aPos, aPart, aShare); vPlace = aPlace; vWeave = aWeave; vStuff = int(aStuff); vPart = int(aPart);
+    gl_Position = to_screen * vec4(eye_grown(vStuff, vPos), 1.0);
     gl_Position.z -= nearer_z(nearer_m(vStuff), gl_Position.w);
 }
 #else
 uniform sampler2D uHerLight, uHerForm;
-in vec3 vWeave;
+in vec3 vWeave, vPos;
 in vec2 vPlace;
 flat in int vStuff, vPart;
 out vec4 outColour;
@@ -57,6 +58,8 @@ Sheet letters(vec3 weave, float tall_m, vec2 dWx, vec2 dWy) {
     return Sheet(light.rgb, glyph_ink(glyph, own * (q - cell - 0.5) / vec2(1.0, 1.08) + 0.5, own * dx, own * dy, light.a));
 }
 void main() {
+    if (is_under_water(vPos)) discard;
+    if (is_off_eye(vStuff, vPlace)) discard;
     vec3 weave = hung(vStuff, vWeave, vPart);
     vec2 dWx = dFdx(weave.xy), dWy = dFdy(weave.xy);
     vec2 px = gl_FragCoord.xy;
@@ -78,7 +81,7 @@ void main() {
         Sheet finer = letters(weave, tall_m / FINER, dWx, dWy);
         sheet = Sheet(mix(sheet.colour, finer.colour, next), mix(sheet.ink, finer.ink, next));
     }
-    float near = close_by(px_per_m);
+    float near = vStuff == EYE ? smoothstep(270.0, 540.0, px_per_m) : close_by(px_per_m); // an eye of few pixels is a light, no picture
     vec3 seen = (has(FILL) ? light.rgb * ground_of(vStuff, light.a) : vec3(0.0));
     // where one colour meets another the border goes straight through the letters
     vec3 other = normalize(sheet.colour + 1e-3) - normalize(light.rgb + 1e-3);
@@ -86,7 +89,7 @@ void main() {
     if (has(LETTERS)) seen = mix(seen, sheet.colour * ink_of(vStuff, light.a), sheet.ink);
 
     // where one form lies over another: a soft shade, and close to the edge a dark line
-    if (has(CONTACT)) seen *= 1.0 - 0.80 * smoothstep(0.05, 0.55, covered(px, form.z, 0.050 * px_per_m));
+    if (has(CONTACT)) seen *= 1.0 - (is_skin(vStuff) ? 0.42 : 0.80) * smoothstep(0.05, 0.55, covered(px, form.z, 0.050 * px_per_m));
     float line = 0.0, rim = 0.0;
     for (int i = 0; i < 4; i++) {
         vec2 by = vec2(i < 2 ? 1 - 2 * i : 0, i < 2 ? 0 : 5 - 2 * i);
@@ -100,16 +103,24 @@ void main() {
         float there = form_at(px + LIT[i]).z;
         rim = max(rim, smoothstep(0.06, 0.16, there - form.z));
     }
-    if (has(RIM)) seen += (light.rgb * 0.5 + mix(vec3(0.16, 0.21, 0.30), vec3(0.24, 0.21, 0.16), lit_rgb.w)) * rim * smoothstep(0.05, 0.35, light.a) * mix(1.7, 1.0, near);
+    if (has(RIM) && vStuff != HAIR && vStuff != TAIL) seen += (light.rgb * 0.5 + mix(vec3(0.16, 0.21, 0.30), vec3(0.24, 0.21, 0.16), lit_rgb.w)) * rim * smoothstep(0.05, 0.35, light.a) * mix(1.7, 1.0, near);
     seen = min(seen, vec3(mix(2.4, 1.35, shade_rgb.w)));
-    // An eye is one sign, bright, on a paler light that fills the lids; closed, the lids are a thin line.
-    vec2 on_eye = (vPlace - 0.5) / vec2(0.62, 1.05) + 0.5, eye_dx = dFdx(on_eye), eye_dy = dFdy(on_eye);
-    float inner = in_eye(vPlace, eyes[0].w), soft = clamp(fwidth(vPlace.y) * 1.2, 0.02, 0.5);
-    float sign_ = glyph_ink(32.0, clamp(on_eye, 0.0, 1.0), eye_dx, eye_dy, 0.9); // @
-    if (vStuff == EYE) {
-        vec3 bright = EYE_LIGHT * 1.1 + vec3(1.0, 1.25, 1.2) * max(sign_, 1.3 - 1.3 * near);
-        seen = mix(seen, bright, smoothstep(-soft, soft, inner));
+    if (vStuff == EYE) { // white, iris, pupil and lashes; the iris is the light. From far off only that is left.
+        float open = eyes[0].w, inner = in_eye(vPlace, open), soft = clamp(fwidth(vPlace.y) * 2.0, 0.02, 0.6);
+        float iris = iris_at(vPlace), round_ = clamp(fwidth(iris), 0.03, 0.5), day = lit_rgb.w;
+        vec3 white = vec3(0.92, 0.90, 0.92) * light.rgb / max(max(light.r, max(light.g, light.b)), 1e-3) * min(luminance(light.rgb) * 1.25, 0.85) * mix(0.30, 1.0, smoothstep(0.0, 0.42, -eye_lids(vPlace, open).y)) * mix(0.55, 1.0, smoothstep(1.0, 0.62, abs(vPlace.x - 0.5) / 0.40));
+        vec3 blue = EYE_LIGHT * mix(2.3, 1.1, smoothstep(0.40, 0.90, iris)) + vec3(0.05, 0.14, 0.12) * smoothstep(0.9, 0.4, iris);
+        blue *= 0.80 + 0.22 * sin(atan(1.0 - 2.0 * vPlace.y, vPlace.x - 0.5) * 17.0) * smoothstep(0.35, 0.6, iris);
+        blue *= mix(0.30, 1.0, smoothstep(0.02, 0.44, -eye_lids(vPlace, open).y)); // in the shade of the lid
+        blue *= mix(1.0, 0.16, smoothstep(0.80, 0.98, iris)); // its dark edge
+        blue *= mix(0.02, 1.0, smoothstep(0.40 - round_, 0.40 + round_, iris)); // the pupil
+        blue += 1.6 * smoothstep(0.17, 0.10, length(vec2((vPlace.x - 0.5) * 2.0 / 0.370 + 0.28, (0.95 - 2.0 * vPlace.y) / 0.61 - 0.30)));
+        blue *= mix(1.45, 0.80 * mix(1.0, 0.42 + 0.75 * luminance(light.rgb), 0.55), day); // it is a light of its own
+        vec3 eye_ = mix(blue, white, smoothstep(1.0 - round_, 1.0 + round_, iris));
+        eye_ = mix((EYE_LIGHT * 2.2 + vec3(0.15, 0.55, 0.65)) * mix(1.5, 1.0, day), eye_, near);
+        seen = mix(seen, eye_, smoothstep(-soft, soft, inner));
+        seen = mix(seen, vec3(0.012, 0.010, 0.014), max(lashes(vPlace, open), 0.6 * under_lid(vPlace, open)) * mix(0.10, 1.0, near)); // far off only the light is left
     }
-    outColour = vec4(seen, 1.0);
+    outColour = vec4(seen * under_water(vPos), 1.0);
 }
 #endif

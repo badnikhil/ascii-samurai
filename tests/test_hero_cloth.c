@@ -196,6 +196,32 @@ TEST_F(Dancer, the_hakama_opens_when_she_comes_down) {
     CHECK(up_m > 0 && down_m > 1.25f * up_m);
 }
 
+/* Whipped into the corner between shoulder and trunk, the way out of the one leads into the other.
+ */
+TEST_F(Dancer, hair_between_shoulder_and_trunk_gets_out_of_both) {
+    dance(fixture, 1, (Vec2){ 0, 0 });
+    HeroCloth *outfit = &fixture->sim.outfit;
+    Cloth *cloth = &outfit->cloth;
+    const ClothPiece *tail = &cloth->pieces[OUTFIT_TAIL];
+    const BodyPose pose = body_pose_at(&fixture->sim.gait.body, 1);
+    BodySolids solids;
+    body_solids_at(&solids, &pose, outfit->origin, STUFF_BIT(STUFF_SHIRT));
+    const ClothUnder under = { STUFF_BIT(STUFF_SHIRT), 0.02f };
+    Rng rng;
+    rng_seed(&rng, 8);
+    float deepest_m = 0;
+    for (int32_t i = 0; i < 4000; i++) {
+        const Vec3 off = { 0.2f * (rng_unit(&rng) - 0.5f), 0.2f * (rng_unit(&rng) - 0.5f),
+                           0.2f * (rng_unit(&rng) - 0.5f) };
+        const Vec3 shoulder = vec3_sub(pose.joint[JOINT_SHOULDER + i % SIDE_COUNT], outfit->origin);
+        const int32_t node = tail->first + tail->rows - 1;
+        cloth->pos[node] = cloth->before[node] = vec3_add(shoulder, off);
+        cloth_keep_out(cloth, tail, under, &solids, &solids);
+        deepest_m = fmaxf(deepest_m, depth_in_body(&solids, under.stuffs, cloth->pos[node]));
+    }
+    CHECK_NEAR(deepest_m, 0, 0.001);
+}
+
 /* any keys at all, the sword's too, in gusts, for a minute (20 in a soak); then she stands still */
 TEST_F(Dancer, a_minute_of_anything_leaves_it_whole_and_outside_her) {
     Rng rng;

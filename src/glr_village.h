@@ -1,0 +1,16 @@
+/* glr_village: the village on the graphics card: its faces, sent once, and the smoke over its
+ * roofs. glr_look says when, and with which program and pass. */
+#ifndef GLR_VILLAGE_H
+#define GLR_VILLAGE_H
+#include "glr_gl.h"
+#include "village_look.h"
+
+#define GLR_VILLAGE_FAR_M 130.0f /* its middle from her: then nothing of it is in the picture */
+
+void glr_village_init(void);
+void glr_village_shutdown(void);
+/* with the program in use, whose uFrom is at `from_at`; origin: what the picture counts from */
+void glr_village_draw(const VillageLook *village, Vec3 origin, GLint from_at);
+/* the same, blended over the picture; uSmoke[] is at `smoke_at` */
+void glr_village_draw_smoke(const VillageLook *village, Vec3 origin, GLint smoke_at);
+#endif

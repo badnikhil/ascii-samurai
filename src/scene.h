@@ -10,6 +10,7 @@
 #include "camera.h"
 #include "eye.h"
 #include "input.h"
+#include "look_blow.h"
 #include "must_check.h"
 #include "orbit.h"
 #include "scene_list.h"
@@ -38,7 +39,9 @@ typedef struct {
     bool map;              /* the whole ground from above instead of the view around her */
     float base_cells_per_metre;
     Orbit orbit; /* the camera of the world view */
+    Blow blow;   /* and what it shows of her cuts */
     bool lacks_world_view;
+    bool chose_distance; /* he turned the wheel: no waterfall moves the camera away from there */
 } Scene;
 
 MUST_CHECK bool scene_init(Scene *s, const SceneConfig *config);
@@ -56,6 +59,10 @@ void scene_set_look_ahead(Scene *s, int32_t percent_of_screen);
 void scene_run_steps(Scene *s, InputState *input, int32_t steps);
 /* another day and time of day at once, with eyes used to its light */
 void scene_start_at(Scene *s, int32_t day_of_year, double day_s);
+/* she stands so far east and north of the middle of a place; false: the ground is not the island */
+MUST_CHECK bool scene_go_to(Scene *s, PlaceKind place, Vec2 off_m);
+/* the same from the shore of the waterfall's pool; false: this ground has no waterfall */
+MUST_CHECK bool scene_go_to_fall(Scene *s, Vec2 off_m);
 void scene_hold_rain(Scene *s, float rate_mm_h); /* there at once; 0: a clear sky */
 /* how the eye sees the world's light in the scene's view */
 GlrGrade scene_grade(const Scene *s, NightMode night);

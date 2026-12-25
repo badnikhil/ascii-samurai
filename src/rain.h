@@ -46,7 +46,8 @@ typedef enum {
     RAIN_ON_SOLID, /* stone, wood */
     RAIN_ON_ROOF,
     RAIN_ON_LEAVES,
-    RAIN_ON_WATER
+    RAIN_ON_WATER,
+    RAIN_BY_FOOT /* no drop: her foot came down where water stands */
 } RainSurface;
 
 typedef struct { /* a roof's slope or a cushion of leaves: a plate over a rectangle or an ellipse */
@@ -56,7 +57,7 @@ typedef struct { /* a roof's slope or a cushion of leaves: a plate over a rectan
     Vec2 rise;   /* of the upper side, metres per metre east and north */
     bool is_round;
     RainSurface surface;
-    float held_mm3; /* on a roof: what has landed and not yet dripped, times pi / 6 */
+    float held_mm3; /* on a roof or leaves: what has landed and not yet dripped, times 6 / pi */
 } RainCover;
 
 typedef struct {
@@ -117,6 +118,8 @@ bool rain_add_cover(Rain *rain, const RainCover *cover);
 void rain_settle(Rain *rain);
 /* In dry weather it does nothing. */
 void rain_step(Rain *rain, const RainAround *around, float dt_s);
+/* a splash that is no drop's, now; it counts among the landings */
+void rain_splash(Rain *rain, Vec3 at);
 uint32_t rain_hash(const Rain *rain);
 
 /* mm/h that reach the ground there, slanting in below roofs as the wind makes it; 0 farther from

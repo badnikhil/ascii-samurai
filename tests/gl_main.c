@@ -143,7 +143,7 @@ TEST_F(Window, game_behind_another_window_is_silent) {
     glr_shutdown();
 }
 
-/* but not in the flat views, which do not show them */
+/* in every view: they are solid, she stands on them */
 TEST_F(Window, flat_stones_of_the_lane_are_heard_under_her_feet) {
     static char *VIEWS[] = { "world", "topdown" };
     App *app = fixture->app;
@@ -151,9 +151,23 @@ TEST_F(Window, flat_stones_of_the_lane_are_heard_under_her_feet) {
         char *argv[] = { "game", "--scene", "lane", "--view", VIEWS[i] };
         app_free(app);
         REQUIRE(parse_args(app, 5, argv) && app_init(app));
-        CHECK_NEAR(tone_of_a_landing_hz(app, (Vec2){ 64 - 7.6f, 64 - 0.9f }), i == 0 ? 165 : 72,
-                   i == 0 ? 20 : 9);
+        CHECK_NEAR(tone_of_a_landing_hz(app, (Vec2){ 64 - 7.6f, 64 - 0.9f }), 165, 20);
     }
+}
+
+TEST_F(Window, crickets_are_heard_in_a_summer_night) {
+    App *app = fixture->app;
+    char *argv[] = { "game", "--scene", "meadow", "--start", "230:22.5" };
+    app_free(app);
+    REQUIRE(parse_args(app, 5, argv) && app_init(app));
+    int32_t chirps = 0;
+    for (int32_t i = 0; i < 5 * SIM_HZ; i++) {
+        app_run_steps(app, 1);
+        for (int32_t k = 0; k < app->heard.strike_count; k++) {
+            chirps += app->heard.strikes[k].is_choir;
+        }
+    }
+    CHECK(chirps > 5);
 }
 
 TEST_F(Window, sound_can_be_switched_off) {
@@ -202,6 +216,35 @@ TEST_F(Window, wav_of_a_headless_run_has_its_length_and_is_not_silent) {
     }
     CHECK(most > 10);
     fclose(file);
+}
+
+/* What the app has to pass on: the setting to the picture, slow time to the film. */
+TEST_F(Window, dimming_follows_its_setting) {
+    App *app = fixture->app;
+    app->scene.view = VIEW_WORLD;
+    app->scene.blow.breath_steps = 25;
+    app->ui.settings.blow_dim = false;
+    app_draw(app, 1);
+    CHECK_NEAR(app->look.blow.dim, 0, 0);
+    app->ui.settings.blow_dim = true;
+    app_draw(app, 1);
+    CHECK(app->look.blow.dim > 0.6f);
+}
+
+TEST_F(Window, film_shows_slow_time_and_look_off_blow_ends_it) {
+    App *app = fixture->app;
+    app->args.film_path = "/dev/null";
+    app->args.frames = 12;
+    app->scene.view = VIEW_WORLD;
+    app->scene.blow.breath_steps = 1;
+    const uint64_t before = (uint64_t)sim_step_count(&app->scene.sim);
+    REQUIRE(run_headless(app) == 0);
+    const uint64_t steps = (uint64_t)sim_step_count(&app->scene.sim) - before;
+    CHECK(steps >= 5 && steps <= 9);
+    char *argv[] = { "game", "--view", "world", "--look-off", "blow" };
+    REQUIRE(restart(app, argv, 5));
+    app->scene.blow.breath_steps = 1;
+    CHECK_NEAR(ui_pace(&app->ui, &app->scene), 1, 0);
 }
 
 TEST_F(Window, sound_file_needs_a_headless_run) {
@@ -514,7 +557,7 @@ static float tone_of_a_landing_hz(App *app, Vec2 at) {
     for (int32_t i = 0; i < 2 * SIM_HZ; i++) {
         app_run_steps(app, 1);
         for (int32_t k = 0; k < app->heard.strike_count; k++) {
-            if (app->heard.strikes[k].tone_pa > 0) {
+            if (app->heard.strikes[k].tone_pa > 0 && !app->heard.strikes[k].is_choir) {
                 return app->heard.strikes[k].tone_hz;
             }
         }

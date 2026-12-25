@@ -62,12 +62,12 @@ BENCH(sword_among_things, "hero_sword among posts and stones", BENCH_PART, SWORD
         const Vec3 stone = { 50 + 0.9f * sinf(round), 50 + 0.9f * cosf(round), 1.2f };
         bodies_add(&bodies, &(BodySpawn){ .pos = stone, .radius_m = 0.05f, .mass_kg = 1.4f });
     }
-    hero_gait_stand(&gait, &motion, &ground);
+    hero_gait_stand(&gait, &motion, &(EntitySurroundings){ &ground, NULL });
     hero_sword_put_on(&sword, &gait.body);
     for (int32_t i = 0; bench_next_frame(bench); i++) {
         Input in = { 0 };
         in.pressed[ACT_ATTACK] = i % CUT_EVERY_STEPS == 0;
-        hero_gait_step(&gait, &motion, &ground, SIM_DT_S);
+        hero_gait_step(&gait, &motion, &(EntitySurroundings){ &ground, NULL }, SIM_DT_S);
         bench_begin(bench);
         hero_sword_step(&sword, &in, false, SIM_DT_S);
         gait.stance = hero_sword_stance(&sword);

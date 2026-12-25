@@ -4,8 +4,9 @@
  * (running), arms against the legs, and a lean into every push and turn.
  *
  * It moves nobody. Whoever moves the hero fills a HeroMotion; the gait follows, whatever the
- * motion does, so the controller can change without a line here. The feet stand on the terrain,
- * but no balance or grip is worked out. */
+ * motion does, so the controller can change without a line here. The feet stand on the terrain
+ * and on the flat tops of things (around->colliders; NULL: there are none), but no balance or grip
+ * is worked out. */
 #ifndef HERO_GAIT_H
 #define HERO_GAIT_H
 #include <stdbool.h>
@@ -13,8 +14,8 @@
 
 #include "hero_motion.h"
 #include "skeleton.h"
-#include "terrain.h"
 #include "vec.h"
+#include "world.h"
 
 #define HERO_STILL_MPS 0.05f /* slower than that she stands */
 
@@ -66,8 +67,9 @@ typedef struct {
 } HeroGait;
 
 /* standing still at motion->pos, turned to motion->heading_rad */
-void hero_gait_stand(HeroGait *gait, const HeroMotion *motion, const Terrain *terrain);
+void hero_gait_stand(HeroGait *gait, const HeroMotion *motion, const EntitySurroundings *around);
 /* one step, after the motion's own */
-void hero_gait_step(HeroGait *gait, const HeroMotion *motion, const Terrain *terrain, float dt_s);
+void hero_gait_step(HeroGait *gait, const HeroMotion *motion, const EntitySurroundings *around,
+                    float dt_s);
 uint32_t hero_gait_hash(const HeroGait *gait);
 #endif

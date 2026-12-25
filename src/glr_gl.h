@@ -10,6 +10,7 @@
 /* clang-format off */
 #define GL_FUNCS(X)                                                                                \
     X(PFNGLGETSTRINGPROC, glGetString)                                                             \
+    X(PFNGLFRAMEBUFFERTEXTURELAYERPROC, glFramebufferTextureLayer)                                 \
     X(PFNGLGETERRORPROC, glGetError)                                                               \
     X(PFNGLGETINTEGERVPROC, glGetIntegerv)                                                         \
     X(PFNGLVIEWPORTPROC, glViewport)                                                               \
@@ -38,6 +39,7 @@
                             PFNGLUNIFORM2FPROC, glUniform2f) X(PFNGLUNIFORM4FPROC, glUniform4f)    \
                             X(PFNGLUNIFORM3FPROC, glUniform3f)                                     \
                             X(PFNGLUNIFORM2FVPROC, glUniform2fv)                                   \
+                            X(PFNGLUNIFORM4FVPROC, glUniform4fv)                                   \
                             X(PFNGLGENVERTEXARRAYSPROC,                                            \
                               glGenVertexArrays) X(PFNGLBINDVERTEXARRAYPROC, glBindVertexArray)    \
                                 X(PFNGLDELETEVERTEXARRAYSPROC, glDeleteVertexArrays) X(            \
@@ -55,6 +57,9 @@
                                                                   glGetQueryObjectui64v)           \
                                                                     X(PFNGLDELETEQUERIESPROC,      \
                                                                       glDeleteQueries)             \
+    X(PFNGLCOLORMASKPROC, glColorMask)                                                             \
+    X(PFNGLUNIFORM4IVPROC, glUniform4iv)                                                           \
+    X(PFNGLUNIFORM4FVPROC, glUniform4fv)                                                           \
     X(PFNGLGENERATEMIPMAPPROC, glGenerateMipmap)                                                   \
     X(PFNGLENABLEPROC, glEnable)                                                                   \
     X(PFNGLDISABLEPROC, glDisable)                                                                 \
@@ -71,6 +76,7 @@
     X(PFNGLGENBUFFERSPROC, glGenBuffers)                                                           \
     X(PFNGLBINDBUFFERPROC, glBindBuffer)                                                           \
     X(PFNGLBUFFERDATAPROC, glBufferData)                                                           \
+    X(PFNGLBUFFERSUBDATAPROC, glBufferSubData)                                                     \
     X(PFNGLDELETEBUFFERSPROC, glDeleteBuffers)                                                     \
     X(PFNGLBINDBUFFERBASEPROC, glBindBufferBase)                                                   \
     X(PFNGLGETUNIFORMBLOCKINDEXPROC, glGetUniformBlockIndex)                                       \
@@ -79,9 +85,15 @@
     X(PFNGLVERTEXATTRIBPOINTERPROC, glVertexAttribPointer)                                         \
     X(PFNGLVERTEXATTRIBIPOINTERPROC, glVertexAttribIPointer)                                       \
     X(PFNGLENABLEVERTEXATTRIBARRAYPROC, glEnableVertexAttribArray)                                 \
+    X(PFNGLTRANSFORMFEEDBACKVARYINGSPROC, glTransformFeedbackVaryings)                             \
+    X(PFNGLBEGINTRANSFORMFEEDBACKPROC, glBeginTransformFeedback)                                   \
+    X(PFNGLENDTRANSFORMFEEDBACKPROC, glEndTransformFeedback)                                       \
+    X(PFNGLVERTEXATTRIB4FPROC, glVertexAttrib4f)                                                   \
+    X(PFNGLDISABLEVERTEXATTRIBARRAYPROC, glDisableVertexAttribArray)                               \
     X(PFNGLVERTEXATTRIBDIVISORPROC, glVertexAttribDivisor)                                         \
     X(PFNGLDRAWELEMENTSPROC, glDrawElements)                                                       \
     X(PFNGLDRAWARRAYSINSTANCEDPROC, glDrawArraysInstanced)                                         \
+    X(PFNGLFRAMEBUFFERTEXTURELAYERPROC, glFramebufferTextureLayer)                                 \
     X(PFNGLDRAWELEMENTSINSTANCEDPROC, glDrawElementsInstanced)                                     \
     X(PFNGLTEXIMAGE3DPROC, glTexImage3D)                                                           \
     X(PFNGLGENRENDERBUFFERSPROC, glGenRenderbuffers)                                               \

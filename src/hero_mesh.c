@@ -6,6 +6,7 @@
 #include "hero_hand.h"
 #include "hero_head.h"
 #include "hero_katana.h"
+#include "hero_scarf.h"
 #include "hero_shape.h"
 #include "rotation.h"
 
@@ -32,7 +33,8 @@ static HandPose hand_pose(const HeroFigure *her, const BodyPose *pose, int32_t s
 
 /* Which order the parts come in is their number for good: cut_all and this go through them alike.
  */
-void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float alpha) {
+void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float alpha,
+                   FormBones *bones) {
     if (!forms_are_cut()) {
         cut_all();
     }
@@ -42,7 +44,7 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
     const KatanaPlace katana = hero_katana_at(her->sword, &pose, alpha);
     hold_arms_off(&pose, her->sword, &katana, alpha);
     const TrunkFrames trunk = trunk_frames(&pose);
-    FormFitting fit = forms_begin(mesh, origin);
+    FormFitting fit = forms_begin(mesh, origin, bones);
     hero_dress_put(&fit, &trunk);
     /* hair hangs down when she bows: its ends stay nearer to the chest */
     const FormFrame loose = { trunk.head.at,
@@ -53,6 +55,9 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
     const FormFrame skull = { trunk.head.at, trunk.head.axes, { 0, 0, 0 } };
     const FormFrame ends = { loose.at, loose.axes, { 0, 0, 0 } };
     hero_head_put(&fit, &skull, &ends);
+    hero_scarf_put(&fit, &trunk);
+    /* hands, cloth and sword touch each other: what moves one of them has to find all as points */
+    fit.by_points = true;
     Drape drape = { .pose = &pose,
                     .cloth = her->outfit,
                     .alpha = alpha,
@@ -76,6 +81,7 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
 static void cut_all(void) {
     hero_dress_cut();
     hero_head_cut();
+    hero_scarf_cut();
     hero_hand_cut(SIDE_LEFT);
     hero_hand_cut(SIDE_RIGHT);
     hero_drape_cut();
@@ -157,14 +163,12 @@ static HandPose hand_pose(const HeroFigure *her, const BodyPose *pose, int32_t s
         hero_sword_channel_at(sword, side == SIDE_LEFT ? SWORD_LEFT : SWORD_RIGHT, alpha), 0, 1);
     const float on_mouth =
         side == SIDE_LEFT ? clampf(hero_sword_channel_at(sword, SWORD_LEFT_MOUTH, alpha), 0, 1) : 0;
-    HandGrip grip = { fist, hero_sword_at(sword, alpha).axes.fwd, on_hilt };
-    if (on_mouth > on_hilt) {
-        const Vec3 to_tip = hero_sheath_at(sword, alpha).to_tip;
-        grip = (HandGrip){ vec3_add(fist, vec3_scale(to_tip, SHEATH_GRIP_M * on_mouth)),
-                           vec3_scale(to_tip, -1), on_mouth };
-    }
-    /* open while it goes from the one to the other */
-    grip.weight = clampf(1 - 2 * (1 - grip.weight), 0, 1);
-    return (HandPose){ pose->joint[JOINT_ELBOW + side], wrist, tip, &pose->axes[TURNS_WITH_CHEST],
-                       grip };
+    const Vec3 to_tip = hero_sheath_at(sword, alpha).to_tip;
+    return (HandPose){ pose->joint[JOINT_ELBOW + side],
+                       wrist,
+                       tip,
+                       &pose->axes[TURNS_WITH_CHEST],
+                       { fist, hero_sword_at(sword, alpha).axes.fwd, on_hilt },
+                       { vec3_add(fist, vec3_scale(to_tip, SHEATH_GRIP_M * on_mouth)),
+                         vec3_scale(to_tip, -1), on_mouth } };
 }

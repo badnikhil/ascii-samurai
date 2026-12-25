@@ -13,6 +13,7 @@
  * into a ring. sound_mix neither allocates nor waits nor calls the system. */
 #ifndef SOUND_H
 #define SOUND_H
+#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -21,6 +22,7 @@
 #define SOUND_HZ 48000
 #define SOUND_CHANNELS 2      /* left, right, left, ... */
 #define SOUND_VOICES 32       /* strikes heard at once; one more takes the place of the weakest */
+#define SOUND_CHOIR_VOICES 16 /* the same again for what is_choir */
 #define SOUND_STEP_STRIKES 16 /* in one post */
 #define SOUND_QUEUE_STEPS 64u /* a power of 2 */
 
@@ -40,20 +42,46 @@ typedef struct {
     float tone_pa; /* at its first peak, if it did not fade; 0: no tone */
     float tone_hz;
     float tone_fade_s; /* to 1/e */
+    float hold_s;      /* it stays as loud as it began for so long, and only then dies away */
+    float tone_to_hz;  /* the tone glides there while it is held; 0: it stays */
     float noise_pa;    /* rms, the same way; 0: no noise */
     float noise_fade_s;
     SoundNoise noise;
     SoundSides gain; /* with this and the next from ears_place in ears.h */
     float air_hz;    /* the way through the air takes what is above; 0: nothing */
+    /* The same again so many times, one voice for all of them: the pulses of a cricket. repeat_s
+     * is from start to start, and each is repeat_gain times as loud as the one before. */
+    int32_t repeats;
+    float repeat_s, repeat_gain;
+    bool is_choir; /* animals and drops: they have voices of their own and never take one from a
+                      step or a blow */
 } SoundStrike;
 
 typedef struct {
     SoundSides pa; /* rms at each ear */
     SoundNoise noise;
     float unrest, unrest_hz; /* the level flutters by itself: by what part of it, how fast */
+    /* Over 0: only what is this near to ring_hz is let through, instead of what lies between the
+     * corners of the noise: many animals that sing on one pitch. */
+    float ring_width_hz, ring_hz;
 } SoundBed;
 
-typedef enum { SOUND_BED_WIND, SOUND_BED_GRASS, SOUND_BEDS } SoundBedKind;
+typedef enum {
+    SOUND_BED_WIND,
+    SOUND_BED_GRASS,
+    SOUND_BED_SEA,       /* the whole shore, from far */
+    SOUND_BED_BREAKER_1, /* the wave that breaks near her, and the one after it */
+    SOUND_BED_BREAKER_2,
+    SOUND_BED_RAIN_SOFT, /* on grass, leaves and soil */
+    SOUND_BED_RAIN_HARD, /* on stone, roof and water */
+    SOUND_BED_CRICKETS,
+    SOUND_BED_CICADAS,
+    SOUND_BED_RIVER_LOW,  /* the rush */
+    SOUND_BED_RIVER_HIGH, /* the foam over it */
+    SOUND_BED_FALL_ROAR,
+    SOUND_BED_FALL_HISS,
+    SOUND_BEDS
+} SoundBedKind;
 
 typedef struct {    /* one step of the simulation */
     float loudness; /* 0..1: the player's volume, 0 while the game is paused */
@@ -65,17 +93,22 @@ typedef struct {    /* one step of the simulation */
 typedef struct { /* a SoundNoise as the samples need it */
     float grain_chance, grain_size;
     float low_share, high_share; /* of the way to its input that each filter goes in a sample */
+    float ring_on, ring_back;    /* how much of its last two samples a ringing bed keeps; or 0 */
 } SoundFilter;
 
-typedef struct { /* one ear's own noise of a bed */
-    float low, high;
+typedef struct {     /* one ear's own noise of a bed */
+    float low, high; /* or the last two samples of a bed that rings */
     float pa, wanted_pa;
     float unrest; /* mean 0, spread 1 */
 } SoundBedEar;
 
 typedef struct {
     bool active;
-    int32_t wait;                         /* samples until it begins */
+    SoundStrike strike;
+    int32_t wait;                  /* samples until it begins */
+    int32_t repeats, until_repeat; /* still to come; samples */
+    int32_t held_ticks;            /* still to come */
+    float tone_hz;
     float missing, rise_keeps;            /* 1 - how far it has risen */
     float tone_x, tone_y, turn_x, turn_y; /* a pointer that turns and shrinks */
     float noise_pa, noise_keeps;
@@ -96,12 +129,17 @@ typedef struct {
     SoundNoise noise[SOUND_BEDS]; /* on its way there */
     SoundFilter filter[SOUND_BEDS];
     SoundBedEar ear[SOUND_BEDS][SOUND_CHANNELS];
-    SoundVoice voice[SOUND_VOICES];
+    SoundVoice voice[SOUND_VOICES + SOUND_CHOIR_VOICES]; /* the choir last */
     int32_t until_tick;
     float cut[SOUND_CHANNELS]; /* what the voices that gave way leave behind: it dies away */
     float cut_keeps;
     uint32_t cut_voices; /* so many gave way */
 } Sound;
+
+/* dB re 20 uPa */
+static inline float sound_pascals(float level_db) {
+    return 20e-6f * powf(10, level_db / 20);
+}
 
 void sound_init(Sound *sound, uint32_t seed); /* silence */
 /* False when nobody has mixed for SOUND_QUEUE_STEPS posts: then this one is lost. */

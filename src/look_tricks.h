@@ -15,7 +15,11 @@
     TRICK(RIM, "rim")         /* a light edge against what is behind */            \
     TRICK(GLOW, "glow")       /* round the brightest letters */                    \
     TRICK(OUTLINE, "outline") /* a dark line round her */                          \
-    TRICK(SEEDS, "seeds")     /* what flies in the wind */
+    TRICK(SEEDS, "seeds")     /* what flies in the wind */                         \
+    TRICK(BLOW, "blow")       /* the arc of her blade and where it met things */    \
+    TRICK(TOE, "toe")         /* dim signs sink into black, bright ones stay */    \
+    TRICK(CLOUDS, "clouds")   /* their shadows on the land */                      \
+    TRICK(AIR, "air")         /* damp air shines round a lamp */
 
 /* how much of the 3D picture a card has to do; auto: light on a slow one */
 typedef enum { DETAIL_AUTO, DETAIL_FULL, DETAIL_LIGHT } LookDetail;

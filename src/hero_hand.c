@@ -17,7 +17,7 @@
 /* clang-format off */
 /* along, half its breadth and thickness, the middle towards the thumb and the palm */
 static const float PALM[][5] = {
-    { -0.080f, 0.0180f, 0.0170f, 0,       0       }, /* thin: it ends unseen in the sleeve */
+    { -0.080f, 0.0120f, 0.0120f, 0,       0       }, /* thin: it ends unseen in the sleeve */
     { -0.045f, 0.0235f, 0.0195f, 0,       0       },
     { -0.012f, 0.0225f, 0.0160f, 0,       0       },
     {  0.004f, 0.0230f, 0.0148f, 0,       0       },
@@ -60,11 +60,16 @@ static const Vec3 THUMB_CLOSED[4] = {
 /* the middle of what a closed hand holds */
 #define GRIP_AHEAD_M 0.070f
 #define GRIP_OFF_PALM_M 0.030f
+#define CLOSES_FROM 0.68f /* of the way to it the fingers begin to close */
+/* From hanging to the hilt her right hand turns by 90 to 200 degrees clockwise. */
+#define RIGHT_TURNS_MOST_RAD (0.5f * PI_F)
 
 static void finger_points(const Finger *finger, float out, float closed, Vec3 *points);
 static void thumb_points(float out, float closed, Vec3 *points);
 static FormFrame open_frame(int32_t side, const HandPose *pose);
-static FormFrame closed_frame(int32_t side, const HandPose *pose);
+static FormFrame closed_frame(int32_t side, const HandPose *pose, const HandGrip *grip);
+static FormFrame turned_between(const FormFrame *from, const FormFrame *to, float share,
+                                float most_rad);
 static BodyAxes hand_axes(Vec3 fingers, Vec3 thumb, int32_t side);
 
 void hero_hand_cut(int32_t side) {
@@ -97,7 +102,8 @@ void hero_hand_cut(int32_t side) {
 }
 
 void hero_hand_put(FormFitting *fit, int32_t side, const HandPose *pose) {
-    const float out = side_sign(side), closed = shape_smooth(0.35f, 1, pose->grip.weight);
+    const float out = side_sign(side), held = fmaxf(pose->grip.weight, pose->other.weight);
+    const float closed = shape_smooth(CLOSES_FROM, 1, held);
     const FormFrame hand = hero_hand_frame(side, pose);
     /* the end of the forearm goes from the elbow to where the hand is */
     const Vec3 along = vec3_norm(vec3_sub(hand.at, pose->elbow));
@@ -172,16 +178,37 @@ static void thumb_points(float out, float closed, Vec3 *points) {
 }
 
 FormFrame hero_hand_frame(int32_t side, const HandPose *pose) {
-    const float weight = clampf(pose->grip.weight, 0, 1);
+    const float on_grip = clampf(pose->grip.weight, 0, 1);
+    const float on_other = clampf(pose->other.weight, 0, 1);
+    const float held = fminf(on_grip + on_other, 1);
     const FormFrame open = open_frame(side, pose);
-    if (weight == 0) {
+    if (held == 0) {
         return open;
     }
-    const FormFrame closed = closed_frame(side, pose);
-    const float t = shape_smooth(0, 1, weight);
-    return (FormFrame){ vec3_lerp(open.at, closed.at, t),
-                        body_axes_from(vec3_lerp(open.axes.left, closed.axes.left, t),
-                                       vec3_lerp(open.axes.up, closed.axes.up, t)),
+    const FormFrame on = closed_frame(side, pose, &pose->grip);
+    const FormFrame there = closed_frame(side, pose, &pose->other);
+    const FormFrame closed = turned_between(&on, &there, on_other / (on_grip + on_other), PI_F);
+    return turned_between(&open, &closed, held, side == SIDE_LEFT ? PI_F : RIGHT_TURNS_MOST_RAD);
+}
+
+/* First the fingers go the short way, then the hand turns about them as a forearm does: up to
+ * `most_rad` counter-clockwise and the rest of a whole turn the other way. The short way there too
+ * would flip where it is half a turn. */
+static FormFrame turned_between(const FormFrame *from, const FormFrame *to, float share,
+                                float most_rad) {
+    const Vec3 across = vec3_cross(from->axes.fwd, to->axes.fwd);
+    const float sine = vec3_len(across);
+    const float swing_rad = atan2f(sine, vec3_dot(from->axes.fwd, to->axes.fwd));
+    const Vec3 swing = vec3_scale(across, swing_rad / fmaxf(sine, 1e-6f));
+    const Vec3 left = rotation_apply(swing, from->axes.left);
+    float turn_rad = atan2f(vec3_dot(vec3_cross(left, to->axes.left), to->axes.fwd),
+                            vec3_dot(left, to->axes.left));
+    turn_rad -= turn_rad > most_rad ? TAU_F : 0;
+    const Vec3 part = vec3_scale(swing, share), fwd = rotation_apply(part, from->axes.fwd);
+    const Vec3 turn = vec3_scale(fwd, share * turn_rad);
+    const Vec3 up = rotation_apply(turn, rotation_apply(part, from->axes.up));
+    return (FormFrame){ vec3_lerp(from->at, to->at, share),
+                        body_axes_from(vec3_cross(up, fwd), up),
                         { 0, 0, 0 } };
 }
 
@@ -199,8 +226,7 @@ static FormFrame open_frame(int32_t side, const HandPose *pose) {
 
 /* The handle lies across the palm: the hand is turned about it until it goes on from the forearm,
  * and then moved until it holds the middle. */
-static FormFrame closed_frame(int32_t side, const HandPose *pose) {
-    const HandGrip *grip = &pose->grip;
+static FormFrame closed_frame(int32_t side, const HandPose *pose, const HandGrip *grip) {
     const Vec3 way = vec3_sub(grip->at, vec3_lerp(pose->elbow, pose->wrist, 0.3f));
     const Vec3 across = vec3_norm(vec3_sub(way, vec3_scale(grip->way, vec3_dot(way, grip->way))));
     const BodyAxes flat = hand_axes(across, grip->way, side);

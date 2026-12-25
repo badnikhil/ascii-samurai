@@ -4,8 +4,11 @@
 #include <math.h>
 
 #include "clock.h"
+#include "hero_motion.h"
 #include "orbit.h"
+#include "physics_constants.h"
 #include "rng.h"
+#include "world.h"
 
 #define ASPECT (16.0f / 9.0f)
 #define POSTS 129
@@ -25,7 +28,7 @@ static Vec3 feet_at(const Terrain *t, float x, float y);
 FIXTURE(Hills, hills_setup, hills_teardown)
 
 TEST(perspective_puts_what_is_ahead_in_the_middle_and_right_to_the_right) {
-    const OrbitView view = { { 3, 4, 5 }, { 0, 1, 0 }, { 1, 0, 0 }, { 0, 0, 1 } };
+    const OrbitView view = { { 3, 4, 5 }, { 0, 1, 0 }, { 1, 0, 0 }, { 0, 0, 1 }, 10 };
     const Mat4 to_screen = orbit_matrix(&view, (Vec3){ 0, 0, 0 }, ASPECT);
     const Vec3 ahead = on_screen(&to_screen, (Vec3){ 3, 14, 5 });
     CHECK_NEAR(ahead.x, 0, 1e-5);
@@ -101,12 +104,109 @@ TEST(picture_never_reaches_the_horizon) {
     terrain_shutdown(&level);
 }
 
+/* at every distance: near the middle while she walks, and in it soon after she stops */
+TEST(she_comes_back_to_the_middle_at_every_zoom) {
+    Terrain level;
+    REQUIRE(terrain_init(&level, POSTS, POSTS));
+    for (int32_t i = 0; i < 8 * 4; i++) {
+        const float way = (float)(i % 8) * TAU_F / 8;
+        Orbit orbit = orbit_start((Vec3){ 64, 64, 0 });
+        orbit.wanted_m = (const float[]){ 7, 11, 24, 40 }[i / 8]; /* it zooms while she walks */
+        Vec3 feet = { 64, 64, 0 };
+        for (int32_t step = 0; step < 4 * SIM_HZ; step++) {
+            const float mps = step < 2 * SIM_HZ ? 1.4f : 0;
+            feet.x += mps * cosf(way) * SIM_DT_S;
+            feet.y += mps * sinf(way) * SIM_DT_S;
+            orbit_step(&orbit, feet, SIM_DT_S);
+            const OrbitView view = orbit_view(&orbit, &level, 1);
+            const Mat4 to_screen = orbit_matrix(&view, (Vec3){ 0, 0, 0 }, ASPECT);
+            const float aside = fabsf(on_screen(&to_screen, feet).x);
+            CHECK(aside < 0.1f); /* 1 is the edge */
+            CHECK(step < 3 * SIM_HZ || aside < 0.01f);
+        }
+    }
+    terrain_shutdown(&level);
+}
+
+TEST(she_never_leaves_the_picture_at_a_sprint) {
+    Terrain level;
+    REQUIRE(terrain_init(&level, POSTS, POSTS));
+    for (int32_t i = 0; i < 8 * 5; i++) {
+        const float way = (float)(i % 8) * TAU_F / 8;
+        const float distance_m = (const float[]){ 7, 11, 16, 24, 40 }[i / 8];
+        const Vec3 start = { 64 - 6 * cosf(way), 64 - 6 * sinf(way), 0 };
+        Orbit orbit = orbit_start(start);
+        orbit.distance_m = orbit.prev_distance_m = orbit.wanted_m = distance_m;
+        for (int32_t step = 1; step <= 2 * SIM_HZ; step++) {
+            const float far_m = HERO_SPRINT_MPS * (float)step * SIM_DT_S;
+            const Vec3 feet = { start.x + far_m * cosf(way), start.y + far_m * sinf(way), 0 };
+            orbit_step(&orbit, feet, SIM_DT_S);
+            const OrbitView view = orbit_view(&orbit, &level, 1);
+            const Mat4 to_screen = orbit_matrix(&view, (Vec3){ 0, 0, 0 }, ASPECT);
+            const Vec3 bottom = on_screen(&to_screen, feet);
+            const Vec3 top = on_screen(&to_screen, vec3_add(feet, (Vec3){ 0, 0, 1.0f }));
+            CHECK(fabsf(bottom.x) < 1 && bottom.y > -1 && top.y < 1);
+        }
+    }
+    terrain_shutdown(&level);
+}
+
+/* close to her a jump is half as high as the picture, and rock is as steep as 45 degrees */
+TEST(she_stays_in_the_picture_in_a_jump_and_on_steep_rock) {
+    for (int32_t i = 0; i < 3 * 3 * 2; i++) {
+        const float slope = (const float[]){ 0, -1, 1 }[i / 6];
+        const float mps = slope != 0 ? HERO_RUN_MPS : HERO_SPRINT_MPS;
+        const bool jumps = slope == 0;
+        const float distance_m = (const float[]){ 7, 11, 24 }[i / 2 % 3];
+        const float way = PI_F / 3 + (float)(i % 2) * PI_F; /* up and down the screen */
+        Terrain land;
+        REQUIRE(terrain_init(&land, POSTS, POSTS));
+        const Vec2 ahead = { cosf(way), sinf(way) };
+        for (int32_t post = 0; post < POSTS * POSTS; post++) {
+            const Vec2 off = { (float)(post % POSTS) - 64, (float)(post / POSTS) - 64 };
+            land.height[post] = slope * vec2_dot(off, ahead);
+        }
+        terrain_update_height_bounds(&land);
+        Orbit orbit = orbit_start((Vec3){ 64, 64, 0 });
+        orbit.distance_m = orbit.prev_distance_m = orbit.wanted_m = distance_m;
+        float worst = 0;
+        for (int32_t step = 1; step <= 2 * SIM_HZ; step++) {
+            const float t_s = (float)step * SIM_DT_S, far_m = mps * t_s;
+            const float in_air_s = fmodf(t_s, 2 * JUMP_MPS / GRAVITY_MPS2);
+            const float up_m = jumps ? JUMP_MPS * in_air_s - GRAVITY_MPS2 / 2 * in_air_s * in_air_s
+                                     : slope * far_m;
+            const Vec3 feet = { 64 + far_m * ahead.x, 64 + far_m * ahead.y, up_m };
+            orbit_step(&orbit, feet, SIM_DT_S);
+            const OrbitView view = orbit_view(&orbit, &land, 1);
+            const Mat4 to_screen = orbit_matrix(&view, (Vec3){ 0, 0, 0 }, ASPECT);
+            const float top = on_screen(&to_screen, vec3_add(feet, (Vec3){ 0, 0, 1.65f })).y;
+            worst = fmaxf(worst, fmaxf(top, -on_screen(&to_screen, feet).y));
+        }
+        CHECK_NEAR(worst, 0, 1);
+        terrain_shutdown(&land);
+    }
+}
+
+TEST(camera_starts_and_stops_without_a_jerk) {
+    Orbit orbit = orbit_start((Vec3){ 0, 0, 0 });
+    float x_m = 0, most_mps = 0;
+    Vec3 before = orbit.follow_mps;
+    for (int32_t i = 0; i < 6 * SIM_HZ; i++) {
+        x_m += i < 3 * SIM_HZ ? HERO_SPRINT_MPS * SIM_DT_S : 0;
+        orbit_step(&orbit, (Vec3){ x_m, 0, 0 }, SIM_DT_S);
+        most_mps = fmaxf(most_mps, vec3_len(vec3_sub(orbit.follow_mps, before)));
+        before = orbit.follow_mps;
+    }
+    CHECK(most_mps > 0.05f && most_mps < 0.4f); /* in one step; nailed to her it were 6.5 */
+    CHECK(vec3_len(orbit.follow_mps) < 1e-3f);
+}
+
 TEST(camera_catches_up_with_her_and_the_wheel_stops_at_both_ends) {
     Orbit orbit = orbit_start((Vec3){ 0, 0, 0 });
-    for (int32_t i = 0; i < 2 * SIM_HZ; i++) {
-        orbit_step(&orbit, (Vec3){ 3, 0, 1 }, SIM_DT_S);
+    for (int32_t i = 0; i < 4 * SIM_HZ; i++) {
+        orbit_step(&orbit, (Vec3){ 30, 0, 1 }, SIM_DT_S);
     }
-    CHECK_NEAR(orbit.follow.x, 3, 1e-3);
+    CHECK(fabsf(orbit.follow.x - 30) < 0.01f);
     CHECK_NEAR(orbit.follow.z, 1, 1e-2);
     orbit_move_in(&orbit, 500);
     const float nearest_m = orbit.wanted_m;

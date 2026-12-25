@@ -20,10 +20,12 @@ typedef struct {
     Vec3 follow, prev;                           /* the point it looks at, over the ground */
     Vec3 follow_mps;
     int32_t stage;
+    float least_m; /* it stands at least so far off just now, whatever was wanted; 0: no more */
 } Orbit;
 
 typedef struct {              /* one display frame's camera */
     Vec3 eye, fwd, right, up; /* metres in the world; unit vectors */
+    float far_m;              /* from the eye to the point it looks at */
 } OrbitView;
 
 Orbit orbit_start(Vec3 feet);

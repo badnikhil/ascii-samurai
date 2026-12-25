@@ -38,6 +38,19 @@ typedef struct { /* one key, from standing until she stands again */
     float highest_m, farthest_back_m, most_twist_rad;
 } LegWork;
 
+typedef struct {
+    int32_t steps;
+    float up_m, deep_m;
+} Flight;
+
+typedef struct { /* the most of each on the way over a flight */
+    float highest_m, came_m;
+    float off_top_m; /* a foot set down so far from the top of the step it stands on */
+    float slid_m, ankle_mps, hips_mps;
+    float hips_jerk_m; /* change of their speed in one step, metres a step */
+    int32_t set_down, in_air;
+} Climb;
+
 static const Player WALKER = { false, false, true };
 static const Player PLAYERS[] = {
     { true, false, false }, { false, false, false }, { true, true, false }, { false, true, false }
@@ -52,6 +65,7 @@ static void play_a_step(Play *p, Player player);
 static void press_other_keys(Play *p, Player player);
 static LegWork press(Play *p, float way_rad, int32_t steps);
 static float jerk_of_a_blow(Play *p, int32_t steps);
+static Climb climb_over(Play *p, const Flight *flight, const Input *key);
 static float turned_against_hips(const HeroGait *gait, int32_t side);
 static float hip_height(const Play *p);
 static float off_the_line(Vec3 root, Vec3 middle, Vec3 end, Vec3 way);
@@ -274,6 +288,28 @@ TEST_F(Play, no_foot_goes_below_the_ground) {
     CHECK_NEAR(lowest_m, 0, 0.002);
 }
 
+/* a low stone, a flight of the village's and a high block, at a walk and at a run: every foot comes
+ * down on a top, none slides, and her hips do not jump */
+TEST_F(Play, she_goes_up_and_down_steps_in_her_gait) {
+    static const Flight FLIGHTS[] = { { 1, 0.08f, 0.6f }, { 3, 0.21f, 0.36f }, { 1, 0.42f, 1 } };
+    static const float ANKLE_MPS[] = { 6.5f, 8, 18, 12, 12, 12 }; /* a swinging foot */
+    for (int32_t i = 0; i < 6; i++) {
+        put_in_the_middle(fixture);
+        Input key = { .move = { 1, 0 } };
+        key.held[ACT_RUN] = i >= 3;
+        const Climb c = climb_over(fixture, &FLIGHTS[i % 3], &key);
+        CHECK(c.came_m >= 2);
+        CHECK(c.off_top_m < 1e-3f);
+        CHECK(c.slid_m == 0);
+        CHECK(c.set_down >= 6);
+        const bool runs = i >= 3;
+        CHECK(runs || c.in_air == 0);
+        CHECK(c.ankle_mps < ANKLE_MPS[i]);
+        CHECK(c.hips_mps < (runs ? 2.5f : 1.3f));
+        CHECK(c.hips_jerk_m < (runs ? 0.016f : 0.006f));
+    }
+}
+
 /* a key turns it by up to 180 degrees at once */
 TEST_F(Play, head_never_snaps_round) {
     float widest_rad = 0;
@@ -458,6 +494,60 @@ static float jerk_of_a_blow(Play *p, int32_t steps) {
         height_m = hip_height(p);
     }
     return most_m;
+}
+
+/* Up a flight to a floor of 2 m and down one like it behind that, at one pace. */
+static Climb climb_over(Play *p, const Flight *flight, const Input *key) {
+    enum { STEPS_UP = 4 };
+    Sim *sim = &p->sim;
+    const Vec2 at = { MAP_POSTS / 2.0f, MAP_POSTS / 2.0f };
+    const float floor_m = flight->up_m * (float)flight->steps;
+    const float long_m = 2 + 2 * flight->deep_m * (float)(flight->steps - 1);
+    ColliderId ids[STEPS_UP];
+    for (int32_t i = 0; i < flight->steps; i++) {
+        const Shape step = shape_wall((Vec3){ at.x + long_m / 2, at.y, 0 },
+                                      (Vec2){ long_m / 2 - flight->deep_m * (float)i, 1 },
+                                      flight->up_m * (float)(i + 1));
+        ids[i] = colliders_add(&sim->colliders, &step, &SURFACE_WOOD);
+        CHECK(ids[i] != COLLIDER_NONE);
+    }
+    sim_place_hero(sim, (Vec2){ at.x - 3, at.y });
+    const HeroGait *gait = &sim->gait;
+    const Entity *she = &sim->world.ents[sim->hero_entity];
+    Climb seen = { 0 };
+    float moved_m = 0;
+    for (int32_t i = 0; i < 20 * SIM_HZ && she->pos.x < at.x + long_m + 2; i++) {
+        const Foot before[] = { gait->foot[SIDE_LEFT], gait->foot[SIDE_RIGHT] };
+        sim_step(sim, key);
+        seen.highest_m = fmaxf(seen.highest_m, she->pos.z);
+        const Vec3 *now = gait->body.joint, *was = gait->body.prev;
+        const float rise_m = now[JOINT_PELVIS].z - was[JOINT_PELVIS].z;
+        seen.hips_mps = fmaxf(seen.hips_mps, fabsf(rise_m) * SIM_HZ);
+        seen.hips_jerk_m = i > 0 ? fmaxf(seen.hips_jerk_m, fabsf(rise_m - moved_m)) : 0;
+        moved_m = rise_m;
+        for (int32_t side = 0; side < SIDE_COUNT; side++) {
+            const Foot *foot = &gait->foot[side];
+            const float in_m = fminf(foot->sole.x - at.x, long_m - (foot->sole.x - at.x));
+            const float on =
+                clampf(floorf((in_m + 0.1f) / flight->deep_m) + 1, 0, (float)flight->steps);
+            if (foot->planted && !before[side].planted) {
+                seen.off_top_m = fmaxf(seen.off_top_m, fabsf(foot->sole.z - flight->up_m * on));
+                seen.set_down++;
+            }
+            const Vec3 moved = vec3_sub(now[JOINT_ANKLE + side], was[JOINT_ANKLE + side]);
+            seen.ankle_mps = fmaxf(seen.ankle_mps, vec3_len(moved) * SIM_HZ);
+            if (foot->planted && before[side].planted) {
+                seen.slid_m = fmaxf(seen.slid_m, vec3_len(vec3_sub(foot->sole, before[side].sole)));
+            }
+        }
+        seen.in_air += !gait->foot[0].planted && !gait->foot[1].planted;
+    }
+    seen.came_m = she->pos.x - at.x - long_m;
+    CHECK_NEAR(seen.highest_m, floor_m, 1e-3);
+    for (int32_t i = 0; i < flight->steps; i++) {
+        colliders_remove(&sim->colliders, ids[i]);
+    }
+    return seen;
 }
 
 static float turned_against_hips(const HeroGait *gait, int32_t side) {

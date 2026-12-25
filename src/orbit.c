@@ -9,8 +9,10 @@
 #define FARTHEST_M 40.0f
 #define PER_CLICK 1.12f     /* the wheel changes the distance by this ratio */
 #define LOOK_HEIGHT_M 0.85f /* over her feet: her sash */
-#define FOLLOW_PER_S 7.0f
-#define FOLLOW_UP_PER_S 5.0f /* slower: steps and bumps do not shake the picture */
+/* at USUAL_M; nearer it is faster: she must not outrun the picture */
+#define FOLLOW_PER_S 9.0f
+/* slower: steps and bumps do not shake the picture; but close to her a jump would leave it */
+#define FOLLOW_UP_PER_S 5.0f
 #define ZOOM_PER_S 7.0f
 #define CLEAR_OF_GROUND_M 0.30f
 #define SIGHT_SAMPLES 12 /* between her and the camera */
@@ -29,17 +31,21 @@ Orbit orbit_start(Vec3 feet) {
 
 void orbit_come_to(Orbit *orbit, Vec3 feet) {
     orbit->follow = orbit->prev = feet;
-    orbit->prev_distance_m = orbit->distance_m = orbit->wanted_m;
+    orbit->prev_distance_m = orbit->distance_m = fmaxf(orbit->wanted_m, orbit->least_m);
     orbit->follow_mps = (Vec3){ 0, 0, 0 };
 }
 
 void orbit_step(Orbit *orbit, Vec3 feet, float dt_s) {
     orbit->prev = orbit->follow;
     orbit->prev_distance_m = orbit->distance_m;
-    spring_step(&orbit->follow.x, &orbit->follow_mps.x, feet.x, FOLLOW_PER_S, dt_s);
-    spring_step(&orbit->follow.y, &orbit->follow_mps.y, feet.y, FOLLOW_PER_S, dt_s);
-    spring_step(&orbit->follow.z, &orbit->follow_mps.z, feet.z, FOLLOW_UP_PER_S, dt_s);
-    orbit->distance_m = lerpf(orbit->wanted_m, orbit->distance_m, expf(-ZOOM_PER_S * dt_s));
+    const float per_s = FOLLOW_PER_S * USUAL_M / orbit->distance_m;
+    spring_step(&orbit->follow.x, &orbit->follow_mps.x, feet.x, per_s, dt_s);
+    spring_step(&orbit->follow.y, &orbit->follow_mps.y, feet.y, per_s, dt_s);
+    const float near = fmaxf(USUAL_M / orbit->distance_m, 1);
+    spring_step(&orbit->follow.z, &orbit->follow_mps.z, feet.z, FOLLOW_UP_PER_S * near * near,
+                dt_s);
+    orbit->distance_m =
+        lerpf(fmaxf(orbit->wanted_m, orbit->least_m), orbit->distance_m, expf(-ZOOM_PER_S * dt_s));
 }
 
 static float pitch_at(float distance_m) {
@@ -48,6 +54,9 @@ static float pitch_at(float distance_m) {
 }
 
 void orbit_move_in(Orbit *orbit, float clicks) {
+    if (clicks != 0 && orbit->least_m > orbit->wanted_m) {
+        orbit->wanted_m = orbit->distance_m; /* a click goes from what he sees */
+    }
     orbit->wanted_m = clampf(orbit->wanted_m * powf(PER_CLICK, -clicks), NEAREST_M, FARTHEST_M);
 }
 
@@ -69,6 +78,7 @@ OrbitView orbit_view(const Orbit *orbit, const Terrain *terrain, float alpha) {
     view.fwd = vec3_norm(vec3_sub(target, view.eye));
     view.right = vec3_norm(vec3_cross(view.fwd, (Vec3){ 0, 0, 1 }));
     view.up = vec3_cross(view.right, view.fwd);
+    view.far_m = vec3_len(vec3_sub(target, view.eye));
     return view;
 }
 

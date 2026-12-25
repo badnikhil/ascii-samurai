@@ -31,12 +31,15 @@
     SCENE(bones) \
     /*  8 vegetation */ \
     SCENE(meadow) \
+    SCENE(bamboo) \
     /*  9 precipitation */ \
     /* 10 water */ \
+    SCENE(waterfall) \
     /* 11 ground */ \
     /* 12 fire */ \
     /* 13 objects */ \
     /* 14 particles */ \
+    SCENE(fireflies) \
     /* 15 light sources */ \
     SCENE(lane) \
     /* 16 camera, views */ \

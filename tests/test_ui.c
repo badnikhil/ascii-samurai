@@ -12,6 +12,7 @@
 #define FRAME_S (1.0001 * (double)SIM_DT_S) /* a hair over one step, so every frame runs one */
 #define PAUSED_FRAMES 100
 #define TAPE_STEPS 64
+#define BLOW_STEPS 60 /* the draw cut, and what follows on it */
 #define FILE_CHARS 512
 #define OLD_FILE "# mine\nseed=7\nfullscreen=1\n"
 
@@ -34,6 +35,7 @@ static void tap_each(Game *game, const Key *keys, int32_t count);
 static void open_settings(Game *game);
 static bool write_text(const char *path, const char *text);
 static bool file_is(const char *path, const char *text);
+static bool into_the_yard(Game *game, ViewKind view);
 static bool jumping(const Game *game);
 static void check_select_key(Game *game, Key key, bool selects);
 
@@ -277,6 +279,50 @@ TEST_F(Game, opening_the_menu_leaves_the_stages_of_z_alone) {
     CHECK_NEAR(fixture->scene.camera.cells_per_metre, 32.0f, 0.0);
 }
 
+/* a blow into the post of the yard: the same steps, whatever the picture and the clock make of it
+ */
+TEST_F(Game, hard_blow_slows_time_and_the_simulation_never_knows) {
+    uint32_t hash[3];
+    int32_t frames[3];
+    for (int32_t i = 0; i < 3; i++) { /* as it is; neither; and from above */
+        fixture->ui.settings.blow_slow = fixture->ui.settings.blow_dim = i != 1;
+        REQUIRE(into_the_yard(fixture, i == 2 ? VIEW_TOPDOWN : VIEW_WORLD));
+        const uint32_t start = sim_step_count(&fixture->scene.sim);
+        tap(fixture, KEY_J);
+        for (frames[i] = 0; sim_step_count(&fixture->scene.sim) < start + BLOW_STEPS; frames[i]++) {
+            frame(fixture);
+        }
+        hash[i] = sim_hash(&fixture->scene.sim);
+        CHECK(fixture->scene.blow.mark_count > 0);
+    }
+    CHECK_INT(hash[0], hash[1]);
+    CHECK_INT(hash[0], hash[2]);
+    CHECK_INT(frames[1], frames[2]); /* a flat view shows none of it, so it does not wait either */
+    CHECK(frames[0] > frames[1] + 6 && frames[0] < frames[1] + 20); /* 0.1 to 0.3 s */
+}
+
+TEST_F(Game, key_tapped_in_slow_time_is_not_lost) {
+    REQUIRE(into_the_yard(fixture, VIEW_WORLD));
+    tap(fixture, KEY_J);
+    for (int32_t i = 0; i < BLOW_STEPS && fixture->scene.blow.breath_steps == 0; i++) {
+        frame(fixture);
+    }
+    REQUIRE(fixture->scene.blow.breath_steps > 0);
+    const uint32_t step = sim_step_count(&fixture->scene.sim);
+    while (frame(fixture) == 0) {
+    }
+    input_begin_frame(fixture->input); /* down and up again within a frame without a step */
+    input_key_down(fixture->input, KEY_V);
+    input_key_up(fixture->input, KEY_V);
+    CHECK_INT(run(fixture), 0);
+    CHECK_INT(fixture->scene.view, VIEW_WORLD);
+    for (int32_t i = 0; i < 4; i++) {
+        frame(fixture);
+    }
+    CHECK(sim_step_count(&fixture->scene.sim) > step);
+    CHECK(fixture->scene.view != VIEW_WORLD);
+}
+
 /* the flags of this run, and a hand edit made while it runs */
 TEST_F(Game, leaving_settings_saves_what_was_changed_there_and_nothing_else) {
     CHECK_INT(apply(&fixture->ui.settings, "fullscreen=0\nseed=42"), 0);
@@ -385,6 +431,19 @@ static bool write_text(const char *path, const char *text) {
     }
     bool written = fputs(text, file) >= 0;
     return fclose(file) == 0 && written;
+}
+
+static bool into_the_yard(Game *game, ViewKind view) {
+    const SceneConfig config = { scene_find("slash"), { .seed = 7 }, view, 16 };
+    game->ui.settings.view = view;
+    scene_shutdown(&game->scene);
+    if (!scene_init(&game->scene, &config)) {
+        return false;
+    }
+    for (int32_t i = 0; i < 40; i++) {
+        frame(game);
+    }
+    return true;
 }
 
 static bool file_is(const char *path, const char *text) {

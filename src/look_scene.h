@@ -8,15 +8,25 @@
 
 #include "eye.h"
 #include "grass.h"
+#include "hero_shown.h"
+#include "look_bamboo.h"
+#include "look_blow.h"
 #include "look_clippings.h"
+#include "look_clouds.h"
+#include "look_fall.h"
+#include "look_lamps.h"
+#include "look_land.h"
+#include "look_life.h"
 #include "look_set.h"
 #include "look_tricks.h"
 #include "mat4.h"
 #include "orbit.h"
+#include "puddles.h"
 #include "rain.h"
 #include "rgbf.h"
 #include "skeleton.h"
 #include "solid_mesh.h"
+#include "village_look.h"
 #include "wind.h"
 
 struct Sim;
@@ -61,6 +71,11 @@ typedef struct {
     uint8_t lying_share[256]; /* of LookTuft.lying, by Grass.lying */
 } LookGrass;
 
+#define LOOK_WATER_MM 20    /* deeper puddles look the same */
+typedef struct {            /* the water on one awake cell, as the shader reads it */
+    uint8_t wetness, depth; /* 255: as wet as ground gets; LOOK_WATER_MM */
+} LookWet;
+
 typedef struct { /* a square of ground with blades on it, in sight */
     float x, y;  /* its south-west corner, whole metres in the world */
 } LookTile;
@@ -86,7 +101,8 @@ typedef struct {
     Vec2 her_m;
 } LookWave;
 
-#define LOOK_SEED_BOX_M 26.0f /* the seeds in the air fill a square of this size round her */
+#define LOOK_SHADOW_NEAR_M 5.5f /* half the breadth of the sharp shadow map */
+#define LOOK_SEED_BOX_M 26.0f   /* the seeds in the air fill a square of this size round her */
 
 typedef struct LookScene {
     OrbitView camera;
@@ -98,11 +114,27 @@ typedef struct LookScene {
     float eyes_open; /* 0..1: she blinks now and then */
     bool has_her;
     LookLight light;
-    SolidMesh hero, things;
+    SolidMesh hero, things; /* hero: her forms as they were cut; `bones` carries them */
+    FormBones bones;
+    LookBamboo bamboo;
+    HeroShown shown;
     LookSet set; /* mesh: owned. Built once, when `dressed_by` changes */
     void (*dressed_by)(LookSet *set);
+    VillageLook village; /* owned */
+    LookLamps lamps;     /* of the set, at this moment */
     const Terrain *terrain;
+    LookLand land;  /* owned */
+    bool has_fresh; /* fresh water near her: its level, metres in the world */
+    float fresh_m;
+    LookFall fall;              /* owned */
+    const Waterfall *waterfall; /* these two: the sim's */
+    const FallFlow *fall_flow;
+    float fall_much;   /* how much water it has, 1 in dry weather */
+    float fall_on_her; /* 0..1: how much of it breaks on her */
     LookGrass grass;
+    LookWet *wet;   /* owned: the cells of grass.awake */
+    float mirror_m; /* the height of the still water that shows what stands round it */
+    bool has_mirror, is_wet, has_puddles; /* a pond, a lake or puddles; anything; puddles */
     LookClippings clippings;
     LookTile *tiles; /* owned */
     int32_t tile_count;
@@ -113,10 +145,14 @@ typedef struct LookScene {
     Vec2 wind_mean_mps;
     LookGusts gusts;
     LookWave wave;
-    Vec2 air_m;          /* how far the wind has blown, modulo 8 LOOK_SEED_BOX_M */
-    float time_s;        /* of the sim, for waves and seeds */
-    const Rain *rain;    /* the sim's; its places count from the world's corner */
+    LookLife life;
+    LookClouds clouds;
+    Vec2 air_m;       /* how far the wind has blown, modulo 8 LOOK_SEED_BOX_M */
+    float time_s;     /* of the sim, for waves and seeds */
+    const Rain *rain; /* the sim's; its places count from the world's corner */
+    const Puddles *puddles;
     float back_s;        /* so long before the end of the step is the moment of the picture */
+    LookBlow blow;       /* look_blow_collect fills it, after look_scene_collect */
     uint32_t tricks_off; /* LOOK_ bits */
 } LookScene;
 

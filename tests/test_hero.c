@@ -376,6 +376,75 @@ TEST(slope_factor_is_toblers) {
 }
 
 /* 1.2 times the work of a road in grass of 0.4 m, 1.5 times in 1 m, and power ~ speed^2 */
+/* On a flight of 0.21 on 0.36 people walk 0.5 m a second (Fruin 1971); a step costs the time of its
+ * height at 0.46 m a second, at any pace that much less. */
+TEST(steps_factor_is_that_of_stairs) {
+    CHECK_NEAR(hero_steps_factor(0), 1, 0);
+    CHECK_NEAR(HERO_WALK_MPS * hero_steps_factor(0.21f / 0.36f), 0.5, 0.01);
+    CHECK_NEAR(HERO_WALK_MPS * hero_steps_factor(-0.21f / 0.36f), 0.5, 0.01);
+}
+
+/* over one step onto a wide floor, against the same way on the level */
+TEST_F(Field, a_step_costs_the_time_of_its_height) {
+    static const float HIGH_M[] = { 0.095f, 0.21f, 0.42f };
+    Sim *sim = &fixture->sim;
+    const Input east = keys(1, 0);
+    float level_s = 0;
+    for (int32_t i = -1; i < 3; i++) {
+        const float x = MIDDLE_M, y = MIDDLE_M;
+        ColliderId id = COLLIDER_NONE;
+        if (i >= 0) {
+            const Shape block = shape_wall((Vec3){ x + 3, y, 0 }, (Vec2){ 3, 1 }, HIGH_M[i]);
+            id = colliders_add(&sim->colliders, &block, &SURFACE_WOOD);
+            REQUIRE(id != COLLIDER_NONE);
+        }
+        sim_place_hero(sim, (Vec2){ x - 2, y });
+        int32_t steps = 0;
+        while (she(fixture)->pos.x < x + 2 && steps < 20 * SIM_HZ) {
+            field_step(fixture, &east, 1);
+            steps++;
+        }
+        const float took_s = (float)steps * SIM_DT_S;
+        if (i < 0) {
+            level_s = took_s;
+            continue;
+        }
+        /* she does not brake at once, so she is over a single one a little sooner */
+        const float share = (took_s - level_s) * 0.46f / HIGH_M[i];
+        CHECK(share > 0.65f && share < 1.05f);
+        CHECK_NEAR(she(fixture)->pos.z, HIGH_M[i], 1e-4);
+        colliders_remove(&sim->colliders, id);
+    }
+}
+
+/* ... and on a flight long enough she goes at the pace of stairs, up and down */
+TEST_F(Field, up_a_long_flight_she_goes_at_the_pace_of_stairs) {
+    enum { STEPS = 12 };
+    Sim *sim = &fixture->sim;
+    const float x = MIDDLE_M, y = MIDDLE_M;
+    for (int32_t i = 0; i < STEPS; i++) {
+        const float half_m = (2 * STEPS - 1) * 0.18f - 0.36f * (float)i + 0.18f;
+        const Shape step =
+            shape_wall((Vec3){ x, y, 0 }, (Vec2){ half_m, 1 }, 0.21f * (float)(i + 1));
+        REQUIRE(colliders_add(&sim->colliders, &step, &SURFACE_WOOD) != COLLIDER_NONE);
+    }
+    const float half_m = (2 * STEPS - 1) * 0.18f + 0.18f;
+    sim_place_hero(sim, (Vec2){ x - half_m - 0.5f, y });
+    const Input east = keys(1, 0);
+    float from_s[2] = { 0, 0 }, to_s[2] = { 0, 0 };
+    for (int32_t i = 0; i < 40 * SIM_HZ; i++) {
+        field_step(fixture, &east, 1);
+        const float at = she(fixture)->pos.x - x, now_s = (float)i * SIM_DT_S;
+        for (int32_t way = 0; way < 2; way++) {
+            const float from = way ? 1.0f : 1.0f - half_m;
+            from_s[way] = at < from ? now_s : from_s[way];
+            to_s[way] = at < from + half_m - 2 ? now_s : to_s[way];
+        }
+    }
+    CHECK_NEAR((half_m - 2) / (to_s[0] - from_s[0]), 0.5, 0.02);
+    CHECK_NEAR((half_m - 2) / (to_s[1] - from_s[1]), 0.5, 0.02);
+}
+
 TEST(grass_factor_keeps_her_power) {
     CHECK_NEAR(hero_grass_factor(0), 1, 0);
     CHECK_NEAR(hero_grass_factor(0.4f), 1 / sqrt(1.2), 1e-5);
@@ -798,7 +867,7 @@ static void step(Walker *w, const Input *in, int32_t steps) {
     const SurfaceQuery surface = surface_uniform(&w->props);
     for (int32_t i = 0; i < steps; i++) {
         hero_step_control(&w->hero, &w->body, in,
-                          &(HeroFooting){ &w->terrain, &surface, w->dt_s, 0 });
+                          &(HeroFooting){ &w->terrain, &surface, w->dt_s, 0, &w->colliders, 0, 0 });
         entity_step(&w->body, &(EntitySurroundings){ &w->terrain, &w->colliders }, w->dt_s);
         hero_note_motion(&w->hero, &w->body, w->dt_s);
     }

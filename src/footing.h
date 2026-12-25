@@ -34,4 +34,6 @@ FootingKind footing_of_surface(const SurfaceProps *surface);
 /* The solid thing she stands on, else the ground, paved or not. `sole`: the point on the ground
  * under the hero's ankle */
 Footing footing_of_hero(const Sim *sim, PavedAt paved_at, Vec3 sole);
+/* in the water of a river or the pond of the island, not of the sea */
+bool footing_is_wet(const Sim *sim, Vec2 at_m);
 #endif

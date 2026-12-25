@@ -1,0 +1,35 @@
+/* village_faces: flat faces, boxes and beams, measured along the axes of a plot, for those who
+ * build the village for the picture. */
+#ifndef VILLAGE_FACES_H
+#define VILLAGE_FACES_H
+#include "village_look.h"
+
+typedef struct { /* where something is built, and out of what its letters are drawn by chance */
+    VillageLook *look;
+    const Terrain *terrain;
+    Plot plot;    /* x and y of all places are along its axes */
+    float base_m; /* z = 0, metres in the world */
+    uint32_t seed;
+} Site3;
+
+/* corners: above left, above right, below left, below right, as seen from outside */
+void add_face(Site3 *site, const Vec3 corners[4], FaceStuff stuff);
+/* NULL when there is no room */
+VillageFace *add_face_lit(Site3 *site, const Vec3 corners[4], FaceStuff stuff, float glow);
+/* four sides and the top, between any two opposite corners */
+void add_box(Site3 *site, Vec3 a_corner, Vec3 b_corner, FaceStuff stuff);
+/* a square beam between two points, with its ends */
+void add_beam(Site3 *site, Vec3 from, Vec3 to, float half_m, FaceStuff stuff);
+/* a round post of eight sides that gets thinner upwards */
+void add_pole(Site3 *site, Vec3 foot, Vec3 top, Vec2 radius_m, FaceStuff stuff);
+/* one letter that stands on a point and leans; both sides are seen */
+void add_leaf(Site3 *site, Vec3 foot, Vec3 tip, float half_m, FaceStuff stuff);
+/* the ground there, on the site's own scale */
+float ground_at(const Site3 *site, float x, float y);
+/* the next number by chance, 0..1, the same for the same site every time */
+float any_of(Site3 *site);
+
+/* one kind of thing each */
+void house_add_faces(VillageLook *look, const House *house, const Terrain *terrain);
+void yard_add_faces(VillageLook *look, const Village *village, const Terrain *terrain);
+#endif

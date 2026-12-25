@@ -18,8 +18,12 @@
 #include "must_check.h"
 /*  0 terrain */
 #include "biomes.h"
+#include "fall_flow.h"
+#include "fall_force.h"
+#include "fall_rock.h"
 #include "terrain.h"
 #include "terrain_island.h"
+#include "waterfall.h"
 /*  1 clock and calendar */
 #include "clock.h"
 /*  2 sky */
@@ -41,16 +45,21 @@
 #include "hero_gait.h"
 #include "hero_sword.h"
 /*  8 vegetation */
+#include "bamboo.h"
 #include "grass.h"
 #include "ground.h"
 /*  9 precipitation */
 #include "rain.h"
 /* 10 water */
+#include "puddles.h"
+#include "koi.h"
 /* 11 ground */
 /* 12 fire */
 /* 13 objects */
+#include "village.h"
 /* 14 particles */
 #include "clippings.h"
+#include "fireflies.h"
 /* 15 light sources */
 
 #define SIM_NO_HERO (-1)
@@ -91,8 +100,11 @@ typedef struct {
 typedef struct Sim {
     uint32_t seed;
     /*  0 terrain */
-    Terrain terrain; /* owned: allocated by sim_init, freed by sim_shutdown */
-    Biomes biomes;   /* the map of it; empty on level ground, which is all meadow */
+    Terrain terrain;     /* owned: allocated by sim_init, freed by sim_shutdown */
+    Biomes biomes;       /* the map of it; empty on level ground, which is all meadow */
+    Waterfall waterfall; /* cut into it; is_there is false where there is none */
+    FallRock fall_rock;
+    FallFlow fall_flow;
     /*  1 clock and calendar */
     SimClock clock;
     /*  2 sky */
@@ -117,15 +129,20 @@ typedef struct Sim {
     HeroCloth outfit; /* her hair and clothes; the same */
     /*  8 vegetation */
     GroundGrid ground; /* the 0.25 m grid; ahead of the first system that keeps its fields on it */
+    Bamboo bamboo;     /* its colliders are in `colliders`; none where there is no map */
     Grass grass;       /* bare until a scene sows it; a layer of the grid, for its trails */
     /*  9 precipitation */
     Rain rain; /* the drops round her; a scene adds what keeps them off (rain_add_cover) */
     /* 10 water */
+    Puddles puddles; /* what of it lies on the ground, by the cells of the ground grid */
+    Koi koi; /* none until a scene has a pond for them (koi_live_in) */
     /* 11 ground */
     /* 12 fire */
     /* 13 objects */
+    Village village; /* none until a scene lays one out; its solid things are in `colliders` */
     /* 14 particles */
     Clippings clippings; /* of the grass */
+    Fireflies fireflies;
     /* 15 light sources */
 } Sim;
 
@@ -157,6 +174,9 @@ const SimClock *sim_clock(const Sim *sim); /* for the calendar: time of day, day
 const SkyLight *sim_sky(const Sim *sim);
 const Atmosphere *sim_atmosphere(const Sim *sim);
 HeroMotion sim_hero_motion(const Sim *sim); /* zeroed without a hero */
+static inline FallWater sim_fall_water(const Sim *sim) {
+    return (FallWater){ &sim->waterfall, &sim->fall_flow, &sim->terrain };
+}
 static inline MappedLand sim_land(const Sim *sim) {
     return (MappedLand){ &sim->terrain, &sim->biomes };
 }

@@ -11,8 +11,8 @@
 #include "sim.h"
 #include "world.h"
 
-#define HERO_VERTICES 28000
-#define HERO_INDICES 150000
+#define HERO_VERTICES 40000
+#define HERO_INDICES 1 /* the card has them from hero_form */
 #define HERO_LETTERS 1 /* hers are drawn by the card, in her.glsl */
 #define THING_VERTICES 60000
 #define THING_INDICES 300000
@@ -35,7 +35,12 @@
 #define STONE_LETTER_M 0.022f
 #define BALL_COLS 18
 #define BALL_RINGS 10
-#define CELLS_PER_M 4 /* 1 / GROUND_CELL_M */
+#define FALL_MORE_SHOWN 0.6f /* what is there already hides a part of what comes in addition */
+#define FULL_LOAD_N 500.0f
+#define CELLS_PER_M 4  /* 1 / GROUND_CELL_M */
+#define GRASS_HIDES 20 /* units of water for each step of cover: thin grass hides a puddle too */
+#define CUT_SHOWS (UINT8_MAX / 8) /* share cut off: mown to the eye, as in low_grass */
+#define POND_UNDER_LAND_M 0.05f   /* WATER_M in common.glsl */
 
 typedef struct { /* the sides of the picture, to ask what is in it */
     Vec3 fwd, right, up;
@@ -45,8 +50,10 @@ typedef struct { /* the sides of the picture, to ask what is in it */
 
 static void collect_her(LookScene *look, const LookFrom *from);
 static float eyes_open_at(float time_s);
-static float step_up_at(const LookSet *set, Vec3 at);
 static void collect_set(LookScene *look, const LookFrom *from);
+static void collect_village(LookScene *look, const Village *village);
+static void collect_bamboo(LookScene *look, const LookFrom *from);
+static void collect_lamps(LookScene *look, const Sim *sim);
 static void collect_things(LookScene *look, const LookFrom *from);
 static void collect_stones(LookScene *look, const LookFrom *from);
 static void add_shape(LookScene *look, const Shape *shape);
@@ -55,9 +62,15 @@ static void add_ball(LookScene *look, Vec3 centre, float radius_m, uint8_t stuff
 static void add_sphere(LookScene *look, Vec3 at, float radius_m);
 static void collect_grass(LookGrass *out, const Grass *grass, float alpha);
 static void collect_map(LookGrass *out, const Grass *grass);
+static void collect_water(LookScene *look, const Puddles *puddles, const Grass *grass);
+static LookWet wet_cell(uint32_t water, uint32_t cover);
+static uint32_t cover_over(const Grass *grass, int32_t ix, int32_t iy);
+static uint32_t cover_of(const Grass *grass, int32_t ix, int32_t iy);
+static void round_off(LookWet *wet, int32_t stride);
 static LookTuft tuft_at(const LookGrass *look, const Grass *grass, int32_t cell);
 static uint8_t share_cut(const Grass *grass, int32_t cell);
 static int16_t lean_code(float rad);
+static double picture_time_s(const LookFrom *from);
 static void collect_tiles(LookScene *look);
 static Sight sight_of(const LookScene *look);
 static void collect_wind(LookScene *look, const WindField *wind);
@@ -70,9 +83,11 @@ bool look_scene_init(LookScene *look) {
     look->tiles = malloc(LOOK_TILES_MAX * sizeof *look->tiles);
     look->grass.near = malloc(NEAR_CELLS * sizeof *look->grass.near);
     look->grass.lean = malloc(NEAR_CELLS * sizeof *look->grass.lean);
-    if (!look->tiles || !look->grass.near || !look->grass.lean ||
-        !look_clippings_init(&look->clippings) ||
+    look->wet = malloc(NEAR_CELLS * sizeof *look->wet);
+    if (!look->tiles || !look->grass.near || !look->grass.lean || !look->wet ||
+        !look_clippings_init(&look->clippings) || !look_bamboo_init(&look->bamboo) ||
         !mesh_init(&look->hero, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
+        !hero_shown_init(&look->shown, HERO_VERTICES) ||
         !mesh_init(&look->things, THING_VERTICES, THING_INDICES, THING_LETTERS) ||
         !mesh_init(&look->set.mesh, THING_VERTICES, THING_INDICES, THING_LETTERS)) {
         fprintf(stderr, "look: out of memory\n");
@@ -86,12 +101,18 @@ bool look_scene_init(LookScene *look) {
 }
 
 void look_scene_shutdown(LookScene *look) {
+    look_land_free(&look->land);
+    village_look_free(&look->village);
+    look_fall_free(&look->fall);
     free(look->tiles);
     free(look->grass.map);
     free(look->grass.near);
     free(look->grass.lean);
+    free(look->wet);
     look_clippings_shutdown(&look->clippings);
+    look_bamboo_shutdown(&look->bamboo);
     mesh_shutdown(&look->hero);
+    hero_shown_shutdown(&look->shown);
     mesh_shutdown(&look->things);
     mesh_shutdown(&look->set.mesh);
     *look = (LookScene){ 0 };
@@ -100,54 +121,82 @@ void look_scene_shutdown(LookScene *look) {
 void look_scene_collect(LookScene *look, const LookFrom *from) {
     const Sim *sim = from->sim;
     look->terrain = &sim->terrain;
+    const uint32_t lands = look->land.made;
+    look_land_collect(&look->land, sim_land(sim));
+    look->waterfall = &sim->waterfall;
+    look->fall_flow = &sim->fall_flow;
+    look->fall_much = 1 + FALL_MORE_SHOWN * (sim->waterfall.fullness - 1);
+    look_fall_collect(&look->fall, &sim->waterfall, &sim->fall_rock);
+    if (look->land.made != lands) {
+        look_fall_wet_land(&look->land, &sim->waterfall, &sim->terrain);
+    }
     look->camera = orbit_view(from->orbit, &sim->terrain, from->alpha);
     const Vec3 about = from->orbit->follow;
     look->origin = (Vec3){ floorf(about.x), floorf(about.y), floorf(about.z) };
     look->aspect = from->aspect;
     look->to_screen = orbit_matrix(&look->camera, look->origin, from->aspect);
     look->light = look_light(sim_sky(sim), from->eye, from->night);
-    look->time_s =
-        (float)fmod(sim_time_s(sim) + ((double)from->alpha - 1) * (double)SIM_DT_S, TIME_AGAIN_S);
+    look->time_s = (float)fmod(picture_time_s(from), TIME_AGAIN_S);
     look->sphere_count = 0;
-    mesh_clear(&look->hero);
     mesh_clear(&look->things);
     collect_set(look, from);
     collect_her(look, from);
+    collect_village(look, &sim->village);
+    collect_lamps(look, sim);
     collect_things(look, from);
     collect_stones(look, from);
+    collect_bamboo(look, from);
     collect_grass(&look->grass, &sim->grass, from->alpha);
+    collect_water(look, &sim->puddles, &sim->grass);
     const LookMoment moment = { look->origin, (1 - from->alpha) * SIM_DT_S,
                                 sim->ground.calendar_day };
     look_clippings_collect(&look->clippings, &sim->clippings, &moment);
     collect_tiles(look);
     collect_wind(look, &sim->wind);
     look->rain = &sim->rain;
+    look->puddles = &sim->puddles;
     look->back_s = (1 - from->alpha) * SIM_DT_S;
-    look->air_m = air_at(&sim->wind, (1 - from->alpha) * SIM_DT_S);
+    look_life_collect(&look->life, sim, look->origin, from->alpha);
+    look->air_m = air_at(&sim->wind, look->back_s);
+    look->clouds =
+        look_clouds_at(&sim->wind, sim_sky(sim)->cloud_cover, sim_seed(sim), look->back_s);
+}
+
+static double picture_time_s(const LookFrom *from) {
+    return sim_time_s(from->sim) + ((double)from->alpha - 1) * (double)SIM_DT_S;
 }
 
 static void collect_her(LookScene *look, const LookFrom *from) {
     const Sim *sim = from->sim;
     look->has_her = sim->hero_entity != SIM_NO_HERO;
-    look->her = from->orbit->follow;
+    look->her = look->has_her ? entity_at(&sim->world.ents[sim->hero_entity], from->alpha)
+                              : from->orbit->follow;
+    const FallWater water = sim_fall_water(sim);
+    look->fall_on_her =
+        look->has_her
+            ? fminf(fall_weight_n(&water, look->her, HERO_RADIUS_M, HERO_HEIGHT_M) / FULL_LOAD_N, 1)
+            : 0;
+    look->has_fresh = look_land_level_near(&look->land, look->her, &look->fresh_m);
     if (!look->has_her) {
+        mesh_clear(&look->hero);
         return;
     }
-    look->her = entity_at(&sim->world.ents[sim->hero_entity], from->alpha);
-    HeroGait gait = sim->gait; /* for the picture alone her feet stand on the stones, not in them */
-    /* in the air, or on something solid, she is up already */
-    const float rise_m = look->her.z - terrain_height(&sim->terrain, look->her.x, look->her.y);
-    for (int32_t side = 0; side < SIDE_COUNT; side++) {
-        const float was_m = step_up_at(&look->set, gait.body.prev[JOINT_ANKLE + side]);
-        const float up_m = step_up_at(&look->set, gait.body.joint[JOINT_ANKLE + side]);
-        for (int32_t joint = JOINT_ANKLE; joint <= JOINT_TOE; joint += SIDE_COUNT) {
-            gait.body.prev[joint + side].z += fmaxf(was_m - rise_m, 0);
-            gait.body.joint[joint + side].z += fmaxf(up_m - rise_m, 0);
-        }
+    const float sea_m = look->terrain->sea_level_m;
+    const float level_m = look->has_fresh ? fmaxf(look->fresh_m, sea_m) : sea_m;
+    const float carried_m = look_carried_m(look->her.z, level_m);
+    look->her.z += carried_m;
+    const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword };
+    const Vec3 origin = { look->origin.x, look->origin.y, look->origin.z - carried_m };
+    hero_mesh_add(&look->hero, &her, origin, from->alpha, &look->bones);
+    BodyPose pose = body_pose_at(&sim->gait.body, from->alpha);
+    for (int32_t joint = 0; joint < JOINT_COUNT; joint++) {
+        pose.joint[joint].z += carried_m;
     }
-    const HeroFigure her = { &gait, &sim->outfit, &sim->sword };
-    hero_mesh_add(&look->hero, &her, look->origin, from->alpha);
-    const BodyPose pose = body_pose_at(&gait.body, from->alpha);
+    const FormFrame hips = { vec3_sub(pose.joint[JOINT_PELVIS], look->origin),
+                             pose.axes[TURNS_WITH_PELVIS],
+                             { 0, 0, 0 } };
+    const VertexRange moving = { look->bones.moving_first, look->bones.moving_end };
+    hero_shown_glide(&look->shown, &look->hero, moving, &hips, picture_time_s(from));
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         add_sphere(look, pose.joint[joint_of(JOINT_ANKLE, (Side)side)], 0.13f);
         add_sphere(look, pose.joint[joint_of(JOINT_KNEE, (Side)side)], 0.16f);
@@ -171,19 +220,6 @@ static float eyes_open_at(float time_s) {
     return 1 - shut * (1 - open * open * (3 - 2 * open));
 }
 
-/* how high the flat stones lift what stands there; a foot comes up while it swings over the rim */
-static float step_up_at(const LookSet *set, Vec3 at) {
-    float up_m = 0;
-    for (int32_t i = 0; i < set->step_count; i++) {
-        const LookStep *step = &set->steps[i];
-        const Vec2 off = { (at.x - set->at.x - step->at.x) / step->half_m.x,
-                           (at.y - set->at.y - step->at.y) / step->half_m.y };
-        const float on = clampf((1.25f - vec2_len(off)) / 0.25f, 0, 1);
-        up_m = fmaxf(up_m, step->up_m * on * on * (3 - 2 * on));
-    }
-    return up_m;
-}
-
 static void collect_set(LookScene *look, const LookFrom *from) {
     if (look->dressed_by == from->dress) {
         return;
@@ -191,7 +227,7 @@ static void collect_set(LookScene *look, const LookFrom *from) {
     LookSet *set = &look->set;
     mesh_clear(&set->mesh);
     set->lamp_count = 0;
-    set->step_count = 0;
+    memset(set->lamp, 0, sizeof set->lamp);
     set->pond = (Vec4){ 0, 0, 0, 0 };
     look->dressed_by = from->dress;
     if (from->dress) {
@@ -200,14 +236,42 @@ static void collect_set(LookScene *look, const LookFrom *from) {
     }
 }
 
+/* its lamps take the place of those of a set: a scene has one or the other */
+static void collect_village(LookScene *look, const Village *village) {
+    village_look_collect(&look->village, village, look->terrain);
+    if (village->is_there) {
+        look->set.at = (Vec3){ 0, 0, 0 };
+        look->set.lamp_count = look->village.lamp_count;
+        for (int32_t i = 0; i < look->village.lamp_count; i++) {
+            const Vec4 lamp = look->village.lamps[i];
+            look->set.lamps[i] = (Vec4){ look->village.at.x + lamp.x, look->village.at.y + lamp.y,
+                                         look->village.at.z + lamp.z, lamp.w };
+        }
+    }
+}
+
+static void collect_lamps(LookScene *look, const Sim *sim) {
+    const LampMoment moment = { .sky = sim_sky(sim),
+                                .wind = &sim->wind,
+                                .calendar_day = clock_calendar_day(sim_clock(sim)),
+                                .time_s = look->time_s,
+                                .seed = rng_stream_seed(sim_seed(sim), RNG_STREAM_LAMPS),
+                                .dusk = look->light.lamps,
+                                .origin = look->origin,
+                                .her = look->her };
+    look_lamps_collect(&look->lamps, &look->set, &moment);
+    look->lamps.haze = look_lamp_haze(atmosphere_relative_humidity(sim_atmosphere(sim)));
+}
+
 static void collect_things(LookScene *look, const LookFrom *from) {
     if (from->dress) { /* its colliders are the things of the set */
         return;
     }
     const Colliders *colliders = &from->sim->colliders;
-    for (int32_t id = 0; id < colliders->id_end; id++) {
+    /* the columns of the waterfall are the first ones, and have a picture of their own */
+    for (int32_t id = from->sim->fall_rock.collider_count; id < colliders->id_end; id++) {
         const Collider *thing = colliders_get(colliders, id);
-        if (thing->alive &&
+        if (thing->alive && thing->is_prop && !village_owns(&from->sim->village, id) &&
             vec2_len(vec2_sub(thing->shape.at, (Vec2){ look->her.x, look->her.y })) <
                 THING_REACH_M) {
             add_shape(look, &thing->shape);
@@ -220,9 +284,24 @@ static void collect_stones(LookScene *look, const LookFrom *from) {
     const int32_t count = stones->thrown < STONES_MAX ? stones->thrown : STONES_MAX;
     for (int32_t i = 0; i < count; i++) {
         const Vec3 at = bodies_pos_at(&from->sim->bodies, stones->ids[i], from->alpha);
+        if (koi_covers(&from->sim->koi.pond, at)) {
+            continue;
+        }
         add_ball(look, at, STONE_RADIUS_M, THING_STONE);
         add_sphere(look, at, STONE_RADIUS_M);
     }
+}
+
+static void collect_bamboo(LookScene *look, const LookFrom *from) {
+    const BambooSight sight = { .camera = look->camera,
+                                .across = ORBIT_HALF_VIEW * look->aspect,
+                                .over = ORBIT_HALF_VIEW,
+                                .origin = look->origin,
+                                .her = look->her,
+                                .to_light = look->light.to_light,
+                                .shadow_near_m = LOOK_SHADOW_NEAR_M,
+                                .back_s = (1 - from->alpha) * SIM_DT_S };
+    look_bamboo_collect(&look->bamboo, &from->sim->bamboo, &sight);
 }
 
 static void add_shape(LookScene *look, const Shape *shape) {
@@ -338,6 +417,83 @@ static void collect_grass(LookGrass *out, const Grass *grass, float alpha) {
 static int16_t lean_code(float rad) {
     const float part = rad * (1 / LOOK_LEAN_MAX_RAD);
     return (int16_t)(32767.0f * (part > 1 ? 1 : part < -1 ? -1 : part));
+}
+
+/* One picture is drawn from below the water, so all of it lies at one height: that of the pond, of
+ * fresh water beside her, or of the ground where she is. ponytail: on a slope the puddles far from
+ * her show things out of place; a second plane when somebody sees it. */
+static void collect_water(LookScene *look, const Puddles *puddles, const Grass *grass) {
+    const Vec4 pond = look->set.pond;
+    const Vec2 her = { look->her.x, look->her.y };
+    const Vec2 at = pond.z > 0 ? (Vec2){ look->set.at.x + pond.x, look->set.at.y + pond.y } : her;
+    look->mirror_m = look->has_fresh && pond.z <= 0 ? look->fresh_m
+                                                    : terrain_height(look->terrain, at.x, at.y) -
+                                                          (pond.z > 0 ? POND_UNDER_LAND_M : 0);
+    look->is_wet = look->has_puddles = false;
+    memset(look->wet, 0, NEAR_CELLS * sizeof *look->wet);
+    const GroundRect awake = look->grass.awake, rect = ground_clip(puddles->grid, awake);
+    for (int32_t iy = rect.iy0; iy < rect.iy1; iy++) {
+        for (int32_t ix = rect.ix0; ix < rect.ix1; ix++) {
+            const uint32_t water = puddles->water[ground_index(puddles->grid, ix, iy)];
+            if (water > 0) {
+                look->wet[ix - awake.ix0 + (iy - awake.iy0) * GROUND_ACTIVE_COLS] =
+                    wet_cell(water, water > PUDDLES_SKIN ? cover_over(grass, ix, iy) : 0);
+                look->is_wet = true;
+            }
+        }
+    }
+    for (int32_t i = 0; look->is_wet && i < NEAR_CELLS; i++) {
+        look->has_puddles |= look->wet[i].depth > 255 * PUDDLES_DEEP_MM / LOOK_WATER_MM;
+    }
+    for (int32_t i = 0; look->is_wet && i < 2; i++) {
+        round_off(look->wet, 1);
+        round_off(look->wet, GROUND_ACTIVE_COLS);
+    }
+    look->has_mirror = pond.z > 0 || look->has_puddles || look->has_fresh;
+}
+
+static LookWet wet_cell(uint32_t water, uint32_t cover) {
+    const uint32_t hidden = PUDDLES_SKIN + cover * GRASS_HIDES;
+    const uint32_t on = water > hidden ? water - hidden : 0;
+    const uint32_t depth = on * 255 / (LOOK_WATER_MM * (uint32_t)PUDDLES_UNITS_PER_MM);
+    const uint32_t wetness = water * 255 / PUDDLES_SKIN;
+    return (LookWet){ (uint8_t)(wetness < 255 ? wetness : 255),
+                      (uint8_t)(depth < 255 ? depth : 255) };
+}
+
+/* The grass over a cell (of the world); mown grass hides nothing. A gap of one metre, as sowing
+ * leaves them, is hidden by the blades on both sides of it. */
+static uint32_t cover_over(const Grass *grass, int32_t ix, int32_t iy) {
+    const GroundGrid *grid = grass->grid;
+    const uint32_t own = cover_of(grass, ix, iy);
+    const int32_t col = ix - grid->origin_ix, row = iy - grid->origin_iy;
+    if (own > 0 || col < CELLS_PER_M || row < CELLS_PER_M || col >= grid->cols - CELLS_PER_M ||
+        row >= grid->rows - CELLS_PER_M) {
+        return own;
+    }
+    const uint32_t west = cover_of(grass, ix - CELLS_PER_M, iy);
+    const uint32_t east = cover_of(grass, ix + CELLS_PER_M, iy);
+    const uint32_t south = cover_of(grass, ix, iy - CELLS_PER_M);
+    const uint32_t north = cover_of(grass, ix, iy + CELLS_PER_M);
+    const uint32_t across = west < east ? west : east, along = south < north ? south : north;
+    return across > along ? across : along;
+}
+
+static uint32_t cover_of(const Grass *grass, int32_t ix, int32_t iy) {
+    const int32_t cell = ground_index(grass->grid, ix, iy);
+    return share_cut(grass, cell) > CUT_SHOWS ? 0 : grass->cover[cell];
+}
+
+/* A quarter of each neighbour along the stride, so that a shore has no corners where the cells
+ * have. It runs over the seam from row to row: there is nothing to see so far out. */
+static void round_off(LookWet *wet, int32_t stride) {
+    enum { BYTES = NEAR_CELLS * sizeof(LookWet) };
+    uint8_t was[BYTES], *restrict out = (uint8_t *)wet;
+    const int32_t step = stride * (int32_t)sizeof *wet;
+    memcpy(was, wet, BYTES);
+    for (int32_t i = step; i < BYTES - step; i++) {
+        out[i] = (uint8_t)((was[i - step] + 2 * was[i] + was[i + step]) >> 2);
+    }
 }
 
 /* one cell of sixteen stands for its metre */

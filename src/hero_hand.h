@@ -14,7 +14,7 @@ typedef struct { /* what a hand is at, as far as `weight` 0..1 */
 typedef struct {
     Vec3 elbow, wrist, tip;
     const BodyAxes *chest;
-    HandGrip grip;
+    HandGrip grip, other; /* it opens on its way from the one to the other */
 } HandPose;
 
 void hero_hand_cut(int32_t side);

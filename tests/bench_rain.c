@@ -1,9 +1,10 @@
 /* The rain in a downpour: one step of its drops, in calm weather and as she runs, and the drops in
- * the view from above. */
+ * the view from above; the water on the ground, and what the 3D picture is told of it. */
 #include "bench.h"
 
 #include <stdlib.h>
 
+#include "look_scene.h"
 #include "rain_draw.h"
 #include "scene.h"
 
@@ -43,6 +44,44 @@ BENCH(rain_draw, "rain_draw_topdown a downpour", BENCH_PART, 400.0) {
     if (scene) {
         scene_shutdown(scene);
     }
+    free(scene);
+}
+
+BENCH(puddles_step, "puddles_step in a downpour", BENCH_PART, 100.0) {
+    Scene *scene = new_downpour();
+    if (!scene) {
+        return;
+    }
+    Sim *sim = &scene->sim;
+    const PuddlesAround around = { &sim->atmosphere, &sim->sky,  &sim->terrain, &sim->colliders,
+                                   &sim->grass,      &sim->rain, &sim->clock,   &sim->biomes };
+    while (bench_next_frame(bench)) {
+        clock_step(&sim->clock);
+        bench_begin(bench);
+        puddles_step(&sim->puddles, &around);
+        bench_end(bench);
+    }
+    scene_shutdown(scene);
+    free(scene);
+}
+
+BENCH(look_collect_wet, "look_scene_collect on wet ground", BENCH_PART, 1500.0) {
+    static LookScene look;
+    Scene *scene = new_downpour();
+    if (!scene) {
+        return;
+    }
+    if (look_scene_init(&look)) {
+        const LookFrom from = { &scene->sim, &scene->orbit, &scene->eye,      NIGHT_READABLE,
+                                1,           16.0f / 9,     scene->def->dress };
+        while (bench_next_frame(bench)) {
+            bench_begin(bench);
+            look_scene_collect(&look, &from);
+            bench_end(bench);
+        }
+        look_scene_shutdown(&look);
+    }
+    scene_shutdown(scene);
     free(scene);
 }
 

@@ -239,7 +239,7 @@ TEST_F(Meadow, looking_changes_nothing_in_the_world_and_twice_gives_the_same) {
     collect(fixture, &fixture->look);
     collect(fixture, &fixture->again);
     CHECK(sim_hash(&fixture->scene.sim) == before);
-    CHECK(mesh_hash(&fixture->look.hero) == mesh_hash(&fixture->again.hero));
+    CHECK(memcmp(&fixture->look.bones, &fixture->again.bones, sizeof fixture->look.bones) == 0);
     CHECK_INT(fixture->look.tile_count, fixture->again.tile_count);
     CHECK(memcmp(fixture->look.tiles, fixture->again.tiles,
                  (size_t)fixture->look.tile_count * sizeof *fixture->look.tiles) == 0);
@@ -254,7 +254,8 @@ TEST_F(Meadow, she_fits_into_the_mesh_and_every_part_of_her_is_near_her) {
     const Vec3 middle = vec3_add(vec3_sub(look->her, look->origin), (Vec3){ 0, 0, 0.9f });
     for (int32_t i = 0; i < look->hero.vertex_count; i++) {
         const MeshVertex *v = &look->hero.vertices[i];
-        CHECK(isfinite(v->normal.x) && vec3_len(vec3_sub(v->pos, middle)) < 2.0f);
+        CHECK(isfinite(v->normal.x) &&
+              vec3_len(vec3_sub(form_carried(&look->bones, v, v->pos, 1), middle)) < 2.0f);
     }
 }
 
@@ -276,6 +277,47 @@ TEST_F(Meadow, every_place_in_the_picture_has_its_tile_of_grass) {
             const Vec3 at = vec3_add(look->camera.eye, vec3_scale(way, far));
             CHECK(has_tile_at(look, at.x, at.y));
         }
+    }
+}
+
+/* a path of two metres shows its puddles, a bare metre in the turf does not */
+TEST_F(Meadow, grass_hides_water_and_closes_over_a_narrow_gap) {
+    Sim *sim = &fixture->scene.sim;
+    const GroundGrid *grid = sim->grass.grid;
+    collect(fixture, &fixture->look);
+    const GroundRect awake = fixture->look.grass.awake;
+    const int32_t ix = awake.ix0 + 40, iy = awake.iy0 + 40;
+    for (int32_t wide = 0; wide <= 8; wide += 4) {
+        for (int32_t i = 0; i < 24 * 24; i++) {
+            const int32_t x = i % 24 - 8, y = i / 24 - 8;
+            const int32_t cell = ground_index(grid, ix + x, iy + y);
+            const bool is_bare = x >= 0 && x < wide && y >= 0 && y < wide;
+            sim->grass.cover[cell] = is_bare ? 0 : 255;
+            sim->puddles.water[cell] = PUDDLES_SKIN + 1500; /* 15 mm */
+        }
+        collect(fixture, &fixture->look);
+        const LookWet middle = fixture->look.wet[41 + 41 * GROUND_ACTIVE_COLS];
+        CHECK_INT(middle.wetness, 255);
+        CHECK_INT(middle.depth > 0, wide == 8);
+        CHECK_INT(fixture->look.has_puddles, wide == 8);
+    }
+}
+
+TEST_F(Meadow, water_shows_where_the_grass_is_mown) {
+    Sim *sim = &fixture->scene.sim;
+    collect(fixture, &fixture->look);
+    const GroundRect awake = fixture->look.grass.awake;
+    for (int32_t mown = 0; mown < 2; mown++) {
+        for (int32_t i = 0; i < 12 * 12; i++) {
+            const int32_t cell =
+                ground_index(sim->grass.grid, awake.ix0 + 36 + i % 12, awake.iy0 + 36 + i / 12);
+            sim->grass.cover[cell] = 255;
+            sim->grass.max_length_cm[cell] = 60;
+            sim->grass.length_cm[cell] = mown ? 45 : 60;    /* as the low cut leaves it */
+            sim->puddles.water[cell] = PUDDLES_SKIN + 1500; /* 15 mm */
+        }
+        collect(fixture, &fixture->look);
+        CHECK_INT(fixture->look.wet[41 + 41 * GROUND_ACTIVE_COLS].depth > 0, mown);
     }
 }
 
@@ -431,7 +473,7 @@ static Vec3 eye_in_mesh(const LookScene *look, int32_t side) {
         }
         first_part = first_part ? first_part : v->part;
         if (v->part - first_part == side) {
-            sum = vec3_add(sum, v->pos);
+            sum = vec3_add(sum, form_carried(&look->bones, v, v->pos, 1));
             count++;
         }
     }

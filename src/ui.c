@@ -17,7 +17,15 @@ int32_t ui_frame(Ui *ui, InputState *input, Scene *scene, double elapsed_s) {
         /* no time passes, so the picture stays put and Resume runs no missed steps */
         return timestep_advance(&ui->clock, 0.0);
     }
+    /* a step stays a step, there are only fewer in a frame: the simulation never knows */
+    elapsed_s *= (double)ui_pace(ui, scene);
     return debug_pace_steps(&ui->pace, input, &ui->clock, elapsed_s);
+}
+
+float ui_pace(const Ui *ui, const Scene *scene) {
+    return !ui->no_slow_time && ui->settings.blow_slow && scene_is_world_view(scene)
+               ? blow_pace(&scene->blow)
+               : 1;
 }
 
 bool ui_is_paused(const Ui *ui) {

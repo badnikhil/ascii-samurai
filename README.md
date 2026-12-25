@@ -124,13 +124,21 @@ after her; W is up on the screen. Everything in it is made of characters on blac
 rows, those of her clothes lie on the cloth and move with it, and the light picks each of them. `--scene lane` is a
 corner of a village by night, made for this view.
 
+Koi swim in the pond of the lane: they come to her when she stands at the edge and flee when she runs or a stone falls.
+On still, mild June evenings fireflies come out over the grass, most of them near water and trees.
+
+    ./game --scene lane --view world --start 172:10.5       # koi by day
+    ./game --scene fireflies --view world                   # a meadow on a June evening
+
 | Option | Meaning |
 |---|---|
 | `--detail auto\|full\|light` | work for the graphics card; `auto` picks `light` on graphics built into a processor. Also `detail=` in `settings.cfg` |
+| `--place NAME[:EAST:NORTH]` | on the island: she starts at the village, pond, ford, beach, bamboo, shrine hill, forest, pass or north shore, so many metres from its middle, or on the shore of the waterfall (`waterfall`; a few seeds have none). `./play beach 17 rain` does this in plain words |
 | `--orbit YAW:PITCH:DISTANCE` | hold the camera there: degrees and metres |
 | `--turn DEGREES` | with `--orbit`: go round her, degrees a second |
 | `--look-off NAME[,NAME...]` | leave out parts of the picture, to see what each does; a wrong name lists them |
-| `--film FILE` | with `--headless`: write every frame to FILE as PPM pictures, for example a pipe to ffmpeg |
+| `--film FILE` | with `--headless`: write every frame to FILE as PPM pictures, for example a pipe to ffmpeg; slow time after a hard blow is in it |
+| `--blow_dim 0`, `--blow_slow 0` | a hard blow does not darken the world, does not slow time; also in the settings screen |
 
 The shaders are in `assets/look/` and are read when the game starts.
 
@@ -143,8 +151,9 @@ stop and turn.
 
 Her ponytail and its ribbon, the hanging sleeves, the ends of her sash and her pleated hakama are cloth and hair with
 weight: they swing on when she stops, stream and flutter in the wind, billow when she comes down from a jump and stay
-outside her body. In these two views the drawing of her is a simple one; in the 3D view she wears a mask of dark
-lacquer, and her clothes are made of small signs.
+outside her body. In the two flat views the drawing of her is a simple one; in the 3D view she has a face,
+black hair tied high and a red cloth scarf over her nose, its two ends loose in the wind, and her clothes are made of
+small signs.
 
 J draws her katana and cuts with it in one motion, level from her left to her right. The blade stays out, and each
 further press gives the next cut: down across the body with half a step forward, then up again. While she runs J is
@@ -214,9 +223,17 @@ at worst); `Biomes` keeps their lines. Where home lies in a river bed she starts
 The map (M) shows all this with a legend.
 For the pond and the rivers `src/water_beds.c` presses beds into the land of `terrain_generate`, once, at the start: deep
 enough that their water will stay between the banks. Where the rivers end the sea comes in.
-Trees, bamboo, houses and fresh water are still to come: until then a wood is a floor of leaves, a grove one of pale
+Trees, bamboo and fresh water are still to come: until then a wood is a floor of leaves, a grove one of pale
 sheaths, and the pond and the rivers are dry beds; `biomes_water_level_m` says how high their water will stand. How
 dense each kind will be stands in `src/biome_density.c`.
+
+### The village
+
+`src/village.c` lays out a fishing and farming village on the village ground of the map, along its paths and from the
+seed: eight to twelve houses with thatched roofs, two of them large, storehouses, a well, vegetable plots with fences,
+racks for fish and a torii on the way to the shrine. `src/village_ground.c` makes all of it solid and says what stands
+round a house, `src/village_look.c`, `village_house.c` and `village_yard.c` build it out of flat faces for the 3D view,
+and `assets/look/village.glsl` writes the letters on them. The flat views show it as plain posts.
 
 ### What the ground looks like
 
@@ -241,8 +258,9 @@ each; with `--debug` their keys 1 to 4 do something, and F1 hides the panel.
 
 ## Sound
 
-You hear the wind at her ears, the grass that moves around her, each of her steps, her sword and the stones she
-throws. All of it is worked out from what the simulation does at that moment; there are no recordings.
+You hear the wind at her ears, the grass that moves around her, each of her steps, her sword, the stones she throws,
+and the island: sea, rivers, rain, insects and birds. All of it is worked out from what the simulation does at that
+moment; there are no recordings.
 
 - **Wind**: louder and higher the harder it blows past her head, also when she runs through calm air. Left and right
   are those of the screen.
@@ -255,6 +273,16 @@ throws. All of it is worked out from what the simulation does at that moment; th
   blade, higher and louder the faster its tip is; a slow move is silent. On stone the blade rings, wood knocks and
   creaks as she pulls it out.
 - **Stones**: each bounce, as hard as the blow and by what they hit, another stone too; they rumble as they roll.
+- **Sea**: from far a low murmur, near the shore single waves that break and hiss back, each at its own time and place.
+  Wind makes them higher.
+- **Rain**: a crackle of drops when it is light, a hiss in a downpour, and different on grass, soil, stone, a roof or
+  a pond, whichever is near her. After it roofs and trees drip.
+- **Rivers**: a rush with bubbles in it, from where the water runs. She splashes when she wades.
+- **Pond**: silent, but for a rare plop; wind makes it lap.
+- **Crickets** in the grass on warm nights from May to November, faster the warmer it is, silent in rain and where she runs;
+  **cicadas** on hot summer days.
+- **Birds** now and then, each in its season and at its hour: most at dawn, an owl or a nightjar at night, none in a
+  storm. They are only heard.
 
 `sound=0` in `settings.cfg` or the settings screen switches it off, `volume=0` to `100` sets how loud (70). It fades
 out in the pause and while another window has the keyboard. Without a sound card the game says so once and goes on.
@@ -267,7 +295,7 @@ Esc stops the world where it is and opens Resume / Settings / Quit. Up / Down or
 selects, Esc goes back one level (from the menu itself: resume).
 
 Settings lists the options with their values; Left / Right or A / D changes one. Zoom, fullscreen, view, nights,
-rain, sound and volume change at once, a new world seed "needs restart". Leaving the screen writes the values changed
+rain, what a hard blow does in the 3D view, sound and volume change at once, a new world seed "needs restart". Leaving the screen writes the values changed
 there into `settings.cfg` as it is at that moment. All other lines stay as they are, also ones you edited while the
 game was running, and `--windowed`, `--view`, `--night` and `--seed` stay one-run flags. If the file cannot be written, the
 menu says "Not saved".
@@ -343,6 +371,8 @@ On the island it may be cloudy at any of these hours; the scene `meadow` is alwa
 
     ./game --scene meadow --start 172:18.5    # day 172 at 18:30; sunset follows in three quarters of a real minute
     ./game --scene meadow --start 187:0       # full moon, midnight
+    ./game --scene waterfall --view world --start 186:15.3    # a river falls over basalt columns; a rainbow in the spray
+    ./game --scene waterfall --view world --start 320:15.2    # the same in low sun
     ./game --scene meadow --start 172:0       # no moon
     ./game --scene meadow --start 172:0 --night readable
 
@@ -369,10 +399,18 @@ keep them off what is below (`rain_add_cover`; so far the house and the pine of 
 things), and the eaves drip. Drops over a millimetre burst where they land. `rain_rate_at` says how hard it rains on a
 spot, `landings` which drops came down last. The 3D view shows a sample of its own (`assets/look/rain.glsl`): far more
 and finer drops, made on the graphics card from the rate, the slant and the map of what they fall on. In frost (below
-0.5 C) no drops fall, not even with `--rain` or the key R; snow is not drawn, and rain leaves nothing wet.
+0.5 C) no drops fall, not even with `--rain` or the key R; snow is not drawn.
+
+`src/puddles.c` keeps the water on the ground, one number for each cell of 25 cm. Rain wets the ground, what is more
+runs to where the ground is lower and stands there, soaks in by the kind of soil (sand takes all of it, trodden earth
+little) and dries by air and sun over hours of the calendar; far from her a place is caught up when she comes back.
+`puddles_wetness_at` and `puddles_depth_mm` answer for a spot. So far only the 3D view shows it: wet earth and stone
+are darker and shine towards a lamp, puddles mirror the house, the lamps and the sky, take rings, and splash under her
+feet; grass hides the water below it.
 
     ./game --scene lane --view world --start 200:19.2 --rain 4     # steady rain at dusk; 1 is light, 20 a downpour
     ./game --scene meadow --view world --debug                     # R: more rain, and none after the hardest
+    ./game --scene bamboo --view world --debug                     # the grove; F5 to F8: places, keys 1 to 4: the wind
 
     ./game --scene weather --debug                # the figures at the top; keys 1 to 4: worse weather, better,
     ./game --scene weather --debug --view side    # just before a rain, let it change by itself

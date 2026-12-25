@@ -33,6 +33,7 @@ int32_t platform_display_hz(void);     /* refresh rate of the window's display *
 void platform_drawable_size(int32_t *out_w, int32_t *out_h);
 void platform_swap(void);
 void platform_set_fullscreen(bool want); /* no change: nothing happens */
+void platform_show_pointer(bool want);   /* over the window */
 bool platform_has_focus(void);           /* the keys go to the window */
 /* Samples go to the sound card from now on until platform_close; `listener` must live as long.
  * Where there is none that says so on stderr, and the game stays silent. */

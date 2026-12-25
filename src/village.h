@@ -1,0 +1,145 @@
+/* village: the houses, fences, plots and racks of the fishing and farming village of an island, and
+ * where they stand: along the paths of the map (biomes.h), on ground that is level enough, each of
+ * its own size and turned its own way, all from the seed. Worked out once and never changed, so a
+ * save needs no more than the seed.
+ *
+ * A house has axes of its own: x along its front, y towards its back, so that a house with a turn
+ * of 0 looks south; heights are metres in the world. Its walls stand on posts one HOUSE_BAY_M
+ * apart, and between two posts is a bay: a wall, a door, or paper. Nobody goes in yet. */
+#ifndef VILLAGE_H
+#define VILLAGE_H
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "biomes.h"
+#include "colliders.h"
+#include "grass.h"
+
+#define HOUSE_BAY_M 1.82f /* one ken: six feet of 0.303 m, the module of the old houses */
+#define HOUSE_BAYS_MAX 8
+#define HOUSE_WALL_THICK_M 0.12f
+#define VILLAGE_HOUSES_MIN 8 /* on every island that has been tried */
+#define VILLAGE_HOUSES_MAX 12
+#define VILLAGE_LARGE 2
+#define VILLAGE_STORES_MAX 3
+#define VILLAGE_BUILDINGS_MAX (VILLAGE_HOUSES_MAX + VILLAGE_STORES_MAX)
+#define VILLAGE_PLOTS_MAX 7
+#define VILLAGE_RACKS_MAX 4
+#define HOUSE_BARRELS_MAX 3
+#define HOUSE_STEP_UP_M 0.21f
+#define HOUSE_STEP_DEEP_M 0.36f
+#define HOUSE_STEP_HALF_M 0.62f
+#define VILLAGE_BUCKETS 2
+#define VILLAGE_BUCKET_HALF_M 0.17f
+#define VILLAGE_BUCKET_TALL_M 0.30f
+#define VILLAGE_FENCES_MAX (VILLAGE_PLOTS_MAX * 5)
+#define VILLAGE_SQUARE_M 6.5f /* so far round the middle nothing is built but the well */
+#define VILLAGE_REACH_M 48.0f /* everything of it lies within */
+#define VILLAGE_YARD_M 2.8f   /* before the front of a house: no other is built there */
+
+typedef struct { /* a rectangle on the ground */
+    Vec2 at_m, half_m;
+    float turn_rad;
+} Plot;
+
+typedef enum { HOUSE_FARM, HOUSE_LARGE, HOUSE_STORE } HouseKind;
+typedef enum { WALL_FRONT, WALL_RIGHT, WALL_BACK, WALL_LEFT, WALL_COUNT } HouseWall;
+typedef enum {
+    BAY_PLASTER,
+    BAY_BOARDS,
+    BAY_PAPER, /* sliding doors of paper, lit from inside at night */
+    BAY_DOOR   /* a sliding door of boards: the way in */
+} BayKind;
+
+typedef struct {
+    HouseKind kind;
+    Plot walls;                              /* the outer faces of its walls */
+    int32_t bays_x, bays_y;                  /* along the front, and from front to back */
+    uint8_t bay[WALL_COUNT][HOUSE_BAYS_MAX]; /* a BayKind each, from left to right from outside */
+    float ground_m;                          /* the lowest ground under it */
+    float floor_m, wall_top_m;
+    float roof_rise;    /* metres up for each metre in */
+    float roof_thick_m; /* its top lies so much over wall_top_m above the walls */
+    float eave_out_m;   /* how far the roof goes past the walls */
+    float gable_in_m;   /* so far in from the ends the roof slopes to all four sides; from there on
+                           the ends are upright walls: 0 for a plain gabled roof */
+    float veranda_m;    /* how deep the open floor before the front is; 0: none */
+    bool has_smoke;     /* a fire on the hearth by day */
+    int32_t door;       /* the bay of the front with the way in */
+    uint32_t seed;      /* of all that is only for the eye */
+} House;
+
+typedef struct {       /* what stands round a house, on its axes; heights in the world */
+    Vec2 steps_from_m; /* the middle of the door at the edge of the open floor; from there each step
+                          is HOUSE_STEP_DEEP_M farther out and HOUSE_STEP_UP_M lower */
+    int32_t step_count;
+    bool has_wood;            /* a stack of firewood along one end */
+    Vec2 wood_low, wood_high; /* its corners */
+    float wood_top_m;
+    Vec2 barrels[HOUSE_BARRELS_MAX];
+    float barrel_half_m[HOUSE_BARRELS_MAX], barrel_tall_m[HOUSE_BARRELS_MAX]; /* over the ground */
+    int32_t barrel_count;
+} HouseParts;
+
+typedef struct {
+    Vec2 from_m, to_m;
+} Fence;
+
+typedef struct {
+    bool is_there;
+    Vec2 middle_m;
+    House houses[VILLAGE_BUILDINGS_MAX]; /* the large ones first, the storehouses last */
+    int32_t house_count;                 /* with the storehouses */
+    int32_t store_count;
+    Plot plots[VILLAGE_PLOTS_MAX]; /* of vegetables, rows along x */
+    int32_t plot_count;
+    Plot racks[VILLAGE_RACKS_MAX]; /* where fish dries, poles along x */
+    int32_t rack_count;
+    Fence fences[VILLAGE_FENCES_MAX];
+    int32_t fence_count;
+    bool has_well;
+    Plot well;
+    bool has_bench, has_cart;
+    Plot bench, cart; /* on the square; the cart is long along x */
+    bool has_torii;
+    Plot torii;                              /* the way goes through along y */
+    ColliderId first_collider, end_collider; /* its own: from the first up to the end */
+} Village;
+
+/* Lays the village out round PLACE_VILLAGE; on land without a map there is none. */
+void village_make(Village *village, MappedLand land, uint32_t seed);
+/* Whatever stands there becomes solid. It is drawn as plain posts in the flat views. */
+void village_add_colliders(Village *village, const Terrain *terrain, Colliders *colliders);
+/* fences on all sides of a plot, with a gap on side `gate`: 0 front, then on to the left as seen
+ * from above */
+void village_fence_in(Village *village, const Plot *plot, int32_t gate);
+/* no grass under the houses, on the square and between the vegetables */
+void village_clear_grass(const Village *village, Grass *grass);
+
+/* whether something of the village stands or is kept within margin_m of a place: for whoever plants
+ * trees or puts stones */
+bool village_covers(const Village *village, Vec2 at_m, float margin_m);
+/* for the picture and for what is solid alike */
+HouseParts house_parts(const House *house, const Terrain *terrain);
+Vec2 village_bucket_m(const Village *village, int32_t i); /* beside the well */
+/* the height of the top of the roof over a place, -INFINITY where there is none */
+float house_roof_m(const House *house, Vec2 at_m);
+
+static inline bool village_owns(const Village *village, ColliderId id) {
+    return id >= village->first_collider && id < village->end_collider;
+}
+
+/* between the axes of a plot and the world */
+Vec2 plot_to_world(const Plot *plot, Vec2 local_m);
+Vec2 plot_to_local(const Plot *plot, Vec2 at_m);
+/* how far a place is from a plot; below 0 inside */
+float plot_gap(const Plot *plot, Vec2 at_m);
+/* between the highest and the lowest ground under it, and both when out_low is there */
+float plot_drop(const Terrain *t, const Plot *plot, float *out_low, float *out_high);
+/* whether a house may stand in such country */
+bool can_be_built_on(Biome biome);
+/* no river, pond or sea between the two places */
+bool is_on_one_bank(const Biomes *map, Vec2 middle, Vec2 at);
+/* whether two plots, the first grown by margin_m, share any ground */
+bool plots_meet(const Plot *a, const Plot *b, float margin_m);
+#endif

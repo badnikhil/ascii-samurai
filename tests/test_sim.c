@@ -428,10 +428,14 @@ TEST_F(SmallSims, sim_hash_sees_a_change_in_every_part) {
     sim->rain.landed++;
     CHECK(hash_moved(sim, &hash));
     /* 10 water */
+    sim->koi.count++;
+    CHECK(hash_moved(sim, &hash));
     /* 11 ground */
     /* 12 fire */
     /* 13 objects */
     /* 14 particles */
+    sim->fireflies.rng.state++;
+    CHECK(hash_moved(sim, &hash));
     /* 15 light sources */
 }
 
@@ -526,10 +530,12 @@ TEST_F(SmallSims, each_seeded_system_hashes_apart_for_two_seeds) {
     /*  9 precipitation */
     CHECK(rain_hash(&other->rain) != rain_hash(&sim->rain));
     /* 10 water */
+    CHECK(koi_hash(&other->koi) != koi_hash(&sim->koi));
     /* 11 ground */
     /* 12 fire */
     /* 13 objects */
     /* 14 particles */
+    CHECK(fireflies_hash(&other->fireflies) != fireflies_hash(&sim->fireflies));
     /* 15 light sources */
 }
 
@@ -827,7 +833,8 @@ TEST_F(SmallSims, faster_runner_presses_harder) {
     for (int32_t i = 0; i < 2; i++) {
         walker_in_calm_grass(sims[i], (Vec2){ FLAT_X_M, over_middles_m }, 60);
         sim_set_hero_pace(sims[i], (HeroPace){ HERO_WALK_MPS, speeds_mps[i], 0 });
-        step_n(sims[i], &(Input){ .move = { 1, 0 }, .held[ACT_RUN] = true }, 2 * SIM_HZ);
+        step_n(sims[i], &(Input){ .move = { 1, 0 }, .held[ACT_RUN] = true }, 3 * SIM_HZ);
+        /* the hardest trodden tuft: it takes some steps until a sole meets one in the middle */
         lying[i] = most_lying(&sims[i]->grass);
     }
     /* at 2.2 and 6.1 m/s, as the grass slows her: 2.14 and 2.93 body weights on a sole */

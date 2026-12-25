@@ -8,8 +8,7 @@
 #include "mat4.h"
 #include "solid_mesh.h"
 
-#define LOOK_LAMPS 12
-#define LOOK_STEPS 9
+#define LOOK_LAMPS 96 /* those near her shine: look_lamps.h */
 
 /* what things are made of: the numbers after hero_mesh's, as in things.glsl */
 typedef enum {
@@ -49,19 +48,28 @@ typedef enum {
     SET_END
 } ThingStuff;
 
-typedef struct { /* a flat stone too low for the sim to know: her feet are lifted
-                  * onto it in the picture */
-    Vec2 at, half_m;
-    float up_m;
-} LookStep;
+typedef enum {
+    LAMP_PLAIN,   /* shines as long as it is dark, and nothing stops its light */
+    LAMP_FLAME,   /* stands; what is round it throws shadows */
+    LAMP_IN_ROOM, /* the same, and its halo ends at the walls */
+    LAMP_HANGS,   /* a flame that swings in the wind */
+    LAMP_DOOR     /* a lamp in the room behind a paper door: light falls through the lattice */
+} LampKind;
+
+/* what a lamp is, beside its place in LookSet.lamps; look_lamps.h fills it in */
+typedef struct {
+    uint8_t kind, house; /* LampKind; the lamps of one house are lit and go out together */
+    float cord_m;        /* LAMP_HANGS: from its flame up to its hook */
+    Vec3 left_up, right_up, left_low; /* LAMP_DOOR: the paper, seen from outside, from `at` */
+    Vec2 squares;                     /* LAMP_DOOR: of the lattice, across and down */
+} LookLamp;
 
 typedef struct LookSet {
     SolidMesh mesh; /* metres from `at` */
     Vec3 at;
     Vec4 lamps[LOOK_LAMPS]; /* also from `at`; w: how strong, 1 lights a yard */
+    LookLamp lamp[LOOK_LAMPS];
     int32_t lamp_count;
-    LookStep steps[LOOK_STEPS];
-    int32_t step_count;
     Vec4 pond; /* its middle from `at` and half its size; 0: none */
 } LookSet;
 

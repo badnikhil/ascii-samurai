@@ -54,6 +54,7 @@ static inline void clear_hidden_fine_cells(Grid fine, CellPos first, float limit
 static inline void clear_cell(Grid g, int32_t i);
 static HeightRange heights_within(const Terrain *t, WorldRect rect, HeightRange known);
 static CellRect figure_rect(ScreenPos feet, ScreenPos head, float width_cells);
+static CellRect on_grid(CellRect r, const Grid *g);
 
 const View *view_of(ViewKind kind) {
     return &VIEWS[kind];
@@ -439,10 +440,11 @@ void draw_figure_box(Grid *fine, const ViewFrame *frame, FigureBox box) {
                          flags };
     FlaggedCell fill = { cell_of('@', rgb_scaled(FIGURE_COLOURS[box.stuff].fill, box.brightness)),
                          flags };
-    for (int32_t row = r.top; row <= r.bottom; row++) {
+    const CellRect seen = on_grid(r, fine); /* most of a village is beside the picture */
+    for (int32_t row = seen.top; row <= seen.bottom; row++) {
         float rows_above_feet = feet.row * FINE_SCALE - ((float)row + 0.5f);
         float depth_m = feet.depth_m - fmaxf(rows_above_feet, 0) * depth_per_row_m;
-        for (int32_t col = r.left; col <= r.right; col++) {
+        for (int32_t col = seen.left; col <= seen.right; col++) {
             CellPos at = { col, row };
             if (ghost && !view_ghost_keeps(at)) {
                 continue;
@@ -460,6 +462,12 @@ void draw_figure_box_in_slab(Grid *fine, const ViewFrame *frame, FigureBox box) 
         box.flags = look.flags;
         draw_figure_box(fine, frame, box);
     }
+}
+
+static CellRect on_grid(CellRect r, const Grid *g) {
+    return (CellRect){ r.left > 0 ? r.left : 0, r.top > 0 ? r.top : 0,
+                       r.right < g->cols ? r.right : g->cols - 1,
+                       r.bottom < g->rows ? r.bottom : g->rows - 1 };
 }
 
 /* fine cells: centred on the feet, at least FIGURE_MIN_CELLS each way */
