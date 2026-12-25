@@ -211,3 +211,40 @@ TEST(out_of_a_step_back_he_runs_without_sinking) {
     printf("out of a step back: hips never lower than %.2f of a leg\n", (double)least);
     CHECK(least > 0.8f);
 }
+
+/* Her blade stops him dead out of a run: the foot that is on its way comes down nearer, or the leg
+ * draws his hips down to it in one step. */
+TEST(stopped_dead_out_of_a_run_he_does_not_drop) {
+    REQUIRE(land.posts_x > 0 || terrain_init(&land, 64, 64));
+    float farthest = 0;
+    for (int32_t i = 0; i < 40; i++) {
+        const FighterMake make = man_of(BANDIT_HEAVY);
+        const float leg_m = make.build.thigh_m + make.build.shank_m;
+        fight_begin(&fight, 1);
+        fight_add(&fight, &make, &land, (Vec2){ 45, 32 }, PI_F);
+        Fighter *he = &fight.all[0];
+        for (int32_t step = 0; step < 60 + i + 30; step++) {
+            const bool is_stopped = step >= 60 + i;
+            const FighterWish wish = { .at = -1,
+                                       .face_rad = PI_F,
+                                       .hurry = 1,
+                                       .go_mps = { is_stopped ? 0 : -3.5f, 0 },
+                                       .posture = POSTURE_HIGH };
+            if (step == 60 + i) {
+                he->hips_mps = (Vec3){ 0, 0, 0 };
+            }
+            const bool was_down[SIDE_COUNT] = { fight_foot_stands(&he->foot[0]),
+                                                fight_foot_stands(&he->foot[1]) };
+            fight_step(&fight, &wish, &land, DT_S);
+            for (int32_t side = 0; is_stopped && side < SIDE_COUNT; side++) {
+                if (fight_foot_stands(&he->foot[side]) && !was_down[side]) {
+                    const Vec2 off = { he->foot[side].to.x - he->hips.x,
+                                       he->foot[side].to.y - he->hips.y };
+                    farthest = fmaxf(farthest, vec2_len(off) / leg_m);
+                }
+            }
+        }
+    }
+    printf("stopped dead: his foot comes down at most %.2f legs from him\n", (double)farthest);
+    CHECK(farthest < 0.70f);
+}

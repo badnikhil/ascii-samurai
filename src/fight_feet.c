@@ -21,6 +21,8 @@
 #define LONGEST 1.02f    /* from the other foot */
 #define LOST 1.75f       /* thrown with some 3.6 m/s: from there on he goes down */
 #define FROM_HIPS 0.60f
+#define FOLLOWS_MPS 5.0f /* a foot in the air goes after him */
+#define HIND_BEARS 0.35f /* so far behind him, in legs, the hind foot bears no more */
 #define BEARS_ALONG_M 0.10f
 #define BEARS_M 0.035f /* so far his weight may miss its goal */
 #define KEEPS_LEAD 0.25f
@@ -86,6 +88,7 @@ typedef struct { /* where the ground can press, by its edges, anticlockwise */
 } Support;
 
 static bool runs(const FeetWish *wish);
+static bool is_pushed_out(const FeetWish *wish);
 static FeetWish within_legs(const FeetWish *wish);
 static void run(const Feet *f, Vec2 falls, FootPlan *plan);
 static bool next_step(const Feet *f, Vec2 falls, FootPlan *plan);
@@ -131,6 +134,20 @@ void fight_feet_begin(FighterFoot foot[SIDE_COUNT], const BodyBuild *build, cons
     }
 }
 
+/* It was sent where he would have been: who is stopped on the way sets it down nearer, or the leg
+ * would draw his hips down to it. */
+static void stays_in_reach(FighterFoot *foot, const FeetWish *wish, const BodyBuild *build,
+                           const Terrain *terrain, float dt_s) {
+    const Vec2 then = vec2_add(level(wish->hips), vec2_scale(wish->hips_mps, foot->left_s));
+    const Vec2 off = vec2_sub(level(foot->to), then);
+    const float out_m = vec2_len(off) - FROM_HIPS * (build->thigh_m + build->shank_m);
+    if (out_m > 0) {
+        const float back_m = fminf(out_m, FOLLOWS_MPS * dt_s);
+        foot->to =
+            on_ground(terrain, vec2_sub(level(foot->to), vec2_scale(vec2_norm(off), back_m)));
+    }
+}
+
 void fight_feet_step(FighterFoot foot[SIDE_COUNT], const FeetWish *wish, const BodyBuild *build,
                      const Terrain *terrain, float dt_s) {
     int32_t in_air = 0;
@@ -144,7 +161,12 @@ void fight_feet_step(FighterFoot foot[SIDE_COUNT], const FeetWish *wish, const B
                 foot[side].from_rad = foot[side].to_rad;
             }
         }
-        in_air += foot[side].left_s > 0;
+        if (foot[side].left_s > 0) {
+            if (wish->cuts ? !is_pushed_out(wish) : vec2_len(wish->wanted_mps) < GOES_FROM_MPS) {
+                stays_in_reach(&foot[side], wish, build, terrain, dt_s);
+            }
+            in_air++;
+        }
         lands_s = fmaxf(lands_s, foot[side].left_s);
     }
     /* off the ground he goes a moment before the other foot is down, or as his leg is stretched */
@@ -207,19 +229,27 @@ static FeetWish within_legs(const FeetWish *wish) {
     return out;
 }
 
+/* of his cut, backwards */
+static bool is_pushed_out(const FeetWish *wish) {
+    const Vec2 ahead = vec2_norm(vec2_sub(wish->cut_to, level(wish->hips)));
+    return vec2_dot(wish->hips_mps, ahead) < -LEAVES_CUT_MPS;
+}
+
 static bool next_step(const Feet *f, Vec2 falls, FootPlan *plan) {
     const FeetWish *wish = f->wish;
     if (wish->cuts) {
-        /* pushed back out of his cut he lets it be, and only catches himself */
-        const Vec2 ahead = vec2_norm(vec2_sub(wish->cut_to, level(wish->hips)));
-        if (vec2_dot(wish->hips_mps, ahead) < -LEAVES_CUT_MPS) {
+        if (is_pushed_out(wish)) { /* he lets it be, and only catches himself */
             return step_to_catch(f, falls, plan);
         }
         const Vec2 hind = level(f->foot[SIDE_LEFT].to), off = vec2_sub(wish->cut_to, hind);
         const Vec2 lacks = vec2_sub(wish->cut_to, level(f->foot[SIDE_RIGHT].to));
         const float most_m = 0.98f * LONGEST * f->leg_m;
-        if (vec2_dot(wish->hips_mps, vec2_norm(off)) > RUNS_FROM_MPS && vec2_len(off) > most_m &&
-            vec2_len(lacks) > 0.05f &&
+        const Vec2 went = vec2_sub(level(wish->hips), hind);
+        const bool front_bears = vec2_dot(wish->hips_mps, vec2_norm(went)) > RUNS_FROM_MPS &&
+                                 vec2_len(went) > HIND_BEARS * f->leg_m &&
+                                 vec2_dot(went, vec2_sub(level(f->foot[SIDE_RIGHT].to), hind)) > 0;
+        if (vec2_dot(wish->hips_mps, vec2_norm(off)) > RUNS_FROM_MPS &&
+            (vec2_len(off) > most_m || front_bears) && vec2_len(lacks) > 0.05f &&
             vec2_dot(off, vec2_sub(level(f->foot[SIDE_RIGHT].to), hind)) > 0) {
             /* he runs in: the hind foot comes up first, or this one would have to go back */
             const Vec2 to = vec2_add(wish->cut_to, guard_from(f, SIDE_LEFT));
