@@ -3,5 +3,4 @@
 758 src/sim.c
 698 src/look_scene.c
 645 tests/test_look_blow.c
-645 src/hero_sword_hold.c
 580 assets/look/common.glsl

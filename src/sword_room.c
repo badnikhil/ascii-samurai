@@ -3,7 +3,7 @@
 #include <math.h>
 
 #include "blade_strike.h"
-#include "hero_sword_hold.h"
+#include "hero_sword_place.h"
 #include "rotation.h"
 
 #define KEEPS_OFF_M 0.03f /* on guard */

@@ -3,34 +3,17 @@
 #include <math.h>
 
 #include "clock.h"
+#include "hero_sword_arms.h"
+#include "hero_sword_axes.h"
+#include "hero_sword_place.h"
 #include "rotation.h"
 #include "sword_room.h"
 
-/* the sheath in her sash at the left hip, (forward, left, up) from the pelvis, turning with it: as
- * she wears it, and drawn back and laid flat for the draw */
-static const Sheath SHEATH_WORN = { { 0.10f, 0.150f, 0.185f }, { -0.779f, 0.120f, -0.616f } };
-static const Sheath SHEATH_FLAT = { { -0.08f, 0.170f, 0.185f }, { -0.870f, 0.480f, -0.113f } };
-static const Vec3 EDGE_WORN = { 0, 0, 1 }; /* a katana is worn edge up */
-static const Vec3 EDGE_FLAT = { 0.48f, 0.87f, 0 };
-
-/* where the hands are on the hilt, behind the guard */
-#define RIGHT_GRIP_M 0.055f
-#define LEFT_GRIP_M 0.22f
-#define PALM_M (0.5f * HAND_M) /* the middle of the fist from the wrist */
-#define ARM_REACH_M (0.995f * (UPPER_ARM_M + FOREARM_M) + PALM_M)
-#define ARM_FOLDED_M (1.05f * (UPPER_ARM_M - FOREARM_M)) /* shoulder to wrist at the least */
-/* a palm passes the shoulder no nearer than this: with the arm folded further the elbow whips */
-#define ARM_NEAR_M (1.15f * ARM_FOLDED_M + PALM_M)
 /* The blade is not brought faster than this to where a cut begins, its tip at some 12 m/s: a cut
  * looks fast against that. Rolling the edge over is a turn of the wrists alone. */
 #define SWING_MAX_RADPS 13.0f
 #define TURN_MAX_RADPS 18.0f
-#define HAND_AHEAD_M 0.2f
 #define TIP_ABOVE_GROUND_M 0.01f
-/* The slope she stands on, over so far each way: the length of her lunge. A low cut goes along it
- * up to 20 degrees; on a steeper one her arms and knees would not take the hilt there. */
-#define FEELS_SLOPE_M 0.5f
-#define FOLLOWS_SLOPE 0.364f
 /* In a thing it could not cut through the blade sticks for STUCK_S. It comes free at once when she
  * walks or turns away from it: when her hands would have to be so far from where they were. Her
  * arms reach that far from wherever she cuts. */
@@ -48,14 +31,6 @@ static const Vec3 EDGE_FLAT = { 0.48f, 0.87f, 0 };
 #define LEAST_BLOW_J 0.5f   /* a blade slower than that moves nothing, */
 #define LEAST_TOUCH_J 1e-3f /* and one slower than that stands still */
 #define LIFT_ROUNDS 4       /* the hilt may be pressed down again off a shoulder above it */
-#define REACH_ROUNDS 4      /* pulls towards one shoulder, then the other */
-/* the elbows hang down and a little out when the arms are held out in front */
-static const Vec3 ELBOWS_TO = { 0, 0.45f, -1 };
-
-typedef struct {
-    Vec3 palm;    /* where it should be */
-    float weight; /* 0 the walking arm .. 1 there */
-} Grasp;
 
 typedef struct { /* in her hands: how the sword went on in a step */
     Vec3 way, turn;
@@ -64,22 +39,12 @@ typedef struct { /* in her hands: how the sword went on in a step */
 static void find_room(HeroSword *sword, const Skeleton *body, const Colliders *colliders);
 static void raise_point(HeroSword *sword, const Skeleton *body, const Colliders *colliders,
                         float dt_s);
-static SwordHold hold_wanted(const HeroSword *sword, const Skeleton *body);
-static SwordHold hold_in_line(const HeroSword *sword, const Skeleton *body);
-static SwordGround ground_under(const Skeleton *body, const Terrain *terrain);
-static Sheath sheath_now(const HeroSword *sword, const Skeleton *body);
 static void start_from_what_is_held(HeroSword *sword, const SwordHold *wanted, float dt_s);
 static Vec3 vec3_kicked(const HeroSword *sword, Vec3 way, Vec3 rate);
 static Vec3 vec3_left_over(const HeroSword *sword, Vec3 at_first, Vec3 rate);
-static BodyAxes axes_along(Vec3 blade, Vec3 edge);
-static BodyAxes axes_turned(const BodyAxes *axes, Vec3 rotation);
-static Vec3 against(const BodyAxes *axes, Vec3 v);
-static BodyAxes axes_against(const BodyAxes *frame, const BodyAxes *axes);
-static BodyAxes axes_from_within(const BodyAxes *frame, const BodyAxes *axes);
 static void set_in_world(HeroSword *sword, const Skeleton *body);
 static void place(HeroSword *sword, const Skeleton *body, Vec3 base);
 static void lift_off_the_ground(HeroSword *sword, const Skeleton *body, const Terrain *terrain);
-static Vec3 pull_into_reach(const HeroSword *sword, const Skeleton *body, Vec3 base);
 static void stay_stuck(HeroSword *sword, const Skeleton *body, float dt_s);
 static void note_held(HeroSword *sword, const Skeleton *body);
 static BladeWay way_of_step(const HeroSword *sword, float dt_s);
@@ -95,13 +60,9 @@ static bool arms_meet(HeroSword *sword, const Skeleton *body, BladeWay *way,
                       const Colliders *colliders);
 static void set_back(HeroSword *sword, const Skeleton *body, BladeWay *way, float share);
 static void let_go_on(HeroSword *sword, Vec3 by, Vec3 turn);
-static void put_hands(const HeroSword *sword, Skeleton *body);
-static Vec3 round_her(const BodyAxes *chest, Vec3 from, Vec3 to, float share);
-static void move_arm(Skeleton *body, int32_t side, Grasp grasp);
-static Vec3 elbow_side(const BodyAxes *chest, int32_t side, Vec3 arm);
 
 void hero_sword_lay_in(HeroSword *sword, const Skeleton *body) {
-    sword->held = sword->held_before = hold_wanted(sword, body);
+    sword->held = sword->held_before = hero_sword_wanted_hold(sword, body);
     set_in_world(sword, body);
     sword->prev_axes = sword->axes;
     sword->prev_sheath = sword->sheath;
@@ -111,12 +72,12 @@ void hero_sword_lay_in(HeroSword *sword, const Skeleton *body) {
 
 void hero_sword_hold(HeroSword *sword, Skeleton *body, const SwordSurroundings *around,
                      float dt_s) {
-    sword->ground = ground_under(body, around->terrain);
+    sword->ground = hero_sword_ground_under(body, around->terrain);
     if (sword->begun) {
         find_room(sword, body, around->colliders);
     }
     raise_point(sword, body, around->colliders, dt_s);
-    const SwordHold wanted = hold_wanted(sword, body);
+    const SwordHold wanted = hero_sword_wanted_hold(sword, body);
     if (sword->begun) {
         start_from_what_is_held(sword, &wanted, dt_s);
     }
@@ -150,7 +111,7 @@ void hero_sword_hold(HeroSword *sword, Skeleton *body, const SwordSurroundings *
         }
     }
     note_trail(sword);
-    put_hands(sword, body);
+    hero_sword_put_hands(sword, body);
 }
 
 void hero_sword_follow(HeroSword *sword, const Skeleton *body, Vec3 guard, const BodyAxes *axes,
@@ -161,7 +122,7 @@ void hero_sword_follow(HeroSword *sword, const Skeleton *body, Vec3 guard, const
     sweep->prev_base = sweep->base;
     sweep->prev_tip = sweep->tip;
     sword->axes = *axes;
-    sword->sheath = sheath_now(sword, body);
+    sword->sheath = hero_sword_sheath_now(sword, body);
     sweep->base = guard;
     sweep->tip = vec3_add(guard, vec3_scale(axes->fwd, BLADE_M));
     sweep->edge = axes->up;
@@ -242,86 +203,6 @@ static void raise_point(HeroSword *sword, const Skeleton *body, const Colliders 
     sword->raised_rad += clampf(missing_rad, -most_rad, most_rad);
 }
 
-static SwordHold hold_wanted(const HeroSword *sword, const Skeleton *body) {
-    const SwordMove *move = &SWORD_MOVES[sword->move];
-    const float *channel = sword->channel;
-    return move->in_line
-               ? hold_in_line(sword, body)
-               : hero_sword_move_hold(move,
-                                      (SwordPlace){ move->from_deg * RAD_PER_DEG,
-                                                    channel[SWORD_ARM], channel[SWORD_REACH],
-                                                    channel[SWORD_BLADE] + sword->raised_rad },
-                                      &body->chest, &sword->ground);
-}
-
-SwordHold hero_sword_move_hold(const SwordMove *move, SwordPlace place, const BodyAxes *chest,
-                               const SwordGround *ground) {
-    SwordHold hold = hero_sword_free_hold(place);
-    if (move->hands_low_m == 0) {
-        return hold;
-    }
-    const Vec3 upright = { 0, 0, 1 }; /* within the frame that lies along the ground */
-    const Vec3 fwd = vec3_cross((Vec3){ chest->left.x, chest->left.y, 0 }, ground->up);
-    const BodyAxes level = body_axes_from(vec3_cross(ground->up, fwd), ground->up);
-    const Vec3 blade = hold.axes.fwd, palm = vec3_sub(hold.base, vec3_scale(blade, RIGHT_GRIP_M));
-    const float across = sqrtf(1 - move->point_low * move->point_low);
-    const Vec3 hangs = vec3_sub(vec3_scale(blade, across), vec3_scale(upright, move->point_low));
-    hold.axes = axes_along(hangs, hold.axes.up);
-    const Vec3 low = vec3_sub(palm, vec3_scale(upright, move->hands_low_m - ground->nearer_m));
-    const BodyAxes axes = axes_from_within(&level, &hold.axes);
-    const Vec3 base = vec3_add(low, vec3_scale(hangs, RIGHT_GRIP_M));
-    return (SwordHold){ against(chest, body_axes_vector(&level, base)),
-                        axes_against(chest, &axes) };
-}
-
-static SwordGround ground_under(const Skeleton *body, const Terrain *terrain) {
-    const Vec3 at = body->joint[JOINT_PELVIS];
-    const float per_m = 1 / (2 * FEELS_SLOPE_M);
-    Vec2 slope = { (terrain_height(terrain, at.x + FEELS_SLOPE_M, at.y) -
-                    terrain_height(terrain, at.x - FEELS_SLOPE_M, at.y)) *
-                       per_m,
-                   (terrain_height(terrain, at.x, at.y + FEELS_SLOPE_M) -
-                    terrain_height(terrain, at.x, at.y - FEELS_SLOPE_M)) *
-                       per_m };
-    slope = vec2_scale(slope, fminf(1, FOLLOWS_SLOPE / fmaxf(vec2_len(slope), 1e-6f)));
-    const Vec3 up = vec3_norm((Vec3){ -slope.x, -slope.y, 1 });
-    const Vec3 soil = { at.x, at.y, terrain_height(terrain, at.x, at.y) };
-    const Vec3 shoulders = vec3_sub(hero_shoulders_middle(body), soil);
-    return (SwordGround){ up, shoulders.z - vec3_dot(shoulders, up) };
-}
-
-SwordHold hero_sword_free_hold(SwordPlace place) {
-    const float from_rad = place.from_rad, arm_rad = place.arm_rad, blade_rad = place.blade_rad;
-    const Vec3 ahead = { 1, 0, 0 }, side = { 0, -cosf(from_rad), sinf(from_rad) };
-    const Vec3 arm = vec3_add(vec3_scale(ahead, cosf(arm_rad)), vec3_scale(side, sinf(arm_rad)));
-    const Vec3 blade =
-        vec3_add(vec3_scale(ahead, cosf(blade_rad)), vec3_scale(side, sinf(blade_rad)));
-    /* the way the blade goes as its angle falls */
-    const Vec3 edge =
-        vec3_sub(vec3_scale(ahead, sinf(blade_rad)), vec3_scale(side, cosf(blade_rad)));
-    const Vec3 palm = vec3_scale(arm, place.reach_m);
-    return (SwordHold){ vec3_add(palm, vec3_scale(blade, RIGHT_GRIP_M)), axes_along(blade, edge) };
-}
-
-static SwordHold hold_in_line(const HeroSword *sword, const Skeleton *body) {
-    const Sheath sheath = sheath_now(sword, body);
-    const Vec3 worn = body_axes_vector(&body->pelvis, EDGE_WORN);
-    const Vec3 flat = body_axes_vector(&body->pelvis, EDGE_FLAT);
-    const Vec3 edge = vec3_lerp(worn, flat, sword->channel[SWORD_SHEATH_TURN]);
-    const Vec3 base = vec3_sub(sheath.mouth, vec3_scale(sheath.to_tip, sword->channel[SWORD_OUT]));
-    const BodyAxes axes = axes_along(sheath.to_tip, edge);
-    return (SwordHold){ against(&body->chest, vec3_sub(base, hero_shoulders_middle(body))),
-                        axes_against(&body->chest, &axes) };
-}
-
-static Sheath sheath_now(const HeroSword *sword, const Skeleton *body) {
-    const float turn = sword->channel[SWORD_SHEATH_TURN];
-    const Vec3 mouth = vec3_lerp(SHEATH_WORN.mouth, SHEATH_FLAT.mouth, turn);
-    const Vec3 to_tip = vec3_norm(vec3_lerp(SHEATH_WORN.to_tip, SHEATH_FLAT.to_tip, turn));
-    return (Sheath){ vec3_add(body->joint[JOINT_PELVIS], body_axes_vector(&body->pelvis, mouth)),
-                     body_axes_vector(&body->pelvis, to_tip) };
-}
-
 static void start_from_what_is_held(HeroSword *sword, const SwordHold *wanted, float dt_s) {
     const SwordHold *held = &sword->held, *before = &sword->held_before;
     sword->way = vec3_sub(held->base, wanted->base);
@@ -343,44 +224,16 @@ static Vec3 vec3_left_over(const HeroSword *sword, Vec3 at_first, Vec3 rate) {
                    hero_sword_left_over(sword, at_first.z, rate.z) };
 }
 
-/* exactly along the blade, the edge as near to `edge` as that allows */
-static BodyAxes axes_along(Vec3 blade, Vec3 edge) {
-    const Vec3 left = vec3_cross(edge, blade);
-    return body_axes_from(left, vec3_cross(blade, left));
-}
-
-static BodyAxes axes_turned(const BodyAxes *axes, Vec3 rotation) {
-    return body_axes_from(rotation_apply(rotation, axes->left), rotation_apply(rotation, axes->up));
-}
-
-Vec3 hero_shoulders_middle(const Skeleton *body) {
-    return vec3_lerp(body->joint[JOINT_SHOULDER + SIDE_LEFT],
-                     body->joint[JOINT_SHOULDER + SIDE_RIGHT], 0.5f);
-}
-
-static Vec3 against(const BodyAxes *axes, Vec3 v) {
-    return (Vec3){ vec3_dot(axes->fwd, v), vec3_dot(axes->left, v), vec3_dot(axes->up, v) };
-}
-
-static BodyAxes axes_against(const BodyAxes *frame, const BodyAxes *axes) {
-    return (BodyAxes){ against(frame, axes->fwd), against(frame, axes->left),
-                       against(frame, axes->up) };
-}
-
-static BodyAxes axes_from_within(const BodyAxes *frame, const BodyAxes *axes) {
-    return body_axes_from(body_axes_vector(frame, axes->left), body_axes_vector(frame, axes->up));
-}
-
 static void set_in_world(HeroSword *sword, const Skeleton *body) {
     sword->axes = axes_from_within(&body->chest, &sword->held.axes);
     const Vec3 base =
         vec3_add(hero_shoulders_middle(body), body_axes_vector(&body->chest, sword->held.base));
     place(sword, body, base);
-    sword->sheath = sheath_now(sword, body);
+    sword->sheath = hero_sword_sheath_now(sword, body);
 }
 
 static void place(HeroSword *sword, const Skeleton *body, Vec3 base) {
-    sword->sweep.base = pull_into_reach(sword, body, base);
+    sword->sweep.base = hero_sword_pull_into_reach(sword, body, base);
     sword->sweep.tip = vec3_add(sword->sweep.base, vec3_scale(sword->axes.fwd, BLADE_M));
     sword->sweep.edge = sword->axes.up;
 }
@@ -398,23 +251,6 @@ static void lift_off_the_ground(HeroSword *sword, const Skeleton *body, const Te
     }
 }
 
-/* The hands stay on the hilt and the arms as long as they are: a sword further away than that comes
- * nearer, as far as each hand holds it, and one that passes too close by a shoulder keeps off. */
-static Vec3 pull_into_reach(const HeroSword *sword, const Skeleton *body, Vec3 base) {
-    const float holds[SIDE_COUNT] = { sword->channel[SWORD_LEFT], sword->channel[SWORD_RIGHT] };
-    static const float GRIP_M[SIDE_COUNT] = { LEFT_GRIP_M, RIGHT_GRIP_M };
-    for (int32_t i = 0; i < REACH_ROUNDS * SIDE_COUNT; i++) {
-        const int32_t side = i % SIDE_COUNT;
-        const Vec3 palm = vec3_sub(base, vec3_scale(sword->axes.fwd, GRIP_M[side]));
-        const Vec3 arm = vec3_sub(palm, body->joint[JOINT_SHOULDER + side]);
-        const float away_m = fmaxf(vec3_len(arm), 1e-6f);
-        const float held_m = clampf(away_m, ARM_NEAR_M, ARM_REACH_M);
-        const float off = 1 - held_m / away_m; /* above 0 too far, below 0 too near */
-        base = vec3_sub(base, vec3_scale(arm, off * clampf(holds[side], 0, 1)));
-    }
-    return base;
-}
-
 /* The blade stays where it is in the world, and her hands on it, while she does not go away. */
 static void stay_stuck(HeroSword *sword, const Skeleton *body, float dt_s) {
     const float pulled_mps = PULL_MPS2 * fmaxf(PULL_S - sword->stuck_s, 0);
@@ -422,7 +258,7 @@ static void stay_stuck(HeroSword *sword, const Skeleton *body, float dt_s) {
     sword->sweep.base = vec3_add(sword->sweep.base, back);
     sword->sweep.tip = vec3_add(sword->sweep.tip, back);
     note_held(sword, body);
-    sword->sheath = sheath_now(sword, body);
+    sword->sheath = hero_sword_sheath_now(sword, body);
     const bool she_left = vec3_len(vec3_sub(sword->held.base, sword->stuck_at)) > STUCK_GIVES_M;
     if (she_left || sword->held.base.x < 0) { /* she cannot hold it behind her either */
         sword->stuck_s = 0;
@@ -585,61 +421,4 @@ float sword_energy_j(Vec3 base_vel, Vec3 tip_vel) {
     const float inertia = SWORD_MASS_KG * length_m * length_m / 12.0f;
     const float omega_sq = vec3_dot(diff_vel, diff_vel) / (BLADE_M * BLADE_M);
     return 0.5f * SWORD_MASS_KG * vec3_dot(com_vel, com_vel) + 0.5f * inertia * omega_sq;
-}
-
-static void put_hands(const HeroSword *sword, Skeleton *body) {
-    const Vec3 to_tip = sword->axes.fwd, base = sword->sweep.base;
-    const Vec3 right = vec3_sub(base, vec3_scale(to_tip, RIGHT_GRIP_M));
-    const Vec3 left = vec3_sub(base, vec3_scale(to_tip, LEFT_GRIP_M));
-    const float on_hilt = fmaxf(sword->channel[SWORD_LEFT], 0);
-    const float on_mouth = fmaxf(sword->channel[SWORD_LEFT_MOUTH], 0);
-    move_arm(body, SIDE_RIGHT, (Grasp){ right, sword->channel[SWORD_RIGHT] });
-    if (on_hilt + on_mouth > 0) {
-        const float share = on_mouth / (on_hilt + on_mouth);
-        const Vec3 palm = round_her(&body->chest, left, sword->sheath.mouth, share);
-        move_arm(body, SIDE_LEFT, (Grasp){ palm, on_hilt + on_mouth });
-    }
-}
-
-/* A hand goes from one place to another round in front of her: the straight way can lead past her
- * shoulder, and her elbow would have to whip about. */
-static Vec3 round_her(const BodyAxes *chest, Vec3 from, Vec3 to, float share) {
-    const float ahead_m = HAND_AHEAD_M * 4 * share * (1 - share);
-    return vec3_add(vec3_lerp(from, to, share), vec3_scale(chest->fwd, ahead_m));
-}
-
-/* from where the arm is towards the grasp, as far as its weight says */
-static void move_arm(Skeleton *body, int32_t side, Grasp grasp) {
-    const float weight = clampf(grasp.weight, 0, 1);
-    if (weight == 0) {
-        return;
-    }
-    Vec3 *joint = body->joint;
-    const Vec3 shoulder = joint[JOINT_SHOULDER + side], was = joint[JOINT_WRIST + side];
-    const Vec3 arm = vec3_norm(vec3_sub(grasp.palm, shoulder));
-    const Vec3 was_fist = vec3_norm(vec3_sub(joint[JOINT_HAND + side], was));
-    const Vec3 was_elbow = vec3_sub(joint[JOINT_ELBOW + side], shoulder);
-    const Vec3 fist = vec3_norm(vec3_lerp(was_fist, arm, weight));
-    const Vec3 there = vec3_sub(grasp.palm, vec3_scale(arm, PALM_M));
-    /* on its way the hilt may pass close by her shoulder or just out of reach: then the fist gives
-     * way for a moment, not the bones */
-    const Vec3 way = vec3_sub(round_her(&body->chest, was, there, weight), shoulder);
-    const Vec3 now = vec3_norm(way);
-    const float away_m = clampf(vec3_len(way), ARM_FOLDED_M, ARM_REACH_M - PALM_M);
-    const Vec3 wrist = vec3_add(shoulder, vec3_scale(now, away_m));
-    const Vec3 elbow = vec3_lerp(vec3_norm(was_elbow), elbow_side(&body->chest, side, now), weight);
-    joint[JOINT_ELBOW + side] =
-        limb_middle_joint(shoulder, wrist, (LimbLengths){ UPPER_ARM_M, FOREARM_M }, elbow);
-    joint[JOINT_WRIST + side] = wrist;
-    joint[JOINT_HAND + side] = vec3_add(wrist, vec3_scale(fist, HAND_M));
-}
-
-/* ELBOWS_TO goes round with the arm as it is raised or swung from straight ahead: down for an arm
- * in front, back for one that hangs, forward for one above her head. */
-static Vec3 elbow_side(const BodyAxes *chest, int32_t side, Vec3 arm) {
-    const Vec3 way = against(chest, arm);
-    const Vec3 to = { ELBOWS_TO.x, ELBOWS_TO.y * side_sign(side), ELBOWS_TO.z };
-    const Vec3 half = { 1 + way.x, way.y, way.z };
-    const float along = vec3_dot(way, to) / fmaxf(1 + way.x, 0.05f);
-    return body_axes_vector(chest, vec3_norm(vec3_sub(to, vec3_scale(half, along))));
 }
