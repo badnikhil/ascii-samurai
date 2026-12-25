@@ -31,13 +31,13 @@ vec4 bandit_paint(int stuff, vec2 place, vec3 weave) { // a: how much it gleams
         float soft = clamp(fwidth(at.y), 0.0004, 0.006), t = (off.x - 0.014) / 0.042;
         float lid = 0.0036 * pow(max(1.0 - pow(abs(t - 0.5) * 2.0, 2.0), 0.0), 0.7), in_eye_ = smoothstep(soft, -soft, abs(off.y - 0.001 - 0.10 * (off.x - 0.034)) - lid);
         float iris = smoothstep(0.0068, 0.0052, length(vec2(off.x - 0.034, off.y - 0.002)));
-        colour = mix(colour, mix(vec3(0.50, 0.46, 0.43), mix(vec3(0.115, 0.058, 0.026), vec3(0.006), smoothstep(0.0040, 0.0026, length(vec2(off.x - 0.034, off.y - 0.002)))), iris), in_eye_);
+        colour = mix(colour, mix(vec3(0.72, 0.68, 0.65), mix(vec3(0.115, 0.058, 0.026), vec3(0.006), smoothstep(0.0040, 0.0026, length(vec2(off.x - 0.034, off.y - 0.002)))), iris), in_eye_);
         float upper = smoothstep(soft, -soft, abs(off.y - 0.0025 - 0.10 * (off.x - 0.034) - lid) - 0.0012) * step(0.0, t) * step(t, 1.0);
         float brow = smoothstep(soft, -soft, abs(off.y - 0.0135 - 0.30 * (off.x - 0.012)) - 0.0042 * smoothstep(1.15, 0.5, t)) * step(-0.12, t) * step(t, 1.12);
         float nostril = exp(-pow((off.x - 0.0088) / 0.0042, 2.0) - pow((at.y + 0.0365) / 0.0032, 2.0));
         float mouth = smoothstep(soft, -soft, abs(at.y + 0.0605 + 0.16 * at.x * at.x / 0.02) - 0.0013) * smoothstep(0.026, 0.021, off.x);
         colour *= 1.0 - 0.93 * max(max(upper, brow), max(0.8 * mouth, 0.7 * nostril));
-        colour += vec3(1.7, 1.75, 1.9) * in_eye_ * smoothstep(0.0021 + soft, 0.0012, length(at - vec2(sign(at.x) * 0.034 - 0.0024, 0.0036))); // a glint, from where the light comes
+        colour += vec3(2.6, 2.7, 2.9) * in_eye_ * smoothstep(0.0025 + soft, 0.0012, length(at - vec2(sign(at.x) * 0.034 - 0.0024, 0.0036))); // a glint, from where the light comes
         if (is_rough) { // cropped hair to a true hairline, deep eyes, a scar through his left brow
             float grain = unit(hash_at(ivec2(floor(at / 0.0016)), 5u)), edge_ = 0.050 + 0.016 * smoothstep(0.012, 0.040, off.x) - 0.075 * smoothstep(0.050, 0.078, off.x) + 0.005 * (grain - 0.5);
             colour *= mix(vec3(1.0), vec3(0.20, 0.19, 0.21) * (0.55 + 0.9 * grain), smoothstep(-0.004, 0.007, at.y - edge_));
@@ -49,7 +49,7 @@ vec4 bandit_paint(int stuff, vec2 place, vec3 weave) { // a: how much it gleams
             colour *= 1.0 - 0.60 * smoothstep(0.0016, 0.0, abs(scar - 0.0048)) * step(-0.026, at.y) * step(at.y, 0.050);
             float bent_m = 0.0065 * exp(-pow((at.y + 0.012) / 0.014, 2.0)); // the nose: broken once, it goes off to a side; dark beside it
             colour *= 1.0 - 0.50 * exp(-pow((abs(at.x - bent_m) - 0.0165) / 0.0050, 2.0)) * smoothstep(-0.040, -0.028, at.y) * smoothstep(0.020, 0.004, at.y);
-        } else colour *= mix(vec3(0.42, 0.40, 0.42), vec3(1.0), smoothstep(-0.050, -0.030, at.y + 0.10 * step(0.075, off.x)) * 0.6 + 0.4); // stubble
+        } else colour *= (1.0 + 0.45 * exp(-pow((off.x - 0.046) / 0.022, 2.0) - pow((at.y + 0.018) / 0.018, 2.0))) * mix(vec3(0.42, 0.40, 0.42), vec3(1.0), smoothstep(-0.050, -0.030, at.y + 0.10 * step(0.075, off.x)) * 0.6 + 0.4); // stubble
     }
     if (stuff == BANDIT_HAIR) {
         float strand = unit(hash_u(uint(max(weave.x * floor(max(weave.z, 0.02) / 0.0030), 0.0))));

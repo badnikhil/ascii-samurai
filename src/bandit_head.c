@@ -46,11 +46,11 @@ void bandit_head(BanditFigure *f) {
  * her_under.glsl. */
 static void add_neck(BanditFigure *f) {
     /* up from the neck, half the width, and how deep the trunk is there (bandit_mesh.c) */
-    static const float BREAST[][3] = { { -0.050f, 0.080f, 0.092f },
-                                       { -0.078f, 0.078f, 0.102f },
-                                       { -0.105f, 0.069f, 0.110f },
-                                       { -0.150f, 0.050f, 0.114f },
-                                       { -0.205f, 0.028f, 0.116f } };
+    static const float BREAST[][3] = { { -0.050f, 0.076f, 0.092f },
+                                       { -0.078f, 0.062f, 0.102f },
+                                       { -0.105f, 0.050f, 0.110f },
+                                       { -0.150f, 0.028f, 0.113f },
+                                       { -0.185f, 0.010f, 0.104f } };
     enum { THROAT = 4, ROWS = THROAT + SHAPE_COUNT(BREAST) };
     const bool is_heavy = f->man->kind == BANDIT_HEAVY;
     const float s = f->size, thick = (is_heavy ? 1.42f : 1.10f) * s, trunk = is_heavy ? 1.30f : 1;
@@ -136,7 +136,7 @@ static void add_long_hair(BanditFigure *f) {
         const float own = hash_unit(i, 3, HAIR_SALT), other = hash_unit(i, 4, HAIR_SALT) - 0.5f;
         Vec3 way[5];
         if (i < FRINGE) {
-            lock_before(f, ((float)i + 0.5f + other) / FRINGE * 1.3f - 0.3f, own, way);
+            lock_before(f, ((float)i + 0.5f + other) / FRINGE * 1.05f - 0.05f, own, way);
         } else { /* round from beside one eye over the nape to beside the other */
             const float share = (float)(i - FRINGE) / (LOCKS - FRINGE - 1);
             lock_behind(f, lerpf(-2.3f, 2.3f, share) + 0.10f * other, (Vec2){ own, other }, way);
