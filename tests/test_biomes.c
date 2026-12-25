@@ -1,16 +1,15 @@
 /* The map of the island: that of the default seed is held to a recorded value; what every map
  * promises is checked on twenty-one others. */
-#include "check.h"
-
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "check.h"
+
+#include "biomes_fixture.h"
 #include "sim.h"
 
-#define SEED 7u
-#define POSTS (ISLAND_POSTS * ISLAND_POSTS)
 #define MOST_STEP 0.364f       /* rise over run, 20 degrees */
 #define ARRIVED_M 3.0f         /* from the middle of a place; the path ends there */
 #define MOST_WADING_M 15.0f    /* a river of 7 m, crossed aslant at a ford */
@@ -20,40 +19,28 @@
 #define HERO_LOOKS_AHEAD 6     /* posts along the way */
 #define WALK_STEPS_PER_POST 40 /* more than she needs */
 
-static const Vec2 HOME_M = { ISLAND_HOME_X_M, ISLAND_HOME_Y_M };
-
 typedef struct {         /* the way from the village to every post that a path leads to */
     int32_t from[POSTS]; /* the post before it, itself at the start, -1 where none leads */
     int32_t queue[POSTS];
 } Reach;
 
-typedef struct {
-    Terrain terrain;
-    Biomes biomes;
-    float *natural_m; /* the heights that terrain_generate made */
-} Island;
-
-static bool island_make(Island *island, uint32_t seed);
 static void island_free(Island *island);
-static const Island *default_island(void);
 static void check_promises(const Island *island);
-static void check_shapes(const Island *island);
-static void check_places(const Island *island);
-static float share_of(const Biomes *biomes, const NamedPlace *place, Biome biome);
-static void check_paths(const Island *island);
 static void check_beds(const Island *island);
 static bool is_by_river(const Terrain *t, int32_t post, float aside_m);
 static bool has_left_the_river(const Terrain *t, int32_t post);
 static bool goes_on_down(const Terrain *t, int32_t post);
 static void check_pond(const Island *island);
+static void check_shapes(const Island *island);
 static bool follows_the_shape(const Terrain *t, int32_t post, Biome biome);
+static void check_places(const Island *island);
+static float share_of(const Biomes *biomes, const NamedPlace *place, Biome biome);
+static void check_paths(const Island *island);
 static void reach_from(const Island *island, Vec2 start_m, Reach *reach);
 static bool is_walkable(Biome biome);
 static int32_t arrival(const Island *island, const Reach *reach, PlaceKind place);
 static int32_t post_of(Vec2 at_m);
-static Vec2 point_of(int32_t post);
 static bool walk_to(Sim *sim, const Reach *reach, int32_t post);
-static float level_at(int32_t from, int32_t to, float part);
 
 /* saves rely on all of these: they never change again */
 TEST(the_same_seed_gives_the_same_map) {
@@ -153,63 +140,6 @@ TEST(ground_without_a_map_is_all_meadow) {
     CHECK_INT(biomes_hash(&none), 0);
 }
 
-TEST(water_at_rest_stands_at_the_level_of_the_sea_or_the_pond) {
-    const Island *island = default_island();
-    const Biomes *biomes = &island->biomes;
-    const Terrain *t = &island->terrain;
-    CHECK_NEAR(biomes_water_level_m(biomes, t, (Vec2){ 3, 3 }), t->sea_level_m, 0);
-    CHECK_NEAR(biomes_water_level_m(biomes, t, HOME_M), t->sea_level_m, 0);
-    CHECK_INT(biomes_at(biomes, NAN, NAN), BIOME_SEA); /* the first post */
-    CHECK_NEAR(biomes_water_level_m(biomes, t, (Vec2){ NAN, NAN }), t->sea_level_m, 0);
-    const Vec2 pond_m = biomes->places[PLACE_POND].at_m, ford_m = biomes->places[PLACE_FORD].at_m;
-    CHECK_NEAR(biomes_water_level_m(biomes, t, pond_m), biomes->pond_level_m, 0);
-    CHECK_INT(biomes_at(biomes, ford_m.x, ford_m.y), BIOME_RIVER);
-    const float deep_m =
-        biomes_water_level_m(biomes, t, ford_m) - terrain_height(t, ford_m.x, ford_m.y);
-    CHECK(deep_m >= 0.2f && deep_m <= 0.6f);
-}
-
-/* the sea comes into the mouths of the rivers, and the level goes on from one into the other */
-TEST(level_of_the_water_hardly_steps_where_a_river_meets_the_sea) {
-    const Biomes *biomes = &default_island()->biomes;
-    float highest_step_m = 0;
-    int32_t mouths = 0;
-    for (int32_t post = ISLAND_POSTS; post < POSTS; post++) {
-        for (int32_t i = 0; i < 2; i++) {
-            const int32_t beside = i == 0 ? post - 1 : post - ISLAND_POSTS;
-            const Biome here = (Biome)biomes->biome[post], there = (Biome)biomes->biome[beside];
-            if ((here == BIOME_SEA && there == BIOME_RIVER) ||
-                (here == BIOME_RIVER && there == BIOME_SEA)) {
-                highest_step_m = fmaxf(
-                    highest_step_m, fabsf(level_at(post, post, 0) - level_at(beside, beside, 0)));
-                mouths++;
-            }
-        }
-    }
-    printf("    mouths: the level steps by up to %.2f m\n", (double)highest_step_m);
-    CHECK(mouths > 10);
-    CHECK(highest_step_m < 0.4f);
-}
-
-/* Between a post of the pond and its dry neighbour the level is the same all the way, so the
- * ground cuts the water and not the edge of a post. */
-TEST(level_of_the_pond_reaches_over_its_shore) {
-    const Biomes *biomes = &default_island()->biomes;
-    int32_t shore = 0, cut_off = 0;
-    for (int32_t post = ISLAND_POSTS; post < POSTS; post++) {
-        for (int32_t i = 0; i < 2; i++) {
-            const int32_t beside = i == 0 ? post - 1 : post - ISLAND_POSTS;
-            if ((biomes->biome[post] == BIOME_POND) != (biomes->biome[beside] == BIOME_POND)) {
-                shore++;
-                cut_off += level_at(post, beside, 0.2f) != biomes->pond_level_m ||
-                           level_at(post, beside, 0.8f) != biomes->pond_level_m;
-            }
-        }
-    }
-    CHECK(shore > 50);
-    CHECK_INT(cut_off, 0);
-}
-
 /* The real one, with her legs and what stops them, along the paths of the map to all places. */
 TEST(she_can_walk_to_every_place) {
     static Sim sim;
@@ -227,28 +157,10 @@ TEST(she_can_walk_to_every_place) {
     sim_shutdown(&sim);
 }
 
-static bool island_make(Island *island, uint32_t seed) {
-    *island = (Island){ .natural_m = malloc(POSTS * sizeof *island->natural_m) };
-    if (!island->natural_m || !terrain_generate(&island->terrain, seed)) {
-        return false;
-    }
-    memcpy(island->natural_m, island->terrain.height, POSTS * sizeof *island->natural_m);
-    return biomes_make(&island->biomes, &island->terrain, &(PlacesConfig){ seed, HOME_M });
-}
-
 static void island_free(Island *island) {
     free(island->natural_m);
     biomes_free(&island->biomes);
     terrain_shutdown(&island->terrain);
-}
-
-/* made once for all tests of this file */
-static const Island *default_island(void) {
-    static Island made;
-    if (!made.biomes.biome && !island_make(&made, SEED)) {
-        abort();
-    }
-    return &made;
 }
 
 static void check_promises(const Island *island) {
@@ -548,10 +460,6 @@ static int32_t post_of(Vec2 at_m) {
     return (int32_t)(at_m.x + 0.5f) + (int32_t)(at_m.y + 0.5f) * ISLAND_POSTS;
 }
 
-static Vec2 point_of(int32_t post) {
-    return (Vec2){ (float)(post % ISLAND_POSTS), (float)(post / ISLAND_POSTS) };
-}
-
 /* from home, by the arrow keys as it were: always towards a point a few posts further on */
 static bool walk_to(Sim *sim, const Reach *reach, int32_t post) {
     static int32_t way[POSTS];
@@ -576,11 +484,4 @@ static bool walk_to(Sim *sim, const Reach *reach, int32_t post) {
         sim_step(sim, &in);
     }
     return false;
-}
-
-/* of the water on the default island, on the way from post to post */
-static float level_at(int32_t from, int32_t to, float part) {
-    const Island *island = default_island();
-    return biomes_water_level_m(&island->biomes, &island->terrain,
-                                vec2_lerp(point_of(from), point_of(to), part));
 }

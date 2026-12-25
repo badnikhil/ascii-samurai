@@ -1,5 +1,3 @@
-#include <SDL.h>
-
 #include "check.h"
 
 #include "main_fixture.h"

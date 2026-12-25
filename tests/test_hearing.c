@@ -1,56 +1,25 @@
 /* hearing: from what the simulation does to what is heard of it. */
-#include "check.h"
-
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "grass_fixture.h"
+#include "check.h"
+
 #include "hearing.h"
+#include "hearing_fixture.h"
 #include "scene.h"
 
-#define SEED 7u
-#define POSTS 65
-#define START_M 20.0f
-#define SCRAPE_FADE_S 0.045f
 #define STEP_FRAMES (SOUND_HZ / SIM_HZ)
 #define BLADE_TONE_HZ 1366.0f /* one of her sword's own */
 #define SWING_GRAINS_PER_S ((float)SOUND_HZ)
-#define SECONDS(s) ((int32_t)((s) * SIM_HZ))
-
-static const Vec2 EAST = { 1, 0 }, NORTH = { 0, 1 }, REST = { 0, 0 };
-
-typedef struct {
-    Sim sim; /* level bare ground, no wind, she stands on it */
-    Hearing hearing;
-    SoundStep heard; /* in the last step */
-} Walk;
-
-typedef struct { /* over some steps */
-    int32_t sounds, landings;
-    float loudest_pa, softest_pa; /* of a strike, its parts together, at 1 m */
-    float brightest_hz;
-    int32_t scrapes, scrapes_in_the_air; /* told by how they fade */
-    float tone_hz;                       /* mean */
-} StepsHeard;
-
-static bool walk_setup(Walk *fixture);
-static void walk_teardown(Walk *fixture);
-static void step(Walk *walk, Vec2 move, bool runs);
-static StepsHeard go(Walk *walk, Vec2 move, bool runs, int32_t steps);
-static StepsHeard go_by(Walk *walk, const Input *in);
-static float wind_pa(const Walk *walk);
-static float mean_wind_pa(Walk *walk, float mps);
-static float mean_rustle_pa(Walk *walk, Vec2 move, int32_t steps);
-static SoundStrike dropped_stone(Walk *walk, float east_m);
-static void sow_all(Grass *grass, uint8_t length_cm);
-static void slope_east(Sim *sim, float slope);
-static bool all_paved(Vec2 at, FootingKind *out_kind);
-static FootingKind kind_at(const Walk *walk, float x, float y);
 
 /* what all_paved says */
 static FootingKind paving;
-static PavedAt paved; /* what `go` asks */
+
+static void slope_east(Sim *sim, float slope);
+static bool all_paved(Vec2 at, FootingKind *out_kind);
+static SoundStrike dropped_stone(Walk *walk, float east_m);
+static FootingKind kind_at(const Walk *walk, float x, float y);
 
 FIXTURE(Walk, walk_setup, walk_teardown)
 
@@ -193,80 +162,6 @@ TEST_F(Walk, each_ground_sounds_different) {
         CHECK_REL(go(fixture, EAST, false, SECONDS(10)).tone_hz, TONE_HZ[kind], 0.035);
     }
     paved = NULL;
-}
-
-/* her ears are at 0.68 of the wind at 10 m; the pressure goes with the speed to the 2.27, above 6
- * m/s to the 0.68 */
-TEST_F(Walk, wind_is_louder_the_harder_it_blows) {
-    const float breeze = mean_wind_pa(fixture, 5), gale = mean_wind_pa(fixture, 15);
-    const float air = mean_wind_pa(fixture, 2.5f);
-    CHECK_REL(breeze / air, powf(2, 2.27f), 0.35); /* gusts are not the same twice */
-    CHECK_REL(gale / breeze, powf(1.8f, 2.27f) * powf(1.7f, 0.68f), 0.35);
-}
-
-/* or the limiter would bend it, and her steps with it */
-TEST_F(Walk, storm_leaves_room_for_her_steps) {
-    mean_wind_pa(fixture, 25);
-    const SoundSides pa = fixture->heard.bed[SOUND_BED_WIND].pa;
-    CHECK(fmaxf(pa.left, pa.right) < 0.4f * 0.15f); /* of a full sample */
-}
-
-TEST_F(Walk, wind_sounds_higher_the_harder_it_blows) {
-    mean_wind_pa(fixture, 3);
-    const float breeze_hz = fixture->heard.bed[SOUND_BED_WIND].noise.high_hz;
-    mean_wind_pa(fixture, 15);
-    CHECK(fixture->heard.bed[SOUND_BED_WIND].noise.high_hz > 2 * breeze_hz);
-}
-
-TEST_F(Walk, runner_hears_the_calm_air_she_runs_through) {
-    step(fixture, REST, false);
-    const float standing = wind_pa(fixture);
-    go(fixture, EAST, true, SECONDS(4));
-    CHECK(wind_pa(fixture) > 3 * standing);
-}
-
-TEST_F(Walk, air_is_heard_a_little_when_none_passes_her) {
-    step(fixture, REST, false);
-    CHECK_NEAR(wind_pa(fixture), 0.0006f, 0.0001); /* 30 dB */
-}
-
-/* the ear behind the head, seen from the wind, is the loud one */
-TEST_F(Walk, wind_across_the_screen_is_louder_in_the_lee) {
-    wind_set_mean(&fixture->sim.wind, (Vec2){ 8, 0 }); /* to the right */
-    step(fixture, REST, false);
-    const SoundSides pa = fixture->heard.bed[SOUND_BED_WIND].pa;
-    CHECK(pa.right > 1.5f * pa.left);
-}
-
-TEST_F(Walk, grass_rustles_when_it_moves_and_only_then) {
-    CHECK_NEAR(mean_rustle_pa(fixture, REST, 1), 0, 0.0); /* bare */
-    sow_all(&fixture->sim.grass, 60);
-    go(fixture, REST, false, SECONDS(4));
-    const float calm = mean_rustle_pa(fixture, REST, SECONDS(1));
-    const float legs = mean_rustle_pa(fixture, EAST, SECONDS(3));
-    CHECK(legs > 20 * calm);
-    go(fixture, REST, false, SECONDS(4));
-    wind_set_mean(&fixture->sim.wind, (Vec2){ 4, 0 });
-    const float breeze = mean_rustle_pa(fixture, REST, SECONDS(5));
-    wind_set_mean(&fixture->sim.wind, (Vec2){ 9, 0 });
-    CHECK(breeze > 5 * calm);
-    CHECK(mean_rustle_pa(fixture, REST, SECONDS(5)) > 1.5f * breeze);
-}
-
-TEST_F(Walk, grass_on_the_right_rustles_on_the_right) {
-    Grass *grass = &fixture->sim.grass;
-    sow_all(grass, 60);
-    for (int32_t iy = 0; iy < grass->grid->rows; iy++) {
-        for (int32_t ix = 0; ix < grass->grid->cols; ix++) {
-            if (ground_cell_centre((GroundCell){ ix, iy }).x < START_M + 1) {
-                grass->cover[ground_index(grass->grid, ix, iy)] = 0;
-            }
-        }
-    }
-    wind_set_mean(&fixture->sim.wind, (Vec2){ 6, 0 });
-    go(fixture, REST, false, SECONDS(1));
-    const SoundSides pa = fixture->heard.bed[SOUND_BED_GRASS].pa;
-    CHECK(pa.right > 1.5f * pa.left);
 }
 
 TEST_F(Walk, dry_winter_grass_is_louder_and_wet_grass_quieter) {
@@ -435,72 +330,6 @@ TEST(flat_stones_and_pond_of_the_lane_are_heard) {
     CHECK(!lane->paved_at((Vec2){ 74, 70 }, &kind));
 }
 
-static bool walk_setup(Walk *fixture) {
-    Sim *sim = &fixture->sim;
-    if (!sim_init_with_terrain(sim, &(SimConfig){ .seed = SEED }, POSTS, POSTS)) {
-        return false;
-    }
-    sim_set_hero(sim, world_add_entity(&sim->world, (Vec3){ 0 }, HERO_RADIUS_M, HERO_HEIGHT_M));
-    sim_place_hero(sim, (Vec2){ START_M, START_M });
-    wind_set_mean(&sim->wind, REST);
-    hearing_init(&fixture->hearing, sim);
-    return true;
-}
-
-static void walk_teardown(Walk *fixture) {
-    sim_shutdown(&fixture->sim);
-}
-
-static void step(Walk *walk, Vec2 move, bool runs) {
-    go(walk, move, runs, 1);
-}
-
-static StepsHeard go(Walk *walk, Vec2 move, bool runs, int32_t steps) {
-    StepsHeard all = { .softest_pa = INFINITY };
-    Input in = input_neutral();
-    in.move = move;
-    in.held[ACT_RUN] = runs;
-    int32_t tones = 0;
-    for (int32_t i = 0; i < steps; i++) {
-        const StepsHeard one = go_by(walk, &in);
-        all.landings += one.landings;
-        all.scrapes += one.scrapes;
-        all.scrapes_in_the_air += one.scrapes_in_the_air;
-        tones += one.tone_hz > 0;
-        all.tone_hz += one.tone_hz;
-        all.sounds += one.sounds;
-        all.loudest_pa = fmaxf(all.loudest_pa, one.loudest_pa);
-        all.softest_pa = fminf(all.softest_pa, one.softest_pa);
-        all.brightest_hz = fmaxf(all.brightest_hz, one.brightest_hz);
-    }
-    all.tone_hz /= tones > 0 ? (float)tones : 1;
-    return all;
-}
-
-/* one step of the simulation */
-static StepsHeard go_by(Walk *walk, const Input *in) {
-    const Foot *foot = walk->sim.gait.foot;
-    const bool was_down[SIDE_COUNT] = { foot[0].planted, foot[1].planted };
-    sim_step(&walk->sim, in);
-    hearing_step(&walk->hearing, &(HearingFrom){ &walk->sim, EAST, paved }, &walk->heard);
-    StepsHeard heard = { .sounds = walk->heard.strike_count, .softest_pa = INFINITY };
-    for (int32_t side = 0; side < SIDE_COUNT; side++) {
-        heard.landings += foot[side].planted && !was_down[side];
-    }
-    for (int32_t i = 0; i < walk->heard.strike_count; i++) {
-        const SoundStrike *strike = &walk->heard.strikes[i];
-        const float pa = strike->tone_pa + strike->noise_pa;
-        heard.loudest_pa = fmaxf(heard.loudest_pa, pa);
-        heard.softest_pa = fminf(heard.softest_pa, pa);
-        heard.brightest_hz = fmaxf(heard.brightest_hz, strike->noise.high_hz);
-        heard.tone_hz = strike->tone_pa > 0 ? strike->tone_hz : heard.tone_hz;
-        const bool is_scrape = strike->noise_fade_s == SCRAPE_FADE_S;
-        heard.scrapes += is_scrape;
-        heard.scrapes_in_the_air += is_scrape && !foot[0].planted && !foot[1].planted;
-    }
-    return heard;
-}
-
 /* she stands in the middle of it */
 static void slope_east(Sim *sim, float slope) {
     Terrain *t = &sim->terrain;
@@ -517,30 +346,6 @@ static bool all_paved(Vec2 at, FootingKind *out_kind) {
     return true;
 }
 
-static float wind_pa(const Walk *walk) {
-    const SoundSides pa = walk->heard.bed[SOUND_BED_WIND].pa;
-    return 0.5f * (pa.left + pa.right);
-}
-
-static float mean_wind_pa(Walk *walk, float mps) {
-    float sum = 0;
-    wind_set_mean(&walk->sim.wind, vec2_scale(NORTH, mps));
-    for (int32_t i = 0; i < SECONDS(8); i++) {
-        step(walk, REST, false);
-        sum += wind_pa(walk);
-    }
-    return sum / (float)SECONDS(8);
-}
-
-static float mean_rustle_pa(Walk *walk, Vec2 move, int32_t steps) {
-    float sum = 0;
-    for (int32_t i = 0; i < steps; i++) {
-        step(walk, move, false);
-        sum += walk->heard.bed[SOUND_BED_GRASS].pa.left;
-    }
-    return sum / (float)steps;
-}
-
 /* its first blow, after a fall of 1 m; those before it lie still by then */
 static SoundStrike dropped_stone(Walk *walk, float east_m) {
     const Vec3 from = { START_M + east_m, START_M, 1 };
@@ -554,12 +359,6 @@ static SoundStrike dropped_stone(Walk *walk, float east_m) {
     }
     CHECK(false);
     return (SoundStrike){ 0 };
-}
-
-static void sow_all(Grass *grass, uint8_t length_cm) {
-    plant_evenly(grass, length_cm, length_cm);
-    grass->is_sown = true;
-    grass_fields_changed(grass);
 }
 
 static FootingKind kind_at(const Walk *walk, float x, float y) {

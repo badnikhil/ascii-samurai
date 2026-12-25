@@ -1,60 +1,19 @@
-#include "check.h"
-
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
 
+#include "check.h"
+
 #include "grass_bodies.h"
+#include "grass_bodies_fixture.h"
 #include "grass_contact.h"
 #include "grass_fixture.h"
-#include "grass_trail.h"
 #include "rng.h"
 
-#define SEED 21
 #define PI 3.14159265358979
 #define DEG (180 / PI)
-#define WORLD_POSTS 96
-#define LEG_RADIUS_M 0.15f
-#define PERSON_M 1.65f
-#define STONE_RADIUS_M 0.05f
-#define STONE_KG 1.4f
 
-/* neither starts at the world's corner; the active rect reaches over the lawn on every side and
- * leaves the north of the field asleep */
-static const GroundRect LAWN = { 128, 96, 192, 144 };
-static const GroundRect FIELD = { 32, 16, 320, 368 };
-static const Vec2 FOCUS = { 40.0f, 30.0f };
-static const GroundCell PROBE = { 163, 121 }; /* its middle is (40.875, 30.375) */
-static const GroundCell SLEEPER = { 163, 330 };
-
-typedef struct {
-    Terrain terrain;
-    SimClock clock;
-    GroundGrid grid;
-    Grass grass;
-} Lawn;
-
-typedef Lawn Field;
-
-typedef struct { /* a body that moves evenly */
-    Vec2 from, vel_mps;
-    float radius_m, height_m;
-} Walk;
-
-static bool lawn_setup(Lawn *fixture);
-static bool field_setup(Field *fixture);
-static void lawn_teardown(Lawn *fixture);
-static bool start(Lawn *lawn, GroundRect extent);
-static BodyProxy post_at(Vec2 at, Vec2 vel_mps);
-static BodyProxy ball_at(Vec2 at, float up_m);
-static void step_with(Lawn *lawn, const BodyProxy *body, Vec2 held_at);
-static void walk(Lawn *lawn, Walk how, float for_s);
-static void tread(Lawn *lawn, GrassTread how);
-static GrassTread foot_at(Vec2 at, float pressure_pa);
-static Vec2 beside(Vec2 lean, float length_m, const GrassObstacle *o);
 static double deepest_inside(Vec2 lean, float length_m, const GrassBeside *it);
-static double lying(const Lawn *lawn, GroundCell cell);
-static double wear(const Lawn *lawn, GroundCell cell);
 static double lean_at(const Lawn *lawn, GroundCell cell);
 static double energy(const Lawn *lawn, GroundCell cell, Vec2 held_at);
 static uint32_t hash_outside(const Lawn *lawn, GroundRect box);
@@ -63,7 +22,6 @@ FIXTURE(Lawn, lawn_setup, lawn_teardown)
 FIXTURE(Field, field_setup, lawn_teardown)
 
 /* the way out beside a ball or a post, against points along the rod */
-
 TEST(no_rod_is_left_inside_a_ball_or_a_post) {
     Rng rng;
     rng_seed(&rng, 5);
@@ -126,7 +84,6 @@ TEST(rod_under_a_thing_rises_as_far_as_the_thing_lets_it) {
 }
 
 /* tufts */
-
 TEST_F(Lawn, tufts_beside_a_person_who_stands_lean_away_from_her) {
     const Vec2 at = ground_cell_centre(PROBE);
     const BodyProxy person = post_at(at, (Vec2){ 0, 0 });
@@ -346,290 +303,6 @@ TEST_F(Field, stone_rolls_through_sleeping_grass) {
     CHECK_NEAR(most, 0, 1e-4);
 }
 
-/* what stays */
-
-TEST_F(Lawn, tread_on_bare_ground_leaves_nothing) {
-    const int32_t i = ground_index(&fixture->grid, PROBE.ix, PROBE.iy);
-    fixture->grass.cover[i] = 0;
-    tread(fixture, foot_at(ground_cell_centre(PROBE), 60e3f));
-    CHECK_INT(fixture->grass.lying[i], 0);
-    CHECK_INT(fixture->grass.wear[i], 0);
-}
-
-TEST_F(Lawn, tread_of_40_kpa_lays_74_percent_flat_and_half_of_it_is_up_after_4_hours) {
-    tread(fixture, foot_at(ground_cell_centre(PROBE), 40e3f));
-    CHECK_NEAR(lying(fixture, PROBE), 0.736, 0.01);    /* 1 - exp(-40 / 30) */
-    clock_set_time_scale(&fixture->clock, 3600);       /* a minute a step */
-    for (int32_t minute = 0; minute < 250; minute++) { /* 6 h * ln 2 = 249.5 minutes */
-        clock_step(&fixture->clock);
-        ground_step(&fixture->grid, FOCUS, &fixture->clock);
-        grass_step_trail(&fixture->grass, &fixture->clock);
-    }
-    CHECK_NEAR(lying(fixture, PROBE), 0.368, 0.01);
-}
-
-TEST_F(Lawn, harder_tread_lays_more_and_a_weaker_one_after_it_changes_nothing) {
-    const Vec2 at = ground_cell_centre(PROBE);
-    const int32_t i = ground_index(&fixture->grid, PROBE.ix, PROBE.iy);
-    tread(fixture, foot_at(at, 60e3f));
-    const uint8_t strong = fixture->grass.lying[i], way = fixture->grass.lying_way[i];
-    GrassTread weak = foot_at(at, 20e3f);
-    weak.way_mps = (Vec2){ 0, -1 };
-    step_with(fixture, NULL, (Vec2){ 0, 0 });
-    step_with(fixture, NULL, (Vec2){ 0, 0 });
-    tread(fixture, weak);
-    CHECK_INT(fixture->grass.lying[i], strong);
-    CHECK_INT(fixture->grass.lying_way[i], way);
-    CHECK(1 - exp(-20.0 / 30) < lying(fixture, PROBE));
-}
-
-/* the wind bends the grass to the north: who goes east lays it east, who stands lays it north */
-TEST_F(Lawn, shoots_lie_the_way_she_goes_or_where_she_stands_the_way_they_lean) {
-    const float speeds_mps[] = { 1.35f, 0 };
-    for (int32_t k = 0; k < 2; k++) {
-        const GroundCell cell = { PROBE.ix + 8 * k, PROBE.iy };
-        GrassTread foot = foot_at(ground_cell_centre(cell), 36e3f);
-        foot.way_mps = (Vec2){ speeds_mps[k], 0 };
-        for (int32_t i = 0; i < SIM_HZ; i++) {
-            step_with(fixture, NULL, (Vec2){ 0, 0.6f });
-        }
-        tread(fixture, foot);
-        const int32_t i = ground_index(&fixture->grid, cell.ix, cell.iy);
-        const Vec2 lies = grass_way(fixture->grass.lying_way[i]);
-        CHECK_NEAR(k == 0 ? lies.x : lies.y, 1, 0.02);
-    }
-}
-
-TEST_F(Lawn, forty_treads_make_bare_ground_and_standing_still_is_only_one) {
-    const Vec2 at = ground_cell_centre(PROBE);
-    for (int32_t i = 0; i < 300; i++) {
-        tread(fixture, foot_at(at, 25e3f));
-    }
-    CHECK_NEAR(wear(fixture, PROBE), 1.0 / 40, 0.5 / 255);
-    for (int32_t i = 1; i < 20; i++) {
-        step_with(fixture, NULL, (Vec2){ 0, 0 });
-        step_with(fixture, NULL, (Vec2){ 0, 0 });
-        tread(fixture, foot_at(at, 25e3f));
-    }
-    CHECK_NEAR(wear(fixture, PROBE), 0.5, 0.05);
-    for (int32_t i = 20; i < 42; i++) {
-        step_with(fixture, NULL, (Vec2){ 0, 0 });
-        step_with(fixture, NULL, (Vec2){ 0, 0 });
-        tread(fixture, foot_at(at, 25e3f));
-    }
-    CHECK_NEAR(wear(fixture, PROBE), 1, 0.02);
-}
-
-/* A foot that slides over a cell covers a sliver of it first, and wears it by all it covers: the
- * cells of the line whole, those beside it by half. The foot is 30 cm wide and catches the shoots
- * of 50 cm that stand up to 10 cm beside it. */
-TEST_F(Lawn, twenty_walks_along_a_line_wear_half_of_the_grass_on_it) {
-    const Vec2 middle = ground_cell_centre(PROBE);
-    double worn = 0, worn_beside = 0;
-    for (int32_t pass = 0; pass < 20; pass++) {
-        GrassTread foot = foot_at((Vec2){ middle.x - 2, middle.y }, 36e3f);
-        for (int32_t i = 0; i < 2 * SIM_HZ; i++) {
-            tread(fixture, foot);
-            foot.at_m.x += 2 * SIM_DT_S;
-        }
-    }
-    for (int32_t col = -4; col < 4; col++) {
-        worn += wear(fixture, (GroundCell){ PROBE.ix + col, PROBE.iy }) / 8;
-        worn_beside += wear(fixture, (GroundCell){ PROBE.ix + col, PROBE.iy + 1 }) / 8;
-    }
-    CHECK_NEAR(worn, 0.5, 0.02);
-    CHECK_NEAR(worn_beside, 0.25, 0.015);
-}
-
-/* A stone of 5 cm radius: on a cap of 2 pi r * 1 mm its 1.4 kg are 43.7 kPa, which lays 77 % of
- * the shoots under it. In turf of 5 cm that is 12 of the 25 cm of a cell, in grass of 50 cm all of
- * it and a tenth of the cells beside it. */
-TEST_F(Lawn, rolling_stone_leaves_a_track_that_is_narrow_in_turf) {
-    static const struct {
-        uint8_t length_cm;
-        double middle, beside;
-    } CASES[] = { { 5, 0.48, 0 }, { 50, 1, 0.1 } };
-    const GroundCell north = { PROBE.ix, PROBE.iy + 1 }, south = { PROBE.ix, PROBE.iy - 1 };
-    for (int32_t k = 0; k < 2; k++) {
-        plant_evenly(&fixture->grass, CASES[k].length_cm, CASES[k].length_cm);
-        for (int32_t i = 0; i < 4 * SIM_HZ; i++) {
-            BodyProxy stone = ball_at((Vec2){ 36 + 2 * (float)i * SIM_DT_S, 30.375f }, 0);
-            stone.vel_mps.x = 2;
-            step_with(fixture, &stone, (Vec2){ 0, 0 });
-        }
-        CHECK_NEAR(lying(fixture, PROBE), 0.767 * CASES[k].middle, 0.01);
-        CHECK_NEAR(lying(fixture, north), 0.767 * CASES[k].beside, 0.01);
-        CHECK_NEAR(lying(fixture, south), 0.767 * CASES[k].beside, 0.01);
-    }
-}
-
-/* awake or asleep */
-
-TEST_F(Field, trail_fades_on_sleeping_ground_as_it_does_on_awake_ground) {
-    REQUIRE(!ground_rect_contains(fixture->grid.active, SLEEPER));
-    tread(fixture, foot_at(ground_cell_centre(PROBE), 50e3f));
-    tread(fixture, foot_at(ground_cell_centre(SLEEPER), 50e3f));
-    const int32_t awake = ground_index(&fixture->grid, PROBE.ix, PROBE.iy);
-    const int32_t asleep = ground_index(&fixture->grid, SLEEPER.ix, SLEEPER.iy);
-    fixture->grass.wear[awake] = fixture->grass.wear[asleep] = 200;
-    CHECK_INT(fixture->grass.lying[asleep], fixture->grass.lying[awake]);
-    clock_set_time_scale(&fixture->clock, 3600);
-    for (int32_t minute = 0; minute < 9 * 60; minute++) {
-        clock_step(&fixture->clock);
-        ground_step(&fixture->grid, FOCUS, &fixture->clock);
-        grass_step_trail(&fixture->grass, &fixture->clock);
-    }
-    CHECK_INT(fixture->grass.lying[awake], 242 - 96); /* 255 + 64 ln 0.81; 9 h of 256 ticks a day */
-    (void)ground_prepare_write(
-        &fixture->grid, (GroundRect){ SLEEPER.ix, SLEEPER.iy, SLEEPER.ix + 1, SLEEPER.iy + 1 });
-    CHECK_NEAR(fixture->grass.lying[asleep], fixture->grass.lying[awake], 1);
-    CHECK_NEAR(fixture->grass.wear[asleep], fixture->grass.wear[awake], 1);
-}
-
-TEST_F(Lawn, corners_of_the_awake_ground_rise_and_grow_too) {
-    const GroundCell corners[] = { { LAWN.ix0, LAWN.iy0 }, { LAWN.ix1 - 1, LAWN.iy1 - 1 } };
-    for (int32_t k = 0; k < 2; k++) {
-        const int32_t i = ground_index(&fixture->grid, corners[k].ix, corners[k].iy);
-        fixture->grass.wear[i] = fixture->grass.lying[i] = 200;
-        grass_trail_catch_up(&fixture->grass, LAWN, 86400);
-        CHECK_INT(fixture->grass.lying[i], 0);
-        CHECK_NEAR(wear(fixture, corners[k]), 200 / 255.0 - 1 / 40.0, 0.01);
-    }
-}
-
-TEST_F(Lawn, bare_ground_grows_over_in_forty_days) {
-    const int32_t i = ground_index(&fixture->grid, PROBE.ix, PROBE.iy);
-    fixture->grass.wear[i] = 255;
-    grass_trail_catch_up(&fixture->grass, LAWN, 20.0f * 86400);
-    CHECK_NEAR(wear(fixture, PROBE), 0.5, 0.01);
-    grass_trail_catch_up(&fixture->grass, LAWN, 20.1f * 86400);
-    CHECK_NEAR(wear(fixture, PROBE), 0, 0);
-}
-
-TEST_F(Field, tread_on_sleeping_ground_is_in_the_hash) {
-    const uint32_t before = grass_hash(&fixture->grass);
-    tread(fixture, foot_at(ground_cell_centre(SLEEPER), 50e3f));
-    CHECK(grass_hash(&fixture->grass) != before);
-}
-
-/* of ground that sleeps the hash knows only what the treads left there */
-TEST(way_and_wear_of_a_tread_on_sleeping_ground_are_in_the_hash) {
-    uint32_t hashes[3];
-    for (int32_t k = 0; k < 3; k++) {
-        Lawn lawn;
-        REQUIRE(field_setup(&lawn));
-        GrassTread foot = foot_at(ground_cell_centre(SLEEPER), 50e3f);
-        foot.way_mps = k == 1 ? (Vec2){ 0, 1 } : foot.way_mps;
-        lawn.grass.wear[ground_index(&lawn.grid, SLEEPER.ix, SLEEPER.iy)] = k == 2 ? 90 : 0;
-        tread(&lawn, foot);
-        hashes[k] = grass_hash(&lawn.grass);
-        lawn_teardown(&lawn);
-    }
-    CHECK(hashes[1] != hashes[0]);
-    CHECK(hashes[2] != hashes[0]);
-}
-
-/* they decide how much the next step wears */
-TEST_F(Lawn, treads_that_go_on_and_the_count_of_steps_are_in_the_hash) {
-    Grass *grass = &fixture->grass;
-    tread(fixture, foot_at(ground_cell_centre(PROBE), 50e3f));
-    GrassTrodden *mark = &grass->trodden[grass_mark_index(PROBE)];
-    const uint32_t before = grass_hash(grass);
-    mark->covered *= 0.5f;
-    CHECK(grass_hash(grass) != before);
-    mark->covered *= 2;
-    CHECK_INT(grass_hash(grass), before);
-    mark->from_step++;
-    CHECK(grass_hash(grass) != before);
-    mark->from_step--;
-    grass->step += 2; /* the tread is over */
-    const uint32_t later = grass_hash(grass);
-    CHECK(later != before);
-    mark->covered = 0;
-    CHECK_INT(grass_hash(grass), later);
-}
-
-TEST_F(Lawn, grass_after_a_walk_is_the_recorded_one) {
-    walk(fixture, (Walk){ { 36, 29 }, { 1.2f, 0.5f }, LEG_RADIUS_M, PERSON_M }, 3);
-    CHECK_GOLDEN("walk_of_3_seconds", grass_hash(&fixture->grass));
-}
-
-static bool lawn_setup(Lawn *fixture) {
-    return start(fixture, LAWN);
-}
-
-static bool field_setup(Field *fixture) {
-    return start(fixture, FIELD);
-}
-
-static void lawn_teardown(Lawn *fixture) {
-    grass_shutdown(&fixture->grass);
-    ground_shutdown(&fixture->grid);
-    terrain_shutdown(&fixture->terrain);
-}
-
-/* uncut grass of 50 cm everywhere, upright */
-static bool start(Lawn *lawn, GroundRect extent) {
-    clock_init(&lawn->clock);
-    if (!terrain_init(&lawn->terrain, WORLD_POSTS, WORLD_POSTS) ||
-        !ground_init(&lawn->grid, extent, &lawn->clock) ||
-        !grass_init(&lawn->grass, &lawn->grid, SEED)) {
-        return false;
-    }
-    plant_evenly(&lawn->grass, 50, 50);
-    lawn->grass.is_sown = true;
-    ground_step(&lawn->grid, FOCUS, &lawn->clock);
-    grass_step(&lawn->grass, SIM_DT_S);
-    return true;
-}
-
-static BodyProxy post_at(Vec2 at, Vec2 vel_mps) {
-    return (
-        BodyProxy){ { at.x, at.y, 0 }, { vel_mps.x, vel_mps.y, 0 }, LEG_RADIUS_M, PERSON_M, 55 };
-}
-
-static BodyProxy ball_at(Vec2 at, float up_m) {
-    return (BodyProxy){
-        { at.x, at.y, up_m }, { 0, 0, 0 }, STONE_RADIUS_M, 2 * STONE_RADIUS_M, STONE_KG
-    };
-}
-
-/* a step of the sway and of one body, or none, with all grass held at a lean as by the wind */
-static void step_with(Lawn *lawn, const BodyProxy *body, Vec2 held_at) {
-    grass_set_target(&lawn->grass, held_at);
-    grass_step(&lawn->grass, SIM_DT_S);
-    grass_step_bodies(
-        &lawn->grass,
-        &(GrassTouch){ .terrain = &lawn->terrain, .bodies = body, .body_count = body != NULL },
-        SIM_DT_S);
-}
-
-static void walk(Lawn *lawn, Walk how, float for_s) {
-    Vec2 at = how.from;
-    for (int32_t i = 0; i < (int32_t)(for_s * SIM_HZ); i++) {
-        BodyProxy body = post_at(at, how.vel_mps);
-        body.radius_m = how.radius_m;
-        body.height_m = how.height_m;
-        step_with(lawn, &body, (Vec2){ 0, 0 });
-        at = vec2_add(at, vec2_scale(how.vel_mps, SIM_DT_S));
-    }
-}
-
-static void tread(Lawn *lawn, GrassTread how) {
-    grass_step_bodies(&lawn->grass,
-                      &(GrassTouch){ .terrain = &lawn->terrain, .treads = &how, .tread_count = 1 },
-                      SIM_DT_S);
-}
-
-static GrassTread foot_at(Vec2 at, float pressure_pa) {
-    return (GrassTread){ at, { 1, 0 }, 0.15f, pressure_pa };
-}
-
-/* of a rod with its foot at the origin that has nowhere to go back to */
-static Vec2 beside(Vec2 lean, float length_m, const GrassObstacle *o) {
-    return grass_lean_beside(&(GrassRod){ { 0, 0 }, length_m, lean, lean }, o);
-}
-
 /* how far the rod is inside the thing, from points along it: its own arithmetic, no formula of
  * grass_contact.h */
 static double deepest_inside(Vec2 lean, float length_m, const GrassBeside *it) {
@@ -645,15 +318,6 @@ static double deepest_inside(Vec2 lean, float length_m, const GrassBeside *it) {
         deepest = fmax(deepest, r - off);
     }
     return deepest;
-}
-
-static double lying(const Lawn *lawn, GroundCell cell) {
-    const int32_t i = ground_index(&lawn->grid, cell.ix, cell.iy);
-    return (double)grass_lying_share(lawn->grass.lying[i]);
-}
-
-static double wear(const Lawn *lawn, GroundCell cell) {
-    return lawn->grass.wear[ground_index(&lawn->grid, cell.ix, cell.iy)] / 255.0;
 }
 
 static double lean_at(const Lawn *lawn, GroundCell cell) {

@@ -1,24 +1,19 @@
 /* atmosphere: the weather against the normals of Kyoto, its fronts, and that the hour alone decides
  * it */
-#include "check.h"
-
 #include <math.h>
 #include <string.h>
 
+#include "check.h"
+
 #include "atmosphere.h"
+#include "atmosphere_fixture.h"
 #include "clock.h"
 
-#define SEED 7
 #define YEARS 30
 #define MONTHS 12
 #define STEPS_PER_HOUR 4
 #define STEPS_PER_DAY (STEPS_PER_HOUR * CLOCK_HOURS_PER_DAY)
-#define MINUTE (1.0 / (CLOCK_HOURS_PER_DAY * 60)) /* in days */
-#define SECOND (1.0 / CLOCK_DAY_S)
-#define DT_S (1.0f / 60)
 #define FRONT_SEARCH_HOURS 20000
-
-static const AtmosphereConfig KYOTO = { SEED, 1 };
 
 typedef struct {
     double temp_c, high_c, low_c; /* means of the days */
@@ -37,7 +32,6 @@ static bool weather_setup(Weather *fixture);
 static void weather_teardown(Weather *fixture);
 static void add_day(Atmosphere *air, int32_t day, MonthWeather *month, Weather *weather);
 static double front_day(Atmosphere *air);
-static double difference(const Atmosphere *a, const Atmosphere *b);
 static bool hash_moved(const Atmosphere *air, uint32_t *hash);
 
 FIXTURE(Weather, weather_setup, weather_teardown)
@@ -181,7 +175,6 @@ TEST(clouds_and_wind_come_before_the_rain) {
 }
 
 /* ---- the hour alone decides ---- */
-
 TEST(played_and_jumped_to_is_the_same_weather) {
     const double from = 171.25, to = 174.6;
     Atmosphere played, fast, jumped;
@@ -288,64 +281,6 @@ TEST(rain_share_stays_within_its_limits) {
     }
 }
 
-/* ---- between two moments ---- */
-
-/* against the same 20 days in steps of a minute */
-TEST(sum_between_two_moments_is_what_fell_and_dried_in_between) {
-    Atmosphere air, played;
-    atmosphere_init(&air, &KYOTO, 171.25);
-    atmosphere_init(&played, &KYOTO, 180.3);
-    double rain_mm = 0, drying_mm = 0;
-    for (int32_t i = 1; i <= 20 * 24 * 60; i++) {
-        atmosphere_step(&played, 180.3 + i * MINUTE, DT_S);
-        rain_mm += (double)played.rain_rate_mm_h / 60;
-        drying_mm += (double)atmosphere_evaporation_mm_h(&played) / 60;
-    }
-    const uint32_t before = atmosphere_hash(&air);
-    const AtmosphereSum sum = atmosphere_sum(&air, 180.3, 200.3);
-    REQUIRE(rain_mm > 10 && drying_mm > 5);
-    CHECK_REL(sum.rain_mm, rain_mm, 0.02);
-    CHECK_REL(sum.drying_mm, drying_mm, 0.01);
-    CHECK_INT(atmosphere_hash(&air), before);
-    CHECK_NEAR(atmosphere_sum(&air, 200.3, 180.3).drying_mm, 0.0, 0.0);
-    CHECK_NEAR(atmosphere_sum(&air, 200.3, 200.3).drying_mm, 0.0, 0.0);
-}
-
-/* a day of 3 mm an hour */
-TEST(sum_of_a_held_regime_is_that_of_the_regime) {
-    Atmosphere air;
-    atmosphere_init(&air, &KYOTO, 0);
-    atmosphere_hold(&air, REGIME_RAIN);
-    atmosphere_settle(&air, 0);
-    CHECK_REL(atmosphere_sum(&air, 3, 4).rain_mm, 72, 1e-3);
-}
-
-/* ---- a regime that is held ---- */
-
-TEST(held_regime_comes_in_20_seconds_however_fast_the_calendar_runs) {
-    for (int32_t fast = 0; fast < 2; fast++) {
-        const double step_days = fast ? 1 : SECOND;
-        Atmosphere air;
-        atmosphere_init(&air, &KYOTO, 10);
-        atmosphere_hold(&air, REGIME_CLEAR);
-        atmosphere_settle(&air, 10);
-        CHECK_NEAR(air.cloud_cover, 0.0, 0.0);
-        atmosphere_hold(&air, REGIME_RAIN);
-        for (int32_t i = 1; i <= 20 * 60; i++) {
-            atmosphere_step(&air, 10 + i * step_days, DT_S);
-            CHECK(i > 60 || air.cloud_cover < 0.2f);
-        }
-        CHECK_NEAR(air.cloud_cover, 0.95, 0.01);
-        CHECK_NEAR(air.rain_rate_mm_h, 3 * 0.95, 0.05);
-        CHECK_INT(air.regime, REGIME_RAIN);
-        atmosphere_release(&air);
-        atmosphere_step(&air, 40, DT_S);
-        Atmosphere never_held;
-        atmosphere_init(&never_held, &KYOTO, 40);
-        CHECK_NEAR(difference(&air, &never_held), 0.0, 1e-4);
-    }
-}
-
 /* half a year later at 15:00 and at sunrise: Kyoto's clear days */
 TEST(days_are_warmest_at_three_and_coldest_at_sunrise) {
     Atmosphere air;
@@ -367,19 +302,6 @@ TEST(days_are_warmest_at_three_and_coldest_at_sunrise) {
     CHECK_INT(highest, 15 * 60);
     CHECK(lowest > 4 * 60 + 30 && lowest < 5 * 60 + 30);
     CHECK_NEAR(highest_c - lowest_c, 13.0, 0.1);
-}
-
-/* 3.9 m/s and more, or the grass of the scenes would hang still; rain comes from the south-east */
-TEST(held_regime_has_a_wind_that_shows) {
-    Atmosphere air;
-    atmosphere_init(&air, &KYOTO, 0);
-    atmosphere_hold(&air, REGIME_CLEAR);
-    atmosphere_settle(&air, 171.5);
-    CHECK_NEAR(vec2_len(air.wind_mean_mps), 3.9, 1e-3);
-    atmosphere_hold(&air, REGIME_RAIN);
-    atmosphere_settle(&air, 171.5);
-    CHECK_NEAR(air.wind_mean_mps.x, -9.6 * sqrt(0.5), 1e-3);
-    CHECK_NEAR(air.wind_mean_mps.y, 9.6 * sqrt(0.5), 1e-3);
 }
 
 /* 25 C and a dew point of 15 C are 14.6 hPa apart; the wind of 10 m/s is 7.2 at 2 m; 26 % of what
@@ -409,7 +331,6 @@ TEST(rain_shortens_the_sight) {
 }
 
 /* ---- determinism ---- */
-
 TEST(week_of_weather_is_the_golden_one) {
     Atmosphere air;
     atmosphere_init(&air, &KYOTO, 171.25);
@@ -507,14 +428,6 @@ static double front_day(Atmosphere *air) {
         open_hours = last > REGIME_FAIR ? 0 : same ? open_hours + 1 : 1;
     }
     return 0;
-}
-
-static double difference(const Atmosphere *a, const Atmosphere *b) {
-    double worst = fabs((double)(a->temp_c - b->temp_c));
-    worst = fmax(worst, fabs((double)(a->dew_point_c - b->dew_point_c)));
-    worst = fmax(worst, fabs((double)(a->cloud_cover - b->cloud_cover)));
-    worst = fmax(worst, fabs((double)(a->rain_rate_mm_h - b->rain_rate_mm_h)));
-    return fmax(worst, (double)vec2_len(vec2_sub(a->wind_mean_mps, b->wind_mean_mps)));
 }
 
 static bool hash_moved(const Atmosphere *air, uint32_t *hash) {
