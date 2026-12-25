@@ -1,19 +1,18 @@
-/* ground_look: what bare ground and the sea look like, cell by cell, from above and cut open: which
+/* ground_look: what bare ground looks like, cell by cell, from above and cut open: which
  * paper of ground_palette and which mark on it (crumbs of soil, wind ripples, cracks, pebbles,
- * height lines, waves). A look depends on the place in the world and on the zoom, never
+ * height lines). A look depends on the place in the world and on the zoom, never
  * on the camera, so the ground stands still while the picture moves over it. Only the sea and the
- * edge it washes move. */
+ * edge it washes move: ground_sea.h. */
 #ifndef GROUND_LOOK_H
 #define GROUND_LOOK_H
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "clock.h"
 #include "ground_palette.h"
 #include "vec.h"
 
 /* An index into the GroundPalette, or, with GROUND_TIDAL set, a place that is or may be under
- * water: how high it lies and the noise there, for ground_look_waves to work out. */
+ * water: how high it lies and the noise there, for ground_look_waves (ground_sea.h) to work out. */
 typedef uint32_t LookCode;
 #define GROUND_TIDAL 0x40000000u
 
@@ -59,9 +58,6 @@ typedef struct { /* of the row south of the present one, for the cracks in the r
  * the first one memory->row is any number that is not the row's or a neighbour's. */
 void ground_look_row(const LookLattice *lattice, float sea_level_m, LookSpan span,
                      const LookRelief *relief, LookMemory *memory, LookCode *out_codes);
-/* codes -> indices into the palette */
-void ground_look_waves(const LookLattice *lattice, float wave_s, LookSpan span,
-                       const LookCode *codes, int32_t *out_cells);
 
 /* The cut through the ground. What a cell of it would show as rock, soil or sand does not depend on
  * how deep it lies: ground_cut_row packs all of that, and how the borders fray there, in one
@@ -78,19 +74,6 @@ typedef struct {         /* a row of the cut, a value for each column */
 } CutRow;
 void ground_section_row(const LookLattice *lattice, float sea_level_m, LookSpan span, CutRow row,
                         int32_t *cells);
-/* the same for the water, deep_m below its surface, and for the row of the surface itself; they
- * need neither soil nor material */
-void ground_section_sea(const LookLattice *lattice, float wave_s, LookSpan span, CutRow row,
-                        int32_t *cells);
-void ground_section_waves(const LookLattice *lattice, float wave_s, LookSpan span, CutRow row,
-                          int32_t *cells);
-
-/* the colour of calm water so deep below the surface, as the paper of its cells shows it */
-Rgb ground_sea_colour(const GroundPalette *palette, float deep_m);
-
-/* the time that ground_look_waves takes, `alpha` between two steps; it starts again every 64 s
- * without a jump in the picture */
-float ground_wave_s(const SimClock *clock, float alpha);
 
 static inline float look_x(const LookLattice *lattice, int32_t col) {
     return ((float)col + 0.5f) * lattice->m_per_col + lattice->offset_m.x;

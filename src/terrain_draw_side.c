@@ -4,6 +4,7 @@
 #include <math.h>
 
 #include "ground_look.h"
+#include "ground_sea.h"
 #include "hash.h"
 #include "noise.h"
 
