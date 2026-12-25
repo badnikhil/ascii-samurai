@@ -26,7 +26,7 @@ BENCH(hero_mesh_add, "hero_mesh_add (walking)", BENCH_PART, MESH_BUDGET_US) {
         while (bench_next_frame(bench)) {
             scene_step(&scene, &east);
             bench_begin(bench);
-            hero_mesh_add(&mesh, &her, (Vec3){ 0, 0, 0 }, 1, &bones);
+            hero_mesh_add(&mesh, &her, (Vec3){ 0, 0, 0 }, 1, &bones, NULL);
             bench_end(bench);
         }
         mesh_shutdown(&mesh);

@@ -91,7 +91,7 @@ TEST_F(Screen, nothing_but_the_blade_jumps_between_two_pictures) {
         const BodyPose pose = body_pose_at(&her.gait->body, alpha);
         const FormFrame hips = { { 0, 0, 0 }, pose.axes[TURNS_WITH_PELVIS], { 0, 0, 0 } };
         mesh_clear(&fixture->mesh);
-        hero_mesh_add(&fixture->mesh, &her, pose.joint[JOINT_PELVIS], alpha, NULL);
+        hero_mesh_add(&fixture->mesh, &her, pose.joint[JOINT_PELVIS], alpha, NULL, NULL);
         const float by_itself_m = longest_way_m(fixture, &hips, true, fixture->made);
         hero_shown_glide(&fixture->shown, &fixture->mesh,
                          (VertexRange){ 0, fixture->mesh.vertex_count }, &hips,
