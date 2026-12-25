@@ -20,6 +20,7 @@
 #define LIFT_SHARE 0.07f /* of the way */
 #define LONGEST 1.02f    /* from the other foot */
 #define LOST 1.35f
+#define FROM_HIPS 0.60f
 #define BEARS_ALONG_M 0.10f
 #define BEARS_M 0.035f /* so far his weight may miss its goal */
 #define GOES_FROM_MPS 0.05f
@@ -35,7 +36,9 @@
 #define SOLE_BACK_M 0.03f
 #define SOLE_HALF_M 0.03f
 #define PRESS_AHEAD 0.8f /* of the way to the ball */
-#define REACHES 0.985f   /* a leg is never quite straight */
+#define HEEL_UP_M 0.08f
+#define HEEL_AHEAD_M 0.06f
+#define REACHES 0.985f /* a leg is never quite straight */
 
 typedef struct {
     FighterFoot *foot;
@@ -330,8 +333,20 @@ Vec2 fight_feet_push(Vec3 hips, Vec2 press, const BodyBuild *build) {
 static void begin_step(const Feet *f, const FootPlan *plan) {
     const Vec2 other = level(f->foot[1 - plan->side].to), off = vec2_sub(plan->to, other);
     const float shorter = fminf(1, LONGEST * f->leg_m / fmaxf(vec2_len(off), 1e-6f));
+    Vec2 to = vec2_add(other, vec2_scale(off, shorter));
+    /* and not farther from where the hips will be than he can sink into the step */
+    const Vec2 hips = level(f->wish->hips);
+    const Vec2 falls = fight_feet_falls_to(&f->wish->hips, f->wish->hips_mps, f->build);
+    const Vec2 press = press_between(f, 1 - plan->side, to, falls, plan->step_s);
+    const float swings = f->omega * plan->step_s;
+    const Vec2 then =
+        vec2_add(press, vec2_add(vec2_scale(vec2_sub(hips, press), coshf(swings)),
+                                 vec2_scale(f->wish->hips_mps, sinhf(swings) / f->omega)));
+    for (int32_t i = 0; i < 12 && vec2_len(vec2_sub(to, then)) > FROM_HIPS * f->leg_m; i++) {
+        to = vec2_lerp(to, other, 0.08f);
+    }
     FighterFoot *foot = &f->foot[plan->side];
-    foot->to = on_ground(f->terrain, vec2_add(other, vec2_scale(off, shorter)));
+    foot->to = on_ground(f->terrain, to);
     foot->to_rad = toes_of(f, plan->side);
     foot->step_s = foot->left_s = plan->step_s;
 }
@@ -351,14 +366,27 @@ StanceFoot fight_foot_now(const FighterFoot *foot, int32_t side) {
     return (StanceFoot){ at, foot->from_rad + share * turn, light_m + 0.05f * up * (1 - t) };
 }
 
-Vec2 fight_feet_hold(const FighterFoot foot[SIDE_COUNT], Vec2 hips, float hips_over_ground_m,
+float fight_foot_lets_m(Vec2 off, Vec2 fwd, const BodyBuild *build) {
+    const float leg_m = REACHES * (build->thigh_m + build->shank_m);
+    const float behind = clampf(-vec2_dot(off, fwd) / 0.15f, 0, 1);
+    const float far_m = fmaxf(vec2_len(off) - behind * HEEL_AHEAD_M, 0);
+    return build->ankle_m + behind * HEEL_UP_M + sqrtf(fmaxf(leg_m * leg_m - far_m * far_m, 0.04f));
+}
+
+Vec2 fight_feet_hold(const FighterFoot foot[SIDE_COUNT], Vec2 hips, float hips_z, float face_rad,
                      const BodyBuild *build) {
     const float leg_m = REACHES * (build->thigh_m + build->shank_m);
-    const float up_m = hips_over_ground_m - build->ankle_m;
-    const float most_m = sqrtf(fmaxf(leg_m * leg_m - up_m * up_m, 0.0025f));
-    for (int32_t round = 0; round < 8; round++) {
+    const Vec2 fwd = { cosf(face_rad), sinf(face_rad) };
+    for (int32_t round = 0; round < 6; round++) {
         for (int32_t side = 0; side < SIDE_COUNT; side++) {
-            const Vec2 at = level(fight_foot_now(&foot[side], side).at), off = vec2_sub(hips, at);
+            if (!fight_foot_stands(&foot[side])) {
+                continue;
+            }
+            const Vec2 at = level(foot[side].to), off = vec2_sub(hips, at);
+            const float behind = clampf(vec2_dot(off, fwd) / 0.15f, 0, 1);
+            const float up_m = hips_z - foot[side].to.z - build->ankle_m - behind * HEEL_UP_M;
+            const float most_m = build->half_hips_m + behind * HEEL_AHEAD_M +
+                                 sqrtf(fmaxf(leg_m * leg_m - up_m * up_m, 0.0025f));
             hips = vec2_add(at, vec2_scale(off, fminf(1, most_m / fmaxf(vec2_len(off), 1e-6f))));
         }
     }

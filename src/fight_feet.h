@@ -33,8 +33,11 @@ StanceFoot fight_foot_now(const FighterFoot *foot, int32_t side);
 static inline bool fight_foot_stands(const FighterFoot *foot) {
     return foot->left_s <= 0;
 }
-/* the hips as near to there as both legs reach, level */
-Vec2 fight_feet_hold(const FighterFoot foot[SIDE_COUNT], Vec2 hips, float hips_over_ground_m,
+/* so high over its ground the hip joint can be when the foot stands `off` from below it; one that
+ * stays behind goes up on its ball */
+float fight_foot_lets_m(Vec2 off, Vec2 fwd, const BodyBuild *build);
+/* the hips as near to there as the legs that stand reach, at that height in the world */
+Vec2 fight_feet_hold(const FighterFoot foot[SIDE_COUNT], Vec2 hips, float hips_z, float face_rad,
                      const BodyBuild *build);
 /* The place nearest to `want` that the ground can push him from: between heel and ball of the foot
  * that stands, or between both. Only that moves hips h over the ground (fight_feet_push). */

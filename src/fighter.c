@@ -21,13 +21,9 @@
 #define CHEST_MOST_RAD 0.85f
 #define LEAN_RADPS 11.0f
 #define LEAN_MOST 0.55f
-#define HIPS_MPS2 8.0f
-#define HIPS_GAIN 9.0f
+#define CUT_STEP_S 0.25f
 #define HIPS_HIGH 0.915f /* of standing upright */
 #define HIPS_RADPS 13.0f
-#define LEG_MOST 0.985f
-#define HEEL_GIVES_M 0.05f
-#define HEEL_LIFTS_M 0.04f
 #define BODIES_APART_M 0.56f
 #define HEAD_TURNS_RAD 1.1f
 #define LUNGE_MPS 2.0f
@@ -50,7 +46,7 @@ typedef struct { /* what a part of a step goes back to */
 static void phases(Fight *fight, int32_t which, float dt_s);
 static void enter(Fighter *f, FighterPhase phase, float long_s);
 static void body_moves(Fight *fight, int32_t which, const Terrain *terrain, float dt_s);
-static float legs_let_m(const Fighter *f);
+static float legs_let_m(const Fighter *f, bool looks_ahead);
 static void bodies_apart(Fight *fight);
 static void pose_body(Fighter *f);
 static KatanaPose in_world(const Fighter *f, const MovePose *pose);
@@ -102,15 +98,7 @@ int32_t fight_add(Fight *fight, const FighterMake *make, const Terrain *terrain,
     f->parried_steps = -1;
     f->hips =
         (Vec3){ at.x, at.y, terrain_height(terrain, at.x, at.y) + HIPS_HIGH * make->build.hip_m };
-    for (int32_t side = 0; side < SIDE_COUNT; side++) {
-        const Vec2 off = vec2_rot(
-            (Vec2){ side == SIDE_RIGHT ? 0.16f : -0.28f, 0.10f * side_sign(side) }, face_rad);
-        const Vec2 to = vec2_add(at, off);
-        f->foot[side].to = (Vec3){ to.x, to.y, terrain_height(terrain, to.x, to.y) };
-        f->foot[side].to_rad = face_rad + (side == SIDE_LEFT ? 0.5f : 0);
-        f->foot[side].from = f->foot[side].to;
-        f->foot[side].from_rad = f->foot[side].to_rad;
-    }
+    fight_feet_begin(f->foot, &make->build, terrain, at, face_rad);
     f->from = f->wants = move_guard();
     f->chest_rad = f->wants.chest_rad;
     pose_body(f);
@@ -342,22 +330,25 @@ static void body_moves(Fight *fight, int32_t which, const Terrain *terrain, floa
             want_mps = vec2_scale(way, clampf(lacks_m * 8, -0.5f, LUNGE_MPS));
         }
     }
-    /* hips over the ground */
-    Vec2 push = vec2_scale((Vec2){ want_mps.x - f->hips_mps.x, want_mps.y - f->hips_mps.y },
-                           reels ? 0.5f * HIPS_GAIN : HIPS_GAIN);
-    const float most = HIPS_MPS2 * f->make.strength, hard = vec2_len(push);
-    if (hard > most) {
-        push = vec2_scale(push, most / hard);
+    /* The hips over the ground: only a foot that stands can push them. */
+    const Vec2 front = { f->foot[SIDE_RIGHT].to.x, f->foot[SIDE_RIGHT].to.y };
+    if (!cuts) {
+        f->cut_to = front;
+    } else if (f->cut_to.x == front.x && f->cut_to.y == front.y && f->phase_s < 2 * dt_s) {
+        const float far_m = fminf(vec2_len(want_mps) * CUT_STEP_S, 0.5f);
+        f->cut_to = vec2_add(front, vec2_scale(vec2_norm(want_mps), far_m));
     }
-    f->hips_mps.x += push.x * dt_s;
-    f->hips_mps.y += push.y * dt_s;
     const FeetWish feet = { f->hips,    { f->hips_mps.x, f->hips_mps.y },
                             want_mps,   f->face_rad,
-                            cuts,       (Vec2){ cosf(f->face_rad), sinf(f->face_rad) },
+                            cuts,       f->cut_to,
                             wish->hurry };
+    const Vec2 press = fight_feet_press_for(f->foot, &feet, &f->make.build);
+    const Vec2 push = fight_feet_push(f->hips, press, &f->make.build);
+    f->hips_mps.x += push.x * dt_s;
+    f->hips_mps.y += push.y * dt_s;
     fight_feet_step(f->foot, &feet, &f->make.build, terrain, dt_s);
     const Vec2 to = { f->hips.x + f->hips_mps.x * dt_s, f->hips.y + f->hips_mps.y * dt_s };
-    const Vec2 held = fight_feet_hold(f->foot, to, &f->make.build);
+    const Vec2 held = fight_feet_hold(f->foot, to, f->hips.z, f->face_rad, &f->make.build);
     if (held.x != to.x || held.y != to.y) { /* the legs are at their end */
         f->hips_mps.x = (held.x - f->hips.x) / dt_s;
         f->hips_mps.y = (held.y - f->hips.y) / dt_s;
@@ -371,10 +362,10 @@ static void body_moves(Fight *fight, int32_t which, const Terrain *terrain, floa
     f->hips.y = held.y;
     const float ground_m = 0.5f * (f->foot[0].to.z + f->foot[1].to.z);
     const float high_m =
-        fminf(ground_m + HIPS_HIGH * f->make.build.hip_m - f->wants.down_m, legs_let_m(f));
+        fminf(ground_m + HIPS_HIGH * f->make.build.hip_m - f->wants.down_m, legs_let_m(f, true));
     f->hips_mps.z += spring(high_m - f->hips.z, f->hips_mps.z, HIPS_RADPS, 1) * dt_s;
     f->hips.z += f->hips_mps.z * dt_s;
-    const float most_m = legs_let_m(f);
+    const float most_m = legs_let_m(f, false);
     if (f->hips.z > most_m) {
         f->hips.z = most_m;
         f->hips_mps.z = fminf(f->hips_mps.z, 0);
@@ -405,20 +396,23 @@ static void body_moves(Fight *fight, int32_t which, const Terrain *terrain, floa
     }
 }
 
-/* so high the hips can be over the feet: the farther apart these are, the lower */
-static float legs_let_m(const Fighter *f) {
+/* So high the hips can be over the feet that stand, or, looking ahead, also over where the one in
+ * the air comes down: he sinks into a step before he lands. */
+static float legs_let_m(const Fighter *f, bool looks_ahead) {
     const BodyBuild *b = &f->make.build;
-    const float leg_m = LEG_MOST * (b->thigh_m + b->shank_m);
+    const Vec2 fwd = { cosf(f->face_rad), sinf(f->face_rad) };
     float least_m = 1e9f;
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
-        const StanceFoot foot = fight_foot_now(&f->foot[side]);
-        const Vec2 hip = vec2_add((Vec2){ f->hips.x, f->hips.y },
-                                  vec2_rot((Vec2){ 0, side_sign(side) * b->half_hips_m },
-                                           f->face_rad + f->wants.hips_rad));
-        /* on the ball of the foot, the heel up, the ankle is nearer to the hips */
-        const float far_m = fmaxf(hypotf(foot.at.x - hip.x, foot.at.y - hip.y) - HEEL_GIVES_M, 0);
-        const float up_m = sqrtf(fmaxf(leg_m * leg_m - far_m * far_m, 0.09f));
-        least_m = fminf(least_m, foot.at.z + b->ankle_m + HEEL_LIFTS_M + up_m);
+        const FighterFoot *foot = &f->foot[side];
+        if (!fight_foot_stands(foot) && !looks_ahead) {
+            continue;
+        }
+        const Vec2 out = vec2_rot((Vec2){ 0, side_sign(side) * b->half_hips_m },
+                                  f->face_rad + f->wants.hips_rad);
+        const float on_s = looks_ahead ? fmaxf(foot->left_s, 0) : 0;
+        const Vec2 off = { foot->to.x - f->hips.x - out.x - f->hips_mps.x * on_s,
+                           foot->to.y - f->hips.y - out.y - f->hips_mps.y * on_s };
+        least_m = fminf(least_m, foot->to.z + fight_foot_lets_m(off, fwd, b));
     }
     return least_m;
 }
@@ -462,7 +456,7 @@ static void pose_body(Fighter *f) {
     stance->head_rad = looks;
     stance->bow = 0.06f;
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
-        stance->foot[side] = fight_foot_now(&f->foot[side]);
+        stance->foot[side] = fight_foot_now(&f->foot[side], side);
         stance->grip[side] = 1;
     }
     stance->sword[SIDE_RIGHT] = f->sword.pose;

@@ -64,6 +64,7 @@ typedef struct {
     float chest_rad, chest_radps; /* against the hips */
     Vec2 lean, lean_ps;           /* of the trunk in the world */
     FighterFoot foot[SIDE_COUNT];
+    Vec2 cut_to; /* where the front foot goes in a cut */
     FighterSword sword;
     Stance stance;
     MovePose from, wants; /* where the phase began, in his own frame; where the hands go */
