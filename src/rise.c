@@ -11,6 +11,7 @@ static const float KEY_AT[RISE_KEYS] = { 0, 0.24f, 0.46f, 0.72f, 1 };
 #define PALM_M 0.060f
 #define FASTEST_MPS 5.0f /* of a hand that catches hold */
 #define ARM_REACHES 0.97f
+#define SETTLES_FROM 0.78f /* of the way: later a hand has to leap into the pose */
 
 enum { /* RisePose.part */
        HIPS,
@@ -110,7 +111,8 @@ bool rise_step(Rise *rise, const Skeleton *to, Skeleton *body, float dt_s) {
     const float most_mps = FASTEST_MPS * shape_smooth(-0.05f, 0.35f, rise->age_s);
     fall_lead(&rise->limbs, wants.joint, most_mps, body, rise->ground_m, dt_s);
     /* his head faces where he wants to look; the last of the way he settles into the pose */
-    const float looks = shape_smooth(0.1f, 0.5f, share), settles = shape_smooth(0.90f, 1, share);
+    const float looks = shape_smooth(0.1f, 0.5f, share),
+                settles = shape_smooth(SETTLES_FROM, 1, share);
     body->head = body_axes_from(vec3_lerp(body->head.left, wants.head.left, looks),
                                 vec3_lerp(body->head.up, wants.head.up, looks));
     if (settles > 0) {

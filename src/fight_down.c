@@ -31,6 +31,7 @@ void fight_throw(Fight *fight, int32_t who, Vec3 mps, Vec3 radps) {
     f->phase = PHASE_FALLS;
     f->phase_s = 0;
     f->pressed = false;
+    f->grip[SIDE_LEFT] = 0; /* one hand flies loose, whatever the other holds */
     fall_throw(&f->fall, &f->body, mps, radps, &f->make.build, fight_fall_seed(fight, who));
     f->sword.vel_mps = vec3_add(f->sword.vel_mps, vec3_scale(mps, SWORD_GOES_WITH));
 }
