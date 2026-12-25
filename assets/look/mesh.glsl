@@ -89,6 +89,6 @@ void main() {
     float ink = has(LETTERS) ? glyph_ink(glyph_for(vStuff, cell, vPart), q - cell, dx, dy, bright) : 0.0;
     vec3 seen = colour * light * mix(has(FILL) ? ground_of(vStuff, bright) : 0.0, 1.5, ink);
     seen *= 0.70 + 0.30 * sin(vPos.z * 31.0 + screen.w * 2.3 + 2.0 * sin(vPos.z * 7.0)); // the ripples break it
-    outColour = vec4(seen * in_water(), 1.0);
+    outColour = vec4(seen * in_water() * (is_bandit(vStuff) ? world_left() : 1.0), 1.0);
 }
 #endif
