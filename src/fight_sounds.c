@@ -43,6 +43,7 @@ static const StruckSound
     SKIN    = {   0, 0.010f,  0, 0.012f, 0.032f, 56, {  350,  2400, 14000 } },
     TAP     = {   0, 0.010f,  0, 0.000f, 0.006f, 78, { 1000,  4200, 48000 } },
     HUM     = {  96, 0.030f, 62, 0.003f, 0.010f,  0, {   60,   300, 48000 } },
+    GUST    = {   0, 0.010f,  0, 0.160f, 0.420f, 66, {  140,  1500, 12000 } },
     PRESSES = {  44, 0.420f, 68, 0.060f, 0.300f, 59, {   20,   110, 48000 } };
 /* clang-format on */
 
@@ -149,6 +150,10 @@ static void ring(FightSounds *sounds, const Fighter *whose, Vec3 at, float hard,
 void fight_sounds_earth(FightSounds *sounds, Vec3 at, float hard, const Ears *ears,
                         SoundStep *out) {
     add(sounds, &EARTH, hard, at, ears, out);
+}
+
+void fight_sounds_leap(FightSounds *sounds, Vec3 at, const Ears *ears, SoundStep *out) {
+    add(sounds, &GUST, 1, at, ears, out);
 }
 
 void fight_sounds_fingers(FightSounds *sounds, Vec3 at, float hard, const Ears *ears,

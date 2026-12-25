@@ -22,6 +22,13 @@ typedef enum {
     BEAT_ALL_COME,
     BEAT_ALL_ON_HER, /* three blades on her one */
     BEAT_THEY_LIE,   /* a ring of force has thrown them */
+    BEAT_THEY_RISE,  /* once more, and fetch their swords */
+    BEAT_LAST_RUSH,  /* all three together */
+    BEAT_LEAP,       /* time slows, and she is past them in one cut */
+    BEAT_LANDED,     /* her back to them; nothing moves */
+    BEAT_WIPES,
+    BEAT_SHEATHES,
+    BEAT_ALL_FALL, /* at the click of her guard */
     BEAT_COUNT
 } TaleBeat;
 

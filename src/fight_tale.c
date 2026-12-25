@@ -99,6 +99,13 @@ void fight_tale_step(FightTale *tale, Fight *fight, const Terrain *terrain, Figh
         [BEAT_ALL_COME] = tale_all_come,
         [BEAT_ALL_ON_HER] = tale_all_on_her,
         [BEAT_THEY_LIE] = tale_they_lie,
+        [BEAT_THEY_RISE] = tale_they_rise,
+        [BEAT_LAST_RUSH] = tale_last_rush,
+        [BEAT_LEAP] = tale_leap,
+        [BEAT_LANDED] = tale_landed,
+        [BEAT_WIPES] = tale_wipes,
+        [BEAT_SHEATHES] = tale_sheathes,
+        [BEAT_ALL_FALL] = tale_all_fall,
     };
     const Telling t = { fight, tale, wish, terrain, dt_s };
     tale->sign = (TaleSign){ .kind = SIGN_NONE };
@@ -123,7 +130,8 @@ void fight_tale_step(FightTale *tale, Fight *fight, const Terrain *terrain, Figh
 
 static MovePose held_now(const FightTale *tale) { /* sets out at once and comes to rest softly */
     const float t = clampf(tale->hold_s / fmaxf(tale->hold_long_s, 1e-4f), 0, 1), left = 1 - t;
-    const float share = 1 - left * left * left;
+    const bool calm = tale->beat >= BEAT_LEAP; /* there she sets out softly as well */
+    const float share = calm ? t * t * (3 - 2 * t) : 1 - left * left * left;
     MovePose pose = move_between(&tale->held, &tale->holds, share);
     pose.guard.x += CLEARS_M * sinf(PI_F * share);
     return pose;

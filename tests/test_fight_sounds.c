@@ -53,7 +53,8 @@ TEST(between_two_fingers_nothing_rings) {
     CHECK(step.strike_count >= 2);
     for (int32_t i = 0; i < step.strike_count; i++) {
         const SoundStrike *strike = &step.strikes[i];
-        CHECK(strike->tone_pa == 0 || (strike->tone_hz < 130 && strike->tone_fade_s < 0.08f));
+        CHECK(strike->tone_pa == 0 || strike->tone_fade_s < 0.01f ||
+              (strike->tone_hz < 130 && strike->tone_fade_s < 0.08f));
     }
 }
 

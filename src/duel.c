@@ -9,6 +9,8 @@
 #define CATCH_HARD 0.8f   /* the ring of the thrown sword */
 #define CHIN_UP_RAD 0.42f /* so far that her eyes are seen under the hat */
 #define CHIN_PER_S 4.5f
+#define SHINES_MPS 40.0f
+#define SHEATH_RISES 0.12f
 
 typedef enum {
     FROM_BANK,  /* the river behind them, the men come from the right */
@@ -33,7 +35,12 @@ static const Framing SITS = { FROM_BANK, 0.25f, -0.22f, 5.6f, 0.17f, 30, 0.37f }
                      CREEPS = { FROM_BANK, -0.4f, 0.35f, 11.0f, 0.24f, 2, 0 },
                      FACE = { FROM_FRONT, 0, 0.95f, 5.0f, 0.03f, 8, 0.02f },
                      ALL = { FROM_BEHIND, 0.6f, 0.25f, 8.5f, 0.28f, 4, 1.10f },
-                     OFF = { FROM_BEHIND, 3.2f, 0.20f, 16.5f, 0.38f, 5, 0.10f };
+                     OFF = { FROM_BEHIND, 3.2f, 0.20f, 16.5f, 0.38f, 5, 0.10f },
+                     THEY_RISE = { FROM_BEHIND, 4.5f, 0.30f, 16.0f, 0.24f, 2, -0.35f },
+                     PASSES = { FROM_BEHIND, 3.6f, 0.15f, 14.5f, 0.13f, 3, -1.07f },
+                     BACK = { FROM_FRONT, -1.6f, 0.30f, 6.4f, 0.06f, 4, 0.50f },
+                     GUARD = { FROM_FRONT, -0.9f, 0.20f, 4.1f, 0.04f, 2.0f, 0.50f },
+                     THEY_FALL = { FROM_FRONT, -1.9f, 0.15f, 6.5f, 0.10f, 2.5f, 0.50f };
 
 /* THROWER's sheath in his sash, (forward, left, up) from the pelvis, for legs as long as hers */
 static const Vec3 SHEATH_AT = { 0.13f, 0.175f, 0.135f }, SHEATH_WAY = { -0.84f, 0.22f, -0.42f };
@@ -50,7 +57,9 @@ static void show_man(const Fighter *f, Bandit *man) {
     man->sheath_prev = man->sheath;
     man->sheath.mouth = vec3_add(f->body.joint[JOINT_PELVIS],
                                  body_axes_vector(&f->body.pelvis, vec3_scale(SHEATH_AT, s)));
-    man->sheath.to_tip = vec3_norm(body_axes_vector(&f->body.pelvis, SHEATH_WAY));
+    Vec3 way = body_axes_vector(&f->body.pelvis, SHEATH_WAY);
+    way.z = fminf(way.z, SHEATH_RISES); /* the sash gives: it does not stand up from who lies */
+    man->sheath.to_tip = vec3_norm(way);
 }
 
 static const Fighter *her_of(const Duel *duel) {
@@ -71,8 +80,13 @@ static void show_her(const Duel *duel, Skeleton *her, HeroSword *sword) {
     *her = she->body;
     her->head_prev = with_chin_up(&she->body.head_prev, duel->chin_was_rad);
     her->head = with_chin_up(&she->body.head, duel->chin_rad);
+    sword->channel[SWORD_SHEATH_TURN] = she->wish.sheath_turn;
+    sword->channel[SWORD_LEFT_MOUTH] = she->wish.left_goes;
     hero_sword_follow(sword, her, she->sword.pose.guard, &she->sword.pose.axes,
                       duel->tale.dash_s > 0);
+    if (duel->tale.beat == BEAT_LEAP && duel->tale.dash_s > 0) { /* as bright as a cut can be */
+        sword->trail_mps[sword->trail_head] = SHINES_MPS;
+    }
 }
 
 static void show_men(const Duel *duel, Bandits *bandits) {
@@ -141,6 +155,13 @@ static const Framing *framing_of(const FightTale *tale) {
     case BEAT_GONE: return sees_her_face(tale) ? &FACE : &CREEPS;
     case BEAT_BEHIND_THEM: return &FACE;
     case BEAT_THEY_LIE: return &OFF;
+    case BEAT_THEY_RISE: return &THEY_RISE;
+    case BEAT_LAST_RUSH:
+    case BEAT_LEAP: return &PASSES; /* from her side, and still while she flies */
+    case BEAT_LANDED:
+    case BEAT_WIPES: return &BACK;
+    case BEAT_SHEATHES: return &GUARD;
+    case BEAT_ALL_FALL: return &THEY_FALL;
     default: return &ALL;
     }
 }
