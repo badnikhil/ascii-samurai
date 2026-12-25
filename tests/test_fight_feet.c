@@ -3,6 +3,7 @@
 #include "fight_feet.h"
 
 #include "check.h"
+#include <stdio.h>
 #include <stdlib.h>
 
 #include "physics_constants.h"
@@ -61,6 +62,38 @@ TEST_F(Walker, every_way_he_goes_his_feet_carry_him_and_never_slide) {
     }
 }
 
+/* as a script leads him: his way turns a little with every centimetre */
+TEST_F(Walker, facing_one_point_he_gets_to_any_place_around_him) {
+    for (int32_t i = 0; i < 48; i++) {
+        walker_teardown(fixture);
+        REQUIRE(walker_setup(fixture));
+        FeetWish *wish = &fixture->wish;
+        const float way = TAU_F * (float)(i % 16) / 16, mps = 0.35f * (float)(1 + i / 16);
+        const Vec2 place = { 64 + 1.2f * cosf(way), 64 + 1.2f * sinf(way) };
+        const Vec2 faces = { 67, 64.5f };
+        wish->hurry = 0.2f;
+        float stood_s = 0, longest_s = 0, left_m = 9;
+        for (int32_t step = 0; step < 60 * 12 && left_m > 0.12f; step++) {
+            const Vec2 at = level(wish->hips), off = vec2_sub(place, at);
+            const Vec2 to_face = vec2_sub(faces, at);
+            left_m = vec2_len(off);
+            wish->face_rad = atan2f(to_face.y, to_face.x);
+            const int32_t steps = fixture->steps[0] + fixture->steps[1];
+            walk(fixture, vec2_scale(off, fminf(mps, 2 * left_m) / fmaxf(left_m, 1e-3f)), 0,
+                 1.0f / 60);
+            stood_s = fixture->steps[0] + fixture->steps[1] > steps ? 0 : stood_s + 1.0f / 60;
+            longest_s = fmaxf(longest_s, stood_s);
+        }
+        CHECK(left_m < 0.25f);
+        CHECK(longest_s < 2.5f); /* he never gets stuck */
+        CHECK(fixture->slid_m == 0 && !fixture->lost);
+        if (left_m >= 0.25f || longest_s >= 2.5f) {
+            printf("    way %.0f at %.2f m/s: %.2f m left, stood for %.1f s\n",
+                   (double)(way * 180 / PI_F), (double)mps, (double)left_m, (double)longest_s);
+        }
+    }
+}
+
 TEST_F(Walker, from_afar_he_comes_in_strides_and_ends_on_guard) {
     for (int32_t i = 0; i < 6; i++) {
         walker_teardown(fixture);
@@ -106,6 +139,23 @@ TEST_F(Walker, a_push_makes_him_step_after_it_and_he_stands_again) {
         fixture->steps[0] = fixture->steps[1] = 0;
         walk(fixture, (Vec2){ 0, 0 }, 0, 2);
         CHECK_INT(fixture->steps[0] + fixture->steps[1], 0);
+    }
+}
+
+TEST_F(Walker, hurled_back_he_stumbles_after_it_and_keeps_his_feet) {
+    for (int32_t i = 0; i < 9; i++) {
+        walker_teardown(fixture);
+        REQUIRE(walker_setup(fixture));
+        const float mps = 2.0f + 0.5f * (float)(i / 3), way = PI_F + 0.35f * (float)(i % 3 - 1);
+        fixture->wish.hips_mps = (Vec2){ mps * cosf(way), mps * sinf(way) };
+        walk(fixture, (Vec2){ 0, 0 }, 0, 4);
+        const Vec2 went = vec2_sub(level(fixture->wish.hips), (Vec2){ 64, 64 });
+        CHECK(!fixture->lost);
+        CHECK(fixture->slid_m == 0 && fixture->both_up_s == 0);
+        CHECK(vec2_len(went) > 0.6f && vec2_len(went) < 2.8f);
+        CHECK(vec2_len(fixture->wish.hips_mps) < 0.1f);
+        CHECK(fixture->steps[0] + fixture->steps[1] >= 3);
+        CHECK(fixture->off_m < 0.40f);
     }
 }
 

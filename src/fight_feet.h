@@ -12,6 +12,7 @@ typedef struct {
     Vec3 from, to;          /* of the ankle over the ground */
     float from_rad, to_rad; /* the way the toes point */
     float step_s, left_s;   /* the step takes so long, and so much of it is left; 0: it stands */
+    bool leads;             /* chosen to go first; the other one follows */
 } FighterFoot;
 
 typedef struct {
