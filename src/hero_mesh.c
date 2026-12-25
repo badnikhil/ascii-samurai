@@ -27,6 +27,7 @@
 
 static void cut_all(void);
 static TrunkFrames trunk_frames(const BodyPose *pose);
+static BodyAxes loose_axes(const TrunkFrames *trunk);
 static void hold_arms_off(BodyPose *pose, const HeroSword *sword, const KatanaPlace *katana,
                           float alpha);
 static void turn_arm(BodyPose *pose, int32_t side, Vec3 turn);
@@ -43,23 +44,15 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
     BodyPose pose = body_pose_at(&her->gait->body, alpha);
     const Vec3 left_was = pose.joint[JOINT_WRIST + SIDE_LEFT];
     const Vec3 right_was = pose.joint[JOINT_WRIST + SIDE_RIGHT];
-    KatanaPlace katana = hero_katana_at(her->sword, &pose, alpha);
-    if (her->sit && her->sit->sits) { /* it lies beside her */
-        katana = hero_katana_laid(&her->sit->laid);
-    }
     const bool sits = her->sit && her->sit->sits;
+    const KatanaPlace katana = sits ? hero_katana_laid(&her->sit->laid) /* it lies beside her */
+                                    : hero_katana_at(her->sword, &pose, alpha);
     pose = hero_mesh_pose(her, alpha);
     const TrunkFrames trunk = trunk_frames(&pose);
     FormFitting fit = forms_begin(mesh, origin, bones);
     hero_dress_put(&fit, &trunk);
-    /* hair hangs down when she bows: its ends stay nearer to the chest */
-    const FormFrame loose = { trunk.head.at,
-                              body_axes_from(
-                                  vec3_lerp(trunk.head.axes.left, trunk.chest.axes.left, LOOSE_LAG),
-                                  vec3_lerp(trunk.head.axes.up, trunk.chest.axes.up, LOOSE_LAG)),
-                              trunk.head.stand };
     const FormFrame skull = { trunk.head.at, trunk.head.axes, { 0, 0, 0 } };
-    const FormFrame ends = { loose.at, loose.axes, { 0, 0, 0 } };
+    const FormFrame ends = { trunk.head.at, loose_axes(&trunk), { 0, 0, 0 } };
     hero_head_put(&fit, &skull, &ends, her->has_hat);
     const FormFrame hat = hero_hat_frame(&skull, her->sit, (1 - alpha) * SIM_DT_S);
     hero_scarf_put(&fit, &trunk);
@@ -92,6 +85,13 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
     hero_hat_put(&fit, &hat, her->has_hat);
     hero_katana_put_thrown(&fit, her->thrown, pose.joint[JOINT_PELVIS], alpha);
     forms_end(&fit);
+}
+
+/* hair hangs down when she bows: its ends stay nearer to the chest */
+static BodyAxes loose_axes(const TrunkFrames *trunk) {
+    const BodyAxes *head = &trunk->head.axes, *chest = &trunk->chest.axes;
+    return body_axes_from(vec3_lerp(head->left, chest->left, LOOSE_LAG),
+                          vec3_lerp(head->up, chest->up, LOOSE_LAG));
 }
 
 BodyPose hero_mesh_pose(const HeroFigure *her, float alpha) {

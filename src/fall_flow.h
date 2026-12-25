@@ -37,8 +37,4 @@ typedef struct {
 } FallFlow;
 
 void fall_flow_make(FallFlow *flow, const Waterfall *fall, const FallRock *rock);
-/* metres per second down after a free fall of h metres */
-static inline float fall_speed_mps(float h_m) {
-    return sqrtf(2 * 9.80665f * h_m);
-}
 #endif

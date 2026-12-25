@@ -52,6 +52,10 @@ static const Vec3 THONG[4] = {
     { 0.045f, 0.034f, 0.0160f },
 };
 
+/* the parts of a foot; `in`: 1 or -1, the side of the big toe */
+static void cut_sock(float in);
+static void cut_sole(float in);
+static void cut_thong(float in);
 static void cut_foot(const Vec3 *middles, const Vec2 *halves, int32_t rows, int32_t cols,
                      const FormCut *cut);
 static void share_with_toes(int32_t cols, int32_t rows, const Vec3 *middles);
@@ -62,7 +66,12 @@ void hero_foot_cut(int32_t side) {
     const float in = -side_sign(side); /* the big toe is there */
     cut_leg(LEG[0][0], 0.115f, 0, LEG_ROWS, STUFF_LEGGINGS);
     cut_leg(SHAFT_TOP_M, 0.050f, 0.003f, SHAFT_ROWS, STUFF_SHIRT);
+    cut_sock(in);
+    cut_sole(in);
+    cut_thong(in);
+}
 
+static void cut_sock(float in) {
     Vec3 middles[FOOT_ROWS];
     Vec2 halves[FOOT_ROWS];
     for (int32_t row = 0; row < FOOT_ROWS; row++) {
@@ -76,7 +85,11 @@ void hero_foot_cut(int32_t side) {
     cut_foot(middles, halves, FOOT_ROWS, FOOT_COLS,
              &(FormCut){ FOOT_COLS, FOOT_ROWS, true, STUFF_SHIRT });
     share_with_toes(FOOT_COLS, FOOT_ROWS, middles);
+}
 
+static void cut_sole(float in) {
+    Vec3 middles[SOLE_ROWS];
+    Vec2 halves[SOLE_ROWS];
     for (int32_t row = 0; row < SOLE_ROWS; row++) {
         const float t = 0.5f - 0.5f * cosf(PI_F * (float)row / (SOLE_ROWS - 1));
         const float ahead_m = lerpf(SOLE[0][0], SOLE[SHAPE_COUNT(SOLE) - 1][0], t);
@@ -88,7 +101,11 @@ void hero_foot_cut(int32_t side) {
     cut_foot(middles, halves, SOLE_ROWS, SOLE_COLS,
              &(FormCut){ SOLE_COLS, SOLE_ROWS, true, STUFF_SHOE });
     share_with_toes(SOLE_COLS, SOLE_ROWS, middles);
+}
 
+static void cut_thong(float in) {
+    Vec3 middles[THONG_ROWS];
+    Vec2 halves[THONG_ROWS];
     for (int32_t strap = 0; strap < 2; strap++) {
         for (int32_t row = 0; row < THONG_ROWS; row++) {
             middles[row] = shape_way(THONG, 4, (float)row / (THONG_ROWS - 1));

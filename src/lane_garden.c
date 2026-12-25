@@ -9,6 +9,7 @@
 #include "set_build.h"
 
 #define ROUND 16
+#define GATE_EAVE_M 2.00f
 
 /* A yotsume-gaki, the open fence of tea gardens: canes a hand apart, tied to three rails. */
 #define CANE_APART_M 0.28f
@@ -69,11 +70,16 @@ static const SetWeave CROSSBAR = { "=", SET_WOOD, { 0.070f, 0.100f }, 1.2f, 0.15
 
 static void add_shore(LookSet *set);
 static void add_mound(LookSet *set, const Mound *mound, const SetWeave *weave);
+static void add_mound_body(LookSet *set, const Mound *mound, uint8_t stuff);
+static bool onto_mound(const Mound *mound, Vec3 to_eye, Vec3 *at);
+static Vec3 mound_normal(const Mound *mound, Vec3 at);
 static void add_sign_of_mound(LookSet *set, const Mound *mound, const SetWeave *weave, Vec3 at,
                               Vec3 normal, uint32_t seed);
 static void add_stone_lantern(LookSet *set);
 static void add_fence(LookSet *set, Vec4 line);
 static void add_gate(LookSet *set);
+static void add_gate_roof(LookSet *set, float x, float from, float to);
+static void add_gate_leaf(LookSet *set, float x, float north);
 static void add_flowers(LookSet *set, const Clump *clump);
 
 void lane_garden_build(LookSet *set) {
@@ -119,11 +125,12 @@ static float stone_reach(float turn, int32_t seed) {
            0.025f * sinf(5 * turn + 3 * turned);
 }
 
+static uint8_t stone_stuff(int32_t seed);
+static void add_stone_rim(LookSet *set, Vec3 foot, Vec3 size, int32_t seed);
+static void add_worn_signs(LookSet *set, Vec3 foot, Vec3 size, int32_t seed);
+
 void garden_flat_stone(LookSet *set, Vec3 foot, Vec3 size, int32_t seed) {
     static const float OUT[] = { 0.001f, 0.93f, 1.0f, 1.03f }, UP[] = { 1.0f, 1.0f, 0.86f, -0.2f };
-    static const char SKIN[] = "%8&@0#%6";
-    const uint8_t stuff = seed % 3 == 1 ? SET_WARM_STONE : SET_STONE;
-    const float shade = 0.80f + 0.35f * hash_unit(7, 7, (uint32_t)seed);
     Vec3 points[4 * ROUND];
     for (int32_t i = 0; i < 4 * ROUND; i++) {
         const float turn = TAU_F * (float)(i % ROUND) / ROUND;
@@ -131,7 +138,16 @@ void garden_flat_stone(LookSet *set, Vec3 foot, Vec3 size, int32_t seed) {
         points[i] = vec3_add(foot, (Vec3){ size.x * reach * cosf(turn), size.y * reach * sinf(turn),
                                            size.z * UP[i / ROUND] });
     }
-    mesh_add_net(&set->mesh, &(MeshNet){ points, ROUND, 4, true, stuff, MESH_KEPT });
+    mesh_add_net(&set->mesh, &(MeshNet){ points, ROUND, 4, true, stone_stuff(seed), MESH_KEPT });
+    add_stone_rim(set, foot, size, seed);
+    add_worn_signs(set, foot, size, seed);
+}
+
+static uint8_t stone_stuff(int32_t seed) {
+    return seed % 3 == 1 ? SET_WARM_STONE : SET_STONE;
+}
+
+static void add_stone_rim(LookSet *set, Vec3 foot, Vec3 size, int32_t seed) {
     const int32_t rim = (int32_t)(PI_F * (size.x + size.y) / 0.070f);
     for (int32_t i = 0; i < rim; i++) {
         const float turn = TAU_F * (float)i / (float)rim, out = 0.90f * stone_reach(turn, seed);
@@ -139,9 +155,16 @@ void garden_flat_stone(LookSet *set, Vec3 foot, Vec3 size, int32_t seed) {
                                                       size.y * out * sinf(turn), size.z + 0.002f }),
                                { -sinf(turn), cosf(turn), 0 },
                                { cosf(turn), sinf(turn), 0 } };
-        set_sign(set, &face, &(SetSign){ { 0, 0 }, { 0.075f, 0.110f }, stuff, '=', 1.7f });
+        set_sign(set, &face,
+                 &(SetSign){ { 0, 0 }, { 0.075f, 0.110f }, stone_stuff(seed), '=', 1.7f });
     }
-    /* worn signs, each a little out of its row and turned its own way: a skin and no grid */
+}
+
+/* worn signs, each a little out of its row and turned its own way: a skin and no grid */
+static void add_worn_signs(LookSet *set, Vec3 foot, Vec3 size, int32_t seed) {
+    static const char SKIN[] = "%8&@0#%6";
+    const uint8_t stuff = stone_stuff(seed);
+    const float shade = 0.80f + 0.35f * hash_unit(7, 7, (uint32_t)seed);
     const float wide = 0.068f, deep = 0.092f;
     const int32_t cols = (int32_t)(size.x / wide) + 1, rows = (int32_t)(size.y / deep) + 1;
     for (int32_t iy = -rows; iy <= rows; iy++) {
@@ -269,20 +292,10 @@ static float mound_over(const Mound *mound, Vec3 at) {
 /* Its body, and signs in upright rows as the eye sees them, each where its ray meets the skin:
  * signs that follow the form itself run in rings and make a target of every stone. */
 static void add_mound(LookSet *set, const Mound *mound, const SetWeave *weave) {
-    enum { RINGS = 9, STEPS = 120 };
-    const float step_m = 0.012f, reach_m = fmaxf(mound->half_m.x, mound->half_m.y) * 1.3f;
+    const float reach_m = fmaxf(mound->half_m.x, mound->half_m.y) * 1.3f;
     const Vec3 to_eye = look_to_eye(), right = look_picture_right();
     const Vec3 up = vec3_cross(to_eye, right);
-    Vec3 points[RINGS * ROUND];
-    for (int32_t i = 0; i < RINGS * ROUND; i++) {
-        const float share = sinf(0.5f * PI_F * fmaxf((float)(i / ROUND), 0.02f) / (RINGS - 1));
-        const float turn = TAU_F * (float)(i % ROUND) / ROUND;
-        const float wide = share * mound_reach(mound, turn);
-        points[i] = vec3_add(mound->foot,
-                             (Vec3){ wide * mound->half_m.x * cosf(turn),
-                                     wide * mound->half_m.y * sinf(turn), mound_up(mound, share) });
-    }
-    mesh_add_net(&set->mesh, &(MeshNet){ points, ROUND, RINGS, true, weave->stuff, MESH_KEPT });
+    add_mound_body(set, mound, weave->stuff);
     const int32_t cols = (int32_t)(reach_m / weave->cell_m.x) + 1;
     const int32_t rows = (int32_t)((reach_m + mound->up_m) / weave->cell_m.y) + 1;
     for (int32_t iy = -rows; iy <= rows; iy++) {
@@ -293,26 +306,52 @@ static void add_mound(LookSet *set, const Mound *mound, const SetWeave *weave) {
             const float high = (float)iy + 0.7f * (hash_unit(0, 2, by) - 0.5f);
             Vec3 at = vec3_add(mound->foot, vec3_add(vec3_scale(right, aside * weave->cell_m.x),
                                                      vec3_scale(up, high * weave->cell_m.y)));
-            at = vec3_add(at, vec3_scale(to_eye, 0.5f * STEPS * step_m));
-            int32_t step = 0;
-            while (step < STEPS && mound_over(mound, at) < 0) {
-                at = vec3_sub(at, vec3_scale(to_eye, step_m));
-                step++;
-            }
-            if (step == STEPS || at.z < mound->foot.z) {
+            if (!onto_mound(mound, to_eye, &at)) {
                 continue;
             }
-            const float a_bit = 0.02f, here = mound_over(mound, at);
-            const Vec3 east = vec3_add(at, (Vec3){ a_bit, 0, 0 });
-            const Vec3 north = vec3_add(at, (Vec3){ 0, a_bit, 0 });
-            const Vec3 normal = vec3_norm(
-                (Vec3){ here - mound_over(mound, east), here - mound_over(mound, north), a_bit });
-            add_sign_of_mound(set, mound, weave, at, normal, by);
+            add_sign_of_mound(set, mound, weave, at, mound_normal(mound, at), by);
             MeshLetter *letter = &set->mesh.letters[set->mesh.letter_count - 1];
             letter->grain = vec3_scale(up, -1);
             letter->half_m.y *= 1.35f; /* the letter leaves its box half empty: rows close up */
         }
     }
+}
+
+static void add_mound_body(LookSet *set, const Mound *mound, uint8_t stuff) {
+    enum { RINGS = 9 };
+    Vec3 points[RINGS * ROUND];
+    for (int32_t i = 0; i < RINGS * ROUND; i++) {
+        const float share = sinf(0.5f * PI_F * fmaxf((float)(i / ROUND), 0.02f) / (RINGS - 1));
+        const float turn = TAU_F * (float)(i % ROUND) / ROUND;
+        const float wide = share * mound_reach(mound, turn);
+        points[i] = vec3_add(mound->foot,
+                             (Vec3){ wide * mound->half_m.x * cosf(turn),
+                                     wide * mound->half_m.y * sinf(turn), mound_up(mound, share) });
+    }
+    mesh_add_net(&set->mesh, &(MeshNet){ points, ROUND, RINGS, true, stuff, MESH_KEPT });
+}
+
+/* Along the ray from the eye through `at` to where it meets the skin; false: it goes past, or meets
+ * it under the ground. */
+static bool onto_mound(const Mound *mound, Vec3 to_eye, Vec3 *at) {
+    enum { STEPS = 120 };
+    const float step_m = 0.012f;
+    *at = vec3_add(*at, vec3_scale(to_eye, 0.5f * STEPS * step_m));
+    for (int32_t step = 0; step < STEPS; step++) {
+        if (mound_over(mound, *at) >= 0) {
+            return at->z >= mound->foot.z;
+        }
+        *at = vec3_sub(*at, vec3_scale(to_eye, step_m));
+    }
+    return false;
+}
+
+static Vec3 mound_normal(const Mound *mound, Vec3 at) {
+    const float a_bit = 0.02f, here = mound_over(mound, at);
+    const Vec3 east = vec3_add(at, (Vec3){ a_bit, 0, 0 });
+    const Vec3 north = vec3_add(at, (Vec3){ 0, a_bit, 0 });
+    return vec3_norm(
+        (Vec3){ here - mound_over(mound, east), here - mound_over(mound, north), a_bit });
 }
 
 /* bright towards the sky, dark at the foot; on its upper side some are moss or blossoms */
@@ -390,20 +429,25 @@ static void add_fence(LookSet *set, Vec4 line) {
 
 /* two posts, a bar, a small roof of straw across the way, and one low leaf of canes pushed open */
 static void add_gate(LookSet *set) {
-    static const SetWeave THATCH = { "/|\\|!", SET_STRAW, { 0.060f, 0.115f }, 1.0f, 0.35f };
-    static const SetWeave EDGE = { "|", SET_STRAW, { 0.050f, 0.110f }, 1.3f, 0.2f };
     const float x = LANE_GATE_POSTS.x, north = LANE_GATE_POSTS.y, south = LANE_GATE_POSTS.w;
-    const float eave = 2.00f, ridge = 2.45f, out = 0.62f, over = 0.40f;
+    const float over = 0.40f;
     for (int32_t i = 0; i < 2; i++) {
         const float y = i == 0 ? north : south;
         set_box(set, (Vec3){ x - 0.075f, y - 0.075f, 0.10f },
-                (Vec3){ x + 0.075f, y + 0.075f, eave + 0.2f }, &TIMBER, &TIMBER);
+                (Vec3){ x + 0.075f, y + 0.075f, GATE_EAVE_M + 0.2f }, &TIMBER, &TIMBER);
         set_box(set, (Vec3){ x - 0.15f, y - 0.15f, 0 }, (Vec3){ x + 0.15f, y + 0.15f, 0.11f },
                 &GREY, &GREY);
     }
     set_box(set, (Vec3){ x - 0.06f, south - 0.22f, 1.80f },
             (Vec3){ x + 0.06f, north + 0.22f, 1.92f }, &CROSSBAR, &CROSSBAR);
-    const float from = north + over, to = south - over;
+    add_gate_roof(set, x, north + over, south - over);
+    add_gate_leaf(set, x, north);
+}
+
+static void add_gate_roof(LookSet *set, float x, float from, float to) {
+    static const SetWeave THATCH = { "/|\\|!", SET_STRAW, { 0.060f, 0.115f }, 1.0f, 0.35f };
+    static const SetWeave EDGE = { "|", SET_STRAW, { 0.050f, 0.110f }, 1.3f, 0.2f };
+    const float eave = GATE_EAVE_M, ridge = 2.45f, out = 0.62f;
     const Vec3 west[4] = {
         { x, from, ridge }, { x, to, ridge }, { x - out, from, eave }, { x - out, to, eave }
     };
@@ -423,7 +467,10 @@ static void add_gate(LookSet *set) {
     set_net(set, end, 2, 2, false, &EDGE);
     set_box(set, (Vec3){ x - 0.09f, to - 0.05f, ridge - 0.04f },
             (Vec3){ x + 0.09f, from + 0.05f, ridge + 0.08f }, &CROSSBAR, &CROSSBAR);
-    /* the leaf stands along the way, hung on the north post */
+}
+
+/* it stands along the way, hung on the north post */
+static void add_gate_leaf(LookSet *set, float x, float north) {
     for (int32_t i = 0; i < 7; i++) {
         const float at = x + 0.12f + 0.13f * (float)i;
         set_box(set, (Vec3){ at, north - 0.03f, 0.18f },

@@ -42,6 +42,7 @@ static void add_roof(Site3 *site, const House *house);
 static void add_slope(Site3 *site, const House *house, bool is_front);
 static void add_end(Site3 *site, const House *house, float side);
 static void add_ridge(Site3 *site, const House *house, float half_long_m, float top_m);
+static void add_ridge_timbers(Site3 *site, float half, float top_m);
 static void add_gable_window(Site3 *site, const House *house, float side);
 
 void house_add_faces(VillageLook *look, const House *house, const Terrain *terrain) {
@@ -422,6 +423,13 @@ static void add_ridge(Site3 *site, const House *house, float half_long_m, float 
                             { x, s * 0.62f, top_m - 0.42f } },
                  FACE_THATCH_END);
     }
+    add_ridge_timbers(site, half, top_m);
+    add_beam(site, (Vec3){ -half - 0.12f, 0, top_m + 0.30f },
+             (Vec3){ half + 0.12f, 0, top_m + 0.30f }, 0.075f, FACE_WOOD);
+}
+
+/* crossed pairs over the roll of straw */
+static void add_ridge_timbers(Site3 *site, float half, float top_m) {
     const int32_t pairs = 1 + (int32_t)roundf(2 * (half - 0.3f) / CROSS_EVERY_M);
     for (int32_t i = 0; i < pairs; i++) {
         const float x =
@@ -432,6 +440,4 @@ static void add_ridge(Site3 *site, const House *house, float half_long_m, float 
                      (Vec3){ x + 0.05f * y, y * -0.34f, top_m + 0.62f }, 0.062f, FACE_WOOD);
         }
     }
-    add_beam(site, (Vec3){ -half - 0.12f, 0, top_m + 0.30f },
-             (Vec3){ half + 0.12f, 0, top_m + 0.30f }, 0.075f, FACE_WOOD);
 }

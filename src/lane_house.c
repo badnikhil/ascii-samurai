@@ -68,6 +68,8 @@ static void add_frame(LookSet *set);
 static void add_veranda(LookSet *set);
 static void add_doors(LookSet *set);
 static void add_shoji(LookSet *set, float west, float y);
+static void add_paper_signs(LookSet *set, const SetFace *paper, Vec2 clear, int32_t seed);
+static void add_shoji_bars(LookSet *set, const SetFace *bars, Vec2 size, float pane_m);
 static float light_behind(Vec2 at_m);
 static char dense_sign(float tone, uint32_t nth);
 static void add_wall_bay(LookSet *set);
@@ -77,6 +79,9 @@ static void add_room(LookSet *set);
 static void add_tea(LookSet *set, Vec3 on);
 static void add_oil_lamp(LookSet *set, Vec3 foot);
 static void add_roof(LookSet *set);
+static void add_roof_sides(LookSet *set);
+static void add_ridge_and_eaves(LookSet *set);
+static void add_gable_boards(LookSet *set);
 static Vec3 roof_at(float u, float v, bool is_front);
 static void add_lantern(LookSet *set, Vec3 at);
 
@@ -181,8 +186,6 @@ static void add_shoji(LookSet *set, float west, float y) {
     const Vec2 pane = { (wide - 2 * FRAME_M) / PANES_ACROSS,
                         (high - KOSHI_M - 2 * FRAME_M) / PANES_DOWN };
     const Vec2 clear = { pane.x - BAR_M, pane.y - BAR_M };
-    enum { ACROSS = 5, DOWN = 3 };
-    const Vec2 cell = { clear.x / ACROSS, clear.y / DOWN };
     set_body(set, &door, (Vec2){ wide, high }, SET_BEAM);
     for (int32_t row = 0; row < PANES_DOWN; row++) {
         for (int32_t col = 0; col < PANES_ACROSS; col++) {
@@ -191,38 +194,49 @@ static void add_shoji(LookSet *set, float west, float y) {
             const SetFace paper =
                 set_face_south(west + corner.x, y - 0.004f, DOOR_TOP_M - corner.y);
             set_body(set, &paper, clear, SET_SHOJI);
-            for (int32_t i = 0; i < ACROSS * DOWN; i++) {
-                const Vec2 at = { ((float)(i % ACROSS) + 0.5f) * cell.x,
-                                  ((float)(i / ACROSS) + 0.5f) * cell.y };
-                const float tone = light_behind((Vec2){ paper.at.x + at.x, paper.at.z - at.y });
-                set_sign(set, &paper,
-                         &(SetSign){ at, cell, SET_SHOJI,
-                                     dense_sign(tone, (uint32_t)(i * 7 + row * 5 + col * 3)),
-                                     tone });
-            }
+            add_paper_signs(set, &paper, clear, row * 5 + col * 3);
         }
     }
+    add_shoji_bars(set, &bars, (Vec2){ wide, high }, pane.y);
+    const SetFace board = set_face_south(west + FRAME_M, y - 0.012f, FLOOR_M + KOSHI_M);
+    set_signs(set, &board, (Vec2){ wide - 2 * FRAME_M, KOSHI_M - FRAME_M }, &OLD_BOARDS);
+}
+
+/* the light on one pane, by what is behind it */
+static void add_paper_signs(LookSet *set, const SetFace *paper, Vec2 clear, int32_t seed) {
+    enum { ACROSS = 5, DOWN = 3 };
+    const Vec2 cell = { clear.x / ACROSS, clear.y / DOWN };
+    for (int32_t i = 0; i < ACROSS * DOWN; i++) {
+        const Vec2 at = { ((float)(i % ACROSS) + 0.5f) * cell.x,
+                          ((float)(i / ACROSS) + 0.5f) * cell.y };
+        const float tone = light_behind((Vec2){ paper->at.x + at.x, paper->at.z - at.y });
+        set_sign(
+            set, paper,
+            &(SetSign){ at, cell, SET_SHOJI, dense_sign(tone, (uint32_t)(i * 7 + seed)), tone });
+    }
+}
+
+/* the lattice across, and the frame on both sides; pane_m: from bar to bar */
+static void add_shoji_bars(LookSet *set, const SetFace *bars, Vec2 size, float pane_m) {
     for (int32_t row = 0; row <= PANES_DOWN; row++) {
-        const float down = FRAME_M + pane.y * (float)row;
+        const float down = FRAME_M + pane_m * (float)row;
         for (int32_t i = 0; i < 12; i++) {
-            set_sign(set, &bars,
-                     &(SetSign){ { wide * ((float)i + 0.5f) / 12, down },
-                                 { wide / 12, 0.075f },
+            set_sign(set, bars,
+                     &(SetSign){ { size.x * ((float)i + 0.5f) / 12, down },
+                                 { size.x / 12, 0.075f },
                                  SET_BEAM,
                                  '-',
                                  1.1f });
         }
     }
     for (int32_t i = 0; i < 14; i++) {
-        const float down = high * ((float)i + 0.5f) / 14;
+        const float down = size.y * ((float)i + 0.5f) / 14;
         for (int32_t side = 0; side < 2; side++) {
-            const float x = side == 0 ? 0.5f * FRAME_M : wide - 0.5f * FRAME_M;
-            set_sign(set, &bars,
-                     &(SetSign){ { x, down }, { 0.075f, high / 14 }, SET_WOOD, 'H', 1.3f });
+            const float x = side == 0 ? 0.5f * FRAME_M : size.x - 0.5f * FRAME_M;
+            set_sign(set, bars,
+                     &(SetSign){ { x, down }, { 0.075f, size.y / 14 }, SET_WOOD, 'H', 1.3f });
         }
     }
-    const SetFace board = set_face_south(west + FRAME_M, y - 0.012f, FLOOR_M + KOSHI_M);
-    set_signs(set, &board, (Vec2){ wide - 2 * FRAME_M, KOSHI_M - FRAME_M }, &OLD_BOARDS);
 }
 
 /* How bright the paper is at (x, up): lamps stand low in the rooms, and before them things of the
@@ -394,9 +408,19 @@ static Vec3 roof_at(float u, float v, bool is_front) {
 /* Courses of tiles, a row of round ends along the eaves, and a thick ridge with a white line of
  * plaster and a demon's face at each end. */
 static void add_roof(LookSet *set) {
-    static const SetWeave LINE = { "-", SET_PLASTER, { 0.100f, 0.060f }, 1.3f, 0.1f };
-    Vec3 points[ROOF_COLS * ROOF_ROWS], edge[2 * ROOF_COLS], rows[3][2 * ROOF_COLS],
-        cap[2 * ROOF_COLS];
+    add_roof_sides(set);
+    add_ridge_and_eaves(set);
+    const SetWeave demon = { "@", SET_TILE, { 0.24f, 0.30f }, 1.8f, 0 };
+    for (int32_t i = 0; i < 2; i++) {
+        const Vec3 at = roof_at((float)i, 0, true);
+        set_box(set, vec3_add(at, (Vec3){ -0.12f, -0.20f, -0.06f }),
+                vec3_add(at, (Vec3){ 0.12f, 0.16f, 0.46f }), &demon, &demon);
+    }
+    add_gable_boards(set);
+}
+
+static void add_roof_sides(LookSet *set) {
+    Vec3 points[ROOF_COLS * ROOF_ROWS];
     for (int32_t side = 0; side < 2; side++) {
         for (int32_t i = 0; i < ROOF_COLS * ROOF_ROWS; i++) {
             points[i] = roof_at((float)(i % ROOF_COLS) / (ROOF_COLS - 1),
@@ -414,6 +438,11 @@ static void add_roof(LookSet *set) {
             set->mesh.letters[i].place.y *= lerpf(0.50f, 1.15f, clampf(high, 0, 1));
         }
     }
+}
+
+static void add_ridge_and_eaves(LookSet *set) {
+    static const SetWeave LINE = { "-", SET_PLASTER, { 0.100f, 0.060f }, 1.3f, 0.1f };
+    Vec3 edge[2 * ROOF_COLS], rows[3][2 * ROOF_COLS], cap[2 * ROOF_COLS];
     for (int32_t col = 0; col < ROOF_COLS; col++) {
         const float u = (float)col / (ROOF_COLS - 1);
         const Vec3 low = roof_at(u, 1, true), high = roof_at(u, 0, true);
@@ -433,13 +462,10 @@ static void add_roof(LookSet *set) {
     set_net(set, rows[0], ROOF_COLS, 2, false, &RIDGE_ROWS);
     set_net(set, rows[1], ROOF_COLS, 2, false, &LINE);
     set_net(set, rows[2], ROOF_COLS, 2, false, &RIDGE_ROWS);
-    const SetWeave demon = { "@", SET_TILE, { 0.24f, 0.30f }, 1.8f, 0 };
-    for (int32_t i = 0; i < 2; i++) {
-        const Vec3 at = roof_at((float)i, 0, true);
-        set_box(set, vec3_add(at, (Vec3){ -0.12f, -0.20f, -0.06f }),
-                vec3_add(at, (Vec3){ 0.12f, 0.16f, 0.46f }), &demon, &demon);
-    }
-    /* the boards that close the gable, along the slope */
+}
+
+/* the boards that close the gable, along the slope */
+static void add_gable_boards(LookSet *set) {
     for (int32_t half = 0; half < 2; half++) {
         Vec3 barge[2 * ROOF_ROWS];
         for (int32_t row = 0; row < ROOF_ROWS; row++) {
