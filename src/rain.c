@@ -8,6 +8,7 @@
 #include "fnv.h"
 #include "noise.h"
 #include "physics_constants.h"
+#include "rain_map.h"
 
 /* Marshall and Palmer 1948: N(D) = N0 exp(-L D), L = 4.1 R^-0.21 per mm */
 #define SLOPE_AT_1_MM_H 4.1f
@@ -41,28 +42,14 @@
 #define CURTAIN_THICKEST 1.9f
 #define CURTAIN_TRIES 6
 #define SIDE_M 0.4f /* a drop so far below the top of something has hit its side */
-#define COLLIDERS_NEAR_MAX 512
-#define NOTHING_M -1e9f
 #define COVER_THINNEST_M (FALL_MOST_MPS / SIM_HZ) /* or a drop is through it in one step */
 #define DRIP_MM 5.0f /* what hangs on an edge falls when it is so large */
 #define DRIP_BEGINS_MPS 0.3f
 #define DRIP_MM3 (DRIP_MM * DRIP_MM * DRIP_MM) /* as held_mm3 */
 #define LEAVES_DRIP_S 40.0f /* a crown has lost two thirds of its water after so long; by eye */
 
-typedef struct {
-    int32_t ix0, iy0, ix1, iy1; /* cells of the world, the last ones not included */
-} CellRange;
-
 static float falling_mm_h(const Atmosphere *air);
 static int32_t drops_wanted(float rate_mm_h);
-static void move_box(Rain *rain, const RainAround *around);
-static void map_cells(Rain *rain, const RainAround *around, CellRange cells);
-static void map_collider(Rain *rain, const Shape *shape, CellRange cells);
-static void map_cover(Rain *rain, const RainCover *cover, CellRange cells);
-static CellRange cells_under(Vec2 at, Vec2 half_m, CellRange within);
-static Vec2 cell_middle(int32_t ix, int32_t iy);
-static int32_t cell_index(int32_t ix, int32_t iy);
-static int32_t cell_at(float x_m, float y_m);
 static void blow(Rain *rain, const WindField *wind, float dt_s);
 static Vec2 blown_along(Vec2 wind_mps, float fall_mps);
 static void wind_levels(float out_factor[WIND_LEVELS]);
@@ -72,6 +59,7 @@ static void wrap_and_land(Rain *rain, const RainAround *around, int32_t wanted);
 static bool comes_down(const Rain *rain, int32_t drop, int32_t cell);
 static void land(Rain *rain, int32_t drop, int32_t cell);
 static void drip(Rain *rain, const WindField *wind);
+static void let_drip_fall(Rain *rain, const WindField *wind, Vec3 from);
 static Vec3 on_eaves(Rain *rain, const RainCover *roof, Vec2 x_m);
 static Vec3 under_leaves(Rain *rain, const RainCover *leaves);
 static bool leaves_drip(const Rain *rain);
@@ -105,7 +93,6 @@ void rain_settle(Rain *rain) {
 }
 
 void rain_step(Rain *rain, const RainAround *around, float dt_s) {
-    rain->step = around->step;
     rain->rate_mm_h = falling_mm_h(around->air);
     rain->step = around->step;
     const int32_t wanted = drops_wanted(rain->rate_mm_h);
@@ -114,7 +101,7 @@ void rain_step(Rain *rain, const RainAround *around, float dt_s) {
         return;
     }
     rain->drift_m = (Vec2){ (float)around->wind->drift_x_m, (float)around->wind->drift_y_m };
-    move_box(rain, around);
+    rain_map_follow(rain, around);
     if (rain->is_new) {
         fill_air(rain, around->wind, wanted);
     }
@@ -171,126 +158,6 @@ bool rain_has_crown(float diameter_mm, float fall_mps) {
     return weber * powf(ohnesorge, -0.4f) > CROWN_LEAST;
 }
 
-/* The box goes with her in whole cells; only what comes into it is looked at anew. */
-static void move_box(Rain *rain, const RainAround *around) {
-    const int32_t ix = floor_to_i32(around->centre_m.x / RAIN_CELL_M) - RAIN_CELLS / 2;
-    const int32_t iy = floor_to_i32(around->centre_m.y / RAIN_CELL_M) - RAIN_CELLS / 2;
-    const int32_t east = ix - rain->first_ix, north = iy - rain->first_iy;
-    const bool is_far = abs(east) >= RAIN_CELLS || abs(north) >= RAIN_CELLS;
-    rain->is_new |= is_far && rain->has_map && rain->count > 0; /* she was put elsewhere */
-    const CellRange all = { ix, iy, ix + RAIN_CELLS, iy + RAIN_CELLS };
-    rain->base_m = terrain_height(around->terrain, around->centre_m.x, around->centre_m.y);
-    rain->first_ix = ix;
-    rain->first_iy = iy;
-    if (is_far || !rain->has_map || rain->collider_changes != around->colliders->changes) {
-        rain->has_map = true;
-        rain->collider_changes = around->colliders->changes;
-        map_cells(rain, around, all);
-        return;
-    }
-    if (east != 0) {
-        const int32_t ix0 = east > 0 ? all.ix1 - east : ix;
-        map_cells(rain, around, (CellRange){ ix0, iy, ix0 + abs(east), all.iy1 });
-    }
-    if (north != 0) {
-        const int32_t iy0 = north > 0 ? all.iy1 - north : iy;
-        map_cells(rain, around, (CellRange){ ix, iy0, all.ix1, iy0 + abs(north) });
-    }
-}
-
-static void map_cells(Rain *rain, const RainAround *around, CellRange cells) {
-    const float sea_m = around->terrain->sea_level_m;
-    for (int32_t iy = cells.iy0; iy < cells.iy1; iy++) {
-        for (int32_t ix = cells.ix0; ix < cells.ix1; ix++) {
-            const Vec2 at = cell_middle(ix, iy);
-            const float ground_m = terrain_height(around->terrain, at.x, at.y);
-            const int32_t cell = cell_index(ix, iy);
-            rain->floor_m[cell] = fmaxf(ground_m, sea_m);
-            rain->floor_surface[cell] = sea_m > ground_m ? RAIN_ON_WATER : RAIN_ON_GROUND;
-            rain->cover_m[cell] = rain->cover_under_m[cell] = NOTHING_M;
-        }
-    }
-    ColliderId near[COLLIDERS_NEAR_MAX];
-    const Vec2 low = cell_middle(cells.ix0, cells.iy0), high = cell_middle(cells.ix1, cells.iy1);
-    const int32_t count =
-        colliders_query_circle(around->colliders, vec2_lerp(low, high, 0.5f),
-                               0.5f * vec2_len(vec2_sub(high, low)), near, COLLIDERS_NEAR_MAX);
-    for (int32_t i = 0; i < count; i++) {
-        map_collider(rain, &colliders_get(around->colliders, near[i])->shape, cells);
-    }
-    for (int32_t i = 0; i < rain->cover_count; i++) {
-        map_cover(rain, &rain->covers[i], cells);
-    }
-    for (int32_t iy = cells.iy0; iy < cells.iy1; iy++) {
-        for (int32_t ix = cells.ix0; ix < cells.ix1; ix++) {
-            const int32_t cell = cell_index(ix, iy);
-            rain->highest_m[cell] = fmaxf(rain->floor_m[cell], rain->cover_m[cell]);
-        }
-    }
-}
-
-static void map_collider(Rain *rain, const Shape *shape, CellRange cells) {
-    const float r = shape->radius_m;
-    const CellRange under =
-        cells_under(shape->at, (Vec2){ shape->half_m.x + r, shape->half_m.y + r }, cells);
-    for (int32_t iy = under.iy0; iy < under.iy1; iy++) {
-        for (int32_t ix = under.ix0; ix < under.ix1; ix++) {
-            const Vec2 at = cell_middle(ix, iy);
-            const float inside_m = -shape_footprint_gap(shape, at).gap_m;
-            const int32_t cell = cell_index(ix, iy);
-            if (inside_m < 0) {
-                continue;
-            }
-            const float away_m = r - inside_m;
-            const float top_m =
-                shape->z1 + (shape->round_ends ? sqrtf(fmaxf(r * r - away_m * away_m, 0)) : 0);
-            if (top_m > rain->floor_m[cell]) {
-                rain->floor_m[cell] = top_m;
-                rain->floor_surface[cell] = RAIN_ON_SOLID;
-            }
-        }
-    }
-}
-
-static void map_cover(Rain *rain, const RainCover *cover, CellRange cells) {
-    const CellRange under = cells_under(cover->at, cover->half_m, cells);
-    for (int32_t iy = under.iy0; iy < under.iy1; iy++) {
-        for (int32_t ix = under.ix0; ix < under.ix1; ix++) {
-            const Vec2 off = vec2_sub(cell_middle(ix, iy), cover->at);
-            const Vec2 part = { off.x / cover->half_m.x, off.y / cover->half_m.y };
-            const float top_m = cover->top_m + vec2_dot(off, cover->rise);
-            const int32_t cell = cell_index(ix, iy);
-            if (top_m > rain->cover_m[cell] && !(cover->is_round && vec2_len(part) > 1)) {
-                rain->cover_m[cell] = top_m;
-                rain->cover_under_m[cell] = top_m - cover->thick_m;
-                rain->cover_id[cell] = (uint8_t)(cover - rain->covers);
-            }
-        }
-    }
-}
-
-/* those with their middle in the rectangle */
-static CellRange cells_under(Vec2 at, Vec2 half_m, CellRange within) {
-    const int32_t ix0 = floor_to_i32((at.x - half_m.x) / RAIN_CELL_M + 0.5f);
-    const int32_t iy0 = floor_to_i32((at.y - half_m.y) / RAIN_CELL_M + 0.5f);
-    const int32_t ix1 = floor_to_i32((at.x + half_m.x) / RAIN_CELL_M + 0.5f);
-    const int32_t iy1 = floor_to_i32((at.y + half_m.y) / RAIN_CELL_M + 0.5f);
-    return (CellRange){ ix0 > within.ix0 ? ix0 : within.ix0, iy0 > within.iy0 ? iy0 : within.iy0,
-                        ix1 < within.ix1 ? ix1 : within.ix1, iy1 < within.iy1 ? iy1 : within.iy1 };
-}
-
-static Vec2 cell_middle(int32_t ix, int32_t iy) {
-    return (Vec2){ ((float)ix + 0.5f) * RAIN_CELL_M, ((float)iy + 0.5f) * RAIN_CELL_M };
-}
-
-static int32_t cell_index(int32_t ix, int32_t iy) {
-    return (ix & (RAIN_CELLS - 1)) + (iy & (RAIN_CELLS - 1)) * RAIN_CELLS;
-}
-
-static int32_t cell_at(float x_m, float y_m) {
-    return cell_index(floor_to_i32(x_m * (1 / RAIN_CELL_M)), floor_to_i32(y_m * (1 / RAIN_CELL_M)));
-}
-
 /* A drop takes on the wind with a lag of v / g: 0.2 s when it is small, 0.9 s when it is large. */
 static void blow(Rain *rain, const WindField *wind, float dt_s) {
     float factor[WIND_LEVELS];
@@ -308,7 +175,7 @@ static void blow(Rain *rain, const WindField *wind, float dt_s) {
         }
     }
     const Vec2 middle =
-        cell_middle(rain->first_ix + RAIN_CELLS / 2, rain->first_iy + RAIN_CELLS / 2);
+        rain_map_middle(rain->first_ix + RAIN_CELLS / 2, rain->first_iy + RAIN_CELLS / 2);
     if (rain->rate_mm_h > 0) {
         const float d_mm = MEDIAN_VOLUME / rain_slope_per_mm(rain->rate_mm_h);
         const Vec2 mps = vec2_scale(wind_at_ref(wind, middle.x, middle.y), factor[WIND_LEVELS / 4]);
@@ -359,7 +226,7 @@ static void wrap_and_land(Rain *rain, const RainAround *around, int32_t wanted) 
             rain->x_m[i] -= RAIN_BOX_M * floorf(x / RAIN_BOX_M);
             rain->y_m[i] -= RAIN_BOX_M * floorf(y / RAIN_BOX_M);
         }
-        const int32_t cell = cell_at(rain->x_m[i], rain->y_m[i]);
+        const int32_t cell = rain_map_at(rain->x_m[i], rain->y_m[i]);
         if (rain->z_m[i] > rain->highest_m[cell]) {
             continue;
         }
@@ -414,18 +281,23 @@ static void drip(Rain *rain, const WindField *wind) {
                 rng_unit(&rain->rng) * LEAVES_DRIP_S * SIM_HZ * DRIP_MM3 > cover->held_mm3) {
                 break;
             }
-            const int32_t drop = rain->count++;
             const Vec3 from = is_roof ? on_eaves(rain, cover, x_m) : under_leaves(rain, cover);
             cover->held_mm3 -= DRIP_MM3;
-            put_new_drop(rain, wind, drop);
-            rain->x_m[drop] = from.x;
-            rain->y_m[drop] = from.y;
-            rain->z_m[drop] = from.z;
-            rain->diameter_mm[drop] = DRIP_MM;
-            rain->east_mps[drop] = rain->north_mps[drop] = 0;
-            rain->fall_mps[drop] = DRIP_BEGINS_MPS;
+            let_drip_fall(rain, wind, from);
         }
     }
+}
+
+/* from rest */
+static void let_drip_fall(Rain *rain, const WindField *wind, Vec3 from) {
+    const int32_t drop = rain->count++;
+    put_new_drop(rain, wind, drop);
+    rain->x_m[drop] = from.x;
+    rain->y_m[drop] = from.y;
+    rain->z_m[drop] = from.z;
+    rain->diameter_mm[drop] = DRIP_MM;
+    rain->east_mps[drop] = rain->north_mps[drop] = 0;
+    rain->fall_mps[drop] = DRIP_BEGINS_MPS;
 }
 
 /* Somewhere along the lower edge, from x to x. ponytail: the edges run east-west, as the walls do.
@@ -504,7 +376,7 @@ static void fill_air(Rain *rain, const WindField *wind, int32_t wanted) {
         const float share = factor[level_of(rain, rain->z_m[drop])];
         rain->east_mps[drop] *= share;
         rain->north_mps[drop] *= share;
-        if (rain->z_m[drop] <= rain->highest_m[cell_at(rain->x_m[drop], rain->y_m[drop])]) {
+        if (rain->z_m[drop] <= rain->highest_m[rain_map_at(rain->x_m[drop], rain->y_m[drop])]) {
             remove_drop(rain, drop);
         }
     }
@@ -553,7 +425,7 @@ float rain_rate_at(const Rain *rain, Vec2 at_m) {
     const float west = (float)rain->first_ix * RAIN_CELL_M;
     const float south = (float)rain->first_iy * RAIN_CELL_M;
     const float up_m = RAIN_CELL_M / fmaxf(vec2_len(rain->slant), 1);
-    float z = NOTHING_M;
+    float z = RAIN_NOTHING_M;
     for (float up = 0; up < RAIN_HIGH_M; up += up_m) {
         const Vec2 at = vec2_sub(at_m, vec2_scale(rain->slant, up));
         if (!(at.x >= west && at.x < west + RAIN_BOX_M && at.y >= south &&
@@ -563,7 +435,7 @@ float rain_rate_at(const Rain *rain, Vec2 at_m) {
             }
             break;
         }
-        const int32_t cell = cell_at(at.x, at.y);
+        const int32_t cell = rain_map_at(at.x, at.y);
         z = up == 0 ? rain->floor_m[cell] : z + up_m;
         const bool is_in_cover = z <= rain->cover_m[cell] && z > rain->cover_under_m[cell];
         if (is_in_cover || z < rain->floor_m[cell]) {
@@ -575,10 +447,9 @@ float rain_rate_at(const Rain *rain, Vec2 at_m) {
 }
 
 float rain_over_floor_m(const Rain *rain, int32_t drop) {
-    return rain->z_m[drop] - rain->highest_m[cell_at(rain->x_m[drop], rain->y_m[drop])];
+    return rain->z_m[drop] - rain->highest_m[rain_map_at(rain->x_m[drop], rain->y_m[drop])];
 }
 
-/* the map follows from the land, the colliders and the covers */
 void rain_splash(Rain *rain, Vec3 at) {
     rain->landings[rain->landed++ % RAIN_LANDINGS] =
         (RainLanding){ at, RAIN_MOST_MM, rain->step, RAIN_BY_FOOT, 1 };
@@ -586,6 +457,7 @@ void rain_splash(Rain *rain, Vec3 at) {
         (RainLanding){ at, RAIN_MOST_MM, rain->step, RAIN_ON_WATER, 0 };
 }
 
+/* the map follows from the land, the colliders and the covers */
 uint32_t rain_hash(const Rain *rain) {
     const size_t drops = (size_t)rain->count * sizeof(float);
     uint32_t hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, &rain->rng.state, sizeof rain->rng.state);
