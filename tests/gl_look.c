@@ -142,6 +142,8 @@ TEST(nothing_of_the_world_shines_when_it_is_all_dark) {
         turn_to_camera(&studio, studio.scene.orbit.yaw_rad, 0.75f, 11);
         /* in the middle, also where the scene has the camera look past her */
         orbit_come_to(&studio.scene.orbit, sim_hero_motion(&studio.scene.sim).pos);
+        /* farther than 11 m: the sword she has stopped is hers too */
+        studio.scene.orbit.distance_m = studio.scene.orbit.prev_distance_m = 14;
         REQUIRE(take(&studio, (Change){ 0 }, whole));
         REQUIRE(take(&studio, (Change){ .all_dark = true }, other));
         const PixelBox left = { 0, 0, FB_W / 2 - HER_PX, FB_H };

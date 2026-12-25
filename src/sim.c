@@ -666,7 +666,8 @@ static void hero_end_step(Sim *sim, const Entity *before) {
 
 /* The fight moves her: the entity, which the camera and the world know, follows. */
 static void duel_goes_on(Sim *sim) {
-    duel_step(&sim->duel, &sim->terrain, &sim->gait.body, &sim->sword, &sim->bandits, SIM_DT_S);
+    const HerParts her = { &sim->gait.body, &sim->sword, &sim->sit, &sim->thrown, &sim->outfit };
+    duel_step(&sim->duel, &sim->terrain, &her, &sim->bandits, SIM_DT_S);
     Entity *hero = &sim->world.ents[sim->hero_entity];
     const Vec3 was = hero->pos;
     entity_place(hero, duel_her_feet(&sim->duel, &sim->terrain));

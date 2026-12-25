@@ -42,6 +42,9 @@ typedef struct {
 void hero_cloth_dress(HeroCloth *outfit, const Skeleton *body);
 /* the same for one who sits on her heels (hero_sit.h) */
 void hero_cloth_dress_seated(HeroCloth *outfit, const Skeleton *body, float floor_m);
+/* She gets up: what was cut for sitting goes this share of what is left on its way to what hangs
+ * from her when she stands. Once a step, at last with 1. */
+void hero_cloth_stand_up(HeroCloth *outfit, float share);
 /* one step, after that of the body */
 void hero_cloth_step(HeroCloth *outfit, const Skeleton *body, const WindField *wind,
                      const Terrain *terrain, float dt_s);

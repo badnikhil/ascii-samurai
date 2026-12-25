@@ -99,6 +99,7 @@ static const struct {
 
 #define NODES_PER_PIECE_MAX (HAKAMA_COLS * HAKAMA_ROWS)
 
+static void cut_out(const HeroCloth *outfit, Cloth *cloth);
 static void put_on(HeroCloth *outfit, const Skeleton *body);
 static Vec3 open_place(const HeroCloth *outfit, int32_t part, int32_t col, int32_t row);
 static Vec3 held_place(int32_t part, const BodyPose *pose, int32_t col, int32_t row);
@@ -126,15 +127,39 @@ void hero_cloth_dress_seated(HeroCloth *outfit, const Skeleton *body, float floo
     put_on(outfit, body);
 }
 
-static void put_on(HeroCloth *outfit, const Skeleton *body) {
+void hero_cloth_stand_up(HeroCloth *outfit, float share) {
+    static Cloth stands;
+    outfit->is_seated = false;
+    if (stands.piece_count == 0) {
+        cut_out(outfit, &stands);
+    }
+    Cloth *cloth = &outfit->cloth;
+    for (int32_t i = 0; i < cloth->link_count; i++) {
+        ClothLink *link = &cloth->links[i];
+        link->shortest_m = lerpf(link->shortest_m, stands.links[i].shortest_m, share);
+        if (link->longest_m < INFINITY) {
+            link->longest_m = lerpf(link->longest_m, stands.links[i].longest_m, share);
+        }
+    }
+    for (int32_t i = 0; i < cloth->node_count; i++) {
+        cloth->open_m2[i] = lerpf(cloth->open_m2[i], stands.open_m2[i], share);
+        cloth->below_m[i] = lerpf(cloth->below_m[i], stands.below_m[i], share);
+    }
+}
+
+static void cut_out(const HeroCloth *outfit, Cloth *cloth) {
     for (int32_t part = 0; part < OUTFIT_COUNT; part++) {
         const ClothPiece *piece = &CLOTHS[OUTFIT[part].kind].piece;
         Vec3 open[NODES_PER_PIECE_MAX];
         for (int32_t i = 0; i < piece->cols * piece->rows; i++) {
             open[i] = open_place(outfit, part, i % piece->cols, i / piece->cols);
         }
-        cloth_add(&outfit->cloth, *piece, open);
+        cloth_add(cloth, *piece, open);
     }
+}
+
+static void put_on(HeroCloth *outfit, const Skeleton *body) {
+    cut_out(outfit, &outfit->cloth);
     Skeleton still = *body;
     skeleton_begin_step(&still);
     move_origin(outfit, still.joint[JOINT_PELVIS]);
