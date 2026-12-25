@@ -13,6 +13,7 @@
 
 #include "fall.h"
 #include "fight_feet.h"
+#include "fight_looks.h"
 #include "fight_moves.h"
 #include "fight_steel.h"
 #include "rise.h"
@@ -34,6 +35,10 @@ typedef struct {            /* of a mind, for a step */
     bool aims;              /* goes and cuts at `aim`, not at whom he faces */
     Vec2 aim;
     float slow; /* his time goes slower by this share */
+    /* fight_looks.h: he looks at that one while he faces whom he faces */
+    bool looks;
+    int32_t looks_at;
+    float fear; /* 0 .. 1: half a step back, the point sinks, glances at the others */
     /* for her alone (FighterMake.legend) */
     bool poses; /* her sword is where `pose` says, whatever stands against it */
     MovePose pose;
@@ -75,7 +80,8 @@ typedef struct {
     Vec3 hips, hips_mps;
     float face_rad, face_radps;   /* the hips */
     float chest_rad, chest_radps; /* against the hips */
-    Vec2 lean, lean_ps;           /* of the trunk in the world */
+    FighterLook look;
+    Vec2 lean, lean_ps; /* of the trunk in the world */
     FighterFoot foot[SIDE_COUNT];
     FighterSword sword;
     Stance stance;
@@ -83,6 +89,7 @@ typedef struct {
     Vec2 cut_to;          /* there his front foot comes down in a cut */
     bool foot_goes;       /* to cut_to, and stays there until the cut has run out */
     int32_t parts_left;   /* of this step */
+    float eases_s;        /* he was held back; so long until he is where he would be */
     MovePose from, wants; /* where the phase began, in his own frame; where the hands go */
     KatanaPose wants_was; /* in the world, a part of a step ago */
     Rise rise;            /* and gets up again */
@@ -93,7 +100,7 @@ typedef struct {
     Skeleton body;     /* what comes of it all; prev as everywhere */
 } Fighter;
 
-typedef struct {
+typedef struct Fight {
     Fighter all[FIGHTERS_MAX];
     int32_t count;
     uint32_t seed, step;

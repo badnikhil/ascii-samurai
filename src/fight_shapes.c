@@ -5,12 +5,15 @@
 #include "hero_sword.h"
 
 #define HAT_SAMPLES 24
+#define LAP_ROOM_M 0.10f /* nearer than that the cloth is over both, and lets nothing in */
+#define LAP_LEAST 0.25f
 /* of a woman of STATURE_M under her clothes, the larger ones in proportion */
 static const float RADIUS_M[SOLID_COUNT] = {
-    [SOLID_HEAD] = 0.090f,      [SOLID_BELLY] = 0.110f,       [SOLID_BREAST] = 0.105f,
-    [SOLID_SHOULDERS] = 0.055f, [SOLID_ARM] = 0.040f,         [SOLID_ARM + 1] = 0.040f,
-    [SOLID_FOREARM] = 0.032f,   [SOLID_FOREARM + 1] = 0.032f, [SOLID_THIGH] = 0.070f,
-    [SOLID_THIGH + 1] = 0.070f, [SOLID_SHANK] = 0.045f,       [SOLID_SHANK + 1] = 0.045f,
+    [SOLID_HEAD] = 0.090f,      [SOLID_BELLY] = 0.110f,     [SOLID_BREAST] = 0.105f,
+    [SOLID_SHOULDERS] = 0.055f, [SOLID_LAP] = 0.070f,       [SOLID_ARM] = 0.040f,
+    [SOLID_ARM + 1] = 0.040f,   [SOLID_FOREARM] = 0.032f,   [SOLID_FOREARM + 1] = 0.032f,
+    [SOLID_THIGH] = 0.070f,     [SOLID_THIGH + 1] = 0.070f, [SOLID_SHANK] = 0.045f,
+    [SOLID_SHANK + 1] = 0.045f,
 };
 
 const uint8_t SOLID_ENDS[SOLID_COUNT][2] = {
@@ -22,6 +25,7 @@ const uint8_t SOLID_ENDS[SOLID_COUNT][2] = {
     [SOLID_ARM + 1] = { JOINT_SHOULDER + 1, JOINT_ELBOW + 1 },
     [SOLID_FOREARM] = { JOINT_ELBOW, JOINT_WRIST },
     [SOLID_FOREARM + 1] = { JOINT_ELBOW + 1, JOINT_WRIST + 1 },
+    [SOLID_LAP] = { JOINT_PELVIS, JOINT_PELVIS }, /* and down between the thighs: lap_of */
     [SOLID_THIGH] = { JOINT_HIP, JOINT_KNEE },
     [SOLID_THIGH + 1] = { JOINT_HIP + 1, JOINT_KNEE + 1 },
     [SOLID_SHANK] = { JOINT_KNEE, JOINT_ANKLE },
@@ -51,6 +55,22 @@ static Rounded rounded(const Skeleton *body, const Vec3 *was, int32_t a, int32_t
     return part;
 }
 
+/* From between the hips down to where the thighs are so far apart that a blade has room there. */
+static Rounded lap_of(const Rounded *thigh, float radius_m) {
+    const float needs_m = 2 * radius_m + LAP_ROOM_M;
+    const float at_hips_m = vec3_len(vec3_sub(thigh[0].a, thigh[1].a)),
+                at_knees_m = vec3_len(vec3_sub(thigh[0].b, thigh[1].b));
+    const float opens_m = at_knees_m - at_hips_m;
+    const float down = opens_m > 1e-3f ? (needs_m - at_hips_m) / opens_m : 1;
+    const float share = clampf(down, LAP_LEAST, 1);
+    Rounded lap = { .radius_m = radius_m };
+    lap.a = vec3_lerp(thigh[0].a, thigh[1].a, 0.5f);
+    lap.a_mps = vec3_lerp(thigh[0].a_mps, thigh[1].a_mps, 0.5f);
+    lap.b = vec3_lerp(lap.a, vec3_lerp(thigh[0].b, thigh[1].b, 0.5f), share);
+    lap.b_mps = vec3_lerp(lap.a_mps, vec3_lerp(thigh[0].b_mps, thigh[1].b_mps, 0.5f), share);
+    return lap;
+}
+
 BodyShape body_shape(const Skeleton *body, const Vec3 was[JOINT_COUNT], const BodyBuild *build,
                      float hat_radius_m, float hat_apex_m, float dt_s) {
     const float larger = build->hip_m / HIP_HEIGHT_M;
@@ -59,6 +79,7 @@ BodyShape body_shape(const Skeleton *body, const Vec3 was[JOINT_COUNT], const Bo
         shape.part[i] =
             rounded(body, was, SOLID_ENDS[i][0], SOLID_ENDS[i][1], RADIUS_M[i] * larger, dt_s);
     }
+    shape.part[SOLID_LAP] = lap_of(&shape.part[SOLID_THIGH], shape.part[SOLID_LAP].radius_m);
     /* the breast ends under the shoulders, not at the neck */
     Rounded *breast = &shape.part[SOLID_BREAST];
     breast->b = vec3_lerp(breast->a, breast->b, 0.75f);
