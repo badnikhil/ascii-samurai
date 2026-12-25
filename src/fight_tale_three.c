@@ -26,9 +26,8 @@
 #define CRACKS_ON_S 0.3f
 /* the ring */
 #define RING_REACHES_M 3.5f
-#define AHEAD_SHARE 0.7f   /* off from her, and more the way she faces: nobody flies past her */
-#define SWORD_FLIES_M 5.5f /* past where he stood */
-#define SWORD_ASIDE_RAD 0.35f
+#define AHEAD_SHARE 0.7f      /* off from her, and more the way she faces: nobody flies past her */
+#define SWORD_ASIDE_RAD 0.14f /* there he will lie beside it */
 #define SWORD_FLIES_S 0.95f
 #define EYES_FADE_PER_S 0.5f
 #define STANDS_SO_S 0.8f
@@ -43,12 +42,12 @@ typedef struct {
     float before_s;    /* the heavy one */
     float flies_mps, up_mps;
     float over_radps, spins_radps; /* how his body turns: over backwards, about its own length */
-    bool loses_sword;
+    float sword_m;                 /* so far off it sticks; 0: he keeps it */
 } Part;
 static const Part PART[BANDIT_KINDS] = {
-    [BANDIT_THROWER] = { 0.75f, 1.20f, 0.16f, 0.17f, 5.0f, 3.9f, 1.3f, -1.4f, true },
-    [BANDIT_HEAVY] = { 0, 0, 0, 0, 4.6f, 3.4f, 1.7f, 0.5f, false },
-    [BANDIT_QUICK] = { -0.52f, 0.88f, -0.14f, 0.20f, 4.5f, 4.0f, 1.5f, 2.0f, true },
+    [BANDIT_THROWER] = { 0.75f, 1.20f, 0.16f, 0.17f, 5.0f, 3.9f, 1.3f, -1.4f, 4.4f },
+    [BANDIT_HEAVY] = { 0, 0, 0, 0, 4.6f, 3.4f, 1.7f, 0.5f, 0 },
+    [BANDIT_QUICK] = { -0.52f, 0.88f, -0.14f, 0.20f, 4.5f, 4.0f, 1.5f, 2.0f, 3.7f },
 };
 
 /* on the way up: clear of her own knee */
@@ -227,10 +226,10 @@ static void throw_one(const Telling *t, BanditKind kind, Vec2 out) {
     fight_throw(t->fight, who,
                 (Vec3){ part->flies_mps * out.x, part->flies_mps * out.y, part->up_mps },
                 (Vec3){ -part->over_radps * out.y, part->over_radps * out.x, part->spins_radps });
-    if (part->loses_sword) {
+    if (part->sword_m > 0) {
         const Vec2 way = vec2_rot(out, part->side_rad > 0 ? SWORD_ASIDE_RAD : -SWORD_ASIDE_RAD);
         const Vec2 at =
-            vec2_add(tale_level(tale_man(t, kind)->hips), vec2_scale(way, SWORD_FLIES_M));
+            vec2_add(tale_level(tale_man(t, kind)->hips), vec2_scale(way, part->sword_m));
         const float z = terrain_height(t->terrain, at.x, at.y);
         fight_disarm(t->fight, who, (Vec3){ at.x, at.y, z }, SWORD_FLIES_S);
     }

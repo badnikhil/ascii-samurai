@@ -44,7 +44,8 @@ void fight_rise(Fight *fight, int32_t who, const Terrain *terrain, float lasts_s
     const Vec3 lies = f->body.joint[JOINT_PELVIS];
     const Vec3 hilt =
         vec3_sub(f->sword.pose.guard, vec3_scale(f->sword.pose.axes.fwd, HANDS_BACK_M));
-    const bool has = f->sword.where == SWORD_IN_HANDS;
+    /* one that sticks beside him he draws out as he gets up */
+    const bool has = f->sword.where == SWORD_IN_HANDS || f->sword.where == SWORD_LIES;
     rise_begin(&f->rise, &f->body, &f->make.build, terrain_height(terrain, lies.x, lies.y),
                has ? &hilt : NULL, lasts_s);
     if (has && !f->rise.takes_hilt) { /* out of his reach: it stays where it lies */
@@ -104,6 +105,10 @@ static void rises(Fighter *f, const Terrain *terrain, float dt_s) {
     const KatanaPose there = pose_he_rises_to(f, terrain, at, &stands);
     const bool goes_on = rise_step(&f->rise, &stands, &f->body, dt_s);
     if (rise_has_hilt(&f->rise)) {
+        if (f->sword.where != SWORD_IN_HANDS) {
+            fighter_put_sword(f, SWORD_IN_HANDS);
+            f->grip[SIDE_RIGHT] = 1;
+        }
         sword_rises(f, &there, goes_on, dt_s);
     }
     if (!goes_on) {

@@ -3,42 +3,44 @@
 #include "fight_telling.h"
 
 #define STILL_S 1.5f
+#define SWINGS_OUT_S 0.45f
 #define TIME_COMES_BACK_S 1.2f
 #define EYES_FADE_PER_S 1.2f
 /* she wipes it */
-#define STANDS_UP_S 1.15f
-#define WIPES_FROM_S 1.2f
-#define WIPES_S 1.5f
-#define WIPED_S 2.9f
+#define STANDS_UP_S 0.95f
+#define WIPES_FROM_S 1.0f
+#define WIPES_S 1.2f
+#define WIPED_S 2.35f
 #define WIPE_FROM_M 0.30f /* along the blade, from the guard */
 #define WIPE_TO_M 0.64f
 #define HAND_COMES_S 0.7f
 #define FLAT_OFF_M 0.02f /* her palm beside the blade */
 /* she puts it away */
-#define TO_SHEATH_S 1.1f
-#define SLIDES_FROM_S 1.25f
-#define SLIDES_S 1.9f
+#define TO_SHEATH_S 0.95f
+#define SLIDES_FROM_S 1.05f
+#define SLIDES_S 1.55f
 #define WAITS_AT_M 0.045f /* so much of it still shows */
-#define WAITS_S 0.8f
+#define WAITS_S 0.6f
 #define CLICKS_IN_S 0.05f
 #define HAND_LEAVES_S 0.9f
 #define MOUTH_HAND_M 0.03f /* her left hand, down the sheath from its mouth */
 #define DUST_AFTER_S 0.45f /* their bodies are down */
 #define DUST_HARD 0.45f
 
-static const MovePose LOW = { { 0.02f, -0.52f, -0.44f },
-                              { -0.62f, -0.70f, -0.35f },
-                              { 0.60f, -0.70f, 0.38f },
+/* deep in her knees, the blade out to her right */
+static const MovePose LOW = { { 0.14f, -0.56f, -0.44f },
+                              { 0.02f, -0.98f, -0.20f },
+                              { -0.98f, -0.02f, 0.10f },
                               0,
                               -0.20f,
-                              0.22f,
-                              0.27f };
+                              0.35f,
+                              0.42f };
 /* level before her, the point to her left, the edge away from her */
 static const MovePose BEFORE_HER = {
-    { 0.34f, -0.30f, -0.40f }, { 0.22f, 0.97f, 0.10f }, { 0.97f, -0.22f, 0.05f }, 0, 0.10f, 0.03f, 0
+    { 0.37f, -0.20f, -0.38f }, { 0.22f, 0.97f, 0.10f }, { 0.97f, -0.22f, 0.05f }, 0, 0.10f, 0.03f, 0
 };
 /* drawn out to her right through her hand */
-static const MovePose DRAWN = { { 0.30f, -0.62f, -0.36f },
+static const MovePose DRAWN = { { 0.38f, -0.42f, -0.36f },
                                 { 0.22f, 0.97f, 0.06f },
                                 { 0.97f, -0.22f, 0.05f },
                                 0,
@@ -75,7 +77,7 @@ void tale_landed(const Telling *t) {
     tale->slow *= fmaxf(1 - 3 * t->dt_s / TIME_COMES_BACK_S, 0);
     tale->eyes = fmaxf(tale->eyes - EYES_FADE_PER_S * t->dt_s, 0);
     if (tale->beat_s <= t->dt_s) {
-        tale_hold(tale, &LOW, STILL_S);
+        tale_hold(tale, &LOW, SWINGS_OUT_S);
     }
     if (tale->beat_s > STILL_S) {
         tale_hold(tale, &BEFORE_HER, STANDS_UP_S);

@@ -53,7 +53,7 @@ typedef struct {            /* of a mind, for a step */
      * 1; between: in one step only so much of the way to that height, lean and turn. */
     float flies;
     float up_m;
-    Vec3 feet[SIDE_COUNT]; /* then: ahead, to the left, up from her hips */
+    Vec3 feet[SIDE_COUNT]; /* then: under her ankles, in the world */
     float to_sheath;       /* 0 her sword is as `pose` says .. 1 in line with its sheath, */
     float out_m;           /* so much of it out */
     float sheath_turn;     /* the sheath: 0 as she wears it .. 1 drawn back and laid flat */
@@ -164,6 +164,8 @@ void fight_push(Fight *fight, int32_t who, Vec2 mps);
 bool fighter_is_free(const Fighter *fighter); /* a move that is wished for begins now */
 /* from hips to hips where the outer third of his blade meets the other */
 float fighter_reach_m(const Fighter *fighter);
+/* so high over the ground are the hips of one who stands on guard */
+float fight_hips_stand_m(const Fighter *fighter);
 /* hers, where it hangs on her with his last wish */
 Sheath fighter_sheath(const Fighter *fighter);
 uint32_t fight_hash(const Fight *fight);
