@@ -78,6 +78,8 @@ typedef enum {
     SOUND_BED_CICADAS,
     SOUND_BED_RIVER_LOW,  /* the rush */
     SOUND_BED_RIVER_HIGH, /* the foam over it */
+    SOUND_BED_FALL_ROAR,
+    SOUND_BED_FALL_HISS,
     SOUND_BEDS
 } SoundBedKind;
 

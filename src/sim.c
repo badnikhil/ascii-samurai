@@ -14,6 +14,9 @@
 #include "rng.h"
 
 #define STILL_MPS 0.05f /* of a stone in a pond */
+#define FALL_ASKS_STEPS 64u /* so often how much it has rained: 40 us */
+#define BOWS_SINK_M 0.11f   /* TASTE: under a load as heavy as she is */
+#define BOWS_LEAN 0.16f
 #define HERO_SOLE_WIDTH_M 0.09f
 #define HERO_SOLE_M2 0.022f /* 25 cm long */
 /* A foot on its way bends the shoots under it over, and some of them fold: as many as this part of
@@ -40,6 +43,8 @@ static GroundRect ground_extent_of(const Terrain *terrain);
 static void hero_apply_throw(Sim *sim, const Input *in);
 static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surface);
 static float grass_before(const Grass *grass, const Entity *hero);
+static float load_on(const FallWater *water, const Entity *hero);
+static void bow_under(HeroStance *stance, float load_n);
 static void hero_carry_body(Sim *sim);
 static SurfaceQuery surface_by_grass(const Grass *grass, SurfaceProps out_lawns[GRASS_LENGTHS]);
 static void bodies_touch_grass(Sim *sim);
@@ -77,6 +82,11 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     if (island && !biomes_make(&sim->biomes, &sim->terrain, &places)) {
         goto fail;
     }
+    if (island) {
+        waterfall_make(&sim->waterfall, &sim->terrain, &sim->biomes);
+        fall_rock_make(&sim->fall_rock, &sim->waterfall, &sim->terrain);
+        fall_flow_make(&sim->fall_flow, &sim->waterfall, &sim->fall_rock);
+    }
     /*  1 clock and calendar */
     clock_init(&sim->clock);
     /*  2 sky */
@@ -100,6 +110,7 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
                      &(BodiesConfig){ BODIES_DEFAULT_CAPACITY, AIR_DENSITY_KGM3, true })) {
         goto fail;
     }
+    fall_rock_add_colliders(&sim->fall_rock, &sim->colliders);
     /*  7 hero body */
     /*  8 vegetation */
     if (!ground_init(&sim->ground, ground_extent_of(&sim->terrain), &sim->clock)) {
@@ -219,11 +230,14 @@ void sim_step(Sim *sim, const Input *in) {
     const SurfaceQuery ground = surface_by_grass(&sim->grass, lawns);
     bodies_step(&sim->bodies, &(BodySurroundings){ &sim->terrain, &ground, &sim->colliders },
                 SIM_DT_S);
+    const FallWater water = sim_fall_water(sim);
+    fall_carry_bodies(&water, &sim->bodies, SIM_DT_S);
     hero_end_step(sim, &hero_before);
     /*  7 hero body */
     if (sim->hero_entity != SIM_NO_HERO) {
         const HeroMotion motion = sim_hero_motion(sim);
         sim->gait.stance = hero_sword_stance(&sim->sword);
+        bow_under(&sim->gait.stance, load_on(&water, &sim->world.ents[sim->hero_entity]));
         hero_gait_step(&sim->gait, &motion, &(EntitySurroundings){ &sim->terrain, &sim->colliders },
                        SIM_DT_S);
         const SwordSurroundings near = { &sim->terrain, &sim->colliders, &sim->bodies };
@@ -254,6 +268,12 @@ void sim_step(Sim *sim, const Input *in) {
     }
     koi_live(sim);
     sink_stones(sim);
+    if (sim->waterfall.is_there && sim->clock.step % FALL_ASKS_STEPS == 0) {
+        const double now = clock_calendar_day(&sim->clock);
+        const float rain_mm =
+            atmosphere_sum(&sim->atmosphere, now - FALL_REMEMBERS_DAYS, now).rain_mm;
+        waterfall_follow_rain(&sim->waterfall, rain_mm);
+    }
     /* 11 ground */
     /* 12 fire */
     /* 13 objects */
@@ -290,6 +310,8 @@ uint32_t sim_hash(const Sim *sim) {
         /*  0 terrain */
         terrain_hash(&sim->terrain),
         biomes_hash(&sim->biomes),
+        sim->waterfall.hash,
+        sim->fall_rock.hash,
         /*  1 clock and calendar */
         clock_hash(&sim->clock),
         /*  2 sky: worked out from the clock, the seed and the clouds alone */
@@ -319,6 +341,7 @@ uint32_t sim_hash(const Sim *sim) {
         /* 10 water */
         puddles_hash(&sim->puddles),
         koi_hash(&sim->koi),
+        fnv1a_bytes(FNV1A_OFFSET_BASIS, &sim->waterfall.fullness, sizeof sim->waterfall.fullness),
         /* 11 ground */
         /* 12 fire */
         /* 13 objects */
@@ -391,6 +414,7 @@ static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *su
     }
     Entity *hero = &sim->world.ents[sim->hero_entity];
     const float grass_m = stands_on_terrain(sim, hero) ? grass_before(&sim->grass, hero) : 0;
+    const FallWater water = sim_fall_water(sim);
     const Swordswoman she = { &sim->hero, &sim->sword, hero };
     const EntitySurroundings around = { &sim->terrain, &sim->colliders };
     Input hers = hero_keep_distance(&she, &around, in);
@@ -402,8 +426,20 @@ static Entity hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *su
         }
     }
     hero_step_control(&sim->hero, hero, &hers,
-                      &(HeroFooting){ &sim->terrain, surface, SIM_DT_S, grass_m, &sim->colliders });
+                      &(HeroFooting){ &sim->terrain, surface, SIM_DT_S, grass_m, &sim->colliders,
+                                      fall_depth_m(&water, hero->pos), load_on(&water, hero) });
     return *hero;
+}
+
+static float load_on(const FallWater *water, const Entity *hero) {
+    return fall_weight_n(water, hero->pos, hero->radius_m, hero->height_m);
+}
+
+/* knees and back give way under falling water, as under a load on the shoulders */
+static void bow_under(HeroStance *stance, float load_n) {
+    const float share = fminf(load_n / (HERO_MASS_KG * GRAVITY_MPS2), 1);
+    stance->sink_m += BOWS_SINK_M * share;
+    stance->lean += BOWS_LEAN * share;
 }
 
 /* How high it stands where her legs go next, m: under her she has trodden it down already. On a

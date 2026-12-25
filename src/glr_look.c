@@ -8,6 +8,7 @@
 #include "glr_bamboo.h"
 #include "glr_blow.h"
 #include "glr_clippings.h"
+#include "glr_fall.h"
 #include "glr_gl.h"
 #include "glr_glow.h"
 #include "glr_lamps.h"
@@ -91,7 +92,8 @@ enum {
     UNIT_FALLEN,
     UNIT_DEPTH,
     UNIT_COUNT,
-    UNIT_LAMPS = UNIT_COUNT /* glr_lamps.c has it */
+    UNIT_LAMPS = UNIT_COUNT, /* glr_lamps.c has it and the one after it */
+    UNIT_FALL = UNIT_LAMPS + 2 /* glr_fall.c these two */
 };
 /* clang-format off */
 static const char *const SAMPLERS[UNIT_COUNT] = {
@@ -148,6 +150,14 @@ typedef enum {
     PROGRAM_LAMP_SHADOW,
     PROGRAM_LAMP_GROUND,
     PROGRAM_LETTER_LAMPS,
+    PROGRAM_FALL_ROCK,
+    PROGRAM_FALL_LEAF,
+    PROGRAM_FALL_BASIN,
+    PROGRAM_FALL_STREAM,
+    PROGRAM_FALL_SHEET,
+    PROGRAM_FALL_WATER,
+    PROGRAM_FALL_POOL,
+    PROGRAM_FALL_MIST,
     PROGRAM_COUNT
 } ProgramId;
 /* clang-format off */
@@ -177,6 +187,14 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_LAMP_SHADOW] = "lamp_shadow",
     [PROGRAM_LAMP_GROUND] = "lamp_ground",
     [PROGRAM_LETTER_LAMPS] = "letter_lamps",
+    [PROGRAM_FALL_ROCK] = "fall_rock",
+    [PROGRAM_FALL_LEAF] = "fall_leaf",
+    [PROGRAM_FALL_BASIN] = "fall_basin",
+    [PROGRAM_FALL_STREAM] = "fall_stream",
+    [PROGRAM_FALL_SHEET] = "fall_sheet",
+    [PROGRAM_FALL_WATER] = "fall_water",
+    [PROGRAM_FALL_POOL] = "fall_pool",
+    [PROGRAM_FALL_MIST] = "fall_mist",
 };
 /* clang-format on */
 
@@ -346,6 +364,7 @@ void glr_look_shutdown(void) {
     glr_blow_shutdown();
     glr_bamboo_shutdown();
     glr_glow_shutdown();
+    glr_fall_shutdown();
     free(L.hero.sent);
     free(L.things.sent);
     free(L.set.sent);
@@ -666,6 +685,7 @@ static void buffers_init(void) {
     glr_life_init();
     glr_blow_init();
     glr_bamboo_init();
+    glr_fall_init();
     glBindVertexArray(L.empty_vao);
 }
 
@@ -740,6 +760,7 @@ static void upload(const LookScene *look, const GlrLayer *text) {
                     text->grid->cells);
     glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_FLY_LIGHT);
     glr_life_upload_light(&look->life);
+    glr_fall_upload(look, FIRST_UNIT + UNIT_FALL);
     upload_her(look);
     upload_mesh(&L.things, &look->things);
     if (L.set_from != look->dressed_by) {
@@ -1038,6 +1059,11 @@ static void draw_picture(const LookScene *look) {
     use(PROGRAM_SMOKE, PASS_PICTURE);
     glr_village_draw_smoke(&look->village, look->origin, place_of(PROGRAM_SMOKE, "uSmoke"));
     draw_under_bamboo(look);
+    const FallPrograms falls = { L.program[PROGRAM_FALL_LEAF],   L.program[PROGRAM_FALL_BASIN],
+                                 L.program[PROGRAM_FALL_STREAM], L.program[PROGRAM_FALL_SHEET],
+                                 L.program[PROGRAM_FALL_WATER],  L.program[PROGRAM_FALL_POOL],
+                                 L.program[PROGRAM_FALL_MIST] };
+    glr_fall_draw_water(&falls, look, L.work == &LIGHT);
     glActiveTexture(GL_TEXTURE0 + FIRST_UNIT + UNIT_TOPS);
     glr_rain_draw(L.program[PROGRAM_RAIN], look, L.work->rain);
     if (!is_off(look, LOOK_SEEDS) && look->rain->rate_mm_h <= 0) { /* wet ones do not fly */
@@ -1057,8 +1083,9 @@ static void draw_village(const LookScene *look, LookPass pass) {
 }
 
 static void set_mirror(bool is_on) {
-    static const ProgramId MIRRORED[] = { PROGRAM_MESH, PROGRAM_THINGS, PROGRAM_FIREFLIES };
-    for (int32_t i = 0; i < 3; i++) {
+    static const ProgramId MIRRORED[] = { PROGRAM_MESH, PROGRAM_THINGS, PROGRAM_FIREFLIES,
+                                          PROGRAM_FALL_ROCK };
+    for (size_t i = 0; i < sizeof MIRRORED / sizeof MIRRORED[0]; i++) {
         use(MIRRORED[i], PASS_PICTURE);
         glUniform1f(place_of(MIRRORED[i], "uMirror"), is_on);
     }
@@ -1093,6 +1120,8 @@ static void draw_bodies(const LookScene *look, LookPass pass) {
 static void draw_other_bodies(const LookScene *look, LookPass pass) {
     draw_mesh(&L.things, &look->things, (Vec3){ 0, 0, 0 }, pass);
     draw_mesh(&L.set, &look->set.mesh, vec3_sub(look->set.at, look->origin), pass);
+    use(PROGRAM_FALL_ROCK, pass);
+    glr_fall_draw_rock(L.program[PROGRAM_FALL_ROCK], look, pass == PASS_PICTURE);
 }
 
 static void draw_mesh(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from, LookPass pass) {

@@ -35,6 +35,8 @@
 #define STONE_LETTER_M 0.022f
 #define BALL_COLS 18
 #define BALL_RINGS 10
+#define FALL_MORE_SHOWN 0.6f /* what is there already hides a part of what comes in addition */
+#define FULL_LOAD_N 500.0f
 #define CELLS_PER_M 4  /* 1 / GROUND_CELL_M */
 #define GRASS_HIDES 20 /* units of water for each step of cover: thin grass hides a puddle too */
 #define CUT_SHOWS (UINT8_MAX / 8) /* share cut off: mown to the eye, as in low_grass */
@@ -101,6 +103,7 @@ bool look_scene_init(LookScene *look) {
 void look_scene_shutdown(LookScene *look) {
     look_land_free(&look->land);
     village_look_free(&look->village);
+    look_fall_free(&look->fall);
     free(look->tiles);
     free(look->grass.map);
     free(look->grass.near);
@@ -118,7 +121,15 @@ void look_scene_shutdown(LookScene *look) {
 void look_scene_collect(LookScene *look, const LookFrom *from) {
     const Sim *sim = from->sim;
     look->terrain = &sim->terrain;
+    const uint32_t lands = look->land.made;
     look_land_collect(&look->land, sim_land(sim));
+    look->waterfall = &sim->waterfall;
+    look->fall_flow = &sim->fall_flow;
+    look->fall_much = 1 + FALL_MORE_SHOWN * (sim->waterfall.fullness - 1);
+    look_fall_collect(&look->fall, &sim->waterfall, &sim->fall_rock);
+    if (look->land.made != lands) {
+        look_fall_wet_land(&look->land, &sim->waterfall, &sim->terrain);
+    }
     look->camera = orbit_view(from->orbit, &sim->terrain, from->alpha);
     const Vec3 about = from->orbit->follow;
     look->origin = (Vec3){ floorf(about.x), floorf(about.y), floorf(about.z) };
@@ -160,8 +171,12 @@ static void collect_her(LookScene *look, const LookFrom *from) {
     look->has_her = sim->hero_entity != SIM_NO_HERO;
     look->her = look->has_her ? entity_at(&sim->world.ents[sim->hero_entity], from->alpha)
                               : from->orbit->follow;
-    look->has_fresh =
-        look_land_level_near(&look->land, (Vec2){ look->her.x, look->her.y }, &look->fresh_m);
+    const FallWater water = sim_fall_water(sim);
+    look->fall_on_her =
+        look->has_her
+            ? fminf(fall_weight_n(&water, look->her, HERO_RADIUS_M, HERO_HEIGHT_M) / FULL_LOAD_N, 1)
+            : 0;
+    look->has_fresh = look_land_level_near(&look->land, look->her, &look->fresh_m);
     if (!look->has_her) {
         mesh_clear(&look->hero);
         return;
@@ -253,7 +268,8 @@ static void collect_things(LookScene *look, const LookFrom *from) {
         return;
     }
     const Colliders *colliders = &from->sim->colliders;
-    for (int32_t id = 0; id < colliders->id_end; id++) {
+    /* the columns of the waterfall are the first ones, and have a picture of their own */
+    for (int32_t id = from->sim->fall_rock.collider_count; id < colliders->id_end; id++) {
         const Collider *thing = colliders_get(colliders, id);
         if (thing->alive && thing->is_prop && !village_owns(&from->sim->village, id) &&
             vec2_len(vec2_sub(thing->shape.at, (Vec2){ look->her.x, look->her.y })) <

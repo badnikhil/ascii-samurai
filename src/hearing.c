@@ -1,5 +1,7 @@
 #include "hearing.h"
 
+#include "fall_sound.h"
+
 /* The rush of wind at an ear: 84.9 dB at 10 mph and 120.3 dB at 60 mph, so p grows with U^2.27
  * (Seidman et al. 2017, cyclists in a wind tunnel; read as a snippet of the abstract). Its spectrum
  * is flat below some 300 Hz and falls by 6 dB an octave above (reviews of hearing aids in wind);
@@ -80,6 +82,8 @@ void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
     *out = (SoundStep){ 0 };
     hear_wind(from, &ears, &out->bed[SOUND_BED_WIND]);
     hear_grass(from, &ears, &out->bed[SOUND_BED_GRASS]);
+    const FallWater water = sim_fall_water(from->sim);
+    fall_sound_hear(&water, &ears, &out->bed[SOUND_BED_FALL_ROAR], &out->bed[SOUND_BED_FALL_HISS]);
     /* the last ones are left out when a step is full */
     sword_sounds_hear(&hearing->sword, from->sim, &ears, out);
     const GrassMown *mown = &from->sim->grass.mown;

@@ -1,5 +1,8 @@
 #include "scene.h"
 
+#define FALL_SEEN_FROM_M 31.0f
+#define FALL_UP_SHARE \
+    0.42f /* of the height of the picture, straight up: she stands in its lower third */
 #define TIME_SCALE_COUNT 3
 
 static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, wide, close */
@@ -33,6 +36,7 @@ static ViewKind shown_view(const Scene *s, ViewKind view);
 static void apply_view_keys(Scene *s, const Input *in);
 static void apply_debug_keys(Scene *s, const Input *in);
 static Input seen_from_camera(const Scene *s, const Input *in);
+static Vec3 look_at_the_fall(Scene *s);
 static void orbit_her(Scene *s, const Input *in);
 static void apply_clock_keys(Scene *s, const Input *in);
 static void next_rain(Scene *s);
@@ -61,6 +65,7 @@ bool scene_init(Scene *s, const SceneConfig *config) {
     s->orbit = orbit_start(s->sim.world.ents[s->marker].pos);
     s->blow = (Blow){ 0 };
     s->debug_layers = s->def->debug_layers;
+    s->chose_distance = false;
     go_to_place(s, 0);
     return true;
 }
@@ -221,8 +226,9 @@ void scene_script(const Scene *s, Input *in) {
 }
 
 static void go_to_place(Scene *s, int32_t place) {
-    const Vec2 at_m = s->def->places[place].at_m;
     const Sim *sim = &s->sim;
+    const bool is_fall = place == 0 && s->def->starts_at_fall && sim->waterfall.is_there;
+    const Vec2 at_m = is_fall ? waterfall_shore(&sim->waterfall) : s->def->places[place].at_m;
     stand_her_at(s, place == 0 ? biomes_start(&sim->biomes, &sim->terrain, at_m) : at_m);
 }
 
@@ -230,7 +236,9 @@ static void go_to_place(Scene *s, int32_t place) {
 static void stand_her_at(Scene *s, Vec2 at_m) {
     sim_place_hero(&s->sim, at_m);
     camera_come_to_rest(&s->camera, s->view, s->sim.world.ents[s->marker].pos.z);
+    (void)look_at_the_fall(s); /* it says how far off the camera stands there, */
     orbit_come_to(&s->orbit, s->sim.world.ents[s->marker].pos);
+    orbit_come_to(&s->orbit, look_at_the_fall(s)); /* and from there how high it looks */
 }
 
 static void apply_view_keys(Scene *s, const Input *in) {
@@ -258,11 +266,30 @@ static Input seen_from_camera(const Scene *s, const Input *in) {
     return out;
 }
 
+/* What the camera follows: her feet. Before the waterfall it looks at a point over her, so that she
+ * stands low in the picture, and steps back: from there pool and fall are in it, but for the edge
+ * at its top, which wants 40 m. Whoever has turned the wheel keeps his own distance. */
+static Vec3 look_at_the_fall(Scene *s) {
+    Vec3 seen = s->sim.world.ents[s->marker].pos;
+    const float share = waterfall_draws_the_eye(&s->sim.waterfall, (Vec2){ seen.x, seen.y });
+    s->orbit.least_m = s->chose_distance ? 0
+                                         : lerpf(fminf(s->orbit.wanted_m, FALL_SEEN_FROM_M),
+                                                 FALL_SEEN_FROM_M, share);
+    s->orbit.least_m = share > 0 ? s->orbit.least_m : 0;
+    seen.z += FALL_UP_SHARE * 2 * ORBIT_HALF_VIEW * s->orbit.distance_m * share;
+    return seen;
+}
+
 static void orbit_her(Scene *s, const Input *in) {
     if (scene_is_world_view(s)) {
         orbit_move_in(&s->orbit, in->wheel);
     }
-    orbit_step(&s->orbit, s->sim.world.ents[s->marker].pos, SIM_DT_S);
+    if (in->wheel != 0) {
+        s->chose_distance = true; /* from now on it stays where he puts it */
+    } else if (in->pressed[ACT_ZOOM]) {
+        s->chose_distance = s->orbit.stage != 0; /* back at the usual one the fall may move it */
+    }
+    orbit_step(&s->orbit, look_at_the_fall(s), SIM_DT_S);
 }
 
 /* The debug keys that change the world. They come with a step's Input like any other key, so a

@@ -41,6 +41,7 @@ typedef struct {
     Orbit orbit; /* the camera of the world view */
     Blow blow;   /* and what it shows of her cuts */
     bool lacks_world_view;
+    bool chose_distance; /* he turned the wheel: no waterfall moves the camera away from there */
 } Scene;
 
 MUST_CHECK bool scene_init(Scene *s, const SceneConfig *config);

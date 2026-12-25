@@ -13,6 +13,7 @@
 #include "look_blow.h"
 #include "look_clippings.h"
 #include "look_clouds.h"
+#include "look_fall.h"
 #include "look_lamps.h"
 #include "look_land.h"
 #include "look_life.h"
@@ -125,6 +126,11 @@ typedef struct LookScene {
     LookLand land;  /* owned */
     bool has_fresh; /* fresh water near her: its level, metres in the world */
     float fresh_m;
+    LookFall fall;              /* owned */
+    const Waterfall *waterfall; /* these two: the sim's */
+    const FallFlow *fall_flow;
+    float fall_much;   /* how much water it has, 1 in dry weather */
+    float fall_on_her; /* 0..1: how much of it breaks on her */
     LookGrass grass;
     LookWet *wet;   /* owned: the cells of grass.awake */
     float mirror_m; /* the height of the still water that shows what stands round it */

@@ -34,6 +34,7 @@ typedef struct {
     void (*setup)(Sim *sim);
     void (*script)(Input *in, uint32_t step); /* a headless run's input; NULL: she stands still */
     ScenePlace places[SCENE_PLACES];          /* the first is the start and must be there */
+    bool starts_at_fall; /* the first is the shore of the waterfall's pool, if the seed has one */
     /* key 0..SCENE_KEYS-1 for the keys 1..4, called just before a step; NULL when key_names has
      * no name */
     void (*on_key)(Sim *sim, int32_t key);
