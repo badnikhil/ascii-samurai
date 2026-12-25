@@ -59,6 +59,7 @@
 #define CUT_ASIDE 0.45f /* her arm is held out so far when the cloth is laid out */
 #define ELBOW_BOW 0.05f
 #define BAG_PASSES 2
+#define LEANS_BELOW 0.5f /* the sides of the arm: from there it may be carried through it */
 #define CROOK_CATCHES 0.8f
 #define CROOK_FREE 0.45f
 #define CROOK_MOST 0.85f
@@ -100,6 +101,7 @@ typedef struct {
     float hangs;              /* 0 by the arm .. 1 at the lower edge of the bag */
     float flat, sewn;         /* 0..1: how far a side of the bag here, how far below the opening */
     float swings;             /* how far folds swing it, against the lower edge */
+    float leans;              /* how far it goes sideways with the lower edge: not by the arm */
     float wave_sin, wave_cos, slant_sin, slant_cos; /* of the phases of its creases */
 } Column;
 static Column column[COLS];
@@ -156,6 +158,7 @@ static void set_columns(void) {
                       shape_smooth(0.3f, 1, below),
                       shape_smooth(OPEN_TO, SEWN_FROM, hangs),
                       hangs * lerpf(0.25f + 0.75f * hangs, 0.80f, shape_smooth(0.6f, 1, hangs)),
+                      shape_smooth(LEANS_BELOW, 1, below),
                       sinf(wave),
                       cosf(wave),
                       sinf(slant),
@@ -615,6 +618,7 @@ static void ring_points(const SleeveArm *arm, int32_t row, float smaller_m, Vec3
     const float flat = shape_smooth(0.05f, 0.18f, vec3_dot(ring->bag, ring->down) - smaller_m);
     const float sewn_here = flat * shape_smooth(0.90f, 1, ring->share);
     const Vec3 trails = vec3_scale(ring->along, vec3_dot(ring->bag, ring->along));
+    const Vec3 leans = vec3_scale(side, vec3_dot(ring->bag, side));
     const Creases creases = creases_at(arm, ring);
     for (int32_t col = 0; col < COLS; col++) {
         const Column *c = &column[col];
@@ -631,9 +635,10 @@ static void ring_points(const SleeveArm *arm, int32_t row, float smaller_m, Vec3
                                   vec3_scale(ring->down, -round * radius_m * c->turn_cos));
         /* by the arm the cloth stays round it, farther off it trails */
         const Vec3 bag = vec3_sub(ring->bag, vec3_scale(trails, 1 - c->hangs));
-        const float share = c->hangs * fmaxf(bag_m - shorter_m, 0) / fmaxf(bag_m, 1e-6f);
-        points[col] =
-            vec3_add(ring->middle, before_bow(ring, vec3_add(off, vec3_scale(bag, share))));
+        const float share = fmaxf(bag_m - shorter_m, 0) / fmaxf(bag_m, 1e-6f);
+        const Vec3 on = vec3_add(vec3_scale(vec3_sub(bag, leans), c->hangs * share),
+                                 vec3_scale(leans, c->leans * share));
+        points[col] = vec3_add(ring->middle, before_bow(ring, vec3_add(off, on)));
     }
 }
 

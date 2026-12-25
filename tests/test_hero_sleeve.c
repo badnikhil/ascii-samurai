@@ -7,19 +7,23 @@
 
 #include "hero_mesh.h"
 #include "hero_shape.h"
+#include "mesh_inside.h"
 #include "scene.h"
 #include "scene_list.h"
 #include "settings.h"
 
 #define GALE_MPS 18.0f
 #define PART_SLEEVE 40 /* MeshVertex.part of the left one; the right one is the next */
-#define ROWS 48        /* of hero_sleeve.c */
+#define PART_HAND 27   /* the left one; its first rows are of the forearm */
+#define PARTS_OF_A_HAND 6
+#define ROWS 48 /* of hero_sleeve.c */
 #define SEAM_ROW 10
 #define POINTS_MAX 3000
 #define JUMP_M 0.12f /* against her arm, in a step */
 /* the acts, one after the other; each is played in calm air and in a gale */
 enum { ACT_SHOW, ACT_TURNS, ACT_POSTS, ACT_POSTS_BACK, ACT_SEATED, ACTS };
 #define ACT_STEPS 560
+#define NEARER_THE_HAND 0.35f
 /* a ring over the forearm */
 #define EDGE_RING 22
 #define EDGE_ON_FOREARM 0.40f
@@ -240,4 +244,63 @@ TEST_F(Studio, her_sleeves_hang_when_their_cloth_hangs) {
     }
     printf("    stands up for %d steps at most while its cloth hangs\n", longest);
     CHECK(longest <= UP_STEPS);
+}
+
+/* the first index of a part and how many it has */
+static int32_t part_indices(const SolidMesh *mesh, int32_t part, int32_t *out_count) {
+    int32_t first = 0;
+    while (mesh->vertices[mesh->indices[first]].part != part) {
+        first++;
+    }
+    int32_t end = first;
+    while (end < mesh->index_count && mesh->vertices[mesh->indices[end]].part == part) {
+        end++;
+    }
+    *out_count = end - first;
+    return first;
+}
+
+/* How many of the points of her bare forearm that belong into the sleeve are not in it: the ring
+ * where it ends, and one a little nearer to the hand, still behind the cuff. */
+static int32_t skin_outside(const Studio *s, int32_t side) {
+    const SolidMesh *mesh = &s->mesh;
+    int32_t count, hand_count, outside = 0;
+    const int32_t sleeve = part_indices(mesh, PART_SLEEVE + side, &count);
+    const int32_t hand = part_indices(mesh, PART_HAND + side * PARTS_OF_A_HAND, &hand_count);
+    const uint32_t *index = &mesh->indices[hand];
+    const uint32_t cols = index[1] - index[0];
+    for (uint32_t col = 0; col < cols; col += 2) {
+        const Vec3 end = mesh->vertices[index[0] + col].pos;
+        const Vec3 next = mesh->vertices[index[0] + col + cols].pos;
+        for (int32_t i = 0; i < 2; i++) {
+            const Vec3 at = vec3_lerp(end, next, i * NEARER_THE_HAND);
+            outside += !(mesh_times_round(mesh, sleeve, count, at) > 0.5f);
+        }
+    }
+    return outside;
+}
+
+/* A hole that is open for one picture is a flash. Skin came through the sleeve near the cuff in
+ * hard turns, where the cloth hung aslant to its ring. */
+TEST_F(Studio, her_forearms_stay_in_her_sleeves) {
+    int32_t moments = 0, points = 0;
+    for (int32_t nth = 0; nth < 2 * ACTS; nth++) {
+        const int32_t act = nth / 2;
+        REQUIRE(act_begins(fixture, act, nth % 2));
+        for (int32_t step = 0; step < test_part(ACT_STEPS); step++) {
+            act_step(fixture, act, step);
+            for (int32_t side = 0; side < SIDE_COUNT && step % 2 == 0; side++) {
+                const int32_t outside = skin_outside(fixture, side);
+                if (outside > 0) {
+                    printf("    act %d%s, step %d, side %d: %d points bare\n", act,
+                           nth % 2 ? " in a gale" : "", step, side, outside);
+                }
+                moments += outside > 0;
+                points += outside;
+            }
+        }
+        scene_shutdown(&fixture->scene);
+    }
+    printf("    %d points of skin outside in %d moments\n", points, moments);
+    CHECK_INT(points, 0);
 }

@@ -12,6 +12,7 @@
 #include "hero_katana.h"
 #include "hero_mesh.h"
 #include "hero_shape.h"
+#include "mesh_inside.h"
 #include "scene.h"
 #include "scene_list.h"
 #include "settings.h"
@@ -133,21 +134,9 @@ static Vec3 corner(const SolidMesh *m, int32_t index) {
     return m->vertices[m->indices[index]].pos;
 }
 
-/* How often the part goes round the point: 1 inside, 0 outside, between them near an opening
- * (van Oosterom and Strackee 1983, the solid angle of a triangle). */
 static float times_round(const Studio *s, int32_t nth, Vec3 at) {
     const Part *part = &s->part[nth];
-    float sum = 0;
-    for (int32_t i = part->first_index; i < part->first_index + part->indices; i += 3) {
-        const Vec3 a = vec3_sub(corner(&s->mesh, i), at), b = vec3_sub(corner(&s->mesh, i + 1), at);
-        const Vec3 c = vec3_sub(corner(&s->mesh, i + 2), at);
-        const float la = vec3_len(a), lb = vec3_len(b), lc = vec3_len(c);
-        const float whole = vec3_dot(a, vec3_cross(b, c));
-        const float base =
-            la * lb * lc + vec3_dot(a, b) * lc + vec3_dot(b, c) * la + vec3_dot(c, a) * lb;
-        sum += 2 * atan2f(whole, base);
-    }
-    return sum / (2 * TAU_F);
+    return mesh_times_round(&s->mesh, part->first_index, part->indices, at);
 }
 
 static float volume_m3(const Studio *s, int32_t nth) {
@@ -266,19 +255,6 @@ TEST_F(Studio, there_is_no_hole_where_two_parts_meet) {
             CHECK_INT(end_outside(fixture, PART_SOCK + leg, true, PART_FOOT + leg), 0);
         }
     }
-}
-
-/* A hole that is open for one picture is a flash: so nearly every step is looked at. */
-TEST_F(Studio, her_forearms_end_in_her_sleeves_at_any_moment) {
-    int32_t outside = 0;
-    while (next_move(fixture, test_part(5) < 5 ? 9 : 3)) {
-        for (int32_t side = 0; side < SIDE_COUNT; side++) {
-            const int32_t is_out =
-                end_outside(fixture, PART_HAND + side * PARTS_OF_A_HAND, false, PART_SLEEVE + side);
-            outside += is_out > 0;
-        }
-    }
-    CHECK_INT(outside, 0);
 }
 
 /* A thread that runs down her sleeve goes on from ring to ring by the seam. When the cloth that
