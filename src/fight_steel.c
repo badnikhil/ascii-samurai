@@ -125,6 +125,19 @@ static bool is_own_solid(int32_t part) {
     return part < SOLID_ARM || part >= SOLID_THIGH;
 }
 
+static bool blades_are_far(const BladeShape *a, const BladeShape *b) {
+    return blade_is_far(a, b->at[0], b->at[BLADE_PIECES], 0.05f);
+}
+
+static bool part_is_far(const BladeShape *blade, const Rounded *part) {
+    return blade_is_far(blade, part->a, part->b, part->radius_m);
+}
+
+static bool hat_is_far(const BladeShape *blade, const BodyShape *body) {
+    return blade_is_far(blade, body->hat_apex, body->hat_apex,
+                        body->hat_radius_m + body->hat_deep_m);
+}
+
 static void find_meetings(Rows *rows, const SteelFighter all[], int32_t count, float dt_s) {
     BladeShape blade[8];
     for (int32_t i = 0; i < count; i++) {
@@ -135,7 +148,10 @@ static void find_meetings(Rows *rows, const SteelFighter all[], int32_t count, f
             continue;
         }
         for (int32_t k = i + 1; k < count; k++) {
-            for (int32_t p = 0; !all[k].is_loose && p < BLADE_PIECES * BLADE_PIECES; p++) {
+            if (all[k].is_loose || blades_are_far(&blade[i], &blade[k])) {
+                continue;
+            }
+            for (int32_t p = 0; p < BLADE_PIECES * BLADE_PIECES; p++) {
                 const BladeGap gap =
                     blade_to_blade(&blade[i], p / BLADE_PIECES, &blade[k], p % BLADE_PIECES);
                 meet(rows, all, i, k, true, &gap, MEETS_STEEL, 0, dt_s);
@@ -144,7 +160,8 @@ static void find_meetings(Rows *rows, const SteelFighter all[], int32_t count, f
         for (int32_t k = 0; k < count; k++) {
             const BodyShape *body = &all[k].body;
             for (int32_t part = 0; part < SOLID_COUNT; part++) {
-                if ((i == k && !is_own_solid(part)) || all[i].is_hers) {
+                if ((i == k && !is_own_solid(part)) || all[i].is_hers ||
+                    part_is_far(&blade[i], &body->part[part])) {
                     continue; /* his hands hold it; or bodies give way to it (fighter.c) */
                 }
                 for (int32_t p = 0; p < BLADE_PIECES; p++) {
@@ -152,7 +169,7 @@ static void find_meetings(Rows *rows, const SteelFighter all[], int32_t count, f
                     meet(rows, all, i, k, false, &gap, MEETS_BODY, (BodySolid)part, dt_s);
                 }
             }
-            if (body->hat_radius_m > 0 && !all[i].is_hers) {
+            if (body->hat_radius_m > 0 && !all[i].is_hers && !hat_is_far(&blade[i], body)) {
                 const BladeGap gap = blade_to_hat(&blade[i], body);
                 meet(rows, all, i, k, false, &gap, MEETS_WOOD, SOLID_HEAD, dt_s);
             }
@@ -347,19 +364,24 @@ float fight_steel_depth(const SteelFighter all[], int32_t count, int32_t *who, i
         for (int32_t k = 0; !all[i].is_loose && k < count; k++) {
             float gap_m = FLT_MAX;
             const BladeShape other = blade_shape(&all[k].pose, all[k].long_m);
-            for (int32_t p = 0; p < BLADE_PIECES; p++) {
-                for (int32_t q = 0; k > i && !all[k].is_loose && q < BLADE_PIECES; q++) {
-                    gap_m = fminf(gap_m, blade_to_blade(&blade, p, &other, q).gap_m);
-                }
-                for (int32_t part = 0; part < SOLID_COUNT; part++) {
-                    /* hers against herself is up to whoever poses her */
-                    if (i != k || (is_own_solid(part) && !all[i].is_hers)) {
-                        gap_m =
-                            fminf(gap_m, blade_to_part(&blade, p, &all[k].body.part[part]).gap_m);
-                    }
+            const bool cross = k > i && !all[k].is_loose && !blades_are_far(&blade, &other);
+            for (int32_t p = 0; cross && p < BLADE_PIECES * BLADE_PIECES; p++) {
+                gap_m =
+                    fminf(gap_m,
+                          blade_to_blade(&blade, p / BLADE_PIECES, &other, p % BLADE_PIECES).gap_m);
+            }
+            for (int32_t part = 0; part < SOLID_COUNT; part++) {
+                const Rounded *solid = &all[k].body.part[part];
+                /* hers against herself is up to whoever poses her */
+                const bool counts = i != k || (is_own_solid(part) && !all[i].is_hers);
+                const bool is_near = counts && !part_is_far(&blade, solid);
+                for (int32_t p = 0; is_near && p < BLADE_PIECES; p++) {
+                    gap_m = fminf(gap_m, blade_to_part(&blade, p, solid).gap_m);
                 }
             }
-            gap_m = fminf(gap_m, blade_to_hat(&blade, &all[k].body).gap_m);
+            if (!hat_is_far(&blade, &all[k].body)) {
+                gap_m = fminf(gap_m, blade_to_hat(&blade, &all[k].body).gap_m);
+            }
             if (gap_m < least_m) {
                 least_m = gap_m;
                 *who = i;

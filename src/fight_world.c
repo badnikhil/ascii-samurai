@@ -7,9 +7,9 @@
 #include "grass_trail.h"
 #include "hash.h"
 
-#define PRESSED_M 1.35f /* round her feet the grass lies flat, outward */
+#define PRESSED_M 1.6f /* round her feet the grass lies flat, outward */
 #define PRESSED_SHARE 0.95f
-#define BREAKS_M 0.75f /* and nearer the turf breaks: earth is seen */
+#define BREAKS_M 1.15f /* and nearer the turf breaks: earth is seen */
 #define BREAKS_LEAVES 0.12f
 #define LIFTS_PER_S 1.1f /* what lies loose goes up with so much of the wind over it */
 #define LOOSE_FROM_MPS 1.5f

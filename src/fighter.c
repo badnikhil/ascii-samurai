@@ -1088,8 +1088,11 @@ static void give_way(Fight *fight, const SteelFighter steel[], const Terrain *te
             Vec2 out = { 0, 0 };
             int32_t deepest = 0;
             for (int32_t n = 0; n < SOLID_COUNT * BLADE_PIECES; n++) {
-                const BladeGap gap =
-                    blade_to_part(&blade, n % BLADE_PIECES, &steel[k].body.part[n / BLADE_PIECES]);
+                const Rounded *part = &steel[k].body.part[n / BLADE_PIECES];
+                if (blade_is_far(&blade, part->a, part->b, part->radius_m)) {
+                    continue;
+                }
+                const BladeGap gap = blade_to_part(&blade, n % BLADE_PIECES, part);
                 if (gap.gap_m < 0 && -gap.gap_m > vec2_len(out)) {
                     const Vec2 way = vec2_norm((Vec2){ -gap.normal.x, -gap.normal.y });
                     out = vec2_scale(way, -gap.gap_m);
@@ -1124,6 +1127,10 @@ static void limbs_give_way(Fighter *f, const BladeShape *blade, const BodyShape 
         const int32_t part = n / BLADE_PIECES;
         if (is_own && part >= SOLID_ARM && part < SOLID_THIGH) {
             continue; /* they hold it */
+        }
+        if (blade_is_far(blade, body->part[part].a, body->part[part].b,
+                         body->part[part].radius_m)) {
+            continue;
         }
         const BladeGap gap = blade_to_part(blade, n % BLADE_PIECES, &body->part[part]);
         for (int32_t end = 0; gap.gap_m < 0 && end < 2; end++) {

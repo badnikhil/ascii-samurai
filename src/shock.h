@@ -34,7 +34,11 @@ static inline Vec2 shock_wind(const Shock *shock, Vec2 at) {
     const float far_m = vec2_len(off), behind_m = SHOCK_MPS * shock->age_s + 0.15f - far_m;
     /* a steep front and a longer tail */
     const float wide_m = behind_m < 0 ? 0.4f * SHOCK_WIDE_M : 1.6f * SHOCK_WIDE_M;
-    const float share = expf(-(behind_m / wide_m) * (behind_m / wide_m));
+    const float front = (behind_m / wide_m) * (behind_m / wide_m);
+    if (front > 9) { /* e^-9: a breath of 1 mm/s */
+        return (Vec2){ 0, 0 };
+    }
+    const float share = expf(-front);
     const float drags = SHOCK_DRAGS * expf(-far_m / SHOCK_NEAR_M);
     const Vec2 way =
         vec2_add(vec2_scale(off, 1 / fmaxf(far_m, 0.05f)), vec2_scale(shock->along, drags));

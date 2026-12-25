@@ -372,6 +372,7 @@ vec3 on_river_stone(vec3 stage) {
 }
 // what a blow that she stopped left in the ground: a few jagged ways outward from her feet. x: how open, 0..1, y: the earth that it threw up beside them
 vec2 cracked(vec2 xy, float px_m) {
+    vec2 place = to_world(xy);
     float open = 0.0, rim = 0.0;
     for (int c = 0; c < 3; c++) {
         vec2 off = xy - cracks[c].xy;
@@ -381,8 +382,8 @@ vec2 cracked(vec2 xy, float px_m) {
             float turn = 6.2832 * (float(i) + 0.75 * chance(own, 0u)) / 7.0, reach = cracks[c].z * mix(0.45, 1.0, chance(own, 8u));
             vec2 way = vec2(cos(turn), sin(turn));
             float along = dot(off, way), beside = dot(off, vec2(-way.y, way.x));
-            beside += 0.11 * (abs(fract(along * 2.7 + chance(own, 16u)) * 2.0 - 1.0) - 0.5) + 0.045 * (abs(fract(along * 8.3 + chance(own, 24u)) * 2.0 - 1.0) - 0.5);
-            float wide = max(0.055 * (1.0 - along / reach), 0.6 * px_m);
+            beside += 0.50 * (rough_at(place + float(i) * 3.7, 0.80) - 0.5) + 0.14 * (rough_at(place, 0.17) - 0.5); // no way through earth is straight
+            float wide = max(0.085 * (1.0 - 0.8 * along / reach), 0.6 * px_m);
             if (along < 0.02 || along > reach) continue;
             open = max(open, smoothstep(wide, 0.5 * wide, abs(beside)));
             float crumbles = 0.6 + 0.8 * chance(hash_at(ivec2(floor(off * 26.0)), own), 0u); // clods, no even wall
