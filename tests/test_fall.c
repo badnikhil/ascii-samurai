@@ -86,8 +86,17 @@ TEST_F(Men, a_fall_is_the_same_at_60_and_at_960_steps_a_second) {
     CHECK(apart_m < 0.03f); /* at most one small step apart */
 }
 
+/* of the joints that are the same */
+static float farthest_apart_m(const Skeleton *a, const Skeleton *b) {
+    float apart_m = 0;
+    for (int32_t k = 0; k < JOINT_COUNT; k++) {
+        apart_m = fmaxf(apart_m, vec3_len(vec3_sub(a->joint[k], b->joint[k])));
+    }
+    return apart_m;
+}
+
 TEST_F(Men, his_hips_go_down_before_his_head_and_three_men_fall_differently) {
-    Vec3 head[BANDIT_KINDS];
+    Skeleton lies[BANDIT_KINDS];
     take_pose(fixture, 0);
     for (int32_t i = 0; i < BANDIT_KINDS; i++) {
         const Bandit *man = &fixture->scene.sim.bandits.all[BANDIT_THROWER];
@@ -106,11 +115,11 @@ TEST_F(Men, his_hips_go_down_before_his_head_and_three_men_fall_differently) {
         for (int32_t step = 0; step < 300; step++) {
             fall_step(&fall, &body, 0, 1.0f / 60);
         }
-        head[i] = body.joint[JOINT_HEAD];
+        lies[i] = body;
     }
-    CHECK(vec3_len(vec3_sub(head[0], head[1])) > 0.15f);
-    CHECK(vec3_len(vec3_sub(head[1], head[2])) > 0.15f);
-    CHECK(vec3_len(vec3_sub(head[0], head[2])) > 0.15f);
+    CHECK(farthest_apart_m(&lies[0], &lies[1]) > 0.30f);
+    CHECK(farthest_apart_m(&lies[1], &lies[2]) > 0.30f);
+    CHECK(farthest_apart_m(&lies[0], &lies[2]) > 0.30f);
 }
 
 TEST_F(Men, one_who_is_thrown_flies_lands_slides_and_lies_still) {
@@ -190,4 +199,37 @@ static float lowest_m(const Skeleton *s) {
         low_m = fminf(low_m, s->joint[i].z);
     }
     return low_m;
+}
+
+/* Three men thrown to the ground on the bank of the river, 400 m from the corner of the land, slid
+ * on for 5 s and gained speed: a float knew no way as short as that by which the ground holds them.
+ */
+TEST_F(Men, who_lies_and_is_not_touched_comes_to_rest_and_stays) {
+    static const float FROM_CORNER_M[3] = { 8, 64, 414 };
+    take_pose(fixture, 1);
+    float late_m = 0;
+    for (int32_t i = 0; i < 72; i++) {
+        const Bandit *man = &fixture->scene.sim.bandits.all[i % BANDIT_KINDS];
+        const BodyBuild build = bandit_build(man->kind);
+        const float slope = i % 2 ? 0.06f : 0, at_m = FROM_CORNER_M[i / 24];
+        const float way = TAU_F * (float)i / 24, mps = 3 + 0.1f * (float)(i % 25);
+        const Vec3 go = { mps * cosf(way), mps * sinf(way), 3.8f };
+        const Vec3 turn = { 1.5f * sinf(way), -1.5f * cosf(way), (float)(i % 5) - 2 };
+        Skeleton body = man->body;
+        for (int32_t k = 0; k < JOINT_COUNT; k++) {
+            body.joint[k].x += at_m - 64;
+            body.joint[k].y += at_m - 64;
+        }
+        const float from_m = body.joint[JOINT_PELVIS].x;
+        Fall fall;
+        fall_throw(&fall, &body, go, turn, &build, (uint32_t)i);
+        for (int32_t step = 0; step < 600; step++) {
+            fall_step(&fall, &body, slope * (body.joint[JOINT_PELVIS].x - from_m), 1.0f / 60);
+            const Vec3 went = vec3_sub(body.joint[JOINT_WAIST], body.prev[JOINT_WAIST]);
+            late_m += fall.landed_s > 1.2f ? hypotf(went.x, went.y) / 72 : 0;
+        }
+        CHECK(fall.rests && fall.landed_s < 4);
+    }
+    printf("later than 1.2 s after they landed they go on by %.3f m, on average\n", (double)late_m);
+    CHECK(late_m < 0.05f);
 }

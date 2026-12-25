@@ -18,14 +18,17 @@
 #define RISES_S 1.7f
 #define SKIRT_FALLS 0.6f /* her clothes hang down after that share of it */
 #define BOWS_RAD 0.40f
+#define BOW_ENDS 0.85f
 #define FOOT_UP_M 0.13f
-#define HAND_GOES_S 0.45f
+#define HAND_GOES_S 0.55f
+#define HAND_AHEAD_M 0.16f /* on its way down, or it would pass her shoulder too near */
 #define PALM_M (0.5f * HAND_M)
 #define RIGHT_GRIP_M 0.055f /* behind the guard */
 #define ON_SHEATH_M 0.07f   /* past its mouth */
 /* her sword, shares of RISES_S; then the draw */
 #define SASH_FROM 0.30f
 #define SASH_TO 0.80f
+#define CLEARS_HER_M 0.13f
 #define TURNS_AT_S 5.8f /* the sheath, back and flat */
 #define TURNS_IN_S 0.25f
 #define DRAWS_AT_S 6.0f
@@ -50,12 +53,13 @@ static const Step STEP[SIDE_COUNT] = { [SIDE_RIGHT] = { 0.08f, 0.52f },
 
 static void sit_still(DuelOpening *opening, const HerParts *her, float dt_s);
 static void let_go(DuelOpening *opening, const HerParts *her);
-static void falls(const DuelOpening *opening, ThrownKatana *thrown, const Terrain *terrain);
+static void falls(DuelOpening *opening, ThrownKatana *thrown, const Terrain *terrain);
 static void rise_trunk(const DuelOpening *opening, Skeleton *body, const Skeleton *to);
 static void rise_leg(const DuelOpening *opening, Skeleton *body, const Skeleton *to, int32_t side);
 static KatanaPose move_sword(const DuelOpening *opening, const HerParts *her, const Fighter *she);
 static void move_arms(const DuelOpening *opening, const HerParts *her, const KatanaPose *sword,
-                      const Skeleton *to);
+                      const Fighter *she);
+static void let_hands_go(const HerParts *her, float left);
 static BodyAxes along(Vec3 fwd, Vec3 edge);
 
 float duel_opening_heading(Vec2 way) {
@@ -112,8 +116,13 @@ void duel_opening_step(DuelOpening *opening, const HerParts *her, const Fighter 
         rise_leg(opening, her->body, &she->body, side);
     }
     const KatanaPose sword = move_sword(opening, her, she);
-    move_arms(opening, her, &sword, &she->body);
+    move_arms(opening, her, &sword, she);
     opening->runs = opening->time_s < OVER_S;
+}
+
+bool duel_opening_drops(const DuelOpening *opening) {
+    const float since_s = opening->time_s - LETS_GO_AT_S - opening->falls_s;
+    return opening->runs && opening->falls_s > 0 && since_s >= 0 && since_s < SIM_DT_S;
 }
 
 static bool passes(const DuelOpening *opening, float at_s, float dt_s) {
@@ -132,23 +141,32 @@ static void sit_still(DuelOpening *opening, const HerParts *her, float dt_s) {
     hero_sit_step(her->sit, her->body, her->thrown, dt_s);
 }
 
+static Vec3 within(const BodyAxes *axes, Vec3 v) {
+    return (Vec3){ vec3_dot(v, axes->fwd), vec3_dot(v, axes->left), vec3_dot(v, axes->up) };
+}
+
 static void let_go(DuelOpening *opening, const HerParts *her) {
+    const Sheath lap = opening->lap;
+    const BodyAxes *hips = &her->body->pelvis;
     opening->sat = *her->body;
     opening->let_go = her->thrown->pose;
     her->sit->sits = false;
-    her->sword->sheath = opening->lap;
+    her->sword->sheath = lap;
     her->sword->axes = her->sit->laid.axes;
-    her->sword->sweep.base = opening->lap.mouth;
-    her->sword->sweep.tip = vec3_add(opening->lap.mouth, vec3_scale(opening->lap.to_tip, BLADE_M));
+    her->sword->sweep.base = lap.mouth;
+    her->sword->sweep.tip = vec3_add(lap.mouth, vec3_scale(lap.to_tip, BLADE_M));
+    opening->lap = (Sheath){ within(hips, vec3_sub(lap.mouth, her->body->joint[JOINT_PELVIS])),
+                             within(hips, lap.to_tip) };
 }
 
 /* flat onto the ground beside her; there it stays */
-static void falls(const DuelOpening *opening, ThrownKatana *thrown, const Terrain *terrain) {
+static void falls(DuelOpening *opening, ThrownKatana *thrown, const Terrain *terrain) {
     const KatanaPose *from = &opening->let_go;
     const float ground_m = terrain_height(terrain, from->guard.x, from->guard.y) + LIES_UP_M;
     const float deep_m = fmaxf(from->guard.z - ground_m, 0.01f);
-    const float takes_s = sqrtf(2 * deep_m / GRAVITY_MPS2);
-    const float t = fminf(opening->time_s - LETS_GO_AT_S, takes_s), share = t / takes_s;
+    opening->falls_s = sqrtf(2 * deep_m / GRAVITY_MPS2);
+    const float t = fminf(opening->time_s - LETS_GO_AT_S, opening->falls_s),
+                share = t / opening->falls_s;
     const Vec3 up = { 0, 0, 1 }, level = vec3_norm((Vec3){ from->axes.fwd.x, from->axes.fwd.y, 0 });
     const BodyAxes flat = body_axes_from(up, vec3_cross(level, up));
     const Vec3 turn = vec3_scale(rotation_between(&from->axes, &flat), share);
@@ -163,10 +181,6 @@ static BodyAxes turned_between(const BodyAxes *from, const BodyAxes *to, float s
     const Vec3 turn = vec3_scale(rotation_between(from, to), share);
     const Vec3 left = rotation_apply(turn, from->left), up = rotation_apply(turn, from->up);
     return body_axes_from(left, rotation_apply(vec3_scale(left, bow), up));
-}
-
-static Vec3 within(const BodyAxes *axes, Vec3 v) {
-    return (Vec3){ vec3_dot(v, axes->fwd), vec3_dot(v, axes->left), vec3_dot(v, axes->up) };
 }
 
 typedef struct { /* a part of her trunk, as she sat, as she will stand, and now */
@@ -187,7 +201,7 @@ static void hang(Vec3 joint[], const Part *part, Joint which, Joint on) {
 static void rise_trunk(const DuelOpening *opening, Skeleton *body, const Skeleton *to) {
     const Skeleton *sat = &opening->sat;
     const float u = clampf(risen(opening), 0, 1), share = shape_smooth(0.12f, 1, u);
-    const float bow = BOWS_RAD * sinf(PI_F * sqrtf(u));
+    const float bow = BOWS_RAD * sinf(PI_F * shape_smooth(0, BOW_ENDS, u));
     Vec3 *joint = body->joint;
     body->pelvis = turned_between(&sat->pelvis, &to->pelvis, share, 0.5f * bow);
     body->chest = turned_between(&sat->chest, &to->chest, share, bow);
@@ -236,11 +250,25 @@ static void rise_leg(const DuelOpening *opening, Skeleton *body, const Skeleton 
     const Vec3 bends = vec3_lerp(vec3_sub(sat->joint[knee], sat->joint[hip]),
                                  vec3_sub(to->joint[knee], to->joint[hip]), share);
     joint[knee] = limb_middle_joint(joint[hip], joint[ankle], (LimbLengths){ THIGH_M, SHANK_M },
-                                    vec3_add(bends, vec3_scale(fwd, 0.3f)));
+                                    vec3_add(bends, vec3_scale(fwd, share * (1 - share))));
 }
 
 static BodyAxes along(Vec3 fwd, Vec3 edge) {
     return body_axes_from(vec3_cross(edge, fwd), edge);
+}
+
+/* It goes up with her hips, clear of her knees, and round before her into the sash. */
+static Sheath into_sash(const DuelOpening *opening, const Skeleton *body, const Sheath *worn) {
+    const float share = shape_smooth(SASH_FROM, SASH_TO, risen(opening));
+    const float lifted = shape_smooth(0, SASH_FROM, risen(opening)) * (1 - share);
+    const Vec3 hips = body->joint[JOINT_PELVIS];
+    Vec3 mouth =
+        vec3_lerp(opening->lap.mouth, within(&body->pelvis, vec3_sub(worn->mouth, hips)), share);
+    mouth.x += CLEARS_HER_M * sinf(PI_F * share);
+    mouth.z += CLEARS_HER_M * lifted;
+    const Vec3 to_tip = vec3_lerp(opening->lap.to_tip, within(&body->pelvis, worn->to_tip), share);
+    return (Sheath){ vec3_add(hips, body_axes_vector(&body->pelvis, mouth)),
+                     vec3_norm(body_axes_vector(&body->pelvis, to_tip)) };
 }
 
 static void set_channel(HeroSword *sword, SwordChannel which, float to) {
@@ -252,17 +280,17 @@ static void set_channel(HeroSword *sword, SwordChannel which, float to) {
 static KatanaPose move_sword(const DuelOpening *opening, const HerParts *her, const Fighter *she) {
     const float t = opening->time_s;
     const float lowers = shape_smooth(0, LOWERS_IN_S, t - DRAWS_AT_S - DRAWS_IN_S);
+    const float there = shape_smooth(0, HAND_GOES_S, t - LETS_GO_AT_S);
     const float flat = shape_smooth(0, TURNS_IN_S, t - TURNS_AT_S) * (1 - lowers);
-    const float in_sash = shape_smooth(SASH_FROM, SASH_TO, risen(opening));
     const float out_m = BLADE_M * shape_smooth(0, DRAWS_IN_S, t - DRAWS_AT_S);
     HeroSword *sword = her->sword;
     set_channel(sword, SWORD_SHEATH_TURN, flat);
     /* a hand is on it: else it would be shown as she wears it when she walks */
-    set_channel(sword, SWORD_RIGHT, lerpf(1, sword->channel[SWORD_RIGHT], lowers));
+    set_channel(sword, SWORD_LEFT_MOUTH, lerpf(1, sword->channel[SWORD_LEFT_MOUTH], lowers));
+    set_channel(sword, SWORD_RIGHT, lerpf(there, sword->channel[SWORD_RIGHT], lowers));
     hero_sword_follow(sword, her->body, she->sword.pose.guard, &she->sword.pose.axes, false);
     const Sheath worn = sword->sheath;
-    sword->sheath = (Sheath){ vec3_lerp(opening->lap.mouth, worn.mouth, in_sash),
-                              vec3_norm(vec3_lerp(opening->lap.to_tip, worn.to_tip, in_sash)) };
+    sword->sheath = into_sash(opening, her->body, &worn);
     const Vec3 edge = body_axes_vector(&her->body->pelvis, vec3_lerp(EDGE_WORN, EDGE_FLAT, flat));
     const Vec3 fwd = sword->sheath.to_tip;
     KatanaPose pose = { vec3_sub(sword->sheath.mouth, vec3_scale(fwd, out_m)), along(fwd, edge) };
@@ -283,36 +311,70 @@ typedef struct { /* where a hand goes: the middle of the fist; so far it is ther
     float there, is_hers;
 } Reach;
 
+static Vec3 palm_of(const Skeleton *body, int32_t side) {
+    return vec3_lerp(body->joint[joint_of(JOINT_WRIST, side)],
+                     body->joint[joint_of(JOINT_HAND, side)], 0.5f);
+}
+
 static void move_arm(const Skeleton *sat, Skeleton *body, const Skeleton *to, int32_t side,
                      Reach reach) {
     const Joint shoulder = joint_of(JOINT_SHOULDER, side), elbow = joint_of(JOINT_ELBOW, side),
                 wrist = joint_of(JOINT_WRIST, side), hand = joint_of(JOINT_HAND, side);
     Vec3 *joint = body->joint;
     const Vec3 arm = vec3_norm(vec3_sub(reach.palm, joint[shoulder]));
-    const Vec3 there = vec3_sub(reach.palm, vec3_scale(arm, PALM_M));
-    const Vec3 at = vec3_lerp(vec3_lerp(sat->joint[wrist], there, reach.there), to->joint[wrist],
-                              reach.is_hers);
-    const Vec3 off = vec3_sub(at, joint[shoulder]);
-    const float far_m = fminf(vec3_len(off), 0.995f * (UPPER_ARM_M + FOREARM_M));
-    const Vec3 pole = vec3_lerp(vec3_sub(sat->joint[elbow], sat->joint[shoulder]),
-                                vec3_sub(to->joint[elbow], to->joint[shoulder]), reach.is_hers);
-    const Vec3 fingers = vec3_lerp(
+    const Vec3 fingers = vec3_norm(vec3_lerp(
         vec3_lerp(vec3_norm(vec3_sub(sat->joint[hand], sat->joint[wrist])), arm, reach.there),
-        vec3_norm(vec3_sub(to->joint[hand], to->joint[wrist])), reach.is_hers);
+        vec3_norm(vec3_sub(to->joint[hand], to->joint[wrist])), reach.is_hers));
+    const Vec3 there = vec3_sub(reach.palm, vec3_scale(fingers, PALM_M));
+    const Vec3 ahead = vec3_scale(body->chest.fwd, HAND_AHEAD_M * sinf(PI_F * reach.there));
+    const Vec3 off = vec3_sub(vec3_add(vec3_lerp(sat->joint[wrist], there, reach.there), ahead),
+                              joint[shoulder]);
+    const float far_m = fminf(vec3_len(off), 0.995f * (UPPER_ARM_M + FOREARM_M));
+    const Vec3 hangs = body_axes_vector(
+        &body->chest, (Vec3){ -0.10f, 0.20f * side_sign(side), -0.20f }); /* out, down and back */
+    const Vec3 pole =
+        vec3_lerp(vec3_lerp(vec3_sub(sat->joint[elbow], sat->joint[shoulder]), hangs, reach.there),
+                  vec3_sub(to->joint[elbow], to->joint[shoulder]), reach.is_hers);
     joint[wrist] = vec3_add(joint[shoulder], vec3_scale(vec3_norm(off), far_m));
     joint[elbow] = limb_middle_joint(joint[shoulder], joint[wrist],
                                      (LimbLengths){ UPPER_ARM_M, FOREARM_M }, pole);
-    joint[hand] = vec3_add(joint[wrist], vec3_scale(vec3_norm(fingers), HAND_M));
+    joint[hand] = vec3_add(joint[wrist], vec3_scale(fingers, HAND_M));
 }
 
+static Vec3 grip_of(const KatanaPose *sword) {
+    return vec3_sub(sword->guard, vec3_scale(sword->axes.fwd, RIGHT_GRIP_M));
+}
+
+/* Her right hand has the hilt from the moment it is there, as the hand of the fight has it in the
+ * end; what her arm cannot reach the sword gives way. Her left one goes to the sheath. */
 static void move_arms(const DuelOpening *opening, const HerParts *her, const KatanaPose *sword,
-                      const Skeleton *to) {
+                      const Fighter *she) {
     const Sheath *sheath = &her->sword->sheath;
     const float t = opening->time_s;
     const float there = shape_smooth(0, HAND_GOES_S, t - LETS_GO_AT_S),
                 lowers = shape_smooth(0, LOWERS_IN_S, t - DRAWS_AT_S - DRAWS_IN_S);
-    const Vec3 hilt = vec3_sub(sword->guard, vec3_scale(sword->axes.fwd, RIGHT_GRIP_M)),
-               mouth = vec3_add(sheath->mouth, vec3_scale(sheath->to_tip, ON_SHEATH_M));
-    move_arm(&opening->sat, her->body, to, SIDE_RIGHT, (Reach){ hilt, there, lowers });
-    move_arm(&opening->sat, her->body, to, SIDE_LEFT, (Reach){ mouth, there, lowers });
+    const Vec3 fights = vec3_sub(palm_of(&she->body, SIDE_RIGHT), grip_of(&she->sword.pose));
+    const Vec3 hilt = vec3_add(grip_of(sword), vec3_scale(fights, lowers));
+    const Vec3 mouth = vec3_add(sheath->mouth, vec3_scale(sheath->to_tip, ON_SHEATH_M));
+    const Vec3 left = vec3_lerp(mouth, palm_of(&she->body, SIDE_LEFT), lowers);
+    move_arm(&opening->sat, her->body, &she->body, SIDE_RIGHT, (Reach){ hilt, there, lowers });
+    move_arm(&opening->sat, her->body, &she->body, SIDE_LEFT, (Reach){ left, there, lowers });
+    const Vec3 gives =
+        there < 1 ? (Vec3){ 0, 0, 0 } : vec3_sub(palm_of(her->body, SIDE_RIGHT), hilt);
+    her->sword->sweep.base = vec3_add(her->sword->sweep.base, gives);
+    her->sword->sweep.tip = vec3_add(her->sword->sweep.tip, gives);
+    let_hands_go(her, 1 - there);
+}
+
+/* out of what they did while she sat; meanwhile they turn with her arms */
+static void let_hands_go(const HerParts *her, float left) {
+    HeroSit *sit = her->sit;
+    sit->hands_left = left;
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
+        const Vec3 *joint = her->body->joint;
+        const Vec3 fingers = vec3_norm(
+            vec3_sub(joint[joint_of(JOINT_HAND, side)], joint[joint_of(JOINT_WRIST, side)]));
+        sit->hand_prev[side] = sit->hand[side];
+        sit->hand[side].axes = along(fingers, sit->hand[side].axes.up);
+    }
 }

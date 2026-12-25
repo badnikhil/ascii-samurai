@@ -17,6 +17,7 @@
 #define TEARS_HALF_M 0.28f
 #define TEARS_UP_M 0.22f /* over the ground: a torn way, no mown lane */
 #define TEARS_J 600.0f
+#define WAVE_KEEPS_PER_S 1.8f /* of what others lose: 1 / SHOCK_FADES_S */
 #define DUST_RINGS 3
 
 static Vec3 ground_under(const Terrain *terrain, Vec3 at) {
@@ -29,6 +30,7 @@ static void raise_dust(FightWorld *world, const Terrain *terrain, Vec3 at, float
 }
 
 static void begin_ring(FightWorld *world, const Terrain *terrain, Vec3 at, float hard) {
+    world->carries = false;
     world->ring = (Shock){ .is_on = true, .at = ground_under(terrain, at), .hard = hard };
 }
 
@@ -122,6 +124,7 @@ static void ring_goes_on(FightWorld *world, const WorldParts *parts, float dt_s)
         }
     }
     ring->age_s += dt_s;
+    ring->hard *= world->carries ? expf(WAVE_KEEPS_PER_S * dt_s) : 1;
     if (ring->age_s > SHOCK_LASTS_S) {
         *ring = (Shock){ 0 };
         return;
@@ -147,6 +150,10 @@ void fight_world_step(FightWorld *world, const WorldParts *parts, const TaleSign
         raise_dust(world, parts->terrain, sign->at, 1.1f * sign->hard);
         break;
     case SIGN_RING: begin_ring(world, parts->terrain, sign->at, sign->hard); break;
+    case SIGN_WAVE:
+        begin_ring(world, parts->terrain, sign->at, sign->hard);
+        world->carries = true;
+        break;
     case SIGN_STREAK:
         if (vec3_len(vec3_sub(sign->to, sign->at)) > 0.01f) {
             tear_grass(parts, sign->at, sign->to, dt_s);

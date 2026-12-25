@@ -20,6 +20,10 @@ typedef struct { /* two joints are never nearer or farther than this */
 } FallRope;
 
 typedef struct {
+    /* Where he began to fall, over the ground: the joints below are counted from there. Friction
+     * moves them by 6 um in a step, and 400 m from the corner of the land a float knows no such
+     * way: there nothing held him, and he slid until he was stopped. */
+    Vec2 origin;
     Vec3 at[JOINT_COUNT], was[JOINT_COUNT]; /* now and FALL_DT_S before */
     FallRope rope[FALL_ROPES_MAX];
     int32_t rope_count;

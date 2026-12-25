@@ -274,11 +274,11 @@ float hat_leaves(vec3 pos, vec3 way) {
     vec3 hit = off + way * (max(under, 0.0) / rise);
     return smoothstep(0.90, 1.06, length(hit + hat_up.xyz * (max(under, 0.0) - 0.0) * 0.0) / hat.w);
 }
-// the ring of a stopped blow on water: one crest, and two smaller ones behind it; 0..1
+// the ring of a stopped blow on water: one crest, and two smaller ones behind it, wider the farther it has run; 0..1
 float shock_on_water(vec2 at) {
     if (shock.w <= 0.0) return 0.0;
-    float behind = shock.z - length(at - shock.xy), sum = 0.0;
-    for (int i = 0; i < 3; i++) sum += exp(-pow((behind - 0.42 * float(i)) / (0.10 + 0.03 * float(i)), 2.0)) * (1.0 - 0.33 * float(i));
+    float behind = shock.z - length(at - shock.xy), grown = 1.0 + 0.28 * shock.z, sum = 0.0;
+    for (int i = 0; i < 3; i++) sum += exp(-pow((behind - 0.42 * grown * float(i)) / ((0.10 + 0.03 * float(i)) * grown), 2.0)) * (1.0 - 0.33 * float(i));
     return min(sum * smoothstep(0.0, 0.25, shock.w), 1.0);
 }
 float world_left() { return 1.0 - air.w; }
