@@ -9,8 +9,9 @@
 #include "rotation.h"
 
 #define HER_ARM_M (UPPER_ARM_M + FOREARM_M + 0.5f * HAND_M)
-#define ARM_MOST 0.985f    /* of its length: never quite straight */
-#define ARM_LEAST 0.38f    /* folded: the elbow at some 135 degrees */
+#define ARM_MOST 0.985f /* of its length: never quite straight */
+#define ARM_LEAST 0.38f /* folded: the elbow at some 135 degrees */
+#define HER_SWORD_KG 1.1f
 #define HANDS_KG 1.0f      /* both, with what of the forearms goes along */
 #define HANDS_BACK_M 0.14f /* behind the guard, on average */
 #define HANDS_RADPS 38.0f  /* how stiff the arms are: of the springs that pull at the hilt */
@@ -43,8 +44,10 @@
 #define POSTURE_PER_S 5.0f
 #define FREE_FROM 0.6f  /* of the recovery */
 #define LIMB_GIVES 0.8f /* of how deep the blade is, in each part of a step */
-#define LIMB_MOST_M 0.004f
+#define LIMB_MOST_M 0.008f
 #define EASES_S 0.15f
+#define STEPS_OFF_M 0.13f
+#define STEPS_OFF_S 0.18f
 #define REACHES_S 0.32f /* for a sword that sticks in the ground */
 #define DRAWS_S 0.24f
 #define BENDS_MOST_M 0.30f
@@ -93,7 +96,7 @@ static void sword_drops(Fighter *f, float dt_s);
 static SteelFighter steel_of(const Fighter *f, const Vec3 was[JOINT_COUNT], const Terrain *terrain,
                              float dt_s);
 static void take_push(Fighter *f, const SteelFighter *steel);
-static void give_way(Fight *fight, const SteelFighter steel[]);
+static void give_way(Fight *fight, const SteelFighter steel[], const Terrain *terrain);
 static void limbs_give_way(Fighter *f, const BladeShape *blade, const BodyShape *body, bool is_own);
 static void hits_tell(Fight *fight, const FightEvent *event);
 static void falls(Fighter *f, const Terrain *terrain, float dt_s);
@@ -440,7 +443,7 @@ void fight_step(Fight *fight, const FighterWish wish[], const Terrain *terrain, 
                 pose_body(&fight->all[i]);
             }
         }
-        give_way(fight, steel);
+        give_way(fight, steel, terrain);
         bool is_back[FIGHTERS_MAX] = { false };
         const int32_t rounds = 2 * count;
         for (int32_t round = 0; round <= rounds; round++) {
@@ -491,7 +494,9 @@ static void goes_back(Fighter *f, const Before *b) {
     f->lean = b->lean;
     f->wants = b->wants; /* feet and hips too, or his legs close on the blade */
     f->eases_s = EASES_S;
-    memcpy(f->foot, b->foot, sizeof f->foot);
+    if (f->steps_off_s <= 0) {
+        memcpy(f->foot, b->foot, sizeof f->foot);
+    }
     f->sword.pose = b->sword.pose;
     f->hips_mps = vec3_scale(b->hips_mps, 0.5f);
     f->face_radps = f->chest_radps = 0;
@@ -707,8 +712,12 @@ static void body_moves(Fight *fight, int32_t which, const Terrain *terrain, floa
     const float ground_m = 0.5f * (f->foot[0].to.z + f->foot[1].to.z);
     const float high_m =
         fminf(ground_m + HIPS_HIGH * f->make.build.hip_m - f->wants.down_m, legs_let_m(f, true));
+    const float run_was_m = f->run.up_m;
+    fight_run_step(&f->run, f->foot, hypotf(f->hips_mps.x, f->hips_mps.y),
+                   f->make.strength * HER_SWORD_KG / f->make.sword_kg, dt_s);
+    f->hips.z -= run_was_m; /* the springs know nothing of it */
     f->hips_mps.z += spring(high_m - f->hips.z, f->hips_mps.z, HIPS_RADPS, 1) * dt_s;
-    f->hips.z += f->hips_mps.z * dt_s;
+    f->hips.z += f->hips_mps.z * dt_s + f->run.up_m;
     const float most_m = legs_let_m(f, false);
     if (f->hips.z > most_m) {
         f->hips.z = most_m;
@@ -716,11 +725,12 @@ static void body_moves(Fight *fight, int32_t which, const Terrain *terrain, floa
     }
     /* he turns, the trunk after the hips */
     fight_look_step(fight, which, to_face, dt_s);
+    f->steps_off_s = fmaxf(f->steps_off_s - dt_s, 0);
     const float turn = angle_to(f->face_rad, f->look.faces_rad);
     f->face_radps += spring(clampf(turn, -0.7f, 0.7f), f->face_radps, FACE_RADPS, 1) * dt_s;
     f->face_radps = clampf(f->face_radps, -FACE_MOST_RADPS, FACE_MOST_RADPS);
     f->face_rad = remainderf(f->face_rad + f->face_radps * dt_s, TAU_F);
-    const float looks = f->phase == PHASE_GUARD ? f->look.chest_rad : 0;
+    const float looks = (f->phase == PHASE_GUARD ? f->look.chest_rad : 0) + f->run.chest_rad;
     f->chest_radps +=
         spring(f->wants.chest_rad + looks - f->chest_rad, f->chest_radps, CHEST_RADPS, 0.8f) * dt_s;
     f->chest_rad += f->chest_radps * dt_s;
@@ -881,7 +891,9 @@ static KatanaPose where_hands_go(const Fight *fight, int32_t which) {
         f->wish.at >= 0 && f->wish.at < fight->count) {
         return parry_pose(fight, which);
     }
-    return in_world(f, &f->wants);
+    KatanaPose there = in_world(f, &f->wants);
+    there.guard.z += f->run.carried_m;
+    return there;
 }
 
 /* His blade meets the other's across it with its strong part, then beats it back. */
@@ -1049,8 +1061,18 @@ static void take_push(Fighter *f, const SteelFighter *steel) {
     f->chest_radps += clampf(steel->turn_ns_m / (0.022f * kg), -0.25f, 0.25f);
 }
 
+/* A leg that stands does not go with the hips: he sets that foot away from the blade. */
+static void steps_off(Fighter *f, int32_t side, Vec2 way, const Terrain *terrain) {
+    FighterFoot *foot = &f->foot[side];
+    if (fight_foot_stands(foot) && fight_foot_stands(&f->foot[1 - side])) {
+        const float x = foot->to.x + STEPS_OFF_M * way.x, y = foot->to.y + STEPS_OFF_M * way.y;
+        foot->to = (Vec3){ x, y, terrain_height(terrain, x, y) };
+        foot->step_s = foot->left_s = f->steps_off_s = STEPS_OFF_S;
+    }
+}
+
 /* A body that touches her blade is pushed off it, on its feet. */
-static void give_way(Fight *fight, const SteelFighter steel[]) {
+static void give_way(Fight *fight, const SteelFighter steel[], const Terrain *terrain) {
     for (int32_t i = 0; i < fight->count; i++) {
         const BladeShape blade = blade_shape(&steel[i].pose, steel[i].long_m);
         for (int32_t k = 0; !steel[i].is_loose && k < fight->count; k++) {
@@ -1062,20 +1084,26 @@ static void give_way(Fight *fight, const SteelFighter steel[]) {
                 continue;
             }
             Vec2 out = { 0, 0 };
+            int32_t deepest = 0;
             for (int32_t n = 0; n < SOLID_COUNT * BLADE_PIECES; n++) {
                 const BladeGap gap =
                     blade_to_part(&blade, n % BLADE_PIECES, &steel[k].body.part[n / BLADE_PIECES]);
                 if (gap.gap_m < 0 && -gap.gap_m > vec2_len(out)) {
                     const Vec2 way = vec2_norm((Vec2){ -gap.normal.x, -gap.normal.y });
                     out = vec2_scale(way, -gap.gap_m);
+                    deepest = n / BLADE_PIECES;
                 }
             }
             const float lets_m = steel[i].is_hers ? 0 : YIELDS_FROM_M;
             if (vec2_len(out) > lets_m) {
                 const Vec2 way = vec2_norm(out);
                 const float goes = f->hips_mps.x * way.x + f->hips_mps.y * way.y;
-                f->hips.x += 0.5f * out.x;
-                f->hips.y += 0.5f * out.y;
+                const float gives = steel[i].is_hers ? 1 : 0.5f;
+                if (steel[i].is_hers && deepest >= SOLID_SHANK) {
+                    steps_off(f, deepest - SOLID_SHANK, way, terrain);
+                }
+                f->hips.x += gives * out.x;
+                f->hips.y += gives * out.y;
                 const float shoves = steel[i].is_hers ? fmaxf(0.4f - goes, 0) : 0;
                 f->hips_mps.x += way.x * shoves;
                 f->hips_mps.y += way.y * shoves;

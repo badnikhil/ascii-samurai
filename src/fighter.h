@@ -15,6 +15,7 @@
 #include "fight_feet.h"
 #include "fight_looks.h"
 #include "fight_moves.h"
+#include "fight_run.h"
 #include "fight_steel.h"
 #include "rise.h"
 #include "stance.h"
@@ -93,6 +94,7 @@ typedef struct {
     float face_rad, face_radps;   /* the hips */
     float chest_rad, chest_radps; /* against the hips */
     FighterLook look;
+    FighterRun run;
     Vec2 lean, lean_ps; /* of the trunk in the world */
     FighterFoot foot[SIDE_COUNT];
     FighterSword sword;
@@ -104,6 +106,7 @@ typedef struct {
     Vec2 cut_to;          /* there his front foot comes down in a cut */
     bool foot_goes;       /* to cut_to, and stays there until the cut has run out */
     int32_t parts_left;   /* of this step */
+    float steps_off_s;    /* so long a foot goes out of the way of her blade, whatever stops him */
     float eases_s;        /* he was held back; so long until he is where he would be */
     MovePose from, wants; /* where the phase began, in his own frame; where the hands go */
     KatanaPose wants_was; /* in the world, a part of a step ago */

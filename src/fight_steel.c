@@ -352,7 +352,8 @@ float fight_steel_depth(const SteelFighter all[], int32_t count, int32_t *who, i
                     gap_m = fminf(gap_m, blade_to_blade(&blade, p, &other, q).gap_m);
                 }
                 for (int32_t part = 0; part < SOLID_COUNT; part++) {
-                    if (i != k || is_own_solid(part)) {
+                    /* hers against herself is up to whoever poses her */
+                    if (i != k || (is_own_solid(part) && !all[i].is_hers)) {
                         gap_m =
                             fminf(gap_m, blade_to_part(&blade, p, &all[k].body.part[part]).gap_m);
                     }
