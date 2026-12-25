@@ -14,6 +14,7 @@
 /* slower: steps and bumps do not shake the picture; but close to her a jump would leave it */
 #define FOLLOW_UP_PER_S 5.0f
 #define ZOOM_PER_S 7.0f
+#define WATCH_PER_S 3.0f
 #define CLEAR_OF_GROUND_M 0.30f
 #define SIGHT_SAMPLES 12 /* between her and the camera */
 
@@ -45,6 +46,18 @@ void orbit_step(Orbit *orbit, Vec3 feet, float dt_s) {
     spring_step(&orbit->follow.z, &orbit->follow_mps.z, feet.z, FOLLOW_UP_PER_S * near * near,
                 dt_s);
     orbit->distance_m = lerpf(orbit->wanted_m, orbit->distance_m, expf(-ZOOM_PER_S * dt_s));
+}
+
+void orbit_watch(Orbit *orbit, const Orbit *from, float dt_s) {
+    orbit->prev = orbit->follow;
+    orbit->prev_distance_m = orbit->distance_m;
+    orbit->yaw_rad = from->yaw_rad;
+    orbit->held_pitch = from->held_pitch;
+    orbit->wanted_m = from->wanted_m;
+    spring_step(&orbit->follow.x, &orbit->follow_mps.x, from->follow.x, WATCH_PER_S, dt_s);
+    spring_step(&orbit->follow.y, &orbit->follow_mps.y, from->follow.y, WATCH_PER_S, dt_s);
+    spring_step(&orbit->follow.z, &orbit->follow_mps.z, from->follow.z, WATCH_PER_S, dt_s);
+    orbit->distance_m = lerpf(orbit->wanted_m, orbit->distance_m, expf(-WATCH_PER_S * dt_s));
 }
 
 static float pitch_at(float distance_m) {

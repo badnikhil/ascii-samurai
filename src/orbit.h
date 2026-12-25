@@ -30,6 +30,8 @@ typedef struct {              /* one display frame's camera */
 Orbit orbit_start(Vec3 feet);
 void orbit_come_to(Orbit *orbit, Vec3 feet); /* she was put somewhere else: the camera jumps too */
 void orbit_step(Orbit *orbit, Vec3 feet, float dt_s);
+/* instead of orbit_step: it goes slowly to look at `at` from there, and then stands still */
+void orbit_watch(Orbit *orbit, const Orbit *from, float dt_s);
 /* 1 is one click of the wheel nearer */
 void orbit_move_in(Orbit *orbit, float clicks);
 void orbit_next_stage(Orbit *orbit);

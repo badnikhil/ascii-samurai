@@ -46,6 +46,7 @@ typedef struct {
     float stare_s;
     bool struck[BANDIT_KINDS]; /* he has begun his part of the great blow */
     bool guards;
+    bool alone;           /* the great blow, without the heavy one */
     bool falls_now;       /* the blow of all three */
     int32_t pressed;      /* so many blades stood on hers */
     bool met;             /* the two blades, where she was */

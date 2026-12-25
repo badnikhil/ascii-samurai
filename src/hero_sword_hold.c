@@ -153,6 +153,24 @@ void hero_sword_hold(HeroSword *sword, Skeleton *body, const SwordSurroundings *
     put_hands(sword, body);
 }
 
+void hero_sword_follow(HeroSword *sword, const Skeleton *body, Vec3 guard, const BodyAxes *axes) {
+    SwordSweep *sweep = &sword->sweep;
+    sword->prev_axes = sword->axes;
+    sword->prev_sheath = sword->sheath;
+    sweep->prev_base = sweep->base;
+    sweep->prev_tip = sweep->tip;
+    sword->axes = *axes;
+    sword->sheath = sheath_now(sword, body);
+    sweep->base = guard;
+    sweep->tip = vec3_add(guard, vec3_scale(axes->fwd, BLADE_M));
+    sweep->edge = axes->up;
+    sweep->cutting = false;
+    sweep->tip_mps = vec3_len(vec3_sub(sweep->tip, sweep->prev_tip)) / SIM_DT_S;
+    sword->cut.count = 0;
+    note_trail(sword);
+    sword->trail_mps[sword->trail_head] = sweep->tip_mps;
+}
+
 void hero_sword_stick(HeroSword *sword, float had_j) {
     if (had_j < STICKS_FROM_J || sword->blow_is_over) {
         sword->blow_is_over = true;

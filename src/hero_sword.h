@@ -127,6 +127,10 @@ HeroStance hero_sword_stance(const HeroSword *sword);
  * lets it, then her arms to it */
 void hero_sword_hold(HeroSword *sword, Skeleton *body, const SwordSurroundings *around, float dt_s);
 
+/* Instead of hero_sword_step and hero_sword_hold, when a fight moves her: the sword is there, and
+ * only its way since the last step is noted. */
+void hero_sword_follow(HeroSword *sword, const Skeleton *body, Vec3 guard, const BodyAxes *axes);
+
 /* between the last two steps, for the drawing */
 SwordHold hero_sword_at(const HeroSword *sword, float alpha);
 Sheath hero_sheath_at(const HeroSword *sword, float alpha);

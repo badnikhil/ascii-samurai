@@ -6,8 +6,9 @@
 
 #define STONE_X_M 345.0f
 #define STONE_Y_M 376.0f
-#define STONE_HALF_M 0.68f /* of the round solid thing under her; the stone that is seen is wider \
-                            */
+#define STONE_HALF_M                                                             \
+    0.68f /* of the round solid thing under her; the stone that is seen is wider \
+           */
 #define STONE_UP_M 0.17f
 #define FACES_RAD 0.7f
 #define EVENING_DAY 172
