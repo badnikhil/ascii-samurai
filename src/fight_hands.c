@@ -33,6 +33,7 @@ static KatanaPose where_hands_go(const Fight *fight, int32_t which);
 static KatanaPose parry_pose(const Fight *fight, int32_t which);
 static void hands_pull(Fighter *f, const KatanaPose *wants, float dt_s);
 static void hands_hold(Fighter *f, float dt_s);
+static KatanaPose towards_sheath(const Fighter *f, const KatanaPose *from);
 
 void fighter_hands_move(Fight *fight, int32_t which, float dt_s) {
     Fighter *f = &fight->all[which];
@@ -166,8 +167,35 @@ static void hands_pull(Fighter *f, const KatanaPose *wants, float dt_s) {
 /* Hers go where they go: the speed that takes the sword there within this part of a step. */
 static void hands_hold(Fighter *f, float dt_s) {
     FighterSword *sword = &f->sword;
-    const KatanaPose wants = fighter_in_world(f, &f->wants);
+    KatanaPose wants = fighter_in_world(f, &f->wants);
+    if (f->wish.to_sheath > 0) {
+        wants = towards_sheath(f, &wants);
+    }
     sword->vel_mps = vec3_scale(vec3_sub(wants.guard, sword->pose.guard), 1 / dt_s);
     sword->spin_radps = vec3_scale(rotation_between(&sword->pose.axes, &wants.axes), 1 / dt_s);
     f->wants_was = wants;
+}
+
+Sheath fighter_sheath(const Fighter *f) {
+    HeroSword probe = { 0 }; /* it knows where the sheath hangs on her */
+    probe.channel[SWORD_SHEATH_TURN] = f->wish.sheath_turn;
+    hero_sword_follow(&probe, &f->body, f->sword.pose.guard, &f->sword.pose.axes, false);
+    return probe.sheath;
+}
+
+/* in line with it, her edge up as she wears it or outward as it lies flat */
+static KatanaPose towards_sheath(const Fighter *f, const KatanaPose *from) {
+    const Sheath sheath = fighter_sheath(f);
+    const Vec3 edge = vec3_lerp(f->body.pelvis.up, f->body.pelvis.left, f->wish.sheath_turn);
+    const Vec3 left = vec3_cross(edge, sheath.to_tip);
+    const BodyAxes axes = body_axes_from(left, vec3_cross(sheath.to_tip, left));
+    const Vec3 guard = vec3_sub(sheath.mouth, vec3_scale(sheath.to_tip, f->wish.out_m));
+    const float share = f->wish.to_sheath;
+    if (share >= 1) {
+        return (KatanaPose){ guard, axes };
+    }
+    const Vec3 turn = vec3_scale(rotation_between(&from->axes, &axes), share);
+    return (KatanaPose){ vec3_lerp(from->guard, guard, share),
+                         body_axes_from(rotation_apply(turn, from->axes.left),
+                                        rotation_apply(turn, from->axes.up)) };
 }

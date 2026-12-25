@@ -28,7 +28,12 @@ static const Framing COMING = { FROM_BANK, 1.8f, 0.25f, 19, 0.24f, 3, 0 },
                      CREEPS = { FROM_BANK, -0.4f, 0.35f, 11.0f, 0.24f, 2, 0 },
                      FACE = { FROM_FRONT, 0, 0.95f, 5.0f, 0.03f, 6, 0.02f },
                      ALL = { FROM_BEHIND, 0.6f, 0.25f, 8.5f, 0.28f, 4, 1.10f },
-                     OFF = { FROM_BEHIND, 3.2f, 0.20f, 16.5f, 0.38f, 5, 0.10f };
+                     OFF = { FROM_BEHIND, 3.2f, 0.20f, 16.5f, 0.38f, 5, 0.10f },
+                     THEY_RISE = { FROM_BEHIND, 4.5f, 0.30f, 14.0f, 0.24f, 2, 0.45f },
+                     PASSES = { FROM_BANK, 4.2f, 0.45f, 13.5f, 0.17f, 5, 0 },
+                     BACK = { FROM_FRONT, 0.4f, 0.75f, 5.2f, 0.06f, 5, 0.22f },
+                     GUARD = { FROM_FRONT, 0.1f, 0.90f, 2.9f, 0.05f, 2.5f, 0.30f },
+                     THEY_FALL = { FROM_FRONT, 1.2f, 0.60f, 5.8f, 0.10f, 3, 0.26f };
 
 /* THROWER's sheath in his sash, (forward, left, up) from the pelvis, for legs as long as hers */
 static const Vec3 SHEATH_AT = { 0.13f, 0.175f, 0.135f }, SHEATH_WAY = { -0.84f, 0.22f, -0.42f };
@@ -62,6 +67,8 @@ static void show(const Duel *duel, Skeleton *her, HeroSword *sword, Bandits *ban
     *her = she->body;
     her->head_prev = with_chin_up(&she->body.head_prev, duel->chin_was_rad);
     her->head = with_chin_up(&she->body.head, duel->chin_rad);
+    sword->channel[SWORD_SHEATH_TURN] = she->wish.sheath_turn;
+    sword->channel[SWORD_LEFT_MOUTH] = duel->tale.beat >= BEAT_SHEATHES ? she->wish.left_goes : 0;
     hero_sword_follow(sword, her, she->sword.pose.guard, &she->sword.pose.axes,
                       duel->tale.dash_s > 0);
     bandits->count = BANDIT_KINDS;
@@ -109,6 +116,13 @@ static const Framing *framing_of(const FightTale *tale) {
     case BEAT_GONE: return sees_her_face(tale) ? &FACE : &CREEPS;
     case BEAT_BEHIND_THEM: return &FACE;
     case BEAT_THEY_LIE: return &OFF;
+    case BEAT_THEY_RISE:
+    case BEAT_LAST_RUSH: return &THEY_RISE;
+    case BEAT_LEAP: return &PASSES;
+    case BEAT_LANDED:
+    case BEAT_WIPES: return &BACK;
+    case BEAT_SHEATHES: return &GUARD;
+    case BEAT_ALL_FALL: return &THEY_FALL;
     default: return &ALL;
     }
 }
