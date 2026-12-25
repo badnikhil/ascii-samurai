@@ -213,6 +213,8 @@ static Vec2 quick_from(const FightTale *tale, float far_m) {
     return beside_her(tale, -far_m * cosf(ASLANT_RAD), -far_m * sinf(ASLANT_RAD));
 }
 
+static bool fetches_sword(const Telling *t, BanditKind kind);
+
 static void sign(FightTale *tale, TaleSignKind kind, Vec3 at, Vec3 to, float hard) {
     tale->sign = (TaleSign){ kind, at, to, hard };
 }
@@ -615,9 +617,13 @@ void fight_tale_step(FightTale *tale, Fight *fight, const Terrain *terrain, Figh
     const Fighter *she = &fight->all[tale->of[SHE]];
     wish[tale->of[SHE]] = (FighterWish){ .at = -1, .face_rad = she->face_rad };
     const Fighter *heavy = man(&t, BANDIT_HEAVY);
-    if (heavy->phase == PHASE_FALLS && heavy->fall.rests && tale->beat >= BEAT_GONE &&
+    if (heavy->phase == PHASE_FALLS && heavy->fall.rests && tale->beat >= BEAT_BOTH_COME &&
         tale->beat <= BEAT_GATHER) {
         fight_rise(fight, tale->of[BANDIT_HEAVY], terrain, 2);
+    }
+    if ((tale->beat == BEAT_BOTH_COME || tale->beat == BEAT_GONE) &&
+        heavy->phase != PHASE_FALLS) { /* far from them, while they are at her */
+        fetches_sword(&t, BANDIT_HEAVY);
     }
     TELL[tale->beat](&t);
     for (int32_t kind = 0; kind < BANDIT_KINDS; kind++) {
