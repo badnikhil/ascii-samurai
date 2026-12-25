@@ -22,13 +22,14 @@
 #define FIGHT_EVENTS_MAX 32
 #define FIGHT_PARTS 16
 
-typedef struct {      /* of a mind, for a step */
-    FighterMove move; /* begins when the body is free for it (fighter_is_free) */
-    bool breaks_off;  /* a wind-up goes back to the guard */
-    int32_t at;       /* whom he faces and cuts at: an index in the fight; -1 nobody */
-    Vec2 go_mps;      /* over the ground, in the world; he steps, he does not glide */
-    float face_rad;   /* only if `at` is -1 */
-    float hurry;      /* 0 calm .. 1 as fast as he can */
+typedef struct {            /* of a mind, for a step */
+    FighterMove move;       /* begins when the body is free for it (fighter_is_free) */
+    bool breaks_off;        /* a wind-up goes back to the guard */
+    int32_t at;             /* whom he faces and cuts at: an index in the fight; -1 nobody */
+    Vec2 go_mps;            /* over the ground, in the world; he steps, he does not glide */
+    float face_rad;         /* only if `at` is -1 */
+    float hurry;            /* 0 calm .. 1 as fast as he can */
+    FighterPosture posture; /* he waits in */
 } FighterWish;
 
 typedef struct { /* what makes one other than the next; fixed for the fight */
@@ -55,9 +56,9 @@ typedef struct {
     FighterPhase phase;
     float phase_s, phase_long_s; /* since it began; it takes so long */
     float poise;                 /* 1 sound .. 0 he falls */
-    bool fell;
-    bool has_hit;          /* in this move: one cut hurts once */
-    int32_t parried_steps; /* since his own parry threw a blade off; -1 never */
+    bool fell, loses_feet;       /* no step catches him any more */
+    bool has_hit;                /* in this move: one cut hurts once */
+    int32_t parried_steps;       /* since his own parry threw a blade off; -1 never */
     /* the body */
     Vec3 hips, hips_mps;
     float face_rad, face_radps;   /* the hips */
@@ -66,6 +67,8 @@ typedef struct {
     FighterFoot foot[SIDE_COUNT];
     FighterSword sword;
     Stance stance;
+    MovePose rests;       /* the posture he waits in, or is on his way to */
+    Vec2 cut_to;          /* there his front foot comes down in a cut */
     MovePose from, wants; /* where the phase began, in his own frame; where the hands go */
     KatanaPose wants_was; /* in the world, a part of a step ago */
     Fall fall;            /* once he falls */

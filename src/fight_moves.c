@@ -8,8 +8,35 @@ typedef struct {
     float wind_s, cut_s, through_s, recover_s;
 } MoveKeys;
 
-static const MovePose GUARD = {
-    { 0.42f, 0, -0.38f }, { 0.90f, 0.02f, 0.42f }, { 0.42f, 0, -0.90f }, 0, -0.08f, 0.03f, 0
+static const MovePose POSTURES[POSTURE_COUNT] = {
+    [POSTURE_MIDDLE] = { { 0.36f, 0, -0.34f },
+                         { 0.92f, 0.01f, 0.39f },
+                         { 0.39f, 0, -0.92f },
+                         -0.10f,
+                         -0.10f,
+                         0,
+                         0 },
+    [POSTURE_HIGH] = { { 0.17f, -0.27f, -0.06f },
+                       { -0.25f, -0.12f, 0.96f },
+                       { 0.96f, 0, 0.25f },
+                       -0.25f,
+                       -0.35f,
+                       0,
+                       0 },
+    [POSTURE_HIDDEN] = { { 0.05f, -0.26f, -0.52f },
+                         { -0.80f, -0.30f, -0.50f },
+                         { -0.50f, 0, -0.85f },
+                         -0.35f,
+                         -0.55f,
+                         0.02f,
+                         0.03f },
+    [POSTURE_LOW] = { { 0.34f, 0, -0.44f },
+                      { 0.91f, 0.02f, -0.40f },
+                      { -0.40f, 0, -0.91f },
+                      -0.10f,
+                      -0.10f,
+                      0,
+                      0.01f },
 };
 static const MoveKeys KEYS[FIGHTER_MOVES] = {
     [MOVE_CUT_RIGHT] = { { { 0.18f, -0.30f, 0.02f },
@@ -36,7 +63,7 @@ static const MoveKeys KEYS[FIGHTER_MOVES] = {
                          0.34f,
                          0.13f,
                          0.16f,
-                         0.36f },
+                         0.62f },
     [MOVE_CUT_LEFT] = { { { 0.18f, 0.28f, 0.02f },
                           { -0.35f, 0.35f, 0.87f },
                           { 0, 0, 0 },
@@ -61,7 +88,7 @@ static const MoveKeys KEYS[FIGHTER_MOVES] = {
                         0.34f,
                         0.13f,
                         0.16f,
-                        0.36f },
+                        0.62f },
     [MOVE_CUT_DOWN] = { { { 0.30f, -0.02f, 0.34f },
                           { -0.50f, 0, 0.87f },
                           { 0, 0, 0 },
@@ -86,7 +113,7 @@ static const MoveKeys KEYS[FIGHTER_MOVES] = {
                         0.38f,
                         0.13f,
                         0.15f,
-                        0.36f },
+                        0.62f },
     [MOVE_CUT_ACROSS] = { { { 0.10f, -0.34f, -0.16f },
                             { -0.55f, -0.78f, 0.28f },
                             { 0, 0, 0 },
@@ -111,7 +138,7 @@ static const MoveKeys KEYS[FIGHTER_MOVES] = {
                           0.34f,
                           0.14f,
                           0.17f,
-                          0.38f },
+                          0.66f },
     [MOVE_CUT_RISING] = { { { 0.18f, -0.28f, -0.48f },
                             { -0.30f, -0.60f, -0.62f },
                             { 0, 0, 0 },
@@ -136,7 +163,7 @@ static const MoveKeys KEYS[FIGHTER_MOVES] = {
                           0.34f,
                           0.14f,
                           0.16f,
-                          0.36f },
+                          0.62f },
     [MOVE_THRUST] = { { { 0.16f, -0.16f, -0.22f },
                         { 0.98f, 0.08f, 0.12f },
                         { 0, 0, -1 },
@@ -161,7 +188,7 @@ static const MoveKeys KEYS[FIGHTER_MOVES] = {
                       0.28f,
                       0.11f,
                       0.08f,
-                      0.32f },
+                      0.55f },
     [MOVE_PARRY] = { { { 0.40f, 0, -0.28f }, { 0.40f, 0, 0.92f }, { 1, 0, 0 }, 0, 0, 0.02f, 0 },
                      { { 0.46f, 0, -0.24f }, { 0.60f, 0, 0.80f }, { 1, 0, 0 }, 0, 0, 0.05f, 0 },
                      { { 0.46f, 0, -0.24f }, { 0.60f, 0, 0.80f }, { 1, 0, 0 }, 0, 0, 0.05f, 0 },
@@ -186,8 +213,8 @@ float move_phase_s(FighterMove move, FighterPhase phase) {
     }
 }
 
-MovePose move_guard(void) {
-    return GUARD;
+MovePose move_posture(FighterPosture posture) {
+    return POSTURES[posture];
 }
 
 MovePose move_between(const MovePose *a, const MovePose *b, float t) {
@@ -232,20 +259,21 @@ static MovePose edged(const MoveKeys *keys, float u) {
     return pose;
 }
 
-MovePose move_pose(FighterMove move, FighterPhase phase, float share, const MovePose *from) {
+MovePose move_pose(FighterMove move, FighterPhase phase, float share, const MovePose *from,
+                   const MovePose *to) {
     const MoveKeys *keys = &KEYS[move];
     const float t = clampf(share, 0, 1);
     if (move == MOVE_NONE || phase == PHASE_GUARD) {
-        return GUARD;
+        return *to;
     }
     switch (phase) {
     case PHASE_WIND_UP: {
-        const MovePose to = edged(keys, 0);
-        return move_between(from, &to, eased(t));
+        const MovePose wound = edged(keys, 0);
+        return move_between(from, &wound, eased(t));
     }
     case PHASE_CUT: return edged(keys, t * t);
     case PHASE_THROUGH: return edged(keys, 1 + t * (2 - t));
-    case PHASE_RECOVER: return move_between(from, &GUARD, eased(t));
-    default: return GUARD;
+    case PHASE_RECOVER: return move_between(from, to, eased(t));
+    default: return *to;
     }
 }
