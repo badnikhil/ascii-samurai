@@ -3,6 +3,7 @@
 #include <math.h>
 
 #include "hash.h"
+#include "lane_roof.h"
 #include "lane_set.h"
 #include "look_lamps.h"
 #include "set_build.h"
@@ -18,17 +19,7 @@
 #define WALL_TOP_M 3.0f
 #define POST_M LANE_POST_M
 
-/* Higher than most and less deep: the camera looks down by 48 degrees, and the eaves must not hide
- * the doors. */
 #define EAVE_M LANE_EAVE_M
-#define EAVE_OUT_M 0.70f
-#define GABLE_OUT_M 0.40f
-#define RIDGE_M 4.75f
-#define SAG_M 0.16f  /* a tiled roof hangs like a cloth */
-#define LIFT_M 0.10f /* and rises at both ends */
-#define ROOF_COLS 17
-#define ROOF_ROWS 7
-#define TILE_M 0.165f
 
 /* she walks under them (1.65 m and her hair), and over them are the eaves */
 #define LANTERN_HALF_M 0.27f
@@ -50,11 +41,7 @@ static const SetWeave BOARDS = { "==#=H=#=", SET_WOOD, { 0.068f, 0.085f }, 1.0f,
 static const SetWeave BOARD_EDGE = { "====-", SET_WOOD, { 0.075f, 0.10f }, 1.25f, 0.15f };
 static const SetWeave OLD_BOARDS = { "||l|!:|i", SET_BEAM, { 0.080f, 0.125f }, 0.75f, 0.35f };
 static const SetWeave POSTS = { "|l|H|I", SET_BEAM, { 0.055f, 0.110f }, 1.5f, 0.15f };
-static const SetWeave BEAMS = { "==-==~", SET_BEAM, { 0.070f, 0.110f }, 1.4f, 0.20f };
 static const SetWeave PLASTER = { "::%:;:%.", SET_PLASTER, { 0.064f, 0.090f }, 1.7f, 0.12f };
-static const SetWeave TILES = { "U", SET_TILE, { TILE_M, TILE_M }, 0.80f, 0.35f };
-static const SetWeave TILE_ENDS = { "O@", SET_TILE, { 0.150f, 0.150f }, 1.5f, 0.15f };
-static const SetWeave RIDGE_ROWS = { "=", SET_TILE, { 0.100f, 0.085f }, 1.3f, 0.15f };
 static const SetWeave STONES = { "oO%8o0", SET_STONE, { 0.070f, 0.090f }, 0.9f, 0.25f };
 static const SetWeave LOG_ENDS = { "O@O0", SET_WOOD, { 0.135f, 0.135f }, 1.0f, 0.40f };
 static const SetWeave LOGS = { "=-==~", SET_BEAM, { 0.080f, 0.135f }, 1.1f, 0.30f };
@@ -78,11 +65,6 @@ static void add_barred_window(LookSet *set, const SetFace *wall, Vec2 at_m, Vec2
 static void add_room(LookSet *set);
 static void add_tea(LookSet *set, Vec3 on);
 static void add_oil_lamp(LookSet *set, Vec3 foot);
-static void add_roof(LookSet *set);
-static void add_roof_sides(LookSet *set);
-static void add_ridge_and_eaves(LookSet *set);
-static void add_gable_boards(LookSet *set);
-static Vec3 roof_at(float u, float v, bool is_front);
 static void add_lantern(LookSet *set, Vec3 at);
 
 void lane_house_build(LookSet *set) {
@@ -92,7 +74,7 @@ void lane_house_build(LookSet *set) {
     add_wall_bay(set);
     add_west_end(set);
     add_room(set);
-    add_roof(set);
+    lane_roof_build(set);
     add_lantern(set, (Vec3){ WEST + 1.5f * BAY_M, SOUTH - LANTERN_OUT_M, LANTERN_M });
     add_lantern(set, (Vec3){ WEST + 4.0f * BAY_M, SOUTH - LANTERN_OUT_M, LANTERN_M });
 }
@@ -112,8 +94,8 @@ static void add_frame(LookSet *set) {
                     (Vec3){ at + 0.17f, before + 0.15f, 0.13f }, &STONES, &STONES);
         }
     }
-    set_box(set, (Vec3){ WEST, SOUTH - 0.05f, DOOR_TOP_M }, (Vec3){ EAST, SOUTH, 2.37f }, &BEAMS,
-            &BEAMS);
+    set_box(set, (Vec3){ WEST, SOUTH - 0.05f, DOOR_TOP_M }, (Vec3){ EAST, SOUTH, 2.37f },
+            &LANE_BEAMS, &LANE_BEAMS);
     const SetFace over = set_face_south(WEST, SOUTH + 0.03f, WALL_TOP_M);
     set_cover(set, &over, (Vec2){ EAST - WEST, WALL_TOP_M - 2.37f }, &PLASTER);
 }
@@ -276,7 +258,7 @@ static void add_wall_bay(LookSet *set) {
     const SetFace low = set_face_south(WEST, SOUTH + 0.015f, FLOOR_M + boards);
     set_cover(set, &low, (Vec2){ BAY_M, boards }, &OLD_BOARDS);
     set_box(set, (Vec3){ WEST, SOUTH - 0.03f, FLOOR_M + boards - 0.05f },
-            (Vec3){ WEST + BAY_M, SOUTH, FLOOR_M + boards + 0.05f }, &BEAMS, &BEAMS);
+            (Vec3){ WEST + BAY_M, SOUTH, FLOOR_M + boards + 0.05f }, &LANE_BEAMS, &LANE_BEAMS);
     add_barred_window(set, &wall, (Vec2){ 0.45f, 0.22f }, (Vec2){ 0.75f, 0.52f });
 }
 
@@ -296,9 +278,9 @@ static void add_west_end(LookSet *set) {
     for (int32_t i = 0; i < 2; i++) {
         const float up = i == 0 ? boards : WALL_TOP_M;
         set_box(set, (Vec3){ WEST - 0.05f, SOUTH, up - 0.06f },
-                (Vec3){ WEST + 0.05f, NORTH, up + 0.06f }, &BEAMS, &BEAMS);
+                (Vec3){ WEST + 0.05f, NORTH, up + 0.06f }, &LANE_BEAMS, &LANE_BEAMS);
     }
-    const float top = RIDGE_M - 0.2f;
+    const float top = LANE_RIDGE_M - 0.2f;
     const Vec3 gable[4] = { { WEST, middle + 0.05f, top },
                             { WEST, middle - 0.05f, top },
                             { WEST, NORTH, WALL_TOP_M },
@@ -332,7 +314,7 @@ static void add_barred_window(LookSet *set, const SetFace *wall, Vec2 at_m, Vec2
     for (int32_t i = 0; i < 2; i++) {
         SetFace rail = face;
         rail.at = vec3_add(face.at, vec3_scale(wall->down, size_m.y * (float)i - 0.045f));
-        set_cover(set, &rail, (Vec2){ size_m.x, 0.09f }, &BEAMS);
+        set_cover(set, &rail, (Vec2){ size_m.x, 0.09f }, &LANE_BEAMS);
     }
 }
 
@@ -353,7 +335,7 @@ static void add_room(LookSet *set) {
     const Vec3 table = { -2.02f, SOUTH + 0.52f, FLOOR_M };
     const SetWeave board = { "=", SET_WOOD, { 0.065f, 0.085f }, 1.7f, 0.10f };
     set_box(set, vec3_add(table, (Vec3){ -0.36f, -0.22f, 0.22f }),
-            vec3_add(table, (Vec3){ 0.36f, 0.22f, 0.29f }), &BEAMS, &board);
+            vec3_add(table, (Vec3){ 0.36f, 0.22f, 0.29f }), &LANE_BEAMS, &board);
     add_tea(set, vec3_add(table, (Vec3){ 0, 0, 0.29f }));
     const SetWeave cloth = { "%#%", SET_RED, { 0.07f, 0.09f }, 1.0f, 0.2f };
     set_box(set, (Vec3){ -2.62f, SOUTH + 0.84f, FLOOR_M },
@@ -393,90 +375,6 @@ static void add_oil_lamp(LookSet *set, Vec3 foot) {
     set_lamp(set, vec3_add(foot, (Vec3){ 0, 0, 0.40f }), 0.75f);
     look_lamps_is_in_room(set);
     look_lamps_own(set, mark, 0);
-}
-
-/* u: along the ridge as seen from outside; v: from the ridge down to the eaves */
-static Vec3 roof_at(float u, float v, bool is_front) {
-    const float middle = 0.5f * (SOUTH + NORTH), ends = powf(fabsf(2 * u - 1), 5);
-    const float half = 0.5f * (NORTH - SOUTH) + EAVE_OUT_M;
-    const float x = lerpf(WEST - GABLE_OUT_M, EAST + GABLE_OUT_M, is_front ? u : 1 - u);
-    return (Vec3){ x, middle + (is_front ? -half : half) * v,
-                   lerpf(RIDGE_M, EAVE_M, v) - 4 * SAG_M * v * (1 - v) +
-                       LIFT_M * ends * (0.4f + v) };
-}
-
-/* Courses of tiles, a row of round ends along the eaves, and a thick ridge with a white line of
- * plaster and a demon's face at each end. */
-static void add_roof(LookSet *set) {
-    add_roof_sides(set);
-    add_ridge_and_eaves(set);
-    const SetWeave demon = { "@", SET_TILE, { 0.24f, 0.30f }, 1.8f, 0 };
-    for (int32_t i = 0; i < 2; i++) {
-        const Vec3 at = roof_at((float)i, 0, true);
-        set_box(set, vec3_add(at, (Vec3){ -0.12f, -0.20f, -0.06f }),
-                vec3_add(at, (Vec3){ 0.12f, 0.16f, 0.46f }), &demon, &demon);
-    }
-    add_gable_boards(set);
-}
-
-static void add_roof_sides(LookSet *set) {
-    Vec3 points[ROOF_COLS * ROOF_ROWS];
-    for (int32_t side = 0; side < 2; side++) {
-        for (int32_t i = 0; i < ROOF_COLS * ROOF_ROWS; i++) {
-            points[i] = roof_at((float)(i % ROOF_COLS) / (ROOF_COLS - 1),
-                                (float)(i / ROOF_COLS) / (ROOF_ROWS - 1), side == 0);
-        }
-        if (side == 1) { /* it is never seen, but it throws a shadow */
-            mesh_add_net(&set->mesh,
-                         &(MeshNet){ points, ROOF_COLS, ROOF_ROWS, false, SET_TILE, MESH_KEPT });
-            break;
-        }
-        const int32_t first = set->mesh.letter_count;
-        set_net(set, points, ROOF_COLS, ROOF_ROWS, false, &TILES);
-        for (int32_t i = first; i < set->mesh.letter_count; i++) { /* dimmer towards the eaves */
-            const float high = (set->mesh.letters[i].pos.z - EAVE_M) / (RIDGE_M - EAVE_M);
-            set->mesh.letters[i].place.y *= lerpf(0.50f, 1.15f, clampf(high, 0, 1));
-        }
-    }
-}
-
-static void add_ridge_and_eaves(LookSet *set) {
-    static const SetWeave LINE = { "-", SET_PLASTER, { 0.100f, 0.060f }, 1.3f, 0.1f };
-    Vec3 edge[2 * ROOF_COLS], rows[3][2 * ROOF_COLS], cap[2 * ROOF_COLS];
-    for (int32_t col = 0; col < ROOF_COLS; col++) {
-        const float u = (float)col / (ROOF_COLS - 1);
-        const Vec3 low = roof_at(u, 1, true), high = roof_at(u, 0, true);
-        edge[col] = vec3_add(low, (Vec3){ 0, -0.03f, 0.04f });
-        edge[col + ROOF_COLS] = vec3_add(low, (Vec3){ 0, -0.03f, -0.11f });
-        const float up_m[4] = { 0.30f, 0.20f, 0.14f, -0.06f };
-        for (int32_t i = 0; i < 3; i++) {
-            const float out = 0.13f + (i == 2 ? 0.03f : 0);
-            rows[i][col] = vec3_add(high, (Vec3){ 0, -out, up_m[i] });
-            rows[i][col + ROOF_COLS] = vec3_add(high, (Vec3){ 0, -out, up_m[i + 1] });
-        }
-        cap[col] = vec3_add(high, (Vec3){ 0, 0.13f, 0.30f });
-        cap[col + ROOF_COLS] = vec3_add(high, (Vec3){ 0, -0.13f, 0.30f });
-    }
-    set_net(set, edge, ROOF_COLS, 2, false, &TILE_ENDS);
-    set_net(set, cap, ROOF_COLS, 2, false, &RIDGE_ROWS);
-    set_net(set, rows[0], ROOF_COLS, 2, false, &RIDGE_ROWS);
-    set_net(set, rows[1], ROOF_COLS, 2, false, &LINE);
-    set_net(set, rows[2], ROOF_COLS, 2, false, &RIDGE_ROWS);
-}
-
-/* the boards that close the gable, along the slope */
-static void add_gable_boards(LookSet *set) {
-    for (int32_t half = 0; half < 2; half++) {
-        Vec3 barge[2 * ROOF_ROWS];
-        for (int32_t row = 0; row < ROOF_ROWS; row++) {
-            const float v = (float)row / (ROOF_ROWS - 1);
-            const float along = half == 0 ? 1 - v : v;
-            const Vec3 at = half == 0 ? roof_at(1, along, false) : roof_at(0, along, true);
-            barge[row] = vec3_add(at, (Vec3){ -0.02f, 0, 0.02f });
-            barge[row + ROOF_ROWS] = vec3_add(at, (Vec3){ -0.02f, 0, -0.20f });
-        }
-        set_net(set, barge, ROOF_ROWS, 2, false, &BEAMS);
-    }
 }
 
 /* chochin: paper round hoops between two black rings, on a cord from the eaves */
