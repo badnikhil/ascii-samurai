@@ -1,11 +1,12 @@
 #include "duel.h"
 
 /* the middle of the picture, from her place along the way they come; how far the camera is */
-#define FIRST_AHEAD_M 2.2f
-#define FIRST_FAR_M 18.5f
-#define LATER_AHEAD_M 1.0f
+#define FIRST_AHEAD_M 1.8f
+#define FIRST_FAR_M 19.5f
+#define LATER_AHEAD_M 0.3f
 #define LATER_FAR_M 17.5f
-#define VIEW_PITCH_RAD 0.26f
+#define VIEW_PITCH_RAD 0.24f
+#define VIEW_UP_M 0.6f /* they stand a little below the middle: the river is behind them */
 
 /* THROWER's sheath in his sash, (forward, left, up) from the pelvis, for legs as long as hers */
 static const Vec3 SHEATH_AT = { 0.13f, 0.175f, 0.135f }, SHEATH_WAY = { -0.84f, 0.22f, -0.42f };
@@ -61,7 +62,7 @@ DuelView duel_view(const Duel *duel, const Terrain *terrain) {
     const bool is_late = duel->tale.beat >= BEAT_GATHER;
     const Vec2 at =
         vec2_add(duel->place, vec2_scale(duel->way, is_late ? LATER_AHEAD_M : FIRST_AHEAD_M));
-    return (DuelView){ { at.x, at.y, terrain_height(terrain, at.x, at.y) },
+    return (DuelView){ { at.x, at.y, terrain_height(terrain, at.x, at.y) + VIEW_UP_M },
                        atan2f(duel->way.y, duel->way.x) + PI_F / 2,
                        VIEW_PITCH_RAD,
                        is_late ? LATER_FAR_M : FIRST_FAR_M };

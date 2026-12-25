@@ -9,7 +9,7 @@
 #define THEY_COME_FROM_RAD (-0.384f)
 #define FIGHT_SEED 8 /* a take without a fault, by the count */
 #define FIGHT_DAY 172
-#define FIGHT_HOUR 5.9 /* low light from behind them, from the right */
+#define FIGHT_HOUR 7.4 /* light from behind them, from the right; by measure */
 
 static void setup(Sim *sim);
 static void begin(Sim *sim);
