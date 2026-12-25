@@ -87,7 +87,7 @@ static void hear_fight(FightSounds *sounds, const Duel *duel, const Ears *ears, 
     const FightTale *tale = &duel->tale;
     fight_sounds_hear(sounds, &duel->fight, ears, out);
     const TaleSign *sign = &tale->sign;
-    if (sign->kind == SIGN_CRACK || sign->kind == SIGN_RING) {
+    if (sign->kind == SIGN_CRACK || sign->kind == SIGN_RING || sign->kind == SIGN_WAVE) {
         const float hard = (sign->kind == SIGN_CRACK ? 0.7f : 1.0f) * sign->hard;
         fight_sounds_power(sounds, sign->at, hard, ears, out);
     }
@@ -115,6 +115,9 @@ void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
         const ThrownKatana *thrown = &from->sim->thrown;
         if (duel_opening_catches(&from->sim->duel.opening, &from->sim->sit)) {
             fight_sounds_fingers(&hearing->fight, katana_tip(&thrown->pose), 1, &ears, out);
+        }
+        if (duel_opening_drops(&from->sim->duel.opening)) {
+            fight_sounds_earth(&hearing->fight, thrown->pose.guard, 1, &ears, out);
         }
         hear_fight(&hearing->fight, &from->sim->duel, &ears, out);
     }

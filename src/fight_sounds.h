@@ -20,6 +20,8 @@ void fight_sounds_hear(FightSounds *sounds, const Fight *fight, const Ears *ears
  */
 void fight_sounds_fingers(FightSounds *sounds, Vec3 at, float hard, const Ears *ears,
                           SoundStep *out);
+/* and one that falls flat on the ground */
+void fight_sounds_earth(FightSounds *sounds, Vec3 at, float hard, const Ears *ears, SoundStep *out);
 /* Her power goes out from her: no ring, a deep pressure in the air. hard 0 .. 1 */
 void fight_sounds_power(FightSounds *sounds, Vec3 at, float hard, const Ears *ears, SoundStep *out);
 #endif

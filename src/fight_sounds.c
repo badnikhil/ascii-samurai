@@ -145,6 +145,11 @@ static void ring(FightSounds *sounds, const Fighter *whose, Vec3 at, float hard,
     }
 }
 
+void fight_sounds_earth(FightSounds *sounds, Vec3 at, float hard, const Ears *ears,
+                        SoundStep *out) {
+    add(sounds, &EARTH, hard, at, ears, out);
+}
+
 void fight_sounds_fingers(FightSounds *sounds, Vec3 at, float hard, const Ears *ears,
                           SoundStep *out) {
     add(sounds, &SLAP, hard, at, ears, out);

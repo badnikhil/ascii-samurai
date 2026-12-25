@@ -6,12 +6,13 @@
 #define SHOCK_S \
     0.15f /* of their stare: then the camera goes, to stand still before her eyes for a second */
 #define CLOTH_SLOWS 0.6f
-#define CATCH_HARD 0.7f   /* the ring of the thrown sword */
+#define CATCH_HARD 0.8f   /* the ring of the thrown sword */
 #define CHIN_UP_RAD 0.42f /* so far that her eyes are seen under the hat */
 #define CHIN_PER_S 4.5f
 
 typedef enum {
     FROM_BANK,  /* the river behind them, the men come from the right */
+    FROM_THEM,  /* from behind the heavy one, who waits, towards her */
     FROM_FRONT, /* into her face, those she has left behind her */
     FROM_BEHIND /* over her shoulder: they stand left, before and right of her */
 } ViewSide;
@@ -23,9 +24,9 @@ typedef struct {
     float per_s;
     float beside_rad; /* it looks so far beside the way that goes with `from` */
 } Framing;
-static const Framing SITS = { FROM_BANK, 0.12f, -0.28f, 4.4f, 0.11f, 30, 0.37f },
+static const Framing SITS = { FROM_BANK, 0.25f, -0.22f, 5.6f, 0.17f, 30, 0.37f },
                      GETS_UP = { FROM_BANK, 1.5f, -0.05f, 9.5f, 0.17f, 2.2f, 0.25f },
-                     COMING = { FROM_BANK, 1.8f, 0.25f, 19, 0.24f, 3, 0 },
+                     WAITS = { FROM_THEM, 0.3f, 0.10f, 10.8f, 0.10f, 1.35f, -0.13f },
                      STOPS = { FROM_BANK, 1.1f, 0.25f, 14.5f, 0.24f, 3, 0 },
                      FLIES = { FROM_BANK, 2.8f, 0.25f, 19.5f, 0.26f, 7, 0 },
                      TWO = { FROM_BANK, -0.5f, 0.25f, 13.5f, 0.26f, 5, 0 },
@@ -96,7 +97,7 @@ void duel_begin(Duel *duel, const Terrain *terrain, uint32_t seed, Vec2 place, V
 static void ring_of_the_catch(Duel *duel, const HerParts *her) {
     if (duel_opening_catches(&duel->opening, her->sit)) {
         const Vec3 at = katana_tip(&her->thrown->pose);
-        duel->tale.sign = (TaleSign){ SIGN_RING, at, at, CATCH_HARD };
+        duel->tale.sign = (TaleSign){ SIGN_WAVE, at, at, CATCH_HARD };
     }
 }
 
@@ -131,7 +132,7 @@ Vec3 duel_her_feet(const Duel *duel, const Terrain *terrain) {
 
 static const Framing *framing_of(const FightTale *tale) {
     switch (tale->beat) {
-    case BEAT_THEY_COME: return &COMING;
+    case BEAT_THEY_COME: return &WAITS;
     case BEAT_HE_RUSHES:
     case BEAT_STOPPED: return &STOPS;
     case BEAT_THROWN:
@@ -151,7 +152,9 @@ DuelView duel_view(const Duel *duel, const Terrain *terrain) {
                                                                   : framing_of(tale);
     Vec2 place = duel->place, way = duel->way;
     float yaw_rad = atan2f(way.y, way.x) + PI_F / 2;
-    if (framing->from == FROM_FRONT) {
+    if (framing->from == FROM_THEM) {
+        yaw_rad = atan2f(way.y, way.x) + PI_F;
+    } else if (framing->from == FROM_FRONT) {
         place = tale->dash_to;
         yaw_rad = tale->dash_to_rad + PI_F;
     } else if (framing->from == FROM_BEHIND) {

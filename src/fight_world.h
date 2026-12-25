@@ -23,6 +23,7 @@ typedef struct {
 
 typedef struct {
     Shock ring;                   /* the newest one; whoever draws or wears it copies it */
+    bool carries;                 /* it fades slowly and goes over the river */
     WorldCrack crack[CRACKS_MAX]; /* a new one replaces the oldest */
     int32_t cracks;
     BanditKnock dust[WORLD_DUST_MAX];

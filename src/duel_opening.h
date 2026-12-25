@@ -23,8 +23,9 @@ typedef struct {
     bool runs;
     float time_s;
     Skeleton sat;      /* as she sat when she began to rise */
-    Sheath lap;        /* her own sword, across her lap */
+    Sheath lap;        /* her own sword across her lap, against her pelvis */
     KatanaPose let_go; /* the thrown one as it left her fingers */
+    float falls_s;     /* so long it falls */
 } DuelOpening;
 
 float duel_opening_heading(Vec2 way); /* she does not face the way they come */
@@ -37,4 +38,5 @@ void duel_opening_step(DuelOpening *opening, const HerParts *her, const Fighter 
                        const Terrain *terrain, float dt_s);
 /* in this step the steel stopped between her fingers */
 bool duel_opening_catches(const DuelOpening *opening, const HeroSit *sit);
+bool duel_opening_drops(const DuelOpening *opening); /* and in this one it fell to the ground */
 #endif

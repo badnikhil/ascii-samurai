@@ -26,6 +26,7 @@
 /* her sword, shares of RISES_S; then the draw */
 #define SASH_FROM 0.30f
 #define SASH_TO 0.80f
+#define CLEARS_HER_M 0.13f
 #define TURNS_AT_S 5.8f /* the sheath, back and flat */
 #define TURNS_IN_S 0.25f
 #define DRAWS_AT_S 6.0f
@@ -50,7 +51,7 @@ static const Step STEP[SIDE_COUNT] = { [SIDE_RIGHT] = { 0.08f, 0.52f },
 
 static void sit_still(DuelOpening *opening, const HerParts *her, float dt_s);
 static void let_go(DuelOpening *opening, const HerParts *her);
-static void falls(const DuelOpening *opening, ThrownKatana *thrown, const Terrain *terrain);
+static void falls(DuelOpening *opening, ThrownKatana *thrown, const Terrain *terrain);
 static void rise_trunk(const DuelOpening *opening, Skeleton *body, const Skeleton *to);
 static void rise_leg(const DuelOpening *opening, Skeleton *body, const Skeleton *to, int32_t side);
 static KatanaPose move_sword(const DuelOpening *opening, const HerParts *her, const Fighter *she);
@@ -116,6 +117,11 @@ void duel_opening_step(DuelOpening *opening, const HerParts *her, const Fighter 
     opening->runs = opening->time_s < OVER_S;
 }
 
+bool duel_opening_drops(const DuelOpening *opening) {
+    const float since_s = opening->time_s - LETS_GO_AT_S - opening->falls_s;
+    return opening->runs && opening->falls_s > 0 && since_s >= 0 && since_s < SIM_DT_S;
+}
+
 static bool passes(const DuelOpening *opening, float at_s, float dt_s) {
     return opening->time_s >= at_s && opening->time_s - dt_s < at_s;
 }
@@ -132,23 +138,32 @@ static void sit_still(DuelOpening *opening, const HerParts *her, float dt_s) {
     hero_sit_step(her->sit, her->body, her->thrown, dt_s);
 }
 
+static Vec3 within(const BodyAxes *axes, Vec3 v) {
+    return (Vec3){ vec3_dot(v, axes->fwd), vec3_dot(v, axes->left), vec3_dot(v, axes->up) };
+}
+
 static void let_go(DuelOpening *opening, const HerParts *her) {
+    const Sheath lap = opening->lap;
+    const BodyAxes *hips = &her->body->pelvis;
     opening->sat = *her->body;
     opening->let_go = her->thrown->pose;
     her->sit->sits = false;
-    her->sword->sheath = opening->lap;
+    her->sword->sheath = lap;
     her->sword->axes = her->sit->laid.axes;
-    her->sword->sweep.base = opening->lap.mouth;
-    her->sword->sweep.tip = vec3_add(opening->lap.mouth, vec3_scale(opening->lap.to_tip, BLADE_M));
+    her->sword->sweep.base = lap.mouth;
+    her->sword->sweep.tip = vec3_add(lap.mouth, vec3_scale(lap.to_tip, BLADE_M));
+    opening->lap = (Sheath){ within(hips, vec3_sub(lap.mouth, her->body->joint[JOINT_PELVIS])),
+                             within(hips, lap.to_tip) };
 }
 
 /* flat onto the ground beside her; there it stays */
-static void falls(const DuelOpening *opening, ThrownKatana *thrown, const Terrain *terrain) {
+static void falls(DuelOpening *opening, ThrownKatana *thrown, const Terrain *terrain) {
     const KatanaPose *from = &opening->let_go;
     const float ground_m = terrain_height(terrain, from->guard.x, from->guard.y) + LIES_UP_M;
     const float deep_m = fmaxf(from->guard.z - ground_m, 0.01f);
-    const float takes_s = sqrtf(2 * deep_m / GRAVITY_MPS2);
-    const float t = fminf(opening->time_s - LETS_GO_AT_S, takes_s), share = t / takes_s;
+    opening->falls_s = sqrtf(2 * deep_m / GRAVITY_MPS2);
+    const float t = fminf(opening->time_s - LETS_GO_AT_S, opening->falls_s),
+                share = t / opening->falls_s;
     const Vec3 up = { 0, 0, 1 }, level = vec3_norm((Vec3){ from->axes.fwd.x, from->axes.fwd.y, 0 });
     const BodyAxes flat = body_axes_from(up, vec3_cross(level, up));
     const Vec3 turn = vec3_scale(rotation_between(&from->axes, &flat), share);
@@ -163,10 +178,6 @@ static BodyAxes turned_between(const BodyAxes *from, const BodyAxes *to, float s
     const Vec3 turn = vec3_scale(rotation_between(from, to), share);
     const Vec3 left = rotation_apply(turn, from->left), up = rotation_apply(turn, from->up);
     return body_axes_from(left, rotation_apply(vec3_scale(left, bow), up));
-}
-
-static Vec3 within(const BodyAxes *axes, Vec3 v) {
-    return (Vec3){ vec3_dot(v, axes->fwd), vec3_dot(v, axes->left), vec3_dot(v, axes->up) };
 }
 
 typedef struct { /* a part of her trunk, as she sat, as she will stand, and now */
@@ -243,6 +254,20 @@ static BodyAxes along(Vec3 fwd, Vec3 edge) {
     return body_axes_from(vec3_cross(edge, fwd), edge);
 }
 
+/* It goes up with her hips, clear of her knees, and round before her into the sash. */
+static Sheath into_sash(const DuelOpening *opening, const Skeleton *body, const Sheath *worn) {
+    const float share = shape_smooth(SASH_FROM, SASH_TO, risen(opening));
+    const float lifted = shape_smooth(0, SASH_FROM, risen(opening)) * (1 - share);
+    const Vec3 hips = body->joint[JOINT_PELVIS];
+    Vec3 mouth =
+        vec3_lerp(opening->lap.mouth, within(&body->pelvis, vec3_sub(worn->mouth, hips)), share);
+    mouth.x += CLEARS_HER_M * sinf(PI_F * share);
+    mouth.z += CLEARS_HER_M * lifted;
+    const Vec3 to_tip = vec3_lerp(opening->lap.to_tip, within(&body->pelvis, worn->to_tip), share);
+    return (Sheath){ vec3_add(hips, body_axes_vector(&body->pelvis, mouth)),
+                     vec3_norm(body_axes_vector(&body->pelvis, to_tip)) };
+}
+
 static void set_channel(HeroSword *sword, SwordChannel which, float to) {
     sword->channel[which] = to;
     sword->rate[which] = 0;
@@ -253,7 +278,6 @@ static KatanaPose move_sword(const DuelOpening *opening, const HerParts *her, co
     const float t = opening->time_s;
     const float lowers = shape_smooth(0, LOWERS_IN_S, t - DRAWS_AT_S - DRAWS_IN_S);
     const float flat = shape_smooth(0, TURNS_IN_S, t - TURNS_AT_S) * (1 - lowers);
-    const float in_sash = shape_smooth(SASH_FROM, SASH_TO, risen(opening));
     const float out_m = BLADE_M * shape_smooth(0, DRAWS_IN_S, t - DRAWS_AT_S);
     HeroSword *sword = her->sword;
     set_channel(sword, SWORD_SHEATH_TURN, flat);
@@ -261,8 +285,7 @@ static KatanaPose move_sword(const DuelOpening *opening, const HerParts *her, co
     set_channel(sword, SWORD_RIGHT, lerpf(1, sword->channel[SWORD_RIGHT], lowers));
     hero_sword_follow(sword, her->body, she->sword.pose.guard, &she->sword.pose.axes, false);
     const Sheath worn = sword->sheath;
-    sword->sheath = (Sheath){ vec3_lerp(opening->lap.mouth, worn.mouth, in_sash),
-                              vec3_norm(vec3_lerp(opening->lap.to_tip, worn.to_tip, in_sash)) };
+    sword->sheath = into_sash(opening, her->body, &worn);
     const Vec3 edge = body_axes_vector(&her->body->pelvis, vec3_lerp(EDGE_WORN, EDGE_FLAT, flat));
     const Vec3 fwd = sword->sheath.to_tip;
     KatanaPose pose = { vec3_sub(sword->sheath.mouth, vec3_scale(fwd, out_m)), along(fwd, edge) };
