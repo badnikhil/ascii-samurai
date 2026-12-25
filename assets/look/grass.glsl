@@ -203,26 +203,30 @@ float aside_at(float up_) {
 // where one sign ends and the next begins, counted from the tip: not evenly, and smaller to the tip
 float border_at(float nth) { return vFirst + nth + (vNear <= 0.0 ? 0.0 : 0.36 * vNear * (unit(hash_u(vSeed ^ uint(int(nth) + 7) * 0x85ebca6bu)) - 0.5)); }
 float crowd() { return mix(1.0, 0.74, vNear); }
+// small signs that point up and out from the stalk, each whole in its cell; head: 0 its foot .. 1 its tip
+void draw_seed_head(float head) {
+    float beside = vAt.x - aside_at(vAt.y), row = floor(head * vPlume), row_px = vLine.z * (1.0 - PLUME_FROM) / vPlume;
+    float broad = PLUME_WIDE * vLine.z * (0.35 + sin(3.1416 * pow((row + 0.5) / vPlume, 0.65))); // slender at both ends
+    float col_px = row_px * 0.62, shift = 0.5 * mod(row, 2.0), col = floor(beside / col_px + shift);
+    float middle = (col + 0.5 - shift) * col_px;
+    uint own = hash_at(ivec2(int(row), int(col)), vSeed);
+    if (abs(middle) > broad || unit(own) > 0.90) discard;
+    vec2 in_cell = vec2(beside - middle, (fract(head * vPlume) - 0.5) * row_px);
+    float out_ = clamp(middle / max(broad, 1.0), -1.0, 1.0) * 0.55, units = 34.0 / row_px;
+    in_cell = vec2(in_cell.x * cos(out_) - in_cell.y * sin(out_), in_cell.x * sin(out_) + in_cell.y * cos(out_));
+    const uint SEED = FOUR(7, 92, 12, 73); // ' | , i
+    const float MIDDLE[4] = float[](14.5, 28.0, 37.0, 24.0);
+    vec2 in_ = vec2(12.0 + in_cell.x * units, MIDDLE[own & 3u] - in_cell.y * units) / vec2(24.0, 48.0);
+    if (abs(in_.x - 0.5) > 0.5 || abs(in_.y - 0.5) > 0.5) discard;
+    float seed_ink = smoothstep(0.06, 0.40, textureLod(uGlyphs, vec3(in_, one_of(SEED, own)), log2(units) - 0.5).r);
+    if (seed_ink < 0.1) discard;
+    vec3 silver = (max(luminance(vTips), 0.02) * 1.7 + 0.03) * mix(vec3(1.0), vTips / max(luminance(vTips), 1e-3), 0.25);
+    outColour = vec4((min(silver * mix(0.40, 1.25, unit(hash_u(own))), vec3(0.75)) + BLACK) * world_left(), seed_ink);
+}
 void main() {
     float head = (vAt.y - PLUME_FROM) / (1.0 - PLUME_FROM);
-    if (vPlume > 0.0 && head > 0.0) { // small signs that point up and out from the stalk, each whole in its cell
-        float beside = vAt.x - aside_at(vAt.y), row = floor(head * vPlume), row_px = vLine.z * (1.0 - PLUME_FROM) / vPlume;
-        float broad = PLUME_WIDE * vLine.z * (0.35 + sin(3.1416 * pow((row + 0.5) / vPlume, 0.65))); // slender at both ends
-        float col_px = row_px * 0.62, shift = 0.5 * mod(row, 2.0), col = floor(beside / col_px + shift);
-        float middle = (col + 0.5 - shift) * col_px;
-        uint own = hash_at(ivec2(int(row), int(col)), vSeed);
-        if (abs(middle) > broad || unit(own) > 0.90) discard;
-        vec2 in_cell = vec2(beside - middle, (fract(head * vPlume) - 0.5) * row_px);
-        float out_ = clamp(middle / max(broad, 1.0), -1.0, 1.0) * 0.55, units = 34.0 / row_px;
-        in_cell = vec2(in_cell.x * cos(out_) - in_cell.y * sin(out_), in_cell.x * sin(out_) + in_cell.y * cos(out_));
-        const uint SEED = FOUR(7, 92, 12, 73); // ' | , i
-        const float MIDDLE[4] = float[](14.5, 28.0, 37.0, 24.0);
-        vec2 in_ = vec2(12.0 + in_cell.x * units, MIDDLE[own & 3u] - in_cell.y * units) / vec2(24.0, 48.0);
-        if (abs(in_.x - 0.5) > 0.5 || abs(in_.y - 0.5) > 0.5) discard;
-        float seed_ink = smoothstep(0.06, 0.40, textureLod(uGlyphs, vec3(in_, one_of(SEED, own)), log2(units) - 0.5).r);
-        if (seed_ink < 0.1) discard;
-        vec3 silver = (max(luminance(vTips), 0.02) * 1.7 + 0.03) * mix(vec3(1.0), vTips / max(luminance(vTips), 1e-3), 0.25);
-        outColour = vec4((min(silver * mix(0.40, 1.25, unit(hash_u(own))), vec3(0.75)) + BLACK) * world_left(), seed_ink);
+    if (vPlume > 0.0 && head > 0.0) {
+        draw_seed_head(head);
         return;
     }
     // Which of its letters is here: they are counted from the tip, so that only the one in the dark at
