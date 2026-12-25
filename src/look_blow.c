@@ -44,8 +44,12 @@
 #define MARK_LEAST_PLACES 3
 #define MARK_LINE_M 0.16f   /* half of a line on a wall */
 #define MARK_STEEPEST 0.35f /* m/m; one as steep as the blow is often seen as a mere line */
-#define SPARK_STEPS 24.0f   /* what flies off is gone after so many */
-#define SPARK_LETTER 1.0f   /* of the arc's */
+#define DUST_S 1.6f
+#define DUST_FROM 0.25f /* a hand raises none */
+#define DUST_MOST 130
+#define DUST_SIGNS ".:',"
+#define SPARK_STEPS 24.0f /* what flies off is gone after so many */
+#define SPARK_LETTER 1.0f /* of the arc's */
 #define SPARK_MOST 10
 #define SPLINTER_MOST 6
 #define SPARK_SLOWEST_MPS 1.5f
@@ -105,6 +109,7 @@ static void add_mark(LookScene *look, const BlowMark *mark, const BlowTrace *tra
 static Vec3 stroke_place(const BlowMark *mark, const BlowTrace *trace, float share, float least_m);
 static void add_sparks(LookScene *look, const BlowMark *mark, Vec3 from, float alpha);
 static void add_catch(LookScene *look, const Sim *sim);
+static void add_dust(LookScene *look, const BanditKnock *knock, uint32_t seed, float alpha);
 static void add_streak(LookScene *look, Vec3 pos, Vec3 half_way, float half_thick_m, BlowLetter as);
 static void add_catch_flash(LookScene *look, Vec3 at, float left);
 static void add_catch_spark(LookScene *look, int32_t i, Vec3 from, Vec3 along, float held_s);
@@ -265,6 +270,12 @@ void look_blow_collect(LookScene *look, const Blow *blow, const Sim *sim, bool d
     look->blow.dim = dims ? blow_dim(blow, alpha) : 0;
     add_arc(look, blow, &sim->sword, alpha);
     add_catch(look, sim);
+    for (int32_t i = 0; i < KNOCKS_MAX && i < sim->bandits.knocks; i++) {
+        const BanditKnock *knock = &sim->bandits.knock[i];
+        if (!knock->is_blade) {
+            add_dust(look, knock, (uint32_t)i, alpha);
+        }
+    }
     for (int32_t i = 0; i < blow->mark_count; i++) {
         const BlowTrace *trace = trace_of(look, &blow->marks[i], i);
         if (!trace->is_bare && !blow->marks[i].flies) {
@@ -583,6 +594,29 @@ static void add_catch(LookScene *look, const Sim *sim) {
     }
     for (int32_t i = 0; i < CATCH_DROPS; i++) {
         add_catch_drop(look, i, sim->shock.at, held_s);
+    }
+}
+
+/* where a man comes down: a low ring of it goes out, slows and hangs for a moment */
+static void add_dust(LookScene *look, const BanditKnock *knock, uint32_t seed, float alpha) {
+    const float t = ((float)knock->steps + alpha) * SIM_DT_S, hard = fminf(knock->hard, 1.2f);
+    if (t > DUST_S || hard < DUST_FROM) {
+        return;
+    }
+    const float gone = 1 - expf(-3.5f * t);
+    for (int32_t i = 0; i < (int32_t)(DUST_MOST * hard); i++) {
+        const float turn = TAU_F * hash_unit(i, 1, seed), own = hash_unit(i, 2, seed);
+        const float far_m = 0.10f + (0.25f + 0.75f * own) * 0.9f * hard * gone;
+        const float up_m = 0.03f + (0.04f + 0.30f * hash_unit(i, 3, seed) * hard) * gone;
+        const float half_m = lerpf(0.010f, 0.026f, hash_unit(i, 4, seed)) * (1 + t);
+        const Vec3 pos = { knock->at.x + far_m * cosf(turn), knock->at.y + far_m * sinf(turn),
+                           knock->at.z + up_m };
+        const Vec3 across = { look->camera.eye.y - pos.y, pos.x - look->camera.eye.x, 0 };
+        const float left = 1 - t / DUST_S;
+        add_streak(look, pos, vec3_scale(vec3_norm(across), 0.6f * half_m), half_m,
+                   (BlowLetter){ .light = left * left,
+                                 .white = BLOW_DUST,
+                                 .glyph = sign_of(DUST_SIGNS, hash2_u32(i, 5, seed)) });
     }
 }
 

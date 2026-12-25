@@ -6,6 +6,7 @@
 
 #include "bandit_parts.h"
 #include "check.h"
+#include "hearing.h"
 #include "scene.h"
 
 #define KEYS 4 /* the last one lets them fall */
@@ -91,6 +92,56 @@ TEST_F(Men, hair_and_coat_lag_behind_and_come_to_rest) {
     CHECK(behind_m < 0.60f);
     go_on(fixture, 300);
     CHECK(vec3_len(vec3_sub(man->swing[SWING_COAT], still)) < 0.02f);
+}
+
+TEST_F(Men, all_go_down_heavy_last_and_their_swords_lie_flat_on_the_ground) {
+    Bandits *bandits = &fixture->scene.sim.bandits;
+    Hearing hearing;
+    SoundStep heard;
+    const HearingFrom from = { &fixture->scene.sim, { 1, 0 }, NULL };
+    hearing_init(&hearing, from.sim);
+    fixture->scene.def->on_key(&fixture->scene.sim, 0);
+    go_on(fixture, 1);
+    float stood_m[BANDIT_KINDS];
+    for (int32_t i = 0; i < BANDIT_KINDS; i++) {
+        stood_m[i] = bandits->all[i].body.joint[JOINT_NECK].z;
+    }
+    fixture->scene.def->on_key(&fixture->scene.sim, 3);
+    int32_t down[BANDIT_KINDS] = { 0 }, louder = 0;
+    float rose_m = 0;
+    for (int32_t step = 1; step < 300; step++) {
+        const int32_t knocks = bandits->knocks;
+        go_on(fixture, 1);
+        hearing_step(&hearing, &from, &heard);
+        louder += bandits->knocks > knocks && heard.strike_count > 0;
+        for (int32_t i = 0; i < BANDIT_KINDS; i++) {
+            down[i] = down[i] == 0 && bandits->fall[i].down_s > 0 ? step : down[i];
+            rose_m = fmaxf(rose_m, bandits->all[i].body.joint[JOINT_NECK].z - stood_m[i]);
+        }
+    }
+    CHECK(rose_m < 0.03f); /* strength that is going does not lift him */
+    CHECK(down[BANDIT_THROWER] > 0 && down[BANDIT_THROWER] < down[BANDIT_HEAVY]);
+    CHECK(down[BANDIT_HEAVY] - down[BANDIT_THROWER] < 30);
+    CHECK(louder > 5);
+    int32_t men = 0, blades = 0;
+    for (int32_t i = 0; i < KNOCKS_MAX; i++) {
+        men += !bandits->knock[i].is_blade;
+        blades += bandits->knock[i].is_blade;
+    }
+    CHECK(men > 2 && blades > 0);
+    for (int32_t i = 0; i < BANDIT_KINDS * SIDE_COUNT; i++) {
+        const Bandit *man = &bandits->all[i / SIDE_COUNT];
+        const int32_t side = i % SIDE_COUNT;
+        if (!man->has_sword[side]) {
+            continue;
+        }
+        const KatanaPose *sword = &man->sword[side];
+        CHECK(bandits->drop[i / SIDE_COUNT][side].lies);
+        CHECK_NEAR(sword->guard.z, 0.036f, 0.02f);
+        CHECK(fabsf(sword->axes.fwd.z) < 0.15f);
+        CHECK(fabsf(sword->axes.left.z) > 0.95f);
+        CHECK(memcmp(sword, &man->sword_prev[side], sizeof *sword) == 0);
+    }
 }
 
 static bool men_setup(Men *fixture) {

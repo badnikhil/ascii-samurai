@@ -10,20 +10,7 @@
 #define SHIRT_COLS 24
 #define LIMB_COLS 14
 #define LIMB_ROWS 13
-#define TAIL_COLS 28
-#define TAIL_ROWS 9
-#define OVER_LEG_M 0.122f /* the coat from the bone; the trousers reach 0.108 */
-#define TORN_SALT 0x70f2u
 
-typedef struct { /* what makes the three different; shares and times are of her measures */
-    BanditStuff shirt, trousers, collar, belt;
-    float trunk, arm, leg;      /* how thick */
-    float sleeve_end, sleeve_m; /* share of the arm from shoulder 0 over elbow 1 to wrist 2; its
-                                   half width there */
-    float wrap_from, wrap_to;   /* of the forearm, 1 .. 2 */
-    float tails, torn;          /* the skirts of the coat: share of the leg; how ragged */
-    float belt_m;               /* half its height */
-} Dress;
 static const Dress DRESS[BANDIT_KINDS] = {
     [BANDIT_THROWER] = { BANDIT_COAT, BANDIT_BLUE, BANDIT_CLOTH, BANDIT_BELT, 0.96f, 1.04f, 0.98f,
                          1.62f, 0.092f, 1.45f, 1.92f, 0.66f, 0.42f, 0.040f },
@@ -33,23 +20,15 @@ static const Dress DRESS[BANDIT_KINDS] = {
                        1.40f, 0.050f, 1.30f, 1.94f, 0.22f, 0.12f, 0.034f },
 };
 
-typedef struct {            /* a limb: its three joints and which way is where round each bone */
-    Vec3 joint[3], side[2]; /* unit, across the bone */
-} Limb;
-
 static void add_shirt(BanditFigure *f, const Dress *dress);
 static void add_sleeve(BanditFigure *f, int32_t side, const Dress *dress);
 static void smooth_shoulder(BanditFigure *f, int32_t first, int32_t side);
 static void add_collar(BanditFigure *f, const Dress *dress);
 static void add_belt(BanditFigure *f, const Dress *dress);
-static void add_tails(BanditFigure *f, const Dress *dress);
-static Vec3 off_legs(const Limb leg[SIDE_COUNT], Vec3 at, float least_m);
 static void add_arm(BanditFigure *f, int32_t side, const Dress *dress);
 static void add_leg(BanditFigure *f, int32_t side, const Dress *dress);
 static void add_foot(BanditFigure *f, int32_t side);
 static Limb arm_of(const BanditFigure *f, int32_t side);
-static Limb leg_of(const BanditFigure *f, int32_t side);
-static Vec3 limb_at(const Limb *limb, float share);
 static Hoop limb_hoop(const Limb *limb, float share, Vec2 half_m);
 static void add_limb(BanditFigure *f, const Limb *limb, const NetCut *cut, const float (*table)[2],
                      float times);
@@ -66,7 +45,7 @@ void bandit_mesh_add(SolidMesh *mesh, const Bandit *bandit, Vec3 origin, float a
     add_shirt(&f, dress);
     add_collar(&f, dress);
     add_belt(&f, dress);
-    add_tails(&f, dress);
+    bandit_tails(&f, dress);
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         add_arm(&f, side, dress);
         add_leg(&f, side, dress);
@@ -127,7 +106,7 @@ static void add_shirt(BanditFigure *f, const Dress *dress) {
     /* metres up from the waist (from the pelvis for the last three), half the width and the depth
      */
     static const float SHAPE[][3] = {
-        { 0.280f, 0.050f, 0.036f }, { 0.256f, 0.084f, 0.056f }, { 0.225f, 0.138f, 0.092f },
+        { 0.262f, 0.012f, 0.010f }, { 0.256f, 0.084f, 0.056f }, { 0.225f, 0.138f, 0.092f },
         { 0.170f, 0.162f, 0.110f }, { 0.090f, 0.158f, 0.116f }, { 0.010f, 0.146f, 0.108f },
         { 0.160f, 0.146f, 0.108f }, { 0.080f, 0.160f, 0.120f }, { 0.000f, 0.166f, 0.126f },
     };
@@ -171,12 +150,13 @@ static void add_sleeve(BanditFigure *f, int32_t side, const Dress *dress) {
     const Vec3 way[WAY] = {
         bandit_on_chest(f, (Vec3){ 0, 0.040f * out, -0.050f }),
         bandit_on_chest(f, (Vec3){ 0, 0.095f * out * broad / s, -0.066f }),
-        vec3_add(limb_at(&arm, 0.10f), vec3_scale(f->pose.axes[TURNS_WITH_CHEST].up, -0.012f * s)),
-        limb_at(&arm, 0.10f + 0.20f * (end - 0.10f)),
-        limb_at(&arm, 0.10f + 0.40f * (end - 0.10f)),
-        limb_at(&arm, 0.10f + 0.60f * (end - 0.10f)),
-        limb_at(&arm, 0.10f + 0.80f * (end - 0.10f)),
-        limb_at(&arm, end),
+        vec3_add(bandit_limb_at(&arm, 0.10f),
+                 vec3_scale(f->pose.axes[TURNS_WITH_CHEST].up, -0.012f * s)),
+        bandit_limb_at(&arm, 0.10f + 0.20f * (end - 0.10f)),
+        bandit_limb_at(&arm, 0.10f + 0.40f * (end - 0.10f)),
+        bandit_limb_at(&arm, 0.10f + 0.60f * (end - 0.10f)),
+        bandit_limb_at(&arm, 0.10f + 0.80f * (end - 0.10f)),
+        bandit_limb_at(&arm, end),
     };
     const Vec3 up = f->pose.axes[TURNS_WITH_CHEST].up;
     Hoop hoops[ROWS];
@@ -275,62 +255,6 @@ static void add_belt(BanditFigure *f, const Dress *dress) {
     bandit_pipe(f, &(NetCut){ 5, SHIRT_COLS, dress->belt, 2.4f * dress->belt_m, 0.95f, 0 }, hoops);
 }
 
-/* The skirts of the coat go round both legs and follow them, each column that leg it is nearer to;
- * their hem is torn. */
-static void add_tails(BanditFigure *f, const Dress *dress) {
-    const Limb leg[SIDE_COUNT] = { leg_of(f, SIDE_LEFT), leg_of(f, SIDE_RIGHT) };
-    const BodyAxes *hips = &f->pose.axes[TURNS_WITH_PELVIS];
-    const Vec3 down = vec3_scale(hips->up, -1);
-    const float thick = dress->trunk * f->size;
-    Vec3 points[TAIL_ROWS * TAIL_COLS];
-    for (int32_t col = 0; col < TAIL_COLS; col++) {
-        const float turn = TAU_F * (float)col / TAIL_COLS, right = cosf(turn), ahead = sinf(turn);
-        const float with_right = shape_smooth(-0.75f, 0.75f, right);
-        const uint32_t kind = (uint32_t)f->man->kind;
-        const float tear = hash_unit(col, (int32_t)kind, TORN_SALT);
-        const float long_ = dress->tails * (1 - dress->torn * tear * tear);
-        const Vec3 out = vec3_add(vec3_scale(hips->left, -right * 0.112f * thick),
-                                  vec3_scale(hips->fwd, ahead * 0.128f * thick));
-        const Vec3 loose = bandit_swung(f, SWING_COAT, ahead, -right);
-        for (int32_t row = 0; row < TAIL_ROWS; row++) {
-            const float t = (float)row / (TAIL_ROWS - 1), at = 2 * long_ * t; /* 1 at the knee */
-            Vec3 place = { 0, 0, 0 };
-            for (int32_t side = 0; side < SIDE_COUNT; side++) {
-                const float share = side == SIDE_RIGHT ? with_right : 1 - with_right;
-                const Limb *own = &leg[side];
-                const Vec3 bone = vec3_norm(vec3_sub(own->joint[1], own->joint[0]));
-                const Vec3 turned = bandit_turned(out, down, bone);
-                const Vec3 off =
-                    vec3_scale(vec3_lerp(out, turned, shape_smooth(0, 0.35f, at)), 1 + 0.24f * t);
-                place = vec3_add(place, vec3_scale(vec3_add(limb_at(own, at), off), share));
-            }
-            /* it begins under the belt */
-            const Vec3 waist = bandit_on_hips(
-                f, (Vec3){ ahead * 0.112f * dress->trunk, -right * 0.150f * dress->trunk, 0.100f });
-            place = vec3_add(place, vec3_scale(loose, at * at * (0.8f + 0.4f * tear)));
-            const Vec3 hangs = vec3_lerp(waist, place, shape_smooth(0, 0.30f, t));
-            points[col + row * TAIL_COLS] = off_legs(
-                leg, hangs, OVER_LEG_M * dress->leg * f->size * shape_smooth(0.1f, 0.5f, t));
-        }
-    }
-    bandit_net(
-        f, &(NetCut){ TAIL_ROWS, TAIL_COLS, dress->shirt, 0.1f + dress->tails * 0.88f, 1.0f, 0 },
-        points);
-}
-
-/* A place in the coat comes out of the legs, by the shortest way out of both. */
-static Vec3 off_legs(const Limb leg[SIDE_COUNT], Vec3 at, float least_m) {
-    for (int32_t i = 0; i < 2 * SIDE_COUNT; i++) {
-        const Vec3 *joint = leg[i / 2].joint + i % 2;
-        const Vec3 bone = vec3_sub(joint[1], joint[0]), from = vec3_sub(at, joint[0]);
-        const float share = clampf(vec3_dot(from, bone) / vec3_dot(bone, bone), 0, 1);
-        const Vec3 off = vec3_sub(from, vec3_scale(bone, share));
-        const float far_m = fmaxf(vec3_len(off), 1e-4f);
-        at = vec3_add(at, vec3_scale(off, fmaxf(least_m - far_m, 0) / far_m));
-    }
-    return at;
-}
-
 static void add_arm(BanditFigure *f, int32_t side, const Dress *dress) {
     static const float ARM[LIMB_ROWS][2] = {
         { 0.10f, 0.046f },  { 0.30f, 0.050f }, { 0.50f, 0.049f },  { 0.70f, 0.043f },
@@ -370,7 +294,7 @@ static void add_leg(BanditFigure *f, int32_t side, const Dress *dress) {
         { 1.88f, 0.036f }, { 1.94f, 0.037f }, { 1.98f, 0.038f }, { 2.02f, 0.036f },
         { 2.06f, 0.028f },
     };
-    const Limb leg = leg_of(f, side);
+    const Limb leg = bandit_leg_of(f, side);
     add_limb(f, &leg, &(NetCut){ LIMB_ROWS, SHIRT_COLS, dress->trousers, 0.64f, 0.64f, 0 }, TROUSER,
              dress->leg);
     add_limb(f, &leg, &(NetCut){ LIMB_ROWS, LIMB_COLS, BANDIT_WRAP, 0.38f, 0.30f, 0 }, SHIN,
@@ -425,7 +349,7 @@ static Limb arm_of(const BanditFigure *f, int32_t side) {
     return limb_of(joint, rest, up);
 }
 
-static Limb leg_of(const BanditFigure *f, int32_t side) {
+Limb bandit_leg_of(const BanditFigure *f, int32_t side) {
     const Vec3 *j = f->pose.joint;
     const BodyAxes *hips = &f->pose.axes[TURNS_WITH_PELVIS];
     const Vec3 joint[3] = { j[JOINT_HIP + side], j[JOINT_KNEE + side], j[JOINT_ANKLE + side] };
@@ -433,7 +357,7 @@ static Limb leg_of(const BanditFigure *f, int32_t side) {
 }
 
 /* 0 at the hip or shoulder, 1 at the middle joint, 2 at the end; round over the middle one */
-static Vec3 limb_at(const Limb *limb, float share) {
+Vec3 bandit_limb_at(const Limb *limb, float share) {
     const Vec3 *j = limb->joint;
     const Vec3 on = share < 1 ? vec3_lerp(j[0], j[1], share) : vec3_lerp(j[1], j[2], share - 1);
     const float near = 1 - fabsf(share - 1) / 0.22f;
@@ -447,7 +371,7 @@ static Vec3 limb_at(const Limb *limb, float share) {
 
 static Hoop limb_hoop(const Limb *limb, float share, Vec2 half_m) {
     const Vec3 side = vec3_lerp(limb->side[0], limb->side[1], shape_smooth(0.8f, 1.2f, share));
-    return (Hoop){ limb_at(limb, share), side, half_m };
+    return (Hoop){ bandit_limb_at(limb, share), side, half_m };
 }
 
 static void add_limb(BanditFigure *f, const Limb *limb, const NetCut *cut, const float (*table)[2],
