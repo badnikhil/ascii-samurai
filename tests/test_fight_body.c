@@ -142,3 +142,68 @@ TEST(in_fear_he_goes_half_a_step_back_and_his_point_sinks) {
     }
     check_so(fabsf(point_m(he) - high_m) < 0.05f, "m: up again", point_m(he));
 }
+
+static float leap_m(const Fighter *f) { /* of what goes farthest within a step */
+    float most_m = vec3_len(vec3_sub(f->sword.pose.guard, f->sword.prev.guard));
+    for (int32_t k = 0; k < JOINT_COUNT; k++) {
+        most_m = fmaxf(most_m, vec3_len(vec3_sub(f->body.joint[k], f->body.prev[k])));
+    }
+    return most_m;
+}
+
+/* he is hurled away and his sword another way; he gets up, goes there, and takes it */
+TEST(his_sword_whirls_away_sticks_and_he_takes_it_again) {
+    FighterWish wish[2];
+    REQUIRE(set_out(3, wish));
+    wish[0].pose.fwd = (Vec3){ 0, 0, -1 };
+    Fighter *he = &fight.all[1];
+    fight_step(&fight, wish, &land, DT_S);
+    const Vec3 sticks = { 34.6f, 33.2f, 0 };
+    const KatanaPose held = he->sword.pose;
+    fight_throw(&fight, 1, (Vec3){ 5, 0.4f, 3 }, (Vec3){ -0.4f, 1.5f, 0.5f });
+    fight_disarm(&fight, 1, sticks, 0.9f);
+    float sank_m = 9, worst_m = 0, taken_s = -1, turned = 0, landed_s = -1, stands_s = -1;
+    Vec3 fwd = held.axes.fwd;
+    for (int32_t step = 0; step < 60 * 14 && stands_s < 0; step++) {
+        const float t = (float)step * DT_S;
+        wish[1].at = -1;
+        wish[1].face_rad = 0;
+        wish[1].go_mps = (Vec2){ 0, 0 };
+        if (he->phase == PHASE_FALLS && he->fall.rests) {
+            fight_rise(&fight, 1, &land, 1.6f);
+        } else if (he->phase == PHASE_GUARD && he->sword.where == SWORD_LIES) {
+            const Vec2 off = { he->sword.pose.guard.x - he->hips.x,
+                               he->sword.pose.guard.y - he->hips.y };
+            const float far_m = vec2_len(off);
+            wish[1].face_rad = atan2f(off.y, off.x);
+            wish[1].go_mps = vec2_scale(off, far_m > 0.35f ? 0.7f / far_m : 0);
+            taken_s = fight_take(&fight, 1) ? t : taken_s;
+        }
+        fight_step(&fight, wish, &land, DT_S);
+        const Vec3 now = he->sword.pose.axes.fwd;
+        turned += landed_s < 0 ? acosf(clampf(vec3_dot(fwd, now), -1, 1)) : 0;
+        fwd = now;
+        for (int32_t i = 0; i < fight.event_count && landed_s < 0; i++) {
+            if (fight.event[i].with == MEETS_GROUND && he->sword.where == SWORD_FLIES) {
+                landed_s = t;
+                sank_m = fight.event[i].at.z;
+            }
+        }
+        if (he->phase != PHASE_FALLS && leap_m(he) > worst_m) {
+            worst_m = leap_m(he);
+        }
+        stands_s = taken_s > 0 && fighter_is_free(he) ? t : stands_s;
+    }
+    check_so(fabsf(landed_s - 0.9f) < 0.04f, "s: it comes down", landed_s);
+    check_so(fabsf(sank_m) < 0.02f, "m: where it goes in", sank_m);
+    check_so(turned > TAU_F && turned < 2 * TAU_F + PI_F, "rad it turned", turned);
+    check_so(taken_s > 0, "s: he takes it", taken_s);
+    check_so(stands_s > taken_s + 0.5f && stands_s < taken_s + 1.6f, "s: on guard", stands_s);
+    check_so(worst_m < 0.16f, "m: the farthest leap in a step", worst_m);
+    for (int32_t step = 0; step < 60; step++) {
+        fight_step(&fight, wish, &land, DT_S);
+    }
+    const MovePose rests = move_posture(POSTURE_MIDDLE);
+    check_so(fabsf(he->sword.pose.axes.fwd.z - rests.fwd.z) < 0.1f, "his point", point_m(he));
+    CHECK(he->grip[SIDE_LEFT] >= 1 && he->grip[SIDE_RIGHT] >= 1);
+}
