@@ -304,7 +304,7 @@ static float under_sleeve(float turn_rad, float up_m) {
     const float aside = (fabsf(remainderf(turn_rad, TAU_F)) - 0.5f * PI_F) / ARMHOLE_WIDE_RAD;
     const float over_m = up_m - ARMHOLE_UP_M;
     const float high = over_m / (over_m > 0 ? ARMHOLE_ABOVE_M : ARMHOLE_BELOW_M);
-    return shape_smooth(1, 0.7f, hypotf(aside, high));
+    return shape_smooth(1, 0.8f, hypotf(aside, high));
 }
 
 /* past the opening the right half lies under the left one */
