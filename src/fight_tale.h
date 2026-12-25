@@ -44,6 +44,7 @@ typedef struct {
     float dash_s, dash_from_rad, dash_to_rad; /* dash_s below 0: she stands */
     float slow;                               /* how much slower time goes for the others: 0 .. 1 */
     float stare_s;
+    float ready_s;        /* since all three have raised their swords */
     bool falls_now;       /* the blow of all three */
     int32_t pressed;      /* so many blades stood on hers */
     bool met;             /* the two blades, where she was */
