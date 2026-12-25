@@ -1,16 +1,15 @@
 #include "duel.h"
 
-#define VIEW_PITCH_RAD 0.24f
 #define VIEW_UP_M 0.25f
-#define BEHIND_HER_RAD 0.44f /* so far beside the way she faces it looks */
-#define LANDS_S 0.45f        /* of the beat in which the two run in: the first man is down */
+#define BEHIND_HER_RAD (-0.55f) /* so far beside the way she faces it looks */
+#define LANDS_S 0.45f           /* of the beat in which the two run in: the first man is down */
 
 typedef struct { /* metres along the way, and from there to the camera */
-    float ahead_m, far_m, per_s;
+    float ahead_m, far_m, per_s, pitch_rad;
 } Framing;
-static const Framing COMING = { 1.8f, 19, 3 }, STOPS = { 1.1f, 14.5f, 3 },
-                     FLIES = { 2.8f, 19.5f, 7 }, TWO = { -0.5f, 13.5f, 5 },
-                     ALL = { 0.7f, 13.5f, 3.2f }, OFF = { 2.2f, 19, 6 };
+static const Framing COMING = { 1.8f, 19, 3, 0.24f }, STOPS = { 1.1f, 14.5f, 3, 0.24f },
+                     FLIES = { 2.8f, 19.5f, 7, 0.26f }, TWO = { -0.5f, 13.5f, 5, 0.26f },
+                     ALL = { 0.6f, 12.0f, 3.2f, 0.42f }, OFF = { 2.4f, 19, 6, 0.40f };
 
 /* THROWER's sheath in his sash, (forward, left, up) from the pelvis, for legs as long as hers */
 static const Vec3 SHEATH_AT = { 0.13f, 0.175f, 0.135f }, SHEATH_WAY = { -0.84f, 0.22f, -0.42f };
@@ -33,7 +32,8 @@ static void show_man(const Fighter *f, Bandit *man) {
 static void show(const Duel *duel, Skeleton *her, HeroSword *sword, Bandits *bandits) {
     const Fighter *she = &duel->fight.all[duel->tale.of[BANDIT_KINDS]];
     *her = she->body;
-    hero_sword_follow(sword, her, she->sword.pose.guard, &she->sword.pose.axes);
+    hero_sword_follow(sword, her, she->sword.pose.guard, &she->sword.pose.axes,
+                      duel->tale.dash_s > 0);
     bandits->count = BANDIT_KINDS;
     for (int32_t kind = 0; kind < BANDIT_KINDS; kind++) {
         bandits->all[kind].kind = (BanditKind)kind;
@@ -88,7 +88,7 @@ DuelView duel_view(const Duel *duel, const Terrain *terrain) {
         vec2_add(is_late ? tale->place : duel->place, vec2_scale(way, framing->ahead_m));
     return (DuelView){ { at.x, at.y, terrain_height(terrain, at.x, at.y) + VIEW_UP_M },
                        atan2f(way.y, way.x) + (is_late ? BEHIND_HER_RAD : PI_F / 2),
-                       VIEW_PITCH_RAD,
+                       framing->pitch_rad,
                        framing->far_m,
                        framing->per_s };
 }

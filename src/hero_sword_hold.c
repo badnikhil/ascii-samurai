@@ -153,7 +153,8 @@ void hero_sword_hold(HeroSword *sword, Skeleton *body, const SwordSurroundings *
     put_hands(sword, body);
 }
 
-void hero_sword_follow(HeroSword *sword, const Skeleton *body, Vec3 guard, const BodyAxes *axes) {
+void hero_sword_follow(HeroSword *sword, const Skeleton *body, Vec3 guard, const BodyAxes *axes,
+                       bool flashes) {
     SwordSweep *sweep = &sword->sweep;
     sword->prev_axes = sword->axes;
     sword->prev_sheath = sword->sheath;
@@ -169,6 +170,7 @@ void hero_sword_follow(HeroSword *sword, const Skeleton *body, Vec3 guard, const
     sword->cut.count = 0;
     note_trail(sword);
     sword->trail_mps[sword->trail_head] = sweep->tip_mps;
+    sword->trail_cuts[sword->trail_head] = flashes;
 }
 
 void hero_sword_stick(HeroSword *sword, float had_j) {

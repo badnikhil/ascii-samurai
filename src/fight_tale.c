@@ -50,7 +50,7 @@
 #define CLEARS_M 0.12f
 #define BREATH_S 4.2f
 #define BEYOND_M 0.22f
-#define DASH_S 0.28f
+#define DASH_S 0.20f
 #define DASH_M 2.4f
 #define SLOWS 0.92f /* when she is about to go */
 
@@ -447,7 +447,11 @@ static void gone(const Telling *t) {
         hers->face_rad =
             tale->dash_from_rad + s * remainderf(tale->dash_to_rad - tale->dash_from_rad, TAU_F);
         const Vec3 was = t->fight->all[tale->of[SHE]].hips;
-        sign(tale, SIGN_STREAK, was, (Vec3){ at.x, at.y, was.z }, 1);
+        if (tale->dash_s <= t->dt_s) { /* the air shuts where she was */
+            sign(tale, SIGN_RING, was, was, 0.45f);
+        } else {
+            sign(tale, SIGN_STREAK, was, (Vec3){ at.x, at.y, was.z }, 1);
+        }
         if (s >= 1) {
             tale->dash_s = -1;
             hold(tale, &IS_THERE, 0.12f);

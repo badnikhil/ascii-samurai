@@ -150,7 +150,7 @@ void fight_world_step(FightWorld *world, const WorldParts *parts, const TaleSign
     case SIGN_STREAK:
         if (vec3_len(vec3_sub(sign->to, sign->at)) > 0.01f) {
             tear_grass(parts, sign->at, sign->to, dt_s);
-            raise_dust(world, parts->terrain, sign->to, 0.35f * sign->hard);
+            raise_dust(world, parts->terrain, sign->to, 0.9f * sign->hard);
         }
         break;
     default: break;

@@ -13,7 +13,7 @@
 #define TRODDEN_M 7.5f
 #define FRAYS_M 1.8f
 #define SHORT_CM 9.0f
-#define FIGHT_SEED 20 /* without a fault on this ground: 7 of 60 are, by the count */
+#define FIGHT_SEED 31 /* without a fault on this ground: 5 of 60 are, by the count */
 #define FIGHT_DAY 172
 #define FIGHT_HOUR 7.4 /* light from behind them, from the right; by measure */
 

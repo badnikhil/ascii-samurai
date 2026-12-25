@@ -14,6 +14,7 @@
 #include "sim.h"
 #include "world.h"
 
+#define EYES_LIT 2.5f /* so much more light in them, by the story of her fight */
 #define CRACK_REACHES_M 1.9f
 #define CRACK_RUNS_S 0.10f
 #define HERO_VERTICES 46000
@@ -237,6 +238,10 @@ static void collect_her(LookScene *look, const LookFrom *from) {
         look->hat_up = hat.axes.up;
     }
     look->eyes_open = sim->sit.sits ? sim->sit.eyes_open : eyes_open_at(look->time_s);
+    if (sim->duel.runs) { /* wide open, and brighter than ever while she uses her power */
+        look->eyes_open =
+            fmaxf(look->eyes_open, sim->duel.tale.eyes) + EYES_LIT * sim->duel.tale.eyes;
+    }
 }
 
 static void collect_folk(LookScene *look, const LookFrom *from) {
