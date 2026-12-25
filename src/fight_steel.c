@@ -18,6 +18,7 @@
 #define SLIPS_STRAW 0.25f
 #define FASTEST_MENDS_MPS 1.5f
 #define JUMP_NEAR_M 0.12f
+#define HELD_RADPS 36.0f
 
 typedef struct {
     int32_t a, b;    /* whose sword; whose other sword, or -1 */
@@ -111,7 +112,8 @@ static void meet(Rows *rows, const SteelFighter all[], int32_t a, int32_t b, boo
     if (gap->gap_m > NEAR_M + fmaxf(nears_mps, 0) * dt_s) {
         return;
     }
-    if (is_blade && nears_mps > BOUNCES_FROM_MPS && gap->gap_m < nears_mps * dt_s) {
+    if (is_blade && !all[a].is_hers && !all[b].is_hers && nears_mps > BOUNCES_FROM_MPS &&
+        gap->gap_m < nears_mps * dt_s) {
         row.least_mps = fmaxf(row.least_mps, BOUNCES * nears_mps);
     }
     new_row(rows, all, &row);
@@ -137,20 +139,20 @@ static void find_meetings(Rows *rows, const SteelFighter all[], int32_t count, f
         for (int32_t k = 0; k < count; k++) {
             const BodyShape *body = &all[k].body;
             for (int32_t part = 0; part < SOLID_COUNT; part++) {
-                if (i == k && !is_own_solid(part)) {
-                    continue; /* his hands hold it */
+                if ((i == k && !is_own_solid(part)) || all[i].is_hers) {
+                    continue; /* his hands hold it; or bodies give way to it (fighter.c) */
                 }
                 for (int32_t p = 0; p < BLADE_PIECES; p++) {
                     const BladeGap gap = blade_to_part(&blade[i], p, &body->part[part]);
                     meet(rows, all, i, k, false, &gap, MEETS_BODY, (BodySolid)part, dt_s);
                 }
             }
-            if (body->hat_radius_m > 0) {
+            if (body->hat_radius_m > 0 && !all[i].is_hers) {
                 const BladeGap gap = blade_to_hat(&blade[i], body);
                 meet(rows, all, i, k, false, &gap, MEETS_WOOD, SOLID_HEAD, dt_s);
             }
         }
-        for (int32_t p = 0; p <= BLADE_PIECES; p += BLADE_PIECES) {
+        for (int32_t p = 0; !all[i].is_hers && p <= BLADE_PIECES; p += BLADE_PIECES) {
             const Vec3 at = blade[i].at[p];
             const BladeGap gap = { .gap_m = at.z - all[i].ground_m - BLADE_HALF_HIGH_M,
                                    .at = at,
@@ -316,6 +318,12 @@ int32_t fight_steel_part(SteelFighter all[], int32_t count, FightEvent events[],
     find_reaches(&rows, all, count, dt_s);
     find_meetings(&rows, all, count, dt_s);
     solve(all, &rows);
+    for (int32_t i = 0; i < count; i++) { /* two fists on a hilt: it is not whirled about */
+        const float fast = vec3_len(all[i].spin_radps);
+        if (all[i].is_held && fast > HELD_RADPS) {
+            all[i].spin_radps = vec3_scale(all[i].spin_radps, HELD_RADPS / fast);
+        }
+    }
     push_bodies(all, &rows);
     event_count = tell(all, &rows, events, event_count, events_max);
     for (int32_t i = 0; i < count; i++) {

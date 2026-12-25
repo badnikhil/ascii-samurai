@@ -30,6 +30,15 @@ typedef struct {            /* of a mind, for a step */
     float face_rad;         /* only if `at` is -1 */
     float hurry;            /* 0 calm .. 1 as fast as he can */
     FighterPosture posture; /* he waits in */
+    bool aims;              /* goes and cuts at `aim`, not at whom he faces */
+    Vec2 aim;
+    float slow; /* his time goes slower by this share */
+    /* for her alone (FighterMake.legend) */
+    bool poses; /* her sword is where `pose` says, whatever stands against it */
+    MovePose pose;
+    bool one_hand;
+    bool dashes; /* she is at dash_to at the end of the step */
+    Vec2 dash_to;
 } FighterWish;
 
 typedef struct { /* what makes one other than the next; fixed for the fight */
@@ -40,6 +49,7 @@ typedef struct { /* what makes one other than the next; fixed for the fight */
     float quick;                    /* of the moves, 1: hers */
     float firm;                     /* how much he takes before he falls, 1: hers */
     float hat_radius_m, hat_apex_m; /* 0: no hat */
+    bool legend;                    /* nothing moves her */
 } FighterMake;
 
 typedef struct { /* a sword as it goes through space */
@@ -57,6 +67,7 @@ typedef struct {
     float phase_s, phase_long_s; /* since it began; it takes so long */
     float poise;                 /* 1 sound .. 0 he falls */
     bool fell, loses_feet;       /* no step catches him any more */
+    bool pressed;                /* his blade stands against hers and goes no farther */
     bool has_hit;                /* in this move: one cut hurts once */
     int32_t parried_steps;       /* since his own parry threw a blade off; -1 never */
     /* the body */
@@ -69,6 +80,7 @@ typedef struct {
     Stance stance;
     MovePose rests;       /* the posture he waits in, or is on his way to */
     Vec2 cut_to;          /* there his front foot comes down in a cut */
+    int32_t parts_left;   /* of this step */
     MovePose from, wants; /* where the phase began, in his own frame; where the hands go */
     KatanaPose wants_was; /* in the world, a part of a step ago */
     Fall fall;            /* once he falls */
@@ -93,6 +105,10 @@ int32_t fight_add(Fight *fight, const FighterMake *make, const Terrain *terrain,
                   float face_rad);
 /* one step of SIM_DT_S for all, each by his wish */
 void fight_step(Fight *fight, const FighterWish wish[], const Terrain *terrain, float dt_s);
+/* a force hurls him off his feet */
+void fight_throw(Fight *fight, int32_t who, Vec3 mps, Vec3 radps);
+/* a force pushes him back on his feet, or off them */
+void fight_push(Fight *fight, int32_t who, Vec2 mps);
 bool fighter_is_free(const Fighter *fighter); /* a move that is wished for begins now */
 /* from hips to hips where the outer third of his blade meets the other */
 float fighter_reach_m(const Fighter *fighter);
