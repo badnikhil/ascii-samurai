@@ -228,6 +228,19 @@ void hero_katana_clear_all(const KatanaPlace *katana, const Vec3 *at, int32_t co
     }
 }
 
+void hero_katana_lay_by(const KatanaPlace *katana, Vec3 out, Vec2 room, Vec3 *points,
+                        int32_t count) {
+    float way_m[FORM_POINTS_MAX];
+    hero_katana_clear_all(katana, points, count, out, room.x, way_m);
+    for (int32_t i = 0; i < count; i++) {
+        points[i] = vec3_add(points[i], vec3_scale(out, 0.9f * fminf(way_m[i], room.y)));
+    }
+}
+
+Vec3 hero_katana_under(const BodyAxes *hips) {
+    return vec3_norm(vec3_sub(vec3_scale(hips->left, -0.5f), hips->up));
+}
+
 void hero_katana_put(FormFitting *fit, const KatanaPlace *katana) {
     if (katana->is_in) {
         form_put_nothing(fit, katana->held.at);
