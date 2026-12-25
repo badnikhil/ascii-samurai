@@ -11,7 +11,7 @@
 #include "skeleton.h"
 
 #define FALL_DT_S (1.0f / 960)
-#define FALL_ROPES_MAX 48
+#define FALL_ROPES_MAX 49
 
 typedef struct { /* two joints are never nearer or farther than this */
     uint8_t a, b;
@@ -30,6 +30,12 @@ typedef struct {
     Vec3 knee_front[SIDE_COUNT];       /* unit: the way the knees bend */
     float off_trunk_m[3 * SIDE_COUNT]; /* elbows, wrists and hands are never nearer to it */
     float under_m[JOINT_COUNT];        /* so deep in the ground was the first pose */
+    float fades_s; /* so long until all strength is gone; 0 after fall_begin, for whoever asks */
+    bool touched[JOINT_COUNT];
+    /* the hardest of what met the ground in the last fall_step: how fast, times the share of him
+     * that hangs there; 0: nothing did */
+    float hit_mps;
+    Vec3 hit;
     bool rests;
 } Fall;
 

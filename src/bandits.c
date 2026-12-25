@@ -3,6 +3,10 @@
 #include "hero_body.h"
 
 #define HAND_OPENS_S 0.25f
+#define LETS_GO_S 0.09f
+#define FALLS_BESIDE_MPS 0.9f
+/* so long until their strength is gone, by trial: down one after another within 0.4 s */
+static const float FADES_S[BANDIT_KINDS] = { 0.15f, 0.75f, 0 };
 
 typedef struct {
     float stature_m, shoulders; /* times those of her proportions */
@@ -22,7 +26,11 @@ static const Measures MEASURES[BANDIT_KINDS] = {
 #define AIR_SHARE 0.35f
 #define INTO_HIM_M 0.02f
 #define FARTHEST 0.95f /* of its length */
-#define JUMPED_M 1.5f  /* he was put somewhere else */
+#define HIT_MPS 0.35f  /* of BanditKnock.hard, for a man */
+#define HIT_LEAST_MPS 0.05f
+#define BLADE_MPS 4.0f
+#define BLADE_RINGS_MPS 0.5f
+#define JUMPED_M 1.5f /* he was put somewhere else */
 
 typedef struct {
     Vec3 at, out, down;
@@ -35,6 +43,9 @@ typedef struct {
 } Air;
 
 static void fall_with_him(Bandits *bandits, int32_t which, float ground_m, float dt_s);
+static void swords_with_him(Bandits *bandits, int32_t which, float ground_m, float dt_s);
+static Vec3 palm(const Vec3 *joint, int32_t side);
+static void knock(Bandits *bandits, const BanditKnock *how);
 static Hanging hanging_of(const BodyPose *pose, int32_t which);
 static void swing(Bandits *bandits, int32_t which, const Air *air, float dt_s);
 
@@ -71,10 +82,15 @@ void bandits_fall(Bandits *bandits, int32_t which, Vec3 push_mps, uint32_t seed)
     Bandit *man = &bandits->all[which];
     const BodyBuild build = bandit_build(man->kind);
     fall_begin(&bandits->fall[which], &man->body, push_mps, &build, seed);
+    bandits->fall[which].fades_s = FADES_S[man->kind];
     bandits->falls[which] = true;
+    bandits->drops[which][SIDE_LEFT] = bandits->drops[which][SIDE_RIGHT] = false;
 }
 
 void bandits_step(Bandits *bandits, const Terrain *terrain, Vec2 wind_mps, float dt_s) {
+    for (int32_t i = 0; i < KNOCKS_MAX; i++) {
+        bandits->knock[i].steps++;
+    }
     for (int32_t i = 0; i < bandits->count; i++) {
         Bandit *man = &bandits->all[i];
         const Vec3 hips = man->body.joint[JOINT_PELVIS];
@@ -82,13 +98,13 @@ void bandits_step(Bandits *bandits, const Terrain *terrain, Vec2 wind_mps, float
         const float ground_m = terrain_height(terrain, hips.x, hips.y);
         if (bandits->falls[i]) {
             fall_with_him(bandits, i, ground_m, dt_s);
+            swords_with_him(bandits, i, ground_m, dt_s);
         }
         swing(bandits, i, &(Air){ wind_mps, ground_m }, dt_s);
     }
 }
 
-/* The sheath goes with his hips. ponytail: the swords stay where they are, whoever directs him lets
- * them fly; give them bodies of their own when the game needs them on the ground. */
+/* The sheath goes with his hips and stays above the ground. */
 static void fall_with_him(Bandits *bandits, int32_t which, float ground_m, float dt_s) {
     Bandit *man = &bandits->all[which];
     const BodyPose was = body_pose_at(&man->body, 1);
@@ -103,9 +119,64 @@ static void fall_with_him(Bandits *bandits, int32_t which, float ground_m, float
                                              vec3_dot(at, a->up) }));
     man->sheath.to_tip = body_axes_vector(
         b, (Vec3){ vec3_dot(way, a->fwd), vec3_dot(way, a->left), vec3_dot(way, a->up) });
+    Vec3 tip = vec3_add(man->sheath.mouth, vec3_scale(man->sheath.to_tip, BLADE_M));
+    man->sheath.mouth.z = fmaxf(man->sheath.mouth.z, ground_m + 0.03f);
+    tip.z = fmaxf(tip.z, ground_m + 0.03f);
+    man->sheath.to_tip = vec3_norm(vec3_sub(tip, man->sheath.mouth));
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         man->grip[side] = fmaxf(man->grip[side] - dt_s / HAND_OPENS_S, 0);
     }
+    const Fall *fall = &bandits->fall[which];
+    const float whole = man->kind == BANDIT_HEAVY ? 1 : man->kind == BANDIT_THROWER ? 0.7f : 0.5f;
+    if (fall->hit_mps > HIT_LEAST_MPS) {
+        knock(bandits, &(BanditKnock){ .at = fall->hit,
+                                       .hard = whole * fall->hit_mps / HIT_MPS,
+                                       .kind = man->kind });
+    }
+}
+
+/* For a moment still in his hand, then on their own. */
+static void swords_with_him(Bandits *bandits, int32_t which, float ground_m, float dt_s) {
+    Bandit *man = &bandits->all[which];
+    const Skeleton *body = &man->body;
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
+        if (!man->has_sword[side]) {
+            continue;
+        }
+        SwordDrop *drop = &bandits->drop[which][side];
+        KatanaPose *sword = &man->sword[side], before = *sword;
+        if (!bandits->drops[which][side]) {
+            sword->guard =
+                vec3_add(sword->guard, vec3_sub(palm(body->joint, side), palm(body->prev, side)));
+            if (bandits->fall[which].age_s >= LETS_GO_S) {
+                Vec3 beside = vec3_sub(palm(body->joint, side), body->joint[JOINT_PELVIS]);
+                beside.z = 0;
+                beside = vec3_add(vec3_norm(beside), vec3_scale(body->pelvis.fwd, 0.3f));
+                sword_drop_begin(drop, &before, sword, dt_s,
+                                 (Vec2){ bandit_blade_m(man->kind), bandit_hilt_m(man->kind) },
+                                 vec3_scale(beside, FALLS_BESIDE_MPS));
+                bandits->drops[which][side] = true;
+            }
+        } else {
+            sword_drop_step(drop, body, ground_m, dt_s);
+            *sword = sword_drop_pose(drop);
+            if (drop->hit_mps > BLADE_RINGS_MPS) {
+                knock(bandits, &(BanditKnock){ .at = drop->hit,
+                                               .hard = drop->hit_mps / BLADE_MPS,
+                                               .kind = man->kind,
+                                               .is_blade = true });
+            }
+        }
+        man->sword_prev[side] = before;
+    }
+}
+
+static Vec3 palm(const Vec3 *joint, int32_t side) {
+    return vec3_lerp(joint[JOINT_WRIST + side], joint[JOINT_HAND + side], 0.5f);
+}
+
+static void knock(Bandits *bandits, const BanditKnock *how) {
+    bandits->knock[bandits->knocks++ % KNOCKS_MAX] = *how;
 }
 
 /* Where an end would be if it were stiff, which way out of him it lies, how long it hangs. */

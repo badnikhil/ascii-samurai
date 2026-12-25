@@ -28,6 +28,7 @@ typedef enum { /* stuff.glsl reads these as well; the villagers have 64 to 79 */
 
 #define BANDIT_FIRST_PART 128 /* hers and the leaf of the film are below */
 #define BANDIT_PARTS_EACH 42
+#define TAIL_COLS 28 /* the most columns of a net */
 #define HOOPS_MAX 28
 /* NetCut.mark: what is painted by its place */
 #define BANDIT_MARK_TRUNK 4
@@ -48,6 +49,20 @@ typedef struct {   /* one ring of a pipe */
     Vec2 half_m;   /* that way and across */
 } Hoop;
 
+typedef struct { /* what makes the three different; shares and times are of her measures */
+    BanditStuff shirt, trousers, collar, belt;
+    float trunk, arm, leg;      /* how thick */
+    float sleeve_end, sleeve_m; /* share of the arm from shoulder 0 over elbow 1 to wrist 2; its
+                                   half width there */
+    float wrap_from, wrap_to;   /* of the forearm, 1 .. 2 */
+    float tails, torn;          /* the skirts of the coat: share of the leg; how ragged */
+    float belt_m;               /* half its height */
+} Dress;
+
+typedef struct {            /* a limb: its three joints and which way is where round each bone */
+    Vec3 joint[3], side[2]; /* unit, across the bone */
+} Limb;
+
 typedef struct { /* a net with its measures at rest */
     int32_t rows, cols;
     BanditStuff stuff;
@@ -67,6 +82,11 @@ Vec3 bandit_on_head(const BanditFigure *f, Vec3 at);
 /* how far the ends in that direction round him are off, between the nearest two that are known */
 Vec3 bandit_swung(const BanditFigure *f, Swing which, float ahead, float left);
 
+Limb bandit_leg_of(const BanditFigure *f, int32_t side);
+Vec3 bandit_limb_at(const Limb *limb, float share); /* 0 its beginning, 1 the bend, 2 its end */
+
+/* bandit_coat.c: the skirts of the coat, from the belt over his legs */
+void bandit_tails(BanditFigure *f, const Dress *dress);
 /* bandit_head.c: neck, face, hair, hood and mask */
 void bandit_head(BanditFigure *f);
 /* bandit_arms.c: his swords, sheaths and hands */

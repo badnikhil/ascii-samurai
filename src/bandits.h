@@ -8,6 +8,7 @@
 #include "fall.h"
 #include "hero_sword.h"
 #include "skeleton.h"
+#include "sword_drop.h"
 #include "terrain.h"
 #include "thrown_katana.h"
 
@@ -42,19 +43,33 @@ typedef struct { /* at a step, with what it was a step ago. Points in the world,
     Vec3 swing[SWING_COUNT], swing_prev[SWING_COUNT];
 } Bandit;
 
+#define KNOCKS_MAX 16
+typedef struct { /* what came down on the ground, for sound and dust */
+    Vec3 at;
+    float hard;    /* a man: 1 is the trunk of a heavy one; a blade: 1 is 4 m/s */
+    int32_t steps; /* since then */
+    BanditKind kind;
+    bool is_blade;
+} BanditKnock;
+
 typedef struct {
     Bandit all[BANDIT_KINDS];
     int32_t count;
     bool falls[BANDIT_KINDS]; /* bandits_step moves these; the others whoever directs them */
     Fall fall[BANDIT_KINDS];
-    struct { /* of what hangs on each: its ends in the world */
+    SwordDrop drop[BANDIT_KINDS][SIDE_COUNT];
+    bool drops[BANDIT_KINDS][SIDE_COUNT]; /* they are out of his hands */
+    BanditKnock knock[KNOCKS_MAX];        /* a new one replaces the oldest */
+    int32_t knocks;                       /* so many in all */
+    struct {                              /* of what hangs on each: its ends in the world */
         Vec3 at[SWING_COUNT], vel_mps[SWING_COUNT], off[SWING_COUNT];
         bool hangs; /* else it begins at rest */
     } loose[BANDIT_KINDS];
 } Bandits;
 
 /* His strength goes: from his present pose down to where he lies. push_mps: how fast his trunk
- * goes; the seed: which leg gives first. His hands open; he lets go of his swords. */
+ * goes; the seed: which leg gives first. His hands open, and his swords fall beside him. All three
+ * at once: QUICK is down first, HEAVY last. */
 void bandits_fall(Bandits *bandits, int32_t which, Vec3 push_mps, uint32_t seed);
 /* after whoever directs them has set their pose of this step */
 void bandits_step(Bandits *bandits, const Terrain *terrain, Vec2 wind_mps, float dt_s);
