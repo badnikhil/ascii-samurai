@@ -23,6 +23,7 @@ typedef enum {
     SOLID_BELLY,
     SOLID_BREAST,
     SOLID_SHOULDERS,
+    SOLID_LAP, /* the cloth over the thighs, where no blade goes between them */
     SOLID_ARM, /* pairs, the left one first */
     SOLID_FOREARM = SOLID_ARM + SIDE_COUNT,
     SOLID_THIGH = SOLID_FOREARM + SIDE_COUNT,

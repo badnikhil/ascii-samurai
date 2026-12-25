@@ -12,9 +12,13 @@ typedef enum {
     BEAT_STOPPED,   /* by one hand; nothing moves but he */
     BEAT_THROWN,    /* by his own force */
     BEAT_STILL,
-    BEAT_BOTH_COME, /* from two sides at once */
-    BEAT_GONE,      /* she is no longer there: their blades meet each other */
-    BEAT_BEHIND_THEM,
+    BEAT_BOTH_COME,   /* from two sides at once */
+    BEAT_GONE,        /* she is no longer there: their blades meet each other */
+    BEAT_BEHIND_THEM, /* they stare at each other, then find her */
+    BEAT_GATHER,      /* all three before her */
+    BEAT_ALL_COME,
+    BEAT_ALL_ON_HER, /* three blades on her one */
+    BEAT_THEY_LIE,   /* a ring of force has thrown them */
     BEAT_COUNT
 } TaleBeat;
 
@@ -39,9 +43,12 @@ typedef struct {
     Vec2 dash_from, dash_to, dash_by;
     float dash_s, dash_from_rad, dash_to_rad; /* dash_s below 0: she stands */
     float slow;                               /* how much slower time goes for the others: 0 .. 1 */
-    bool met;                                 /* the two blades, where she was */
-    float eyes;                               /* light in them, 0 .. 1 */
-    MovePose holds, held;                     /* where her sword is on its way to, and from */
+    float stare_s;
+    bool falls_now;       /* the blow of all three */
+    int32_t pressed;      /* so many blades stood on hers */
+    bool met;             /* the two blades, where she was */
+    float eyes;           /* light in them, 0 .. 1 */
+    MovePose holds, held; /* where her sword is on its way to, and from */
     float hold_s, hold_long_s;
     TaleSign sign; /* of this step */
 } FightTale;
