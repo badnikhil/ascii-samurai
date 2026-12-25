@@ -254,7 +254,8 @@ static void skirt_surface(const Drape *drape, Vec3 *points) {
     const Vec3 pelvis = drape->pose->joint[JOINT_PELVIS];
     const BodyAxes *axes = &drape->pose->axes[TURNS_WITH_PELVIS];
     Vec3 column[SKIRT_NODE_COLS][SKIRT_ROWS];
-    const float shown = drape->cloth->is_seated ? 1 : SKIRT_SHOWN; /* on the floor all of it */
+    /* on the floor all of it */
+    const float shown = lerpf(SKIRT_SHOWN, 1, hero_cloth_seated(drape->cloth));
     for (int32_t col = 0; col < SKIRT_NODE_COLS; col++) {
         Vec3 nodes[WAY_MAX];
         for (int32_t row = 0; row < piece->rows; row++) {

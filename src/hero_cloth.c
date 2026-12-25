@@ -64,6 +64,7 @@ static const float SCARF_LENGTH_M[2] = { 0.80f, 0.60f }; /* the long end and the
  * thighs and down before her knees, at the sides and behind it lies out on the floor. Laid by eye
  * beside pictures. */
 #define SEATED_FLOOR_M (-0.245f)
+#define RULES_LATE 6                /* they act in every substep: a little of them is much */
 #define SEATED_SPRING_PER_S2 260.0f /* pulled smooth, and her legs lie on what is under them */
 /* clang-format off */
 static const float SEATED[HAKAMA_COLS / 2 + 1][HAKAMA_ROWS][3] = {
@@ -176,6 +177,7 @@ static void feel_wind(HeroCloth *outfit, const Skeleton *body, const WindField *
                       const float *ground_m);
 static void find_eddies(Vec2 *eddies, const HeroCloth *outfit, const WindField *wind);
 static void press_pleats(HeroCloth *outfit, const BodyPose *pose, float dt_s);
+static void keep_skirt_in_order(HeroCloth *outfit, const BodyPose *pose);
 static void keep_pleats_in_order(HeroCloth *outfit, const BodyPose *pose);
 static void keep_legs_inside(HeroCloth *outfit, const BodyPose *pose);
 static LimbRound leg_at(const BodyPose *pose, int32_t side, float below_hip_m);
@@ -195,10 +197,12 @@ void hero_cloth_dress_seated(HeroCloth *outfit, const Skeleton *body, float floo
 
 void hero_cloth_stand_up(HeroCloth *outfit, float share) {
     static Cloth stands;
-    outfit->is_seated = false;
     if (stands.piece_count == 0) {
-        cut_out(outfit, &stands);
+        const HeroCloth standing = { .is_seated = false };
+        cut_out(&standing, &stands);
     }
+    outfit->risen = share < 1 ? lerpf(outfit->risen, 1, share) : 0;
+    outfit->is_seated = share < 1;
     Cloth *cloth = &outfit->cloth;
     for (int32_t i = 0; i < cloth->link_count; i++) {
         ClothLink *link = &cloth->links[i];
@@ -404,10 +408,7 @@ static void move_with_body(HeroCloth *outfit, const Skeleton *body, const float 
         body_solids_at(now, &pose, outfit->origin, UPPER_BODY | LOWER_BODY | ARMS);
         cloth_fall(cloth, i, dt_s);
         cloth_hold_links(cloth);
-        if (!outfit->is_seated) {
-            keep_pleats_in_order(outfit, &pose);
-            keep_legs_inside(outfit, &pose); /* the links have pulled the hakama over them */
-        }
+        keep_skirt_in_order(outfit, &pose);
         for (int32_t part = 0; part < OUTFIT_COUNT; part++) {
             cloth_keep_out(cloth, &cloth->pieces[part], CLOTHS[OUTFIT[part].kind].under, was, now);
         }
@@ -444,9 +445,11 @@ static void feel_wind(HeroCloth *outfit, const Skeleton *body, const WindField *
         const bool is_ribbon = i >= cloth->pieces[OUTFIT_RIBBON_LEFT].first &&
                                i < cloth->pieces[OUTFIT_SLEEVE_LEFT].first;
         /* of the arm that catches: thrown open, one would look into it */
-        const bool is_sleeve = outfit->is_seated && i >= cloth->pieces[OUTFIT_SLEEVE_LEFT].first &&
+        const bool is_sleeve = i >= cloth->pieces[OUTFIT_SLEEVE_LEFT].first &&
                                i < cloth->pieces[OUTFIT_SASH_LEFT].first;
-        const float gives = is_ribbon ? 0.2f : is_sleeve ? 0.35f : 1;
+        const float gives = is_ribbon   ? 0.2f
+                            : is_sleeve ? lerpf(1, 0.35f, hero_cloth_seated(outfit))
+                                        : 1;
         /* it lies against her head: a gust from the front would stand it up like horns */
         const Vec2 shock = outfit->shock.is_on ? vec2_scale(shock_wind(&outfit->shock, at), gives)
                                                : (Vec2){ 0, 0 };
@@ -485,7 +488,8 @@ static void press_pleats(HeroCloth *outfit, const BodyPose *pose, float dt_s) {
     const int32_t first = cloth->pieces[OUTFIT_HAKAMA].first;
     const BodyAxes *axes = &pose->axes[TURNS_WITH_PELVIS];
     const Vec3 pelvis = vec3_sub(pose->joint[JOINT_PELVIS], outfit->origin);
-    const float spring_per_s2 = outfit->is_seated ? SEATED_SPRING_PER_S2 : PLEAT_SPRING_PER_S2;
+    const float seated = hero_cloth_seated(outfit);
+    const float spring_per_s2 = lerpf(PLEAT_SPRING_PER_S2, SEATED_SPRING_PER_S2, seated);
     for (int32_t i = HAKAMA_COLS; i < HAKAMA_COLS * HAKAMA_ROWS; i++) {
         const int32_t row = i / HAKAMA_COLS;
         const float down = (float)(row - 1) / (HAKAMA_ROWS - 2);
@@ -493,11 +497,29 @@ static void press_pleats(HeroCloth *outfit, const BodyPose *pose, float dt_s) {
         const Vec3 a_shape = { side.x * lerpf(PRESSED_HIPS_FWD_M, PRESSED_HEM_FWD_M, down),
                                side.y * lerpf(PRESSED_HIPS_LEFT_M, PRESSED_HEM_LEFT_M, down),
                                HAKAMA_TOP_M - PRESSED_ROW_M * (float)row };
-        const Vec3 pressed = outfit->is_seated ? seated_place(i % HAKAMA_COLS, row) : a_shape;
+        const Vec3 pressed =
+            seated > 0 ? vec3_lerp(a_shape, seated_place(i % HAKAMA_COLS, row), seated) : a_shape;
         const Vec3 place = vec3_add(pelvis, body_axes_vector(axes, pressed));
         const Vec3 off = vec3_sub(place, cloth->pos[first + i]);
         cloth->vel_mps[first + i] =
             vec3_add(cloth->vel_mps[first + i], vec3_scale(off, spring_per_s2 * dt_s));
+    }
+}
+
+/* The two rules for one who stands; while she gets up they take hold little by little. */
+static void keep_skirt_in_order(HeroCloth *outfit, const BodyPose *pose) {
+    const float seated = hero_cloth_seated(outfit);
+    if (seated >= 1) {
+        return;
+    }
+    const float share = powf(1 - seated, RULES_LATE);
+    Vec3 was[HAKAMA_COLS * HAKAMA_ROWS];
+    Vec3 *skirt = &outfit->cloth.pos[outfit->cloth.pieces[OUTFIT_HAKAMA].first];
+    memcpy(was, skirt, sizeof was);
+    keep_pleats_in_order(outfit, pose);
+    keep_legs_inside(outfit, pose); /* the links have pulled the hakama over them */
+    for (int32_t i = 0; i < HAKAMA_COLS * HAKAMA_ROWS && seated > 0; i++) {
+        skirt[i] = vec3_lerp(was[i], skirt[i], share);
     }
 }
 
