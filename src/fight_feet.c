@@ -117,7 +117,8 @@ void fight_feet_begin(FighterFoot foot[SIDE_COUNT], const BodyBuild *build, cons
         const Vec3 place =
             on_ground(terrain, vec2_sub(at, vec2_scale(guard_from(&f, 1 - side), 0.5f)));
         const float toes_rad = toes_of(&f, side);
-        foot[side] = (FighterFoot){ place, place, toes_rad, toes_rad, 0, 0, side == SIDE_RIGHT };
+        foot[side] =
+            (FighterFoot){ place, place, toes_rad, toes_rad, 0, 0, false, side == SIDE_RIGHT };
     }
 }
 
@@ -346,9 +347,13 @@ static bool step_of_guard(const Feet *f, Vec2 falls, FootPlan *plan) {
         if (wish->cuts) {
             side = SIDE_LEFT;
         }
-        const Vec2 other = level(f->foot[1 - side].to);
-        *plan = (FootPlan){ side, vec2_add(other, guard_from(f, side)), step_s, false, false };
-        return true;
+        /* Whoever goes somewhere sets no foot twice: his weight may push it out of the guard each
+         * time, and he would tread on the spot. */
+        if (!goes || wish->cuts || !f->foot[side].went_last) {
+            const Vec2 other = level(f->foot[1 - side].to);
+            *plan = (FootPlan){ side, vec2_add(other, guard_from(f, side)), step_s, false, false };
+            return true;
+        }
     }
     if (!goes || wish->cuts) {
         return false;
@@ -467,6 +472,8 @@ static void begin_step(const Feet *f, const FootPlan *plan) {
     foot->to = on_ground(f->terrain, to);
     foot->to_rad = toes_of(f, plan->side);
     foot->step_s = foot->left_s = plan->step_s;
+    f->foot[plan->side].went_last = true;
+    f->foot[1 - plan->side].went_last = false;
 }
 
 StanceFoot fight_foot_now(const FighterFoot *foot, int32_t side) {

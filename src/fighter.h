@@ -18,6 +18,7 @@
 #include "fight_steel.h"
 #include "rise.h"
 #include "stance.h"
+#include "sword_flight.h"
 #include "terrain.h"
 
 #define FIGHTERS_MAX 4
@@ -58,10 +59,20 @@ typedef struct { /* what makes one other than the next; fixed for the fight */
     bool legend;                    /* nothing moves her */
 } FighterMake;
 
+typedef enum {
+    SWORD_IN_HANDS,
+    SWORD_FLIES,
+    SWORD_LIES,  /* or sticks in the ground */
+    SWORD_TAKEN, /* his hand goes to it and draws it out */
+} SwordWhere;
+
 typedef struct { /* a sword as it goes through space */
     KatanaPose pose, prev;
     Vec3 vel_mps; /* of its centre of mass */
     Vec3 spin_radps;
+    SwordWhere where;
+    float since_s; /* it is there */
+    SwordFlight flight;
 } FighterSword;
 
 typedef struct {
@@ -84,6 +95,9 @@ typedef struct {
     Vec2 lean, lean_ps; /* of the trunk in the world */
     FighterFoot foot[SIDE_COUNT];
     FighterSword sword;
+    KatanaPose flight_ends; /* where he takes it from */
+    float bends_m;          /* so much his arm lacked */
+    float grip[SIDE_COUNT]; /* 0 the hand hangs .. 1 it is on the hilt */
     Stance stance;
     MovePose rests;       /* the posture he waits in, or is on his way to */
     Vec2 cut_to;          /* there his front foot comes down in a cut */
@@ -122,6 +136,12 @@ void fight_step(Fight *fight, const FighterWish wish[], const Terrain *terrain, 
 void fight_throw(Fight *fight, int32_t who, Vec3 mps, Vec3 radps);
 /* he who lies gets to his feet again, and takes his sword up */
 void fight_rise(Fight *fight, int32_t who, const Terrain *terrain, float lasts_s);
+/* His sword is torn from him: after flight_s it sticks in the ground there. Until he has taken it
+ * again his arms hang, and no move begins. */
+void fight_disarm(Fight *fight, int32_t who, Vec3 sticks_at, float flight_s);
+/* He draws it out and comes to his guard. False: the hilt is not within his reach, or he
+ * still walks; let him stand within 0.45 m of it. */
+bool fight_take(Fight *fight, int32_t who);
 /* a force pushes him back on his feet, or off them */
 void fight_push(Fight *fight, int32_t who, Vec2 mps);
 bool fighter_is_free(const Fighter *fighter); /* a move that is wished for begins now */

@@ -131,8 +131,11 @@ static void find_meetings(Rows *rows, const SteelFighter all[], int32_t count, f
         blade[i] = blade_shape(&all[i].pose, all[i].long_m);
     }
     for (int32_t i = 0; i < count; i++) {
+        if (all[i].is_loose) {
+            continue;
+        }
         for (int32_t k = i + 1; k < count; k++) {
-            for (int32_t p = 0; p < BLADE_PIECES * BLADE_PIECES; p++) {
+            for (int32_t p = 0; !all[k].is_loose && p < BLADE_PIECES * BLADE_PIECES; p++) {
                 const BladeGap gap =
                     blade_to_blade(&blade[i], p / BLADE_PIECES, &blade[k], p % BLADE_PIECES);
                 meet(rows, all, i, k, true, &gap, MEETS_STEEL, 0, dt_s);
@@ -341,11 +344,11 @@ float fight_steel_depth(const SteelFighter all[], int32_t count, int32_t *who, i
     *who = *whom = 0;
     for (int32_t i = 0; i < count; i++) {
         const BladeShape blade = blade_shape(&all[i].pose, all[i].long_m);
-        for (int32_t k = 0; k < count; k++) {
+        for (int32_t k = 0; !all[i].is_loose && k < count; k++) {
             float gap_m = FLT_MAX;
             const BladeShape other = blade_shape(&all[k].pose, all[k].long_m);
             for (int32_t p = 0; p < BLADE_PIECES; p++) {
-                for (int32_t q = 0; k > i && q < BLADE_PIECES; q++) {
+                for (int32_t q = 0; k > i && !all[k].is_loose && q < BLADE_PIECES; q++) {
                     gap_m = fminf(gap_m, blade_to_blade(&blade, p, &other, q).gap_m);
                 }
                 for (int32_t part = 0; part < SOLID_COUNT; part++) {
@@ -371,7 +374,8 @@ bool fight_steel_jumped(const SteelFighter was[], const SteelFighter now[], int3
                      b0 = blade_shape(&was[b].pose, was[b].long_m),
                      a1 = blade_shape(&now[a].pose, now[a].long_m),
                      b1 = blade_shape(&now[b].pose, now[b].long_m);
-    for (int32_t p = 0; p < BLADE_PIECES * BLADE_PIECES; p++) {
+    for (int32_t p = 0; !now[a].is_loose && !now[b].is_loose && p < BLADE_PIECES * BLADE_PIECES;
+         p++) {
         const BladeGap before = blade_to_blade(&a0, p / BLADE_PIECES, &b0, p % BLADE_PIECES),
                        after = blade_to_blade(&a1, p / BLADE_PIECES, &b1, p % BLADE_PIECES);
         if (before.is_inside && after.is_inside && before.apart_m < JUMP_NEAR_M &&

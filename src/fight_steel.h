@@ -36,7 +36,8 @@ typedef struct {
     float kg, turn_kgm2, roll_kgm2; /* of sword and hands: across the blade, about it */
     float long_m;
     bool is_held;
-    bool is_hers; /* no force moves it: what is in its way gives way */
+    bool is_loose; /* no hand has it: it lies, sticks or flies, and meets nothing */
+    bool is_hers;  /* no force moves it: what is in its way gives way */
     Vec3 shoulder[SIDE_COUNT], shoulder_mps[SIDE_COUNT];
     float grip_m[SIDE_COUNT]; /* of the fists behind the guard; below 0: not on the hilt */
     float arm_most_m, arm_least_m;

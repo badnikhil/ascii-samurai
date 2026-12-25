@@ -263,7 +263,7 @@ MovePose move_pose(FighterMove move, FighterPhase phase, float share, const Move
                    const MovePose *to) {
     const MoveKeys *keys = &KEYS[move];
     const float t = clampf(share, 0, 1);
-    if (move == MOVE_NONE || phase == PHASE_GUARD) {
+    if (phase == PHASE_GUARD || (move == MOVE_NONE && phase != PHASE_RECOVER)) {
         return *to;
     }
     switch (phase) {
