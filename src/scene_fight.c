@@ -12,7 +12,16 @@
 #define MIDDLE_AHEAD_M 1.2f /* of the trodden place, from hers */
 #define TRODDEN_M 7.5f
 #define FRAYS_M 1.8f
+#define FRAYS_PER_M 0.7f
 #define SHORT_CM 9.0f
+/* shares of TRODDEN_M: so far out the earth and the short grass begin to end, and over how much */
+#define EARTH_ENDS 0.40f
+#define EARTH_FADES 0.35f
+#define SHORT_ENDS 0.75f
+#define SHORT_FADES 0.45f
+#define TUFTS_ON_EARTH 0.10f
+#define FRAY_SALT 71
+#define TUFT_SALT 73
 #define FIGHT_SEED 31 /* without a fault on this ground: 5 of 60 are, by the count */
 #define FIGHT_DAY 172
 #define FIGHT_HOUR 7.4 /* light from behind them, from the right; by measure */
@@ -20,6 +29,7 @@
 static void setup(Sim *sim);
 static void begin(Sim *sim);
 static void tread(Grass *grass);
+static void shorten(Grass *grass, int32_t i, float out, float dice);
 
 const SceneDef scene_fight = {
     .name = "fight",
@@ -53,18 +63,24 @@ static void tread(Grass *grass) {
             const int32_t i = ground_index(grass->grid, ix, iy);
             const Vec2 at = { ((float)ix + 0.5f) * GROUND_CELL_M,
                               ((float)iy + 0.5f) * GROUND_CELL_M };
-            const float frays_m = FRAYS_M * noise2(at.x * 0.7f, at.y * 0.7f, 71);
+            const float frays_m =
+                FRAYS_M * noise2(at.x * FRAYS_PER_M, at.y * FRAYS_PER_M, FRAY_SALT);
             const float out = (vec2_len(vec2_sub(at, middle)) + frays_m) / TRODDEN_M;
-            if (hash_unit(ix, iy, 73) > lerpf(0.10f, 1, eased((out - 0.40f) / 0.35f))) {
-                grass_make_bare(grass, i);
-                continue;
-            }
-            const float most_cm = lerpf(SHORT_CM, UINT8_MAX, eased((out - 0.75f) / 0.45f));
-            grass->length_cm[i] = (uint8_t)fminf(grass->length_cm[i], most_cm);
-            grass->max_length_cm[i] = (uint8_t)fminf(grass->max_length_cm[i], most_cm);
+            shorten(grass, i, out, hash_unit(ix, iy, TUFT_SALT));
         }
     }
     grass_fields_changed(grass);
+}
+
+/* the cell `out` of the way from the middle to the edge; dice: 0 .. 1 */
+static void shorten(Grass *grass, int32_t i, float out, float dice) {
+    if (dice > lerpf(TUFTS_ON_EARTH, 1, eased((out - EARTH_ENDS) / EARTH_FADES))) {
+        grass_make_bare(grass, i);
+        return;
+    }
+    const float most_cm = lerpf(SHORT_CM, UINT8_MAX, eased((out - SHORT_ENDS) / SHORT_FADES));
+    grass->length_cm[i] = (uint8_t)fminf(grass->length_cm[i], most_cm);
+    grass->max_length_cm[i] = (uint8_t)fminf(grass->max_length_cm[i], most_cm);
 }
 
 static void begin(Sim *sim) {
