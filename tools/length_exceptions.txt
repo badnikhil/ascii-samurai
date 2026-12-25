@@ -1,0 +1,9 @@
+# lines, file: what was longer than 500 lines on 25 Dec 2026. Nothing is added here.
+1281 src/glr_look.c
+1099 tests/gl_look.c
+765 src/look_blow.c
+722 src/sim.c
+680 src/look_scene.c
+645 tests/test_look_blow.c
+625 src/hero_sword_hold.c
+579 assets/look/common.glsl

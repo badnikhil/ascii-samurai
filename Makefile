@@ -131,8 +131,8 @@ atlas:
 # here because some warnings only fire at -O2, and it is the binary that gets played; the bench is
 # only built, so that no change leaves it broken. The run is made where there is no settings.cfg,
 # so your own settings cannot change the result.
-test: debug-test release-test harness-check build/release/test-headless build/release/bench \
-      game game-debug
+test: length-check debug-test release-test harness-check build/release/test-headless \
+      build/release/bench game game-debug
 	@mkdir -p build/default-settings
 	@ln -sfn ../../assets build/default-settings/assets
 	cd build/default-settings && $(RUN) ../../game-debug --scene flat --headless --frames 120
@@ -170,6 +170,10 @@ harness-check: build/release/harness-fails build/debug/harness-fails
 	@MISBEHAVE=1 build/debug/harness-fails overflows_an > /dev/null 2>&1; test $$? -eq 1
 	@echo "harness-check ok"
 
+# 500 lines are the most for a file; a few old ones are longer and may only shrink.
+length-check:
+	@sh tools/length_check.sh
+
 bench: build/release/bench | $(ATLAS)
 	$(NVIDIA) $(RUN) build/release/bench $(ONLY)
 
@@ -194,5 +198,5 @@ run-igpu: game
 clean:
 	rm -rf game game-debug build
 
-.PHONY: debug atlas test debug-test release-test soak golden harness-check bench bench-igpu stills \
-        run run-igpu clean FORCE
+.PHONY: debug atlas test debug-test release-test soak golden harness-check length-check bench \
+        bench-igpu stills run run-igpu clean FORCE
