@@ -1,5 +1,7 @@
 #include "hero_katana.h"
 
+#include <assert.h>
+
 #include "hero_mesh.h"
 #include "hero_shape.h"
 
@@ -30,6 +32,7 @@ static const Vec3 REST_WAY = { -0.860f, 0.170f, -0.470f };
 #define PIPE_ROUND_M 0.021f /* hilt and sheath with their fittings, to keep off */
 #define GUARD_MORE_M 0.019f
 #define GUARD_NEAR_M 0.025f
+#define GUARD_FAR_M 0.08f /* there nothing of the bell is left */
 /* cloth that lies over it comes down this far beside it: steeper, it leaps as the sword goes by */
 #define DRAPE_M 0.12f
 
@@ -101,11 +104,6 @@ void hero_katana_put_thrown(FormFitting *fit, const ThrownKatana *thrown, Vec3 h
             form_put_nothing(fit, hidden);
         }
     }
-}
-
-int32_t hero_katana_thrown_vertices(void) {
-    return (BLADE_COLS + 1) * BLADE_ROWS + (GUARD_COLS + 1) * GUARD_ROWS +
-           (PIPE_COLS + 1) * (PIPE_ROWS + 2 * FITTING_ROWS);
 }
 
 KatanaPlace hero_katana_laid(const KatanaPose *laid) {
@@ -188,10 +186,46 @@ float hero_katana_clear_m(const KatanaPlace *katana, Vec3 at, Vec3 out, float ro
     if (ahead_m + most_m <= 0 || beside_m2 >= far_m * far_m) {
         return 0;
     }
-    const float guard_m = katana->is_in ? GUARD_MORE_M * shape_bell(along_m, GUARD_NEAR_M) : 0;
+    const bool by_guard = katana->is_in && fabsf(along_m) < GUARD_FAR_M;
+    const float guard_m = by_guard ? GUARD_MORE_M * shape_bell(along_m, GUARD_NEAR_M) : 0;
     const float reach_m = PIPE_ROUND_M + guard_m + room_m;
     return fmaxf(ahead_m + reach_m, 0) *
            shape_smooth(2 * reach_m + DRAPE_M, reach_m, sqrtf(beside_m2));
+}
+
+/* PERF: four points at a time; only those by the guard, which is a bell, one by one. */
+void hero_katana_clear_all(const KatanaPlace *katana, const Vec3 *at, int32_t count, Vec3 out,
+                           float room_m, float *out_way_m) {
+    const Vec3 way = katana->worn.axes.fwd, from = katana->worn.at;
+    const float way_out = vec3_dot(way, out);
+    const Vec3 seen = vec3_sub(way, vec3_scale(out, way_out));
+    const float seen2 = vec3_dot(seen, seen), by = 1 / fmaxf(seen2, 0.01f);
+    const float first_m = katana->is_in ? -HILT_M : 0;
+    const float reach_m = PIPE_ROUND_M + room_m, by_fade = 1 / (reach_m + DRAPE_M);
+    const float far_m = 2 * (reach_m + GUARD_MORE_M) + DRAPE_M;
+    bool is_by_guard[FORM_POINTS_MAX];
+    assert(count <= FORM_POINTS_MAX);
+    for (int32_t i = 0; i < count; i++) {
+        const float x = at[i].x - from.x, y = at[i].y - from.y, z = at[i].z - from.z;
+        const float on_out = x * out.x + y * out.y + z * out.z;
+        const float on_way = x * seen.x + y * seen.y + z * seen.z;
+        const float free_m = on_way * by, from_first_m = free_m > first_m ? free_m : first_m;
+        const float along_m = from_first_m < SHEATH_M ? from_first_m : SHEATH_M;
+        const float beside_m2 =
+            x * x + y * y + z * z - on_out * on_out + along_m * (along_m * seen2 - 2 * on_way);
+        const float beside_m = sqrtf(beside_m2 > 0 ? beside_m2 : 0);
+        const float ahead_m = along_m * way_out - on_out + reach_m;
+        const float t = (2 * reach_m + DRAPE_M - beside_m) * by_fade;
+        const float near = t > 0 ? (t < 1 ? t : 1) : 0;
+        out_way_m[i] = (ahead_m > 0 ? ahead_m : 0) * near * near * (3 - 2 * near);
+        is_by_guard[i] =
+            (fabsf(along_m) < GUARD_FAR_M) & (beside_m < far_m) & (ahead_m + GUARD_MORE_M > 0);
+    }
+    for (int32_t i = 0; i < count && katana->is_in; i++) {
+        if (is_by_guard[i]) {
+            out_way_m[i] = hero_katana_clear_m(katana, at[i], out, room_m);
+        }
+    }
 }
 
 void hero_katana_put(FormFitting *fit, const KatanaPlace *katana) {

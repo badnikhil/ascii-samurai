@@ -88,6 +88,7 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
         }
     }
     hero_katana_put(&fit, &katana);
+    fit.by_points = false; /* nothing touches the last ones */
     hero_hat_put(&fit, &hat, her->has_hat);
     hero_katana_put_thrown(&fit, her->thrown, pose.joint[JOINT_PELVIS], alpha);
     forms_end(&fit);

@@ -22,11 +22,13 @@ KatanaPlace hero_katana_rest(void);
 KatanaPlace hero_katana_laid(const KatanaPose *laid);
 /* How far `at` has to go along `out` (unit) to lie that much beyond the sheath and what sticks in
  * it; 0 for what is there already and what is not near. */
+/* the same for many points at once */
+void hero_katana_clear_all(const KatanaPlace *katana, const Vec3 *at, int32_t count, Vec3 out,
+                           float room_m, float *out_way_m);
 float hero_katana_clear_m(const KatanaPlace *katana, Vec3 at, Vec3 out, float room_m);
 void hero_katana_put(FormFitting *fit, const KatanaPlace *katana);
 /* another one, without a sheath, cut and put on after hers; NULL or nowhere: out of sight at
  * `hidden` */
 void hero_katana_cut_thrown(void);
-int32_t hero_katana_thrown_vertices(void); /* the last so many of her mesh */
 void hero_katana_put_thrown(FormFitting *fit, const ThrownKatana *thrown, Vec3 hidden, float alpha);
 #endif
