@@ -41,7 +41,7 @@
  * larger there */
 #define SIGNS_SHOULDER 1.15f
 #define SIGNS_SLEEVE 0.82f
-#define CUT_ASIDE 0.20f /* her arm is held out so far when the cloth is laid out */
+#define CUT_ASIDE 0.45f /* her arm is held out so far when the cloth is laid out */
 #define ELBOW_BOW 0.05f
 #define BAG_PASSES 2
 #define CROOK_FREE 0.45f
@@ -52,7 +52,8 @@
 #define SEWN_FROM 0.70f
 #define SEWN_THICK_M 0.0035f
 #define LINING_IN_M 0.006f
-#define LINING_DEEP_M 0.030f /* from row to row */
+#define LINING_DEEP_M 0.014f /* from row to row */
+#define LINING_CLOSES_M 0.080f
 
 typedef struct {              /* one ring of the sleeve where it is on the arm */
     Vec3 middle, along, down; /* down: unit, square to the arm, where it hangs */
@@ -217,7 +218,9 @@ static void lay_flat(const SleeveArm *arm, const Vec3 *points, int32_t half, Vec
     }
     flat_cloth_lay(&(FlatNet){ HALF_COLS, OUTER_ROWS, SEWN_COLS, net, larger }, flat);
     for (int32_t i = OUTER_ROWS * HALF_COLS; i < ALL_ROWS * HALF_COLS; i++) {
-        flat[i] = vec2_add(flat[i - HALF_COLS], (Vec2){ 0, LINING_DEEP_M });
+        const bool is_last = i / HALF_COLS == ALL_ROWS - 1; /* it goes in to the arm */
+        const Vec2 on = { 0, is_last ? LINING_CLOSES_M : LINING_DEEP_M };
+        flat[i] = vec2_add(flat[i - HALF_COLS], on);
     }
 }
 
