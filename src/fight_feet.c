@@ -19,15 +19,28 @@
 #define LIFT_M 0.022f
 #define LIFT_SHARE 0.07f /* of the way */
 #define LONGEST 1.02f    /* from the other foot */
-#define LOST 1.55f       /* thrown with some 3.2 m/s: from there on he goes down */
+#define LOST 1.75f       /* thrown with some 3.6 m/s: from there on he goes down */
 #define FROM_HIPS 0.60f
+#define LUNGES 0.80f
 #define BEARS_ALONG_M 0.10f
 #define BEARS_M 0.035f /* so far his weight may miss its goal */
 #define KEEPS_LEAD 0.25f
 #define GOES_FROM_MPS 0.05f
 #define SHIFT_S 0.10f
 #define STRIDES_FROM_MPS 0.75f
-#define FASTEST_MPS 1.1f /* ponytail: he walks; a run needs both feet in the air */
+#define FASTEST_MPS 1.1f /* walking */
+#define RUNS_FROM_MPS 1.6f
+#define RUN_MPS 3.6f
+#define RUN_STEP_S 0.27f
+#define RUN_FLIGHT_S 0.05f /* the next foot leaves so long before this one lands */
+#define RUN_LEAST_M 0.22f
+#define BRAKES_M 0.20f
+#define LUNGE_BRAKES_M 0.60f
+#define BRAKES_FROM_MPS 1.2f
+#define RUN_LONGEST 1.25f
+#define RUN_BESIDE_M 0.08f
+#define RUN_NARROW_M 0.01f /* one foot almost in the line of the other */
+#define RUN_DRIVES_M 0.50f /* the leg pushes as if he stood so much farther back */
 #define STRIDE_CALM_S 0.36f
 #define STRIDE_FAST_S 0.26f
 #define STRIDE_BESIDE_M 0.05f
@@ -63,7 +76,9 @@ typedef struct { /* where the ground can press, by its edges, anticlockwise */
     int32_t count;
 } Support;
 
+static bool runs(const FeetWish *wish);
 static FeetWish within_legs(const FeetWish *wish);
+static void run(const Feet *f, Vec2 falls, FootPlan *plan);
 static bool next_step(const Feet *f, Vec2 falls, FootPlan *plan);
 static bool step_to_catch(const Feet *f, Vec2 falls, FootPlan *plan);
 static bool step_of_guard(const Feet *f, Vec2 falls, FootPlan *plan);
@@ -72,6 +87,7 @@ static bool goes_ahead(const FeetWish *wish);
 static float runs_from_m(const Feet *f, float pace_m, float step_s);
 static void stride(const Feet *f, Vec2 falls, FootPlan *plan);
 static Vec2 press_between(const Feet *f, int32_t stands, Vec2 to, Vec2 falls, float in_s);
+static Vec2 brakes(const FeetWish *wish);
 static Vec2 weight_goal(const Feet *f, Vec2 stands, Vec2 lands, Vec2 way);
 static void begin_step(const Feet *f, const FootPlan *plan);
 static Vec2 guard_from(const Feet *f, int32_t side);
@@ -107,7 +123,8 @@ void fight_feet_begin(FighterFoot foot[SIDE_COUNT], const BodyBuild *build, cons
 
 void fight_feet_step(FighterFoot foot[SIDE_COUNT], const FeetWish *wish, const BodyBuild *build,
                      const Terrain *terrain, float dt_s) {
-    bool all_stand = true;
+    int32_t in_air = 0;
+    float lands_s = 0;
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         if (foot[side].left_s > 0) {
             foot[side].left_s -= dt_s;
@@ -117,9 +134,10 @@ void fight_feet_step(FighterFoot foot[SIDE_COUNT], const FeetWish *wish, const B
                 foot[side].from_rad = foot[side].to_rad;
             }
         }
-        all_stand = all_stand && foot[side].left_s <= 0;
+        in_air += foot[side].left_s > 0;
+        lands_s = fmaxf(lands_s, foot[side].left_s);
     }
-    if (!all_stand) {
+    if (in_air > (runs(wish) && lands_s <= RUN_FLIGHT_S)) {
         return;
     }
     const FeetWish slower = within_legs(wish);
@@ -152,17 +170,43 @@ void fight_feet_step(FighterFoot foot[SIDE_COUNT], const FeetWish *wish, const B
     }
 }
 
+/* the way he faces, faster than he walks */
+static bool runs(const FeetWish *wish) {
+    const Vec2 fwd = { cosf(wish->face_rad), sinf(wish->face_rad) };
+    return !wish->cuts && vec2_dot(wish->wanted_mps, fwd) > RUNS_FROM_MPS;
+}
+
 static FeetWish within_legs(const FeetWish *wish) {
     FeetWish out = *wish;
     const float mps = vec2_len(wish->wanted_mps);
-    out.wanted_mps = vec2_scale(wish->wanted_mps, fminf(1, FASTEST_MPS / fmaxf(mps, 1e-6f)));
+    const float most_mps = runs(wish) ? RUN_MPS : FASTEST_MPS;
+    out.wanted_mps = vec2_scale(wish->wanted_mps, fminf(1, most_mps / fmaxf(mps, 1e-6f)));
     return out;
 }
 
 static bool next_step(const Feet *f, Vec2 falls, FootPlan *plan) {
     const FeetWish *wish = f->wish;
-    if (wish->cuts && vec2_len(vec2_sub(wish->cut_to, level(f->foot[SIDE_RIGHT].to))) > 0.05f) {
-        *plan = (FootPlan){ SIDE_RIGHT, wish->cut_to, SWING_FAST_S, true, false };
+    if (wish->cuts) {
+        const Vec2 hind = level(f->foot[SIDE_LEFT].to), off = vec2_sub(wish->cut_to, hind);
+        const Vec2 lacks = vec2_sub(wish->cut_to, level(f->foot[SIDE_RIGHT].to));
+        const float most_m = 0.98f * LONGEST * f->leg_m;
+        if (vec2_dot(wish->hips_mps, vec2_norm(off)) > RUNS_FROM_MPS && vec2_len(off) > most_m &&
+            vec2_len(lacks) > 0.05f &&
+            vec2_dot(off, vec2_sub(level(f->foot[SIDE_RIGHT].to), hind)) > 0) {
+            /* he runs in: the hind foot comes up first, or this one would have to go back */
+            const Vec2 to = vec2_add(wish->cut_to, guard_from(f, SIDE_LEFT));
+            *plan = (FootPlan){ SIDE_LEFT, to, SWING_FAST_S, true, false };
+            return true;
+        }
+        const Vec2 to =
+            vec2_add(hind, vec2_scale(off, fminf(1, most_m / fmaxf(vec2_len(off), 1e-6f))));
+        if (vec2_len(vec2_sub(to, level(f->foot[SIDE_RIGHT].to))) > 0.12f) {
+            *plan = (FootPlan){ SIDE_RIGHT, to, SWING_FAST_S, true, false };
+            return true;
+        }
+    }
+    if (runs(wish)) {
+        run(f, falls, plan);
         return true;
     }
     if (!wish->cuts && goes_ahead(wish)) {
@@ -215,6 +259,37 @@ static bool goes_ahead(const FeetWish *wish) {
     const Vec2 fwd = { cosf(wish->face_rad), sinf(wish->face_rad) };
     const float ahead_mps = vec2_dot(wish->wanted_mps, fwd);
     return ahead_mps > STRIDES_FROM_MPS && ahead_mps > 0.8f * vec2_len(wish->wanted_mps);
+}
+
+/* The hind leg comes through to where it catches just so much of him that he goes on as fast as he
+ * wants: a weight that is b ahead of the foot at each landing goes L = b (e^(omega T) - 1) a step.
+ */
+static void run(const Feet *f, Vec2 falls, FootPlan *plan) {
+    const Vec2 go = f->wish->wanted_mps, way = vec2_norm(go), left = { -way.y, way.x };
+    const Vec2 apart = vec2_sub(level(f->foot[SIDE_RIGHT].to), level(f->foot[SIDE_LEFT].to));
+    int32_t side = vec2_dot(apart, way) > 0 ? SIDE_LEFT : SIDE_RIGHT;
+    if (!fight_foot_stands(&f->foot[side])) {
+        side = 1 - side;
+    }
+    const float grows = expf(f->omega * RUN_STEP_S), out = side_sign(side);
+    const float beat_s = RUN_STEP_S - RUN_FLIGHT_S;
+    const float behind_m = vec2_len(go) * beat_s / (expf(f->omega * beat_s) - 1);
+    const Vec2 other = level(f->foot[1 - side].to), off = vec2_sub(falls, other);
+    const float lacks = vec2_len(go) - vec2_dot(f->wish->hips_mps, way);
+    const float drives_m = RUN_DRIVES_M * clampf(2 * lacks, -0.5f, 1);
+    const float lands_m = vec2_dot(off, way) * grows + drives_m * (grows - 1);
+    /* too fast he sets it farther out, and that brakes */
+    const float over_mps = vec2_dot(f->wish->hips_mps, way) - vec2_len(go);
+    const float pace_m = clampf(lands_m - behind_m + 0.10f * fmaxf(over_mps, 0), RUN_LEAST_M,
+                                RUN_LONGEST * f->leg_m);
+    const float beside_m = out * clampf(out * vec2_dot(off, left) * grows + RUN_BESIDE_M,
+                                        RUN_NARROW_M, 0.6f * f->leg_m);
+    *plan = (FootPlan){ .side = side,
+                        .to = vec2_add(
+                            other, vec2_add(vec2_scale(way, pace_m), vec2_scale(left, beside_m))),
+                        .step_s = RUN_STEP_S,
+                        .at_once = lands_m > RUN_LEAST_M,
+                        .strides = true };
 }
 
 /* So far ahead of the foot that stays his weight must be to reach the next one in time, when he
@@ -314,9 +389,20 @@ Vec2 fight_feet_press_for(const FighterFoot foot[SIDE_COUNT], const FeetWish *wi
     const FeetWish slower = within_legs(wish);
     const Feet f = { feet, &slower, build, NULL, build->thigh_m + build->shank_m, omega_of(build) };
     const Vec2 falls = fight_feet_falls_to(&wish->hips, wish->hips_mps, build);
+    if (!fight_foot_stands(&foot[SIDE_LEFT]) && !fight_foot_stands(&foot[SIDE_RIGHT])) {
+        return level(wish->hips); /* in the air nothing pushes him */
+    }
+    if (runs(wish)) {
+        const Vec2 way = vec2_norm(wish->wanted_mps);
+        const float lacks = vec2_len(wish->wanted_mps) - vec2_dot(wish->hips_mps, way);
+        const Vec2 press = fight_feet_press(foot, vec2_sub(level(wish->hips), way), build);
+        return vec2_sub(press, vec2_scale(way, RUN_DRIVES_M * clampf(2 * lacks, -0.5f, 1)));
+    }
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         if (!fight_foot_stands(&foot[side])) {
-            return press_between(&f, 1 - side, level(foot[side].to), falls, foot[side].left_s);
+            const Vec2 press =
+                press_between(&f, 1 - side, level(foot[side].to), falls, foot[side].left_s);
+            return vec2_add(press, brakes(wish));
         }
     }
     const Vec2 left = level(foot[SIDE_LEFT].to), right = level(foot[SIDE_RIGHT].to);
@@ -342,7 +428,16 @@ Vec2 fight_feet_press_for(const FighterFoot foot[SIDE_COUNT], const FeetWish *wi
     }
     const Vec2 press = vec2_sub(falls, vec2_scale(speed, 1 / f.omega));
     const Support support = support_of(foot, build);
-    return farthest_towards(&support, falls, press);
+    return vec2_add(farthest_towards(&support, falls, press), brakes(wish));
+}
+
+/* A leg that is set out ahead takes speed out of him that he does not want: as if he pressed so
+ * much farther ahead. */
+static Vec2 brakes(const FeetWish *wish) {
+    const Vec2 over = vec2_sub(wish->hips_mps, wish->wanted_mps);
+    const float mps = vec2_len(over);
+    const float most_m = wish->cuts ? LUNGE_BRAKES_M : BRAKES_M; /* the front leg in a lunge */
+    return vec2_scale(over, most_m * clampf(mps - BRAKES_FROM_MPS, 0, 1) / fmaxf(mps, 1e-6f));
 }
 
 Vec2 fight_feet_push(Vec3 hips, Vec2 press, const BodyBuild *build) {
@@ -352,7 +447,8 @@ Vec2 fight_feet_push(Vec3 hips, Vec2 press, const BodyBuild *build) {
 
 static void begin_step(const Feet *f, const FootPlan *plan) {
     const Vec2 other = level(f->foot[1 - plan->side].to), off = vec2_sub(plan->to, other);
-    const float shorter = fminf(1, LONGEST * f->leg_m / fmaxf(vec2_len(off), 1e-6f));
+    const float longest = runs(f->wish) ? RUN_LONGEST : LONGEST;
+    const float shorter = fminf(1, longest * f->leg_m / fmaxf(vec2_len(off), 1e-6f));
     Vec2 to = vec2_add(other, vec2_scale(off, shorter));
     /* and not farther from where the hips will be than he can sink into the step */
     const Vec2 hips = level(f->wish->hips);
@@ -362,7 +458,8 @@ static void begin_step(const Feet *f, const FootPlan *plan) {
     const Vec2 then =
         vec2_add(press, vec2_add(vec2_scale(vec2_sub(hips, press), coshf(swings)),
                                  vec2_scale(f->wish->hips_mps, sinhf(swings) / f->omega)));
-    for (int32_t i = 0; i < 12 && vec2_len(vec2_sub(to, then)) > FROM_HIPS * f->leg_m; i++) {
+    const float from_hips = f->wish->cuts ? LUNGES : FROM_HIPS;
+    for (int32_t i = 0; i < 12 && vec2_len(vec2_sub(to, then)) > from_hips * f->leg_m; i++) {
         to = vec2_lerp(to, other, 0.08f);
     }
     FighterFoot *foot = &f->foot[plan->side];
@@ -509,7 +606,9 @@ bool fight_feet_are_lost(const FighterFoot foot[SIDE_COUNT], const FeetWish *wis
                          const BodyBuild *build) {
     const Vec2 falls = fight_feet_falls_to(&wish->hips, wish->hips_mps, build);
     const float leg_m = build->thigh_m + build->shank_m;
-    return vec2_len(vec2_sub(falls, fight_feet_press(foot, falls, build))) > LOST * leg_m;
+    /* one who runs falls all the time, and catches himself with each step */
+    const float most = runs(wish) ? 2 * LOST : LOST;
+    return vec2_len(vec2_sub(falls, fight_feet_press(foot, falls, build))) > most * leg_m;
 }
 
 /* from the other foot to this one, on guard */
