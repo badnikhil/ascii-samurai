@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "hero_dress.h"
 #include "hero_form.h"
 #include "hero_head.h"
 #include "hero_katana.h"
@@ -316,6 +317,10 @@ TEST_F(Studio, only_her_hands_are_skin_and_each_part_has_its_number) {
     }
 }
 
+static bool is_robe(int32_t part) {
+    return part == PART_ROBE || part == PART_SLEEVE || part == PART_SLEEVE + 1;
+}
+
 /* across from 0 to 1, and down in metres: without it she has no letters */
 TEST_F(Studio, the_weave_spans_every_part) {
     for (int32_t nth = 0; nth < fixture->part_count; nth++) {
@@ -330,9 +335,107 @@ TEST_F(Studio, the_weave_spans_every_part) {
             right = fmaxf(right, v[i].weave.x);
             upwards += i >= cols && v[i].weave.y < v[i - cols].weave.y;
         }
+        CHECK(v[part->vertices - 1].weave.y > 0);
+        if (is_robe(nth)) { /* these lie side by side in one cloth */
+            CHECK(right - left > 0.15f);
+            continue;
+        }
         CHECK(left < 0.01f && right > 0.99f);
         CHECK_INT(upwards, 0);
-        CHECK(v[part->vertices - 1].weave.y > 0);
+    }
+}
+
+typedef struct {
+    float away_m; /* of the place from the part */
+    Vec3 weave;   /* there */
+} OnPart;
+
+/* the place on a part that is nearest to a point, looked for on a grid over every triangle near */
+static OnPart nearest_on(const Studio *s, int32_t nth, Vec3 at) {
+    enum { STEPS = 6 };
+    const Part *part = &s->part[nth];
+    OnPart best = { 1e9f, { 0, 0, 0 } };
+    for (int32_t i = part->first_index; i < part->first_index + part->indices; i += 3) {
+        const MeshVertex *v[3];
+        for (int32_t k = 0; k < 3; k++) {
+            v[k] = &s->mesh.vertices[s->mesh.indices[i + k]];
+        }
+        if (vec3_len(vec3_sub(v[0]->pos, at)) > 0.05f) {
+            continue;
+        }
+        for (int32_t k = 0; k < (STEPS + 1) * (STEPS + 1); k++) {
+            const float a = (float)(k % (STEPS + 1)) / STEPS, b = (float)(k / (STEPS + 1)) / STEPS;
+            if (a + b > 1) {
+                continue;
+            }
+            const Vec3 on = vec3_lerp(v[0]->pos, v[1]->pos, a);
+            const Vec3 place = vec3_add(on, vec3_scale(vec3_sub(v[2]->pos, v[0]->pos), b));
+            const float away_m = vec3_len(vec3_sub(place, at));
+            if (away_m < best.away_m) {
+                const Vec3 weave = vec3_lerp(v[0]->weave, v[1]->weave, a);
+                best =
+                    (OnPart){ away_m,
+                              vec3_add(weave, vec3_scale(vec3_sub(v[2]->weave, v[0]->weave), b)) };
+            }
+        }
+    }
+    return best;
+}
+
+/* However she moves, the cloth of a sleeve begins on her robe, all round the shoulder; and above
+ * her arm its threads go on where those of the robe end. */
+TEST_F(Studio, her_sleeves_go_on_out_of_her_robe) {
+    while (next_move(fixture, 53)) {
+        for (int32_t side = 0; side < SIDE_COUNT; side++) {
+            const Part *sleeve = &fixture->part[PART_SLEEVE + side];
+            const uint32_t *index = fixture->mesh.indices + sleeve->first_index;
+            const int32_t cols = (int32_t)(index[1] - index[0]);
+            for (int32_t col = 0; col < cols; col++) {
+                const MeshVertex *v = &fixture->mesh.vertices[sleeve->first_vertex + col];
+                const OnPart robe = nearest_on(fixture, PART_ROBE, v->pos);
+                CHECK(robe.away_m < 0.005f);
+                const bool is_above = col < cols / 5 || col > cols - cols / 5;
+                /* at the ridge of the shoulder front and back meet */
+                if (is_above && col > 1 && col < cols - 2) {
+                    CHECK_NEAR(robe.weave.x * robe.weave.z, v->weave.x * v->weave.z, 0.012);
+                    CHECK_NEAR(robe.weave.y, v->weave.y, 0.012);
+                }
+            }
+        }
+    }
+}
+
+/* m2 on her for each m2 of the cloth, taken over all of a part from one row of its place on */
+static float cloth_stretched(const Studio *s, int32_t nth, float from, float to) {
+    const Part *part = &s->part[nth];
+    float on_her_m2 = 0, in_cloth_m2 = 0;
+    for (int32_t i = part->first_index; i < part->first_index + part->indices; i += 3) {
+        const MeshVertex *v[3];
+        for (int32_t k = 0; k < 3; k++) {
+            v[k] = &s->mesh.vertices[s->mesh.indices[i + k]];
+        }
+        if (v[0]->place.y < from || v[0]->place.y > to) {
+            continue;
+        }
+        const Vec3 a = vec3_sub(v[1]->pos, v[0]->pos), b = vec3_sub(v[2]->pos, v[0]->pos);
+        const Vec3 p = vec3_sub(v[1]->weave, v[0]->weave), q = vec3_sub(v[2]->weave, v[0]->weave);
+        on_her_m2 += vec3_len(vec3_cross(a, b)) / 2;
+        in_cloth_m2 += fabsf(p.x * q.y - p.y * q.x) * v[0]->weave.z / 2;
+    }
+    return on_her_m2 / in_cloth_m2;
+}
+
+/* One bolt of cloth: the signs are laid by it, so nowhere may it be another size. */
+TEST_F(Studio, signs_are_as_large_on_her_sleeves_as_on_her_breast) {
+    const float breast = cloth_stretched(fixture, PART_ROBE, 0.15f, 0.55f);
+    CHECK_NEAR(breast, 1.1, 0.2);
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
+        CHECK_NEAR(cloth_stretched(fixture, PART_SLEEVE + side, 0, 0.22f) / breast, 1.2, 0.35);
+        CHECK_NEAR(cloth_stretched(fixture, PART_SLEEVE + side, 0.25f, 0.95f) / breast, 0.9, 0.25);
+    }
+    for (int32_t i = 0; i < fixture->mesh.vertex_count; i++) {
+        const MeshVertex *v = &fixture->mesh.vertices[i];
+        CHECK(!is_robe(v->part - 1) || v->weave.z == DRESS_CLOTH_WIDE_M);
     }
 }
 

@@ -19,11 +19,14 @@
 #define SEAM_FALLS_M 0.012f
 #define BY_SEAM_M 0.058f /* its radius round the arm, at the seam and at the hand */
 #define BY_HAND_M 0.044f
-#define CUFF_ON_ARM 0.97f   /* of the forearm: where it opens */
-#define CUFF_FALLEN 0.80f   /* and out of an arm that is held up, down which it slides */
-#define BAG_THICK_M 0.013f  /* half of it, at its lower edge */
-#define BAG_LONG 0.94f      /* of the net of the cloth */
-#define BAG_CORNER 0.80f    /* the lower corner at the hand is round: so much is left there */
+#define CUFF_ON_ARM 0.97f  /* of the forearm: where it opens */
+#define CUFF_FALLEN 0.80f  /* and out of an arm that is held up, down which it slides */
+#define BAG_THICK_M 0.013f /* half of it, at its lower edge */
+#define BAG_LONG 0.94f     /* of the net of the cloth */
+#define BAG_CORNER 0.58f   /* the lower corner at the hand is round: so much is left there */
+#define BAG_ROUND_FROM 0.62f
+#define BAG_WIDEST_M 0.60f
+#define BAG_HANGING_M 0.19f
 #define BAG_ROUND_ARM 0.10f /* of its height over the arm: that stays by it, the rest hangs */
 /* a cut flings the net of the cloth up over her arm; drawn so it stands there like a board */
 #define BAG_FLIES_UP 0.3f
@@ -33,6 +36,10 @@
 #define SEAM_ASIDE_M 0.36f
 #define SEAM_DOWN_M 0.24f
 #define SEWN_COLS (HALF_COLS / 2 + 1) /* from above the arm round to the front or the back */
+/* cloth is pressed together more in the sleeve than over the shoulder: its signs are cut so much
+ * larger there */
+#define SIGNS_SHOULDER 1.15f
+#define SIGNS_SLEEVE 0.82f
 #define FLAT_ROUNDS 400
 #define FLAT_GIVES 0.4f
 #define FLAT_STIFF 0.2f
@@ -44,9 +51,8 @@
 #define CROOK_MOST 0.85f
 #define BAG_OFF_ARM 0.55f /* of how far it trails along the arm: so far from it at least */
 /* A kimono sleeve is open only by the hand; below that its two sides are sewn together. */
-#define OPEN_TO 0.24f /* of the bag's height */
-#define SEWN_FROM 0.40f
-#define LINING_TO 0.34f
+#define OPEN_TO 0.10f /* of the bag's height */
+#define SEWN_FROM 0.70f
 #define SEWN_THICK_M 0.0035f
 #define LINING_IN_M 0.006f
 #define LINING_DEEP_M 0.030f /* from row to row */
@@ -158,9 +164,11 @@ static void set_weave(const SleeveArm *arm, const Vec3 *points, int32_t side) {
             const Vec3 here = points[half_col(half, nth) + row * COLS];
             const Vec3 next = points[half_col(half, nth + 1) + row * COLS];
             const Vec3 under = points[half_col(half, nth) + (row + 1) % ALL_ROWS * COLS];
-            across_m[i] = vec3_len(vec3_sub(next, here));
-            down_m[i] = vec3_len(vec3_sub(under, here));
-            slant_m[i] = vec3_len(vec3_sub(under, next));
+            const float signs = lerpf(SIGNS_SHOULDER, SIGNS_SLEEVE,
+                                      shape_smooth(0.2f, 1.4f, (float)row / (OVER_ROWS - 1)));
+            across_m[i] = signs * vec3_len(vec3_sub(next, here));
+            down_m[i] = signs * vec3_len(vec3_sub(under, here));
+            slant_m[i] = signs * vec3_len(vec3_sub(under, next));
         }
         guess_flat(arm, half, side, across_m, flat);
         for (int32_t round = 0; round < FLAT_ROUNDS; round++) {
@@ -345,11 +353,19 @@ static void hang_bag(const Drape *drape, int32_t side, float straight, SleeveArm
         Ring *ring = &arm->ring[row];
         const Vec3 hangs = shape_way(bag, cols, ring->share);
         const float along_m = vec3_dot(hangs, ring->along);
+        const float by_hand = shape_smooth(BAG_ROUND_FROM, 1, ring->share);
         const float long_ = BAG_LONG * shape_smooth(-0.08f, 0.34f, ring->share) *
-                            lerpf(1, BAG_CORNER, shape_smooth(0.82f, 1, ring->share));
+                            (1 - (1 - BAG_CORNER) * by_hand * by_hand);
         /* it may trail behind along the arm, but never lie over her hand */
         const float trails_m = clampf(along_m, -0.20f, 0.01f);
-        ring->bag = vec3_scale(vec3_add(hangs, vec3_scale(ring->along, trails_m - along_m)), long_);
+        const Vec3 off = vec3_sub(hangs, vec3_scale(ring->along, along_m));
+        /* beside an arm that hangs down its weight draws it close */
+        const float widest_m =
+            lerpf(BAG_WIDEST_M, BAG_HANGING_M, shape_smooth(0.5f, 1, -ring->along.z));
+        const float off_m = vec3_len(off);
+        const float stays = widest_m * (1 - expf(-off_m / widest_m)) / fmaxf(off_m, 1e-6f);
+        ring->bag =
+            vec3_scale(vec3_add(vec3_scale(off, stays), vec3_scale(ring->along, trails_m)), long_);
     }
 }
 
@@ -415,7 +431,7 @@ static void ring_points(const SleeveArm *arm, int32_t row, float smaller_m, Vec3
     const float radius_m =
         lerpf(BY_SEAM_M, BY_HAND_M, shape_smooth(0.1f, 0.8f, ring->share)) - smaller_m;
     const Vec3 side = vec3_cross(ring->along, ring->down);
-    const float bag_m = vec3_len(ring->bag), long_m = fmaxf(bag_m - smaller_m, 0);
+    const float bag_m = vec3_len(ring->bag);
     /* flat only where the bag hangs the way the ring looks */
     const float flat = shape_smooth(0.05f, 0.18f, vec3_dot(ring->bag, ring->down) - smaller_m);
     const float sewn_here = flat * shape_smooth(0.90f, 1, ring->share);
@@ -423,9 +439,10 @@ static void ring_points(const SleeveArm *arm, int32_t row, float smaller_m, Vec3
     const Vec3 trails = vec3_scale(ring->along, along_m);
     for (int32_t col = 0; col < COLS; col++) {
         const float turn = TAU_F * (float)col / COLS;
-        /* there is no lining to be seen below the opening */
-        const float hang = smaller_m > 0 ? fminf(hangs_at(col), LINING_TO) : hangs_at(col);
+        const float hang = hangs_at(col);
         const float sewn = sewn_here * shape_smooth(OPEN_TO, SEWN_FROM, hang);
+        /* where the sides are sewn together the lining lies between them, fold in fold */
+        const float shorter_m = smaller_m * (1 - sewn);
         const float bag_thick_m =
             lerpf(fminf(radius_m, BAG_THICK_M), SEWN_THICK_M - 0.4f * smaller_m, sewn);
         const float thick_m =
@@ -436,7 +453,7 @@ static void ring_points(const SleeveArm *arm, int32_t row, float smaller_m, Vec3
             vec3_scale(ring->down, -round_m * radius_m * cosf(turn)));
         /* by the arm the cloth stays round it, farther off it trails */
         const Vec3 bag = vec3_sub(ring->bag, vec3_scale(trails, 1 - hang));
-        const Vec3 hung = vec3_scale(bag, hang * long_m / fmaxf(bag_m, 1e-6f));
+        const Vec3 hung = vec3_scale(bag, hang * fmaxf(bag_m - shorter_m, 0) / fmaxf(bag_m, 1e-6f));
         points[col] = vec3_add(ring->middle, before_bow(ring, vec3_add(round, hung)));
     }
 }
@@ -444,10 +461,10 @@ static void ring_points(const SleeveArm *arm, int32_t row, float smaller_m, Vec3
 /* The bag hangs in long folds, straight down: across them the cloth swings to one side and the
  * other, not at all by the arm and most at its lower edge. */
 static float fold_m(const SleeveArm *arm, const Ring *ring, float hangs, float bag_m) {
-    const float falls_along = vec3_dot(ring->bag, ring->along) / fmaxf(bag_m, 0.05f);
+    const float down_arm = -ring->along.z; /* 1 an arm that hangs, 0 a level one, -1 one held up */
     const float across_m =
-        (ring->share - arm->elbow) * arm->long_m * sqrtf(fmaxf(1 - falls_along * falls_along, 0)) -
-        hangs * bag_m * falls_along;
+        (ring->share - arm->elbow) * arm->long_m * sqrtf(fmaxf(1 - down_arm * down_arm, 0)) -
+        hangs * bag_m * down_arm;
     const float deep_m = 0.055f * bag_m * hangs * lerpf(hangs, 0.75f, shape_smooth(0.6f, 1, hangs));
     return deep_m * (sinf(TAU_F * across_m / 0.120f + 0.7f) +
                      0.25f * sinf(TAU_F * across_m / 0.079f + 2.1f));

@@ -134,6 +134,7 @@ float pleat_open(float turn_deg) {
 const float SEAM_AT = 10.0 / 43.0; // of the way down a sleeve: OVER_ROWS and HANG_ROWS in hero_sleeve.c
 const float CLOTH_WIDE_M = 1.28;   // DRESS_CLOTH_WIDE_M in hero_dress.h
 const int ROBE_PART = 2;           // the number of the robe's form
+const int PALM_PART[2] = int[](27, 33); // and of her palms, which go on into the forearms
 float fold_open(int stuff, vec2 place) {
     if (stuff == SLEEVE && place.y > 1.0) return 0.75; // the lining
     if (stuff != HAKAMA) return 1.0;
@@ -151,8 +152,8 @@ vec3 stuff_colour(int stuff, vec2 place) {
     if (stuff == HILT) colour = hilt_colour(place);
     if (stuff == SHEATH) colour *= 1.4;
     if (stuff == HAKAMA && place.y > 0.955) colour = linear(vec3(196, 164, 92)); // a border
-    if (stuff == SLEEVE && (place.y > 1.0 || place.y > 0.990 && abs(place.x - 0.5) > 0.24)) colour = linear(vec3(206, 22, 30)); // the lining, it looks out a little where the sleeve is open
-    if (stuff == SLEEVE) colour *= 1.0 - 0.45 * smoothstep(0.0045 + fwidth(place.y), 0.0015, abs(place.y - SEAM_AT)); // the seam on her upper arm
+    if (stuff == SLEEVE && (place.y > 1.0 || place.y > 1.0 - 0.012 * smoothstep(0.14, 0.32, abs(place.x - 0.5)))) colour = linear(vec3(206, 22, 30)); // the lining, it looks out a little where the sleeve is open
+    if (stuff == SLEEVE) colour *= 1.0 - 0.25 * smoothstep(0.0045 + fwidth(place.y), 0.0015, abs(place.y - SEAM_AT)); // the seam on her upper arm
     // the inner collar is red, the outer one of the cloth of the robe, with a seam along its edge
     if (stuff == COLLAR && place.x > 1.0)
         colour = linear(STUFF[SHIRT]) * (place.x > 1.85 ? 0.30 : 0.82);

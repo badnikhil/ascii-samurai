@@ -44,7 +44,7 @@ float tone_of(float facing) {
     return 0.09 + 0.36 * smoothstep(-0.25, 0.10, facing) + 0.55 * smoothstep(0.18, 0.52, facing);
 }
 // Heavy silk: deep shade in a fold, a long slope into the light.
-float silk_tone(float facing) { return 0.10 + 0.32 * smoothstep(-0.30, 0.25, facing) + 0.58 * smoothstep(0.12, 0.75, facing); }
+float silk_tone(float facing) { return mix(0.10, 0.20, lit_rgb.w) + 0.32 * smoothstep(-0.40, 0.30, facing) + mix(0.58, 0.46, lit_rgb.w) * smoothstep(0.05, 0.85, facing); }
 void main() {
     if (is_under_water(vPos)) discard;
     if (is_off_eye(vStuff, vPlace)) discard;
@@ -91,7 +91,7 @@ void main() {
         else if (vWeave.z > 0.10) gleam *= smoothstep(0.02, 0.16, vPlace.y) * mix(0.25, 1.0, lock_) * mix(1.0, 0.12, smoothstep(0.30, 0.55, vPlace.y)); // over her brow, not a ring round the crown
         else gleam *= mix(0.22, 1.0, smoothstep(0.03, 0.10, vWeave.z)); // thin locks
     } else if (is_robe(vStuff)) { // and a soft shine along the backs of its folds
-        gleam = 0.34 * pow(max(dot(normal, normalize(key + to_eye)), 0.0), 14.0) * smoothstep(0.15, 0.7, tone);
+        gleam = mix(0.34, 0.14, lit_rgb.w) * pow(max(dot(normal, normalize(key + to_eye)), 0.0), 14.0) * smoothstep(0.15, 0.7, tone);
     } else if (vStuff == BLADE || vStuff == GUARD || vStuff == SHEATH) {
         gleam = shine;
     }
@@ -100,6 +100,7 @@ void main() {
         tone = 0.34 + 0.66 * smoothstep(-0.35, 0.62, dot(normal, key)) * mix(1.0, 0.85 + 0.25 * sun, to_light.w);
         colour *= mix(vec3(1.10, 0.80, 0.72), vec3(1.0), smoothstep(0.35, 0.95, tone));
         tone *= mix(0.80, 1.0, lit_rgb.w);
+        if (vPart == PALM_PART[0] || vPart == PALM_PART[1]) tone *= mix(0.06, 1.0, smoothstep(0.10, 0.32, vPlace.y)); // inside the sleeve it is dark
     }
     if (!has(LIGHTS)) gleam = 0.0;
     vec3 of_eyes = eye_light(vPos, normal) * mix(0.20, 0.03, lit_rgb.w);

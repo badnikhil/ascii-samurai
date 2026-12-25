@@ -81,12 +81,13 @@ static const float RIDGE[][2] = {
 #define BUST_ASIDE_M 0.064f
 #define BUST_OUT_M 0.028f    /* a kimono lies flat over it */
 #define BUST_BETWEEN 0.86f   /* cloth spans from one to the other: so much of it in the middle */
-#define OVER_LEFT_M 0.0045f  /* the left half lies on the right one */
+#define OVER_LEFT_M 0.0062f  /* the left half lies on the right one */
 #define CROSSING_UP_M 0.367f /* where the edges cross: as COLLAR_EDGE says */
 #define UNDER_LEFT_M (-0.0060f)
 #define COLLAR_NAPE_WIDE 0.62f /* of its breadth in front */
 #define TUCK_M 0.0050f         /* the folds where the robe goes into the sash */
 #define TUCKS 13
+#define SMALL_TUCKS 29
 #define DRAPE_M 0.0034f /* and those that her shoulders pull */
 #define ROBE_FOOT_IN_M 0.022f
 
@@ -330,7 +331,7 @@ static float robe_lift(float turn_rad, float up_m) {
     const float tuck =
         TUCK_M * shape_smooth(0.135f, 0.010f, over_m) *
         (sinf(TUCKS * turn_rad + wander) +
-         0.5f * sinf(2.3f * TUCKS * turn_rad - wander) * shape_smooth(0.06f, 0.01f, over_m));
+         0.5f * sinf(SMALL_TUCKS * turn_rad - wander) * shape_smooth(0.06f, 0.01f, over_m));
     const float over_sash = 0.010f * shape_bell(over_m - 0.018f, 0.022f);
     const float from_middle = fabsf(cosf(turn_rad) > 0 ? asinf(sinf(turn_rad))
                                                        : PI_F - fabsf(remainderf(turn_rad, TAU_F)));
