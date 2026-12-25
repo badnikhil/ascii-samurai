@@ -76,7 +76,9 @@ static void turn_in_hem(const Vec3 *smooth, Vec3 *points);
 static void lay_by_sword(const Drape *drape, Vec3 out, Vec2 room, Vec3 *points, int32_t count);
 static Vec3 under_sword(const Drape *drape);
 static void put_tail(FormFitting *fit, const Drape *drape);
-static void put_strap(FormFitting *fit, const Drape *drape, OutfitPart part);
+static void keep_out_of_sleeves(const SleevePlace *sleeve, Vec3 *middle);
+static void put_strap(FormFitting *fit, const Drape *drape, OutfitPart part,
+                      const SleevePlace *sleeve);
 static void cut_scarf_end(void);
 typedef struct { /* what the ends of the scarf pass, on which side and how far from its middle */
     OutfitPart part;
@@ -107,18 +109,19 @@ void hero_drape_cut(void) {
 
 void hero_drape_put(FormFitting *fit, const Drape *drape) {
     put_skirt(fit, drape);
-    hero_sleeve_put(fit, drape, SIDE_LEFT);
-    hero_sleeve_put(fit, drape, SIDE_RIGHT);
+    SleevePlace sleeve[SIDE_COUNT];
+    hero_sleeve_put(fit, drape, SIDE_LEFT, &sleeve[SIDE_LEFT]);
+    hero_sleeve_put(fit, drape, SIDE_RIGHT, &sleeve[SIDE_RIGHT]);
     put_tail(fit, drape);
     if (drape->has_hat) {
         form_put_nothing(fit, drape->pose->joint[JOINT_HEAD]);
         form_put_nothing(fit, drape->pose->joint[JOINT_HEAD]);
     } else {
-        put_strap(fit, drape, OUTFIT_RIBBON_LEFT);
-        put_strap(fit, drape, OUTFIT_RIBBON_RIGHT);
+        put_strap(fit, drape, OUTFIT_RIBBON_LEFT, NULL);
+        put_strap(fit, drape, OUTFIT_RIBBON_RIGHT, NULL);
     }
-    put_strap(fit, drape, OUTFIT_SASH_LEFT);
-    put_strap(fit, drape, OUTFIT_SASH_RIGHT);
+    put_strap(fit, drape, OUTFIT_SASH_LEFT, sleeve);
+    put_strap(fit, drape, OUTFIT_SASH_RIGHT, sleeve);
     put_scarf_end(fit, drape, OUTFIT_SCARF_LONG);
     put_scarf_end(fit, drape, OUTFIT_SCARF_SHORT);
 }
@@ -400,8 +403,22 @@ static void put_tail(FormFitting *fit, const Drape *drape) {
     }
 }
 
-/* flat, narrow where it comes out of the knot */
-static void put_strap(FormFitting *fit, const Drape *drape, OutfitPart part) {
+/* The cloth of the sash knows nothing of the sleeves. Moved in time and not at once it lay in them
+ * more often and jumped no less. */
+static void keep_out_of_sleeves(const SleevePlace *sleeve, Vec3 *middle) {
+    for (int32_t row = 1; row < STRAP_ROWS; row++) {
+        /* twice: out of one ring it may come into the next one round her elbow */
+        for (int32_t i = 0; i < 2 * SIDE_COUNT; i++) {
+            middle[row] = vec3_add(middle[row],
+                                   hero_sleeve_clear(&sleeve[i / 2], middle[row], middle[row - 1]));
+        }
+    }
+}
+
+/* flat, narrow where it comes out of the knot; `sleeve`: both that it has to keep out of, or NULL
+ */
+static void put_strap(FormFitting *fit, const Drape *drape, OutfitPart part,
+                      const SleevePlace *sleeve) {
     const bool is_ribbon = part < OUTFIT_SLEEVE_LEFT;
     const BodyAxes *axes = &drape->pose->axes[is_ribbon ? TURNS_WITH_HEAD : TURNS_WITH_PELVIS];
     Vec3 way[WAY_MAX], middle[STRAP_ROWS], along[STRAP_ROWS], side[STRAP_ROWS];
@@ -414,6 +431,9 @@ static void put_strap(FormFitting *fit, const Drape *drape, OutfitPart part) {
     }
     if (!is_ribbon) {
         lay_by_sword(drape, under_sword(drape), SASH_OFF_SWORD_M, middle, STRAP_ROWS);
+    }
+    if (sleeve) {
+        keep_out_of_sleeves(sleeve, middle);
     }
     carry_sides(middle, STRAP_ROWS, axes->left, along, side);
     MeshRing rings[STRAP_ROWS];

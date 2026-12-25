@@ -16,13 +16,15 @@
 #define PART_SLEEVE 40 /* MeshVertex.part of the left one; the right one is the next */
 #define PART_HAND 27   /* the left one; its first rows are of the forearm */
 #define PARTS_OF_A_HAND 6
-#define ROWS 48 /* of hero_sleeve.c */
+#define PART_SASH 67 /* the left one of its two ends */
+#define ROWS 48      /* of hero_sleeve.c */
 #define SEAM_ROW 10
 #define POINTS_MAX 3000
 #define JUMP_M 0.12f /* against her arm, in a step */
 /* the acts, one after the other; each is played in calm air and in a gale */
 enum { ACT_SHOW, ACT_TURNS, ACT_POSTS, ACT_POSTS_BACK, ACT_SEATED, ACTS };
 #define ACT_STEPS 560
+#define SASH_ROWS 14
 #define NEARER_THE_HAND 0.35f
 /* a ring over the forearm */
 #define EDGE_RING 22
@@ -303,4 +305,37 @@ TEST_F(Studio, her_forearms_stay_in_her_sleeves) {
     }
     printf("    %d points of skin outside in %d moments\n", points, moments);
     CHECK_INT(points, 0);
+}
+
+/* In a gale the ends of the sash went through the sleeve like a blade: in 6 looks of 100 a part of
+ * one was in it. Squeezed between arm and hip it still is now and then. */
+TEST_F(Studio, her_sash_does_not_go_through_her_sleeves) {
+    const SolidMesh *mesh = &fixture->mesh;
+    int32_t moments = 0, points = 0, looks = 0;
+    for (int32_t nth = 0; nth < 2 * ACTS; nth++) {
+        const int32_t act = nth / 2;
+        REQUIRE(act_begins(fixture, act, nth % 2));
+        for (int32_t step = 0; step < test_part(ACT_STEPS); step++) {
+            act_step(fixture, act, step);
+            for (int32_t i = 0; i < 2 * SIDE_COUNT && step % 3 == 0; i++) {
+                int32_t count, sash_count, inside = 0;
+                const int32_t sleeve = part_indices(mesh, PART_SLEEVE + i % 2, &count);
+                const int32_t sash = part_indices(mesh, PART_SASH + i / 2, &sash_count);
+                REQUIRE(mesh->vertices[mesh->indices[sash]].stuff == STUFF_SASH);
+                const uint32_t *index = &mesh->indices[sash];
+                const uint32_t cols = index[1] - index[0];
+                for (uint32_t row = 2; row < SASH_ROWS; row++) {
+                    const Vec3 at = mesh->vertices[index[0] + row * cols].pos;
+                    inside += mesh_times_round(mesh, sleeve, count, at) > 0.5f;
+                }
+                moments += inside > 0;
+                points += inside;
+                looks++;
+            }
+        }
+        printf("    act %d%s: %d points of the sash in a sleeve, %d moments up to here\n", act,
+               nth % 2 ? " in a gale" : "", points, moments);
+        scene_shutdown(&fixture->scene);
+    }
+    CHECK(moments * 100 < looks);
 }
