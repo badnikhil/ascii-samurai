@@ -7,8 +7,10 @@
 #include "grass_trail.h"
 #include "hash.h"
 
-#define PRESSED_M 0.85f /* round her feet the grass lies flat, outward */
-#define PRESSED_SHARE 0.9f
+#define PRESSED_M 1.35f /* round her feet the grass lies flat, outward */
+#define PRESSED_SHARE 0.95f
+#define BREAKS_M 0.75f /* and nearer the turf breaks: earth is seen */
+#define BREAKS_LEAVES 0.12f
 #define LIFTS_PER_S 1.1f /* what lies loose goes up with so much of the wind over it */
 #define LOOSE_FROM_MPS 1.5f
 #define FOLLOWS_PER_S 14.0f
@@ -51,6 +53,8 @@ static void press_grass(Grass *grass, Vec3 at, float hard) {
                 grass->lying[i] = level;
                 grass->lying_way[i] = grass_way_code(off);
             }
+            const float whole = clampf(vec2_len(off) / (BREAKS_M * hard), BREAKS_LEAVES, 1);
+            grass->cover[i] = (uint8_t)((float)grass->cover[i] * whole * whole);
         }
     }
 }

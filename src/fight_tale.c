@@ -47,7 +47,6 @@
 #define SECOND_FINDS_S 0.45f
 #define GATHERS_M 1.75f
 #define HER_BLADE_M 0.42f /* so far before her it lies */
-#define ALL_PRESS_S 0.8f
 #define CLEARS_M 0.12f
 #define BREATH_S 4.2f
 #define BEYOND_M 0.22f

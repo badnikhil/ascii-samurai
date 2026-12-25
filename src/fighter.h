@@ -115,7 +115,9 @@ typedef struct {
     float risen_share; /* rise_share a part of a step ago */
     float risen_with;  /* seconds since his hand is on the hilt */
     Fall fall;         /* once he falls */
-    Skeleton body;     /* what comes of it all; prev as everywhere */
+    float lands_mps;   /* the hardest of what met the ground in this step, as in Fall */
+    Vec3 lands;
+    Skeleton body; /* what comes of it all; prev as everywhere */
 } Fighter;
 
 typedef struct Fight {
