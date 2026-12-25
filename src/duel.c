@@ -6,6 +6,7 @@
 #define SHOCK_S \
     0.15f /* of their stare: then the camera goes, to stand still before her eyes for a second */
 #define CLOTH_SLOWS 0.6f
+#define CATCH_HARD 0.7f   /* the ring of the thrown sword */
 #define CHIN_UP_RAD 0.42f /* so far that her eyes are seen under the hat */
 #define CHIN_PER_S 4.5f
 
@@ -22,7 +23,9 @@ typedef struct {
     float per_s;
     float beside_rad; /* it looks so far beside the way that goes with `from` */
 } Framing;
-static const Framing COMING = { FROM_BANK, 1.8f, 0.25f, 19, 0.24f, 3, 0 },
+static const Framing SITS = { FROM_BANK, 0.12f, -0.28f, 4.4f, 0.11f, 30, 0.37f },
+                     GETS_UP = { FROM_BANK, 1.5f, -0.05f, 9.5f, 0.17f, 2.2f, 0.25f },
+                     COMING = { FROM_BANK, 1.8f, 0.25f, 19, 0.24f, 3, 0 },
                      STOPS = { FROM_BANK, 1.1f, 0.25f, 14.5f, 0.24f, 3, 0 },
                      FLIES = { FROM_BANK, 2.8f, 0.25f, 19.5f, 0.26f, 7, 0 },
                      TWO = { FROM_BANK, -0.5f, 0.25f, 13.5f, 0.26f, 5, 0 },
@@ -49,6 +52,10 @@ static void show_man(const Fighter *f, Bandit *man) {
     man->sheath.to_tip = vec3_norm(body_axes_vector(&f->body.pelvis, SHEATH_WAY));
 }
 
+static const Fighter *her_of(const Duel *duel) {
+    return &duel->fight.all[duel->tale.of[BANDIT_KINDS]];
+}
+
 static BodyAxes with_chin_up(const BodyAxes *head, float by_rad) {
     const Vec3 turn = vec3_scale(head->left, -by_rad);
     return body_axes_from(head->left, rotation_apply(turn, head->up));
@@ -58,13 +65,16 @@ static bool sees_her_face(const FightTale *tale) {
     return (tale->beat == BEAT_GONE && tale->stare_s > SHOCK_S) || tale->beat == BEAT_BEHIND_THEM;
 }
 
-static void show(const Duel *duel, Skeleton *her, HeroSword *sword, Bandits *bandits) {
-    const Fighter *she = &duel->fight.all[duel->tale.of[BANDIT_KINDS]];
+static void show_her(const Duel *duel, Skeleton *her, HeroSword *sword) {
+    const Fighter *she = her_of(duel);
     *her = she->body;
     her->head_prev = with_chin_up(&she->body.head_prev, duel->chin_was_rad);
     her->head = with_chin_up(&she->body.head, duel->chin_rad);
     hero_sword_follow(sword, her, she->sword.pose.guard, &she->sword.pose.axes,
                       duel->tale.dash_s > 0);
+}
+
+static void show_men(const Duel *duel, Bandits *bandits) {
     bandits->count = BANDIT_KINDS;
     for (int32_t kind = 0; kind < BANDIT_KINDS; kind++) {
         bandits->all[kind].kind = (BanditKind)kind;
@@ -82,8 +92,26 @@ void duel_begin(Duel *duel, const Terrain *terrain, uint32_t seed, Vec2 place, V
     duel->runs = true;
 }
 
-void duel_step(Duel *duel, const Terrain *terrain, Skeleton *her, HeroSword *sword,
-               Bandits *bandits, float dt_s) {
+/* before they come there is no fight, but the ring that goes out from the thrown sword */
+static void sits_alone(Duel *duel, const HerParts *her, Bandits *bandits) {
+    bandits->count = 0;
+    duel->tale.sign = (TaleSign){ .kind = SIGN_NONE };
+    if (duel_opening_catches(&duel->opening, her->sit)) {
+        const Vec3 at = katana_tip(&her->thrown->pose);
+        duel->tale.sign = (TaleSign){ SIGN_RING, at, at, CATCH_HARD };
+    }
+}
+
+void duel_step(Duel *duel, const Terrain *terrain, const HerParts *her, Bandits *bandits,
+               float dt_s) {
+    const bool opens = duel->opening.runs;
+    if (opens) {
+        duel_opening_step(&duel->opening, her, her_of(duel), terrain, dt_s);
+    }
+    if (!duel_opening_they_come(&duel->opening)) {
+        sits_alone(duel, her, bandits);
+        return;
+    }
     FighterWish wish[BANDIT_KINDS + 1];
     fight_tale_step(&duel->tale, &duel->fight, terrain, wish, dt_s);
     fight_step(&duel->fight, wish, terrain, dt_s);
@@ -91,7 +119,10 @@ void duel_step(Duel *duel, const Terrain *terrain, Skeleton *her, HeroSword *swo
     duel->chin_was_rad = duel->chin_rad;
     duel->chin_rad += ((sees_her_face(&duel->tale) ? CHIN_UP_RAD : 0) - duel->chin_rad) *
                       fminf(CHIN_PER_S * dt_s, 1);
-    show(duel, her, sword, bandits);
+    show_men(duel, bandits);
+    if (!opens) {
+        show_her(duel, her->body, her->sword);
+    }
 }
 
 Vec3 duel_her_feet(const Duel *duel, const Terrain *terrain) {
@@ -116,7 +147,9 @@ static const Framing *framing_of(const FightTale *tale) {
 
 DuelView duel_view(const Duel *duel, const Terrain *terrain) {
     const FightTale *tale = &duel->tale;
-    const Framing *framing = framing_of(tale);
+    const Framing *framing = duel_opening_is_near(&duel->opening) ? &SITS
+                             : duel->opening.runs                 ? &GETS_UP
+                                                                  : framing_of(tale);
     Vec2 place = duel->place, way = duel->way;
     float yaw_rad = atan2f(way.y, way.x) + PI_F / 2;
     if (framing->from == FROM_FRONT) {

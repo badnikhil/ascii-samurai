@@ -85,6 +85,9 @@ static void shorten(Grass *grass, int32_t i, float out, float dice) {
 
 static void begin(Sim *sim) {
     sim->hero_has_hat = true;
-    sim_begin_duel(sim, FIGHT_SEED, (Vec2){ PLACE_X_M, PLACE_Y_M },
-                   (Vec2){ cosf(THEY_COME_FROM_RAD), sinf(THEY_COME_FROM_RAD) });
+    const Vec2 way = { cosf(THEY_COME_FROM_RAD), sinf(THEY_COME_FROM_RAD) };
+    const Vec3 seat = { PLACE_X_M, PLACE_Y_M, terrain_height(&sim->terrain, PLACE_X_M, PLACE_Y_M) };
+    sim_begin_duel(sim, FIGHT_SEED, (Vec2){ PLACE_X_M, PLACE_Y_M }, way);
+    sim_seat_hero(sim, seat, duel_opening_heading(way));
+    duel_opening_begin(&sim->duel.opening, &sim->sit);
 }

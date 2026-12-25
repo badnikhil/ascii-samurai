@@ -112,6 +112,10 @@ void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
     bandit_sounds_hear(&hearing->bandits, from->sim, from->paved_at, &ears, out);
     stone_sounds_hear(&hearing->stones, from->sim, from->paved_at, &ears, out);
     if (from->sim->duel.runs) {
+        const ThrownKatana *thrown = &from->sim->thrown;
+        if (duel_opening_catches(&from->sim->duel.opening, &from->sim->sit)) {
+            fight_sounds_fingers(&hearing->fight, katana_tip(&thrown->pose), 1, &ears, out);
+        }
         hear_fight(&hearing->fight, &from->sim->duel, &ears, out);
     }
 }
