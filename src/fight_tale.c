@@ -290,7 +290,7 @@ static void stopped(const Telling *t) {
     if (tale->beat_s > PRESSES_S + 0.06f) {
         const Vec2 way = vec2_rot(tale->way, THROWN_ASIDE_RAD); /* not into her way */
         const Vec3 her = t->fight->all[tale->of[SHE]].hips;
-        fight_throw(t->fight, tale->of[BANDIT_HEAVY], (Vec3){ 6.2f * way.x, 6.2f * way.y, 3.7f },
+        fight_throw(t->fight, tale->of[BANDIT_HEAVY], (Vec3){ 5.0f * way.x, 5.0f * way.y, 3.7f },
                     (Vec3){ -1.3f * way.y, 1.3f * way.x, 0.5f });
         sign(tale, SIGN_RING, her, her, 0.8f);
         next(tale, BEAT_THROWN);
@@ -524,7 +524,7 @@ static void behind_them(const Telling *t) {
 
 /* from front left, front and front right: every blade crosses hers and has its own place on it */
 static Vec2 around_her(const FightTale *tale, int32_t kind, float far_m) {
-    static const float SIDE_RAD[BANDIT_KINDS] = { 0.70f, 0, -0.45f };
+    static const float SIDE_RAD[BANDIT_KINDS] = { 0.75f, 0, -0.52f };
     return beside_her(tale, far_m * cosf(SIDE_RAD[kind]), far_m * sinf(SIDE_RAD[kind]));
 }
 
@@ -556,10 +556,13 @@ static void gather(const Telling *t) {
 /* The heavy one runs in; the other two strike just before him: one, two, and all his weight. */
 static void all_come(const Telling *t) {
     /* each his own place on her blade */
-    static const float ALONG_M[BANDIT_KINDS] = { 0.16f, 0, -0.08f };
-    static const float CUTS_M[BANDIT_KINDS] = { 1.20f, 0, 1.14f };
+    static const float ALONG_M[BANDIT_KINDS] = { 0.16f, 0, -0.14f };
+    static const float CUTS_M[BANDIT_KINDS] = { 1.20f, 0, 0.88f };
     static const float BEFORE_S[BANDIT_KINDS] = { 0.17f, 0, 0.34f };
     FightTale *tale = t->tale;
+    if (!tale->guards) { /* she still sets her feet, and they come to where she is */
+        tale->place = level(t->fight->all[tale->of[SHE]].hips);
+    }
     const Vec2 heavy_at = tale->place;
     const float lands_s = tale->alone
                               ? ALONE_S - tale->beat_s
