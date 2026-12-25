@@ -373,6 +373,7 @@ void fight_step(Fight *fight, const FighterWish wish[], const Terrain *terrain, 
         Fighter *f = &fight->all[i];
         f->wish = wish[i];
         f->parts_left = FIGHT_PARTS;
+        f->lands_mps = 0;
         skeleton_begin_step(&f->body);
         f->sword.prev = f->sword.pose;
         if (f->parried_steps >= 0) {
@@ -1210,6 +1211,10 @@ static void falls(Fighter *f, const Terrain *terrain, float dt_s) {
     memcpy(prev, f->body.prev, sizeof prev);
     const Vec3 hips = f->body.joint[JOINT_PELVIS];
     fall_step(&f->fall, &f->body, terrain_height(terrain, hips.x, hips.y), dt_s);
+    if (f->fall.hit_mps > f->lands_mps) { /* of all parts of the step the hardest */
+        f->lands_mps = f->fall.hit_mps;
+        f->lands = f->fall.hit;
+    }
     memcpy(f->body.prev, prev, sizeof prev); /* of the whole step, not of this part */
     f->body.head_prev = head;
     f->hips = f->body.joint[JOINT_PELVIS];

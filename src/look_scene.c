@@ -14,7 +14,7 @@
 #include "sim.h"
 #include "world.h"
 
-#define CRACK_REACHES_M 1.25f
+#define CRACK_REACHES_M 1.9f
 #define CRACK_RUNS_S 0.10f
 #define HERO_VERTICES 46000
 #define HERO_INDICES 1 /* the card has them from hero_form */

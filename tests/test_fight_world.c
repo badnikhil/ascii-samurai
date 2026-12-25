@@ -95,11 +95,13 @@ TEST_F(Meadow, under_a_blow_she_stops_the_ground_cracks_and_the_grass_lies_outwa
         const float turn = TAU_F * (float)i / 8;
         const Vec2 way = { cosf(turn), sinf(turn) };
         const Vec2 near = { HERE_M + 0.4f * way.x, HERE_M + 0.4f * way.y },
-                   far = { HERE_M + 1.4f * way.x, HERE_M + 1.4f * way.y };
+                   far = { HERE_M + 1.8f * way.x, HERE_M + 1.8f * way.y };
         const int32_t cell = ground_index_at(grass->grid, near);
         CHECK(grass_lying_share(grass->lying[cell]) > 0.5f);
         CHECK(vec2_dot(grass_way(grass->lying_way[cell]), way) > 0.7f);
         CHECK(grass_lying_share(grass->lying[ground_index_at(grass->grid, far)]) < 0.05f);
+        CHECK(grass->cover[cell] < 140); /* earth is seen between it */
+        CHECK_INT(grass->cover[ground_index_at(grass->grid, far)], 255);
     }
     CHECK_INT(fixture->sim.fight_world.cracks, 1);
     CHECK(fixture->sim.fight_world.crack[0].hard == 1);

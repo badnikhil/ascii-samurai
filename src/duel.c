@@ -33,7 +33,9 @@ static void show(const Duel *duel, Skeleton *her, HeroSword *sword, Bandits *ban
     bandits->count = BANDIT_KINDS;
     for (int32_t kind = 0; kind < BANDIT_KINDS; kind++) {
         bandits->all[kind].kind = (BanditKind)kind;
-        show_man(&duel->fight.all[duel->tale.of[kind]], &bandits->all[kind]);
+        const Fighter *man = &duel->fight.all[duel->tale.of[kind]];
+        show_man(man, &bandits->all[kind]);
+        bandits_come_down(bandits, kind, man->lands, man->lands_mps);
     }
 }
 

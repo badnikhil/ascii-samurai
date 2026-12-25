@@ -14,6 +14,7 @@
 #ifndef HEARING_H
 #define HEARING_H
 #include "bandit_sounds.h"
+#include "fight_sounds.h"
 #include "footsteps.h"
 #include "sim.h"
 #include "sound.h"
@@ -25,6 +26,7 @@ typedef struct {
     SwordSounds sword;
     StoneSounds stones;
     BanditSounds bandits;
+    FightSounds fight;
 } Hearing;
 
 typedef struct { /* borrowed for a call */

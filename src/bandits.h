@@ -74,6 +74,9 @@ typedef struct {
  * at once: QUICK is down first, HEAVY last. */
 void bandits_fall(Bandits *bandits, int32_t which, Vec3 push_mps, uint32_t seed);
 /* after whoever directs them has set their pose of this step */
+/* something of him met the ground in this step: dust, and a thud. bandits_step does it for those
+ * it moves itself */
+void bandits_come_down(Bandits *bandits, int32_t which, Vec3 at, float mps);
 void bandits_step(Bandits *bandits, const Terrain *terrain, Vec2 wind_mps, float dt_s);
 
 /* the lengths to bend his limbs by */

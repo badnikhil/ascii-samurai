@@ -12,6 +12,9 @@
 #define TABLE_MPS 0.5f
 /* a foot that is only put down, with no way on her, still takes her weight; an assumption */
 #define SOFTEST_MPS 0.2f
+/* whoever walks or runs comes down with this share of his speed, from the leg he sets ahead */
+#define MEN_COME_DOWN 0.28f
+#define HER_KG 54.0f
 #define FLAT_RAD 0.01f
 #define DULLER_PER_GRASS_M 8.0f /* grass between the sole and the ground */
 #define GRASS_FULL_M 0.4f       /* more under a sole sounds no louder */
@@ -55,6 +58,8 @@ static float landing_mps(const Footsteps *steps, const Sim *sim, int32_t side);
 static Tread tread_at(const Sim *sim, PavedAt paved_at, Vec3 at, float hardness);
 static float hardness_of(float mass_share, float speed_mps);
 static void add_tread(Footsteps *steps, const Tread *tread, const Ears *ears, SoundStep *out);
+static void hear_men(Footsteps *steps, const Sim *sim, PavedAt paved_at, const Ears *ears,
+                     SoundStep *out);
 static void hear_scraping(Footsteps *steps, const Sim *sim, PavedAt paved_at, const Ears *ears,
                           SoundStep *out);
 static float slides_mps(const Sim *sim, const HeroMotion *motion);
@@ -75,9 +80,32 @@ void footsteps_hear(Footsteps *steps, const Sim *sim, PavedAt paved_at, const Ea
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         hear_foot(steps, sim, paved_at, ears, side, out);
     }
+    if (sim->duel.runs) {
+        hear_men(steps, sim, paved_at, ears, out);
+    }
     hear_scraping(steps, sim, paved_at, ears, out);
     const Entity *hero = &sim->world.ents[sim->hero_entity];
     steps->falls_mps = hero->grounded ? 0 : fmaxf(-hero->vel.z, 0);
+}
+
+/* Their feet are those of the fight: a sole that is down as a whole, the heavier the louder. */
+static void hear_men(Footsteps *steps, const Sim *sim, PavedAt paved_at, const Ears *ears,
+                     SoundStep *out) {
+    for (int32_t i = 0; i < sim->duel.fight.count; i++) {
+        const Fighter *man = &sim->duel.fight.all[i];
+        for (int32_t side = 0; side < SIDE_COUNT; side++) {
+            const bool is_down = fight_foot_stands(&man->foot[side]);
+            if (is_down && !steps->man_is_down[i][side] && man->phase != PHASE_FALLS &&
+                !man->make.legend) {
+                const float goes = hypotf(man->hips_mps.x, man->hips_mps.y);
+                const float mass = HEEL_MASS_SHARE * man->make.body_kg / HER_KG;
+                const Tread tread = tread_at(sim, paved_at, man->foot[side].to,
+                                             hardness_of(mass, SOFTEST_MPS + MEN_COME_DOWN * goes));
+                add_tread(steps, &tread, ears, out);
+            }
+            steps->man_is_down[i][side] = is_down;
+        }
+    }
 }
 
 static void hear_foot(Footsteps *steps, const Sim *sim, PavedAt paved_at, const Ears *ears,
