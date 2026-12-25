@@ -5,9 +5,7 @@
 
 #include "hash.h"
 #include "noise.h"
-
-/* PERF: the loops over a row are built twice, as in noise.c */
-#define ROW_CLONES __attribute__((target_clones("avx2", "default")))
+#include "row_clones.h"
 
 /* The light on a slope, until each cell has its own: from the south, and half as much from the
  * west. A stop is twice the light. */

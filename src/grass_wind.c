@@ -5,9 +5,7 @@
 #include <string.h>
 
 #include "hash.h"
-
-/* PERF: built twice, the loader takes the AVX2 copy where the CPU has it; the bits are the same */
-#define ROW_CLONES __attribute__((target_clones("avx2", "default")))
+#include "row_clones.h"
 
 /* added to a divisor, where a bare cell or still air would make it 0 */
 #define BARE_CM 1e-3f
