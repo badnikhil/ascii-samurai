@@ -35,6 +35,7 @@
 #define SLIDES_GRIP 0.55f    /* on grass and earth, once he is in motion */
 #define ROLLS 0.7f
 #define REACHES_MPS2 45.0f
+#define LED_PER_S 22.0f
 #define TRUNK_M 0.115f
 #define SEED_SALT 0xfa11u
 
@@ -279,6 +280,29 @@ void fall_step(Fall *fall, Skeleton *body, float ground_m, float dt_s) {
     while (fall->left_s > 0.5f * FALL_DT_S && !fall->rests) {
         small_step(fall, ground_m);
         fall->left_s -= FALL_DT_S;
+    }
+    show(fall, body);
+}
+
+void fall_lead(Fall *fall, const Vec3 to[JOINT_COUNT], float most_mps, Skeleton *body,
+               float ground_m, float dt_s) {
+    skeleton_begin_step(body);
+    fall->left_s += dt_s;
+    for (; fall->left_s > 0.5f * FALL_DT_S; fall->left_s -= FALL_DT_S) {
+        for (int32_t i = 0; i < JOINT_COUNT; i++) {
+            const Vec3 way = vec3_sub(to[i], fall->at[i]);
+            const float far_m = fmaxf(vec3_len(way), 1e-6f);
+            const float goes_m = fminf(LED_PER_S * far_m, most_mps) * FALL_DT_S;
+            fall->was[i] = fall->at[i];
+            fall->at[i] = vec3_add(fall->at[i], vec3_scale(way, goes_m / far_m));
+        }
+        turn_knees(fall);
+        for (int32_t round = 0; round < ROUNDS; round++) {
+            keep_knees_forward(fall);
+            keep_ropes(fall);
+            keep_above(fall, ground_m);
+        }
+        fall->age_s += FALL_DT_S;
     }
     show(fall, body);
 }
