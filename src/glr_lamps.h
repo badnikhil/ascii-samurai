@@ -12,6 +12,7 @@ typedef struct { /* triangles, on the card too, and where they lie from the orig
     GLuint vao, indices;
     const SolidMesh *mesh;
     Vec3 from;
+    int32_t first, count; /* of her: which of the indices there are drawn */
 } LampMesh;
 
 /* takes two texture units, from `unit` on */

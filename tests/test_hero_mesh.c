@@ -82,7 +82,7 @@ static void add_her(SolidMesh *mesh, const Scene *scene) {
     const Sim *sim = &scene->sim;
     const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword, NULL, NULL, false };
     mesh_clear(mesh);
-    hero_mesh_add(mesh, &her, sim->gait.body.joint[JOINT_PELVIS], 1);
+    hero_mesh_add(mesh, &her, sim->gait.body.joint[JOINT_PELVIS], 1, NULL, NULL);
 }
 
 /* The parts are found by what hangs together: the first index of one is above all before it. */
@@ -105,6 +105,9 @@ static void put_her_on(Studio *s) {
 
 /* Stands, walks, runs, jumps, draws, cuts five times, puts the sword away; in the second half the
  * same in a gale. False at the end. */
+#define SLEEVE_ROWS \
+    48 /* of hero_sleeve.c: rings over the shoulder, the seam, the rest, the lining */
+#define SLEEVE_SEAM_ROW 10
 #define SHOW_STEPS 1100
 static bool next_move(Studio *s, int32_t steps) {
     for (int32_t i = 0; i < steps; i++) {
@@ -276,6 +279,29 @@ TEST_F(Studio, her_forearms_end_in_her_sleeves_at_any_moment) {
         }
     }
     CHECK_INT(outside, 0);
+}
+
+/* A thread that runs down her sleeve goes on from ring to ring by the seam. When the cloth that
+ * hangs from her arm blew to the front, half of the sleeve was turned round against the other. */
+TEST_F(Studio, her_sleeves_are_never_wrung) {
+    int32_t wrung = 0;
+    float longest_m = 0;
+    while (next_move(fixture, test_part(5) < 5 ? 9 : 3)) {
+        for (int32_t side = 0; side < SIDE_COUNT; side++) {
+            const Part *part = &fixture->part[PART_SLEEVE + side];
+            const MeshVertex *v = &fixture->mesh.vertices[part->first_vertex];
+            const int32_t round = part->vertices / SLEEVE_ROWS;
+            float step_m = 0;
+            for (int32_t i = SLEEVE_SEAM_ROW * round; i < (SLEEVE_SEAM_ROW + 5) * round; i++) {
+                step_m = fmaxf(step_m, vec3_len(vec3_sub(v[i + round].pos, v[i].pos)));
+            }
+            longest_m = fmaxf(longest_m, step_m);
+            wrung += step_m > 0.07f; /* wrung ones: 0.10 to 0.16 */
+        }
+    }
+    printf("    a thread by the seam is %.0f mm from ring to ring at most, %d times over 70\n",
+           (double)longest_m * 1e3, wrung);
+    CHECK_INT(wrung, 0);
 }
 
 /* What is painted by a place on a part would be smeared over a triangle that jumps in it. */
@@ -505,6 +531,50 @@ TEST_F(Studio, the_scarf_covers_her_face_up_to_her_nose) {
     CHECK(looked_at > 60 && free > 60);
     CHECK_INT(bare, 0);
     CHECK_INT(covered, 0);
+}
+
+/* The card carries what is rigid by its bones, as shaders do it: in every move it has to come to
+ * the place that is worked out here point by point. */
+TEST_F(Studio, bones_carry_her_to_the_same_places) {
+    SolidMesh carried;
+    REQUIRE(mesh_init(&carried, 46000, 1, 1));
+    FormBones bones = { .moving_first = 0 };
+    float furthest_m = 0, most_turned = 0;
+    while (next_move(fixture, 29)) {
+        const Sim *sim = &fixture->scene.sim;
+        const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword, NULL, NULL, false };
+        hero_mesh_add(&carried, &her, sim->gait.body.joint[JOINT_PELVIS], 1, &bones, NULL);
+        REQUIRE(carried.vertex_count == fixture->mesh.vertex_count);
+        for (int32_t i = 0; i < carried.vertex_count; i++) {
+            const MeshVertex *v = &carried.vertices[i], *built = &fixture->mesh.vertices[i];
+            const Vec3 pos = form_carried(&bones, v, v->pos, 1);
+            const Vec3 out = form_carried(&bones, v, v->normal, 0);
+            furthest_m = fmaxf(furthest_m, vec3_len(vec3_sub(pos, built->pos)));
+            if (v->stuff != STUFF_BLADE) { /* a sheathed one is a single point, without normals */
+                most_turned = fmaxf(most_turned, vec3_len(vec3_sub(out, built->normal)));
+            }
+        }
+    }
+    mesh_shutdown(&carried);
+    CHECK(furthest_m < 0.0005f); /* a share is one of 256 */
+    CHECK(most_turned < 0.01f);
+}
+
+/* the triangles of the far picture: far fewer, of the same points, and all of the parts have some
+ */
+TEST_F(Studio, from_afar_she_has_fewer_triangles) {
+    int32_t near_count, far_count;
+    forms_indices(false, &near_count);
+    const uint32_t *far = forms_indices(true, &far_count);
+    CHECK(far_count < near_count / 2);
+    bool has_some[PART_COUNT + 1] = { false };
+    for (int32_t i = 0; i < far_count; i++) {
+        REQUIRE((int32_t)far[i] < fixture->mesh.vertex_count);
+        has_some[fixture->mesh.vertices[far[i]].part] = true;
+    }
+    for (int32_t part = 1; part <= PART_COUNT; part++) {
+        CHECK(has_some[part]);
+    }
 }
 
 /* What the ends of the scarf pass moves both their edges together. One by one it stretched them to

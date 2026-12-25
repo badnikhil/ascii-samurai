@@ -184,7 +184,7 @@ TEST_F(Place, she_walks_up_to_every_veranda) {
         for (int32_t step = 0; step < 10 * SIM_HZ; step++) {
             hero_step_control(
                 &hero, &she, &in,
-                &(HeroFooting){ &fixture->terrain, &soil, SIM_DT_S, 0, &fixture->colliders });
+                &(HeroFooting){ &fixture->terrain, &soil, SIM_DT_S, 0, &fixture->colliders, 0, 0 });
             entity_step(&she, &(EntitySurroundings){ &fixture->terrain, &fixture->colliders },
                         SIM_DT_S);
             hero_note_motion(&hero, &she, SIM_DT_S);

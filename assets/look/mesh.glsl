@@ -7,6 +7,7 @@ layout(location = 2) in vec2 aPlace;
 layout(location = 3) in uint aStuff;
 layout(location = 4) in vec3 aWeave;
 layout(location = 5) in uint aPart;
+layout(location = 6) in float aShare;
 uniform int uPass; // 0 the picture, 1 + n shadow map n, 3 the outline
 uniform vec3 uFrom; // where the mesh lies
 out vec3 vPos, vNormal, vWeave;
@@ -14,11 +15,12 @@ out vec2 vPlace;
 flat out int vStuff, vPart;
 out float vLamps; // on the bodies under the letters, corner by corner: the letters carry the edges of the shadows
 void main() {
-    vPos = uMirror > 0.0 ? eye_grown(int(aStuff), aPos + uFrom) : aPos + uFrom;
-    if (is_thing(int(aStuff))) vPos = swung(vPos, aPart);
-    vNormal = aNormal; vPlace = aPlace; vStuff = int(aStuff); vWeave = aWeave; vPart = int(aPart);
-    bool is_lit = !is_thing(vStuff) ? uMirror > 0.0 : vStuff == 21 || vStuff == 22 || vStuff == SET_STONE || vStuff == WARM_STONE || vStuff == SET_LEAF;
-    vLamps = uPass == 0 && is_lit ? lamp_sum(vPos + aNormal * 0.02, aNormal, 0.10) : 0.0;
+    bool is_hers = !is_thing(int(aStuff));
+    vPos = is_hers ? carried(aPos, aPart, aShare) : swung(aPos + uFrom, aPart);
+    if (uMirror > 0.0) vPos = eye_grown(int(aStuff), vPos);
+    vNormal = is_hers ? turned(aNormal, aPart, aShare) : aNormal; vPlace = aPlace; vStuff = int(aStuff); vWeave = aWeave; vPart = int(aPart);
+    bool is_lit = is_hers ? uMirror > 0.0 : vStuff == 21 || vStuff == 22 || vStuff == SET_STONE || vStuff == WARM_STONE || vStuff == SET_LEAF;
+    vLamps = uPass == 0 && is_lit ? lamp_sum(vPos + vNormal * 0.02, vNormal, 0.10) : 0.0;
     if (uPass == 1 || uPass == 2) {
         // A low sun shines under her hem: two lines and then a block. There the shadow of the skirt reaches down.
         if (vStuff == HAKAMA && counts.w == 0) vPos.z -= 0.17 * aPlace.y * aPlace.y * smoothstep(0.5, 0.25, to_light.z);
@@ -27,7 +29,7 @@ void main() {
     }
     if (uPass == 3 && (vStuff == HAIR || vStuff == TAIL)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } // single hairs are thinner than a line
     float grow = uPass == 3 ? 2.4 / screen.z * length(vPos - eye.xyz) : 0.0;
-    gl_Position = mirrored_on_screen(vPos + aNormal * grow);
+    gl_Position = mirrored_on_screen(vPos + vNormal * grow);
     gl_Position.z -= nearer_z(nearer_m(vStuff), gl_Position.w);
 }
 #else

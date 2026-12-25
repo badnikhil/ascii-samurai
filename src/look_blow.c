@@ -714,7 +714,7 @@ static void add_catch_drop(LookScene *look, int32_t i, Vec3 from, float held_s) 
     const Vec2 at = { from.x + far_m * out.x, from.y + far_m * out.y };
     float level_m;
     if (t < 0 || t > 2 * up_mps / GRAVITY_MPS2 ||
-        !look_land_level_near(&look->land, at, &level_m) ||
+        !look_land_level_near(&look->land, (Vec3){ at.x, at.y, look->her.z }, &level_m) ||
         level_m < terrain_height(look->terrain, at.x, at.y) + 0.03f) {
         return;
     }

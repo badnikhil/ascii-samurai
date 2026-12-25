@@ -91,10 +91,11 @@ TEST_F(Screen, nothing_but_the_blade_jumps_between_two_pictures) {
         const BodyPose pose = body_pose_at(&her.gait->body, alpha);
         const FormFrame hips = { { 0, 0, 0 }, pose.axes[TURNS_WITH_PELVIS], { 0, 0, 0 } };
         mesh_clear(&fixture->mesh);
-        hero_mesh_add(&fixture->mesh, &her, pose.joint[JOINT_PELVIS], alpha);
+        hero_mesh_add(&fixture->mesh, &her, pose.joint[JOINT_PELVIS], alpha, NULL, NULL);
         const float by_itself_m = longest_way_m(fixture, &hips, true, fixture->made);
-        hero_shown_glide(&fixture->shown, &fixture->mesh, &hips, (double)i / (60 * PICTURES),
-                         INT32_MAX);
+        hero_shown_glide(&fixture->shown, &fixture->mesh,
+                         (VertexRange){ 0, fixture->mesh.vertex_count }, &hips,
+                         (double)i / (60 * PICTURES));
         const float glided_m = longest_way_m(fixture, &hips, false, fixture->drawn);
         hands_m = i > 0 ? fmaxf(hands_m, by_itself_m) : 0;
         shown_m = i > 0 ? fmaxf(shown_m, glided_m) : 0;
@@ -109,12 +110,12 @@ TEST_F(Screen, what_jumps_glides_there_but_for_the_blade_and_after_a_pause) {
     mesh->vertex_count = 2;
     mesh->vertices[0] = (MeshVertex){ .stuff = STUFF_SKIN };
     mesh->vertices[1] = (MeshVertex){ .stuff = STUFF_BLADE };
-    hero_shown_glide(&fixture->shown, mesh, &hips, 1, INT32_MAX);
+    hero_shown_glide(&fixture->shown, mesh, (VertexRange){ 0, 2 }, &hips, 1);
     const double times_s[] = { 1 + 1.0 / 240, 1 + 2.0 / 240, 2 };
     const float seen_m[] = { 0.06f, 0.12f, 1 };
     for (int32_t i = 0; i < 3; i++) {
         mesh->vertices[0].pos = mesh->vertices[1].pos = (Vec3){ 1, 0, 0 };
-        hero_shown_glide(&fixture->shown, mesh, &hips, times_s[i], INT32_MAX);
+        hero_shown_glide(&fixture->shown, mesh, (VertexRange){ 0, 2 }, &hips, times_s[i]);
         CHECK_NEAR(mesh->vertices[0].pos.x, seen_m[i], 1e-4);
         CHECK_NEAR(mesh->vertices[1].pos.x, 1, 1e-6);
     }

@@ -187,6 +187,7 @@ static void cut_face(void) {
     }
     const FormCut cut = { FACE_COLS, FACE_ROWS, true, STUFF_FACE };
     form_cut(&cut, points);
+    form_set_far(2, 2, FACE_ROWS);
     form_set_places(places);
 }
 
@@ -238,6 +239,7 @@ static void cut_ear(int32_t side) {
     }
     const FormCut cut = { EAR_COLS, EAR_ROWS, true, STUFF_FACE };
     form_cut(&cut, points);
+    form_set_far(2, 2, EAR_ROWS);
     form_set_places(places);
 }
 
@@ -284,6 +286,7 @@ static void cut_hair(void) {
     }
     const FormCut cut = { HAIR_COLS, HAIR_ROWS, true, STUFF_HAIR };
     form_cut(&cut, points);
+    form_set_far(2, 2, HAIR_ROWS);
 }
 
 static Vec3 hairline_at(float turn_rad) {
@@ -358,6 +361,7 @@ static void cut_strands(const HairLock *locks, int32_t count, bool are_loose) {
     mesh_net_round(rings, count * STRAND_ROWS, STRAND_COLS, points);
     const FormCut cut = { STRAND_COLS, count * STRAND_ROWS, true, STUFF_HAIR };
     form_cut(&cut, points);
+    form_set_far(2, 3, STRAND_ROWS);
     form_set_shares(shares);
 }
 

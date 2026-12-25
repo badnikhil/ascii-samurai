@@ -9,11 +9,13 @@
 #include "eye.h"
 #include "fight_world.h"
 #include "grass.h"
+#include "hero_drape.h"
 #include "hero_shown.h"
 #include "look_bamboo.h"
 #include "look_blow.h"
 #include "look_clippings.h"
 #include "look_clouds.h"
+#include "look_fall.h"
 #include "look_lamps.h"
 #include "look_land.h"
 #include "look_life.h"
@@ -114,9 +116,12 @@ typedef struct LookScene {
     float eyes_open; /* 0..1: she blinks now and then */
     bool has_her;
     LookLight light;
-    SolidMesh hero, folk, things; /* folk: the bandits, drawn as she is */
+    SolidMesh hero, folk, things; /* hero: her forms as they were cut; `bones` carries them. folk:
+                                     the bandits, drawn as she is */
+    FormBones bones;
     LookBamboo bamboo;
     HeroShown shown;
+    SleeveMemory sleeves;
     LookSet set; /* mesh: owned. Built once, when `dressed_by` changes */
     void (*dressed_by)(LookSet *set);
     VillageLook village; /* owned */
@@ -125,6 +130,11 @@ typedef struct LookScene {
     LookLand land;  /* owned */
     bool has_fresh; /* fresh water near her: its level, metres in the world */
     float fresh_m;
+    LookFall fall;              /* owned */
+    const Waterfall *waterfall; /* these two: the sim's */
+    const FallFlow *fall_flow;
+    float fall_much;   /* how much water it has, 1 in dry weather */
+    float fall_on_her; /* 0..1: how much of it breaks on her */
     LookGrass grass;
     LookWet *wet;   /* owned: the cells of grass.awake */
     float mirror_m; /* the height of the still water that shows what stands round it */

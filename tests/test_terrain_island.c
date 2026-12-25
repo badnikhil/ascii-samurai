@@ -41,7 +41,7 @@ TEST(the_default_island_has_its_shape) {
     check_shape(island());
 }
 
-/* with the pond and the river beds that the map digs */
+/* with the pond and the river beds that the map digs, and the gorge of the waterfall */
 TEST(the_sim_is_given_the_island_of_its_seed) {
     Sim sim;
     Terrain dug;
@@ -51,6 +51,8 @@ TEST(the_sim_is_given_the_island_of_its_seed) {
     REQUIRE(terrain_generate(&dug, SEED));
     CHECK_INT(terrain_hash(&dug), terrain_hash(island()));
     REQUIRE(biomes_make(&biomes, &dug, &places));
+    static Waterfall fall;
+    waterfall_make(&fall, &dug, &biomes);
     CHECK_INT(terrain_hash(&sim.terrain), terrain_hash(&dug));
     CHECK(terrain_hash(&dug) != terrain_hash(island()));
     biomes_free(&biomes);

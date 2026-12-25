@@ -35,7 +35,8 @@ static HandPose hand_pose(const HeroFigure *her, const BodyPose *pose, int32_t s
 
 /* Which order the parts come in is their number for good: cut_all and this go through them alike.
  */
-void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float alpha) {
+void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float alpha,
+                   FormBones *bones, SleeveMemory *sleeves) {
     if (!forms_are_cut()) {
         cut_all();
     }
@@ -47,11 +48,9 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
         katana = hero_katana_laid(&her->sit->laid);
     }
     const bool sits = her->sit && her->sit->sits;
-    if (!sits) {
-        hold_arms_off(&pose, her->sword, &katana, alpha);
-    }
+    pose = hero_mesh_pose(her, alpha);
     const TrunkFrames trunk = trunk_frames(&pose);
-    FormFitting fit = forms_begin(mesh, origin);
+    FormFitting fit = forms_begin(mesh, origin, bones);
     hero_dress_put(&fit, &trunk);
     /* hair hangs down when she bows: its ends stay nearer to the chest */
     const FormFrame loose = { trunk.head.at,
@@ -64,6 +63,8 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
     hero_head_put(&fit, &skull, &ends, her->has_hat);
     const FormFrame hat = hero_hat_frame(&skull, her->sit, (1 - alpha) * SIM_DT_S);
     hero_scarf_put(&fit, &trunk);
+    /* hands, cloth and sword touch each other: what moves one of them has to find all as points */
+    fit.by_points = true;
     Drape drape = { .pose = &pose,
                     .cloth = her->outfit,
                     .alpha = alpha,
@@ -71,7 +72,8 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
                     .knot = form_frame_point(&trunk.pelvis, DRESS_KNOT_M),
                     .wrist_was = { left_was, right_was },
                     .katana = &katana,
-                    .has_hat = her->has_hat };
+                    .has_hat = her->has_hat,
+                    .sleeves = sleeves };
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const HandPose hand = hand_pose(her, &pose, side, alpha);
         drape.wrist[side] = hero_hand_frame(side, &hand).at;
@@ -89,6 +91,15 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
     hero_hat_put(&fit, &hat, her->has_hat);
     hero_katana_put_thrown(&fit, her->thrown, pose.joint[JOINT_PELVIS], alpha);
     forms_end(&fit);
+}
+
+BodyPose hero_mesh_pose(const HeroFigure *her, float alpha) {
+    BodyPose pose = body_pose_at(&her->gait->body, alpha);
+    if (!her->sit || !her->sit->sits) {
+        const KatanaPlace katana = hero_katana_at(her->sword, &pose, alpha);
+        hold_arms_off(&pose, her->sword, &katana, alpha);
+    }
+    return pose;
 }
 
 static void cut_all(void) {

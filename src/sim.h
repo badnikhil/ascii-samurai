@@ -19,8 +19,12 @@
 #include "must_check.h"
 /*  0 terrain */
 #include "biomes.h"
+#include "fall_flow.h"
+#include "fall_force.h"
+#include "fall_rock.h"
 #include "terrain.h"
 #include "terrain_island.h"
+#include "waterfall.h"
 /*  1 clock and calendar */
 #include "clock.h"
 /*  2 sky */
@@ -102,8 +106,11 @@ typedef struct {
 typedef struct Sim {
     uint32_t seed;
     /*  0 terrain */
-    Terrain terrain; /* owned: allocated by sim_init, freed by sim_shutdown */
-    Biomes biomes;   /* the map of it; empty on level ground, which is all meadow */
+    Terrain terrain;     /* owned: allocated by sim_init, freed by sim_shutdown */
+    Biomes biomes;       /* the map of it; empty on level ground, which is all meadow */
+    Waterfall waterfall; /* cut into it; is_there is false where there is none */
+    FallRock fall_rock;
+    FallFlow fall_flow;
     /*  1 clock and calendar */
     SimClock clock;
     /*  2 sky */
@@ -186,6 +193,9 @@ const SimClock *sim_clock(const Sim *sim); /* for the calendar: time of day, day
 const SkyLight *sim_sky(const Sim *sim);
 const Atmosphere *sim_atmosphere(const Sim *sim);
 HeroMotion sim_hero_motion(const Sim *sim); /* zeroed without a hero */
+static inline FallWater sim_fall_water(const Sim *sim) {
+    return (FallWater){ &sim->waterfall, &sim->fall_flow, &sim->terrain };
+}
 static inline MappedLand sim_land(const Sim *sim) {
     return (MappedLand){ &sim->terrain, &sim->biomes };
 }

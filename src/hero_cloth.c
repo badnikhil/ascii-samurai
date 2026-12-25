@@ -175,6 +175,7 @@ static void feel_wind(HeroCloth *outfit, const Skeleton *body, const WindField *
                       const float *ground_m);
 static void find_eddies(Vec2 *eddies, const HeroCloth *outfit, const WindField *wind);
 static void press_pleats(HeroCloth *outfit, const BodyPose *pose, float dt_s);
+static void keep_pleats_in_order(HeroCloth *outfit, const BodyPose *pose);
 static void keep_legs_inside(HeroCloth *outfit, const BodyPose *pose);
 static LimbRound leg_at(const BodyPose *pose, int32_t side, float below_hip_m);
 static void keep_above_ground(Cloth *cloth, const float *ground_m);
@@ -379,6 +380,7 @@ static void move_with_body(HeroCloth *outfit, const Skeleton *body, const float 
         cloth_fall(cloth, i, dt_s);
         cloth_hold_links(cloth);
         if (!outfit->is_seated) {
+            keep_pleats_in_order(outfit, &pose);
             keep_legs_inside(outfit, &pose); /* the links have pulled the hakama over them */
         }
         for (int32_t part = 0; part < OUTFIT_COUNT; part++) {
@@ -471,6 +473,25 @@ static void press_pleats(HeroCloth *outfit, const BodyPose *pose, float dt_s) {
         const Vec3 off = vec3_sub(place, cloth->pos[first + i]);
         cloth->vel_mps[first + i] =
             vec3_add(cloth->vel_mps[first + i], vec3_scale(off, spring_per_s2 * dt_s));
+    }
+}
+
+/* Cloth does not go through cloth: no column of the hakama gets past the next one round her. Where
+ * one did, it hung from the wrong side of its neighbour for as long as she stood. */
+static void keep_pleats_in_order(HeroCloth *outfit, const BodyPose *pose) {
+    Cloth *cloth = &outfit->cloth;
+    const int32_t first = cloth->pieces[OUTFIT_HAKAMA].first;
+    const BodyAxes *axes = &pose->axes[TURNS_WITH_PELVIS];
+    for (int32_t i = HAKAMA_COLS; i < HAKAMA_COLS * HAKAMA_ROWS; i++) {
+        const int32_t col = i % HAKAMA_COLS, next = (col + 1) % HAKAMA_COLS;
+        const Vec2 on = vec2_norm(vec2_sub(COLUMN_SIDES[next], COLUMN_SIDES[col]));
+        const Vec3 way = body_axes_vector(axes, (Vec3){ on.x, on.y, 0 });
+        Vec3 *here = &cloth->pos[first + i], *there = &cloth->pos[first + i - col + next];
+        const float past_m = -vec3_dot(vec3_sub(*there, *here), way);
+        if (past_m > 0) {
+            *here = vec3_sub(*here, vec3_scale(way, past_m / 2));
+            *there = vec3_add(*there, vec3_scale(way, past_m / 2));
+        }
     }
 }
 
