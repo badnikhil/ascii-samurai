@@ -82,7 +82,7 @@ static void add_her(SolidMesh *mesh, const Scene *scene) {
     const Sim *sim = &scene->sim;
     const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword, NULL, NULL, false };
     mesh_clear(mesh);
-    hero_mesh_add(mesh, &her, sim->gait.body.joint[JOINT_PELVIS], 1, NULL);
+    hero_mesh_add(mesh, &her, sim->gait.body.joint[JOINT_PELVIS], 1, NULL, NULL);
 }
 
 /* The parts are found by what hangs together: the first index of one is above all before it. */
@@ -543,7 +543,7 @@ TEST_F(Studio, bones_carry_her_to_the_same_places) {
     while (next_move(fixture, 29)) {
         const Sim *sim = &fixture->scene.sim;
         const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword, NULL, NULL, false };
-        hero_mesh_add(&carried, &her, sim->gait.body.joint[JOINT_PELVIS], 1, &bones);
+        hero_mesh_add(&carried, &her, sim->gait.body.joint[JOINT_PELVIS], 1, &bones, NULL);
         REQUIRE(carried.vertex_count == fixture->mesh.vertex_count);
         for (int32_t i = 0; i < carried.vertex_count; i++) {
             const MeshVertex *v = &carried.vertices[i], *built = &fixture->mesh.vertices[i];

@@ -184,7 +184,8 @@ static void collect_her(LookScene *look, const LookFrom *from) {
     const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword,
                              &sim->sit,  &sim->thrown, sim->hero_has_hat };
     const Vec3 origin = { look->origin.x, look->origin.y, look->origin.z - carried_m };
-    hero_mesh_add(&look->hero, &her, origin, from->alpha, &look->bones);
+    look->sleeves.now_s = picture_time_s(from);
+    hero_mesh_add(&look->hero, &her, origin, from->alpha, &look->bones, &look->sleeves);
     BodyPose pose = body_pose_at(&sim->gait.body, from->alpha);
     for (int32_t joint = 0; joint < JOINT_COUNT; joint++) {
         pose.joint[joint].z += carried_m;
