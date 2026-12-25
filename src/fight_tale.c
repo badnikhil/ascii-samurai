@@ -79,6 +79,14 @@ static const MovePose TURNS = { { 0.62f, -0.10f, 0.10f },
                                 0.42f,
                                 0.12f,
                                 0.03f };
+/* she turns about: the point ahead of her, or her own foot would step through the blade */
+static const MovePose TURNED = {
+    { 0.30f, -0.27f, -0.30f }, { 0.93f, 0.05f, -0.36f }, { 0.36f, 0, 0.93f }, 0, 0, 0, 0
+};
+/* on the way up: clear of her own knee */
+static const MovePose BRINGS_UP = {
+    { 0.40f, -0.32f, -0.05f }, { 0.95f, 0.10f, 0.30f }, { -0.30f, 0, 0.95f }, 0, 0, 0, 0
+};
 /* against three: flat before her brow, low enough for the smallest of them */
 static const MovePose STOPS_ALL = {
     { 0.36f, -0.36f, 0.34f }, { 0.10f, 0.98f, 0.10f }, { 0, -0.10f, 0.99f }, 0, 0, 0, 0.02f
@@ -504,7 +512,7 @@ static void behind_them(const Telling *t) {
         tale->place = level(she->hips);
         const Vec2 heavy = vec2_sub(level(man(t, BANDIT_HEAVY)->hips), tale->place);
         tale->way = vec2_norm(heavy);
-        hold(tale, &AT_REST, 1.2f);
+        hold(tale, &TURNED, 0.6f);
         next(tale, BEAT_GATHER);
     }
 }
@@ -542,7 +550,7 @@ static void gather(const Telling *t) {
 static void all_come(const Telling *t) {
     /* each his own place on her blade */
     static const float ALONG_M[BANDIT_KINDS] = { 0.22f, 0, -0.20f };
-    static const float CUTS_M[BANDIT_KINDS] = { 0.95f, 0, 0.74f };
+    static const float CUTS_M[BANDIT_KINDS] = { 1.20f, 0, 0.75f };
     static const float BEFORE_S[BANDIT_KINDS] = { 0.17f, 0, 0.34f };
     FightTale *tale = t->tale;
     const Vec2 heavy_at = tale->place;
@@ -575,9 +583,11 @@ static void all_come(const Telling *t) {
     }
     t->wish[tale->of[SHE]].face_rad = atan2f(tale->way.y, tale->way.x);
     tale->eyes = clampf(1.4f - lands_s, 0, 1);
-    if (lands_s < 0.62f && !tale->guards) { /* late, and at once */
+    if (lands_s < 0.68f && !tale->guards) { /* late, and at once */
         tale->guards = true;
-        hold(tale, &STOPS_ALL, 0.14f);
+        hold(tale, &BRINGS_UP, 0.10f);
+    } else if (tale->guards && tale->holds.guard.z < 0 && tale->hold_s >= tale->hold_long_s) {
+        hold(tale, &STOPS_ALL, 0.10f);
     }
     const Fighter *heavy = man(t, BANDIT_HEAVY);
     if (heavy->phase > PHASE_CUT && !tale->falls_now) {
