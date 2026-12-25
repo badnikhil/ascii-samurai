@@ -12,6 +12,8 @@
 #include "hero_shape.h"
 #include "rotation.h"
 
+#define KNEES_IN 0.70f /* of the way to the line from hip to ankle */
+#define KNEES_BACK_BY 0.25f
 #define SHEATH_GRIP_M 0.03f /* down the sheath from its mouth */
 /* Her hands hang beside the hakama, not in it: this far from the middle of her hips at least, while
  * they are lower than her sash and beside her. */
@@ -25,6 +27,7 @@
 #define ARM_LOOKS 4
 #define LOOSE_LAG 0.45f /* the strands at her temples follow the head by so much less */
 
+static BodyPose knees_drawn_in(const BodyPose *pose, float seated);
 static void cut_all(void);
 static TrunkFrames trunk_frames(const BodyPose *pose);
 static BodyAxes loose_axes(const TrunkFrames *trunk);
@@ -73,11 +76,12 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
         hero_hand_put(&fit, side, &hand);
     }
     hero_drape_put(&fit, &drape);
+    const BodyPose legs = knees_drawn_in(&pose, hero_cloth_seated(her->outfit));
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         if (sits) { /* under the hakama */
             hero_foot_hide(&fit, pose.joint[JOINT_PELVIS]);
         } else {
-            hero_foot_put(&fit, side, &pose);
+            hero_foot_put(&fit, side, &legs);
         }
     }
     hero_katana_put(&fit, &katana);
@@ -92,6 +96,20 @@ static BodyAxes loose_axes(const TrunkFrames *trunk) {
     const BodyAxes *head = &trunk->head.axes, *chest = &trunk->chest.axes;
     return body_axes_from(vec3_lerp(head->left, chest->left, LOOSE_LAG),
                           vec3_lerp(head->up, chest->up, LOOSE_LAG));
+}
+
+/* While she gets up her knees press against the skirt between its nodes, and would look out: the
+ * legs under it are drawn a little straighter then. */
+static BodyPose knees_drawn_in(const BodyPose *pose, float seated) {
+    BodyPose legs = *pose;
+    const float share = KNEES_IN * shape_smooth(0, KNEES_BACK_BY, seated);
+    for (int32_t side = 0; side < SIDE_COUNT && share > 0; side++) {
+        Vec3 *knee = &legs.joint[JOINT_KNEE + side];
+        const Vec3 between =
+            vec3_lerp(legs.joint[JOINT_HIP + side], legs.joint[JOINT_ANKLE + side], 0.5f);
+        *knee = vec3_lerp(*knee, between, share);
+    }
+    return legs;
 }
 
 BodyPose hero_mesh_pose(const HeroFigure *her, float alpha) {
