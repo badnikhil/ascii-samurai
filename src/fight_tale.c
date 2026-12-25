@@ -22,6 +22,11 @@
 #define THROWN_S 0.45f
 #define BOTH_RUN_MPS 3.0f
 #define FAN_RAD 0.45f
+#define COMES_MOST_S 16.0f /* nobody waits for ever for a man who cannot come */
+#define WAITS_MOST_S 3.0f
+#define RUNS_MOST_S 4.5f
+#define ALONE_S 1.6f
+#define RING_REACHES_M 3.5f
 #define TURNS_S 0.4f
 #define RISES_QUICK 1.6f
 #define THROWER_RAD 1.31f /* the thrower's line, from the way the heavy one came */
@@ -234,7 +239,8 @@ static void they_come(const Telling *t) {
     const float quick_m = goes_to(t, BANDIT_QUICK, quick_from(tale, QUICK_WAITS_M), COMES_MPS);
     const float heavy_m = goes_to(t, BANDIT_HEAVY, beside_her(tale, RUSH_FROM_M, 0), COMES_MPS);
     t->wish[tale->of[BANDIT_HEAVY]].posture = POSTURE_HIGH;
-    if (thrower_m < 0.8f && quick_m < 0.8f && heavy_m < 0.4f && tale->beat_s > 1) {
+    if ((thrower_m < 0.8f && quick_m < 0.8f && heavy_m < 0.4f && tale->beat_s > 1) ||
+        tale->beat_s > COMES_MOST_S) {
         next(tale, BEAT_HE_RUSHES);
     }
 }
@@ -285,7 +291,7 @@ static void stopped(const Telling *t) {
     if (tale->beat_s > PRESSES_S + 0.06f) {
         const Vec2 way = vec2_rot(tale->way, THROWN_ASIDE_RAD); /* not into her way */
         const Vec3 her = t->fight->all[tale->of[SHE]].hips;
-        fight_throw(t->fight, tale->of[BANDIT_HEAVY], (Vec3){ 7.0f * way.x, 7.0f * way.y, 3.7f },
+        fight_throw(t->fight, tale->of[BANDIT_HEAVY], (Vec3){ 6.2f * way.x, 6.2f * way.y, 3.7f },
                     (Vec3){ -1.3f * way.y, 1.3f * way.x, 0.5f });
         sign(tale, SIGN_RING, her, her, 0.8f);
         next(tale, BEAT_THROWN);
@@ -539,8 +545,10 @@ static void gather(const Telling *t) {
     hers->face_rad = atan2f(tale->way.y, tale->way.x);
     hers->looks = true;
     hers->looks_at = tale->of[BANDIT_HEAVY];
-    if (man(t, BANDIT_HEAVY)->sword.where == SWORD_IN_HANDS && !fetches_sword(t, BANDIT_HEAVY) &&
-        tale->beat_s > TURNS_S) {
+    const bool comes = man(t, BANDIT_HEAVY)->phase == PHASE_GUARD &&
+                       man(t, BANDIT_HEAVY)->sword.where == SWORD_IN_HANDS;
+    if (tale->beat_s > TURNS_S && (comes || tale->beat_s > WAITS_MOST_S)) {
+        tale->alone = !comes; /* nobody waits for ever: the two do it without him */
         tale->place = level(t->fight->all[tale->of[SHE]].hips); /* she has turned about */
         next(tale, BEAT_ALL_COME);
     }
@@ -554,7 +562,9 @@ static void all_come(const Telling *t) {
     static const float BEFORE_S[BANDIT_KINDS] = { 0.17f, 0, 0.34f };
     FightTale *tale = t->tale;
     const Vec2 heavy_at = tale->place;
-    const float lands_s = lands_in_s(t, BANDIT_HEAVY, MOVE_CUT_DOWN, RUSH_MPS, heavy_at);
+    const float lands_s = tale->alone
+                              ? ALONE_S - tale->beat_s
+                              : lands_in_s(t, BANDIT_HEAVY, MOVE_CUT_DOWN, RUSH_MPS, heavy_at);
     int32_t pressed = 0;
     for (int32_t kind = 0; kind < BANDIT_KINDS; kind++) {
         const Fighter *f = man(t, (BanditKind)kind);
@@ -562,7 +572,7 @@ static void all_come(const Telling *t) {
         pressed += f->pressed;
         wish->aims = true;
         if (kind == BANDIT_HEAVY) {
-            if (!tale->falls_now) {
+            if (!tale->falls_now && !tale->alone) {
                 runs_in(t, BANDIT_HEAVY, MOVE_CUT_DOWN, RUSH_MPS, heavy_at);
             }
         } else {
@@ -590,7 +600,8 @@ static void all_come(const Telling *t) {
         hold(tale, &STOPS_ALL, 0.10f);
     }
     const Fighter *heavy = man(t, BANDIT_HEAVY);
-    if (heavy->phase > PHASE_CUT && !tale->falls_now) {
+    if (!tale->falls_now &&
+        (tale->alone ? lands_s < 0 : heavy->phase > PHASE_CUT || tale->beat_s > RUNS_MOST_S)) {
         tale->falls_now = true;
         tale->beat_s = 0;
     }
@@ -620,7 +631,11 @@ static void all_on_her(const Telling *t) {
     const Vec3 her = t->fight->all[tale->of[SHE]].hips;
     for (int32_t kind = 0; kind < BANDIT_KINDS; kind++) {
         static const float MPS[BANDIT_KINDS] = { 7.4f, 6.6f, 8.2f };
-        const Vec2 out = vec2_norm(vec2_sub(level(man(t, (BanditKind)kind)->hips), level(her)));
+        const Vec2 off = vec2_sub(level(man(t, (BanditKind)kind)->hips), level(her)),
+                   out = vec2_norm(off);
+        if (vec2_len(off) > RING_REACHES_M || man(t, (BanditKind)kind)->phase == PHASE_FALLS) {
+            continue;
+        }
         fight_throw(t->fight, tale->of[kind], (Vec3){ MPS[kind] * out.x, MPS[kind] * out.y, 3.8f },
                     (Vec3){ -1.4f * out.y, 1.4f * out.x, 0.6f * (float)(kind - 1) });
     }
@@ -645,7 +660,7 @@ static void comes_back(const Telling *t) {
     if (f->phase == PHASE_FALLS) { /* f->hips stand still while he falls */
         const Vec3 at = f->body.joint[JOINT_PELVIS];
         const Vec2 mps = vec2_scale(level(vec3_sub(at, f->body.prev[JOINT_PELVIS])), 1 / t->dt_s);
-        if (at.z > 0.35f || f->rises) {
+        if (at.z - terrain_height(t->terrain, at.x, at.y) > 0.35f || f->rises) {
             return;
         }
         if (f->sword.where == SWORD_IN_HANDS && vec2_len(mps) < SLIDES_MPS) {

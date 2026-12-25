@@ -23,7 +23,7 @@ case "$place" in
   beach)   at=beach:0:-11 ;;
   river)   at=pond:-15:14 ;;
   house)   s=lane h=19.2 ;;
-  duel)    s=fight h=17.6 ;;
+  duel)    s=fight h=5.9 ;;
   bamboo)  s=bamboo h=12.5 ;;
   bones|core|fight|fireflies|flat|hero|island|lane|meadow|pins|shadows|sky|slash|slope|weather|windtunnel) s=$place ;;
   *) echo "./play knows no \"$place\". Places: village sun sunset lake beach river house meadow bamboo duel"

@@ -1,5 +1,12 @@
 #include "duel.h"
 
+/* the middle of the picture, from her place along the way they come; how far the camera is */
+#define FIRST_AHEAD_M 2.2f
+#define FIRST_FAR_M 18.5f
+#define LATER_AHEAD_M 1.0f
+#define LATER_FAR_M 17.5f
+#define VIEW_PITCH_RAD 0.26f
+
 /* THROWER's sheath in his sash, (forward, left, up) from the pelvis, for legs as long as hers */
 static const Vec3 SHEATH_AT = { 0.13f, 0.175f, 0.135f }, SHEATH_WAY = { -0.84f, 0.22f, -0.42f };
 
@@ -32,6 +39,8 @@ static void show(const Duel *duel, Skeleton *her, HeroSword *sword, Bandits *ban
 void duel_begin(Duel *duel, const Terrain *terrain, uint32_t seed, Vec2 place, Vec2 way) {
     fight_begin(&duel->fight, seed);
     fight_tale_begin(&duel->tale, &duel->fight, terrain, place, way);
+    duel->place = place;
+    duel->way = vec2_norm(way);
     duel->runs = true;
 }
 
@@ -46,6 +55,16 @@ void duel_step(Duel *duel, const Terrain *terrain, Skeleton *her, HeroSword *swo
 Vec3 duel_her_feet(const Duel *duel, const Terrain *terrain) {
     const Vec3 hips = duel->fight.all[duel->tale.of[BANDIT_KINDS]].body.joint[JOINT_PELVIS];
     return (Vec3){ hips.x, hips.y, terrain_height(terrain, hips.x, hips.y) };
+}
+
+DuelView duel_view(const Duel *duel, const Terrain *terrain) {
+    const bool is_late = duel->tale.beat >= BEAT_GATHER;
+    const Vec2 at =
+        vec2_add(duel->place, vec2_scale(duel->way, is_late ? LATER_AHEAD_M : FIRST_AHEAD_M));
+    return (DuelView){ { at.x, at.y, terrain_height(terrain, at.x, at.y) },
+                       atan2f(duel->way.y, duel->way.x) + PI_F / 2,
+                       VIEW_PITCH_RAD,
+                       is_late ? LATER_FAR_M : FIRST_FAR_M };
 }
 
 uint32_t duel_hash(const Duel *duel) {

@@ -8,8 +8,8 @@
 #define PLACE_Y_M 340.0f
 #define THEY_COME_FROM_RAD (-0.384f)
 #define FIGHT_SEED 8 /* a take without a fault, by the count */
-#define EVENING_DAY 172
-#define EVENING_HOUR 17.6
+#define FIGHT_DAY 172
+#define FIGHT_HOUR 5.9 /* low light from behind them, from the right */
 
 static void setup(Sim *sim);
 static void begin(Sim *sim);
@@ -24,7 +24,7 @@ const SceneDef scene_fight = {
 };
 
 static void setup(Sim *sim) {
-    sim_set_calendar(sim, EVENING_DAY, EVENING_HOUR * CLOCK_HOUR_S);
+    sim_set_calendar(sim, FIGHT_DAY, FIGHT_HOUR * CLOCK_HOUR_S);
     grass_sow(&sim->grass, sim_land(sim));
 }
 
