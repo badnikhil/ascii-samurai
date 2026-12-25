@@ -207,3 +207,28 @@ TEST(his_sword_whirls_away_sticks_and_he_takes_it_again) {
     check_so(fabsf(he->sword.pose.axes.fwd.z - rests.fwd.z) < 0.1f, "his point", point_m(he));
     CHECK(he->grip[SIDE_LEFT] >= 1 && he->grip[SIDE_RIGHT] >= 1);
 }
+
+/* A push takes him at the trunk. He flew as if he sat on a chair: all of him went equally fast. */
+TEST(hurled_off_his_feet_his_limbs_trail) {
+    REQUIRE(land.posts_x > 0 || terrain_init(&land, 64, 64));
+    float trails_m = 0, apart_m = 0;
+    fight_begin(&fight, 4);
+    const FighterMake make = man_of(BANDIT_THROWER);
+    fight_add(&fight, &make, &land, (Vec2){ 32, 32 }, PI_F);
+    const Fighter *he = &fight.all[0];
+    const Vec3 from = he->body.joint[JOINT_PELVIS];
+    fight_throw(&fight, 0, (Vec3){ 5, 0, 3.8f }, (Vec3){ 0, 1.4f, 0 }); /* on his back */
+    CHECK(he->grip[SIDE_LEFT] == 0 && he->grip[SIDE_RIGHT] == 1);
+    const FighterWish none = { .at = -1 };
+    for (int32_t step = 0; step < 36; step++) {
+        fight_step(&fight, &none, &land, DT_S);
+        const Vec3 *at = he->body.joint;
+        trails_m = fmaxf(trails_m, at[JOINT_HIP].x - at[JOINT_ANKLE].x);
+        apart_m = fmaxf(apart_m, vec3_len(vec3_sub(at[JOINT_WRIST], at[JOINT_WRIST + 1])));
+    }
+    const float flew_mps = (he->body.joint[JOINT_PELVIS].x - from.x) / (36 * DT_S);
+    printf("hurled: legs trail %.2f m, hands %.2f m apart\n", (double)trails_m, (double)apart_m);
+    CHECK(trails_m > 0.45f);
+    CHECK(apart_m > 0.6f);
+    CHECK_NEAR(flew_mps, 5, 0.6f); /* and all of him as fast as he was hurled */
+}

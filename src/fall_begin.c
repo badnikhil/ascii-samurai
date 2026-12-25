@@ -12,6 +12,10 @@
 #define GIVES_LATER_S 0.20f /* the other leg, at most */
 #define BACK_HOLDS_S 0.38f
 #define SEED_SALT 0xfa11u
+/* hurled: of the speed of his trunk his knees and elbows have so much, his hands and feet */
+#define NEAR_GOES 0.45f
+#define FAR_GOES 0.0f
+#define LIMB_GOES_MORE 0.40f
 
 /* how thick he is at a joint, and the share of him that hangs there; shares by the segments of
  * Winter (as in skeleton.c), laid on their ends */
@@ -36,6 +40,8 @@ const float FALL_WEIGHT[JOINT_COUNT] = {
     [JOINT_TOE + 1] = 0.006f,
 };
 
+static float goes_with_trunk(Joint joint, uint32_t seed);
+static Vec3 turn_of(const Vec3 *at, const Vec3 *mps);
 static Vec3 middle_of(const Vec3 *at);
 static void trunk_goes(Fall *fall, Vec3 push_mps);
 static void keep_head(Fall *fall, const BodyAxes *now);
@@ -64,13 +70,58 @@ void fall_throw(Fall *fall, const Skeleton *now, Vec3 mps, Vec3 radps, const Bod
     fall_begin(fall, now, mps, build, seed);
     fall->is_thrown = fall->flies = true;
     const Vec3 middle = middle_of(fall->at);
+    Vec3 goes[JOINT_COUNT], lacks[JOINT_COUNT]; /* m/s; against a body that is stiff */
     for (int32_t i = 0; i < JOINT_COUNT; i++) {
-        const Vec3 turns_mps = vec3_cross(radps, vec3_sub(fall->at[i], middle));
-        fall->was[i] = vec3_sub(fall->at[i], vec3_scale(vec3_add(mps, turns_mps), FALL_DT_S));
+        const Vec3 off = vec3_sub(fall->at[i], middle);
+        const Vec3 stiff = vec3_add(mps, vec3_cross(radps, off));
+        goes[i] = vec3_scale(stiff, goes_with_trunk((Joint)i, seed));
+        lacks[i] = vec3_sub(stiff, goes[i]);
+    }
+    /* what they lack the whole of him gets: he flies and turns as he was hurled */
+    const Vec3 more_mps = middle_of(lacks), more_radps = turn_of(fall->at, lacks);
+    for (int32_t i = 0; i < JOINT_COUNT; i++) {
+        const Vec3 turns = vec3_cross(more_radps, vec3_sub(fall->at[i], middle));
+        const Vec3 is = vec3_add(goes[i], vec3_add(more_mps, turns));
+        fall->was[i] = vec3_sub(fall->at[i], vec3_scale(is, FALL_DT_S));
     }
     for (int32_t i = 0; i < fall->rope_count; i++) { /* nothing holds him up */
         fall->rope[i].holds_s = fminf(fall->rope[i].holds_s, FALL_DT_S);
     }
+}
+
+/* It takes him at the trunk: what hangs on that is dragged after it, the outer the later, and one
+ * arm and one leg looser than the other. */
+static float goes_with_trunk(Joint joint, uint32_t seed) {
+    if (joint < JOINT_ELBOW || joint == JOINT_HIP || joint == JOINT_HIP + 1) {
+        return 1;
+    }
+    const bool is_arm = joint < JOINT_HIP;
+    const int32_t side = (joint - JOINT_ELBOW) % SIDE_COUNT;
+    const float loose = hash_unit((int32_t)seed, is_arm ? 3 : 4, SEED_SALT);
+    const float mine = side == SIDE_LEFT ? loose : 1 - loose;
+    const bool is_near = joint < JOINT_WRIST || joint == JOINT_KNEE || joint == JOINT_KNEE + 1;
+    return (is_near ? NEAR_GOES : FAR_GOES) + LIMB_GOES_MORE * mine;
+}
+
+/* how fast weights at `at` that go with `mps` turn about their middle, all together, rad/s */
+static Vec3 turn_of(const Vec3 *at, const Vec3 *mps) {
+    const Vec3 middle = middle_of(at);
+    Vec3 spin = { 0, 0, 0 };
+    for (int32_t i = 0; i < JOINT_COUNT; i++) {
+        const Vec3 off = vec3_sub(at[i], middle);
+        spin = vec3_add(spin, vec3_scale(vec3_cross(off, mps[i]), FALL_WEIGHT[i]));
+    }
+    const float all = vec3_len(spin);
+    if (all < 1e-6f) {
+        return spin;
+    }
+    const Vec3 axis = vec3_scale(spin, 1 / all);
+    float heavy = 0; /* about that axis */
+    for (int32_t i = 0; i < JOINT_COUNT; i++) {
+        const float arm_m = vec3_len(vec3_cross(axis, vec3_sub(at[i], middle)));
+        heavy += FALL_WEIGHT[i] * arm_m * arm_m;
+    }
+    return vec3_scale(axis, all / heavy);
 }
 
 static Vec3 middle_of(const Vec3 *at) {

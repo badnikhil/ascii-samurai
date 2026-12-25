@@ -126,11 +126,10 @@ static void flies_on(Fall *fall, float ground_m) {
     for (int32_t i = 0; i <= JOINT_SHOULDER + 1; i++) {
         fall->flies = fall->flies && fall->at[i].z > ground_m + 1.1f * FALL_RADIUS_M[i];
     }
-    if (fall->flies) {
+    if (fall->flies && fall->at[JOINT_WAIST].z < fall->was[JOINT_WAIST].z) { /* on his way down */
         reach_for_ground(fall, ground_m);
-    } else {
-        fall->landed_s += FALL_DT_S;
     }
+    fall->landed_s += fall->flies ? 0 : FALL_DT_S;
 }
 
 static float trunk_slides_mps(const Fall *fall) {

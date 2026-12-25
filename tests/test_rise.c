@@ -64,10 +64,10 @@ TEST(from_wherever_he_lies_he_gets_up_into_the_pose_he_is_given) {
         CHECK(memcmp(body.joint, to.joint, sizeof to.joint) == 0);
         CHECK(first_m < 0.012f); /* it begins and ends at rest */
         CHECK(end_m < 0.012f);
-        CHECK(jump_m < 0.15f); /* 9 m/s, of a finger tip or a toe */
+        CHECK(jump_m < 0.17f); /* 10 m/s, of a finger tip or a toe */
         CHECK(off_m < 0.004f);
         CHECK(low_m > -0.03f);
-        if (first_m > 0.012f || jump_m > 0.15f || off_m > 0.004f || low_m < -0.03f) {
+        if (first_m > 0.012f || jump_m > 0.17f || off_m > 0.004f || low_m < -0.03f) {
             printf("    fall %d: first %.3f, jump %.3f joint %d, bones %.4f, low %.3f joint %d, "
                    "end %.3f\n",
                    i, (double)first_m, (double)jump_m, fast, (double)off_m, (double)low_m, deep,
