@@ -24,7 +24,9 @@
 /* Steel along wood: the blade goes in and out on its back. */
 #define SLIDE_FROM_MPS 0.1f
 #define SLIDE_TABLE_MPS 2.0f
-#define SLIDE_MAX_MPS 5.0f
+#define SLIDE_MAX_MPS 3.0f
+#define SLIDE_POWER 1.7f     /* put away slowly it is soft, drawn fast it hisses */
+#define TIP_LEAVES_M 0.14f   /* the less of it is inside, the less there is to rub */
 #define GUARD_MEETS_M 0.006f /* so near its mouth the collar of the blade wedges in it */
 /* As she runs the blade still works in its sheath, by up to 14 mm: that makes no sound. */
 #define WELL_OUT_M 0.05f
@@ -58,7 +60,7 @@ static const float BLADE_DB[BLADE_MODES] = { 62, 63, 61, 57 };
 /* All levels TASTE: no measurements of any of these were found. */
 /* clang-format off */
 static const StruckSound
-    SLIDE       = {    0, 0.010f,  0, 0.008f, 0.020f, 54, { 1800, 7500, 20000 } },
+    SLIDE       = {    0, 0.010f,  0, 0.008f, 0.020f, 66, { 1200, 6500, 20000 } },
     GUARD_CLICK = { 2300, 0.010f, 60, 0.000f, 0.004f, 62, { 2000, 9000, 48000 } },
     GUARD_KNOCK = {  430, 0.016f, 60, 0.001f, 0.010f, 54, {  300, 2500, 48000 } },
     WOOD_HIT    = {  230, 0.040f, 70, 0.001f, 0.022f, 70, {  300, 3200, 48000 } },
@@ -139,7 +141,9 @@ static void hear_sheath(SwordSounds *sounds, const HeroSword *sword, const Ears 
         return;
     }
     if (slides_mps > SLIDE_FROM_MPS) {
-        add(sounds, &SLIDE, slides_mps / SLIDE_TABLE_MPS, mouth, ears, out);
+        const float inside = clampf((BLADE_M - out_m) / TIP_LEAVES_M, 0, 1);
+        add(sounds, &SLIDE, inside * powf(slides_mps / SLIDE_TABLE_MPS, SLIDE_POWER), mouth, ears,
+            out);
     }
     if (out_m <= GUARD_MEETS_M) {
         sounds->is_out = false;
