@@ -38,6 +38,7 @@ static float stretch_down(const Cloth *cloth, const ClothPiece *piece);
 static bool leg_is_out(const Dancer *dancer, int32_t side, int32_t row);
 static Vec3 leg_point(const Skeleton *body, int32_t side, float below_hip_m, Vec3 *up);
 static Vec3 end_of(const Dancer *dancer, OutfitPart part);
+static void lay(Dancer *dancer, OutfitPart part, int32_t node, Vec3 from_pelvis);
 static float half_width(const HeroCloth *outfit, int32_t row);
 static float hem_unevenness_m(const HeroCloth *outfit);
 static float lowest_above_ground_m(const Dancer *dancer);
@@ -74,6 +75,37 @@ TEST_F(Dancer, every_stop_ends_in_the_same_even_hem) {
         CHECK(fastest_mps(&fixture->sim.outfit.cloth) < 0.02f);
         CHECK(hem_unevenness_m(&fixture->sim.outfit) < 0.06f);
     }
+}
+
+/* One stop in thousands left her so: a pleat behind her had gone through the one beside it, and
+ * that side of the hem hung 7 cm high for as long as she stood. (forward, left, up) from her
+ * pelvis. */
+TEST_F(Dancer, a_pleat_that_is_folded_over_the_next_one_opens) {
+    static const Vec3 FOLDED[4 * COLS] = {
+        { 0.117f, 0.009f, -0.076f },   { 0.122f, 0.094f, -0.072f },   { 0.076f, 0.175f, -0.068f },
+        { -0.012f, 0.194f, -0.070f },  { -0.075f, 0.149f, -0.075f },  { -0.142f, 0.097f, -0.066f },
+        { -0.207f, 0.001f, -0.046f },  { -0.128f, -0.083f, -0.073f }, { -0.076f, -0.147f, -0.076f },
+        { -0.007f, -0.184f, -0.074f }, { 0.077f, -0.152f, -0.074f },  { 0.111f, -0.076f, -0.076f },
+        { 0.157f, 0.017f, -0.310f },   { 0.165f, 0.126f, -0.303f },   { 0.093f, 0.208f, -0.300f },
+        { -0.009f, 0.214f, -0.303f },  { -0.087f, 0.157f, -0.309f },  { -0.111f, 0.034f, -0.292f },
+        { -0.144f, -0.107f, -0.248f }, { -0.174f, -0.073f, -0.305f }, { -0.044f, -0.138f, -0.308f },
+        { 0.003f, -0.189f, -0.307f },  { 0.082f, -0.150f, -0.309f },  { 0.125f, -0.074f, -0.312f },
+        { 0.179f, 0.023f, -0.547f },   { 0.189f, 0.144f, -0.538f },   { 0.108f, 0.236f, -0.533f },
+        { -0.006f, 0.241f, -0.535f },  { -0.113f, 0.153f, -0.543f },  { -0.211f, 0.005f, -0.505f },
+        { -0.150f, -0.059f, -0.480f }, { -0.159f, -0.134f, -0.533f }, { -0.056f, -0.159f, -0.542f },
+        { 0.020f, -0.206f, -0.540f },  { 0.091f, -0.153f, -0.543f },  { 0.143f, -0.074f, -0.549f },
+        { 0.198f, 0.030f, -0.784f },   { 0.202f, 0.155f, -0.774f },   { 0.119f, 0.256f, -0.766f },
+        { -0.004f, 0.266f, -0.768f },  { -0.168f, 0.147f, -0.771f },  { -0.226f, 0.062f, -0.734f },
+        { -0.171f, -0.030f, -0.715f }, { -0.177f, -0.124f, -0.769f }, { -0.079f, -0.171f, -0.775f },
+        { 0.015f, -0.224f, -0.773f },  { 0.105f, -0.163f, -0.778f },  { 0.168f, -0.075f, -0.784f },
+    };
+    dance(fixture, 3, (Vec2){ 0, 0 });
+    for (int32_t i = 0; i < 4 * COLS; i++) {
+        lay(fixture, OUTFIT_HAKAMA, COLS + i, FOLDED[i]);
+    }
+    CHECK(hem_unevenness_m(&fixture->sim.outfit) > 0.06f);
+    dance(fixture, 5, (Vec2){ 0, 0 });
+    CHECK(hem_unevenness_m(&fixture->sim.outfit) < 0.04f);
 }
 
 TEST_F(Dancer, the_ponytail_hangs_down_her_back_at_its_length) {
@@ -528,6 +560,17 @@ static float half_width(const HeroCloth *outfit, int32_t row) {
         most = fmaxf(most, outfit->cloth.pos[i].y);
     }
     return (most - least) / 2;
+}
+
+/* puts a node of her clothes there and lets go */
+static void lay(Dancer *dancer, OutfitPart part, int32_t node, Vec3 from_pelvis) {
+    const BodyPose pose = body_pose_at(&dancer->sim.gait.body, 1);
+    Cloth *cloth = &dancer->sim.outfit.cloth;
+    node += cloth->pieces[part].first;
+    const Vec3 pelvis = vec3_sub(pose.joint[JOINT_PELVIS], dancer->sim.outfit.origin);
+    cloth->pos[node] =
+        vec3_add(pelvis, body_axes_vector(&pose.axes[TURNS_WITH_PELVIS], from_pelvis));
+    cloth->vel_mps[node] = (Vec3){ 0 };
 }
 
 /* from the lowest node of the hem to the highest */
