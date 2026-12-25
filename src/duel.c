@@ -7,6 +7,7 @@
 #define CLOTH_SLOWS 0.6f
 #define CHIN_UP_RAD 0.42f /* so far that her eyes are seen under the hat */
 #define CHIN_PER_S 4.5f
+#define SHINES_MPS 40.0f
 
 typedef enum {
     FROM_BANK,  /* the river behind them, the men come from the right */
@@ -29,11 +30,11 @@ static const Framing COMING = { FROM_BANK, 1.8f, 0.25f, 19, 0.24f, 3, 0 },
                      FACE = { FROM_FRONT, 0, 0.95f, 5.0f, 0.03f, 6, 0.02f },
                      ALL = { FROM_BEHIND, 0.6f, 0.25f, 8.5f, 0.28f, 4, 1.10f },
                      OFF = { FROM_BEHIND, 3.2f, 0.20f, 16.5f, 0.38f, 5, 0.10f },
-                     THEY_RISE = { FROM_BEHIND, 4.5f, 0.30f, 14.0f, 0.24f, 2, 0.45f },
-                     PASSES = { FROM_BANK, 4.2f, 0.45f, 13.5f, 0.17f, 5, 0 },
-                     BACK = { FROM_FRONT, 0.4f, 0.75f, 5.2f, 0.06f, 5, 0.22f },
-                     GUARD = { FROM_FRONT, 0.1f, 0.90f, 2.9f, 0.05f, 2.5f, 0.30f },
-                     THEY_FALL = { FROM_FRONT, 1.2f, 0.60f, 5.8f, 0.10f, 3, 0.26f };
+                     THEY_RISE = { FROM_BEHIND, 4.5f, 0.30f, 14.0f, 0.24f, 2, -0.55f },
+                     PASSES = { FROM_BANK, 4.3f, 0.15f, 13.0f, 0.13f, 6, PI_F },
+                     BACK = { FROM_FRONT, -1.1f, 0.30f, 6.4f, 0.06f, 4, 0.42f },
+                     GUARD = { FROM_FRONT, -0.5f, 0.15f, 3.6f, 0.04f, 2.0f, 0.42f },
+                     THEY_FALL = { FROM_FRONT, -1.6f, 0.15f, 6.2f, 0.10f, 2.5f, 0.42f };
 
 /* THROWER's sheath in his sash, (forward, left, up) from the pelvis, for legs as long as hers */
 static const Vec3 SHEATH_AT = { 0.13f, 0.175f, 0.135f }, SHEATH_WAY = { -0.84f, 0.22f, -0.42f };
@@ -71,6 +72,9 @@ static void show(const Duel *duel, Skeleton *her, HeroSword *sword, Bandits *ban
     sword->channel[SWORD_LEFT_MOUTH] = duel->tale.beat >= BEAT_SHEATHES ? she->wish.left_goes : 0;
     hero_sword_follow(sword, her, she->sword.pose.guard, &she->sword.pose.axes,
                       duel->tale.dash_s > 0);
+    if (duel->tale.beat == BEAT_LEAP && duel->tale.dash_s > 0) { /* as bright as a cut can be */
+        sword->trail_mps[sword->trail_head] = SHINES_MPS;
+    }
     bandits->count = BANDIT_KINDS;
     for (int32_t kind = 0; kind < BANDIT_KINDS; kind++) {
         bandits->all[kind].kind = (BanditKind)kind;

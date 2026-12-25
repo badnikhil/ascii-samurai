@@ -22,7 +22,7 @@
 #define SLOWS_IN_S 0.30f
 #define SLOW_MOST 0.96f
 #define CROUCHES_S 0.38f
-#define FLIES_S 1.70f
+#define FLIES_S 1.35f
 #define LANDS_AHEAD_M 8.3f
 #define PASSES_LEFT_M 0.55f
 #define PASSES_FROM 0.28f /* of the way: from there on she goes straight past them */
