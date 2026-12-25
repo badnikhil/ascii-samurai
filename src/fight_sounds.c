@@ -12,6 +12,10 @@
 #define FAINTEST 0.03f
 #define APART_STEPS 4 /* so long until the same pair sounds as a new blow */
 #define SLIDES_EVERY 2
+#define SLIDES_HARDEST 1.5f
+#define SLIDES_STEEL 0.6f
+#define SLIDES_ELSE 0.3f
+#define RINGS_IN_GROUND 0.4f
 #define SLIDES_FROM_MPS 0.4f
 #define SLIDES_AT_MPS 4.0f
 #define MODES 5
@@ -46,6 +50,10 @@ static void ring(FightSounds *sounds, const Fighter *whose, Vec3 at, float hard,
 static SoundStrike *add(FightSounds *sounds, const StruckSound *sound, float hard, Vec3 at,
                         const Ears *ears, SoundStep *out);
 
+static void slide(FightSounds *sounds, const FightEvent *event, const Ears *ears, SoundStep *out);
+static void blow(FightSounds *sounds, const Fight *fight, const FightEvent *event, const Ears *ears,
+                 SoundStep *out);
+
 void fight_sounds_init(FightSounds *sounds, uint32_t seed) {
     memset(sounds, 0, sizeof *sounds);
     memset(sounds->since, UINT8_MAX, sizeof sounds->since);
@@ -60,40 +68,48 @@ void fight_sounds_hear(FightSounds *sounds, const Fight *fight, const Ears *ears
     for (int32_t i = 0; i < fight->event_count; i++) {
         const FightEvent *event = &fight->event[i];
         uint8_t *since = &sounds->since[event->with][event->who][event->whom];
-        const bool is_blow = event->is_new && *since >= APART_STEPS;
-        const float slides = fminf(event->slide_mps / SLIDES_AT_MPS, 1.5f);
-        if (!is_blow) { /* they stay together: only what slides is heard */
-            if (event->slide_mps > SLIDES_FROM_MPS && *since >= SLIDES_EVERY) {
-                const bool is_steel = event->with == MEETS_STEEL;
-                add(sounds,
-                    is_steel                       ? &SCRAPE
-                    : event->with == MEETS_FINGERS ? &SKIN
-                                                   : &TEAR,
-                    slides * (is_steel ? 0.6f : 0.3f), event->at, ears, out);
-                *since = 0;
-            }
-            continue;
+        if (event->is_new && *since >= APART_STEPS) {
+            blow(sounds, fight, event, ears, out);
+            *since = 0;
+        } else if (event->slide_mps > SLIDES_FROM_MPS && *since >= SLIDES_EVERY) {
+            slide(sounds, event, ears, out); /* they stay together */
+            *since = 0;
         }
-        *since = 0;
-        switch (event->with) {
-        case MEETS_STEEL: clash(sounds, fight, event, ears, out); break;
-        case MEETS_BODY:
-            add(sounds, &THUD, event->impulse_ns / BODY_NS, event->at, ears, out);
-            add(sounds, &TEAR, slides, event->at, ears, out);
-            break;
-        case MEETS_WOOD:
-            add(sounds, &KNOCK, event->impulse_ns / WOOD_NS, event->at, ears, out);
-            add(sounds, &STRAW, slides, event->at, ears, out);
-            break;
-        case MEETS_GROUND:
-            add(sounds, &EARTH, event->impulse_ns / GROUND_NS, event->at, ears, out);
-            ring(sounds, &fight->all[event->who], event->at, 0.4f * event->impulse_ns / GROUND_NS,
-                 RING_GROUND_S, 3, ears, out);
-            break;
-        case MEETS_FINGERS:
-            fight_sounds_fingers(sounds, event->at, event->impulse_ns / STEEL_NS, ears, out);
-            break;
-        }
+    }
+}
+
+static float slides_hard(const FightEvent *event) {
+    return fminf(event->slide_mps / SLIDES_AT_MPS, SLIDES_HARDEST);
+}
+
+static void slide(FightSounds *sounds, const FightEvent *event, const Ears *ears, SoundStep *out) {
+    const bool is_steel = event->with == MEETS_STEEL;
+    const StruckSound *sound = is_steel ? &SCRAPE : event->with == MEETS_FINGERS ? &SKIN : &TEAR;
+    add(sounds, sound, slides_hard(event) * (is_steel ? SLIDES_STEEL : SLIDES_ELSE), event->at,
+        ears, out);
+}
+
+static void blow(FightSounds *sounds, const Fight *fight, const FightEvent *event, const Ears *ears,
+                 SoundStep *out) {
+    const float slides = slides_hard(event);
+    switch (event->with) {
+    case MEETS_STEEL: clash(sounds, fight, event, ears, out); break;
+    case MEETS_BODY:
+        add(sounds, &THUD, event->impulse_ns / BODY_NS, event->at, ears, out);
+        add(sounds, &TEAR, slides, event->at, ears, out);
+        break;
+    case MEETS_WOOD:
+        add(sounds, &KNOCK, event->impulse_ns / WOOD_NS, event->at, ears, out);
+        add(sounds, &STRAW, slides, event->at, ears, out);
+        break;
+    case MEETS_GROUND:
+        add(sounds, &EARTH, event->impulse_ns / GROUND_NS, event->at, ears, out);
+        ring(sounds, &fight->all[event->who], event->at,
+             RINGS_IN_GROUND * event->impulse_ns / GROUND_NS, RING_GROUND_S, 3, ears, out);
+        break;
+    case MEETS_FINGERS:
+        fight_sounds_fingers(sounds, event->at, event->impulse_ns / STEEL_NS, ears, out);
+        break;
     }
 }
 
