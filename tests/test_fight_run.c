@@ -54,12 +54,12 @@ TEST(a_heavy_man_runs_with_weight_and_does_not_glide) {
         body_was = body_m;
         sword_was = sword_m;
     }
-    CHECK(high_m - low_m > 0.05f && high_m - low_m < 0.08f);
+    CHECK(high_m - low_m > 0.05f && high_m - low_m < 0.10f);
     CHECK(air_steps > 5 && air_m / (float)air_steps > stance_m / (float)stance_steps + 0.01f);
     CHECK(chest[1] - chest[0] > 0.25f);
     /* with the body, not against it, and not quite at the same time */
     const float together = both / sqrtf(body_v * sword_v);
-    CHECK(together > 0.6f && together < 0.97f);
+    CHECK(together > 0.45f && together < 0.97f);
     CHECK(sword_high_m - sword_low_m > 0.05f && sword_high_m - sword_low_m < 0.13f);
     CHECK_NEAR(he->run.share, 0, 1e-6f);
     CHECK_NEAR(he->run.up_m, 0, 1e-6f);

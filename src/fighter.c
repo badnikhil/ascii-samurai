@@ -699,11 +699,11 @@ static void body_moves(Fight *fight, int32_t which, const Terrain *terrain, floa
     fight_feet_step(f->foot, &feet, &f->make.build, terrain, dt_s);
     const Vec2 to = { f->hips.x + f->hips_mps.x * dt_s, f->hips.y + f->hips_mps.y * dt_s };
     const Vec2 held = fight_feet_hold(f->foot, to, f->hips.z, f->face_rad, &f->make.build);
-    if (held.x != to.x || held.y != to.y) { /* the legs are at their end */
-        const Vec2 is = { (held.x - f->hips.x) / dt_s, (held.y - f->hips.y) / dt_s };
-        const float fast = vec2_len(is);
-        f->hips_mps.x = is.x * fminf(1, 3 / fmaxf(fast, 1e-6f));
-        f->hips_mps.y = is.y * fminf(1, 3 / fmaxf(fast, 1e-6f));
+    if (held.x != to.x || held.y != to.y) { /* a leg at its end stops him, it does not pull */
+        const Vec2 out = vec2_norm(vec2_sub(to, held));
+        const float goes = fmaxf(f->hips_mps.x * out.x + f->hips_mps.y * out.y, 0);
+        f->hips_mps.x -= goes * out.x;
+        f->hips_mps.y -= goes * out.y;
     }
     const float held_m = vec2_len(vec2_sub(held, to)), most_step_m = 3 * dt_s;
     const Vec2 is_at = vec2_lerp(to, held, fminf(1, most_step_m / fmaxf(held_m, 1e-9f)));

@@ -7,6 +7,7 @@
 
 typedef struct {
     float share;                  /* 0 he walks .. 1 he runs */
+    float beat_s;                 /* from the one foot that comes down to the next */
     float beat;                   /* 0 a foot came down .. 1 the next one does */
     int32_t side;                 /* the one that came down */
     float up_m, up_mps;           /* of the hips over where they would be */
