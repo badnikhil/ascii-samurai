@@ -133,6 +133,7 @@ typedef enum {
     PROGRAM_LAND,
     PROGRAM_WILD_LAND,
     PROGRAM_SEA,
+    PROGRAM_SKY,
     PROGRAM_POND,
     PROGRAM_GRASS,
     PROGRAM_SEEDS,
@@ -170,6 +171,7 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_LAND] = "land",
     [PROGRAM_WILD_LAND] = "wild_land",
     [PROGRAM_SEA] = "sea",
+    [PROGRAM_SKY] = "sky",
     [PROGRAM_POND] = "pond",
     [PROGRAM_GRASS] = "grass",
     [PROGRAM_SEEDS] = "seeds",
@@ -1048,6 +1050,9 @@ static void draw_picture(const LookScene *look) {
         use(PROGRAM_SEA, PASS_PICTURE);
         glDrawArrays(GL_TRIANGLES, 0, 6);
     }
+    glBindVertexArray(L.empty_vao);
+    use(PROGRAM_SKY, PASS_PICTURE);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     if (look->has_mirror) { /* seen through the holes that still water is in the land */
         glBindVertexArray(L.empty_vao);

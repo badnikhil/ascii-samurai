@@ -10,7 +10,7 @@
 #define BRAKES_PER_S 3.2f
 #define BRAKES_BEFORE_M 0.10f
 #define STANDS_THERE_M 0.06f
-#define RAISES_FROM_M 1.1f
+#define RAISES_FROM_M 1.7f
 #define THROWER_RAD 1.31f /* his line, from the way the heavy one came */
 #define THROWER_CUTS_M 0.95f
 #define QUICK_CUTS_M 0.80f
@@ -22,8 +22,8 @@
 #define EYES_FROM_S 0.8f
 #define EYES_PER_S 3
 /* she goes */
-#define SLOWS 0.92f   /* their time */
-#define WAITS_S 0.30f /* a breath, in the time that stands */
+#define SLOWS 0.85f   /* their time crawls */
+#define WAITS_S 0.20f /* a breath, in that time */
 #define DASH_S 0.20f
 #define DASH_M 2.4f
 #define AIR_SHUTS_HARD 0.45f /* where she was */
@@ -33,7 +33,7 @@
 #define LEVEL_ONE_SHARE 0.3f /* so much of his cut is done when the other one cuts */
 #define MISSED_SHARES 3      /* of her dash: then it goes on without a clash */
 #define SHOCK_S 0.25f
-#define STARES_S 0.5f
+#define STARES_S 0.7f
 #define STARES_FEAR 0.35f
 #define FINDS_FEAR 0.8f
 #define SECOND_FINDS_S 0.45f

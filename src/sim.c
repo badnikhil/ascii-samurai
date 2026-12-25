@@ -14,7 +14,7 @@
 #include "physics_constants.h"
 #include "rng.h"
 
-#define STILL_MPS 0.05f /* of a stone in a pond */
+#define STILL_MPS 0.05f     /* of a stone in a pond */
 #define FALL_ASKS_STEPS 64u /* so often how much it has rained: 40 us */
 #define BOWS_SINK_M 0.11f   /* TASTE: under a load as heavy as she is */
 #define BOWS_LEAN 0.16f
@@ -673,7 +673,8 @@ static void duel_goes_on(Sim *sim) {
     hero->prev = was;
     hero->grounded = true;
     bandits_step(&sim->bandits, &sim->terrain, sim->wind.mean_mps, SIM_DT_S);
-    hero_cloth_step(&sim->outfit, &sim->gait.body, &sim->wind, &sim->terrain, SIM_DT_S);
+    hero_cloth_step(&sim->outfit, &sim->gait.body, &sim->wind, &sim->terrain,
+                    duel_cloth_s(&sim->duel, SIM_DT_S));
 }
 
 /* after the grass has been stepped: it bends it, tears it and blows its tops about */

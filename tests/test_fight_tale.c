@@ -8,6 +8,7 @@
 
 #define LONGEST_S 60
 #define DEEPEST_M 0.005f
+#define PRESSES_SHARE 0.6f /* of the time in which all three stand against her */
 
 static Terrain land;
 static Fight fight;
@@ -15,7 +16,7 @@ static FightTale tale;
 
 typedef struct {
     bool ends, clashes;
-    bool on_hers[BANDIT_KINDS]; /* his blade on hers in the blow of all three */
+    int32_t press_steps, on_hers[BANDIT_KINDS]; /* so many of them his blade lies on hers */
     float deepest_m;
     uint32_t hash;
 } Told;
@@ -48,18 +49,16 @@ static Told tell(uint32_t seed) {
         fight_tale_step(&tale, &fight, &land, wish, SIM_DT_S);
         fight_step(&fight, wish, &land, SIM_DT_S);
         told.deepest_m = fmaxf(told.deepest_m, deep_m());
-        const bool all_strike = tale.beat == BEAT_ALL_COME || tale.beat == BEAT_ALL_ON_HER;
+        told.press_steps += tale.beat == BEAT_ALL_ON_HER;
+        for (int32_t kind = 0; kind < BANDIT_KINDS && tale.beat == BEAT_ALL_ON_HER; kind++) {
+            const int32_t him = tale.of[kind];
+            told.on_hers[kind] +=
+                fight.touches[MEETS_STEEL][him][she] || fight.touches[MEETS_STEEL][she][him];
+        }
         for (int32_t i = 0; i < fight.event_count; i++) {
             const FightEvent *e = &fight.event[i];
-            if (e->with != MEETS_STEEL) {
-                continue;
-            }
-            told.clashes |= tale.beat == BEAT_GONE && e->who != she && e->whom != she;
-            for (int32_t kind = 0; kind < BANDIT_KINDS && all_strike; kind++) {
-                const int32_t him = tale.of[kind];
-                told.on_hers[kind] |=
-                    (e->who == him && e->whom == she) || (e->who == she && e->whom == him);
-            }
+            told.clashes |=
+                tale.beat == BEAT_GONE && e->with == MEETS_STEEL && e->who != she && e->whom != she;
         }
         told.ends = tale.beat == BEAT_THEY_LIE && tale.beat_s > 2;
     }
@@ -68,7 +67,7 @@ static Told tell(uint32_t seed) {
 }
 
 TEST(her_fight_goes_as_the_story_goes) {
-    static const uint32_t SEEDS[] = { 3, 9, 11 };
+    static const uint32_t SEEDS[] = { 1, 11, 17 };
     for (size_t i = 0; i < sizeof SEEDS / sizeof *SEEDS; i++) {
         const Told told = tell(SEEDS[i]);
         if (!told.ends || told.deepest_m > DEEPEST_M) {
@@ -77,13 +76,14 @@ TEST(her_fight_goes_as_the_story_goes) {
         }
         CHECK(told.ends);
         CHECK(told.clashes);
-        CHECK(told.on_hers[BANDIT_THROWER] && told.on_hers[BANDIT_HEAVY] &&
-              told.on_hers[BANDIT_QUICK]);
+        for (int32_t kind = 0; kind < BANDIT_KINDS; kind++) {
+            CHECK((float)told.on_hers[kind] > PRESSES_SHARE * (float)told.press_steps);
+        }
         CHECK(told.deepest_m <= DEEPEST_M);
     }
 }
 
 TEST(the_same_seed_tells_it_the_same_way) {
-    const Told once = tell(3), again = tell(3);
+    const Told once = tell(1), again = tell(1);
     CHECK(once.ends && once.hash == again.hash);
 }

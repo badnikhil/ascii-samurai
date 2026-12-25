@@ -10,7 +10,9 @@ typedef struct {
     bool runs;
     Fight fight;
     FightTale tale;
-    Vec2 place, way; /* as it began */
+    Vec2 place, way;              /* as it began */
+    float chin_rad, chin_was_rad; /* her head goes back so far, now and a step before */
+    double lost_s;                /* so much later it is for the world, whose time she has slowed */
 } Duel;
 
 /* she stands at `place`; the men come from `way` */
@@ -18,15 +20,16 @@ void duel_begin(Duel *duel, const Terrain *terrain, uint32_t seed, Vec2 place, V
 /* One step of it, onto her joints, her sword and the men. */
 void duel_step(Duel *duel, const Terrain *terrain, Skeleton *her, HeroSword *sword,
                Bandits *bandits, float dt_s);
+/* of a step, what her clothes feel of it: they float while she holds the time */
+float duel_cloth_s(const Duel *duel, float dt_s);
 Vec3 duel_her_feet(const Duel *duel, const Terrain *terrain);
 typedef struct {
     Vec3 at; /* on the ground */
     float yaw_rad, pitch_rad, distance_m;
     float per_s; /* it goes there in some 4 / per_s seconds */
 } DuelView;
-/* Where the camera should be: low, near for the blows, wide while somebody flies. First the river
- * is behind them and the men come from the right; for the great blow it is behind her shoulder, so
- * that the three stand left, before and right of her. It changes only between the blows. */
+/* Where the camera should be: near for the blows, wide while somebody flies, once into her face. It
+ * goes from one place to the next between the blows. */
 DuelView duel_view(const Duel *duel, const Terrain *terrain);
 uint32_t duel_hash(const Duel *duel);
 #endif

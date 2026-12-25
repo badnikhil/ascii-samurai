@@ -12,18 +12,23 @@
 #define ALONE_S 1.6f
 #define RUNS_MOST_S 4.5f
 #define CLOSES_MPS 1.6f
-#define HER_BLADE_M 0.42f /* so far before her it lies */
-#define GUARDS_BEFORE_S 0.68f
+#define HER_BLADE_M 0.42f     /* so far before her it lies */
+#define GUARDS_BEFORE_S 0.90f /* or she strikes a hilt that is still raised */
 #define BRINGS_UP_S 0.10f
 #define STOPS_IN_S 0.10f
 #define EYES_BEFORE_S 1.4f
 #define MISSED_S 0.3f
 #define LEANS_IN 0.6f /* from his hands towards her */
+#define SHOVES_MPS 0.9f
+#define STRAIN_M 0.05f /* his blade trembles on hers */
+#define STRAIN_RADPS 47
+#define FIRST_CRACK_HARD 0.55f
+#define CRACKS_ON_S 0.3f
 /* the ring */
 #define RING_REACHES_M 3.5f
-#define FLIES_UP_MPS 3.8f
-#define SOMERSAULT_RADPS 1.4f
-#define SPIN_RADPS 0.6f
+#define SWORD_FLIES_M 5.5f /* past where he stood */
+#define SWORD_ASIDE_RAD 0.35f
+#define SWORD_FLIES_S 0.95f
 #define EYES_FADE_PER_S 0.5f
 #define STANDS_SO_S 0.8f
 #define LOWERS_IN_S 1.4f
@@ -34,12 +39,14 @@ typedef struct {
     float cuts_from_m; /* from her */
     float along_m;     /* his place on her blade, from its middle */
     float before_s;    /* the heavy one */
-    float flies_mps;
+    float flies_mps, up_mps;
+    float over_radps, spins_radps; /* how his body turns: over backwards, about its own length */
+    bool loses_sword;
 } Part;
 static const Part PART[BANDIT_KINDS] = {
-    [BANDIT_THROWER] = { 0.75f, 1.20f, 0.16f, 0.17f, 7.4f },
-    [BANDIT_HEAVY] = { 0, 0, 0, 0, 6.6f },
-    [BANDIT_QUICK] = { -0.52f, 0.88f, -0.14f, 0.34f, 8.2f },
+    [BANDIT_THROWER] = { 0.75f, 1.20f, 0.16f, 0.17f, 5.0f, 3.9f, 2.6f, -1.6f, true },
+    [BANDIT_HEAVY] = { 0, 0, 0, 0, 4.6f, 3.4f, 1.2f, 0.7f, false },
+    [BANDIT_QUICK] = { -0.52f, 0.88f, -0.14f, 0.20f, 5.6f, 4.2f, 4.0f, 2.4f, true },
 };
 
 /* on the way up: clear of her own knee */
@@ -56,7 +63,9 @@ static float great_blow_in_s(const Telling *t);
 static void strikes_before(const Telling *t, BanditKind kind, float lands_s);
 static void raise_her_blade(FightTale *tale, float lands_s);
 static void see_it_land(const Telling *t, float lands_s);
+static void strain(const Telling *t, BanditKind kind);
 static void throw_all(const Telling *t);
+static void throw_one(const Telling *t, BanditKind kind, Vec2 out);
 
 /* The two get their distance back; the heavy one is on his way with his sword. */
 void tale_gather(const Telling *t) {
@@ -159,21 +168,22 @@ static void see_it_land(const Telling *t, float lands_s) {
     }
     if (heavy->pressed || (tale->falls_now && tale->beat_s > MISSED_S)) {
         const Vec3 her = tale_her(t)->hips;
-        tale_sign(tale, SIGN_CRACK, her, her, 1);
+        tale_sign(tale, SIGN_CRACK, her, her, FIRST_CRACK_HARD);
         tale_next(tale, BEAT_ALL_ON_HER);
     }
 }
 
+/* They strain, the ground gives, she does not. */
 void tale_all_on_her(const Telling *t) {
     FightTale *tale = t->tale;
     tale->eyes = 1;
     tale_she_faces_them(t);
-    for (int32_t kind = 0; kind < BANDIT_KINDS; kind++) { /* he leans on it */
-        FighterWish *wish = tale_wish(t, kind);
-        const Vec2 hands = tale_level(tale_man(t, (BanditKind)kind)->sword.pose.guard);
-        wish->aims = true;
-        wish->aim = vec2_lerp(hands, tale->place, LEANS_IN);
-        wish->hurry = 1;
+    for (int32_t kind = 0; kind < BANDIT_KINDS; kind++) {
+        strain(t, (BanditKind)kind);
+    }
+    if (tale->beat_s >= CRACKS_ON_S && tale->beat_s - t->dt_s < CRACKS_ON_S) {
+        const Vec3 her = tale_her(t)->hips;
+        tale_sign(tale, SIGN_CRACK, her, her, 1);
     }
     if (tale->beat_s >= ALL_PRESS_S) {
         throw_all(t);
@@ -181,20 +191,46 @@ void tale_all_on_her(const Telling *t) {
     }
 }
 
+/* He leans on his sword with all he has; his feet dig in, the blade slides and trembles. */
+static void strain(const Telling *t, BanditKind kind) {
+    const FightTale *tale = t->tale;
+    const Vec2 hands = tale_level(tale_man(t, kind)->sword.pose.guard);
+    const Vec2 to_her = vec2_norm(vec2_sub(tale->place, tale_level(tale_man(t, kind)->hips)));
+    const Vec2 aside = { -to_her.y, to_her.x };
+    const float slides_m =
+        STRAIN_M * sinf(STRAIN_RADPS * tale->beat_s + (float)kind * TAU_F / BANDIT_KINDS);
+    FighterWish *wish = tale_wish(t, kind);
+    wish->aims = true;
+    wish->aim = vec2_add(vec2_lerp(hands, tale->place, LEANS_IN), vec2_scale(aside, slides_m));
+    wish->go_mps = vec2_scale(to_her, SHOVES_MPS);
+    wish->hurry = 1;
+}
+
 static void throw_all(const Telling *t) {
     const Vec3 her = tale_her(t)->hips;
     for (int32_t kind = 0; kind < BANDIT_KINDS; kind++) {
         const Fighter *f = tale_man(t, (BanditKind)kind);
-        const Vec2 off = vec2_sub(tale_level(f->hips), tale_level(her)), out = vec2_norm(off);
-        if (vec2_len(off) > RING_REACHES_M || f->phase == PHASE_FALLS) {
-            continue;
+        const Vec2 off = vec2_sub(tale_level(f->hips), tale_level(her));
+        if (vec2_len(off) < RING_REACHES_M && f->phase != PHASE_FALLS) {
+            throw_one(t, (BanditKind)kind, vec2_norm(off));
         }
-        const float mps = PART[kind].flies_mps;
-        fight_throw(t->fight, t->tale->of[kind], (Vec3){ mps * out.x, mps * out.y, FLIES_UP_MPS },
-                    (Vec3){ -SOMERSAULT_RADPS * out.y, SOMERSAULT_RADPS * out.x,
-                            SPIN_RADPS * (float)(kind - 1) });
     }
     tale_sign(t->tale, SIGN_RING, her, her, 1);
+}
+
+static void throw_one(const Telling *t, BanditKind kind, Vec2 out) {
+    const Part *part = &PART[kind];
+    const int32_t who = t->tale->of[kind];
+    fight_throw(t->fight, who,
+                (Vec3){ part->flies_mps * out.x, part->flies_mps * out.y, part->up_mps },
+                (Vec3){ -part->over_radps * out.y, part->over_radps * out.x, part->spins_radps });
+    if (part->loses_sword) {
+        const Vec2 way = vec2_rot(out, part->side_rad > 0 ? SWORD_ASIDE_RAD : -SWORD_ASIDE_RAD);
+        const Vec2 at =
+            vec2_add(tale_level(tale_man(t, kind)->hips), vec2_scale(way, SWORD_FLIES_M));
+        const float z = terrain_height(t->terrain, at.x, at.y);
+        fight_disarm(t->fight, who, (Vec3){ at.x, at.y, z }, SWORD_FLIES_S);
+    }
 }
 
 void tale_they_lie(const Telling *t) {
