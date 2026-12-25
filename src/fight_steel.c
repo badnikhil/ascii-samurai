@@ -14,6 +14,7 @@
 #define BOUNCES 0.30f  /* steel on steel gives back this share of the speed */
 #define BOUNCES_FROM_MPS 0.6f
 #define SLIPS_STEEL 0.12f /* friction */
+#define BITES_HERS 3.0f   /* edge in edge: it stays where it struck */
 #define SLIPS_BODY 0.30f
 #define SLIPS_STRAW 0.25f
 #define FASTEST_MENDS_MPS 1.5f
@@ -98,9 +99,10 @@ static void meet(Rows *rows, const SteelFighter all[], int32_t a, int32_t b, boo
                 .rb = vec3_sub(gap->at, all[b].pose.guard),
                 .other_mps = gap->other_mps,
                 .least_mps = least_speed(gap->gap_m, dt_s),
-                .slips = with == MEETS_STEEL  ? SLIPS_STEEL
-                         : with == MEETS_BODY ? SLIPS_BODY
-                                              : SLIPS_STRAW,
+                .slips = with == MEETS_STEEL && (all[a].is_hers || all[b].is_hers) ? BITES_HERS
+                         : with == MEETS_STEEL                                     ? SLIPS_STEEL
+                         : with == MEETS_BODY                                      ? SLIPS_BODY
+                                                                                   : SLIPS_STRAW,
                 .event = { .with = with,
                            .who = a,
                            .whom = b,
