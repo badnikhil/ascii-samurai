@@ -4,7 +4,7 @@
 // where it lies.
 // A blade tapers and goes from a nearly black root to a light tip, so that a tuft covers the feet of the one
 // behind it. A third of the tufts arch out of one foot, and in drifts these carry seed heads of small signs.
-// Between them low_grass (common.glsl) covers the ground. The wind moves the tips, the roots stay. Where she
+// Between them low_grass (meadow.glsl) covers the ground. The wind moves the tips, the roots stay. Where she
 // trod they lie the way she went and gleam.
 // from the line of a blade to the edge of its ink, in lengths of a sign
 float ink_reach(float near) { return mix(0.17, 0.24, near); }

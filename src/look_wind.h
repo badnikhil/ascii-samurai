@@ -19,7 +19,7 @@ typedef struct {
 
 /* A wave that runs through the grass with the drifting air of the simulation. The gusts there are
  * 20 to 60 m long and the picture shows 14, so of them alone one never sees where one begins. */
-#define LOOK_FRONT_M 21.0f /* a front in every so many metres of air (wave_at in common.glsl) */
+#define LOOK_FRONT_M 21.0f /* a front in every so many metres of air (wave_at in meadow.glsl) */
 #define LOOK_AIR_M (256 * LOOK_FRONT_M) /* after so many the first one comes again */
 typedef struct {
     float at_her_m; /* how far along in the air she stands, 0 .. LOOK_AIR_M */

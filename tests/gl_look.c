@@ -163,7 +163,8 @@ TEST(every_shader_of_the_world_knows_the_dimming) {
     static const char *const NOT_THE_WORLD[] = {
         "blow.glsl",        "develop.glsl",     "glow.glsl",        "her.glsl",    "overlay.glsl",
         "her_under.glsl",   "stuff.glsl",       "letter_ramp.glsl", "strewn.glsl", "lamps.glsl",
-        "lamp_ground.glsl", "lamp_shadow.glsl", "letter_lamps.glsl"
+        "lamp_ground.glsl", "lamp_shadow.glsl", "letter_lamps.glsl",
+        "meadow.glsl", "falling_water.glsl"
     };
     static char text[1 << 16];
     DIR *folder = opendir("assets/look");
