@@ -11,13 +11,13 @@
 #define STRETCHES 0.03f   /* a bone, of its length */
 #define FASTEST_MPS 11.0f /* her finger tips, as they go for the blade */
 #define DEEPEST_M 0.03f
+#define OUT_OF_SIGHT_M 2.5f /* while the camera is near her; it sees half of that */
 
 static Scene scene;
 
 typedef struct {
     bool catches, over;
-    int32_t men_too_soon;
-    float nearest_m, stretched, fastest_mps, deepest_m;
+    float man_m, nearest_m, stretched, fastest_mps, deepest_m;
     Joint which;
 } Seen;
 
@@ -55,15 +55,18 @@ static void look(Seen *seen, const Sim *sim) {
         const Vec3 to = vec3_sub(katana_tip(&sim->thrown.pose), body->joint[JOINT_HEAD]);
         seen->nearest_m = fminf(seen->nearest_m, vec3_len(to));
     }
-    const bool caught = sim->sit.held_s >= 0;
-    seen->catches |= caught;
-    seen->men_too_soon += !caught && sim->bandits.count > 0;
+    seen->catches |= sim->sit.held_s >= 0;
+    const bool is_near = duel_opening_is_near(&sim->duel.opening);
+    for (int32_t i = 0; i < sim->bandits.count && is_near; i++) {
+        const Vec3 man = sim->bandits.all[i].body.joint[JOINT_PELVIS];
+        seen->man_m = fminf(seen->man_m, vec3_len(vec3_sub(man, body->joint[JOINT_PELVIS])));
+    }
 }
 
 TEST(she_stops_the_sword_and_rises_into_the_fight) {
     const SceneConfig config = { scene_find("fight"), { .seed = 7 }, VIEW_WORLD, 16 };
     REQUIRE(scene_init(&scene, &config));
-    Seen seen = { .nearest_m = 100 };
+    Seen seen = { .nearest_m = 100, .man_m = 100 };
     const Input none = input_neutral();
     for (int32_t step = 0; step < LONGEST_S * SIM_HZ && !seen.over; step++) {
         scene_step(&scene, &none);
@@ -72,11 +75,12 @@ TEST(she_stops_the_sword_and_rises_into_the_fight) {
     }
     scene_step(&scene, &none); /* the first step that is the fight's alone */
     look(&seen, &scene.sim);
-    printf("nearest %.2f m, stretched %.3f, fastest %.1f m/s (joint %d), deepest %.3f m\n",
-           (double)seen.nearest_m, (double)seen.stretched, (double)seen.fastest_mps, seen.which,
-           (double)seen.deepest_m);
+    printf("a man %.2f m, nearest %.2f m, stretched %.3f, fastest %.1f m/s (joint %d), deepest "
+           "%.3f m\n",
+           (double)seen.man_m, (double)seen.nearest_m, (double)seen.stretched,
+           (double)seen.fastest_mps, seen.which, (double)seen.deepest_m);
     CHECK(seen.catches && seen.over);
-    CHECK(seen.men_too_soon == 0);
+    CHECK(seen.man_m > OUT_OF_SIGHT_M);
     CHECK(seen.nearest_m > BEFORE_HER_FACE_M);
     CHECK(seen.stretched < STRETCHES);
     CHECK(seen.fastest_mps < FASTEST_MPS);

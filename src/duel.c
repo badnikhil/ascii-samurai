@@ -92,10 +92,8 @@ void duel_begin(Duel *duel, const Terrain *terrain, uint32_t seed, Vec2 place, V
     duel->runs = true;
 }
 
-/* before they come there is no fight, but the ring that goes out from the thrown sword */
-static void sits_alone(Duel *duel, const HerParts *her, Bandits *bandits) {
-    bandits->count = 0;
-    duel->tale.sign = (TaleSign){ .kind = SIGN_NONE };
+/* the ring that goes out from the thrown sword as she stops it */
+static void ring_of_the_catch(Duel *duel, const HerParts *her) {
     if (duel_opening_catches(&duel->opening, her->sit)) {
         const Vec3 at = katana_tip(&her->thrown->pose);
         duel->tale.sign = (TaleSign){ SIGN_RING, at, at, CATCH_HARD };
@@ -109,12 +107,13 @@ void duel_step(Duel *duel, const Terrain *terrain, const HerParts *her, Bandits 
         duel_opening_step(&duel->opening, her, her_of(duel), terrain, dt_s);
     }
     if (!duel_opening_they_come(&duel->opening)) {
-        sits_alone(duel, her, bandits);
+        bandits->count = 0;
         return;
     }
     FighterWish wish[BANDIT_KINDS + 1];
     fight_tale_step(&duel->tale, &duel->fight, terrain, wish, dt_s);
     fight_step(&duel->fight, wish, terrain, dt_s);
+    ring_of_the_catch(duel, her);
     duel->lost_s += (double)(duel->tale.slow * dt_s);
     duel->chin_was_rad = duel->chin_rad;
     duel->chin_rad += ((sees_her_face(&duel->tale) ? CHIN_UP_RAD : 0) - duel->chin_rad) *

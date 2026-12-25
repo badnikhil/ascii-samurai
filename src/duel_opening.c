@@ -9,7 +9,7 @@
 #define THROWN_AT_S 1.9f
 #define THROWN_MPS 22.0f
 #define FLIGHT_S 0.6f
-#define THEY_COME_AT_S 2.9f
+#define THEY_COME_AT_S 1.0f /* the camera does not see them yet */
 #define EYES_OPEN_AT_S 3.5f
 #define EYES_OPEN_IN_S 0.35f
 #define PULLS_BACK_AT_S 3.9f
