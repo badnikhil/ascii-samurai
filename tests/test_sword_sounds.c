@@ -74,12 +74,20 @@ TEST_F(Fencer, flat_of_the_blade_drones_low) {
 TEST_F(Fencer, guard_clicks_once_as_the_blade_is_home) {
     play(fixture, ACT_ATTACK, 2 * SIM_HZ);
     int32_t clicks = 0, slides = 0;
+    float slide_pa = 0, click_pa = 0;
     for (int32_t i = 0; i < 3 * SIM_HZ; i++) {
         const float was_m = fixture->sounds.out_m;
         step(fixture, i == 0 ? ACT_SHEATHE : ACT_COUNT);
         bool click = false;
         for (int32_t k = 0; k < fixture->heard.strike_count; k++) {
-            click = click || fixture->heard.strikes[k].tone_hz > 1900;
+            const SoundStrike *strike = &fixture->heard.strikes[k];
+            click = click || strike->tone_hz > 1900;
+            if (strike->noise.grains_per_s == SLIDE_GRAINS_PER_S) {
+                slide_pa = fmaxf(slide_pa, strike->noise_pa);
+                CHECK(strike->tone_pa == 0); /* steel along wood hisses, it does not ring */
+            } else if (strike->tone_hz > 1900) {
+                click_pa = strike->noise_pa + strike->tone_pa;
+            }
         }
         slides += fixture->sounds.out_m < was_m && fixture->heard.strike_count > 0;
         CHECK(!click || fixture->sounds.out_m < 0.01f);
@@ -88,6 +96,7 @@ TEST_F(Fencer, guard_clicks_once_as_the_blade_is_home) {
     }
     CHECK_INT(clicks, 1);
     CHECK(slides > SIM_HZ / 4);
+    CHECK(slide_pa > 0 && click_pa > slide_pa);
 }
 
 /* the blade works in its sheath then */
