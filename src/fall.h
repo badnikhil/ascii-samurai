@@ -1,0 +1,42 @@
+/* fall: a body whose strength is gone, from any pose down to where it lies. Weights at the joints
+ * on bones that keep their lengths; the knees give first, each at its own moment, the back a little
+ * later. It ends at rest, exactly: from then on nothing moves.
+ *
+ * Inside it goes in steps of FALL_DT_S, so 60 and 960 steps a second give the same fall. */
+#ifndef FALL_H
+#define FALL_H
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "skeleton.h"
+
+#define FALL_DT_S (1.0f / 960)
+#define FALL_ROPES_MAX 48
+
+typedef struct { /* two joints are never nearer or farther than this */
+    uint8_t a, b;
+    float least_m, most_m;
+    float holds_s; /* above 0: only so long after the beginning */
+} FallRope;
+
+typedef struct {
+    Vec3 at[JOINT_COUNT], was[JOINT_COUNT]; /* now and FALL_DT_S before */
+    FallRope rope[FALL_ROPES_MAX];
+    int32_t rope_count;
+    BodyBuild build;
+    BodyAxes head;                     /* in the axes of the chest */
+    float age_s, left_s;               /* left_s: of the caller's time, less than FALL_DT_S */
+    float down_s, still_s;             /* since the trunk lies; since nothing moves */
+    Vec3 knee_front[SIDE_COUNT];       /* unit: the way the knees bend */
+    float off_trunk_m[3 * SIDE_COUNT]; /* elbows, wrists and hands are never nearer to it */
+    float under_m[JOINT_COUNT];        /* so deep in the ground was the first pose */
+    bool rests;
+} Fall;
+
+/* From this pose with this speed: that of the trunk; feet that stand on the ground have none. The
+ * seed says which leg gives first and to which side he turns: three men, three seeds. */
+void fall_begin(Fall *fall, const Skeleton *now, Vec3 push_mps, const BodyBuild *build,
+                uint32_t seed);
+/* one step of the caller's: moves `body`, its joints now become its prev */
+void fall_step(Fall *fall, Skeleton *body, float ground_m, float dt_s);
+#endif

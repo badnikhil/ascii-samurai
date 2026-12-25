@@ -97,7 +97,7 @@ static void add_blade(BanditFigure *f, const Frame *frame) {
             points[col + row * BLADE_COLS] = on(frame, across[col]);
         }
     }
-    bandit_net(f, &(NetCut){ BLADE_ROWS, BLADE_COLS, BANDIT_STEEL, long_m, 0.07f }, points);
+    bandit_net(f, &(NetCut){ BLADE_ROWS, BLADE_COLS, BANDIT_STEEL, long_m, 0.07f, 0 }, points);
 }
 
 /* the wrapped hilt, its cap and the guard */
@@ -122,9 +122,9 @@ static void add_hilt(BanditFigure *f, const Frame *frame) {
         {  0.0025f, 0.93f * r, 0.88f * r }, { 0.0025f, 0.0010f, 0.0010f },
     };
     /* clang-format on */
-    add_table(f, &(NetCut){ 8, PIPE_COLS, BANDIT_GRIP, l, 0.095f }, frame, hilt);
-    add_table(f, &(NetCut){ 4, PIPE_COLS, BANDIT_IRON, 0.05f, 0.095f }, frame, cap);
-    add_table(f, &(NetCut){ 6, 20, BANDIT_IRON, 0.08f, 0.22f }, frame, guard);
+    add_table(f, &(NetCut){ 8, PIPE_COLS, BANDIT_GRIP, l, 0.095f, 0 }, frame, hilt);
+    add_table(f, &(NetCut){ 4, PIPE_COLS, BANDIT_IRON, 0.05f, 0.095f, 0 }, frame, cap);
+    add_table(f, &(NetCut){ 6, 20, BANDIT_IRON, 0.08f, 0.22f, 0 }, frame, guard);
 }
 
 /* Open at the mouth: over the lip its wall goes on inwards, wide enough for the blade (15.5 mm to
@@ -140,9 +140,9 @@ static void add_sheath(BanditFigure *f, const Frame *frame, float long_m) {
     };
     const float inside[2][3] = { { MOUTH_DEEP_M, 0.0160f, 0.0058f }, { 0.000f, 0.0172f, 0.0070f } };
     /* clang-format on */
-    add_table(f, &(NetCut){ 8, PIPE_COLS, BANDIT_LACQUER, l, 0.095f }, frame, wood);
+    add_table(f, &(NetCut){ 8, PIPE_COLS, BANDIT_LACQUER, l, 0.095f, 0 }, frame, wood);
     f->part--; /* one thing with the wood */
-    add_table(f, &(NetCut){ 2, PIPE_COLS, BANDIT_LINING, MOUTH_DEEP_M, 0.08f }, frame, inside);
+    add_table(f, &(NetCut){ 2, PIPE_COLS, BANDIT_LINING, MOUTH_DEEP_M, 0.08f, 0 }, frame, inside);
 }
 
 /* the cord: wound round the sheath below the mouth, and hanging in a loop */
@@ -155,14 +155,14 @@ static void add_cord(BanditFigure *f, const Frame *frame) {
                                  { 0.180f, 0.026f, -0.095f }, { 0.260f, 0.026f, -0.095f },
                                  { 0.320f, 0.022f, -0.045f }, { 0.335f, 0.008f, 0.010f } };
     enum { ROWS = 16 };
-    add_table(f, &(NetCut){ 4, PIPE_COLS, BANDIT_WRAP, 0.05f, 0.12f }, frame, WOUND);
+    add_table(f, &(NetCut){ 4, PIPE_COLS, BANDIT_WRAP, 0.05f, 0.12f, 0 }, frame, WOUND);
     Hoop hoops[ROWS];
     for (int32_t row = 0; row < ROWS; row++) {
         hoops[row] = (Hoop){ on(frame, shape_way(WAY, 6, (float)row / (ROWS - 1))),
                              frame->axes.left,
                              { 0.0046f, 0.0046f } };
     }
-    bandit_pipe(f, &(NetCut){ ROWS, 6, BANDIT_WRAP, 0.36f, 0.029f }, hoops);
+    bandit_pipe(f, &(NetCut){ ROWS, 6, BANDIT_WRAP, 0.36f, 0.029f, 0 }, hoops);
 }
 
 /* rings across the curved middle line, from the first row of the table to the last */
@@ -203,7 +203,7 @@ Vec3 bandit_hand(BanditFigure *f, int32_t side) {
         const bool is_palm = nth == 0;
         bandit_net(f,
                    &(NetCut){ net.rows, net.cols, BANDIT_SKIN, is_palm ? 0.21f : 0.075f,
-                              is_palm ? 0.17f : 0.052f },
+                              is_palm ? 0.17f : 0.052f, 0 },
                    net.points);
     }
     const Vec3 wrist = hero_hand_frame(side, &pose).at;

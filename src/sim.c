@@ -256,6 +256,7 @@ void sim_step(Sim *sim, const Input *in) {
         const SwordSurroundings near = { &sim->terrain, &sim->colliders, &sim->bodies };
         hero_sword_hold(&sim->sword, &sim->gait.body, &near, SIM_DT_S);
         katana_step(&sim->thrown, SIM_DT_S);
+        bandits_step(&sim->bandits, &sim->terrain, sim->wind.mean_mps, SIM_DT_S);
         if (sim->sit.sits) {
             hero_sit_step(&sim->sit, &sim->gait.body, &sim->thrown, SIM_DT_S);
             shock_goes_on(sim);

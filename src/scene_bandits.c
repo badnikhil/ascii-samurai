@@ -1,5 +1,5 @@
 /* scene bandits: the three men beside her on level ground, in the poses their bodies and clothes
- * have to hold: standing, in guard, in a lunge, blades overhead, twisted, on a knee, lying. */
+ * have to hold: standing, in guard, in a lunge, blades overhead, twisted, on a knee, falling. */
 #include "bandits.h"
 #include "scene_list.h"
 
@@ -7,6 +7,8 @@
 #define START_Y_M 64.0f
 #define BESIDE_M 1.5f
 #define DEG (PI_F / 180)
+#define SOLE_M 0.005f
+#define DRAWN_M 0.18f
 
 typedef struct { /* metres as (forward, left, up) from where he stands, degrees */
     Vec3 pelvis;
@@ -63,22 +65,6 @@ static const Pose KNEELS = {
     .guard_left = { 0.36f, 0.34f, 0.66f }, .blade_left = { 0.7f, 0.2f, -0.62f },
     .hand = { { 0.32f, 0.02f, -0.34f }, { 0.32f, -0.02f, -0.34f } },
 };
-/* on his back, on his side, on his face */
-static const Pose LIES[BANDIT_KINDS] = {
-    { .pelvis = { 0, 0, 0.13f }, .lean = -90, .head_turn = 40,
-      .ankle = { { 0.72f, 0.24f, 0.09f }, { 0.84f, -0.16f, 0.09f } }, .knees_to = { 0, 0, 1 },
-      .guard = { -0.5f, -0.6f, 0.05f }, .blade = { 0.4f, -0.9f, 0 }, .edge = { 0, 0, 1 },
-      .hand = { { -0.10f, 0.46f, -0.06f }, { 0.36f, -0.36f, -0.04f } } },
-    { .pelvis = { 0, 0, 0.20f }, .lean = -90, .roll = 90, .chest_turn = 10,
-      .ankle = { { 0.62f, 0.20f, 0.09f }, { 0.70f, -0.10f, 0.20f } }, .knees_to = { 0, 1, 0.2f },
-      .guard = { -0.5f, 0.62f, 0.05f }, .blade = { 0.9f, 0.4f, 0 }, .edge = { 0.4f, -0.9f, 0 },
-      .hand = { { -0.20f, 0.42f, -0.08f }, { 0.16f, 0.34f, -0.24f } } },
-    { .pelvis = { 0, 0, 0.13f }, .lean = 90, .head_turn = -50,
-      .ankle = { { -0.70f, 0.18f, 0.08f }, { -0.78f, -0.14f, 0.08f } }, .knees_to = { 0, 0, -1 },
-      .guard = { 0.62f, -0.5f, 0.05f }, .blade = { 0.7f, 0.7f, 0 }, .edge = { 0.7f, -0.7f, 0 },
-      .guard_left = { 0.40f, 0.62f, 0.05f }, .blade_left = { 0.9f, 0.3f, 0 },
-      .hand = { { 0.40f, 0.26f, -0.06f }, { 0.44f, -0.20f, -0.06f } } },
-};
 /* clang-format on */
 
 static void setup(Sim *sim);
@@ -91,7 +77,8 @@ const SceneDef scene_bandits = {
     .setup = setup,
     .places = { { "among them", { START_X_M, START_Y_M } } },
     .on_key = on_key,
-    .key_names = { "in guard, in a lunge, overhead", "twisted", "on a knee", "lying" },
+    .key_names = { "in guard, in a lunge, overhead", "twisted", "on a knee",
+                   "their strength goes" },
 };
 
 static void setup(Sim *sim) {
@@ -105,12 +92,15 @@ static void setup(Sim *sim) {
 
 static void on_key(Sim *sim, int32_t key) {
     static const Pose *const FIGHT[BANDIT_KINDS] = { &GUARD, &OVERHEAD, &LUNGE };
+    static const Vec3 PUSH_MPS[BANDIT_KINDS] = { { 0.3f, -0.9f, 0 },
+                                                 { -0.5f, 0.7f, 0 },
+                                                 { 0.2f, 0.2f, 0 } };
     for (int32_t i = 0; i < BANDIT_KINDS; i++) {
-        put(sim, (BanditKind)i,
-            key == 0   ? FIGHT[i]
-            : key == 1 ? &TWISTED
-            : key == 2 ? &KNEELS
-                       : &LIES[i]);
+        if (key == SCENE_KEYS - 1) {
+            bandits_fall(&sim->bandits, i, PUSH_MPS[i], (uint32_t)i);
+            continue;
+        }
+        put(sim, (BanditKind)i, key == 0 ? FIGHT[i] : key == 1 ? &TWISTED : &KNEELS);
     }
 }
 
@@ -171,6 +161,8 @@ static void put_legs(Bandit *man, const Pose *pose, const BodyAxes *place, Vec3 
         const Vec3 sole = vec3_sub(ankle, vec3_scale(shin, build.ankle_m));
         joint[JOINT_BALL + side] = vec3_add(sole, vec3_scale(toes, build.ball_ahead_m));
         joint[JOINT_TOE + side] = vec3_add(sole, vec3_scale(toes, build.toe_ahead_m));
+        joint[JOINT_BALL + side].z = fmaxf(joint[JOINT_BALL + side].z, at.z + SOLE_M);
+        joint[JOINT_TOE + side].z = fmaxf(joint[JOINT_TOE + side].z, at.z + SOLE_M);
     }
 }
 
@@ -178,6 +170,7 @@ static void put(Sim *sim, BanditKind kind, const Pose *pose) {
     static const float PLACE[BANDIT_KINDS] = { -BESIDE_M, BESIDE_M, 2 * BESIDE_M };
     Bandit *man = &sim->bandits.all[kind];
     *man = (Bandit){ .kind = kind };
+    sim->bandits.falls[kind] = false;
     const BodyBuild build = bandit_build(kind);
     const float x = START_X_M + PLACE[kind];
     const Vec3 at = { x, START_Y_M, terrain_height(&sim->terrain, x, START_Y_M) };
@@ -194,12 +187,25 @@ static void put(Sim *sim, BanditKind kind, const Pose *pose) {
     joint[JOINT_NECK] = vec3_add(joint[JOINT_WAIST], vec3_scale(body->chest.up, build.to_neck_m));
     joint[JOINT_HEAD] = vec3_add(joint[JOINT_NECK], vec3_scale(body->head.up, build.to_head_m));
     put_legs(man, pose, &place, at);
-    man->has_sword[SIDE_RIGHT] = kind != BANDIT_THROWER;
+    man->sheath.mouth =
+        vec3_add(joint[JOINT_PELVIS],
+                 body_axes_vector(&body->pelvis, vec3_scale((Vec3){ 0.13f, 0.175f, 0.135f }, s)));
+    man->sheath.to_tip =
+        vec3_norm(body_axes_vector(&body->pelvis, (Vec3){ -0.84f, 0.22f, -0.42f }));
+    /* in guard the thrower has his blade back, drawn so far, his left hand on the sheath */
+    const bool draws = kind == BANDIT_THROWER && pose == &GUARD;
+    man->has_sword[SIDE_RIGHT] = kind != BANDIT_THROWER || draws;
     man->has_sword[SIDE_LEFT] = kind == BANDIT_QUICK;
     man->sword[SIDE_RIGHT] =
         blade_of(&place, in_world(&place, at, vec3_scale(pose->guard, s)), pose->blade, pose->edge);
     man->sword[SIDE_LEFT] = blade_of(&place, in_world(&place, at, vec3_scale(pose->guard_left, s)),
                                      pose->blade_left, pose->edge);
+    if (draws) {
+        KatanaPose blade = bandit_sheathed(man);
+        blade.guard = vec3_sub(blade.guard, vec3_scale(blade.axes.fwd, DRAWN_M));
+        man->sword[SIDE_RIGHT] = blade;
+        man->on_mouth = 1;
+    }
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const float out = side_sign(side);
         joint[JOINT_SHOULDER + side] =
@@ -209,23 +215,21 @@ static void put(Sim *sim, BanditKind kind, const Pose *pose) {
         const KatanaPose *sword = &man->sword[man->has_sword[side] ? side : SIDE_RIGHT];
         const float down_m =
             side == SIDE_RIGHT || kind == BANDIT_QUICK ? 0.065f : bandit_hilt_m(kind) - 0.075f;
-        const bool holds = kind != BANDIT_THROWER;
+        const bool holds = kind != BANDIT_THROWER || (draws && side == SIDE_RIGHT);
         const Vec3 fist =
             holds ? vec3_sub(sword->guard, vec3_scale(sword->axes.fwd, down_m))
                   : vec3_add(joint[JOINT_SHOULDER + side],
                              body_axes_vector(&body->chest, vec3_scale(pose->hand[side], s)));
-        hold(body, &build, side, fist);
+        hold(body, &build, side,
+             draws && side == SIDE_LEFT
+                 ? vec3_add(man->sheath.mouth, vec3_scale(man->sheath.to_tip, 0.05f))
+                 : fist);
         man->grip[side] = holds;
         const Vec3 pole = body_axes_vector(&body->chest, (Vec3){ -0.45f, 0.55f * out, -0.7f });
         joint[JOINT_ELBOW + side] =
             limb_middle_joint(joint[JOINT_SHOULDER + side], joint[JOINT_WRIST + side],
                               (LimbLengths){ build.upper_arm_m, build.forearm_m }, pole);
     }
-    man->sheath.mouth =
-        vec3_add(joint[JOINT_PELVIS],
-                 body_axes_vector(&body->pelvis, vec3_scale((Vec3){ 0.13f, 0.175f, 0.135f }, s)));
-    man->sheath.to_tip =
-        vec3_norm(body_axes_vector(&body->pelvis, (Vec3){ -0.84f, 0.22f, -0.42f }));
     skeleton_begin_step(body); /* it has been so for ever */
     man->sheath_prev = man->sheath;
     man->sword_prev[SIDE_LEFT] = man->sword[SIDE_LEFT];
