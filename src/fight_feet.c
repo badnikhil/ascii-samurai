@@ -41,6 +41,8 @@
 #define RUN_BESIDE_M 0.08f
 #define RUN_NARROW_M 0.01f /* one foot almost in the line of the other */
 #define RUN_DRIVES_M 0.50f /* the leg pushes as if he stood so much farther back */
+#define RUN_STEERS_S 0.30f
+#define RUN_STEERS_MOST_M 0.20f
 #define STRIDE_CALM_S 0.36f
 #define STRIDE_FAST_S 0.26f
 #define STRIDE_BESIDE_M 0.05f
@@ -403,7 +405,13 @@ Vec2 fight_feet_press_for(const FighterFoot foot[SIDE_COUNT], const FeetWish *wi
         const Vec2 way = vec2_norm(wish->wanted_mps);
         const float lacks = vec2_len(wish->wanted_mps) - vec2_dot(wish->hips_mps, way);
         const Vec2 press = fight_feet_press(foot, vec2_sub(level(wish->hips), way), build);
-        return vec2_sub(press, vec2_scale(way, RUN_DRIVES_M * clampf(2 * lacks, -0.5f, 1)));
+        /* and against the side he drifts to, or he would run past where he wants to go */
+        const Vec2 left = { -way.y, way.x };
+        const float drifts_m = RUN_STEERS_S * vec2_dot(wish->hips_mps, left);
+        const Vec2 drives =
+            vec2_sub(vec2_scale(left, clampf(drifts_m, -RUN_STEERS_MOST_M, RUN_STEERS_MOST_M)),
+                     vec2_scale(way, RUN_DRIVES_M * clampf(2 * lacks, -0.5f, 1)));
+        return vec2_add(press, drives);
     }
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         if (!fight_foot_stands(&foot[side])) {
