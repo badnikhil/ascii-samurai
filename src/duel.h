@@ -22,9 +22,11 @@ Vec3 duel_her_feet(const Duel *duel, const Terrain *terrain);
 typedef struct {
     Vec3 at; /* on the ground */
     float yaw_rad, pitch_rad, distance_m;
+    float per_s; /* it goes there in some 4 / per_s seconds */
 } DuelView;
-/* Where the camera should be: low, the river behind them, the men coming from the right. It is
- * another one only when nobody strikes. */
+/* Where the camera should be: low, near for the blows, wide while somebody flies. First the river
+ * is behind them and the men come from the right; for the great blow it is behind her shoulder, so
+ * that the three stand left, before and right of her. It changes only between the blows. */
 DuelView duel_view(const Duel *duel, const Terrain *terrain);
 uint32_t duel_hash(const Duel *duel);
 #endif

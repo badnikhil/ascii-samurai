@@ -1,12 +1,16 @@
 #include "duel.h"
 
-/* the middle of the picture, from her place along the way they come; how far the camera is */
-#define FIRST_AHEAD_M 1.8f
-#define FIRST_FAR_M 19.5f
-#define LATER_AHEAD_M 0.3f
-#define LATER_FAR_M 17.5f
 #define VIEW_PITCH_RAD 0.24f
-#define VIEW_UP_M 0.6f /* they stand a little below the middle: the river is behind them */
+#define VIEW_UP_M 0.25f
+#define BEHIND_HER_RAD 0.44f /* so far beside the way she faces it looks */
+#define LANDS_S 0.45f        /* of the beat in which the two run in: the first man is down */
+
+typedef struct { /* metres along the way, and from there to the camera */
+    float ahead_m, far_m, per_s;
+} Framing;
+static const Framing COMING = { 1.8f, 19, 3 }, STOPS = { 1.1f, 14.5f, 3 },
+                     FLIES = { 2.8f, 19.5f, 7 }, TWO = { -0.5f, 13.5f, 5 },
+                     ALL = { 0.7f, 13.5f, 3.2f }, OFF = { 2.2f, 19, 6 };
 
 /* THROWER's sheath in his sash, (forward, left, up) from the pelvis, for legs as long as hers */
 static const Vec3 SHEATH_AT = { 0.13f, 0.175f, 0.135f }, SHEATH_WAY = { -0.84f, 0.22f, -0.42f };
@@ -60,14 +64,33 @@ Vec3 duel_her_feet(const Duel *duel, const Terrain *terrain) {
     return (Vec3){ hips.x, hips.y, terrain_height(terrain, hips.x, hips.y) };
 }
 
+static const Framing *framing_of(const FightTale *tale) {
+    switch (tale->beat) {
+    case BEAT_THEY_COME: return &COMING;
+    case BEAT_HE_RUSHES:
+    case BEAT_STOPPED: return &STOPS;
+    case BEAT_THROWN:
+    case BEAT_STILL: return &FLIES;
+    case BEAT_BOTH_COME: return tale->beat_s < LANDS_S ? &FLIES : &TWO;
+    case BEAT_GONE:
+    case BEAT_BEHIND_THEM: return &TWO;
+    case BEAT_THEY_LIE: return &OFF;
+    default: return &ALL;
+    }
+}
+
 DuelView duel_view(const Duel *duel, const Terrain *terrain) {
-    const bool is_late = duel->tale.beat >= BEAT_GATHER;
+    const FightTale *tale = &duel->tale;
+    const Framing *framing = framing_of(tale);
+    const bool is_late = tale->beat >= BEAT_GATHER;
+    const Vec2 way = is_late ? tale->way : duel->way;
     const Vec2 at =
-        vec2_add(duel->place, vec2_scale(duel->way, is_late ? LATER_AHEAD_M : FIRST_AHEAD_M));
+        vec2_add(is_late ? tale->place : duel->place, vec2_scale(way, framing->ahead_m));
     return (DuelView){ { at.x, at.y, terrain_height(terrain, at.x, at.y) + VIEW_UP_M },
-                       atan2f(duel->way.y, duel->way.x) + PI_F / 2,
+                       atan2f(way.y, way.x) + (is_late ? BEHIND_HER_RAD : PI_F / 2),
                        VIEW_PITCH_RAD,
-                       is_late ? LATER_FAR_M : FIRST_FAR_M };
+                       framing->far_m,
+                       framing->per_s };
 }
 
 uint32_t duel_hash(const Duel *duel) {

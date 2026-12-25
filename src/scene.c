@@ -302,7 +302,7 @@ static void orbit_her(Scene *s, const Input *in) {
                            .held_pitch = view.pitch_rad,
                            .wanted_m = view.distance_m,
                            .follow = view.at };
-        orbit_watch(&s->orbit, &to, SIM_DT_S);
+        orbit_watch(&s->orbit, &to, view.per_s, SIM_DT_S);
         return;
     }
     if (in->wheel != 0) {

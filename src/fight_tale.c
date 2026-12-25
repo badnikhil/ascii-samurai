@@ -21,7 +21,7 @@
 #define PRESSES_S 0.60f
 #define THROWN_S 0.45f
 #define BOTH_RUN_MPS 3.0f
-#define FAN_RAD 0.45f
+
 #define COMES_MOST_S 16.0f /* nobody waits for ever for a man who cannot come */
 #define WAITS_MOST_S 3.0f
 #define RUNS_MOST_S 4.5f
@@ -50,9 +50,9 @@
 #define CLEARS_M 0.12f
 #define BREATH_S 4.2f
 #define BEYOND_M 0.22f
-#define DASH_S 0.16f
+#define DASH_S 0.28f
 #define DASH_M 2.4f
-#define SLOWS 0.86f /* when she is about to go */
+#define SLOWS 0.92f /* when she is about to go */
 
 typedef struct {
     Fight *fight;
@@ -93,7 +93,7 @@ static const MovePose BRINGS_UP = {
 };
 /* against three: flat before her brow, low enough for the smallest of them */
 static const MovePose STOPS_ALL = {
-    { 0.36f, -0.36f, 0.34f }, { 0.10f, 0.98f, 0.10f }, { 0, -0.10f, 0.99f }, 0, 0, 0, 0.02f
+    { 0.36f, -0.46f, 0.34f }, { 0.10f, 0.98f, 0.10f }, { 0, -0.10f, 0.99f }, 0, 0, 0, 0.02f
 };
 static const MovePose GOES = { { 0.10f, -0.30f, -0.40f },
                                { -0.85f, -0.30f, -0.42f },
@@ -524,7 +524,7 @@ static void behind_them(const Telling *t) {
 
 /* from front left, front and front right: every blade crosses hers and has its own place on it */
 static Vec2 around_her(const FightTale *tale, int32_t kind, float far_m) {
-    static const float SIDE_RAD[BANDIT_KINDS] = { FAN_RAD, 0, -FAN_RAD };
+    static const float SIDE_RAD[BANDIT_KINDS] = { 0.70f, 0, -0.50f };
     return beside_her(tale, far_m * cosf(SIDE_RAD[kind]), far_m * sinf(SIDE_RAD[kind]));
 }
 
@@ -556,8 +556,8 @@ static void gather(const Telling *t) {
 /* The heavy one runs in; the other two strike just before him: one, two, and all his weight. */
 static void all_come(const Telling *t) {
     /* each his own place on her blade */
-    static const float ALONG_M[BANDIT_KINDS] = { 0.16f, 0, -0.08f };
-    static const float CUTS_M[BANDIT_KINDS] = { 1.20f, 0, 1.14f };
+    static const float ALONG_M[BANDIT_KINDS] = { 0.16f, 0, 0.00f };
+    static const float CUTS_M[BANDIT_KINDS] = { 1.20f, 0, 1.05f };
     static const float BEFORE_S[BANDIT_KINDS] = { 0.17f, 0, 0.34f };
     FightTale *tale = t->tale;
     const Vec2 heavy_at = tale->place;
