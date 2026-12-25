@@ -139,8 +139,9 @@ TEST(nothing_of_the_world_shines_when_it_is_all_dark) {
         if (!studio_setup(&studio, scene_at(i)->name)) {
             return; /* no display, or it has failed already */
         }
-        studio.scene.sim.bandits.count = 0; /* they are lit as she is, wherever they stand */
         turn_to_camera(&studio, studio.scene.orbit.yaw_rad, 0.75f, 11);
+        /* in the middle, also where the scene has the camera look past her */
+        orbit_come_to(&studio.scene.orbit, sim_hero_motion(&studio.scene.sim).pos);
         REQUIRE(take(&studio, (Change){ 0 }, whole));
         REQUIRE(take(&studio, (Change){ .all_dark = true }, other));
         const PixelBox left = { 0, 0, FB_W / 2 - HER_PX, FB_H };
