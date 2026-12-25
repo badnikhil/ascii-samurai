@@ -6,7 +6,7 @@
 #define TREMBLES_S 1.2f
 #define TAKES_BELOW_MPS 0.35f
 #define BENDS_LEAST_M 0.10f
-#define BENDS_MOST_M 0.30f
+#define BENDS_MOST_M 0.38f /* the short sword stands low */
 #define BENDS_MORE_M 0.08f /* than his arm lacks */
 #define HAND_COMES 0.25f   /* of BENDS_S: then his hand sets out */
 #define DRAWS_MORE_M 0.04f /* than it sticks in */

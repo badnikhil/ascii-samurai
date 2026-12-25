@@ -9,6 +9,10 @@
  * an assumption. */
 #define HUSH_S 0.25f /* before the great ring */
 #define HUSHED 0.96f
+#define END_HUSHED 0.8f
+#define END_HUSHES_IN_S 0.35f
+#define END_HUSH_S 2.0f /* after the click: they have come down */
+#define END_COMES_BACK_S 3.0f
 #define WIND_TABLE_MPS 4.47f
 #define WIND_TABLE_PA 0.352f
 #define WIND_POWER 2.27f
@@ -81,6 +85,31 @@ void hearing_init(Hearing *hearing, const Sim *sim) {
     fight_sounds_init(&hearing->fight, sim_seed(sim));
 }
 
+/* From her leap until they lie, all else is almost silent; what is struck in it is heard as ever.
+ */
+static float end_hushes(const FightTale *tale) {
+    if (tale->beat == BEAT_LEAP) {
+        return END_HUSHED * clampf(tale->beat_s / END_HUSHES_IN_S, 0, 1);
+    }
+    if (tale->beat == BEAT_ALL_FALL) {
+        return END_HUSHED * clampf(1 - (tale->beat_s - END_HUSH_S) / END_COMES_BACK_S, 0, 1);
+    }
+    return tale->beat > BEAT_LEAP ? END_HUSHED : 0;
+}
+
+static void hear_the_end(FightSounds *sounds, const Duel *duel, const Ears *ears, SoundStep *out) {
+    const FightTale *tale = &duel->tale;
+    if (tale->beat == BEAT_LEAP && tale->dash_s > 0 && tale->dash_s <= SIM_DT_S) {
+        fight_sounds_leap(sounds, duel->fight.all[tale->of[BANDIT_KINDS]].hips, ears, out);
+    }
+    out->hushed = end_hushes(tale);
+    for (int32_t i = 0; i < out->strike_count; i++) {
+        SoundSides *gain = &out->strikes[i].gain;
+        gain->left /= 1 - out->hushed;
+        gain->right /= 1 - out->hushed;
+    }
+}
+
 /* What met rings; her power presses on the ears; and before the great one goes out from her
  * everything falls silent. */
 static void hear_fight(FightSounds *sounds, const Duel *duel, const Ears *ears, SoundStep *out) {
@@ -94,6 +123,9 @@ static void hear_fight(FightSounds *sounds, const Duel *duel, const Ears *ears, 
     if (tale->beat == BEAT_ALL_ON_HER) {
         const float left_s = ALL_PRESS_S - tale->beat_s;
         out->hushed = left_s < HUSH_S ? HUSHED : 0;
+    }
+    if (tale->beat >= BEAT_LEAP) {
+        hear_the_end(sounds, duel, ears, out);
     }
 }
 

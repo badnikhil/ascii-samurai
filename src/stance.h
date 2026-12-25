@@ -29,6 +29,7 @@ typedef struct {
     float grip[SIDE_COUNT];       /* 0 the hand is where `hand` says .. 1 it is on the hilt */
     bool both;                    /* the left hand too is on the sword of the right one */
     StanceHand hand[SIDE_COUNT];
+    float left_back; /* her left elbow: 0 hangs down .. 1 is drawn back, for a hand at the hip */
 } Stance;
 
 /* from the guard back along the hilt to the middle of a fist */

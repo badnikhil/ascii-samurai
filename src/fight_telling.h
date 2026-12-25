@@ -32,6 +32,15 @@ void tale_gather(const Telling *t);
 void tale_all_come(const Telling *t);
 void tale_all_on_her(const Telling *t);
 void tale_they_lie(const Telling *t);
+void tale_they_rise(const Telling *t);
+void tale_last_rush(const Telling *t);
+void tale_leap(const Telling *t);
+void tale_landed(const Telling *t);
+void tale_wipes(const Telling *t);
+void tale_sheathes(const Telling *t);
+void tale_all_fall(const Telling *t);
+/* the end: all three where they were as she passed, their swords still raised */
+void tale_they_stand(const Telling *t);
 /* besides: the first man who was thrown gets up and takes his sword */
 void tale_first_man_returns(const Telling *t);
 

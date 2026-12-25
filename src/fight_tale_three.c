@@ -33,6 +33,7 @@
 #define EYES_FADE_PER_S 0.5f
 #define STANDS_SO_S 0.8f
 #define LOWERS_IN_S 1.4f
+#define THEY_LIE_S 2.4f
 
 /* each man's part; the heavy one runs straight in, last */
 typedef struct {
@@ -241,5 +242,8 @@ void tale_they_lie(const Telling *t) {
     tale_she_faces_them(t);
     if (tale->beat_s > STANDS_SO_S && tale->holds.guard.z > 0) {
         tale_hold(tale, &TALE_AT_REST, LOWERS_IN_S);
+    }
+    if (tale->beat_s > THEY_LIE_S) {
+        tale_next(tale, BEAT_THEY_RISE);
     }
 }
