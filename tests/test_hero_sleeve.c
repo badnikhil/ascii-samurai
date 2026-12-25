@@ -18,8 +18,14 @@
 #define POINTS_MAX 3000
 #define JUMP_M 0.12f /* against her arm, in a step */
 /* the acts, one after the other; each is played in calm air and in a gale */
-enum { ACT_SHOW, ACT_TURNS, ACT_SEATED, ACTS };
+enum { ACT_SHOW, ACT_TURNS, ACT_POSTS, ACT_POSTS_BACK, ACT_SEATED, ACTS };
 #define ACT_STEPS 560
+/* a ring over the forearm */
+#define EDGE_RING 22
+#define EDGE_ON_FOREARM 0.40f
+#define UP_M 0.06f /* round her arm alone it is 0.044 to 0.058 thick */
+#define DOWN_M 0.08f
+#define UP_STEPS 5
 
 typedef struct {
     Scene scene;
@@ -63,6 +69,22 @@ static Input turns(int32_t step) {
     return in;
 }
 
+/* runs into posts and stands before them, turns round into the next ones, ends in a turn; `way` 1
+ * or -1: so that each sleeve is once the outer one */
+static Input posts(int32_t step, float way) {
+    Input in = input_neutral();
+    const int32_t at = step % 280;
+    if (at > 20) {
+        in.move = at < 150   ? (Vec2){ way, 0 }
+                  : at < 190 ? (Vec2){ 0, 0 }
+                  : at < 230 ? (Vec2){ -way, 0 }
+                  : at < 250 ? (Vec2){ 0, way }
+                             : (Vec2){ 0, 0 };
+        in.held[ACT_RUN] = true;
+    }
+    return in;
+}
+
 static void put_her_on(Studio *s) {
     const Sim *sim = &s->scene.sim;
     const HeroFigure her = {
@@ -87,9 +109,12 @@ static void put_her_on(Studio *s) {
 static bool act_begins(Studio *s, int32_t act, bool in_a_gale) {
     Settings settings;
     settings_defaults(&settings);
-    const SceneConfig config = {
-        scene_find(act == ACT_SEATED ? "duel" : "hero"), { .seed = settings.seed }, VIEW_SIDE, 16
-    };
+    const SceneConfig config = { scene_find(act == ACT_SEATED                           ? "duel"
+                                            : act == ACT_POSTS || act == ACT_POSTS_BACK ? "slash"
+                                                                                        : "hero"),
+                                 { .seed = settings.seed },
+                                 VIEW_SIDE,
+                                 16 };
     if (!scene_init(&s->scene, &config)) {
         return false;
     }
@@ -102,9 +127,11 @@ static bool act_begins(Studio *s, int32_t act, bool in_a_gale) {
 }
 
 static void act_step(Studio *s, int32_t act, int32_t step) {
-    const Input in = act == ACT_SHOW    ? show(step)
-                     : act == ACT_TURNS ? turns(step)
-                                        : input_neutral();
+    const Input in = act == ACT_SHOW         ? show(step)
+                     : act == ACT_TURNS      ? turns(step)
+                     : act == ACT_POSTS      ? posts(step, 1)
+                     : act == ACT_POSTS_BACK ? posts(step, -1)
+                                             : input_neutral();
     if (act == ACT_SEATED && step == 60) {
         sim_throw_katana(&s->scene.sim, -1.0f, 22, 0.6f);
     }
@@ -170,4 +197,47 @@ TEST_F(Studio, her_sleeves_do_not_jump_against_her_arms) {
     printf("    %d points in %d moments over %.0f mm, at most %.0f mm\n", points, moments,
            (double)JUMP_M * 1e3, (double)furthest_m * 1e3);
     CHECK_INT(points, 0);
+}
+
+/* The lower edge over the middle of her forearm: how far it is above the arm as it is drawn, and as
+ * the cloth is that it follows. */
+static void edge_over_arm(const Studio *s, int32_t side, float *out_drawn_m, float *out_cloth_m) {
+    const Sim *sim = &s->scene.sim;
+    const ClothPiece *piece = &sim->outfit.cloth.pieces[OUTFIT_SLEEVE_LEFT + side];
+    const int32_t round = s->count / ROWS, node = piece->first + (piece->rows - 1) * piece->cols;
+    const Vec3 *ring = &s->at[side][(SEAM_ROW + EDGE_RING) * round];
+    const Vec3 arm = vec3_lerp(s->pose.joint[JOINT_ELBOW + side], s->pose.joint[JOINT_WRIST + side],
+                               EDGE_ON_FOREARM);
+    *out_drawn_m = ring[(round - 1) / 2].z - arm.z;
+    *out_cloth_m = -1;
+    for (int32_t col = 1; col < piece->cols; col++) { /* the highest place of its edge */
+        *out_cloth_m = fmaxf(*out_cloth_m, hero_cloth_at(&sim->outfit, node + col, 1).z - arm.z);
+    }
+}
+
+/* When she ran into a post the sleeve came home from behind her over the top of her arm and stood
+ * there like a board, while the cloth hung long since. */
+TEST_F(Studio, her_sleeves_hang_when_their_cloth_hangs) {
+    int32_t longest = 0;
+    for (int32_t nth = 0; nth < 2 * ACTS; nth++) {
+        const int32_t act = nth / 2;
+        int32_t up[SIDE_COUNT] = { 0 };
+        REQUIRE(act_begins(fixture, act, nth % 2));
+        for (int32_t step = 0; step < test_part(ACT_STEPS); step++) {
+            act_step(fixture, act, step);
+            for (int32_t side = 0; side < SIDE_COUNT; side++) {
+                float drawn_m, cloth_m;
+                edge_over_arm(fixture, side, &drawn_m, &cloth_m);
+                up[side] = drawn_m > UP_M && cloth_m < -DOWN_M ? up[side] + 1 : 0;
+                if (up[side] == UP_STEPS + 1) {
+                    printf("    act %d%s, step %d, side %d: stands up\n", act,
+                           nth % 2 ? " in a gale" : "", step, side);
+                }
+                longest = up[side] > longest ? up[side] : longest;
+            }
+        }
+        scene_shutdown(&fixture->scene);
+    }
+    printf("    stands up for %d steps at most while its cloth hangs\n", longest);
+    CHECK(longest <= UP_STEPS);
 }

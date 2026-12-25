@@ -15,6 +15,7 @@
 typedef struct {
     double now_s, then_s[SIDE_COUNT]; /* of the simulation */
     float turn[SIDE_COUNT][SLEEVE_RINGS];
+    float rest[SIDE_COUNT][SLEEVE_RINGS]; /* the turn that would hang straight down */
     Vec3 along[SIDE_COUNT][SLEEVE_RINGS], down[SIDE_COUNT][SLEEVE_RINGS]; /* of the rings */
     Vec3 bag[SIDE_COUNT][SLEEVE_RINGS]; /* what hangs, against its ring */
     float off_sword_m[SLEEVE_POINTS];   /* the left one: how far it is laid over the sword */
