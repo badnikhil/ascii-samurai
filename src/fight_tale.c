@@ -36,7 +36,7 @@
 #define COMES_BACK_MPS 2.2f
 #define GATHERS_MOST_S 10.0f
 #define HALF_RING_RAD 0.80f
-#define HER_BLADE_M 0.38f /* so far before her it lies */
+#define HER_BLADE_M 0.42f /* so far before her it lies */
 #define READY_S 0.45f
 #define ALL_PRESS_S 0.8f
 #define BREATH_S 4.2f
@@ -78,9 +78,9 @@ static const MovePose TURNS = { { 0.62f, -0.10f, 0.10f },
                                 0.42f,
                                 0.12f,
                                 0.03f };
-/* against three, from all sides: flat over her head */
+/* against three: flat before her brow, low enough for the smallest of them */
 static const MovePose STOPS_ALL = {
-    { 0.24f, -0.36f, 0.48f }, { 0.10f, 0.98f, 0.10f }, { 0, -0.10f, 0.99f }, 0, 0, 0, 0.02f
+    { 0.36f, -0.36f, 0.34f }, { 0.10f, 0.98f, 0.10f }, { 0, -0.10f, 0.99f }, 0, 0, 0, 0.02f
 };
 static const MovePose GOES = { { 0.10f, -0.30f, -0.40f },
                                { -0.85f, -0.30f, -0.42f },
