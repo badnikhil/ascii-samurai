@@ -13,6 +13,6 @@ out vec4 outColour;
 void main() {
     vec3 way = normalize(vWay);
     if (way.z < -0.01) discard; // beside the land it stays dark
-    outColour = vec4(sky_colour(way) + BLACK, 1.0);
+    outColour = vec4((sky_colour(way) + BLACK) * world_left(), 1.0);
 }
 #endif
