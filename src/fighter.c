@@ -538,6 +538,9 @@ static void phases(Fight *fight, int32_t which, float dt_s) {
     f->pressed = false;
     const bool in_move = f->phase == PHASE_WIND_UP || f->phase == PHASE_CUT;
     f->phase_s += dt_s * (in_move ? f->make.quick * (0.85f + 0.3f * wish->hurry) : 1);
+    if (wish->holds && (f->phase == PHASE_WIND_UP || f->phase == PHASE_CUT)) {
+        f->phase_s = fminf(f->phase_s, 0.999f * f->phase_long_s);
+    }
     if (f->phase == PHASE_WIND_UP && wish->breaks_off) {
         enter(f, PHASE_RECOVER, 0.5f * move_phase_s(f->move, PHASE_RECOVER));
     }
@@ -654,7 +657,9 @@ static void body_moves(Fight *fight, int32_t which, const Terrain *terrain, floa
     const bool runs = runs_mps > RUNS_FROM_MPS;
     const float front_m = FRONT_FOOT_M * size_of(f), needs_m = far_m - reach_m + front_m;
     const float runs_in_m = RUN_IN_M + RUN_IN_S * runs_mps; /* so far off the foot can come down */
-    if (f->phase != PHASE_WIND_UP && f->phase != PHASE_CUT && f->phase != PHASE_THROUGH) {
+    const bool may_wait = wish->holds && f->phase == PHASE_WIND_UP; /* he steps when he cuts */
+    if (may_wait ||
+        (f->phase != PHASE_WIND_UP && f->phase != PHASE_CUT && f->phase != PHASE_THROUGH)) {
         f->foot_goes = false;
     } else if (strikes && !f->foot_goes &&
                (runs ? needs_m < runs_in_m : f->phase == PHASE_CUT || share > FOOT_GOES_FROM)) {
@@ -664,7 +669,8 @@ static void body_moves(Fight *fight, int32_t which, const Terrain *terrain, floa
         f->cut_to = vec2_add((Vec2){ f->hips.x, f->hips.y }, vec2_scale(way, goes_m));
     }
     /* the weight sets out before the foot */
-    const bool sets_out = strikes && !runs && f->phase == PHASE_WIND_UP && share > SETS_OUT_FROM;
+    const bool sets_out =
+        strikes && !runs && !may_wait && f->phase == PHASE_WIND_UP && share > SETS_OUT_FROM;
     const Vec2 goes_mps = reels ? (Vec2){ 0, 0 }
                           : sets_out
                               ? vec2_scale(way, clampf((far_m - reach_m) * 5, 0, STEP_IN_MPS))
