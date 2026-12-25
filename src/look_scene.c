@@ -14,6 +14,8 @@
 #include "sim.h"
 #include "world.h"
 
+#define CRACK_REACHES_M 1.25f
+#define CRACK_RUNS_S 0.10f
 #define HERO_VERTICES 46000
 #define HERO_INDICES 260000
 #define HERO_LETTERS 1 /* hers are drawn by the card, in her.glsl */
@@ -154,6 +156,12 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     const float shock_s = fmaxf(sim->shock.age_s - (1 - from->alpha) * SIM_DT_S, 0);
     look->shock = (Vec4){ sim->shock.at.x - look->origin.x, sim->shock.at.y - look->origin.y,
                           SHOCK_MPS * shock_s, shock_left(&sim->shock) };
+    for (int32_t i = 0; i < CRACKS_MAX; i++) { /* they run outward within a tenth of a second */
+        const WorldCrack *crack = &sim->fight_world.crack[i];
+        const float runs = fminf(crack->age_s / CRACK_RUNS_S, 1);
+        look->cracks[i] = (Vec4){ crack->at.x - look->origin.x, crack->at.y - look->origin.y,
+                                  CRACK_REACHES_M * crack->hard * sqrtf(runs), (float)(i + 1) };
+    }
     look->rain = &sim->rain;
     look->puddles = &sim->puddles;
     look->back_s = (1 - from->alpha) * SIM_DT_S;

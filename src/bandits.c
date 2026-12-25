@@ -100,7 +100,8 @@ void bandits_step(Bandits *bandits, const Terrain *terrain, Vec2 wind_mps, float
             fall_with_him(bandits, i, ground_m, dt_s);
             swords_with_him(bandits, i, ground_m, dt_s);
         }
-        swing(bandits, i, &(Air){ wind_mps, ground_m }, dt_s);
+        const Vec2 gust = shock_wind(&bandits->shock, (Vec2){ hips.x, hips.y });
+        swing(bandits, i, &(Air){ vec2_add(wind_mps, gust), ground_m }, dt_s);
     }
 }
 

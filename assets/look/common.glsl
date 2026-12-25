@@ -30,6 +30,7 @@ layout(std140) uniform Frame {
     vec4 clouds;        // where the origin is on the map of the clouds, metres; z: the share of the land under them
     vec4 shock;         // of a blow that was stopped: its middle from the origin; how far its ring has run, metres; 0..1 how strong it is
     vec4 hat, hat_up;   // the apex of her hat from the origin, its radius or 0; its axis, how deep it is
+    vec4 cracks[3];     // in the ground: their middle from the origin; how far they reach, metres, 0: none; a number of their own
 };
 uniform sampler2D uClouds;  // look_clouds.h
 uniform sampler2DArray uGlyphs;

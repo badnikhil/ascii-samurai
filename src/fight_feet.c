@@ -14,6 +14,7 @@
 #define SWING_FAST_S 0.19f
 #define CATCH_S 0.17f      /* a step to keep from falling */
 #define CATCH_FROM_M 0.05f /* so far out from over his feet he falls */
+#define LEAVES_CUT_MPS 0.30f
 #define CATCH_BEYOND 0.35f /* the foot comes down a little farther than he falls */
 #define LIFT_M 0.022f
 #define LIFT_SHARE 0.07f /* of the way */
@@ -205,6 +206,11 @@ static FeetWish within_legs(const FeetWish *wish) {
 static bool next_step(const Feet *f, Vec2 falls, FootPlan *plan) {
     const FeetWish *wish = f->wish;
     if (wish->cuts) {
+        /* pushed back out of his cut he lets it be, and only catches himself */
+        const Vec2 ahead = vec2_norm(vec2_sub(wish->cut_to, level(wish->hips)));
+        if (vec2_dot(wish->hips_mps, ahead) < -LEAVES_CUT_MPS) {
+            return step_to_catch(f, falls, plan);
+        }
         const Vec2 hind = level(f->foot[SIDE_LEFT].to), off = vec2_sub(wish->cut_to, hind);
         const Vec2 lacks = vec2_sub(wish->cut_to, level(f->foot[SIDE_RIGHT].to));
         const float most_m = 0.98f * LONGEST * f->leg_m;

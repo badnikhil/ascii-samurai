@@ -56,6 +56,7 @@ static void hero_end_step(Sim *sim, const Entity *before);
 static void stand_gait_still(Sim *sim);
 static Vec2 activity_centre(const Sim *sim);
 static void duel_goes_on(Sim *sim);
+static void world_answers_her(Sim *sim);
 static void sink_stones(Sim *sim);
 static void koi_live(Sim *sim);
 static void fireflies_live(Sim *sim);
@@ -279,6 +280,9 @@ void sim_step(Sim *sim, const Input *in) {
     grass_step(&sim->grass, SIM_DT_S);
     bodies_touch_grass(sim);
     blade_meets_grass(sim);
+    if (sim->duel.runs) {
+        world_answers_her(sim);
+    }
     bamboo_set_day(&sim->bamboo, &sim->colliders, sim->clock.day_of_year);
     bamboo_step(&sim->bamboo, &sim->wind, activity_centre(sim), SIM_DT_S);
     /*  9 precipitation */
@@ -353,6 +357,7 @@ uint32_t sim_hash(const Sim *sim) {
         hero_cloth_hash(&sim->outfit),
         hero_sit_hash(&sim->sit),
         duel_hash(&sim->duel),
+        fight_world_hash(&sim->fight_world),
         /*  8 vegetation */
         ground_hash(&sim->ground),
         grass_hash(&sim->grass),
@@ -477,7 +482,8 @@ static void shock_goes_on(Sim *sim) {
         *shock = (Shock){ true,
                           shock->is_on ? shock->at : katana_tip(&sim->thrown.pose),
                           { -sim->sit.to_thrower.x, -sim->sit.to_thrower.y },
-                          held_s };
+                          held_s,
+                          1 };
         grass_feel_shock(&sim->grass, shock, SIM_DT_S);
     } else {
         *shock = (Shock){ 0 };
@@ -632,6 +638,13 @@ static void duel_goes_on(Sim *sim) {
     hero->grounded = true;
     bandits_step(&sim->bandits, &sim->terrain, sim->wind.mean_mps, SIM_DT_S);
     hero_cloth_step(&sim->outfit, &sim->gait.body, &sim->wind, &sim->terrain, SIM_DT_S);
+}
+
+/* after the grass has been stepped: it bends it, tears it and blows its tops about */
+static void world_answers_her(Sim *sim) {
+    const WorldParts parts = { &sim->grass, &sim->clippings, &sim->terrain };
+    fight_world_step(&sim->fight_world, &parts, &sim->duel.tale.sign, SIM_DT_S);
+    sim->shock = sim->outfit.shock = sim->bandits.shock = sim->fight_world.ring;
 }
 
 static void stand_gait_still(Sim *sim) {

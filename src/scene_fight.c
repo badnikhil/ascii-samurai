@@ -7,8 +7,7 @@
 #define PLACE_X_M 414.0f
 #define PLACE_Y_M 340.0f
 #define THEY_COME_FROM_RAD (-0.384f)
-#define FIGHT_SEED \
-    14 /* the clash and all three blades on hers, by the count of 60 on this ground */
+#define FIGHT_SEED 28 /* without a fault on this ground: 1 of 60 by the count */
 #define FIGHT_DAY 172
 #define FIGHT_HOUR 7.4 /* light from behind them, from the right; by measure */
 

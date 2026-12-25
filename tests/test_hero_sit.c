@@ -149,8 +149,8 @@ TEST_F(Sitting, keys_do_not_move_her_who_sits) {
 }
 
 TEST(ring_of_air_runs_out_and_dies_away) {
-    const Shock early = { true, { 0, 0, 1 }, { 1, 0 }, 0.05f },
-                late = { true, { 0, 0, 1 }, { 1, 0 }, 0.40f };
+    const Shock early = { true, { 0, 0, 1 }, { 1, 0 }, 0.05f, 1 },
+                late = { true, { 0, 0, 1 }, { 1, 0 }, 0.40f, 1 };
     CHECK(vec2_len(shock_wind(&early, (Vec2){ 0.6f, 0 })) > 6);
     CHECK(vec2_len(shock_wind(&early, (Vec2){ 5, 0 })) < 0.01f);
     CHECK(shock_wind(&late, (Vec2){ 0, 5.2f }).y > 2); /* out from the middle */

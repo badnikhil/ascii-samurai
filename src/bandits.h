@@ -7,6 +7,7 @@
 
 #include "fall.h"
 #include "hero_sword.h"
+#include "shock.h"
 #include "skeleton.h"
 #include "sword_drop.h"
 #include "terrain.h"
@@ -59,6 +60,7 @@ typedef struct {
     Fall fall[BANDIT_KINDS];
     SwordDrop drop[BANDIT_KINDS][SIDE_COUNT];
     bool drops[BANDIT_KINDS][SIDE_COUNT]; /* they are out of his hands */
+    Shock shock;                          /* a gust in their cloth */
     BanditKnock knock[KNOCKS_MAX];        /* a new one replaces the oldest */
     int32_t knocks;                       /* so many in all */
     struct {                              /* of what hangs on each: its ends in the world */

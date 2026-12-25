@@ -324,3 +324,30 @@ TEST_F(Walker, who_wants_back_from_a_narrow_stance_goes_back) {
         CHECK(vec2_dot(went, vec2_norm(go)) > 0.10f);
     }
 }
+
+/* found in the story: his blade stood on hers, he was pushed back, and as his feet belonged to the
+ * cut he sank down backwards until his hips were a hand's breadth over the ground */
+TEST_F(Walker, pushed_back_out_of_his_cut_he_catches_himself) {
+    for (int32_t i = 0; i < 6; i++) {
+        walker_teardown(fixture);
+        REQUIRE(walker_setup(fixture));
+        FeetWish *wish = &fixture->wish;
+        wish->face_rad = 0;
+        wish->hurry = 1;
+        wish->cuts = true;
+        wish->cut_to = vec2_add(level(wish->hips), (Vec2){ 0.55f, -0.10f });
+        walk(fixture, (Vec2){ 0, 0 }, 0, 0.5f);
+        const float back_mps = 0.6f + 0.25f * (float)i;
+        wish->hips_mps = (Vec2){ -back_mps, 0.1f * (float)(i - 3) };
+        float far_m = 0; /* of the foot that is nearer to him, at the worst moment */
+        for (int32_t part = 0; part < 24; part++) {
+            walk(fixture, (Vec2){ 0, 0 }, 0, 0.05f);
+            const Vec2 hips = level(wish->hips);
+            far_m =
+                fmaxf(far_m, fminf(vec2_len(vec2_sub(level(fixture->foot[SIDE_LEFT].to), hips)),
+                                   vec2_len(vec2_sub(level(fixture->foot[SIDE_RIGHT].to), hips))));
+        }
+        CHECK(!fixture->lost);
+        CHECK(far_m < 0.6f);
+    }
+}

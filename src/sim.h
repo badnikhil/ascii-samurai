@@ -39,6 +39,7 @@
 #include "world.h"
 /*  7 hero body */
 #include "duel.h"
+#include "fight_world.h"
 #include "hero_cloth.h"
 #include "hero_gait.h"
 #include "hero_sit.h"
@@ -122,13 +123,14 @@ typedef struct Sim {
     BodyId hero_body; /* the hero as the other bodies feel her: carried along */
     Stones stones;
     /*  7 hero body */
-    HeroGait gait;     /* her joints; follows the hero entity, zeroed without one */
-    HeroSword sword;   /* the same */
-    HeroCloth outfit;  /* her hair and clothes; the same */
-    HeroSit sit;       /* zeroed: she is on her feet */
-    bool hero_has_hat; /* for the 3D view alone */
-    Duel duel;         /* while it runs it moves her, her sword and the bandits; keys do not */
-    Bandits bandits;   /* the same: whoever directs them sets them, nothing in the sim reads them */
+    HeroGait gait;          /* her joints; follows the hero entity, zeroed without one */
+    HeroSword sword;        /* the same */
+    HeroCloth outfit;       /* her hair and clothes; the same */
+    HeroSit sit;            /* zeroed: she is on her feet */
+    bool hero_has_hat;      /* for the 3D view alone */
+    Duel duel;              /* while it runs it moves her, her sword and the bandits; keys do not */
+    FightWorld fight_world; /* what the ground, the grass and the water make of her power */
+    Bandits bandits; /* the same: whoever directs them sets them, nothing in the sim reads them */
     /*  8 vegetation */
     GroundGrid ground; /* the 0.25 m grid; ahead of the first system that keeps its fields on it */
     Bamboo bamboo;     /* its colliders are in `colliders`; none where there is no map */

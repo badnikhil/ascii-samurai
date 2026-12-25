@@ -20,11 +20,12 @@ typedef struct {
     Vec3 at;
     Vec2 along; /* unit: the way the blow went; near by the air goes that way too */
     float age_s;
+    float hard; /* 1 as hard as a blade that was stopped dead */
 } Shock;
 
 /* 0..1: how strong it still is */
 static inline float shock_left(const Shock *shock) {
-    return shock->is_on ? expf(-shock->age_s / SHOCK_FADES_S) : 0;
+    return shock->is_on ? shock->hard * expf(-shock->age_s / SHOCK_FADES_S) : 0;
 }
 
 /* the wind that it adds there, over the ground and away from its middle */

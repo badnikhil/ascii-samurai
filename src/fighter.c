@@ -48,7 +48,8 @@
 #define EASES_S 0.15f
 #define STEPS_OFF_M 0.13f
 #define STEPS_OFF_S 0.18f
-#define REACHES_S 0.32f /* for a sword that sticks in the ground */
+#define BENDS_S 0.20f   /* the body goes first, the hand comes with it */
+#define REACHES_S 0.42f /* for a sword that sticks in the ground */
 #define DRAWS_S 0.24f
 #define BENDS_MOST_M 0.30f
 #define TAKES_BELOW_MPS 0.35f
@@ -238,7 +239,7 @@ static void sword_elsewhere(Fight *fight, int32_t which, float dt_s) {
             put_sword(f, SWORD_LIES);
         }
     } else if (sword->where == SWORD_TAKEN) {
-        f->grip[SIDE_RIGHT] = shape_smooth(0, REACHES_S, sword->since_s);
+        f->grip[SIDE_RIGHT] = shape_smooth(0.25f * BENDS_S, REACHES_S, sword->since_s);
         const float share = shape_smooth(REACHES_S, REACHES_S + DRAWS_S, sword->since_s);
         const Vec3 at = f->flight_ends.guard, fwd = f->flight_ends.axes.fwd;
         const Vec2 off = vec2_norm((Vec2){ at.x - f->hips.x, at.y - f->hips.y });
@@ -632,7 +633,7 @@ static void body_moves(Fight *fight, int32_t which, const Terrain *terrain, floa
     if (f->sword.where == SWORD_TAKEN) { /* he bends to it, and comes up with it */
         const float t = f->sword.since_s;
         const float bends =
-            shape_smooth(0, REACHES_S, t) - 0.6f * shape_smooth(REACHES_S, REACHES_S + DRAWS_S, t);
+            shape_smooth(0, BENDS_S, t) - 0.6f * shape_smooth(REACHES_S, REACHES_S + DRAWS_S, t);
         f->wants.ahead += 1.4f * f->bends_m * bends;
         f->wants.down_m += 0.6f * f->bends_m * bends;
     }

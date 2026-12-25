@@ -197,7 +197,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     Vec4 gusts;
     float over_mean[LOOK_GUST_BINS];
     Vec4 wave, pond, lit, shade, eyes[SIDE_COUNT], air, fresh, flood, fly_light, clouds, shock, hat,
-        hat_up;
+        hat_up, cracks[CRACKS_MAX];
 } FrameBlock;
 
 typedef struct { /* a mesh on the card */
@@ -802,6 +802,7 @@ static void upload_block(const LookScene *look) {
         .hat_up = vec4_of(look->hat_up, HAT_DEEP_M),
     };
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
+    memcpy(block.cracks, look->cracks, sizeof block.cracks);
     add_wind(&block, look);
     add_set(&block, look);
     for (int32_t side = 0; side < SIDE_COUNT; side++) {

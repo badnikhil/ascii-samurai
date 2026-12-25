@@ -30,11 +30,11 @@
 #define TURNS_S 0.4f
 #define RISES_QUICK 1.6f
 #define THROWER_RAD 1.31f /* the thrower's line, from the way the heavy one came */
-#define THROWER_CUTS_M 0.92f
-#define QUICK_CUTS_M 0.78f
+#define THROWER_CUTS_M 0.95f
+#define QUICK_CUTS_M 0.80f
 #define RAISES_FROM_M 1.1f
 #define BRAKES_PER_S 3.2f
-#define BRAKES_BEFORE_M 0.62f
+#define BRAKES_BEFORE_M 0.10f
 #define BOTH_MOST_S 2.6f
 #define THROWN_ASIDE_RAD (-0.45f)
 #define STICKS_FROM_M 0.75f
@@ -373,7 +373,7 @@ static void both_come(const Telling *t) {
         FighterWish *wish = &t->wish[tale->of[kinds[i]]];
         const Vec2 off = vec2_sub(cuts_from(tale, kinds[i]), level(f->hips));
         const float far_m = vec2_len(off);
-        wish->go_mps = far_m < 0.22f
+        wish->go_mps = far_m < 0.06f
                            ? (Vec2){ 0, 0 }
                            : vec2_scale(off, clampf(BRAKES_PER_S * (far_m - BRAKES_BEFORE_M), 0.5f,
                                                     BOTH_RUN_MPS) /
@@ -558,7 +558,7 @@ static void gather(const Telling *t) {
 static void all_come(const Telling *t) {
     /* each his own place on her blade */
     static const float ALONG_M[BANDIT_KINDS] = { 0.16f, 0, -0.08f };
-    static const float CUTS_M[BANDIT_KINDS] = { 1.20f, 0, 0.75f };
+    static const float CUTS_M[BANDIT_KINDS] = { 1.20f, 0, 1.14f };
     static const float BEFORE_S[BANDIT_KINDS] = { 0.17f, 0, 0.34f };
     FightTale *tale = t->tale;
     const Vec2 heavy_at = tale->place;
