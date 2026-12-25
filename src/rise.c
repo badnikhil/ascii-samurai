@@ -259,6 +259,26 @@ static void set_trunk(RisePose *pose, Vec3 up, Vec3 fwd, float bends) {
     part[PELVIS_LEFT] = part[CHEST_LEFT] = part[HEAD_LEFT] = left;
 }
 
+/* under his shoulder, or at the hilt he takes along */
+static Vec3 palm_on_ground(const Rise *rise, Vec3 hips, int32_t side) {
+    const BodyBuild *b = &rise->build;
+    const Vec3 ahead = rise->along, left = { -ahead.y, ahead.x, 0 };
+    const float trunk_m = b->to_waist_m + b->to_neck_m, out = side_sign(side);
+    Vec3 wrist = vec3_add(hips, vec3_add(vec3_scale(ahead, trunk_m + 0.04f),
+                                         vec3_scale(left, 1.15f * out * b->half_shoulders_m)));
+    wrist.z = rise->ground_m + PALM_M;
+    if (side == SIDE_RIGHT && rise->takes_hilt) {
+        const Vec3 shoulder = vec3_add(
+            hips, vec3_add(vec3_scale(ahead, trunk_m), vec3_scale(left, -b->half_shoulders_m)));
+        wrist = vec3_sub(rise->hilt, vec3_scale(ahead, 0.5f * b->hand_m));
+        wrist.z = rise->ground_m + PALM_M;
+        wrist = within((Vec3){ shoulder.x, shoulder.y, hips.z + 0.1f }, wrist,
+                       ARM_REACHES * (b->upper_arm_m + b->forearm_m));
+        wrist.z = fmaxf(wrist.z, rise->ground_m + PALM_M);
+    }
+    return wrist;
+}
+
 static RisePose on_hands_and_knees(const Rise *rise) {
     const BodyBuild *b = &rise->build;
     const Vec3 ahead = rise->along, left = { -ahead.y, ahead.x, 0 }, down = { 0, 0, -1 };
@@ -270,24 +290,9 @@ static RisePose on_hands_and_knees(const Rise *rise) {
     part[HEAD_UP] = vec3_norm((Vec3){ ahead.x, ahead.y, 0.9f });
     part[HIPS] =
         (Vec3){ rise->pelvis.x, rise->pelvis.y, rise->ground_m + KNEE_M + 0.96f * b->thigh_m };
-    const float trunk_m = b->to_waist_m + b->to_neck_m;
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const float out = side_sign(side);
-        Vec3 wrist =
-            vec3_add(part[HIPS], vec3_add(vec3_scale(ahead, trunk_m + 0.04f),
-                                          vec3_scale(left, 1.15f * out * b->half_shoulders_m)));
-        wrist.z = rise->ground_m + PALM_M;
-        if (side == SIDE_RIGHT && rise->takes_hilt) {
-            const Vec3 shoulder =
-                vec3_add(part[HIPS], vec3_add(vec3_scale(ahead, trunk_m),
-                                              vec3_scale(left, -b->half_shoulders_m)));
-            wrist = vec3_sub(rise->hilt, vec3_scale(ahead, 0.5f * b->hand_m));
-            wrist.z = rise->ground_m + PALM_M;
-            wrist = within((Vec3){ shoulder.x, shoulder.y, part[HIPS].z + 0.1f }, wrist,
-                           ARM_REACHES * (b->upper_arm_m + b->forearm_m));
-            wrist.z = fmaxf(wrist.z, rise->ground_m + PALM_M);
-        }
-        part[WRIST + side] = wrist;
+        part[WRIST + side] = palm_on_ground(rise, part[HIPS], side);
         part[ELBOW + side] =
             vec3_norm(vec3_add(vec3_scale(ahead, -1), vec3_scale(left, 0.5f * out)));
         part[FINGERS + side] = vec3_norm((Vec3){ ahead.x, ahead.y, -0.15f });
