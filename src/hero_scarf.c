@@ -108,6 +108,7 @@ static void cut_face(void) {
     }
     const FormCut cut = { FACE_COLS, FACE_ROWS, true, STUFF_SCARF };
     form_cut(&cut, points);
+    form_set_far(2, 2, FACE_ROWS);
 }
 
 /* A thick soft ring, its folds wound along it as in a cloth that was turned once in the hand. */
@@ -133,6 +134,7 @@ static void cut_loop(const Loop *loop) {
     }
     const FormCut cut = { LOOP_COLS, LOOP_ROWS, true, STUFF_SCARF };
     form_cut(&cut, points);
+    form_set_far(2, 2, LOOP_ROWS);
     form_set_shares(shares);
 }
 

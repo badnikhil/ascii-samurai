@@ -398,9 +398,16 @@ TEST(she_starts_at_a_place_of_the_island_and_nowhere_else) {
     const Vec3 her = scene.sim.world.ents[scene.marker].pos;
     CHECK_NEAR(her.x, pond_m.x + 17, 1e-3f);
     CHECK_NEAR(her.y, pond_m.y - 2, 1e-3f);
+    if (scene.sim.waterfall.is_there) { /* on its shore, and the camera has stepped back */
+        const Vec2 shore_m = waterfall_shore(&scene.sim.waterfall);
+        CHECK(scene_go_to_fall(&scene, (Vec2){ 0, 0 }));
+        CHECK_NEAR(scene.sim.world.ents[scene.marker].pos.x, shore_m.x, 1e-3f);
+        CHECK(scene.orbit.distance_m > 30);
+    }
     scene_shutdown(&scene);
     config.def = scene_find("flat");
     REQUIRE(scene_init(&scene, &config));
     CHECK(!scene_go_to(&scene, PLACE_POND, (Vec2){ 0, 0 }));
+    CHECK(!scene_go_to_fall(&scene, (Vec2){ 0, 0 }));
     scene_shutdown(&scene);
 }

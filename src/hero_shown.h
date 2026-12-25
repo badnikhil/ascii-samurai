@@ -16,9 +16,12 @@ typedef struct {
 
 bool hero_shown_init(HeroShown *shown, int32_t vertices_max);
 void hero_shown_shutdown(HeroShown *shown);
-/* All of `mesh` is hers, `hips` is counted from its origin. The blade alone may go faster. After a
- * pause or a jump in time she is drawn as she is. From the vertex `free_from` on it is something
- * that is thrown at her. */
-void hero_shown_glide(HeroShown *shown, SolidMesh *mesh, const FormFrame *hips, double time_s,
-                      int32_t free_from);
+typedef struct {
+    int32_t first, end;
+} VertexRange;
+/* All of `mesh` is hers; what is not in `moving` is no place yet, but carried by bones, and with
+ * her trunk nothing jumps, or something that is thrown at her. `hips` is counted from its origin.
+ * The blade alone may go faster. After a pause or a jump in time she is drawn as she is. */
+void hero_shown_glide(HeroShown *shown, SolidMesh *mesh, VertexRange moving, const FormFrame *hips,
+                      double time_s);
 #endif

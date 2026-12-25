@@ -133,7 +133,7 @@ On still, mild June evenings fireflies come out over the grass, most of them nea
 | Option | Meaning |
 |---|---|
 | `--detail auto\|full\|light` | work for the graphics card; `auto` picks `light` on graphics built into a processor. Also `detail=` in `settings.cfg` |
-| `--place NAME[:EAST:NORTH]` | on the island: she starts at the village, pond, ford, beach, bamboo, shrine hill, forest, pass or north shore, so many metres from its middle. `./play beach 17 rain` does this in plain words |
+| `--place NAME[:EAST:NORTH]` | on the island: she starts at the village, pond, ford, beach, bamboo, shrine hill, forest, pass or north shore, so many metres from its middle, or on the shore of the waterfall (`waterfall`; a few seeds have none). `./play beach 17 rain` does this in plain words |
 | `--orbit YAW:PITCH:DISTANCE` | hold the camera there: degrees and metres |
 | `--turn DEGREES` | with `--orbit`: go round her, degrees a second |
 | `--look-off NAME[,NAME...]` | leave out parts of the picture, to see what each does; a wrong name lists them |
@@ -371,6 +371,8 @@ On the island it may be cloudy at any of these hours; the scene `meadow` is alwa
 
     ./game --scene meadow --start 172:18.5    # day 172 at 18:30; sunset follows in three quarters of a real minute
     ./game --scene meadow --start 187:0       # full moon, midnight
+    ./game --scene waterfall --view world --start 186:15.3    # a river falls over basalt columns; a rainbow in the spray
+    ./game --scene waterfall --view world --start 320:15.2    # the same in low sun
     ./game --scene meadow --start 172:0       # no moon
     ./game --scene meadow --start 172:0 --night readable
 

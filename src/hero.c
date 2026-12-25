@@ -2,6 +2,7 @@
 
 #include <math.h>
 
+#include "fall_force.h"
 #include "fnv.h"
 #include "physics_constants.h"
 
@@ -112,7 +113,8 @@ void hero_step_control(Hero *hero, Entity *body, const Input *in, const HeroFoot
     const float dt_s = footing->dt_s;
     const Vec2 move = way_wanted(hero, in);
     const Foothold foothold = foothold_at(body, footing, vec2_norm(move));
-    const float pace_mps = pace_wanted(hero, in, dt_s);
+    const float dry_mps = pace_wanted(hero, in, dt_s);
+    const float pace_mps = dry_mps * fall_pace_factor(dry_mps, footing->water_m, footing->load_n);
     body->step_m = HERO_STEP_M;
     body->climb_mps = CLIMB_OF_PACE * fmaxf(pace_mps, hero->pace.walk_mps);
     const Vec2 free = without(along_the_rock(move, &foothold), hero->kept_off);

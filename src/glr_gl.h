@@ -57,6 +57,9 @@
                                                                   glGetQueryObjectui64v)           \
                                                                     X(PFNGLDELETEQUERIESPROC,      \
                                                                       glDeleteQueries)             \
+    X(PFNGLCOLORMASKPROC, glColorMask)                                                             \
+    X(PFNGLUNIFORM4IVPROC, glUniform4iv)                                                           \
+    X(PFNGLUNIFORM4FVPROC, glUniform4fv)                                                           \
     X(PFNGLGENERATEMIPMAPPROC, glGenerateMipmap)                                                   \
     X(PFNGLENABLEPROC, glEnable)                                                                   \
     X(PFNGLDISABLEPROC, glDisable)                                                                 \
@@ -73,6 +76,7 @@
     X(PFNGLGENBUFFERSPROC, glGenBuffers)                                                           \
     X(PFNGLBINDBUFFERPROC, glBindBuffer)                                                           \
     X(PFNGLBUFFERDATAPROC, glBufferData)                                                           \
+    X(PFNGLBUFFERSUBDATAPROC, glBufferSubData)                                                     \
     X(PFNGLDELETEBUFFERSPROC, glDeleteBuffers)                                                     \
     X(PFNGLBINDBUFFERBASEPROC, glBindBufferBase)                                                   \
     X(PFNGLGETUNIFORMBLOCKINDEXPROC, glGetUniformBlockIndex)                                       \
