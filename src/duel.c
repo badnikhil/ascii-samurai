@@ -28,7 +28,7 @@ static const Framing COMING = { FROM_BANK, 1.8f, 0.25f, 19, 0.24f, 3, 0 },
                      CREEPS = { FROM_BANK, -0.4f, 0.35f, 11.0f, 0.24f, 2, 0 },
                      FACE = { FROM_FRONT, 0, 0.95f, 5.0f, 0.03f, 6, 0.02f },
                      ALL = { FROM_BEHIND, 0.6f, 0.25f, 8.5f, 0.28f, 4, 1.10f },
-                     OFF = { FROM_BEHIND, 3.9f, 0.20f, 16.5f, 0.36f, 5, 0.75f };
+                     OFF = { FROM_BEHIND, 3.2f, 0.20f, 16.5f, 0.38f, 5, 0.10f };
 
 /* THROWER's sheath in his sash, (forward, left, up) from the pelvis, for legs as long as hers */
 static const Vec3 SHEATH_AT = { 0.13f, 0.175f, 0.135f }, SHEATH_WAY = { -0.84f, 0.22f, -0.42f };
