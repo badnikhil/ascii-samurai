@@ -44,7 +44,7 @@ FIXTURE(Window, window_setup, window_teardown)
 
 TEST_F(Window, escape_stops_and_dims_the_world_and_shows_the_menu) {
     App *app = fixture->app;
-    REQUIRE(open_renderer(app, WINDOW_SHOWN));
+    REQUIRE(app_open_renderer(app, WINDOW_SHOWN));
     window_frame(app, FRAME_S);
     CHECK_INT(sim_step_count(&app->scene.sim), 1);
     CHECK_NEAR(dim_of_the_world(app), 0.0f, 0.0);
@@ -83,14 +83,14 @@ TEST_F(Window, game_starts_with_the_rain_of_the_settings) {
 TEST_F(Window, game_starts_in_the_rain_of_its_argument) {
     App *app = fixture->app;
     app_free(app);
-    REQUIRE(parse_value_arg(app, "--rain", "8"));
+    REQUIRE(args_parse_value(&app->args, &app->ui, "--rain", "8"));
     REQUIRE(app_init(app));
     CHECK_NEAR(sim_atmosphere(&app->scene.sim)->rain_rate_mm_h, 8, 0.1);
 }
 
 TEST_F(Window, f11_and_the_setting_switch_the_window) {
     App *app = fixture->app;
-    REQUIRE(open_renderer(app, WINDOW_SHOWN));
+    REQUIRE(app_open_renderer(app, WINDOW_SHOWN));
     push_key(SDL_SCANCODE_F11);
     window_frame(app, FRAME_S);
     CHECK(window_is_fullscreen());
@@ -120,7 +120,7 @@ TEST_F(Window, closing_the_window_ends_the_loop_and_saves) {
 /* the offscreen window has no focus unless it is given: then a step is heard, paused it is not */
 TEST_F(Window, game_that_is_paused_goes_silent) {
     App *app = fixture->app;
-    REQUIRE(open_renderer(app, WINDOW_SHOWN));
+    REQUIRE(app_open_renderer(app, WINDOW_SHOWN));
     app_run_steps(app, 1);
     CHECK_NEAR(app->heard.loudness, 0.49f, 1e-6f); /* 70 %, squared */
     push_key(SDL_SCANCODE_ESCAPE);
@@ -133,7 +133,7 @@ TEST_F(Window, game_that_is_paused_goes_silent) {
 /* also the one step that this frame runs is posted in silence */
 TEST_F(Window, game_behind_another_window_is_silent) {
     App *app = fixture->app;
-    REQUIRE(open_renderer(app, WINDOW_SHOWN));
+    REQUIRE(app_open_renderer(app, WINDOW_SHOWN));
     SDL_HideWindow(SDL_GetKeyboardFocus());
     REQUIRE(!platform_has_focus());
     window_frame(app, FRAME_S);
@@ -150,7 +150,7 @@ TEST_F(Window, flat_stones_of_the_lane_are_heard_under_her_feet) {
     for (int32_t i = 0; i < 2; i++) {
         char *argv[] = { "game", "--scene", "lane", "--view", VIEWS[i] };
         app_free(app);
-        REQUIRE(parse_args(app, 5, argv) && app_init(app));
+        REQUIRE(args_parse(&app->args, &app->ui, 5, argv) && app_init(app));
         CHECK_NEAR(tone_of_a_landing_hz(app, (Vec2){ 64 - 7.6f, 64 - 0.9f }), 165, 20);
     }
 }
@@ -159,7 +159,7 @@ TEST_F(Window, crickets_are_heard_in_a_summer_night) {
     App *app = fixture->app;
     char *argv[] = { "game", "--scene", "meadow", "--start", "230:22.5" };
     app_free(app);
-    REQUIRE(parse_args(app, 5, argv) && app_init(app));
+    REQUIRE(args_parse(&app->args, &app->ui, 5, argv) && app_init(app));
     int32_t chirps = 0;
     for (int32_t i = 0; i < 5 * SIM_HZ; i++) {
         app_run_steps(app, 1);
@@ -249,8 +249,8 @@ TEST_F(Window, film_shows_slow_time_and_look_off_blow_ends_it) {
 
 TEST_F(Window, sound_file_needs_a_headless_run) {
     char *argv[] = { "game", "--wav", "x.wav", "--headless" };
-    CHECK(!parse_args(fixture->app, 3, argv));
-    CHECK(parse_args(fixture->app, 4, argv));
+    CHECK(!args_parse(&fixture->app->args, &fixture->app->ui, 3, argv));
+    CHECK(args_parse(&fixture->app->args, &fixture->app->ui, 4, argv));
 }
 
 /* prints one warning */
@@ -325,7 +325,7 @@ TEST(printed_hash_covers_every_grid_of_the_picture_and_the_air) {
 
 TEST_F(Window, frame_is_lit_by_the_scenes_light_and_the_night_setting) {
     App *app = fixture->app;
-    CHECK(parse_value_arg(app, "--start", "172:0"));
+    CHECK(args_parse_value(&app->args, &app->ui, "--start", "172:0"));
     app_free(app);
     REQUIRE(app_init(app));
     CHECK_INT(sim_clock(&app->scene.sim)->day_of_year, 172);
@@ -333,7 +333,7 @@ TEST_F(Window, frame_is_lit_by_the_scenes_light_and_the_night_setting) {
     const GlrFrame dark = app_frame(app);
     CHECK(dark.lit);
     CHECK_NEAR(rgbf_luminance(dark.grade.light), 0.5f, 0.02f);
-    CHECK(parse_value_arg(app, "--night", "readable"));
+    CHECK(args_parse_value(&app->args, &app->ui, "--night", "readable"));
     CHECK_NEAR(rgbf_luminance(app_frame(app).grade.light), 2, 1e-3f);
 }
 
@@ -342,7 +342,7 @@ TEST_F(Window, panel_shows_the_light_on_level_ground) {
     App *app = fixture->app;
     scene_start_at(&app->scene, 355, 12 * CLOCK_HOUR_S);
     app->ui.hud = HUD_FULL;
-    draw_hud(app);
+    app_draw_hud(app);
     CHECK(hud_shows(app, "12:00"));
     CHECK(hud_shows(app, "355"));
     char lux[32];
@@ -382,7 +382,8 @@ TEST_F(Window, scene_argument_picks_the_scene) {
     window_frame(fixture->app, FRAME_S);
     CHECK_INT(fixture->app->scene.sim.world.nents, 1);
     CHECK(hud_shows(fixture->app, "flat"));
-    CHECK(!parse_value_arg(fixture->app, "--scene", "nosuch")); /* prints one line */
+    CHECK(!args_parse_value(&fixture->app->args, &fixture->app->ui, "--scene",
+                            "nosuch")); /* prints one line */
     glr_shutdown();
 }
 
@@ -394,7 +395,7 @@ TEST_F(Window, scene_sets_the_day_and_hour_and_the_start_argument_wins) {
     CHECK_INT(sim_clock(&app->scene.sim)->day_of_year, 355);
     CHECK_NEAR(clock_hour(sim_clock(&app->scene.sim)), 12, 1e-6);
     app_free(app);
-    REQUIRE(parse_value_arg(app, "--start", "80:3"));
+    REQUIRE(args_parse_value(&app->args, &app->ui, "--start", "80:3"));
     REQUIRE(app_init(app));
     CHECK_INT(sim_clock(&app->scene.sim)->day_of_year, 80);
     CHECK_NEAR(clock_hour(sim_clock(&app->scene.sim)), 3, 1e-6);
@@ -406,22 +407,22 @@ TEST_F(Window, panel_shows_the_heights_of_sun_and_moon_and_the_scenes_own_keys) 
     App *app = fixture->app;
     app->ui.hud = HUD_FULL;
     scene_start_at(&app->scene, 172, 12 * CLOCK_HOUR_S);
-    draw_hud(app);
+    app_draw_hud(app);
     CHECK(hud_shows(app, "78.4 deg"));
     CHECK(hud_shows(app, "77.5 deg")); /* as --almanac 172 prints it */
     CHECK(hud_shows(app, "0 %"));
     CHECK(hud_shows(app, "12:00:00 x60"));
     scene_start_at(&app->scene, 186, 12 * CLOCK_HOUR_S); /* full moon */
-    draw_hud(app);
+    app_draw_hud(app);
     CHECK(hud_shows(app, "100 %"));
     scene_start_at(&app->scene, 172, 0); /* 35 - 90 + 23.4 */
-    draw_hud(app);
+    app_draw_hud(app);
     CHECK(hud_shows(app, " -31.6 deg 0 lux"));
     app_free(app);
     app->args.scene = &WINTER_NOON;
     app->args.debug = true;
     REQUIRE(app_init(app));
-    draw_hud(app);
+    app_draw_hud(app);
     CHECK(hud_shows(app, "31.6 deg"));
     CHECK(hud_shows(app, "F5 start   F7 pond   2 snow"));
 }
@@ -442,7 +443,7 @@ TEST(usage_lists_every_scene) {
     char text[4096];
     FILE *file = tmpfile();
     REQUIRE(file != NULL);
-    usage(file);
+    args_usage(file);
     rewind(file);
     text[fread(text, 1, sizeof text - 1, file)] = '\0';
     fclose(file);
@@ -459,9 +460,9 @@ TEST(start_argument_is_read_whole) {
         "172:nan", "172:-1", "172:3x", "x:3", ":3",    "172:inf"
     };
     for (size_t i = 0; i < sizeof REFUSED / sizeof REFUSED[0]; i++) {
-        CHECK(!parse_value_arg(app, "--start", REFUSED[i]));
+        CHECK(!args_parse_value(&app->args, &app->ui, "--start", REFUSED[i]));
     }
-    CHECK(parse_value_arg(app, "--start", "365:23.5"));
+    CHECK(args_parse_value(&app->args, &app->ui, "--start", "365:23.5"));
     CHECK_INT(app->args.start_day, 365);
     CHECK_NEAR(app->args.start_hour, 23.5, 0.0);
     free(app);
@@ -472,12 +473,12 @@ TEST(rain_argument_is_read_whole_and_the_game_starts_in_that_rain) {
     REQUIRE(app);
     static const char *const REFUSED[] = { "", "x", "8mm", "-1", "nan", "inf", "201" };
     for (size_t i = 0; i < sizeof REFUSED / sizeof REFUSED[0]; i++) {
-        CHECK(!parse_value_arg(app, "--rain", REFUSED[i]));
+        CHECK(!args_parse_value(&app->args, &app->ui, "--rain", REFUSED[i]));
         CHECK(!app->args.has_rain);
     }
-    CHECK(parse_value_arg(app, "--rain", "0"));
+    CHECK(args_parse_value(&app->args, &app->ui, "--rain", "0"));
     CHECK(app->args.has_rain);
-    CHECK(parse_value_arg(app, "--rain", "8.5"));
+    CHECK(args_parse_value(&app->args, &app->ui, "--rain", "8.5"));
     CHECK_NEAR(app->args.rain_mm_h, 8.5, 0);
     free(app);
 }
@@ -485,10 +486,10 @@ TEST(rain_argument_is_read_whole_and_the_game_starts_in_that_rain) {
 TEST(seed_argument_is_checked_like_the_settings_line) {
     App *app = new_app();
     REQUIRE(app);
-    CHECK(parse_value_arg(app, "--seed", "42"));
+    CHECK(args_parse_value(&app->args, &app->ui, "--seed", "42"));
     CHECK_INT(app->ui.settings.seed, 42);
-    CHECK(!parse_value_arg(app, "--seed", "3000000000"));
-    CHECK(!parse_value_arg(app, "--seed", "x"));
+    CHECK(!args_parse_value(&app->args, &app->ui, "--seed", "3000000000"));
+    CHECK(!args_parse_value(&app->args, &app->ui, "--seed", "x"));
     CHECK(!menu_has_unsaved(&app->ui.menu));
     free(app);
 }
@@ -531,7 +532,8 @@ static App *new_app(void) {
 /* the game started again as from the command line, with its window */
 static bool restart(App *app, char **argv, int argc) {
     app_free(app);
-    return parse_args(app, argc, argv) && app_init(app) && open_renderer(app, WINDOW_SHOWN);
+    return args_parse(&app->args, &app->ui, argc, argv) && app_init(app) &&
+           app_open_renderer(app, WINDOW_SHOWN);
 }
 
 static void press_hour_pause_and_place(App *app) {
