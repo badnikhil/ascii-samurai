@@ -3,9 +3,9 @@
 #include "physics_constants.h"
 
 /* The power of the falling water is rho g Q H; a small, fixed share of it becomes sound. TASTE: the
- * share, set so that at the pool's shore it is some 74 dB; no measured level of a fall of this size
+ * share, set so that at the pool's shore it is some 70 dB; no measured level of a fall of this size
  * was looked up. */
-#define HEARD_SHARE 3.0e-8f
+#define HEARD_SHARE 1.2e-8f
 #define AIR_RAYL 413.0f /* Pa s/m: density of air times the speed of sound */
 #define FOOT_M 2.2f     /* the source is as broad as that: nearer than this it gets no louder */
 #define ROAR_LOW_HZ 45.0f
@@ -19,7 +19,7 @@
 #define FAR_M 60.0f
 #define MUFFLED_HZ 480.0f
 #define MUFFLED_PART 0.28f /* of the hiss, behind the sheet */
-#define ON_HER_PA 0.30f    /* the water that breaks on her own head, at a full load */
+#define ON_HER_PA 0.19f    /* the water that breaks on her own head, at a full load */
 #define FULL_LOAD_N 500.0f
 #define PULSE_HZ 1.3f
 
