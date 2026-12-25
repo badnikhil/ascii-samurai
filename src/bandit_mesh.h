@@ -8,8 +8,8 @@
 #include "solid_mesh.h"
 
 /* of all three */
-#define BANDIT_VERTICES 30000
-#define BANDIT_INDICES 160000
+#define BANDIT_VERTICES 40000
+#define BANDIT_INDICES 200000
 
 /* places are counted from `origin`; adds to what the mesh holds */
 void bandit_mesh_add(SolidMesh *mesh, const Bandit *bandit, Vec3 origin, float alpha);
