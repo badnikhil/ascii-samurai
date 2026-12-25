@@ -55,4 +55,6 @@ int32_t fight_steel_part(SteelFighter all[], int32_t count, FightEvent events[],
 float fight_steel_depth(const SteelFighter all[], int32_t count, int32_t *who, int32_t *whom);
 /* does one of these two blades lie on the other side of the other than a moment ago? */
 bool fight_steel_jumped(const SteelFighter was[], const SteelFighter now[], int32_t a, int32_t b);
+/* the one of the same pair and kind among them, or `count` */
+int32_t fight_event_same(const FightEvent events[], int32_t count, const FightEvent *event);
 #endif

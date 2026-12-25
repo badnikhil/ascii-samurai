@@ -302,6 +302,16 @@ static void push_bodies(SteelFighter all[], const Rows *rows) {
     }
 }
 
+int32_t fight_event_same(const FightEvent events[], int32_t count, const FightEvent *event) {
+    int32_t same = 0;
+    while (same < count && !(events[same].with == event->with && events[same].who == event->who &&
+                             events[same].whom == event->whom)) {
+        same++;
+    }
+    return same;
+}
+
+/* one for each pair and step: the hardest place, all of the impulse */
 static int32_t tell(const SteelFighter all[], const Rows *rows, FightEvent events[], int32_t count,
                     int32_t most) {
     for (int32_t i = 0; i < rows->count; i++) {
@@ -313,11 +323,7 @@ static int32_t tell(const SteelFighter all[], const Rows *rows, FightEvent event
         FightEvent event = row->event;
         event.impulse_ns = row->impulse;
         event.slide_mps = vec3_len(vec3_sub(speed, vec3_scale(row->n, vec3_dot(speed, row->n))));
-        int32_t same = 0; /* one for each pair and step: the hardest place, all of the impulse */
-        while (same < count && !(events[same].with == event.with && events[same].who == event.who &&
-                                 events[same].whom == event.whom)) {
-            same++;
-        }
+        const int32_t same = fight_event_same(events, count, &event);
         if (same == most) {
             continue;
         }
