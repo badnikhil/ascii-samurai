@@ -338,9 +338,11 @@ static bool step_of_guard(const Feet *f, Vec2 falls, FootPlan *plan) {
         fabsf(remainderf(toes_of(f, SIDE_RIGHT) - f->foot[SIDE_RIGHT].to_rad, TAU_F));
     const float turned = fmaxf(turned_left, turned_right);
     if (vec2_len(lacks) / (STEP_FROM * f->leg_m) + turned / TURN_FROM > 1) {
-        /* the one that is left behind, else the one that bears less */
+        /* the one whose way there is his way too, else the one that bears less */
         const bool on_right = vec2_len(vec2_sub(falls, right)) < vec2_len(vec2_sub(falls, left));
-        int32_t side = goes ? 1 - first : on_right ? SIDE_LEFT : SIDE_RIGHT;
+        /* `lacks` is the right one's way into the guard, the left one's is the opposite */
+        const int32_t onward = vec2_dot(lacks, go) > 0 ? SIDE_RIGHT : SIDE_LEFT;
+        int32_t side = goes ? onward : on_right ? SIDE_LEFT : SIDE_RIGHT;
         if (turned > 0.5f * TURN_FROM && !goes) { /* or the one that points most astray */
             side = turned_left > turned_right ? SIDE_LEFT : SIDE_RIGHT;
         }

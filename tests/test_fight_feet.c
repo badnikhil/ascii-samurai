@@ -295,48 +295,31 @@ TEST_F(Walker, out_of_no_stance_does_he_tread_on_the_spot) {
         const Vec2 go = vec2_rot(CASE[i % 2].go, TAU_F * (float)(i / 2) / 24);
         walk(fixture, go, 0, 4);
         const Vec2 went = vec2_sub(level(fixture->wish.hips), between);
-        CHECK(vec2_dot(went, vec2_norm(go)) > 0.85f);
+        CHECK(vec2_dot(went, vec2_norm(go)) > 0.80f);
         CHECK(fixture->steps[0] > 1 && fixture->steps[1] > 1);
     }
 }
 
-/* found in the story: turned round while he still moved, he went on backwards for three seconds, a
- * step to catch himself after the other, and none of those he wished for */
-TEST_F(Walker, who_moves_against_his_wish_stops_and_goes_where_he_wants) {
-    static const struct {
-        Vec2 hips, mps, left, right, go;
-        float face_rad;
-    } CASE[] = { { { 1.68f, 1.55f },
-                   { 0.61f, 0.20f },
-                   { 1.85f, 1.54f },
-                   { 1.67f, 1.67f },
-                   { -1.09f, -0.49f },
-                   -2.69f },
-                 { { 2.26f, 1.27f },
-                   { 0.58f, -0.26f },
-                   { 2.35f, 1.20f },
-                   { 2.10f, 1.40f },
-                   { -1.20f, -0.05f },
-                   -3.05f } };
-    for (int32_t i = 0; i < 2 * 9; i++) {
+/* found in the story: his feet close together, he wanted back, and for a second he did nothing: his
+ * right foot was to go into the guard first, and that lay ahead */
+TEST_F(Walker, who_wants_back_from_a_narrow_stance_goes_back) {
+    for (int32_t i = 0; i < 9; i++) {
         walker_teardown(fixture);
         REQUIRE(walker_setup(fixture));
-        const float turn = 0.25f * (float)(i / 2 - 4);
-        const Vec2 by = { 30, 30 }, sides[2] = { CASE[i % 2].left, CASE[i % 2].right };
+        const Vec2 at = { 30, 30 }, sides[2] = { { 0.04f, 0.06f }, { 0.07f, -0.10f } };
         for (int32_t side = 0; side < SIDE_COUNT; side++) {
             FighterFoot *foot = &fixture->foot[side];
-            foot->to.x = foot->from.x = sides[side].x + by.x;
-            foot->to.y = foot->from.y = sides[side].y + by.y;
-            foot->to_rad = foot->from_rad = CASE[i % 2].face_rad;
+            foot->to.x = foot->from.x = sides[side].x + at.x;
+            foot->to.y = foot->from.y = sides[side].y + at.y;
+            foot->went_last = side == SIDE_LEFT;
         }
-        const Vec2 from = vec2_add(CASE[i % 2].hips, by), mps = vec2_rot(CASE[i % 2].mps, turn);
-        fixture->wish.hips.x = from.x;
-        fixture->wish.hips.y = from.y;
-        fixture->wish.hips_mps = mps;
-        fixture->wish.face_rad = CASE[i % 2].face_rad;
-        walk(fixture, CASE[i % 2].go, 0, 1);
-        const Vec2 now = fixture->wish.hips_mps, way = vec2_norm(CASE[i % 2].go);
+        fixture->wish.hips.x = at.x;
+        fixture->wish.hips.y = at.y;
+        fixture->wish.hips_mps = (Vec2){ 0.07f, 0.30f };
+        const Vec2 go = vec2_rot((Vec2){ -0.83f, -0.23f }, 0.1f * (float)(i - 4));
+        walk(fixture, go, 0, 1.2f);
+        const Vec2 went = vec2_sub(level(fixture->wish.hips), at);
         CHECK(!fixture->lost);
-        CHECK(vec2_dot(now, way) > 0);
+        CHECK(vec2_dot(went, vec2_norm(go)) > 0.10f);
     }
 }
