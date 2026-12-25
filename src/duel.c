@@ -4,6 +4,8 @@
 #define BEHIND_HER_RAD (-0.36f) /* so far beside the way she faces it looks */
 #define LANDS_S 0.45f           /* of the beat in which the two run in: the first man is down */
 
+#define THROWN_LEFT_RAD 0.45f /* the tall one flies farthest that way */
+
 typedef struct { /* metres along the way, and from there to the camera */
     float ahead_m, far_m, per_s, pitch_rad;
 } Framing;
@@ -84,8 +86,9 @@ DuelView duel_view(const Duel *duel, const Terrain *terrain) {
     const Framing *framing = framing_of(tale);
     const bool is_late = tale->beat >= BEAT_GATHER;
     const Vec2 way = is_late ? tale->way : duel->way;
-    const Vec2 at =
-        vec2_add(is_late ? tale->place : duel->place, vec2_scale(way, framing->ahead_m));
+    const Vec2 at = vec2_add(
+        is_late ? tale->place : duel->place,
+        vec2_scale(vec2_rot(way, framing == &OFF ? THROWN_LEFT_RAD : 0), framing->ahead_m));
     return (DuelView){ { at.x, at.y, terrain_height(terrain, at.x, at.y) + VIEW_UP_M },
                        atan2f(way.y, way.x) + (is_late ? BEHIND_HER_RAD : PI_F / 2),
                        framing->pitch_rad,

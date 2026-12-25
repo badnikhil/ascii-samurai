@@ -21,8 +21,9 @@
 #define LONGEST 1.02f    /* from the other foot */
 #define LOST 1.75f       /* thrown with some 3.6 m/s: from there on he goes down */
 #define FROM_HIPS 0.60f
-#define FOLLOWS_MPS 5.0f /* a foot in the air goes after him */
-#define HIND_BEARS 0.35f /* so far behind him, in legs, the hind foot bears no more */
+#define FOLLOWS_MPS 5.0f  /* a foot in the air goes after him */
+#define SETS_DOWN_S 0.07f /* before that nobody knows where his hips will be */
+#define HIND_BEARS 0.35f  /* so far behind him, in legs, the hind foot bears no more */
 #define BEARS_ALONG_M 0.10f
 #define BEARS_M 0.035f /* so far his weight may miss its goal */
 #define KEEPS_LEAD 0.25f
@@ -162,7 +163,8 @@ void fight_feet_step(FighterFoot foot[SIDE_COUNT], const FeetWish *wish, const B
             }
         }
         if (foot[side].left_s > 0) {
-            if (wish->cuts ? !is_pushed_out(wish) : vec2_len(wish->wanted_mps) < GOES_FROM_MPS) {
+            const bool may_stop = wish->cuts || vec2_len(wish->wanted_mps) < GOES_FROM_MPS;
+            if (may_stop && foot[side].left_s < SETS_DOWN_S) {
                 stays_in_reach(&foot[side], wish, build, terrain, dt_s);
             }
             in_air++;
