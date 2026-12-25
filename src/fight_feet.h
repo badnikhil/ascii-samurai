@@ -12,14 +12,17 @@ typedef struct {
     Vec3 from, to;          /* of the ankle over the ground */
     float from_rad, to_rad; /* the way the toes point */
     float step_s, left_s;   /* the step takes so long, and so much of it is left; 0: it stands */
+    bool leads;             /* chosen to go first; the other one follows */
 } FighterFoot;
 
 typedef struct {
     Vec3 hips;
     Vec2 hips_mps, wanted_mps;
     float face_rad;
-    bool cuts;   /* the front foot goes to cut_to, at once, and stays there as long as this holds */
-    Vec2 cut_to; /* a place in the world */
+    bool cuts; /* the front foot goes to cut_to, at once, and stays there as long as this holds */
+    /* A place in the world. One who runs v fast needs 0.35 m + 0.45 s * v from his hips to it, or
+     * he overruns it: then he steps on after his weight. */
+    Vec2 cut_to;
     float hurry; /* 0 calm .. 1 as fast as he can */
 } FeetWish;
 
