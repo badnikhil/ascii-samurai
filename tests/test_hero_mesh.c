@@ -265,6 +265,19 @@ TEST_F(Studio, there_is_no_hole_where_two_parts_meet) {
     }
 }
 
+/* A hole that is open for one picture is a flash: so nearly every step is looked at. */
+TEST_F(Studio, her_forearms_end_in_her_sleeves_at_any_moment) {
+    int32_t outside = 0;
+    while (next_move(fixture, test_part(5) < 5 ? 9 : 3)) {
+        for (int32_t side = 0; side < SIDE_COUNT; side++) {
+            const int32_t is_out =
+                end_outside(fixture, PART_HAND + side * PARTS_OF_A_HAND, false, PART_SLEEVE + side);
+            outside += is_out > 0;
+        }
+    }
+    CHECK_INT(outside, 0);
+}
+
 /* What is painted by a place on a part would be smeared over a triangle that jumps in it. */
 TEST_F(Studio, surface_coordinates_run_on_without_a_jump) {
     const SolidMesh *m = &fixture->mesh;
