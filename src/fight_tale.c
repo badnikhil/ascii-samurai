@@ -21,7 +21,7 @@
 #define PRESSES_S 0.60f
 #define THROWN_S 0.45f
 #define BOTH_RUN_MPS 3.0f
-#define FAN_RAD 0.87f
+#define FAN_RAD 0.45f
 #define TURNS_S 0.4f
 #define RISES_QUICK 1.6f
 #define THROWER_RAD 1.31f /* the thrower's line, from the way the heavy one came */
@@ -549,7 +549,7 @@ static void gather(const Telling *t) {
 /* The heavy one runs in; the other two strike just before him: one, two, and all his weight. */
 static void all_come(const Telling *t) {
     /* each his own place on her blade */
-    static const float ALONG_M[BANDIT_KINDS] = { 0.22f, 0, -0.20f };
+    static const float ALONG_M[BANDIT_KINDS] = { 0.16f, 0, -0.08f };
     static const float CUTS_M[BANDIT_KINDS] = { 1.20f, 0, 0.75f };
     static const float BEFORE_S[BANDIT_KINDS] = { 0.17f, 0, 0.34f };
     FightTale *tale = t->tale;
