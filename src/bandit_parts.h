@@ -29,7 +29,10 @@ typedef enum { /* stuff.glsl reads these as well; the villagers have 64 to 79 */
 #define BANDIT_FIRST_PART 128 /* hers and the leaf of the film are below */
 #define BANDIT_PARTS_EACH 42
 #define HOOPS_MAX 28
+/* NetCut.mark: what is painted by its place */
 #define BANDIT_MARK_TRUNK 4
+#define BANDIT_MARK_NECK 6
+#define BANDIT_MARK_ROUGH 8 /* a cropped head, a scar */
 
 typedef struct {
     SolidMesh *mesh;
@@ -57,6 +60,15 @@ void bandit_pipe(BanditFigure *f, const NetCut *cut, const Hoop *hoops);
 /* `v`, which goes with a limb that lay along `from`, when that lies along `to` (both unit) */
 Vec3 bandit_turned(Vec3 v, Vec3 from, Vec3 to);
 
+/* forward, left and up, in her measures: from the neck, from the pelvis, from the head */
+Vec3 bandit_on_chest(const BanditFigure *f, Vec3 at);
+Vec3 bandit_on_hips(const BanditFigure *f, Vec3 at);
+Vec3 bandit_on_head(const BanditFigure *f, Vec3 at);
+/* how far the ends in that direction round him are off, between the nearest two that are known */
+Vec3 bandit_swung(const BanditFigure *f, Swing which, float ahead, float left);
+
+/* bandit_head.c: neck, face, hair, hood and mask */
+void bandit_head(BanditFigure *f);
 /* bandit_arms.c: his swords, sheaths and hands */
 void bandit_swords(BanditFigure *f);
 /* returns where the wrist is that belongs to the hand as drawn */

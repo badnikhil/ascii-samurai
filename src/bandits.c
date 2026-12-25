@@ -43,6 +43,7 @@ BodyBuild bandit_build(BanditKind kind) {
     BodyBuild build = body_build_scaled(&HER_BUILD, own->stature_m / STATURE_M);
     build.half_shoulders_m *= own->shoulders;
     build.half_hips_m *= own->hips;
+    build.to_head_m *= 0.88f; /* men with short necks */
     return build;
 }
 
