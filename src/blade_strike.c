@@ -46,6 +46,7 @@ static int32_t things_near(const BladeWay *way, const Colliders *colliders, cons
 static Thing thing_of_collider(const Colliders *c, ColliderId id);
 static Thing thing_of_body(const Bodies *b, BodyId id);
 static Touch first_touch(const BladeWay *way, float after, const Thing *things, int32_t count);
+static Touch touch_of(const BladeWay *way, float after, const Thing *thing, int32_t number);
 static float touch_in_piece(const Thing *thing, const BladeLine *from, const BladeLine *to,
                             Nearest *out);
 static BladeLine line_at(const BladeWay *way, const Thing *thing, float share);
@@ -175,26 +176,28 @@ static Thing thing_of_body(const Bodies *b, BodyId id) {
 static Touch first_touch(const BladeWay *way, float after, const Thing *things, int32_t count) {
     Touch first = { .thing = -1, .share = 1 };
     for (int32_t i = 0; i < count; i++) {
-        const Thing *thing = &things[i];
-        const int32_t piece0 = (int32_t)(after * CUT_PIECES);
-        BladeLine from = line_at(way, thing, after);
-        for (int32_t piece = piece0; piece < CUT_PIECES && !thing->passed; piece++) {
-            const float begin = piece == piece0 ? after : (float)piece / CUT_PIECES;
-            const float length = (float)(piece + 1) / CUT_PIECES - begin;
-            const BladeLine to = line_at(way, thing, begin + length);
-            Nearest at;
-            const float part = touch_in_piece(thing, &from, &to, &at);
-            if (part <= 1) {
-                const float share = begin + part * length;
-                if (share < first.share) {
-                    first = (Touch){ i, share, at };
-                }
-                break;
-            }
-            from = to;
-        }
+        const Touch touch = touch_of(way, after, &things[i], i);
+        first = touch.share < first.share ? touch : first;
     }
     return first;
+}
+
+/* with the one thing, which has that number; its share is 1 when the blade passes it by */
+static Touch touch_of(const BladeWay *way, float after, const Thing *thing, int32_t number) {
+    const int32_t piece0 = (int32_t)(after * CUT_PIECES);
+    BladeLine from = line_at(way, thing, after);
+    for (int32_t piece = piece0; piece < CUT_PIECES && !thing->passed; piece++) {
+        const float begin = piece == piece0 ? after : (float)piece / CUT_PIECES;
+        const float length = (float)(piece + 1) / CUT_PIECES - begin;
+        const BladeLine to = line_at(way, thing, begin + length);
+        Nearest at;
+        const float part = touch_in_piece(thing, &from, &to, &at);
+        if (part <= 1) {
+            return (Touch){ number, begin + part * length, at };
+        }
+        from = to;
+    }
+    return (Touch){ .thing = -1, .share = 1 };
 }
 
 /* The part of the piece (0..1) after which the blade touches while closing in, or SHAPE_MISSED.
