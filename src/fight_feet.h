@@ -8,6 +8,8 @@
 #include "stance.h"
 #include "terrain.h"
 
+#define RUNS_FROM_MPS 1.6f /* faster than that nobody walks */
+
 typedef struct {
     Vec3 from, to;          /* of the ankle over the ground */
     float from_rad, to_rad; /* the way the toes point */

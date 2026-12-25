@@ -26,7 +26,6 @@
 #define STEP_IN_PER_S 5.0f
 #define STEP_IN_MPS 1.2f
 #define FRONT_FOOT_M 0.27f
-#define RUNS_FROM_MPS 1.6f
 #define RUN_IN_M 0.35f
 #define RUN_IN_S 0.22f
 /* who runs leans into it, and more while he gets faster */
