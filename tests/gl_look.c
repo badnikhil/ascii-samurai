@@ -17,8 +17,8 @@
 #define CUT_STEPS 20 /* of the draw cut: its arc is at its brightest */
 #define NIGHT_H 23
 #define DOWNPOUR_MM_H 20.0f
-#define WATER_UNDER_M 0.05f /* WATER_M in common.glsl */
-#define GLOW 8              /* of 255: a light thing brightens all round it by less */
+#define WATER_UNDER_M 0.05f               /* WATER_M in common.glsl */
+#define GLOW 8                            /* of 255: a light thing brightens all round it by less */
 #define VILLAGE_AT_M ((Vec2){ 541, 385 }) /* trodden earth, on the island of seed 7 */
 #define LAKE_AT_M ((Vec2){ 444, 344 })    /* its shore: she sees herself */
 #define IN_LAKE_AT_M ((Vec2){ 448, 341 })
@@ -139,6 +139,7 @@ TEST(nothing_of_the_world_shines_when_it_is_all_dark) {
         if (!studio_setup(&studio, scene_at(i)->name)) {
             return; /* no display, or it has failed already */
         }
+        studio.scene.sim.bandits.count = 0; /* they are lit as she is, wherever they stand */
         turn_to_camera(&studio, studio.scene.orbit.yaw_rad, 0.75f, 11);
         REQUIRE(take(&studio, (Change){ 0 }, whole));
         REQUIRE(take(&studio, (Change){ .all_dark = true }, other));
@@ -156,11 +157,11 @@ TEST(nothing_of_the_world_shines_when_it_is_all_dark) {
 
 /* and those that no picture of a test shows: a new file in assets/look counts by itself */
 TEST(every_shader_of_the_world_knows_the_dimming) {
-    static const char *const NOT_THE_WORLD[] = { "blow.glsl",  "develop.glsl",    "glow.glsl",
-                                                 "her.glsl",   "overlay.glsl",    "her_under.glsl",
-                                                 "stuff.glsl", "letter_ramp.glsl", "strewn.glsl",
-                                                 "lamps.glsl", "lamp_ground.glsl", "lamp_shadow.glsl",
-                                                 "letter_lamps.glsl" };
+    static const char *const NOT_THE_WORLD[] = {
+        "blow.glsl",        "develop.glsl",     "glow.glsl",        "her.glsl",    "overlay.glsl",
+        "her_under.glsl",   "stuff.glsl",       "letter_ramp.glsl", "strewn.glsl", "lamps.glsl",
+        "lamp_ground.glsl", "lamp_shadow.glsl", "letter_lamps.glsl"
+    };
     static char text[1 << 16];
     DIR *folder = opendir("assets/look");
     REQUIRE(folder);
@@ -275,7 +276,8 @@ TEST_F(Island, ground_is_closed_and_lies_still) {
     for (int32_t y = open.top; y < open.bottom; y++) {
         for (int32_t x = open.left; x < open.right; x++) {
             const uint8_t *px = whole + (y * FB_W + x) * 3;
-            black += px[0] < 25 && px[1] < 25 && px[2] < 25; /* the night between letters: 14 to 20 */
+            black +=
+                px[0] < 25 && px[1] < 25 && px[2] < 25; /* the night between letters: 14 to 20 */
         }
     }
     CHECK(black < size_of(open) / 100);
