@@ -93,3 +93,11 @@ bool glr_gl_ok(const char *stage) {
     }
     return ok;
 }
+
+bool glr_fbo_is_whole(const char *name) {
+    const bool ok = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    if (!ok) {
+        fprintf(stderr, "look: this card has no framebuffer for the %s\n", name);
+    }
+    return ok;
+}

@@ -1,0 +1,135 @@
+#include "glr_mesh.h"
+
+#include <stddef.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "glr_programs.h"
+#include "hero_mesh.h"
+
+static GLuint bones_buffer;
+
+static bool is_sent(MeshBuffers *buffers, const SolidMesh *mesh);
+
+void glr_mesh_init(MeshBuffers *buffers) {
+    glGenBuffers(1, &buffers->vertices);
+    glGenBuffers(1, &buffers->indices);
+    glGenBuffers(1, &buffers->letters);
+    glGenBuffers(1, &buffers->letter_lamps);
+    glGenVertexArrays(1, &buffers->mesh_vao);
+    glBindVertexArray(buffers->mesh_vao);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffers->indices);
+    glBindBuffer(GL_ARRAY_BUFFER, buffers->vertices);
+    const GLsizei vertex = sizeof(MeshVertex), letter = sizeof(MeshLetter);
+#define FIELD(type, member) (const void *)offsetof(type, member)
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, vertex, FIELD(MeshVertex, pos));
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, vertex, FIELD(MeshVertex, normal));
+    glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, vertex, FIELD(MeshVertex, place));
+    glVertexAttribIPointer(3, 1, GL_UNSIGNED_BYTE, vertex, FIELD(MeshVertex, stuff));
+    glVertexAttribPointer(4, 3, GL_FLOAT, GL_FALSE, vertex, FIELD(MeshVertex, weave));
+    glVertexAttribIPointer(5, 1, GL_UNSIGNED_BYTE, vertex, FIELD(MeshVertex, part));
+    glVertexAttribPointer(6, 1, GL_UNSIGNED_BYTE, GL_TRUE, vertex, FIELD(MeshVertex, share));
+    for (GLuint i = 0; i < 7; i++) {
+        glEnableVertexAttribArray(i);
+    }
+    glGenVertexArrays(1, &buffers->letter_vao);
+    glBindVertexArray(buffers->letter_vao);
+    glBindBuffer(GL_ARRAY_BUFFER, buffers->letters);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, letter, FIELD(MeshLetter, pos));
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, letter, FIELD(MeshLetter, normal));
+    glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, letter, FIELD(MeshLetter, grain));
+    glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, letter, FIELD(MeshLetter, half_m));
+    glVertexAttribPointer(4, 2, GL_FLOAT, GL_FALSE, letter, FIELD(MeshLetter, place));
+    glVertexAttribIPointer(5, 1, GL_UNSIGNED_INT, letter, FIELD(MeshLetter, seed));
+    glVertexAttribIPointer(6, 1, GL_UNSIGNED_BYTE, letter, FIELD(MeshLetter, stuff));
+    glVertexAttribIPointer(7, 1, GL_UNSIGNED_BYTE, letter, FIELD(MeshLetter, lamp));
+#undef FIELD
+    for (GLuint i = 0; i < 8; i++) {
+        glEnableVertexAttribArray(i);
+        glVertexAttribDivisor(i, 1);
+    }
+}
+
+void glr_mesh_shutdown(MeshBuffers *buffers) {
+    const GLuint held[] = { buffers->vertices, buffers->indices, buffers->letters,
+                            buffers->letter_lamps };
+    glDeleteBuffers(sizeof held / sizeof held[0], held);
+    glDeleteVertexArrays(1, &buffers->mesh_vao);
+    glDeleteVertexArrays(1, &buffers->letter_vao);
+    free(buffers->sent);
+    memset(buffers, 0, sizeof *buffers);
+}
+
+void glr_bones_init(void) {
+    glGenBuffers(1, &bones_buffer);
+    glBindBuffer(GL_UNIFORM_BUFFER, bones_buffer);
+    glBufferData(GL_UNIFORM_BUFFER, sizeof(((FormBones *)0)->of), NULL, GL_STREAM_DRAW);
+}
+
+void glr_bones_shutdown(void) {
+    glDeleteBuffers(1, &bones_buffer);
+    bones_buffer = 0;
+}
+
+void glr_mesh_upload(MeshBuffers *buffers, const SolidMesh *mesh) {
+    glBindVertexArray(buffers->mesh_vao);
+    glBindBuffer(GL_ARRAY_BUFFER, buffers->vertices);
+    glBufferData(GL_ARRAY_BUFFER, mesh->vertex_count * (GLsizeiptr)sizeof(MeshVertex),
+                 mesh->vertices, GL_STREAM_DRAW);
+    if (!is_sent(buffers, mesh)) {
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, mesh->index_count * (GLsizeiptr)sizeof(uint32_t),
+                     mesh->indices, GL_DYNAMIC_DRAW);
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, buffers->letters);
+    glBufferData(GL_ARRAY_BUFFER, mesh->letter_count * (GLsizeiptr)sizeof(MeshLetter),
+                 mesh->letters, GL_STREAM_DRAW);
+}
+
+/* PERF: her forms go to the card once, and both sets of their triangles with them. A picture brings
+ * their bones and the points of what bends freely: a quarter of her, and none of the triangles. */
+void glr_mesh_upload_her(MeshBuffers *buffers, const LookScene *look) {
+    const SolidMesh *mesh = &look->hero;
+    glBindBufferBase(GL_UNIFORM_BUFFER, BONES_BINDING, bones_buffer); /* the men's meshes too */
+    if (mesh->vertex_count == 0) {
+        return;
+    }
+    const FormBones *bones = &look->bones;
+    glBindBuffer(GL_UNIFORM_BUFFER, bones_buffer);
+    glBufferData(GL_UNIFORM_BUFFER, sizeof bones->of, bones->of, GL_STREAM_DRAW);
+    glBindVertexArray(buffers->mesh_vao);
+    glBindBuffer(GL_ARRAY_BUFFER, buffers->vertices);
+    const GLsizeiptr one = sizeof(MeshVertex), index = sizeof(uint32_t);
+    if (buffers->sent_count == mesh->vertex_count) {
+        glBufferSubData(GL_ARRAY_BUFFER, bones->moving_first * one,
+                        (bones->moving_end - bones->moving_first) * one,
+                        mesh->vertices + bones->moving_first);
+        return;
+    }
+    buffers->sent_count = mesh->vertex_count;
+    glBufferData(GL_ARRAY_BUFFER, mesh->vertex_count * one, mesh->vertices, GL_DYNAMIC_DRAW);
+    int32_t near_count, far_count;
+    const uint32_t *near = forms_indices(false, &near_count);
+    const uint32_t *far = forms_indices(true, &far_count);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, (near_count + far_count) * index, NULL, GL_STATIC_DRAW);
+    glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, near_count * index, near);
+    glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, near_count * index, far_count * index, far);
+}
+
+/* whether the card has these triangles already; if not, they are noted as sent */
+static bool is_sent(MeshBuffers *buffers, const SolidMesh *mesh) {
+    const size_t size = (size_t)mesh->index_count * sizeof *mesh->indices;
+    if (buffers->sent && buffers->sent_count == mesh->index_count &&
+        memcmp(buffers->sent, mesh->indices, size) == 0) {
+        return true;
+    }
+    if (buffers->sent_max < mesh->index_max) {
+        free(buffers->sent);
+        buffers->sent = malloc((size_t)mesh->index_max * sizeof *buffers->sent);
+        buffers->sent_max = buffers->sent ? mesh->index_max : 0;
+    }
+    if (buffers->sent) { /* without it they are sent every time */
+        memcpy(buffers->sent, mesh->indices, size);
+        buffers->sent_count = mesh->index_count;
+    }
+    return false;
+}

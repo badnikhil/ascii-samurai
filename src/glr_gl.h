@@ -122,4 +122,6 @@ bool glr_texture_create(GLuint *out_tex, int32_t unit);
 GLuint glr_program_create(const char *fragment_src);
 GLuint glr_program_link(const char *vertex_src, const char *fragment_src);
 bool glr_gl_ok(const char *stage);
+/* the framebuffer that is bound; false, with a message, when the card cannot draw into it */
+bool glr_fbo_is_whole(const char *name);
 #endif

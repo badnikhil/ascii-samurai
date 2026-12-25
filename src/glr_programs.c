@@ -1,0 +1,207 @@
+#include "glr_programs.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "glr_lamps.h"
+#include "glr_textures.h"
+#include "hero_mesh.h"
+#include "look_grain.h"
+#include "look_scene.h"
+
+#define SHADER_CHARS 40000
+#define PATH_CHARS 64
+
+/* numbers of the headers that the shaders use too, by the same names */
+#define SHARED(name) "#define " #name " " GLSL_INT(name) "\n"
+/* clang-format off */
+#define SHARED_NUMBERS                                                                             \
+    SHARED(CLOUD_ROUND_M) SHARED(CLOUD_SHADE) SHARED(CLOUD_SOFT)                                   \
+    SHARED(LOOK_SPHERES) SHARED(LOOK_GUST_BINS) SHARED(LOOK_LAMPS) SHARED(LOOK_FRONT_M)            \
+    SHARED(LOOK_SEED_BOX_M) SHARED(LOOK_LEAN_MAX_RAD) SHARED(ORBIT_NEAR_M)                         \
+    SHARED(LAMPS_SHINING) SHARED(LAMPS_WITH_SHADOW) SHARED(LAMP_REACH_M)                           \
+    SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(FORMS_MAX)                                                       \
+    SHARED(LOOK_DEEP_M) SHARED(LOOK_FAST_MPS) SHARED(GRAIN_TEXELS)                                 \
+    SHARED(STREWN_TEXELS) SHARED(STREWN_CELLS) SHARED(COMBED_LAYER) SHARED(LOOK_WATER_MM)          \
+    SHARED(KOI_RING_MPS)                                                                           \
+    "#define STREWN_TALL 1.375\n#define COMBED_M 8.0\n"
+/* clang-format on */
+
+/* clang-format off */
+static const char *const SAMPLERS[UNIT_COUNT] = {
+    [UNIT_CLOUDS] = "uClouds",
+    [UNIT_GLYPHS] = "uGlyphs",
+    [UNIT_HEIGHT] = "uHeight",
+    [UNIT_TUFT_MAP] = "uTuftMap",
+    [UNIT_TUFT_NEAR] = "uTuftNear",
+    [UNIT_LEAN] = "uLean",
+    [UNIT_WIND] = "uWind",
+    [UNIT_SHADOW_NEAR] = "uShadowNear",
+    [UNIT_SHADOW_FAR] = "uShadowFar",
+    [UNIT_PICTURE] = "uPicture",
+    [UNIT_GLOW] = "uGlow",
+    [UNIT_CELLS] = "uCells",
+    [UNIT_HER_LIGHT] = "uHerLight",
+    [UNIT_HER_FORM] = "uHerForm",
+    [UNIT_GROUND] = "uGround",
+    [UNIT_WATER] = "uWater",
+    [UNIT_GRAIN] = "uGrain",
+    [UNIT_ROUGH] = "uRough",
+    [UNIT_STREWN] = "uStrewn",
+    [UNIT_TOPS] = "uTops",
+    [UNIT_RAIN_ON_LAND] = "uRainOnLand",
+    [UNIT_FLY_LIGHT] = "uFlyLight",
+    [UNIT_FALLEN] = "uFallen",
+    [UNIT_DEPTH] = "uDepth",
+};
+/* clang-format on */
+/* clang-format off */
+static const char *const PROGRAMS[PROGRAM_COUNT] = {
+    [PROGRAM_MESH] = "mesh",
+    [PROGRAM_HER_UNDER] = "her_under",
+    [PROGRAM_HER] = "her",
+    [PROGRAM_THINGS] = "things",
+    [PROGRAM_LAND] = "land",
+    [PROGRAM_WILD_LAND] = "wild_land",
+    [PROGRAM_SEA] = "sea",
+    [PROGRAM_SKY] = "sky",
+    [PROGRAM_POND] = "pond",
+    [PROGRAM_GRASS] = "grass",
+    [PROGRAM_SEEDS] = "seeds",
+    [PROGRAM_RAIN] = "rain",
+    [PROGRAM_KOI] = "koi",
+    [PROGRAM_FIREFLIES] = "fireflies",
+    [PROGRAM_BLOW] = "blow",
+    [PROGRAM_BAMBOO] = "bamboo",
+    [PROGRAM_GLOW] = "glow",
+    [PROGRAM_DEVELOP] = "develop",
+    [PROGRAM_OVERLAY] = "overlay",
+    [PROGRAM_CLIPPINGS] = "clippings",
+    [PROGRAM_STREWN] = "strewn",
+    [PROGRAM_VILLAGE] = "village",
+    [PROGRAM_SMOKE] = "smoke",
+    [PROGRAM_LAMP_SHADOW] = "lamp_shadow",
+    [PROGRAM_LAMP_GROUND] = "lamp_ground",
+    [PROGRAM_LETTER_LAMPS] = "letter_lamps",
+    [PROGRAM_FALL_ROCK] = "fall_rock",
+    [PROGRAM_FALL_LEAF] = "fall_leaf",
+    [PROGRAM_FALL_BASIN] = "fall_basin",
+    [PROGRAM_FALL_STREAM] = "fall_stream",
+    [PROGRAM_FALL_SHEET] = "fall_sheet",
+    [PROGRAM_FALL_WATER] = "fall_water",
+    [PROGRAM_FALL_POOL] = "fall_pool",
+    [PROGRAM_FALL_MIST] = "fall_mist",
+};
+/* clang-format on */
+
+static GLuint program[PROGRAM_COUNT];
+
+static bool bind_block(GLuint id, size_t frame_bytes);
+static bool read_shader(const char *name, char *out, size_t size);
+static GLuint program_from(const char *const parts[5], int32_t lamp_taps);
+
+bool glr_programs_init(int32_t lamp_taps, size_t frame_bytes) {
+    char *text = malloc(5 * SHADER_CHARS);
+    if (!text) {
+        return false;
+    }
+    char *common = text, *ramp = text + SHADER_CHARS, *stuff = ramp + SHADER_CHARS;
+    char *body = stuff + SHADER_CHARS, *lamps = body + SHADER_CHARS;
+    bool ok = read_shader("common", common, SHADER_CHARS) &&
+              read_shader("letter_ramp", ramp, SHADER_CHARS) &&
+              read_shader("stuff", stuff, SHADER_CHARS) &&
+              read_shader("lamps", lamps, SHADER_CHARS);
+    for (int32_t i = 0; i < PROGRAM_COUNT && ok; i++) {
+        ok = read_shader(PROGRAMS[i], body, SHADER_CHARS);
+        program[i] =
+            ok ? program_from((const char *[]){ common, lamps, ramp, stuff, body }, lamp_taps) : 0;
+        if (!program[i] || (i == PROGRAM_LETTER_LAMPS && !glr_lamps_keep_letters(program[i]))) {
+            fprintf(stderr, "look: the shader %s does not work\n", PROGRAMS[i]);
+            ok = false;
+            break;
+        }
+        glUseProgram(program[i]);
+        ok = bind_block(program[i], frame_bytes) && glr_lamps_bind_block(program[i]);
+        for (int32_t unit = 0; unit < UNIT_COUNT; unit++) {
+            glUniform1i(glGetUniformLocation(program[i], SAMPLERS[unit]), FIRST_UNIT + unit);
+        }
+    }
+    free(text);
+    return ok;
+}
+
+void glr_programs_shutdown(void) {
+    for (int32_t i = 0; i < PROGRAM_COUNT; i++) {
+        glDeleteProgram(program[i]);
+    }
+    memset(program, 0, sizeof program);
+}
+
+GLuint glr_program(ProgramId id) {
+    return program[id];
+}
+
+void glr_program_use(ProgramId id, LookPass pass) {
+    glUseProgram(program[id]);
+    glUniform1i(glr_program_place(id, "uPass"), pass);
+}
+
+GLint glr_program_place(ProgramId id, const char *name) {
+    return glGetUniformLocation(program[id], name);
+}
+
+static bool bind_block(GLuint id, size_t frame_bytes) {
+    const GLuint bones = glGetUniformBlockIndex(id, "Bones");
+    if (bones != GL_INVALID_INDEX) {
+        glUniformBlockBinding(id, bones, BONES_BINDING);
+    }
+    const GLuint block = glGetUniformBlockIndex(id, "Frame");
+    if (block == GL_INVALID_INDEX) { /* a program that reads nothing of it */
+        return true;
+    }
+    glUniformBlockBinding(id, block, 0);
+    GLint size = 0;
+    glGetActiveUniformBlockiv(id, block, GL_UNIFORM_BLOCK_DATA_SIZE, &size);
+    if (size != (GLint)frame_bytes) { /* or it would read all that follows wrongly */
+        fprintf(stderr, "look: Frame has %d bytes in common.glsl and %d in glr_frame.c\n", size,
+                (int)frame_bytes);
+        return false;
+    }
+    return true;
+}
+
+static bool read_shader(const char *name, char *out, size_t size) {
+    char path[PATH_CHARS];
+    snprintf(path, sizeof path, "assets/look/%s.glsl", name);
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        fprintf(stderr, "look: missing %s\n", path);
+        return false;
+    }
+    const size_t n = fread(out, 1, size - 1, f);
+    out[n] = '\0';
+    const bool ok = !ferror(f) && n < size - 1;
+    fclose(f);
+    return ok;
+}
+
+static GLuint program_from(const char *const parts[5], int32_t lamp_taps) {
+    static const char *const STAGES[2] = {
+        "#version 330 core\n#define VERTEX\n#define fwidth(x) 0.1\n" SHARED_NUMBERS,
+        "#version 330 core\n" SHARED_NUMBERS
+    };
+    char *source[2];
+    const size_t size = 5 * SHADER_CHARS;
+    for (int32_t i = 0; i < 2; i++) {
+        source[i] = malloc(size);
+        if (source[i]) {
+            snprintf(source[i], size, "%s#define LAMP_TAPS_PER_PIXEL %d\n%s\n%s\n%s\n%s\n%s",
+                     STAGES[i], lamp_taps, parts[0], parts[1], parts[2], parts[3], parts[4]);
+        }
+    }
+    const GLuint linked = source[0] && source[1] ? glr_program_link(source[0], source[1]) : 0;
+    free(source[0]);
+    free(source[1]);
+    return linked;
+}

@@ -1,0 +1,92 @@
+/* glr_programs: the shaders of the 3D picture (assets/look) as programs of the card, the units
+ * their samplers read, and the numbers of our headers that they know by the same names. */
+#ifndef GLR_PROGRAMS_H
+#define GLR_PROGRAMS_H
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "glr_gl.h"
+
+#define FRAME_BINDING 0 /* of the uniform blocks */
+#define BONES_BINDING 2
+#define FIRST_UNIT 24 /* the flat views keep theirs, below */
+
+typedef enum {
+    UNIT_CLOUDS,
+    UNIT_GLYPHS,
+    UNIT_HEIGHT,
+    UNIT_TUFT_MAP,
+    UNIT_TUFT_NEAR,
+    UNIT_LEAN,
+    UNIT_WIND,
+    UNIT_SHADOW_NEAR,
+    UNIT_SHADOW_FAR,
+    UNIT_PICTURE,
+    UNIT_GLOW,
+    UNIT_CELLS,
+    UNIT_HER_LIGHT,
+    UNIT_HER_FORM,
+    UNIT_GROUND,
+    UNIT_WATER,
+    UNIT_GRAIN,
+    UNIT_ROUGH,
+    UNIT_STREWN,
+    UNIT_TOPS,
+    UNIT_RAIN_ON_LAND,
+    UNIT_FLY_LIGHT,
+    UNIT_FALLEN,
+    UNIT_DEPTH,
+    UNIT_COUNT,
+    UNIT_LAMPS = UNIT_COUNT,   /* glr_lamps.c has it and the one after it */
+    UNIT_FALL = UNIT_LAMPS + 2 /* glr_fall.c these two */
+} LookUnit;
+
+typedef enum {
+    PROGRAM_MESH,
+    PROGRAM_HER_UNDER,
+    PROGRAM_HER,
+    PROGRAM_THINGS,
+    PROGRAM_LAND,
+    PROGRAM_WILD_LAND,
+    PROGRAM_SEA,
+    PROGRAM_SKY,
+    PROGRAM_POND,
+    PROGRAM_GRASS,
+    PROGRAM_SEEDS,
+    PROGRAM_RAIN,
+    PROGRAM_KOI,
+    PROGRAM_FIREFLIES,
+    PROGRAM_BLOW,
+    PROGRAM_BAMBOO,
+    PROGRAM_GLOW,
+    PROGRAM_DEVELOP,
+    PROGRAM_OVERLAY,
+    PROGRAM_CLIPPINGS,
+    PROGRAM_STREWN,
+    PROGRAM_VILLAGE,
+    PROGRAM_SMOKE,
+    PROGRAM_LAMP_SHADOW,
+    PROGRAM_LAMP_GROUND,
+    PROGRAM_LETTER_LAMPS,
+    PROGRAM_FALL_ROCK,
+    PROGRAM_FALL_LEAF,
+    PROGRAM_FALL_BASIN,
+    PROGRAM_FALL_STREAM,
+    PROGRAM_FALL_SHEET,
+    PROGRAM_FALL_WATER,
+    PROGRAM_FALL_POOL,
+    PROGRAM_FALL_MIST,
+    PROGRAM_COUNT
+} ProgramId;
+
+typedef enum { PASS_PICTURE, PASS_SHADOW_NEAR, PASS_SHADOW_FAR, PASS_OUTLINE } LookPass;
+
+/* frame_bytes: the size of the block Frame as C has it. False with a message; what was made then
+ * goes with glr_programs_shutdown. */
+MUST_CHECK bool glr_programs_init(int32_t lamp_taps, size_t frame_bytes);
+void glr_programs_shutdown(void);
+GLuint glr_program(ProgramId id);
+void glr_program_use(ProgramId id, LookPass pass);
+GLint glr_program_place(ProgramId id, const char *name); /* of a uniform */
+#endif

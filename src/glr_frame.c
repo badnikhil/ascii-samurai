@@ -1,0 +1,157 @@
+#include "glr_frame.h"
+
+#include <string.h>
+
+#include "glr_gl.h"
+#include "glr_programs.h"
+#include "hero_hat.h"
+
+#define SHADOW_FAR_M 80.0f
+#define SHADOW_DEEP_M 160.0f /* half its depth */
+
+typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out as std140 does */
+    Mat4 to_screen, to_shadow[2];
+    Vec4 eye, right, up, fwd, origin, her, to_light, direct, sky, horizon, zenith, glow, to_sun;
+    Vec4 awake, map, wind, screen;
+    Vec4 spheres[LOOK_SPHERES];
+    int32_t counts[4];
+    Vec4 gusts;
+    float over_mean[LOOK_GUST_BINS];
+    Vec4 wave, pond, lit, shade, eyes[SIDE_COUNT], air, fresh, flood, fly_light, clouds, shock, hat,
+        hat_up, cracks[CRACKS_MAX];
+} FrameBlock;
+
+static GLuint buffer;
+
+static Vec4 vec4_of(Vec3 v, float w);
+static Vec4 vec4_of_light(Rgbf c, float w);
+static void add_wind(FrameBlock *block, const LookScene *look);
+static float contact_reach_m(const LookScene *look);
+static void add_set(FrameBlock *block, const LookScene *look);
+static Mat4 shadow_matrix(const LookScene *look, float half_m);
+
+void glr_frame_init(void) {
+    glGenBuffers(1, &buffer);
+}
+
+void glr_frame_shutdown(void) {
+    glDeleteBuffers(1, &buffer);
+    buffer = 0;
+}
+
+size_t glr_frame_bytes(void) {
+    return sizeof(FrameBlock);
+}
+
+void glr_frame_upload(const LookScene *look, int32_t width, int32_t height, bool is_light) {
+    const Terrain *land = look->terrain;
+    const OrbitView *camera = &look->camera;
+    const LookLight *light = &look->light;
+    const Vec3 o = look->origin;
+    FrameBlock block = {
+        .to_screen = look->to_screen,
+        .to_shadow = { shadow_matrix(look, LOOK_SHADOW_NEAR_M), shadow_matrix(look, SHADOW_FAR_M) },
+        .eye = vec4_of(vec3_sub(camera->eye, o), 1),
+        .right = vec4_of(camera->right, 0),
+        .up = vec4_of(camera->up, 0),
+        .fwd = vec4_of(camera->fwd, camera->far_m),
+        .origin = vec4_of(o, fmaxf(land->sea_level_m, -1000) - o.z),
+        .her = vec4_of(vec3_sub(look->her, o), look->has_her),
+        .to_light = vec4_of(light->to_light, light->shaded),
+        .direct = vec4_of_light(light->direct, light->day),
+        .sky = vec4_of_light(light->sky, light->least),
+        .horizon = vec4_of_light(light->horizon, 0),
+        .zenith = vec4_of_light(light->zenith, 0),
+        .glow = vec4_of_light(light->glow, 0),
+        .to_sun = vec4_of(light->to_sun, 0),
+        .awake = { (float)look->grass.awake.ix0 * GROUND_CELL_M - o.x,
+                   (float)look->grass.awake.iy0 * GROUND_CELL_M - o.y,
+                   GROUND_ACTIVE_COLS * GROUND_CELL_M, GROUND_ACTIVE_ROWS * GROUND_CELL_M },
+        .map = { -o.x, -o.y, (float)look->grass.cols, (float)look->grass.rows },
+        .wind = { look->wind_first_m.x - o.x, look->wind_first_m.y - o.y, look->wind_mean_mps.x,
+                  look->wind_mean_mps.y },
+        .screen = { (float)width, (float)height, (float)height / (2 * ORBIT_HALF_VIEW),
+                    look->time_s },
+        .counts = { look->sphere_count, (int32_t)look->tricks_off, 0,
+                    look->dressed_by && !look->set.is_in_the_wild },
+        .lit = vec4_of_light(light->lit, light->day),
+        .shade = vec4_of_light(light->shade, light->lamps),
+        .air = { look->air_m.x, look->air_m.y, is_light,
+                 (look->tricks_off & LOOK_BLOW) ? 0 : look->blow.dim },
+        .fresh = { look->fresh_m - o.z, look->has_fresh, look->land.pond_level_m - o.z, 0 },
+        .flood = { look->mirror_m - o.z, look->has_puddles, look->is_wet, 0 },
+        .fly_light = { look->life.light_first_m.x, look->life.light_first_m.y,
+                       1 / (LOOK_FLY_LIGHT_COLS * LOOK_FLY_LIGHT_CELL_M),
+                       look->life.fly_count > 0 },
+        .clouds = { fmodf(look->clouds.corner_m.x + o.x, CLOUD_ROUND_M),
+                    fmodf(look->clouds.corner_m.y + o.y, CLOUD_ROUND_M), look->clouds.share, 0 },
+        .shock = look->shock,
+        .hat = look->hat,
+        .hat_up = vec4_of(look->hat_up, HAT_DEEP_M),
+    };
+    memcpy(block.spheres, look->spheres, sizeof block.spheres);
+    memcpy(block.cracks, look->cracks, sizeof block.cracks);
+    add_wind(&block, look);
+    add_set(&block, look);
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
+        block.eyes[side] = vec4_of(vec3_sub(look->eyes[side], o), look->eyes_open);
+    }
+    glBindBuffer(GL_UNIFORM_BUFFER, buffer);
+    glBufferData(GL_UNIFORM_BUFFER, sizeof block, &block, GL_STREAM_DRAW);
+    glBindBufferBase(GL_UNIFORM_BUFFER, FRAME_BINDING, buffer);
+}
+
+static Vec4 vec4_of(Vec3 v, float w) {
+    return (Vec4){ v.x, v.y, v.z, w };
+}
+
+static Vec4 vec4_of_light(Rgbf c, float w) {
+    return (Vec4){ c.r, c.g, c.b, w };
+}
+
+static void add_wind(FrameBlock *block, const LookScene *look) {
+    const LookGusts *gusts = &look->gusts;
+    const Vec2 o = { look->origin.x, look->origin.y };
+    block->gusts = (Vec4){ gusts->heading.x, gusts->heading.y,
+                           gusts->first_m - vec2_dot(o, gusts->heading), 1 / LOOK_GUST_BIN_M };
+    memcpy(block->over_mean, gusts->over_mean, sizeof block->over_mean);
+    const float ahead_m = vec2_dot((Vec2){ look->her.x - o.x, look->her.y - o.y }, gusts->heading);
+    block->wave =
+        (Vec4){ look->wave.at_her_m - ahead_m, contact_reach_m(look), look->wave.lean_rad, 0 };
+}
+
+/* How far from her any of the spheres still darkens the ground: farther than that the picture does
+ * not ask them. At 20 radii one takes 1/400 of the light. */
+static float contact_reach_m(const LookScene *look) {
+    float reach_m = 0;
+    for (int32_t i = 0; i < look->sphere_count; i++) {
+        const Vec4 ball = look->spheres[i]; /* from the origin */
+        const Vec2 from_her = { ball.x + look->origin.x - look->her.x,
+                                ball.y + look->origin.y - look->her.y };
+        reach_m = fmaxf(reach_m, vec2_len(from_her) + 20 * ball.w);
+    }
+    return reach_m;
+}
+
+static void add_set(FrameBlock *block, const LookScene *look) {
+    const Vec3 at = vec3_sub(look->set.at, look->origin);
+    const Vec4 pond = look->set.pond;
+    block->pond = (Vec4){ at.x + pond.x, at.y + pond.y, pond.z, pond.w };
+}
+
+/* A box round her as the sun sees it. It moves in whole texels, or the edges of the shadows would
+ * crawl as she walks. */
+static Mat4 shadow_matrix(const LookScene *look, float half_m) {
+    const Vec3 to_light = look->light.to_light;
+    const Vec3 hint = fabsf(to_light.z) > 0.95f ? (Vec3){ 0, 1, 0 } : (Vec3){ 0, 0, 1 };
+    const Vec3 fwd = vec3_scale(to_light, -1), right = vec3_norm(vec3_cross(fwd, hint));
+    const Vec3 up = vec3_cross(right, fwd);
+    Vec3 middle = vec3_add(look->her, (Vec3){ 0, 0, 0.8f });
+    const float texel_m = 2 * half_m / SHADOW_TEXELS;
+    const float x = remainderf(vec3_dot(middle, right), texel_m);
+    const float y = remainderf(vec3_dot(middle, up), texel_m);
+    middle = vec3_sub(middle, vec3_add(vec3_scale(right, x), vec3_scale(up, y)));
+    const Mat4 view = mat4_look(vec3_sub(middle, look->origin), fwd, hint);
+    const Mat4 box = mat4_box(half_m, SHADOW_DEEP_M);
+    return mat4_mul(&box, &view);
+}

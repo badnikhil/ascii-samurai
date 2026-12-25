@@ -1,0 +1,18 @@
+/* glr_frame: what every shader of the 3D picture is told once a picture: the block Frame of
+ * common.glsl. */
+#ifndef GLR_FRAME_H
+#define GLR_FRAME_H
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "look_scene.h"
+
+#define SHADOW_TEXELS 2048
+
+void glr_frame_init(void);
+void glr_frame_shutdown(void);
+size_t glr_frame_bytes(void); /* its size, for the check against the shaders */
+/* also binds it, for all that is drawn after it */
+void glr_frame_upload(const LookScene *look, int32_t width, int32_t height, bool is_light);
+#endif

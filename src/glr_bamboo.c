@@ -2,16 +2,35 @@
 
 #include <stddef.h>
 
+#include "glr_gl.h"
+
 #define STEM_JOINTS 14 /* as in bamboo.glsl */
 #define TWIGS 40       /* and as many leaves as fit on them, as in bamboo.glsl */
 #define LEAVES (TWIGS * 2 * 7)
 #define TWIG_PARTS 2
 #define LITTER 120
 #define CORNERS 6
+#define BAMBOO_ALL_LEAVES_M 20.0f  /* seen from farther a culm has fewer and larger ones */
+#define BAMBOO_SHADOW_LEAVES 0.35f /* the share that throws a shadow */
+
+typedef enum {               /* as uPart in bamboo.glsl */
+               BAMBOO_STEMS, /* closed dark bodies with their signs */
+               BAMBOO_LEAVES,
+               BAMBOO_TWIGS, /* each out of a joint of its culm, with two fans of leaves */
+               BAMBOO_LITTER /* fallen leaves and sheaths; blended, after the land */
+} BambooPart;
+
+/* how many a culm has, as a share, and how much larger each is */
+typedef struct {
+    float share, larger;
+} BambooLeafage;
 
 static struct {
     GLuint vao, instances;
 } B;
+
+static void draw_part(GLuint program, BambooPart part, LookCulms culms, BambooLeafage leafage);
+static BambooLeafage leafage_of(const LookScene *look, LookPass pass, float share_of_leaves);
 
 void glr_bamboo_init(void) {
     glGenVertexArrays(1, &B.vao);
@@ -58,7 +77,39 @@ static void point_at(int32_t first) {
     }
 }
 
-void glr_bamboo_draw(GLuint program, BambooPart part, LookCulms culms, BambooLeafage leafage) {
+void glr_bamboo_draw(const LookScene *look, LookPass pass, float share_of_leaves) {
+    static const BambooGroup GROUP[] = { BAMBOO_IN_SIGHT, BAMBOO_SHADES_NEAR, BAMBOO_SHADES_FAR };
+    const LookCulms culms = look->bamboo.group[GROUP[pass]];
+    const BambooLeafage leafage = leafage_of(look, pass, share_of_leaves);
+    glr_program_use(PROGRAM_BAMBOO, pass);
+    draw_part(glr_program(PROGRAM_BAMBOO), BAMBOO_STEMS, culms, leafage);
+    draw_part(glr_program(PROGRAM_BAMBOO), BAMBOO_LEAVES, culms, leafage);
+    if (pass == PASS_PICTURE) { /* too thin to throw a shadow */
+        draw_part(glr_program(PROGRAM_BAMBOO), BAMBOO_TWIGS, culms, leafage);
+    }
+}
+
+void glr_bamboo_draw_litter(const LookScene *look, float share_of_leaves) {
+    const LookCulms culms = look->bamboo.group[BAMBOO_IN_SIGHT];
+    const BambooLeafage leafage = leafage_of(look, PASS_PICTURE, share_of_leaves);
+    glr_program_use(PROGRAM_BAMBOO, PASS_PICTURE);
+    draw_part(glr_program(PROGRAM_BAMBOO), BAMBOO_LITTER, culms, leafage);
+}
+
+/* From far off fewer and larger leaves: as many signs in the picture, and as much roof. */
+static BambooLeafage leafage_of(const LookScene *look, LookPass pass, float share_of_leaves) {
+    if (pass == PASS_SHADOW_NEAR) { /* seen sharply: each its own shadow */
+        return (BambooLeafage){ 1, 1 };
+    }
+    if (pass != PASS_PICTURE) {
+        return (BambooLeafage){ BAMBOO_SHADOW_LEAVES, 1.7f };
+    }
+    const float far_m = vec3_len(vec3_sub(look->camera.eye, look->her));
+    const float share = clampf(BAMBOO_ALL_LEAVES_M / far_m, 0.6f, 1) * share_of_leaves;
+    return (BambooLeafage){ share, 1 / sqrtf(share) };
+}
+
+static void draw_part(GLuint program, BambooPart part, LookCulms culms, BambooLeafage leafage) {
     if (culms.count == 0) {
         return;
     }

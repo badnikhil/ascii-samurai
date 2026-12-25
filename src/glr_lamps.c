@@ -81,8 +81,7 @@ bool glr_lamps_init(int32_t unit, int32_t texels) {
     glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, L.depth, 0, 0);
     glDrawBuffer(GL_NONE);
     glReadBuffer(GL_NONE);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-        fprintf(stderr, "look: this card has no framebuffer for the lamps\n");
+    if (!glr_fbo_is_whole("lamps")) {
         return false;
     }
     return ground_light_init();
@@ -101,11 +100,7 @@ static bool ground_light_init(void) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glBindFramebuffer(GL_FRAMEBUFFER, L.ground_fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, L.ground, 0);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-        fprintf(stderr, "look: this card has no framebuffer for the light on the ground\n");
-        return false;
-    }
-    return true;
+    return glr_fbo_is_whole("light on the ground");
 }
 
 void glr_lamps_shutdown(void) {
