@@ -29,10 +29,17 @@ static float slope_at(const float *table, int32_t rows, int32_t cols, int32_t ro
     return a * b <= 0 ? 0 : 2 * a * b / (a + b);
 }
 
-Vec3 shape_curve(const Vec3 p[4], float t) {
+void shape_weights(float t, float out[4]) {
     const float t2 = t * t, t3 = t2 * t;
-    const float w[4] = { 0.5f * (-t3 + 2 * t2 - t), 0.5f * (3 * t3 - 5 * t2 + 2),
-                         0.5f * (-3 * t3 + 4 * t2 + t), 0.5f * (t3 - t2) };
+    out[0] = 0.5f * (-t3 + 2 * t2 - t);
+    out[1] = 0.5f * (3 * t3 - 5 * t2 + 2);
+    out[2] = 0.5f * (-3 * t3 + 4 * t2 + t);
+    out[3] = 0.5f * (t3 - t2);
+}
+
+Vec3 shape_curve(const Vec3 p[4], float t) {
+    float w[4];
+    shape_weights(t, w);
     return (Vec3){ w[0] * p[0].x + w[1] * p[1].x + w[2] * p[2].x + w[3] * p[3].x,
                    w[0] * p[0].y + w[1] * p[1].y + w[2] * p[2].y + w[3] * p[3].y,
                    w[0] * p[0].z + w[1] * p[1].z + w[2] * p[2].z + w[3] * p[3].z };

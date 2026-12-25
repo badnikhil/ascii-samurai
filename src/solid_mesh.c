@@ -1,10 +1,12 @@
 #include "solid_mesh.h"
 
+#include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 
 #include "hash.h"
 
+#define ROUND_COLS_MAX 128
 #define KEPT_WITHIN 1.35f /* the number of letters may be off by this ratio */
 
 static Vec3 net_point(const MeshNet *net, int32_t col, int32_t row);
@@ -109,12 +111,18 @@ void mesh_add_letters(SolidMesh *mesh, const MeshNet *net, Vec2 cell_m) {
 }
 
 void mesh_net_round(const MeshRing *rings, int32_t ring_count, int32_t cols, Vec3 *out_points) {
+    float across[ROUND_COLS_MAX], ahead[ROUND_COLS_MAX]; /* the same in every ring */
+    assert(cols <= ROUND_COLS_MAX);
+    for (int32_t col = 0; col < cols; col++) {
+        const float turn = TAU_F * (float)col / (float)cols;
+        across[col] = cosf(turn);
+        ahead[col] = sinf(turn);
+    }
     for (int32_t row = 0; row < ring_count; row++) {
         const MeshRing *ring = &rings[row];
         for (int32_t col = 0; col < cols; col++) {
-            const float turn = TAU_F * (float)col / (float)cols;
-            *out_points++ = vec3_add(ring->middle, vec3_add(vec3_scale(ring->right, cosf(turn)),
-                                                            vec3_scale(ring->ahead, sinf(turn))));
+            *out_points++ = vec3_add(ring->middle, vec3_add(vec3_scale(ring->right, across[col]),
+                                                            vec3_scale(ring->ahead, ahead[col])));
         }
     }
 }
