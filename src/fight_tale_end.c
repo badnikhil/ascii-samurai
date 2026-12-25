@@ -22,8 +22,8 @@
 #define SLOWS_IN_S 0.30f
 #define SLOW_MOST 0.96f
 #define CROUCHES_S 0.38f
-#define FLIES_S 1.35f
-#define LANDS_AHEAD_M 8.3f
+#define FLIES_S 1.10f
+#define LANDS_AHEAD_M 7.0f
 #define PASSES_LEFT_M 0.55f
 #define PASSES_FROM 0.28f /* of the way: from there on she goes straight past them */
 #define RISES_M 0.48f
@@ -34,7 +34,7 @@
 #define SWINGS_BY 0.22f
 #define THROUGH_AT 0.74f
 #define EYES_PER_S 4.0f
-#define FEET_FOLLOW 0.10f /* in a step, at first */
+#define FOLLOWS 0.10f     /* in a step, at first */
 #define HIPS_STAND 0.895f /* of standing upright, as on guard */
 #define SPEEDS_UP 0.16f   /* of the flight */
 #define SLOWS_DOWN 0.34f
@@ -189,7 +189,8 @@ void tale_leap(const Telling *t) {
     } else if (was < THROUGH_AT && share >= THROUGH_AT) {
         tale_hold(tale, &IS_THROUGH, (1 - THROUGH_AT) * FLIES_S);
     }
-    hers->dashes = hers->flies = true;
+    hers->dashes = true;
+    hers->flies = lerpf(FOLLOWS, 1, share);
     hers->dash_to = her_way(tale, share);
     hers->up_m = lerpf(-CROUCH_M, -LANDS_LOW_M, share) + RISES_M * sinf(PI_F * share);
     legs_in_flight(tale_her(t), hers, share);
@@ -233,7 +234,6 @@ static void legs_in_flight(const Fighter *she, FighterWish *wish, float share) {
                               -(stands_m + wish->up_m) };
         const Vec3 off = vec3_sub(she->foot[side].to, she->hips);
         const Vec3 is = { off.x * fwd.x + off.y * fwd.y, off.y * fwd.x - off.x * fwd.y, off.z };
-        wish->feet[side] =
-            vec3_lerp(is, vec3_lerp(stands, FEET_FLY[side], flies), lerpf(FEET_FOLLOW, 1, share));
+        wish->feet[side] = vec3_lerp(is, vec3_lerp(stands, FEET_FLY[side], flies), wish->flies);
     }
 }

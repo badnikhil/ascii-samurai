@@ -3,14 +3,18 @@
 #include "rotation.h"
 
 #define LANDS_S 0.45f /* of the beat in which the two run in: the first man is down */
-#define SHOCK_S 0.25f /* of their stare: both blades have come to rest */
+#define SHOCK_S \
+    0.15f /* of their stare: then the camera goes, to stand still before her eyes for a second */
 #define CLOTH_SLOWS 0.6f
+#define CATCH_HARD 0.8f   /* the ring of the thrown sword */
 #define CHIN_UP_RAD 0.42f /* so far that her eyes are seen under the hat */
 #define CHIN_PER_S 4.5f
 #define SHINES_MPS 40.0f
+#define SHEATH_RISES 0.12f
 
 typedef enum {
     FROM_BANK,  /* the river behind them, the men come from the right */
+    FROM_THEM,  /* from behind the heavy one, who waits, towards her */
     FROM_FRONT, /* into her face, those she has left behind her */
     FROM_BEHIND /* over her shoulder: they stand left, before and right of her */
 } ViewSide;
@@ -22,19 +26,21 @@ typedef struct {
     float per_s;
     float beside_rad; /* it looks so far beside the way that goes with `from` */
 } Framing;
-static const Framing COMING = { FROM_BANK, 1.8f, 0.25f, 19, 0.24f, 3, 0 },
+static const Framing SITS = { FROM_BANK, 0.25f, -0.22f, 5.6f, 0.17f, 30, 0.37f },
+                     GETS_UP = { FROM_BANK, 1.5f, -0.05f, 9.5f, 0.17f, 2.2f, 0.25f },
+                     WAITS = { FROM_THEM, 0.3f, 0.10f, 10.8f, 0.10f, 1.35f, -0.13f },
                      STOPS = { FROM_BANK, 1.1f, 0.25f, 14.5f, 0.24f, 3, 0 },
                      FLIES = { FROM_BANK, 2.8f, 0.25f, 19.5f, 0.26f, 7, 0 },
                      TWO = { FROM_BANK, -0.5f, 0.25f, 13.5f, 0.26f, 5, 0 },
                      CREEPS = { FROM_BANK, -0.4f, 0.35f, 11.0f, 0.24f, 2, 0 },
-                     FACE = { FROM_FRONT, 0, 0.95f, 5.0f, 0.03f, 6, 0.02f },
+                     FACE = { FROM_FRONT, 0, 0.95f, 5.0f, 0.03f, 8, 0.02f },
                      ALL = { FROM_BEHIND, 0.6f, 0.25f, 8.5f, 0.28f, 4, 1.10f },
                      OFF = { FROM_BEHIND, 3.2f, 0.20f, 16.5f, 0.38f, 5, 0.10f },
-                     THEY_RISE = { FROM_BEHIND, 4.5f, 0.30f, 14.0f, 0.24f, 2, -0.55f },
-                     PASSES = { FROM_BANK, 4.3f, 0.15f, 13.0f, 0.13f, 6, PI_F },
-                     BACK = { FROM_FRONT, -1.1f, 0.30f, 6.4f, 0.06f, 4, 0.42f },
-                     GUARD = { FROM_FRONT, -0.5f, 0.15f, 3.6f, 0.04f, 2.0f, 0.42f },
-                     THEY_FALL = { FROM_FRONT, -1.6f, 0.15f, 6.2f, 0.10f, 2.5f, 0.42f };
+                     THEY_RISE = { FROM_BEHIND, 4.5f, 0.30f, 16.0f, 0.24f, 2, -0.35f },
+                     PASSES = { FROM_BEHIND, 3.6f, 0.15f, 14.5f, 0.13f, 3, -1.07f },
+                     BACK = { FROM_FRONT, -1.6f, 0.30f, 6.4f, 0.06f, 4, 0.50f },
+                     GUARD = { FROM_FRONT, -0.9f, 0.20f, 4.1f, 0.04f, 2.0f, 0.50f },
+                     THEY_FALL = { FROM_FRONT, -1.9f, 0.15f, 6.5f, 0.10f, 2.5f, 0.50f };
 
 /* THROWER's sheath in his sash, (forward, left, up) from the pelvis, for legs as long as hers */
 static const Vec3 SHEATH_AT = { 0.13f, 0.175f, 0.135f }, SHEATH_WAY = { -0.84f, 0.22f, -0.42f };
@@ -51,7 +57,13 @@ static void show_man(const Fighter *f, Bandit *man) {
     man->sheath_prev = man->sheath;
     man->sheath.mouth = vec3_add(f->body.joint[JOINT_PELVIS],
                                  body_axes_vector(&f->body.pelvis, vec3_scale(SHEATH_AT, s)));
-    man->sheath.to_tip = vec3_norm(body_axes_vector(&f->body.pelvis, SHEATH_WAY));
+    Vec3 way = body_axes_vector(&f->body.pelvis, SHEATH_WAY);
+    way.z = fminf(way.z, SHEATH_RISES); /* the sash gives: it does not stand up from who lies */
+    man->sheath.to_tip = vec3_norm(way);
+}
+
+static const Fighter *her_of(const Duel *duel) {
+    return &duel->fight.all[duel->tale.of[BANDIT_KINDS]];
 }
 
 static BodyAxes with_chin_up(const BodyAxes *head, float by_rad) {
@@ -63,18 +75,21 @@ static bool sees_her_face(const FightTale *tale) {
     return (tale->beat == BEAT_GONE && tale->stare_s > SHOCK_S) || tale->beat == BEAT_BEHIND_THEM;
 }
 
-static void show(const Duel *duel, Skeleton *her, HeroSword *sword, Bandits *bandits) {
-    const Fighter *she = &duel->fight.all[duel->tale.of[BANDIT_KINDS]];
+static void show_her(const Duel *duel, Skeleton *her, HeroSword *sword) {
+    const Fighter *she = her_of(duel);
     *her = she->body;
     her->head_prev = with_chin_up(&she->body.head_prev, duel->chin_was_rad);
     her->head = with_chin_up(&she->body.head, duel->chin_rad);
     sword->channel[SWORD_SHEATH_TURN] = she->wish.sheath_turn;
-    sword->channel[SWORD_LEFT_MOUTH] = duel->tale.beat >= BEAT_SHEATHES ? she->wish.left_goes : 0;
+    sword->channel[SWORD_LEFT_MOUTH] = she->wish.left_goes;
     hero_sword_follow(sword, her, she->sword.pose.guard, &she->sword.pose.axes,
                       duel->tale.dash_s > 0);
     if (duel->tale.beat == BEAT_LEAP && duel->tale.dash_s > 0) { /* as bright as a cut can be */
         sword->trail_mps[sword->trail_head] = SHINES_MPS;
     }
+}
+
+static void show_men(const Duel *duel, Bandits *bandits) {
     bandits->count = BANDIT_KINDS;
     for (int32_t kind = 0; kind < BANDIT_KINDS; kind++) {
         bandits->all[kind].kind = (BanditKind)kind;
@@ -92,16 +107,36 @@ void duel_begin(Duel *duel, const Terrain *terrain, uint32_t seed, Vec2 place, V
     duel->runs = true;
 }
 
-void duel_step(Duel *duel, const Terrain *terrain, Skeleton *her, HeroSword *sword,
-               Bandits *bandits, float dt_s) {
+/* the ring that goes out from the thrown sword as she stops it */
+static void ring_of_the_catch(Duel *duel, const HerParts *her) {
+    if (duel_opening_catches(&duel->opening, her->sit)) {
+        const Vec3 at = katana_tip(&her->thrown->pose);
+        duel->tale.sign = (TaleSign){ SIGN_WAVE, at, at, CATCH_HARD };
+    }
+}
+
+void duel_step(Duel *duel, const Terrain *terrain, const HerParts *her, Bandits *bandits,
+               float dt_s) {
+    const bool opens = duel->opening.runs;
+    if (opens) {
+        duel_opening_step(&duel->opening, her, her_of(duel), terrain, dt_s);
+    }
+    if (!duel_opening_they_come(&duel->opening)) {
+        bandits->count = 0;
+        return;
+    }
     FighterWish wish[BANDIT_KINDS + 1];
     fight_tale_step(&duel->tale, &duel->fight, terrain, wish, dt_s);
     fight_step(&duel->fight, wish, terrain, dt_s);
+    ring_of_the_catch(duel, her);
     duel->lost_s += (double)(duel->tale.slow * dt_s);
     duel->chin_was_rad = duel->chin_rad;
     duel->chin_rad += ((sees_her_face(&duel->tale) ? CHIN_UP_RAD : 0) - duel->chin_rad) *
                       fminf(CHIN_PER_S * dt_s, 1);
-    show(duel, her, sword, bandits);
+    show_men(duel, bandits);
+    if (!opens) {
+        show_her(duel, her->body, her->sword);
+    }
 }
 
 Vec3 duel_her_feet(const Duel *duel, const Terrain *terrain) {
@@ -111,7 +146,7 @@ Vec3 duel_her_feet(const Duel *duel, const Terrain *terrain) {
 
 static const Framing *framing_of(const FightTale *tale) {
     switch (tale->beat) {
-    case BEAT_THEY_COME: return &COMING;
+    case BEAT_THEY_COME: return &WAITS;
     case BEAT_HE_RUSHES:
     case BEAT_STOPPED: return &STOPS;
     case BEAT_THROWN:
@@ -120,9 +155,9 @@ static const Framing *framing_of(const FightTale *tale) {
     case BEAT_GONE: return sees_her_face(tale) ? &FACE : &CREEPS;
     case BEAT_BEHIND_THEM: return &FACE;
     case BEAT_THEY_LIE: return &OFF;
-    case BEAT_THEY_RISE:
-    case BEAT_LAST_RUSH: return &THEY_RISE;
-    case BEAT_LEAP: return &PASSES;
+    case BEAT_THEY_RISE: return &THEY_RISE;
+    case BEAT_LAST_RUSH:
+    case BEAT_LEAP: return &PASSES; /* from her side, and still while she flies */
     case BEAT_LANDED:
     case BEAT_WIPES: return &BACK;
     case BEAT_SHEATHES: return &GUARD;
@@ -133,10 +168,14 @@ static const Framing *framing_of(const FightTale *tale) {
 
 DuelView duel_view(const Duel *duel, const Terrain *terrain) {
     const FightTale *tale = &duel->tale;
-    const Framing *framing = framing_of(tale);
+    const Framing *framing = duel_opening_is_near(&duel->opening) ? &SITS
+                             : duel->opening.runs                 ? &GETS_UP
+                                                                  : framing_of(tale);
     Vec2 place = duel->place, way = duel->way;
     float yaw_rad = atan2f(way.y, way.x) + PI_F / 2;
-    if (framing->from == FROM_FRONT) {
+    if (framing->from == FROM_THEM) {
+        yaw_rad = atan2f(way.y, way.x) + PI_F;
+    } else if (framing->from == FROM_FRONT) {
         place = tale->dash_to;
         yaw_rad = tale->dash_to_rad + PI_F;
     } else if (framing->from == FROM_BEHIND) {

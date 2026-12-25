@@ -32,7 +32,7 @@ SteelFighter fighter_steel(const Fighter *f, const Vec3 was[JOINT_COUNT], const 
         .roll_kgm2 = ROLL_KGM2,
         .long_m = f->make.blade_m,
         .is_held = f->phase != PHASE_FALLS && f->sword.where == SWORD_IN_HANDS,
-        .is_loose = f->sword.where != SWORD_IN_HANDS || f->wish.flies,
+        .is_loose = f->sword.where != SWORD_IN_HANDS || f->wish.flies > 0,
         .grip_m = { f->grip[SIDE_LEFT] < 1 ? -1 : STANCE_LEFT_GRIP_M, STANCE_RIGHT_GRIP_M },
         .arm_most_m = ARM_MOST * arm_m_of(f),
         .arm_least_m = ARM_LEAST * arm_m_of(f),

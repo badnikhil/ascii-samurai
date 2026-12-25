@@ -25,7 +25,8 @@ BENCH(duel_step, "duel_step, she and three men", BENCH_PART, FIGHT_BUDGET_US) {
                 sim_begin_duel(&sim, 1, (Vec2){ 60, 64 }, (Vec2){ 1, 0 });
             }
             bench_begin(bench);
-            duel_step(&sim.duel, &sim.terrain, &sim.gait.body, &sim.sword, &sim.bandits, SIM_DT_S);
+            const HerParts her = { &sim.gait.body, &sim.sword, &sim.sit, &sim.thrown, &sim.outfit };
+            duel_step(&sim.duel, &sim.terrain, &her, &sim.bandits, SIM_DT_S);
             bench_end(bench);
         }
     }

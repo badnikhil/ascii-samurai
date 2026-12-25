@@ -22,7 +22,7 @@
 #define TUFTS_ON_EARTH 0.10f
 #define FRAY_SALT 71
 #define TUFT_SALT 73
-#define FIGHT_SEED 40 /* without a fault on this ground: 9 of 60 are, by the count */
+#define FIGHT_SEED 40 /* without a fault on this ground: 21 of 60 are, by the count */
 #define FIGHT_DAY 172
 #define FIGHT_HOUR 7.4 /* light from behind them, from the right; by measure */
 
@@ -85,6 +85,9 @@ static void shorten(Grass *grass, int32_t i, float out, float dice) {
 
 static void begin(Sim *sim) {
     sim->hero_has_hat = true;
-    sim_begin_duel(sim, FIGHT_SEED, (Vec2){ PLACE_X_M, PLACE_Y_M },
-                   (Vec2){ cosf(THEY_COME_FROM_RAD), sinf(THEY_COME_FROM_RAD) });
+    const Vec2 way = { cosf(THEY_COME_FROM_RAD), sinf(THEY_COME_FROM_RAD) };
+    const Vec3 seat = { PLACE_X_M, PLACE_Y_M, terrain_height(&sim->terrain, PLACE_X_M, PLACE_Y_M) };
+    sim_begin_duel(sim, FIGHT_SEED, (Vec2){ PLACE_X_M, PLACE_Y_M }, way);
+    sim_seat_hero(sim, seat, duel_opening_heading(way));
+    duel_opening_begin(&sim->duel.opening, &sim->sit);
 }

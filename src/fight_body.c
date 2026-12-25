@@ -57,7 +57,7 @@ typedef struct { /* at whom or what he goes, and how */
 } Aim;
 
 static void dash(Fighter *f, const Terrain *terrain);
-static void fly(Fighter *f, float share);
+static void fly(Fighter *f, const Fighter *was, float share);
 static float phase_share(const Fighter *f);
 static void wants_go_on(Fighter *f, float dt_s);
 static void bends_to_sword(Fighter *f);
@@ -111,6 +111,7 @@ static float next_share(Fighter *f) { /* evenly over the parts of the step that 
 static void dash(Fighter *f, const Terrain *terrain) {
     const float share = next_share(f);
     const Vec2 at = { f->hips.x, f->hips.y }, to = vec2_lerp(at, f->wish.dash_to, share);
+    const Fighter was = *f;
     f->hips = hips_over(f, terrain, to);
     f->hips_mps = (Vec3){ 0, 0, 0 };
     f->face_radps = 0;
@@ -120,17 +121,18 @@ static void dash(Fighter *f, const Terrain *terrain) {
     f->chest_radps = 0;
     f->lean = f->lean_ps = (Vec2){ 0, 0 };
     fight_feet_begin(f->foot, &f->make.build, terrain, to, f->face_rad);
-    if (f->wish.flies) {
-        fly(f, share);
+    if (f->wish.flies > 0) {
+        fly(f, &was, share);
     }
 }
 
 /* nothing under her: the feet go with the hips, and she leans as her pose says */
-static void fly(Fighter *f, float share) {
+static void fly(Fighter *f, const Fighter *was, float share) {
+    const float goes = share * f->wish.flies;
     const Vec2 fwd = { cosf(f->face_rad), sinf(f->face_rad) };
-    f->up_m = lerpf(f->up_m, f->wish.up_m, share);
-    f->hips.z += f->up_m;
-    f->lean = vec2_scale(fwd, f->wants.ahead);
+    f->hips.z = lerpf(was->hips.z, f->hips.z + f->wish.up_m, goes);
+    f->lean = vec2_lerp(was->lean, vec2_scale(fwd, f->wants.ahead), goes);
+    f->chest_rad = lerpf(was->chest_rad, f->wants.chest_rad, goes);
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const Vec3 off = f->wish.feet[side];
         f->foot[side].to = f->foot[side].from =
@@ -445,6 +447,7 @@ void fighter_pose_body(Fighter *f) {
     }
     stance->sword[SIDE_RIGHT] = f->sword.pose;
     stance->both = !one_hand;
+    stance->left_back = f->wish.left_goes;
     stance_pose(stance, &f->make.build, &f->body);
 }
 
@@ -459,11 +462,10 @@ static StanceHand hangs(const Fighter *f, int32_t side) {
     };
 }
 
-/* on its way to left_at, the palm there and the fingers on from the arm */
+/* on its way to left_at, the palm there and the fingers ahead and across her */
 static StanceHand left_hand(const Fighter *f) {
     const StanceHand rests = hangs(f, SIDE_LEFT);
-    const Vec3 way =
-        vec3_norm(vec3_sub(f->wish.left_at, f->body.joint[JOINT_SHOULDER + SIDE_LEFT]));
+    const Vec3 way = vec3_scale(vec3_sub(f->body.chest.fwd, f->body.chest.left), sqrtf(0.5f));
     const Vec3 wrist = vec3_sub(f->wish.left_at, vec3_scale(way, 0.5f * f->make.build.hand_m));
     const BodyAxes there = body_axes_from(vec3_cross(f->body.chest.up, way), f->body.chest.up);
     const float share = f->wish.left_goes;

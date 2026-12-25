@@ -36,6 +36,7 @@ typedef enum {
     SIGN_NONE,
     SIGN_CRACK, /* the ground under her takes what she takes */
     SIGN_RING,  /* a pressure outward from her */
+    SIGN_WAVE,  /* the same, and it carries far: over the river */
     SIGN_STREAK /* where she went faster than eyes */
 } TaleSignKind;
 

@@ -6,11 +6,11 @@
 #define TIME_COMES_BACK_S 1.2f
 #define EYES_FADE_PER_S 1.2f
 /* she wipes it */
-#define STANDS_UP_S 1.3f
+#define STANDS_UP_S 1.15f
 #define WIPES_FROM_S 1.2f
 #define WIPES_S 1.5f
 #define WIPED_S 2.9f
-#define WIPE_FROM_M 0.10f /* along the blade, from the guard */
+#define WIPE_FROM_M 0.30f /* along the blade, from the guard */
 #define WIPE_TO_M 0.64f
 #define HAND_COMES_S 0.7f
 #define FLAT_OFF_M 0.02f /* her palm beside the blade */
@@ -21,7 +21,7 @@
 #define WAITS_AT_M 0.045f /* so much of it still shows */
 #define WAITS_S 0.8f
 #define CLICKS_IN_S 0.05f
-#define HAND_LEAVES_S 0.5f
+#define HAND_LEAVES_S 0.9f
 #define MOUTH_HAND_M 0.03f /* her left hand, down the sheath from its mouth */
 #define DUST_AFTER_S 0.45f /* their bodies are down */
 #define DUST_HARD 0.30f

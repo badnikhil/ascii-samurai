@@ -49,8 +49,9 @@ typedef struct {            /* of a mind, for a step */
     bool one_hand;
     bool dashes; /* she is at dash_to at the end of the step */
     Vec2 dash_to;
-    bool flies; /* the same through the air, up_m higher than she stands; her blade goes through all
-                 */
+    /* The same through the air, up_m higher than she stands; her blade goes through all. 0: no ..
+     * 1; between: in one step only so much of the way to that height, lean and turn. */
+    float flies;
     float up_m;
     Vec3 feet[SIDE_COUNT]; /* then: ahead, to the left, up from her hips */
     float to_sheath;       /* 0 her sword is as `pose` says .. 1 in line with its sheath, */
@@ -117,7 +118,6 @@ typedef struct {
     bool foot_goes;       /* to cut_to, and stays there until the cut has run out */
     int32_t parts_left;   /* of this step */
     float steps_off_s;    /* so long a foot goes out of the way of her blade, whatever stops him */
-    float up_m;           /* so high she flies */
     float eases_s;        /* he was held back; so long until he is where he would be */
     MovePose from, wants; /* where the phase began, in his own frame; where the hands go */
     KatanaPose wants_was; /* in the world, a part of a step ago */
