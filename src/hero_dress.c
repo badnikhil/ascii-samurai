@@ -191,6 +191,7 @@ static void cut_neck(void) {
     }
     const FormCut cut = { NECK_COLS, NECK_ROWS, true, STUFF_UNDER };
     form_cut(&cut, points);
+    form_set_far(2, 2, NECK_ROWS);
     form_set_shares(shares);
 }
 
@@ -226,6 +227,7 @@ static void cut_robe(void) {
     }
     const FormCut cut = { ROBE_COLS, ROBE_ROWS, false, STUFF_SHIRT };
     form_cut(&cut, points);
+    form_set_far(2, 2, ROBE_ROWS);
     form_set_weave(weave);
     share_with_chest(points, ROBE_COLS * ROBE_ROWS);
 }

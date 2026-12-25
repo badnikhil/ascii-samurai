@@ -15,7 +15,7 @@
 #include "world.h"
 
 #define HERO_VERTICES 46000
-#define HERO_INDICES 260000
+#define HERO_INDICES 1 /* the card has them from hero_form */
 #define HERO_LETTERS 1 /* hers are drawn by the card, in her.glsl */
 #define THING_VERTICES 60000
 #define THING_INDICES 300000
@@ -133,7 +133,6 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->light = look_light(sim_sky(sim), from->eye, from->night);
     look->time_s = (float)fmod(picture_time_s(from), TIME_AGAIN_S);
     look->sphere_count = 0;
-    mesh_clear(&look->hero);
     mesh_clear(&look->folk);
     mesh_clear(&look->things);
     collect_set(look, from);
@@ -175,6 +174,7 @@ static void collect_her(LookScene *look, const LookFrom *from) {
     look->has_fresh =
         look_land_level_near(&look->land, (Vec2){ look->her.x, look->her.y }, &look->fresh_m);
     if (!look->has_her) {
+        mesh_clear(&look->hero);
         return;
     }
     const float sea_m = look->terrain->sea_level_m;
@@ -184,7 +184,7 @@ static void collect_her(LookScene *look, const LookFrom *from) {
     const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword,
                              &sim->sit,  &sim->thrown, sim->hero_has_hat };
     const Vec3 origin = { look->origin.x, look->origin.y, look->origin.z - carried_m };
-    hero_mesh_add(&look->hero, &her, origin, from->alpha);
+    hero_mesh_add(&look->hero, &her, origin, from->alpha, &look->bones);
     BodyPose pose = body_pose_at(&sim->gait.body, from->alpha);
     for (int32_t joint = 0; joint < JOINT_COUNT; joint++) {
         pose.joint[joint].z += carried_m;
@@ -192,8 +192,9 @@ static void collect_her(LookScene *look, const LookFrom *from) {
     const FormFrame hips = { vec3_sub(pose.joint[JOINT_PELVIS], look->origin),
                              pose.axes[TURNS_WITH_PELVIS],
                              { 0, 0, 0 } };
-    hero_shown_glide(&look->shown, &look->hero, &hips, picture_time_s(from),
-                     look->hero.vertex_count - hero_katana_thrown_vertices());
+    const VertexRange moving = { look->bones.moving_first,
+                                 look->hero.vertex_count - hero_katana_thrown_vertices() };
+    hero_shown_glide(&look->shown, &look->hero, moving, &hips, picture_time_s(from));
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         add_sphere(look, pose.joint[joint_of(JOINT_ANKLE, (Side)side)], 0.13f);
         add_sphere(look, pose.joint[joint_of(JOINT_KNEE, (Side)side)], 0.16f);

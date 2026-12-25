@@ -35,7 +35,8 @@ static HandPose hand_pose(const HeroFigure *her, const BodyPose *pose, int32_t s
 
 /* Which order the parts come in is their number for good: cut_all and this go through them alike.
  */
-void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float alpha) {
+void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float alpha,
+                   FormBones *bones) {
     if (!forms_are_cut()) {
         cut_all();
     }
@@ -51,7 +52,7 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
         hold_arms_off(&pose, her->sword, &katana, alpha);
     }
     const TrunkFrames trunk = trunk_frames(&pose);
-    FormFitting fit = forms_begin(mesh, origin);
+    FormFitting fit = forms_begin(mesh, origin, bones);
     hero_dress_put(&fit, &trunk);
     /* hair hangs down when she bows: its ends stay nearer to the chest */
     const FormFrame loose = { trunk.head.at,
@@ -64,6 +65,8 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
     hero_head_put(&fit, &skull, &ends, her->has_hat);
     const FormFrame hat = hero_hat_frame(&skull, her->sit, (1 - alpha) * SIM_DT_S);
     hero_scarf_put(&fit, &trunk);
+    /* hands, cloth and sword touch each other: what moves one of them has to find all as points */
+    fit.by_points = true;
     Drape drape = { .pose = &pose,
                     .cloth = her->outfit,
                     .alpha = alpha,

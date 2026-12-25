@@ -171,7 +171,9 @@ static int32_t deepest_of_the_pond(const LookLand *land) {
 static float lowest_of_her(const LookScene *look) {
     float low_m = INFINITY;
     for (int32_t i = 0; i < look->hero.vertex_count; i++) {
-        low_m = fminf(low_m, look->hero.vertices[i].pos.z);
+        low_m = fminf(
+            low_m,
+            form_carried(&look->bones, &look->hero.vertices[i], look->hero.vertices[i].pos, 1).z);
     }
     return low_m + look->origin.z;
 }

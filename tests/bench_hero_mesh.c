@@ -18,15 +18,15 @@ BENCH(hero_mesh_add, "hero_mesh_add (walking)", BENCH_PART, MESH_BUDGET_US) {
         return; /* timed nothing: the run fails */
     }
     if (mesh_init(&mesh, 46000, 260000, 1)) {
+        static FormBones bones; /* as the 3D picture does it */
         const Input east = { .move = { 1, 0 } };
         const HeroFigure her = {
             &scene.sim.gait, &scene.sim.outfit, &scene.sim.sword, NULL, NULL, false
         };
         while (bench_next_frame(bench)) {
             scene_step(&scene, &east);
-            mesh_clear(&mesh);
             bench_begin(bench);
-            hero_mesh_add(&mesh, &her, (Vec3){ 0, 0, 0 }, 1);
+            hero_mesh_add(&mesh, &her, (Vec3){ 0, 0, 0 }, 1, &bones);
             bench_end(bench);
         }
         mesh_shutdown(&mesh);

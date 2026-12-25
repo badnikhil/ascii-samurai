@@ -159,6 +159,7 @@ void hero_sleeve_cut(int32_t side) {
     put_lining(&arm, points);
     const FormCut cut = { COLS, ALL_ROWS, true, STUFF_SLEEVE };
     form_cut(&cut, points);
+    form_set_far(2, 2, ALL_ROWS);
     set_places();
     set_weave(&arm, points, side);
 }

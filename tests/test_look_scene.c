@@ -239,7 +239,7 @@ TEST_F(Meadow, looking_changes_nothing_in_the_world_and_twice_gives_the_same) {
     collect(fixture, &fixture->look);
     collect(fixture, &fixture->again);
     CHECK(sim_hash(&fixture->scene.sim) == before);
-    CHECK(mesh_hash(&fixture->look.hero) == mesh_hash(&fixture->again.hero));
+    CHECK(memcmp(&fixture->look.bones, &fixture->again.bones, sizeof fixture->look.bones) == 0);
     CHECK_INT(fixture->look.tile_count, fixture->again.tile_count);
     CHECK(memcmp(fixture->look.tiles, fixture->again.tiles,
                  (size_t)fixture->look.tile_count * sizeof *fixture->look.tiles) == 0);
@@ -254,7 +254,8 @@ TEST_F(Meadow, she_fits_into_the_mesh_and_every_part_of_her_is_near_her) {
     const Vec3 middle = vec3_add(vec3_sub(look->her, look->origin), (Vec3){ 0, 0, 0.9f });
     for (int32_t i = 0; i < look->hero.vertex_count; i++) {
         const MeshVertex *v = &look->hero.vertices[i];
-        CHECK(isfinite(v->normal.x) && vec3_len(vec3_sub(v->pos, middle)) < 2.0f);
+        CHECK(isfinite(v->normal.x) &&
+              vec3_len(vec3_sub(form_carried(&look->bones, v, v->pos, 1), middle)) < 2.0f);
     }
 }
 
@@ -472,7 +473,7 @@ static Vec3 eye_in_mesh(const LookScene *look, int32_t side) {
         }
         first_part = first_part ? first_part : v->part;
         if (v->part - first_part == side) {
-            sum = vec3_add(sum, v->pos);
+            sum = vec3_add(sum, form_carried(&look->bones, v, v->pos, 1));
             count++;
         }
     }

@@ -95,6 +95,7 @@ void hero_drape_cut(void) {
     cut_pipe(TAIL_COLS, TAIL_ROWS, STUFF_TAIL);
     for (int32_t i = 0; i < STRANDS; i++) {
         cut_pipe(STRAND_COLS, STRAND_ROWS, STUFF_TAIL);
+        form_set_far(2, 3, STRAND_ROWS);
     }
     for (int32_t i = 0; i < 2 * SIDE_COUNT; i++) {
         cut_pipe(STRAP_COLS, STRAP_ROWS, STUFF_SASH);
@@ -440,6 +441,7 @@ static void cut_scarf_end(void) {
     }
     const FormCut cut = { END_COLS, END_ROWS, true, STUFF_SCARF };
     form_cut(&cut, points);
+    form_set_far(2, 2, END_ROWS);
 }
 
 /* They hang to the right of her hair and behind the rest: how far `at` has to go along `out` to
