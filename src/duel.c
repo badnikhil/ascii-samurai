@@ -1,7 +1,7 @@
 #include "duel.h"
 
 #define VIEW_UP_M 0.25f
-#define BEHIND_HER_RAD (-0.55f) /* so far beside the way she faces it looks */
+#define BEHIND_HER_RAD (-0.36f) /* so far beside the way she faces it looks */
 #define LANDS_S 0.45f           /* of the beat in which the two run in: the first man is down */
 
 typedef struct { /* metres along the way, and from there to the camera */
@@ -9,7 +9,7 @@ typedef struct { /* metres along the way, and from there to the camera */
 } Framing;
 static const Framing COMING = { 1.8f, 19, 3, 0.24f }, STOPS = { 1.1f, 14.5f, 3, 0.24f },
                      FLIES = { 2.8f, 19.5f, 7, 0.26f }, TWO = { -0.5f, 13.5f, 5, 0.26f },
-                     ALL = { 0.6f, 12.0f, 3.2f, 0.42f }, OFF = { 2.4f, 19, 6, 0.40f };
+                     ALL = { 0.6f, 12.0f, 3.2f, 0.42f }, OFF = { 3.4f, 21.0f, 6, 0.40f };
 
 /* THROWER's sheath in his sash, (forward, left, up) from the pelvis, for legs as long as hers */
 static const Vec3 SHEATH_AT = { 0.13f, 0.175f, 0.135f }, SHEATH_WAY = { -0.84f, 0.22f, -0.42f };
