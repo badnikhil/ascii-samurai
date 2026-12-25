@@ -29,6 +29,7 @@
     SCENE(hero) \
     SCENE(slash) \
     SCENE(duel) \
+    SCENE(fight) \
     SCENE(bandits) \
     SCENE(bones) \
     /*  8 vegetation */ \

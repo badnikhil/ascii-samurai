@@ -14,6 +14,9 @@
 #include "sim.h"
 #include "world.h"
 
+#define EYES_LIT 2.5f /* so much more light in them, by the story of her fight */
+#define CRACK_REACHES_M 1.9f
+#define CRACK_RUNS_S 0.10f
 #define HERO_VERTICES 46000
 #define HERO_INDICES 1 /* the card has them from hero_form */
 #define HERO_LETTERS 1 /* hers are drawn by the card, in her.glsl */
@@ -53,6 +56,7 @@ typedef struct { /* the sides of the picture, to ask what is in it */
 
 static void collect_her(LookScene *look, const LookFrom *from);
 static void collect_folk(LookScene *look, const LookFrom *from);
+static float her_eyes_open(const Sim *sim, float time_s);
 static float eyes_open_at(float time_s);
 static void collect_set(LookScene *look, const LookFrom *from);
 static void collect_village(LookScene *look, const Village *village);
@@ -164,6 +168,12 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     const float shock_s = fmaxf(sim->shock.age_s - (1 - from->alpha) * SIM_DT_S, 0);
     look->shock = (Vec4){ sim->shock.at.x - look->origin.x, sim->shock.at.y - look->origin.y,
                           SHOCK_MPS * shock_s, shock_left(&sim->shock) };
+    for (int32_t i = 0; i < CRACKS_MAX; i++) { /* they run outward within a tenth of a second */
+        const WorldCrack *crack = &sim->fight_world.crack[i];
+        const float runs = fminf(crack->age_s / CRACK_RUNS_S, 1);
+        look->cracks[i] = (Vec4){ crack->at.x - look->origin.x, crack->at.y - look->origin.y,
+                                  CRACK_REACHES_M * crack->hard * sqrtf(runs), (float)(i + 1) };
+    }
     look->rain = &sim->rain;
     look->puddles = &sim->puddles;
     look->back_s = (1 - from->alpha) * SIM_DT_S;
@@ -174,7 +184,8 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
 }
 
 static double picture_time_s(const LookFrom *from) {
-    return sim_time_s(from->sim) + ((double)from->alpha - 1) * (double)SIM_DT_S;
+    return sim_time_s(from->sim) - from->sim->duel.lost_s +
+           ((double)from->alpha - 1) * (double)SIM_DT_S;
 }
 
 static void collect_her(LookScene *look, const LookFrom *from) {
@@ -228,7 +239,7 @@ static void collect_her(LookScene *look, const LookFrom *from) {
         look->hat = (Vec4){ at.x, at.y, at.z, HAT_RADIUS_M };
         look->hat_up = hat.axes.up;
     }
-    look->eyes_open = sim->sit.sits ? sim->sit.eyes_open : eyes_open_at(look->time_s);
+    look->eyes_open = her_eyes_open(sim, look->time_s);
 }
 
 static void collect_folk(LookScene *look, const LookFrom *from) {
@@ -238,6 +249,13 @@ static void collect_folk(LookScene *look, const LookFrom *from) {
         bandit_mesh_add(&look->folk, bandit, look->origin, from->alpha);
         add_sphere(look, skeleton_joint_at(&bandit->body, JOINT_PELVIS, from->alpha), 0.24f);
     }
+}
+
+/* above 1: wide open and lit, while she uses her power */
+static float her_eyes_open(const Sim *sim, float time_s) {
+    const float open = sim->sit.sits ? sim->sit.eyes_open : eyes_open_at(time_s);
+    const float lit = sim->duel.runs ? sim->duel.tale.eyes : 0;
+    return fmaxf(open, lit) + EYES_LIT * lit;
 }
 
 /* One blink in every BLINK_EVERY_S, at a moment of its own: they close fast and open slowly. */

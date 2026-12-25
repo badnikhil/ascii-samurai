@@ -14,7 +14,7 @@
 #include "physics_constants.h"
 #include "rng.h"
 
-#define STILL_MPS 0.05f /* of a stone in a pond */
+#define STILL_MPS 0.05f     /* of a stone in a pond */
 #define FALL_ASKS_STEPS 64u /* so often how much it has rained: 40 us */
 #define BOWS_SINK_M 0.11f   /* TASTE: under a load as heavy as she is */
 #define BOWS_LEAN 0.16f
@@ -60,6 +60,8 @@ static float weights_on_sole(float speed_mps);
 static void hero_end_step(Sim *sim, const Entity *before);
 static void stand_gait_still(Sim *sim);
 static Vec2 activity_centre(const Sim *sim);
+static void duel_goes_on(Sim *sim);
+static void world_answers_her(Sim *sim);
 static void sink_stones(Sim *sim);
 static void koi_live(Sim *sim);
 static void fireflies_live(Sim *sim);
@@ -188,6 +190,11 @@ void sim_set_hero(Sim *sim, int32_t entity) {
     stand_gait_still(sim);
 }
 
+void sim_begin_duel(Sim *sim, uint32_t seed, Vec2 place, Vec2 way) {
+    sim_place_hero(sim, place);
+    duel_begin(&sim->duel, &sim->terrain, seed, place, way);
+}
+
 void sim_set_hero_pace(Sim *sim, HeroPace pace) {
     sim->hero.pace = pace;
 }
@@ -236,7 +243,7 @@ void sim_throw_katana(Sim *sim, float from_rad, float speed_mps, float flight_s)
  * (16) is view state: the caller steps it after sim_step. */
 void sim_step(Sim *sim, const Input *in) {
     const Input none = input_neutral();
-    in = sim->sit.sits ? &none : in;
+    in = sim->sit.sits || sim->duel.runs ? &none : in;
     /*  1 clock and calendar */
     clock_step(&sim->clock);
     /*  2 sky: under the clouds, so after them */
@@ -261,7 +268,9 @@ void sim_step(Sim *sim, const Input *in) {
     fall_carry_bodies(&water, &sim->bodies, SIM_DT_S);
     hero_end_step(sim, &hero_before);
     /*  7 hero body */
-    if (sim->hero_entity != SIM_NO_HERO) {
+    if (sim->duel.runs && sim->hero_entity != SIM_NO_HERO) {
+        duel_goes_on(sim);
+    } else if (sim->hero_entity != SIM_NO_HERO) {
         const HeroMotion motion = sim_hero_motion(sim);
         sim->gait.stance = hero_sword_stance(&sim->sword);
         bow_under(&sim->gait.stance, load_on(&water, &sim->world.ents[sim->hero_entity]));
@@ -285,6 +294,9 @@ void sim_step(Sim *sim, const Input *in) {
     grass_step(&sim->grass, SIM_DT_S);
     bodies_touch_grass(sim);
     blade_meets_grass(sim);
+    if (sim->duel.runs) {
+        world_answers_her(sim);
+    }
     bamboo_set_day(&sim->bamboo, &sim->colliders, sim->clock.day_of_year);
     bamboo_step(&sim->bamboo, &sim->wind, activity_centre(sim), SIM_DT_S);
     /*  9 precipitation */
@@ -366,6 +378,8 @@ uint32_t sim_hash(const Sim *sim) {
         hero_sword_hash(&sim->sword),
         hero_cloth_hash(&sim->outfit),
         hero_sit_hash(&sim->sit),
+        duel_hash(&sim->duel),
+        fight_world_hash(&sim->fight_world),
         /*  8 vegetation */
         ground_hash(&sim->ground),
         grass_hash(&sim->grass),
@@ -504,7 +518,8 @@ static void shock_goes_on(Sim *sim) {
         *shock = (Shock){ true,
                           shock->is_on ? shock->at : katana_tip(&sim->thrown.pose),
                           { -sim->sit.to_thrower.x, -sim->sit.to_thrower.y },
-                          held_s };
+                          held_s,
+                          1 };
         grass_feel_shock(&sim->grass, shock, SIM_DT_S);
     } else {
         *shock = (Shock){ 0 };
@@ -647,6 +662,26 @@ static void hero_end_step(Sim *sim, const Entity *before) {
         hero_body_feel((HeroBody){ &sim->bodies, sim->hero_body }, hero, &from);
     }
     hero_note_motion(&sim->hero, hero, SIM_DT_S);
+}
+
+/* The fight moves her: the entity, which the camera and the world know, follows. */
+static void duel_goes_on(Sim *sim) {
+    duel_step(&sim->duel, &sim->terrain, &sim->gait.body, &sim->sword, &sim->bandits, SIM_DT_S);
+    Entity *hero = &sim->world.ents[sim->hero_entity];
+    const Vec3 was = hero->pos;
+    entity_place(hero, duel_her_feet(&sim->duel, &sim->terrain));
+    hero->prev = was;
+    hero->grounded = true;
+    bandits_step(&sim->bandits, &sim->terrain, sim->wind.mean_mps, SIM_DT_S);
+    hero_cloth_step(&sim->outfit, &sim->gait.body, &sim->wind, &sim->terrain,
+                    duel_cloth_s(&sim->duel, SIM_DT_S));
+}
+
+/* after the grass has been stepped: it bends it, tears it and blows its tops about */
+static void world_answers_her(Sim *sim) {
+    const WorldParts parts = { &sim->grass, &sim->clippings, &sim->terrain };
+    fight_world_step(&sim->fight_world, &parts, &sim->duel.tale.sign, SIM_DT_S);
+    sim->shock = sim->outfit.shock = sim->bandits.shock = sim->fight_world.ring;
 }
 
 static void stand_gait_still(Sim *sim) {

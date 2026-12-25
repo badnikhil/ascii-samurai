@@ -107,7 +107,7 @@ void main() {
     if (has(RIM) && vStuff != HAIR && vStuff != TAIL) seen += (light.rgb * 0.5 + mix(vec3(0.16, 0.21, 0.30), vec3(0.24, 0.21, 0.16), lit_rgb.w)) * rim * smoothstep(0.05, 0.35, light.a) * mix(1.7, 1.0, near);
     seen = min(seen, vec3(mix(2.4, 1.35, shade_rgb.w)));
     if (vStuff == EYE) { // white, iris, pupil and lashes; the iris is the light. From far off only that is left.
-        float open = eyes[0].w, inner = in_eye(vPlace, open), soft = clamp(fwidth(vPlace.y) * 2.0, 0.02, 0.6);
+        float open = min(eyes[0].w, 1.0), inner = in_eye(vPlace, open), soft = clamp(fwidth(vPlace.y) * 2.0, 0.02, 0.6);
         float iris = iris_at(vPlace), round_ = clamp(fwidth(iris), 0.03, 0.5), day = lit_rgb.w;
         vec3 white = vec3(0.92, 0.90, 0.92) * light.rgb / max(max(light.r, max(light.g, light.b)), 1e-3) * min(luminance(light.rgb) * 1.25, 0.85) * mix(0.30, 1.0, smoothstep(0.0, 0.42, -eye_lids(vPlace, open).y)) * mix(0.55, 1.0, smoothstep(1.0, 0.62, abs(vPlace.x - 0.5) / 0.40));
         vec3 blue = EYE_LIGHT * mix(2.3, 1.1, smoothstep(0.40, 0.90, iris)) + vec3(0.05, 0.14, 0.12) * smoothstep(0.9, 0.4, iris);

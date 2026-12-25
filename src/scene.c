@@ -296,6 +296,15 @@ static void orbit_her(Scene *s, const Input *in) {
     if (scene_is_world_view(s)) {
         orbit_move_in(&s->orbit, in->wheel);
     }
+    if (s->sim.duel.runs) {
+        const DuelView view = duel_view(&s->sim.duel, &s->sim.terrain);
+        const Orbit to = { .yaw_rad = view.yaw_rad,
+                           .held_pitch = view.pitch_rad,
+                           .wanted_m = view.distance_m,
+                           .follow = view.at };
+        orbit_watch(&s->orbit, &to, view.per_s, SIM_DT_S);
+        return;
+    }
     if (in->wheel != 0) {
         s->chose_distance = true; /* from now on it stays where he puts it */
     } else if (in->pressed[ACT_ZOOM]) {

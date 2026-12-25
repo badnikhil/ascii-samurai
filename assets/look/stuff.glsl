@@ -115,7 +115,7 @@ float under_lid(vec2 place, float open) {
     return smoothstep(0.10, 0.0, abs(eye_lids(place, open).z - 0.03)) * smoothstep(1.05, 0.5, abs(x)) * (0.35 + 0.4 * smoothstep(-0.2, 0.9, x));
 }
 // outside of all that the patch is not there: her skin is
-bool is_off_eye(int stuff, vec2 place) { return stuff == EYE && in_eye(place, eyes[0].w) < 0.015 && lashes(place, eyes[0].w) < 0.5; }
+bool is_off_eye(int stuff, vec2 place) { return stuff == EYE && in_eye(place, min(eyes[0].w, 1.0)) < 0.015 && lashes(place, min(eyes[0].w, 1.0)) < 0.5; }
 // Her iris: how far from its middle, 1 at its edge
 float iris_at(vec2 place) { return length(vec2((place.x - 0.5) * 2.0 / 0.370, (1.0 - 2.0 * place.y - 0.05) / 0.61)); }
 // what they throw on hair and scarf close by

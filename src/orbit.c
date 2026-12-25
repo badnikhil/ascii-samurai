@@ -48,6 +48,27 @@ void orbit_step(Orbit *orbit, Vec3 feet, float dt_s) {
         lerpf(fmaxf(orbit->wanted_m, orbit->least_m), orbit->distance_m, expf(-ZOOM_PER_S * dt_s));
 }
 
+void orbit_watch(Orbit *orbit, const Orbit *from, float per_s, float dt_s) {
+    const float yaw = orbit->yaw_rad;
+    orbit->prev = orbit->follow;
+    orbit->prev_distance_m = orbit->distance_m;
+    orbit->wanted_m = from->wanted_m;
+    if (orbit->held_pitch <= 0) { /* it begins to watch: there at once */
+        *orbit = *from;
+        orbit->prev = orbit->follow;
+        orbit->distance_m = orbit->prev_distance_m = from->wanted_m;
+        return;
+    }
+    spring_step(&orbit->follow.x, &orbit->follow_mps.x, from->follow.x, per_s, dt_s);
+    spring_step(&orbit->follow.y, &orbit->follow_mps.y, from->follow.y, per_s, dt_s);
+    spring_step(&orbit->follow.z, &orbit->follow_mps.z, from->follow.z, per_s, dt_s);
+    spring_step(&orbit->yaw_rad, &orbit->yaw_radps, yaw + remainderf(from->yaw_rad - yaw, TAU_F),
+                per_s, dt_s);
+    spring_step(&orbit->held_pitch, &orbit->pitch_radps, from->held_pitch, per_s, dt_s);
+    spring_step(&orbit->distance_m, &orbit->distance_mps, from->wanted_m, per_s, dt_s);
+    orbit->turned_rad = orbit->yaw_rad - yaw;
+}
+
 static float pitch_at(float distance_m) {
     const float share = clampf((distance_m - CLOSE_M) / (USUAL_M - CLOSE_M), 0, 1);
     return lerpf(CLOSE_PITCH_RAD, USUAL_PITCH_RAD, share);
@@ -69,7 +90,7 @@ OrbitView orbit_view(const Orbit *orbit, const Terrain *terrain, float alpha) {
     Vec3 target = vec3_lerp(orbit->prev, orbit->follow, alpha);
     target.z += LOOK_HEIGHT_M;
     const float distance_m = lerpf(orbit->prev_distance_m, orbit->distance_m, alpha);
-    const float yaw = orbit->yaw_rad;
+    const float yaw = orbit->yaw_rad - (1 - alpha) * orbit->turned_rad;
     const float pitch = orbit->held_pitch > 0 ? orbit->held_pitch : pitch_at(distance_m);
     const Vec3 fwd = { cosf(yaw) * cosf(pitch), sinf(yaw) * cosf(pitch), -sinf(pitch) };
     OrbitView view;

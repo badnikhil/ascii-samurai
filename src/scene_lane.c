@@ -42,9 +42,9 @@ static void setup(Sim *sim) {
     const Shape house =
         shape_wall((Vec3){ at.x + 0.5f * (west + east), at.y + 0.5f * (south + north), ground },
                    (Vec2){ 0.5f * (east - west), 0.5f * (north - south) }, 2.7f);
-    const Shape veranda = shape_wall(
-        (Vec3){ at.x + 0.5f * (west + east), at.y + south - 0.5f * LANE_DECK_M, ground },
-        (Vec2){ 0.5f * (east - west), 0.5f * LANE_DECK_M }, LANE_FLOOR_M);
+    const Shape veranda =
+        shape_wall((Vec3){ at.x + 0.5f * (west + east), at.y + south - 0.5f * LANE_DECK_M, ground },
+                   (Vec2){ 0.5f * (east - west), 0.5f * LANE_DECK_M }, LANE_FLOOR_M);
     const Shape pine =
         shape_post((Vec3){ at.x + LANE_PINE_M.x, at.y + LANE_PINE_M.y, ground }, 0.2f, 3.0f);
     const Shape lantern =

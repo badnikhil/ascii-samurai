@@ -19,6 +19,9 @@ typedef struct {
     float distance_m, wanted_m, prev_distance_m; /* prev: one step ago */
     Vec3 follow, prev;                           /* the point it looks at, over the ground */
     Vec3 follow_mps;
+    /* while it watches: how fast it turns, tilts and goes nearer; and so far it turned in the step
+     */
+    float yaw_radps, pitch_radps, distance_mps, turned_rad;
     int32_t stage;
     float least_m; /* it stands at least so far off just now, whatever was wanted; 0: no more */
 } Orbit;
@@ -31,6 +34,9 @@ typedef struct {              /* one display frame's camera */
 Orbit orbit_start(Vec3 feet);
 void orbit_come_to(Orbit *orbit, Vec3 feet); /* she was put somewhere else: the camera jumps too */
 void orbit_step(Orbit *orbit, Vec3 feet, float dt_s);
+/* Instead of orbit_step: it goes to where `from` looks at from, in some 4 / per_s seconds, and
+ * then stands still. */
+void orbit_watch(Orbit *orbit, const Orbit *from, float per_s, float dt_s);
 /* 1 is one click of the wheel nearer */
 void orbit_move_in(Orbit *orbit, float clicks);
 void orbit_next_stage(Orbit *orbit);

@@ -7,6 +7,8 @@
  * is flat below some 300 Hz and falls by 6 dB an octave above (reviews of hearing aids in wind);
  * that corner is an eddy's rate, so it goes with the speed. That it is 300 Hz at just this speed is
  * an assumption. */
+#define HUSH_S 0.25f /* before the great ring */
+#define HUSHED 0.96f
 #define WIND_TABLE_MPS 4.47f
 #define WIND_TABLE_PA 0.352f
 #define WIND_POWER 2.27f
@@ -76,6 +78,23 @@ void hearing_init(Hearing *hearing, const Sim *sim) {
     sword_sounds_init(&hearing->sword, sim);
     stone_sounds_init(&hearing->stones, sim);
     bandit_sounds_init(&hearing->bandits, sim);
+    fight_sounds_init(&hearing->fight, sim_seed(sim));
+}
+
+/* What met rings; her power presses on the ears; and before the great one goes out from her
+ * everything falls silent. */
+static void hear_fight(FightSounds *sounds, const Duel *duel, const Ears *ears, SoundStep *out) {
+    const FightTale *tale = &duel->tale;
+    fight_sounds_hear(sounds, &duel->fight, ears, out);
+    const TaleSign *sign = &tale->sign;
+    if (sign->kind == SIGN_CRACK || sign->kind == SIGN_RING) {
+        const float hard = (sign->kind == SIGN_CRACK ? 0.7f : 1.0f) * sign->hard;
+        fight_sounds_power(sounds, sign->at, hard, ears, out);
+    }
+    if (tale->beat == BEAT_ALL_ON_HER) {
+        const float left_s = ALL_PRESS_S - tale->beat_s;
+        out->hushed = left_s < HUSH_S ? HUSHED : 0;
+    }
 }
 
 void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
@@ -92,6 +111,9 @@ void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
     footsteps_hear(&hearing->steps, from->sim, from->paved_at, &ears, out);
     bandit_sounds_hear(&hearing->bandits, from->sim, from->paved_at, &ears, out);
     stone_sounds_hear(&hearing->stones, from->sim, from->paved_at, &ears, out);
+    if (from->sim->duel.runs) {
+        hear_fight(&hearing->fight, &from->sim->duel, &ears, out);
+    }
 }
 
 Ears hearing_ears(const HearingFrom *from) {

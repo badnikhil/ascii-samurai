@@ -9,7 +9,7 @@
  * holds rings freely, high; larger blades lower. */
 /* clang-format off */
 static const StruckSound
-    THUD    = { 58, 0.085f, 82, 0.004f, 0.045f, 72, {  50,  420, 48000 } },
+    THUD    = { 58, 0.085f, 72, 0.004f, 0.045f, 65, {  50,  420, 48000 } },
     CLOTHES = {  0, 0.010f,  0, 0.020f, 0.090f, 54, { 600, 4200, 14000 } },
     CLACK   = { 900, 0.006f, 58, 0.000f, 0.006f, 64, { 900, 8000, 48000 } };
 /* clang-format on */

@@ -7,6 +7,7 @@
 #include <stdint.h>
 
 #include "eye.h"
+#include "fight_world.h"
 #include "grass.h"
 #include "hero_drape.h"
 #include "hero_shown.h"
@@ -158,8 +159,9 @@ typedef struct LookScene {
     LookBlow blow; /* look_blow_collect fills it, after look_scene_collect */
     Vec4 hat;      /* its apex from the origin; w: its radius, 0 without one */
     Vec3 hat_up;
-    Vec4 shock;          /* x, y; how far its ring has come, metres; how strong it is, 0..1 */
-    uint32_t tricks_off; /* LOOK_ bits */
+    Vec4 shock;              /* x, y; how far its ring has come, metres; how strong it is, 0..1 */
+    Vec4 cracks[CRACKS_MAX]; /* x, y; so far they reach, metres, 0: none; a number of its own */
+    uint32_t tricks_off;     /* LOOK_ bits */
 } LookScene;
 
 MUST_CHECK bool look_scene_init(LookScene *look);

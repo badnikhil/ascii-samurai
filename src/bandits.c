@@ -100,7 +100,8 @@ void bandits_step(Bandits *bandits, const Terrain *terrain, Vec2 wind_mps, float
             fall_with_him(bandits, i, ground_m, dt_s);
             swords_with_him(bandits, i, ground_m, dt_s);
         }
-        swing(bandits, i, &(Air){ wind_mps, ground_m }, dt_s);
+        const Vec2 gust = shock_wind(&bandits->shock, (Vec2){ hips.x, hips.y });
+        swing(bandits, i, &(Air){ vec2_add(wind_mps, gust), ground_m }, dt_s);
     }
 }
 
@@ -126,12 +127,14 @@ static void fall_with_him(Bandits *bandits, int32_t which, float ground_m, float
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         man->grip[side] = fmaxf(man->grip[side] - dt_s / HAND_OPENS_S, 0);
     }
-    const Fall *fall = &bandits->fall[which];
-    const float whole = man->kind == BANDIT_HEAVY ? 1 : man->kind == BANDIT_THROWER ? 0.7f : 0.5f;
-    if (fall->hit_mps > HIT_LEAST_MPS) {
-        knock(bandits, &(BanditKnock){ .at = fall->hit,
-                                       .hard = whole * fall->hit_mps / HIT_MPS,
-                                       .kind = man->kind });
+    bandits_come_down(bandits, which, bandits->fall[which].hit, bandits->fall[which].hit_mps);
+}
+
+void bandits_come_down(Bandits *bandits, int32_t which, Vec3 at, float mps) {
+    const BanditKind kind = bandits->all[which].kind;
+    const float whole = kind == BANDIT_HEAVY ? 1 : kind == BANDIT_THROWER ? 0.7f : 0.5f;
+    if (mps > HIT_LEAST_MPS) {
+        knock(bandits, &(BanditKnock){ .at = at, .hard = whole * mps / HIT_MPS, .kind = kind });
     }
 }
 

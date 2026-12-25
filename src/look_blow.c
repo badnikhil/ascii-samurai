@@ -270,6 +270,9 @@ void look_blow_collect(LookScene *look, const Blow *blow, const Sim *sim, bool d
     look->blow.dim = dims ? blow_dim(blow, alpha) : 0;
     add_arc(look, blow, &sim->sword, alpha);
     add_catch(look, sim);
+    for (int32_t i = 0; i < WORLD_DUST_MAX && i < sim->fight_world.dusts; i++) {
+        add_dust(look, &sim->fight_world.dust[i], (uint32_t)(i + KNOCKS_MAX), alpha);
+    }
     for (int32_t i = 0; i < KNOCKS_MAX && i < sim->bandits.knocks; i++) {
         const BanditKnock *knock = &sim->bandits.knock[i];
         if (!knock->is_blade) {

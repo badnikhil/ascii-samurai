@@ -133,6 +133,7 @@ typedef enum {
     PROGRAM_LAND,
     PROGRAM_WILD_LAND,
     PROGRAM_SEA,
+    PROGRAM_SKY,
     PROGRAM_POND,
     PROGRAM_GRASS,
     PROGRAM_SEEDS,
@@ -170,6 +171,7 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_LAND] = "land",
     [PROGRAM_WILD_LAND] = "wild_land",
     [PROGRAM_SEA] = "sea",
+    [PROGRAM_SKY] = "sky",
     [PROGRAM_POND] = "pond",
     [PROGRAM_GRASS] = "grass",
     [PROGRAM_SEEDS] = "seeds",
@@ -218,7 +220,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     Vec4 gusts;
     float over_mean[LOOK_GUST_BINS];
     Vec4 wave, pond, lit, shade, eyes[SIDE_COUNT], air, fresh, flood, fly_light, clouds, shock, hat,
-        hat_up;
+        hat_up, cracks[CRACKS_MAX];
 } FrameBlock;
 
 typedef struct { /* a mesh on the card */
@@ -836,6 +838,7 @@ static void upload_block(const LookScene *look) {
         .hat_up = vec4_of(look->hat_up, HAT_DEEP_M),
     };
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
+    memcpy(block.cracks, look->cracks, sizeof block.cracks);
     add_wind(&block, look);
     add_set(&block, look);
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
@@ -1047,6 +1050,9 @@ static void draw_picture(const LookScene *look) {
         use(PROGRAM_SEA, PASS_PICTURE);
         glDrawArrays(GL_TRIANGLES, 0, 6);
     }
+    glBindVertexArray(L.empty_vao);
+    use(PROGRAM_SKY, PASS_PICTURE);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     if (look->has_mirror) { /* seen through the holes that still water is in the land */
         glBindVertexArray(L.empty_vao);
