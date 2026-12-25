@@ -35,6 +35,9 @@
 #define SETS_OUT_FROM 0.10f
 #define FOOT_GOES_FROM 0.50f /* of the wind-up: it comes down with the blow */
 #define STEP_IN_MOST_M 0.42f
+#define RUNS_FROM_MPS 1.6f
+#define RUN_IN_M 0.35f
+#define RUN_IN_S 0.22f
 #define STEP_IN_MPS 1.2f
 #define FRONT_FOOT_M 0.27f
 #define POSTURE_PER_S 5.0f
@@ -425,6 +428,14 @@ static void phases(Fight *fight, int32_t which, float dt_s) {
 
 /* ---- the body, from the ground up ---- */
 
+/* who runs leans into it, and more while he gets faster */
+static float run_leans(const Fighter *f) {
+    const Vec2 is = { f->hips_mps.x, f->hips_mps.y }, wants = f->wish.go_mps;
+    const float ahead = is.x * cosf(f->face_rad) + is.y * sinf(f->face_rad);
+    const float lacks = clampf(vec2_len(wants) - ahead, 0, 2);
+    return vec2_len(wants) < RUNS_FROM_MPS ? 0 : 0.04f * clampf(ahead, 0, 4) + 0.09f * lacks;
+}
+
 static float spring(float off, float speed, float radps, float damped) {
     return radps * radps * off - 2 * damped * radps * speed;
 }
@@ -468,26 +479,30 @@ static void body_moves(Fight *fight, int32_t which, const Terrain *terrain, floa
         to_face = atan2f(off.y, off.x);
     }
     const bool strikes = f->move != MOVE_NONE && f->move != MOVE_PARRY;
-    const bool foot_goes = f->phase == PHASE_WIND_UP && share > FOOT_GOES_FROM;
-    if (strikes && f->phase == PHASE_WIND_UP) { /* the front foot carries the cut to him */
-        const float goes_m = clampf(far_m - reach_m, 0, STEP_IN_MOST_M);
-        f->cut_to = vec2_add((Vec2){ f->hips.x, f->hips.y },
-                             vec2_scale(way, goes_m + FRONT_FOOT_M * size_of(f)));
+    /* one who comes running goes over into the cut with a long last stride */
+    const float runs_mps = f->hips_mps.x * way.x + f->hips_mps.y * way.y;
+    const bool runs = runs_mps > RUNS_FROM_MPS;
+    const float front_m = FRONT_FOOT_M * size_of(f), needs_m = far_m - reach_m + front_m;
+    const float runs_in_m = RUN_IN_M + RUN_IN_S * runs_mps; /* so far off the foot can come down */
+    if (f->phase != PHASE_WIND_UP && f->phase != PHASE_CUT && f->phase != PHASE_THROUGH) {
+        f->foot_goes = false;
+    } else if (strikes && !f->foot_goes &&
+               (runs ? needs_m < runs_in_m : f->phase == PHASE_CUT || share > FOOT_GOES_FROM)) {
+        /* from now on that place holds: the front foot carries the cut there */
+        const float goes_m = clampf(needs_m, front_m, runs ? runs_in_m : front_m + STEP_IN_MOST_M);
+        f->foot_goes = true;
+        f->cut_to = vec2_add((Vec2){ f->hips.x, f->hips.y }, vec2_scale(way, goes_m));
     }
     /* the weight sets out before the foot */
-    const bool sets_out = strikes && f->phase == PHASE_WIND_UP && share > SETS_OUT_FROM;
+    const bool sets_out = strikes && !runs && f->phase == PHASE_WIND_UP && share > SETS_OUT_FROM;
     const Vec2 goes_mps = reels ? (Vec2){ 0, 0 }
                           : sets_out
                               ? vec2_scale(way, clampf((far_m - reach_m) * 5, 0, STEP_IN_MPS))
                               : wish->go_mps;
-    const FeetWish feet = { f->hips,
-                            { f->hips_mps.x, f->hips_mps.y },
-                            goes_mps,
-                            f->face_rad,
-                            strikes &&
-                                (foot_goes || f->phase == PHASE_CUT || f->phase == PHASE_THROUGH),
-                            f->cut_to,
-                            reels ? 1 : wish->hurry };
+    const FeetWish feet = {
+        f->hips,   { f->hips_mps.x, f->hips_mps.y }, goes_mps, f->face_rad, strikes && f->foot_goes,
+        f->cut_to, reels ? 1 : wish->hurry
+    };
     if (f->pressed) { /* his arms are folded against what stands: all of him stands there */
         const float goes = f->hips_mps.x * way.x + f->hips_mps.y * way.y;
         const float stays = fmaxf(goes, 0) * fminf(PRESSED_PER_S * dt_s, 1);
@@ -537,8 +552,8 @@ static void body_moves(Fight *fight, int32_t which, const Terrain *terrain, floa
     }
     /* he leans into what speeds him up */
     const Vec2 ahead = { cosf(f->face_rad), sinf(f->face_rad) };
-    const Vec2 leans =
-        vec2_add(vec2_scale(ahead, f->wants.ahead), vec2_scale(push, 0.15f / GRAVITY_MPS2));
+    const Vec2 leans = vec2_add(vec2_scale(ahead, f->wants.ahead + run_leans(f)),
+                                vec2_scale(push, 0.15f / GRAVITY_MPS2));
     f->lean_ps.x += spring(leans.x - f->lean.x, f->lean_ps.x, LEAN_RADPS, 0.8f) * dt_s;
     f->lean_ps.y += spring(leans.y - f->lean.y, f->lean_ps.y, LEAN_RADPS, 0.8f) * dt_s;
     f->lean = vec2_add(f->lean, vec2_scale(f->lean_ps, dt_s));

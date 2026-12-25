@@ -21,7 +21,6 @@
 #define LONGEST 1.02f    /* from the other foot */
 #define LOST 1.75f       /* thrown with some 3.6 m/s: from there on he goes down */
 #define FROM_HIPS 0.60f
-#define LUNGES 0.80f
 #define BEARS_ALONG_M 0.10f
 #define BEARS_M 0.035f /* so far his weight may miss its goal */
 #define KEEPS_LEAD 0.25f
@@ -35,7 +34,8 @@
 #define RUN_FLIGHT_S 0.05f /* the next foot leaves so long before this one lands */
 #define RUN_LEAST_M 0.22f
 #define BRAKES_M 0.20f
-#define LUNGE_BRAKES_M 0.60f
+#define LUNGE_BRAKES_M 0.30f
+#define RUN_BRAKES_M 0.60f /* one who comes in at a run */
 #define BRAKES_FROM_MPS 1.2f
 #define RUN_LONGEST 1.25f
 #define RUN_BESIDE_M 0.08f
@@ -436,7 +436,9 @@ Vec2 fight_feet_press_for(const FighterFoot foot[SIDE_COUNT], const FeetWish *wi
 static Vec2 brakes(const FeetWish *wish) {
     const Vec2 over = vec2_sub(wish->hips_mps, wish->wanted_mps);
     const float mps = vec2_len(over);
-    const float most_m = wish->cuts ? LUNGE_BRAKES_M : BRAKES_M; /* the front leg in a lunge */
+    /* the front leg in a lunge, and harder the faster he comes */
+    const float lunge_m = lerpf(LUNGE_BRAKES_M, RUN_BRAKES_M, clampf(mps - RUNS_FROM_MPS, 0, 1));
+    const float most_m = wish->cuts ? lunge_m : BRAKES_M;
     return vec2_scale(over, most_m * clampf(mps - BRAKES_FROM_MPS, 0, 1) / fmaxf(mps, 1e-6f));
 }
 
@@ -458,8 +460,7 @@ static void begin_step(const Feet *f, const FootPlan *plan) {
     const Vec2 then =
         vec2_add(press, vec2_add(vec2_scale(vec2_sub(hips, press), coshf(swings)),
                                  vec2_scale(f->wish->hips_mps, sinhf(swings) / f->omega)));
-    const float from_hips = f->wish->cuts ? LUNGES : FROM_HIPS;
-    for (int32_t i = 0; i < 12 && vec2_len(vec2_sub(to, then)) > from_hips * f->leg_m; i++) {
+    for (int32_t i = 0; i < 12 && vec2_len(vec2_sub(to, then)) > FROM_HIPS * f->leg_m; i++) {
         to = vec2_lerp(to, other, 0.08f);
     }
     FighterFoot *foot = &f->foot[plan->side];

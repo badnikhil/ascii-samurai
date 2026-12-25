@@ -81,6 +81,7 @@ typedef struct {
     Stance stance;
     MovePose rests;       /* the posture he waits in, or is on his way to */
     Vec2 cut_to;          /* there his front foot comes down in a cut */
+    bool foot_goes;       /* to cut_to, and stays there until the cut has run out */
     int32_t parts_left;   /* of this step */
     MovePose from, wants; /* where the phase began, in his own frame; where the hands go */
     KatanaPose wants_was; /* in the world, a part of a step ago */

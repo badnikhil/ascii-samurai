@@ -7,12 +7,14 @@
 #include "hero_sword.h"
 
 #define SHE BANDIT_KINDS
-#define COME_FROM_M 6.5f
+#define COME_FROM_M 9.0f
 #define WAITS_AT_M 2.5f /* the other two, while the heavy one goes */
 #define DIFFERS_M 0.35f
 #define COMES_MPS 1.1f
 #define LOOKS_AHEAD_M 0.40f
-#define RUSH_MPS 1.1f /* his feet say how fast that can be */
+#define RUSH_MPS 3.5f
+#define RUSH_FROM_M 6.0f
+#define RUSH_BLOW_S 0.60f /* from the beginning of his blow to where it lands, running */
 #define PRESSES_S 1.1f
 #define THROWN_ASIDE_RAD (-0.45f)
 #define STILL_S 1.3f
@@ -182,7 +184,7 @@ static void they_come(const Telling *t) {
     const float thrower_m =
         goes_to(t, BANDIT_THROWER, beside_her(tale, 1.2f, WAITS_AT_M), COMES_MPS);
     const float quick_m = goes_to(t, BANDIT_QUICK, beside_her(tale, -0.8f, -WAITS_AT_M), COMES_MPS);
-    const float heavy_m = goes_to(t, BANDIT_HEAVY, beside_her(tale, 3.4f, 0), COMES_MPS);
+    const float heavy_m = goes_to(t, BANDIT_HEAVY, beside_her(tale, RUSH_FROM_M, 0), COMES_MPS);
     t->wish[tale->of[BANDIT_HEAVY]].posture = POSTURE_HIGH;
     if (thrower_m < 0.8f && quick_m < 0.8f && heavy_m < 0.4f && tale->beat_s > 1) {
         next(tale, BEAT_HE_RUSHES);
@@ -194,10 +196,11 @@ static void he_rushes(const Telling *t) {
     const Fighter *heavy = man(t, BANDIT_HEAVY), *she = &t->fight->all[tale->of[SHE]];
     FighterWish *wish = &t->wish[tale->of[BANDIT_HEAVY]];
     goes_to(t, BANDIT_HEAVY, tale->place, RUSH_MPS);
+    wish->at = tale->of[SHE]; /* he sees nothing but her */
     wish->hurry = 1;
     wish->posture = POSTURE_HIGH;
     const float far_m = vec2_len(vec2_sub(level(heavy->hips), level(she->hips)));
-    if (heavy->phase == PHASE_GUARD && far_m < fighter_reach_m(heavy) + 0.35f) {
+    if (heavy->phase == PHASE_GUARD && far_m < fighter_reach_m(heavy) + RUSH_BLOW_S * RUSH_MPS) {
         wish->move = MOVE_CUT_DOWN;
     }
     if (heavy->phase == PHASE_WIND_UP) {
