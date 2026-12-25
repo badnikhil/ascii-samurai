@@ -85,6 +85,7 @@ typedef enum {
 
 typedef struct {    /* one step of the simulation */
     float loudness; /* 0..1: the player's volume, 0 while the game is paused */
+    float hushed;   /* 0..1: so much is taken at once from all that sounds, what rings on too */
     SoundBed bed[SOUND_BEDS];
     int32_t strike_count;
     SoundStrike strikes[SOUND_STEP_STRIKES];
@@ -125,6 +126,7 @@ typedef struct {
     /* all below belongs to the one that mixes */
     Rng rng;
     float loudness, wanted_loudness;
+    float hushed, wanted_hushed;
     SoundBed wanted[SOUND_BEDS];  /* of the last post */
     SoundNoise noise[SOUND_BEDS]; /* on its way there */
     SoundFilter filter[SOUND_BEDS];

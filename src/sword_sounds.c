@@ -14,6 +14,7 @@
 #define SWING_POWER 3.0f     /* the pressure goes with U^3 */
 /* TASTE: how loud a cut is whose tip goes this fast, a good one of hers */
 #define SWING_TABLE_MPS 23.0f
+#define SWING_MOST_MPS 28.0f /* no arm is faster; hers in the fight would drown its own blow */
 #define SWING_TONE_DB 60.0f
 #define SWING_NOISE_DB 67.0f
 #define SWING_FROM_MPS 6.0f /* 35 dB less: not heard */
@@ -159,7 +160,7 @@ static void hear_swing(SwordSounds *sounds, const SwordSweep *sweep, const Ears 
     const float across_m = lerpf(BLADE_THICK_M, BLADE_WIDE_M, flat_on);
     const float eddies_hz = STROUHAL * sweep->tip_mps / across_m;
     /* a wider wake is a stronger one */
-    const float level = powf(sweep->tip_mps / SWING_TABLE_MPS, SWING_POWER) *
+    const float level = powf(fminf(sweep->tip_mps, SWING_MOST_MPS) / SWING_TABLE_MPS, SWING_POWER) *
                         sqrtf(across_m / BLADE_THICK_M) * struck_varied(&sounds->rng, 0.1f);
     *puff = (SoundStrike){ .rise_s = SWING_RISE_S,
                            .tone_pa = level * sqrtf(2) * struck_pascals(SWING_TONE_DB),

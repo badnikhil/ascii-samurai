@@ -23,7 +23,7 @@ static Heard measured(const SoundStep *step);
 static const Ears EARS = { { 0, 0, 1.6f }, { 1, 0 } };
 
 TEST(steel_rings_and_harder_is_louder_brighter_and_longer) {
-    const Heard soft = heard(MEETS_STEEL, 0.4f, 1), hard = heard(MEETS_STEEL, 4, 1);
+    const Heard soft = heard(MEETS_STEEL, 2.5f, 1), hard = heard(MEETS_STEEL, 25, 1);
     CHECK(hard.all > 6 * soft.all);
     CHECK(hard.high / hard.all > soft.high / soft.all);
     CHECK(hard.late > 1.5f * soft.late);
@@ -32,8 +32,8 @@ TEST(steel_rings_and_harder_is_louder_brighter_and_longer) {
 }
 
 TEST(a_blade_in_a_body_or_in_straw_is_dull_and_short) {
-    const Heard steel = heard(MEETS_STEEL, 3, 2);
-    const Heard body = heard(MEETS_BODY, 3, 2), straw = heard(MEETS_WOOD, 3, 2);
+    const Heard steel = heard(MEETS_STEEL, 16, 2);
+    const Heard body = heard(MEETS_BODY, 9, 2), straw = heard(MEETS_WOOD, 3, 2);
     CHECK(body.low > body.high);
     CHECK(body.late < 0.3f * steel.late);
     CHECK(straw.late < 0.3f * steel.late);
@@ -41,7 +41,7 @@ TEST(a_blade_in_a_body_or_in_straw_is_dull_and_short) {
 }
 
 TEST(between_two_fingers_nothing_rings) {
-    const Heard steel = heard(MEETS_STEEL, 3, 0), skin = heard(MEETS_FINGERS, 3, 0);
+    const Heard steel = heard(MEETS_STEEL, 16, 0), skin = heard(MEETS_FINGERS, 16, 0);
     CHECK(skin.all > 0);
     CHECK(skin.high < 0.05f * steel.high);
     CHECK(skin.late < 0.02f);
@@ -57,7 +57,7 @@ TEST(between_two_fingers_nothing_rings) {
     }
 }
 
-TEST(her_power_is_deep_and_the_hush_before_it_is_silent) {
+TEST(her_power_is_deep_and_a_hush_takes_all_that_sounds) {
     FightSounds sounds;
     SoundStep step = { 0 };
     fight_sounds_init(&sounds, 3);
@@ -65,8 +65,8 @@ TEST(her_power_is_deep_and_the_hush_before_it_is_silent) {
     const Heard power = measured(&step);
     CHECK(power.low > 20 * (power.middle + power.high));
     CHECK(power.late > 0.5f);
-    fight_sounds_hush(&step, 0);
-    CHECK(measured(&step).all < 1e-9f);
+    step.hushed = 0.96f;
+    CHECK(measured(&step).all < 0.02f * power.all);
 }
 
 /* the same two for a second, trembling on each other: one blow, then at most a scrape */

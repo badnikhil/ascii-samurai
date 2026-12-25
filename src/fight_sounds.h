@@ -22,6 +22,4 @@ void fight_sounds_fingers(FightSounds *sounds, Vec3 at, float hard, const Ears *
                           SoundStep *out);
 /* Her power goes out from her: no ring, a deep pressure in the air. hard 0 .. 1 */
 void fight_sounds_power(FightSounds *sounds, Vec3 at, float hard, const Ears *ears, SoundStep *out);
-/* The world holds its breath: of all that is in this step only so much is left, 1 all .. 0 */
-void fight_sounds_hush(SoundStep *step, float left);
 #endif
