@@ -7,6 +7,8 @@
 
 #include <GL/glcorearb.h>
 
+#include "glr.h"
+
 /* clang-format off */
 #define GL_FUNCS(X)                                                                                \
     X(PFNGLGETSTRINGPROC, glGetString)                                                             \
@@ -112,6 +114,8 @@ GL_FUNCS(DECLARE_GL)
 #define GLSL_TEXT(token) #token
 #define GLSL_INT(name) GLSL_TEXT(name) /* a number from a header, in the source text */
 
+/* false, with a message, when the card lacks one of GL_FUNCS */
+MUST_CHECK bool glr_gl_load(GlrProcLoader load);
 /* a texture on that unit, one texel for each pixel, its edge going on for ever */
 bool glr_texture_create(GLuint *out_tex, int32_t unit);
 /* 0, with a message, when the source does not compile or link */
