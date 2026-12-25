@@ -134,6 +134,25 @@ TEST_F(Window, wav_of_a_headless_run_has_its_length_and_is_not_silent) {
     fclose(file);
 }
 
+/* the sound so far is a whole file, and the renderer is gone */
+TEST_F(Window, film_that_cannot_be_written_ends_the_run_and_closes_everything) {
+    App *app = fixture->app;
+    app->args.film_path = "/dev/full";
+    app->args.wav_path = test_tmp_path("with_film.wav");
+    app->args.frames = 3;
+    CHECK_INT(run_headless(app), 1);
+    CHECK(SDL_GL_GetCurrentContext() == NULL);
+    FILE *file = fopen(app->args.wav_path, "rb");
+    REQUIRE(file);
+    uint32_t data_bytes = 0;
+    fseek(file, 40, SEEK_SET);
+    CHECK_INT(fread(&data_bytes, sizeof data_bytes, 1, file), 1);
+    fseek(file, 0, SEEK_END);
+    CHECK(data_bytes > 0);
+    CHECK_INT(ftell(file), 44 + (int64_t)data_bytes);
+    fclose(file);
+}
+
 TEST_F(Window, film_shows_slow_time_and_look_off_blow_ends_it) {
     App *app = fixture->app;
     app->args.film_path = "/dev/null";

@@ -27,6 +27,7 @@ static void hold_orbit(App *app, int32_t frame);
 static bool film_frame(FILE *film);
 static void mix_for_card(void *sound, float *out_stereo, int32_t frames);
 static bool save_recording(const App *app);
+static bool headless_play(App *app, HeadlessRun *run);
 static bool headless_open(HeadlessRun *run, const Args *a);
 static bool headless_close(HeadlessRun *run, const Args *a);
 static float headless_step(App *app, HeadlessRun *run, float shown);
@@ -97,30 +98,34 @@ static int run_headless(App *app) {
     if (run.is_drawn && !app_open_renderer(app, WINDOW_HIDDEN)) {
         return 1;
     }
-    if (!headless_open(&run, a)) {
-        return 1;
-    }
+    const bool is_done = headless_open(&run, a) && headless_play(app, &run);
+    return headless_close(&run, a) && is_done ? 0 : 1; /* closed whatever has failed */
+}
+
+/* False when the film stopped before its end. */
+static bool headless_play(App *app, HeadlessRun *run) {
+    const Args *a = &app->args;
     const double start_s = platform_seconds();
     float shown = 1; /* of the last step: all of it, but in a film whose time runs slower */
     for (int32_t f = 0; f < a->frames; f++) {
-        shown = headless_step(app, &run, shown);
+        shown = headless_step(app, run, shown);
         hold_orbit(app, f);
         app_draw(app, shown);
-        if (run.is_drawn) {
+        if (run->is_drawn) {
             app_submit(app);
             glr_finish(); /* no swap here: finish so the GPU timer and the still are complete */
         }
-        if (run.film && !film_frame(run.film)) {
-            return 1;
+        if (run->film && !film_frame(run->film)) {
+            return false;
         }
-        note_times(app, &run, f);
+        note_times(app, run, f);
         dump_stills(a, f);
     }
-    print_summary(app, &run, platform_seconds() - start_s);
-    return headless_close(&run, a) ? 0 : 1;
+    print_summary(app, run, platform_seconds() - start_s);
+    return true;
 }
 
-/* False, with a message, when a file cannot be written. */
+/* False when a file cannot be written; headless_close closes what is open then. */
 static bool headless_open(HeadlessRun *run, const Args *a) {
     run->film = a->film_path ? fopen(a->film_path, "wb") : NULL;
     if (a->film_path && !run->film) {
@@ -134,24 +139,21 @@ static bool headless_open(HeadlessRun *run, const Args *a) {
     }
     run->cpu_ms = run->gpu_ms + room;
     run->both_ms = run->cpu_ms + room;
-    if (a->wav_path && !wav_open(&run->wav, a->wav_path)) {
-        free(run->gpu_ms);
-        return false;
-    }
-    return true;
+    return !a->wav_path || wav_open(&run->wav, a->wav_path);
 }
 
 static bool headless_close(HeadlessRun *run, const Args *a) {
     free(run->gpu_ms);
-    if (run->film) {
-        fclose(run->film);
+    const bool film_is_whole = !run->film || fclose(run->film) == 0;
+    if (!film_is_whole) {
+        fprintf(stderr, "main: %s is not whole\n", a->film_path);
     }
     const bool wav_is_whole = !run->wav.file || wav_close(&run->wav, a->wav_path);
     if (run->is_drawn) {
         glr_shutdown();
         platform_close();
     }
-    return wav_is_whole;
+    return film_is_whole && wav_is_whole;
 }
 
 /* The step of a frame, if one is due, and its sound. Returns how much of the last step is shown. */
