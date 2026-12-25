@@ -105,6 +105,9 @@ static void put_her_on(Studio *s) {
 
 /* Stands, walks, runs, jumps, draws, cuts five times, puts the sword away; in the second half the
  * same in a gale. False at the end. */
+#define SLEEVE_ROWS \
+    48 /* of hero_sleeve.c: rings over the shoulder, the seam, the rest, the lining */
+#define SLEEVE_SEAM_ROW 10
 #define SHOW_STEPS 1100
 static bool next_move(Studio *s, int32_t steps) {
     for (int32_t i = 0; i < steps; i++) {
@@ -276,6 +279,29 @@ TEST_F(Studio, her_forearms_end_in_her_sleeves_at_any_moment) {
         }
     }
     CHECK_INT(outside, 0);
+}
+
+/* A thread that runs down her sleeve goes on from ring to ring by the seam. When the cloth that
+ * hangs from her arm blew to the front, half of the sleeve was turned round against the other. */
+TEST_F(Studio, her_sleeves_are_never_wrung) {
+    int32_t wrung = 0;
+    float longest_m = 0;
+    while (next_move(fixture, test_part(5) < 5 ? 9 : 3)) {
+        for (int32_t side = 0; side < SIDE_COUNT; side++) {
+            const Part *part = &fixture->part[PART_SLEEVE + side];
+            const MeshVertex *v = &fixture->mesh.vertices[part->first_vertex];
+            const int32_t round = part->vertices / SLEEVE_ROWS;
+            float step_m = 0;
+            for (int32_t i = SLEEVE_SEAM_ROW * round; i < (SLEEVE_SEAM_ROW + 5) * round; i++) {
+                step_m = fmaxf(step_m, vec3_len(vec3_sub(v[i + round].pos, v[i].pos)));
+            }
+            longest_m = fmaxf(longest_m, step_m);
+            wrung += step_m > 0.07f; /* wrung ones: 0.10 to 0.16 */
+        }
+    }
+    printf("    a thread by the seam is %.0f mm from ring to ring at most, %d times over 70\n",
+           (double)longest_m * 1e3, wrung);
+    CHECK_INT(wrung, 0);
 }
 
 /* What is painted by a place on a part would be smeared over a triangle that jumps in it. */
