@@ -34,10 +34,13 @@
 #define BAG_FLIES_UP 0.3f
 #define RING_TURNS_RAD 0.20f /* round the arm, against the next one */
 #define SEAM_TURNS_RAD 1.4f  /* against the armhole */
-#define WOUND_RAD 3.8f       /* more than half a turn, or it would not know which way */
-#define TURNS_RADPS 6.0f
-#define BLOWN_MPS 2.5f
-#define LAID_MPS 2.0f /* on the sword and off it */
+#define WOUND_RAD 3.8f       /* from where it hangs */
+#define OVER_TOP_RAD 3.4f    /* half a turn and a little, or it would not know which way */
+#define ARMHOLE_HOLDS 0.3f
+#define TURNS_MPS 1.5f /* its lower edge, round the arm */
+#define RESTS_RADPS 6.0f
+#define BLOWN_MPS 1.9f
+#define LAID_MPS 1.8f /* on the sword and off it */
 #define FORGETS_S 0.1
 #define TRUNK_ROUND_M 0.125f
 #define BAG_TRAILS_M 0.20f
@@ -112,7 +115,8 @@ static void ease_bag(float straight, Vec3 *bag, int32_t count);
 static void find_turns(const BodyAxes *chest, int32_t side, SleeveMemory *memory, SleeveArm *arm);
 static float twisted(const float *turns, int32_t row);
 static float recalls_s(SleeveMemory *memory, int32_t side);
-static float follows(float turn, float to, float most_rad);
+static void find_rest(const Vec3 *under, const Vec3 *aside, float since_s, float *was, float *rest);
+static float follows(float turn, float to, float rest, float most_rad);
 static Vec3 under_arm(const BodyAxes *chest, int32_t side, Vec3 along);
 static Vec3 turned_with(Vec3 was, Vec3 is, Vec3 v);
 static void lead_bag(Ring *ring, Vec3 *was, float most_m);
@@ -460,7 +464,9 @@ static void find_turns(const BodyAxes *chest, int32_t side, SleeveMemory *memory
     }
     mean.x -= BAG_FIRM_M * vec3_dot(falls, under[0]);
     mean.y -= BAG_FIRM_M * vec3_dot(falls, aside[0]);
-    float turns[HANG_ROWS], turn = 0;
+    float rest[HANG_ROWS], turns[HANG_ROWS];
+    find_rest(under, aside, arm->since_s, memory ? memory->rest[side] : NULL, rest);
+    float turn = rest[HANG_ROWS - 1];
     for (int32_t row = HANG_ROWS - 1; row >= 0; row--) { /* the bag is longest by her hand */
         Ring *ring = &arm->ring[row];
         const float to = atan2f(mean.y + vec3_dot(ring->bag, aside[row]),
@@ -471,12 +477,15 @@ static void find_turns(const BodyAxes *chest, int32_t side, SleeveMemory *memory
                 turned_with(memory->along[side][row], ring->along, memory->down[side][row]);
             const float is = atan2f(vec3_dot(was, aside[row]), vec3_dot(was, under[row]));
             const float before = memory->turn[side][row];
-            own = follows(before + remainderf(is - before, TAU_F), to, TURNS_RADPS * arm->since_s);
+            const float round_m = BY_SEAM_M + vec3_len(memory->bag[side][row]);
+            own = follows(before + remainderf(is - before, TAU_F), to, rest[row],
+                          TURNS_MPS / round_m * arm->since_s);
         }
         turn =
             row == HANG_ROWS - 1 ? own : clampf(own, turn - RING_TURNS_RAD, turn + RING_TURNS_RAD);
-        const float most = lerpf(SEAM_TURNS_RAD, WOUND_RAD, fminf(2 * ring->share, 1));
-        turn = clampf(turn, -most, most);
+        const float free = fminf(2 * ring->share, 1);
+        const float most = lerpf(SEAM_TURNS_RAD, WOUND_RAD, free);
+        turn = clampf(turn, free * rest[row] - most, free * rest[row] + most);
         ring->down =
             vec3_add(vec3_scale(under[row], cosf(turn)), vec3_scale(aside[row], sinf(turn)));
         turns[row] = turn;
@@ -511,10 +520,27 @@ static float recalls_s(SleeveMemory *memory, int32_t side) {
     return since_s >= 0 && since_s < FORGETS_S ? (float)since_s : -1;
 }
 
-/* the shorter way round, but back the longer one when that would wind it up */
-static float follows(float turn, float to, float most_rad) {
+/* The turn of each ring with which its cloth would hang straight down. An arm that hangs itself has
+ * none: there it is that of the armhole. */
+static void find_rest(const Vec3 *under, const Vec3 *aside, float since_s, float *was,
+                      float *rest) {
+    float before = 0;
+    for (int32_t row = 0; row < HANG_ROWS; row++) {
+        const float to = atan2f(-aside[row].z, ARMHOLE_HOLDS - under[row].z);
+        before += remainderf(to - before, TAU_F);
+        const float most_rad = RESTS_RADPS * since_s;
+        rest[row] =
+            since_s < 0 ? before : was[row] + clampf(before - was[row], -most_rad, most_rad);
+        if (was) {
+            was[row] = rest[row];
+        }
+    }
+}
+
+/* The shorter way round, but never over the top of the arm: cloth comes home below it. */
+static float follows(float turn, float to, float rest, float most_rad) {
     float goal = turn + remainderf(to - turn, TAU_F);
-    goal -= fabsf(goal) > WOUND_RAD ? copysignf(TAU_F, goal) : 0;
+    goal -= fabsf(goal - rest) > OVER_TOP_RAD ? copysignf(TAU_F, goal - rest) : 0;
     return turn + clampf(goal - turn, -most_rad, most_rad);
 }
 
@@ -524,7 +550,9 @@ static float follows(float turn, float to, float most_rad) {
 static void lead_bag(Ring *ring, Vec3 *was, float most_m) {
     const Vec3 square = vec3_cross(ring->along, ring->down);
     const float x = vec3_dot(ring->bag, ring->down), y = vec3_dot(ring->bag, square);
-    const float long_m = hypotf(x, y), off = y / fmaxf(long_m, 1e-6f); /* the sine: 0 behind too */
+    const float whole_m = hypotf(x, y), off = y / fmaxf(whole_m, 1e-6f); /* 0 behind it too */
+    /* falling past the arm from one side to the other it is gathered close to it */
+    const float long_m = whole_m * shape_smooth(-1, 0.2f, x / fmaxf(whole_m, 1e-6f));
     Vec3 bag = { long_m * cosf(off), long_m * sinf(off), vec3_dot(ring->bag, ring->along) };
     /* what flies up against the rest of the sleeve would draw its lower edge through her arm */
     bag.x = fmaxf(bag.x, BAG_OFF_ARM * fmaxf(-bag.z, 0));
