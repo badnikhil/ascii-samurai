@@ -18,6 +18,17 @@ typedef enum {
     BANDIT_KINDS
 } BanditKind;
 
+/* What hangs loose lags behind him: so far its ends are from where they would hang on him at rest.
+ * Hair and the skirts of the coat in SWING_WAYS directions round him, the first ahead, then to his
+ * left; then the two cuffs. */
+#define SWING_WAYS 8
+typedef enum {
+    SWING_HAIR,
+    SWING_COAT = SWING_HAIR + SWING_WAYS,
+    SWING_CUFF = SWING_COAT + SWING_WAYS,
+    SWING_COUNT = SWING_CUFF + SIDE_COUNT
+} Swing;
+
 typedef struct { /* at a step, with what it was a step ago. Points in the world, metres */
     BanditKind kind;
     Skeleton body; /* its limbs as long as bandit_build says */
@@ -27,6 +38,8 @@ typedef struct { /* at a step, with what it was a step ago. Points in the world,
     float grip[SIDE_COUNT];     /* 0 open .. 1 closed round the hilt */
     Sheath sheath, sheath_prev; /* THROWER's; the others wear theirs where they wear them */
     float on_mouth;             /* 0 .. 1: his left hand holds the mouth of the sheath */
+    /* bandits_step writes these, metres in the world; all 0 is a man at rest */
+    Vec3 swing[SWING_COUNT], swing_prev[SWING_COUNT];
 } Bandit;
 
 typedef struct {
@@ -34,12 +47,17 @@ typedef struct {
     int32_t count;
     bool falls[BANDIT_KINDS]; /* bandits_step moves these; the others whoever directs them */
     Fall fall[BANDIT_KINDS];
+    struct { /* of what hangs on each: its ends in the world */
+        Vec3 at[SWING_COUNT], vel_mps[SWING_COUNT], off[SWING_COUNT];
+        bool hangs; /* else it begins at rest */
+    } loose[BANDIT_KINDS];
 } Bandits;
 
 /* His strength goes: from his present pose down to where he lies. push_mps: how fast his trunk
  * goes; the seed: which leg gives first. His hands open; he lets go of his swords. */
 void bandits_fall(Bandits *bandits, int32_t which, Vec3 push_mps, uint32_t seed);
-void bandits_step(Bandits *bandits, const Terrain *terrain, float dt_s);
+/* after whoever directs them has set their pose of this step */
+void bandits_step(Bandits *bandits, const Terrain *terrain, Vec2 wind_mps, float dt_s);
 
 /* the lengths to bend his limbs by */
 BodyBuild bandit_build(BanditKind kind);
