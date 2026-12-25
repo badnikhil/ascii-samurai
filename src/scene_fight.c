@@ -22,7 +22,7 @@
 #define TUFTS_ON_EARTH 0.10f
 #define FRAY_SALT 71
 #define TUFT_SALT 73
-#define FIGHT_SEED 31 /* without a fault on this ground: 6 of 60 are, by the count */
+#define FIGHT_SEED 40 /* without a fault on this ground: 7 of 60 are, by the count */
 #define FIGHT_DAY 172
 #define FIGHT_HOUR 7.4 /* light from behind them, from the right; by measure */
 
