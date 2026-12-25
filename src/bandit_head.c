@@ -35,7 +35,7 @@ void bandit_head(BanditFigure *f) {
         add_beard(f);
         break;
     default:
-        add_egg(f, (Vec3){ -0.006f, 0, 0.034f }, (Vec3){ 0.090f, 0.097f, 0.102f }, BANDIT_HAIR);
+        add_egg(f, (Vec3){ -0.018f, 0, 0.036f }, (Vec3){ 0.090f, 0.097f, 0.102f }, BANDIT_HAIR);
         add_long_hair(f);
         break;
     }

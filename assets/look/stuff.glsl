@@ -31,20 +31,24 @@ vec4 bandit_paint(int stuff, vec2 place, vec3 weave) { // a: how much it gleams
         float soft = clamp(fwidth(at.y), 0.0004, 0.006), t = (off.x - 0.014) / 0.042;
         float lid = 0.0036 * pow(max(1.0 - pow(abs(t - 0.5) * 2.0, 2.0), 0.0), 0.7), in_eye_ = smoothstep(soft, -soft, abs(off.y - 0.001 - 0.10 * (off.x - 0.034)) - lid);
         float iris = smoothstep(0.0068, 0.0052, length(vec2(off.x - 0.034, off.y - 0.002)));
-        colour = mix(colour, mix(vec3(0.34, 0.31, 0.29), vec3(0.012, 0.010, 0.010), iris), in_eye_);
+        colour = mix(colour, mix(vec3(0.50, 0.46, 0.43), mix(vec3(0.115, 0.058, 0.026), vec3(0.006), smoothstep(0.0040, 0.0026, length(vec2(off.x - 0.034, off.y - 0.002)))), iris), in_eye_);
         float upper = smoothstep(soft, -soft, abs(off.y - 0.0025 - 0.10 * (off.x - 0.034) - lid) - 0.0012) * step(0.0, t) * step(t, 1.0);
         float brow = smoothstep(soft, -soft, abs(off.y - 0.0135 - 0.30 * (off.x - 0.012)) - 0.0042 * smoothstep(1.15, 0.5, t)) * step(-0.12, t) * step(t, 1.12);
+        float nostril = exp(-pow((off.x - 0.0088) / 0.0042, 2.0) - pow((at.y + 0.0365) / 0.0032, 2.0));
         float mouth = smoothstep(soft, -soft, abs(at.y + 0.0605 + 0.16 * at.x * at.x / 0.02) - 0.0013) * smoothstep(0.026, 0.021, off.x);
-        colour *= 1.0 - 0.93 * max(max(upper, brow), 0.8 * mouth);
+        colour *= 1.0 - 0.93 * max(max(upper, brow), max(0.8 * mouth, 0.7 * nostril));
+        colour += vec3(1.7, 1.75, 1.9) * in_eye_ * smoothstep(0.0021 + soft, 0.0012, length(at - vec2(sign(at.x) * 0.034 - 0.0024, 0.0036))); // a glint, from where the light comes
         if (is_rough) { // cropped hair to a true hairline, deep eyes, a scar through his left brow
             float grain = unit(hash_at(ivec2(floor(at / 0.0016)), 5u)), edge_ = 0.050 + 0.016 * smoothstep(0.012, 0.040, off.x) - 0.075 * smoothstep(0.050, 0.078, off.x) + 0.005 * (grain - 0.5);
             colour *= mix(vec3(1.0), vec3(0.20, 0.19, 0.21) * (0.55 + 0.9 * grain), smoothstep(-0.004, 0.007, at.y - edge_));
             colour *= mix(vec3(0.34, 0.30, 0.31), vec3(1.0), smoothstep(0.55, 1.25, length((off - vec2(0.033, 0.004)) / vec2(0.026, 0.017))));
             colour *= mix(vec3(1.0), vec3(0.40, 0.37, 0.38) * (0.7 + 0.6 * grain), smoothstep(-0.030, -0.052, at.y + 0.35 * max(off.x - 0.045, 0.0) * -1.0)); // the roots of his beard
             float along = clamp((at.y + 0.026) / 0.076, 0.0, 1.0), scar = abs(-at.x - 0.031 - 0.007 * along - 0.0012 * sin(at.y * 420.0));
-            float cut = smoothstep(0.0022 + soft, 0.0008, scar) * step(-0.026, at.y) * step(at.y, 0.050);
-            colour = mix(colour, linear(vec3(206, 162, 140)), 0.85 * cut * (1.0 - in_eye_));
-            colour *= 1.0 - 0.45 * smoothstep(0.0012, 0.0, abs(scar - 0.0034)) * step(-0.026, at.y) * step(at.y, 0.050);
+            float cut = smoothstep(0.0034 + soft, 0.0016, scar) * step(-0.026, at.y) * step(at.y, 0.050);
+            colour = mix(colour, linear(vec3(232, 190, 168)), 0.95 * cut * (1.0 - in_eye_));
+            colour *= 1.0 - 0.60 * smoothstep(0.0016, 0.0, abs(scar - 0.0048)) * step(-0.026, at.y) * step(at.y, 0.050);
+            float bent_m = 0.0065 * exp(-pow((at.y + 0.012) / 0.014, 2.0)); // the nose: broken once, it goes off to a side; dark beside it
+            colour *= 1.0 - 0.50 * exp(-pow((abs(at.x - bent_m) - 0.0165) / 0.0050, 2.0)) * smoothstep(-0.040, -0.028, at.y) * smoothstep(0.020, 0.004, at.y);
         } else colour *= mix(vec3(0.42, 0.40, 0.42), vec3(1.0), smoothstep(-0.050, -0.030, at.y + 0.10 * step(0.075, off.x)) * 0.6 + 0.4); // stubble
     }
     if (stuff == BANDIT_HAIR) {
@@ -66,7 +70,7 @@ vec4 bandit_paint(int stuff, vec2 place, vec3 weave) { // a: how much it gleams
     if (stuff == BANDIT_WRAP) colour *= mix(0.30, 1.0, smoothstep(0.03, 0.16, abs(fract(weave.y / 0.034 + place.x) - 0.5))); // wound round and round
     if (stuff == BANDIT_MASK) { // add_mask in bandit_mesh.c: a pale worn rim, and teeth that shut on each other
         float across_m = (place.x - 0.25) * 0.50, down_m = 0.112 * place.y, off_ = abs(across_m), soft = clamp(fwidth(down_m), 0.0004, 0.004);
-        vec3 pale = vec3(0.62, 0.63, 0.62);
+        vec3 pale = vec3(0.86, 0.87, 0.84);
         float saw = abs(fract(across_m / 0.0135) - 0.5) * 2.0, gape = 0.0125 * smoothstep(0.075, 0.0, off_), line = 0.0565 - 0.10 * off_;
         float in_mouth = smoothstep(0.072, 0.066, off_) * smoothstep(soft, -soft, abs(down_m - line) - gape);
         float tooth = max(smoothstep(-soft, soft, line - gape + 1.35 * gape * saw - down_m), smoothstep(-soft, soft, down_m - line - gape + 1.35 * gape * (1.0 - saw)));
