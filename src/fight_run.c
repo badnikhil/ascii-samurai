@@ -7,8 +7,7 @@
 #define COMES_PER_S 5.0f
 #define RISES_M 0.032f /* and sinks by as much: 6 to 7 cm in all */
 #define SHOULDERS_RAD 0.24f
-#define BEAT_OF_STEP 0.815f /* the next foot leaves the ground before this one is down */
-#define ARMS_RADPS 30.0f    /* her sword in her arms goes up and down with this */
+#define ARMS_RADPS 30.0f /* her sword in her arms goes up and down with this */
 #define ARMS_DAMPED 0.8f
 
 void fight_run_step(FighterRun *run, const FighterFoot foot[SIDE_COUNT], float mps, float carries,
@@ -24,9 +23,11 @@ void fight_run_step(FighterRun *run, const FighterFoot foot[SIDE_COUNT], float m
         }
     }
     if (next >= 0) {
-        const float beat_s = BEAT_OF_STEP * foot[next].step_s;
-        run->beat = clampf(1 - foot[next].left_s / beat_s, 0, 1);
-        run->side = 1 - next;
+        if (run->side != 1 - next || run->beat >= 1) { /* the other one has just come down */
+            run->side = 1 - next;
+            run->beat_s = foot[next].left_s;
+        }
+        run->beat = clampf(1 - foot[next].left_s / fmaxf(run->beat_s, 0.01f), 0, 1);
     }
     const float was_m = run->up_m, was_mps = run->up_mps;
     run->up_m = RISES_M * run->share * cosf(TAU_F * run->beat);

@@ -1,6 +1,5 @@
 #include "fight_feet.h"
 
-#include "glide.h"
 #include "physics_constants.h"
 
 /* The guard, in lengths of the leg (0.81 m for her) from under the hips: 0.45 m long and 0.2 m
@@ -32,16 +31,23 @@
 #define RUN_MPS 3.6f
 #define RUN_STEP_S 0.27f
 #define RUN_FLIGHT_S 0.05f /* the next foot leaves so long before this one lands */
+#define RUN_FLIES_MOST_S 0.12f
+#define PUSHED_OFF 0.72f  /* so far behind him his leg is stretched */
+#define RUN_AHEAD_M 0.28f /* the foot meets the ground so much before the balance asks for it */
 #define RUN_LEAST_M 0.22f
-#define BRAKES_M 0.20f
+#define BRAKES_M 0.60f
 #define LUNGE_BRAKES_M 0.30f
-#define RUN_BRAKES_M 0.60f /* one who comes in at a run */
-#define BRAKES_FROM_MPS 1.2f
+#define RUN_BRAKES_M 0.60f        /* one who comes in at a run */
+#define BRAKES_CALM_FROM_MPS 1.2f /* on guard his weight sways so fast by itself */
+#define BRAKES_FAST_FROM_MPS 0.2f
+#define RUN_BRAKES 1.3f    /* against how he drives */
+#define FOOT_MOST_MPS 9.5f /* a leg swings no faster */
+#define HOLDS_MPS2 9.0f    /* straw soles on earth */
 #define RUN_LONGEST 1.25f
 #define RUN_BESIDE_M 0.08f
 #define RUN_NARROW_M 0.01f /* one foot almost in the line of the other */
-#define RUN_DRIVES_M 0.50f /* the leg pushes as if he stood so much farther back */
-#define RUN_STEERS_S 0.30f
+#define RUN_DRIVES_M 0.65f /* the leg pushes as if he stood so much farther back */
+#define RUN_STEERS_S 0.60f
 #define RUN_STEERS_MOST_M 0.20f
 #define STRIDE_CALM_S 0.36f
 #define STRIDE_FAST_S 0.26f
@@ -140,7 +146,16 @@ void fight_feet_step(FighterFoot foot[SIDE_COUNT], const FeetWish *wish, const B
         in_air += foot[side].left_s > 0;
         lands_s = fmaxf(lands_s, foot[side].left_s);
     }
-    if (in_air > (runs(wish) && lands_s <= RUN_FLIGHT_S)) {
+    /* off the ground he goes a moment before the other foot is down, or as his leg is stretched */
+    float behind_m = 0;
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
+        if (fight_foot_stands(&foot[side])) {
+            behind_m = vec2_len(vec2_sub(level(wish->hips), level(foot[side].to)));
+        }
+    }
+    const float leg_m = build->thigh_m + build->shank_m;
+    const float flight_s = behind_m > PUSHED_OFF * leg_m ? RUN_FLIES_MOST_S : RUN_FLIGHT_S;
+    if (in_air > (runs(wish) && lands_s <= flight_s)) {
         return;
     }
     const FeetWish slower = within_legs(wish);
@@ -279,12 +294,12 @@ static void run(const Feet *f, Vec2 falls, FootPlan *plan) {
     const float behind_m = vec2_len(go) * beat_s / (expf(f->omega * beat_s) - 1);
     const Vec2 other = level(f->foot[1 - side].to), off = vec2_sub(falls, other);
     const float lacks = vec2_len(go) - vec2_dot(f->wish->hips_mps, way);
-    const float drives_m = RUN_DRIVES_M * clampf(2 * lacks, -0.5f, 1);
+    const float drives_m = RUN_DRIVES_M * clampf(2 * lacks, -RUN_BRAKES, 1);
     const float lands_m = vec2_dot(off, way) * grows + drives_m * (grows - 1);
     /* too fast he sets it farther out, and that brakes */
     const float over_mps = vec2_dot(f->wish->hips_mps, way) - vec2_len(go);
-    const float pace_m = clampf(lands_m - behind_m + 0.10f * fmaxf(over_mps, 0), RUN_LEAST_M,
-                                RUN_LONGEST * f->leg_m);
+    const float pace_m = clampf(lands_m - behind_m + RUN_AHEAD_M + 0.10f * fmaxf(over_mps, 0),
+                                RUN_LEAST_M, RUN_LONGEST * f->leg_m);
     const float beside_m = out * clampf(out * vec2_dot(off, left) * grows + RUN_BESIDE_M,
                                         RUN_NARROW_M, 0.6f * f->leg_m);
     *plan = (FootPlan){ .side = side,
@@ -410,7 +425,7 @@ Vec2 fight_feet_press_for(const FighterFoot foot[SIDE_COUNT], const FeetWish *wi
         const float drifts_m = RUN_STEERS_S * vec2_dot(wish->hips_mps, left);
         const Vec2 drives =
             vec2_sub(vec2_scale(left, clampf(drifts_m, -RUN_STEERS_MOST_M, RUN_STEERS_MOST_M)),
-                     vec2_scale(way, RUN_DRIVES_M * clampf(2 * lacks, -0.5f, 1)));
+                     vec2_scale(way, RUN_DRIVES_M * clampf(2 * lacks, -RUN_BRAKES, 1)));
         return vec2_add(press, drives);
     }
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
@@ -454,12 +469,15 @@ static Vec2 brakes(const FeetWish *wish) {
     /* the front leg in a lunge, and harder the faster he comes */
     const float lunge_m = lerpf(LUNGE_BRAKES_M, RUN_BRAKES_M, clampf(mps - RUNS_FROM_MPS, 0, 1));
     const float most_m = wish->cuts ? lunge_m : BRAKES_M;
-    return vec2_scale(over, most_m * clampf(mps - BRAKES_FROM_MPS, 0, 1) / fmaxf(mps, 1e-6f));
+    const float from_mps =
+        lerpf(BRAKES_CALM_FROM_MPS, BRAKES_FAST_FROM_MPS, clampf(wish->hurry, 0, 1));
+    return vec2_scale(over, most_m * clampf(mps - from_mps, 0, 1) / fmaxf(mps, 1e-6f));
 }
 
 Vec2 fight_feet_push(Vec3 hips, Vec2 press, const BodyBuild *build) {
     const float omega = omega_of(build);
-    return vec2_scale(vec2_sub(level(hips), press), omega * omega);
+    const Vec2 push = vec2_scale(vec2_sub(level(hips), press), omega * omega);
+    return vec2_scale(push, fminf(1, HOLDS_MPS2 / fmaxf(vec2_len(push), 1e-6f)));
 }
 
 static void begin_step(const Feet *f, const FootPlan *plan) {
@@ -479,9 +497,12 @@ static void begin_step(const Feet *f, const FootPlan *plan) {
         to = vec2_lerp(to, other, 0.08f);
     }
     FighterFoot *foot = &f->foot[plan->side];
+    const float way_m = vec2_len(vec2_sub(to, level(foot->to)));
     foot->to = on_ground(f->terrain, to);
     foot->to_rad = toes_of(f, plan->side);
-    foot->step_s = foot->left_s = plan->step_s;
+    /* in a run the other leg cannot wait for it */
+    const float least_s = runs(f->wish) ? 0 : 1.5f * way_m / FOOT_MOST_MPS;
+    foot->step_s = foot->left_s = fmaxf(plan->step_s, least_s);
     f->foot[plan->side].went_last = true;
     f->foot[1 - plan->side].went_last = false;
 }
@@ -492,7 +513,7 @@ StanceFoot fight_foot_now(const FighterFoot *foot, int32_t side) {
         return (StanceFoot){ foot->to, foot->to_rad, light_m };
     }
     const float t = clampf(1 - foot->left_s / foot->step_s, 0, 1), up = 4 * t * (1 - t);
-    const float share = glide_axis((Glide){ 0, 0, 0 }, 1, 0, t).at;
+    const float share = t * t * (3 - 2 * t); /* at most 1.5 times its mean speed */
     const Vec3 way = vec3_sub(foot->to, foot->from);
     Vec3 at = vec3_add(foot->from, vec3_scale(way, share));
     at.z += up * (LIFT_M + LIFT_SHARE * vec3_len(way));
