@@ -80,6 +80,7 @@ void main() {
         sheet = Sheet(mix(sheet.colour, finer.colour, next), mix(sheet.ink, finer.ink, next));
     }
     float near = vStuff == EYE ? smoothstep(270.0, 540.0, px_per_m) : close_by(px_per_m); // an eye of few pixels is a light, no picture
+    if (is_robe(vStuff)) { light.rgb *= mix(2.1, 1.0, near); sheet.colour *= mix(3.0, 1.0, near); } // white silk: from afar it is she who is seen first
     vec3 seen = (has(FILL) ? light.rgb * ground_of(vStuff, light.a) : vec3(0.0));
     // where one colour meets another the border goes straight through the letters
     vec3 other = normalize(sheet.colour + 1e-3) - normalize(light.rgb + 1e-3);
