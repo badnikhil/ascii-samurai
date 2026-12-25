@@ -7,9 +7,8 @@
  * is flat below some 300 Hz and falls by 6 dB an octave above (reviews of hearing aids in wind);
  * that corner is an eddy's rate, so it goes with the speed. That it is 300 Hz at just this speed is
  * an assumption. */
-#define HUSH_S 0.4f /* before the great ring */
-#define HUSH_COMES_S 0.12f
-#define HUSHED 0.06f
+#define HUSH_S 0.25f /* before the great ring */
+#define HUSHED 0.96f
 #define WIND_TABLE_MPS 4.47f
 #define WIND_TABLE_PA 0.352f
 #define WIND_POWER 2.27f
@@ -94,7 +93,7 @@ static void hear_fight(FightSounds *sounds, const Duel *duel, const Ears *ears, 
     }
     if (tale->beat == BEAT_ALL_ON_HER) {
         const float left_s = ALL_PRESS_S - tale->beat_s;
-        fight_sounds_hush(out, clampf((left_s - HUSH_S) / HUSH_COMES_S + 1, HUSHED, 1));
+        out->hushed = left_s < HUSH_S ? HUSHED : 0;
     }
 }
 

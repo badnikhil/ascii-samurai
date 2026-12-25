@@ -5,10 +5,12 @@
 #include "hero_sword.h"
 #include "struck.h"
 
-#define STEEL_NS 2.5f /* the tables below hold for these blows */
-#define BODY_NS 3.0f
-#define WOOD_NS 1.5f
-#define GROUND_NS 1.5f
+/* the tables below hold for these blows; in her fight steel meets with 5 to 50, bodies with 0.2 to
+ * 30, the ground with up to 10 (measured) */
+#define STEEL_NS 16.0f
+#define BODY_NS 9.0f
+#define WOOD_NS 3.0f
+#define GROUND_NS 5.0f
 #define FAINTEST 0.03f
 #define APART_STEPS 4 /* so long until the same pair sounds as a new blow */
 #define SLIDES_EVERY 2
@@ -27,20 +29,20 @@
  * are no multiples of each other, and two blades of unlike length make them beat. The rest is
  * TASTE, set by numbers and by nobody's ear yet. */
 static const float MODE_HZ[MODES] = { 697, 1366, 2258, 3373, 5010 };
-static const float MODE_DB[MODES] = { 57, 61, 62, 60, 56 };
+static const float MODE_DB[MODES] = { 47, 51, 52, 50, 46 };
 /* clang-format off */
 static const StruckSound
-    CLASH   = {   0, 0.010f,  0, 0.000f, 0.007f, 76, { 1800, 12000, 48000 } },
+    CLASH   = {   0, 0.010f,  0, 0.000f, 0.007f, 72, { 1800, 12000, 48000 } },
     SCRAPE  = {   0, 0.010f,  0, 0.006f, 0.030f, 58, { 2200,  8500, 20000 } },
-    THUD    = {  82, 0.055f, 74, 0.002f, 0.030f, 70, {   80,   900, 48000 } },
+    THUD    = {  82, 0.055f, 69, 0.002f, 0.030f, 70, {   80,   900, 48000 } },
     TEAR    = {   0, 0.010f,  0, 0.008f, 0.075f, 60, {  700,  5200, 16000 } },
-    KNOCK   = { 420, 0.018f, 68, 0.000f, 0.012f, 68, {  400,  3600, 48000 } },
-    STRAW   = {   0, 0.010f,  0, 0.003f, 0.060f, 58, { 1200,  7000,  4000 } },
+    KNOCK   = { 420, 0.018f, 63, 0.000f, 0.012f, 63, {  400,  3600, 48000 } },
+    STRAW   = {   0, 0.010f,  0, 0.003f, 0.060f, 53, { 1200,  7000,  4000 } },
     EARTH   = { 140, 0.020f, 60, 0.001f, 0.018f, 66, {  200,  2600, 30000 } },
     SLAP    = {   0, 0.010f,  0, 0.001f, 0.014f, 72, {  250,  1900, 48000 } },
     SKIN    = {   0, 0.010f,  0, 0.012f, 0.032f, 56, {  350,  2400, 14000 } },
     HUM     = {  96, 0.030f, 62, 0.003f, 0.010f,  0, {   60,   300, 48000 } },
-    PRESSES = {  34, 0.900f, 88, 0.060f, 0.700f, 80, {   20,   110, 48000 } };
+    PRESSES = {  44, 0.420f, 68, 0.060f, 0.300f, 59, {   20,   110, 48000 } };
 /* clang-format on */
 
 static void clash(FightSounds *sounds, const Fight *fight, const FightEvent *event,
@@ -156,17 +158,6 @@ void fight_sounds_power(FightSounds *sounds, Vec3 at, float hard, const Ears *ea
     if (strike) {
         strike->hold_s = 0.15f;
         strike->tone_to_hz = 0.75f * strike->tone_hz;
-    }
-}
-
-void fight_sounds_hush(SoundStep *step, float left) {
-    for (int32_t i = 0; i < SOUND_BEDS; i++) {
-        step->bed[i].pa.left *= left;
-        step->bed[i].pa.right *= left;
-    }
-    for (int32_t i = 0; i < step->strike_count; i++) {
-        step->strikes[i].gain.left *= left;
-        step->strikes[i].gain.right *= left;
     }
 }
 
