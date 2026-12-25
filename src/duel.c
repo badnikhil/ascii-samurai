@@ -27,8 +27,8 @@ typedef struct {
     float beside_rad; /* it looks so far beside the way that goes with `from` */
 } Framing;
 static const Framing SITS = { FROM_BANK, 0.25f, -0.22f, 5.6f, 0.17f, 30, 0.37f },
-                     GETS_UP = { FROM_BANK, 1.5f, -0.05f, 9.5f, 0.17f, 2.2f, 0.25f },
-                     WAITS = { FROM_THEM, 0.3f, 0.10f, 10.8f, 0.10f, 1.35f, -0.13f },
+                     GETS_UP = { FROM_BANK, 1.5f, -0.05f, 9.5f, 0.23f, 2.2f, 0.25f },
+                     WAITS = { FROM_THEM, 0.3f, 0.10f, 10.8f, 0.24f, 1.35f, -0.13f },
                      STOPS = { FROM_BANK, 1.1f, 0.25f, 14.5f, 0.24f, 3, 0 },
                      FLIES = { FROM_BANK, 2.8f, 0.25f, 19.5f, 0.26f, 7, 0 },
                      TWO = { FROM_BANK, -0.5f, 0.25f, 13.5f, 0.26f, 5, 0 },
