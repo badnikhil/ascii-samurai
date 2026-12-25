@@ -76,11 +76,17 @@ void fight_remember(FightBefore *before, const Fight *fight, const Terrain *terr
  * it is too. So a blade can always leave. */
 void fight_hold_back(Fight *fight, FightBefore *before, const Terrain *terrain, float part_s) {
     int32_t who, whom;
-    const float before_m = fight_steel_depth(before->steel, fight->count, &who, &whom);
+    float before_m = -1; /* PERF: only asked for if this part of the step ends too deep */
     bool is_back[FIGHTERS_MAX] = { false };
     for (int32_t round = 0; round < 2 * fight->count; round++) {
         const Clash clash = worst_clash(fight, before->steel, terrain, part_s);
-        if (clash.deep_m <= fmaxf(DEEP_M, before_m)) {
+        if (clash.deep_m <= DEEP_M) {
+            return;
+        }
+        if (before_m < 0) {
+            before_m = fight_steel_depth(before->steel, fight->count, &who, &whom);
+        }
+        if (clash.deep_m <= before_m) {
             return;
         }
         fight->held_back++;
