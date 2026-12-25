@@ -45,8 +45,9 @@
 #define MARK_LINE_M 0.16f   /* half of a line on a wall */
 #define MARK_STEEPEST 0.35f /* m/m; one as steep as the blow is often seen as a mere line */
 #define DUST_S 1.6f
+#define DUST_FROM 0.25f /* a hand raises none */
 #define DUST_MOST 130
-#define DUST_SIGNS ".:*'"
+#define DUST_SIGNS ".:',"
 #define SPARK_STEPS 24.0f /* what flies off is gone after so many */
 #define SPARK_LETTER 1.0f /* of the arc's */
 #define SPARK_MOST 10
@@ -599,7 +600,7 @@ static void add_catch(LookScene *look, const Sim *sim) {
 /* where a man comes down: a low ring of it goes out, slows and hangs for a moment */
 static void add_dust(LookScene *look, const BanditKnock *knock, uint32_t seed, float alpha) {
     const float t = ((float)knock->steps + alpha) * SIM_DT_S, hard = fminf(knock->hard, 1.2f);
-    if (t > DUST_S) {
+    if (t > DUST_S || hard < DUST_FROM) {
         return;
     }
     const float gone = 1 - expf(-3.5f * t);
