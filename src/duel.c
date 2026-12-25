@@ -3,7 +3,8 @@
 #include "rotation.h"
 
 #define LANDS_S 0.45f /* of the beat in which the two run in: the first man is down */
-#define SHOCK_S 0.25f /* of their stare: both blades have come to rest */
+#define SHOCK_S \
+    0.15f /* of their stare: then the camera goes, to stand still before her eyes for a second */
 #define CLOTH_SLOWS 0.6f
 #define CHIN_UP_RAD 0.42f /* so far that her eyes are seen under the hat */
 #define CHIN_PER_S 4.5f
@@ -26,7 +27,7 @@ static const Framing COMING = { FROM_BANK, 1.8f, 0.25f, 19, 0.24f, 3, 0 },
                      FLIES = { FROM_BANK, 2.8f, 0.25f, 19.5f, 0.26f, 7, 0 },
                      TWO = { FROM_BANK, -0.5f, 0.25f, 13.5f, 0.26f, 5, 0 },
                      CREEPS = { FROM_BANK, -0.4f, 0.35f, 11.0f, 0.24f, 2, 0 },
-                     FACE = { FROM_FRONT, 0, 0.95f, 5.0f, 0.03f, 6, 0.02f },
+                     FACE = { FROM_FRONT, 0, 0.95f, 5.0f, 0.03f, 8, 0.02f },
                      ALL = { FROM_BEHIND, 0.6f, 0.25f, 8.5f, 0.28f, 4, 1.10f },
                      OFF = { FROM_BEHIND, 3.2f, 0.20f, 16.5f, 0.38f, 5, 0.10f };
 
