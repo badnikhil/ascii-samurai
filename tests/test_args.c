@@ -51,6 +51,17 @@ TEST(rain_argument_is_read_whole_and_the_game_starts_in_that_rain) {
     CHECK_NEAR(args.rain_mm_h, 8.5, 0);
 }
 
+TEST(frames_argument_is_a_whole_number_from_1) {
+    Args args = { 0 };
+    Ui ui = fresh_ui();
+    static const char *const REFUSED[] = { "", "0", "-3", "x", "30x", "1.5", "2147483648" };
+    for (size_t i = 0; i < sizeof REFUSED / sizeof REFUSED[0]; i++) {
+        CHECK(!args_parse_value(&args, &ui, "--frames", REFUSED[i]));
+    }
+    CHECK(args_parse_value(&args, &ui, "--frames", "1"));
+    CHECK_INT(args.frames, 1);
+}
+
 TEST(seed_argument_is_checked_like_the_settings_line) {
     Args args = { 0 };
     Ui ui = fresh_ui();

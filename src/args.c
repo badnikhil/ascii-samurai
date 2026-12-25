@@ -136,8 +136,14 @@ static const char **path_of(Args *a, const char *key) {
                                       : NULL;
 }
 
+/* 1 at least: the summary of a run divides by it */
 static bool parse_frames(Args *a, const char *text) {
-    a->frames = atoi(text);
+    char *end;
+    const long frames = strtol(text, &end, 10);
+    if (end == text || *end != '\0' || frames < 1 || frames > INT32_MAX) {
+        return false;
+    }
+    a->frames = (int32_t)frames;
     return true;
 }
 
