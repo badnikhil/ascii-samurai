@@ -7,7 +7,7 @@
 #include "fighter.h"
 
 #define ALL_PRESS_S \
-    0.8f /* they lean on her blade; then the great ring: whoever hears it waits for that */
+    0.6f /* they lean on her blade; then the great ring: whoever hears it waits for that */
 
 typedef enum {
     BEAT_THEY_COME,

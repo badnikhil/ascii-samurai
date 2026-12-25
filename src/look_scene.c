@@ -184,7 +184,8 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
 }
 
 static double picture_time_s(const LookFrom *from) {
-    return sim_time_s(from->sim) + ((double)from->alpha - 1) * (double)SIM_DT_S;
+    return sim_time_s(from->sim) - from->sim->duel.lost_s +
+           ((double)from->alpha - 1) * (double)SIM_DT_S;
 }
 
 static void collect_her(LookScene *look, const LookFrom *from) {
