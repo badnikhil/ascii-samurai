@@ -37,10 +37,10 @@ static const MovePose LOW = { { 0.14f, -0.56f, -0.44f },
                               0.42f };
 /* level before her, the point to her left, the edge away from her */
 static const MovePose BEFORE_HER = {
-    { 0.34f, -0.30f, -0.40f }, { 0.22f, 0.97f, 0.10f }, { 0.97f, -0.22f, 0.05f }, 0, 0.10f, 0.03f, 0
+    { 0.37f, -0.20f, -0.38f }, { 0.22f, 0.97f, 0.10f }, { 0.97f, -0.22f, 0.05f }, 0, 0.10f, 0.03f, 0
 };
 /* drawn out to her right through her hand */
-static const MovePose DRAWN = { { 0.30f, -0.62f, -0.36f },
+static const MovePose DRAWN = { { 0.38f, -0.42f, -0.36f },
                                 { 0.22f, 0.97f, 0.06f },
                                 { 0.97f, -0.22f, 0.05f },
                                 0,

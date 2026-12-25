@@ -9,6 +9,7 @@
 #define CATCH_HARD 0.8f   /* the ring of the thrown sword */
 #define CHIN_UP_RAD 0.42f /* so far that her eyes are seen under the hat */
 #define CHIN_PER_S 4.5f
+#define DROPS_HARDER 1.6f
 #define SHINES_MPS 40.0f
 #define SHEATH_RISES 0.12f
 
@@ -36,8 +37,9 @@ static const Framing SITS = { FROM_BANK, 0.25f, -0.22f, 5.6f, 0.17f, 30, 0.37f }
                      FACE = { FROM_FRONT, 0, 0.95f, 5.0f, 0.03f, 8, 0.02f },
                      ALL = { FROM_BEHIND, 0.6f, 0.25f, 8.5f, 0.28f, 4, 1.10f },
                      OFF = { FROM_BEHIND, 3.2f, 0.20f, 16.5f, 0.38f, 5, 0.10f },
-                     THEY_RISE = { FROM_BEHIND, 4.3f, 0.30f, 13.5f, 0.24f, 1.3f, -0.85f },
-                     PASSES = { FROM_BEHIND, 3.6f, 0.15f, 14.5f, 0.16f, 3, -1.07f },
+                     THEY_RISE = { FROM_BEHIND, 3.8f, 0.30f, 13.5f, 0.24f, 1.3f, -0.85f },
+                     RUSH = { FROM_BEHIND, 3.5f, 0.15f, 14.8f, 0.13f, 5, -2.25f },
+                     PASSES = { FROM_BEHIND, 4.3f, 0.15f, 12.3f, 0.13f, 4, -2.25f },
                      BACK = { FROM_FRONT, -1.6f, 0.30f, 6.4f, 0.06f, 4, 0.50f },
                      GUARD = { FROM_FRONT, -0.9f, 0.20f, 4.1f, 0.04f, 2.0f, 0.50f },
                      THEY_FALL = { FROM_FRONT, -1.9f, 0.15f, 6.5f, 0.10f, 2.5f, 0.50f };
@@ -75,13 +77,20 @@ static bool sees_her_face(const FightTale *tale) {
     return (tale->beat == BEAT_GONE && tale->stare_s > SHOCK_S) || tale->beat == BEAT_BEHIND_THEM;
 }
 
+/* where the fight has it, not on its way as when she walks */
+static void hold(HeroSword *sword, SwordChannel which, float to) {
+    sword->channel[which] = to;
+    sword->rate[which] = 0;
+}
+
 static void show_her(const Duel *duel, Skeleton *her, HeroSword *sword) {
     const Fighter *she = her_of(duel);
     *her = she->body;
     her->head_prev = with_chin_up(&she->body.head_prev, duel->chin_was_rad);
     her->head = with_chin_up(&she->body.head, duel->chin_rad);
-    sword->channel[SWORD_SHEATH_TURN] = she->wish.sheath_turn;
-    sword->channel[SWORD_LEFT_MOUTH] = she->wish.left_goes;
+    hold(sword, SWORD_SHEATH_TURN, she->wish.sheath_turn);
+    hold(sword, SWORD_LEFT_MOUTH, she->wish.left_goes);
+    hold(sword, SWORD_RIGHT, she->grip[SIDE_RIGHT]); /* or her fingers stay open beside the hilt */
     hero_sword_follow(sword, her, she->sword.pose.guard, &she->sword.pose.axes,
                       duel->tale.dash_s > 0);
     if (duel->tale.beat == BEAT_LEAP && duel->tale.dash_s > 0) { /* as bright as a cut can be */
@@ -90,12 +99,14 @@ static void show_her(const Duel *duel, Skeleton *her, HeroSword *sword) {
 }
 
 static void show_men(const Duel *duel, Bandits *bandits) {
+    /* those who drop at the end throw up more dust than their weight would */
+    const float lands = duel->tale.beat == BEAT_ALL_FALL ? DROPS_HARDER : 1;
     bandits->count = BANDIT_KINDS;
     for (int32_t kind = 0; kind < BANDIT_KINDS; kind++) {
         bandits->all[kind].kind = (BanditKind)kind;
         const Fighter *man = &duel->fight.all[duel->tale.of[kind]];
         show_man(man, &bandits->all[kind]);
-        bandits_come_down(bandits, kind, man->lands, man->lands_mps);
+        bandits_come_down(bandits, kind, man->lands, man->lands_mps * lands);
     }
 }
 
@@ -156,8 +167,8 @@ static const Framing *framing_of(const FightTale *tale) {
     case BEAT_BEHIND_THEM: return &FACE;
     case BEAT_THEY_LIE: return &OFF;
     case BEAT_THEY_RISE: return &THEY_RISE;
-    case BEAT_LAST_RUSH:
-    case BEAT_LEAP: return &PASSES; /* from her side, and still while she flies */
+    case BEAT_LAST_RUSH: return &RUSH;
+    case BEAT_LEAP: return &PASSES; /* from ahead: she flies towards the eye */
     case BEAT_LANDED:
     case BEAT_WIPES: return &BACK;
     case BEAT_SHEATHES: return &GUARD;

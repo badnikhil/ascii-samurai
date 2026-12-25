@@ -288,7 +288,7 @@ static KatanaPose move_sword(const DuelOpening *opening, const HerParts *her, co
     set_channel(sword, SWORD_SHEATH_TURN, flat);
     /* a hand is on it: else it would be shown as she wears it when she walks */
     set_channel(sword, SWORD_LEFT_MOUTH, lerpf(1, sword->channel[SWORD_LEFT_MOUTH], lowers));
-    set_channel(sword, SWORD_RIGHT, lerpf(there, sword->channel[SWORD_RIGHT], lowers));
+    set_channel(sword, SWORD_RIGHT, there);
     hero_sword_follow(sword, her->body, she->sword.pose.guard, &she->sword.pose.axes, false);
     const Sheath worn = sword->sheath;
     sword->sheath = into_sash(opening, her->body, &worn);

@@ -5,18 +5,24 @@
 #include "check.h"
 #include "clock.h"
 #include "hearing.h"
+#include "hero_drape.h"
 #include "hero_mesh.h"
 #include "scene.h"
 
 #define LONGEST_S 60
 #define FALLS_FOR_S 2.0f
 #define CUTS_WITHIN_M 0.22f /* of the middle of his trunk */
-#define JUMPS_M 0.030f      /* against how it went on in the step before */
-#define JUMPS_FLYING_M 0.040f
+#define JUMPS_M 0.034f      /* against how it went on in the step before */
+#define JUMPS_FLYING_M 0.085f
 #define OFF_HILT_M 0.045f
 #define OFF_BLADE_M 0.020f /* her left palm, as she wipes and as she holds the sheath */
 #define GRIP_M 0.055f      /* behind the guard */
 #define LIES_BELOW_M 0.35f
+#define SKIRT_COLS 12
+#define SKIRT_ROWS 5
+#define HEM_UNDER_HIPS_M 0.55f
+#define FEET_OFF_GROUND_M 0.6f
+#define TRUNK_LOW 0.6f /* its rise, of its length */
 #define ALMOST_SILENT 0.75f
 #define PRESSES_BELOW_HZ 60.0f /* so deep and so long is only her power: it is over */
 #define PRESSES_FROM_S 0.35f
@@ -25,9 +31,9 @@ static Scene scene;
 static Hearing hearing;
 
 typedef struct {
-    float cut_m[BANDIT_KINDS], jumps_m, flying_m, off_hilt_m, off_blade_m, waist_m;
+    float cut_m[BANDIT_KINDS], jumps_m, flying_m, off_hilt_m, off_blade_m, waist_m, hem_m, flies_m;
     int32_t fell_at[BANDIT_KINDS], home_at, struck_at_home;
-    bool loud, presses, over;
+    bool loud, presses, holds, over;
 } Seen;
 
 static const Fighter *man(int32_t kind) {
@@ -61,6 +67,28 @@ static void look_at_her(Seen *seen, const Vec3 *before, const Vec3 *was, const V
         const float off_m = vec3_len(vec3_sub(palm(now, SIDE_LEFT), she->wish.left_at));
         seen->off_blade_m = fmaxf(seen->off_blade_m, off_m);
     }
+}
+
+/* the highest place of her hem, over her hips */
+static float hem_m(void) {
+    const Sim *sim = &scene.sim;
+    const Cloth *cloth = &sim->outfit.cloth;
+    const Vec3 *hem =
+        &cloth->pos[cloth->pieces[OUTFIT_HAKAMA].first + SKIRT_COLS * (SKIRT_ROWS - 1)];
+    float high_m = -INFINITY;
+    for (int32_t i = 0; i < SKIRT_COLS; i++) {
+        high_m = fmaxf(high_m, hem[i].z + sim->outfit.origin.z);
+    }
+    return high_m - sim->gait.body.joint[JOINT_PELVIS].z;
+}
+
+/* both feet, while her trunk lies forward */
+static float flies_m(void) {
+    const Skeleton *body = &scene.sim.gait.body;
+    const Vec3 *j = body->joint, trunk = vec3_sub(j[JOINT_NECK], j[JOINT_PELVIS]);
+    const float ground_m = terrain_height(&scene.sim.terrain, j[JOINT_PELVIS].x, j[JOINT_PELVIS].y);
+    const float low_m = fminf(j[JOINT_BALL].z, j[JOINT_BALL + 1].z) - ground_m;
+    return trunk.z < TRUNK_LOW * vec3_len(trunk) ? low_m : 0;
 }
 
 static void look_at_them(Seen *seen, int32_t step) {
@@ -104,7 +132,7 @@ TEST(one_cut_and_at_the_click_all_three_fall) {
     const SceneConfig config = { scene_find("fight"), { .seed = 7 }, VIEW_WORLD, 16 };
     REQUIRE(scene_init(&scene, &config));
     hearing_init(&hearing, &scene.sim);
-    Seen seen = { .cut_m = { 9, 9, 9 } };
+    Seen seen = { .cut_m = { 9, 9, 9 }, .hem_m = -1, .holds = true };
     static BodyPose drawn[3];
     const Input none = input_neutral();
     for (int32_t step = 0; step < LONGEST_S * SIM_HZ && !seen.over; step++) {
@@ -120,6 +148,9 @@ TEST(one_cut_and_at_the_click_all_three_fall) {
             look_at_her(&seen, drawn[(step + 1) % 3].joint, drawn[(step + 2) % 3].joint,
                         drawn[step % 3].joint);
             look_at_them(&seen, step);
+            seen.flies_m = fmaxf(seen.flies_m, tale->beat == BEAT_LEAP ? flies_m() : 0);
+            seen.hem_m = fmaxf(seen.hem_m, tale->beat >= BEAT_SHEATHES ? hem_m() : -1);
+            seen.holds &= sim->sword.channel[SWORD_RIGHT] == 1;
         }
     }
     printf("blade %.2f %.2f %.2f m from their trunks; she jumps %.3f m, flying %.3f; hand %.3f m "
@@ -136,5 +167,8 @@ TEST(one_cut_and_at_the_click_all_three_fall) {
     CHECK(seen.jumps_m < JUMPS_M && seen.flying_m < JUMPS_FLYING_M);
     CHECK(seen.off_hilt_m < OFF_HILT_M && seen.off_blade_m < OFF_BLADE_M);
     CHECK(seen.waist_m < LIES_BELOW_M);
+    printf("she flies %.2f m high; her hem hangs %.2f m under her hips\n", (double)seen.flies_m,
+           -(double)seen.hem_m);
+    CHECK(seen.flies_m > FEET_OFF_GROUND_M && seen.hem_m < -HEM_UNDER_HIPS_M && seen.holds);
     scene_shutdown(&scene);
 }

@@ -19,8 +19,8 @@
 #define RISES_M 0.84f
 #define LANDS_LOW_M 0.42f
 /* her trunk, tangents */
-#define LEANS_WOUND 0.45f
-#define LEANS_FLYING 1.05f
+#define LEANS_WOUND 0.65f
+#define LEANS_FLYING 1.75f
 #define LEANS_LANDED 0.35f
 #define TWISTS_RAD 0.40f
 /* her feet: parts of the way */
@@ -30,14 +30,15 @@
 #define REAR_AFTER 0.04f
 #define LEG_MOST 0.93f /* of its length */
 /* her blade: a stroke for each man, forward, back, forward */
-#define STROKE_RAD 1.25f /* to each side of straight out to her right */
-#define HAND_RAD 0.80f
+#define STROKE_RAD 1.05f /* to each side of straight out to her right */
+#define HAND_RAD 0.75f
 #define HAND_OUT_M 0.44f
 #define HAND_AHEAD_M 0.10f
-#define HAND_UNDER_NECK_M 0.38f
+#define HAND_UNDER_NECK_M 0.34f
+#define HAND_CLIMBS_M 0.14f
 #define BLADE_SINKS 0.12f
-#define BLADE_CLIMBS 0.16f
-#define FIRST_FROM_M 1.5f /* so long before him that stroke begins */
+#define BLADE_CLIMBS 0.55f /* low behind her, high before her */
+#define FIRST_FROM_M 1.5f  /* so long before him that stroke begins */
 #define LAST_TO_M 1.1f
 /* dust */
 #define PUSHES_HARD 1.2f
@@ -46,9 +47,10 @@
 
 static const Vec2 WOUND_FEET[SIDE_COUNT] = { { -0.42f, 0.13f }, { 0.24f, -0.12f } };
 static const Vec2 LANDED_FEET[SIDE_COUNT] = { { -0.56f, 0.16f }, { 0.30f, -0.12f } };
-/* from her hips: the left one stretched behind her, the right knee up */
-static const Vec3 FLYING_FEET[SIDE_COUNT] = { { -0.76f, 0.10f, -0.26f },
-                                              { 0.24f, -0.10f, -0.42f } };
+/* From her hips: the left one stretched behind her, the right knee up. Higher than 0.23 m under her
+ * hips the left leg gets out over the hem, and her skirt stays folded up afterwards. */
+static const Vec3 FLYING_FEET[SIDE_COUNT] = { { -0.74f, 0.10f, -0.34f },
+                                              { 0.16f, -0.10f, -0.42f } };
 
 static float smooth(float from, float to, float is) {
     const float t = clampf((is - from) / (to - from), 0, 1);
@@ -116,7 +118,8 @@ static MovePose swings(float rad, float leans) {
     const Vec3 fwd = { cosf(blade), -sinf(blade), BLADE_CLIMBS * forward - BLADE_SINKS };
     const Vec3 goes = { sinf(blade), cosf(blade), 0 };
     return (MovePose){ .guard = { HAND_AHEAD_M + HAND_OUT_M * cosf(hand),
-                                  -HAND_OUT_M * sinf(hand) - 0.06f, -HAND_UNDER_NECK_M },
+                                  -HAND_OUT_M * sinf(hand) - 0.06f,
+                                  HAND_CLIMBS_M * forward - HAND_UNDER_NECK_M },
                        .fwd = vec3_norm(fwd),
                        .edge = vec3_add(vec3_scale(goes, cosf(rad)), (Vec3){ 0, 0, forward }),
                        .chest_rad = TWISTS_RAD * forward,
