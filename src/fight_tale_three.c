@@ -26,6 +26,7 @@
 #define CRACKS_ON_S 0.3f
 /* the ring */
 #define RING_REACHES_M 3.5f
+#define AHEAD_SHARE 0.7f   /* off from her, and more the way she faces: nobody flies past her */
 #define SWORD_FLIES_M 5.5f /* past where he stood */
 #define SWORD_ASIDE_RAD 0.35f
 #define SWORD_FLIES_S 0.95f
@@ -46,7 +47,7 @@ typedef struct {
 static const Part PART[BANDIT_KINDS] = {
     [BANDIT_THROWER] = { 0.75f, 1.20f, 0.16f, 0.17f, 5.0f, 3.9f, 1.3f, -1.4f, true },
     [BANDIT_HEAVY] = { 0, 0, 0, 0, 4.6f, 3.4f, 1.7f, 0.5f, false },
-    [BANDIT_QUICK] = { -0.52f, 0.88f, -0.14f, 0.20f, 5.6f, 4.2f, 2.2f, 2.0f, true },
+    [BANDIT_QUICK] = { -0.52f, 0.88f, -0.14f, 0.20f, 4.5f, 4.0f, 1.5f, 2.0f, true },
 };
 
 /* on the way up: clear of her own knee */
@@ -212,7 +213,8 @@ static void throw_all(const Telling *t) {
         const Fighter *f = tale_man(t, (BanditKind)kind);
         const Vec2 off = vec2_sub(tale_level(f->hips), tale_level(her));
         if (vec2_len(off) < RING_REACHES_M && f->phase != PHASE_FALLS) {
-            throw_one(t, (BanditKind)kind, vec2_norm(off));
+            const Vec2 ahead = vec2_scale(t->tale->way, AHEAD_SHARE);
+            throw_one(t, (BanditKind)kind, vec2_norm(vec2_add(vec2_norm(off), ahead)));
         }
     }
     tale_sign(t->tale, SIGN_RING, her, her, 1);
