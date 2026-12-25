@@ -40,8 +40,8 @@ typedef struct {
     float dash_s, dash_from_rad, dash_to_rad; /* dash_s below 0: she stands */
     float slow;                               /* how much slower time goes for the others: 0 .. 1 */
     bool quick_waits;
-    float eyes;                               /* light in them, 0 .. 1 */
-    MovePose holds, held;                     /* where her sword is on its way to, and from */
+    float eyes;           /* light in them, 0 .. 1 */
+    MovePose holds, held; /* where her sword is on its way to, and from */
     float hold_s, hold_long_s;
     TaleSign sign; /* of this step */
 } FightTale;
@@ -49,5 +49,6 @@ typedef struct {
 /* adds her and the three men to the fight */
 void fight_tale_begin(FightTale *tale, Fight *fight, const Terrain *terrain, Vec2 place, Vec2 way);
 /* the wishes of all for this step; then fight_step */
-void fight_tale_step(FightTale *tale, Fight *fight, FighterWish wish[], float dt_s);
+void fight_tale_step(FightTale *tale, Fight *fight, const Terrain *terrain, FighterWish wish[],
+                     float dt_s);
 #endif

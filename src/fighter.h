@@ -15,6 +15,7 @@
 #include "fight_feet.h"
 #include "fight_moves.h"
 #include "fight_steel.h"
+#include "rise.h"
 #include "stance.h"
 #include "terrain.h"
 
@@ -83,8 +84,12 @@ typedef struct {
     int32_t parts_left;   /* of this step */
     MovePose from, wants; /* where the phase began, in his own frame; where the hands go */
     KatanaPose wants_was; /* in the world, a part of a step ago */
-    Fall fall;            /* once he falls */
-    Skeleton body;        /* what comes of it all; prev as everywhere */
+    Rise rise;            /* and gets up again */
+    bool rises;
+    float risen_share; /* rise_share a part of a step ago */
+    float risen_with;  /* seconds since his hand is on the hilt */
+    Fall fall;         /* once he falls */
+    Skeleton body;     /* what comes of it all; prev as everywhere */
 } Fighter;
 
 typedef struct {
@@ -107,6 +112,8 @@ int32_t fight_add(Fight *fight, const FighterMake *make, const Terrain *terrain,
 void fight_step(Fight *fight, const FighterWish wish[], const Terrain *terrain, float dt_s);
 /* a force hurls him off his feet */
 void fight_throw(Fight *fight, int32_t who, Vec3 mps, Vec3 radps);
+/* he who lies gets to his feet again, and takes his sword up */
+void fight_rise(Fight *fight, int32_t who, const Terrain *terrain, float lasts_s);
 /* a force pushes him back on his feet, or off them */
 void fight_push(Fight *fight, int32_t who, Vec2 mps);
 bool fighter_is_free(const Fighter *fighter); /* a move that is wished for begins now */
