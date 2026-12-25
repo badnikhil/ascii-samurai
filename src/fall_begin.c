@@ -56,7 +56,10 @@ void fall_begin(Fall *fall, const Skeleton *now, Vec3 push_mps, const BodyBuild 
                 uint32_t seed) {
     memset(fall, 0, sizeof *fall);
     fall->build = *build;
-    memcpy(fall->at, now->joint, sizeof fall->at);
+    fall->origin = (Vec2){ now->joint[JOINT_PELVIS].x, now->joint[JOINT_PELVIS].y };
+    for (int32_t i = 0; i < JOINT_COUNT; i++) {
+        fall->at[i] = fall_from_origin(fall, now->joint[i]);
+    }
     trunk_goes(fall, push_mps);
     keep_head(fall, &now->head);
     tie_bones(fall);

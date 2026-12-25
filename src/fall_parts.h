@@ -27,4 +27,9 @@ static inline Vec3 fall_off_trunk(const Fall *fall, int32_t joint) {
 static inline BodyAxes fall_chest_of(const Vec3 *at) {
     return axes_between(at, JOINT_SHOULDER, vec3_sub(at[JOINT_NECK], at[JOINT_WAIST]));
 }
+
+/* of a place in the world */
+static inline Vec3 fall_from_origin(const Fall *fall, Vec3 at) {
+    return (Vec3){ at.x - fall->origin.x, at.y - fall->origin.y, at.z };
+}
 #endif

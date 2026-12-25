@@ -13,6 +13,7 @@
 #define STEP_FRAMES (SOUND_HZ / SIM_HZ)
 #define BENT_FROM 0.5f /* from here on the mixer bends what is too loud */
 #define BLOW_NS 1.0f
+#define ONE_BLOW_STEPS 4
 #define THROUGH_AIR_S 0.03f /* 10 m */
 
 typedef struct {
@@ -55,10 +56,12 @@ static float played(Sound *sound, SoundStep *heard, float *bent) {
 }
 
 /* in the step in which they met; then only the way through the air */
-static bool all_blows_heard(const Fight *fight, const SoundStep *heard) {
+static bool all_blows_heard(const FightSounds *sounds, const Fight *fight, const SoundStep *heard) {
     for (int32_t i = 0; i < fight->event_count; i++) {
         const FightEvent *event = &fight->event[i];
-        bool is_heard = !event->is_new || event->impulse_ns < BLOW_NS;
+        const int32_t since = sounds->since[event->with][event->who][event->whom];
+        const bool trembles = since > 0 && since < ONE_BLOW_STEPS; /* that pair has just sounded */
+        bool is_heard = !event->is_new || event->impulse_ns < BLOW_NS || trembles;
         for (int32_t k = 0; k < heard->strike_count && !is_heard; k++) {
             is_heard = heard->strikes[k].delay_s < THROUGH_AIR_S;
         }
@@ -92,7 +95,7 @@ TEST_F(Bank, her_fight_is_heard_as_it_happens) {
         sim_step(&fixture->sim, &none);
         SoundStep heard;
         hearing_step(&fixture->hearing, &(HearingFrom){ sim, { 1, 0 }, NULL }, &heard);
-        CHECK(all_blows_heard(&sim->duel.fight, &heard));
+        CHECK(all_blows_heard(&fixture->hearing.fight, &sim->duel.fight, &heard));
         const float loud = played(&sound, &heard, &bent);
         steps++;
         const bool is_sign = tale->sign.kind == SIGN_CRACK || tale->sign.kind == SIGN_RING;

@@ -7,6 +7,7 @@
 #include "physics_constants.h"
 #include "rotation.h"
 
+#define LIMIT_GIVES_MPS 2.0f
 #define ROUNDS 6        /* over all ropes in a step */
 #define GRIP 0.75f      /* friction of cloth and skin on earth, about */
 #define AIR_PER_S 0.25f /* what limbs lose of their speed: joints are not free of friction */
@@ -46,6 +47,7 @@ static void turn_knees(Fall *fall);
 static void keep_knees_forward(Fall *fall);
 static void keep_turn(Fall *fall);
 static void keep_arms_out(Fall *fall);
+static void limits_give(Fall *fall);
 static void keep_above(Fall *fall, float ground_m);
 static void show(const Fall *fall, Skeleton *body);
 static void turn_head(const Fall *fall, Skeleton *body);
@@ -70,7 +72,7 @@ void fall_lead(Fall *fall, const Vec3 to[JOINT_COUNT], float most_mps, Skeleton 
     fall->left_s += dt_s;
     for (; fall->left_s > 0.5f * FALL_DT_S; fall->left_s -= FALL_DT_S) {
         for (int32_t i = 0; i < JOINT_COUNT; i++) {
-            const Vec3 way = vec3_sub(to[i], fall->at[i]);
+            const Vec3 way = vec3_sub(fall_from_origin(fall, to[i]), fall->at[i]);
             const float far_m = fmaxf(vec3_len(way), 1e-6f);
             const float goes_m = fminf(LED_PER_S * far_m, most_mps) * FALL_DT_S;
             fall->was[i] = fall->at[i];
@@ -114,6 +116,9 @@ static void small_step(Fall *fall, float ground_m) {
         keep_turn(fall);
         keep_ropes(fall);
         keep_above(fall, ground_m);
+    }
+    if (!fall->flies) {
+        limits_give(fall);
     }
     fall->age_s += FALL_DT_S;
     calm_down(fall, began);
@@ -196,7 +201,8 @@ static void note_hits(Fall *fall, float ground_m) {
         const float mps = FALL_WEIGHT[i] * (fall->was[i].z - fall->at[i].z) / FALL_DT_S;
         if (mps > fall->hit_mps) {
             fall->hit_mps = mps;
-            fall->hit = (Vec3){ fall->at[i].x, fall->at[i].y, ground_m };
+            fall->hit =
+                (Vec3){ fall->origin.x + fall->at[i].x, fall->origin.y + fall->at[i].y, ground_m };
         }
     }
 }
@@ -285,6 +291,16 @@ static void keep_turn(Fall *fall) {
     }
 }
 
+/* An arm that he lies on cannot get so far out of the trunk as it should. Held to it, it would
+ * press him off the ground that holds it, step for step, and he crawled away. */
+static void limits_give(Fall *fall) {
+    for (int32_t i = JOINT_ELBOW; i < JOINT_HIP; i++) {
+        float *out_m = &fall->off_trunk_m[i - JOINT_ELBOW];
+        const float lacks_m = *out_m - vec3_len(fall_off_trunk(fall, i));
+        *out_m -= clampf(lacks_m, 0, LIMIT_GIVES_MPS * FALL_DT_S);
+    }
+}
+
 /* elbows and hands stay out of it */
 static void keep_arms_out(Fall *fall) {
     for (int32_t i = JOINT_ELBOW; i < JOINT_HIP; i++) {
@@ -351,6 +367,10 @@ static void show(const Fall *fall, Skeleton *body) {
         const Vec3 moved = vec3_sub(j[JOINT_ANKLE + side], at[JOINT_ANKLE + side]);
         j[JOINT_BALL + side] = vec3_add(at[JOINT_BALL + side], moved);
         j[JOINT_TOE + side] = vec3_add(at[JOINT_TOE + side], moved);
+    }
+    for (int32_t i = 0; i < JOINT_COUNT; i++) {
+        j[i].x += fall->origin.x;
+        j[i].y += fall->origin.y;
     }
 }
 
