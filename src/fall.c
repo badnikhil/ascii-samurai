@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "hash.h"
+#include "hero_shape.h"
 #include "physics_constants.h"
 #include "rotation.h"
 
@@ -68,6 +69,7 @@ static void keep_arms_out(Fall *fall);
 static void keep_above(Fall *fall, float ground_m);
 static bool lies_still(const Fall *fall, const Vec3 *began);
 static void push_apart(Fall *fall, int32_t a, int32_t b, Vec3 by);
+static void note_hits(Fall *fall, float ground_m);
 static void show(const Fall *fall, Skeleton *body);
 static BodyAxes axes_between(const Vec3 *at, Joint left_one, Vec3 up);
 static BodyAxes hips_of(const Vec3 *at);
@@ -210,12 +212,16 @@ static void tie_reach(Fall *fall, const Skeleton *now) {
     const float back_m = vec3_len(vec3_sub(now->joint[JOINT_PELVIS], now->joint[JOINT_NECK]));
     tie(fall, JOINT_PELVIS, JOINT_NECK, (Vec2){ 0.985f * back_m, 9 });
     fall->rope[fall->rope_count - 1].holds_s = BACK_HOLDS_S;
+    /* his head does not go under his breast */
+    const float head_m = b->to_neck_m + b->to_head_m;
+    tie(fall, JOINT_WAIST, JOINT_HEAD, (Vec2){ 0.93f * head_m, 1.01f * head_m });
     tie(fall, JOINT_KNEE, JOINT_KNEE + 1, (Vec2){ 0.15f, 9 });
     tie(fall, JOINT_ANKLE, JOINT_ANKLE + 1, (Vec2){ 0.12f, 9 });
 }
 
 void fall_step(Fall *fall, Skeleton *body, float ground_m, float dt_s) {
     skeleton_begin_step(body);
+    fall->hit_mps = 0;
     if (fall->rests) {
         return;
     }
@@ -230,6 +236,7 @@ void fall_step(Fall *fall, Skeleton *body, float ground_m, float dt_s) {
 static void small_step(Fall *fall, float ground_m) {
     for (int32_t i = 0; i < JOINT_COUNT && fall->age_s == 0; i++) {
         fall->under_m[i] = fmaxf(ground_m + RADIUS_M[i] - fall->at[i].z, 0);
+        fall->touched[i] = fall->at[i].z < ground_m + 1.5f * RADIUS_M[i];
     }
     /* or propped up on a knee or an elbow, after so long */
     const bool is_down =
@@ -238,6 +245,7 @@ static void small_step(Fall *fall, float ground_m) {
     fall->down_s += is_down ? FALL_DT_S : 0;
     const float lost_per_s = is_down ? DOWN_PER_S * (1 + 4 * fall->down_s) : AIR_PER_S;
     const float keeps = 1 - lost_per_s * FALL_DT_S;
+    const float weak = fall->fades_s > 0 ? shape_smooth(0, fall->fades_s, fall->age_s) : 1;
     for (int32_t i = 0; i < JOINT_COUNT; i++) {
         Vec3 way = vec3_scale(vec3_sub(fall->at[i], fall->was[i]), keeps);
         way = vec3_scale(way, fminf(1, FASTEST_MPS * FALL_DT_S / fmaxf(vec3_len(way), 1e-9f)));
@@ -247,10 +255,14 @@ static void small_step(Fall *fall, float ground_m) {
         if (fall->age_s > THROWN_FOR_S) {
             way.z = fminf(way.z, rises_mps * FALL_DT_S);
         }
+        way.z = way.z > 0 ? weak * way.z : way.z; /* else a push would let him hover */
         fall->was[i] = fall->at[i];
         fall->at[i] = vec3_add(fall->at[i], way);
-        fall->at[i].z -= GRAVITY_MPS2 * FALL_DT_S * FALL_DT_S;
+        /* what strength he has left bears him, but his feet stay on the ground */
+        const float falls = i >= JOINT_ANKLE ? 1 : weak;
+        fall->at[i].z -= falls * GRAVITY_MPS2 * FALL_DT_S * FALL_DT_S;
     }
+    note_hits(fall, ground_m);
     Vec3 began[JOINT_COUNT];
     memcpy(began, fall->was, sizeof began);
     turn_knees(fall);
@@ -272,6 +284,21 @@ static void small_step(Fall *fall, float ground_m) {
     }
     fall->still_s = is_down && lies_still(fall, began) ? fall->still_s + FALL_DT_S : 0;
     fall->rests = fall->still_s > STILL_FOR_S || fall->age_s > LONGEST_S;
+}
+
+/* each joint once: limp flesh does not bounce */
+static void note_hits(Fall *fall, float ground_m) {
+    for (int32_t i = 0; i < JOINT_COUNT; i++) {
+        if (fall->touched[i] || fall->at[i].z > ground_m + RADIUS_M[i]) {
+            continue;
+        }
+        fall->touched[i] = true;
+        const float mps = WEIGHT[i] * (fall->was[i].z - fall->at[i].z) / FALL_DT_S;
+        if (mps > fall->hit_mps) {
+            fall->hit_mps = mps;
+            fall->hit = (Vec3){ fall->at[i].x, fall->at[i].y, ground_m };
+        }
+    }
 }
 
 static void keep_ropes(Fall *fall) {

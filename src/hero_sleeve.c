@@ -51,6 +51,12 @@
 #define OPEN_TO 0.10f /* of the bag's height */
 #define SEWN_FROM 0.70f
 #define SEWN_THICK_M 0.0035f
+#define FOLDS 0.070f /* how far they swing, against the length of the bag */
+/* folds round the arm, pulled from the shoulder: of an arm that hangs, and more in one held out */
+#define SLANT_M 0.0030f
+#define SLANT_HELD_M 0.0062f
+#define SLANT_WAVE_M 0.13f
+#define OVER_LONG_M 0.13f /* about, from the robe to the seam */
 #define LINING_IN_M 0.006f
 #define LINING_DEEP_M 0.014f /* from row to row */
 #define LINING_CLOSES_M 0.080f
@@ -95,8 +101,10 @@ typedef struct { /* of one ring: how deep, as a share of its radius, times the s
 static float fold_m(const SleeveArm *arm, const Ring *ring, const Column *at, float bag_m);
 static float wave_at(float turns);
 static Creases creases_at(const SleeveArm *arm, const Ring *ring);
+static float slant_deep_m(const Ring *ring);
 static Vec3 before_bow(const Ring *ring, Vec3 off);
 static void put_over(const FormFrame *chest, int32_t side, const Ring *seam, Vec3 *points);
+static void crease_over(const Ring *seam, Vec3 *points);
 static void put_lining(const SleeveArm *arm, Vec3 *points);
 static void lay_over_sword(const Drape *drape, Vec3 *points);
 static void set_places(void);
@@ -114,16 +122,17 @@ static void set_columns(void) {
         const float turn = TAU_F * (float)col / COLS, below = 0.5f - 0.5f * cosf(turn);
         const float hangs = shape_smooth(BAG_ROUND_ARM, 1, below);
         const float wave = 1.3f * sinf(turn + 0.6f), slant = 2 * turn + 0.5f;
-        column[col] = (Column){ sinf(turn),
-                                cosf(turn),
-                                hangs,
-                                shape_smooth(0.3f, 1, below),
-                                shape_smooth(OPEN_TO, SEWN_FROM, hangs),
-                                hangs * lerpf(hangs, 0.75f, shape_smooth(0.6f, 1, hangs)),
-                                sinf(wave),
-                                cosf(wave),
-                                sinf(slant),
-                                cosf(slant) };
+        column[col] =
+            (Column){ sinf(turn),
+                      cosf(turn),
+                      hangs,
+                      shape_smooth(0.3f, 1, below),
+                      shape_smooth(OPEN_TO, SEWN_FROM, hangs),
+                      hangs * lerpf(0.25f + 0.75f * hangs, 0.80f, shape_smooth(0.6f, 1, hangs)),
+                      sinf(wave),
+                      cosf(wave),
+                      sinf(slant),
+                      cosf(slant) };
     }
 }
 
@@ -458,7 +467,7 @@ static float fold_m(const SleeveArm *arm, const Ring *ring, const Column *at, fl
     const float across_m =
         (ring->share - arm->elbow) * arm->long_m * sqrtf(fmaxf(1 - down_arm * down_arm, 0)) -
         at->hangs * bag_m * down_arm;
-    return 0.055f * bag_m * at->swings *
+    return FOLDS * bag_m * at->swings *
            (wave_at(across_m / 0.120f + 0.11f) + 0.25f * wave_at(across_m / 0.079f + 0.33f));
 }
 
@@ -469,9 +478,14 @@ static Creases creases_at(const SleeveArm *arm, const Ring *ring) {
     const float by_elbow = arm->bent * shape_bell(off_elbow, 0.055f);
     const float on_fore = arm->gathered * shape_smooth(0, 0.05f, off_elbow);
     const float wave_m = 0.0065f * fmaxf(by_elbow, on_fore), wave = TAU_F * off_elbow / 0.052f;
-    const float slant = TAU_F * ring->share * arm->long_m / 0.13f;
+    const float slant = TAU_F * ring->share * arm->long_m / SLANT_WAVE_M;
+    const float slant_m = slant_deep_m(ring);
     return (Creases){ wave_m / BY_SEAM_M * sinf(wave), wave_m / BY_SEAM_M * cosf(wave),
-                      0.0030f / BY_SEAM_M * sinf(slant), 0.0030f / BY_SEAM_M * cosf(slant) };
+                      slant_m / BY_SEAM_M * sinf(slant), slant_m / BY_SEAM_M * cosf(slant) };
+}
+
+static float slant_deep_m(const Ring *ring) {
+    return lerpf(SLANT_M, SLANT_HELD_M, shape_smooth(0.8f, 0.2f, fabsf(ring->along.z)));
 }
 
 /* From the robe over her shoulder to the seam: each column leaves the robe along its cloth and
@@ -490,6 +504,28 @@ static void put_over(const FormFrame *chest, int32_t side, const Ring *seam, Vec
             points[col + row * COLS] = vec3_lerp(
                 vec3_lerp(vec3_lerp(at, leaves, t), vec3_lerp(leaves, comes, t), t),
                 vec3_lerp(vec3_lerp(leaves, comes, t), vec3_lerp(comes, last[col], t), t), t);
+        }
+    }
+    crease_over(seam, points);
+}
+
+/* The slanting folds of the arm begin on her shoulder. */
+static void crease_over(const Ring *seam, Vec3 *points) {
+    for (int32_t row = 1; row < OVER_ROWS - 1; row++) {
+        const float t = (float)row / (OVER_ROWS - 1);
+        const float before = TAU_F * (t - 1) * OVER_LONG_M / SLANT_WAVE_M;
+        const float deep_m = slant_deep_m(seam) * shape_smooth(0.2f, 0.9f, t);
+        const float by_sin = deep_m * sinf(before), by_cos = deep_m * cosf(before);
+        Vec3 *ring = points + row * COLS;
+        Vec3 middle = { 0, 0, 0 };
+        for (int32_t col = 0; col < COLS; col++) {
+            middle = vec3_add(middle, vec3_scale(ring[col], 1.0f / COLS));
+        }
+        for (int32_t col = 0; col < COLS; col++) {
+            const Column *c = &column[col];
+            const Vec3 out = vec3_norm(vec3_sub(ring[col], middle));
+            const float out_m = by_sin * c->slant_cos + by_cos * c->slant_sin;
+            ring[col] = vec3_add(ring[col], vec3_scale(out, out_m));
         }
     }
 }
