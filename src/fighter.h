@@ -37,8 +37,9 @@ typedef struct {            /* of a mind, for a step */
     FighterPosture posture; /* he waits in */
     bool aims;              /* goes and cuts at `aim`, not at whom he faces */
     Vec2 aim;
-    float slow; /* his time goes slower by this share */
-    bool holds; /* wound up he waits with the cut; in the cut he stops where it should have met */
+    float slow;  /* his time goes slower by this share */
+    bool frozen; /* and now it stands still: nothing of him moves, whatever else is wished */
+    bool holds;  /* wound up he waits with the cut; in the cut he stops where it should have met */
     /* fight_looks.h: he looks at that one while he faces whom he faces */
     bool looks;
     int32_t looks_at;

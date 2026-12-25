@@ -21,7 +21,8 @@
 #define SLEEVE_DROP_M 0.28f
 #define SASH_LENGTH_M 0.40f
 
-#define TAIL_ROWS 9 /* the first is held at the head, the second where the band ends */
+#define TAIL_OVER_BAND_M 0.06f /* there the brim of her hat is */
+#define TAIL_ROWS 9            /* the first is held at the head, the second where the band ends */
 #define RIBBON_ROWS 4
 #define SLEEVE_COLS 4
 #define SLEEVE_ROWS 3
@@ -304,6 +305,16 @@ static void move_origin(HeroCloth *outfit, Vec3 pelvis) {
     outfit->origin = near;
 }
 
+/* The brim of her hat is over it: as she comes down it flies up no higher. */
+static void keep_tail_under_hat(HeroCloth *outfit, const BodyPose *pose) {
+    Vec3 *tail = &outfit->cloth.pos[outfit->cloth.pieces[OUTFIT_TAIL].first];
+    const Vec3 up = pose->axes[TURNS_WITH_HEAD].up;
+    for (int32_t i = 2; i < TAIL_ROWS; i++) {
+        const float over_m = vec3_dot(vec3_sub(tail[i], tail[1]), up);
+        tail[i] = vec3_sub(tail[i], vec3_scale(up, fmaxf(over_m - TAIL_OVER_BAND_M, 0)));
+    }
+}
+
 /* Everything that touches her goes with the skeleton from its last step to this one. */
 static void move_with_body(HeroCloth *outfit, const Skeleton *body, const float *ground_m,
                            float dt_s) {
@@ -325,6 +336,9 @@ static void move_with_body(HeroCloth *outfit, const Skeleton *body, const float 
         hakama_cloth_keep_in_order(outfit, &pose);
         for (int32_t part = 0; part < OUTFIT_COUNT; part++) {
             cloth_keep_out(cloth, &cloth->pieces[part], CLOTHS[OUTFIT[part].kind].under, was, now);
+        }
+        if (outfit->tail_low) {
+            keep_tail_under_hat(outfit, &pose);
         }
         if (ground_m) {
             keep_above_ground(cloth, ground_m);

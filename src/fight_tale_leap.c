@@ -3,12 +3,13 @@
  * blade is where the man is, whenever that may be. */
 #include "fight_telling.h"
 
-#define SLOWS_IN_S 0.25f
+#define SLOWS_FROM_S 0.36f /* so long the men have to come to a halt */
+#define SLOWS_IN_S 0.34f
 #define SLOW_MOST 0.96f
 #define EYES_PER_S 4.0f
 #define CROUCHES_S 0.30f
 #define FLIES_S 1.25f
-#define LANDS_AHEAD_M 7.3f
+#define LANDS_AHEAD_M 7.8f
 #define PASSES_LEFT_M 0.55f
 #define PASSES_FROM 0.28f /* of the way: from there on she goes straight past them */
 #define SPEEDS_UP 0.14f   /* of the flight */
@@ -188,7 +189,7 @@ void tale_leap(const Telling *t) {
     FighterWish *hers = tale_wish(t, TALE_SHE);
     tale_they_stand(t);
     tale_she_faces_them(t);
-    tale->slow = SLOW_MOST * clampf(tale->beat_s / SLOWS_IN_S, 0, 1);
+    tale->slow = SLOW_MOST * clampf((tale->beat_s - SLOWS_FROM_S) / SLOWS_IN_S, 0, 1);
     tale->eyes = clampf(EYES_PER_S * tale->beat_s, 0, 1);
     tale->dash_s = tale->beat_s - CROUCHES_S; /* below 0 she still stands: no trail */
     const float way = way_share(clampf(tale->dash_s / FLIES_S, 0, 1));

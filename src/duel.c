@@ -39,7 +39,7 @@ static const Framing SITS = { FROM_BANK, 0.25f, -0.22f, 5.6f, 0.17f, 30, 0.37f }
                      OFF = { FROM_BEHIND, 3.2f, 0.20f, 16.5f, 0.38f, 5, 0.10f },
                      THEY_RISE = { FROM_BEHIND, 3.8f, 0.30f, 13.5f, 0.24f, 1.3f, -0.85f },
                      RUSH = { FROM_BEHIND, 3.5f, 0.15f, 14.8f, 0.13f, 5, -2.25f },
-                     PASSES = { FROM_BEHIND, 4.3f, 0.15f, 12.3f, 0.13f, 4, -2.25f },
+                     PASSES = { FROM_BEHIND, 4.9f, 0.15f, 12.3f, 0.13f, 4, -2.25f },
                      BACK = { FROM_FRONT, -1.6f, 0.30f, 6.4f, 0.06f, 4, 0.50f },
                      GUARD = { FROM_FRONT, -0.9f, 0.20f, 4.1f, 0.04f, 2.0f, 0.50f },
                      THEY_FALL = { FROM_FRONT, -1.9f, 0.15f, 6.5f, 0.10f, 2.5f, 0.50f };
@@ -147,6 +147,7 @@ void duel_step(Duel *duel, const Terrain *terrain, const HerParts *her, Bandits 
     show_men(duel, bandits);
     if (!opens) {
         show_her(duel, her->body, her->sword);
+        her->outfit->tail_low = duel->tale.beat >= BEAT_LEAP; /* she comes down hard */
     }
 }
 

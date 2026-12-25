@@ -81,8 +81,13 @@ void fight_step(Fight *fight, const FighterWish wish[], const Terrain *terrain, 
     bool touched[MEETS_FINGERS + 1][FIGHTERS_MAX][FIGHTERS_MAX];
     memcpy(touched, fight->touches, sizeof touched);
     begin_step(fight, wish);
+    Fighter still[FIGHTERS_MAX];
+    memcpy(still, fight->all, sizeof still);
     for (int32_t part = 0; part < FIGHT_PARTS; part++) {
         step_part(fight, terrain, dt_s / FIGHT_PARTS);
+    }
+    for (int32_t i = 0; i < fight->count; i++) {
+        fight->all[i] = still[i].wish.frozen ? still[i] : fight->all[i];
     }
     for (int32_t i = 0; i < fight->event_count; i++) {
         FightEvent *event = &fight->event[i];

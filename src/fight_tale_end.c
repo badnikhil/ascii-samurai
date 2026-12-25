@@ -15,7 +15,6 @@
 #define RUNS_MPS 3.5f
 #define RUNS_FROM_M 2.4f /* farther off than where the time stands still */
 #define RUNS_TO_M (-3.0f)
-#define STOPS_PER_S 3.0f
 #define RAISES_AFTER_S 0.10f
 #define LEAPS_AT_M 3.1f /* when the first of them is so near */
 #define RUSH_MOST_S 3.0f
@@ -25,16 +24,8 @@ typedef struct { /* where he is when the time stands still, from her place */
 } Lane;
 static const Lane LANE[BANDIT_KINDS] = {
     [BANDIT_THROWER] = { 3.1f, -0.28f, 0.45f },
-    [BANDIT_HEAVY] = { 4.4f, -0.70f, 0.35f },
-    [BANDIT_QUICK] = { 5.6f, -0.35f, 0.0f },
-};
-
-/* ahead of her, to her left, when she has landed: there they come to a halt and will fall, and
- * nobody hides another */
-static const Vec2 STOPS[BANDIT_KINDS] = {
-    [BANDIT_THROWER] = { -5.7f, -1.02f },
-    [BANDIT_HEAVY] = { -4.7f, -1.11f },
-    [BANDIT_QUICK] = { -3.7f, -1.16f },
+    [BANDIT_HEAVY] = { 4.4f, -0.50f, 0.35f },
+    [BANDIT_QUICK] = { 5.6f, -0.43f, 0.0f },
 };
 
 static bool gets_ready(const Telling *t, BanditKind kind);
@@ -102,20 +93,25 @@ void tale_last_rush(const Telling *t) {
     }
 }
 
+/* from then on nothing of him moves until the click */
+static bool is_behind_her(const Telling *t, const Fighter *man) {
+    const Vec2 off = vec2_sub(tale_level(man->hips), tale_level(tale_her(t)->hips));
+    return vec2_dot(off, t->tale->way) < 0;
+}
+
 /* His sword is raised for the blow that never comes down. */
 static void he_runs(const Telling *t, BanditKind kind) {
     FightTale *tale = t->tale;
     const Fighter *f = tale_man(t, kind);
     FighterWish *wish = tale_wish(t, kind);
-    const bool runs = tale->beat <= BEAT_LEAP;
-    const Vec2 to = runs ? in_lane(tale, kind, RUNS_TO_M - LANE[kind].ahead_m)
-                         : tale_beside_her(tale, STOPS[kind].x, STOPS[kind].y);
+    const bool runs = tale->beat < BEAT_LEAP; /* as she crouches they come to a halt */
+    const Vec2 to = in_lane(tale, kind, RUNS_TO_M - LANE[kind].ahead_m);
     const Vec2 off = vec2_sub(to, tale_level(f->hips));
-    const float mps = runs ? RUNS_MPS : fminf(RUNS_MPS, STOPS_PER_S * vec2_len(off));
     wish->at = -1;
     wish->face_rad = runs ? atan2f(off.y, off.x) : f->face_rad;
-    wish->go_mps = vec2_scale(vec2_norm(off), mps);
+    wish->go_mps = runs ? vec2_scale(vec2_norm(off), RUNS_MPS) : (Vec2){ 0, 0 };
     wish->hurry = runs ? 1 : 0;
+    wish->frozen = tale->beat > BEAT_LEAP || (tale->beat == BEAT_LEAP && is_behind_her(t, f));
     wish->posture = POSTURE_HIGH;
     wish->holds = true;
     if (f->phase == PHASE_GUARD && (tale->beat_s > RAISES_AFTER_S || !runs)) {

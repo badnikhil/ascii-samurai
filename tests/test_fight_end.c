@@ -23,6 +23,9 @@
 #define HEM_UNDER_HIPS_M 0.55f
 #define FEET_OFF_GROUND_M 0.6f
 #define TRUNK_LOW 0.6f /* its rise, of its length */
+#define FROZEN_M 1e-6f
+#define SILENT_STEPS 30    /* between the slide of her blade and its last push */
+#define TAIL_UNDER_M 0.15f /* over the middle of her head */
 #define ALMOST_SILENT 0.75f
 #define PRESSES_BELOW_HZ 60.0f /* so deep and so long is only her power: it is over */
 #define PRESSES_FROM_S 0.35f
@@ -31,7 +34,9 @@ static Scene scene;
 static Hearing hearing;
 
 typedef struct {
-    float cut_m[BANDIT_KINDS], jumps_m, flying_m, off_hilt_m, off_blade_m, waist_m, hem_m, flies_m;
+    float cut_m[BANDIT_KINDS], jumps_m, flying_m, off_hilt_m, off_blade_m, waist_m, hem_m, flies_m,
+        moves_m, tail_m;
+    int32_t struck_at, silent_steps;
     int32_t fell_at[BANDIT_KINDS], home_at, struck_at_home;
     bool loud, presses, holds, over;
 } Seen;
@@ -91,6 +96,34 @@ static float flies_m(void) {
     return trunk.z < TRUNK_LOW * vec3_len(trunk) ? low_m : 0;
 }
 
+/* of all that is drawn of the three, against the step before */
+static float moves_m(void) {
+    float most_m = 0;
+    for (int32_t kind = 0; kind < BANDIT_KINDS; kind++) {
+        const Fighter *him = man(kind);
+        for (int32_t i = 0; i < JOINT_COUNT; i++) {
+            const Vec3 went = vec3_sub(him->body.joint[i], him->body.prev[i]);
+            most_m = fmaxf(most_m, vec3_len(went));
+        }
+        const Vec3 went = vec3_sub(katana_tip(&him->sword.pose), katana_tip(&him->sword.prev));
+        most_m = fmaxf(most_m, vec3_len(went));
+    }
+    return most_m;
+}
+
+/* over the middle of her head */
+static float tail_m(void) {
+    const Sim *sim = &scene.sim;
+    const Skeleton *body = &sim->gait.body;
+    const ClothPiece *tail = &sim->outfit.cloth.pieces[OUTFIT_TAIL];
+    float high_m = -INFINITY;
+    for (int32_t i = 0; i < tail->rows; i++) {
+        const Vec3 at = vec3_add(sim->outfit.cloth.pos[tail->first + i], sim->outfit.origin);
+        high_m = fmaxf(high_m, vec3_dot(vec3_sub(at, body->joint[JOINT_HEAD]), body->head.up));
+    }
+    return high_m;
+}
+
 static void look_at_them(Seen *seen, int32_t step) {
     const FightTale *tale = &scene.sim.duel.tale;
     for (int32_t kind = 0; kind < BANDIT_KINDS; kind++) {
@@ -116,6 +149,12 @@ static void listen(Seen *seen, int32_t step) {
     hearing_step(&hearing, &from, &heard);
     if (tale->beat >= BEAT_LANDED && tale->beat <= BEAT_SHEATHES) {
         seen->loud |= heard.hushed < ALMOST_SILENT;
+    }
+    if (tale->beat == BEAT_SHEATHES && heard.strike_count > 0) {
+        seen->silent_steps = seen->struck_at && step - seen->struck_at > seen->silent_steps
+                                 ? step - seen->struck_at
+                                 : seen->silent_steps;
+        seen->struck_at = step;
     }
     if (tale->beat == BEAT_ALL_FALL && !seen->home_at) {
         seen->home_at = step;
@@ -148,6 +187,10 @@ TEST(one_cut_and_at_the_click_all_three_fall) {
             look_at_her(&seen, drawn[(step + 1) % 3].joint, drawn[(step + 2) % 3].joint,
                         drawn[step % 3].joint);
             look_at_them(&seen, step);
+            if (tale->beat > BEAT_LEAP && tale->beat < BEAT_ALL_FALL) {
+                seen.moves_m = fmaxf(seen.moves_m, moves_m());
+            }
+            seen.tail_m = fmaxf(seen.tail_m, tail_m());
             seen.flies_m = fmaxf(seen.flies_m, tale->beat == BEAT_LEAP ? flies_m() : 0);
             seen.hem_m = fmaxf(seen.hem_m, tale->beat >= BEAT_SHEATHES ? hem_m() : -1);
             seen.holds &= sim->sword.channel[SWORD_RIGHT] == 1;
@@ -169,6 +212,10 @@ TEST(one_cut_and_at_the_click_all_three_fall) {
     CHECK(seen.waist_m < LIES_BELOW_M);
     printf("she flies %.2f m high; her hem hangs %.2f m under her hips\n", (double)seen.flies_m,
            -(double)seen.hem_m);
+    printf("they move %.4f m, her tail stands %.2f m high; %d steps of silence\n",
+           (double)seen.moves_m, (double)seen.tail_m, seen.silent_steps);
+    CHECK(seen.moves_m < FROZEN_M && seen.tail_m < TAIL_UNDER_M &&
+          seen.silent_steps > SILENT_STEPS);
     CHECK(seen.flies_m > FEET_OFF_GROUND_M && seen.hem_m < -HEM_UNDER_HIPS_M && seen.holds);
     scene_shutdown(&scene);
 }
