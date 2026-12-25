@@ -30,6 +30,11 @@
 #define STILL_FOR_S 0.25f
 #define LONGEST_S 6.0f   /* then he lies, whatever still slides */
 #define FASTEST_MPS 7.0f /* of any joint: from standing height his head comes down with 5.4 */
+#define THROWN_MPS 13.0f
+#define SLIDES_FROM_MPS 0.5f /* slower than that he has come to rest */
+#define SLIDES_GRIP 0.55f    /* on grass and earth, once he is in motion */
+#define ROLLS 0.7f
+#define REACHES_MPS2 45.0f
 #define TRUNK_M 0.115f
 #define SEED_SALT 0xfa11u
 
@@ -56,6 +61,8 @@ static const float WEIGHT[JOINT_COUNT] = {
     [JOINT_TOE + 1] = 0.006f,
 };
 
+static Vec3 middle_of(const Vec3 *at);
+static void reach_for_ground(Fall *fall, float ground_m);
 static void tie_bones(Fall *fall);
 static void tie_reach(Fall *fall, const Skeleton *now);
 static void tie(Fall *fall, int32_t a, int32_t b, Vec2 limits_m);
@@ -128,6 +135,49 @@ void fall_begin(Fall *fall, const Skeleton *now, Vec3 push_mps, const BodyBuild 
         vec3_len(vec3_sub(fall->at[JOINT_HIP + other], fall->at[JOINT_ANKLE + other]));
     tie(fall, JOINT_HIP + other, JOINT_ANKLE + other, (Vec2){ 0.985f * leg_m, 9 });
     fall->rope[fall->rope_count - 1].holds_s = later_s;
+}
+
+void fall_throw(Fall *fall, const Skeleton *now, Vec3 mps, Vec3 radps, const BodyBuild *build,
+                uint32_t seed) {
+    fall_begin(fall, now, mps, build, seed);
+    fall->is_thrown = fall->flies = true;
+    const Vec3 middle = middle_of(fall->at);
+    for (int32_t i = 0; i < JOINT_COUNT; i++) {
+        const Vec3 turns_mps = vec3_cross(radps, vec3_sub(fall->at[i], middle));
+        fall->was[i] = vec3_sub(fall->at[i], vec3_scale(vec3_add(mps, turns_mps), FALL_DT_S));
+    }
+    for (int32_t i = 0; i < fall->rope_count; i++) { /* nothing holds him up */
+        fall->rope[i].holds_s = fminf(fall->rope[i].holds_s, FALL_DT_S);
+    }
+}
+
+static Vec3 middle_of(const Vec3 *at) {
+    Vec3 sum = { 0, 0, 0 };
+    float whole = 0;
+    for (int32_t i = 0; i < JOINT_COUNT; i++) {
+        sum = vec3_add(sum, vec3_scale(at[i], WEIGHT[i]));
+        whole += WEIGHT[i];
+    }
+    return vec3_scale(sum, 1 / whole);
+}
+
+/* In the air his hands go down and out to where he will land, and he draws in his chin. */
+static void reach_for_ground(Fall *fall, float ground_m) {
+    const Vec3 *at = fall->at;
+    const Vec3 chest = vec3_lerp(at[JOINT_WAIST], at[JOINT_NECK], 0.8f);
+    const float near = clampf(1.6f - (chest.z - ground_m), 0.2f, 1);
+    const Vec3 left = vec3_norm(vec3_sub(at[JOINT_SHOULDER], at[JOINT_SHOULDER + 1]));
+    const Vec3 fwd = vec3_cross(left, vec3_norm(vec3_sub(at[JOINT_NECK], at[JOINT_WAIST])));
+    const float push_m = near * REACHES_MPS2 * FALL_DT_S * FALL_DT_S;
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
+        Vec3 to = vec3_add(at[JOINT_SHOULDER + side], vec3_scale(left, 0.30f * side_sign(side)));
+        to.z -= 0.40f;
+        const Vec3 way = vec3_sub(to, at[JOINT_WRIST + side]);
+        const Vec3 by = vec3_scale(way, push_m / fmaxf(vec3_len(way), 0.2f));
+        fall->at[JOINT_WRIST + side] = vec3_add(at[JOINT_WRIST + side], by);
+        fall->at[JOINT_HAND + side] = vec3_add(at[JOINT_HAND + side], by);
+    }
+    fall->at[JOINT_HEAD] = vec3_add(at[JOINT_HEAD], vec3_scale(fwd, 0.6f * push_m));
 }
 
 /* A limit that the pose already breaks gives way to it, or it would throw the limb. */
@@ -239,20 +289,36 @@ static void small_step(Fall *fall, float ground_m) {
         fall->touched[i] = fall->at[i].z < ground_m + 1.5f * RADIUS_M[i];
     }
     /* or propped up on a knee or an elbow, after so long */
+    if (fall->is_thrown) {
+        for (int32_t i = 0; i <= JOINT_SHOULDER + 1; i++) {
+            fall->flies = fall->flies && fall->at[i].z > ground_m + 1.1f * RADIUS_M[i];
+        }
+        fall->landed_s += fall->flies ? 0 : FALL_DT_S;
+        if (fall->flies) {
+            reach_for_ground(fall, ground_m);
+        }
+    }
+    const Vec3 slides = vec3_sub(fall->at[JOINT_WAIST], fall->was[JOINT_WAIST]);
+    const float slides_mps = fall->is_thrown ? hypotf(slides.x, slides.y) / FALL_DT_S : 0;
+    const float lies_s = fall->is_thrown ? fall->landed_s : fall->age_s;
     const bool is_down =
-        fall->age_s > PROPPED_S || (fall->at[JOINT_PELVIS].z - ground_m < 2 * TRUNK_M &&
-                                    fall->at[JOINT_NECK].z - ground_m < 2.5f * TRUNK_M);
+        !fall->flies && slides_mps < SLIDES_FROM_MPS &&
+        (lies_s > PROPPED_S || (fall->at[JOINT_PELVIS].z - ground_m < 2 * TRUNK_M &&
+                                fall->at[JOINT_NECK].z - ground_m < 2.5f * TRUNK_M));
     fall->down_s += is_down ? FALL_DT_S : 0;
     const float lost_per_s = is_down ? DOWN_PER_S * (1 + 4 * fall->down_s) : AIR_PER_S;
     const float keeps = 1 - lost_per_s * FALL_DT_S;
     const float weak = fall->fades_s > 0 ? shape_smooth(0, fall->fades_s, fall->age_s) : 1;
     for (int32_t i = 0; i < JOINT_COUNT; i++) {
         Vec3 way = vec3_scale(vec3_sub(fall->at[i], fall->was[i]), keeps);
-        way = vec3_scale(way, fminf(1, FASTEST_MPS * FALL_DT_S / fmaxf(vec3_len(way), 1e-9f)));
+        way = vec3_scale(way, fminf(1, (fall->is_thrown ? THROWN_MPS : FASTEST_MPS) * FALL_DT_S /
+                                           fmaxf(vec3_len(way), 1e-9f)));
         /* limp flesh does not spring up; a throw at the beginning may lift him */
         const bool is_trunk = i < JOINT_ELBOW || i == JOINT_HIP || i == JOINT_HIP + 1;
-        const float rises_mps = is_trunk ? TRUNK_RISES_MPS : LIMBS_RISE_MPS;
-        if (fall->age_s > THROWN_FOR_S) {
+        /* one who still slides rolls over himself */
+        const float rises_mps =
+            fmaxf(is_trunk ? TRUNK_RISES_MPS : LIMBS_RISE_MPS, ROLLS * slides_mps);
+        if (fall->age_s > THROWN_FOR_S && !fall->flies) {
             way.z = fminf(way.z, rises_mps * FALL_DT_S);
         }
         way.z = way.z > 0 ? weak * way.z : way.z; /* else a push would let him hover */
@@ -283,7 +349,7 @@ static void small_step(Fall *fall, float ground_m) {
         fall->was[i] = vec3_lerp(fall->was[i], fall->at[i], calm * calm);
     }
     fall->still_s = is_down && lies_still(fall, began) ? fall->still_s + FALL_DT_S : 0;
-    fall->rests = fall->still_s > STILL_FOR_S || fall->age_s > LONGEST_S;
+    fall->rests = fall->still_s > STILL_FOR_S || lies_s > LONGEST_S;
 }
 
 /* each joint once: limp flesh does not bounce */
@@ -395,7 +461,9 @@ static void keep_above(Fall *fall, float ground_m) {
         fall->at[i].z += deep_m;
         /* what pressed it down holds it back from sliding (Coulomb) */
         const Vec2 slid = { fall->at[i].x - fall->was[i].x, fall->at[i].y - fall->was[i].y };
-        const float slid_m = vec2_len(slid), back = fminf(GRIP * deep_m / fmaxf(slid_m, 1e-9f), 1);
+        const float slid_m = vec2_len(slid),
+                    back = fminf(
+                        (fall->is_thrown ? SLIDES_GRIP : GRIP) * deep_m / fmaxf(slid_m, 1e-9f), 1);
         fall->at[i].x -= slid.x * back;
         fall->at[i].y -= slid.y * back;
         fall->was[i].z = fmaxf(fall->was[i].z, fall->at[i].z); /* no bouncing up again */

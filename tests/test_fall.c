@@ -2,6 +2,7 @@
  * and above the ground. */
 #include "fall.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "check.h"
@@ -110,6 +111,45 @@ TEST_F(Men, his_hips_go_down_before_his_head_and_three_men_fall_differently) {
     CHECK(vec3_len(vec3_sub(head[0], head[1])) > 0.15f);
     CHECK(vec3_len(vec3_sub(head[1], head[2])) > 0.15f);
     CHECK(vec3_len(vec3_sub(head[0], head[2])) > 0.15f);
+}
+
+TEST_F(Men, one_who_is_thrown_flies_lands_slides_and_lies_still) {
+    take_pose(fixture, 1);
+    for (int32_t i = 0; i < 24; i++) {
+        const Bandit *man = &fixture->scene.sim.bandits.all[i % BANDIT_KINDS];
+        const BodyBuild build = bandit_build(man->kind);
+        const float way = TAU_F * (float)(i / 3) / 8, mps = 3.0f + 1.0f * (float)(i % 4);
+        const Vec3 go = { mps * cosf(way), mps * sinf(way), 2.6f };
+        const Vec3 turn = { -1.5f * sinf(way), 1.5f * cosf(way), 0.8f }; /* over backwards */
+        Skeleton body = man->body;
+        const Vec3 from = body.joint[JOINT_PELVIS];
+        Fall fall;
+        fall_throw(&fall, &body, go, turn, &build, (uint32_t)i);
+        float high_m = 0, jump_m = 0, low_m = 9, off_m = 0, flew_s = 0;
+        for (int32_t step = 0; step < 480; step++) {
+            fall_step(&fall, &body, 0, 1.0f / 60);
+            flew_s += fall.flies ? 1.0f / 60 : 0;
+            high_m = fmaxf(high_m, body.joint[JOINT_PELVIS].z - from.z);
+            low_m = fminf(low_m, lowest_m(&body));
+            off_m = fmaxf(off_m, bone_off_m(&body, &build));
+            for (int32_t k = 0; k < JOINT_COUNT; k++) {
+                jump_m = fmaxf(jump_m, vec3_len(vec3_sub(body.joint[k], body.prev[k])));
+            }
+        }
+        const Vec3 went = vec3_sub(body.joint[JOINT_PELVIS], from);
+        const float far_m = went.x * cosf(way) + went.y * sinf(way);
+        printf("    %.0f m/s: flew %.2f s, %.1f m, up %.2f, lies after %.1f s\n", (double)mps,
+               (double)flew_s, (double)far_m, (double)high_m, (double)fall.age_s);
+        CHECK(flew_s > 0.4f && flew_s < 1.3f);
+        CHECK(far_m > 0.5f * mps && far_m < 1.4f * mps);
+        CHECK(high_m > 0.2f && high_m < 0.6f);
+        CHECK(low_m > -0.02f);
+        CHECK(off_m < 0.0005f);
+        CHECK(jump_m < 0.30f);
+        CHECK(fall.rests && fall.landed_s < 4);
+        CHECK(memcmp(body.joint, body.prev, sizeof body.joint) == 0);
+        CHECK(body.joint[JOINT_NECK].z < 0.4f && body.joint[JOINT_PELVIS].z < 0.3f);
+    }
 }
 
 static bool men_setup(Men *fixture) {

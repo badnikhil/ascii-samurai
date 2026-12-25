@@ -36,12 +36,19 @@ typedef struct {
      * that hangs there; 0: nothing did */
     float hit_mps;
     Vec3 hit;
+    /* thrown through the air: until his trunk meets the ground, and so long since then */
+    bool is_thrown, flies;
+    float landed_s;
     bool rests;
 } Fall;
 
 /* From this pose with this speed: that of the trunk; feet that stand on the ground have none. The
  * seed says which leg gives first and to which side he turns: three men, three seeds. */
 void fall_begin(Fall *fall, const Skeleton *now, Vec3 push_mps, const BodyBuild *build,
+                uint32_t seed);
+/* Hurled: all of him goes with mps and turns with radps (by the right hand) about his middle. He
+ * flies, reaches for the ground, comes down, slides and rolls on until that is used up. */
+void fall_throw(Fall *fall, const Skeleton *now, Vec3 mps, Vec3 radps, const BodyBuild *build,
                 uint32_t seed);
 /* one step of the caller's: moves `body`, its joints now become its prev */
 void fall_step(Fall *fall, Skeleton *body, float ground_m, float dt_s);
