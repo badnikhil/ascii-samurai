@@ -105,6 +105,15 @@ static float blade_half(const BladeShape *blade, Vec3 way) {
     return BLADE_HALF_HIGH_M * fabsf(vec3_dot(blade->edge, way)) + BLADE_HALF_THICK_M;
 }
 
+bool blade_is_far(const BladeShape *blade, Vec3 a, Vec3 b, float radius_m) {
+    const Vec3 between =
+        vec3_sub(vec3_lerp(blade->at[0], blade->at[BLADE_PIECES], 0.5f), vec3_lerp(a, b, 0.5f));
+    /* of both the half length, and what a blade is curved and wide */
+    const float reach_m =
+        0.5f * (blade->long_m + vec3_len(vec3_sub(b, a))) + radius_m + 0.05f + CLOSE_M;
+    return vec3_dot(between, between) > reach_m * reach_m;
+}
+
 BladeGap blade_to_blade(const BladeShape *blade, int32_t piece, const BladeShape *other,
                         int32_t other_piece) {
     float s, t;
