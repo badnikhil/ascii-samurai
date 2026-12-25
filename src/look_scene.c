@@ -56,6 +56,7 @@ typedef struct { /* the sides of the picture, to ask what is in it */
 
 static void collect_her(LookScene *look, const LookFrom *from);
 static void collect_folk(LookScene *look, const LookFrom *from);
+static float her_eyes_open(const Sim *sim, float time_s);
 static float eyes_open_at(float time_s);
 static void collect_set(LookScene *look, const LookFrom *from);
 static void collect_village(LookScene *look, const Village *village);
@@ -237,11 +238,7 @@ static void collect_her(LookScene *look, const LookFrom *from) {
         look->hat = (Vec4){ at.x, at.y, at.z, HAT_RADIUS_M };
         look->hat_up = hat.axes.up;
     }
-    look->eyes_open = sim->sit.sits ? sim->sit.eyes_open : eyes_open_at(look->time_s);
-    if (sim->duel.runs) { /* wide open, and brighter than ever while she uses her power */
-        look->eyes_open =
-            fmaxf(look->eyes_open, sim->duel.tale.eyes) + EYES_LIT * sim->duel.tale.eyes;
-    }
+    look->eyes_open = her_eyes_open(sim, look->time_s);
 }
 
 static void collect_folk(LookScene *look, const LookFrom *from) {
@@ -251,6 +248,13 @@ static void collect_folk(LookScene *look, const LookFrom *from) {
         bandit_mesh_add(&look->folk, bandit, look->origin, from->alpha);
         add_sphere(look, skeleton_joint_at(&bandit->body, JOINT_PELVIS, from->alpha), 0.24f);
     }
+}
+
+/* above 1: wide open and lit, while she uses her power */
+static float her_eyes_open(const Sim *sim, float time_s) {
+    const float open = sim->sit.sits ? sim->sit.eyes_open : eyes_open_at(time_s);
+    const float lit = sim->duel.runs ? sim->duel.tale.eyes : 0;
+    return fmaxf(open, lit) + EYES_LIT * lit;
 }
 
 /* One blink in every BLINK_EVERY_S, at a moment of its own: they close fast and open slowly. */

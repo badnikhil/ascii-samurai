@@ -51,7 +51,6 @@ typedef struct {
     bool guards;
     bool alone;           /* the great blow, without the heavy one */
     bool falls_now;       /* the blow of all three */
-    int32_t pressed;      /* so many blades stood on hers */
     bool met;             /* the two blades, where she was */
     float eyes;           /* light in them, 0 .. 1 */
     MovePose holds, held; /* where her sword is on its way to, and from */
