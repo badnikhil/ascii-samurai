@@ -14,8 +14,8 @@
 #include "sim.h"
 #include "world.h"
 
-#define HERO_VERTICES 44000
-#define HERO_INDICES 250000
+#define HERO_VERTICES 46000
+#define HERO_INDICES 260000
 #define HERO_LETTERS 1 /* hers are drawn by the card, in her.glsl */
 #define THING_VERTICES 60000
 #define THING_INDICES 300000

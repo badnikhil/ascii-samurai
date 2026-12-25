@@ -22,8 +22,8 @@ typedef struct {
 /* On the cloth over her body: turn_rad round her from the front to her left, `lift_m` off it. */
 Vec3 hero_dress_body(float turn_rad, float up_m, float lift_m);
 
-/* Robe and sleeves are one cloth and count their threads together. A place in it: metres to her left
- * from the middle of her front or back, metres down from the shoulder. */
+/* Robe and sleeves are one cloth and count their threads together. A place in it: metres to her
+ * left from the middle of her front or back, metres down from the shoulder. */
 #define DRESS_CLOTH_WIDE_M 1.28f
 Vec2 hero_dress_cloth(float turn_rad, float up_m, bool in_front);
 /* the same as MeshVertex.weave */

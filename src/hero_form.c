@@ -4,8 +4,8 @@
 #include <string.h>
 
 #define FORMS_MAX 112
-#define POINTS_MAX 44000
-#define INDICES_MAX 250000
+#define POINTS_MAX 46000
+#define INDICES_MAX 260000
 typedef struct {
     int32_t first, cols,
         rows; /* its points; a closed form has the seam twice: `place` jumps there */

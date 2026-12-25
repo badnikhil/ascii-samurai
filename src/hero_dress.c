@@ -12,6 +12,7 @@
 #define ROBE_COLS (2 * ROBE_FRONT_COLS + ROBE_BACK_COLS)
 #define ROBE_ROWS 40
 #define ROUND_STEPS 12
+#define DOWN_STEPS 24
 #define COLLAR_COLS 6
 #define COLLAR_ROWS 60
 #define BELT_COLS 40
@@ -78,7 +79,7 @@ static const float RIDGE[][2] = {
 #define COLLAR_FOOT_UP_M 0.225f /* its ends, in the sash */
 #define BUST_UP_M 0.335f
 #define BUST_ASIDE_M 0.064f
-#define BUST_OUT_M 0.028f /* a kimono lies flat over it */
+#define BUST_OUT_M 0.028f    /* a kimono lies flat over it */
 #define BUST_BETWEEN 0.86f   /* cloth spans from one to the other: so much of it in the middle */
 #define OVER_LEFT_M 0.0045f  /* the left half lies on the right one */
 #define CROSSING_UP_M 0.367f /* where the edges cross: as COLLAR_EDGE says */
@@ -110,6 +111,7 @@ static Vec3 body_surface(float turn_rad, float up_m);
 static void cut_neck(void);
 static void cut_robe(void);
 static float robe_turn(float edge_rad, int32_t col);
+static float down_from_shoulder(Vec3 at, bool in_front);
 static float under_sleeve(float turn_rad, float up_m);
 static float halves_lift(float turn_rad, float up_m);
 static float edge_turn(float up_m);
@@ -252,9 +254,27 @@ Vec2 hero_dress_cloth(float turn_rad, float up_m, bool in_front) {
         left_m += vec3_len(vec3_sub(next, before));
         before = next;
     }
-    float ridge_m;
+    return (Vec2){ copysignf(left_m, from_front), down_from_shoulder(at, in_front) };
+}
+
+/* along the cloth from the ridge of the shoulder straight down to `at` */
+static float down_from_shoulder(Vec3 at, bool in_front) {
+    float ridge_m, down_m = 0;
     shape_measure(RIDGE[0], SHAPE_COUNT(RIDGE), 2, fabsf(at.y), &ridge_m);
-    return (Vec2){ copysignf(left_m, from_front), hypotf(at.x, fmaxf(ridge_m - up_m, 0)) };
+    if (ridge_m <= at.z) {
+        return fabsf(at.x);
+    }
+    Vec3 before = { 0, at.y, ridge_m };
+    for (int32_t i = 1; i <= DOWN_STEPS; i++) {
+        const float t = (float)i / DOWN_STEPS, up_m = lerpf(ridge_m, at.z, t * t);
+        float m[3];
+        shape_measure(BODY[0], SHAPE_COUNT(BODY), 4, up_m, m);
+        const float aside = asinf(clampf(at.y / m[0], -1, 1));
+        const Vec3 next = body_surface(in_front ? aside : PI_F - aside, up_m);
+        down_m += hypotf(next.x - before.x, next.z - before.z);
+        before = next;
+    }
+    return down_m;
 }
 
 Vec3 hero_dress_weave(Vec2 cloth_m) {
@@ -265,8 +285,7 @@ Vec3 hero_dress_weave(Vec2 cloth_m) {
  * under the arm (half a turn) and up again, as the rings of a sleeve go. */
 ArmholePoint hero_dress_armhole(int32_t side, float turn_rad) {
     const float ahead = -side_sign(side) * sinf(turn_rad), high = cosf(turn_rad);
-    const float up_m =
-        ARMHOLE_UP_M + high * (high > 0 ? ARMHOLE_ABOVE_M : ARMHOLE_BELOW_M);
+    const float up_m = ARMHOLE_UP_M + high * (high > 0 ? ARMHOLE_ABOVE_M : ARMHOLE_BELOW_M);
     const float from_side = ahead * ARMHOLE_WIDE_RAD;
     const float middle_rad = (side == SIDE_LEFT ? 0.5f : 1.5f) * PI_F;
     const float round_rad = middle_rad - side_sign(side) * from_side;
@@ -308,17 +327,17 @@ static float edge_turn(float up_m) {
 static float robe_lift(float turn_rad, float up_m) {
     const float sash_up_m = SASH.up_m[0], over_m = up_m - sash_up_m;
     const float wander = 0.8f * sinf(3 * turn_rad + 1) + 5 * over_m;
-    const float tuck = TUCK_M * shape_smooth(0.135f, 0.010f, over_m) *
-                       (sinf(TUCKS * turn_rad + wander) +
-                        0.5f * sinf(2.3f * TUCKS * turn_rad - wander) *
-                            shape_smooth(0.06f, 0.01f, over_m));
+    const float tuck =
+        TUCK_M * shape_smooth(0.135f, 0.010f, over_m) *
+        (sinf(TUCKS * turn_rad + wander) +
+         0.5f * sinf(2.3f * TUCKS * turn_rad - wander) * shape_smooth(0.06f, 0.01f, over_m));
     const float over_sash = 0.010f * shape_bell(over_m - 0.018f, 0.022f);
     const float from_middle = fabsf(cosf(turn_rad) > 0 ? asinf(sinf(turn_rad))
                                                        : PI_F - fabsf(remainderf(turn_rad, TAU_F)));
     const float ahead = cosf(turn_rad) > 0 ? 1 : 0;
     /* radians from the edge of the opening, or from a line across her back */
-    const float pulled = from_middle - lerpf(lerpf(0.25f, 1.25f, over_m / 0.2f),
-                                             edge_turn(up_m), ahead);
+    const float pulled =
+        from_middle - lerpf(lerpf(0.25f, 1.25f, over_m / 0.2f), edge_turn(up_m), ahead);
     const float drape = DRAPE_M * sinf(TAU_F * pulled / 0.34f + 6 * over_m) *
                         shape_smooth(0.215f, 0.150f, over_m) * shape_smooth(0.02f, 0.08f, over_m) *
                         shape_smooth(0.20f, 0.40f, lerpf(0.4f, pulled, ahead)) *

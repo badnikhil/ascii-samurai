@@ -43,6 +43,8 @@ vec3 raised(vec3 normal, float high_m) {
 float tone_of(float facing) {
     return 0.09 + 0.36 * smoothstep(-0.25, 0.10, facing) + 0.55 * smoothstep(0.18, 0.52, facing);
 }
+// Heavy silk: deep shade in a fold, a long slope into the light.
+float silk_tone(float facing) { return 0.10 + 0.32 * smoothstep(-0.30, 0.25, facing) + 0.58 * smoothstep(0.12, 0.75, facing); }
 void main() {
     if (is_under_water(vPos)) discard;
     if (is_off_eye(vStuff, vPlace)) discard;
@@ -56,6 +58,7 @@ void main() {
     vec3 key = normalize(up_ * 0.62 - right.xyz * 0.78 - fwd.xyz * 0.42);
     float sun = max(dot(normal, to_light.xyz), 0.0) * lit_at(vPos, geometry);
     float tone = tone_of(dot(normal, key)) * mix(1.0, 0.80 + 0.35 * sun, to_light.w) * fold_open(vStuff, vPlace);
+    if (is_robe(vStuff)) tone *= silk_tone(dot(normal, key)) / tone_of(dot(normal, key));
     // the arm and the leg on the far side stand back
     float behind_m = dot(vPos.xy - her.xy, normalize(fwd.xy));
     tone *= mix(1.0, 0.74, smoothstep(0.04, 0.30, behind_m));
@@ -87,6 +90,8 @@ void main() {
         if (vStuff == TAIL) gleam *= 0.10 + 0.75 * exp(-pow((vPlace.y - 0.24 - 0.07 * lock_) / 0.09, 2.0)); // it hangs straight: one band, not all of it
         else if (vWeave.z > 0.10) gleam *= smoothstep(0.02, 0.16, vPlace.y) * mix(0.25, 1.0, lock_) * mix(1.0, 0.12, smoothstep(0.30, 0.55, vPlace.y)); // over her brow, not a ring round the crown
         else gleam *= mix(0.22, 1.0, smoothstep(0.03, 0.10, vWeave.z)); // thin locks
+    } else if (is_robe(vStuff)) { // and a soft shine along the backs of its folds
+        gleam = 0.34 * pow(max(dot(normal, normalize(key + to_eye)), 0.0), 14.0) * smoothstep(0.15, 0.7, tone);
     } else if (vStuff == BLADE || vStuff == GUARD || vStuff == SHEATH) {
         gleam = shine;
     }

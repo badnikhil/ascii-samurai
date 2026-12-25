@@ -5,12 +5,13 @@
 #include "hero_dress.h"
 #include "hero_shape.h"
 
-#define COLS 40      /* round it, from above the arm down behind it, along the bag and up in front */
+#define COLS 40 /* round it, from above the arm down behind it, along the bag and up in front */
 #define OVER_ROWS 11 /* over the shoulder, from the robe to the seam */
-#define HANG_ROWS 26 /* from the seam to the opening */
+#define HANG_ROWS 34 /* from the seam to the opening */
 #define LINING_ROWS 4
 #define OUTER_ROWS (OVER_ROWS + HANG_ROWS - 1) /* the seam is in both */
 #define ALL_ROWS (OUTER_ROWS + LINING_ROWS)
+#define HALF_COLS (COLS / 2 + 1)
 #define ARM_POINTS 5
 #define HEM_POINTS 8
 
@@ -19,7 +20,7 @@
 #define BY_SEAM_M 0.058f /* its radius round the arm, at the seam and at the hand */
 #define BY_HAND_M 0.044f
 #define CUFF_ON_ARM 0.97f   /* of the forearm: where it opens */
-#define CUFF_FALLEN 0.70f   /* and out of an arm that is held up, down which it slides */
+#define CUFF_FALLEN 0.80f   /* and out of an arm that is held up, down which it slides */
 #define BAG_THICK_M 0.013f  /* half of it, at its lower edge */
 #define BAG_LONG 0.94f      /* of the net of the cloth */
 #define BAG_CORNER 0.80f    /* the lower corner at the hand is round: so much is left there */
@@ -27,31 +28,42 @@
 /* a cut flings the net of the cloth up over her arm; drawn so it stands there like a board */
 #define BAG_FLIES_UP 0.3f
 #define BAG_FIRM_M 0.10f /* a bag shorter than that does not say where down is */
-/* the seam in the cloth: from the middle of her front to above the arm, and down from her shoulder */
-#define SEAM_ASIDE_M 0.37f
-#define SEAM_DOWN_M 0.20f
+/* where about the seam lies in the cloth: above the arm from the middle of her front, and down
+ * from her shoulder */
+#define SEAM_ASIDE_M 0.36f
+#define SEAM_DOWN_M 0.24f
+#define SEWN_COLS (HALF_COLS / 2 + 1) /* from above the arm round to the front or the back */
+#define FLAT_ROUNDS 400
+#define FLAT_GIVES 0.4f
+#define FLAT_STIFF 0.2f
+#define IRONINGS 3
+#define CUT_ASIDE 0.20f /* her arm is held out so far when the cloth is laid out */
 #define ELBOW_BOW 0.22f
 #define BAG_PASSES 2
 #define CROOK_FREE 0.45f
 #define CROOK_MOST 0.85f
 #define BAG_OFF_ARM 0.55f /* of how far it trails along the arm: so far from it at least */
+/* A kimono sleeve is open only by the hand; below that its two sides are sewn together. */
+#define OPEN_TO 0.24f /* of the bag's height */
+#define SEWN_FROM 0.40f
+#define LINING_TO 0.34f
+#define SEWN_THICK_M 0.0035f
 #define LINING_IN_M 0.006f
 #define LINING_DEEP_M 0.030f /* from row to row */
 
-typedef struct { /* one ring of the sleeve where it is on the arm */
+typedef struct {              /* one ring of the sleeve where it is on the arm */
     Vec3 middle, along, down; /* down: unit, square to the arm, where it hangs */
     Vec3 bag;                 /* from the middle to the lower edge */
     Vec3 bend;                /* 1/m: towards the middle of the bow that the arm makes here */
     float share;              /* 0 at the seam .. 1 at the opening */
-    float sleeve_m;           /* how far down the sleeve, as it was sewn */
 } Ring;
 
 typedef struct {
     Ring ring[HANG_ROWS];
-    float long_m;     /* of the sleeve, as sewn */
-    float elbow;      /* its share */
-    float bent;       /* 0 a straight arm .. 1 a folded one */
-    float gathered;   /* 0..1: how far it has slid down an arm held up */
+    float long_m;   /* of the sleeve, as sewn */
+    float elbow;    /* its share */
+    float bent;     /* 0 a straight arm .. 1 a folded one */
+    float gathered; /* 0..1: how far it has slid down an arm held up */
 } SleeveArm;
 
 static void lay_arm(const Drape *drape, int32_t side, SleeveArm *arm);
@@ -69,6 +81,11 @@ static void put_lining(const SleeveArm *arm, Vec3 *points);
 static void lay_over_sword(const Drape *drape, Vec3 *points);
 static void set_places(void);
 static void set_weave(const SleeveArm *arm, const Vec3 *points, int32_t side);
+static void smooth_flat(float share, Vec2 *flat);
+static int32_t half_col(int32_t half, int32_t nth);
+static void guess_flat(const SleeveArm *arm, int32_t half, int32_t side, const float *across_m,
+                       Vec2 *flat);
+static void pull_even(Vec2 *a, Vec2 *b, float long_m, bool holds_a, bool holds_b);
 
 /* where the columns leave the robe; it never changes */
 static ArmholePoint armhole[SIDE_COUNT][COLS];
@@ -91,18 +108,19 @@ void hero_sleeve_cut(int32_t side) {
     const FormFrame chest = { { 0, 0, 0 }, { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } }, { 0, 0, 0 } };
     SleeveArm arm = { .long_m = (1 - SEAM_ON_ARM) * UPPER_ARM_M + CUFF_ON_ARM * FOREARM_M };
     arm.elbow = (1 - SEAM_ON_ARM) * UPPER_ARM_M / arm.long_m;
-    const Vec3 seam = { 0, out * (HALF_SHOULDERS_M + 0.02f),
-                        STAND_SHOULDER_M - SEAM_ON_ARM * UPPER_ARM_M };
+    const Vec3 along = vec3_norm((Vec3){ 0, CUT_ASIDE * out, -1 });
+    const Vec3 inwards = vec3_cross((Vec3){ out, 0, 0 }, along);
+    const Vec3 seam = vec3_add((Vec3){ 0, out * HALF_SHOULDERS_M, STAND_SHOULDER_M },
+                               vec3_scale(along, SEAM_ON_ARM * UPPER_ARM_M));
     for (int32_t row = 0; row < HANG_ROWS; row++) {
         const float share = (float)row / (HANG_ROWS - 1);
-        const Vec3 inwards = { 0, -out, 0 };
-        arm.ring[row] = (Ring){ vec3_add(seam, (Vec3){ 0, 0, -share * arm.long_m }),
-                                { 0, 0, -1 },
+        const float bag_m = 0.24f * shape_smooth(-0.05f, 0.4f, share);
+        arm.ring[row] = (Ring){ vec3_add(seam, vec3_scale(along, share * arm.long_m)),
+                                along,
                                 inwards,
-                                vec3_scale(inwards, 0.24f * shape_smooth(-0.05f, 0.4f, share)),
+                                vec3_scale(inwards, bag_m),
                                 { 0, 0, 0 },
-                                share,
-                                share * arm.long_m };
+                                share };
     }
     Vec3 points[ALL_ROWS * COLS];
     for (int32_t row = 0; row < HANG_ROWS; row++) {
@@ -120,49 +138,113 @@ void hero_sleeve_cut(int32_t side) {
 static void set_places(void) {
     Vec2 places[ALL_ROWS * (COLS + 1)];
     for (int32_t i = 0; i < ALL_ROWS * (COLS + 1); i++) {
-        places[i] = (Vec2){ (float)(i % (COLS + 1)) / COLS,
-                            (float)(i / (COLS + 1)) / (OUTER_ROWS - 1) };
+        places[i] =
+            (Vec2){ (float)(i % (COLS + 1)) / COLS, (float)(i / (COLS + 1)) / (OUTER_ROWS - 1) };
     }
     form_set_places(places);
 }
 
-/* The threads go on out of the robe: over the shoulder they turn into the arm, then they run down
- * it. Behind and in front the cloth is counted alike. */
+/* The threads go on out of the robe over the shoulder into the sleeve: front and back are each laid
+ * out flat, the edge at the robe where it lies in the robe's cloth. Under the arm, where no cloth
+ * could lie flat, it is not held: there a kimono is open. */
 static void set_weave(const SleeveArm *arm, const Vec3 *points, int32_t side) {
-    const float out = side_sign(side);
     Vec3 weave[ALL_ROWS * (COLS + 1)];
-    for (int32_t row = 0; row < ALL_ROWS; row++) {
-        float round_m = 0; /* from above the arm */
-        const Vec3 *ring = points + (row < OVER_ROWS ? OVER_ROWS - 1 : row) * COLS;
-        for (int32_t half = 0; half <= COLS / 2; half++) {
-            round_m += half > 0 ? vec3_len(vec3_sub(ring[half], ring[half - 1])) : 0;
-            const float down_m = row < OUTER_ROWS && row >= OVER_ROWS
-                                     ? arm->ring[row - OVER_ROWS + 1].sleeve_m
-                                 : row >= OUTER_ROWS
-                                     ? arm->long_m + LINING_DEEP_M * (float)(row - OUTER_ROWS + 1)
-                                     : 0;
-            Vec2 at = { SEAM_ASIDE_M - round_m, SEAM_DOWN_M + down_m };
-            for (int32_t mirror = 0; mirror < 2; mirror++) {
-                const int32_t col = mirror ? COLS - half : half;
-                Vec2 here = at;
-                if (row < OVER_ROWS) {
-                    const Vec2 from = armhole[side][col % COLS].cloth_m;
-                    const Vec2 first = { out * from.x, from.y };
-                    const float t = (float)row / (OVER_ROWS - 1), way_m =
-                        0.4f * hypotf(at.x - first.x, at.y - first.y);
-                    const Vec2 leaves = { first.x + way_m, first.y };
-                    const Vec2 comes = { at.x, at.y - way_m };
-                    const float u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t,
-                                d = t * t * t;
-                    here = (Vec2){ a * first.x + b * leaves.x + c * comes.x + d * at.x,
-                                   a * first.y + b * leaves.y + c * comes.y + d * at.y };
+    for (int32_t half = 0; half < 2; half++) {
+        Vec2 flat[ALL_ROWS * HALF_COLS];
+        float across_m[ALL_ROWS * HALF_COLS], down_m[ALL_ROWS * HALF_COLS];
+        float slant_m[ALL_ROWS * HALF_COLS];
+        for (int32_t i = 0; i < ALL_ROWS * HALF_COLS; i++) {
+            const int32_t row = i / HALF_COLS, nth = i % HALF_COLS;
+            const Vec3 here = points[half_col(half, nth) + row * COLS];
+            const Vec3 next = points[half_col(half, nth + 1) + row * COLS];
+            const Vec3 under = points[half_col(half, nth) + (row + 1) % ALL_ROWS * COLS];
+            across_m[i] = vec3_len(vec3_sub(next, here));
+            down_m[i] = vec3_len(vec3_sub(under, here));
+            slant_m[i] = vec3_len(vec3_sub(under, next));
+        }
+        guess_flat(arm, half, side, across_m, flat);
+        for (int32_t round = 0; round < FLAT_ROUNDS; round++) {
+            for (int32_t i = 0; i < ALL_ROWS * HALF_COLS; i++) {
+                const bool is_last = i % HALF_COLS == HALF_COLS - 1, is_edge = i < SEWN_COLS;
+                if (!is_last) {
+                    pull_even(&flat[i], &flat[i + 1], across_m[i], is_edge, i + 1 < SEWN_COLS);
                 }
-                here.x *= out;
-                weave[col + row * (COLS + 1)] = hero_dress_weave(here);
+                if (i < (ALL_ROWS - 1) * HALF_COLS) {
+                    pull_even(&flat[i], &flat[i + HALF_COLS], down_m[i], is_edge, false);
+                    if (!is_last) {
+                        pull_even(&flat[i + 1], &flat[i + HALF_COLS], slant_m[i], i + 1 < SEWN_COLS,
+                                  false);
+                    }
+                }
             }
+            smooth_flat(FLAT_STIFF * (1 - (float)round / FLAT_ROUNDS), flat);
+        }
+        for (int32_t i = 0; i < IRONINGS; i++) {
+            smooth_flat(1, flat);
+        }
+        for (int32_t i = 0; i < ALL_ROWS * HALF_COLS; i++) {
+            const int32_t nth = i % HALF_COLS, col = half ? COLS - nth : nth;
+            weave[col + i / HALF_COLS * (COLS + 1)] =
+                hero_dress_weave((Vec2){ side_sign(side) * flat[i].x, flat[i].y });
         }
     }
     form_set_weave(weave);
+}
+
+/* Pulled at its threads alone it would crumple, so it is stiff at first and gives way. */
+static void smooth_flat(float share, Vec2 *flat) {
+    for (int32_t i = SEWN_COLS; i < ALL_ROWS * HALF_COLS; i++) {
+        const int32_t row = i / HALF_COLS, nth = i % HALF_COLS;
+        Vec2 to = flat[i];
+        if (nth > 0 && nth < HALF_COLS - 1) {
+            to = vec2_scale(vec2_add(flat[i - 1], flat[i + 1]), 0.5f);
+        }
+        if (row > 0 && row < ALL_ROWS - 1) {
+            const Vec2 along = vec2_scale(vec2_add(flat[i - HALF_COLS], flat[i + HALF_COLS]), 0.5f);
+            to = vec2_scale(vec2_add(to, along), 0.5f);
+        }
+        flat[i] = vec2_add(flat[i], vec2_scale(vec2_sub(to, flat[i]), share));
+    }
+}
+
+/* from above the arm to under it, on the one side of it or the other */
+static int32_t half_col(int32_t half, int32_t nth) {
+    return half ? (COLS - nth) % COLS : nth;
+}
+
+/* roughly, to begin with: straight from the robe to the seam, then down */
+static void guess_flat(const SleeveArm *arm, int32_t half, int32_t side, const float *across_m,
+                       Vec2 *flat) {
+    for (int32_t row = 0; row < ALL_ROWS; row++) {
+        const float over = fminf((float)row / (OVER_ROWS - 1), 1);
+        const float down_m = arm->long_m * fmaxf((float)(row - OVER_ROWS + 1) / (HANG_ROWS - 1), 0);
+        const int32_t ring = row < OVER_ROWS    ? OVER_ROWS - 1
+                             : row < OUTER_ROWS ? row
+                                                : OUTER_ROWS - 1;
+        float aside_m = SEAM_ASIDE_M;
+        for (int32_t nth = 0; nth < HALF_COLS; nth++) {
+            const Vec2 robe = armhole[side][half_col(half, nth)].cloth_m;
+            flat[nth + row * HALF_COLS] = (Vec2){ lerpf(side_sign(side) * robe.x, aside_m, over),
+                                                  lerpf(robe.y, SEAM_DOWN_M, over) + down_m };
+            aside_m -= across_m[nth + ring * HALF_COLS];
+        }
+    }
+}
+
+/* two places in flat cloth come nearer to lying `long_m` apart; one that is held stays */
+static void pull_even(Vec2 *a, Vec2 *b, float long_m, bool holds_a, bool holds_b) {
+    if (holds_a && holds_b) {
+        return;
+    }
+    const Vec2 way = vec2_sub(*b, *a);
+    const float now_m = fmaxf(vec2_len(way), 1e-5f);
+    const float share = (holds_a || holds_b ? 1.0f : 0.5f) * FLAT_GIVES * (now_m - long_m) / now_m;
+    if (!holds_a) {
+        *a = vec2_add(*a, vec2_scale(way, share));
+    }
+    if (!holds_b) {
+        *b = vec2_sub(*b, vec2_scale(way, share));
+    }
 }
 
 void hero_sleeve_put(FormFitting *fit, const Drape *drape, int32_t side) {
@@ -183,18 +265,15 @@ void hero_sleeve_put(FormFitting *fit, const Drape *drape, int32_t side) {
     form_put_points(fit, points);
 }
 
-float hero_sleeve_slid(Vec3 elbow, Vec3 wrist) {
-    return shape_smooth(0.35f, 0.90f, vec3_norm(vec3_sub(wrist, elbow)).z);
-}
-
 static void lay_arm(const Drape *drape, int32_t side, SleeveArm *arm) {
     const Vec3 *joint = drape->pose->joint;
     const BodyAxes *chest = &drape->pose->axes[TURNS_WITH_CHEST];
     const Vec3 shoulder = joint[JOINT_SHOULDER + side], elbow = joint[JOINT_ELBOW + side];
     const Vec3 wrist = drape->wrist[side];
-    const Vec3 upper = vec3_norm(vec3_sub(elbow, shoulder)), fore = vec3_norm(vec3_sub(wrist, elbow));
+    const Vec3 upper = vec3_norm(vec3_sub(elbow, shoulder)),
+               fore = vec3_norm(vec3_sub(wrist, elbow));
     const float straight = vec3_dot(upper, fore);
-    arm->gathered = hero_sleeve_slid(elbow, wrist);
+    arm->gathered = shape_smooth(0.35f, 0.90f, fore.z);
     arm->bent = shape_smooth(0.9f, -0.2f, straight);
     arm->long_m = (1 - SEAM_ON_ARM) * UPPER_ARM_M + CUFF_ON_ARM * FOREARM_M;
     arm->elbow = (1 - SEAM_ON_ARM) * UPPER_ARM_M / arm->long_m;
@@ -209,7 +288,6 @@ static void lay_arm(const Drape *drape, int32_t side, SleeveArm *arm) {
     for (int32_t row = 0; row < HANG_ROWS; row++) {
         Ring *ring = &arm->ring[row];
         ring->share = (float)row / (HANG_ROWS - 1);
-        ring->sleeve_m = ring->share * arm->long_m;
         const float on_way = evenly(way, ARM_POINTS, ring->share);
         ring->middle = shape_way(way, ARM_POINTS, on_way);
         ring->along = vec3_norm(vec3_sub(shape_way(way, ARM_POINTS, fminf(on_way + 0.10f, 1)),
@@ -340,15 +418,25 @@ static void ring_points(const SleeveArm *arm, int32_t row, float smaller_m, Vec3
     const float bag_m = vec3_len(ring->bag), long_m = fmaxf(bag_m - smaller_m, 0);
     /* flat only where the bag hangs the way the ring looks */
     const float flat = shape_smooth(0.05f, 0.18f, vec3_dot(ring->bag, ring->down) - smaller_m);
+    const float sewn_here = flat * shape_smooth(0.90f, 1, ring->share);
+    const float along_m = vec3_dot(ring->bag, ring->along);
+    const Vec3 trails = vec3_scale(ring->along, along_m);
     for (int32_t col = 0; col < COLS; col++) {
-        const float turn = TAU_F * (float)col / COLS, hang = hangs_at(col);
-        const float thick_m = lerpf(radius_m, fminf(radius_m, BAG_THICK_M),
-                                    flat * shape_smooth(0.3f, 1, below(col)));
+        const float turn = TAU_F * (float)col / COLS;
+        /* there is no lining to be seen below the opening */
+        const float hang = smaller_m > 0 ? fminf(hangs_at(col), LINING_TO) : hangs_at(col);
+        const float sewn = sewn_here * shape_smooth(OPEN_TO, SEWN_FROM, hang);
+        const float bag_thick_m =
+            lerpf(fminf(radius_m, BAG_THICK_M), SEWN_THICK_M - 0.4f * smaller_m, sewn);
+        const float thick_m =
+            lerpf(radius_m, bag_thick_m, fmaxf(flat * shape_smooth(0.3f, 1, below(col)), sewn));
         const float round_m = 1 + crease_m(arm, ring, turn) / BY_SEAM_M;
         const Vec3 round = vec3_add(
             vec3_scale(side, round_m * thick_m * sinf(turn) + fold_m(arm, ring, hang, bag_m)),
             vec3_scale(ring->down, -round_m * radius_m * cosf(turn)));
-        const Vec3 hung = vec3_scale(ring->bag, hang * long_m / fmaxf(bag_m, 1e-6f));
+        /* by the arm the cloth stays round it, farther off it trails */
+        const Vec3 bag = vec3_sub(ring->bag, vec3_scale(trails, 1 - hang));
+        const Vec3 hung = vec3_scale(bag, hang * long_m / fmaxf(bag_m, 1e-6f));
         points[col] = vec3_add(ring->middle, before_bow(ring, vec3_add(round, hung)));
     }
 }
@@ -357,12 +445,12 @@ static void ring_points(const SleeveArm *arm, int32_t row, float smaller_m, Vec3
  * other, not at all by the arm and most at its lower edge. */
 static float fold_m(const SleeveArm *arm, const Ring *ring, float hangs, float bag_m) {
     const float falls_along = vec3_dot(ring->bag, ring->along) / fmaxf(bag_m, 0.05f);
-    const float across_m = (ring->share - arm->elbow) * arm->long_m *
-                               sqrtf(fmaxf(1 - falls_along * falls_along, 0)) -
-                           hangs * bag_m * falls_along;
-    const float deep_m = 0.058f * bag_m * hangs * hangs;
-    return deep_m * (sinf(TAU_F * across_m / 0.110f + 0.7f) +
-                     0.3f * sinf(TAU_F * across_m / 0.067f + 2.1f));
+    const float across_m =
+        (ring->share - arm->elbow) * arm->long_m * sqrtf(fmaxf(1 - falls_along * falls_along, 0)) -
+        hangs * bag_m * falls_along;
+    const float deep_m = 0.055f * bag_m * hangs * lerpf(hangs, 0.75f, shape_smooth(0.6f, 1, hangs));
+    return deep_m * (sinf(TAU_F * across_m / 0.120f + 0.7f) +
+                     0.25f * sinf(TAU_F * across_m / 0.079f + 2.1f));
 }
 
 /* Round the arm the cloth is creased where the elbow bends it, and pushed together where it has
@@ -371,9 +459,9 @@ static float crease_m(const SleeveArm *arm, const Ring *ring, float turn) {
     const float off_elbow = (ring->share - arm->elbow) * arm->long_m;
     const float by_elbow = arm->bent * shape_bell(off_elbow, 0.055f);
     const float on_fore = arm->gathered * shape_smooth(0, 0.05f, off_elbow);
-    const float waves = sinf(TAU_F * off_elbow / 0.040f + 1.3f * sinf(turn + 0.6f));
-    const float slant = sinf(2 * turn + TAU_F * ring->sleeve_m / 0.13f + 0.5f);
-    return 0.0055f * fmaxf(by_elbow, 0.8f * on_fore) * waves + 0.0030f * slant;
+    const float waves = sinf(TAU_F * off_elbow / 0.052f + 1.3f * sinf(turn + 0.6f));
+    const float slant = sinf(2 * turn + TAU_F * ring->share * arm->long_m / 0.13f + 0.5f);
+    return 0.0065f * fmaxf(by_elbow, on_fore) * waves + 0.0030f * slant;
 }
 
 /* From the robe over her shoulder to the seam: each column leaves the robe along its cloth and
@@ -384,14 +472,14 @@ static void put_over(const FormFrame *chest, int32_t side, const Ring *seam, Vec
         const ArmholePoint from = armhole[side][col];
         const Vec3 at = form_frame_point(chest, from.at);
         const float way_m = 0.40f * vec3_len(vec3_sub(last[col], at));
-        const Vec3 leaves = vec3_add(at, vec3_scale(body_axes_vector(&chest->axes, from.in), way_m));
+        const Vec3 leaves =
+            vec3_add(at, vec3_scale(body_axes_vector(&chest->axes, from.in), way_m));
         const Vec3 comes = vec3_sub(last[col], vec3_scale(seam->along, way_m));
         for (int32_t row = 0; row < OVER_ROWS - 1; row++) {
             const float t = (float)row / (OVER_ROWS - 1);
-            points[col + row * COLS] =
-                vec3_lerp(vec3_lerp(vec3_lerp(at, leaves, t), vec3_lerp(leaves, comes, t), t),
-                          vec3_lerp(vec3_lerp(leaves, comes, t), vec3_lerp(comes, last[col], t), t),
-                          t);
+            points[col + row * COLS] = vec3_lerp(
+                vec3_lerp(vec3_lerp(at, leaves, t), vec3_lerp(leaves, comes, t), t),
+                vec3_lerp(vec3_lerp(leaves, comes, t), vec3_lerp(comes, last[col], t), t), t);
         }
     }
 }
@@ -412,8 +500,7 @@ static void put_lining(const SleeveArm *arm, Vec3 *points) {
 static void lay_over_sword(const Drape *drape, Vec3 *points) {
     const Vec3 out = drape->pose->axes[TURNS_WITH_PELVIS].left;
     for (int32_t i = (OVER_ROWS - 1) * COLS; i < ALL_ROWS * COLS; i++) {
-        const float way_m =
-            hero_katana_clear_m(drape->katana, points[i], out, DRAPE_OFF_SWORD_M);
+        const float way_m = hero_katana_clear_m(drape->katana, points[i], out, DRAPE_OFF_SWORD_M);
         points[i] = vec3_add(points[i], vec3_scale(out, 0.9f * hangs_at(i % COLS) *
                                                             fminf(way_m, DRAPE_OFF_SWORD_MOST_M)));
     }

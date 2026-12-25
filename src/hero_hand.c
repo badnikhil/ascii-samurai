@@ -5,12 +5,10 @@
 #include "hero_body.h"
 #include "hero_mesh.h"
 #include "hero_shape.h"
-#include "hero_sleeve.h"
 #include "rotation.h"
 
 #define PALM_COLS 14
 #define ARM_ROWS 2 /* of the forearm: farther in, a bent elbow would push it out of the sleeve */
-#define ARM_BARED 0.95f /* so much more of it is there in an arm held up */
 #define PALM_ROWS (ARM_ROWS + 14)
 #define FINGER_COLS 8
 #define FINGER_ROWS 9
@@ -121,11 +119,7 @@ static void palm_points(float out, Vec3 *points, float *shares) {
 }
 
 void hero_hand_put(FormFitting *fit, int32_t side, const HandPose *pose) {
-    const FormFrame hand = hero_hand_frame(side, pose);
-    FormFrame arm = arm_frame(&hand, pose);
-    /* where the sleeve has slid down one sees farther into it */
-    const float longer = 1 + ARM_BARED * hero_sleeve_slid(pose->elbow, hand.at);
-    arm.axes.fwd = vec3_scale(arm.axes.fwd, longer);
+    const FormFrame hand = hero_hand_frame(side, pose), arm = arm_frame(&hand, pose);
     form_put_between(fit, &hand, &arm);
     Vec3 points[FINGER_ROWS * FINGER_COLS];
     for (int32_t i = 0; i <= FINGERS; i++) {
