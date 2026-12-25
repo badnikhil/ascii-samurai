@@ -18,6 +18,8 @@
 #define GRIP_M 0.055f      /* behind the guard */
 #define LIES_BELOW_M 0.35f
 #define ALMOST_SILENT 0.75f
+#define PRESSES_BELOW_HZ 60.0f /* so deep and so long is only her power: it is over */
+#define PRESSES_FROM_S 0.35f
 
 static Scene scene;
 static Hearing hearing;
@@ -25,7 +27,7 @@ static Hearing hearing;
 typedef struct {
     float cut_m[BANDIT_KINDS], jumps_m, flying_m, off_hilt_m, off_blade_m, waist_m;
     int32_t fell_at[BANDIT_KINDS], home_at, struck_at_home;
-    bool loud, over;
+    bool loud, presses, over;
 } Seen;
 
 static const Fighter *man(int32_t kind) {
@@ -90,6 +92,10 @@ static void listen(Seen *seen, int32_t step) {
     if (tale->beat == BEAT_ALL_FALL && !seen->home_at) {
         seen->home_at = step;
     }
+    for (int32_t i = 0; i < heard.strike_count && seen->home_at; i++) {
+        const SoundStrike *strike = &heard.strikes[i];
+        seen->presses |= strike->tone_fade_s > PRESSES_FROM_S && strike->tone_hz < PRESSES_BELOW_HZ;
+    }
     /* the guard meets the sheath in the last step before or in that one */
     seen->struck_at_home = seen->home_at ? seen->struck_at_home : heard.strike_count;
 }
@@ -122,7 +128,7 @@ TEST(one_cut_and_at_the_click_all_three_fall) {
            (double)seen.jumps_m, (double)seen.flying_m, (double)seen.off_hilt_m,
            (double)seen.off_blade_m, seen.fell_at[0], seen.fell_at[1], seen.fell_at[2],
            seen.home_at, (double)seen.waist_m);
-    CHECK(seen.over && !seen.loud && seen.struck_at_home > 0);
+    CHECK(seen.over && !seen.loud && !seen.presses && seen.struck_at_home > 0);
     for (int32_t kind = 0; kind < BANDIT_KINDS; kind++) {
         CHECK(seen.cut_m[kind] < CUTS_WITHIN_M);
         CHECK(seen.fell_at[kind] >= seen.home_at && seen.fell_at[kind] <= seen.home_at + 1);

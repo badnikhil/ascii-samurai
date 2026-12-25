@@ -116,7 +116,9 @@ static void hear_fight(FightSounds *sounds, const Duel *duel, const Ears *ears, 
     const FightTale *tale = &duel->tale;
     fight_sounds_hear(sounds, &duel->fight, ears, out);
     const TaleSign *sign = &tale->sign;
-    if (sign->kind == SIGN_CRACK || sign->kind == SIGN_RING || sign->kind == SIGN_WAVE) {
+    const bool is_hers = tale->beat < BEAT_LEAP; /* later it is only the air of those who fall */
+    if (is_hers &&
+        (sign->kind == SIGN_CRACK || sign->kind == SIGN_RING || sign->kind == SIGN_WAVE)) {
         const float hard = (sign->kind == SIGN_CRACK ? 0.7f : 1.0f) * sign->hard;
         fight_sounds_power(sounds, sign->at, hard, ears, out);
     }

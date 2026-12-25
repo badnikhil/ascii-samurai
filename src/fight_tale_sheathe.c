@@ -24,7 +24,7 @@
 #define HAND_LEAVES_S 0.9f
 #define MOUTH_HAND_M 0.03f /* her left hand, down the sheath from its mouth */
 #define DUST_AFTER_S 0.45f /* their bodies are down */
-#define DUST_HARD 0.30f
+#define DUST_HARD 0.45f
 
 static const MovePose LOW = { { 0.02f, -0.52f, -0.44f },
                               { -0.62f, -0.70f, -0.35f },
