@@ -1,5 +1,7 @@
 #include "hakama_cloth.h"
 
+#include <string.h>
+
 #include "cloth_body.h"
 
 #define HAKAMA_LENGTH_M 0.90f
@@ -32,6 +34,7 @@
  * thighs and down before her knees, at the sides and behind it lies out on the floor. Laid by eye
  * beside pictures. */
 #define SEATED_FLOOR_M (-0.245f)
+#define RULES_LATE 6                /* they act in every substep: a little of them is much */
 #define SEATED_SPRING_PER_S2 260.0f /* pulled smooth, and her legs lie on what is under them */
 /* clang-format off */
 static const float SEATED[HAKAMA_COLS / 2 + 1][HAKAMA_ROWS][3] = {
@@ -61,6 +64,8 @@ static const Vec2 COLUMN_SIDES[HAKAMA_COLS] = {
     { -0.5f, -COS_30 }, { 0, -1 },         { 0.5f, -COS_30 }, { COS_30, -0.5f },
 };
 
+static void keep_pleats_in_order(HeroCloth *outfit, const BodyPose *pose);
+static void keep_legs_inside(HeroCloth *outfit, const BodyPose *pose);
 static LimbRound leg_at(const BodyPose *pose, int32_t side, float below_hip_m);
 
 Vec3 hakama_cloth_open_place(int32_t col, int32_t row) {
@@ -85,7 +90,8 @@ void hakama_cloth_press_pleats(HeroCloth *outfit, const BodyPose *pose, float dt
     const int32_t first = cloth->pieces[OUTFIT_HAKAMA].first;
     const BodyAxes *axes = &pose->axes[TURNS_WITH_PELVIS];
     const Vec3 pelvis = vec3_sub(pose->joint[JOINT_PELVIS], outfit->origin);
-    const float spring_per_s2 = outfit->is_seated ? SEATED_SPRING_PER_S2 : PLEAT_SPRING_PER_S2;
+    const float seated = hero_cloth_seated(outfit);
+    const float spring_per_s2 = lerpf(PLEAT_SPRING_PER_S2, SEATED_SPRING_PER_S2, seated);
     for (int32_t i = HAKAMA_COLS; i < HAKAMA_COLS * HAKAMA_ROWS; i++) {
         const int32_t row = i / HAKAMA_COLS;
         const float down = (float)(row - 1) / (HAKAMA_ROWS - 2);
@@ -94,7 +100,8 @@ void hakama_cloth_press_pleats(HeroCloth *outfit, const BodyPose *pose, float dt
                                side.y * lerpf(PRESSED_HIPS_LEFT_M, PRESSED_HEM_LEFT_M, down),
                                HAKAMA_TOP_M - PRESSED_ROW_M * (float)row };
         const Vec3 pressed =
-            outfit->is_seated ? hakama_cloth_seated_place(i % HAKAMA_COLS, row) : a_shape;
+            seated > 0 ? vec3_lerp(a_shape, hakama_cloth_seated_place(i % HAKAMA_COLS, row), seated)
+                       : a_shape;
         const Vec3 place = vec3_add(pelvis, body_axes_vector(axes, pressed));
         const Vec3 off = vec3_sub(place, cloth->pos[first + i]);
         cloth->vel_mps[first + i] =
@@ -103,6 +110,24 @@ void hakama_cloth_press_pleats(HeroCloth *outfit, const BodyPose *pose, float dt
 }
 
 void hakama_cloth_keep_in_order(HeroCloth *outfit, const BodyPose *pose) {
+    const float seated = hero_cloth_seated(outfit);
+    if (seated >= 1) {
+        return;
+    }
+    const float share = powf(1 - seated, RULES_LATE);
+    Vec3 was[HAKAMA_COLS * HAKAMA_ROWS];
+    Vec3 *skirt = &outfit->cloth.pos[outfit->cloth.pieces[OUTFIT_HAKAMA].first];
+    memcpy(was, skirt, sizeof was);
+    keep_pleats_in_order(outfit, pose);
+    keep_legs_inside(outfit, pose); /* the links have pulled the hakama over them */
+    for (int32_t i = 0; i < HAKAMA_COLS * HAKAMA_ROWS && seated > 0; i++) {
+        skirt[i] = vec3_lerp(was[i], skirt[i], share);
+    }
+}
+
+/* Cloth does not go through cloth: no column of the hakama gets past the next one round her. Where
+ * one did, it hung from the wrong side of its neighbour for as long as she stood. */
+static void keep_pleats_in_order(HeroCloth *outfit, const BodyPose *pose) {
     Cloth *cloth = &outfit->cloth;
     const int32_t first = cloth->pieces[OUTFIT_HAKAMA].first;
     const BodyAxes *axes = &pose->axes[TURNS_WITH_PELVIS];
@@ -119,7 +144,10 @@ void hakama_cloth_keep_in_order(HeroCloth *outfit, const BodyPose *pose) {
     }
 }
 
-void hakama_cloth_keep_legs_inside(HeroCloth *outfit, const BodyPose *pose) {
+/* A row stays round the places on her legs that it reaches when she stands: every column outside
+ * both legs, as the hull of the two. So no leg can step out of it and it never gets into a
+ * tangle. */
+static void keep_legs_inside(HeroCloth *outfit, const BodyPose *pose) {
     const ClothPiece *hakama = &outfit->cloth.pieces[OUTFIT_HAKAMA];
     for (int32_t row = 1; row < HAKAMA_ROWS; row++) {
         const float below_hip_m = HAKAMA_LENGTH_M * (float)row / (HAKAMA_ROWS - 1) - HAKAMA_TOP_M;

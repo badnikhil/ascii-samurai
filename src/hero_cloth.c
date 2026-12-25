@@ -129,10 +129,12 @@ void hero_cloth_dress_seated(HeroCloth *outfit, const Skeleton *body, float floo
 
 void hero_cloth_stand_up(HeroCloth *outfit, float share) {
     static Cloth stands;
-    outfit->is_seated = false;
     if (stands.piece_count == 0) {
-        cut_out(outfit, &stands);
+        const HeroCloth standing = { .is_seated = false };
+        cut_out(&standing, &stands);
     }
+    outfit->risen = share < 1 ? lerpf(outfit->risen, 1, share) : 0;
+    outfit->is_seated = share < 1;
     Cloth *cloth = &outfit->cloth;
     for (int32_t i = 0; i < cloth->link_count; i++) {
         ClothLink *link = &cloth->links[i];
@@ -320,11 +322,7 @@ static void move_with_body(HeroCloth *outfit, const Skeleton *body, const float 
         body_solids_at(now, &pose, outfit->origin, UPPER_BODY | LOWER_BODY | ARMS);
         cloth_fall(cloth, i, dt_s);
         cloth_hold_links(cloth);
-        if (!outfit->is_seated) {
-            hakama_cloth_keep_in_order(outfit, &pose);
-            /* the links have pulled the hakama over her legs */
-            hakama_cloth_keep_legs_inside(outfit, &pose);
-        }
+        hakama_cloth_keep_in_order(outfit, &pose);
         for (int32_t part = 0; part < OUTFIT_COUNT; part++) {
             cloth_keep_out(cloth, &cloth->pieces[part], CLOTHS[OUTFIT[part].kind].under, was, now);
         }
@@ -361,9 +359,11 @@ static void feel_wind(HeroCloth *outfit, const Skeleton *body, const WindField *
         const bool is_ribbon = i >= cloth->pieces[OUTFIT_RIBBON_LEFT].first &&
                                i < cloth->pieces[OUTFIT_SLEEVE_LEFT].first;
         /* of the arm that catches: thrown open, one would look into it */
-        const bool is_sleeve = outfit->is_seated && i >= cloth->pieces[OUTFIT_SLEEVE_LEFT].first &&
+        const bool is_sleeve = i >= cloth->pieces[OUTFIT_SLEEVE_LEFT].first &&
                                i < cloth->pieces[OUTFIT_SASH_LEFT].first;
-        const float gives = is_ribbon ? 0.2f : is_sleeve ? 0.35f : 1;
+        const float gives = is_ribbon   ? 0.2f
+                            : is_sleeve ? lerpf(1, 0.35f, hero_cloth_seated(outfit))
+                                        : 1;
         /* it lies against her head: a gust from the front would stand it up like horns */
         const Vec2 shock = outfit->shock.is_on ? vec2_scale(shock_wind(&outfit->shock, at), gives)
                                                : (Vec2){ 0, 0 };

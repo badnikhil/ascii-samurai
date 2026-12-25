@@ -154,7 +154,8 @@ static void skirt_surface(const Drape *drape, Vec3 *points) {
 /* each column of the cloth's nodes, smooth from the waist to the hem */
 static void skirt_columns(const Drape *drape, Vec3 column[SKIRT_NODE_COLS][SKIRT_ROWS]) {
     const ClothPiece *piece = &drape->cloth->cloth.pieces[OUTFIT_HAKAMA];
-    const float shown = drape->cloth->is_seated ? 1 : SKIRT_SHOWN; /* on the floor all of it */
+    /* on the floor all of it */
+    const float shown = lerpf(SKIRT_SHOWN, 1, hero_cloth_seated(drape->cloth));
     for (int32_t col = 0; col < SKIRT_NODE_COLS; col++) {
         Vec3 nodes[NODE_ROWS_MAX];
         for (int32_t row = 0; row < piece->rows; row++) {

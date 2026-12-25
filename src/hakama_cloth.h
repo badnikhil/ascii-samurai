@@ -20,11 +20,7 @@ Vec3 hakama_cloth_seated_place(int32_t col, int32_t row);
  * she stands. The pull is weak, a third of its weight 15 cm off: a stride or a wind does not feel
  * it. */
 void hakama_cloth_press_pleats(HeroCloth *outfit, const BodyPose *pose, float dt_s);
-/* Cloth does not go through cloth: no column of the hakama gets past the next one round her. Where
- * one did, it hung from the wrong side of its neighbour for as long as she stood. */
+/* The two rules for one who stands, none for one who sits; while she gets up they take hold little
+ * by little: her pleats stay in their order, and her legs inside. */
 void hakama_cloth_keep_in_order(HeroCloth *outfit, const BodyPose *pose);
-/* A row stays round the places on her legs that it reaches when she stands: every column outside
- * both legs, as the hull of the two. So no leg can step out of it and it never gets into a
- * tangle. */
-void hakama_cloth_keep_legs_inside(HeroCloth *outfit, const BodyPose *pose);
 #endif
