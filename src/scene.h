@@ -61,6 +61,8 @@ void scene_run_steps(Scene *s, InputState *input, int32_t steps);
 void scene_start_at(Scene *s, int32_t day_of_year, double day_s);
 /* she stands so far east and north of the middle of a place; false: the ground is not the island */
 MUST_CHECK bool scene_go_to(Scene *s, PlaceKind place, Vec2 off_m);
+/* the same from the shore of the waterfall's pool; false: this ground has no waterfall */
+MUST_CHECK bool scene_go_to_fall(Scene *s, Vec2 off_m);
 void scene_hold_rain(Scene *s, float rate_mm_h); /* there at once; 0: a clear sky */
 /* how the eye sees the world's light in the scene's view */
 GlrGrade scene_grade(const Scene *s, NightMode night);

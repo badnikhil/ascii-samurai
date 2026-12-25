@@ -132,6 +132,14 @@ bool scene_go_to(Scene *s, PlaceKind place, Vec2 off_m) {
     return true;
 }
 
+bool scene_go_to_fall(Scene *s, Vec2 off_m) {
+    if (!s->sim.waterfall.is_there) {
+        return false;
+    }
+    stand_her_at(s, vec2_add(waterfall_shore(&s->sim.waterfall), off_m));
+    return true;
+}
+
 void scene_hold_rain(Scene *s, float rate_mm_h) {
     sim_hold_rain(&s->sim, rate_mm_h);
     s->eye = eye_used_to(sim_sky(&s->sim));

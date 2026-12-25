@@ -48,6 +48,7 @@ typedef struct {
     double start_hour;
     bool has_place; /* --place: she starts there */
     PlaceKind place;
+    bool is_at_fall; /* that place is the waterfall, which not every seed has */
     Vec2 off_place_m;
     bool has_rain; /* --rain: so much of it is held */
     float rain_mm_h;
@@ -96,6 +97,7 @@ static bool film_frame(FILE *film);
 static void use_baked_cell_size(Settings *s);
 static bool app_init(App *app);
 static void app_free(App *app);
+static bool go_to_wanted_place(App *app);
 static GlrFrame app_frame(const App *app);
 static bool open_renderer(App *app, WindowMode mode);
 static void app_run_steps(App *app, int32_t steps);
@@ -292,8 +294,11 @@ static bool parse_start(Args *a, const char *spec) {
 
 /* "<name>" or "<name>:<east>:<north>": metres from the middle of the place */
 static bool parse_place(Args *a, const char *spec) {
+    static const char FALL[] = "waterfall";
     const size_t length = strcspn(spec, ":");
     const char *off = spec + length;
+    a->is_at_fall = length == strlen(FALL) && !strncmp(FALL, spec, length);
+    a->has_place = a->is_at_fall;
     for (int32_t i = 0; i < PLACE_COUNT; i++) {
         if (strlen(PLACE_NAMES[i]) == length && !strncmp(PLACE_NAMES[i], spec, length)) {
             a->place = (PlaceKind)i;
@@ -407,9 +412,9 @@ static bool app_init(App *app) {
     }
     scene_set_look_ahead(&app->scene, s->look_ahead_pct);
     sim_set_hero_pace(&app->scene.sim, s->hero_pace);
-    if (app->args.has_place && !scene_go_to(&app->scene, app->args.place, app->args.off_place_m)) {
-        fprintf(stderr, "main: --place is for the island, not for the scene \"%s\"\n",
-                app->scene.def->name);
+    if (app->args.has_place && !go_to_wanted_place(app)) {
+        fprintf(stderr, "main: the scene \"%s\" with seed %u has no such --place\n",
+                app->scene.def->name, (unsigned)s->seed);
         goto fail;
     }
     if (app->args.start_day) { /* wins over the day and hour of the scene */
@@ -425,6 +430,12 @@ static bool app_init(App *app) {
 fail:
     app_free(app);
     return false;
+}
+
+static bool go_to_wanted_place(App *app) {
+    const Args *a = &app->args;
+    return a->is_at_fall ? scene_go_to_fall(&app->scene, a->off_place_m)
+                         : scene_go_to(&app->scene, a->place, a->off_place_m);
 }
 
 static void app_free(App *app) {
@@ -816,7 +827,8 @@ static void usage(FILE *out) {
         "            [--menu main|settings]   start with the pause menu open (for stills)\n"
         "            [--start DAY:HOUR]   the world begins on day 1..365 at that hour: 186:23.5\n"
         "            [--place NAME[:EAST:NORTH]]   on the island: metres from its middle; village,\n"
-        "                          pond, ford, beach, bamboo, shrine hill, forest, pass, north shore\n"
+        "                          pond, ford, beach, bamboo, shrine hill, forest, pass, north shore,\n"
+        "                          waterfall (from its shore)\n"
         "            [--rain MM]   it rains so many mm an hour: 1 light, 4 steady, 20 a downpour\n"
         "                          (in frost none is seen)\n"
         "            [--night dark|readable]\n"
