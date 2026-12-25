@@ -21,9 +21,15 @@
 #define HOLDS_FROM_S 4.8f
 #define GRIP_M 0.055f /* behind the guard */
 #define IN_SHEATH_M 0.02f
-#define DRAWS_AT_S 5.9f
+#define DRAWS_AT_S 5.65f
 
 enum { HAT = JOINT_COUNT, HILT, PLACES };
+
+#define VERTICES 46000
+#define GETS_UP_S 4.0f /* before that a blow of air goes through her clothes, and may */
+/* cloth: a fold that slips off another. The blade is left out: drawn or in its sheath it goes with
+ * the hilt. */
+#define DRAWN_JUMPS_M 0.07f
 
 static Scene scene;
 
@@ -75,11 +81,21 @@ static void look(Seen *seen, const Sim *sim) {
     }
 }
 
+static HeroFigure figure(const Sim *sim) {
+    return (HeroFigure){ &sim->gait, &sim->outfit, &sim->sword,
+                         &sim->sit,  &sim->thrown, sim->hero_has_hat };
+}
+
+/* What is not to be seen lies in one point (form_put_nothing): her feet while she sits. */
+static bool is_hidden(const Vec3 *points, int32_t i) {
+    return vec3_len(vec3_sub(points[i], points[i > 0 ? i - 1 : 1])) == 0 ||
+           vec3_len(vec3_sub(points[i], points[i + 1])) == 0;
+}
+
 /* what is drawn of her: her joints, the top of her hat, the hilt of her own sword; true while that
  * is in its sheath */
 static bool places_of(const Sim *sim, Vec3 out[PLACES]) {
-    const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword,
-                             &sim->sit,  &sim->thrown, sim->hero_has_hat };
+    const HeroFigure her = figure(sim);
     const BodyPose pose = hero_mesh_pose(&her, 1);
     memcpy(out, pose.joint, sizeof pose.joint);
     const FormFrame skull = { pose.joint[JOINT_HEAD], pose.axes[TURNS_WITH_HEAD], { 0, 0, 0 } };
@@ -153,5 +169,47 @@ TEST(she_stops_the_sword_and_rises_into_the_fight) {
     CHECK(seen.stretched < STRETCHES);
     CHECK(seen.fastest_mps < FASTEST_MPS);
     CHECK(seen.deepest_m < DEEPEST_M);
+    scene_shutdown(&scene);
+}
+
+/* All that is drawn of her, point by point, as whoever watches picture by picture sees it. */
+TEST(nothing_that_is_drawn_of_her_jumps) {
+    const SceneConfig config = { scene_find("fight"), { .seed = 7 }, VIEW_WORLD, 16 };
+    static SolidMesh mesh;
+    static Vec3 at[3][VERTICES];
+    static SleeveMemory sleeves;
+    REQUIRE(scene_init(&scene, &config) && mesh_init(&mesh, VERTICES, 260000, 1));
+    const Input none = input_neutral();
+    const Vec3 origin = scene.sim.sit.at;
+    float most_m = 0, most_s = 0;
+    int32_t which = 0;
+    for (int32_t step = 0; step < 8 * SIM_HZ; step++) {
+        scene_step(&scene, &none);
+        const Sim *sim = &scene.sim;
+        const HeroFigure her = figure(sim);
+        mesh_clear(&mesh);
+        sleeves.now_s = sim_time_s(sim);
+        hero_mesh_add(&mesh, &her, origin, 1, NULL, &sleeves);
+        for (int32_t i = 0; i < mesh.vertex_count; i++) {
+            at[step % 3][i] = mesh.vertices[i].pos;
+        }
+        const float time_s = (float)step / SIM_HZ;
+        for (int32_t i = 0; i < mesh.vertex_count - 1 && time_s > GETS_UP_S; i++) {
+            const Vec3 was = at[(step + 2) % 3][i], before = at[(step + 1) % 3][i];
+            const Vec3 goes = vec3_sub(at[step % 3][i], was), went = vec3_sub(was, before);
+            const float jump_m = vec3_len(vec3_sub(goes, went));
+            const bool is_seen =
+                !is_hidden(at[0], i) && !is_hidden(at[1], i) && !is_hidden(at[2], i);
+            if (jump_m > most_m && is_seen && mesh.vertices[i].stuff != STUFF_BLADE) {
+                most_m = jump_m;
+                most_s = time_s;
+                which = i;
+            }
+        }
+    }
+    printf("drawn point %d (form %d, stuff %d) jumps %.3f m at %.2f s\n", which,
+           mesh.vertices[which].part, mesh.vertices[which].stuff, (double)most_m, (double)most_s);
+    CHECK(most_m < DRAWN_JUMPS_M);
+    mesh_shutdown(&mesh);
     scene_shutdown(&scene);
 }

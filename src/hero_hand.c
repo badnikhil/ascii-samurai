@@ -75,6 +75,7 @@ static void palm_points(float out, Vec3 *points, float *shares);
 static void digit_points(int32_t side, const HandPose *pose, int32_t nth, Vec3 *points);
 static FormFrame arm_frame(const FormFrame *hand, const HandPose *pose);
 static void thumb_points(float out, float closed, Vec3 *points);
+static FormFrame gripping_frame(int32_t side, const HandPose *pose);
 static FormFrame open_frame(int32_t side, const HandPose *pose);
 static FormFrame closed_frame(int32_t side, const HandPose *pose, const HandGrip *grip);
 static FormFrame turned_between(const FormFrame *from, const FormFrame *to, float share,
@@ -151,7 +152,8 @@ void hero_hand_net(int32_t side, const HandPose *pose, int32_t nth, HandNet *out
 
 /* a finger, or the thumb after the last of them, in the frame of the hand */
 static void digit_points(int32_t side, const HandPose *pose, int32_t nth, Vec3 *points) {
-    const float out = side_sign(side), held = fmaxf(pose->grip.weight, pose->other.weight);
+    const float out = side_sign(side), free = 1 - pose->laid.weight;
+    const float held = fmaxf(pose->grip.weight, pose->other.weight) * free;
     const float closed = shape_smooth(CLOSES_FROM, 1, held);
     if (nth < FINGERS) {
         const Finger finger = finger_laid(nth, &pose->laid);
@@ -237,15 +239,21 @@ static void thumb_points(float out, float closed, Vec3 *points) {
     mesh_net_round(rings, FINGER_ROWS, FINGER_COLS, points);
 }
 
+/* A hand that is laid somewhere stays there as far as `laid` says, whatever else it is at. */
 FormFrame hero_hand_frame(int32_t side, const HandPose *pose) {
+    const FormFrame frame = gripping_frame(side, pose);
+    if (pose->laid.weight <= 0) {
+        return frame;
+    }
+    const FormFrame laid = { pose->wrist, pose->laid.axes, { 0, 0, 0 } };
+    return turned_between(&frame, &laid, pose->laid.weight, PI_F);
+}
+
+static FormFrame gripping_frame(int32_t side, const HandPose *pose) {
     const float on_grip = clampf(pose->grip.weight, 0, 1);
     const float on_other = clampf(pose->other.weight, 0, 1);
     const float held = fminf(on_grip + on_other, 1);
     const FormFrame open = open_frame(side, pose);
-    if (held == 0 && pose->laid.weight > 0) {
-        const FormFrame laid = { pose->wrist, pose->laid.axes, { 0, 0, 0 } };
-        return turned_between(&open, &laid, pose->laid.weight, PI_F);
-    }
     if (held == 0) {
         return open;
     }

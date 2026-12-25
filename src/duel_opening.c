@@ -16,7 +16,7 @@
 /* she gets up */
 #define LETS_GO_AT_S 4.3f
 #define RISES_S 1.7f
-#define SKIRT_FALLS 0.6f /* her clothes hang down after that share of it */
+#define SKIRT_FALLS 0.95f /* her clothes hang down after that share of it */
 #define BOWS_RAD 0.40f
 #define BOW_ENDS 0.85f
 #define FOOT_UP_M 0.13f
@@ -29,10 +29,11 @@
 #define SASH_FROM 0.30f
 #define SASH_TO 0.80f
 #define CLEARS_HER_M 0.13f
-#define TURNS_AT_S 5.8f /* the sheath, back and flat */
-#define TURNS_IN_S 0.25f
-#define DRAWS_AT_S 6.0f
-#define DRAWS_IN_S 0.40f
+#define LIFTS_M 0.13f
+#define TURNS_AT_S 5.70f /* the sheath, back and flat, while the blade comes out */
+#define TURNS_IN_S 0.40f
+#define DRAWS_AT_S 5.72f
+#define DRAWS_IN_S 0.55f
 #define LOWERS_IN_S 0.65f
 #define OVER_S (DRAWS_AT_S + DRAWS_IN_S + LOWERS_IN_S)
 #define SWINGS_AHEAD_M 0.12f
@@ -265,7 +266,7 @@ static Sheath into_sash(const DuelOpening *opening, const Skeleton *body, const 
     Vec3 mouth =
         vec3_lerp(opening->lap.mouth, within(&body->pelvis, vec3_sub(worn->mouth, hips)), share);
     mouth.x += CLEARS_HER_M * sinf(PI_F * share);
-    mouth.z += CLEARS_HER_M * lifted;
+    mouth.z += LIFTS_M * lifted;
     const Vec3 to_tip = vec3_lerp(opening->lap.to_tip, within(&body->pelvis, worn->to_tip), share);
     return (Sheath){ vec3_add(hips, body_axes_vector(&body->pelvis, mouth)),
                      vec3_norm(body_axes_vector(&body->pelvis, to_tip)) };
