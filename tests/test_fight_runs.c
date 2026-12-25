@@ -27,15 +27,19 @@ typedef struct {
 static Terrain land;
 static Fight fight;
 
+static FighterMake man_of(BanditKind kind) {
+    return (FighterMake){ .build = bandit_build(kind),
+                          .body_kg = 75,
+                          .blade_m = bandit_blade_m(kind),
+                          .hilt_m = bandit_hilt_m(kind),
+                          .sword_kg = kind == BANDIT_HEAVY ? 2.1f : 1.1f,
+                          .strength = kind == BANDIT_HEAVY ? 1.7f : 1.1f,
+                          .quick = 1,
+                          .firm = 3 };
+}
+
 static Went run(uint32_t seed, BanditKind kind, const Way *way) {
-    const FighterMake make = { .build = bandit_build(kind),
-                               .body_kg = 75,
-                               .blade_m = bandit_blade_m(kind),
-                               .hilt_m = bandit_hilt_m(kind),
-                               .sword_kg = kind == BANDIT_HEAVY ? 2.1f : 1.1f,
-                               .strength = kind == BANDIT_HEAVY ? 1.7f : 1.1f,
-                               .quick = 1,
-                               .firm = 3 };
+    const FighterMake make = man_of(kind);
     fight_begin(&fight, seed);
     fight_add(&fight, &make, &land, way->from, way->face_rad);
     const Fighter *he = &fight.all[0];
@@ -183,4 +187,27 @@ TEST(nine_metres_straight_he_stays_on_the_line) {
         check_most("m: beside the line", went.beside_m, 0.15f);
         check_most("s: he is there", went.stands_s, 3);
     }
+}
+
+/* A foot that was still on a step back came down 0.6 m behind him as the other one had left, had to
+ * carry him all the same, and drew his hips down to half their height. */
+TEST(out_of_a_step_back_he_runs_without_sinking) {
+    REQUIRE(land.posts_x > 0 || terrain_init(&land, 64, 64));
+    float least = 1;
+    for (int32_t i = 0; i < 40; i++) {
+        const FighterMake make = man_of(BANDIT_HEAVY);
+        fight_begin(&fight, 1);
+        fight_add(&fight, &make, &land, (Vec2){ 45, 32 }, PI_F);
+        for (int32_t step = 0; step < 60 + i + 40; step++) {
+            const FighterWish wish = { .at = -1,
+                                       .face_rad = PI_F,
+                                       .hurry = 1,
+                                       .go_mps = { step < 60 + i ? 0.9f : -3.5f, 0 },
+                                       .posture = POSTURE_HIGH };
+            fight_step(&fight, &wish, &land, DT_S);
+            least = fminf(least, fight.all[0].hips.z / make.build.hip_m);
+        }
+    }
+    printf("out of a step back: hips never lower than %.2f of a leg\n", (double)least);
+    CHECK(least > 0.8f);
 }

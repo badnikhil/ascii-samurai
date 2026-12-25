@@ -149,14 +149,18 @@ void fight_feet_step(FighterFoot foot[SIDE_COUNT], const FeetWish *wish, const B
     }
     /* off the ground he goes a moment before the other foot is down, or as his leg is stretched */
     float behind_m = 0;
+    bool bears = true; /* one that comes down behind him, from a step back, cannot take him over */
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
+        const Vec2 off = vec2_sub(level(foot[side].to), level(wish->hips));
         if (fight_foot_stands(&foot[side])) {
-            behind_m = vec2_len(vec2_sub(level(wish->hips), level(foot[side].to)));
+            behind_m = vec2_len(off);
+        } else {
+            bears = vec2_dot(off, wish->wanted_mps) > 0;
         }
     }
     const float leg_m = build->thigh_m + build->shank_m;
     const float flight_s = behind_m > PUSHED_OFF * leg_m ? RUN_FLIES_MOST_S : RUN_FLIGHT_S;
-    if (in_air > (runs(wish) && lands_s <= flight_s)) {
+    if (in_air > (runs(wish) && bears && lands_s <= flight_s)) {
         return;
     }
     const FeetWish slower = within_legs(wish);
