@@ -11,34 +11,16 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "fall.h"
+#include "fight_feet.h"
+#include "fight_moves.h"
+#include "fight_steel.h"
 #include "stance.h"
 #include "terrain.h"
 
 #define FIGHTERS_MAX 4
 #define FIGHT_EVENTS_MAX 32
 #define FIGHT_PARTS 16
-
-typedef enum {
-    MOVE_NONE,       /* on guard */
-    MOVE_CUT_RIGHT,  /* from his right shoulder down to the left */
-    MOVE_CUT_LEFT,   /* from the left shoulder down to the right */
-    MOVE_CUT_DOWN,   /* straight from above */
-    MOVE_CUT_ACROSS, /* level, from his right to the left */
-    MOVE_CUT_RISING, /* from low at the right upwards to the left */
-    MOVE_THRUST,
-    MOVE_PARRY, /* the blade goes where the other's comes; at the right moment it throws it off */
-    MOVE_COUNT
-} FighterMove;
-
-typedef enum {
-    PHASE_GUARD,
-    PHASE_WIND_UP, /* it can be read, and still be broken off */
-    PHASE_CUT,
-    PHASE_THROUGH, /* the sword runs out */
-    PHASE_RECOVER, /* open until this is over */
-    PHASE_REELS,   /* hit, or his blade was thrown off: does nothing but keep his feet */
-    PHASE_FALLS    /* for good */
-} FighterPhase;
 
 typedef struct {      /* of a mind, for a step */
     FighterMove move; /* begins when the body is free for it (fighter_is_free) */
@@ -66,12 +48,6 @@ typedef struct { /* a sword as it goes through space */
 } FighterSword;
 
 typedef struct {
-    Vec3 from, to;          /* of the ankle over the ground */
-    float from_rad, to_rad; /* the way the toes point */
-    float step_s, left_s;   /* the step takes so long, and so much of it is left; 0: it stands */
-} FighterFoot;
-
-typedef struct {
     FighterMake make;
     FighterWish wish; /* the last one */
     /* for minds: read as much of the others as eyes would see */
@@ -80,6 +56,7 @@ typedef struct {
     float phase_s, phase_long_s; /* since it began; it takes so long */
     float poise;                 /* 1 sound .. 0 he falls */
     bool fell;
+    bool has_hit;          /* in this move: one cut hurts once */
     int32_t parried_steps; /* since his own parry threw a blade off; -1 never */
     /* the body */
     Vec3 hips, hips_mps;
@@ -89,25 +66,11 @@ typedef struct {
     FighterFoot foot[SIDE_COUNT];
     FighterSword sword;
     Stance stance;
-    Skeleton body; /* what comes of it all; prev as everywhere */
+    MovePose from, wants; /* where the phase began, in his own frame; where the hands go */
+    KatanaPose wants_was; /* in the world, a part of a step ago */
+    Fall fall;            /* once he falls */
+    Skeleton body;        /* what comes of it all; prev as everywhere */
 } Fighter;
-
-typedef enum {
-    MEETS_STEEL,  /* blade on blade */
-    MEETS_BODY,   /* a blade in cloth and body */
-    MEETS_WOOD,   /* a hat, a sheath */
-    MEETS_FINGERS /* skin on steel: no ring */
-} FightMeets;
-
-typedef struct { /* for sound, sparks, dust, and minds */
-    FightMeets with;
-    int32_t who, whom; /* whose blade; whose blade or body it met */
-    Vec3 at, normal;   /* from whom to who */
-    float impulse_ns;  /* how hard */
-    float slide_mps;   /* along each other */
-    bool is_new;       /* else they were touching a step ago: it slides */
-    float along[2];    /* on who's blade and on whom's, metres from the guard */
-} FightEvent;
 
 typedef struct {
     Fighter all[FIGHTERS_MAX];
@@ -116,16 +79,16 @@ typedef struct {
     /* what met in the last step */
     FightEvent event[FIGHT_EVENTS_MAX];
     int32_t event_count;
-    /* since the last step they were apart: by pairs, who's blade against whom's blade or body */
-    bool touches[2][FIGHTERS_MAX][FIGHTERS_MAX];
-    int32_t held_back; /* steps not taken whole because something would have gone into another */
+    /* what touched in the last step: who's blade on whom's blade, body, hat */
+    bool touches[MEETS_FINGERS + 1][FIGHTERS_MAX][FIGHTERS_MAX];
+    int32_t held_back; /* parts of steps not taken because something would have gone into another */
 } Fight;
 
 void fight_begin(Fight *fight, uint32_t seed);
 /* on his feet at `at`, on guard; returns his index */
 int32_t fight_add(Fight *fight, const FighterMake *make, const Terrain *terrain, Vec2 at,
                   float face_rad);
-/* one step for all, each by his wish */
+/* one step of SIM_DT_S for all, each by his wish */
 void fight_step(Fight *fight, const FighterWish wish[], const Terrain *terrain, float dt_s);
 bool fighter_is_free(const Fighter *fighter); /* a move that is wished for begins now */
 /* from hips to hips where the outer third of his blade meets the other */
