@@ -31,7 +31,9 @@
 #define BAG_ROUND_ARM 0.10f /* of its height over the arm: that stays by it, the rest hangs */
 /* a cut flings the net of the cloth up over her arm; drawn so it stands there like a board */
 #define BAG_FLIES_UP 0.3f
-#define BAG_FIRM_M 0.10f /* a bag shorter than that does not say where down is */
+#define RING_TURNS_RAD 0.27f /* round the arm, against the next one */
+#define SEAM_TURNS_RAD 1.4f  /* against the armhole */
+#define BAG_FIRM_M 0.10f     /* a bag shorter than that does not say where down is */
 /* where about the seam lies in the cloth: above the arm from the middle of her front, and down
  * from her shoulder */
 #define SEAM_ASIDE_M 0.36f
@@ -92,7 +94,9 @@ static void lay_arm(const Drape *drape, int32_t side, SleeveArm *arm);
 static void find_bends(SleeveArm *arm);
 static void hang_bag(const Drape *drape, int32_t side, float straight, SleeveArm *arm);
 static void ease_bag(float straight, Vec3 *bag, int32_t count);
-static void find_down(Vec3 first, SleeveArm *arm);
+static void find_down(const BodyAxes *chest, int32_t side, SleeveArm *arm);
+static Vec3 under_arm(const BodyAxes *chest, int32_t side, Vec3 along);
+static void keep_bag_off(Ring *ring);
 static float evenly(const Vec3 *way, int32_t count, float share);
 static void ring_points(const SleeveArm *arm, int32_t row, float smaller_m, Vec3 *points);
 typedef struct { /* of one ring: how deep, as a share of its radius, times the sine of its phase */
@@ -297,7 +301,7 @@ static void lay_arm(const Drape *drape, int32_t side, SleeveArm *arm) {
     }
     find_bends(arm);
     hang_bag(drape, side, straight, arm);
-    find_down(vec3_scale(vec3_add(chest->up, vec3_scale(chest->fwd, 0.5f)), -1), arm);
+    find_down(chest, side, arm);
 }
 
 static void find_bends(SleeveArm *arm) {
@@ -380,9 +384,11 @@ static void ease_bag(float straight, Vec3 *bag, int32_t count) {
 
 /* Where the arm points along the cloth that hangs from it, the bag is short and its own way spins
  * round. So a direction is carried down the arm from her shoulder, and the bag turns it as far as
- * it is long; all of the sleeve together, or it would be wrung. */
-static void find_down(Vec3 first, SleeveArm *arm) {
-    Vec3 carried[HANG_ROWS], square[HANG_ROWS], way = first;
+ * it is long; all of the sleeve together, and no ring far against the next, or it would be wrung.
+ */
+static void find_down(const BodyAxes *chest, int32_t side, SleeveArm *arm) {
+    Vec3 carried[HANG_ROWS], square[HANG_ROWS];
+    Vec3 way = vec3_scale(vec3_add(chest->up, vec3_scale(chest->fwd, 0.5f)), -1);
     Vec2 mean = { BAG_FIRM_M, 0 };
     for (int32_t row = 0; row < HANG_ROWS; row++) {
         const Vec3 along = arm->ring[row].along, bag = arm->ring[row].bag;
@@ -392,16 +398,38 @@ static void find_down(Vec3 first, SleeveArm *arm) {
         mean.x += vec3_dot(bag, way) / HANG_ROWS;
         mean.y += vec3_dot(bag, square[row]) / HANG_ROWS;
     }
-    for (int32_t row = 0; row < HANG_ROWS; row++) {
+    const Vec3 under = under_arm(chest, side, arm->ring[0].along);
+    float seam = atan2f(vec3_dot(under, square[0]), vec3_dot(under, carried[0])), turn = 0;
+    for (int32_t row = HANG_ROWS - 1; row >= 0; row--) { /* the bag is longest by her hand */
         Ring *ring = &arm->ring[row];
-        const float x = mean.x + vec3_dot(ring->bag, carried[row]);
-        const float y = mean.y + vec3_dot(ring->bag, square[row]);
-        ring->down = vec3_norm(vec3_add(vec3_scale(carried[row], x), vec3_scale(square[row], y)));
-        /* what flies up against the rest of the sleeve would draw its lower edge through her arm */
-        const float off_m = vec3_dot(ring->bag, ring->down);
-        const float least_m = BAG_OFF_ARM * fmaxf(-vec3_dot(ring->bag, ring->along), 0);
-        ring->bag = vec3_add(ring->bag, vec3_scale(ring->down, fmaxf(least_m - off_m, 0)));
+        const float own = atan2f(mean.y + vec3_dot(ring->bag, square[row]),
+                                 mean.x + vec3_dot(ring->bag, carried[row]));
+        const float on = remainderf(own - turn, TAU_F);
+        if (row == HANG_ROWS - 1) {
+            turn = own;
+            seam = own + remainderf(seam - own, TAU_F); /* the short way round */
+        } else {
+            turn += clampf(on, -RING_TURNS_RAD, RING_TURNS_RAD);
+        }
+        const float most = lerpf(SEAM_TURNS_RAD, TAU_F, fminf(2 * ring->share, 1));
+        turn = clampf(turn, seam - most, seam + most);
+        ring->down =
+            vec3_add(vec3_scale(carried[row], cosf(turn)), vec3_scale(square[row], sinf(turn)));
+        keep_bag_off(ring);
     }
+}
+
+/* where the lower end of the armhole goes when the arm turns in it */
+static Vec3 under_arm(const BodyAxes *chest, int32_t side, Vec3 along) {
+    const Vec3 square = vec3_scale(vec3_cross(along, chest->fwd), side_sign(side));
+    return vec3_sub(square, vec3_scale(chest->up, 0.3f));
+}
+
+/* what flies up against the rest of the sleeve would draw its lower edge through her arm */
+static void keep_bag_off(Ring *ring) {
+    const float off_m = vec3_dot(ring->bag, ring->down);
+    const float least_m = BAG_OFF_ARM * fmaxf(-vec3_dot(ring->bag, ring->along), 0);
+    ring->bag = vec3_add(ring->bag, vec3_scale(ring->down, fmaxf(least_m - off_m, 0)));
 }
 
 /* where on a way a share of its length is: its points do not lie at equal distances */

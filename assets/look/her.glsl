@@ -122,6 +122,6 @@ void main() {
         seen = mix(seen, eye_, smoothstep(-soft, soft, inner));
         seen = mix(seen, vec3(0.012, 0.010, 0.014), max(lashes(vPlace, open), 0.6 * under_lid(vPlace, open)) * mix(0.10, 1.0, near)); // far off only the light is left
     }
-    outColour = vec4(seen * under_water(vPos), 1.0);
+    outColour = vec4(seen * under_water(vPos) * (is_bandit(vStuff) ? world_left() : 1.0), 1.0); // only she stays when the world goes dark
 }
 #endif
