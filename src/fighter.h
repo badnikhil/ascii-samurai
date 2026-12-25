@@ -34,6 +34,7 @@ typedef struct {            /* of a mind, for a step */
     bool aims;              /* goes and cuts at `aim`, not at whom he faces */
     Vec2 aim;
     float slow; /* his time goes slower by this share */
+    bool holds; /* wound up he waits with the cut; in the cut he stops where it should have met */
     /* for her alone (FighterMake.legend) */
     bool poses; /* her sword is where `pose` says, whatever stands against it */
     MovePose pose;

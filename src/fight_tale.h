@@ -39,9 +39,9 @@ typedef struct {
     Vec2 dash_from, dash_to, dash_by;
     float dash_s, dash_from_rad, dash_to_rad; /* dash_s below 0: she stands */
     float slow;                               /* how much slower time goes for the others: 0 .. 1 */
-    bool quick_waits;
-    float eyes;           /* light in them, 0 .. 1 */
-    MovePose holds, held; /* where her sword is on its way to, and from */
+    bool met;                                 /* the two blades, where she was */
+    float eyes;                               /* light in them, 0 .. 1 */
+    MovePose holds, held;                     /* where her sword is on its way to, and from */
     float hold_s, hold_long_s;
     TaleSign sign; /* of this step */
 } FightTale;
