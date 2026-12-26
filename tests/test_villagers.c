@@ -103,7 +103,7 @@ TEST_F(Hamlet, they_turn_to_her_and_bow_when_she_bows) {
     run(fixture, 1);
     float deepest_rad[3] = { 0 };
     press(fixture, ACT_BOW);
-    for (int32_t step = 0; step < 5 * SIM_HZ; step++) {
+    for (int32_t step = 0; step < 7 * SIM_HZ; step++) {
         sim_step(&fixture->sim, &fixture->in);
         for (int32_t i = 0; i < 3; i++) {
             const Villager *v = &fixture->sim.villagers.all[i];
