@@ -26,7 +26,7 @@
 
 /* TASTE, like how fast steel is lost at all: five good strokes a side take a grey blade most of the
  * way to a keen one; a true polisher works for days */
-#define GRINDS_PER_M 1.10f
+#define GRINDS_PER_M 0.80f
 #define SCRATCHES_PER_M 0.35f
 
 #define DRIES_IN_S 75.0f

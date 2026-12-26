@@ -270,7 +270,7 @@ static void trunk_for(const Whetstone *whet, WhetPosture *out) {
     const float s = whet->doing_s, bows = eased(0.5f, 1.2f, s) * (1 - eased(2.7f, 3.4f, s));
     switch (whet->doing) {
     case WHET_SETS:
-    case WHET_PACKS: *out = (WhetPosture){ .lean = 0.92f, .twist = 0.05f, .bow = 0.66f }; break;
+    case WHET_PACKS: *out = (WhetPosture){ .lean = 1.02f, .twist = 0.05f, .bow = 0.66f }; break;
     case WHET_WETS:
         *out = (WhetPosture){ .lean = 0.80f + 0.05f * bows, .twist = -0.30f * bows, .bow = 0.62f };
         break;
@@ -278,7 +278,7 @@ static void trunk_for(const Whetstone *whet, WhetPosture *out) {
     case WHET_SHEATHES:
     case WHET_TURNS:
     case WHET_GRINDS:
-        *out = (WhetPosture){ .lean = 1.08f + 0.10f * ahead,
+        *out = (WhetPosture){ .lean = 1.12f + 0.08f * ahead,
                               .twist = 0.10f + 0.20f * ahead,
                               .bow = 0.36f + 0.04f * ahead };
         break;
