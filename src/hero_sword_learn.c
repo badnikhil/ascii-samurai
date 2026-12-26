@@ -16,8 +16,11 @@
 #define MOMENTS ((int32_t)(LONGEST_S / MOMENT_S) + 1)
 #define STEP_IN_M 0.42f /* TASTE: her hips go on while the blade falls */
 #define LEANS 0.6f      /* TASTE: he who was recorded bows 40 degrees at the end of a cut */
-#define DRAW_CUT_FROM_DEG 210.0f /* 30 degrees up from level, out of the sheath at her hip */
-#define DRAW_CUT_MEETS_S 0.17f
+/* Out of the sheath at her hip it rises at 22 to 29 degrees where it goes by before her: measured
+ * along the way of the point. The plane of the cut has to be steeper, as her breast turns with it.
+ */
+#define DRAW_CUT_FROM_DEG 225.0f
+#define DRAW_CUT_MEETS_S 0.15f
 #define PARRY_HIGHER_M 0.08f /* she is smaller than he was: over her brow */
 #define CREEPS_RAD 0.45f
 #define CREEPS_M 0.05f
@@ -87,10 +90,10 @@ static const SwordKey DRAW_KEYS[] = {
     { 0.24f, { 0, 0.30f,   0,     6,   26, 0.16f, 0.11f, 0.45f,   1, 0, 1,     1.5f, 0.80f } },
 };
 static const SwordKey DRAW_CUT_KEYS[] = {
-    { 0,    { 10, 0.54f, 126,     4,   24, 0.16f, 0.11f, 0.45f,   1, 0, 1,     1.5f, 0 } },
-    { 0.32f, { -44, 0.59f, -34, -34,  -46, 0.20f, 0.15f, 0.55f,   1, 0, 1,     1.2f, 0 } },
-    { 0.48f, { -52, 0.58f, -44, -40,  -54, 0.16f, 0.18f, 0.55f,   1, 0, 1,     0.9f, 0 } },
-    { 0.75f, { -44, 0.54f, -26, -30,  -40, 0.08f, 0.09f, 0.45f,   1, 0, 1,     0.4f, 0 } },
+    { 0,    {  0, 0.54f,  90,     4,   30, 0.05f, 0.11f, 0.45f,   1, 0, 1,     1.5f, 0 } },
+    { 0.28f, { -48, 0.59f, -60, -34,  -10, 0.05f, 0.13f, 0.55f,   1, 0, 1,     1.2f, 0 } },
+    { 0.44f, { -56, 0.58f, -70, -40,  -20, 0.03f, 0.17f, 0.55f,   1, 0, 1,     0.9f, 0 } },
+    { 0.75f, { -46, 0.54f, -40, -30,  -16, 0.03f, 0.09f, 0.45f,   1, 0, 1,     0.4f, 0 } },
 };
 /* clang-format on */
 #define LESSON_COUNT ((int32_t)(sizeof LESSONS / sizeof LESSONS[0]))
