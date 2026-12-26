@@ -49,8 +49,10 @@ TEST_F(Studio, every_trick_can_be_left_out_alone_and_does_something) {
     const LookClouds fair = { .share = 0.5f };
     REQUIRE(take(fixture, (Change){ .clouds = &fair }, whole));
     for (int32_t i = 0; i < LOOK_TRICK_COUNT; i++) {
-        /* one only round a lamp (damp_air_shines_round_a_lantern), the others with water or houses */
-        if (((LOOK_AIR | LOOK_RAYS | LOOK_SKY | LOOK_RINGS | LOOK_SKYSHADE) >> i & 1) != 0) {
+        /* only round a lamp: damp_air_shines_round_a_lantern; or with water, houses, a fish, deer;
+         * or in the next test */
+        if ((1u << i) & (LOOK_AIR | LOOK_TREES | LOOK_SKY | LOOK_SNOW | LOOK_RAYS | LOOK_RINGS |
+                         LOOK_CATCH | LOOK_DEER | LOOK_SKYSHADE | LOOK_THROUGH)) {
             continue;
         }
         REQUIRE(take(fixture, (Change){ .tricks_off = 1u << i, .clouds = &fair }, other));
@@ -59,6 +61,32 @@ TEST_F(Studio, every_trick_can_be_left_out_alone_and_does_something) {
             printf("    without %s nothing changes\n", look_trick_name(i));
         }
         CHECK(apart > 0);
+    }
+}
+
+TEST(trees_sky_and_snow_can_be_left_out_where_there_are_some) {
+    static const struct {
+        const char *scene;
+        uint32_t trick;
+        float pitch_rad;
+        bool in_snow;
+    } SEEN[] = { { "trees", LOOK_TREES, 0.75f, false },
+                 { "meadow", LOOK_SKY, -0.05f, false },
+                 { "meadow", LOOK_SNOW, 0.75f, true } };
+    static Studio studio;
+    for (size_t i = 0; i < sizeof SEEN / sizeof SEEN[0]; i++) {
+        memset(&studio, 0, sizeof studio);
+        if (!studio_setup(&studio, SEEN[i].scene)) {
+            return; /* no display, or it has failed already */
+        }
+        if (SEEN[i].in_snow) {
+            scene_hold_snow(&studio.scene, 2, -1.5f);
+        }
+        turn_to_camera(&studio, studio.scene.orbit.yaw_rad, SEEN[i].pitch_rad, 24);
+        REQUIRE(take(&studio, (Change){ 0 }, whole));
+        REQUIRE(take(&studio, (Change){ .tricks_off = SEEN[i].trick }, other));
+        CHECK(pixels_apart(whole, other) > FB_W * FB_H / 100);
+        studio_teardown(&studio);
     }
 }
 
@@ -117,8 +145,8 @@ TEST(every_shader_of_the_world_knows_the_dimming) {
         "overlay.glsl",      "her_under.glsl", "stuff.glsl",        "letter_ramp.glsl",
         "sky_shade.glsl",
         "rings.glsl",        "strewn.glsl",    "lamps.glsl",        "lamp_ground.glsl",
-        "lamp_shadow.glsl",
-        "letter_lamps.glsl", "meadow.glsl",    "falling_water.glsl", "still_water.glsl"
+        "lamp_shadow.glsl",  "letter_lamps.glsl", "meadow.glsl",    "falling_water.glsl",
+        "still_water.glsl",  "snow.glsl",      "footprints.glsl" /* they multiply what is there */
     };
     static char text[1 << 16];
     DIR *folder = opendir("assets/look");
@@ -185,7 +213,7 @@ TEST_F(Studio, her_eyes_shine_and_shut) {
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const PixelBox eye = box_round(fixture, fixture->look.eyes[side], 7);
         const int32_t shine = shining_in(whole, eye);
-        CHECK(shine > 18); /* 23 to 33 on two cards; 4 or 5 are left of the lids */
+        CHECK(shine > 10); /* 15 and 18 in the light of the night; shut or not painted 0 */
         CHECK(shining_in(other, eye) < shine / 3);
     }
     /* two lights, not one: between them is skin, and no blue haze */

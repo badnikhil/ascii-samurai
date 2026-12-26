@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 #include "hero_motion.h"
+#include "hero_walk.h"
 #include "skeleton.h"
 #include "vec.h"
 #include "world.h"
@@ -43,10 +44,25 @@ typedef struct {      /* what she does with her trunk besides walking: all 0 is 
     float strides_hz; /* she steps no slower than that into a posture that she needs soon */
     bool stands_fast; /* a foot that is down stays, whether it is in its place or not, while its
                          leg reaches it */
+    /* Above 0: into a blow, her right foot goes ahead and comes down in so long. The left one stays
+     * until then, and is drawn up after it. */
+    float lunge_in_s;
+    bool slides;      /* on guard: the right foot always ahead, the left one drawn up to it, both
+                       * hardly off the ground */
+    bool keeps_split; /* also while she goes on, not only as she stands */
+    float bow_rad;    /* bent forward from the hips, back straight */
 } HeroStance;
 
+typedef struct { /* where she looks when somebody directs her; all 0: where she goes */
+    bool is_led;
+    float left_rad, up_rad; /* from the way her body is turned, as far as a neck turns */
+} HeroGaze;
+
 typedef struct {
+    const HeroWalk *walk; /* recorded: her trunk and arms go by it; NULL: by formulas */
     Skeleton body;
+    HeroGaze gaze;     /* set by a take, before hero_gait_step */
+    float look_up_rad; /* so far her chin is up, on its way there */
     HeroStance stance; /* set by whoever uses her arms, before hero_gait_step */
     Foot foot[SIDE_COUNT];
     float phase;       /* 0..1 through the stride: the left heel strikes at 0, the right at 0.5 */
@@ -62,10 +78,18 @@ typedef struct {
     float climb;    /* the rise over run before her while she goes up it or strives to, eased */
     float sink_m;   /* how much lower than the gait asks the hips are, for the feet to be reached */
     float sink_mps; /* and how fast they go down */
-    float hips_m;   /* their height above the motion's pos.z */
+    /* only with `walk`: */
+    float stands_s;       /* since she stands */
+    Vec2 sways, sways_ps; /* her trunk goes on as her feet stop, and swings back: tangents */
+    float leads_rad;      /* the breast turns ahead of her feet */
+    float hips_m;         /* their height above the motion's pos.z */
     bool airborne;
 } HeroGait;
 
+/* 0 .. 1: how much of her is walking as recorded */
+static inline float hero_gait_recorded(const HeroGait *gait) {
+    return gait->walk ? 1 - gait->run : 0;
+}
 /* standing still at motion->pos, turned to motion->heading_rad */
 void hero_gait_stand(HeroGait *gait, const HeroMotion *motion, const EntitySurroundings *around);
 /* one step, after the motion's own */

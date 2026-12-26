@@ -286,3 +286,26 @@ static Vec2 varied_velocity(int32_t step) {
 static float natural_step_m(float speed_mps) {
     return 0.5f * 2.3f * LEG_M * powf(speed_mps * speed_mps / (GRAVITY_MPS2 * LEG_M), 0.3f);
 }
+
+TEST(recorded_stride_goes_over_from_its_end_to_its_beginning) {
+    HeroWalk walk;
+    for (int32_t i = 0; i < WALK_MOMENTS; i++) {
+        walk.at[i] = (WalkMoment){ .sway_m = sinf(TAU_F * (float)i / WALK_MOMENTS) };
+    }
+    for (float phase = 0; phase < 1; phase += 0.003f) {
+        CHECK_NEAR(hero_walk_at(&walk, phase).sway_m, sinf(TAU_F * phase), 3e-3f);
+    }
+}
+
+TEST(standing_goes_on_without_a_leap_at_either_end) {
+    static HeroWalk walk;
+    for (int32_t i = 0; i < REST_MOMENTS; i++) {
+        walk.rest[i].sway_m = (float)i;
+    }
+    float before = hero_rest_at(&walk, 0).sway_m;
+    for (float t = 0; t < 4 * REST_LONG_S; t += 1 / 60.0f) {
+        const float now = hero_rest_at(&walk, t).sway_m;
+        CHECK(fabsf(now - before) < 0.2f && now >= 0 && now <= REST_MOMENTS - 1);
+        before = now;
+    }
+}

@@ -21,10 +21,15 @@
 #define SLOWEST 0.4f
 #define SLOW_HOLDS_STEPS 4.0f /* with the ease 0.3 s for who plays */
 #define SLOW_EASES_STEPS 6.0f
+/* until what was cut has slid off its stump: some 0.8 s for who plays */
+#define SEVERED_HOLDS_STEPS 18.0f
+#define SEVERED_EASES_STEPS 10.0f
 #define SAME_CUT_STEPS 8 /* the edge on its way through one thing is one mark */
 
 static void note_way(Blow *blow, const HeroSword *sword);
-static void note_mark(Blow *blow, const Sim *sim);
+static void note_mark(Blow *blow, const Sim *sim, const BladeStrike *strike);
+static BladeStrike strike_of(const BladeStrike *strike, const BladeThrough *through);
+static bool severs(const BladeStrike *strike);
 static BlowMark mark_of(const Blow *blow, const BladeStrike *strike, const HeroSword *sword,
                         const Sim *sim);
 static void lay_round(BlowMark *mark, const Shape *shape, Vec3 plane);
@@ -41,10 +46,20 @@ void blow_step(Blow *blow, const Sim *sim) {
     }
     note_way(blow, &sim->sword);
     if (sim->sword.steps_since_strike == 0 && sim->sword.last_strike.kind != STRIKE_NONE) {
-        note_mark(blow, sim);
-        if (blow->breath_steps == 0 && sim->sword.last_strike.energy_j >= BREATH_FROM_J) {
+        const BladeStrike *strike = &sim->sword.last_strike;
+        for (int32_t i = 0; i < strike->through_count; i++) {
+            const BladeStrike one = strike_of(strike, &strike->through[i]);
+            if (strike->through[i].is_out) {
+                note_mark(blow, sim, &one);
+            }
+        }
+        note_mark(blow, sim, strike);
+        const bool lands = strike->energy_j >= BREATH_FROM_J || severs(strike);
+        if (blow->breath_steps == 0 && lands) {
+            blow->severed = false;
             blow->breath_steps = 1;
         }
+        blow->severed = blow->severed || severs(strike);
     }
 }
 
@@ -57,8 +72,9 @@ float blow_dim(const Blow *blow, float alpha) {
 }
 
 float blow_pace(const Blow *blow) {
-    const float eased = shape_smooth(SLOW_HOLDS_STEPS, SLOW_HOLDS_STEPS + SLOW_EASES_STEPS,
-                                     (float)(blow->breath_steps - 1));
+    const float holds = blow->severed ? SEVERED_HOLDS_STEPS : SLOW_HOLDS_STEPS;
+    const float eases = blow->severed ? SEVERED_EASES_STEPS : SLOW_EASES_STEPS;
+    const float eased = shape_smooth(holds, holds + eases, (float)(blow->breath_steps - 1));
     return blow->breath_steps == 0 ? 1 : lerpf(SLOWEST, 1, eased);
 }
 
@@ -73,8 +89,26 @@ static void note_way(Blow *blow, const HeroSword *sword) {
     }
 }
 
-static void note_mark(Blow *blow, const Sim *sim) {
-    const BladeStrike *strike = &sim->sword.last_strike;
+/* each of several that were cut in one step gets its own ring */
+static BladeStrike strike_of(const BladeStrike *strike, const BladeThrough *through) {
+    BladeStrike one = *strike;
+    one.kind = STRIKE_THROUGH;
+    one.collider = through->collider;
+    one.body = BODY_NONE;
+    one.at = through->at;
+    one.energy_j = fmaxf(through->energy_j, through->is_severed ? MARK_FROM_J : 0);
+    return one;
+}
+
+static bool severs(const BladeStrike *strike) {
+    bool any = false;
+    for (int32_t i = 0; i < strike->through_count; i++) {
+        any = any || (strike->through[i].is_out && strike->through[i].is_severed);
+    }
+    return any;
+}
+
+static void note_mark(Blow *blow, const Sim *sim, const BladeStrike *strike) {
     for (int32_t i = 0; i < blow->mark_count; i++) {
         const BlowMark *old = &blow->marks[i];
         if (strike->collider != COLLIDER_NONE && old->thing == strike->collider &&

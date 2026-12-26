@@ -19,11 +19,13 @@ typedef char each_ground_has_two_layers[COMBED_LAYER == 2 * GROUND_MATERIALS ? 1
 
 static struct {
     GLuint texture[UNIT_COUNT];
+    GLuint plain; /* reads a shadow map as heights */
     int32_t text_cols, text_rows;
     uint32_t fallen_hash;     /* of the bamboo whose leaves uFallen holds */
     const float *height_from; /* the terrain that uHeight holds */
     uint32_t land_made;       /* and the LookLand of uGround and uWater */
     uint32_t map_hash;
+    uint32_t shelter_key; /* of the Snow whose uShelter it is */
     bool has_map;
 } T;
 
@@ -83,6 +85,7 @@ bool glr_textures_strew(GLuint empty_vao) {
 
 void glr_textures_shutdown(void) {
     glDeleteTextures(UNIT_COUNT, T.texture);
+    glDeleteSamplers(1, &T.plain);
     memset(&T, 0, sizeof T);
 }
 
@@ -95,6 +98,11 @@ void glr_textures_bind(void) {
         glr_unit_activate((LookUnit)i);
         const bool is_array = i == UNIT_GLYPHS || i == UNIT_STREWN;
         glBindTexture(is_array ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_2D, T.texture[i]);
+    }
+    for (int32_t i = 0; i < 2; i++) {
+        glr_unit_activate((LookUnit)(UNIT_NEAR_DEEP + i));
+        glBindTexture(GL_TEXTURE_2D, T.texture[UNIT_SHADOW_NEAR + i]);
+        glBindSampler(FIRST_UNIT + UNIT_NEAR_DEEP + (GLuint)i, T.plain);
     }
 }
 
@@ -176,11 +184,17 @@ static void land_textures_init(void) {
     static const uint8_t NOTHING = 0; /* no bamboo: no leaves lie anywhere */
     flat_texture(UNIT_FALLEN, GL_LINEAR);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 1, 1, 0, GL_RED, GL_UNSIGNED_BYTE, &NOTHING);
+    flat_texture(UNIT_SHELTER, GL_LINEAR);
     flat_texture(UNIT_WIND, GL_LINEAR);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RG32F, WIND_NODES, WIND_NODES, 0, GL_RG, GL_FLOAT, NULL);
 }
 
 static void target_textures_init(int32_t width, int32_t height) {
+    glGenSamplers(1, &T.plain);
+    glSamplerParameteri(T.plain, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glSamplerParameteri(T.plain, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glSamplerParameteri(T.plain, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glSamplerParameteri(T.plain, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     for (int32_t i = 0; i < 2; i++) {
         flat_texture(UNIT_SHADOW_NEAR + i, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
@@ -256,6 +270,13 @@ static void upload_land(const LookScene *look) {
         T.fallen_hash = look->bamboo.planted_hash;
         glr_unit_activate(UNIT_FALLEN);
         glr_bamboo_fallen(&look->bamboo);
+    }
+    if (T.shelter_key != look->snow->shelter_key) {
+        T.shelter_key = look->snow->shelter_key;
+        glr_unit_activate(UNIT_SHELTER);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RG8, SNOW_SHELTER_CELLS, SNOW_SHELTER_CELLS, 0, GL_RG,
+                     GL_UNSIGNED_BYTE, look->snow->shelter);
     }
     const LookGrass *grass = &look->grass;
     if (grass->map && (!T.has_map || T.map_hash != grass->map_hash)) {

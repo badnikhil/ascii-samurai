@@ -4,10 +4,12 @@
 #define HERO_CLOTH_FIXTURE_H
 #include <string.h>
 
+#include "hakama_cloth.h"
 #include "sim.h"
 #include "view_grounds.h"
 
-#define COLS 12 /* of the hakama */
+#define COLS HAKAMA_COLS
+#define HEM_ROW (HAKAMA_ROWS - 1)
 
 typedef struct {
     Sim sim;

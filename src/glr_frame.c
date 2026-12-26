@@ -1,5 +1,6 @@
 #include "glr_frame.h"
 
+#include <math.h>
 #include <stddef.h>
 #include <string.h>
 
@@ -9,8 +10,10 @@
 #include "glr_rings.h"
 #include "hero_hat.h"
 
-#define SHADOW_FAR_M 80.0f
-#define SHADOW_DEEP_M 160.0f /* half its depth */
+#define SHADOW_FAR_M 80.0f /* half the breadth of the far map at most, and at least */
+#define SHADOW_FAR_LEAST_M 16.0f
+#define PICTURE_ASPECT 1.8f /* or a little more than it has */
+#define SNOW_ON_HER_FULL_MM 2.0f
 
 typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out as std140 does */
     Mat4 to_screen, to_shadow[2];
@@ -23,9 +26,11 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     Vec4 wave, pond, lit, shade, eyes[SIDE_COUNT], air, fresh, flood, fly_light, clouds, shock, hat,
         hat_up, cracks[CRACKS_MAX];
     float quality[QUALITY_GROUPS];
+    Vec4 snow_lies, snow, shelter;
     Vec4 sky_box;
     Vec4 on_rings;
     Vec4 swimmer;
+    Vec4 dims, brights;
 } FrameBlock;
 
 static GLuint buffer;
@@ -36,7 +41,9 @@ static Vec4 vec4_of_light(Rgbf c, float w);
 static void add_wind(FrameBlock *block, const LookScene *look);
 static float contact_reach_m(const LookScene *look);
 static void add_set(FrameBlock *block, const LookScene *look);
+static void add_snow(FrameBlock *block, const LookScene *look);
 static Mat4 shadow_matrix(const LookScene *look, float half_m);
+static float far_half_m(const OrbitView *camera);
 
 void glr_frame_init(void) {
     glGenBuffers(1, &buffer);
@@ -58,8 +65,9 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
     const Vec3 o = look->origin;
     FrameBlock block = {
         .to_screen = look->to_screen,
-        .to_shadow = { shadow_matrix(look, LOOK_SHADOW_NEAR_M), shadow_matrix(look, SHADOW_FAR_M) },
-        .eye = vec4_of(vec3_sub(camera->eye, o), 1),
+        .to_shadow = { shadow_matrix(look, LOOK_SHADOW_NEAR_M),
+                       shadow_matrix(look, far_half_m(camera)) },
+        .eye = vec4_of(vec3_sub(camera->eye, o), vec3_len(vec3_sub(camera->eye, look->about))),
         .right = vec4_of(camera->right, 0),
         .up = vec4_of(camera->up, 0),
         .fwd = vec4_of(camera->fwd, camera->far_m),
@@ -68,7 +76,7 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
         .to_light = vec4_of(light->to_light, light->shaded),
         .direct = vec4_of_light(light->direct, light->day),
         .sky = vec4_of_light(light->sky, light->least),
-        .horizon = vec4_of_light(light->horizon, 0),
+        .horizon = vec4_of_light(light->horizon, light->of_noon),
         .zenith = vec4_of_light(light->zenith, 0),
         .glow = vec4_of_light(light->glow, 0),
         .to_sun = vec4_of(light->to_sun, 0),
@@ -78,7 +86,7 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
         .map = { -o.x, -o.y, (float)look->grass.cols, (float)look->grass.rows },
         .wind = { look->wind_first_m.x - o.x, look->wind_first_m.y - o.y, look->wind_mean_mps.x,
                   look->wind_mean_mps.y },
-        .screen = { (float)width, (float)height, (float)height / (2 * ORBIT_HALF_VIEW),
+        .screen = { (float)width, (float)height, (float)height / (2 * look->camera.half_view),
                     look->time_s },
         .counts = { look->sphere_count, (int32_t)look->tricks_off, 0,
                     look->dressed_by && !look->set.is_in_the_wild },
@@ -99,7 +107,10 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
         .hat_up = vec4_of(look->hat_up, HAT_DEEP_M),
         .sky_box = glr_sky_shade_follow(look),
         .on_rings = glr_rings_place(look),
+        .dims = vec4_of_light(light->dims, light->colourful),
+        .brights = vec4_of_light(light->brights, look->lamp_eye.blind),
     };
+    add_snow(&block, look);
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
     memcpy(block.cracks, look->cracks, sizeof block.cracks);
     memcpy(block.quality, look->quality.of, sizeof block.quality);
@@ -156,6 +167,41 @@ static void add_set(FrameBlock *block, const LookScene *look) {
     const Vec3 at = vec3_sub(look->set.at, look->origin);
     const Vec4 pond = look->set.pond;
     block->pond = (Vec4){ at.x + pond.x, at.y + pond.y, pond.z, pond.w };
+}
+
+static void add_snow(FrameBlock *block, const LookScene *look) {
+    const Snow *snow = look->snow;
+    if (look->tricks_off & LOOK_SNOW) {
+        return;
+    }
+    if (snow_lies(snow)) {
+        block->snow_lies = (Vec4){ snow_open_depth_m(snow, 0), snow_open_depth_m(snow, 0.5f),
+                                   snow_open_depth_m(snow, 1), snow_open_depth_m(snow, 1.5f) };
+    }
+    block->snow = (Vec4){ snow->rate_mm_h, snow->wetness, snow->drifted,
+                          fminf(snow->on_her_mm / SNOW_ON_HER_FULL_MM, 1) };
+    const float side_m = SNOW_SHELTER_CELLS * SNOW_SHELTER_CELL_M;
+    block->shelter =
+        (Vec4){ snow->shelter_from_m.x - look->origin.x, snow->shelter_from_m.y - look->origin.y,
+                snow->shelter_key ? 1 / side_m : 0, 0 };
+}
+
+/* The far map is no wider than what can be seen of the ground, so its shadows are sharper. It goes
+ * by doubling, or every edge would crawl while the camera moves in. */
+static float far_half_m(const OrbitView *camera) {
+    const float down = asinf(clampf(-camera->fwd.z, 0, 1));
+    const float top = down - atanf(camera->half_view); /* the upper edge of the picture */
+    float half_m = SHADOW_FAR_LEAST_M;
+    if (top <= 0.05f) {
+        return SHADOW_FAR_M;
+    }
+    const float high_m = camera->far_m * sinf(down);
+    const float ahead_m = high_m / tanf(top) - high_m / tanf(down);
+    const float aside_m = high_m / sinf(top) * camera->half_view * PICTURE_ASPECT;
+    while (half_m < SHADOW_FAR_M && half_m < hypotf(ahead_m, aside_m)) {
+        half_m *= 2;
+    }
+    return fminf(half_m, SHADOW_FAR_M);
 }
 
 /* A box round her as the sun sees it. It moves in whole texels, or the edges of the shadows would

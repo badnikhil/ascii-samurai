@@ -8,7 +8,13 @@ const bool HAS_RAIN = true;
 #else
 const bool HAS_RAIN = false;
 #endif
+// IN_SNOW: snow lies; the ground is drawn as high as it does, so grass and stones sink into it, and she.
+#ifndef IN_SNOW
+#define IN_SNOW false
+#endif
+const bool HAS_SNOW = IN_SNOW;
 #ifdef VERTEX
+out float vSnow; // how deep, metres
 out vec3 vPos;
 out vec4 vGround; // the parts of Slow: what changes over metres is worked out at the corners
 out vec3 vSlow;
@@ -40,9 +46,9 @@ bool is_out_of_sight() {
 }
 void main() {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    vPos = vec3(0.0); vGround = vForm = vec4(0.0); vSlow = vec3(0.0); vUnder = vHollow = vShade = 0.0;
+    vPos = vec3(0.0); vGround = vForm = vec4(0.0); vSlow = vec3(0.0); vUnder = vHollow = vShade = vSnow = 0.0;
     int land = land_of_square();
-    if (LAND != (HAS_RAIN && land < LAND_CRACKED ? LAND_WILD : land) || is_out_of_sight()) return; // another program's
+    if (!HAS_SNOW && LAND != (HAS_RAIN && land < LAND_CRACKED ? LAND_WILD : land) || is_out_of_sight()) return; // another program's
     bool hole;
     vPos = land_point(hole, vUnder);
     Slow slow = slow_of(vPos.xy);
@@ -57,6 +63,10 @@ void main() {
     vForm = vec4(near.x - near.y, near.z - near.w, 0.0, 0.0) / 1.4 + vec4(0.0, 0.0, far.x - far.y, far.z - far.w) / 3.0;
     vHollow = 0.25 * dot(far, vec4(1.0)) - height_at(vPos.xy);
     vShade = IS_LIGHT ? stand_shade(vPos.xy, 0.0) : 1.0;
+    if (HAS_SNOW) {
+        vSnow = snow_depth(vPos.xy, normalize(vec3(-vForm.zw, 1.0))) * smoothstep(-0.10, -0.45, water_at(vPos.xy).x);
+        vPos.z += vSnow;
+    }
     gl_Position = hole ? vec4(2.0, 2.0, 2.0, 1.0) : to_screen * vec4(vPos, 1.0);
 }
 #else
@@ -64,17 +74,17 @@ in vec3 vPos;
 in vec4 vGround;
 in vec3 vSlow;
 in vec4 vForm;
-in float vUnder, vHollow, vShade;
+in float vUnder, vHollow, vShade, vSnow;
 out vec4 outColour;
 uniform sampler2D uFallen; // where leaves of bamboo lie, a point for each metre of the land
 const float DAY_GAIN = 0.62; // she leads
-const float MOON_GAIN = 2.0; // the moon must still draw the shape of the land
+const float MOON_GAIN = 1.55; // the moon must still draw the shape of the land
 // as in ground_material.h
 const int EARTH = 0, SAND = 1, WET_SAND = 2, ROCK = 3, PEBBLES = 4, LITTER = 5, SHEATHS = 6, MUD = 7, TRODDEN = 8;
 const vec3 TINT[9] = vec3[](
-    vec3(0.150, 0.100, 0.062), vec3(0.440, 0.350, 0.235), vec3(0.290, 0.235, 0.170), vec3(0.270, 0.270, 0.290),
-    vec3(0.230, 0.225, 0.215), vec3(0.200, 0.092, 0.040), vec3(0.300, 0.240, 0.120), vec3(0.085, 0.078, 0.050),
-    vec3(0.335, 0.238, 0.150));
+    vec3(0.170, 0.094, 0.048), vec3(0.440, 0.350, 0.235), vec3(0.290, 0.235, 0.170), vec3(0.270, 0.270, 0.290),
+    vec3(0.200, 0.226, 0.250), vec3(0.230, 0.088, 0.030), vec3(0.300, 0.240, 0.120), vec3(0.085, 0.078, 0.050),
+    vec3(0.375, 0.236, 0.118));
 
 int ground_at(vec2 place) {
     return int(texelFetch(uGround, ivec2(clamp(place + 0.5, vec2(0.0), vec2(textureSize(uGround, 0)) - 1.0)), 0).r);
@@ -96,7 +106,7 @@ vec3 boulder_over(vec3 under, vec2 place, vec4 stone, float net_m, vec3 light, f
     float round_ = 1.0 - smoothstep(0.0, 0.55, stone.x), facing = 1.0 + 0.65 * round_ * dot(out_, way);
     vec3 paint = mix(vec3(0.25, 0.255, 0.275), vec3(0.29, 0.25, 0.20), step(0.6, stone.y)) * (0.65 + 0.7 * fract(stone.y * 13.0)) * damp;
     float moss = smoothstep(0.52, 0.66, rough_at(place, 4.0) + 0.12 * stone.x) * step(0.45, fract(stone.y * 31.0));
-    paint = mix(paint, vec3(0.13, 0.19, 0.055), 0.7 * moss);
+    paint = mix(paint, vec3(0.105, 0.205, 0.035), 0.7 * moss);
     vec2 worn = signs_on(place, px_m, vec2(0.058, 0.074), vec2(0.86, -0.50), 2.2, 0.78, 14u, FOUR(32, 40, 6, 24)); // @ H & 8
     float edge_m = stone.x * net_m * 0.33;
     vec2 rim = signs_on(place, px_m, vec2(0.050, 0.030), stone.zw, 0.0, 1.0, 15u, FOUR(13, 29, 13, 13));
@@ -172,12 +182,12 @@ vec3 lit_ground(vec2 xy, vec2 place, int kind, float trodden, float wet, Lit lit
     vec4 tuft = textureLod(uTuftMap, (xy + frays * 0.75 - map.xy) / map.zw, 0.0);
     vec3 tint = TINT[kind];
     float moss = HAS_WATER && kind == ROCK ? smoothstep(0.60, 0.74, rough_at(place, 14.0)) * smoothstep(0.65, 0.9, normal.z) : 0.0;
-    tint = mix(tint, vec3(0.105, 0.150, 0.045), 0.8 * moss);
-    if (kind != ROCK) tint = mix(tint, vec3(0.085, 0.105, 0.040), 0.75 * smoothstep(0.10, 0.6, tuft.r)); // under the grass
+    tint = mix(tint, vec3(0.085, 0.165, 0.030), 0.8 * moss);
+    if (kind != ROCK) tint = mix(tint, vec3(0.060, 0.116, 0.036), 0.75 * smoothstep(0.10, 0.6, tuft.r)); // under the grass
     float shade_ = mix(0.45, 1.0, IS_LIGHT ? vShade : stand_shade(xy, 0.0));
     vec3 stage = less_orange(stage_facing(Lit(lit.not_shaded, lit.open, lit.from_sky, vec3(0.0)), normal)) * shade_;
     float slant = clamp(1.0 - 0.95 * rise, 0.18, 1.9);
-    vec3 soil = tint * max(here.y, 0.05) * slant * hollow * mix(1.0, 0.42, wet), seen = soil * (stage + 0.05);
+    vec3 soil = tint * max(here.y, 0.05) * slant * hollow * mix(1.0, 0.42, wet), seen = soil * (stage + 0.05 * horizon.w);
     seen *= mix(MOON_GAIN, DAY_GAIN, lit_rgb.w);
     return mix(mix(luminance(seen) * vec3(0.62, 0.98, 1.70), seen, 0.38), seen, lit_rgb.w) + soil * lit.lamps * shade_; // little colour by the moon, its own by a lamp
 }
@@ -276,8 +286,11 @@ vec3 water_over(vec4 water, vec2 top, vec4 stone, float not_shaded, vec3 bed, fl
     float over_sea = vPos.z + deep - sea_ends(top, deep, vPos.z + deep), met = smoothstep(0.22, 0.02, over_sea);
     foam = max(foam, foam_at_mouth(place, over_sea));
     // as the pond of the lane: an even dark body, the sky in it, the green of the water over both
-    vec3 heaven = sky_in_water(sky_shown(normalize(vec3(way_in.xy, -way_in.z)), vec2(0.0)), mix(vec3(0.55, 1.02, 1.12), vec3(0.62, 1.12, 0.98), direct.w), vec3(0.85, mix(0.024, 0.045, direct.w), 0.07));
-    vec3 dark = vec3(0.0022, 0.0085, 0.0095) * mix(0.6, 1.5, direct.w) + 0.12 * heaven;
+    Heaven sky_ = sky_shown(normalize(vec3(way_in.xy, -way_in.z)), vec2(0.0));
+    vec3 heaven = sky_in_water(sky_, mix(vec3(0.28, 1.06, 1.30), vec3(0.30, 1.16, 1.12), direct.w), vec3(0.85, mix(0.024, 0.045, direct.w), 0.07));
+    // broken water shows a little of every part of the sky, not its red edge alone
+    heaven = mix(heaven, vec3(0.62, 0.86, 1.25) * luminance(heaven) * 0.8, 0.7 * sky_.low);
+    vec3 dark = vec3(0.0010, 0.0105, 0.0125) * mix(0.6, 1.5, direct.w) + 0.12 * heaven;
     vec3 colour = (dark * 2.2 + heaven) * (0.45 + 0.9 * smoothstep(0.42, 0.55, drawn));
     vec3 of_sea = vec3(0.022, 0.110, 0.130) * light;
     dark = mix(dark, of_sea * 0.16, met);
@@ -317,6 +330,18 @@ vec2 cracked(vec2 xy, float px_m) {
     }
     return vec2(open, rim * (1.0 - open));
 }
+// The snow itself: one soft closed white, told by the light on its drifts and by small signs that lie on it.
+float snow_high(vec2 place) { return 0.34 * rough_at(place, 31.0) + 0.110 * rough_at(place + 5.0, 9.1) + 0.016 * rough_at(place, 2.3); }
+vec3 snow_ground(vec2 place, float px_m, Lit lit, vec3 form) {
+    float STEP_M = 0.10, here = snow_high(place);
+    vec3 normal = normalize(form - vec3(snow_high(place + vec2(STEP_M, 0.0)) - here, snow_high(place + vec2(0.0, STEP_M)) - here, 0.0) * 1.5 / STEP_M);
+    vec2 roofs = shelter_at(vPos.xy); // what hides the sun of the day hides a part of the sky
+    vec3 light = snow_light(stage_facing(lit, normal) * mix(1.0, mix(0.62, 1.0, roofs.x * roofs.y), 1.0 - 0.7 * to_light.w), lit.open * mix(0.55, 1.0, roofs.x * roofs.y), normal);
+    vec2 mark = strewn(vec2(dot(place, vec2(0.91, -0.42)), dot(place, vec2(0.42, 0.91))), px_m, 0.056 * coarse_at(px_m), SAND * 2 + 1);
+    mark.x *= smoothstep(0.0012, 0.0065, px_m); // close by quiet: a large . is a square. And a crystal here and there throws the light to the eye
+    float glint = step(0.975, fract(mark.y * 91.7 + dot(eye.xy + origin.xy, vec2(0.37, 0.23)))) * mark.x * (1.0 - smoothstep(0.02, 0.05, px_m));
+    return snow_seen(light, mark) + light * 1.1 * glint * lit.not_shaded;
+}
 void main() {
     vec2 xy = vPos.xy, place = to_world(xy);
     vec3 way_in = vPos - eye.xyz;
@@ -351,6 +376,15 @@ void main() {
         outColour = vec4((BLACK + boulder_over(vec3(0.0), to_world(top), stone, RIVER_STONE_M, on_river_stone(stage), px_m, 0.85)) * world_left(), 1.0);
         return;
     }
+    float white = 0.0; // how much of the ground the snow hides
+    if (HAS_SNOW && !is_wet) {
+        white = snow_white(vSnow, place);
+        vec3 way_up = normalize(vec3(-vForm.xy, 1.0));
+        if (white > 0.99) { // PERF: most of it, and all that is dear is under it
+            outColour = vec4((BLACK + snow_ground(place, px_m, lit_place(lit_at(vPos, way_up), vPos, way_up), way_up)) * world_left(), 1.0);
+            return;
+        }
+    }
     vec2 frays; // so far off are the kinds of ground asked for: their borders are not straight
     int kind = kind_at(xy, place, water, z, frays);
     vec3 up = vec3(0.0, 0.0, 1.0), form = normalize(vec3(-vForm.xy, 1.0));
@@ -363,7 +397,7 @@ void main() {
     float wet = max(smoothstep(-0.14, -0.02, water.x), kind == WET_SAND ? mix(0.35, 0.85, smoothstep(0.34, 0.06, z - origin.w)) : 0.0);
     wet = max(wet, rained.x);
     vec4 low = vec4(0.0); // the low layer of the meadow, up to its edge
-    if (!HAS_WATER || !is_wet && kind != ROCK && kind != SAND && kind != WET_SAND) low = low_grass(vPos, Slow(vGround, vSlow.x, vSlow.y, vSlow.z, vShade), stage_facing(Lit(lit.not_shaded, lit.open, lit.from_sky, lit.lamps / low_grass_gain()), form), vec3(0.0));
+    if (!HAS_WATER || !is_wet && kind != ROCK && kind != SAND && kind != WET_SAND) low = low_grass(vPos, Slow(vGround, vSlow.x, vSlow.y, vSlow.z, vShade), stage_facing(Lit(lit.not_shaded, lit.open, lit.from_sky, lit.lamps / low_grass_gain(lawn_of(tuft_at(xy, vec2(0.0))))), form), vec3(0.0));
     vec4 large = vec4(-1.0), small = vec4(-1.0); // stones of the bank
     if (!IS_PLAIN && !is_wet && (kind == PEBBLES || (water.x > -0.8 && kind != ROCK && water.w > -0.3))) { // they lie over the rim of the bank
         large = bank_stone(place, vec2(0.0), 0.95, 0.42, 63u);
@@ -412,6 +446,7 @@ void main() {
             seen = mix(seen, fresh_earth, 0.9 * crack.y) * (1.0 - 0.92 * crack.x);
         }
     }
+    if (white > 0.0) seen = mix(seen, snow_ground(place, px_m, lit, form), white);
     outColour = vec4((BLACK + seen) * world_left(), 1.0);
 }
 #endif

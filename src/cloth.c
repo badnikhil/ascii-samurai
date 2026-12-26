@@ -5,6 +5,8 @@
 #include "fnv.h"
 #include "physics_constants.h"
 
+/* Pleat on pleat, of a closed piece: a swing hardly feels it, a tremble dies of it. */
+#define PLEATS_RUB_MPS2 2.0f
 #define BOWL_COEFFICIENT 1.42f /* of half a hollow ball, open to the wind (Hoerner 1965) */
 #define STRAND_STRETCH 1.015f  /* hair and silk give more before they tear */
 #define SHORTEST_LINK_M 1e-6f  /* two nodes in one place have no direction to be pushed apart */
@@ -120,8 +122,9 @@ void cloth_fall(Cloth *cloth, int32_t substep, float dt_s) {
 static void fall_piece(Cloth *cloth, int32_t index, float dt_s) {
     const ClothPiece *piece = &cloth->pieces[index];
     const Vec3 holder_mps = cloth->vel_mps[piece->first];
-    const float settle = fminf(piece->damping_per_s * dt_s, 1);
-    const float drag_m = piece->drag_per_m * dt_s;
+    const float settle = fminf(piece->damping_per_s * (1 + cloth->soaked) * dt_s, 1);
+    const float drag_m = piece->drag_per_m / (1 + cloth->soaked) * dt_s;
+    const float rubs_mps = piece->closed ? PLEATS_RUB_MPS2 * dt_s : 0;
     const float caught_mps = cloth->caught_mps[index];
     const float inside =
         drag_m * (BOWL_COEFFICIENT / CLOTH_DRAG_COEFFICIENT) * caught_mps * caught_mps;
@@ -136,6 +139,9 @@ static void fall_piece(Cloth *cloth, int32_t index, float dt_s) {
         vel = vec3_add(vel, vec3_scale(across, push / (1 + push)));
         vel = vec3_add(vel, vec3_scale(facing, inside * cloth->spread[i]));
         vel = vec3_add(vel, vec3_scale(vec3_sub(holder_mps, vel), settle));
+        const Vec3 slides = vec3_sub(vel, holder_mps);
+        const float rubbed = rubs_mps / fmaxf(vec3_len(slides), 1e-6f);
+        vel = vec3_sub(vel, vec3_scale(slides, fminf(rubbed, 1)));
         vel.z -= GRAVITY_MPS2 * dt_s;
         cloth->vel_mps[i] = vel;
         cloth->before[i] = cloth->pos[i];

@@ -12,11 +12,19 @@
 #define FRAY_COLS 180
 #define CORD_COLS 6
 #define CORD_ROWS 8
-#define WORN_LOW_RAD 0.10f /* tilted to the front on her head */
+#define WORN_LOW_RAD (-0.08f) /* to the front; tilted back, so that her eyes are seen from ahead */
 /* about its cord, after a blow: taste */
 #define TREMBLE_RAD 0.055f
 #define TREMBLE_HZ 6.5f
 #define TREMBLE_S 0.30f
+/* and what it does by its own weight: taste as well */
+#define SWAY_FORGETS_S 0.1
+#define SWAY_EVENS_S 0.10f      /* over that time its head's way is evened out */
+#define SWAY_LAGS_RAD_S_PER_M 0.30f /* so far it is behind a head that changes its speed */
+#define SWAY_LEANS 0.22f        /* of what her chest leans against her head */
+#define SWAY_MOST_RAD 0.32f
+#define SWAY_RADPS 14.0f
+#define SWAY_DAMPING 0.45f
 
 static void cut_plait(void);
 static void cut_fray(void);
@@ -115,6 +123,37 @@ FormFrame hero_hat_frame(const FormFrame *skull, const HeroSit *sit, float back_
                         body_axes_from(rotation_apply(turn, skull->axes.left),
                                        rotation_apply(turn, skull->axes.up)),
                         skull->stand };
+}
+
+void hero_hat_sway(HatSway *sway, const BodyPose *pose, double now_s) {
+    const Vec3 at = pose->joint[JOINT_HEAD], up = pose->axes[TURNS_WITH_HEAD].up;
+    const double since_s = now_s - sway->then_s;
+    const float dt_s = (float)since_s;
+    if (since_s < 0 || since_s > SWAY_FORGETS_S) {
+        *sway = (HatSway){ .at = at, .then_s = now_s };
+        return;
+    }
+    if (dt_s <= 0) {
+        return;
+    }
+    const Vec3 speed = vec3_scale(vec3_sub(at, sway->at), 1 / dt_s);
+    sway->goes = vec3_lerp(speed, sway->goes, expf(-dt_s / SWAY_EVENS_S));
+    const Vec3 behind = vec3_scale(vec3_sub(sway->goes, speed), SWAY_LAGS_RAD_S_PER_M);
+    const Vec3 leans = vec3_scale(pose->axes[TURNS_WITH_CHEST].up, SWAY_LEANS);
+    Vec3 to = vec3_cross(up, vec3_add(behind, leans));
+    to = vec3_scale(to, fminf(1, SWAY_MOST_RAD / fmaxf(vec3_len(to), 1e-6f)));
+    const Vec3 pull = vec3_scale(vec3_sub(to, sway->turn), SWAY_RADPS * SWAY_RADPS);
+    const Vec3 drag = vec3_scale(sway->turns, 2 * SWAY_DAMPING * SWAY_RADPS);
+    sway->turns = vec3_add(sway->turns, vec3_scale(vec3_sub(pull, drag), dt_s));
+    sway->turn = vec3_add(sway->turn, vec3_scale(sway->turns, dt_s));
+    sway->at = at;
+    sway->then_s = now_s;
+}
+
+FormFrame hero_hat_turned(FormFrame hat, Vec3 turn) {
+    hat.axes = body_axes_from(rotation_apply(turn, hat.axes.left),
+                              rotation_apply(turn, hat.axes.up));
+    return hat;
 }
 
 void hero_hat_put(FormFitting *fit, const FormFrame *hat, bool is_worn) {

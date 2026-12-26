@@ -10,6 +10,7 @@
 
 #define PLACE_OFF_MOST_M 200.0f /* --place: farther off is another place */
 #define RAIN_MOST_MM_H 200      /* the hardest hour ever measured had 305 */
+#define SNOW_USUAL_C -1.5f
 #define SETTING_LINE_CHARS 64
 
 static bool is_setting(const char *key);
@@ -22,6 +23,7 @@ static bool parse_scene(Args *a, const char *name);
 static bool parse_start(Args *a, const char *spec);
 static bool parse_place(Args *a, const char *spec);
 static bool parse_rain(Args *a, const char *text);
+static bool parse_snow(Args *a, const char *spec);
 static bool parse_dump(Args *a, const char *spec);
 static bool parse_orbit(Args *a, const char *spec);
 static bool parse_turn(Args *a, const char *text);
@@ -29,6 +31,7 @@ static bool parse_tricks(Args *a, const char *names);
 static bool parse_quality(Args *a, const char *text);
 static bool parse_budget(Args *a, const char *text);
 static bool parse_between(const char *text, float least, float most, float *out);
+static bool parse_take(Args *a, Ui *ui, const char *name);
 
 /* the arguments that fill in Args and are more than a path */
 static const struct {
@@ -39,6 +42,7 @@ static const struct {
     { "--start", parse_start },     { "--place", parse_place },     { "--rain", parse_rain },
     { "--dump", parse_dump },       { "--orbit", parse_orbit },     { "--turn", parse_turn },
     { "--look-off", parse_tricks }, { "--quality", parse_quality }, { "--budget", parse_budget },
+    { "--snow", parse_snow },
 };
 
 bool args_parse(Args *a, Ui *ui, int argc, char **argv) {
@@ -79,6 +83,8 @@ void args_usage(FILE *out) {
         "                          waterfall (from its shore)\n"
         "            [--rain MM]   it rains so many mm an hour: 1 light, 4 steady, 20 a downpour\n"
         "                          (in frost none is seen)\n"
+        "            [--snow MM[:DEGREES]]   snow lies, and so many mm of water fall an hour as\n"
+        "                          snow: 0 none, 1 light, 4 thick; at -1.5 C, or as cold as said\n"
         "            [--night dark|readable]\n"
         "            [--orbit YAW:PITCH:DISTANCE]   the world view's camera, degrees and metres\n"
         "            [--turn DEG]   and it goes round her, degrees a second\n"
@@ -88,6 +94,8 @@ void args_usage(FILE *out) {
         "            [--budget MS]   or let them save until a picture takes no longer than that\n"
         "            [--film PATH]   with --headless: every frame as a PPM, one after the other\n"
         "            [--wav PATH]   with --headless: all that is heard, as a sound file\n"
+        "            [--take NAME]   the game plays assets/takes/NAME.take by itself, in its own\n"
+        "                          scene, size and length; what comes after it may change them\n"
         "            [--almanac DAY]   the sun and the moon through day 1..365 as a table\n"
         "            [--record <input.script> | --play <input.script>]\n"
         "settings: %s (key=value)\n"
@@ -110,6 +118,9 @@ bool args_parse_value(Args *a, Ui *ui, const char *key, const char *value) {
     if (!strcmp(key, "--menu")) {
         return parse_menu_screen(value, &ui->menu.screen);
     }
+    if (!strcmp(key, "--take")) {
+        return parse_take(a, ui, value);
+    }
     const char **path = path_of(a, key);
     if (path) {
         *path = value;
@@ -125,8 +136,10 @@ bool args_parse_value(Args *a, Ui *ui, const char *key, const char *value) {
 
 /* a row of the settings, for this run */
 static bool is_setting(const char *key) {
-    static const char *const KEYS[] = { "--view",   "--seed",     "--night",
-                                        "--detail", "--blow_dim", "--blow_slow" };
+    static const char *const KEYS[] = {
+        "--view",        "--seed",       "--night",     "--detail", "--blow_dim", "--blow_slow",
+        "--camera_near", "--camera_far", "--blow_kick", "--hat",
+    };
     for (size_t i = 0; i < sizeof KEYS / sizeof KEYS[0]; i++) {
         if (!strcmp(key, KEYS[i])) {
             return true;
@@ -254,6 +267,21 @@ static bool parse_rain(Args *a, const char *text) {
     return a->has_rain;
 }
 
+/* "<mm/h>" or "<mm/h>:<degrees>" */
+static bool parse_snow(Args *a, const char *spec) {
+    char *end;
+    a->snow_mm_h = strtof(spec, &end);
+    a->snow_c = SNOW_USUAL_C;
+    if (end != spec && *end == ':') {
+        spec = end + 1;
+        a->snow_c = strtof(spec, &end);
+    }
+    a->has_snow = end != spec && *end == '\0' && a->snow_mm_h >= 0 &&
+                  a->snow_mm_h <= SNOW_MOST_MM_H && a->snow_c >= SNOW_COLDEST_C &&
+                  a->snow_c <= ATMOSPHERE_SNOW_BELOW_C;
+    return a->has_snow;
+}
+
 static bool parse_dump(Args *a, const char *spec) { /* "<frame>:<path.ppm>" */
     const char *colon = strchr(spec, ':');
     if (!colon || a->ndump >= MAX_DUMPS) {
@@ -285,4 +313,21 @@ static bool parse_tricks(Args *a, const char *names) {
     }
     fputc('\n', stderr);
     return false;
+}
+
+/* the scene, the picture and the length are those of the take */
+static bool parse_take(Args *a, Ui *ui, const char *name) {
+    if (!take_load(&a->take, name)) {
+        return false;
+    }
+    const Take *take = &a->take;
+    a->has_take = true;
+    a->scene = scene_find(take->scene);
+    a->frames = (int32_t)(take->length_s * SIM_HZ);
+    ui->hud = HUD_OFF;
+    ui->settings.view = VIEW_WORLD;
+    ui->settings.seed = (uint32_t)take->seed;
+    ui->settings.fb_w = take->picture_w;
+    ui->settings.fb_h = take->picture_h;
+    return a->frames > 0;
 }

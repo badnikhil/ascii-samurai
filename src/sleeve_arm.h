@@ -7,7 +7,7 @@
 
 #define SLEEVE_SEAM_ON_ARM 0.46f /* of the upper arm: a kimono's shoulder falls that far */
 #define SLEEVE_CUFF_ON_ARM 0.97f /* of the forearm: where it opens */
-#define SLEEVE_BY_SEAM_M 0.058f  /* its radius round the arm at the seam */
+#define SLEEVE_BY_SEAM_M 0.047f  /* its radius round the arm at the seam */
 
 typedef struct {              /* one ring of the sleeve where it is on the arm */
     Vec3 middle, along, down; /* down: unit, square to the arm, where it hangs */

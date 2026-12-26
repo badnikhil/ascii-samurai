@@ -1,0 +1,6 @@
+practice_cut.bvh: our own, written by tools/practice_clip.py.
+
+recorded/ is not in the repository. What the game looks for there, and whose it is:
+*_touche*: Sword motion: Dehesa, J., Ninja Theory Ltd, 2020. Dataset for "Touché: Data-Driven Interactive Sword Fighting in Virtual Reality". University of Bath Research Data Archive. https://doi.org/10.15125/BATH-00754. CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified: cut, converted to BVH.
+*_osu*: Motion data: Open Motion Project by ACCAD/The Ohio State University. CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/).
+*_cmu*: The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. Modified: cut, mirrored, scaled. May be used in products; the data itself may not be passed on, even converted.

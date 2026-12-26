@@ -5,6 +5,8 @@
 #include "hero_mesh.h"
 #include "hero_shape.h"
 
+#define TIP_RISES 0.10f /* sines: from here on its tip goes up by only a part of her bow */
+#define TIP_GIVES 0.15f
 #define BLADE_COLS 6
 #define BLADE_ROWS 26
 #define POINT_ROWS 7
@@ -111,6 +113,12 @@ KatanaPlace hero_katana_laid(const KatanaPose *laid) {
     return (KatanaPlace){ frame, frame, true };
 }
 
+/* The sash is loose: when she bows deep the sheath stays low behind her and does not stand up. */
+static Vec3 no_mast(Vec3 to_tip) {
+    to_tip.z = fminf(to_tip.z, TIP_RISES + TIP_GIVES * (to_tip.z - TIP_RISES));
+    return vec3_norm(to_tip);
+}
+
 KatanaPlace hero_katana_at(const HeroSword *sword, const BodyPose *pose, float alpha) {
     const SwordHold hold = hero_sword_at(sword, alpha);
     const Sheath sheath = hero_sheath_at(sword, alpha);
@@ -122,8 +130,8 @@ KatanaPlace hero_katana_at(const HeroSword *sword, const BodyPose *pose, float a
     const Vec3 rest_at =
         vec3_add(pose->joint[JOINT_PELVIS], body_axes_vector(pelvis, REST_MOUTH_M));
     const Vec3 mouth = vec3_lerp(sheath.mouth, rest_at, rest);
-    const Vec3 to_tip =
-        vec3_norm(vec3_lerp(sheath.to_tip, body_axes_vector(pelvis, vec3_norm(REST_WAY)), rest));
+    const Vec3 to_tip = no_mast(
+        vec3_norm(vec3_lerp(sheath.to_tip, body_axes_vector(pelvis, vec3_norm(REST_WAY)), rest)));
     /* the sheath turns with the sword that is laid into it */
     const float flat = clampf(hero_sword_channel_at(sword, SWORD_SHEATH_TURN, alpha), 0, 1);
     const Vec3 edge =

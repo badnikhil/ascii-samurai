@@ -7,6 +7,7 @@
  * between blade and thing, so nothing is set spinning. */
 #ifndef BLADE_STRIKE_H
 #define BLADE_STRIKE_H
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "bodies.h"
@@ -21,6 +22,17 @@ typedef enum {
     STRIKE_STUCK    /* in something it could not cut through */
 } StrikeKind;
 
+#define BLADE_THROUGH_MAX 8 /* things that the edge is in during one step */
+
+typedef struct { /* a thing that the edge goes through */
+    ColliderId collider;
+    Vec3 at, normal; /* a place of the cut and the way square to it, upwards */
+    float share;     /* of the step: when */
+    float energy_j;  /* what it took in this step */
+    bool is_out;     /* on the other side; false: it is still in it, or stuck */
+    bool is_severed; /* false: the point only drew a cut in its side */
+} BladeThrough;
+
 typedef struct {
     StrikeKind kind;
     float share;            /* of its way: how far the blade came in this step */
@@ -31,12 +43,15 @@ typedef struct {
     ColliderId collider;    /* or COLLIDER_NONE */
     BodyId body;            /* or BODY_NONE */
     ColliderId inside;      /* THROUGH: what it is still in at the end of the step, or none */
+    BladeThrough through[BLADE_THROUGH_MAX];
+    int32_t through_count;
 } BladeStrike;
 
 /* `inside` is that of the step before. Bodies that somebody carries (her own, animals) are left
  * alone; `bodies` or `colliders` may be NULL. A body that is hit is put back to where it was then
  * and gets its impulse. A thing the blade is in from the start and did not cut into lets it
- * out. */
+ * out. With `inside` every thing it can cut and is in has been cut into: several may stand along
+ * the blade. */
 BladeStrike blade_strike(const BladeWay *way, ColliderId inside, const Colliders *colliders,
                          Bodies *bodies);
 /* from the blade to the nearest solid thing, below 0 when it is in one. Only what stands no further

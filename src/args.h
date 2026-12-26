@@ -9,6 +9,7 @@
 #include "biomes.h"
 #include "must_check.h"
 #include "scene_list.h"
+#include "take.h"
 #include "ui.h"
 #include "vec.h"
 
@@ -29,6 +30,8 @@ typedef struct {
     Vec2 off_place_m;
     bool has_rain; /* --rain: so much of it is held */
     float rain_mm_h;
+    bool has_snow; /* --snow: the same, and the cold */
+    float snow_mm_h, snow_c;
     int32_t ndump, dump_frame[MAX_DUMPS];
     const char *dump_path[MAX_DUMPS];
     const char *record_path, *play_path; /* input scripts; at most one of the two */
@@ -40,6 +43,8 @@ typedef struct {
     float budget_ms;      /* --budget: quality keeps to it; 0: to the screen, headless not at all */
     const char *film_path; /* --film: every frame, one PPM after the other */
     const char *wav_path;  /* --wav: all that is heard */
+    bool has_take;         /* --take: the game plays it by itself */
+    Take take;
 } Args;
 
 /* `a` all 0 before. False: an argument is unknown or bad, or two of them exclude each other. */

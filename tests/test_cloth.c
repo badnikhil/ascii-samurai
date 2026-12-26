@@ -4,6 +4,7 @@
 
 #include "clock.h"
 #include "cloth.h"
+#include "cloth_body.h"
 #include "physics_constants.h"
 
 #define ROWS 9
@@ -244,4 +245,19 @@ static float hem_radius(const Cloth *cloth) {
         sum += hypotf(cloth->pos[i].x, cloth->pos[i].y);
     }
     return sum / COLS;
+}
+
+/* in front of a leg the cloth lies on it; beside it, it hangs back to the middle of the leg and no
+ * further */
+TEST(cloth_lies_on_a_limb_and_falls_away_beside_it) {
+    static const Vec2 FORWARD[2] = { { 1, 0 }, { 1, 0 } };
+    static Cloth cloth;
+    const ClothPiece row = { .cols = 2, .rows = 1 };
+    const LimbRound limb = { { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, FORWARD, 0.1f,
+                             { 0, 0 },    { 0, 0 },    0,           2 };
+    cloth.pos[0] = (Vec3){ -0.2f, 0, 0 };
+    cloth.pos[1] = (Vec3){ -0.2f, 0.35f, 0 };
+    cloth_keep_round(&cloth, &row, 0, limb);
+    CHECK_NEAR(cloth.pos[0].x, 0.1, 1e-5);
+    CHECK_NEAR(cloth.pos[1].x, 0, 1e-5);
 }

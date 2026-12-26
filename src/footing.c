@@ -7,6 +7,7 @@
 #define UNDER_FOOT_MAX 8
 /* the views blend the water that runs through a post over its neighbours: this is left of it */
 #define STREAM_BLEND 0.4f
+#define SNOW_FROM_M 0.012f /* less does not cover the ground */
 #define WET_FROM_M 0.03f /* deep enough to splash */
 
 static bool stands_on_a_thing(const Sim *sim, FootingKind *out_kind);
@@ -30,6 +31,10 @@ Footing footing_of_ground(const Sim *sim, PavedAt paved_at, Vec3 at) {
         const bool is_wet = footing_is_wet(sim, (Vec2){ at.x, at.y });
         footing.kind = is_wet ? FOOTING_WATER : kind_of_ground(sim_land(sim), at);
         footing.grass_m = footing.kind == FOOTING_WATER ? 0 : grass_at(&sim->grass, at);
+    }
+    if (footing.kind != FOOTING_WATER &&
+        snow_depth_m(&sim->snow, &sim->terrain, (Vec2){ at.x, at.y }) > SNOW_FROM_M) {
+        footing = (Footing){ .kind = FOOTING_SNOW };
     }
     return footing;
 }

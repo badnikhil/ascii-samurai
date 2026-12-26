@@ -7,6 +7,7 @@
 /* half its thickness, in parts of the distance of two columns: they have to overlap, or light falls
  * between them and a sleeve is three threads */
 #define SLEEVE_RADIUS 0.6f
+#define HAKAMA_ROUND 6         /* rods round a row */
 #define HAKAMA_RADIUS 0.46f    /* in parts of the way from the middle to the cloth */
 #define ROUND_END 0.7f         /* so much of its radius is taken off the end of a rod at a hem */
 #define THREAD_RADIUS_M 0.015f /* of a ribbon and the ends of the sash */
@@ -97,7 +98,7 @@ static void cast_sleeve(const HeroCloth *outfit, OutfitPart part, float alpha, S
     }
 }
 
-/* Filled and not a ring of threads: in each row a ball for every other column, from the middle of
+/* Filled and not a ring of threads: in each row HAKAMA_ROUND balls, from the middle of
  * the ring nearly to the cloth, and rods from row to row. */
 static void cast_hakama(const HeroCloth *outfit, float alpha, Shadows *shadows) {
     const ClothPiece *piece = &outfit->cloth.pieces[OUTFIT_HAKAMA];
@@ -109,7 +110,7 @@ static void cast_hakama(const HeroCloth *outfit, float alpha, Shadows *shadows) 
             middle = vec3_add(middle, hero_cloth_at(outfit, first + col, alpha));
         }
         middle = vec3_scale(middle, 1 / (float)piece->cols);
-        for (int32_t col = 0; col < piece->cols && row > 0; col += 2) {
+        for (int32_t col = 0; col < piece->cols && row > 0; col += piece->cols / HAKAMA_ROUND) {
             const Vec3 up = hero_cloth_at(outfit, first - piece->cols + col, alpha);
             const Vec3 low = hero_cloth_at(outfit, first + col, alpha);
             const float up_m = vec3_len(vec3_sub(up, middle_above)) * HAKAMA_RADIUS;

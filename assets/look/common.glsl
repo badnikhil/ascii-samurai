@@ -3,12 +3,13 @@ layout(std140) uniform Frame {
     mat4 to_screen;
     mat4 to_shadow[2];  // near her, and far
     vec4 eye, right, up, fwd;
+    // eye.w: how far off is what the picture is of (LookScene.about): signs have their size by it
     vec4 origin;        // w: height of the sea from there
     vec4 her;           // her feet; w: 1 when she is there
     vec4 to_light;      // w: how strong the shadows are
     vec4 direct;        // w: 1 day, 0 night
     vec4 sky;           // w: the least share of light that ground and grass get in a readable night
-    vec4 horizon, zenith, glow_rgb;
+    vec4 horizon, zenith, glow_rgb; // horizon.w: how bright the land is at this hour against a clear noon, 0.18 .. 1
     vec4 to_sun;
     vec4 awake;         // the awake grass: its south-west corner from the origin, its size, metres
     vec4 map;           // the same for the whole land
@@ -32,9 +33,14 @@ layout(std140) uniform Frame {
     vec4 hat, hat_up;   // the apex of her hat from the origin, its radius or 0; its axis, how deep it is
     vec4 cracks[3];     // in the ground: their middle from the origin; how far they reach, metres, 0: none; a number of their own
     vec4 quality;       // quality[QUALITY_BLUR] and so on, 0..1: how much work an effect of that group may do (quality.h)
+    vec4 snow_lies;     // how deep, metres, by the sun a place has: none, half, that of level ground, half as much again; 0: no snow
+    vec4 snow;          // mm/h that fall; how wet the flakes are; how much is blown into drifts; how much lies on her, 0..1
+    vec4 shelter;       // of uShelter: its corner from the origin, 1 / its size, 0: nothing stands anywhere
     vec4 sky_box;       // of uSkyShade: its corner from the origin, 1 / its side; the height it counts from
     vec4 on_rings;      // where the origin is on uWaves; z: 1 when there are any
     vec4 swimmer;       // how far she lies in water, 0..1; her clothes are wet up to there, from the origin; how wet, 0..1
+    vec4 dims;          // the hour's colour in what is dim; w: how strong all colours are
+    vec4 brights;       // and in what is bright; w: how much darker (over 0) the dim is to an eye that comes out of the light, powers of 2
 };
 uniform sampler2D uClouds;  // look_clouds.h
 layout(std140) uniform Bones { vec4 bones[2 * 4 * (FORMS_MAX + 1)]; }; // FormBones in hero_form.h: for each part x, y, z and where from, twice
@@ -58,10 +64,11 @@ uniform sampler2D uTuftMap, uTuftNear, uLean, uWind, uRainOnLand;
 uniform sampler2D uFlyLight; // of the fireflies, by the ground under them
 uniform sampler2D uRough;   // its r
 uniform sampler2DShadow uShadowNear, uShadowFar;
+uniform sampler2D uNearDeep, uFarDeep; // the same maps, to be read
 uniform sampler2D uSkyShade; // sky_shade.glsl
 
 const int FILL = 0, LETTERS = 1, LIGHTS = 2, GRASS = 3, SHADOW = 4, CONTACT = 5, RIM = 6, GLOW = 7;
-const int OUTLINE = 8, SEEDS = 9, BLOW = 10, TOE = 11, CLOUDS = 12, AIR = 13, RAYS = 14, SKY = 15, RINGS = 16, SKYSHADE = 17; // as in look_tricks.h
+const int OUTLINE = 8, SEEDS = 9, BLOW = 10, TOE = 11, CLOUDS = 12, AIR = 13, TREES = 14, SKY = 15, RAYS = 17, RINGS = 18, GRADE = 21, SKYSHADE = 22; // as in look_tricks.h
 bool has(int trick) { return (counts.y & (1 << trick)) == 0; }
 
 uint hash_u(uint x) {
@@ -145,18 +152,42 @@ float cloud_light(vec2 xy) {
     float level = mix(-CLOUD_SOFT, 1.0 + CLOUD_SOFT, clouds.z), here = textureLod(uClouds, (xy + clouds.xy) / CLOUD_ROUND_M, 0.0).r;
     return 1.0 - CLOUD_SHADE * (1.0 - smoothstep(level - CLOUD_SOFT, level + CLOUD_SOFT, here));
 }
+// What one map says of a place: 1 in the light, 0 in shadow. The edge of a shadow is as soft as the thing that throws it is
+// far off: first five looks for how far that is, then eight over so wide a disc. Each look goes to where the plane of the
+// place is there, so that level ground under a low sun does not shade itself.
+const float SUN_WIDE = 0.006;      // half the breadth of the soft edge for each metre; the true sun has 0.0047
+const float SOFTEST_M = 0.14;      // and never more, or the looks lie too far apart
+float sun_through(sampler2DShadow map, sampler2D deep, mat4 to, vec3 pos, vec3 normal) {
+    vec3 r = vec3(to[0].x, to[1].x, to[2].x), u = vec3(to[0].y, to[1].y, to[2].y);
+    float per_m = 0.5 * length(r), texel_m = 1.0 / (per_m * float(textureSize(map, 0).x)); // of the map's breadth
+    vec3 at = (to * vec4(pos + normal * (0.012 + 1.2 * texel_m), 1.0)).xyz * 0.5 + 0.5;
+    const float DEPTH_M = 2.0 * SHADOW_DEEP_M;
+    vec2 slope = vec2(dot(normal, r), dot(normal, u)) / (2.0 * per_m) / max(dot(normal, to_light.xyz), 0.06); // metres deeper for each metre aside
+    at.z -= 0.012 / DEPTH_M;
+    ivec2 grain = ivec2(floor((pos.xy + mod(origin.xy, 1024.0)) * 90.0));
+    float turn = 6.2832 * unit(hash_u(uint(grain.x) * 73u + uint(grain.y) * 9277u)), far = 0.0, found = 0.0;
+    for (int i = 0; i < 5; i++) {
+        float out_m = SOFTEST_M * (float(i) + 0.15) / 5.0, a = 2.4 * float(i) + turn;
+        vec2 off = out_m * vec2(cos(a), sin(a));
+        float gap = (at.z - textureLod(deep, at.xy + off * per_m, 0.0).r) * DEPTH_M + dot(slope, off);
+        if (gap > 0.0 && gap * SUN_WIDE + 1.5 * texel_m > out_m) { far += gap; found += 1.0; }
+    }
+    float soft_m = found > 0.0 ? clamp(far / found * SUN_WIDE, 0.8 * texel_m, SOFTEST_M) : 0.8 * texel_m, sum = 0.0;
+    int looks = found > 0.0 ? 8 : 4;
+    for (int i = 0; i < looks; i++) {
+        float a = 2.4 * float(i) + turn;
+        vec2 off = soft_m * sqrt((float(i) + 0.5) / float(looks)) * vec2(cos(a), sin(a));
+        sum += textureLod(map, vec3(at.xy + off * per_m, at.z + dot(slope, off) / DEPTH_M), 0.0);
+    }
+    return sum / float(looks);
+}
 // 1 in the light, 0 in shadow
 float lit_at(vec3 pos, vec3 normal) {
-    if (!has(SHADOW)) return 1.0;
-    vec3 at = (to_shadow[0] * vec4(pos + normal * 0.022, 1.0)).xyz * 0.5 + 0.5;
-    float lit = 1.0;
-    if (all(greaterThan(at, vec3(0.02))) && all(lessThan(at, vec3(0.98)))) {
-        lit = shadow_tap(uShadowNear, vec3(at.xy, at.z - 0.0006));
-    }
-    at = (to_shadow[1] * vec4(pos + normal * 0.25, 1.0)).xyz * 0.5 + 0.5;
-    if (all(greaterThan(at, vec3(0.01))) && all(lessThan(at, vec3(0.99)))) {
-        lit = min(lit, shadow_tap(uShadowFar, vec3(at.xy, at.z - 0.0012)));
-    }
+    if (!has(SHADOW) || to_light.w <= 0.0) return 1.0;
+    vec2 near = abs((to_shadow[0] * vec4(pos, 1.0)).xy), far = abs((to_shadow[1] * vec4(pos, 1.0)).xy);
+    float inside = smoothstep(0.96, 0.88, max(near.x, near.y)), lit = 1.0; // the near map has all that stands there
+    if (inside < 1.0 && max(far.x, far.y) < 0.98) lit = sun_through(uShadowFar, uFarDeep, to_shadow[1], pos, normal);
+    if (inside > 0.0) lit = mix(lit, sun_through(uShadowNear, uNearDeep, to_shadow[0], pos, normal), inside);
     return mix(1.0, lit * cloud_light(pos.xy), to_light.w);
 }
 // the sky that feet and stones hide from a place on the ground
@@ -261,6 +292,9 @@ vec2 rain_on(vec2 xy) {
 // moon does, it changes from one to the other, and nobody may see that.
 float wet_at(vec2 xy) { return rain_on(xy).x; }
 float puddle_at(vec2 xy) { return rain_on(xy).y; }
+// The red that is left in the west after sunset, on what faces there. While the sun is up it does it itself.
+const float AFTERGLOW = 4.0;
+vec3 from_west(vec3 normal) { return glow_rgb.rgb * (AFTERGLOW * (1.0 - to_light.w) * max(dot(normal.xy, to_sun.xy) / max(length(to_sun.xy), 1e-4), 0.0)); }
 // lit: 0 in shadow .. 1; without a sun or moon that throws shadows all of it is light of the sky
 vec3 stage_mixed(float lit, float from_sky) { return mix(shade_rgb.rgb * from_sky, lit_rgb.rgb * mix(from_sky, 1.0, to_light.w), lit); }
 // Without the lamps; open: how much of the sky is over the place; not_shaded: lit_at of it, for whoever asks more than once there
@@ -268,7 +302,7 @@ vec3 stage_unlit(float not_shaded, vec3 pos, vec3 normal, out float open) {
     float faces = clamp(0.35 + 1.1 * dot(normal, to_light.xyz), 0.0, 1.0);
     float lit = not_shaded * max(mix(lit_rgb.w, faces, to_light.w), sky.w);
     open = contact_at(pos, normal);
-    return stage_mixed(lit, sky_open(pos + before_wall(normal))) * open;
+    return (stage_mixed(lit, sky_open(pos + before_wall(normal))) + from_west(normal)) * open;
 }
 vec3 stage_unlit(vec3 pos, vec3 normal, out float open) { return stage_unlit(lit_at(pos, normal), pos, normal, open); }
 // of the fireflies; never let it choose a sign, it swells and fades
@@ -280,6 +314,20 @@ vec3 stage_of(vec3 pos, vec3 normal) {
     vec3 stage = stage_unlit(pos, normal, open);
     return stage + (lamp_light(pos, normal) + fly_lit(pos)) * mix(0.35, 1.0, open);
 }
+
+// the same for the crowns of trees, of which there are a hundred thousand signs: one tap of the far map
+float lit_there(vec3 pos) {
+    vec3 at = (to_shadow[1] * vec4(pos, 1.0)).xyz * 0.5 + 0.5;
+    if (any(lessThan(at, vec3(0.01))) || any(greaterThan(at, vec3(0.99)))) return 1.0;
+    return mix(1.0, textureLod(uShadowFar, vec3(at.xy, at.z - 0.0012), 0.0), to_light.w);
+}
+vec3 stage_there(vec3 pos, vec3 normal, float open) {
+    float faces = clamp(0.45 + 0.75 * dot(normal, to_light.xyz), 0.0, 1.0);
+    float lit = lit_there(pos + normal * 0.30) * mix(lit_rgb.w, faces, to_light.w);
+    return mix(shade_rgb.rgb * mix(0.6, 1.0, open), lit_rgb.rgb, max(lit, 0.6 * sky.w)) + lamp_light(pos, normal);
+}
+// The top of each cloud of a crown has the sky, its lower rim hardly any light: `up` goes from -1 to 1 over it.
+float sky_on(float up) { return mix(0.10, 1.20, smoothstep(-0.20, 0.95, up)); }
 
 // paper by day: pale and warm, dim under the eaves
 vec3 paper_by_day(vec3 stage) { return vec3(0.80, 0.63, 0.40) * (0.42 + 0.34 * stage); }

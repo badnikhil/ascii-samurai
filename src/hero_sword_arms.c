@@ -12,10 +12,13 @@
 #define REACH_ROUNDS 4 /* pulls towards one shoulder, then the other */
 /* the elbows hang down and a little out when the arms are held out in front */
 static const Vec3 ELBOWS_TO = { 0, 0.45f, -1 };
+static const Vec3 ELBOW_RESTS = { -0.70f, 0.71f, 0 };
+#define RESTS_DOWN_M 0.34f /* her hand from the mouth of the sheath: by her hip, the arm hangs */
 
 typedef struct {
     Vec3 palm;    /* where it should be */
     float weight; /* 0 the walking arm .. 1 there */
+    float hangs;  /* 0 .. 1: at rest by her hip, the elbow out from her side */
 } Grasp;
 
 static Vec3 round_her(const BodyAxes *chest, Vec3 from, Vec3 to, float share);
@@ -27,12 +30,17 @@ void hero_sword_put_hands(const HeroSword *sword, Skeleton *body) {
     const Vec3 right = vec3_sub(base, vec3_scale(to_tip, RIGHT_GRIP_M));
     const Vec3 left = vec3_sub(base, vec3_scale(to_tip, LEFT_GRIP_M));
     const float on_hilt = fmaxf(sword->channel[SWORD_LEFT], 0);
-    const float on_mouth = fmaxf(sword->channel[SWORD_LEFT_MOUTH], 0);
-    move_arm(body, SIDE_RIGHT, (Grasp){ right, sword->channel[SWORD_RIGHT] });
+    const float on_mouth = fmaxf(sword->channel[SWORD_LEFT_MOUTH], 0) * (1 - sword->swims);
+    move_arm(body, SIDE_RIGHT, (Grasp){ right, sword->channel[SWORD_RIGHT], 0 });
     if (on_hilt + on_mouth > 0) {
         const float share = on_mouth / (on_hilt + on_mouth);
-        const Vec3 palm = round_her(&body->chest, left, sword->sheath.mouth, share);
-        move_arm(body, SIDE_LEFT, (Grasp){ palm, on_hilt + on_mouth });
+        /* as she draws it goes up to the mouth, where the thumb pushes the guard */
+        const float rests =
+            sword->moves ? clampf(1 - sword->channel[SWORD_SHEATH_TURN], 0, 1) * share : 0;
+        const Vec3 on_sheath =
+            vec3_add(sword->sheath.mouth, vec3_scale(sword->sheath.to_tip, rests * RESTS_DOWN_M));
+        const Vec3 palm = round_her(&body->chest, left, on_sheath, share);
+        move_arm(body, SIDE_LEFT, (Grasp){ palm, on_hilt + on_mouth, rests });
     }
 }
 
@@ -77,7 +85,10 @@ static void move_arm(Skeleton *body, int32_t side, Grasp grasp) {
     const Vec3 now = vec3_norm(way);
     const float away_m = clampf(vec3_len(way), ARM_FOLDED_M, ARM_REACH_M - PALM_M);
     const Vec3 wrist = vec3_add(shoulder, vec3_scale(now, away_m));
-    const Vec3 elbow = vec3_lerp(vec3_norm(was_elbow), elbow_side(&body->chest, side, now), weight);
+    const Vec3 rests = { ELBOW_RESTS.x, ELBOW_RESTS.y * side_sign(side), ELBOW_RESTS.z };
+    const Vec3 to = vec3_lerp(elbow_side(&body->chest, side, now),
+                              body_axes_vector(&body->chest, rests), grasp.hangs);
+    const Vec3 elbow = vec3_lerp(vec3_norm(was_elbow), to, weight);
     joint[JOINT_ELBOW + side] =
         limb_middle_joint(shoulder, wrist, (LimbLengths){ UPPER_ARM_M, FOREARM_M }, elbow);
     joint[JOINT_WRIST + side] = wrist;

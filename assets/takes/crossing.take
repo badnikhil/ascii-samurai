@@ -1,0 +1,20 @@
+# The crossing: dusk at the lake, the camera low and still on the near bank. She walks past us into
+# the red water, wades, floats and swims away along the road of the sun, until she is small; her
+# rings die and the water lies still as at the start.
+scene lake
+place pond 0 0
+picture 1080 1920
+seed 7
+time 186 18.8
+wind 0.5 0.1
+lens 34
+lead 2
+length 24
+
+eye 0  14.1 -8.4 1.35   2.0 -1.4 0.1
+
+pace 1.35
+start 16.6 -8.6
+go 12.6 -7.0
+go 6 -3.5
+go -20 11.5

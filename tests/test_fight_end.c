@@ -18,8 +18,8 @@
 #define OFF_BLADE_M 0.020f /* her left palm, as she wipes and as she holds the sheath */
 #define GRIP_M 0.055f      /* behind the guard */
 #define LIES_BELOW_M 0.35f
-#define SKIRT_COLS 12
-#define SKIRT_ROWS 5
+#define SKIRT_COLS 24
+#define SKIRT_ROWS 7
 #define HEM_UNDER_HIPS_M 0.55f
 #define FEET_OFF_GROUND_M 0.6f
 #define TRUNK_LOW 0.6f /* its rise, of its length */

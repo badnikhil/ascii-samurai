@@ -50,7 +50,7 @@ void choose_sign(int stuff, int step_, float any, float other, out vec3 colour, 
         colour *= aPlace.y;
     } else if (stuff == NEEDLE) {
         glyph = aPlace.x;
-        colour = mix(vec3(0.04, 0.30, 0.25), vec3(0.22, 0.78, 0.62), any * any);
+        colour = mix(vec3(0.025, 0.300, 0.170), vec3(0.160, 0.800, 0.430), any * any);
         colour *= aPlace.y * 4.6;
     }
 }
@@ -79,15 +79,16 @@ vec3 glowing(int stuff, float any, float facing, vec3 stage, inout float glyph) 
 
 // what set_build.h has laid: its letters bring their brightness
 vec3 seen_in_set(int stuff, float facing, vec3 stage) {
-    const vec3 MADE_OF[18] = vec3[](vec3(0.92, 0.88, 0.76), vec3(0.92, 0.86, 0.72), vec3(1.0), vec3(0.50, 0.33, 0.20), vec3(0.24, 0.17, 0.14),
-        vec3(0.86, 0.82, 0.74), vec3(0.24, 0.30, 0.46), vec3(0.46, 0.46, 0.20), vec3(0.70, 0.54, 0.26), vec3(0.42, 0.43, 0.48), vec3(0.62, 0.07, 0.05), vec3(0.10, 0.14, 0.42),
-        vec3(0.10, 0.26, 0.09), vec3(0.24, 0.34, 0.08), vec3(0.48, 0.50, 0.20), vec3(0.75, 0.16, 0.30), vec3(0.36, 0.22, 0.80), vec3(0.50, 0.42, 0.33));
+    const vec3 MADE_OF[19] = vec3[](vec3(0.92, 0.88, 0.76), vec3(0.92, 0.86, 0.72), vec3(1.0), vec3(0.50, 0.33, 0.20), vec3(0.24, 0.17, 0.14),
+        vec3(0.86, 0.82, 0.74), vec3(0.24, 0.30, 0.46), vec3(0.46, 0.46, 0.20), vec3(0.78, 0.54, 0.19), vec3(0.42, 0.43, 0.48), vec3(0.62, 0.07, 0.05), vec3(0.10, 0.14, 0.42),
+        vec3(0.10, 0.26, 0.09), vec3(0.19, 0.36, 0.05), vec3(0.42, 0.53, 0.14), vec3(0.75, 0.16, 0.30), vec3(0.36, 0.22, 0.80), vec3(0.50, 0.42, 0.33), vec3(0.62, 0.78, 0.92));
     float tone = aPlace.y, burns = paper_lit(aLamp);
-    vec3 seen = MADE_OF[min(stuff - SHOJI, 17)] * stage * tone * 0.8;
+    vec3 seen = MADE_OF[min(stuff - SHOJI, 18)] * stage * tone * 0.8;
     if (stuff == SHOJI) seen = mix(vec3(0.98, 0.90, 0.74) * (0.86 + 0.14 * stage) * no_light_behind(), mix(vec3(0.95, 0.27, 0.045), vec3(1.60, 0.92, 0.38), clamp(tone - 0.2, 0.0, 1.0)) * tone, burns) * mix(0.29, 0.80, burns);
     if (stuff == LANTERN) seen = mix(vec3(1.0, 0.94, 0.80) * (0.76 + 0.15 * stage) * no_light_behind(), mix(vec3(0.95, 0.16, 0.02), vec3(2.0, 0.95, 0.32), pow(clamp(facing, 0.0, 1.0), 1.5)) * tone, burns) * mix(0.29, 1.15, burns);
     // what the sky throws in under the eaves by day; and tiles that do not outshine her
     if (stuff == SET_WOOD || stuff == SET_TATAMI) seen *= mix(stuff == SET_WOOD ? 2.3 : 3.0, stuff == SET_WOOD ? 0.80 : 1.0, lamps_left());
+    if (stuff == SET_BAMBOO || stuff == SET_WATER) seen *= min(1.0, mix(9.0, 0.30, lamps_left()) / max(luminance(seen), 1e-3)); // beside a lamp it would glow as lit paper does
     if (stuff == SET_STONE || stuff == WARM_STONE) seen *= mix(0.55, 1.0, lamps_left()) * min(1.0, 0.24 / max(luminance(seen), 1e-3)); // the sill beside a flame outshone her
     if (stuff == SET_TILE) seen *= mix(0.40, 0.65, lamps_left());
     if (stuff == FLAME) seen = vec3(2.0, 1.1, 0.35) * tone;
@@ -111,7 +112,7 @@ void main() {
     float any = unit(aSeed), other = unit(hash_u(aSeed ^ 5u));
     float open;
     vec3 unlit = stage_unlit(pos + aNormal * 0.02, aNormal, open), lamps = lamp_seen(aLamps.x);
-    unlit += vec3(0.80, 0.90, 1.15) * 0.22 * max(facing, 0.0); // the side to the eye is never quite black
+    unlit += vec3(0.80, 0.90, 1.15) * 0.22 * max(horizon.w, 0.4) * max(facing, 0.0); // the side to the eye is never quite black
     vec3 stage = unlit + (lamps + fly_lit(pos)) * mix(0.35, 1.0, open);
     vec3 still = unlit + lamp_seen_still(aLamps.y) * mix(0.35, 1.0, open); // chooses the sign
     float level = clamp(pow(luminance(still), 0.6) * (0.55 + 0.45 * facing) + 0.24 * (any - 0.5), 0.0, 0.999);
@@ -121,7 +122,7 @@ void main() {
     choose_sign(stuff, step_, any, other, colour, glyph);
     vec2 fill = vec2(0.92, 0.86); // of its cell: black stays between the rows
     vec3 seen = colour * stage * (0.75 + 0.5 * level);
-    if (stuff == TILE || stuff == RIDGE) seen = colour * (0.30 * stage + 0.32 + 0.7 * lamps);
+    if (stuff == TILE || stuff == RIDGE) seen = colour * (0.30 * stage + 0.32 * max(horizon.w, 0.4) + 0.7 * lamps);
     if (stuff == PAPER || stuff == LAMP || stuff == FIRE) seen = glowing(stuff, any, facing, stage, glyph);
     if (stuff >= SHOJI) { // the letter brings its sign and its brightness: set_build.h
         glyph = aPlace.x;
@@ -130,9 +131,22 @@ void main() {
     if (aNormal.z > 0.3 && (stuff == FLAG || stuff == ROCK || stuff == PLANK || (stuff >= SHOJI && stuff != LANTERN && stuff != FLAME && stuff != SET_TILE))) {
         seen = when_wet(seen, pos, other);
     }
+    bool is_laden = has_snow() && stuff == NEEDLE && aNormal.z > 0.30 + 0.30 * other - 2.0 * min(snow_lies.y, 0.12); // a cushion on the spray
+    if (has_snow() && stuff != PAPER && stuff != LAMP && stuff != FIRE && stuff != SHOJI && stuff != FLAME) {
+        bool is_open = stuff == TILE || stuff == RIDGE || stuff == SET_TILE || stuff == NEEDLE || stuff == LANTERN;
+        float on = stuff == NEEDLE ? float(is_laden && any > 0.35) : snow_on_thing(pos, aNormal, is_open);
+        if (stuff == SET_LEAF + 3 || stuff == SET_LEAF + 4) on = 1.0; // blossom and iris: buried
+        if (on > 0.003 + 0.030 * other) {
+            if (stuff != NEEDLE) glyph = snow_sign(aSeed);
+            if (!is_open && aNormal.z > 0.7) lamps = max(lamps, lamp_seen(lamp_sum(pos + vec3(0.0, 0.0, 0.05), aNormal, ON_SOIL))); // as bright as the snow of the ground beside it
+            seen = snow_light(unlit + lamps * mix(0.35, 1.0, open), open, aNormal) * mix(0.85, 1.20, any);
+            stuff = ROCK + 100; // nothing below is for it
+        }
+    }
     if (stuff == NEEDLE) seen += luminance(colour) * lamps * 1.6; // so red a light finds little in their green, more in their wax
     if (stuff == NEEDLE) seen *= min(1.0, mix(0.70, 0.33, lit_rgb.w) / max(luminance(seen), 1e-3)); // no single needle glows, by day none outshines her
     if (stuff == FLAG || stuff == ROCK) seen *= mix(1.0, 0.42, lit_rgb.w); // or they outshine her
+    stuff = int(aStuff);
     bool is_sign = stuff == NEEDLE || stuff == BARK; // it turns to the eye
     float size = is_sign ? 1.0 - uMirror : facing < 0.04 ? 0.0 : 1.0; // the pine is left out of the water
     vAt = corner * 0.5 + 0.5;
@@ -141,7 +155,7 @@ void main() {
         fill = vec2(1.0);
     }
     pos += (across * corner.x * aHalf.x * fill.x + grain_ * corner.y * aHalf.y * fill.y) * size + aNormal * 0.006;
-    vEdge = stuff != NEEDLE ? 0.0 : glyph == 0.0 ? 2.0 : 1.0;
+    vEdge = stuff != NEEDLE ? 0.0 : glyph == 0.0 ? (is_laden ? 3.0 : 2.0) : 1.0;
     vGlyph = glyph;
     vColour = seen * world_left(stuff == PAPER || stuff == LAMP || stuff == FIRE || stuff == SHOJI || stuff == LANTERN || stuff == FLAME);
     gl_Position = mirrored_on_screen(pos);
@@ -160,7 +174,7 @@ void main() {
         vec2 off = vAt * 2.0 - 1.0;
         float spike = abs(fract(atan(off.y, off.x) / 6.2831853 * SPIKES) - 0.5) * 2.0;
         if (length(off) > mix(0.60, 1.0, spike)) discard;
-        outColour = vec4(DARK * world_left(), 1.0);
+        outColour = vec4(vEdge > 2.5 ? vColour * 0.62 : DARK * world_left(), 1.0);
         return;
     }
     float ink = ink_at(vGlyph, vAt);

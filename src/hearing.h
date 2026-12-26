@@ -13,9 +13,12 @@
  * animals are in nature.h. */
 #ifndef HEARING_H
 #define HEARING_H
+#include "bamboo_sounds.h"
 #include "bandit_sounds.h"
+#include "deer_sounds.h"
 #include "fight_sounds.h"
 #include "footsteps.h"
+#include "koi_sounds.h"
 #include "sim.h"
 #include "sound.h"
 #include "stone_sounds.h"
@@ -25,8 +28,11 @@ typedef struct {
     Footsteps steps;
     SwordSounds sword;
     StoneSounds stones;
+    BambooSounds bamboo;
     BanditSounds bandits;
+    DeerSounds deer;
     FightSounds fight;
+    KoiSounds koi;
 } Hearing;
 
 typedef struct { /* borrowed for a call */

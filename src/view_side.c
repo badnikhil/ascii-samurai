@@ -21,6 +21,7 @@
 /*  7 hero body */
 /*  8 vegetation */
 #include "grass_draw.h"
+#include "trees_draw.h"
 /*  9 precipitation */
 #include "rain_draw.h"
 /* 10 water */
@@ -75,6 +76,7 @@ void view_side_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out
     view_draw_hero(scene, frame, out);
     /*  8 vegetation */
     grass_draw_side(&scene->sim->grass, &scene->sim->terrain, frame, out);
+    trees_draw_side(&scene->sim->trees, &scene->sim->terrain, frame, out);
     /*  9 precipitation */
     rain_draw_side(&scene->sim->rain, frame, out);
     /* 10 water */
@@ -95,6 +97,11 @@ static void draw_entities(const Sim *sim, const ViewFrame *f, ViewOut *out) {
             continue; /* she has a body of her own */
         }
         FigureBox box = { entity_at(e, f->alpha), e->radius_m, e->height_m, 1, 0, FIGURE_PERSON };
+        draw_figure_box_in_slab(&out->fine, f, box);
+    }
+    for (int32_t i = 0; i < sim->deer.count; i++) {
+        const Entity *e = &sim->deer.deer[i].body;
+        FigureBox box = { entity_at(e, f->alpha), e->radius_m, e->height_m, 1, 0, FIGURE_WOOD };
         draw_figure_box_in_slab(&out->fine, f, box);
     }
 }

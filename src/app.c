@@ -26,6 +26,7 @@ static bool open_hud(App *app);
 static bool start_world(App *app);
 static bool go_to_wanted_place(App *app);
 static void app_hear(App *app);
+static void run_take_up(App *app);
 static float loudness_of(const App *app);
 static void keep_to_budget(App *app, HudSample sample);
 
@@ -37,6 +38,7 @@ bool app_init(App *app) {
         hearing_init(&app->hearing, &app->scene.sim);
         nature_init(&app->nature, &app->scene.sim);
         sound_init(&app->sound, app->ui.settings.seed);
+        run_take_up(app);
         return true;
     }
     app_free(app);
@@ -114,10 +116,12 @@ static bool start_world(App *app) {
     if (!scene_init(&app->scene, &scene_config)) {
         return false;
     }
+    sim_learn_moves(&app->scene.sim);
     if (a->debug) {
         app->scene.debug_layers |= DEBUG_LAYER_SWEEPS;
     }
     scene_set_look_ahead(&app->scene, s->look_ahead_pct);
+    scene_set_camera_breath(&app->scene, s->camera_breath);
     sim_set_hero_pace(&app->scene.sim, s->hero_pace);
     if (a->has_place && !go_to_wanted_place(app)) {
         fprintf(stderr, "main: the scene \"%s\" with seed %u has no such --place\n",
@@ -129,6 +133,9 @@ static bool start_world(App *app) {
     }
     if (a->has_rain) {
         scene_hold_rain(&app->scene, a->rain_mm_h);
+    }
+    if (a->has_snow) {
+        scene_hold_snow(&app->scene, a->snow_mm_h, a->snow_c);
     }
     return true;
 }
@@ -204,10 +211,35 @@ void app_run_steps(App *app, int32_t steps) {
     }
     double t0 = platform_seconds();
     for (int32_t i = 0; i < steps; i++) {
+        if (app->args.has_take) {
+            app_step_take(app);
+            continue;
+        }
         scene_run_steps(&app->scene, app->input, 1);
         app_hear(app);
     }
     app->ms_step = (platform_seconds() - t0) * MS_PER_S / steps;
+}
+
+/* she is on her way, her clothes hang and the rain falls when the picture begins */
+static void run_take_up(App *app) {
+    if (!app->args.has_take) {
+        return;
+    }
+    take_begin(&app->args.take, &app->take, &app->scene);
+    const int32_t steps = (int32_t)(app->args.take.lead_s * SIM_HZ);
+    for (int32_t i = 0; i < steps; i++) {
+        app_step_take(app);
+    }
+}
+
+void app_step_take(App *app) {
+    const Take *take = &app->args.take;
+    const float at_s = (float)app->take_steps++ * SIM_DT_S - take->lead_s;
+    Input in;
+    take_step(take, &app->take, &app->scene, at_s, &in);
+    scene_step(&app->scene, &in);
+    app_hear(app);
 }
 
 void app_step_built_in_script(App *app) {
@@ -257,6 +289,7 @@ void app_draw(App *app, float alpha) {
                                 alpha,
                                 (float)s->fb_w / (float)s->fb_h,
                                 app->scene.def->dress };
+        app->scene.sim.hero_has_hat = s->hat; /* no step of the simulation reads it */
         look_scene_collect(&app->look, &from);
         look_blow_collect(&app->look, &app->scene.blow, &app->scene.sim, s->blow_dim);
     }

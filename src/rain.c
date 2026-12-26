@@ -117,9 +117,7 @@ void rain_step(Rain *rain, const RainAround *around, float dt_s) {
 
 /* snow is not drops */
 static float falling_mm_h(const Atmosphere *air) {
-    const float melted = (air->temp_c - ATMOSPHERE_SNOW_BELOW_C) /
-                         (ATMOSPHERE_SLEET_BELOW_C - ATMOSPHERE_SNOW_BELOW_C);
-    return air->rain_rate_mm_h * clampf(melted, 0, 1);
+    return air->rain_rate_mm_h * atmosphere_melted(air);
 }
 
 static int32_t drops_wanted(float rate_mm_h) {

@@ -104,6 +104,10 @@
     X(PFNGLRENDERBUFFERSTORAGEMULTISAMPLEPROC, glRenderbufferStorageMultisample)                   \
     X(PFNGLFRAMEBUFFERRENDERBUFFERPROC, glFramebufferRenderbuffer)                                 \
     X(PFNGLDELETERENDERBUFFERSPROC, glDeleteRenderbuffers)                                         \
+    X(PFNGLGENSAMPLERSPROC, glGenSamplers)                                                         \
+    X(PFNGLBINDSAMPLERPROC, glBindSampler)                                                         \
+    X(PFNGLDELETESAMPLERSPROC, glDeleteSamplers)                                                   \
+    X(PFNGLSAMPLERPARAMETERIPROC, glSamplerParameteri)                                             \
     X(PFNGLBLITFRAMEBUFFERPROC, glBlitFramebuffer)
 /* clang-format on */
 

@@ -1,15 +1,15 @@
 // what she and things are made of; the numbers are hero_body.h's BodyStuff, then things, then her armour
 const int SKIN = 0, SHIRT = 1, SLEEVE = 2, LEGGINGS = 3, SHOE = 4, HAIR = 5, TAIL = 6, SASH = 7;
 const int SHEATH = 8, HILT = 9, COLLAR = 10, HAKAMA = 11, GUARD = 12, BLADE = 13; // 14 was her bare face
-const int WOOD = 15, STONE = 16, SCARF = 28, FACE = 29, HOOD = 30, UNDER = 31, EYE = 32, HAT = 33; // from 15 to 27 it is a thing
-const int SHOJI = 40, LANTERN = 41, FLAME = 42, SET_WOOD = 43, SET_TILE = 46, SET_TATAMI = 47, SET_STONE = 49, SET_LEAF = 52, WARM_STONE = 57; // from 40 on: SET_ of look_set.h
+const int WOOD = 15, STONE = 16, SCARF = 28, FACE = 29, HOOD = 30, UNDER = 31, EYE = 32, HAT = 33, TABI = 34; // from 15 to 27 it is a thing
+const int SHOJI = 40, LANTERN = 41, FLAME = 42, SET_WOOD = 43, SET_TILE = 46, SET_TATAMI = 47, SET_STONE = 49, SET_LEAF = 52, SET_BAMBOO = 54, WARM_STONE = 57, SET_WATER = 58; // from 40 on: SET_ of look_set.h
 // paper of a lantern and what burns in it: they throw no shadow by lamplight
 bool lets_light_through(int stuff) { return stuff == 22 || stuff == 23 || stuff == LANTERN || stuff == FLAME; }
 bool is_thing(int stuff) { return stuff >= WOOD && stuff < SCARF || stuff >= SHOJI && stuff < 64; } // from 64 on: people
 const vec3 STUFF[17] = vec3[](
     vec3(240, 196, 168), vec3(232, 236, 244), vec3(232, 236, 244), vec3(32, 36, 86),
     vec3(128, 92, 72), vec3(50, 38, 50), vec3(50, 38, 50), vec3(206, 22, 30), vec3(120, 24, 34),
-    vec3(92, 96, 128), vec3(206, 22, 30), vec3(74, 86, 176), vec3(224, 176, 84),
+    vec3(92, 96, 128), vec3(206, 22, 30), vec3(62, 78, 164), vec3(224, 176, 84),
     vec3(226, 240, 255), vec3(240, 188, 156), vec3(150, 112, 74), vec3(142, 142, 150));
 vec3 linear(vec3 srgb) { return pow(srgb / 255.0, vec3(2.2)); }
 
@@ -88,7 +88,7 @@ vec3 eye_grown(int stuff, vec3 pos) {
     vec3 middle = distance(pos, eyes[0].xyz) < distance(pos, eyes[1].xyz) ? eyes[0].xyz : eyes[1].xyz;
     vec3 off = pos - middle; // higher, not broader: they stay two
     float far = 1.0 - close_by(screen.z / length(eye.xyz - middle));
-    return middle + off * (1.0 - 0.28 * far) + up.xyz * dot(off, up.xyz) * 1.7 * far;
+    return middle + off * (1.0 - 0.28 * far) + up.xyz * dot(off, up.xyz) * 0.7 * far;
 }
 // Her eye on its patch, x -1 at the nose .. 1, y -1 .. 1 up. x: how far inside the lids (above 0 in the eye), y: how
 // far over the edge of the upper lid, z: how far under that of the lower one.
@@ -124,7 +124,7 @@ vec3 eye_light(vec3 pos, vec3 normal) {
     for (int i = 0; i < 2; i++) {
         vec3 way = eyes[i].xyz - pos;
         float far2 = dot(way, way);
-        sum += eyes[i].w * max(0.35 + 0.65 * dot(way, normal) / sqrt(far2 + 1e-6), 0.0) * exp(-far2 / 0.0006);
+        sum += eyes[i].w * max(0.35 + 0.65 * dot(way, normal) / sqrt(far2 + 1e-6), 0.0) * exp(-far2 / 0.0003);
     }
     return EYE_LIGHT * sum;
 }
@@ -150,7 +150,8 @@ float fold_open(int stuff, vec2 place) {
     if (stuff == SLEEVE && place.y > 1.0) return 0.75; // the lining
     if (stuff != HAKAMA) return 1.0;
     if (place.y > 1.0) return 0.25;
-    return mix(1.0, 0.30 + 0.95 * pleat_open(place.x * 360.0), smoothstep(0.02, 0.35, place.y));
+    float open = pleat_open(place.x * 360.0); // dark valleys, a light ridge
+    return mix(1.0, 0.20 + 1.0 * open * sqrt(open), smoothstep(0.02, 0.35, place.y));
 }
 // The wrapping of the hilt: bands that cross, and between them diamonds of white ray skin.
 vec3 hilt_colour(vec2 place) {
@@ -162,6 +163,7 @@ vec3 stuff_colour(int stuff, vec2 place) {
     vec3 colour = linear(STUFF[stuff]);
     if (stuff == HILT) colour = hilt_colour(place);
     if (stuff == SHEATH) colour *= 1.4;
+    if (stuff == BLADE) colour = 0.10 * linear(STUFF[BLADE]) + 0.70 * bandit_paint(BANDIT_STEEL, place, vec3(0.0, 0.71 * place.y, 0.0)).rgb; // the same section and temper, polished
     if (stuff == HAKAMA && place.y > 0.955) colour = linear(vec3(196, 164, 92)); // a border
     if (stuff == SLEEVE && (place.y > 1.0 || place.y > 1.0 - 0.012 * smoothstep(0.14, 0.32, abs(place.x - 0.5)))) colour = linear(vec3(206, 22, 30)); // the lining, it looks out a little where the sleeve is open
     if (stuff == SLEEVE) colour *= 1.0 - 0.25 * smoothstep(0.0045 + fwidth(place.y), 0.0015, abs(place.y - SEAM_AT)); // the seam on her upper arm
@@ -195,14 +197,14 @@ vec4 armour_paint(int stuff, vec2 place, vec3 weave, bool inside) {
     if (is_bandit(stuff)) return bandit_paint(stuff, place, weave) * vec4(vec3(inside ? 0.12 : 1.0), 1.0);
     vec3 hood = linear(vec3(40, 40, 62));
     if (stuff == FACE || stuff == EYE) return vec4(face_colour(place), 0.0);
-    if (stuff == HAT) { // strips of split bamboo, over two and under two
-        vec2 strip = vec2(place.x * 96.0 * max(exp2(floor(log2(max(weave.z, 0.02) / 1.65))), 0.125), weave.y / 0.0115);
-        float over_ = step(fract((floor(strip.x) + floor(strip.y)) * 0.25), 0.49), one = unit(hash_at(ivec2(strip), 71u));
-        vec3 straw = mix(linear(vec3(150, 108, 58)), linear(vec3(214, 172, 104)), 0.30 + 0.45 * over_ + 0.35 * (one - 0.5));
-        float rim_ = smoothstep(0.955, 0.965, place.y) * step(place.y, 1.0);
-        straw = mix(straw, linear(vec3(92, 58, 30)), 0.75 * rim_);
+    if (stuff == HAT) { // sedge straw from the crown to the rim; glyph_for sews it down in rings
+        float strand = place.x * 48.0 * max(exp2(floor(log2(max(weave.z, 0.02) / 0.82))), 0.125), one = unit(hash_at(ivec2(strand, 3), 71u));
+        vec3 straw = mix(linear(vec3(134, 96, 50)), linear(vec3(226, 184, 114)), 0.15 + 0.75 * one * one);
+        float rim_ = smoothstep(0.945, 0.955, place.y) * step(place.y, 1.0);
+        straw = mix(straw, linear(vec3(96, 62, 34)), 0.80 * rim_);
         return vec4(straw * (place.y > 1.0 || inside ? 0.10 : 1.0), 0.10);
     }
+    if (stuff == TABI) return vec4(linear(vec3(236, 236, 232)) * (inside ? 0.2 : 1.0), 0.0);
     if (stuff == SCARF) return vec4(linear(STUFF[SASH]) * (inside ? 0.25 : 0.92), 0.0);
     if (stuff == UNDER) { // NECK in hero_dress.c: from 0.606 m down to 0.330
         float up_m = 0.606 - 0.276 * place.y, left_m = 0.075 * sin(place.x * 6.2831853);
@@ -222,26 +224,31 @@ const float LETTER_M = 0.064; // THE size of her letters at the usual distance, 
 const float USUAL_M = 24.0;
 bool is_robe(int stuff) { return stuff == SHIRT || stuff == SLEEVE || stuff == COLLAR; }
 bool is_skin(int stuff) { return stuff == SKIN || stuff == FACE || stuff == EYE || stuff == BANDIT || stuff == BANDIT_FACE; }
+bool is_steel(int stuff) { return stuff == BLADE; } // hers: it alone may glare
 bool is_smooth(int stuff) { return is_skin(stuff) || stuff == BLADE || stuff == BANDIT_STEEL || stuff == BANDIT_LACQUER || stuff == BANDIT_MASK || stuff == BANDIT_LINING; }
 bool is_cloth(int stuff) { return stuff == SHIRT || stuff == SLEEVE || stuff == COLLAR || stuff == HAKAMA || stuff == UNDER || stuff == LEGGINGS; }
-float finer_of(int stuff) { return is_skin(stuff) ? 0.50 : is_robe(stuff) ? 0.85 : is_bandit(stuff) ? (stuff == BANDIT_STEEL || stuff == BANDIT_GRIP ? 0.40 : 0.55) : stuff == SCARF || stuff == HAIR || stuff == TAIL ? 0.75 : stuff == HAT ? 0.55 : 1.0; }
+bool holds_snow(int stuff, vec3 pos) { // what flies in the wind or is polished holds none
+    return snow.w > 0.0 && pos.z > her.z + 0.95 && length(pos.xy - her.xy) < 0.27 && (is_robe(stuff) || stuff == HAIR || stuff == SCARF || stuff == HAT || stuff == HOOD);
+}
+float finer_of(int stuff) { return is_skin(stuff) ? 0.50 : is_robe(stuff) ? 0.85 : stuff == BLADE ? 0.40 : is_bandit(stuff) ? (stuff == BANDIT_STEEL || stuff == BANDIT_GRIP ? 0.40 : 0.55) : stuff == SCARF || stuff == HAIR || stuff == TAIL ? 0.75 : stuff == HAT ? 0.55 : stuff == TABI || stuff == SHOE ? 0.42 : 1.0; }
 float ground_of(int stuff, float light) {
     if (is_skin(stuff)) return 0.86; // a closed skin
     if (stuff == HAIR || stuff == TAIL || stuff == BANDIT_HAIR) return 0.70;
-    if (is_robe(stuff)) return mix(0.18, 0.52, smoothstep(0.15, 0.85, light)); // close silk: its folds are seen between the signs
-    if (stuff == BANDIT_STEEL || stuff == BANDIT_LACQUER || stuff == BANDIT_MASK) return 0.80;
+    if (is_robe(stuff)) return mix(0.13, 0.44, smoothstep(0.15, 0.95, light)); // close silk: its folds are seen between the signs
+    if (stuff == BLADE || stuff == BANDIT_STEEL || stuff == BANDIT_LACQUER || stuff == BANDIT_MASK) return 0.80;
     if (is_bandit(stuff)) return mix(0.22, 0.52, smoothstep(0.15, 0.80, light)); // closed cloth: its folds are seen between the signs
-    return mix(0.08, stuff == SCARF ? 0.50 : 0.34, smoothstep(0.35, 0.95, light));
+    if (stuff == TABI) return mix(0.30, 0.72, smoothstep(0.15, 0.85, light)); // closely woven, hardly a sign on it
+    return mix(0.17, stuff == SCARF ? 0.50 : 0.34, smoothstep(0.25, 0.95, light));
 }
-float ink_of(int stuff, float light) { return is_robe(stuff) ? mix(1.35, 3.60, smoothstep(0.12, 0.70, light)) : is_skin(stuff) ? 1.16 : stuff == BANDIT_STEEL || stuff == BANDIT_HAIR ? 1.4 : is_bandit(stuff) ? mix(1.2, 2.6, smoothstep(0.12, 0.50, light)) : stuff == HAIR || stuff == TAIL ? 1.7 : stuff == SCARF || stuff == SASH ? mix(1.4, 2.9, smoothstep(0.12, 0.50, light)) : mix(1.5, 5.5, smoothstep(0.12, 0.50, light)); }
+float ink_of(int stuff, float light) { return stuff == TABI ? mix(0.8, 1.7, light) : is_robe(stuff) ? mix(1.10, 2.90, smoothstep(0.10, 0.85, light)) : is_skin(stuff) ? 1.16 : stuff == BLADE || stuff == BANDIT_STEEL || stuff == BANDIT_HAIR ? 1.4 : is_bandit(stuff) ? mix(1.2, 2.6, smoothstep(0.12, 0.50, light)) : stuff == HAIR || stuff == TAIL ? 1.7 : stuff == SCARF || stuff == SASH ? mix(1.2, 2.5, smoothstep(0.12, 0.80, light)) : stuff == HAT ? mix(0.5, 1.9, smoothstep(0.20, 1.0, light)) : mix(1.2, 4.6, smoothstep(0.12, 0.80, light)); }
 // Letters of a row: by how long it is, in powers of two, so that the columns go on where the form gets narrow.
 bool is_woven(vec3 weave) { return abs(weave.z - CLOTH_WIDE_M) < 1e-3; }
 float cols_of(vec3 weave, float tall_m) { return is_woven(weave) ? CLOTH_WIDE_M / (0.50 * tall_m) : exp2(max(floor(log2(max(weave.z, 1e-3) / (0.48 * tall_m)) + 0.5), 0.0)); }
-// Each column starts somewhere else: rows in step would read as knitting.
+// Each column starts somewhere else: rows in step would read as knitting. part < 0: in step, for the rings of the hat.
 vec2 letters_at(vec3 weave, int part, float cols, float tall_m) {
     float across = clamp(weave.x, 0.0, 1.0) * cols;
     if (is_woven(weave)) return vec2(across, weave.y / tall_m + 0.5 * floor(across)); // woven
-    return vec2(across, weave.y / tall_m + unit(hash_u(uint(across) + uint(part) * 977u)));
+    return vec2(across, weave.y / tall_m + (part < 0 ? 0.0 : unit(hash_u(uint(across) + uint(part) * 977u))));
 }
 // Robe and sleeves are one silk: they count their threads together (hero_dress_cloth in hero_dress.c), so its signs go
 // on from her breast over her shoulder into the sleeve. Twill, and in it lozenges woven the other way: they show by the lean of the signs alone.
@@ -261,14 +268,21 @@ float glyph_ink(float glyph, vec2 at, vec2 dx, vec2 dy, float bold) {
     }
     return ink * 0.25;
 }
+// Every third row round the hat is the thread that holds its straw.
+bool is_hat_ring(vec2 cell) { return int(cell.y) % 3 == 2; }
+const float STRAWS[8] = float[](92.0, 92.0, 1.0, 92.0, 73.0, 15.0, 60.0, 92.0); // | ! i / \
 // Which sign stands in a cell: by its place in the cloth and nothing else, so that it stays the same letter while she
 // moves and the light goes over it. What falls has signs that fall with it: rows of x and = read as knitting.
 float glyph_for(int stuff, vec2 cell, int part) {
-    if (stuff == HAT || is_robe(stuff) || is_bandit_cloth(stuff)) return (int(cell.x) + int(cell.y) & 3) < 2 ? 15.0 : 60.0; // the plait: strokes that lean one way and the other
+    if (stuff == HAT) return is_hat_ring(cell) ? 29.0 : STRAWS[hash_at(ivec2(cell), 77u) & 7u];
+    if (is_robe(stuff) || is_bandit_cloth(stuff)) return (int(cell.x) + int(cell.y) & 3) < 2 ? 15.0 : 60.0; // the plait: strokes that lean one way and the other
     uint seed = hash_at(ivec2(cell) + ivec2(0, part * 512), 77u);
     const float FALLING[8] = float[](15.0, 60.0, 1.0, 8.0, 9.0, 73.0, 17.0, 92.0); // / \ ! ( ) i 1 |
     const float SMOOTH[8] = float[](13.0, 29.0, 26.0, 13.0, 29.0, 94.0, 11.0, 13.0); // - = : - = ~ + -
     const float ROUGH[8] = float[](88.0, 11.0, 29.0, 3.0, 5.0, 10.0, 40.0, 79.0); // x + = # % * H o
+    // wool is twilled, the sash and the straw of the soles go round and round
+    if (stuff == SCARF) return (int(cell.x) + int(cell.y) & 7) == 0 ? 8.0 : 15.0; // ( /
+    if (stuff == SASH || stuff == SHOE || stuff == TABI) return (seed & 3u) == 0u ? 13.0 : 29.0; // - =
     if (is_cloth(stuff) || stuff == HAIR || stuff == TAIL || stuff == BLADE || stuff == BANDIT_STEEL || stuff == BANDIT_HAIR) return FALLING[seed & 7u];
     return is_smooth(stuff) || stuff == HOOD ? SMOOTH[seed & 7u] : ROUGH[seed & 7u];
 }

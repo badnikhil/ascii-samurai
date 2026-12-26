@@ -135,7 +135,7 @@ static int16_t lean_code(float rad) {
 }
 
 static Sight sight_of(const LookScene *look) {
-    const float over = ORBIT_HALF_VIEW, across = over * look->aspect;
+    const float over = look->camera.half_view, across = over * look->aspect;
     return (Sight){ look->camera.fwd,          look->camera.right, look->camera.up, across, over,
                     TILE_TALL_M * (1 + across) };
 }

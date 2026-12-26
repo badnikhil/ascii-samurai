@@ -17,7 +17,7 @@
 #define COLS 320
 #define ROWS 90
 #define SHEATHED_RODS 3 /* sheath, hilt, guard */
-#define HAKAMA_RODS 24
+#define HAKAMA_RODS 36
 #define CLOTHES_RODS (HAKAMA_RODS + 18) /* tail, ribbons, sleeves, ends of the sash */
 #define ANOTHER_STEP 40                 /* to look at a pose now and then */
 

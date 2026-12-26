@@ -28,8 +28,8 @@ enum { HAT = JOINT_COUNT, HILT, PLACES };
 #define VERTICES 46000
 #define GETS_UP_S 4.0f /* before that a blow of air goes through her clothes, and may */
 /* cloth: a fold that slips off another. The blade is left out: drawn or in its sheath it goes with
- * the hilt. */
-#define DRAWN_JUMPS_M 0.07f
+ * the hilt. The most is the hem of her wide left sleeve as she draws: 0.081. */
+#define DRAWN_JUMPS_M 0.09f
 
 #define STORY_S 43
 #define TIP_M 0.02f     /* so little of it is still inside: it is out */

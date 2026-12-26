@@ -15,6 +15,7 @@
 #define CANE_APART_M 0.28f
 #define CANE_M 0.080f
 #define RAILS 3
+#define KNOCKER_ROOM_M 1.0f /* before the axle */
 
 typedef struct { /* a clipped shrub */
     Vec3 foot;
@@ -116,6 +117,14 @@ void lane_garden_build(LookSet *set) {
     }
 }
 
+/* where its frame stands and where its mouth pours */
+static bool is_under_knocker(Vec3 foot, float half_m) {
+    const Vec3 axle = LANE_KNOCKER_M;
+    const Vec2 way = LANE_KNOCKER_WAY, off = { foot.x - axle.x, foot.y - axle.y };
+    const float along_m = clampf(vec2_dot(off, way), 0, KNOCKER_ROOM_M);
+    return vec2_len(vec2_sub(off, vec2_scale(way, along_m))) < half_m + 0.30f;
+}
+
 /* A row of field stones round the water, no two alike, open where the boulders and irises stand. */
 int32_t lane_shore(ShoreStone stones[LANE_SHORE_MAX]) {
     const Vec4 pond = LANE_POND_M;
@@ -132,6 +141,7 @@ int32_t lane_shore(ShoreStone stones[LANE_SHORE_MAX]) {
             const Vec2 off = { foot.x - LANE_ROCKS_M[rock].x, foot.y - LANE_ROCKS_M[rock].y };
             is_free = is_free && vec2_len(off) > 0.8f * LANE_ROCKS_M[rock].z + 0.5f * half;
         }
+        is_free = is_free && !is_under_knocker(foot, half);
         if (is_free) {
             stones[count++] = (ShoreStone){ foot,
                                             { half, (0.60f + 0.35f * hash_unit(i, 2, 77)) * half,

@@ -55,6 +55,35 @@ void glr_life_draw_koi(uint32_t program, const LookLife *life) {
     glDrawArraysInstanced(GL_TRIANGLES, 0, RING_LETTERS * 6, life->ring_count);
 }
 
+void glr_life_draw_catch(uint32_t program, const LookLife *life) {
+    const LookCatch *taken = &life->taken;
+    if (!taken->has_fish && taken->drop_count == 0 && taken->dip.w <= 0) {
+        return;
+    }
+    glUseProgram(program);
+    glBindVertexArray(F.empty_vao);
+    const GLint what = glGetUniformLocation(program, "uIsRing");
+    if (taken->dip.w > 0) {
+        glUniform1i(what, 3);
+        glUniform4fv(glGetUniformLocation(program, "uDip"), 1, &taken->dip.x);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+    }
+    if (taken->has_fish) {
+        const GLint nose = glGetUniformLocation(program, "uNose");
+        glUniform1i(what, 0);
+        glUniform4fv(glGetUniformLocation(program, "uKoi"), 3, &taken->fish.at.x);
+        glUniform4f(nose, taken->nose.x, taken->nose.y, taken->nose.z, 1);
+        glDrawArrays(GL_TRIANGLES, 0, FISH_VERTICES);
+        glUniform4f(nose, 0, 0, 0, 0);
+    }
+    if (taken->drop_count > 0) {
+        glUniform1i(what, 2);
+        glUniform4fv(glGetUniformLocation(program, "uDrops"), taken->drop_count,
+                     &taken->drops[0].x);
+        glDrawArraysInstanced(GL_TRIANGLES, 0, 6, taken->drop_count);
+    }
+}
+
 void glr_life_draw_fireflies(uint32_t program, const LookLife *life) {
     if (life->fly_count == 0) {
         return;

@@ -6,16 +6,19 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "bamboo_snow.h"
 #include "eye.h"
 #include "fight_world.h"
 #include "grass.h"
 #include "hero_drape.h"
+#include "hero_hat.h"
 #include "hero_shown.h"
 #include "hero_swim.h"
 #include "look_bamboo.h"
 #include "look_blow.h"
 #include "look_clippings.h"
 #include "look_clouds.h"
+#include "look_deer.h"
 #include "look_fall.h"
 #include "look_folk.h"
 #include "look_grass.h"
@@ -25,6 +28,7 @@
 #include "look_rings.h"
 #include "look_set.h"
 #include "look_sky.h"
+#include "look_trees.h"
 #include "look_tricks.h"
 #include "look_wet.h"
 #include "look_wind.h"
@@ -35,6 +39,7 @@
 #include "rain.h"
 #include "rgbf.h"
 #include "skeleton.h"
+#include "snow.h"
 #include "solid_mesh.h"
 #include "village_look.h"
 #include "wind.h"
@@ -50,6 +55,9 @@ typedef struct {
     Rgbf horizon, zenith; /* colours of the air */
     Rgbf glow;            /* and of a low sun in it, round where it stands */
     Vec3 to_sun;
+    Rgbf dims, brights;   /* the grade: the hour's colour in what is dim and what is bright */
+    float of_noon;        /* how bright the land is at this hour against a clear noon, 0.18 .. 1 */
+    float colourful;      /* 1: colours as they are */
     float day;    /* 0 night .. 1 day: how much of the colours the eye sees */
     float lamps;  /* 0 out .. 1 lit */
     float shaded; /* 0..1: how much of the direct light casts a shadow worth drawing */
@@ -69,6 +77,8 @@ typedef struct LookScene {
     float aspect; /* of the picture, breadth to height */
     Vec3 origin;  /* all places are counted from here: whole metres near her */
     Vec3 her;     /* her feet */
+    Vec3 about;   /* what the picture is of: she, or what a camera that stands looks at. How dense
+                     rain and grass are drawn goes by it, or they would change as she walks */
     Vec3 eyes[SIDE_COUNT];
     float eyes_open; /* 0..1: she blinks now and then */
     bool has_her;
@@ -79,12 +89,16 @@ typedef struct LookScene {
     FolkPlaces folk_places;
     FormBones bones;
     LookBamboo bamboo;
+    LookTrees trees;
     HeroShown shown;
     SleeveMemory sleeves;
+    HatSway hat_sway;
     LookSet set; /* mesh: owned. Built once, when `dressed_by` changes */
     void (*dressed_by)(LookSet *set);
-    VillageLook village; /* owned */
-    LookLamps lamps;     /* of the set, at this moment */
+    int32_t lamps_of_set; /* so many it was built with; behind them are those on the river */
+    VillageLook village;  /* owned */
+    LookLamps lamps;      /* of the set, at this moment */
+    LampEye lamp_eye;     /* and an eye that gets used to them, from picture to picture */
     const Terrain *terrain;
     LookLand land;  /* owned */
     bool has_fresh; /* fresh water near her: its level, metres in the world */
@@ -110,12 +124,17 @@ typedef struct LookScene {
     LookWave wave;
     LookLife life;
     LookRings rings; /* what touches the water: look_rings_drop */
+    LookDeer deer;
     LookClouds clouds;
     LookSky heaven;
     Vec2 air_m;       /* how far the wind has blown, modulo 8 LOOK_SEED_BOX_M */
     float time_s;     /* of the sim, for waves and seeds */
     const Rain *rain; /* the sim's; its places count from the world's corner */
     const Puddles *puddles;
+    const Snow *snow;
+    const BambooSnow *bamboo_snow;
+    Vec3 her_mps;
+    float air_c;
     float back_s;  /* so long before the end of the step is the moment of the picture */
     LookBlow blow; /* look_blow_collect fills it, after look_scene_collect */
     Vec4 hat;      /* its apex from the origin; w: its radius, 0 without one */

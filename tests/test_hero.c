@@ -8,6 +8,7 @@
 
 #include "clock.h"
 #include "hero.h"
+#include "hero_about.h"
 #include "hero_fixture.h"
 #include "physics_constants.h"
 
@@ -453,4 +454,26 @@ static Bow turn_about(Walker *w, float mps) {
     }
     bow.width_m = w->body.pos.y - MIDDLE_M;
     return bow;
+}
+
+TEST(turn_about_takes_the_time_asked_for_and_a_small_one_none_more) {
+    const HeroPace pace = { HERO_WALK_MPS, HERO_RUN_MPS, HERO_SPRINT_MPS, 0.55f };
+    const float dt_s = 1 / 60.0f;
+    Hero hero;
+    hero_init(&hero);
+    hero.pace = pace;
+    const Vec2 small = { cosf(1.0f), sinf(1.0f) };
+    CHECK(vec2_len(vec2_sub(hero_about_steer(&hero, (Vec2){ 1, 0 }, small), small)) < 1e-6f);
+    CHECK(!hero_about_turn(&hero, small, dt_s));
+    const Vec2 back = { -1, 0 };
+    CHECK(vec2_len(hero_about_steer(&hero, (Vec2){ 1, 0 }, back)) < 0.1f);
+    float took_s = 0, last_rad = 0;
+    while (fabsf(remainderf(hero.heading_rad - PI_F, TAU_F)) > 0.4f && took_s < 2) {
+        hero_about_steer(&hero, (Vec2){ 0, 0 }, back);
+        CHECK(hero_about_turn(&hero, back, dt_s));
+        CHECK(fabsf(hero.heading_rad) >= fabsf(last_rad));
+        last_rad = hero.heading_rad;
+        took_s += dt_s;
+    }
+    CHECK(took_s > 0.45f && took_s < 0.6f);
 }

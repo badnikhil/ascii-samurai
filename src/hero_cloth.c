@@ -32,13 +32,16 @@
 #define SCARF_ROWS 9
 #define SCARF_WIDE_M 0.105f /* spread out; it is gathered in the knot */
 #define SCARF_KNOT_WIDE 0.40f
-static const float SCARF_LENGTH_M[2] = { 0.80f, 0.60f }; /* the long end and the short one */
+#define SCARF_KG_M2 2.4f /* its folds shelter each other: at a walk it hangs, a run lifts it */
+static const float SCARF_LENGTH_M[2] = { 0.90f, 0.70f }; /* the long end and the short one */
 
 #define SETTLE_STEPS 40
 
 /* The wind field ends at gusts of 5 m; what makes a ribbon flutter are eddies of its own size. */
 #define EDDY_M 0.5f
-#define EDDY_SPREAD 0.25f   /* of the wind at the node */
+#define EDDY_SPREAD 0.25f /* of the wind at the node */
+#define GUST_M 3.0f       /* and what makes a skirt or a scarf swing are gusts of a body's size */
+#define GUST_SPREAD 0.22f
 #define NOISE_SPREAD 0.164f /* of noise2, sqrt(0.0268) */
 #define EDDY_SEED 0x636C6F74u
 
@@ -56,7 +59,7 @@ typedef struct {
 /* clang-format off */
 static const OutfitCloth CLOTHS[] = {
     [KIND_TAIL] = {
-        { .cols = 1, .rows = TAIL_ROWS, .held_rows = 2, .bend = 0.9f, .damping_per_s = 1.5f,
+        { .cols = 1, .rows = TAIL_ROWS, .held_rows = 2, .bend = 0.9f, .damping_per_s = 1.3f,
           .drag_per_m = DRAG_PER_M(TAIL_KG / (TAIL_LENGTH_M * TAIL_WIDTH_M)) },
         { UPPER_BODY, 0.02f } },
     [KIND_RIBBON] = { /* silk, sewn double */
@@ -73,12 +76,12 @@ static const OutfitCloth CLOTHS[] = {
         { LOWER_BODY, 0.05f } },
     [KIND_HAKAMA] = { /* silk, with the depth of its pleats */
         { .cols = HAKAMA_COLS, .rows = HAKAMA_ROWS, .closed = true, .held_rows = 1,
-          .fold = HAKAMA_FOLD, .bend = 0.85f, .damping_per_s = 2.0f,
-          .drag_per_m = DRAG_PER_M(0.20f) },
+          .fold = HAKAMA_FOLD, .bend = 0.6f, .damping_per_s = 2.0f,
+          .drag_per_m = DRAG_PER_M(0.24f) },
         { LOWER_BODY, 0.02f } },
-    [KIND_SCARF] = { /* light wool */
+    [KIND_SCARF] = { /* wool, laid double */
         { .cols = SCARF_COLS, .rows = SCARF_ROWS, .held_rows = 1, .fold = 0.72f, .bend = 0.6f,
-          .damping_per_s = 3.0f, .drag_per_m = DRAG_PER_M(0.24f) },
+          .damping_per_s = 1.5f, .drag_per_m = DRAG_PER_M(SCARF_KG_M2) },
         { UPPER_BODY | LOWER_BODY | ARMS, 0.058f } },
 };
 static const struct {
@@ -114,6 +117,7 @@ static void hold_to_body(HeroCloth *outfit, const BodyPose *pose);
 static void feel_wind(HeroCloth *outfit, const Skeleton *body, const WindField *wind,
                       const float *ground_m);
 static void find_eddies(Vec2 *eddies, const HeroCloth *outfit, const WindField *wind);
+static void keep_scarf_low(Cloth *cloth);
 static void keep_above_ground(Cloth *cloth, const float *ground_m);
 
 void hero_cloth_dress(HeroCloth *outfit, const Skeleton *body) {
@@ -340,6 +344,7 @@ static void move_with_body(HeroCloth *outfit, const Skeleton *body, const float 
         if (outfit->tail_low) {
             keep_tail_under_hat(outfit, &pose);
         }
+        keep_scarf_low(cloth);
         if (ground_m) {
             keep_above_ground(cloth, ground_m);
         }
@@ -368,7 +373,7 @@ static void feel_wind(HeroCloth *outfit, const Skeleton *body, const WindField *
         const float share =
             wind_height_factor(cloth->pos[i].z - ground_m[i], WIND_ROUGHNESS_SHORT_GRASS_M);
         const Vec2 mean = vec2_scale(open_wind, share);
-        const Vec2 eddy = vec2_scale(eddies[i], EDDY_SPREAD * vec2_len(mean));
+        const Vec2 eddy = vec2_scale(eddies[i], vec2_len(mean));
         const Vec2 at = { outfit->origin.x + cloth->pos[i].x, outfit->origin.y + cloth->pos[i].y };
         const bool is_ribbon = i >= cloth->pieces[OUTFIT_RIBBON_LEFT].first &&
                                i < cloth->pieces[OUTFIT_SLEEVE_LEFT].first;
@@ -401,10 +406,33 @@ static void find_eddies(Vec2 *eddies, const HeroCloth *outfit, const WindField *
         y[i] = from_y + (at.y + outfit->origin.z + at.z) / EDDY_M;
     }
     for (int32_t i = 0; i < count; i++) {
-        eddies[i].x = (noise2(x[i], y[i], EDDY_SEED) - 0.5f) / NOISE_SPREAD;
+        eddies[i].x = (noise2(x[i], y[i], EDDY_SEED) - 0.5f) * (EDDY_SPREAD / NOISE_SPREAD);
     }
     for (int32_t i = 0; i < count; i++) {
-        eddies[i].y = (noise2(x[i], y[i], EDDY_SEED + 1) - 0.5f) / NOISE_SPREAD;
+        eddies[i].y = (noise2(x[i], y[i], EDDY_SEED + 1) - 0.5f) * (EDDY_SPREAD / NOISE_SPREAD);
+    }
+    /* not her sleeves: a gust drew them off her forearms */
+    const int32_t below = outfit->cloth.pieces[OUTFIT_SASH_LEFT].first;
+    const float larger = EDDY_M / GUST_M;
+    for (int32_t i = below; i < count; i++) {
+        eddies[i].x += (noise2(x[i] * larger, y[i] * larger, EDDY_SEED + 2) - 0.5f) *
+                       (GUST_SPREAD / NOISE_SPREAD);
+    }
+    for (int32_t i = below; i < count; i++) {
+        eddies[i].y += (noise2(x[i] * larger, y[i] * larger, EDDY_SEED + 3) - 0.5f) *
+                       (GUST_SPREAD / NOISE_SPREAD);
+    }
+}
+
+/* The ends of the scarf never rise over their knot, or from the camera they stand on her head. */
+static void keep_scarf_low(Cloth *cloth) {
+    for (int32_t part = OUTFIT_SCARF_LONG; part <= OUTFIT_SCARF_SHORT; part++) {
+        const ClothPiece *piece = &cloth->pieces[part];
+        const float knot_m = cloth->pos[piece->first].z;
+        for (int32_t i = piece->first + piece->cols; i < piece->first + piece->cols * piece->rows;
+             i++) {
+            cloth->pos[i].z = fminf(cloth->pos[i].z, knot_m);
+        }
     }
 }
 

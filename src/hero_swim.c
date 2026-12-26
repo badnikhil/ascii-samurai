@@ -60,6 +60,8 @@ Input hero_swim_input(const HeroSwim *swim, const Input *in, bool sword_is_out) 
         hers.pressed[ACT_ATTACK] = hers.held[ACT_ATTACK] = false;
         hers.pressed[ACT_THROW] = hers.held[ACT_THROW] = hers.released[ACT_THROW] = false;
         hers.pressed[ACT_JUMP] = false;
+        hers.pressed[ACT_INTERACT] = hers.held[ACT_INTERACT] = false; /* nor does she kneel */
+        hers.pressed[ACT_SIT] = hers.held[ACT_SIT] = false;
         hers.pressed[ACT_SHEATHE] = sword_is_out;
     }
     return hers;

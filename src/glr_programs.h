@@ -22,6 +22,8 @@ typedef enum {
     UNIT_WIND,
     UNIT_SHADOW_NEAR,
     UNIT_SHADOW_FAR,
+    UNIT_NEAR_DEEP, /* the same two maps, for whoever asks how far off it is that throws */
+    UNIT_FAR_DEEP,
     UNIT_PICTURE,
     UNIT_GLOW,
     UNIT_CELLS,
@@ -38,6 +40,7 @@ typedef enum {
     UNIT_FALLEN,
     UNIT_DEPTH,
     UNIT_SQUARES,
+    UNIT_SHELTER,
     UNIT_SKY_SHADE,
     UNIT_SKY,
     UNIT_RINGS,
@@ -53,6 +56,7 @@ typedef enum {
     PROGRAM_HER_UNDER_WHOLE, /* these two are the same without holes: see glr_people.c */
     PROGRAM_HER,
     PROGRAM_HER_WHOLE,
+    PROGRAM_HER_THROUGH, /* where something hides her */
     PROGRAM_THINGS,
     PROGRAM_LAND,
     PROGRAM_LAND_SHADOW,
@@ -61,6 +65,9 @@ typedef enum {
     PROGRAM_BANK_LAND,
     PROGRAM_CRACKED_LAND, /* in any weather */
     PROGRAM_LAND_IN_RAIN, /* all squares but the cracked ones, when the ground is wet */
+    PROGRAM_LAND_IN_SNOW, /* all of them, when snow lies */
+    PROGRAM_SNOWFALL,
+    PROGRAM_FOOTPRINTS,
     PROGRAM_SEA,
     PROGRAM_SKY,
     PROGRAM_POND,
@@ -71,6 +78,10 @@ typedef enum {
     PROGRAM_FIREFLIES,
     PROGRAM_BLOW,
     PROGRAM_BAMBOO,
+    PROGRAM_TREE_BODY,
+    PROGRAM_TREE_SHADOW,
+    PROGRAM_TREE_SIGNS,
+    PROGRAM_BAMBOO_CUT, /* stumps and what fell from them */
     PROGRAM_RINGS,
     PROGRAM_SKY_SHADE,
     PROGRAM_RAYS_TRACE, /* these two: glr_rays.c */
@@ -93,6 +104,8 @@ typedef enum {
     PROGRAM_FALL_WATER,
     PROGRAM_FALL_POOL,
     PROGRAM_FALL_MIST,
+    PROGRAM_DEER,
+    PROGRAM_DEER_SHADOW,
     PROGRAM_COUNT
 } ProgramId;
 
@@ -105,4 +118,5 @@ void glr_programs_shutdown(void);
 GLuint glr_program(ProgramId id);
 void glr_program_use(ProgramId id, LookPass pass);
 GLint glr_program_place(ProgramId id, const char *name); /* of a uniform */
+void glr_programs_mirror(bool is_on); /* from now on these draw what the water shows */
 #endif

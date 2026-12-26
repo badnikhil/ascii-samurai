@@ -4,7 +4,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "glr_programs.h"
 #include "hero_mesh.h"
 
 static GLuint bones_buffer;
@@ -172,4 +171,19 @@ static bool is_sent(MeshBuffers *buffers, const SolidMesh *mesh) {
         buffers->sent_count = mesh->index_count;
     }
     return false;
+}
+
+void glr_mesh_draw(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from, LookPass pass) {
+    const ProgramId program = pass == PASS_PICTURE ? PROGRAM_MESH : PROGRAM_MESH_SHADOW;
+    glr_program_use(program, pass);
+    glUniform3f(glr_program_place(program, "uFrom"), from.x, from.y, from.z);
+    glBindVertexArray(buffers->mesh_vao);
+    glDrawElements(GL_TRIANGLES, mesh->index_count, GL_UNSIGNED_INT, NULL);
+}
+
+void glr_mesh_draw_letters(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from) {
+    glr_program_use(PROGRAM_THINGS, PASS_PICTURE);
+    glUniform3f(glr_program_place(PROGRAM_THINGS, "uFrom"), from.x, from.y, from.z);
+    glBindVertexArray(buffers->letter_vao);
+    glDrawArraysInstanced(GL_TRIANGLES, 0, VERTICES_PER_LETTER, mesh->letter_count);
 }

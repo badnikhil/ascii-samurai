@@ -7,6 +7,7 @@
 #include "almanac.h"
 #include "app.h"
 #include "celestial.h"
+#include "loop_gap.h"
 #include "platform.h"
 #include "wav.h"
 
@@ -20,6 +21,7 @@ typedef struct { /* what a headless run has open besides the app */
     Wav wav;                          /* its file is NULL when none is asked for */
     float *gpu_ms, *cpu_ms, *both_ms; /* per frame, in one block that gpu_ms owns */
     double sum_step_ms, sum_draw_ms;
+    uint8_t *first_picture, *last_picture; /* of a take; owned, one block */
 } HeadlessRun;
 
 static int run_headless(App *app);
@@ -33,6 +35,7 @@ static bool headless_close(HeadlessRun *run, const Args *a);
 static float headless_step(App *app, HeadlessRun *run, float shown);
 static void note_times(App *app, HeadlessRun *run, int32_t frame);
 static void dump_stills(const Args *a, int32_t frame);
+static bool keep_for_loop(const App *app, HeadlessRun *run, int32_t frame);
 static void print_summary(const App *app, HeadlessRun *run, double took_s);
 static void print_sim_summary(const Sim *sim);
 static void print_frame_times(float *cpu_ms, float *gpu_ms, float *both, int32_t frames);
@@ -120,6 +123,9 @@ static bool headless_play(App *app, HeadlessRun *run) {
         }
         note_times(app, run, f);
         dump_stills(a, f);
+        if (a->has_take && run->is_drawn && !keep_for_loop(app, run, f)) {
+            return false;
+        }
     }
     print_summary(app, run, platform_seconds() - start_s);
     return true;
@@ -144,6 +150,7 @@ static bool headless_open(HeadlessRun *run, const Args *a) {
 
 static bool headless_close(HeadlessRun *run, const Args *a) {
     free(run->gpu_ms);
+    free(run->first_picture);
     const bool film_is_whole = !run->film || fclose(run->film) == 0;
     if (!film_is_whole) {
         fprintf(stderr, "main: %s is not whole\n", a->film_path);
@@ -161,7 +168,7 @@ static float headless_step(App *app, HeadlessRun *run, float shown) {
     shown += run->film ? ui_pace(&app->ui, &app->scene) : 1;
     if (shown > 1) {
         shown -= 1;
-        if (app->args.play_path) {
+        if (app->args.play_path || app->args.has_take) {
             app_run_steps(app, 1);
         } else {
             app_step_built_in_script(app);
@@ -196,6 +203,29 @@ static void dump_stills(const Args *a, int32_t frame) {
     }
 }
 
+/* A reel begins again after its last picture: how far that one is from the first. */
+static bool keep_for_loop(const App *app, HeadlessRun *run, int32_t frame) {
+    const int32_t w = app->ui.settings.fb_w, h = app->ui.settings.fb_h;
+    const size_t bytes = (size_t)w * (size_t)h * 3;
+    if (frame == 0) {
+        run->first_picture = malloc(2 * bytes);
+        run->last_picture = run->first_picture ? run->first_picture + bytes : NULL;
+        return run->first_picture && glr_read_pixels(run->first_picture);
+    }
+    if (frame != app->args.frames - 1) {
+        return true;
+    }
+    if (!glr_read_pixels(run->last_picture)) {
+        return false;
+    }
+    const LoopGap gap = loop_gap(run->first_picture, run->last_picture, w, h);
+    printf("loop: from the last picture to the first %.2f of 255 on the mean, %.1f in the worst "
+           "square of %d pixels (at %d, %d); brightness %.2f and %.2f\n",
+           (double)gap.mean, (double)gap.worst, LOOP_SQUARE_PX, gap.worst_x, gap.worst_y,
+           (double)gap.last_bright, (double)gap.first_bright);
+    return true;
+}
+
 static void print_summary(const App *app, HeadlessRun *run, double took_s) {
     const int32_t frames = app->args.frames;
     printf("%d steps in %.2f s: cpu step %.3f ms, draw %.3f ms; grid hash %08x\n", frames, took_s,
@@ -225,6 +255,7 @@ static void hold_orbit(App *app, int32_t frame) {
     orbit->yaw_rad = remainderf((a->yaw_deg + turned_deg) * DEG, TAU_F);
     orbit->held_pitch = a->pitch_deg * DEG;
     orbit->distance_m = orbit->prev_distance_m = orbit->wanted_m = a->distance_m;
+    orbit->kick = orbit->prev_kick = 0;
 }
 
 /* The sim knows no view: without --play the same seed and frame count print the same line in every

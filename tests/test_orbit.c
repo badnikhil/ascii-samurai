@@ -28,7 +28,8 @@ static Vec3 feet_at(const Terrain *t, float x, float y);
 FIXTURE(Hills, hills_setup, hills_teardown)
 
 TEST(perspective_puts_what_is_ahead_in_the_middle_and_right_to_the_right) {
-    const OrbitView view = { { 3, 4, 5 }, { 0, 1, 0 }, { 1, 0, 0 }, { 0, 0, 1 }, 10 };
+    const OrbitView view = { { 3, 4, 5 }, { 0, 1, 0 }, { 1, 0, 0 }, { 0, 0, 1 }, 10,
+                             ORBIT_HALF_VIEW };
     const Mat4 to_screen = orbit_matrix(&view, (Vec3){ 0, 0, 0 }, ASPECT);
     const Vec3 ahead = on_screen(&to_screen, (Vec3){ 3, 14, 5 });
     CHECK_NEAR(ahead.x, 0, 1e-5);
@@ -237,4 +238,28 @@ static Vec3 on_screen(const Mat4 *to_screen, Vec3 at) {
 
 static Vec3 feet_at(const Terrain *t, float x, float y) {
     return (Vec3){ x, y, terrain_height(t, x, y) };
+}
+
+/* he holds the key: the sky comes into the picture with her still in it; he lets go: all as before */
+TEST(camera_sinks_behind_her_while_he_looks_up) {
+    Terrain level;
+    REQUIRE(terrain_init(&level, 64, 64));
+    const Vec3 feet = { 32, 32, 0 };
+    Orbit orbit = orbit_start(feet);
+    const OrbitView usual = orbit_view(&orbit, &level, 1);
+    orbit.looks_up = true;
+    for (int32_t i = 0; i < 180; i++) {
+        orbit_step(&orbit, feet, 1.0f / 60);
+    }
+    const OrbitView low = orbit_view(&orbit, &level, 1);
+    CHECK(low.fwd.z > 0.03f);
+    CHECK_NEAR(vec3_dot(low.right, usual.right), 1, 1e-5); /* it never turns */
+    const Vec3 to_feet = vec3_sub(feet, low.eye);
+    CHECK(vec3_dot(to_feet, low.up) / vec3_dot(to_feet, low.fwd) > -ORBIT_HALF_VIEW);
+    orbit.looks_up = false;
+    for (int32_t i = 0; i < 300; i++) {
+        orbit_step(&orbit, feet, 1.0f / 60);
+    }
+    CHECK_NEAR(orbit_view(&orbit, &level, 1).eye.z, usual.eye.z, 1e-3);
+    terrain_shutdown(&level);
 }

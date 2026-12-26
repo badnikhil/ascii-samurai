@@ -1,5 +1,7 @@
 #include "sim_hero.h"
 
+#include <stdlib.h>
+
 #include "grass_shock.h"
 #include "grass_trail.h"
 #include "hero_distance.h"
@@ -7,10 +9,14 @@
 #include "physics_constants.h"
 #include "river_flow.h"
 #include "sim_grass.h"
+#include "sim_lantern.h"
+#include "sim_koi.h"
 
 #define BOWS_SINK_M 0.11f /* TASTE: under a load as heavy as she is */
 #define BOWS_LEAN 0.16f
+#define HER_BOW_RAD 0.7f /* 40 degrees: to those she respects */
 #define LEG_AHEAD_S 0.5f /* a step of hers: so far ahead she has not trodden yet */
+#define SILK_TAKES_UP 1.5f    /* times its own mass of water, dripping wet */
 #define SPLASHES_FROM_M 0.06f /* water this deep and deeper */
 #define WADE_LEAN 0.16f       /* TASTE: into water up to her breast, as she goes */
 #define FALL_CARRIES_MPS 0.7f /* what comes down has to run away under her: assumed */
@@ -20,7 +26,10 @@ static float grass_before(const Grass *grass, const Entity *hero);
 static float load_on(const FallWater *water, const Entity *hero);
 static void bow_under(HeroStance *stance, float load_n);
 static void shock_goes_on(Sim *sim);
+static HerParts parts_of_her(Sim *sim);
 static void duel_goes_on(Sim *sim);
+static void exchange_goes_on(Sim *sim);
+static void fight_moved_her(Sim *sim, Vec3 feet, float cloth_s);
 static void stand_gait_still(Sim *sim);
 static HeroWater water_round(const Sim *sim, const FallWater *water, const Entity *hero);
 static void feet_splash(Sim *sim, const bool *stood);
@@ -35,9 +44,28 @@ void sim_set_hero(Sim *sim, int32_t entity) {
     stand_gait_still(sim);
 }
 
+void sim_learn_moves(Sim *sim) {
+    free(sim->walk);
+    sim->walk = hero_walk_learn();
+    sim->gait.walk = sim->walk;
+    hero_sword_forget(sim->lessons);
+    sim->lessons = hero_sword_learn();
+    sim->sword.moves = sim->lessons ? sim->lessons->move : NULL;
+}
+
 void sim_begin_duel(Sim *sim, uint32_t seed, Vec2 place, Vec2 way) {
     sim_place_hero(sim, place);
     duel_begin(&sim->duel, &sim->terrain, seed, place, way);
+}
+
+void sim_begin_exchange(Sim *sim, Vec2 place, float way_rad) {
+    sim_place_hero(sim, place);
+    if (!exchange_begin(&sim->exchange, &sim->terrain, place, way_rad)) {
+        return; /* exchange.h has said why */
+    }
+    exchange_goes_on(sim);
+    skeleton_begin_step(&sim->gait.body);
+    hero_cloth_dress(&sim->outfit, &sim->gait.body);
 }
 
 void sim_set_hero_pace(Sim *sim, HeroPace pace) {
@@ -110,7 +138,8 @@ Entity sim_hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surfa
     const Swordswoman she = { &sim->hero, &sim->sword, hero };
     const EntitySurroundings around = { &sim->terrain, &sim->colliders };
     Input hers = hero_keep_distance(&she, &around, in);
-    if (SWORD_MOVES[sim->sword.move].hands_low_m > 0 && hero_sword_in_cut(&sim->sword)) {
+    if (hero_sword_move(&sim->sword, sim->sword.move)->hands_low_m > 0 &&
+        hero_sword_in_cut(&sim->sword)) {
         hers.move = (Vec2){ 0, 0 }; /* so low down she can neither walk nor leap */
         hers.pressed[ACT_JUMP] = false;
         if (!sim->gait.foot[SIDE_LEFT].planted || !sim->gait.foot[SIDE_RIGHT].planted) {
@@ -132,6 +161,16 @@ Entity sim_hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surfa
                                       fmaxf(round.level_m - hero->pos.z, 0), round.load_n,
                                       round.flow_mps });
     return *hero;
+}
+
+/* only standing, and with the sword in its sheath */
+void sim_hero_step_bow(Sim *sim, const Input *in) {
+    const bool may = sim->hero_entity != SIM_NO_HERO && sim->sword.move == MOVE_SHEATHED &&
+                     sim->gait.vigour < 0.1f && vec2_len(in->move) <= 0;
+    if (may && in->pressed[ACT_BOW]) {
+        hero_bow_begin(&sim->bow);
+    }
+    hero_bow_step(&sim->bow, may, SIM_DT_S);
 }
 
 void sim_hero_carry_body(Sim *sim) {
@@ -156,10 +195,14 @@ void sim_hero_end_step(Sim *sim, const Entity *before) {
 void sim_hero_body_step(Sim *sim, const FallWater *water) {
     if (sim->duel.runs && sim->hero_entity != SIM_NO_HERO) {
         duel_goes_on(sim);
+    } else if (sim->exchange.runs && sim->hero_entity != SIM_NO_HERO) {
+        exchange_goes_on(sim);
     } else if (sim->hero_entity != SIM_NO_HERO) {
         const HeroMotion motion = sim_hero_motion(sim);
         sim->gait.stance = hero_sword_stance(&sim->sword);
+        sim->gait.stance.bow_rad = hero_bow_rad(&sim->bow, HER_BOW_RAD);
         bow_under(&sim->gait.stance, load_on(water, &sim->world.ents[sim->hero_entity]));
+        knocker_hand_stance(&sim->knocker_hand, &sim->gait.stance);
         const Entity *hero = &sim->world.ents[sim->hero_entity];
         const float speed_mps = hypotf(hero->vel.x, hero->vel.y);
         const float wades = clampf(sim->swim.water.level_m - hero->pos.z, 0, 1);
@@ -174,8 +217,12 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
             hero_swim_pose(&sim->gait.body, &sim->swim, motion.heading_rad, hero->pos.z);
             hero_swim_float_cloth(&sim->swim, &sim->outfit, &sim->gait.body, SIM_DT_S);
         }
+        sim_lantern_body(sim);
+        sim_koi_body(sim);
+        sim->sword.swims = hero_swim_takes_arms(&sim->swim, hero->pos.z);
         const SwordSurroundings near = { &sim->terrain, &sim->colliders, &sim->bodies };
         hero_sword_hold(&sim->sword, &sim->gait.body, &near, SIM_DT_S);
+        knocker_hand_reach(&sim->knocker_hand, &sim->knocker, &sim->gait.body);
         katana_step(&sim->thrown, SIM_DT_S);
         bandits_step(&sim->bandits, &sim->terrain, sim->wind.mean_mps, SIM_DT_S);
         if (sim->sit.sits) {
@@ -183,6 +230,7 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
             shock_goes_on(sim);
         }
         sim->outfit.bed_lower_m = hero->sunk_m;
+        sim->outfit.cloth.soaked = SILK_TAKES_UP * hero_swim_wetness(&sim->swim);
         sim->outfit.tail_low = sim->swim.share > 0; /* no hair floats up through her hat */
         hero_cloth_step(&sim->outfit, &sim->gait.body, &sim->wind, &sim->terrain, SIM_DT_S);
     }
@@ -266,27 +314,46 @@ static void shock_goes_on(Sim *sim) {
     sim->outfit.shock = *shock;
 }
 
-/* The fight moves her: the entity, which the camera and the world know, follows. */
+static HerParts parts_of_her(Sim *sim) {
+    return (HerParts){ &sim->gait.body, &sim->sword, &sim->sit, &sim->thrown, &sim->outfit };
+}
+
 static void duel_goes_on(Sim *sim) {
-    const HerParts her = { &sim->gait.body, &sim->sword, &sim->sit, &sim->thrown, &sim->outfit };
+    const HerParts her = parts_of_her(sim);
     duel_step(&sim->duel, &sim->terrain, &her, &sim->bandits, SIM_DT_S);
+    fight_moved_her(sim, duel_her_feet(&sim->duel, &sim->terrain),
+                    duel_cloth_s(&sim->duel, SIM_DT_S));
+}
+
+static void exchange_goes_on(Sim *sim) {
+    const HerParts her = parts_of_her(sim);
+    exchange_step(&sim->exchange, &sim->terrain, &her, &sim->bandits, SIM_DT_S);
+    const Vec3 hips = sim->gait.body.joint[JOINT_PELVIS];
+    const Vec3 feet = { hips.x, hips.y, terrain_height(&sim->terrain, hips.x, hips.y) };
+    fight_moved_her(sim, feet, SIM_DT_S);
+}
+
+/* The entity, which the camera and the world know, follows; then what hangs on her and on them. */
+static void fight_moved_her(Sim *sim, Vec3 feet, float cloth_s) {
     Entity *hero = &sim->world.ents[sim->hero_entity];
     const Vec3 was = hero->pos;
-    entity_place(hero, duel_her_feet(&sim->duel, &sim->terrain));
+    entity_place(hero, feet);
     hero->prev = was;
     hero->grounded = true;
     bandits_step(&sim->bandits, &sim->terrain, sim->wind.mean_mps, SIM_DT_S);
-    hero_cloth_step(&sim->outfit, &sim->gait.body, &sim->wind, &sim->terrain,
-                    duel_cloth_s(&sim->duel, SIM_DT_S));
+    hero_cloth_step(&sim->outfit, &sim->gait.body, &sim->wind, &sim->terrain, cloth_s);
 }
 
 static void stand_gait_still(Sim *sim) {
     sim->sit = (HeroSit){ 0 };
+    sim->kneel = (HeroKneel){ 0 };
+    sim->lantern_hand = (LanternHand){ 0 };
     sim->thrown = (ThrownKatana){ 0 };
     hero_swim_reset(&sim->swim);
     if (sim->hero_entity == SIM_NO_HERO) {
-        sim->gait = (HeroGait){ 0 };
-        sim->sword = (HeroSword){ 0 };
+        sim->gait = (HeroGait){ .walk = sim->gait.walk };
+        sim->sword = (HeroSword){ .moves = sim->sword.moves };
+        sim->bow = (HeroBow){ 0 };
         sim->outfit = (HeroCloth){ 0 };
         return;
     }

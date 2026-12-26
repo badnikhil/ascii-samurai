@@ -37,7 +37,7 @@ static void draw_bodies(const LookScene *look, const GlrPeople *people, ProgramI
     if (id == PROGRAM_MESH || id == PROGRAM_MESH_SHADOW) {
         glUniform3f(glr_program_place(id, "uFrom"), 0, 0, 0);
     }
-    if (look->folk.index_count > 0) {
+    if (look->folk.index_count > 0 && id != PROGRAM_HER_THROUGH) {
         glBindVertexArray(people->folk->mesh_vao);
         glDrawElements(GL_TRIANGLES, look->folk.index_count, GL_UNSIGNED_INT, NULL);
     }

@@ -10,7 +10,7 @@
 static Ui fresh_ui(void);
 
 TEST(usage_lists_every_scene) {
-    char text[4096];
+    char text[8192];
     FILE *file = tmpfile();
     REQUIRE(file != NULL);
     args_usage(file);

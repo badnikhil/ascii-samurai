@@ -3,6 +3,7 @@
  * sim knows nothing of it. glr_lamps.c works out their shadows, lamps.glsl their light. */
 #ifndef LOOK_LAMPS_H
 #define LOOK_LAMPS_H
+#include "lamp_orders.h"
 #include "lantern_swing.h"
 #include "look_set.h"
 #include "sky_light.h"
@@ -47,7 +48,7 @@ typedef struct {
 } LampLight;
 
 typedef struct {
-    Vec4 state[LOOK_LAMPS];          /* tilt east and north, height of the hook, 0 out .. 1 lit */
+    Vec4 state[LOOK_LAMPS];          /* tilt east and north, height of the hook, 0 out .. 1 lit, above 1: it flares */
     LampLight lights[LAMPS_SHINING]; /* a lamp keeps its place here as long as it is near */
     float haze;                      /* look_lamp_haze */
     /* of those that hang: before and after the last step of the simulation that they have seen */
@@ -58,6 +59,8 @@ typedef struct {
 typedef struct {
     const SkyLight *sky;
     const WindField *wind;
+    const LampOrders *orders; /* or NULL: every lamp keeps its hours */
+    double now_s;             /* of the moment, on the clock of the orders */
     double calendar_day; /* clock_calendar_day */
     float time_s; /* of play; the lanterns swing on by the steps since the last time */
     uint32_t seed;       /* of RNG_STREAM_LAMPS */
@@ -68,6 +71,8 @@ void look_lamps_collect(LookLamps *lamps, const LookSet *set, const LampMoment *
 
 /* 0..1: does the lamp burn? It is lit when the sun is low, and blown out late in the evening. */
 float look_lamp_lit(double calendar_day, float sun_z, uint8_t house, int32_t lamp, uint32_t seed);
+/* 0..1: how much of their light falls about `at`, metres from LampMoment.origin; no shadows */
+float look_lamps_on(const LookLamps *lamps, Vec3 at);
 /* 0..1: how much of their light hangs in the air: damp air shows it, dry air does not */
 float look_lamp_haze(float relative_humidity);
 /* about 1: soft, with a rare dip */

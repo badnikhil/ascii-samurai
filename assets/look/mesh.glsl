@@ -28,7 +28,7 @@ void main() {
         return;
     }
     if (uPass == 3 && (vStuff == HAIR || vStuff == TAIL)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } // single hairs are thinner than a line
-    float grow = uPass == 3 ? 2.4 / screen.z * length(vPos - eye.xyz) : 0.0;
+    float grow = uPass == 3 ? 1.4 / screen.z * length(vPos - eye.xyz) : 0.0;
     gl_Position = mirrored_on_screen(vPos + vNormal * grow);
     gl_Position.z -= nearer_z(nearer_m(vStuff), gl_Position.w);
 }
@@ -73,6 +73,11 @@ void main() {
             uint own = hash_at(ivec2(floor(on_it)), 53u);
             float skin = ink_at(float(int[](5, 56, 3, 88, 11, 10, 40, 6)[own & 7u]), vec2(fract(on_it.x), 1.0 - fract(on_it.y))); // % X # x + * H &
             fill *= mix(1.0, mix(0.22, 1.5 + 1.1 * unit(hash_u(own)), skin), 0.35 + 0.65 * close_by(screen.z / length(eye.xyz - vPos)));
+        }
+        if (has_snow() && normalize(vNormal).z > 0.30 && vStuff != 21 && vStuff != 22 && vStuff != 23 && vStuff != SHOJI && vStuff != FLAME && vStuff != 26) {
+            float on = snow_on_thing(vPos, normalize(vNormal), vStuff == 17 || vStuff == 18 || vStuff == SET_TILE || vStuff == LANTERN);
+            bool is_low = on > 0.0 && vNormal.z > 0.7 && vStuff != SET_TILE && vStuff != LANTERN; // PERF: a roof is over the lamps
+            fill = mix(fill, snow_light(stage_here(normalize(vNormal)) + (is_low ? max(lamp_seen(lamp_sum(vPos + vec3(0.0, 0.0, 0.05), normalize(vNormal), ON_SOIL)) - lamp_seen(vLamps), 0.0) : vec3(0.0)), 1.0, normalize(vNormal)) * 0.66, smoothstep(0.006, 0.030, on));
         }
         vec3 least = uMirror == 0.0 ? vec3(0.0009, 0.0010, 0.0018) : !is_puddle_at(at_water()) ? vec3(0.0022, 0.0075, 0.0080) : 0.6 * puddle_body();
         float left = world_left(vStuff == 21 || vStuff == 22 || vStuff == 23 || vStuff == SHOJI || vStuff == LANTERN);

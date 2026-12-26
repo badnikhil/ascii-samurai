@@ -64,6 +64,11 @@ static Vec3 to_side(Vec3 place, int32_t side) {
     return place;
 }
 
+float hero_swim_takes_arms(const HeroSwim *swim, float feet_m) {
+    return fmaxf(swim->share,
+                 smoothf(WADE_ARMS_FROM_M, WADE_ARMS_FULL_M, swim->water.level_m - feet_m));
+}
+
 void hero_swim_pose(Skeleton *body, const HeroSwim *swim, float heading_rad, float feet_m) {
     const BodyAxes level = body_axes((Vec3){ 0, 0, 1 }, heading_rad, 0);
     const float wades = smoothf(WADE_ARMS_FROM_M, WADE_ARMS_FULL_M, swim->water.level_m - feet_m);

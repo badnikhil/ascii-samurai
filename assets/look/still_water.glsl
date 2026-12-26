@@ -74,9 +74,9 @@ vec3 still_water(vec2 top, float z, float deep, vec3 bed, float px_m) {
     float wave = swell_over(place + across * off.x + ahead * off.y, screen.w), night = 1.0 - direct.w, cell_px = CELL_M.x / px_m;
     Heaven sky_ = sky_shown(from, 0.007 * swell_slope(place, screen.w));
     float bank = bank_before(top + 0.05 * swell_slope(place, screen.w), z, sky_, rough_at(vec2(3.2 * dot(place, across), 0.35 * dot(place, ahead)), 5.0));
-    vec3 heaven = sky_in_water(sky_, vec3(0.62, 1.12, 0.98), vec3(0.35, mix(0.012, 0.030, direct.w), 1.0)) * (1.0 - 0.88 * bank);
+    vec3 heaven = sky_in_water(sky_, vec3(0.30, 1.16, 1.12), vec3(0.35, mix(0.012, 0.030, direct.w), 1.0)) * (1.0 - 0.88 * bank);
     float middle = smoothstep(0.05, 0.9, deep), bottom = smoothstep(0.34, 0.03, deep);
-    vec3 dark = vec3(0.0022, 0.0085, 0.0095) * mix(0.6, 1.5, direct.w) * mix(1.5, 0.75, middle);
+    vec3 dark = vec3(0.0010, 0.0105, 0.0125) * mix(0.6, 1.5, direct.w) * mix(1.5, 0.75, middle);
     vec3 body = mix(dark + heaven * mirror_of(sky_), bed * 0.22, bottom * 0.7);
     float glyph = one_of((seed & 4u) == 0u ? FOUR(94, 13, 94, 29) : FOUR(94, 14, 13, 94), seed); // ~ - ~ = ~ . - ~
     float light = 0.20 + mix(0.55, 1.5 * wave * wave, direct.w) * (0.6 + 0.8 * unit(hash_u(seed ^ 3u)));

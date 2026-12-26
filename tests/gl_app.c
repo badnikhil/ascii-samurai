@@ -23,7 +23,7 @@ TEST_F(Window, game_starts_with_the_look_ahead_of_the_settings) {
 TEST_F(Window, game_starts_with_her_speeds_of_the_settings) {
     App *app = fixture->app;
     app_free(app);
-    app->ui.settings.hero_pace = (HeroPace){ 1.8f, 5, 8 };
+    app->ui.settings.hero_pace = (HeroPace){ 1.8f, 5, 8, 0 };
     REQUIRE(app_init(app));
     CHECK_NEAR(app->scene.sim.hero.pace.walk_mps, 1.8f, 0.0);
     CHECK_NEAR(app->scene.sim.hero.pace.sprint_mps, 8, 0.0);

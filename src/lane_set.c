@@ -3,6 +3,7 @@
 #include "lane_garden.h"
 #include "lane_house.h"
 #include "lane_pine.h"
+#include "look_knocker.h"
 
 const Vec4 LANE_STONES[LANE_FLAGS] = {
     { -8.05f, -0.95f, 0.62f, 0.48f }, { -6.70f, -0.72f, 0.60f, 0.50f },
@@ -19,5 +20,6 @@ void lane_dress(LookSet *set) {
     set->pond = (Vec4)LANE_POND_M;
     lane_house_build(set);
     lane_garden_build(set);
+    look_knocker_build(set, (Vec3)LANE_KNOCKER_M, (Vec2)LANE_KNOCKER_WAY);
     pine_grow(&set->mesh, LANE_PINE_M);
 }

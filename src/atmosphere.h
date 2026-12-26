@@ -47,6 +47,8 @@ typedef struct {
     AtmosphereConfig config;
     bool is_held;
     float held_rain_mm_h;   /* 0: as much as the regime has */
+    bool holds_cold;        /* and the temperature is held_c */
+    float held_c;
     double calendar_day;    /* the moment the values above stand at */
     int32_t hour;           /* of the calendar, counted from its first */
     Regime ahead;           /* the regime of the hour after it */
@@ -68,11 +70,19 @@ void atmosphere_settle(Atmosphere *air, double calendar_day);
 void atmosphere_hold(Atmosphere *air, Regime regime);
 /* the same with a regime that has about so much rain, and exactly so much of it; 0: a clear sky */
 void atmosphere_hold_rain(Atmosphere *air, float rate_mm_h);
+/* the same as cold as that all day and night: so much falls as snow, 0: a clear cold sky */
+void atmosphere_hold_snow(Atmosphere *air, float rate_mm_h, float temp_c);
 void atmosphere_release(Atmosphere *air); /* the chain goes on where the calendar is */
 /* How often it rains from now on. The weather is then that of the new share, past and future, and
  * the air goes there with its usual lags. */
 void atmosphere_set_rain_share(Atmosphere *air, float rain_share);
 float atmosphere_relative_humidity(const Atmosphere *air); /* 0..1, of the moment */
+/* the part of what falls that comes down as rain, 0..1; the rest is snow */
+static inline float atmosphere_melted(const Atmosphere *air) {
+    return clampf((air->temp_c - ATMOSPHERE_SNOW_BELOW_C) /
+                      (ATMOSPHERE_SLEET_BELOW_C - ATMOSPHERE_SNOW_BELOW_C),
+                  0, 1);
+}
 /* how fast a wet surface in the open dries, not counting sunshine on it */
 float atmosphere_evaporation_mm_h(const Atmosphere *air);
 

@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "glr_frame.h"
 #include "glr_lamps.h"
 #include "glr_sky_shade.h"
 #include "glr_rings.h"
@@ -24,12 +25,14 @@
     SHARED(LOOK_SPHERES) SHARED(LOOK_GUST_BINS) SHARED(LOOK_LAMPS) SHARED(LOOK_FRONT_M)            \
     SHARED(LOOK_SEED_BOX_M) SHARED(LOOK_LEAN_MAX_RAD) SHARED(ORBIT_NEAR_M)                         \
     SHARED(LAMPS_SHINING) SHARED(LAMPS_WITH_SHADOW) SHARED(LAMP_REACH_M)                           \
-    SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(FORMS_MAX)                                                       \
+    SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(FORMS_MAX)                                    \
     SHARED(LOOK_DEEP_M) SHARED(LOOK_FAST_MPS) SHARED(GRAIN_TEXELS)                                 \
     SHARED(STREWN_TEXELS) SHARED(STREWN_CELLS) SHARED(COMBED_LAYER) SHARED(LOOK_WATER_MM)          \
     SHARED(KOI_RING_MPS) SHARED(LAND_PLAIN) SHARED(LAND_BANK) SHARED(LAND_WILD)                    \
     SHARED(LAND_CRACKED) SHARED(LOOK_SQUARE_M) SHARED(QUALITY_BLUR) SHARED(QUALITY_TRACED)         \
-    SHARED(QUALITY_FAR) SHARED(QUALITY_SMALL) SHARED(ORBIT_HALF_VIEW) SHARED(ORBIT_FAR_M) SHARED(SKY_SHADE_DEEP_M) SHARED(RINGS_MAX) SHARED(RINGS_TEXELS) SHARED(RINGS_TEXEL_M) SHARED(RINGS_M)          \
+    SHARED(QUALITY_FAR) SHARED(QUALITY_SMALL) SHARED(ORBIT_HALF_VIEW) SHARED(ORBIT_FAR_M)          \
+    SHARED(SKY_SHADE_DEEP_M) SHARED(SHADOW_DEEP_M) SHARED(RINGS_MAX) SHARED(RINGS_TEXELS)          \
+    SHARED(RINGS_TEXEL_M) SHARED(RINGS_M)          \
     "#define STREWN_TALL 1.375\n#define COMBED_M 8.0\n"
 /* clang-format on */
 
@@ -44,6 +47,8 @@ static const char *const SAMPLERS[UNIT_COUNT] = {
     [UNIT_WIND] = "uWind",
     [UNIT_SHADOW_NEAR] = "uShadowNear",
     [UNIT_SHADOW_FAR] = "uShadowFar",
+    [UNIT_NEAR_DEEP] = "uNearDeep",
+    [UNIT_FAR_DEEP] = "uFarDeep",
     [UNIT_PICTURE] = "uPicture",
     [UNIT_GLOW] = "uGlow",
     [UNIT_CELLS] = "uCells",
@@ -60,6 +65,7 @@ static const char *const SAMPLERS[UNIT_COUNT] = {
     [UNIT_FALLEN] = "uFallen",
     [UNIT_DEPTH] = "uDepth",
     [UNIT_SQUARES] = "uSquares",
+    [UNIT_SHELTER] = "uShelter",
     [UNIT_SKY_SHADE] = "uSkyShade",
     [UNIT_SKY] = "uSky",
     [UNIT_RINGS] = "uWaves",
@@ -73,6 +79,7 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_HER_UNDER_WHOLE] = "her_under",
     [PROGRAM_HER] = "her",
     [PROGRAM_HER_WHOLE] = "her",
+    [PROGRAM_HER_THROUGH] = "her",
     [PROGRAM_THINGS] = "things",
     [PROGRAM_LAND] = "land",
     [PROGRAM_LAND_SHADOW] = "land",
@@ -81,6 +88,9 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_BANK_LAND] = "wild_land",
     [PROGRAM_CRACKED_LAND] = "wild_land",
     [PROGRAM_LAND_IN_RAIN] = "wild_land",
+    [PROGRAM_LAND_IN_SNOW] = "wild_land",
+    [PROGRAM_SNOWFALL] = "snowfall",
+    [PROGRAM_FOOTPRINTS] = "footprints",
     [PROGRAM_SEA] = "sea",
     [PROGRAM_SKY] = "sky",
     [PROGRAM_POND] = "pond",
@@ -91,6 +101,10 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_FIREFLIES] = "fireflies",
     [PROGRAM_BLOW] = "blow",
     [PROGRAM_BAMBOO] = "bamboo",
+    [PROGRAM_TREE_BODY] = "tree_body",
+    [PROGRAM_TREE_SHADOW] = "tree_body",
+    [PROGRAM_TREE_SIGNS] = "tree_signs",
+    [PROGRAM_BAMBOO_CUT] = "bamboo",
     [PROGRAM_RINGS] = "rings",
     [PROGRAM_SKY_SHADE] = "sky_shade",
     [PROGRAM_RAYS_TRACE] = "rays",
@@ -113,6 +127,8 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_FALL_WATER] = "fall_water",
     [PROGRAM_FALL_POOL] = "fall_pool",
     [PROGRAM_FALL_MIST] = "fall_mist",
+    [PROGRAM_DEER] = "deer",
+    [PROGRAM_DEER_SHADOW] = "deer",
 };
 /* clang-format on */
 
@@ -122,19 +138,24 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
 static const char *const DEFINED[PROGRAM_COUNT] = {
     [PROGRAM_MESH_SHADOW] = "#define DEPTH_ONLY\n",
     [PROGRAM_LAND_SHADOW] = "#define DEPTH_ONLY\n",
+    [PROGRAM_TREE_SHADOW] = "#define DEPTH_ONLY\n",
+    [PROGRAM_DEER_SHADOW] = "#define DEPTH_ONLY\n",
     [PROGRAM_HER_UNDER_WHOLE] = "#define WHOLE\n",
     [PROGRAM_HER_WHOLE] = "#define WHOLE\n",
+    [PROGRAM_HER_THROUGH] = "#define THROUGH\n",
+    [PROGRAM_BAMBOO_CUT] = "#define CUT\n",
     [PROGRAM_RAYS_TRACE] = "#define TRACE\n",
     [PROGRAM_PLAIN_LAND] = "#define LAND LAND_PLAIN\n",
     [PROGRAM_BANK_LAND] = "#define LAND LAND_BANK\n",
     [PROGRAM_WILD_LAND] = "#define LAND LAND_WILD\n",
     [PROGRAM_CRACKED_LAND] = "#define LAND LAND_CRACKED\n" IN_RAIN,
     [PROGRAM_LAND_IN_RAIN] = "#define LAND LAND_WILD\n" IN_RAIN,
+    [PROGRAM_LAND_IN_SNOW] = "#define LAND LAND_WILD\n#define IN_SNOW true\n",
 };
 
 /* what every program begins with, in this order */
-static const char *const SHARED_PARTS[] = { "common", "meadow",      "falling_water", "still_water",
-                                            "lamps",  "letter_ramp", "stuff" };
+static const char *const SHARED_PARTS[] = { "common",      "snow",  "meadow",      "falling_water",
+                                            "still_water", "lamps", "letter_ramp", "stuff" };
 #define SHARED_CHARS (sizeof SHARED_PARTS / sizeof SHARED_PARTS[0] * SHADER_CHARS)
 
 static GLuint program[PROGRAM_COUNT];
@@ -259,4 +280,13 @@ static GLuint program_from(const char *shared, const char *body, const char *def
     free(source[0]);
     free(source[1]);
     return linked;
+}
+
+void glr_programs_mirror(bool is_on) {
+    static const ProgramId MIRRORED[] = { PROGRAM_MESH, PROGRAM_THINGS, PROGRAM_FIREFLIES,
+                                          PROGRAM_FALL_ROCK, PROGRAM_DEER };
+    for (size_t i = 0; i < sizeof MIRRORED / sizeof MIRRORED[0]; i++) {
+        glr_program_use(MIRRORED[i], PASS_PICTURE);
+        glUniform1f(glr_program_place(MIRRORED[i], "uMirror"), is_on);
+    }
 }

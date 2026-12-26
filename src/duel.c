@@ -11,7 +11,6 @@
 #define CHIN_PER_S 4.5f
 #define DROPS_HARDER 1.6f
 #define SHINES_MPS 40.0f
-#define SHEATH_RISES 0.12f
 
 typedef enum {
     FROM_BANK,  /* the river behind them, the men come from the right */
@@ -44,9 +43,6 @@ static const Framing SITS = { FROM_BANK, 0.25f, -0.22f, 5.6f, 0.17f, 30, 0.37f }
                      GUARD = { FROM_FRONT, -0.9f, 0.20f, 4.1f, 0.04f, 2.0f, 0.50f },
                      THEY_FALL = { FROM_FRONT, -1.9f, 0.15f, 6.5f, 0.10f, 2.5f, 0.50f };
 
-/* THROWER's sheath in his sash, (forward, left, up) from the pelvis, for legs as long as hers */
-static const Vec3 SHEATH_AT = { 0.13f, 0.175f, 0.135f }, SHEATH_WAY = { -0.84f, 0.22f, -0.42f };
-
 static void show_man(const Fighter *f, Bandit *man) {
     man->body = f->body;
     man->sword_prev[SIDE_RIGHT] = f->sword.prev;
@@ -55,13 +51,7 @@ static void show_man(const Fighter *f, Bandit *man) {
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         man->grip[side] = f->grip[side];
     }
-    const float s = f->make.build.hip_m / HIP_HEIGHT_M;
-    man->sheath_prev = man->sheath;
-    man->sheath.mouth = vec3_add(f->body.joint[JOINT_PELVIS],
-                                 body_axes_vector(&f->body.pelvis, vec3_scale(SHEATH_AT, s)));
-    Vec3 way = body_axes_vector(&f->body.pelvis, SHEATH_WAY);
-    way.z = fminf(way.z, SHEATH_RISES); /* the sash gives: it does not stand up from who lies */
-    man->sheath.to_tip = vec3_norm(way);
+    bandits_wear_sheath(man);
 }
 
 static const Fighter *her_of(const Duel *duel) {

@@ -63,7 +63,7 @@ void main() {
     sent.z = abs(sent.z);
     Heaven sky_ = sky_shown(vec3(way.xy, -way.z), 0.12 * wave.xy);
     vec3 sky_in = sky_.light * (1.25 + 0.6 * sky_.low) * mix(1.0, 1.0 - 0.75 * sky_.near, sky_.low), light = stage_of(vec3(vPos.xy, origin.w), normal) * mix(2.6, 1.0, lit_rgb.w);
-    vec3 body = mix(vec3(0.008, 0.045, 0.075), vec3(0.030, 0.150, 0.150), exp(-depth / 0.9));
+    vec3 body = mix(vec3(0.004, 0.045, 0.090), vec3(0.015, 0.160, 0.160), exp(-depth / 0.9));
     body = mix(body, vec3(0.160, 0.140, 0.095), 0.75 * exp(-depth / 0.16)); // sand under it
     float coarse = coarse_at(px_m);
     vec2 over = signs_on(place + 0.5, px_m, vec2(0.170, 0.080) * coarse, along, 0.22, 0.80, 42u, FOUR(94, 29, 13, 94));

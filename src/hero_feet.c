@@ -17,6 +17,8 @@
 
 /* the foot's roll on the ground: heel strike, flat, up on the ball */
 #define HEEL_STRIKE_RAD 0.32f
+#define GLIDES 0.6f     /* TASTE */
+#define SLIDES 0.25f    /* on guard */
 #define FLAT_FROM 0.15f /* parts of the stance */
 #define HEEL_RISES_FROM 0.50f
 #define TOE_OFF_WALK_RAD 1.00f
@@ -68,6 +70,7 @@ static void feel_for_ground(HeroGait *gait, const GaitStep *now, int32_t side);
 static void set_down(HeroGait *gait, const GaitStep *now, int32_t side, Vec2 at);
 static void hang_in_air(HeroGait *gait, const GaitStep *now, int32_t side);
 static float strike_pitch(const HeroGait *gait);
+static float glides(const HeroGait *gait);
 static Vec3 ankle_over(Vec3 sole, float heading_rad, float pitch_rad);
 static float drop_to_reach(Vec3 hip, Vec3 ankle);
 static bool reaches(Vec3 hip, Vec3 ankle);
@@ -152,7 +155,8 @@ static void roll_on_ground(HeroGait *gait, const GaitStep *now, int32_t side) {
         pitch = strike_pitch(gait) * (1 - part / FLAT_FROM);
     } else if (part > HEEL_RISES_FROM) {
         float rise = fminf((part - HEEL_RISES_FROM) / (1 - HEEL_RISES_FROM), 1);
-        pitch = -lerpf(TOE_OFF_WALK_RAD, TOE_OFF_RUN_RAD, gait->run) * gait->vigour * rise * rise;
+        pitch = -lerpf(TOE_OFF_WALK_RAD * glides(gait), TOE_OFF_RUN_RAD, gait->run) * gait->vigour *
+                rise * rise;
     }
     const float most = PITCH_MAX_RADPS * now->dt_s;
     const Foot before = *foot;
@@ -233,8 +237,9 @@ static void swing_to_landing(HeroGait *gait, const GaitStep *now, int32_t side) 
     glide(foot, (Arrival){ .at = landing, .vel = arrival, .in_s = left_s }, now->dt_s);
     foot->pitch_rad = lerpf(foot->lift_pitch_rad, strike_pitch(gait),
                             smooth(foot->swing / lerpf(0.7f, 0.95f, gait->run)));
-    const float lift_m = lerpf(lerpf(STEP_LIFT_M, WALK_LIFT_M, gait->vigour),
-                               fminf(RUN_LIFT_S * now->speed_mps, RUN_LIFT_MAX_M), gait->run);
+    const float lift_m =
+        lerpf(lerpf(STEP_LIFT_M, WALK_LIFT_M, gait->vigour) * (gait->stance.slides ? SLIDES : 1),
+              fminf(RUN_LIFT_S * now->speed_mps, RUN_LIFT_MAX_M), gait->run);
     const float was_m = foot->ankle.z;
     foot->ankle = foot->path;
     foot->ankle.z += lift_m * lift_shape(foot->swing);
@@ -325,7 +330,12 @@ static void hang_in_air(HeroGait *gait, const GaitStep *now, int32_t side) {
 
 /* a runner of her pace lands on the middle of the foot, a walker on the heel */
 static float strike_pitch(const HeroGait *gait) {
-    return HEEL_STRIKE_RAD * gait->vigour * (1 - gait->run);
+    return HEEL_STRIKE_RAD * gait->vigour * (1 - gait->run) * glides(gait);
+}
+
+/* In a hakama her soles stay nearer to level: she sets the feet down softly and lets them glide. */
+static float glides(const HeroGait *gait) {
+    return lerpf(1, gait->stance.slides ? SLIDES : GLIDES, hero_gait_recorded(gait));
 }
 
 /* Toes up, the foot turns on its heel; heel up, on its ball. */

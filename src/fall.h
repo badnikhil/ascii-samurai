@@ -50,6 +50,9 @@ typedef struct {
  * seed says which leg gives first and to which side he turns: three men, three seeds. */
 void fall_begin(Fall *fall, const Skeleton *now, Vec3 push_mps, const BodyBuild *build,
                 uint32_t seed);
+/* After fall_begin, for whoever was in the middle of a movement: each joint goes on with its own
+ * speed as well, and feet that stand stay. */
+void fall_keeps_speed(Fall *fall, const Vec3 mps[JOINT_COUNT]);
 /* Hurled: all of him goes with mps and turns with radps (by the right hand) about his middle. He
  * flies, reaches for the ground, comes down, slides and rolls on until that is used up. */
 void fall_throw(Fall *fall, const Skeleton *now, Vec3 mps, Vec3 radps, const BodyBuild *build,

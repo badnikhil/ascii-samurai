@@ -16,6 +16,16 @@
 #define MEN_COME_DOWN 0.28f
 #define HER_KG 54.0f
 #define FLAT_RAD 0.01f
+/* Snow under a sole: near freezing the grains slide over each other on films of water, a dull
+ * crunch. From some degrees below they break and stick and slip instead: it creaks, and the
+ * colder, the higher. TASTE, all of these numbers. */
+#define CREAKS_BELOW_C -1.0f
+#define CREAKS_FULL_C -8.0f
+#define CREAK_DB 57
+#define CREAK_HZ 420.0f
+#define CREAK_COLD_HZ 780.0f
+#define CREAK_S 0.11f
+#define CREAK_FALLS 0.72f /* its pitch, while the weight goes on */
 #define DULLER_PER_GRASS_M 8.0f /* grass between the sole and the ground */
 #define GRASS_FULL_M 0.4f       /* more under a sole sounds no louder */
 /* scraping */
@@ -41,6 +51,7 @@ static const StruckSound SOUND_OF[FOOTING_KINDS] = {
     [FOOTING_WOOD]     = { 125, 0.055f, 68, 0.002f, 0.024f, 67, {  300,  3800, 48000 } },
     /* the tone of a bubble of 6 mm, 3.26 m/s over its radius (Minnaert) */
     [FOOTING_WATER]    = { 540, 0.028f, 60, 0.016f, 0.140f, 67, {  450,  5200,  2500 } },
+    [FOOTING_SNOW]     = {  70, 0.030f, 52, 0.030f, 0.110f, 62, {  350,  3400,  1100 } },
 };
 static const StruckSound SOUND_OF_GRASS =
                          {   0, 0.010f,  0, 0.012f, 0.070f, 64, { 1300,  6800,  2600 } };
@@ -58,6 +69,8 @@ static float landing_mps(const Footsteps *steps, const Sim *sim, int32_t side);
 static Tread tread_at(const Sim *sim, PavedAt paved_at, Vec3 at, float hardness);
 static float hardness_of(float mass_share, float speed_mps);
 static void add_tread(Footsteps *steps, const Tread *tread, const Ears *ears, SoundStep *out);
+static void add_creak(Footsteps *steps, const Tread *tread, float temp_c, const Ears *ears,
+                      SoundStep *out);
 static void hear_men(Footsteps *steps, const Sim *sim, PavedAt paved_at, const Ears *ears,
                      SoundStep *out);
 static void hear_scraping(Footsteps *steps, const Sim *sim, PavedAt paved_at, const Ears *ears,
@@ -121,6 +134,9 @@ static void hear_foot(Footsteps *steps, const Sim *sim, PavedAt paved_at, const 
         const float speed_mps = landing_mps(steps, sim, side);
         const Tread tread = tread_at(sim, paved_at, at, hardness_of(mass_share, speed_mps));
         add_tread(steps, &tread, ears, out);
+        if (lands && tread.footing.kind == FOOTING_SNOW) {
+            add_creak(steps, &tread, sim->atmosphere.temp_c, ears, out);
+        }
     }
     steps->is_down[side] = foot->planted;
     /* the heel comes up later in the same stance: that is no second landing */
@@ -161,6 +177,25 @@ static void add_tread(Footsteps *steps, const Tread *tread, const Ears *ears, So
         *grass = struck(&steps->rng, &SOUND_OF_GRASS, tread->hardness);
         grass->noise_pa *= sqrtf(fminf(grass_m / GRASS_FULL_M, 1));
         ears_place(ears, tread->at, grass);
+    }
+}
+
+static void add_creak(Footsteps *steps, const Tread *tread, float temp_c, const Ears *ears,
+                      SoundStep *out) {
+    const float cold = clampf((temp_c - CREAKS_BELOW_C) / (CREAKS_FULL_C - CREAKS_BELOW_C), 0, 1);
+    SoundStrike *creak = cold > 0 ? sound_step_add(out) : NULL;
+    if (creak) {
+        const float hz =
+            lerpf(CREAK_HZ, CREAK_COLD_HZ, cold) * struck_varied(&steps->rng, 0.12f);
+        *creak = (SoundStrike){ .delay_s = 0.02f,
+                                .rise_s = 0.03f,
+                                .tone_pa = cold * struck_pascals(CREAK_DB) *
+                                           struck_varied(&steps->rng, 0.3f),
+                                .tone_hz = hz,
+                                .tone_to_hz = CREAK_FALLS * hz,
+                                .hold_s = CREAK_S,
+                                .tone_fade_s = 0.02f };
+        ears_place(ears, tread->at, creak);
     }
 }
 

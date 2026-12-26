@@ -152,7 +152,7 @@ TEST_F(Walk, each_ground_sounds_different) {
     static const float TONE_HZ[FOOTING_KINDS] = {
         [FOOTING_SOIL] = 72,   [FOOTING_SAND] = 58,     [FOOTING_WET_SAND] = 78,
         [FOOTING_STONE] = 165, [FOOTING_PEBBLES] = 115, [FOOTING_WOOD] = 125,
-        [FOOTING_WATER] = 540,
+        [FOOTING_WATER] = 540, [FOOTING_SNOW] = 70,
     };
     paved = all_paved;
     for (int32_t kind = 0; kind < FOOTING_KINDS; kind++) {

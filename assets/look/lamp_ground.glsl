@@ -12,6 +12,7 @@ in vec2 vXy;
 out vec4 outLight;
 void main() {
     vec3 pos = vec3(vXy, height_at(vXy)), upright = vec3(0.0, 0.0, 1.0);
+    if (has_snow()) pos.z += snow_depth(vXy, upright); // what is buried in it throws no shadow on it
     outLight = vec4(lamp_sums(pos, upright, vec2(ON_SOIL, ON_BLADES)), 0.0, 1.0);
 }
 #endif

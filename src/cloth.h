@@ -21,7 +21,7 @@
 #define CLOTH_SUBSTEPS 5
 #define CLOTH_FRICTION 0.3f         /* cloth on cloth */
 #define CLOTH_DRAG_COEFFICIENT 1.2f /* of a flat plate, and near enough of a rough round strand */
-#define CLOTH_NODES_MAX 160
+#define CLOTH_NODES_MAX 256
 #define CLOTH_PIECES_MAX 10
 #define CLOTH_LINKS_PER_NODE 6 /* at most: across 1, diagonals 2, stiffness 2, along 1 */
 #define CLOTH_LINKS_MAX (CLOTH_NODES_MAX * CLOTH_LINKS_PER_NODE)
@@ -71,6 +71,7 @@ typedef struct {
     /* what the owner writes after cloth_begin_step, for this step */
     Vec3 held_to[CLOTH_NODES_MAX];      /* where a held node is at its end */
     Vec3 air_mps[CLOTH_NODES_MAX];      /* the wind there */
+    float soaked;                       /* the water in it, as a share of its own mass; 0: dry */
     float caught_mps[CLOTH_PIECES_MAX]; /* how fast air flows into a closed piece from below, where
                                            it stops and pushes from inside */
     /* within a step */
