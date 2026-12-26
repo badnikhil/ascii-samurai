@@ -10,7 +10,7 @@
 #define RUN_STANCE_AHEAD 0.28f
 /* off the middle line, see FOOT_ASIDE_M */
 #define WALK_HALF_WIDTH_M 0.050f
-#define RUN_HALF_WIDTH_M 0.025f
+#define RUN_HALF_WIDTH_M 0.060f /* less, and one leg of her hakama hides the other */
 #define REST_FOOT_AHEAD_M 0.07f   /* the eased left foot, when she stands */
 #define PUSH_MAX_M 0.22f          /* a lean moves the feet this far at most against the hips */
 #define CATCH_S 0.15f             /* a whole swing of a foot that has to catch her */
