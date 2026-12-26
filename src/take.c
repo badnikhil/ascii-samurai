@@ -42,6 +42,7 @@ typedef struct { /* so many numbers, each from the word after the last, into the
 static bool read_lines(Take *take, FILE *file, const char *path);
 static bool is_whole(const Take *take, const char *path);
 static bool parse_header(Take *take, const Words *words);
+static bool parse_place(Take *take, const Words *words);
 static bool parse_way(Take *take, const Words *words);
 static bool parse_cue(Take *take, const Words *words);
 static bool parse_eye(Take *take, const Words *words);
@@ -55,6 +56,8 @@ static float speed_on(const TakeWay *way, float left_m);
 static void give_cues(const Take *take, TakeRun *run, Scene *scene, float at_s);
 static bool is_due(const TakeCue *cue, Vec2 her_m, float at_s);
 static void turn_her_head(const TakeRun *run, Sim *sim);
+static void begin_to_fill(TakeRun *run, const Snow *snow, float in_s);
+static void fill_prints(TakeRun *run, Snow *snow);
 static OrbitTripod tripod_at(const Take *take, const TakeRun *run, const Sim *sim, float at_s);
 static Vec2 her_place(const TakeRun *run, const Sim *sim);
 
@@ -146,6 +149,15 @@ static bool parse_header(Take *take, const Words *words) {
         take->day = ok ? (int32_t)day : 1;
         return ok;
     }
+    if (is(words, "place")) {
+        return parse_place(take, words);
+    }
+    if (is(words, "snow")) {
+        take->has_snow = true;
+        return parse_numbers(words, 1, (Numbers){ { &take->snow_mm_h, &take->snow_c }, 2 }) &&
+               take->snow_mm_h >= 0 && take->snow_mm_h <= SNOW_MOST_MM_H &&
+               take->snow_c >= SNOW_COLDEST_C && take->snow_c <= ATMOSPHERE_SNOW_BELOW_C;
+    }
     if (is(words, "rain")) {
         return parse_numbers(words, 1, (Numbers){ { &take->rain_mm_h }, 1 }) &&
                take->rain_mm_h >= 0 && take->rain_mm_h <= 200;
@@ -164,6 +176,18 @@ static bool parse_header(Take *take, const Words *words) {
     }
     return is(words, "start") &&
            parse_numbers(words, 1, (Numbers){ { &take->start_m.x, &take->start_m.y }, 2 });
+}
+
+static bool parse_place(Take *take, const Words *words) {
+    for (int32_t i = 0; i < PLACE_COUNT; i++) {
+        if (words->count == 4 && !strcmp(words->word[1], PLACE_NAMES[i])) {
+            take->place = (PlaceKind)i;
+            take->has_place = true;
+            return parse_numbers(words, 2, (Numbers){ { &take->off_place_m.x,
+                                                        &take->off_place_m.y }, 2 });
+        }
+    }
+    return false;
 }
 
 /* `pace` is kept in the way after the last one until that is given */
@@ -198,7 +222,8 @@ static bool parse_cue(Take *take, const Words *words) {
     } ORDERS[] = { [TAKE_LIGHT] = { "light", 2 },
                    [TAKE_OUT] = { "out", 2 },
                    [TAKE_LOOK] = { "look", 3 },
-                   [TAKE_AHEAD] = { "ahead", 0 } };
+                   [TAKE_AHEAD] = { "ahead", 0 },
+                   [TAKE_FILL] = { "fill", 1 } };
     for (size_t i = 0; i < sizeof ORDERS / sizeof ORDERS[0]; i++) {
         if (!is(words, ORDERS[i].order)) {
             continue;
@@ -211,7 +236,7 @@ static bool parse_cue(Take *take, const Words *words) {
         const char *when = words->word[1];
         cue->by_distance = !strncmp(when, BY, strlen(BY));
         return parse_number(when + (cue->by_distance ? strlen(BY) : 0), &cue->when) &&
-               !(cue->by_distance && cue->what == TAKE_AHEAD) &&
+               !(cue->by_distance && cue->what >= TAKE_AHEAD) &&
                parse_numbers(words, 2,
                              (Numbers){ { &cue->at_m.x, &cue->at_m.y, &cue->at_m.z },
                                         ORDERS[i].numbers });
@@ -258,6 +283,9 @@ static bool parse_whole(const Words *words, int32_t most, int32_t *out) {
 
 void take_begin(const Take *take, TakeRun *run, Scene *scene) {
     Sim *sim = &scene->sim;
+    if (take->has_place && !scene_go_to(scene, take->place, take->off_place_m)) {
+        fprintf(stderr, "take: the scene %s has no such place\n", take->scene);
+    }
     *run = (TakeRun){ .from_m = { sim->world.ents[scene->marker].pos.x,
                                   sim->world.ents[scene->marker].pos.y } };
     sim_place_hero(sim, vec2_add(run->from_m, take->start_m));
@@ -268,7 +296,11 @@ void take_begin(const Take *take, TakeRun *run, Scene *scene) {
     }
     wind_set_mean(&sim->wind, take->wind_mps);
     scene_start_at(scene, take->day, (double)take->hour * CLOCK_HOUR_S);
-    scene_hold_rain(scene, take->rain_mm_h);
+    if (take->has_snow) {
+        scene_hold_snow(scene, take->snow_mm_h, take->snow_c);
+    } else {
+        scene_hold_rain(scene, take->rain_mm_h);
+    }
     clock_set_time_scale(&sim->clock, 0);
     scene->orbit.tripod = scene->orbit.tripod_prev = tripod_at(take, run, sim, -take->lead_s);
 }
@@ -276,6 +308,7 @@ void take_begin(const Take *take, TakeRun *run, Scene *scene) {
 void take_step(const Take *take, TakeRun *run, Scene *scene, float at_s, Input *out_in) {
     give_cues(take, run, scene, at_s);
     turn_her_head(run, &scene->sim);
+    fill_prints(run, &scene->sim.snow);
     scene->orbit.tripod_prev = scene->orbit.tripod;
     scene->orbit.tripod = tripod_at(take, run, &scene->sim, at_s);
     *out_in = input_neutral();
@@ -364,6 +397,7 @@ static void give_cues(const Take *take, TakeRun *run, Scene *scene, float at_s) 
             };
             break;
         case TAKE_AHEAD: run->looks = false; break;
+        case TAKE_FILL: begin_to_fill(run, &scene->sim.snow, cue->at_m.x); break;
         }
     }
 }
@@ -380,6 +414,25 @@ static void turn_her_head(const TakeRun *run, Sim *sim) {
         const Vec3 way = vec3_sub(run->looks_at_m, sim->gait.body.joint[JOINT_HEAD]);
         gaze->left_rad = remainderf(atan2f(way.y, way.x) - sim->gait.heading_rad, TAU_F);
         gaze->up_rad = atan2f(way.z, vec2_len((Vec2){ way.x, way.y }));
+    }
+}
+
+/* The clock of a take stands, and with it the snowfall: here the hour it would need is played in
+ * seconds. The deepest print is level at the end of them. */
+static void begin_to_fill(TakeRun *run, const Snow *snow, float in_s) {
+    const uint32_t kept = snow->trodden < SNOW_PRINTS ? snow->trodden : SNOW_PRINTS;
+    float deepest_m = 0;
+    for (uint32_t i = 0; i < kept; i++) {
+        deepest_m = fmaxf(deepest_m, snow_print_deep_m(snow, &snow->prints[i]));
+    }
+    run->fills_s = fmaxf(in_s, SIM_DT_S);
+    run->fills_m = deepest_m / run->fills_s;
+}
+
+static void fill_prints(TakeRun *run, Snow *snow) {
+    if (run->fills_s > 0) {
+        snow->filled_m += (double)(run->fills_m * SIM_DT_S);
+        run->fills_s -= SIM_DT_S;
     }
 }
 

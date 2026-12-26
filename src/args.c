@@ -10,8 +10,6 @@
 
 #define PLACE_OFF_MOST_M 200.0f /* --place: farther off is another place */
 #define RAIN_MOST_MM_H 200      /* the hardest hour ever measured had 305 */
-#define SNOW_MOST_MM_H 20 /* as water */
-#define SNOW_COLDEST_C -30
 #define SNOW_USUAL_C -1.5f
 #define SETTING_LINE_CHARS 64
 

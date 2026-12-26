@@ -31,6 +31,7 @@ static void add_wheel(Site3 *site, float x, float y);
 static void add_torii(Site3 *site);
 static void add_paper_rope(Site3 *site, float half_m, float up_m);
 static void add_paper_lantern(Site3 *site, Vec3 hook);
+static void add_lantern_post(Site3 *site);
 
 void yard_add_faces(VillageLook *look, const Village *village, const Terrain *terrain) {
     Site3 site = { .look = look, .terrain = terrain, .seed = 0x7961u };
@@ -70,6 +71,12 @@ void yard_add_faces(VillageLook *look, const Village *village, const Terrain *te
         site.plot = village->torii;
         site.base_m = ground_at(&(Site3){ .terrain = terrain, .plot = site.plot }, 0, 0);
         add_torii(&site);
+    }
+    for (int32_t i = 0; i < village->post_count; i++) {
+        const LanternPost *post = &village->posts[i];
+        site.plot = (Plot){ post->foot_m, { 0, 0 }, post->arm_rad };
+        site.base_m = terrain_height(terrain, post->foot_m.x, post->foot_m.y);
+        add_lantern_post(&site);
     }
 }
 
@@ -370,6 +377,15 @@ static void add_paper_rope(Site3 *site, float half_m, float up_m) {
             }
         }
     }
+}
+
+static void add_lantern_post(Site3 *site) {
+    const float half = VILLAGE_POST_HALF_M, arm_m = 0.50f, arm_up_m = VILLAGE_POST_UP_M - 0.12f;
+    add_box(site, (Vec3){ -half, -half, -0.2f }, (Vec3){ half, half, VILLAGE_POST_UP_M },
+            FACE_WOOD);
+    add_box(site, (Vec3){ -0.12f, -0.03f, arm_up_m }, (Vec3){ arm_m + 0.08f, 0.03f, arm_up_m + 0.07f },
+            FACE_WOOD);
+    add_paper_lantern(site, (Vec3){ arm_m, 0, arm_up_m });
 }
 
 /* four sheets of paper between two boards, on a cord: over the heads of all who go through */

@@ -46,13 +46,15 @@ void village_look_collect(VillageLook *look, const Village *village, const Terra
         house_add_faces(look, &village->houses[i], terrain);
         tie_paper_to_lamps(look, first_face, first_lamp);
     }
+    const int32_t first_face = look->face_count - look->cut_count, first_lamp = look->lamp_count;
     yard_add_faces(look, village, terrain);
+    tie_paper_to_lamps(look, first_face, first_lamp);
     memmove(&look->faces[look->face_count - look->cut_count],
             &look->faces[VILLAGE_FACES_MAX - look->cut_count],
             (size_t)look->cut_count * sizeof *look->faces);
 }
 
-/* Lit paper belongs to the nearest lamp of its own house; only every other bay has one. */
+/* Lit paper belongs to the nearest lamp of its own house or yard; only every other bay has one. */
 static void tie_paper_to_lamps(VillageLook *look, int32_t first_face, int32_t first_lamp) {
     for (int32_t i = first_face; i < look->face_count - look->cut_count; i++) {
         VillageFace *face = &look->faces[i];

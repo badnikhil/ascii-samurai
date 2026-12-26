@@ -9,6 +9,8 @@
 #define MORE_FLAKES_POWER 0.45f /* by eye */
 #define SEEN_FROM_MM_H 0.01f
 #define PRINTS_SEEN_M 45.0f
+#define FROM_ABOVE 0.6f
+#define LEVEL_LEAST 0.35f
 #define CORNERS 6
 #define BREATH_SIGNS 170
 #define STEAMS_BELOW_C 9.0f /* breath is seen from about here on, */
@@ -97,8 +99,12 @@ void glr_snow_draw_fall(GLuint program, const LookScene *look, float share) {
     const float steams = clampf((STEAMS_BELOW_C - look->air_c) / STEAMS_WITHIN_C, 0, 1);
     glBindVertexArray(S.vao);
     glUseProgram(program);
-    draw_part(program, FLAKES, FLAKES_MOST * much);
-    draw_part(program, NEAR_FLAKES, NEAR_FLAKES_MOST * much);
+    const Vec3 about = vec3_sub(look->about, look->origin);
+    glUniform3f(glGetUniformLocation(program, "uAbout"), about.x, about.y, about.z);
+    /* as in glr_rain.c: a level look goes through more of them, and they are nearer to the lens */
+    const float level = clampf(-look->camera.fwd.z / FROM_ABOVE, LEVEL_LEAST, 1);
+    draw_part(program, FLAKES, FLAKES_MOST * much * level);
+    draw_part(program, NEAR_FLAKES, NEAR_FLAKES_MOST * much * level * level);
     set_hers(program, look, steams);
     draw_part(program, BREATH, look->has_her && steams > 0 ? BREATH_SIGNS : 0);
     set_hers(program, look, fminf(snow->shakes_mm_s, 1));

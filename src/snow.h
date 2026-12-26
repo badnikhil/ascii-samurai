@@ -27,6 +27,8 @@
 #define SNOW_SUN_STEP 0.5f  /* the same three in snow.glsl */
 #define SNOW_SUN_NORTH 0.8f /* the way to the sun of a winter day: due south, so high */
 #define SNOW_SUN_UP 0.6f
+#define SNOW_MOST_MM_H 20 /* what may be asked for, as water */
+#define SNOW_COLDEST_C -30
 #define SNOW_PRINTS 512 /* a power of two; 350 m of her way */
 #define SNOW_SHELTER_CELLS 256
 #define SNOW_SHELTER_CELL_M 0.5f

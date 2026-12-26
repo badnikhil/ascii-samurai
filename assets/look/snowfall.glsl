@@ -3,6 +3,7 @@
 #ifdef VERTEX
 uniform int uKind;   // 0 flakes; 1 the few between her and the eye, large and soon past; 2 her breath; 3 what falls off her
 uniform vec4 uHers;  // her way, m/s; how much of it there is, 0..1. Of kind 4, snow off a bamboo: where from; since when, s
+uniform vec3 uAbout; // what the picture is of: she, or what a camera that stands looks at
 uniform vec2 uDump;  // the ground under it; how much it was, 0..1
 out vec2 vAt;
 flat out vec4 vColour;
@@ -85,14 +86,14 @@ void main() {
     float turns = unit(one) + screen.w * fast / HIGH_M, down = fract(turns) * HIGH_M;
     uint again = hash_u(two ^ uint(int(floor(turns)))); // each time somewhere else
     vec2 start = vec2(unit(again), unit(hash_u(again))) * BOX;
-    vec3 middle = her.xyz;
+    vec3 middle = uAbout;
     vec2 xy = middle.xy + mod(start + air.xy * gets - mod(origin.xy, BOX) - middle.xy + 0.5 * BOX, BOX) - 0.5 * BOX;
     vec3 pos = vec3(xy, middle.z - 1.5 + HIGH_M - down);
     float edge = min(0.5 * BOX - max(abs(xy.x - middle.x), abs(xy.y - middle.y)), down); // it comes and goes softly
     if (uKind == 1) { // a small box on the way to the eye
         const vec3 ROUND = vec3(6.5, 6.5, 6.0);
         bool is_close = (four & 768u) == 0u; // a few right before the lens
-        middle = mix(eye.xyz, her.xyz, is_close ? 0.22 : 0.52);
+        middle = mix(eye.xyz, uAbout, is_close ? 0.22 : 0.52);
         pos = vec3(unit(one), unit(two), unit(hash_u(four))) * ROUND + vec3(air.xy * gets, -screen.w * fast);
         pos = middle + mod(pos - mod(origin.xyz, ROUND) - middle + 0.5 * ROUND, ROUND) - 0.5 * ROUND;
         vec3 off = 0.5 * ROUND - abs(pos - middle);
