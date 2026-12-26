@@ -30,8 +30,10 @@ vec3 yard_ground(Yard yard, vec3 ground, float signs, vec2 place, float px_m, ve
     float calm = max(yard.walked, yard.swept), coarse = coarse_at(px_m);
     // PERF: the signs come from the pictures of strewn.glsl, one look each: laid out here, sign by sign, they took 0.5 ms
     // feet and brooms make it light and smooth, with a little grit; where nobody walks it is darker and rough
-    vec2 grit = strewn(place * 1.03, px_m, 0.046 * coarse, 17); // , . ~ :
-    signs = mix(signs * 0.92, 0.52 + (0.18 + 0.52 * grit.y) * grit.x, 0.92 * smoothstep(0.15, 0.60, calm));
+    // Two lots, as on all land: a close dim one, or the path is paint; on it a few clear ones: many are a spotted cloth.
+    vec2 dust = strewn(vec2(0.86 * place.x - 0.51 * place.y, 0.51 * place.x + 0.86 * place.y), px_m, 0.060 * coarse, 2); // % : * ;
+    vec2 grit = strewn(place * 1.03, px_m, 0.050 * coarse, 17); // , . ~ :
+    signs = mix(signs * 0.92, mix(0.44 + (0.10 + 0.72 * dust.y) * dust.x, 1.00 + 0.45 * grit.y, grit.x), 0.92 * smoothstep(0.15, 0.60, calm));
     ground *= mix(0.70, 1.62, smoothstep(0.10, 0.75, yard.walked)) * mix(1.0, 1.12, yard.swept) * signs;
     if (yard.swept > 0.05) { // the strokes lie in fans
         float turn = 3.0 * rough_at(place, 9.7);
