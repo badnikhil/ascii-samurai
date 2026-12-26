@@ -21,10 +21,8 @@ static const Vec4 IN_RIVER[STONES] = { { 348.6f, 372.0f, 0.42f, 0.85f },
                                        { 341.6f, 371.4f, 0.36f, 0.80f },
                                        { 353.8f, 375.4f, 0.34f, 0.85f } };
 /* those that others have set on it farther up */
-static const Vec2 FROM_UPSTREAM[] = { { 352.5f, 373.2f },
-                                      { 355.5f, 376.0f },
-                                      { 357.5f, 378.5f },
-                                      { 359.6f, 379.6f },
+static const Vec2 FROM_UPSTREAM[] = { { 349.6f, 373.3f }, { 344.6f, 371.8f }, { 352.5f, 373.2f },
+                                      { 355.5f, 376.0f }, { 357.5f, 378.5f }, { 359.6f, 379.6f },
                                       { 361.8f, 381.5f } };
 
 const SceneDef scene_lantern = {
@@ -34,7 +32,7 @@ const SceneDef scene_lantern = {
     .setup = setup,
     .script = script,
     .places = { { "the bank", { 346.4f, 375.6f } } },
-    .seen_from = { 60, 38, 10 },
+    .seen_from = { 60, 38, 11 },
     .on_key = on_key,
     .key_names = { "rain", "a clear sky" },
     .dress = dress,

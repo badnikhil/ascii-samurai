@@ -11,9 +11,10 @@
 /* its image in the water, as broken signs: TASTE but for the place, which is that of a mirror */
 #define IMAGE_ROWS 7
 #define IMAGE_COLS 3
-#define IMAGE_TONE 0.30f
+#define IMAGE_TONE 0.50f
 
-static const SetWeave PAPER = { "#8@#", SET_LANTERN, { 0.038f, 0.050f }, 0.95f, 0.15f };
+static const SetWeave PAPER = { "#8@#", SET_LANTERN, { 0.043f, 0.048f }, 2.1f, 0.15f };
+static const SetWeave INSIDE = { "8#%8", SET_LANTERN, { 0.043f, 0.048f }, 2.8f, 0.15f };
 static const SetWeave RAFT = { "=-=", SET_BEAM, { 0.040f, 0.035f }, 2.4f, 0.2f };
 static const SetWeave DECK = { "=", SET_WOOD, { 0.040f, 0.040f }, 1.3f, 0.2f };
 
@@ -28,6 +29,18 @@ static void add_box(LookSet *set, Vec3 foot, float turn_rad, Vec2 half_high_m,
                                { -s, c, 0 },
                                { 0, 0, -1 } };
         set_cover(set, &side, (Vec2){ 2 * half, half_high_m.y }, weave);
+    }
+}
+
+/* the paper seen from within, over its rim */
+static void add_inside(LookSet *set, Vec3 foot, float turn_rad, float half, float high_m) {
+    for (int32_t i = 0; i < 4; i++) {
+        const float turn = turn_rad + 0.5f * PI_F * (float)i, c = cosf(turn), s = sinf(turn);
+        const SetFace side = { { foot.x + half * (c - s), foot.y + half * (s + c),
+                                 foot.z + high_m },
+                               { s, -c, 0 },
+                               { 0, 0, -1 } };
+        set_signs(set, &side, (Vec2){ 2 * half, high_m }, &INSIDE);
     }
 }
 
@@ -75,6 +88,7 @@ static void add_lantern(LookSet *set, const RiverLantern *l, Vec3 at, float turn
     add_deck(set, deck, turn_rad, half, &DECK);
     const int32_t vertices = set->mesh.vertex_count, letters = set->mesh.letter_count;
     add_box(set, deck, turn_rad, (Vec2){ paper, LANTERN_HIGH_M - RAFT_HIGH_M }, &PAPER);
+    add_inside(set, deck, turn_rad, paper - 0.004f, LANTERN_HIGH_M - RAFT_HIGH_M);
     for (int32_t i = vertices; i < set->mesh.vertex_count; i++) {
         set->mesh.vertices[i].part = (uint8_t)(lamp + 1);
     }

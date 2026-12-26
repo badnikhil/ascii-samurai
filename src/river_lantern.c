@@ -10,7 +10,7 @@
 
 #define MASS_KG 0.25f
 #define HALF_M (0.5f * LANTERN_RAFT_M)
-#define TOUCHES_M 0.115f /* it counts as round where it meets things */
+#define TOUCHES_M 0.125f /* it counts as round where it meets things */
 #define INERTIA_KGM2 (MASS_KG * LANTERN_RAFT_M * LANTERN_RAFT_M / 6)
 #define WATER_KGM3 1000.0f
 
@@ -312,9 +312,17 @@ static void feel_waves(RiverLantern *l, const Bodies *bodies) {
     }
 }
 
+/* the rain knows its curtains and what keeps it off only round her; farther away it is the mean */
+static float rain_on_it_mm_h(const RiverLantern *l, const LanternAround *around) {
+    const Vec2 at = { l->at.x, l->at.y }, off = vec2_sub(at, around->her_m);
+    const float known_m = 0.5f * RAIN_BOX_M - 1;
+    return fmaxf(fabsf(off.x), fabsf(off.y)) < known_m ? rain_rate_at(around->rain, at)
+                                                       : around->rain->rate_mm_h;
+}
+
 static void burn(RiverLantern *l, const LanternAround *around, float dt_s) {
     l->prev_glow = l->glow;
-    l->wet_mm += rain_rate_at(around->rain, (Vec2){ l->at.x, l->at.y }) / 3600 * dt_s;
+    l->wet_mm += rain_on_it_mm_h(l, around) / 3600 * dt_s;
     l->burns = l->burns && l->wet_mm < l->takes_mm;
     if (l->state == LANTERN_AFLOAT) {
         feel_waves(l, around->bodies);

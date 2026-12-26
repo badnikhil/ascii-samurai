@@ -16,10 +16,10 @@
 #include "wind.h"
 
 #define LANTERNS_MAX 12
-#define LANTERN_RAFT_M 0.20f  /* its side */
-#define LANTERN_PAPER_M 0.15f /* the same of the box on it */
-#define LANTERN_HIGH_M 0.21f  /* the raft with its paper */
-#define LANTERN_DRAFT_M 0.006f
+#define LANTERN_RAFT_M 0.22f  /* its side */
+#define LANTERN_PAPER_M 0.17f /* the same of the box on it */
+#define LANTERN_HIGH_M 0.235f /* the raft with its paper */
+#define LANTERN_DRAFT_M 0.005f
 
 typedef enum {
     LANTERN_NONE,
