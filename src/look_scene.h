@@ -34,6 +34,7 @@
 #include "look_tricks.h"
 #include "look_wet.h"
 #include "look_wind.h"
+#include "look_yards.h"
 #include "mat4.h"
 #include "orbit.h"
 #include "puddles.h"
@@ -102,6 +103,7 @@ typedef struct LookScene {
     void (*dressed_by)(LookSet *set);
     int32_t lamps_of_set; /* so many it was built with; behind them are those on the river */
     VillageLook village;  /* owned */
+    LookYards yards;      /* owned: the ground between its houses */
     LookLamps lamps;      /* of the set, at this moment */
     bool is_filmed;       /* by a camera that stands: she may be hidden, the eye stays as it is */
     LampEye lamp_eye;     /* and an eye that gets used to them, from picture to picture */

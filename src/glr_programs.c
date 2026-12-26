@@ -26,7 +26,7 @@
     SHARED(LOOK_SEED_BOX_M) SHARED(LOOK_LEAN_MAX_RAD) SHARED(ORBIT_NEAR_M)                         \
     SHARED(LAMPS_SHINING) SHARED(LAMPS_WITH_SHADOW) SHARED(LAMP_REACH_M)                           \
     SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(FORMS_MAX)                                    \
-    SHARED(LOOK_DEEP_M) SHARED(LOOK_FAST_MPS) SHARED(GRAIN_TEXELS)                                 \
+    SHARED(LOOK_DEEP_M) SHARED(LOOK_FAST_MPS) SHARED(GRAIN_TEXELS) SHARED(LOOK_YARDS_CART_M)       \
     SHARED(STREWN_TEXELS) SHARED(STREWN_CELLS) SHARED(COMBED_LAYER) SHARED(LOOK_WATER_MM)          \
     SHARED(KOI_RING_MPS) SHARED(LAND_PLAIN) SHARED(LAND_BANK) SHARED(LAND_WILD)                    \
     SHARED(LAND_CRACKED) SHARED(LAND_OPEN) SHARED(LOOK_SQUARE_M) SHARED(QUALITY_BLUR) SHARED(QUALITY_TRACED)         \
@@ -69,6 +69,7 @@ static const char *const SAMPLERS[UNIT_COUNT] = {
     [UNIT_SKY_SHADE] = "uSkyShade",
     [UNIT_SKY] = "uSky",
     [UNIT_RINGS] = "uWaves",
+    [UNIT_YARDS] = "uYards",
 };
 /* clang-format on */
 /* clang-format off */
@@ -163,7 +164,8 @@ static const char *const DEFINED[PROGRAM_COUNT] = {
 
 /* what every program begins with, in this order */
 static const char *const SHARED_PARTS[] = { "common",      "snow",  "meadow",      "falling_water",
-                                            "still_water", "seen",  "lamps", "letter_ramp", "stuff" };
+                                            "still_water", "yards", "seen", "lamps",
+                                            "letter_ramp", "stuff" };
 #define SHARED_CHARS (sizeof SHARED_PARTS / sizeof SHARED_PARTS[0] * SHADER_CHARS)
 
 static GLuint program[PROGRAM_COUNT];
