@@ -17,7 +17,7 @@ while [ $# -gt 0 ]; do # words and numbers in any order, up to the first option
   shift
 done
 case "$place" in
-  take)    exec ./game --take snowlane "$@" ;; # a short scene that plays by itself: snow, the last lantern
+  take)    ;; # a short scene that plays by itself: snow, the last lantern
   sun)     at=pond:17:-1 h=17.2 o=172:24:18 ;;
   sunset)  at=pond:17:-2 h=18.2 o=165:15:16 ;;
   lake)    at=pond:17:-2 h=18.9 o=165:15:16 ;; # the evening sky in calm water
@@ -46,4 +46,5 @@ a=(--view world --scene "$s" --start "$day:$h")
 [ -z "$HIGH" ] && a+=(--detail light)
 [ -n "$r" ] && a+=(--rain "$r")
 [ -n "$snow" ] && a+=(--snow "$snow")
+[ "$place" = take ] && a=(--take snowlane)
 exec ./game "${a[@]}" "$@"
