@@ -42,8 +42,10 @@ float bank_before(vec2 xy, float level, Heaven sky_, float ragged) {
     for (int i = 0; i < 6; i++) {
         float far = 0.25 * exp2(0.72 * float(i));
         vec2 there = xy + to * far + 0.5 * (ragged - 0.5) * right.xy;
+        float deep = water_at(there).x;
+        if (deep >= 0.1 - 0.35 * far) continue; // PERF: open water hides nothing
         vec4 tuft = tuft_at(there, vec2(0.0));
-        float top = height_at(there) + max(0.25, tuft.g * 2.55 * step(0.2, tuft.r) * (0.6 + 0.8 * ragged)) * step(water_at(there).x, 0.0) - level;
+        float top = height_at(there) + max(0.25, tuft.g * 2.55 * step(0.2, tuft.r) * (0.6 + 0.8 * ragged)) * step(deep, 0.0) - level;
         hides = max(hides, smoothstep(-0.10, 0.10, top - far * 0.35));
     }
     return hides * sky_.low;
@@ -88,16 +90,19 @@ vec3 still_water(vec2 top, float z, float deep, vec3 bed, float px_m) {
     at.y += 0.45 * (unit(hash_u(seed ^ 21u)) - 0.5);
     float ink = sign_ink(glyph, at, cell_px);
     float between = sign_ink(94.0, vec2(fract(grid.x + 0.37), fract(grid.y + 0.5)), cell_px) * (1.0 - ink) * (1.0 - bottom);
-    // stars stand still in the picture; the swell puts them out and lights them again
-    const float SKY_CELLS = 40.0;
-    vec2 heaven_at = (top - eye.xy) / (eye.z - z) * SKY_CELLS;
-    uint star = hash_at(ivec2(floor(heaven_at)), 7u);
-    vec2 in_star = (fract(heaven_at) - 0.3 - 0.4 * vec2(unit(hash_u(star ^ 1u)), unit(hash_u(star ^ 2u)))) * (eye.z - z) / SKY_CELLS;
-    in_star = vec2(dot(in_star, across), dot(in_star, ahead)) / CELL_M + 0.5;
-    float shine = sign_ink((star >> 9 & 3u) == 0u ? 11.0 : 10.0, in_star, cell_px) * step(unit(star), 0.11) * step(direct.w, 0.5) * night * (1.0 - bottom); // + *
+    float shine = 0.0;
+    if (night > 0.0 && direct.w < 0.5) { // stars stand still in the picture; the swell puts them out and lights them again
+        const float SKY_CELLS = 40.0;
+        vec2 heaven_at = (top - eye.xy) / (eye.z - z) * SKY_CELLS;
+        uint star = hash_at(ivec2(floor(heaven_at)), 7u);
+        vec2 in_star = (fract(heaven_at) - 0.3 - 0.4 * vec2(unit(hash_u(star ^ 1u)), unit(hash_u(star ^ 2u)))) * (eye.z - z) / SKY_CELLS;
+        in_star = vec2(dot(in_star, across), dot(in_star, ahead)) / CELL_M + 0.5;
+        shine = sign_ink((star >> 9 & 3u) == 0u ? 11.0 : 10.0, in_star, cell_px) * step(unit(star), 0.11) * night * (1.0 - bottom); // + *
+        if (shine > 0.0) shine *= (0.25 + 0.9 * unit(hash_u(star))) * smoothstep(0.15, 0.55, swell_over(place * 1.7, screen.w * 1.3));
+    }
     // the sky by Fresnel's law: little from above, much where the eye skims over the water
     float skims = 0.02 + 0.98 * pow(1.0 - from.z, 5.0);
-    vec3 above = sky_colour(from) * (1.0 - sky_.low);
+    vec3 above = sky_.low < 1.0 ? sky_colour(from) * (1.0 - sky_.low) : vec3(0.0);
     body += above * skims * 0.8;
     sign_ += above * skims * (0.6 + 1.6 * crest);
     float share = max(sun_share(way, 0.020), 0.55 * sky_.road * (1.0 - bank));
@@ -107,7 +112,7 @@ vec3 still_water(vec2 top, float z, float deep, vec3 bed, float px_m) {
     float disc = sign_ink(one_of(FOUR(94, 29, 94, 10), seed >> 7), at, cell_px); // ~ = ~ *
     vec3 seen = mix(body, sign_, max(ink, 0.30 * between));
     seen += sun_on_water() * (0.045 * share + share * 0.10 * disc + 1.5 * sun_on * disc);
-    return seen + vec3(0.50, 0.58, 0.72) * shine * (0.25 + 0.9 * unit(hash_u(star))) * smoothstep(0.15, 0.55, swell_over(place * 1.7, screen.w * 1.3));
+    return seen + vec3(0.50, 0.58, 0.72) * shine;
 }
 float swell(vec2 at, float t) { // 0..1, slow: a breath on a garden pond
     return 0.5 + 0.20 * sin(dot(at, vec2(2.1, 3.7)) - t * 0.9) + 0.17 * sin(dot(at, vec2(-3.3, 5.1)) - t * 1.3) + 0.13 * sin(dot(at, vec2(6.7, 2.3)) - t * 1.7);

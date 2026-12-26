@@ -77,6 +77,28 @@ TEST(each_ground_has_the_program_that_can_draw_it) {
     }
 }
 
+TEST(far_out_in_still_water_nothing_else_is_drawn) {
+    static Small small;
+    LookSquares squares;
+    dry_earth(&small);
+    for (int32_t post = 0; post < SIDE * SIDE; post++) { /* a lake from 16 to 47 each way */
+        const bool is_wet = post % SIDE / 16 % 3 != 0 && post / SIDE / 16 % 3 != 0;
+        small.water[post].depth = is_wet ? INT16_MAX / 4 : -INT16_MAX;
+    }
+    REQUIRE(look_squares_make(&squares, &small.land, SEA_M));
+    CHECK_INT(square_of(&squares, 30, 30), LAND_OPEN);
+    CHECK_INT(square_of(&squares, 16, 30), LAND_WILD); /* a post of the bank is asked for */
+    CHECK_INT(square_of(&squares, 4, 30), LAND_PLAIN);
+    REQUIRE(look_squares_halve(&squares));
+    CHECK_INT(squares.land[30 / 4 + 30 / 4 * squares.side], LAND_OPEN);
+    CHECK_INT(squares.land[16 / 4 + 30 / 4 * squares.side], LAND_WILD); /* some of each */
+    look_squares_free(&squares);
+    small.water[30 + 30 * SIDE].flow_x = INT16_MAX / 2;
+    REQUIRE(look_squares_make(&squares, &small.land, SEA_M));
+    CHECK_INT(square_of(&squares, 30, 30), LAND_WILD);
+    look_squares_free(&squares);
+}
+
 TEST(a_larger_square_has_all_that_is_in_its_four) {
     static Small small;
     LookSquares fine, coarse;

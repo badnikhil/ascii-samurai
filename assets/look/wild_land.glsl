@@ -2,7 +2,7 @@
 // It is several programs, for what is only compiled in costs time in every pixel. LAND says which (glr_land.c): each
 // draws the squares of the net that are its own (look_squares.h). RAIN: the ground may be wet and have puddles, which are
 // holes; without holes the card leaves out the ground that something hides before it is worked out.
-const bool IS_PLAIN = LAND == LAND_PLAIN, HAS_WATER = LAND >= LAND_WILD, HAS_CRACKS = LAND >= LAND_CRACKED;
+const bool IS_PLAIN = LAND == LAND_PLAIN, HAS_WATER = LAND >= LAND_WILD, HAS_CRACKS = LAND == LAND_CRACKED;
 #ifdef RAIN
 const bool HAS_RAIN = true;
 #else
@@ -48,9 +48,14 @@ void main() {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     vPos = vec3(0.0); vGround = vForm = vec4(0.0); vSlow = vec3(0.0); vUnder = vHollow = vShade = vSnow = 0.0;
     int land = land_of_square();
-    if (!HAS_SNOW && LAND != (HAS_RAIN && land < LAND_CRACKED ? LAND_WILD : land) || is_out_of_sight()) return; // another program's
+    if (land != LAND_OPEN && (HAS_SNOW || HAS_RAIN && land < LAND_CRACKED && !HAS_CRACKS)) land = LAND;
+    if (LAND != land || is_out_of_sight()) return; // another program's
     bool hole;
     vPos = land_point(hole, vUnder);
+    if (LAND == LAND_OPEN) {
+        gl_Position = hole ? vec4(2.0, 2.0, 2.0, 1.0) : to_screen * vec4(vPos, 1.0);
+        return;
+    }
     Slow slow = slow_of(vPos.xy);
     vGround = slow.ground;
     vSlow = vec3(slow.crest, slow.clumps, slow.drift);
@@ -342,6 +347,9 @@ vec3 snow_ground(vec2 place, float px_m, Lit lit, vec3 form) {
     float glint = step(0.975, fract(mark.y * 91.7 + dot(eye.xy + origin.xy, vec2(0.37, 0.23)))) * mark.x * (1.0 - smoothstep(0.02, 0.05, px_m));
     return snow_seen(light, mark) + light * 1.1 * glint * lit.not_shaded;
 }
+vec3 under_clouds(vec3 water, vec2 xy) { // foam stays white
+    return water * mix(1.0, mix(cloud_light(xy), 1.0, smoothstep(0.25, 0.50, luminance(water))), to_light.w);
+}
 void main() {
     vec2 xy = vPos.xy, place = to_world(xy);
     vec3 way_in = vPos - eye.xyz;
@@ -350,6 +358,12 @@ void main() {
     seen_from_m = max(far, fwd.w);
     vec4 water = water_at(xy);
     float z = height_at(xy);
+    if (LAND == LAND_OPEN) { // the long way below comes to the same
+        float deep = abs(fresh.z - z - water.x) < 0.3 ? max(fresh.z - vPos.z, 0.01) : frayed(place, water.x);
+        vec2 top = xy + way_in.xy / way_in.z * deep;
+        outColour = vec4((BLACK + under_clouds(still_water(top, vPos.z + deep, deep, vec3(0.0), px_m), xy)) * world_left(), 1.0);
+        return;
+    }
     if (IS_PLAIN) water.xyz = vec3(-LOOK_DEEP_M, 0.0, 0.0);
     // The pond is level, whatever its bed is like; and the rings of the land dip a little where they meet.
     bool is_pond = HAS_WATER && length(water.yz) < STILL_MPS && abs(fresh.z - z - water.x) < 0.3;
@@ -376,6 +390,15 @@ void main() {
         outColour = vec4((BLACK + boulder_over(vec3(0.0), to_world(top), stone, RIVER_STONE_M, on_river_stone(stage), px_m, 0.85)) * world_left(), 1.0);
         return;
     }
+    vec3 up = vec3(0.0, 0.0, 1.0);
+    bool is_still = is_wet && length(water.yz) < STILL_MPS;
+    if (is_wet && water.x > (is_still ? 0.40 : 0.75)) { // PERF: the bed is not seen, so nothing of it is asked for
+        float in_sun = is_still ? 1.0 : lit_at(vec3(top, vPos.z + water.x), up);
+        vec3 seen = under_clouds(water_over(water, top, stone, in_sun, vec3(0.0), px_m, way_in), xy);
+        if (stone.x > -0.45) seen = boulder_over(seen, to_world(top), stone, RIVER_STONE_M, vec3(0.0), px_m, 0.85); // its shade
+        outColour = vec4((BLACK + seen) * world_left(), 1.0);
+        return;
+    }
     float white = 0.0; // how much of the ground the snow hides
     if (HAS_SNOW && !is_wet) {
         white = snow_white(vSnow, place);
@@ -387,12 +410,10 @@ void main() {
     }
     vec2 frays; // so far off are the kinds of ground asked for: their borders are not straight
     int kind = kind_at(xy, place, water, z, frays);
-    vec3 up = vec3(0.0, 0.0, 1.0), form = normalize(vec3(-vForm.xy, 1.0));
+    vec3 form = normalize(vec3(-vForm.xy, 1.0));
     vec2 rained = !HAS_RAIN || is_wet || kind == SAND || kind == WET_SAND ? vec2(0.0, -1.0) : rain_on(xy);
     if (HAS_RAIN && rained.y > 0.0) discard; // a hole for pond.glsl
-    bool is_still = is_wet && length(water.yz) < STILL_MPS;
-    bool is_deep = is_wet && water.x > (is_still ? 0.40 : 0.75); // the bed is not seen
-    float not_shaded = is_still && is_deep ? 1.0 : is_wet ? lit_at(vec3(top, vPos.z + water.x), up) : lit_at(vPos, form); // the shadow maps are asked once
+    float not_shaded = is_wet ? lit_at(vec3(top, vPos.z + water.x), up) : lit_at(vPos, form); // the shadow maps are asked once
     Lit lit = lit_place(not_shaded, vPos, form);
     float wet = max(smoothstep(-0.14, -0.02, water.x), kind == WET_SAND ? mix(0.35, 0.85, smoothstep(0.34, 0.06, z - origin.w)) : 0.0);
     wet = max(wet, rained.x);
@@ -403,13 +424,12 @@ void main() {
         large = bank_stone(place, vec2(0.0), 0.95, 0.42, 63u);
         if (large.x < 0.0) small = bank_stone(place, vec2(4.0), 0.36, 0.75, 62u);
     }
-    // the dear part, the ground itself, only where it is seen: not under closed grass, a stone or deep water
-    bool is_hidden = low.a > 0.97 || is_deep || max(large.x, small.x) >= 0.0;
+    // the dear part, the ground itself, only where it is seen: not under closed grass or a stone
+    bool is_hidden = low.a > 0.97 || max(large.x, small.x) >= 0.0;
     vec3 seen = is_hidden ? vec3(0.0) : lit_ground(xy, place, kind, -water.w, wet, lit, frays);
     if (HAS_WATER && kind == WET_SAND) seen += 0.10 * sky_colour(normalize(vec3(way_in.xy, -way_in.z))) * smoothstep(0.30, 0.02, z - origin.w);
     if (is_wet) {
-        seen = water_over(water, top, stone, not_shaded, seen, px_m, way_in);
-        seen *= mix(1.0, mix(cloud_light(xy), 1.0, smoothstep(0.25, 0.50, luminance(seen))), to_light.w); // foam stays white
+        seen = under_clouds(water_over(water, top, stone, not_shaded, seen, px_m, way_in), xy);
     } else if (low.a <= 0.97) {
         if (!is_hidden) {
             float signs = kind_signs(place, px_m, kind);

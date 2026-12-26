@@ -15,10 +15,11 @@
 #define LAND_BANK 1    /* and the stones of a bank, but no water */
 #define LAND_WILD 2    /* and water, sand and rock */
 #define LAND_CRACKED 3 /* and cracks from a blow: these squares the shader finds itself */
+#define LAND_OPEN 4    /* nothing but still water, so deep that no bed is seen */
 
 typedef struct {
     int32_t side;  /* squares along one, a power of 2: at least as many as the land has */
-    uint8_t *land; /* owned: side * side of LAND_PLAIN .. LAND_WILD */
+    uint8_t *land; /* owned: side * side of LAND_PLAIN .. LAND_WILD, or LAND_OPEN */
 } LookSquares;
 
 /* False without memory: nothing is held then, and all the land counts as wild. */
