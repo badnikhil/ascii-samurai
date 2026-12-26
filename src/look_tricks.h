@@ -22,7 +22,9 @@
     TRICK(AIR, "air")         /* damp air shines round a lamp */                   \
     TRICK(TREES, "trees")     /* and their shadows */                              \
     TRICK(SKY, "sky")         /* clouds, sun, moon and stars; off: the plain colours */ \
-    TRICK(SNOW, "snow")       /* what falls and lies in the cold */
+    TRICK(SNOW, "snow")       /* what falls and lies in the cold */                \
+    TRICK(RAYS, "rays")       /* what water and wet ground throw back */           \
+    TRICK(RINGS, "rings")     /* waves on the water from whatever touches it */
 
 /* how much of the 3D picture a card has to do; auto: light on a slow one */
 typedef enum { DETAIL_AUTO, DETAIL_FULL, DETAIL_LIGHT } LookDetail;

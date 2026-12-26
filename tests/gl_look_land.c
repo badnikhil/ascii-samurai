@@ -155,7 +155,8 @@ static void lake_hides_what_of_her_is_under_it(Studio *studio) {
 
 static void there_is_a_sea_and_none_in_the_village(Studio *studio) {
     stand_at(studio, SEA_AT_M);
-    REQUIRE(take(studio, (Change){ .clouds = &CLEAR }, whole));
+    /* under the plain blue sky: clouds make it grey and green */
+    REQUIRE(take(studio, (Change){ .tricks_off = LOOK_SKY, .clouds = &CLEAR }, whole));
     CHECK(share_of_blue(whole) > 0.15);
     stand_at(studio, VILLAGE_AT_M);
     REQUIRE(take(studio, (Change){ 0 }, whole));

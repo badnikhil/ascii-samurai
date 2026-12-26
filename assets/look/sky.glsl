@@ -1,7 +1,7 @@
 // The sky. By steps (glr_sky.c): the clear air as a small picture; air and clouds, coarse; the whole of it with sun and
 // moon; stars; the letters of the clouds; a shooting star. Air and light carry no letters; clouds, moon and stars do.
 uniform int uStep;
-const int STEP_AIR = 0, STEP_CLOUDS = 1, STEP_WHOLE = 2, STEP_STARS = 3, STEP_LETTERS = 4, STEP_METEOR = 5, STEP_PLAIN = 6;
+const int STEP_AIR = 0, STEP_CLOUDS = 1, STEP_WHOLE = 2, STEP_STARS = 3, STEP_LETTERS = 4, STEP_METEOR = 5, STEP_PLAIN = 6, STEP_MIRROR = 7;
 uniform sampler2D uGlow;      // what the step before has made (the unit is that of the glow, which comes later)
 uniform vec4 uMoon;           // the way to it; w: 0..1 how much of it is seen
 uniform vec3 uLevels;         // how bright a clear sky is by the sun, by the moon; the magnitude of the faintest star
@@ -165,8 +165,8 @@ void main() {
     vAt = vec2(0.0); vInk = vec4(0.0); vPick = vec3(0.0);
     vec2 p = vec2((gl_VertexID & 1) * 4 - 1, (gl_VertexID & 2) * 2 - 1);
     vec2 off = p * 0.5 * screen.xy / screen.z;
-    vWay = uStep == STEP_AIR ? vec3(p * 0.5 + 0.5, 0.0) : fwd.xyz + right.xyz * off.x + up.xyz * off.y;
-    if (uStep == STEP_CLOUDS) {
+    vWay = uStep == STEP_AIR || uStep == STEP_MIRROR ? vec3(p * 0.5 + 0.5, 0.0) : fwd.xyz + right.xyz * off.x + up.xyz * off.y;
+    if (uStep == STEP_CLOUDS || uStep == STEP_MIRROR) {
         vGain = vec3(uLevels.x / mean_of(to_sun.xyz, 0.0), uLevels.y / mean_of(uMoon.xyz, 1.0), 0.0);
         // while it is up they get the light that she gets, red when it is low; when it has set, for some minutes
         // still that of clouds 6 km high
@@ -296,6 +296,13 @@ void main() {
         if (z < -0.33) { outColour = vec4(0.0); return; }
         vec3 way = vec3(cos(turn) * cos(high), sin(turn) * cos(high), sin(high));
         outColour = vec4(scattered(way, vec3(sqrt(max(1.0 - z * z, 0.0)), 0.0, z)) * 16.0, 1.0);
+        return;
+    }
+    if (uStep == STEP_MIRROR) { // for sky_colour() in common.glsl
+        float turn = (vWay.x - 0.5) * 2.0 * PI, high = vWay.y * vWay.y * 0.5 * PI;
+        vec3 there = vec3(cos(turn) * cos(high), sin(turn) * cos(high), sin(high));
+        vec4 over = clouds.z > 0.01 ? through_clouds(there) : vec4(0.0, 0.0, 0.0, 1.0);
+        outColour = vec4(clear_air(there) * over.w + over.rgb, 1.0);
         return;
     }
     vec3 way = normalize(vWay);

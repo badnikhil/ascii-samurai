@@ -4,6 +4,7 @@
 
 #include "glr_gl.h"
 #include "glr_programs.h"
+#include "glr_rings.h"
 #include "hero_hat.h"
 
 #define SHADOW_FAR_M 80.0f
@@ -22,6 +23,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
         hat_up, cracks[CRACKS_MAX];
     float quality[QUALITY_GROUPS];
     Vec4 snow_lies, snow, shelter;
+    Vec4 on_rings;
 } FrameBlock;
 
 static GLuint buffer;
@@ -92,6 +94,7 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
         .shock = look->shock,
         .hat = look->hat,
         .hat_up = vec4_of(look->hat_up, HAT_DEEP_M),
+        .on_rings = glr_rings_place(look),
     };
     add_snow(&block, look);
     memcpy(block.spheres, look->spheres, sizeof block.spheres);

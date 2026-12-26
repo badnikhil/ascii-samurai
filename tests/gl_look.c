@@ -49,8 +49,9 @@ TEST_F(Studio, every_trick_can_be_left_out_alone_and_does_something) {
     const LookClouds fair = { .share = 0.5f };
     REQUIRE(take(fixture, (Change){ .clouds = &fair }, whole));
     for (int32_t i = 0; i < LOOK_TRICK_COUNT; i++) {
-        /* only round a lamp: damp_air_shines_round_a_lantern; the others: the next test */
-        if ((1u << i) & (LOOK_AIR | LOOK_TREES | LOOK_SKY | LOOK_SNOW)) {
+        /* only round a lamp: damp_air_shines_round_a_lantern; or with water, or in the next test */
+        if ((1u << i) &
+            (LOOK_AIR | LOOK_TREES | LOOK_SKY | LOOK_SNOW | LOOK_RAYS | LOOK_RINGS)) {
             continue;
         }
         REQUIRE(take(fixture, (Change){ .tricks_off = 1u << i, .clouds = &fair }, other));
@@ -141,9 +142,9 @@ TEST(every_shader_of_the_world_knows_the_dimming) {
     static const char *const NOT_THE_WORLD[] = {
         "blow.glsl",         "develop.glsl",   "glow.glsl",         "her.glsl",
         "overlay.glsl",      "her_under.glsl", "stuff.glsl",        "letter_ramp.glsl",
-        "strewn.glsl",       "lamps.glsl",     "lamp_ground.glsl",  "lamp_shadow.glsl",
-        "letter_lamps.glsl", "meadow.glsl",    "falling_water.glsl", "still_water.glsl",
-        "snow.glsl",         "footprints.glsl" /* they multiply what is there */
+        "rings.glsl",        "strewn.glsl",    "lamps.glsl",        "lamp_ground.glsl",
+        "lamp_shadow.glsl",  "letter_lamps.glsl", "meadow.glsl",    "falling_water.glsl",
+        "still_water.glsl",  "snow.glsl",      "footprints.glsl" /* they multiply what is there */
     };
     static char text[1 << 16];
     DIR *folder = opendir("assets/look");

@@ -18,6 +18,8 @@
 #include "glr_people.h"
 #include "glr_programs.h"
 #include "glr_rain.h"
+#include "glr_rays.h"
+#include "glr_rings.h"
 #include "glr_sky.h"
 #include "glr_snow.h"
 #include "glr_textures.h"
@@ -102,6 +104,8 @@ bool glr_look_init(const GlrLookConfig *config) {
 void glr_look_draw(const LookScene *look, const GlrLayer *text, GlrTarget target) {
     glr_textures_bind();
     upload(look);
+    glBindVertexArray(L.empty_vao);
+    glr_rings_step(look);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
     draw_shadows(look);
@@ -143,6 +147,8 @@ void glr_look_shutdown(void) {
     glr_bamboo_shutdown();
     glr_trees_shutdown();
     glr_glow_shutdown();
+    glr_rays_shutdown();
+    glr_rings_shutdown();
     glr_sky_shutdown();
     glr_fall_shutdown();
     memset(&L, 0, sizeof L);
@@ -151,6 +157,7 @@ void glr_look_shutdown(void) {
 static bool targets_init(void) {
     return shadow_targets_init() && samples_target_init() && picture_target_init() &&
            glr_glow_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) &&
+           glr_rays_init(L.width, L.height) && glr_rings_init() &&
            glr_sky_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) && her_target_init();
 }
 
@@ -299,9 +306,10 @@ static void draw_lamp_shadows(const LookScene *look) {
 
 static void draw_picture(const LookScene *look) {
     const bool has_sky = sees_sky(&look->camera);
-    if (has_sky && !is_off(look, LOOK_SKY)) {
+    const bool is_mirrored = look->terrain->sea_level_m > -1000 || glr_rays_has_mirror(look);
+    if ((has_sky || is_mirrored) && !is_off(look, LOOK_SKY)) {
         glBindVertexArray(L.empty_vao);
-        glr_sky_make(glr_program(PROGRAM_SKY), look);
+        glr_sky_make(glr_program(PROGRAM_SKY), look, has_sky);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, L.samples_fbo);
     glViewport(0, 0, L.width, L.height);
@@ -356,9 +364,12 @@ static bool sees_sky(const OrbitView *camera) {
 /* what still water shows */
 static void draw_mirrored(const LookScene *look) {
     set_mirror(true);
-    draw_bodies(look, PASS_PICTURE);
+    if (is_off(look, LOOK_RAYS)) {
+        draw_bodies(look, PASS_PICTURE);
+        glEnable(GL_BLEND);
+        draw_all_letters(look);
+    }
     glEnable(GL_BLEND);
-    draw_all_letters(look);
     glDepthMask(GL_FALSE);
     glr_life_draw_fireflies(glr_program(PROGRAM_FIREFLIES), &look->life);
     glr_life_draw_koi(glr_program(PROGRAM_KOI), &look->life);
@@ -462,11 +473,16 @@ static void draw_people(const LookScene *look, ProgramId id, LookPass pass) {
 
 static void develop(const LookScene *look, const GlrLayer *text, GlrTarget target) {
     const bool is_air_lit = look->light.lamps > 0 && !is_off(look, LOOK_AIR);
+    const bool has_rays = glr_rays_has_mirror(look) && !is_off(look, LOOK_RAYS);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, L.samples_fbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, L.picture_fbo);
     glBlitFramebuffer(0, 0, L.width, L.height, 0, 0, L.width, L.height,
-                      GL_COLOR_BUFFER_BIT | (is_air_lit ? GL_DEPTH_BUFFER_BIT : 0), GL_NEAREST);
+                      GL_COLOR_BUFFER_BIT | (is_air_lit || has_rays ? GL_DEPTH_BUFFER_BIT : 0),
+                      GL_NEAREST);
     glBindVertexArray(L.empty_vao);
+    if (has_rays) {
+        glr_rays_draw(look->quality.of[QUALITY_TRACED]);
+    }
     glr_program_use(PROGRAM_GLOW, PASS_PICTURE);
     glr_glow_draw(glr_program(PROGRAM_GLOW));
     glBindFramebuffer(GL_FRAMEBUFFER, target.framebuffer);

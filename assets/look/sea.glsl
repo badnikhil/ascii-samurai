@@ -61,7 +61,8 @@ void main() {
     float ruffle = rough_at(place + vec2(0.35, -0.22) * screen.w, 19.0) + 0.5 * (rough_at(place - vec2(0.2, 0.3) * screen.w, 7.0) - 0.5);
     vec3 normal = normalize(vec3(-wave.xy * 1.6 + out_ * (0.5 * face - 0.3 * back), 1.0)), sent = reflect(way, normal);
     sent.z = abs(sent.z);
-    vec3 sky_in = sky_colour(sent), light = stage_of(vec3(vPos.xy, origin.w), normal) * mix(2.6, 1.0, lit_rgb.w);
+    Heaven sky_ = sky_shown(vec3(way.xy, -way.z), 0.12 * wave.xy);
+    vec3 sky_in = sky_.light * (1.25 + 0.6 * sky_.low) * mix(1.0, 1.0 - 0.75 * sky_.near, sky_.low), light = stage_of(vec3(vPos.xy, origin.w), normal) * mix(2.6, 1.0, lit_rgb.w);
     vec3 body = mix(vec3(0.008, 0.045, 0.075), vec3(0.030, 0.150, 0.150), exp(-depth / 0.9));
     body = mix(body, vec3(0.160, 0.140, 0.095), 0.75 * exp(-depth / 0.16)); // sand under it
     float coarse = coarse_at(px_m);
@@ -71,7 +72,7 @@ void main() {
     vec2 froth = signs_on(drift, px_m, vec2(0.050, 0.060) * coarse, along, 6.28, 1.0, 43u, FOUR(79, 10, 67, 6));
     vec2 bubble = signs_on(drift + 0.6, px_m, vec2(0.062, 0.074) * coarse, along, 6.28, 0.35, 44u, FOUR(79, 16, 8, 14));
     vec3 colour = seen * mix(0.22, 0.35 + 1.5 * smoothstep(0.35, 0.80, ruffle) * (0.5 + 0.8 * over.y), over.x);
-    float share = sun_share(way, 0.045);
+    float share = max(sun_share(way, 0.045), 0.6 * sky_.road);
     colour += sun_on_water() * share * (0.03 + 0.08 * over.x + 1.3 * over.x * sun_spark(share, over.y, smoothstep(0.25, 0.75, ruffle + 0.8 * wave.z)));
     // where there is less foam there are fewer signs of it, none paler
     float shown = froth.x * smoothstep(froth.y - 0.12, froth.y + 0.12, foam * 1.15 - 0.10), ring = bubble.x * step(bubble.y, foam);

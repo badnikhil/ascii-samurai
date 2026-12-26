@@ -5,17 +5,31 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "glr_programs.h"
+#include "glr_textures.h"
+
 /* PERF: air and clouds are soft: one texel for so many pixels each way */
 #define COARSE 4
 #define AIR_W 128 /* half of it round the sun, half round the moon */
 #define AIR_H 64
+#define MIRROR_W 256 /* the whole sky, for water: way round and height */
+#define MIRROR_H 64
 #define CORNERS 6 /* of a letter */
 #define METEOR_LETTERS 22
 /* the letters of the clouds, pixels in a picture 1080 high */
 #define LETTER_W 10.0f
 #define LETTER_H 17.0f
 
-enum { STEP_AIR, STEP_CLOUDS, STEP_WHOLE, STEP_STARS, STEP_LETTERS, STEP_METEOR, STEP_PLAIN };
+enum {
+    STEP_AIR,
+    STEP_CLOUDS,
+    STEP_WHOLE,
+    STEP_STARS,
+    STEP_LETTERS,
+    STEP_METEOR,
+    STEP_PLAIN,
+    STEP_MIRROR
+};
 
 typedef struct { /* one star on the card */
     float x, y, z, magnitude;
@@ -25,7 +39,7 @@ typedef struct { /* one star on the card */
 static struct {
     GLenum unit;
     int32_t width, height;
-    GLuint air, coarse, fbo[2], stars_vao, stars;
+    GLuint air, coarse, fbo[2], mirror_fbo, stars_vao, stars;
     bool has_stars;
     uint32_t seed; /* of the stars that the card has */
 } Y;
@@ -48,6 +62,14 @@ bool glr_sky_init(int32_t unit, int32_t width, int32_t height) {
     bool is_whole = glr_fbo_is_whole("the air of the sky");
     Y.coarse = target(Y.fbo[1], width / COARSE, height / COARSE);
     is_whole &= glr_fbo_is_whole("the clouds");
+    glGenFramebuffers(1, &Y.mirror_fbo);
+    glr_unit_activate(UNIT_SKY);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R11F_G11F_B10F, MIRROR_W, MIRROR_H, 0, GL_RGB, GL_FLOAT,
+                 NULL);
+    glBindFramebuffer(GL_FRAMEBUFFER, Y.mirror_fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
+                           glr_texture_of(UNIT_SKY), 0);
+    is_whole &= glr_fbo_is_whole("the sky in the water");
     glGenVertexArrays(1, &Y.stars_vao);
     glGenBuffers(1, &Y.stars);
     glBindVertexArray(Y.stars_vao);
@@ -66,6 +88,7 @@ void glr_sky_shutdown(void) {
     const GLuint textures[] = { Y.air, Y.coarse };
     glDeleteTextures(2, textures);
     glDeleteFramebuffers(2, Y.fbo);
+    glDeleteFramebuffers(1, &Y.mirror_fbo);
     glDeleteVertexArrays(1, &Y.stars_vao);
     glDeleteBuffers(1, &Y.stars);
     memset(&Y, 0, sizeof Y);
@@ -85,7 +108,7 @@ static GLuint target(GLuint fbo, int32_t width, int32_t height) {
     return texture;
 }
 
-void glr_sky_make(GLuint program, const LookScene *look) {
+void glr_sky_make(GLuint program, const LookScene *look, bool is_seen) {
     glUseProgram(program);
     tell(program, look);
     const GLint step = glGetUniformLocation(program, "uStep");
@@ -96,6 +119,13 @@ void glr_sky_make(GLuint program, const LookScene *look) {
     glUniform1i(step, STEP_AIR);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindTexture(GL_TEXTURE_2D, Y.air);
+    glBindFramebuffer(GL_FRAMEBUFFER, Y.mirror_fbo);
+    glViewport(0, 0, MIRROR_W, MIRROR_H);
+    glUniform1i(step, STEP_MIRROR);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    if (!is_seen) {
+        return;
+    }
     glBindFramebuffer(GL_FRAMEBUFFER, Y.fbo[1]);
     glViewport(0, 0, Y.width / COARSE, Y.height / COARSE);
     glUniform1i(step, STEP_CLOUDS);
