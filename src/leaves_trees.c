@@ -12,6 +12,7 @@
 #define TEARS_MPS 7.5f      /* a gust of this at 10 m takes LeafSeason.per_s */
 #define TEARS_IN_CALM 0.004f /* and still air so much of that: one now and then */
 #define TEARS_MOST 5.0f
+#define PETALS_LOOSER 1.4f  /* for them a wind counts so many times as hard */
 #define MOST_IN_A_STEP 8
 #define LYING_LEFT_FREE 1500 /* room for what still falls */
 #define DRIFTS 0.45f        /* the share that the wind has carried on until something held it */
@@ -62,8 +63,8 @@ LeafSeason leaf_season(LeafKind kind, int32_t day_of_year) {
         return (LeafSeason){ 0.05f + 35.0f * bump(day, 322, 13),
                              2400 * smoothf(306, 326, day) + 300 * (1 - smoothf(20, 70, day)) };
     case LEAF_PETAL:
-        return (LeafSeason){ 60.0f * bump(day, 99, 5),
-                             3000 * smoothf(94, 101, day) * (1 - smoothf(106, 116, day)) };
+        return (LeafSeason){ 130.0f * bump(day, 99, 5),
+                             5000 * smoothf(94, 101, day) * (1 - smoothf(106, 116, day)) };
     case LEAF_BAMBOO: return (LeafSeason){ 0.02f + 0.20f * bump(day, 135, 30), 0 };
     case LEAF_KINDS: break;
     }
@@ -74,7 +75,7 @@ Vec3 leaf_colour(LeafKind kind, int32_t day_of_year, uint32_t own, bool has_lain
     static const Vec3 GREEN = { 0.24f, 0.52f, 0.10f }, YELLOW = { 0.96f, 0.62f, 0.08f },
                       ORANGE = { 0.95f, 0.30f, 0.03f }, RED = { 0.82f, 0.05f, 0.02f },
                       BROWN = { 0.34f, 0.16f, 0.06f }, STRAW = { 0.78f, 0.62f, 0.26f },
-                      PETAL = { 1.0f, 0.74f, 0.82f }, WHITE = { 1.0f, 0.93f, 0.94f };
+                      PETAL = { 1.0f, 0.58f, 0.74f }, WHITE = { 1.0f, 0.84f, 0.90f };
     const float luck = hash_unit(20, 0, own), shade = lerpf(0.75f, 1.1f, hash_unit(21, 0, own));
     Vec3 colour = PETAL;
     if (kind == LEAF_PETAL) {
@@ -224,6 +225,7 @@ static void loosen(Leaves *leaves, const Sim *sim, const LeafCrown *crown, float
     const float many = per_s * TEARS_MOST * room * SIM_DT_S + 0.999f * leaf_chance(leaves);
     const int32_t count = many < MOST_IN_A_STEP ? (int32_t)many : MOST_IN_A_STEP;
     const int32_t day = sim_clock(sim)->day_of_year;
+    const float loose = crown->kind == LEAF_PETAL ? PETALS_LOOSER : 1;
     for (int32_t i = 0; i < count; i++) {
         const float turn = TAU_F * leaf_chance(leaves), out = sqrtf(leaf_chance(leaves));
         const float up = 2 * leaf_chance(leaves) - 1;
@@ -232,7 +234,7 @@ static void loosen(Leaves *leaves, const Sim *sim, const LeafCrown *crown, float
                           crown->middle.y + wide_m * sinf(turn),
                           crown->middle.z + up * crown->high_m };
         const Vec2 wind = wind_at_ref(&sim->wind, at.x, at.y);
-        if (leaf_chance(leaves) * TEARS_MOST > leaf_torn_by(vec2_len(wind))) {
+        if (leaf_chance(leaves) * TEARS_MOST > leaf_torn_by(loose * vec2_len(wind))) {
             continue; /* the front of the gust has not come so far, or has gone by */
         }
         Leaf leaf = leaf_new(crown->kind, at, day, hash_u32(++leaves->made ^ crown->seed));
@@ -259,7 +261,7 @@ static void sow_under(Leaves *leaves, const Sim *sim, const LeafCrown *crown) {
     *sown = crown->seed;
     const int32_t day = sim_clock(sim)->day_of_year;
     const float size = crown->wide_m * crown->wide_m / 9; /* the count is that of 3 m */
-    const int32_t count = (int32_t)(fminf(size, 1.6f) * leaf_season(crown->kind, day).lying);
+    const int32_t count = (int32_t)(fminf(size, 2.6f) * leaf_season(crown->kind, day).lying);
     const int32_t most = LEAVES_LYING_MAX - LYING_LEFT_FREE;
     for (int32_t i = 0; i < count && leaves->lying_count < most; i++) {
         const uint32_t own = hash2_u32(i, day, crown->seed);
