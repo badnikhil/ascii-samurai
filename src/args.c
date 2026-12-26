@@ -53,6 +53,8 @@ bool args_parse(Args *a, Ui *ui, int argc, char **argv) {
         const char *key = argv[i], *value = i + 1 < argc ? argv[i + 1] : NULL;
         if (!strcmp(key, "--headless")) {
             a->headless = true;
+        } else if (!strcmp(key, "--costs")) {
+            a->costs = true;
         } else if (!strcmp(key, "--debug")) {
             ui->hud = HUD_FULL;
             a->debug = true;
@@ -92,6 +94,7 @@ void args_usage(FILE *out) {
         "            [--look-off NAME,...]   leave out layers of the world view\n"
         "            [--quality 0..1]   hold the work for effects there: 1 all, 0 the least\n"
         "            [--budget MS]   or let them save until a picture takes no longer than that\n"
+        "            [--costs]   with --headless and --dump: ms for each layer of the world view\n"
         "            [--film PATH]   with --headless: every frame as a PPM, one after the other\n"
         "            [--wav PATH]   with --headless: all that is heard, as a sound file\n"
         "            [--take NAME]   the game plays assets/takes/NAME.take by itself, in its own\n"
@@ -137,8 +140,8 @@ bool args_parse_value(Args *a, Ui *ui, const char *key, const char *value) {
 /* a row of the settings, for this run */
 static bool is_setting(const char *key) {
     static const char *const KEYS[] = {
-        "--view",        "--seed",       "--night",     "--detail", "--blow_dim", "--blow_slow",
-        "--camera_near", "--camera_far", "--blow_kick", "--hat",
+        "--view",      "--seed",        "--night",      "--detail",    "--blow_dim",
+        "--blow_slow", "--camera_near", "--camera_far", "--blow_kick", "--hat",
     };
     for (size_t i = 0; i < sizeof KEYS / sizeof KEYS[0]; i++) {
         if (!strcmp(key, KEYS[i])) {
@@ -298,8 +301,7 @@ static bool parse_dump(Args *a, const char *spec) { /* "<frame>:<path.ppm>" */
 static bool parse_orbit(Args *a, const char *spec) {
     a->has_orbit = sscanf(spec, "%f:%f:%f", &a->yaw_deg, &a->pitch_deg, &a->distance_m) == 3 &&
                    isfinite(a->yaw_deg) && fabsf(a->pitch_deg) >= 1 && a->pitch_deg >= -80 &&
-                   a->pitch_deg <= 89 &&
-                   a->distance_m >= 1 && a->distance_m <= 1000;
+                   a->pitch_deg <= 89 && a->distance_m >= 1 && a->distance_m <= 1000;
     return a->has_orbit;
 }
 

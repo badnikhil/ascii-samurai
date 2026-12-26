@@ -9,6 +9,7 @@
 #include "celestial.h"
 #include "loop_gap.h"
 #include "platform.h"
+#include "trick_costs.h"
 #include "wav.h"
 
 #define FRAMES_TO_SETTLE 20
@@ -113,6 +114,9 @@ static bool headless_play(App *app, HeadlessRun *run) {
     for (int32_t f = 0; f < a->frames; f++) {
         shown = headless_step(app, run, shown);
         hold_orbit(app, f);
+        if (a->costs) {
+            app->look.tricks_off = a->tricks_off | trick_costs_off(f);
+        }
         app_draw(app, shown);
         if (run->is_drawn) {
             app_submit(app);
@@ -186,6 +190,9 @@ static void note_times(App *app, HeadlessRun *run, int32_t frame) {
     app_record_frame_stats(app);
     run->gpu_ms[frame] = glr_gpu_ms();
     run->cpu_ms[frame] = (float)(app->ms_step + app->ms_draw + app->ms_submit);
+    if (app->args.costs) {
+        trick_costs_note(frame, run->gpu_ms[frame], run->cpu_ms[frame]);
+    }
     run->sum_step_ms += app->ms_step;
     run->sum_draw_ms += app->ms_draw;
     if (app->args.budget_ms > 0 && frame % SIM_HZ == 0) {
@@ -231,6 +238,9 @@ static void print_summary(const App *app, HeadlessRun *run, double took_s) {
     printf("%d steps in %.2f s: cpu step %.3f ms, draw %.3f ms; grid hash %08x\n", frames, took_s,
            run->sum_step_ms / frames, run->sum_draw_ms / frames, view_out_hash(&app->out));
     print_sim_summary(&app->scene.sim);
+    if (app->args.costs) {
+        trick_costs_print();
+    }
     if (run->is_drawn) {
         print_frame_times(run->cpu_ms, run->gpu_ms, run->both_ms, frames);
     }
