@@ -16,8 +16,8 @@
 #define OUTER_ROWS (OVER_ROWS + HANG_ROWS - 1) /* the seam is in both */
 #define ALL_ROWS (OUTER_ROWS + LINING_ROWS)
 #define HALF_COLS (COLS / 2 + 1)
-#define BY_HAND_M 0.044f
-#define BAG_THICK_M 0.013f  /* half of it, at its lower edge */
+#define BY_HAND_M 0.036f
+#define BAG_THICK_M 0.008f  /* half of it, at its lower edge */
 #define BAG_ROUND_ARM 0.10f /* of its height over the arm: that stays by it, the rest hangs */
 #define LAID_MPS 1.8f       /* on the sword and off it */
 /* where about the seam lies in the cloth: above the arm from the middle of her front, and down
