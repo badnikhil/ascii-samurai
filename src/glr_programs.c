@@ -133,6 +133,7 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_FALL_MIST] = "fall_mist",
     [PROGRAM_DEER] = "deer",
     [PROGRAM_DEER_SHADOW] = "deer",
+    [PROGRAM_SKIM] = "skim",
 };
 /* clang-format on */
 

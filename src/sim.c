@@ -174,10 +174,15 @@ void sim_step(Sim *sim, const Input *in) {
     const bool is_out = sim->sword.move == MOVE_GUARD || sim->sword.move == MOVE_CARRY;
     const Input hers = hero_swim_input(&sim->swim, in, is_out);
     in = &hers;
-    /* E at the water: after dark a lantern for the river, else her whetstone */
-    const Input left = whetstone_runs(&sim->whetstone) ? *in : sim_lantern_input(sim, in);
-    sim_whet_keys(sim, &left);
-    in = whetstone_runs(&sim->whetstone) ? &none : &left;
+    /* E at the water: after dark at a river a lantern, else a stone to skip where one lies, else her
+     * whetstone: in gardens there are none */
+    const bool grinds = whetstone_runs(&sim->whetstone);
+    const Input left = grinds ? *in : sim_lantern_input(sim, in);
+    const Input empty = sim_skim_decide(sim, grinds ? &none : &left);
+    if (sim->skim.does == SKIM_IDLE) {
+        sim_whet_keys(sim, &left);
+    }
+    in = whetstone_runs(&sim->whetstone) ? &none : &empty;
     /*  1 clock and calendar */
     clock_step(&sim->clock);
     /*  2 sky: under the clouds, so after them */
@@ -268,6 +273,7 @@ void sim_step(Sim *sim, const Input *in) {
                      clock_calendar_dt_s(&sim->clock) / (float)CLOCK_HOUR_S, SIM_DT_S);
     /* 12 fire */
     /* 13 objects */
+    sim_skim_step(sim);
     /* 14 particles */
     clippings_step(&sim->clippings, &sim->wind, &sim->terrain, SIM_DT_S);
     fireflies_live(sim);
@@ -360,6 +366,7 @@ uint32_t sim_hash(const Sim *sim) {
         /* 12 fire */
         /* 13 objects */
         katana_hash(&sim->thrown),
+        skim_hash(&sim->skim),
         /* 14 particles */
         clippings_hash(&sim->clippings),
         fireflies_hash(&sim->fireflies),

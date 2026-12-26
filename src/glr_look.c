@@ -20,6 +20,7 @@
 #include "glr_people.h"
 #include "glr_programs.h"
 #include "glr_rain.h"
+#include "glr_skim.h"
 #include "glr_rays.h"
 #include "glr_reeds.h"
 #include "glr_rings.h"
@@ -409,6 +410,7 @@ static void draw_blended(const LookScene *look) {
     glr_village_draw_smoke(&look->village, look->origin,
                            glr_program_place(PROGRAM_SMOKE, "uSmoke"));
     glr_bamboo_draw_litter(look, L.work->blades);
+    glr_skim_draw(glr_program(PROGRAM_SKIM), look, L.empty_vao);
     const FallPrograms falls = { glr_program(PROGRAM_FALL_LEAF),   glr_program(PROGRAM_FALL_BASIN),
                                  glr_program(PROGRAM_FALL_STREAM), glr_program(PROGRAM_FALL_SHEET),
                                  glr_program(PROGRAM_FALL_WATER),  glr_program(PROGRAM_FALL_POOL),

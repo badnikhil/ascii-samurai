@@ -28,8 +28,13 @@ static float light_on(const ViewFrame *frame, Vec2 from_middle);
 static int32_t stones_lying(const Stones *s);
 
 bool stones_add(Stones *s, Bodies *bodies, Vec3 from, Vec3 vel_mps) {
+    const BodySpawn size = body_spawn_sphere(from, STONE_RADIUS_M, STONE_MASS_KG);
+    return stones_add_as(s, bodies, &size, vel_mps);
+}
+
+bool stones_add_as(Stones *s, Bodies *bodies, const BodySpawn *size, Vec3 vel_mps) {
     BodyId *slot = &s->ids[s->thrown % STONES_MAX];
-    BodySpawn stone = body_spawn_sphere(from, STONE_RADIUS_M, STONE_MASS_KG);
+    BodySpawn stone = *size;
     stone.vel_mps = vel_mps;
     stone.restitution = STONE_RESTITUTION;
     stone.friction = STONE_FRICTION;

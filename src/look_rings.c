@@ -28,6 +28,8 @@ void look_rings_collect(LookRings *rings, const Sim *sim, Vec3 origin, double ti
     rings->since_s = rings->is_new ? 0 : (float)since_s;
     rings->at_s = time_s;
     rings->origin = origin;
+    const Vec3 her = sim_hero_motion(sim).pos;
+    rings->centre = (Vec2){ her.x, her.y };
     rings->count = 0;
     if (rings->is_new) {
         rings->landed = sim->rain.landed;

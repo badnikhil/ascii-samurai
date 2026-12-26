@@ -42,6 +42,7 @@ typedef struct {
     void (*on_key)(Sim *sim, int32_t key);
     const char *key_names[SCENE_KEYS];  /* what each key does; NULL: nothing */
     void (*dress)(struct LookSet *set); /* what only the 3D picture shows; NULL: nothing */
+    Vec2 moon_hangs; /* as LookScene.moon_hangs; 0: where it hangs everywhere */
     PavedAt paved_at; /* what of that she walks on, for the sound of her steps; NULL: nothing */
     uint32_t debug_layers; /* DEBUG_LAYER_* bits of view.h: what is drawn besides the world */
 } SceneDef;

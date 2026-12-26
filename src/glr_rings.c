@@ -101,8 +101,8 @@ void glr_rings_step(const LookScene *look) {
 }
 
 static void step(const LookScene *look, int32_t drops) {
-    const float x = roundf((look->her.x - SIDE_M / 2) / TEXEL_M);
-    const float y = roundf((look->her.y - SIDE_M / 2) / TEXEL_M);
+    const float x = roundf((look->rings.centre.x - SIDE_M / 2) / TEXEL_M);
+    const float y = roundf((look->rings.centre.y - SIDE_M / 2) / TEXEL_M);
     glBindTexture(GL_TEXTURE_2D, W.texture[W.now]);
     W.now = 1 - W.now;
     glBindFramebuffer(GL_FRAMEBUFFER, W.fbo[W.now]);

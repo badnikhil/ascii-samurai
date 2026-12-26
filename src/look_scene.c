@@ -24,6 +24,7 @@
 #include "villager_mesh.h"
 #include "world.h"
 
+static const Vec2 MOON_HANGS = { 0.068f, -0.075f };
 #define EYES_LIT 2.5f /* so much more light in them, by the story of her fight */
 #define CRACK_REACHES_M 1.9f
 #define CRACK_RUNS_S 0.10f
@@ -166,6 +167,8 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
                             look->her.z + sim->swim.wet_m - look->origin.z,
                             look->has_her ? hero_swim_wetness(&sim->swim) : 0, 0 };
     look_rings_collect(&look->rings, sim, look->origin, picture_time_s(from));
+    look_skim_collect(look, from);
+    look->moon_hangs = MOON_HANGS;
     look->rain = &sim->rain;
     look->puddles = &sim->puddles;
     look->snow = &sim->snow;

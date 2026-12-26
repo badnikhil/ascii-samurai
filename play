@@ -1,6 +1,6 @@
 #!/bin/bash
 # Starts the game in the 3D view at a place, in plain words:
-# ./play [village|sun|sunset|lake|beach|river|waterfall|house|meadow|bamboo|grove|forest|dusk|knocker|lantern|deer|koi|swim|leaves|whetstone|people|duel|take|SCENE] [hour] [rain|storm|snow|mm/h] [more options of ./game]
+# ./play [village|sun|sunset|lake|beach|river|waterfall|house|meadow|bamboo|grove|forest|dusk|knocker|lantern|deer|koi|stone|swim|leaves|whetstone|people|duel|take|SCENE] [hour] [rain|storm|snow|mm/h] [more options of ./game]
 # without anything: on the island, near the village. Best picture: HIGH=1 ./play ...
 cd "$(dirname "$0")" || exit 1
 s=island at= o= h=18 day=172 place=village
@@ -35,12 +35,13 @@ case "$place" in
   knocker) s=knocker h=18.5 ;;
   lantern) s=lantern day=226 h=20.6 ;; # by the river: E sets one on the water
   deer)    s=deer h=5.8 ;; # stand still, then B: she bows, and the tame one bows back
+  stone)   s=skim day=186 h=20 o=60:17:14 ;; # E: a stone; hold F and let go: it skips and breaks the moon
   swim)    s=lake day=186 h=11 ;; # walk in: she swims, Shift swims harder
   leaves)  s=leaves day=328 h=15.1 ;; # an autumn garden
   whetstone) s=whetstone h=21 ;; # E at the water: she sharpens her sword
   koi)     s=koi h=7.6 ;; # X at the edge: she kneels, the keys move her hand, E puts it in
   bandits|bones|core|exchange|fight|fireflies|flat|hero|island|lane|lanterns|meadow|pins|shadows|sky|slash|slope|trees|weather|windtunnel) s=$place ;;
-  *) echo "./play knows no \"$place\". Places: village sun sunset lake beach river waterfall house meadow bamboo grove forest dusk knocker lantern deer koi swim leaves whetstone people duel take"
+  *) echo "./play knows no \"$place\". Places: village sun sunset lake beach river waterfall house meadow bamboo grove forest dusk knocker lantern deer koi stone swim leaves whetstone people duel take"
      echo "then, if you like: the hour (0 to 24), and rain, storm or snow. Example: ./play beach 17 rain"; exit 1 ;;
 esac
 h=${hour:-$h}

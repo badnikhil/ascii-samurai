@@ -27,6 +27,7 @@
 #include "look_life.h"
 #include "look_rings.h"
 #include "look_set.h"
+#include "look_skim.h"
 #include "look_sky.h"
 #include "look_reeds.h"
 #include "look_trees.h"
@@ -127,6 +128,8 @@ typedef struct LookScene {
     LookGusts gusts;
     LookWave wave;
     LookLife life;
+    LookSkim skim;
+    Vec2 moon_hangs; /* where in the picture calm water shows the moon: slopes, right and up */
     LookRings rings; /* what touches the water: look_rings_drop */
     LookDeer deer;
     LookClouds clouds;

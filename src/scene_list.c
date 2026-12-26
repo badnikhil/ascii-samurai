@@ -52,6 +52,7 @@
     /* 11 ground */ \
     /* 12 fire */ \
     /* 13 objects */ \
+    SCENE(skim) \
     /* 14 particles */ \
     SCENE(fireflies) \
     SCENE(leaves) \

@@ -18,6 +18,7 @@ struct Sim;
 typedef struct {
     Vec4 drops[RINGS_MAX]; /* place from the picture's origin; how broad, m; how hard */
     int32_t count;
+    Vec2 centre;   /* of the field, in the world: she, or where most is going on */
     Vec3 origin;   /* of the picture, in the world */
     bool is_new;   /* nothing of what was before counts */
     uint32_t step; /* what was seen in the last picture */
@@ -29,7 +30,7 @@ typedef struct {
 /* at: in the world. broad_m: about the size of what falls in, no less than 0.06. push: 1 a foot
  * put down fast or a hard stone, 0.1 a drop of rain; below 0 something comes out. */
 void look_rings_drop(LookRings *rings, Vec2 at, float broad_m, float push);
-/* Once a picture, before anybody drops anything: her legs, the rain and the carp. time_s: of the
+/* Once a picture, before anybody drops anything or moves the field: her legs, the rain and the carp. time_s: of the
  * simulation at this picture. */
 void look_rings_collect(LookRings *rings, const struct Sim *sim, Vec3 origin, double time_s);
 #endif

@@ -41,6 +41,7 @@ layout(std140) uniform Frame {
     vec4 swimmer;       // how far she lies in water, 0..1; her clothes are wet up to there, from the origin; how wet, 0..1
     vec4 dims;          // the hour's colour in what is dim; w: how strong all colours are
     vec4 brights;       // and in what is bright; w: how much darker (over 0) the dim is to an eye that comes out of the light, powers of 2
+    vec4 moon;          // where in the picture calm water shows it: slopes to the right and up; the middle of the field of uWaves, from the origin
 };
 uniform sampler2D uClouds;  // look_clouds.h
 layout(std140) uniform Bones { vec4 bones[2 * 4 * (FORMS_MAX + 1)]; }; // FormBones in hero_form.h: for each part x, y, z and where from, twice
@@ -409,7 +410,7 @@ vec3 quiet(int stuff, vec3 colour) {
 uniform sampler2D uWaves; // rings.glsl
 // how fast the water rises there, to the east and north, from the rings that run over it; 0 where there are none
 vec2 ring_slope(vec2 xy) {
-    vec2 off = abs(xy - her.xy);
+    vec2 off = abs(xy - moon.zw);
     if (on_rings.z <= 0.0 || max(off.x, off.y) > 0.48 * RINGS_M) return vec2(0.0);
     vec2 uv = xy / RINGS_M + on_rings.xy;
     const float ONE = 1.0 / float(RINGS_TEXELS);

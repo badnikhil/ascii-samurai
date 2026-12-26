@@ -50,7 +50,7 @@ screen, and S is towards you. In the 3D view W is away from the camera, which al
 | Space | A | jump | `jump` |
 | J | X | draw the sword and cut; again for the next cut | `attack` |
 | K | Y | shake the blood off the blade and put it away | `sheathe` |
-| E | B | interact (no use yet) | `interact` |
+| E | B | at the water: pick up a loose stone (hold and let go F: it skips); at a river after dark: set a lantern on it; at a garden pond: sharpen the sword | `interact` |
 | F | right shoulder | throw a stone the way you last walked; hold for up to a second to throw harder | `throw` |
 | C | left shoulder | hold it and press J: one low level cut, for grass; alone it does nothing yet | `crouch` |
 | X | left stick click | sit (no use yet) | `sit` |

@@ -212,6 +212,7 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
         sim->gait.stance.lean += WADE_LEAN * wades * fminf(speed_mps, 1);
         const bool stood[SIDE_COUNT] = { sim->gait.foot[SIDE_LEFT].planted,
                                          sim->gait.foot[SIDE_RIGHT].planted };
+        skim_pose_stance(&sim->skim.pose, &sim->gait.stance);
         hero_gait_step(&sim->gait, &motion, &(EntitySurroundings){ &sim->terrain, &sim->colliders },
                        SIM_DT_S);
         feet_splash(sim, stood);
@@ -230,6 +231,7 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
         }
         blade_edge_wear(&sim->edge, &sim->sword, &sim->colliders);
         knocker_hand_reach(&sim->knocker_hand, &sim->knocker, &sim->gait.body);
+        skim_pose_arms(&sim->skim.pose, &sim->gait.body, sim->skim.wanted.at);
         katana_step(&sim->thrown, SIM_DT_S);
         bandits_step(&sim->bandits, &sim->terrain, sim->wind.mean_mps, SIM_DT_S);
         if (sim->sit.sits) {

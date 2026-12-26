@@ -160,10 +160,9 @@ vec4 found_at(vec2 uv) { return textureLod(uGlow, clamp(uv * uFoundPx, vec2(0.5)
 // The moon. The camera never looks towards the true one: its image is hung where the camera can see it, but it is there only
 // when the moon is up, as strong and as full as that is. Calm water shows a disc; where the water moves each wave throws its
 // own glint, and they stand in a road towards whoever looks.
-const vec2 MOON_HANGS = vec2(0.068, -0.075); // where in the picture calm water shows it: slopes to the right and up
 const float MOON_WIDE = 0.021;               // half of it; four times the true one
 float moon_shines() { return to_light.w * smoothstep(0.02, 0.15, to_light.z) * (1.0 - direct.w) * step(0.01, distance(to_light.xyz, to_sun.xyz)); }
-vec2 from_moon(vec2 uv) { return ((uv - 0.5) * screen.xy / screen.z - MOON_HANGS) / MOON_WIDE; } // 1: its rim
+vec2 from_moon(vec2 uv) { return ((uv - 0.5) * screen.xy / screen.z - moon.xy) / MOON_WIDE; } // 1: its rim
 float disc(vec2 off) { // with its seas, and dark where the sun does not reach it
     float far2 = dot(off, off), full = dot(to_sun.xyz, to_light.xyz); // -1: the sun stands behind whoever looks
     float lit = dot(vec3(off, sqrt(max(1.0 - far2, 0.0))), vec3(sqrt(max(1.0 - full * full, 0.0)), 0.0, -full));
@@ -220,7 +219,7 @@ void main() {
     float steep = length(ring), hides = 0.65 * found.z;
     if (steep > 0.008) { // the side of a ring that is turned to the eye shows the light sky, its back is dark
         vec3 from = normalize(spot - eye.xyz) * vec3(1.0, 1.0, -1.0);
-        float front = dot(ring, ahead) / steep, shown = smoothstep(0.008, 0.15, steep) * (m.kind == RIVER ? 0.5 : 1.0); // a current breaks it up
+        float front = dot(ring, ahead) / steep, shown = smoothstep(0.008, 0.10, steep) * (m.kind == RIVER ? 0.5 : 1.0); // a current breaks it up
         float line = sign_ink(one_of(FOUR(94, 29, 13, 94), own >> 9), at, cell_m.x / px_m); // ~ = - ~, as all water
         seen += sky_in_water(sky_shown(from, ring), vec3(0.62, 1.12, 0.98), vec3(0.35, mix(0.030, 0.060, direct.w), 1.0)) * shown * max(0.15 + 0.85 * front, 0.0) * (0.12 + 3.6 * line) * world_left();
         hides = max(hides, 0.40 * shown * max(-front, 0.0));
