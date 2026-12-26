@@ -15,7 +15,7 @@
 #define MIRROR_W 256 /* the whole sky, for water: way round and height */
 #define MIRROR_H 64
 #define MIRROR_PARTS 4 /* one of them in each picture: clouds move slowly */
-#define CORNERS 6 /* of a letter */
+#define CORNERS 6      /* of a letter */
 #define METEOR_LETTERS 22
 /* the dust of the Milky Way is drawn so many times more, each time turned on along it */
 #define MORE_DUST 8
@@ -40,17 +40,22 @@ typedef struct { /* one star on the card */
     uint8_t r, g, b, glyph;
 } CardStar;
 
+#define AIR_EVERY 4       /* pictures */
+#define OTHER_HOUR 0.002f /* rad: the sun needs half a minute for it */
 
 static struct {
+    uint32_t pictures;
+    Vec3 to_sun; /* when the air was drawn */
     GLenum unit;
     int32_t width, height;
     GLuint air, coarse, fbo[2], mirror_fbo, stars_vao, stars;
     bool has_stars, has_mirror; /* all parts of the mirror were drawn once */
     int32_t mirror_part;        /* the next one */
-    uint32_t seed; /* of the stars that the card has */
+    uint32_t seed;              /* of the stars that the card has */
 } Y;
 
 static GLuint target(GLuint fbo, int32_t width, int32_t height);
+static bool is_air_due(const LookScene *look);
 static void tell(GLuint program, const LookScene *look);
 static void tell_way(GLuint program, const char *name, Vec3 way, float w);
 static void draw_stars(GLuint program, const LookSky *sky);
@@ -118,11 +123,13 @@ void glr_sky_make(GLuint program, const LookScene *look, bool is_seen) {
     tell(program, look);
     const GLint step = glGetUniformLocation(program, "uStep");
     glActiveTexture(Y.unit);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glBindFramebuffer(GL_FRAMEBUFFER, Y.fbo[0]);
-    glViewport(0, 0, AIR_W, AIR_H);
-    glUniform1i(step, STEP_AIR);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
+    if (is_air_due(look)) {
+        glBindTexture(GL_TEXTURE_2D, 0);
+        glBindFramebuffer(GL_FRAMEBUFFER, Y.fbo[0]);
+        glViewport(0, 0, AIR_W, AIR_H);
+        glUniform1i(step, STEP_AIR);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
     glBindTexture(GL_TEXTURE_2D, Y.air);
     glBindFramebuffer(GL_FRAMEBUFFER, Y.mirror_fbo);
     glViewport(0, 0, MIRROR_W, MIRROR_H);
@@ -143,6 +150,16 @@ void glr_sky_make(GLuint program, const LookScene *look, bool is_seen) {
     glUniform1i(step, STEP_CLOUDS);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindTexture(GL_TEXTURE_2D, Y.coarse);
+}
+
+/* PERF: the clear air changes with the hour only */
+static bool is_air_due(const LookScene *look) {
+    const Vec3 to_sun = look->light.to_sun;
+    if (Y.pictures++ % AIR_EVERY != 0 && vec3_len(vec3_sub(to_sun, Y.to_sun)) < OTHER_HOUR) {
+        return false;
+    }
+    Y.to_sun = to_sun;
+    return true;
 }
 
 void glr_sky_draw(GLuint program, const LookScene *look) {

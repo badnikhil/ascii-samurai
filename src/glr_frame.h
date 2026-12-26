@@ -17,5 +17,7 @@ size_t glr_frame_bytes(void); /* its size, for the check against the shaders */
 /* also binds it, for all that is drawn after it */
 /* until it is called with NULL the shaders have this matrix in place of that of the near shadows */
 void glr_frame_lend_shadow(const Mat4 *other);
+/* whether the far shadow map is to be drawn in this picture */
+bool glr_frame_draws_far_shadow(void);
 void glr_frame_upload(const LookScene *look, int32_t width, int32_t height);
 #endif
