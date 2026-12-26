@@ -13,7 +13,7 @@ flat out int vStuff, vPart;
 void main() {
     vPos = carried(aPos, aPart, aShare); vPlace = aPlace; vWeave = aWeave; vStuff = int(aStuff); vPart = int(aPart);
     gl_Position = to_screen * vec4(eye_grown(vStuff, vPos), 1.0);
-    gl_Position.z -= nearer_z(nearer_m(vStuff), gl_Position.w);
+    gl_Position.z -= nearer_z(nearer_m(vStuff) + before_the_sea(vPos), gl_Position.w);
 #ifdef WHOLE
     if (vStuff == EYE) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // it has holes (glr_people.c)
 #endif
@@ -176,9 +176,10 @@ void main() {
         seen = mix(seen, vec3(0.012, 0.010, 0.014), max(lashes(vPlace, open), 0.6 * under_lid(vPlace, open)) * mix(0.10, 1.0, near)); // far off only the light is left
     }
 #ifndef WHOLE
-    if (swimmer.x > 0.0 && is_under_water(vPos)) {
+    float sunk = swimmer.x > 0.0 ? her_depth(vPos) : 0.0;
+    if (sunk > 0.0) {
         // deep things lose their colour in the water; rays.glsl lays its signs over them
-        float clear = exp(-0.15 - 4.2 * (fresh.x - vPos.z));
+        float clear = exp(-0.15 - 4.2 * sunk);
         outColour = vec4((seen * mix(vec3(0.30, 0.62, 0.72), vec3(1.0), clear) * clear + vec3(0.004, 0.010, 0.013) * (1.0 - clear)) * (is_bandit(vStuff) ? world_left() : 1.0), 1.0);
         return;
     }

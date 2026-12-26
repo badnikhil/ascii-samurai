@@ -13,7 +13,7 @@ flat out int vStuff, vPart;
 void main() {
     vPos = carried(aPos, aPart, aShare); vNormal = turned(aNormal, aPart, aShare); vPlace = aPlace; vWeave = aWeave; vStuff = int(aStuff); vPart = int(aPart);
     gl_Position = to_screen * vec4(eye_grown(vStuff, vPos), 1.0);
-    gl_Position.z -= nearer_z(nearer_m(vStuff), gl_Position.w);
+    gl_Position.z -= nearer_z(nearer_m(vStuff) + before_the_sea(vPos), gl_Position.w);
 #ifdef WHOLE
     if (vStuff == EYE) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // it has holes (glr_people.c)
 #endif
