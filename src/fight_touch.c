@@ -77,7 +77,8 @@ void fight_give_way(Fight *fight, const SteelFighter steel[], const Terrain *ter
  * and arm open where a blade is between them. */
 static void limbs_give_way(Fighter *f, const BladeShape *blade, const BodyShape *body,
                            bool is_own) {
-    for (int32_t i = 0; i < SOLID_COUNT; i++) {
+    const bool is_near = !blade_misses_body(blade, body, 0);
+    for (int32_t i = 0; is_near && i < SOLID_COUNT; i++) {
         const Rounded *part = &body->part[i];
         const bool holds_it = is_own && i >= SOLID_ARM && i < SOLID_THIGH;
         if (holds_it || blade_misses(blade, part->a, part->b, part->radius_m, 0)) {
@@ -107,7 +108,8 @@ static void limb_gives(Fighter *f, int32_t part, Vec3 by) {
 
 static Deepest deepest_in(const BladeShape *blade, const BodyShape *body) {
     Deepest deepest = { { 0, 0 }, 0 };
-    for (int32_t i = 0; i < SOLID_COUNT; i++) {
+    const bool is_near = !blade_misses_body(blade, body, 0);
+    for (int32_t i = 0; is_near && i < SOLID_COUNT; i++) {
         const Rounded *part = &body->part[i];
         if (blade_misses(blade, part->a, part->b, part->radius_m, 0)) {
             continue;

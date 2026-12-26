@@ -33,6 +33,10 @@ const uint8_t SOLID_ENDS[SOLID_COUNT][2] = {
     [SOLID_SHANK + 1] = { JOINT_KNEE + 1, JOINT_ANKLE + 1 },
 };
 
+static void enclose(BodyShape *shape);
+static Vec3 hat_base(const BodyShape *body);
+static float hat_ball_m(const BodyShape *body);
+
 BladeShape blade_shape(const KatanaPose *pose, float long_m) {
     BladeShape blade = { .edge = pose->axes.up, .flat = pose->axes.left, .long_m = long_m };
     const float larger = long_m / BLADE_M;
@@ -93,7 +97,33 @@ BodyShape body_shape(const Skeleton *body, const Vec3 was[JOINT_COUNT], const Bo
     shape.hat_axis = body->head.up;
     shape.hat_apex = vec3_add(body->joint[JOINT_HEAD], vec3_scale(body->head.up, hat_apex_m));
     shape.hat_mps = shape.part[SOLID_HEAD].a_mps;
+    enclose(&shape);
     return shape;
+}
+
+static void enclose(BodyShape *shape) {
+    float reach_m = 0, fastest_sq = 0;
+    shape->middle = shape->part[SOLID_BELLY].a;
+    for (int32_t i = 0; i < SOLID_COUNT; i++) {
+        const Rounded *part = &shape->part[i];
+        const Vec3 a = vec3_sub(part->a, shape->middle), b = vec3_sub(part->b, shape->middle);
+        const float far_sq = fmaxf(vec3_dot(a, a), vec3_dot(b, b));
+        reach_m = fmaxf(reach_m, sqrtf(far_sq) + part->radius_m);
+        fastest_sq = fmaxf(fastest_sq, fmaxf(vec3_dot(part->a_mps, part->a_mps),
+                                             vec3_dot(part->b_mps, part->b_mps)));
+    }
+    const Vec3 base = hat_base(shape);
+    shape->reach_m = fmaxf(reach_m, vec3_len(vec3_sub(base, shape->middle)) + hat_ball_m(shape));
+    shape->fastest_mps = sqrtf(fastest_sq);
+}
+
+/* the cone lies in the ball round the middle of its base */
+static Vec3 hat_base(const BodyShape *body) {
+    return vec3_add(body->hat_apex, vec3_scale(body->hat_axis, -body->hat_deep_m));
+}
+
+static float hat_ball_m(const BodyShape *body) {
+    return fmaxf(body->hat_radius_m, body->hat_deep_m);
 }
 
 void nearest_shares(Vec3 a, Vec3 b, Vec3 c, Vec3 d, float *s, float *t) {
@@ -134,11 +164,13 @@ bool blade_misses_blade(const BladeShape *blade, const BladeShape *other, float 
                         other->bends_m + BLADE_HALF_HIGH_M + BLADE_HALF_THICK_M, gap_m);
 }
 
-/* the cone lies in the ball round the middle of its base */
+bool blade_misses_body(const BladeShape *blade, const BodyShape *body, float gap_m) {
+    return blade_misses(blade, body->middle, body->middle, body->reach_m, gap_m);
+}
+
 bool blade_misses_hat(const BladeShape *blade, const BodyShape *body, float gap_m) {
-    const Vec3 base = vec3_add(body->hat_apex, vec3_scale(body->hat_axis, -body->hat_deep_m));
-    return body->hat_radius_m <= 0 ||
-           blade_misses(blade, base, base, fmaxf(body->hat_radius_m, body->hat_deep_m), gap_m);
+    const Vec3 base = hat_base(body);
+    return body->hat_radius_m <= 0 || blade_misses(blade, base, base, hat_ball_m(body), gap_m);
 }
 
 BladeGap blade_to_blade(const BladeShape *blade, int32_t piece, const BladeShape *other,

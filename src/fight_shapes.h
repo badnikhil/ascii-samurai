@@ -41,6 +41,8 @@ typedef struct {
     Rounded part[SOLID_COUNT];
     Vec3 hat_apex, hat_axis, hat_mps; /* the axis goes up */
     float hat_radius_m, hat_deep_m;   /* 0: none */
+    Vec3 middle;                      /* all of it lies within reach_m from here */
+    float reach_m, fastest_mps;       /* of any place of it */
 } BodyShape;
 
 typedef struct {
@@ -67,6 +69,7 @@ BladeGap blade_to_hat(const BladeShape *blade, const BodyShape *body);
  * is more than `gap_m`. */
 bool blade_misses(const BladeShape *blade, Vec3 a, Vec3 b, float radius_m, float gap_m);
 bool blade_misses_blade(const BladeShape *blade, const BladeShape *other, float gap_m);
+bool blade_misses_body(const BladeShape *blade, const BodyShape *body, float gap_m);
 bool blade_misses_hat(const BladeShape *blade, const BodyShape *body, float gap_m);
 /* the nearest points of two straight lines a to b and c to d, as shares of each */
 void nearest_shares(Vec3 a, Vec3 b, Vec3 c, Vec3 d, float *s, float *t);
