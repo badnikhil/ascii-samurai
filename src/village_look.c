@@ -16,6 +16,7 @@
 
 static Vec2 letter_m(FaceStuff stuff);
 static uint16_t count_of(float long_m, Vec3 along, float letter);
+static void tie_paper_to_lamps(VillageLook *look, int32_t first_face, int32_t first_lamp);
 
 void village_look_collect(VillageLook *look, const Village *village, const Terrain *terrain) {
     const bool is_known = look->made_from == village && look->middle_m.x == village->middle_m.x &&
@@ -40,12 +41,35 @@ void village_look_collect(VillageLook *look, const Village *village, const Terra
     const Vec2 middle = village->middle_m;
     look->at = (Vec3){ middle.x, middle.y, terrain_height(terrain, middle.x, middle.y) };
     for (int32_t i = 0; i < village->house_count; i++) {
+        const int32_t first_face = look->face_count - look->cut_count;
+        const int32_t first_lamp = look->lamp_count;
         house_add_faces(look, &village->houses[i], terrain);
+        tie_paper_to_lamps(look, first_face, first_lamp);
     }
     yard_add_faces(look, village, terrain);
     memmove(&look->faces[look->face_count - look->cut_count],
             &look->faces[VILLAGE_FACES_MAX - look->cut_count],
             (size_t)look->cut_count * sizeof *look->faces);
+}
+
+/* Lit paper belongs to the nearest lamp of its own house; only every other bay has one. */
+static void tie_paper_to_lamps(VillageLook *look, int32_t first_face, int32_t first_lamp) {
+    for (int32_t i = first_face; i < look->face_count - look->cut_count; i++) {
+        VillageFace *face = &look->faces[i];
+        if (face->stuff != FACE_PAPER || face->glow == 0) {
+            continue;
+        }
+        const Vec3 middle = vec3_lerp(face->corner[0], face->corner[3], 0.5f);
+        float nearest_m = INFINITY;
+        for (int32_t lamp = first_lamp; lamp < look->lamp_count; lamp++) {
+            const Vec4 at = look->lamps[lamp];
+            const float far_m = vec3_len(vec3_sub((Vec3){ at.x, at.y, at.z }, middle));
+            if (far_m < nearest_m) {
+                nearest_m = far_m;
+                face->lamp = (uint8_t)(lamp + 1);
+            }
+        }
+    }
 }
 
 void village_look_free(VillageLook *look) {

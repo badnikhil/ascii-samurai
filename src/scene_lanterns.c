@@ -22,7 +22,7 @@ static const struct {
     { { 14.5f, 3.35f }, -ARM_M },
     { { 10.6f, 0.95f }, ARM_M },
     { { 6.9f, 2.95f }, -ARM_M },
-    { { -6.6f, 0.75f }, -ARM_M },
+    { { -5.9f, 0.57f }, -ARM_M },
 };
 
 static void setup(Sim *sim);

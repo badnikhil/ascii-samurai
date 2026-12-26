@@ -128,6 +128,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     mesh_clear(&look->things);
     collect_set(look, from);
     collect_living(look, from);
+    look->about = from->orbit->tripod.stands ? from->orbit->tripod.to : look->her;
     collect_village(look, &sim->village);
     collect_lamps(look, sim);
     look_things_collect(look, from);
