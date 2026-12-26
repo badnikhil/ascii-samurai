@@ -80,6 +80,7 @@ bool look_scene_init(LookScene *look) {
     for (int32_t level = 0; level < 256; level++) {
         look->grass.lying_share[level] = (uint8_t)(255 * grass_lying_share((uint8_t)level));
     }
+    quality_init(&look->quality);
     return true;
 }
 

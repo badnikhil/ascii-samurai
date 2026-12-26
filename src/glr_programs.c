@@ -26,7 +26,8 @@
     SHARED(LOOK_DEEP_M) SHARED(LOOK_FAST_MPS) SHARED(GRAIN_TEXELS)                                 \
     SHARED(STREWN_TEXELS) SHARED(STREWN_CELLS) SHARED(COMBED_LAYER) SHARED(LOOK_WATER_MM)          \
     SHARED(KOI_RING_MPS) SHARED(LAND_PLAIN) SHARED(LAND_BANK) SHARED(LAND_WILD)                    \
-    SHARED(LAND_CRACKED) SHARED(LOOK_SQUARE_M)                                             \
+    SHARED(LAND_CRACKED) SHARED(LOOK_SQUARE_M) SHARED(QUALITY_BLUR) SHARED(QUALITY_TRACED)        \
+    SHARED(QUALITY_FAR) SHARED(QUALITY_SMALL)                                                      \
     "#define STREWN_TALL 1.375\n#define COMBED_M 8.0\n"
 /* clang-format on */
 
