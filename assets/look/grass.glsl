@@ -29,7 +29,6 @@ flat out float vPlume; // rows of signs in its seed head, 0: it has none
 flat out float vNear; // 0: signs that the eye joins to a line, 1: signs that it reads
 const float TILE_M = 2.0;
 const uint TUFTS = 49u; // on a tile; fewer blades make all of them thinner, and none is lost
-const float THINS_FROM_M = 24.0;
 const float FAR_READ_M = 16.0, READ_M = 8.0; // from the eye: on this way the signs come out one by one
 const float MOON_ON_TIPS = 13.0; // by night the light is on the tips and the ground stays black
 const uint NET = 7u;    // squares along a side of the tile
@@ -63,9 +62,7 @@ void main() {
     if (unit(most) > min(tuft.r * 3.0, 1.0) * mix(0.45, 1.0, ground.w) || tuft.g < 0.012 || pond_at(xy) < 1.02) return;
 
     // when time is short, far tufts go one after the other; each shrinks into the ground, none is there and then not
-    // From so far on, where a level camera sees them in one another, there are fewer for each metre and each is larger.
-    float thin = clamp(THINS_FROM_M * THINS_FROM_M / (there.w * there.w), 0.18, 1.0);
-    float kept = thin * (1.0 - 0.7 * (1.0 - quality[QUALITY_FAR]) * smoothstep(9.0, 20.0, there.w));
+    float kept = 1.0 - 0.7 * (1.0 - quality[QUALITY_FAR]) * smoothstep(9.0, 20.0, there.w);
     float left = clamp((kept * 1.15 - unit(hash_u(clump ^ 0x71u))) / 0.15, 0.0, 1.0);
     if (left <= 0.0) return;
     // how high: the tuft by its place, the blade in one of four storeys, the outer ones lower
@@ -133,7 +130,7 @@ void main() {
     vec2 up_ = line / px, side = vec2(up_.y, -up_.x);
     // Letters grow more slowly than the picture does, so close by there are more of them. Their number
     // hangs on the blade and the distance, not on how it leans: in the wind it stays the same.
-    float per_m = screen.z / foot.w, letter_px = clamp(12.0 * pow(per_m / 140.0, 0.67), 8.0, 30.0) * uBigger * pow(thin, -0.35);
+    float per_m = screen.z / foot.w, letter_px = clamp(12.0 * pow(per_m / 140.0, 0.67), 8.0, 30.0) * uBigger;
     if (!is_down) letter_px *= mix(1.0, 0.75, vNear);
     float letters = max((is_down ? px * (is_wavy(most) ? 1.9 : 0.8) : long_ * per_m * 0.72) / letter_px, is_down ? 1.0 : mix(1.0, 2.8, vNear));
     float seen_px = max(px, 0.8 * letter_px); // one letter at least
