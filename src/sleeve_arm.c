@@ -17,6 +17,8 @@
 #define BAG_LEAST_M 0.15f /* beside an arm that hangs it is a flat bag still, not a pipe */
 #define BAG_FALLS_BACK 3.0f /* of that: so far it wants to lie behind such an arm */
 #define BAG_FALLS_OUT 0.10f
+#define BAG_BY_BENT 0.25f /* so broad beside a bent arm's steep forearm: it lies along it, a fold, */
+#define BAG_DROOPS_M 0.17f /* and its lower corner hangs below her wrist */
 /* a cut flings the net of the cloth up over her arm; drawn so it stands there like a board */
 #define BAG_FLIES_UP 0.3f
 #define RING_TURNS_RAD 0.20f /* round the arm, against the next one */
@@ -62,7 +64,7 @@ static float recalls_s(SleeveMemory *memory, int32_t side);
 static void find_rest(const Vec3 *under, const Vec3 *aside, float since_s, float *was, float *rest);
 static float arrives_by(float since_s);
 static float follows(float turn, float to, float rest, float most_rad, float arrives);
-static void lead_bag(SleeveRing *ring, Vec3 *was, float since_s);
+static void lead_bag(SleeveRing *ring, float least_m, Vec3 *was, float since_s);
 static Vec3 under_arm(const BodyAxes *chest, int32_t side, Vec3 along);
 static Vec3 turned_with(Vec3 was, Vec3 is, Vec3 v);
 static float evenly(const Vec3 *way, int32_t count, float share);
@@ -184,13 +186,17 @@ static void hang_bag(const Drape *drape, int32_t side, float straight, SleeveArm
         const float long_ = BAG_LONG * shape_smooth(-0.08f, 0.34f, ring->share) *
                             (1 - (1 - BAG_CORNER) * by_hand * by_hand);
         /* it may trail behind along the arm, but never lie over her hand */
-        const float trails_m = clampf(along_m, -trails_most_m(arm, ring->share), 0.01f);
+        const float folds = arm->bent * shape_smooth(0.2f, 0.7f, -ring->along.z);
+        const float trails_m = clampf(along_m, -trails_most_m(arm, ring->share),
+                                      lerpf(0.01f, BAG_DROOPS_M, folds));
         const Vec3 off = vec3_add(
             out_of_crook(arm, ring, vec3_sub(hangs, vec3_scale(ring->along, along_m))),
-            falls_behind(&drape->pose->axes[TURNS_WITH_CHEST], side, ring));
+            vec3_scale(falls_behind(&drape->pose->axes[TURNS_WITH_CHEST], side, ring),
+                       1 - arm->bent));
         /* beside an arm that hangs down its weight draws it close */
         const float widest_m =
-            lerpf(BAG_WIDEST_M, BAG_HANGING_M, shape_smooth(0.5f, 1, -ring->along.z));
+            lerpf(BAG_WIDEST_M, BAG_HANGING_M, shape_smooth(0.5f, 1, -ring->along.z)) *
+            lerpf(1, BAG_BY_BENT, folds);
         const float off_m = vec3_len(off);
         const float stays = widest_m * (1 - expf(-off_m / widest_m)) / fmaxf(off_m, 1e-6f);
         ring->bag =
@@ -295,7 +301,8 @@ static void turn_bags(const float *turns, int32_t side, SleeveMemory *memory, Sl
     for (int32_t row = 0; row < SLEEVE_RINGS; row++) {
         SleeveRing *ring = &arm->ring[row];
         ring->bag = vec3_scale(ring->bag, 1 - TWIST_GATHERS * twisted(turns, row));
-        lead_bag(ring, memory ? &memory->bag[side][row] : NULL, arm->since_s);
+        const float least_m = flat_m(ring) * lerpf(1, 0.4f, arm->bent);
+        lead_bag(ring, least_m, memory ? &memory->bag[side][row] : NULL, arm->since_s);
         if (memory) {
             memory->turn[side][row] = turns[row];
             memory->turns[side][row] *= arm->since_s >= 0;
@@ -383,7 +390,7 @@ static float arrives_by(float since_s) {
 /* The bag goes round the arm with its ring, never through it: it hangs the way it is blown as far
  * as the ring looks there, and by the ring when that looks the other way. What it does against its
  * ring takes time too: from `was`, and no faster than BLOWN_MPS (`since_s` below 0: at once). */
-static void lead_bag(SleeveRing *ring, Vec3 *was, float since_s) {
+static void lead_bag(SleeveRing *ring, float least_m, Vec3 *was, float since_s) {
     const Vec3 square = vec3_cross(ring->along, ring->down);
     const float x = vec3_dot(ring->bag, ring->down), y = vec3_dot(ring->bag, square);
     const float whole_m = hypotf(x, y), off = y / fmaxf(whole_m, 1e-6f); /* 0 behind it too */
@@ -393,7 +400,7 @@ static void lead_bag(SleeveRing *ring, Vec3 *was, float since_s) {
     /* what flies up against the rest of the sleeve would draw its lower edge through her arm */
     bag.x = fmaxf(bag.x, BAG_OFF_ARM * fmaxf(-bag.z, 0));
     /* where the arm points down it has nowhere to hang, and yet is as wide as it was sewn */
-    bag.x = fmaxf(bag.x, flat_m(ring));
+    bag.x = fmaxf(bag.x, least_m);
     if (was && since_s >= 0) {
         const float most_m = BLOWN_MPS * since_s, arrives = arrives_by(since_s);
         const Vec3 way = vec3_sub(bag, *was);

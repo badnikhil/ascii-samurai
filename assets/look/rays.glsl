@@ -6,13 +6,26 @@
 // traced: it is worked out where they would be seen.
 #ifdef VERTEX
 out vec2 vUv;
+flat out vec2 vShine; // how bright each of her eyes is in the picture, 0 when something covers it
+#ifndef TRACE
+uniform sampler2D uPicture;
+#endif
 void main() {
+    vShine = vec2(0.0);
+#ifndef TRACE
+    for (int i = 0; i < 2 && her.w > 0.0; i++) {
+        vec3 at = eye_on_screen(i), most = vec3(0.0);
+        for (int tap = 0; tap < 9; tap++) most = max(most, textureLod(uPicture, (at.xy + vec2(tap % 3, tap / 3) - 1.0) / screen.xy, 0.0).rgb);
+        vShine[i] = smoothstep(0.05, 0.60, most.b - most.r) * eyes[i].w;
+    }
+#endif
     vec2 p = vec2((gl_VertexID & 1) * 4 - 1, (gl_VertexID & 2) * 2 - 1);
     vUv = p * 0.5 + 0.5;
     gl_Position = vec4(p, 0.0, 1.0);
 }
 #else
 in vec2 vUv;
+flat in vec2 vShine;
 uniform sampler2D uPicture;
 uniform sampler2DMS uDepth;
 out vec4 outColour;
@@ -214,6 +227,13 @@ void main() {
     float ink = sign_ink(one_of((own & 4u) == 0u ? FOUR(3, 24, 40, 56) : FOUR(56, 5, 46, 11), own >> 5), at, cell_m.x / px_m); // # 8 H X X % N +
     vec3 seen = image * found.z * mix(0.75, 1.15, ink);
     seen += WARM * round_.w * (0.12 + 1.5 * ink) * smoothstep(0.35, 0.75, swell(place * 1.7, screen.w) + 0.5 * (chance(own, 16u) - 0.5)) * world_left(true); // the swell breaks it
+    // Her eyes are a pixel or two from afar: the way found for nine pixels at once misses them, so it is worked out where they mirror.
+    for (int i = 0; i < 2; i++) {
+        if (vShine[i] <= 0.0) continue;
+        vec4 under = to_screen * vec4(eyes[i].xy, 2.0 * m.at.z - eyes[i].z, 1.0);
+        float off_px = distance(vUv * screen.xy, (under.xy / under.w * 0.5 + 0.5) * screen.xy) / max(1.0, 0.012 / px_m);
+        seen += (EYE_LIGHT + vec3(0.10, 0.25, 0.25)) * vShine[i] * smoothstep(1.5, 0.5, off_px) * m.strong;
+    }
     vec3 spot = m.at + vec3(across * aside.x + ahead * aside.y, 0.0);
     vec2 ring = ring_slope(spot.xy);
     float steep = length(ring), hides = 0.65 * found.z;
