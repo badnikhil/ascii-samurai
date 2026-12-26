@@ -24,11 +24,12 @@ typedef struct {
     float saved;              /* 0: nothing, QUALITY_GROUPS: all groups are at 0 */
     float work_ms;            /* smoothed */
     float calm_s;             /* so long there has been room */
+    float since_s;            /* it began to watch */
 } Quality;
 
 void quality_init(Quality *q);              /* everything at 1 */
 void quality_hold(Quality *q, float level); /* all groups at it: to look at, and for measuring */
-/* After each picture: how long processor and card worked on it, and the time since the last one.
- * budget_ms: as long as the screen shows a picture. */
+/* After each picture: how long the slower of card and processor worked on it, and the time since
+ * the last one. budget_ms: as long as the screen shows a picture. */
 void quality_watch(Quality *q, float work_ms, float budget_ms, float elapsed_s);
 #endif

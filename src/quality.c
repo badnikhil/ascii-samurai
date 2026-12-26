@@ -12,7 +12,8 @@
 #define FAR_OVER 0.25f     /* of the budget */
 #define SPENDS_PER_S 0.25f /* so slowly that nobody sees it */
 #define CALM_S 1.5f        /* and only after so long with room */
-#define LONGEST_S 0.1f     /* a halt of the program is no reason for a leap */
+#define STARTS_S 0.5f
+#define LONGEST_S 0.1f /* a halt of the program is no reason for a leap */
 
 static void share_out(Quality *q);
 
@@ -30,6 +31,10 @@ void quality_hold(Quality *q, float level) {
 void quality_watch(Quality *q, float work_ms, float budget_ms, float elapsed_s) {
     const float dt = fminf(elapsed_s, LONGEST_S);
     const float work = fminf(work_ms, SPIKE * budget_ms);
+    if (q->since_s < STARTS_S) { /* the drivers still set up */
+        q->since_s += dt;
+        return;
+    }
     q->work_ms = q->work_ms > 0 ? lerpf(work, q->work_ms, expf(-dt / SMOOTH_S)) : work;
     const float used = q->work_ms / budget_ms;
     q->calm_s = used < ROOM ? q->calm_s + dt : 0;
