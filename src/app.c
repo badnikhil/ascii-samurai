@@ -1,5 +1,6 @@
 #include "app.h"
 
+#include <math.h>
 #include <stdio.h>
 
 #include "crew.h"
@@ -341,15 +342,16 @@ void app_record_frame_stats(App *app) {
     keep_to_budget(app, sample);
 }
 
-/* Without a window every picture is whole, unless a budget is asked for: the same run gives the
- * same pictures. */
+/* Card and processor work at the same time, so the slower of the two says how many pictures there
+ * are. What the submit takes is left out: in a window it holds the wait for the card. Without a
+ * window every picture is whole, unless a budget is asked for: the same run gives the same
+ * pictures. */
 static void keep_to_budget(App *app, HudSample sample) {
     const Args *a = &app->args;
     const float budget_ms =
         a->budget_ms > 0 ? a->budget_ms : (float)MS_PER_S / (float)platform_display_hz();
     if (a->quality < 0 && (a->budget_ms > 0 || !a->headless) && glr_has_look()) {
-        quality_watch(&app->look.quality,
-                      sample.step_ms + sample.draw_ms + sample.upload_ms + sample.gpu_ms, budget_ms,
-                      sample.frame_ms / (float)MS_PER_S);
+        quality_watch(&app->look.quality, fmaxf(sample.gpu_ms, sample.step_ms + sample.draw_ms),
+                      budget_ms, sample.frame_ms / (float)MS_PER_S);
     }
 }

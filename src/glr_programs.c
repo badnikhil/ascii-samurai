@@ -6,8 +6,8 @@
 
 #include "glr_frame.h"
 #include "glr_lamps.h"
-#include "glr_sky_shade.h"
 #include "glr_rings.h"
+#include "glr_sky_shade.h"
 #include "glr_textures.h"
 #include "hero_mesh.h"
 #include "look_grain.h"
@@ -29,7 +29,7 @@
     SHARED(LOOK_DEEP_M) SHARED(LOOK_FAST_MPS) SHARED(GRAIN_TEXELS)                                 \
     SHARED(STREWN_TEXELS) SHARED(STREWN_CELLS) SHARED(COMBED_LAYER) SHARED(LOOK_WATER_MM)          \
     SHARED(KOI_RING_MPS) SHARED(LAND_PLAIN) SHARED(LAND_BANK) SHARED(LAND_WILD)                    \
-    SHARED(LAND_CRACKED) SHARED(LOOK_SQUARE_M) SHARED(QUALITY_BLUR) SHARED(QUALITY_TRACED)         \
+    SHARED(LAND_CRACKED) SHARED(LAND_OPEN) SHARED(LOOK_SQUARE_M) SHARED(QUALITY_BLUR) SHARED(QUALITY_TRACED)         \
     SHARED(QUALITY_FAR) SHARED(QUALITY_SMALL) SHARED(ORBIT_HALF_VIEW) SHARED(ORBIT_FAR_M)          \
     SHARED(SKY_SHADE_DEEP_M) SHARED(SHADOW_DEEP_M) SHARED(RINGS_MAX) SHARED(RINGS_TEXELS)          \
     SHARED(RINGS_TEXEL_M) SHARED(RINGS_M)          \
@@ -87,6 +87,7 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_PLAIN_LAND] = "wild_land",
     [PROGRAM_BANK_LAND] = "wild_land",
     [PROGRAM_CRACKED_LAND] = "wild_land",
+    [PROGRAM_OPEN_WATER] = "wild_land",
     [PROGRAM_LAND_IN_RAIN] = "wild_land",
     [PROGRAM_LAND_IN_SNOW] = "wild_land",
     [PROGRAM_SNOWFALL] = "snowfall",
@@ -152,6 +153,7 @@ static const char *const DEFINED[PROGRAM_COUNT] = {
     [PROGRAM_PLAIN_LAND] = "#define LAND LAND_PLAIN\n",
     [PROGRAM_BANK_LAND] = "#define LAND LAND_BANK\n",
     [PROGRAM_WILD_LAND] = "#define LAND LAND_WILD\n",
+    [PROGRAM_OPEN_WATER] = "#define LAND LAND_OPEN\n",
     [PROGRAM_CRACKED_LAND] = "#define LAND LAND_CRACKED\n" IN_RAIN,
     [PROGRAM_LAND_IN_RAIN] = "#define LAND LAND_WILD\n" IN_RAIN,
     [PROGRAM_LAND_IN_SNOW] = "#define LAND LAND_WILD\n#define IN_SNOW true\n",

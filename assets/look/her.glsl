@@ -59,8 +59,12 @@ float hides(vec2 px) {
     float high_m = eye.z + (vPos.z - eye.z) * deep_m / hers_m - her.z;
     float over_m = hers_m - deep_m;
     if (over_m <= 0.12) return 0.0;
-    vec4 front = form_at(px); // what of her is nearest there: her own sleeve before her breast hides nothing
-    if (front.w > 0.0) over_m = min(over_m, front.z * hers_m / length(eye.xyz - vPos) - deep_m);
+    float front_m = 1e3; // what of her is nearest there: her own sleeve before her breast hides nothing
+    for (int i = 0; i < 5; i++) { // and at its edge one of the pixels beside it has the sleeve
+        vec4 front = form_at(px + (i == 4 ? vec2(0.0) : vec2(i & 1, i >> 1) * 2.0 - 1.0));
+        if (front.w > NOBODY) front_m = min(front_m, front.z);
+    }
+    if (front_m < 1e3) over_m = min(over_m, front_m * hers_m / length(eye.xyz - vPos) - deep_m);
     return smoothstep(0.12, 0.30, over_m) * smoothstep(0.55, 0.85, high_m);
 }
 // x: how much of this place is hidden, y: by something broad

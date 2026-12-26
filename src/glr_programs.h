@@ -64,6 +64,7 @@ typedef enum {
     PROGRAM_PLAIN_LAND, /* all of these by the same shader: see look_squares.h */
     PROGRAM_BANK_LAND,
     PROGRAM_CRACKED_LAND, /* in any weather */
+    PROGRAM_OPEN_WATER,   /* so is this */
     PROGRAM_LAND_IN_RAIN, /* all squares but the cracked ones, when the ground is wet */
     PROGRAM_LAND_IN_SNOW, /* all of them, when snow lies */
     PROGRAM_SNOWFALL,
