@@ -44,6 +44,31 @@ float covered(vec2 px, float far, float reach_px) {
     }
     return sum / 16.0;
 }
+#ifdef THROUGH
+uniform sampler2D uDepth;
+const float THIN_M = 0.13; // so far round a place it is asked what is hidden: less than half of it is a rope or a twig
+// 1 where something stands before her that is no grass or kerb round her feet
+float hides(vec2 px) {
+    float deep_m = 2.0 * ORBIT_NEAR_M / max(1.0 - (texelFetch(uDepth, ivec2(px), 0).r * 2.0 - 1.0), 1e-5), hers_m = 1.0 / gl_FragCoord.w;
+    float high_m = eye.z + (vPos.z - eye.z) * deep_m / hers_m - her.z;
+    return smoothstep(0.12, 0.30, hers_m - deep_m) * smoothstep(0.55, 0.85, high_m);
+}
+// x: how much of this place is hidden, y: how much of what is round it
+vec2 hidden_at(vec2 px, float px_per_m) {
+    const vec2 WAYS[8] = vec2[](vec2(1, 0), vec2(-1, 0), vec2(0, 1), vec2(0, -1), vec2(0.7, 0.7), vec2(-0.7, 0.7), vec2(0.7, -0.7), vec2(-0.7, -0.7));
+    float here = hides(px), round_ = here;
+    for (int i = 0; i < 4; i++) here += hides(px + WAYS[i]);
+    if (here <= 0.0) return vec2(0.0);
+    for (int i = 0; i < 16; i++) round_ += hides(px + WAYS[i & 7].yx * (i < 8 ? 1.0 : 0.55) * THIN_M * px_per_m);
+    return vec2(smoothstep(0.0, 2.5, here), round_ / 17.0);
+}
+// one cool colour with a light edge: a figure to follow, not her in full light
+vec3 through(vec3 seen, float round_, float rim) {
+    float light = dot(seen, vec3(0.30, 0.55, 0.15));
+    vec3 flat_ = vec3(0.42, 0.62, 0.86) * (0.05 + 0.60 * light / (0.7 + light) + 0.30 * rim);
+    return mix(seen, flat_, smoothstep(0.45, 0.80, round_));
+}
+#endif
 struct Sheet { vec3 colour; float ink; };
 // one size of letters; tall_m: how high they are
 Sheet letters(vec3 weave, float tall_m, vec2 dWx, vec2 dWy) {
@@ -75,8 +100,16 @@ void main() {
         vec4 there = form_at(px + by);
         if (is_mine(there)) { form = there; light = light_at(px + by); px += by; }
     }
+#ifdef THROUGH
+    if (!is_mine(form)) discard; // another cloth of hers lies over it
+#endif
     if (!is_mine(form)) { outColour = vec4(0.0, 0.0, 0.0, 1.0); return; }
     float px_per_m = screen.z / form.z;
+#ifdef THROUGH
+    if (abs(length(eye.xyz - vPos) - form.z) > 0.03) discard; // her own far side
+    vec2 hidden = hidden_at(gl_FragCoord.xy, px_per_m);
+    if (hidden.x <= 0.0) discard;
+#endif
 
     // closer by nearly all of the gain goes into finer letters: they grow from 9 px to 13 at 7 m
     float level = GAIN * log(USUAL_M / length(eye.xyz - her.xyz)) / log(FINER), whole = floor(level);
@@ -130,5 +163,8 @@ void main() {
         seen = mix(seen, vec3(0.012, 0.010, 0.014), max(lashes(vPlace, open), 0.6 * under_lid(vPlace, open)) * mix(0.10, 1.0, near)); // far off only the light is left
     }
     outColour = vec4(seen * under_water(vPos) * (is_bandit(vStuff) ? world_left() : 1.0), 1.0); // only she stays when the world goes dark
+#ifdef THROUGH
+    outColour = vec4(through(outColour.rgb, hidden.y, rim), hidden.x);
+#endif
 }
 #endif

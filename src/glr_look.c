@@ -21,6 +21,7 @@
 #include "glr_sky.h"
 #include "glr_snow.h"
 #include "glr_textures.h"
+#include "glr_through.h"
 #include "glr_trees.h"
 #include "glr_village.h"
 #include "hero_mesh.h"
@@ -75,6 +76,7 @@ static void draw_village(const LookScene *look, LookPass pass);
 static void draw_things(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from);
 static void set_mirror(bool is_on);
 static void draw_her_under(const LookScene *look);
+static GlrPeople people_of(const LookScene *look);
 static void draw_people(const LookScene *look, ProgramId id, LookPass pass);
 static void develop(const LookScene *look, const GlrLayer *text, GlrTarget target);
 static bool is_off(const LookScene *look, uint32_t trick);
@@ -144,6 +146,7 @@ void glr_look_shutdown(void) {
     glr_trees_shutdown();
     glr_glow_shutdown();
     glr_sky_shutdown();
+    glr_through_shutdown();
     glr_fall_shutdown();
     memset(&L, 0, sizeof L);
 }
@@ -151,7 +154,8 @@ void glr_look_shutdown(void) {
 static bool targets_init(void) {
     return shadow_targets_init() && samples_target_init() && picture_target_init() &&
            glr_glow_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) &&
-           glr_sky_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) && her_target_init();
+           glr_sky_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) && her_target_init() &&
+           glr_through_init();
 }
 
 static bool shadow_targets_init(void) {
@@ -455,8 +459,12 @@ static void draw_her_under(const LookScene *look) {
     draw_people(look, PROGRAM_HER_UNDER, PASS_PICTURE);
 }
 
+static GlrPeople people_of(const LookScene *look) {
+    return (GlrPeople){ &L.hero, &L.folk, (float)L.height / (2 * look->camera.half_view) };
+}
+
 static void draw_people(const LookScene *look, ProgramId id, LookPass pass) {
-    const GlrPeople people = { &L.hero, &L.folk, (float)L.height / (2 * look->camera.half_view) };
+    const GlrPeople people = people_of(look);
     glr_people_draw(look, &people, id, pass);
 }
 
@@ -466,6 +474,10 @@ static void develop(const LookScene *look, const GlrLayer *text, GlrTarget targe
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, L.picture_fbo);
     glBlitFramebuffer(0, 0, L.width, L.height, 0, 0, L.width, L.height,
                       GL_COLOR_BUFFER_BIT | (is_air_lit ? GL_DEPTH_BUFFER_BIT : 0), GL_NEAREST);
+    if (!is_off(look, LOOK_THROUGH)) {
+        const GlrPeople people = people_of(look);
+        glr_through_draw(look, &people, &(GlrThroughConfig){ L.samples_fbo, L.width, L.height });
+    }
     glBindVertexArray(L.empty_vao);
     glr_program_use(PROGRAM_GLOW, PASS_PICTURE);
     glr_glow_draw(glr_program(PROGRAM_GLOW));
