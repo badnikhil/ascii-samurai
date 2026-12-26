@@ -7,8 +7,8 @@
 #include "hero_body.h"
 #include "hero_cloth.h"
 
-#define HAKAMA_COLS 12
-#define HAKAMA_ROWS 5
+#define HAKAMA_COLS 24
+#define HAKAMA_ROWS 7
 #define HAKAMA_FOLD 0.50f /* how wide its pleats are folded, against the open cloth */
 
 /* Round the pelvis, forward the first column, then counter-clockwise. The pleats are sewn together

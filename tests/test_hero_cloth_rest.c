@@ -47,7 +47,7 @@ TEST_F(Dancer, every_stop_ends_in_the_same_even_hem) {
  * that side of the hem hung 7 cm high for as long as she stood. (forward, left, up) from her
  * pelvis. */
 TEST_F(Dancer, a_pleat_that_is_folded_over_the_next_one_opens) {
-    static const Vec3 FOLDED[4 * COLS] = {
+    static const Vec3 FOLDED[4 * 12] = {
         { 0.117f, 0.009f, -0.076f },   { 0.122f, 0.094f, -0.072f },   { 0.076f, 0.175f, -0.068f },
         { -0.012f, 0.194f, -0.070f },  { -0.075f, 0.149f, -0.075f },  { -0.142f, 0.097f, -0.066f },
         { -0.207f, 0.001f, -0.046f },  { -0.128f, -0.083f, -0.073f }, { -0.076f, -0.147f, -0.076f },
@@ -66,8 +66,14 @@ TEST_F(Dancer, a_pleat_that_is_folded_over_the_next_one_opens) {
         { 0.015f, -0.224f, -0.773f },  { 0.105f, -0.163f, -0.778f },  { 0.168f, -0.075f, -0.784f },
     };
     dance(fixture, 3, (Vec2){ 0, 0 });
-    for (int32_t i = 0; i < 4 * COLS; i++) {
-        lay(fixture, OUTFIT_HAKAMA, COLS + i, FOLDED[i]);
+    for (int32_t i = COLS; i < HAKAMA_ROWS * COLS; i++) {
+        const float down = fmaxf(4.0f * (float)(i / COLS) / HEM_ROW - 1, 0);
+        const int32_t col = i % COLS / 2, next = (i % COLS + 1) / 2 % 12;
+        const int32_t row = down < 3 ? (int32_t)down : 2;
+        const Vec3 above = vec3_lerp(FOLDED[col + 12 * row], FOLDED[next + 12 * row], 0.5f);
+        const Vec3 below =
+            vec3_lerp(FOLDED[col + 12 * row + 12], FOLDED[next + 12 * row + 12], 0.5f);
+        lay(fixture, OUTFIT_HAKAMA, i, vec3_lerp(above, below, down - (float)row));
     }
     CHECK(hem_unevenness_m(&fixture->sim.outfit) > 0.06f);
     dance(fixture, 5, (Vec2){ 0, 0 });
@@ -144,7 +150,7 @@ static void lay(Dancer *dancer, OutfitPart part, int32_t node, Vec3 from_pelvis)
 
 /* from the lowest node of the hem to the highest */
 static float hem_unevenness_m(const HeroCloth *outfit) {
-    const int32_t first = outfit->cloth.pieces[OUTFIT_HAKAMA].first + 4 * COLS;
+    const int32_t first = outfit->cloth.pieces[OUTFIT_HAKAMA].first + HEM_ROW * COLS;
     float least = INFINITY, most = -INFINITY;
     for (int32_t i = first; i < first + COLS; i++) {
         least = fminf(least, outfit->cloth.pos[i].z);

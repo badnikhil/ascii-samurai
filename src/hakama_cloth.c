@@ -18,16 +18,18 @@
 /* How far the pleats keep the cloth off the middle of a leg: they are pressed and stand by
  * themselves, more so the wider the cloth is. This is what gives it the shape of an A. */
 #define LEG_M (THIGH_M + SHANK_M)
-#define HAKAMA_OFF_HIP_M 0.09f
-#define HAKAMA_OFF_ANKLE_M 0.12f
+#define HAKAMA_SLACK_M 0.22f /* on the side of the other leg it hangs back between the two */
+#define HAKAMA_SAG_M 0.08f   /* in front and behind it sags so far in beside a leg that steps */
+#define HAKAMA_OFF_HIP_M 0.085f
+#define HAKAMA_OFF_ANKLE_M 0.075f
 
 /* the A it is pressed into: half its width at the hips and at the hem, and from row to row */
 #define PRESSED_HIPS_FWD_M 0.13f
 #define PRESSED_HIPS_LEFT_M 0.16f
 #define PRESSED_HEM_FWD_M 0.23f
 #define PRESSED_HEM_LEFT_M 0.25f
-#define PRESSED_ROW_M 0.222f
-#define PLEAT_SPRING_PER_S2 20.0f
+#define PRESSED_ROW_M (0.888f / (HAKAMA_ROWS - 1))
+#define PLEAT_SPRING_PER_S2 12.0f
 
 /* Sitting on her heels: down from the waist every other column, the front first and on to her left
  * as far as the back, (forward, left, up) from her hip joints. In front the cloth goes over her
@@ -37,7 +39,9 @@
 #define RULES_LATE 6                /* they act in every substep: a little of them is much */
 #define SEATED_SPRING_PER_S2 260.0f /* pulled smooth, and her legs lie on what is under them */
 /* clang-format off */
-static const float SEATED[HAKAMA_COLS / 2 + 1][HAKAMA_ROWS][3] = {
+#define SEATED_COLS 7
+#define SEATED_ROWS 5
+static const float SEATED[SEATED_COLS][SEATED_ROWS][3] = {
     { { 0.086f, 0, 0.170f }, { 0.175f, 0, 0.030f }, { 0.290f, 0, -0.055f },
       { 0.400f, 0, -0.125f }, { 0.460f, 0, SEATED_FLOOR_M } },
     { { 0.074f, 0.057f, 0.170f }, { 0.170f, 0.100f, 0.040f }, { 0.290f, 0.125f, -0.045f },
@@ -56,12 +60,18 @@ static const float SEATED[HAKAMA_COLS / 2 + 1][HAKAMA_ROWS][3] = {
 /* clang-format on */
 
 /* The way each column of the hakama looks, (forward, left): the first forward, then on to the left,
- * 30 degrees each. */
+ * 15 degrees each. */
+#define COS_15 0.965925826f
+#define SIN_15 0.258819045f
 #define COS_30 0.866025404f
+#define COS_45 0.707106781f
 static const Vec2 COLUMN_SIDES[HAKAMA_COLS] = {
-    { 1, 0 },           { COS_30, 0.5f },  { 0.5f, COS_30 },  { 0, 1 },
-    { -0.5f, COS_30 },  { -COS_30, 0.5f }, { -1, 0 },         { -COS_30, -0.5f },
-    { -0.5f, -COS_30 }, { 0, -1 },         { 0.5f, -COS_30 }, { COS_30, -0.5f },
+    { 1, 0 },           { COS_15, SIN_15 },   { COS_30, 0.5f },   { COS_45, COS_45 },
+    { 0.5f, COS_30 },   { SIN_15, COS_15 },   { 0, 1 },           { -SIN_15, COS_15 },
+    { -0.5f, COS_30 },  { -COS_45, COS_45 },  { -COS_30, 0.5f },  { -COS_15, SIN_15 },
+    { -1, 0 },          { -COS_15, -SIN_15 }, { -COS_30, -0.5f }, { -COS_45, -COS_45 },
+    { -0.5f, -COS_30 }, { -SIN_15, -COS_15 }, { 0, -1 },          { SIN_15, -COS_15 },
+    { 0.5f, -COS_30 },  { COS_45, -COS_45 },  { COS_30, -0.5f },  { COS_15, -SIN_15 },
 };
 
 static void keep_pleats_in_order(HeroCloth *outfit, const BodyPose *pose);
@@ -81,7 +91,17 @@ Vec3 hakama_cloth_open_place(int32_t col, int32_t row) {
 
 Vec3 hakama_cloth_seated_place(int32_t col, int32_t row) {
     const bool is_left = col <= HAKAMA_COLS / 2;
-    const float *at = SEATED[is_left ? col : HAKAMA_COLS - col][row];
+    const float round =
+        (float)(is_left ? col : HAKAMA_COLS - col) * ((float)(SEATED_COLS - 1) / (HAKAMA_COLS / 2));
+    const float down = (float)row * ((float)(SEATED_ROWS - 1) / (HAKAMA_ROWS - 1));
+    const int32_t c = round < SEATED_COLS - 1 ? (int32_t)round : SEATED_COLS - 2;
+    const int32_t r = down < SEATED_ROWS - 1 ? (int32_t)down : SEATED_ROWS - 2;
+    float at[3];
+    for (int32_t i = 0; i < 3; i++) {
+        const float above = lerpf(SEATED[c][r][i], SEATED[c + 1][r][i], round - (float)c);
+        const float below = lerpf(SEATED[c][r + 1][i], SEATED[c + 1][r + 1][i], round - (float)c);
+        at[i] = lerpf(above, below, down - (float)r);
+    }
     return (Vec3){ at[0], is_left ? at[1] : -at[1], at[2] };
 }
 
@@ -154,6 +174,8 @@ static void keep_legs_inside(HeroCloth *outfit, const BodyPose *pose) {
         for (int32_t side = 0; side < SIDE_COUNT; side++) {
             LimbRound leg = leg_at(pose, side, below_hip_m);
             leg.middle = vec3_sub(leg.middle, outfit->origin);
+            leg.slack = vec2_scale((Vec2){ 0, side == SIDE_LEFT ? -1 : 1 }, HAKAMA_SLACK_M);
+            leg.slack_ahead_m = HAKAMA_SAG_M;
             cloth_keep_round(&outfit->cloth, hakama, row, leg);
         }
     }

@@ -91,7 +91,8 @@ void cloth_keep_round(Cloth *cloth, const ClothPiece *piece, int32_t row, LimbRo
         const Vec2 side = limb.sides[col];
         const Vec3 out = vec3_add(vec3_scale(limb.fwd, side.x), vec3_scale(limb.left, side.y));
         Vec3 *node = &cloth->pos[first + col];
-        const float short_m = limb.radius_m - vec3_dot(vec3_sub(*node, limb.middle), out);
+        const float slack_m = fmaxf(vec2_dot(side, limb.slack) + limb.slack_ahead_m, 0);
+        const float short_m = limb.radius_m - slack_m - vec3_dot(vec3_sub(*node, limb.middle), out);
         if (short_m > 0) {
             *node = vec3_add(*node, vec3_scale(out, short_m));
         }

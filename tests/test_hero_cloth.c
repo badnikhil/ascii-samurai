@@ -47,9 +47,9 @@ TEST_F(Dancer, the_ponytail_hangs_down_her_back_at_its_length) {
 TEST_F(Dancer, the_hakama_has_the_shape_of_an_a) {
     dance(fixture, 3, (Vec2){ 0, 0 });
     const HeroCloth *outfit = &fixture->sim.outfit;
-    const float waist_m = half_width(outfit, 0), hips_m = half_width(outfit, 1);
+    const float waist_m = half_width(outfit, 0), hips_m = half_width(outfit, 2);
     CHECK(waist_m < 0.7f * hips_m);
-    CHECK(half_width(outfit, 4) > hips_m && half_width(outfit, 4) < 1.5f * hips_m);
+    CHECK(half_width(outfit, HEM_ROW) > hips_m && half_width(outfit, HEM_ROW) < 1.5f * hips_m);
 }
 
 /* Run, stop, run back, turn, jump, all of it in a wind. For a moment a thread is too long; nothing
@@ -140,9 +140,9 @@ TEST_F(Dancer, the_hakama_opens_when_she_comes_down) {
         const Entity *hero = &fixture->sim.world.ents[0];
         float hem_m = 0;
         for (int32_t col = 0; col < COLS; col++) {
-            const Vec3 at =
-                fixture->sim.outfit.cloth
-                    .pos[fixture->sim.outfit.cloth.pieces[OUTFIT_HAKAMA].first + col + 4 * COLS];
+            const Vec3 at = fixture->sim.outfit.cloth
+                                .pos[fixture->sim.outfit.cloth.pieces[OUTFIT_HAKAMA].first + col +
+                                     HEM_ROW * COLS];
             const Vec3 pelvis =
                 vec3_sub(fixture->sim.gait.body.joint[JOINT_PELVIS], fixture->sim.outfit.origin);
             hem_m += hypotf(at.x - pelvis.x, at.y - pelvis.y) / COLS;
@@ -290,7 +290,7 @@ static void look(const Dancer *dancer, Faults *faults) {
     faults->stretch = fmaxf(faults->stretch, stretch);
     faults->torn += stretch > 0.03f;
     bool is_out = false;
-    for (int32_t i = 0; i < SIDE_COUNT * 3; i++) {
+    for (int32_t i = 0; i < SIDE_COUNT * (HEM_ROW - 1); i++) {
         is_out |= leg_is_out(dancer, i % SIDE_COUNT, 2 + i / SIDE_COUNT);
     }
     faults->steps++;
@@ -364,7 +364,8 @@ static bool leg_is_out(const Dancer *dancer, int32_t side, int32_t row) {
     const HeroCloth *outfit = &dancer->sim.outfit;
     const int32_t first = outfit->cloth.pieces[OUTFIT_HAKAMA].first + row * COLS;
     Vec3 up;
-    const Vec3 leg = leg_point(&dancer->sim.gait.body, side, 0.225f * (float)row - 0.17f, &up);
+    const Vec3 leg =
+        leg_point(&dancer->sim.gait.body, side, 0.9f * (float)row / HEM_ROW - 0.17f, &up);
     const Vec3 ahead = vec3_norm(vec3_cross(up, (Vec3){ 0.3f, 0.9f, 0.1f }));
     const Vec3 aside = vec3_cross(up, ahead);
     float turned_rad = 0;

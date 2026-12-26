@@ -14,7 +14,7 @@ static void face_nodes(Cloth *cloth, const ClothPiece *piece);
 static Vec3 along_strand(const Cloth *cloth, const ClothPiece *piece, int32_t row);
 static Vec3 across_sheet(const Cloth *cloth, const ClothPiece *piece, int32_t col, int32_t row);
 static void fall_piece(Cloth *cloth, int32_t index, float dt_s);
-static void haul_strand(Cloth *cloth, const ClothPiece *piece);
+static void haul_strands(Cloth *cloth, const ClothPiece *piece);
 
 static inline int32_t node_of(const ClothPiece *piece, int32_t col, int32_t row) {
     return piece->first + col + row * piece->cols;
@@ -160,22 +160,23 @@ void cloth_hold_links(Cloth *cloth) {
         cloth->pos[link.b] = vec3_sub(cloth->pos[link.b], vec3_scale(pull, b));
     }
     for (int32_t i = 0; i < cloth->piece_count; i++) {
-        if (cloth->pieces[i].cols == 1) {
-            haul_strand(cloth, &cloth->pieces[i]);
+        if (cloth->pieces[i].cols == 1 || cloth->pieces[i].closed) {
+            haul_strands(cloth, &cloth->pieces[i]);
         }
     }
 }
 
 /* A jerk at one end needs a pass of the links for every node to reach the other end. Until then
- * each node goes after the one above it, as the cars of a train do. */
-static void haul_strand(Cloth *cloth, const ClothPiece *piece) {
-    for (int32_t node = piece->first + piece->held_rows; node < node_end(piece); node++) {
-        const Vec3 off = vec3_sub(cloth->pos[node], cloth->pos[node - 1]);
+ * each node goes after the one above it, as the cars of a train do. So do the columns of a skirt.
+ */
+static void haul_strands(Cloth *cloth, const ClothPiece *piece) {
+    for (int32_t node = node_of(piece, 0, piece->held_rows); node < node_end(piece); node++) {
+        const Vec3 off = vec3_sub(cloth->pos[node], cloth->pos[node - piece->cols]);
         const float reach_m = STRAND_STRETCH * cloth->below_m[node];
         const float off_sq = vec3_dot(off, off);
         if (off_sq > reach_m * reach_m) {
             cloth->pos[node] =
-                vec3_add(cloth->pos[node - 1], vec3_scale(off, reach_m / sqrtf(off_sq)));
+                vec3_add(cloth->pos[node - piece->cols], vec3_scale(off, reach_m / sqrtf(off_sq)));
         }
     }
 }

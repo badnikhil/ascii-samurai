@@ -109,7 +109,7 @@ TEST_F(Portrait, the_ponytail_hangs_in_front_of_the_back) {
 /* The hakama goes all the way round: from in front the panel from its last column to its first is
  * nearer than her legs and the back of the cloth. */
 TEST_F(Portrait, the_hakama_is_closed_in_front) {
-    enum { COLS = 12, ROW = 3 };
+    enum { COLS = 24, ROW = 5 };
     fixture->sim.hero.heading_rad = -PI_F / 2;
     draw_her(fixture, VIEW_SIDE, (Vec3){ 60, 50, 0 }, 0);
     const HeroCloth *outfit = &fixture->sim.outfit;
