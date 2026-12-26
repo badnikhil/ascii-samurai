@@ -48,8 +48,18 @@ void main() {
     float sun = dot(normal, to_light.xyz);
     vec3 facing = sun < 0.0 ? -normal : normal;
     vec3 colour = aLook.rgb * aLook.rgb;
-    // PERF: only the last corner of each of the two triangles gives its colour
-    vec3 light = gl_VertexID < 2 ? vec3(0.0) : stage_of(pos + vec3(0.0, 0.0, 0.04), normalize(facing + vec3(0.0, 0.0, 0.6)));
+    vec3 light = vec3(0.0), at = pos + vec3(0.0, 0.0, 0.04), out_ = normalize(facing + vec3(0.0, 0.0, 0.6));
+    if (gl_VertexID > 1) { // PERF: only the last corner of each of the two triangles gives its colour
+        float open, day = lit_rgb.w * lit_rgb.w; // in the dusk it goes before the sky does
+        vec3 hour = stage_unlit(at, out_, open);
+        // by moonlight it is as dark as the grass it lies on, and has hardly a colour; a lamp gives it back
+        hour = mix(vec3(luminance(hour)) * vec3(0.20, 0.23, 0.30), hour, day) * mix(0.65, 1.0, to_light.w); // nor does it shine in the dusk
+        colour = mix(mix(vec3(luminance(colour)), colour, 0.35), colour, day);
+        light = hour;
+        vec3 lamps = (lamp_light(at, out_) + fly_lit(at)) * mix(0.35, 1.0, open);
+        colour = mix(colour, aLook.rgb * aLook.rgb, clamp(4.0 * luminance(lamps), 0.0, 1.0));
+        light += lamps;
+    }
     // through the leaf comes its own colour twice, warmer; off its face a little of the light itself
     float through = sun < 0.0 ? to_light.w * lit_rgb.w : 0.0;
     colour = mix(colour, colour * colour * vec3(1.5, 1.25, 0.7) + 0.35 * colour, through);
