@@ -132,19 +132,25 @@ float streaks_at(vec3 pos, float rough) {
 void main() {
     outColour = vec4(0.0);
     Mirror m = mirror_at(vUv);
+    outColour.z = -1.0; // for the second pass: nothing mirrors here
     if (m.kind == NONE) return;
     vec3 way = m.at - eye.xyz;
     float far = length(way), px_m = far / screen.z;
     way /= far;
     seen_from_m = far;
+    vec2 ring = m.kind == WET ? vec2(0.0) : ring_slope(m.at.xy);
     vec3 ray = reflect(way, normal_of(m, px_m));
     ray.z = max(ray.z, 0.05);
     // By eye: true water gives back a fiftieth where one looks down on it, and one would see nothing. It does grow at a flat angle.
     float flat_ = 1.0 - max(-way.z, 0.0), gives = m.strong * m.bare * min(0.55 + 1.4 * flat_ * flat_, 1.0);
-    // PERF: wet earth shows no more than where a light is
-    int steps = int((m.kind == WET ? 0.6 : 1.0) * mix(9.0, 14.0, quality[QUALITY_TRACED]) + 0.5);
+    // PERF: wet earth shows no more than where a light is; and seen from high up a ray soon meets what stands there, while
+    // over the water it runs far (with 12 steps there her eyes are missed, with 8 from high up the stone lantern)
+    float most = mix(14.0, 10.0, smoothstep(0.57, 0.67, -way.z));
+    int steps = int((m.kind == WET ? 0.6 : 1.0) * mix(6.0, most, quality[QUALITY_TRACED]) + 0.5);
     vec3 met = met_by(m.at + vec3(0.0, 0.0, 0.02), normalize(ray), 0.7 + 0.3 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), steps);
-    outColour = vec4(met.z > 0.0 ? met.xy - vUv : vec2(0.0), met.z * gives, streaks_at(m.at, m.kind == WET ? 1.0 : 0.0) * m.strong * mix(0.4, 1.0, m.bare));
+    float shown = met.z * gives;
+    if (shown <= 0.0 && (m.kind == WET || dot(ring, ring) < 0.000025)) shown = -0.5; // it mirrors, but only the sky and the moon
+    outColour = vec4(met.z > 0.0 ? met.xy - vUv : vec2(0.0), shown, streaks_at(m.at, m.kind == WET ? 1.0 : 0.0) * m.strong * mix(0.4, 1.0, m.bare));
 }
 #else
 uniform sampler2D uGlow;  // what TRACE has found
@@ -175,7 +181,9 @@ void main() {
     vec4 found = texelFetch(uGlow, texel, 0), round_ = found_at(vUv);
     vec2 off = from_moon(vUv);
     float moon = off.y < 1.6 && abs(off.x) < 3.5 ? moon_shines() : 0.0;
-    if (max(found.z, round_.w) < 0.004 && moon <= 0.0 && on_rings.z <= 0.0) discard;
+    // PERF: most of a picture ends here, before it is asked what lies there
+    if (round_.z <= -0.99 || round_.z <= -0.45 && round_.w < 0.004 && moon <= 0.0) discard;
+    found.z = max(found.z, 0.0);
     Mirror m = mirror_at(vUv);
     if (m.kind == NONE) discard;
     float px_m = length(m.at - eye.xyz) / screen.z;

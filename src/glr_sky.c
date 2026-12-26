@@ -14,6 +14,7 @@
 #define AIR_H 64
 #define MIRROR_W 256 /* the whole sky, for water: way round and height */
 #define MIRROR_H 64
+#define MIRROR_PARTS 4 /* one of them in each picture: clouds move slowly */
 #define CORNERS 6 /* of a letter */
 #define METEOR_LETTERS 22
 /* the letters of the clouds, pixels in a picture 1080 high */
@@ -40,7 +41,8 @@ static struct {
     GLenum unit;
     int32_t width, height;
     GLuint air, coarse, fbo[2], mirror_fbo, stars_vao, stars;
-    bool has_stars;
+    bool has_stars, has_mirror; /* all parts of the mirror were drawn once */
+    int32_t mirror_part;        /* the next one */
     uint32_t seed; /* of the stars that the card has */
 } Y;
 
@@ -122,7 +124,14 @@ void glr_sky_make(GLuint program, const LookScene *look, bool is_seen) {
     glBindFramebuffer(GL_FRAMEBUFFER, Y.mirror_fbo);
     glViewport(0, 0, MIRROR_W, MIRROR_H);
     glUniform1i(step, STEP_MIRROR);
+    if (Y.has_mirror && !look->rings.is_new) { /* it is new when the time has jumped */
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(Y.mirror_part * MIRROR_W / MIRROR_PARTS, 0, MIRROR_W / MIRROR_PARTS, MIRROR_H);
+        Y.mirror_part = (Y.mirror_part + 1) % MIRROR_PARTS;
+    }
+    Y.has_mirror = true;
     glDrawArrays(GL_TRIANGLES, 0, 3);
+    glDisable(GL_SCISSOR_TEST);
     if (!is_seen) {
         return;
     }

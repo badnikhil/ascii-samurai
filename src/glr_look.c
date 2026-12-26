@@ -348,7 +348,7 @@ static void draw_picture(const LookScene *look) {
         glr_sky_draw(glr_program(PROGRAM_SKY), look);
     }
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    if (look->has_mirror) { /* seen through the holes that still water is in the land */
+    if (look->has_mirror && glr_rays_has_mirror(look)) { /* seen through the holes that still water is in the land */
         glBindVertexArray(L.empty_vao);
         glr_program_use(PROGRAM_POND, PASS_PICTURE);
         glDrawArrays(GL_TRIANGLES, 0, 6);
