@@ -53,7 +53,7 @@ void main() {
         float open, day = lit_rgb.w * lit_rgb.w; // in the dusk it goes before the sky does
         vec3 hour = stage_unlit(at, out_, open);
         // by moonlight it is as dark as the grass it lies on, and has hardly a colour; a lamp gives it back
-        hour = mix(vec3(luminance(hour)) * vec3(0.20, 0.23, 0.30), hour, day);
+        hour = mix(vec3(luminance(hour)) * vec3(0.20, 0.23, 0.30), hour, day) * mix(0.65, 1.0, to_light.w); // nor does it shine in the dusk
         colour = mix(mix(vec3(luminance(colour)), colour, 0.35), colour, day);
         light = hour;
         vec3 lamps = (lamp_light(at, out_) + fly_lit(at)) * mix(0.35, 1.0, open);
