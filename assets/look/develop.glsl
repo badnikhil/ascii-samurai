@@ -49,9 +49,9 @@ void main() {
             float off = distance(vUv * screen.xy, vEyes[i].xy) / vEyes[i].z;
             float z = vEyes[i].z, off2 = off * off;
             if (off2 > 90.0 || vEyes[i].w <= 0.0) continue; // PERF: nothing of it reaches so far
-            vec3 far = EYE_LIGHT * (0.42 * exp(-1.6 * off2) + 0.040 * exp(-0.15 * off2));
-            vec3 between = EYE_LIGHT * vec3(0.55, 0.90, 1.0) * (0.30 * exp(-3.2 * off2) + 0.022 * exp(-0.30 * off2)); // the eyes are 1.8 z apart: two lights, not one
-            vec3 near = EYE_LIGHT * (0.130 * exp(-2.4 * off2) + 0.014 * exp(-0.35 * off2));
+            vec3 far = EYE_LIGHT * 0.34 * exp(-7.0 * off2); // a point: with a halo her whole face shone from afar
+            vec3 between = EYE_LIGHT * vec3(0.55, 0.90, 1.0) * (0.24 * exp(-5.5 * off2) + 0.006 * exp(-0.9 * off2)); // the eyes are 1.8 z apart: two lights, not one
+            vec3 near = EYE_LIGHT * (0.110 * exp(-3.4 * off2) + 0.008 * exp(-0.8 * off2));
             glow += vEyes[i].w * mix(mix(far, between, smoothstep(5.0, 7.0, z)), near, smoothstep(7.0, 22.0, z));
         }
         seen += glow * mix(1.0, 1.4, lit_rgb.w);

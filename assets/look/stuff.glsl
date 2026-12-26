@@ -88,7 +88,7 @@ vec3 eye_grown(int stuff, vec3 pos) {
     vec3 middle = distance(pos, eyes[0].xyz) < distance(pos, eyes[1].xyz) ? eyes[0].xyz : eyes[1].xyz;
     vec3 off = pos - middle; // higher, not broader: they stay two
     float far = 1.0 - close_by(screen.z / length(eye.xyz - middle));
-    return middle + off * (1.0 - 0.28 * far) + up.xyz * dot(off, up.xyz) * 1.7 * far;
+    return middle + off * (1.0 - 0.28 * far) + up.xyz * dot(off, up.xyz) * 0.7 * far;
 }
 // Her eye on its patch, x -1 at the nose .. 1, y -1 .. 1 up. x: how far inside the lids (above 0 in the eye), y: how
 // far over the edge of the upper lid, z: how far under that of the lower one.
@@ -124,7 +124,7 @@ vec3 eye_light(vec3 pos, vec3 normal) {
     for (int i = 0; i < 2; i++) {
         vec3 way = eyes[i].xyz - pos;
         float far2 = dot(way, way);
-        sum += eyes[i].w * max(0.35 + 0.65 * dot(way, normal) / sqrt(far2 + 1e-6), 0.0) * exp(-far2 / 0.0006);
+        sum += eyes[i].w * max(0.35 + 0.65 * dot(way, normal) / sqrt(far2 + 1e-6), 0.0) * exp(-far2 / 0.0003);
     }
     return EYE_LIGHT * sum;
 }
