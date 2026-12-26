@@ -48,7 +48,7 @@ static void stroke(Work *fixture, int32_t count) {
 }
 
 static void begin_work(Work *fixture, bool wets) {
-    step(fixture, 130);
+    step(fixture, 180);
     press(fixture, ACT_INTERACT, 220);
     if (wets) {
         press(fixture, ACT_INTERACT, 240);
@@ -82,12 +82,12 @@ TEST_F(Work, dry_or_steep_or_in_a_hurry_it_scratches) {
     const float before = sim->edge.worn[0];
     sim->whetstone.tilt_rad = 0.5f;
     stroke(fixture, 2);
-    const float steep = sim->edge.worn[0];
-    CHECK(steep > before);
+    CHECK(sim->edge.worn[0] > before);
     sim->whetstone.tilt_rad = WHET_GOOD_RAD;
+    const float half = sim->edge.worn[0] = 0.5f;
     fixture->in.held[ACT_RUN] = true;
     stroke(fixture, 2);
-    CHECK(sim->edge.worn[0] > steep - 0.02f);
+    CHECK(sim->edge.worn[0] > half);
     fixture->in.held[ACT_RUN] = false;
     sim->whetstone.wet = 0;
     const float hurried = sim->edge.worn[0];
@@ -118,7 +118,8 @@ TEST_F(Work, steel_stays_on_the_stone_and_hands_on_the_steel) {
         const float on_m = whet_pose_contact_m(&sim->whetstone);
         const BodyAxes *axes = &sim->sword.axes;
         const float edge_m = katana_curve_m(on_m) + 0.5f * lerpf(0.031f, 0.021f, on_m / BLADE_M);
-        const Vec3 on = vec3_add(sim->sword.sweep.base, body_axes_vector(axes, (Vec3){ on_m, 0, edge_m }));
+        const Vec3 off = body_axes_vector(axes, (Vec3){ on_m, 0, edge_m });
+        const Vec3 on = vec3_add(sim->sword.sweep.base, off);
         CHECK_NEAR(on.z - sim->whetstone.at.z, WHET_STONE_TOP_M, 1e-3f);
     }
     CHECK(most_short_m < 0.01f);

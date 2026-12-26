@@ -167,7 +167,8 @@ static void add_drops(LookSet *kit, const Whetstone *whet, Vec3 origin, float ba
         const SetFace face = { at, right, down };
         const bool is_milky = drop->milky > 0.4f;
         set_sign(kit, &face,
-                 &(SetSign){ { 0, 0 }, { DROP_LETTER_M, long_m }, is_milky ? SET_STONE : SET_PLASTER,
+                 &(SetSign){ { 0, 0 }, { DROP_LETTER_M, long_m },
+                             is_milky ? SET_STONE : SET_PLASTER,
                              i % 3 ? '\'' : '!', 4.0f });
     }
 }

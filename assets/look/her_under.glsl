@@ -59,7 +59,7 @@ float silk_tone(float facing) { return mix(0.10, 0.20, lit_rgb.w) + 0.32 * smoot
 // Her blade goes by one number, fresh.w. Blunt it is grey, spotted, and takes a lamp as a stone does; ground, it is dark
 // and shows the lamp itself, where the steel throws it to the eye. Returns that.
 vec3 steel(vec3 normal, vec3 to_eye, inout vec3 colour, inout float tone, inout float shine) {
-    float keen = fresh.w, wide = mix(0.80, 0.20, keen);
+    float keen = fresh.w, wide = mix(0.80, 0.10, keen);
     float spots = 0.5 + 0.5 * sin(vWeave.y * 310.0 + 4.0 * sin(vWeave.y * 87.0 + vPlace.x * 19.0));
     colour = mix(linear(vec3(104, 101, 99)) * mix(0.35, 1.0, spots), bandit_paint(BANDIT_STEEL, vPlace, vWeave).rgb, smoothstep(0.0, 0.9, keen));
     tone *= mix(0.42, mix(0.34, 1.0, lit_rgb.w), keen); // a mirror has little light of its own by night
@@ -71,7 +71,7 @@ vec3 steel(vec3 normal, vec3 to_eye, inout vec3 colour, inout float tone, inout 
         float far = length(to), off = acos(clamp(dot(thrown, to / far), -1.0, 1.0)) / wide;
         sum += lamp_now[i].w * exp(-off * off) / (0.6 + 0.35 * far);
     }
-    return WARM * sum * mix(0.06, 3.2, keen * keen);
+    return WARM * sum * mix(0.06, 5.0, keen * keen);
 }
 void main() {
 #ifndef WHOLE

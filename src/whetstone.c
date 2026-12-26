@@ -184,6 +184,7 @@ static void count_stroke(Whetstone *whet) {
     whet->strokes += is_whole;
     whet->stroke_from = whet->along;
     whet->flow = 0;
+    whet->is_torn = false;
     whet->drift = DRIFT_RADPS * (2 * any(whet, whet->strokes) - 1);
 }
 
@@ -193,12 +194,14 @@ static void rub(Whetstone *whet, BladeEdge *edge, float dt_s) {
     if (fast == 0) {
         return;
     }
-    whet->flow = clampf(whet->flow + (fast > FLOWS_FROM_PER_S ? dt_s : -dt_s) / FLOWS_IN_S, 0, 1);
     const float off = whet->tilt_rad - WHET_GOOD_RAD;
     const float steep = smoothf(TILT_SCRAPES_RAD, 2 * TILT_SCRAPES_RAD, off);
     const float hurried = smoothf(1.35f * STROKE_PER_S, 1.9f * STROKE_PER_S, fast);
     const float dry = 1 - smoothf(0.04f, 0.22f, whet->wet);
     whet->scratches = fmaxf(steep, fmaxf(hurried, dry));
+    whet->is_torn |= whet->scratches > 0.5f;
+    const bool flows = fast > FLOWS_FROM_PER_S && !whet->is_torn;
+    whet->flow = clampf(whet->flow + (flows ? dt_s : -2 * dt_s) / FLOWS_IN_S, 0, 1);
     const float lies = 1 - smoothf(TILT_GOOD_RAD, TILT_LOST_RAD, fabsf(off));
     const float grinds = lies * whet->flow * (1 - whet->scratches);
     float *worn = &edge->worn[whet->side];

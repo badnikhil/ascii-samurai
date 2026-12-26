@@ -228,7 +228,9 @@ static void hands_for(const Whetstone *whet, WhetPosture *to, WhetThings *things
     to->blade = on_stone(whet, whet->along, (float)whet->side, 0);
     const float on_m = whet_pose_contact_m(whet);
     switch (whet->doing) {
-    case WHET_SETS: hands_set_stone(whet->doing_s / whetstone_lasts_s(WHET_SETS), to, things); break;
+    case WHET_SETS:
+        hands_set_stone(whet->doing_s / whetstone_lasts_s(WHET_SETS), to, things);
+        break;
     case WHET_PACKS:
         hands_set_stone(1 - whet->doing_s / whetstone_lasts_s(WHET_PACKS), to, things);
         break;
@@ -247,7 +249,8 @@ static void hands_for(const Whetstone *whet, WhetPosture *to, WhetThings *things
         to->blade = on_stone(whet, whet->along, fabsf((float)whet->side - eased(0.15f, 0.85f, s)),
                             lift_m);
         hands_on_blade(to, on_m, false);
-        to->palm[SIDE_LEFT] = vec3_add(to->palm[SIDE_LEFT], (Vec3){ -0.02f, 0.5f * lift_m, lift_m });
+        const Vec3 off = { -0.02f, 0.5f * lift_m, lift_m };
+        to->palm[SIDE_LEFT] = vec3_add(to->palm[SIDE_LEFT], off);
         break;
     }
     case WHET_LOOKS:
@@ -329,7 +332,8 @@ static void hands_set_stone(float s, WhetPosture *out, WhetThings *things) {
     out->palm[SIDE_RIGHT] = along_keys(right, 8, s);
     out->palm[SIDE_LEFT] = along_keys(left, 5, s);
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
-        const Vec3 in = { 0, -side_sign(side), side == SIDE_RIGHT ? -eased(0.55f, 0.7f, s) * 3 : 0 };
+        const float down = side == SIDE_RIGHT ? 3 * eased(0.55f, 0.7f, s) : 0;
+        const Vec3 in = { 0, -side_sign(side), -down };
         out->fingers[side] =
             vec3_norm(vec3_lerp(out->fingers[side], (Vec3){ 0.9f, 0, -0.35f }, works));
         out->inward[side] = vec3_norm(vec3_lerp(out->inward[side], in, works));
@@ -349,9 +353,11 @@ static void hands_set_stone(float s, WhetPosture *out, WhetThings *things) {
 static void hands_wet(const Whetstone *whet, WhetPosture *out, WhetThings *things) {
     const float s = whet->doing_s, water_m = whet->water_m;
     const Vec3 over = { 0.58f, 0.20f, 0.50f }, over_cup = { 0.84f, 0.25f, 0.22f };
-    const Vec3 dips = { 0.62f, 0.22f, water_m + 0.29f }, dips_cup = { 0.86f, 0.30f, water_m - 0.02f };
+    const Vec3 dips = { 0.62f, 0.22f, water_m + 0.29f };
+    const Vec3 dips_cup = { 0.86f, 0.30f, water_m - 0.02f };
     const Vec3 pours = { 0.49f, 0.22f, 0.64f }, pours_cup = { 0.57f, -0.120f, 0.541f };
-    const WayKey hand[] = { { 0.55f, LADLE_LIES_M }, { 1.05f, over }, { 1.30f, dips }, { 1.45f, dips },
+    const WayKey hand[] = { { 0.55f, LADLE_LIES_M }, { 1.05f, over }, { 1.30f, dips },
+                            { 1.45f, dips },
                          { 2.0f, pours }, { 2.75f, pours }, { 3.25f, LADLE_LIES_M } };
     const WayKey cup[] = { { 0.55f, CUP_LIES_M }, { 1.05f, over_cup }, { 1.30f, dips_cup },
                         { 1.45f, dips_cup }, { 2.0f, pours_cup }, { 2.75f, pours_cup },

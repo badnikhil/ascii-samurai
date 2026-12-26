@@ -5,9 +5,9 @@
     0.42f /* of the height of the picture, straight up: she stands in its lower third */
 #define TIME_SCALE_COUNT 3
 /* the camera while she kneels at her whetstone; the place is against her seat */
-#define WORK_FROM_M 3.7f
+#define WORK_FROM_M 4.0f
 #define WORK_PITCH_RAD 0.56f
-#define WORK_AT_M ((Vec3){ 0.30f, -0.04f, -0.32f })
+#define WORK_AT_M ((Vec3){ 0.38f, -0.06f, -0.34f })
 #define LOOK_UP_M 0.24f /* higher while she holds the blade up */
 
 static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, wide, close */
@@ -282,7 +282,7 @@ static Input seen_from_camera(const Scene *s, const Input *in) {
         out.move = orbit_to_ground(&s->orbit, in->move);
         out.aim = orbit_to_ground(&s->orbit, in->aim);
     }
-    if (whetstone_runs(&s->sim.whetstone)) { /* a key goes along the stone or across it, not aslant */
+    if (whetstone_runs(&s->sim.whetstone)) { /* a key goes along the stone or across it */
         const float quarter = PI_F / 2, heading = s->sim.whetstone.heading_rad;
         const float turned = scene_is_world_view(s) ? s->orbit.yaw_rad - quarter : 0;
         const float off = roundf((heading - turned) / quarter) * quarter;
@@ -305,8 +305,8 @@ static Vec3 look_at_the_fall(Scene *s) {
     return seen;
 }
 
-/* While she sharpens her sword it goes close to her hands and looks from the usual side, or the things
- * round her would show their open backs; as she rises it goes back to where it was. */
+/* While she sharpens her sword it goes close to her hands and looks from the usual side, or the
+ * things round her would show their open backs; as she rises it goes back to where it was. */
 static bool watch_her_work(Scene *s) {
     const Whetstone *whet = &s->sim.whetstone;
     Orbit *orbit = &s->orbit;

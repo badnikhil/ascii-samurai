@@ -1,6 +1,7 @@
 /* whet_pose: how she looks while she sharpens her sword (whetstone.h): she kneels as she does at
- * any water (hero_kneel.h), bows over the stone, and every stroke comes from her hips and shoulders, a little ahead of her hands.
- * All that is done over the stone is here and none of it is a recording: whoever has better ones changes this file alone.
+ * any water (hero_kneel.h), bows over the stone, and every stroke comes from her hips and
+ * shoulders, a little ahead of her hands. All that is done over the stone is here and none of it is
+ * a recording: whoever has better ones changes this file alone.
  *
  * Where steel meets stone is given and the sword follows from it, her hands from the sword and her
  * elbows from her hands: the blade never leaves the stone and a fist never the hilt. */

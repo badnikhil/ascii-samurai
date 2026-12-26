@@ -70,6 +70,7 @@ typedef struct {
     float tilt_rad;  /* between blade and stone */
     float drift;     /* the hand is never quite steady: rad/s, another one in each stroke */
     float flow;      /* 0 it has just begun to move .. 1 the stroke runs */
+    bool is_torn;    /* it has scratched, and is good for nothing up to its end */
     float roll_rad, pitch_rad; /* of the blade she looks along */
     float stroke_from; /* where this stroke began */
     int32_t strokes;   /* whole ones */

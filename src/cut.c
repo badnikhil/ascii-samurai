@@ -51,7 +51,7 @@ float cut_claim(BladeCut *cut, float joules) {
     const float dearer = 1 + cut->blunt, needs_j = joules * dearer;
     const float got_j = clampf(needs_j, 0, cut->energy_j - cut->claimed_j);
     cut->claimed_j += got_j;
-    return got_j < needs_j ? got_j / dearer : joules;
+    return got_j == needs_j ? joules : got_j / dearer; /* to the last bit what was asked */
 }
 
 static CutSweep sweep_of_piece(const BladeWay *way, int32_t piece) {
