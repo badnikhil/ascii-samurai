@@ -18,7 +18,7 @@
 #define BAG_FALLS_BACK 3.0f /* of that: so far it wants to lie behind such an arm */
 #define BAG_FALLS_OUT 0.10f
 #define BAG_BY_BENT 0.25f /* so broad beside a bent arm's steep forearm: it lies along it, a fold, */
-#define BAG_DROOPS_M 0.17f /* and its lower corner hangs below her wrist */
+#define BAG_DROOPS_M 0.06f /* and its lower corner hangs below her wrist */
 /* a cut flings the net of the cloth up over her arm; drawn so it stands there like a board */
 #define BAG_FLIES_UP 0.3f
 #define RING_TURNS_RAD 0.20f /* round the arm, against the next one */
