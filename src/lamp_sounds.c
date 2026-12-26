@@ -2,6 +2,7 @@
 
 #include "struck.h"
 
+#define NEAREST_M 3.0f /* nearer it gets no louder */
 #define LAMP_UP_M 1.9f /* a lantern on its post, near enough for the ear */
 
 /* A flame makes hardly a tone: the gas that burns up at once pushes the air, a soft low puff, and
@@ -47,5 +48,8 @@ static void add(LampSounds *sounds, const StruckSound *sound, const Ears *ears, 
     if (strike) {
         *strike = struck(&sounds->rng, sound, 1);
         ears_place(ears, at, strike);
+        const float far_m = vec3_len(vec3_sub(at, ears->at));
+        const float left = fminf(far_m / NEAREST_M, 1); /* or the last one would drown the rest */
+        strike->gain = (SoundSides){ strike->gain.left * left, strike->gain.right * left };
     }
 }

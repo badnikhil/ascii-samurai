@@ -154,6 +154,10 @@ static bool parse_header(Take *take, const Words *words) {
     if (is(words, "place")) {
         return parse_place(take, words);
     }
+    if (is(words, "dry")) {
+        take->is_dry = true;
+        return words->count == 1;
+    }
     if (is(words, "snow")) {
         take->has_snow = true;
         return parse_numbers(words, 1, (Numbers){ { &take->snow_mm_h, &take->snow_c }, 2 }) &&

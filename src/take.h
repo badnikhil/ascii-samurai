@@ -11,6 +11,7 @@
  *   snow MM DEGREES  it lies, and so much falls; instead of rain
  *   rain MM         wind EAST NORTH           length S     lead S            so long it runs unseen
  *   lens DEGREES                              from top to bottom; 18 as in the game
+ *   dry              no sea, river or drops are heard: water that is not in the picture
  *   start X Y       pace MPS                  for the ways after it, a walk at most
  *   go X Y          she walks through there   stop X Y S   she slows, stands so long and goes on
  *   light WHEN X Y                            out WHEN X Y
@@ -57,7 +58,7 @@ typedef struct {
     int32_t picture_w, picture_h, seed, day;
     float hour, rain_mm_h, lead_s, length_s, lens_deg;
     Vec2 wind_mps, start_m, off_place_m;
-    bool has_place, has_snow;
+    bool has_place, has_snow, is_dry;
     PlaceKind place;
     float snow_mm_h, snow_c;
     TakeWay ways[TAKE_WAYS_MAX];

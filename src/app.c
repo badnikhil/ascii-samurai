@@ -20,6 +20,8 @@
 /* TASTE: a take is heard from so far on the way from its camera to her, as a film is: at the camera
  * her steps would be lost for most of her way, at her ears she would never come nearer */
 #define MICROPHONE_TO_HER 0.65f
+#define MICROPHONE_LEAVES_M 1.5f /* she is no farther before the camera: it lets go of her, */
+#define MICROPHONE_BEHIND (-3.0f) /* and is so many times as far off on the other side */
 #define HANDS 3 /* threads that help with a picture: with ours one for each core */
 
 static void use_baked_cell_size(Settings *s);
@@ -31,6 +33,8 @@ static bool start_world(App *app);
 static bool go_to_wanted_place(App *app);
 static void app_hear(App *app);
 static void run_take_up(App *app);
+static Vec3 microphone_at(const App *app);
+static void leave_out_water(SoundStep *heard);
 static float loudness_of(const App *app);
 static void keep_to_budget(App *app, HudSample sample);
 
@@ -261,9 +265,7 @@ void app_step_built_in_script(App *app) {
 }
 
 static void app_hear(App *app) {
-    const Vec3 microphone =
-        vec3_lerp(app->scene.orbit.tripod.eye, app->scene.sim.gait.body.joint[JOINT_HEAD],
-                  MICROPHONE_TO_HER);
+    const Vec3 microphone = microphone_at(app);
     /* the flat views do not show what the scene painted on its ground */
     const HearingFrom from = { &app->scene.sim, scene_screen_right(&app->scene),
                                scene_is_world_view(&app->scene) ? app->scene.def->paved_at : NULL,
@@ -271,7 +273,36 @@ static void app_hear(App *app) {
     hearing_step(&app->hearing, &from, &app->heard);
     app->heard.loudness = loudness_of(app);
     nature_hear(&app->nature, &from, &app->heard);
+    if (app->args.has_take && app->args.take.is_dry) {
+        leave_out_water(&app->heard);
+    }
     sound_post(&app->sound, &app->heard); /* lost where nobody listens */
+}
+
+/* It listens where the camera looks: once she has gone past it, it stays behind with the picture. */
+static Vec3 microphone_at(const App *app) {
+    const OrbitTripod *camera = &app->scene.orbit.tripod;
+    const Vec3 her = app->scene.sim.gait.body.joint[JOINT_HEAD];
+    const Vec3 way = vec3_sub(her, camera->eye);
+    const float ahead_m = vec3_dot(way, vec3_norm(vec3_sub(camera->to, camera->eye)));
+    const float past = clampf((MICROPHONE_LEAVES_M - ahead_m) / MICROPHONE_LEAVES_M, 0, 2);
+    return vec3_add(camera->eye,
+                    vec3_scale(way, lerpf(MICROPHONE_TO_HER, MICROPHONE_BEHIND, 0.5f * past)));
+}
+
+static void leave_out_water(SoundStep *heard) {
+    static const SoundBedKind WATER[] = { SOUND_BED_SEA,       SOUND_BED_BREAKER_1,
+                                          SOUND_BED_BREAKER_2, SOUND_BED_RIVER_LOW,
+                                          SOUND_BED_RIVER_HIGH, SOUND_BED_FALL_ROAR,
+                                          SOUND_BED_FALL_HISS };
+    for (size_t i = 0; i < sizeof WATER / sizeof WATER[0]; i++) {
+        heard->bed[WATER[i]].pa = (SoundSides){ 0, 0 };
+    }
+    for (int32_t i = heard->strike_count - 1; i >= 0; i--) {
+        if (heard->strikes[i].is_choir) { /* its drops */
+            heard->strikes[i] = heard->strikes[--heard->strike_count];
+        }
+    }
 }
 
 /* squared: half of the way sounds about half as loud */
