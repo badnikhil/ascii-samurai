@@ -108,7 +108,8 @@ float ring_round_her(vec2 at, float level) {
 bool is_under_water(vec3 pos) { return pond.z <= 0.0 && fresh.y > 0.0 && pos.z < fresh.x && water_at(pos.xy).x > 0.0; }
 // a swimmer is seen through the water, less and less with the depth (her.glsl)
 const float SEEN_DOWN_TO_M = 0.80;
-bool is_lost_under_water(vec3 pos) { return is_under_water(pos) && fresh.x - pos.z > SEEN_DOWN_TO_M * swimmer.x; }
+// so far one sees along the way of the eye, as in the usual camera: who looks flat over the water sees nothing under it
+bool is_lost_under_water(vec3 pos) { return is_under_water(pos) && fresh.x - pos.z > SEEN_DOWN_TO_M * swimmer.x * clamp(1.5 * normalize(eye.xyz - pos).z, 0.0, 1.0); }
 // The sun on water, 0..1: a place shows it when the slope of its wave is the one that throws it into the eye.
 // The slopes of wind waves are spread like a bell (Cox and Munk). way: from the eye; rough: how wide the bell is
 float sun_share(vec3 way, float rough) {

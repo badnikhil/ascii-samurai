@@ -3,6 +3,7 @@
 #include "hero_mesh.h"
 #include "hero_shape.h"
 
+#define LIES_BELOW 0.6f /* the height of a unit along her back */
 #define FOOT_COLS 12
 #define FOOT_ROWS 14
 #define SOLE_COLS 8
@@ -182,7 +183,9 @@ void hero_foot_put(FormFitting *fit, int32_t side, const BodyPose *pose) {
     const Vec3 ahead = vec3_add(vec3_add(way, vec3_scale(toes, 0.5f)),
                                 vec3_scale(pose->axes[TURNS_WITH_PELVIS].fwd, 0.2f));
     Vec3 left = { -ahead.y, ahead.x, 0 };
-    if (vec3_dot(left, pose->axes[TURNS_WITH_PELVIS].left) < 0) { /* they trail behind a swimmer */
+    const BodyAxes *hips = &pose->axes[TURNS_WITH_PELVIS];
+    /* they trail behind a swimmer, who lies: not behind one who sits on her heels */
+    if (hips->up.z < LIES_BELOW && vec3_dot(left, hips->left) < 0) {
         left = vec3_scale(left, -1);
     }
     const FormFrame thigh = { hip,
