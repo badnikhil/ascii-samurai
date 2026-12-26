@@ -6,16 +6,13 @@
 
 typedef struct {
     Scene scene;
-    SolidMesh mesh;
 } Field;
 
 static bool field_setup(Field *fixture) {
     const SceneConfig config = { .def = scene_find("deer"), .sim = { .seed = 7 } };
-    return scene_init(&fixture->scene, &config) &&
-           mesh_init(&fixture->mesh, DEER_MESH_VERTICES, DEER_MESH_INDICES, 1);
+    return scene_init(&fixture->scene, &config);
 }
 static void field_teardown(Field *fixture) {
-    mesh_shutdown(&fixture->mesh);
     scene_shutdown(&fixture->scene);
 }
 FIXTURE(Field, field_setup, field_teardown)
@@ -54,51 +51,41 @@ TEST_F(Field, the_keys_do_what_the_legend_says) {
     CHECK_NEAR(vec2_dot(before, fixture->scene.sim.wind.mean_mps), 0, 0.5);
 }
 
-/* real sizes, and room for the largest herd */
-TEST_F(Field, the_mesh_is_as_large_as_the_animal) {
+/* real sizes: hooves on the ground, the back at its height, and antlers over it */
+TEST_F(Field, the_pipes_are_as_large_as_the_animal) {
     press_and_run(fixture, 2, 3 * SIM_HZ);
     const DeerHerd *herd = &fixture->scene.sim.deer;
-    float tall_m[3], back_m[3];
+    float tall_m[3];
     for (int32_t i = 0; i < 3; i++) {
-        mesh_clear(&fixture->mesh);
-        deer_mesh_add(&fixture->mesh, &herd->deer[i], herd->deer[i].body.pos, 1);
-        tall_m[i] = back_m[i] = 0;
+        const Deer *deer = &herd->deer[i];
+        DeerPipe pipes[DEER_PIPES] = { 0 };
+        deer_pipes(deer, i, deer->body.pos, 1, pipes);
         float lowest_m = 1;
-        for (int32_t v = 0; v < fixture->mesh.vertex_count; v++) {
-            const MeshVertex *at = &fixture->mesh.vertices[v];
-            tall_m[i] = fmaxf(tall_m[i], at->pos.z);
-            lowest_m = fminf(lowest_m, at->pos.z);
-            back_m[i] = at->stuff == COAT_TRUNK ? fmaxf(back_m[i], at->pos.z) : back_m[i];
+        tall_m[i] = 0;
+        for (int32_t k = 0; k < DEER_PIPES; k++) {
+            for (int32_t p = 0; p < (int32_t)pipes[k].points[0].w; p++) {
+                lowest_m = fminf(lowest_m, pipes[k].points[p].z);
+                tall_m[i] = fmaxf(tall_m[i], pipes[k].points[p].z);
+            }
         }
         CHECK_NEAR(lowest_m, 0, 0.03);
-        CHECK_NEAR(back_m[i], DEER_BUILD[herd->deer[i].kind].shoulder_m, 0.05);
+        /* the first pipe is the trunk, a fifth of the height deep to each side */
+        CHECK_NEAR(pipes[0].points[2].z / DEER_BUILD[deer->kind].shoulder_m, 0.77, 0.06);
     }
-    CHECK(tall_m[DEER_STAG] > tall_m[DEER_HIND] + 0.35f); /* his antlers */
-    mesh_clear(&fixture->mesh);
-    for (int32_t i = 0; i < DEER_MAX; i++) {
-        deer_mesh_add(&fixture->mesh, &herd->deer[1], herd->deer[1].body.pos, 1);
-    }
-    CHECK_INT(fixture->mesh.left_out, 0);
+    CHECK(tall_m[DEER_STAG] > tall_m[DEER_HIND] + 0.35f);
 }
 
-/* A letter lies where `weave` says, so that must not change when the deer runs. */
-TEST_F(Field, the_letters_stay_on_their_place_in_the_coat) {
-    press_and_run(fixture, 3, SIM_HZ);
-    static Vec3 before[2400];
-    const Deer *deer = &fixture->scene.sim.deer.deer[1];
-    deer_mesh_add(&fixture->mesh, deer, deer->body.pos, 1);
-    const int32_t count = fixture->mesh.vertex_count;
-    REQUIRE(count <= 2400);
-    for (int32_t i = 0; i < count; i++) {
-        before[i] = fixture->mesh.vertices[i].weave;
+TEST(every_kind_has_its_net_and_the_coarse_one_is_a_quarter_of_it) {
+    DeerForms forms = { 0 };
+    REQUIRE(deer_forms_init(&forms));
+    for (int32_t kind = 0; kind < DEER_KINDS; kind++) {
+        CHECK(forms.fine[kind].count > 3000);
+        CHECK(forms.coarse[kind].count < 0.4f * (float)forms.fine[kind].count);
     }
-    press_and_run(fixture, 0, SIM_HZ / 2);
-    mesh_clear(&fixture->mesh);
-    deer_mesh_add(&fixture->mesh, deer, deer->body.pos, 1);
-    CHECK_INT(fixture->mesh.vertex_count, count);
-    for (int32_t i = 0; i < count; i++) {
-        CHECK_NEAR(vec3_len(vec3_sub(fixture->mesh.vertices[i].weave, before[i])), 0, 1e-6);
+    for (int32_t i = 0; i < forms.mesh.index_count; i++) {
+        CHECK(forms.mesh.indices[i] < (uint32_t)forms.mesh.vertex_count);
     }
+    deer_forms_shutdown(&forms);
 }
 
 TEST(on_the_island_they_live_between_the_wood_and_the_meadow) {

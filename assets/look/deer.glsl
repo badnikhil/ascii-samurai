@@ -1,21 +1,46 @@
 // Deer: signs that lie in their coat, on a dark body. A sign belongs to its place in the coat and takes
 // its light and its colour from there; its size goes by how far away the camera is from her, like hers.
 #ifdef VERTEX
-layout(location = 0) in vec3 aPos;
-layout(location = 1) in vec3 aNormal;
-layout(location = 2) in vec2 aPlace;
+// a point of a pipe: see add_net in deer_mesh.c
+layout(location = 0) in vec3 aOn;      // cosine and sine round the ring; how far along
+layout(location = 1) in vec3 aHalf;    // half the breadth and the depth there
+layout(location = 2) in vec2 aSwells;  // how fast these change
 layout(location = 3) in uint aStuff;
 layout(location = 4) in vec3 aWeave;
-layout(location = 5) in uint aPart;
+layout(location = 5) in uint aPipe;
 layout(location = 6) in float aYoung;
-flat out float vYoung;
+const int POINTS = 5, SLOTS = 6, PIPES = 18, HERD = 8; // of DeerPipe, DEER_PIPES and DEER_MAX
+layout(std140) uniform Pipes { vec4 pipes[HERD * PIPES * SLOTS]; };
 uniform int uPass; // 0 the picture, 1 + n shadow map n, 3 the outline
+uniform int uFirst; // of its kind
+flat out float vYoung;
 out vec3 vPos, vNormal, vWeave;
 out vec2 vPlace;
 flat out int vCoat, vPart;
+vec3 way(int pipe, int count, float t) { // shape_way in hero_shape.c
+    float at = clamp(t, 0.0, 1.0) * float(count - 1);
+    int i = min(int(at), count - 2);
+    vec3 a = pipes[pipe + i].xyz, b = pipes[pipe + i + 1].xyz;
+    vec3 before = i > 0 ? pipes[pipe + i - 1].xyz : 2.0 * a - b, after = i + 2 < count ? pipes[pipe + i + 2].xyz : 2.0 * b - a;
+    float s = at - float(i), s2 = s * s, s3 = s2 * s;
+    return 0.5 * (before * (2.0 * s2 - s3 - s) + a * (3.0 * s3 - 5.0 * s2 + 2.0) + b * (4.0 * s2 - 3.0 * s3 + s) + after * (s3 - s2));
+}
 void main() {
-    vPos = aPos; vNormal = aNormal; vWeave = aWeave; vPlace = aPlace; vCoat = int(aStuff); vPart = int(aPart); vYoung = aYoung;
-    if (uPass == 1 || uPass == 2) { gl_Position = to_shadow[uPass - 1] * vec4(aPos, 1.0); return; }
+    int pipe = ((uFirst + gl_InstanceID) * PIPES + int(aPipe)) * SLOTS;
+    vec4 side = pipes[pipe + POINTS];
+    int count = int(pipes[pipe].w);
+    float t = aOn.z, from = max(t - 0.02, 0.0), to = min(t + 0.02, 1.0);
+    vec3 along = (way(pipe, count, to) - way(pipe, count, from)) / (to - from), ahead = normalize(along);
+    vec3 broad = normalize(side.xyz - ahead * dot(side.xyz, ahead)), deep = cross(broad, ahead);
+    float full = pipes[pipe + 2].w * sin(3.14159265 * t);
+    vec2 half_ = aHalf.xy * vec2(1.0 + full, 1.0 + 0.4 * full);
+    vPos = way(pipe, count, t) + broad * (aOn.x * half_.x) + deep * (aOn.y * half_.y);
+    if (uPass == 1 || uPass == 2) { gl_Position = to_shadow[uPass - 1] * vec4(vPos, 1.0); return; }
+    vec3 down = along + broad * (aOn.x * aSwells.x) + deep * (aOn.y * aSwells.y);
+    vNormal = normalize(cross(down, deep * (aOn.x * half_.y) - broad * (aOn.y * half_.x)));
+    vWeave = aWeave; vCoat = int(aStuff); vYoung = aYoung;
+    vPlace = vec2(0.5 + 0.5 * pipes[pipe + 1].w * aOn.y, t);
+    vPart = 1 + int(aPipe) + int(side.w) * PIPES; // each its own signs and spots
     float grow = uPass == 3 ? 1.6 / screen.z * length(vPos - eye.xyz) : 0.0;
     gl_Position = mirrored_on_screen(vPos + vNormal * grow);
 }
@@ -38,7 +63,7 @@ float spot_at(vec3 weave, float wide_m) {
     vec2 at = vec2(weave.y, (weave.x - 0.5) * weave.z) / CELL_M;
     at.x += 0.5 * mod(floor(at.y), 2.0);
     ivec2 cell = ivec2(floor(at));
-    uint own = hash_at(cell, 0x5b07u + uint(vPart > 0));
+    uint own = hash_at(cell, 0x5b07u + uint(vPart));
     vec2 middle = vec2(0.5) + 0.22 * (vec2(unit(own), unit(hash_u(own))) - 0.5) * 2.0;
     float radius_m = max(mix(0.015, 0.023, vYoung), 0.45 * wide_m);
     return smoothstep(radius_m * 1.25, radius_m * 0.85, length(fract(at) - middle) * CELL_M);

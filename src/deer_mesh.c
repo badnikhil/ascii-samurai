@@ -2,9 +2,9 @@
 
 #include "hero_shape.h"
 
-#define PIPE_POINTS_MAX 7
-#define PIPE_COLS_MAX 18
-#define BESIDE 0.02f /* of the way: over so much the direction of a pipe is taken */
+#define VERTICES_MOST 7000 /* of all kinds together */
+#define INDICES_MOST (8 * VERTICES_MOST)
+#define BESIDE 0.01f /* of the way: over so much the change of the sizes is taken */
 #define STAG_NECK 1.22f
 #define BREATH_WIDER 0.055f /* of the flanks */
 
@@ -61,7 +61,7 @@ static const float TINE[][3] = {
 };
 
 typedef struct {
-    Vec3 points[PIPE_POINTS_MAX]; /* in the world, the first ones where `place` is 0 */
+    Vec3 points[DEER_PIPE_POINTS]; /* in the world, from where `place` is 0 */
     int32_t count;
     Vec3 side;    /* unit, about square to it: its breadth */
     Vec3 upper;   /* roughly the way its upper side looks */
@@ -75,12 +75,14 @@ typedef struct {
 } Pipe;
 #define SIZES(table) .sizes = (table), .size_rows = SHAPE_COUNT(table)
 
-typedef struct {
+typedef struct { /* one of the two is wanted: the net, or the points */
     SolidMesh *mesh;
+    DeerPipe *pipes;
     DeerPose pose;
     Vec3 origin;
     float h, flanks;
-    uint8_t part;
+    int32_t self, pipe_count;
+    int32_t step; /* of the net: 1 every column and row, 2 every other */
     bool is_young; /* its spots are larger */
 } Shaping;
 
@@ -90,32 +92,69 @@ static void add_leg(Shaping *to, int32_t hoof);
 static void add_ears(Shaping *to);
 static void add_antler(Shaping *to, float out);
 static void add_pipe(Shaping *to, const Pipe *pipe);
+static void shape_all(Shaping *to, DeerKind kind);
+static void add_net(const Shaping *to, const Pipe *pipe);
+static void add_triangles(SolidMesh *mesh, int32_t first, const Pipe *pipe, int32_t step);
 
-void deer_mesh_add(SolidMesh *mesh, const Deer *deer, Vec3 origin, float alpha) {
-    Shaping to = { mesh, deer_pose_at(&deer->gait, alpha), origin,
-                   deer->gait.shoulder_m, deer_flanks(&deer->gait), 1, deer->kind == DEER_FAWN };
-    const Vec3 *at = to.pose.at;
-    add_trunk(&to);
-    add_neck_and_head(&to, deer->kind == DEER_STAG);
-    add_ears(&to);
+/* The indices of the fine net of a kind, then those of the coarse one. */
+bool deer_forms_init(DeerForms *forms) {
+    SolidMesh *mesh = &forms->mesh;
+    if (!mesh_init(mesh, VERTICES_MOST, INDICES_MOST, 1)) {
+        return false;
+    }
+    for (int32_t kind = 0; kind < DEER_KINDS; kind++) {
+        const float h = DEER_BUILD[kind].shoulder_m;
+        const int32_t vertices = mesh->vertex_count;
+        for (int32_t step = 1; step <= 2; step++) {
+            const int32_t first = mesh->index_count;
+            mesh->vertex_count = vertices;
+            Shaping to = { .mesh = mesh, .h = h, .step = step, .is_young = kind == DEER_FAWN };
+            shape_all(&to, (DeerKind)kind);
+            *(step == 1 ? &forms->fine[kind] : &forms->coarse[kind]) =
+                (DeerNet){ first, mesh->index_count - first };
+        }
+    }
+    return mesh->left_out == 0;
+}
+
+void deer_forms_shutdown(DeerForms *forms) {
+    mesh_shutdown(&forms->mesh);
+}
+
+void deer_pipes(const Deer *deer, int32_t self, Vec3 origin, float alpha,
+                DeerPipe out[DEER_PIPES]) {
+    Shaping to = { .pipes = out,
+                   .pose = deer_pose_at(&deer->gait, alpha),
+                   .origin = origin,
+                   .h = deer->gait.shoulder_m,
+                   .flanks = deer_flanks(&deer->gait),
+                   .self = self };
+    shape_all(&to, deer->kind);
+}
+
+static void shape_all(Shaping *to, DeerKind kind) {
+    const Vec3 *at = to->pose.at;
+    add_trunk(to);
+    add_neck_and_head(to, kind == DEER_STAG);
+    add_ears(to);
     for (int32_t i = 0; i < HOOF_COUNT; i++) {
-        add_leg(&to, i);
+        add_leg(to, i);
     }
     const Vec3 tail = vec3_sub(at[DEER_TAIL_TIP], at[DEER_TAIL_ROOT]);
     const Vec3 middle = vec3_lerp(at[DEER_TAIL_ROOT], at[DEER_TAIL_TIP], 0.5f);
-    add_pipe(&to, &(Pipe){ .points = { at[DEER_TAIL_ROOT], middle, at[DEER_TAIL_TIP] },
+    add_pipe(to, &(Pipe){ .points = { at[DEER_TAIL_ROOT], middle, at[DEER_TAIL_TIP] },
                            .count = 3,
-                           .side = to.pose.left,
-                           .upper = vec3_cross(tail, to.pose.left),
-                           .long_m = 0.17f * to.h,
+                           .side = to->pose.left,
+                           .upper = vec3_cross(tail, to->pose.left),
+                           .long_m = 0.17f * to->h,
                            SIZES(TAIL),
-                           .size_m = to.h,
+                           .size_m = to->h,
                            .cols = 8,
                            .rows = 7,
                            .stuff = COAT_TAIL });
-    if (deer->kind == DEER_STAG) {
-        add_antler(&to, 1);
-        add_antler(&to, -1);
+    if (kind == DEER_STAG) {
+        add_antler(to, 1);
+        add_antler(to, -1);
     }
 }
 
@@ -272,45 +311,73 @@ static void add_antler(Shaping *to, float out) {
 }
 
 static void add_pipe(Shaping *to, const Pipe *pipe) {
-    MeshRing rings[MESH_RINGS_MAX];
-    Vec2 half[MESH_RINGS_MAX];
-    Vec3 points[MESH_RINGS_MAX * PIPE_COLS_MAX];
+    if (to->mesh) {
+        add_net(to, pipe);
+        to->pipe_count++;
+        return;
+    }
+    DeerPipe *out = &to->pipes[to->pipe_count++];
+    for (int32_t i = 0; i < pipe->count; i++) {
+        const Vec3 at = vec3_sub(pipe->points[i], to->origin);
+        out->points[i] = (Vec4){ at.x, at.y, at.z, 0 };
+    }
+    /* as in shape_ring */
+    const Vec3 along = vec3_sub(pipe->points[pipe->count - 1], pipe->points[0]);
+    const bool is_up = vec3_dot(vec3_cross(pipe->side, along), pipe->upper) > 0;
+    out->points[0].w = (float)pipe->count;
+    out->points[1].w = is_up ? 1 : -1;
+    out->points[2].w = pipe->wider;
+    out->side = (Vec4){ pipe->side.x, pipe->side.y, pipe->side.z, (float)to->self };
+}
+
+/* What deer.glsl needs to know of a point of a pipe: pos: where on the ring it is, cosine and sine,
+ * and how far along; normal: half the breadth and the depth there, metres; place: how fast these
+ * two change along the pipe. */
+static void add_net(const Shaping *to, const Pipe *pipe) {
+    SolidMesh *mesh = to->mesh;
+    const int32_t across = pipe->cols + 1, first = mesh->vertex_count; /* the seam twice */
+    if (first + across * pipe->rows > mesh->vertex_max ||
+        mesh->index_count + 6 * across * pipe->rows > mesh->index_max) {
+        mesh->left_out++;
+        return;
+    }
     for (int32_t row = 0; row < pipe->rows; row++) {
         const float t = (float)row / (float)(pipe->rows - 1);
         const float before = fmaxf(t - BESIDE, 0), after = fminf(t + BESIDE, 1);
-        const Vec3 along = vec3_sub(shape_way(pipe->points, pipe->count, after),
-                                    shape_way(pipe->points, pipe->count, before));
-        const Vec3 at = vec3_sub(shape_way(pipe->points, pipe->count, t), to->origin);
-        float size[2];
+        float size[2], less[2], more[2];
         shape_measure(&pipe->sizes[0][0], pipe->size_rows, 3, t, size);
-        half[row] = (Vec2){ size[0] * pipe->size_m, size[1] * pipe->size_m };
-        const float full = 1 + pipe->wider * sinf(PI_F * t);
-        const Vec2 now = { half[row].x * full, half[row].y * (1 + 0.4f * (full - 1)) };
-        rings[row] = shape_ring(at, vec3_norm(along), pipe->side, now);
-    }
-    mesh_net_round(rings, pipe->rows, pipe->cols, points);
-    const int32_t first = to->mesh->vertex_count;
-    mesh_add_net(to->mesh, &(MeshNet){ .points = points,
-                                       .cols = pipe->cols,
-                                       .rows = pipe->rows,
-                                       .closed = true,
-                                       .stuff = (uint8_t)pipe->stuff });
-    if (to->mesh->vertex_count == first) {
-        return; /* no room */
-    }
-    const int32_t across = pipe->cols + 1; /* the first column again at the end */
-    for (int32_t row = 0; row < pipe->rows; row++) {
-        const float t = (float)row / (float)(pipe->rows - 1);
-        const float round_m = TAU_F * sqrtf(0.5f * vec2_dot(half[row], half[row]));
-        const float up = vec3_dot(rings[row].ahead, pipe->upper) > 0 ? 0.5f : -0.5f;
+        shape_measure(&pipe->sizes[0][0], pipe->size_rows, 3, before, less);
+        shape_measure(&pipe->sizes[0][0], pipe->size_rows, 3, after, more);
+        const Vec2 half = { size[0] * pipe->size_m, size[1] * pipe->size_m };
+        const float per = pipe->size_m / (after - before);
         for (int32_t col = 0; col < across; col++) {
-            MeshVertex *v = &to->mesh->vertices[first + col + row * across];
             const float u = (float)col / (float)pipe->cols;
-            v->place = (Vec2){ 0.5f + up * sinf(TAU_F * u), t };
-            v->weave = (Vec3){ u, t * pipe->long_m, round_m };
-            v->part = to->part;
-            v->share = to->is_young ? UINT8_MAX : 0;
+            mesh->vertices[mesh->vertex_count++] = (MeshVertex){
+                .pos = { cosf(TAU_F * u), sinf(TAU_F * u), t },
+                .normal = { half.x, half.y, 0 },
+                .place = { (more[0] - less[0]) * per, (more[1] - less[1]) * per },
+                .weave = { u, t * pipe->long_m, TAU_F * sqrtf(0.5f * vec2_dot(half, half)) },
+                .stuff = (uint8_t)pipe->stuff,
+                .part = (uint8_t)to->pipe_count,
+                .share = to->is_young ? UINT8_MAX : 0
+            };
         }
     }
-    to->part++;
+    add_triangles(mesh, first, pipe, to->step);
+}
+
+static void add_triangles(SolidMesh *mesh, int32_t first, const Pipe *pipe, int32_t step) {
+    const int32_t across = pipe->cols + 1, last = pipe->rows - 1;
+    for (int32_t row = 0; row < last; row += step) {
+        const int32_t below = (row + step < last ? row + step : last) * across;
+        for (int32_t col = 0; col < pipe->cols; col += step) {
+            const int32_t next = col + step < pipe->cols ? col + step : pipe->cols;
+            const int32_t here = first + row * across, there = first + below;
+            const int32_t corners[6] = { here + col,  there + col, here + next,
+                                         here + next, there + col, there + next };
+            for (int32_t i = 0; i < 6; i++) {
+                mesh->indices[mesh->index_count++] = (uint32_t)corners[i];
+            }
+        }
+    }
 }
