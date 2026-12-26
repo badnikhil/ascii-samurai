@@ -83,7 +83,7 @@ void bamboo_settle(Bamboo *bamboo) {
 }
 
 /* Behind the others of its tile: all that come later in memory move on by one. */
-bool bamboo_add(Bamboo *bamboo, const BambooCulm *culm, Colliders *colliders) {
+bool bamboo_add(Bamboo *bamboo, const BambooCulm *culm, Vec2 rest, Colliders *colliders) {
     const int32_t x = floor_to_i32(culm->x_m / BAMBOO_TILE_M);
     const int32_t y = floor_to_i32(culm->y_m / BAMBOO_TILE_M);
     const int32_t count = bamboo->count, tiles = bamboo->tiles_x * bamboo->tiles_y;
@@ -95,6 +95,7 @@ bool bamboo_add(Bamboo *bamboo, const BambooCulm *culm, Colliders *colliders) {
                               bamboo->rate_y, bamboo->rest_x, bamboo->rest_y,
                               bamboo->spring, bamboo->push,   bamboo->mobility };
     append(bamboo, culm);
+    set_moving(bamboo, count, rest);
     BambooCulm last = bamboo->culms[count];
     last.collider = make_solid(culm, colliders);
     memmove(&bamboo->culms[to + 1], &bamboo->culms[to], (size_t)(count - to) * sizeof last);

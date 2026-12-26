@@ -19,12 +19,13 @@ const SurfaceProps SURFACE_WOOD = {
     .friction = 0.4f, .restitution = 0.5f, .rolling_resistance = 0.02f, .cut_j_per_m2 = 25e3f
 };
 
-/* A tube whose wall is a tenth of its thickness is 0.36 of a full round. No measurement across the
- * fibres of a living culm was found: 25 kJ/m^2 of wall as for wood, which fits what is told of test
- * cuts, one culm of 8 to 12 cm to a blow (a culm of 8 cm: 45 J, of 12 cm: 102 J). Grass stems need
- * 17 to 121. Its smooth skin is more slippery than wood. */
+/* A tube whose wall is a tenth of its thickness is 0.36 of a full round. No measurement of a sword
+ * in a living culm was found. Tearing wood apart takes 1 to 3 kJ/m^2, and the blunt knives of
+ * machines need 17 to 121 for stems; a razor lies between. 8 kJ/m^2 of wall is CHOSEN there, so
+ * that a good blow goes through three or four culms of 10 cm (23 J each when cut level). The
+ * smooth skin is more slippery than wood. */
 const SurfaceProps SURFACE_BAMBOO = {
-    .friction = 0.3f, .restitution = 0.5f, .rolling_resistance = 0.02f, .cut_j_per_m2 = 9e3f
+    .friction = 0.3f, .restitution = 0.5f, .rolling_resistance = 0.02f, .cut_j_per_m2 = 0.36f * 8e3f
 };
 
 /* granite, as the thrown stones are (stones.c) */

@@ -12,7 +12,7 @@
 
 #define SIDE 65
 #define SEED 5u
-#define WALL_J_PER_M2 25e3f
+#define WALL_J_PER_M2 8e3f
 #define WALL_SHARE 0.36f /* of a full round: walls of a tenth of the thickness */
 #define LAST (BAMBOO_PART_NODES - 1)
 
@@ -53,15 +53,15 @@ TEST_F(Yard, one_swing_goes_through_several_and_pays_for_their_walls) {
     }
 }
 
-/* 14 cm need 139 J. What is paid counts for the next blow. */
+/* 14 cm need 44 J. What is paid counts for the next blow. */
 TEST_F(Yard, thick_culm_holds_the_blade_and_gives_way_to_the_second_blow) {
     const int32_t culm = set_culm(fixture, (Vec2){ 32.4f, 32.0f }, 0.07f, 15);
-    const BladeStrike first = swing_north(fixture, 90);
+    const BladeStrike first = swing_north(fixture, 30);
     CHECK_INT(first.kind, STRIKE_STUCK);
     cut(fixture, &first);
     CHECK(fixture->bamboo.culms[culm].cut_m == 0);
     CHECK(fixture->bamboo.rate_y[culm] > 0); /* it only swings */
-    const BladeStrike second = swing_north(fixture, 90);
+    const BladeStrike second = swing_north(fixture, 30);
     REQUIRE(second.through_count == 1);
     CHECK(second.through[0].is_out && second.through[0].is_severed);
 }
@@ -76,7 +76,7 @@ TEST_F(Yard, graze_does_not_fell_it) {
 }
 
 /* A straight pole pushed at its lower end alone gives way there by 1/M + d^2/I. On a slope of 45
- * degrees with a friction of 0.3 the face pushes it aside with tan(45 - 16.7) of what it bears; the
+ * degrees with a friction of 0.5 the face pushes it aside with tan(45 - 26.6) of what it bears; the
  * pole sinks as fast as its end goes aside: a = g / (1 + 1 / (that M (1/M + d^2/I))). */
 TEST_F(Yard, part_slides_down_the_slant_as_a_pole_does) {
     const int32_t culm = set_culm(fixture, MIDDLE, 0.06f, 5);
@@ -94,12 +94,34 @@ TEST_F(Yard, part_slides_down_the_slant_as_a_pole_does) {
     }
     const float arm_m = middle_m - part->at[0].z;
     const float gives = 1 + kg * arm_m * arm_m / inertia;
-    const float aside = tanf(PI_F / 4 - atanf(0.3f)) * gives;
+    const float aside = tanf(PI_F / 4 - atanf(0.5f)) * gives;
     const float falls_mps2 = GRAVITY_MPS2 / (1 + 1 / aside);
     const float from_m = part->at[0].z;
+    int32_t waited = 0;
+    while (part->waits_steps > 1) { /* for a breath it does not move at all */
+        step(fixture, 1);
+        waited++;
+        REQUIRE(part->at[0].z == from_m && waited < 60);
+    }
+    CHECK(waited > 3);
     step(fixture, 6);
     CHECK_REL(from_m - part->at[0].z, 0.5f * falls_mps2 * 0.01f, 0.2);
     CHECK(part->on_stump);
+}
+
+/* She steps onto it: it is as high as it is thick, on the ground, and gone once it moves again. */
+TEST_F(Yard, lying_culm_is_solid) {
+    const int32_t culm = set_culm(fixture, MIDDLE, 0.05f, 7);
+    sever_at(fixture, culm, 1, 40);
+    const int32_t before = fixture->colliders.count;
+    step(fixture, 12 * SIM_HZ);
+    BambooPart *part = &fixture->bamboo.parts[0];
+    REQUIRE(part->is_asleep && part->step_count > 20);
+    CHECK_INT(fixture->colliders.count, before + part->step_count);
+    const Shape *step_of_it = &colliders_get(&fixture->colliders, part->steps[3])->shape;
+    CHECK(step_of_it->z1 > 0.05f && step_of_it->z1 < 0.25f);
+    bamboo_part_wake(part, &fixture->colliders);
+    CHECK_INT(fixture->colliders.count, before);
 }
 
 /* Cut in the middle of others: all of it comes down, stays above the ground and as long as it was,
@@ -109,7 +131,7 @@ TEST_F(Yard, what_is_cut_comes_to_rest_on_the_ground) {
     for (int32_t run = 0; run < 2; run++) {
         bamboo_shutdown(&fixture->bamboo);
         colliders_shutdown(&fixture->colliders);
-        REQUIRE(colliders_init(&fixture->colliders, 256));
+        REQUIRE(colliders_init(&fixture->colliders, 2048));
         REQUIRE(bamboo_plant(&fixture->bamboo, (MappedLand){ &fixture->terrain, &fixture->biomes },
                              &fixture->colliders, SEED));
         for (int32_t i = 0; i < 16; i++) {
@@ -143,7 +165,7 @@ static bool yard_setup(Yard *yard) {
     yard->biomes.posts_x = yard->biomes.posts_y = SIDE;
     yard->biomes.biome = calloc(SIDE * SIDE, 1); /* set to meadow below */
     if (!terrain_init(&yard->terrain, SIDE, SIDE) || !yard->biomes.biome ||
-        !clippings_init(&yard->leaves) || !colliders_init(&yard->colliders, 256)) {
+        !clippings_init(&yard->leaves) || !colliders_init(&yard->colliders, 2048)) {
         return false;
     }
     memset(yard->biomes.biome, BIOME_MEADOW, SIDE * SIDE);
@@ -170,7 +192,7 @@ static int32_t set_culm(Yard *yard, Vec2 at, float radius_m, float height_m) {
                               .radius_m = radius_m,
                               .leaf_from = 0.5f,
                               .seed = 77u + (uint32_t)yard->bamboo.count };
-    CHECK(bamboo_add(&yard->bamboo, &culm, &yard->colliders));
+    CHECK(bamboo_add(&yard->bamboo, &culm, (Vec2){ 0.2f, 0.1f }, &yard->colliders));
     bamboo_settle(&yard->bamboo);
     return yard->bamboo.count - 1;
 }

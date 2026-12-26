@@ -26,7 +26,7 @@ case "$place" in
   waterfall) at=waterfall day=188 h=15.5 ;; # a clear day with a rainbow
   house)   s=lane h=19.2 ;;
   duel)    s=fight h=7.4 ;;
-  bamboo)  s=bamboocut day=200 h=17.4 ;; # J cuts; the grove itself by day: ./play grove
+  bamboo)  s=bamboocut day=200 h=17.2 o=30:11:11 ;; # J cuts; the grove itself by day: ./play grove
   grove)   s=bamboo h=12.5 ;;
   forest)  at=forest h=16 ;;
   dusk)    h=19.1 o=150:15:24 ;; # a clear red sky over the meadow: hold Q and look up

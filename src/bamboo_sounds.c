@@ -7,10 +7,10 @@
  * in one that was cut open with c / 4 L; joints are some 25 to 40 cm long. The wall rings with a
  * pitch that goes with its thickness over the square of the radius, so with 1 / r for bamboo of
  * any size; dry wood, green or not, is still within some hundredths of a second. */
-#define TABLE_RADIUS_M 0.02f
+#define TABLE_RADIUS_M 0.03f
 #define LEAST_HZ 260.0f
 #define MOST_HZ 1500.0f
-#define CUT_TABLE_J 9.0f /* a culm of 3.5 cm */
+#define CUT_TABLE_J 25.0f /* a culm of 10 cm */
 #define KNOCK_TABLE_MPS 2.0f
 #define THUD_TABLE_MPS 5.0f
 #define HEARD_MAX 5 /* blows of a step: the rest is drowned by them */
