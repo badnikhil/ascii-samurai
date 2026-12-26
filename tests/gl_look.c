@@ -149,7 +149,7 @@ TEST(every_shader_of_the_world_knows_the_dimming) {
 
 /* an L is no letter of hers, but it tells left from right and above from below */
 TEST_F(Studio, letters_of_a_blow_are_not_mirrored) {
-    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    REQUIRE(take(fixture, (Change){ .tricks_off = LOOK_GLOW }, whole));
     const Vec3 eye = fixture->look.camera.eye, to_eye = vec3_norm(vec3_sub(eye, fixture->look.her));
     const Vec3 at = vec3_add(fixture->look.her, vec3_scale(to_eye, 3));
     const Vec3 right = vec3_norm(vec3_cross((Vec3){ 0, 0, 1 }, to_eye));
@@ -161,7 +161,7 @@ TEST_F(Studio, letters_of_a_blow_are_not_mirrored) {
                                     .light = 1,
                                     .white = 1,
                                     .glyph = 'L' - ' ' };
-        REQUIRE(take(fixture, (Change){ .letter = &letter }, other));
+        REQUIRE(take(fixture, (Change){ .letter = &letter, .tricks_off = LOOK_GLOW }, other));
         const PixelBox box = box_round(fixture, at, 60);
         const int32_t x = (box.left + box.right) / 2, y = (box.top + box.bottom) / 2;
         const PixelBox above_left = { box.left, box.top, x, y },
@@ -230,6 +230,7 @@ TEST_F(Lane, she_is_among_the_brightest_at_every_hour) {
                 *most = fmaxf(*most, grey_of_block(whole, x, y));
             }
         }
+        printf("    %.0f h: she %.0f, the rest %.0f\n", HOURS[h], (double)hers, (double)rest);
         CHECK(hers > 0.75f * rest);
     }
 }
@@ -259,14 +260,14 @@ TEST_F(Lane, picture_in_the_pond_leaves_the_rest_as_it_was) {
 /* one top of cut grass in the air a metre before her: a few letters, and only there */
 TEST_F(Studio, cut_top_in_the_air_is_drawn) {
     Sim *sim = &fixture->scene.sim;
-    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    REQUIRE(take(fixture, (Change){ .tricks_off = LOOK_GLOW }, whole));
     Clipping piece = { .at = sim->world.ents[sim->hero_entity].pos,
                        .way = { 1, 0, 0 },
                        .length_m = 0.5f };
     piece.at.y -= 1;
     piece.at.z += 1;
     clippings_add(&sim->clippings, &piece);
-    REQUIRE(take(fixture, (Change){ 0 }, other));
+    REQUIRE(take(fixture, (Change){ .tricks_off = LOOK_GLOW }, other));
     const int32_t apart = pixels_apart(whole, other);
     CHECK(apart > 0);
     CHECK(apart < FB_W * FB_H / 50);
@@ -274,15 +275,16 @@ TEST_F(Studio, cut_top_in_the_air_is_drawn) {
 
 /* by day and with the evening's fireflies put in by hand: both show, and leave no trace */
 TEST_F(Lane, koi_and_fireflies_are_in_the_picture_and_nowhere_else) {
-    REQUIRE(take(fixture, (Change){ .no_koi = true }, whole));
-    REQUIRE(take(fixture, (Change){ 0 }, other));
+    REQUIRE(take(fixture, (Change){ .no_koi = true, .tricks_off = LOOK_GLOW }, whole));
+    REQUIRE(take(fixture, (Change){ .tricks_off = LOOK_GLOW }, other));
     const int32_t of_koi = pixels_apart(whole, other);
-    REQUIRE(take(fixture, (Change){ .no_koi = true, .a_firefly = true }, other));
+    const Change with_a_fly = { .no_koi = true, .a_firefly = true, .tricks_off = LOOK_GLOW };
+    REQUIRE(take(fixture, with_a_fly, other));
     const int32_t of_a_fly = pixels_apart(whole, other);
     printf("    koi change %d pixels, a firefly %d\n", of_koi, of_a_fly);
     CHECK(of_koi > 100 && of_koi < FB_W * FB_H / 10);
     CHECK(of_a_fly > 4 && of_a_fly < FB_W * FB_H / 10);
-    REQUIRE(take(fixture, (Change){ .no_koi = true }, other));
+    REQUIRE(take(fixture, (Change){ .no_koi = true, .tricks_off = LOOK_GLOW }, other));
     CHECK_INT(pixels_apart(whole, other), 0);
 }
 

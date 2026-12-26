@@ -39,14 +39,14 @@ TEST_F(Lane, streaks_lie_and_fly_the_same_way) {
     static uint8_t later[FB_W * FB_H * 3];
     fixture->scene.orbit.distance_m = fixture->scene.orbit.wanted_m = 7;
     fixture->scene.orbit.prev_distance_m = 7;
-    REQUIRE(take_rain(fixture, (Change){ 0 }));
+    REQUIRE(take_rain(fixture, (Change){ .tricks_off = LOOK_GLOW }));
     const Vec3 right = fixture->look.camera.right;
     for (float slant = -0.38f; slant < 1; slant += 0.76f) {
         fixture->scene.sim.rain.slant = (Vec2){ right.x * slant, right.y * slant };
-        REQUIRE(take_rain(fixture, (Change){ 0 }));
+        REQUIRE(take_rain(fixture, (Change){ .tricks_off = LOOK_GLOW }));
         rain_mask(later);
         const double lies = to_the_right(later, later, (CellPos){ 1, 3 });
-        REQUIRE(take_rain(fixture, (Change){ .back = 0.5f }));
+        REQUIRE(take_rain(fixture, (Change){ .back = 0.5f, .tricks_off = LOOK_GLOW }));
         rain_mask(whole);
         const double flies = to_the_right(whole, later, (CellPos){ 2, 5 });
         CHECK(lies * (double)slant > 0.01);
@@ -126,11 +126,11 @@ TEST_F(Lane, a_puddle_is_water_that_mirrors_the_lamps) {
     const Vec2 at = { lane.x - 0.4f,
                       lane.y + 1.8f }; /* nothing lit is mirrored here but the lamps themselves */
     flood(fixture, at, 0);
-    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    REQUIRE(take(fixture, (Change){ .tricks_off = LOOK_GLOW }, whole));
     const PixelBox box = box_round(fixture, (Vec3){ at.x, at.y, fixture->look.set.at.z }, 8);
     flood(fixture, at, 10);
-    REQUIRE(take(fixture, (Change){ .no_lamps = true }, unlit));
-    REQUIRE(take(fixture, (Change){ 0 }, other));
+    REQUIRE(take(fixture, (Change){ .no_lamps = true, .tricks_off = LOOK_GLOW }, unlit));
+    REQUIRE(take(fixture, (Change){ .tricks_off = LOOK_GLOW }, other));
     CHECK(changed_in(whole, other, box) > size_of(box) / 2);
     CHECK(changed_in(unlit, other, box) > size_of(box) / RAIN_SHARE);
     /* the water by itself: the dark house stands in it */
