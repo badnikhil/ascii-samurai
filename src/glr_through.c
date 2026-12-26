@@ -32,7 +32,7 @@ void glr_through_shutdown(void) {
 }
 
 void glr_through_draw(const LookScene *look, const GlrPeople *people) {
-    if (look->hero.vertex_count == 0 || (look->tricks_off & LOOK_THROUGH) != 0 ||
+    if (look->is_filmed || look->hero.vertex_count == 0 || (look->tricks_off & LOOK_THROUGH) != 0 ||
         !is_worth_a_look()) {
         return;
     }

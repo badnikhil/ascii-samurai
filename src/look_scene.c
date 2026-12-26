@@ -148,7 +148,8 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     mesh_clear(&look->things);
     collect_set(look, from);
     collect_living(look, from);
-    look->about = from->orbit->tripod.stands ? from->orbit->tripod.to : look->her;
+    look->is_filmed = from->orbit->tripod.stands;
+    look->about = look->is_filmed ? from->orbit->tripod.to : look->her;
     collect_village(look, &sim->village);
     look_knocker_collect(look, &sim->knocker, from->alpha);
     look_tapers_collect(look, &sim->villagers, from->alpha);
@@ -410,7 +411,9 @@ static void collect_lamps(LookScene *look, const Sim *sim, float alpha) {
     look_river_lanterns_glow(look, &sim->lanterns, fixed, alpha);
     look->lamps.haze = look_lamp_haze(atmosphere_relative_humidity(sim_atmosphere(sim)));
     const Vec3 her = vec3_sub(look->her, look->origin);
-    lamp_eye_look(&look->lamp_eye, look_lamps_on(&look->lamps, her), look->time_s);
+    if (!look->is_filmed) {
+        lamp_eye_look(&look->lamp_eye, look_lamps_on(&look->lamps, her), look->time_s);
+    }
 }
 
 static void collect_bamboo(LookScene *look, const LookFrom *from) {
