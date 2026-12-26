@@ -19,6 +19,7 @@ typedef char each_ground_has_two_layers[COMBED_LAYER == 2 * GROUND_MATERIALS ? 1
 
 static struct {
     GLuint texture[UNIT_COUNT];
+    GLuint plain; /* reads a shadow map as heights */
     int32_t text_cols, text_rows;
     uint32_t fallen_hash;     /* of the bamboo whose leaves uFallen holds */
     const float *height_from; /* the terrain that uHeight holds */
@@ -84,6 +85,7 @@ bool glr_textures_strew(GLuint empty_vao) {
 
 void glr_textures_shutdown(void) {
     glDeleteTextures(UNIT_COUNT, T.texture);
+    glDeleteSamplers(1, &T.plain);
     memset(&T, 0, sizeof T);
 }
 
@@ -96,6 +98,11 @@ void glr_textures_bind(void) {
         glr_unit_activate((LookUnit)i);
         const bool is_array = i == UNIT_GLYPHS || i == UNIT_STREWN;
         glBindTexture(is_array ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_2D, T.texture[i]);
+    }
+    for (int32_t i = 0; i < 2; i++) {
+        glr_unit_activate((LookUnit)(UNIT_NEAR_DEEP + i));
+        glBindTexture(GL_TEXTURE_2D, T.texture[UNIT_SHADOW_NEAR + i]);
+        glBindSampler(FIRST_UNIT + UNIT_NEAR_DEEP + (GLuint)i, T.plain);
     }
 }
 
@@ -183,6 +190,11 @@ static void land_textures_init(void) {
 }
 
 static void target_textures_init(int32_t width, int32_t height) {
+    glGenSamplers(1, &T.plain);
+    glSamplerParameteri(T.plain, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glSamplerParameteri(T.plain, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glSamplerParameteri(T.plain, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glSamplerParameteri(T.plain, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     for (int32_t i = 0; i < 2; i++) {
         flat_texture(UNIT_SHADOW_NEAR + i, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);

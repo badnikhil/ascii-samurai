@@ -22,6 +22,8 @@ typedef enum {
     UNIT_WIND,
     UNIT_SHADOW_NEAR,
     UNIT_SHADOW_FAR,
+    UNIT_NEAR_DEEP, /* the same two maps, for whoever asks how far off it is that throws */
+    UNIT_FAR_DEEP,
     UNIT_PICTURE,
     UNIT_GLOW,
     UNIT_CELLS,

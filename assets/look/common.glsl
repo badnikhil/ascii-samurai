@@ -63,6 +63,7 @@ uniform sampler2D uTuftMap, uTuftNear, uLean, uWind, uRainOnLand;
 uniform sampler2D uFlyLight; // of the fireflies, by the ground under them
 uniform sampler2D uRough;   // its r
 uniform sampler2DShadow uShadowNear, uShadowFar;
+uniform sampler2D uNearDeep, uFarDeep; // the same maps, to be read
 uniform sampler2D uSkyShade; // sky_shade.glsl
 
 const int FILL = 0, LETTERS = 1, LIGHTS = 2, GRASS = 3, SHADOW = 4, CONTACT = 5, RIM = 6, GLOW = 7;
@@ -146,18 +147,42 @@ float cloud_light(vec2 xy) {
     float level = mix(-CLOUD_SOFT, 1.0 + CLOUD_SOFT, clouds.z), here = textureLod(uClouds, (xy + clouds.xy) / CLOUD_ROUND_M, 0.0).r;
     return 1.0 - CLOUD_SHADE * (1.0 - smoothstep(level - CLOUD_SOFT, level + CLOUD_SOFT, here));
 }
+// What one map says of a place: 1 in the light, 0 in shadow. The edge of a shadow is as soft as the thing that throws it is
+// far off: first five looks for how far that is, then eight over so wide a disc. Each look goes to where the plane of the
+// place is there, so that level ground under a low sun does not shade itself.
+const float SUN_WIDE = 0.006;      // half the breadth of the soft edge for each metre; the true sun has 0.0047
+const float SOFTEST_M = 0.14;      // and never more, or the looks lie too far apart
+float sun_through(sampler2DShadow map, sampler2D deep, mat4 to, vec3 pos, vec3 normal) {
+    vec3 r = vec3(to[0].x, to[1].x, to[2].x), u = vec3(to[0].y, to[1].y, to[2].y);
+    float per_m = 0.5 * length(r), texel_m = 1.0 / (per_m * float(textureSize(map, 0).x)); // of the map's breadth
+    vec3 at = (to * vec4(pos + normal * (0.012 + 1.2 * texel_m), 1.0)).xyz * 0.5 + 0.5;
+    const float DEPTH_M = 2.0 * SHADOW_DEEP_M;
+    vec2 slope = vec2(dot(normal, r), dot(normal, u)) / (2.0 * per_m) / max(dot(normal, to_light.xyz), 0.06); // metres deeper for each metre aside
+    at.z -= 0.012 / DEPTH_M;
+    ivec2 grain = ivec2(floor((pos.xy + mod(origin.xy, 1024.0)) * 90.0));
+    float turn = 6.2832 * unit(hash_u(uint(grain.x) * 73u + uint(grain.y) * 9277u)), far = 0.0, found = 0.0;
+    for (int i = 0; i < 5; i++) {
+        float out_m = SOFTEST_M * (float(i) + 0.15) / 5.0, a = 2.4 * float(i) + turn;
+        vec2 off = out_m * vec2(cos(a), sin(a));
+        float gap = (at.z - textureLod(deep, at.xy + off * per_m, 0.0).r) * DEPTH_M + dot(slope, off);
+        if (gap > 0.0 && gap * SUN_WIDE + 1.5 * texel_m > out_m) { far += gap; found += 1.0; }
+    }
+    float soft_m = found > 0.0 ? clamp(far / found * SUN_WIDE, 0.8 * texel_m, SOFTEST_M) : 0.8 * texel_m, sum = 0.0;
+    int looks = found > 0.0 ? 8 : 4;
+    for (int i = 0; i < looks; i++) {
+        float a = 2.4 * float(i) + turn;
+        vec2 off = soft_m * sqrt((float(i) + 0.5) / float(looks)) * vec2(cos(a), sin(a));
+        sum += textureLod(map, vec3(at.xy + off * per_m, at.z + dot(slope, off) / DEPTH_M), 0.0);
+    }
+    return sum / float(looks);
+}
 // 1 in the light, 0 in shadow
 float lit_at(vec3 pos, vec3 normal) {
-    if (!has(SHADOW)) return 1.0;
-    vec3 at = (to_shadow[0] * vec4(pos + normal * 0.022, 1.0)).xyz * 0.5 + 0.5;
-    float lit = 1.0;
-    if (all(greaterThan(at, vec3(0.02))) && all(lessThan(at, vec3(0.98)))) {
-        lit = shadow_tap(uShadowNear, vec3(at.xy, at.z - 0.0006));
-    }
-    at = (to_shadow[1] * vec4(pos + normal * 0.25, 1.0)).xyz * 0.5 + 0.5;
-    if (all(greaterThan(at, vec3(0.01))) && all(lessThan(at, vec3(0.99)))) {
-        lit = min(lit, shadow_tap(uShadowFar, vec3(at.xy, at.z - 0.0012)));
-    }
+    if (!has(SHADOW) || to_light.w <= 0.0) return 1.0;
+    vec2 near = abs((to_shadow[0] * vec4(pos, 1.0)).xy), far = abs((to_shadow[1] * vec4(pos, 1.0)).xy);
+    float inside = smoothstep(0.96, 0.88, max(near.x, near.y)), lit = 1.0; // the near map has all that stands there
+    if (inside < 1.0 && max(far.x, far.y) < 0.98) lit = sun_through(uShadowFar, uFarDeep, to_shadow[1], pos, normal);
+    if (inside > 0.0) lit = mix(lit, sun_through(uShadowNear, uNearDeep, to_shadow[0], pos, normal), inside);
     return mix(1.0, lit * cloud_light(pos.xy), to_light.w);
 }
 // the sky that feet and stones hide from a place on the ground

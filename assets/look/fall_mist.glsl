@@ -17,7 +17,7 @@ void main() {
     // haze has no sharp shadows: asked at the corners of a coarse net, four looks each
     vec3 in_map = (to_shadow[1] * vec4(vPos, 1.0)).xyz * 0.5 + 0.5;
     vLit = 0.0;
-    for (int i = 0; i < 4; i++) vLit += 0.25 * textureLod(uShadowFar, vec3(in_map.xy + (vec2(i & 1, i >> 1) - 0.5) * 0.008, in_map.z - 0.0016), 0.0);
+    for (int i = 0; i < 4; i++) vLit += 0.25 * textureLod(uShadowFar, vec3(in_map.xy + (vec2(i & 1, i >> 1) - 0.5) * 0.64 * length(vec3(to_shadow[1][0].x, to_shadow[1][1].x, to_shadow[1][2].x)), in_map.z - 0.0016), 0.0);
     // it thins out towards the walls of the basin (as waterfall_before_face_m), or its sheets would end in lines there
     vec2 off = vPos.xy - uLip.xy, local = vec2(dot(off, uFall.xy), abs(dot(off, vec2(-uFall.y, uFall.x))));
     float back = max(6.3 - local.x, 0.0) / 6.3, beside = local.y / 7.0;

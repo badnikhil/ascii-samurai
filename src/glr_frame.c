@@ -1,5 +1,6 @@
 #include "glr_frame.h"
 
+#include <math.h>
 #include <stddef.h>
 #include <string.h>
 
@@ -9,9 +10,10 @@
 #include "glr_rings.h"
 #include "hero_hat.h"
 
-#define SHADOW_FAR_M 80.0f
+#define SHADOW_FAR_M 80.0f /* half the breadth of the far map at most, and at least */
+#define SHADOW_FAR_LEAST_M 16.0f
+#define PICTURE_ASPECT 1.8f /* or a little more than it has */
 #define SNOW_ON_HER_FULL_MM 2.0f
-#define SHADOW_DEEP_M 160.0f /* half its depth */
 
 typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out as std140 does */
     Mat4 to_screen, to_shadow[2];
@@ -40,6 +42,7 @@ static float contact_reach_m(const LookScene *look);
 static void add_set(FrameBlock *block, const LookScene *look);
 static void add_snow(FrameBlock *block, const LookScene *look);
 static Mat4 shadow_matrix(const LookScene *look, float half_m);
+static float far_half_m(const OrbitView *camera);
 
 void glr_frame_init(void) {
     glGenBuffers(1, &buffer);
@@ -61,7 +64,8 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
     const Vec3 o = look->origin;
     FrameBlock block = {
         .to_screen = look->to_screen,
-        .to_shadow = { shadow_matrix(look, LOOK_SHADOW_NEAR_M), shadow_matrix(look, SHADOW_FAR_M) },
+        .to_shadow = { shadow_matrix(look, LOOK_SHADOW_NEAR_M),
+                       shadow_matrix(look, far_half_m(camera)) },
         .eye = vec4_of(vec3_sub(camera->eye, o), vec3_len(vec3_sub(camera->eye, look->about))),
         .right = vec4_of(camera->right, 0),
         .up = vec4_of(camera->up, 0),
@@ -178,6 +182,24 @@ static void add_snow(FrameBlock *block, const LookScene *look) {
     block->shelter =
         (Vec4){ snow->shelter_from_m.x - look->origin.x, snow->shelter_from_m.y - look->origin.y,
                 snow->shelter_key ? 1 / side_m : 0, 0 };
+}
+
+/* The far map is no wider than what can be seen of the ground, so its shadows are sharper. It goes
+ * by doubling, or every edge would crawl while the camera moves in. */
+static float far_half_m(const OrbitView *camera) {
+    const float down = asinf(clampf(-camera->fwd.z, 0, 1));
+    const float top = down - atanf(camera->half_view); /* the upper edge of the picture */
+    float half_m = SHADOW_FAR_LEAST_M;
+    if (top <= 0.05f) {
+        return SHADOW_FAR_M;
+    }
+    const float high_m = camera->far_m * sinf(down);
+    const float ahead_m = high_m / tanf(top) - high_m / tanf(down);
+    const float aside_m = high_m / sinf(top) * camera->half_view * PICTURE_ASPECT;
+    while (half_m < SHADOW_FAR_M && half_m < hypotf(ahead_m, aside_m)) {
+        half_m *= 2;
+    }
+    return fminf(half_m, SHADOW_FAR_M);
 }
 
 /* A box round her as the sun sees it. It moves in whole texels, or the edges of the shadows would

@@ -4,6 +4,8 @@
  * one and a real shadow at noon keeps a seventh; both are pressed together as an eye does it. */
 #define DAY_GRADE 7.5f    /* luminance of GlrGrade.light at noon */
 #define LEVEL_POWER 0.50f /* of the grade: a full moon is a third of a day */
+#define LAST_SUN_Z 0.03f /* 1.7 degrees, eight minutes before it is gone */
+#define LOW_SHADED 0.9f
 #define DIRECT_POWER 0.75f
 #define DIRECT_PART 2.30f /* of level light: a surface that faces the sun */
 #define SKY_PART 0.22f
@@ -79,6 +81,10 @@ LookLight look_light(const SkyLight *sky, const Eye *eye, NightMode night) {
     light.direct = rgbf_scaled(is_sun ? from : moonlight, DIRECT_PART * level * direct);
     light.sky = rgbf_scaled(above, SKY_PART * level * (1.6f - 0.6f * direct));
     light.shaded = clampf(direct * 1.5f, 0, 1);
+    if (is_sun) { /* a low sun throws the longest shadows: they go only with its last minutes */
+        const float last = clampf(sky->sun_dir.z / LAST_SUN_Z, 0, 1);
+        light.shaded = fmaxf(light.shaded, LOW_SHADED * last * sky_light_open_part(sky));
+    }
     light.least =
         night == NIGHT_READABLE ? READABLE_LEAST * clampf(-sky->sun_dir.z / 0.10f, 0, 1) : 0;
     const float low = clampf(1 - fabsf(sky->sun_dir.z) / 0.30f, 0, 1); /* dawn and dusk */

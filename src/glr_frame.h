@@ -9,6 +9,7 @@
 #include "look_scene.h"
 
 #define SHADOW_TEXELS 2048
+#define SHADOW_DEEP_M 160.0f /* half the depth of the maps */
 
 void glr_frame_init(void);
 void glr_frame_shutdown(void);

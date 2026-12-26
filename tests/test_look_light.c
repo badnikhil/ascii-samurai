@@ -118,3 +118,20 @@ static bool noon_setup(Noon *fixture) {
 static void noon_teardown(Noon *fixture) {
     scene_shutdown(fixture);
 }
+
+/* long shadows belong to a low sun: they go with it, not an hour before */
+TEST_F(Noon, sun_throws_shadows_until_its_last_minutes) {
+    const Eye *eye = &fixture->scene.eye;
+    const Vec3 no_moon = { 0, 0.6f, -0.8f };
+    const float HIGH[] = { 0.10f, 0.04f, -0.006f }; /* half an hour, a quarter, just gone */
+    float shaded[3];
+    for (int32_t i = 0; i < 3; i++) {
+        const SkyLight sky =
+            sky_light_from((Vec3){ sqrtf(1 - HIGH[i] * HIGH[i]), 0, HIGH[i] }, no_moon, 0);
+        shaded[i] = look_light(&sky, eye, NIGHT_DARK).shaded;
+        const SkyLight closed = sky_light_under_clouds(&sky, 1);
+        CHECK(look_light(&closed, eye, NIGHT_DARK).shaded < 0.05f);
+    }
+    CHECK(shaded[0] > 0.8f && shaded[1] > 0.8f);
+    CHECK(shaded[2] < 0.05f);
+}
