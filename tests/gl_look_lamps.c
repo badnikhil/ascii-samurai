@@ -259,9 +259,9 @@ TEST_F(Lane, damp_air_shines_round_a_lantern) {
     int64_t more[2] = { 0, 0 };
     for (int32_t damp = 0; damp < 2; damp++) {
         air->dew_point_c = air->temp_c - (damp ? 0.0f : 20.0f);
-        REQUIRE(take(fixture, (Change){ .tricks_off = LOOK_AIR | LOOK_GRADE }, whole));
-        REQUIRE(take(fixture, (Change){ .tricks_off = LOOK_GRADE }, other));
-        int32_t darker = 0; /* it only adds light; the grade then turns blue to warm */
+        REQUIRE(take(fixture, (Change){ .tricks_off = LOOK_AIR }, whole));
+        REQUIRE(take(fixture, (Change){ 0 }, other));
+        int32_t darker = 0; /* it only adds light */
         for (int32_t i = 0; i < FB_W * FB_H * 3; i++) {
             more[damp] += other[i] - whole[i];
             darker += other[i] < whole[i];
