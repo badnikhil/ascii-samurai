@@ -277,8 +277,9 @@ TEST_F(Lane, lamps_glow_and_her_silk_does_not) {
         go_to_hour(fixture, is_late ? 3 : 22);
         REQUIRE(take(fixture, (Change){ 0 }, whole));
         REQUIRE(take(fixture, (Change){ .tricks_off = LOOK_GLOW }, other));
-        const Vec3 breast = vec3_add(fixture->look.her, (Vec3){ 0, 0, 1.2f });
-        const PixelBox round_her = box_round(fixture, breast, 30), all = { 0, 0, FB_W, FB_H };
+        /* her sleeves: the metal of hilt and sheath may */
+        const Vec3 sleeves = vec3_add(fixture->look.her, (Vec3){ 0, 0, 0.95f });
+        const PixelBox round_her = box_round(fixture, sleeves, 10), all = { 0, 0, FB_W, FB_H };
         const PixelBox box = is_late ? round_her : all;
         glow[is_late] = red_in(whole, box) - red_in(other, box);
     }

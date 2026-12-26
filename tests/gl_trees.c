@@ -28,7 +28,7 @@ typedef struct {
 } Studio;
 
 /* too large for the stack */
-static uint8_t whole[FB_W * FB_H * 3], other[FB_W * FB_H * 3];
+static uint8_t whole[FB_W * FB_H * 3], other[FB_W * FB_H * 3], bare[FB_W * FB_H * 3];
 
 typedef enum { WITH_ALL, WITHOUT_TREES, WITHOUT_SIGNS, ONLY_SHADOWS } Drawn;
 
@@ -75,11 +75,13 @@ TEST_F(Studio, nothing_shows_through_a_crown) {
 }
 
 TEST_F(Studio, signs_are_brighter_than_the_body_they_stand_on) {
-    REQUIRE(take(fixture, LOOK_GRASS, WITH_ALL, whole));
-    REQUIRE(take(fixture, LOOK_GRASS, WITHOUT_SIGNS, other));
+    REQUIRE(take(fixture, LOOK_GRASS | LOOK_GLOW, WITH_ALL, whole));
+    REQUIRE(take(fixture, LOOK_GRASS | LOOK_GLOW, WITHOUT_SIGNS, other));
+    REQUIRE(take(fixture, LOOK_GRASS | LOOK_GLOW, ONLY_SHADOWS, bare));
     int32_t with[256] = { 0 }, without[256] = { 0 }, apart = 0;
     for (int32_t i = 1; i < FB_W * FB_H * 3; i += 3) { /* green */
-        if (whole[i] != other[i]) {                    /* the ground beside the tree is not */
+        /* where its body is: the signs of a rim lie over the ground beside it */
+        if (whole[i] != other[i] && other[i] != bare[i]) {
             apart++;
             with[whole[i]]++;
             without[other[i]]++;

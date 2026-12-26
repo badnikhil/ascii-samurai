@@ -25,6 +25,8 @@ static void stand_at(Studio *studio, Vec2 at_m);
 static double roughness(const uint8_t *px, PixelBox box);
 static double share_of_blue(const uint8_t *px);
 
+static const LookClouds CLEAR = { .share = 0 }; /* or the shadow of one goes over her */
+
 FIXTURE(Studio, meadow_setup, studio_teardown)
 FIXTURE(Island, island_setup, studio_teardown)
 
@@ -33,7 +35,7 @@ TEST_F(Island, ground_is_closed_and_lies_still) {
     stand_at(fixture, VILLAGE_AT_M);
     REQUIRE(take(fixture, (Change){ .no_land = true }, other)); /* no memory for it: plain earth */
     CHECK(share_of_blue(other) < 0.005);
-    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    REQUIRE(take(fixture, (Change){ .clouds = &CLEAR }, whole));
     const Vec3 her = fixture->look.her;
     /* beside her: the well and its shadow are black by right */
     const PixelBox open = box_round(fixture, (Vec3){ her.x - 3.1f, her.y + 0.6f, her.z }, 45);
@@ -52,7 +54,7 @@ TEST_F(Island, ground_is_closed_and_lies_still) {
     for (int32_t i = 0; i < SIM_HZ; i++) {
         scene_step(&fixture->scene, &still);
     }
-    REQUIRE(take(fixture, (Change){ 0 }, other));
+    REQUIRE(take(fixture, (Change){ .clouds = &CLEAR }, other));
     CHECK(changed_in(whole, other, earth) < size_of(earth) / 20);
 }
 
@@ -153,7 +155,7 @@ static void lake_hides_what_of_her_is_under_it(Studio *studio) {
 
 static void there_is_a_sea_and_none_in_the_village(Studio *studio) {
     stand_at(studio, SEA_AT_M);
-    REQUIRE(take(studio, (Change){ 0 }, whole));
+    REQUIRE(take(studio, (Change){ .clouds = &CLEAR }, whole));
     CHECK(share_of_blue(whole) > 0.15);
     stand_at(studio, VILLAGE_AT_M);
     REQUIRE(take(studio, (Change){ 0 }, whole));
