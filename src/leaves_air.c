@@ -144,16 +144,20 @@ Vec3 leaf_whirl_mps(const LeafWhirl *whirl, Vec3 at) {
                    there * (whirl->goes_mps.z + whirl->lifts_mps) };
 }
 
-Vec3 leaf_air_mps(const Leaves *leaves, const Sim *sim, Vec3 at, float ground_m) {
+Vec3 leaf_wind_mps(const Sim *sim, Vec3 at, float ground_m) {
     const float up_m = fmaxf(at.z - ground_m, 0);
     const Vec2 wind = vec2_scale(wind_at_ref(&sim->wind, at.x, at.y),
                                  wind_height_factor(up_m, WIND_ROUGHNESS_SHORT_GRASS_M));
-    Vec3 air = { wind.x, wind.y, 0 };
     /* The field of the wind is level. Its gusts at another place, against its mean, are as good a
      * picture of those that go up and down here. */
     const Vec2 twin = vec2_sub(wind_at_ref(&sim->wind, at.x + TWIN_X_M, at.y + TWIN_Y_M),
                                sim->wind.mean_mps);
-    air.z = UP_AND_DOWN * fminf(up_m / UP_FULL_M, 1) * (twin.x + twin.y);
+    return (Vec3){ wind.x, wind.y,
+                   UP_AND_DOWN * fminf(up_m / UP_FULL_M, 1) * (twin.x + twin.y) };
+}
+
+Vec3 leaf_stirred_mps(const Leaves *leaves, const Sim *sim, Vec3 at) {
+    Vec3 air = { 0, 0, 0 };
     for (int32_t i = 0; i < leaves->whirl_count; i++) {
         air = vec3_add(air, leaf_whirl_mps(&leaves->whirls[i], at));
     }

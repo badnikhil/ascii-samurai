@@ -12,16 +12,17 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "mat4.h"
 #include "must_check.h"
 #include "vec.h"
 
-#define LEAVES_FLYING_MAX 1200
+#define LEAVES_FLYING_MAX 1000
 /* the shares of it: fresh from a tree, hopping over the ground, afloat; the rest is for whirls and
  * for what she kicks up */
-#define LEAVES_FRESH_MAX 800
+#define LEAVES_FRESH_MAX 620
 #define LEAVES_HOP_MAX 100
-#define LEAVES_WHIRLED_MAX 1000 /* so many in all, and a gust takes up no more */
-#define LEAVES_AFLOAT_MAX 150
+#define LEAVES_WHIRLED_MAX 800 /* so many in all, and a gust takes up no more */
+#define LEAVES_AFLOAT_MAX 100
 #define LEAVES_LYING_MAX 8192 /* one more takes the place of another */
 #define LEAF_WHIRLS_MAX 24
 
@@ -43,10 +44,12 @@ typedef enum { LEAF_FALLS, LEAF_FLOATS, LEAF_ON_HAT } LeafState;
 typedef struct {
     Vec3 at, prev; /* the middle of its swing, now and a step ago */
     Vec3 vel_mps;
+    Vec3 wind_mps;                  /* there, some steps ago */
     float heading_rad, turns_radps; /* the way it swings or glides, and how that turns */
     float phase_rad, rate_radps;    /* of the swing or the roll */
     float swing_m;                  /* to each side; 0: it rolls */
-    float tilt_rad;                 /* at the end of a swing */
+    float steep;                    /* the slope of the leaf at the end of a swing */
+    float yaw_rad;                  /* its tip against its heading */
     float falls_mps;                /* in still air */
     float free, prev_free;          /* 1 in open air .. 0 on what it lands on */
     float rests_m;                  /* the height of that, its normal, and whether it is water */
@@ -98,8 +101,13 @@ MUST_CHECK Leaves *leaves_make(void); /* NULL, with a message: out of memory */
 void leaves_free(Leaves *leaves);     /* NULL is fine */
 /* after each step of the simulation */
 void leaves_step(Leaves *leaves, const struct Sim *sim);
-/* fills `shown` with those in the air as they are `back_s` before the end of the step; share: of
- * them, always the same ones */
-void leaves_show(Leaves *leaves, float back_s, float share);
+typedef struct {
+    const Mat4 *to_screen;
+    Vec3 origin;
+    float back_s; /* the picture is that much older than the step */
+    float share;  /* of them, 0..1: always the same ones; a leaf shrinks before it is left out */
+} LeafSight;
+/* fills `shown` with those in the air that are in the picture */
+void leaves_show(Leaves *leaves, const LeafSight *sight);
 uint32_t leaves_hash(const Leaves *leaves);
 #endif

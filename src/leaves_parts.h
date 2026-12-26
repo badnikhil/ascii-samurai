@@ -5,8 +5,8 @@
 #include "rain_map.h"
 #include "sim.h"
 
-#define LEAVES_REACH_M 26.0f /* farther from her than this none lie ... */
-#define LEAVES_FLY_M 16.0f   /* ... and none fly: out of the picture, also from far off */
+#define LEAVES_REACH_M 20.0f /* farther from her than this none lie ... */
+#define LEAVES_FLY_M 14.0f   /* ... and none fly: out of the picture, also from far off */
 
 /* leaves_tops.c: what a leaf comes down on or is stopped by */
 struct LeafTops {
@@ -30,8 +30,9 @@ bool leaf_is_sheltered(const struct LeafTops *tops, const Sim *sim, Vec3 at, Vec
 void leaf_whirls_step(Leaves *leaves, const Sim *sim);
 void leaf_whirl_add(Leaves *leaves, const LeafWhirl *whirl);
 Vec3 leaf_whirl_mps(const LeafWhirl *whirl, Vec3 at);
-/* the wind and all that moves in it */
-Vec3 leaf_air_mps(const Leaves *leaves, const Sim *sim, Vec3 at, float ground_m);
+Vec3 leaf_wind_mps(const Sim *sim, Vec3 at, float ground_m);
+/* all that moves in the wind: what is added to it there */
+Vec3 leaf_stirred_mps(const Leaves *leaves, const Sim *sim, Vec3 at);
 
 /* leaves_trees.c: where they come from, and how many by the day of the year */
 typedef struct {
@@ -42,8 +43,11 @@ LeafSeason leaf_season(LeafKind kind, int32_t day_of_year);
 Vec3 leaf_colour(LeafKind kind, int32_t day_of_year, uint32_t own, bool has_lain);
 void leaves_from_trees(Leaves *leaves, const Sim *sim);
 
-/* leaves.c */
+/* leaves_form.c */
 Leaf leaf_new(LeafKind kind, Vec3 at, int32_t day_of_year, uint32_t own);
+LeafMark leaf_mark_at(const Leaf *leaf, float back_s); /* before the end of the step */
+
+/* leaves.c */
 /* false: there is no room */
 bool leaf_fly(Leaves *leaves, const Leaf *leaf);
 /* at rest where it is, on what is under it: it lies, or it floats */

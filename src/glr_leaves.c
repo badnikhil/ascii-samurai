@@ -7,7 +7,7 @@
 #include "glr_programs.h"
 #include "leaves.h"
 
-#define VERTICES_PER_LEAF 6
+#define CORNERS 4
 
 typedef struct {
     GLuint marks, vao;
@@ -78,5 +78,5 @@ static void draw(const LeafBuffer *buffer, const LeafMark *marks, int32_t count,
         glBindBuffer(GL_ARRAY_BUFFER, buffer->marks);
         glBufferData(GL_ARRAY_BUFFER, count * (GLsizeiptr)sizeof *marks, marks, GL_STREAM_DRAW);
     }
-    glDrawArraysInstanced(GL_TRIANGLES, 0, VERTICES_PER_LEAF, count);
+    glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, CORNERS, count);
 }

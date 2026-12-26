@@ -259,8 +259,9 @@ void app_draw(App *app, float alpha) {
                                 app->scene.def->dress };
         look_scene_collect(&app->look, &from);
         look_blow_collect(&app->look, &app->scene.blow, &app->scene.sim, s->blow_dim);
-        leaves_show(app->scene.leaves, (1 - alpha) * SIM_DT_S,
-                    lerpf(0.4f, 1, app->look.quality.of[QUALITY_SMALL]));
+        const LeafSight sight = { &app->look.to_screen, app->look.origin, (1 - alpha) * SIM_DT_S,
+                                  lerpf(0.4f, 1, app->look.quality.of[QUALITY_SMALL]) };
+        leaves_show(app->scene.leaves, &sight);
         app->look.leaves = app->scene.leaves;
     }
     app_draw_hud(app);

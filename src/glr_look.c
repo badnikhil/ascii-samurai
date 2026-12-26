@@ -312,7 +312,6 @@ static void draw_picture(const LookScene *look) {
     if (!is_off(look, LOOK_GRASS)) {
         glr_grass_draw(look, L.work->blades, L.work->bigger);
     }
-    glr_leaves_draw(look);
     if (!is_off(look, LOOK_OUTLINE)) {
         glEnable(GL_CULL_FACE);
         glCullFace(GL_FRONT);
@@ -320,6 +319,7 @@ static void draw_picture(const LookScene *look) {
         glDisable(GL_CULL_FACE);
     }
     glr_land_draw(look, PASS_PICTURE);
+    glr_leaves_draw(look); /* PERF: after the land, whose depth ends most that are hidden */
     if (look->terrain->sea_level_m > -1000) {
         glBindVertexArray(L.empty_vao);
         glr_program_use(PROGRAM_SEA, PASS_PICTURE);

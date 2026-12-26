@@ -20,6 +20,7 @@
 #define HOLDS_MPS 1.0f      /* air close by that takes up the loosest; the last at 3.4 times */
 #define WET_HOLDS 4.0f
 #define WET_FROM 0.4f
+#define FLOAT_LOOKS_EVERY 8 /* steps: where the wind and the water take it */
 #define FLOATS_S 240.0f     /* then it is full of water and sinks */
 #define SAILS 0.025f        /* the share of the wind that something flat on water goes with */
 #define RIVER_MPS 0.7f
@@ -47,7 +48,6 @@ static void part(Leaves *leaves, int32_t nth, const SwordSweep *sweep);
 static void take_up(Leaves *leaves, const Sim *sim);
 static void lift(Leaves *leaves, int32_t nth, Vec3 mps);
 static void drop_lying(Leaves *leaves, int32_t nth);
-static LeafMark mark_at(const Leaf *leaf, float back_s);
 
 Leaves *leaves_make(void) {
     Leaves *leaves = calloc(1, sizeof *leaves);
@@ -98,6 +98,7 @@ void leaves_step(Leaves *leaves, const Sim *sim) {
             on_hat++;
             stays = rides_hat(leaves, leaf, &hat);
         } else if (leaf->state == LEAF_FLOATS) {
+            leaf->heading_rad += 0.15f * leaf->turns_radps * SIM_DT_S;
             stays = ++afloat <= LEAVES_AFLOAT_MAX && float_on(leaves, leaf, sim);
         } else {
             fall(leaves, leaf, sim, (leaves->step + leaf->own) % LOOKS_DOWN_EVERY == 0);
@@ -122,51 +123,6 @@ void leaves_step(Leaves *leaves, const Sim *sim) {
     leaves->fresh_count = fresh;
     leaves->afloat_count = afloat;
     leaves_from_trees(leaves, sim);
-}
-
-/* Measures of real ones; how they fall: maple keys and plates of paper of that size, by eye from
- * films. A swing goes like a pendulum on the arc it draws: its time follows from its breadth. */
-Leaf leaf_new(LeafKind kind, Vec3 at, int32_t day_of_year, uint32_t own) {
-    static const struct {
-        float least_m, most_m, rolls, rolls_radps, falls_mps;
-        const char *signs;
-    } SORT[LEAF_KINDS] = {
-        [LEAF_MAPLE] = { 0.045f, 0.075f, 0.35f, 9, 0.95f, "*YXwyvkW" },
-        [LEAF_CHERRY] = { 0.055f, 0.080f, 0.45f, 10, 0.95f, "%Q&9e*6x" },
-        [LEAF_BAMBOO] = { 0.080f, 0.120f, 0.75f, 13, 1.0f, "l|/l)(!l" },
-        [LEAF_PETAL] = { 0.022f, 0.030f, 0.45f, 11, 0.55f, "oc'v,ouc" },
-    };
-#define ANY(n) hash_unit((n), 0, own)
-    const float swing_m = lerpf(0.05f, 0.14f, ANY(0)), tilt = lerpf(0.55f, 0.95f, ANY(1));
-    const bool rolls = ANY(2) < SORT[kind].rolls;
-    const float way = ANY(3) < 0.5f ? -1.0f : 1.0f;
-    Leaf leaf = {
-        .at = at,
-        .prev = at,
-        .heading_rad = TAU_F * ANY(4),
-        .turns_radps = lerpf(-1.4f, 1.4f, ANY(5)),
-        .phase_rad = TAU_F * ANY(6),
-        .rate_radps = way * (rolls ? SORT[kind].rolls_radps * lerpf(0.7f, 1.3f, ANY(7))
-                                   : 1.35f * sqrtf(GRAVITY_MPS2 * tanf(tilt) / swing_m) * 0.8f),
-        .swing_m = rolls ? 0 : swing_m,
-        .tilt_rad = tilt,
-        .falls_mps = SORT[kind].falls_mps * lerpf(0.8f, 1.25f, ANY(8)),
-        .free = 1,
-        .prev_free = 1,
-        .rests_m = -INFINITY,
-        .rests = { 0, 0, 1 },
-        .kind = kind,
-        .own = own,
-    };
-    const float length_m = lerpf(SORT[kind].least_m, SORT[kind].most_m, ANY(9));
-    const Vec3 colour = leaf_colour(kind, day_of_year, own, false);
-    leaf.mark.normal[3] = (int8_t)(1000 * length_m);
-    leaf.mark.look[0] = (uint8_t)(255 * sqrtf(fminf(colour.x, 1)));
-    leaf.mark.look[1] = (uint8_t)(255 * sqrtf(fminf(colour.y, 1)));
-    leaf.mark.look[2] = (uint8_t)(255 * sqrtf(fminf(colour.z, 1)));
-    leaf.mark.look[3] = (uint8_t)(SORT[kind].signs[(int32_t)(8 * ANY(10))] - ' ');
-#undef ANY
-    return leaf;
 }
 
 bool leaf_fly(Leaves *leaves, const Leaf *leaf) {
@@ -198,18 +154,9 @@ void leaf_comes_to_rest(Leaves *leaves, Leaf *leaf, const LeafRest *rest) {
     } else {
         leaves->lying_count++;
     }
-    leaves->lying[place] = mark_at(leaf, 0);
+    leaves->lying[place] = leaf_mark_at(leaf, 0);
     leaves->lying_kind[place] = (uint8_t)leaf->kind;
     leaves->lying_changes++;
-}
-
-void leaves_show(Leaves *leaves, float back_s, float share) {
-    leaves->shown_count = 0;
-    for (int32_t i = 0; i < leaves->flying_count; i++) {
-        if (hash_unit(15, 0, leaves->flying[i].own) <= share) {
-            leaves->shown[leaves->shown_count++] = mark_at(&leaves->flying[i], back_s);
-        }
-    }
 }
 
 uint32_t leaves_hash(const Leaves *leaves) {
@@ -226,8 +173,13 @@ uint32_t leaves_hash(const Leaves *leaves) {
 }
 
 static void fall(Leaves *leaves, Leaf *leaf, const Sim *sim, bool looks_down) {
-    const float ground_m = terrain_height(&sim->terrain, leaf->at.x, leaf->at.y);
-    const Vec3 air = leaf_air_mps(leaves, sim, leaf->at, ground_m);
+    /* PERF: the wind and the ground change slowly along its way, the whirls do not */
+    const bool looks = looks_down || leaf->rests_m == -INFINITY;
+    if (looks) {
+        const float ground_m = terrain_height(&sim->terrain, leaf->at.x, leaf->at.y);
+        leaf->wind_mps = leaf_wind_mps(sim, leaf->at, ground_m);
+    }
+    const Vec3 air = vec3_add(leaf->wind_mps, leaf_stirred_mps(leaves, sim, leaf->at));
     Vec3 wants = { air.x, air.y, air.z - leaf->falls_mps };
     if (leaf->swing_m == 0) { /* what rolls glides, a little less far than it falls */
         const float glides = 0.7f * leaf->falls_mps * leaf->free;
@@ -243,7 +195,7 @@ static void fall(Leaves *leaves, Leaf *leaf, const Sim *sim, bool looks_down) {
     if (leaf->phase_rad > TAU_F || leaf->phase_rad < 0) {
         leaf->phase_rad -= copysignf(TAU_F, leaf->phase_rad);
     }
-    if (looks_down || leaf->rests_m == -INFINITY) {
+    if (looks) {
         const LeafRest rest = leaf_rest_under(leaves->tops, sim, leaf->at, leaf->own);
         leaf->rests_m = rest.height_m;
         leaf->rests = rest.normal;
@@ -326,6 +278,10 @@ static bool float_on(Leaves *leaves, Leaf *leaf, const Sim *sim) {
     if (leaf->age_s > FLOATS_S * lerpf(0.6f, 1.4f, hash_unit(13, 0, leaf->own))) {
         return false;
     }
+    leaf->at = vec3_add(leaf->at, vec3_scale(leaf->vel_mps, SIM_DT_S));
+    if ((leaves->step + leaf->own) % FLOAT_LOOKS_EVERY != 0) {
+        return true;
+    }
     const Vec2 here = { leaf->at.x, leaf->at.y };
     const Vec2 wind = wind_at_ref(&sim->wind, here.x, here.y);
     Vec3 goes = { SAILS * wind.x, SAILS * wind.y, 0 };
@@ -342,12 +298,12 @@ static bool float_on(Leaves *leaves, Leaf *leaf, const Sim *sim) {
             goes = vec3_add(goes, (Vec3){ RIVER_MPS * down.x, RIVER_MPS * down.y, 0 });
         }
     }
-    leaf->vel_mps = vec3_lerp(leaf->vel_mps, (Vec3){ goes.x, goes.y, 0 }, 0.03f);
-    const Vec3 to = vec3_add(leaf->at, vec3_scale(leaf->vel_mps, SIM_DT_S));
+    leaf->vel_mps = vec3_lerp(leaf->vel_mps, (Vec3){ goes.x, goes.y, 0 },
+                              0.03f * FLOAT_LOOKS_EVERY);
+    const Vec3 to = vec3_add(leaf->at, vec3_scale(leaf->vel_mps, FLOAT_LOOKS_EVERY * SIM_DT_S));
     const LeafRest rest = leaf_rest_under(leaves->tops, sim, to, leaf->own);
     if (rest.kind == UNDER_WATER) {
-        leaf->at = (Vec3){ to.x, to.y, rest.height_m };
-        leaf->heading_rad += 0.15f * leaf->turns_radps * SIM_DT_S;
+        leaf->at.z = rest.height_m;
     } else {
         leaf->vel_mps = (Vec3){ 0, 0, 0 };
     }
@@ -416,11 +372,7 @@ static void take_up(Leaves *leaves, const Sim *sim) {
         }
     }
     const Vec3 her = sim->world.ents[sim->hero_entity].pos;
-    const int32_t slice = (int32_t)(leaves->step % SLICES);
-    for (int32_t i = leaves->lying_count - 1; i >= 0; i--) {
-        if (i % SLICES != slice) {
-            continue;
-        }
+    for (int32_t i = (int32_t)(leaves->step % SLICES); i < leaves->lying_count; i += SLICES) {
         const Vec3 at = leaves->lying[i].at;
         const Vec2 off = { at.x - her.x, at.y - her.y };
         if (vec2_dot(off, off) > LEAVES_REACH_M * LEAVES_REACH_M) {
@@ -458,42 +410,4 @@ static void drop_lying(Leaves *leaves, int32_t nth) {
     leaves->lying[nth] = leaves->lying[last];
     leaves->lying_kind[nth] = leaves->lying_kind[last];
     leaves->lying_changes++;
-}
-
-/* A swing runs on an arc: at both ends the leaf is highest and stands steepest, its outer edge up;
- * then it slides back down. A roll turns it over and over about a level axis across its way. */
-static LeafMark mark_at(const Leaf *leaf, float back_s) {
-    const float part_ = 1 - back_s / SIM_DT_S;
-    const float free = lerpf(leaf->prev_free, leaf->free, part_);
-    const float heading = leaf->heading_rad - leaf->turns_radps * back_s;
-    const float phase = leaf->phase_rad - leaf->rate_radps * back_s;
-    const Vec2 way = { cosf(heading), sinf(heading) };
-    LeafMark mark = leaf->mark;
-    mark.at = vec3_lerp(leaf->prev, leaf->at, part_);
-    Vec3 normal = leaf->rests;
-    float yaw = heading + TAU_F * hash_unit(14, 0, leaf->own);
-    if (leaf->state == LEAF_FALLS) {
-        const float s = sinf(phase);
-        if (leaf->swing_m > 0) {
-            const float steep = tanf(leaf->tilt_rad), out_m = leaf->swing_m * s * free;
-            mark.at = vec3_add(mark.at, (Vec3){ way.x * out_m, way.y * out_m,
-                                                0.5f * steep * s * out_m });
-            normal = vec3_norm((Vec3){ -steep * s * way.x, -steep * s * way.y, 1 });
-        } else {
-            normal = (Vec3){ way.x * s, way.y * s, cosf(phase) };
-            yaw = heading + PI_F / 2 + 0.5f * (hash_unit(14, 0, leaf->own) - 0.5f);
-        }
-        const float side = vec3_dot(normal, leaf->rests) < 0 ? -1.0f : 1.0f;
-        normal = vec3_norm(vec3_lerp(vec3_scale(leaf->rests, side), normal, free));
-    }
-    const Vec3 level = { cosf(yaw), sinf(yaw), 0 };
-    const Vec3 along = vec3_norm(vec3_sub(level, vec3_scale(normal, vec3_dot(level, normal))));
-    mark.along[0] = (int8_t)(127 * along.x);
-    mark.along[1] = (int8_t)(127 * along.y);
-    mark.along[2] = (int8_t)(127 * along.z);
-    mark.along[3] = (int8_t)(mark.along[3] + (int32_t)(LEAF_FREE * free));
-    mark.normal[0] = (int8_t)(127 * normal.x);
-    mark.normal[1] = (int8_t)(127 * normal.y);
-    mark.normal[2] = (int8_t)(127 * normal.z);
-    return mark;
 }

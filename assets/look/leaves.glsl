@@ -12,9 +12,17 @@ flat out float vHalf;
 const float LEAST_PX = 11.0; // smaller letters are dust
 
 void main() {
-    const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
-    vec2 corner = CORNER[gl_VertexID % 6];
+    vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
     vec3 pos = aAt - origin.xyz, along = normalize(aAlong.xyz), normal = normalize(aNormal.xyz);
+    gl_Position = to_screen * vec4(pos, 1.0);
+    vAt = vec2(0.0); vColour = vec3(0.0); vGlyph = 0.0; vHalf = 0.0;
+    // when time is short fewer lie there; those that go shrink first
+    float left = 1.0 - 8.0 * max(unit(hash_u(floatBitsToUint(aAt.x) ^ floatBitsToUint(aAt.y))) - mix(0.55, 1.13, quality[QUALITY_SMALL]), 0.0);
+    if (aAlong.w > 0.0) left = 1.0;
+    if (left <= 0.0 || any(greaterThan(abs(gl_Position.xy), vec2(1.04 * gl_Position.w)))) { // most of them: no light for these
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        return;
+    }
     vec3 way = pos - eye.xyz, across = cross(along, normal);
     float off_m = length(way), px = off_m / screen.z;
     // the letter fills half of its cell. One right before the lens would hide the picture
@@ -22,7 +30,7 @@ void main() {
     vHalf = kept < -11.0 ? -1.0 : kept > 31.0 ? 1.0 : 0.0; // LEAF_HALF, LEAF_FREE
     float free = clamp((kept - vHalf * 42.0) / 20.0, 0.0, 1.0);
     // in the air it takes the whole sun, on the ground it lies among others and blades: so one sees which fly
-    float tall = max(aNormal.w * 0.127 * 2.0, LEAST_PX * px) * mix(1.0, 1.2, free);
+    float tall = max(aNormal.w * 0.127 * 2.0, LEAST_PX * px) * mix(1.0, 1.2, free) * left * smoothstep(0.0, 0.14, aNormal.w); // a leaf that is left out shrinks
     tall *= smoothstep(0.28, 0.45, off_m / max(length(her.xyz - eye.xyz), 1.0));
     vAt = vec2(corner.x, -corner.y) * 0.5 + 0.5;
     vGlyph = floor(aLook.w * 255.0 + 0.5);
@@ -32,7 +40,8 @@ void main() {
     float sun = dot(normal, to_light.xyz);
     vec3 facing = sun < 0.0 ? -normal : normal;
     vec3 colour = aLook.rgb * aLook.rgb;
-    vec3 light = stage_of(pos + vec3(0.0, 0.0, 0.04), normalize(facing + vec3(0.0, 0.0, 0.6)));
+    // PERF: only the last corner of each of the two triangles gives its colour
+    vec3 light = gl_VertexID < 2 ? vec3(0.0) : stage_of(pos + vec3(0.0, 0.0, 0.04), normalize(facing + vec3(0.0, 0.0, 0.6)));
     // through the leaf comes its own colour twice, warmer; off its face a little of the light itself
     float through = sun < 0.0 ? to_light.w * lit_rgb.w : 0.0;
     colour = mix(colour, colour * colour * vec3(1.5, 1.25, 0.7) + 0.35 * colour, through);
@@ -53,7 +62,8 @@ flat in float vHalf;
 out vec4 outColour;
 void main() {
     // the body of the leaf: a dark seam round the letter parts it from what is under it
-    float ink = ink_at(vGlyph, vAt), dark = smoothstep(0.02, 0.20, texture(uGlyphs, vec3(vAt, vGlyph), 1.5).r) * 0.8;
+    float raw = texture(uGlyphs, vec3(vAt, vGlyph), 0.6).r, sharp = clamp(fwidth(raw) * 0.7, 0.08, 0.5);
+    float ink = smoothstep(0.36 - sharp, 0.36 + sharp, raw), dark = smoothstep(0.01, 0.12, raw) * 0.8;
     float cover = max(ink, dark);
     if (cover < 0.05 || vHalf * (vAt.x - 0.5) < 0.0) discard;
     outColour = vec4(vColour * (0.12 + 0.88 * ink / cover) * world_left(), cover);
