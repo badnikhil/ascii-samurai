@@ -22,8 +22,8 @@
 #define SPRINGS_ON_FRAME 0.12f
 #define LIES_RADPS 0.12f /* slower than this it does not spring at all */
 
-/* TASTE: 6 litres a minute in dry weather, as garden books have it, and what rain adds */
-#define STREAM_KGPS 0.10f
+/* TASTE: 8 litres a minute in dry weather, and what rain adds */
+#define STREAM_KGPS 0.14f
 #define SWELLS_MOST 1.4f      /* so many times that comes in addition in the hardest rain */
 #define SWELLS_HALF_MM_H 8.0f /* half of it comes at this */
 #define SWELLS_S 25.0f        /* it follows the rain so slowly */

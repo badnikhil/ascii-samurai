@@ -31,7 +31,7 @@ static int32_t until_knock(WaterKnocker *knocker, const KnockerAround *around) {
 }
 
 /* By hand: it tips when 1 kg at 10 cm behind the axle is outweighed. In a hollow 6 cm across that
- * leans 0.42, whose wall is 8 cm behind it, this takes 1.01 kg, and at 0.1 kg/s some ten seconds.
+ * leans 0.42, whose wall is 8 cm behind it, this takes 1.01 kg, and at 0.14 kg/s some seven seconds.
  */
 TEST(tube_tips_when_the_water_outweighs_its_tail) {
     WaterKnocker knocker = stands();
@@ -47,7 +47,7 @@ TEST(tube_tips_when_the_water_outweighs_its_tail) {
         lifts_kg = is_full && knocker.turn_rad < KNOCKER_REST_RAD ? knocker.water_kg : 0;
     }
     CHECK_NEAR(lifts_kg, 1.01f, 0.02f);
-    CHECK_NEAR((float)steps * STEP_S, (lifts_kg - left_kg) / 0.1f, 0.1f);
+    CHECK_NEAR((float)steps * STEP_S, (lifts_kg - left_kg) / 0.14f, 0.1f);
 }
 
 /* only the weights and the stream make its rhythm: rain swells the stream */
@@ -61,8 +61,8 @@ TEST(knocker_keeps_its_rhythm_and_is_quicker_in_rain) {
     printf("    a knock every %.2f s, in rain %.2f s\n", (double)((float)one * STEP_S),
            (double)((float)wet * STEP_S));
     CHECK(abs(one - two) <= 2);
-    CHECK_NEAR((float)one * STEP_S, 11, 1);
-    CHECK_NEAR(in_rain.stream_kgps, 0.17f, 1e-4f); /* 0.7 more, at half of the most */
+    CHECK_NEAR((float)one * STEP_S, 8, 0.7f);
+    CHECK_NEAR(in_rain.stream_kgps, 0.238f, 1e-4f); /* 0.7 more, at half of the most */
     CHECK((float)wet > (float)one / 1.7f && (float)wet < 0.75f * (float)one);
 }
 
@@ -108,9 +108,9 @@ TEST(hand_on_the_tube_keeps_it_still_and_it_runs_over) {
         CHECK(i < 60 || knocker.stone.mps == 0);
     }
     CHECK_NEAR(knocker.turn_rad, KNOCKER_REST_RAD, 0.06f);
-    /* over a sharp lip 6 cm broad 0.1 kg/s stands a centimetre high: a weir */
+    /* over a sharp lip 6 cm broad 0.14 kg/s stands a centimetre high: a weir */
     const float over_kg = knocker.water_kg - knocker_holds_kg(knocker.turn_rad);
-    CHECK(over_kg > 0.03f && over_kg < 0.20f);
+    CHECK(over_kg > 0.03f && over_kg < 0.25f);
     CHECK(until_knock(&knocker, &dry) < 3 * 60); /* let go of, it tips at once */
 }
 

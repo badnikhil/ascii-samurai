@@ -19,7 +19,7 @@
 #define SPOUT_OUT_M 0.335f /* along the way from the axle to where the water leaves it */
 #define STREAM_MPS 0.32f   /* and so fast */
 #define STREAM_SIGNS_PER_S 20.0f
-#define STREAM_THIN_M 0.020f /* half a sign, for 0.1 kg/s */
+#define STREAM_THIN_M 0.024f /* half a sign, for 0.1 kg/s */
 #define DROP_WIDE_M 0.030f   /* the same, for a drop of 30 g */
 #define DROP_WIDEST_M 0.036f
 #define DROP_FULL_KG 0.030f
@@ -99,7 +99,8 @@ void look_knocker_collect(LookScene *look, const WaterKnocker *knocker, float al
     if (!knocker->is_there) {
         return;
     }
-    LookSet set = { .mesh = look->things }; /* the kit builds into sets */
+    LookSet set = { .mesh = look->things,
+                    .at = vec3_scale(look->camera.fwd, -1) }; /* the kit builds into sets */
     WaterKnocker here = *knocker;
     here.axle = vec3_sub(knocker->axle, look->origin);
     const float turn_rad = lerpf(knocker->prev_rad, knocker->turn_rad, alpha);
@@ -174,7 +175,7 @@ static void add_joint(LookSet *set, const Culm *culm, float at_m) {
 
 /* it turns to the eye, its height along `down` as the eye sees that */
 static void add_water_sign(LookSet *set, Vec3 at, Vec3 down, Vec2 half_m, char glyph, float tone) {
-    const Vec3 to_eye = look_to_eye();
+    const Vec3 to_eye = set->at; /* where a set stands says nothing here */
     const Vec3 right = vec3_norm(vec3_cross(to_eye, down));
     const SetFace face = { at, right, vec3_norm(vec3_cross(right, to_eye)) };
     set_sign(set, &face, &(SetSign){ { 0, 0 }, vec2_scale(half_m, 2), SET_WATER, glyph, tone });
