@@ -165,7 +165,7 @@ vec4 flat_stone(vec2 dx_m, vec2 dy_m, vec3 stage) {
 
 // Snow on a roof. x: how far a place lies inside the edge of the snow, metres, below 0 where it is bare; y: how high
 // the snow is there. It breaks off at the eaves in an uneven rim, some of it has slid off, and it is thick low down.
-float along_eaves(vec2 at_m) { return dot(vPos.xy - vAcross.xy * (vAt.x - at_m.x), normalize(vAcross.xy)); } // the same for the roof and its cut edge
+float along_eaves(vec2 at_m) { return dot(vPos.xy + origin.xy - vAcross.xy * (vAt.x - at_m.x), normalize(vAcross.xy)); } // the same for the roof and its cut edge
 // how far from a slab that has slid off, from a torn line down to the eaves; below 0 in it. low: metres over the eaves
 float beside_slid(float along, float low) {
     float lot = floor(along / 2.7);

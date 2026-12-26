@@ -17,7 +17,8 @@ TEST(a_take_refuses_what_it_does_not_understand) {
     static const char *const BAD[] = { "go 1",          "go 1 two",     "stop 1 2 0",
                                        "pace 3",        "light by 1 2", "ahead by:2",
                                        "time 400 3",    "dance 1",      "eye 0 1 1 1 1 1 1",
-                                       "look 1 2 3 4 5" };
+                                       "look 1 2 3 4 5",
+                                       "place nowhere 1 2", "snow 2 5" };
     for (size_t i = 0; i < sizeof BAD / sizeof BAD[0]; i++) {
         take = (Take){ 0 };
         CHECK(!take_parse_line(&take, BAD[i]));
@@ -79,6 +80,23 @@ TEST(a_lamp_is_lit_as_she_reaches_it_and_she_looks_at_it) {
     CHECK(scene.sim.gait.look_rad > 0.4f);
     step_to(&at_s, 6.1f);
     CHECK(!orders->all[0].burns);
+    scene_shutdown(&scene);
+}
+
+TEST(the_snow_fills_all_her_prints_in_the_seconds_it_is_given) {
+    static const char *const LINES[] = { "snow 2 -2", "go 9 0", "fill 4 2", "eye 0 0 0 1 1 0 1" };
+    CHECK(begin(LINES, 4));
+    const Snow *snow = &scene.sim.snow;
+    float at_s = 0;
+    step_to(&at_s, 3.9f);
+    REQUIRE(snow->trodden > 4);
+    const SnowPrint first = snow->prints[1];
+    const float deep_m = snow_print_deep_m(snow, &first);
+    CHECK(deep_m > 0.02f);
+    step_to(&at_s, 5);
+    CHECK_NEAR(snow_print_deep_m(snow, &first), deep_m / 2, 0.2f * deep_m);
+    step_to(&at_s, 6.1f);
+    CHECK_NEAR(snow_print_deep_m(snow, &first), 0, 1e-3);
     scene_shutdown(&scene);
 }
 

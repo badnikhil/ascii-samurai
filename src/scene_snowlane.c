@@ -4,8 +4,8 @@
 
 /* metres from the middle of the village */
 static const LanternPost POSTS[] = {
-    { { 9.75f, 17.75f }, 2.6f },
-    { { 6.35f, 12.35f }, 2.7f },
+    { { 7.59f, 20.78f }, -0.6f },
+    { { 6.70f, 12.15f }, 2.7f },
     { { 2.39f, 10.45f }, -0.5f },
 };
 
