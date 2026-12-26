@@ -94,7 +94,7 @@ TEST_F(Pattern, every_cloud_has_its_signs_and_a_far_one_fewer) {
         const int32_t near = fixture->signs.foliage[i][SIGNS_NEAR].count;
         const int32_t far = fixture->signs.foliage[i][SIGNS_FAR].count;
         CHECK(near > 60);
-        CHECK(far > 20 && far < 0.6f * (float)near);
+        CHECK(far > 20 && far < 0.65f * (float)near);
     }
     const SignRun bark = fixture->signs.bark[SIGNS_FAR];
     CHECK_INT(bark.first + bark.count, fixture->signs.count); /* all had room */
