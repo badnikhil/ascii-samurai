@@ -38,6 +38,7 @@ typedef struct {
     BlowMark marks[BLOW_MARKS];
     int32_t mark_count, next_mark;
     int32_t breath_steps; /* since a hard blow landed, counted from 1; 0: that is over */
+    bool severed;         /* something was cut in two by it: one is to see it part */
 } Blow;
 
 /* after each step of the simulation; begins with a zeroed Blow */

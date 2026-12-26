@@ -15,8 +15,8 @@
 #define NOTCHED_LEAST 0.15f /* of what a whole culm needs: so much is always left */
 /* TASTE: for a breath nothing happens, and then one after the other lets go, as the blade came by.
  * (Nothing in the wood holds it so long.) */
-#define WAITS_STEPS 14
-#define WAITS_MORE_STEPS 5 /* for each that still waits */
+#define WAITS_STEPS 7      /* 0.3 s for who plays: the blow slows time (blow_pace) */
+#define WAITS_MORE_STEPS 3 /* for each that still waits */
 #define SHAKEN_LEAVES 7
 #define CUT_LEAVES 5
 #define CROWN_WIDE_M 1.1f

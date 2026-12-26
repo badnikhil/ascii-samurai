@@ -103,7 +103,7 @@ TEST_F(Yard, part_slides_down_the_slant_as_a_pole_does) {
         waited++;
         REQUIRE(part->at[0].z == from_m && waited < 60);
     }
-    CHECK(waited > 5);
+    CHECK(waited > 3);
     step(fixture, 6);
     CHECK_REL(from_m - part->at[0].z, 0.5f * falls_mps2 * 0.01f, 0.2);
     CHECK(part->on_stump);

@@ -21,6 +21,9 @@
 #define SLOWEST 0.4f
 #define SLOW_HOLDS_STEPS 4.0f /* with the ease 0.3 s for who plays */
 #define SLOW_EASES_STEPS 6.0f
+/* until what was cut has slid off its stump: some 0.8 s for who plays */
+#define SEVERED_HOLDS_STEPS 18.0f
+#define SEVERED_EASES_STEPS 10.0f
 #define SAME_CUT_STEPS 8 /* the edge on its way through one thing is one mark */
 
 static void note_way(Blow *blow, const HeroSword *sword);
@@ -51,9 +54,12 @@ void blow_step(Blow *blow, const Sim *sim) {
             }
         }
         note_mark(blow, sim, strike);
-        if (blow->breath_steps == 0 && (strike->energy_j >= BREATH_FROM_J || severs(strike))) {
+        const bool lands = strike->energy_j >= BREATH_FROM_J || severs(strike);
+        if (blow->breath_steps == 0 && lands) {
+            blow->severed = false;
             blow->breath_steps = 1;
         }
+        blow->severed = blow->severed || severs(strike);
     }
 }
 
@@ -66,8 +72,9 @@ float blow_dim(const Blow *blow, float alpha) {
 }
 
 float blow_pace(const Blow *blow) {
-    const float eased = shape_smooth(SLOW_HOLDS_STEPS, SLOW_HOLDS_STEPS + SLOW_EASES_STEPS,
-                                     (float)(blow->breath_steps - 1));
+    const float holds = blow->severed ? SEVERED_HOLDS_STEPS : SLOW_HOLDS_STEPS;
+    const float eases = blow->severed ? SEVERED_EASES_STEPS : SLOW_EASES_STEPS;
+    const float eased = shape_smooth(holds, holds + eases, (float)(blow->breath_steps - 1));
     return blow->breath_steps == 0 ? 1 : lerpf(SLOWEST, 1, eased);
 }
 

@@ -25,7 +25,7 @@ case "$place" in
   waterfall) at=waterfall day=188 h=15.5 ;; # a clear day with a rainbow
   house)   s=lane h=19.2 ;;
   duel)    s=fight h=7.4 ;;
-  bamboo)  s=bamboocut day=200 h=17.2 o=30:10:12 ;; # J cuts; the grove itself by day: ./play grove
+  bamboo)  s=bamboocut day=200 h=17.2 o=30:11:11 ;; # J cuts; the grove itself by day: ./play grove
   grove)   s=bamboo h=12.5 ;;
   bandits|bones|core|fight|fireflies|flat|hero|island|lane|meadow|pins|shadows|sky|slash|slope|weather|windtunnel) s=$place ;;
   *) echo "./play knows no \"$place\". Places: village sun sunset lake beach river waterfall house meadow bamboo grove duel"
