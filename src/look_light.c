@@ -17,17 +17,44 @@
 #define DAY_SUN_Z 0.42f   /* the sun this high (sine): the sky is as blue as it gets */
 static const Rgbf DAY_HORIZON = { 0.210f, 0.400f, 0.620f }, DAY_ZENITH = { 0.010f, 0.070f, 0.330f };
 
-/* Ground and grass on black are as strong by moonlight as by day, so their colour tells the hour.
- * The sun stands high, half high and on the horizon; what lies in shadow has the blue of the sky.
- */
-static const Rgbf LIT_NIGHT = { 0.86f, 1.06f, 1.15f }, SHADE_NIGHT = { 0.040f, 0.049f, 0.053f };
+/* Ground and grass, a picture on black: both their colour and their strength tell the hour. The sun
+ * stands high, half high and on the horizon; what lies in shadow has the blue of the sky. */
+static const Rgbf LIT_NIGHT = { 0.19f, 0.29f, 0.72f }, SHADE_NIGHT = { 0.012f, 0.024f, 0.045f };
 static const Rgbf LIT_HIGH = { 1.75f, 1.75f, 1.45f }, SHADE_HIGH = { 0.070f, 0.100f, 0.140f };
-static const Rgbf LIT_HALF = { 2.15f, 1.50f, 0.68f }, SHADE_HALF = { 0.035f, 0.070f, 0.150f };
-static const Rgbf LIT_LOW = { 2.20f, 0.86f, 0.30f }, SHADE_LOW = { 0.055f, 0.048f, 0.170f };
-static const Rgbf LIT_GREY = { 0.72f, 0.78f, 0.85f }, LIT_DUSK = { 0.50f, 0.56f, 0.80f };
+static const Rgbf LIT_HALF = { 2.15f, 1.50f, 0.68f }, SHADE_HALF = { 0.030f, 0.070f, 0.175f };
+static const Rgbf LIT_LOW = { 2.55f, 1.02f, 0.34f }, SHADE_LOW = { 0.052f, 0.048f, 0.205f };
+static const Rgbf LIT_GREY = { 0.72f, 0.78f, 0.85f }, LIT_DUSK = { 0.66f, 0.44f, 1.05f };
 #define READABLE_LEAST 0.55f  /* of LIT_NIGHT, without a moon */
 #define LAMPS_OUT_SUN_Z 0.17f /* people light them when the sun is 10 degrees high */
 
+/* The sky's own light by the height of the sun: by eye, but as steep as the sky of the 3D picture
+ * falls, so that no meadow shines under a sky that has gone out. */
+typedef struct {
+    float sun_z, level;
+} HourRow;
+static const HourRow HOURS[] = { { -0.17f, 0.06f }, { -0.105f, 0.11f }, { -0.052f, 0.24f },
+                                 { 0.0f, 0.38f },   { 0.08f, 0.70f },   { 0.45f, 1.0f } };
+enum { HOUR_COUNT = sizeof HOURS / sizeof HOURS[0] };
+#define SUN_GONE_LEVEL 0.62f /* under this the light itself fades, not only its colour */
+#define MOON_LEVEL 0.20f   /* under a full moon, high */
+#define FULL_MOON_LUX 0.25f
+#define LEAST_LEVEL 0.18f /* and never less, or the night has no shapes */
+
+/* The grade: the colour of the hour in what is dim and, against it, in what is bright, and how
+ * strong all colours are. By eye; only the hue of a tint counts. */
+typedef struct {
+    Rgbf dims, brights;
+    float colourful;
+} Grade;
+static const Grade GRADE_NIGHT = { { 0.72f, 0.94f, 1.42f }, { 1.18f, 0.95f, 0.92f }, 1.08f };
+static const Grade GRADE_HIGH = { { 0.90f, 1.01f, 1.14f }, { 1.03f, 1.00f, 0.95f }, 1.12f };
+static const Grade GRADE_LOW = { { 0.84f, 0.96f, 1.36f }, { 1.14f, 0.97f, 0.86f }, 1.08f };
+static const Grade GRADE_DUSK = { { 1.00f, 0.90f, 1.45f }, { 1.12f, 0.96f, 0.98f }, 1.05f };
+static const Grade GRADE_GREY = { { 0.92f, 1.01f, 1.14f }, { 0.98f, 1.00f, 1.03f }, 1.02f };
+
+static float level_of_hour(float sun_z);
+static void set_grade(LookLight *light, float sun_z, float sunny);
+static Grade grade_mixed(Grade a, Grade b, float share_of_b);
 static void set_stage(LookLight *light, float sun_z, float sunny);
 static Rgbf by_height(Rgbf high, Rgbf half, Rgbf low, float sun_z);
 static Rgbf towards_white(Rgbf hue, float kept);
@@ -59,8 +86,11 @@ LookLight look_light(const SkyLight *sky, const Eye *eye, NightMode night) {
     const float blue = level * clampf(sky->sun_dir.z / DAY_SUN_Z, 0, 1);
     light.horizon = rgbf_mixed(rgbf_scaled(above, AIR_LEVEL * level), DAY_HORIZON, blue);
     light.zenith = rgbf_mixed(rgbf_scaled(above, ZENITH_LEVEL * level), DAY_ZENITH, blue);
+    const float moon = MOON_LEVEL * sqrtf(clampf(sky->moon_lux / FULL_MOON_LUX, 0, 1));
+    light.of_noon = clampf(level_of_hour(sky->sun_dir.z) + moon, LEAST_LEVEL, 1);
     cover_with_clouds(&light, sky_light_open_part(sky));
     set_stage(&light, sky->sun_dir.z, is_sun ? light.shaded : 0);
+    set_grade(&light, sky->sun_dir.z, is_sun ? light.shaded : 0);
     return light;
 }
 
@@ -70,9 +100,37 @@ static void set_stage(LookLight *light, float sun_z, float sunny) {
     const Rgbf lit = by_height(LIT_HIGH, LIT_HALF, LIT_LOW, sun_z);
     const Rgbf shade = by_height(SHADE_HIGH, SHADE_HALF, SHADE_LOW, sun_z);
     const Rgbf sunless = rgbf_mixed(LIT_DUSK, LIT_GREY, clampf(sun_z / 0.30f, 0, 1));
-    light->lit = rgbf_mixed(LIT_NIGHT, rgbf_mixed(sunless, lit, sunny), light->day);
-    light->shade = rgbf_mixed(SHADE_NIGHT, shade, light->day);
+    const float after_sunset = fminf(level_of_hour(sun_z) / SUN_GONE_LEVEL, 1);
+    const Rgbf by_day = rgbf_scaled(rgbf_mixed(sunless, lit, sunny), after_sunset);
+    light->lit = rgbf_mixed(LIT_NIGHT, by_day, light->day);
+    light->shade = rgbf_mixed(SHADE_NIGHT, rgbf_scaled(shade, after_sunset), light->day);
     light->lamps = 1 - clampf(sun_z / LAMPS_OUT_SUN_Z, 0, 1);
+}
+
+static float level_of_hour(float sun_z) {
+    int32_t i = 1;
+    while (i < HOUR_COUNT - 1 && HOURS[i].sun_z < sun_z) {
+        i++;
+    }
+    const HourRow *low = &HOURS[i - 1], *high = &HOURS[i];
+    const float part = clampf((sun_z - low->sun_z) / (high->sun_z - low->sun_z), 0, 1);
+    return lerpf(low->level, high->level, part);
+}
+
+static void set_grade(LookLight *light, float sun_z, float sunny) {
+    const float high = clampf((sun_z - 0.18f) / 0.50f, 0, 1);
+    const Grade sunless = grade_mixed(GRADE_DUSK, GRADE_GREY, clampf(sun_z / 0.30f, 0, 1));
+    const Grade by_day = grade_mixed(sunless, grade_mixed(GRADE_LOW, GRADE_HIGH, high), sunny);
+    const Grade now = grade_mixed(GRADE_NIGHT, by_day, light->day);
+    light->dims = rgbf_hue(now.dims);
+    light->brights = rgbf_hue(now.brights);
+    light->colourful = now.colourful;
+}
+
+static Grade grade_mixed(Grade a, Grade b, float share_of_b) {
+    return (Grade){ rgbf_mixed(a.dims, b.dims, share_of_b),
+                    rgbf_mixed(a.brights, b.brights, share_of_b),
+                    lerpf(a.colourful, b.colourful, share_of_b) };
 }
 
 /* `sun_z` is the sine of its height; each of the three holds for a while */

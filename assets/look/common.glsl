@@ -8,7 +8,7 @@ layout(std140) uniform Frame {
     vec4 to_light;      // w: how strong the shadows are
     vec4 direct;        // w: 1 day, 0 night
     vec4 sky;           // w: the least share of light that ground and grass get in a readable night
-    vec4 horizon, zenith, glow_rgb;
+    vec4 horizon, zenith, glow_rgb; // horizon.w: how bright the land is at this hour against a clear noon, 0.18 .. 1
     vec4 to_sun;
     vec4 awake;         // the awake grass: its south-west corner from the origin, its size, metres
     vec4 map;           // the same for the whole land
@@ -31,6 +31,8 @@ layout(std140) uniform Frame {
     vec4 shock;         // of a blow that was stopped: its middle from the origin; how far its ring has run, metres; 0..1 how strong it is
     vec4 hat, hat_up;   // the apex of her hat from the origin, its radius or 0; its axis, how deep it is
     vec4 cracks[3];     // in the ground: their middle from the origin; how far they reach, metres, 0: none; a number of their own
+    vec4 dims;          // the hour's colour in what is dim; w: how strong all colours are
+    vec4 brights;       // and in what is bright; w: how much darker (over 0) the dim is to an eye that comes out of the light, powers of 2
 };
 uniform sampler2D uClouds;  // look_clouds.h
 layout(std140) uniform Bones { vec4 bones[2 * 4 * (FORMS_MAX + 1)]; }; // FormBones in hero_form.h: for each part x, y, z and where from, twice
@@ -56,7 +58,7 @@ uniform sampler2D uRough;   // its r
 uniform sampler2DShadow uShadowNear, uShadowFar;
 
 const int FILL = 0, LETTERS = 1, LIGHTS = 2, GRASS = 3, SHADOW = 4, CONTACT = 5, RIM = 6, GLOW = 7;
-const int OUTLINE = 8, SEEDS = 9, BLOW = 10, TOE = 11, CLOUDS = 12, AIR = 13; // as in look_tricks.h
+const int OUTLINE = 8, SEEDS = 9, BLOW = 10, TOE = 11, CLOUDS = 12, AIR = 13, GRADE = 14; // as in look_tricks.h
 bool has(int trick) { return (counts.y & (1 << trick)) == 0; }
 
 uint hash_u(uint x) {
@@ -240,12 +242,15 @@ vec2 rain_on(vec2 xy) {
 // moon does, it changes from one to the other, and nobody may see that.
 float wet_at(vec2 xy) { return rain_on(xy).x; }
 float puddle_at(vec2 xy) { return rain_on(xy).y; }
+// The red that is left in the west after sunset, on what faces there. While the sun is up it does it itself.
+const float AFTERGLOW = 4.0;
+vec3 from_west(vec3 normal) { return glow_rgb.rgb * (AFTERGLOW * (1.0 - to_light.w) * max(dot(normal.xy, to_sun.xy) / max(length(to_sun.xy), 1e-4), 0.0)); }
 // Without the lamps; open: how much of the sky is over the place; not_shaded: lit_at of it, for whoever asks more than once there
 vec3 stage_unlit(float not_shaded, vec3 pos, vec3 normal, out float open) {
     float faces = clamp(0.35 + 1.1 * dot(normal, to_light.xyz), 0.0, 1.0);
     float lit = not_shaded * max(mix(lit_rgb.w, faces, to_light.w), sky.w);
     open = contact_at(pos, normal);
-    return mix(shade_rgb.rgb, lit_rgb.rgb, lit) * open;
+    return (mix(shade_rgb.rgb, lit_rgb.rgb, lit) + from_west(normal)) * open;
 }
 vec3 stage_unlit(vec3 pos, vec3 normal, out float open) { return stage_unlit(lit_at(pos, normal), pos, normal, open); }
 // of the fireflies; never let it choose a sign, it swells and fades

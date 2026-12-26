@@ -335,6 +335,8 @@ static void collect_lamps(LookScene *look, const Sim *sim) {
                                 .her = look->her };
     look_lamps_collect(&look->lamps, &look->set, &moment);
     look->lamps.haze = look_lamp_haze(atmosphere_relative_humidity(sim_atmosphere(sim)));
+    const Vec3 her = vec3_sub(look->her, look->origin);
+    lamp_eye_look(&look->lamp_eye, look_lamps_on(&look->lamps, her), look->time_s);
 }
 
 static void collect_bamboo(LookScene *look, const LookFrom *from) {

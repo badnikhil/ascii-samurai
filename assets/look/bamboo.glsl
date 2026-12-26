@@ -98,7 +98,7 @@ vec3 on_twig(Twig twig, float along) {
     return twig.foot + twig.reach * (twig.out_ * 0.9 * along + vec3(0.0, 0.0, rise) + twig.lag * along * along);
 }
 vec3 green_of(uint own) { // of leaves and twigs
-    return mix(vec3(0.045, 0.175, 0.050), vec3(0.150, 0.270, 0.050), unit(hash_u(aSeed ^ 21u)) * 0.6 + 0.4 * unit(own));
+    return mix(vec3(0.035, 0.185, 0.040), vec3(0.155, 0.280, 0.030), unit(hash_u(aSeed ^ 21u)) * 0.6 + 0.4 * unit(own));
 }
 // the light in the crown: dark inside and below, light where it sees the sky
 float roof_at(float s, float along) {
@@ -174,7 +174,7 @@ void leaf() {
     float tone = luck < 1.0 - 0.75 * roof * roof ? 0.36 : luck < 1.0 - 0.22 * roof * roof ? 1.05 : 2.2;
     tone *= own_light * (1.0 + 1.3 * turned * roof);
     vec3 light = mix(shade_rgb.rgb * 0.8, lit_rgb.rgb, roof * mix(0.6, faces, to_light.w));
-    vColour = green * tone * (light * 1.25 + 0.10) + green * (lamp_light(at, vec3(0.0, 0.0, -1.0)) + fly_lit(at)) * tone;
+    vColour = green * tone * (light * 1.25 + 0.10 * horizon.w) + green * (lamp_light(at, vec3(0.0, 0.0, -1.0)) + fly_lit(at)) * tone;
 }
 
 // Leaves that have fallen lie on the carpet of the land (land.glsl), a few sheaths of new culms among them.
@@ -260,7 +260,7 @@ vec4 stem() {
     float ink = ink_in(glyph, q - cell, vec2(vAt.x * 0.5, -nodes), vec2(cols, rows)) * step(0.0, max(above, ring - in_joint));
     vec3 light = stage_of(vPos, normal) * mix(0.35, 1.0, smoothstep(-0.03, 0.22, vUp)); // the ground takes the sky from its foot
     // green when young, then yellow; a few are dead and grey
-    vec3 green = mix(vec3(0.075, 0.290, 0.090), vec3(0.200, 0.330, 0.080), min(vAge * 1.4, 1.0));
+    vec3 green = mix(vec3(0.060, 0.310, 0.070), vec3(0.210, 0.345, 0.045), min(vAge * 1.4, 1.0));
     green = vAge > 0.95 ? vec3(0.27, 0.27, 0.23) : vAge > 0.80 ? vec3(0.42, 0.34, 0.10) : green;
     if (is_shoot) green = vec3(0.34, 0.22, 0.12);
     // white wax under each ring, thick on young ones
@@ -269,7 +269,7 @@ vec4 stem() {
     vec3 colour = is_ring ? mix(green, vec3(0.62, 0.68, 0.52), 0.55) * mix(1.0, 1.5, clamp((vSigns - 1.0) / 3.0, 0.0, 1.0)) : green * (0.80 + 0.45 * unit(own)) * 1.35;
     float smooth_form = 0.30 + 0.95 * max(-0.75 * vAt.x + 0.66 * sqrt(max(1.0 - vAt.x * vAt.x, 0.0)), 0.0);
     float edge = smoothstep(0.80, 0.97, abs(vAt.x)) * 0.55; // the thin light along its outline
-    return vec4(BLACK + green * (0.20 * smooth_form + 0.20 * edge) * light + colour * (form + edge) * (light * 1.15 + 0.06) * ink, 1.0);
+    return vec4(BLACK + green * (0.20 * smooth_form + 0.20 * edge) * light + colour * (form + edge) * (light * 1.15 + 0.06 * horizon.w) * ink, 1.0);
 }
 
 // A leaf, on its twig or fallen: slim, broadest above its middle, pointed at both ends, and signs along it.
