@@ -85,9 +85,8 @@ const float REACH_M = 6.0, THICK_M = 0.30; // how far a ray is followed; how thi
 
 vec2 on_picture(vec4 at) { return at.xy / at.w * 0.5 + 0.5; }
 // where in the picture the ray meets something; z: how sure that is, 0..1
-vec3 met_by(vec3 from, vec3 ray, float jitter) {
+vec3 met_by(vec3 from, vec3 ray, float jitter, int steps) {
     vec4 start = to_screen * vec4(from, 1.0), going = to_screen * vec4(ray, 0.0);
-    int steps = int(mix(9.0, 14.0, quality[QUALITY_TRACED]) + 0.5);
     float reach = min(REACH_M, 2.6 * ORBIT_HALF_VIEW * start.w), was_m = 0.0;
     for (int i = 0; i < steps; i++) {
         float along = reach * pow((float(i) + jitter) / float(steps), 1.4);
@@ -142,7 +141,9 @@ void main() {
     ray.z = max(ray.z, 0.05);
     // By eye: true water gives back a fiftieth where one looks down on it, and one would see nothing. It does grow at a flat angle.
     float flat_ = 1.0 - max(-way.z, 0.0), gives = m.strong * m.bare * min(0.55 + 1.4 * flat_ * flat_, 1.0);
-    vec3 met = met_by(m.at + vec3(0.0, 0.0, 0.02), normalize(ray), 0.7 + 0.3 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))));
+    // PERF: wet earth shows no more than where a light is
+    int steps = int((m.kind == WET ? 0.6 : 1.0) * mix(9.0, 14.0, quality[QUALITY_TRACED]) + 0.5);
+    vec3 met = met_by(m.at + vec3(0.0, 0.0, 0.02), normalize(ray), 0.7 + 0.3 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), steps);
     outColour = vec4(met.z > 0.0 ? met.xy - vUv : vec2(0.0), met.z * gives, streaks_at(m.at, m.kind == WET ? 1.0 : 0.0) * m.strong * mix(0.4, 1.0, m.bare));
 }
 #else

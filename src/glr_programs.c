@@ -58,6 +58,7 @@ static const char *const SAMPLERS[UNIT_COUNT] = {
     [UNIT_FALLEN] = "uFallen",
     [UNIT_DEPTH] = "uDepth",
     [UNIT_SQUARES] = "uSquares",
+    [UNIT_SKY] = "uSky",
 };
 /* clang-format on */
 /* clang-format off */

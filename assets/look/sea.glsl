@@ -61,7 +61,8 @@ void main() {
     float ruffle = rough_at(place + vec2(0.35, -0.22) * screen.w, 19.0) + 0.5 * (rough_at(place - vec2(0.2, 0.3) * screen.w, 7.0) - 0.5);
     vec3 normal = normalize(vec3(-wave.xy * 1.6 + out_ * (0.5 * face - 0.3 * back), 1.0)), sent = reflect(way, normal);
     sent.z = abs(sent.z);
-    vec3 sky_in = sky_colour(sent), light = stage_of(vec3(vPos.xy, origin.w), normal) * mix(2.6, 1.0, lit_rgb.w);
+    float evening;
+    vec3 sky_in = sky_shown(vec3(way.xy, -way.z), 0.12 * wave.xy, evening) * (1.25 + 0.2 * evening), light = stage_of(vec3(vPos.xy, origin.w), normal) * mix(2.6, 1.0, lit_rgb.w);
     vec3 body = mix(vec3(0.008, 0.045, 0.075), vec3(0.030, 0.150, 0.150), exp(-depth / 0.9));
     body = mix(body, vec3(0.160, 0.140, 0.095), 0.75 * exp(-depth / 0.16)); // sand under it
     float coarse = coarse_at(px_m);

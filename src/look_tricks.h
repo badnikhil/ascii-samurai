@@ -20,7 +20,8 @@
     TRICK(TOE, "toe")         /* dim signs sink into black, bright ones stay */    \
     TRICK(CLOUDS, "clouds")   /* their shadows on the land */                      \
     TRICK(AIR, "air")         /* damp air shines round a lamp */                   \
-    TRICK(RAYS, "rays")       /* what water and wet ground throw back */
+    TRICK(RAYS, "rays")       /* what water and wet ground throw back */           \
+    TRICK(SKY, "sky")         /* clouds, sun, moon and stars; off: the plain colours */
 
 /* how much of the 3D picture a card has to do; auto: light on a slow one */
 typedef enum { DETAIL_AUTO, DETAIL_FULL, DETAIL_LIGHT } LookDetail;

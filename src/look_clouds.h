@@ -14,13 +14,24 @@
  * patches of the grass */
 #define CLOUD_SOFT 0.05f
 
+/* In the sky a larger wave of the same map gathers them far off, so that nobody sees it repeat. */
+#define CLOUD_SKY_ROUND_M 4096.0f
+/* Where they hang in the picture, over her. Lower than real ones, as they are smaller: a cloud 50 m
+ * wide here looks as one of 200 m does at 1000 m. */
+#define CLOUD_BASE_M 250.0f
+
 typedef struct {
     Vec2 corner_m; /* where on the map the world's corner lies, 0 .. CLOUD_ROUND_M */
+    Vec2 sky_m;    /* the same for the clouds themselves, 0 .. CLOUD_SKY_ROUND_M */
+    Vec2 mps;      /* how fast they go */
     float share;   /* 0..1 of the land in shade */
 } LookClouds;
 
 /* back_s: so long before the wind field's own moment */
 LookClouds look_clouds_at(const WindField *wind, float cloud_cover, uint32_t seed, float back_s);
+
+/* the same clouds with their shadows where this light throws them: under a cloud that hides it */
+LookClouds look_clouds_thrown(LookClouds clouds, Vec3 to_light);
 
 /* CLOUD_TEXELS squared; the caller frees it; NULL without memory. A cloud lies where the map is
  * under a level: a share s of its texels is under 255 s. */

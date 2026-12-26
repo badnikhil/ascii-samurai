@@ -46,11 +46,11 @@ TEST_F(Studio, every_trick_can_be_left_out_alone_and_does_something) {
         scene_step(&fixture->scene, &in);
         in.pressed[ACT_ATTACK] = false;
     }
-    const LookClouds fair = { { 0, 0 }, 0.5f };
+    const LookClouds fair = { .share = 0.5f };
     REQUIRE(take(fixture, (Change){ .clouds = &fair }, whole));
     for (int32_t i = 0; i < LOOK_TRICK_COUNT; i++) {
-        /* only round a lamp: damp_air_shines_round_a_lantern; only on water: gl_rays.c */
-        if (1u << i == LOOK_AIR || 1u << i == LOOK_RAYS) {
+        /* only round a lamp: damp_air_shines_round_a_lantern; the other two only with water */
+        if (((LOOK_AIR | LOOK_RAYS | LOOK_SKY) >> i & 1) != 0) {
             continue;
         }
         REQUIRE(take(fixture, (Change){ .tricks_off = 1u << i, .clouds = &fair }, other));

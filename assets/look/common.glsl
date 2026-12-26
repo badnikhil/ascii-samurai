@@ -57,7 +57,7 @@ uniform sampler2D uRough;   // its r
 uniform sampler2DShadow uShadowNear, uShadowFar;
 
 const int FILL = 0, LETTERS = 1, LIGHTS = 2, GRASS = 3, SHADOW = 4, CONTACT = 5, RIM = 6, GLOW = 7;
-const int OUTLINE = 8, SEEDS = 9, BLOW = 10, TOE = 11, CLOUDS = 12, AIR = 13, RAYS = 14; // as in look_tricks.h
+const int OUTLINE = 8, SEEDS = 9, BLOW = 10, TOE = 11, CLOUDS = 12, AIR = 13, RAYS = 14, SKY = 15; // as in look_tricks.h
 bool has(int trick) { return (counts.y & (1 << trick)) == 0; }
 
 uint hash_u(uint x) {
@@ -308,8 +308,10 @@ vec3 quiet(int stuff, vec3 colour) {
     return stuff == 11 || stuff == 3 ? mix(vec3(luminance(colour)), colour, 0.62) * 0.95 : colour;
 }
 
-// the glow of a low sun lies round it, along the horizon
+uniform sampler2D uSky; // the whole sky, round and by the root of the height (sky.glsl)
+// what shines from there; for all that mirrors it. The glow of a low sun lies round it, along the horizon
 vec3 sky_colour(vec3 way) {
+    if (has(SKY)) return textureLod(uSky, vec2(atan(way.y, way.x) / 6.2831853 + 0.5, sqrt(asin(clamp(way.z, 0.0, 1.0)) / 1.5707963)), 0.0).rgb;
     float up = max(way.z, 0.0);
     vec2 to_glow = to_sun.xy / max(length(to_sun.xy), 1e-4);
     // straight away from the sun it would be a hair below 0, and pow() of that is no number: a black line

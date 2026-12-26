@@ -19,6 +19,7 @@
 #include "glr_programs.h"
 #include "glr_rain.h"
 #include "glr_rays.h"
+#include "glr_sky.h"
 #include "glr_textures.h"
 #include "glr_village.h"
 #include "hero_mesh.h"
@@ -140,6 +141,7 @@ void glr_look_shutdown(void) {
     glr_bamboo_shutdown();
     glr_glow_shutdown();
     glr_rays_shutdown();
+    glr_sky_shutdown();
     glr_fall_shutdown();
     memset(&L, 0, sizeof L);
 }
@@ -147,7 +149,8 @@ void glr_look_shutdown(void) {
 static bool targets_init(void) {
     return shadow_targets_init() && samples_target_init() && picture_target_init() &&
            glr_glow_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) &&
-           glr_rays_init(L.width, L.height) && her_target_init();
+           glr_rays_init(L.width, L.height) &&
+           glr_sky_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) && her_target_init();
 }
 
 static bool shadow_targets_init(void) {
@@ -288,6 +291,12 @@ static void draw_lamp_shadows(const LookScene *look) {
 }
 
 static void draw_picture(const LookScene *look) {
+    const bool has_sky = sees_sky(&look->camera);
+    const bool is_mirrored = look->terrain->sea_level_m > -1000 || glr_rays_has_mirror(look);
+    if ((has_sky || is_mirrored) && !is_off(look, LOOK_SKY)) {
+        glBindVertexArray(L.empty_vao);
+        glr_sky_make(glr_program(PROGRAM_SKY), look, has_sky);
+    }
     glBindFramebuffer(GL_FRAMEBUFFER, L.samples_fbo);
     glViewport(0, 0, L.width, L.height);
     glClearColor(0.0009f, 0.0010f, 0.0018f, 1); /* as BLACK in land.glsl: deep water */
@@ -311,10 +320,9 @@ static void draw_picture(const LookScene *look) {
         glr_program_use(PROGRAM_SEA, PASS_PICTURE);
         glDrawArrays(GL_TRIANGLES, 0, 6);
     }
-    if (sees_sky(&look->camera)) {
+    if (has_sky) {
         glBindVertexArray(L.empty_vao);
-        glr_program_use(PROGRAM_SKY, PASS_PICTURE);
-        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glr_sky_draw(glr_program(PROGRAM_SKY), look);
     }
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     if (look->has_mirror) { /* seen through the holes that still water is in the land */

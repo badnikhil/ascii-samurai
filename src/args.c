@@ -265,10 +265,12 @@ static bool parse_dump(Args *a, const char *spec) { /* "<frame>:<path.ppm>" */
     return true;
 }
 
-/* "<yaw>:<pitch>:<distance>": degrees counter-clockwise from east, 1 to 89 degrees down, metres */
+/* "<yaw>:<pitch>:<distance>": degrees counter-clockwise from east, 1 to 89 degrees down or -1 to
+ * -80 up, metres */
 static bool parse_orbit(Args *a, const char *spec) {
     a->has_orbit = sscanf(spec, "%f:%f:%f", &a->yaw_deg, &a->pitch_deg, &a->distance_m) == 3 &&
-                   isfinite(a->yaw_deg) && a->pitch_deg >= 1 && a->pitch_deg <= 89 &&
+                   isfinite(a->yaw_deg) && fabsf(a->pitch_deg) >= 1 && a->pitch_deg >= -80 &&
+                   a->pitch_deg <= 89 &&
                    a->distance_m >= 1 && a->distance_m <= 1000;
     return a->has_orbit;
 }

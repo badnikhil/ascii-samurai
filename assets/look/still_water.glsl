@@ -8,6 +8,23 @@ vec2 swell_slope(vec2 at, float t) { // how fast swell() rises there
 float frayed(vec2 place, float deep) { // no bank is straight
     return deep > -0.6 ? deep + 0.16 * (rough_at(place, 4.6) - 0.5) + 0.05 * (rough_at(place, 1.1) - 0.5) : deep;
 }
+// The sky in water. The camera looks down so steeply that calm water shows it only what stands high in the north-north-east,
+// the dullest of a sky. So this is by eye: the steeper it looks, the lower is the sky that the water shows, and in the
+// evening and at dawn it lies round towards the sun, and is stronger. low: 1 then.
+vec3 sky_shown(vec3 from, vec2 slope, out float low) {
+    float steep = smoothstep(0.15, 0.60, from.z), level = length(from.xy);
+    low = steep * smoothstep(0.34, 0.10, to_sun.z) * smoothstep(-0.24, -0.08, to_sun.z);
+    vec2 to = normalize(mix(from.xy / level, to_sun.xy / max(length(to_sun.xy), 1e-3), 0.90 * low) + 1e-4) * level;
+    vec3 above = sky_colour(normalize(vec3(to - 2.0 * slope, from.z * mix(1.0, mix(0.42, 0.14, low), steep))));
+    return max(mix(vec3(luminance(above)), above, 1.0 + 1.1 * low), 0.0);
+}
+// own: the water's own colour; x of `green`: how much of it is in the sky, y: how bright a dull sky is made, z: how much of
+// the true light of the sky comes on top
+vec3 sky_in_water(vec3 from, vec2 slope, vec3 own, vec3 green) {
+    float low;
+    vec3 above = sky_shown(from, slope, low);
+    return mix(above / max(luminance(above), 1e-3), own, green.x * (1.0 - low * min(4.0 * green.z, 1.0))) * green.y + above * mix(0.16, 0.50, low) * green.z;
+}
 float swell_over(vec2 at, float t) { // 0..1, slow: as on the pond of the lane, and breaths of wind that wander over it
     float air_ = rough_at(at * vec2(0.7, 1.0) + vec2(-0.20, 0.13) * t, 57.0) - 0.5, airs = rough_at(at + vec2(-0.31, 0.10) * t, 23.0) - 0.5;
     at += 0.9 * vec2(airs, air_);
@@ -32,11 +49,10 @@ vec3 still_water(vec2 top, float z, float deep, vec3 bed, float px_m) {
     vec2 off = (0.5 - at) * CELL_M, centre = top + across * off.x + ahead * off.y;
     vec3 way = normalize(vec3(centre, z) - eye.xyz), from = vec3(way.xy, -way.z);
     float wave = swell_over(place + across * off.x + ahead * off.y, screen.w), night = 1.0 - direct.w, cell_px = CELL_M.x / px_m;
-    vec3 heaven = sky_colour(from);
-    heaven = mix(heaven / max(luminance(heaven), 1e-3), vec3(0.62, 1.12, 0.98), 0.70) * mix(0.016, 0.052, direct.w);
+    vec3 heaven = sky_in_water(from, 0.007 * swell_slope(place, screen.w), vec3(0.62, 1.12, 0.98), vec3(0.35, mix(0.012, 0.030, direct.w), 1.0));
     float middle = smoothstep(0.05, 0.9, deep), bottom = smoothstep(0.34, 0.03, deep);
     vec3 dark = vec3(0.0022, 0.0085, 0.0095) * mix(0.6, 1.5, direct.w) * mix(1.5, 0.75, middle);
-    vec3 body = mix(dark + heaven * 0.09, bed * 0.22, bottom * 0.7);
+    vec3 body = mix(dark + heaven * 0.07, bed * 0.22, bottom * 0.7);
     float glyph = one_of((seed & 4u) == 0u ? FOUR(94, 13, 94, 29) : FOUR(94, 14, 13, 94), seed); // ~ - ~ = ~ . - ~
     float light = 0.20 + mix(0.55, 1.5 * wave * wave, direct.w) * (0.6 + 0.8 * unit(hash_u(seed ^ 3u)));
     float crest = smoothstep(0.76, 0.92, wave + 0.10 * unit(more));
