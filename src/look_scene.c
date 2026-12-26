@@ -27,6 +27,8 @@
 #define THING_VERTICES 60000
 #define THING_INDICES 300000
 #define THING_LETTERS 60000
+#define LAMPS_SEEN_IN_AIR_M 60.0f
+#define LAMPS_HALF_AS_BRIGHT 8.0f
 #define TIME_AGAIN_S 36000 /* of play: then the waves jump once; a float knows it to 4 ms */
 #define BLINK_EVERY_S 5.5f
 #define BLINK_S 0.55f
@@ -44,6 +46,7 @@ typedef struct {
     FolkWork folk;
 } Living;
 
+static float lamps_round_about(const LookScene *look);
 static void collect_shock(LookScene *look, const Sim *sim);
 static float place_her(LookScene *look, const LookFrom *from);
 static void collect_her(LookScene *look, const LookFrom *from, float carried_m);
@@ -153,11 +156,20 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->air_c = sim_atmosphere(sim)->temp_c;
     look_life_collect(&look->life, sim, look->origin, from->alpha);
     look->air_m = look_wind_air_at(&sim->wind, look->back_s);
-    look->clouds =
-        look_clouds_thrown(look_clouds_at(&sim->wind, sim_sky(sim)->cloud_cover, sim_seed(sim),
-                                          look->back_s),
-                           look->light.to_light);
     look->heaven = look_sky_at(sim, look->back_s);
+    look->heaven.lit_below = lamps_round_about(look);
+    look->clouds = look_clouds_thrown(look->heaven.clouds, look->light.to_light);
+}
+
+/* 0..1: how much light the lamps near what the camera looks at throw up into thick air */
+static float lamps_round_about(const LookScene *look) {
+    float sum = 0;
+    for (int32_t i = 0; i < look->set.lamp_count && i < LOOK_LAMPS; i++) {
+        const float x_m = look->set.at.x + look->set.lamps[i].x - look->camera.eye.x;
+        const float y_m = look->set.at.y + look->set.lamps[i].y - look->camera.eye.y;
+        sum += fminf(look->lamps.state[i].w, 1) * expf(-hypotf(x_m, y_m) / LAMPS_SEEN_IN_AIR_M);
+    }
+    return sum / (sum + LAMPS_HALF_AS_BRIGHT);
 }
 
 /* the ring of her power on its way over the ground, and the cracks it leaves */

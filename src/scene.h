@@ -43,6 +43,8 @@ typedef struct {
     CameraBreath breath;
     Blow blow;   /* and what it shows of her cuts */
     bool lacks_world_view;
+    /* the pace of the clock without the look at the sky, and the one that this look has set */
+    float usual_time_scale, slowed_time_scale;
     bool chose_distance; /* he turned the wheel: nothing moves the camera away from there */
 } Scene;
 

@@ -4,6 +4,7 @@
 #define FALL_UP_SHARE \
     0.42f /* of the height of the picture, straight up: she stands in its lower third */
 #define TIME_SCALE_COUNT 3
+#define PACE_OF_SKY_WATCHING 0.06f /* of the usual one */
 
 static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, wide, close */
 /* what the time scale key cycles through: real time, the default, a game day in 2.4 minutes */
@@ -39,6 +40,7 @@ static Input seen_from_camera(const Scene *s, const Input *in);
 static Vec3 look_at_the_fall(Scene *s);
 static void orbit_her(Scene *s, const Input *in);
 static void choose_distance(Scene *s, const Input *in);
+static void slow_the_clock(Scene *s);
 static void apply_clock_keys(Scene *s, const Input *in);
 static void next_rain(Scene *s);
 static float next_time_scale(float time_scale);
@@ -65,6 +67,7 @@ bool scene_init(Scene *s, const SceneConfig *config) {
     s->lacks_world_view = false;
     s->orbit = orbit_start(s->sim.world.ents[s->marker].pos);
     s->breath = (CameraBreath){ 0 };
+    s->slowed_time_scale = -1; /* none yet */
     s->blow = (Blow){ 0 };
     s->debug_layers = s->def->debug_layers;
     s->chose_distance = s->def->seen_from.z > 0;
@@ -93,6 +96,7 @@ void scene_step(Scene *s, const Input *in) {
     sim_step(&s->sim, &turned);
     blow_step(&s->blow, &s->sim);
     orbit_her(s, in);
+    slow_the_clock(s);
     const Entity *m = &s->sim.world.ents[s->marker];
     camera_step(&s->camera, s->view, &s->sim.terrain, m);
     eye_step(&s->eye, sim_sky(&s->sim), SIM_DT_S);
@@ -330,6 +334,18 @@ static void orbit_her(Scene *s, const Input *in) {
     s->orbit.kick = camera_breath_kick(&s->breath, s->blow.breath_steps);
     s->orbit.looks_up = in->held[ACT_LOOK_UP] && scene_is_world_view(s);
     orbit_step(&s->orbit, look_at_the_fall(s), SIM_DT_S);
+}
+
+/* Our days last 24 minutes: the sun would set in seconds before the eyes of whoever looks up at it.
+ * While he does, the hours nearly stand; the wind and all that moves go on. */
+static void slow_the_clock(Scene *s) {
+    SimClock *clock = &s->sim.clock;
+    if (clock->time_scale != s->slowed_time_scale) { /* somebody else has set it */
+        s->usual_time_scale = clock->time_scale;
+    }
+    const float up = s->orbit.up > 0.001f ? fminf(s->orbit.up, 1) : 0;
+    s->slowed_time_scale = s->usual_time_scale * (1 - (1 - PACE_OF_SKY_WATCHING) * up);
+    clock_set_time_scale(clock, s->slowed_time_scale);
 }
 
 /* What he chooses stays; only back at the usual distance may the camera move by itself again. */

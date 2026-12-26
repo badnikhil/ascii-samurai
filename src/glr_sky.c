@@ -140,6 +140,8 @@ static void tell(GLuint program, const LookScene *look) {
                 fmodf(clouds->sky_m.x + look->origin.x, CLOUD_SKY_ROUND_M),
                 fmodf(clouds->sky_m.y + look->origin.y, CLOUD_SKY_ROUND_M), CLOUD_BASE_M,
                 CLOUD_SKY_ROUND_M);
+    glUniform4f(glGetUniformLocation(program, "uDeck"), sky->closed, sky->deck_m.x, sky->deck_m.y,
+                sky->lit_below);
     glUniform2f(glGetUniformLocation(program, "uCloudsGo"), clouds->mps.x, clouds->mps.y);
     const SkyTurn *turn = &sky->turn;
     glUniform3f(glGetUniformLocation(program, "uEast"), turn->east[0], turn->east[1],

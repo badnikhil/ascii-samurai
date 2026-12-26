@@ -7,6 +7,7 @@ uniform vec4 uMoon;           // the way to it; w: 0..1 how much of it is seen
 uniform vec3 uLevels;         // how bright a clear sky is by the sun, by the moon; the magnitude of the faintest star
 uniform vec4 uCloudsAt;       // where the origin is on their map; how high they hang; after so many metres all comes again
 uniform vec2 uCloudsGo;       // m/s
+uniform vec4 uDeck;           // how far the clouds are one closed layer, 0..1; where on its map we are, metres; how much the lamps light it from below
 uniform vec3 uEast, uNorth, uUpward; // the turn of the stars
 uniform vec4 uMeteorFrom, uMeteorTo, uNet;
 const float PI = 3.14159265;
@@ -77,6 +78,16 @@ float mean_of(vec3 light, float half_) {
 vec3 star_way(vec3 star) { return vec3(dot(uEast, star), dot(uNorth, star), dot(uUpward, star)); }
 float unit_xy(int a, int b, uint salt) { return unit(hash_at(ivec2(a, b), salt)); }
 
+// The closed layer that rain and snow fall from: 0..1, dark rolls to light ones. Soft at every size: broad bands bent
+// by broader ones, and only there where it is near a little more.
+float even(vec2 at, float cell_m) { return textureLod(uGrain, at / (64.0 * cell_m), 0.0).g; } // GRAIN_FINE in look_grain.h
+float deck_at(vec3 way) {
+    vec2 at = way.xy / (max(way.z, 0.0) + 0.08) * 600.0 + uDeck.yz;
+    at += (vec2(even(at, 1700.0), even(at + 9000.0, 1500.0)) - 0.5) * 1500.0;
+    vec2 rolls = vec2(0.42 * at.x + 0.20 * at.y, at.y - 0.45 * at.x);
+    return 0.42 * even(at + 5000.0, 1300.0) + 0.40 * even(rolls, 430.0) + 0.18 * mix(0.5, even(at, 170.0), smoothstep(0.04, 0.22, way.z));
+}
+
 #ifdef VERTEX
 layout(location = 0) in vec4 aStar;  // its way; magnitude
 layout(location = 1) in vec4 aLook;  // colour, sign
@@ -135,18 +146,29 @@ void cloud_letter() {
     int i = int(floor(atan(fwd.y, fwd.x) / wide)) + col - cols / 2;
     float lives = screen.w / LIVES_S + unit_xy(i, j, 11u), life = floor(lives), age = lives - life;
     uint own = hash_at(ivec2(i, j), 17u + uint(int(life)));
-    float turn = (float(i) + 0.5 + 0.25 * (chance(own, 0u) - 0.5)) * wide;
-    up_ += mix(0.95, 0.25, smoothstep(0.03, 0.17, up_)) * (chance(own, 8u) - 0.5) * cell.y;
+    float turn = (float(i) + 0.5 + 0.6 * (chance(own, 0u) - 0.5)) * wide;
+    // no row and no column shows: the net itself is bent, by some letters this way and that
+    vec2 bend = vec2(turn, up_) / (64.0 * 7.0 * cell.y);
+    turn += 4.0 * (textureLod(uGrain, bend, 0.0).g - 0.5) * wide;
+    up_ += (3.4 * (textureLod(uGrain, bend + 0.37, 0.0).g - 0.5) + 0.6 * (chance(own, 8u) - 0.5)) * cell.y;
     if (up_ < 0.012) { letter(vec3(0.0), vec2(0.0), vec2(1.0, 0.0), vec3(0.0), vec3(0.0)); return; }
     vec3 at = vec3(cos(turn) / tan(up_), sin(turn) / tan(up_), 1.0) * uCloudsAt.z;
     at.xy += uCloudsGo * (age - 0.5) * LIVES_S;
     vec3 px = on_screen(normalize(at));
     vec4 here = coarse_at_px(px.xy);
     float fades = smoothstep(0.0, 0.18, age) * smoothstep(1.0, 0.82, age);
-    // far off they are small and few, and the bank itself carries the cloud
-    float close_ = smoothstep(0.015, 0.17, up_);
-    float dense = smoothstep(0.15, 0.7, here.a) * close_ * step(chance(own, 24u), 0.35 + 0.65 * close_), light = luminance(here.rgb) / max(2.6 * uLevels.x + 2.2 * uLevels.y, 0.004);
-    letter(px, uNet.xy * mix(0.55, 1.2, dense), vec2(1.0, 0.0), ramp_pick(0, 0.15 + 0.8 * light, 2.4 * chance(own, 16u) - 1.2), here.rgb * dense * fades * 0.85);
+    // They draw the cloud: bold and close where it is thick and lit, thin and few in its shade, none in its last haze.
+    // At its edge they lie along it. Far off they are small and few, and the bank itself carries the cloud.
+    vec2 off = vec2(0.012 * screen.y, 0.0);
+    vec2 thins = vec2(coarse_at_px(px.xy + off).a - coarse_at_px(px.xy - off).a, coarse_at_px(px.xy + off.yx).a - coarse_at_px(px.xy - off.yx).a);
+    vec2 edge = vec2(-thins.y, thins.x) / max(length(thins), 1e-3);
+    edge *= edge.x < 0.0 ? -1.0 : 1.0;
+    float lies = atan(edge.y, max(edge.x, 0.05)) * smoothstep(0.0, 0.5, edge.x) * smoothstep(0.15, 0.6, length(thins));
+    float light = luminance(here.rgb) / max(2.6 * uLevels.x + 2.2 * uLevels.y, 0.004), body = smoothstep(0.35, 0.95, here.a) * (1.0 - 0.5 * smoothstep(0.1, 0.7, length(thins)));
+    float close_ = smoothstep(0.015, 0.17, up_), many = body * mix(0.45, 1.25, smoothstep(0.12, 0.50, light)) * (0.35 + 0.65 * close_);
+    many *= 1.0 - uDeck.x; // an even grey has none: strewn over it they were noise
+    float dense = smoothstep(0.0, 0.12, many - chance(own, 24u)) * smoothstep(0.10, 0.45, here.a) * close_;
+    letter(px, uNet.xy * mix(0.60, 1.35, body * smoothstep(0.1, 0.6, light)) * mix(0.6, 1.0, close_), vec2(cos(lies), sin(lies)), ramp_pick(0, 0.05 + 0.55 * light + 0.45 * body * light, 1.6 * chance(own, 16u) - 0.8), here.rgb * dense * fades * 0.95);
 }
 void meteor() {
     float back = float(gl_InstanceID) / 22.0, along = uMeteorFrom.w - back * uMeteorTo.w;
@@ -215,6 +237,7 @@ const float TALL_M = 44.0;
 // How deep the cloud is over a place, 0..1. Far off a larger wave of the same map gathers them.
 float deep_at(vec2 xy, float far) {
     vec2 at = xy + uCloudsAt.xy;
+    at += (vec2(even(at, 16.0), even(at + 420.0, 16.0)) - 0.5) * 22.0; // or some have straight sides
     float level = mix(-CLOUD_SOFT, 1.0 + CLOUD_SOFT, clouds.z), some = 4.0 * clouds.z * (1.0 - clouds.z);
     float wide = far > 0.0 ? textureLod(uClouds, at / uCloudsAt.w + 0.31, 0.0).r - 0.5 : 0.0;
     float here = textureLod(uClouds, at / CLOUD_ROUND_M, 0.0).r;
@@ -242,7 +265,7 @@ vec4 through_clouds(vec3 way) {
         vec2 in_ = (at.xy + uCloudsAt.xy + vec2(0.7, 0.4) * at.z) / 128.0;
         float rough = textureLod(uGrain, in_, clamp(log2(from / 420.0), 0.0, 4.0)).r - 0.5;
         float dome = sqrt(deep) - high * 0.92 + 0.95 * rough * (1.0 - 0.5 * deep);
-        float dense = smoothstep(0.02, 0.30, dome) * smoothstep(-0.02, 0.10, high + 0.12 * rough);
+        float dense = smoothstep(0.02, 0.17, dome) * smoothstep(-0.02, 0.10, high + 0.12 * rough);
         if (dense <= 0.0) continue;
         float before = sqrt(deep_at(at.xy + aside, far)) - high - 0.45 * max(light.z, 0.0) + 0.3 * rough;
         float lit = exp(-3.2 * max(before, 0.0)) * mix(0.35, 1.0, clamp(high * 1.3, 0.0, 1.0));
@@ -254,6 +277,14 @@ vec4 through_clouds(vec3 way) {
     }
     float near = exp(-from / 5000.0) * smoothstep(0.012, 0.05, way.z);
     return vec4(sum * near, mix(1.0, left, near));
+}
+
+vec3 closed_layer(vec3 way) {
+    float z = to_sun.z, roll = smoothstep(0.24, 0.76, deck_at(way));
+    vec3 hue = mix(mix(vec3(0.62, 0.80, 1.22), vec3(0.90, 0.86, 1.30), smoothstep(-0.26, -0.08, z)), vec3(0.95, 1.0, 1.07), smoothstep(-0.03, 0.22, z));
+    float level = 1.15 * uLevels.x + 0.5 * uLevels.y + 0.0140;
+    vec3 grey = hue * level * mix(0.46, 1.30, roll) * mix(0.52, 1.0, smoothstep(0.0, 0.26, way.z));
+    return grey + vec3(0.050, 0.023, 0.009) * uDeck.w * shade_rgb.w * exp(-9.0 * max(way.z, 0.0)) * (0.6 + 0.7 * roll);
 }
 
 // ---- the discs ----
@@ -303,8 +334,10 @@ void main() {
         if (way.z < -0.03) { outColour = vec4(0.0); return; }
         way.z = max(way.z, 0.0);
         vec3 air_ = clear_air(way);
+        if (uDeck.x >= 1.0) { outColour = vec4(closed_layer(way), 1.0); return; }
         vec4 cloud_ = clouds.z > 0.01 ? through_clouds(way) : vec4(0.0, 0.0, 0.0, 1.0);
         outColour = vec4((air_ + milky_way(way)) * cloud_.w + cloud_.rgb, 1.0 - cloud_.w);
+        if (uDeck.x > 0.0) outColour = mix(outColour, vec4(closed_layer(way), 1.0), uDeck.x);
         return;
     }
     if (way.z < -0.01) discard; // beside the land it stays dark
@@ -317,7 +350,7 @@ void main() {
     }
     vec4 moon = moon_at(way);
     float open = (1.0 - seen.a) * (1.0 - seen.a);
-    seen.rgb *= 1.0 - 0.34 * seen.a * smoothstep(0.015, 0.17, way.z); // the body of a cloud; its letters carry the rest
+    seen.rgb *= 1.0 - 0.46 * (1.0 - uDeck.x) * seen.a * seen.a * smoothstep(0.015, 0.17, way.z); // the body of a cloud; its letters carry the rest
     seen.rgb = mix(seen.rgb, vec3(0.0), moon.w * open) + (moon.rgb + sun_at(way)) * open;
     outColour = vec4((seen.rgb + BLACK) * world_left(), 1.0);
 }
