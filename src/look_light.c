@@ -26,7 +26,8 @@ static const Rgbf LIT_HALF = { 2.15f, 1.50f, 0.68f }, SHADE_HALF = { 0.035f, 0.0
 static const Rgbf LIT_LOW = { 2.20f, 0.86f, 0.30f }, SHADE_LOW = { 0.055f, 0.048f, 0.170f };
 static const Rgbf LIT_GREY = { 0.72f, 0.78f, 0.85f }, LIT_DUSK = { 0.50f, 0.56f, 0.80f };
 #define READABLE_LEAST 0.55f  /* of LIT_NIGHT, without a moon */
-#define LAMPS_OUT_SUN_Z 0.17f /* people light them when the sun is 10 degrees high */
+#define LAMPS_OUT_SUN_Z 0.36f /* the first are lit in the shade of the houses, an hour and a half */
+#define LAMPS_ALL_SUN_Z 0.14f /* before sunset; by then all burn */
 
 static void set_stage(LookLight *light, float sun_z, float sunny);
 static Rgbf by_height(Rgbf high, Rgbf half, Rgbf low, float sun_z);
@@ -72,7 +73,8 @@ static void set_stage(LookLight *light, float sun_z, float sunny) {
     const Rgbf sunless = rgbf_mixed(LIT_DUSK, LIT_GREY, clampf(sun_z / 0.30f, 0, 1));
     light->lit = rgbf_mixed(LIT_NIGHT, rgbf_mixed(sunless, lit, sunny), light->day);
     light->shade = rgbf_mixed(SHADE_NIGHT, shade, light->day);
-    light->lamps = 1 - clampf(sun_z / LAMPS_OUT_SUN_Z, 0, 1);
+    light->lamps =
+        clampf((LAMPS_OUT_SUN_Z - sun_z) / (LAMPS_OUT_SUN_Z - LAMPS_ALL_SUN_Z), 0, 1);
 }
 
 /* `sun_z` is the sine of its height; each of the three holds for a while */

@@ -1,7 +1,8 @@
 // Lanterns and lit doors: the light that falls from them and what stands in its way. look_lamps.c says
 // which lamps there are and how they burn, glr_lamps.c draws what each of them sees.
 layout(std140) uniform Lamps {
-    vec4 lamp_state[LOOK_LAMPS];         // of every lamp of the set: its tilt east and north, height of its hook, lit
+    vec4 lamp_state[LOOK_LAMPS];         // of every lamp of the set: its lean east and north, rad; -; lit
+    vec4 lamp_hook[LOOK_LAMPS];          // where it hangs, from the origin
     vec4 lamp_now[LAMPS_SHINING];          // the few that shine here: place from the origin; w: how strong, 0: none
     vec4 lamp_rest[LAMPS_SHINING];         // the same without wind and flicker
     vec4 lamp_inside[LAMPS_WITH_SHADOW];  // behind a door: the flame in the room; w: how much their shadows count
@@ -20,13 +21,21 @@ vec3 lamp_seen(float sum) { return WARM * LAMP_MOST * (1.0 - exp(-sum * LAMP_GAI
 const float LAMP_NEAR_M = 0.12, LAMP_WIDER = 1.02; // a face sees a little past its edge, for the soft edge there
 
 // a thing that hangs from a lamp's hook, where the wind holds it; lamp: from 1, 0: stands still
+// It is stiff and turns as a whole; were each height only moved aside, it would bend like paper.
+vec3 swing_way(vec3 from, uint lamp) { // as lantern_swing_turned
+    float lean = lamp == 0u ? 0.0 : length(lamp_state[lamp - 1u].xy);
+    if (lean < 1e-5) return from;
+    vec2 to = lamp_state[lamp - 1u].xy / lean;
+    float along = dot(from.xy, to), s = sin(lean), c = cos(lean);
+    return vec3(from.xy + to * (along * (c - 1.0) - from.z * s), from.z * c + along * s);
+}
 vec3 swung(vec3 pos, uint lamp) {
     if (lamp == 0u) return pos;
-    vec4 state = lamp_state[lamp - 1u];
-    return pos + vec3(state.xy * (state.z - pos.z), 0.0);
+    vec3 hook = lamp_hook[lamp - 1u].xyz;
+    return hook + swing_way(pos - hook, lamp);
 }
 // how bright the paper of that lamp is, 0.05 .. 1; 0: of no lamp
-float paper_lit(uint lamp) { return mix(0.05, 1.0, shade_rgb.w * (lamp == 0u ? 1.0 : lamp_state[lamp - 1u].w)); }
+float paper_lit(uint lamp) { return mix(0.05, 1.0, smoothstep(0.0, 0.5, shade_rgb.w) * (lamp == 0u ? 1.0 : lamp_state[lamp - 1u].w)); }
 float lamps_left() { return paper_lit(0u); }
 // paper with no light behind it: by night no more than a pale thing in the dark
 float no_light_behind() { return mix(1.0, 0.16, shade_rgb.w); }

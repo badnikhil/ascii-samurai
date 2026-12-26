@@ -101,31 +101,28 @@ TEST(flame_flickers_softly_about_its_mean) {
     }
 }
 
-TEST_F(Yard, lantern_hangs_straight_in_a_calm_and_leans_with_the_wind) {
+/* how it swings: test_lantern_swing.c */
+TEST_F(Yard, lantern_leans_with_the_wind_and_takes_its_light_along) {
     add_lamp(fixture, 1, 0);
     look_lamps_hangs(&fixture->set, 0.6f);
-    wind_set_mean(&fixture->wind, (Vec2){ 0, 0 });
-    look_lamps_collect(&fixture->lamps, &fixture->set, &fixture->moment);
-    CHECK_NEAR(vec2_len((Vec2){ fixture->lamps.state[0].x, fixture->lamps.state[0].y }), 0, 0.02f);
-    /* drag against weight, 0.5 rho CdA v^2 / W: the log law makes 3.9 m/s of it at 2 m, so 0.31,
-     * and 0.28 where the lean levels off; gusts add a little */
     wind_set_mean(&fixture->wind, (Vec2){ 6, 0 });
-    float east = 0, north = 0, most = 0;
+    float east = 0, north = 0, quickest = 0, last = 0;
     for (int32_t i = 0; i < 40 * FRAMES_PER_S; i++) {
         wind_step(&fixture->wind, (Vec2){ 64, 64 }, (Vec2){ 0, 0 }, 1.0f / FRAMES_PER_S);
         fixture->moment.time_s = (float)i / FRAMES_PER_S;
         look_lamps_collect(&fixture->lamps, &fixture->set, &fixture->moment);
-        const Vec4 tilt = fixture->lamps.state[0];
-        east += tilt.x / (40 * FRAMES_PER_S);
-        north += tilt.y / (40 * FRAMES_PER_S);
-        most = fmaxf(most, fabsf(tilt.x));
+        const Vec4 lean = fixture->lamps.state[0];
+        east += lean.x / (40 * FRAMES_PER_S);
+        north += lean.y / (40 * FRAMES_PER_S);
+        quickest = i > 1 ? fmaxf(quickest, fabsf(lean.x - last)) : 0;
+        last = lean.x;
     }
-    const LampLight *light = light_of(fixture, 0);
-    CHECK_NEAR(east, 0.30f, 0.08f);
+    /* the log law and the eaves make 2.9 m/s of it at 2 m: 0.043 rad, and gusts add to it */
+    CHECK_NEAR(east, 0.05f, 0.015f);
     CHECK(fabsf(north) < 0.5f * east);
-    CHECK(most < 0.9f);
-    /* its light goes with it */
-    CHECK_NEAR(light->at.x - light->rest.x, 0.6f * fixture->lamps.state[0].x, 1e-5f);
+    CHECK(quickest < 0.02f); /* no jump from one picture to the next */
+    const LampLight *light = light_of(fixture, 0);
+    CHECK_NEAR(light->at.x - light->rest.x, 0.6f * fixture->lamps.state[0].x, 1e-3f);
 }
 
 TEST_F(Yard, sixteen_nearest_lamps_shine_and_the_first_eight_throw_shadows) {

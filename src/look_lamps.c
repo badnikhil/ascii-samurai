@@ -29,19 +29,14 @@
 #define DIP_FROM 0.76f /* of the noise: a dip every half minute or so */
 #define DIP 0.9f
 
-/* A paper lantern of 0.44 x 0.6 m in the wind. Drag coefficient of a short upright cylinder 0.7
- * (Hoerner, Fluid-Dynamic Drag, 1965: 0.6 to 0.8 for a height of 1 to 2 breadths). Its weight is an
- * estimate: ribs of bamboo, paper, two lids, an iron dish with oil. */
-#define LANTERN_DRAG_AREA_M2 (0.7f * 0.44f * 0.60f)
-#define LANTERN_WEIGHT_N (0.55f * GRAVITY_MPS2)
 #define YARD_ROUGHNESS_M 0.10f
-#define SWING_PART 0.55f /* of the lean, back and forth about it; by eye */
-#define TILT_MAX 0.55f
+#define UNDER_EAVES 0.75f /* of the wind that blows in the yard; by eye */
+#define SWINGS_AFTER 60 /* steps: who was not looked at for longer begins again, held by the wind */
 
 #define DOOR_LAMP_IN_M 2.2f /* so far behind the paper stands the lamp in the room */
 #define DOOR_LAMP_UP 0.70f  /* of the paper's height */
 #define DOOR_CLEAR_M 0.05f  /* the paper and its frame do not shade themselves */
-#define DRY_AIR 0.55f       /* relative humidity: at the first a lamp has no halo yet, */
+#define DRY_AIR 0.30f       /* relative humidity: at the first a lamp has no halo yet, */
 #define DAMP_AIR 0.95f      /* at the second it hangs in mist */
 #define HAZE_WHEN_DRY 0.04f
 #define HALO_FADE_M 0.8f    /* and its halo: shorter, or four in a tight row would all be dim */
@@ -55,8 +50,11 @@ typedef struct {
 
 static LookLamp *last_lamp(LookSet *set);
 static float hour_draw(uint8_t house, int32_t night, uint32_t seed);
-static Vec4 state_of(const LookSet *set, int32_t i, const LampMoment *moment);
-static Vec2 tilt_of(const LampMoment *moment, Vec3 at, float cord_m, int32_t i);
+static Vec4 state_of(const LookLamps *lamps, const LookSet *set, int32_t i,
+                     const LampMoment *moment);
+static void swing_on(LookLamps *lamps, const LookSet *set, const LampMoment *moment);
+static Vec2 air_at(const LookSet *set, int32_t i, const LampMoment *moment);
+static Vec2 lean_of(const LookLamps *lamps, int32_t i, const LampMoment *moment);
 static int32_t nearest(const LookLamps *lamps, const LookSet *set, const LampMoment *moment,
                        Near out_near[LAMPS_SHINING + 1]);
 static void keep_places(LampLight *lights, int32_t places, const Near *near, int32_t count);
@@ -136,12 +134,13 @@ float look_lamp_flicker(float time_s, uint32_t seed) {
 
 float look_lamp_haze(float relative_humidity) {
     const float damp = clampf((relative_humidity - DRY_AIR) / (DAMP_AIR - DRY_AIR), 0, 1);
-    return HAZE_WHEN_DRY + (1 - HAZE_WHEN_DRY) * damp;
+    return HAZE_WHEN_DRY + (1 - HAZE_WHEN_DRY) * sqrtf(damp); /* a common evening shows it */
 }
 
 void look_lamps_collect(LookLamps *lamps, const LookSet *set, const LampMoment *moment) {
+    swing_on(lamps, set, moment);
     for (int32_t i = 0; i < set->lamp_count; i++) {
-        lamps->state[i] = state_of(set, i, moment);
+        lamps->state[i] = state_of(lamps, set, i, moment);
     }
     Near near[LAMPS_SHINING + 1];
     const int32_t count = nearest(lamps, set, moment, near);
@@ -172,10 +171,9 @@ void look_lamps_collect(LookLamps *lamps, const LookSet *set, const LampMoment *
     }
 }
 
-static Vec4 state_of(const LookSet *set, int32_t i, const LampMoment *moment) {
+static Vec4 state_of(const LookLamps *lamps, const LookSet *set, int32_t i,
+                     const LampMoment *moment) {
     const LookLamp *lamp = &set->lamp[i];
-    const Vec4 at = set->lamps[i];
-    const Vec3 world = { set->at.x + at.x, set->at.y + at.y, set->at.z + at.z };
     const bool is_plain = lamp->kind == LAMP_PLAIN; /* of no house that could go dark */
     const float lit = is_plain ? 1
                                : look_lamp_lit(moment->calendar_day, moment->sky->sun_dir.z,
@@ -183,29 +181,46 @@ static Vec4 state_of(const LookSet *set, int32_t i, const LampMoment *moment) {
     if (lamp->kind != LAMP_HANGS) {
         return (Vec4){ 0, 0, 0, lit };
     }
-    const Vec2 tilt = tilt_of(moment, world, lamp->cord_m, i);
-    return (Vec4){ tilt.x, tilt.y, world.z + lamp->cord_m - moment->origin.z, lit };
+    const Vec2 lean = lean_of(lamps, i, moment);
+    const float hook_m = set->at.z + set->lamps[i].z + lamp->cord_m;
+    return (Vec4){ lean.x, lean.y, hook_m - moment->origin.z, lit };
 }
 
-/* The wind holds it aside and it swings about that place as a pendulum does. No state is kept: the
- * phase is the time's, so that the same moment always gives the same picture. */
-static Vec2 tilt_of(const LampMoment *moment, Vec3 at, float cord_m, int32_t i) {
-    const float up_m = fmaxf(at.z - moment->her.z, 1);
-    const Vec2 blows = vec2_scale(wind_at_ref(moment->wind, at.x, at.y),
-                                  wind_height_factor(up_m, YARD_ROUGHNESS_M));
-    const float mps = vec2_len(blows);
-    if (mps < 1e-3f) {
-        return (Vec2){ 0, 0 };
+/* A lantern that hangs has a weight, and so a past: it goes on by as many steps as the simulation
+ * has made since the last picture. */
+static void swing_on(LookLamps *lamps, const LookSet *set, const LampMoment *moment) {
+    const int32_t now = (int32_t)floorf(moment->time_s * SIM_HZ);
+    const int32_t steps = now - lamps->swung_steps;
+    const bool begins =
+        lamps->swinging != set->lamp_count || steps < 0 || steps > SWINGS_AFTER;
+    for (int32_t i = 0; i < set->lamp_count; i++) {
+        if (set->lamp[i].kind != LAMP_HANGS) {
+            continue;
+        }
+        const Vec2 air = air_at(set, i, moment);
+        if (begins) {
+            lamps->swing[i] = lamps->swing_before[i] = lantern_swing_held(air);
+        }
+        for (int32_t step = 0; !begins && step < steps; step++) {
+            lamps->swing_before[i] = lamps->swing[i];
+            lantern_swing_step(&lamps->swing[i], air, set->lamp[i].cord_m);
+        }
     }
-    const float drag_n = 0.5f * AIR_DENSITY_KGM3 * LANTERN_DRAG_AREA_M2 * mps * mps;
-    const float lean = TILT_MAX * tanhf(drag_n / LANTERN_WEIGHT_N / TILT_MAX);
-    const float turns = sqrtf(GRAVITY_MPS2 / fmaxf(cord_m, 0.1f)) * moment->time_s;
-    const float phase = TAU_F * hash_unit(i, 1, moment->seed);
-    const Vec2 to = vec2_scale(blows, 1 / mps), aside = { -to.y, to.x };
-    const float along = lean * (1 + SWING_PART * sinf(turns + phase));
-    /* a little slower across: it draws ovals that turn */
-    const float across = lean * 0.6f * SWING_PART * sinf(0.93f * turns + 2 * phase);
-    return vec2_add(vec2_scale(to, along), vec2_scale(aside, across));
+    lamps->swung_steps = now;
+    lamps->swinging = set->lamp_count;
+}
+
+static Vec2 air_at(const LookSet *set, int32_t i, const LampMoment *moment) {
+    const Vec4 at = set->lamps[i];
+    const float up_m = fmaxf(set->at.z + at.z - moment->her.z, 1);
+    return vec2_scale(wind_at_ref(moment->wind, set->at.x + at.x, set->at.y + at.y),
+                      UNDER_EAVES * wind_height_factor(up_m, YARD_ROUGHNESS_M));
+}
+
+/* a picture may lie between two steps */
+static Vec2 lean_of(const LookLamps *lamps, int32_t i, const LampMoment *moment) {
+    const float part = moment->time_s * SIM_HZ - (float)lamps->swung_steps;
+    return vec2_lerp(lamps->swing_before[i].lean, lamps->swing[i].lean, part);
 }
 
 /* Those that burn, the nearest first, then those that are out: they still choose signs. A lamp that
@@ -282,7 +297,8 @@ static void shine(LampLight *light, const LookLamps *lamps, const LookSet *set,
     const Vec3 from = vec3_sub(set->at, moment->origin);
     const float cord_m = set->lamp[i].cord_m;
     light->rest = vec3_add(from, (Vec3){ at.x, at.y, at.z });
-    light->at = vec3_add(light->rest, (Vec3){ state.x * cord_m, state.y * cord_m, 0 });
+    const Vec3 below = lantern_swing_turned((Vec2){ state.x, state.y }, (Vec3){ 0, 0, -cord_m });
+    light->at = vec3_add(light->rest, (Vec3){ below.x, below.y, below.z + cord_m });
     light->steady = at.w * moment->dusk;
     light->now =
         light->steady * state.w * look_lamp_flicker(moment->time_s, hash2_u32(i, 0, moment->seed));
