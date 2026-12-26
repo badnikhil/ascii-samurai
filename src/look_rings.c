@@ -4,8 +4,8 @@
 
 #include "sim.h"
 
-#define LEG_M 0.13f
-#define LEG_PUSH 0.10f /* in one step, for each m/s it goes through the water */
+#define LEG_M 0.10f
+#define LEG_PUSH 0.09f /* in one step, for each m/s it goes through the water */
 #define RAIN_PUSH 0.05f /* for each mm of a drop */
 #define KOI_PUSH 0.35f
 #define GAP_S 0.5 /* a longer one is another scene, or a clock that was set */

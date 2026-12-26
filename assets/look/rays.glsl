@@ -119,7 +119,7 @@ float streaks_at(vec3 pos, float rough) {
     for (int i = 0; i < lamp_count.x; i++) {
         if (lamp_now[i].w <= 0.0 || (i < LAMPS_WITH_SHADOW && lamp_door[i].z > 0.0)) continue; // a door is a wall of light: the ray itself finds it
         vec3 to = lamp_now[i].xyz - pos;
-        float aside = dot(to.xy, right.xy), before = dot(to.xy, normalize(fwd.xy)), long_ = 0.9 + 1.1 * max(to.z, 0.0);
+        float aside = dot(to.xy, right.xy), before = dot(to.xy, normalize(fwd.xy)), long_ = 0.7 + 0.6 * clamp(to.z, 0.0, 2.0);
         if (before < -0.2 || before > 5.0 * long_) continue;
         float wide = mix(0.05, 0.10, rough) + 0.05 * before;
         float light = lamp_now[i].w * exp(-aside * aside / (wide * wide) - before / long_) * smoothstep(-0.2, 0.25, before);
@@ -198,8 +198,9 @@ void main() {
     if (is_wet) { // runs of water between the crumbs, long towards the eye
         float grain_ = 0.6 * rough_at(vec2(dot(place, across) * 5.0, dot(place, ahead) * 0.9), 6.0) + 0.4 * rough_at(place, 1.3);
         float ink = sign_ink(one_of((own & 4u) == 0u ? FOUR(92, 1, 27, 26) : FOUR(8, 9, 92, 7), own >> 5), at, cell_m.x / px_m); // | ! ; : ( ) | '
-        float shown = (0.14 + 2.4 * ink * (0.5 + chance(own, 16u))) * smoothstep(0.30, 0.62, grain_);
-        outColour = vec4((image * found.z + WARM * round_.w * 1.6 * world_left(true)) * shown, 0.0);
+        float film = smoothstep(0.30, 0.62, grain_), sign_ = ink * (0.5 + chance(own, 16u));
+        // the streak of a lamp is light on the water that covers the earth, and the signs in it glitter
+        outColour = vec4(image * found.z * (0.14 + 2.4 * sign_) * film + WARM * round_.w * (0.22 + 3.4 * sign_) * (0.12 + 0.88 * film) * world_left(true), 0.0);
         return;
     }
     float ink = sign_ink(one_of((own & 4u) == 0u ? FOUR(3, 24, 40, 56) : FOUR(56, 5, 46, 11), own >> 5), at, cell_m.x / px_m); // # 8 H X X % N +
@@ -208,11 +209,12 @@ void main() {
     vec3 spot = m.at + vec3(across * aside.x + ahead * aside.y, 0.0);
     vec2 ring = ring_slope(spot.xy);
     float steep = length(ring), hides = 0.65 * found.z;
-    if (steep > 0.004) { // the side of a ring that is turned to the eye shows the light sky, its back is dark
+    if (steep > 0.008) { // the side of a ring that is turned to the eye shows the light sky, its back is dark
         vec3 from = normalize(spot - eye.xyz) * vec3(1.0, 1.0, -1.0);
-        float front = dot(ring, ahead) / steep, shown = smoothstep(0.004, 0.09, steep);
-        seen += sky_in_water(sky_shown(from, ring), vec3(0.62, 1.12, 0.98), vec3(0.35, mix(0.030, 0.060, direct.w), 1.0)) * shown * max(0.35 + 0.65 * front, 0.0) * (0.25 + 3.2 * ink) * world_left();
-        hides = max(hides, 0.55 * shown * max(-front, 0.0));
+        float front = dot(ring, ahead) / steep, shown = smoothstep(0.008, 0.15, steep);
+        float line = sign_ink(one_of(FOUR(94, 29, 13, 94), own >> 9), at, cell_m.x / px_m); // ~ = - ~, as all water
+        seen += sky_in_water(sky_shown(from, ring), vec3(0.62, 1.12, 0.98), vec3(0.35, mix(0.030, 0.060, direct.w), 1.0)) * shown * max(0.15 + 0.85 * front, 0.0) * (0.12 + 3.6 * line) * world_left();
+        hides = max(hides, 0.40 * shown * max(-front, 0.0));
     }
     if (moon > 0.0) {
         vec4 there = to_screen * vec4(spot, 1.0);
