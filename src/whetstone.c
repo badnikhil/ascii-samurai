@@ -10,7 +10,7 @@
 #define HURRIES 2.1f       /* with the run key */
 #define HAND_PER_S2 9.0f
 /* where the blade goes over the stone while her arm goes one way: along itself, and on the stone */
-#define RUBS_M_PER_WAY 0.235f
+#define RUBS_M_PER_WAY 0.150f
 #define FLOWS_IN_S 0.22f /* so long until a stroke runs */
 #define FLOWS_FROM_PER_S 0.6f
 
@@ -26,15 +26,15 @@
 
 /* TASTE, like how fast steel is lost at all: five good strokes a side take a grey blade most of the
  * way to a keen one; a true polisher works for days */
-#define GRINDS_PER_M 0.72f
-#define SCRATCHES_PER_M 0.22f
+#define GRINDS_PER_M 1.10f
+#define SCRATCHES_PER_M 0.35f
 
 #define DRIES_IN_S 75.0f
-#define STROKE_DRIES 0.055f /* of its water a metre carries off */
-#define SLURRY_PER_M 0.42f
+#define STROKE_DRIES 0.080f /* of its water a metre carries off */
+#define SLURRY_PER_M 0.90f
 #define POURS_FROM_S 2.05f /* of WHET_WETS; whet_pose.c has the ladle there */
 #define POURS_TO_S 2.75f
-#define POURS_FROM_M ((Vec3){ 0.570f, -0.120f, 0.514f })
+#define POURS_FROM_M ((Vec3){ 0.560f, 0.020f, 0.250f })
 
 #define DROP_LASTS_S 2.0f
 
@@ -65,12 +65,12 @@ void whetstone_begin(Whetstone *whet, Vec3 at, float heading_rad, float water_m,
 float whetstone_lasts_s(WhetDoing doing) {
     switch (doing) {
     case WHET_KNEELS: return 1.75f; /* as hero_kneel.c goes down */
-    case WHET_SETS: return 3.4f;
+    case WHET_SETS: return 2.2f;
     case WHET_WETS: return 3.7f;
     case WHET_DRAWS: return 2.8f;
     case WHET_TURNS: return 1.1f;
     case WHET_SHEATHES: return 2.8f;
-    case WHET_PACKS: return 3.0f;
+    case WHET_PACKS: return 2.0f;
     case WHET_RISES: return 1.55f; /* and up */
     default: return INFINITY;
     }
@@ -230,15 +230,18 @@ static void run_water(Whetstone *whet, float dt_s) {
                            0.04f * (any(whet, whet->dropped + 7) - 0.5f), 0 };
         let_drop(whet, whetstone_place(whet, vec3_add(POURS_FROM_M, off)), (Vec3){ 0, 0, -0.3f });
     }
-    whet->drips_in_s -= dt_s * whet->wet * (whet->has_stone ? 1 : 0);
-    if (whet->drips_in_s <= 0 && whet->wet > 0.15f) { /* from one of its long sides */
-        const float side = any(whet, whet->dropped) < 0.6f ? -1.0f : 1.0f;
-        const Vec3 stone = WHET_STONE_HALF_M, stand = WHET_STAND_AT_M;
-        const Vec3 lip = { stand.x + stone.x * (1.6f * any(whet, whet->dropped + 3) - 0.8f),
-                           stand.y + side * (stone.y + 0.004f), WHET_STONE_TOP_M - 0.012f };
-        const Vec3 out = vec3_sub(whetstone_place(whet, (Vec3){ 0, side * 0.33f, 0 }), whet->at);
+    /* it runs off where the blade pushes it, over the far end of the stone and of the plank */
+    const bool pushes = whet->along_per_s != 0;
+    whet->drips_in_s -= dt_s * whet->wet * (whet->has_stone ? 1 : 0) * (pushes ? 2.5f : 1);
+    if (whet->drips_in_s <= 0 && whet->wet > 0.12f) {
+        const float end = whet->along_per_s < 0 ? -1.0f : 1.0f;
+        const Vec3 half = WHET_STONE_HALF_M, tub = WHET_TUB_AT_M;
+        const Vec3 lip = { tub.x + end * (half.x + 0.004f),
+                           tub.y + half.y * (1.8f * any(whet, whet->dropped + 3) - 0.9f),
+                           WHET_STONE_TOP_M - 0.004f };
+        const Vec3 out = vec3_sub(whetstone_place(whet, (Vec3){ end * 0.42f, 0, 0 }), whet->at);
         let_drop(whet, whetstone_place(whet, lip), out);
-        whet->drips_in_s = 0.10f + 0.35f * any(whet, whet->dropped + 5);
+        whet->drips_in_s = 0.08f + 0.28f * any(whet, whet->dropped + 5);
     }
     for (int32_t i = 0; i < WHET_DROPS; i++) {
         WhetDrop *drop = &whet->drop[i];
@@ -248,15 +251,17 @@ static void run_water(Whetstone *whet, float dt_s) {
         drop->age_s = drop->age_s < DROP_LASTS_S ? drop->age_s + dt_s : -1;
         drop->mps.z -= GRAVITY_MPS2 * dt_s;
         drop->at = vec3_add(drop->at, vec3_scale(drop->mps, dt_s));
-        const Vec3 stand = whetstone_place(whet, WHET_STAND_AT_M);
-        const Vec2 off = { drop->at.x - stand.x, drop->at.y - stand.y };
+        const Vec3 tub = whetstone_place(whet, WHET_TUB_AT_M);
+        const Vec2 off = { drop->at.x - tub.x, drop->at.y - tub.y };
         const Vec2 on = vec2_rot(off, -whet->heading_rad);
         const bool on_stone = fabsf(on.x) < WHET_STONE_HALF_M.x &&
                               fabsf(on.y) < WHET_STONE_HALF_M.y;
-        if (drop->at.z < whet->at.z + (on_stone ? WHET_STONE_TOP_M : 0)) {
+        const bool in_tub = vec2_len(on) < WHET_TUB_M.x;
+        const float under_m = on_stone ? WHET_STONE_TOP_M : in_tub ? 0.8f * WHET_TUB_M.y : 0;
+        if (drop->at.z < whet->at.z + under_m) {
             drop->age_s = -1;
-            whet->landed.on_water += on_stone;
-            whet->landed.on_ground += !on_stone;
+            whet->landed.on_water += on_stone || in_tub;
+            whet->landed.on_ground += !on_stone && !in_tub;
             whet->landed.at = drop->at;
         }
     }

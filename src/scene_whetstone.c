@@ -39,9 +39,9 @@ static void kneel(Sim *sim) {
 static void work(Input *in, uint32_t step) {
     enum {
         STONE = 150,
-        WATER = 370,
-        DRAWS = 600,
-        GRINDS = 775,
+        WATER = 310,
+        DRAWS = 540,
+        GRINDS = 715,
         STROKE = 84, /* one way */
         STROKES = 5,
         TURNS = GRINDS + STROKE * STROKES,

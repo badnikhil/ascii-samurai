@@ -13,23 +13,25 @@
 #define PALM_M (0.5f * HAND_M)
 #define ARM_M (0.995f * (UPPER_ARM_M + FOREARM_M))
 
-/* The blade lies aslant over the stone and goes over it from near its point to near the guard. */
-#define YAW_RAD 0.44f
-#define YAWS_RAD 0.10f
-#define HILT_HIGHER 0.075f /* a tangent: her fist has room over the stand */
-#define FROM_M 0.55f
-#define TO_M 0.13f
-#define STONE_WAY_M 0.062f /* and along the stone, each way from its middle */
-#define FINGERS_ON_M 0.050f /* those of her left hand press it down, so far beyond the stone */
+/* The blade lies flat across the stone, its edge away from her, and goes along it with the stroke;
+ * meanwhile it slides along itself, so that more of the edge is ground than the stone is wide. */
+#define YAW_RAD 1.10f
+#define YAWS_RAD 0.06f
+#define HILT_HIGHER 0.050f /* a tangent: her fist has room over the ground */
+#define FROM_M 0.43f
+#define TO_M 0.19f
+#define STONE_WAY_M 0.070f /* and along the stone, each way from its middle */
+#define FINGERS_ON_M 0.035f /* those of her left hand press it down, so far beyond the stone */
 #define LEADS_S 0.13f /* hips and shoulders are so far ahead of the hands */
 
 #define TO_EYE_RAD 0.46f /* held up it is turned so far towards whoever looks at her from ahead */
 
 #define GATHERS_S 0.55f /* from the end of one thing into the next */
 
-/* stone and stand come out of the fold of her robe; the ladle leans on the stand */
+/* the stone comes out of the fold of her robe; the ladle stands in the bucket */
 static const Vec3 IN_ROBE_M = { 0.17f, -0.03f, 0.66f };
-static const Vec3 LADLE_LIES_M = { 0.52f, -0.030f, 0.37f }, CUP_LIES_M = { 0.70f, 0.20f, 0.04f };
+static const Vec3 LADLE_STANDS_M = { 0.41f, 0.25f, 0.420f };
+static const Vec3 CUP_STANDS_M = { 0.47f, 0.42f, 0.110f };
 
 typedef struct {
     float at_s;
@@ -99,7 +101,9 @@ void whet_pose_step(WhetPose *pose, const Whetstone *whet, const WhetHer *her,
         *now = to;
         now->twist = now->bow = 0;
         now->lean = pose->kneel.lean_rad;
-        pose->things.has_stand = pose->things.has_stone = 0;
+        pose->things.has_stone = 0;
+        pose->things.ladle = LADLE_STANDS_M;
+        pose->things.cup = CUP_STANDS_M;
         hero_sword_hold(her->sword, body, around, dt_s);
         return;
     }
@@ -191,7 +195,7 @@ static KatanaPose on_stone(const Whetstone *whet, float along, float turn, float
     const Vec3 up = vec3_cross(aside, fwd);
     const float angle = lerpf(-whet->tilt_rad, PI_F + whet->tilt_rad, turn);
     const Vec3 edge = vec3_add(vec3_scale(aside, cosf(angle)), vec3_scale(up, sinf(angle)));
-    const Vec3 on = { WHET_STAND_AT_M.x + STONE_WAY_M * along, WHET_STAND_AT_M.y,
+    const Vec3 on = { WHET_TUB_AT_M.x + STONE_WAY_M * along, WHET_TUB_AT_M.y,
                       WHET_STONE_TOP_M + lift_m };
     const float half_m = 0.5f * lerpf(0.031f, 0.021f, on_m / BLADE_M);
     const Vec3 to_edge = vec3_scale(edge, katana_curve_m(on_m) + half_m);
@@ -217,13 +221,11 @@ static KatanaPose pose_between(const KatanaPose *a, const KatanaPose *b, float s
 }
 
 static void hands_for(const Whetstone *whet, WhetPosture *to, WhetThings *things) {
-    things->has_stand = whet->has_stone;
     things->has_stone = whet->has_stone;
-    things->stand = WHET_STAND_AT_M;
-    things->stone = WHET_STAND_AT_M;
+    things->stone = WHET_TUB_AT_M;
     things->stone.z = WHET_STONE_TOP_M - 2 * WHET_STONE_HALF_M.z;
-    things->ladle = LADLE_LIES_M;
-    things->cup = CUP_LIES_M;
+    things->ladle = LADLE_STANDS_M;
+    things->cup = CUP_STANDS_M;
     things->held = 0;
     to->blade = on_stone(whet, whet->along, (float)whet->side, 0);
     const float on_m = whet_pose_contact_m(whet);
@@ -268,17 +270,17 @@ static void trunk_for(const Whetstone *whet, WhetPosture *out) {
     const float s = whet->doing_s, bows = eased(0.5f, 1.2f, s) * (1 - eased(2.7f, 3.4f, s));
     switch (whet->doing) {
     case WHET_SETS:
-    case WHET_PACKS: *out = (WhetPosture){ .lean = 0.72f, .twist = 0.05f, .bow = 0.72f }; break;
+    case WHET_PACKS: *out = (WhetPosture){ .lean = 0.92f, .twist = 0.05f, .bow = 0.95f }; break;
     case WHET_WETS:
-        *out = (WhetPosture){ .lean = 0.72f + 0.26f * bows, .twist = -0.20f * bows, .bow = 0.72f };
+        *out = (WhetPosture){ .lean = 0.80f + 0.05f * bows, .twist = -0.30f * bows, .bow = 0.85f };
         break;
     case WHET_DRAWS:
     case WHET_SHEATHES:
     case WHET_TURNS:
     case WHET_GRINDS:
-        *out = (WhetPosture){ .lean = 0.74f + 0.16f * ahead,
-                              .twist = 0.05f + 0.25f * ahead,
-                              .bow = 0.86f + 0.05f * ahead };
+        *out = (WhetPosture){ .lean = 1.02f + 0.10f * ahead,
+                              .twist = 0.10f + 0.20f * ahead,
+                              .bow = 1.00f + 0.04f * ahead };
         break;
     case WHET_LOOKS: *out = (WhetPosture){ .lean = 0.22f, .twist = -0.10f, .bow = 0.58f }; break;
     default: *out = (WhetPosture){ .lean = 0.20f, .bow = 0.45f }; break;
@@ -303,69 +305,49 @@ static void hands_on_blade(WhetPosture *out, float on_m, bool from_below) {
     const float at_m = fminf(on_m + (from_below ? 0 : FINGERS_ON_M), 0.62f);
     const Vec3 there = vec3_add(blade->guard, vec3_scale(blade->axes.fwd, at_m));
     const float up = from_below ? -1.0f : 1.0f;
-    out->fingers[SIDE_LEFT] = vec3_norm((Vec3){ 0.70f, -0.60f, -0.28f * up });
-    out->inward[SIDE_LEFT] = vec3_norm((Vec3){ -0.25f, 0.10f, -0.95f * up });
+    out->fingers[SIDE_LEFT] = vec3_norm((Vec3){ 0.84f, -0.30f, -0.42f * up });
+    out->inward[SIDE_LEFT] = vec3_norm((Vec3){ -0.42f, 0.10f, -0.88f * up });
     out->palm[SIDE_LEFT] =
         vec3_add(vec3_sub(there, vec3_scale(out->fingers[SIDE_LEFT], 0.045f)),
                  (Vec3){ 0, 0, 0.020f * up });
     out->palm[SIDE_RIGHT] = vec3_sub(blade->guard, vec3_scale(blade->axes.fwd, RIGHT_GRIP_M));
 }
 
-/* s: 0 .. 1; out of the fold of her robe: with both hands the stand, then the stone onto it */
+/* s: 0 .. 1; out of the fold of her robe and onto the plank */
 static void hands_set_stone(float s, WhetPosture *out, WhetThings *things) {
-    const Vec3 stand = WHET_STAND_AT_M, high = { 0, 0, WHET_STAND_HALF_M.z };
-    const Vec3 rest[] = { out->palm[SIDE_LEFT], out->palm[SIDE_RIGHT] };
-    const Vec3 put = { stand.x - 0.02f, stand.y - 0.02f, WHET_STONE_TOP_M + 0.030f };
-    const Vec3 above = { put.x, put.y, put.z + 0.07f };
-    Vec3 holds[SIDE_COUNT], hugs[SIDE_COUNT];
-    for (int32_t side = 0; side < SIDE_COUNT; side++) {
-        const Vec3 by = { -0.02f, side_sign(side) * 0.085f, 0 };
-        holds[side] = vec3_add(vec3_add(stand, high), by);
-        hugs[side] = vec3_add(IN_ROBE_M, by);
-    }
-    const WayKey right[] = { { 0, rest[1] }, { 0.16f, hugs[1] }, { 0.38f, holds[1] },
-                             { 0.42f, holds[1] }, { 0.58f, IN_ROBE_M }, { 0.76f, above },
-                             { 0.84f, put }, { 1, rest[1] } };
-    const WayKey left[] = { { 0, rest[0] }, { 0.16f, hugs[0] }, { 0.38f, holds[0] },
-                            { 0.80f, holds[0] }, { 1, rest[0] } };
-    const float works = eased(0, 0.12f, s) * (1 - eased(0.86f, 1, s));
-    out->palm[SIDE_RIGHT] = along_keys(right, 8, s);
-    out->palm[SIDE_LEFT] = along_keys(left, 5, s);
-    for (int32_t side = 0; side < SIDE_COUNT; side++) {
-        const float down = side == SIDE_RIGHT ? 3 * eased(0.55f, 0.7f, s) : 0;
-        const Vec3 in = { 0, -side_sign(side), -down };
-        out->fingers[side] =
-            vec3_norm(vec3_lerp(out->fingers[side], (Vec3){ 0.9f, 0, -0.35f }, works));
-        out->inward[side] = vec3_norm(vec3_lerp(out->inward[side], in, works));
-    }
-    things->has_stand = s > 0.16f;
-    things->has_stone = s > 0.58f;
-    if (s < 0.38f) {
-        const Vec3 between = vec3_lerp(out->palm[SIDE_LEFT], out->palm[SIDE_RIGHT], 0.5f);
-        things->stand = vec3_sub(vec3_add(between, (Vec3){ 0.02f, 0, 0 }), high);
-    }
-    if (s < 0.84f) {
+    const Vec3 rest = out->palm[SIDE_RIGHT], tub = WHET_TUB_AT_M;
+    const Vec3 put = { tub.x - 0.03f, tub.y - 0.01f, WHET_STONE_TOP_M + 0.030f };
+    const Vec3 above = { put.x, put.y, put.z + 0.09f };
+    const WayKey way[] = { { 0, rest }, { 0.30f, IN_ROBE_M }, { 0.62f, above },
+                           { 0.74f, put }, { 1, rest } };
+    const float works = eased(0, 0.2f, s) * (1 - eased(0.80f, 1, s));
+    out->palm[SIDE_RIGHT] = along_keys(way, 5, s);
+    out->fingers[SIDE_RIGHT] = vec3_norm(
+        vec3_lerp(out->fingers[SIDE_RIGHT], (Vec3){ 0.85f, 0.30f, -0.35f }, works));
+    out->inward[SIDE_RIGHT] =
+        vec3_norm(vec3_lerp(out->inward[SIDE_RIGHT], (Vec3){ -0.3f, 0, -1 }, works));
+    things->has_stone = s > 0.30f;
+    if (s < 0.74f) {
         things->stone = vec3_sub(out->palm[SIDE_RIGHT], vec3_sub(put, things->stone));
     }
 }
 
 /* She takes the ladle, dips it into the water, tips it over the stone and lays it down again. */
 static void hands_wet(const Whetstone *whet, WhetPosture *out, WhetThings *things) {
-    const float s = whet->doing_s, water_m = whet->water_m;
-    const Vec3 over = { 0.58f, 0.20f, 0.50f }, over_cup = { 0.84f, 0.25f, 0.22f };
-    const Vec3 dips = { 0.62f, 0.22f, water_m + 0.29f };
-    const Vec3 dips_cup = { 0.86f, 0.30f, water_m - 0.02f };
-    const Vec3 pours = { 0.49f, 0.22f, 0.64f }, pours_cup = { 0.57f, -0.120f, 0.541f };
-    const WayKey hand[] = { { 0.55f, LADLE_LIES_M }, { 1.05f, over }, { 1.30f, dips },
-                            { 1.45f, dips },
-                         { 2.0f, pours }, { 2.75f, pours }, { 3.25f, LADLE_LIES_M } };
-    const WayKey cup[] = { { 0.55f, CUP_LIES_M }, { 1.05f, over_cup }, { 1.30f, dips_cup },
-                        { 1.45f, dips_cup }, { 2.0f, pours_cup }, { 2.75f, pours_cup },
-                        { 3.25f, CUP_LIES_M } };
-    things->ladle = along_keys(hand, 7, s);
-    things->cup = along_keys(cup, 7, s);
+    const float s = whet->doing_s;
+    const Vec3 dips = { 0.42f, 0.26f, 0.385f }, dips_cup = { 0.47f, 0.42f, 0.075f };
+    const Vec3 lifts = { 0.45f, 0.27f, 0.560f }, lifts_cup = { 0.49f, 0.38f, 0.235f };
+    const Vec3 pours = { 0.45f, 0.33f, 0.370f }, pours_cup = { 0.56f, 0.02f, 0.265f };
+    const WayKey hand[] = { { 0.55f, LADLE_STANDS_M }, { 0.95f, dips }, { 1.10f, dips },
+                            { 1.60f, lifts }, { 2.0f, pours }, { 2.75f, pours },
+                            { 3.05f, lifts }, { 3.35f, LADLE_STANDS_M } };
+    const WayKey cup[] = { { 0.55f, CUP_STANDS_M }, { 0.95f, dips_cup }, { 1.10f, dips_cup },
+                           { 1.60f, lifts_cup }, { 2.0f, pours_cup }, { 2.75f, pours_cup },
+                           { 3.05f, lifts_cup }, { 3.35f, CUP_STANDS_M } };
+    things->ladle = along_keys(hand, 8, s);
+    things->cup = along_keys(cup, 8, s);
     const Vec3 stick = vec3_norm(vec3_sub(things->cup, things->ladle));
-    const float holds = eased(0, 0.5f, s) * (1 - eased(3.3f, 3.7f, s));
+    const float holds = eased(0, 0.5f, s) * (1 - eased(3.4f, 3.7f, s));
     things->held = holds;
     if (whet->has_blade) {
         hands_on_blade(out, whet_pose_contact_m(whet), false);

@@ -11,17 +11,17 @@
 #include "hero_sword.h"
 #include "whetstone.h"
 
-typedef struct { /* against her seat, as WHET_STAND_AT_M */
+typedef struct { /* against her seat, as WHET_TUB_AT_M */
     float lean, twist, bow; /* rad: of the back forward, of the chest to the left, of the head */
     Vec3 palm[SIDE_COUNT], fingers[SIDE_COUNT], inward[SIDE_COUNT]; /* the last two: ways */
     KatanaPose blade; /* out of the sheath only */
 } WhetPosture;
 
-typedef struct { /* what stands before her, against her seat; it is there above 0 */
-    Vec3 stand, stone; /* the middle of their undersides */
-    Vec3 ladle, cup;   /* the end in her hand, and the other one */
-    float has_stand, has_stone;
-    float held; /* 0..1: her left hand is round the ladle */
+typedef struct { /* what she moves, against her seat */
+    Vec3 stone;      /* the middle of its underside; it is there above 0: */
+    float has_stone;
+    Vec3 ladle, cup; /* the end in her hand, and the other one */
+    float held;      /* 0..1: her left hand is round the ladle */
 } WhetThings;
 
 typedef struct {

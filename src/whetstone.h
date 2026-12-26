@@ -22,7 +22,7 @@ typedef enum {
     WHET_NOT, /* she is on her feet and does something else */
     WHET_KNEELS,
     WHET_RESTS,   /* her hands on her thighs */
-    WHET_SETS,    /* the stone on its stand */
+    WHET_SETS,    /* the stone on its plank */
     WHET_WETS,    /* a ladle of water over it */
     WHET_DRAWS,   /* her sword, and lays it on */
     WHET_GRINDS,  /* the blade is on the stone, moving or not */
@@ -33,12 +33,16 @@ typedef enum {
     WHET_RISES
 } WhetDoing;
 
-/* (forward, left, up) from the ground between her feet, metres */
-#define WHET_STAND_AT_M ((Vec3){ 0.570f, -0.120f, 0 })
-#define WHET_STAND_HALF_M ((Vec3){ 0.135f, 0.062f, 0.182f })
-#define WHET_STONE_HALF_M ((Vec3){ 0.108f, 0.038f, 0.026f })
-#define WHET_STONE_TOP_M 0.416f
-#define WHET_WATER_AHEAD_M 0.74f /* the shore, so far before her: her ladle reaches in behind it */
+/* (forward, left, up) from the ground between her feet, metres. A plank lies over a low tub, the
+ * stone on it with its length away from her, and beside it stands a bucket of water. */
+#define WHET_TUB_AT_M ((Vec3){ 0.560f, 0.020f, 0 })
+#define WHET_TUB_M ((Vec2){ 0.175f, 0.110f }) /* half its breadth, its height */
+#define WHET_PLANK_HALF_M ((Vec3){ 0.195f, 0.055f, 0.010f })
+#define WHET_STONE_HALF_M ((Vec3){ 0.105f, 0.036f, 0.016f })
+#define WHET_STONE_TOP_M 0.162f
+#define WHET_BUCKET_AT_M ((Vec3){ 0.470f, 0.420f, 0 })
+#define WHET_BUCKET_M ((Vec2){ 0.105f, 0.170f })
+#define WHET_WATER_AHEAD_M 0.86f /* the shore, so far before her: her things stand dry */
 
 #define WHET_GOOD_RAD 0.26f /* 15 degrees between blade and stone */
 
@@ -59,7 +63,7 @@ typedef struct {
     float doing_s;
     Vec3 at; /* the ground between her feet */
     float heading_rad;
-    float water_m; /* its level over that ground */
+    float water_m; /* the level of the pond over that ground */
     bool has_stone, has_blade, wants_up;
     WhetDoing wish; /* as soon as her hand is still; WHET_NOT: nothing */
     float wet, slurry; /* of the stone, 0..1 */
@@ -90,7 +94,7 @@ static inline bool whetstone_runs(const Whetstone *whet) {
 }
 /* she kneels down there, facing the water, from now on */
 void whetstone_begin(Whetstone *whet, Vec3 at, float heading_rad, float water_m, uint32_t seed);
-/* One step. E: down, then the stone, then water over it; push away and pull back; left
+/* One step. E: the stone, then water over it; push away and pull back; left
  * and right: the angle; J: the other side; Space held: she looks at it; X: up again. */
 void whetstone_step(Whetstone *whet, const Input *in, BladeEdge *edge, float dt_s);
 float whetstone_lasts_s(WhetDoing doing); /* INFINITY: until a key ends it */

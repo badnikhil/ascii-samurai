@@ -6,12 +6,11 @@
 #include "struck.h"
 
 #define RUB_EVERY_STEPS 3 /* one puff runs into the next: no beat in it */
-#define RUB_TABLE_MPS 0.40f
+#define RUB_TABLE_MPS 0.26f
 #define RUN_EVERY_STEPS 4
 /* when in what she does a thing touches another; whet_pose.c has the ways */
-#define STAND_AT_S (0.38f * 3.4f)
-#define STONE_AT_S (0.84f * 3.4f)
-#define DIPS_AT_S 1.27f
+#define STONE_AT_S (0.74f * 2.2f)
+#define DIPS_AT_S 0.85f
 
 /* TASTE: all levels, against the sword's own sounds; no recording was measured */
 /* clang-format off */
@@ -40,7 +39,7 @@ void whet_sounds_hear(WhetSounds *sounds, const Whetstone *whet, const Ears *ear
         return;
     }
     const Vec3 stone = whetstone_place(
-        whet, (Vec3){ WHET_STAND_AT_M.x, WHET_STAND_AT_M.y, WHET_STONE_TOP_M });
+        whet, (Vec3){ WHET_TUB_AT_M.x, WHET_TUB_AT_M.y, WHET_STONE_TOP_M });
     sounds->rubs_in_steps -= sounds->rubs_in_steps > 0;
     sounds->runs_in_steps -= sounds->runs_in_steps > 0;
     if (whet->rubs_mps > 0.02f && sounds->rubs_in_steps == 0) {
@@ -59,11 +58,11 @@ void whet_sounds_hear(WhetSounds *sounds, const Whetstone *whet, const Ears *ear
     if (whet->landed.on_ground > 0 && !whet->pours) {
         add(sounds, &DROP, 1, whet->landed.at, ears, out);
     }
-    if (passes(whet, WHET_SETS, STAND_AT_S) || passes(whet, WHET_SETS, STONE_AT_S)) {
+    if (passes(whet, WHET_SETS, STONE_AT_S)) {
         add(sounds, &SET_DOWN, 1, stone, ears, out);
     }
     if (passes(whet, WHET_WETS, DIPS_AT_S)) {
-        const Vec3 water = whetstone_place(whet, (Vec3){ 0.87f, 0.28f, whet->water_m });
+        const Vec3 water = whetstone_place(whet, WHET_BUCKET_AT_M);
         add(sounds, &DIPS, 1, water, ears, out);
     }
     if (whet->doing == WHET_GRINDS && whet->doing_s == 0) {

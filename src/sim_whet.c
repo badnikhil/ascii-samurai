@@ -92,7 +92,7 @@ static void go_there(Sim *sim) {
         kneel->spot = (Vec2){ at->x, at->y };
         kneel->floor_m = at->z;
         kneel->state = KNEEL_DOWN;
-        const Vec2 stand = vec2_rot((Vec2){ WHET_STAND_AT_M.x, 0 }, kneel->faces_rad);
+        const Vec2 stand = vec2_rot((Vec2){ WHET_TUB_AT_M.x, 0 }, kneel->faces_rad);
         press_grass(&sim->grass, kneel->spot);
         press_grass(&sim->grass, vec2_add(kneel->spot, stand));
     }
@@ -131,7 +131,7 @@ static bool shore_near(const Sim *sim, Vec2 from, float faces_rad, Shore *out) {
                 continue;
             }
             const Vec2 seat = vec2_sub(at, vec2_scale(way, WHET_WATER_AHEAD_M));
-            const Vec2 stand = vec2_add(seat, vec2_scale(way, WHET_STAND_AT_M.x));
+            const Vec2 stand = vec2_add(seat, vec2_scale(way, WHET_TUB_AT_M.x));
             const float seat_m = terrain_height(&sim->terrain, seat.x, seat.y);
             const float stand_m = terrain_height(&sim->terrain, stand.x, stand.y);
             float seat_level_m;
