@@ -10,11 +10,11 @@
 #define SEAM_FALLS_M 0.016f
 #define CUFF_FALLEN 0.80f /* and out of an arm that is held up, down which it slides */
 #define BAG_LONG 0.94f    /* of the net of the cloth */
-#define BAG_CORNER 0.58f  /* the lower corner at the hand is round: so much is left there */
+#define BAG_CORNER 0.42f  /* the lower corner at the hand is round: so much is left there */
 #define BAG_ROUND_FROM 0.62f
 #define BAG_WIDEST_M 0.60f
 #define BAG_HANGING_M 0.24f
-#define BAG_LEAST_M 0.17f /* beside an arm that hangs it is a flat bag still, not a pipe */
+#define BAG_LEAST_M 0.15f /* beside an arm that hangs it is a flat bag still, not a pipe */
 #define BAG_FALLS_BACK 3.0f /* of that: so far it wants to lie behind such an arm */
 #define BAG_FALLS_OUT 0.10f
 /* a cut flings the net of the cloth up over her arm; drawn so it stands there like a board */

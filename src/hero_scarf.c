@@ -7,8 +7,8 @@
 #define FACE_ROWS 46
 #define LOOP_COLS 64
 #define LOOP_ROWS 21
-#define KNOT_COLS 12
-#define KNOT_ROWS 9
+#define KNOT_COLS 24
+#define KNOT_ROWS 19
 
 /* clang-format off */
 /* Over nose, cheeks and jaw, from the middle of the skull: up, half breadth, front, where it is
@@ -54,6 +54,7 @@ static void cut_face(void);
 static void cut_loop(const Loop *loop);
 static void cut_knot(void);
 static float fold(float at);
+static float knot_full(float along, float round_rad);
 
 void hero_scarf_cut(void) {
     cut_face();
@@ -138,18 +139,34 @@ static void cut_loop(const Loop *loop) {
     form_set_shares(shares);
 }
 
+/* One turn of the cloth goes aslant over the other and is drawn in on both sides of it; what
+ * comes out there is creased towards it. A share of its radius, by the way along and round it. */
+static float knot_full(float along, float round_rad) {
+    const float off = along - 0.5f - 0.13f * sinf(round_rad);
+    const float over = shape_smooth(0.20f, 0.13f, fabsf(off));
+    const float pinched = shape_bell(fabsf(off) - 0.215f, 0.045f);
+    const float creases = 0.09f * sinf(6 * round_rad + 9 * off) * (1 - over);
+    return 0.92f + 0.26f * over - 0.34f * pinched + creases + 0.05f * over * sinf(40 * off);
+}
+
 /* where the ends come out */
 static void cut_knot(void) {
     MeshRing rings[KNOT_ROWS];
     Vec3 points[KNOT_ROWS * KNOT_COLS];
     for (int32_t row = 0; row < KNOT_ROWS; row++) {
         const float turn = PI_F * (float)row / (KNOT_ROWS - 1);
-        const float wide = fmaxf(sinf(turn), 0.01f) * (1 + 0.12f * sinf(5 * turn));
+        const float wide = fmaxf(powf(fmaxf(sinf(turn), 0), 0.7f), 0.01f);
         const Vec3 at = vec3_add(KNOT_M, (Vec3){ 0, -0.034f * cosf(turn), 0.004f * cosf(turn) });
         rings[row] = shape_ring(at, (Vec3){ 0, 1, 0 }, (Vec3){ 0, 0, 1 },
                                 (Vec2){ 0.026f * wide, 0.021f * wide });
     }
     mesh_net_round(rings, KNOT_ROWS, KNOT_COLS, points);
+    for (int32_t i = 0; i < KNOT_ROWS * KNOT_COLS; i++) {
+        const Vec3 middle = rings[i / KNOT_COLS].middle;
+        const float full = knot_full((float)(i / KNOT_COLS) / (KNOT_ROWS - 1),
+                                     TAU_F * (float)(i % KNOT_COLS) / KNOT_COLS);
+        points[i] = vec3_lerp(middle, points[i], full);
+    }
     const FormCut cut = { KNOT_COLS, KNOT_ROWS, true, STUFF_SCARF };
     form_cut(&cut, points);
 }

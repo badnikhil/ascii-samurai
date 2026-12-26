@@ -10,6 +10,7 @@
 #include "fight_world.h"
 #include "grass.h"
 #include "hero_drape.h"
+#include "hero_hat.h"
 #include "hero_shown.h"
 #include "look_bamboo.h"
 #include "look_blow.h"
@@ -80,6 +81,7 @@ typedef struct LookScene {
     LookBamboo bamboo;
     HeroShown shown;
     SleeveMemory sleeves;
+    HatSway hat_sway;
     LookSet set; /* mesh: owned. Built once, when `dressed_by` changes */
     void (*dressed_by)(LookSet *set);
     VillageLook village; /* owned */
