@@ -39,7 +39,7 @@ static const float SCARF_LENGTH_M[2] = { 0.80f, 0.60f }; /* the long end and the
 /* The wind field ends at gusts of 5 m; what makes a ribbon flutter are eddies of its own size. */
 #define EDDY_M 0.5f
 #define EDDY_SPREAD 0.25f /* of the wind at the node */
-#define GUST_M 3.0f       /* and what makes a skirt or a sleeve swing are gusts of a body's size */
+#define GUST_M 3.0f       /* and what makes a skirt or a scarf swing are gusts of a body's size */
 #define GUST_SPREAD 0.22f
 #define NOISE_SPREAD 0.164f /* of noise2, sqrt(0.0268) */
 #define EDDY_SEED 0x636C6F74u
@@ -58,7 +58,7 @@ typedef struct {
 /* clang-format off */
 static const OutfitCloth CLOTHS[] = {
     [KIND_TAIL] = {
-        { .cols = 1, .rows = TAIL_ROWS, .held_rows = 2, .bend = 0.9f, .damping_per_s = 1.5f,
+        { .cols = 1, .rows = TAIL_ROWS, .held_rows = 2, .bend = 0.9f, .damping_per_s = 1.3f,
           .drag_per_m = DRAG_PER_M(TAIL_KG / (TAIL_LENGTH_M * TAIL_WIDTH_M)) },
         { UPPER_BODY, 0.02f } },
     [KIND_RIBBON] = { /* silk, sewn double */
@@ -78,9 +78,9 @@ static const OutfitCloth CLOTHS[] = {
           .fold = HAKAMA_FOLD, .bend = 0.6f, .damping_per_s = 1.6f,
           .drag_per_m = DRAG_PER_M(0.24f) },
         { LOWER_BODY, 0.02f } },
-    [KIND_SCARF] = { /* light wool */
+    [KIND_SCARF] = { /* wool, laid double */
         { .cols = SCARF_COLS, .rows = SCARF_ROWS, .held_rows = 1, .fold = 0.72f, .bend = 0.6f,
-          .damping_per_s = 3.0f, .drag_per_m = DRAG_PER_M(0.24f) },
+          .damping_per_s = 1.5f, .drag_per_m = DRAG_PER_M(0.45f) },
         { UPPER_BODY | LOWER_BODY | ARMS, 0.058f } },
 };
 static const struct {
@@ -408,12 +408,14 @@ static void find_eddies(Vec2 *eddies, const HeroCloth *outfit, const WindField *
     for (int32_t i = 0; i < count; i++) {
         eddies[i].y = (noise2(x[i], y[i], EDDY_SEED + 1) - 0.5f) * (EDDY_SPREAD / NOISE_SPREAD);
     }
+    /* not her sleeves: a gust drew them off her forearms */
+    const int32_t below = outfit->cloth.pieces[OUTFIT_SASH_LEFT].first;
     const float larger = EDDY_M / GUST_M;
-    for (int32_t i = 0; i < count; i++) {
+    for (int32_t i = below; i < count; i++) {
         eddies[i].x += (noise2(x[i] * larger, y[i] * larger, EDDY_SEED + 2) - 0.5f) *
                        (GUST_SPREAD / NOISE_SPREAD);
     }
-    for (int32_t i = 0; i < count; i++) {
+    for (int32_t i = below; i < count; i++) {
         eddies[i].y += (noise2(x[i] * larger, y[i] * larger, EDDY_SEED + 3) - 0.5f) *
                        (GUST_SPREAD / NOISE_SPREAD);
     }
