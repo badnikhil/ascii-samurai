@@ -5,10 +5,10 @@
     0.42f /* of the height of the picture, straight up: she stands in its lower third */
 #define TIME_SCALE_COUNT 3
 /* the camera while she kneels at her whetstone; the place is against her seat */
-#define WORK_FROM_M 4.0f
-#define WORK_PITCH_RAD 0.56f
-#define WORK_AT_M ((Vec3){ 0.38f, -0.06f, -0.34f })
-#define LOOK_UP_M 0.24f /* higher while she holds the blade up */
+#define WORK_FROM_M 3.6f
+#define WORK_PITCH_RAD 0.34f
+#define WORK_AT_M ((Vec3){ 0.42f, 0.00f, -0.50f })
+#define LOOK_UP_M 0.30f /* higher while she holds the blade up */
 
 static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, wide, close */
 /* what the time scale key cycles through: real time, the default, a game day in 2.4 minutes */

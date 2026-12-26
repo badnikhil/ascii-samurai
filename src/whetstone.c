@@ -34,7 +34,7 @@
 #define SLURRY_PER_M 0.90f
 #define POURS_FROM_S 2.05f /* of WHET_WETS; whet_pose.c has the ladle there */
 #define POURS_TO_S 2.75f
-#define POURS_FROM_M ((Vec3){ 0.560f, 0.020f, 0.250f })
+#define POURS_FROM_M ((Vec3){ 0.620f, 0.000f, 0.250f })
 
 #define DROP_LASTS_S 2.0f
 

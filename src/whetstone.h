@@ -35,14 +35,14 @@ typedef enum {
 
 /* (forward, left, up) from the ground between her feet, metres. A plank lies over a low tub, the
  * stone on it with its length away from her, and beside it stands a bucket of water. */
-#define WHET_TUB_AT_M ((Vec3){ 0.560f, 0.020f, 0 })
+#define WHET_TUB_AT_M ((Vec3){ 0.620f, 0.000f, 0 })
 #define WHET_TUB_M ((Vec2){ 0.175f, 0.110f }) /* half its breadth, its height */
 #define WHET_PLANK_HALF_M ((Vec3){ 0.195f, 0.055f, 0.010f })
 #define WHET_STONE_HALF_M ((Vec3){ 0.105f, 0.036f, 0.016f })
 #define WHET_STONE_TOP_M 0.162f
-#define WHET_BUCKET_AT_M ((Vec3){ 0.470f, 0.420f, 0 })
+#define WHET_BUCKET_AT_M ((Vec3){ 0.560f, 0.400f, 0 })
 #define WHET_BUCKET_M ((Vec2){ 0.105f, 0.170f })
-#define WHET_WATER_AHEAD_M 0.86f /* the shore, so far before her: her things stand dry */
+#define WHET_WATER_AHEAD_M 0.92f /* the shore, so far before her: her things stand dry */
 
 #define WHET_GOOD_RAD 0.26f /* 15 degrees between blade and stone */
 

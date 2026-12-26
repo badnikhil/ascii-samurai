@@ -30,8 +30,8 @@
 
 /* the stone comes out of the fold of her robe; the ladle stands in the bucket */
 static const Vec3 IN_ROBE_M = { 0.17f, -0.03f, 0.66f };
-static const Vec3 LADLE_STANDS_M = { 0.41f, 0.25f, 0.420f };
-static const Vec3 CUP_STANDS_M = { 0.47f, 0.42f, 0.110f };
+static const Vec3 LADLE_STANDS_M = { 0.50f, 0.24f, 0.420f };
+static const Vec3 CUP_STANDS_M = { 0.56f, 0.40f, 0.110f };
 
 typedef struct {
     float at_s;
@@ -270,17 +270,17 @@ static void trunk_for(const Whetstone *whet, WhetPosture *out) {
     const float s = whet->doing_s, bows = eased(0.5f, 1.2f, s) * (1 - eased(2.7f, 3.4f, s));
     switch (whet->doing) {
     case WHET_SETS:
-    case WHET_PACKS: *out = (WhetPosture){ .lean = 0.92f, .twist = 0.05f, .bow = 0.95f }; break;
+    case WHET_PACKS: *out = (WhetPosture){ .lean = 0.92f, .twist = 0.05f, .bow = 0.66f }; break;
     case WHET_WETS:
-        *out = (WhetPosture){ .lean = 0.80f + 0.05f * bows, .twist = -0.30f * bows, .bow = 0.85f };
+        *out = (WhetPosture){ .lean = 0.80f + 0.05f * bows, .twist = -0.30f * bows, .bow = 0.62f };
         break;
     case WHET_DRAWS:
     case WHET_SHEATHES:
     case WHET_TURNS:
     case WHET_GRINDS:
-        *out = (WhetPosture){ .lean = 1.02f + 0.10f * ahead,
+        *out = (WhetPosture){ .lean = 1.08f + 0.10f * ahead,
                               .twist = 0.10f + 0.20f * ahead,
-                              .bow = 1.00f + 0.04f * ahead };
+                              .bow = 0.66f + 0.04f * ahead };
         break;
     case WHET_LOOKS: *out = (WhetPosture){ .lean = 0.22f, .twist = -0.10f, .bow = 0.58f }; break;
     default: *out = (WhetPosture){ .lean = 0.20f, .bow = 0.45f }; break;
@@ -335,9 +335,9 @@ static void hands_set_stone(float s, WhetPosture *out, WhetThings *things) {
 /* She takes the ladle, dips it into the water, tips it over the stone and lays it down again. */
 static void hands_wet(const Whetstone *whet, WhetPosture *out, WhetThings *things) {
     const float s = whet->doing_s;
-    const Vec3 dips = { 0.42f, 0.26f, 0.385f }, dips_cup = { 0.47f, 0.42f, 0.075f };
-    const Vec3 lifts = { 0.45f, 0.27f, 0.560f }, lifts_cup = { 0.49f, 0.38f, 0.235f };
-    const Vec3 pours = { 0.45f, 0.33f, 0.370f }, pours_cup = { 0.56f, 0.02f, 0.265f };
+    const Vec3 dips = { 0.51f, 0.25f, 0.385f }, dips_cup = { 0.56f, 0.40f, 0.075f };
+    const Vec3 lifts = { 0.51f, 0.26f, 0.560f }, lifts_cup = { 0.57f, 0.36f, 0.235f };
+    const Vec3 pours = { 0.51f, 0.31f, 0.370f }, pours_cup = { 0.62f, 0.00f, 0.265f };
     const WayKey hand[] = { { 0.55f, LADLE_STANDS_M }, { 0.95f, dips }, { 1.10f, dips },
                             { 1.60f, lifts }, { 2.0f, pours }, { 2.75f, pours },
                             { 3.05f, lifts }, { 3.35f, LADLE_STANDS_M } };
@@ -411,8 +411,11 @@ static float pose_arm(const Reach *reach, int32_t side, float grip, Skeleton *bo
     const Vec3 wrist = vec3_add(shoulder, vec3_scale(arm, held_m / fmaxf(far_m, 1e-6f)));
     /* the elbow hangs out and back; more so for a hand that is close to her, as at the sheath */
     const float near = 1 - smoothf(0.26f, 0.42f, far_m), out = side_sign(side);
+    const Vec3 hangs = { -0.45f - 0.55f * near, (0.60f - 0.42f * near) * out, -0.55f };
+    /* her left knee is up: that arm goes round before it */
+    const Vec3 round = { 0.55f, 0.75f, 0.25f };
     const Vec3 pole = body_axes_vector(
-        &body->chest, (Vec3){ -0.45f - 0.55f * near, (0.60f - 0.42f * near) * out, -0.55f });
+        &body->chest, side == SIDE_LEFT ? vec3_lerp(round, hangs, near) : hangs);
     body->joint[JOINT_WRIST + side] = wrist;
     body->joint[JOINT_ELBOW + side] =
         limb_middle_joint(shoulder, wrist, (LimbLengths){ UPPER_ARM_M, FOREARM_M }, pole);
