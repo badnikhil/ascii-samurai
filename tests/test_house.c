@@ -67,18 +67,18 @@ TEST(she_goes_in_sits_by_the_fire_and_shuts_the_door_behind_her) {
     play_to(&scene, 2.1f);
     CHECK(her_place(&scene).y < LANE_HOUSE_SOUTH_M - 0.2f); /* the shut door is solid */
     CHECK_NEAR(house_open_share(&sim->house), 0, 1e-6f);
-    play_to(&scene, 5.0f);
+    play_to(&scene, 5.5f);
     CHECK(house_open_share(&sim->house) > 0.9f);
-    play_to(&scene, 7.3f);
+    play_to(&scene, 7.9f);
     CHECK(sim->house.within == 1);
     CHECK_NEAR(her_place(&scene).z, LANE_FLOOR_M, 1e-3f);
-    play_to(&scene, 13);
+    play_to(&scene, 14);
     CHECK(sim->sit.sits && hero_seiza_is_settled(&sim->seiza));
     CHECK_NEAR(sim->gait.body.joint[JOINT_PELVIS].z, LANE_FLOOR_M + 0.245f, 0.01f);
-    play_to(&scene, 18.9f);
+    play_to(&scene, 19.5f);
     CHECK(!sim->sit.sits && !sim->seiza.is_on);
     CHECK_NEAR(sim->gait.body.joint[JOINT_PELVIS].z, LANE_FLOOR_M + HIP_HEIGHT_M, 0.06f);
-    play_to(&scene, 25);
+    play_to(&scene, 26);
     CHECK(her_place(&scene).y < LANE_HOUSE_SOUTH_M);
     CHECK_NEAR(house_open_share(&sim->house), 0, 0.05f);
     scene_shutdown(&scene);

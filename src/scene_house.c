@@ -38,11 +38,15 @@ static void go_in_and_out(Input *in, uint32_t step) {
         Vec2 move;
         bool interacts; /* at from_s */
     } DOES[] = {
-        { 0.5f, 1.9f, { 0, 1 }, false },      { 2.2f, 2.2f, { 0, 0 }, true },
-        { 5.0f, 6.0f, { 0, 1 }, false },      { 6.0f, 6.9f, { 0.45f, 0.89f }, false },
-        { 7.4f, 7.4f, { 0, 0 }, true },       { 16.0f, 16.0f, { 0, 0 }, true },
-        { 19.0f, 20.1f, { -0.35f, -0.93f }, false }, { 20.1f, 21.1f, { 0, -1 }, false },
-        { 21.4f, 21.4f, { 0, 0 }, true },
+        { 0.5f, 1.9f, { 0, 1 }, false },
+        { 2.2f, 2.2f, { 0, 0 }, true },
+        { 5.6f, 6.6f, { 0, 1 }, false },
+        { 6.6f, 7.5f, { 0.45f, 0.89f }, false },
+        { 8.0f, 8.0f, { 0, 0 }, true },
+        { 16.6f, 16.6f, { 0, 0 }, true },
+        { 19.6f, 20.7f, { -0.35f, -0.93f }, false },
+        { 20.7f, 21.7f, { 0, -1 }, false },
+        { 22.0f, 22.0f, { 0, 0 }, true },
     };
     *in = input_neutral();
     for (size_t i = 0; i < sizeof DOES / sizeof DOES[0]; i++) {

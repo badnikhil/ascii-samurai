@@ -126,6 +126,19 @@ vec2 lamp_on_land(vec3 pos) {
     return vec2(lamp_sum(pos, vec3(0.0, 0.0, 1.0), ON_SOIL));
 }
 
+// Paper of a door, seen from outside: how much of the light of the room comes to it from behind. Who walks there is a shadow on it.
+float light_behind(vec3 pos, vec3 normal) {
+    float all = 1e-4, there = 1e-4;
+    for (int i = 0; i < min(lamp_count.x, LAMPS_WITH_SHADOW); i++) {
+        vec3 way = lamp_rest[i].xyz - pos;
+        float far2 = dot(way, way);
+        if (lamp_door[i].w < 0.5 || dot(way, normal) > 0.0 || far2 > LAMP_REACH_M * LAMP_REACH_M) continue;
+        float falls = lamp_falls(far2);
+        all += lamp_rest[i].w * falls;
+        there += lamp_now[i].w * falls * lamp_free(i, pos - normal * 0.10, lamp_now[i].xyz);
+    }
+    return there / all;
+}
 // The same as if nothing moved or stood in the way. Which sign stands somewhere goes by this one: it must
 // not change when a flame flickers or when she passes.
 float lamp_sum_still(vec3 pos, vec3 normal) {

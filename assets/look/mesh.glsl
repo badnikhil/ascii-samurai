@@ -60,6 +60,7 @@ void main() {
         if (vStuff == 21 || vStuff == 22) fill = mix(paper_dark(stage_here(normalize(vNormal))) * 0.42, fill, paper_lit(uint(vPart)));
         if (vStuff == 23) fill *= paper_lit(uint(vPart));
         if (vStuff == SHOJI || vStuff == LANTERN) fill = mix(vec3(0.155, 0.140, 0.108) * no_light_behind(), vec3(0.060, 0.016, 0.003), paper_lit(uint(vPart)));
+        if (vStuff == SHOJI) fill *= mix(1.0, mix(0.12, 1.5, min(light_behind(vPos, normalize(vNormal)), 1.2)), lamps_left()); // whoever walks behind it
         if (vStuff == SET_WOOD) fill = mix(vec3(0.015, 0.010, 0.006), vec3(0.010, 0.0045, 0.0018), lamps_left());
         if (vStuff == SET_STONE || vStuff == WARM_STONE || vStuff == SET_LEAF) { // closed bodies: light above, dark at the side, face by face
             vec3 flat_ = normalize(cross(dFdx(vPos), dFdy(vPos)));

@@ -13,9 +13,11 @@
 #define FIRST_GLYPH ' '
 #define OVER_ROOF_M (LANE_RIDGE_TOP_M + 0.1f)
 #define LANE_RIDGE_TOP_M 5.3f
+#define LANTERN_HALF_M 0.27f
 #define EAVES_M 0.85f /* the roof and the lanterns reach so far beyond the house */
 
 static void open_house(LookScene *look, const Dwelling *house, float alpha);
+static void put_out_lanterns(LookScene *look);
 static void add_fire(LookScene *look, Vec3 ash);
 static void add_sign(LookScene *look, Vec3 at, Vec2 size_m, char glyph, float tone);
 static float draw(int32_t i, int32_t which);
@@ -47,6 +49,17 @@ static void open_house(LookScene *look, const Dwelling *house, float alpha) {
     look->cut.out = (Vec4){ at.x + LANE_HOUSE_WEST_M - EAVES_M,
                             at.y + LANE_HOUSE_SOUTH_M - LANE_DECK_M - 0.2f,
                             at.y + LANE_HOUSE_NORTH_M + EAVES_M, at.z + LANE_WALL_TOP_M + 0.001f };
+    put_out_lanterns(look);
+}
+
+/* Those under the eaves go with the eaves: the air would shine round a lantern that is not there. */
+static void put_out_lanterns(LookScene *look) {
+    for (int32_t i = 0; i < LAMPS_SHINING; i++) {
+        LampLight *light = &look->lamps.lights[i];
+        if (light->lamp >= 0 && look->set.lamp[light->lamp].kind == LAMP_HANGS) {
+            light->now *= clampf((look->cut.in.w - light->at.z) / LANTERN_HALF_M, 0, 1);
+        }
+    }
 }
 
 /* Tongues that rise out of the embers, narrow, tear off and are gone; each sign is on its own way,
@@ -68,12 +81,12 @@ static void add_fire(LookScene *look, Vec3 ash) {
         /* all of them lean and swing with the air that they draw up */
         const float sway = 0.07f * part * sinf(5.3f * t + 2.1f * part);
         const Vec3 at = { ash.x + far * cosf(turn) + sway, ash.y + far * sinf(turn) - 0.5f * sway,
-                          ash.z + 0.05f + 0.66f * reach * part };
+                          ash.z + 0.05f + 0.80f * reach * part };
         const float wide = 1.05f - 0.45f * part;
         const char glyph = part < 0.25f ? "#@&%"[nth & 3] : part < 0.65f ? "()$*"[nth & 3]
                                                                          : "^'!~"[nth & 3];
         add_sign(look, at, (Vec2){ 0.062f * wide, 0.095f * wide }, glyph,
-                 (0.95f - 0.70f * part) * (0.55f + 0.45f * draw(nth, 6)));
+                 (1.10f - 0.75f * part) * (0.55f + 0.45f * draw(nth, 6)));
     }
     for (int32_t i = 0; i < SPARKS; i++) {
         const float turns = t * (0.33f + 0.2f * draw(i, 7)) + draw(i, 8), part = turns - floorf(turns);

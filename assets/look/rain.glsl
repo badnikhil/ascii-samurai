@@ -119,9 +119,9 @@ void landing(bool is_ring) {
     lottery ^= hash_u(uint(int(floor(turns))));
     vec2 xy = uTile.xy + vec2(draw(), draw()) * uTile.z, top = top_at(xy);
     float strong = draw(), other = draw();
-    if (top.y == ROOF && is_open_house()) return;
     uint each = hash_u(lottery + uint(nth) * 101u);
     vec3 pos = vec3(xy, top.x);
+    if (is_before_room(pos)) return;
     bool is_water = top.y == WATER || (top.y == GROUND && (pond_at(xy) < 0.97 || puddle_at(xy) > 0.0));
     if (is_ring && !is_water) return;
     vec4 light = water_light(pos);

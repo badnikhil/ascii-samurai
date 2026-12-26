@@ -24,10 +24,10 @@ static const SetWeave MATS = { "=#==#=", SET_TATAMI, { 0.060f, 0.066f }, 0.80f, 
 static const SetWeave MAT_EDGES = { "#", SET_INDIGO, { 0.050f, 0.050f }, 1.2f, 0.0f };
 static const SetWeave FRAME = { "=H=", SET_WOOD, { 0.070f, 0.080f }, 1.6f, 0.10f };
 static const SetWeave POSTS = { "|l|H|I", SET_BEAM, { 0.055f, 0.110f }, 1.6f, 0.15f };
-static const SetWeave PANELS = { "||l|!:|i", SET_BEAM, { 0.080f, 0.125f }, 0.85f, 0.30f };
-static const SetWeave PLASTER = { "%#%x%", SET_PLASTER, { 0.055f, 0.074f }, 0.42f, 0.25f };
+static const SetWeave PANELS = { "||l|!|H|", SET_BEAM, { 0.062f, 0.110f }, 1.6f, 0.40f };
+static const SetWeave PLASTER = { "%#8%&", SET_PLASTER, { 0.050f, 0.056f }, 0.75f, 0.30f };
 static const SetWeave IRON = { "%#", SET_STONE, { 0.040f, 0.046f }, 1.1f, 0.10f };
-static const SetWeave EDGE = { "=", SET_STRAW, { 0.075f, 0.060f }, 1.0f, 0.08f };
+static const SetWeave EDGE = { "#", SET_STRAW, { 0.060f, 0.055f }, 2.6f, 0.06f };
 
 const LaneThing LANE_THINGS_M[LANE_THINGS] = { { { -6.20f, 6.02f, -5.20f, 6.46f }, 0.86f },
                                                { { 0.20f, 5.30f, 1.40f, 6.36f }, 0.40f },

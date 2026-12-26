@@ -164,7 +164,7 @@ static void add_doors(LookSet *set) {
 /* Where the house is cut open while she is inside, there is its wood: pale and whole. It lies in
  * the walls and behind the doors, and nothing else shows it. */
 static void add_edge(LookSet *set, float west, float north, Vec2 size_m) {
-    static const SetWeave GRAIN = { "=", SET_STRAW, { 0.075f, 0.060f }, 1.0f, 0.08f };
+    static const SetWeave GRAIN = { "#", SET_STRAW, { 0.060f, 0.055f }, 2.6f, 0.06f };
     const SetFace edge = set_face_up(west, north, LANE_CUT_M - 0.004f);
     set_cover(set, &edge, size_m, &GRAIN);
 }
@@ -172,8 +172,8 @@ static void add_edge(LookSet *set, float west, float north, Vec2 size_m) {
 static void add_cut_edges(LookSet *set) {
     const float door_west = LANE_DOOR_M.x - 0.5f * LANE_DOOR_WIDE_M,
                 door_east = door_west + LANE_DOOR_WIDE_M, thick = 0.13f;
-    add_edge(set, WEST - 0.04f, SOUTH + 0.11f, (Vec2){ door_west - WEST + 0.04f, 0.06f });
-    add_edge(set, door_east, SOUTH + 0.11f, (Vec2){ EAST - door_east, 0.10f });
+    add_edge(set, WEST - 0.04f, SOUTH + 0.11f, (Vec2){ door_west - WEST + 0.04f, 0.045f });
+    add_edge(set, door_east, SOUTH + 0.11f, (Vec2){ EAST - door_east, 0.045f });
     add_edge(set, WEST - 0.04f, NORTH, (Vec2){ thick, NORTH - SOUTH - 0.11f });
     for (int32_t i = 0; i <= BAYS; i++) {
         if (lane_house_has_post(i)) {
@@ -210,7 +210,7 @@ static void add_shoji(LookSet *set, float west, float y) {
 
 /* the light on one pane, by what is behind it */
 static void add_paper_signs(LookSet *set, const SetFace *paper, Vec2 clear, int32_t seed) {
-    enum { ACROSS = 5, DOWN = 3 };
+    enum { ACROSS = 8, DOWN = 5 }; /* so small that a shadow on them has a shape */
     const Vec2 cell = { clear.x / ACROSS, clear.y / DOWN };
     for (int32_t i = 0; i < ACROSS * DOWN; i++) {
         const Vec2 at = { ((float)(i % ACROSS) + 0.5f) * cell.x,

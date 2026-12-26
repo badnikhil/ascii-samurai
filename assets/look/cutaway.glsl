@@ -2,7 +2,7 @@
 uniform vec4 uCutIn, uCutOut, uCutRoom;
 bool is_open_house() { return uCutIn.w != 0.0; }
 // what of the light of the sky comes to a place: in the room hardly any
-float under_sky(vec3 pos) { return is_open_house() && pos.x > uCutIn.x && pos.y > uCutIn.y && pos.x < uCutRoom.x && pos.y < uCutRoom.y ? 0.30 : 1.0; }
+float under_sky(vec3 pos) { return is_open_house() && pos.x > uCutIn.x && pos.y > uCutIn.y && pos.x < uCutRoom.x + 0.05 && pos.y < uCutRoom.y + 0.05 ? 0.30 : 1.0; }
 // Does it hang in the air between the eye and the room, or in the room itself? Then it is on the roof that is not drawn.
 bool is_before_room(vec3 pos) {
     if (!is_open_house()) return false;
