@@ -26,8 +26,8 @@ int land_of_square() {
         vec2 off = abs(low + 0.5 * uRing.z - origin.xy - cracks[i].xy) - 0.5 * uRing.z;
         if (cracks[i].z > 0.0 && max(off.x, off.y) < cracks[i].z) return LAND_CRACKED;
     }
-    int lod = max(int(floor(log2(uRing.z / 4.0) + 0.5)), 0);
-    ivec2 at = ivec2(floor((low + 0.25) / (4.0 * exp2(float(lod)))));
+    int lod = max(int(floor(log2(uRing.z / LOOK_SQUARE_M) + 0.5)), 0);
+    ivec2 at = ivec2(floor((low + 0.25) / (LOOK_SQUARE_M * exp2(float(lod)))));
     if (any(lessThan(at, ivec2(0))) || any(greaterThanEqual(at, textureSize(uSquares, lod)))) return LAND_WILD;
     return int(texelFetch(uSquares, at, lod).r);
 }

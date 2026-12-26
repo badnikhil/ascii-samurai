@@ -8,7 +8,7 @@
 #include "look_land.h"
 #include "must_check.h"
 
-#define LOOK_SQUARE_M 4 /* as in wild_land.glsl */
+#define LOOK_SQUARE_M 2 /* as in wild_land.glsl */
 
 /* each has all that the ones before it have; numbers that the shader knows by the same names */
 #define LAND_PLAIN 0   /* earth, leaves, trodden ground, grass */

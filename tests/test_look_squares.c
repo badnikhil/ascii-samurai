@@ -31,7 +31,7 @@ TEST(dry_earth_is_plain_and_beyond_it_is_wild) {
     look_squares_free(&squares);
 }
 
-/* what the shader asks for lies up to three posts from the pixel */
+/* the water itself is asked for within a post of the pixel, the stones on its bank within three */
 TEST(water_marks_all_squares_from_which_it_is_asked_for) {
     static Small small;
     LookSquares squares;
@@ -41,10 +41,12 @@ TEST(water_marks_all_squares_from_which_it_is_asked_for) {
     REQUIRE(look_squares_make(&squares, &small.land, SEA_M));
     for (int32_t post = 0; post < SIDE * SIDE; post++) {
         const int32_t col = post % SIDE, row = post / SIDE;
-        const bool is_near = abs(col - x) <= 3 && abs(row - y) <= 3;
+        const int32_t off = abs(col - x) > abs(row - y) ? abs(col - x) : abs(row - y);
         const uint8_t land = square_of(&squares, col, row);
-        CHECK(!is_near || land == LAND_WILD);
-        CHECK(land == LAND_PLAIN || (abs(col - x) <= 6 && abs(row - y) <= 6));
+        CHECK(off > 1 || land == LAND_WILD);
+        CHECK(off > 3 || land >= LAND_BANK);
+        CHECK(off <= 1 + LOOK_SQUARE_M || land != LAND_WILD);
+        CHECK(off <= 3 + LOOK_SQUARE_M || land == LAND_PLAIN);
     }
     look_squares_free(&squares);
 }

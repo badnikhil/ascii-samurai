@@ -8,6 +8,8 @@
 // trod they lie the way she went and gleam.
 // from the line of a blade to the edge of its ink, in lengths of a sign
 float ink_reach(float near) { return mix(0.17, 0.24, near); }
+// no ink is farther than this beside the bend of a blade, in lengths of a sign; and a pixel more
+float ink_beside(bool lies, float near) { return lies ? 0.18 : mix(0.07, 0.16, near); }
 const float PLUME_FROM = 0.62, PLUME_WIDE = 0.055; // from there up it is seed head; half its breadth; in lengths of the blade
 #ifdef VERTEX
 layout(location = 0) in vec2 aTile;
@@ -147,8 +149,8 @@ void main() {
     vFirst = mix(0.15 + 0.85 * unit(hash_u(vSeed)), 1.0, vNear);
 
     // it bends to one side, so its ground reaches there only: empty pixels are what costs time here
-    float room = ink_reach(vNear) * mix(1.0, 1.3, vNear) * px / letters + 1.0;
-    if (vPlume > 0.0) room = max(room, PLUME_WIDE * 1.4 * px + 2.0);
+    float room = ink_beside(is_down, vNear) * px / letters + 1.75;
+    if (vPlume > 0.0) room = max(0.31 * px / letters + 1.0, PLUME_WIDE * 1.4 * px + 2.0);
     vec2 swing = vec2(min(min(vKinks.z, vKinks.w), 0.0), max(max(vKinks.z, vKinks.w), 0.0)) * mix(1.0, 1.15, vNear);
     vAt = vec2(corner.x < 0.0 ? swing.x - room : swing.y + room, corner.y);
     gl_Position = corner.y > 0.5 ? tip : foot;
@@ -234,7 +236,7 @@ void main() {
     bool is_wavy = (vSeed & 1024u) != 0u;
     float letters = vLine.w;
     // most pixels are beside the blade: out with them before the work begins
-    if (!(vPlume > 0.0 && vAt.y > PLUME_FROM) && abs(vAt.x - aside_at(vAt.y)) > (vGlyph < -1.5 ? 0.18 : mix(0.07, 0.16, vNear)) * vLine.z / letters + 1.0) discard;
+    if (!(vPlume > 0.0 && vAt.y > PLUME_FROM) && abs(vAt.x - aside_at(vAt.y)) > ink_beside(vGlyph < -1.5, vNear) * vLine.z / letters + 1.0) discard;
     float down = clamp(1.0 - vAt.y, 0.0, 1.0);
     down = (vNear > 0.0 ? pow(down, crowd()) : down) * letters;
     float nth = max(floor(down - vFirst + 0.5), 0.0);
