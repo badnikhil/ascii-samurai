@@ -52,6 +52,7 @@
 #define DRIES_S 1.6f
 #define DROP_LEAST_M 0.007f
 #define DROP_MOST_M 0.017f
+#define DROPS_FROM_M 0.07f
 #define DROPS_RING 0.35f
 #define DROP_AIR_PER_S 0.6f
 
@@ -259,7 +260,7 @@ static void close_on(KoiCatch *hand, Koi *koi, const HeroKneel *kneel) {
     hand->rests_s = 0.10f; /* it does not wait */
     hand->beats_s = 0;
     koi_add_ring(koi, pose.at_m, 2);
-    splash(hand, (Vec3){ pose.at_m.x, pose.at_m.y, koi->pond.surface_m }, 9, 1.1f);
+    splash(hand, (Vec3){ pose.at_m.x, pose.at_m.y, koi->pond.surface_m }, 26, 1.35f);
     tell(hand, CATCH_CAUGHT, palm, best);
 }
 
@@ -309,7 +310,8 @@ static void beat(KoiCatch *hand, const KoiFish *fish, float both, float dt_s) {
         const float pull_n = koi_mass_kg(fish->length_m) *
                              lerpf(PULL_LEAST_MPS2, PULL_MOST_MPS2, hand->pull) *
                              expf(-hand->held_s / TIRES_S);
-        const float holds_n = 2 * SLIME_FRICTION * PRESS_N * lerpf(0.4f, 1, hand->fits) * (1 + both);
+        const float hand_n = 2 * SLIME_FRICTION * PRESS_N * lerpf(0.4f, 1, hand->fits);
+        const float holds_n = hand_n * (1 + both);
         if (pull_n > holds_n) {
             const Vec2 aside = { hand->nose.x, hand->nose.y };
             hand->hold = CATCH_FALLS;
@@ -345,7 +347,7 @@ static void fall(KoiCatch *hand, Koi *koi, float dt_s) {
     const Vec3 there = { hand->at.x, hand->at.y, koi->pond.surface_m };
     const float hard = clampf((mps - SOFT_FALL_MPS) / (HARD_FALL_MPS - SOFT_FALL_MPS), 0, 1);
     koi_add_ring(koi, (Vec2){ there.x, there.y }, 1.5f + 1.5f * hard);
-    splash(hand, there, 6 + (int32_t)(10 * hard), 0.8f * mps);
+    splash(hand, there, 12 + (int32_t)(20 * hard), 0.8f * mps);
     tell(hand, CATCH_SPLASH, there, fminf(mps / HARD_FALL_MPS, 1));
     koi->fish[hand->which].now.under_m = under_m;
     koi->fish[hand->which].speed_mps = vec2_len((Vec2){ hand->vel_mps.x, hand->vel_mps.y });
@@ -379,9 +381,9 @@ static void show(const KoiCatch *hand, Koi *koi, float dt_s) {
 static void splash(KoiCatch *hand, Vec3 at, int32_t count, float mps) {
     for (int32_t i = 0; i < count; i++) {
         const float turn = TAU_F * rng_unit(&hand->rng);
-        const float out = mps * rng_range(&hand->rng, 0.15f, 0.65f);
+        const float out = mps * rng_range(&hand->rng, 0.15f, 0.85f);
         hand->drops[hand->dropped++ % CATCH_WATER_DROPS] = (WaterDrop){
-            vec3_add(at, (Vec3){ 0.04f * cosf(turn), 0.04f * sinf(turn), 0.01f }),
+            vec3_add(at, (Vec3){ DROPS_FROM_M * cosf(turn), DROPS_FROM_M * sinf(turn), 0.01f }),
             { out * cosf(turn), out * sinf(turn), mps * rng_range(&hand->rng, 0.7f, 2.0f) },
             rng_range(&hand->rng, DROP_LEAST_M, DROP_MOST_M)
         };

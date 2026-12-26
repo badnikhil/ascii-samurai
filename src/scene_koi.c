@@ -1,5 +1,5 @@
-/* scene koi: the pond of the lane on a morning in June. She stands a step from the edge; run without
- * keys she kneels, waits until the fish are back, takes one and lets it go. */
+/* scene koi: the pond of the lane on a morning in June. She stands a step from the edge; run
+ * without keys she kneels, waits until the fish are back, takes one and lets it go. */
 #include "lane_set.h"
 #include "scene_list.h"
 

@@ -112,7 +112,8 @@ void sim_koi_step(Sim *sim) {
                    &(CatchAround){ kneel, &sim->gait, her_mps, &sim->sky, sim->kneel_wish.sinks },
                    SIM_DT_S);
     const bool in_water = kneel->palm[SIDE_RIGHT].z < kneel->surface_m;
-    const Vec2 ahead = vec2_rot((Vec2){ KNEEL_TO_WATER_M + LURE_AHEAD_M, -0.10f }, kneel->faces_rad);
+    const Vec2 before_her = { KNEEL_TO_WATER_M + LURE_AHEAD_M, -0.10f };
+    const Vec2 ahead = vec2_rot(before_her, kneel->faces_rad);
     const Vec2 behind = vec2_rot((Vec2){ LURE_BEHIND_M, 0 }, kneel->faces_rad);
     const Vec2 palm = { kneel->palm[SIDE_RIGHT].x, kneel->palm[SIDE_RIGHT].y };
     const KoiAround around = {

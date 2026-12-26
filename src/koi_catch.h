@@ -1,7 +1,7 @@
 /* koi_catch: her hand and the koi. A fish darts off from what moves fast near it: a hand in the
  * water, one over it, a shadow that falls on it, a step it feels through the ground. Between that
- * and its start lies the time its nerves and its bend take, and only a hand that has closed on it by
- * then has it. In the hand it beats now and then, and slips out when it pulls harder than wet
+ * and its start lies the time its nerves and its bend take, and only a hand that has closed on it
+ * by then has it. In the hand it beats now and then, and slips out when it pulls harder than wet
  * fingers hold: the heavy ones nearly always.
  *
  * events[] is for whoever makes it heard or seen: count goes up by one each time. */
@@ -29,7 +29,7 @@ typedef struct {
     float hard; /* 1: as hard as they come */
 } CatchEvent;
 
-#define CATCH_WATER_DROPS 32
+#define CATCH_WATER_DROPS 64
 typedef struct {
     Vec3 at, vel_mps;
     float size_m; /* 0: none */

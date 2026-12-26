@@ -48,6 +48,7 @@
 #define ON_THIGH_M 0.115f
 #define BOWS_RAD 0.34f /* on her way down and up */
 #define FEET_EASE_S 0.12f
+#define GOES_AHEAD_M 0.05f /* her weight over the front foot, on the way */
 #define SETTLES_M 0.014f
 #define BREATHS_HZ 0.24f
 #define BREATH_RAD 0.010f
@@ -221,8 +222,8 @@ static Stance legs_of(const HeroKneel *kneel) {
     Stance stance = { .pelvis_rad = kneel->faces_rad };
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const float share = shape_smooth(GOES[side].x, GOES[side].y, d);
-        Vec3 at = vec3_lerp(kneel->stood[side], from_spot(kneel, (Vec3){ FEET[side].x, FEET[side].y, 0 }),
-                            share);
+        const Vec3 there = from_spot(kneel, (Vec3){ FEET[side].x, FEET[side].y, 0 });
+        Vec3 at = vec3_lerp(kneel->stood[side], there, share);
         at.z += 0.055f * sinf(PI_F * share);
         const float yaw = kneel->faces_rad + (side == SIDE_LEFT ? FRONT_YAW_RAD : 0);
         stance.foot[side] = (StanceFoot){
@@ -239,10 +240,12 @@ static void bend(const HeroKneel *kneel, const HeroGait *gait, float lean_rad, S
     const float reaches = clampf((lean_rad - LEAN_RAD) / (LEAN_MOST_RAD - LEAN_RAD), 0, 1);
     const float ahead_m = lerpf(HIPS_BACK_M, HIPS_AHEAD_M, reaches), off_m = ahead_m - KNEE_AHEAD_M;
     const float settles_m = SETTLES_M * sinf(PI_F * clampf((d - 0.80f) / 0.20f, 0, 1));
-    const Vec3 low = { ahead_m, 0, KNEE_UP_M + sqrtf(THIGH_M * THIGH_M - off_m * off_m) - settles_m };
+    const float over_knee_m = sqrtf(THIGH_M * THIGH_M - off_m * off_m);
+    const Vec3 low = { ahead_m, 0, KNEE_UP_M + over_knee_m - settles_m };
     const Vec3 up = { kneel->spot.x, kneel->spot.y, kneel->floor_m + gait->hips_m };
     stance->hips = vec3_lerp(up, from_spot(kneel, low), share);
-    stance->hips = vec3_add(stance->hips, way_of(kneel, (Vec3){ 0.05f * sinf(PI_F * share), 0, 0 }));
+    const Vec3 forward = { GOES_AHEAD_M * sinf(PI_F * share), 0, 0 };
+    stance->hips = vec3_add(stance->hips, way_of(kneel, forward));
     const float breath = BREATH_RAD * sinf(TAU_F * BREATHS_HZ * kneel->time_s);
     const float bows = lerpf(0.03f, lean_rad + breath, share) + BOWS_RAD * sinf(PI_F * share);
     const float out = eased(kneel->out) * share;
@@ -287,7 +290,8 @@ static StanceHand on_knee(const HeroKneel *kneel, const Skeleton *body) {
 }
 
 static StanceHand on_thigh(const HeroKneel *kneel, const Skeleton *body) {
-    const Vec3 hip = body->joint[JOINT_HIP + SIDE_RIGHT], knee = body->joint[JOINT_KNEE + SIDE_RIGHT];
+    const Vec3 hip = body->joint[JOINT_HIP + SIDE_RIGHT];
+    const Vec3 knee = body->joint[JOINT_KNEE + SIDE_RIGHT];
     const Vec3 along = vec3_norm(vec3_sub(knee, hip));
     const Vec3 ahead = way_of(kneel, (Vec3){ 1, 0, 0.25f });
     const Vec3 off = vec3_norm(vec3_sub(ahead, vec3_scale(along, vec3_dot(ahead, along))));
@@ -330,12 +334,11 @@ static void take_over(Skeleton *body, const Skeleton *from, float share) {
 /* the joints are in the gait's */
 uint32_t hero_kneel_hash(const HeroKneel *kneel) {
     const uint32_t state = (uint32_t)kneel->state;
-    const float all[] = { kneel->spot.x,     kneel->spot.y,     kneel->faces_rad,  kneel->goes_s,
-                          kneel->floor_m,    kneel->surface_m,  kneel->down,       kneel->out,
-                          kneel->lean_rad,   kneel->lean_radps, kneel->time_s,     kneel->hand.x,
-                          kneel->hand.y,     kneel->hand.z,     kneel->hand_mps.x, kneel->hand_mps.y,
-                          kneel->hand_mps.z, kneel->turned,     kneel->cupped,     kneel->closes_s,
-                          kneel->both };
+    const float all[] = { kneel->spot.x,   kneel->spot.y,     kneel->faces_rad, kneel->goes_s,
+                          kneel->floor_m,  kneel->surface_m,  kneel->down,      kneel->out,
+                          kneel->lean_rad, kneel->lean_radps, kneel->time_s,    kneel->turned,
+                          kneel->cupped,   kneel->closes_s,   kneel->both };
+    const Vec3 places[] = { kneel->hand, kneel->hand_mps, kneel->palm[0], kneel->palm[1] };
     const uint32_t hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, &state, sizeof state);
-    return fnv1a_bytes(fnv1a_bytes(hash, all, sizeof all), kneel->palm, sizeof kneel->palm);
+    return fnv1a_bytes(fnv1a_bytes(hash, all, sizeof all), places, sizeof places);
 }

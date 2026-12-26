@@ -5,7 +5,7 @@
 uniform vec4 uKoi[27];  // three of each: LookKoi
 uniform vec4 uRipple[16]; // place, age, strength
 uniform vec4 uNose;       // w 1: it lies in her hand, out of the water, and points this way
-uniform vec4 uDrops[32];  // place, size
+uniform vec4 uDrops[64];  // place, size
 uniform vec4 uDip;        // the water over her hand: x, y, radius, how much of it
 uniform int uRings, uIsRing; // 0 the fish, 1 rings, 2 drops, 3 the water over her hand
 out vec2 vAt;
@@ -100,7 +100,7 @@ void draw_ring() {
 
 void draw_drop(vec2 corner) {
     vec4 drop = uDrops[gl_InstanceID];
-    float high = max(drop.w * 3.4, 5.0 * length(eye.xyz - drop.xyz) / screen.z);
+    float high = max(drop.w * 2.3, 4.0 * length(eye.xyz - drop.xyz) / screen.z);
     vGlyph = float(int[](79, 7, 14, 10)[gl_InstanceID & 3]); // o ' . *
     vColour = vec4(vec3(0.74, 0.86, 1.0) * (stage_of(drop.xyz, vec3(0.0, 0.0, 1.0)) * 0.9 + 0.10), 0.95);
     gl_Position = to_screen * vec4(drop.xyz + (right.xyz * corner.x * 0.6 + up.xyz * corner.y) * high, 1.0);
@@ -132,7 +132,10 @@ void main() {
     float px_per_m = screen.z / length(eye.xyz - middle);
     // by day the pond is black and what swims in it is lit through the surface, the deeper the less and the bluer
     vec3 light = (stage_of(middle, vec3(0.0, 0.0, 1.0)) * mix(0.42, 0.62, direct.w) + mix(0.006, 0.030, direct.w)) * exp(-under * vec3(2.3, 1.6, 1.4));
-    if (uNose.w > 0.0) light = stage_of(at.xyz, normalize(eye.xyz - at.xyz)) * 0.85 + 0.02; // wet, in the open air
+    if (uNose.w > 0.0) { // wet, in the open air; from three places, or the edge of her shadow makes all of it blink
+        vec3 out_ = normalize(normalize(eye.xyz - at.xyz) + vec3(0.0, 0.0, 1.5)), part = uNose.xyz * 0.3 * long_;
+        light = (stage_of(at.xyz, out_) + stage_of(at.xyz + part, out_) + stage_of(at.xyz - part, out_)) * 0.27 + 0.10;
+    }
     int rows = clamp(int(0.22 * long_ * screen.z / length(eye.xyz - her.xyz) / 9.0 + 0.5), 2, ROWS); // by the zoom, not by where it swims: its letters stay its own
     float tall = 0.22 / float(rows), broad = tall * 0.60; // of a letter, in parts of the length
     if (nth < SLICES) {
