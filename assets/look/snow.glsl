@@ -40,8 +40,9 @@ vec3 snow_light(vec3 stage, float open, vec3 normal) {
     // without a sun the sky alone tells its form: brighter overhead and on the side of the last light
     float form = clamp(0.42 + 0.62 * dot(normal, vec3(-0.41, 0.24, 0.88)), 0.3, 1.1);
     vec3 white = mix(vec3(luminance(stage)), stage, mix(0.75, 0.30, lit_rgb.w)) * vec3(0.93, 0.97, 1.02); // a low sun would make it sand
-    float lamps = max(stage.r - stage.b, 0.0) * (1.0 - lit_rgb.w);
-    return white * mix(0.115, 0.42, lit_rgb.w) * mix(form, 1.0, to_light.w * lit_rgb.w) + vec3(0.30, 0.13, 0.035) * lamps + of_sky * open * form;
+    float lamps = max(stage.r - stage.b, 0.0) * (1.0 - lit_rgb.w), hour = mix(1.0, mix(0.50, 1.0, smoothstep(0.0, 0.30, to_sun.z)), lit_rgb.w); // dusk
+    lamps = max(lamps, max(stage.r - stage.b, 0.0) * shade_rgb.w * (1.0 - to_light.w));
+    return hour * white * mix(0.115, 0.50, lit_rgb.w) * mix(form, 1.0, to_light.w * lit_rgb.w) + vec3(0.30, 0.13, 0.035) * lamps + hour * of_sky * open * form;
 }
 // one closed soft white with small signs on it. mark: ink and a number of the sign
 vec3 snow_seen(vec3 light, vec2 mark) { return light * (0.66 + (0.30 + 0.42 * mark.y) * mark.x); }

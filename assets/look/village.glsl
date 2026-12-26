@@ -19,6 +19,11 @@ flat out vec2 vSize, vCount;
 flat out float vGlow;
 flat out int vStuff;
 flat out uint vSeed;
+out vec2 vSides; // how far in from its left and its right end, metres
+float in_from(vec3 at, vec3 above, vec3 below, vec3 way) { // the ends of a roof slant
+    vec3 end = normalize(below - above);
+    return dot(at - above, normalize(way - end * dot(way, end)));
+}
 void main() {
     vec3 corner[4] = vec3[](aAboveLeft, aAboveRight, aBelowLeft, aBelowRight);
     const int WHICH[6] = int[](0, 2, 1, 1, 2, 3);
@@ -36,6 +41,7 @@ void main() {
     vStuff = int(aKind.x);
     vGlow = float(aKind.y) / 255.0;
     vSeed = aSeed;
+    vSides = vec2(in_from(at, corner[0], corner[2], vAcross), in_from(at, corner[1], corner[3], -vAcross));
     vPos = at + uFrom;
     if (uPass == 0 && has_snow()) { // it lies on the roofs like a quilt, and its edge is seen at the eaves
         bool is_top = vNormal.z > 0.30 && (vStuff == THATCH || vStuff == TILE || vStuff == BUNDLE), is_end = vStuff == THATCH_END && WHICH[gl_VertexID % 6] < 2;
@@ -55,6 +61,7 @@ flat in vec2 vSize, vCount;
 flat in float vGlow;
 flat in int vStuff;
 flat in uint vSeed;
+in vec2 vSides;
 uniform int uPass;
 out vec4 outColour;
 // the materials of the house in the lane (MADE_OF in things.glsl), so that all houses are of one country
@@ -156,6 +163,29 @@ vec4 flat_stone(vec2 dx_m, vec2 dy_m, vec3 stage) {
     return vec4(mix(paint * 0.10, sign, ink), 1.0);
 }
 
+// Snow on a roof. x: how far a place lies inside the edge of the snow, metres, below 0 where it is bare; y: how high
+// the snow is there. It breaks off at the eaves in an uneven rim, some of it has slid off, and it is thick low down.
+float along_eaves(vec2 at_m) { return dot(vPos.xy - vAcross.xy * (vAt.x - at_m.x), normalize(vAcross.xy)); } // the same for the roof and its cut edge
+// how far from a slab that has slid off, from a torn line down to the eaves; below 0 in it. low: metres over the eaves
+float beside_slid(float along, float low) {
+    float lot = floor(along / 2.7);
+    uint own = hash_at(ivec2(int(lot), int(vAcross.x * 9.0 + 40.0)), 91u + uint(int(vAcross.y * 9.0 + 40.0)));
+    if (unit(own) > mix(0.16, 0.42, snow.y)) return 3.0;
+    float wide = mix(0.30, 0.80, chance(own, 0u)), middle = (lot + 0.5 + 0.3 * (chance(own, 8u) - 0.5)) * 2.7, tall = mix(0.35, 1.70, chance(own, 16u));
+    float torn = rough_at(vec2(along, low), 6.3) - 0.5, off = abs(along - middle);
+    return length(max(vec2(off - wide - 0.35 * torn, low - tall - 0.7 * torn + 0.35 * off * off), 0.0)) + min(max(off - wide - 0.35 * torn, low - tall - 0.7 * torn + 0.35 * off * off), 0.0);
+}
+float broken_off(float along) { return 0.42 * smoothstep(0.60, 0.72, rough_at(vec2(along, 3.7), 34.0) + 0.10 * (rough_at(vec2(along, 9.1), 5.0) - 0.5)); } // here and there the rim itself is gone
+vec2 roof_snow(vec2 at_m, float deep) {
+    vec2 to = at_m - vAt;
+    float along = along_eaves(at_m), low = vSize.y - at_m.y, free = 3.0;
+    if (vStuff == TILE || vSides.x + vSides.y < vSize.x - 0.3) free = min(low - broken_off(along) + 0.12, beside_slid(along, low)); // the upper part of a slope is a rectangle and has no eaves
+    float ends = min(vSides.x + to.x, vSides.y - to.x), thick = deep * mix(0.75, 1.35, smoothstep(vSize.y, 0.0, low));
+    vec2 on_roof = vec2(along, low);
+    float high = thick * (1.0 - exp(-max(free, 0.0) / 0.09)) * (1.0 - 0.55 * exp(-max(ends, 0.0) / 0.16)); // blown thin over the edges
+    high += 0.26 * rough_at(on_roof, 23.0) + 0.055 * rough_at(on_roof + 4.0, 6.3) + 0.012 * sin(at_m.y * 10.1 + 5.0 * rough_at(on_roof, 13.0)); // and the old straw under it is not even
+    return vec2(free, high);
+}
 // No `discard`: with it the card could not leave out what is behind something. What is cut out has alpha 0.
 void main() {
     if (uPass != 0) { outColour = vec4(1.0); return; }
@@ -174,14 +204,28 @@ void main() {
         return;
     }
     uint flake = hash_at(ivec2(cell), vSeed ^ 77u);
-    float on = vStuff == LEAF || vStuff == FISH || vStuff == DARK ? 0.0 : vStuff == THATCH_END && vAt.y < 0.0 ? 1.0 : snow_on_thing(vPos, normal, vStuff == THATCH || vStuff == TILE || vStuff == BUNDLE);
+    bool is_roof = (vStuff == THATCH || vStuff == TILE) && vNormal.z > 0.30;
+    float on = vStuff == LEAF || vStuff == FISH || vStuff == DARK || vStuff == THATCH_END ? 0.0 : snow_on_thing(vPos, normal, is_roof || vStuff == BUNDLE), slid = 1.0;
     bool is_white = on > 0.0 && snow_white(on, to_world(vPos.xy)) > 0.5;
+    if (is_white && is_roof) {
+        const float STEP_M = 0.05;
+        vec2 here = roof_snow(vAt, on), aside = roof_snow(vAt + vec2(STEP_M, 0.0), on), below = roof_snow(vAt + vec2(0.0, STEP_M), on);
+        is_white = here.x > 0.0;
+        normal = normalize(vNormal - (vAcross * (aside.y - here.y) + vDown * (below.y - here.y)) / STEP_M);
+        slid = 1.0 - 0.6 * smoothstep(0.30, 0.0, -here.x); // bare straw in the shade of the slab beside it
+    }
+    if (vStuff == THATCH_END && has_snow() && vNormal.z > -0.7) { // a cushion that hangs over the edge, thick here and thin there
+        float along = along_eaves(vAt), gone = max(broken_off(along) * 4.0, smoothstep(0.10, -0.05, beside_slid(along, 0.0)));
+        float hangs = mix(min(snow_lies.x, 0.20) * (0.15 + 1.1 * smoothstep(0.30, 0.70, rough_at(vec2(along, 5.7), 11.0)) + 0.25 * (rough_at(vec2(along, 1.7), 2.7) - 0.5)), -1.0, min(gone, 1.0));
+        is_white = vAt.y < hangs;
+        normal = normalize(mix(normal, vec3(0.0, 0.0, 1.0), smoothstep(hangs, hangs - 0.10, vAt.y)));
+    }
     Letter letter = letter_of(cell, count, (cell + 0.5) * step_m, hash_at(ivec2(cell), vSeed));
     if (is_white) letter.glyph = snow_sign(flake);
     vec2 in_cell = q - cell;
     if (vStuff == THATCH) in_cell.y = (in_cell.y - 0.5) * 0.80 + 0.5; // straw runs on
     float ink = glyph_ink(letter.glyph, in_cell, dx_m / step_m, dy_m / step_m, 0.35);
-    vec3 seen = letter.colour * letter.bright * stage * mix(1.0, 0.62, lit_rgb.w);
+    vec3 seen = letter.colour * letter.bright * stage * mix(1.0, 0.62, lit_rgb.w) * slid;
     if (vStuff == THATCH || vStuff == TILE || vStuff == BUNDLE) seen *= mix(0.50, 0.80, lit_rgb.w); // wide surfaces: they outshine neither her nor the windows
     if (vStuff == LEAF || vStuff == WHITE) {
         outColour = vec4(seen * world_left(), ink < 0.05 ? 0.0 : ink);
