@@ -5,10 +5,11 @@
 #include "sim.h"
 
 #define WAKE_PUSH 0.10f /* in one step, for each m/s she goes through the water */
-#define DROPS_MOST 46
+#define DROPS_MOST 120
 #define DROP_MPS 3.1f /* the fastest go up half a metre */
 #define DROP_SALT 0x5b1au
-#define RUNS_OFF 56 /* drops at once, when she has just come out */
+#define RUNS_OFF 170 /* drops at once, when she has just come out */
+#define BEFORE_CLOTH_M 0.05f
 #define RUNS_OFF_FADES_S 1.9f
 #define RUNS_OFF_EVERY_S 0.62f
 
@@ -21,6 +22,10 @@ static const char DROP_SIGNS[] = "o'*.";
 static void add_drop(LookScene *look, Vec3 pos, Vec3 vel, float size_m, uint32_t pick);
 static void add_splash(LookScene *look, const SwimMark *mark, uint32_t seed);
 static void add_running_off(LookScene *look, const Sim *sim);
+
+static float fewer(const LookScene *look) {
+    return lerpf(0.3f, 1, look->quality.of[QUALITY_SMALL]);
+}
 
 /* Her shoulders push the water up before them and leave a hollow behind: that is her wake. A stroke
  * is one push more. */
@@ -58,7 +63,7 @@ void look_swim_drops(LookScene *look, const Sim *sim) {
 static void add_drop(LookScene *look, Vec3 pos, Vec3 vel, float size_m, uint32_t pick) {
     const Vec3 along = vec3_norm(vel), to_eye = vec3_sub(look->camera.eye, pos);
     /* so far away that it would be less than a sign it is drawn larger */
-    const float half_m = fmaxf(size_m, 0.16f * letter_height(look));
+    const float half_m = fmaxf(size_m, 0.24f * letter_height(look));
     add_letter(look, (BlowLetter){ .pos = pos,
                                    .along = vec3_scale(along, 1.2f * half_m),
                                    .over = vec3_scale(vec3_norm(vec3_cross(to_eye, along)), half_m),
@@ -77,7 +82,7 @@ static void add_splash(LookScene *look, const SwimMark *mark, uint32_t seed) {
     const float round_m = mark->kind == SWIM_STEP     ? 0.07f
                           : mark->kind == SWIM_PLUNGE ? 0.30f
                                                       : 0.20f;
-    for (int32_t i = 0; i < (int32_t)(DROPS_MOST * mark->hard * much); i++) {
+    for (int32_t i = 0; i < (int32_t)(DROPS_MOST * mark->hard * much * fewer(look)); i++) {
         const float turn = TAU_F * hash_unit(i, 1, seed), any = hash_unit(i, 2, seed);
         const float up_mps = DROP_MPS * sqrtf(mark->hard) * lerpf(0.35f, 1, any);
         const float out_mps = lerpf(0.2f, 0.9f, hash_unit(i, 3, seed)) * sqrtf(mark->hard);
@@ -105,7 +110,7 @@ static void add_running_off(LookScene *look, const Sim *sim) {
     const float now_s = (float)fmod(sim_time_s(sim) - (double)look->back_s, 600);
     const float left = expf(-fmaxf(swim->dry_s - look->back_s, 0) / RUNS_OFF_FADES_S);
     const float floor_m = fmaxf(swim->water.level_m, look->her.z);
-    for (int32_t i = 0; i < (int32_t)(RUNS_OFF * left); i++) {
+    for (int32_t i = 0; i < (int32_t)(RUNS_OFF * left * fewer(look)); i++) {
         const float turn = now_s / RUNS_OFF_EVERY_S + hash_unit(i, 1, DROP_SALT);
         const int32_t round = (int32_t)floorf(turn);
         const float t = (turn - (float)round) * RUNS_OFF_EVERY_S;
@@ -114,6 +119,8 @@ static void add_running_off(LookScene *look, const Sim *sim) {
         Vec3 at = hero_cloth_at(&sim->outfit, node, alpha);
         const float over_m = at.z - look->her.z;
         const Vec3 vel = { 0.02f, 0, -GRAVITY_MPS2 * t };
+        /* on the side one sees: the nodes lie within the cloth */
+        at = vec3_sub(at, vec3_scale(look->camera.fwd, BEFORE_CLOTH_M));
         at.z -= 0.5f * GRAVITY_MPS2 * t * t;
         if (over_m < swim->wet_m && at.z > floor_m) {
             add_drop(look, at, vel, 0.007f, (uint32_t)i);

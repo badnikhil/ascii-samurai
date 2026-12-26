@@ -169,7 +169,7 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
         hero_swim_end(&sim->swim, hero, SIM_DT_S);
         if (hero_swim_has_water(&sim->swim) || sim->swim.share > 0) {
             hero_swim_pose(&sim->gait.body, &sim->swim, motion.heading_rad, hero->pos.z);
-            hero_swim_float_cloth(&sim->swim, &sim->outfit, SIM_DT_S);
+            hero_swim_float_cloth(&sim->swim, &sim->outfit, &sim->gait.body, SIM_DT_S);
         }
         const SwordSurroundings near = { &sim->terrain, &sim->colliders, &sim->bodies };
         hero_sword_hold(&sim->sword, &sim->gait.body, &near, SIM_DT_S);

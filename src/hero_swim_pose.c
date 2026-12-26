@@ -42,6 +42,8 @@ static const StrokeKey FEET[] = {
 };
 #define KEYS(table) (int32_t)(sizeof(table) / sizeof((table)[0]))
 
+static const Vec3 EASY_ELBOW = { -0.4f, 0.9f, -0.35f }; /* ahead, outward, up */
+
 typedef struct { /* the way she faces over the ground, her left, and up */
     BodyAxes level;
     float stroke, lies, pulls;
@@ -53,9 +55,9 @@ static BodyAxes mixed_axes(const BodyAxes *a, const BodyAxes *b, float t);
 static void lay_trunk(Skeleton *out, const Moment *now, float level_m, float bob_m);
 static void lay_arm(Skeleton *out, const Moment *now, int32_t side);
 static void lay_leg(Skeleton *out, const Moment *now, int32_t side);
-static void bend_arm(Skeleton *body, const BodyAxes *level, int32_t side, Vec3 wrist);
+static void bend_arm(Skeleton *body, int32_t side, Vec3 wrist, Vec3 elbow_to);
 static void wade_arms(Skeleton *body, const BodyAxes *level, float share);
-static void mix_in(Skeleton *body, const Skeleton *swimmer, const BodyAxes *level, float share);
+static void mix_in(Skeleton *body, const Skeleton *swimmer, float share);
 
 static Vec3 to_side(Vec3 place, int32_t side) {
     place.y *= side_sign(side);
@@ -84,7 +86,7 @@ void hero_swim_pose(Skeleton *body, const HeroSwim *swim, float heading_rad, flo
         lay_arm(&swimmer, &now, side);
         lay_leg(&swimmer, &now, side);
     }
-    mix_in(body, &swimmer, &level, smoothf(0, 1, swim->share));
+    mix_in(body, &swimmer, smoothf(0, 1, swim->share));
 }
 
 /* smooth through all of them (Catmull and Rom), round and round */
@@ -146,16 +148,14 @@ static Vec3 shoulder_of(const Skeleton *body, int32_t side) {
     return vec3_add(body->joint[JOINT_NECK], body_axes_vector(&body->chest, at));
 }
 
-static void bend_arm(Skeleton *body, const BodyAxes *level, int32_t side, Vec3 wrist) {
+static void bend_arm(Skeleton *body, int32_t side, Vec3 wrist, Vec3 elbow_to) {
     const Vec3 shoulder = shoulder_of(body, side);
-    /* the elbows out and high: the forearm is the blade of the oar */
-    const Vec3 pole = body_axes_vector(level, to_side((Vec3){ -0.3f, 1, 0.25f }, side));
     const float most_m = 0.98f * (UPPER_ARM_M + FOREARM_M);
     const Vec3 reach = vec3_sub(wrist, shoulder);
     const float far_m = vec3_len(reach);
     wrist = far_m > most_m ? vec3_add(shoulder, vec3_scale(reach, most_m / far_m)) : wrist;
     const Vec3 elbow =
-        limb_middle_joint(shoulder, wrist, (LimbLengths){ UPPER_ARM_M, FOREARM_M }, pole);
+        limb_middle_joint(shoulder, wrist, (LimbLengths){ UPPER_ARM_M, FOREARM_M }, elbow_to);
     body->joint[joint_of(JOINT_SHOULDER, side)] = shoulder;
     body->joint[joint_of(JOINT_ELBOW, side)] = elbow;
     body->joint[joint_of(JOINT_WRIST, side)] = wrist;
@@ -167,11 +167,14 @@ static void lay_arm(Skeleton *out, const Moment *now, int32_t side) {
     const float turn = TAU_F * now->stroke;
     const Vec3 strokes = key_place(HANDS, KEYS(HANDS), now->stroke);
     /* flat hands to and fro, close under the surface */
-    const Vec3 treads = { 0.27f + 0.03f * cosf(turn), 0.34f + 0.13f * sinf(turn),
-                          -0.17f + 0.03f * cosf(2 * turn) };
+    const Vec3 treads = { 0.33f + 0.03f * cosf(turn), 0.22f + 0.13f * sinf(turn),
+                          -0.19f + 0.03f * cosf(2 * turn) };
     const Vec3 place = to_side(vec3_lerp(treads, strokes, now->lies), side);
     const Vec3 middle = vec3_scale(vec3_add(shoulder_of(out, 0), shoulder_of(out, 1)), 0.5f);
-    bend_arm(out, &now->level, side, vec3_add(middle, body_axes_vector(&now->level, place)));
+    /* in the pull the elbows are out and high: the forearm is the blade of the oar */
+    const Vec3 elbow = vec3_lerp(EASY_ELBOW, (Vec3){ -0.3f, 1, 0.25f }, now->lies);
+    bend_arm(out, side, vec3_add(middle, body_axes_vector(&now->level, place)),
+             body_axes_vector(&now->level, to_side(elbow, side)));
 }
 
 static void lay_leg(Skeleton *out, const Moment *now, int32_t side) {
@@ -214,17 +217,17 @@ static void wade_arms(Skeleton *body, const BodyAxes *level, float share) {
         const Vec3 swings = body->joint[joint_of(JOINT_ANKLE, side)];
         const float ahead_m =
             vec3_dot(vec3_sub(swings, body->joint[JOINT_PELVIS]), level->fwd);
-        const Vec3 raised = { 0.26f - 0.25f * ahead_m, 0.33f + 0.06f * ahead_m,
-                              -0.14f - 0.20f * ahead_m };
+        const Vec3 raised = { 0.25f - 0.25f * ahead_m, 0.33f + 0.06f * ahead_m,
+                              -0.20f - 0.20f * ahead_m };
         const Vec3 wrist = vec3_add(middle, body_axes_vector(level, to_side(raised, side)));
-        bend_arm(body, level, side,
-                 vec3_lerp(body->joint[joint_of(JOINT_WRIST, side)], wrist, share));
+        bend_arm(body, side, vec3_lerp(body->joint[joint_of(JOINT_WRIST, side)], wrist, share),
+                 body_axes_vector(level, to_side(EASY_ELBOW, side)));
     }
 }
 
 /* Trunk, wrists and ankles go over from one posture to the other; elbows and knees follow, so no
  * bone changes its length. */
-static void mix_in(Skeleton *body, const Skeleton *swimmer, const BodyAxes *level, float share) {
+static void mix_in(Skeleton *body, const Skeleton *swimmer, float share) {
     body->pelvis = mixed_axes(&body->pelvis, &swimmer->pelvis, share);
     body->chest = mixed_axes(&body->chest, &swimmer->chest, share);
     body->head = mixed_axes(&body->head, &swimmer->head, share);
@@ -238,8 +241,13 @@ static void mix_in(Skeleton *body, const Skeleton *swimmer, const BodyAxes *leve
     joint[JOINT_HEAD] = vec3_add(joint[JOINT_NECK], vec3_scale(body->head.up, NECK_TO_HEAD_M));
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const Joint wrist = joint_of(JOINT_WRIST, side), ankle = joint_of(JOINT_ANKLE, side);
-        bend_arm(body, level, side,
-                 vec3_lerp(joint[wrist], vec3_add(at, swimmer->joint[wrist]), share));
+        const Joint elbow = joint_of(JOINT_ELBOW, side), shoulder = joint_of(JOINT_SHOULDER, side);
+        const Vec3 elbow_to =
+            vec3_sub(vec3_lerp(joint[elbow], vec3_add(at, swimmer->joint[elbow]), share),
+                     vec3_lerp(joint[shoulder], vec3_add(at, swimmer->joint[shoulder]), share));
+        /* a straight arm does not tell which way it bends: back */
+        bend_arm(body, side, vec3_lerp(joint[wrist], vec3_add(at, swimmer->joint[wrist]), share),
+                 vec3_sub(elbow_to, vec3_scale(body->chest.fwd, 0.05f)));
         const Joint knee = joint_of(JOINT_KNEE, side), hip = joint_of(JOINT_HIP, side);
         const Vec3 old_ankle = joint[ankle];
         /* a straight leg does not tell which way it bends: forward of her hips */

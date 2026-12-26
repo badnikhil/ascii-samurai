@@ -129,9 +129,9 @@ void main() {
     }
 #ifndef WHOLE
     if (counts.z > 0 && is_under_water(vPos)) {
-        float clear = exp(-2.4 * (fresh.x - vPos.z)) * float(counts.z) * 0.01;
-        if (sheet.ink < 0.85 - 0.60 * clear) discard;
-        outColour = vec4((seen * vec3(0.50, 0.82, 0.90) * clear + vec3(0.003, 0.009, 0.011)) * (is_bandit(vStuff) ? world_left() : 1.0), 1.0);
+        // deep things lose their colour in the water; rays.glsl lays its signs over them
+        float clear = exp(-0.15 - 4.2 * (fresh.x - vPos.z));
+        outColour = vec4((seen * mix(vec3(0.30, 0.62, 0.72), vec3(1.0), clear) * clear + vec3(0.004, 0.010, 0.013) * (1.0 - clear)) * (is_bandit(vStuff) ? world_left() : 1.0), 1.0);
         return;
     }
 #endif

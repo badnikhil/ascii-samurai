@@ -80,7 +80,8 @@ void hero_swim_control(HeroSwim *swim, Hero *hero, Entity *body, const Input *in
 /* at the end of a step, on land too: the posture's share, how wet she is, the marks grow older */
 void hero_swim_end(HeroSwim *swim, const Entity *body, float dt_s);
 /* what the water does to her clothes and hair, before hero_cloth_step */
-void hero_swim_float_cloth(const HeroSwim *swim, HeroCloth *outfit, float dt_s);
+void hero_swim_float_cloth(const HeroSwim *swim, HeroCloth *outfit, const Skeleton *body,
+                           float dt_s);
 void hero_swim_mark(HeroSwim *swim, SwimMarkKind kind, Vec2 at, float hard);
 /* 0 as long as she has never been in deep or shallow water */
 uint32_t hero_swim_hash(const HeroSwim *swim);

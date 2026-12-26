@@ -155,11 +155,12 @@ vec2 middle_of(vec2 place, float net_m) {
 }
 // The stones of the river, some half on its bank. Each stands whole or not at all: the water at the middle of its cell says it.
 const float RIVER_STONE_M = 1.5;
+const float STONES_DOWN_TO_M = 0.70; // none stands out of deeper water: she swims there
 vec4 river_stone(vec2 place) {
     vec4 stone = boulder(place, RIVER_STONE_M, 0.24, 61u);
     if (stone.x < -0.45) return stone;
     vec2 xy = middle_of(place, RIVER_STONE_M) - mod(origin.xy, 1024.0);
     vec4 water = water_at(xy);
     if (height_at(xy) + water.x < origin.w + 0.18) return vec4(-1.0, 0.0, 1.0, 0.0); // the sea would cover a part of it: see sea_ends
-    return water.x > -0.9 && water.w > -0.3 && length(water.yz) > STILL_MPS ? stone : vec4(-1.0, 0.0, 1.0, 0.0);
+    return water.x > -0.9 && water.x < STONES_DOWN_TO_M && water.w > -0.3 && length(water.yz) > STILL_MPS ? stone : vec4(-1.0, 0.0, 1.0, 0.0);
 }

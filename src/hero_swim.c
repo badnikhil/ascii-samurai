@@ -39,6 +39,7 @@
 #define HARD_EASE_S 0.25f
 #define FULL_PLUNGE_MPS 4.0f
 #define CLOTH_LIFT 1.10f          /* of its weight */
+#define SCARF_OVER_NECK_M 0.03f
 #define CLOTH_DIPS_M 0.03f        /* so deep it lies in the surface */
 #define CLOTH_FOLLOWS_PER_S 14.0f /* a sheet of 0.2 kg/m^2 has no way of its own in water */
 
@@ -46,6 +47,7 @@ static float under_water(float depth_m);
 static float push_in(float stroke, float from, float to);
 static void turn_to(Hero *hero, Vec2 way, float dt_s);
 static float toward(float value, float to, float most);
+static void keep_scarf_behind(HeroCloth *outfit, const Skeleton *body);
 
 void hero_swim_reset(HeroSwim *swim) {
     *swim = (HeroSwim){ .water = { .level_m = -INFINITY } };
@@ -194,10 +196,27 @@ static float toward(float value, float to, float most) {
     return value + clampf(to - value, -most, most);
 }
 
+/* It trails on the surface behind her neck. As she stands up her head must not come up under it, or
+ * she would wear it as a hood. */
+static void keep_scarf_behind(HeroCloth *outfit, const Skeleton *body) {
+    Cloth *cloth = &outfit->cloth;
+    const Vec3 neck = vec3_sub(body->joint[JOINT_NECK], outfit->origin), up = body->chest.up;
+    for (int32_t part = OUTFIT_SCARF_LONG; part <= OUTFIT_SCARF_SHORT; part++) {
+        const ClothPiece *piece = &cloth->pieces[part];
+        const int32_t end = piece->first + piece->cols * piece->rows;
+        for (int32_t i = piece->first + piece->cols; i < end; i++) {
+            const float over_m = vec3_dot(vec3_sub(cloth->pos[i], neck), up) - SCARF_OVER_NECK_M;
+            cloth->pos[i] = vec3_sub(cloth->pos[i], vec3_scale(up, fmaxf(over_m, 0)));
+        }
+    }
+}
+
 /* Wet silk weighs little more than the water it pushes aside, and with the air in its folds less:
  * it rises to the surface and goes wherever the water goes. */
-void hero_swim_float_cloth(const HeroSwim *swim, HeroCloth *outfit, float dt_s) {
+void hero_swim_float_cloth(const HeroSwim *swim, HeroCloth *outfit, const Skeleton *body,
+                           float dt_s) {
     Cloth *cloth = &outfit->cloth;
+    keep_scarf_behind(outfit, body);
     const Vec3 water_mps = { swim->water.flow_mps.x, swim->water.flow_mps.y, 0 };
     for (int32_t i = 0; i < cloth->node_count; i++) {
         const float under_m = swim->water.level_m - outfit->origin.z - cloth->pos[i].z;

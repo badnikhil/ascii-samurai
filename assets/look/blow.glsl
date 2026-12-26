@@ -19,7 +19,7 @@ void main() {
     vColour = mix(vec3(1.05, 1.40, 1.90), vec3(2.8, 3.4, 4.1), min(aLook.y, 1.0)) * mix(0.6, 1.0, aLook.x);
     if (aLook.y > 1.5) vColour = aLook.y > 2.5 ? vec3(0.95, 0.66, 0.36) : mix(vec3(1.6, 0.45, 0.10), vec3(3.0, 2.2, 1.2), aLook.x); // a splinter; a spark cools
     if (aLook.y > 4.5) { // a drop of water has the light of the hour
-        vColour = (0.55 * lit_rgb.rgb + 0.45 * sky.rgb + vec3(0.010, 0.013, 0.020)) * world_left();
+        vColour = (0.8 * lit_rgb.rgb + 0.8 * sky.rgb + 0.5 * horizon.rgb + vec3(0.03, 0.04, 0.05)) * world_left();
         vLeft = 0.9;
     } else if (aLook.y > 3.5) { // dust: it has no light of its own
         vColour = vec3(0.52, 0.44, 0.36) * world_left();
