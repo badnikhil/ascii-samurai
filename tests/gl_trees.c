@@ -145,10 +145,12 @@ static bool take(Studio *studio, uint32_t tricks_off, Drawn drawn, uint8_t *out_
     LookTrees *trees = &studio->look.trees;
     if (drawn != WITH_ALL) {
         memset(trees->by_pattern, 0, sizeof trees->by_pattern);
-        trees->signed_wood[SIGNS_NEAR].count = trees->signed_wood[SIGNS_FAR].count = 0;
+        for (int32_t range = 0; range < SIGN_RANGES; range++) {
+            trees->signed_wood[range].count = 0;
+        }
     }
     if (drawn == WITHOUT_TREES || drawn == ONLY_SHADOWS) {
-        trees->clouds.count = trees->wood.count = 0;
+        trees->clouds.count = trees->far_clouds.count = trees->wood.count = 0;
     }
     if (drawn == WITHOUT_TREES) {
         for (int32_t map = 0; map < TREE_SHADOW_MAPS; map++) {

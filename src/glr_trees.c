@@ -19,13 +19,13 @@
 
 typedef enum {
     LIST_CLOUDS,
+    LIST_FAR_CLOUDS,
     LIST_WOOD,
     LIST_CAST_CLOUDS, /* one for each shadow map */
     LIST_CAST_WOOD = LIST_CAST_CLOUDS + TREE_SHADOW_MAPS,
     LIST_SIGNED = LIST_CAST_WOOD + TREE_SHADOW_MAPS,
-    LIST_SIGNED_NEAR,
-    LIST_SIGNED_FAR,
-    LISTS
+    LIST_SIGNED_WOOD, /* one for each range */
+    LISTS = LIST_SIGNED_WOOD + SIGN_RANGES
 } PartList;
 
 static const GLuint TWO[PER_SQUARE] = { 0, 1, 2, 0, 2, 3 }; /* corners of a square */
@@ -39,6 +39,7 @@ static struct {
 static const TreeParts *list_of(const LookTrees *look, PartList list);
 static void read_parts_from(PartList list, int32_t first);
 static void draw_bodies(uint32_t program, const LookTrees *look, PartList clouds, PartList wood);
+static void draw_balls(uint32_t program, const LookTrees *look, PartList clouds);
 static bool order_corners(const TreeSigns *signs);
 static void order_ball(GLuint *out, GLuint step);
 static void draw_run(SignRun signs, int32_t parts);
@@ -149,6 +150,7 @@ void glr_trees_upload(const LookTrees *look) {
 
 static const TreeParts *list_of(const LookTrees *look, PartList list) {
     const TreeParts *const parts[LISTS] = { &look->clouds,
+                                            &look->far_clouds,
                                             &look->wood,
                                             &look->cast_clouds[0],
                                             &look->cast_clouds[1],
@@ -156,7 +158,9 @@ static const TreeParts *list_of(const LookTrees *look, PartList list) {
                                             &look->cast_wood[1],
                                             &look->signed_clouds,
                                             &look->signed_wood[SIGNS_NEAR],
-                                            &look->signed_wood[SIGNS_FAR] };
+                                            &look->signed_wood[SIGNS_FAR],
+                                            &look->signed_wood[SIGNS_FARTHER],
+                                            &look->signed_wood[SIGNS_FARTHEST] };
     return parts[list];
 }
 
@@ -172,8 +176,15 @@ static void read_parts_from(PartList list, int32_t first) {
     }
 }
 
+void glr_trees_draw_near(uint32_t program, const LookTrees *look) {
+    glBindVertexArray(T.body_vao);
+    glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE); /* for the leaves on their rims */
+    draw_balls(program, look, LIST_CLOUDS);
+    glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+}
+
 void glr_trees_draw_bodies(uint32_t program, const LookTrees *look) {
-    draw_bodies(program, look, LIST_CLOUDS, LIST_WOOD);
+    draw_bodies(program, look, LIST_FAR_CLOUDS, LIST_WOOD);
 }
 
 void glr_trees_draw_shadows(uint32_t program, const LookTrees *look, int32_t map) {
@@ -183,16 +194,21 @@ void glr_trees_draw_shadows(uint32_t program, const LookTrees *look, int32_t map
 
 static void draw_bodies(uint32_t program, const LookTrees *look, PartList clouds, PartList wood) {
     glBindVertexArray(T.body_vao);
-    set_wood(program, false);
-    read_parts_from(clouds, 0);
-    const bool is_picture = clouds == LIST_CLOUDS;
-    const size_t from = is_picture ? 0 : BALL_CORNERS * sizeof(GLuint);
-    glDrawElementsInstanced(GL_TRIANGLES, is_picture ? BALL_CORNERS : CAST_CORNERS, GL_UNSIGNED_INT,
-                            (const void *)from, list_of(look, clouds)->count);
     set_wood(program, true);
     read_parts_from(wood, 0);
     glDrawElementsInstanced(GL_TRIANGLES, POST_SQUARES * PER_SQUARE, GL_UNSIGNED_INT, NULL,
                             list_of(look, wood)->count);
+    draw_balls(program, look, clouds);
+}
+
+/* only what is near and in the picture is round */
+static void draw_balls(uint32_t program, const LookTrees *look, PartList clouds) {
+    const bool is_near = clouds == LIST_CLOUDS;
+    const size_t from = is_near ? 0 : BALL_CORNERS * sizeof(GLuint);
+    set_wood(program, false);
+    read_parts_from(clouds, 0);
+    glDrawElementsInstanced(GL_TRIANGLES, is_near ? BALL_CORNERS : CAST_CORNERS, GL_UNSIGNED_INT,
+                            (const void *)from, list_of(look, clouds)->count);
 }
 
 void glr_trees_draw_signs(uint32_t program, const LookTrees *look) {
@@ -208,7 +224,7 @@ void glr_trees_draw_signs(uint32_t program, const LookTrees *look) {
     }
     set_wood(program, true);
     for (int32_t range = 0; range < SIGN_RANGES; range++) {
-        read_parts_from((PartList)(LIST_SIGNED_NEAR + range), 0);
+        read_parts_from((PartList)(LIST_SIGNED_WOOD + range), 0);
         draw_run(T.bark[range], look->signed_wood[range].count);
     }
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);

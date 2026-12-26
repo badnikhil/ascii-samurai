@@ -90,16 +90,26 @@ TEST_F(Pattern, signs_can_spell_no_word) {
 }
 
 TEST_F(Pattern, every_cloud_has_its_signs_and_a_far_one_fewer) {
+    int32_t in_range[SIGN_RANGES] = { 0 };
     for (int32_t i = 0; i < SIGN_PATTERNS; i++) {
         const int32_t near = fixture->signs.foliage[i][SIGNS_NEAR].count;
         const int32_t far = fixture->signs.foliage[i][SIGNS_FAR].count;
         CHECK(near > 60);
         CHECK(far > 20 && far < 0.65f * (float)near);
+        for (int32_t range = 0; range < SIGN_RANGES; range++) {
+            CHECK(fixture->signs.foliage[i][range].count > 0);
+            in_range[range] += fixture->signs.foliage[i][range].count;
+        }
     }
-    const SignRun bark = fixture->signs.bark[SIGNS_FAR];
+    /* of all together: the smallest clouds have few in any */
+    for (int32_t range = 1; range < SIGN_RANGES; range++) {
+        CHECK(in_range[range] < in_range[range - 1] / 2);
+    }
+    const SignRun bark = fixture->signs.bark[SIGNS_FARTHEST];
     CHECK_INT(bark.first + bark.count, fixture->signs.count); /* all had room */
     CHECK_INT(fixture->signs.bark[SIGNS_NEAR].count, BARK_ROWS * BARK_COLS);
-    CHECK_INT(bark.count, BARK_ROWS * BARK_COLS / 4);
+    CHECK_INT(fixture->signs.bark[SIGNS_FAR].count, BARK_ROWS * BARK_COLS / 4);
+    CHECK(bark.count > 0);
 }
 
 /* A % or an 8 has ink out to a quarter of its height, so two of them that touch are less than half

@@ -317,7 +317,9 @@ static void draw_picture(const LookScene *look) {
     glr_bamboo_draw(look, PASS_PICTURE, L.work->blades);
     if (!is_off(look, LOOK_TREES)) {
         glr_program_use(PROGRAM_TREE_BODY, PASS_PICTURE);
-        glr_trees_draw_bodies(glr_program(PROGRAM_TREE_BODY), &look->trees);
+        glr_trees_draw_near(glr_program(PROGRAM_TREE_BODY), &look->trees);
+        glr_program_use(PROGRAM_TREE_FAR, PASS_PICTURE);
+        glr_trees_draw_bodies(glr_program(PROGRAM_TREE_FAR), &look->trees);
         glr_program_use(PROGRAM_TREE_SIGNS, PASS_PICTURE);
         glr_trees_draw_signs(glr_program(PROGRAM_TREE_SIGNS), &look->trees);
     }

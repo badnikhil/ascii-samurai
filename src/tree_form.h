@@ -3,12 +3,13 @@
  * of the trunk, in a calm. */
 #ifndef TREE_FORM_H
 #define TREE_FORM_H
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "trees.h"
 
-#define TREE_CLOUDS_MAX 112
-#define TREE_WOOD_MAX 64
+#define TREE_CLOUDS_MAX 152
+#define TREE_WOOD_MAX 80
 
 typedef struct { /* a flat cushion */
     Vec3 middle;
@@ -16,12 +17,15 @@ typedef struct { /* a flat cushion */
     float half_m; /* half its breadth */
     float light;  /* 0..1: low and inner ones get less of it */
     uint32_t seed;
+    bool on_rim; /* of a larger one: far off that stands for both */
 } TreeCloud;
 
 typedef struct { /* a straight piece, from its thick end to its thin one */
     Vec3 from, to;
     float from_m, to_m; /* radii */
     uint32_t seed;
+    int32_t cloud;              /* the one it carries: it swings with that, */
+    float from_swing, to_swing; /* so much of its way at each end; the trunk not at all */
 } TreeWood;
 
 typedef struct {

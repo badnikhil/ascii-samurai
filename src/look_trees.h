@@ -9,16 +9,18 @@
 #include "mat4.h"
 #include "must_check.h"
 #include "orbit.h"
+#include "tree_dress.h"
 #include "tree_form.h"
 #include "tree_signs.h"
 
 typedef struct { /* one cloud or one piece of wood, as the shaders read it; places from the origin
                   */
     Vec4 at;     /* the middle of a cloud; w: half its breadth. The thick end of wood; w: radius */
-    Vec4 to;     /* cloud: x how deep and y how high for its breadth. The thin end; w: radius */
+    Vec4 to;     /* cloud: x how deep and y how high for its breadth, z how far to the right of
+                  * its trunk, w how much it faces the light, 0..1. The thin end; w: radius */
     Vec4 colour; /* of its brightest signs; w: how much light gets there, 0..1 */
-    Vec4 own;    /* x: share of its signs to draw. y: a number of its own, 0..1. Cloud: z its kind, w
-                  * how hard the wind blows there, 0..1. Wood: z which way it grows, TreeGrain,
+    Vec4 own;    /* x: share of its signs to draw. y: a number of its own, 0..1. Cloud: z its kind,
+                  * w how hard the wind blows there, 0..1. Wood: z which way it grows, TreeGrain,
                   * and w how far its letters are turned, rad */
 } TreePart;
 
@@ -43,6 +45,7 @@ typedef struct {
 typedef struct {
     TreeShapes shapes;
     TreeParts clouds, wood; /* in sight */
+    TreeParts far_clouds;   /* those so far off that a coarse ball will do, not in `clouds` */
     /* what throws a shadow into each of the two maps, in sight or not: 0 the sharp one round her,
      * 1 the wide one */
     TreeParts cast_clouds[TREE_SHADOW_MAPS], cast_wood[TREE_SHADOW_MAPS];
@@ -66,10 +69,4 @@ typedef struct {
 } TreesSeen;
 void look_trees_collect(LookTrees *look, const TreesSeen *seen);
 
-/* the brightest signs of a crown on a day of the year, and how much of its leaves it has, 0..1 */
-typedef struct {
-    Vec3 colour;
-    float leaves;
-} TreeDress;
-TreeDress tree_dress(const Tree *tree, int32_t day_of_year);
 #endif

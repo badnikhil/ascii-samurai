@@ -34,7 +34,7 @@ typedef struct {
     float outwards;                /* how far sprays lean out towards the sides of a cloud, rad */
     float dim, bright;             /* the light at the lower edge of a cloud and at its upper one */
     const char *leaves; /* four signs for the strokes; NULL: needles, lines by the way they go */
-    float tall_m[SIGN_RANGES];
+    float tall_m[SIGNS_FAR + 1]; /* beyond that twice as high in each range */
 } Spray;
 
 static const Spray SPRAYS[FOLIAGES] = {
@@ -161,7 +161,10 @@ bool tree_signs_make(TreeSigns *out) {
                           .spray = &SPRAYS[foliage],
                           .foliage = foliage,
                           .half_m = { half_m, up * half_m },
-                          .tall_m = SPRAYS[foliage].tall_m[range],
+                          .tall_m = range <= SIGNS_FAR
+                                        ? SPRAYS[foliage].tall_m[range]
+                                        : SPRAYS[foliage].tall_m[SIGNS_FAR] *
+                                              (float)(1 << (range - SIGNS_FAR)),
                           .side = (float)(pattern / SIGN_SIZES % SIGN_SIDES - 1),
                           .seed = hash2_u32(pattern, range, 500),
                           .taken = taken };
@@ -171,8 +174,9 @@ bool tree_signs_make(TreeSigns *out) {
         out->foliage[pattern][range] = (SignRun){ first, out->count - first };
     }
     free(taken);
-    add_bark(out, SIGNS_NEAR);
-    add_bark(out, SIGNS_FAR);
+    for (int32_t range = 0; range < SIGN_RANGES; range++) {
+        add_bark(out, (SignRange)range);
+    }
     return true;
 }
 
@@ -199,8 +203,9 @@ static void lay_out_cloud(Layout *l) {
         /* from the top down, so that the upper ones stand whole */
         const int32_t ix = i % (2 * cols + 1) - cols, iy = rows - i / (2 * cols + 1);
         const uint32_t own = hash2_u32(ix, iy, l->seed);
-        const Vec2 loose = { unit_from_u32(hash_u32(own + 1)) - 0.5f,
-                             unit_from_u32(hash_u32(own + 2)) - 0.5f };
+        const float strays = ix == 0 && iy == 0 ? 0 : 1; /* a small cloud has only this one */
+        const Vec2 loose = { strays * (unit_from_u32(hash_u32(own + 1)) - 0.5f),
+                             strays * (unit_from_u32(hash_u32(own + 2)) - 0.5f) };
         const Vec2 on = { ((float)ix + 0.5f * (float)(iy & 1) + 0.55f * loose.x) * cell.x /
                               l->half_m.x,
                           ((float)iy + 0.55f * loose.y) * cell.y / l->half_m.y };
@@ -348,7 +353,7 @@ static bool covers(const Ink *ink, int32_t col, int32_t row) {
  * has no room for. */
 static void add_bark(TreeSigns *out, SignRange range) {
     static const char SIGNS[] = "|)|({|!/|(}|\\|)|";
-    const int32_t part = range == SIGNS_NEAR ? 1 : 2; /* far: every other row and column */
+    const int32_t part = 1 << range; /* far: every other row and column, and so on */
     const int32_t first = out->count;
     for (int32_t i = 0; i < BARK_ROWS / part * (BARK_COLS / part); i++) {
         const uint32_t own = hash2_u32(i, (int32_t)range, 900);
