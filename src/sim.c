@@ -12,6 +12,7 @@
 #include "rng.h"
 #include "sim_grass.h"
 #include "sim_hero.h"
+#include "sim_lantern.h"
 
 #define STILL_MPS 0.05f     /* of a stone in a pond */
 #define FALL_ASKS_STEPS 64u /* so often how much it has rained: 40 us */
@@ -150,6 +151,8 @@ void sim_shutdown(Sim *sim) {
 void sim_step(Sim *sim, const Input *in) {
     const Input none = input_neutral();
     in = sim->sit.sits || sim->duel.runs ? &none : in;
+    const Input left = sim_lantern_input(sim, in); /* what her hands do not take */
+    in = &left;
     /*  1 clock and calendar */
     clock_step(&sim->clock);
     /*  2 sky: under the clouds, so after them */
@@ -204,6 +207,7 @@ void sim_step(Sim *sim, const Input *in) {
     }
     koi_live(sim);
     knocker_goes_on(sim);
+    sim_lanterns_step(sim);
     sink_stones(sim);
     if (sim->waterfall.is_there && sim->clock.step % FALL_ASKS_STEPS == 0) {
         const double now = clock_calendar_day(&sim->clock);
@@ -270,6 +274,7 @@ uint32_t sim_hash(const Sim *sim) {
         hero_sword_hash(&sim->sword),
         hero_cloth_hash(&sim->outfit),
         hero_sit_hash(&sim->sit),
+        hero_kneel_hash(&sim->kneel),
         duel_hash(&sim->duel),
         fight_world_hash(&sim->fight_world),
         /*  8 vegetation */
@@ -283,6 +288,8 @@ uint32_t sim_hash(const Sim *sim) {
         koi_hash(&sim->koi),
         water_knocker_hash(&sim->knocker),
         knocker_hand_hash(&sim->knocker_hand),
+        river_lanterns_hash(&sim->lanterns),
+        fnv1a_bytes(FNV1A_OFFSET_BASIS, &sim->lantern_hand.time_s, sizeof(float)),
         fnv1a_bytes(FNV1A_OFFSET_BASIS, &sim->waterfall.fullness, sizeof sim->waterfall.fullness),
         /* 11 ground */
         /* 12 fire */

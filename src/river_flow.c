@@ -3,7 +3,7 @@
 #include "land_survey.h"
 #include "water_beds.h"
 
-#define DOWNSTREAM_POSTS 6 /* the way and the fall of a river are taken over so many */
+#define DOWNSTREAM_POSTS 6  /* the way and the fall of a river are taken over so many */
 #define BROOK_DEPTH_M 0.08f /* for its speed alone */
 #define MANNING_N 0.040f    /* s/m^(1/3): a natural stream with stones (Chow 1959) */
 #define SLOWEST_MPS 0.15f

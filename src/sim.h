@@ -46,6 +46,7 @@
 #include "fight_world.h"
 #include "hero_cloth.h"
 #include "hero_gait.h"
+#include "hero_kneel.h"
 #include "hero_sit.h"
 #include "hero_sword.h"
 /*  8 vegetation */
@@ -58,6 +59,7 @@
 #include "knocker_hand.h"
 #include "koi.h"
 #include "puddles.h"
+#include "river_lantern.h"
 #include "water_knocker.h"
 /* 11 ground */
 /* 12 fire */
@@ -81,6 +83,13 @@ typedef enum {
 } SimGround;
 
 /* What the sim is started with. A setting a system needs is one more field here. */
+typedef struct { /* she sets one on the river: sim_lantern.h */
+    bool is_on;  /* from the key until she has got up again */
+    bool has_lit, has_let_go;
+    int32_t lantern; /* its number, or -1 */
+    float time_s;    /* since she kneels, or since she let go of it */
+} LanternHand;
+
 typedef struct {
     uint32_t seed; /* the one seed all randomness in the sim derives from */
     /*  0 terrain */
@@ -136,6 +145,8 @@ typedef struct Sim {
     HeroSword sword;        /* the same */
     HeroCloth outfit;       /* her hair and clothes; the same */
     HeroSit sit;            /* zeroed: she is on her feet */
+    HeroKneel kneel;        /* zeroed: the same */
+    KneelWish kneel_wish;   /* of the keys, in this step */
     bool hero_has_hat;      /* for the 3D view alone */
     Duel duel;              /* while it runs it moves her, her sword and the bandits; keys do not */
     FightWorld fight_world; /* what the ground, the grass and the water make of her power */
@@ -151,6 +162,8 @@ typedef struct Sim {
     Koi koi;              /* none until a scene has a pond for them (koi_live_in) */
     WaterKnocker knocker; /* none until a scene sets one up (water_knocker_set_up) */
     KnockerHand knocker_hand;
+    RiverLanterns lanterns;
+    LanternHand lantern_hand;
     /* 11 ground */
     /* 12 fire */
     /* 13 objects */
