@@ -64,6 +64,7 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_THINGS] = "things",
     [PROGRAM_LAND] = "land",
     [PROGRAM_WILD_LAND] = "wild_land",
+    [PROGRAM_CRACKED_LAND] = "wild_land",
     [PROGRAM_SEA] = "sea",
     [PROGRAM_SKY] = "sky",
     [PROGRAM_POND] = "pond",
@@ -95,6 +96,10 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
 };
 /* clang-format on */
 
+/* PERF: what most pictures have not is a program of its own. A branch that no pixel takes still
+ * costs all of them, for the card keeps room for what is in it. */
+static const char *const DEFINED[PROGRAM_COUNT] = { [PROGRAM_CRACKED_LAND] = "#define CRACKS\n" };
+
 /* what every program begins with, in this order */
 static const char *const SHARED_PARTS[] = { "common", "meadow",      "falling_water",
                                             "lamps",  "letter_ramp", "stuff" };
@@ -105,7 +110,8 @@ static GLuint program[PROGRAM_COUNT];
 static bool bind_block(GLuint id, size_t frame_bytes);
 static bool read_shader(const char *name, char *out, size_t size);
 static bool read_shared(char *out, size_t size);
-static GLuint program_from(const char *shared, const char *body, int32_t lamp_taps);
+static GLuint program_from(const char *shared, const char *body, const char *defined,
+                           int32_t lamp_taps);
 
 bool glr_programs_init(int32_t lamp_taps, size_t frame_bytes) {
     char *shared = malloc(SHARED_CHARS + SHADER_CHARS);
@@ -116,7 +122,7 @@ bool glr_programs_init(int32_t lamp_taps, size_t frame_bytes) {
     bool ok = read_shared(shared, SHARED_CHARS);
     for (int32_t i = 0; i < PROGRAM_COUNT && ok; i++) {
         ok = read_shader(PROGRAMS[i], body, SHADER_CHARS);
-        program[i] = ok ? program_from(shared, body, lamp_taps) : 0;
+        program[i] = ok ? program_from(shared, body, DEFINED[i], lamp_taps) : 0;
         if (!program[i] || (i == PROGRAM_LETTER_LAMPS && !glr_lamps_keep_letters(program[i]))) {
             fprintf(stderr, "look: the shader %s does not work\n", PROGRAMS[i]);
             ok = false;
@@ -198,7 +204,8 @@ static bool read_shared(char *out, size_t size) {
     return true;
 }
 
-static GLuint program_from(const char *shared, const char *body, int32_t lamp_taps) {
+static GLuint program_from(const char *shared, const char *body, const char *defined,
+                           int32_t lamp_taps) {
     static const char *const STAGES[2] = {
         "#version 330 core\n#define VERTEX\n#define fwidth(x) 0.1\n" SHARED_NUMBERS,
         "#version 330 core\n" SHARED_NUMBERS
@@ -208,8 +215,8 @@ static GLuint program_from(const char *shared, const char *body, int32_t lamp_ta
     for (int32_t i = 0; i < 2; i++) {
         source[i] = malloc(size);
         if (source[i]) {
-            snprintf(source[i], size, "%s#define LAMP_TAPS_PER_PIXEL %d\n%s\n%s", STAGES[i],
-                     lamp_taps, shared, body);
+            snprintf(source[i], size, "%s#define LAMP_TAPS_PER_PIXEL %d\n%s%s\n%s", STAGES[i],
+                     lamp_taps, defined ? defined : "", shared, body);
         }
     }
     const GLuint linked = source[0] && source[1] ? glr_program_link(source[0], source[1]) : 0;

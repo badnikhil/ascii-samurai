@@ -370,6 +370,7 @@ vec3 water_over(vec4 water, vec2 top, vec4 stone, float not_shaded, vec3 bed, fl
 vec3 on_river_stone(vec3 stage) {
     return max(less_orange(stage) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w), 0.40 * less_orange(lit_rgb.rgb) * mix(MOON_GAIN, 1.0, lit_rgb.w));
 }
+#ifdef CRACKS
 // what a blow that she stopped left in the ground: a few jagged ways outward from her feet. x: how open, 0..1, y: the earth that it threw up beside them
 vec2 cracked(vec2 xy, float px_m) {
     float open = 0.0, rim = 0.0;
@@ -392,6 +393,7 @@ vec2 cracked(vec2 xy, float px_m) {
     }
     return vec2(open, rim * (1.0 - open));
 }
+#endif
 void main() {
     vec2 xy = vPos.xy, place = to_world(xy);
     vec3 way_in = vPos - eye.xyz;
@@ -477,6 +479,7 @@ void main() {
     }
     seen = mix(seen, low.rgb, low.a);
     if (stone.x > -0.45) seen = boulder_over(seen, to_world(top), stone, RIVER_STONE_M, vec3(0.0), px_m, 0.85); // its shade
+#ifdef CRACKS
     if (!is_wet) {
         vec2 crack = cracked(xy, px_m);
         if (crack.x + crack.y > 0.0) {
@@ -484,6 +487,7 @@ void main() {
             seen = mix(seen, fresh_earth, 0.9 * crack.y) * (1.0 - 0.92 * crack.x);
         }
     }
+#endif
     outColour = vec4((BLACK + seen) * world_left(), 1.0);
 }
 #endif

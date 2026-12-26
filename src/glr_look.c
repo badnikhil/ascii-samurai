@@ -11,6 +11,7 @@
 #include "glr_glow.h"
 #include "glr_grass.h"
 #include "glr_lamps.h"
+#include "glr_land.h"
 #include "glr_life.h"
 #include "glr_mesh.h"
 #include "glr_programs.h"
@@ -23,9 +24,6 @@
 #define HER_FAR_PX_PER_M 240.0f
 #define VERTICES_PER_LETTER 6
 #define SEEDS 420
-#define RING_SQUARES 64 /* as in land.glsl */
-#define RINGS 7
-#define RING_CELL_M 0.5f /* of the innermost ring */
 
 typedef struct {
     int32_t samples;      /* per pixel */
@@ -56,9 +54,9 @@ static void upload(const LookScene *look, const GlrLayer *text);
 static void draw_shadows(const LookScene *look);
 static void draw_lamp_shadows(const LookScene *look);
 static void draw_picture(const LookScene *look);
+static bool sees_sky(const OrbitView *camera);
 static void draw_mirrored(const LookScene *look);
 static void draw_blended(const LookScene *look);
-static void draw_land(const LookScene *look, LookPass pass);
 static void draw_bodies(const LookScene *look, LookPass pass);
 static void draw_other_bodies(const LookScene *look, LookPass pass);
 static void draw_mesh(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from, LookPass pass);
@@ -245,7 +243,7 @@ static void draw_shadows(const LookScene *look) {
         const LookPass pass = i == 0 ? PASS_SHADOW_NEAR : PASS_SHADOW_FAR;
         glBindFramebuffer(GL_FRAMEBUFFER, L.shadow_fbo[i]);
         glClear(GL_DEPTH_BUFFER_BIT);
-        draw_land(look, pass);
+        glr_land_draw(look, pass, L.empty_vao);
         draw_bodies(look, pass);
         draw_village(look, pass);
         glr_bamboo_draw(look, pass, L.work->blades);
@@ -293,15 +291,17 @@ static void draw_picture(const LookScene *look) {
         draw_her(look, PROGRAM_MESH, PASS_OUTLINE);
         glDisable(GL_CULL_FACE);
     }
-    draw_land(look, PASS_PICTURE);
+    glr_land_draw(look, PASS_PICTURE, L.empty_vao);
     if (look->terrain->sea_level_m > -1000) {
         glBindVertexArray(L.empty_vao);
         glr_program_use(PROGRAM_SEA, PASS_PICTURE);
         glDrawArrays(GL_TRIANGLES, 0, 6);
     }
-    glBindVertexArray(L.empty_vao);
-    glr_program_use(PROGRAM_SKY, PASS_PICTURE);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
+    if (sees_sky(&look->camera)) {
+        glBindVertexArray(L.empty_vao);
+        glr_program_use(PROGRAM_SKY, PASS_PICTURE);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     if (look->has_mirror) { /* seen through the holes that still water is in the land */
         glBindVertexArray(L.empty_vao);
@@ -310,6 +310,12 @@ static void draw_picture(const LookScene *look) {
         draw_mirrored(look);
     }
     draw_blended(look);
+}
+
+/* whether the uppermost row of the picture looks over the horizon: sky.glsl draws nothing below it
+ */
+static bool sees_sky(const OrbitView *camera) {
+    return camera->fwd.z + ORBIT_HALF_VIEW * fabsf(camera->up.z) > -0.02f;
 }
 
 /* what still water shows */
@@ -364,25 +370,6 @@ static void set_mirror(bool is_on) {
     for (size_t i = 0; i < sizeof MIRRORED / sizeof MIRRORED[0]; i++) {
         glr_program_use(MIRRORED[i], PASS_PICTURE);
         glUniform1f(glr_program_place(MIRRORED[i], "uMirror"), is_on);
-    }
-}
-
-static void draw_land(const LookScene *look, LookPass pass) {
-    glBindVertexArray(L.empty_vao);
-    /* where people keep the ground it is paved */
-    const bool is_wild = pass == PASS_PICTURE && (!look->dressed_by || look->set.is_in_the_wild);
-    const ProgramId program = is_wild ? PROGRAM_WILD_LAND : PROGRAM_LAND;
-    glr_program_use(program, pass);
-    const GLint ring_at = glr_program_place(program, "uRing");
-    const Vec3 middle = pass == PASS_PICTURE ? look->camera.eye : look->her;
-    for (int32_t ring = 0; ring < RINGS; ring++) {
-        const float square_m = RING_CELL_M * (float)(1 << ring), snap_m = 2 * square_m;
-        const Vec2 at = { roundf(middle.x / snap_m) * snap_m, roundf(middle.y / snap_m) * snap_m };
-        glUniform4f(ring_at, at.x - look->origin.x, at.y - look->origin.y, square_m, ring > 0);
-        glDrawArrays(GL_TRIANGLES, 0, RING_SQUARES * RING_SQUARES * 6);
-        if (pass == PASS_SHADOW_NEAR || (pass == PASS_SHADOW_FAR && ring == 2)) {
-            break;
-        }
     }
 }
 

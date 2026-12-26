@@ -49,6 +49,7 @@ typedef enum {
     PROGRAM_THINGS,
     PROGRAM_LAND,
     PROGRAM_WILD_LAND,
+    PROGRAM_CRACKED_LAND, /* the same, where a blow has broken the ground */
     PROGRAM_SEA,
     PROGRAM_SKY,
     PROGRAM_POND,
