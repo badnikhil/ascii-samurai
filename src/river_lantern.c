@@ -26,13 +26,17 @@
 
 /* The river runs slower where it is shallow (Manning: with the depth to 2/3). */
 #define FULL_DEPTH_M 0.50f
-#define SLOWEST_PART 0.12f
+#define SLOWEST_PART 0.20f
+/* Along a bank the water runs beside it, not into it; and at the surface a little of it goes from
+ * the bank to the middle (secondary flow; TASTE how much). */
+#define BANK_DEPTH_M 0.35f
+#define TO_THE_MIDDLE 0.12f
 /* Behind a stone the water stands, runs back a little and swings from side to side: a number of
  * Strouhal of 0.2, as behind any post. The shape of the wake is TASTE after pictures of such. */
 #define WAKE_REACH_M 2.5f
 #define WAKE_STONES 4
 #define RUNS_BACK 0.30f
-#define SWINGS 0.38f
+#define SWINGS 0.55f
 #define STROUHAL 0.2f
 
 #define SPRINGS 0.25f
@@ -192,9 +196,14 @@ static Vec2 current_at(const RiverLantern *l, const Stones4 *stones, const Lante
     const Vec2 share = { at.x - (float)w->col, at.y - (float)w->row };
     const Vec2 middle = vec2_lerp(vec2_lerp(w->mps[0], w->mps[1], share.x),
                                   vec2_lerp(w->mps[2], w->mps[3], share.x), share.y);
-    const float depth_m = mixed(w->level_m, share) - terrain_height(around->terrain, at.x, at.y);
+    const TerrainSample bed = terrain_sample(around->terrain, at.x, at.y);
+    const float depth_m = mixed(w->level_m, share) - (float)bed.height_m;
     const float part = cbrtf(fmaxf(depth_m, 0) / FULL_DEPTH_M);
     Vec2 mps = vec2_scale(middle, clampf(part * part, SLOWEST_PART, 1.1f));
+    const Vec2 to_bank = vec2_norm((Vec2){ bed.slope_x, bed.slope_y });
+    const float near_bank = clampf(1 - depth_m / BANK_DEPTH_M, 0, 1);
+    const float into = fmaxf(vec2_dot(mps, to_bank), 0) + TO_THE_MIDDLE * vec2_len(mps);
+    mps = vec2_sub(mps, vec2_scale(to_bank, near_bank * into));
     for (int32_t i = 0; i < stones->count; i++) {
         mps = past_stone(mps, vec2_sub(at, stones->at[i]), stones->radius_m[i], around->time_s);
     }

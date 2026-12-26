@@ -103,3 +103,22 @@ TEST_F(River, she_sets_one_on_the_water) {
     }
     CHECK(hypotf(hers->at.x - her.x, hers->at.y - her.y) > 1.2f); /* it does not stay at the bank */
 }
+
+/* the water behind a stone holds it for a while, turning, and lets it go when it swings */
+TEST_F(River, eddy_behind_a_stone_holds_one_and_lets_it_go) {
+    Sim *sim = &fixture->scene.sim;
+    const Input still = input_neutral();
+    const Vec2 lee = { 348.0f, 372.1f };
+    float level_m;
+    river_depth_m(&sim->terrain, lee, &level_m);
+    const int32_t nth = river_lantern_make(&sim->lanterns, (Vec3){ lee.x, lee.y, level_m }, 0);
+    RiverLantern *caught = &sim->lanterns.all[nth];
+    river_lantern_let_go(caught, (Vec2){ 0, 0 });
+    int32_t steps = 0;
+    while (steps < 90 * 60 && hypotf(caught->at.x - lee.x, caught->at.y - lee.y) < 1) {
+        sim_step(sim, &still);
+        steps++;
+    }
+    printf("    free after %.0f s\n", (double)steps / 60);
+    CHECK(steps > 8 * 60 && steps < 90 * 60); /* the open river takes it a metre in 3 s */
+}
