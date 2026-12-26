@@ -39,7 +39,7 @@ static struct {
 
 static const TreeParts *list_of(const LookTrees *look, PartList list);
 static void read_parts_from(PartList list, int32_t first);
-static void draw_bodies(uint32_t program, const LookTrees *look, PartList clouds, PartList wood);
+static void draw_wood(uint32_t program, const LookTrees *look, PartList wood);
 static void draw_balls(uint32_t program, const LookTrees *look, PartList clouds);
 static bool order_corners(const TreeSigns *signs);
 static void order_ball(GLuint *out, GLuint step);
@@ -180,28 +180,32 @@ static void read_parts_from(PartList list, int32_t first) {
 
 void glr_trees_draw(const LookTrees *look) {
     glBindVertexArray(T.body_vao);
+    glEnable(
+        GL_CULL_FACE); /* PERF: a ball hides its own far side; not in a shadow, which has holes */
+    glCullFace(GL_FRONT);
     glr_program_use(PROGRAM_TREE_BODY, PASS_PICTURE);
     glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE); /* for the leaves on their rims */
     draw_balls(glr_program(PROGRAM_TREE_BODY), look, LIST_CLOUDS);
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
     glr_program_use(PROGRAM_TREE_FAR, PASS_PICTURE);
-    draw_bodies(glr_program(PROGRAM_TREE_FAR), look, LIST_FAR_CLOUDS, LIST_WOOD);
+    draw_balls(glr_program(PROGRAM_TREE_FAR), look, LIST_FAR_CLOUDS);
+    glDisable(GL_CULL_FACE);
+    draw_wood(glr_program(PROGRAM_TREE_FAR), look, LIST_WOOD);
     glr_program_use(PROGRAM_TREE_SIGNS, PASS_PICTURE);
     draw_signs(glr_program(PROGRAM_TREE_SIGNS), look);
 }
 
 void glr_trees_draw_shadows(uint32_t program, const LookTrees *look, int32_t map) {
-    draw_bodies(program, look, (PartList)(LIST_CAST_CLOUDS + map),
-                (PartList)(LIST_CAST_WOOD + map));
+    glBindVertexArray(T.body_vao);
+    draw_wood(program, look, (PartList)(LIST_CAST_WOOD + map));
+    draw_balls(program, look, (PartList)(LIST_CAST_CLOUDS + map));
 }
 
-static void draw_bodies(uint32_t program, const LookTrees *look, PartList clouds, PartList wood) {
-    glBindVertexArray(T.body_vao);
+static void draw_wood(uint32_t program, const LookTrees *look, PartList wood) {
     set_wood(program, true);
     read_parts_from(wood, 0);
     glDrawElementsInstanced(GL_TRIANGLES, POST_SQUARES * PER_SQUARE, GL_UNSIGNED_INT, NULL,
                             list_of(look, wood)->count);
-    draw_balls(program, look, clouds);
 }
 
 /* only what is near and in the picture is round */

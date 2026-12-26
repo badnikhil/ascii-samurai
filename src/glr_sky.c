@@ -56,6 +56,7 @@ static struct {
 
 static GLuint target(GLuint fbo, int32_t width, int32_t height);
 static bool is_air_due(const LookScene *look);
+static void make_clouds(GLint step, GLuint picture_fbo);
 static void tell(GLuint program, const LookScene *look);
 static void tell_way(GLuint program, const char *name, Vec3 way, float w);
 static void draw_stars(GLuint program, const LookSky *sky);
@@ -118,7 +119,7 @@ static GLuint target(GLuint fbo, int32_t width, int32_t height) {
     return texture;
 }
 
-void glr_sky_make(GLuint program, const LookScene *look, bool is_seen) {
+void glr_sky_make(GLuint program, const LookScene *look) {
     glUseProgram(program);
     tell(program, look);
     const GLint step = glGetUniformLocation(program, "uStep");
@@ -142,14 +143,18 @@ void glr_sky_make(GLuint program, const LookScene *look, bool is_seen) {
     Y.has_mirror = true;
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glDisable(GL_SCISSOR_TEST);
-    if (!is_seen) {
-        return;
-    }
+}
+
+/* what the camera sees of air and clouds, coarse */
+static void make_clouds(GLint step, GLuint picture_fbo) {
+    glBindTexture(GL_TEXTURE_2D, Y.air);
     glBindFramebuffer(GL_FRAMEBUFFER, Y.fbo[1]);
     glViewport(0, 0, Y.width / COARSE, Y.height / COARSE);
     glUniform1i(step, STEP_CLOUDS);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindTexture(GL_TEXTURE_2D, Y.coarse);
+    glBindFramebuffer(GL_FRAMEBUFFER, picture_fbo);
+    glViewport(0, 0, Y.width, Y.height);
 }
 
 /* PERF: the clear air changes with the hour only */
@@ -162,7 +167,7 @@ static bool is_air_due(const LookScene *look) {
     return true;
 }
 
-void glr_sky_draw(GLuint program, const LookScene *look) {
+void glr_sky_draw(GLuint program, const LookScene *look, GLuint picture_fbo) {
     glUseProgram(program);
     const GLint step = glGetUniformLocation(program, "uStep");
     if (look->tricks_off & LOOK_SKY) {
@@ -170,6 +175,11 @@ void glr_sky_draw(GLuint program, const LookScene *look) {
         glDrawArrays(GL_TRIANGLES, 0, 3);
         return;
     }
+    tell(program, look);
+    glActiveTexture(Y.unit);
+    glDisable(GL_DEPTH_TEST);
+    make_clouds(step, picture_fbo);
+    glEnable(GL_DEPTH_TEST);
     glUniform1i(step, STEP_WHOLE);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glEnable(GL_BLEND);

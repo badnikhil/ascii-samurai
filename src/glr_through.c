@@ -4,7 +4,7 @@
 
 #include "glr_textures.h"
 
-#define LOOKS_EVERY 4 /* pictures, while nothing hides her */
+#define LOOKS_EVERY 8 /* pictures, while nothing hides her */
 #define HIDDEN_PX \
     150 /* so many pixels hidden and she is drawn, less than half of them and no more */
 
@@ -48,7 +48,8 @@ void glr_through_draw(const LookScene *look, const GlrPeople *people) {
     if (!H.is_hidden) { /* it only counts: a spot in every fourth picture would flicker */
         glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
     }
-    glr_people_draw(look, people, PROGRAM_HER_THROUGH, PASS_PICTURE);
+    glr_people_draw(look, people, H.is_hidden ? PROGRAM_HER_THROUGH : PROGRAM_HER_COUNTED,
+                    PASS_PICTURE);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     if (asks) {
         glEndQuery(GL_SAMPLES_PASSED);

@@ -56,6 +56,7 @@ typedef enum {
     PROGRAM_HER_UNDER_WHOLE, /* these two are the same without holes: see glr_people.c */
     PROGRAM_HER,
     PROGRAM_HER_WHOLE,
+    PROGRAM_HER_COUNTED, /* the pixels of hers that something hides */
     PROGRAM_HER_THROUGH, /* where something hides her */
     PROGRAM_THINGS,
     PROGRAM_LAND,

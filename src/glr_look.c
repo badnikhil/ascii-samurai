@@ -32,7 +32,6 @@
 #include "glr_village.h"
 #include "hero_mesh.h"
 
-
 typedef struct {
     int32_t samples;      /* per pixel */
     float blades, bigger; /* how many of the blades of grass, and how much larger their letters */
@@ -333,7 +332,7 @@ static void draw_picture(const LookScene *look) {
     const bool is_mirrored = look->terrain->sea_level_m > -1000 || glr_rays_has_mirror(look);
     if ((has_sky || is_mirrored) && !is_off(look, LOOK_SKY)) {
         glBindVertexArray(L.empty_vao);
-        glr_sky_make(glr_program(PROGRAM_SKY), look, has_sky);
+        glr_sky_make(glr_program(PROGRAM_SKY), look);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, L.samples_fbo);
     glViewport(0, 0, L.width, L.height);
@@ -369,10 +368,11 @@ static void draw_picture(const LookScene *look) {
         glDrawArrays(GL_TRIANGLES, 0, 6);
     }
     if (has_sky) {
-        glr_sky_draw(glr_program(PROGRAM_SKY), look);
+        glr_sky_draw(glr_program(PROGRAM_SKY), look, L.samples_fbo);
     }
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    if (look->has_mirror && glr_rays_has_mirror(look)) { /* seen through the holes that still water is in the land */
+    if (look->has_mirror &&
+        glr_rays_has_mirror(look)) { /* seen through the holes that still water is in the land */
         glr_program_use(PROGRAM_POND, PASS_PICTURE);
         glDrawArrays(GL_TRIANGLES, 0, 6);
         draw_mirrored(look);

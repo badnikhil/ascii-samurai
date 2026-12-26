@@ -43,6 +43,7 @@ Mirror mirror_at(vec2 uv) {
     }
     if (counts.w == 0) {
         vec4 water = water_at(at.xy);
+        if (water.x < -0.11 && flood.z <= 0.0) return none; // PERF: most of the picture; no bank is more ragged
         float bed = height_at(at.xy), level = bed + water.x;
         water.x = frayed(to_world(at.xy), water.x);
         if (water.x > 0.0 && at.z < level + 0.03 && level > origin.w + 0.05) {
