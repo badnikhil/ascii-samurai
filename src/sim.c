@@ -13,6 +13,7 @@
 #include "physics_constants.h"
 #include "rng.h"
 #include "sim_deer.h"
+#include "sim_folk.h"
 #include "sim_grass.h"
 #include "sim_hero.h"
 #include "sim_lantern.h"
@@ -77,6 +78,7 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     /*  5 agents decide */
     hero_init(&sim->hero);
     deer_init(&sim->deer, rng_stream_seed(config->seed, RNG_STREAM_DEER));
+    villagers_init(&sim->villagers, rng_stream_seed(config->seed, RNG_STREAM_VILLAGERS));
     /*  6 bodies */
     world_init(&sim->world, config->seed);
     sim->hero_body = BODY_NONE;
@@ -189,6 +191,8 @@ void sim_step(Sim *sim, const Input *in) {
     const Entity hero_before = sim_hero_apply_input(sim, in, &surface);
     sim_hero_step_bow(sim, in);
     sim_deer_step(sim);
+    const VillagersAround folk_around = sim_folk_around(sim);
+    villagers_walk(&sim->villagers, &folk_around);
     /*  6 bodies */
     world_step(&sim->world, &sim->terrain, &sim->colliders, SIM_DT_S);
     if (sim->hero_entity != SIM_NO_HERO) {
@@ -202,10 +206,12 @@ void sim_step(Sim *sim, const Input *in) {
     const FallWater water = sim_fall_water(sim);
     fall_carry_bodies(&water, &sim->bodies, SIM_DT_S);
     sim_hero_end_step(sim, &hero_before);
+    villagers_feel(&sim->villagers, &folk_around);
     /*  7 hero body */
     knocker_hand_wish(&sim->knocker_hand, &sim->knocker, &sim->gait.body,
                       in->held[ACT_INTERACT] && sim->sword.move == MOVE_SHEATHED, SIM_DT_S);
     sim_hero_body_step(sim, &water);
+    villagers_pose(&sim->villagers, &folk_around);
     /*  8 vegetation */
     ground_step(&sim->ground, activity_centre(sim), &sim->clock);
     grass_step_trail(&sim->grass, &sim->clock);
@@ -307,6 +313,7 @@ uint32_t sim_hash(const Sim *sim) {
         (uint32_t)sim->hero_entity,
         hero_hash(&sim->hero),
         deer_hash(&sim->deer),
+        villagers_hash(&sim->villagers),
         /*  6 bodies */
         colliders_hash(&sim->colliders),
         world_hash(&sim->world),
@@ -316,6 +323,7 @@ uint32_t sim_hash(const Sim *sim) {
         /*  7 hero body */
         hero_gait_hash(&sim->gait),
         hero_sword_hash(&sim->sword),
+        fnv1a_bytes(FNV1A_OFFSET_BASIS, &sim->bow, sizeof sim->bow),
         hero_cloth_hash(&sim->outfit),
         fnv1a_bytes(FNV1A_OFFSET_BASIS, &sim->bow, sizeof sim->bow),
         hero_sit_hash(&sim->sit),

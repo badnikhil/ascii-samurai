@@ -14,8 +14,12 @@
 #include "hero_mesh.h"
 #include "look_knocker.h"
 #include "look_river_lantern.h"
+#include "look_taper.h"
 #include "look_things.h"
 #include "sim.h"
+#include "villager_day.h"
+#include "villager_door.h"
+#include "villager_mesh.h"
 #include "world.h"
 
 #define EYES_LIT 2.5f /* so much more light in them, by the story of her fight */
@@ -24,6 +28,8 @@
 #define HERO_VERTICES 46000
 #define HERO_INDICES 1 /* the card has them from hero_form */
 #define HERO_LETTERS 1 /* hers are drawn by the card, in her.glsl */
+#define FOLK_VERTICES (BANDIT_VERTICES + VILLAGER_VERTICES)
+#define FOLK_INDICES (BANDIT_INDICES + VILLAGER_INDICES)
 #define THING_VERTICES 60000
 #define THING_INDICES 300000
 #define THING_LETTERS 60000
@@ -52,6 +58,7 @@ static float place_her(LookScene *look, const LookFrom *from);
 static void collect_her(LookScene *look, const LookFrom *from, float carried_m);
 static void collect_head(LookScene *look, const Sim *sim, const BodyPose *pose);
 static void collect_living(LookScene *look, const LookFrom *from);
+static void collect_villagers(LookScene *look, const LookFrom *from);
 static void collect_part(void *about, int32_t part);
 static float her_eyes_open(const Sim *sim, float time_s);
 static float eyes_open_at(float time_s);
@@ -69,14 +76,14 @@ bool look_scene_init(LookScene *look) {
     look->grass.lean = malloc(LOOK_NEAR_CELLS * sizeof *look->grass.lean);
     look->wet = malloc(LOOK_NEAR_CELLS * sizeof *look->wet);
     look->hero_motion = malloc(HERO_VERTICES * sizeof *look->hero_motion);
-    look->folk_motion = malloc(BANDIT_VERTICES * sizeof *look->folk_motion);
+    look->folk_motion = malloc(FOLK_VERTICES * sizeof *look->folk_motion);
     if (!look->hero_motion || !look->folk_motion || !look->tiles || !look->grass.near ||
         !look->grass.lean || !look->wet || !look_clippings_init(&look->clippings) ||
         !look_bamboo_init(&look->bamboo) || !look_trees_init(&look->trees) ||
         !look_deer_init(&look->deer) ||
         !mesh_init(&look->hero, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
         !hero_shown_init(&look->shown, HERO_VERTICES) ||
-        !mesh_init(&look->folk, BANDIT_VERTICES, BANDIT_INDICES, 1) ||
+        !mesh_init(&look->folk, FOLK_VERTICES, FOLK_INDICES, 1) ||
         !mesh_init(&look->things, THING_VERTICES, THING_INDICES, THING_LETTERS) ||
         !mesh_init(&look->set.mesh, THING_VERTICES, THING_INDICES, THING_LETTERS)) {
         fprintf(stderr, "look: out of memory\n");
@@ -142,6 +149,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->about = from->orbit->tripod.stands ? from->orbit->tripod.to : look->her;
     collect_village(look, &sim->village);
     look_knocker_collect(look, &sim->knocker, from->alpha);
+    look_tapers_collect(look, &sim->villagers, from->alpha);
     collect_lamps(look, sim, from->alpha);
     look_things_collect(look, from);
     look_stones_collect(look, from);
@@ -289,6 +297,7 @@ static void collect_living(LookScene *look, const LookFrom *from) {
         const Skeleton *body = &bandits->all[i].body;
         look_add_sphere(look, skeleton_joint_at(body, JOINT_PELVIS, from->alpha), 0.24f);
     }
+    collect_villagers(look, from);
 }
 
 static void collect_part(void *about, int32_t part) {
@@ -310,6 +319,34 @@ static void collect_part(void *about, int32_t part) {
     } else {
         look_tiles_collect(look);
     }
+}
+
+/* after the bandits in their mesh; the card takes the triangles anew when others are awake */
+static void collect_villagers(LookScene *look, const LookFrom *from) {
+    const Villagers *folk = &from->sim->villagers;
+    const int32_t first = look->folk.vertex_count;
+    uint32_t who = 0;
+    for (int32_t i = 0; i < folk->count; i++) {
+        const Villager *v = &folk->all[i];
+        if (v->sleeps) {
+            continue;
+        }
+        if (v->day.door > 0) {
+            const VillageSpot *home = &from->sim->ways.spot[v->day.home];
+            villager_door_add(&look->folk, &from->sim->village.houses[home->of], v->day.door,
+                              look->origin);
+            who = who * 31 + 7;
+        }
+        if (!villager_is_in(v)) {
+            villager_mesh_add(&look->folk, v, look->origin, from->alpha);
+            look_add_sphere(look, entity_at(&v->body, from->alpha), 0.24f);
+            who = who * 31 + 8 * (uint32_t)(v->id + 1) + (uint32_t)v->tool + 1 +
+                  (v->day.cape ? 1000 : 0);
+        }
+    }
+    mesh_motion(&look->folk, first, look->folk.vertex_count, look->folk_motion);
+    look->folk_places.made += who != look->folk_who;
+    look->folk_who = who;
 }
 
 /* above 1: wide open and lit, while she uses her power */

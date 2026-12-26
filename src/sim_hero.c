@@ -31,7 +31,7 @@ void sim_set_hero(Sim *sim, int32_t entity) {
     if (sim->hero_body != BODY_NONE) {
         bodies_remove(&sim->bodies, sim->hero_body);
     }
-    sim->hero_body = is_entity ? hero_body_add(&sim->bodies, &sim->world.ents[entity]) : BODY_NONE;
+    sim->hero_body = is_entity ? hero_body_add(&sim->bodies, &sim->world.ents[entity], HERO_MASS_KG) : BODY_NONE;
     stand_gait_still(sim);
 }
 

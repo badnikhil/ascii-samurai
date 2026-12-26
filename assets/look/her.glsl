@@ -155,7 +155,7 @@ void main() {
         float there = form_at(px + LIT[i]).z;
         rim = max(rim, smoothstep(0.06, 0.16, there - form.z));
     }
-    if (has(RIM) && vStuff != HAIR && vStuff != TAIL) seen += (light.rgb * 0.5 + mix(vec3(0.16, 0.21, 0.30), vec3(0.24, 0.21, 0.16), lit_rgb.w)) * rim * smoothstep(0.05, 0.35, light.a) * mix(1.7, 1.0, near) * (0.55 + 0.45 * horizon.w);
+    if (has(RIM) && vStuff != HAIR && vStuff != TAIL) seen += (light.rgb * 0.5 + mix(vec3(0.16, 0.21, 0.30), vec3(0.24, 0.21, 0.16), lit_rgb.w)) * rim * smoothstep(0.05, 0.35, light.a) * mix(1.7, 1.0, near) * (0.55 + 0.45 * horizon.w) * (is_folk(vStuff) ? 0.35 : 1.0);
     seen *= min(1.0, (is_steel(vStuff) ? 3.6 : mix(2.2, 1.35, shade_rgb.w)) / max(max(seen.r, max(seen.g, seen.b)), 1e-3)); // all of it, or orange light on white silk is cut to white. The glow begins at 2.3
     if (vStuff == EYE) { // white, iris, pupil and lashes; the iris is the light. From far off only that is left.
         float open = min(eyes[0].w, 1.0), inner = in_eye(vPlace, open), soft = clamp(fwidth(vPlace.y) * 2.0, 0.02, 0.6);
@@ -175,7 +175,7 @@ void main() {
         seen = mix(seen, eye_, smoothstep(-soft, soft, inner));
         seen = mix(seen, vec3(0.012, 0.010, 0.014), max(lashes(vPlace, open), 0.6 * under_lid(vPlace, open)) * mix(0.10, 1.0, near)); // far off only the light is left
     }
-    outColour = vec4(seen * under_water(vPos) * (is_bandit(vStuff) ? world_left() : 1.0), 1.0); // only she stays when the world goes dark
+    outColour = vec4(seen * under_water(vPos) * (is_bandit(vStuff) || is_folk(vStuff) ? world_left() : 1.0), 1.0); // only she stays when the world goes dark
 #ifdef THROUGH
     outColour = vec4(through(outColour.rgb, hidden.y, rim), hidden.x);
 #endif

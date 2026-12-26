@@ -30,7 +30,7 @@ static void wait_steps(Mower *f, int32_t steps);
 static void on_guard(Mower *f);
 static void tilt_the_ground(Mower *f, float rise, float towards_rad);
 static float between_arms_and_thighs_m(const Skeleton *body);
-static float knee_bend_deg(const Skeleton *body, int32_t side);
+static float knee_bend_deg(const HeroGait *gait, int32_t side);
 static Vec2 from_her(GroundCell cell);
 
 FIXTURE(Mower, mower_setup, mower_teardown)
@@ -111,7 +111,7 @@ TEST_F(Mower, she_goes_down_on_bent_knees_with_both_feet_planted_and_comes_up_ag
             fixture->sim.sword.sweep.tip_mps > IN_THE_BLOW_MPS) {
             CHECK(gait->foot[SIDE_LEFT].planted && gait->foot[SIDE_RIGHT].planted);
             hips_m = fminf(hips_m, body->joint[JOINT_PELVIS].z);
-            front_deg = fmaxf(front_deg, knee_bend_deg(body, SIDE_RIGHT));
+            front_deg = fmaxf(front_deg, knee_bend_deg(gait, SIDE_RIGHT));
             steps++;
         }
     }
@@ -377,9 +377,10 @@ static float between_arms_and_thighs_m(const Skeleton *body) {
     return gap_m;
 }
 
-static float knee_bend_deg(const Skeleton *body, int32_t side) {
+static float knee_bend_deg(const HeroGait *gait, int32_t side) {
+    const Skeleton *body = &gait->body;
     const Vec3 knee = body->joint[JOINT_KNEE + side];
-    const Vec3 thigh = vec3_norm(vec3_sub(knee, hero_pose_hip(body, side)));
+    const Vec3 thigh = vec3_norm(vec3_sub(knee, hero_pose_hip(gait, side)));
     const Vec3 shin = vec3_norm(vec3_sub(body->joint[JOINT_ANKLE + side], knee));
     return acosf(vec3_dot(thigh, shin)) * 180 / PI_F;
 }

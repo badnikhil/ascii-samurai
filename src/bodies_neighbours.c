@@ -130,7 +130,7 @@ static void order_woken(Bodies *b, int32_t first) {
 
 static bool can_meet(const StepContext *ctx, BodyId a, BodyId other) {
     const Bodies *b = ctx->bodies;
-    if (a == other || (b->flags[a] & b->flags[other] & BODY_KINEMATIC)) {
+    if (a == other) {
         return false;
     }
     float relative_mps = vec3_len(vec3_sub(velocity_of(b, a), velocity_of(b, other)));

@@ -84,9 +84,10 @@ typedef struct LookScene {
     bool has_her;
     LookLight light;
     SolidMesh hero, folk, things; /* hero: her forms as they were cut; `bones` carries them. folk:
-                                     the bandits, drawn as she is */
+                                     the bandits and the villagers, drawn as she is */
     MeshMotion *hero_motion, *folk_motion; /* owned: the same places, for the card */
     FolkPlaces folk_places;
+    uint32_t folk_who; /* which villagers follow the bandits in the mesh */
     FormBones bones;
     LookBamboo bamboo;
     LookTrees trees;

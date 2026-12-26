@@ -91,12 +91,12 @@ void main() {
     if (vStuff == EYE && in_eye(vPlace, min(eyes[0].w, 1.0)) > 0.0) { outColour = vec4((EYE_LIGHT * 1.1 + vec3(1.0, 1.25, 1.2)) * in_water(), 1.0); return; }
     float open = contact_at(vPos, normal) * 0.5 + 0.5;
     vec3 light = her_light(vPos, normal, open, lamp_seen(vLamps) + fly_lit(vPos)) * fold_open(vStuff, vPlace);
-    vec3 colour = vStuff >= SCARF ? armour_paint(vStuff, vPlace, vWeave, inside).rgb : quiet(vStuff, stuff_colour(vStuff, vPlace));
+    vec3 colour = vStuff >= SCARF && !is_folk(vStuff) ? armour_paint(vStuff, vPlace, vWeave, inside).rgb : quiet(vStuff, stuff_colour(vStuff, vPlace));
     float bright = clamp(luminance(light) * 0.6, 0.0, 1.0);
     vec2 q = letters_at(vWeave, vPart, cols, tall_m), cell = floor(q);
     float ink = has(LETTERS) ? glyph_ink(glyph_for(vStuff, cell, vPart), q - cell, dx, dy, bright) : 0.0;
     vec3 seen = colour * light * mix(has(FILL) ? ground_of(vStuff, bright) : 0.0, 1.5, ink);
     seen *= 0.70 + 0.30 * sin(vPos.z * 31.0 + screen.w * 2.3 + 2.0 * sin(vPos.z * 7.0)); // the ripples break it
-    outColour = vec4(seen * in_water() * (is_bandit(vStuff) ? world_left() : 1.0), 1.0);
+    outColour = vec4(seen * in_water() * (is_bandit(vStuff) || is_folk(vStuff) ? world_left() : 1.0), 1.0);
 }
 #endif

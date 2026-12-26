@@ -44,6 +44,8 @@ typedef struct {      /* what she does with her trunk besides walking: all 0 is 
     float strides_hz; /* she steps no slower than that into a posture that she needs soon */
     bool stands_fast; /* a foot that is down stays, whether it is in its place or not, while its
                          leg reaches it */
+    float bow_rad;    /* bent forward from the hips, back straight */
+    float back_m;     /* the hips so far behind the feet, on a seat */
     /* Above 0: into a blow, her right foot goes ahead and comes down in so long. The left one stays
      * until then, and is drawn up after it. */
     float lunge_in_s;
@@ -59,6 +61,7 @@ typedef struct { /* where she looks when somebody directs her; all 0: where she 
 } HeroGaze;
 
 typedef struct {
+    const BodyBuild *build; /* borrowed: whose body it is, hers or a villager's */
     const HeroWalk *walk; /* recorded: her trunk and arms go by it; NULL: by formulas */
     Skeleton body;
     HeroGaze gaze;     /* set by a take, before hero_gait_step */
@@ -92,6 +95,9 @@ static inline float hero_gait_recorded(const HeroGait *gait) {
 }
 /* standing still at motion->pos, turned to motion->heading_rad */
 void hero_gait_stand(HeroGait *gait, const HeroMotion *motion, const EntitySurroundings *around);
+/* the same for another body than hers, which stays borrowed */
+void hero_gait_stand_as(HeroGait *gait, const BodyBuild *build, const HeroMotion *motion,
+                        const EntitySurroundings *around);
 /* one step, after the motion's own */
 void hero_gait_step(HeroGait *gait, const HeroMotion *motion, const EntitySurroundings *around,
                     float dt_s);

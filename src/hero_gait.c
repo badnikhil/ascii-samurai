@@ -37,7 +37,7 @@
 /* The ground a running foot can stay on while the hips pass over it. It hardly grows with speed:
  * 0.70 to 0.82 m from 2.5 to 3.6 m/s (Frontiers in Physiology 2022, 1044363, contact times by
  * speed); past that a faster runner is in the air for longer. */
-#define RUN_CONTACT_MAX_M (0.92f * HIP_HEIGHT_M)
+#define RUN_CONTACT_OF_LEG 0.92f
 #define HANG_EASE_S 0.15f   /* in the air her legs come to where they wait for the ground */
 #define REST_EASE_S 0.15f   /* and as she comes to rest, at full vigour */
 #define FULL_WALK_MPS 1.35f /* from here on arms and hips swing fully */
@@ -71,7 +71,7 @@
 #define DROP_MAX_MPS 1.2f /* the hips never go down faster for a foot, but let it go */
 
 static void track_motion(HeroGait *gait, const GaitStep *now);
-static float gait_change_mps(void);
+static float gait_change_mps(const BodyBuild *build);
 static Vec2 push_felt(HeroGait *gait, const GaitStep *now);
 static bool creeps(const HeroMotion *motion);
 static float climb_before(const HeroGait *gait, const GaitStep *now);
@@ -88,9 +88,15 @@ static void hold_hips_down(HeroGait *gait, const GaitStep *now);
 static float eased(float from, float to, float share);
 
 void hero_gait_stand(HeroGait *gait, const HeroMotion *motion, const EntitySurroundings *around) {
+    hero_gait_stand_as(gait, &HER_BUILD, motion, around);
+}
+
+void hero_gait_stand_as(HeroGait *gait, const BodyBuild *build, const HeroMotion *motion,
+                        const EntitySurroundings *around) {
     const HeroWalk *walk = gait->walk;
     memset(gait, 0, sizeof *gait);
     gait->walk = walk;
+    gait->build = build;
     gait->heading_rad = motion->heading_rad;
     gait->facing_rad = motion->facing_rad;
     const Stride none = stride_at(gait, 0);
@@ -123,7 +129,8 @@ void hero_gait_step(HeroGait *gait, const HeroMotion *motion, const EntitySurrou
     }
     /* she does not bounce slower than at the slowest run, or she would fall for longer and deeper
      */
-    now.posture = stride_at(gait, fmaxf(vec2_len(gait->vel), gait->run * gait_change_mps()));
+    now.posture =
+        stride_at(gait, fmaxf(vec2_len(gait->vel), gait->run * gait_change_mps(gait->build)));
     advance_phase(gait, &now);
     hero_pose_trunk(gait, motion->pos, now.posture);
     sink_hips(gait, &now);
@@ -173,7 +180,7 @@ static void track_motion(HeroGait *gait, const GaitStep *now) {
                   1 - expf(-dt_s / PUSH_EASE_S));
     const float slack_mps = gait->running ? -GAIT_CHANGE_SLACK_MPS : GAIT_CHANGE_SLACK_MPS;
     if (now->motion->grounded) { /* a jumper keeps the gait she jumped with */
-        gait->running = now->speed_mps > gait_change_mps() + slack_mps;
+        gait->running = now->speed_mps > gait_change_mps(gait->build) + slack_mps;
     }
     gait->run = eased(gait->run, gait->running ? 1 : 0, dt_s / RUN_EASE_S);
     gait->vigour =
@@ -205,8 +212,8 @@ static float climb_before(const HeroGait *gait, const GaitStep *now) {
     return m->grounded ? effort * clampf(rise_m / CLIMB_FELT_M, 0, 1) : 0;
 }
 
-static float gait_change_mps(void) {
-    return sqrtf(GAIT_CHANGE_FROUDE * GRAVITY_MPS2 * HIP_HEIGHT_M);
+static float gait_change_mps(const BodyBuild *build) {
+    return sqrtf(GAIT_CHANGE_FROUDE * GRAVITY_MPS2 * build->hip_m);
 }
 
 /* Her own speed follows the body's no faster than her shoes could push her. So a body that is
@@ -262,14 +269,16 @@ static float closer(float gap, float ease_s, float most, float dt_s) {
 }
 
 static Stride stride_at(const HeroGait *gait, float speed_mps) {
-    const float froude = speed_mps * speed_mps / (GRAVITY_MPS2 * HIP_HEIGHT_M);
+    const float hip_m = gait->build->hip_m;
+    const float froude = speed_mps * speed_mps / (GRAVITY_MPS2 * hip_m);
     const float natural_m =
-        STRIDE_OF_LEG * HIP_HEIGHT_M * powf(froude, STRIDE_FROUDE_POWER) *
+        STRIDE_OF_LEG * hip_m * powf(froude, STRIDE_FROUDE_POWER) * gait->build->step *
         lerpf(1, gait->stance.slides ? GUARD_STEPS : HAKAMA_STEPS, hero_gait_recorded(gait));
     Stride stride;
     stride.rate_hz = clampf(speed_mps / fmaxf(natural_m, 1e-3f), MIN_STRIDE_HZ, MAX_STRIDE_HZ);
     stride.length_m = speed_mps / stride.rate_hz;
-    const float run_duty = fminf(RUN_DUTY, RUN_CONTACT_MAX_M / fmaxf(stride.length_m, 1e-3f));
+    const float run_duty =
+        fminf(RUN_DUTY, RUN_CONTACT_OF_LEG * hip_m / fmaxf(stride.length_m, 1e-3f));
     stride.duty = lerpf(WALK_DUTY, run_duty, gait->run);
     return stride;
 }

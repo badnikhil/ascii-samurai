@@ -46,6 +46,7 @@ float fold_m() {
     if (is_bandit_cloth(vStuff) && vWeave.z > 0.40) { // pulled from the shoulder and round the elbow, gathered at the belt
         return 0.0085 * ridge(round_ * 3.0 + 9.0 * vWeave.y + 1.4 * sin(7.0 * vWeave.y + float(vPart))) + 0.0040 * ridge(round_ * 7.0 - 5.0 * vWeave.y + 2.0 * sin(round_ + 11.0 * vWeave.y));
     }
+    if (is_folk_cloth(vStuff)) return 0.0050 * ridge(round_ * 5.0 + 1.2 * sin(down * 6.0 + float(vPart))) * smoothstep(0.0, 0.3, down);
     return 0.0;
 }
 // the way the surface faces with something so high upon it (Mikkelsen, Bump mapping unparametrized surfaces)
@@ -101,7 +102,7 @@ void main() {
     // the sky from above with what the ground throws back, so that no side of her is black.
     float fold = fold_open(vStuff, vPlace), hour = of_hour();
     float behind_m = dot(vPos.xy - her.xy, normalize(fwd.xy)); // the arm and the leg on the far side stand back
-    float back = fold * mix(1.0, 0.74, smoothstep(0.04, 0.30, behind_m));
+    float back = fold * (is_folk(vStuff) ? 1.0 : mix(1.0, 0.74, smoothstep(0.04, 0.30, behind_m)));
     // In the shade of a tree or a cloud her own lamp and the sky have less as well. Asked 2 m towards the sun: she
     // herself is no shade to stand in.
     float in_open = lit_at(vPos + to_light.xyz * 2.0, geometry);
@@ -110,6 +111,7 @@ void main() {
     float by_lamp = mix(1.0, FILL_LEFT, leads) * shape(dot(normal, key)) * mix(0.30, 1.0, vStuff == HAT ? 1.0 : hat_leaves(vPos, key)) * back * mix(0.42, 1.0, in_open);
     float by_sky = (0.15 + 0.07 * normal.z) * mix(0.45, 1.0, fold) * (is_robe(vStuff) ? 1.5 : 1.0) * mix(is_robe(vStuff) ? 0.5 : 0.0, 1.0, lit_rgb.w) * mix(0.60, 1.0, in_open);
     float tone = 1.0 - (1.0 - by_sun) * (1.0 - by_lamp) * (1.0 - by_sky), bright = smoothstep(0.22, 0.78, tone);
+    if (is_folk(vStuff)) tone = max(tone * 0.85, vStuff == FOLK_FACE ? 0.42 * hour : 0.0); // nobody is as bright as she is
     float low = smoothstep(0.95, 0.60, horizon.w); // a low sun is orange on its side, and what it leaves is blue
     vec3 of_sun = mix(vec3(0.92, 1.12, 1.45), hue(lit_rgb.rgb, 0.85) * mix(vec3(1.55), vec3(2.2, 2.5, 1.5), low), lit_rgb.w) * mix(0.45, 1.0, hour);
     vec3 of_lamp = mix(vec3(0.84, 1.02, 1.45), mix(hue(lit_rgb.rgb, 0.32) * 1.45, hue(shade_rgb.rgb, 0.40) * 1.15, low), lit_rgb.w) * hour, of_sky = mix(vec3(0.74, 0.94, 1.62), hue(shade_rgb.rgb, 0.50) * 1.25, lit_rgb.w) * hour;
@@ -118,12 +120,12 @@ void main() {
 
     float gleam = 0.0, near = close_by(screen.z / length(eye.xyz - vPos));
     vec3 colour = vec3(0.0);
-    if (vStuff < SCARF) {
+    if (vStuff < SCARF || is_folk(vStuff)) {
         colour = stuff_colour(vStuff, vPlace); // washed in the shade, its full colour in the light
         colour = vStuff == SASH ? red_at(tone) : mix(quiet(vStuff, colour), colour, smoothstep(0.4, 0.9, tone));
     }
     float shine = pow(max(dot(normal, normalize(key + to_eye)), 0.0), 24.0);
-    if (vStuff >= SCARF) {
+    if (vStuff >= SCARF && !is_folk(vStuff)) {
         vec4 paint = armour_paint(vStuff, vPlace, vWeave, inside);
         colour = paint.rgb;
         if (vStuff == SCARF) { tone = mix(tone, 0.13 + 0.87 * smoothstep(-0.30, 0.65, dot(normal, key)), 0.6); tone = max(tone, 0.13); colour = red_at(tone); }

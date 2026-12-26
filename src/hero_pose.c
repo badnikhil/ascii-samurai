@@ -57,7 +57,7 @@ static const ArmSwing PUSH_ARM = { -0.80f, 0, 2.60f, 0, 0.17f, 0.05f };
 static const ArmSwing RUN_ARM = { -0.30f, 0.66f, 1.35f, 0.35f, 0.26f, 0.42f };
 
 static void go_by_recorded(const HeroGait *gait, WalkMoment *swing);
-static float vault_m(float step_m);
+static float vault_m(const BodyBuild *build, float step_m);
 static float bounce_m(float step_phase, Stride stride);
 static void pose_leg(HeroGait *gait, int32_t side);
 static void pose_arm(HeroGait *gait, int32_t side);
@@ -117,7 +117,7 @@ void hero_pose_trunk(HeroGait *gait, Vec3 at, Stride stride) {
     float sway_m = swing.sway_m - REST_SHIFT_M * rest;
     float hips_m = hero_pose_hip_height(gait, stride, gait->phase) - stance->sink_m -
                    CLIMB_SINK_M * gait->climb - TURN_SINK * fabsf(gait->leads_rad);
-    const float back_m = BOW_HIPS_BACK_M * sinf(stance->bow_rad);
+    const float back_m = BOW_HIPS_BACK_M * sinf(stance->bow_rad) + stance->back_m;
     body->joint[JOINT_PELVIS] =
         (Vec3){ at.x - facing.y * sway_m - facing.x * back_m,
                 at.y + facing.x * sway_m - facing.y * back_m, at.z + hips_m };
@@ -143,18 +143,20 @@ static void go_by_recorded(const HeroGait *gait, WalkMoment *swing) {
     swing->sway_m += rests * idle.sway_m;
 }
 
-Vec3 hero_pose_hip(const Skeleton *body, int32_t side) {
+Vec3 hero_pose_hip(const HeroGait *gait, int32_t side) {
+    const Skeleton *body = &gait->body;
     return vec3_add(body->joint[JOINT_PELVIS],
-                    vec3_scale(body->pelvis.left, side_sign(side) * HALF_HIPS_M));
+                    vec3_scale(body->pelvis.left, side_sign(side) * gait->build->half_hips_m));
 }
 
 void hero_pose_limbs(HeroGait *gait) {
+    const BodyBuild *build = gait->build;
     Skeleton *body = &gait->body;
     Vec3 *joint = body->joint;
     Vec3 loin = vec3_norm(vec3_add(body->pelvis.up, body->chest.up));
-    joint[JOINT_WAIST] = vec3_add(joint[JOINT_PELVIS], vec3_scale(loin, WAIST_TO_PELVIS_M));
-    joint[JOINT_NECK] = vec3_add(joint[JOINT_WAIST], vec3_scale(body->chest.up, WAIST_TO_NECK_M));
-    joint[JOINT_HEAD] = vec3_add(joint[JOINT_NECK], vec3_scale(body->head.up, NECK_TO_HEAD_M));
+    joint[JOINT_WAIST] = vec3_add(joint[JOINT_PELVIS], vec3_scale(loin, build->to_waist_m));
+    joint[JOINT_NECK] = vec3_add(joint[JOINT_WAIST], vec3_scale(body->chest.up, build->to_neck_m));
+    joint[JOINT_HEAD] = vec3_add(joint[JOINT_NECK], vec3_scale(body->head.up, build->to_head_m));
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         pose_leg(gait, side);
         pose_arm(gait, side);
@@ -165,20 +167,20 @@ float hero_pose_hip_height(const HeroGait *gait, Stride stride, float phase) {
     /* 0 as a foot comes down, 0.5 halfway to the next */
     const float step_phase = 2 * phase - floorf(2 * phase);
     const float mid_stance = stride.duty; /* in steps: half the stance, which is 2 * duty steps */
-    float vault = vault_m(fminf(stride.length_m / 2, LONGEST_WALK_STEP_M));
+    float vault = vault_m(gait->build, fminf(stride.length_m / 2, LONGEST_WALK_STEP_M));
     float walk = -WALK_KNEE_GIVE_M - vault * 0.5f * (1 - cosf(TAU_F * (step_phase - mid_stance)));
     if (gait->walk) {
         walk = hero_walk_at(gait->walk, phase).rise_m - HAKAMA_LOWER_M;
     }
     float run = -RUN_LOWER_M + bounce_m(step_phase, stride);
-    return HIP_HEIGHT_M + lerpf(walk, run, gait->run) * gait->vigour;
+    return gait->build->hip_m + lerpf(walk, run, gait->run) * gait->vigour;
 }
 
 /* Inverted pendulum: the hips ride on the straight leg from one step to the next, and fall
  * l - sqrt(l^2 - (step / 2)^2) from its top to the change of legs. */
-static float vault_m(float step_m) {
-    const float half_m = fminf(step_m / 2, HIP_HEIGHT_M);
-    return VAULT_SHARE * (HIP_HEIGHT_M - sqrtf(HIP_HEIGHT_M * HIP_HEIGHT_M - half_m * half_m));
+static float vault_m(const BodyBuild *build, float step_m) {
+    const float half_m = fminf(step_m / 2, build->hip_m);
+    return VAULT_SHARE * (build->hip_m - sqrtf(build->hip_m * build->hip_m - half_m * half_m));
 }
 
 /* Spring and mass: on the ground the leg pushes with a half sine that carries her weight over the
@@ -199,29 +201,32 @@ static float bounce_m(float step_phase, Stride stride) {
 }
 
 static void pose_leg(HeroGait *gait, int32_t side) {
+    const BodyBuild *build = gait->build;
     Skeleton *body = &gait->body;
     const Foot *foot = &gait->foot[side];
-    Vec3 hip = hero_pose_hip(body, side);
+    Vec3 hip = hero_pose_hip(gait, side);
     Vec3 toes = { cosf(foot->heading_rad), sinf(foot->heading_rad), 0 };
     /* forwards, a third of the way to where the toes point, even when she spins on that foot */
     Vec3 knees_to = vec3_add(toes, vec3_scale(body->pelvis.fwd, 2));
     body->joint[joint_of(JOINT_HIP, side)] = hip;
-    body->joint[joint_of(JOINT_KNEE, side)] =
-        limb_middle_joint(hip, foot->ankle, (LimbLengths){ THIGH_M, SHANK_M }, knees_to);
+    body->joint[joint_of(JOINT_KNEE, side)] = limb_middle_joint(
+        hip, foot->ankle, (LimbLengths){ build->thigh_m, build->shank_m }, knees_to);
     body->joint[joint_of(JOINT_ANKLE, side)] = foot->ankle;
     float c = cosf(foot->pitch_rad), s = sinf(foot->pitch_rad);
-    Vec3 ball = vec3_scale(toes, BALL_AHEAD_M * c + ANKLE_HEIGHT_M * s);
-    ball.z = BALL_AHEAD_M * s - ANKLE_HEIGHT_M * c;
+    Vec3 ball = vec3_scale(toes, build->ball_ahead_m * c + build->ankle_m * s);
+    ball.z = build->ball_ahead_m * s - build->ankle_m * c;
     body->joint[joint_of(JOINT_BALL, side)] = vec3_add(foot->ankle, ball);
     /* the toes are in line with a foot that is toes up, and stay level when the heel rises */
     Vec3 tip = vec3_scale(toes, foot->pitch_rad > 0 ? c : 1);
     tip.z = foot->pitch_rad > 0 ? s : 0;
-    body->joint[joint_of(JOINT_TOE, side)] = vec3_add(body->joint[joint_of(JOINT_BALL, side)],
-                                                      vec3_scale(tip, TOE_AHEAD_M - BALL_AHEAD_M));
+    body->joint[joint_of(JOINT_TOE, side)] =
+        vec3_add(body->joint[joint_of(JOINT_BALL, side)],
+                 vec3_scale(tip, build->toe_ahead_m - build->ball_ahead_m));
 }
 
 /* the arm is furthest back when the heel of the same side strikes, and bends as it comes forward */
 static void pose_arm(HeroGait *gait, int32_t side) {
+    const BodyBuild *build = gait->build;
     Skeleton *body = &gait->body;
     const BodyAxes *chest = &body->chest;
     const float out = side_sign(side);
@@ -240,17 +245,15 @@ static void pose_arm(HeroGait *gait, int32_t side) {
         upper = vec3_norm(vec3_lerp(upper, body_axes_vector(chest, real.upper[side]), share));
         fore = vec3_norm(vec3_lerp(fore, body_axes_vector(chest, real.fore[side]), share));
     }
-    Vec3 shoulder =
-        vec3_add(body->joint[JOINT_NECK],
-                 body_axes_vector(chest, (Vec3){ 0, out * HALF_SHOULDERS_M,
-                                                 SHOULDER_HEIGHT_M - HIP_HEIGHT_M -
-                                                     WAIST_TO_PELVIS_M - WAIST_TO_NECK_M }));
-    Vec3 elbow = vec3_add(shoulder, vec3_scale(upper, UPPER_ARM_M));
-    Vec3 wrist = vec3_add(elbow, vec3_scale(fore, FOREARM_M));
+    Vec3 shoulder = vec3_add(body->joint[JOINT_NECK],
+                             body_axes_vector(chest, (Vec3){ 0, out * build->half_shoulders_m,
+                                                             build->shoulder_over_neck_m }));
+    Vec3 elbow = vec3_add(shoulder, vec3_scale(upper, build->upper_arm_m));
+    Vec3 wrist = vec3_add(elbow, vec3_scale(fore, build->forearm_m));
     body->joint[joint_of(JOINT_SHOULDER, side)] = shoulder;
     body->joint[joint_of(JOINT_ELBOW, side)] = elbow;
     body->joint[joint_of(JOINT_WRIST, side)] = wrist;
-    body->joint[joint_of(JOINT_HAND, side)] = vec3_add(wrist, vec3_scale(fore, HAND_M));
+    body->joint[joint_of(JOINT_HAND, side)] = vec3_add(wrist, vec3_scale(fore, build->hand_m));
 }
 
 /* hanging down at 0, straight ahead at a quarter turn */
