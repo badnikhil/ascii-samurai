@@ -64,6 +64,7 @@ static void handle_menu(Ui *ui, InputState *input, Scene *scene) {
     }
     scene_set_display(scene, ui->settings.view, ui->settings.cells_per_metre);
     scene_set_look_ahead(scene, ui->settings.look_ahead_pct);
+    scene_set_camera_breath(scene, ui->settings.camera_breath);
     sim_set_hero_pace(&scene->sim, ui->settings.hero_pace);
     sim_set_rain_pct(&scene->sim, ui->settings.rain_pct);
     if (was_open && !menu_is_open(&ui->menu)) {

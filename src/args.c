@@ -125,8 +125,10 @@ bool args_parse_value(Args *a, Ui *ui, const char *key, const char *value) {
 
 /* a row of the settings, for this run */
 static bool is_setting(const char *key) {
-    static const char *const KEYS[] = { "--view",   "--seed",     "--night",
-                                        "--detail", "--blow_dim", "--blow_slow", "--hat" };
+    static const char *const KEYS[] = {
+        "--view",        "--seed",       "--night",     "--detail", "--blow_dim", "--blow_slow",
+        "--camera_near", "--camera_far", "--blow_kick", "--hat",
+    };
     for (size_t i = 0; i < sizeof KEYS / sizeof KEYS[0]; i++) {
         if (!strcmp(key, KEYS[i])) {
             return true;
