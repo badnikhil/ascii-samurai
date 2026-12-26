@@ -19,21 +19,21 @@ static const Rgbf DAY_HORIZON = { 0.210f, 0.400f, 0.620f }, DAY_ZENITH = { 0.010
 
 /* Ground and grass, a picture on black: both their colour and their strength tell the hour. The sun
  * stands high, half high and on the horizon; what lies in shadow has the blue of the sky. */
-static const Rgbf LIT_NIGHT = { 0.19f, 0.29f, 0.72f }, SHADE_NIGHT = { 0.012f, 0.024f, 0.045f };
+static const Rgbf LIT_NIGHT = { 0.60f, 0.86f, 1.60f }, SHADE_NIGHT = { 0.042f, 0.070f, 0.118f };
 static const Rgbf LIT_HIGH = { 1.75f, 1.75f, 1.45f }, SHADE_HIGH = { 0.070f, 0.100f, 0.140f };
 static const Rgbf LIT_HALF = { 2.15f, 1.50f, 0.68f }, SHADE_HALF = { 0.030f, 0.070f, 0.175f };
 static const Rgbf LIT_LOW = { 2.55f, 1.02f, 0.34f }, SHADE_LOW = { 0.052f, 0.048f, 0.205f };
-static const Rgbf LIT_GREY = { 0.72f, 0.78f, 0.85f }, LIT_DUSK = { 0.60f, 0.52f, 0.88f };
+static const Rgbf LIT_GREY = { 0.72f, 0.78f, 0.85f }, LIT_DUSK = { 0.68f, 0.64f, 0.94f };
 #define READABLE_LEAST 0.55f  /* of LIT_NIGHT, without a moon */
 #define LAMPS_OUT_SUN_Z 0.17f /* people light them when the sun is 10 degrees high */
 
-/* The sky's own light by the height of the sun: by eye, but as steep as the sky of the 3D picture
- * falls, so that no meadow shines under a sky that has gone out. */
+/* The sky's own light by the height of the sun: by eye, but slower than the sky itself
+ * goes out: for half an hour after sunset it still lights the land. */
 typedef struct {
     float sun_z, level;
 } HourRow;
-static const HourRow HOURS[] = { { -0.17f, 0.06f }, { -0.105f, 0.11f }, { -0.052f, 0.24f },
-                                 { 0.0f, 0.38f },   { 0.08f, 0.70f },   { 0.45f, 1.0f } };
+static const HourRow HOURS[] = { { -0.17f, 0.16f }, { -0.105f, 0.42f }, { -0.052f, 0.52f },
+                                 { 0.0f, 0.60f },   { 0.08f, 0.72f },   { 0.45f, 1.0f } };
 enum { HOUR_COUNT = sizeof HOURS / sizeof HOURS[0] };
 #define SUN_GONE_LEVEL 0.62f /* under this the light itself fades, not only its colour */
 #define MOON_LEVEL 0.20f   /* under a full moon, high */
