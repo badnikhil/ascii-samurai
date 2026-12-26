@@ -88,7 +88,7 @@ void main() {
         sheet = Sheet(mix(sheet.colour, finer.colour, next), mix(sheet.ink, finer.ink, next));
     }
     float near = vStuff == EYE ? smoothstep(270.0, 540.0, px_per_m) : close_by(px_per_m); // an eye of few pixels is a light, no picture
-    if (is_robe(vStuff)) { float lit = smoothstep(0.18, 0.60, light.a); light.rgb *= mix(mix(1.0, 2.1, lit), 1.0, near); sheet.colour *= mix(mix(1.2, 3.0, lit), 1.0, near); } // white silk: from afar it is she who is seen first
+    if (is_robe(vStuff)) { float lit = smoothstep(0.18, 0.60, light.a); light.rgb *= mix(mix(1.0, 1.5, lit), 1.0, near); sheet.colour *= mix(mix(1.1, 1.7, lit), 1.0, near); } // white silk: from afar it is she who is seen first
     vec3 seen = (has(FILL) ? light.rgb * ground_of(vStuff, light.a) : vec3(0.0));
     // where one colour meets another the border goes straight through the letters
     vec3 other = normalize(sheet.colour + 1e-3) - normalize(light.rgb + 1e-3);
@@ -111,7 +111,7 @@ void main() {
         float there = form_at(px + LIT[i]).z;
         rim = max(rim, smoothstep(0.06, 0.16, there - form.z));
     }
-    if (has(RIM) && vStuff != HAIR && vStuff != TAIL) seen += (light.rgb * 0.5 + mix(vec3(0.16, 0.21, 0.30), vec3(0.24, 0.21, 0.16), lit_rgb.w)) * rim * smoothstep(0.05, 0.35, light.a) * mix(1.7, 1.0, near);
+    if (has(RIM) && vStuff != HAIR && vStuff != TAIL) seen += (light.rgb * 0.5 + mix(vec3(0.16, 0.21, 0.30), vec3(0.24, 0.21, 0.16), lit_rgb.w)) * rim * smoothstep(0.05, 0.35, light.a) * mix(1.7, 1.0, near) * (0.22 + 0.78 * horizon.w);
     seen = min(seen, vec3(is_steel(vStuff) ? 3.6 : mix(2.2, 1.35, shade_rgb.w))); // the glow begins at 2.3: her silk has none
     if (vStuff == EYE) { // white, iris, pupil and lashes; the iris is the light. From far off only that is left.
         float open = min(eyes[0].w, 1.0), inner = in_eye(vPlace, open), soft = clamp(fwidth(vPlace.y) * 2.0, 0.02, 0.6);
