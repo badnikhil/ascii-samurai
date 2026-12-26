@@ -61,9 +61,10 @@ void main() {
     vec4 ground = meadow_at(at);
     if (unit(most) > min(tuft.r * 3.0, 1.0) * mix(0.45, 1.0, ground.w) || tuft.g < 0.012 || pond_at(xy) < 1.02) return;
 
-    // when time is short, far tufts go one after the other; each shrinks into the ground, none is there and then not
-    float kept = 1.0 - 0.7 * (1.0 - quality[QUALITY_FAR]) * smoothstep(9.0, 20.0, there.w);
-    float left = clamp((kept * 1.15 - unit(hash_u(clump ^ 0x71u))) / 0.15, 0.0, 1.0);
+    // when time is short, far blades go one after the other, from every tuft, or the field would be bald; those that
+    // stay are larger. Each shrinks into the ground, none is there and then not
+    float kept = 1.0 - 0.6 * (1.0 - quality[QUALITY_FAR]) * smoothstep(9.0, 20.0, there.w);
+    float left = clamp((kept * 1.15 - unit(hash_u(seed ^ 0x71u))) / 0.15, 0.0, 1.0);
     if (left <= 0.0) return;
     // how high: the tuft by its place, the blade in one of four storeys, the outer ones lower
     float tall = max(tuft.g * 2.55, 0.09) * mix(0.50, 1.15, unit(hash_u(clump ^ 5u))) * mix(0.75, 1.05, ground.w) * mix(1.0, 1.25, arching) * left;
@@ -130,7 +131,7 @@ void main() {
     vec2 up_ = line / px, side = vec2(up_.y, -up_.x);
     // Letters grow more slowly than the picture does, so close by there are more of them. Their number
     // hangs on the blade and the distance, not on how it leans: in the wind it stays the same.
-    float per_m = screen.z / foot.w, letter_px = clamp(12.0 * pow(per_m / 140.0, 0.67), 8.0, 30.0) * uBigger;
+    float per_m = screen.z / foot.w, letter_px = clamp(12.0 * pow(per_m / 140.0, 0.67), 8.0, 30.0) * uBigger / sqrt(kept);
     if (!is_down) letter_px *= mix(1.0, 0.75, vNear);
     float letters = max((is_down ? px * (is_wavy(most) ? 1.9 : 0.8) : long_ * per_m * 0.72) / letter_px, is_down ? 1.0 : mix(1.0, 2.8, vNear));
     float seen_px = max(px, 0.8 * letter_px); // one letter at least
