@@ -30,6 +30,7 @@
 #define RESTS_RADPS 6.0f
 #define BLOWN_MPS 1.9f
 #define ARRIVES_S 0.035f /* near its goal it slows down: stopped at once its edge flicked */
+#define HAIR_M 0.0010f   /* what is left is less: it is there, and no picture depends on the last */
 #define FORGETS_S 0.1
 #define TRUNK_ROUND_M 0.125f
 #define BAG_TRAILS_M 0.20f
@@ -266,6 +267,11 @@ static void find_turns(const BodyAxes *chest, int32_t side, SleeveMemory *memory
             float *turns_radps = &memory->turns[side][row];
             *turns_radps = lerpf(*turns_radps, (goes - from) / fmaxf(arm->since_s, 1e-4f), eases);
             own = from + *turns_radps * arm->since_s;
+            const float whole = follows(from, to, rest[row], TAU_F, 1), hair = HAIR_M / round_m;
+            if (fabsf(whole - from) < hair && fabsf(own - from) < hair) {
+                own = whole;
+                *turns_radps = 0;
+            }
         }
         turn = row == SLEEVE_RINGS - 1 ? own
                                        : clampf(own, turn - RING_TURNS_RAD, turn + RING_TURNS_RAD);
@@ -402,9 +408,10 @@ static void lead_bag(SleeveRing *ring, float least_m, Vec3 *was, float since_s) 
     /* where the arm points down it has nowhere to hang, and yet is as wide as it was sewn */
     bag.x = fmaxf(bag.x, least_m);
     if (was && since_s >= 0) {
-        const float most_m = BLOWN_MPS * since_s, arrives = arrives_by(since_s);
         const Vec3 way = vec3_sub(bag, *was);
-        bag = vec3_add(*was, vec3_scale(way, fminf(most_m / fmaxf(vec3_len(way), 1e-6f), arrives)));
+        const float left_m = vec3_len(way), arrives = left_m < HAIR_M ? 1 : arrives_by(since_s);
+        const float most_m = left_m < HAIR_M ? left_m : BLOWN_MPS * since_s;
+        bag = vec3_add(*was, vec3_scale(way, fminf(most_m / fmaxf(left_m, 1e-6f), arrives)));
     }
     if (was) {
         *was = bag;
