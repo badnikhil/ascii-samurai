@@ -25,6 +25,9 @@ typedef struct {
     float yaw_radps, pitch_radps, turned_rad;
     int32_t stage;
     float least_m; /* it stands at least so far off just now, whatever was wanted; 0: no more */
+    /* while he holds the key it sinks behind her until the sky is in the picture: how far, 0..1 */
+    bool looks_up;
+    float up, prev_up, up_per_s;
     /* shares of the distance: it breathes (camera_breath.h), and a blow pushes it */
     float nearer, kick, prev_kick;
 } Orbit;

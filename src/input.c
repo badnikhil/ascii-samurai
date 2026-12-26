@@ -44,6 +44,7 @@ static const ActionRow ACTIONS[ACT_COUNT] = {
     [ACT_PAUSE] = { "pause", { KEY_ESCAPE, KEY_PAD_START } },
     [ACT_VIEW] = { "view", { KEY_V, KEY_PAD_BACK } },
     [ACT_ZOOM] = { "zoom", { KEY_Z, KEY_PAD_RSTICK } },
+    [ACT_LOOK_UP] = { "look_up", { KEY_Q, KEY_PAD_LTRIGGER } },
     [ACT_MAP] = { "map", { KEY_M } },
     [ACT_FULLSCREEN] = { "fullscreen", { KEY_F11 } },
     [ACT_QUIT] = { "quit", { KEY_NONE } }, /* the pause menu and the window's X */

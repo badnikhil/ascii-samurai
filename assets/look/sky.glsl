@@ -109,13 +109,15 @@ void star() {
     float beats = screen.w * 4.0 + chance(uint(gl_InstanceID) * 2654435761u, 8u) * 64.0, beat = floor(beats);
     float swing = mix(unit_xy(gl_InstanceID, int(beat), 5u), unit_xy(gl_InstanceID, int(beat) + 1, 5u), smoothstep(0.0, 1.0, beats - beat));
     float magnitude = aStar.w + 0.2 * (mass - 1.0) + min(0.04 * mass * mass, 0.5) * (2.0 * swing - 1.0);
+    // the dust of the Milky Way is made of stars too faint to be seen one by one: shown a little brighter than they are
+    if (aLook.r < 180.0 && aLook.b < 220.0) magnitude -= 1.4;
     float above = max(uLevels.z - magnitude, 0.0);
     vec3 px = on_screen(way);
     float shown = above / (above + 2.2) * smoothstep(0.0, 0.02, way.z);
     float open = 1.0 - coarse_at_px(px.xy).a;
     shown *= open * open * step(MOON_RAD, distance(way, uMoon.xyz));
-    float big = aStar.w < 0.5 ? 1.5 : aStar.w < 1.5 ? 1.2 : aStar.w < 3.0 ? 0.95 : aStar.w < 4.5 ? 1.1 : 0.8;
-    float bright = aStar.w < 1.5 ? 3.2 : aStar.w < 3.0 ? 2.4 : 2.6;
+    float big = aStar.w < 0.5 ? 1.6 : aStar.w < 1.5 ? 1.3 : aStar.w < 3.0 ? 1.0 : max(1.35 - 0.17 * aStar.w, 0.42) * mix(0.8, 1.25, chance(hash_u(uint(gl_InstanceID)), 0u));
+    float bright = aStar.w < 1.5 ? 3.2 : aStar.w < 3.0 ? 3.0 : 4.0;
     vec3 tint = aLook.rgb / 255.0;
     letter(px, vec2(12.0, 24.0) * big * screen.y / 1080.0, vec2(1.0, 0.0), vec3(aLook.aa, 0.0), tint * tint * shown * bright);
 }
@@ -131,15 +133,17 @@ void cloud_letter() {
     float lives = screen.w / LIVES_S + unit_xy(i, j, 11u), life = floor(lives), age = lives - life;
     uint own = hash_at(ivec2(i, j), 17u + uint(int(life)));
     float turn = (float(i) + 0.5 + 0.25 * (chance(own, 0u) - 0.5)) * wide;
-    up_ += 0.25 * (chance(own, 8u) - 0.5) * cell.y;
+    up_ += mix(0.95, 0.25, smoothstep(0.03, 0.17, up_)) * (chance(own, 8u) - 0.5) * cell.y;
     if (up_ < 0.012) { letter(vec3(0.0), vec2(0.0), vec2(1.0, 0.0), vec3(0.0), vec3(0.0)); return; }
     vec3 at = vec3(cos(turn) / tan(up_), sin(turn) / tan(up_), 1.0) * uCloudsAt.z;
     at.xy += uCloudsGo * (age - 0.5) * LIVES_S;
     vec3 px = on_screen(normalize(at));
     vec4 here = coarse_at_px(px.xy);
     float fades = smoothstep(0.0, 0.18, age) * smoothstep(1.0, 0.82, age);
-    float dense = smoothstep(0.15, 0.7, here.a), light = luminance(here.rgb) / max(2.6 * uLevels.x + 2.2 * uLevels.y, 0.004);
-    letter(px, uNet.xy * mix(0.9, 1.2, dense), vec2(1.0, 0.0), ramp_pick(0, 0.15 + 0.8 * light, 2.4 * chance(own, 16u) - 1.2), here.rgb * dense * fades * 0.85);
+    // far off they are small and few, and the bank itself carries the cloud
+    float close_ = smoothstep(0.015, 0.17, up_);
+    float dense = smoothstep(0.15, 0.7, here.a) * close_ * step(chance(own, 24u), 0.35 + 0.65 * close_), light = luminance(here.rgb) / max(2.6 * uLevels.x + 2.2 * uLevels.y, 0.004);
+    letter(px, uNet.xy * mix(0.55, 1.2, dense), vec2(1.0, 0.0), ramp_pick(0, 0.15 + 0.8 * light, 2.4 * chance(own, 16u) - 1.2), here.rgb * dense * fades * 0.85);
 }
 void meteor() {
     float back = float(gl_InstanceID) / 22.0, along = uMeteorFrom.w - back * uMeteorTo.w;
@@ -185,11 +189,11 @@ vec3 milky_way(vec3 way) {
     float x = dot(star, vec3(-0.0548756, -0.8734371, -0.4838350)), y = dot(star, vec3(0.4941094, -0.4448296, 0.7469822));
     if (abs(high) > 0.5) return vec3(0.0);
     vec2 at = vec2(atan(y, x) / (2.0 * PI) * 2.0, high * 0.32);
-    float cloud_ = textureLod(uGrain, at, 1.0).r, fine = textureLod(uGrain, at * 3.0 + 0.4, 1.0).r;
+    float cloud_ = textureLod(uGrain, at, 1.0).r, fine = textureLod(uGrain, at * 3.0 + 0.4, 1.0).r, dust = textureLod(uGrain, at * 7.0 + 0.7, 1.0).r;
     float centre = 0.55 + 0.45 * x, band = exp(-high * high / 0.014);
     float lane = smoothstep(0.075, 0.01, abs(high + 0.05 * (fine - 0.5) + 0.02)) * smoothstep(0.35, 0.6, fine * 0.4 + cloud_ * 0.6);
-    float seen = band * centre * (0.25 + 1.1 * cloud_ * cloud_ + 0.35 * fine * cloud_) * (1.0 - 0.75 * lane);
-    return dark * seen * vec3(0.040, 0.050, 0.085) * smoothstep(0.0, 0.25, way.z);
+    float seen = band * centre * (0.25 + 1.1 * cloud_ * cloud_ + 0.35 * fine * cloud_) * (1.0 - 0.85 * lane) * (0.45 + 1.1 * dust * dust);
+    return dark * seen * mix(vec3(0.070, 0.092, 0.165), vec3(0.120, 0.100, 0.115), band * centre * cloud_) * smoothstep(-0.02, 0.13, way.z);
 }
 vec3 clear_air(vec3 way) {
     vec3 day = air_from(way, to_sun.xyz, 0.0) * vGain.x, night = air_from(way, uMoon.xyz, 1.0) * vGain.y;
@@ -211,7 +215,7 @@ float deep_at(vec2 xy, float far) {
     float level = mix(-CLOUD_SOFT, 1.0 + CLOUD_SOFT, clouds.z), some = 4.0 * clouds.z * (1.0 - clouds.z);
     float wide = far > 0.0 ? textureLod(uClouds, at / uCloudsAt.w + 0.31, 0.0).r - 0.5 : 0.0;
     float here = textureLod(uClouds, at / CLOUD_ROUND_M, 0.0).r;
-    return clamp((level + 0.8 * far * some * wide - here) / 0.42, 0.0, 1.0);
+    return clamp((level + 1.1 * far * some * wide - 0.10 * far * some - here) / 0.42, 0.0, 1.0);
 }
 // light and what is left of what is behind
 vec4 through_clouds(vec3 way) {
@@ -245,7 +249,7 @@ vec4 through_clouds(vec3 way) {
         sum += here * taken * left;
         left *= 1.0 - taken;
     }
-    float near = exp(-from / 6500.0) * smoothstep(0.012, 0.05, way.z);
+    float near = exp(-from / 5000.0) * smoothstep(0.012, 0.05, way.z);
     return vec4(sum * near, mix(1.0, left, near));
 }
 
@@ -305,7 +309,7 @@ void main() {
     for (int tap = 0; tap < 4; tap++) seen += 0.25 * textureLod(uGlow, gl_FragCoord.xy / screen.xy + (vec2(tap & 1, tap >> 1) * 2.0 - 1.0) * texel, 0.0);
     vec4 moon = moon_at(way);
     float open = (1.0 - seen.a) * (1.0 - seen.a);
-    seen.rgb *= 1.0 - 0.34 * seen.a; // the body of a cloud; its letters carry the rest
+    seen.rgb *= 1.0 - 0.34 * seen.a * smoothstep(0.015, 0.17, way.z); // the body of a cloud; its letters carry the rest
     seen.rgb = mix(seen.rgb, vec3(0.0), moon.w * open) + (moon.rgb + sun_at(way)) * open;
     outColour = vec4((seen.rgb + BLACK) * world_left(), 1.0);
 }

@@ -316,6 +316,7 @@ static void orbit_her(Scene *s, const Input *in) {
     s->orbit.nearer = s->breath.nearer;
     s->orbit.prev_kick = s->orbit.kick;
     s->orbit.kick = camera_breath_kick(&s->breath, s->blow.breath_steps);
+    s->orbit.looks_up = in->held[ACT_LOOK_UP] && scene_is_world_view(s);
     orbit_step(&s->orbit, look_at_the_fall(s), SIM_DT_S);
 }
 
