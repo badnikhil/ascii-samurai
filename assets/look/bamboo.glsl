@@ -207,6 +207,9 @@ vec3 green_of(uint own) { // of leaves and twigs
 }
 // the light in the crown: dark inside and below, light where it sees the sky
 float roof_at(float s, float along) {
+#ifdef CUT
+    return 0.85 + 0.15 * along; // it came out of the crowns into the open
+#endif
     float roof = clamp((s - aForm.y) / (1.0 - aForm.y) * 0.75 + 0.35 * along, 0.0, 1.0);
     return max(roof, 0.9 * (1.0 - smoothstep(0.22, 0.45, aForm.y))); // at the edge it is light down to the ground
 }
@@ -415,7 +418,7 @@ vec4 leaf() {
 vec4 face() {
     float far = length(vAt), wall = max(0.24, 1.6 / vSigns), turn = atan(vAt.y, vAt.x) / 6.2831853 + 0.5;
     if (far > 1.0) discard;
-    vec3 light = stage_of(vPos, vSide) * 1.1 + 0.05;
+    vec3 light = stage_of(vPos, vSide) * 1.5 + 0.12; // wet and fresh: the lightest thing about it
     vec3 wood = mix(vec3(0.86, 0.80, 0.52), vec3(0.70, 0.74, 0.42), unit(vSeed));
     float inner = 1.0 - wall, cols = clamp(floor(6.2831853 * vSigns / 7.0), 6.0, 24.0), col = floor(turn * cols);
     vec2 at = vec2(turn * cols, (far - inner) / wall);

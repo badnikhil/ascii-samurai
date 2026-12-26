@@ -22,6 +22,7 @@ static int32_t culm_of(const Bamboo *bamboo, ColliderId collider, Vec3 at);
 static bool sever(Bamboo *bamboo, int32_t i, Colliders *colliders, const BladeThrough *cut);
 static BambooPart *new_part(Bamboo *bamboo);
 static void make_part(Bamboo *bamboo, int32_t i, float cut_m, Vec3 face);
+static void wake_near(Bamboo *bamboo, const BambooCulm *culm);
 static void stand_as_stump(Bamboo *bamboo, int32_t i, Colliders *colliders);
 static void notch(Colliders *colliders, const BambooCulm *culm);
 static float paid_share(const BambooCulm *culm, Vec3 face);
@@ -148,6 +149,7 @@ static bool sever(Bamboo *bamboo, int32_t i, Colliders *colliders, const BladeTh
     if (up_m < LEAST_PIECE_M || up_m > top_m - LEAST_PIECE_M) {
         return false;
     }
+    wake_near(bamboo, culm);
     make_part(bamboo, i, up_m, face);
     culm->cut_m = up_m;
     culm->cut_face = face;
@@ -192,6 +194,18 @@ static void make_part(Bamboo *bamboo, int32_t i, float cut_m, Vec3 face) {
     for (int32_t n = 1; n < BAMBOO_PART_NODES - 1; n++) {
         part->bent[n] =
             vec3_sub(vec3_add(part->at[n - 1], part->at[n + 1]), vec3_scale(part->at[n], 2));
+    }
+}
+
+/* what may lean against a culm that is cut */
+static void wake_near(Bamboo *bamboo, const BambooCulm *culm) {
+    for (int32_t i = 0; i < bamboo_parts_count(bamboo); i++) {
+        BambooPart *part = &bamboo->parts[i];
+        const Vec2 off = { culm->x_m - part->culm.x_m, culm->y_m - part->culm.y_m };
+        if (vec2_len(off) < part->culm.height_m + 1) {
+            part->is_asleep = false;
+            part->still_steps = 0;
+        }
     }
 }
 
