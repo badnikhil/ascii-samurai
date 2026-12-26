@@ -45,10 +45,17 @@ void glr_leaves_draw(const LookScene *look) {
     glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
     const bool is_new = V.lying_of != leaves || V.lying_changes != leaves->lying_changes;
     draw(&V.lying, leaves->lying, leaves->lying_count, is_new);
-    draw(&V.flying, leaves->shown, leaves->shown_count, true);
+    draw(&V.flying, leaves->shown, leaves->shown_count, false); /* the shadows have sent them */
     V.lying_of = leaves;
     V.lying_changes = leaves->lying_changes;
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+}
+
+void glr_leaves_draw_shadows(const LookScene *look, LookPass pass) {
+    if (look->leaves && !(look->tricks_off & LOOK_LEAVES)) {
+        glr_program_use(PROGRAM_LEAVES, pass);
+        draw(&V.flying, look->leaves->shown, look->leaves->shown_count, true);
+    }
 }
 
 static void buffer_init(LeafBuffer *buffer) {

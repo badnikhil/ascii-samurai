@@ -268,6 +268,9 @@ static void draw_shadows(const LookScene *look) {
             glr_program_use(PROGRAM_TREE_SHADOW, pass);
             glr_trees_draw_shadows(glr_program(PROGRAM_TREE_SHADOW), &look->trees, i);
         }
+        if (pass == PASS_SHADOW_NEAR) { /* the other one is too coarse for them */
+            glr_leaves_draw_shadows(look, pass);
+        }
     }
     glDisable(GL_POLYGON_OFFSET_FILL);
 }

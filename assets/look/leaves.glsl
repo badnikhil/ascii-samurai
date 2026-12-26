@@ -1,5 +1,6 @@
 // Fallen and falling leaves (leaves.h): each is one letter that lies in the leaf and turns with it. Thin as it is,
 // light goes through: with the sun behind it a leaf shines in its own colour.
+uniform int uPass; // 0 the picture, 1 + n shadow map n
 #ifdef VERTEX
 layout(location = 0) in vec3 aAt;     // its middle, in the world
 layout(location = 1) in vec4 aAlong;  // from its stalk to its tip; which half is left
@@ -21,6 +22,13 @@ void main() {
     if (aAlong.w > 0.0) left = 1.0;
     if (left <= 0.0 || any(greaterThan(abs(gl_Position.xy), vec2(1.04 * gl_Position.w)))) { // most of them: no light for these
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        return;
+    }
+    if (uPass > 0) { // its shadow: the letter itself, in the plane of the leaf, only of those that fly
+        float tall_m = aNormal.w * 0.127 * 2.2;
+        vAt = vec2(corner.x, -corner.y) * 0.5 + 0.5;
+        vGlyph = floor(aLook.w * 255.0 + 0.5);
+        gl_Position = to_shadow[uPass - 1] * vec4(pos + (cross(along, normal) * corner.x * 0.25 + along * corner.y * 0.5) * tall_m, 1.0);
         return;
     }
     vec3 way = pos - eye.xyz, across = cross(along, normal);
@@ -61,6 +69,11 @@ flat in float vGlyph;
 flat in float vHalf;
 out vec4 outColour;
 void main() {
+    if (uPass > 0) {
+        if (textureLod(uGlyphs, vec3(vAt, vGlyph), 2.0).r < 0.10) discard; // the leaf round its letter
+        outColour = vec4(1.0);
+        return;
+    }
     // the body of the leaf: a dark seam round the letter parts it from what is under it
     float raw = texture(uGlyphs, vec3(vAt, vGlyph), 0.6).r, sharp = clamp(fwidth(raw) * 0.7, 0.08, 0.5);
     float ink = smoothstep(0.36 - sharp, 0.36 + sharp, raw), dark = smoothstep(0.01, 0.12, raw) * 0.8;
