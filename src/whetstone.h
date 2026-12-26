@@ -65,6 +65,7 @@ typedef struct {
     float heading_rad;
     float water_m; /* the level of the pond over that ground */
     bool has_stone, has_blade, wants_up;
+    bool asked; /* E, while her hands were still at something: that comes next */
     WhetDoing wish; /* as soon as her hand is still; WHET_NOT: nothing */
     float wet, slurry; /* of the stone, 0..1 */
     /* the blade on the stone */

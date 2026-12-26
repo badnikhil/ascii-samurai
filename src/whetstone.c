@@ -141,12 +141,14 @@ static void take_keys(Whetstone *whet, const Input *in) {
             begin(whet, WHET_LOOKS);
         }
     }
+    whet->asked |= in->pressed[ACT_INTERACT] && whet->doing != WHET_GRINDS;
     if (whet->doing != WHET_RESTS) {
         return;
     }
     if (whet->wants_up) {
         begin(whet, whet->has_stone ? WHET_PACKS : WHET_RISES);
-    } else if (in->pressed[ACT_INTERACT]) {
+    } else if (whet->asked) {
+        whet->asked = false;
         begin(whet, whet->has_stone ? WHET_WETS : WHET_SETS);
     } else if (whet->has_stone && vec2_len(in->move) > 0) {
         begin(whet, WHET_DRAWS);

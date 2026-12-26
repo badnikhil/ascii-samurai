@@ -39,10 +39,10 @@ static void kneel(Sim *sim) {
  * The keys are those of the ground here: she faces south. */
 static void work(Input *in, uint32_t step) {
     enum {
-        STONE = 150,
-        WATER = 310,
-        DRAWS = 540,
-        GRINDS = 715,
+        STONE = 200,
+        WATER = 300, /* she does it when the stone lies */
+        DRAWS = 600,
+        GRINDS = 775,
         STROKE = 84, /* one way */
         STROKES = 5,
         TURNS = GRINDS + STROKE * STROKES,

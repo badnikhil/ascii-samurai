@@ -214,8 +214,8 @@ static void add_stone(Things *things, Vec3 at) {
 
 static void add_ladle(Things *things, Vec3 hand, Vec3 cup) {
     enum { SIDES = 8, ENDS = 4 };
-    static const SetWeave CANE = { "=", SET_STRAW, { 0.011f, 0.015f }, 2.6f, 0.2f };
-    static const SetWeave BOWL = { "|HI", SET_STRAW, { 0.012f, 0.016f }, 2.4f, 0.2f };
+    static const SetWeave CANE = { "#H", SET_STRAW, { 0.013f, 0.015f }, 5.0f, 0.2f };
+    static const SetWeave BOWL = { "|HI", SET_STRAW, { 0.010f, 0.014f }, 4.0f, 0.2f };
     const Vec3 along = vec3_norm(vec3_sub(cup, hand)), up = { 0, 0, 1 };
     const float thick_m[ENDS] = { 0.001f, 0.0080f, 0.0080f, 0.001f };
     MeshRing rings[ENDS];
