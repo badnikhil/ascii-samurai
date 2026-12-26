@@ -1,0 +1,91 @@
+/* leaves: what comes loose from trees and bamboo, falls, lies and is swept up again.
+ *
+ * Two pools. A leaf in the air is a body: it rocks from side to side or rolls over its long axis
+ * and glides, and the air carries it: the wind, the whirls of a gust, what she drags along as she
+ * runs, the wind of her blade. A leaf that has come down is only a mark on the ground (LeafMark),
+ * and is not stepped until air that moves takes it up again.
+ *
+ * Leaves watch the simulation, one call after each of its steps, and never change it. All of it
+ * follows from the steps, so a replay shows the same. */
+#ifndef LEAVES_H
+#define LEAVES_H
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "must_check.h"
+#include "vec.h"
+
+#define LEAVES_FLYING_MAX 600 /* no more come loose while so many fly */
+#define LEAVES_LYING_MAX 8192 /* one more takes the place of another */
+#define LEAF_WHIRLS_MAX 16
+
+typedef enum { LEAF_MAPLE, LEAF_BAMBOO, LEAF_PETAL, LEAF_KINDS } LeafKind;
+
+typedef struct { /* one leaf as leaves.glsl reads it */
+    Vec3 at;     /* its middle, in the world */
+    int8_t along[4];  /* 127 is 1: unit, from its stalk to its tip; then the half that is left of
+                         it: 0 both, -64 the left one, 64 the right one */
+    int8_t normal[4]; /* unit, out of its face; then its length, mm */
+    uint8_t look[4];  /* the square root of its colour; its sign */
+} LeafMark;
+
+typedef enum { LEAF_FALLS, LEAF_FLOATS, LEAF_ON_HAT } LeafState;
+
+typedef struct {
+    Vec3 at, prev; /* the middle of its swing, now and a step ago */
+    Vec3 vel_mps;
+    float heading_rad, turns_radps; /* the way it swings or glides, and how that turns */
+    float phase_rad, rate_radps;    /* of the swing or the roll */
+    float swing_m;                  /* to each side; 0: it rolls */
+    float tilt_rad;                 /* at the end of a swing */
+    float falls_mps;                /* in still air */
+    float free, prev_free;          /* 1 in open air .. 0 on what it lands on */
+    float rests_m;                  /* the height of that, its normal, and whether it is water */
+    Vec3 rests;
+    bool over_water;
+    Vec3 on_hat_m;                  /* LEAF_ON_HAT: where, in the frame of the hat */
+    LeafState state;
+    LeafKind kind;
+    float age_s;
+    uint32_t own; /* a number of its own */
+    LeafMark mark;
+} Leaf;
+
+/* air that moves for a while: a whirl that stands on the ground, or the push of a body */
+typedef struct {
+    Vec3 at; /* its foot */
+    Vec3 goes_mps;
+    float wide_m, high_m;
+    float turns_mps, lifts_mps, spreads_mps; /* round it, up, and away from its middle */
+    float age_s, lasts_s;
+} LeafWhirl;
+
+struct Sim;
+struct LeafTops;
+typedef struct Leaves {
+    Leaf flying[LEAVES_FLYING_MAX];
+    int32_t flying_count;
+    LeafMark lying[LEAVES_LYING_MAX];
+    uint8_t lying_kind[LEAVES_LYING_MAX]; /* LeafKind */
+    int32_t lying_count;
+    uint32_t lying_changes;       /* so many so far: how the card's copy notices */
+    int32_t next_out;             /* of the lying ones, when there is no room */
+    LeafWhirl whirls[LEAF_WHIRLS_MAX]; /* age_s >= lasts_s: free */
+    float ran_m;                  /* since the last whirl behind her */
+    uint32_t cut;                 /* so many her blade has parted so far */
+    uint32_t made;                /* every chance is a hash of this count */
+    uint32_t step;
+    int32_t day_of_year;          /* of the last step: after a leap to another season all is new */
+    uint32_t sown[64];            /* the seeds of the trees whose leaves lie already; 0: none */
+    struct LeafTops *tops;        /* owned: roofs, stones and walls round her */
+    LeafMark shown[LEAVES_FLYING_MAX]; /* leaves_show */
+} Leaves;
+
+MUST_CHECK Leaves *leaves_make(void); /* NULL, with a message: out of memory */
+void leaves_free(Leaves *leaves);     /* NULL is fine */
+/* after each step of the simulation */
+void leaves_step(Leaves *leaves, const struct Sim *sim);
+/* fills `shown` with those in the air as they are `back_s` before the end of the step */
+void leaves_show(Leaves *leaves, float back_s);
+uint32_t leaves_hash(const Leaves *leaves);
+#endif

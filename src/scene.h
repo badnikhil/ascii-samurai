@@ -10,6 +10,7 @@
 #include "camera.h"
 #include "eye.h"
 #include "input.h"
+#include "leaves.h"
 #include "look_blow.h"
 #include "must_check.h"
 #include "orbit.h"
@@ -40,6 +41,7 @@ typedef struct {
     float base_cells_per_metre;
     Orbit orbit; /* the camera of the world view */
     Blow blow;   /* and what it shows of her cuts */
+    Leaves *leaves; /* owned; they move only while the world view is shown */
     bool lacks_world_view;
     bool chose_distance; /* he turned the wheel: no waterfall moves the camera away from there */
 } Scene;

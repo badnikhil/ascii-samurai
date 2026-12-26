@@ -255,6 +255,8 @@ void app_draw(App *app, float alpha) {
                                 app->scene.def->dress };
         look_scene_collect(&app->look, &from);
         look_blow_collect(&app->look, &app->scene.blow, &app->scene.sim, s->blow_dim);
+        leaves_show(app->scene.leaves, (1 - alpha) * SIM_DT_S);
+        app->look.leaves = app->scene.leaves;
     }
     app_draw_hud(app);
     menu_draw(&app->ui.menu, &app->ui.settings, &app->hud);

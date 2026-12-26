@@ -64,6 +64,11 @@ bool scene_init(Scene *s, const SceneConfig *config) {
     s->lacks_world_view = false;
     s->orbit = orbit_start(s->sim.world.ents[s->marker].pos);
     s->blow = (Blow){ 0 };
+    s->leaves = leaves_make();
+    if (!s->leaves) {
+        sim_shutdown(&s->sim);
+        return false;
+    }
     s->debug_layers = s->def->debug_layers;
     s->chose_distance = false;
     go_to_place(s, 0);
@@ -75,6 +80,8 @@ bool scene_init(Scene *s, const SceneConfig *config) {
 }
 
 void scene_shutdown(Scene *s) {
+    leaves_free(s->leaves);
+    s->leaves = NULL;
     sim_shutdown(&s->sim);
 }
 
@@ -84,6 +91,9 @@ void scene_step(Scene *s, const Input *in) {
     const Input turned = seen_from_camera(s, in);
     sim_step(&s->sim, &turned);
     blow_step(&s->blow, &s->sim);
+    if (scene_is_world_view(s)) {
+        leaves_step(s->leaves, &s->sim);
+    }
     orbit_her(s, in);
     const Entity *m = &s->sim.world.ents[s->marker];
     camera_step(&s->camera, s->view, &s->sim.terrain, m);
