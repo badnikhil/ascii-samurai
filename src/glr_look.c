@@ -51,8 +51,8 @@ static struct {
     GLuint shadow_fbo[2], samples_fbo, samples_colour, samples_depth, picture_fbo;
     GLuint her_fbo, her_depth;
     GLuint empty_vao;
-    MeshBuffers hero, folk, things, set;
-    void (*set_from)(LookSet *set); /* whose set the card has */
+    MeshBuffers hero, folk, things, shore, set; /* shore: loose stones */
+    void (*set_from)(LookSet *set);             /* whose set the card has */
 } L;
 
 static bool targets_init(void);
@@ -134,6 +134,7 @@ void glr_look_shutdown(void) {
     glr_mesh_shutdown(&L.hero);
     glr_mesh_shutdown(&L.folk);
     glr_mesh_shutdown(&L.things);
+    glr_mesh_shutdown(&L.shore);
     glr_mesh_shutdown(&L.set);
     glr_grass_shutdown();
     glr_land_shutdown();
@@ -226,6 +227,7 @@ static void buffers_init(void) {
     glr_mesh_split(&L.hero);
     glr_mesh_split(&L.folk);
     glr_mesh_init(&L.things);
+    glr_mesh_init(&L.shore);
     glr_mesh_init(&L.set);
     glr_grass_init();
     glr_land_init();
@@ -249,6 +251,10 @@ static void upload(const LookScene *look) {
     glr_mesh_upload_her(&L.hero, look);
     glr_mesh_upload_folk(&L.folk, look);
     glr_mesh_upload(&L.things, &look->things);
+    if (L.shore.made != look->skim.shore_made) {
+        L.shore.made = look->skim.shore_made;
+        glr_mesh_upload(&L.shore, &look->skim.shore);
+    }
     if (L.set_from != look->dressed_by) {
         glr_mesh_upload(&L.set, &look->set.mesh);
         L.set_from = look->dressed_by;
@@ -293,6 +299,9 @@ static void draw_lamp_shadows(const LookScene *look) {
                             look->set.mesh.letter_count, set.from);
     glr_lamps_light_letters(look, letters, L.things.letter_vao, L.things.letter_lamps,
                             look->things.letter_count, (Vec3){ 0, 0, 0 });
+    glr_lamps_light_letters(look, letters, L.shore.letter_vao, L.shore.letter_lamps,
+                            look->skim.shore.letter_count,
+                            vec3_sub(look->skim.shore_from, look->origin));
 }
 
 static void draw_picture(const LookScene *look) {
@@ -413,12 +422,16 @@ static void draw_bodies(const LookScene *look, LookPass pass) {
 
 static void draw_other_bodies(const LookScene *look, LookPass pass) {
     draw_mesh(&L.things, &look->things, (Vec3){ 0, 0, 0 }, pass);
+    draw_mesh(&L.shore, &look->skim.shore, vec3_sub(look->skim.shore_from, look->origin), pass);
     draw_mesh(&L.set, &look->set.mesh, vec3_sub(look->set.at, look->origin), pass);
     glr_program_use(PROGRAM_FALL_ROCK, pass);
     glr_fall_draw_rock(glr_program(PROGRAM_FALL_ROCK), look, pass == PASS_PICTURE);
 }
 
 static void draw_mesh(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from, LookPass pass) {
+    if (mesh->index_count == 0) {
+        return;
+    }
     const ProgramId program = pass == PASS_PICTURE ? PROGRAM_MESH : PROGRAM_MESH_SHADOW;
     glr_program_use(program, pass);
     glUniform3f(glr_program_place(program, "uFrom"), from.x, from.y, from.z);
@@ -428,10 +441,14 @@ static void draw_mesh(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 fr
 
 static void draw_all_letters(const LookScene *look) {
     draw_things(&L.things, &look->things, (Vec3){ 0, 0, 0 });
+    draw_things(&L.shore, &look->skim.shore, vec3_sub(look->skim.shore_from, look->origin));
     draw_things(&L.set, &look->set.mesh, vec3_sub(look->set.at, look->origin));
 }
 
 static void draw_things(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from) {
+    if (mesh->letter_count == 0) {
+        return;
+    }
     glr_program_use(PROGRAM_THINGS, PASS_PICTURE);
     glUniform3f(glr_program_place(PROGRAM_THINGS, "uFrom"), from.x, from.y, from.z);
     glBindVertexArray(buffers->letter_vao);

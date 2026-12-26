@@ -4,6 +4,7 @@
 #include <stdlib.h>
 
 #include "clock.h"
+#include "look_scene.h"
 #include "scene.h"
 #include "skim_flight.h"
 
@@ -192,4 +193,26 @@ TEST_F(Pond, a_short_press_is_a_toss_that_plunges) {
     press_for(fixture, 6);
     CHECK_INT((int32_t)skim->touched, 1);
     CHECK(skim->touches[0].sank);
+}
+
+TEST_F(Pond, the_shore_is_built_again_only_when_a_stone_is_gone) {
+    const Scene *s = &fixture->scene;
+    const LookFrom from = { &s->sim, &s->orbit, &s->eye, NIGHT_DARK, 0.5f, 16.0f / 9, NULL };
+    LookScene *look = malloc(sizeof *look);
+    CHECK(look && look_scene_init(look));
+    run(fixture, input_neutral(), 2);
+    look_scene_collect(look, &from);
+    const uint32_t made = look->skim.shore_made;
+    const int32_t stones = look->skim.built_count, vertices = look->skim.shore.vertex_count;
+    CHECK(made > 0 && stones > 0);
+    run(fixture, input_neutral(), 2);
+    look_scene_collect(look, &from);
+    CHECK_INT((int32_t)look->skim.shore_made, (int32_t)made);
+    shore_take(&fixture->scene.sim.skim.shore, 0);
+    look_scene_collect(look, &from);
+    CHECK(look->skim.shore_made != made);
+    CHECK_INT(look->skim.shore.vertex_count, vertices / stones * (stones - 1));
+    CHECK_INT(look->skim.shore.left_out, 0);
+    look_scene_shutdown(look);
+    free(look);
 }
