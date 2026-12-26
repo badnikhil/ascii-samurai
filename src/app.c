@@ -253,6 +253,7 @@ void app_draw(App *app, float alpha) {
                                 alpha,
                                 (float)s->fb_w / (float)s->fb_h,
                                 app->scene.def->dress };
+        app->scene.sim.hero_has_hat = s->hat; /* no step of the simulation reads it */
         look_scene_collect(&app->look, &from);
         look_blow_collect(&app->look, &app->scene.blow, &app->scene.sim, s->blow_dim);
     }

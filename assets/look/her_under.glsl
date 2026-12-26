@@ -64,12 +64,12 @@ float silk_tone(float facing) { return 0.07 + 0.25 * smoothstep(-0.40, 0.35, fac
 float shape(float facing) { return is_robe(vStuff) ? silk_tone(facing) : tone_of(facing); }
 vec3 hue(vec3 light, float kept) { return mix(vec3(1.0), light / luminance(light), kept); }
 // Sun or moon, as far as it throws shadows, shapes her; the lamp of her own only fills what it leaves.
-const float SUN_LEADS = 0.90, FILL_LEFT = 0.64;
+const float SUN_LEADS = 0.90, FILL_LEFT = 0.78;
 // Light from behind her on every edge that turns away: from the sun when it stands there, else from the sky.
 vec3 rim_light(vec3 normal, vec3 to_eye, vec3 up_, float not_shaded) {
     float behind = to_light.w * smoothstep(-0.10, 0.45, dot(to_light.xyz, fwd.xyz)) * not_shaded;
     vec3 way = normalize(mix(right.xyz * 0.70 + up_ * 0.45 + fwd.xyz * 0.55, to_light.xyz, behind));
-    float edge = smoothstep(0.25, 0.95, 1.0 - max(dot(normal, to_eye), 0.0));
+    float edge = smoothstep(0.35, 0.95, 1.0 - max(dot(normal, to_eye), 0.0));
     vec3 light = mix(vec3(0.26, 0.44, 0.80), mix(vec3(0.34, 0.42, 0.55), hue(lit_rgb.rgb, 0.8), behind), lit_rgb.w);
     return light * edge * edge * smoothstep(0.0, 0.65, dot(normal, way)) * (3.2 + 3.0 * behind);
 }
@@ -92,10 +92,13 @@ void main() {
     // the arm and the leg on the far side stand back
     float behind_m = dot(vPos.xy - her.xy, normalize(fwd.xy));
     tone *= mix(1.0, 0.74, smoothstep(0.04, 0.30, behind_m));
-    float bright = smoothstep(0.15, 0.75, tone); // what the light does not reach has the colour of the sky
+    // by day no side of her is without light: the sky gives it from above, the ground throws some back
+    float all_round = (0.13 + 0.06 * normal.z) * mix(0.55, 1.0, fold_open(vStuff, vPlace)) * lit_rgb.w;
+    tone = 1.0 - (1.0 - min(tone, 1.0)) * (1.0 - all_round);
+    float bright = smoothstep(0.22, 0.78, tone); // what the light does not reach has the colour of the sky
     vec3 tint = mix(mix(vec3(0.74, 0.94, 1.62), vec3(1.10, 1.18, 1.32), bright), mix(hue(shade_rgb.rgb, 0.45) * 1.25, hue(lit_rgb.rgb, 0.42) * 1.60, bright), lit_rgb.w);
 
-    float gleam = 0.0;
+    float gleam = 0.0, near = close_by(screen.z / length(eye.xyz - vPos));
     vec3 colour = vec3(0.0);
     if (vStuff < SCARF) {
         colour = stuff_colour(vStuff, vPlace); // washed in the shade, its full colour in the light
@@ -110,7 +113,8 @@ void main() {
             vec3 round_ = normalize(cross(normal, hat_up.xyz) + 1e-5), out_ = cross(round_, normal);
             vec3 lamp = normalize(mix(key, to_light.xyz, leads));
             float slide = dot(out_, normalize(lamp + to_eye));
-            gleam = 0.30 * pow(max(1.0 - slide * slide, 0.0), 14.0) * tone;
+            gleam = 0.22 * pow(max(1.0 - slide * slide, 0.0), 14.0) * tone;
+            tone *= mix(0.45, 1.0, smoothstep(0.45, 0.95, dot(normal, lamp))); // so flat a cone needs more than its slope to have a dark side
         } else gleam = paint.a * (0.75 * shine + 0.25 * pow(max(dot(normal, normalize(key + to_eye)), 0.0), 5.0));
     } else if (vStuff == HAIR || vStuff == TAIL) {
         // Near black, each hair a little lighter or darker than the next, and across them all one soft band of light:
@@ -130,6 +134,7 @@ void main() {
         gleam = mix(0.34, 0.14, lit_rgb.w) * pow(max(dot(normal, normalize(key + to_eye)), 0.0), 14.0) * smoothstep(0.15, 0.7, tone);
     } else if (vStuff == BLADE || vStuff == GUARD || vStuff == SHEATH) {
         gleam = shine;
+        if (is_steel(vStuff)) gleam += 3.0 * pow(max(dot(normal, normalize(normalize(mix(key, to_light.xyz, leads)) + to_eye)), 0.0), 350.0) * mix(1.0, not_shaded, leads); // it flashes as it turns
     }
     if (is_skin(vStuff)) { // soft, and warm where the light leaves it
         colour = vStuff == SKIN ? linear(STUFF[SKIN]) : colour;
@@ -141,14 +146,19 @@ void main() {
     if (!has(LIGHTS)) gleam = 0.0;
     vec3 of_eyes = eye_light(vPos, normal) * mix(0.20, 0.03, lit_rgb.w);
     if (vStuff == HAIR || vStuff == TAIL) tint = mix(tint, vec3(0.80, 1.02, 1.55), 0.7);
-    vec3 seen = (colour + 0.07) * of_eyes + colour * tint * tone + colour * (0.9 * lamp_light(vPos, normal) + 0.6 * fly_lit(vPos)) + tint * gleam;
+    // Beside a lamp the lamp leads: warm on its side, and her own steps back.
+    vec3 lamps = 1.2 * lamp_light(vPos, normal);
+    float lamp_lit = clamp(luminance(lamps), 0.0, 1.0);
+    tone *= 1.0 - 0.45 * smoothstep(0.02, 0.35, lamp_lit);
+    vec3 seen = (colour + 0.07) * of_eyes + colour * tint * tone + colour * (lamps + 0.6 * fly_lit(vPos)) + tint * gleam;
     float hatless = vStuff == HAT ? 1.0 : hat_leaves(vPos, vec3(0.0)) * mix(0.20, 1.0, hat_leaves(vPos, key));
     if (vStuff == FACE || vStuff == EYE) hatless *= hatless * hatless; // nobody sees a face under it
     seen *= hatless;
-    vec3 rim = has(RIM) ? rim_light(normal, to_eye, up_, not_shaded) * (is_skin(vStuff) ? 0.5 : 1.0) : vec3(0.0);
+    // it is she who stands out, not the men
+    vec3 rim = has(RIM) ? rim_light(normal, to_eye, up_, not_shaded) * mix(2.0, 1.0, near) * (is_bandit(vStuff) ? 0.3 : is_skin(vStuff) ? 0.5 : 1.0) : vec3(0.0);
     seen += (colour + 0.10) * rim;
-    seen *= mix(1.22, 1.0, close_by(screen.z / length(eye.xyz - vPos))); // far off she leads the eye
-    outLight = vec4(seen, clamp((tone + gleam) * hatless + luminance(of_eyes) + 0.7 * luminance(rim), 0.0, 1.0));
+    seen *= mix(mix(0.80, 1.30, bright), 1.0, near); // far off she leads the eye
+    outLight = vec4(seen, clamp((tone + gleam) * hatless + luminance(of_eyes) + 0.8 * lamp_lit + 0.7 * luminance(rim), 0.0, 1.0));
     outForm = vec4(dot(normal, right.xyz), dot(normal, up_), length(eye.xyz - vPos), float(cloth_of(vStuff, vPart)));
 }
 #endif

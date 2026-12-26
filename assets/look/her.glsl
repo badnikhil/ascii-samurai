@@ -88,7 +88,7 @@ void main() {
         sheet = Sheet(mix(sheet.colour, finer.colour, next), mix(sheet.ink, finer.ink, next));
     }
     float near = vStuff == EYE ? smoothstep(270.0, 540.0, px_per_m) : close_by(px_per_m); // an eye of few pixels is a light, no picture
-    if (is_robe(vStuff)) { light.rgb *= mix(2.1, 1.0, near); sheet.colour *= mix(3.0, 1.0, near); } // white silk: from afar it is she who is seen first
+    if (is_robe(vStuff)) { float lit = smoothstep(0.18, 0.60, light.a); light.rgb *= mix(mix(1.0, 2.1, lit), 1.0, near); sheet.colour *= mix(mix(1.2, 3.0, lit), 1.0, near); } // white silk: from afar it is she who is seen first
     vec3 seen = (has(FILL) ? light.rgb * ground_of(vStuff, light.a) : vec3(0.0));
     // where one colour meets another the border goes straight through the letters
     vec3 other = normalize(sheet.colour + 1e-3) - normalize(light.rgb + 1e-3);
@@ -96,7 +96,7 @@ void main() {
     if (has(LETTERS)) seen = mix(seen, sheet.colour * ink_of(vStuff, light.a), sheet.ink);
 
     // where one form lies over another: a soft shade, and close to the edge a dark line
-    if (has(CONTACT)) seen *= 1.0 - (is_skin(vStuff) ? 0.42 : 0.80) * smoothstep(0.05, 0.65, covered(px, form.z, 0.085 * px_per_m));
+    if (has(CONTACT)) seen *= 1.0 - (is_skin(vStuff) ? 0.42 : mix(0.80, 0.60, lit_rgb.w)) * smoothstep(0.05, 0.65, covered(px, form.z, 0.085 * px_per_m));
     float line = 0.0, rim = 0.0;
     for (int i = 0; i < 4; i++) {
         vec2 by = vec2(i < 2 ? 1 - 2 * i : 0, i < 2 ? 0 : 5 - 2 * i);
@@ -112,7 +112,7 @@ void main() {
         rim = max(rim, smoothstep(0.06, 0.16, there - form.z));
     }
     if (has(RIM) && vStuff != HAIR && vStuff != TAIL) seen += (light.rgb * 0.5 + mix(vec3(0.16, 0.21, 0.30), vec3(0.24, 0.21, 0.16), lit_rgb.w)) * rim * smoothstep(0.05, 0.35, light.a) * mix(1.7, 1.0, near);
-    seen = min(seen, vec3(mix(2.4, 1.35, shade_rgb.w)));
+    seen = min(seen, vec3(is_steel(vStuff) ? 3.6 : mix(2.2, 1.35, shade_rgb.w))); // the glow begins at 2.3: her silk has none
     if (vStuff == EYE) { // white, iris, pupil and lashes; the iris is the light. From far off only that is left.
         float open = min(eyes[0].w, 1.0), inner = in_eye(vPlace, open), soft = clamp(fwidth(vPlace.y) * 2.0, 0.02, 0.6);
         float iris = iris_at(vPlace), round_ = clamp(fwidth(iris), 0.03, 0.5), day = lit_rgb.w;

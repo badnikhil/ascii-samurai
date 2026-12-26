@@ -138,6 +138,7 @@ On still, mild June evenings fireflies come out over the grass, most of them nea
 | `--turn DEGREES` | with `--orbit`: go round her, degrees a second |
 | `--look-off NAME[,NAME...]` | leave out parts of the picture, to see what each does; a wrong name lists them |
 | `--film FILE` | with `--headless`: write every frame to FILE as PPM pictures, for example a pipe to ffmpeg; slow time after a hard blow is in it |
+| `--hat 0` | she goes without her straw hat in the 3D view; also in the settings screen |
 | `--blow_dim 0`, `--blow_slow 0` | a hard blow does not darken the world, does not slow time; also in the settings screen |
 
 The shaders are in `assets/look/` and are read when the game starts.

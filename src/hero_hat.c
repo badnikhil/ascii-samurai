@@ -12,7 +12,7 @@
 #define FRAY_COLS 180
 #define CORD_COLS 6
 #define CORD_ROWS 8
-#define WORN_LOW_RAD 0.10f /* tilted to the front on her head */
+#define WORN_LOW_RAD (-0.04f) /* to the front; tilted back, so that her eyes are seen from ahead */
 /* about its cord, after a blow: taste */
 #define TREMBLE_RAD 0.055f
 #define TREMBLE_HZ 6.5f

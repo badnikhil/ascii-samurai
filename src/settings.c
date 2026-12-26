@@ -55,6 +55,8 @@ static const SettingRow ROWS[] = {
     { "rain",            SETTING_INT,   offsetof(Settings, rain_pct),        "100",
       .label = "how often it rains, % of Kyoto", .min = 0, .max = 200,
       .menu = SETTING_LIVE, .menu_step = 25 },
+    { "hat",             SETTING_BOOL,  offsetof(Settings, hat),             "1",
+      .label = "3D: she wears her hat", .menu = SETTING_LIVE },
     { "blow_dim",        SETTING_BOOL,  offsetof(Settings, blow_dim),        "1",
       .label = "3D: hard blow darkens", .menu = SETTING_LIVE },
     { "blow_slow",       SETTING_BOOL,  offsetof(Settings, blow_slow),       "1",
