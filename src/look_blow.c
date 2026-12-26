@@ -6,6 +6,7 @@
 #include "look_blow_letters.h"
 #include "look_blow_trace.h"
 #include "look_scene.h"
+#include "look_swim.h"
 #include "sim.h"
 
 #define ARC_ROWS_MAX 16
@@ -52,6 +53,7 @@ void look_blow_collect(LookScene *look, const Blow *blow, const Sim *sim, bool d
     look->blow.dim = dims ? blow_dim(blow, alpha) : 0;
     add_arc(look, blow, &sim->sword, alpha);
     look_blow_add_catch(look, sim);
+    look_swim_drops(look, sim);
     for (int32_t i = 0; i < WORLD_DUST_MAX && i < sim->fight_world.dusts; i++) {
         look_blow_add_dust(look, &sim->fight_world.dust[i], (uint32_t)(i + KNOCKS_MAX), alpha);
     }

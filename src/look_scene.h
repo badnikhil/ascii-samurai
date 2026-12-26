@@ -11,6 +11,7 @@
 #include "grass.h"
 #include "hero_drape.h"
 #include "hero_shown.h"
+#include "hero_swim.h"
 #include "look_bamboo.h"
 #include "look_blow.h"
 #include "look_clippings.h"
@@ -115,6 +116,8 @@ typedef struct LookScene {
     Vec4 hat;      /* its apex from the origin; w: its radius, 0 without one */
     Vec3 hat_up;
     Vec4 shock;              /* x, y; how far its ring has come, metres; how strong it is, 0..1 */
+    Vec4 rings[SWIM_MARKS]; /* that she makes in the water: look_swim.h */
+    float swims;            /* 0..1: she lies in it */
     Vec4 cracks[CRACKS_MAX]; /* x, y; so far they reach, metres, 0: none; a number of its own */
     uint32_t tricks_off;     /* LOOK_ bits */
 } LookScene;

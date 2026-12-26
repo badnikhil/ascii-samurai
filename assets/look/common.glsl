@@ -15,7 +15,7 @@ layout(std140) uniform Frame {
     vec4 wind;          // node 0 from the origin; the mean wind
     vec4 screen;        // width, height, pixels per metre at 1 m, seconds
     vec4 spheres[LOOK_SPHERES];
-    ivec4 counts;       // spheres, bits of the tricks that are off, -, 1 where people keep the ground
+    ivec4 counts;       // spheres, bits of the tricks that are off, 0..100: how far she lies in the water, 1 where people keep the ground
     vec4 gusts;         // the way the wind blows; bin 0 along it, from the origin; bins to a metre
     vec4 over_mean[LOOK_GUST_BINS / 4]; // the wind on lines across that way, against its mean
     vec4 wave;          // of the wind in the grass: how far along in the air the origin is, metres; how far from her any sphere darkens the ground; lean, rad
@@ -31,6 +31,7 @@ layout(std140) uniform Frame {
     vec4 shock;         // of a blow that was stopped: its middle from the origin; how far its ring has run, metres; 0..1 how strong it is
     vec4 hat, hat_up;   // the apex of her hat from the origin, its radius or 0; its axis, how deep it is
     vec4 cracks[3];     // in the ground: their middle from the origin; how far they reach, metres, 0: none; a number of their own
+    vec4 rings[8];      // that she makes in the water: their middle from the origin; how wide, metres; how high, 0..1
 };
 uniform sampler2D uClouds;  // look_clouds.h
 layout(std140) uniform Bones { vec4 bones[2 * 4 * (FORMS_MAX + 1)]; }; // FormBones in hero_form.h: for each part x, y, z and where from, twice
@@ -85,11 +86,22 @@ vec4 water_at(vec2 xy) {
     return texture(uWater, (clamp(xy + origin.xy, vec2(0.0), size - 1.0) + 0.5) / size) * vec4(LOOK_DEEP_M, LOOK_FAST_MPS, LOOK_FAST_MPS, 1.0);
 }
 const float STILL_MPS = 0.10; // slower than any river: the pond
+// the rings of her strokes and steps (look_swim.c); 0..1
+float rings_she_makes(vec2 at) {
+    if (distance(at, her.xy) > 5.0) return 0.0;
+    float high = 0.0;
+    for (int i = 0; i < 8; i++) { // one crest, and a lower one inside it
+        float off = distance(at, rings[i].xy) - rings[i].z;
+        high = max(high, rings[i].w * max(smoothstep(0.10, 0.02, abs(off)), 0.6 * smoothstep(0.08, 0.02, abs(off + 0.24)) * step(0.24, rings[i].z)));
+    }
+    return high;
+}
 // she stands in water of this level: it parts round her, and rings go out from there; 0..1
 float ring_round_her(vec2 at, float level) {
+    if (counts.z > 0) return rings_she_makes(at);
     float from_her = length(at - her.xy), going = fract(0.45 * screen.w);
     float close_ = smoothstep(0.13, 0.04, abs(from_her - 0.45)), out_ = smoothstep(0.10, 0.03, abs(from_her - 0.5 - 0.9 * going)) * (1.0 - going);
-    return her.z < level - 0.05 ? max(close_, out_) : 0.0;
+    return her.z < level - 0.05 ? max(max(close_, out_), rings_she_makes(at)) : 0.0;
 }
 // below the level of the fresh water of the land: hidden by it
 bool is_under_water(vec3 pos) { return pond.z <= 0.0 && fresh.y > 0.0 && pos.z < fresh.x && water_at(pos.xy).x > 0.0; }

@@ -9,6 +9,7 @@
 #include "grass_trail.h"
 #include "grass_wind.h"
 #include "physics_constants.h"
+#include "river_pool.h"
 #include "rng.h"
 #include "sim_grass.h"
 #include "sim_hero.h"
@@ -50,6 +51,7 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
         waterfall_make(&sim->waterfall, &sim->terrain, &sim->biomes);
         fall_rock_make(&sim->fall_rock, &sim->waterfall, &sim->terrain);
         fall_flow_make(&sim->fall_flow, &sim->waterfall, &sim->fall_rock);
+        river_pool_make(&sim->terrain, &sim->biomes, &sim->waterfall);
     }
     /*  1 clock and calendar */
     clock_init(&sim->clock);
@@ -146,6 +148,9 @@ void sim_shutdown(Sim *sim) {
 void sim_step(Sim *sim, const Input *in) {
     const Input none = input_neutral();
     in = sim->sit.sits || sim->duel.runs ? &none : in;
+    const bool is_out = sim->sword.move == MOVE_GUARD || sim->sword.move == MOVE_CARRY;
+    const Input hers = hero_swim_input(&sim->swim, in, is_out);
+    in = &hers;
     /*  1 clock and calendar */
     clock_step(&sim->clock);
     /*  2 sky: under the clouds, so after them */
@@ -259,7 +264,7 @@ uint32_t sim_hash(const Sim *sim) {
         (uint32_t)sim->hero_body,
         stones_hash(&sim->stones),
         /*  7 hero body */
-        hero_gait_hash(&sim->gait),
+        hero_gait_hash(&sim->gait) ^ hero_swim_hash(&sim->swim), /* 0 while she is dry */
         hero_sword_hash(&sim->sword),
         hero_cloth_hash(&sim->outfit),
         hero_sit_hash(&sim->sit),

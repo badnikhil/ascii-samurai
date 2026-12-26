@@ -38,6 +38,8 @@
     /*  9 precipitation */ \
     /* 10 water */ \
     SCENE(waterfall) \
+    SCENE(swim) \
+    SCENE(lake) \
     /* 11 ground */ \
     /* 12 fire */ \
     /* 13 objects */ \

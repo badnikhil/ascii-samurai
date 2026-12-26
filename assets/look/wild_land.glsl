@@ -306,7 +306,8 @@ vec3 water_over(vec4 water, vec2 top, vec4 stone, float not_shaded, vec3 bed, fl
     // stones that stand out of it, and what the water does below them
     vec2 side = vec2(-way.y, way.x), from_her = top - her.xy;
     float collar = smoothstep(-0.30, -0.06, stone.x), tail = 0.0;
-    collar = max(collar, smoothstep(0.52, 0.40, length(from_her)) * step(0.05, deep)); // and round her knees
+    if (counts.z == 0) collar = max(collar, smoothstep(0.52, 0.40, length(from_her)) * step(0.05, deep)); // and round her knees
+    float rung = rings_she_makes(top);
     float drawn = threads(place, way, speed, px_m), line = drawn + 0.05 * (rough_at(place, 33.0) - 0.5);
     if (line > 0.490 && line < 0.590) { // elsewhere a wake changes nothing
         for (int i = 1; i < 8; i += 2) { // behind it the water runs apart
@@ -321,6 +322,8 @@ vec3 water_over(vec4 water, vec2 top, vec4 stone, float not_shaded, vec3 bed, fl
     foam = max(foam * collar, 0.6 * edge);
     float shocked = shock_on_water(top);
     bright = max(bright, 0.8 * shocked);
+    bright = max(bright, 0.9 * rung);
+    foam = max(foam, 0.8 * rung * smoothstep(0.40, 0.56, drawn + 0.10 * rung));
     foam = max(foam, shocked * smoothstep(0.42, 0.58, drawn + 0.12 * shocked));
     // where it runs into the sea: the colour of that comes in, and a thin line of waves breaks against it
     float over_sea = vPos.z + deep - sea_ends(top, deep, vPos.z + deep), met = smoothstep(0.22, 0.02, over_sea);

@@ -18,7 +18,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     Vec4 gusts;
     float over_mean[LOOK_GUST_BINS];
     Vec4 wave, pond, lit, shade, eyes[SIDE_COUNT], air, fresh, flood, fly_light, clouds, shock, hat,
-        hat_up, cracks[CRACKS_MAX];
+        hat_up, cracks[CRACKS_MAX], rings[SWIM_MARKS];
 } FrameBlock;
 
 static GLuint buffer;
@@ -72,7 +72,8 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
                   look->wind_mean_mps.y },
         .screen = { (float)width, (float)height, (float)height / (2 * ORBIT_HALF_VIEW),
                     look->time_s },
-        .counts = { look->sphere_count, (int32_t)look->tricks_off, 0,
+        .counts = { look->sphere_count, (int32_t)look->tricks_off,
+                    (int32_t)(100 * look->swims),
                     look->dressed_by && !look->set.is_in_the_wild },
         .lit = vec4_of_light(light->lit, light->day),
         .shade = vec4_of_light(light->shade, light->lamps),
@@ -91,6 +92,7 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
     };
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
     memcpy(block.cracks, look->cracks, sizeof block.cracks);
+    memcpy(block.rings, look->rings, sizeof block.rings);
     add_wind(&block, look);
     add_set(&block, look);
     for (int32_t side = 0; side < SIDE_COUNT; side++) {

@@ -40,6 +40,10 @@ typedef struct {
      * the first on the ground's south-west corner. */
     int32_t coarse_x, coarse_y;
     float *coarse;
+    struct {
+        Vec2 at_m;
+        float deep_m;
+    } pool; /* where a river can be swum in; deep_m 0: nowhere. See river_pool.h */
 } Terrain;
 
 /* Flat ground at z = 0. Allocates the posts; false (with a message) when a size is below

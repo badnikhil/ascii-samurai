@@ -14,7 +14,6 @@
 
 #define POOL_ENDS_M 9.0f /* from the lip of the waterfall */
 #define DEPTH_STEP_M (LOOK_DEEP_M / INT16_MAX)
-#define CHEST_M 1.1f
 
 typedef struct {
     Scene scene;
@@ -55,15 +54,8 @@ TEST_F(Island, pond_is_level_and_stands_and_rivers_run) {
     CHECK_INT(land->made, made); /* worked out once */
 }
 
-TEST(water_carries_her_only_where_it_is_deeper_than_her_chest) {
-    CHECK(look_carried_m(10, 9) == 0); /* above it */
-    CHECK(look_carried_m(10, 10.8f) == 0);
-    CHECK_NEAR(look_carried_m(10, 10 + CHEST_M), 0, 1e-5f);
-    CHECK_NEAR(look_carried_m(10, 13), 3 - CHEST_M, 1e-5f);
-}
-
-/* in the picture alone: the simulation has no water */
-TEST_F(Island, she_is_carried_in_the_sea_and_the_world_does_not_know) {
+/* what carries her is the simulation: the picture only shows it */
+TEST_F(Island, she_is_drawn_where_she_floats_in_the_sea) {
     Sim *sim = &fixture->scene.sim;
     const Terrain *t = &sim->terrain;
     int32_t post = 0;
@@ -76,9 +68,8 @@ TEST_F(Island, she_is_carried_in_the_sea_and_the_world_does_not_know) {
     const uint32_t before = sim_hash(sim);
     collect(fixture);
     const LookScene *look = &fixture->look;
-    CHECK_NEAR(look->her.z, t->sea_level_m - CHEST_M, 0.01f);
+    CHECK_NEAR(look->her.z, t->sea_level_m - SWIM_DRAFT_M, 0.01f);
     CHECK_NEAR(lowest_of_her(look), look->her.z, 0.15f); /* and her body with her */
-    CHECK(sim->world.ents[sim->hero_entity].pos.z < t->sea_level_m - 2.5f);
     CHECK(sim_hash(sim) == before);
 }
 

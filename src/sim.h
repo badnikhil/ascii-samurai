@@ -47,6 +47,7 @@
 #include "hero_cloth.h"
 #include "hero_gait.h"
 #include "hero_sit.h"
+#include "hero_swim.h"
 #include "hero_sword.h"
 /*  8 vegetation */
 #include "bamboo.h"
@@ -134,6 +135,7 @@ typedef struct Sim {
     HeroSword sword;        /* the same */
     HeroCloth outfit;       /* her hair and clothes; the same */
     HeroSit sit;            /* zeroed: she is on her feet */
+    HeroSwim swim;          /* the water she is in, and she in it */
     bool hero_has_hat;      /* for the 3D view alone */
     Duel duel;              /* while it runs it moves her, her sword and the bandits; keys do not */
     FightWorld fight_world; /* what the ground, the grass and the water make of her power */
