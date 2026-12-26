@@ -16,6 +16,9 @@
 #define MIRROR_H 64
 #define CORNERS 6 /* of a letter */
 #define METEOR_LETTERS 22
+/* the dust of the Milky Way is drawn so many times more, each time turned on along it */
+#define MORE_DUST 8
+#define DUST_TURN_RAD 0.67f
 /* the letters of the clouds, pixels in a picture 1080 high */
 #define LETTER_W 10.0f
 #define LETTER_H 17.0f
@@ -47,8 +50,9 @@ static struct {
 static GLuint target(GLuint fbo, int32_t width, int32_t height);
 static void tell(GLuint program, const LookScene *look);
 static void tell_way(GLuint program, const char *name, Vec3 way, float w);
-static void draw_stars(const LookSky *sky);
+static void draw_stars(GLuint program, const LookSky *sky);
 static void upload_stars(const Stars *stars);
+static void stars_from(int32_t first);
 static int32_t stars_to_draw(const LookSky *sky);
 static void draw_letters(GLuint program);
 
@@ -74,9 +78,7 @@ bool glr_sky_init(int32_t unit, int32_t width, int32_t height) {
     glGenBuffers(1, &Y.stars);
     glBindVertexArray(Y.stars_vao);
     glBindBuffer(GL_ARRAY_BUFFER, Y.stars);
-    glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(CardStar), NULL);
-    glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_FALSE, sizeof(CardStar),
-                          (const void *)offsetof(CardStar, r));
+    stars_from(0);
     for (GLuint i = 0; i < 2; i++) {
         glEnableVertexAttribArray(i);
         glVertexAttribDivisor(i, 1);
@@ -156,7 +158,7 @@ void glr_sky_draw(GLuint program, const LookScene *look) {
         draw_letters(program);
     }
     glUniform1i(step, STEP_STARS);
-    draw_stars(sky);
+    draw_stars(program, sky);
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
 }
@@ -170,6 +172,8 @@ static void tell(GLuint program, const LookScene *look) {
                 fmodf(clouds->sky_m.x + look->origin.x, CLOUD_SKY_ROUND_M),
                 fmodf(clouds->sky_m.y + look->origin.y, CLOUD_SKY_ROUND_M), CLOUD_BASE_M,
                 CLOUD_SKY_ROUND_M);
+    glUniform4f(glGetUniformLocation(program, "uDeck"), sky->closed, sky->deck_m.x, sky->deck_m.y,
+                sky->lit_below);
     glUniform2f(glGetUniformLocation(program, "uCloudsGo"), clouds->mps.x, clouds->mps.y);
     const SkyTurn *turn = &sky->turn;
     glUniform3f(glGetUniformLocation(program, "uEast"), turn->east[0], turn->east[1],
@@ -185,7 +189,7 @@ static void tell_way(GLuint program, const char *name, Vec3 way, float w) {
     glUniform4f(glGetUniformLocation(program, name), way.x, way.y, way.z, w);
 }
 
-static void draw_stars(const LookSky *sky) {
+static void draw_stars(GLuint program, const LookSky *sky) {
     const int32_t count = stars_to_draw(sky);
     if (count == 0) {
         return;
@@ -194,7 +198,29 @@ static void draw_stars(const LookSky *sky) {
         upload_stars(sky->stars);
     }
     glBindVertexArray(Y.stars_vao);
-    glDrawArraysInstanced(GL_TRIANGLES, 0, CORNERS, count);
+    const GLint again = glGetUniformLocation(program, "uAgain");
+    for (int32_t i = 0; i < 2; i++) {
+        glUniform1f(again, (float)i * PI_F);
+        glDrawArraysInstanced(GL_TRIANGLES, 0, CORNERS, count);
+    }
+    if (count < STARS_TOTAL) {
+        return;
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, Y.stars);
+    stars_from(STARS_NAKED_EYE);
+    for (int32_t i = 1; i <= MORE_DUST; i++) {
+        glUniform1f(again, (float)i * DUST_TURN_RAD);
+        glDrawArraysInstanced(GL_TRIANGLES, 0, CORNERS, STARS_SPECKS);
+    }
+    stars_from(0);
+}
+
+/* the first star that the next picture takes; the buffer and the vertex array are bound */
+static void stars_from(int32_t first) {
+    const size_t at = (size_t)first * sizeof(CardStar);
+    glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(CardStar), (const void *)at);
+    glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_FALSE, sizeof(CardStar),
+                          (const void *)(at + offsetof(CardStar, r)));
 }
 
 /* The brightest come first, and the dust of the Milky Way last. */
