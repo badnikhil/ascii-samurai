@@ -6,15 +6,29 @@
 #define RINGS 7
 #define RING_CELL_M 0.5f /* of the innermost ring */
 
+static void draw_rings(const LookScene *look, ProgramId program, LookPass pass);
 static bool has_cracks(const LookScene *look);
 
 void glr_land_draw(const LookScene *look, LookPass pass, GLuint empty_vao) {
     glBindVertexArray(empty_vao);
     /* where people keep the ground it is paved */
-    const bool is_wild = pass == PASS_PICTURE && (!look->dressed_by || look->set.is_in_the_wild);
-    const ProgramId program = !is_wild           ? PROGRAM_LAND
-                              : has_cracks(look) ? PROGRAM_CRACKED_LAND
-                                                 : PROGRAM_WILD_LAND;
+    if (pass != PASS_PICTURE || (look->dressed_by && !look->set.is_in_the_wild)) {
+        draw_rings(look, PROGRAM_LAND, pass);
+        return;
+    }
+    if (look->is_wet) {
+        draw_rings(look, PROGRAM_LAND_IN_RAIN, pass);
+    } else { /* PERF: every square by the shortest program that can */
+        draw_rings(look, PROGRAM_PLAIN_LAND, pass);
+        draw_rings(look, PROGRAM_BANK_LAND, pass);
+        draw_rings(look, PROGRAM_WILD_LAND, pass);
+    }
+    if (has_cracks(look)) {
+        draw_rings(look, PROGRAM_CRACKED_LAND, pass);
+    }
+}
+
+static void draw_rings(const LookScene *look, ProgramId program, LookPass pass) {
     glr_program_use(program, pass);
     const GLint ring_at = glr_program_place(program, "uRing");
     const Vec3 middle = pass == PASS_PICTURE ? look->camera.eye : look->her;

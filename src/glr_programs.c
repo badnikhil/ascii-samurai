@@ -9,6 +9,7 @@
 #include "hero_mesh.h"
 #include "look_grain.h"
 #include "look_scene.h"
+#include "look_squares.h"
 
 #define SHADER_CHARS 40000
 #define PATH_CHARS 64
@@ -24,7 +25,8 @@
     SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(FORMS_MAX)                                                       \
     SHARED(LOOK_DEEP_M) SHARED(LOOK_FAST_MPS) SHARED(GRAIN_TEXELS)                                 \
     SHARED(STREWN_TEXELS) SHARED(STREWN_CELLS) SHARED(COMBED_LAYER) SHARED(LOOK_WATER_MM)          \
-    SHARED(KOI_RING_MPS)                                                                           \
+    SHARED(KOI_RING_MPS) SHARED(LAND_PLAIN) SHARED(LAND_BANK) SHARED(LAND_WILD)                    \
+    SHARED(LAND_CRACKED)                                                                           \
     "#define STREWN_TALL 1.375\n#define COMBED_M 8.0\n"
 /* clang-format on */
 
@@ -54,6 +56,7 @@ static const char *const SAMPLERS[UNIT_COUNT] = {
     [UNIT_FLY_LIGHT] = "uFlyLight",
     [UNIT_FALLEN] = "uFallen",
     [UNIT_DEPTH] = "uDepth",
+    [UNIT_SQUARES] = "uSquares",
 };
 /* clang-format on */
 /* clang-format off */
@@ -64,7 +67,10 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_THINGS] = "things",
     [PROGRAM_LAND] = "land",
     [PROGRAM_WILD_LAND] = "wild_land",
+    [PROGRAM_PLAIN_LAND] = "wild_land",
+    [PROGRAM_BANK_LAND] = "wild_land",
     [PROGRAM_CRACKED_LAND] = "wild_land",
+    [PROGRAM_LAND_IN_RAIN] = "wild_land",
     [PROGRAM_SEA] = "sea",
     [PROGRAM_SKY] = "sky",
     [PROGRAM_POND] = "pond",
@@ -96,17 +102,25 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
 };
 /* clang-format on */
 
+#define IN_RAIN "#define RAIN\n"
 /* PERF: what most pictures have not is a program of its own. A branch that no pixel takes still
  * costs all of them, for the card keeps room for what is in it. */
-static const char *const DEFINED[PROGRAM_COUNT] = { [PROGRAM_CRACKED_LAND] = "#define CRACKS\n" };
+static const char *const DEFINED[PROGRAM_COUNT] = {
+    [PROGRAM_PLAIN_LAND] = "#define LAND LAND_PLAIN\n",
+    [PROGRAM_BANK_LAND] = "#define LAND LAND_BANK\n",
+    [PROGRAM_WILD_LAND] = "#define LAND LAND_WILD\n",
+    [PROGRAM_CRACKED_LAND] = "#define LAND LAND_CRACKED\n" IN_RAIN,
+    [PROGRAM_LAND_IN_RAIN] = "#define LAND LAND_WILD\n" IN_RAIN,
+};
 
 /* what every program begins with, in this order */
-static const char *const SHARED_PARTS[] = { "common", "meadow",      "falling_water",
+static const char *const SHARED_PARTS[] = { "common", "meadow",      "falling_water", "still_water",
                                             "lamps",  "letter_ramp", "stuff" };
 #define SHARED_CHARS (sizeof SHARED_PARTS / sizeof SHARED_PARTS[0] * SHADER_CHARS)
 
 static GLuint program[PROGRAM_COUNT];
 
+static bool is_program_ready(ProgramId id, size_t frame_bytes);
 static bool bind_block(GLuint id, size_t frame_bytes);
 static bool read_shader(const char *name, char *out, size_t size);
 static bool read_shared(char *out, size_t size);
@@ -123,19 +137,22 @@ bool glr_programs_init(int32_t lamp_taps, size_t frame_bytes) {
     for (int32_t i = 0; i < PROGRAM_COUNT && ok; i++) {
         ok = read_shader(PROGRAMS[i], body, SHADER_CHARS);
         program[i] = ok ? program_from(shared, body, DEFINED[i], lamp_taps) : 0;
-        if (!program[i] || (i == PROGRAM_LETTER_LAMPS && !glr_lamps_keep_letters(program[i]))) {
-            fprintf(stderr, "look: the shader %s does not work\n", PROGRAMS[i]);
-            ok = false;
-            break;
-        }
-        glUseProgram(program[i]);
-        ok = bind_block(program[i], frame_bytes) && glr_lamps_bind_block(program[i]);
-        for (int32_t unit = 0; unit < UNIT_COUNT; unit++) {
-            glUniform1i(glGetUniformLocation(program[i], SAMPLERS[unit]), FIRST_UNIT + unit);
-        }
+        ok = ok && is_program_ready((ProgramId)i, frame_bytes);
     }
     free(shared);
     return ok;
+}
+
+static bool is_program_ready(ProgramId id, size_t frame_bytes) {
+    if (!program[id] || (id == PROGRAM_LETTER_LAMPS && !glr_lamps_keep_letters(program[id]))) {
+        fprintf(stderr, "look: the shader %s does not work\n", PROGRAMS[id]);
+        return false;
+    }
+    glUseProgram(program[id]);
+    for (int32_t unit = 0; unit < UNIT_COUNT; unit++) {
+        glUniform1i(glGetUniformLocation(program[id], SAMPLERS[unit]), FIRST_UNIT + unit);
+    }
+    return bind_block(program[id], frame_bytes) && glr_lamps_bind_block(program[id]);
 }
 
 void glr_programs_shutdown(void) {

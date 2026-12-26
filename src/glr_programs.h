@@ -37,6 +37,7 @@ typedef enum {
     UNIT_FLY_LIGHT,
     UNIT_FALLEN,
     UNIT_DEPTH,
+    UNIT_SQUARES,
     UNIT_COUNT,
     UNIT_LAMPS = UNIT_COUNT,   /* glr_lamps.c has it and the one after it */
     UNIT_FALL = UNIT_LAMPS + 2 /* glr_fall.c these two */
@@ -49,7 +50,10 @@ typedef enum {
     PROGRAM_THINGS,
     PROGRAM_LAND,
     PROGRAM_WILD_LAND,
-    PROGRAM_CRACKED_LAND, /* the same, where a blow has broken the ground */
+    PROGRAM_PLAIN_LAND, /* all of these by the same shader: see look_squares.h */
+    PROGRAM_BANK_LAND,
+    PROGRAM_CRACKED_LAND, /* in any weather */
+    PROGRAM_LAND_IN_RAIN, /* all squares but the cracked ones, when the ground is wet */
     PROGRAM_SEA,
     PROGRAM_SKY,
     PROGRAM_POND,

@@ -8,6 +8,7 @@
 #include "glr_life.h"
 #include "ground_material.h"
 #include "look_grain.h"
+#include "look_squares.h"
 
 #define PATH_CHARS 64
 #define STREWN_LAYERS (COMBED_LAYER + 1)
@@ -33,6 +34,7 @@ static void target_textures_init(int32_t width, int32_t height);
 static bool glyphs_init(void);
 static void flat_texture(int32_t unit, GLint filter);
 static void upload_land(const LookScene *look);
+static void upload_squares(const LookLand *land, float sea_level_m);
 
 bool glr_textures_init(const GlrTextureSizes *sizes) {
     memset(&T, 0, sizeof T);
@@ -158,6 +160,9 @@ static void land_textures_init(void) {
     static const int16_t DRY[4] = { -INT16_MAX, 0, 0, 0 };
     flat_texture(UNIT_GROUND, GL_NEAREST);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R8UI, 1, 1, 0, GL_RED_INTEGER, GL_UNSIGNED_BYTE, &EARTH);
+    static const uint8_t ALL_WILD = LAND_WILD;
+    flat_texture(UNIT_SQUARES, GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8UI, 1, 1, 0, GL_RED_INTEGER, GL_UNSIGNED_BYTE, &ALL_WILD);
     flat_texture(UNIT_WATER, GL_LINEAR);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16_SNORM, 1, 1, 0, GL_RGBA, GL_SHORT, DRY);
     flat_texture(UNIT_TUFT_NEAR, GL_NEAREST);
@@ -244,6 +249,7 @@ static void upload_land(const LookScene *look) {
         glr_unit_activate(UNIT_WATER);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16_SNORM, look->land.cols, look->land.rows, 0,
                      GL_RGBA, GL_SHORT, look->land.water);
+        upload_squares(&look->land, land->sea_level_m);
     }
     if (T.fallen_hash != look->bamboo.planted_hash) {
         T.fallen_hash = look->bamboo.planted_hash;
@@ -258,4 +264,20 @@ static void upload_land(const LookScene *look) {
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, grass->cols, grass->rows, 0, GL_RGBA,
                      GL_UNSIGNED_BYTE, grass->map);
     }
+}
+
+static void upload_squares(const LookLand *land, float sea_level_m) {
+    LookSquares squares;
+    if (!look_squares_make(&squares, land, sea_level_m)) { /* all of it is wild then */
+        return;
+    }
+    glr_unit_activate(UNIT_SQUARES);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    int32_t lod = 0;
+    do {
+        glTexImage2D(GL_TEXTURE_2D, lod++, GL_R8UI, squares.side, squares.side, 0, GL_RED_INTEGER,
+                     GL_UNSIGNED_BYTE, squares.land);
+    } while (look_squares_halve(&squares));
+    look_squares_free(&squares);
 }
