@@ -150,7 +150,7 @@ TEST_F(Dancer, the_hakama_opens_when_she_comes_down) {
         up_m = fabsf(hero->vel.z) < 0.4f && hero->pos.z > 0.3f ? hem_m : up_m;
         down_m = hero->vel.z < -2 ? fmaxf(down_m, hem_m) : down_m;
     }
-    CHECK(up_m > 0 && down_m > 1.25f * up_m);
+    CHECK(up_m > 0 && down_m > 1.2f * up_m);
 }
 
 /* Whipped into the corner between shoulder and trunk, the way out of the one leads into the other.

@@ -18,10 +18,8 @@
 /* How far the pleats keep the cloth off the middle of a leg: they are pressed and stand by
  * themselves, more so the wider the cloth is. This is what gives it the shape of an A. */
 #define LEG_M (THIGH_M + SHANK_M)
-#define HAKAMA_SLACK_M 0.22f /* on the side of the other leg it hangs back between the two */
-#define HAKAMA_SAG_M 0.08f   /* in front and behind it sags so far in beside a leg that steps */
 #define HAKAMA_OFF_HIP_M 0.085f
-#define HAKAMA_OFF_ANKLE_M 0.075f
+#define HAKAMA_OFF_ANKLE_M 0.095f
 
 /* the A it is pressed into: half its width at the hips and at the hem, and from row to row */
 #define PRESSED_HIPS_FWD_M 0.13f
@@ -174,8 +172,6 @@ static void keep_legs_inside(HeroCloth *outfit, const BodyPose *pose) {
         for (int32_t side = 0; side < SIDE_COUNT; side++) {
             LimbRound leg = leg_at(pose, side, below_hip_m);
             leg.middle = vec3_sub(leg.middle, outfit->origin);
-            leg.slack = vec2_scale((Vec2){ 0, side == SIDE_LEFT ? -1 : 1 }, HAKAMA_SLACK_M);
-            leg.slack_ahead_m = HAKAMA_SAG_M;
             cloth_keep_round(&outfit->cloth, hakama, row, leg);
         }
     }

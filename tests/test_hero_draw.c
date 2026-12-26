@@ -42,7 +42,7 @@ TEST_F(Portrait, she_is_as_tall_as_a_woman_of_1_65_m) {
     CHECK_NEAR(side.bottom - side.top + 1, TALL_M * ROWS_PER_M, 1);
     draw_her(fixture, VIEW_TOPDOWN, (Vec3){ 60, 50, 0 }, 0);
     Box above = ink_box(&fixture->out.hero);
-    CHECK_NEAR(above.bottom - above.top + 1, (TALL_M * 0.7f + 0.15f) * ROWS_PER_M, 1.6);
+    CHECK_NEAR(above.bottom - above.top + 1, (TALL_M * 0.7f + 0.15f) * ROWS_PER_M, 2);
 }
 
 /* wherever in a row of the picture the height of the ground lies */

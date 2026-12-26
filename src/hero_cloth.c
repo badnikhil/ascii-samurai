@@ -40,7 +40,7 @@ static const float SCARF_LENGTH_M[2] = { 0.80f, 0.60f }; /* the long end and the
 #define EDDY_M 0.5f
 #define EDDY_SPREAD 0.25f /* of the wind at the node */
 #define GUST_M 3.0f       /* and what makes a skirt or a sleeve swing are gusts of a body's size */
-#define GUST_SPREAD 0.40f
+#define GUST_SPREAD 0.22f
 #define NOISE_SPREAD 0.164f /* of noise2, sqrt(0.0268) */
 #define EDDY_SEED 0x636C6F74u
 
@@ -75,8 +75,8 @@ static const OutfitCloth CLOTHS[] = {
         { LOWER_BODY, 0.05f } },
     [KIND_HAKAMA] = { /* silk, with the depth of its pleats */
         { .cols = HAKAMA_COLS, .rows = HAKAMA_ROWS, .closed = true, .held_rows = 1,
-          .fold = HAKAMA_FOLD, .bend = 0.6f, .damping_per_s = 0.6f,
-          .drag_per_m = DRAG_PER_M(0.45f) },
+          .fold = HAKAMA_FOLD, .bend = 0.6f, .damping_per_s = 1.6f,
+          .drag_per_m = DRAG_PER_M(0.24f) },
         { LOWER_BODY, 0.02f } },
     [KIND_SCARF] = { /* light wool */
         { .cols = SCARF_COLS, .rows = SCARF_ROWS, .held_rows = 1, .fold = 0.72f, .bend = 0.6f,
