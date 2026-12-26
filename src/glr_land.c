@@ -13,7 +13,7 @@ void glr_land_draw(const LookScene *look, LookPass pass, GLuint empty_vao) {
     glBindVertexArray(empty_vao);
     /* where people keep the ground it is paved */
     if (pass != PASS_PICTURE || (look->dressed_by && !look->set.is_in_the_wild)) {
-        draw_rings(look, PROGRAM_LAND, pass);
+        draw_rings(look, pass == PASS_PICTURE ? PROGRAM_LAND : PROGRAM_LAND_SHADOW, pass);
         return;
     }
     if (look->is_wet) {

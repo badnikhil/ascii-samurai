@@ -45,12 +45,14 @@ typedef enum {
 
 typedef enum {
     PROGRAM_MESH,
+    PROGRAM_MESH_SHADOW, /* PERF: a program that only leaves a depth takes half the time */
     PROGRAM_HER_UNDER,
     PROGRAM_HER_UNDER_WHOLE, /* these two are the same without holes: see glr_people.c */
     PROGRAM_HER,
     PROGRAM_HER_WHOLE,
     PROGRAM_THINGS,
     PROGRAM_LAND,
+    PROGRAM_LAND_SHADOW,
     PROGRAM_WILD_LAND,
     PROGRAM_PLAIN_LAND, /* all of these by the same shader: see look_squares.h */
     PROGRAM_BANK_LAND,

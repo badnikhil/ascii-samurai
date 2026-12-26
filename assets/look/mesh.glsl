@@ -32,6 +32,8 @@ void main() {
     gl_Position = mirrored_on_screen(vPos + vNormal * grow);
     gl_Position.z -= nearer_z(nearer_m(vStuff), gl_Position.w);
 }
+#elif defined DEPTH_ONLY
+void main() {} // its depth is all: for the shadow maps
 #else
 in vec3 vPos, vNormal, vWeave;
 in vec2 vPlace;
@@ -45,9 +47,8 @@ vec3 stage_here(vec3 normal) { // stage_of, with the light of the lamps from the
     return stage + (lamp_seen(vLamps) + fly_lit(vPos)) * mix(0.35, 1.0, open);
 }
 void main() {
-    if ((uPass == 0 || uPass == 3) && uMirror <= 0.0 && is_under_water(vPos)) discard;
+    if (uMirror <= 0.0 && is_under_water(vPos)) discard;
     if (uPass == 3) { outColour = vec4(0.0, 0.0, 0.0, 1.0); return; }
-    if (uPass != 0) { outColour = vec4(1.0); return; }
     if (uMirror > 0.0 && pond.z <= 0.0 && (vPos.z < water_z() || length(water_at(vPos.xy).yz) > STILL_MPS)) discard; // what stands in the water has no picture there, nor in a river
     if (uMirror > 0.0 && (vStuff == 25 || vStuff == 26)) discard; // BARK, NEEDLE: a pine torn by ripples is only shreds
     if (is_torn(is_thing(vStuff) ? 0.0 : -0.22)) discard;

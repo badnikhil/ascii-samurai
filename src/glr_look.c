@@ -376,7 +376,7 @@ static void set_mirror(bool is_on) {
 
 static void draw_bodies(const LookScene *look, LookPass pass) {
     if (pass != PASS_SHADOW_FAR) { /* too coarse for her: she would shade herself */
-        draw_people(look, PROGRAM_MESH, pass);
+        draw_people(look, pass == PASS_PICTURE ? PROGRAM_MESH : PROGRAM_MESH_SHADOW, pass);
     }
     draw_other_bodies(look, pass);
 }
@@ -389,8 +389,9 @@ static void draw_other_bodies(const LookScene *look, LookPass pass) {
 }
 
 static void draw_mesh(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from, LookPass pass) {
-    glr_program_use(PROGRAM_MESH, pass);
-    glUniform3f(glr_program_place(PROGRAM_MESH, "uFrom"), from.x, from.y, from.z);
+    const ProgramId program = pass == PASS_PICTURE ? PROGRAM_MESH : PROGRAM_MESH_SHADOW;
+    glr_program_use(program, pass);
+    glUniform3f(glr_program_place(program, "uFrom"), from.x, from.y, from.z);
     glBindVertexArray(buffers->mesh_vao);
     glDrawElements(GL_TRIANGLES, mesh->index_count, GL_UNSIGNED_INT, NULL);
 }

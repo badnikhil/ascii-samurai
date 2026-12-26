@@ -9,10 +9,11 @@ void main() {
     gl_Position = (uPass == 0 ? to_screen : to_shadow[uPass - 1]) * vec4(vPos, 1.0);
     if (hole) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }
+#elif defined DEPTH_ONLY
+void main() {} // its depth is all: for the shadow maps
 #else
 in vec3 vPos;
 in float vUnder;
-uniform int uPass;
 out vec4 outColour;
 
 // What colour the land is where people keep it (scene lane). The wild land goes by its material: wild_land.glsl.
@@ -35,7 +36,6 @@ vec3 ground_albedo(vec2 xy, float height, vec3 normal, vec2 aside, out float gra
 }
 
 void main() {
-    if (uPass != 0) { outColour = vec4(1.0); return; }
     if (vUnder > 0.0 && flood.y > 0.0) { // seen through a puddle of the ring above, where the water belongs
         vec3 up_ = eye.xyz - vPos;
         if (puddle_at(vPos.xy + up_.xy * (vUnder / up_.z)) > 0.0) discard;

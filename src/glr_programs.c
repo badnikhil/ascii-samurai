@@ -62,12 +62,14 @@ static const char *const SAMPLERS[UNIT_COUNT] = {
 /* clang-format off */
 static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_MESH] = "mesh",
+    [PROGRAM_MESH_SHADOW] = "mesh",
     [PROGRAM_HER_UNDER] = "her_under",
     [PROGRAM_HER_UNDER_WHOLE] = "her_under",
     [PROGRAM_HER] = "her",
     [PROGRAM_HER_WHOLE] = "her",
     [PROGRAM_THINGS] = "things",
     [PROGRAM_LAND] = "land",
+    [PROGRAM_LAND_SHADOW] = "land",
     [PROGRAM_WILD_LAND] = "wild_land",
     [PROGRAM_PLAIN_LAND] = "wild_land",
     [PROGRAM_BANK_LAND] = "wild_land",
@@ -108,6 +110,8 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
 /* PERF: what most pictures have not is a program of its own. A branch that no pixel takes still
  * costs all of them, for the card keeps room for what is in it. */
 static const char *const DEFINED[PROGRAM_COUNT] = {
+    [PROGRAM_MESH_SHADOW] = "#define DEPTH_ONLY\n",
+    [PROGRAM_LAND_SHADOW] = "#define DEPTH_ONLY\n",
     [PROGRAM_HER_UNDER_WHOLE] = "#define WHOLE\n",
     [PROGRAM_HER_WHOLE] = "#define WHOLE\n",
     [PROGRAM_PLAIN_LAND] = "#define LAND LAND_PLAIN\n",

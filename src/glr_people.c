@@ -34,7 +34,7 @@ void glr_people_draw(const LookScene *look, const GlrPeople *people, ProgramId i
 static void draw_bodies(const LookScene *look, const GlrPeople *people, ProgramId id,
                         LookPass pass) {
     glr_program_use(id, pass);
-    if (id == PROGRAM_MESH) {
+    if (id == PROGRAM_MESH || id == PROGRAM_MESH_SHADOW) {
         glUniform3f(glr_program_place(id, "uFrom"), 0, 0, 0);
     }
     if (look->folk.index_count > 0) {
