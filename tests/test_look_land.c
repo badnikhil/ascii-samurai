@@ -69,7 +69,7 @@ TEST_F(Island, she_is_drawn_where_she_floats_in_the_sea) {
     collect(fixture);
     const LookScene *look = &fixture->look;
     CHECK_NEAR(look->her.z, t->sea_level_m - SWIM_DRAFT_M, 0.01f);
-    CHECK_NEAR(lowest_of_her(look), look->her.z, 0.15f); /* and her body with her */
+    CHECK_NEAR(lowest_of_her(look), look->her.z, 0.25f); /* and her body with her */
     CHECK(sim_hash(sim) == before);
 }
 

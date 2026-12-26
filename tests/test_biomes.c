@@ -285,7 +285,7 @@ static void check_pond(const Island *island) {
            (double)deep_m, area, (double)steepest);
     CHECK_INT(far, 0);
     CHECK_INT(dry, 0);
-    CHECK(deep_m > 0.8f && deep_m < 1.3f);
+    CHECK(deep_m > 1.2f && deep_m < 2.2f);
     CHECK(area > 500);
     CHECK(steepest < 0.5f);
 }

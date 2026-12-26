@@ -285,6 +285,14 @@ static void stand_gait_still(Sim *sim) {
     }
     const HeroMotion motion = sim_hero_motion(sim);
     hero_gait_stand(&sim->gait, &motion, &(EntitySurroundings){ &sim->terrain, &sim->colliders });
+    const Entity *hero = &sim->world.ents[sim->hero_entity];
+    const FallWater fall = sim_fall_water(sim);
+    const HeroWater round = water_round(sim, &fall, hero);
+    if (hero->pos.z > round.bed_m && hero->pos.z < round.level_m) { /* put into the deep */
+        sim->swim = (HeroSwim){ .water = round, .floats = true, .share = 1 };
+        hero_swim_pose(&sim->gait.body, &sim->swim, motion.heading_rad, hero->pos.z);
+        skeleton_begin_step(&sim->gait.body); /* and she was there before */
+    }
     hero_sword_put_on(&sim->sword, &sim->gait.body);
     hero_cloth_dress(&sim->outfit, &sim->gait.body);
 }
