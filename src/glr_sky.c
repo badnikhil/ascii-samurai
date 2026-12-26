@@ -12,8 +12,8 @@
 #define CORNERS 6 /* of a letter */
 #define METEOR_LETTERS 22
 /* the letters of the clouds, pixels in a picture 1080 high */
-#define LETTER_W 9.0f
-#define LETTER_H 15.0f
+#define LETTER_W 10.0f
+#define LETTER_H 17.0f
 
 enum { STEP_AIR, STEP_CLOUDS, STEP_WHOLE, STEP_STARS, STEP_LETTERS, STEP_METEOR, STEP_PLAIN };
 
