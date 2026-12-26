@@ -152,7 +152,7 @@ static void look_from(Wood *wood, float distance_m) {
     const float s = sqrtf(0.5f);
     const Vec3 fwd = { 0.5f * s, 0.8660254f * s, -s }, right = { 0.8660254f, -0.5f, 0 };
     wood->camera = (OrbitView){ vec3_sub(FOCUS, vec3_scale(fwd, distance_m)), fwd, right,
-                                vec3_cross(right, fwd), distance_m };
+                                vec3_cross(right, fwd), distance_m, ORBIT_HALF_VIEW };
 }
 
 static void collect(Wood *wood) {
