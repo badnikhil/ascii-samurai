@@ -29,6 +29,8 @@ typedef struct {
     Vec2 off_place_m;
     bool has_rain; /* --rain: so much of it is held */
     float rain_mm_h;
+    bool has_snow; /* --snow: the same, and the cold */
+    float snow_mm_h, snow_c;
     int32_t ndump, dump_frame[MAX_DUMPS];
     const char *dump_path[MAX_DUMPS];
     const char *record_path, *play_path; /* input scripts; at most one of the two */

@@ -18,6 +18,7 @@
 #include "glr_people.h"
 #include "glr_programs.h"
 #include "glr_rain.h"
+#include "glr_snow.h"
 #include "glr_textures.h"
 #include "glr_village.h"
 #include "hero_mesh.h"
@@ -133,6 +134,7 @@ void glr_look_shutdown(void) {
     glr_land_shutdown();
     glr_clippings_shutdown();
     glr_rain_shutdown();
+    glr_snow_shutdown();
     glr_village_shutdown();
     glr_life_shutdown();
     glr_blow_shutdown();
@@ -220,6 +222,7 @@ static void buffers_init(void) {
     glr_land_init();
     glr_clippings_init();
     glr_rain_init();
+    glr_snow_init();
     glr_village_init();
     glr_life_init();
     glr_blow_init();
@@ -303,6 +306,7 @@ static void draw_picture(const LookScene *look) {
         glDisable(GL_CULL_FACE);
     }
     glr_land_draw(look, PASS_PICTURE);
+    glr_snow_draw_prints(glr_program(PROGRAM_FOOTPRINTS), look);
     if (look->terrain->sea_level_m > -1000) {
         glBindVertexArray(L.empty_vao);
         glr_program_use(PROGRAM_SEA, PASS_PICTURE);
@@ -359,7 +363,9 @@ static void draw_blended(const LookScene *look) {
     glr_fall_draw_water(&falls, look, L.work == &LIGHT);
     glr_unit_activate(UNIT_TOPS);
     glr_rain_draw(glr_program(PROGRAM_RAIN), look, L.work->rain);
-    if (!is_off(look, LOOK_SEEDS) && look->rain->rate_mm_h <= 0) { /* wet ones do not fly */
+    glr_snow_draw_fall(glr_program(PROGRAM_SNOWFALL), look, L.work->rain);
+    if (!is_off(look, LOOK_SEEDS) && look->rain->rate_mm_h <= 0 &&
+        !snow_lies(look->snow)) { /* wet ones do not fly */
         glBindVertexArray(L.empty_vao);
         glr_program_use(PROGRAM_SEEDS, PASS_PICTURE);
         glDrawArrays(GL_TRIANGLES, 0, SEEDS * VERTICES_PER_LETTER);

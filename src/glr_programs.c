@@ -57,6 +57,7 @@ static const char *const SAMPLERS[UNIT_COUNT] = {
     [UNIT_FALLEN] = "uFallen",
     [UNIT_DEPTH] = "uDepth",
     [UNIT_SQUARES] = "uSquares",
+    [UNIT_SHELTER] = "uShelter",
 };
 /* clang-format on */
 /* clang-format off */
@@ -75,6 +76,9 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_BANK_LAND] = "wild_land",
     [PROGRAM_CRACKED_LAND] = "wild_land",
     [PROGRAM_LAND_IN_RAIN] = "wild_land",
+    [PROGRAM_LAND_IN_SNOW] = "wild_land",
+    [PROGRAM_SNOWFALL] = "snowfall",
+    [PROGRAM_FOOTPRINTS] = "footprints",
     [PROGRAM_SEA] = "sea",
     [PROGRAM_SKY] = "sky",
     [PROGRAM_POND] = "pond",
@@ -119,11 +123,12 @@ static const char *const DEFINED[PROGRAM_COUNT] = {
     [PROGRAM_WILD_LAND] = "#define LAND LAND_WILD\n",
     [PROGRAM_CRACKED_LAND] = "#define LAND LAND_CRACKED\n" IN_RAIN,
     [PROGRAM_LAND_IN_RAIN] = "#define LAND LAND_WILD\n" IN_RAIN,
+    [PROGRAM_LAND_IN_SNOW] = "#define LAND LAND_WILD\n#define IN_SNOW true\n",
 };
 
 /* what every program begins with, in this order */
-static const char *const SHARED_PARTS[] = { "common", "meadow",      "falling_water", "still_water",
-                                            "lamps",  "letter_ramp", "stuff" };
+static const char *const SHARED_PARTS[] = { "common",      "snow",  "meadow",      "falling_water",
+                                            "still_water", "lamps", "letter_ramp", "stuff" };
 #define SHARED_CHARS (sizeof SHARED_PARTS / sizeof SHARED_PARTS[0] * SHADER_CHARS)
 
 static GLuint program[PROGRAM_COUNT];

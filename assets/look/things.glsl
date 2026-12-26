@@ -130,9 +130,19 @@ void main() {
     if (aNormal.z > 0.3 && (stuff == FLAG || stuff == ROCK || stuff == PLANK || (stuff >= SHOJI && stuff != LANTERN && stuff != FLAME && stuff != SET_TILE))) {
         seen = when_wet(seen, pos, other);
     }
+    if (has_snow() && stuff != PAPER && stuff != LAMP && stuff != FIRE && stuff != SHOJI && stuff != FLAME) {
+        bool is_open = stuff == TILE || stuff == RIDGE || stuff == SET_TILE || stuff == NEEDLE || stuff == LANTERN;
+        float on = stuff == NEEDLE ? snow_lies.y * 0.8 : snow_on_thing(pos, aNormal, is_open); // it lies on the sprays of the pine
+        if (on > 0.003 + (stuff == NEEDLE ? 0.16 : 0.030) * other) {
+            if (stuff != NEEDLE) glyph = snow_sign(aSeed);
+            seen = snow_light(stage, open, aNormal) * mix(0.85, 1.20, any);
+            stuff = ROCK + 100; // nothing below is for it
+        }
+    }
     if (stuff == NEEDLE) seen += luminance(colour) * lamps * 1.6; // so red a light finds little in their green, more in their wax
     if (stuff == NEEDLE) seen *= min(1.0, mix(0.70, 0.33, lit_rgb.w) / max(luminance(seen), 1e-3)); // no single needle glows, by day none outshines her
     if (stuff == FLAG || stuff == ROCK) seen *= mix(1.0, 0.42, lit_rgb.w); // or they outshine her
+    stuff = int(aStuff);
     bool is_sign = stuff == NEEDLE || stuff == BARK; // it turns to the eye
     float size = is_sign ? 1.0 - uMirror : facing < 0.04 ? 0.0 : 1.0; // the pine is left out of the water
     vAt = corner * 0.5 + 0.5;

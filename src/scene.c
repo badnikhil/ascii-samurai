@@ -144,6 +144,11 @@ bool scene_go_to_fall(Scene *s, Vec2 off_m) {
     return true;
 }
 
+void scene_hold_snow(Scene *s, float rate_mm_h, float temp_c) {
+    sim_hold_snow(&s->sim, rate_mm_h, temp_c);
+    s->eye = eye_used_to(sim_sky(&s->sim));
+}
+
 void scene_hold_rain(Scene *s, float rate_mm_h) {
     sim_hold_rain(&s->sim, rate_mm_h);
     s->eye = eye_used_to(sim_sky(&s->sim));

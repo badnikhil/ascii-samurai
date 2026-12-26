@@ -33,6 +33,7 @@ static const StruckSound STONE_ON[FOOTING_KINDS] = {
     [FOOTING_WOOD]     = {  290, 0.040f, 70, 0.001f, 0.012f, 68, {  400, 4000, 48000 } },
     /* the hole that closes over it, some 9 mm of air: 3.26 m/s over the radius (Minnaert) */
     [FOOTING_WATER]    = {  360, 0.060f, 68, 0.010f, 0.110f, 66, {  400, 4500,  4000 } },
+    [FOOTING_SNOW]     = {   75, 0.020f, 48, 0.014f, 0.050f, 54, {  250, 2000,  2500 } },
 };
 /* clang-format on */
 

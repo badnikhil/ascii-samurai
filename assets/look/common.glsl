@@ -31,6 +31,9 @@ layout(std140) uniform Frame {
     vec4 shock;         // of a blow that was stopped: its middle from the origin; how far its ring has run, metres; 0..1 how strong it is
     vec4 hat, hat_up;   // the apex of her hat from the origin, its radius or 0; its axis, how deep it is
     vec4 cracks[3];     // in the ground: their middle from the origin; how far they reach, metres, 0: none; a number of their own
+    vec4 snow_lies;     // how deep, metres, by the sun a place has: none, half, that of level ground, half as much again; 0: no snow
+    vec4 snow;          // mm/h that fall; how wet the flakes are; how much is blown into drifts; how much lies on her, 0..1
+    vec4 shelter;       // of uShelter: its corner from the origin, 1 / its size, 0: nothing stands anywhere
 };
 uniform sampler2D uClouds;  // look_clouds.h
 layout(std140) uniform Bones { vec4 bones[2 * 4 * (FORMS_MAX + 1)]; }; // FormBones in hero_form.h: for each part x, y, z and where from, twice

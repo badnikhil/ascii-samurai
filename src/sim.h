@@ -58,6 +58,7 @@
 #include "koi.h"
 #include "puddles.h"
 /* 11 ground */
+#include "snow.h"
 /* 12 fire */
 /* 13 objects */
 #include "shock.h"
@@ -148,6 +149,7 @@ typedef struct Sim {
     Puddles puddles; /* what of it lies on the ground, by the cells of the ground grid */
     Koi koi;         /* none until a scene has a pond for them (koi_live_in) */
     /* 11 ground */
+    Snow snow; /* what falls and lies, and her prints in it */
     /* 12 fire */
     /* 13 objects */
     ThrownKatana thrown;
@@ -184,6 +186,8 @@ void sim_set_rain_pct(Sim *sim, int32_t rain_pct); /* as in SimConfig, from now 
  * certain sky. atmosphere_hold goes there slowly */
 void sim_hold_weather(Sim *sim, Regime regime);
 void sim_hold_rain(Sim *sim, float rate_mm_h); /* the same with so much rain; 0: a clear sky */
+/* it snows so much, as water, and snow lies already; 0: it only lies, under a clear sky */
+void sim_hold_snow(Sim *sim, float rate_mm_h, float temp_c);
 
 uint32_t sim_hash(const Sim *sim); /* over all sim state; never depends on the view or the camera */
 uint32_t sim_seed(const Sim *sim);

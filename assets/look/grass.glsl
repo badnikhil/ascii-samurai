@@ -103,6 +103,12 @@ void main() {
     if (is_down && unit(hash_u(seed ^ 0x7cu)) > mix(0.50, 1.0, middle_)) return;
     if (is_down) long_ *= mix(0.45 + 0.35 * middle_, 1.0, unit(hash_u(seed ^ 0x7du)));
     if (is_down) lean = way_of(trod.b * 6.2831853 * 255.0 / 256.0 + mix(1.3, 0.60, middle_) * (unit(hash_u(seed ^ 0x78u)) - 0.5)) * mix(0.75, 1.42, sqrt(unit(hash_u(seed ^ 0x7bu))));
+    float under = has_snow() ? snow_depth(xy, vec3(0.0, 0.0, 1.0)) : 0.0, load = 0.0;
+    if (under > 0.0) { // it bends what still looks out of it, and buries the rest
+        load = clamp(under / max(tall, 0.05), 0.0, 1.0);
+        if (long_ < under * 1.15) return;
+        lean = lean * (1.0 - 0.6 * load) + (splay * 1.1 + 0.7 * (vec2(unit(hash_u(seed ^ 0x57u)), unit(hash_u(seed ^ 0x58u))) - 0.5)) * load;
+    }
     float off = length(lean);
     vec3 reach = vec3(lean / max(off, 1e-4) * sin(off), cos(off)) * long_;
     vec3 root = vec3(xy, height_at(xy) - 0.01), top = root + reach;
@@ -177,6 +183,10 @@ void main() {
     vColour = colour * (on_grass(light, is_down ? 0.4 : 0.25) * 1.25 + 0.12) * wave_light * mix(1.0, counts.w != 0 ? 0.90 : 1.0, lit_rgb.w); // in the lane a step back by day
     vColour += luminance(colour) * lamps * 2.2; // green gives little of so red a light back, its wax and dry tips do
     vTips = mix(colour, luminance(colour) * GOLDEN, max(GOLD, 0.30 + 0.50 * smoothstep(0.05, 0.45, (light.r - light.b) / max(light.r, 1e-3)))) * (light * mix(MOON_ON_TIPS, 2.5, lit_rgb.w) + 0.10) * wave_light * mix(0.6, 1.0, unit(hash_u(seed ^ 0x62u)));
+    if (under > 0.0) { // dead straw of winter, white where it carries snow
+        vColour = mix(vColour, luminance(vColour) * vec3(1.55, 1.10, 0.58), 0.75);
+        vTips = unit(hash_u(seed ^ 0x59u)) < 0.35 + 0.5 * load ? snow_light(light, open, vec3(0.0, 0.0, 1.0)) * 1.3 : luminance(vTips) * vec3(1.40, 1.05, 0.62);
+    }
     if (is_cut) vTips = vec3(0.52, 0.62, 0.31) * (light + 0.05) * mix(0.35, 1.0, luck); // the inside of a stem, as the stubs of low_grass
 }
 #else

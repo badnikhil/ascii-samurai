@@ -126,6 +126,9 @@ static bool start_world(App *app) {
     if (a->has_rain) {
         scene_hold_rain(&app->scene, a->rain_mm_h);
     }
+    if (a->has_snow) {
+        scene_hold_snow(&app->scene, a->snow_mm_h, a->snow_c);
+    }
     return true;
 }
 

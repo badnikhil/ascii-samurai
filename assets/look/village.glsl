@@ -37,6 +37,12 @@ void main() {
     vGlow = float(aKind.y) / 255.0;
     vSeed = aSeed;
     vPos = at + uFrom;
+    if (uPass == 0 && has_snow()) { // it lies on the roofs like a quilt, and its edge is seen at the eaves
+        bool is_top = vNormal.z > 0.30 && (vStuff == THATCH || vStuff == TILE || vStuff == BUNDLE), is_end = vStuff == THATCH_END && WHICH[gl_VertexID % 6] < 2;
+        float on = is_top ? snow_on_thing(vPos, vNormal, true) : is_end ? snow_lies.x : 0.0;
+        vPos.z += on;
+        if (is_end) vAt.y -= on;
+    }
     gl_Position = (uPass == 0 ? to_screen : to_shadow[max(uPass, 1) - 1]) * vec4(vPos, 1.0);
     // a wall or roof that turns its back to the eye is behind its own house; small things are open, or have two sides
     if (uPass == 0 && vSize.x * vSize.y > 0.6 && dot(vNormal, eye.xyz - vPos) < 0.0) gl_Position = vec4(0.0, 0.0, -9.0, 1.0);
@@ -167,7 +173,11 @@ void main() {
         outColour = flat_stone(dx_m, dy_m, stage) * vec4(vec3(world_left()), 1.0);
         return;
     }
+    uint flake = hash_at(ivec2(cell), vSeed ^ 77u);
+    float on = vStuff == LEAF || vStuff == FISH || vStuff == DARK ? 0.0 : vStuff == THATCH_END && vAt.y < 0.0 ? 1.0 : snow_on_thing(vPos, normal, vStuff == THATCH || vStuff == TILE || vStuff == BUNDLE);
+    bool is_white = on > 0.0 && snow_white(on, to_world(vPos.xy)) > 0.5;
     Letter letter = letter_of(cell, count, (cell + 0.5) * step_m, hash_at(ivec2(cell), vSeed));
+    if (is_white) letter.glyph = snow_sign(flake);
     vec2 in_cell = q - cell;
     if (vStuff == THATCH) in_cell.y = (in_cell.y - 0.5) * 0.80 + 0.5; // straw runs on
     float ink = glyph_ink(letter.glyph, in_cell, dx_m / step_m, dy_m / step_m, 0.35);
@@ -175,6 +185,10 @@ void main() {
     if (vStuff == THATCH || vStuff == TILE || vStuff == BUNDLE) seen *= mix(0.50, 0.80, lit_rgb.w); // wide surfaces: they outshine neither her nor the windows
     if (vStuff == LEAF || vStuff == WHITE) {
         outColour = vec4(seen * world_left(), ink < 0.05 ? 0.0 : ink);
+        return;
+    }
+    if (is_white) {
+        outColour = vec4(snow_seen(snow_light(stage_of(vPos + vNormal * 0.03, normal), 1.0, normal), vec2(ink, unit(hash_u(flake)))) * world_left(), 1.0);
         return;
     }
     // closed: the thing itself, dark, light above and darker at its sides

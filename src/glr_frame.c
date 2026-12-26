@@ -7,6 +7,7 @@
 #include "hero_hat.h"
 
 #define SHADOW_FAR_M 80.0f
+#define SNOW_ON_HER_FULL_MM 2.0f
 #define SHADOW_DEEP_M 160.0f /* half its depth */
 
 typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out as std140 does */
@@ -18,7 +19,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     Vec4 gusts;
     float over_mean[LOOK_GUST_BINS];
     Vec4 wave, pond, lit, shade, eyes[SIDE_COUNT], air, fresh, flood, fly_light, clouds, shock, hat,
-        hat_up, cracks[CRACKS_MAX];
+        hat_up, cracks[CRACKS_MAX], snow_lies, snow, shelter;
 } FrameBlock;
 
 static GLuint buffer;
@@ -28,6 +29,7 @@ static Vec4 vec4_of_light(Rgbf c, float w);
 static void add_wind(FrameBlock *block, const LookScene *look);
 static float contact_reach_m(const LookScene *look);
 static void add_set(FrameBlock *block, const LookScene *look);
+static void add_snow(FrameBlock *block, const LookScene *look);
 static Mat4 shadow_matrix(const LookScene *look, float half_m);
 
 void glr_frame_init(void) {
@@ -89,6 +91,7 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
         .hat = look->hat,
         .hat_up = vec4_of(look->hat_up, HAT_DEEP_M),
     };
+    add_snow(&block, look);
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
     memcpy(block.cracks, look->cracks, sizeof block.cracks);
     add_wind(&block, look);
@@ -137,6 +140,23 @@ static void add_set(FrameBlock *block, const LookScene *look) {
     const Vec3 at = vec3_sub(look->set.at, look->origin);
     const Vec4 pond = look->set.pond;
     block->pond = (Vec4){ at.x + pond.x, at.y + pond.y, pond.z, pond.w };
+}
+
+static void add_snow(FrameBlock *block, const LookScene *look) {
+    const Snow *snow = look->snow;
+    if (look->tricks_off & LOOK_SNOW) {
+        return;
+    }
+    if (snow_lies(snow)) {
+        block->snow_lies = (Vec4){ snow_open_depth_m(snow, 0), snow_open_depth_m(snow, 0.5f),
+                                   snow_open_depth_m(snow, 1), snow_open_depth_m(snow, 1.5f) };
+    }
+    block->snow = (Vec4){ snow->rate_mm_h, snow->wetness, snow->drifted,
+                          fminf(snow->on_her_mm / SNOW_ON_HER_FULL_MM, 1) };
+    const float side_m = SNOW_SHELTER_CELLS * SNOW_SHELTER_CELL_M;
+    block->shelter =
+        (Vec4){ snow->shelter_from_m.x - look->origin.x, snow->shelter_from_m.y - look->origin.y,
+                snow->shelter_key ? 1 / side_m : 0, 0 };
 }
 
 /* A box round her as the sun sees it. It moves in whole texels, or the edges of the shadows would

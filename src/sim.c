@@ -96,6 +96,9 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     }
     koi_init(&sim->koi, rng_stream_seed(config->seed, RNG_STREAM_KOI));
     /* 11 ground */
+    if (!snow_init(&sim->snow)) {
+        goto fail;
+    }
     /* 12 fire */
     /* 13 objects */
     /* 14 particles */
@@ -118,6 +121,7 @@ void sim_shutdown(Sim *sim) {
     /* 13 objects */
     /* 12 fire */
     /* 11 ground */
+    snow_shutdown(&sim->snow);
     /* 10 water */
     puddles_shutdown(&sim->puddles);
     /*  9 precipitation */
@@ -205,6 +209,12 @@ void sim_step(Sim *sim, const Input *in) {
         waterfall_follow_rain(&sim->waterfall, rain_mm);
     }
     /* 11 ground */
+    snow_step(&sim->snow, &(SnowAround){ &sim->atmosphere, &sim->sky, &sim->terrain, &sim->rain,
+                                         &sim->village, &sim->clock });
+    if (sim->hero_entity != SIM_NO_HERO && snow_lies(&sim->snow)) {
+        const Vec3 goes = sim->world.ents[sim->hero_entity].vel;
+        snow_tread(&sim->snow, &sim->terrain, &sim->gait, hypotf(goes.x, goes.y));
+    }
     /* 12 fire */
     /* 13 objects */
     /* 14 particles */
@@ -229,6 +239,11 @@ void sim_hold_weather(Sim *sim, Regime regime) {
 
 void sim_hold_rain(Sim *sim, float rate_mm_h) {
     atmosphere_hold_rain(&sim->atmosphere, rate_mm_h);
+    settle_weather(sim);
+}
+
+void sim_hold_snow(Sim *sim, float rate_mm_h, float temp_c) {
+    atmosphere_hold_snow(&sim->atmosphere, rate_mm_h, temp_c);
     settle_weather(sim);
 }
 
@@ -276,6 +291,7 @@ uint32_t sim_hash(const Sim *sim) {
         koi_hash(&sim->koi),
         fnv1a_bytes(FNV1A_OFFSET_BASIS, &sim->waterfall.fullness, sizeof sim->waterfall.fullness),
         /* 11 ground */
+        snow_hash(&sim->snow),
         /* 12 fire */
         /* 13 objects */
         katana_hash(&sim->thrown),
@@ -317,6 +333,7 @@ static void settle_weather(Sim *sim) {
     atmosphere_settle(&sim->atmosphere, clock_calendar_day(&sim->clock));
     sky_of_moment(sim);
     rain_settle(&sim->rain);
+    snow_settle(&sim->snow);
     if (!sim->wind.mean_is_held) {
         wind_init(&sim->wind, sim->wind.seed, activity_centre(sim), sim->atmosphere.wind_mean_mps);
     }
