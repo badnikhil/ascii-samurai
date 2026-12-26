@@ -16,7 +16,10 @@
 #define SHED_SIGNS 90
 #define SHAKES_SEEN_MM_S 0.01f
 
-typedef enum { FLAKES, NEAR_FLAKES, BREATH, SHED } Part; /* uKind in snowfall.glsl */
+#define DUMP_SIGNS 900
+#define DUMP_LIVES_S 5.0f /* from a high crown it takes two to the ground */
+
+typedef enum { FLAKES, NEAR_FLAKES, BREATH, SHED, DUMP } Part; /* uKind in snowfall.glsl */
 
 typedef struct {
     float x, y, z, heading_rad; /* from the origin */
@@ -25,6 +28,7 @@ typedef struct {
 
 static void set_hers(GLuint program, const LookScene *look, float much);
 static void draw_part(GLuint program, Part part, float count);
+static void draw_dumps(GLuint program, const LookScene *look);
 
 static struct {
     GLuint vao, prints_vao, prints;
@@ -99,6 +103,23 @@ void glr_snow_draw_fall(GLuint program, const LookScene *look, float share) {
     draw_part(program, BREATH, look->has_her && steams > 0 ? BREATH_SIGNS : 0);
     set_hers(program, look, fminf(snow->shakes_mm_s, 1));
     draw_part(program, SHED, snow->shakes_mm_s > SHAKES_SEEN_MM_S ? SHED_SIGNS : 0);
+    draw_dumps(program, look);
+}
+
+/* what has slid off the bamboo a moment ago */
+static void draw_dumps(GLuint program, const LookScene *look) {
+    const BambooSnow *on = look->bamboo_snow;
+    for (uint32_t i = 0; i < BAMBOO_DUMPS && i < on->dumped; i++) {
+        const BambooDump *dump = &on->dumps[i];
+        const float age_s = (float)(on->step - dump->step) * SIM_DT_S - look->back_s;
+        const Vec3 at = vec3_sub(dump->at, look->origin);
+        if (age_s >= 0 && age_s < DUMP_LIVES_S) {
+            glUniform4f(glGetUniformLocation(program, "uHers"), at.x, at.y, at.z, age_s);
+            glUniform2f(glGetUniformLocation(program, "uDump"), dump->ground_m - look->origin.z,
+                        dump->share);
+            draw_part(program, DUMP, DUMP_SIGNS * dump->share);
+        }
+    }
 }
 
 static void set_hers(GLuint program, const LookScene *look, float much) {

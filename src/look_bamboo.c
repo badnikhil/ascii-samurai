@@ -151,5 +151,5 @@ static LookCulm culm_of(const Bamboo *bamboo, int32_t i, const BambooSight *sigh
                        culm->radius_m,
                        culm->leaf_from,
                        culm->seed,
-                       !bamboo_is_shoot(culm) };
+                       bamboo_is_shoot(culm) ? 0 : 1 + (sight->snow ? sight->snow[i] : 0) };
 }

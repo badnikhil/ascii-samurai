@@ -58,6 +58,7 @@
 #include "koi.h"
 #include "puddles.h"
 /* 11 ground */
+#include "bamboo_snow.h"
 #include "snow.h"
 /* 12 fire */
 /* 13 objects */
@@ -150,6 +151,7 @@ typedef struct Sim {
     Koi koi;         /* none until a scene has a pond for them (koi_live_in) */
     /* 11 ground */
     Snow snow; /* what falls and lies, and her prints in it */
+    BambooSnow bamboo_snow;
     /* 12 fire */
     /* 13 objects */
     ThrownKatana thrown;

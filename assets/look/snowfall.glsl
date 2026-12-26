@@ -2,7 +2,8 @@
 // flake is follows from its number, the time and how far the wind has blown.
 #ifdef VERTEX
 uniform int uKind;   // 0 flakes; 1 the few between her and the eye, large and soon past; 2 her breath; 3 what falls off her
-uniform vec4 uHers;  // her way, m/s; how much of it there is, 0..1
+uniform vec4 uHers;  // her way, m/s; how much of it there is, 0..1. Of kind 4, snow off a bamboo: where from; since when, s
+uniform vec2 uDump;  // the ground under it; how much it was, 0..1
 out vec2 vAt;
 flat out vec4 vColour;
 flat out float vGlyph;
@@ -49,6 +50,23 @@ void shed(vec2 corner, uint one, uint two) {
     vGlyph = (one & 1u) == 0u ? STAR : PLUS;
     put(pos, corner * vec2(0.5, 1.0) * mix(4.0, 7.0, unit(two)) * screen.y / 1080.0 * clamp(sqrt(screen.z / length(eye.xyz - pos) / 140.0), 0.8, 2.0), hour_light(), 1.0 - 0.6 * age / LIVES_S);
 }
+// A crown lets go: clods fall, the smaller the slower, and break up into a veil of powder that hangs and drifts off
+void dump(vec2 corner, uint one, uint two) {
+    float age = uHers.w - 0.22 * unit(one) * unit(one), fine = unit(two); // not all in the same moment
+    if (age < 0.0) return;
+    vec3 own = vec3(unit(hash_u(two)), unit(hash_u(two ^ 3u)), unit(hash_u(two ^ 5u))) * 2.0 - 1.0;
+    float most = mix(10.0, 2.6, fine * fine), fell = most * most / 9.81 * log(cosh(min(9.81 * age / most, 20.0))); // against the air
+    vec3 pos = uHers.xyz + own * abs(own) * vec3(0.55, 0.55, 0.8) + vec3(own.xy * (0.05 + 0.25 * fine) * age + wind.zw * 0.22 * fine * age, -fell);
+    float left_ = pos.z - uDump.x;
+    if (left_ < 0.0) { // it bursts on the ground
+        if (fine < 0.4) return;
+        pos.z = uDump.x + 0.05 + 0.25 * unit(hash_u(two ^ 7u));
+        pos.xy += own.xy * 0.5;
+    }
+    vGlyph = fine > 0.6 ? ((one & 1u) == 0u ? DOT : QUOTE) : (one & 1u) == 0u ? STAR : CROSS;
+    float tall = mix(26.0, 8.0, sqrt(fine)) * screen.y / 1080.0 * clamp(sqrt(screen.z / length(eye.xyz - pos) / 140.0), 0.8, 2.0);
+    put(pos, corner * vec2(0.5, 1.0) * 0.5 * tall, hour_light() * mix(vec3(0.17, 0.24, 0.40), vec3(1.0), step(0.40, unit(hash_u(one)))), mix(1.0, 0.75, fine) * smoothstep(5.0, 3.0, age));
+}
 void main() {
     const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
     vec2 corner = CORNER[gl_VertexID % 6];
@@ -58,6 +76,7 @@ void main() {
     vAt = corner * vec2(0.5, -0.5) + 0.5; vColour = vec4(0.0); vGlyph = 0.0;
     if (uKind == 2) { breath(corner, one, two); return; }
     if (uKind == 3) { shed(corner, one, two); return; }
+    if (uKind == 4) { dump(corner, one, two); return; }
     // Wet ones stick together, are larger and fall faster: 0.5 to 0.8 m/s fine, to 1.6 m/s
     float fast = mix(0.45, 0.80, unit(four)) + wet * mix(0.25, 0.80, large);
     const float BOX = LOOK_SEED_BOX_M;

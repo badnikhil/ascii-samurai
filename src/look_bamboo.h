@@ -13,7 +13,7 @@ typedef struct { /* one culm as bamboo.glsl takes it; places from LookScene.orig
     Vec2 lean, rate;
     float radius_m, leaf_from;
     uint32_t seed;
-    float has_leaves; /* 0: a young shoot */
+    float has_leaves; /* 0: a young shoot; else 1, and more by how much snow is in its crown, 0..1 */
 } LookCulm;
 
 typedef enum { /* for whom the culms are drawn */
@@ -41,6 +41,7 @@ typedef struct {
     Vec3 origin, her;
     Vec3 to_light;
     float shadow_near_m; /* half the breadth of the sharp shadow map */
+    const float *snow;   /* BambooSnow.load */
     float back_s;        /* the picture is so much older than the simulation */
 } BambooSight;
 
