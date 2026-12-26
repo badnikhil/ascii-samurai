@@ -155,7 +155,6 @@ void main() {
     // the edge towards the light behind the left shoulder of whoever looks, like hers
     vec3 side = normalize(up.xyz - right.xyz * 0.6);
     if (has(RIM)) seen += own * light * 1.1 * smoothstep(0.55, 0.15, facing) * smoothstep(0.35, 0.8, dot(normal, side));
-    seen *= min(1.0, mix(9.0, 0.30, lamps_left()) / max(luminance(seen), 1e-3)); // red fur in a low sun would glow as lit paper does
     outColour = vec4(seen * in_water() * world_left(), 1.0);
 }
 #endif

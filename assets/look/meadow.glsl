@@ -99,7 +99,8 @@ Slow slow_of(vec2 xy) {
                 0.5 + 0.28 * sin(at.x * 1.15 + 2.1 * sin(at.y * 0.83)) + 0.22 * sin(at.y * 1.43 + 1.7 * sin(at.x * 0.71)), 1.0);
 }
 // by the moon the signs, not the soil; whoever hands in lamplight too takes this out of it
-float low_grass_gain() { return mix(mix(8.0, 3.4, to_light.w), 1.2, lit_rgb.w); }
+float low_grass_gain(float lawn) { return mix(mix(8.0, 3.4, to_light.w) * mix(1.0, 0.32, lawn), 1.2, lit_rgb.w); }
+float lawn_of(vec4 tuft) { return 1.0 - smoothstep(0.10, 0.40, tuft.g * 2.55); } // short: this layer is all there is
 vec4 low_grass(vec3 pos, Slow slow, vec3 stage, vec3 earth) {
     const float CELL_M[4] = float[](0.054, 0.046, 0.066, 0.029), TURN[4] = float[](0.38, -0.61, 1.02, 0.17);
     const uint STROKES[2] = uint[](FOUR(15, 92, 12, 60), FOUR(86, 7, 15, 89)); // / | , \ and v ' / y
@@ -111,9 +112,9 @@ vec4 low_grass(vec3 pos, Slow slow, vec3 stage, vec3 earth) {
     vec2 world = pos.xy + mod(origin.xy, 1024.0), across = right.xy, ahead = normalize(fwd.xy);
     vec4 here = tuft_at(pos.xy, vec2(0.0));
     vec4 ground = slow.ground;
-    float crest = slow.crest, clumps = slow.clumps, drift = slow.drift, lawn = 1.0 - smoothstep(0.10, 0.40, here.g * 2.55); // short: this layer is all there is
+    float crest = slow.crest, clumps = slow.clumps, drift = slow.drift, lawn = lawn_of(here);
     vec3 light = stage * mix(0.45, 1.0, (IS_LIGHT ? slow.shade : stand_shade(pos.xy, 0.05)));
-    vec3 lit = on_grass(light, 0.80) * low_grass_gain() + 0.12 * horizon.w;
+    vec3 lit = on_grass(light, 0.80) * low_grass_gain(lawn) + 0.12 * horizon.w;
     float cut = here.a > 0.0 ? 0.0 : smoothstep(0.12, 0.35, here.b); // where nothing lies, b is the share cut off
     float level = mix(0.55, 1.35, ground.w) * mix(0.50, 1.50, clumps) * mix(0.55, 1.20, lawn) * mix(1.0, gust_light(crest), mix(0.5, 1.0, lawn));
     float wind = clamp(dot(gusts.xy, across), -1.0, 1.0) * (0.12 + 0.45 * max(crest, 0.0));
