@@ -16,6 +16,7 @@
 #include "bodies.h"
 #include "hero_bow.h"
 #include "hero_gait.h"
+#include "lamp_orders.h"
 #include "rng.h"
 #include "village_ways.h"
 #include "world.h"
@@ -39,10 +40,11 @@ typedef enum { /* what somebody has in his hands or on his back */
     TOOL_PACK,
     TOOL_POLE, /* over a shoulder, with a load at each end */
     TOOL_BROOM,
+    TOOL_TAPER, /* a pole with a small flame at its end */
     TOOL_KINDS
 } VillagerTool;
 
-typedef enum { DUTY_HOME, DUTY_SWEEP, DUTY_WATER, DUTY_TEND, DUTY_REST } VillagerDuty;
+typedef enum { DUTY_HOME, DUTY_SWEEP, DUTY_WATER, DUTY_TEND, DUTY_REST, DUTY_LAMPS } VillagerDuty;
 
 typedef enum {
     DAY_NONE,   /* he lives nowhere and walks his path */
@@ -64,6 +66,7 @@ typedef struct { /* villager_day.c */
     float greet_s;            /* until he bows again to her when she passes */
     float stuck_s, gap_m;     /* so long no nearer than that to where he goes */
     bool shelters;
+    bool lights; /* the lanterns, in the evening */
 } VillagerDay;
 
 typedef struct {
@@ -116,6 +119,7 @@ typedef struct {
     int32_t count;
     Rng rng;
     double calendar_day; /* of the last step: to know a jump of the clock */
+    uint32_t lit;        /* a bit for each of Village.posts */
 } Villagers;
 
 typedef struct { /* what they see of her */
@@ -132,6 +136,9 @@ typedef struct { /* borrowed for a step */
     const Village *village;
     double calendar_day;
     float rain_mm_h;
+    float sun_z;       /* 0 at the horizon */
+    LampOrders *lamps; /* or NULL */
+    double now_s;      /* on their clock */
     float dt_s;
 } VillagersAround;
 

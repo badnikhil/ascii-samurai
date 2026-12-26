@@ -47,9 +47,16 @@ typedef struct {      /* what she does with her trunk besides walking: all 0 is 
     float back_m;     /* the hips so far behind the feet, on a seat */
 } HeroStance;
 
+typedef struct { /* where she looks when somebody directs her; all 0: where she goes */
+    bool is_led;
+    float left_rad, up_rad; /* from the way her body is turned, as far as a neck turns */
+} HeroGaze;
+
 typedef struct {
     const BodyBuild *build; /* borrowed: whose body it is, hers or a villager's */
     Skeleton body;
+    HeroGaze gaze;     /* set by a take, before hero_gait_step */
+    float look_up_rad; /* so far her chin is up, on its way there */
     HeroStance stance; /* set by whoever uses her arms, before hero_gait_step */
     Foot foot[SIDE_COUNT];
     float phase;       /* 0..1 through the stride: the left heel strikes at 0, the right at 0.5 */

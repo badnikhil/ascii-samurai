@@ -26,6 +26,7 @@ static bool parse_dump(Args *a, const char *spec);
 static bool parse_orbit(Args *a, const char *spec);
 static bool parse_turn(Args *a, const char *text);
 static bool parse_tricks(Args *a, const char *names);
+static bool parse_take(Args *a, Ui *ui, const char *name);
 
 /* the arguments that fill in Args and are more than a path */
 static const struct {
@@ -80,6 +81,8 @@ void args_usage(FILE *out) {
         "            [--look-off NAME,...]   leave out layers of the world view\n"
         "            [--film PATH]   with --headless: every frame as a PPM, one after the other\n"
         "            [--wav PATH]   with --headless: all that is heard, as a sound file\n"
+        "            [--take NAME]   the game plays assets/takes/NAME.take by itself, in its own\n"
+        "                          scene, size and length; what comes after it may change them\n"
         "            [--almanac DAY]   the sun and the moon through day 1..365 as a table\n"
         "            [--record <input.script> | --play <input.script>]\n"
         "settings: %s (key=value)\n"
@@ -101,6 +104,9 @@ bool args_parse_value(Args *a, Ui *ui, const char *key, const char *value) {
     }
     if (!strcmp(key, "--menu")) {
         return parse_menu_screen(value, &ui->menu.screen);
+    }
+    if (!strcmp(key, "--take")) {
+        return parse_take(a, ui, value);
     }
     const char **path = path_of(a, key);
     if (path) {
@@ -261,4 +267,21 @@ static bool parse_tricks(Args *a, const char *names) {
     }
     fputc('\n', stderr);
     return false;
+}
+
+/* the scene, the picture and the length are those of the take */
+static bool parse_take(Args *a, Ui *ui, const char *name) {
+    if (!take_load(&a->take, name)) {
+        return false;
+    }
+    const Take *take = &a->take;
+    a->has_take = true;
+    a->scene = scene_find(take->scene);
+    a->frames = (int32_t)(take->length_s * SIM_HZ);
+    ui->hud = HUD_OFF;
+    ui->settings.view = VIEW_WORLD;
+    ui->settings.seed = (uint32_t)take->seed;
+    ui->settings.fb_w = take->picture_w;
+    ui->settings.fb_h = take->picture_h;
+    return a->frames > 0;
 }

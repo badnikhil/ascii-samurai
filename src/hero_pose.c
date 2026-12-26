@@ -93,7 +93,10 @@ void hero_pose_trunk(HeroGait *gait, Vec3 at, Stride stride) {
                             gait->heading_rad + chest_yaw, chest_roll);
 
     Vec3 head_up = { lean.x * HEAD_LEAN_SHARE + bow.x, lean.y * HEAD_LEAN_SHARE + bow.y, 1 };
-    body->head = body_axes(head_up, gait->heading_rad + gait->look_rad, 0);
+    const float looks = gait->heading_rad + gait->look_rad, back = tanf(gait->look_up_rad);
+    head_up.x -= back * cosf(looks);
+    head_up.y -= back * sinf(looks);
+    body->head = body_axes(head_up, looks, 0);
 
     float sway_m = PELVIS_SWAY_M * over_left * walk - REST_SHIFT_M * rest;
     float hips_m = hero_pose_hip_height(gait, stride, gait->phase) - stance->sink_m -

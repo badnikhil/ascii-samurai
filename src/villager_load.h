@@ -7,6 +7,7 @@
 
 #define VILLAGER_STICK_M 0.95f
 #define VILLAGER_BROOM_M 1.45f
+#define VILLAGER_TAPER_M 1.15f
 #define VILLAGER_POLE_M 1.70f   /* a tenbin-bo */
 #define VILLAGER_ROPE_M 0.80f   /* from the pole to the knot over a basket */
 #define VILLAGER_BASKET_M 0.26f /* from the knot to the bottom of the basket */

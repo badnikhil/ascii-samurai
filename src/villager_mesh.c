@@ -80,7 +80,7 @@ void villager_mesh_add(SolidMesh *mesh, const Villager *v, Vec3 origin, float al
     if (v->kind == VILLAGER_FARMER) {
         add_hat(&f);
     }
-    if (v->tool == TOOL_STICK) {
+    if (v->tool == TOOL_STICK || v->tool == TOOL_TAPER) {
         const Vec3 grip = vec3_lerp(v->load.prev_grip, v->load.grip, alpha);
         add_rod(&f, grip, vec3_lerp(v->load.prev_foot, v->load.foot, alpha),
                 (Vec2){ 0.019f, 0.014f }, FOLK_WOOD);
@@ -449,16 +449,16 @@ static void add_pole(Figure *f, float alpha) {
     add_hanging(f, back, vec3_lerp(load->prev_basket[1], load->basket[1], alpha));
 }
 
-/* a flat basket on two ropes; it hangs in line with them */
+/* a pail of water on two ropes; it hangs in line with them */
 static void add_hanging(Figure *f, Vec3 end, Vec3 knot) {
     static const float WICKER[][2] = { /* metres below the knot, radius */
-                                       { 0.030f, 0.185f },
-                                       { 0.045f, 0.200f },
-                                       { 0.150f, 0.180f },
-                                       { 0.250f, 0.140f },
+                                       { 0.030f, 0.160f },
+                                       { 0.034f, 0.175f },
+                                       { 0.150f, 0.166f },
+                                       { 0.250f, 0.154f },
                                        { 0.258f, 0.040f }
     };
-    static const float HEAP[][2] = { { -0.030f, 0.003f }, { 0.000f, 0.110f }, { 0.040f, 0.180f } };
+    static const float HEAP[][2] = { { 0.062f, 0.003f }, { 0.063f, 0.110f }, { 0.066f, 0.158f } };
     const Vec3 down = vec3_norm(vec3_sub(knot, end));
     Hoop hoops[5];
     for (int32_t i = 0; i < 5; i++) {
@@ -466,13 +466,13 @@ static void add_hanging(Figure *f, Vec3 end, Vec3 knot) {
                            { WICKER[i][1], WICKER[i][1] },
                            1.14f };
     }
-    add_pipe(f, &(Pipe){ 5, COLS_MAX, FOLK_WICKER, 0.36f, f->left, 0 }, hoops);
+    add_pipe(f, &(Pipe){ 5, COLS_MAX, FOLK_WOOD, 0.36f, f->left, 0 }, hoops);
     for (int32_t i = 0; i < 3; i++) {
         hoops[i] = (Hoop){ vec3_add(knot, vec3_scale(down, HEAP[i][0])),
                            { HEAP[i][1], HEAP[i][1] },
                            0.80f };
     }
-    add_pipe(f, &(Pipe){ 3, 12, FOLK_LEAVES, 0.20f, f->left, 0 }, hoops);
+    add_pipe(f, &(Pipe){ 3, 12, FOLK_LEGGINGS, 0.20f, f->left, 0 }, hoops);
     for (int32_t i = 0; i < SIDE_COUNT; i++) {
         const Vec3 rim = vec3_add(vec3_add(knot, vec3_scale(down, 0.04f)),
                                   vec3_scale(f->left, 0.19f * side_sign(i)));

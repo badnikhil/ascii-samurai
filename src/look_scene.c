@@ -12,6 +12,7 @@
 #include "hero_head.h"
 #include "hero_katana.h"
 #include "hero_mesh.h"
+#include "look_taper.h"
 #include "look_things.h"
 #include "sim.h"
 #include "villager_day.h"
@@ -134,7 +135,9 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     mesh_clear(&look->things);
     collect_set(look, from);
     collect_living(look, from);
+    look->about = from->orbit->tripod.stands ? from->orbit->tripod.to : look->her;
     collect_village(look, &sim->village);
+    look_tapers_collect(look, &sim->villagers, from->alpha);
     collect_lamps(look, sim);
     look_things_collect(look, from);
     look_stones_collect(look, from);
@@ -361,6 +364,8 @@ static void collect_village(LookScene *look, const Village *village) {
 static void collect_lamps(LookScene *look, const Sim *sim) {
     const LampMoment moment = { .sky = sim_sky(sim),
                                 .wind = &sim->wind,
+                                .orders = &sim->lamp_orders,
+                                .now_s = sim_time_s(sim) - (double)look->back_s,
                                 .calendar_day = clock_calendar_day(sim_clock(sim)),
                                 .time_s = look->time_s,
                                 .seed = rng_stream_seed(sim_seed(sim), RNG_STREAM_LAMPS),
@@ -373,8 +378,8 @@ static void collect_lamps(LookScene *look, const Sim *sim) {
 
 static void collect_bamboo(LookScene *look, const LookFrom *from) {
     const BambooSight sight = { .camera = look->camera,
-                                .across = ORBIT_HALF_VIEW * look->aspect,
-                                .over = ORBIT_HALF_VIEW,
+                                .across = look->camera.half_view * look->aspect,
+                                .over = look->camera.half_view,
                                 .origin = look->origin,
                                 .her = look->her,
                                 .to_light = look->light.to_light,

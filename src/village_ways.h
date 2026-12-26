@@ -16,7 +16,8 @@ typedef enum {
     SPOT_WELL,  /* to draw water */
     SPOT_PLOT,  /* between the vegetables */
     SPOT_SEAT,  /* a bench, or the edge of a veranda, behind who stands there */
-    SPOT_EAVES, /* dry, with the back to a wall */
+    SPOT_LANTERN, /* `of` is one of Village.posts */
+    SPOT_EAVES,   /* dry, with the back to a wall */
     SPOT_KINDS
 } SpotKind;
 

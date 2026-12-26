@@ -31,6 +31,7 @@
 #define SEATED_HIPS_M 0.10f /* the hip joints over the seat */
 #define SEATED_BACK_M 0.46f
 #define SITS_LEAN_RAD 0.55f
+#define LIGHTING_MPS 1.0f /* he wants to be done before it is dark */
 #define RAIN_PACE 1.3f
 #define JUMP_DAYS (0.25 / 24) /* so much in a step is no passing of time */
 #define CLIMBS_M 0.45f
@@ -126,6 +127,9 @@ void villagers_walk(Villagers *all, const VillagersAround *around) {
     const float dt_s = around->dt_s;
     const bool jumped = fabs(around->calendar_day - all->calendar_day) > JUMP_DAYS;
     all->calendar_day = around->calendar_day;
+    if (around->village && around->village->is_there) {
+        villagers_keep_lanterns(all, around, jumped);
+    }
     for (int32_t i = 0; i < all->count; i++) {
         Villager *v = &all->all[i];
         if (jumped && v->day.stage != DAY_NONE) {
@@ -243,6 +247,7 @@ static void sit_down(Villager *v, const VillagersAround *around) {
 uint32_t villagers_hash(const Villagers *all) {
     uint32_t hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, &all->count, sizeof all->count);
     hash = fnv1a_bytes(hash, &all->rng.state, sizeof all->rng.state);
+    hash = fnv1a_bytes(hash, &all->lit, sizeof all->lit);
     for (int32_t i = 0; i < all->count; i++) {
         const Villager *v = &all->all[i];
         const int32_t whole[] = { (int32_t)v->kind, v->id,     v->next,         v->along,
@@ -430,7 +435,8 @@ static Vec2 wanted(const Villagers *all, Villager *v, const VillagersAround *aro
     }
     if (v->day.stage != DAY_NONE) {
         const bool hurries = v->day.shelters && v->tool != TOOL_POLE;
-        const float pace = PEOPLE[v->kind].pace_mps * (hurries ? RAIN_PACE : 1);
+        const float own_mps = v->tool == TOOL_TAPER ? LIGHTING_MPS : PEOPLE[v->kind].pace_mps;
+        const float pace = own_mps * (hurries ? RAIN_PACE : 1);
         const Vec2 way = v->bow.depth <= 0 && v->answer_s < 0
                              ? vec2_scale(villager_day_way(v, around), pace)
                              : (Vec2){ 0, 0 };

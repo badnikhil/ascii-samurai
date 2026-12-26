@@ -70,7 +70,7 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
         .map = { -o.x, -o.y, (float)look->grass.cols, (float)look->grass.rows },
         .wind = { look->wind_first_m.x - o.x, look->wind_first_m.y - o.y, look->wind_mean_mps.x,
                   look->wind_mean_mps.y },
-        .screen = { (float)width, (float)height, (float)height / (2 * ORBIT_HALF_VIEW),
+        .screen = { (float)width, (float)height, (float)height / (2 * look->camera.half_view),
                     look->time_s },
         .counts = { look->sphere_count, (int32_t)look->tricks_off, 0,
                     look->dressed_by && !look->set.is_in_the_wild },

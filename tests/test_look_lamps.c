@@ -263,6 +263,23 @@ TEST(damp_air_shines_and_dry_air_hardly) {
     }
 }
 
+TEST_F(Yard, a_lamp_told_to_burn_burns_and_flares_without_losing_its_place) {
+    static LampOrders orders;
+    orders = (LampOrders){ 0 };
+    add_lamp(fixture, 1, 0);
+    const Vec4 at = fixture->set.lamps[0];
+    const Vec2 there = { fixture->set.at.x + at.x, fixture->set.at.y + at.y };
+    CHECK(lamp_orders_put_out(&orders, there, 0));
+    fixture->moment.orders = &orders;
+    fixture->moment.now_s = 5;
+    look_lamps_collect(&fixture->lamps, &fixture->set, &fixture->moment);
+    CHECK_NEAR(fixture->lamps.state[0].w, 0, 1e-4);
+    CHECK(lamp_orders_light(&orders, there, 5));
+    fixture->moment.now_s = 5.12;
+    look_lamps_collect(&fixture->lamps, &fixture->set, &fixture->moment);
+    CHECK(fixture->lamps.state[0].w > 1.4f);
+}
+
 static bool yard_setup(Yard *yard) {
     if (!mesh_init(&yard->set.mesh, 16, 16, 16)) {
         return false;

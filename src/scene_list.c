@@ -46,6 +46,7 @@
     SCENE(fireflies) \
     /* 15 light sources */ \
     SCENE(lane) \
+    SCENE(lanterns) \
     /* 16 camera, views */ \
     /* clang-format on */
 

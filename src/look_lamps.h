@@ -3,6 +3,7 @@
  * sim knows nothing of it. glr_lamps.c works out their shadows, lamps.glsl their light. */
 #ifndef LOOK_LAMPS_H
 #define LOOK_LAMPS_H
+#include "lamp_orders.h"
 #include "look_set.h"
 #include "sky_light.h"
 #include "wind.h"
@@ -46,7 +47,7 @@ typedef struct {
 } LampLight;
 
 typedef struct {
-    Vec4 state[LOOK_LAMPS];          /* tilt east and north, height of the hook, 0 out .. 1 lit */
+    Vec4 state[LOOK_LAMPS];          /* tilt east and north, height of the hook, 0 out .. 1 lit, above 1: it flares */
     LampLight lights[LAMPS_SHINING]; /* a lamp keeps its place here as long as it is near */
     float haze;                      /* look_lamp_haze */
 } LookLamps;
@@ -54,6 +55,8 @@ typedef struct {
 typedef struct {
     const SkyLight *sky;
     const WindField *wind;
+    const LampOrders *orders; /* or NULL: every lamp keeps its hours */
+    double now_s;             /* of the moment, on the clock of the orders */
     double calendar_day; /* clock_calendar_day */
     float time_s;        /* of play */
     uint32_t seed;       /* of RNG_STREAM_LAMPS */

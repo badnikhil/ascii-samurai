@@ -20,6 +20,7 @@
 static const float STAGES_M[ORBIT_DISTANCES] = { USUAL_M, CLOSE_M };
 
 static float pitch_at(float distance_m);
+static OrbitView look_from(Vec3 eye, Vec3 target, float half_view);
 static void spring_step(float *value, float *rate, float target, float omega_per_s, float dt_s);
 static float lift_over_ground(const Terrain *terrain, Vec3 target, Vec3 eye);
 
@@ -87,15 +88,24 @@ void orbit_next_stage(Orbit *orbit) {
 }
 
 OrbitView orbit_view(const Orbit *orbit, const Terrain *terrain, float alpha) {
+    if (orbit->tripod.stands) {
+        return look_from(vec3_lerp(orbit->tripod_prev.eye, orbit->tripod.eye, alpha),
+                         vec3_lerp(orbit->tripod_prev.to, orbit->tripod.to, alpha),
+                         orbit->tripod.half_view);
+    }
     Vec3 target = vec3_lerp(orbit->prev, orbit->follow, alpha);
     target.z += LOOK_HEIGHT_M;
     const float distance_m = lerpf(orbit->prev_distance_m, orbit->distance_m, alpha);
     const float yaw = orbit->yaw_rad - (1 - alpha) * orbit->turned_rad;
     const float pitch = orbit->held_pitch > 0 ? orbit->held_pitch : pitch_at(distance_m);
     const Vec3 fwd = { cosf(yaw) * cosf(pitch), sinf(yaw) * cosf(pitch), -sinf(pitch) };
-    OrbitView view;
-    view.eye = vec3_sub(target, vec3_scale(fwd, distance_m));
-    view.eye.z += lift_over_ground(terrain, target, view.eye);
+    Vec3 eye = vec3_sub(target, vec3_scale(fwd, distance_m));
+    eye.z += lift_over_ground(terrain, target, eye);
+    return look_from(eye, target, ORBIT_HALF_VIEW);
+}
+
+static OrbitView look_from(Vec3 eye, Vec3 target, float half_view) {
+    OrbitView view = { .eye = eye, .half_view = half_view };
     view.fwd = vec3_norm(vec3_sub(target, view.eye));
     view.right = vec3_norm(vec3_cross(view.fwd, (Vec3){ 0, 0, 1 }));
     view.up = vec3_cross(view.right, view.fwd);
@@ -107,9 +117,13 @@ Vec2 orbit_to_ground(const Orbit *orbit, Vec2 move) {
     return vec2_rot(move, orbit->yaw_rad - PI_F / 2);
 }
 
+Vec2 orbit_from_ground(const Orbit *orbit, Vec2 way) {
+    return vec2_rot(way, PI_F / 2 - orbit->yaw_rad);
+}
+
 Mat4 orbit_matrix(const OrbitView *view, Vec3 origin, float aspect) {
     const Mat4 look = mat4_look(vec3_sub(view->eye, origin), view->fwd, view->up);
-    const Mat4 lens = mat4_perspective(ORBIT_HALF_VIEW, aspect, ORBIT_NEAR_M, ORBIT_FAR_M);
+    const Mat4 lens = mat4_perspective(view->half_view, aspect, ORBIT_NEAR_M, ORBIT_FAR_M);
     return mat4_mul(&lens, &look);
 }
 

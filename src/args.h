@@ -9,6 +9,7 @@
 #include "biomes.h"
 #include "must_check.h"
 #include "scene_list.h"
+#include "take.h"
 #include "ui.h"
 #include "vec.h"
 
@@ -38,6 +39,8 @@ typedef struct {
     uint32_t tricks_off;   /* --look-off */
     const char *film_path; /* --film: every frame, one PPM after the other */
     const char *wav_path;  /* --wav: all that is heard */
+    bool has_take;         /* --take: the game plays it by itself */
+    Take take;
 } Args;
 
 /* `a` all 0 before. False: an argument is unknown or bad, or two of them exclude each other. */

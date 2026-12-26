@@ -19,6 +19,7 @@
 #define BEFORE_SEAT_M 0.95f
 #define SEAT_LEAST_M 0.30f
 #define SEAT_MOST_M 0.62f
+#define BEFORE_LANTERN_M 1.30f /* from the foot of its post */
 #define BEHIND_DOOR_M 0.85f
 #define ROUND_BUSY_M 5.0f /* one goes so far round rather than close by who works or sits */
 #define NO_WAY 1e9f
@@ -44,6 +45,7 @@ static void add_house(const Survey *s, int32_t i);
 static void add_home(const Survey *s, int32_t i);
 static void add_plot(const Survey *s, int32_t i);
 static void add_bench_and_well(const Survey *s);
+static void add_posts(const Survey *s);
 static void add_spot(const Survey *s, VillageSpot spot, Vec2 before);
 static void join(const Survey *s);
 static void shorten(VillageWays *ways);
@@ -66,6 +68,7 @@ void village_ways_make(VillageWays *ways, const Village *village, MappedLand lan
         add_plot(&s, i);
     }
     add_bench_and_well(&s);
+    add_posts(&s);
     add_path_nodes(&s);
     join(&s);
     shorten(ways);
@@ -251,13 +254,27 @@ static void add_bench_and_well(const Survey *s) {
     for (int32_t k = 0, found = 0; village->has_well && k < 12 && found < 2; k++) {
         const float turn = TAU_F * (float)((k * 5) % 12) / 12;
         const Vec2 way = { cosf(turn), sinf(turn) };
-        const Vec2 before = vec2_add(village->well.at_m, vec2_scale(way, 1.35f));
+        const Vec2 before = vec2_add(village->well.at_m, vec2_scale(way, 1.6f));
         const int32_t had = s->ways->spot_count;
         add_spot(s,
-                 (VillageSpot){ SPOT_WELL, vec2_add(village->well.at_m, vec2_scale(way, 1.0f)),
-                                remainderf(turn + PI_F, TAU_F), 0, -1, 0, false, before },
+                 /* sideways: one pail of his pole before him and one behind */
+                 (VillageSpot){ SPOT_WELL, vec2_add(village->well.at_m, vec2_scale(way, 1.25f)),
+                                remainderf(turn + 0.5f * PI_F, TAU_F), 0, -1, 0, false, before },
                  before);
         found += s->ways->spot_count > had;
+    }
+}
+
+/* on the side of the path, with the lantern before the face */
+static void add_posts(const Survey *s) {
+    for (int32_t i = 0; i < s->village->post_count; i++) {
+        const LanternPost *post = &s->village->posts[i];
+        const Plot arm = { post->foot_m, { 0, 0 }, post->arm_rad };
+        const Vec2 at = plot_to_world(&arm, (Vec2){ BEFORE_LANTERN_M, 0 });
+        const VillageSpot spot = {
+            SPOT_LANTERN, at, remainderf(post->arm_rad + PI_F, TAU_F), 0, i, 0, false, at
+        };
+        add_spot(s, spot, at);
     }
 }
 
