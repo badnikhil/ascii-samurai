@@ -16,6 +16,7 @@
 #define BREATH_S 3.6f
 #define BREATH_LEAN 0.02f /* TASTE: the breast comes up with every breath */
 #define REST_EASES_IN_S 1.5f
+#define TURN_SINK 0.11f    /* metres per radian: her knees give as she turns on them */
 #define HIPS_LEAD 0.35f    /* of what the breast does in a turn */
 #define RUN_LOWER_M 0.065f /* the hips as a running foot comes down, against standing */
 /* The chest turns and tilts the other way, so the head stays level. */
@@ -107,7 +108,7 @@ void hero_pose_trunk(HeroGait *gait, Vec3 at, Stride stride) {
 
     float sway_m = swing.sway_m - REST_SHIFT_M * rest;
     float hips_m = hero_pose_hip_height(gait, stride, gait->phase) - stance->sink_m -
-                   CLIMB_SINK_M * gait->climb;
+                   CLIMB_SINK_M * gait->climb - TURN_SINK * fabsf(gait->leads_rad);
     body->joint[JOINT_PELVIS] =
         (Vec3){ at.x - facing.y * sway_m, at.y + facing.x * sway_m, at.z + hips_m };
 }

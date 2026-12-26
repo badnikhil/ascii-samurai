@@ -67,7 +67,7 @@ TEST_F(SmallSims, hero_walks_and_runs_at_her_pace) {
     Input east = { .move = { 1, 0 } };
     step_n(sim, &east, 2 * SIM_HZ);
     CHECK_NEAR(hero->vel.x, HERO_WALK_MPS, 1e-3);
-    sim_set_hero_pace(sim, (HeroPace){ 1, 3, 0 });
+    sim_set_hero_pace(sim, (HeroPace){ 1, 3, 0, 0 });
     Input north_run = { .move = { 0, 1 }, .held[ACT_RUN] = true };
     step_n(sim, &north_run, 2 * SIM_HZ);
     CHECK_NEAR(hero->vel.y, 3, 0.05);

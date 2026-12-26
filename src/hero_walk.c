@@ -15,7 +15,7 @@
 #define HIPS_SWING 0.85f
 #define HIPS_RISE 0.55f
 #define REST_FROM_S 1.5f /* her first shift is not long after */
-#define REST_SWING 0.6f  /* she who was recorded shows it, as told to */
+#define REST_SWING 0.2f  /* she who was recorded shows it, as told to */
 
 #define FLOATS ((int32_t)(sizeof(WalkMoment) / sizeof(float)))
 

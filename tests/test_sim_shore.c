@@ -8,7 +8,7 @@
 #include "sim_fixture.h"
 
 /* faster than she is, so that the walks are short: at the settled speeds she loses to the slopes */
-#define BRISK_PACE ((HeroPace){ 3, 6, 0 })
+#define BRISK_PACE ((HeroPace){ 3, 6, 0, 0 })
 
 static const Entity *add_hero_at_the_deep_water(Sim *sim);
 

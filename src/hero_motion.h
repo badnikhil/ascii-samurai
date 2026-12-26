@@ -15,7 +15,8 @@
 
 typedef struct { /* over level ground */
     float walk_mps, run_mps;
-    float sprint_mps; /* no faster than run_mps: she does not sprint */
+    float sprint_mps;   /* no faster than run_mps: she does not sprint */
+    float turn_about_s; /* a turn about, from a walk; 0: as fast as a small one */
 } HeroPace;
 
 typedef struct {
