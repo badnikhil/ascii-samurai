@@ -133,6 +133,8 @@ TEST_F(Lane, a_puddle_is_water_that_mirrors_the_lamps) {
     REQUIRE(take(fixture, (Change){ 0 }, other));
     CHECK(changed_in(whole, other, box) > size_of(box) / 2);
     CHECK(changed_in(unlit, other, box) > size_of(box) / RAIN_SHARE);
+    /* the water by itself: the dark house stands in it */
+    REQUIRE(take(fixture, (Change){ .no_lamps = true, .tricks_off = LOOK_RAYS }, unlit));
     CHECK(blue_in(unlit, box) > size_of(box) / 2);
 }
 

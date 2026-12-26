@@ -9,26 +9,32 @@
 
 static struct {
     GLuint found, found_fbo, picture_fbo;
+    GLuint copy, copy_fbo; /* of the picture: it cannot be read while it is written */
     int32_t width, height;
 } R;
 
+static void texture_init(GLuint *texture, GLenum kept, int32_t width, int32_t height);
 static bool target_init(GLuint *fbo, GLuint texture);
 
 bool glr_rays_init(int32_t width, int32_t height) {
     R.width = width;
     R.height = height;
-    glGenTextures(1, &R.found);
     glr_unit_activate(UNIT_GLOW);
-    glBindTexture(GL_TEXTURE_2D, R.found);
+    texture_init(&R.found, GL_RGBA16F, width / COARSER, height / COARSER);
+    texture_init(&R.copy, GL_R11F_G11F_B10F, width, height);
+    /* a target of its own for the picture: that of glr_look.c holds the depth that is read here */
+    return target_init(&R.found_fbo, R.found) && target_init(&R.copy_fbo, R.copy) &&
+           target_init(&R.picture_fbo, glr_texture_of(UNIT_PICTURE));
+}
+
+static void texture_init(GLuint *texture, GLenum kept, int32_t width, int32_t height) {
+    glGenTextures(1, texture);
+    glBindTexture(GL_TEXTURE_2D, *texture);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width / COARSER, height / COARSER, 0, GL_RGBA,
-                 GL_FLOAT, NULL);
-    /* a target of its own for the picture: that of glr_look.c holds the depth that is read here */
-    return target_init(&R.found_fbo, R.found) &&
-           target_init(&R.picture_fbo, glr_texture_of(UNIT_PICTURE));
+    glTexImage2D(GL_TEXTURE_2D, 0, (GLint)kept, width, height, 0, GL_RGB, GL_FLOAT, NULL);
 }
 
 static bool target_init(GLuint *fbo, GLuint texture) {
@@ -39,9 +45,10 @@ static bool target_init(GLuint *fbo, GLuint texture) {
 }
 
 void glr_rays_shutdown(void) {
-    const GLuint fbos[] = { R.found_fbo, R.picture_fbo };
-    glDeleteFramebuffers(2, fbos);
+    const GLuint fbos[] = { R.found_fbo, R.copy_fbo, R.picture_fbo };
+    glDeleteFramebuffers(3, fbos);
     glDeleteTextures(1, &R.found);
+    glDeleteTextures(1, &R.copy);
 }
 
 bool glr_rays_has_mirror(const LookScene *look) {
@@ -61,6 +68,12 @@ void glr_rays_draw(float quality) {
     glr_program_use(PROGRAM_RAYS_TRACE, PASS_PICTURE);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindTexture(GL_TEXTURE_2D, R.found);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, R.picture_fbo);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, R.copy_fbo);
+    glBlitFramebuffer(0, 0, R.width, R.height, 0, 0, R.width, R.height, GL_COLOR_BUFFER_BIT,
+                      GL_NEAREST);
+    glr_unit_activate(UNIT_PICTURE);
+    glBindTexture(GL_TEXTURE_2D, R.copy);
     glBindFramebuffer(GL_FRAMEBUFFER, R.picture_fbo);
     glViewport(0, 0, R.width, R.height);
     glEnable(GL_BLEND);
@@ -69,4 +82,5 @@ void glr_rays_draw(float quality) {
     glUniform2f(glr_program_place(PROGRAM_RAYS, "uFoundPx"), (float)cols, (float)rows);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glDisable(GL_BLEND);
+    glBindTexture(GL_TEXTURE_2D, glr_texture_of(UNIT_PICTURE));
 }

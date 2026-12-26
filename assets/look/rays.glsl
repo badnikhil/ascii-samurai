@@ -1,7 +1,9 @@
 // What water and wet ground throw back. A ray leaves each of their places as a mirror would send it and is followed
 // through the picture itself, by its depth, until it is behind something: that is what is seen there. What the picture
 // does not hold (beside it, behind something) has no answer: then the water keeps the sky it was drawn with.
-// Two passes, glr_rays.c: TRACE finds the light, four pixels to one; the other lays it on the water as signs.
+// Two passes, glr_rays.c: TRACE finds WHERE in the picture a place of the water looks, at a third of the size; the other
+// fetches that from a copy of the picture, letters and all, and lays it on the water. The moon and the lamps are not
+// traced: it is worked out where they would be seen.
 #ifdef VERTEX
 out vec2 vUv;
 void main() {
@@ -14,7 +16,7 @@ in vec2 vUv;
 uniform sampler2D uPicture, uDepth;
 out vec4 outColour;
 const int NONE = 0, POND = 1, PUDDLE = 2, STILL = 3, RIVER = 4, WET = 5;
-struct Mirror { int kind; vec3 at; vec2 flow; float strong; };
+struct Mirror { int kind; vec3 at; vec2 flow; float strong, bare; }; // bare: of wet ground, without grass
 
 // how far off the picture is there, along the way the camera looks
 float far_at(vec2 uv) {
@@ -27,16 +29,16 @@ Mirror mirror_at(vec2 uv) {
     vec3 way = fwd.xyz + right.xyz * off.x + up.xyz * off.y;
     float far = far_at(uv);
     vec3 at = eye.xyz + way * far;
-    Mirror none = Mirror(NONE, at, vec2(0.0), 0.0);
+    Mirror none = Mirror(NONE, at, vec2(0.0), 0.0, 0.0);
     if (way.z > -0.02) return none;
     if (pond.z > 0.0) { // it is a hole in the land: what is seen there lies behind it, or it hides it
         float to = (water_z() - eye.z) / way.z;
-        if (far > to - 0.01 && pond_at(eye.xy + way.xy * to) < 1.0) return Mirror(POND, eye.xyz + way * to, vec2(0.0), 1.0);
+        if (far > to - 0.01 && pond_at(eye.xy + way.xy * to) < 1.0) return Mirror(POND, eye.xyz + way * to, vec2(0.0), 1.0, 1.0);
     }
     if (flood.y > 0.0) { // so is a puddle, but it lies as high as the land round it
         float to = (water_z() - eye.z) / way.z;
         for (int i = 0; i < 2; i++) to = (height_at(eye.xy + way.xy * to) - eye.z) / way.z;
-        if (far > to + 0.05 && puddle_at(eye.xy + way.xy * to) > 0.0) return Mirror(PUDDLE, eye.xyz + way * to, vec2(0.0), 1.0);
+        if (far > to + 0.05 && puddle_at(eye.xy + way.xy * to) > 0.0) return Mirror(PUDDLE, eye.xyz + way * to, vec2(0.0), 1.0, 1.0);
     }
     if (counts.w == 0) {
         vec4 water = water_at(at.xy);
@@ -45,23 +47,18 @@ Mirror mirror_at(vec2 uv) {
         if (water.x > 0.0 && at.z < level + 0.03 && level > origin.w + 0.05) {
             bool is_still = length(water.yz) < STILL_MPS;
             vec3 top = at + way * ((level - at.z) / way.z);
-            return Mirror(is_still ? STILL : RIVER, top, water.yz, smoothstep(0.0, 0.15, water.x) * (is_still ? 1.0 : 0.6));
+            return Mirror(is_still ? STILL : RIVER, top, water.yz, smoothstep(0.0, 0.15, water.x) * (is_still ? 1.0 : 0.6), 1.0);
         }
     }
     if (flood.z > 0.0 && abs(at.z - height_at(at.xy)) < 0.05) {
         float bare = 1.0 - smoothstep(0.05, 0.4, tuft_at(at.xy, vec2(0.0)).r);
-        float wet = smoothstep(0.1, 0.8, rain_on(at.xy).x) * bare;
-        if (wet > 0.0) return Mirror(WET, at, vec2(0.0), wet);
+        float wet = smoothstep(0.1, 0.8, rain_on(at.xy).x);
+        if (wet > 0.0) return Mirror(WET, at, vec2(0.0), wet, bare);
     }
     return none;
 }
 
-#ifdef TRACE
-const float REACH_M = 6.0, THICK_M = 0.30; // how far a ray is followed; how thick what it meets is taken to be
-const float MOON_WIDE = 0.020; // by eye: half of it, as a slope; four times the true one
-const vec2 MOON_HANGS = vec2(0.068, -0.092); // where in the picture calm water shows it: slopes to the right and up
-
-vec3 normal_of(Mirror m, float px_m) {
+vec3 normal_of(Mirror m, float px_m) { // of its waves
     vec2 place = to_world(m.at.xy);
     if (m.kind == WET) { // it lies as rough as earth does
         vec2 rough = vec2(rough_at(place, 2.3), rough_at(place + 7.0, 2.3)) - 0.5;
@@ -80,9 +77,15 @@ vec3 normal_of(Mirror m, float px_m) {
     vec2 drops = flood.z > 0.0 ? 0.030 * sin(place.yx * vec2(23.0, 19.0) + screen.w * vec2(9.0, 11.0)) : vec2(0.0);
     return normalize(vec3(-slope * 0.009 + fine + drops, 1.0));
 }
+
+#ifdef TRACE
+const float REACH_M = 6.0, THICK_M = 0.30; // how far a ray is followed; how thick what it meets is taken to be
+
+
+
 vec2 on_picture(vec4 at) { return at.xy / at.w * 0.5 + 0.5; }
-// what the ray meets; w: how sure that is, 0..1
-vec4 met_by(vec3 from, vec3 ray, float jitter, bool is_rough) {
+// where in the picture the ray meets something; z: how sure that is, 0..1
+vec3 met_by(vec3 from, vec3 ray, float jitter) {
     vec4 start = to_screen * vec4(from, 1.0), going = to_screen * vec4(ray, 0.0);
     int steps = int(mix(9.0, 14.0, quality[QUALITY_TRACED]) + 0.5);
     float reach = min(REACH_M, 2.6 * ORBIT_HALF_VIEW * start.w), was_m = 0.0;
@@ -102,45 +105,30 @@ vec4 met_by(vec3 from, vec3 ray, float jitter, bool is_rough) {
             at = start + going * after;
             uv = on_picture(at);
             if (at.w - far_at(uv) < 0.10 + 0.35 * along) { // else it passes behind something thin near by; far off one had rather see the side that is known
-                vec2 edge = smoothstep(vec2(0.0), vec2(0.10), min(uv, 1.0 - uv)), px = 1.0 / screen.xy;
-                vec3 sum = vec3(0.0);
-                for (int tap = 0; tap < 4; tap++) sum += textureLod(uPicture, uv + (vec2(tap & 1, tap >> 1) * 2.0 - 1.0) * px * (is_rough ? vec2(2.0, 9.0) : vec2(1.0)), 0.0).rgb;
-                return vec4(sum * 0.25, edge.x * edge.y * (1.0 - smoothstep(0.7, 1.0, along / reach)));
+                vec2 edge = smoothstep(vec2(0.0), vec2(0.10), min(uv, 1.0 - uv));
+                return vec3(uv, edge.x * edge.y * (1.0 - smoothstep(0.7, 1.0, along / reach)));
             }
         }
         was_m = along;
     }
-    return vec4(0.0);
+    return vec3(0.0);
 }
-// The lamps in what is wet: a long streak towards whoever looks, for every grain of the ground throws it a little elsewhere.
-vec3 streaks_at(vec3 pos, vec3 ray, float narrow) {
+// The lamps in what is wet: from the foot of each a long streak comes towards whoever looks, wider the farther it is, for
+// every grain of the ground throws it a little elsewhere. rough: 1 earth, 0 water
+float streaks_at(vec3 pos, float rough) {
     float sum = 0.0;
     for (int i = 0; i < lamp_count.x; i++) {
-        if (i < LAMPS_WITH_SHADOW && lamp_door[i].z > 0.0) continue; // a door is a wall of light: the ray itself finds it
+        if (lamp_now[i].w <= 0.0 || (i < LAMPS_WITH_SHADOW && lamp_door[i].z > 0.0)) continue; // a door is a wall of light: the ray itself finds it
         vec3 to = lamp_now[i].xyz - pos;
-        float far = length(to), aside = dot(to / far - ray, right.xyz), over = to.z / far - ray.z;
-        float light = lamp_now[i].w * exp(-aside * aside * narrow - over * over * 2.4) / (0.6 + 0.35 * far);
+        float aside = dot(to.xy, right.xy), before = dot(to.xy, normalize(fwd.xy)), long_ = 0.9 + 1.1 * max(to.z, 0.0);
+        if (before < -0.2 || before > 5.0 * long_) continue;
+        float wide = mix(0.05, 0.10, rough) + 0.05 * before;
+        float light = lamp_now[i].w * exp(-aside * aside / (wide * wide) - before / long_) * smoothstep(-0.2, 0.25, before);
         if (light < 0.004) continue;
         if (i < LAMPS_WITH_SHADOW) light *= lamp_free(i, pos + vec3(0.0, 0.0, 0.05), lamp_now[i].xyz);
         sum += light;
     }
-    return WARM * sum;
-}
-// The moon as a disc. The camera never looks towards the true one: its image is hung where the camera can see it, but it
-// is there only when the moon is up, and as full as that is.
-vec3 moon_at(vec3 ray) {
-    float shines = to_light.w * smoothstep(0.02, 0.15, to_light.z) * (1.0 - direct.w) * step(0.01, distance(to_light.xyz, to_sun.xyz));
-    if (shines <= 0.0) return vec3(0.0);
-    vec3 seen = fwd.xyz + right.xyz * MOON_HANGS.x + up.xyz * MOON_HANGS.y;
-    seen = normalize(vec3(seen.xy, -seen.z));
-    vec3 side = right.xyz, over = cross(side, seen);
-    vec2 off = vec2(dot(ray - seen, side), dot(ray - seen, over)) / MOON_WIDE;
-    float far2 = dot(off, off);
-    if (far2 > 1.0) return vec3(0.0);
-    float full = dot(to_sun.xyz, to_light.xyz); // -1: the sun stands behind whoever looks
-    float lit = dot(vec3(off.x, off.y, sqrt(1.0 - far2)), vec3(sqrt(max(1.0 - full * full, 0.0)), 0.0, -full));
-    float seas = 0.75 + 0.35 * sin(off.x * 4.0 + 2.0 * sin(off.y * 3.0)) * sin(off.y * 5.0 + 1.0);
-    return vec3(0.80, 0.90, 1.0) * seas * shines * smoothstep(-0.05, 0.15, lit) * smoothstep(1.0, 0.75, far2);
+    return sum;
 }
 void main() {
     outColour = vec4(0.0);
@@ -150,50 +138,82 @@ void main() {
     float far = length(way), px_m = far / screen.z;
     way /= far;
     seen_from_m = far;
-    vec3 ray = reflect(way, normal_of(m, px_m)), calm = vec3(way.xy, -way.z);
+    vec3 ray = reflect(way, normal_of(m, px_m));
     ray.z = max(ray.z, 0.05);
     // By eye: true water gives back a fiftieth where one looks down on it, and one would see nothing. It does grow at a flat angle.
-    float flat_ = 1.0 - max(-way.z, 0.0), gives = m.strong * min(0.55 + 1.4 * flat_ * flat_, 1.0);
-    vec4 met = met_by(m.at + vec3(0.0, 0.0, 0.02), normalize(ray), 0.7 + 0.3 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), m.kind == WET);
-    vec3 light = met.rgb * met.a;
-    // on water the swell breaks it into pieces, on earth the grain spreads it
-    float turned = m.kind == WET ? 2.4 : 1.1 * smoothstep(0.40, 0.75, swell(to_world(m.at.xy) * 1.7, screen.w));
-    light += streaks_at(m.at, ray, m.kind == WET ? 220.0 : 900.0) * turned * world_left(true);
-    if (m.kind != WET) light += moon_at(normalize(mix(calm, ray, 0.09))) * (1.0 - met.a) * world_left() * 0.27;
-    outColour = vec4(light, met.a) * gives;
+    float flat_ = 1.0 - max(-way.z, 0.0), gives = m.strong * m.bare * min(0.55 + 1.4 * flat_ * flat_, 1.0);
+    vec3 met = met_by(m.at + vec3(0.0, 0.0, 0.02), normalize(ray), 0.7 + 0.3 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))));
+    outColour = vec4(met.z > 0.0 ? met.xy - vUv : vec2(0.0), met.z * gives, streaks_at(m.at, m.kind == WET ? 1.0 : 0.0) * m.strong * mix(0.4, 1.0, m.bare));
 }
 #else
 uniform sampler2D uGlow;  // what TRACE has found
 uniform vec2 uFoundPx;    // so much of it is in use
 vec4 found_at(vec2 uv) { return textureLod(uGlow, clamp(uv * uFoundPx, vec2(0.5), uFoundPx - 0.5) / vec2(textureSize(uGlow, 0)), 0.0); }
+// The moon. The camera never looks towards the true one: its image is hung where the camera can see it, but it is there only
+// when the moon is up, as strong and as full as that is. Calm water shows a disc; where the water moves each wave throws its
+// own glint, and they stand in a road towards whoever looks.
+const vec2 MOON_HANGS = vec2(0.068, -0.075); // where in the picture calm water shows it: slopes to the right and up
+const float MOON_WIDE = 0.021;               // half of it; four times the true one
+float moon_shines() { return to_light.w * smoothstep(0.02, 0.15, to_light.z) * (1.0 - direct.w) * step(0.01, distance(to_light.xyz, to_sun.xyz)); }
+vec2 from_moon(vec2 uv) { return ((uv - 0.5) * screen.xy / screen.z - MOON_HANGS) / MOON_WIDE; } // 1: its rim
+float disc(vec2 off) { // with its seas, and dark where the sun does not reach it
+    float far2 = dot(off, off), full = dot(to_sun.xyz, to_light.xyz); // -1: the sun stands behind whoever looks
+    float lit = dot(vec3(off, sqrt(max(1.0 - far2, 0.0))), vec3(sqrt(max(1.0 - full * full, 0.0)), 0.0, -full));
+    float seas = smoothstep(0.35, 0.75, 0.5 + 0.3 * sin(off.x * 3.1 + 1.7 * sin(off.y * 2.3 + 0.4)) + 0.25 * sin(off.y * 3.7 - off.x * 1.3 + 2.0));
+    return mix(0.45, 1.0, seas) * smoothstep(-0.05, 0.12, lit) * smoothstep(1.0, 0.92, far2);
+}
+// moves: how much the water does; beat: 0..1, how much the wave of this sign turns to the moon just now
+float moon_in(vec2 off, vec2 slope, float moves, float beat) {
+    float below = max(-off.y, 0.0), wide = 0.75 + 0.10 * below;
+    float road = exp(-off.x * off.x / (wide * wide)) * smoothstep(1.2, 0.2, off.y) * exp(-0.22 * below);
+    float glint = road * smoothstep(1.0 - 0.75 * road, 1.15 - 0.75 * road, beat) * 1.5;
+    return max(disc(off + slope * (4.0 + 60.0 * moves)) * (1.0 - smoothstep(0.25, 0.8, moves)), glint * smoothstep(0.02, 0.6, moves + 0.12));
+}
 void main() {
-    vec4 near = found_at(vUv);
-    if (max(luminance(near.rgb), 0.1 * near.a) < 0.003) discard; // nothing that the eye would find
+    ivec2 texel = ivec2(vUv * uFoundPx);
+    vec4 found = texelFetch(uGlow, texel, 0), round_ = found_at(vUv);
+    vec2 off = from_moon(vUv);
+    float moon = off.y < 1.6 && abs(off.x) < 3.5 ? moon_shines() : 0.0;
+    if (max(found.z, round_.w) < 0.004 && moon <= 0.0) discard;
     Mirror m = mirror_at(vUv);
     if (m.kind == NONE) discard;
     float px_m = length(m.at - eye.xyz) / screen.z;
     seen_from_m = px_m * screen.z;
     vec2 place = to_world(m.at.xy), across = right.xy, ahead = normalize(fwd.xy);
     if (m.kind == RIVER && river_stone(place).x > 0.0) discard;
-    // The sign belongs to its place on the water and never changes; the picture runs through the signs as light.
+    // from the middle of the texel on the image runs the other way up: so it is as sharp as the picture
+    vec2 middle = (vec2(texel) + 0.5) / uFoundPx, hit = middle + found.xy + (vUv - middle) * vec2(1.0, -1.0), px = 1.0 / screen.xy;
     bool is_wet = m.kind == WET;
+    vec3 image = vec3(0.0);
+    if (found.z > 0.0 && is_wet) for (int i = 0; i < 4; i++) image += 0.25 * textureLod(uPicture, hit + px * vec2(float(i & 1) * 4.0 - 2.0, float(i) * 12.0 - 18.0), 0.0).rgb;
+    else if (found.z > 0.0) image = textureLod(uPicture, hit, 0.0).rgb;
+    // The sign belongs to its place on the water and never changes; light runs through the signs.
     vec2 cell_m = (is_wet ? vec2(0.050, 0.125) : vec2(0.046, 0.086)) * exp2(max(ceil(log2(px_m / 0.0100)), 0.0));
     vec2 grid = vec2(dot(place, across), dot(place, ahead)) / cell_m;
     if (is_wet) grid.y += 7.0 * chance(hash_u(uint(int(floor(grid.x)) + 65536)), 0u); // no rows: they made a mat of it
     vec2 cell = floor(grid), at = grid - cell;
     uint own = hash_at(ivec2(cell), 117u);
-    vec2 off = (0.5 - at) * cell_m;
-    vec4 there = to_screen * vec4(m.at + vec3(across * off.x + ahead * off.y, 0.0), 1.0);
-    vec4 found = found_at(there.xy / there.w * 0.5 + 0.5);
-    float ink;
-    if (is_wet) { // drops and runs of water between the crumbs, thick in some places and lost in others
-        float film = smoothstep(0.42, 0.62, 0.5 * rough_at(place, 5.0) + 0.5 * rough_at(place, 1.3) + 0.10 * (chance(own, 8u) - 0.5));
-        ink = sign_ink(one_of((own & 4u) == 0u ? FOUR(92, 1, 27, 26) : FOUR(8, 9, 92, 7), own >> 5), at, cell_m.x / px_m); // | ! ; : ( ) | '
-        outColour = vec4(found.rgb * (0.14 + 2.6 * ink * film * (0.5 + chance(own, 16u))), 0.0);
+    vec2 aside = (0.5 - at) * cell_m;
+    if (is_wet) { // runs of water between the crumbs, long towards the eye
+        float grain_ = 0.6 * rough_at(vec2(dot(place, across) * 5.0, dot(place, ahead) * 0.9), 6.0) + 0.4 * rough_at(place, 1.3);
+        float ink = sign_ink(one_of((own & 4u) == 0u ? FOUR(92, 1, 27, 26) : FOUR(8, 9, 92, 7), own >> 5), at, cell_m.x / px_m); // | ! ; : ( ) | '
+        float shown = (0.14 + 2.4 * ink * (0.5 + chance(own, 16u))) * smoothstep(0.30, 0.62, grain_);
+        outColour = vec4((image * found.z + WARM * round_.w * 1.6 * world_left(true)) * shown, 0.0);
         return;
     }
-    ink = sign_ink(one_of((own & 4u) == 0u ? FOUR(3, 24, 40, 56) : FOUR(56, 5, 46, 11), own >> 5), at, cell_m.x / px_m); // # 8 H X X % N +
-    outColour = vec4(near.rgb * 0.30 + found.rgb * 2.2 * ink * (0.7 + 0.6 * chance(own, 8u)), 0.80 * near.a);
+    float ink = sign_ink(one_of((own & 4u) == 0u ? FOUR(3, 24, 40, 56) : FOUR(56, 5, 46, 11), own >> 5), at, cell_m.x / px_m); // # 8 H X X % N +
+    vec3 seen = image * found.z * mix(0.75, 1.15, ink);
+    seen += WARM * round_.w * (0.12 + 1.5 * ink) * smoothstep(0.35, 0.75, swell(place * 1.7, screen.w) + 0.5 * (chance(own, 16u) - 0.5)) * world_left(true); // the swell breaks it
+    if (moon > 0.0) {
+        vec3 spot = m.at + vec3(across * aside.x + ahead * aside.y, 0.0);
+        vec4 there = to_screen * vec4(spot, 1.0);
+        vec2 slope = normal_of(Mirror(m.kind, spot, m.flow, 1.0, 1.0), px_m).xy;
+        float moves = m.kind == RIVER ? 1.0 : 0.6 * flood.z, sign_moon, body = disc(off) * (1.0 - smoothstep(0.1, 0.5, moves));
+        float beat = 0.5 + 0.5 * sin(screen.w * (1.7 + 2.1 * chance(own, 0u)) + 44.0 * chance(own, 8u) + 60.0 * slope.y);
+        sign_moon = moon_in(from_moon(there.xy / there.w * 0.5 + 0.5), vec2(dot(slope, across), dot(slope, ahead)), moves, beat);
+        seen += vec3(1.0, 0.94, 0.80) * moon * (1.0 - 0.8 * found.z) * (0.10 * body + 1.5 * sign_moon * ink) * world_left();
+    }
+    outColour = vec4(seen, 0.65 * found.z);
 }
 #endif
 #endif
