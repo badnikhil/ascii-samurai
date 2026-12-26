@@ -137,7 +137,8 @@ float light_behind(vec3 pos, vec3 normal) {
         all += lamp_rest[i].w * falls;
         there += lamp_now[i].w * falls * lamp_free(i, pos - normal * 0.10, lamp_now[i].xyz);
     }
-    return there / all;
+    float share = there / all;
+    return min(share, 1.0) * share; // by eye: or a second lamp washes the shadow out
 }
 // The same as if nothing moved or stood in the way. Which sign stands somewhere goes by this one: it must
 // not change when a flame flickers or when she passes.

@@ -33,7 +33,7 @@
 #define TURNED_RAD 0.12f
 #define GIVES_UP_S 4.0f
 /* the picture: for a moment she is only a shadow on the paper, then the house opens */
-#define SEEN_AS_SHADOW_S 0.45f
+#define SEEN_AS_SHADOW_S 0.20f
 #define OPENS_IN_S 0.55f
 
 static void begin(Dwelling *house, HouseAct act);

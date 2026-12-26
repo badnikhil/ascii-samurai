@@ -50,10 +50,10 @@ screen, and S is towards you. In the 3D view W is away from the camera, which al
 | Space | A | jump | `jump` |
 | J | X | draw the sword and cut; again for the next cut | `attack` |
 | K | Y | shake the blood off the blade and put it away | `sheathe` |
-| E | B | interact (no use yet) | `interact` |
+| E | B | slide a door open or shut, sit down by a fire (`--scene house`) | `interact` |
 | F | right shoulder | throw a stone the way you last walked; hold for up to a second to throw harder | `throw` |
 | C | left shoulder | hold it and press J: one low level cut, for grass; alone it does nothing yet | `crouch` |
-| X | left stick click | sit (no use yet) | `sit` |
+| X | left stick click | the same | `sit` |
 | V | Back | switch view: top-down / side / 3D | `view` |
 | Mouse wheel | | 3D view: nearer, farther; Z changes between the usual distance and a close one | |
 | Z | right stick click | zoom, cycling the zoom from the settings (20 m across by default) -> twice as wide -> twice as close -> back | `zoom` |
