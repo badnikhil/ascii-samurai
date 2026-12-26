@@ -120,9 +120,9 @@ void main() {
     float lamps = 0.0;
     for (int i = 0; i < lamp_count.x; i++) {
         vec3 way = lamp_now[i].xyz - pos;
-        lamps += lamp_now[i].w * lamp_falls(dot(way, way));
+        lamps += lamp_pool(vec2(0.5 * lamp_now[i].w * lamp_falls(dot(way, way)))).x;
     }
-    vec3 light = hour_light() + lamp_seen(lamps * 0.5) * 0.55;
+    vec3 light = hour_light() + lamp_seen(lamps) * 0.55;
     float shows = mix(0.65, 1.0, unit(hash_u(four ^ 9u))) * clamp(edge / 1.2, 0.0, 1.0);
     if (uKind == 1) shows *= (four & 768u) == 0u ? 0.30 : 0.55;
     put(pos, at, light, shows);

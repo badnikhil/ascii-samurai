@@ -17,13 +17,11 @@ uniform sampler2DArrayShadow uLampDepth; // six ways round for each of the first
 const vec3 WARM = vec3(1.0, 0.43, 0.115);
 // By eye: how bright the light of a lamp of strength 1 is a metre away, and the most that any place gets
 const float LAMP_GAIN = 7.0, LAMP_MOST = 2.8;
+vec3 lamp_seen(float sum) { return WARM * LAMP_MOST * (1.0 - exp(-sum * LAMP_GAIN / LAMP_MOST)); }
 // A pool under each lamp and black beyond it: the thin light that many lamps throw far would add up to an even brown.
-const vec2 POOL = vec2(0.06, 0.17); // of a sum, by night and by day: half of this much is seen, nearly all of what is more; by eye
-vec3 lamp_seen(float sum) {
-    float half_ = mix(POOL.x, POOL.y, lit_rgb.w);
-    sum *= sum * sum / (sum * sum + half_ * half_);
-    return WARM * LAMP_MOST * (1.0 - exp(-sum * LAMP_GAIN / LAMP_MOST));
-}
+// Asked of each lamp's own light before anything stands in its way: asked of the sum, it made half a shadow a full one.
+const vec2 POOL = vec2(0.04, 0.14); // by night and by day: half of this much is seen, and softly more of what is more; by eye
+vec2 lamp_pool(vec2 light) { return light * light / (light + mix(POOL.x, POOL.y, lit_rgb.w)); }
 const float LAMP_NEAR_M = 0.12, LAMP_WIDER = 1.02; // a face sees a little past its edge, for the soft edge there
 
 // a thing that hangs from a lamp's hook, where the wind holds it; lamp: from 1, 0: stands still
@@ -115,18 +113,20 @@ vec2 lamp_sums(vec3 pos, vec3 normal, vec2 wrap) { // for two things that share 
         vec3 way = lamp_now[i].xyz - pos;
         float far2 = dot(way, way);
         if (lamp_now[i].w <= 0.0 || far2 > LAMP_REACH_M * LAMP_REACH_M) continue;
-        vec2 facing = max(mix(vec2(dot(normal, way) / sqrt(far2 + 1e-4)), vec2(1.0), wrap), 0.0), light = lamp_falls(far2) * facing;
+        vec2 facing = max(mix(vec2(dot(normal, way) / sqrt(far2 + 1e-4)), vec2(1.0), wrap), 0.0), light = lamp_now[i].w * lamp_falls(far2) * facing;
+        bool is_door = i < LAMPS_WITH_SHADOW && lamp_door[i].z > 0.0;
+        light = lamp_pool(is_door ? light * DOOR_GLOW : light);
         if (i < LAMPS_WITH_SHADOW) {
-            if (lamp_door[i].z > 0.0) {
+            if (is_door) {
                 vec3 in_ = lamp_inside[i].xyz - pos;
                 float deep2 = dot(in_, in_);
                 vec2 faces = max(mix(vec2(dot(normal, in_) / sqrt(deep2)), vec2(1.0), wrap), 0.0);
-                light = light * DOOR_GLOW * smoothstep(-0.4, 0.4, on_door(i, pos).z) + (max(faces.x, faces.y) > 0.0 && deep2 < LAMP_REACH_M * LAMP_REACH_M ? DOOR_THROUGH * faces * lamp_falls(deep2) * through_door(i, pos, off_m) : vec2(0.0));
+                light = light * smoothstep(-0.4, 0.4, on_door(i, pos).z) + (max(faces.x, faces.y) > 0.0 && deep2 < LAMP_REACH_M * LAMP_REACH_M ? lamp_pool(lamp_now[i].w * DOOR_THROUGH * faces * lamp_falls(deep2)) * through_door(i, pos, off_m) : vec2(0.0));
             } else if (max(light.x, light.y) > 0.0 && lamp_inside[i].w > 0.0) {
                 light *= lamp_free(i, off_m, lamp_now[i].xyz);
             }
         }
-        sum += lamp_now[i].w * light;
+        sum += light;
     }
     return sum;
 }
