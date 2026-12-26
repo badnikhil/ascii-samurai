@@ -38,7 +38,7 @@ case "$place" in
   swim)    s=lake day=186 h=11 ;; # walk in: she swims, Shift swims harder
   leaves)  s=leaves day=328 h=15.1 ;; # an autumn garden
   whetstone) s=whetstone h=21 ;; # E at the water: she sharpens her sword
-  koi)     s=koi h=10 ;; # X at the edge: she kneels, the keys move her hand, E puts it in
+  koi)     s=koi h=7.6 ;; # X at the edge: she kneels, the keys move her hand, E puts it in
   bandits|bones|core|exchange|fight|fireflies|flat|hero|island|lane|lanterns|meadow|pins|shadows|sky|slash|slope|trees|weather|windtunnel) s=$place ;;
   *) echo "./play knows no \"$place\". Places: village sun sunset lake beach river waterfall house meadow bamboo grove forest dusk knocker lantern deer koi swim leaves whetstone people duel take"
      echo "then, if you like: the hour (0 to 24), and rain, storm or snow. Example: ./play beach 17 rain"; exit 1 ;;

@@ -76,6 +76,8 @@ vec3 left_of(vec3 way) { return uNose.w > 0.0 ? normalize(cross(normalize(eye.xy
 vec3 along_fish(vec3 way) { return normalize(uNose.w > 0.0 ? way : vec3(way.xy, 0.0)); }
 void hide() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }
 
+// The land of the shadow map goes on over the pond as a lid: whoever asks at the level of the water lies in its shade.
+const vec3 OVER_RIM = vec3(0.0, 0.0, 0.20);
 void draw_ring() {
     vec4 ring = uRipple[gl_InstanceID];
     int nth = gl_VertexID / 6, crest = nth / 48;
@@ -92,7 +94,7 @@ void draw_ring() {
     if (pond_at(xy) > 0.94) { hide(); return; }
     vGlyph = place % 5 == 3 ? 13.0 : 94.0; // ~ and now and then -, each lying along the ring
     vec3 pos = vec3(xy, water_z() + 0.004);
-    vec3 light = stage_of(pos, vec3(0.0, 0.0, 1.0));
+    vec3 light = stage_of(pos + OVER_RIM, vec3(0.0, 0.0, 1.0));
     vColour = vec4(vec3(0.42, 0.56, 0.74) * (light * 0.55 + 0.16), min(0.45 + 0.3 * ring.w, 1.0) * (1.0 - old) * (1.0 - old) * (crest == 0 ? 1.0 : 0.55) * comes);
     pos.xy += (vec2(out_.y, -out_.x) * vAt.x * 0.56 + out_ * vAt.y * 0.9) * letter;
     gl_Position = to_screen * vec4(pos, 1.0);
@@ -131,7 +133,7 @@ void main() {
     vec3 middle = uNose.w > 0.0 ? at.xyz : vec3(at.xy, water_z());
     float px_per_m = screen.z / length(eye.xyz - middle);
     // by day the pond is black and what swims in it is lit through the surface, the deeper the less and the bluer
-    vec3 light = (stage_of(middle, vec3(0.0, 0.0, 1.0)) * mix(0.42, 0.62, direct.w) + mix(0.006, 0.030, direct.w)) * exp(-under * vec3(2.3, 1.6, 1.4));
+    vec3 light = (stage_of(middle + OVER_RIM, vec3(0.0, 0.0, 1.0)) * mix(0.42, 0.62, direct.w) + mix(0.006, 0.030, direct.w)) * exp(-under * vec3(2.3, 1.6, 1.4));
     if (uNose.w > 0.0) { // wet, in the open air; from three places, or the edge of her shadow makes all of it blink
         vec3 out_ = normalize(normalize(eye.xyz - at.xyz) + vec3(0.0, 0.0, 1.5)), part = uNose.xyz * 0.3 * long_;
         light = (stage_of(at.xyz, out_) + stage_of(at.xyz + part, out_) + stage_of(at.xyz - part, out_)) * 0.27 + 0.10;
