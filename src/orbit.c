@@ -100,8 +100,8 @@ OrbitView orbit_view(const Orbit *orbit, const Terrain *terrain, float alpha) {
     const float yaw = orbit->yaw_rad - (1 - alpha) * orbit->turned_rad;
     const float share = lerpf(orbit->prev_up, orbit->up, alpha), held = orbit->held_pitch;
     const float pitch =
-        held != 0 ? fmaxf(held, 0) : lerpf(pitch_at(distance_m), LOW_PITCH_RAD, share);
-    const float tilt = held != 0 ? fmaxf(-held, 0) : LOW_TILT_RAD * share;
+        held < 0 ? 0 : lerpf(held > 0 ? held : pitch_at(distance_m), LOW_PITCH_RAD, share);
+    const float tilt = held < 0 ? -held : LOW_TILT_RAD * share;
     const Vec3 fwd = { cosf(yaw) * cosf(pitch), sinf(yaw) * cosf(pitch), -sinf(pitch) };
     OrbitView view;
     view.eye = vec3_sub(target, vec3_scale(fwd, distance_m));
