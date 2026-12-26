@@ -191,7 +191,7 @@ vec3 lit_ground(vec2 xy, vec2 place, int kind, float trodden, float wet, Lit lit
     if (kind != ROCK) tint = mix(tint, vec3(0.060, 0.116, 0.036), 0.75 * smoothstep(0.10, 0.6, tuft.r)); // under the grass
     vec3 stage = less_orange(stage_facing(lit, normal)) * mix(0.45, 1.0, IS_LIGHT ? vShade : stand_shade(xy, 0.0));
     float slant = clamp(1.0 - 0.95 * rise, 0.18, 1.9);
-    vec3 seen = tint * max(here.y, 0.05) * slant * hollow * mix(1.0, 0.42, wet) * (stage + 0.05);
+    vec3 seen = tint * max(here.y, 0.05) * slant * hollow * mix(1.0, 0.42, wet) * (stage + 0.05 * horizon.w);
     seen *= mix(MOON_GAIN, DAY_GAIN, lit_rgb.w);
     return mix(mix(luminance(seen) * vec3(0.62, 0.98, 1.70), seen, 0.38), seen, lit_rgb.w); // little colour by the moon
 }

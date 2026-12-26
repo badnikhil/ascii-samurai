@@ -174,7 +174,7 @@ void leaf() {
     float tone = luck < 1.0 - 0.75 * roof * roof ? 0.36 : luck < 1.0 - 0.22 * roof * roof ? 1.05 : 2.2;
     tone *= own_light * (1.0 + 1.3 * turned * roof);
     vec3 light = mix(shade_rgb.rgb * 0.8, lit_rgb.rgb, roof * mix(0.6, faces, to_light.w));
-    vColour = green * tone * (light * 1.25 + 0.10) + green * (lamp_light(at, vec3(0.0, 0.0, -1.0)) + fly_lit(at)) * tone;
+    vColour = green * tone * (light * 1.25 + 0.10 * horizon.w) + green * (lamp_light(at, vec3(0.0, 0.0, -1.0)) + fly_lit(at)) * tone;
 }
 
 // Leaves that have fallen lie on the carpet of the land (land.glsl), a few sheaths of new culms among them.
@@ -269,7 +269,7 @@ vec4 stem() {
     vec3 colour = is_ring ? mix(green, vec3(0.62, 0.68, 0.52), 0.55) * mix(1.0, 1.5, clamp((vSigns - 1.0) / 3.0, 0.0, 1.0)) : green * (0.80 + 0.45 * unit(own)) * 1.35;
     float smooth_form = 0.30 + 0.95 * max(-0.75 * vAt.x + 0.66 * sqrt(max(1.0 - vAt.x * vAt.x, 0.0)), 0.0);
     float edge = smoothstep(0.80, 0.97, abs(vAt.x)) * 0.55; // the thin light along its outline
-    return vec4(BLACK + green * (0.20 * smooth_form + 0.20 * edge) * light + colour * (form + edge) * (light * 1.15 + 0.06) * ink, 1.0);
+    return vec4(BLACK + green * (0.20 * smooth_form + 0.20 * edge) * light + colour * (form + edge) * (light * 1.15 + 0.06 * horizon.w) * ink, 1.0);
 }
 
 // A leaf, on its twig or fallen: slim, broadest above its middle, pointed at both ends, and signs along it.

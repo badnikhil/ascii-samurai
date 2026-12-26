@@ -47,6 +47,7 @@ typedef struct {
     Rgbf glow;            /* and of a low sun in it, round where it stands */
     Vec3 to_sun;
     Rgbf dims, brights;   /* the grade: the hour's colour in what is dim and what is bright */
+    float of_noon;        /* how bright the land is at this hour against a clear noon, 0.18 .. 1 */
     float colourful;      /* 1: colours as they are */
     float day;    /* 0 night .. 1 day: how much of the colours the eye sees */
     float lamps;  /* 0 out .. 1 lit */

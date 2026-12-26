@@ -30,7 +30,7 @@ flat out float vNear; // 0: signs that the eye joins to a line, 1: signs that it
 const float TILE_M = 2.0;
 const uint TUFTS = 49u; // on a tile; fewer blades make all of them thinner, and none is lost
 const float FAR_READ_M = 16.0, READ_M = 8.0; // from the eye: on this way the signs come out one by one
-const float MOON_ON_TIPS = 8.0; // by night the light is on the tips and the ground stays black
+const float MOON_ON_TIPS = 5.0; // by night the light is on the tips and the ground stays black
 const uint NET = 7u;    // squares along a side of the tile
 const float UP_TO_RAD = 0.95; // off upright: a storm lays it no flatter, or nothing would stand
 
@@ -169,14 +169,14 @@ void main() {
         colour = colour * mix(1.3, 0.90, lit_rgb.w) + vec3(0.10, 0.17, 0.17) * 1.3 * gleam * (luck < 0.50 ? 0.35 : luck < 0.85 ? 0.9 : 2.6);
     }
     float open;
-    vec3 light = stage_unlit(mix(root, top, 0.7), normalize(vec3(0.0, 0.0, 1.0) + to_light.xyz * lit_rgb.w), open) * mix(0.42, 1.0, stand_shade(xy, long_ * 0.8));
+    vec3 light = stage_unlit(mix(root, top, 0.7), normalize(vec3(0.0, 0.0, 1.0) + to_light.xyz * lit_rgb.w * to_light.w - vec3(normalize(fwd.xy), 0.0) * (1.0 - to_light.w)), open) * mix(0.42, 1.0, stand_shade(xy, long_ * 0.8));
     // a blade has no side: whatever way the lamp stands, some of it faces there
     vec3 lamps = (lamp_seen(lamp_on_land(root).y) + fly_lit(root)) * mix(0.35, 1.0, open);
     light += lamps;
     float wave_light = gust_light(crest);
-    vColour = colour * (on_grass(light, is_down ? 0.4 : 0.25) * 1.25 + 0.12) * wave_light * mix(1.0, counts.w != 0 ? 0.90 : 1.0, lit_rgb.w); // in the lane a step back by day
+    vColour = colour * (on_grass(light, 0.80) * 1.25 + 0.12 * horizon.w) * wave_light * mix(1.0, counts.w != 0 ? 0.90 : 1.0, lit_rgb.w); // in the lane a step back by day
     vColour += luminance(colour) * lamps * 2.2; // green gives little of so red a light back, its wax and dry tips do
-    vTips = mix(colour, luminance(colour) * GOLDEN, max(GOLD, 0.30 + 0.50 * smoothstep(0.05, 0.45, (light.r - light.b) / max(light.r, 1e-3)))) * (light * mix(MOON_ON_TIPS, 2.5, lit_rgb.w) + 0.10) * wave_light * mix(0.6, 1.0, unit(hash_u(seed ^ 0x62u)));
+    vTips = mix(colour, luminance(colour) * GOLDEN, max(GOLD, 0.30 + 0.50 * smoothstep(0.05, 0.45, (light.r - light.b) / max(light.r, 1e-3)))) * (light * mix(MOON_ON_TIPS, 2.5, lit_rgb.w) + 0.10 * horizon.w) * wave_light * mix(0.6, 1.0, unit(hash_u(seed ^ 0x62u)));
     if (is_cut) vTips = vec3(0.52, 0.62, 0.31) * (light + 0.05) * mix(0.35, 1.0, luck); // the inside of a stem, as the stubs of low_grass
 }
 #else

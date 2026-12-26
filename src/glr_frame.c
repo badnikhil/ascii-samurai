@@ -60,7 +60,7 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
         .to_light = vec4_of(light->to_light, light->shaded),
         .direct = vec4_of_light(light->direct, light->day),
         .sky = vec4_of_light(light->sky, light->least),
-        .horizon = vec4_of_light(light->horizon, 0),
+        .horizon = vec4_of_light(light->horizon, light->of_noon),
         .zenith = vec4_of_light(light->zenith, 0),
         .glow = vec4_of_light(light->glow, 0),
         .to_sun = vec4_of(light->to_sun, 0),

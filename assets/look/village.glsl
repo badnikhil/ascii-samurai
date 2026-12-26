@@ -161,7 +161,7 @@ void main() {
     vec3 middle = vPos + vAcross * to_middle.x + vDown * to_middle.y;
     vec3 normal = dot(vNormal, eye.xyz - vPos) < 0.0 ? -vNormal : vNormal;
     vec3 stage = stage_of(middle + normal * 0.03, normal);
-    stage += mix(vec3(0.10, 0.12, 0.16), vec3(0.62, 0.60, 0.57), lit_rgb.w) * (0.35 + 0.65 * abs(dot(normal, fwd.xyz))); // the side to the eye is never quite black
+    stage += mix(vec3(0.10, 0.12, 0.16), vec3(0.62, 0.60, 0.57) * horizon.w, lit_rgb.w) * (0.35 + 0.65 * abs(dot(normal, fwd.xyz))); // the side to the eye is never quite black
     if (vStuff == PAPER) { outColour = vec4(paper(dx_m, dy_m, stage) * world_left(true), 1.0); return; }
     if (vStuff == STEP) {
         outColour = flat_stone(dx_m, dy_m, stage) * vec4(vec3(world_left()), 1.0);

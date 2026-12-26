@@ -102,13 +102,13 @@ void main() {
         float by_day = mix(1.25, 1.0, shade_rgb.w); // or the toe takes the soil away
         // the lamps shine under the stand of grass that hides sun and moon, and are asked once for soil and signs
         vec3 lamps = (lamp_seen(lamp_on_land(vPos).x) + fly_lit(vPos)) * mix(0.35, 1.0, open_);
-        vec3 fall = (stage + lamps) * by_day + 0.16, fall_here = (stage_unlit(vPos, normal, open_) * mix(0.25, 1.0, stand_shade(vPos.xy, 0.0)) + lamps) * by_day + 0.16;
+        vec3 fall = (stage + lamps) * by_day + 0.16 * horizon.w, fall_here = (stage_unlit(vPos, normal, open_) * mix(0.25, 1.0, stand_shade(vPos.xy, 0.0)) + lamps) * by_day + 0.16 * horizon.w;
         float dark = mix(1.0, 0.55, water.x) * (1.0 - band);
         outColour = vec4((BLACK + (soil * fall_here + what * mark * (0.45 + 0.55 * unit(hash_u(kind))) * fall) * dark + gleam * (0.02 + 0.5 * mark)) * world_left(), 1.0);
         return;
     }
     colour *= mix(1.0, 0.55, water.x) * (1.0 - band);
     colour += gleam * 1.8 / max(stage * mix(0.75, 1.35, level) + 0.14, 0.05);
-    outColour = vec4((BLACK + colour * (stage * mix(0.75, 1.35, level) + 0.14) * ink * mix(GROUND_BY_DAY, 1.0, shade_rgb.w)) * world_left(), 1.0);
+    outColour = vec4((BLACK + colour * (stage * mix(0.75, 1.35, level) + 0.14 * horizon.w) * ink * mix(GROUND_BY_DAY, 1.0, shade_rgb.w)) * world_left(), 1.0);
 }
 #endif
