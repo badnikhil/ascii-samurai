@@ -107,9 +107,6 @@ SwordLessons *hero_sword_learn(void) {
         lessons->move[LESSONS[i].id].moment = moment;
         lessons->move[LESSONS[i].id].moments = MOMENTS;
     }
-    /* the sword at her hip she steadies with her left hand, as one does who walks with it */
-    static const SwordKey WORN = { 0, { 0, 0.30f, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0 } };
-    lessons->move[MOVE_SHEATHED].keys = &WORN;
     return lessons;
 }
 

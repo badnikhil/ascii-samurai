@@ -10,6 +10,7 @@
 #define WALK_CLIP "assets/moves/recorded/her_walk_normal_loop_osuF1_B03_94-131.bvh"
 /* TASTE: she who was recorded walks in sports clothes. In a hakama, with a sword: quieter. */
 #define ARMS_SWING 0.6f
+#define LEFT_SWINGS 0.3f /* that arm hangs by the sheath */
 #define HIPS_SWING 0.85f
 #define HIPS_RISE 0.55f
 
@@ -82,7 +83,11 @@ static void quieten(HeroWalk *walk) {
     for (int32_t k = 0; k < FLOATS; k++) {
         const bool is_arm = k >= (int32_t)(offsetof(WalkMoment, upper) / sizeof(float));
         const bool is_rise = k == (int32_t)(offsetof(WalkMoment, rise_m) / sizeof(float));
-        const float share = is_arm ? ARMS_SWING : is_rise ? HIPS_RISE : HIPS_SWING;
+        const int32_t arm_k = k - (int32_t)(offsetof(WalkMoment, upper) / sizeof(float));
+        const bool is_left = arm_k / 3 % SIDE_COUNT == SIDE_LEFT;
+        const float share = is_arm    ? is_left ? LEFT_SWINGS : ARMS_SWING
+                            : is_rise ? HIPS_RISE
+                                      : HIPS_SWING;
         float middle = 0;
         for (int32_t i = 0; i < WALK_MOMENTS; i++) {
             middle += ((float *)&walk->at[i])[k] / WALK_MOMENTS;
