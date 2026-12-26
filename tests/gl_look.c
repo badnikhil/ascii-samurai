@@ -96,8 +96,9 @@ TEST(what_only_some_places_have_can_be_left_out_there) {
 /* it takes light and gives none; what it takes from her is only the glow of the world on her */
 TEST_F(Studio, dimming_darkens_the_world_and_not_her) {
     fixture->scene.blow.breath_steps = 25;
-    REQUIRE(take(fixture, (Change){ .no_dim = true }, whole));
-    REQUIRE(take(fixture, (Change){ 0 }, other));
+    /* without the colours of the hour: they make what is dimmer bluer, on her edge too */
+    REQUIRE(take(fixture, (Change){ .no_dim = true, .tricks_off = LOOK_GRADE }, whole));
+    REQUIRE(take(fixture, (Change){ .tricks_off = LOOK_GRADE }, other));
     int64_t was = 0, is = 0;
     int32_t brighter = 0;
     for (int32_t i = 0; i < FB_W * FB_H * 3; i++) {

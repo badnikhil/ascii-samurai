@@ -20,6 +20,7 @@ typedef struct {
     Grid hud;
     GlrFrame picture;
     bool gl_open;
+    bool is_warm; /* it has drawn once: see take() */
 } Studio;
 
 /* two pictures; too large for the stack */

@@ -95,6 +95,12 @@ bool take(Studio *studio, Change change, uint8_t *out_px) {
     studio->look.fresh_m -= change.fresh_down_m;
     LookWater *water = studio->look.land.water;
     studio->look.land.water = change.no_land ? NULL : water;
+    /* A Radeon keeps the depth of its first picture packed until somebody reads it, a few
+     * millimetres off on large flat ground: a ray in the pond then ends elsewhere. */
+    if (!studio->is_warm) {
+        glr_draw(&studio->picture);
+        studio->is_warm = true;
+    }
     glr_draw(&studio->picture);
     studio->look.land.water = water;
     studio->look.set.pond = pond;
