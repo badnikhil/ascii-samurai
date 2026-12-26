@@ -31,6 +31,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     Vec4 on_rings;
     Vec4 swimmer;
     Vec4 dims, brights;
+    Vec4 yards;
 } FrameBlock;
 
 static GLuint buffer;
@@ -110,6 +111,8 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
         .on_rings = glr_rings_place(look),
         .dims = vec4_of_light(light->dims, light->colourful),
         .brights = vec4_of_light(light->brights, look->lamp_eye.blind),
+        .yards = { look->yards.low_m.x - o.x, look->yards.low_m.y - o.y,
+                   look->yards.cells ? 1 / (LOOK_YARDS_CELLS * LOOK_YARDS_CELL_M) : 0, 0 },
     };
     add_snow(&block, look);
     memcpy(block.spheres, look->spheres, sizeof block.spheres);

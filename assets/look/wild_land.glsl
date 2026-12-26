@@ -235,6 +235,11 @@ int kind_at(vec2 xy, vec2 place, vec4 water, float z, out vec2 aside) {
     if (HAS_WATER && (kind == SAND || kind == WET_SAND)) kind = above < 0.30 + 0.10 * (rough_at(place, 17.0) - 0.5) + 0.07 * (grain(place, 0.8).g - 0.5) ? WET_SAND : SAND;
     return kind;
 }
+// flat stones in the wet round the well and under the drip of a roof, else hardly any; asked at the middle of the stone's cell, or a border cuts it
+float stones_share(vec2 xy, vec2 place) {
+    Yard there = yard_at(xy + middle_of(place, 0.60) - place);
+    return 0.015 + 0.60 * smoothstep(0.50, 0.75, there.damp) * (1.0 - there.walked);
+}
 // what the sea has left on the sand: shells everywhere, more in a line as high as the last flood
 vec3 washed_up(vec2 xy, vec2 place, float px_m, int kind, vec3 seen, vec3 light) {
     float above = height_at(xy) - origin.w;
@@ -426,7 +431,9 @@ void main() {
     }
     // the dear part, the ground itself, only where it is seen: not under closed grass or a stone
     bool is_hidden = low.a > 0.97 || max(large.x, small.x) >= 0.0;
-    vec3 seen = is_hidden ? vec3(0.0) : lit_ground(xy, place, kind, -water.w, wet, lit, frays);
+    Yard yard = yard_frayed(xy, place);
+    if (kind != EARTH && kind != TRODDEN) yard.is_there = false;
+    vec3 seen = is_hidden ? vec3(0.0) : lit_ground(xy, place, yard.is_there ? TRODDEN : kind, yard.is_there ? 0.5 : -water.w, wet, lit, frays); // 0.5: no ruts of its own
     if (HAS_WATER && kind == WET_SAND) seen += 0.10 * sky_colour(normalize(vec3(way_in.xy, -way_in.z))) * smoothstep(0.30, 0.02, z - origin.w);
     if (is_wet) {
         seen = under_clouds(water_over(water, top, stone, not_shaded, seen, px_m, way_in), xy);
@@ -439,14 +446,15 @@ void main() {
             float fallen = texture(uFallen, (at + 0.5) / vec2(textureSize(uFallen, 0))).r;
             fallen = step(0.01, fallen) * smoothstep(0.28, 0.62, fallen + 0.20 * frayed + 0.25 * (vSlow.y - 0.5));
             seen = mix(seen, luminance(seen) * vec3(1.65, 1.28, 0.66), fallen);
-            seen *= signs;
+            if (!yard.is_there) seen *= signs;
         }
         vec3 light = less_orange(stage_facing(lit, up)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w);
+        if (yard.is_there && !is_hidden) seen = yard_ground(yard, seen, kind_signs(place, px_m, TRODDEN), place, px_m, light);
         if (!IS_PLAIN && max(large.x, small.x) > -0.45) {
             seen = boulder_over(seen, place, small, 0.36, light, px_m, 1.0 - 0.45 * wet);
             seen = boulder_over(seen, place, large, 0.95, light, px_m, 1.0 - 0.45 * wet);
         } else if (kind == TRODDEN) {
-            seen = boulder_over(seen, place, boulder(place, 0.60, 0.10 - 0.06 * smoothstep(0.6, 0.95, -water.w), 64u), 0.60, light, px_m, 0.9);
+            seen = boulder_over(seen, place, boulder(place, 0.60, yard.is_there ? stones_share(xy, place) : 0.10 - 0.06 * smoothstep(0.6, 0.95, -water.w), 64u), 0.60, light, px_m, 0.9);
         }
         if (HAS_WATER && (kind == SAND || kind == WET_SAND)) seen = washed_up(xy, place, px_m, kind, seen, stage_facing(lit, up) * mix(MOON_GAIN, 1.0, lit_rgb.w));
         if (HAS_WATER && water.w > 0.05) { // a brook: threads of water between the stones

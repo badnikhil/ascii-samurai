@@ -146,7 +146,8 @@ TEST(every_shader_of_the_world_knows_the_dimming) {
         "sky_shade.glsl",
         "rings.glsl",        "strewn.glsl",    "lamps.glsl",        "lamp_ground.glsl",
         "lamp_shadow.glsl",  "letter_lamps.glsl", "meadow.glsl",    "falling_water.glsl",
-        "still_water.glsl",  "snow.glsl",      "footprints.glsl" /* they multiply what is there */
+        "still_water.glsl",  "yards.glsl",     "snow.glsl",
+        "footprints.glsl" /* they multiply what is there */
     };
     static char text[1 << 16];
     DIR *folder = opendir("assets/look");

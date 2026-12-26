@@ -25,6 +25,7 @@ static struct {
     const float *height_from; /* the terrain that uHeight holds */
     uint32_t land_made;       /* and the LookLand of uGround and uWater */
     uint32_t map_hash;
+    uint32_t yards_made;  /* of the LookYards */
     uint32_t shelter_key; /* of the Snow whose uShelter it is */
     bool has_map;
 } T;
@@ -47,6 +48,7 @@ bool glr_textures_init(const GlrTextureSizes *sizes) {
     clouds_init();
     land_textures_init();
     flat_texture(UNIT_TOPS, GL_NEAREST);
+    flat_texture(UNIT_YARDS, GL_LINEAR);
     flat_texture(UNIT_CELLS, GL_NEAREST);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, T.text_cols, T.text_rows, 0, GL_RGBA, GL_UNSIGNED_BYTE,
                  NULL);
@@ -276,6 +278,12 @@ static void upload_land(const LookScene *look) {
         T.fallen_hash = look->bamboo.planted_hash;
         glr_unit_activate(UNIT_FALLEN);
         glr_bamboo_fallen(&look->bamboo);
+    }
+    if (look->yards.cells && T.yards_made != look->yards.made) {
+        T.yards_made = look->yards.made;
+        glr_unit_activate(UNIT_YARDS);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, LOOK_YARDS_CELLS, LOOK_YARDS_CELLS, 0, GL_RGBA,
+                     GL_UNSIGNED_BYTE, look->yards.cells);
     }
     if (T.shelter_key != look->snow->shelter_key) {
         T.shelter_key = look->snow->shelter_key;

@@ -100,6 +100,7 @@ bool look_scene_init(LookScene *look) {
 
 void look_scene_shutdown(LookScene *look) {
     look_land_free(&look->land);
+    look_yards_free(&look->yards);
     village_look_free(&look->village);
     look_fall_free(&look->fall);
     free(look->tiles);
@@ -150,6 +151,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     collect_living(look, from);
     look->about = from->orbit->tripod.stands ? from->orbit->tripod.to : look->her;
     collect_village(look, &sim->village);
+    look_yards_collect(&look->yards, &sim->village, &sim->ways);
     look_knocker_collect(look, &sim->knocker, from->alpha);
     look_tapers_collect(look, &sim->villagers, from->alpha);
     collect_lamps(look, sim, from->alpha);
