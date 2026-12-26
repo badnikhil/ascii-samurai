@@ -18,6 +18,7 @@ typedef struct { /* the sides of the picture, to ask what is in it */
 static void collect_map(LookGrass *out, const Grass *grass);
 static LookTuft tuft_at(const LookGrass *look, const Grass *grass, int32_t cell);
 static int16_t lean_code(float rad);
+static void add_tile(LookScene *look, const Sight *sight, Vec2 middle);
 static Sight sight_of(const LookScene *look);
 
 void look_grass_collect(LookGrass *out, const Grass *grass, float alpha) {
@@ -48,39 +49,48 @@ void look_grass_collect(LookGrass *out, const Grass *grass, float alpha) {
 }
 
 void look_tiles_collect(LookScene *look) {
-    const Vec3 eye = look->camera.eye;
+    const Vec3 eye = look->camera.eye, fwd = look->camera.fwd;
     const Sight sight = sight_of(look);
-    const Terrain *land = look->terrain;
     const int32_t reach = (int32_t)(GRASS_REACH_M / LOOK_TILE_M);
     const int32_t mid_x = floor_to_i32(eye.x / LOOK_TILE_M);
     const int32_t mid_y = floor_to_i32(eye.y / LOOK_TILE_M);
+    /* PERF: from near to far: what a blade hides need not be drawn. The card's time for the grass
+     * was a sixth longer the other way round. */
+    const bool goes_by_x = fabsf(fwd.x) > fabsf(fwd.y);
+    const int32_t to_x = fwd.x < 0 ? -1 : 1, to_y = fwd.y < 0 ? -1 : 1;
     look->tile_count = 0;
-    for (int32_t dy = -reach; dy <= reach; dy++) {
-        const float y = (float)((mid_y + dy) * LOOK_TILE_M) + LOOK_TILE_M / 2.0f;
-        const int32_t half = (int32_t)sqrtf((float)(reach * reach - dy * dy));
-        if (y < 0 || y > land->last_y_m) {
-            continue;
-        }
-        for (int32_t dx = -half; dx <= half; dx++) {
-            const float x = (float)((mid_x + dx) * LOOK_TILE_M) + LOOK_TILE_M / 2.0f;
-            Vec3 way = { x - eye.x, y - eye.y, 0 };
-            const float aside_m = fabsf(vec3_dot(way, sight.right));
-            const float level_m = vec3_dot(way, sight.fwd);
-            if (aside_m > sight.across * (fabsf(level_m) + TILE_DROP_M) + sight.slack_m || x < 0 ||
-                x > land->last_x_m) {
-                continue;
-            }
-            way.z = terrain_height(land, x, y) + 0.5f - eye.z;
-            const float ahead_m = vec3_dot(way, sight.fwd);
-            if (ahead_m < -TILE_TALL_M || aside_m > sight.across * ahead_m + sight.slack_m ||
-                fabsf(vec3_dot(way, sight.up)) > sight.over * ahead_m + sight.slack_m ||
-                look->tile_count == LOOK_TILES_MAX) {
-                continue;
-            }
-            look->tiles[look->tile_count++] =
-                (LookTile){ x - LOOK_TILE_M / 2.0f, y - LOOK_TILE_M / 2.0f };
+    for (int32_t far = -reach; far <= reach; far++) {
+        const int32_t half = (int32_t)sqrtf((float)(reach * reach - far * far));
+        for (int32_t aside = -half; aside <= half; aside++) {
+            const int32_t dx = to_x * (goes_by_x ? far : aside);
+            const int32_t dy = to_y * (goes_by_x ? aside : far);
+            add_tile(look, &sight,
+                     (Vec2){ (float)((mid_x + dx) * LOOK_TILE_M) + LOOK_TILE_M / 2.0f,
+                             (float)((mid_y + dy) * LOOK_TILE_M) + LOOK_TILE_M / 2.0f });
         }
     }
+}
+
+/* the tile round that place, if any of it is in the picture */
+static void add_tile(LookScene *look, const Sight *sight, Vec2 middle) {
+    const Terrain *land = look->terrain;
+    const Vec3 eye = look->camera.eye;
+    Vec3 way = { middle.x - eye.x, middle.y - eye.y, 0 };
+    const float aside_m = fabsf(vec3_dot(way, sight->right));
+    const float level_m = vec3_dot(way, sight->fwd);
+    if (aside_m > sight->across * (fabsf(level_m) + TILE_DROP_M) + sight->slack_m || middle.x < 0 ||
+        middle.y < 0 || middle.x > land->last_x_m || middle.y > land->last_y_m) {
+        return;
+    }
+    way.z = terrain_height(land, middle.x, middle.y) + 0.5f - eye.z;
+    const float ahead_m = vec3_dot(way, sight->fwd);
+    if (ahead_m < -TILE_TALL_M || aside_m > sight->across * ahead_m + sight->slack_m ||
+        fabsf(vec3_dot(way, sight->up)) > sight->over * ahead_m + sight->slack_m ||
+        look->tile_count == LOOK_TILES_MAX) {
+        return;
+    }
+    look->tiles[look->tile_count++] =
+        (LookTile){ middle.x - LOOK_TILE_M / 2.0f, middle.y - LOOK_TILE_M / 2.0f };
 }
 
 uint8_t look_grass_share_cut(const Grass *grass, int32_t cell) {

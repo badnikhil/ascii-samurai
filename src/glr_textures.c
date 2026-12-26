@@ -98,7 +98,7 @@ void glr_textures_bind(void) {
     }
 }
 
-void glr_textures_upload(const LookScene *look, const GlrLayer *text) {
+void glr_textures_upload(const LookScene *look) {
     upload_land(look);
     glr_unit_activate(UNIT_TUFT_NEAR);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, GL_RGBA,
@@ -106,14 +106,13 @@ void glr_textures_upload(const LookScene *look, const GlrLayer *text) {
     glr_unit_activate(UNIT_LEAN);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, GL_RG, GL_SHORT,
                     look->grass.lean);
-    glr_unit_activate(UNIT_RAIN_ON_LAND);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, GL_RG,
-                    GL_UNSIGNED_BYTE, look->wet);
+    if (look->is_wet) { /* in dry weather no shader asks for it */
+        glr_unit_activate(UNIT_RAIN_ON_LAND);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, GL_RG,
+                        GL_UNSIGNED_BYTE, look->wet);
+    }
     glr_unit_activate(UNIT_WIND);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, WIND_NODES, WIND_NODES, GL_RG, GL_FLOAT, look->wind);
-    glr_unit_activate(UNIT_CELLS);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, T.text_cols, T.text_rows, GL_RGBA, GL_UNSIGNED_BYTE,
-                    text->grid->cells);
 }
 
 void glr_unit_activate(LookUnit unit) {

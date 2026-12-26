@@ -26,6 +26,6 @@ MUST_CHECK bool glr_textures_strew(GLuint empty_vao);
 void glr_textures_shutdown(void);
 GLuint glr_texture_of(LookUnit unit);
 void glr_textures_bind(void); /* each on its unit */
-void glr_textures_upload(const LookScene *look, const GlrLayer *text);
+void glr_textures_upload(const LookScene *look);
 void glr_unit_activate(LookUnit unit);
 #endif

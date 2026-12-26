@@ -59,6 +59,7 @@
                                                                   glGetQueryObjectui64v)           \
                                                                     X(PFNGLDELETEQUERIESPROC,      \
                                                                       glDeleteQueries)             \
+    X(PFNGLSCISSORPROC, glScissor)                                                                 \
     X(PFNGLCOLORMASKPROC, glColorMask)                                                             \
     X(PFNGLUNIFORM4IVPROC, glUniform4iv)                                                           \
     X(PFNGLUNIFORM4FVPROC, glUniform4fv)                                                           \

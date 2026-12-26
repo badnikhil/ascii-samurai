@@ -14,6 +14,7 @@
 #include "glr_land.h"
 #include "glr_life.h"
 #include "glr_mesh.h"
+#include "glr_overlay.h"
 #include "glr_people.h"
 #include "glr_programs.h"
 #include "glr_rain.h"
@@ -49,7 +50,7 @@ static bool samples_target_init(void);
 static bool picture_target_init(void);
 static bool her_target_init(void);
 static void buffers_init(void);
-static void upload(const LookScene *look, const GlrLayer *text);
+static void upload(const LookScene *look);
 static void draw_shadows(const LookScene *look);
 static void draw_lamp_shadows(const LookScene *look);
 static void draw_picture(const LookScene *look);
@@ -90,7 +91,7 @@ bool glr_look_init(const GlrLookConfig *config) {
 
 void glr_look_draw(const LookScene *look, const GlrLayer *text, GlrTarget target) {
     glr_textures_bind();
-    upload(look, text);
+    upload(look);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
     draw_shadows(look);
@@ -218,10 +219,10 @@ static void buffers_init(void) {
     glBindVertexArray(L.empty_vao);
 }
 
-static void upload(const LookScene *look, const GlrLayer *text) {
+static void upload(const LookScene *look) {
     glr_frame_upload(look, L.width, L.height, L.work == &LIGHT);
     glr_lamps_upload(look);
-    glr_textures_upload(look, text);
+    glr_textures_upload(look);
     glr_unit_activate(UNIT_FLY_LIGHT);
     glr_life_upload_light(&look->life);
     glr_fall_upload(look, FIRST_UNIT + UNIT_FALL);
@@ -437,15 +438,7 @@ static void develop(const LookScene *look, const GlrLayer *text, GlrTarget targe
     glViewport((GLint)target.x, (GLint)target.y, (GLsizei)target.w, (GLsizei)target.h);
     glr_program_use(PROGRAM_DEVELOP, PASS_PICTURE);
     glDrawArrays(GL_TRIANGLES, 0, 3);
-    glr_program_use(PROGRAM_OVERLAY, PASS_PICTURE);
-    glUniform4f(glr_program_place(PROGRAM_OVERLAY, "uView"), target.x, target.y, target.w,
-                target.h);
-    glUniform3f(glr_program_place(PROGRAM_OVERLAY, "uPlace"), (float)L.width, (float)L.height,
-                1 - text->dim_below);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
-    glDisable(GL_BLEND);
+    glr_overlay_draw(text, target, L.width, L.height);
 }
 
 static bool is_off(const LookScene *look, uint32_t trick) {
