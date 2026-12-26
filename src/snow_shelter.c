@@ -11,6 +11,7 @@
 #define SHADE_REACH_M 9.0f  /* no farther from a roof is its shade asked for */
 #define ROOF_LEAST_M 1.0f   /* over the ground: a veranda is no roof */
 #define UNDER_LEAVES 90     /* a crown lets some of it through */
+#define SEAM 0.02f /* two slopes that meet leave no gap at the ridge */
 #define NO_ROOF_M -1e9f
 
 typedef struct {
@@ -78,7 +79,7 @@ static float roof_over(const SnowAround *around, Vec2 at, float ground_m, uint8_
         const Vec2 part = { off.x / cover->half_m.x, off.y / cover->half_m.y };
         const float out = cover->is_round ? vec2_len(part) : fmaxf(fabsf(part.x), fabsf(part.y));
         const float over_m = cover->top_m + vec2_dot(off, cover->rise);
-        if (out < 1 && over_m > ground_m + ROOF_LEAST_M) {
+        if (out < 1 + SEAM && over_m > ground_m + ROOF_LEAST_M) {
             const uint8_t open = cover->surface == RAIN_ON_LEAVES ? UNDER_LEAVES : 0;
             *out_open = open < *out_open ? open : *out_open;
             top_m = fmaxf(top_m, over_m);

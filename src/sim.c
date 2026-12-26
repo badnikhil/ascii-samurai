@@ -111,7 +111,7 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     koi_init(&sim->koi, rng_stream_seed(config->seed, RNG_STREAM_KOI));
     koi_catch_init(&sim->koi_catch, rng_stream_seed(config->seed, RNG_STREAM_KOI) + 1);
     /* 11 ground */
-    if (!snow_init(&sim->snow)) {
+    if (!snow_init(&sim->snow) || !bamboo_snow_init(&sim->bamboo_snow, &sim->bamboo)) {
         goto fail;
     }
     /* 12 fire */
@@ -136,6 +136,7 @@ void sim_shutdown(Sim *sim) {
     /* 13 objects */
     /* 12 fire */
     /* 11 ground */
+    bamboo_snow_shutdown(&sim->bamboo_snow);
     snow_shutdown(&sim->snow);
     /* 10 water */
     puddles_shutdown(&sim->puddles);
@@ -251,6 +252,8 @@ void sim_step(Sim *sim, const Input *in) {
         const Vec3 goes = sim->world.ents[sim->hero_entity].vel;
         snow_tread(&sim->snow, &sim->terrain, &sim->gait, hypotf(goes.x, goes.y));
     }
+    bamboo_snow_step(&sim->bamboo_snow, &sim->bamboo, &sim->snow,
+                     clock_calendar_dt_s(&sim->clock) / (float)CLOCK_HOUR_S, SIM_DT_S);
     /* 12 fire */
     /* 13 objects */
     /* 14 particles */
@@ -337,6 +340,7 @@ uint32_t sim_hash(const Sim *sim) {
         fnv1a_bytes(FNV1A_OFFSET_BASIS, &sim->waterfall.fullness, sizeof sim->waterfall.fullness),
         /* 11 ground */
         snow_hash(&sim->snow),
+        bamboo_snow_hash(&sim->bamboo_snow),
         /* 12 fire */
         /* 13 objects */
         katana_hash(&sim->thrown),

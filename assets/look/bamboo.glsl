@@ -40,6 +40,7 @@ const int STEM_JOINTS = 14;
 // gust that runs through the grass (wave_at). Its leaves are not: they turn up their pale sides.
 // crest: 0 between the fronts, 1 where it blows hardest.
 vec2 lean_;
+float snowy() { return max(aLeafy - 1.0, 0.0); } // how much snow is in its crown, 0..1
 float crest;
 void lean_now() {
     crest = aLeafy > 0.5 ? wave_at(aFoot.xy) : 0.0;
@@ -198,7 +199,7 @@ Twig twig_of(int nth) {
     return twig;
 }
 vec3 on_twig(Twig twig, float along) {
-    vec3 rise = twig.up * 0.55 * along - vec3(0.0, 0.0, 0.85 * along * along * along);
+    vec3 rise = twig.up * 0.55 * along * (1.0 - 0.9 * snowy()) - vec3(0.0, 0.0, (0.85 + 0.25 * snowy()) * along * along * along); // the snow bends them down
     vec3 at = twig.foot + twig.reach * (twig.out_ * 0.9 * along + rise + twig.lag * along * along);
     return over_ground(at, unit(twig.own));
 }
@@ -285,6 +286,8 @@ void leaf() {
     tone *= own_light * (1.0 + 1.3 * turned * roof);
     vec3 light = mix(shade_rgb.rgb * 0.8, lit_rgb.rgb, roof * mix(0.6, faces, to_light.w));
     vColour = green * tone * (light * 1.25 + 0.10) + green * (lamp_light(at, vec3(0.0, 0.0, -1.0)) + fly_lit(at)) * tone;
+    float white = min(1.9 * snowy(), 1.0) * mix(0.55, 1.15, roof) * mix(0.6, 1.2, along);
+    if (unit(hash_u(two ^ 19u)) < white) vColour = snow_light(light + lamp_light(at, vec3(0.0, 0.0, 1.0)), 1.0, normalize(vec3(out_.xy * 0.4, 1.0))) * mix(0.75, 1.25, luck);
 }
 
 // Leaves that have fallen lie on the carpet of the land (land.glsl), a few sheaths of new culms among them.
