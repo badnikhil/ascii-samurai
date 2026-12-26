@@ -48,7 +48,7 @@ vec3 stage_here(vec3 normal) { // stage_of, with the light of the lamps from the
 }
 void main() {
     if (uMirror <= 0.0 && is_under_water(vPos)) discard;
-    if (is_thing(vStuff) && is_cut_away(vPos)) discard;
+    if (is_thing(vStuff) && is_cut_away(hung(vPos, uint(vPart)))) discard;
     if (uPass == 3) { outColour = vec4(0.0, 0.0, 0.0, 1.0); return; }
     if (uMirror > 0.0 && pond.z <= 0.0 && (vPos.z < water_z() || length(water_at(vPos.xy).yz) > STILL_MPS)) discard; // what stands in the water has no picture there, nor in a river
     if (uMirror > 0.0 && (vStuff == 25 || vStuff == 26)) discard; // BARK, NEEDLE: a pine torn by ripples is only shreds

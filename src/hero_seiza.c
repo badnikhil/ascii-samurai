@@ -23,6 +23,7 @@
 #define HAT_LIES_M { 0.16f, 0.50f, -0.022f } /* ahead, to the left, over the floor */
 #define GRIP_M 0.055f /* behind the guard */
 #define PALM_M (0.5f * HAND_M)
+#define SWORD_BACK_M 0.24f /* farther back than by the river: the hilt lay over the fire */
 #define CLEARS_HER_M 0.20f /* the sheath, round before her */
 #define CLOTH_EASE_S 0.45f
 #define LOOKS_DOWN_RAD 0.16f /* into the fire */
@@ -40,6 +41,8 @@ void hero_seiza_down(HeroSeiza *seiza, HeroSit *sit, Vec3 at, float heading_rad,
     *seiza = (HeroSeiza){ .is_on = true, .has_hat = has_hat };
     hero_sit_down(sit, at, heading_rad);
     sit->sits = false;
+    sit->laid.guard = vec3_sub(sit->laid.guard, (Vec3){ SWORD_BACK_M * cosf(heading_rad),
+                                                        SWORD_BACK_M * sinf(heading_rad), 0 });
     sit->eyes_open = sit->eyes_to = 1;
     hero_sit_bow(sit, LOOKS_DOWN_RAD, DOWN_S);
 }

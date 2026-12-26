@@ -112,7 +112,7 @@ void main() {
     float open;
     vec3 unlit = stage_unlit(pos + aNormal * 0.02, aNormal, open), lamps = lamp_seen(stuff == SHOJI ? 0.0 : aLamps.x);
     unlit += vec3(0.80, 0.90, 1.15) * 0.22 * max(facing, 0.0); // the side to the eye is never quite black
-    unlit *= under_sky(pos);
+    if (under_sky(pos) < 1.0) unlit = unlit * under_sky(pos) + BOUNCED * WARM; // what walls and floor throw back: in her shadow the boards still have their signs
     vec3 stage = unlit + (lamps + fly_lit(pos)) * mix(0.35, 1.0, open);
     vec3 still = unlit + lamp_seen_still(aLamps.y) * mix(0.35, 1.0, open); // chooses the sign
     float level = clamp(pow(luminance(still), 0.6) * (0.55 + 0.45 * facing) + 0.24 * (any - 0.5), 0.0, 0.999);
@@ -135,7 +135,7 @@ void main() {
     if (stuff == NEEDLE) seen *= min(1.0, mix(0.70, 0.33, lit_rgb.w) / max(luminance(seen), 1e-3)); // no single needle glows, by day none outshines her
     if (stuff == FLAG || stuff == ROCK) seen *= mix(1.0, 0.42, lit_rgb.w); // or they outshine her
     bool is_sign = stuff == NEEDLE || stuff == BARK; // it turns to the eye
-    float size = is_sign ? 1.0 - uMirror : facing < 0.04 || is_cut_away(pos) ? 0.0 : 1.0; // the pine is left out of the water
+    float size = is_sign ? 1.0 - uMirror : facing < 0.04 || is_cut_away(hung(pos, aLamp)) ? 0.0 : 1.0; // the pine is left out of the water
     vAt = corner * 0.5 + 0.5;
     if (is_sign) { // in the plane of the picture, or it is squeezed
         across = normalize(cross(way, aGrain));

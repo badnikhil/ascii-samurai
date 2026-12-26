@@ -16,7 +16,7 @@
 #define OVER_DOORS_M (LANE_DOOR_TOP_M + 0.05f)
 #define ROOF_GONE 0.30f /* of the way that the picture opens */
 #define WALLS_SINK 0.62f
-#define LANTERN_HALF_M 0.27f
+#define GOES_OUT_M 0.3f /* the cut is so far over its hook when a lantern begins to go out */
 #define EAVES_M 0.85f /* the roof and the lanterns reach so far beyond the house */
 
 static void open_house(LookScene *look, const Dwelling *house, float alpha);
@@ -63,7 +63,8 @@ static void put_out_lanterns(LookScene *look) {
     for (int32_t i = 0; i < LAMPS_SHINING; i++) {
         LampLight *light = &look->lamps.lights[i];
         if (light->lamp >= 0 && look->set.lamp[light->lamp].kind == LAMP_HANGS) {
-            light->now *= clampf((look->cut.in.w - light->at.z) / LANTERN_HALF_M, 0, 1);
+            const float hook = look->lamps.state[light->lamp].z;
+            light->now *= clampf((look->cut.in.w - hook) / GOES_OUT_M, 0, 1);
         }
     }
 }
