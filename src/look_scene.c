@@ -34,8 +34,8 @@
 #define FALL_MORE_SHOWN 0.6f /* what is there already hides a part of what comes in addition */
 #define FULL_LOAD_N 500.0f
 
-/* the longest first: she, the ground, the men; then the wind and the tiles */
-enum { PART_HER, PART_GROUND, PART_MEN, PARTS_BESIDES = PART_MEN + 2 };
+/* the longest first: she, the trees, the ground, the men; then the wind and the tiles */
+enum { PART_HER, PART_TREES, PART_GROUND, PART_MEN, PARTS_BESIDES = PART_MEN + 2 };
 
 typedef struct {
     LookScene *look;
@@ -141,7 +141,6 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look_things_collect(look, from);
     look_stones_collect(look, from);
     collect_bamboo(look, from);
-    collect_trees(look, from);
     const LookMoment moment = { look->origin, (1 - from->alpha) * SIM_DT_S,
                                 sim->ground.calendar_day };
     look_clippings_collect(&look->clippings, &sim->clippings, &moment);
@@ -277,6 +276,8 @@ static void collect_part(void *about, int32_t part) {
     const int32_t man = part - PART_MEN, men = folk_work_parts(&living->folk);
     if (part == PART_HER) {
         collect_her(look, living->from, living->carried_m);
+    } else if (part == PART_TREES) { /* seen level a forest takes as long as she does */
+        collect_trees(look, living->from);
     } else if (part == PART_GROUND) {
         look_grass_collect(&look->grass, &sim->grass, living->from->alpha);
         look_wet_collect(look, &sim->puddles, &sim->grass);
