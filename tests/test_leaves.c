@@ -1,5 +1,6 @@
 /* Leaves: how fast they fall and where to, what takes them up again; they change nothing. */
 #include <math.h>
+#include <stdlib.h>
 
 #include "check.h"
 
@@ -61,7 +62,7 @@ static void lay(Garden *garden, Vec2 middle, float half_m, int32_t count) {
         const Vec3 at = { middle.x + half_m * (2 * hash_unit(0, 2, own) - 1),
                           middle.y + half_m * (2 * hash_unit(1, 2, own) - 1), 1 };
         Leaf leaf = leaf_new(LEAF_MAPLE, at, 330, own);
-        const LeafRest rest = leaf_rest_under(garden->leaves->tops, &garden->sim, at, own);
+        const LeafRest rest = leaf_rest_under(garden->leaves->tops, &garden->sim, at, own, true);
         leaf_comes_to_rest(garden->leaves, &leaf, &rest);
     }
 }
@@ -133,6 +134,31 @@ TEST_F(Garden, an_edge_parts_a_leaf_in_two) {
     CHECK(fixture->leaves->flying[0].mark.along[3] != 0);
 }
 
+TEST_F(Garden, a_leaf_stays_on_her_while_she_stands_and_falls_off_when_she_runs) {
+    fixture->sim.hero_has_hat = true;
+    step(fixture, 5, (Vec2){ 0, 0 }, false);
+    const LeafSeats seats = leaf_seats_on_her(&fixture->sim);
+    const Vec3 top = seats.all[SEAT_HEAD].top;
+    for (uint32_t i = 0; i < 6; i++) {
+        const Leaf leaf = leaf_new(LEAF_MAPLE, (Vec3){ top.x, top.y, top.z + 0.5f }, 330, i);
+        CHECK(leaf_fly(fixture->leaves, &leaf));
+    }
+    step(fixture, 240, (Vec2){ 0, 0 }, false);
+    CHECK(fixture->leaves->flying_count >= 1); /* the others are down */
+    CHECK_INT(fixture->leaves->flying[0].state, LEAF_ON_HER);
+    step(fixture, 300, (Vec2){ 1, 0 }, true);
+    for (int32_t i = 0; i < fixture->leaves->flying_count; i++) {
+        CHECK(fixture->leaves->flying[i].state != LEAF_ON_HER);
+    }
+}
+
+TEST(a_gust_tears_off_many_and_a_calm_hardly_one) {
+    const float autumn = leaf_season(LEAF_MAPLE, 330).per_s;
+    CHECK(autumn * leaf_torn_by(0) < 0.3f); /* one in some seconds */
+    CHECK(leaf_torn_by(9) > 5 * leaf_torn_by(6));
+    CHECK(leaf_torn_by(40) <= 5);
+}
+
 TEST(leaves_fall_in_their_season) {
     CHECK(leaf_season(LEAF_MAPLE, 330).per_s > 20 * leaf_season(LEAF_MAPLE, 200).per_s);
     CHECK(leaf_season(LEAF_PETAL, 99).per_s > 1);
@@ -152,4 +178,24 @@ TEST_F(Garden, the_same_steps_give_the_same_leaves_and_change_nothing) {
     leaves_step(fixture->leaves, &fixture->sim);
     CHECK(sim_hash(&fixture->sim) == before);
     garden_teardown(&other);
+}
+
+TEST_F(Garden, a_carpet_lies_once_under_a_tree_and_again_when_she_comes_back) {
+    const Tree tree = tree_grown((TreeSort){ TREE_MAPLE, 0.6f, 34 }, (Vec3){ 64, 60, 0 });
+    trees_add(&fixture->sim.trees, &tree);
+    REQUIRE(trees_settle(&fixture->sim.trees, &fixture->sim.colliders));
+    sim_set_calendar(&fixture->sim, 330, 43200);
+    step(fixture, 40, (Vec2){ 0, 0 }, false);
+    const int32_t first = fixture->leaves->lying_count;
+    CHECK(first > 500);
+    const Vec3 one = fixture->leaves->lying[7].at;
+    CHECK(one.z > terrain_height(&fixture->sim.terrain, one.x, one.y) + 0.005f); /* on it, not in */
+    step(fixture, 200, (Vec2){ 0, 0 }, false);
+    CHECK(abs(fixture->leaves->lying_count - first) < 60);
+    sim_place_hero(&fixture->sim, (Vec2){ 64, 100 });
+    step(fixture, 400, (Vec2){ 0, 0 }, false);
+    CHECK_INT(fixture->leaves->lying_count, 0);
+    sim_place_hero(&fixture->sim, (Vec2){ 60, 60 });
+    step(fixture, 40, (Vec2){ 0, 0 }, false);
+    CHECK(fixture->leaves->lying_count > 500);
 }

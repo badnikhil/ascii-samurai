@@ -1,12 +1,13 @@
 /* leaves_parts: what the files of the leaves share, and nobody else includes. */
 #ifndef LEAVES_PARTS_H
 #define LEAVES_PARTS_H
+#include "hero_form.h"
 #include "leaves.h"
 #include "rain_map.h"
 #include "sim.h"
 
-#define LEAVES_REACH_M 26.0f /* farther from her than this none lie ... */
-#define LEAVES_FLY_M 16.0f   /* ... and none fly: out of the picture, also from far off */
+#define LEAVES_REACH_M 20.0f /* farther from her than this none lie ... */
+#define LEAVES_FLY_M 14.0f   /* ... and none fly: out of the picture, also from far off */
 
 /* leaves_tops.c: what a leaf comes down on or is stopped by */
 struct LeafTops {
@@ -19,8 +20,10 @@ typedef struct {
     LeafUnder kind;
 } LeafRest;
 void leaf_tops_follow(struct LeafTops *tops, const Sim *sim, Vec2 her);
-/* below `at`; own: how deep it sinks into grass is its own */
-LeafRest leaf_rest_under(const struct LeafTops *tops, const Sim *sim, Vec3 at, uint32_t own);
+/* below `at`; own: how deep it sinks into grass is its own. closely: with the grass and the water
+ * on the ground, which take time to ask for and matter only to a leaf about to land */
+LeafRest leaf_rest_under(const struct LeafTops *tops, const Sim *sim, Vec3 at, uint32_t own,
+                         bool closely);
 /* something solid stands there and is a good deal higher than `z_m` */
 bool leaf_is_wall(const struct LeafTops *tops, const Sim *sim, Vec2 at, float z_m);
 /* out of the wind: in the lee of something, right before it, or in a hollow */
@@ -30,20 +33,43 @@ bool leaf_is_sheltered(const struct LeafTops *tops, const Sim *sim, Vec3 at, Vec
 void leaf_whirls_step(Leaves *leaves, const Sim *sim);
 void leaf_whirl_add(Leaves *leaves, const LeafWhirl *whirl);
 Vec3 leaf_whirl_mps(const LeafWhirl *whirl, Vec3 at);
-/* the wind and all that moves in it */
-Vec3 leaf_air_mps(const Leaves *leaves, const Sim *sim, Vec3 at, float ground_m);
+Vec3 leaf_wind_mps(const Sim *sim, Vec3 at, float ground_m);
+/* all that moves in the wind: what is added to it there */
+Vec3 leaf_stirred_mps(const Leaves *leaves, const Sim *sim, Vec3 at);
 
 /* leaves_trees.c: where they come from, and how many by the day of the year */
 typedef struct {
-    float per_s;    /* that a tree in full leaf loses in a calm */
+    float per_s;    /* that a tree in full leaf loses in a gust of 7.5 m/s */
     float lying;    /* that lie under it */
 } LeafSeason;
+/* how many times per_s a wind of so many m/s at 10 m tears off */
+float leaf_torn_by(float wind_mps);
 LeafSeason leaf_season(LeafKind kind, int32_t day_of_year);
 Vec3 leaf_colour(LeafKind kind, int32_t day_of_year, uint32_t own, bool has_lain);
 void leaves_from_trees(Leaves *leaves, const Sim *sim);
 
-/* leaves.c */
+/* leaves_form.c */
 Leaf leaf_new(LeafKind kind, Vec3 at, int32_t day_of_year, uint32_t own);
+LeafMark leaf_mark_at(const Leaf *leaf, float back_s); /* before the end of the step */
+
+/* leaves_seats.c: her hat, or her hair, and her shoulders, where a leaf stays while she is still */
+typedef struct {
+    FormFrame frame;
+    Vec3 top;
+    float wide_m;
+    int32_t taken, most;
+} LeafSeat;
+enum { SEAT_HEAD, SEAT_SHOULDERS, LEAF_SEATS = SEAT_SHOULDERS + SIDE_COUNT };
+typedef struct {
+    LeafSeat all[LEAF_SEATS];
+    bool has_hat;
+    float loses; /* the chance in this step that one falls off: she moves, or the wind takes it */
+} LeafSeats;
+LeafSeats leaf_seats_on_her(const Sim *sim);
+void leaf_takes_seat(Leaf *leaf, LeafSeats *seats);
+void leaf_rides(Leaves *leaves, Leaf *leaf, LeafSeats *seats);
+
+/* leaves.c */
 /* false: there is no room */
 bool leaf_fly(Leaves *leaves, const Leaf *leaf);
 /* at rest where it is, on what is under it: it lies, or it floats */

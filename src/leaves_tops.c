@@ -31,7 +31,8 @@ void leaf_tops_follow(struct LeafTops *tops, const Sim *sim, Vec2 her) {
     rain_map_follow(map, &around);
 }
 
-LeafRest leaf_rest_under(const struct LeafTops *tops, const Sim *sim, Vec3 at, uint32_t own) {
+LeafRest leaf_rest_under(const struct LeafTops *tops, const Sim *sim, Vec3 at, uint32_t own,
+                         bool closely) {
     const Rain *map = &tops->map;
     const Vec2 here = { at.x, at.y };
     const TerrainSample land = terrain_sample(&sim->terrain, at.x, at.y);
@@ -51,6 +52,9 @@ LeafRest leaf_rest_under(const struct LeafTops *tops, const Sim *sim, Vec3 at, u
             at.z > floor_m - WALL_M) {
             return (LeafRest){ floor_m + THICK_M, { 0, 0, 1 }, UNDER_SOLID };
         }
+    }
+    if (!closely) {
+        return (LeafRest){ ground_m, { 0, 0, 1 }, UNDER_GROUND };
     }
     const float level_m = water_m(sim, here, ground_m);
     if (level_m > ground_m) {

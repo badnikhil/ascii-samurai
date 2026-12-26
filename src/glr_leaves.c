@@ -7,7 +7,7 @@
 #include "glr_programs.h"
 #include "leaves.h"
 
-#define VERTICES_PER_LEAF 6
+#define CORNERS 4
 
 typedef struct {
     GLuint marks, vao;
@@ -45,10 +45,17 @@ void glr_leaves_draw(const LookScene *look) {
     glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
     const bool is_new = V.lying_of != leaves || V.lying_changes != leaves->lying_changes;
     draw(&V.lying, leaves->lying, leaves->lying_count, is_new);
-    draw(&V.flying, leaves->shown, leaves->shown_count, true);
+    draw(&V.flying, leaves->shown, leaves->shown_count, false); /* the shadows have sent them */
     V.lying_of = leaves;
     V.lying_changes = leaves->lying_changes;
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+}
+
+void glr_leaves_draw_shadows(const LookScene *look, LookPass pass) {
+    if (look->leaves && !(look->tricks_off & LOOK_LEAVES)) {
+        glr_program_use(PROGRAM_LEAVES, pass);
+        draw(&V.flying, look->leaves->shown, look->leaves->shown_count, true);
+    }
 }
 
 static void buffer_init(LeafBuffer *buffer) {
@@ -78,5 +85,5 @@ static void draw(const LeafBuffer *buffer, const LeafMark *marks, int32_t count,
         glBindBuffer(GL_ARRAY_BUFFER, buffer->marks);
         glBufferData(GL_ARRAY_BUFFER, count * (GLsizeiptr)sizeof *marks, marks, GL_STREAM_DRAW);
     }
-    glDrawArraysInstanced(GL_TRIANGLES, 0, VERTICES_PER_LEAF, count);
+    glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, CORNERS, count);
 }

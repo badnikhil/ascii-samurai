@@ -299,6 +299,9 @@ static void draw_shadows(const LookScene *look) {
             glr_program_use(PROGRAM_TREE_SHADOW, pass);
             glr_trees_draw_shadows(glr_program(PROGRAM_TREE_SHADOW), &look->trees, i);
         }
+        if (pass == PASS_SHADOW_NEAR) { /* the other one is too coarse for them */
+            glr_leaves_draw_shadows(look, pass);
+        }
     }
     glDisable(GL_POLYGON_OFFSET_FILL);
 }
@@ -350,7 +353,6 @@ static void draw_picture(const LookScene *look) {
     if (!is_off(look, LOOK_GRASS)) {
         glr_grass_draw(look, L.work->blades, L.work->bigger);
     }
-    glr_leaves_draw(look);
     if (!is_off(look, LOOK_OUTLINE)) {
         glEnable(GL_CULL_FACE);
         glCullFace(GL_FRONT);
@@ -360,6 +362,7 @@ static void draw_picture(const LookScene *look) {
     }
     glr_land_draw(look, PASS_PICTURE);
     glr_snow_draw_prints(glr_program(PROGRAM_FOOTPRINTS), look);
+    glr_leaves_draw(look); /* PERF: after the land, whose depth ends most that are hidden */
     glBindVertexArray(L.empty_vao);
     if (look->terrain->sea_level_m > -1000) {
         glr_program_use(PROGRAM_SEA, PASS_PICTURE);
