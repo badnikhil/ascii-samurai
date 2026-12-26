@@ -3,7 +3,6 @@
 #include <math.h>
 
 #include "look_scene.h"
-#include "moon.h"
 #include "sim.h"
 
 #define STONE_COLS 14
@@ -11,11 +10,18 @@
 #define LETTER_M 0.017f
 #define SEED 0x5714u
 #define HARD_J 6.0f /* the first touch of a good throw */
-#define FAINT 0.12f /* the last ones still leave a ring */
-#define NEAR_M 9.0f /* the moon is in the water that is so near to her */
+#define FAINT 0.25f /* the last ones still leave a ring */
+#define DROPS_LAST_S 0.7f
+#define RING_PUSH 2.2f
+#define SLAP_M 0.11f
+#define PLOP_M 0.14f
+#define FIELD_AHEAD_M 9.0f
+#define SHE_IS_THERE_M 4.0f
 
 static void add_stone(LookScene *look, const StoneShape *shape, Vec3 at, Vec3 up, Vec3 along);
-static void collect_touches(LookSkim *out, const LookScene *look, const Sim *sim);
+static void collect_touches(LookSkim *out, LookScene *look, const Sim *sim);
+static void ring(LookScene *look, const Skim *skim, uint32_t step);
+static float strength_of(const SkimTouch *touch);
 
 void look_skim_collect(LookScene *look, const LookFrom *from) {
     const Skim *skim = &from->sim->skim;
@@ -39,6 +45,7 @@ void look_skim_collect(LookScene *look, const LookFrom *from) {
                   (Vec3){ cosf(turn), sinf(turn), 0 });
     }
     collect_touches(&look->skim, look, from->sim);
+    ring(look, skim, from->sim->clock.step);
 }
 
 /* a pebble: an oval, a little longer than broad */
@@ -61,24 +68,43 @@ static void add_stone(LookScene *look, const StoneShape *shape, Vec3 at, Vec3 up
     mesh_add_letters(&look->things, &net, (Vec2){ LETTER_M * 0.6f, LETTER_M });
 }
 
-static void collect_touches(LookSkim *out, const LookScene *look, const Sim *sim) {
+static void collect_touches(LookSkim *out, LookScene *look, const Sim *sim) {
     const Skim *skim = &sim->skim;
     out->count = 0;
     for (int32_t i = 0; i < SKIM_TOUCHES && (uint32_t)i < skim->touched; i++) {
         const SkimTouch *touch = &skim->touches[i];
         const float age_s = (float)(sim->clock.step - touch->step) * SIM_DT_S - look->back_s;
-        if (age_s < 0 || age_s > SKIM_RINGS_LAST_S) {
+        if (age_s < 0 || age_s > DROPS_LAST_S) {
             continue;
         }
         const Vec3 at = vec3_sub(touch->at, look->origin);
-        const float strong = clampf(sqrtf(touch->energy_j / HARD_J), FAINT, 1.6f);
-        out->touch[out->count] = (Vec4){ at.x, at.y, age_s, strong };
+        out->touch[out->count] = (Vec4){ at.x, at.y, age_s, strength_of(touch) };
         out->way[out->count++] = (Vec4){ touch->mps.x, touch->mps.y, at.z, touch->sank };
     }
-    const float lit = moon_illuminated_fraction(sim->sky.moon_phase_rad);
-    const bool is_by =
-        look->has_fresh &&
-        look_land_has_water_within(&look->land, (Vec2){ look->her.x, look->her.y }, NEAR_M);
-    out->moon =
-        is_by ? lit * clampf(12 * sim->sky.moon_dir.z, 0, 1) * (1 - 0.6f * look->light.day) : 0;
+}
+
+/* The field of waves is 12.8 m wide: while a stone is on its way, and until its rings are gone, it
+ * lies over the way of the stone and not round her. */
+static void ring(LookScene *look, const Skim *skim, uint32_t step) {
+    if (look->rings.is_new) {
+        look->skim.rung = skim->touched;
+    }
+    const SkimTouch *last = &skim->touches[(skim->touched - 1) % SKIM_TOUCHES];
+    const bool has_rings =
+        skim->touched > 0 && (float)(step - last->step) * SIM_DT_S < SKIM_RINGS_LAST_S;
+    if (skim->flies || has_rings) {
+        const Vec2 her = look->rings.centre;
+        if (vec2_len(vec2_sub(her, skim->thrown_from)) < SHE_IS_THERE_M) {
+            look->rings.centre = vec2_add(skim->thrown_from, vec2_scale(skim->way, FIELD_AHEAD_M));
+        }
+    }
+    for (; look->skim.rung != skim->touched; look->skim.rung++) {
+        const SkimTouch *touch = &skim->touches[look->skim.rung % SKIM_TOUCHES];
+        look_rings_drop(&look->rings, (Vec2){ touch->at.x, touch->at.y },
+                        touch->sank ? PLOP_M : SLAP_M, RING_PUSH * strength_of(touch));
+    }
+}
+
+static float strength_of(const SkimTouch *touch) {
+    return clampf(sqrtf(touch->energy_j / HARD_J), FAINT, 1.6f);
 }

@@ -81,7 +81,7 @@ TEST_F(Studio, meadow_does_not_fall_apart_into_dots) {
 
 /* half of the light of the sun, not all of it, and nothing on a clear day */
 TEST_F(Studio, clouds_dim_the_land_and_do_not_black_it_out) {
-    const LookClouds none = { { 0, 0 }, 0 }, all = { { 0, 0 }, 1 };
+    const LookClouds none = { .share = 0 }, all = { .share = 1 };
     double sunny = 0, shaded = 0;
     scene_start_at(&fixture->scene, SOLSTICE_DAY, 12.5 * 3600);
     REQUIRE(take(fixture, (Change){ .clouds = &none }, whole));
@@ -153,7 +153,8 @@ static void lake_hides_what_of_her_is_under_it(Studio *studio) {
 
 static void there_is_a_sea_and_none_in_the_village(Studio *studio) {
     stand_at(studio, SEA_AT_M);
-    REQUIRE(take(studio, (Change){ 0 }, whole));
+    /* under the plain blue sky: clouds make it grey and green */
+    REQUIRE(take(studio, (Change){ .tricks_off = LOOK_SKY }, whole));
     CHECK(share_of_blue(whole) > 0.15);
     stand_at(studio, VILLAGE_AT_M);
     REQUIRE(take(studio, (Change){ 0 }, whole));

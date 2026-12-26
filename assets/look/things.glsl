@@ -84,8 +84,8 @@ vec3 seen_in_set(int stuff, float facing, vec3 stage) {
         vec3(0.10, 0.26, 0.09), vec3(0.24, 0.34, 0.08), vec3(0.48, 0.50, 0.20), vec3(0.75, 0.16, 0.30), vec3(0.36, 0.22, 0.80), vec3(0.50, 0.42, 0.33));
     float tone = aPlace.y, burns = paper_lit(aLamp);
     vec3 seen = MADE_OF[min(stuff - SHOJI, 17)] * stage * tone * 0.8;
-    if (stuff == SHOJI) seen = mix(vec3(0.98, 0.90, 0.74) * (0.86 + 0.14 * stage) * no_light_behind(), mix(vec3(0.95, 0.27, 0.045), vec3(1.60, 0.92, 0.38), clamp(tone - 0.2, 0.0, 1.0)) * tone, burns) * mix(0.29, 0.72, burns);
-    if (stuff == LANTERN) seen = mix(vec3(1.0, 0.94, 0.80) * (0.76 + 0.15 * stage) * no_light_behind(), mix(vec3(0.95, 0.16, 0.02), vec3(2.0, 0.95, 0.32), pow(clamp(facing, 0.0, 1.0), 1.5)) * tone, burns) * mix(0.29, 0.56, burns);
+    if (stuff == SHOJI) seen = mix(vec3(0.98, 0.90, 0.74) * (0.86 + 0.14 * stage) * no_light_behind(), mix(vec3(0.95, 0.27, 0.045), vec3(1.60, 0.92, 0.38), clamp(tone - 0.2, 0.0, 1.0)) * tone, burns) * mix(0.29, 0.80, burns);
+    if (stuff == LANTERN) seen = mix(vec3(1.0, 0.94, 0.80) * (0.76 + 0.15 * stage) * no_light_behind(), mix(vec3(0.95, 0.16, 0.02), vec3(2.0, 0.95, 0.32), pow(clamp(facing, 0.0, 1.0), 1.5)) * tone, burns) * mix(0.29, 1.15, burns);
     // what the sky throws in under the eaves by day; and tiles that do not outshine her
     if (stuff == SET_WOOD || stuff == SET_TATAMI) seen *= mix(stuff == SET_WOOD ? 2.3 : 3.0, stuff == SET_WOOD ? 0.80 : 1.0, lamps_left());
     if (stuff == SET_STONE || stuff == WARM_STONE) seen *= mix(0.55, 1.0, lamps_left()) * min(1.0, 0.24 / max(luminance(seen), 1e-3)); // the sill beside a flame outshone her
@@ -107,7 +107,7 @@ void main() {
     int stuff = int(aStuff);
     vec3 pos = swung(aPos + uFrom, aLamp), way = seen_from() - pos;
     float far = length(way), facing = dot(aNormal, way) / far;
-    vec3 across = normalize(cross(aNormal, aGrain));
+    vec3 grain_ = swing_way(aGrain, aLamp), across = normalize(cross(swing_way(aNormal, aLamp), grain_)); // the light goes by where it hangs at rest: that chooses its signs
     float any = unit(aSeed), other = unit(hash_u(aSeed ^ 5u));
     float open;
     vec3 unlit = stage_unlit(pos + aNormal * 0.02, aNormal, open), lamps = lamp_seen(aLamps.x);
@@ -140,7 +140,7 @@ void main() {
         across = normalize(cross(way, aGrain));
         fill = vec2(1.0);
     }
-    pos += (across * corner.x * aHalf.x * fill.x + aGrain * corner.y * aHalf.y * fill.y) * size + aNormal * 0.006;
+    pos += (across * corner.x * aHalf.x * fill.x + grain_ * corner.y * aHalf.y * fill.y) * size + aNormal * 0.006;
     vEdge = stuff != NEEDLE ? 0.0 : glyph == 0.0 ? 2.0 : 1.0;
     vGlyph = glyph;
     vColour = seen * world_left(stuff == PAPER || stuff == LAMP || stuff == FIRE || stuff == SHOJI || stuff == LANTERN || stuff == FLAME);

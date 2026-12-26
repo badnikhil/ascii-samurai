@@ -43,7 +43,8 @@ typedef struct {
     bool has_stone;    /* in her hand */
     float held_s;      /* the throw key */
     SkimPose pose;
-    Vec2 way;      /* that she throws: a unit vector */
+    Vec2 way; /* that she throws: a unit vector */
+    Vec2 thrown_from;
     float watch_s; /* so long the camera still looks there */
     bool flies;
     float flown_s;

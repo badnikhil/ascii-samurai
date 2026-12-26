@@ -34,8 +34,10 @@ typedef struct {
     const char *record_path, *play_path; /* input scripts; at most one of the two */
     bool has_orbit;                      /* --orbit: the world view's camera, held where it is */
     float yaw_deg, pitch_deg, distance_m;
-    float turn_deg_per_s;  /* --turn: and it goes round her */
-    uint32_t tricks_off;   /* --look-off */
+    float turn_deg_per_s; /* --turn: and it goes round her */
+    uint32_t tricks_off;  /* --look-off */
+    float quality;        /* --quality: held at it, 0..1; below 0: not asked */
+    float budget_ms;      /* --budget: quality keeps to it; 0: to the screen, headless not at all */
     const char *film_path; /* --film: every frame, one PPM after the other */
     const char *wav_path;  /* --wav: all that is heard */
 } Args;

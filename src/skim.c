@@ -70,7 +70,7 @@ Input sim_skim_decide(Sim *sim, const Input *in) {
     } else if (in->pressed[ACT_INTERACT] && may_begin(sim) &&
                (skim->does == SKIM_IDLE || skim->does == SKIM_HOLDS)) {
         look_for_stone(sim);
-    } else if (skim->does == SKIM_HOLDS && in->pressed[ACT_THROW]) {
+    } else if (skim->does == SKIM_HOLDS && in->held[ACT_THROW]) {
         go_on(skim, SKIM_WINDS);
         skim->held_s = 0;
     }
@@ -219,6 +219,7 @@ static void release_stone(Sim *sim) {
     skim_set_attitude(&skim->flight, how.attack_rad, how.roll_rad, how.spin_radps);
     skim->flight_was = skim->flight.at;
     skim->has_stone = false;
+    skim->thrown_from = her_place(sim);
     skim->flies = true;
     skim->flown_s = 0;
 }

@@ -110,17 +110,17 @@ Letter letter_of(vec2 cell, vec2 count, vec2 at_m, uint seed) {
 
 // a sheet of paper behind thin bars; the light stands low in the room
 vec3 paper(vec2 dx_m, vec2 dy_m, vec3 stage) {
-    float px_m = length(dy_m) + 1e-5, day = 1.0 - lamps_left();
+    float px_m = length(dy_m) + 1e-5, day = 1.0 - paper_lit(0u);
     vec2 panes = max(floor(vSize / max(vec2(0.42, 0.36), 13.0 * px_m) + 0.5), 1.0), pane_m = vSize / panes;
     vec2 pane = floor(vAt / pane_m), in_m = vAt - pane * pane_m, bar_m = vec2(max(0.018, 0.9 * px_m));
     vec2 clear_m = pane_m - 2.0 * bar_m, letters = max(floor(clear_m / max(vec2(0.066, 0.100), vec2(4.5, 8.0) * px_m) + 0.5), 1.0);
     vec2 q = (in_m - bar_m) / clear_m * letters, cell = floor(q);
-    vec3 fill = mix(max(vec3(0.060, 0.016, 0.003) * vGlow, NIGHT_BODY), vec3(0.20, 0.18, 0.14) * 0.8, day);
+    vec3 fill = mix(max(vec3(0.110, 0.032, 0.006) * vGlow, NIGHT_BODY), vec3(0.20, 0.18, 0.14) * 0.8, day);
     if (any(lessThan(in_m, bar_m)) || any(greaterThan(in_m, pane_m - bar_m))) return BEAM_IS * stage * 0.10;
     uint seed = hash_at(ivec2(cell + pane * 8.0), vSeed);
     vec2 share = (pane * pane_m + (cell + 0.5) / letters * clear_m) / vSize - vec2(0.5, 0.65);
     float tone = 0.35 + 0.85 * exp(-1.6 * dot(share, share));
-    vec3 lit = mix(SHOJI_DARK, SHOJI_HOT, clamp(tone - 0.2, 0.0, 1.0)) * tone * 0.74 * vGlow;
+    vec3 lit = mix(SHOJI_DARK, SHOJI_HOT, clamp(tone - 0.2, 0.0, 1.0)) * tone * 0.80 * vGlow;
     vec3 sign = mix(max(lit, SHOJI_IS * stage * 0.25), SHOJI_IS * (0.86 + 0.14 * stage) * 0.42, day);
     float ink = glyph_ink(eight_of(PANE, seed), q - cell, dx_m / clear_m * letters, dy_m / clear_m * letters, 0.5); // 8 & @ #
     return mix(fill, sign, ink);
@@ -178,7 +178,7 @@ void main() {
         return;
     }
     // closed: the thing itself, dark, light above and darker at its sides
-    vec3 body = letter.colour * stage * mix(0.022, 0.042, lamps_left()) * mix(0.55, 1.0, abs(normal.z));
+    vec3 body = letter.colour * stage * mix(0.042, 0.022, lit_rgb.w) * mix(0.55, 1.0, abs(normal.z));
     if (vStuff == FISH) body = letter.colour * stage * 0.10; // pale: it is told from the grass by its form
     outColour = vec4(mix(max(body, NIGHT_BODY), seen, ink) * world_left(), 1.0);
 }

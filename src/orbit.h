@@ -15,7 +15,8 @@
 
 typedef struct {
     float yaw_rad;    /* the way it looks over the ground: 0 east, a quarter turn is north */
-    float held_pitch; /* rad down, for stills; 0: what belongs to the distance */
+    float held_pitch; /* rad down, for stills; 0: what belongs to the distance; below 0 it
+                         stands level with her and looks up */
     float distance_m, wanted_m, prev_distance_m; /* prev: one step ago */
     Vec3 follow, prev;                           /* the point it looks at, over the ground */
     Vec3 follow_mps;

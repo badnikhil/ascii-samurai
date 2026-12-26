@@ -3,8 +3,8 @@
 #define FALL_SEEN_FROM_M 31.0f
 #define FALL_UP_SHARE \
     0.42f /* of the height of the picture, straight up: she stands in its lower third */
-#define THROW_SEEN_FROM_M 32.0f
-#define THROW_PAST_HER 0.45f /* metres for each that it steps back */
+#define THROW_SEEN_FROM_M 36.0f
+#define THROW_PAST_HER 0.50f /* metres for each that it steps back */
 #define TIME_SCALE_COUNT 3
 
 static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, wide, close */

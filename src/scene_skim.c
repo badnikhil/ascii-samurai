@@ -5,8 +5,8 @@
 #include "grass_sow.h"
 #include "scene_list.h"
 
-#define DAY 186    /* the full moon rises at sunset */
-#define HOUR 19.75 /* the sun 6 degrees down, the moon 5 up */
+#define DAY 186   /* the full moon rises at sunset */
+#define HOUR 20.0 /* the sun 9 degrees down, the moon 7 up */
 #define CALM_MPS { 0.35f, 0.2f }
 #define FACES_RAD (PI_F / 3) /* away from the camera, over the water */
 #define STANDS_UP_M 0.14f    /* so far over the water */
@@ -20,10 +20,12 @@ const SceneDef scene_skim = {
     .ground = SIM_GROUND_ISLAND,
     .setup = setup,
     .placed = stand_at_shore,
+    .moon_hangs = { 0.001f, 0.088f }, /* where a good throw ends, 10 to 12 m before her */
     .places = { { "home", { ISLAND_HOME_X_M, ISLAND_HOME_Y_M } } },
 };
 
 static void setup(Sim *sim) {
+    clock_set_time_scale(&sim->clock, 1); /* the evening stands still: the end is as the start */
     sim_set_calendar(sim, DAY, HOUR * CLOCK_HOUR_S);
     wind_set_mean(&sim->wind, (Vec2)CALM_MPS);
     grass_sow(&sim->grass, sim_land(sim));

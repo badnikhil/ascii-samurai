@@ -16,6 +16,7 @@
 #include "sim.h"
 #include "world.h"
 
+static const Vec2 MOON_HANGS = { 0.068f, -0.075f };
 #define EYES_LIT 2.5f /* so much more light in them, by the story of her fight */
 #define CRACK_REACHES_M 1.9f
 #define CRACK_RUNS_S 0.10f
@@ -79,6 +80,7 @@ bool look_scene_init(LookScene *look) {
     for (int32_t level = 0; level < 256; level++) {
         look->grass.lying_share[level] = (uint8_t)(255 * grass_lying_share((uint8_t)level));
     }
+    quality_init(&look->quality);
     return true;
 }
 
@@ -132,18 +134,23 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     collect_lamps(look, sim);
     look_things_collect(look, from);
     look_stones_collect(look, from);
-    look_skim_collect(look, from);
     collect_bamboo(look, from);
     const LookMoment moment = { look->origin, (1 - from->alpha) * SIM_DT_S,
                                 sim->ground.calendar_day };
     look_clippings_collect(&look->clippings, &sim->clippings, &moment);
     collect_shock(look, sim);
+    look_rings_collect(&look->rings, sim, look->origin, picture_time_s(from));
+    look_skim_collect(look, from);
+    look->moon_hangs = MOON_HANGS;
     look->rain = &sim->rain;
     look->puddles = &sim->puddles;
     look_life_collect(&look->life, sim, look->origin, from->alpha);
     look->air_m = look_wind_air_at(&sim->wind, look->back_s);
     look->clouds =
-        look_clouds_at(&sim->wind, sim_sky(sim)->cloud_cover, sim_seed(sim), look->back_s);
+        look_clouds_thrown(look_clouds_at(&sim->wind, sim_sky(sim)->cloud_cover, sim_seed(sim),
+                                          look->back_s),
+                           look->light.to_light);
+    look->heaven = look_sky_at(sim, look->back_s);
 }
 
 /* the ring of her power on its way over the ground, and the cracks it leaves */

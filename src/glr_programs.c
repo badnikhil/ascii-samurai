@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "glr_lamps.h"
+#include "glr_rings.h"
 #include "glr_textures.h"
 #include "hero_mesh.h"
 #include "look_grain.h"
@@ -26,7 +27,8 @@
     SHARED(LOOK_DEEP_M) SHARED(LOOK_FAST_MPS) SHARED(GRAIN_TEXELS)                                 \
     SHARED(STREWN_TEXELS) SHARED(STREWN_CELLS) SHARED(COMBED_LAYER) SHARED(LOOK_WATER_MM)          \
     SHARED(KOI_RING_MPS) SHARED(LAND_PLAIN) SHARED(LAND_BANK) SHARED(LAND_WILD)                    \
-    SHARED(LAND_CRACKED) SHARED(LOOK_SQUARE_M)                                             \
+    SHARED(LAND_CRACKED) SHARED(LOOK_SQUARE_M) SHARED(QUALITY_BLUR) SHARED(QUALITY_TRACED)         \
+    SHARED(QUALITY_FAR) SHARED(QUALITY_SMALL) SHARED(ORBIT_HALF_VIEW) SHARED(ORBIT_FAR_M) SHARED(RINGS_MAX) SHARED(RINGS_TEXELS) SHARED(RINGS_TEXEL_M) SHARED(RINGS_M)          \
     "#define STREWN_TALL 1.375\n#define COMBED_M 8.0\n"
 /* clang-format on */
 
@@ -57,6 +59,8 @@ static const char *const SAMPLERS[UNIT_COUNT] = {
     [UNIT_FALLEN] = "uFallen",
     [UNIT_DEPTH] = "uDepth",
     [UNIT_SQUARES] = "uSquares",
+    [UNIT_SKY] = "uSky",
+    [UNIT_RINGS] = "uWaves",
 };
 /* clang-format on */
 /* clang-format off */
@@ -85,6 +89,9 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_FIREFLIES] = "fireflies",
     [PROGRAM_BLOW] = "blow",
     [PROGRAM_BAMBOO] = "bamboo",
+    [PROGRAM_RINGS] = "rings",
+    [PROGRAM_RAYS_TRACE] = "rays",
+    [PROGRAM_RAYS] = "rays",
     [PROGRAM_GLOW] = "glow",
     [PROGRAM_DEVELOP] = "develop",
     [PROGRAM_OVERLAY] = "overlay",
@@ -115,6 +122,7 @@ static const char *const DEFINED[PROGRAM_COUNT] = {
     [PROGRAM_LAND_SHADOW] = "#define DEPTH_ONLY\n",
     [PROGRAM_HER_UNDER_WHOLE] = "#define WHOLE\n",
     [PROGRAM_HER_WHOLE] = "#define WHOLE\n",
+    [PROGRAM_RAYS_TRACE] = "#define TRACE\n",
     [PROGRAM_PLAIN_LAND] = "#define LAND LAND_PLAIN\n",
     [PROGRAM_BANK_LAND] = "#define LAND LAND_BANK\n",
     [PROGRAM_WILD_LAND] = "#define LAND LAND_WILD\n",

@@ -1,4 +1,4 @@
-/* glr_skim: draws the rings and drops of a skipped stone, and the moon's image that they break */
+/* glr_skim: draws the drops that a skipped stone throws up */
 #ifndef GLR_SKIM_H
 #define GLR_SKIM_H
 #include <stdint.h>
