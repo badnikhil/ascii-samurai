@@ -17,7 +17,13 @@ uniform sampler2DArrayShadow uLampDepth; // six ways round for each of the first
 const vec3 WARM = vec3(1.0, 0.43, 0.115);
 // By eye: how bright the light of a lamp of strength 1 is a metre away, and the most that any place gets
 const float LAMP_GAIN = 7.0, LAMP_MOST = 2.8;
-vec3 lamp_seen(float sum) { return WARM * LAMP_MOST * (1.0 - exp(-sum * LAMP_GAIN / LAMP_MOST)); }
+// A pool under each lamp and black beyond it: the thin light that many lamps throw far would add up to an even brown.
+const vec2 POOL = vec2(0.06, 0.17); // of a sum, by night and by day: half of this much is seen, nearly all of what is more; by eye
+vec3 lamp_seen(float sum) {
+    float half_ = mix(POOL.x, POOL.y, lit_rgb.w);
+    sum *= sum * sum / (sum * sum + half_ * half_);
+    return WARM * LAMP_MOST * (1.0 - exp(-sum * LAMP_GAIN / LAMP_MOST));
+}
 const float LAMP_NEAR_M = 0.12, LAMP_WIDER = 1.02; // a face sees a little past its edge, for the soft edge there
 
 // a thing that hangs from a lamp's hook, where the wind holds it; lamp: from 1, 0: stands still
@@ -36,7 +42,7 @@ vec3 swung(vec3 pos, uint lamp) {
 }
 // how bright the paper of that lamp is, 0.05 .. 1; 0: of no lamp
 float paper_lit(uint lamp) { return mix(0.05, 1.0, smoothstep(0.0, 0.5, shade_rgb.w) * (lamp == 0u ? 1.0 : lamp_state[lamp - 1u].w)); }
-float lamps_left() { return paper_lit(0u); }
+float lamps_left() { return mix(0.05, 1.0, shade_rgb.w); }
 // paper with no light behind it: by night no more than a pale thing in the dark
 float no_light_behind() { return mix(1.0, 0.16, shade_rgb.w); }
 vec3 paper_dark(vec3 stage) { return paper_by_day(stage) * no_light_behind(); }
@@ -127,7 +133,7 @@ vec2 lamp_sums(vec3 pos, vec3 normal, vec2 wrap) { // for two things that share 
 float lamp_sum(vec3 pos, vec3 normal, float wrap) { return lamp_sums(pos, normal, vec2(wrap)).x; }
 const float ON_SOIL = 0.30, ON_BLADES = 0.60; // crumbs and blades: some of them face any lamp
 vec3 lamp_light(vec3 pos, vec3 normal) { return lamp_seen(lamp_sum(pos, normal, 0.10)); }
-// the same from lamp_ground.glsl, as far as it reaches; x: on the soil, y: on what stands there
+// the same from lamp_ground.glsl, as far as it reaches; x: on the soil, y: on what stands there.
 vec2 lamp_on_land(vec3 pos) {
     if (lamp_count.x == 0) return vec2(0.0);
     vec2 at = (pos.xy - lamp_ground.xy) / lamp_ground.z;

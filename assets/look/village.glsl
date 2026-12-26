@@ -123,7 +123,7 @@ Letter letter_of(vec2 cell, vec2 count, vec2 at_m, uint seed) {
 
 // a sheet of paper behind thin bars; the light stands low in the room
 vec3 paper(vec2 dx_m, vec2 dy_m, vec3 stage) {
-    float px_m = length(dy_m) + 1e-5, day = 1.0 - lamps_left();
+    float px_m = length(dy_m) + 1e-5, day = 1.0 - paper_lit(0u);
     vec2 panes = max(floor(vSize / max(vec2(0.42, 0.36), 13.0 * px_m) + 0.5), 1.0), pane_m = vSize / panes;
     vec2 pane = floor(vAt / pane_m), in_m = vAt - pane * pane_m, bar_m = vec2(max(0.018, 0.9 * px_m));
     vec2 clear_m = pane_m - 2.0 * bar_m, letters = max(floor(clear_m / max(vec2(0.066, 0.100), vec2(4.5, 8.0) * px_m) + 0.5), 1.0);
@@ -236,7 +236,7 @@ void main() {
         return;
     }
     // closed: the thing itself, dark, light above and darker at its sides
-    vec3 body = letter.colour * stage * mix(0.022, 0.042, lamps_left()) * mix(0.55, 1.0, abs(normal.z));
+    vec3 body = letter.colour * stage * mix(0.042, 0.022, lit_rgb.w) * mix(0.55, 1.0, abs(normal.z));
     if (vStuff == FISH) body = letter.colour * stage * 0.10; // pale: it is told from the grass by its form
     outColour = vec4(mix(max(body, NIGHT_BODY), seen, ink) * world_left(), 1.0);
 }

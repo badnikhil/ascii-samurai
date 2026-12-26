@@ -38,7 +38,7 @@ vec3 lit_air() {
         float seen = (atan((deep_m - along) / far_m) + atan(along / far_m)) / far_m;
         sum += lamp_now[i].w * halo * seen * edge * edge * smoothstep(-0.8, -0.1, deep_m - along); // none in front of what hides it
     }
-    return WARM * vec3(1.1, 0.85, 0.75) * sum * lamp_ground.w * AIR_SHINES;
+    return WARM * vec3(1.1, 0.85, 0.75) * sum * lamp_ground.w * AIR_SHINES * mix(1.0, 0.4, lit_rgb.w); // daylight outshines it
 }
 // Only what shines itself or throws the sun back. Paper with a flame behind it is no brighter than a lit stone, but
 // it is redder: it glows from a lower edge. She does not, her white silk would burn out; what flies before her does.
@@ -48,7 +48,7 @@ vec3 bright(vec2 uv) {
     vec3 seen = max(texture(uPicture, uv).rgb, 0.0);
     // her eyes have a glow of their own (develop.glsl): the coarse levels would set it beside her face
     for (int i = 0; i < 2; i++) seen *= smoothstep(0.7, 1.0, distance(uv * screen.xy, vEyes[i].xy) / vEyes[i].z);
-    float level = luminance(seen), fiery = lamps_left() * smoothstep(3.0, 6.0, seen.r / max(seen.b, 1e-3));
+    float level = luminance(seen), fiery = paper_lit(0u) * smoothstep(3.0, 6.0, seen.r / max(seen.b, 1e-3));
     vec2 edge = mix(mix(GLOWS_BY_NIGHT, GLOWS_BY_DAY, lit_rgb.w), PAPER_GLOWS, fiery);
     if (texelFetch(uHerForm, ivec2(uv * screen.xy), 0).w > 0.5) edge = ON_HER;
     vec3 low_sun = mix(vec3(1.35, 0.80, 0.34), vec3(1.0), max(smoothstep(0.15, 0.75, to_sun.z), 1.0 - lit_rgb.w)); // its glare is gold
