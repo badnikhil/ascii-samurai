@@ -34,7 +34,8 @@ static void kneel(Sim *sim) {
     (void)sim_kneel(sim);
 }
 
-/* Steps are 1/60 s: down, the stone, water, five strokes on each side, and a look along the steel.
+/* Steps are 1/60 s: down, the stone, water, five strokes on each side, three more on the
+ * first, and a look along the steel.
  * The keys are those of the ground here: she faces south. */
 static void work(Input *in, uint32_t step) {
     enum {
@@ -46,19 +47,23 @@ static void work(Input *in, uint32_t step) {
         STROKES = 5,
         TURNS = GRINDS + STROKE * STROKES,
         AGAIN = TURNS + 100,
-        LOOKS = AGAIN + STROKE * STROKES + 20,
+        BACK = AGAIN + STROKE * STROKES, /* to the first side */
+        LAST = BACK + 100,
+        LOOKS = LAST + 3 * STROKE + 20,
         ENDS = LOOKS + 420
     };
     in->pressed[ACT_INTERACT] = step == STONE || step == WATER;
-    in->pressed[ACT_ATTACK] = step == TURNS;
+    in->pressed[ACT_ATTACK] = step == TURNS || step == BACK;
     in->move = (Vec2){ 0, 0 };
     const bool first = step >= GRINDS && step < TURNS;
     if (step == DRAWS) {
         in->move.y = -1;
-    } else if (first || (step >= AGAIN && step < LOOKS - 20)) {
-        const uint32_t nth = (step - (first ? GRINDS : AGAIN)) / STROKE;
-        /* the first side begins drawn back and ends pushed away, the second one goes on there */
-        in->move.y = (nth % 2 == 0) == first ? -1.0f : 1.0f;
+    } else if (first || (step >= AGAIN && step < BACK) || (step >= LAST && step < LOOKS - 20)) {
+        /* one goes on where the last one ended: away first */
+        const uint32_t nth = step < TURNS  ? (step - GRINDS) / STROKE
+                             : step < BACK ? (step - AGAIN) / STROKE + 1
+                                           : (step - LAST) / STROKE;
+        in->move.y = nth % 2 == 0 ? -1.0f : 1.0f;
     }
     in->held[ACT_JUMP] = step >= LOOKS && step < ENDS;
     if (in->held[ACT_JUMP] && step > LOOKS + 60) { /* the lantern runs along the steel */

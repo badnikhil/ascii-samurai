@@ -57,20 +57,22 @@ float tone_of(float facing) {
 // Heavy silk: deep shade in a fold, a long slope into the light.
 float silk_tone(float facing) { return mix(0.10, 0.20, lit_rgb.w) + 0.32 * smoothstep(-0.40, 0.30, facing) + mix(0.58, 0.46, lit_rgb.w) * smoothstep(0.05, 0.85, facing); }
 // Her blade goes by one number, fresh.w. Blunt it is grey and scratched all over, and takes a lamp as a stone does; ground,
-// it is dark and shows the lamp itself, where the steel throws it to the eye. Returns that.
+// it is dark and shows the lamp itself, drawn out along the steel, where that throws it to the eye. Returns that.
 vec3 steel(vec3 normal, vec3 to_eye, inout vec3 colour, inout float tone, inout float shine) {
-    float keen = fresh.w, wide = mix(0.80, 0.10, keen);
-    float scratch = unit(hash_u(uint(abs(vWeave.y * 420.0 + vPlace.x * 31.0)))), rust = 0.5 + 0.5 * sin(vWeave.y * 41.0 + 3.0 * sin(vWeave.y * 17.0));
-    vec3 grey = linear(vec3(122, 122, 126)) * mix(0.35, 1.25, scratch * scratch) * mix(vec3(1.0), vec3(0.95, 0.74, 0.60), 0.5 * rust);
-    colour = mix(grey, bandit_paint(BANDIT_STEEL, vPlace, vWeave).rgb, smoothstep(0.0, 0.9, keen));
-    tone *= mix(0.60, mix(0.24, 1.0, lit_rgb.w), keen); // a mirror has little light of its own by night
+    float keen = fresh.w, scratch = unit(hash_u(uint(abs(vWeave.y * 420.0 + vPlace.x * 31.0)))), rust = 0.5 + 0.5 * sin(vWeave.y * 41.0 + 3.0 * sin(vWeave.y * 17.0));
+    vec3 grey = linear(vec3(112, 114, 120)) * mix(0.18, 1.3, scratch * scratch) * mix(vec3(1.0), vec3(0.90, 0.66, 0.52), 0.5 * rust);
+    colour = mix(grey, bandit_paint(BANDIT_STEEL, vPlace, vWeave).rgb * mix(0.22, 1.0, lit_rgb.w), smoothstep(0.0, 0.9, keen)); // a mirror has little light of its own by night
+    tone *= mix(0.60, mix(0.50, 1.0, lit_rgb.w), keen);
     shine *= mix(0.03, 0.30, keen);
-    vec3 thrown = reflect(-to_eye, normal);
+    vec3 along = normalize(dFdx(vPos) * dFdx(vPlace.y) + dFdy(vPos) * dFdy(vPlace.y) + 1e-7), thrown = reflect(-to_eye, normal);
+    vec2 wide = mix(vec2(0.80), vec2(0.13, 0.30), keen); // across, along
     float sum = 0.0;
     for (int i = 0; i < lamp_count.x; i++) {
         vec3 to = lamp_now[i].xyz - vPos;
-        float far = length(to), off = acos(clamp(dot(thrown, to / far), -1.0, 1.0)) / wide;
-        sum += lamp_now[i].w * exp(-off * off) / (0.6 + 0.35 * far);
+        float far = length(to);
+        vec3 off = thrown - to / far;
+        float by = dot(off, along);
+        sum += lamp_now[i].w * exp(-(dot(off, off) - by * by) / (wide.x * wide.x) - by * by / (wide.y * wide.y)) / (0.6 + 0.35 * far);
     }
     return WARM * sum * mix(0.06, 5.0, keen * keen);
 }

@@ -8,10 +8,10 @@
 #include "sim.h"
 
 #define ROUND 20
-#define DROP_LETTER_M 0.020f
+#define DROP_LETTER_M 0.026f
 #define TUB_WALL_M 0.012f
-#define WATER_SPREADS 0.30f /* rad: moving water throws a lamp to all who look about there */
-#define FILM_SPREADS 0.42f  /* and the film on the stone */
+#define WATER_SPREADS 0.50f /* rad: moving water throws a lamp to all who look about there */
+#define FILM_SPREADS 0.62f  /* and the film on the stone */
 
 typedef struct { /* a box that stands on the ground, turned with her */
     Vec3 low;    /* the middle of its underside, from the origin */
@@ -171,7 +171,7 @@ static void add_stone(Things *things, Vec3 at) {
     const Whetstone *whet = things->whet;
     const float dark = 1 - 0.62f * whet->wet;
     const Box box = { placed(things, at), WHET_STONE_HALF_M, things->fwd, things->left };
-    const SetWeave sides = { "%#8&", SET_PLASTER, { 0.0075f, 0.0085f }, 1.5f * dark, 0.18f };
+    const SetWeave sides = { "@#8&", SET_PLASTER, { 0.0055f, 0.0065f }, 1.5f * dark, 0.18f };
     const SetWeave bare = { " ", SET_WARM_STONE, { 0.05f, 0.05f }, 0, 0 };
     add_box(things, &box, &sides, &bare);
     const SetFace top = { vec3_add(corner(&box, 1, 1, 1), (Vec3){ 0, 0, 0.001f }),
@@ -179,6 +179,13 @@ static void add_stone(Things *things, Vec3 at) {
     const Vec2 cell_m = { 2 * box.half.y / COLS, 2 * box.half.x / ROWS };
     const float blade_m = 0.67f * box.half.x * whet->along;
     const float goes = whet->along_per_s < 0 ? -1.0f : 1.0f;
+    for (int32_t i = 0; i < (COLS - 1) * (ROWS - 1); i++) { /* what is seen between the signs */
+        const int32_t col = i % (COLS - 1), row = i / (COLS - 1);
+        const Vec2 on = { ((float)col + 1) * cell_m.x, ((float)row + 1) * cell_m.y };
+        set_sign(&things->kit, &top,
+                 &(SetSign){ on, vec2_scale(cell_m, 1.9f), SET_PLASTER, "@#"[(col + row) & 1],
+                             1.0f * dark });
+    }
     for (int32_t i = 0; i < COLS * ROWS; i++) {
         const int32_t col = i % COLS, row = i / COLS;
         const float any = hash_unit(col, row, 0x57u);
@@ -191,8 +198,8 @@ static void add_stone(Things *things, Vec3 at) {
         const Vec3 film = { 0.12f * (any - 0.5f), 0.12f * (hash_unit(col, row, 0x58u) - 0.5f), 1 };
         const float shines =
             whet->wet * gleam(things->look, there, vec3_norm(film), FILM_SPREADS);
-        SetSign sign = { on, vec2_scale(cell_m, 1.55f), SET_PLASTER, "%#8&@%#8"[(int32_t)(8 * any)],
-                         dark * (1.35f + 0.5f * any) };
+        SetSign sign = { on, vec2_scale(cell_m, 1.75f), SET_PLASTER, "%#8&@%#8"[(int32_t)(8 * any)],
+                         dark * (1.7f + 0.5f * any) };
         if (is_mud) {
             sign.glyph = "~=s~"[i & 3];
             sign.tone = 1.9f + 1.2f * pushed;
