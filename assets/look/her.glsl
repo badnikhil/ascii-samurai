@@ -61,7 +61,7 @@ Sheet letters(vec3 weave, float tall_m, vec2 dWx, vec2 dWy) {
 }
 void main() {
 #ifndef WHOLE
-    if (is_under_water(vPos)) discard;
+    if (is_lost_under_water(vPos)) discard;
     if (is_off_eye(vStuff, vPlace)) discard;
 #endif
     vec3 weave = vWeave;
@@ -127,6 +127,14 @@ void main() {
         seen = mix(seen, eye_, smoothstep(-soft, soft, inner));
         seen = mix(seen, vec3(0.012, 0.010, 0.014), max(lashes(vPlace, open), 0.6 * under_lid(vPlace, open)) * mix(0.10, 1.0, near)); // far off only the light is left
     }
+#ifndef WHOLE
+    if (counts.z > 0 && is_under_water(vPos)) {
+        float clear = exp(-2.4 * (fresh.x - vPos.z)) * float(counts.z) * 0.01;
+        if (sheet.ink < 0.85 - 0.60 * clear) discard;
+        outColour = vec4((seen * vec3(0.50, 0.82, 0.90) * clear + vec3(0.003, 0.009, 0.011)) * (is_bandit(vStuff) ? world_left() : 1.0), 1.0);
+        return;
+    }
+#endif
     outColour = vec4(seen * under_water(vPos) * (is_bandit(vStuff) ? world_left() : 1.0), 1.0); // only she stays when the world goes dark
 }
 #endif

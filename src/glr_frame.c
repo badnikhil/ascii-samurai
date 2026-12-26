@@ -1,9 +1,12 @@
 #include "glr_frame.h"
 
+#include <stddef.h>
 #include <string.h>
 
 #include "glr_gl.h"
 #include "glr_programs.h"
+#include "glr_sky_shade.h"
+#include "glr_rings.h"
 #include "hero_hat.h"
 
 #define SHADOW_FAR_M 80.0f
@@ -18,10 +21,14 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     Vec4 gusts;
     float over_mean[LOOK_GUST_BINS];
     Vec4 wave, pond, lit, shade, eyes[SIDE_COUNT], air, fresh, flood, fly_light, clouds, shock, hat,
-        hat_up, cracks[CRACKS_MAX], rings[SWIM_MARKS];
+        hat_up, cracks[CRACKS_MAX];
+    float quality[QUALITY_GROUPS];
+    Vec4 sky_box;
+    Vec4 on_rings;
 } FrameBlock;
 
 static GLuint buffer;
+static Mat4 near_shadow; /* of the block that was sent last */
 
 static Vec4 vec4_of(Vec3 v, float w);
 static Vec4 vec4_of_light(Rgbf c, float w);
@@ -89,10 +96,12 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
         .shock = look->shock,
         .hat = look->hat,
         .hat_up = vec4_of(look->hat_up, HAT_DEEP_M),
+        .sky_box = glr_sky_shade_follow(look),
+        .on_rings = glr_rings_place(look),
     };
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
     memcpy(block.cracks, look->cracks, sizeof block.cracks);
-    memcpy(block.rings, look->rings, sizeof block.rings);
+    memcpy(block.quality, look->quality.of, sizeof block.quality);
     add_wind(&block, look);
     add_set(&block, look);
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
@@ -101,6 +110,13 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
     glBindBuffer(GL_UNIFORM_BUFFER, buffer);
     glBufferData(GL_UNIFORM_BUFFER, sizeof block, &block, GL_STREAM_DRAW);
     glBindBufferBase(GL_UNIFORM_BUFFER, FRAME_BINDING, buffer);
+    near_shadow = block.to_shadow[0];
+}
+
+void glr_frame_lend_shadow(const Mat4 *other) {
+    glBindBuffer(GL_UNIFORM_BUFFER, buffer);
+    glBufferSubData(GL_UNIFORM_BUFFER, offsetof(FrameBlock, to_shadow), sizeof near_shadow,
+                    other ? other : &near_shadow);
 }
 
 static Vec4 vec4_of(Vec3 v, float w) {

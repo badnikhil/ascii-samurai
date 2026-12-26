@@ -86,3 +86,11 @@ TEST(another_seed_has_other_clouds) {
     CHECK_NEAR(one.corner_m.x, same.corner_m.x, 0);
     CHECK(fabsf(one.corner_m.x - other.corner_m.x) > 1);
 }
+
+/* the shadow on a place comes from the cloud that stands before the light there */
+TEST(shadow_lies_where_the_light_throws_it) {
+    const LookClouds sky = { .corner_m = { 500, 20 }, .share = 0.4f };
+    const LookClouds land = look_clouds_thrown(sky, (Vec3){ 0.6f, 0, 0.8f });
+    CHECK_NEAR(land.corner_m.x, 500 + 0.75 * (double)CLOUD_BASE_M - 512, 1e-3); /* 3 to 4 */
+    CHECK_NEAR(land.corner_m.y, 20, 1e-3);
+}

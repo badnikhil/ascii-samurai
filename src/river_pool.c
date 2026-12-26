@@ -74,7 +74,8 @@ static float score_at(const Terrain *t, const Biomes *biomes, const Waterfall *f
     if (falls_m > MOST_FALL_M || bank_m - level_m > HIGH_BANK_M) {
         return 0;
     }
-    const float costs = STEEP_COSTS_M * falls_m / (2 * (float)reach) + HIGH_COSTS * (bank_m - level_m);
+    const float costs =
+        STEEP_COSTS_M * falls_m / (2 * (float)reach) + HIGH_COSTS * (bank_m - level_m);
     return fmaxf(terrain_post_root_m(t, post) - costs, 0);
 }
 

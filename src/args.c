@@ -26,6 +26,9 @@ static bool parse_dump(Args *a, const char *spec);
 static bool parse_orbit(Args *a, const char *spec);
 static bool parse_turn(Args *a, const char *text);
 static bool parse_tricks(Args *a, const char *names);
+static bool parse_quality(Args *a, const char *text);
+static bool parse_budget(Args *a, const char *text);
+static bool parse_between(const char *text, float least, float most, float *out);
 
 /* the arguments that fill in Args and are more than a path */
 static const struct {
@@ -35,11 +38,12 @@ static const struct {
     { "--frames", parse_frames },   { "--almanac", parse_almanac }, { "--scene", parse_scene },
     { "--start", parse_start },     { "--place", parse_place },     { "--rain", parse_rain },
     { "--dump", parse_dump },       { "--orbit", parse_orbit },     { "--turn", parse_turn },
-    { "--look-off", parse_tricks },
+    { "--look-off", parse_tricks }, { "--quality", parse_quality }, { "--budget", parse_budget },
 };
 
 bool args_parse(Args *a, Ui *ui, int argc, char **argv) {
     a->frames = 600;
+    a->quality = -1;
     a->scene = scene_find("island");
     for (int i = 1; i < argc; i++) {
         const char *key = argv[i], *value = i + 1 < argc ? argv[i + 1] : NULL;
@@ -68,8 +72,10 @@ void args_usage(FILE *out) {
         "            [--headless --frames N --dump <frame>:<still.ppm> ...]\n"
         "            [--menu main|settings]   start with the pause menu open (for stills)\n"
         "            [--start DAY:HOUR]   the world begins on day 1..365 at that hour: 186:23.5\n"
-        "            [--place NAME[:EAST:NORTH]]   on the island: metres from its middle; village,\n"
-        "                          pond, ford, beach, bamboo, shrine hill, forest, pass, north shore,\n"
+        "            [--place NAME[:EAST:NORTH]]   on the island: metres from its middle; "
+        "village,\n"
+        "                          pond, ford, beach, bamboo, shrine hill, forest, pass, north "
+        "shore,\n"
         "                          waterfall (from its shore)\n"
         "            [--rain MM]   it rains so many mm an hour: 1 light, 4 steady, 20 a downpour\n"
         "                          (in frost none is seen)\n"
@@ -78,6 +84,8 @@ void args_usage(FILE *out) {
         "            [--turn DEG]   and it goes round her, degrees a second\n"
         "            [--detail auto|full|light]   work for the graphics card in the world view\n"
         "            [--look-off NAME,...]   leave out layers of the world view\n"
+        "            [--quality 0..1]   hold the work for effects there: 1 all, 0 the least\n"
+        "            [--budget MS]   or let them save until a picture takes no longer than that\n"
         "            [--film PATH]   with --headless: every frame as a PPM, one after the other\n"
         "            [--wav PATH]   with --headless: all that is heard, as a sound file\n"
         "            [--almanac DAY]   the sun and the moon through day 1..365 as a table\n"
@@ -152,6 +160,20 @@ static bool parse_almanac(Args *a, const char *text) {
     long day = strtol(text, &end, 10);
     a->almanac_day = (int32_t)day;
     return *end == '\0' && day >= 1 && day <= ALMANAC_LAST_DAY;
+}
+
+static bool parse_quality(Args *a, const char *text) {
+    return parse_between(text, 0, 1, &a->quality);
+}
+
+static bool parse_budget(Args *a, const char *text) {
+    return parse_between(text, 0.1f, 1000, &a->budget_ms);
+}
+
+static bool parse_between(const char *text, float least, float most, float *out) {
+    char *end;
+    *out = strtof(text, &end);
+    return end != text && *end == '\0' && *out >= least && *out <= most;
 }
 
 static bool parse_turn(Args *a, const char *text) {
@@ -243,10 +265,12 @@ static bool parse_dump(Args *a, const char *spec) { /* "<frame>:<path.ppm>" */
     return true;
 }
 
-/* "<yaw>:<pitch>:<distance>": degrees counter-clockwise from east, 1 to 89 degrees down, metres */
+/* "<yaw>:<pitch>:<distance>": degrees counter-clockwise from east, 1 to 89 degrees down or -1 to
+ * -80 up, metres */
 static bool parse_orbit(Args *a, const char *spec) {
     a->has_orbit = sscanf(spec, "%f:%f:%f", &a->yaw_deg, &a->pitch_deg, &a->distance_m) == 3 &&
-                   isfinite(a->yaw_deg) && a->pitch_deg >= 1 && a->pitch_deg <= 89 &&
+                   isfinite(a->yaw_deg) && fabsf(a->pitch_deg) >= 1 && a->pitch_deg >= -80 &&
+                   a->pitch_deg <= 89 &&
                    a->distance_m >= 1 && a->distance_m <= 1000;
     return a->has_orbit;
 }

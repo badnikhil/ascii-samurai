@@ -12,7 +12,6 @@
 #include "hero_head.h"
 #include "hero_katana.h"
 #include "hero_mesh.h"
-#include "look_swim.h"
 #include "look_things.h"
 #include "sim.h"
 #include "world.h"
@@ -79,6 +78,7 @@ bool look_scene_init(LookScene *look) {
     for (int32_t level = 0; level < 256; level++) {
         look->grass.lying_share[level] = (uint8_t)(255 * grass_lying_share((uint8_t)level));
     }
+    quality_init(&look->quality);
     return true;
 }
 
@@ -137,13 +137,17 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
                                 sim->ground.calendar_day };
     look_clippings_collect(&look->clippings, &sim->clippings, &moment);
     collect_shock(look, sim);
-    look_swim_rings(look, sim);
+    look->swims = look->has_her ? sim->swim.share : 0;
+    look_rings_collect(&look->rings, sim, look->origin, picture_time_s(from));
     look->rain = &sim->rain;
     look->puddles = &sim->puddles;
     look_life_collect(&look->life, sim, look->origin, from->alpha);
     look->air_m = look_wind_air_at(&sim->wind, look->back_s);
     look->clouds =
-        look_clouds_at(&sim->wind, sim_sky(sim)->cloud_cover, sim_seed(sim), look->back_s);
+        look_clouds_thrown(look_clouds_at(&sim->wind, sim_sky(sim)->cloud_cover, sim_seed(sim),
+                                          look->back_s),
+                           look->light.to_light);
+    look->heaven = look_sky_at(sim, look->back_s);
 }
 
 /* the ring of her power on its way over the ground, and the cracks it leaves */

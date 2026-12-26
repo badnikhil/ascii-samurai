@@ -22,7 +22,7 @@
 #define SWINGS_M 0.6f /* no lantern gets farther from its place in a storm */
 
 typedef struct { /* lamps.glsl: Lamps; fours only, so C lays it out as std140 does */
-    Vec4 state[LOOK_LAMPS];
+    Vec4 state[LOOK_LAMPS], hook[LOOK_LAMPS];
     Vec4 now[LAMPS_SHINING], rest[LAMPS_SHINING];
     Vec4 inside[LAMPS_WITH_SHADOW], door[LAMPS_WITH_SHADOW];
     Vec4 across[LAMPS_WITH_SHADOW], up[LAMPS_WITH_SHADOW], ahead[LAMPS_WITH_SHADOW];
@@ -139,6 +139,11 @@ void glr_lamps_upload(const LookScene *look) {
     const LookLamps *lamps = &look->lamps;
     LampBlock block = { 0 };
     memcpy(block.state, lamps->state, sizeof block.state);
+    const Vec3 set_at = vec3_sub(look->set.at, look->origin);
+    for (int32_t i = 0; i < look->set.lamp_count; i++) {
+        const Vec4 lamp = look->set.lamps[i];
+        block.hook[i] = (Vec4){ set_at.x + lamp.x, set_at.y + lamp.y, lamps->state[i].z, 0 };
+    }
     for (int32_t i = 0; i < LAMPS_SHINING; i++) {
         const LampLight *light = &lamps->lights[i];
         block.now[i] = with_w(light->at, light->now);

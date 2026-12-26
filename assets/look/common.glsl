@@ -31,7 +31,9 @@ layout(std140) uniform Frame {
     vec4 shock;         // of a blow that was stopped: its middle from the origin; how far its ring has run, metres; 0..1 how strong it is
     vec4 hat, hat_up;   // the apex of her hat from the origin, its radius or 0; its axis, how deep it is
     vec4 cracks[3];     // in the ground: their middle from the origin; how far they reach, metres, 0: none; a number of their own
-    vec4 rings[8];      // that she makes in the water: their middle from the origin; how wide, metres; how high, 0..1
+    vec4 quality;       // quality[QUALITY_BLUR] and so on, 0..1: how much work an effect of that group may do (quality.h)
+    vec4 sky_box;       // of uSkyShade: its corner from the origin, 1 / its side; the height it counts from
+    vec4 on_rings;      // where the origin is on uWaves; z: 1 when there are any
 };
 uniform sampler2D uClouds;  // look_clouds.h
 layout(std140) uniform Bones { vec4 bones[2 * 4 * (FORMS_MAX + 1)]; }; // FormBones in hero_form.h: for each part x, y, z and where from, twice
@@ -55,9 +57,10 @@ uniform sampler2D uTuftMap, uTuftNear, uLean, uWind, uRainOnLand;
 uniform sampler2D uFlyLight; // of the fireflies, by the ground under them
 uniform sampler2D uRough;   // its r
 uniform sampler2DShadow uShadowNear, uShadowFar;
+uniform sampler2D uSkyShade; // sky_shade.glsl
 
 const int FILL = 0, LETTERS = 1, LIGHTS = 2, GRASS = 3, SHADOW = 4, CONTACT = 5, RIM = 6, GLOW = 7;
-const int OUTLINE = 8, SEEDS = 9, BLOW = 10, TOE = 11, CLOUDS = 12, AIR = 13; // as in look_tricks.h
+const int OUTLINE = 8, SEEDS = 9, BLOW = 10, TOE = 11, CLOUDS = 12, AIR = 13, RAYS = 14, SKY = 15, RINGS = 16, SKYSHADE = 17; // as in look_tricks.h
 bool has(int trick) { return (counts.y & (1 << trick)) == 0; }
 
 uint hash_u(uint x) {
@@ -86,25 +89,18 @@ vec4 water_at(vec2 xy) {
     return texture(uWater, (clamp(xy + origin.xy, vec2(0.0), size - 1.0) + 0.5) / size) * vec4(LOOK_DEEP_M, LOOK_FAST_MPS, LOOK_FAST_MPS, 1.0);
 }
 const float STILL_MPS = 0.10; // slower than any river: the pond
-// the rings of her strokes and steps (look_swim.c); 0..1
-float rings_she_makes(vec2 at) {
-    if (distance(at, her.xy) > 5.0) return 0.0;
-    float high = 0.0;
-    for (int i = 0; i < 8; i++) { // one crest, and a lower one inside it
-        float off = distance(at, rings[i].xy) - rings[i].z;
-        high = max(high, rings[i].w * max(smoothstep(0.10, 0.02, abs(off)), 0.6 * smoothstep(0.08, 0.02, abs(off + 0.24)) * step(0.24, rings[i].z)));
-    }
-    return high;
-}
 // she stands in water of this level: it parts round her, and rings go out from there; 0..1
 float ring_round_her(vec2 at, float level) {
-    if (counts.z > 0) return rings_she_makes(at);
+    if (counts.z > 0) return 0.0; // a swimmer: her strokes make the rings
     float from_her = length(at - her.xy), going = fract(0.45 * screen.w);
     float close_ = smoothstep(0.13, 0.04, abs(from_her - 0.45)), out_ = smoothstep(0.10, 0.03, abs(from_her - 0.5 - 0.9 * going)) * (1.0 - going);
-    return her.z < level - 0.05 ? max(max(close_, out_), rings_she_makes(at)) : 0.0;
+    return her.z < level - 0.05 ? max(close_, out_) : 0.0;
 }
 // below the level of the fresh water of the land: hidden by it
 bool is_under_water(vec3 pos) { return pond.z <= 0.0 && fresh.y > 0.0 && pos.z < fresh.x && water_at(pos.xy).x > 0.0; }
+// A swimmer is seen through the water, less and less with the depth, and the signs of the water between her letters
+const float SEEN_DOWN_TO_M = 0.80;
+bool is_lost_under_water(vec3 pos) { return is_under_water(pos) && (counts.z == 0 || fresh.x - pos.z > SEEN_DOWN_TO_M); }
 // The sun on water, 0..1: a place shows it when the slope of its wave is the one that throws it into the eye.
 // The slopes of wind waves are spread like a bell (Cox and Munk). way: from the eye; rough: how wide the bell is
 float sun_share(vec3 way, float rough) {
@@ -132,6 +128,7 @@ vec3 normal_at(vec2 xy, float step_m) {
 // what to take from a place's z in the picture so that it counts as `by_m` nearer to the eye
 float nearer_z(float by_m, float w) { return 2.0 * ORBIT_NEAR_M * by_m / max(w, ORBIT_NEAR_M); }
 
+const float SKY_LEAST = 0.06;
 float shadow_tap(sampler2DShadow map, vec3 at) {
     vec2 texel = 1.0 / vec2(textureSize(map, 0));
     float sum = 0.0;
@@ -173,6 +170,17 @@ float contact_at(vec3 pos, vec3 normal) {
     }
     return open;
 }
+// How much of the light of the sky comes down between houses, eaves and trees; 1 in the open. Never for the sun or a lamp.
+float sky_open(vec3 pos) {
+    vec2 uv = (pos.xy - sky_box.xy) * sky_box.z, edge = min(uv, 1.0 - uv);
+    float inside = smoothstep(0.03, 0.15, min(edge.x, edge.y)); // it ends before the picture does, from far away
+    if (inside <= 0.0 || !has(SKYSHADE)) return 1.0;
+    vec4 there = textureLod(uSkyShade, uv, 0.0);
+    float over = pos.z - sky_box.w, open = mix(there.x, there.y, clamp((over - there.w) / 1.5, 0.0, 1.0));
+    open = mix(open, 1.0, smoothstep(-0.5, -0.1, over - there.z)); // it lies on top itself
+    return mix(1.0, mix(SKY_LEAST, 1.0, open), inside);
+}
+vec3 before_wall(vec3 normal) { return normal * 0.3 * smoothstep(0.7, 0.3, normal.z); } // a wall is asked for a little before it, a roof where it is
 vec3 light_on(vec3 pos, vec3 normal, float open) {
     float facing = max(dot(normal, to_light.xyz), 0.0);
     float lit = facing > 0.0 ? lit_at(pos, normal) : 0.0;
@@ -252,12 +260,14 @@ vec2 rain_on(vec2 xy) {
 // moon does, it changes from one to the other, and nobody may see that.
 float wet_at(vec2 xy) { return rain_on(xy).x; }
 float puddle_at(vec2 xy) { return rain_on(xy).y; }
+// lit: 0 in shadow .. 1; without a sun or moon that throws shadows all of it is light of the sky
+vec3 stage_mixed(float lit, float from_sky) { return mix(shade_rgb.rgb * from_sky, lit_rgb.rgb * mix(from_sky, 1.0, to_light.w), lit); }
 // Without the lamps; open: how much of the sky is over the place; not_shaded: lit_at of it, for whoever asks more than once there
 vec3 stage_unlit(float not_shaded, vec3 pos, vec3 normal, out float open) {
     float faces = clamp(0.35 + 1.1 * dot(normal, to_light.xyz), 0.0, 1.0);
     float lit = not_shaded * max(mix(lit_rgb.w, faces, to_light.w), sky.w);
     open = contact_at(pos, normal);
-    return mix(shade_rgb.rgb, lit_rgb.rgb, lit) * open;
+    return stage_mixed(lit, sky_open(pos + before_wall(normal))) * open;
 }
 vec3 stage_unlit(vec3 pos, vec3 normal, out float open) { return stage_unlit(lit_at(pos, normal), pos, normal, open); }
 // of the fireflies; never let it choose a sign, it swells and fades
@@ -319,8 +329,20 @@ vec3 quiet(int stuff, vec3 colour) {
     return stuff == 11 || stuff == 3 ? mix(vec3(luminance(colour)), colour, 0.62) * 0.95 : colour;
 }
 
-// the glow of a low sun lies round it, along the horizon
+uniform sampler2D uWaves; // rings.glsl
+// how fast the water rises there, to the east and north, from the rings that run over it; 0 where there are none
+vec2 ring_slope(vec2 xy) {
+    vec2 off = abs(xy - her.xy);
+    if (on_rings.z <= 0.0 || max(off.x, off.y) > 0.48 * RINGS_M) return vec2(0.0);
+    vec2 uv = xy / RINGS_M + on_rings.xy;
+    const float ONE = 1.0 / float(RINGS_TEXELS);
+    return vec2(textureLod(uWaves, uv + vec2(ONE, 0.0), 0.0).r - textureLod(uWaves, uv - vec2(ONE, 0.0), 0.0).r,
+                textureLod(uWaves, uv + vec2(0.0, ONE), 0.0).r - textureLod(uWaves, uv - vec2(0.0, ONE), 0.0).r) / (2.0 * RINGS_TEXEL_M);
+}
+uniform sampler2D uSky; // the whole sky, round and by the root of the height (sky.glsl)
+// what shines from there; for all that mirrors it. The glow of a low sun lies round it, along the horizon
 vec3 sky_colour(vec3 way) {
+    if (has(SKY)) return textureLod(uSky, vec2(atan(way.y, way.x) / 6.2831853 + 0.5, sqrt(asin(clamp(way.z, 0.0, 1.0)) / 1.5707963)), 0.0).rgb;
     float up = max(way.z, 0.0);
     vec2 to_glow = to_sun.xy / max(length(to_sun.xy), 1e-4);
     // straight away from the sun it would be a hair below 0, and pow() of that is no number: a black line

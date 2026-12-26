@@ -86,21 +86,6 @@ vec3 stones(vec2 place, float stone_m, float share, float round_) {
     float here = step(1.0 - share, own);
     return vec3(smoothstep(0.03, round_, g.b) * here, fract(own * 57.0), g.b);
 }
-// Stones as in the garden of the lane: rounded, each in a square of its own. x: 1 in the middle, 0 at the
-// edge, below 0 outside; y: a number of the stone; zw: the way its outline runs there
-vec4 boulder(vec2 place, float net_m, float share, uint salt) {
-    vec2 at = place / net_m;
-    at.x += 0.5 * mod(floor(at.y), 2.0);
-    vec2 cell = floor(at);
-    uint own = hash_at(ivec2(cell), salt), more = hash_u(own);
-    if (unit(own) > share) return vec4(-1.0, 0.0, 1.0, 0.0);
-    float size = 0.24 + 0.20 * unit(more), a = 6.28 * unit(hash_u(more));
-    vec2 aside = (vec2(more & 255u, (more >> 8) & 255u) / 255.0 - 0.5) * (1.0 - 2.0 * size) * 0.9;
-    vec2 v = at - cell - 0.5 - aside, d = vec2(cos(a), sin(a)), q = vec2(dot(v, d), dot(v, vec2(-d.y, d.x)) * 1.3) / size;
-    float turn = atan(q.y, q.x), far = length(q) * (1.0 + 0.07 * sin(3.0 * turn + a) + 0.04 * sin(5.0 * turn));
-    vec2 out_ = normalize(d * q.x + vec2(-d.y, d.x) * q.y * 1.3 + 1e-5);
-    return vec4(1.0 - far, unit(hash_u(more ^ 5u)), -out_.y, out_.x);
-}
 // one of them, closed, lit from above, with its outline of signs; x < 0: none here
 vec3 boulder_over(vec3 under, vec2 place, vec4 stone, float net_m, vec3 light, float px_m, float damp) {
     vec2 way = to_light.xy / max(length(to_light.xy), 0.05), out_ = vec2(stone.w, -stone.z);
@@ -189,15 +174,15 @@ vec3 lit_ground(vec2 xy, vec2 place, int kind, float trodden, float wet, Lit lit
     float moss = HAS_WATER && kind == ROCK ? smoothstep(0.60, 0.74, rough_at(place, 14.0)) * smoothstep(0.65, 0.9, normal.z) : 0.0;
     tint = mix(tint, vec3(0.105, 0.150, 0.045), 0.8 * moss);
     if (kind != ROCK) tint = mix(tint, vec3(0.085, 0.105, 0.040), 0.75 * smoothstep(0.10, 0.6, tuft.r)); // under the grass
-    vec3 stage = less_orange(stage_facing(lit, normal)) * mix(0.45, 1.0, IS_LIGHT ? vShade : stand_shade(xy, 0.0));
+    float shade_ = mix(0.45, 1.0, IS_LIGHT ? vShade : stand_shade(xy, 0.0));
+    vec3 stage = less_orange(stage_facing(Lit(lit.not_shaded, lit.open, lit.from_sky, vec3(0.0)), normal)) * shade_;
     float slant = clamp(1.0 - 0.95 * rise, 0.18, 1.9);
-    vec3 seen = tint * max(here.y, 0.05) * slant * hollow * mix(1.0, 0.42, wet) * (stage + 0.05);
+    vec3 soil = tint * max(here.y, 0.05) * slant * hollow * mix(1.0, 0.42, wet), seen = soil * (stage + 0.05);
     seen *= mix(MOON_GAIN, DAY_GAIN, lit_rgb.w);
-    return mix(mix(luminance(seen) * vec3(0.62, 0.98, 1.70), seen, 0.38), seen, lit_rgb.w); // little colour by the moon
+    return mix(mix(luminance(seen) * vec3(0.62, 0.98, 1.70), seen, 0.38), seen, lit_rgb.w) + soil * lit.lamps * shade_; // little colour by the moon, its own by a lamp
 }
 // how bright the ground is by its signs, against its own light
 const float BODY = 0.19;
-uniform sampler2DArray uStrewn; // strewn.glsl
 // x: ink, y: a number of the sign; at: metres, x along the way they lie; cell_m: how wide the cell of one is
 vec2 strewn(vec2 at, float px_m, float cell_m, int layer) {
     float texel = px_m / cell_m * float(STREWN_TEXELS / STREWN_CELLS);
@@ -243,47 +228,12 @@ vec3 washed_up(vec2 xy, vec2 place, float px_m, int kind, vec3 seen, vec3 light)
     return mix(seen, vec3(0.62, 0.55, 0.47) * light, shell.x);
 }
 
-// The current as an ink brush draws it: combed noise (strewn.glsl), which goes with the water. It is combed one
-// way only, so it is laid down turned in WAYS ways, and the two next to that of the water are mixed.
-float combed(vec2 at, vec2 way, float lod) {
-    const float WAYS = 16.0;
-    float turn = fract(atan(way.y, way.x) / 3.14159265) * WAYS, part = fract(turn), sum = 0.0;
-    for (int k = 0; k < 2; k++) {
-        float a = mod(floor(turn) + float(k), WAYS) * 3.14159265 / WAYS;
-        vec2 along = vec2(cos(a), sin(a)), uv = vec2(dot(at, along), dot(at, vec2(-along.y, along.x))) / COMBED_M;
-        sum += (textureLod(uStrewn, vec3(uv, float(COMBED_LAYER)), lod).r - 0.5) * (k == 0 ? 1.0 - part : part);
-    }
-    return 0.5 + sum / length(vec2(1.0 - part, part)); // a mixture is flatter than each of the two
-}
-float threads(vec2 place, vec2 way, float speed, float px_m) {
-    float sum = 0.0, lod = max(log2(px_m / COMBED_M * float(STREWN_TEXELS)), 0.0);
-    for (int k = 0; k < 2; k++) { // two pictures in turn, each carried along for a while and then set back
-        float phase = fract(screen.w / 2.4 + 0.5 * float(k));
-        sum += combed(place - way * speed * 2.4 * (phase - 0.5) + float(k) * 5.3, way, lod) * (1.0 - abs(2.0 * phase - 1.0));
-    }
-    return sum;
-}
-// the middle of the cell of boulder(): what is asked there is the same for the whole of a stone, and none is cut
-vec2 middle_of(vec2 place, float net_m) {
-    float row = floor(place.y / net_m), aside = 0.5 * mod(row, 2.0);
-    return vec2(floor(place.x / net_m + aside) + 0.5 - aside, row + 0.5) * net_m;
-}
 // a stone of the bank or of a field of pebbles
 vec4 bank_stone(vec2 place, vec2 aside, float net_m, float share, uint salt) {
     vec4 stone = boulder(place + aside, net_m, share, salt);
     if (stone.x < -0.45) return stone;
     vec2 xy = middle_of(place + aside, net_m) - aside - mod(origin.xy, 1024.0);
     return water_at(xy).x > -0.22 || ground_at(xy + origin.xy) == PEBBLES ? stone : vec4(-1.0, 0.0, 1.0, 0.0);
-}
-// The stones of the river, some half on its bank. Each stands whole or not at all: the water at the middle of its cell says it.
-const float RIVER_STONE_M = 1.5;
-vec4 river_stone(vec2 place) {
-    vec4 stone = boulder(place, RIVER_STONE_M, 0.24, 61u);
-    if (stone.x < -0.45) return stone;
-    vec2 xy = middle_of(place, RIVER_STONE_M) - mod(origin.xy, 1024.0);
-    vec4 water = water_at(xy);
-    if (height_at(xy) + water.x < origin.w + 0.18) return vec4(-1.0, 0.0, 1.0, 0.0); // the sea would cover a part of it: see sea_ends
-    return water.x > -0.9 && water.w > -0.3 && length(water.yz) > STILL_MPS ? stone : vec4(-1.0, 0.0, 1.0, 0.0);
 }
 // how much of a stone of the river lies there, roughly: for the wake, which is asked at many places
 float near_river_stone(vec2 place) {
@@ -307,7 +257,6 @@ vec3 water_over(vec4 water, vec2 top, vec4 stone, float not_shaded, vec3 bed, fl
     vec2 side = vec2(-way.y, way.x), from_her = top - her.xy;
     float collar = smoothstep(-0.30, -0.06, stone.x), tail = 0.0;
     if (counts.z == 0) collar = max(collar, smoothstep(0.52, 0.40, length(from_her)) * step(0.05, deep)); // and round her knees
-    float rung = rings_she_makes(top);
     float drawn = threads(place, way, speed, px_m), line = drawn + 0.05 * (rough_at(place, 33.0) - 0.5);
     if (line > 0.490 && line < 0.590) { // elsewhere a wake changes nothing
         for (int i = 1; i < 8; i += 2) { // behind it the water runs apart
@@ -322,15 +271,12 @@ vec3 water_over(vec4 water, vec2 top, vec4 stone, float not_shaded, vec3 bed, fl
     foam = max(foam * collar, 0.6 * edge);
     float shocked = shock_on_water(top);
     bright = max(bright, 0.8 * shocked);
-    bright = max(bright, 0.9 * rung);
-    foam = max(foam, 0.8 * rung * smoothstep(0.40, 0.56, drawn + 0.10 * rung));
     foam = max(foam, shocked * smoothstep(0.42, 0.58, drawn + 0.12 * shocked));
     // where it runs into the sea: the colour of that comes in, and a thin line of waves breaks against it
     float over_sea = vPos.z + deep - sea_ends(top, deep, vPos.z + deep), met = smoothstep(0.22, 0.02, over_sea);
     foam = max(foam, foam_at_mouth(place, over_sea));
     // as the pond of the lane: an even dark body, the sky in it, the green of the water over both
-    vec3 heaven = sky_colour(normalize(vec3(way_in.xy, -way_in.z)));
-    heaven = mix(heaven / max(luminance(heaven), 1e-3), mix(vec3(0.55, 1.02, 1.12), vec3(0.62, 1.12, 0.98), direct.w), 0.70) * mix(0.030, 0.060, direct.w);
+    vec3 heaven = sky_in_water(sky_shown(normalize(vec3(way_in.xy, -way_in.z)), vec2(0.0)), mix(vec3(0.55, 1.02, 1.12), vec3(0.62, 1.12, 0.98), direct.w), vec3(0.85, mix(0.024, 0.045, direct.w), 0.07));
     vec3 dark = vec3(0.0022, 0.0085, 0.0095) * mix(0.6, 1.5, direct.w) + 0.12 * heaven;
     vec3 colour = (dark * 2.2 + heaven) * (0.45 + 0.9 * smoothstep(0.42, 0.55, drawn));
     vec3 of_sea = vec3(0.022, 0.110, 0.130) * light;
@@ -394,7 +340,7 @@ void main() {
         }
     }
     float over_sea = z + water.x - ends;
-    if (water.x > -0.6) water.x += 0.16 * (rough_at(place, 4.6) - 0.5) + 0.05 * (rough_at(place, 1.1) - 0.5); // no bank is straight
+    water.x = frayed(place, water.x);
     if (HAS_WATER && over_sea > 0.0) water.x = max(water.x, ends + 0.005 - z); // there sea.glsl leaves the bed to the river
     bool is_wet = HAS_WATER && water.x > 0.0 && z + water.x > ends;
     if (is_wet && is_pond) water.x = max(fresh.z - vPos.z, 0.01);
@@ -417,7 +363,7 @@ void main() {
     float wet = max(smoothstep(-0.14, -0.02, water.x), kind == WET_SAND ? mix(0.35, 0.85, smoothstep(0.34, 0.06, z - origin.w)) : 0.0);
     wet = max(wet, rained.x);
     vec4 low = vec4(0.0); // the low layer of the meadow, up to its edge
-    if (!HAS_WATER || !is_wet && kind != ROCK && kind != SAND && kind != WET_SAND) low = low_grass(vPos, Slow(vGround, vSlow.x, vSlow.y, vSlow.z, vShade), stage_facing(lit, form), vec3(0.0));
+    if (!HAS_WATER || !is_wet && kind != ROCK && kind != SAND && kind != WET_SAND) low = low_grass(vPos, Slow(vGround, vSlow.x, vSlow.y, vSlow.z, vShade), stage_facing(Lit(lit.not_shaded, lit.open, lit.from_sky, lit.lamps / low_grass_gain()), form), vec3(0.0));
     vec4 large = vec4(-1.0), small = vec4(-1.0); // stones of the bank
     if (!IS_PLAIN && !is_wet && (kind == PEBBLES || (water.x > -0.8 && kind != ROCK && water.w > -0.3))) { // they lie over the rim of the bank
         large = bank_stone(place, vec2(0.0), 0.95, 0.42, 63u);

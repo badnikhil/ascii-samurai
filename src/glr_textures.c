@@ -190,6 +190,8 @@ static void target_textures_init(int32_t width, int32_t height) {
     }
     flat_texture(UNIT_PICTURE, GL_LINEAR);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R11F_G11F_B10F, width, height, 0, GL_RGB, GL_FLOAT, NULL);
+    flat_texture(UNIT_SKY, GL_LINEAR);
+    flat_texture(UNIT_SKY_SHADE, GL_LINEAR);
     flat_texture(UNIT_DEPTH, GL_NEAREST);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32F, width, height, 0, GL_DEPTH_COMPONENT,
                  GL_FLOAT, NULL);

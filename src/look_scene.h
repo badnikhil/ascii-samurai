@@ -22,13 +22,16 @@
 #include "look_lamps.h"
 #include "look_land.h"
 #include "look_life.h"
+#include "look_rings.h"
 #include "look_set.h"
+#include "look_sky.h"
 #include "look_tricks.h"
 #include "look_wet.h"
 #include "look_wind.h"
 #include "mat4.h"
 #include "orbit.h"
 #include "puddles.h"
+#include "quality.h"
 #include "rain.h"
 #include "rgbf.h"
 #include "skeleton.h"
@@ -106,7 +109,9 @@ typedef struct LookScene {
     LookGusts gusts;
     LookWave wave;
     LookLife life;
+    LookRings rings; /* what touches the water: look_rings_drop */
     LookClouds clouds;
+    LookSky heaven;
     Vec2 air_m;       /* how far the wind has blown, modulo 8 LOOK_SEED_BOX_M */
     float time_s;     /* of the sim, for waves and seeds */
     const Rain *rain; /* the sim's; its places count from the world's corner */
@@ -116,10 +121,10 @@ typedef struct LookScene {
     Vec4 hat;      /* its apex from the origin; w: its radius, 0 without one */
     Vec3 hat_up;
     Vec4 shock;              /* x, y; how far its ring has come, metres; how strong it is, 0..1 */
-    Vec4 rings[SWIM_MARKS]; /* that she makes in the water: look_swim.h */
     float swims;            /* 0..1: she lies in it */
     Vec4 cracks[CRACKS_MAX]; /* x, y; so far they reach, metres, 0: none; a number of its own */
     uint32_t tricks_off;     /* LOOK_ bits */
+    Quality quality; /* how much work each group of effects may do: read it, never the clock */
 } LookScene;
 
 MUST_CHECK bool look_scene_init(LookScene *look);

@@ -58,7 +58,7 @@ float tone_of(float facing) {
 float silk_tone(float facing) { return mix(0.10, 0.20, lit_rgb.w) + 0.32 * smoothstep(-0.40, 0.30, facing) + mix(0.58, 0.46, lit_rgb.w) * smoothstep(0.05, 0.85, facing); }
 void main() {
 #ifndef WHOLE
-    if (is_under_water(vPos)) discard;
+    if (is_lost_under_water(vPos)) discard;
     if (is_off_eye(vStuff, vPlace)) discard;
 #endif
     float high_m = fold_m();

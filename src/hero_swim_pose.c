@@ -210,7 +210,12 @@ static void lay_leg(Skeleton *out, const Moment *now, int32_t side) {
 static void wade_arms(Skeleton *body, const BodyAxes *level, float share) {
     const Vec3 middle = vec3_scale(vec3_add(shoulder_of(body, 0), shoulder_of(body, 1)), 0.5f);
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
-        const Vec3 raised = { 0.20f, 0.50f, -0.10f };
+        /* as she goes they sway against her legs, and never both alike */
+        const Vec3 swings = body->joint[joint_of(JOINT_ANKLE, side)];
+        const float ahead_m =
+            vec3_dot(vec3_sub(swings, body->joint[JOINT_PELVIS]), level->fwd);
+        const Vec3 raised = { 0.26f - 0.25f * ahead_m, 0.33f + 0.06f * ahead_m,
+                              -0.14f - 0.20f * ahead_m };
         const Vec3 wrist = vec3_add(middle, body_axes_vector(level, to_side(raised, side)));
         bend_arm(body, level, side,
                  vec3_lerp(body->joint[joint_of(JOINT_WRIST, side)], wrist, share));

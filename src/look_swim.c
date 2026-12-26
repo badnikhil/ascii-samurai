@@ -4,9 +4,7 @@
 #include "physics_constants.h"
 #include "sim.h"
 
-#define RING_FROM_M 0.12f
-#define RING_MPS 0.55f /* of waves a hand long: sqrt(g L / 2 pi) */
-#define RING_FADES_S 1.0f
+#define WAKE_PUSH 0.10f /* in one step, for each m/s she goes through the water */
 #define DROPS_MOST 46
 #define DROP_MPS 3.1f /* the fastest go up half a metre */
 #define DROP_SALT 0x5b1au
@@ -14,6 +12,9 @@
 #define RUNS_OFF_FADES_S 1.9f
 #define RUNS_OFF_EVERY_S 0.62f
 
+static const float MARK_PUSH[] = {
+    [SWIM_STEP] = 0, [SWIM_PLUNGE] = 2.0f, [SWIM_PULL] = 1.0f, [SWIM_KICK] = 1.5f
+};
 /* no vowel, no P and no S, so that no word can stand there (letter_ramp.glsl) */
 static const char DROP_SIGNS[] = "o'*.";
 
@@ -21,20 +22,23 @@ static void add_drop(LookScene *look, Vec3 pos, Vec3 vel, float size_m, uint32_t
 static void add_splash(LookScene *look, const SwimMark *mark, uint32_t seed);
 static void add_running_off(LookScene *look, const Sim *sim);
 
-void look_swim_rings(LookScene *look, const Sim *sim) {
+/* Her shoulders push the water up before them and leave a hollow behind: that is her wake. A stroke
+ * is one push more. */
+void look_swim_rings(LookRings *rings, const Sim *sim) {
     const HeroSwim *swim = &sim->swim;
-    look->swims = look->has_her ? swim->share : 0;
-    for (int32_t i = 0; i < SWIM_MARKS; i++) {
+    const Entity *hero = &sim->world.ents[sim->hero_entity];
+    const Vec2 through = vec2_sub((Vec2){ hero->vel.x, hero->vel.y }, swim->water.flow_mps);
+    const Vec2 ahead = { cosf(sim->hero.heading_rad), sinf(sim->hero.heading_rad) };
+    const Vec3 neck = sim->gait.body.joint[JOINT_NECK];
+    const float push = WAKE_PUSH * vec2_len(through);
+    look_rings_drop(rings, vec2_add((Vec2){ neck.x, neck.y }, vec2_scale(ahead, 0.25f)), 0.20f,
+                    push);
+    look_rings_drop(rings, (Vec2){ hero->pos.x, hero->pos.y }, 0.20f, -push);
+    for (int32_t i = 0; i < SWIM_MARKS && i < swim->marked; i++) {
         const SwimMark *mark = &swim->marks[i];
-        const float age_s = fmaxf(mark->age_s - look->back_s, 0);
-        const float left = 1 - age_s / SWIM_MARK_LASTS_S;
-        look->rings[i] = (Vec4){ 0, 0, 0, 0 };
-        if (look->has_her && i < swim->marked && left > 0) {
-            look->rings[i] =
-                (Vec4){ mark->at.x + mark->flow_mps.x * age_s - look->origin.x,
-                        mark->at.y + mark->flow_mps.y * age_s - look->origin.y,
-                        RING_FROM_M + RING_MPS * age_s,
-                        fminf(1.6f * mark->hard, 1) * expf(-age_s / RING_FADES_S) * left };
+        if (mark->age_s <= 1.5f * SIM_DT_S) {
+            look_rings_drop(rings, (Vec2){ mark->at.x, mark->at.y }, 0.16f,
+                            MARK_PUSH[mark->kind] * mark->hard);
         }
     }
 }
@@ -70,7 +74,9 @@ static void add_splash(LookScene *look, const SwimMark *mark, uint32_t seed) {
     if (t < 0 || t > 2 * DROP_MPS / GRAVITY_MPS2) {
         return;
     }
-    const float round_m = mark->kind == SWIM_STEP ? 0.07f : mark->kind == SWIM_PLUNGE ? 0.30f : 0.20f;
+    const float round_m = mark->kind == SWIM_STEP     ? 0.07f
+                          : mark->kind == SWIM_PLUNGE ? 0.30f
+                                                      : 0.20f;
     for (int32_t i = 0; i < (int32_t)(DROPS_MOST * mark->hard * much); i++) {
         const float turn = TAU_F * hash_unit(i, 1, seed), any = hash_unit(i, 2, seed);
         const float up_mps = DROP_MPS * sqrtf(mark->hard) * lerpf(0.35f, 1, any);

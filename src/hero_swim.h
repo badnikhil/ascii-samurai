@@ -15,8 +15,9 @@
 
 #define SWIM_MARKS 8
 #define SWIM_MARK_LASTS_S 2.6f
-#define SWIM_DRAFT_M 1.32f /* so deep her feet are when she hangs upright: the water is at her shoulders */
-#define SWIM_DRIPS_S 6.0f  /* so long water runs off her */
+/* So deep her feet are when she hangs upright: the water is at her shoulders. */
+#define SWIM_DRAFT_M 1.32f
+#define SWIM_DRIPS_S 6.0f /* so long water runs off her */
 
 typedef struct { /* the water round her in this step */
     float level_m; /* its surface; -INFINITY: there is none */
@@ -32,8 +33,8 @@ typedef enum {
     SWIM_KICK    /* of the legs, close under the surface */
 } SwimMarkKind;
 
-/* Where the water was struck. Whoever makes sounds of them keeps the count `marked` that he saw last:
- * when it has grown, the newest are new. */
+/* Where the water was struck. Whoever makes sounds of them keeps the count `marked` that he saw
+ * last: when it has grown, the newest are new. */
 typedef struct {
     SwimMarkKind kind;
     Vec3 at; /* on the surface; it drifts with the current */
