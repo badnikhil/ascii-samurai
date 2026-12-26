@@ -9,10 +9,14 @@
 #include "celestial.h"
 #include "loop_gap.h"
 #include "platform.h"
+#include "stopwatch.h"
 #include "trick_costs.h"
 #include "wav.h"
 
 #define FRAMES_TO_SETTLE 20
+#define RATE_HZ 144 /* of the screen that --rate asks for */
+#define RATE_SETTLES 300
+#define RATE_SLOW_MS 6.9f
 #define DEG (PI_F / 180)
 #define STEP_SOUND_FRAMES (SOUND_HZ / SIM_HZ)
 
@@ -21,6 +25,8 @@ typedef struct { /* what a headless run has open besides the app */
     FILE *film;                       /* or NULL */
     Wav wav;                          /* its file is NULL when none is asked for */
     float *gpu_ms, *cpu_ms, *both_ms; /* per frame, in one block that gpu_ms owns */
+    float *apart_ms;                  /* there too: since the picture before, for --rate */
+    double picture_s;
     double sum_step_ms, sum_draw_ms;
     uint8_t *first_picture, *last_picture; /* of a take; owned, one block */
 } HeadlessRun;
@@ -34,6 +40,8 @@ static bool headless_play(App *app, HeadlessRun *run);
 static bool headless_open(HeadlessRun *run, const Args *a);
 static bool headless_close(HeadlessRun *run, const Args *a);
 static float headless_step(App *app, HeadlessRun *run, float shown);
+static void note_rate(HeadlessRun *run, int32_t frame);
+static void print_rate(HeadlessRun *run, int32_t frames);
 static void note_times(App *app, HeadlessRun *run, int32_t frame);
 static void dump_stills(const Args *a, int32_t frame);
 static bool keep_for_loop(const App *app, HeadlessRun *run, int32_t frame);
@@ -120,7 +128,12 @@ static bool headless_play(App *app, HeadlessRun *run) {
         app_draw(app, shown);
         if (run->is_drawn) {
             app_submit(app);
-            glr_finish(); /* no swap here: finish so the GPU timer and the still are complete */
+            if (a->rate) {
+                glr_stay_two_ahead();
+                note_rate(run, f);
+            } else { /* no swap here: finish so the GPU timer and the still are complete */
+                glr_finish();
+            }
         }
         if (run->film && !film_frame(run->film)) {
             return false;
@@ -143,12 +156,13 @@ static bool headless_open(HeadlessRun *run, const Args *a) {
         return false;
     }
     const int32_t room = a->frames > 0 ? a->frames : 1;
-    run->gpu_ms = calloc((size_t)room * 3, sizeof *run->gpu_ms);
+    run->gpu_ms = calloc((size_t)room * 4, sizeof *run->gpu_ms);
     if (!run->gpu_ms) {
         return false;
     }
     run->cpu_ms = run->gpu_ms + room;
     run->both_ms = run->cpu_ms + room;
+    run->apart_ms = run->both_ms + room;
     return !a->wav_path || wav_open(&run->wav, a->wav_path);
 }
 
@@ -169,7 +183,9 @@ static bool headless_close(HeadlessRun *run, const Args *a) {
 
 /* The step of a frame, if one is due, and its sound. Returns how much of the last step is shown. */
 static float headless_step(App *app, HeadlessRun *run, float shown) {
-    shown += run->film ? ui_pace(&app->ui, &app->scene) : 1;
+    shown += run->film        ? ui_pace(&app->ui, &app->scene)
+             : app->args.rate ? (float)SIM_HZ / RATE_HZ
+                              : 1;
     if (shown > 1) {
         shown -= 1;
         if (app->args.play_path || app->args.has_take) {
@@ -184,6 +200,30 @@ static float headless_step(App *app, HeadlessRun *run, float shown) {
         wav_write(&run->wav, stereo, STEP_SOUND_FRAMES);
     }
     return shown;
+}
+
+static void note_rate(HeadlessRun *run, int32_t frame) {
+    const double now = platform_seconds();
+    run->apart_ms[frame] = (float)((now - run->picture_s) * MS_PER_S);
+    run->picture_s = now;
+}
+
+static void print_rate(HeadlessRun *run, int32_t frames) {
+    const int32_t count = frames - RATE_SETTLES;
+    if (count < 1) {
+        printf("rate: at least %d pictures are needed\n", RATE_SETTLES + 1);
+        return;
+    }
+    float *apart_ms = run->apart_ms + RATE_SETTLES;
+    double sum_ms = 0;
+    int32_t slow = 0;
+    for (int32_t i = 0; i < count; i++) {
+        sum_ms += (double)apart_ms[i];
+        slow += apart_ms[i] > RATE_SLOW_MS;
+    }
+    printf("rate: %.0f pictures a second, %.1f %% slower than %.1f ms; ", MS_PER_S * count / sum_ms,
+           100.0 * slow / count, (double)RATE_SLOW_MS);
+    print_times(apart_ms, count);
 }
 
 static void note_times(App *app, HeadlessRun *run, int32_t frame) {
@@ -240,6 +280,10 @@ static void print_summary(const App *app, HeadlessRun *run, double took_s) {
     print_sim_summary(&app->scene.sim);
     if (app->args.costs) {
         trick_costs_print();
+    }
+    if (app->args.rate) { /* the other times hold the waiting */
+        print_rate(run, frames);
+        return;
     }
     if (run->is_drawn) {
         print_frame_times(run->cpu_ms, run->gpu_ms, run->both_ms, frames);

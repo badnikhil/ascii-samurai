@@ -317,6 +317,15 @@ vec3 sun_at(vec3 way) {
     vec3 colour = mix(vec3(3.0, 0.75, 0.16), vec3(3.4, 3.1, 2.5), smoothstep(0.0, 0.35, to_sun.z));
     return colour * (smoothstep(1.05, 0.93, off) + 0.09 * exp(-0.35 * off)) * smoothstep(-0.02, 0.0, to_sun.z);
 }
+uniform sampler2DMS uDepth;
+const int COARSE = 4; // pixels to a texel, as in glr_sky.c
+// PERF: whether land and trees stand before all that will be asked of this texel: then no clouds are wanted there
+bool is_covered(ivec2 px) {
+    float farthest = 0.0;
+    ivec2 last = ivec2(screen.xy) - 1;
+    for (int i = 0; i < 16; i++) farthest = max(farthest, texelFetch(uDepth, clamp(px + ivec2(i & 3, i >> 2) * 4 - 4, ivec2(0), last), 0).r);
+    return farthest < 1.0;
+}
 void main() {
     if (uStep == STEP_STARS || uStep == STEP_LETTERS || uStep == STEP_METEOR) {
         float ink = ink_at(vPick.x, vAt);
@@ -344,6 +353,7 @@ void main() {
         if (way.z < -0.03) { outColour = vec4(0.0); return; }
         way.z = max(way.z, 0.0);
         vec3 air_ = clear_air(way);
+        if (is_covered(ivec2(gl_FragCoord.xy) * COARSE)) { outColour = vec4(air_, 0.0); return; }
         if (uDeck.x >= 1.0) { outColour = vec4(closed_layer(way), 1.0); return; }
         vec4 cloud_ = clouds.z > 0.01 ? through_clouds(way) : vec4(0.0, 0.0, 0.0, 1.0);
         outColour = vec4((air_ + milky_way(way)) * cloud_.w + cloud_.rgb, 1.0 - cloud_.w);

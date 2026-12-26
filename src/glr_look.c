@@ -33,7 +33,6 @@
 #include "glr_village.h"
 #include "hero_mesh.h"
 
-
 typedef struct {
     int32_t samples;      /* per pixel */
     float blades, bigger; /* how many of the blades of grass, and how much larger their letters */
@@ -132,8 +131,8 @@ void glr_look_shutdown(void) {
     const GLuint fbos[] = { L.shadow_fbo[0], L.shadow_fbo[1], L.samples_fbo, L.picture_fbo,
                             L.her_fbo };
     glDeleteFramebuffers(sizeof fbos / sizeof fbos[0], fbos);
-    const GLuint renderbuffers[] = { L.samples_colour, L.her_depth };
-    glDeleteRenderbuffers(2, renderbuffers);
+    glDeleteTextures(1, &L.samples_colour);
+    glDeleteRenderbuffers(1, &L.her_depth);
     glDeleteVertexArrays(1, &L.empty_vao);
     glr_mesh_shutdown(&L.hero);
     glr_mesh_shutdown(&L.folk);
@@ -187,13 +186,14 @@ static bool shadow_targets_init(void) {
 
 static bool samples_target_init(void) {
     glGenFramebuffers(1, &L.samples_fbo);
-    glGenRenderbuffers(1, &L.samples_colour);
+    glGenTextures(1, &L.samples_colour);
     glBindFramebuffer(GL_FRAMEBUFFER, L.samples_fbo);
-    glBindRenderbuffer(GL_RENDERBUFFER, L.samples_colour);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, L.work->samples, GL_R11F_G11F_B10F, L.width,
-                                     L.height);
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER,
-                              L.samples_colour);
+    glr_unit_activate(UNIT_PICTURE);
+    glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, L.samples_colour);
+    glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, L.work->samples, GL_R11F_G11F_B10F, L.width,
+                            L.height, GL_TRUE);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D_MULTISAMPLE,
+                           L.samples_colour, 0);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D_MULTISAMPLE,
                            glr_texture_of(UNIT_DEPTH), 0);
     return glr_fbo_is_whole("samples");
@@ -337,7 +337,7 @@ static void draw_picture(const LookScene *look) {
     const bool is_mirrored = look->terrain->sea_level_m > -1000 || glr_rays_has_mirror(look);
     if ((has_sky || is_mirrored) && !is_off(look, LOOK_SKY)) {
         glBindVertexArray(L.empty_vao);
-        glr_sky_make(glr_program(PROGRAM_SKY), look, has_sky);
+        glr_sky_make(glr_program(PROGRAM_SKY), look);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, L.samples_fbo);
     glViewport(0, 0, L.width, L.height);
@@ -373,10 +373,10 @@ static void draw_picture(const LookScene *look) {
         glDrawArrays(GL_TRIANGLES, 0, 6);
     }
     if (has_sky) {
-        glr_sky_draw(glr_program(PROGRAM_SKY), look);
+        glr_sky_draw(glr_program(PROGRAM_SKY), look, L.samples_fbo);
     }
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    if (look->has_mirror && glr_rays_has_mirror(look)) { /* seen through the holes that still water is in the land */
+    if (look->has_mirror && glr_rays_has_mirror(look)) { /* seen through its holes in the land */
         glr_program_use(PROGRAM_POND, PASS_PICTURE);
         glDrawArrays(GL_TRIANGLES, 0, 6);
         draw_mirrored(look);
@@ -484,7 +484,7 @@ static void develop(const LookScene *look, const GlrLayer *text, GlrTarget targe
     glr_through_draw(look, &people);
     glBindVertexArray(L.empty_vao);
     if (has_rays) {
-        glr_rays_draw(look->quality.of[QUALITY_TRACED]);
+        glr_rays_draw(look->quality.of[QUALITY_TRACED], L.samples_colour);
     }
     glr_program_use(PROGRAM_GLOW, PASS_PICTURE);
     glr_glow_draw(glr_program(PROGRAM_GLOW));

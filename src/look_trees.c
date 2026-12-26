@@ -37,10 +37,10 @@ static const float RANGE_ALL_M[SIGN_RANGES] = { 0, 46, 140, 260 };
 #define BOUGH_FULL_MPS 10.0f /* past that it gives way no more */
 #define BOUGH_SWINGS 0.50f   /* of what it is bent */
 #define BOUGH_RAD_S 4.2f     /* of a cloud half a metre broad to each side */
-#define BARK_IN_CROWN 0.45f /* the light that wood among the leaves gets */
-#define UPRIGHT_RAD 0.24f   /* wood that leans more than this wears slanted signs, */
-#define LEVEL_RAD 1.15f     /* and more than this flat ones */
-#define SLANT_RAD 0.43f     /* of a / in the font */
+#define BARK_IN_CROWN 0.45f  /* the light that wood among the leaves gets */
+#define UPRIGHT_RAD 0.24f    /* wood that leans more than this wears slanted signs, */
+#define LEVEL_RAD 1.15f      /* and more than this flat ones */
+#define SLANT_RAD 0.43f      /* of a / in the font */
 #define LETTER_TURN_RAD 0.24f
 
 typedef struct { /* the edges of the picture */
@@ -54,8 +54,8 @@ typedef struct { /* one tree in one frame */
     Vec3 foot; /* from the origin */
     Vec2 tip_m;
     TreeDress dress;
-    Vec2 wind;  /* its way */
-    float blow; /* its pressure against that at BOUGH_FULL_MPS, 0..1 */
+    Vec2 wind;    /* its way */
+    float blow;   /* its pressure against that at BOUGH_FULL_MPS, 0..1 */
     float merged; /* 0..1: rims have gone into their clouds */
     float grown;  /* 1, less at the edge of what is shown */
     bool in_sight, casts[TREE_SHADOW_MAPS];
@@ -143,10 +143,17 @@ void look_trees_collect(LookTrees *look, const TreesSeen *seen) {
     }
     const Vec2 about = { seen->about.x, seen->about.y };
     const TreeSquares near = trees_squares(trees, about, SEEN_M);
-    for (int32_t y = near.y0; y <= near.y1 && near.x0 <= near.x1; y++) {
+    /* PERF: from near to far: the card leaves out at once what a nearer crown hides */
+    const int32_t rows = near.y1 - near.y0, cols = near.x1 - near.x0;
+    const Vec3 fwd = seen->camera->fwd;
+    for (int32_t row = 0; row <= rows; row++) {
+        const int32_t y = fwd.y < 0 ? near.y1 - row : near.y0 + row;
         const int32_t *first = &trees->first_in_square[y * trees->squares_x];
-        for (int32_t i = first[near.x0]; i < first[near.x1 + 1]; i++) {
-            collect_tree(look, seen, i);
+        for (int32_t col = 0; col <= cols; col++) {
+            const int32_t x = fwd.x < 0 ? near.x1 - col : near.x0 + col;
+            for (int32_t i = first[x]; i < first[x + 1]; i++) {
+                collect_tree(look, seen, i);
+            }
         }
     }
     sort_by_pattern(look, seen);

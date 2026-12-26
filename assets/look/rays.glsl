@@ -4,18 +4,25 @@
 // Two passes, glr_rays.c: TRACE finds WHERE in the picture a place of the water looks, at a third of the size; the other
 // fetches that from a copy of the picture, letters and all, and lays it on the water. The moon and the lamps are not
 // traced: it is worked out where they would be seen.
+#ifndef TRACE
+uniform sampler2DMS uPicture;
+vec3 picture_at(vec2 uv) { // the mean of its samples
+    ivec2 px = clamp(ivec2(uv * screen.xy), ivec2(0), ivec2(screen.xy) - 1);
+    const int count = IS_LIGHT ? 2 : 4; // as in glr_look.c
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < count; i++) sum += texelFetch(uPicture, px, i).rgb;
+    return sum / float(count);
+}
+#endif
 #ifdef VERTEX
 out vec2 vUv;
 flat out vec2 vShine; // how bright each of her eyes is in the picture, 0 when something covers it
-#ifndef TRACE
-uniform sampler2D uPicture;
-#endif
 void main() {
     vShine = vec2(0.0);
 #ifndef TRACE
     for (int i = 0; i < 2 && her.w > 0.0; i++) {
         vec3 at = eye_on_screen(i), most = vec3(0.0);
-        for (int tap = 0; tap < 9; tap++) most = max(most, textureLod(uPicture, (at.xy + vec2(tap % 3, tap / 3) - 1.0) / screen.xy, 0.0).rgb);
+        for (int tap = 0; tap < 9; tap++) most = max(most, picture_at((at.xy + vec2(tap % 3, tap / 3) - 1.0) / screen.xy));
         vShine[i] = smoothstep(0.05, 0.60, most.b - most.r) * eyes[i].w;
     }
 #endif
@@ -26,7 +33,6 @@ void main() {
 #else
 in vec2 vUv;
 flat in vec2 vShine;
-uniform sampler2D uPicture;
 uniform sampler2DMS uDepth;
 out vec4 outColour;
 const int NONE = 0, POND = 1, PUDDLE = 2, STILL = 3, RIVER = 4, WET = 5;
@@ -56,6 +62,7 @@ Mirror mirror_at(vec2 uv) {
     }
     if (counts.w == 0) {
         vec4 water = water_at(at.xy);
+        if (water.x < -0.11 && flood.z <= 0.0) return none; // PERF: most of the picture; no bank is more ragged
         float bed = height_at(at.xy), level = bed + water.x;
         water.x = frayed(to_world(at.xy), water.x);
         if (water.x > 0.0 && at.z < level + 0.03 && level > origin.w + 0.05) {
@@ -207,8 +214,8 @@ void main() {
     vec2 middle = (vec2(texel) + 0.5) / uFoundPx, hit = middle + found.xy + (vUv - middle) * vec2(1.0, -1.0), px = 1.0 / screen.xy;
     bool is_wet = m.kind == WET;
     vec3 image = vec3(0.0);
-    if (found.z > 0.0 && is_wet) for (int i = 0; i < 4; i++) image += 0.25 * textureLod(uPicture, hit + px * vec2(float(i & 1) * 4.0 - 2.0, float(i) * 12.0 - 18.0), 0.0).rgb;
-    else if (found.z > 0.0) image = textureLod(uPicture, hit, 0.0).rgb;
+    if (found.z > 0.0 && is_wet) for (int i = 0; i < 4; i++) image += 0.25 * picture_at(hit + px * vec2(float(i & 1) * 4.0 - 2.0, float(i) * 12.0 - 18.0));
+    else if (found.z > 0.0) image = picture_at(hit);
     // The sign belongs to its place on the water and never changes; light runs through the signs.
     vec2 cell_m = (is_wet ? vec2(0.050, 0.125) : vec2(0.046, 0.086)) * exp2(max(ceil(log2(px_m / 0.0100)), 0.0));
     vec2 grid = vec2(dot(place, across), dot(place, ahead)) / cell_m;

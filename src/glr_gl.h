@@ -61,6 +61,10 @@
                                                                       glDeleteQueries)             \
     X(PFNGLSCISSORPROC, glScissor)                                                                 \
     X(PFNGLTEXIMAGE2DMULTISAMPLEPROC, glTexImage2DMultisample)                                     \
+    X(PFNGLFENCESYNCPROC, glFenceSync)                                                             \
+    X(PFNGLCLIENTWAITSYNCPROC, glClientWaitSync)                                                   \
+    X(PFNGLDELETESYNCPROC, glDeleteSync)                                                           \
+    X(PFNGLFLUSHPROC, glFlush)                                                                     \
     X(PFNGLCOLORMASKPROC, glColorMask)                                                             \
     X(PFNGLUNIFORM4IVPROC, glUniform4iv)                                                           \
     X(PFNGLUNIFORM4FVPROC, glUniform4fv)                                                           \

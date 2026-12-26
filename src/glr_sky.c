@@ -15,7 +15,7 @@
 #define MIRROR_W 256 /* the whole sky, for water: way round and height */
 #define MIRROR_H 64
 #define MIRROR_PARTS 4 /* one of them in each picture: clouds move slowly */
-#define CORNERS 6 /* of a letter */
+#define CORNERS 6      /* of a letter */
 #define METEOR_LETTERS 22
 /* the dust of the Milky Way is drawn so many times more, each time turned on along it */
 #define MORE_DUST 8
@@ -40,17 +40,23 @@ typedef struct { /* one star on the card */
     uint8_t r, g, b, glyph;
 } CardStar;
 
+#define AIR_EVERY 4       /* pictures */
+#define OTHER_HOUR 0.002f /* rad: the sun needs half a minute for it */
 
 static struct {
+    uint32_t pictures;
+    Vec3 to_sun; /* when the air was drawn */
     GLenum unit;
     int32_t width, height;
     GLuint air, coarse, fbo[2], mirror_fbo, stars_vao, stars;
     bool has_stars, has_mirror; /* all parts of the mirror were drawn once */
     int32_t mirror_part;        /* the next one */
-    uint32_t seed; /* of the stars that the card has */
+    uint32_t seed;              /* of the stars that the card has */
 } Y;
 
 static GLuint target(GLuint fbo, int32_t width, int32_t height);
+static bool is_air_due(const LookScene *look);
+static void make_clouds(GLint step, GLuint picture_fbo);
 static void tell(GLuint program, const LookScene *look);
 static void tell_way(GLuint program, const char *name, Vec3 way, float w);
 static void draw_stars(GLuint program, const LookSky *sky);
@@ -113,13 +119,12 @@ static GLuint target(GLuint fbo, int32_t width, int32_t height) {
     return texture;
 }
 
-void glr_sky_make(GLuint program, const LookScene *look, bool is_seen) {
+void glr_sky_make(GLuint program, const LookScene *look) {
     glUseProgram(program);
     tell(program, look);
     const GLint step = glGetUniformLocation(program, "uStep");
     glActiveTexture(Y.unit);
-    const bool is_new = !Y.has_mirror || look->rings.is_new; /* or the time has jumped */
-    if (is_new || Y.mirror_part == 0) { /* PERF: it goes with the sun, as slowly */
+    if (is_air_due(look)) {
         glBindTexture(GL_TEXTURE_2D, 0);
         glBindFramebuffer(GL_FRAMEBUFFER, Y.fbo[0]);
         glViewport(0, 0, AIR_W, AIR_H);
@@ -130,7 +135,7 @@ void glr_sky_make(GLuint program, const LookScene *look, bool is_seen) {
     glBindFramebuffer(GL_FRAMEBUFFER, Y.mirror_fbo);
     glViewport(0, 0, MIRROR_W, MIRROR_H);
     glUniform1i(step, STEP_MIRROR);
-    if (!is_new) {
+    if (Y.has_mirror && !look->rings.is_new) { /* it is new when the time has jumped */
         glEnable(GL_SCISSOR_TEST);
         glScissor(Y.mirror_part * MIRROR_W / MIRROR_PARTS, 0, MIRROR_W / MIRROR_PARTS, MIRROR_H);
         Y.mirror_part = (Y.mirror_part + 1) % MIRROR_PARTS;
@@ -138,17 +143,31 @@ void glr_sky_make(GLuint program, const LookScene *look, bool is_seen) {
     Y.has_mirror = true;
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glDisable(GL_SCISSOR_TEST);
-    if (!is_seen) {
-        return;
-    }
+}
+
+/* what the camera sees of air and clouds, coarse */
+static void make_clouds(GLint step, GLuint picture_fbo) {
+    glBindTexture(GL_TEXTURE_2D, Y.air);
     glBindFramebuffer(GL_FRAMEBUFFER, Y.fbo[1]);
     glViewport(0, 0, Y.width / COARSE, Y.height / COARSE);
     glUniform1i(step, STEP_CLOUDS);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindTexture(GL_TEXTURE_2D, Y.coarse);
+    glBindFramebuffer(GL_FRAMEBUFFER, picture_fbo);
+    glViewport(0, 0, Y.width, Y.height);
 }
 
-void glr_sky_draw(GLuint program, const LookScene *look) {
+/* PERF: the clear air changes with the hour only */
+static bool is_air_due(const LookScene *look) {
+    const Vec3 to_sun = look->light.to_sun;
+    if (Y.pictures++ % AIR_EVERY != 0 && vec3_len(vec3_sub(to_sun, Y.to_sun)) < OTHER_HOUR) {
+        return false;
+    }
+    Y.to_sun = to_sun;
+    return true;
+}
+
+void glr_sky_draw(GLuint program, const LookScene *look, GLuint picture_fbo) {
     glUseProgram(program);
     const GLint step = glGetUniformLocation(program, "uStep");
     if (look->tricks_off & LOOK_SKY) {
@@ -156,6 +175,11 @@ void glr_sky_draw(GLuint program, const LookScene *look) {
         glDrawArrays(GL_TRIANGLES, 0, 3);
         return;
     }
+    tell(program, look);
+    glActiveTexture(Y.unit);
+    glDisable(GL_DEPTH_TEST);
+    make_clouds(step, picture_fbo);
+    glEnable(GL_DEPTH_TEST);
     glUniform1i(step, STEP_WHOLE);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glEnable(GL_BLEND);

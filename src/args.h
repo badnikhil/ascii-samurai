@@ -18,6 +18,7 @@
 
 typedef struct {
     bool headless;
+    bool rate;             /* --rate: pictures a second as in a window, headless */
     bool costs;            /* --costs: of each layer of the picture, headless */
     bool debug;            /* the debug keys work */
     const SceneDef *scene; /* the island unless --scene names another */
