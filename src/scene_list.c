@@ -35,6 +35,8 @@
     /*  8 vegetation */ \
     SCENE(meadow) \
     SCENE(bamboo) \
+    SCENE(trees) \
+    SCENE(forest) \
     /*  9 precipitation */ \
     /* 10 water */ \
     SCENE(waterfall) \

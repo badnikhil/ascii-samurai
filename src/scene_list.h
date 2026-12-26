@@ -49,6 +49,9 @@ typedef struct {
  * start: a square, walked and run in turn, with a jump every 1.5 s */
 void scene_core_walk(Input *in, uint32_t step);
 
+/* grass and trees on the island, for any scene that is on it */
+void scene_island_setup(Sim *sim);
+
 /* the breeze that scene windtunnel starts with and what its keys 1..4 do, for any scene that shows
  * something in the wind */
 extern const Vec2 SCENE_START_WIND_MPS;

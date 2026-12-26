@@ -53,6 +53,7 @@ static float eyes_open_at(float time_s);
 static void collect_set(LookScene *look, const LookFrom *from);
 static void collect_village(LookScene *look, const Village *village);
 static void collect_bamboo(LookScene *look, const LookFrom *from);
+static void collect_trees(LookScene *look, const LookFrom *from);
 static void collect_lamps(LookScene *look, const Sim *sim);
 static double picture_time_s(const LookFrom *from);
 
@@ -66,7 +67,7 @@ bool look_scene_init(LookScene *look) {
     look->folk_motion = malloc(BANDIT_VERTICES * sizeof *look->folk_motion);
     if (!look->hero_motion || !look->folk_motion || !look->tiles || !look->grass.near ||
         !look->grass.lean || !look->wet || !look_clippings_init(&look->clippings) ||
-        !look_bamboo_init(&look->bamboo) ||
+        !look_bamboo_init(&look->bamboo) || !look_trees_init(&look->trees) ||
         !mesh_init(&look->hero, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
         !hero_shown_init(&look->shown, HERO_VERTICES) ||
         !mesh_init(&look->folk, BANDIT_VERTICES, BANDIT_INDICES, 1) ||
@@ -95,6 +96,7 @@ void look_scene_shutdown(LookScene *look) {
     free(look->wet);
     look_clippings_shutdown(&look->clippings);
     look_bamboo_shutdown(&look->bamboo);
+    look_trees_shutdown(&look->trees);
     mesh_shutdown(&look->hero);
     mesh_shutdown(&look->folk);
     hero_shown_shutdown(&look->shown);
@@ -133,6 +135,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look_things_collect(look, from);
     look_stones_collect(look, from);
     collect_bamboo(look, from);
+    collect_trees(look, from);
     const LookMoment moment = { look->origin, (1 - from->alpha) * SIM_DT_S,
                                 sim->ground.calendar_day };
     look_clippings_collect(&look->clippings, &sim->clippings, &moment);
@@ -347,4 +350,20 @@ static void collect_bamboo(LookScene *look, const LookFrom *from) {
                                 .shadow_near_m = LOOK_SHADOW_NEAR_M,
                                 .back_s = (1 - from->alpha) * SIM_DT_S };
     look_bamboo_collect(&look->bamboo, &from->sim->bamboo, &sight);
+}
+
+static void collect_trees(LookScene *look, const LookFrom *from) {
+    const Sim *sim = from->sim;
+    look_trees_collect(&look->trees, &(TreesSeen){
+                                         .trees = &sim->trees,
+                                         .camera = &look->camera,
+                                         .origin = look->origin,
+                                         .about = from->orbit->follow,
+                                         .to_light = look->light.to_light,
+                                         .wind = &sim->wind,
+                                         .aspect = look->aspect,
+                                         .alpha = from->alpha,
+                                         .time_s = look->time_s,
+                                         .day_of_year = sim->clock.day_of_year,
+                                     });
 }

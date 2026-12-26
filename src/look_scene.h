@@ -22,6 +22,7 @@
 #include "look_land.h"
 #include "look_life.h"
 #include "look_set.h"
+#include "look_trees.h"
 #include "look_tricks.h"
 #include "look_wet.h"
 #include "look_wind.h"
@@ -75,6 +76,7 @@ typedef struct LookScene {
     FolkPlaces folk_places;
     FormBones bones;
     LookBamboo bamboo;
+    LookTrees trees;
     HeroShown shown;
     SleeveMemory sleeves;
     LookSet set; /* mesh: owned. Built once, when `dressed_by` changes */

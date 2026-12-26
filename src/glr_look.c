@@ -19,6 +19,7 @@
 #include "glr_programs.h"
 #include "glr_rain.h"
 #include "glr_textures.h"
+#include "glr_trees.h"
 #include "glr_village.h"
 #include "hero_mesh.h"
 
@@ -89,7 +90,7 @@ bool glr_look_init(const GlrLookConfig *config) {
     if (!has_textures || !targets_init() ||
         !glr_lamps_init(FIRST_UNIT + UNIT_LAMPS, L.work->lamp_texels) ||
         !glr_programs_init(L.work->defined, glr_frame_bytes()) ||
-        !glr_textures_strew(L.empty_vao) || !glr_gl_ok("the 3D picture")) {
+        !glr_textures_strew(L.empty_vao) || !glr_trees_init() || !glr_gl_ok("the 3D picture")) {
         glr_look_shutdown();
         return false;
     }
@@ -137,6 +138,7 @@ void glr_look_shutdown(void) {
     glr_life_shutdown();
     glr_blow_shutdown();
     glr_bamboo_shutdown();
+    glr_trees_shutdown();
     glr_glow_shutdown();
     glr_fall_shutdown();
     memset(&L, 0, sizeof L);
@@ -243,6 +245,7 @@ static void upload(const LookScene *look) {
         L.set_from = look->dressed_by;
     }
     glr_bamboo_upload(&look->bamboo);
+    glr_trees_upload(&look->trees);
     glr_grass_upload(look);
 }
 
@@ -258,6 +261,10 @@ static void draw_shadows(const LookScene *look) {
         draw_bodies(look, pass);
         draw_village(look, pass);
         glr_bamboo_draw(look, pass, L.work->blades);
+        if (!is_off(look, LOOK_TREES)) {
+            glr_program_use(PROGRAM_TREE_SHADOW, pass);
+            glr_trees_draw_shadows(glr_program(PROGRAM_TREE_SHADOW), &look->trees, i);
+        }
     }
     glDisable(GL_POLYGON_OFFSET_FILL);
 }
@@ -293,6 +300,12 @@ static void draw_picture(const LookScene *look) {
     draw_other_bodies(look, PASS_PICTURE);
     draw_village(look, PASS_PICTURE);
     glr_bamboo_draw(look, PASS_PICTURE, L.work->blades);
+    if (!is_off(look, LOOK_TREES)) {
+        glr_program_use(PROGRAM_TREE_BODY, PASS_PICTURE);
+        glr_trees_draw_bodies(glr_program(PROGRAM_TREE_BODY), &look->trees);
+        glr_program_use(PROGRAM_TREE_SIGNS, PASS_PICTURE);
+        glr_trees_draw_signs(glr_program(PROGRAM_TREE_SIGNS), &look->trees);
+    }
     if (!is_off(look, LOOK_GRASS)) {
         glr_grass_draw(look, L.work->blades, L.work->bigger);
     }
