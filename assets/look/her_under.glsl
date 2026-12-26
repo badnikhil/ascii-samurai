@@ -85,7 +85,7 @@ vec3 rim_light(vec3 normal, vec3 to_eye, vec3 up_, float in_open) { // in_open: 
 }
 void main() {
 #ifndef WHOLE
-    if (is_lost_under_water(vPos)) discard;
+    if (is_lost_under_water(vPos) || is_in_glare(gl_FragCoord.xy)) discard;
     if (is_off_eye(vStuff, vPlace)) discard;
 #endif
     float high_m = fold_m();

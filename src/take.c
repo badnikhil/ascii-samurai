@@ -199,7 +199,7 @@ static bool parse_way(Take *take, const Words *words) {
     TakeWay *way = &take->ways[take->way_count];
     if (is(words, "pace")) {
         return parse_numbers(words, 1, (Numbers){ { &way->pace_mps }, 1 }) &&
-               way->pace_mps >= ARRIVES_LEAST_MPS && way->pace_mps <= HERO_WALK_MPS;
+               way->pace_mps >= ARRIVES_LEAST_MPS && way->pace_mps <= HERO_RUN_MPS;
     }
     if (!stops && !is(words, "go")) {
         return false;
@@ -223,7 +223,8 @@ static bool parse_cue(Take *take, const Words *words) {
                    [TAKE_OUT] = { "out", 2 },
                    [TAKE_LOOK] = { "look", 3 },
                    [TAKE_AHEAD] = { "ahead", 0 },
-                   [TAKE_FILL] = { "fill", 1 } };
+                   [TAKE_FILL] = { "fill", 1 },
+                   [TAKE_GONE] = { "gone", 1 } };
     for (size_t i = 0; i < sizeof ORDERS / sizeof ORDERS[0]; i++) {
         if (!is(words, ORDERS[i].order)) {
             continue;
@@ -309,6 +310,9 @@ void take_step(const Take *take, TakeRun *run, Scene *scene, float at_s, Input *
     give_cues(take, run, scene, at_s);
     turn_her_head(run, &scene->sim);
     fill_prints(run, &scene->sim.snow);
+    if (run->goes_s > 0) {
+        scene->sim.hero_gone = fminf(scene->sim.hero_gone + SIM_DT_S / run->goes_s, 1);
+    }
     scene->orbit.tripod_prev = scene->orbit.tripod;
     scene->orbit.tripod = tripod_at(take, run, &scene->sim, at_s);
     *out_in = input_neutral();
@@ -345,6 +349,7 @@ static void walk(const Take *take, TakeRun *run, const Scene *scene, Input *out_
     const Vec2 to = vec2_sub(point_ahead(take, run->way, along_m + STEERS_AHEAD_M), her);
     const float share = speed_on(way, left_m) / scene->sim.hero.pace.walk_mps;
     const Vec2 move = vec2_scale(vec2_norm(to), fminf(share, 1));
+    out_in->held[ACT_RUN] = share > 1;
     out_in->move = scene_is_world_view(scene) ? orbit_from_ground(&scene->orbit, move) : move;
 }
 
@@ -397,6 +402,7 @@ static void give_cues(const Take *take, TakeRun *run, Scene *scene, float at_s) 
             };
             break;
         case TAKE_AHEAD: run->looks = false; break;
+        case TAKE_GONE: run->goes_s = fmaxf(cue->at_m.x, SIM_DT_S); break;
         case TAKE_FILL: begin_to_fill(run, &scene->sim.snow, cue->at_m.x); break;
         }
     }

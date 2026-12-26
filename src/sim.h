@@ -165,6 +165,7 @@ typedef struct Sim {
     KneelWish kneel_wish;   /* of the keys, in this step */
     HeroSwim swim;          /* the water she is in, and she in it */
     bool hero_has_hat;      /* for the 3D view alone */
+    float hero_gone;        /* the same, 0..1: so far the glare has taken her */
     Duel duel;              /* while it runs it moves her, her sword and the bandits; keys do not */
     Exchange exchange;      /* the same, against one man */
     FightWorld fight_world; /* what the ground, the grass and the water make of her power */
