@@ -23,9 +23,12 @@
 #define HAKAMA_OFF_ANKLE_M 0.12f
 
 #define RIDES_UP_M 0.12f
-#define SLIDES_DOWN 0.03f /* of the way in a substep: gone in a third of a second */
-#define FLARES_M 0.07f    /* outwards, at the hem */
-#define LEG_ALONE_M 0.05f /* the cloth goes no closer round it */
+#define SLIDES_DOWN 0.03f    /* of the way in a substep: gone in a third of a second */
+#define KNEE_BENDS_M 0.12f   /* so far above and below it the cloth feels it */
+#define FOLD_COLS 0          /* to either side of the seam */
+#define PUSHED_MOST_M 0.011f /* by the rules, in a substep */
+#define FLARES_M 0.07f       /* outwards, at the hem */
+#define LEG_ALONE_M 0.05f    /* the cloth goes no closer round it */
 #define CROSSED_M 0.05f
 #define SEWN_LOOSE_M 0.055f
 #define DIVIDED_ROW 3 /* the crotch hangs low */
@@ -38,7 +41,7 @@ static const float SEAM_OPEN_M[HAKAMA_ROWS] = { 1, 1, 1, 0.09f, 0.06f, 0.045f, 0
 #define PRESSED_HEM_FWD_M 0.23f
 #define PRESSED_HEM_LEFT_M 0.25f
 #define PRESSED_ROW_M (0.888f / (HAKAMA_ROWS - 1))
-#define PLEAT_SPRING_PER_S2 12.0f
+#define PLEAT_SPRING_PER_S2 20.0f
 
 /* Sitting on her heels: down from the waist every other column, the front first and on to her left
  * as far as the back, (forward, left, up) from her hip joints. In front the cloth goes over her
@@ -164,8 +167,13 @@ void hakama_cloth_keep_in_order(HeroCloth *outfit, const BodyPose *pose) {
     memcpy(was, skirt, sizeof was);
     keep_pleats_in_order(outfit, pose);
     keep_legs_inside(outfit, pose); /* the links have pulled the hakama over them */
-    for (int32_t i = 0; i < HAKAMA_COLS * HAKAMA_ROWS && seated > 0; i++) {
-        skirt[i] = vec3_lerp(was[i], skirt[i], share);
+    /* and between her legs no faster than cloth goes: where her feet uncross the fold flew round */
+    for (int32_t i = 0; i < HAKAMA_COLS * HAKAMA_ROWS; i++) {
+        const int32_t from_seam = (i + FOLD_COLS) % (HAKAMA_COLS / 2);
+        const float most_m = from_seam <= 2 * FOLD_COLS ? PUSHED_MOST_M : INFINITY;
+        const Vec3 pushed = vec3_sub(skirt[i], was[i]);
+        const float slowed = fminf(most_m / fmaxf(vec3_len(pushed), 1e-6f), 1);
+        skirt[i] = vec3_add(was[i], vec3_scale(pushed, slowed * share));
     }
 }
 
@@ -281,14 +289,13 @@ static LimbRound leg_at(const BodyPose *pose, int32_t side, float below_hip_m) {
                       .end_col = HAKAMA_COLS,
                       .radius_m =
                           lerpf(HAKAMA_OFF_HIP_M, HAKAMA_OFF_ANKLE_M, below_hip_m / LEG_M) };
-    Vec3 up;
-    if (below_knee_m < 0) {
-        leg.middle = vec3_lerp(hip, knee, below_hip_m / THIGH_M);
-        up = vec3_norm(vec3_sub(hip, knee));
-    } else {
-        leg.middle = vec3_lerp(knee, ankle, below_knee_m / SHANK_M);
-        up = vec3_norm(vec3_sub(knee, ankle));
-    }
+    leg.middle = below_knee_m < 0 ? vec3_lerp(hip, knee, below_hip_m / THIGH_M)
+                                  : vec3_lerp(knee, ankle, below_knee_m / SHANK_M);
+    /* At the knee between the two bones: behind a shin alone is also on top of a bent thigh, and
+     * there the back of the skirt hung after a leap. */
+    const Vec3 thigh = vec3_norm(vec3_sub(hip, knee)), shin = vec3_norm(vec3_sub(knee, ankle));
+    const Vec3 up =
+        vec3_norm(vec3_lerp(thigh, shin, shape_smooth(-KNEE_BENDS_M, KNEE_BENDS_M, below_knee_m)));
     const Vec3 left = pose->axes[TURNS_WITH_PELVIS].left;
     leg.left = vec3_norm(vec3_sub(left, vec3_scale(up, vec3_dot(left, up))));
     leg.fwd = vec3_cross(leg.left, up);
