@@ -125,4 +125,10 @@ GLuint glr_program_link(const char *vertex_src, const char *fragment_src);
 bool glr_gl_ok(const char *stage);
 /* the framebuffer that is bound; false, with a message, when the card cannot draw into it */
 bool glr_fbo_is_whole(const char *name);
+/* PERF: the two triangles of a four-cornered thing share two corners, so each is worked out once: the
+ * indices for `count` of them, corner 4 n + 0 .. 3 being those of the nth, round it. Bound to the
+ * vertex array that is bound now, to be drawn with GL_UNSIGNED_SHORT. */
+#define CORNER_INDICES 6 /* for each */
+#define CORNERS_MAX 16384
+GLuint glr_corners_make(int32_t count);
 #endif

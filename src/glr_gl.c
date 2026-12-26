@@ -1,5 +1,6 @@
 #include "glr_gl.h"
 
+#include <assert.h>
 #include <stdio.h>
 
 #define SHADER_LOG_CHARS 1024
@@ -100,4 +101,19 @@ bool glr_fbo_is_whole(const char *name) {
         fprintf(stderr, "look: this card has no framebuffer for the %s\n", name);
     }
     return ok;
+}
+
+GLuint glr_corners_make(int32_t count) {
+    static const uint16_t ORDER[CORNER_INDICES] = { 0, 1, 2, 0, 2, 3 };
+    static uint16_t corners[CORNERS_MAX / 4 * CORNER_INDICES];
+    assert(count <= CORNERS_MAX / 4);
+    for (int32_t i = 0; i < count * CORNER_INDICES; i++) {
+        corners[i] = (uint16_t)(i / CORNER_INDICES * 4 + ORDER[i % CORNER_INDICES]);
+    }
+    GLuint buffer;
+    glGenBuffers(1, &buffer);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffer);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)count * CORNER_INDICES * 2, corners,
+                 GL_STATIC_DRAW);
+    return buffer;
 }

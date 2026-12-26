@@ -6,8 +6,6 @@
 #include "glr_gl.h"
 #include "glr_programs.h"
 
-#define CORNERS 4 /* of a blade; grass.glsl counts them by this too */
-#define INDICES_PER_BLADE 6
 #define BLADES_ON_A_TILE 1300.0f /* at full cover */
 #define LYING_ON_A_TILE 1.25f    /* so many times as many where they lie */
 #define BLADES_MAX 1625          /* the two multiplied; their corners fit 16 bits */
@@ -17,8 +15,6 @@ static struct {
     GLuint vao, tiles, corners;
 } G;
 
-static void corners_init(void);
-
 void glr_grass_init(void) {
     glGenVertexArrays(1, &G.vao);
     glGenBuffers(1, &G.tiles);
@@ -27,7 +23,7 @@ void glr_grass_init(void) {
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(LookTile), NULL);
     glEnableVertexAttribArray(0);
     glVertexAttribDivisor(0, 1);
-    corners_init();
+    G.corners = glr_corners_make(BLADES_MAX);
 }
 
 void glr_grass_shutdown(void) {
@@ -54,21 +50,9 @@ void glr_grass_draw(const LookScene *look, float share_of_blades, float bigger) 
     glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
     glUniform1i(glr_program_place(PROGRAM_GRASS, "uUpright"), blades);
     const int32_t all = (int32_t)(LYING_ON_A_TILE * (float)blades);
-    glDrawElementsInstanced(GL_TRIANGLES, all * INDICES_PER_BLADE, GL_UNSIGNED_SHORT, NULL,
+    glDrawElementsInstanced(GL_TRIANGLES, all * CORNER_INDICES, GL_UNSIGNED_SHORT, NULL,
                             look->tile_count);
     glr_program_use(PROGRAM_CLIPPINGS, PASS_PICTURE);
     glr_clippings_draw(&look->clippings);
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
-}
-
-/* The two triangles of a blade share two corners: so each of the four is worked out once. */
-static void corners_init(void) {
-    static const uint16_t ORDER[INDICES_PER_BLADE] = { 0, 1, 2, 0, 2, 3 };
-    static uint16_t corners[BLADES_MAX * INDICES_PER_BLADE];
-    for (int32_t i = 0; i < BLADES_MAX * INDICES_PER_BLADE; i++) {
-        corners[i] = (uint16_t)(i / INDICES_PER_BLADE * CORNERS + ORDER[i % INDICES_PER_BLADE]);
-    }
-    glGenBuffers(1, &G.corners);
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, G.corners);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof corners, corners, GL_STATIC_DRAW);
 }

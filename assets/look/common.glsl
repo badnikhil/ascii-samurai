@@ -379,9 +379,8 @@ const int N = 64;
 // a corner of the net that the land is drawn with; hole: a finer ring lies there
 // under: so far it lies under the finer ring
 vec3 land_point(out bool hole, out float under) {
-    int quad = gl_VertexID / 6, corner = gl_VertexID % 6;
-    ivec2 at = ivec2(quad % N, quad / N) + ivec2(corner == 1 || corner == 2 || corner == 4 ? 1 : 0,
-                                                 corner == 2 || corner == 4 || corner == 5 ? 1 : 0);
+    int quad = gl_VertexID / 4, corner = gl_VertexID % 4;
+    ivec2 at = ivec2(quad % N, quad / N) + ivec2(corner == 1 || corner == 2 ? 1 : 0, corner >= 2 ? 1 : 0);
     ivec2 from = ivec2(quad % N, quad / N) - N / 2;
     vec2 xy = uRing.xy + vec2(at - N / 2) * uRing.z;
     float z = height_at(xy);

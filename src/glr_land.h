@@ -5,5 +5,7 @@
 #include "glr_programs.h"
 #include "look_scene.h"
 
-void glr_land_draw(const LookScene *look, LookPass pass, GLuint empty_vao);
+void glr_land_init(void);
+void glr_land_shutdown(void);
+void glr_land_draw(const LookScene *look, LookPass pass);
 #endif

@@ -17,10 +17,10 @@ out float vUnder;  // so far under the finer ring
 out float vHollow; // how much lower it lies than what is round it
 out float vShade;  // what tall grass leaves of the light there, for the light picture
 invariant gl_Position; // the programs' squares meet without a gap
-uniform usampler2D uSquares; // whose a square of 4 m is; each lod has four of the one before in one
+uniform usampler2D uSquares; // whose a square of LOOK_SQUARE_M is; each lod has four of the one before in one
 // whose the square of the net is that this corner belongs to: the corners of one all say the same
 int land_of_square() {
-    int quad = gl_VertexID / 6;
+    int quad = gl_VertexID / 4;
     vec2 low = uRing.xy + vec2(ivec2(quad % N, quad / N) - N / 2) * uRing.z + origin.xy;
     for (int i = 0; i < 3; i++) {
         vec2 off = abs(low + 0.5 * uRing.z - origin.xy - cracks[i].xy) - 0.5 * uRing.z;
@@ -31,11 +31,18 @@ int land_of_square() {
     if (any(lessThan(at, ivec2(0))) || any(greaterThanEqual(at, textureSize(uSquares, lod)))) return LAND_WILD;
     return int(texelFetch(uSquares, at, lod).r);
 }
+// PERF: whether no part of that square can be in the picture; the same for all its corners
+bool is_out_of_sight() {
+    int quad = gl_VertexID / 4;
+    vec2 middle = uRing.xy + (vec2(quad % N, quad / N) - float(N / 2) + 0.5) * uRing.z;
+    vec4 there = to_screen * vec4(middle, height_at(middle), 1.0);
+    return any(greaterThan(abs(there.xy), vec2(there.w) + 2.0 * uRing.z * (1.0 + 2.0 * screen.z / screen.xy)));
+}
 void main() {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     vPos = vec3(0.0); vGround = vForm = vec4(0.0); vSlow = vec3(0.0); vUnder = vHollow = vShade = 0.0;
     int land = land_of_square();
-    if (LAND != (HAS_RAIN && land < LAND_CRACKED ? LAND_WILD : land)) return; // another program's
+    if (LAND != (HAS_RAIN && land < LAND_CRACKED ? LAND_WILD : land) || is_out_of_sight()) return; // another program's
     bool hole;
     vPos = land_point(hole, vUnder);
     Slow slow = slow_of(vPos.xy);

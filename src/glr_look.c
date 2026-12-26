@@ -130,6 +130,7 @@ void glr_look_shutdown(void) {
     glr_mesh_shutdown(&L.things);
     glr_mesh_shutdown(&L.set);
     glr_grass_shutdown();
+    glr_land_shutdown();
     glr_clippings_shutdown();
     glr_rain_shutdown();
     glr_village_shutdown();
@@ -216,6 +217,7 @@ static void buffers_init(void) {
     glr_mesh_init(&L.things);
     glr_mesh_init(&L.set);
     glr_grass_init();
+    glr_land_init();
     glr_clippings_init();
     glr_rain_init();
     glr_village_init();
@@ -252,7 +254,7 @@ static void draw_shadows(const LookScene *look) {
         const LookPass pass = i == 0 ? PASS_SHADOW_NEAR : PASS_SHADOW_FAR;
         glBindFramebuffer(GL_FRAMEBUFFER, L.shadow_fbo[i]);
         glClear(GL_DEPTH_BUFFER_BIT);
-        glr_land_draw(look, pass, L.empty_vao);
+        glr_land_draw(look, pass);
         draw_bodies(look, pass);
         draw_village(look, pass);
         glr_bamboo_draw(look, pass, L.work->blades);
@@ -300,7 +302,7 @@ static void draw_picture(const LookScene *look) {
         draw_people(look, PROGRAM_MESH, PASS_OUTLINE);
         glDisable(GL_CULL_FACE);
     }
-    glr_land_draw(look, PASS_PICTURE, L.empty_vao);
+    glr_land_draw(look, PASS_PICTURE);
     if (look->terrain->sea_level_m > -1000) {
         glBindVertexArray(L.empty_vao);
         glr_program_use(PROGRAM_SEA, PASS_PICTURE);
