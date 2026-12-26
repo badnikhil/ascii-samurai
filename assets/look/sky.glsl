@@ -32,8 +32,8 @@ vec3 arrives(vec3 at, vec3 light) {
     if (free <= 0.0) return vec3(0.0);
     float far = way_out(at, light), from = 0.0;
     vec3 sum = vec3(0.0);
-    for (int i = 0; i < 10; i++) {
-        float share = (float(i) + 1.0) / 10.0, to = far * share * share;
+    for (int i = 0; i < 8; i++) {
+        float share = (float(i) + 1.0) / 8.0, to = far * share * share;
         sum += thickness_at(max(length(at + light * 0.5 * (from + to)) - EARTH_M, 0.0)) * (to - from);
         from = to;
     }
@@ -44,8 +44,8 @@ vec3 scattered(vec3 way, vec3 light) {
     vec3 eye_ = vec3(0.0, 0.0, EARTH_M + 200.0), seen = vec3(0.0), sum = vec3(0.0);
     float far = way_out(eye_, way), from = 0.0, c = dot(way, light);
     float g = 0.78, by_air = 0.0597 * (1.0 + c * c), by_dust = 0.0796 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5);
-    for (int i = 0; i < 24; i++) {
-        float share = (float(i) + 1.0) / 24.0, to = far * share * share, step_ = to - from;
+    for (int i = 0; i < 16; i++) {
+        float share = (float(i) + 1.0) / 16.0, to = far * share * share, step_ = to - from;
         vec3 at = eye_ + way * 0.5 * (from + to), here = thickness_at(length(at) - EARTH_M);
         sum += here * step_ * 0.5;
         vec3 light_ = arrives(at, light);
@@ -85,6 +85,7 @@ flat out vec3 vGain, vSunOnClouds; // of the light of sun, moon and night air
 out vec2 vAt;
 flat out vec4 vInk;
 flat out vec3 vPick; // two neighbours of a row of signs, and how much of the second
+const vec2 INK_FROM = vec2(0.0, 0.18), INK_TO = vec2(1.0, 0.83); // of a cell, right and up
 const vec2 CORNER[6] = vec2[](vec2(0, 0), vec2(1, 0), vec2(1, 1), vec2(0, 0), vec2(1, 1), vec2(0, 1));
 
 vec3 on_screen(vec3 way) { // pixels from the middle; z: over 0 before the camera
@@ -94,7 +95,9 @@ vec3 on_screen(vec3 way) { // pixels from the middle; z: over 0 before the camer
 // how much of a cloud is before this place of the picture
 vec4 coarse_at_px(vec2 px) { return textureLod(uGlow, px / screen.xy + 0.5, 0.0); }
 void letter(vec3 at_px, vec2 size_px, vec2 along, vec3 pick, vec3 ink) {
-    vec2 corner = CORNER[gl_VertexID], off = (corner - 0.5) * size_px;
+    vec2 corner = CORNER[gl_VertexID];
+    if (uStep == STEP_LETTERS) corner = mix(INK_FROM, INK_TO, corner); // PERF: no signs of theirs has ink beyond
+    vec2 off = (corner - 0.5) * size_px;
     vec2 px = at_px.xy + along * off.x + vec2(-along.y, along.x) * off.y;
     bool is_seen = at_px.z > 0.1 && max(ink.r, max(ink.g, ink.b)) > 0.002 && all(lessThan(abs(at_px.xy), 0.5 * screen.xy + 30.0));
     vAt = vec2(corner.x, 1.0 - corner.y);
@@ -220,7 +223,7 @@ float deep_at(vec2 xy, float far) {
 // light and what is left of what is behind
 vec4 through_clouds(vec3 way) {
     float steep = max(way.z, 0.012), from = (uCloudsAt.z - eye.z) / steep;
-    float long_ = min(TALL_M / steep, 700.0), step_ = long_ / 20.0, left = 1.0;
+    float long_ = min(TALL_M / steep, 700.0), steps = mix(7.0, 14.0, quality[QUALITY_BLUR]), step_ = long_ / steps, left = 1.0;
     // four texels side by side begin a quarter of a step apart; the whole picture takes the mean of the four
     float first = (float(int(gl_FragCoord.x) & 1) * 2.0 + float(int(gl_FragCoord.x + gl_FragCoord.y) & 1)) * 0.25 + 0.125;
     float far = smoothstep(700.0, 1700.0, from), sun_up = smoothstep(-0.095, 0.0, to_sun.z), low = smoothstep(0.16, -0.01, to_sun.z);
@@ -232,7 +235,7 @@ vec4 through_clouds(vec3 way) {
     float toward = max(dot(way, light), 0.0), edge = pow(toward, 24.0) * 3.0 + pow(toward, 5.0) * 0.7;
     vec2 aside = light.xy / max(length(light), 0.2) * 34.0;
     vec3 sum = vec3(0.0);
-    for (int i = 0; i < 20 && left > 0.03; i++) {
+    for (int i = 0; float(i) + first < steps && left > 0.03; i++) {
         vec3 at = eye.xyz + way * (from + (float(i) + first) * step_);
         float high = (at.z - uCloudsAt.z) / TALL_M, deep = deep_at(at.xy, far);
         if (deep <= 0.0) continue;
@@ -282,7 +285,9 @@ vec3 sun_at(vec3 way) {
 }
 void main() {
     if (uStep == STEP_STARS || uStep == STEP_LETTERS || uStep == STEP_METEOR) {
-        outColour = vec4(vInk.rgb * mix(ink_at(vPick.x, vAt), ink_at(vPick.y, vAt), vPick.z), 1.0);
+        float ink = ink_at(vPick.x, vAt);
+        if (vPick.z > 0.0) ink = mix(ink, ink_at(vPick.y, vAt), vPick.z); // the same for the whole sign
+        outColour = vec4(vInk.rgb * ink, 1.0);
         return;
     }
     if (uStep == STEP_AIR) {
@@ -305,8 +310,11 @@ void main() {
     if (way.z < -0.01) discard; // beside the land it stays dark
     if (uStep == STEP_PLAIN) { outColour = vec4((sky_colour(way) + BLACK) * world_left(), 1.0); return; }
     vec2 texel = 0.5 / vec2(textureSize(uGlow, 0));
-    vec4 seen = vec4(0.0);
-    for (int tap = 0; tap < 4; tap++) seen += 0.25 * textureLod(uGlow, gl_FragCoord.xy / screen.xy + (vec2(tap & 1, tap >> 1) * 2.0 - 1.0) * texel, 0.0);
+    vec4 seen = textureLod(uGlow, gl_FragCoord.xy / screen.xy, 0.0);
+    if (seen.a > 0.0) { // PERF: only the clouds want the mean of four
+        seen = vec4(0.0);
+        for (int tap = 0; tap < 4; tap++) seen += 0.25 * textureLod(uGlow, gl_FragCoord.xy / screen.xy + (vec2(tap & 1, tap >> 1) * 2.0 - 1.0) * texel, 0.0);
+    }
     vec4 moon = moon_at(way);
     float open = (1.0 - seen.a) * (1.0 - seen.a);
     seen.rgb *= 1.0 - 0.34 * seen.a * smoothstep(0.015, 0.17, way.z); // the body of a cloud; its letters carry the rest
