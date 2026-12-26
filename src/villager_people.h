@@ -6,8 +6,7 @@
 /* Men of the Edo time were 1.57 m tall, women 1.45 m (Hiramoto 1972, from their bones); an old man
  * has lost some of it. The masses are those of a body mass index of 21 and, for the load, a pole
  * with two full baskets of 13 kg each. A child is one of six or seven. Paces, steps and the lean
- are taste, guided by how much the
- * old and the laden slow down. */
+ * are taste, guided by how much the old and the laden slow down. */
 typedef struct {
     float stature_m, mass_kg, load_kg;
     float radius_m;

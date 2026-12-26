@@ -376,8 +376,7 @@ static void notice_her(Villager *v, const VillagersAround *around) {
     }
     /* he turns to her first, and does not bow to the air beside her */
     const float off = far_m < ANSWER_M ? villager_way_to(v, her->pos).to.x * cosf(v->heading_rad) +
-                                             villager_way_to(v,
-                                                     her->pos).to.y * sinf(v->heading_rad)
+                                             villager_way_to(v, her->pos).to.y * sinf(v->heading_rad)
                                        : 1;
     if (v->answer_s >= 0 && (v->answer_s > around->dt_s || off > 0.9f)) {
         v->answer_s -= around->dt_s;

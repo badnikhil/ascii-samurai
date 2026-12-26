@@ -198,8 +198,7 @@ static int32_t spot_for(const Villagers *all, const Villager *v, const Villagers
 }
 
 /* The nearest seat. In the rain some run home, whatever the way; others to the nearest roof, and
- * look
- * out from under it. */
+ * look out from under it. */
 static int32_t dry_spot(const Villagers *all, const Villager *v, const VillagersAround *around) {
     const VillageWays *ways = around->ways;
     int32_t best = v->day.home;

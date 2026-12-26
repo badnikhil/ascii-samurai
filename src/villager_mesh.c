@@ -284,9 +284,9 @@ static void add_leg(Figure *f, int32_t side, float from) {
     const float s = f->size;
     static const float LEG[][2] = { { 0.04f, 0.074f }, { 0.25f, 0.070f }, { 0.50f, 0.052f },
                                     { 0.66f, 0.053f }, { 0.85f, 0.037f }, { 1.00f, 0.031f } };
-    const FolkStuff stuff = f->v->kind == VILLAGER_FARMER
-            || f->v->kind == VILLAGER_BROAD ? FOLK_LEGGINGS
-                                                                                 : FOLK_SKIN;
+    const bool is_workman =
+        f->v->kind == VILLAGER_FARMER || f->v->kind == VILLAGER_BROAD;
+    const FolkStuff stuff = is_workman ? FOLK_LEGGINGS : FOLK_SKIN;
     Hoop hoops[SHAPE_COUNT(LEG)];
     for (int32_t i = 0; i < SHAPE_COUNT(LEG); i++) {
         hoops[i] = (Hoop){ leg_at(pose, side, fmaxf(LEG[i][0], from + 0.02f * (float)i)),
@@ -312,19 +312,19 @@ static void add_leg(Figure *f, int32_t side, float from) {
 /* No mask: a bare face, painted. What is on the head says from above who it is. */
 static void add_head(Figure *f) {
     const Vec3 neck = f->pose.joint[JOINT_NECK];
-    figure_add_rod(f, figure_from_head(f, (Vec3){ -0.01f, 0, -0.05f }), vec3_add(neck, (Vec3){ 0,
-            0, -0.03f }),
+    figure_add_rod(f, figure_from_head(f, (Vec3){ -0.01f, 0, -0.05f }),
+                   vec3_add(neck, (Vec3){ 0, 0, -0.03f }),
             (Vec2){ 0.046f, 0.052f }, FOLK_SKIN);
     add_egg(f, figure_from_head(f, (Vec3){ 0, 0, 0 }), (Vec3){ 0.076f, 0.094f, 0.114f }, FOLK_FACE);
     add_egg(f, figure_from_head(f, (Vec3){ 0.094f, 0, -0.012f }), (Vec3){ 0.013f, 0.013f, 0.024f },
             FOLK_SKIN);
     /* a cloth tied over the hair, its knot behind */
     if (f->v->kind == VILLAGER_WOMAN || f->v->kind == VILLAGER_GRANDMOTHER) {
-        add_egg(f, figure_from_head(f, (Vec3){ -0.016f, 0, 0.036f }), (Vec3){ 0.090f, 0.094f,
-                0.098f },
+        add_egg(f, figure_from_head(f, (Vec3){ -0.016f, 0, 0.036f }),
+                (Vec3){ 0.090f, 0.094f, 0.098f },
                 FOLK_SCARF);
-        add_egg(f, figure_from_head(f, (Vec3){ -0.122f, 0, -0.040f }), (Vec3){ 0.046f, 0.026f,
-                0.024f },
+        add_egg(f, figure_from_head(f, (Vec3){ -0.122f, 0, -0.040f }),
+                (Vec3){ 0.046f, 0.026f, 0.024f },
                 FOLK_SCARF);
         return;
     }
@@ -335,11 +335,11 @@ static void add_head(Figure *f) {
     }
     const bool is_old = f->v->kind == VILLAGER_ELDER;
     const FolkStuff hair = is_old ? FOLK_WHITE_HAIR : FOLK_HAIR;
-    add_egg(f, figure_from_head(f, (Vec3){ -0.028f, 0, 0.014f }), (Vec3){ 0.084f, 0.086f,
-            0.106f }, hair);
+    add_egg(f, figure_from_head(f, (Vec3){ -0.028f, 0, 0.014f }),
+            (Vec3){ 0.084f, 0.086f, 0.106f }, hair);
     if (is_old) { /* the knot of his hair, and his beard */
-        add_egg(f, figure_from_head(f, (Vec3){ -0.050f, 0, 0.128f }), (Vec3){ 0.022f, 0.042f,
-                0.022f },
+        add_egg(f, figure_from_head(f, (Vec3){ -0.050f, 0, 0.128f }),
+                (Vec3){ 0.022f, 0.042f, 0.022f },
                 hair);
         const Hoop beard[4] = {
             { figure_from_head(f, (Vec3){ 0.062f, 0, -0.066f }), { 0.040f, 0.026f }, 0.20f },
