@@ -6,6 +6,7 @@
 
 #include "clip.h"
 #include "clip_join.h"
+#include "hero_shape.h"
 #include "hero_sword_axes.h"
 #include "hero_sword_place.h"
 
@@ -15,8 +16,15 @@
 #define MOMENTS ((int32_t)(LONGEST_S / MOMENT_S) + 1)
 #define STEP_IN_M 0.42f /* TASTE: her hips go on while the blade falls */
 #define LEANS 0.6f      /* TASTE: he who was recorded bows 40 degrees at the end of a cut */
-#define DRAW_CUT_MEETS_S 0.17f
+/* Out of the sheath at her hip it rises at 22 to 29 degrees where it goes by before her: measured
+ * along the way of the point. The plane of the cut has to be steeper, as her breast turns with it.
+ */
+#define DRAW_CUT_FROM_DEG 225.0f
+#define DRAW_CUT_MEETS_S 0.15f
 #define PARRY_HIGHER_M 0.08f /* she is smaller than he was: over her brow */
+#define CREEPS_RAD 0.45f
+#define CREEPS_M 0.05f
+#define CREEPS_UNTIL_S 0.15f /* before the point is fastest */
 #define PALM_M (0.5f * HAND_M)
 
 typedef struct {
@@ -51,7 +59,7 @@ static const Lesson LESSONS[] = {
 #define BOTH_HANDS [SWORD_RIGHT] = 1, [SWORD_LEFT] = 1
 static const SwordKey CUT_KEYS[] = {
     { 0, { [SWORD_SINK] = 0.03f, [SWORD_SPLIT] = 0.30f, BOTH_HANDS } },
-    { 0.18f, { [SWORD_SINK] = 0.03f, [SWORD_SPLIT] = 0.30f, BOTH_HANDS } },
+    { 0.24f, { [SWORD_SINK] = 0.10f, [SWORD_SPLIT] = 0.35f, BOTH_HANDS } }, /* loads */
     { 0.50f, { [SWORD_SINK] = 0.12f, [SWORD_SPLIT] = 0.50f, BOTH_HANDS } },
     { 0.64f, { [SWORD_SINK] = 0.16f, [SWORD_SPLIT] = 0.50f, BOTH_HANDS } },
     { 0.90f, { [SWORD_SINK] = 0.08f, [SWORD_SPLIT] = 0.45f, BOTH_HANDS } },
@@ -82,10 +90,10 @@ static const SwordKey DRAW_KEYS[] = {
     { 0.24f, { 0, 0.30f,   0,     6,   26, 0.16f, 0.11f, 0.45f,   1, 0, 1,     1.5f, 0.80f } },
 };
 static const SwordKey DRAW_CUT_KEYS[] = {
-    { 0,    { 10, 0.54f, 126,     4,   24, 0.16f, 0.11f, 0.45f,   1, 0, 1,     1.5f, 0 } },
-    { 0.32f, { -44, 0.59f, -34, -34,  -46, 0.20f, 0.15f, 0.55f,   1, 0, 1,     1.2f, 0 } },
-    { 0.48f, { -52, 0.58f, -44, -40,  -54, 0.16f, 0.18f, 0.55f,   1, 0, 1,     0.9f, 0 } },
-    { 0.75f, { -44, 0.54f, -26, -30,  -40, 0.08f, 0.09f, 0.45f,   1, 0, 1,     0.4f, 0 } },
+    { 0,    {  0, 0.54f,  90,     4,   30, 0.05f, 0.11f, 0.45f,   1, 0, 1,     1.5f, 0 } },
+    { 0.28f, { -48, 0.59f, -60, -34,  -10, 0.05f, 0.13f, 0.55f,   1, 0, 1,     1.2f, 0 } },
+    { 0.44f, { -56, 0.58f, -70, -40,  -20, 0.03f, 0.17f, 0.55f,   1, 0, 1,     0.9f, 0 } },
+    { 0.75f, { -46, 0.54f, -40, -30,  -16, 0.03f, 0.09f, 0.45f,   1, 0, 1,     0.4f, 0 } },
 };
 /* clang-format on */
 #define LESSON_COUNT ((int32_t)(sizeof LESSONS / sizeof LESSONS[0]))
@@ -93,6 +101,7 @@ static const SwordKey DRAW_CUT_KEYS[] = {
 static bool learn(const Lesson *lesson, SwordMoment *out);
 static SwordMoment moment_of(const Clip *clip, const ClipFrame *frame, float ahead_rad);
 static void mirror(SwordMoment *moment);
+static void creep_back(SwordHold *hold, float before_s);
 
 SwordLessons *hero_sword_learn(void) {
     SwordLessons *lessons = malloc(sizeof *lessons);
@@ -123,12 +132,19 @@ SwordLessons *hero_sword_learn(void) {
                                                   .lands_s = 0.20f,
                                                   .step_m = 0.18f };
     lessons->move[MOVE_GUARD].gather_s = 0.50f;
+    static const SwordKey ON_GUARD = {
+        0, { [SWORD_SINK] = 0.07f, [SWORD_SPLIT] = 0.42f, BOTH_HANDS }
+    };
+    lessons->move[MOVE_GUARD].keys = &ON_GUARD;
+    static const SwordKey WORN = { 0, { [SWORD_REACH] = 0.30f, [SWORD_LEFT_MOUTH] = 1 } };
+    lessons->move[MOVE_SHEATHED].keys = &WORN;
     SwordMove *draw = &lessons->move[MOVE_DRAW], *draw_cut = &lessons->move[MOVE_DRAW_CUT];
     draw->keys = DRAW_KEYS;
     draw->step_m = STEP_IN_M;
     draw->lands_s = draw->over_s + DRAW_CUT_MEETS_S;
     draw_cut->keys = DRAW_CUT_KEYS;
     draw_cut->count = 4;
+    draw_cut->from_deg = DRAW_CUT_FROM_DEG;
     draw_cut->over_s = 0.45f;
     draw_cut->lands_s = DRAW_CUT_MEETS_S;
     for (int32_t i = 0; i < LESSON_COUNT; i++, moment += MOMENTS) {
@@ -162,6 +178,9 @@ static bool learn(const Lesson *lesson, SwordMoment *out) {
         ClipFrame frame;
         clip_sample(&clip, clip_pace_time(&lesson->pace, time_s), &frame);
         out[i] = moment_of(&clip, &frame, lesson->ahead_deg * RAD_PER_DEG);
+        if (lesson->id != MOVE_HIGH_PARRY) {
+            creep_back(&out[i].hold, lesson->pace.meets_s - time_s);
+        }
         out[i].hold.base.z += lesson->id == MOVE_HIGH_PARRY ? PARRY_HIGHER_M : 0;
         if (lesson->is_mirrored) {
             mirror(&out[i]);
@@ -198,6 +217,16 @@ static SwordMoment moment_of(const Clip *clip, const ClipFrame *frame, float ahe
         (SwordHold){ against(&chest, rotation_apply(turn, base)), axes_against(&chest, &blade) };
     out.lean *= LEANS;
     return out;
+}
+
+/* He who was recorded stands still with the blade over his shoulder. Hers goes on back until the
+ * blow takes it along. */
+static void creep_back(SwordHold *hold, float before_s) {
+    const float back = shape_smooth(0.45f, CREEPS_UNTIL_S, before_s);
+    const float taken = shape_smooth(CREEPS_UNTIL_S, 0.03f, before_s);
+    const float share = back * (1 - taken);
+    hold->axes = axes_turned(&hold->axes, (Vec3){ 0, -CREEPS_RAD * share, 0 });
+    hold->base = vec3_add(hold->base, (Vec3){ -CREEPS_M * share, 0, 0 });
 }
 
 /* left for right; her right hand stays the one by the guard */

@@ -17,9 +17,11 @@
 #define STRIDE_OF_LEG 2.3f
 #define STRIDE_FROUDE_POWER 0.3f
 #define HAKAMA_STEPS 0.86f       /* TASTE: so much shorter in long skirts: 0.55 m at a walk */
+#define GUARD_STEPS 0.68f        /* TASTE: 0.43 m: no longer than her feet are apart on guard */
 #define MAX_STRIDE_HZ (3.1f / 2) /* faster than that she lengthens her steps instead */
 #define MIN_STRIDE_HZ 0.8f       /* slower than a stroll she shortens them instead */
 #define TURN_STEP_RAD 0.9f       /* she turns so far on one foot at most, by quicker steps ... */
+#define PIVOT_RAD 2.0f           /* with `walk`: so far, over the planted foot, */
 #define TURN_MAX_STRIDE_HZ 2.2f  /* ... than these there are none */
 #define LUNGE_SWING_S 0.20f
 #define LUNGE_VIGOUR 0.3f
@@ -50,6 +52,7 @@
 #define CLIMB_FULL_MPS 0.15f /* from here on she bends to a slope as far as it asks */
 #define CLIMB_FELT_M 0.5f    /* the slope before her is the rise over this way */
 #define LOOK_MAX_RAD (PI_F / 4)
+#define LOOK_BACK_RAD 1.2f /* with `walk`: over her shoulder as she turns about */
 #define LOOK_EASE_S 0.08f
 #define LOOK_MAX_RADPS 6.0f /* on top of the body's */
 
@@ -76,7 +79,7 @@ static void live_on(HeroGait *gait, const GaitStep *now);
 static void turn_to_face(HeroGait *gait, const GaitStep *now);
 static float closer(float gap, float ease_s, float most, float dt_s);
 static Stride stride_at(const HeroGait *gait, float speed_mps);
-static Stride quick_enough_to_turn(Stride stride, float turn_radps);
+static Stride quick_enough_to_turn(const HeroGait *gait, Stride stride, float turn_radps);
 static float lunge_rate(HeroGait *gait, Stride stride);
 static void advance_phase(HeroGait *gait, const GaitStep *now);
 static void ease_phase(HeroGait *gait, float to, float share);
@@ -113,7 +116,7 @@ void hero_gait_step(HeroGait *gait, const HeroMotion *motion, const EntitySurrou
                      .speed_mps = vec2_len((Vec2){ motion->vel.x, motion->vel.y }),
                      .creeps = creeps(motion) };
     track_motion(gait, &now);
-    now.stride = quick_enough_to_turn(stride_at(gait, now.speed_mps), motion->turn_radps);
+    now.stride = quick_enough_to_turn(gait, stride_at(gait, now.speed_mps), motion->turn_radps);
     now.stride.rate_hz = fmaxf(now.stride.rate_hz, gait->stance.strides_hz);
     if (gait->stance.lunge_in_s > 0) {
         now.stride.rate_hz = lunge_rate(gait, now.stride);
@@ -233,7 +236,8 @@ static void turn_to_face(HeroGait *gait, const GaitStep *now) {
         return;
     }
     const float ahead = remainderf(gait->facing_rad - gait->heading_rad, TAU_F);
-    const float look = clampf(ahead, -LOOK_MAX_RAD, LOOK_MAX_RAD);
+    const float most = gait->walk ? LOOK_BACK_RAD : LOOK_MAX_RAD;
+    const float look = clampf(ahead, -most, most);
     gait->look_rad += closer(look - gait->look_rad, LOOK_EASE_S, LOOK_MAX_RADPS, now->dt_s);
 }
 
@@ -259,8 +263,9 @@ static float closer(float gap, float ease_s, float most, float dt_s) {
 
 static Stride stride_at(const HeroGait *gait, float speed_mps) {
     const float froude = speed_mps * speed_mps / (GRAVITY_MPS2 * HIP_HEIGHT_M);
-    const float natural_m = STRIDE_OF_LEG * HIP_HEIGHT_M * powf(froude, STRIDE_FROUDE_POWER) *
-                            lerpf(1, HAKAMA_STEPS, hero_gait_recorded(gait));
+    const float natural_m =
+        STRIDE_OF_LEG * HIP_HEIGHT_M * powf(froude, STRIDE_FROUDE_POWER) *
+        lerpf(1, gait->stance.slides ? GUARD_STEPS : HAKAMA_STEPS, hero_gait_recorded(gait));
     Stride stride;
     stride.rate_hz = clampf(speed_mps / fmaxf(natural_m, 1e-3f), MIN_STRIDE_HZ, MAX_STRIDE_HZ);
     stride.length_m = speed_mps / stride.rate_hz;
@@ -270,8 +275,9 @@ static Stride stride_at(const HeroGait *gait, float speed_mps) {
 }
 
 /* her posture keeps to the steps of her speed */
-static Stride quick_enough_to_turn(Stride stride, float turn_radps) {
-    const float rate_hz = fminf(fabsf(turn_radps) / (2 * TURN_STEP_RAD), TURN_MAX_STRIDE_HZ);
+static Stride quick_enough_to_turn(const HeroGait *gait, Stride stride, float turn_radps) {
+    const float step_rad = gait->walk ? PIVOT_RAD : TURN_STEP_RAD;
+    const float rate_hz = fminf(fabsf(turn_radps) / (2 * step_rad), TURN_MAX_STRIDE_HZ);
     stride.rate_hz = fmaxf(stride.rate_hz, rate_hz);
     return stride;
 }

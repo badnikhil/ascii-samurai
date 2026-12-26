@@ -4,6 +4,7 @@
 
 #include "fall_force.h"
 #include "fnv.h"
+#include "hero_about.h"
 #include "physics_constants.h"
 
 /* The first 63 % of a change take this long, when the ground holds. Her legs need longer to work up
@@ -90,7 +91,7 @@ static Vec2 at_most(Vec2 v, float limit);
 static Vec3 body_at(const Entity *hero, Vec3 feet);
 
 void hero_init(Hero *hero) {
-    *hero = (Hero){ .pace = { HERO_WALK_MPS, HERO_RUN_MPS, HERO_SPRINT_MPS } };
+    *hero = (Hero){ .pace = { HERO_WALK_MPS, HERO_RUN_MPS, HERO_SPRINT_MPS, 0 } };
 }
 
 void hero_stand_still(Hero *hero) {
@@ -181,7 +182,12 @@ uint32_t hero_hash(const Hero *hero) {
                             hero->heading_rad,   hero->turn_radps,   hero->wants_mps.x,
                             hero->wants_mps.y,   hero->strives.x,    hero->strives.y };
     const uint8_t flags = (uint8_t)(hero->sprints | hero->bows << 1 | hero->faces_on << 2);
-    return fnv1a_bytes(fnv1a_bytes(FNV1A_OFFSET_BASIS, state, sizeof state), &flags, sizeof flags);
+    uint32_t hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, state, sizeof state);
+    if (hero->pace.turn_about_s > 0) {
+        const float about[] = { hero->pace.turn_about_s, hero->about_rad, hero->about_s };
+        hash = fnv1a_bytes(hash, about, sizeof about);
+    }
+    return fnv1a_bytes(hash, &flags, sizeof flags);
 }
 
 float hero_slope_factor(float slope) {
@@ -365,6 +371,9 @@ static Closing closing(Vec2 aim, Vec2 missing, float most) {
 /* The velocity to push for, on the way to the wanted one. Only who comes from a run and has braked
  * swings aside: a key pressed for a moment, or two by turns, slow her on her line. */
 static Vec2 steered(Hero *hero, Vec2 vel, Vec2 wanted) {
+    if (hero->pace.turn_about_s > 0 && !hero->faces_on) {
+        return hero_about_steer(hero, vel, wanted);
+    }
     const float against_mps = -vec2_dot(vel, vec2_norm(wanted));
     if (against_mps <= 0 || hero->faces_on) {
         hero->bows = false;
@@ -406,6 +415,9 @@ static float left_of(float gap, Closing how, float dt_s) {
 /* At speed she faces the way she goes. When she is slow she turns to where the keys point, while
  * her feet already go there; without a key she ends the turn she is in. */
 static void turn(Hero *hero, Vec2 vel, Vec2 wanted, float dt_s) {
+    if (hero_about_turn(hero, wanted, dt_s)) {
+        return;
+    }
     const Vec2 face = vec2_len(vel) > FACE_KEY_MPS ? vel : wanted;
     if (vec2_dot(face, face) > 0 && !hero->faces_on) {
         hero->facing_rad = atan2f(face.y, face.x);

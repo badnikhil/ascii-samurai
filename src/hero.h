@@ -40,8 +40,10 @@ typedef struct {
     Vec2 vel_mps;    /* at the end of the last step */
     Vec2 accel_mps2; /* these: see HeroMotion */
     float facing_rad, heading_rad, turn_radps;
-    Vec2 wants_mps; /* what the keys ask of her, before anything bars it */
-    Vec2 strives;   /* see HeroMotion */
+    float about_rad, about_s; /* hero_about.h: the whole turn she is in, to the left above 0, or 0;
+                                 since when */
+    Vec2 wants_mps;           /* what the keys ask of her, before anything bars it */
+    Vec2 strives;             /* see HeroMotion */
 } Hero;
 
 typedef struct { /* what she stands on, borrowed for a step of dt_s */

@@ -47,6 +47,8 @@ typedef struct {      /* what she does with her trunk besides walking: all 0 is 
     /* Above 0: into a blow, her right foot goes ahead and comes down in so long. The left one stays
      * until then, and is drawn up after it. */
     float lunge_in_s;
+    bool slides;      /* on guard: the right foot always ahead, the left one drawn up to it, both
+                       * hardly off the ground */
     bool keeps_split; /* also while she goes on, not only as she stands */
 } HeroStance;
 

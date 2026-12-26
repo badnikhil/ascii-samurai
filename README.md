@@ -200,7 +200,8 @@ she gets up as far as her speed carries her and slips back. In the air nothing p
 her a little, and what she runs into feels her weight and she feels its.
 
 `walk_speed=1.35`, `run_speed=4.5` and `sprint_speed=6.5` are her speeds in m/s; the settings screen has them too, and a
-sprint no faster than the run turns it off. The full panel (F1) shows how fast she goes. `./game --scene slope --debug`
+sprint no faster than the run turns it off. `turn_time=0.55` is how many seconds she takes to turn about; 0 is the
+quickest. The full panel (F1) shows how fast she goes. `./game --scene slope --debug`
 has ramps of 10, 20, 30 and 40 degrees (F5 to F8), and key 1 throws a stone at her.
 
 ## The island

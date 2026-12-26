@@ -153,7 +153,7 @@ TEST_F(SmallSims, faster_runner_presses_harder) {
     double lying[2];
     for (int32_t i = 0; i < 2; i++) {
         walker_in_calm_grass(sims[i], (Vec2){ FLAT_X_M, over_middles_m }, 60);
-        sim_set_hero_pace(sims[i], (HeroPace){ HERO_WALK_MPS, speeds_mps[i], 0 });
+        sim_set_hero_pace(sims[i], (HeroPace){ HERO_WALK_MPS, speeds_mps[i], 0, 0 });
         step_n(sims[i], &(Input){ .move = { 1, 0 }, .held[ACT_RUN] = true }, 3 * SIM_HZ);
         /* the hardest trodden tuft: it takes some steps until a sole meets one in the middle */
         lying[i] = most_lying(&sims[i]->grass);
