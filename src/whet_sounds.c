@@ -9,8 +9,8 @@
 #define RUB_TABLE_MPS 0.40f
 #define RUN_EVERY_STEPS 4
 /* when in what she does a thing touches another; whet_pose.c has the ways */
-#define STAND_AT_S (0.86f * 1.9f)
-#define STONE_AT_S (0.74f * 1.9f)
+#define STAND_AT_S (0.38f * 3.4f)
+#define STONE_AT_S (0.84f * 3.4f)
 #define DIPS_AT_S 1.27f
 
 /* TASTE: all levels, against the sword's own sounds; no recording was measured */
@@ -59,7 +59,7 @@ void whet_sounds_hear(WhetSounds *sounds, const Whetstone *whet, const Ears *ear
     if (whet->landed.on_ground > 0 && !whet->pours) {
         add(sounds, &DROP, 1, whet->landed.at, ears, out);
     }
-    if (passes(whet, WHET_KNEELS, STAND_AT_S) || passes(whet, WHET_SETS, STONE_AT_S)) {
+    if (passes(whet, WHET_SETS, STAND_AT_S) || passes(whet, WHET_SETS, STONE_AT_S)) {
         add(sounds, &SET_DOWN, 1, stone, ears, out);
     }
     if (passes(whet, WHET_WETS, DIPS_AT_S)) {

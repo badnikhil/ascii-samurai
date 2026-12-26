@@ -176,7 +176,7 @@ void sim_shutdown(Sim *sim); /* safe after a failed sim_init and when called twi
 void sim_set_hero(Sim *sim, int32_t entity); /* an index that is no entity means no hero */
 /* She sits there on her heels, at once, and stays: keys move her no more. */
 void sim_seat_hero(Sim *sim, Vec3 at, float heading_rad);
-/* At a shore she kneels down to sharpen her sword; false: there is no water here. */
+/* At a shore she goes to its edge and kneels down to sharpen her sword; false: no water near. */
 bool sim_kneel(Sim *sim);
 /* at her who sits, from that side of the way she faces (to the left above 0); she will catch it */
 void sim_throw_katana(Sim *sim, float from_rad, float speed_mps, float flight_s);

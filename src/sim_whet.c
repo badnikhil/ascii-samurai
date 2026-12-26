@@ -5,11 +5,14 @@
 
 #define ASKS_WAYS 24
 #define ASKS_EVERY_M 0.04f
-#define SHORE_FAR_M 1.5f      /* she goes there with the step in which she kneels down */
+#define SHORE_FAR_M 1.9f      /* the last steps to the place she goes by herself, as in sim_koi.c */
 #define SHORE_DEEP_M 0.02f    /* there it is water */
 #define SHORE_STEEP_M 0.16f   /* no place to kneel */
 #define WATER_LOW_M 0.35f     /* below her knees: her ladle does not reach it */
-#define KNEELS_FROM_MPS 0.35f /* while she goes faster she does not */
+#define ARRIVES_M 0.05f
+#define GOES_MPS 0.8f
+#define GIVES_UP_S 3.0f
+#define TURNED_RAD 0.10f
 #define SALT 0x57a1eu
 #define PRESSES_M 0.48f       /* the grass under her and her things */
 
@@ -21,72 +24,83 @@ typedef struct {
 static bool water_at(const Sim *sim, Vec2 at, float *out_level_m);
 static bool shore_near(const Sim *sim, Vec2 from, float faces_rad, Shore *out);
 static void press_grass(Grass *grass, Vec2 at_m);
+static void go_there(Sim *sim);
 
 bool sim_kneel(Sim *sim) {
     if (sim->hero_entity == SIM_NO_HERO || whetstone_runs(&sim->whetstone)) {
         return false;
     }
-    Entity *her = &sim->world.ents[sim->hero_entity];
+    const Entity *her = &sim->world.ents[sim->hero_entity];
     Shore shore = { { 0, 0 }, { 0, 0 }, 0 };
     if (!shore_near(sim, (Vec2){ her->pos.x, her->pos.y }, sim->hero.facing_rad, &shore)) {
         return false;
     }
     const Vec2 seat = vec2_sub(shore.at, vec2_scale(shore.way, WHET_WATER_AHEAD_M));
     const Vec3 at = { seat.x, seat.y, terrain_height(&sim->terrain, seat.x, seat.y) };
-    const Skeleton stands = sim->gait.body;
-    entity_place(her, at);
-    her->grounded = true;
-    sim->hero.facing_rad = atan2f(shore.way.y, shore.way.x);
-    hero_stand_still(&sim->hero);
-    whetstone_begin(&sim->whetstone, at, sim->hero.facing_rad, shore.level_m - at.z,
+    whetstone_begin(&sim->whetstone, at, atan2f(shore.way.y, shore.way.x), shore.level_m - at.z,
                     hash2_u32((int32_t)sim->seed, 0, SALT));
-    whet_pose_begin(&sim->whet_pose, &sim->whetstone, &stands);
-    press_grass(&sim->grass, seat);
-    press_grass(&sim->grass, vec2_add(seat, vec2_scale(shore.way, WHET_STAND_AT_M.x)));
+    whet_pose_begin(&sim->whet_pose, &sim->whetstone, seat);
     return true;
 }
 
 void sim_whet_keys(Sim *sim, const Input *in) {
     Whetstone *whet = &sim->whetstone;
+    HeroKneel *kneel = &sim->whet_pose.kneel;
     if (!whetstone_runs(whet)) {
         const bool is_free = sim->sword.move == MOVE_SHEATHED && !sim->duel.runs && !sim->sit.sits;
-        if (in->pressed[ACT_SIT] && is_free) {
-            const HeroMotion goes = sim_hero_motion(sim);
-            const bool is_calm = vec3_len(goes.vel) < KNEELS_FROM_MPS;
-            if (is_calm && !sim_kneel(sim)) {
-                return; /* no water here */
-            }
+        if (in->pressed[ACT_INTERACT] && is_free) {
+            (void)sim_kneel(sim);
+        }
+        return;
+    }
+    if (kneel->state == KNEEL_GOES) {
+        if (vec2_len(in->move) > 0) { /* the keys take her away again */
+            whet->doing = WHET_NOT;
+        } else {
+            go_there(sim);
         }
         return;
     }
     const WhetDoing was = whet->doing;
     whetstone_step(whet, in, &sim->edge, SIM_DT_S);
-    const EntitySurroundings around = { &sim->terrain, &sim->colliders };
-    const HeroMotion motion = sim_hero_motion(sim);
     if (whet->doing == WHET_RISES && was != WHET_RISES) {
-        HeroGait stands = { 0 };
-        hero_gait_stand(&stands, &motion, &around);
-        sim->whet_pose.stood = stands.body;
+        hero_kneel_rise(kneel);
     } else if (whet->doing == WHET_NOT) {
-        const Skeleton last = sim->gait.body;
-        hero_gait_stand(&sim->gait, &motion, &around);
-        memcpy(sim->gait.body.prev, last.joint, sizeof last.joint);
-        hero_cloth_stand_up(&sim->outfit, 1);
+        kneel->state = KNEEL_NOT;
         sim->sit.hands_left = 0;
     }
 }
 
-void sim_whet_body_step(Sim *sim, const SwordSurroundings *around) {
-    const Whetstone *whet = &sim->whetstone;
-    const WhetHer her = { &sim->gait.body, &sim->sword, &sim->sit };
-    whet_pose_step(&sim->whet_pose, whet, &her, around, SIM_DT_S);
-    const float left_s = whetstone_lasts_s(whet->doing) - whet->doing_s;
-    const float share = fminf(SIM_DT_S / fmaxf(0.8f * left_s, SIM_DT_S), 0.999f);
-    if (whet->doing == WHET_KNEELS) {
-        hero_cloth_sit_down(&sim->outfit, share, whet->at.z);
-    } else if (whet->doing == WHET_RISES) {
-        hero_cloth_stand_up(&sim->outfit, share);
+/* up to where she kneels down, and turned to the water */
+static void go_there(Sim *sim) {
+    HeroKneel *kneel = &sim->whet_pose.kneel;
+    const HeroMotion her = sim_hero_motion(sim);
+    const Vec2 left_m = vec2_sub(kneel->spot, (Vec2){ her.pos.x, her.pos.y });
+    kneel->goes_s += SIM_DT_S;
+    sim->hero.facing_rad = kneel->faces_rad;
+    if (vec2_len(left_m) > ARRIVES_M && kneel->goes_s < GIVES_UP_S) {
+        hero_take_step(&sim->hero, left_m, GOES_MPS);
+        return;
     }
+    const float off_rad = remainderf(her.heading_rad - kneel->faces_rad, TAU_F);
+    const bool stands = sim->gait.foot[SIDE_LEFT].planted && sim->gait.foot[SIDE_RIGHT].planted &&
+                        vec2_len((Vec2){ her.vel.x, her.vel.y }) < HERO_STILL_MPS;
+    if (stands && fabsf(off_rad) < TURNED_RAD) {
+        Vec3 *at = &sim->whetstone.at;
+        sim->whetstone.water_m += at->z - her.pos.z;
+        *at = her.pos;
+        kneel->spot = (Vec2){ at->x, at->y };
+        kneel->floor_m = at->z;
+        kneel->state = KNEEL_DOWN;
+        const Vec2 stand = vec2_rot((Vec2){ WHET_STAND_AT_M.x, 0 }, kneel->faces_rad);
+        press_grass(&sim->grass, kneel->spot);
+        press_grass(&sim->grass, vec2_add(kneel->spot, stand));
+    }
+}
+
+void sim_whet_body_step(Sim *sim, const SwordSurroundings *around) {
+    const WhetHer her = { &sim->gait, &sim->sword, &sim->sit };
+    whet_pose_step(&sim->whet_pose, &sim->whetstone, &her, around, SIM_DT_S);
 }
 
 static bool water_at(const Sim *sim, Vec2 at, float *out_level_m) {

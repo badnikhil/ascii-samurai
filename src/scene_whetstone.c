@@ -5,7 +5,7 @@
 #include "scene_list.h"
 
 #define WORN 0.88f
-#define SHORE_M { 1.62f, -0.25f } /* from LANE_AT_M: grass comes down to the water there */
+#define STANDS_M { 1.62f, 0.45f } /* from LANE_AT_M; grass comes down to the water before her */
 
 static void setup(Sim *sim);
 static void kneel(Sim *sim);
@@ -26,11 +26,11 @@ static void setup(Sim *sim) {
 }
 
 static void kneel(Sim *sim) {
-    const Vec2 lane = LANE_AT_M, off = SHORE_M;
+    const Vec2 lane = LANE_AT_M, off = STANDS_M;
     sim->edge = (BladeEdge){ { WORN, WORN } };
     sim_place_hero(sim, vec2_add(lane, off));
     sim->hero.facing_rad = -0.5f * PI_F;
-    sim_place_hero(sim, vec2_add(lane, off));
+    sim_place_hero(sim, vec2_add(lane, off)); /* now her feet stand that way */
     (void)sim_kneel(sim);
 }
 
@@ -39,9 +39,9 @@ static void kneel(Sim *sim) {
 static void work(Input *in, uint32_t step) {
     enum {
         STONE = 150,
-        WATER = 290,
-        DRAWS = 540,
-        GRINDS = 730,
+        WATER = 370,
+        DRAWS = 600,
+        GRINDS = 775,
         STROKE = 84, /* one way */
         STROKES = 5,
         TURNS = GRINDS + STROKE * STROKES,

@@ -160,7 +160,7 @@ SitHand hero_sit_hand_at(const HeroSit *sit, int32_t side, float alpha) {
     return (SitHand){ body_axes_from(vec3_lerp(a->axes.left, b->axes.left, alpha),
                                      vec3_lerp(a->axes.up, b->axes.up, alpha)),
                       lerpf(a->two, b->two, alpha), lerpf(a->nips, b->nips, alpha),
-                      lerpf(a->grips, b->grips, alpha) };
+                      lerpf(a->cups, b->cups, alpha), lerpf(a->grips, b->grips, alpha) };
 }
 
 /* her joints are in the hash of the gait, the blade in its own */
@@ -283,7 +283,7 @@ static SitHand hand_rests(const HeroSit *sit, int32_t side) {
         on_her(sit, (Vec3){ HAND_RESTS_WAY.x, out * HAND_RESTS_WAY.y, HAND_RESTS_WAY.z });
     const Vec3 fingers = vec3_norm(vec3_sub(at, sit->at));
     const Vec3 over = vec3_sub(on_her(sit, (Vec3){ 0.42f, 0.10f * out, 0.90f }), sit->at);
-    return (SitHand){ body_axes_from(vec3_cross(fingers, over), vec3_scale(over, -1)), 0, 0, 0 };
+    return (SitHand){ body_axes_from(vec3_cross(fingers, over), vec3_scale(over, -1)), 0, 0, 0, 0 };
 }
 
 /* The palm looks to the thrower and the fingers up: the blade comes in between two of them, its
@@ -293,7 +293,7 @@ static SitHand hand_nips(const HeroSit *sit) {
     const Vec3 up = { 0, 0, 1 }, left = vec3_cross(sit->to_thrower, up);
     /* the wrist goes with half of what the blade does */
     const Vec3 turn = vec3_scale(left, -0.5f * yield.droops_rad);
-    return (SitHand){ body_axes_from(left, rotation_apply(turn, sit->to_thrower)), 1, 1, 0 };
+    return (SitHand){ body_axes_from(left, rotation_apply(turn, sit->to_thrower)), 1, 1, 0, 0 };
 }
 
 /* where the blade is held, on a line with her eyes */

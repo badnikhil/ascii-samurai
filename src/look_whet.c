@@ -7,7 +7,7 @@
 #include "set_build.h"
 #include "sim.h"
 
-#define DROP_LETTER_M 0.017f
+#define DROP_LETTER_M 0.022f
 
 typedef struct { /* a box that stands on the ground, turned with her */
     Vec3 low; /* the middle of its underside, from the origin */
@@ -17,6 +17,7 @@ typedef struct { /* a box that stands on the ground, turned with her */
 
 static void add_box(LookSet *kit, const Box *box, const SetWeave *sides);
 static void add_top(LookSet *kit, const Box *box, float wet, float slurry);
+static void add_runs(LookSet *kit, const Box *box, const Whetstone *whet, float time_s);
 static void add_ladle(LookSet *kit, Vec3 hand, Vec3 cup);
 static void add_drops(LookSet *kit, const Whetstone *whet, Vec3 origin, float back_s);
 
@@ -28,7 +29,7 @@ void look_whet_collect(LookScene *look, const LookFrom *from) {
     }
     static const SetWeave WOOD = { "=-==", SET_WOOD, { 0.020f, 0.026f }, 1.3f, 0.20f };
     const float dark = 1 - 0.68f * whet->wet; /* a dry stone is pale */
-    const SetWeave sides = { "8&%0", SET_PLASTER, { 0.012f, 0.016f }, 1.15f * dark, 0.22f };
+    const SetWeave sides = { "8&%0", SET_PLASTER, { 0.012f, 0.016f }, 2.0f * dark, 0.22f };
     const WhetThings *a = &pose->things_prev, *b = &pose->things;
     const WhetThings now = a->has_stand > 0 ? (WhetThings){
         .stand = vec3_lerp(a->stand, b->stand, from->alpha),
@@ -47,8 +48,9 @@ void look_whet_collect(LookScene *look, const LookFrom *from) {
                             WHET_STONE_HALF_M, fwd, left };
         add_box(&kit, &stone, &sides);
         add_top(&kit, &stone, whet->wet, whet->slurry);
+        add_runs(&kit, &stand, whet, look->time_s);
     }
-    if (whet->doing != WHET_KNEELS && whet->doing != WHET_RISES) {
+    if (whet->has_stone && whet->doing != WHET_PACKS) {
         add_ladle(&kit, vec3_sub(whetstone_place(whet, now.ladle), look->origin),
                   vec3_sub(whetstone_place(whet, now.cup), look->origin));
     }
@@ -106,10 +108,38 @@ static void add_top(LookSet *kit, const Box *box, float wet, float slurry) {
     }
 }
 
+/* What runs off the stone goes down the stand in threads, slowly, and grey with what was ground. */
+static void add_runs(LookSet *kit, const Box *box, const Whetstone *whet, float time_s) {
+    enum { THREADS = 9, SIGNS = 5 };
+    const float long_m = 2 * box->half.x, high_m = 2 * box->half.z;
+    const Vec3 down = { 0, 0, -1 };
+    const SetFace side = { corner(box, -1.02f, -1.02f, 1), box->fwd, down };
+    const SetFace end = { corner(box, 1.02f, -1.02f, 1), box->left, down };
+    for (int32_t i = 0; i < THREADS; i++) {
+        const bool at_end = i % 3 == 2;
+        const float any = hash_unit(i, 1, 0x9au), across = hash_unit(i, 2, 0x9au);
+        const float head = fmodf(time_s * (0.10f + 0.08f * any) + any, 1.3f);
+        if (any > 1.2f * whet->wet) {
+            continue;
+        }
+        for (int32_t nth = 0; nth < SIGNS; nth++) {
+            const float down_m = high_m * head - 0.019f * (float)nth;
+            if (down_m < 0.008f || down_m > high_m) {
+                continue;
+            }
+            const float wide_m = at_end ? 2 * box->half.y : long_m;
+            set_sign(kit, at_end ? &end : &side,
+                     &(SetSign){ { wide_m * (0.1f + 0.8f * across), down_m }, { 0.013f, 0.021f },
+                                 SET_STONE, nth ? ':' : 'o',
+                                 (1.6f + 2.6f * whet->slurry) * (1 - 0.17f * (float)nth) });
+        }
+    }
+}
+
 static void add_ladle(LookSet *kit, Vec3 hand, Vec3 cup) {
     enum { ROUND = 8, ENDS = 4 };
-    static const SetWeave CANE = { "=-", SET_BAMBOO, { 0.014f, 0.024f }, 4.0f, 0.2f };
-    static const SetWeave BOWL = { "|H", SET_BAMBOO, { 0.015f, 0.022f }, 4.2f, 0.2f };
+    static const SetWeave CANE = { "=-", SET_PLASTER, { 0.014f, 0.022f }, 3.0f, 0.2f };
+    static const SetWeave BOWL = { "|H", SET_PLASTER, { 0.013f, 0.020f }, 3.0f, 0.2f };
     const Vec3 along = vec3_norm(vec3_sub(cup, hand)), up = { 0, 0, 1 };
     const float thick_m[ENDS] = { 0.001f, 0.0095f, 0.0095f, 0.001f };
     MeshRing rings[ENDS];

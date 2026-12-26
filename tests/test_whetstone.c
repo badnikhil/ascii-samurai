@@ -49,7 +49,7 @@ static void stroke(Work *fixture, int32_t count) {
 
 static void begin_work(Work *fixture, bool wets) {
     step(fixture, 130);
-    press(fixture, ACT_INTERACT, 130);
+    press(fixture, ACT_INTERACT, 220);
     if (wets) {
         press(fixture, ACT_INTERACT, 240);
     }
@@ -127,7 +127,7 @@ TEST_F(Work, steel_stays_on_the_stone_and_hands_on_the_steel) {
 TEST_F(Work, she_gets_up_with_her_sword_in_its_sheath) {
     begin_work(fixture, true);
     stroke(fixture, 1);
-    press(fixture, ACT_SIT, 600);
+    press(fixture, ACT_SIT, 700);
     const Sim *sim = &fixture->scene.sim;
     CHECK(!whetstone_runs(&sim->whetstone));
     CHECK_INT(sim->sword.move, MOVE_SHEATHED);

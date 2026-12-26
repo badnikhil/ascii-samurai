@@ -101,7 +101,6 @@ static const struct {
 #define NODES_PER_PIECE_MAX (HAKAMA_COLS * HAKAMA_ROWS)
 
 static void cut_out(const HeroCloth *outfit, Cloth *cloth);
-static void go_over_to(HeroCloth *outfit, const HeroCloth *as, Cloth *cut, float share);
 static void put_on(HeroCloth *outfit, const Skeleton *body);
 static Vec3 open_place(const HeroCloth *outfit, int32_t part, int32_t col, int32_t row);
 static Vec3 held_place(int32_t part, const BodyPose *pose, int32_t col, int32_t row);
@@ -131,35 +130,23 @@ void hero_cloth_dress_seated(HeroCloth *outfit, const Skeleton *body, float floo
 
 void hero_cloth_stand_up(HeroCloth *outfit, float share) {
     static Cloth stands;
-    go_over_to(outfit, &(HeroCloth){ .is_seated = false }, &stands, share);
+    if (stands.piece_count == 0) {
+        const HeroCloth standing = { .is_seated = false };
+        cut_out(&standing, &stands);
+    }
     outfit->risen = share < 1 ? lerpf(outfit->risen, 1, share) : 0;
     outfit->is_seated = share < 1;
-}
-
-void hero_cloth_sit_down(HeroCloth *outfit, float share, float floor_m) {
-    static Cloth sits;
-    go_over_to(outfit, &(HeroCloth){ .is_seated = true }, &sits, share);
-    outfit->risen = lerpf(outfit->is_seated ? outfit->risen : 1, 0, share);
-    outfit->is_seated = true;
-    outfit->floor_m = floor_m;
-}
-
-/* cut: `as` laid out flat, once */
-static void go_over_to(HeroCloth *outfit, const HeroCloth *as, Cloth *cut, float share) {
-    if (cut->piece_count == 0) {
-        cut_out(as, cut);
-    }
     Cloth *cloth = &outfit->cloth;
     for (int32_t i = 0; i < cloth->link_count; i++) {
         ClothLink *link = &cloth->links[i];
-        link->shortest_m = lerpf(link->shortest_m, cut->links[i].shortest_m, share);
+        link->shortest_m = lerpf(link->shortest_m, stands.links[i].shortest_m, share);
         if (link->longest_m < INFINITY) {
-            link->longest_m = lerpf(link->longest_m, cut->links[i].longest_m, share);
+            link->longest_m = lerpf(link->longest_m, stands.links[i].longest_m, share);
         }
     }
     for (int32_t i = 0; i < cloth->node_count; i++) {
-        cloth->open_m2[i] = lerpf(cloth->open_m2[i], cut->open_m2[i], share);
-        cloth->below_m[i] = lerpf(cloth->below_m[i], cut->below_m[i], share);
+        cloth->open_m2[i] = lerpf(cloth->open_m2[i], stands.open_m2[i], share);
+        cloth->below_m[i] = lerpf(cloth->below_m[i], stands.below_m[i], share);
     }
 }
 

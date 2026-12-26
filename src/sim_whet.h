@@ -4,8 +4,8 @@
 #define SIM_WHET_H
 #include "sim.h"
 
-/* the keys, before anything else of hers; X at a shore begins it */
+/* the keys, before anything else of hers; E at a shore begins it */
 void sim_whet_keys(Sim *sim, const Input *in);
-/* slot 7, instead of her gait and her sword */
+/* slot 7, after her gait and instead of her sword */
 void sim_whet_body_step(Sim *sim, const SwordSurroundings *around);
 #endif

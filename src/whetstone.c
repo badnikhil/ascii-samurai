@@ -34,7 +34,7 @@
 #define SLURRY_PER_M 0.42f
 #define POURS_FROM_S 2.05f /* of WHET_WETS; whet_pose.c has the ladle there */
 #define POURS_TO_S 2.75f
-#define POURS_FROM_M ((Vec3){ 0.570f, 0.030f, 0.335f })
+#define POURS_FROM_M ((Vec3){ 0.570f, -0.120f, 0.514f })
 
 #define DROP_LASTS_S 2.0f
 
@@ -64,14 +64,14 @@ void whetstone_begin(Whetstone *whet, Vec3 at, float heading_rad, float water_m,
 
 float whetstone_lasts_s(WhetDoing doing) {
     switch (doing) {
-    case WHET_KNEELS: return 1.9f;
-    case WHET_SETS: return 1.9f;
+    case WHET_KNEELS: return 1.75f; /* as hero_kneel.c goes down */
+    case WHET_SETS: return 3.4f;
     case WHET_WETS: return 3.7f;
     case WHET_DRAWS: return 2.8f;
     case WHET_TURNS: return 1.1f;
     case WHET_SHEATHES: return 2.8f;
-    case WHET_PACKS: return 1.6f;
-    case WHET_RISES: return 1.7f;
+    case WHET_PACKS: return 3.0f;
+    case WHET_RISES: return 1.55f; /* and up */
     default: return INFINITY;
     }
 }
@@ -163,7 +163,8 @@ static void grind(Whetstone *whet, const Input *in, BladeEdge *edge, float dt_s)
     const float most = HAND_PER_S2 * dt_s;
     float now = was + clampf(wanted - was, -most, most);
     if (now * was > 0) {
-        now = clampf(now, -sqrtf(2 * HAND_PER_S2 * fmaxf(left, 0)) , sqrtf(2 * HAND_PER_S2 * fmaxf(left, 0)));
+        const float ends = sqrtf(2 * HAND_PER_S2 * fmaxf(left, 0));
+        now = clampf(now, -ends, ends);
     }
     whet->tilt_rad = clampf(whet->tilt_rad + push.y * TILT_RADPS * dt_s +
                                 (now != 0 ? whet->drift * dt_s : 0),

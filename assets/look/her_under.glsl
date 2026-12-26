@@ -56,13 +56,14 @@ float tone_of(float facing) {
 }
 // Heavy silk: deep shade in a fold, a long slope into the light.
 float silk_tone(float facing) { return mix(0.10, 0.20, lit_rgb.w) + 0.32 * smoothstep(-0.40, 0.30, facing) + mix(0.58, 0.46, lit_rgb.w) * smoothstep(0.05, 0.85, facing); }
-// Her blade goes by one number, fresh.w. Blunt it is grey and takes a lamp as a stone does; ground, it is dark and
-// shows the lamp itself, where the steel throws it to the eye. Returns that.
-vec3 steel(vec3 normal, vec3 to_eye, inout vec3 colour, inout float shine) {
-    float keen = fresh.w, wide = mix(0.75, 0.17, keen);
+// Her blade goes by one number, fresh.w. Blunt it is grey, spotted, and takes a lamp as a stone does; ground, it is dark
+// and shows the lamp itself, where the steel throws it to the eye. Returns that.
+vec3 steel(vec3 normal, vec3 to_eye, inout vec3 colour, inout float tone, inout float shine) {
+    float keen = fresh.w, wide = mix(0.80, 0.20, keen);
     float spots = 0.5 + 0.5 * sin(vWeave.y * 310.0 + 4.0 * sin(vWeave.y * 87.0 + vPlace.x * 19.0));
-    colour = mix(linear(vec3(88, 86, 86)) * mix(0.35, 1.0, spots), colour, smoothstep(0.0, 0.9, keen));
-    shine *= mix(0.10, 1.0, keen);
+    colour = mix(linear(vec3(104, 101, 99)) * mix(0.35, 1.0, spots), bandit_paint(BANDIT_STEEL, vPlace, vWeave).rgb, smoothstep(0.0, 0.9, keen));
+    tone *= mix(0.42, mix(0.34, 1.0, lit_rgb.w), keen); // a mirror has little light of its own by night
+    shine *= mix(0.03, 0.35, keen);
     vec3 thrown = reflect(-to_eye, normal);
     float sum = 0.0;
     for (int i = 0; i < lamp_count.x; i++) {
@@ -70,7 +71,7 @@ vec3 steel(vec3 normal, vec3 to_eye, inout vec3 colour, inout float shine) {
         float far = length(to), off = acos(clamp(dot(thrown, to / far), -1.0, 1.0)) / wide;
         sum += lamp_now[i].w * exp(-off * off) / (0.6 + 0.35 * far);
     }
-    return WARM * sum * mix(0.10, 2.6, keen * keen);
+    return WARM * sum * mix(0.06, 3.2, keen * keen);
 }
 void main() {
 #ifndef WHOLE
@@ -100,7 +101,7 @@ void main() {
         colour = mix(quiet(vStuff, colour), colour * (vStuff == HAKAMA ? 1.35 : 1.0), smoothstep(0.4, 0.9, tone));
     }
     float shine = pow(max(dot(normal, normalize(key + to_eye)), 0.0), 24.0);
-    vec3 lamps_in_it = vStuff == BLADE ? steel(normal, to_eye, colour, shine) : vec3(0.0);
+    vec3 lamps_in_it = vStuff == BLADE ? steel(normal, to_eye, colour, tone, shine) : vec3(0.0);
     if (vStuff >= SCARF) {
         vec4 paint = armour_paint(vStuff, vPlace, vWeave, inside);
         colour = paint.rgb;
