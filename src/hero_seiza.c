@@ -14,6 +14,13 @@
 #define SWORD_FROM 0.16f
 #define SWORD_TO 0.80f /* it lies on the floor, and her hand lets go of it */
 #define HANDS_REST_BY 1.0f
+/* the hat: her hand is at its rim, it is up and off, it lies there */
+#define HAT_FROM 0.12f
+#define HAT_TO 0.86f
+#define HAT_RIM_M 0.235f    /* where she holds it */
+#define HAT_RIM_UP_M 0.034f /* over the middle of her skull */
+#define HAT_LIFTS_M 0.15f   /* before it goes aside: clear of her hair */
+#define HAT_LIES_M { 0.16f, 0.50f, -0.022f } /* ahead, to the left, over the floor */
 #define GRIP_M 0.055f /* behind the guard */
 #define PALM_M (0.5f * HAND_M)
 #define CLEARS_HER_M 0.20f /* the sheath, round before her */
@@ -24,10 +31,13 @@
 static void place_sword(const HeroSeiza *seiza, const SeizaHer *her);
 static void place_arms(const HeroSeiza *seiza, const SeizaHer *her, const Skeleton *stands,
                        const Skeleton *sat);
+static void carry_hat(const HeroSeiza *seiza, const SeizaHer *her);
+static Vec3 hat_rim(const HeroSeiza *seiza, const SeizaHer *her);
 static void reach(Skeleton *body, int32_t side, Vec3 wrist, Vec3 fingers, Vec3 pole);
 
-void hero_seiza_down(HeroSeiza *seiza, HeroSit *sit, Vec3 at, float heading_rad) {
-    *seiza = (HeroSeiza){ .is_on = true };
+void hero_seiza_down(HeroSeiza *seiza, HeroSit *sit, Vec3 at, float heading_rad,
+                     bool has_hat) {
+    *seiza = (HeroSeiza){ .is_on = true, .has_hat = has_hat };
     hero_sit_down(sit, at, heading_rad);
     sit->sits = false;
     sit->eyes_open = sit->eyes_to = 1;
@@ -76,7 +86,34 @@ void hero_seiza_step(HeroSeiza *seiza, const SeizaHer *her, float dt_s) {
     if (!her->sit->sits) {
         place_sword(seiza, her);
     }
+    carry_hat(seiza, her);
     place_arms(seiza, her, &stands, &sat);
+}
+
+/* straight up off her hair, aside, and down to the floor */
+static void carry_hat(const HeroSeiza *seiza, const SeizaHer *her) {
+    HeroSit *sit = her->sit;
+    const Vec3 head = her->body->joint[JOINT_HEAD], lies = HAT_LIES_M;
+    const Vec3 was = sit->hat;
+    sit->hat_off_prev = sit->hat_off;
+    sit->hat_off = seiza->has_hat ? shape_smooth(HAT_FROM, HAT_TO, seiza->down) : 0;
+    const float aside = shape_smooth(0.08f, 0.75f, sit->hat_off),
+                sinks = shape_smooth(0.25f, 1, sit->hat_off),
+                lifts = shape_smooth(0, 0.25f, sit->hat_off) * (1 - sinks);
+    const Vec2 there = vec2_add((Vec2){ sit->at.x, sit->at.y },
+                                vec2_rot((Vec2){ lies.x, lies.y }, sit->heading_rad));
+    sit->hat = (Vec3){ lerpf(head.x, there.x, aside), lerpf(head.y, there.y, aside),
+                       lerpf(head.z, sit->at.z + lies.z, sinks) + HAT_LIFTS_M * lifts };
+    sit->hat_prev = seiza->has_hat && sit->hat_off_prev > 0 ? was : sit->hat;
+}
+
+/* where her left hand holds it: ahead of her while it is on her head, on the way down the near side */
+static Vec3 hat_rim(const HeroSeiza *seiza, const SeizaHer *her) {
+    const float off = seiza->down < HAT_FROM ? 0 : her->sit->hat_off;
+    const Vec3 way = vec3_lerp((Vec3){ 0.75f, 0.66f, 0 }, (Vec3){ 0.8f, -0.6f, 0 }, off);
+    const Vec3 out = vec3_norm(body_axes_vector(&her->body->chest, way));
+    return vec3_add(her->sit->hat,
+                    (Vec3){ HAT_RIM_M * out.x, HAT_RIM_M * out.y, HAT_RIM_UP_M });
 }
 
 /* out of her sash, round before her, to the floor at her right */
@@ -112,6 +149,10 @@ static void place_arms(const HeroSeiza *seiza, const SeizaHer *her, const Skelet
     const float rests = shape_smooth(BODY_FROM, BODY_TO, seiza->down);
     const float grasps = shape_smooth(0, GRASPS_BY, seiza->down) *
                          (1 - shape_smooth(SWORD_TO, HANDS_REST_BY, seiza->down));
+    const float holds = seiza->has_hat
+                            ? shape_smooth(0, HAT_FROM, seiza->down) *
+                                  (1 - shape_smooth(HAT_TO, HANDS_REST_BY, seiza->down))
+                            : 0;
     const KatanaPose *laid = &her->sit->laid;
     const bool lies = her->sit->sits;
     const Vec3 guard = lies ? laid->guard : her->sword->sweep.base;
@@ -139,6 +180,12 @@ static void place_arms(const HeroSeiza *seiza, const SeizaHer *her, const Skelet
             to = vec3_lerp(to, vec3_sub(fist, vec3_scale(arm, PALM_M)), grasps);
             fingers = vec3_norm(vec3_lerp(fingers, arm, grasps));
             pole = vec3_lerp(pole, body_axes_vector(chest, (Vec3){ -0.3f, -0.6f, -0.6f }), grasps);
+        }
+        if (side == SIDE_LEFT && holds > 0) {
+            const Vec3 rim = hat_rim(seiza, her), arm = vec3_norm(vec3_sub(rim, from));
+            to = vec3_lerp(to, vec3_sub(rim, vec3_scale(arm, PALM_M)), holds);
+            fingers = vec3_norm(vec3_lerp(fingers, arm, holds));
+            pole = vec3_lerp(pole, body_axes_vector(chest, (Vec3){ 0.1f, 0.8f, -0.6f }), holds);
         }
         reach(body, side, to, fingers, pole);
     }

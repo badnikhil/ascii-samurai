@@ -1,5 +1,6 @@
 #include "hero_hat.h"
 
+#include "clock.h"
 #include "hash.h"
 #include "hero_mesh.h"
 #include "hero_shape.h"
@@ -111,9 +112,18 @@ FormFrame hero_hat_frame(const FormFrame *skull, const HeroSit *sit, float back_
         const float rocks = TREMBLE_RAD * expf(-t / TREMBLE_S) * sinf(TAU_F * TREMBLE_HZ * t);
         turn = vec3_add(turn, vec3_scale(axis, rocks));
     }
-    return (FormFrame){ skull->at,
-                        body_axes_from(rotation_apply(turn, skull->axes.left),
-                                       rotation_apply(turn, skull->axes.up)),
+    const FormFrame worn = { skull->at,
+                             body_axes_from(rotation_apply(turn, skull->axes.left),
+                                            rotation_apply(turn, skull->axes.up)),
+                             skull->stand };
+    if (!sit || fmaxf(sit->hat_off, sit->hat_off_prev) <= 0) {
+        return worn;
+    }
+    const float now = 1 - clampf(back_s / SIM_DT_S, 0, 1);
+    const float level = shape_smooth(0.1f, 0.9f, lerpf(sit->hat_off_prev, sit->hat_off, now));
+    return (FormFrame){ vec3_lerp(sit->hat_prev, sit->hat, now),
+                        body_axes_from(worn.axes.left,
+                                       vec3_lerp(worn.axes.up, (Vec3){ 0, 0, 1 }, level)),
                         skull->stand };
 }
 

@@ -35,6 +35,9 @@
 
 #define OPEN_BAY LANE_DOOR_BAY /* its right door slides behind the left one */
 #define WALL_BAY 0
+/* how bright the wood of the cut is: where no light comes, and where the fire shines out */
+#define IN_WALL 2.6f
+#define BY_DOOR 0.7f
 
 static const SetWeave BOARDS = { "==#=H=#=", SET_WOOD, { 0.068f, 0.085f }, 1.0f, 0.12f };
 static const SetWeave BOARD_EDGE = { "====-", SET_WOOD, { 0.075f, 0.10f }, 1.25f, 0.15f };
@@ -52,7 +55,7 @@ const Vec4 LANE_STEP_M = { WEST + (OPEN_BAY + 0.75f) * BAY_M - 0.68f, SOUTH - LA
 static void add_frame(LookSet *set);
 static void add_veranda(LookSet *set);
 static void add_doors(LookSet *set);
-static void add_edge(LookSet *set, float west, float north, Vec2 size_m);
+static void add_edge(LookSet *set, float west, float north, Vec2 size_m, float tone);
 static void add_cut_edges(LookSet *set);
 static void add_shoji(LookSet *set, float west, float y);
 static void add_paper_signs(LookSet *set, const SetFace *paper, Vec2 clear, int32_t seed);
@@ -157,14 +160,14 @@ static void add_doors(LookSet *set) {
     }
     add_shoji(set, LANE_DOOR_M.x - 0.5f * LANE_DOOR_WIDE_M, LANE_DOOR_M.y);
     add_edge(set, LANE_DOOR_M.x - 0.5f * LANE_DOOR_WIDE_M, LANE_DOOR_M.y + 0.03f,
-             (Vec2){ LANE_DOOR_WIDE_M, 0.03f });
+             (Vec2){ LANE_DOOR_WIDE_M, 0.03f }, IN_WALL);
     look_lamps_slides(set, mark);
 }
 
 /* Where the house is cut open while she is inside, there is its wood: pale and whole. It lies in
  * the walls and behind the doors, and nothing else shows it. */
-static void add_edge(LookSet *set, float west, float north, Vec2 size_m) {
-    static const SetWeave GRAIN = { "#", SET_STRAW, { 0.060f, 0.055f }, 2.6f, 0.06f };
+static void add_edge(LookSet *set, float west, float north, Vec2 size_m, float tone) {
+    const SetWeave GRAIN = { "#", SET_STRAW, { 0.060f, 0.055f }, tone, 0.06f };
     const SetFace edge = set_face_up(west, north, LANE_CUT_M - 0.004f);
     set_cover(set, &edge, size_m, &GRAIN);
 }
@@ -172,13 +175,14 @@ static void add_edge(LookSet *set, float west, float north, Vec2 size_m) {
 static void add_cut_edges(LookSet *set) {
     const float door_west = LANE_DOOR_M.x - 0.5f * LANE_DOOR_WIDE_M,
                 door_east = door_west + LANE_DOOR_WIDE_M, thick = 0.13f;
-    add_edge(set, WEST - 0.04f, SOUTH + 0.11f, (Vec2){ door_west - WEST + 0.04f, 0.045f });
-    add_edge(set, door_east, SOUTH + 0.11f, (Vec2){ EAST - door_east, 0.045f });
-    add_edge(set, WEST - 0.04f, NORTH, (Vec2){ thick, NORTH - SOUTH - 0.11f });
+    add_edge(set, WEST - 0.04f, SOUTH + 0.11f, (Vec2){ door_west - WEST + 0.04f, 0.045f },
+             IN_WALL);
+    add_edge(set, door_east, SOUTH + 0.11f, (Vec2){ EAST - door_east, 0.045f }, IN_WALL);
+    add_edge(set, WEST - 0.04f, NORTH, (Vec2){ thick, NORTH - SOUTH - 0.11f }, IN_WALL);
     for (int32_t i = 0; i <= BAYS; i++) {
         if (lane_house_has_post(i)) {
             add_edge(set, lane_house_post_x(i) - 0.5f * POST_M, LANE_POST_Y_M + 0.5f * POST_M,
-                     (Vec2){ POST_M, POST_M });
+                     (Vec2){ POST_M, POST_M }, BY_DOOR);
         }
     }
 }

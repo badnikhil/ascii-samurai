@@ -31,7 +31,7 @@ Input sim_house_step(Sim *sim, const Input *in) {
         const Vec2 ahead = { cosf(sim->house.faces_rad), sinf(sim->house.faces_rad) };
         const Vec2 at = vec2_sub(sim->house.stands, vec2_scale(ahead, SEIZA_STANDS_AHEAD_M));
         hero_seiza_down(&sim->seiza, &sim->sit, (Vec3){ at.x, at.y, body->pos.z },
-                        sim->house.faces_rad);
+                        sim->house.faces_rad, sim->hero_has_hat);
     }
     if (sim->seiza.is_on) {
         return input_neutral();
