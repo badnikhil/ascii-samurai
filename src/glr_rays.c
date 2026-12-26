@@ -6,6 +6,7 @@
 #define COARSER 3 /* pixels of the picture to one ray, each way */
 #define LEAST_SHARE 0.6f /* of them each way, when time is short */
 #define SEEN_ROUND_HER 0.7f /* the picture reaches so far on the ground, by the camera's distance */
+#define BESIDE 1.2f /* so far out a post may lie, 1: the edge: its water reaches in */
 
 static struct {
     GLuint found, found_fbo, picture_fbo;
@@ -13,6 +14,7 @@ static struct {
     int32_t width, height;
 } R;
 
+static bool is_water_in_picture(const LookScene *look, float reach_m);
 static void texture_init(GLuint *texture, GLenum kept, int32_t width, int32_t height);
 static bool target_init(GLuint *fbo, GLuint texture);
 
@@ -53,8 +55,29 @@ void glr_rays_shutdown(void) {
 
 bool glr_rays_has_mirror(const LookScene *look) {
     const float reach_m = SEEN_ROUND_HER * look->camera.far_m;
-    return look->has_mirror || look->is_wet ||
-           look_land_has_water_within(&look->land, (Vec2){ look->her.x, look->her.y }, reach_m);
+    return look->set.pond.z > 0 || look->is_wet || look->has_puddles ||
+           is_water_in_picture(look, reach_m);
+}
+
+/* Round her there is often water that nobody sees: a river below the lower edge. */
+static bool is_water_in_picture(const LookScene *look, float reach_m) {
+    const LookLand *land = &look->land;
+    const Vec3 her = look->her;
+    const int32_t x0 = floor_to_i32(fmaxf(her.x - reach_m, 0));
+    const int32_t y0 = floor_to_i32(fmaxf(her.y - reach_m, 0));
+    for (int32_t y = y0; (float)y < her.y + reach_m && y < land->rows && land->water; y++) {
+        for (int32_t x = x0; (float)x < her.x + reach_m && x < land->cols; x++) {
+            const int32_t post = x + y * land->cols;
+            const Vec3 at = { (float)x, (float)y, look->terrain->height[post] };
+            if (land->water[post].depth > 0) {
+                const Vec4 seen = mat4_point(&look->to_screen, vec3_sub(at, look->origin));
+                if (fmaxf(fabsf(seen.x), fabsf(seen.y)) < BESIDE * seen.w) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
 }
 
 void glr_rays_draw(float quality) {

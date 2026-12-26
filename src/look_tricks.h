@@ -31,7 +31,8 @@
     TRICK(SKYSHADE, "skyshade") /* dark under eaves and between houses */          \
     TRICK(THROUGH, "through") /* she is seen through what hides her */             \
     TRICK(REEDS, "reeds")     /* along still water */                          \
-    TRICK(LEAVES, "leaves")   /* that fall and lie */
+    TRICK(LEAVES, "leaves")   /* that fall and lie */                          \
+    TRICK(SOFT, "soft")       /* shadows softer the farther off the thing is that throws them */
 
 /* how much of the 3D picture a card has to do; auto: light on a slow one */
 typedef enum { DETAIL_AUTO, DETAIL_FULL, DETAIL_LIGHT } LookDetail;
