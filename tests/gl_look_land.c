@@ -81,7 +81,7 @@ TEST_F(Studio, meadow_does_not_fall_apart_into_dots) {
 
 /* half of the light of the sun, not all of it, and nothing on a clear day */
 TEST_F(Studio, clouds_dim_the_land_and_do_not_black_it_out) {
-    const LookClouds none = { { 0, 0 }, 0 }, all = { { 0, 0 }, 1 };
+    const LookClouds none = { .share = 0 }, all = { .share = 1 };
     double sunny = 0, shaded = 0;
     scene_start_at(&fixture->scene, SOLSTICE_DAY, 12.5 * 3600);
     REQUIRE(take(fixture, (Change){ .clouds = &none }, whole));

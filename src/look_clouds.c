@@ -6,6 +6,9 @@
 #include "hash.h"
 
 #define CLOUD_HEIGHT_M 1000.0f /* the base of fair-weather cumulus: 500 to 1500 m */
+/* the sine of 20 degrees: a lower light would drive the shadows over the land at the pace of our
+ * short days, faster than any wind */
+#define LOWEST_THROW 0.35f
 #define COUNT (CLOUD_TEXELS * CLOUD_TEXELS)
 #define SALT 0xc10dU
 
@@ -14,7 +17,7 @@ typedef struct {
     int32_t texel;
 } Spot;
 
-static float corner_on_map(double drift_m, float from_m);
+static float corner_on_map(double drift_m, float from_m, float round_m);
 static float heap_at(int32_t x, int32_t y);
 static float bumps_at(float x, float y, int32_t cells);
 static float eased(float t);
@@ -25,15 +28,27 @@ LookClouds look_clouds_at(const WindField *wind, float cloud_cover, uint32_t see
     const double x_m = aloft * (wind->drift_x_m - (double)(back_s * wind->mean_mps.x));
     const double y_m = aloft * (wind->drift_y_m - (double)(back_s * wind->mean_mps.y));
     const Vec2 from = { hash_unit(0, 1, seed ^ SALT), hash_unit(1, 0, seed ^ SALT) };
-    return (LookClouds){ { corner_on_map(x_m, from.x * CLOUD_ROUND_M),
-                           corner_on_map(y_m, from.y * CLOUD_ROUND_M) },
-                         clampf(cloud_cover, 0, 1) };
+    const Vec2 from_m = vec2_scale(from, CLOUD_ROUND_M);
+    return (LookClouds){ .corner_m = { corner_on_map(x_m, from_m.x, CLOUD_ROUND_M),
+                                       corner_on_map(y_m, from_m.y, CLOUD_ROUND_M) },
+                         .sky_m = { corner_on_map(x_m, from_m.x, CLOUD_SKY_ROUND_M),
+                                    corner_on_map(y_m, from_m.y, CLOUD_SKY_ROUND_M) },
+                         .mps = vec2_scale(wind->mean_mps, (float)aloft),
+                         .share = clampf(cloud_cover, 0, 1) };
+}
+
+LookClouds look_clouds_thrown(LookClouds clouds, Vec3 to_light) {
+    const float aside = CLOUD_BASE_M / fmaxf(to_light.z, LOWEST_THROW);
+    const Vec2 from = clouds.corner_m;
+    clouds.corner_m.x = corner_on_map(-(double)(to_light.x * aside), from.x, CLOUD_ROUND_M);
+    clouds.corner_m.y = corner_on_map(-(double)(to_light.y * aside), from.y, CLOUD_ROUND_M);
+    return clouds;
 }
 
 /* what has drifted here lay upwind before */
-static float corner_on_map(double drift_m, float from_m) {
-    const double at_m = fmod((double)from_m - drift_m, (double)CLOUD_ROUND_M);
-    return (float)(at_m < 0 ? at_m + (double)CLOUD_ROUND_M : at_m);
+static float corner_on_map(double drift_m, float from_m, float round_m) {
+    const double at_m = fmod((double)from_m - drift_m, (double)round_m);
+    return (float)(at_m < 0 ? at_m + (double)round_m : at_m);
 }
 
 uint8_t *look_clouds_map(void) {

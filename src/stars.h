@@ -25,6 +25,15 @@ typedef struct {
     uint32_t seed;          /* of the twinkling and the meteors */
 } Stars;
 
+typedef struct { /* rows of the turn from the axes of Stars to x east, y north, z up */
+    float east[3], north[3], up[3];
+} SkyTurn;
+#define METEOR_TAIL 0.4f /* of its path, behind the head */
+typedef struct {
+    Vec3 from, to; /* where its path begins and ends */
+    float head; /* how far along the path it is: 0 to 1; its tail follows until 1 + METEOR_TAIL */
+} Meteor;
+
 typedef struct { /* what an instant means for the stars */
     double sidereal_angle_rad;
     double real_s; /* real seconds: air and meteors do not run with the calendar */
@@ -36,5 +45,8 @@ StarTime star_time_at(const SimClock *clock, const SkyLight *light);
 /* the magnitude of the faintest star to be seen overhead: 6.3 without a moon, 4.0 under a full one
  */
 float stars_limiting_magnitude(float sky_lux);
+SkyTurn stars_turn_at(double sidereal_angle_rad);
+/* the one of this span of real seconds; mostly it is not on its way: see `head` */
+Meteor stars_meteor_at(const Stars *stars, double real_s);
 void stars_draw_side(const Stars *stars, StarTime time, const ViewFrame *frame, ViewOut *out);
 #endif

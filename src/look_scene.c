@@ -142,7 +142,10 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look_life_collect(&look->life, sim, look->origin, from->alpha);
     look->air_m = look_wind_air_at(&sim->wind, look->back_s);
     look->clouds =
-        look_clouds_at(&sim->wind, sim_sky(sim)->cloud_cover, sim_seed(sim), look->back_s);
+        look_clouds_thrown(look_clouds_at(&sim->wind, sim_sky(sim)->cloud_cover, sim_seed(sim),
+                                          look->back_s),
+                           look->light.to_light);
+    look->heaven = look_sky_at(sim, look->back_s);
 }
 
 /* the ring of her power on its way over the ground, and the cracks it leaves */
