@@ -30,6 +30,7 @@
     SCENE(slash) \
     SCENE(duel) \
     SCENE(fight) \
+    SCENE(exchange) \
     SCENE(bandits) \
     SCENE(bones) \
     /*  8 vegetation */ \

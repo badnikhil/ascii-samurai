@@ -2,6 +2,10 @@
 
 #include "hero_body.h"
 
+#define SHEATH_RISES 0.12f
+/* THROWER's sheath in his sash, (forward, left, up) from the pelvis, for legs as long as hers */
+static const Vec3 SHEATH_AT = { 0.13f, 0.175f, 0.135f }, SHEATH_WAY = { -0.84f, 0.22f, -0.42f };
+
 #define HAND_OPENS_S 0.25f
 #define LETS_GO_S 0.09f
 #define FALLS_BESIDE_MPS 0.9f
@@ -69,6 +73,16 @@ float bandit_hilt_m(BanditKind kind) {
 float bandit_curve_m(BanditKind kind, float along_m) {
     const float larger = MEASURES[kind].blade_m / BLADE_M;
     return larger * katana_curve_m(along_m / larger);
+}
+
+void bandits_wear_sheath(Bandit *man) {
+    const float s = bandit_build(man->kind).hip_m / HIP_HEIGHT_M;
+    man->sheath_prev = man->sheath;
+    man->sheath.mouth = vec3_add(man->body.joint[JOINT_PELVIS],
+                                 body_axes_vector(&man->body.pelvis, vec3_scale(SHEATH_AT, s)));
+    Vec3 way = body_axes_vector(&man->body.pelvis, SHEATH_WAY);
+    way.z = fminf(way.z, SHEATH_RISES); /* the sash gives: it does not stand up from who lies */
+    man->sheath.to_tip = vec3_norm(way);
 }
 
 KatanaPose bandit_sheathed(const Bandit *bandit) {

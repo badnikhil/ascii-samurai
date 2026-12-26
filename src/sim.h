@@ -43,11 +43,13 @@
 #include "world.h"
 /*  7 hero body */
 #include "duel.h"
+#include "exchange.h"
 #include "fight_world.h"
 #include "hero_cloth.h"
 #include "hero_gait.h"
 #include "hero_sit.h"
 #include "hero_sword.h"
+#include "hero_sword_learn.h"
 /*  8 vegetation */
 #include "bamboo.h"
 #include "grass.h"
@@ -132,10 +134,13 @@ typedef struct Sim {
     /*  7 hero body */
     HeroGait gait;          /* her joints; follows the hero entity, zeroed without one */
     HeroSword sword;        /* the same */
+    SwordLessons *lessons;  /* owned; NULL: she knows the moves of the tables */
+    HeroWalk *walk;         /* owned; NULL: she walks by formulas */
     HeroCloth outfit;       /* her hair and clothes; the same */
     HeroSit sit;            /* zeroed: she is on her feet */
     bool hero_has_hat;      /* for the 3D view alone */
     Duel duel;              /* while it runs it moves her, her sword and the bandits; keys do not */
+    Exchange exchange;      /* the same, against one man */
     FightWorld fight_world; /* what the ground, the grass and the water make of her power */
     Bandits bandits; /* the same: whoever directs them sets them, nothing in the sim reads them */
     /*  8 vegetation */
@@ -167,6 +172,9 @@ MUST_CHECK bool sim_init(Sim *sim, const SimConfig *config);
 MUST_CHECK bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x,
                                       int32_t posts_y);
 void sim_shutdown(Sim *sim); /* safe after a failed sim_init and when called twice */
+/* From now on she walks and moves the sword as in the recorded clips, if they are there. Only the
+ * game asks for it: tests go by the tables, whatever lies on the disk. */
+void sim_learn_moves(Sim *sim);
 void sim_set_hero(Sim *sim, int32_t entity); /* an index that is no entity means no hero */
 /* She sits there on her heels, at once, and stays: keys move her no more. */
 void sim_seat_hero(Sim *sim, Vec3 at, float heading_rad);
@@ -174,6 +182,8 @@ void sim_seat_hero(Sim *sim, Vec3 at, float heading_rad);
 void sim_throw_katana(Sim *sim, float from_rad, float speed_mps, float flight_s);
 /* three men come at her from `way`; she stands at `place`. It runs by itself. */
 void sim_begin_duel(Sim *sim, uint32_t seed, Vec2 place, Vec2 way);
+/* their blades meet over `place`, she looks along way_rad; without its clips nothing begins */
+void sim_begin_exchange(Sim *sim, Vec2 place, float way_rad);
 void sim_set_hero_pace(Sim *sim, HeroPace pace); /* HERO_WALK_MPS and so on until then */
 void sim_place_hero(Sim *sim, Vec2 at_m); /* onto the ground there, at rest; no hero: nothing */
 void sim_step(Sim *sim, const Input *in); /* one fixed step of SIM_DT_S */

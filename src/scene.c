@@ -296,8 +296,9 @@ static void orbit_her(Scene *s, const Input *in) {
     if (scene_is_world_view(s)) {
         orbit_move_in(&s->orbit, in->wheel);
     }
-    if (s->sim.duel.runs) {
-        const DuelView view = duel_view(&s->sim.duel, &s->sim.terrain);
+    if (s->sim.duel.runs || s->sim.exchange.runs) {
+        const DuelView view = s->sim.duel.runs ? duel_view(&s->sim.duel, &s->sim.terrain)
+                                               : exchange_view(&s->sim.exchange);
         const Orbit to = { .yaw_rad = view.yaw_rad,
                            .held_pitch = view.pitch_rad,
                            .wanted_m = view.distance_m,

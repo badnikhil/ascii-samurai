@@ -5,6 +5,7 @@
 
 #include "clock.h"
 #include "hero_sword_fixture.h"
+#include "hero_sword_place.h"
 #include "rng.h"
 #include "sim.h"
 
@@ -383,4 +384,30 @@ static void check_cut(const Cut *cut) {
 
 static float turned(const BodyAxes *before, const BodyAxes *now) {
     return vec3_len(vec3_sub(now->fwd, before->fwd));
+}
+
+/* a cut learnt from a clip: here one that only lifts the blade upright and lets it down ahead */
+TEST_F(Fencer, learnt_cut_puts_the_sword_and_her_breast_where_the_clip_has_them) {
+    static SwordMove moves[MOVE_COUNT];
+    static SwordMoment moment[2 * SIM_HZ];
+    memcpy(moves, SWORD_MOVES, sizeof moves);
+    for (int32_t i = 0; i < 2 * SIM_HZ; i++) {
+        const float blade_rad = 0.5f * PI_F * (1 - clampf((float)i * MOMENT_S / 0.4f, 0, 1));
+        const SwordPlace place = { 0.5f * PI_F, 0.2f, 0.45f, blade_rad };
+        moment[i] = (SwordMoment){ hero_sword_free_hold(place), 0.1f, 0.3f, 0.2f };
+    }
+    moves[MOVE_FALLING_CUT].moment = moment;
+    moves[MOVE_FALLING_CUT].moments = 2 * SIM_HZ;
+    fixture->sim.sword.moves = moves;
+    press(fixture, ACT_ATTACK);
+    REQUIRE(come_to(fixture, MOVE_GUARD));
+    press(fixture, ACT_ATTACK);
+    REQUIRE(come_to(fixture, MOVE_FALLING_CUT));
+    const HeroSword *sword = sword_of(fixture);
+    while (sword->time_s < 0.5f) {
+        step(fixture);
+    }
+    CHECK_NEAR(sword->channel[SWORD_CHEST], 0.3f, 1e-4f);
+    CHECK_NEAR(vec3_dot(sword->held.axes.fwd, (Vec3){ 1, 0, 0 }), 1, 1e-3f);
+    CHECK(sword->best_tip_mps > 1);
 }

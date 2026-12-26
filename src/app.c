@@ -114,6 +114,7 @@ static bool start_world(App *app) {
     if (!scene_init(&app->scene, &scene_config)) {
         return false;
     }
+    sim_learn_moves(&app->scene.sim);
     if (a->debug) {
         app->scene.debug_layers |= DEBUG_LAYER_SWEEPS;
     }

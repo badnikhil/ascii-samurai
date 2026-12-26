@@ -68,7 +68,8 @@ Vec3 foot_landing_place(const HeroGait *gait, const GaitStep *now, int32_t side)
         side_sign(side) *
         lerpf(lerpf(FOOT_ASIDE_M, WALK_HALF_WIDTH_M, gait->vigour), RUN_HALF_WIDTH_M, gait->run);
     const float eased_m = side == SIDE_LEFT ? REST_FOOT_AHEAD_M * rest : 0;
-    const float stagger_m = eased_m - side_sign(side) * 0.5f * gait->stance.split_m * rest;
+    const float apart = gait->stance.keeps_split ? 1 : rest;
+    const float stagger_m = eased_m - side_sign(side) * 0.5f * gait->stance.split_m * apart;
     const float heading = foot_landing_heading(gait, now, swing_s);
     const Vec2 fwd = { cosf(heading), sinf(heading) };
     at.x += fwd.x * stagger_m - fwd.y * aside_m;

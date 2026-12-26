@@ -40,6 +40,7 @@ static void find_room(HeroSword *sword, const Skeleton *body, const Colliders *c
 static void raise_point(HeroSword *sword, const Skeleton *body, const Colliders *colliders,
                         float dt_s);
 static void start_from_what_is_held(HeroSword *sword, const SwordHold *wanted, float dt_s);
+static Vec3 round_before_her(const BodyAxes *wanted, Vec3 turn);
 static Vec3 vec3_kicked(const HeroSword *sword, Vec3 way, Vec3 rate);
 static Vec3 vec3_left_over(const HeroSword *sword, Vec3 at_first, Vec3 rate);
 static void set_in_world(HeroSword *sword, const Skeleton *body);
@@ -144,14 +145,11 @@ void hero_sword_stick(HeroSword *sword, float had_j) {
 }
 
 float hero_sword_turn_s(const HeroSword *sword, SwordMoveId id) {
-    const SwordMove *move = &SWORD_MOVES[id];
+    const SwordMove *move = hero_sword_move(sword, id);
     if (move->in_line) {
         return 0;
     }
-    const float *first = move->keys[0].channel;
-    const SwordPlace place = { move->from_deg * RAD_PER_DEG, first[SWORD_ARM] * RAD_PER_DEG,
-                               first[SWORD_REACH], first[SWORD_BLADE] * RAD_PER_DEG };
-    const SwordHold to = hero_sword_free_hold(place);
+    const SwordHold to = hero_sword_first_hold(move, 0);
     const BodyAxes *from = &sword->held.axes;
     const float swing_rad = acosf(clampf(vec3_dot(from->fwd, to.axes.fwd), -1, 1));
     const float turn_rad = vec3_len(rotation_between(from, &to.axes));
@@ -179,7 +177,7 @@ float hero_sword_channel_at(const HeroSword *sword, int32_t channel, float alpha
  * back as far as the hilt needs. */
 static void find_room(HeroSword *sword, const Skeleton *body, const Colliders *colliders) {
     static const SwordMoveId OTHERS[] = { MOVE_FALLING_CUT, MOVE_RISING_CUT };
-    if (SWORD_MOVES[sword->move].cut_key == 0 ||
+    if (hero_sword_move(sword, sword->move)->cut_key == 0 ||
         sword_has_room(sword, body, colliders, sword->move)) {
         return;
     }
@@ -207,10 +205,21 @@ static void start_from_what_is_held(HeroSword *sword, const SwordHold *wanted, f
     const SwordHold *held = &sword->held, *before = &sword->held_before;
     sword->way = vec3_sub(held->base, wanted->base);
     sword->turn = rotation_between(&wanted->axes, &held->axes);
+    if (hero_sword_move(sword, sword->move)->moment) {
+        sword->turn = round_before_her(&wanted->axes, sword->turn);
+    }
     const Vec3 speed = vec3_scale(vec3_sub(held->base, before->base), 1 / dt_s);
     const Vec3 turning = vec3_scale(rotation_between(&before->axes, &held->axes), 1 / dt_s);
     sword->way_rate = vec3_kicked(sword, sword->way, speed);
     sword->turn_rate = vec3_kicked(sword, sword->turn, turning);
+}
+
+/* From low before her to high behind her, or back: when the shorter way leads the blade down and
+ * behind, through her legs, it takes the other one. */
+static Vec3 round_before_her(const BodyAxes *wanted, Vec3 turn) {
+    const Vec3 half = axes_turned(wanted, vec3_scale(turn, 0.5f)).fwd;
+    const float rad = vec3_len(turn);
+    return half.x < 0 && half.z < 0 && rad > 0.5f * PI_F ? vec3_scale(turn, 1 - TAU_F / rad) : turn;
 }
 
 static Vec3 vec3_kicked(const HeroSword *sword, Vec3 way, Vec3 rate) {
@@ -285,7 +294,7 @@ static BladeWay way_of_step(const HeroSword *sword, float dt_s) {
 }
 
 static bool is_in_blow(const HeroSword *sword, float dt_s) {
-    const SwordMove *move = &SWORD_MOVES[sword->move];
+    const SwordMove *move = hero_sword_move(sword, sword->move);
     return move->cut_key > 0 && sword->stuck_s == 0 && !sword->blow_is_over &&
            sword->time_s > move->keys[move->cut_key - 1].at_s &&
            sword->time_s < move->keys[move->cut_key].at_s + dt_s;
@@ -297,7 +306,7 @@ static void note_sweep(HeroSword *sword, const BladeWay *way, bool in_blow) {
     sweep->energy_j = sword_energy_j(way->vel_base, way->vel_tip);
     /* while she still raises it, or turns against the cut, the back of the blade goes first */
     sweep->cutting = in_blow && vec3_dot(way->vel_tip, sweep->edge) > 0;
-    if (sword->begun && SWORD_MOVES[sword->move].cut_key > 0) {
+    if (sword->begun && hero_sword_move(sword, sword->move)->cut_key > 0) {
         sword->best_tip_mps = 0;
     }
     if (sweep->cutting) {
@@ -310,7 +319,8 @@ static void note_trail(HeroSword *sword) {
     sword->trail_head = (sword->trail_head + 1) % SWORD_TRAIL_STEPS;
     sword->trail[sword->trail_head][0] = sweep->base;
     sword->trail[sword->trail_head][1] = sweep->tip;
-    sword->trail_mps[sword->trail_head] = SWORD_MOVES[sword->move].in_line ? 0 : sweep->tip_mps;
+    sword->trail_mps[sword->trail_head] =
+        hero_sword_move(sword, sword->move)->in_line ? 0 : sweep->tip_mps;
     sword->trail_cuts[sword->trail_head] = sweep->cutting;
 }
 

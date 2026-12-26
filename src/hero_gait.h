@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 #include "hero_motion.h"
+#include "hero_walk.h"
 #include "skeleton.h"
 #include "vec.h"
 #include "world.h"
@@ -43,9 +44,14 @@ typedef struct {      /* what she does with her trunk besides walking: all 0 is 
     float strides_hz; /* she steps no slower than that into a posture that she needs soon */
     bool stands_fast; /* a foot that is down stays, whether it is in its place or not, while its
                          leg reaches it */
+    /* Above 0: into a blow, her right foot goes ahead and comes down in so long. The left one stays
+     * until then, and is drawn up after it. */
+    float lunge_in_s;
+    bool keeps_split; /* also while she goes on, not only as she stands */
 } HeroStance;
 
 typedef struct {
+    const HeroWalk *walk; /* recorded: her trunk and arms go by it; NULL: by formulas */
     Skeleton body;
     HeroStance stance; /* set by whoever uses her arms, before hero_gait_step */
     Foot foot[SIDE_COUNT];
@@ -66,6 +72,10 @@ typedef struct {
     bool airborne;
 } HeroGait;
 
+/* 0 .. 1: how much of her is walking as recorded */
+static inline float hero_gait_recorded(const HeroGait *gait) {
+    return gait->walk ? 1 - gait->run : 0;
+}
 /* standing still at motion->pos, turned to motion->heading_rad */
 void hero_gait_stand(HeroGait *gait, const HeroMotion *motion, const EntitySurroundings *around);
 /* one step, after the motion's own */

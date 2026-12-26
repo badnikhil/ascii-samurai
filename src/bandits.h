@@ -88,4 +88,8 @@ float bandit_hilt_m(BanditKind kind);
 float bandit_curve_m(BanditKind kind, float along_m);
 /* where a sword is that lies in THROWER's sheath: guard on the mouth, edge up */
 KatanaPose bandit_sheathed(const Bandit *bandit);
+/* that sheath in his sash, for whoever sets his joints; before it, sheath is that of the step
+ * before
+ */
+void bandits_wear_sheath(Bandit *man);
 #endif
