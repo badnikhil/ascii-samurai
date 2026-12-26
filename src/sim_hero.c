@@ -118,6 +118,8 @@ Entity sim_hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surfa
         }
     }
     const HeroWater round = water_round(sim, &water, hero);
+    hero->sunk_m = river_pool_deeper_m(&sim->river_pool, &sim->terrain,
+                                       (Vec2){ hero->pos.x, hero->pos.y });
     /* where there is a map there is water to swim in; elsewhere she stops breast-deep, as ever */
     hero->wade_depth_m = sim->biomes.biome ? INFINITY : hero->wade_depth_m;
     if (hero_swim_begin(&sim->swim, &round, hero)) {
@@ -179,6 +181,7 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
             hero_sit_step(&sim->sit, &sim->gait.body, &sim->thrown, SIM_DT_S);
             shock_goes_on(sim);
         }
+        sim->outfit.bed_lower_m = hero->sunk_m;
         hero_cloth_step(&sim->outfit, &sim->gait.body, &sim->wind, &sim->terrain, SIM_DT_S);
     }
 }
@@ -196,7 +199,9 @@ static float grass_before(const Grass *grass, const Entity *hero) {
 
 static HeroWater water_round(const Sim *sim, const FallWater *water, const Entity *hero) {
     const Vec2 at = { hero->pos.x, hero->pos.y };
-    HeroWater round = { -INFINITY, terrain_height(&sim->terrain, at.x, at.y), { 0, 0 }, 0 };
+    const float bed_m = terrain_height(&sim->terrain, at.x, at.y) -
+                        river_pool_deeper_m(&sim->river_pool, &sim->terrain, at);
+    HeroWater round = { -INFINITY, bed_m, { 0, 0 }, 0 };
     if (!sim->biomes.biome) {
         return round;
     }

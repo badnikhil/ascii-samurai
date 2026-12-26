@@ -7,7 +7,7 @@
 #define DAY 186
 #define DAY_S (10.5 * 3600)
 #define DUSK_S (18.9 * 3600)
-#define BANK_M 8.0f         /* from the middle of the river */
+#define BANK_M 5.5f         /* from the middle of the river */
 #define SHORE_M 1.5f        /* from the edge of the lake */
 #define FROM_YAW (PI_F / 3) /* the camera looks that way: she enters away from it */
 
@@ -45,8 +45,8 @@ static void setup_dusk(Sim *sim) {
 
 /* not every seed has such a river: then she stays at home */
 static void onto_bank(Sim *sim) {
-    const Vec2 middle = sim->terrain.pool.at_m;
-    if (sim->terrain.pool.deep_m <= 0) {
+    const Vec2 middle = sim->river_pool.at_m;
+    if (sim->river_pool.deep_m <= 0) {
         return;
     }
     const Vec2 runs = vec2_norm(river_flow_near(&sim->terrain, middle));

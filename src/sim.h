@@ -22,6 +22,7 @@
 #include "fall_flow.h"
 #include "fall_force.h"
 #include "fall_rock.h"
+#include "river_pool.h"
 #include "terrain.h"
 #include "terrain_island.h"
 #include "waterfall.h"
@@ -112,6 +113,7 @@ typedef struct Sim {
     Waterfall waterfall; /* cut into it; is_there is false where there is none */
     FallRock fall_rock;
     FallFlow fall_flow;
+    RiverPool river_pool; /* where she can swim in a river; follows from the land */
     /*  1 clock and calendar */
     SimClock clock;
     /*  2 sky */

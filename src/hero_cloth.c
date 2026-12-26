@@ -183,7 +183,7 @@ void hero_cloth_step(HeroCloth *outfit, const Skeleton *body, const WindField *w
     for (int32_t i = 0; i < cloth->node_count; i++) {
         ground_m[i] = terrain_height(terrain, outfit->origin.x + cloth->pos[i].x,
                                      outfit->origin.y + cloth->pos[i].y) -
-                      outfit->origin.z;
+                      outfit->origin.z - outfit->bed_lower_m;
         if (outfit->is_seated) { /* what she sits on is wider than all that hangs from her */
             ground_m[i] = fmaxf(ground_m[i], outfit->floor_m - outfit->origin.z);
         }

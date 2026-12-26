@@ -182,7 +182,7 @@ static void lay_leg(Skeleton *out, const Moment *now, int32_t side) {
     const Vec3 strokes = key_place(FEET, KEYS(FEET), now->stroke);
     /* each foot goes round by itself, one after the other: the legs of a water polo player */
     const Vec3 treads = { 0.06f + 0.11f * cosf(turn), 0.13f + 0.09f * sinf(turn),
-                          -0.63f + 0.08f * sinf(turn) };
+                          -0.55f + 0.08f * sinf(turn) };
     const Vec3 place = to_side(vec3_lerp(treads, strokes, now->lies), side);
     const Vec3 hip = vec3_add(out->joint[JOINT_PELVIS],
                               vec3_scale(out->pelvis.left, side_sign(side) * HALF_HIPS_M));

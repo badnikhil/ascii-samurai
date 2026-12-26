@@ -23,6 +23,16 @@ static void add_drop(LookScene *look, Vec3 pos, Vec3 vel, float size_m, uint32_t
 static void add_splash(LookScene *look, const SwimMark *mark, uint32_t seed);
 static void add_running_off(LookScene *look, const Sim *sim);
 
+/* The shader puts none where the ground is trodden, and under deep water nobody sees that it is. */
+void look_swim_clear_pool(LookLand *land, const RiverPool *pool, const Terrain *t) {
+    for (int32_t post = 0; post < land->cols * land->rows && land->water; post++) {
+        const Vec2 at = { (float)(post % land->cols), (float)(post / land->cols) };
+        if (river_pool_deeper_m(pool, t, at) > 0) {
+            land->water[post].way = -INT16_MAX / 2;
+        }
+    }
+}
+
 static float fewer(const LookScene *look) {
     return lerpf(0.3f, 1, look->quality.of[QUALITY_SMALL]);
 }

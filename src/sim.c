@@ -9,7 +9,6 @@
 #include "grass_trail.h"
 #include "grass_wind.h"
 #include "physics_constants.h"
-#include "river_pool.h"
 #include "rng.h"
 #include "sim_grass.h"
 #include "sim_hero.h"
@@ -51,7 +50,7 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
         waterfall_make(&sim->waterfall, &sim->terrain, &sim->biomes);
         fall_rock_make(&sim->fall_rock, &sim->waterfall, &sim->terrain);
         fall_flow_make(&sim->fall_flow, &sim->waterfall, &sim->fall_rock);
-        river_pool_make(&sim->terrain, &sim->biomes, &sim->waterfall);
+        sim->river_pool = river_pool_find(sim_land(sim), &sim->waterfall);
     }
     /*  1 clock and calendar */
     clock_init(&sim->clock);

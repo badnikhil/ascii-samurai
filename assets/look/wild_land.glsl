@@ -264,7 +264,7 @@ vec3 water_over(vec4 water, vec2 top, vec4 stone, float not_shaded, vec3 bed, fl
             float edges = max(near_river_stone(place - way * far + side * far * 0.32), near_river_stone(place - way * far - side * far * 0.32));
             tail = max(tail, smoothstep(-0.20, 0.15, edges) * (1.0 - 0.13 * float(i)));
         }
-        tail *= smoothstep(0.05, 0.3, speed) * step(deep, STONES_DOWN_TO_M);
+        tail *= smoothstep(0.05, 0.3, speed) * step(-0.3, water.w);
     }
     float bright = smoothstep(0.525, 0.590, line + 0.035 * tail), foam = smoothstep(0.50, 0.56, drawn + 0.05 * (collar - 0.6));
     float edge = deep > 0.045 ? 0.0 : 0.7 * smoothstep(0.045, 0.01, deep) * smoothstep(0.52, 0.66, rough_at(place - way * screen.w * 0.2, 3.0) + 0.12);

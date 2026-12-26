@@ -95,14 +95,14 @@ TEST_F(Basin, falling_water_presses_her_under_and_she_comes_up_again) {
 
 TEST_F(Basin, at_the_depth_between_she_goes_on_with_what_she_does) {
     Basin *b = fixture;
-    b->water.bed_m = -1.1f;
-    b->body.pos.z = -1.1f;
+    b->water.bed_m = -1.0f;
+    b->body.pos.z = -1.0f;
     CHECK(!hero_swim_begin(&b->swim, &b->water, &b->body));
-    b->water.bed_m = b->body.pos.z = -1.2f;
-    CHECK(hero_swim_begin(&b->swim, &b->water, &b->body));
     b->water.bed_m = b->body.pos.z = -1.1f;
     CHECK(hero_swim_begin(&b->swim, &b->water, &b->body));
     b->water.bed_m = b->body.pos.z = -1.0f;
+    CHECK(hero_swim_begin(&b->swim, &b->water, &b->body));
+    b->water.bed_m = b->body.pos.z = -0.85f;
     CHECK(!hero_swim_begin(&b->swim, &b->water, &b->body));
 }
 
@@ -137,29 +137,22 @@ TEST_F(Basin, no_bone_of_hers_changes_its_length_in_a_stroke) {
     CHECK(off_m < 1e-3f);
 }
 
-/* on a copy of the island: the others need it as it is */
-TEST(pool_of_the_river_is_deep_and_its_surface_is_that_of_the_river) {
+/* the land is frozen: only she finds the bed lower, and only within the water */
+TEST(pool_of_the_river_is_deep_enough_and_lies_within_its_water) {
     const Island *island = default_island();
-    Terrain t = island->terrain;
-    Biomes biomes = island->biomes;
-    t.height = malloc(POSTS * sizeof *t.height);
-    biomes.biome = malloc(POSTS);
-    REQUIRE(t.height && biomes.biome);
-    memcpy(t.height, island->terrain.height, POSTS * sizeof *t.height);
-    memcpy(biomes.biome, island->biomes.biome, POSTS);
-    river_pool_make(&t, &biomes, &(Waterfall){ 0 });
-    REQUIRE(t.pool.deep_m > 0);
-    CHECK_NEAR(river_level_m(&t, t.pool.at_m), river_level_m(&island->terrain, t.pool.at_m), 1e-4f);
-    int32_t deep = 0, raised = 0, below_sea = 0;
-    for (int32_t post = 0; post < POSTS; post++) {
-        const float was_m = island->terrain.height[post], is_m = t.height[post];
-        raised += is_m > was_m;
-        below_sea += is_m < was_m && is_m < t.sea_level_m;
-        deep += is_m < was_m && river_level_m(&t, point_of(post)) - is_m > 1.3f;
+    const Terrain *t = &island->terrain;
+    const RiverPool pool =
+        river_pool_find((MappedLand){ t, &island->biomes }, &(Waterfall){ 0 });
+    REQUIRE(pool.deep_m > 0);
+    int32_t deep = 0, on_land = 0;
+    for (int32_t i = 0; i < 160 * 160; i++) { /* every quarter of a metre */
+        const Vec2 at = { pool.at_m.x + 0.25f * (float)(i % 160 - 80),
+                          pool.at_m.y + 0.25f * (float)(i / 160 - 80) };
+        const float deeper_m = river_pool_deeper_m(&pool, t, at);
+        const float depth_m = river_level_m(t, at) - terrain_height(t, at.x, at.y);
+        deep += depth_m + deeper_m > SWIM_DRAFT_M;
+        on_land += deeper_m > 0 && depth_m <= 0;
     }
-    CHECK(deep > 80);
-    CHECK_INT(raised, 0);
-    CHECK_INT(below_sea, 0);
-    free(t.height);
-    free(biomes.biome);
+    CHECK(deep > 16 * 60); /* 60 square metres */
+    CHECK_INT(on_land, 0);
 }

@@ -6,13 +6,12 @@
 
 #include "land_survey.h"
 #include "noise.h"
-#include "river_pool.h"
 
 /* pond */
 #define SHORE_WINDS_M 7.0f /* in and out, together */
 #define SHORE_SIZE_M 9.0f
 #define SHORE_SALT 13u
-#define POND_DEPTH_M 2.2f
+#define POND_DEPTH_M 1.2f
 #define POND_SLOPE 0.2f       /* of its shore, above and below the water */
 #define POND_ABOVE_SEA_M 0.3f /* its deepest place, at least */
 #define RIM_M 4.0f            /* so wide is the ring of land that has to hold the water */
@@ -106,10 +105,6 @@ static RiverSize river_size(float root_m) {
 float river_half_width_m(float root_m) {
     const RiverSize size = river_size(root_m);
     return size.floor_m + size.depth_m / BANK_SLOPE;
-}
-
-float river_depth_m(float root_m) {
-    return river_size(root_m).depth_m;
 }
 
 bool water_beds_cut_rivers(Terrain *t) {
@@ -296,9 +291,8 @@ float river_level_m(const Terrain *t, Vec2 at_m) {
                 continue;
             }
             const RiverSize size = river_size(terrain_post_root_m(t, post));
-            const Vec2 there = { (float)x, (float)y };
-            const float to_m = vec2_len(vec2_sub(there, at_m));
-            const float here_m = t->height[post] + size.depth_m + river_pool_deeper_m(t, there);
+            const float to_m = vec2_len(vec2_sub((Vec2){ (float)x, (float)y }, at_m));
+            const float here_m = t->height[post] + size.depth_m;
             if (to_m <= size.floor_m + BANK_REACH_M &&
                 (to_m < nearest_m || (to_m == nearest_m && here_m < level_m))) {
                 nearest_m = to_m;

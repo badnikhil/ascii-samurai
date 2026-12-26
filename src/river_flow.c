@@ -1,7 +1,6 @@
 #include "river_flow.h"
 
 #include "land_survey.h"
-#include "river_pool.h"
 #include "water_beds.h"
 
 #define DOWNSTREAM_POSTS 6 /* the way and the fall of a river are taken over so many */
@@ -9,9 +8,6 @@
 #define MANNING_N 0.040f    /* s/m^(1/3): a natural stream with stones (Chow 1959) */
 #define SLOWEST_MPS 0.15f
 #define FASTEST_MPS 1.0f /* a mark must not leave the squares round its own, in land.glsl */
-/* Half as much as its cross-section would ask for: the middle of the stream runs on through a pool
- * as a jet does, and she is in the middle. Taste. */
-#define POOL_SLOWS 0.4f
 #define CARRIES_POSTS 4
 
 static int32_t next_downstream(const Terrain *t, int32_t post);
@@ -29,14 +25,10 @@ Vec2 river_flow_from(const Terrain *t, int32_t post) {
         return (Vec2){ 0, 0 };
     }
     const Vec2 at = { (float)(post % t->posts_x), (float)(post / t->posts_x) };
-    const float deeper_m = river_pool_deeper_m(t, at);
-    const float bed_m = t->height[post] + deeper_m; /* where the river has scoured no pool */
-    const Vec2 ends = { (float)(end % t->posts_x), (float)(end / t->posts_x) };
-    const float fall = fmaxf(bed_m - t->height[end] - river_pool_deeper_m(t, ends), 0) / far_m;
-    const float depth_m = fmaxf(river_level_m(t, at) - bed_m, BROOK_DEPTH_M);
+    const float fall = fmaxf(t->height[post] - t->height[end], 0) / far_m;
+    const float depth_m = fmaxf(river_level_m(t, at) - t->height[post], BROOK_DEPTH_M);
     const float mps = cbrtf(depth_m * depth_m) * sqrtf(fall) / MANNING_N;
-    const float slowed = 1 + POOL_SLOWS * deeper_m / depth_m;
-    return vec2_scale(way, clampf(mps, SLOWEST_MPS, FASTEST_MPS) / (slowed * far_m));
+    return vec2_scale(way, clampf(mps, SLOWEST_MPS, FASTEST_MPS) / far_m);
 }
 
 /* the neighbour through which more water runs than here; the post itself at the mouth */

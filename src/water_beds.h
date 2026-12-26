@@ -25,7 +25,6 @@ float water_beds_dig_pond(Terrain *t, const PondSite *site);
 
 /* half the width of the water in a river at its usual depth; root_m: see RIVER_ROOT_M */
 float river_half_width_m(float root_m);
-float river_depth_m(float root_m); /* and that depth, but for its pool: river_pool.h */
 /* Lowers the beds of all rivers so far that this water stays between the banks down to the sea,
  * and always downhill. The last metres before the shore get below the level of the sea, which
  * comes in there. False (with a message) when the memory is not there; the land is then as it was.

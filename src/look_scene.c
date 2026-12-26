@@ -12,6 +12,7 @@
 #include "hero_head.h"
 #include "hero_katana.h"
 #include "hero_mesh.h"
+#include "look_swim.h"
 #include "look_things.h"
 #include "sim.h"
 #include "world.h"
@@ -114,6 +115,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look_fall_collect(&look->fall, &sim->waterfall, &sim->fall_rock);
     if (look->land.made != lands) {
         look_fall_wet_land(&look->land, &sim->waterfall, &sim->terrain);
+        look_swim_clear_pool(&look->land, &sim->river_pool, &sim->terrain);
     }
     look->camera = orbit_view(from->orbit, &sim->terrain, from->alpha);
     const Vec3 about = from->orbit->follow;

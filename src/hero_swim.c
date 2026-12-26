@@ -3,8 +3,8 @@
 #include "fnv.h"
 #include "physics_constants.h"
 
-#define FLOATS_FROM_M 1.18f /* up to her breast: she lets go of the ground ... */
-#define STANDS_FROM_M 1.02f /* ... and here she stands up again */
+#define FLOATS_FROM_M 1.05f /* to the lower edge of her breast: she lets go of the ground ... */
+#define STANDS_FROM_M 0.90f /* ... and here she stands up again */
 #define IN_IT_M 0.75f       /* a leaper floats once her feet are so far under */
 #define CLOTHES_KG 3.0f     /* the water in them */
 #define SWIMMER_KG (HERO_MASS_KG + CLOTHES_KG)
