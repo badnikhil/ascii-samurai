@@ -1,0 +1,19 @@
+# One stone across the moon: she picks a flat stone from the shore and skips it up the road of the
+# moon into the moon itself; it breaks, the rings run out, and it is whole again.
+scene skim
+picture 1080 1920
+seed 7
+time 186 20
+wind 0.35 0.2
+lens 36
+lead 4
+length 22
+
+# she stands with the stone at her feet; the way over the water goes 0.5 0.866
+start 1.283 1.256
+eye 0  -0.68 -3.384 3.06   4.126 4.941 0.304
+
+key 1.0 interact 0.1  6.3 9.9
+look 2.4  2.0 1.9 0.9
+look 4.4  8.3 13.4 0
+key 5.3 throw 1.0  6.3 9.95

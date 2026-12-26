@@ -12,6 +12,7 @@
  *   start X Y       pace MPS                  for the ways after it, a walk at most
  *   go X Y          she walks through there   stop X Y S   she slows, stands so long and goes on
  *   light WHEN X Y                            out WHEN X Y
+ *   key WHEN NAME S X Y                       she aims there, the key is held S
  *   look WHEN X Y Z                           ahead WHEN
  *   eye SECOND X Y Z  X Y Z                   the camera, and the point it looks at; it goes softly
  *                                             from one eye to the next and rests before and after */
@@ -35,13 +36,15 @@ typedef struct { /* a piece of her way */
     float stands_s; /* above 0 she comes to rest there */
 } TakeWay;
 
-typedef enum { TAKE_LIGHT, TAKE_OUT, TAKE_LOOK, TAKE_AHEAD } TakeDo;
+typedef enum { TAKE_LIGHT, TAKE_OUT, TAKE_LOOK, TAKE_AHEAD, TAKE_KEY } TakeDo;
 
 typedef struct {
     TakeDo what;
     bool by_distance; /* `when` is metres between her and the place, not a second */
     float when;
     Vec3 at_m;
+    Action key; /* TAKE_KEY: held so long */
+    float held_s;
 } TakeCue;
 
 typedef struct {

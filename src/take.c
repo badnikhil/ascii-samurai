@@ -44,11 +44,14 @@ static bool is_whole(const Take *take, const char *path);
 static bool parse_header(Take *take, const Words *words);
 static bool parse_way(Take *take, const Words *words);
 static bool parse_cue(Take *take, const Words *words);
+static bool parse_key(Take *take, const Words *words);
 static bool parse_eye(Take *take, const Words *words);
 static bool parse_numbers(const Words *words, int32_t first, Numbers numbers);
 static bool parse_number(const char *word, float *out);
 static bool parse_whole(const Words *words, int32_t most, int32_t *out);
 static void walk(const Take *take, TakeRun *run, const Scene *scene, Input *out_in);
+static void press_keys(const Take *take, const TakeRun *run, const Scene *scene, float at_s,
+                       Input *out_in);
 static Vec2 begin_of_way(const Take *take, int32_t way);
 static Vec2 point_ahead(const Take *take, int32_t way, float along_m);
 static float speed_on(const TakeWay *way, float left_m);
@@ -112,7 +115,7 @@ bool take_parse_line(Take *take, const char *line) {
         words.word[words.count++] = word;
     }
     return words.count == 0 || parse_header(take, &words) || parse_way(take, &words) ||
-           parse_cue(take, &words) || parse_eye(take, &words);
+           parse_cue(take, &words) || parse_key(take, &words) || parse_eye(take, &words);
 }
 
 static bool is(const Words *words, const char *order) {
@@ -219,6 +222,17 @@ static bool parse_cue(Take *take, const Words *words) {
     return false;
 }
 
+static bool parse_key(Take *take, const Words *words) {
+    if (!is(words, "key") || words->count != 6 || take->cue_count == TAKE_CUES_MAX) {
+        return false;
+    }
+    TakeCue *cue = &take->cues[take->cue_count++];
+    *cue = (TakeCue){ .what = TAKE_KEY, .key = input_action_from_name(words->word[2]) };
+    return cue->key != ACT_COUNT && parse_number(words->word[1], &cue->when) &&
+           parse_numbers(words, 3, (Numbers){ { &cue->held_s, &cue->at_m.x, &cue->at_m.y }, 3 }) &&
+           cue->held_s > 0;
+}
+
 static bool parse_eye(Take *take, const Words *words) {
     if (!is(words, "eye") || take->eye_count == TAKE_EYES_MAX) {
         return false;
@@ -280,6 +294,7 @@ void take_step(const Take *take, TakeRun *run, Scene *scene, float at_s, Input *
     scene->orbit.tripod = tripod_at(take, run, &scene->sim, at_s);
     *out_in = input_neutral();
     walk(take, run, scene, out_in);
+    press_keys(take, run, scene, at_s, out_in);
 }
 
 static Vec2 her_place(const TakeRun *run, const Sim *sim) {
@@ -341,6 +356,24 @@ static float speed_on(const TakeWay *way, float left_m) {
     return fminf(way->pace_mps, fmaxf(slows_mps, ARRIVES_LEAST_MPS));
 }
 
+/* down in the step that reaches its second, up again held_s later */
+static void press_keys(const Take *take, const TakeRun *run, const Scene *scene, float at_s,
+                       Input *out_in) {
+    for (int32_t i = 0; i < take->cue_count; i++) {
+        const TakeCue *cue = &take->cues[i];
+        const float since_s = at_s - cue->when, was_s = since_s - SIM_DT_S;
+        if (cue->what != TAKE_KEY || since_s < 0 || was_s >= cue->held_s) {
+            continue;
+        }
+        const Vec2 her = her_place(run, &scene->sim);
+        const Vec2 aim = vec2_norm(vec2_sub((Vec2){ cue->at_m.x, cue->at_m.y }, her));
+        out_in->aim = scene_is_world_view(scene) ? orbit_from_ground(&scene->orbit, aim) : aim;
+        out_in->held[cue->key] = since_s < cue->held_s;
+        out_in->pressed[cue->key] = was_s < 0;
+        out_in->released[cue->key] = since_s >= cue->held_s;
+    }
+}
+
 /* ---- cues ---- */
 
 static void give_cues(const Take *take, TakeRun *run, Scene *scene, float at_s) {
@@ -364,6 +397,7 @@ static void give_cues(const Take *take, TakeRun *run, Scene *scene, float at_s) 
             };
             break;
         case TAKE_AHEAD: run->looks = false; break;
+        case TAKE_KEY: break; /* press_keys */
         }
     }
 }

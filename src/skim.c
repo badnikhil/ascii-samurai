@@ -16,6 +16,7 @@
 #define TURNS_RADPS 5.0f
 #define STEP_INTO_M 0.30f
 #define STEP_INTO_MPS 1.3f
+#define STEP_BACK_MPS 0.6f
 #define FLIES_AT_MOST_S 12.0f
 #define SKIMS_STILL 1e-3f
 #define WATCHED_S 3.5f
@@ -198,7 +199,9 @@ void sim_skim_step(Sim *sim) {
         if (skim->has_stone && skim->since_s >= SKIM_RELEASE_S) {
             release_stone(sim);
         }
-        if (skim->since_s >= SKIM_FLING_S) {
+        if (skim->since_s >= SKIM_FLING_S) { /* and back to where she stood */
+            const float back_m = -STEP_INTO_M * skim_wound(skim->held_s);
+            hero_take_step(&sim->hero, vec2_scale(skim->way, back_m), STEP_BACK_MPS);
             go_on(skim, SKIM_IDLE);
         }
     }

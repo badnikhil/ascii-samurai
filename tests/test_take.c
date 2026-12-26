@@ -17,7 +17,8 @@ TEST(a_take_refuses_what_it_does_not_understand) {
     static const char *const BAD[] = { "go 1",          "go 1 two",     "stop 1 2 0",
                                        "pace 3",        "light by 1 2", "ahead by:2",
                                        "time 400 3",    "dance 1",      "eye 0 1 1 1 1 1 1",
-                                       "look 1 2 3 4 5" };
+                                       "look 1 2 3 4 5",
+                                       "key 1 dance 1 2 3",  "key 1 throw 0 2 3" };
     for (size_t i = 0; i < sizeof BAD / sizeof BAD[0]; i++) {
         take = (Take){ 0 };
         CHECK(!take_parse_line(&take, BAD[i]));
@@ -25,6 +26,8 @@ TEST(a_take_refuses_what_it_does_not_understand) {
     CHECK(take_parse_line(&take, "  # a remark"));
     CHECK(take_parse_line(&take, "light by:1.5 3 4 # there"));
     CHECK(take.cues[take.cue_count - 1].by_distance);
+    CHECK(take_parse_line(&take, "key 5 throw 0.9 3 4"));
+    CHECK_INT(take.cues[take.cue_count - 1].key, ACT_THROW);
 }
 
 TEST(she_walks_evenly_stands_and_goes_on_and_no_foot_slides) {

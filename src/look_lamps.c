@@ -178,9 +178,9 @@ static Vec4 state_of(const LookLamps *lamps, const LookSet *set, int32_t i,
     const float own = is_plain ? 1
                                : look_lamp_lit(moment->calendar_day, moment->sky->sun_dir.z,
                                                lamp->house, i, moment->seed);
-    const float lit = moment->orders ? lamp_orders_lit(moment->orders, (Vec2){ world.x, world.y },
-                                                       moment->now_s, own)
-                                     : own;
+    const Vec2 at = { set->at.x + set->lamps[i].x, set->at.y + set->lamps[i].y };
+    const float lit =
+        moment->orders ? lamp_orders_lit(moment->orders, at, moment->now_s, own) : own;
     if (lamp->kind != LAMP_HANGS) {
         return (Vec4){ 0, 0, 0, lit };
     }
