@@ -6,6 +6,7 @@
 #define PIPE_COLS_MAX 18
 #define BESIDE 0.02f /* of the way: over so much the direction of a pipe is taken */
 #define STAG_NECK 1.22f
+#define BREATH_WIDER 0.055f /* of the flanks */
 
 /* key: 0..1 along the pipe; half the breadth and half the depth, of the withers' height */
 static const float TRUNK[][3] = {
@@ -25,14 +26,14 @@ static const float HEAD[][3] = {
 };
 static const float HIND_LEG[][3] = {
     { 0.00f, 0.040f, 0.100f }, { 0.12f, 0.056f, 0.128f },  { 0.25f, 0.050f, 0.098f },
-    { 0.40f, 0.031f, 0.052f }, { 0.55f, 0.022f, 0.032f },  { 0.60f, 0.022f, 0.036f },
-    { 0.68f, 0.016f, 0.020f }, { 0.86f, 0.016f, 0.019f },  { 0.91f, 0.021f, 0.024f },
+    { 0.40f, 0.028f, 0.045f }, { 0.52f, 0.018f, 0.026f },  { 0.60f, 0.024f, 0.041f },
+    { 0.68f, 0.0145f, 0.019f }, { 0.86f, 0.0145f, 0.018f },  { 0.91f, 0.021f, 0.024f },
     { 0.96f, 0.018f, 0.020f }, { 0.975f, 0.026f, 0.034f }, { 1.00f, 0.028f, 0.040f },
 };
 static const float FORE_LEG[][3] = {
     { 0.00f, 0.030f, 0.080f }, { 0.12f, 0.044f, 0.092f },  { 0.28f, 0.034f, 0.056f },
-    { 0.42f, 0.026f, 0.036f }, { 0.56f, 0.020f, 0.024f },  { 0.61f, 0.024f, 0.026f },
-    { 0.68f, 0.016f, 0.018f }, { 0.86f, 0.015f, 0.018f },  { 0.91f, 0.020f, 0.022f },
+    { 0.42f, 0.023f, 0.032f }, { 0.55f, 0.017f, 0.021f },  { 0.61f, 0.025f, 0.030f },
+    { 0.68f, 0.0145f, 0.017f }, { 0.86f, 0.0140f, 0.017f },  { 0.91f, 0.020f, 0.022f },
     { 0.96f, 0.017f, 0.019f }, { 0.975f, 0.025f, 0.032f }, { 1.00f, 0.027f, 0.038f },
 };
 static const float EAR[][3] = {
@@ -48,15 +49,15 @@ static const float TAIL[][3] = {
     { 1.00f, 0.008f, 0.006f },
 };
 static const float BEAM[][3] = {
-    { 0.00f, 0.021f, 0.021f },
-    { 0.10f, 0.018f, 0.018f },
-    { 0.80f, 0.013f, 0.013f },
-    { 1.00f, 0.004f, 0.004f },
+    { 0.00f, 0.033f, 0.033f },
+    { 0.10f, 0.027f, 0.027f },
+    { 0.80f, 0.019f, 0.019f },
+    { 1.00f, 0.006f, 0.006f },
 };
 static const float TINE[][3] = {
-    { 0.00f, 0.013f, 0.013f },
-    { 0.60f, 0.010f, 0.010f },
-    { 1.00f, 0.003f, 0.003f },
+    { 0.00f, 0.020f, 0.020f },
+    { 0.60f, 0.015f, 0.015f },
+    { 1.00f, 0.005f, 0.005f },
 };
 
 typedef struct {
@@ -69,6 +70,7 @@ typedef struct {
     int32_t size_rows;
     float size_m; /* what the sizes are parts of */
     int32_t cols, rows;
+    float wider; /* by this part in the middle: a trunk full of air */
     DeerStuff stuff;
 } Pipe;
 #define SIZES(table) .sizes = (table), .size_rows = SHAPE_COUNT(table)
@@ -77,8 +79,9 @@ typedef struct {
     SolidMesh *mesh;
     DeerPose pose;
     Vec3 origin;
-    float h;
+    float h, flanks;
     uint8_t part;
+    bool is_young; /* its spots are larger */
 } Shaping;
 
 static void add_trunk(Shaping *to);
@@ -89,7 +92,8 @@ static void add_antler(Shaping *to, float out);
 static void add_pipe(Shaping *to, const Pipe *pipe);
 
 void deer_mesh_add(SolidMesh *mesh, const Deer *deer, Vec3 origin, float alpha) {
-    Shaping to = { mesh, deer_pose_at(&deer->gait, alpha), origin, deer->gait.shoulder_m, 1 };
+    Shaping to = { mesh, deer_pose_at(&deer->gait, alpha), origin,
+                   deer->gait.shoulder_m, deer_flanks(&deer->gait), 1, deer->kind == DEER_FAWN };
     const Vec3 *at = to.pose.at;
     add_trunk(&to);
     add_neck_and_head(&to, deer->kind == DEER_STAG);
@@ -125,18 +129,19 @@ static void add_trunk(Shaping *to) {
     const Vec3 *at = to->pose.at;
     const Vec3 hind = vec3_norm(vec3_sub(at[DEER_HIPS], at[DEER_BACK]));
     const Vec3 fore = vec3_norm(vec3_sub(at[DEER_WITHERS], at[DEER_BACK]));
-    const Vec3 rump = vec3_add(at[DEER_HIPS], vec3_scale(hind, 0.20f * to->h));
-    Vec3 chest = vec3_add(at[DEER_WITHERS], vec3_scale(fore, 0.17f * to->h));
+    const Vec3 rump = vec3_add(at[DEER_HIPS], vec3_scale(hind, 0.18f * to->h));
+    Vec3 chest = vec3_add(at[DEER_WITHERS], vec3_scale(fore, 0.16f * to->h));
     chest.z -= 0.09f * to->h;
     add_pipe(to, &(Pipe){ .points = { rump, at[DEER_HIPS], at[DEER_BACK], at[DEER_WITHERS], chest },
                           .count = 5,
                           .side = to->pose.left,
                           .upper = { 0, 0, 1 },
-                          .long_m = 1.11f * to->h,
+                          .long_m = 1.04f * to->h,
                           SIZES(TRUNK),
                           .size_m = to->h,
                           .cols = 18,
                           .rows = 19,
+                          .wider = BREATH_WIDER * to->flanks,
                           .stuff = COAT_TRUNK });
 }
 
@@ -279,7 +284,9 @@ static void add_pipe(Shaping *to, const Pipe *pipe) {
         float size[2];
         shape_measure(&pipe->sizes[0][0], pipe->size_rows, 3, t, size);
         half[row] = (Vec2){ size[0] * pipe->size_m, size[1] * pipe->size_m };
-        rings[row] = shape_ring(at, vec3_norm(along), pipe->side, half[row]);
+        const float full = 1 + pipe->wider * sinf(PI_F * t);
+        const Vec2 now = { half[row].x * full, half[row].y * (1 + 0.4f * (full - 1)) };
+        rings[row] = shape_ring(at, vec3_norm(along), pipe->side, now);
     }
     mesh_net_round(rings, pipe->rows, pipe->cols, points);
     const int32_t first = to->mesh->vertex_count;
@@ -302,6 +309,7 @@ static void add_pipe(Shaping *to, const Pipe *pipe) {
             v->place = (Vec2){ 0.5f + up * sinf(TAU_F * u), t };
             v->weave = (Vec3){ u, t * pipe->long_m, round_m };
             v->part = to->part;
+            v->share = to->is_young ? UINT8_MAX : 0;
         }
     }
     to->part++;

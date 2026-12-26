@@ -1,17 +1,14 @@
-/* scene deer: dawn in a meadow with a fence and a few trunks. A small herd of sika deer grazes, and
+/* scene deer: dawn in a meadow under a low hill. A small herd of sika deer grazes, and
  * the tame one stands three steps from her: B, and it bows back. How near one gets to the others
  * depends on how one goes there and on where the wind comes from. */
 #include "grass_sow.h"
 #include "scene_list.h"
 
-#define HERD_AT_M { 66.8f, 75.4f }
-#define TAME_FROM_HER_M 2.2f
-#define HILL_HEIGHT_M 2.0f
-#define HILL_RADIUS_M 12.0f
-#define FENCE_M 0.75f
-#define FENCE_HALF_THICK_M 0.05f
-#define TRUNK_RADIUS_M 0.22f
-#define TRUNK_M 5.0f
+#define HERD_AT_M { 70.4f, 76.0f }
+#define TAME_FROM_HER_M 3.3f /* it comes two paces nearer by itself */
+#define HILL_AT_M { 86, 104 }
+#define HILL_HEIGHT_M 4.0f
+#define HILL_RADIUS_M 24.0f
 #define DAWN_H 5.8
 #define WIND_MPS 3.0f
 #define ROW_AHEAD_M 1.6f
@@ -21,7 +18,6 @@
 #define PASSES_M 26.0f /* so far to each side of her */
 
 static const Vec2 HERD_M = HERD_AT_M;
-static const Vec2 TRUNKS_M[] = { { 76, 88 }, { 79, 92 }, { 74, 95 }, { 82, 86 }, { 80, 99 } };
 static const float PACES_MPS[] = { 1.0f, 3.2f, 9.0f };
 
 static void setup(Sim *sim);
@@ -34,26 +30,17 @@ const SceneDef scene_deer = {
     .setup = setup,
     .placed = placed,
     .places = { { "south of them", { 64, 70 } },
-                { "the fence", { 66, 87 } },
                 { "north of them", { 66, 108 } },
-                { "among the trunks", { 78, 90 } } },
+                { "on the hill", { 82, 100 } } },
     .on_key = on_key,
     .key_names = { "frighten them", "turn the wind", "beside her", "their paces" },
 };
 
 static void setup(Sim *sim) {
     sim_set_calendar(sim, CLOCK_START_DAY_OF_YEAR, DAWN_H * CLOCK_HOUR_S);
-    terrain_add_hill(&sim->terrain, (Vec2){ 40, 92 }, HILL_HEIGHT_M, HILL_RADIUS_M);
+    terrain_add_hill(&sim->terrain, (Vec2)HILL_AT_M, HILL_HEIGHT_M, HILL_RADIUS_M);
     grass_sow(&sim->grass, sim_land(sim));
     wind_set_mean(&sim->wind, (Vec2){ 0, -WIND_MPS }); /* from them to her */
-    const Vec2 fence = { 5, FENCE_HALF_THICK_M };
-    const Shape rail = shape_wall((Vec3){ 66, 90, 0 }, fence, FENCE_M);
-    colliders_add_prop(&sim->colliders, &rail, &SURFACE_WOOD);
-    for (int32_t i = 0; i < (int32_t)(sizeof TRUNKS_M / sizeof TRUNKS_M[0]); i++) {
-        const Shape trunk =
-            shape_post((Vec3){ TRUNKS_M[i].x, TRUNKS_M[i].y, 0 }, TRUNK_RADIUS_M, TRUNK_M);
-        colliders_add_prop(&sim->colliders, &trunk, &SURFACE_WOOD);
-    }
     deer_settle(&sim->deer, &sim->bodies, sim_land(sim), HERD_M, DEER_HERD);
 }
 

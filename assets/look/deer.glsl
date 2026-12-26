@@ -7,12 +7,14 @@ layout(location = 2) in vec2 aPlace;
 layout(location = 3) in uint aStuff;
 layout(location = 4) in vec3 aWeave;
 layout(location = 5) in uint aPart;
+layout(location = 6) in float aYoung;
+flat out float vYoung;
 uniform int uPass; // 0 the picture, 1 + n shadow map n, 3 the outline
 out vec3 vPos, vNormal, vWeave;
 out vec2 vPlace;
 flat out int vCoat, vPart;
 void main() {
-    vPos = aPos; vNormal = aNormal; vWeave = aWeave; vPlace = aPlace; vCoat = int(aStuff); vPart = int(aPart);
+    vPos = aPos; vNormal = aNormal; vWeave = aWeave; vPlace = aPlace; vCoat = int(aStuff); vPart = int(aPart); vYoung = aYoung;
     if (uPass == 1 || uPass == 2) { gl_Position = to_shadow[uPass - 1] * vec4(aPos, 1.0); return; }
     float grow = uPass == 3 ? 1.6 / screen.z * length(vPos - eye.xyz) : 0.0;
     gl_Position = mirrored_on_screen(vPos + vNormal * grow);
@@ -24,6 +26,7 @@ uniform float uSummer; // 1 the red coat with its white spots, 0 the grey one of
 in vec3 vPos, vNormal, vWeave;
 in vec2 vPlace;
 flat in int vCoat, vPart;
+flat in float vYoung;
 uniform int uPass;
 out vec4 outColour;
 const int TRUNK = 0, NECK = 1, HEAD = 2, LEG = 3, EAR = 4, FLAG = 5, ANTLER = 6; // DeerStuff in deer_mesh.h
@@ -37,7 +40,7 @@ float spot_at(vec3 weave, float wide_m) {
     ivec2 cell = ivec2(floor(at));
     uint own = hash_at(cell, 0x5b07u + uint(vPart > 0));
     vec2 middle = vec2(0.5) + 0.22 * (vec2(unit(own), unit(hash_u(own))) - 0.5) * 2.0;
-    float radius_m = max(0.015, 0.45 * wide_m);
+    float radius_m = max(mix(0.015, 0.023, vYoung), 0.45 * wide_m);
     return smoothstep(radius_m * 1.25, radius_m * 0.85, length(fract(at) - middle) * CELL_M);
 }
 // rgb: its colour; a: how much its signs stand out
@@ -71,7 +74,7 @@ vec4 coat(vec2 place, vec3 weave, float wide_m) {
     }
     if (vCoat == EAR) return vec4(mix(mix(pale, white, 0.4), fur * 0.7, smoothstep(0.42, 0.58, up)), 1.0);
     if (vCoat == FLAG) return vec4(mix(white * 1.15, mix(fur, dark, 0.5), smoothstep(0.80, 0.95, up)), 1.0);
-    return vec4(mix(linear(vec3(150, 118, 84)), linear(vec3(226, 208, 176)), smoothstep(0.45, 1.0, along)), 1.0);
+    return vec4(mix(linear(vec3(188, 156, 116)), linear(vec3(244, 230, 202)), smoothstep(0.45, 1.0, along)), 1.0);
 }
 // Short strokes that lie as hair does, dense ones on the back; none of them spells anything with its neighbours.
 float fur_glyph(vec2 cell, bool is_light) {
@@ -82,7 +85,7 @@ float fur_glyph(vec2 cell, bool is_light) {
 }
 // the light of the ground, and a breath of its own at night, or it would be a hole in the dark
 vec3 light_of(vec3 pos, vec3 normal) {
-    vec3 breath = mix(vec3(0.30, 0.33, 0.42), vec3(0.17, 0.16, 0.15), lit_rgb.w) * (0.35 + 0.65 * max(normal.z, 0.0));
+    vec3 breath = mix(vec3(0.30, 0.33, 0.42), vec3(0.30, 0.31, 0.34), lit_rgb.w) * (0.35 + 0.65 * max(normal.z, 0.0));
     // like her it is never only a shape against the light: a part of the sky is over the left shoulder of whoever looks
     float key = max(dot(normal, normalize(up.xyz * 0.9 - right.xyz * 0.6 - fwd.xyz * 0.7)), 0.0);
     return stage_of(pos + normal * 0.02, normal) * (1.05 + 1.15 * key) + breath * (0.7 + 1.7 * key);
@@ -121,9 +124,9 @@ void main() {
     }
     vec3 own = coat(vPlace, vWeave, 0.0).rgb, light = light_of(vPos, normal);
     float facing = clamp(dot(normal, to_eye), 0.0, 1.0);
-    vec3 seen = has(FILL) ? own * light * mix(0.17, 0.50, smoothstep(0.30, 0.60, luminance(own))) : vec3(0.0);
+    vec3 seen = has(FILL) ? own * light * mix(0.24, 0.52, smoothstep(0.30, 0.60, luminance(own))) : vec3(0.0);
     if (has(LETTERS)) seen = mix(seen, sheet.colour * 1.75, sheet.ink);
-    seen *= mix(0.45, 1.0, smoothstep(0.05, 0.45, facing)); // round, and dark towards its edge
+    seen *= mix(0.58, 1.0, smoothstep(0.05, 0.45, facing)); // round, and dark towards its edge
     // the edge towards the light behind the left shoulder of whoever looks, like hers
     vec3 side = normalize(up.xyz - right.xyz * 0.6);
     if (has(RIM)) seen += own * light * 1.1 * smoothstep(0.55, 0.15, facing) * smoothstep(0.35, 0.8, dot(normal, side));

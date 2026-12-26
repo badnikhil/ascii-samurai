@@ -9,8 +9,8 @@
 #define WADES_M 0.35f
 #define SAFE_M 60.0f /* so far they run */
 #define FAR_FROM_PLACE_M 7.0f
-#define DEER_BOW_DOWN_S 1.15f /* taste */
-#define DEER_BOW_S 2.2f
+#define DEER_BOW_DOWN_S 2.0f /* with the moment below; taste */
+#define DEER_BOW_S 3.9f
 #define STEEPEST 0.60f /* rise over run they still climb */
 
 typedef struct { /* the herd as it was at the start of the step: all decide by the same */

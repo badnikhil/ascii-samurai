@@ -53,6 +53,9 @@ typedef struct { /* what it does with its head and tail; angles in radians */
     float lips_least_m; /* and no lower than this: the water it drinks */
     bool lies;
     float kneels; /* 0..1: its fore legs give a little */
+    float curls;  /* rad: so much steeper the upper half of its neck goes than the lower one */
+    float shifts; /* -1..1: standing, its weight over the legs of one side */
+    bool stamps;  /* standing, it lifts a fore hoof and sets it down hard */
     float neck_rad; /* over the level */
     float nose_rad; /* the same for the line from its brow to its nose */
     float look_rad; /* to its left */
@@ -83,7 +86,10 @@ typedef struct {
     float lies;               /* 0 on its legs .. 1 on the ground, its legs under it */
     DeerHoof hoof[HOOF_COUNT];
     DeerEase hips_m, withers_m; /* the ground under them */
-    DeerEase kneel, neck, nose, look, ear[2], tail;
+    float breath;      /* 0..1 through a breath */
+    float out_of_breath; /* 0 at rest .. 1 after a long gallop */
+    bool stamping;     /* the fore hoof that is in the air just now */
+    DeerEase curl, shift, kneel, neck, nose, look, ear[2], tail;
     DeerPose pose, prev;
 } DeerGait;
 
@@ -92,6 +98,8 @@ void deer_gait_stand(DeerGait *gait, float shoulder_m, const DeerMotion *motion,
 void deer_gait_step(DeerGait *gait, const DeerMotion *motion, const DeerBearing *bearing,
                     const Terrain *terrain, float dt_s);
 DeerPose deer_pose_at(const DeerGait *gait, float alpha); /* between the last two steps */
+/* 0..1: how wide its flanks are now */
+float deer_flanks(const DeerGait *gait);
 uint32_t deer_gait_hash(uint32_t hash, const DeerGait *gait);
 
 /* Its stride: how long, and which gait it goes at that speed. `before` keeps it from changing to

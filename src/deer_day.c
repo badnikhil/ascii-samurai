@@ -27,8 +27,8 @@
 #define SEES_BOW_M 7.0f
 #define DEEP 0.6f /* of her bow: it is meant */
 #define UP_AGAIN 0.3f
-#define BREATH_LEAST_S 0.7f
-#define BREATH_MOST_S 1.3f
+#define BREATH_LEAST_S 0.9f
+#define BREATH_MOST_S 1.4f
 #define BORED_S 40.0f
 
 HerdHour deer_hour_at(const DeerHerd *herd, const DeerSurroundings *around) {
@@ -82,7 +82,8 @@ void deer_find_water(DeerHerd *herd, MappedLand land) {
     const Vec2 aside = { -along.y, along.x };
     for (int32_t i = 0; i < DEER_MAX; i++) {
         const float aside_m = ABREAST_M * (float)((i + 1) / 2) * (i % 2 ? 1.0f : -1.0f);
-        const Vec2 back = vec2_add(vec2_add(shore, vec2_scale(aside, aside_m)), vec2_scale(along, -6));
+        const Vec2 beside = vec2_add(shore, vec2_scale(aside, aside_m));
+        const Vec2 back = vec2_add(beside, vec2_scale(along, -6));
         Vec2 edge;
         if (!shore_from(land, back, along, 12, &edge)) {
             edge = shore;
@@ -155,8 +156,8 @@ bool deer_tame_decides(const Moment *now, Deer *deer) {
     }
     deer->faces_rad = atan2f(way.y, way.x);
     deer->feared_m = vec2_add(at_of(deer), way); /* what it looks at */
-    /* it comes nearer only to her who has stood there for a while */
-    deer->goal_m = herd->still_s > 4 * STILL_S ? deer->feared_m : at_of(deer);
+    /* it comes nearer only to her who stands still */
+    deer->goal_m = herd->still_s > 1.8f * STILL_S ? deer->feared_m : at_of(deer);
     if (deer->mood == DEER_BOWS) {
         if (deer->mood_s > deer->until_s) {
             deer_change_to(herd, deer, DEER_ATTENDS);

@@ -20,7 +20,7 @@ void look_deer_collect(LookScene *look, const LookFrom *from) {
     LookDeer *out = &look->deer;
     mesh_clear(&out->mesh);
     out->summer = deer_summer_coat(sim_clock(from->sim));
-    for (int32_t i = 0; i < herd->count; i++) {
+    for (int32_t i = 0; i < herd->count && !(look->tricks_off & LOOK_DEER); i++) {
         const Deer *deer = &herd->deer[i];
         const Vec3 at = entity_at(&deer->body, from->alpha);
         if (vec3_len(vec3_sub(at, look->her)) < SEEN_M) {

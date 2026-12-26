@@ -19,7 +19,7 @@
 #define KEEPS_OFF_M 5.0f
 #define BOUNDS_MPS 8.0f
 #define TURNS_RADPS 0.6f /* on the spot: no quicker than its hooves are set down anew */
-#define COMES_MPS 0.55f  /* up to her */
+#define COMES_MPS 0.60f  /* up to her */
 #define COMES_TO_M 2.1f
 #define BALL_UP 0.66f
 #define BALL_APART 0.36f
@@ -97,7 +97,8 @@ static Vec2 wanted_mps(const Moment *now, const Deer *deer, int32_t self) {
     case DEER_ATTENDS: { /* a few steps nearer to her who stands still */
         const Vec2 over = vec2_sub(deer->goal_m, at);
         const float far_m = vec2_len(over);
-        const bool goes = far_m > (deer->walker.speed_mps > 0.05f ? COMES_TO_M : COMES_TO_M + 0.7f);
+        const float near_m = COMES_TO_M + (deer->walker.speed_mps > 0.05f ? 0 : 0.35f);
+        const bool goes = far_m > near_m;
         return goes ? vec2_scale(over, COMES_MPS / far_m) : (Vec2){ 0, 0 };
     }
     default: break;
