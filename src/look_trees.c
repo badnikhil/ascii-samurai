@@ -217,7 +217,7 @@ static void collect_tree(LookTrees *look, const TreesSeen *seen, int32_t i) {
 }
 
 static Edges edges_of(const TreesSeen *seen) {
-    const float over = ORBIT_HALF_VIEW, across = over * seen->aspect;
+    const float over = seen->camera->half_view, across = over * seen->aspect;
     return (Edges){ seen->camera->eye,
                     seen->camera->fwd,
                     seen->camera->right,

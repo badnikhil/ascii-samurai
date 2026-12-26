@@ -6,7 +6,7 @@
 static const LanternPost POSTS[] = {
     { { 9.75f, 17.75f }, 2.6f },
     { { 6.35f, 12.35f }, 2.7f },
-    { { 1.85f, 10.70f }, -0.5f },
+    { { 2.39f, 10.45f }, -0.5f },
 };
 
 static void setup(Sim *sim);

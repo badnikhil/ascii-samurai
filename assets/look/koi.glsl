@@ -67,7 +67,7 @@ void draw_ring() {
     vec4 ring = uRipple[gl_InstanceID];
     int nth = gl_VertexID / 6, crest = nth / 48;
     float radius = 0.02 + KOI_RING_MPS * ring.z - 0.10 * float(crest) , old = ring.z / 3.0;
-    float letter = 0.055 * max(1.0, 8.0 * length(eye.xyz - her.xyz) / screen.z / 0.055);
+    float letter = 0.055 * max(1.0, 8.0 * eye.w / screen.z / 0.055);
     letter = min(letter, radius * 0.42); // a small ring has small signs: never fewer than 14, or it has corners
     // each sign keeps its place on the ring and only moves outwards: 12 at first, and where the gaps have grown
     // so wide that there is room, new ones come in softly between them, twice as many each time
@@ -101,7 +101,7 @@ void main() {
     float px_per_m = screen.z / length(eye.xyz - middle);
     // by day the pond is black and what swims in it is lit through the surface, the deeper the less and the bluer
     vec3 light = (stage_of(middle, vec3(0.0, 0.0, 1.0)) * mix(0.42, 0.62, direct.w) + mix(0.006, 0.030, direct.w)) * exp(-under * vec3(2.3, 1.6, 1.4));
-    int rows = clamp(int(0.22 * long_ * screen.z / length(eye.xyz - her.xyz) / 9.0 + 0.5), 2, ROWS); // by the zoom, not by where it swims: its letters stay its own
+    int rows = clamp(int(0.22 * long_ * screen.z / eye.w / 9.0 + 0.5), 2, ROWS); // by the zoom, not by where it swims: its letters stay its own
     float tall = 0.22 / float(rows), broad = tall * 0.60; // of a letter, in parts of the length
     if (nth < SLICES) {
         float s = min((float(nth) + 0.5 + 0.5 * corner.x) / float(SLICES) * TAIL_END, 0.97); // the tail is rays only
