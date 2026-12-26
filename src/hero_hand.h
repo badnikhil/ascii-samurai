@@ -14,7 +14,7 @@ typedef struct { /* what a hand is at, as far as `weight` 0..1 */
 typedef struct { /* laid somewhere, not hanging: `axes` as those of hero_hand_frame */
     BodyAxes axes;
     float weight;    /* 0..1 */
-    float two, nips; /* hero_sit.h: SitHand */
+    float two, nips, cups; /* hero_sit.h: SitHand */
 } HandLaid;
 
 typedef struct {

@@ -13,6 +13,7 @@
 #include "hero_katana.h"
 #include "hero_mesh.h"
 #include "look_knocker.h"
+#include "look_river_lantern.h"
 #include "look_things.h"
 #include "sim.h"
 #include "world.h"
@@ -55,7 +56,7 @@ static void collect_set(LookScene *look, const LookFrom *from);
 static void collect_village(LookScene *look, const Village *village);
 static void collect_bamboo(LookScene *look, const LookFrom *from);
 static void collect_trees(LookScene *look, const LookFrom *from);
-static void collect_lamps(LookScene *look, const Sim *sim);
+static void collect_lamps(LookScene *look, const Sim *sim, float alpha);
 static double picture_time_s(const LookFrom *from);
 
 bool look_scene_init(LookScene *look) {
@@ -134,8 +135,8 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     collect_living(look, from);
     look->about = from->orbit->tripod.stands ? from->orbit->tripod.to : look->her;
     collect_village(look, &sim->village);
-    collect_lamps(look, sim);
     look_knocker_collect(look, &sim->knocker, from->alpha);
+    collect_lamps(look, sim, from->alpha);
     look_things_collect(look, from);
     look_stones_collect(look, from);
     collect_bamboo(look, from);
@@ -319,6 +320,7 @@ static void collect_set(LookScene *look, const LookFrom *from) {
         from->dress(set);
         set->at.z = terrain_height(look->terrain, set->at.x, set->at.y);
     }
+    look->lamps_of_set = set->lamp_count;
 }
 
 /* its lamps take the place of those of a set: a scene has one or the other */
@@ -335,7 +337,9 @@ static void collect_village(LookScene *look, const Village *village) {
     }
 }
 
-static void collect_lamps(LookScene *look, const Sim *sim) {
+static void collect_lamps(LookScene *look, const Sim *sim, float alpha) {
+    const int32_t fixed = sim->village.is_there ? look->set.lamp_count : look->lamps_of_set;
+    look_river_lanterns_collect(look, &sim->lanterns, fixed, alpha);
     const LampMoment moment = { .sky = sim_sky(sim),
                                 .wind = &sim->wind,
                                 .orders = &sim->lamp_orders,
@@ -347,6 +351,7 @@ static void collect_lamps(LookScene *look, const Sim *sim) {
                                 .origin = look->origin,
                                 .her = look->her };
     look_lamps_collect(&look->lamps, &look->set, &moment);
+    look_river_lanterns_glow(look, &sim->lanterns, fixed, alpha);
     look->lamps.haze = look_lamp_haze(atmosphere_relative_humidity(sim_atmosphere(sim)));
 }
 

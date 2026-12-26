@@ -7,6 +7,7 @@
 #include "hero_distance.h"
 #include "physics_constants.h"
 #include "sim_grass.h"
+#include "sim_lantern.h"
 
 #define BOWS_SINK_M 0.11f /* TASTE: under a load as heavy as she is */
 #define BOWS_LEAN 0.16f
@@ -168,6 +169,7 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
         knocker_hand_stance(&sim->knocker_hand, &sim->gait.stance);
         hero_gait_step(&sim->gait, &motion, &(EntitySurroundings){ &sim->terrain, &sim->colliders },
                        SIM_DT_S);
+        sim_lantern_body(sim);
         const SwordSurroundings near = { &sim->terrain, &sim->colliders, &sim->bodies };
         hero_sword_hold(&sim->sword, &sim->gait.body, &near, SIM_DT_S);
         knocker_hand_reach(&sim->knocker_hand, &sim->knocker, &sim->gait.body);
@@ -252,6 +254,8 @@ static void fight_moved_her(Sim *sim, Vec3 feet, float cloth_s) {
 
 static void stand_gait_still(Sim *sim) {
     sim->sit = (HeroSit){ 0 };
+    sim->kneel = (HeroKneel){ 0 };
+    sim->lantern_hand = (LanternHand){ 0 };
     sim->thrown = (ThrownKatana){ 0 };
     if (sim->hero_entity == SIM_NO_HERO) {
         sim->gait = (HeroGait){ .walk = sim->gait.walk };

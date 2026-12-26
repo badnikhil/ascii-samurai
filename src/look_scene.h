@@ -86,8 +86,9 @@ typedef struct LookScene {
     SleeveMemory sleeves;
     LookSet set; /* mesh: owned. Built once, when `dressed_by` changes */
     void (*dressed_by)(LookSet *set);
-    VillageLook village; /* owned */
-    LookLamps lamps;     /* of the set, at this moment */
+    int32_t lamps_of_set; /* so many it was built with; behind them are those on the river */
+    VillageLook village;  /* owned */
+    LookLamps lamps;      /* of the set, at this moment */
     const Terrain *terrain;
     LookLand land;  /* owned */
     bool has_fresh; /* fresh water near her: its level, metres in the world */
