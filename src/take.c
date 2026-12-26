@@ -170,6 +170,10 @@ static bool parse_header(Take *take, const Words *words) {
         return parse_numbers(words, 1, (Numbers){ { &take->lens_deg }, 1 }) &&
                take->lens_deg >= LENS_LEAST_DEG && take->lens_deg <= LENS_MOST_DEG;
     }
+    if (is(words, "through")) {
+        take->shows_through = true;
+        return words->count == 1;
+    }
     if (is(words, "length") || is(words, "lead")) {
         float *to = is(words, "lead") ? &take->lead_s : &take->length_s;
         return parse_numbers(words, 1, (Numbers){ { to }, 1 }) && *to >= 0 && *to <= LONGEST_S;

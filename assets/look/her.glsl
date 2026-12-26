@@ -52,7 +52,7 @@ float snow_on_her(vec4 form, vec2 cell) {
 }
 #ifdef THROUGH
 uniform sampler2DMS uDepth;
-const float THIN_M = 0.13; // so far round a place it is asked what is hidden: less than half of it is a rope or a twig
+uniform vec2 uShown; // 0..1: how far the figure behind broad things has come, and what thin ones hide
 // 1 where something stands before her that is no grass or kerb round her feet
 float hides(vec2 px) {
     float deep_m = 2.0 * ORBIT_NEAR_M / max(1.0 - (texelFetch(uDepth, ivec2(px), 0).r * 2.0 - 1.0), 1e-5), hers_m = 1.0 / gl_FragCoord.w;
@@ -67,20 +67,22 @@ float hides(vec2 px) {
     if (front_m < 1e3) over_m = min(over_m, front_m * hers_m / length(eye.xyz - vPos) - deep_m);
     return smoothstep(0.12, 0.30, over_m) * smoothstep(0.55, 0.85, high_m);
 }
-// x: how much of this place is hidden, y: by something broad
+// x: how much of this place is hidden, softly over a few pixels; y: by something thin, with the open on both sides of it
 vec2 hidden_at(vec2 px, float px_per_m) {
-    const vec2 WAYS[8] = vec2[](vec2(1, 0), vec2(-1, 0), vec2(0, 1), vec2(0, -1), vec2(0.7, 0.7), vec2(-0.7, 0.7), vec2(0.7, -0.7), vec2(-0.7, -0.7));
-    float here = hides(px), round_ = here;
-    for (int i = 0; i < 4; i++) here += hides(px + WAYS[i]);
-    for (int i = 0; i < 16; i++) round_ += hides(px + WAYS[i & 7].yx * (i < 8 ? 1.0 : 0.55) * THIN_M * px_per_m);
-    float broad = smoothstep(0.35, 0.65, round_ / 17.0); // a crown has holes: they do not tear the figure
-    return vec2(max(smoothstep(0.0, 2.5, here), broad), broad);
+    const vec2 WAYS[8] = vec2[](vec2(1, 0), vec2(-1, 0), vec2(0, 1), vec2(0, -1), vec2(0.7, 0.7), vec2(-0.7, -0.7), vec2(-0.7, 0.7), vec2(0.7, -0.7));
+    float here = hides(px), thin = 0.0;
+    for (int i = 0; i < 8; i++) here += hides(px + WAYS[i] * 2.4);
+    if (here <= 0.0) return vec2(0.0);
+    for (int i = 0; i < 8; i += 2) {
+        vec2 near = WAYS[i] * 0.22 * px_per_m, far = WAYS[i] * 0.32 * px_per_m;
+        thin = max(thin, (1.0 - 0.5 * (hides(px + near) + hides(px + far))) * (1.0 - 0.5 * (hides(px - near) + hides(px - far))));
+    }
+    return vec2(here / 9.0, smoothstep(0.30, 0.65, thin));
 }
-// one cool colour with a light edge: a figure to follow, not her in full light
-vec3 through(vec3 seen, float broad, float rim) {
+// she in the shade behind it: her own colours, lower and cooler, the darkest a little less so
+vec3 in_shade(vec3 seen, float rim) {
     float light = dot(seen, vec3(0.30, 0.55, 0.15));
-    vec3 flat_ = vec3(0.42, 0.62, 0.86) * (0.05 + 0.60 * light / (0.7 + light) + 0.30 * rim);
-    return mix(seen, flat_, broad);
+    return seen * vec3(0.84, 0.96, 1.14) * (0.46 + 0.022 / (light + 0.04)) / (1.0 + 0.5 * light) + vec3(0.10, 0.13, 0.17) * rim;
 }
 #endif
 struct Sheet { vec3 colour; float ink; };
@@ -127,7 +129,8 @@ void main() {
 #ifdef THROUGH
     if (abs(length(eye.xyz - vPos) - form.z) > 0.03) discard; // her own far side
     vec2 hidden = hidden_at(gl_FragCoord.xy, px_per_m);
-    if (hidden.x <= 0.0) discard;
+    float shown_through = smoothstep(0.0, 0.35, hidden.x) * mix(uShown.x, uShown.y, hidden.y);
+    if (shown_through <= 0.0) discard;
 #endif
 
     // closer by nearly all of the gain goes into finer letters: they grow from 9 px to 13 at 7 m
@@ -194,7 +197,7 @@ void main() {
 #endif
     outColour = vec4(shown, 1.0);
 #ifdef THROUGH
-    outColour = vec4(through(outColour.rgb, hidden.y, rim), hidden.x);
+    outColour = vec4(mix(shown, in_shade(shown, rim), smoothstep(0.15, 0.85, hidden.x) * (1.0 - hidden.y)), shown_through);
 #endif
 }
 #endif

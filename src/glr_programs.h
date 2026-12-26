@@ -57,6 +57,7 @@ typedef enum {
     PROGRAM_HER,
     PROGRAM_HER_WHOLE,
     PROGRAM_HER_THROUGH, /* where something hides her */
+    PROGRAM_HER_COVER,   /* how much of her that is */
     PROGRAM_THINGS,
     PROGRAM_LAND,
     PROGRAM_LAND_SHADOW,

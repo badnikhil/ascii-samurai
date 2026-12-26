@@ -80,6 +80,7 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_HER] = "her",
     [PROGRAM_HER_WHOLE] = "her",
     [PROGRAM_HER_THROUGH] = "her",
+    [PROGRAM_HER_COVER] = "her_cover",
     [PROGRAM_THINGS] = "things",
     [PROGRAM_LAND] = "land",
     [PROGRAM_LAND_SHADOW] = "land",

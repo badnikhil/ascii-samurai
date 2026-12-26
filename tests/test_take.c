@@ -28,6 +28,13 @@ TEST(a_take_refuses_what_it_does_not_understand) {
     CHECK(take.cues[take.cue_count - 1].by_distance);
 }
 
+TEST(she_is_seen_through_things_only_in_a_take_that_asks_for_it) {
+    take = (Take){ 0 };
+    CHECK(take_parse_line(&take, "rain 2") && !take.shows_through);
+    CHECK(!take_parse_line(&take, "through 1"));
+    CHECK(take_parse_line(&take, "through") && take.shows_through);
+}
+
 TEST(she_walks_evenly_stands_and_goes_on_and_no_foot_slides) {
     static const char *const LINES[] = { "pace 1.2", "go 4 0", "stop 4 4 1.5", "go 8 4",
                                          "eye 0 0 0 1 1 0 1" };
