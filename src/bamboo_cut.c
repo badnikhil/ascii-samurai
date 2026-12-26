@@ -13,16 +13,25 @@
 #define DRAGGED_MOST 0.1f   /* of the speed of the blade: it only slides along the face */
 #define BREAKS_AT 0.7f      /* of its wall gone, its own weight does the rest; estimated */
 #define NOTCHED_LEAST 0.15f /* of what a whole culm needs: so much is always left */
+/* TASTE: for a breath nothing happens, and then one after the other lets go, as the blade came by.
+ * (Nothing in the wood holds it so long.) */
+#define WAITS_STEPS 14
+#define WAITS_MORE_STEPS 5 /* for each that still waits */
 #define SHAKEN_LEAVES 7
 #define CUT_LEAVES 5
 #define CROWN_WIDE_M 1.1f
 #define LEAF_M 0.11f
 
+typedef struct { /* where a culm is cut: so high on its axis, and the way square to it */
+    float up_m;
+    Vec3 face;
+} BladePlane;
+
 static int32_t culm_of(const Bamboo *bamboo, ColliderId collider, Vec3 at);
 static bool sever(Bamboo *bamboo, int32_t i, Colliders *colliders, const BladeThrough *cut);
-static BambooPart *new_part(Bamboo *bamboo);
-static void make_part(Bamboo *bamboo, int32_t i, float cut_m, Vec3 face);
-static void wake_near(Bamboo *bamboo, const BambooCulm *culm);
+static BambooPart *new_part(Bamboo *bamboo, Colliders *colliders);
+static void make_part(Bamboo *bamboo, Colliders *colliders, int32_t i, const BladePlane *cut);
+static void wake_near(Bamboo *bamboo, Colliders *colliders, const BambooCulm *culm);
 static void stand_as_stump(Bamboo *bamboo, int32_t i, Colliders *colliders);
 static void notch(Colliders *colliders, const BambooCulm *culm);
 static float paid_share(const BambooCulm *culm, Vec3 face);
@@ -149,8 +158,8 @@ static bool sever(Bamboo *bamboo, int32_t i, Colliders *colliders, const BladeTh
     if (up_m < LEAST_PIECE_M || up_m > top_m - LEAST_PIECE_M) {
         return false;
     }
-    wake_near(bamboo, culm);
-    make_part(bamboo, i, up_m, face);
+    wake_near(bamboo, colliders, culm);
+    make_part(bamboo, colliders, i, &(BladePlane){ up_m, face });
     culm->cut_m = up_m;
     culm->cut_face = face;
     culm->paid_j = 0;
@@ -158,25 +167,32 @@ static bool sever(Bamboo *bamboo, int32_t i, Colliders *colliders, const BladeTh
     return true;
 }
 
-static BambooPart *new_part(Bamboo *bamboo) {
+static BambooPart *new_part(Bamboo *bamboo, Colliders *colliders) {
     BambooPart *to = &bamboo->parts[bamboo->parts_made++ % BAMBOO_PARTS];
+    bamboo_part_wake(to, colliders); /* the oldest goes, and what she could tread on with it */
     memset(to, 0, sizeof *to);
     return to;
 }
 
-static void make_part(Bamboo *bamboo, int32_t i, float cut_m, Vec3 face) {
+static void make_part(Bamboo *bamboo, Colliders *colliders, int32_t i, const BladePlane *cut) {
     const BambooCulm *culm = &bamboo->culms[i];
     const float high_m = culm->height_m;
     for (int32_t k = 0; k < bamboo_parts_count(bamboo); k++) { /* what still stood on it */
         bamboo->parts[k].on_stump &= bamboo->parts[k].culm.seed != culm->seed;
     }
-    BambooPart *part = new_part(bamboo);
+    int32_t waiting = 0;
+    for (int32_t k = 0; k < bamboo_parts_count(bamboo); k++) {
+        waiting += bamboo->parts[k].waits_steps > 0;
+    }
+    BambooPart *part = new_part(bamboo, colliders);
+    part->waits_steps = WAITS_STEPS + WAITS_MORE_STEPS * waiting;
+    part->is_asleep = true;
     part->culm = *culm;
-    part->from = cut_m / high_m;
+    part->from = cut->up_m / high_m;
     part->to = culm->cut_m > 0 ? culm->cut_m / high_m : 1;
     part->top_face = culm->cut_m > 0 ? culm->cut_face : (Vec3){ 0, 0, 1 };
-    part->culm.cut_m = cut_m;
-    part->culm.cut_face = face;
+    part->culm.cut_m = cut->up_m;
+    part->culm.cut_face = cut->face;
     part->on_stump = true;
     part->lean = (Vec2){ bamboo->lean_x[i], bamboo->lean_y[i] };
     part->rate = (Vec2){ bamboo->rate_x[i], bamboo->rate_y[i] };
@@ -198,13 +214,12 @@ static void make_part(Bamboo *bamboo, int32_t i, float cut_m, Vec3 face) {
 }
 
 /* what may lean against a culm that is cut */
-static void wake_near(Bamboo *bamboo, const BambooCulm *culm) {
+static void wake_near(Bamboo *bamboo, Colliders *colliders, const BambooCulm *culm) {
     for (int32_t i = 0; i < bamboo_parts_count(bamboo); i++) {
         BambooPart *part = &bamboo->parts[i];
         const Vec2 off = { culm->x_m - part->culm.x_m, culm->y_m - part->culm.y_m };
         if (vec2_len(off) < part->culm.height_m + 1) {
-            part->is_asleep = false;
-            part->still_steps = 0;
+            bamboo_part_wake(part, colliders);
         }
     }
 }

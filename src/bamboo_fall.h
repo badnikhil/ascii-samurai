@@ -23,8 +23,9 @@ typedef struct {
  * added there. */
 void bamboo_feel_blade(Bamboo *bamboo, Colliders *colliders, const BladeStrike *strike,
                        Vec3 blade_mps, const BambooAround *around);
-void bamboo_fall_step(Bamboo *bamboo, const Colliders *colliders, const BambooAround *around,
-                      float dt_s);
+void bamboo_fall_step(Bamboo *bamboo, Colliders *colliders, const BambooAround *around, float dt_s);
+/* one that lies moves again; one that still waits on its stump goes on waiting */
+void bamboo_part_wake(BambooPart *part, Colliders *colliders);
 uint32_t bamboo_parts_hash(const Bamboo *bamboo, uint32_t hash);
 /* `count` leaves out of the crown between two places */
 void bamboo_shed(const BambooAround *around, const Vec3 crown[2], int32_t count, uint32_t seed);

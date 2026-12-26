@@ -35,6 +35,7 @@ typedef struct { /* what does not change */
     float paid_j;  /* what blades did to the piece that stands, and it still stands */
 } BambooCulm;
 
+#define BAMBOO_PART_STEPS 40
 #define BAMBOO_PART_NODES 8 /* places of a part, evenly from its lower end to its upper one */
 
 /* What was cut off: a chain of weights that bends like the culm it was. bamboo_fall.c moves it. */
@@ -51,8 +52,11 @@ typedef struct {
     float kg[BAMBOO_PART_NODES], soft[BAMBOO_PART_NODES]; /* m/N against that */
     float long_m;                                         /* from one place to the next */
     bool on_stump, is_asleep;
+    int32_t waits_steps; /* it still stands on its stump as if nothing had been */
     int32_t still_steps;
-    Vec3 still_at[BAMBOO_PART_NODES]; /* where it was when it began to be still */
+    Vec3 still_at[BAMBOO_PART_NODES];    /* where it was when it began to be still */
+    ColliderId steps[BAMBOO_PART_STEPS]; /* what lies on the ground carries her feet */
+    int32_t step_count;
 } BambooPart;
 
 /* So many cut parts at most, on their way down and lying; one more takes the place of the oldest.
@@ -102,9 +106,9 @@ typedef struct {
 /* Nothing grows where there is no map; the shoots wait for bamboo_set_day. False, with a message,
  * when the memory is not there; then nothing is held. */
 MUST_CHECK bool bamboo_plant(Bamboo *bamboo, MappedLand land, Colliders *colliders, uint32_t seed);
-/* One more culm, whole, for a scene; then once bamboo_settle. False when there is no map or no
- * room. Of the culm all but its collider is given. */
-MUST_CHECK bool bamboo_add(Bamboo *bamboo, const BambooCulm *culm, Colliders *colliders);
+/* One more culm, whole, for a scene, that hangs over like `rest`; then once bamboo_settle. False
+ * when there is no map or no room. Of the culm all but its collider is given. */
+MUST_CHECK bool bamboo_add(Bamboo *bamboo, const BambooCulm *culm, Vec2 rest, Colliders *colliders);
 void bamboo_settle(Bamboo *bamboo);
 void bamboo_shutdown(Bamboo *bamboo); /* safe on a zeroed one */
 /* The young shoots come in April and are gone in July. */

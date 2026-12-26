@@ -414,18 +414,19 @@ vec4 leaf() {
 }
 
 #ifdef CUT
-// Pale fresh wood round a dark hollow, with signs along the wall.
+// Pale fresh wood round a dark hollow, with signs along the wall. It is the lightest thing about, also in the shade
+// and while the world holds its breath: one must see that it was cut.
 vec4 face() {
-    float far = length(vAt), wall = max(0.24, 1.6 / vSigns), turn = atan(vAt.y, vAt.x) / 6.2831853 + 0.5;
+    float far = length(vAt), wall = max(0.30, 1.6 / vSigns), turn = atan(vAt.y, vAt.x) / 6.2831853 + 0.5;
     if (far > 1.0) discard;
-    vec3 light = stage_of(vPos, vSide) * 1.5 + 0.12; // wet and fresh: the lightest thing about it
-    vec3 wood = mix(vec3(0.86, 0.80, 0.52), vec3(0.70, 0.74, 0.42), unit(vSeed));
+    vec3 light = max(stage_of(vPos, vSide) * 1.4, vec3(0.62, 0.60, 0.55)) + 0.25 * lit_rgb.rgb;
+    vec3 wood = mix(vec3(1.00, 0.86, 0.42), vec3(0.92, 0.88, 0.50), unit(vSeed));
     float inner = 1.0 - wall, cols = clamp(floor(6.2831853 * vSigns / 7.0), 6.0, 24.0), col = floor(turn * cols);
     vec2 at = vec2(turn * cols, (far - inner) / wall);
     const uint SIGNS = FOUR(29, 13, 29, 11); // = - = +
-    float ink = vSigns < 9.0 ? 0.6 : ink_in(one_of(SIGNS, hash_u(vSeed ^ uint(col + 3.0))), vec2(fract(at.x), at.y), vAt * 0.5, vec2(cols / 3.0, 1.0));
+    float ink = vSigns < 9.0 ? 0.7 : ink_in(one_of(SIGNS, hash_u(vSeed ^ uint(col + 3.0))), vec2(fract(at.x), at.y), vAt * 0.5, vec2(cols / 3.0, 1.0));
     vec3 hollow = wood * light * 0.10 * smoothstep(0.3, 1.0, far / inner); // the wall inside, going down into the dark
-    return vec4(BLACK + mix(hollow, wood * light * (0.55 + 0.75 * ink), smoothstep(inner - 1.0 / vSigns, inner, far)), 1.0);
+    return vec4(BLACK + mix(hollow, wood * light * (0.70 + 0.60 * ink), smoothstep(inner - 1.0 / vSigns, inner, far)), 1.0);
 }
 #endif
 
@@ -440,7 +441,7 @@ void main() {
 #ifdef CUT
     if (uPart == STEMS && is_beyond_cut()) discard;
     if (uPart == FACES) {
-        outColour = face() * vec4(vec3(world_left()), 1.0);
+        outColour = face() * vec4(vec3(mix(world_left(), 1.0, 0.7)), 1.0);
         return;
     }
 #endif

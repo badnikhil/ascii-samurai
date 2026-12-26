@@ -12,10 +12,13 @@
  * Simulation"): at 20 m/s, the most that a crown of 15 m comes down with, 4 cm of way in each. */
 #define SHORT_STEPS 8
 #define LENGTH_ROUNDS 2
-#define BENDS_BACK_S 0.6f /* what its own weight had bent goes straight in some such time; taste \
-                           */
-#define DAMPS_S 0.02f     /* of the bending: some 8 % of the critical at 1 Hz, wood and twigs */
-#define FACE_GRIP 0.3f    /* wet cut wood on wet cut wood: 0.2 to 0.4 in tables for green timber */
+#define BENDS_BACK_S                                                                         \
+    0.6f              /* what its own weight had bent goes straight in some such time; taste \
+                       */
+#define DAMPS_S 0.02f /* of the bending: some 8 % of the critical at 1 Hz, wood and twigs */
+/* the ends of fibres on the ends of fibres; tables have 0.25 to 0.6 for wood on wood. Of that the
+ * rough end is taken: it slides down so that one sees it */
+#define FACE_GRIP 0.5f
 #define SOIL_GRIP 0.55f
 /* The leaves in the air: as DRAG_M2_PER_M in bamboo_beam.c for a culm of 11 cm, and as much less
  * as it is thinner */
@@ -27,11 +30,15 @@
 /* It sleeps when no place of it has come farther than this in so many steps: it may tremble. */
 #define STILL_M 0.03f
 #define SLEEPS_STEPS 45
+#define STEP_APART_M 0.16f
+#define STEP_LEAST_M 0.02f
 #define THUD_MPS 1.0f
 #define SHEDS_FROM_MPS 2.5f /* a crown through the air, or that hits something, loses leaves */
 #define SHEDS_EVERY 5       /* steps */
 #define THUD_LEAVES 6
 
+static bool goes_now(BambooPart *part);
+static void carry_her(BambooPart *part, Colliders *colliders, const Terrain *terrain);
 static void begin(Falling *of, BambooPart *part);
 static void find_where(Falling *of);
 static void short_step(Falling *all, int32_t count, Bamboo *bamboo, const BambooAround *around,
@@ -47,12 +54,12 @@ static void end(Falling *of, Bamboo *bamboo, const BambooAround *around);
 static Vec3 way_of(const BambooPart *part);
 static bool are_near(const Falling *a, const Falling *b);
 
-void bamboo_fall_step(Bamboo *bamboo, const Colliders *colliders, const BambooAround *around,
+void bamboo_fall_step(Bamboo *bamboo, Colliders *colliders, const BambooAround *around,
                       float dt_s) {
     Falling all[BAMBOO_PARTS];
     int32_t count = 0, awake = 0;
     for (int32_t i = 0; i < bamboo_parts_count(bamboo); i++) { /* first those that move */
-        awake += !bamboo->parts[i].is_asleep;
+        awake += goes_now(&bamboo->parts[i]);
     }
     if (awake == 0) {
         return;
@@ -76,6 +83,56 @@ void bamboo_fall_step(Bamboo *bamboo, const Colliders *colliders, const BambooAr
         turn_what_is_bent(all[i].part, way[i], dt_s);
         end(&all[i], bamboo, around);
     }
+    for (int32_t i = 0; i < count; i++) { /* laid down, or struck by what moves */
+        BambooPart *part = all[i].part;
+        if (part->is_asleep && part->step_count == 0 && part->waits_steps == 0) {
+            carry_her(part, colliders, around->terrain);
+        } else if (!part->is_asleep && part->step_count > 0) {
+            bamboo_part_wake(part, colliders);
+        }
+    }
+}
+
+/* the end of its wait counts down here */
+static bool goes_now(BambooPart *part) {
+    if (part->waits_steps > 0 && --part->waits_steps == 0) {
+        part->is_asleep = false;
+    }
+    return !part->is_asleep;
+}
+
+void bamboo_part_wake(BambooPart *part, Colliders *colliders) {
+    for (int32_t i = 0; i < part->step_count; i++) {
+        colliders_remove(colliders, part->steps[i]);
+    }
+    part->step_count = 0;
+    part->still_steps = 0;
+    part->is_asleep = part->waits_steps > 0;
+}
+
+/* Colliders stand upright, so what lies is a row of low round blocks along it, as high as it is:
+ * she steps onto it and over it. Its thin end and what hangs in the air she brushes aside. */
+static void carry_her(BambooPart *part, Colliders *colliders, const Terrain *terrain) {
+    const float long_m = part->long_m * FALL_PIECES;
+    const Vec3 foot = bamboo_foot(&part->culm);
+    for (int32_t i = 0; i < BAMBOO_PART_STEPS && (float)i * STEP_APART_M < long_m; i++) {
+        const float along = (float)i * STEP_APART_M / part->long_m;
+        const int32_t n = (int32_t)along;
+        const Vec3 at = vec3_add(foot, vec3_lerp(part->at[n], part->at[n + 1], along - (float)n));
+        const float s = lerpf(part->from, part->to, along / FALL_PIECES);
+        const float radius_m = bamboo_radius_m(&part->culm, s * part->culm.height_m);
+        const float ground_m = terrain_height(terrain, at.x, at.y);
+        if (radius_m < STEP_LEAST_M || at.z - radius_m > ground_m + LIES_ON_TWIGS_M + STEP_LEAST_M) {
+            continue;
+        }
+        const Vec3 under = { at.x, at.y, ground_m - radius_m };
+        const Shape block =
+            shape_post(under, fmaxf(radius_m, STEP_APART_M / 2), at.z + radius_m - under.z);
+        const ColliderId id = colliders_add(colliders, &block, &SURFACE_BAMBOO);
+        if (id != COLLIDER_NONE) {
+            part->steps[part->step_count++] = id;
+        }
+    }
 }
 
 uint32_t bamboo_parts_hash(const Bamboo *bamboo, uint32_t hash) {
@@ -86,6 +143,7 @@ uint32_t bamboo_parts_hash(const Bamboo *bamboo, uint32_t hash) {
         const float form[] = { part->from, part->to, part->culm.x_m, part->culm.y_m };
         hash = fnv1a_bytes(hash, &flags, sizeof flags);
         hash = fnv1a_bytes(hash, &part->still_steps, sizeof part->still_steps);
+        hash = fnv1a_bytes(hash, &part->waits_steps, sizeof part->waits_steps);
         hash = fnv1a_bytes(hash, form, sizeof form);
         hash = fnv1a_bytes(hash, part->at, sizeof part->at);
         hash = fnv1a_bytes(hash, part->vel, sizeof part->vel);

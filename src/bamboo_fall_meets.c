@@ -259,7 +259,7 @@ static void meet_pieces(Falling *a, Falling *b, const int32_t piece[2], Bamboo *
     if (b_moves) {
         const Push back = { vec3_scale(push.stops, -1), vec3_scale(push.shifts, -1) };
         move(b, piece[1], t, &back);
-    } else if (touch.closes_mps > WAKES_MPS) {
+    } else if (touch.closes_mps > WAKES_MPS && b->part->waits_steps == 0) {
         b->part->is_asleep = false;
         b->part->still_steps = 0;
     }
