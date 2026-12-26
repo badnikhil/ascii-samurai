@@ -53,20 +53,20 @@ float hides(vec2 px) {
     float high_m = eye.z + (vPos.z - eye.z) * deep_m / hers_m - her.z;
     return smoothstep(0.12, 0.30, hers_m - deep_m) * smoothstep(0.55, 0.85, high_m);
 }
-// x: how much of this place is hidden, y: how much of what is round it
+// x: how much of this place is hidden, y: by something broad
 vec2 hidden_at(vec2 px, float px_per_m) {
     const vec2 WAYS[8] = vec2[](vec2(1, 0), vec2(-1, 0), vec2(0, 1), vec2(0, -1), vec2(0.7, 0.7), vec2(-0.7, 0.7), vec2(0.7, -0.7), vec2(-0.7, -0.7));
     float here = hides(px), round_ = here;
     for (int i = 0; i < 4; i++) here += hides(px + WAYS[i]);
-    if (here <= 0.0) return vec2(0.0);
     for (int i = 0; i < 16; i++) round_ += hides(px + WAYS[i & 7].yx * (i < 8 ? 1.0 : 0.55) * THIN_M * px_per_m);
-    return vec2(smoothstep(0.0, 2.5, here), round_ / 17.0);
+    float broad = smoothstep(0.35, 0.65, round_ / 17.0); // a crown has holes: they do not tear the figure
+    return vec2(max(smoothstep(0.0, 2.5, here), broad), broad);
 }
 // one cool colour with a light edge: a figure to follow, not her in full light
-vec3 through(vec3 seen, float round_, float rim) {
+vec3 through(vec3 seen, float broad, float rim) {
     float light = dot(seen, vec3(0.30, 0.55, 0.15));
     vec3 flat_ = vec3(0.42, 0.62, 0.86) * (0.05 + 0.60 * light / (0.7 + light) + 0.30 * rim);
-    return mix(seen, flat_, smoothstep(0.45, 0.80, round_));
+    return mix(seen, flat_, broad);
 }
 #endif
 struct Sheet { vec3 colour; float ink; };

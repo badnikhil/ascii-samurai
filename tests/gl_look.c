@@ -49,7 +49,8 @@ TEST_F(Studio, every_trick_can_be_left_out_alone_and_does_something) {
     const LookClouds fair = { .share = 0.5f };
     REQUIRE(take(fixture, (Change){ .clouds = &fair }, whole));
     for (int32_t i = 0; i < LOOK_TRICK_COUNT; i++) {
-        if (1u << i == LOOK_AIR) { /* only round a lamp: damp_air_shines_round_a_lantern */
+        /* only round a lamp: damp_air_shines_round_a_lantern; and only behind something */
+        if (1u << i == LOOK_AIR || 1u << i == LOOK_THROUGH) {
             continue;
         }
         REQUIRE(take(fixture, (Change){ .tricks_off = 1u << i, .clouds = &fair }, other));

@@ -6,6 +6,7 @@
 #define ORBIT_H
 #include <stdbool.h>
 
+#include "colliders.h"
 #include "mat4.h"
 #include "terrain.h"
 #include "vec.h"
@@ -37,6 +38,8 @@ typedef struct {
     /* while he holds the key it sinks behind her until the sky is in the picture: how far, 0..1 */
     bool looks_up;
     float up, prev_up, up_per_s;
+    /* then it stops before a wall or a trunk: the share of the distance it gives up */
+    float short_by, prev_short_by, short_per_s, wanted_short;
     /* shares of the distance: it breathes (camera_breath.h), and a blow pushes it */
     float nearer, kick, prev_kick;
 } Orbit;
@@ -50,6 +53,9 @@ typedef struct {              /* one display frame's camera */
 Orbit orbit_start(Vec3 feet);
 void orbit_come_to(Orbit *orbit, Vec3 feet); /* she was put somewhere else: the camera jumps too */
 void orbit_step(Orbit *orbit, Vec3 feet, float dt_s);
+/* Before orbit_step: how far it may stand off while it looks up, so that nothing solid is between it
+ * and her. What it loses in distance it gains in the breadth of its lens: she stays as large. */
+void orbit_keep_clear(Orbit *orbit, const Terrain *terrain, const Colliders *colliders);
 /* Instead of orbit_step: it goes to where `from` looks at from, in some 4 / per_s seconds, and
  * then stands still. */
 void orbit_watch(Orbit *orbit, const Orbit *from, float per_s, float dt_s);
