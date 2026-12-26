@@ -327,6 +327,8 @@ static void collect_village(LookScene *look, const Village *village) {
 static void collect_lamps(LookScene *look, const Sim *sim) {
     const LampMoment moment = { .sky = sim_sky(sim),
                                 .wind = &sim->wind,
+                                .orders = &sim->lamp_orders,
+                                .now_s = sim_time_s(sim) - (double)look->back_s,
                                 .calendar_day = clock_calendar_day(sim_clock(sim)),
                                 .time_s = look->time_s,
                                 .seed = rng_stream_seed(sim_seed(sim), RNG_STREAM_LAMPS),
