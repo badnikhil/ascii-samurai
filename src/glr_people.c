@@ -4,7 +4,9 @@
 
 /* Her finer forms have fewer triangles from here on: 14 m on 1080 lines. */
 #define HER_FAR_PX_PER_M 240.0f
-#define WADES_M 2.5f /* so near a place where somebody is they may have a limb in the water */
+/* So near a hip, a knee or an ankle there may be a limb in the water. PERF: beside a brook nobody
+ * wades: with 2.5 m all of the fight went by the programs with holes, 0.7 ms more */
+#define WADES_M 1.0f
 
 typedef struct { /* of the triangles on the card */
     int32_t first, count;
@@ -26,8 +28,14 @@ void glr_people_draw(const LookScene *look, const GlrPeople *people, ProgramId i
         draw_bodies(look, people, id, pass);
         return;
     }
-    draw_bodies(look, people, id == PROGRAM_HER ? PROGRAM_HER_WHOLE : PROGRAM_HER_UNDER_WHOLE,
-                pass);
+    const ProgramId whole = id == PROGRAM_HER ? PROGRAM_HER_WHOLE : PROGRAM_HER_UNDER_WHOLE;
+    if (id == PROGRAM_HER_UNDER) { /* PERF: how far off all is first: then only the uppermost cloth
+                                      is lit */
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+        draw_bodies(look, people, whole, pass);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    }
+    draw_bodies(look, people, whole, pass);
     draw_eyes(look, people, id, pass);
 }
 

@@ -3,14 +3,14 @@
 #include "glr_programs.h"
 #include "glr_textures.h"
 
-#define COARSER 3 /* pixels of the picture to one ray, each way */
-#define LEAST_SHARE 0.6f /* of them each way, when time is short */
-#define SEEN_ROUND_HER 0.7f /* the picture reaches so far on the ground, by the camera's distance */
-#define BESIDE 1.2f /* so far out a post may lie, 1: the edge: its water reaches in */
+#define COARSER 3           /* pixels of the picture to one ray, each way */
+#define LEAST_SHARE 0.6f    /* of them each way, when time is short */
+#define SEEN_ROUND_HER 0.7f /* the picture reaches so far on the ground, by the camera's distance \
+                             */
+#define BESIDE 1.2f         /* so far out a post may lie, 1: the edge: its water reaches in */
 
 static struct {
     GLuint found, found_fbo, picture_fbo;
-    GLuint copy, copy_fbo; /* of the picture: it cannot be read while it is written */
     int32_t width, height;
 } R;
 
@@ -23,9 +23,8 @@ bool glr_rays_init(int32_t width, int32_t height) {
     R.height = height;
     glr_unit_activate(UNIT_GLOW);
     texture_init(&R.found, GL_RGBA16F, width / COARSER, height / COARSER);
-    texture_init(&R.copy, GL_R11F_G11F_B10F, width, height);
     /* a target of its own for the picture: that of glr_look.c holds the depth that is read here */
-    return target_init(&R.found_fbo, R.found) && target_init(&R.copy_fbo, R.copy) &&
+    return target_init(&R.found_fbo, R.found) &&
            target_init(&R.picture_fbo, glr_texture_of(UNIT_PICTURE));
 }
 
@@ -47,10 +46,9 @@ static bool target_init(GLuint *fbo, GLuint texture) {
 }
 
 void glr_rays_shutdown(void) {
-    const GLuint fbos[] = { R.found_fbo, R.copy_fbo, R.picture_fbo };
-    glDeleteFramebuffers(3, fbos);
+    const GLuint fbos[] = { R.found_fbo, R.picture_fbo };
+    glDeleteFramebuffers(2, fbos);
     glDeleteTextures(1, &R.found);
-    glDeleteTextures(1, &R.copy);
 }
 
 bool glr_rays_has_mirror(const LookScene *look) {
@@ -80,7 +78,7 @@ static bool is_water_in_picture(const LookScene *look, float reach_m) {
     return false;
 }
 
-void glr_rays_draw(float quality) {
+void glr_rays_draw(float quality, GLuint samples) {
     const float share = LEAST_SHARE + (1 - LEAST_SHARE) * quality;
     const int32_t cols = (int32_t)((float)(R.width / COARSER) * share);
     const int32_t rows = (int32_t)((float)(R.height / COARSER) * share);
@@ -91,12 +89,8 @@ void glr_rays_draw(float quality) {
     glr_program_use(PROGRAM_RAYS_TRACE, PASS_PICTURE);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindTexture(GL_TEXTURE_2D, R.found);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, R.picture_fbo);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, R.copy_fbo);
-    glBlitFramebuffer(0, 0, R.width, R.height, 0, 0, R.width, R.height, GL_COLOR_BUFFER_BIT,
-                      GL_NEAREST);
     glr_unit_activate(UNIT_PICTURE);
-    glBindTexture(GL_TEXTURE_2D, R.copy);
+    glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, samples);
     glBindFramebuffer(GL_FRAMEBUFFER, R.picture_fbo);
     glViewport(0, 0, R.width, R.height);
     glEnable(GL_BLEND);
@@ -105,5 +99,4 @@ void glr_rays_draw(float quality) {
     glUniform2f(glr_program_place(PROGRAM_RAYS, "uFoundPx"), (float)cols, (float)rows);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glDisable(GL_BLEND);
-    glBindTexture(GL_TEXTURE_2D, glr_texture_of(UNIT_PICTURE));
 }

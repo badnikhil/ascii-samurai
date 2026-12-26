@@ -13,7 +13,6 @@ void main() {
 }
 #else
 in vec2 vUv;
-uniform sampler2D uPicture;
 uniform sampler2DMS uDepth;
 out vec4 outColour;
 const int NONE = 0, POND = 1, PUDDLE = 2, STILL = 3, RIVER = 4, WET = 5;
@@ -156,6 +155,14 @@ void main() {
 }
 #else
 uniform sampler2D uGlow;  // what TRACE has found
+uniform sampler2DMS uPicture;
+vec3 picture_at(vec2 uv) { // the mean of its samples
+    ivec2 px = clamp(ivec2(uv * screen.xy), ivec2(0), ivec2(screen.xy) - 1);
+    const int count = IS_LIGHT ? 2 : 4; // as in glr_look.c
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < count; i++) sum += texelFetch(uPicture, px, i).rgb;
+    return sum / float(count);
+}
 uniform vec2 uFoundPx;    // so much of it is in use
 vec4 found_at(vec2 uv) { return textureLod(uGlow, clamp(uv * uFoundPx, vec2(0.5), uFoundPx - 0.5) / vec2(textureSize(uGlow, 0)), 0.0); }
 // The moon. The camera never looks towards the true one: its image is hung where the camera can see it, but it is there only
@@ -196,8 +203,8 @@ void main() {
     vec2 middle = (vec2(texel) + 0.5) / uFoundPx, hit = middle + found.xy + (vUv - middle) * vec2(1.0, -1.0), px = 1.0 / screen.xy;
     bool is_wet = m.kind == WET;
     vec3 image = vec3(0.0);
-    if (found.z > 0.0 && is_wet) for (int i = 0; i < 4; i++) image += 0.25 * textureLod(uPicture, hit + px * vec2(float(i & 1) * 4.0 - 2.0, float(i) * 12.0 - 18.0), 0.0).rgb;
-    else if (found.z > 0.0) image = textureLod(uPicture, hit, 0.0).rgb;
+    if (found.z > 0.0 && is_wet) for (int i = 0; i < 4; i++) image += 0.25 * picture_at(hit + px * vec2(float(i & 1) * 4.0 - 2.0, float(i) * 12.0 - 18.0));
+    else if (found.z > 0.0) image = picture_at(hit);
     // The sign belongs to its place on the water and never changes; light runs through the signs.
     vec2 cell_m = (is_wet ? vec2(0.050, 0.125) : vec2(0.046, 0.086)) * exp2(max(ceil(log2(px_m / 0.0100)), 0.0));
     vec2 grid = vec2(dot(place, across), dot(place, ahead)) / cell_m;
