@@ -75,6 +75,7 @@ typedef enum {
     PROGRAM_TREE_BODY,
     PROGRAM_TREE_SHADOW,
     PROGRAM_TREE_SIGNS,
+    PROGRAM_BAMBOO_CUT, /* stumps and what fell from them */
     PROGRAM_GLOW,
     PROGRAM_DEVELOP,
     PROGRAM_OVERLAY,

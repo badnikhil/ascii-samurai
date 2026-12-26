@@ -187,6 +187,9 @@ static void hear_blow(SwordSounds *sounds, const Sim *sim, const Ears *ears, Sou
         return;
     }
     const Collider *thing = colliders_get(&sim->colliders, strike->collider);
+    if (surface_is_hollow(&thing->surface)) { /* bamboo_sounds.c: no steel rings in it */
+        return;
+    }
     const FootingKind kind = footing_of_surface(&thing->surface);
     if (kind == FOOTING_WOOD) {
         hear_wood(sounds, &thing->shape, strike, ears, out);

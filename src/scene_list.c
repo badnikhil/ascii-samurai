@@ -38,6 +38,7 @@
     SCENE(bamboo) \
     SCENE(trees) \
     SCENE(forest) \
+    SCENE(bamboocut) \
     /*  9 precipitation */ \
     /* 10 water */ \
     SCENE(waterfall) \

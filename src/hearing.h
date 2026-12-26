@@ -13,6 +13,7 @@
  * animals are in nature.h. */
 #ifndef HEARING_H
 #define HEARING_H
+#include "bamboo_sounds.h"
 #include "bandit_sounds.h"
 #include "fight_sounds.h"
 #include "footsteps.h"
@@ -25,6 +26,7 @@ typedef struct {
     Footsteps steps;
     SwordSounds sword;
     StoneSounds stones;
+    BambooSounds bamboo;
     BanditSounds bandits;
     FightSounds fight;
 } Hearing;

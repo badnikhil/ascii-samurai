@@ -54,7 +54,10 @@ static Nearest nearest_on(const Shape *shape, const BladeLine *line);
 static Vec3 across(const BladeLine *line, Vec3 normal);
 static float gap_change(const Shape *shape, const BladeLine *line, float out);
 static bool bites(const BladeWay *way, const Thing *thing, const Touch *touch);
-static float bite(const BladeWay *way, const Thing *thing, float share, BladeStrike *strike);
+static void bite(const BladeWay *way, const Thing *thing, float share, BladeStrike *strike);
+static void note_through(BladeStrike *strike, const BladeThrough *cut);
+static bool is_cut_into(const BladeWay *way, const Thing *thing, ColliderId inside);
+static void forget_after(BladeStrike *strike);
 static float width_inside(const Shape *shape, const BladeLine *line, Nearest deepest);
 static float edge_of_inside(const Shape *shape, const BladeLine *line, float in, float out);
 static void bounce(const BladeWay *way, const Thing *thing, const Touch *touch, BladeStrike *strike,
@@ -72,9 +75,9 @@ BladeStrike blade_strike(const BladeWay *way, ColliderId inside, const Colliders
     const int32_t count = things_near(way, colliders, bodies, things);
     float share = 0;
     for (int32_t i = 0; i < count && strike.kind != STRIKE_STUCK; i++) {
-        if (inside != COLLIDER_NONE && things[i].collider == inside) {
+        if (inside != COLLIDER_NONE && is_cut_into(way, &things[i], inside)) {
             things[i].passed = true;
-            share = bite(way, &things[i], 0, &strike);
+            bite(way, &things[i], 0, &strike);
         }
     }
     while (strike.kind != STRIKE_STUCK && strike.kind != STRIKE_THROWN) {
@@ -84,6 +87,7 @@ BladeStrike blade_strike(const BladeWay *way, ColliderId inside, const Colliders
         }
         Thing *thing = &things[touch.thing];
         thing->passed = true;
+        share = touch.share; /* what is cut next may stand beside it: both at once */
         strike.at = vec3_lerp(line_at(way, thing, touch.share).base,
                               line_at(way, thing, touch.share).tip, touch.at.out);
         strike.at = vec3_add(strike.at, vec3_scale(thing->by, touch.share));
@@ -91,16 +95,31 @@ BladeStrike blade_strike(const BladeWay *way, ColliderId inside, const Colliders
         strike.collider = thing->collider;
         strike.body = thing->body;
         if (bites(way, thing, &touch)) {
-            share = bite(way, thing, touch.share, &strike);
+            bite(way, thing, touch.share, &strike);
         } else {
-            share = touch.share;
             bounce(way, thing, &touch, &strike, bodies);
             if (strike.kind == STRIKE_KNOCKED) {
                 fly_on(bodies, thing->body, (1 - share) * way->dt_s, colliders);
             }
         }
     }
+    forget_after(&strike);
     return strike;
+}
+
+static bool is_cut_into(const BladeWay *way, const Thing *thing, ColliderId inside) {
+    return thing->collider == inside ||
+           (thing->cut_j_per_m2 > 0 && nearest_on(&thing->shape, &way->line[0]).gap_m < 0);
+}
+
+/* What stopped the blade may have done so before it was through another thing beside it. */
+static void forget_after(BladeStrike *strike) {
+    int32_t kept = 0;
+    for (int32_t i = 0; i < strike->through_count; i++) {
+        strike->through[kept] = strike->through[i];
+        kept += strike->through[i].share <= strike->share;
+    }
+    strike->through_count = kept;
 }
 
 float blade_gap_m(const BladeLine *blade, const Colliders *colliders) {
@@ -287,11 +306,13 @@ static bool bites(const BladeWay *way, const Thing *thing, const Touch *touch) {
 }
 
 /* The edge goes through a thing it can cut from `share` of the step on, and pays for the area it
- * lays open. Returns the share at which it is out on the other side, or where its way ends. */
-static float bite(const BladeWay *way, const Thing *thing, float share, BladeStrike *strike) {
-    const float has_j = way->energy_j;
+ * lays open, until it is out on the other side or its way ends. */
+static void bite(const BladeWay *way, const Thing *thing, float share, BladeStrike *strike) {
+    const float has_j = way->energy_j, had_paid_j = strike->energy_j;
     const float tip_m = vec3_len(vec3_sub(way->line[CUT_PIECES].tip, way->line[0].tip));
     const float piece = BITE_STEP_M / fmaxf(tip_m, BITE_STEP_M);
+    const ColliderId was_inside = strike->inside; /* another beside it */
+    BladeThrough cut = { .collider = thing->collider, .is_severed = true };
     strike->kind = STRIKE_THROUGH;
     strike->collider = strike->inside = thing->collider;
     BladeLine line = line_at(way, thing, share);
@@ -299,7 +320,7 @@ static float bite(const BladeWay *way, const Thing *thing, float share, BladeStr
     float width_m = width_inside(&thing->shape, &line, deepest);
     strike->at = vec3_lerp(line.base, line.tip, deepest.out);
     strike->normal = deepest.normal;
-    while (share < strike->share) {
+    while (share < strike->share && !cut.is_out && strike->kind != STRIKE_STUCK) {
         const float next_share = fminf(share + piece, strike->share);
         const BladeLine next = line_at(way, thing, next_share);
         const Vec3 blade = vec3_norm(vec3_sub(next.tip, next.base));
@@ -308,26 +329,33 @@ static float bite(const BladeWay *way, const Thing *thing, float share, BladeStr
         const float width_before_m = width_m;
         deepest = nearest_on(&thing->shape, &next);
         width_m = width_inside(&thing->shape, &next, deepest);
-        const float area_m2 = 0.5f * (width_before_m + width_m) * vec3_len(vec3_cross(by, blade));
+        const Vec3 across = vec3_cross(by, blade);
+        const float area_m2 = 0.5f * (width_before_m + width_m) * vec3_len(across);
         const float cost_j = thing->cut_j_per_m2 * area_m2;
         if (strike->energy_j + cost_j >= has_j) {
             const float paid = cost_j > 0 ? (has_j - strike->energy_j) / cost_j : 0;
             strike->kind = STRIKE_STUCK;
             strike->share = lerpf(share, next_share, paid);
-            strike->speed_left = 0;
-            strike->energy_j = has_j;
-            return strike->share;
         }
-        strike->energy_j += cost_j;
+        strike->energy_j = fminf(strike->energy_j + cost_j, has_j);
         share = next_share;
         line = next;
-        if (deepest.gap_m >= 0) {
-            strike->inside = COLLIDER_NONE;
-            break;
-        }
+        cut.normal = vec3_scale(vec3_norm(across), across.z < 0 ? -1 : 1);
+        cut.is_severed = cut.is_severed && shape_gap(&thing->shape, next.tip).gap_m >= 0;
+        cut.is_out = deepest.gap_m >= 0 && strike->kind != STRIKE_STUCK;
     }
+    strike->inside = cut.is_out ? was_inside : strike->inside;
     strike->speed_left = sqrtf(1 - strike->energy_j / has_j);
-    return share;
+    cut.at = vec3_lerp(line.base, line.tip, deepest.out);
+    cut.share = fminf(share, strike->share);
+    cut.energy_j = strike->energy_j - had_paid_j;
+    note_through(strike, &cut);
+}
+
+static void note_through(BladeStrike *strike, const BladeThrough *cut) {
+    if (strike->through_count < BLADE_THROUGH_MAX) {
+        strike->through[strike->through_count++] = *cut;
+    }
 }
 
 /* metres of the blade that are in the shape */
