@@ -69,6 +69,7 @@ vec4 meadow_at(vec2 at) {
     float hue = clamp(0.5 + 0.30 * sin(at.x * 0.31 - at.y * 0.22 + 1.3 * sin(at.y * 0.4)) + 0.4 * (fine - 0.5), 0.0, 1.0);
     vec3 colour = mix(vec3(0.030, 0.150, 0.088), vec3(0.070, 0.190, 0.050), hue);
     colour *= mix(vec3(1.0), vec3(1.12, 1.05, 0.60), lit_rgb.w); // by day fresh, not mint
+    colour = mix(luminance(colour) * vec3(1.10, 0.92, 1.30), colour, mix(0.55, 1.0, smoothstep(0.22, 0.75, horizon.w))); // in the dusk its green goes first
     return vec4(colour, clamp(0.75 * broad + 0.25 * fine, 0.0, 1.0));
 }
 // Light on grass: nearly all of its colour, or the meadow stays green as at noon under a red sky

@@ -23,7 +23,7 @@ static const Rgbf LIT_NIGHT = { 0.19f, 0.29f, 0.72f }, SHADE_NIGHT = { 0.012f, 0
 static const Rgbf LIT_HIGH = { 1.75f, 1.75f, 1.45f }, SHADE_HIGH = { 0.070f, 0.100f, 0.140f };
 static const Rgbf LIT_HALF = { 2.15f, 1.50f, 0.68f }, SHADE_HALF = { 0.030f, 0.070f, 0.175f };
 static const Rgbf LIT_LOW = { 2.55f, 1.02f, 0.34f }, SHADE_LOW = { 0.052f, 0.048f, 0.205f };
-static const Rgbf LIT_GREY = { 0.72f, 0.78f, 0.85f }, LIT_DUSK = { 0.66f, 0.44f, 1.05f };
+static const Rgbf LIT_GREY = { 0.72f, 0.78f, 0.85f }, LIT_DUSK = { 0.60f, 0.52f, 0.88f };
 #define READABLE_LEAST 0.55f  /* of LIT_NIGHT, without a moon */
 #define LAMPS_OUT_SUN_Z 0.17f /* people light them when the sun is 10 degrees high */
 
@@ -49,7 +49,7 @@ typedef struct {
 static const Grade GRADE_NIGHT = { { 0.72f, 0.94f, 1.42f }, { 1.18f, 0.95f, 0.92f }, 1.08f };
 static const Grade GRADE_HIGH = { { 0.90f, 1.01f, 1.14f }, { 1.03f, 1.00f, 0.95f }, 1.12f };
 static const Grade GRADE_LOW = { { 0.84f, 0.96f, 1.36f }, { 1.14f, 0.97f, 0.86f }, 1.08f };
-static const Grade GRADE_DUSK = { { 1.00f, 0.90f, 1.45f }, { 1.12f, 0.96f, 0.98f }, 1.05f };
+static const Grade GRADE_DUSK = { { 0.94f, 0.94f, 1.36f }, { 1.10f, 0.97f, 0.96f }, 1.05f };
 static const Grade GRADE_GREY = { { 0.92f, 1.01f, 1.14f }, { 0.98f, 1.00f, 1.03f }, 1.02f };
 
 static float level_of_hour(float sun_z);
