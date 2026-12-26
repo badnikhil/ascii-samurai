@@ -220,7 +220,6 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
             hero_swim_pose(&sim->gait.body, &sim->swim, motion.heading_rad, hero->pos.z);
             hero_swim_float_cloth(&sim->swim, &sim->outfit, &sim->gait.body, SIM_DT_S);
         }
-        const SwordSurroundings near = { &sim->terrain, &sim->colliders, &sim->bodies };
         if (whetstone_runs(&sim->whetstone) && sim->whet_pose.kneel.state >= KNEEL_DOWN) {
             sim_whet_body_step(sim, &near);
         } else {

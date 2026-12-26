@@ -34,9 +34,9 @@ case "$place" in
   knocker) s=knocker h=18.5 ;;
   lantern) s=lantern day=226 h=20.6 ;; # by the river: E sets one on the water
   deer)    s=deer h=5.8 ;; # stand still, then B: she bows, and the tame one bows back
-  swim)    s=lake h=11 ;; # walk in: she swims, Shift swims harder
-  leaves)  s=leaves ;; # an autumn garden
-  whetstone) s=whetstone ;; # E at the water: she sharpens her sword
+  swim)    s=lake day=186 h=11 ;; # walk in: she swims, Shift swims harder
+  leaves)  s=leaves day=328 h=15.1 ;; # an autumn garden
+  whetstone) s=whetstone h=21 ;; # E at the water: she sharpens her sword
   koi)     s=koi h=7.6 ;; # X at the edge: she kneels, the keys move her hand, E puts it in
   bandits|bones|core|exchange|fight|fireflies|flat|hero|island|lane|lanterns|meadow|pins|shadows|sky|slash|slope|trees|weather|windtunnel) s=$place ;;
   *) echo "./play knows no \"$place\". Places: village sun sunset lake beach river waterfall house meadow bamboo grove forest dusk knocker lantern deer koi swim leaves whetstone duel take"
