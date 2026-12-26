@@ -20,11 +20,12 @@
 #include "glr_programs.h"
 #include "glr_rain.h"
 #include "glr_rays.h"
-#include "glr_sky_shade.h"
 #include "glr_rings.h"
 #include "glr_sky.h"
+#include "glr_sky_shade.h"
 #include "glr_snow.h"
 #include "glr_textures.h"
+#include "glr_through.h"
 #include "glr_trees.h"
 #include "glr_village.h"
 #include "hero_mesh.h"
@@ -68,7 +69,6 @@ static void draw_sky_shade(const LookScene *look);
 static void draw_shadows(const LookScene *look);
 static void draw_lamp_shadows(const LookScene *look);
 static void draw_picture(const LookScene *look);
-static bool sees_sky(const OrbitView *camera);
 static void draw_mirrored(const LookScene *look);
 static void draw_blended(const LookScene *look);
 static void draw_bodies(const LookScene *look, LookPass pass);
@@ -76,6 +76,7 @@ static void draw_other_bodies(const LookScene *look, LookPass pass);
 static void draw_all_letters(const LookScene *look);
 static void draw_village(const LookScene *look, LookPass pass);
 static void draw_her_under(const LookScene *look);
+static GlrPeople people_of(const LookScene *look);
 static void draw_people(const LookScene *look, ProgramId id, LookPass pass);
 static void develop(const LookScene *look, const GlrLayer *text, GlrTarget target);
 static bool is_off(const LookScene *look, uint32_t trick);
@@ -151,6 +152,7 @@ void glr_look_shutdown(void) {
     glr_sky_shade_shutdown();
     glr_rings_shutdown();
     glr_sky_shutdown();
+    glr_through_shutdown();
     glr_fall_shutdown();
     glr_deer_shutdown();
     memset(&L, 0, sizeof L);
@@ -160,7 +162,8 @@ static bool targets_init(void) {
     return shadow_targets_init() && samples_target_init() && picture_target_init() &&
            glr_glow_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) &&
            glr_rays_init(L.width, L.height) && glr_rings_init() && glr_sky_shade_init() &&
-           glr_sky_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) && her_target_init();
+           glr_sky_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) && her_target_init() &&
+           glr_through_init();
 }
 
 static bool shadow_targets_init(void) {
@@ -324,7 +327,7 @@ static void draw_lamp_shadows(const LookScene *look) {
 }
 
 static void draw_picture(const LookScene *look) {
-    const bool has_sky = sees_sky(&look->camera);
+    const bool has_sky = glr_sky_is_seen(&look->camera);
     const bool is_mirrored = look->terrain->sea_level_m > -1000 || glr_rays_has_mirror(look);
     if ((has_sky || is_mirrored) && !is_off(look, LOOK_SKY)) {
         glBindVertexArray(L.empty_vao);
@@ -357,29 +360,21 @@ static void draw_picture(const LookScene *look) {
     }
     glr_land_draw(look, PASS_PICTURE);
     glr_snow_draw_prints(glr_program(PROGRAM_FOOTPRINTS), look);
+    glBindVertexArray(L.empty_vao);
     if (look->terrain->sea_level_m > -1000) {
-        glBindVertexArray(L.empty_vao);
         glr_program_use(PROGRAM_SEA, PASS_PICTURE);
         glDrawArrays(GL_TRIANGLES, 0, 6);
     }
     if (has_sky) {
-        glBindVertexArray(L.empty_vao);
         glr_sky_draw(glr_program(PROGRAM_SKY), look);
     }
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     if (look->has_mirror) { /* seen through the holes that still water is in the land */
-        glBindVertexArray(L.empty_vao);
         glr_program_use(PROGRAM_POND, PASS_PICTURE);
         glDrawArrays(GL_TRIANGLES, 0, 6);
         draw_mirrored(look);
     }
     draw_blended(look);
-}
-
-/* whether the uppermost row of the picture looks over the horizon: sky.glsl draws nothing below it
- */
-static bool sees_sky(const OrbitView *camera) {
-    return camera->fwd.z + camera->half_view * fabsf(camera->up.z) > -0.02f;
 }
 
 /* what still water shows */
@@ -467,8 +462,12 @@ static void draw_her_under(const LookScene *look) {
     draw_people(look, PROGRAM_HER_UNDER, PASS_PICTURE);
 }
 
+static GlrPeople people_of(const LookScene *look) {
+    return (GlrPeople){ &L.hero, &L.folk, (float)L.height / (2 * look->camera.half_view) };
+}
+
 static void draw_people(const LookScene *look, ProgramId id, LookPass pass) {
-    const GlrPeople people = { &L.hero, &L.folk, (float)L.height / (2 * look->camera.half_view) };
+    const GlrPeople people = people_of(look);
     glr_people_draw(look, &people, id, pass);
 }
 
@@ -480,6 +479,8 @@ static void develop(const LookScene *look, const GlrLayer *text, GlrTarget targe
     glBlitFramebuffer(0, 0, L.width, L.height, 0, 0, L.width, L.height,
                       GL_COLOR_BUFFER_BIT | (is_air_lit || has_rays ? GL_DEPTH_BUFFER_BIT : 0),
                       GL_NEAREST);
+    const GlrPeople people = people_of(look);
+    glr_through_draw(look, &people, &(GlrThroughConfig){ L.samples_fbo, L.width, L.height });
     glBindVertexArray(L.empty_vao);
     if (has_rays) {
         glr_rays_draw(look->quality.of[QUALITY_TRACED]);

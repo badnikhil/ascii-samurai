@@ -12,6 +12,8 @@ void glr_sky_shutdown(void);
 /* The small pictures, into framebuffers of its own: the air, the whole sky for all that mirrors it
  * (UNIT_SKY), and when `is_seen` what the camera sees of it. Not needed with LOOK_SKY off. */
 void glr_sky_make(GLuint program, const LookScene *look, bool is_seen);
+/* whether the uppermost row of the picture looks over the horizon: nothing is drawn below it */
+bool glr_sky_is_seen(const OrbitView *camera);
 /* behind everything that is in the framebuffer already */
 void glr_sky_draw(GLuint program, const LookScene *look);
 #endif

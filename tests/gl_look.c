@@ -52,7 +52,7 @@ TEST_F(Studio, every_trick_can_be_left_out_alone_and_does_something) {
         /* only round a lamp: damp_air_shines_round_a_lantern; or with water, houses, a fish, deer;
          * or in the next test */
         if ((1u << i) & (LOOK_AIR | LOOK_TREES | LOOK_SKY | LOOK_SNOW | LOOK_RAYS | LOOK_RINGS |
-                         LOOK_CATCH | LOOK_DEER | LOOK_SKYSHADE)) {
+                         LOOK_CATCH | LOOK_DEER | LOOK_SKYSHADE | LOOK_THROUGH)) {
             continue;
         }
         REQUIRE(take(fixture, (Change){ .tricks_off = 1u << i, .clouds = &fair }, other));

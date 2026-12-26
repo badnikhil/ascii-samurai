@@ -240,3 +240,7 @@ static void draw_letters(GLuint program) {
                 (float)cols, (float)rows);
     glDrawArraysInstanced(GL_TRIANGLES, 0, CORNERS, cols * rows);
 }
+
+bool glr_sky_is_seen(const OrbitView *camera) {
+    return camera->fwd.z + camera->half_view * fabsf(camera->up.z) > -0.02f;
+}
