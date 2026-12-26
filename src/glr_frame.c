@@ -1,9 +1,11 @@
 #include "glr_frame.h"
 
+#include <stddef.h>
 #include <string.h>
 
 #include "glr_gl.h"
 #include "glr_programs.h"
+#include "glr_sky_shade.h"
 #include "glr_rings.h"
 #include "hero_hat.h"
 
@@ -23,11 +25,13 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
         hat_up, cracks[CRACKS_MAX];
     float quality[QUALITY_GROUPS];
     Vec4 snow_lies, snow, shelter;
+    Vec4 sky_box;
     Vec4 on_rings;
     Vec4 dims, brights;
 } FrameBlock;
 
 static GLuint buffer;
+static Mat4 near_shadow; /* of the block that was sent last */
 
 static Vec4 vec4_of(Vec3 v, float w);
 static Vec4 vec4_of_light(Rgbf c, float w);
@@ -95,6 +99,7 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
         .shock = look->shock,
         .hat = look->hat,
         .hat_up = vec4_of(look->hat_up, HAT_DEEP_M),
+        .sky_box = glr_sky_shade_follow(look),
         .on_rings = glr_rings_place(look),
         .dims = vec4_of_light(light->dims, light->colourful),
         .brights = vec4_of_light(light->brights, look->lamp_eye.blind),
@@ -111,6 +116,13 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
     glBindBuffer(GL_UNIFORM_BUFFER, buffer);
     glBufferData(GL_UNIFORM_BUFFER, sizeof block, &block, GL_STREAM_DRAW);
     glBindBufferBase(GL_UNIFORM_BUFFER, FRAME_BINDING, buffer);
+    near_shadow = block.to_shadow[0];
+}
+
+void glr_frame_lend_shadow(const Mat4 *other) {
+    glBindBuffer(GL_UNIFORM_BUFFER, buffer);
+    glBufferSubData(GL_UNIFORM_BUFFER, offsetof(FrameBlock, to_shadow), sizeof near_shadow,
+                    other ? other : &near_shadow);
 }
 
 static Vec4 vec4_of(Vec3 v, float w) {

@@ -39,6 +39,7 @@ typedef enum {
     UNIT_DEPTH,
     UNIT_SQUARES,
     UNIT_SHELTER,
+    UNIT_SKY_SHADE,
     UNIT_SKY,
     UNIT_RINGS,
     UNIT_COUNT,
@@ -79,6 +80,7 @@ typedef enum {
     PROGRAM_TREE_SIGNS,
     PROGRAM_BAMBOO_CUT, /* stumps and what fell from them */
     PROGRAM_RINGS,
+    PROGRAM_SKY_SHADE,
     PROGRAM_RAYS_TRACE, /* these two: glr_rays.c */
     PROGRAM_RAYS,
     PROGRAM_GLOW,

@@ -35,6 +35,7 @@ layout(std140) uniform Frame {
     vec4 snow_lies;     // how deep, metres, by the sun a place has: none, half, that of level ground, half as much again; 0: no snow
     vec4 snow;          // mm/h that fall; how wet the flakes are; how much is blown into drifts; how much lies on her, 0..1
     vec4 shelter;       // of uShelter: its corner from the origin, 1 / its size, 0: nothing stands anywhere
+    vec4 sky_box;       // of uSkyShade: its corner from the origin, 1 / its side; the height it counts from
     vec4 on_rings;      // where the origin is on uWaves; z: 1 when there are any
     vec4 dims;          // the hour's colour in what is dim; w: how strong all colours are
     vec4 brights;       // and in what is bright; w: how much darker (over 0) the dim is to an eye that comes out of the light, powers of 2
@@ -61,9 +62,10 @@ uniform sampler2D uTuftMap, uTuftNear, uLean, uWind, uRainOnLand;
 uniform sampler2D uFlyLight; // of the fireflies, by the ground under them
 uniform sampler2D uRough;   // its r
 uniform sampler2DShadow uShadowNear, uShadowFar;
+uniform sampler2D uSkyShade; // sky_shade.glsl
 
 const int FILL = 0, LETTERS = 1, LIGHTS = 2, GRASS = 3, SHADOW = 4, CONTACT = 5, RIM = 6, GLOW = 7;
-const int OUTLINE = 8, SEEDS = 9, BLOW = 10, TOE = 11, CLOUDS = 12, AIR = 13, TREES = 14, SKY = 15, RAYS = 17, RINGS = 18, GRADE = 21; // as in look_tricks.h
+const int OUTLINE = 8, SEEDS = 9, BLOW = 10, TOE = 11, CLOUDS = 12, AIR = 13, TREES = 14, SKY = 15, RAYS = 17, RINGS = 18, GRADE = 21, SKYSHADE = 22; // as in look_tricks.h
 bool has(int trick) { return (counts.y & (1 << trick)) == 0; }
 
 uint hash_u(uint x) {
@@ -127,6 +129,7 @@ vec3 normal_at(vec2 xy, float step_m) {
 // what to take from a place's z in the picture so that it counts as `by_m` nearer to the eye
 float nearer_z(float by_m, float w) { return 2.0 * ORBIT_NEAR_M * by_m / max(w, ORBIT_NEAR_M); }
 
+const float SKY_LEAST = 0.06;
 float shadow_tap(sampler2DShadow map, vec3 at) {
     vec2 texel = 1.0 / vec2(textureSize(map, 0));
     float sum = 0.0;
@@ -168,6 +171,17 @@ float contact_at(vec3 pos, vec3 normal) {
     }
     return open;
 }
+// How much of the light of the sky comes down between houses, eaves and trees; 1 in the open. Never for the sun or a lamp.
+float sky_open(vec3 pos) {
+    vec2 uv = (pos.xy - sky_box.xy) * sky_box.z, edge = min(uv, 1.0 - uv);
+    float inside = smoothstep(0.03, 0.15, min(edge.x, edge.y)); // it ends before the picture does, from far away
+    if (inside <= 0.0 || !has(SKYSHADE)) return 1.0;
+    vec4 there = textureLod(uSkyShade, uv, 0.0);
+    float over = pos.z - sky_box.w, open = mix(there.x, there.y, clamp((over - there.w) / 1.5, 0.0, 1.0));
+    open = mix(open, 1.0, smoothstep(-0.5, -0.1, over - there.z)); // it lies on top itself
+    return mix(1.0, mix(SKY_LEAST, 1.0, open), inside);
+}
+vec3 before_wall(vec3 normal) { return normal * 0.3 * smoothstep(0.7, 0.3, normal.z); } // a wall is asked for a little before it, a roof where it is
 vec3 light_on(vec3 pos, vec3 normal, float open) {
     float facing = max(dot(normal, to_light.xyz), 0.0);
     float lit = facing > 0.0 ? lit_at(pos, normal) : 0.0;
@@ -250,12 +264,14 @@ float puddle_at(vec2 xy) { return rain_on(xy).y; }
 // The red that is left in the west after sunset, on what faces there. While the sun is up it does it itself.
 const float AFTERGLOW = 4.0;
 vec3 from_west(vec3 normal) { return glow_rgb.rgb * (AFTERGLOW * (1.0 - to_light.w) * max(dot(normal.xy, to_sun.xy) / max(length(to_sun.xy), 1e-4), 0.0)); }
+// lit: 0 in shadow .. 1; without a sun or moon that throws shadows all of it is light of the sky
+vec3 stage_mixed(float lit, float from_sky) { return mix(shade_rgb.rgb * from_sky, lit_rgb.rgb * mix(from_sky, 1.0, to_light.w), lit); }
 // Without the lamps; open: how much of the sky is over the place; not_shaded: lit_at of it, for whoever asks more than once there
 vec3 stage_unlit(float not_shaded, vec3 pos, vec3 normal, out float open) {
     float faces = clamp(0.35 + 1.1 * dot(normal, to_light.xyz), 0.0, 1.0);
     float lit = not_shaded * max(mix(lit_rgb.w, faces, to_light.w), sky.w);
     open = contact_at(pos, normal);
-    return (mix(shade_rgb.rgb, lit_rgb.rgb, lit) + from_west(normal)) * open;
+    return (stage_mixed(lit, sky_open(pos + before_wall(normal))) + from_west(normal)) * open;
 }
 vec3 stage_unlit(vec3 pos, vec3 normal, out float open) { return stage_unlit(lit_at(pos, normal), pos, normal, open); }
 // of the fireflies; never let it choose a sign, it swells and fades
