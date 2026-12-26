@@ -61,7 +61,7 @@ float silk_tone(float facing) { return mix(0.10, 0.20, lit_rgb.w) + 0.32 * smoot
 vec3 steel(vec3 normal, vec3 to_eye, inout vec3 colour, inout float tone, inout float shine) {
     float keen = fresh.w, scratch = unit(hash_u(uint(abs(vWeave.y * 420.0 + vPlace.x * 31.0)))), rust = 0.5 + 0.5 * sin(vWeave.y * 41.0 + 3.0 * sin(vWeave.y * 17.0));
     vec3 grey = linear(vec3(112, 114, 120)) * mix(0.18, 1.3, scratch * scratch) * mix(vec3(1.0), vec3(0.90, 0.66, 0.52), 0.5 * rust);
-    colour = mix(grey, bandit_paint(BANDIT_STEEL, vPlace, vWeave).rgb * mix(0.22, 1.0, lit_rgb.w), smoothstep(0.0, 0.9, keen)); // a mirror has little light of its own by night
+    colour = mix(grey, bandit_paint(BANDIT_STEEL, vPlace, vWeave).rgb * mix(0.08, 1.0, lit_rgb.w), smoothstep(0.0, 0.9, keen)); // a mirror has little light of its own by night
     tone *= mix(0.60, mix(0.50, 1.0, lit_rgb.w), keen);
     shine *= mix(0.03, 0.30, keen);
     vec3 along = normalize(dFdx(vPos) * dFdx(vPlace.y) + dFdy(vPos) * dFdy(vPlace.y) + 1e-7), thrown = reflect(-to_eye, normal);

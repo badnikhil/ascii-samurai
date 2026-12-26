@@ -280,9 +280,9 @@ static void trunk_for(const Whetstone *whet, WhetPosture *out) {
     case WHET_GRINDS:
         *out = (WhetPosture){ .lean = 1.08f + 0.10f * ahead,
                               .twist = 0.10f + 0.20f * ahead,
-                              .bow = 0.66f + 0.04f * ahead };
+                              .bow = 0.44f + 0.04f * ahead };
         break;
-    case WHET_LOOKS: *out = (WhetPosture){ .lean = 0.22f, .twist = -0.10f, .bow = 0.58f }; break;
+    case WHET_LOOKS: *out = (WhetPosture){ .lean = 0.22f, .twist = -0.10f, .bow = 0.32f }; break;
     default: *out = (WhetPosture){ .lean = 0.20f, .bow = 0.45f }; break;
     }
 }
