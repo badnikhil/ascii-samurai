@@ -8,6 +8,7 @@
 #include "args.h"
 #include "glr.h"
 #include "hearing.h"
+#include "house_sounds.h"
 #include "hud.h"
 #include "input.h"
 #include "input_script.h"
@@ -33,6 +34,7 @@ typedef struct {
     LookScene look; /* the picture of the world view */
     Hearing hearing;
     Nature nature;
+    HouseSounds house_sounds;
     SoundStep heard; /* in the last step */
     bool is_hushed;  /* paused, or another window has the keyboard */
     Sound sound;     /* its mixing side belongs to the sound card's thread */

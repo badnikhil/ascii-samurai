@@ -58,6 +58,7 @@ static bool picture_target_init(void);
 static bool her_target_init(void);
 static void buffers_init(void);
 static void upload(const LookScene *look);
+static void set_cut(const LookCut *cut);
 static void draw_shadows(const LookScene *look);
 static void draw_lamp_shadows(const LookScene *look);
 static void draw_picture(const LookScene *look);
@@ -231,6 +232,7 @@ static void buffers_init(void) {
 static void upload(const LookScene *look) {
     glr_frame_upload(look, L.width, L.height);
     glr_lamps_upload(look);
+    set_cut(&look->cut);
     glr_textures_upload(look);
     glr_unit_activate(UNIT_FLY_LIGHT);
     glr_life_upload_light(&look->life);
@@ -244,6 +246,15 @@ static void upload(const LookScene *look) {
     }
     glr_bamboo_upload(&look->bamboo);
     glr_grass_upload(look);
+}
+
+static void set_cut(const LookCut *cut) {
+    static const ProgramId CUT[] = { PROGRAM_MESH, PROGRAM_THINGS, PROGRAM_RAIN };
+    for (size_t i = 0; i < sizeof CUT / sizeof CUT[0]; i++) {
+        glUseProgram(glr_program(CUT[i]));
+        glUniform4fv(glr_program_place(CUT[i], "uCutIn"), 1, &cut->in.x);
+        glUniform4fv(glr_program_place(CUT[i], "uCutOut"), 1, &cut->out.x);
+    }
 }
 
 static void draw_shadows(const LookScene *look) {

@@ -46,6 +46,7 @@
 #include "fight_world.h"
 #include "hero_cloth.h"
 #include "hero_gait.h"
+#include "hero_seiza.h"
 #include "hero_sit.h"
 #include "hero_sword.h"
 /*  8 vegetation */
@@ -60,6 +61,7 @@
 /* 11 ground */
 /* 12 fire */
 /* 13 objects */
+#include "house.h"
 #include "shock.h"
 #include "thrown_katana.h"
 #include "village.h"
@@ -134,6 +136,7 @@ typedef struct Sim {
     HeroSword sword;        /* the same */
     HeroCloth outfit;       /* her hair and clothes; the same */
     HeroSit sit;            /* zeroed: she is on her feet */
+    HeroSeiza seiza;        /* on her way down to that, and up again */
     bool hero_has_hat;      /* for the 3D view alone */
     Duel duel;              /* while it runs it moves her, her sword and the bandits; keys do not */
     FightWorld fight_world; /* what the ground, the grass and the water make of her power */
@@ -151,6 +154,7 @@ typedef struct Sim {
     /* 12 fire */
     /* 13 objects */
     ThrownKatana thrown;
+    Dwelling house; /* one she can go into; none until a scene builds it */
     Shock shock;     /* of a blade that was stopped */
     Village village; /* none until a scene lays one out; its solid things are in `colliders` */
     /* 14 particles */

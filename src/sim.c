@@ -12,6 +12,7 @@
 #include "rng.h"
 #include "sim_grass.h"
 #include "sim_hero.h"
+#include "sim_house.h"
 
 #define STILL_MPS 0.05f     /* of a stone in a pond */
 #define FALL_ASKS_STEPS 64u /* so often how much it has rained: 40 us */
@@ -145,7 +146,8 @@ void sim_shutdown(Sim *sim) {
  * (16) is view state: the caller steps it after sim_step. */
 void sim_step(Sim *sim, const Input *in) {
     const Input none = input_neutral();
-    in = sim->sit.sits || sim->duel.runs ? &none : in;
+    const Input left = sim_house_step(sim, in);
+    in = sim->sit.sits || sim->duel.runs ? &none : &left;
     /*  1 clock and calendar */
     clock_step(&sim->clock);
     /*  2 sky: under the clouds, so after them */
@@ -263,6 +265,7 @@ uint32_t sim_hash(const Sim *sim) {
         hero_sword_hash(&sim->sword),
         hero_cloth_hash(&sim->outfit),
         hero_sit_hash(&sim->sit),
+        hero_seiza_hash(&sim->seiza),
         duel_hash(&sim->duel),
         fight_world_hash(&sim->fight_world),
         /*  8 vegetation */
@@ -279,6 +282,7 @@ uint32_t sim_hash(const Sim *sim) {
         /* 12 fire */
         /* 13 objects */
         katana_hash(&sim->thrown),
+        house_hash(&sim->house),
         /* 14 particles */
         clippings_hash(&sim->clippings),
         fireflies_hash(&sim->fireflies),

@@ -53,7 +53,7 @@ static float eyes_open_at(float time_s);
 static void collect_set(LookScene *look, const LookFrom *from);
 static void collect_village(LookScene *look, const Village *village);
 static void collect_bamboo(LookScene *look, const LookFrom *from);
-static void collect_lamps(LookScene *look, const Sim *sim);
+static void collect_lamps(LookScene *look, const LookFrom *from);
 static double picture_time_s(const LookFrom *from);
 
 bool look_scene_init(LookScene *look) {
@@ -129,9 +129,10 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     collect_set(look, from);
     collect_living(look, from);
     collect_village(look, &sim->village);
-    collect_lamps(look, sim);
+    collect_lamps(look, from);
     look_things_collect(look, from);
     look_stones_collect(look, from);
+    look_house_collect(look, from);
     collect_bamboo(look, from);
     const LookMoment moment = { look->origin, (1 - from->alpha) * SIM_DT_S,
                                 sim->ground.calendar_day };
@@ -324,7 +325,8 @@ static void collect_village(LookScene *look, const Village *village) {
     }
 }
 
-static void collect_lamps(LookScene *look, const Sim *sim) {
+static void collect_lamps(LookScene *look, const LookFrom *from) {
+    const Sim *sim = from->sim;
     const LampMoment moment = { .sky = sim_sky(sim),
                                 .wind = &sim->wind,
                                 .calendar_day = clock_calendar_day(sim_clock(sim)),
@@ -332,7 +334,9 @@ static void collect_lamps(LookScene *look, const Sim *sim) {
                                 .seed = rng_stream_seed(sim_seed(sim), RNG_STREAM_LAMPS),
                                 .dusk = look->light.lamps,
                                 .origin = look->origin,
-                                .her = look->her };
+                                .her = look->her,
+                                .door_open_m = lerpf(sim->house.prev_open_m, sim->house.open_m,
+                                                     from->alpha) };
     look_lamps_collect(&look->lamps, &look->set, &moment);
     look->lamps.haze = look_lamp_haze(atmosphere_relative_humidity(sim_atmosphere(sim)));
 }

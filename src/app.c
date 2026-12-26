@@ -34,6 +34,7 @@ bool app_init(App *app) {
         start_world(app)) {
         app->look.crew = crew_start(HANDS);
         hearing_init(&app->hearing, &app->scene.sim);
+        house_sounds_init(&app->house_sounds, &app->scene.sim);
         nature_init(&app->nature, &app->scene.sim);
         sound_init(&app->sound, app->ui.settings.seed);
         return true;
@@ -225,6 +226,7 @@ static void app_hear(App *app) {
     hearing_step(&app->hearing, &from, &app->heard);
     app->heard.loudness = loudness_of(app);
     nature_hear(&app->nature, &from, &app->heard);
+    house_sounds_hear(&app->house_sounds, &from, &app->heard);
     sound_post(&app->sound, &app->heard); /* lost where nobody listens */
 }
 

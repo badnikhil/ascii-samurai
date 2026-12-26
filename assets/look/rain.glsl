@@ -43,6 +43,7 @@ vec2 top_at(vec2 xy) { // its height from the origin, and what it is
     vec2 top = texelFetch(uTops, cell, 0).rg;
     return vec2(top.r - origin.z, top.g);
 }
+bool is_open_house() { return uCutIn.w != 0.0; } // no rain on the roof that is not drawn
 float grass_at(vec2 xy) { vec4 tuft = tuft_at(xy, vec2(0.0)); return tuft.g * 2.55 * step(0.1, tuft.r); }
 float px_per_m(vec3 pos) { return screen.z / max(dot(pos - eye.xyz, fwd.xyz), 0.1); }
 // close by a letter is larger, but by less than the thing: rain stays fine
@@ -85,7 +86,8 @@ void falling(bool is_streak, bool is_far) {
     float down = part * HIGH_M;
     vec3 speed = vec3(uRain.yz * (is_streak ? 0.9 : 1.15), -1.0) * fast;
     vec3 pos = vec3(uTile.xy + start * uTile.z + speed.xy / fast * (down - 0.6 * HIGH_M), uRain.w + HIGH_M - down);
-    if (pos.z < top_at(pos.xy).x) return;
+    vec2 under = top_at(pos.xy);
+    if (pos.z < under.x || (under.y == ROOF && is_open_house())) return;
     if (is_far && draw() > smoothstep(1.0, 1.4, dot(pos - eye.xyz, fwd.xyz) / dot(her.xyz - eye.xyz, fwd.xyz))) return;
     float begins = clamp(down / FADES_M, 0.0, 1.0);
     bright = mix(0.30, 1.0, bright * bright) * begins;
@@ -118,6 +120,7 @@ void landing(bool is_ring) {
     lottery ^= hash_u(uint(int(floor(turns))));
     vec2 xy = uTile.xy + vec2(draw(), draw()) * uTile.z, top = top_at(xy);
     float strong = draw(), other = draw();
+    if (top.y == ROOF && is_open_house()) return;
     uint each = hash_u(lottery + uint(nth) * 101u);
     vec3 pos = vec3(xy, top.x);
     bool is_water = top.y == WATER || (top.y == GROUND && (pond_at(xy) < 0.97 || puddle_at(xy) > 0.0));
@@ -166,6 +169,7 @@ void landing(bool is_ring) {
 }
 // Along the lower edge of a roof hangs a row of drops; each fills, lets go and falls faster and faster.
 void drip() {
+    if (uDeep == 0.0 && is_open_house()) return;
     const float APART_M = 0.09;
     lottery = hash_u(uint(gl_InstanceID) + uint(int(uEdge.z * 13.0)) * 977u);
     int nth = gl_VertexID / 4;

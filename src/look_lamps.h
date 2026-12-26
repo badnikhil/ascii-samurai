@@ -23,6 +23,9 @@ LampMark look_lamps_mark(const LookSet *set);
 void look_lamps_own(LookSet *set, LampMark since, uint8_t house);
 void look_lamps_is_flame(LookSet *set);
 void look_lamps_is_in_room(LookSet *set); /* a flame with walls round it */
+void look_lamps_is_hearth(LookSet *set);
+/* what was added since the mark is the door that LampMoment.door_open_m moves to the west */
+void look_lamps_slides(LookSet *set, LampMark since);
 void look_lamps_hangs(LookSet *set, float cord_m);
 typedef struct {
     Vec3 left_up, right_up, left_low; /* its paper, seen from outside */
@@ -49,6 +52,7 @@ typedef struct {
     Vec4 state[LOOK_LAMPS];          /* tilt east and north, height of the hook, 0 out .. 1 lit */
     LampLight lights[LAMPS_SHINING]; /* a lamp keeps its place here as long as it is near */
     float haze;                      /* look_lamp_haze */
+    float door_open_m;               /* of LampMoment */
 } LookLamps;
 
 typedef struct {
@@ -59,6 +63,7 @@ typedef struct {
     uint32_t seed;       /* of RNG_STREAM_LAMPS */
     float dusk;          /* LookLight.lamps */
     Vec3 origin, her;    /* metres in the world */
+    float door_open_m;   /* so far the sliding door of the set is open */
 } LampMoment;
 void look_lamps_collect(LookLamps *lamps, const LookSet *set, const LampMoment *moment);
 

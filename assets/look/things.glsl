@@ -84,13 +84,13 @@ vec3 seen_in_set(int stuff, float facing, vec3 stage) {
         vec3(0.10, 0.26, 0.09), vec3(0.24, 0.34, 0.08), vec3(0.48, 0.50, 0.20), vec3(0.75, 0.16, 0.30), vec3(0.36, 0.22, 0.80), vec3(0.50, 0.42, 0.33));
     float tone = aPlace.y, burns = paper_lit(aLamp);
     vec3 seen = MADE_OF[min(stuff - SHOJI, 17)] * stage * tone * 0.8;
-    if (stuff == SHOJI) seen = mix(vec3(0.98, 0.90, 0.74) * (0.86 + 0.14 * stage) * no_light_behind(), mix(vec3(0.95, 0.27, 0.045), vec3(1.60, 0.92, 0.38), clamp(tone - 0.2, 0.0, 1.0)) * tone, burns) * mix(0.29, 0.72, burns);
+    if (stuff == SHOJI) seen = mix(vec3(0.98, 0.90, 0.74) * (0.86 + 0.14 * stage) * no_light_behind(), mix(vec3(0.95, 0.27, 0.045), vec3(1.60, 0.92, 0.38), clamp(tone - 0.2, 0.0, 1.0)) * tone * mix(0.13, 1.0, aLamps.x), burns) * mix(0.29, 0.72, burns);
     if (stuff == LANTERN) seen = mix(vec3(1.0, 0.94, 0.80) * (0.76 + 0.15 * stage) * no_light_behind(), mix(vec3(0.95, 0.16, 0.02), vec3(2.0, 0.95, 0.32), pow(clamp(facing, 0.0, 1.0), 1.5)) * tone, burns) * mix(0.29, 0.56, burns);
     // what the sky throws in under the eaves by day; and tiles that do not outshine her
     if (stuff == SET_WOOD || stuff == SET_TATAMI) seen *= mix(stuff == SET_WOOD ? 2.3 : 3.0, stuff == SET_WOOD ? 0.80 : 1.0, lamps_left());
     if (stuff == SET_STONE || stuff == WARM_STONE) seen *= mix(0.55, 1.0, lamps_left()) * min(1.0, 0.24 / max(luminance(seen), 1e-3)); // the sill beside a flame outshone her
     if (stuff == SET_TILE) seen *= mix(0.40, 0.65, lamps_left());
-    if (stuff == FLAME) seen = vec3(2.0, 1.1, 0.35) * tone;
+    if (stuff == FLAME) seen = vec3(2.0, 1.1 * min(tone, 1.0), 0.35 * tone * tone) * tone; // the cooler the redder
     return seen;
 }
 
@@ -110,7 +110,7 @@ void main() {
     vec3 across = normalize(cross(aNormal, aGrain));
     float any = unit(aSeed), other = unit(hash_u(aSeed ^ 5u));
     float open;
-    vec3 unlit = stage_unlit(pos + aNormal * 0.02, aNormal, open), lamps = lamp_seen(aLamps.x);
+    vec3 unlit = stage_unlit(pos + aNormal * 0.02, aNormal, open), lamps = lamp_seen(stuff == SHOJI ? 0.0 : aLamps.x);
     unlit += vec3(0.80, 0.90, 1.15) * 0.22 * max(facing, 0.0); // the side to the eye is never quite black
     vec3 stage = unlit + (lamps + fly_lit(pos)) * mix(0.35, 1.0, open);
     vec3 still = unlit + lamp_seen_still(aLamps.y) * mix(0.35, 1.0, open); // chooses the sign
@@ -134,7 +134,7 @@ void main() {
     if (stuff == NEEDLE) seen *= min(1.0, mix(0.70, 0.33, lit_rgb.w) / max(luminance(seen), 1e-3)); // no single needle glows, by day none outshines her
     if (stuff == FLAG || stuff == ROCK) seen *= mix(1.0, 0.42, lit_rgb.w); // or they outshine her
     bool is_sign = stuff == NEEDLE || stuff == BARK; // it turns to the eye
-    float size = is_sign ? 1.0 - uMirror : facing < 0.04 ? 0.0 : 1.0; // the pine is left out of the water
+    float size = is_sign ? 1.0 - uMirror : facing < 0.04 || is_cut_away(pos) ? 0.0 : 1.0; // the pine is left out of the water
     vAt = corner * 0.5 + 0.5;
     if (is_sign) { // in the plane of the picture, or it is squeezed
         across = normalize(cross(way, aGrain));

@@ -18,6 +18,7 @@
 #include "look_fall.h"
 #include "look_folk.h"
 #include "look_grass.h"
+#include "look_house.h"
 #include "look_lamps.h"
 #include "look_land.h"
 #include "look_life.h"
@@ -80,6 +81,7 @@ typedef struct LookScene {
     LookSet set; /* mesh: owned. Built once, when `dressed_by` changes */
     void (*dressed_by)(LookSet *set);
     VillageLook village; /* owned */
+    LookCut cut;         /* of the house she is in */
     LookLamps lamps;     /* of the set, at this moment */
     const Terrain *terrain;
     LookLand land;  /* owned */
