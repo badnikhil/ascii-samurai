@@ -50,9 +50,11 @@ TEST_F(Studio, every_trick_can_be_left_out_alone_and_does_something) {
     REQUIRE(take(fixture, (Change){ .clouds = &fair }, whole));
     for (int32_t i = 0; i < LOOK_TRICK_COUNT; i++) {
         /* only round a lamp: damp_air_shines_round_a_lantern; or with water, houses, a fish, deer;
-         * or in the next test */
+         * or in the next test. Leaves (app.c gives them to the picture) and the drops of a skipped
+         * stone are in no picture here */
         if ((1u << i) & (LOOK_AIR | LOOK_TREES | LOOK_SKY | LOOK_SNOW | LOOK_RAYS | LOOK_RINGS |
-                         LOOK_CATCH | LOOK_DEER | LOOK_SKYSHADE | LOOK_THROUGH)) {
+                         LOOK_CATCH | LOOK_DEER | LOOK_SKYSHADE | LOOK_THROUGH | LOOK_REEDS |
+                         LOOK_LEAVES | LOOK_SKIM)) {
             continue;
         }
         REQUIRE(take(fixture, (Change){ .tricks_off = 1u << i, .clouds = &fair }, other));
@@ -64,7 +66,7 @@ TEST_F(Studio, every_trick_can_be_left_out_alone_and_does_something) {
     }
 }
 
-TEST(trees_sky_and_snow_can_be_left_out_where_there_are_some) {
+TEST(what_only_some_places_have_can_be_left_out_there) {
     static const struct {
         const char *scene;
         uint32_t trick;
@@ -72,6 +74,7 @@ TEST(trees_sky_and_snow_can_be_left_out_where_there_are_some) {
         bool in_snow;
     } SEEN[] = { { "trees", LOOK_TREES, 0.75f, false },
                  { "meadow", LOOK_SKY, -0.05f, false },
+                 { "skim", LOOK_REEDS, 0.30f, false },
                  { "meadow", LOOK_SNOW, 0.75f, true } };
     static Studio studio;
     for (size_t i = 0; i < sizeof SEEN / sizeof SEEN[0]; i++) {
