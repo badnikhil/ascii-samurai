@@ -406,7 +406,7 @@ static void add_paper_lantern(Site3 *site, Vec3 hook) {
                                 { right.x, right.y, top - 0.05f },
                                 { left.x, left.y, low },
                                 { right.x, right.y, low } },
-                     FACE_PAPER, 1);
+                     FACE_LANTERN, 1);
     }
     if (site->look->lamp_count < VILLAGE_LAMPS_MAX) {
         const Vec2 at = vec2_sub(plot_to_world(&site->plot, (Vec2){ hook.x, hook.y }),

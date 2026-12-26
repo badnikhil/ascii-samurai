@@ -31,7 +31,7 @@ BENCH(hearing_step, "hearing (a walk in the meadow)", BENCH_PART, HEARING_BUDGET
     }
     hearing_init(&hearing, &scene.sim);
     while (bench_next_frame(bench)) {
-        const HearingFrom from = { &scene.sim, { 1, 0 }, NULL };
+        const HearingFrom from = { &scene.sim, { 1, 0 }, NULL, NULL };
         SoundStep heard;
         walk_on(&scene, (uint32_t)bench->frame);
         bench_begin(bench);
@@ -89,7 +89,7 @@ BENCH(nature_hear, "nature (lane, a light rain by night)", BENCH_PART, NATURE_BU
     }
     nature_init(&nature, &scene.sim);
     while (bench_next_frame(bench)) {
-        const HearingFrom from = { &scene.sim, { 1, 0 }, scene.def->paved_at };
+        const HearingFrom from = { &scene.sim, { 1, 0 }, scene.def->paved_at, NULL };
         SoundStep heard = { 0 };
         walk_on(&scene, (uint32_t)bench->frame);
         scene.sim.atmosphere.rain_rate_mm_h = 0.1f;

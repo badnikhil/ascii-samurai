@@ -27,6 +27,7 @@
 /* Coming to rest: v^2 = 2 a s, as gently as people slow down before a door. */
 #define ARRIVES_MPS2 0.55f
 #define ARRIVES_LEAST_MPS 0.45f /* below it no stride would carry her on */
+#define FELT_M 2.6f /* so far before it is lit a lamp begins to glow: two seconds of her way */
 #define ARRIVED_M 0.10f
 
 typedef struct {
@@ -54,6 +55,7 @@ static Vec2 begin_of_way(const Take *take, int32_t way);
 static Vec2 point_ahead(const Take *take, int32_t way, float along_m);
 static float speed_on(const TakeWay *way, float left_m);
 static void give_cues(const Take *take, TakeRun *run, Scene *scene, float at_s);
+static void warm_lamp(const TakeRun *run, LampOrders *lamps, const TakeCue *cue, Vec2 her_m);
 static bool is_due(const TakeCue *cue, Vec2 her_m, float at_s);
 static void turn_her_head(const TakeRun *run, Sim *sim);
 static void begin_to_fill(TakeRun *run, const Snow *snow, float in_s);
@@ -382,6 +384,9 @@ static void give_cues(const Take *take, TakeRun *run, Scene *scene, float at_s) 
     const double now_s = sim_time_s(&scene->sim);
     for (int32_t i = 0; i < take->cue_count; i++) {
         const TakeCue *cue = &take->cues[i];
+        if (cue->what == TAKE_LIGHT && cue->by_distance) {
+            warm_lamp(run, lamps, cue, her);
+        }
         if (run->done[i] || !is_due(cue, her, at_s)) {
             continue;
         }
@@ -400,6 +405,13 @@ static void give_cues(const Take *take, TakeRun *run, Scene *scene, float at_s) 
         case TAKE_FILL: begin_to_fill(run, &scene->sim.snow, cue->at_m.x); break;
         }
     }
+}
+
+/* It feels her come from some steps away, and grows cold behind her. */
+static void warm_lamp(const TakeRun *run, LampOrders *lamps, const TakeCue *cue, Vec2 her_m) {
+    const Vec2 place = { cue->at_m.x, cue->at_m.y };
+    const float left_m = vec2_len(vec2_sub(place, her_m)) - cue->when;
+    lamp_orders_warm(lamps, vec2_add(run->from_m, place), 1 - left_m / FELT_M);
 }
 
 static bool is_due(const TakeCue *cue, Vec2 her_m, float at_s) {

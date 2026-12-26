@@ -59,6 +59,9 @@ void villager_lantern_tell(Villagers *all, const VillagersAround *around, int32_
 }
 
 void villagers_keep_lanterns(Villagers *all, const VillagersAround *around, bool jumped) {
+    if (all->count == 0) { /* nobody lives here */
+        return;
+    }
     for (int32_t i = 0; i < around->village->post_count; i++) {
         if (jumped) {
             villager_lantern_tell(all, around, i, around->sun_z < NIGHT_FROM);

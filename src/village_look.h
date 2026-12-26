@@ -35,7 +35,8 @@ typedef enum {
     FACE_CANE, /* of fences and racks */
     FACE_WHITE,
     FACE_LOGS, /* firewood, seen from its ends */
-    FACE_STEP  /* a round flat stone to walk on, cut out of its face */
+    FACE_STEP, /* a round flat stone to walk on, cut out of its face */
+    FACE_LANTERN /* paper on ribs, with a crest, light behind it as in FACE_PAPER */
 } FaceStuff;
 
 typedef struct {         /* as the shader reads it */

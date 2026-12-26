@@ -17,6 +17,9 @@
 /* a smaller picture halves the HUD cells, or the panels do not fit */
 #define HUD_FULL_CELL_MIN_FB_W 960
 #define HUD_FULL_CELL_MIN_FB_H 540
+/* TASTE: a take is heard from so far on the way from its camera to her, as a film is: at the camera
+ * her steps would be lost for most of her way, at her ears she would never come nearer */
+#define MICROPHONE_TO_HER 0.65f
 #define HANDS 3 /* threads that help with a picture: with ours one for each core */
 
 static void use_baked_cell_size(Settings *s);
@@ -229,8 +232,10 @@ static void run_take_up(App *app) {
     }
     take_begin(&app->args.take, &app->take, &app->scene);
     const int32_t steps = (int32_t)(app->args.take.lead_s * SIM_HZ);
+    static float unheard[2 * (SOUND_HZ / SIM_HZ)];
     for (int32_t i = 0; i < steps; i++) {
         app_step_take(app);
+        sound_mix(&app->sound, unheard, SOUND_HZ / SIM_HZ); /* no card plays yet */
     }
 }
 
@@ -256,9 +261,13 @@ void app_step_built_in_script(App *app) {
 }
 
 static void app_hear(App *app) {
+    const Vec3 microphone =
+        vec3_lerp(app->scene.orbit.tripod.eye, app->scene.sim.gait.body.joint[JOINT_HEAD],
+                  MICROPHONE_TO_HER);
     /* the flat views do not show what the scene painted on its ground */
     const HearingFrom from = { &app->scene.sim, scene_screen_right(&app->scene),
-                               scene_is_world_view(&app->scene) ? app->scene.def->paved_at : NULL };
+                               scene_is_world_view(&app->scene) ? app->scene.def->paved_at : NULL,
+                               app->args.has_take ? &microphone : NULL };
     hearing_step(&app->hearing, &from, &app->heard);
     app->heard.loudness = loudness_of(app);
     nature_hear(&app->nature, &from, &app->heard);

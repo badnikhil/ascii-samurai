@@ -84,7 +84,7 @@ static inline StepsHeard go_by(Walk *walk, const Input *in) {
     const Foot *foot = walk->sim.gait.foot;
     const bool was_down[SIDE_COUNT] = { foot[0].planted, foot[1].planted };
     sim_step(&walk->sim, in);
-    hearing_step(&walk->hearing, &(HearingFrom){ &walk->sim, EAST, paved }, &walk->heard);
+    hearing_step(&walk->hearing, &(HearingFrom){ &walk->sim, EAST, paved, NULL }, &walk->heard);
     StepsHeard heard = { .sounds = walk->heard.strike_count, .softest_pa = INFINITY };
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         heard.landings += foot[side].planted && !was_down[side];

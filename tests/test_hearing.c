@@ -168,7 +168,7 @@ TEST_F(Walk, dry_winter_grass_is_louder_and_wet_grass_quieter) {
     sow_all(&fixture->sim.grass, 60);
     wind_set_mean(&fixture->sim.wind, (Vec2){ 6, 0 });
     go(fixture, REST, false, SECONDS(1));
-    const HearingFrom from = { &fixture->sim, EAST, NULL };
+    const HearingFrom from = { &fixture->sim, EAST, NULL, NULL };
     const float summer = fixture->heard.bed[SOUND_BED_GRASS].pa.left;
     fixture->sim.atmosphere.rain_rate_mm_h = 3;
     hearing_step(&fixture->hearing, &from, &fixture->heard);
@@ -302,7 +302,7 @@ TEST(same_seed_gives_the_same_samples_and_the_sim_does_not_notice) {
         scene_step(&scenes[2], &in); /* nobody listens here */
         for (int32_t run = 0; run < 2; run++) {
             scene_step(&scenes[run], &in);
-            const HearingFrom from = { &scenes[run].sim, EAST, NULL };
+            const HearingFrom from = { &scenes[run].sim, EAST, NULL, NULL };
             SoundStep heard;
             hearing_step(&hearings[run], &from, &heard);
             heard.loudness = 1;

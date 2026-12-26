@@ -21,7 +21,7 @@ TEST(a_lamp_that_is_lit_flares_and_settles) {
     CHECK(lamp_orders_light(&orders, (Vec2)HERE, 10));
     CHECK_NEAR(lamp_orders_lit(&orders, (Vec2)HERE, 10, 0), 0, 0);
     CHECK(lamp_orders_lit(&orders, (Vec2)HERE, 10.12, 0) > 1.4f);
-    CHECK_NEAR(lamp_orders_lit(&orders, (Vec2)HERE, 12, 0), 1, 1e-3);
+    CHECK_NEAR(lamp_orders_lit(&orders, (Vec2)HERE, 14, 0), 1, 1e-3);
 }
 
 TEST(a_lamp_that_is_put_out_leaps_and_dies) {
@@ -31,6 +31,19 @@ TEST(a_lamp_that_is_put_out_leaps_and_dies) {
     CHECK(lamp_orders_lit(&orders, (Vec2)HERE, 10.035, 1) > 1.3f);
     CHECK_NEAR(lamp_orders_lit(&orders, (Vec2)HERE, 11, 1), 0, 1e-3);
     CHECK_NEAR(lamp_orders_lit(&orders, (Vec2)HERE, 10.035, 0), 0, 0); /* it was out already */
+}
+
+TEST(a_wick_glows_before_it_is_lit_and_the_flame_begins_there) {
+    orders = (LampOrders){ 0 };
+    CHECK(lamp_orders_put_out(&orders, (Vec2)HERE, 0));
+    lamp_orders_warm(&orders, (Vec2)HERE, 1);
+    const float glow = lamp_orders_lit(&orders, (Vec2)HERE, 5, 0);
+    CHECK(glow > 0.1f && glow < 0.5f);
+    CHECK(lamp_orders_light(&orders, (Vec2)HERE, 5));
+    CHECK_NEAR(lamp_orders_lit(&orders, (Vec2)HERE, 5, 0), glow, 1e-6);
+    CHECK(lamp_orders_put_out(&orders, (Vec2)HERE, 9));
+    lamp_orders_warm(&orders, (Vec2)HERE, 0);
+    CHECK_NEAR(lamp_orders_lit(&orders, (Vec2)HERE, 11, 0), 0, 1e-3);
 }
 
 TEST(the_same_order_again_changes_nothing_and_another_one_follows_the_last) {

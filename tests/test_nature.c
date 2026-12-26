@@ -34,7 +34,7 @@ TEST_F(Outdoors, everything_has_its_side) {
     for (int32_t i = 0; i < SECONDS(60); i++) {
         SoundStep steps[2] = { 0 };
         for (int32_t side = 0; side < 2; side++) {
-            const HearingFrom from = { &fixture->sim, { side == 0 ? 1 : -1, 0 }, NULL };
+            const HearingFrom from = { &fixture->sim, { side == 0 ? 1 : -1, 0 }, NULL, NULL };
             nature_hear(&natures[side], &from, &steps[side]);
         }
         CHECK_INT(steps[0].strike_count, steps[1].strike_count);
@@ -60,7 +60,7 @@ TEST_F(Outdoors, every_part_is_wired_in) {
     nature_init(&nature, &fixture->sim);
     bool heard[SOUND_BEDS] = { false };
     int32_t chirps = 0, drops = 0;
-    const HearingFrom from = { &fixture->sim, { 1, 0 }, NULL };
+    const HearingFrom from = { &fixture->sim, { 1, 0 }, NULL, NULL };
     for (int32_t i = 0; i < SECONDS(60); i++) {
         SoundStep step = { 0 };
         nature_hear(&nature, &from, &step);
@@ -91,7 +91,7 @@ static Mixed mix_of(const Outdoors *o, int32_t seconds) {
     hearing_init(&hearing, &o->sim);
     nature_init(&nature, &o->sim);
     sound_init(&sound, 1);
-    const HearingFrom from = { &o->sim, { 1, 0 }, NULL };
+    const HearingFrom from = { &o->sim, { 1, 0 }, NULL, NULL };
     int32_t bent = 0;
     for (int32_t i = 0; i < SECONDS(seconds); i++) {
         SoundStep step;
@@ -146,7 +146,7 @@ TEST(nature_gives_the_same_samples_again_and_the_sim_does_not_notice) {
         scene_step(&scenes[2], &in);
         for (int32_t run = 0; run < 2; run++) {
             scene_step(&scenes[run], &in);
-            const HearingFrom from = { &scenes[run].sim, { 1, 0 }, scenes[run].def->paved_at };
+            const HearingFrom from = { &scenes[run].sim, { 1, 0 }, scenes[run].def->paved_at, NULL };
             SoundStep heard = { .loudness = 1 };
             nature_hear(&natures[run], &from, &heard);
             CHECK(sound_post(&sounds[run], &heard));

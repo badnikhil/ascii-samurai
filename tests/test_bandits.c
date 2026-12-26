@@ -98,7 +98,7 @@ TEST_F(Men, all_go_down_heavy_last_and_their_swords_lie_flat_on_the_ground) {
     Bandits *bandits = &fixture->scene.sim.bandits;
     Hearing hearing;
     SoundStep heard;
-    const HearingFrom from = { &fixture->scene.sim, { 1, 0 }, NULL };
+    const HearingFrom from = { &fixture->scene.sim, { 1, 0 }, NULL, NULL };
     hearing_init(&hearing, from.sim);
     fixture->scene.def->on_key(&fixture->scene.sim, 0);
     go_on(fixture, 1);
