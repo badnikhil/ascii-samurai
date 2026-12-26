@@ -29,7 +29,6 @@
 #include "glr_village.h"
 #include "hero_mesh.h"
 
-#define VERTICES_PER_LETTER 6
 #define SEEDS 420
 
 typedef struct {
@@ -74,10 +73,8 @@ static void draw_mirrored(const LookScene *look);
 static void draw_blended(const LookScene *look);
 static void draw_bodies(const LookScene *look, LookPass pass);
 static void draw_other_bodies(const LookScene *look, LookPass pass);
-static void draw_mesh(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from, LookPass pass);
 static void draw_all_letters(const LookScene *look);
 static void draw_village(const LookScene *look, LookPass pass);
-static void draw_things(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from);
 static void draw_her_under(const LookScene *look);
 static void draw_people(const LookScene *look, ProgramId id, LookPass pass);
 static void develop(const LookScene *look, const GlrLayer *text, GlrTarget target);
@@ -339,6 +336,7 @@ static void draw_picture(const LookScene *look) {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     draw_people(look, PROGRAM_HER, PASS_PICTURE);
     draw_other_bodies(look, PASS_PICTURE);
+    glr_deer_draw(look, PASS_PICTURE);
     draw_village(look, PASS_PICTURE);
     glr_bamboo_draw(look, PASS_PICTURE, L.work->blades);
     if (!is_off(look, LOOK_TREES)) {
@@ -443,34 +441,19 @@ static void draw_bodies(const LookScene *look, LookPass pass) {
         draw_people(look, pass == PASS_PICTURE ? PROGRAM_MESH : PROGRAM_MESH_SHADOW, pass);
     }
     draw_other_bodies(look, pass);
-}
-
-static void draw_other_bodies(const LookScene *look, LookPass pass) {
-    draw_mesh(&L.things, &look->things, (Vec3){ 0, 0, 0 }, pass);
-    draw_mesh(&L.set, &look->set.mesh, vec3_sub(look->set.at, look->origin), pass);
-    glr_program_use(PROGRAM_FALL_ROCK, pass);
-    glr_fall_draw_rock(glr_program(PROGRAM_FALL_ROCK), look, pass == PASS_PICTURE);
     glr_deer_draw(look, pass);
 }
 
-static void draw_mesh(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from, LookPass pass) {
-    const ProgramId program = pass == PASS_PICTURE ? PROGRAM_MESH : PROGRAM_MESH_SHADOW;
-    glr_program_use(program, pass);
-    glUniform3f(glr_program_place(program, "uFrom"), from.x, from.y, from.z);
-    glBindVertexArray(buffers->mesh_vao);
-    glDrawElements(GL_TRIANGLES, mesh->index_count, GL_UNSIGNED_INT, NULL);
+static void draw_other_bodies(const LookScene *look, LookPass pass) {
+    glr_mesh_draw(&L.things, &look->things, (Vec3){ 0, 0, 0 }, pass);
+    glr_mesh_draw(&L.set, &look->set.mesh, vec3_sub(look->set.at, look->origin), pass);
+    glr_program_use(PROGRAM_FALL_ROCK, pass);
+    glr_fall_draw_rock(glr_program(PROGRAM_FALL_ROCK), look, pass == PASS_PICTURE);
 }
 
 static void draw_all_letters(const LookScene *look) {
-    draw_things(&L.things, &look->things, (Vec3){ 0, 0, 0 });
-    draw_things(&L.set, &look->set.mesh, vec3_sub(look->set.at, look->origin));
-}
-
-static void draw_things(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from) {
-    glr_program_use(PROGRAM_THINGS, PASS_PICTURE);
-    glUniform3f(glr_program_place(PROGRAM_THINGS, "uFrom"), from.x, from.y, from.z);
-    glBindVertexArray(buffers->letter_vao);
-    glDrawArraysInstanced(GL_TRIANGLES, 0, VERTICES_PER_LETTER, mesh->letter_count);
+    glr_mesh_draw_letters(&L.things, &look->things, (Vec3){ 0, 0, 0 });
+    glr_mesh_draw_letters(&L.set, &look->set.mesh, vec3_sub(look->set.at, look->origin));
 }
 
 /* What her letters are chosen by: her light and her forms as the eye sees them, a pixel each. */

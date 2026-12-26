@@ -140,7 +140,7 @@ void main() {
     if (is_torn(0.0)) discard;
     vec3 normal = normalize(vNormal), to_eye = normalize(seen_from() - vPos);
     vec2 dWx = vec2(dFdx(vWeave.x), dFdx(vWeave.y)), dWy = vec2(dFdy(vWeave.x), dFdy(vWeave.y));
-    float level = GAIN * log(USUAL_M / length(eye.xyz - her.xyz)) / log(FINER), whole = floor(level);
+    float level = GAIN * log(USUAL_M / eye.w) / log(FINER), whole = floor(level);
     float next = smoothstep(0.40, 0.60, level - whole), tall_m = LETTER_M * pow(FINER, -whole);
     Sheet sheet = signs(next < 1.0 ? tall_m : tall_m / FINER, dWx, dWy, normal);
     if (next > 0.0 && next < 1.0) { // both only while one size gives way to the other

@@ -5,7 +5,10 @@
 #include <stdint.h>
 
 #include "glr_gl.h"
+#include "glr_programs.h"
 #include "look_scene.h"
+
+#define VERTICES_PER_LETTER 6
 
 typedef struct { /* a mesh on the card */
     GLuint vertices, indices, letters, letter_lamps, mesh_vao, letter_vao;
@@ -25,4 +28,7 @@ void glr_bones_shutdown(void);
 void glr_mesh_upload_folk(MeshBuffers *buffers, const LookScene *look);
 /* her mesh, and her bones into the block Bones, which it binds */
 void glr_mesh_upload_her(MeshBuffers *buffers, const LookScene *look);
+/* `from`: where the mesh counts from, from the picture's origin */
+void glr_mesh_draw(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from, LookPass pass);
+void glr_mesh_draw_letters(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from);
 #endif
