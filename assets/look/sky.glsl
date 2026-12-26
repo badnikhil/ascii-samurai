@@ -9,6 +9,7 @@ uniform vec4 uCloudsAt;       // where the origin is on their map; how high they
 uniform vec2 uCloudsGo;       // m/s
 uniform vec4 uDeck;           // how far the clouds are one closed layer, 0..1; where on its map we are, metres; how much the lamps light it from below
 uniform vec3 uEast, uNorth, uUpward; // the turn of the stars
+uniform float uAgain;         // over 0: the stars once more, turned so many rad round the pole of our galaxy: those that only a lens sees
 uniform vec4 uMeteorFrom, uMeteorTo, uNet;
 const float PI = 3.14159265;
 const float MOON_RAD = 0.0140;  // three times the real one: letters of 8 pixels need the room to show its phase
@@ -118,11 +119,12 @@ void letter(vec3 at_px, vec2 size_px, vec2 along, vec3 pick, vec3 ink) {
 }
 // Its air dims it and makes it twinkle, more so lower down (stars.c has the sources).
 void star() {
-    vec3 way = star_way(aStar.xyz);
+    const vec3 POLE = vec3(-0.8676661, -0.1980764, 0.4559838);
+    vec3 way = star_way(mix(dot(POLE, aStar.xyz) * POLE, aStar.xyz, cos(uAgain)) + cross(POLE, aStar.xyz) * sin(uAgain));
     float s = max(way.z, 0.0), mass = 1.0 / (s + 0.025 * exp(-11.0 * s));
     float beats = screen.w * 4.0 + chance(uint(gl_InstanceID) * 2654435761u, 8u) * 64.0, beat = floor(beats);
     float swing = mix(unit_xy(gl_InstanceID, int(beat), 5u), unit_xy(gl_InstanceID, int(beat) + 1, 5u), smoothstep(0.0, 1.0, beats - beat));
-    float magnitude = aStar.w + 0.2 * (mass - 1.0) + min(0.04 * mass * mass, 0.5) * (2.0 * swing - 1.0);
+    float magnitude = aStar.w + 0.13 * (mass - 1.0) + (uAgain > 0.0 ? 0.6 : -0.5) + min(0.04 * mass * mass, 0.5) * (2.0 * swing - 1.0);
     // the dust of the Milky Way is made of stars too faint to be seen one by one: shown a little brighter than they are
     if (aLook.r < 180.0 && aLook.b < 220.0) magnitude -= 1.4;
     float above = max(uLevels.z - magnitude, 0.0);
@@ -130,10 +132,11 @@ void star() {
     float shown = above / (above + 2.2) * smoothstep(0.0, 0.02, way.z);
     float open = 1.0 - coarse_at_px(px.xy).a;
     shown *= open * open * step(MOON_RAD, distance(way, uMoon.xyz));
-    float big = aStar.w < 0.5 ? 1.6 : aStar.w < 1.5 ? 1.3 : aStar.w < 3.0 ? 1.0 : max(1.35 - 0.17 * aStar.w, 0.42) * mix(0.8, 1.25, chance(hash_u(uint(gl_InstanceID)), 0u));
-    float bright = aStar.w < 1.5 ? 3.2 : aStar.w < 3.0 ? 3.0 : 4.0;
+    float shows = aStar.w + (uAgain > 0.0 ? 2.0 : 0.0); // the second ones are never the great ones
+    float big = shows < 0.5 ? 1.6 : shows < 1.5 ? 1.3 : shows < 3.0 ? 1.0 : max(1.35 - 0.17 * shows, 0.42) * mix(0.8, 1.25, chance(hash_u(uint(gl_InstanceID)), 0u));
+    float bright = shows < 1.5 ? 3.2 : shows < 3.0 ? 3.0 : 4.0;
     vec3 tint = aLook.rgb / 255.0;
-    letter(px, vec2(12.0, 24.0) * big * screen.y / 1080.0, vec2(1.0, 0.0), vec3(aLook.aa, 0.0), tint * tint * shown * bright);
+    letter(px, vec2(12.0, 24.0) * big * screen.y / 1080.0, vec2(1.0, 0.0), vec3(shows < 3.0 ? aLook.aa : vec2(14.0), 0.0), tint * tint * shown * bright);
 }
 // The letters of a cloud: each is born somewhere in the sky, goes with the cloud for some seconds and dies away, every
 // one at a time of its own. So they stay on the cloud, upright and of one size, and none ever jumps.
@@ -146,11 +149,11 @@ void cloud_letter() {
     int i = int(floor(atan(fwd.y, fwd.x) / wide)) + col - cols / 2;
     float lives = screen.w / LIVES_S + unit_xy(i, j, 11u), life = floor(lives), age = lives - life;
     uint own = hash_at(ivec2(i, j), 17u + uint(int(life)));
-    float turn = (float(i) + 0.5 + 0.6 * (chance(own, 0u) - 0.5)) * wide;
+    float turn = (float(i) + 0.5 + 0.35 * (chance(own, 0u) - 0.5)) * wide;
     // no row and no column shows: the net itself is bent, by some letters this way and that
     vec2 bend = vec2(turn, up_) / (64.0 * 7.0 * cell.y);
     turn += 4.0 * (textureLod(uGrain, bend, 0.0).g - 0.5) * wide;
-    up_ += (3.4 * (textureLod(uGrain, bend + 0.37, 0.0).g - 0.5) + 0.6 * (chance(own, 8u) - 0.5)) * cell.y;
+    up_ += (3.4 * (textureLod(uGrain, bend + 0.37, 0.0).g - 0.5) + 0.35 * (chance(own, 8u) - 0.5)) * cell.y;
     if (up_ < 0.012) { letter(vec3(0.0), vec2(0.0), vec2(1.0, 0.0), vec3(0.0), vec3(0.0)); return; }
     vec3 at = vec3(cos(turn) / tan(up_), sin(turn) / tan(up_), 1.0) * uCloudsAt.z;
     at.xy += uCloudsGo * (age - 0.5) * LIVES_S;
@@ -164,11 +167,11 @@ void cloud_letter() {
     vec2 edge = vec2(-thins.y, thins.x) / max(length(thins), 1e-3);
     edge *= edge.x < 0.0 ? -1.0 : 1.0;
     float lies = atan(edge.y, max(edge.x, 0.05)) * smoothstep(0.0, 0.5, edge.x) * smoothstep(0.15, 0.6, length(thins));
-    float light = luminance(here.rgb) / max(2.6 * uLevels.x + 2.2 * uLevels.y, 0.004), body = smoothstep(0.35, 0.95, here.a) * (1.0 - 0.5 * smoothstep(0.1, 0.7, length(thins)));
-    float close_ = smoothstep(0.015, 0.17, up_), many = body * mix(0.45, 1.25, smoothstep(0.12, 0.50, light)) * (0.35 + 0.65 * close_);
+    float light = luminance(here.rgb) / max(2.6 * uLevels.x + 2.2 * uLevels.y, 0.004), body = smoothstep(0.20, 0.75, here.a);
+    float close_ = smoothstep(0.015, 0.17, up_), many = body * mix(0.62, 1.30, smoothstep(0.10, 0.40, light)) * (0.35 + 0.65 * close_);
     many *= 1.0 - uDeck.x; // an even grey has none: strewn over it they were noise
-    float dense = smoothstep(0.0, 0.12, many - chance(own, 24u)) * smoothstep(0.10, 0.45, here.a) * close_;
-    letter(px, uNet.xy * mix(0.60, 1.35, body * smoothstep(0.1, 0.6, light)) * mix(0.6, 1.0, close_), vec2(cos(lies), sin(lies)), ramp_pick(0, 0.05 + 0.55 * light + 0.45 * body * light, 1.6 * chance(own, 16u) - 0.8), here.rgb * dense * fades * 0.95);
+    float dense = smoothstep(0.0, 0.12, many - chance(own, 24u)) * smoothstep(0.08, 0.35, here.a) * close_;
+    letter(px, uNet.xy * mix(0.62, 1.12, body * smoothstep(0.05, 0.45, light)) * mix(0.6, 1.0, close_), vec2(cos(lies), sin(lies)), ramp_pick(0, 0.05 + 0.55 * light + 0.45 * body * light, 1.6 * chance(own, 16u) - 0.8), here.rgb * dense * fades * 1.15);
 }
 void meteor() {
     float back = float(gl_InstanceID) / 22.0, along = uMeteorFrom.w - back * uMeteorTo.w;
@@ -214,10 +217,10 @@ vec3 milky_way(vec3 way) {
     float x = dot(star, vec3(-0.0548756, -0.8734371, -0.4838350)), y = dot(star, vec3(0.4941094, -0.4448296, 0.7469822));
     if (abs(high) > 0.5) return vec3(0.0);
     vec2 at = vec2(atan(y, x) / (2.0 * PI) * 2.0, high * 0.32);
-    float cloud_ = textureLod(uGrain, at, 1.0).r, fine = textureLod(uGrain, at * 3.0 + 0.4, 1.0).r, dust = textureLod(uGrain, at * 7.0 + 0.7, 1.0).r;
+    float cloud_ = textureLod(uGrain, at, 1.0).r, fine = textureLod(uGrain, at * 3.0 + 0.4, 1.0).r, dust = 0.6 * textureLod(uGrain, at * 7.0 + 0.7, 0.0).r + 0.4 * textureLod(uGrain, at * 19.0 + 0.1, 0.0).r;
     float centre = 0.55 + 0.45 * x, band = exp(-high * high / 0.014);
     float lane = smoothstep(0.075, 0.01, abs(high + 0.05 * (fine - 0.5) + 0.02)) * smoothstep(0.35, 0.6, fine * 0.4 + cloud_ * 0.6);
-    float seen = band * centre * (0.25 + 1.1 * cloud_ * cloud_ + 0.35 * fine * cloud_) * (1.0 - 0.85 * lane) * (0.45 + 1.1 * dust * dust);
+    float seen = band * centre * (0.25 + 1.1 * cloud_ * cloud_ + 0.35 * fine * cloud_) * (1.0 - 0.85 * lane) * (0.12 + 1.5 * dust * dust);
     return dark * seen * mix(vec3(0.070, 0.092, 0.165), vec3(0.120, 0.100, 0.115), band * centre * cloud_) * smoothstep(-0.02, 0.13, way.z);
 }
 vec3 clear_air(vec3 way) {
@@ -350,7 +353,7 @@ void main() {
     }
     vec4 moon = moon_at(way);
     float open = (1.0 - seen.a) * (1.0 - seen.a);
-    seen.rgb *= 1.0 - 0.46 * (1.0 - uDeck.x) * seen.a * seen.a * smoothstep(0.015, 0.17, way.z); // the body of a cloud; its letters carry the rest
+    seen.rgb *= 1.0 - 0.60 * (1.0 - uDeck.x) * seen.a * smoothstep(0.015, 0.17, way.z); // the body of a cloud; its letters carry the rest
     seen.rgb = mix(seen.rgb, vec3(0.0), moon.w * open) + (moon.rgb + sun_at(way)) * open;
     outColour = vec4((seen.rgb + BLACK) * world_left(), 1.0);
 }
