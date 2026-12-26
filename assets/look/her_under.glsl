@@ -133,8 +133,12 @@ void main() {
     } else if (is_robe(vStuff)) { // and a soft shine along the backs of its folds
         gleam = mix(0.34, 0.14, lit_rgb.w) * pow(max(dot(normal, normalize(key + to_eye)), 0.0), 14.0) * smoothstep(0.15, 0.7, tone);
     } else if (vStuff == BLADE || vStuff == GUARD || vStuff == SHEATH) {
-        gleam = shine;
-        if (is_steel(vStuff)) gleam += 3.0 * pow(max(dot(normal, normalize(normalize(mix(key, to_light.xyz, leads)) + to_eye)), 0.0), 350.0) * mix(1.0, not_shaded, leads); // it flashes as it turns
+        gleam = is_steel(vStuff) ? 0.12 * shine : shine;
+        if (vStuff == BLADE) { // it is bent, so one spot of it at a time throws the light back, and that runs along it as it turns
+            vec3 along = normalize(dFdx(vPos) * dFdx(vPlace.y) + dFdy(vPos) * dFdy(vPlace.y) + 1e-7);
+            float off = 0.71 * (vPlace.y - 0.5) - 0.40 * dot(along, normalize(normalize(mix(key, to_light.xyz, leads)) + to_eye)); // metres
+            gleam += 3.4 * exp(-off * off / 0.0022) * mix(1.0, not_shaded, leads);
+        }
     }
     if (is_skin(vStuff)) { // soft, and warm where the light leaves it
         colour = vStuff == SKIN ? linear(STUFF[SKIN]) : colour;

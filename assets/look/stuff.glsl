@@ -162,7 +162,7 @@ vec3 stuff_colour(int stuff, vec2 place) {
     vec3 colour = linear(STUFF[stuff]);
     if (stuff == HILT) colour = hilt_colour(place);
     if (stuff == SHEATH) colour *= 1.4;
-    if (stuff == BLADE) colour = 0.30 * linear(STUFF[BLADE]) + 1.3 * bandit_paint(BANDIT_STEEL, place, vec3(0.0, 0.71 * place.y, 0.0)).rgb; // the same section and temper, polished
+    if (stuff == BLADE) colour = 0.06 * linear(STUFF[BLADE]) + 0.50 * bandit_paint(BANDIT_STEEL, place, vec3(0.0, 0.71 * place.y, 0.0)).rgb; // the same section and temper, polished
     if (stuff == HAKAMA && place.y > 0.955) colour = linear(vec3(196, 164, 92)); // a border
     if (stuff == SLEEVE && (place.y > 1.0 || place.y > 1.0 - 0.012 * smoothstep(0.14, 0.32, abs(place.x - 0.5)))) colour = linear(vec3(206, 22, 30)); // the lining, it looks out a little where the sleeve is open
     if (stuff == SLEEVE) colour *= 1.0 - 0.25 * smoothstep(0.0045 + fwidth(place.y), 0.0015, abs(place.y - SEAM_AT)); // the seam on her upper arm
@@ -222,7 +222,7 @@ const float LETTER_M = 0.064; // THE size of her letters at the usual distance, 
 const float USUAL_M = 24.0;
 bool is_robe(int stuff) { return stuff == SHIRT || stuff == SLEEVE || stuff == COLLAR; }
 bool is_skin(int stuff) { return stuff == SKIN || stuff == FACE || stuff == EYE || stuff == BANDIT || stuff == BANDIT_FACE; }
-bool is_steel(int stuff) { return stuff == BLADE || stuff == GUARD; } // of hers: it alone may glare
+bool is_steel(int stuff) { return stuff == BLADE || stuff == GUARD; } // of hers: they alone may glare
 bool is_smooth(int stuff) { return is_skin(stuff) || stuff == BLADE || stuff == BANDIT_STEEL || stuff == BANDIT_LACQUER || stuff == BANDIT_MASK || stuff == BANDIT_LINING; }
 bool is_cloth(int stuff) { return stuff == SHIRT || stuff == SLEEVE || stuff == COLLAR || stuff == HAKAMA || stuff == UNDER || stuff == LEGGINGS; }
 float finer_of(int stuff) { return is_skin(stuff) ? 0.50 : is_robe(stuff) ? 0.85 : stuff == BLADE ? 0.40 : is_bandit(stuff) ? (stuff == BANDIT_STEEL || stuff == BANDIT_GRIP ? 0.40 : 0.55) : stuff == SCARF || stuff == HAIR || stuff == TAIL ? 0.75 : stuff == HAT ? 0.55 : 1.0; }
