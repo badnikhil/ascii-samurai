@@ -17,7 +17,7 @@
 #define SWIM_MARK_LASTS_S 2.6f
 /* So deep her feet are when she hangs upright: the water is at her shoulders. */
 #define SWIM_DRAFT_M 1.32f
-#define SWIM_DRIPS_S 6.0f /* so long water runs off her */
+#define SWIM_DRIES_S 90.0f /* so long her clothes stay dark */
 
 typedef struct { /* the water round her in this step */
     float level_m; /* its surface; -INFINITY: there is none */
@@ -30,7 +30,8 @@ typedef enum {
     SWIM_STEP,   /* a foot comes down in shallow water */
     SWIM_PLUNGE, /* she falls or is put into it */
     SWIM_PULL,   /* of the arms */
-    SWIM_KICK    /* of the legs, close under the surface */
+    SWIM_KICK,   /* of the legs, close under the surface */
+    SWIM_OUT     /* she stands up, and the water pours out of her clothes */
 } SwimMarkKind;
 
 /* Where the water was struck. Whoever makes sounds of them keeps the count `marked` that he saw
@@ -68,12 +69,20 @@ static inline float hero_swim_bob_m(const HeroSwim *swim, float feet_m) {
     return feet_m - fmaxf(swim->water.level_m - SWIM_DRAFT_M, swim->water.bed_m);
 }
 
+/* 0 dry .. 1 as she comes out of the water */
+static inline float hero_swim_wetness(const HeroSwim *swim) {
+    return swim->wet_m > 0 ? fmaxf(1 - swim->dry_s / SWIM_DRIES_S, 0) : 0;
+}
+
 /* put somewhere at once, dry */
 void hero_swim_reset(HeroSwim *swim);
 /* What her hands are free for: a swimmer neither cuts nor throws, and puts her sword away. */
 Input hero_swim_input(const HeroSwim *swim, const Input *in, bool sword_is_out);
 /* At the start of a step: is she carried by the water? */
 bool hero_swim_begin(HeroSwim *swim, const HeroWater *water, const Entity *body);
+/* How far below the ground she may go (Entity.sunk_m) where the bed of the water is lower than the
+ * ground: all the way while she swims there, and back up onto the ground when she stands. */
+float hero_swim_sinks_m(const HeroSwim *swim, float ground_m, float sunk_m, float dt_s);
 /* Then this instead of hero_step_control: the forces of the step become her velocity. */
 void hero_swim_control(HeroSwim *swim, Hero *hero, Entity *body, const Input *in,
                        const Terrain *terrain, float dt_s);

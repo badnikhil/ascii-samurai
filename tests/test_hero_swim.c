@@ -106,6 +106,24 @@ TEST_F(Basin, at_the_depth_between_she_goes_on_with_what_she_does) {
     CHECK(!hero_swim_begin(&b->swim, &b->water, &b->body));
 }
 
+/* the gait puts her feet on the ground, so nobody may stand below it */
+TEST_F(Basin, she_comes_up_onto_the_ground_where_she_stands) {
+    Basin *b = fixture;
+    const float ground_m = -0.4f;
+    b->water.bed_m = -1.8f;
+    b->swim.water = b->water;
+    float sunk_m = 0;
+    for (int32_t i = 0; i < 2 * SIM_HZ; i++) {
+        sunk_m = hero_swim_sinks_m(&b->swim, ground_m, sunk_m, SIM_DT_S);
+    }
+    CHECK_NEAR(sunk_m, 1.4f, 1e-4f);
+    b->swim.water.bed_m = -0.85f; /* too shallow to swim */
+    for (int32_t i = 0; i < 2 * SIM_HZ; i++) {
+        sunk_m = hero_swim_sinks_m(&b->swim, ground_m, sunk_m, SIM_DT_S);
+    }
+    CHECK_NEAR(sunk_m, 0, 0);
+}
+
 static float bone_m(const Skeleton *body, Joint a, Joint b, int32_t side) {
     return vec3_len(vec3_sub(body->joint[joint_of(a, side)], body->joint[joint_of(b, side)]));
 }

@@ -128,7 +128,7 @@ void main() {
         seen = mix(seen, vec3(0.012, 0.010, 0.014), max(lashes(vPlace, open), 0.6 * under_lid(vPlace, open)) * mix(0.10, 1.0, near)); // far off only the light is left
     }
 #ifndef WHOLE
-    if (counts.z > 0 && is_under_water(vPos)) {
+    if (swimmer.x > 0.0 && is_under_water(vPos)) {
         // deep things lose their colour in the water; rays.glsl lays its signs over them
         float clear = exp(-0.15 - 4.2 * (fresh.x - vPos.z));
         outColour = vec4((seen * mix(vec3(0.30, 0.62, 0.72), vec3(1.0), clear) * clear + vec3(0.004, 0.010, 0.013) * (1.0 - clear)) * (is_bandit(vStuff) ? world_left() : 1.0), 1.0);

@@ -15,7 +15,7 @@ layout(std140) uniform Frame {
     vec4 wind;          // node 0 from the origin; the mean wind
     vec4 screen;        // width, height, pixels per metre at 1 m, seconds
     vec4 spheres[LOOK_SPHERES];
-    ivec4 counts;       // spheres, bits of the tricks that are off, 0..100: how far she lies in the water, 1 where people keep the ground
+    ivec4 counts;       // spheres, bits of the tricks that are off, -, 1 where people keep the ground
     vec4 gusts;         // the way the wind blows; bin 0 along it, from the origin; bins to a metre
     vec4 over_mean[LOOK_GUST_BINS / 4]; // the wind on lines across that way, against its mean
     vec4 wave;          // of the wind in the grass: how far along in the air the origin is, metres; how far from her any sphere darkens the ground; lean, rad
@@ -34,6 +34,7 @@ layout(std140) uniform Frame {
     vec4 quality;       // quality[QUALITY_BLUR] and so on, 0..1: how much work an effect of that group may do (quality.h)
     vec4 sky_box;       // of uSkyShade: its corner from the origin, 1 / its side; the height it counts from
     vec4 on_rings;      // where the origin is on uWaves; z: 1 when there are any
+    vec4 swimmer;       // how far she lies in water, 0..1; her clothes are wet up to there, from the origin; how wet, 0..1
 };
 uniform sampler2D uClouds;  // look_clouds.h
 layout(std140) uniform Bones { vec4 bones[2 * 4 * (FORMS_MAX + 1)]; }; // FormBones in hero_form.h: for each part x, y, z and where from, twice
@@ -91,7 +92,7 @@ vec4 water_at(vec2 xy) {
 const float STILL_MPS = 0.10; // slower than any river: the pond
 // she stands in water of this level: it parts round her, and rings go out from there; 0..1
 float ring_round_her(vec2 at, float level) {
-    if (counts.z > 0) return 0.0; // a swimmer: her strokes make the rings
+    if (swimmer.x > 0.0) return 0.0; // a swimmer: her strokes make the rings
     float from_her = length(at - her.xy), going = fract(0.45 * screen.w);
     float close_ = smoothstep(0.13, 0.04, abs(from_her - 0.45)), out_ = smoothstep(0.10, 0.03, abs(from_her - 0.5 - 0.9 * going)) * (1.0 - going);
     return her.z < level - 0.05 ? max(close_, out_) : 0.0;
@@ -100,7 +101,7 @@ float ring_round_her(vec2 at, float level) {
 bool is_under_water(vec3 pos) { return pond.z <= 0.0 && fresh.y > 0.0 && pos.z < fresh.x && water_at(pos.xy).x > 0.0; }
 // a swimmer is seen through the water, less and less with the depth (her.glsl)
 const float SEEN_DOWN_TO_M = 0.80;
-bool is_lost_under_water(vec3 pos) { return is_under_water(pos) && fresh.x - pos.z > SEEN_DOWN_TO_M * 0.01 * float(counts.z); }
+bool is_lost_under_water(vec3 pos) { return is_under_water(pos) && fresh.x - pos.z > SEEN_DOWN_TO_M * swimmer.x; }
 // The sun on water, 0..1: a place shows it when the slope of its wave is the one that throws it into the eye.
 // The slopes of wind waves are spread like a bell (Cox and Munk). way: from the eye; rough: how wide the bell is
 float sun_share(vec3 way, float rough) {

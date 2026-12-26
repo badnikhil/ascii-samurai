@@ -139,7 +139,9 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
                                 sim->ground.calendar_day };
     look_clippings_collect(&look->clippings, &sim->clippings, &moment);
     collect_shock(look, sim);
-    look->swims = look->has_her ? sim->swim.share : 0;
+    look->swimmer = (Vec4){ look->has_her ? sim->swim.share : 0,
+                            look->her.z + sim->swim.wet_m - look->origin.z,
+                            look->has_her ? hero_swim_wetness(&sim->swim) : 0, 0 };
     look_rings_collect(&look->rings, sim, look->origin, picture_time_s(from));
     look->rain = &sim->rain;
     look->puddles = &sim->puddles;
