@@ -75,7 +75,7 @@ static const OutfitCloth CLOTHS[] = {
         { LOWER_BODY, 0.05f } },
     [KIND_HAKAMA] = { /* silk, with the depth of its pleats */
         { .cols = HAKAMA_COLS, .rows = HAKAMA_ROWS, .closed = true, .held_rows = 1,
-          .fold = HAKAMA_FOLD, .bend = 0.6f, .damping_per_s = 1.6f,
+          .fold = HAKAMA_FOLD, .bend = 0.6f, .damping_per_s = 2.0f,
           .drag_per_m = DRAG_PER_M(0.24f) },
         { LOWER_BODY, 0.02f } },
     [KIND_SCARF] = { /* wool, laid double */

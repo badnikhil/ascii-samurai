@@ -30,6 +30,7 @@ static const float HIPS[][4] = {
 };
 /* clang-format on */
 #define HIPS_DEEP 0.4f /* (share of the way out of them)^2 */
+#define SEAM_COLS 4    /* to either side of the middle */
 #define PLEAT_WAIST_M 0.0015f
 #define PLEAT_HEM_M 0.030f
 #define PLEAT_SOFT_M 0.010f /* loose folds at her sides, at the hem */
@@ -231,7 +232,11 @@ static void pleat_skirt(const Vec3 *smooth, Vec3 *points) {
             const Vec3 across =
                 vec3_sub(here[(col + 5) % SKIRT_COLS], here[(col + SKIRT_COLS - 5) % SKIRT_COLS]);
             const Vec3 out = vec3_norm(vec3_cross(vec3_sub(below[col], above[col]), across));
-            const float out_m = deep_m * pleat_out[col] + PLEAT_SOFT_M * down * soft_out[col];
+            /* the box in front sinks into the fold between her legs */
+            const bool is_box = col <= SEAM_COLS || col >= SKIRT_COLS - SEAM_COLS;
+            const float sinks = is_box ? shape_smooth(0.25f, 0.5f, down) : 0;
+            const float out_m =
+                deep_m * lerpf(pleat_out[col], -1, sinks) + PLEAT_SOFT_M * down * soft_out[col];
             points[col + row * SKIRT_COLS] = vec3_add(here[col], vec3_scale(out, out_m));
         }
     }

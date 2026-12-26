@@ -16,7 +16,7 @@
 #include "scene.h"
 
 /* of any triangle: torn cloth would have longer ones; a sleeve is closed across its bag */
-#define LONGEST_EDGE_M 0.20f
+#define LONGEST_EDGE_M 0.24f /* in the fold between the legs of her hakama */
 #define LONGEST_IN_SLEEVE_M 0.32f
 #define SMALLEST_M3 1e-9f
 #define PARTS_OF_A_LEG 6
