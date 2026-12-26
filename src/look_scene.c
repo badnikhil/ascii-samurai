@@ -32,16 +32,18 @@
 #define FALL_MORE_SHOWN 0.6f /* what is there already hides a part of what comes in addition */
 #define FULL_LOAD_N 500.0f
 
-enum { PART_HER, PART_GRASS, PART_MEN }; /* the longest first */
+enum { PART_HER, PART_GRASS, PART_WIND, PART_TILES, PART_MEN }; /* the longest first */
 
 typedef struct {
     LookScene *look;
     const LookFrom *from;
+    float carried_m; /* she, by the water */
     FolkWork folk;
 } Living;
 
 static void collect_shock(LookScene *look, const Sim *sim);
-static void collect_her(LookScene *look, const LookFrom *from);
+static float place_her(LookScene *look, const LookFrom *from);
+static void collect_her(LookScene *look, const LookFrom *from, float carried_m);
 static void collect_head(LookScene *look, const Sim *sim, const BodyPose *pose);
 static void collect_living(LookScene *look, const LookFrom *from);
 static void collect_part(void *about, int32_t part);
@@ -130,12 +132,9 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look_things_collect(look, from);
     look_stones_collect(look, from);
     collect_bamboo(look, from);
-    look_wet_collect(look, &sim->puddles, &sim->grass);
     const LookMoment moment = { look->origin, (1 - from->alpha) * SIM_DT_S,
                                 sim->ground.calendar_day };
     look_clippings_collect(&look->clippings, &sim->clippings, &moment);
-    look_tiles_collect(look);
-    look_wind_collect(look, &sim->wind);
     collect_shock(look, sim);
     look->rain = &sim->rain;
     look->puddles = &sim->puddles;
@@ -163,7 +162,9 @@ static double picture_time_s(const LookFrom *from) {
            ((double)from->alpha - 1) * (double)SIM_DT_S;
 }
 
-static void collect_her(LookScene *look, const LookFrom *from) {
+/* Where she stands in the picture; what is near her asks for it. Returns how far the water carries
+ * her up. */
+static float place_her(LookScene *look, const LookFrom *from) {
     const Sim *sim = from->sim;
     look->has_her = sim->hero_entity != SIM_NO_HERO;
     look->her = look->has_her ? entity_at(&sim->world.ents[sim->hero_entity], from->alpha)
@@ -175,13 +176,21 @@ static void collect_her(LookScene *look, const LookFrom *from) {
             : 0;
     look->has_fresh = look_land_level_near(&look->land, look->her, &look->fresh_m);
     if (!look->has_her) {
-        mesh_clear(&look->hero);
-        return;
+        return 0;
     }
     const float sea_m = look->terrain->sea_level_m;
     const float level_m = look->has_fresh ? fmaxf(look->fresh_m, sea_m) : sea_m;
     const float carried_m = look_carried_m(look->her.z, level_m);
     look->her.z += carried_m;
+    return carried_m;
+}
+
+static void collect_her(LookScene *look, const LookFrom *from, float carried_m) {
+    const Sim *sim = from->sim;
+    if (!look->has_her) {
+        mesh_clear(&look->hero);
+        return;
+    }
     const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword,
                              &sim->sit,  &sim->thrown, sim->hero_has_hat };
     const Vec3 origin = { look->origin.x, look->origin.y, look->origin.z - carried_m };
@@ -228,11 +237,11 @@ static void collect_head(LookScene *look, const Sim *sim, const BodyPose *pose) 
     }
 }
 
-/* PERF: she, each man and the grass near her take a millisecond and a half together and do not
- * touch each other's things: with two hands of the crew it is a third of that. */
+/* PERF: she, each man, the ground near her and the wind take 1.7 ms together, and no part reads or
+ * writes what another writes: with two hands of the crew a third of that. */
 static void collect_living(LookScene *look, const LookFrom *from) {
     const Bandits *bandits = &from->sim->bandits;
-    Living living = { look, from,
+    Living living = { look, from, place_her(look, from),
                       folk_work_begin(&(FolkWork){ .mesh = &look->folk,
                                                    .motion = look->folk_motion,
                                                    .places = &look->folk_places,
@@ -249,10 +258,17 @@ static void collect_living(LookScene *look, const LookFrom *from) {
 
 static void collect_part(void *about, int32_t part) {
     Living *living = about;
+    LookScene *look = living->look;
+    const Sim *sim = living->from->sim;
     if (part == PART_HER) {
-        collect_her(living->look, living->from);
+        collect_her(look, living->from, living->carried_m);
     } else if (part == PART_GRASS) {
-        look_grass_collect(&living->look->grass, &living->from->sim->grass, living->from->alpha);
+        look_grass_collect(&look->grass, &sim->grass, living->from->alpha);
+        look_wet_collect(look, &sim->puddles, &sim->grass);
+    } else if (part == PART_WIND) {
+        look_wind_collect(look, &sim->wind);
+    } else if (part == PART_TILES) {
+        look_tiles_collect(look);
     } else {
         folk_work_do(&living->folk, part - PART_MEN);
     }

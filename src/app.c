@@ -16,7 +16,7 @@
 /* a smaller picture halves the HUD cells, or the panels do not fit */
 #define HUD_FULL_CELL_MIN_FB_W 960
 #define HUD_FULL_CELL_MIN_FB_H 540
-#define HANDS 2 /* threads that help with a picture; four cores, and the driver has its own */
+#define HANDS 3 /* threads that help with a picture: with ours one for each core */
 
 static void use_baked_cell_size(Settings *s);
 static bool load_glyphs(Atlas *atlas, int32_t cell_w, int32_t cell_h);
