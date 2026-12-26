@@ -270,6 +270,25 @@ vec4 armour_paint(int stuff, vec2 place, vec3 weave, bool inside) {
 const float LETTER_M = 0.064; // THE size of her letters at the usual distance, USUAL_M away: 9 px of 1080
 const float USUAL_M = 24.0;
 bool is_robe(int stuff) { return stuff == SHIRT || stuff == SLEEVE || stuff == COLLAR; }
+// a swimmer is seen through the water, less and less with the depth (her.glsl)
+const float SEEN_DOWN_TO_M = 0.80;
+// so far one sees along the way of the eye, as in the usual camera: who looks flat over the water sees nothing under it
+// so far a part of her is under fresh water or the sea, metres; 0 or less: it is out of it
+float her_depth(vec3 pos) {
+    if (is_under_water(pos)) return fresh.x - pos.z;
+    return pond.z <= 0.0 && height_at(pos.xy) < origin.w ? origin.w - pos.z : 0.0;
+}
+// The surface of the sea is drawn after her and would cover what is under it: that part of a swimmer is brought before
+// it, metres nearer to the eye; a little of the true order is left, for her limbs hide each other.
+float before_the_sea(vec3 pos) {
+    if (swimmer.x == 0.0 || height_at(pos.xy) >= origin.w) return 0.0;
+    float sunk = her_depth(pos);
+    return sunk > 0.0 ? 0.96 * sunk / max(normalize(eye.xyz - pos).z, 0.15) + 0.08 : 0.0;
+}
+bool is_lost_under_water(vec3 pos) {
+    if (swimmer.x == 0.0) return is_under_water(pos);
+    return her_depth(pos) > SEEN_DOWN_TO_M * swimmer.x * clamp(1.5 * normalize(eye.xyz - pos).z, 0.0, 1.0);
+}
 bool is_skin(int stuff) { return stuff == SKIN || stuff == FACE || stuff == EYE || stuff == BANDIT || stuff == BANDIT_FACE || stuff == FOLK || stuff == FOLK_FACE; }
 bool is_steel(int stuff) { return stuff == BLADE; } // hers: it alone may glare
 bool is_smooth(int stuff) { return is_skin(stuff) || stuff == BLADE || stuff == BANDIT_STEEL || stuff == BANDIT_LACQUER || stuff == BANDIT_MASK || stuff == BANDIT_LINING; }
