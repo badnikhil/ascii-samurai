@@ -5,6 +5,8 @@
 #include "glr_textures.h"
 
 #define LOOKS_EVERY 4 /* pictures, while nothing hides her */
+#define HIDDEN_PX \
+    150 /* so many pixels hidden and she is drawn, less than half of them and no more */
 
 static GLuint fbo; /* the picture alone: the shader reads the depth while it draws */
 static struct {
@@ -41,18 +43,22 @@ void glr_through_draw(const LookScene *look, const GlrPeople *people) {
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     const bool asks = !H.is_asked;
     if (asks) {
-        glBeginQuery(GL_ANY_SAMPLES_PASSED, H.query);
+        glBeginQuery(GL_SAMPLES_PASSED, H.query);
+    }
+    if (!H.is_hidden) { /* it only counts: a spot in every fourth picture would flicker */
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
     }
     glr_people_draw(look, people, PROGRAM_HER_THROUGH, PASS_PICTURE);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     if (asks) {
-        glEndQuery(GL_ANY_SAMPLES_PASSED);
+        glEndQuery(GL_SAMPLES_PASSED);
         H.is_asked = true;
     }
     glDisable(GL_BLEND);
 }
 
-/* PERF: she is looked for in every pixel of hers, and mostly nothing hides her. So as long as no
- * pixel was drawn it is tried now and then only: what comes before her shows 3 pictures later. */
+/* PERF: she is looked for in every pixel of hers, and mostly nothing hides her. So as long as that
+ * is so it is tried now and then only: what comes before her shows a few pictures later. */
 static bool is_worth_a_look(void) {
     GLuint64 is_there = 0, passed = 0;
     if (H.is_asked) {
@@ -60,7 +66,7 @@ static bool is_worth_a_look(void) {
     }
     if (is_there) {
         glGetQueryObjectui64v(H.query, GL_QUERY_RESULT, &passed);
-        H.is_hidden = passed != 0;
+        H.is_hidden = passed > (H.is_hidden ? HIDDEN_PX / 2 : HIDDEN_PX);
         H.is_asked = false;
     }
     return H.is_hidden || H.pictures++ % LOOKS_EVERY == 0;

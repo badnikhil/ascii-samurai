@@ -39,11 +39,15 @@ typedef struct { /* one star on the card */
     uint8_t r, g, b, glyph;
 } CardStar;
 
-/* PERF: pictures. What only water shows of the sky moves by less than a texel in so many. */
+/* PERF: pictures. The clear air and what water shows of the sky move by less than a texel in so
+ * many. */
 #define MIRROR_EVERY 4
+#define OTHER_HOUR 0.002f /* rad */
 
 static struct {
     uint32_t pictures;
+    Vec3 to_sun; /* as it was drawn */
+    float share;
     GLenum unit;
     int32_t width, height;
     GLuint air, coarse, fbo[2], mirror_fbo, stars_vao, stars;
@@ -52,6 +56,7 @@ static struct {
 } Y;
 
 static GLuint target(GLuint fbo, int32_t width, int32_t height);
+static void make_far_light(GLint step);
 static void tell(GLuint program, const LookScene *look);
 static void tell_way(GLuint program, const char *name, Vec3 way, float w);
 static void draw_stars(GLuint program, const LookSky *sky);
@@ -115,13 +120,35 @@ static GLuint target(GLuint fbo, int32_t width, int32_t height) {
 }
 
 void glr_sky_make(GLuint program, const LookScene *look, bool is_seen) {
-    if (!is_seen && Y.pictures++ % MIRROR_EVERY != 0) {
+    const LookSky *sky = &look->heaven;
+    const bool is_due = Y.pictures++ % MIRROR_EVERY == 0 ||
+                        vec3_len(vec3_sub(look->light.to_sun, Y.to_sun)) > OTHER_HOUR ||
+                        fabsf(sky->clouds.share - Y.share) > 0.02f;
+    if (!is_due && !is_seen) {
         return;
     }
     glUseProgram(program);
     tell(program, look);
     const GLint step = glGetUniformLocation(program, "uStep");
     glActiveTexture(Y.unit);
+    if (is_due) {
+        Y.to_sun = look->light.to_sun;
+        Y.share = sky->clouds.share;
+        make_far_light(step);
+    }
+    if (!is_seen) {
+        return;
+    }
+    glBindTexture(GL_TEXTURE_2D, Y.air);
+    glBindFramebuffer(GL_FRAMEBUFFER, Y.fbo[1]);
+    glViewport(0, 0, Y.width / COARSE, Y.height / COARSE);
+    glUniform1i(step, STEP_CLOUDS);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glBindTexture(GL_TEXTURE_2D, Y.coarse);
+}
+
+/* the clear air, and the small whole sky that water and wet ground show */
+static void make_far_light(GLint step) {
     glBindTexture(GL_TEXTURE_2D, 0);
     glBindFramebuffer(GL_FRAMEBUFFER, Y.fbo[0]);
     glViewport(0, 0, AIR_W, AIR_H);
@@ -132,14 +159,6 @@ void glr_sky_make(GLuint program, const LookScene *look, bool is_seen) {
     glViewport(0, 0, MIRROR_W, MIRROR_H);
     glUniform1i(step, STEP_MIRROR);
     glDrawArrays(GL_TRIANGLES, 0, 3);
-    if (!is_seen) {
-        return;
-    }
-    glBindFramebuffer(GL_FRAMEBUFFER, Y.fbo[1]);
-    glViewport(0, 0, Y.width / COARSE, Y.height / COARSE);
-    glUniform1i(step, STEP_CLOUDS);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
-    glBindTexture(GL_TEXTURE_2D, Y.coarse);
 }
 
 void glr_sky_draw(GLuint program, const LookScene *look) {

@@ -6,14 +6,17 @@
 
 #include "glr_gl.h"
 #include "glr_programs.h"
-#include "glr_sky_shade.h"
 #include "glr_rings.h"
+#include "glr_sky_shade.h"
 #include "hero_hat.h"
 
 #define SHADOW_FAR_M 80.0f /* half the breadth of the far map at most, and at least */
 #define SHADOW_FAR_LEAST_M 16.0f
 #define PICTURE_ASPECT 1.8f /* or a little more than it has */
 #define SNOW_ON_HER_FULL_MM 2.0f
+
+#define FAR_JUMP_M 1.0f /* she was put somewhere else */
+#define FAR_TURN 0.002f /* and another hour: rad; the sun needs half a minute for it */
 
 typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out as std140 does */
     Mat4 to_screen, to_shadow[2];
@@ -33,6 +36,13 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
 } FrameBlock;
 
 static GLuint buffer;
+static struct { /* the far shadow map as it was drawn last */
+    Mat4 to;
+    Vec3 origin, her, to_light;
+    float half_m;
+    void (*dressed_by)(LookSet *set);
+    bool is_due;
+} far;
 static Mat4 near_shadow; /* of the block that was sent last */
 
 static Vec4 vec4_of(Vec3 v, float w);
@@ -43,6 +53,7 @@ static void add_set(FrameBlock *block, const LookScene *look);
 static void add_snow(FrameBlock *block, const LookScene *look);
 static Mat4 shadow_matrix(const LookScene *look, float half_m);
 static float far_half_m(const OrbitView *camera);
+static Mat4 far_shadow_of(const LookScene *look);
 
 void glr_frame_init(void) {
     glGenBuffers(1, &buffer);
@@ -50,6 +61,7 @@ void glr_frame_init(void) {
 
 void glr_frame_shutdown(void) {
     glDeleteBuffers(1, &buffer);
+    memset(&far, 0, sizeof far);
     buffer = 0;
 }
 
@@ -64,8 +76,7 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
     const Vec3 o = look->origin;
     FrameBlock block = {
         .to_screen = look->to_screen,
-        .to_shadow = { shadow_matrix(look, LOOK_SHADOW_NEAR_M),
-                       shadow_matrix(look, far_half_m(camera)) },
+        .to_shadow = { shadow_matrix(look, LOOK_SHADOW_NEAR_M), far_shadow_of(look) },
         .eye = vec4_of(vec3_sub(camera->eye, o), vec3_len(vec3_sub(camera->eye, look->about))),
         .right = vec4_of(camera->right, 0),
         .up = vec4_of(camera->up, 0),
@@ -186,6 +197,29 @@ static void add_snow(FrameBlock *block, const LookScene *look) {
 
 /* The far map is no wider than what can be seen of the ground, so its shadows are sharper. It goes
  * by doubling, or every edge would crawl while the camera moves in. */
+/* PERF: only crowns that sway move in the far map, so it is drawn in every other picture, and at
+ * once when it would lie elsewhere. In between the places are asked for as it was drawn. */
+static Mat4 far_shadow_of(const LookScene *look) {
+    const float half_m = far_half_m(&look->camera);
+    far.is_due = !far.is_due || half_m != far.half_m || look->dressed_by != far.dressed_by ||
+                 vec3_len(vec3_sub(look->origin, far.origin)) > 0 ||
+                 vec3_len(vec3_sub(look->her, far.her)) > FAR_JUMP_M ||
+                 vec3_len(vec3_sub(look->light.to_light, far.to_light)) > FAR_TURN;
+    if (far.is_due) {
+        far.to = shadow_matrix(look, half_m);
+        far.half_m = half_m;
+        far.origin = look->origin;
+        far.her = look->her;
+        far.to_light = look->light.to_light;
+        far.dressed_by = look->dressed_by;
+    }
+    return far.to;
+}
+
+bool glr_frame_draws_far_shadow(void) {
+    return far.is_due;
+}
+
 static float far_half_m(const OrbitView *camera) {
     const float down = asinf(clampf(-camera->fwd.z, 0, 1));
     const float top = down - atanf(camera->half_view); /* the upper edge of the picture */

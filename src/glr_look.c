@@ -284,6 +284,9 @@ static void draw_shadows(const LookScene *look) {
     glPolygonOffset(1.5f, 2);
     for (int32_t i = 0; i < 2; i++) {
         const LookPass pass = i == 0 ? PASS_SHADOW_NEAR : PASS_SHADOW_FAR;
+        if (pass == PASS_SHADOW_FAR && !glr_frame_draws_far_shadow()) {
+            continue;
+        }
         glBindFramebuffer(GL_FRAMEBUFFER, L.shadow_fbo[i]);
         glClear(GL_DEPTH_BUFFER_BIT);
         glr_land_draw(look, pass);

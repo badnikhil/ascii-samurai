@@ -127,7 +127,7 @@ void main() {
 #ifdef THROUGH
     if (abs(length(eye.xyz - vPos) - form.z) > 0.03) discard; // her own far side
     vec2 hidden = hidden_at(gl_FragCoord.xy, px_per_m);
-    if (hidden.x <= 0.0) discard;
+    if (hidden.x <= 0.0 || hidden.y < 0.10) discard; // a line of single pixels on an edge of hers is no thing before her
 #endif
 
     // closer by nearly all of the gain goes into finer letters: they grow from 9 px to 13 at 7 m
