@@ -16,6 +16,7 @@
 #include "sim.h"
 #include "world.h"
 
+static const float MOON_WIDE = 0.021f; /* four times the true one */
 static const Vec2 MOON_HANGS = { 0.068f, -0.075f };
 #define EYES_LIT 2.5f /* so much more light in them, by the story of her fight */
 #define CRACK_REACHES_M 1.9f
@@ -143,6 +144,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look_rings_collect(&look->rings, sim, look->origin, picture_time_s(from));
     look_skim_collect(look, from);
     look->moon_hangs = MOON_HANGS;
+    look->moon_wide = MOON_WIDE;
     look->rain = &sim->rain;
     look->puddles = &sim->puddles;
     look_life_collect(&look->life, sim, look->origin, from->alpha);

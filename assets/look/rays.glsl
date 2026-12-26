@@ -153,9 +153,8 @@ vec4 found_at(vec2 uv) { return textureLod(uGlow, clamp(uv * uFoundPx, vec2(0.5)
 // The moon. The camera never looks towards the true one: its image is hung where the camera can see it, but it is there only
 // when the moon is up, as strong and as full as that is. Calm water shows a disc; where the water moves each wave throws its
 // own glint, and they stand in a road towards whoever looks.
-const float MOON_WIDE = 0.021;               // half of it; four times the true one
 float moon_shines() { return to_light.w * smoothstep(0.02, 0.15, to_light.z) * (1.0 - direct.w) * step(0.01, distance(to_light.xyz, to_sun.xyz)); }
-vec2 from_moon(vec2 uv) { return ((uv - 0.5) * screen.xy / screen.z - moon.xy) / MOON_WIDE; } // 1: its rim
+vec2 from_moon(vec2 uv) { return ((uv - 0.5) * screen.xy / screen.z - moon.xy) / on_rings.w; } // 1: its rim
 float disc(vec2 off) { // with its seas, and dark where the sun does not reach it
     float far2 = dot(off, off), full = dot(to_sun.xyz, to_light.xyz); // -1: the sun stands behind whoever looks
     float lit = dot(vec3(off, sqrt(max(1.0 - far2, 0.0))), vec3(sqrt(max(1.0 - full * full, 0.0)), 0.0, -full));
@@ -221,7 +220,7 @@ void main() {
         float moves = max(m.kind == RIVER ? 1.0 : 0.6 * flood.z, smoothstep(0.006, 0.05, steep)), sign_moon, body = disc(off) * (1.0 - smoothstep(0.1, 0.5, moves));
         float beat = 0.5 + 0.5 * sin(screen.w * (1.7 + 2.1 * chance(own, 0u)) + 44.0 * chance(own, 8u) + 60.0 * slope.y);
         sign_moon = moon_in(from_moon(there.xy / there.w * 0.5 + 0.5), vec2(dot(slope, across), dot(slope, ahead)), moves, beat);
-        seen += vec3(1.0, 0.94, 0.80) * moon * (1.0 - 0.8 * found.z) * (0.10 * body + 1.5 * sign_moon * ink) * world_left();
+        seen += vec3(1.0, 0.94, 0.80) * moon * (1.0 - 0.8 * found.z) * (0.18 * body + 1.5 * sign_moon * ink) * world_left();
     }
     outColour = vec4(seen, hides);
 }

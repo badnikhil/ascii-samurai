@@ -32,7 +32,7 @@ layout(std140) uniform Frame {
     vec4 hat, hat_up;   // the apex of her hat from the origin, its radius or 0; its axis, how deep it is
     vec4 cracks[3];     // in the ground: their middle from the origin; how far they reach, metres, 0: none; a number of their own
     vec4 quality;       // quality[QUALITY_BLUR] and so on, 0..1: how much work an effect of that group may do (quality.h)
-    vec4 on_rings;      // where the origin is on uWaves; z: 1 when there are any
+    vec4 on_rings;      // where the origin is on uWaves; z: 1 when there are any; w: half as wide as calm water shows the moon, as a slope
     vec4 moon;          // where in the picture calm water shows it: slopes to the right and up; the middle of the field of uWaves, from the origin
 };
 uniform sampler2D uClouds;  // look_clouds.h

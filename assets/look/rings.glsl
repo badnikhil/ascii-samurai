@@ -9,7 +9,7 @@ uniform vec2 uCorner;  // of the box, texels of the world
 uniform vec2 uCornerAt; // the same from the origin
 out vec4 outColour;
 const float RUNS = 0.032;   // (0.9 m/s x a step / a texel) squared: ripples of some 30 cm
-const float KEPT = 0.996;   // of a wave in a step
+const float KEPT = 0.998;   // of a wave in a step: true ripples die slower still, but run away
 bool is_water(vec2 xy) { return pond_at(xy) < 0.98 || puddle_at(xy) > 0.0 || counts.w == 0 && water_at(xy).x > 0.03; }
 vec2 field_at(ivec2 texel) { return texelFetch(uWaves, texel & (RINGS_TEXELS - 1), 0).xy; }
 void main() {
