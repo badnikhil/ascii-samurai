@@ -130,7 +130,6 @@ void main() {
     if (aNormal.z > 0.3 && (stuff == FLAG || stuff == ROCK || stuff == PLANK || (stuff >= SHOJI && stuff != LANTERN && stuff != FLAME && stuff != SET_TILE))) {
         seen = when_wet(seen, pos, other);
     }
-    if (has_snow() && aNormal.z > 0.7) lamps = max(lamps, lamp_seen(lamp_sum(pos + vec3(0.0, 0.0, 0.05), aNormal, ON_SOIL))); // as the snow of the ground beside it
     bool is_laden = has_snow() && stuff == NEEDLE && aNormal.z > 0.30 + 0.30 * other - 2.0 * min(snow_lies.y, 0.12); // a cushion on the spray
     if (has_snow() && stuff != PAPER && stuff != LAMP && stuff != FIRE && stuff != SHOJI && stuff != FLAME) {
         bool is_open = stuff == TILE || stuff == RIDGE || stuff == SET_TILE || stuff == NEEDLE || stuff == LANTERN;
@@ -138,6 +137,7 @@ void main() {
         if (stuff == SET_LEAF + 3 || stuff == SET_LEAF + 4) on = 1.0; // blossom and iris: buried
         if (on > 0.003 + 0.030 * other) {
             if (stuff != NEEDLE) glyph = snow_sign(aSeed);
+            if (!is_open && aNormal.z > 0.7) lamps = max(lamps, lamp_seen(lamp_sum(pos + vec3(0.0, 0.0, 0.05), aNormal, ON_SOIL))); // as bright as the snow of the ground beside it
             seen = snow_light(unlit + lamps * mix(0.35, 1.0, open), open, aNormal) * mix(0.85, 1.20, any);
             stuff = ROCK + 100; // nothing below is for it
         }

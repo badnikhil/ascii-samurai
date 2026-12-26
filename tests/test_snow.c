@@ -78,6 +78,17 @@ TEST_F(Yard, a_roof_keeps_it_off_and_shades_what_is_north_of_it) {
           1.2f * snow_depth_m(&fixture->snow, &fixture->terrain, (Vec2){ 32, 27 }));
 }
 
+TEST_F(Yard, no_snow_falls_through_the_ridge_of_two_slopes) {
+    for (int32_t side = -1; side <= 1; side += 2) {
+        const Vec2 at = { 32, 32.25f + 2 * (float)side }; /* they meet at the middle of a cell */
+        const RainCover slope = { at, { 3, 2 }, 3, 0.2f, { 0, 0 }, false, RAIN_ON_ROOF, 0 };
+        CHECK(rain_add_cover(&fixture->rain, &slope));
+    }
+    fixture->air.rain_rate_mm_h = 2;
+    hours(fixture, 1);
+    CHECK_NEAR(snow_depth_m(&fixture->snow, &fixture->terrain, (Vec2){ 32, 32.25f }), 0, 0);
+}
+
 TEST_F(Yard, a_foot_leaves_one_print_that_fills_again) {
     fixture->air.rain_rate_mm_h = 2;
     hours(fixture, 4);
