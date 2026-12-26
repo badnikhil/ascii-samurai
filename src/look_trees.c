@@ -323,6 +323,11 @@ static void collect_wood(LookTrees *look, const TreesSeen *seen, const Shown *sh
     const Vec3 rgb = BARK[shown->tree->kind];
     for (int32_t w = shapes->first_wood[i]; w < shapes->first_wood[i + 1]; w++) {
         const TreeWood *wood = &shapes->wood[w];
+        /* PERF: a bough far off is less than a pixel thick, and there are ten to a tree */
+        const float kept = wood->to_swing > 0 ? 1 - shown->merged : 1;
+        if (kept <= 0) {
+            continue;
+        }
         Vec3 from = bent(shown, wood->from), to = bent(shown, wood->to);
         const int32_t cloud = shapes->first_cloud[i] + wood->cloud;
         if (wood->to_swing > 0 && cloud < shapes->first_cloud[i + 1]) {
@@ -332,7 +337,7 @@ static void collect_wood(LookTrees *look, const TreesSeen *seen, const Shown *sh
         }
         const Vec3 middle = vec3_lerp(from, to, 0.5f);
         const float half_m = 0.5f * vec3_len(vec3_sub(to, from)) + wood->from_m;
-        const float thick = shown->grown * free_of_lens(seen, middle, half_m);
+        const float thick = kept * shown->grown * free_of_lens(seen, middle, half_m);
         if (thick <= 0) {
             continue;
         }

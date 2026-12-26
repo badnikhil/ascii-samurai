@@ -100,6 +100,7 @@ void look_scene_shutdown(LookScene *look) {
     look_clippings_shutdown(&look->clippings);
     look_bamboo_shutdown(&look->bamboo);
     look_trees_shutdown(&look->trees);
+    look_reeds_free(&look->reeds);
     mesh_shutdown(&look->hero);
     mesh_shutdown(&look->folk);
     hero_shown_shutdown(&look->shown);
@@ -382,4 +383,7 @@ static void collect_trees(LookScene *look, const LookFrom *from) {
                                          .far_quality = look->quality.of[QUALITY_FAR],
                                          .day_of_year = sim->clock.day_of_year,
                                      });
+    look_reeds_collect(&look->reeds, &(ReedsSeen){ &look->land, &look->camera, look->origin,
+                                                   from->orbit->follow, look->aspect,
+                                                   sim->clock.day_of_year });
 }

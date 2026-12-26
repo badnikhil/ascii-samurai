@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "glr_gl.h"
+#include "glr_programs.h"
 
 #define CORNERS 4    /* of a sign, and of a square of a body */
 #define PER_SQUARE 6 /* corners of its two triangles */
@@ -42,6 +43,7 @@ static void draw_bodies(uint32_t program, const LookTrees *look, PartList clouds
 static void draw_balls(uint32_t program, const LookTrees *look, PartList clouds);
 static bool order_corners(const TreeSigns *signs);
 static void order_ball(GLuint *out, GLuint step);
+static void draw_signs(uint32_t program, const LookTrees *look);
 static void draw_run(SignRun signs, int32_t parts);
 static void set_wood(uint32_t program, bool is_wood);
 
@@ -176,15 +178,16 @@ static void read_parts_from(PartList list, int32_t first) {
     }
 }
 
-void glr_trees_draw_near(uint32_t program, const LookTrees *look) {
+void glr_trees_draw(const LookTrees *look) {
     glBindVertexArray(T.body_vao);
+    glr_program_use(PROGRAM_TREE_BODY, PASS_PICTURE);
     glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE); /* for the leaves on their rims */
-    draw_balls(program, look, LIST_CLOUDS);
+    draw_balls(glr_program(PROGRAM_TREE_BODY), look, LIST_CLOUDS);
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
-}
-
-void glr_trees_draw_bodies(uint32_t program, const LookTrees *look) {
-    draw_bodies(program, look, LIST_FAR_CLOUDS, LIST_WOOD);
+    glr_program_use(PROGRAM_TREE_FAR, PASS_PICTURE);
+    draw_bodies(glr_program(PROGRAM_TREE_FAR), look, LIST_FAR_CLOUDS, LIST_WOOD);
+    glr_program_use(PROGRAM_TREE_SIGNS, PASS_PICTURE);
+    draw_signs(glr_program(PROGRAM_TREE_SIGNS), look);
 }
 
 void glr_trees_draw_shadows(uint32_t program, const LookTrees *look, int32_t map) {
@@ -211,7 +214,7 @@ static void draw_balls(uint32_t program, const LookTrees *look, PartList clouds)
                             (const void *)from, list_of(look, clouds)->count);
 }
 
-void glr_trees_draw_signs(uint32_t program, const LookTrees *look) {
+static void draw_signs(uint32_t program, const LookTrees *look) {
     glBindVertexArray(T.sign_vao);
     glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
     set_wood(program, false);

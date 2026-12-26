@@ -95,6 +95,7 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_TREE_FAR] = "tree_body",
     [PROGRAM_TREE_SHADOW] = "tree_body",
     [PROGRAM_TREE_SIGNS] = "tree_signs",
+    [PROGRAM_REEDS] = "reeds",
     [PROGRAM_BAMBOO_CUT] = "bamboo",
     [PROGRAM_GLOW] = "glow",
     [PROGRAM_DEVELOP] = "develop",
