@@ -32,7 +32,7 @@
 #define SCARF_ROWS 9
 #define SCARF_WIDE_M 0.105f /* spread out; it is gathered in the knot */
 #define SCARF_KNOT_WIDE 0.40f
-#define SCARF_KG_M2 1.2f /* thick wool, laid double: at a walk it hangs, a run lifts it */
+#define SCARF_KG_M2 2.4f /* its folds shelter each other: at a walk it hangs, a run lifts it */
 static const float SCARF_LENGTH_M[2] = { 0.90f, 0.70f }; /* the long end and the short one */
 
 #define SETTLE_STEPS 40
