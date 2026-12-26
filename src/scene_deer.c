@@ -4,7 +4,7 @@
 #include "grass_sow.h"
 #include "scene_list.h"
 
-#define HERD_AT_M { 67.5f, 76.5f }
+#define HERD_AT_M { 66.8f, 75.4f }
 #define TAME_FROM_HER_M 2.2f
 #define HILL_HEIGHT_M 2.0f
 #define HILL_RADIUS_M 12.0f
@@ -12,7 +12,7 @@
 #define FENCE_HALF_THICK_M 0.05f
 #define TRUNK_RADIUS_M 0.22f
 #define TRUNK_M 5.0f
-#define DAWN_H 5.3
+#define DAWN_H 5.8
 #define WIND_MPS 3.0f
 #define ROW_AHEAD_M 1.6f
 #define PASSES_AHEAD_M 1.3f

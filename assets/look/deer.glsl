@@ -66,7 +66,7 @@ vec4 coat(vec2 place, vec3 weave, float wide_m) {
         return vec4(mix(colour, black, smoothstep(0.935, 0.955, along) * smoothstep(0.25, 0.4, up)), 1.0);
     }
     if (vCoat == LEG) {
-        vec3 colour = mix(fur, mix(fur, pale, 0.55), smoothstep(0.35, 0.62, along));
+        vec3 colour = mix(fur, mix(fur, pale, 0.80), smoothstep(0.35, 0.62, along));
         return vec4(mix(colour, black, smoothstep(0.962, 0.970, along)), 1.0);
     }
     if (vCoat == EAR) return vec4(mix(mix(pale, white, 0.4), fur * 0.7, smoothstep(0.42, 0.58, up)), 1.0);
@@ -85,7 +85,7 @@ vec3 light_of(vec3 pos, vec3 normal) {
     vec3 breath = mix(vec3(0.30, 0.33, 0.42), vec3(0.17, 0.16, 0.15), lit_rgb.w) * (0.35 + 0.65 * max(normal.z, 0.0));
     // like her it is never only a shape against the light: a part of the sky is over the left shoulder of whoever looks
     float key = max(dot(normal, normalize(up.xyz * 0.9 - right.xyz * 0.6 - fwd.xyz * 0.7)), 0.0);
-    return stage_of(pos + normal * 0.02, normal) * (0.85 + 0.75 * key) + breath * (0.6 + 1.1 * key);
+    return stage_of(pos + normal * 0.02, normal) * (1.05 + 1.15 * key) + breath * (0.7 + 1.7 * key);
 }
 struct Sheet { vec3 colour; float ink; };
 Sheet signs(float tall_m, vec2 dWx, vec2 dWy, vec3 normal) {

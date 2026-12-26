@@ -56,7 +56,7 @@ DeerBearing deer_bearing_of(const DeerHerd *herd, const Deer *deer, int32_t self
         out.grazes = fabsf(remainderf(deer->faces_rad - deer->walker.heading_rad, TAU_F)) < 0.2f &&
                      deer->walker.speed_mps < 0.05f;
         out.nose_rad = out.grazes ? 0 : out.nose_rad;
-        out.lips_least_m = herd->water_m;
+        out.lips_least_m = herd->water_m - 0.03f; /* they dip in */
         out.ear[0] = 0.3f + flick;
         out.ear[1] = 0.3f + other;
         out.quick = 0.7f;

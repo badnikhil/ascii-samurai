@@ -17,6 +17,7 @@
 #define SHIFTS_MPS 1.5f
 #define KEEPS_OFF_MPS 26.0f /* the push away from what it flees, at a touch */
 #define KEEPS_OFF_M 5.0f
+#define BOUNDS_MPS 8.0f
 #define TURNS_RADPS 0.6f /* on the spot: no quicker than its hooves are set down anew */
 #define COMES_MPS 0.55f  /* up to her */
 #define COMES_TO_M 2.1f
@@ -25,7 +26,7 @@
 #define LIES_LOWER 0.42f /* of the withers: its balls, when it lies */
 
 static const WalkerLimits AT_EASE = { 1.2f, 2.0f, 2.5f, 1.4f };
-static const WalkerLimits IN_FRIGHT = { 9.0f, 7.0f, 8.0f, 4.5f };
+static const WalkerLimits IN_FRIGHT = { 11.0f, 7.0f, 9.0f, 6.5f };
 
 static Vec2 wanted_mps(const Moment *now, const Deer *deer, int32_t self);
 static bool leap_from_blade(const Moment *now, Deer *deer);
@@ -84,6 +85,8 @@ static Vec2 wanted_mps(const Moment *now, const Deer *deer, int32_t self) {
         const float gap_m = vec2_len(vec2_sub(at, deer->feared_m));
         wants = vec2_add(
             wants, steer_apart(at, deer->feared_m, gap_m, KEEPS_OFF_MPS, KEEPS_OFF_M));
+        const float most_mps = DEER_BUILD[deer->kind].runs_mps;
+        wants = vec2_scale(vec2_norm(wants), fminf(vec2_len(wants), most_mps));
         way.steps_over_m = LEAPS_OVER_M;
         ahead_m = 6;
         break;
@@ -119,7 +122,8 @@ void deer_go(const Moment *now, Deer *deer, int32_t self) {
     Entity *body = &deer->body;
     deer->leap_s -= around->dt_s;
     if (body->grounded && !leap_from_blade(now, deer)) {
-        const bool runs = deer->mood == DEER_FLEES || deer->mood == DEER_LEAVES;
+        const bool runs = deer->mood == DEER_FLEES || deer->mood == DEER_LEAVES ||
+                          deer->walker.speed_mps > TROT_MPS;
         const bool is_up = deer->gait.lies <= 0; /* first it gets on its legs */
         const Vec2 wants = is_up ? wanted_mps(now, deer, self) : (Vec2){ 0, 0 };
         walker_steer(&deer->walker, wants, runs ? &IN_FRIGHT : &AT_EASE, around->dt_s);
@@ -137,7 +141,9 @@ void deer_go(const Moment *now, Deer *deer, int32_t self) {
             const float ahead_m = 0.30f * goes_mps;
             const bool is_barred =
                 !way_is_free(&low, at_of(deer), vec2_scale(vel, 1 / goes_mps), ahead_m);
-            if (is_barred || deer->leap_s <= 0) {
+            /* in the air it cannot push: first it gets away */
+            const bool bounds = deer->leap_s <= 0 && goes_mps > BOUNDS_MPS;
+            if (is_barred || bounds) {
                 deer->leap_s = rng_range(&now->herd->rng, 1.1f, 3.0f);
                 leap(deer, vel,
                      is_barred ? sqrtf(2 * GRAVITY_MPS2 * (LEAPS_OVER_M + 0.2f))

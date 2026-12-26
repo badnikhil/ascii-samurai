@@ -11,7 +11,7 @@
 
 #define WATER_WITHIN_M 75.0f
 #define ABREAST_M 1.3f /* on the bank, side by side */
-#define LIPS_AHEAD 0.80f /* of the withers' height, from the middle of the trunk */
+#define LIPS_AHEAD 0.55f /* of the withers' height, from the middle of the trunk */
 
 #define USED_TO_IT_S 150.0f /* so long quietly beside them, and they are used to her */
 #define USED_MOST 0.75f

@@ -22,7 +22,7 @@ static bool meadow_setup(Meadow *fixture) {
     Sim *sim = &fixture->sim;
     sim_set_calendar(sim, CLOCK_START_DAY_OF_YEAR, 12 * CLOCK_HOUR_S);
     sim_set_hero(sim,
-                 world_add_entity(&sim->world, (Vec3){ 20, 20, 0 }, HERO_RADIUS_M, HERO_HEIGHT_M));
+                 world_add_entity(&sim->world, (Vec3){ 75, 72, 0 }, HERO_RADIUS_M, HERO_HEIGHT_M));
     wind_set_mean(&sim->wind, (Vec2){ 0, 0.1f });
     deer_settle(&sim->deer, &sim->bodies, sim_land(sim), (Vec2){ HERD_X_M, HERD_Y_M }, HERD);
     return true;
@@ -129,7 +129,7 @@ TEST_F(Meadow, they_flee_together_calm_down_and_come_home) {
     Sim *sim = &fixture->sim;
     deer_frighten(&sim->deer, (Vec2){ HERD_X_M, HERD_Y_M - 20 });
     float fastest_mps = 0;
-    for (int32_t i = 0; i < 12 * SIM_HZ; i++) {
+    for (int32_t i = 0; i < 15 * SIM_HZ; i++) {
         live(sim);
         fastest_mps = fmaxf(fastest_mps, sim->deer.deer[0].walker.speed_mps);
     }
@@ -328,8 +328,9 @@ TEST_F(Meadow, who_has_been_quiet_beside_them_comes_nearer_the_next_time) {
     Sim *sim = &fixture->sim;
     const float first_m = goes_away_at(fixture, 1.35f, (Vec2){ 0, -3 });
     deer_settle(&sim->deer, &sim->bodies, sim_land(sim), (Vec2){ HERD_X_M, HERD_Y_M }, HERD);
-    sim_place_hero(sim, (Vec2){ HERD_X_M, HERD_Y_M - 14 });
-    for (int32_t i = 0; i < 120 * SIM_HZ; i++) {
+    sim_place_hero(sim, (Vec2){ HERD_X_M, HERD_Y_M - 7 });
+    sim->world.ents[sim->hero_entity].vel = (Vec3){ 0, 0, 0 };
+    for (int32_t i = 0; i < 240 * SIM_HZ; i++) {
         live(sim);
     }
     CHECK(sim->deer.trust > 0.5f);

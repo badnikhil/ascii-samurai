@@ -60,6 +60,9 @@ static const float BEGINS[3][HOOF_COUNT] = {
     [DEER_GALLOP] = { 0, 0.62f, 0.12f, 0.50f },
 };
 
+/* Standing at ease none has its feet in two exact pairs. Parts of the shoulder, ahead. */
+static const float STANDS_APART[HOOF_COUNT] = { -0.09f, 0.07f, 0.06f, -0.06f };
+
 typedef struct {
     Vec3 fwd, left;
     float speed_mps, rate_hz;
@@ -308,7 +311,8 @@ static void fold_hoof(DeerGait *gait, const DeerMotion *motion, const Going *goi
 static Vec3 place_of(const DeerGait *gait, const DeerMotion *motion, const Going *going,
                      int32_t i) {
     const float h = gait->shoulder_m,
-                along_m = (hoof_is_fore(i) ? HALF_TRUNK : -HALF_TRUNK - HIND_BEHIND) * h;
+                along_m = (hoof_is_fore(i) ? HALF_TRUNK : -HALF_TRUNK - HIND_BEHIND) * h +
+                          STANDS_APART[i] * h * fmaxf(1 - 2 * going->speed_mps, 0);
     const float aside_m = hoof_side(i) * (hoof_is_fore(i) ? FORE_APART : HIND_APART) * h;
     Vec3 at = vec3_add(motion->pos,
                        vec3_add(vec3_scale(going->fwd, along_m), vec3_scale(going->left, aside_m)));
