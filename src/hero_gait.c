@@ -24,6 +24,12 @@
 #define LUNGE_SWING_S 0.20f
 #define LUNGE_VIGOUR 0.3f
 #define LUNGE_WAITS_HZ 0.01f
+#define SWAY_PER_S (TAU_F * 0.9f) /* TASTE, these: a trunk that swings once in 1.1 s */
+#define SWAY_DAMPS 0.4f
+#define SWAY_PER_MPS2 0.022f
+#define LEADS 0.5f
+#define LEADS_MAX 0.6f
+#define LEADS_EASE_S 0.09f
 #define WALK_DUTY 0.62f
 #define RUN_DUTY 0.35f
 /* The ground a running foot can stay on while the hips pass over it. It hardly grows with speed:
@@ -59,6 +65,7 @@ static float gait_change_mps(void);
 static Vec2 push_felt(HeroGait *gait, const GaitStep *now);
 static bool creeps(const HeroMotion *motion);
 static float climb_before(const HeroGait *gait, const GaitStep *now);
+static void live_on(HeroGait *gait, const GaitStep *now);
 static void turn_to_face(HeroGait *gait, const GaitStep *now);
 static float closer(float gap, float ease_s, float most, float dt_s);
 static Stride stride_at(const HeroGait *gait, float speed_mps);
@@ -135,6 +142,11 @@ uint32_t hero_gait_hash(const HeroGait *gait) {
                             gait->accel.x, gait->accel.y,     gait->sink_m,     gait->sink_mps,
                             gait->hips_m,  gait->strives.x,   gait->strives.y,  gait->climb };
     const uint8_t flags = (uint8_t)(gait->running | gait->airborne << 1);
+    if (gait->walk) {
+        const float lives[] = { gait->stands_s,   gait->sways.x,    gait->sways.y,
+                                gait->sways_ps.x, gait->sways_ps.y, gait->leads_rad };
+        hash = fnv1a_bytes(hash, lives, sizeof lives);
+    }
     hash = fnv1a_bytes(hash, state, sizeof state);
     return fnv1a_bytes(hash, &flags, sizeof flags);
 }
@@ -152,6 +164,9 @@ static void track_motion(HeroGait *gait, const GaitStep *now) {
     gait->vigour =
         eased(gait->vigour, fminf(now->speed_mps / FULL_WALK_MPS, 1), dt_s / VIGOUR_EASE_S);
     turn_to_face(gait, now);
+    if (gait->walk) {
+        live_on(gait, now);
+    }
     gait->strives = now->motion->strives;
     gait->climb = eased(gait->climb, climb_before(gait, now), dt_s / CLIMB_EASE_S);
 }
@@ -200,6 +215,21 @@ static void turn_to_face(HeroGait *gait, const GaitStep *now) {
     const float ahead = remainderf(gait->facing_rad - gait->heading_rad, TAU_F);
     const float look = clampf(ahead, -LOOK_MAX_RAD, LOOK_MAX_RAD);
     gait->look_rad += closer(look - gait->look_rad, LOOK_EASE_S, LOOK_MAX_RADPS, now->dt_s);
+}
+
+/* What goes on in her trunk by itself: a weight on a soft spring that every push of her feet leaves
+ * behind, and the breast that turns before the hips do. */
+static void live_on(HeroGait *gait, const GaitStep *now) {
+    const float dt_s = now->dt_s;
+    gait->stands_s = now->speed_mps < HERO_STILL_MPS ? gait->stands_s + dt_s : 0;
+    const Vec2 to = vec2_scale(gait->accel, -SWAY_PER_MPS2);
+    const Vec2 pull = vec2_scale(vec2_sub(to, gait->sways), SWAY_PER_S * SWAY_PER_S);
+    const Vec2 slows = vec2_scale(gait->sways_ps, 2 * SWAY_DAMPS * SWAY_PER_S);
+    gait->sways_ps = vec2_add(gait->sways_ps, vec2_scale(vec2_sub(pull, slows), dt_s));
+    gait->sways = vec2_add(gait->sways, vec2_scale(gait->sways_ps, dt_s));
+    const float gap = remainderf(gait->facing_rad - gait->heading_rad, TAU_F);
+    const float leads = gait->stance.upright ? 0 : clampf(LEADS * gap, -LEADS_MAX, LEADS_MAX);
+    gait->leads_rad = eased(gait->leads_rad, leads, dt_s / LEADS_EASE_S);
 }
 
 /* what a step closes of a gap that eases out, but no faster than `most` a second */

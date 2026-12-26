@@ -13,7 +13,11 @@
 #define LONGEST_WALK_STEP_M 0.82f /* where she starts to run; longer ones are a runner's */
 #define WALK_KNEE_GIVE_M 0.005f   /* a walking knee is never quite straight */
 #define HAKAMA_LOWER_M 0.025f     /* TASTE: walking as recorded, but on softer knees */
-#define RUN_LOWER_M 0.065f        /* the hips as a running foot comes down, against standing */
+#define BREATH_S 3.6f
+#define BREATH_LEAN 0.02f /* TASTE: the breast comes up with every breath */
+#define REST_EASES_IN_S 1.5f
+#define HIPS_LEAD 0.35f    /* of what the breast does in a turn */
+#define RUN_LOWER_M 0.065f /* the hips as a running foot comes down, against standing */
 /* The chest turns and tilts the other way, so the head stays level. */
 #define CHEST_YAW_RAD (6 * DEG)
 #define CHEST_ROLL_RAD (3 * DEG)
@@ -86,6 +90,8 @@ void hero_pose_trunk(HeroGait *gait, Vec3 at, Stride stride) {
                          .sway_m = PELVIS_SWAY_M * over_left * walk };
     if (gait->walk) {
         go_by_recorded(gait, &swing);
+        const float breath = sinf(TAU_F * gait->stands_s / BREATH_S) * rest;
+        lean = vec2_add(lean, vec2_add(gait->sways, vec2_scale(facing, -BREATH_LEAN * breath)));
     }
     float roll = swing.pelvis_roll + REST_ROLL_RAD * rest;
     float yaw = stance->pelvis_rad + swing.pelvis_yaw;
@@ -115,6 +121,15 @@ static void go_by_recorded(const HeroGait *gait, WalkMoment *swing) {
     swing->chest_yaw = lerpf(swing->chest_yaw, full * real.chest_yaw, share);
     swing->chest_roll = lerpf(swing->chest_roll, full * real.chest_roll, share);
     swing->sway_m = lerpf(swing->sway_m, full * real.sway_m, share);
+    /* standing: with the sword in both hands she keeps stiller */
+    const WalkMoment idle = hero_rest_at(gait->walk, gait->stands_s);
+    const float eases_in = fminf(gait->stands_s / REST_EASES_IN_S, 1);
+    const float rests = (1 - full) * eases_in * (1 - 0.5f * gait->stance.steady);
+    swing->pelvis_yaw += rests * idle.pelvis_yaw + HIPS_LEAD * gait->leads_rad;
+    swing->pelvis_roll += rests * idle.pelvis_roll;
+    swing->chest_yaw += rests * idle.chest_yaw + gait->leads_rad;
+    swing->chest_roll += rests * idle.chest_roll;
+    swing->sway_m += rests * idle.sway_m;
 }
 
 Vec3 hero_pose_hip(const Skeleton *body, int32_t side) {

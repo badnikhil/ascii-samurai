@@ -68,7 +68,11 @@ typedef struct {
     float climb;    /* the rise over run before her while she goes up it or strives to, eased */
     float sink_m;   /* how much lower than the gait asks the hips are, for the feet to be reached */
     float sink_mps; /* and how fast they go down */
-    float hips_m;   /* their height above the motion's pos.z */
+    /* only with `walk`: */
+    float stands_s;       /* since she stands */
+    Vec2 sways, sways_ps; /* her trunk goes on as her feet stop, and swings back: tangents */
+    float leads_rad;      /* the breast turns ahead of her feet */
+    float hips_m;         /* their height above the motion's pos.z */
     bool airborne;
 } HeroGait;
 
