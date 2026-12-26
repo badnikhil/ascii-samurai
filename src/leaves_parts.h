@@ -37,7 +37,7 @@ Vec3 leaf_stirred_mps(const Leaves *leaves, const Sim *sim, Vec3 at);
 
 /* leaves_trees.c: where they come from, and how many by the day of the year */
 typedef struct {
-    float per_s;    /* that a tree in full leaf loses in a gust of 9 m/s */
+    float per_s;    /* that a tree in full leaf loses in a gust of 7.5 m/s */
     float lying;    /* that lie under it */
 } LeafSeason;
 /* how many times per_s a wind of so many m/s at 10 m tears off */

@@ -12,7 +12,7 @@
 #define NEAR_M 0.06f       /* a leaf this near to it has come down on it */
 #define STILL_MPS 0.5f
 #define DRAWS_FROM_M 0.9f  /* above her, while she stands: her own lee, where the air is slow and */
-#define DRAWS_MPS 1.1f     /* what falls comes down on her. By eye: hardly any would */
+#define DRAWS_MPS 1.8f     /* what falls comes down on her. By eye: hardly any would */
 #define REACH_M 1.5f
 #define LOSES_PER_MPS 0.012f
 #define BLOWN_OFF_MPS 8.0f

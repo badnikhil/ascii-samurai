@@ -9,9 +9,9 @@
 #define CROWNS_NEAR_M 14.0f
 #define SOW_NEAR_M 17.0f
 #define LOOK_EVERY 16       /* steps: are there new trees round her */
-#define TEARS_MPS 9.0f      /* a gust of this at 10 m takes LeafSeason.per_s */
+#define TEARS_MPS 7.5f      /* a gust of this at 10 m takes LeafSeason.per_s */
 #define TEARS_IN_CALM 0.004f /* and still air so much of that: one now and then */
-#define TEARS_MOST 3.0f
+#define TEARS_MOST 5.0f
 #define MOST_IN_A_STEP 8
 #define LYING_LEFT_FREE 1500 /* room for what still falls */
 #define DRIFTS 0.45f        /* the share that the wind has carried on until something held it */
@@ -100,10 +100,10 @@ Vec3 leaf_colour(LeafKind kind, int32_t day_of_year, uint32_t own, bool has_lain
 }
 
 /* What is loose goes with the gusts: the share grows so fast with the wind that a gust one and a
- * half times the mean brings some seven times as many. By eye. */
+ * half times the mean brings some twenty times as many. By eye. */
 float leaf_torn_by(float wind_mps) {
-    const float hard = wind_mps / TEARS_MPS, square = hard * hard;
-    return fminf(TEARS_IN_CALM + square * square * hard, TEARS_MOST);
+    const float hard = wind_mps / TEARS_MPS, square = hard * hard, fourth = square * square;
+    return fminf(TEARS_IN_CALM + fourth * fourth, TEARS_MOST);
 }
 
 static float bump(float day, float at, float broad) {

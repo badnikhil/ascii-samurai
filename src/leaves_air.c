@@ -13,9 +13,13 @@
 #define BLADE_FROM_MPS 5.0f
 #define BLADE_DRAGS 0.30f
 #define BLADE_MOST_MPS 6.0f
+/* The air a hard cut has set going runs on when the blade is by, down to the ground: taste. Real
+ * steel is too narrow to stir what lies a metre under it. */
+#define CUT_FROM_MPS 13.0f
+#define CUT_RUNS_MPS 2.8f
 /* a whirl of the gusts: it begins where leaves lie */
 #define WHIRL_FROM_MPS 5.0f
-#define WHIRL_PER_S 0.6f /* at WHIRL_FROM_MPS, more by the cube, but no more than ... */
+#define WHIRL_PER_S 0.3f /* at WHIRL_FROM_MPS, more by the cube, but no more than ... */
 #define WHIRLS_MOST_PER_S 0.9f
 #define GUST_OVER_MEAN 1.1f /* a steady wind makes none */
 #define GUST_WHIRLS_MAX 5
@@ -57,7 +61,7 @@ void leaf_whirls_step(Leaves *leaves, const Sim *sim) {
                                              .lifts_mps = 0.30f * mps,
                                              .spreads_mps = PARTS * mps,
                                              .lasts_s = 0.9f * SIM_DT_S,
-                                             .is_hers = true });
+                                     .is_hers = true });
     }
     leaves->ran_m += mps > ROLL_FROM_MPS && her->grounded ? mps * SIM_DT_S : 0;
     if (leaves->ran_m > ROLL_EVERY_M) {
@@ -90,6 +94,19 @@ void leaf_whirls_step(Leaves *leaves, const Sim *sim) {
                                      .high_m = 1.4f,
                                      .lifts_mps = 0.25f * fminf(fast, BLADE_MOST_MPS),
                                      .lasts_s = 0.9f * SIM_DT_S,
+                                     .is_hers = true });
+    }
+    if (sweep->tip_mps > CUT_FROM_MPS && leaves->step % 2 == 0) {
+        const Vec3 at = vec3_lerp(sweep->base, sweep->tip, 0.8f);
+        const Vec3 goes = vec3_sub(sweep->tip, sweep->prev_tip);
+        const Vec2 way = vec2_norm((Vec2){ goes.x, goes.y });
+        leaf_whirl_add(leaves, &(LeafWhirl){ .at = { at.x, at.y, her->pos.z },
+                                             .goes_mps = { CUT_RUNS_MPS * way.x,
+                                                           CUT_RUNS_MPS * way.y, 0 },
+                                             .wide_m = 0.34f,
+                                             .high_m = 1.3f,
+                                             .lifts_mps = 2.6f,
+                                             .lasts_s = 0.40f,
                                              .is_hers = true });
     }
 }
@@ -113,7 +130,7 @@ static void begin_whirls(Leaves *leaves, const Sim *sim) {
     const LeafWhirl whirl = {
         .at = at,
         .goes_mps = { 0.28f * wind.x, 0.28f * wind.y, 0 },
-        .wide_m = lerpf(0.6f, 1.5f, leaf_chance(leaves)),
+        .wide_m = lerpf(0.4f, 0.9f, leaf_chance(leaves)),
         .high_m = lerpf(1.6f, 3.0f, leaf_chance(leaves)),
         .turns_mps = (leaf_chance(leaves) < 0.5f ? -1.9f : 1.9f) * strong,
         .lifts_mps = 1.5f * strong,

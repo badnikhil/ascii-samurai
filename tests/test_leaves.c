@@ -155,7 +155,7 @@ TEST(a_gust_tears_off_many_and_a_calm_hardly_one) {
     const float autumn = leaf_season(LEAF_MAPLE, 330).per_s;
     CHECK(autumn * leaf_torn_by(0) < 0.3f); /* one in some seconds */
     CHECK(leaf_torn_by(9) > 5 * leaf_torn_by(6));
-    CHECK(leaf_torn_by(40) <= 3);
+    CHECK(leaf_torn_by(40) <= 5);
 }
 
 TEST(leaves_fall_in_their_season) {
