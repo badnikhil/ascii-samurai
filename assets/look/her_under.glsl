@@ -55,7 +55,8 @@ vec3 raised(vec3 normal, float high_m) {
     vec3 a = cross(up_, normal), b = cross(normal, right_);
     float area = dot(right_, a);
     vec3 slope = sign(area) * (dFdx(high_m) * a + dFdy(high_m) * b);
-    return normalize(abs(area) * normal - slope);
+    vec3 raised_ = abs(area) * normal - slope;
+    return dot(raised_, raised_) > 1e-24 ? normalize(raised_) : normal; // a patch of a pixel has no slope, and must not be not-a-number
 }
 // Three tones, as a painter would do it, not a slope of grey: deep shade, middle, light.
 float tone_of(float facing) {
@@ -120,20 +121,21 @@ void main() {
     float not_shaded = lit_at(vPos, geometry), sun = max(dot(normal, to_light.xyz), 0.0) * not_shaded, leads = SUN_LEADS * sun_leads();
     // Three lights, each with its own shade, colour and strength at this hour: sun or moon; her own lamp; and by day
     // the sky from above with what the ground throws back, so that no side of her is black.
-    float fold = fold_open(vStuff, vPlace), hour = of_hour();
+    float fold = fold_open(vStuff, vPlace);
     float behind_m = dot(vPos.xy - her.xy, normalize(fwd.xy)); // the arm and the leg on the far side stand back
     float back = fold * (is_folk(vStuff) ? 1.0 : mix(1.0, 0.74, smoothstep(0.04, 0.30, behind_m)));
     // In the shade of a tree or a cloud her own lamp and the sky have less as well. Asked 2 m towards the sun: she
     // herself is no shade to stand in.
     float in_open = lit_at(vPos + to_light.xyz * 2.0, geometry, false);
+    float low = smoothstep(1.0, 0.65, horizon.w); // a low sun is orange on its side, and what it leaves is blue and dim
+    float hour = of_hour() * mix(1.0, mix(0.40, 1.0, in_open) * mix(1.0, 0.30, low), lit_rgb.w); // where no sun comes to by day
     float by_sun = leads * shape(dot(normal, to_light.xyz)) * not_shaded * back;
     if (is_robe(vStuff)) by_sun += 0.34 * leads * max(-dot(normal, to_light.xyz), 0.0) * in_open * fold; // thin silk lets some through
     float by_lamp = mix(1.0, FILL_LEFT, leads) * shape(dot(normal, key)) * mix(0.30, 1.0, vStuff == HAT ? 1.0 : hat_leaves(vPos, key)) * back * mix(0.42, 1.0, in_open);
     float by_sky = (0.15 + 0.07 * normal.z) * mix(0.45, 1.0, fold) * (is_robe(vStuff) ? 1.5 : 1.0) * mix(is_robe(vStuff) ? 0.5 : 0.0, 1.0, lit_rgb.w) * mix(0.60, 1.0, in_open);
     float tone = 1.0 - (1.0 - by_sun) * (1.0 - by_lamp) * (1.0 - by_sky), bright = smoothstep(0.22, 0.78, tone);
     if (is_folk(vStuff)) tone = max(tone * 0.85, vStuff == FOLK_FACE ? 0.42 * hour : 0.0); // nobody is as bright as she is
-    float low = smoothstep(0.95, 0.60, horizon.w); // a low sun is orange on its side, and what it leaves is blue
-    vec3 of_sun = mix(vec3(0.92, 1.12, 1.45), hue(lit_rgb.rgb, 0.85) * mix(vec3(1.55), vec3(2.2, 2.5, 1.5), low), lit_rgb.w) * mix(0.45, 1.0, hour);
+    vec3 of_sun = mix(vec3(0.92, 1.12, 1.45), hue(lit_rgb.rgb, 0.85) * mix(vec3(1.55), vec3(2.2, 2.5, 1.5), low), lit_rgb.w) * mix(0.45, 1.0, of_hour()) * mix(1.0, 0.60, low * lit_rgb.w);
     vec3 of_lamp = mix(vec3(0.84, 1.02, 1.45), mix(hue(lit_rgb.rgb, 0.32) * 1.45, hue(shade_rgb.rgb, 0.40) * 1.15, low), lit_rgb.w) * hour, of_sky = mix(vec3(0.74, 0.94, 1.62), hue(shade_rgb.rgb, 0.50) * 1.25, lit_rgb.w) * hour;
     float lamp_left = by_lamp * (1.0 - 0.9 * low * smoothstep(0.05, 0.45, by_sun)), sky_left = by_sky * (1.0 - 0.7 * low * smoothstep(0.05, 0.45, by_sun)); // orange and blue on one place are pink
     vec3 tint = (of_sun * by_sun + of_lamp * lamp_left + of_sky * sky_left) / max(by_sun + lamp_left + sky_left, 1e-3);
@@ -216,7 +218,7 @@ void main() {
     vec3 rim = has(RIM) ? rim_light(normal, to_eye, up_, in_open) * mix(1.5, 1.0, near) * (is_bandit(vStuff) ? 0.3 : is_skin(vStuff) ? 0.5 : 1.0) : vec3(0.0);
     seen += (colour + 0.10) * rim;
     seen *= mix(mix(0.85, 1.20, bright), 1.0, near); // far off she leads the eye
-    outLight = vec4(seen, clamp((tone * mix(0.70, 1.0, hour) + gleam) * hatless + luminance(of_eyes) + 0.8 * lamp_lit + 0.7 * luminance(rim) + luminance(lamps_in_it), 0.0, 1.0));
+    outLight = vec4(seen, clamp((tone * mix(0.55, 1.0, hour) + gleam) * hatless + luminance(of_eyes) + 0.8 * lamp_lit + 0.7 * luminance(rim) + luminance(lamps_in_it), 0.0, 1.0));
     outForm = vec4(dot(normal, right.xyz), dot(normal, up_), length(eye.xyz - vPos), float(cloth_of(vStuff, vPart)));
 }
 #endif
