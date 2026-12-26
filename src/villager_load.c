@@ -252,7 +252,8 @@ static void use_free_hands(Villager *v, const Terrain *terrain) {
         }
         const bool picks = v->stoop > 0 && (has_straps || v->tool == TOOL_NONE);
         if (picks) {
-            const float turn = (v->day.stage ? v->day.left_s : v->left_s) / PICK_S + 0.5f * (float)side;
+
+                    const float turn = (v->day.stage ? v->day.left_s : v->left_s) / PICK_S + 0.5f * (float)side;
             const float down = 0.5f + 0.5f * cosf(TAU_F * turn);
             Vec3 herb = vec3_add(v->body.pos, vec3_scale(to.fwd, 0.42f));
             herb = vec3_add(herb, vec3_scale(to.left, out * 0.12f));

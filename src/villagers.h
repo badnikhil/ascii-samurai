@@ -48,7 +48,8 @@ typedef enum { /* what somebody has in his hands or on his back */
     TOOL_KINDS
 } VillagerTool;
 
-typedef enum { DUTY_HOME, DUTY_SWEEP, DUTY_WATER, DUTY_TEND, DUTY_REST, DUTY_LAMPS, DUTY_PLAY } VillagerDuty;
+typedef enum { DUTY_HOME, DUTY_SWEEP, DUTY_WATER, DUTY_TEND, DUTY_REST, DUTY_LAMPS,
+        DUTY_PLAY } VillagerDuty;
 
 typedef enum {
     DAY_NONE,   /* he lives nowhere and walks his path */

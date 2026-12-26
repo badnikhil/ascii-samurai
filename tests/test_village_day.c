@@ -82,12 +82,19 @@ TEST_F(Hours, when_it_rains_they_go_under_a_roof_and_afterwards_on_with_their_wo
     const int32_t before = out_of_doors(fixture);
     REQUIRE(before >= 3);
     fixture->around.rain_mm_h = 4;
+    bool worked_on = false;
     for (int32_t i = 0; i < 90 * SIM_HZ; i++) {
         step(fixture);
+        for (int32_t k = 0; k < fixture->sim.villagers.count; k++) {
+            const Villager *v = &fixture->sim.villagers.all[k];
+            worked_on |= v->day.cape && v->day.stage == DAY_WAY;
+        }
     }
+    CHECK(worked_on);
     for (int32_t i = 0; i < fixture->sim.villagers.count; i++) {
         const Villager *v = &fixture->sim.villagers.all[i];
-        CHECK(v->day.stage == DAY_NONE || villager_is_in(v) || v->day.cape || v->day.spot == v->day.home ||
+        CHECK(v->day.stage == DAY_NONE || villager_is_in(v) || v->day.cape
+                || v->day.spot == v->day.home ||
               fixture->sim.ways.spot[v->day.spot].is_dry);
     }
     fixture->around.rain_mm_h = 0;

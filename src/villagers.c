@@ -192,7 +192,8 @@ void villagers_pose(Villagers *all, const VillagersAround *around) {
             continue;
         }
         const float down = v->stoop * v->stoop * (3 - 2 * v->stoop);
-        const bool picks = v->tool == TOOL_NONE && v->kind != VILLAGER_CHILD; /* as she with the basket does */
+        /* as she with the basket does */
+        const bool picks = v->tool == TOOL_NONE && v->kind != VILLAGER_CHILD;
         const VillagerPerson *as = picks ? &VILLAGER_PEOPLE[VILLAGER_WOMAN] : who;
         const float work_bow_rad = as->work_bow_rad, work_sink_m = as->work_sink_m;
         v->gait.stance = (HeroStance){
@@ -375,7 +376,8 @@ static void notice_her(Villager *v, const VillagersAround *around) {
     }
     /* he turns to her first, and does not bow to the air beside her */
     const float off = far_m < ANSWER_M ? villager_way_to(v, her->pos).to.x * cosf(v->heading_rad) +
-                                             villager_way_to(v, her->pos).to.y * sinf(v->heading_rad)
+                                             villager_way_to(v,
+                                                     her->pos).to.y * sinf(v->heading_rad)
                                        : 1;
     if (v->answer_s >= 0 && (v->answer_s > around->dt_s || off > 0.9f)) {
         v->answer_s -= around->dt_s;
@@ -435,7 +437,8 @@ static Vec2 wanted(const Villagers *all, Villager *v, const VillagersAround *aro
                              ? vec2_scale(villager_day_way(v, around), pace)
                              : (Vec2){ 0, 0 };
         const bool keeps = v->day.stage == DAY_IN || v->day.stage == DAY_OUT || v->day.sit > 0;
-        return keeps ? way : villager_with_room(all, v, around->her.is_there ? &around->her : NULL, way);
+        const HerSigns *near = around->her.is_there ? &around->her : NULL;
+        return keeps ? way : villager_with_room(all, v, near, way);
     }
     Vec2 vel = { 0, 0 };
     if (v->does == VILLAGER_WALKS && v->bow.depth <= 0 && v->stoop <= 0) {

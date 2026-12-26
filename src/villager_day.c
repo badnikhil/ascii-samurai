@@ -9,6 +9,7 @@
 #define DAMP_MM_H 0.15f    /* from here on one looks for a roof, */
 #define DRY_MM_H 0.05f     /* and goes on so long after it has stopped: */
 #define WAITS_WITHIN_M 30.0f
+#define DRESSES_S 5.0f
 #define AFTER_RAIN_S 12.0f
 #define NEAR_NODE_M 0.45f
 #define AT_SPOT_M 0.07f
@@ -147,7 +148,11 @@ static void look_at_the_sky(Villager *v, float rain_mm_h, float dt_s) {
     VillagerDay *day = &v->day;
     const bool is_in = day->stage == DAY_INSIDE, rains = rain_mm_h > DAMP_MM_H;
     if (is_in) { /* there he takes his cape, or hangs it up */
-        day->cape = rains && villager_works_in_rain(v);
+        const bool dresses = rains && villager_works_in_rain(v);
+        if (dresses && !day->cape) {
+            day->left_s = fminf(day->left_s, DRESSES_S);
+        }
+        day->cape = dresses;
     }
     if (day->cape) {
         day->shelters = false;
@@ -192,12 +197,13 @@ static int32_t spot_for(const Villagers *all, const Villager *v, const Villagers
     return spot < 0 || (spot != day->home && is_taken(all, v, spot)) ? day->home : spot;
 }
 
-/* The nearest seat. In the rain some run home, whatever the way; others to the nearest roof, and look
+/* The nearest seat. In the rain some run home, whatever the way; others to the nearest roof, and
+ * look
  * out from under it. */
 static int32_t dry_spot(const Villagers *all, const Villager *v, const VillagersAround *around) {
     const VillageWays *ways = around->ways;
     int32_t best = v->day.home;
-    if (v->day.shelters && !villager_waits_in_rain(v)) {
+    if (v->day.shelters && (villager_works_in_rain(v) || !villager_waits_in_rain(v))) {
         return best;
     }
     float best_m = v->day.shelters ? WAITS_WITHIN_M : INFINITY;
