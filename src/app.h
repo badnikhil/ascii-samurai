@@ -28,6 +28,8 @@ typedef struct {
     Grid hud;
     Scene scene;
     InputState *input;
+    TakeRun take;
+    int32_t take_steps; /* how many of it have been made, the lead with them */
     InputScript script; /* the steps being recorded or played */
     HudStats stats;
     LookScene look; /* the picture of the world view */
@@ -47,6 +49,8 @@ MUST_CHECK bool app_open_renderer(App *app, WindowMode mode);
 
 /* the steps of a window frame, or of a headless frame that plays a script */
 void app_run_steps(App *app, int32_t steps);
+/* the next step of --take; app_init has made those before its first picture */
+void app_step_take(App *app);
 /* a headless step without --play */
 void app_step_built_in_script(App *app);
 /* no step runs, or nobody looks: what goes on fades out */

@@ -41,7 +41,7 @@ void glr_grass_upload(const LookScene *look) {
 
 void glr_grass_draw(const LookScene *look, float share_of_blades, float bigger) {
     const float far_m = vec3_len(vec3_sub(look->camera.eye, look->her));
-    const float picture_m = 2 * ORBIT_HALF_VIEW * far_m;
+    const float picture_m = 2 * look->camera.half_view * far_m;
     const float share = fminf(ALL_BLADES_M / picture_m, 1);
     const int32_t blades = (int32_t)(BLADES_ON_A_TILE * share * share_of_blades);
     glr_program_use(PROGRAM_GRASS, PASS_PICTURE);

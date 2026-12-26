@@ -4,6 +4,8 @@
  * simulation and drawn between two steps. */
 #ifndef ORBIT_H
 #define ORBIT_H
+#include <stdbool.h>
+
 #include "mat4.h"
 #include "terrain.h"
 #include "vec.h"
@@ -13,7 +15,14 @@
 #define ORBIT_FAR_M 3000.0f
 #define ORBIT_DISTANCES 2 /* the stages of the zoom key */
 
+typedef struct { /* a camera that is put somewhere and minds nobody, for a take */
+    bool stands;
+    Vec3 eye, to; /* metres in the world */
+    float half_view; /* its lens: as ORBIT_HALF_VIEW */
+} OrbitTripod;
+
 typedef struct {
+    OrbitTripod tripod, tripod_prev; /* where it stands instead; prev: one step ago */
     float yaw_rad;    /* the way it looks over the ground: 0 east, a quarter turn is north */
     float held_pitch; /* rad down, for stills; 0: what belongs to the distance */
     float distance_m, wanted_m, prev_distance_m; /* prev: one step ago */
@@ -29,6 +38,7 @@ typedef struct {
 typedef struct {              /* one display frame's camera */
     Vec3 eye, fwd, right, up; /* metres in the world; unit vectors */
     float far_m;              /* from the eye to the point it looks at */
+    float half_view;          /* tangent of half the angle, top to bottom */
 } OrbitView;
 
 Orbit orbit_start(Vec3 feet);
@@ -43,6 +53,8 @@ void orbit_next_stage(Orbit *orbit);
 OrbitView orbit_view(const Orbit *orbit, const Terrain *terrain, float alpha);
 /* a direction on the screen (right, up) as the ground's (east, north) */
 Vec2 orbit_to_ground(const Orbit *orbit, Vec2 move);
+/* and back */
+Vec2 orbit_from_ground(const Orbit *orbit, Vec2 way);
 /* from metres counted from `origin` to the screen */
 Mat4 orbit_matrix(const OrbitView *view, Vec3 origin, float aspect);
 #endif

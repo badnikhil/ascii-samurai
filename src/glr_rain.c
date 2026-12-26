@@ -297,7 +297,7 @@ static bool has_water(const LookScene *look, Vec2 corner_m) {
 /* unless all of the square, as high as the rain, lies beyond one side of the picture */
 static bool is_in_picture(const LookScene *look, Vec2 corner_m) {
     const OrbitView *view = &look->camera;
-    const float over = ORBIT_HALF_VIEW, across = over * look->aspect;
+    const float over = look->camera.half_view, across = over * look->aspect;
     int32_t beyond[4] = { 0 };
     for (int32_t i = 0; i < 8; i++) {
         const Vec3 at = { corner_m.x + ((i & 1) ? TILE_M + SLANTS_M : -SLANTS_M),

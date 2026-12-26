@@ -65,7 +65,6 @@ static void add_barred_window(LookSet *set, const SetFace *wall, Vec2 at_m, Vec2
 static void add_room(LookSet *set);
 static void add_tea(LookSet *set, Vec3 on);
 static void add_oil_lamp(LookSet *set, Vec3 foot);
-static void add_lantern(LookSet *set, Vec3 at);
 
 void lane_house_build(LookSet *set) {
     add_frame(set);
@@ -75,8 +74,10 @@ void lane_house_build(LookSet *set) {
     add_west_end(set);
     add_room(set);
     lane_roof_build(set);
-    add_lantern(set, (Vec3){ WEST + 1.5f * BAY_M, SOUTH - LANTERN_OUT_M, LANTERN_M });
-    add_lantern(set, (Vec3){ WEST + 4.0f * BAY_M, SOUTH - LANTERN_OUT_M, LANTERN_M });
+    lane_hang_lantern(set, (Vec3){ WEST + 1.5f * BAY_M, SOUTH - LANTERN_OUT_M, LANTERN_M },
+                      EAVE_M + 0.10f);
+    lane_hang_lantern(set, (Vec3){ WEST + 4.0f * BAY_M, SOUTH - LANTERN_OUT_M, LANTERN_M },
+                      EAVE_M + 0.10f);
 }
 
 /* posts on stones carry the eaves; a beam lies on the doors */
@@ -377,8 +378,8 @@ static void add_oil_lamp(LookSet *set, Vec3 foot) {
     look_lamps_own(set, mark, 0);
 }
 
-/* chochin: paper round hoops between two black rings, on a cord from the eaves */
-static void add_lantern(LookSet *set, Vec3 at) {
+/* chochin: paper round hoops between two black rings */
+void lane_hang_lantern(LookSet *set, Vec3 at, float hook_m) {
     static const Vec2 PAPER[] = { { 0.083f, 0.218f },  { 0.135f, 0.165f },  { 0.158f, 0.075f },
                                   { 0.158f, -0.075f }, { 0.135f, -0.165f }, { 0.083f, -0.218f } };
     static const Vec2 LID[] = { { 0.01f, 0.270f }, { 0.090f, 0.266f }, { 0.090f, 0.210f } };
@@ -390,10 +391,10 @@ static void add_lantern(LookSet *set, Vec3 at) {
     set_turned(set, at, PAPER, 6, 14, &HOOPS);
     set_turned(set, at, LID, 3, 10, &RINGS);
     set_turned(set, at, FOOT, 3, 10, &RINGS);
-    const float cord = EAVE_M + 0.10f - (at.z + LANTERN_HALF_M);
-    const SetFace hung = set_face_south(at.x - 0.022f, at.y, EAVE_M + 0.10f);
+    const float cord = hook_m - (at.z + LANTERN_HALF_M);
+    const SetFace hung = set_face_south(at.x - 0.022f, at.y, hook_m);
     set_cover(set, &hung, (Vec2){ 0.045f, cord }, &CORD);
     set_lamp(set, at, 0.55f);
-    look_lamps_hangs(set, EAVE_M + 0.10f - at.z);
+    look_lamps_hangs(set, hook_m - at.z);
     look_lamps_own(set, mark, 0);
 }

@@ -341,8 +341,8 @@ static void collect_lamps(LookScene *look, const Sim *sim) {
 
 static void collect_bamboo(LookScene *look, const LookFrom *from) {
     const BambooSight sight = { .camera = look->camera,
-                                .across = ORBIT_HALF_VIEW * look->aspect,
-                                .over = ORBIT_HALF_VIEW,
+                                .across = look->camera.half_view * look->aspect,
+                                .over = look->camera.half_view,
                                 .origin = look->origin,
                                 .her = look->her,
                                 .to_light = look->light.to_light,
