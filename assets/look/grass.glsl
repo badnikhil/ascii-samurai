@@ -61,8 +61,12 @@ void main() {
     vec4 ground = meadow_at(at);
     if (unit(most) > min(tuft.r * 3.0, 1.0) * mix(0.45, 1.0, ground.w) || tuft.g < 0.012 || pond_at(xy) < 1.02) return;
 
+    // when time is short, far tufts go one after the other; each shrinks into the ground, none is there and then not
+    float kept = 1.0 - 0.7 * (1.0 - quality[QUALITY_FAR]) * smoothstep(9.0, 20.0, there.w);
+    float left = clamp((kept * 1.15 - unit(hash_u(clump ^ 0x71u))) / 0.15, 0.0, 1.0);
+    if (left <= 0.0) return;
     // how high: the tuft by its place, the blade in one of four storeys, the outer ones lower
-    float tall = max(tuft.g * 2.55, 0.09) * mix(0.50, 1.15, unit(hash_u(clump ^ 5u))) * mix(0.75, 1.05, ground.w) * mix(1.0, 1.25, arching);
+    float tall = max(tuft.g * 2.55, 0.09) * mix(0.50, 1.15, unit(hash_u(clump ^ 5u))) * mix(0.75, 1.05, ground.w) * mix(1.0, 1.25, arching) * left;
     vRise = mix(1.0, 0.72, out_) * mix(0.42, 1.0, unit(hash_u(most)));
     float long_ = tall * vRise;
     // where none lie, b says how much was cut off: the blades end evenly there, those that reached so far

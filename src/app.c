@@ -27,6 +27,7 @@ static bool start_world(App *app);
 static bool go_to_wanted_place(App *app);
 static void app_hear(App *app);
 static float loudness_of(const App *app);
+static void keep_to_budget(App *app, HudSample sample);
 
 bool app_init(App *app) {
     use_baked_cell_size(&app->ui.settings);
@@ -102,6 +103,9 @@ static bool start_world(App *app) {
     const Args *a = &app->args;
     const Settings *s = &app->ui.settings;
     app->look.tricks_off = a->tricks_off;
+    if (a->quality >= 0) {
+        quality_hold(&app->look.quality, a->quality);
+    }
     app->ui.no_slow_time = a->tricks_off & LOOK_BLOW;
     SceneConfig scene_config = { .def = a->scene,
                                  .sim = { .seed = s->seed, .rain_pct = s->rain_pct },
@@ -299,4 +303,18 @@ void app_record_frame_stats(App *app) {
     HudSample sample = { frame_ms, (float)app->ms_step, (float)app->ms_draw, (float)app->ms_submit,
                          glr_gpu_ms() };
     hud_stats_record(&app->stats, sample);
+    keep_to_budget(app, sample);
+}
+
+/* Without a window every picture is whole, unless a budget is asked for: the same run gives the
+ * same pictures. */
+static void keep_to_budget(App *app, HudSample sample) {
+    const Args *a = &app->args;
+    const float budget_ms =
+        a->budget_ms > 0 ? a->budget_ms : (float)MS_PER_S / (float)platform_display_hz();
+    if (a->quality < 0 && (a->budget_ms > 0 || !a->headless) && glr_has_look()) {
+        quality_watch(&app->look.quality,
+                      sample.step_ms + sample.draw_ms + sample.upload_ms + sample.gpu_ms, budget_ms,
+                      sample.frame_ms / (float)MS_PER_S);
+    }
 }
