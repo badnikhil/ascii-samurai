@@ -91,7 +91,8 @@ void main() {
     float edge = min(0.5 * BOX - max(abs(xy.x - middle.x), abs(xy.y - middle.y)), down); // it comes and goes softly
     if (uKind == 1) { // a small box on the way to the eye
         const vec3 ROUND = vec3(6.5, 6.5, 6.0);
-        middle = mix(eye.xyz, her.xyz, 0.52);
+        bool is_close = (four & 768u) == 0u; // a few right before the lens
+        middle = mix(eye.xyz, her.xyz, is_close ? 0.22 : 0.52);
         pos = vec3(unit(one), unit(two), unit(hash_u(four))) * ROUND + vec3(air.xy * gets, -screen.w * fast);
         pos = middle + mod(pos - mod(origin.xyz, ROUND) - middle + 0.5 * ROUND, ROUND) - 0.5 * ROUND;
         vec3 off = 0.5 * ROUND - abs(pos - middle);
@@ -107,7 +108,7 @@ void main() {
     // far more than life size, or none would be seen: a letter of 4 to 13 pixels of 1080
     float tall = mix(6.0, 9.5, unit(four)) + large * mix(4.0, 11.0, wet);
     tall *= clamp(sqrt(px_m * 1080.0 / screen.y / 140.0), 0.80, 1.9) * screen.y / 1080.0;
-    if (uKind == 1) tall *= mix(1.3, 2.1, unit(two)); // the crosses are left out: so large they are read as letters
+    if (uKind == 1) tall *= mix(1.3, 2.1, unit(two)) * ((four & 768u) == 0u ? 2.2 : 1.0); // the crosses are left out: so large they are read as letters
     float turn = 6.28 * unit(two) + screen.w * mix(-1.1, 1.1, unit(one)), s = sin(turn), c = cos(turn);
     vec2 at = vec2(corner.x * 0.5, corner.y) * tall * 0.5;
     at = vec2(at.x * c - at.y * s, at.x * s + at.y * c);
@@ -122,7 +123,7 @@ void main() {
     }
     vec3 light = hour_light() + lamp_seen(lamps * 0.5) * 0.55;
     float shows = mix(0.65, 1.0, unit(hash_u(four ^ 9u))) * clamp(edge / 1.2, 0.0, 1.0);
-    if (uKind == 1) shows *= 0.55;
+    if (uKind == 1) shows *= (four & 768u) == 0u ? 0.30 : 0.55;
     put(pos, at, light, shows);
 }
 #else
