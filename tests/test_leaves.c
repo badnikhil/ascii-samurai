@@ -133,6 +133,31 @@ TEST_F(Garden, an_edge_parts_a_leaf_in_two) {
     CHECK(fixture->leaves->flying[0].mark.along[3] != 0);
 }
 
+TEST_F(Garden, a_leaf_stays_on_her_while_she_stands_and_falls_off_when_she_runs) {
+    fixture->sim.hero_has_hat = true;
+    step(fixture, 5, (Vec2){ 0, 0 }, false);
+    const LeafSeats seats = leaf_seats_on_her(&fixture->sim);
+    const Vec3 top = seats.all[SEAT_HEAD].top;
+    for (uint32_t i = 0; i < 6; i++) {
+        const Leaf leaf = leaf_new(LEAF_MAPLE, (Vec3){ top.x, top.y, top.z + 0.5f }, 330, i);
+        CHECK(leaf_fly(fixture->leaves, &leaf));
+    }
+    step(fixture, 240, (Vec2){ 0, 0 }, false);
+    CHECK(fixture->leaves->flying_count >= 1); /* the others are down */
+    CHECK_INT(fixture->leaves->flying[0].state, LEAF_ON_HER);
+    step(fixture, 300, (Vec2){ 1, 0 }, true);
+    for (int32_t i = 0; i < fixture->leaves->flying_count; i++) {
+        CHECK(fixture->leaves->flying[i].state != LEAF_ON_HER);
+    }
+}
+
+TEST(a_gust_tears_off_many_and_a_calm_hardly_one) {
+    const float autumn = leaf_season(LEAF_MAPLE, 330).per_s;
+    CHECK(autumn * leaf_torn_by(0) < 0.3f); /* one in some seconds */
+    CHECK(leaf_torn_by(9) > 5 * leaf_torn_by(6));
+    CHECK(leaf_torn_by(40) <= 3);
+}
+
 TEST(leaves_fall_in_their_season) {
     CHECK(leaf_season(LEAF_MAPLE, 330).per_s > 20 * leaf_season(LEAF_MAPLE, 200).per_s);
     CHECK(leaf_season(LEAF_PETAL, 99).per_s > 1);

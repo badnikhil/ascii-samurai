@@ -5,9 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "hero_body.h"
 #include "fnv.h"
-#include "hero_hat.h"
 #include "leaves_parts.h"
 #include "physics_constants.h"
 
@@ -27,22 +25,9 @@
 #define RIVER_SLOPE 0.002f
 #define PARTED_FROM_MPS 6.0f
 #define BLADE_THICK_M 0.05f /* a leaf so near the way of the edge is met by it */
-#define ON_HAT_MAX 3
-#define HAT_NEAR_M 0.05f
-#define HAT_LOSES_MPS 3.0f
 
-typedef struct {
-    bool is_worn;
-    FormFrame frame;
-    Vec3 apex;
-    float her_mps;
-} HatNow;
-
-static HatNow hat_now(const Sim *sim);
 static void fall(Leaves *leaves, Leaf *leaf, const Sim *sim, bool looks_down);
 static void go(Leaves *leaves, Leaf *leaf, const Sim *sim, Vec3 by);
-static bool rides_hat(Leaves *leaves, Leaf *leaf, const HatNow *hat);
-static void take_seat(Leaf *leaf, const HatNow *hat, int32_t *count);
 static bool float_on(Leaves *leaves, Leaf *leaf, const Sim *sim);
 static void part(Leaves *leaves, int32_t nth, const SwordSweep *sweep);
 static void take_up(Leaves *leaves, const Sim *sim);
@@ -85,24 +70,23 @@ void leaves_step(Leaves *leaves, const Sim *sim) {
     leaf_tops_follow(leaves->tops, sim, (Vec2){ her.x, her.y });
     leaf_whirls_step(leaves, sim);
     take_up(leaves, sim);
-    const HatNow hat = hat_now(sim);
+    LeafSeats seats = leaf_seats_on_her(sim);
     const SwordSweep *sweep = &sim->sword.sweep;
-    int32_t on_hat = 0, afloat = 0, fresh = 0;
+    int32_t afloat = 0, fresh = 0;
     for (int32_t i = leaves->flying_count - 1; i >= 0; i--) {
         Leaf *leaf = &leaves->flying[i];
         leaf->prev = leaf->at;
         leaf->prev_free = leaf->free;
         leaf->age_s += SIM_DT_S;
         bool stays = true;
-        if (leaf->state == LEAF_ON_HAT) {
-            on_hat++;
-            stays = rides_hat(leaves, leaf, &hat);
+        if (leaf->state == LEAF_ON_HER) {
+            leaf_rides(leaves, leaf, &seats);
         } else if (leaf->state == LEAF_FLOATS) {
             leaf->heading_rad += 0.15f * leaf->turns_radps * SIM_DT_S;
             stays = ++afloat <= LEAVES_AFLOAT_MAX && float_on(leaves, leaf, sim);
         } else {
             fall(leaves, leaf, sim, (leaves->step + leaf->own) % LOOKS_DOWN_EVERY == 0);
-            take_seat(leaf, &hat, &on_hat);
+            leaf_takes_seat(leaf, &seats);
             if (sweep->tip_mps > PARTED_FROM_MPS) {
                 part(leaves, i, sweep);
             }
@@ -220,56 +204,6 @@ static void go(Leaves *leaves, Leaf *leaf, const Sim *sim, Vec3 by) {
         leaf->at.y = from.y;
         leaf->vel_mps.y = 0;
     }
-}
-
-static HatNow hat_now(const Sim *sim) {
-    HatNow now = { .is_worn = sim->hero_has_hat };
-    if (now.is_worn) {
-        const BodyPose pose = body_pose_at(&sim->gait.body, 1);
-        const FormFrame skull = { pose.joint[JOINT_HEAD], pose.axes[TURNS_WITH_HEAD], { 0, 0, 0 } };
-        now.frame = hero_hat_frame(&skull, &sim->sit, 0);
-        now.apex = form_frame_point(&now.frame, (Vec3){ 0, 0, HAT_APEX_M });
-        now.her_mps = vec3_len(sim->world.ents[sim->hero_entity].vel);
-    }
-    return now;
-}
-
-/* It lies on straw: it stays until she runs. False never: when it goes, it falls again. */
-static bool rides_hat(Leaves *leaves, Leaf *leaf, const HatNow *hat) {
-    if (!hat->is_worn || (hat->her_mps > HAT_LOSES_MPS && leaf_chance(leaves) < 0.03f)) {
-        leaf->state = LEAF_FALLS;
-        leaf->free = 0;
-        leaf->rests_m = -INFINITY;
-        return true;
-    }
-    leaf->at = form_frame_point(&hat->frame, leaf->on_hat_m);
-    return true;
-}
-
-static void take_seat(Leaf *leaf, const HatNow *hat, int32_t *count) {
-    if (!hat->is_worn || *count >= ON_HAT_MAX || hat->her_mps > HAT_LOSES_MPS) {
-        return;
-    }
-    const Vec3 up = hat->frame.axes.up, off = vec3_sub(leaf->at, hat->apex);
-    const float under_m = -vec3_dot(off, up);
-    const Vec3 out = vec3_add(off, vec3_scale(up, under_m));
-    const float out_m = vec3_len(out);
-    const float into_m = under_m - hero_hat_down_m(fminf(out_m, HAT_RADIUS_M));
-    if (out_m > 0.9f * HAT_RADIUS_M || into_m < 0 || into_m > HAT_NEAR_M) {
-        return;
-    }
-    const Vec3 on = vec3_add(leaf->at, vec3_scale(up, into_m + 0.006f));
-    const Vec3 from = vec3_sub(on, hat->frame.at);
-    const BodyAxes *axes = &hat->frame.axes;
-    leaf->on_hat_m =
-        vec3_add((Vec3){ vec3_dot(from, axes->fwd), vec3_dot(from, axes->left),
-                         vec3_dot(from, up) },
-                 hat->frame.stand);
-    leaf->rests = vec3_norm(vec3_add(up, vec3_scale(out, 0.6f / fmaxf(out_m, 0.02f))));
-    leaf->state = LEAF_ON_HAT;
-    leaf->at = on;
-    leaf->free = 0;
-    (*count)++;
 }
 
 /* The wind pushes it over the water, a river takes it along; at the bank it stays. False when it

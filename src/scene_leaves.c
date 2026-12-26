@@ -56,6 +56,7 @@ static void setup(Sim *sim) {
         }
     }
     grass_fields_changed(grass);
+    sim->hero_has_hat = true;
     wind_set_mean(&sim->wind, (Vec2)GUSTY_MPS);
     sim_set_calendar(sim, AUTUMN_DAY, LOW_SUN_S);
 }

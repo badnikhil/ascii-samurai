@@ -9,7 +9,9 @@
 #define CROWNS_NEAR_M 14.0f
 #define SOW_NEAR_M 17.0f
 #define LOOK_EVERY 16       /* steps: are there new trees round her */
-#define WIND_TWICE_MPS 5.0f /* at 10 m: takes twice as many as a calm; more by the cube */
+#define TEARS_MPS 9.0f      /* a gust of this at 10 m takes LeafSeason.per_s */
+#define TEARS_IN_CALM 0.004f /* and still air so much of that: one now and then */
+#define TEARS_MOST 3.0f
 #define MOST_IN_A_STEP 8
 #define LYING_LEFT_FREE 1500 /* room for what still falls */
 #define DRIFTS 0.45f        /* the share that the wind has carried on until something held it */
@@ -54,15 +56,15 @@ LeafSeason leaf_season(LeafKind kind, int32_t day_of_year) {
     const float day = (float)day_of_year;
     switch (kind) {
     case LEAF_MAPLE:
-        return (LeafSeason){ 0.01f + 45.0f * bump(day, 330, 16),
+        return (LeafSeason){ 0.05f + 45.0f * bump(day, 330, 16),
                              3200 * smoothf(312, 338, day) + 500 * (1 - smoothf(20, 70, day)) };
     case LEAF_CHERRY:
-        return (LeafSeason){ 0.01f + 35.0f * bump(day, 322, 13),
+        return (LeafSeason){ 0.05f + 35.0f * bump(day, 322, 13),
                              2400 * smoothf(306, 326, day) + 300 * (1 - smoothf(20, 70, day)) };
     case LEAF_PETAL:
-        return (LeafSeason){ 16.0f * bump(day, 99, 5),
+        return (LeafSeason){ 60.0f * bump(day, 99, 5),
                              3000 * smoothf(94, 101, day) * (1 - smoothf(106, 116, day)) };
-    case LEAF_BAMBOO: return (LeafSeason){ 0.004f + 0.030f * bump(day, 135, 30), 0 };
+    case LEAF_BAMBOO: return (LeafSeason){ 0.02f + 0.20f * bump(day, 135, 30), 0 };
     case LEAF_KINDS: break;
     }
     return (LeafSeason){ 0, 0 };
@@ -95,6 +97,13 @@ Vec3 leaf_colour(LeafKind kind, int32_t day_of_year, uint32_t own, bool has_lain
         }
     }
     return vec3_scale(colour, shade);
+}
+
+/* What is loose goes with the gusts: the share grows so fast with the wind that a gust one and a
+ * half times the mean brings some seven times as many. By eye. */
+float leaf_torn_by(float wind_mps) {
+    const float hard = wind_mps / TEARS_MPS, square = hard * hard;
+    return fminf(TEARS_IN_CALM + square * square * hard, TEARS_MOST);
 }
 
 static float bump(float day, float at, float broad) {
@@ -211,11 +220,8 @@ static void from_litter(Leaves *leaves, const Sim *sim) {
 }
 
 static void loosen(Leaves *leaves, const Sim *sim, const LeafCrown *crown, float per_s) {
-    const Vec2 wind = wind_at_ref(&sim->wind, crown->middle.x, crown->middle.y);
-    const float hard = vec2_len(wind) / WIND_TWICE_MPS;
     const float room = fmaxf(1 - (float)leaves->fresh_count / LEAVES_FRESH_MAX, 0);
-    const float many =
-        per_s * (1 + hard * hard * hard) * room * SIM_DT_S + 0.999f * leaf_chance(leaves);
+    const float many = per_s * TEARS_MOST * room * SIM_DT_S + 0.999f * leaf_chance(leaves);
     const int32_t count = many < MOST_IN_A_STEP ? (int32_t)many : MOST_IN_A_STEP;
     const int32_t day = sim_clock(sim)->day_of_year;
     for (int32_t i = 0; i < count; i++) {
@@ -225,6 +231,10 @@ static void loosen(Leaves *leaves, const Sim *sim, const LeafCrown *crown, float
         const Vec3 at = { crown->middle.x + wide_m * cosf(turn),
                           crown->middle.y + wide_m * sinf(turn),
                           crown->middle.z + up * crown->high_m };
+        const Vec2 wind = wind_at_ref(&sim->wind, at.x, at.y);
+        if (leaf_chance(leaves) * TEARS_MOST > leaf_torn_by(vec2_len(wind))) {
+            continue; /* the front of the gust has not come so far, or has gone by */
+        }
         Leaf leaf = leaf_new(crown->kind, at, day, hash_u32(++leaves->made ^ crown->seed));
         leaf.vel_mps = (Vec3){ 0.3f * wind.x, 0.3f * wind.y, 0 };
         leaf.is_fresh = true;

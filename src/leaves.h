@@ -39,7 +39,7 @@ typedef struct { /* one leaf as leaves.glsl reads it */
     uint8_t look[4];  /* the square root of its colour; its sign */
 } LeafMark;
 
-typedef enum { LEAF_FALLS, LEAF_FLOATS, LEAF_ON_HAT } LeafState;
+typedef enum { LEAF_FALLS, LEAF_FLOATS, LEAF_ON_HER } LeafState;
 
 typedef struct {
     Vec3 at, prev; /* the middle of its swing, now and a step ago */
@@ -55,7 +55,8 @@ typedef struct {
     float rests_m;                  /* the height of that, its normal, and whether it is water */
     Vec3 rests;
     bool over_water;
-    Vec3 on_hat_m;                  /* LEAF_ON_HAT: where, in the frame of the hat */
+    int32_t seat;                   /* LEAF_ON_HER: LeafSeats.all, and where on it */
+    Vec3 on_seat_m;
     LeafState state;
     bool is_fresh; /* it has not lain yet */
     LeafKind kind;

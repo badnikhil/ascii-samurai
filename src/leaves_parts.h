@@ -1,6 +1,7 @@
 /* leaves_parts: what the files of the leaves share, and nobody else includes. */
 #ifndef LEAVES_PARTS_H
 #define LEAVES_PARTS_H
+#include "hero_form.h"
 #include "leaves.h"
 #include "rain_map.h"
 #include "sim.h"
@@ -36,9 +37,11 @@ Vec3 leaf_stirred_mps(const Leaves *leaves, const Sim *sim, Vec3 at);
 
 /* leaves_trees.c: where they come from, and how many by the day of the year */
 typedef struct {
-    float per_s;    /* that a tree in full leaf loses in a calm */
+    float per_s;    /* that a tree in full leaf loses in a gust of 9 m/s */
     float lying;    /* that lie under it */
 } LeafSeason;
+/* how many times per_s a wind of so many m/s at 10 m tears off */
+float leaf_torn_by(float wind_mps);
 LeafSeason leaf_season(LeafKind kind, int32_t day_of_year);
 Vec3 leaf_colour(LeafKind kind, int32_t day_of_year, uint32_t own, bool has_lain);
 void leaves_from_trees(Leaves *leaves, const Sim *sim);
@@ -46,6 +49,23 @@ void leaves_from_trees(Leaves *leaves, const Sim *sim);
 /* leaves_form.c */
 Leaf leaf_new(LeafKind kind, Vec3 at, int32_t day_of_year, uint32_t own);
 LeafMark leaf_mark_at(const Leaf *leaf, float back_s); /* before the end of the step */
+
+/* leaves_seats.c: her hat, or her hair, and her shoulders, where a leaf stays while she is still */
+typedef struct {
+    FormFrame frame;
+    Vec3 top;
+    float wide_m;
+    int32_t taken, most;
+} LeafSeat;
+enum { SEAT_HEAD, SEAT_SHOULDERS, LEAF_SEATS = SEAT_SHOULDERS + SIDE_COUNT };
+typedef struct {
+    LeafSeat all[LEAF_SEATS];
+    bool has_hat;
+    float loses; /* the chance in this step that one falls off: she moves, or the wind takes it */
+} LeafSeats;
+LeafSeats leaf_seats_on_her(const Sim *sim);
+void leaf_takes_seat(Leaf *leaf, LeafSeats *seats);
+void leaf_rides(Leaves *leaves, Leaf *leaf, LeafSeats *seats);
 
 /* leaves.c */
 /* false: there is no room */
