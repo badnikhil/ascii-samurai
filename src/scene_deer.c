@@ -4,7 +4,7 @@
 #include "grass_sow.h"
 #include "scene_list.h"
 
-#define HERD_AT_M { 70.4f, 76.0f }
+#define HERD_AT_M { 71.6f, 75.3f }
 #define TAME_FROM_HER_M 3.3f /* it comes two paces nearer by itself */
 #define HILL_AT_M { 86, 104 }
 #define HILL_HEIGHT_M 4.0f
