@@ -35,6 +35,7 @@
 /*  4 wind field */
 #include "wind.h"
 /*  5 agents decide */
+#include "deer.h"
 #include "hero.h"
 /*  6 bodies */
 #include "bodies.h"
@@ -44,6 +45,7 @@
 /*  7 hero body */
 #include "duel.h"
 #include "fight_world.h"
+#include "hero_bow.h"
 #include "hero_cloth.h"
 #include "hero_gait.h"
 #include "hero_sit.h"
@@ -123,6 +125,7 @@ typedef struct Sim {
     /*  5 agents decide */
     int32_t hero_entity; /* index in world.ents of the body the input drives, or SIM_NO_HERO */
     Hero hero;           /* what moves that body */
+    DeerHerd deer;       /* none until a scene settles them */
     /*  6 bodies */
     Colliders colliders; /* the solid things that do not move, added by whoever owns them */
     World world;
@@ -133,6 +136,7 @@ typedef struct Sim {
     HeroGait gait;          /* her joints; follows the hero entity, zeroed without one */
     HeroSword sword;        /* the same */
     HeroCloth outfit;       /* her hair and clothes; the same */
+    HeroBow bow;            /* the same */
     HeroSit sit;            /* zeroed: she is on her feet */
     bool hero_has_hat;      /* for the 3D view alone */
     Duel duel;              /* while it runs it moves her, her sword and the bandits; keys do not */

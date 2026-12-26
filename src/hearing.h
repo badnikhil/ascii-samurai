@@ -14,6 +14,7 @@
 #ifndef HEARING_H
 #define HEARING_H
 #include "bandit_sounds.h"
+#include "deer_sounds.h"
 #include "fight_sounds.h"
 #include "footsteps.h"
 #include "sim.h"
@@ -26,6 +27,7 @@ typedef struct {
     SwordSounds sword;
     StoneSounds stones;
     BanditSounds bandits;
+    DeerSounds deer;
     FightSounds fight;
 } Hearing;
 

@@ -22,4 +22,7 @@ static void setup(Sim *sim) {
     village_make(&sim->village, sim_land(sim), sim->seed);
     village_add_colliders(&sim->village, &sim->terrain, &sim->colliders);
     village_clear_grass(&sim->village, &sim->grass);
+    const Vec2 start = { ISLAND_HOME_X_M, ISLAND_HOME_Y_M };
+    deer_settle(&sim->deer, &sim->bodies, sim_land(sim), deer_home_near(sim_land(sim), start),
+                DEER_HERD);
 }

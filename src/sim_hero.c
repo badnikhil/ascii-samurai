@@ -8,6 +8,7 @@
 
 #define BOWS_SINK_M 0.11f /* TASTE: under a load as heavy as she is */
 #define BOWS_LEAN 0.16f
+#define HER_BOW_RAD 0.7f /* 40 degrees: to those she respects */
 #define LEG_AHEAD_S 0.5f /* a step of hers: so far ahead she has not trodden yet */
 
 static float grass_before(const Grass *grass, const Entity *hero);
@@ -112,6 +113,16 @@ Entity sim_hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surfa
     return *hero;
 }
 
+/* only standing, and with the sword in its sheath */
+void sim_hero_step_bow(Sim *sim, const Input *in) {
+    const bool may = sim->hero_entity != SIM_NO_HERO && sim->sword.move == MOVE_SHEATHED &&
+                     sim->gait.vigour < 0.1f && vec2_len(in->move) <= 0;
+    if (may && in->pressed[ACT_BOW]) {
+        hero_bow_begin(&sim->bow);
+    }
+    hero_bow_step(&sim->bow, may, SIM_DT_S);
+}
+
 void sim_hero_carry_body(Sim *sim) {
     if (sim->hero_body != BODY_NONE) {
         const HeroBody body = { &sim->bodies, sim->hero_body };
@@ -137,6 +148,7 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
     } else if (sim->hero_entity != SIM_NO_HERO) {
         const HeroMotion motion = sim_hero_motion(sim);
         sim->gait.stance = hero_sword_stance(&sim->sword);
+        sim->gait.stance.bow_rad = hero_bow_rad(&sim->bow, HER_BOW_RAD);
         bow_under(&sim->gait.stance, load_on(water, &sim->world.ents[sim->hero_entity]));
         hero_gait_step(&sim->gait, &motion, &(EntitySurroundings){ &sim->terrain, &sim->colliders },
                        SIM_DT_S);
@@ -211,6 +223,7 @@ static void stand_gait_still(Sim *sim) {
     if (sim->hero_entity == SIM_NO_HERO) {
         sim->gait = (HeroGait){ 0 };
         sim->sword = (HeroSword){ 0 };
+        sim->bow = (HeroBow){ 0 };
         sim->outfit = (HeroCloth){ 0 };
         return;
     }

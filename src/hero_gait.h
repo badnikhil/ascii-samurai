@@ -43,6 +43,7 @@ typedef struct {      /* what she does with her trunk besides walking: all 0 is 
     float strides_hz; /* she steps no slower than that into a posture that she needs soon */
     bool stands_fast; /* a foot that is down stays, whether it is in its place or not, while its
                          leg reaches it */
+    float bow_rad;    /* bent forward from the hips, back straight */
 } HeroStance;
 
 typedef struct {

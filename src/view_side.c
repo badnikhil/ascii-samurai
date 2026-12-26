@@ -97,4 +97,9 @@ static void draw_entities(const Sim *sim, const ViewFrame *f, ViewOut *out) {
         FigureBox box = { entity_at(e, f->alpha), e->radius_m, e->height_m, 1, 0, FIGURE_PERSON };
         draw_figure_box_in_slab(&out->fine, f, box);
     }
+    for (int32_t i = 0; i < sim->deer.count; i++) {
+        const Entity *e = &sim->deer.deer[i].body;
+        FigureBox box = { entity_at(e, f->alpha), e->radius_m, e->height_m, 1, 0, FIGURE_WOOD };
+        draw_figure_box_in_slab(&out->fine, f, box);
+    }
 }

@@ -34,6 +34,7 @@ typedef enum {
     RNG_STREAM_FIREFLIES,
     RNG_STREAM_BAMBOO,
     RNG_STREAM_LAMPS,
+    RNG_STREAM_DEER,
     RNG_STREAM_COUNT
 } RngStream;
 

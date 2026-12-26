@@ -35,6 +35,8 @@
 #define CLIMB_SINK_M 0.08f /* at a slope of 1 */
 #define STRIVE_LEAN 0.06f  /* no more: a wall is before her breast */
 #define PELVIS_LEAN_SHARE 0.5f
+#define BOW_PELVIS_SHARE 0.6f /* the rest is in the small of the back */
+#define BOW_HIPS_BACK_M 0.14f /* at a right angle: the weight stays over the feet */
 #define HEAD_LEAN_SHARE 0.3f
 
 typedef struct {
@@ -77,24 +79,29 @@ void hero_pose_trunk(HeroGait *gait, Vec3 at, Stride stride) {
     lean =
         vec2_add(lean, vec2_scale(facing, fminf(CLIMB_LEAN_SHARE * gait->climb, CLIMB_LEAN_MAX)));
 
+    const Vec2 bow = vec2_scale(facing, tanf(stance->bow_rad));
     float roll = PELVIS_ROLL_RAD * over_left + REST_ROLL_RAD * rest;
     float yaw = stance->pelvis_rad - PELVIS_YAW_RAD * ahead;
-    Vec3 up = { lean.x * PELVIS_LEAN_SHARE, lean.y * PELVIS_LEAN_SHARE, 1 };
+    Vec3 up = { lean.x * PELVIS_LEAN_SHARE + bow.x * BOW_PELVIS_SHARE,
+                lean.y * PELVIS_LEAN_SHARE + bow.y * BOW_PELVIS_SHARE, 1 };
     body->pelvis = body_axes(up, gait->heading_rad + yaw, roll);
 
     float chest_yaw = stance->chest_rad + lerpf(CHEST_YAW_RAD, RUN_CHEST_YAW_RAD, gait->run) *
                                               ahead * (1 - stance->steady);
     float chest_roll = -CHEST_ROLL_RAD * over_left * walk - REST_CHEST_ROLL_RAD * rest;
-    body->chest = body_axes((Vec3){ lean.x, lean.y, 1 }, gait->heading_rad + chest_yaw, chest_roll);
+    body->chest = body_axes((Vec3){ lean.x + bow.x, lean.y + bow.y, 1 },
+                            gait->heading_rad + chest_yaw, chest_roll);
 
-    Vec3 head_up = { lean.x * HEAD_LEAN_SHARE, lean.y * HEAD_LEAN_SHARE, 1 };
+    Vec3 head_up = { lean.x * HEAD_LEAN_SHARE + bow.x, lean.y * HEAD_LEAN_SHARE + bow.y, 1 };
     body->head = body_axes(head_up, gait->heading_rad + gait->look_rad, 0);
 
     float sway_m = PELVIS_SWAY_M * over_left * walk - REST_SHIFT_M * rest;
     float hips_m = hero_pose_hip_height(gait, stride, gait->phase) - stance->sink_m -
                    CLIMB_SINK_M * gait->climb;
+    const float back_m = BOW_HIPS_BACK_M * sinf(stance->bow_rad);
     body->joint[JOINT_PELVIS] =
-        (Vec3){ at.x - facing.y * sway_m, at.y + facing.x * sway_m, at.z + hips_m };
+        (Vec3){ at.x - facing.y * sway_m - facing.x * back_m,
+                at.y + facing.x * sway_m - facing.y * back_m, at.z + hips_m };
 }
 
 Vec3 hero_pose_hip(const Skeleton *body, int32_t side) {

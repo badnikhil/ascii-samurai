@@ -15,6 +15,7 @@
 #include "look_blow.h"
 #include "look_clippings.h"
 #include "look_clouds.h"
+#include "look_deer.h"
 #include "look_fall.h"
 #include "look_folk.h"
 #include "look_grass.h"
@@ -105,6 +106,7 @@ typedef struct LookScene {
     LookGusts gusts;
     LookWave wave;
     LookLife life;
+    LookDeer deer;
     LookClouds clouds;
     Vec2 air_m;       /* how far the wind has blown, modulo 8 LOOK_SEED_BOX_M */
     float time_s;     /* of the sim, for waves and seeds */

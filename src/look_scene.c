@@ -66,7 +66,7 @@ bool look_scene_init(LookScene *look) {
     look->folk_motion = malloc(BANDIT_VERTICES * sizeof *look->folk_motion);
     if (!look->hero_motion || !look->folk_motion || !look->tiles || !look->grass.near ||
         !look->grass.lean || !look->wet || !look_clippings_init(&look->clippings) ||
-        !look_bamboo_init(&look->bamboo) ||
+        !look_bamboo_init(&look->bamboo) || !look_deer_init(&look->deer) ||
         !mesh_init(&look->hero, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
         !hero_shown_init(&look->shown, HERO_VERTICES) ||
         !mesh_init(&look->folk, BANDIT_VERTICES, BANDIT_INDICES, 1) ||
@@ -95,6 +95,7 @@ void look_scene_shutdown(LookScene *look) {
     free(look->wet);
     look_clippings_shutdown(&look->clippings);
     look_bamboo_shutdown(&look->bamboo);
+    look_deer_shutdown(&look->deer);
     mesh_shutdown(&look->hero);
     mesh_shutdown(&look->folk);
     hero_shown_shutdown(&look->shown);
@@ -139,6 +140,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     collect_shock(look, sim);
     look->rain = &sim->rain;
     look->puddles = &sim->puddles;
+    look_deer_collect(look, from);
     look_life_collect(&look->life, sim, look->origin, from->alpha);
     look->air_m = look_wind_air_at(&sim->wind, look->back_s);
     look->clouds =

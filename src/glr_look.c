@@ -5,6 +5,7 @@
 #include "glr_bamboo.h"
 #include "glr_blow.h"
 #include "glr_clippings.h"
+#include "glr_deer.h"
 #include "glr_fall.h"
 #include "glr_frame.h"
 #include "glr_gl.h"
@@ -139,6 +140,7 @@ void glr_look_shutdown(void) {
     glr_bamboo_shutdown();
     glr_glow_shutdown();
     glr_fall_shutdown();
+    glr_deer_shutdown();
     memset(&L, 0, sizeof L);
 }
 
@@ -225,6 +227,7 @@ static void buffers_init(void) {
     glr_blow_init();
     glr_bamboo_init();
     glr_fall_init();
+    glr_deer_init();
     glBindVertexArray(L.empty_vao);
 }
 
@@ -242,6 +245,7 @@ static void upload(const LookScene *look) {
         glr_mesh_upload(&L.set, &look->set.mesh);
         L.set_from = look->dressed_by;
     }
+    glr_deer_upload(look);
     glr_bamboo_upload(&look->bamboo);
     glr_grass_upload(look);
 }
@@ -300,6 +304,7 @@ static void draw_picture(const LookScene *look) {
         glEnable(GL_CULL_FACE);
         glCullFace(GL_FRONT);
         draw_people(look, PROGRAM_MESH, PASS_OUTLINE);
+        glr_deer_draw(look, PASS_OUTLINE);
         glDisable(GL_CULL_FACE);
     }
     glr_land_draw(look, PASS_PICTURE);
@@ -377,7 +382,7 @@ static void draw_village(const LookScene *look, LookPass pass) {
 
 static void set_mirror(bool is_on) {
     static const ProgramId MIRRORED[] = { PROGRAM_MESH, PROGRAM_THINGS, PROGRAM_FIREFLIES,
-                                          PROGRAM_FALL_ROCK };
+                                          PROGRAM_FALL_ROCK, PROGRAM_DEER };
     for (size_t i = 0; i < sizeof MIRRORED / sizeof MIRRORED[0]; i++) {
         glr_program_use(MIRRORED[i], PASS_PICTURE);
         glUniform1f(glr_program_place(MIRRORED[i], "uMirror"), is_on);
@@ -396,6 +401,7 @@ static void draw_other_bodies(const LookScene *look, LookPass pass) {
     draw_mesh(&L.set, &look->set.mesh, vec3_sub(look->set.at, look->origin), pass);
     glr_program_use(PROGRAM_FALL_ROCK, pass);
     glr_fall_draw_rock(glr_program(PROGRAM_FALL_ROCK), look, pass == PASS_PICTURE);
+    glr_deer_draw(look, pass);
 }
 
 static void draw_mesh(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from, LookPass pass) {
