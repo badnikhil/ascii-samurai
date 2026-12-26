@@ -271,3 +271,12 @@ static GLuint program_from(const char *shared, const char *body, const char *def
     free(source[1]);
     return linked;
 }
+
+void glr_programs_mirror(bool is_on) {
+    static const ProgramId MIRRORED[] = { PROGRAM_MESH, PROGRAM_THINGS, PROGRAM_FIREFLIES,
+                                          PROGRAM_FALL_ROCK, PROGRAM_DEER };
+    for (size_t i = 0; i < sizeof MIRRORED / sizeof MIRRORED[0]; i++) {
+        glr_program_use(MIRRORED[i], PASS_PICTURE);
+        glUniform1f(glr_program_place(MIRRORED[i], "uMirror"), is_on);
+    }
+}

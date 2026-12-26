@@ -76,7 +76,6 @@ static void draw_mesh(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 fr
 static void draw_all_letters(const LookScene *look);
 static void draw_village(const LookScene *look, LookPass pass);
 static void draw_things(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from);
-static void set_mirror(bool is_on);
 static void draw_her_under(const LookScene *look);
 static void draw_people(const LookScene *look, ProgramId id, LookPass pass);
 static void develop(const LookScene *look, const GlrLayer *text, GlrTarget target);
@@ -368,7 +367,7 @@ static bool sees_sky(const OrbitView *camera) {
 
 /* what still water shows */
 static void draw_mirrored(const LookScene *look) {
-    set_mirror(true);
+    glr_programs_mirror(true);
     if (is_off(look, LOOK_RAYS)) {
         draw_bodies(look, PASS_PICTURE);
         glEnable(GL_BLEND);
@@ -380,7 +379,7 @@ static void draw_mirrored(const LookScene *look) {
     glr_life_draw_koi(glr_program(PROGRAM_KOI), &look->life);
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
-    set_mirror(false);
+    glr_programs_mirror(false);
 }
 
 /* what the solid picture shows through */
@@ -418,15 +417,6 @@ static void draw_blended(const LookScene *look) {
 static void draw_village(const LookScene *look, LookPass pass) {
     glr_program_use(PROGRAM_VILLAGE, pass);
     glr_village_draw(&look->village, look->origin, glr_program_place(PROGRAM_VILLAGE, "uFrom"));
-}
-
-static void set_mirror(bool is_on) {
-    static const ProgramId MIRRORED[] = { PROGRAM_MESH, PROGRAM_THINGS, PROGRAM_FIREFLIES,
-                                          PROGRAM_FALL_ROCK, PROGRAM_DEER };
-    for (size_t i = 0; i < sizeof MIRRORED / sizeof MIRRORED[0]; i++) {
-        glr_program_use(MIRRORED[i], PASS_PICTURE);
-        glUniform1f(glr_program_place(MIRRORED[i], "uMirror"), is_on);
-    }
 }
 
 static void draw_bodies(const LookScene *look, LookPass pass) {

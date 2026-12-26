@@ -113,4 +113,5 @@ void glr_programs_shutdown(void);
 GLuint glr_program(ProgramId id);
 void glr_program_use(ProgramId id, LookPass pass);
 GLint glr_program_place(ProgramId id, const char *name); /* of a uniform */
+void glr_programs_mirror(bool is_on); /* from now on these draw what the water shows */
 #endif
