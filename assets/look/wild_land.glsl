@@ -266,7 +266,7 @@ vec3 water_over(vec4 water, vec2 top, vec4 stone, float not_shaded, vec3 bed, fl
     // stones that stand out of it, and what the water does below them
     vec2 side = vec2(-way.y, way.x), from_her = top - her.xy;
     float collar = smoothstep(-0.30, -0.06, stone.x), tail = 0.0;
-    collar = max(collar, smoothstep(0.52, 0.40, length(from_her)) * step(0.05, deep)); // and round her knees
+    if (counts.z == 0) collar = max(collar, smoothstep(0.52, 0.40, length(from_her)) * step(0.05, deep)); // and round her knees
     float drawn = threads(place, way, speed, px_m), line = drawn + 0.05 * (rough_at(place, 33.0) - 0.5);
     if (line > 0.490 && line < 0.590) { // elsewhere a wake changes nothing
         for (int i = 1; i < 8; i += 2) { // behind it the water runs apart
@@ -274,7 +274,7 @@ vec3 water_over(vec4 water, vec2 top, vec4 stone, float not_shaded, vec3 bed, fl
             float edges = max(near_river_stone(place - way * far + side * far * 0.32), near_river_stone(place - way * far - side * far * 0.32));
             tail = max(tail, smoothstep(-0.20, 0.15, edges) * (1.0 - 0.13 * float(i)));
         }
-        tail *= smoothstep(0.05, 0.3, speed);
+        tail *= smoothstep(0.05, 0.3, speed) * step(-0.3, water.w);
     }
     float bright = smoothstep(0.525, 0.590, line + 0.035 * tail), foam = smoothstep(0.50, 0.56, drawn + 0.05 * (collar - 0.6));
     float edge = deep > 0.045 ? 0.0 : 0.7 * smoothstep(0.045, 0.01, deep) * smoothstep(0.52, 0.66, rough_at(place - way * screen.w * 0.2, 3.0) + 0.12);

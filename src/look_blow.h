@@ -31,6 +31,7 @@ typedef struct {        /* as blow.glsl reads it */
 #define BLOW_SPARK 2.0f    /* in place of `white` */
 #define BLOW_SPLINTER 3.0f /* the same */
 #define BLOW_DUST 4.0f     /* the same */
+#define BLOW_DROP 5.0f     /* the same: water */
 #define BLOW_HALO -1.0f    /* no sign: a soft light */
 
 typedef struct {

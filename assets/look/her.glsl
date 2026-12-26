@@ -99,7 +99,7 @@ Sheet letters(vec3 weave, float tall_m, vec2 dWx, vec2 dWy) {
 }
 void main() {
 #ifndef WHOLE
-    if (is_under_water(vPos)) discard;
+    if (is_lost_under_water(vPos)) discard;
     if (is_off_eye(vStuff, vPlace)) discard;
 #endif
     vec3 weave = vWeave;
@@ -175,7 +175,16 @@ void main() {
         seen = mix(seen, eye_, smoothstep(-soft, soft, inner));
         seen = mix(seen, vec3(0.012, 0.010, 0.014), max(lashes(vPlace, open), 0.6 * under_lid(vPlace, open)) * mix(0.10, 1.0, near)); // far off only the light is left
     }
-    outColour = vec4(seen * under_water(vPos) * (is_bandit(vStuff) || is_folk(vStuff) ? world_left() : 1.0), 1.0); // only she stays when the world goes dark
+    float left = is_bandit(vStuff) || is_folk(vStuff) ? world_left() : 1.0; // only she stays when the world goes dark
+    vec3 shown = seen * under_water(vPos) * left;
+#ifndef WHOLE
+    if (counts.z > 0 && is_under_water(vPos)) {
+        // deep things lose their colour in the water; rays.glsl lays its signs over them
+        float clear = exp(-0.15 - 4.2 * (fresh.x - vPos.z));
+        shown = (seen * mix(vec3(0.30, 0.62, 0.72), vec3(1.0), clear) * clear + vec3(0.004, 0.010, 0.013) * (1.0 - clear)) * left;
+    }
+#endif
+    outColour = vec4(shown, 1.0);
 #ifdef THROUGH
     outColour = vec4(through(outColour.rgb, hidden.y, rim), hidden.x);
 #endif

@@ -26,6 +26,7 @@ typedef struct {
     float step_m, climb_mps;
     float off_floor_m; /* on its way up a step below 0, down one above 0 ... */
     float lifts_mps;   /* ... and how fast it rises just now */
+    float sunk_m; /* the bed under it is so much lower than the ground: in deep water */
     bool grounded;
 } Entity;
 

@@ -15,6 +15,7 @@
 #include "look_knocker.h"
 #include "look_river_lantern.h"
 #include "look_taper.h"
+#include "look_swim.h"
 #include "look_things.h"
 #include "sim.h"
 #include "villager_day.h"
@@ -48,14 +49,13 @@ enum { PART_HER, PART_TREES, PART_GROUND, PART_MEN, PARTS_BESIDES = PART_MEN + 2
 typedef struct {
     LookScene *look;
     const LookFrom *from;
-    float carried_m; /* she, by the water */
     FolkWork folk;
 } Living;
 
 static float lamps_round_about(const LookScene *look);
 static void collect_shock(LookScene *look, const Sim *sim);
-static float place_her(LookScene *look, const LookFrom *from);
-static void collect_her(LookScene *look, const LookFrom *from, float carried_m);
+static void place_her(LookScene *look, const LookFrom *from);
+static void collect_her(LookScene *look, const LookFrom *from);
 static void collect_head(LookScene *look, const Sim *sim, const BodyPose *pose);
 static void collect_living(LookScene *look, const LookFrom *from);
 static void collect_villagers(LookScene *look, const LookFrom *from);
@@ -132,6 +132,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look_fall_collect(&look->fall, &sim->waterfall, &sim->fall_rock);
     if (look->land.made != lands) {
         look_fall_wet_land(&look->land, &sim->waterfall, &sim->terrain);
+        look_swim_clear_pool(&look->land, &sim->river_pool, &sim->terrain);
     }
     look->camera = orbit_view(from->orbit, &sim->terrain, from->alpha);
     const Vec3 about = from->orbit->follow;
@@ -158,6 +159,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
                                 sim->ground.calendar_day };
     look_clippings_collect(&look->clippings, &sim->clippings, &moment);
     collect_shock(look, sim);
+    look->swims = look->has_her ? sim->swim.share : 0;
     look_rings_collect(&look->rings, sim, look->origin, picture_time_s(from));
     look->rain = &sim->rain;
     look->puddles = &sim->puddles;
@@ -202,9 +204,8 @@ static double picture_time_s(const LookFrom *from) {
            ((double)from->alpha - 1) * (double)SIM_DT_S;
 }
 
-/* Where she stands in the picture; what is near her asks for it. Returns how far the water carries
- * her up. */
-static float place_her(LookScene *look, const LookFrom *from) {
+/* Where she stands in the picture; what is near her asks for it. */
+static void place_her(LookScene *look, const LookFrom *from) {
     const Sim *sim = from->sim;
     look->has_her = sim->hero_entity != SIM_NO_HERO;
     look->her = look->has_her ? entity_at(&sim->world.ents[sim->hero_entity], from->alpha)
@@ -215,17 +216,9 @@ static float place_her(LookScene *look, const LookFrom *from) {
             ? fminf(fall_weight_n(&water, look->her, HERO_RADIUS_M, HERO_HEIGHT_M) / FULL_LOAD_N, 1)
             : 0;
     look->has_fresh = look_land_level_near(&look->land, look->her, &look->fresh_m);
-    if (!look->has_her) {
-        return 0;
-    }
-    const float sea_m = look->terrain->sea_level_m;
-    const float level_m = look->has_fresh ? fmaxf(look->fresh_m, sea_m) : sea_m;
-    const float carried_m = look_carried_m(look->her.z, level_m);
-    look->her.z += carried_m;
-    return carried_m;
 }
 
-static void collect_her(LookScene *look, const LookFrom *from, float carried_m) {
+static void collect_her(LookScene *look, const LookFrom *from) {
     const Sim *sim = from->sim;
     if (!look->has_her) {
         mesh_clear(&look->hero);
@@ -233,16 +226,12 @@ static void collect_her(LookScene *look, const LookFrom *from, float carried_m) 
     }
     const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword,
                              &sim->sit,  &sim->thrown, sim->hero_has_hat };
-    const Vec3 origin = { look->origin.x, look->origin.y, look->origin.z - carried_m };
     look->sleeves.now_s = picture_time_s(from);
-    BodyPose pose = body_pose_at(&sim->gait.body, from->alpha);
+    const BodyPose pose = body_pose_at(&sim->gait.body, from->alpha);
     hero_hat_sway(&look->hat_sway, &pose, look->sleeves.now_s);
     look->sleeves.hat_turn = look->hat_sway.turn;
     const bool is_new = look->hero.vertex_count == 0;
-    hero_mesh_add(&look->hero, &her, origin, from->alpha, &look->bones, &look->sleeves);
-    for (int32_t joint = 0; joint < JOINT_COUNT; joint++) {
-        pose.joint[joint].z += carried_m;
-    }
+    hero_mesh_add(&look->hero, &her, look->origin, from->alpha, &look->bones, &look->sleeves);
     const FormFrame hips = { vec3_sub(pose.joint[JOINT_PELVIS], look->origin),
                              pose.axes[TURNS_WITH_PELVIS],
                              { 0, 0, 0 } };
@@ -284,7 +273,8 @@ static void collect_head(LookScene *look, const Sim *sim, const BodyPose *pose) 
  * writes what another writes: with two hands of the crew a third of that. */
 static void collect_living(LookScene *look, const LookFrom *from) {
     const Bandits *bandits = &from->sim->bandits;
-    Living living = { look, from, place_her(look, from),
+    place_her(look, from);
+    Living living = { look, from,
                       folk_work_begin(&(FolkWork){ .mesh = &look->folk,
                                                    .motion = look->folk_motion,
                                                    .places = &look->folk_places,
@@ -306,7 +296,7 @@ static void collect_part(void *about, int32_t part) {
     const Sim *sim = living->from->sim;
     const int32_t man = part - PART_MEN, men = folk_work_parts(&living->folk);
     if (part == PART_HER) {
-        collect_her(look, living->from, living->carried_m);
+        collect_her(look, living->from);
     } else if (part == PART_TREES) { /* seen level a forest takes as long as she does */
         collect_trees(look, living->from);
     } else if (part == PART_GROUND) {

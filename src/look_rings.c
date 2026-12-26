@@ -2,6 +2,7 @@
 
 #include <math.h>
 
+#include "look_swim.h"
 #include "sim.h"
 
 #define LEG_M 0.10f
@@ -35,7 +36,11 @@ void look_rings_collect(LookRings *rings, const Sim *sim, Vec3 origin, double ti
     const uint32_t step = (uint32_t)(time_s * SIM_HZ);
     if (step != rings->step) { /* there are more pictures than steps */
         rings->step = step;
-        drop_her_legs(rings, sim);
+        if (sim->swim.floats) {
+            look_swim_rings(rings, sim);
+        } else {
+            drop_her_legs(rings, sim);
+        }
         drop_koi(rings, &sim->koi);
         drop_rain(rings, &sim->rain); /* last: it may fill the list */
     }

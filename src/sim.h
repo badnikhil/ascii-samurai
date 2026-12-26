@@ -22,6 +22,7 @@
 #include "fall_flow.h"
 #include "fall_force.h"
 #include "fall_rock.h"
+#include "river_pool.h"
 #include "terrain.h"
 #include "terrain_island.h"
 #include "waterfall.h"
@@ -52,6 +53,7 @@
 #include "hero_gait.h"
 #include "hero_kneel.h"
 #include "hero_sit.h"
+#include "hero_swim.h"
 #include "hero_sword.h"
 #include "hero_sword_learn.h"
 /*  8 vegetation */
@@ -133,6 +135,7 @@ typedef struct Sim {
     Waterfall waterfall; /* cut into it; is_there is false where there is none */
     FallRock fall_rock;
     FallFlow fall_flow;
+    RiverPool river_pool; /* where she can swim in a river; follows from the land */
     /*  1 clock and calendar */
     SimClock clock;
     /*  2 sky */
@@ -163,6 +166,7 @@ typedef struct Sim {
     HeroSit sit;            /* zeroed: she is on her feet */
     HeroKneel kneel;        /* zeroed: the same */
     KneelWish kneel_wish;   /* of the keys, in this step */
+    HeroSwim swim;          /* the water she is in, and she in it */
     bool hero_has_hat;      /* for the 3D view alone */
     Duel duel;              /* while it runs it moves her, her sword and the bandits; keys do not */
     Exchange exchange;      /* the same, against one man */

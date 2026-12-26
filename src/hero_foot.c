@@ -181,7 +181,10 @@ void hero_foot_put(FormFitting *fit, int32_t side, const BodyPose *pose) {
     /* the toes alone may point straight down for a moment as she pushes off */
     const Vec3 ahead = vec3_add(vec3_add(way, vec3_scale(toes, 0.5f)),
                                 vec3_scale(pose->axes[TURNS_WITH_PELVIS].fwd, 0.2f));
-    const Vec3 left = { -ahead.y, ahead.x, 0 };
+    Vec3 left = { -ahead.y, ahead.x, 0 };
+    if (vec3_dot(left, pose->axes[TURNS_WITH_PELVIS].left) < 0) { /* they trail behind a swimmer */
+        left = vec3_scale(left, -1);
+    }
     const FormFrame thigh = { hip,
                               axes_on_bone(vec3_sub(hip, knee), left),
                               { 0, 0, HIP_HEIGHT_M } };

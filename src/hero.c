@@ -115,7 +115,9 @@ void hero_step_control(Hero *hero, Entity *body, const Input *in, const HeroFoot
     const Vec2 move = way_wanted(hero, in);
     const Foothold foothold = foothold_at(body, footing, vec2_norm(move));
     const float dry_mps = pace_wanted(hero, in, dt_s);
-    const float pace_mps = dry_mps * fall_pace_factor(dry_mps, footing->water_m, footing->load_n);
+    /* up a stream she meets more water, down it less */
+    const float met_mps = fmaxf(dry_mps - vec2_dot(footing->stream_mps, vec2_norm(move)), 0);
+    const float pace_mps = dry_mps * fall_pace_factor(met_mps, footing->water_m, footing->load_n);
     body->step_m = HERO_STEP_M;
     body->climb_mps = CLIMB_OF_PACE * fmaxf(pace_mps, hero->pace.walk_mps);
     const Vec2 free = without(along_the_rock(move, &foothold), hero->kept_off);

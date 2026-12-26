@@ -8,4 +8,5 @@
 Input sim_koi_input(Sim *sim, const Input *in);
 void sim_koi_body(Sim *sim); /* after the gait's step: her joints while she kneels */
 void sim_koi_step(Sim *sim); /* her hand and the fish */
+void sim_knocker_step(Sim *sim); /* the bamboo that pours into the pond */
 #endif

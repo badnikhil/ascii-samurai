@@ -284,8 +284,3 @@ static Vec3 flow_round(const Survey *survey, int32_t x, int32_t y, int32_t reach
 static int16_t part_code(float value, float whole) {
     return (int16_t)(clampf(value / whole, -1, 1) * INT16_MAX);
 }
-
-float look_carried_m(float foot_m, float level_m) {
-    const float chest_m = 1.1f; /* over the soles; her head and shoulders stay in sight */
-    return fmaxf(level_m - chest_m - foot_m, 0);
-}

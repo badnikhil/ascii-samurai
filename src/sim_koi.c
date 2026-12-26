@@ -8,6 +8,8 @@
 #define SHORE_STEP_M 0.02f
 #define ROCK_ROOM_M 0.45f
 #define LURE_AHEAD_M 0.34f /* over the edge: there she can reach them */
+#define KNOCKER_RING_STEPS 12
+#define KNOCKER_RING_KG 0.05f
 #define LURE_BEHIND_M 0.18f /* their noses go a little past her fingers, towards the edge */
 
 static bool kneels_down(Sim *sim);
@@ -131,4 +133,19 @@ void sim_koi_step(Sim *sim) {
         .lure_m = vec2_sub(in_water ? palm : vec2_add(kneel->spot, ahead), behind),
     };
     koi_step(&sim->koi, &around, SIM_DT_S);
+}
+
+/* it feels her hand and her blade, and what it pours out makes rings on the pond */
+void sim_knocker_step(Sim *sim) {
+    const SwordSweep *blade = &sim->sword.sweep;
+    const KnockerRod rod = { { blade->prev_base, blade->prev_tip }, { blade->base, blade->tip } };
+    const bool is_drawn = sim->hero_entity != SIM_NO_HERO && sim->sword.move != MOVE_SHEATHED;
+    const KnockerAround around = { sim->rain.rate_mm_h, is_drawn ? &rod : NULL,
+                                   sim->knocker_hand.is_on, KNOCKER_HAND_AT_M };
+    water_knocker_step(&sim->knocker, &around, SIM_DT_S);
+    const float landed_kg = sim->knocker.landed_kg;
+    if (landed_kg > 0 && sim->clock.step % KNOCKER_RING_STEPS == 0) {
+        const Vec2 at = { sim->knocker.landed_at.x, sim->knocker.landed_at.y };
+        koi_add_ring(&sim->koi, at, fminf(0.5f + landed_kg / KNOCKER_RING_KG, 1.6f));
+    }
 }

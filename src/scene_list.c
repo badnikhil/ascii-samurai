@@ -47,6 +47,8 @@
     SCENE(knocker) \
     SCENE(lantern) \
     SCENE(koi) \
+    SCENE(swim) \
+    SCENE(lake) \
     /* 11 ground */ \
     /* 12 fire */ \
     /* 13 objects */ \
