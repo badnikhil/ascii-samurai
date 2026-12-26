@@ -42,7 +42,7 @@ static AroundKind kind_at(const Sim *sim, PavedAt paved_at, int32_t x_m, int32_t
         [FOOTING_SOIL] = AROUND_SOIL,     [FOOTING_SAND] = AROUND_SOIL,
         [FOOTING_WET_SAND] = AROUND_SOIL, [FOOTING_STONE] = AROUND_STONE,
         [FOOTING_PEBBLES] = AROUND_STONE, [FOOTING_WOOD] = AROUND_ROOF,
-        [FOOTING_WATER] = AROUND_POND,
+        [FOOTING_WATER] = AROUND_POND,    [FOOTING_SNOW] = AROUND_SOIL,
     };
     Vec3 at = { (float)x_m + 0.5f, (float)y_m + 0.5f, 0 };
     at.z = terrain_height(&sim->terrain, at.x, at.y);

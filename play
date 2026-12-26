@@ -1,15 +1,16 @@
 #!/bin/bash
 # Starts the game in the 3D view at a place, in plain words:
-# ./play [village|sun|sunset|lake|beach|river|waterfall|house|meadow|bamboo|duel|SCENE] [hour] [rain|storm|mm/h] [more options of ./game]
+# ./play [village|sun|sunset|lake|beach|river|waterfall|house|meadow|bamboo|duel|SCENE] [hour] [rain|storm|snow|mm/h] [more options of ./game]
 # without anything: on the island, near the village. Best picture: HIGH=1 ./play ...
 cd "$(dirname "$0")" || exit 1
 s=island at= o= h=18 day=172 place=village
-r= hour=
+r= hour= snow=
 while [ $# -gt 0 ]; do # words and numbers in any order, up to the first option
   case "$1" in
     -*) break ;;
     rain)  r=4 ;;
     storm) r=20 ;;
+    snow)  snow=2 day=25 h=17.2 ;;
     [0-9]*) if [ -z "$hour" ]; then hour=$1; else r=$1; fi ;;
     *) place=$1 ;;
   esac
@@ -28,7 +29,7 @@ case "$place" in
   bamboo)  s=bamboo h=12.5 ;;
   bandits|bones|core|fight|fireflies|flat|hero|island|lane|meadow|pins|shadows|sky|slash|slope|weather|windtunnel) s=$place ;;
   *) echo "./play knows no \"$place\". Places: village sun sunset lake beach river waterfall house meadow bamboo duel"
-     echo "then, if you like: the hour (0 to 24), and rain or storm. Example: ./play beach 17 rain"; exit 1 ;;
+     echo "then, if you like: the hour (0 to 24), and rain, storm or snow. Example: ./play beach 17 rain"; exit 1 ;;
 esac
 h=${hour:-$h}
 a=(--view world --scene "$s" --start "$day:$h")
@@ -36,4 +37,5 @@ a=(--view world --scene "$s" --start "$day:$h")
 [ -n "$o" ] && a+=(--orbit "$o")
 [ -z "$HIGH" ] && a+=(--detail light)
 [ -n "$r" ] && a+=(--rain "$r")
+[ -n "$snow" ] && a+=(--snow "$snow")
 exec ./game "${a[@]}" "$@"

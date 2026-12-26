@@ -24,6 +24,7 @@ static struct {
     const float *height_from; /* the terrain that uHeight holds */
     uint32_t land_made;       /* and the LookLand of uGround and uWater */
     uint32_t map_hash;
+    uint32_t shelter_key; /* of the Snow whose uShelter it is */
     bool has_map;
 } T;
 
@@ -176,6 +177,7 @@ static void land_textures_init(void) {
     static const uint8_t NOTHING = 0; /* no bamboo: no leaves lie anywhere */
     flat_texture(UNIT_FALLEN, GL_LINEAR);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 1, 1, 0, GL_RED, GL_UNSIGNED_BYTE, &NOTHING);
+    flat_texture(UNIT_SHELTER, GL_LINEAR);
     flat_texture(UNIT_WIND, GL_LINEAR);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RG32F, WIND_NODES, WIND_NODES, 0, GL_RG, GL_FLOAT, NULL);
 }
@@ -254,6 +256,13 @@ static void upload_land(const LookScene *look) {
         T.fallen_hash = look->bamboo.planted_hash;
         glr_unit_activate(UNIT_FALLEN);
         glr_bamboo_fallen(&look->bamboo);
+    }
+    if (T.shelter_key != look->snow->shelter_key) {
+        T.shelter_key = look->snow->shelter_key;
+        glr_unit_activate(UNIT_SHELTER);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RG8, SNOW_SHELTER_CELLS, SNOW_SHELTER_CELLS, 0, GL_RG,
+                     GL_UNSIGNED_BYTE, look->snow->shelter);
     }
     const LookGrass *grass = &look->grass;
     if (grass->map && (!T.has_map || T.map_hash != grass->map_hash)) {

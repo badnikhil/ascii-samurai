@@ -67,6 +67,8 @@ void scene_start_at(Scene *s, int32_t day_of_year, double day_s);
 MUST_CHECK bool scene_go_to(Scene *s, PlaceKind place, Vec2 off_m);
 /* the same from the shore of the waterfall's pool; false: this ground has no waterfall */
 MUST_CHECK bool scene_go_to_fall(Scene *s, Vec2 off_m);
+/* so much snow, as water, at that temperature; it lies already */
+void scene_hold_snow(Scene *s, float rate_mm_h, float temp_c);
 void scene_hold_rain(Scene *s, float rate_mm_h); /* there at once; 0: a clear sky */
 /* how the eye sees the world's light in the scene's view */
 GlrGrade scene_grade(const Scene *s, NightMode night);

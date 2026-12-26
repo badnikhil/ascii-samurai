@@ -74,6 +74,10 @@ void main() {
             float skin = ink_at(float(int[](5, 56, 3, 88, 11, 10, 40, 6)[own & 7u]), vec2(fract(on_it.x), 1.0 - fract(on_it.y))); // % X # x + * H &
             fill *= mix(1.0, mix(0.22, 1.5 + 1.1 * unit(hash_u(own)), skin), 0.35 + 0.65 * close_by(screen.z / length(eye.xyz - vPos)));
         }
+        if (has_snow() && normalize(vNormal).z > 0.30 && vStuff != 21 && vStuff != 22 && vStuff != 23 && vStuff != SHOJI && vStuff != FLAME && vStuff != 26) {
+            float on = snow_on_thing(vPos, normalize(vNormal), vStuff == 17 || vStuff == 18 || vStuff == SET_TILE || vStuff == LANTERN);
+            fill = mix(fill, snow_light(stage_here(normalize(vNormal)), 1.0, normalize(vNormal)) * 0.66, smoothstep(0.006, 0.030, on));
+        }
         vec3 least = uMirror == 0.0 ? vec3(0.0009, 0.0010, 0.0018) : !is_puddle_at(at_water()) ? vec3(0.0022, 0.0075, 0.0080) : 0.6 * puddle_body();
         float left = world_left(vStuff == 21 || vStuff == 22 || vStuff == 23 || vStuff == SHOJI || vStuff == LANTERN);
         outColour = vec4(max(fill * in_water(), least) * left, 1.0); // no blacker than the water

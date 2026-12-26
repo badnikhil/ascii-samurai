@@ -31,6 +31,12 @@ void glr_land_draw(const LookScene *look, LookPass pass) {
         draw_rings(look, pass == PASS_PICTURE ? PROGRAM_LAND : PROGRAM_LAND_SHADOW, pass);
         return;
     }
+    if (snow_lies(look->snow) && !(look->tricks_off & LOOK_SNOW)) {
+        /* ponytail: its wet spots and cracks are not seen in a thaw; a program more if they are
+         * missed */
+        draw_rings(look, PROGRAM_LAND_IN_SNOW, pass);
+        return;
+    }
     if (look->is_wet) {
         draw_rings(look, PROGRAM_LAND_IN_RAIN, pass);
     } else { /* PERF: every square by the shortest program that can */

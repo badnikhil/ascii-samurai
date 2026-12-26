@@ -34,6 +34,7 @@
 #include "rain.h"
 #include "rgbf.h"
 #include "skeleton.h"
+#include "snow.h"
 #include "solid_mesh.h"
 #include "village_look.h"
 #include "wind.h"
@@ -115,6 +116,7 @@ typedef struct LookScene {
     float time_s;     /* of the sim, for waves and seeds */
     const Rain *rain; /* the sim's; its places count from the world's corner */
     const Puddles *puddles;
+    const Snow *snow;
     float back_s;  /* so long before the end of the step is the moment of the picture */
     LookBlow blow; /* look_blow_collect fills it, after look_scene_collect */
     Vec4 hat;      /* its apex from the origin; w: its radius, 0 without one */

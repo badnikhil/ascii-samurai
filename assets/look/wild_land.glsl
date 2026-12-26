@@ -8,7 +8,13 @@ const bool HAS_RAIN = true;
 #else
 const bool HAS_RAIN = false;
 #endif
+// IN_SNOW: snow lies; the ground is drawn as high as it does, so grass and stones sink into it, and she.
+#ifndef IN_SNOW
+#define IN_SNOW false
+#endif
+const bool HAS_SNOW = IN_SNOW;
 #ifdef VERTEX
+out float vSnow; // how deep, metres
 out vec3 vPos;
 out vec4 vGround; // the parts of Slow: what changes over metres is worked out at the corners
 out vec3 vSlow;
@@ -40,9 +46,9 @@ bool is_out_of_sight() {
 }
 void main() {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    vPos = vec3(0.0); vGround = vForm = vec4(0.0); vSlow = vec3(0.0); vUnder = vHollow = vShade = 0.0;
+    vPos = vec3(0.0); vGround = vForm = vec4(0.0); vSlow = vec3(0.0); vUnder = vHollow = vShade = vSnow = 0.0;
     int land = land_of_square();
-    if (LAND != (HAS_RAIN && land < LAND_CRACKED ? LAND_WILD : land) || is_out_of_sight()) return; // another program's
+    if (!HAS_SNOW && LAND != (HAS_RAIN && land < LAND_CRACKED ? LAND_WILD : land) || is_out_of_sight()) return; // another program's
     bool hole;
     vPos = land_point(hole, vUnder);
     Slow slow = slow_of(vPos.xy);
@@ -57,6 +63,10 @@ void main() {
     vForm = vec4(near.x - near.y, near.z - near.w, 0.0, 0.0) / 1.4 + vec4(0.0, 0.0, far.x - far.y, far.z - far.w) / 3.0;
     vHollow = 0.25 * dot(far, vec4(1.0)) - height_at(vPos.xy);
     vShade = IS_LIGHT ? stand_shade(vPos.xy, 0.0) : 1.0;
+    if (HAS_SNOW) {
+        vSnow = snow_depth(vPos.xy, normalize(vec3(-vForm.zw, 1.0))) * smoothstep(-0.10, -0.45, water_at(vPos.xy).x);
+        vPos.z += vSnow;
+    }
     gl_Position = hole ? vec4(2.0, 2.0, 2.0, 1.0) : to_screen * vec4(vPos, 1.0);
 }
 #else
@@ -64,7 +74,7 @@ in vec3 vPos;
 in vec4 vGround;
 in vec3 vSlow;
 in vec4 vForm;
-in float vUnder, vHollow, vShade;
+in float vUnder, vHollow, vShade, vSnow;
 out vec4 outColour;
 uniform sampler2D uFallen; // where leaves of bamboo lie, a point for each metre of the land
 const float DAY_GAIN = 0.62; // she leads
@@ -368,6 +378,18 @@ vec2 cracked(vec2 xy, float px_m) {
     }
     return vec2(open, rim * (1.0 - open));
 }
+// The snow itself: one soft closed white, told by the light on its drifts and by small signs that lie on it.
+float snow_high(vec2 place) { return 0.34 * rough_at(place, 31.0) + 0.110 * rough_at(place + 5.0, 9.1) + 0.016 * rough_at(place, 2.3); }
+vec3 snow_ground(vec2 place, float px_m, Lit lit, vec3 form) {
+    float STEP_M = 0.10, here = snow_high(place);
+    vec3 normal = normalize(form - vec3(snow_high(place + vec2(STEP_M, 0.0)) - here, snow_high(place + vec2(0.0, STEP_M)) - here, 0.0) * 1.5 / STEP_M);
+    vec2 roofs = shelter_at(vPos.xy); // what hides the sun of the day hides a part of the sky
+    vec3 light = snow_light(stage_facing(lit, normal) * mix(1.0, mix(0.62, 1.0, roofs.x * roofs.y), 1.0 - 0.7 * to_light.w), lit.open * mix(0.55, 1.0, roofs.x * roofs.y), normal);
+    vec2 mark = strewn(vec2(dot(place, vec2(0.91, -0.42)), dot(place, vec2(0.42, 0.91))), px_m, 0.056 * coarse_at(px_m), SAND * 2 + 1);
+    // here and there a crystal throws the light to the eye, others from every place
+    float glint = step(0.975, fract(mark.y * 91.7 + dot(eye.xy + origin.xy, vec2(0.37, 0.23)))) * mark.x * (1.0 - smoothstep(0.02, 0.05, px_m));
+    return snow_seen(light, mark) + light * 1.1 * glint * lit.not_shaded;
+}
 void main() {
     vec2 xy = vPos.xy, place = to_world(xy);
     vec3 way_in = vPos - eye.xyz;
@@ -401,6 +423,15 @@ void main() {
         vec3 stage = stage_of(vec3(top, vPos.z + max(water.x, 0.0) + 0.1), vec3(0.0, 0.0, 1.0));
         outColour = vec4((BLACK + boulder_over(vec3(0.0), to_world(top), stone, RIVER_STONE_M, on_river_stone(stage), px_m, 0.85)) * world_left(), 1.0);
         return;
+    }
+    float white = 0.0; // how much of the ground the snow hides
+    if (HAS_SNOW && !is_wet) {
+        white = snow_white(vSnow, place);
+        vec3 way_up = normalize(vec3(-vForm.xy, 1.0));
+        if (white > 0.99) { // PERF: most of it, and all that is dear is under it
+            outColour = vec4((BLACK + snow_ground(place, px_m, lit_place(lit_at(vPos, way_up), vPos, way_up), way_up)) * world_left(), 1.0);
+            return;
+        }
     }
     vec2 frays; // so far off are the kinds of ground asked for: their borders are not straight
     int kind = kind_at(xy, place, water, z, frays);
@@ -463,6 +494,7 @@ void main() {
             seen = mix(seen, fresh_earth, 0.9 * crack.y) * (1.0 - 0.92 * crack.x);
         }
     }
+    if (white > 0.0) seen = mix(seen, snow_ground(place, px_m, lit, form), white);
     outColour = vec4((BLACK + seen) * world_left(), 1.0);
 }
 #endif
