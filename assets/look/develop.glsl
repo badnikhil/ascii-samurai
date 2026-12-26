@@ -29,19 +29,27 @@ vec3 graded(vec3 seen) {
     float level = luminance(seen), most = max(max(seen.r, max(seen.g, seen.b)), 1e-5), least = min(seen.r, min(seen.g, seen.b));
     float warm = clamp((seen.r - seen.b) / most, 0.0, 1.0), white = smoothstep(0.25, 0.80, level) * (1.0 - smoothstep(0.15, 0.50, (most - least) / most));
     vec3 tint = mix(mix(dims.rgb, vec3(1.0), 0.75 * warm), brights.rgb, smoothstep(0.03, 0.35, level));
-    return max(mix(vec3(level), seen, dims.w), 0.0) * mix(tint, vec3(1.0), white) * exp2(-brights.w * (1.0 - smoothstep(0.10, 0.70, level)));
+    // never less than 0.6 of what it was: a weak blue in strong green would be the small rest of two like numbers, all
+    // rounding, and could grow while the world goes dark
+    return max(mix(vec3(level), seen, dims.w), 0.6 * seen) * mix(tint, vec3(1.0), white) * exp2(-brights.w * (1.0 - smoothstep(0.10, 0.70, level)));
 }
 in vec2 vUv;
 flat in vec4 vEyes[2];
 uniform sampler2D uPicture, uGlow;
 out vec4 outColour;
 void main() {
-    vec3 seen = texture(uPicture, vUv).rgb;
+    vec2 off = (vUv - 0.5) * vec2(1.0, 0.8);
+    float shown = 1.25 * (1.0 - 0.45 * dot(off, off));
+    vec3 seen = max(texture(uPicture, vUv).rgb * shown, 0.0);
+    // Before any glow is added: a world that goes dark under a glow that stays would else turn towards the glow's
+    // colour, and that one would get brighter.
+    if (has(GRADE)) seen = graded(seen);
     if (has(GLOW)) {
         vec2 half_texel = 0.5 / vec2(textureSize(uGlow, 0));
         vec3 glow = vec3(0.0);
         for (int tap = 0; tap < 4; tap++)
             glow += textureLod(uGlow, vUv + (vec2(tap & 1, tap >> 1) * 2.0 - 1.0) * half_texel, 0.0).rgb * 0.18 / 4.0;
+        if (has(GRADE)) glow *= brights.rgb;
         for (int i = 0; i < 2; i++) {
             float off = distance(vUv * screen.xy, vEyes[i].xy) / vEyes[i].z;
             float z = vEyes[i].z, off2 = off * off;
@@ -51,12 +59,8 @@ void main() {
             vec3 near = EYE_LIGHT * (0.130 * exp(-2.4 * off2) + 0.014 * exp(-0.35 * off2));
             glow += vEyes[i].w * mix(mix(far, between, smoothstep(5.0, 7.0, z)), near, smoothstep(7.0, 22.0, z));
         }
-        seen += glow * mix(0.03, 1.0, shade_rgb.w); // a glow belongs to the dark
+        seen += shown * glow * mix(0.03, 1.0, shade_rgb.w); // a glow belongs to the dark
     }
-    vec2 off = (vUv - 0.5) * vec2(1.0, 0.8);
-    seen *= 1.0 - 0.45 * dot(off, off);
-    seen *= 1.25;
-    if (has(GRADE)) seen = graded(max(seen, 0.0));
     if (has(TOE)) seen = with_toe(max(seen, 0.0));
     seen = seen * (1.0 + seen / 9.0) / (1.0 + seen * 0.85);
     float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
