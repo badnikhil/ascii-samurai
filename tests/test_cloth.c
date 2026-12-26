@@ -75,6 +75,19 @@ TEST(a_strand_leans_as_the_wind_pushes_it) {
 }
 
 /* her hand goes from rest to 5 m/s at once */
+/* the water in it doubles its mass: the same wind has half the say */
+TEST(a_soaked_strand_leans_as_one_that_the_wind_pushes_half_as_hard) {
+    Hanger wet, light;
+    hang_strand(&wet, strand(DRAG_PER_M, 2), 0);
+    hang_strand(&light, strand(DRAG_PER_M / 2, 4), 0);
+    wet.cloth.soaked = 1;
+    wet.air_mps = light.air_mps = (Vec3){ 5, 0, 0 };
+    step_n(&wet, 5 * SIM_HZ);
+    step_n(&light, 5 * SIM_HZ);
+    CHECK(lean_of(&wet.cloth) > 0.05f);
+    CHECK_NEAR(lean_of(&wet.cloth), lean_of(&light.cloth), 1e-4f);
+}
+
 TEST(a_strand_that_is_jerked_away_keeps_its_length) {
     Hanger hanger;
     hang_strand(&hanger, strand(DRAG_PER_M, 1.5f), 0);

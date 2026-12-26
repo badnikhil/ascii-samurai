@@ -63,6 +63,9 @@ static void draw_eyes(const LookScene *look, const GlrPeople *people, ProgramId 
 
 /* whether anybody is so near fresh water that a part of them may be under it */
 static bool may_wade(const LookScene *look) {
+    if (look->swimmer.x > 0) { /* in the sea too */
+        return true;
+    }
     if (!look->has_fresh) {
         return false;
     }

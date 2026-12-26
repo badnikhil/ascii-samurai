@@ -13,7 +13,7 @@ flat out int vStuff, vPart;
 void main() {
     vPos = carried(aPos, aPart, aShare); vPlace = aPlace; vWeave = aWeave; vStuff = int(aStuff); vPart = int(aPart);
     gl_Position = to_screen * vec4(eye_grown(vStuff, vPos), 1.0);
-    gl_Position.z -= nearer_z(nearer_m(vStuff), gl_Position.w);
+    gl_Position.z -= nearer_z(nearer_m(vStuff) + before_the_sea(vPos), gl_Position.w);
 #ifdef WHOLE
     if (vStuff == EYE) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // it has holes (glr_people.c)
 #endif
@@ -186,9 +186,10 @@ void main() {
     float left = is_bandit(vStuff) || is_folk(vStuff) ? world_left() : 1.0; // only she stays when the world goes dark
     vec3 shown = seen * under_water(vPos) * left;
 #ifndef WHOLE
-    if (swimmer.x > 0.0 && is_under_water(vPos)) {
+    float sunk = swimmer.x > 0.0 ? her_depth(vPos) : 0.0;
+    if (sunk > 0.0) {
         // deep things lose their colour in the water; rays.glsl lays its signs over them
-        float clear = exp(-0.15 - 4.2 * (fresh.x - vPos.z));
+        float clear = exp(-0.15 - 4.2 * sunk);
         shown = (seen * mix(vec3(0.30, 0.62, 0.72), vec3(1.0), clear) * clear + vec3(0.004, 0.010, 0.013) * (1.0 - clear)) * left;
     }
 #endif
