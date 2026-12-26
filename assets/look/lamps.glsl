@@ -20,7 +20,7 @@ const float LAMP_GAIN = 7.0, LAMP_MOST = 2.8;
 vec3 lamp_seen(float sum) { return WARM * LAMP_MOST * (1.0 - exp(-sum * LAMP_GAIN / LAMP_MOST)); }
 // A pool under each lamp and black beyond it: the thin light that many lamps throw far would add up to an even brown.
 // Asked of each lamp's own light before anything stands in its way: asked of the sum, it made half a shadow a full one.
-const vec2 POOL = vec2(0.04, 0.14); // by night and by day: half of this much is seen, and softly more of what is more; by eye
+const vec2 POOL = vec2(0.04, 0.04); // by night and by day: half of this much is seen, and softly more of what is more; by eye
 vec2 lamp_pool(vec2 light) { return light * light / (light + mix(POOL.x, POOL.y, lit_rgb.w)); }
 const float LAMP_NEAR_M = 0.12, LAMP_WIDER = 1.02; // a face sees a little past its edge, for the soft edge there
 
