@@ -29,8 +29,10 @@ static const float HIPS[][4] = {
     { -0.100f, 0.1650f, 0.1000f, 0.1120f }, { -0.200f, 0.1500f, 0.0900f, 0.0850f },
 };
 /* clang-format on */
-#define HIPS_DEEP 0.4f /* (share of the way out of them)^2 */
-#define SEAM_COLS 4    /* to either side of the middle */
+#define HIPS_DEEP 0.4f   /* (share of the way out of them)^2 */
+#define GATHERED_M 0.02f /* across ten columns */
+#define SPREAD_M 0.12f
+#define SEAM_COLS 4 /* to either side of the middle */
 #define PLEAT_WAIST_M 0.0015f
 #define PLEAT_HEM_M 0.030f
 #define PLEAT_SOFT_M 0.010f /* loose folds at her sides, at the hem */
@@ -51,6 +53,7 @@ static void skirt_columns(const Drape *drape, Vec3 column[SKIRT_NODE_COLS][SKIRT
 static void skirt_surface(const Drape *drape, Vec3 *points);
 static void hips_at(float up_m, float out[3]);
 static Vec3 off_her_hips(const BodyAxes *axes, Vec3 pelvis, Vec3 at, int32_t col);
+static Vec3 stands_out(const Vec3 *row, int32_t col, Vec3 down);
 static void pleat_skirt(const Vec3 *smooth, Vec3 *points);
 static void turn_in_hem(const Vec3 *smooth, Vec3 *points);
 
@@ -220,6 +223,15 @@ Vec3 hero_hakama_beside_hips(const BodyAxes *axes, Vec3 pelvis, Vec3 at) {
     return vec3_add(at, vec3_scale(level, off));
 }
 
+/* Square to the cloth at a column of a row, out of it if `down` leads down. Gathered cloth has no
+ * side to which anything could stand, it would flip over from step to step: there it is short. */
+static Vec3 stands_out(const Vec3 *row, int32_t col, Vec3 down) {
+    const Vec3 across =
+        vec3_sub(row[(col + 5) % SKIRT_COLS], row[(col + SKIRT_COLS - 5) % SKIRT_COLS]);
+    const Vec3 out = vec3_cross(vec3_norm(down), across);
+    return vec3_scale(vec3_norm(out), shape_smooth(GATHERED_M, SPREAD_M, vec3_len(out)));
+}
+
 /* Pressed flat at the waist, deep at the hem. */
 static void pleat_skirt(const Vec3 *smooth, Vec3 *points) {
     for (int32_t row = 0; row < SKIRT_ROWS; row++) {
@@ -229,9 +241,7 @@ static void pleat_skirt(const Vec3 *smooth, Vec3 *points) {
         const Vec3 *above = row > 0 ? here - SKIRT_COLS : here;
         const Vec3 *below = row < SKIRT_ROWS - 1 ? here + SKIRT_COLS : here;
         for (int32_t col = 0; col < SKIRT_COLS; col++) {
-            const Vec3 across =
-                vec3_sub(here[(col + 5) % SKIRT_COLS], here[(col + SKIRT_COLS - 5) % SKIRT_COLS]);
-            const Vec3 out = vec3_norm(vec3_cross(vec3_sub(below[col], above[col]), across));
+            const Vec3 out = stands_out(here, col, vec3_sub(below[col], above[col]));
             /* the box in front sinks into the fold between her legs */
             const bool is_box = col <= SEAM_COLS || col >= SKIRT_COLS - SEAM_COLS;
             const float sinks = is_box ? shape_smooth(0.25f, 0.5f, down) : 0;
@@ -248,9 +258,7 @@ static void turn_in_hem(const Vec3 *smooth, Vec3 *points) {
     const Vec3 *edge = smooth + (SKIRT_ROWS - 1) * SKIRT_COLS, *over = edge - SKIRT_COLS;
     for (int32_t col = 0; col < SKIRT_COLS; col++) {
         const Vec3 up = vec3_norm(vec3_sub(over[col], edge[col]));
-        const Vec3 across =
-            vec3_sub(edge[(col + 2) % SKIRT_COLS], edge[(col + SKIRT_COLS - 2) % SKIRT_COLS]);
-        const Vec3 in = vec3_norm(vec3_cross(up, across));
+        const Vec3 in = stands_out(edge, col, up);
         const Vec3 inside = vec3_add(edge[col], vec3_scale(in, 1.15f * PLEAT_HEM_M));
         for (int32_t i = 0; i < SKIRT_LINING_ROWS; i++) {
             points[col + (SKIRT_ROWS + i) * SKIRT_COLS] =

@@ -6,6 +6,7 @@
 
 #include "cloth_body.h"
 #include "hero_cloth_fixture.h"
+#include "hero_shape.h"
 #include "rng.h"
 #include "sim.h"
 #include "view_grounds.h"
@@ -59,8 +60,8 @@ TEST_F(Dancer, nothing_goes_through_her_or_tears) {
     wind_set_mean(&fixture->sim.wind, (Vec2){ 4, 2 });
     dance_all(fixture, &faults);
     CHECK_NEAR(faults.inside_m, 0, 0.001);
-    CHECK_NEAR(faults.stretch, 0, 0.10); /* the two legs of the hakama pull at one row */
-    CHECK_NEAR(faults.torn, 0, faults.steps / 7);
+    CHECK_NEAR(faults.stretch, 0, 0.08);
+    CHECK_NEAR(faults.torn, 0, faults.steps / 8);
     CHECK_INT(faults.legs_out, 0);
 }
 
@@ -390,7 +391,11 @@ static Vec3 leg_point(const Skeleton *body, int32_t side, float below_hip_m, Vec
     const int32_t to = (below_hip_m < THIGH_M ? JOINT_KNEE : JOINT_ANKLE) + side;
     const float share =
         below_hip_m < THIGH_M ? below_hip_m / THIGH_M : (below_hip_m - THIGH_M) / SHANK_M;
-    *up = vec3_norm(vec3_sub(body->joint[from], body->joint[to]));
+    /* a bent knee is looked at between its two bones, as the cloth lies there */
+    const Vec3 *joint = body->joint + side;
+    const Vec3 thigh = vec3_norm(vec3_sub(joint[JOINT_HIP], joint[JOINT_KNEE]));
+    const Vec3 shin = vec3_norm(vec3_sub(joint[JOINT_KNEE], joint[JOINT_ANKLE]));
+    *up = vec3_norm(vec3_lerp(thigh, shin, shape_smooth(-0.12f, 0.12f, below_hip_m - THIGH_M)));
     return vec3_lerp(body->joint[from], body->joint[to], share);
 }
 
