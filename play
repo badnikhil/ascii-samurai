@@ -1,6 +1,6 @@
 #!/bin/bash
 # Starts the game in the 3D view at a place, in plain words:
-# ./play [village|sun|sunset|lake|beach|river|waterfall|house|meadow|bamboo|grove|forest|dusk|knocker|lantern|deer|koi|swim|leaves|whetstone|duel|take|SCENE] [hour] [rain|storm|snow|mm/h] [more options of ./game]
+# ./play [village|sun|sunset|lake|beach|river|waterfall|house|meadow|bamboo|grove|forest|dusk|knocker|lantern|deer|koi|swim|leaves|whetstone|people|duel|take|SCENE] [hour] [rain|storm|snow|mm/h] [more options of ./game]
 # without anything: on the island, near the village. Best picture: HIGH=1 ./play ...
 cd "$(dirname "$0")" || exit 1
 s=island at= o= h=18 day=172 place=village
@@ -22,6 +22,7 @@ case "$place" in
   sunset)  at=pond:17:-2 h=18.2 o=165:15:16 ;;
   lake)    at=pond:17:-2 h=18.9 o=165:15:16 ;; # the evening sky in calm water
   village|start) at=village:9.5:22.5 ;;
+  people)  at=village:4.5:-1.5 h=10 o=60:47:34 ;; # the middle of the village: they work, carry, sit and talk
   beach)   at=beach:0:-11 ;;
   river)   at=pond:-15:14 ;;
   waterfall) at=waterfall day=188 h=15.5 ;; # a clear day with a rainbow
@@ -37,9 +38,9 @@ case "$place" in
   swim)    s=lake day=186 h=11 ;; # walk in: she swims, Shift swims harder
   leaves)  s=leaves day=328 h=15.1 ;; # an autumn garden
   whetstone) s=whetstone h=21 ;; # E at the water: she sharpens her sword
-  koi)     s=koi h=7.6 ;; # X at the edge: she kneels, the keys move her hand, E puts it in
+  koi)     s=koi h=10 ;; # X at the edge: she kneels, the keys move her hand, E puts it in
   bandits|bones|core|exchange|fight|fireflies|flat|hero|island|lane|lanterns|meadow|pins|shadows|sky|slash|slope|trees|weather|windtunnel) s=$place ;;
-  *) echo "./play knows no \"$place\". Places: village sun sunset lake beach river waterfall house meadow bamboo grove forest dusk knocker lantern deer koi swim leaves whetstone duel take"
+  *) echo "./play knows no \"$place\". Places: village sun sunset lake beach river waterfall house meadow bamboo grove forest dusk knocker lantern deer koi swim leaves whetstone people duel take"
      echo "then, if you like: the hour (0 to 24), and rain, storm or snow. Example: ./play beach 17 rain"; exit 1 ;;
 esac
 h=${hour:-$h}

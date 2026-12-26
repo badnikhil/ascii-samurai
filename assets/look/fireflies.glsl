@@ -9,7 +9,7 @@ void main() {
     vec2 corner = CORNER[gl_VertexID % 6];
     vec3 pos = mirrored(aFly.xyz);
     float far = length(pos - eye.xyz);
-    float size = max(0.055, 13.0 * far / screen.z) * mix(0.70, 1.05, aFly.w); // half its height
+    float size = max(0.055, 13.0 * far / screen.z) * mix(0.70, 1.05, aFly.w) * smoothstep(0.9, 2.2, far); // half its height; none before the lens, where it was a green sun
     pos += (right.xyz * corner.x * 0.5 + up.xyz * corner.y) * size;
     // green-yellow, and whiter at the height of the flash
     vColour = mix(vec3(0.42, 1.00, 0.08), vec3(0.80, 1.35, 0.05), aFly.w * aFly.w) * aFly.w * (uMirror > 0.0 ? 0.42 : 4.5) /* the water gives the sign back, too faint for a halo */ * world_left(true);
