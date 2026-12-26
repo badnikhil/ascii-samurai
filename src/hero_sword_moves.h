@@ -55,9 +55,10 @@ typedef enum {
     MOVE_SHEATHE,
     MOVE_LOW_CUT,    /* level, below her knees, from her right */
     MOVE_LOW_RETURN, /* and back, as one mows */
-    /* only when she learnt them: hero_sword_learn.h */
-    MOVE_OVERHEAD_CUT,
-    MOVE_HIGH_PARRY, /* the blade high and across before her */
+    /* only when she learnt them (hero_sword_learn.h): SWORD_MOVES has nothing for them */
+    MOVE_LEFT_CUT,     /* aslant as the falling cut, from her left shoulder */
+    MOVE_OVERHEAD_CUT, /* straight down */
+    MOVE_HIGH_PARRY,   /* the blade high and across before her */
     MOVE_COUNT
 } SwordMoveId;
 
@@ -96,8 +97,7 @@ typedef struct {
     int32_t moments;
 } SwordMove;
 
-#define LEARNT_MEETS_S 0.34f     /* the point is fastest */
-#define HIGH_PARRY_MEETS_S 0.20f /* the blade is there */
+#define LEARNT_MEETS_S 0.40f /* the point of a learnt cut is fastest */
 
 extern const SwordMove SWORD_MOVES[MOVE_COUNT];
 #endif

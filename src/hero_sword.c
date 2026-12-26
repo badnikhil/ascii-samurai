@@ -181,6 +181,9 @@ uint32_t hero_sword_hash(const HeroSword *s) {
                           s->held_before.axes.up,
                           s->stuck_at };
     uint32_t hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, &flags, sizeof flags);
+    if (s->next_learnt != MOVE_SHEATHED) {
+        hash = fnv1a_bytes(hash, &s->next_learnt, sizeof s->next_learnt);
+    }
     if (s->wish == WISH_PARRY) { /* it has no room in the flags */
         hash = fnv1a_bytes(hash, &s->wish, sizeof s->wish);
     }
@@ -228,6 +231,9 @@ static SwordMoveId wished(const HeroSword *sword, bool running) {
         const float rising_s = hero_sword_turn_s(sword, MOVE_RISING_CUT);
         return falling_s <= rising_s ? MOVE_FALLING_CUT : MOVE_RISING_CUT;
     }
+    if (sword->move == MOVE_GUARD && sword->next_learnt != MOVE_SHEATHED) {
+        return sword->next_learnt;
+    }
     return still_out ? MOVE_FALLING_CUT : now->next;
 }
 
@@ -249,6 +255,9 @@ void hero_sword_begin(HeroSword *sword, SwordMoveId id, float kick) {
     sword->move = id;
     /* until she does something else with it, low cuts go to and fro */
     sword->mows_back = id == MOVE_LOW_CUT || (id == MOVE_GUARD && sword->mows_back);
+    if (move->moment && move->cut_key > 0) {
+        sword->next_learnt = move->next;
+    }
     sword->begun = true;
     sword->pace = 1;
     sword->blow_is_over = false;
