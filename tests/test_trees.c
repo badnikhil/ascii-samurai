@@ -141,8 +141,9 @@ TEST_F(Island, trees_stand_only_where_they_may) {
     CHECK_INT(wrong, 0);
     CHECK_INT(too_near, 0);
     CHECK_INT(trees->left_out, 0);
-    /* one trunk for each, after all that was solid before */
-    CHECK_INT(fixture->sim->colliders.id_end - village->end_collider, trees->count);
+    /* one trunk for each, after all that was solid before; then the village's lanterns */
+    CHECK_INT(fixture->sim->colliders.id_end - village->end_collider,
+              trees->count + village->post_count);
 }
 
 TEST_F(Island, she_can_pass_between_any_two) {
