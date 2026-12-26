@@ -121,7 +121,7 @@ static void noon_teardown(Noon *fixture) {
 
 /* long shadows belong to a low sun: they go with it, not an hour before */
 TEST_F(Noon, sun_throws_shadows_until_its_last_minutes) {
-    const Eye *eye = &fixture->scene.eye;
+    const Eye *eye = &fixture->eye;
     const Vec3 no_moon = { 0, 0.6f, -0.8f };
     const float HIGH[] = { 0.10f, 0.04f, -0.006f }; /* half an hour, a quarter, just gone */
     float shaded[3];
