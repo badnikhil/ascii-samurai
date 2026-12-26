@@ -26,7 +26,7 @@ void main() {
     float fast = mix(0.45, 0.80, unit(four)) + wet * mix(0.25, 0.80, large);
     const float BOX = LOOK_SEED_BOX_M;
     // so much of the wind it gets: among houses and near the ground less than high up. In eighths: nothing jumps where air.xy starts again
-    float gets = float(1u + four % 3u) / 8.0;
+    float gets = uIsNear == 1 ? 0.125 : float(1u + four % 3u) / 8.0;
     float turns = unit(one) + screen.w * fast / HIGH_M, down = fract(turns) * HIGH_M;
     uint again = hash_u(two ^ uint(int(floor(turns)))); // each time somewhere else
     vec2 start = vec2(unit(again), unit(hash_u(again))) * BOX;
@@ -52,11 +52,11 @@ void main() {
     // far more than life size, or none would be seen: a letter of 4 to 13 pixels of 1080
     float tall = mix(6.0, 9.5, unit(four)) + large * mix(4.0, 11.0, wet);
     tall *= clamp(sqrt(px_m * 1080.0 / screen.y / 140.0), 0.80, 1.9) * screen.y / 1080.0;
-    if (uIsNear == 1) tall *= mix(1.4, 2.6, unit(two));
+    if (uIsNear == 1) tall *= mix(1.3, 2.1, unit(two)); // the crosses are left out: so large they are read as letters
     float turn = 6.28 * unit(two) + screen.w * mix(-1.1, 1.1, unit(one)), s = sin(turn), c = cos(turn);
     vec2 at = vec2(corner.x * 0.5, corner.y) * tall * 0.5;
     at = vec2(at.x * c - at.y * s, at.x * s + at.y * c);
-    vGlyph = uIsNear == 1 || large > mix(0.55, 0.16, wet) ? ((one & 1u) == 0u ? STAR : (one & 2u) == 0u ? CROSS : PLUS) : (one & 3u) == 0u ? COLON : (one & 1u) == 0u ? QUOTE : DOT;
+    vGlyph = uIsNear == 1 ? STAR : large > mix(0.55, 0.16, wet) ? ((one & 1u) == 0u ? STAR : (one & 2u) == 0u ? CROSS : PLUS) : (one & 3u) == 0u ? COLON : (one & 1u) == 0u ? QUOTE : DOT;
     if (vGlyph == QUOTE || vGlyph == COLON) at *= 1.6; // little of their cell is ink
     if (vGlyph == DOT) at *= 1.25; // larger it is a square
     // It shows by the light of the hour, and gold beside a lamp
