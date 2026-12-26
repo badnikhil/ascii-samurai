@@ -37,7 +37,7 @@ static void read_from(GLuint vao, int32_t first) {
     }
     glVertexAttribIPointer(4, 2, GL_UNSIGNED_SHORT, face,
                            (const void *)(start + offsetof(VillageFace, cols)));
-    glVertexAttribIPointer(5, 2, GL_UNSIGNED_BYTE, face,
+    glVertexAttribIPointer(5, 3, GL_UNSIGNED_BYTE, face,
                            (const void *)(start + offsetof(VillageFace, stuff)));
     glVertexAttribIPointer(6, 1, GL_UNSIGNED_INT, face,
                            (const void *)(start + offsetof(VillageFace, seed)));

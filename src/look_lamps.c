@@ -175,9 +175,12 @@ static Vec4 state_of(const LookLamps *lamps, const LookSet *set, int32_t i,
                      const LampMoment *moment) {
     const LookLamp *lamp = &set->lamp[i];
     const bool is_plain = lamp->kind == LAMP_PLAIN; /* of no house that could go dark */
-    const float lit = is_plain ? 1
+    const float own = is_plain ? 1
                                : look_lamp_lit(moment->calendar_day, moment->sky->sun_dir.z,
                                                lamp->house, i, moment->seed);
+    const float lit = moment->orders ? lamp_orders_lit(moment->orders, (Vec2){ world.x, world.y },
+                                                       moment->now_s, own)
+                                     : own;
     if (lamp->kind != LAMP_HANGS) {
         return (Vec4){ 0, 0, 0, lit };
     }
@@ -235,7 +238,7 @@ static int32_t nearest(const LookLamps *lamps, const LookSet *set, const LampMom
         }
         const Vec2 way = { set->at.x + set->lamps[i].x - moment->her.x,
                            set->at.y + set->lamps[i].y - moment->her.y };
-        const float out_m = OUT_IS_FAR_M * (1 - lamps->state[i].w);
+        const float out_m = OUT_IS_FAR_M * fmaxf(1 - lamps->state[i].w, 0);
         const Near here = { i, vec2_len(way) + out_m };
         int32_t to = count < LAMPS_SHINING + 1 ? count++ : LAMPS_SHINING + 1;
         while (to > 0 && out_near[to - 1].far_m > here.far_m) {

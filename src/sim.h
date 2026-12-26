@@ -68,6 +68,7 @@
 #include "clippings.h"
 #include "fireflies.h"
 /* 15 light sources */
+#include "lamp_orders.h"
 
 #define SIM_NO_HERO (-1)
 /* the stand-in ground: 127 m square, flat until a scene shapes it */
@@ -159,6 +160,7 @@ typedef struct Sim {
     Clippings clippings; /* of the grass */
     Fireflies fireflies;
     /* 15 light sources */
+    LampOrders lamp_orders; /* who lit a lamp or put it out; the rest keep their hours */
 } Sim;
 
 /* The ground of the config and no bodies at step 0. All memory the sim ever uses is obtained here;

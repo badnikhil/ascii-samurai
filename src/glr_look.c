@@ -342,7 +342,7 @@ static void draw_picture(const LookScene *look) {
 /* whether the uppermost row of the picture looks over the horizon: sky.glsl draws nothing below it
  */
 static bool sees_sky(const OrbitView *camera) {
-    return camera->fwd.z + ORBIT_HALF_VIEW * fabsf(camera->up.z) > -0.02f;
+    return camera->fwd.z + camera->half_view * fabsf(camera->up.z) > -0.02f;
 }
 
 /* what still water shows */
@@ -450,7 +450,7 @@ static void draw_her_under(const LookScene *look) {
 }
 
 static void draw_people(const LookScene *look, ProgramId id, LookPass pass) {
-    const GlrPeople people = { &L.hero, &L.folk, (float)L.height / (2 * ORBIT_HALF_VIEW) };
+    const GlrPeople people = { &L.hero, &L.folk, (float)L.height / (2 * look->camera.half_view) };
     glr_people_draw(look, &people, id, pass);
 }
 

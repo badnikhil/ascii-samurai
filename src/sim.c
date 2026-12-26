@@ -289,7 +289,9 @@ uint32_t sim_hash(const Sim *sim) {
         /* 15 light sources */
     };
     /* clang-format on */
-    return fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts);
+    /* 15 light sources: only when somebody touched a lamp, so that older hashes stand */
+    return lamp_orders_hash(fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts),
+                            &sim->lamp_orders);
 }
 
 uint32_t sim_seed(const Sim *sim) {

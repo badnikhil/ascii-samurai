@@ -69,6 +69,22 @@ TEST_F(Studio, light_comes_through_the_paper_by_night_only) {
 }
 
 /* under the eaves and beside the walls it is dark: more of it than her own shadow alone */
+TEST_F(Studio, paper_goes_dark_with_its_lamp) {
+    const House *house = &fixture->scene.sim.village.houses[0];
+    stand_at(fixture, house, -house->walls.half_m.y - BEFORE_M, NIGHT_H);
+    Light lit, out;
+    REQUIRE(take(fixture, &lit));
+    const VillageLook *village = &fixture->look.village;
+    for (int32_t i = 0; i < village->lamp_count; i++) {
+        const Vec2 at = { village->at.x + village->lamps[i].x, village->at.y + village->lamps[i].y };
+        CHECK(lamp_orders_put_out(&fixture->scene.sim.lamp_orders, at, 0));
+    }
+    stand_at(fixture, house, -house->walls.half_m.y - BEFORE_M, NIGHT_H);
+    REQUIRE(take(fixture, &out));
+    CHECK(lit.warm > 500);
+    CHECK(out.warm * 10 < lit.warm);
+}
+
 TEST_F(Studio, houses_throw_shadows) {
     const House *house = &fixture->scene.sim.village.houses[0];
     stand_at(fixture, house, -house->walls.half_m.y - BEFORE_M, NOON_H);

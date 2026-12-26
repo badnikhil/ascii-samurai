@@ -275,6 +275,16 @@ TEST_F(Place, picture_has_room_for_all_of_it) {
     CHECK(look.face_count > 5000);
     CHECK_INT(look.left_out, 0);
     CHECK(look.lamp_count >= 8);
+    int32_t lit = 0, without_lamp = 0;
+    for (int32_t i = 0; i < look.face_count; i++) {
+        const VillageFace *face = &look.faces[i];
+        if (face->stuff == FACE_PAPER && face->glow > 0) {
+            const int32_t lamp = face->lamp - 1;
+            lit++;
+            without_lamp += lamp < 0 || lamp >= look.lamp_count;
+        }
+    }
+    CHECK(lit > 0 && without_lamp * 10 < lit); /* a house with one lit pane may have none */
     CHECK(look.smoke_count > 0);
     int32_t broken = 0;
     for (int32_t i = 0; i < look.face_count; i++) {
