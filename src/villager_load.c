@@ -1,6 +1,6 @@
 #include "villager_load.h"
 
-#include "physics_constants.h"
+#include "villager_pole.h"
 
 #define STICK_SIDE_M 0.27f  /* to his right */
 #define STICK_AHEAD_M 0.20f /* of him as he stands */
@@ -13,32 +13,24 @@
 #define STICK_LOST_M 0.65f
 #define GRIP_M 0.05f         /* below the top of the stick */
 #define WRIST_BACK_M 0.055f  /* the stick is in the fist, not in the wrist */
-#define ON_SHOULDER_M 0.055f /* the pole over the joint */
-#define SWAY_LOSS_PER_S 2.5f /* the ropes, and his hands that calm them; not measured */
 #define PICK_S 1.7f          /* from one herb to the next */
 #define STROKE_S 1.25f       /* of the broom, there and back */
 #define STROKE_PULLS 0.62f   /* of it, along the ground; the rest it goes back over it */
 #define STROKE_WIDE_M 0.42f  /* to each side */
 #define STROKE_LIFT_M 0.07f
-#define BROOM_TURN_RAD 0.20f
+#define BROOM_TURN_RAD 0.34f
+#define BROOM_BOW_RAD 0.09f /* the trunk goes down into the stroke */
+#define HAND_TALKS_RADPS 5.5f
 #define WICK_AHEAD_M 0.70f /* of him: just under the lantern, */
 #define WICK_UP_M 1.60f    /* which hangs so high over the ground */
 #define REACH 0.995f         /* of a straight arm */
 
-typedef struct { /* the way he goes, level */
-    Vec3 fwd, left;
-} Facing;
-
 static void hold_stick(Villager *v, const Terrain *terrain, float dt_s);
 static Vec3 stick_goal(const Villager *v, const Terrain *terrain);
-static void hold_pole(Villager *v, const Terrain *terrain, float dt_s);
-static Vec3 basket_after(const Villager *v, int32_t which, float dt_s);
 static float stroke_at(const Villager *v);
 static void hold_taper(Villager *v, const Terrain *terrain);
 static void hold_broom(Villager *v, const Terrain *terrain, float dt_s);
 static void use_free_hands(Villager *v, const Terrain *terrain);
-static void arm_to(Villager *v, int32_t side, Vec3 wrist, Vec3 fingers);
-static Facing facing_of(const Villager *v);
 
 void villager_load_take(Villager *v, const Terrain *terrain) {
     VillagerLoad *load = &v->load;
@@ -46,7 +38,7 @@ void villager_load_take(Villager *v, const Terrain *terrain) {
     if (v->tool == TOOL_STICK) {
         load->foot = stick_goal(v, terrain);
     } else if (v->tool == TOOL_POLE) {
-        hold_pole(v, terrain, 0);
+        villager_pole_hold(v, terrain, 0);
         for (int32_t i = 0; i < VILLAGER_BASKETS; i++) {
             load->basket[i] = i == 0 ? load->grip : load->foot;
             load->basket[i].z -= VILLAGER_ROPE_M;
@@ -68,22 +60,43 @@ void villager_load_step(Villager *v, const Terrain *terrain, float dt_s) {
     if (v->tool == TOOL_STICK) {
         hold_stick(v, terrain, dt_s);
     } else if (v->tool == TOOL_POLE) {
-        hold_pole(v, terrain, dt_s);
+        villager_pole_hold(v, terrain, dt_s);
     } else if (v->tool == TOOL_BROOM) {
         hold_broom(v, terrain, dt_s);
     } else if (v->tool == TOOL_TAPER || v->tool == TOOL_SNUFFER) {
         hold_taper(v, terrain);
     }
+    if (v->day.speaks > 0) { /* the free hand talks as well */
+        const Skeleton *body = &v->gait.body;
+        const float beat = sinf(HAND_TALKS_RADPS * v->day.left_s);
+        const Vec3 at = vec3_add(
+            body->joint[JOINT_NECK],
+            body_axes_vector(&body->chest,
+                             (Vec3){ 0.30f + 0.04f * beat, 0.20f, -0.24f + 0.07f * beat }));
+        villager_arm_to(v, SIDE_LEFT,
+                        vec3_lerp(body->joint[joint_of(JOINT_WRIST, SIDE_LEFT)], at,
+                                  v->day.speaks),
+                        vec3_add(villager_facing(v).fwd, (Vec3){ 0, 0, 0.7f }));
+    }
     if (v->day.hand > 0) { /* on the door: the left one, for the right one is seldom free */
         const Vec3 wrist = v->gait.body.joint[joint_of(JOINT_WRIST, SIDE_LEFT)];
         const float share = v->day.hand * v->day.hand * (3 - 2 * v->day.hand);
-        arm_to(v, SIDE_LEFT, vec3_lerp(wrist, v->day.grip, share),
-               vec3_add(facing_of(v).fwd, (Vec3){ 0, 0, 0.5f }));
+        villager_arm_to(v, SIDE_LEFT, vec3_lerp(wrist, v->day.grip, share),
+               vec3_add(villager_facing(v).fwd, (Vec3){ 0, 0, 0.5f }));
     }
 }
 
-float villager_broom_twist_rad(const Villager *v) {
-    return BROOM_TURN_RAD * stroke_at(v) * v->stoop;
+float villager_work_twist_rad(const Villager *v) {
+    return v->tool == TOOL_BROOM  ? BROOM_TURN_RAD * stroke_at(v) * v->stoop
+           : v->tool == TOOL_POLE ? villager_pole_twist_rad(v)
+                                  : 0;
+}
+
+float villager_work_bow_rad(const Villager *v) {
+    const float side = v->tool == TOOL_BROOM ? stroke_at(v) : 0;
+    return v->tool == TOOL_BROOM  ? BROOM_BOW_RAD * (1 - side * side) * v->stoop
+           : v->tool == TOOL_POLE ? villager_pole_bow_rad(v)
+                                  : 0;
 }
 
 /* -1 at his right .. 1 at his left: slowly over the ground, quicker back */
@@ -96,7 +109,7 @@ static float stroke_at(const Villager *v) {
 /* Sweeping, both hands are on it, the left at its top; on the way it hangs from his right hand. */
 static void hold_broom(Villager *v, const Terrain *terrain, float dt_s) {
     VillagerLoad *load = &v->load;
-    const Facing to = facing_of(v);
+    const VillagerFacing to = villager_facing(v);
     const Skeleton *body = &v->gait.body;
     load->swing = v->stoop > 0 ? load->swing + dt_s / STROKE_S : 0;
     load->swing -= floorf(load->swing);
@@ -121,10 +134,10 @@ static void hold_broom(Villager *v, const Terrain *terrain, float dt_s) {
     load->grip = vec3_add(load->foot, vec3_scale(way, VILLAGER_BROOM_M));
     const Vec3 right = vec3_add(load->foot, vec3_scale(way, 0.62f * VILLAGER_BROOM_M));
     const Vec3 left = vec3_add(load->foot, vec3_scale(way, 0.92f * VILLAGER_BROOM_M));
-    arm_to(v, SIDE_RIGHT, vec3_sub(right, vec3_scale(to.fwd, 0.04f)), to.fwd);
+    villager_arm_to(v, SIDE_RIGHT, vec3_sub(right, vec3_scale(to.fwd, 0.04f)), to.fwd);
     if (work > 0) {
         const Vec3 free = body->joint[joint_of(JOINT_WRIST, SIDE_LEFT)];
-        arm_to(v, SIDE_LEFT, vec3_lerp(free, vec3_sub(left, vec3_scale(to.fwd, 0.04f)), work),
+        villager_arm_to(v, SIDE_LEFT, vec3_lerp(free, vec3_sub(left, vec3_scale(to.fwd, 0.04f)), work),
                vec3_add(to.fwd, vec3_scale(to.left, -0.5f)));
     }
 }
@@ -147,7 +160,7 @@ static void hold_stick(Villager *v, const Terrain *terrain, float dt_s) {
         load->foot.z += STICK_LIFT_M * sinf(PI_F * part);
         load->swing = part < 1 ? load->swing : 0;
     }
-    const Facing to = facing_of(v);
+    const VillagerFacing to = villager_facing(v);
     const Vec3 shoulder = v->gait.body.joint[joint_of(JOINT_SHOULDER, SIDE_RIGHT)];
     Vec3 hand = vec3_add(shoulder, vec3_scale(to.fwd, 0.24f));
     hand = vec3_sub(hand, vec3_scale(to.left, 0.05f));
@@ -155,13 +168,13 @@ static void hold_stick(Villager *v, const Terrain *terrain, float dt_s) {
     const Vec3 up = vec3_norm(vec3_sub(hand, load->foot));
     load->grip = vec3_add(load->foot, vec3_scale(up, VILLAGER_STICK_M));
     const Vec3 palm = vec3_add(vec3_scale(up, GRIP_M), vec3_scale(to.fwd, WRIST_BACK_M));
-    arm_to(v, SIDE_RIGHT, vec3_sub(load->grip, palm), vec3_add(to.fwd, vec3_scale(up, -0.3f)));
+    villager_arm_to(v, SIDE_RIGHT, vec3_sub(load->grip, palm), vec3_add(to.fwd, vec3_scale(up, -0.3f)));
 }
 
 /* The pole in his right hand, its flame up before him; to light a lantern he lifts it under it. */
 static void hold_taper(Villager *v, const Terrain *terrain) {
     VillagerLoad *load = &v->load;
-    const Facing to = facing_of(v);
+    const VillagerFacing to = villager_facing(v);
     const float size = v->build.hip_m / HIP_HEIGHT_M;
     const float work = v->stoop * v->stoop * (3 - 2 * v->stoop);
     const Vec3 shoulder = v->gait.body.joint[joint_of(JOINT_SHOULDER, SIDE_RIGHT)];
@@ -177,12 +190,12 @@ static void hold_taper(Villager *v, const Terrain *terrain) {
     const float over_m = lerpf(0.72f, fminf(vec3_len(vec3_sub(wick, fist)), 0.9f), work);
     load->grip = vec3_add(fist, vec3_scale(up, over_m));
     load->foot = vec3_sub(load->grip, vec3_scale(up, VILLAGER_TAPER_M));
-    arm_to(v, SIDE_RIGHT, vec3_sub(fist, vec3_scale(to.fwd, WRIST_BACK_M)),
+    villager_arm_to(v, SIDE_RIGHT, vec3_sub(fist, vec3_scale(to.fwd, WRIST_BACK_M)),
            vec3_add(to.fwd, vec3_scale(up, 0.4f)));
 }
 
 static Vec3 stick_goal(const Villager *v, const Terrain *terrain) {
-    const Facing to = facing_of(v);
+    const VillagerFacing to = villager_facing(v);
     Vec3 at = vec3_add(v->body.pos, vec3_scale(to.fwd, STICK_AHEAD_M));
     at = vec3_sub(at, vec3_scale(to.left, STICK_SIDE_M));
     at.x += v->body.vel.x * STICK_LEAD_S;
@@ -191,45 +204,10 @@ static Vec3 stick_goal(const Villager *v, const Terrain *terrain) {
     return at;
 }
 
-/* on his right shoulder, one basket before him and one behind */
-static void hold_pole(Villager *v, const Terrain *terrain, float dt_s) {
-    VillagerLoad *load = &v->load;
-    const Facing to = facing_of(v);
-    Vec3 on = v->gait.body.joint[joint_of(JOINT_SHOULDER, SIDE_RIGHT)];
-    on.z += ON_SHOULDER_M;
-    load->grip = vec3_add(on, vec3_scale(to.fwd, VILLAGER_POLE_M / 2));
-    load->foot = vec3_sub(on, vec3_scale(to.fwd, VILLAGER_POLE_M / 2));
-    Vec3 hand = vec3_add(on, vec3_scale(to.fwd, 0.27f));
-    hand.z -= 0.03f;
-    arm_to(v, SIDE_RIGHT, hand, vec3_add(to.fwd, (Vec3){ 0, 0, 0.6f }));
-    for (int32_t i = 0; dt_s > 0 && i < VILLAGER_BASKETS; i++) {
-        Vec3 now = basket_after(v, i, dt_s);
-        const float floor_m = terrain_height(terrain, now.x, now.y) + VILLAGER_BASKET_M;
-        if (now.z < floor_m) { /* set down: it stays where it stands */
-            now = load->basket[i];
-            now.z = floor_m;
-        }
-        load->prev_basket[i] = load->basket[i];
-        load->basket[i] = now;
-    }
-}
-
-/* it falls and swings on as far as its rope lets it (Verlet's step) */
-static Vec3 basket_after(const Villager *v, int32_t which, float dt_s) {
-    const Vec3 at = v->load.basket[which], end = which == 0 ? v->load.grip : v->load.foot;
-    const Vec3 went = vec3_sub(at, v->load.prev_basket[which]);
-    Vec3 now = vec3_add(at, vec3_scale(went, 1 - SWAY_LOSS_PER_S * dt_s));
-    now.z -= GRAVITY_MPS2 * dt_s * dt_s;
-    const Vec3 rope = vec3_sub(now, end);
-    const float long_m = vec3_len(rope);
-    return long_m > VILLAGER_ROPE_M ? vec3_add(end, vec3_scale(rope, VILLAGER_ROPE_M / long_m))
-                                    : now;
-}
-
 /* On the thighs in a bow. The woman has hers on the straps, and picks herbs. */
 static void use_free_hands(Villager *v, const Terrain *terrain) {
     Skeleton *body = &v->gait.body;
-    const Facing to = facing_of(v);
+    const VillagerFacing to = villager_facing(v);
     const bool has_straps = v->tool == TOOL_PACK;
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const float bow = fmaxf(v->bow.depth, v->day.sit), out = side_sign(side);
@@ -262,13 +240,12 @@ static void use_free_hands(Villager *v, const Terrain *terrain) {
             fingers = vec3_lerp(fingers, (Vec3){ 0, 0, -1 }, v->stoop);
         }
         if (has_straps || picks || bow > 0) {
-            arm_to(v, side, wrist, vec3_lerp(fingers, vec3_sub(knee, hip), bow));
+            villager_arm_to(v, side, wrist, vec3_lerp(fingers, vec3_sub(knee, hip), bow));
         }
     }
 }
 
-/* the wrist there, or as near as the arm is long; the elbow down, back and out */
-static void arm_to(Villager *v, int32_t side, Vec3 wrist, Vec3 fingers) {
+void villager_arm_to(Villager *v, int32_t side, Vec3 wrist, Vec3 fingers) {
     Skeleton *body = &v->gait.body;
     const Vec3 shoulder = body->joint[joint_of(JOINT_SHOULDER, side)];
     const LimbLengths bones = { v->build.upper_arm_m, v->build.forearm_m };
@@ -284,7 +261,7 @@ static void arm_to(Villager *v, int32_t side, Vec3 wrist, Vec3 fingers) {
         vec3_add(at, vec3_scale(vec3_norm(fingers), v->build.hand_m));
 }
 
-static Facing facing_of(const Villager *v) {
+VillagerFacing villager_facing(const Villager *v) {
     const float c = cosf(v->heading_rad), s = sinf(v->heading_rad);
-    return (Facing){ { c, s, 0 }, { -s, c, 0 } };
+    return (VillagerFacing){ { c, s, 0 }, { -s, c, 0 } };
 }

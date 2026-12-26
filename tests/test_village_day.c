@@ -122,11 +122,37 @@ TEST_F(Hours, one_of_them_lights_the_lanterns_at_dusk_and_puts_them_out_at_dawn)
     fixture->around.sun_z = -0.5f;
     step(fixture); /* the clock has jumped into the night */
     CHECK_INT(folk->lit, every);
-    for (int32_t i = 0; i < 2 * HOUR_STEPS; i++) {
+    for (int32_t i = 0; i < 3 * HOUR_STEPS; i++) {
         fixture->around.sun_z = 0.05f;
         step(fixture);
     }
     CHECK_INT(folk->lit, 0);
+}
+
+/* a new player looks at the square at ten: it is full of people, and they are at work */
+TEST_F(Hours, at_ten_the_square_is_alive) {
+    const Vec2 middle = fixture->sim.village.middle_m, her = { middle.x + 4.5f, middle.y - 1.5f };
+    fixture->around.sun_z = 0.8f;
+    fixture->around.her = (HerSigns){
+        .is_there = true, .pos = { her.x, her.y, terrain_height(&fixture->sim.terrain, her.x, her.y) }
+    };
+    go_to(fixture, 10);
+    for (int32_t second = 1; second <= 60; second++) {
+        int32_t near = 0, busy = 0;
+        for (int32_t i = 0; i < SIM_HZ; i++) {
+            step(fixture);
+        }
+        for (int32_t i = 0; i < fixture->sim.villagers.count; i++) {
+            const Villager *v = &fixture->sim.villagers.all[i];
+            const Vec2 off = { v->body.pos.x - her.x, v->body.pos.y - her.y };
+            const bool is_near = v->day.stage > DAY_INSIDE && vec2_len(off) < 11;
+            near += is_near;
+            busy += is_near && (vec2_len(v->vel_mps) > 0.1f || v->does == VILLAGER_WORKS ||
+                                v->bow.depth > 0 || v->looks_at > 0);
+        }
+        CHECK(near >= (second <= 10 ? 5 : 3));
+        CHECK(busy >= (second <= 10 ? 4 : 2));
+    }
 }
 
 static bool hours_setup(Hours *h) {

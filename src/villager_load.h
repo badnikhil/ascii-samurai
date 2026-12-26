@@ -15,6 +15,14 @@
 /* as he stands; everything at rest */
 void villager_load_take(Villager *v, const Terrain *terrain);
 void villager_load_step(Villager *v, const Terrain *terrain, float dt_s);
-/* how his trunk turns with the strokes of the broom */
-float villager_broom_twist_rad(const Villager *v);
+/* how his trunk turns and bends with the strokes of the broom, and as he draws water */
+float villager_work_twist_rad(const Villager *v);
+float villager_work_bow_rad(const Villager *v);
+
+typedef struct { /* the way he goes, level */
+    Vec3 fwd, left;
+} VillagerFacing;
+VillagerFacing villager_facing(const Villager *v);
+/* the wrist there, or as near as the arm is long; the elbow down, back and out */
+void villager_arm_to(Villager *v, int32_t side, Vec3 wrist, Vec3 fingers);
 #endif

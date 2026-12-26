@@ -23,6 +23,10 @@
 #define UNDER_EAVES_M 0.36f /* from the wall */
 #define BEHIND_DOOR_M 0.85f
 #define ROUND_BUSY_M 5.0f /* one goes so far round rather than close by who works or sits */
+#define WELL_PLACES 3
+#define TALK_PAIRS 3
+#define TALK_APART_M 1.05f
+#define PAIRS_APART_M 3.2f
 #define NO_WAY 1e9f
 
 typedef struct {
@@ -47,6 +51,8 @@ static void add_home(const Survey *s, int32_t i);
 static void add_side_eaves(const Survey *s, int32_t i, const HouseParts *parts);
 static void add_plot(const Survey *s, int32_t i);
 static void add_bench_and_well(const Survey *s);
+static void add_talk(const Survey *s);
+static bool is_clear_of_spots(const Survey *s, Vec2 at);
 static void add_posts(const Survey *s);
 static void add_spot(const Survey *s, VillageSpot spot, Vec2 before);
 static void join(const Survey *s);
@@ -71,6 +77,7 @@ void village_ways_make(VillageWays *ways, const Village *village, MappedLand lan
     }
     add_bench_and_well(&s);
     add_posts(&s);
+    add_talk(&s);
     add_path_nodes(&s);
     join(&s);
     shorten(ways);
@@ -275,7 +282,7 @@ static void add_bench_and_well(const Survey *s) {
             add_spot(s, spot, plot_to_world(bench, (Vec2){ x, edge - 0.75f }));
         }
     }
-    for (int32_t k = 0, found = 0; village->has_well && k < 12 && found < 2; k++) {
+    for (int32_t k = 0, found = 0; village->has_well && k < 12 && found < WELL_PLACES; k++) {
         const float turn = TAU_F * (float)((k * 5) % 12) / 12;
         const Vec2 way = { cosf(turn), sinf(turn) };
         const Vec2 before = vec2_add(village->well.at_m, vec2_scale(way, 1.85f));
@@ -300,6 +307,40 @@ static void add_posts(const Survey *s) {
         };
         add_spot(s, spot, at);
     }
+}
+
+/* two and two, round the well or the middle of the square */
+static void add_talk(const Survey *s) {
+    const Village *village = s->village;
+    const Vec2 middle = village->has_well ? village->well.at_m : village->middle_m;
+    static const float RING_M[] = { 4.4f, 6.4f };
+    for (int32_t i = 0, pairs = 0; i < 24 && pairs < TALK_PAIRS; i++) {
+        const float turn = TAU_F * (float)((i * 5) % 12) / 12;
+        const Vec2 out = { cosf(turn), sinf(turn) };
+        const Vec2 at = vec2_add(middle, vec2_scale(out, RING_M[i / 12]));
+        const Vec2 half = vec2_scale((Vec2){ -out.y, out.x }, 0.5f * TALK_APART_M);
+        const Vec2 one = vec2_add(at, half), two = vec2_sub(at, half);
+        if (!sees(s, one, two) || !is_clear_of_spots(s, at)) {
+            continue;
+        }
+        const VillageSpot spot = { .kind = SPOT_TALK, .of = pairs++ };
+        for (int32_t k = 0; k < 2; k++) {
+            VillageSpot his = spot;
+            his.at_m = k ? two : one;
+            his.in_m = k ? one : two;
+            his.heading_rad = atan2f(his.in_m.y - his.at_m.y, his.in_m.x - his.at_m.x);
+            add_spot(s, his, his.at_m);
+        }
+    }
+}
+
+static bool is_clear_of_spots(const Survey *s, Vec2 at) {
+    for (int32_t i = 0; i < s->ways->spot_count; i++) {
+        if (vec2_len(vec2_sub(s->ways->spot[i].at_m, at)) < PAIRS_APART_M - TALK_APART_M) {
+            return false;
+        }
+    }
+    return true;
 }
 
 /* only where one can stand before it */
