@@ -52,6 +52,7 @@ void scene_core_walk(Input *in, uint32_t step);
 
 /* grass and trees on the island, for any scene that is on it */
 void scene_island_setup(Sim *sim);
+void scene_island_land(Sim *sim); /* the same without its people */
 
 /* the breeze that scene windtunnel starts with and what its keys 1..4 do, for any scene that shows
  * something in the wind */

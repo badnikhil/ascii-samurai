@@ -27,6 +27,11 @@ const SceneDef scene_island = {
 };
 
 void scene_island_setup(Sim *sim) {
+    scene_island_land(sim);
+    settle(sim);
+}
+
+void scene_island_land(Sim *sim) {
     grass_sow(&sim->grass, sim_land(sim)); /* on the island that sim_init has made */
     village_make(&sim->village, sim_land(sim), sim->seed);
     village_add_colliders(&sim->village, &sim->terrain, &sim->colliders);
@@ -42,7 +47,6 @@ void scene_island_setup(Sim *sim) {
     const Vec2 start = { ISLAND_HOME_X_M, ISLAND_HOME_Y_M };
     deer_settle(&sim->deer, &sim->bodies, sim_land(sim), deer_home_near(sim_land(sim), start),
                 DEER_HERD);
-    settle(sim);
 }
 
 /* one on the path near where she starts, and those who live in the village */

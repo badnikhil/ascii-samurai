@@ -21,7 +21,7 @@ const SceneDef scene_snowlane = {
 };
 
 static void setup(Sim *sim) {
-    scene_island_setup(sim);
+    scene_island_land(sim); /* she is alone in these stories */
     Village *village = &sim->village;
     const Vec2 middle = sim_land(sim).biomes->places[PLACE_VILLAGE].at_m;
     for (size_t i = 0; i < sizeof POSTS / sizeof POSTS[0]; i++) {
