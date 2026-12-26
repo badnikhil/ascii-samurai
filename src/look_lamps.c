@@ -5,8 +5,10 @@
 
 #include "clock.h"
 #include "hash.h"
+#include "hero_shape.h"
 #include "noise.h"
 #include "physics_constants.h"
+#include "set_build.h"
 
 /* the hours of a house, by hash of its number and the day */
 #define LIT_SUN_Z_FIRST 0.09f /* the sun stands 5 degrees high: the first house lights up */
@@ -33,6 +35,16 @@
 #define UNDER_EAVES 0.75f /* of the wind that blows in the yard; by eye */
 #define SWINGS_AFTER 60 /* steps: who was not looked at for longer begins again, held by the wind */
 
+/* A door slides as something swings that hangs from a hook so high: its foot and its head go
+ * equally far, to a tenth of a millimetre. */
+#define SLIDES_FROM_M 1e4f
+/* The fire leaps about: what it lights has shadows that move. By eye. */
+#define FIRE_LEAPS_M 0.055f
+#define FIRE_LEAPS_HZ 2.3f
+#define FIRE_BY_DAY 0.45f
+#define FIRE_SHOWS_M 0.25f /* the door is so far open when all of its light comes out */
+#define FIRE_FLICKERS 1.6f /* times what an oil lamp does */
+
 #define DOOR_LAMP_IN_M 2.2f /* so far behind the paper stands the lamp in the room */
 #define DOOR_LAMP_UP 0.70f  /* of the paper's height */
 #define DOOR_CLEAR_M 0.05f  /* the paper and its frame do not shade themselves */
@@ -56,6 +68,7 @@ static Vec4 state_of(const LookLamps *lamps, const LookSet *set, int32_t i,
 static void swing_on(LookLamps *lamps, const LookSet *set, const LampMoment *moment);
 static Vec2 air_at(const LookSet *set, int32_t i, const LampMoment *moment);
 static Vec2 lean_of(const LookLamps *lamps, int32_t i, const LampMoment *moment);
+static Vec3 fire_leaps(float time_s, uint32_t seed);
 static int32_t nearest(const LookLamps *lamps, const LookSet *set, const LampMoment *moment,
                        Near out_near[LAMPS_SHINING + 1]);
 static void keep_places(LampLight *lights, int32_t places, const Near *near, int32_t count);
@@ -85,6 +98,16 @@ void look_lamps_is_flame(LookSet *set) {
 
 void look_lamps_is_in_room(LookSet *set) {
     last_lamp(set)->kind = LAMP_IN_ROOM;
+}
+
+void look_lamps_is_hearth(LookSet *set) {
+    last_lamp(set)->kind = LAMP_HEARTH;
+}
+
+void look_lamps_slides(LookSet *set, LampMark since) {
+    set_lamp(set, (Vec3){ 0, 0, 0 }, 0);
+    last_lamp(set)->kind = LAMP_SLIDES;
+    look_lamps_own(set, since, 0);
 }
 
 void look_lamps_hangs(LookSet *set, float cord_m) {
@@ -133,6 +156,14 @@ float look_lamp_flicker(float time_s, uint32_t seed) {
     return 1 + FLICKER_SLOW * slow + FLICKER * quick + FLICKER_FAST * fast - DIP * dip;
 }
 
+/* where the brightest of its flames is */
+static Vec3 fire_leaps(float time_s, uint32_t seed) {
+    const float t = time_s * FIRE_LEAPS_HZ;
+    return (Vec3){ 2 * FIRE_LEAPS_M * (noise2(t, 0.37f, seed + 4) - 0.5f),
+                   2 * FIRE_LEAPS_M * (noise2(t, 0.37f, seed + 5) - 0.5f),
+                   2 * FIRE_LEAPS_M * (noise2(t, 0.37f, seed + 6) - 0.5f) };
+}
+
 float look_lamp_haze(float relative_humidity) {
     const float damp = clampf((relative_humidity - DRY_AIR) / (DAMP_AIR - DRY_AIR), 0, 1);
     return HAZE_WHEN_DRY + (1 - HAZE_WHEN_DRY) * sqrtf(damp); /* a common evening shows it */
@@ -155,6 +186,7 @@ float look_lamps_on(const LookLamps *lamps, Vec3 at) {
 
 void look_lamps_collect(LookLamps *lamps, const LookSet *set, const LampMoment *moment) {
     swing_on(lamps, set, moment);
+    lamps->door_open_m = moment->door_open_m;
     for (int32_t i = 0; i < set->lamp_count; i++) {
         lamps->state[i] = state_of(lamps, set, i, moment);
     }
@@ -197,6 +229,16 @@ static Vec4 state_of(const LookLamps *lamps, const LookSet *set, int32_t i,
     const Vec2 at = { set->at.x + set->lamps[i].x, set->at.y + set->lamps[i].y };
     const float lit =
         moment->orders ? lamp_orders_lit(moment->orders, at, moment->now_s, own) : own;
+    if (lamp->kind == LAMP_SLIDES) {
+        return (Vec4){ -moment->door_open_m / SLIDES_FROM_M, 0, SLIDES_FROM_M, lit };
+    }
+    if (lamp->kind == LAMP_HEARTH) {
+        /* behind a shut door it is no lamp for those outside: it would choose signs there by day */
+        const float shows = shape_smooth(0, FIRE_SHOWS_M, moment->door_open_m);
+        /* and it is only embers when the house has gone to bed */
+        const float burns = fmaxf(own, 1 - moment->dusk);
+        return (Vec4){ 0, 0, 0, fmaxf(moment->within, shows * burns) };
+    }
     if (lamp->kind != LAMP_HANGS) {
         return (Vec4){ 0, 0, 0, lit };
     }
@@ -249,7 +291,9 @@ static int32_t nearest(const LookLamps *lamps, const LookSet *set, const LampMom
                        Near out_near[LAMPS_SHINING + 1]) {
     int32_t count = 0;
     for (int32_t i = 0; i < set->lamp_count; i++) {
-        if (lamps->state[i].w <= 0 && moment->dusk <= 0) {
+        const uint8_t kind = set->lamp[i].kind;
+        if (kind == LAMP_SLIDES ||
+            (lamps->state[i].w <= 0 && (kind == LAMP_HEARTH || moment->dusk <= 0))) {
             continue;
         }
         const Vec2 way = { set->at.x + set->lamps[i].x - moment->her.x,
@@ -318,11 +362,19 @@ static void shine(LampLight *light, const LookLamps *lamps, const LookSet *set,
     light->rest = vec3_add(from, (Vec3){ at.x, at.y, at.z });
     const Vec3 below = lantern_swing_turned((Vec2){ state.x, state.y }, (Vec3){ 0, 0, -cord_m });
     light->at = vec3_add(light->rest, (Vec3){ below.x, below.y, below.z + cord_m });
+    const uint32_t own = hash2_u32(i, 0, moment->seed);
+    float flicker = look_lamp_flicker(moment->time_s, own);
     light->steady = at.w * moment->dusk;
-    light->now =
-        light->steady * state.w * look_lamp_flicker(moment->time_s, hash2_u32(i, 0, moment->seed));
+    if (set->lamp[i].kind == LAMP_HEARTH) {
+        light->at = vec3_add(light->at, fire_leaps(moment->time_s, own));
+        light->steady = at.w * fmaxf(moment->dusk, FIRE_BY_DAY);
+        flicker = 1 + FIRE_FLICKERS * (flicker - 1);
+    }
+    light->now = light->steady * state.w * flicker;
+    light->steady *= set->lamp[i].kind == LAMP_HEARTH ? state.w : 1;
     light->door_near_m = 0;
-    light->is_in_room = set->lamp[i].kind == LAMP_IN_ROOM;
+    light->is_hearth = set->lamp[i].kind == LAMP_HEARTH;
+    light->is_in_room = set->lamp[i].kind == LAMP_IN_ROOM || light->is_hearth;
     if (set->lamp[i].kind == LAMP_DOOR) {
         look_through_door(light, &set->lamp[i], from);
     }

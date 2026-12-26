@@ -6,7 +6,7 @@ layout(std140) uniform Lamps {
     vec4 lamp_now[LAMPS_SHINING];          // the few that shine here: place from the origin; w: how strong, 0: none
     vec4 lamp_rest[LAMPS_SHINING];         // the same without wind and flicker
     vec4 lamp_inside[LAMPS_WITH_SHADOW];  // behind a door: the flame in the room; w: how much their shadows count
-    vec4 lamp_door[LAMPS_WITH_SHADOW];    // squares of its lattice, across and down; how near its shadows begin, 0: no door; w: 1 of a lamp in a room
+    vec4 lamp_door[LAMPS_WITH_SHADOW];    // squares of its lattice, across and down; how near its shadows begin, 0: no door; w: 1 of a lamp in a room, 2 of its fire
     vec4 lamp_across[LAMPS_WITH_SHADOW], lamp_up[LAMPS_WITH_SHADOW], lamp_ahead[LAMPS_WITH_SHADOW]; // seen from that flame
     vec4 lamp_halo[LAMPS_SHINING / 4];   // how much each lights the air in the light picture
     vec4 lamp_ground;                    // the land that uLampGround shows: its south-west corner, its side; w: how much light hangs in the air
@@ -141,6 +141,20 @@ vec2 lamp_on_land(vec3 pos) {
     return vec2(lamp_sum(pos, vec3(0.0, 0.0, 1.0), ON_SOIL));
 }
 
+// Paper of a door, seen from outside: how much of the light of the fire comes to it from behind (an oil lamp alone would only show the furniture). Who walks there is a shadow on it.
+float light_behind(vec3 pos, vec3 normal) {
+    float all = 1e-4, there = 1e-4;
+    for (int i = 0; i < min(lamp_count.x, LAMPS_WITH_SHADOW); i++) {
+        vec3 way = lamp_rest[i].xyz - pos;
+        float far2 = dot(way, way);
+        if (lamp_door[i].w < 1.5 || dot(way, normal) > 0.0 || far2 > LAMP_REACH_M * LAMP_REACH_M) continue;
+        float falls = lamp_falls(far2);
+        all += lamp_rest[i].w * falls;
+        there += lamp_now[i].w * falls * lamp_free(i, pos - normal * 0.10, lamp_now[i].xyz);
+    }
+    float share = there / all;
+    return min(share, 1.0) * share; // by eye
+}
 // The same as if nothing moved or stood in the way. Which sign stands somewhere goes by this one: it must
 // not change when a flame flickers or when she passes.
 float lamp_sum_still(vec3 pos, vec3 normal) {

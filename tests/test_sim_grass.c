@@ -149,7 +149,8 @@ TEST_F(SmallSims, feet_in_the_air_or_on_a_block_leave_the_grass_alone) {
 TEST_F(SmallSims, faster_runner_presses_harder) {
     Sim *sims[] = { &fixture->sim, &fixture->other_seed };
     const float speeds_mps[] = { 2.5f, 7 };
-    const float over_middles_m = FLAT_Y_M + GROUND_CELL_M / 2; /* of the tufts */
+    /* she runs with her feet 0.06 m to each side: so a sole goes over the middles of the tufts */
+    const float over_middles_m = FLAT_Y_M + GROUND_CELL_M / 2 + 0.06f;
     double lying[2];
     for (int32_t i = 0; i < 2; i++) {
         walker_in_calm_grass(sims[i], (Vec2){ FLAT_X_M, over_middles_m }, 60);

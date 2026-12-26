@@ -187,3 +187,13 @@ void glr_mesh_draw_letters(const MeshBuffers *buffers, const SolidMesh *mesh, Ve
     glBindVertexArray(buffers->letter_vao);
     glDrawArraysInstanced(GL_TRIANGLES, 0, VERTICES_PER_LETTER, mesh->letter_count);
 }
+
+void glr_mesh_cut(const LookCut *cut) {
+    static const ProgramId CUT[] = { PROGRAM_MESH, PROGRAM_THINGS, PROGRAM_RAIN };
+    for (size_t i = 0; i < sizeof CUT / sizeof CUT[0]; i++) {
+        glUseProgram(glr_program(CUT[i]));
+        glUniform4fv(glr_program_place(CUT[i], "uCutIn"), 1, &cut->in.x);
+        glUniform4fv(glr_program_place(CUT[i], "uCutOut"), 1, &cut->out.x);
+        glUniform4fv(glr_program_place(CUT[i], "uCutRoom"), 1, &cut->room.x);
+    }
+}

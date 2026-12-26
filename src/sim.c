@@ -19,6 +19,7 @@
 #include "sim_lantern.h"
 #include "sim_koi.h"
 #include "sim_whet.h"
+#include "sim_house.h"
 
 #define STILL_MPS 0.05f     /* of a stone in a pond */
 #define FALL_ASKS_STEPS 64u /* so often how much it has rained: 40 us */
@@ -170,7 +171,8 @@ void sim_shutdown(Sim *sim) {
  * (16) is view state: the caller steps it after sim_step. */
 void sim_step(Sim *sim, const Input *in) {
     const Input none = input_neutral();
-    in = sim->sit.sits || sim->duel.runs || sim->exchange.runs ? &none : in;
+    const Input after_house = sim_house_step(sim, in);
+    in = sim->sit.sits || sim->duel.runs || sim->exchange.runs ? &none : &after_house;
     const bool is_out = sim->sword.move == MOVE_GUARD || sim->sword.move == MOVE_CARRY;
     const Input hers = hero_swim_input(&sim->swim, in, is_out);
     in = &hers;
@@ -342,6 +344,7 @@ uint32_t sim_hash(const Sim *sim) {
         hero_kneel_hash(&sim->kneel),
         blade_edge_hash(&sim->edge),
         whetstone_hash(&sim->whetstone),
+        hero_seiza_hash(&sim->seiza),
         duel_hash(&sim->duel),
         fight_world_hash(&sim->fight_world),
         /*  8 vegetation */
@@ -367,6 +370,7 @@ uint32_t sim_hash(const Sim *sim) {
         /* 13 objects */
         katana_hash(&sim->thrown),
         skim_hash(&sim->skim),
+        house_hash(&sim->house),
         /* 14 particles */
         clippings_hash(&sim->clippings),
         fireflies_hash(&sim->fireflies),

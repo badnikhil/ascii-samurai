@@ -12,6 +12,7 @@
 #include "sim_lantern.h"
 #include "sim_koi.h"
 #include "sim_whet.h"
+#include "sim_house.h"
 
 #define BOWS_SINK_M 0.11f /* TASTE: under a load as heavy as she is */
 #define BOWS_LEAN 0.16f
@@ -213,6 +214,7 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
         const bool stood[SIDE_COUNT] = { sim->gait.foot[SIDE_LEFT].planted,
                                          sim->gait.foot[SIDE_RIGHT].planted };
         skim_pose_stance(&sim->skim.pose, &sim->gait.stance);
+        sim_house_lean(sim, &sim->gait.stance);
         hero_gait_step(&sim->gait, &motion, &(EntitySurroundings){ &sim->terrain, &sim->colliders },
                        SIM_DT_S);
         feet_splash(sim, stood);
@@ -234,7 +236,8 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
         skim_pose_arms(&sim->skim.pose, &sim->gait.body, sim->skim.wanted.at);
         katana_step(&sim->thrown, SIM_DT_S);
         bandits_step(&sim->bandits, &sim->terrain, sim->wind.mean_mps, SIM_DT_S);
-        if (sim->sit.sits) {
+        sim_house_pose(sim);
+        if (sim->sit.sits && !sim->seiza.is_on) {
             hero_sit_step(&sim->sit, &sim->gait.body, &sim->thrown, SIM_DT_S);
             shock_goes_on(sim);
         }
@@ -358,6 +361,7 @@ static void stand_gait_still(Sim *sim) {
     sim->kneel = (HeroKneel){ 0 };
     sim->lantern_hand = (LanternHand){ 0 };
     sim->whetstone = (Whetstone){ 0 };
+    sim->seiza = (HeroSeiza){ 0 };
     sim->thrown = (ThrownKatana){ 0 };
     hero_swim_reset(&sim->swim);
     if (sim->hero_entity == SIM_NO_HERO) {

@@ -374,6 +374,7 @@ static void begin_again(Sim *sim) {
     sim->hero.facing_rad = 0;
     sim_place_hero(sim, (Vec2){ START_M, START_M });
     hero_sword_put_on(&sim->sword, &sim->gait.body);
+    sim->edge = (BladeEdge){ 0 }; /* keen: each cut wears it */
 }
 
 static float tip_off_m(const Fencer *f) {

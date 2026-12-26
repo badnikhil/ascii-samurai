@@ -43,3 +43,9 @@ lamps_draw_2 0462a08c
 trees_seed 1c5ff70c
 trees_draw_1 267d11a2
 trees_draw_2 0d6b6346
+deer_seed 2a82db2c
+deer_draw_1 a7931732
+deer_draw_2 6bd38488
+villagers_seed 31854600
+villagers_draw_1 d3a07c08
+villagers_draw_2 58035118

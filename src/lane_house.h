@@ -17,6 +17,18 @@ void lane_house_build(LookSet *set);
 #define LANE_POST_M 0.11f
 #define LANE_EAVE_M 2.95f
 #define LANE_POST_Y_M (LANE_HOUSE_SOUTH_M - LANE_DECK_M + 0.10f)
+/* The door she goes in by: the right one of its bay. It runs behind the left one. */
+#define LANE_DOOR_BAY 2
+#define LANE_DOOR_TOP_M 2.25f
+#define LANE_WALL_TOP_M 3.0f
+#define LANE_DOOR_WIDE_M (0.5f * (LANE_HOUSE_EAST_M - LANE_HOUSE_WEST_M) / LANE_HOUSE_BAYS)
+#define LANE_DOOR_RUNS_M (LANE_DOOR_WIDE_M - 0.03f)
+extern const Vec3 LANE_DOOR_M; /* the middle of its foot when it is shut */
+#define LANE_KOSHI_M 0.32f     /* the board at the foot of a paper door */
+/* The camera looks in over the south and the west wall. While she is inside they, and all that is
+ * over the others, are not drawn above this. */
+#define LANE_CUT_M (LANE_FLOOR_M + LANE_KOSHI_M)
+#define LANE_WALL_M 0.10f /* so thick the walls are, inwards from LANE_HOUSE_WEST_M and so on */
 /* i: 0 .. LANE_HOUSE_BAYS */
 static inline bool lane_house_has_post(int32_t i) {
     return i == 0 || i % 2 == 1;

@@ -61,6 +61,7 @@
     SCENE(lanterns) \
     SCENE(snowlane) \
     SCENE(whetstone) \
+    SCENE(house) \
     /* 16 camera, views */ \
     /* clang-format on */
 

@@ -85,7 +85,8 @@ void falling(bool is_streak, bool is_far) {
     float down = part * HIGH_M;
     vec3 speed = vec3(uRain.yz * (is_streak ? 0.9 : 1.15), -1.0) * fast;
     vec3 pos = vec3(uTile.xy + start * uTile.z + speed.xy / fast * (down - 0.6 * HIGH_M), uRain.w + HIGH_M - down);
-    if (pos.z < top_at(pos.xy).x) return;
+    vec2 under = top_at(pos.xy);
+    if (pos.z < under.x || is_before_room(pos)) return;
     if (is_far && draw() > smoothstep(1.0, 1.4, dot(pos - eye.xyz, fwd.xyz) / dot(her.xyz - eye.xyz, fwd.xyz))) return;
     float begins = clamp(down / FADES_M, 0.0, 1.0);
     bright = mix(0.30, 1.0, bright * bright) * begins;
@@ -107,7 +108,7 @@ void passing() {
     float edge = min(min(0.5 * BOX.x - abs(pos.x), 0.5 * BOX.y - abs(pos.y)), 0.5 * BOX.z - abs(pos.z));
     pos.xy += uRain.yz * 0.8 * -pos.z;
     pos += middle;
-    if (length(pos - her.xyz) < 5.0) return;
+    if (length(pos - her.xyz) < 5.0 || is_before_room(pos)) return;
     put_streak(pos, speed, 5, mix(13.0, 19.0, draw()), 0.5, 0.34 * clamp(edge, 0.0, 1.0) * mix(0.5, 1.0, draw()));
 }
 // where they land: on something hard a crown of a few signs that jump, among grass a spark, on water a glitter; and rings
@@ -120,6 +121,7 @@ void landing(bool is_ring) {
     float strong = draw(), other = draw();
     uint each = hash_u(lottery + uint(nth) * 101u);
     vec3 pos = vec3(xy, top.x);
+    if (is_before_room(pos)) return;
     bool is_water = top.y == WATER || (top.y == GROUND && (pond_at(xy) < 0.97 || puddle_at(xy) > 0.0));
     if (is_ring && !is_water) return;
     vec4 light = water_light(pos);
@@ -166,6 +168,7 @@ void landing(bool is_ring) {
 }
 // Along the lower edge of a roof hangs a row of drops; each fills, lets go and falls faster and faster.
 void drip() {
+    if (uDeep == 0.0 && is_open_house()) return;
     const float APART_M = 0.09;
     lottery = hash_u(uint(gl_InstanceID) + uint(int(uEdge.z * 13.0)) * 977u);
     int nth = gl_VertexID / 4;
@@ -192,7 +195,7 @@ void drip() {
 }
 // what bursts on her head, her shoulders and her sleeves
 void on_her() {
-    if (her.w < 0.5) return;
+    if (her.w < 0.5 || under_sky(her.xyz) < 1.0) return;
     lottery = hash_u(uint(gl_InstanceID) + 313u);
     int nth = gl_VertexID / 4;
     if (nth > 2) return;

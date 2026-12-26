@@ -35,6 +35,7 @@ typedef struct { /* what the pictures of one light were made of */
     int32_t lamp;
     void (*dressed_by)(LookSet *set);
     Vec3 at_m; /* in the world */
+    float door_open_m;
     bool is_drawn, has_her[FACES];
     int32_t first[FACES + 1]; /* what of the set each face sees, in the light's own list */
 } Drawn;
@@ -155,7 +156,8 @@ void glr_lamps_upload(const LookScene *look) {
         if (i < LAMPS_WITH_SHADOW) {
             block.inside[i] = with_w(light->inside, light->shadow);
             block.door[i] =
-                (Vec4){ light->squares.x, light->squares.y, light->door_near_m, light->is_in_room };
+                (Vec4){ light->squares.x, light->squares.y, light->door_near_m,
+                        (float)(light->is_in_room + light->is_hearth) };
             block.across[i] = light->to_door[0];
             block.up[i] = light->to_door[1];
             block.ahead[i] = light->to_door[2];
@@ -364,12 +366,14 @@ static bool sees_triangle(const Vec3 seen[3], float room_m) {
 static bool note_moved(Drawn *drawn, const LookScene *look, const LampLight *light) {
     const Vec3 at_m = vec3_add(light->at, look->origin);
     if (drawn->is_drawn && drawn->lamp == light->lamp && drawn->dressed_by == look->dressed_by &&
-        vec3_len(vec3_sub(at_m, drawn->at_m)) < MOVED_M) {
+        vec3_len(vec3_sub(at_m, drawn->at_m)) < MOVED_M &&
+        fabsf(look->lamps.door_open_m - drawn->door_open_m) < MOVED_M) {
         return false;
     }
     drawn->lamp = light->lamp;
     drawn->dressed_by = look->dressed_by;
     drawn->at_m = at_m;
+    drawn->door_open_m = look->lamps.door_open_m;
     drawn->is_drawn = true;
     return true;
 }

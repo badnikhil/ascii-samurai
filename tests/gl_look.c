@@ -54,7 +54,7 @@ TEST_F(Studio, every_trick_can_be_left_out_alone_and_does_something) {
          * stone are in no picture here */
         if ((1u << i) & (LOOK_AIR | LOOK_TREES | LOOK_SKY | LOOK_SNOW | LOOK_RAYS | LOOK_RINGS |
                          LOOK_CATCH | LOOK_DEER | LOOK_SKYSHADE | LOOK_THROUGH | LOOK_REEDS |
-                         LOOK_LEAVES | LOOK_SKIM)) {
+                         LOOK_LEAVES | LOOK_SKIM | LOOK_CUT)) {
             continue;
         }
         REQUIRE(take(fixture, (Change){ .tricks_off = 1u << i, .clouds = &fair }, other));
@@ -146,7 +146,7 @@ TEST(every_shader_of_the_world_knows_the_dimming) {
     static const char *const NOT_THE_WORLD[] = {
         "blow.glsl",         "develop.glsl",   "glow.glsl",         "her.glsl",
         "overlay.glsl",      "her_under.glsl", "stuff.glsl",        "letter_ramp.glsl",
-        "sky_shade.glsl",
+        "sky_shade.glsl",    "cutaway.glsl",
         "rings.glsl",        "strewn.glsl",    "lamps.glsl",        "lamp_ground.glsl",
         "lamp_shadow.glsl",  "letter_lamps.glsl", "meadow.glsl",    "falling_water.glsl",
         "seen.glsl",         "her_cover.glsl",  "yards.glsl",

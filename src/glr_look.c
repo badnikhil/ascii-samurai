@@ -53,8 +53,7 @@ static struct {
     int32_t width, height;
     const LookWork *work;
     GLuint shadow_fbo[2], samples_fbo, samples_colour, picture_fbo;
-    GLuint her_fbo, her_depth;
-    GLuint empty_vao;
+    GLuint her_fbo, her_depth, empty_vao;
     MeshBuffers hero, folk, things, shore, set; /* shore: loose stones */
     void (*set_from)(LookSet *set);             /* whose set the card has */
 } L;
@@ -243,6 +242,7 @@ static void buffers_init(void) {
 static void upload(const LookScene *look) {
     glr_frame_upload(look, L.width, L.height);
     glr_lamps_upload(look);
+    glr_mesh_cut(&look->cut);
     glr_textures_upload(look);
     glr_unit_activate(UNIT_FLY_LIGHT);
     glr_life_upload_light(&look->life);

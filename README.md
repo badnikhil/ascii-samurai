@@ -50,10 +50,10 @@ screen, and S is towards you. In the 3D view W is away from the camera, which al
 | Space | A | jump | `jump` |
 | J | X | draw the sword and cut; again for the next cut | `attack` |
 | K | Y | shake the blood off the blade and put it away | `sheathe` |
-| E | B | at the water: pick up a loose stone (hold and let go F: it skips); at a river after dark: set a lantern on it; at a garden pond: sharpen the sword | `interact` |
+| E | B | at the house of the lane: slide its door open or shut, inside kneel down by the fire; at the water: pick up a loose stone (hold and let go F: it skips); at a river after dark: set a lantern on it; at a garden pond: sharpen the sword | `interact` |
 | F | right shoulder | throw a stone the way you last walked; hold for up to a second to throw harder | `throw` |
 | C | left shoulder | hold it and press J: one low level cut, for grass; alone it does nothing yet | `crouch` |
-| X | left stick click | sit (no use yet) | `sit` |
+| X | left stick click | at the door and the fire of the house: the same | `sit` |
 | B | | bow, standing and with the sword away; people near her and the tame deer bow back | `bow` |
 | V | Back | switch view: top-down / side / 3D | `view` |
 | Mouse wheel | | 3D view: nearer, farther; Z changes between the usual distance and a close one | |

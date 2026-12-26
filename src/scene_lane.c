@@ -4,7 +4,8 @@
 
 #include "lane_garden.h"
 #include "lane_house.h"
-#include "lane_set.h"
+#include "lane_room.h"
+#include "scene_lane.h"
 #include "scene_list.h"
 
 #define NIGHT_DAY \
@@ -16,12 +17,13 @@
 #define BREEZE_MPS { 1.6f, 0.5f }
 
 static void setup(Sim *sim);
+static void add_house(Sim *sim, Vec3 at);
+static Shape box_of(Vec4 sides, float low_m, float high_m);
 static void fence_in(Sim *sim, Vec3 at);
 static void sow(Sim *sim);
 static void add_covers(Sim *sim, float ground_m);
 static void set_up_knocker(Sim *sim, Vec3 at);
 static float bare_at(Vec2 at_m);
-static bool paved_at(Vec2 at_m, FootingKind *out_kind);
 
 const SceneDef scene_lane = {
     .name = "lane",
@@ -32,17 +34,19 @@ const SceneDef scene_lane = {
     .on_key = scene_wind_key,
     .key_names = SCENE_WIND_KEY_NAMES,
     .dress = lane_dress,
-    .paved_at = paved_at,
+    .paved_at = scene_lane_paved_at,
 };
 
 static void setup(Sim *sim) {
+    scene_lane_setup(sim);
+    house_set_door(&sim->house, sim->house.plan.runs_m, &sim->colliders); /* it stands open */
+}
+
+void scene_lane_setup(Sim *sim) {
     const Vec2 at = LANE_AT_M;
     const float ground = terrain_height(&sim->terrain, at.x, at.y);
     const float west = LANE_HOUSE_WEST_M, east = LANE_HOUSE_EAST_M;
-    const float south = LANE_HOUSE_SOUTH_M, north = LANE_HOUSE_NORTH_M;
-    const Shape house =
-        shape_wall((Vec3){ at.x + 0.5f * (west + east), at.y + 0.5f * (south + north), ground },
-                   (Vec2){ 0.5f * (east - west), 0.5f * (north - south) }, 2.7f);
+    const float south = LANE_HOUSE_SOUTH_M;
     const Shape veranda =
         shape_wall((Vec3){ at.x + 0.5f * (west + east), at.y + south - 0.5f * LANE_DECK_M, ground },
                    (Vec2){ 0.5f * (east - west), 0.5f * LANE_DECK_M }, LANE_FLOOR_M);
@@ -51,7 +55,7 @@ static void setup(Sim *sim) {
     const Shape lantern =
         shape_post((Vec3){ at.x + LANE_LANTERN_M.x, at.y + LANE_LANTERN_M.y, ground }, 0.3f, 1.5f);
     fence_in(sim, (Vec3){ at.x, at.y, ground });
-    colliders_add(&sim->colliders, &house, &SURFACE_HARD_SOIL);
+    add_house(sim, (Vec3){ at.x, at.y, ground });
     colliders_add(&sim->colliders, &veranda, &SURFACE_WOOD);
     for (int32_t i = 0; i <= LANE_HOUSE_BAYS; i++) {
         if (lane_house_has_post(i)) {
@@ -85,6 +89,62 @@ static void set_up_knocker(Sim *sim, Vec3 at) {
     const Shape frame = shape_post(foot, 0.13f, KNOCKER_AXLE_UP_M);
     colliders_add(&sim->colliders, &frame, &SURFACE_WOOD);
     water_knocker_set_up(&sim->knocker, foot, (Vec2)LANE_KNOCKER_WAY, at.z - WATER_UNDER_M);
+}
+
+static Shape box_of(Vec4 sides, float low_m, float high_m) {
+    return shape_wall((Vec3){ 0.5f * (sides.x + sides.z), 0.5f * (sides.y + sides.w), low_m },
+                      (Vec2){ 0.5f * (sides.z - sides.x), 0.5f * (sides.w - sides.y) },
+                      high_m - low_m);
+}
+
+/* Its floor, four walls with a gap for the door, what lies over them, and what stands inside. The
+ * paper doors are as solid as the walls. at: the middle of the garden on the ground */
+static void add_house(Sim *sim, Vec3 at) {
+    const float west = LANE_HOUSE_WEST_M, east = LANE_HOUSE_EAST_M, thick = LANE_WALL_M;
+    const float south = LANE_HOUSE_SOUTH_M, north = LANE_HOUSE_NORTH_M;
+    const float gap_west = LANE_DOOR_M.x - 0.5f * LANE_DOOR_WIDE_M,
+                gap_east = gap_west + LANE_DOOR_WIDE_M;
+    const Vec2 fire = LANE_HEARTH_M;
+    const float hot = LANE_HEARTH_HALF_M - 0.06f, floor = LANE_FLOOR_M, high = 2.7f;
+    const struct {
+        Vec4 sides;
+        float low_m, high_m;
+    } PARTS[] = {
+        /* the ceiling first: whoever asks what is overhead finds a roof */
+        { { west, south, east, north }, high, high + 0.05f },
+        { { west, south, east, north }, 0, floor },
+        { { west, north - thick, east, north }, 0, high },
+        { { west, south, west + thick, north }, 0, high },
+        { { east - thick, south, east, north }, 0, high },
+        { { west, south, gap_west, south + thick }, 0, high },
+        { { gap_east, south, east, south + thick }, 0, high },
+        { { gap_west, south, gap_east, south + thick }, LANE_DOOR_TOP_M, high },
+        /* the fire, the kettle and its hook */
+        { { fire.x - hot, fire.y - hot, fire.x + hot, fire.y + hot }, 0, high },
+    };
+    for (size_t i = 0; i < sizeof PARTS / sizeof PARTS[0]; i++) {
+        const Shape part =
+            box_of(PARTS[i].sides, at.z + PARTS[i].low_m, at.z + PARTS[i].high_m);
+        Shape there = part;
+        there.at = vec2_add(part.at, (Vec2){ at.x, at.y });
+        colliders_add(&sim->colliders, &there, &SURFACE_WOOD);
+    }
+    for (int32_t i = 0; i < LANE_THINGS; i++) { /* nobody walks over the bedding or the table */
+        const LaneThing *thing = &LANE_THINGS_M[i];
+        Shape there = box_of(thing->at, at.z, at.z + floor + fmaxf(thing->high_m, 0.6f));
+        there.at = vec2_add(there.at, (Vec2){ at.x, at.y });
+        colliders_add(&sim->colliders, &there, &SURFACE_WOOD);
+    }
+    const HousePlan plan = {
+        .door = vec3_add(at, LANE_DOOR_M),
+        .door_m = { LANE_DOOR_WIDE_M, LANE_DOOR_TOP_M - floor },
+        .runs_m = LANE_DOOR_RUNS_M,
+        .room = { at.x + west + thick, at.y + south + thick, at.x + east - thick,
+                  at.y + north - thick },
+        .hearth = { at.x + fire.x, at.y + fire.y },
+        .seat_m = LANE_SEAT_M - SEIZA_STANDS_AHEAD_M,
+    };
+    house_build(&sim->house, &plan, &sim->colliders);
 }
 
 /* What keeps the rain off, as lane_house.c and lane_pine.c build it: the roof with its eaves, the
@@ -216,7 +276,7 @@ static float bare_at(Vec2 at_m) {
     return bare;
 }
 
-static bool paved_at(Vec2 at_m, FootingKind *out_kind) {
+bool scene_lane_paved_at(Vec2 at_m, FootingKind *out_kind) {
     const Vec2 at = vec2_sub(at_m, (Vec2)LANE_AT_M);
     const Vec4 pond = LANE_POND_M;
     if (vec2_len((Vec2){ (at.x - pond.x) / pond.z, (at.y - pond.y) / pond.w }) < 1) {

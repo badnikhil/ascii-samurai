@@ -254,6 +254,15 @@ static void rise_leg(const DuelOpening *opening, Skeleton *body, const Skeleton 
                                     vec3_add(bends, vec3_scale(fwd, share * (1 - share))));
 }
 
+void duel_opening_body_between(const Skeleton *sat, const Skeleton *stands, float share,
+                               Skeleton *body) {
+    const DuelOpening at = { .time_s = LETS_GO_AT_S + share * RISES_S, .sat = *sat };
+    rise_trunk(&at, body, stands);
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
+        rise_leg(&at, body, stands, side);
+    }
+}
+
 /* exactly along fwd, the edge as near to `edge` as that allows */
 static BodyAxes along(Vec3 fwd, Vec3 edge) {
     const Vec3 left = vec3_cross(edge, fwd);

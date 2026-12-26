@@ -49,6 +49,7 @@ vec3 stage_here(vec3 normal) { // stage_of, with the light of the lamps from the
 void main() {
     if (uMirror <= 0.0 && is_under_water(vPos)) discard;
     if (!is_thing(vStuff) && is_in_glare(gl_FragCoord.xy)) discard; // her outline, and her picture in the water
+    if (is_thing(vStuff) && is_cut_away(hung(vPos, uint(vPart)))) discard;
     if (uPass == 3) { outColour = vec4(0.0, 0.0, 0.0, 1.0); return; }
     if (uMirror > 0.0 && pond.z <= 0.0 && (vPos.z < water_z() || length(water_at(vPos.xy).yz) > STILL_MPS)) discard; // what stands in the water has no picture there, nor in a river
     if (uMirror > 0.0 && (vStuff == 25 || vStuff == 26)) discard; // BARK, NEEDLE: a pine torn by ripples is only shreds
@@ -60,6 +61,7 @@ void main() {
         if (vStuff == 21 || vStuff == 22) fill = mix(paper_dark(stage_here(normalize(vNormal))) * 0.42, fill, paper_lit(uint(vPart)));
         if (vStuff == 23) fill *= paper_lit(uint(vPart));
         if (vStuff == SHOJI || vStuff == LANTERN) fill = mix(vec3(0.155, 0.140, 0.108) * no_light_behind(), vec3(0.110, 0.032, 0.006), paper_lit(uint(vPart)));
+        if (vStuff == SHOJI) fill *= mix(1.0, mix(0.12, 1.5, min(light_behind(vPos, normalize(vNormal)), 1.2)), paper_lit(uint(vPart))); // whoever walks behind it
         if (vStuff == SET_WOOD) fill = mix(vec3(0.015, 0.010, 0.006), vec3(0.010, 0.0045, 0.0018), lamps_left());
         if (vStuff == SET_STONE || vStuff == WARM_STONE || vStuff == SET_LEAF) { // closed bodies: light above, dark at the side, face by face
             vec3 flat_ = normalize(cross(dFdx(vPos), dFdy(vPos)));

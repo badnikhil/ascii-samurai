@@ -53,6 +53,7 @@
 #include "hero_cloth.h"
 #include "hero_gait.h"
 #include "hero_kneel.h"
+#include "hero_seiza.h"
 #include "hero_sit.h"
 #include "hero_swim.h"
 #include "hero_sword.h"
@@ -78,6 +79,7 @@
 #include "snow.h"
 /* 12 fire */
 /* 13 objects */
+#include "house.h"
 #include "shock.h"
 #include "skim.h"
 #include "thrown_katana.h"
@@ -174,6 +176,7 @@ typedef struct Sim {
     BladeEdge edge;         /* of her sword */
     Whetstone whetstone;    /* while it runs she kneels at it and the keys are its own */
     WhetPose whet_pose;
+    HeroSeiza seiza;        /* on her way down to that, and up again */
     bool hero_has_hat;      /* for the 3D view alone */
     float hero_gone;        /* the same, 0..1: so far the glare has taken her */
     Duel duel;              /* while it runs it moves her, her sword and the bandits; keys do not */
@@ -201,6 +204,7 @@ typedef struct Sim {
     /* 12 fire */
     /* 13 objects */
     ThrownKatana thrown;
+    Dwelling house; /* one she can go into; none until a scene builds it */
     Shock shock;     /* of a blade that was stopped */
     VillageWays ways; /* of the village: how its people get about in it */
     Skim skim;       /* the flat stone she skips over the water */

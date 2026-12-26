@@ -30,5 +30,7 @@ void glr_mesh_upload_folk(MeshBuffers *buffers, const LookScene *look);
 void glr_mesh_upload_her(MeshBuffers *buffers, const LookScene *look);
 /* `from`: where the mesh counts from, from the picture's origin */
 void glr_mesh_draw(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from, LookPass pass);
+/* what is not drawn of the house she is in, for its bodies, its letters and the rain */
+void glr_mesh_cut(const LookCut *cut);
 void glr_mesh_draw_letters(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from);
 #endif
