@@ -61,7 +61,7 @@ uniform sampler2D uNearDeep, uFarDeep; // the same maps, to be read
 uniform sampler2D uSkyShade; // sky_shade.glsl
 
 const int FILL = 0, LETTERS = 1, LIGHTS = 2, GRASS = 3, SHADOW = 4, CONTACT = 5, RIM = 6, GLOW = 7;
-const int OUTLINE = 8, SEEDS = 9, BLOW = 10, TOE = 11, CLOUDS = 12, AIR = 13, RAYS = 14, SKY = 15, RINGS = 16, SKYSHADE = 17; // as in look_tricks.h
+const int OUTLINE = 8, SEEDS = 9, BLOW = 10, TOE = 11, CLOUDS = 12, AIR = 13, RAYS = 14, SKY = 15, RINGS = 16, SKYSHADE = 17, SOFT = 18; // as in look_tricks.h
 bool has(int trick) { return (counts.y & (1 << trick)) == 0; }
 
 uint hash_u(uint x) {
@@ -146,13 +146,14 @@ float cloud_light(vec2 xy) {
 // place is there, so that level ground under a low sun does not shade itself.
 const float SUN_WIDE = 0.006;      // half the breadth of the soft edge for each metre; the true sun has 0.0047
 const float SOFTEST_M = 0.14;      // and never more, or the looks lie too far apart
-float sun_through(sampler2DShadow map, sampler2D deep, mat4 to, vec3 pos, vec3 normal) {
+float sun_through(sampler2DShadow map, sampler2D deep, mat4 to, vec3 pos, vec3 normal, bool is_soft) {
     vec3 r = vec3(to[0].x, to[1].x, to[2].x), u = vec3(to[0].y, to[1].y, to[2].y);
     float per_m = 0.5 * length(r), texel_m = 1.0 / (per_m * float(textureSize(map, 0).x)); // of the map's breadth
     vec3 at = (to * vec4(pos + normal * (0.012 + 1.2 * texel_m), 1.0)).xyz * 0.5 + 0.5;
     const float DEPTH_M = 2.0 * SHADOW_DEEP_M;
     vec2 slope = vec2(dot(normal, r), dot(normal, u)) / (2.0 * per_m) / max(dot(normal, to_light.xyz), 0.06); // metres deeper for each metre aside
     at.z -= 0.012 / DEPTH_M;
+    if (!is_soft) return shadow_tap(map, at);
     ivec2 grain = ivec2(floor((pos.xy + mod(origin.xy, 1024.0)) * 90.0));
     float turn = 6.2832 * unit(hash_u(uint(grain.x) * 73u + uint(grain.y) * 9277u)), far = 0.0, found = 0.0;
     for (int i = 0; i < 5; i++) {
@@ -175,8 +176,8 @@ float lit_at(vec3 pos, vec3 normal) {
     if (!has(SHADOW) || to_light.w <= 0.0) return 1.0;
     vec2 near = abs((to_shadow[0] * vec4(pos, 1.0)).xy), far = abs((to_shadow[1] * vec4(pos, 1.0)).xy);
     float inside = smoothstep(0.96, 0.88, max(near.x, near.y)), lit = 1.0; // the near map has all that stands there
-    if (inside < 1.0 && max(far.x, far.y) < 0.98) lit = sun_through(uShadowFar, uFarDeep, to_shadow[1], pos, normal);
-    if (inside > 0.0) lit = mix(lit, sun_through(uShadowNear, uNearDeep, to_shadow[0], pos, normal), inside);
+    if (inside < 1.0 && max(far.x, far.y) < 0.98) lit = sun_through(uShadowFar, uFarDeep, to_shadow[1], pos, normal, has(SOFT));
+    if (inside > 0.0) lit = mix(lit, sun_through(uShadowNear, uNearDeep, to_shadow[0], pos, normal, has(SOFT)), inside);
     return mix(1.0, lit * cloud_light(pos.xy), to_light.w);
 }
 // the sky that feet and stones hide from a place on the ground
